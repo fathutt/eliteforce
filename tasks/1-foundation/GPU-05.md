@@ -1,9 +1,9 @@
 ---
 id: "GPU-05"
 title: "r_maxpolys зажат DEFAULT_MAX_POLYS 600 и переполнение молча дропается"
-status: in-progress
+status: pending
 effort: s
-tags: ["gpu", "частицы", "partial"]
+tags: ["gpu", "частицы"]
 phase: "1 Фундамент"
 ---
 

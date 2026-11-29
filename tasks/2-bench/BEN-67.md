@@ -2,7 +2,7 @@
 id: "BEN-67"
 title: "Путь spec-gloss (specMap/specularMap) не выполняется ни одним лейном"
 status: pending
-effort: m
+effort: s
 tags: ["ben", "стенд"]
 phase: "2 Стенд"
 ---

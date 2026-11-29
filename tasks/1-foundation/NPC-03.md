@@ -2,7 +2,7 @@
 id: "NPC-03"
 title: "Решить про GENTITYNUM_BITS или потолок с вытеснением"
 status: pending
-effort: l
+effort: s
 tags: ["npc", "геймплей"]
 dependencies: ["NPC-02"]
 phase: "1 Фундамент"

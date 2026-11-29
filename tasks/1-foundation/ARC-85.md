@@ -2,7 +2,7 @@
 id: "ARC-85"
 title: "`Game_ResetLevelState()` со списком глобалов + полоса"
 status: pending
-effort: m
+effort: l
 tags: ["arc", "архитектура"]
 phase: "1 Фундамент"
 ---
@@ -14,6 +14,7 @@ phase: "1 Фундамент"
 
 ## Заметки
 - АУДИТ OPS-05 26.10, docs/DF3/DF3-Audit-2026-10.md §7 #5: серьёзность важно; зона игра; доказательство: `sv_game.cpp:401-415`, `g_main.cpp:858-985`, `23-game.md` #3; связано: ARC-03, FND-104.
+- 30.11 (REG-CLEAN, влито FIX-65 и FND-104): СЛОВО ВЛАДЕЛЬЦА 30.11: «1 да, 2 сносим в ui-20, 3 да и да, 4 да и да, 5 перецеливаем сразу, 6 да и да, 7 да, не принципиально, 8 да». Решено: Game_ResetLevelState() — главный механизм сброса без перезагрузки .so (без костыля -fno-gnu-unique). Учесть STB_GNU_UNIQUE на Linux, ~1017 file-scope глобалов и 18 function-local static (exitViewDebounce в g_svcmds.cpp:157 и др.), numVehicles/numVehicleWeapons.
 
 ## Карточка
 
@@ -29,7 +30,7 @@ phase: "1 Фундамент"
 ## Готово, когда
 - [ ] список глобалов (опись: ja 399+72, jo 275+63, common 59+17) разобран: сброшено / константа / сознательно живёт
 - [ ] новая полоса зелёная и была красной на мутации (убран один сброс)
-- [ ] сборки `san` и `release` без новых warning; гейт по задаче (CLAUDE.md «Проверки»); коммит `ARC-85: <суть>`
+- [ ] сборки `san` и `release` без новых warning; гейт по задаче (AGENTS.md «Проверки»); коммит `ARC-85: <суть>`
 - [ ] строка ARC-85 закрыта в реестре с sha (df3-registry); «Итог» ниже; DF3-State.md
 
 ## Где
@@ -43,6 +44,11 @@ phase: "1 Фундамент"
 - Один механизм платформы для обеих игр (библия 13.10, слово владельца 22.10); правка в `ja/` и `jo/` — только пока файлы не сведены (ARC-03), одинаково в обоих.
 - Номера строк — по аудиту на 8afca4db; сверить с деревом.
 - Поведение на честном прохождении не меняется; если найдутся глобалы, которые ретейл НЕ сбрасывал между картами и это видно игроку, — вопрос владельцу.
+
+### Уточнения аудита 29.11 (REG-CLEAN, влиты `FIX-65` и `FND-104`)
+- **Решение владельца 30.11:** `Game_ResetLevelState()` — главный механизм сброса без перезагрузки `.so` (без `-fno-gnu-unique`); учесть `STB_GNU_UNIQUE` на Linux.
+- Свежий замер: **~1017 file-scope + 18 function-local `static`** (критично: `exitViewDebounce` в `common/game/g_svcmds.cpp:157`, `said`/`said2` в `ja/cgame/cg_players.cpp:7273,7662`, `tempLock`/`sentTime`, `zoomSoundTime`, `speechDebounceTime`, `numVehicles`/`numVehicleWeapons` из `FND-104`, `delayedShutDown`, `killPlayerTimer`, `player_locked`, `in_camera`, `g_bCollidableRoffs`).
+- Полосу двух карт подряд под ASan делать под `--null-gpu` (`BEN-112`).
 
 ## Вопросы
 

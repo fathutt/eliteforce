@@ -4,13 +4,13 @@ title: "Единое устройство бинокль/ночь (ITM-02) са�
 status: pending
 effort: m
 tags: ["itm", "игра"]
-dependencies: ["UI-72"]
+dependencies: ["ARC-03", "DET-09"]
 phase: "7 Геймплей"
 ---
 
 ## Задача
 Единое устройство бинокль/ночь (ITM-02) самозаряжается по числам DF2 (30 с работы, 4 с задержки, 20 с отдачи, порог 20%) на фиксированном шаге; батареи как ресурс уходят (item_battery, Add_Batteries, выпадение из g_misc_model, give batteries, EV_BATTERIES_CHARGED)
-- **Блокер:** UI-72
+- **Блокер:** ARC-03, DET-09
 - **Источник:** решение владельца 15.09
 - **Пачка/находка:** ARC-03 / разбор g_cmds 15.09
 - **Источник кода:** games/jo/game/g_main.cpp, g_items.cpp, code/qcommon/q_shared.h, code/qcommon/msg.cpp

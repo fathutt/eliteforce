@@ -4,14 +4,14 @@ title: "Subsurface scattering для нашего контента (кожа, о
 status: pending
 effort: l
 tags: ["pbr"]
-dependencies: ["FX-01"]
 phase: "4 Рендер"
+dependencies: ["MAT-03"]
 ---
 
 ## Задача
 Subsurface scattering для нашего контента (кожа, органика): вход — карта толщины/профиль в материале (MAT-03), источник Godot (MIT)
 - **§:** ф8
-- **Блокер:** PBR-02,FX-01
+- **Блокер:** MAT-03
 - **Источник:** решение 19.08
 - **Источник кода:** ПРОВЕРЕНО 08.09: Godot Engine (MIT), shaders/subsurface_scattering.glsl — SSS есть готовым. Прошлый вердикт «под нашу лицензию не нашли» был неверен: мы не смотрели на движки целиком
 

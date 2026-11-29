@@ -1,9 +1,9 @@
 ---
 id: "VOL-12"
 title: "Симуляция огня"
-status: in-progress
+status: pending
 effort: l
-tags: ["vol", "эффекты", "partial"]
+tags: ["vol", "эффекты"]
 dependencies: ["VOL-11"]
 phase: "4 Рендер"
 ---

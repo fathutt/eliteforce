@@ -2,7 +2,7 @@
 id: "ARC-35"
 title: "Полосы не выставляют DF3_LOCAL_BUILD_ROOT, и после чистки /tmp любая идёт"
 status: pending
-effort: s
+effort: xs
 tags: ["arc", "стенд"]
 phase: "2 Стенд"
 ---

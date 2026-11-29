@@ -29,11 +29,11 @@ phase: "1 Фундамент"
 ## Готово, когда
 - [ ] отказ переименования виден игроку и в журнале; старый сейв цел, если новый не встал
 - [ ] мутация (rename падает: каталог только для чтения или имя-каталог) была красной до правки
-- [ ] сборки `san` и `release` без новых warning; гейт по задаче (CLAUDE.md «Проверки»); коммит `SAV-20: <суть>`
+- [ ] сборки `san` и `release` без новых warning; гейт по задаче (AGENTS.md «Проверки»); коммит `SAV-20: <суть>`
 - [ ] строка SAV-20 закрыта в реестре с sha (df3-registry); «Итог» ниже; DF3-State.md
 
 ## Где
-`src/server/saved_game.cpp:793-813`, `src/server/sv_savegame.cpp:1135-1140`, `src/core/files.cpp:1120-1121`; отчёт `temp/df3/audit/22-server-save.md`.
+`src/core/saved_game.cpp:793-813`, `src/server/sv_savegame.cpp:1135-1140`, `src/core/files.cpp:1120-1121`; отчёт `temp/df3/audit/22-server-save.md`.
 
 ## Как проверить
 Зонд в `temp/df3/cc/SAV-20/`: сохранить в каталог без права записи / занять имя каталогом — до правки «Done» и пропавший старый сейв, после — громкий отказ и целый старый. Полосы `smokesave smokejosave`.
@@ -43,6 +43,11 @@ phase: "1 Фундамент"
 - Один механизм платформы для обеих игр (библия 13.10, слово владельца 22.10); правка в `ja/` и `jo/` — только пока файлы не сведены (ARC-03), одинаково в обоих.
 - Номера строк — по аудиту на 8afca4db; сверить с деревом.
 - Формат сейва не меняется — `DF3_SAVE_FORMAT_VERSION` не трогать.
+
+### Уточнения аудита 29.11 (REG-CLEAN)
+- Реальный файл: `src/core/saved_game.cpp:793-813` (и `src/core/saved_game.h`).
+- **Windows:** в `src/core/files.cpp:1120-1121` (`FS_MoveUserGenFile`) и `:1390-1394` (`FS_SV_Rename`) использовать `#if defined(_WIN32) MoveFileExA(from, to, MOVEFILE_REPLACE_EXISTING)` (по образцу `FS_Rename` на `:1448`), без предварительного `remove`.
+- По новой пирамиде (`BEN-111`/`BEN-112`) проверку делать C++-тестом в `tests/` (`ctest`) + `--null-gpu` полосы `smokesave smokejosave`.
 
 ## Вопросы
 

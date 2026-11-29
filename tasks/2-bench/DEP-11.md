@@ -1,10 +1,11 @@
 ---
 id: "DEP-11"
 title: "Windows-сборка на Build Tools 2026 - не проверена"
-status: in-progress
+status: pending
 effort: s
 tags: ["dep", "зависимости", "partial"]
 phase: "2 Стенд"
+dependencies: ["CI-48"]
 ---
 
 ## Задача
@@ -12,6 +13,7 @@ Windows-сборка на Build Tools 2026 - не проверена
 - **Источник:** заявка 25.08
 - **Файл:** third_party/libjpeg-turbo/CMakeLists.txt
 - **Эпик: разбор:** Windows-сборка на Build Tools
+- **Блокер:** CI-48
 
 ## Заметки
 - ЗАЯВЛЕНО 25.08: 'я обновил Build Tools for Visual Studio на машине до версии 2026'. Это ЕДИНСТВЕННЫЙ компилятор, которым собирается то, во что он играет, и его нет ни в одной нашей полосе: CI и стенд - gcc и mingw, MSVC не собирается нигде. Причина записать это сейчас, а не когда сломается: за последние сутки в дерево вошёл third_party/libjpeg-turbo с рукописным CMakeLists, в котором есть ветки именно под MSVC (__forceinline, __declspec(thread), _CRT_SECURE_NO_WARNINGS), и они не проверены ничем. Плюс CMake 4 уже показал, что у tools/winsymbol нет project() - директория, которая конфигурируется только на Windows. Работа: получить от заявителя лог сборки на 2026 и завести полосу, которая хотя бы конфигурирует дерево генератором Visual Studio, если найдётся способ это сделать без самой MSVC.

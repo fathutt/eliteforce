@@ -1,7 +1,7 @@
 ---
 id: "BEN-76"
 title: "Полоса на ретейловой карте печатает и утверждает числа освещения сущности"
-status: in-progress
+status: pending
 effort: m
 tags: ["ben", "стенд", "partial"]
 phase: "2 Стенд"

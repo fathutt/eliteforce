@@ -1,7 +1,7 @@
 ---
 id: "AUD-06"
 title: "Аудит фундамента DF3 по образцу DF2/DF1"
-status: in-progress
+status: pending
 effort: l
 tags: ["aud", "аудит"]
 phase: "1 Фундамент"

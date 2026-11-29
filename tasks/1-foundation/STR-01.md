@@ -1,7 +1,7 @@
 ---
 id: "STR-01"
 title: "Ратчет check_strings.py: оставшиеся strncpy/strncat"
-status: in-progress
+status: pending
 effort: s
 tags: ["str", "гейты", "partial"]
 phase: "1 Фундамент"

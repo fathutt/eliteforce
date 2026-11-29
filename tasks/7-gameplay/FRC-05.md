@@ -5,11 +5,12 @@ status: pending
 effort: l
 tags: ["frc", "игра"]
 phase: "7 Геймплей"
+dependencies: ["ARC-03"]
 ---
 
 ## Задача
 Пять академических Сил в Outcast: RAGE, PROTECT, ABSORB, DRAIN, SEE
-- **Блокер:** FRC-06
+- **Блокер:** ARC-03
 - **Источник:** предложение пользователя 01.09
 - **Файл:** src/core/q_shared.h, src/game/jo/game/*, src/game/jo/game/Q3_Interface.cpp
 - **Источник кода:** ИСТОЧНИК — МЫ САМИ 08.09: замерено грепом: FP_ABSORB, FP_DRAIN, FP_RAGE, FP_PROTECT, FP_SEE встречаются в games/ja от 11 до 17 раз каждая и РОВНО НОЛЬ раз в games/jo. Все пять Сил уже реализованы в нашем же репозитории. Это порт внутри дерева, а не новая работа
@@ -20,3 +21,4 @@ phase: "7 Геймплей"
 - СВЕРКА 13.09 по дереву 0c8fbe0: ЖИВА, замер повторён на 0c8fbe0: в games/jo/game FP_RAGE 0, FP_PROTECT 0, FP_ABSORB 0, FP_DRAIN 0, FP_SEE 0 (в games/ja/game 78/44/52/92/32). Команд ICARUS по-прежнему восемь: Q3_Interface.cpp:376-383.
 - РЕВЬЮ 23.09, ПРИНЯТО ВЛАДЕЛЬЦЕМ 24.09: вердикт «переформулировать», уверенность средняя. ОСНОВАНИЕ: Суть жива (сверка 13.09: пять Сил в jo 0 упоминаний), но колонка ФАЙЛ на старых путях после REPO-01 (d4def06b). Смежно с ARC-03: сведение wp_saber/bg_pmove может перенести часть кода само. ПРАВКА: ФАЙЛ → src/core/q_shared.h, src/game/jo/game/*, src/game/jo/game/Q3_Interface.cpp. В заметку: перепись завязок на сущности Академии делать вместе с/до сведения wp_saber и bg_pmove (ARC-03), чтобы не портировать дважды.
 - ФАЙЛ 24.09 по ревью 23.09: было «code/qcommon/q_shared.h, games/jo/game/*, games/jo/game/Q3_Interface.cpp»
+- 30.11 (REG-CLEAN): СЛОВО ВЛАДЕЛЬЦА 30.11: «1 да, 2 сносим в ui-20, 3 да и да, 4 да и да, 5 перецеливаем сразу, 6 да и да, 7 да, не принципиально, 8 да». Решено: после FRC-09 в JO для игрока переносятся только 3 академические Силы (PROTECT, ABSORB, SEE); RAGE/DRAIN — в платформе для JA/NPC. Связь с FND-123 (SetForceTable[11] и Q3_SetForcePowerLevel OOB).

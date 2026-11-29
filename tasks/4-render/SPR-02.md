@@ -2,7 +2,7 @@
 id: "SPR-02"
 title: "Локальный ветер для инстансированных спрайтов"
 status: pending
-effort: s
+effort: m
 tags: ["spr", "спрайты"]
 phase: "4 Рендер"
 ---

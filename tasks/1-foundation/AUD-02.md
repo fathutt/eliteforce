@@ -1,7 +1,7 @@
 ---
 id: "AUD-02"
 title: "Дочитать два PR OpenJK: #785 (invalid memory usage fixes для Академии)"
-status: in-progress
+status: pending
 effort: s
 tags: ["aud", "аудит"]
 phase: "1 Фундамент"

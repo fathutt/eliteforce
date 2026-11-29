@@ -2,7 +2,7 @@
 id: "WLD-05"
 title: "Грубый LOD дальних кластеров"
 status: pending
-effort: l
+effort: m
 tags: ["wld", "мир"]
 dependencies: ["WLD-02"]
 phase: "4 Рендер"

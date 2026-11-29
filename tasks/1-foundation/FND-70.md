@@ -2,9 +2,10 @@
 id: "FND-70"
 title: "Изображение, заменённое между кадрами, уничтожается после ожидания только своего"
 status: pending
-effort: m
+effort: l
 tags: ["fnd", "vulkan"]
 phase: "1 Фундамент"
+dependencies: ["FND-121", "FND-71"]
 ---
 
 ## Задача
@@ -12,9 +13,11 @@ phase: "1 Фундамент"
 - **Источник:** находка 04.10 (аудит)
 - **Файл:** src/render/vulkan/vk_image.cpp:2331-2384; vk_frame.cpp:1237-1247
 - **Пачка/находка:** Аудит 04.10
+- **Блокер:** FND-71, FND-121
 
 ## Заметки
 - НАЙДЕНО 04.10 (AUD-06, HEAD 193489b1; audD\vulkan.md V-01; рабочий ключ V01). Тяжесть: use-after-free на GPU. Полный разбор с цитатой кода, путём достижения, правкой и проверкой - temp\df3\c1004\audD\ (или логи A2).
+- 30.11 (REG-CLEAN, влито FIX-23): кроме vk_retire_image починить in-place vkUpdateDescriptorSets без UPDATE_AFTER_BIND (vk_image.cpp:2496-2508); зависит от FND-121 (timelineSemaphore в Release) и FND-71; проверять с DF3_SMOKE_NULL_GPU=0.
 
 ## Карточка
 
@@ -30,7 +33,7 @@ phase: "1 Фундамент"
 ## Готово, когда
 - [ ] валидация (sync + object lifetime) молчит на ролике, меняющем размер, и на пересборке неба
 - [ ] кадры полос не сдвинулись
-- [ ] сборки `san` и `release` без новых warning; гейт по задаче (CLAUDE.md «Проверки»); коммит `FND-70: <суть>`
+- [ ] сборки `san` и `release` без новых warning; гейт по задаче (AGENTS.md «Проверки»); коммит `FND-70: <суть>`
 - [ ] строка FND-70 закрыта в реестре с sha (df3-registry); «Итог» ниже; DF3-State.md
 
 ## Где
@@ -43,6 +46,11 @@ phase: "1 Фундамент"
 - Поведение игры не меняется, кроме того, что описано в «Цели»; любое наблюдаемое изменение сверх неё — вопрос владельцу.
 - Один механизм платформы для обеих игр (библия 13.10, слово владельца 22.10); правка в `ja/` и `jo/` — только пока файлы не сведены (ARC-03), одинаково в обоих.
 - Номера строк — по аудиту на 8afca4db; сверить с деревом.
+
+### Уточнения аудита 29.11 (REG-CLEAN, влита `FIX-23`)
+- **Зависимости:** строго после `FND-71` и **`FND-121`** (`VkPhysicalDeviceTimelineSemaphoreFeatures.timelineSemaphore` сейчас вырезано `#ifdef _DEBUG` в `vk_instance.cpp:545-550`).
+- **Влита `FIX-23` (`A2611-10`):** кроме `vk_retire_image` (`vk_image.cpp:2351-2386`) починить in-place `vkUpdateDescriptorSets` на занятом дескриптор-сете (`vk_image.cpp:2496-2508`), иначе validation всё равно упадёт с `VUID-vkUpdateDescriptorSets-None-03047`.
+- Проверять с `DF3_SMOKE_NULL_GPU=0` и Vulkan validation layer.
 
 ## Вопросы
 

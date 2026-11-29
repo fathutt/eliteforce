@@ -1,7 +1,7 @@
 ---
 id: "BEN-56"
 title: "r_vertexLight (CVAR_LATCH), выставленный +set до R_Init, не применяется"
-status: in-progress
+status: pending
 effort: s
 tags: ["ben", "стенд", "partial"]
 phase: "1 Фундамент"

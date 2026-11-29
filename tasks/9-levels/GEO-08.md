@@ -4,13 +4,11 @@ title: "⚠ ИЗМЕРЕНО: brushside->drawSurfNum у ретейла ЗАПО�
 status: pending
 effort: m
 tags: ["geo", "геометрия"]
-dependencies: ["GEO-07"]
 phase: "9 Уровни"
 ---
 
 ## Задача
 ⚠ ИЗМЕРЕНО: brushside->drawSurfNum у ретейла ЗАПОЛНЕН — декомпиляция RBSP может не гадать про текстуры
-- **Блокер:** GEO-07
 - **Источник:** замер 07.09
 - **Файл:** внешний Garux/netradiant-custom, tools/quake3/q3map2/convert_map.cpp
 - **Пачка/находка:** замер 07.09; GEO-05, GEO-07, LIM-11

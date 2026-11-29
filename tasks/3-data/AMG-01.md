@@ -1,7 +1,7 @@
 ---
 id: "AMG-01"
 title: "Миграция ретейла обеих игр в исходники data/ и свои форматы по образцу DF1/DF2"
-status: pending
+status: in-progress
 effort: xl
 tags: ["amg", "ассеты"]
 phase: "3 Данные"

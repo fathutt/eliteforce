@@ -4,14 +4,14 @@ title: "Jolt: рэгдолл на нашем скелете (.dfo, MDL-05/06) ч
 status: pending
 effort: xl
 tags: ["phy", "физика"]
-dependencies: ["PHY-07"]
+dependencies: ["MDL-05"]
 phase: "7 Геймплей"
 ---
 
 ## Задача
 Jolt: рэгдолл на нашем скелете (.dfo, MDL-05/06) через Ragdoll/SkeletonPose, вместо broadsword
 - **§:** ф9
-- **Блокер:** PHY-06,PHY-07
+- **Блокер:** MDL-05
 - **Источник:** решение 19.08
 - **Источник кода:** ПРОВЕРЕНО: Jolt (MIT) — уже выбран
 

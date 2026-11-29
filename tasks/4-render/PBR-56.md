@@ -1,16 +1,18 @@
 ---
 id: "PBR-56"
 title: "Wrapped diffuse: вызвать существующую WrapLambert"
-status: in-progress
+status: pending
 effort: s
-tags: ["pbr", "partial"]
+tags: ["pbr"]
 phase: "4 Рендер"
+dependencies: ["MAT-03"]
 ---
 
 ## Задача
 Wrapped diffuse: вызвать существующую WrapLambert (assets/shaders/glsl/common/pbr.glsl) вместо Diffuse_Lambert в CalcDiffuse, w — параметр материала (носитель — MAT-03/AST-10)
 - **§:** ф8
 - **Источник:** решение 19.08
+- **Блокер:** MAT-03
 
 ## Заметки
 - Даёт заворот света за терминатор без новых карт и без отдельного прохода. Это НЕ SSS, но 80% его читаемого эффекта

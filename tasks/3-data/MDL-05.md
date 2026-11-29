@@ -4,13 +4,13 @@ title: "Один загрузчик .dfo вместо трёх путей; из�
 status: pending
 effort: xl
 tags: ["mdl", "модели"]
-dependencies: ["MDL-04"]
+dependencies: ["MDL-04", "MDL-06", "MDL-12", "MDL-13"]
 phase: "3 Данные"
 ---
 
 ## Задача
 Один загрузчик .dfo вместо трёх путей; изъятие md3 и Ghoul2 (src/render/ghoul2, src/render/vulkan/tr_ghoul2.cpp, tr_model.cpp, tr_mesh.cpp) — последним шагом, после того как стенд опирается на свой мировой отпечаток и ленту реплея, а не на ретейл (RETAIL-FREE)
-- **Блокер:** MDL-04
+- **Блокер:** MDL-13, MDL-04, MDL-06, MDL-12
 - **Источник:** MDL-03
 - **Файл:** code/rd-vulkan/tr_ghoul2.cpp
 - **Источник кода:** ПЕРЕСМОТРЕНО 08.09 без оглядки на легаси: cgltf (MIT) — однофайловый загрузчик И писатель glTF 2.0 на C99. Если .dfo делать надстройкой над glTF, загрузчик перестаёт быть нашей работой

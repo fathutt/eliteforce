@@ -2,7 +2,7 @@
 id: "PBR-14"
 title: "Менюшный свет: модель стоит на 1.67 полного света, отсюда «выжжено» с железа"
 status: in-progress
-effort: m
+effort: s
 tags: ["pbr", "рендер", "partial"]
 phase: "4 Рендер"
 ---

@@ -69,7 +69,10 @@ def bad_component(path):
 def main(argv):
     root = os.path.abspath(argv[1] if len(argv) > 1 else ".")
     base_file = os.path.join(root, "tools", "ci", "names_baseline.txt")
-    paths = [p for p in tracked(root) if not p.startswith("third_party/")]
+    # third_party/ keeps upstream names; tasks/ is checked by tools/registry/taskops.py
+    # (uppercase task IDs and hyphenated epic folders, OPS-06) + check_case_collisions.py.
+    paths = [p for p in tracked(root)
+             if not p.startswith(("third_party/", "tasks/"))]
     if not paths:
         print("check_names: no tracked path outside third_party/ - this is not "
               "the tree", file=sys.stderr)

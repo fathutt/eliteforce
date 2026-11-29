@@ -4,13 +4,13 @@ title: "Бинокль и очки ночного видения"
 status: pending
 effort: m
 tags: ["itm", "игра"]
-dependencies: ["ITM-01"]
+dependencies: ["ARC-03"]
 phase: "7 Геймплей"
 ---
 
 ## Задача
 Бинокль и очки ночного видения — одно устройство с переключением день/ночь, одинаково в обеих играх
-- **Блокер:** ITM-01
+- **Блокер:** ARC-03
 - **Источник:** решение владельца 21.09
 - **Файл:** src/game/common/cgame/cg_consolecmds.cpp, src/game/{jo,ja}/game/g_cmds.cpp, g_main.cpp, bg_public.h, g_client.cpp, src/game/common/game/g_itemLoad.cpp
 - **Пачка/находка:** замер 21.09 по дереву 9fd13872; лампа сущностей 102 карт

@@ -1,9 +1,9 @@
 ---
 id: "CIN-02"
 title: "Боковые полосы: сузить cg.refdef до 16:9"
-status: in-progress
+status: pending
 effort: m
-tags: ["cin", "кадр", "partial"]
+tags: ["cin", "кадр"]
 phase: "6 Подача"
 ---
 

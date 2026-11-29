@@ -1,8 +1,8 @@
 ---
 id: "LDR-01"
 title: "Проверки индексов в CMod_LoadLeafs, CMod_LoadLeafBrushes, CMod_LoadLeafSurfaces"
-status: in-progress
-effort: l
+status: pending
+effort: m
 tags: ["ldr", "загрузчики", "partial"]
 phase: "1 Фундамент"
 ---
@@ -20,3 +20,4 @@ phase: "1 Фундамент"
 - СВЕРКА 27.08 по дереву cd9d076: ЧАСТИЧНО. большая часть работы сделана — заголовок и таблица лампов проверяются отдельным модулем (плюс tests/bsp_header_test.cpp и лейн badbsp), а рендерный загрузчик tr_bsp.cpp проверяет диапазоны почти везде. Незакрытыми остались лист-лампы коллизии (leafs/leafbrushes/leafsurfaces). ДОКАЗАТЕЛЬСТВО: code/qcommon/cm_bsp_check.h:77 `const char *BSP_CheckHeader( const unsigned char *data, size_t len );`, вызывается в code/qcommon/cm_load.cpp:995; в загрузчиках появились проверки индексов — tr_bsp.cpp:2260 "R_LoadSurfaces: surface %i wants verts %i..%i of %i in %s", :2468 "node %i has plane %i of %i", :2601 "R_LoadMarksurfaces: surface %i of %i out of range", :3022 "R_LoadLightGridArray: cell %i names grid entry %u of %i", cm_load.cpp:238/315/505 то же для коллизии. Но cm_load.cpp:446-448 `for ( i=0 ; i<count ; i++, in++, out++) { *out = LittleLong (*in); }` — CMod_LoadLeafBrushes копирует индексы без единой проверки, так же CMod_LoadLeafSurfaces (:456) и CMod_LoadLeafs (:345), где cluster/area/firstLeafBrush берутся из файла как есть.
 - РЕВЬЮ 23.09, ПРИНЯТО ВЛАДЕЛЬЦЕМ 24.09: вердикт «переформулировать», уверенность высокая. ОСНОВАНИЕ: «10 мест» устарело: СВЕРКА 27.08 — заголовок и таблица лампов проверяются (cm_bsp_check, tests/bsp_header_test.cpp, полоса badbsp), tr_bsp почти везде; без проверок остались CMod_LoadLeafs/LeafBrushes/LeafSurfaces. ПРАВКА: «Проверки индексов в CMod_LoadLeafs, CMod_LoadLeafBrushes, CMod_LoadLeafSurfaces (src/core/cm_load.cpp) + случай в полосе badbsp; остальные проверки сделаны».
 - ПЕРЕФОРМУЛИРОВАНА 24.09 по ревью 23.09, прежняя формулировка: «Проверки целостности BSP: 10 мест»
+- 30.11 (REG-CLEAN, P0): расширить на всю пачку A2611-15 в коллизии — cm_patch.cpp:895-998,352-375 (borderPlanes[26], cGrid_t), cm_load.cpp:219-698, cm_trace.cpp:236 (cmg.shaders на sub-BSP), cm_polylib.cpp:178.

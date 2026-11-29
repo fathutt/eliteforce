@@ -1,8 +1,8 @@
 ---
 id: "ARC-10"
 title: "AT-ST обеих игр — машина VH_WALKER системы Академии, G_DriveATST и EF_IN_ATST"
-status: in-progress
-effort: xl
+status: pending
+effort: s
 tags: ["arc", "архитектура", "partial"]
 phase: "1 Фундамент"
 ---
@@ -25,3 +25,4 @@ AT-ST обеих игр — машина VH_WALKER системы Академи
 - СДЕЛАНО 24.09, заход 23–24.09: шаг 1 — код транспорта общий для обеих игр, Изгой его собирает (6c5785a9, формат 22); шаг 2 — ездовой AT-ST в обеих играх это NPC_Vehicle «atst_drivable» на Vehicle_t, подмена игрока (G_DriveATST, misc_atst_use/die) снесена в обеих (66c95278, формат 23). Данные наши: ext_data/vehicles/atst_drivable.veh, .vwp ×2, npcs/atst_drivable.npc. Проверено на yavin_canyon (сесть, ехать, оба ствола, сейв/лоад верхом) и t2_dpred. ОСТАЛОСЬ: полный прогон; ARC-82 (задний ход, смещение всадника); падение CNavigator::Free — FIX-61, к NAV-01.
 - ФАЙЛ 24.09 по ревью 23.09: было «games/ja/game/g_vehicles.cpp, games/ja/game/WalkerNPC.cpp, games/jo/game/g_client.cpp, games/jo/game/g_misc.cpp»
 - 22.10: при сверке CAM-02 в src/game/jo ещё видны пути ps.vehicleModel (bg_pangles.cpp:58, cg_predict.cpp:250, cg_players.cpp:5082, bg_pmove.cpp:8594) — проверить, хвост ли это ARC-10. СЛОВО ВЛАДЕЛЬЦА 22.10: «весь функционал обеих игр становится функционалом платформы, а игры его только применяют».
+- 30.11 (REG-CLEAN): СЛОВО ВЛАДЕЛЬЦА 30.11: «1 да, 2 сносим в ui-20, 3 да и да, 4 да и да, 5 перецеливаем сразу, 6 да и да, 7 да, не принципиально, 8 да». Решено: добить 17 остатков EF_IN_ATST и ~10 хвостов ps.vehicleModel в jo/ перед ARC-86, чтобы освободить бит 0x01000000 для EF_NO_TED (+1 версия сейва).

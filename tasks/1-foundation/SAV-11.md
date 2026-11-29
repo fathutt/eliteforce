@@ -1,7 +1,7 @@
 ---
 id: "SAV-11"
 title: "knownAnimFileSets не пишется в сейв, а выводится из animation.cfg при загрузке"
-status: in-progress
+status: pending
 effort: m
 tags: ["sav", "сохранения", "partial"]
 phase: "1 Фундамент"

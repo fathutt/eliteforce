@@ -1,9 +1,9 @@
 ---
 id: "GEO-03"
 title: "Parallax mapping по карте высот материала"
-status: in-progress
+status: pending
 effort: m
-tags: ["geo", "геометрия", "partial"]
+tags: ["geo", "геометрия"]
 phase: "4 Рендер"
 ---
 

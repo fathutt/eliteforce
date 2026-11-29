@@ -5,6 +5,7 @@ status: pending
 effort: xl
 tags: ["map", "ui"]
 phase: "6 Подача"
+dependencies: ["NAV-01"]
 ---
 
 ## Задача
@@ -13,6 +14,7 @@ phase: "6 Подача"
 - **Файл:** src/render/vulkan/tr_world.cpp, src/ui/rml/cl_rml.cpp, assets/rml/datapad.rml, src/game/{ja,jo}/game/g_navigator.h
 - **Источник кода:** ИСТОЧНИК — ПРЕДОК ЖАНРА 08.09: карта уровня это АВТОМАП, и канонический прототип — Doom; реализации живут в GPLv2-портах. Задача сводится к проекции BSP в 2D и отбору стен, а не к рисованию интерфейса
 - **Эпик: разбор:** карта уровня в датападе
+- **Блокер:** NAV-01
 
 ## Заметки
 - ЗАПРОС 03.09: показ карты уровня в UI. РАЗВЕДКА СДЕЛАНА, путь не выбран - см. JKX-Level-Map.md. В рендерере лежит целый автомап от Raven и он мёртв пятью способами: RDF_AUTOMAP не определён нигде (бит 2 в tr_types.h свободен), R_DrawWireframeAutomap выпотрошен (// TEMP и return, tr_world.cpp:1376), R_InitializeWireframeAutomap и R_AutomapElevationAdjustment не вызываются ниоткуда, _ALT_AUTOMAP_METHOD не определён, r_autoMapDisable по умолчанию 1. Плюс дыра: извлечение каркаса обрабатывает только SF_FACE, а SF_TRIANGLES и SF_GRID просто return - в JKA много патчей, карта выйдет дырявой. ЧТО РАБОТАЕТ: r_cullRoofFaces (tr_world.cpp:151) снимает крыши трассировкой вверх; ортокамера есть ровно одна - каскады теней солнца (tr_sun_shadow.h SunShadowOrtho); рендер из произвольной камеры в закадровую цель есть - R_RenderCubemapSide (tr_bsp.cpp:3873); Draw2DGeometry (tr_public.h:122) даёт произвольные треугольники с цветом на вершину; MSDF-текст отдаётся геометрией. ЧЕГО НЕТ: ортографической ветки в R_SetupProjection, обычной цветовой закадровой цели (viewParms_t целится только в грань кубмапы), примитива линии вообще, рантайм-SVG; Draw2DGeometry/CreateRawImage/Get2DSpace не выведены в syscall-таблицу cgame (в RmlUi уже есть). КУДА СТАВИТЬ: датапад, пятая вкладка - строка в CL_RmlBuildDatapad и div; шаблон 3D-в-UI готов - JkxModelElement (cl_rml.cpp:840). МАРКЕРЫ: cgame читает g_entities напрямую в SP, плюс ретейловый граф путевых точек (g_navigator.h GetNodePosition) в обеих играх. ПОЛЬЗОВАТЕЛЬ 03.09: 'надо искать середину между слишком примитивно и слишком хорошо'. Три кандидата на середину перечислены в конце документа; наклон - схема из графа путевых точек через Draw2DGeometry, она не трогает рендерер вообще.

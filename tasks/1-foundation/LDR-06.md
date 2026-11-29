@@ -1,7 +1,7 @@
 ---
 id: "LDR-06"
 title: "Q_atof вместо оставшихся ~117 atof"
-status: in-progress
+status: pending
 effort: m
 tags: ["ldr", "загрузчики", "partial"]
 phase: "1 Фундамент"

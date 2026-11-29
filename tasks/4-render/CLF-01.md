@@ -2,7 +2,7 @@
 id: "CLF-01"
 title: "▲ Clustered Forward+: свет и декали в кластерах"
 status: in-progress
-effort: xl
+effort: s
 tags: ["clf", "свет", "partial"]
 phase: "4 Рендер"
 ---
@@ -10,7 +10,6 @@ phase: "4 Рендер"
 ## Задача
 ▲ Clustered Forward+: свет и декали в кластерах
 - **§:** ф8
-- **Блокер:** RG-01
 - **Источник:** роадмап §1
 - **Файл:** src/render/vulkan/tr_cluster.h, assets/shaders/glsl/common/cluster.glsl, src/render/vulkan/tr_backend.cpp, tests/cluster_test.cpp
 - **Источник кода:** ПРОВЕРЕНО 08.09: Wicked Engine (MIT), RenderPath3D_TiledForward.cpp — ПЛИТОЧНЫЙ forward подтверждён; кластерного в документации нет. Приёмы соседние, разница в разбиении по глубине

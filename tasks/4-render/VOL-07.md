@@ -2,7 +2,7 @@
 id: "VOL-07"
 title: "Дождь на GPU: симуляция, зоны, ветер, weatherBrushes"
 status: pending
-effort: m
+effort: l
 tags: ["vol", "погода"]
 dependencies: ["VOL-08"]
 phase: "4 Рендер"

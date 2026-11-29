@@ -2,7 +2,7 @@
 id: "FND-25"
 title: "Меню сейвов: base[len-4] пишет за стековый буфер 64 байта при длинном имени"
 status: pending
-effort: s
+effort: m
 tags: ["fnd", "интерфейс"]
 phase: "1 Фундамент"
 ---
@@ -15,6 +15,7 @@ phase: "1 Фундамент"
 
 ## Заметки
 - НАЙДЕНО 04.10 (AUD-06, HEAD 193489b1; audD\saves.md S16; рабочий ключ S16). Тяжесть: порча памяти. Полный разбор с цитатой кода, путём достижения, правкой и проверкой - temp\df3\c1004\audD\ (или логи A2).
+- 30.11 (REG-CLEAN): добавить второй base[len-4] OOB в CL_RmlBuildMissions (cl_rml.cpp:3196) и экранирование CL_RmlEscape во всех 11+ неэкранированных SetInnerRML (A2611-25).
 
 ## Карточка
 
@@ -45,6 +46,11 @@ phase: "1 Фундамент"
 - Формат сейва не меняется (только чтение и проверки) — `DF3_SAVE_FORMAT_VERSION` не трогать; если правка всё же меняет то, что пишется, — +1 и `check_saveformat.py --update`, сказать в итоге.
 - Поведение игры на честных сейвах не меняется.
 - Номера строк в отчёте — на HEAD 193489b1, сверить с текущим деревом.
+
+### Уточнения аудита 29.11 (REG-CLEAN)
+- Добавить такой же `base[len - 4] = '\0'` stack OOB в `CL_RmlBuildMissions` (`src/ui/rml/cl_rml.cpp:3196-3199`).
+- Применить `CL_RmlEscape` (`:3649`) ко всем 11+ неэкранированным `SetInnerRML` (`A2611-25`: `CL_RmlBuildSaves`, `Missions`, `Datapad`, `EntryRows`, `Connect`, `Binds`, `BindWaiting`, `Options`, `UpdateOptions`, `Moves`, `Failure`, `FillColumn`).
+- Проверять C++-тестом в `tests/` (`ctest`) — задача про UI-меню, не `ERR_DROP` загрузки сейва.
 
 ## Вопросы
 

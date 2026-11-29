@@ -1,7 +1,7 @@
 ---
 id: "AUD-01"
 title: "⚠ ПРОЙТИСЬ ПО ВСЕМ ОТКРЫТЫМ ISSUES OpenJK (242 штуки) И РАЗОБРАТЬ, ЧТО ИЗ ЭТОГО"
-status: in-progress
+status: pending
 effort: l
 tags: ["aud", "аудит"]
 phase: "1 Фундамент"

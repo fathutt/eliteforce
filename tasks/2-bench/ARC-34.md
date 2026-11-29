@@ -2,7 +2,7 @@
 id: "ARC-34"
 title: "Ворота на документ без font-family"
 status: pending
-effort: s
+effort: xs
 tags: ["arc", "стенд"]
 phase: "2 Стенд"
 ---

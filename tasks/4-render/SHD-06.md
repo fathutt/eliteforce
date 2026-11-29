@@ -2,7 +2,7 @@
 id: "SHD-06"
 title: "Убрать три старые техники (cg_shadows 1/2/3, tr_shadows.cpp)"
 status: in-progress
-effort: m
+effort: s
 tags: ["shd", "тени", "partial"]
 dependencies: ["SHD-12"]
 phase: "4 Рендер"
