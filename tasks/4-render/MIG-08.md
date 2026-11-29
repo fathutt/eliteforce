@@ -1,0 +1,21 @@
+---
+id: "MIG-08"
+title: "Disintegrate / Cloak / Distortion -> entity-effect API"
+status: pending
+effort: l
+tags: ["mig", "миграция"]
+dependencies: ["FX-01"]
+phase: "4 Рендер"
+---
+
+## Задача
+Disintegrate / Cloak / Distortion -> entity-effect API
+- **§:** ф6
+- **Блокер:** FX-01
+- **Источник:** роадмап §5.5
+- **Источник кода:** НЕ ИСТОЧНИК, А АРХИТЕКТУРА 08.09: девять строк MIG-01/03/04/06/07/08/09/10/11 — это НЕ девять задач, а ОДНО решение (API эффектов и сущностей в рендерере) плюс девять механических переносов. Искать источник под каждую бессмысленно; форма ответа известна — RenderingServer у Godot (MIT) и модель view/encoder у bgfx (BSD-2). Сначала API, потом переносы становятся однотипными
+
+## Заметки
+- Убирает выбор размера render-target из геймкода
+- СВЕРКА 27.08 по дереву cd9d076: ЖИВА. ДОКАЗАТЕЛЬСТВО: games/ja/cgame/cg_players.cpp:4726-4732 "ent->renderfx |= (RF_DISINTEGRATE2); ... ent->renderfx |= (RF_DISINTEGRATE1);" и :4782 "ent->customShader = cgs.media.cloakedShader;"; управление искажением тоже из геймкода — games/ja/cgame/cg_syscalls.cpp:283 "void cgi_R_SetRefractProp(float alpha, float stretch, qboolean prepost, qboolean negate)". Отдельного entity-effect API в code/rd-common/tr_public.h нет.
+- РЕВЬЮ 23.09, ПРИНЯТО ВЛАДЕЛЬЦЕМ 24.09: вердикт «актуальна», уверенность высокая. ОСНОВАНИЕ: Живо: RF_DISINTEGRATE1/2, cloakedShader и cgi_R_SetRefractProp по-прежнему управляются из cgame, entity-effect API в tr_public.h нет.

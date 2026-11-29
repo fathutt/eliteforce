@@ -849,6 +849,8 @@ stage_policy() {
     python3 "$ROOT/tools/ci/check_jk2mode.py" "$ROOT" &&
     python3 "$ROOT/tools/ci/check_msvc.py" "$ROOT" &&
     python3 "$ROOT/tools/ci/check_commits.py" &&
+    python3 "$ROOT/tools/registry/taskops.py" --check &&
+    python3 "$ROOT/tools/registry/test_taskops.py" &&
     stage_workflows
 }
 

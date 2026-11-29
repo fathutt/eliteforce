@@ -61,7 +61,8 @@ EVERY_LANE_PREFIXES = (
     "tools/shadergen/", "tools/skygen/",
 )
 LANE_INPUT_PREFIXES = ()
-NO_LANE_PREFIXES = ("docs/", "tests/", "tools/ci/", "tools/package/", "tools/fontgen/", "tools/texgen/",
+NO_LANE_PREFIXES = ("docs/", "tests/", "tasks/", ".taskmd.yaml", "tools/ci/", "tools/registry/",
+                    "tools/package/", "tools/fontgen/", "tools/texgen/",
                     "tools/watergen/", "tools/iconsgen/", "tools/ui/", "tools/audit/", "tools/winsymbol/",
                     ".github/", "README", "CREDITS",
                     "LICENSE", "COPYING")

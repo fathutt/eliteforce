@@ -1,0 +1,16 @@
+---
+id: "FMT-14"
+title: "Описание игры DF3 по общей грамматике (DF-Shared-Game-Description.md)"
+status: pending
+effort: l
+tags: ["fmt", "данные"]
+phase: "3 Данные"
+---
+
+## Задача
+Описание игры DF3 по общей грамматике (DF-Shared-Game-Description.md): ext_data (.sab, .npc, .veh, weapons.dat, items.dat) и *.cfg → блоки «имя { ключ: значение }», @version, @include/@extend/%база; раскладка data/<игра>/{game,item,weapon,force}.def + template/actor.def для NPC; читов в данных нет
+- **Источник:** общий документ docs/SHARED/DF-Shared-Game-Description.md (FMT-141 DF2), утверждён владельцем 27.10
+- **Пачка/находка:** описание игры 27.10
+
+## Заметки
+- 27.10: записка DF2 (temp/df3/from-df2-27-10-dfo12.md): «утверждён общий документ «описание игры для моддеров» (FMT-141)… Свои файлы переводите сами (§8: … DF3 — ext_data уже в скобках → ключ: значение)». Док §8: «DF3: конфиги игры (*.cfg, ext_data/: сабли, Силы, NPC) уже в скобках — переход к ключ: значение и к раскладке item/weapon/force. Шаблоны NPC — к template/actor.def». Решения владельца 27.10 (док §10): читы из данных убраны полностью; имена snake_case, видимые — ключами строк; HUD — ключом в блоке оружия. Связано: ARC-83 (game.def), FMT-09, FMT-10, FMT-13, FMT-11 (тексты); делать после сведения ARC-03 (одна библиотека читает одно описание).

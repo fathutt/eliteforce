@@ -1,0 +1,6 @@
+dir: ./tasks
+effort: [xs, s, m, l, xl]
+web:
+  host: 127.0.0.1
+  port: 8080
+  readonly: true

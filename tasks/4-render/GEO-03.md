@@ -1,0 +1,20 @@
+---
+id: "GEO-03"
+title: "Parallax mapping по карте высот материала"
+status: in-progress
+effort: m
+tags: ["geo", "геометрия", "partial"]
+phase: "4 Рендер"
+---
+
+## Задача
+Parallax mapping по карте высот материала (по образцу ioq3 renderergl2/SomaZ r_parallaxMapping); нормалмаппинг сделан
+- **§:** 44.5
+- **Источник:** находка 32
+- **Источник кода:** ПРОВЕРЕНО: ioquake3 code/renderergl2 (GPLv2), проверено 08.09 — параллакс в 8 файлах, lightall_fp.glsl
+
+## Заметки
+- r_parallaxMapping + r_forceParallaxBias у somaz
+- СВЕРКА 27.08 по дереву cd9d076: ЧАСТИЧНО. нормалмаппинг реализован и включён по умолчанию; параллакс (r_parallaxMapping / r_forceParallaxBias из somaz) не перенесён — ни cvar, ни кода в шейдерах. ДОКАЗАТЕЛЬСТВО: code/rd-vulkan/tr_init.cpp:1619 `{ &r_normalMapping, "r_normalMapping", "1", CVAR_ARCHIVE | CVAR_LATCH, "Disable/enable normal mapping" }`, плюс генерация карт нормалей на GPU в code/rd-vulkan/vk_normalmap.cpp:54 `vk_create_compute_normalmap_pipelines()`. Параллакса нет: grep "parallaxMapping|forceParallaxBias" по code/ пуст, grep "parallax" по code/rd-vulkan/shaders/glsl пуст (единственные упоминания parallax — cubemap->parallaxRadius в tr_bsp.cpp:3318, это радиус кубмапы, не parallax mapping).
+- РЕВЬЮ 23.09, ПРИНЯТО ВЛАДЕЛЬЦЕМ 24.09: вердикт «переформулировать», уверенность высокая. ОСНОВАНИЕ: Нормалмаппинг сделан и включён (r_genNormalMaps и vk_normalmap.cpp после 55d34f17 сняты, AST-18/VID-03), осталась только половина про параллакс — две задачи в одной строке, одна закрыта. ПРАВКА: «Parallax mapping по карте высот материала (по образцу ioq3 renderergl2/SomaZ r_parallaxMapping); нормалмаппинг сделан». Состояние «открыто».
+- ПЕРЕФОРМУЛИРОВАНА 24.09 по ревью 23.09, прежняя формулировка: «Нормалмаппинг и параллакс»
