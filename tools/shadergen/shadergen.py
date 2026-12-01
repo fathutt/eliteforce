@@ -37,6 +37,7 @@ import shutil
 import struct
 import subprocess
 import sys
+import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -368,51 +369,58 @@ def cmd_selftest(args: argparse.Namespace) -> int:
     glsl_dir = manifest_path.parent / "glsl"
     compiler = args.compiler or shutil.which("glslc") or "glslc"
 
-    class Flags:
-        no_optimise = False
-        manifest = str(manifest_path)
-
-    first = build_digest(manifest_path, glsl_dir, compiler, Flags)
-    again = build_digest(manifest_path, glsl_dir, compiler, Flags)
-    if first != again:
-        print("the digest of an unchanged tree changed between two readings",
-              file=sys.stderr)
-        return 1
-
-    sources = sorted(p for p in glsl_dir.rglob("*") if p.is_file())
-    if not sources:
+    orig_sources = sorted(p for p in glsl_dir.rglob("*") if p.is_file())
+    if not orig_sources:
         print("no GLSL sources under %s" % glsl_dir, file=sys.stderr)
         return 1
-    victim = sources[0]
-    original = victim.read_bytes()
-    try:
+
+    with tempfile.TemporaryDirectory(prefix="shadergen-selftest-") as tmp:
+        tmp_root = Path(tmp)
+        tmp_manifest = tmp_root / manifest_path.name
+        tmp_glsl = tmp_root / "glsl"
+        shutil.copy2(manifest_path, tmp_manifest)
+        shutil.copytree(glsl_dir, tmp_glsl)
+
+        class Flags:
+            no_optimise = False
+            manifest = str(tmp_manifest)
+
+        first = build_digest(tmp_manifest, tmp_glsl, compiler, Flags)
+        again = build_digest(tmp_manifest, tmp_glsl, compiler, Flags)
+        if first != again:
+            print("the digest of an unchanged tree changed between two readings",
+                  file=sys.stderr)
+            return 1
+
+        sources = sorted(p for p in tmp_glsl.rglob("*") if p.is_file())
+        victim = sources[0]
+        original = victim.read_bytes()
         victim.write_bytes(original + b"\n// selftest\n")
-        changed = build_digest(manifest_path, glsl_dir, compiler, Flags)
-    finally:
+        changed = build_digest(tmp_manifest, tmp_glsl, compiler, Flags)
         victim.write_bytes(original)
-    if changed == first:
-        print("a changed %s did not change the digest - the cache would have "
-              "served stale SPIR-V" % victim.name, file=sys.stderr)
-        return 1
+        if changed == first:
+            print("a changed %s did not change the digest - the cache would have "
+                  "served stale SPIR-V" % victim.name, file=sys.stderr)
+            return 1
 
-    restored = build_digest(manifest_path, glsl_dir, compiler, Flags)
-    if restored != first:
-        print("the digest did not come back after the source was restored",
-              file=sys.stderr)
-        return 1
+        restored = build_digest(tmp_manifest, tmp_glsl, compiler, Flags)
+        if restored != first:
+            print("the digest did not come back after the source was restored",
+                  file=sys.stderr)
+            return 1
 
-    class OtherFlags(Flags):
-        no_optimise = True
+        class OtherFlags(Flags):
+            no_optimise = True
 
-    if build_digest(manifest_path, glsl_dir, compiler, OtherFlags) == first:
-        print("--no-optimise did not change the digest, so a build with "
-              "different flags would be served from the same cache",
-              file=sys.stderr)
-        return 1
+        if build_digest(tmp_manifest, tmp_glsl, compiler, OtherFlags) == first:
+            print("--no-optimise did not change the digest, so a build with "
+                  "different flags would be served from the same cache",
+                  file=sys.stderr)
+            return 1
 
     print("shadergen cache: %d source(s), %d variant(s); the digest holds "
           "still, moves on a source change, moves on a flag change"
-          % (len(sources), len(variants)))
+          % (len(orig_sources), len(variants)))
     return 0
 
 

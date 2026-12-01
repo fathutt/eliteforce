@@ -232,7 +232,8 @@ endif()
 list(INSERT CMAKE_MODULE_PATH 0 "${CMAKE_SOURCE_DIR}/cmake/modules")
 list(INSERT CMAKE_MODULE_PATH 0 "${CMAKE_SOURCE_DIR}/cmake")
 
-if(CMAKE_EXPORT_COMPILE_COMMANDS)
+option(DF3_COPY_COMPILE_COMMANDS "Copy compile_commands.json to the source tree" OFF)
+if(CMAKE_EXPORT_COMPILE_COMMANDS AND DF3_COPY_COMPILE_COMMANDS)
 	add_custom_target(
 		copy-compile-commands ALL
 		${CMAKE_COMMAND} -E copy_if_different
