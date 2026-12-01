@@ -26,9 +26,9 @@ endif(NOT InOpenJK)
 # never mistakes them for shipped binaries.
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
 
-# Reset directory-level warning flags inherited from the root CMakeLists so
-# each unit test compiles with its exact warning and sanitiser contract.
-set_directory_properties(PROPERTIES COMPILE_OPTIONS "")
+# Reset directory-level warning and sanitiser flags inherited from the root
+# CMakeLists so each unit test compiles and links with its exact contract.
+set_directory_properties(PROPERTIES COMPILE_OPTIONS "" LINK_OPTIONS "")
 
 find_package(Threads REQUIRED)
 
@@ -100,6 +100,12 @@ function(df3_add_cxx_test name mode)
 		elseif(_df3_can_tsan AND mode STREQUAL "TSAN")
 			target_compile_options(${name} PRIVATE -fsanitize=thread)
 			target_link_options(${name} PRIVATE -fsanitize=thread)
+		elseif(_df3_can_asan AND (DF3_ENABLE_ASAN OR DF3_ENABLE_UBSAN
+		       OR UseAddressSanitizer OR UseUndefinedSanitizer))
+			# In a sanitiser build (san), run the OPT/PLAIN/TSAN tests under
+			# ASan/UBSan too so every unit test gets sanitiser coverage.
+			target_compile_options(${name} PRIVATE -fsanitize=address,undefined -fno-sanitize-recover=all)
+			target_link_options(${name} PRIVATE -fsanitize=address,undefined -fno-sanitize-recover=all)
 		endif()
 	endif()
 

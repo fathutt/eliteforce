@@ -1967,6 +1967,13 @@ void vk_read_pixels( byte *buffer, uint32_t width, uint32_t height )
     uint32_t i, n;
     qboolean invalidate_ptr;
 
+    if ( vk.device == VK_NULL_HANDLE || !vk.cmd ) {
+        if ( buffer && width && height ) {
+            Com_Memset( buffer, 0, (size_t)width * (size_t)height * 3 );
+        }
+        return;
+    }
+
     vk_timeline_wait( vk.cmd->submitted, "vk_read_pixels" );
 
     {

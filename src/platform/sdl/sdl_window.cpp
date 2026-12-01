@@ -39,6 +39,7 @@ enum rserr_t
 static SDL_Window *screen = NULL;
 static SDL_GLContext opengl_context;
 static float displayAspect;
+static qboolean vkLibraryLoaded = qfalse;
 
 cvar_t *r_sdlDriver;
 cvar_t *r_allowSoftwareGL;
@@ -994,6 +995,9 @@ window_t WIN_Init( const windowDesc_t *windowDesc, glconfig_t *glConfig )
 
 		if ( !screen ) {
 			screen = SDL_CreateWindow( Com_WindowTitle(), 1280, 720, 0 );
+			if ( !screen ) {
+				Com_Error( ERR_FATAL, "SDL_CreateWindow (null-gpu) FAILED (%s)", SDL_GetError() );
+			}
 		}
 
 		glConfig->vidWidth = 1280;
@@ -1209,6 +1213,7 @@ void *WIN_VK_GetInstanceProcAddress( void )
 		Com_Printf( S_COLOR_RED "SDL_Vulkan_LoadLibrary failed: %s\n", SDL_GetError() );
 		return NULL;
 	}
+	vkLibraryLoaded = qtrue;
 
 	// A FUNCTION POINTER, NOT A void *, and the cast is through the one that
 	// keeps the standard happy: converting a function pointer to an object
@@ -1252,7 +1257,8 @@ void WIN_VK_DestroyWindow( void )
 {
 	WIN_Shutdown();
 
-	if ( !Cvar_VariableIntegerValue( "r_nullGpu" ) ) {
+	if ( vkLibraryLoaded ) {
 		SDL_Vulkan_UnloadLibrary();
+		vkLibraryLoaded = qfalse;
 	}
 }

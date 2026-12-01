@@ -597,6 +597,9 @@ void RestoreGhoul2InfoArray()
 
 void SaveGhoul2InfoArray()
 {
+	if ( !singleton ) {
+		return;
+	}
 	size_t size = singleton->GetSerializedSize();
 	void *data = Z_Malloc(size, TAG_GHOUL2);
 #ifdef _DEBUG

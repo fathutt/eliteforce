@@ -702,6 +702,13 @@ void CG_CenterPrint( const char *str, int y) {
 		s++;
 	}
 
+	if ( cg.centerPrint[0] ) {
+		char nullGpu[8];
+		gi.Cvar_VariableStringBuffer( "r_nullGpu", nullGpu, sizeof( nullGpu ) );
+		if ( atoi( nullGpu ) ) {
+			CG_Printf( "CG_CenterPrint: %s\n", cg.centerPrint );
+		}
+	}
 }
 
 

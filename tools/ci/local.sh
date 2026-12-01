@@ -1057,8 +1057,9 @@ stage_windows() {
 
 stage_sanitizers() {
     configure "$BUILD_ROOT/san" -DCMAKE_BUILD_TYPE=Debug \
-        -DDF3_ENABLE_ASAN=ON -DDF3_ENABLE_UBSAN=ON &&
-    deps_read cmake --build "$BUILD_ROOT/san" --parallel "$JOBS"
+        -DDF3_ENABLE_ASAN=ON -DDF3_ENABLE_UBSAN=ON -DBuildTests=ON &&
+    deps_read cmake --build "$BUILD_ROOT/san" --parallel "$JOBS" &&
+    ctest --test-dir "$BUILD_ROOT/san/tests" --output-on-failure --parallel "$JOBS"
 }
 
 stage_tests() {

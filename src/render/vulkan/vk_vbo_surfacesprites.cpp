@@ -193,6 +193,9 @@ static qboolean vk_create_surface_sprites_ssbo( const world_t &worldData, const 
 	uint32_t i, j;
 	uint32_t num_stages = 0;
 
+	if ( vk.device == VK_NULL_HANDLE )
+		return qfalse;
+
 	for ( i = 0; i < tr.numShaders; ++i ) 
 	{
 		const shader_t *shader = tr.shaders[i];
@@ -722,7 +725,7 @@ void R_BuildSurfaceSpritesVBO( const world_t &worldData, int index )
 {
 	uint32_t i, j;
 
-	if ( !r_surfaceSprites->integer )
+	if ( !r_surfaceSprites->integer || vk.device == VK_NULL_HANDLE )
 		return;
 
 	// storage buffer

@@ -8052,13 +8052,19 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
         # before picture, empty of the camera's change, has been saying all
         # along.
         echo "map df3_camera"
-        echo "set r_debugEntities 1"
         echo "fixedtime 25"
         echo "wait 40"
+        echo "echo DF3_CAM_BEFORE"
+        echo "set r_debugEntities 1"
+        echo "wait 2"
+        echo "set r_debugEntities 0"
         echo "screenshot_tga df3_cam_before"
         echo "wait 200"
-        echo "screenshot_tga df3_cam_after"
+        echo "echo DF3_CAM_AFTER"
+        echo "set r_debugEntities 1"
+        echo "wait 2"
         echo "set r_debugEntities 0"
+        echo "screenshot_tga df3_cam_after"
         echo "fixedtime 0"
         echo "wait 20"
         # affect( "df3_target" ) { print(...) }. No pictures: what is asserted is
@@ -8072,17 +8078,15 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
         echo "map df3_task"
         echo "wait 200"
         echo "wait 20"
-        # use( "df3_target" ), photographed the same way and on the same clock.
+        # use( "df3_target" ), asserted on world state (entitylist before/after).
         echo "map df3_use"
         echo "fixedtime 25"
         echo "wait 40"
         echo "echo DF3_STATE use_before"
         echo "entitylist"
-        echo "screenshot_tga df3_use_before"
         echo "wait 200"
         echo "echo DF3_STATE use_after"
         echo "entitylist"
-        echo "screenshot_tga df3_use_after"
         echo "fixedtime 0"
         echo "wait 20"
         # remove( "df3_gone" ), on the same fixed clock as use() and for the same
@@ -13801,8 +13805,6 @@ fi
 
 if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
     SHOT_DIR="$RUN/home/$HOME_DATA_NAME/screenshots"
-    USE_BEFORE="$SHOT_DIR/df3_use_before.tga"
-    USE_AFTER="$SHOT_DIR/df3_use_after.tga"
 
     # Half a: script, lost, camera, affect, task, use, remove, kill, move.
     if script_part a; then
@@ -13827,7 +13829,8 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
     # between it and the file. 0.16 against 0.00 is the number in the units the
     # text is written in.
     if [ "$NULL_GPU" = "1" ]; then
-        echo "  script text: checked by log (null-gpu)"
+        require 'CG_CenterPrint: DF3 SCRIPT RAN'
+        echo "  script text: delivered to CG_CenterPrint (null-gpu)"
     elif ! python3 "$HERE/tga_fade_sequence.py" \
             "$SHOT_DIR/df3_script_9.tga" 0.2,0.1,0.8,0.5 \
             --light-ui "${SCRIPT_SHOTS[@]}" --floor 0.05 --drew-only; then
@@ -13906,16 +13909,21 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
 
     if [ "$NULL_GPU" = "1" ]; then
         if ! python3 - "$RUN/run.log" <<'PY'
-import re, sys
+import math, re, sys
 text = open(sys.argv[1], errors='replace').read()
 m = re.search(r'Server:\s*df3_camera\b(.*?)(?:Server:\s*df3_affect\b|\Z)', text, re.S)
-views = re.findall(r'view:\s+org\s+([0-9eE.+-]+\s+[0-9eE.+-]+\s+[0-9eE.+-]+)', m.group(1) if m else '')
-uniq = list(dict.fromkeys(views))
-print(f"camera (null-gpu): {len(uniq)} distinct view org(s): {uniq[:4]}")
-sys.exit(0 if len(uniq) >= 2 else 1)
+seg = m.group(1) if m else ''
+mb = re.search(r'\bDF3_CAM_BEFORE\b(.*?)\bDF3_CAM_AFTER\b', seg, re.S)
+ma = re.search(r'\bDF3_CAM_AFTER\b(.*)', seg, re.S)
+pat = re.compile(r'view:\s+org\s+([0-9eE.+-]+)\s+([0-9eE.+-]+)\s+([0-9eE.+-]+)')
+vb = [tuple(float(x) for x in t) for t in pat.findall(mb.group(1))] if mb else []
+va = [tuple(float(x) for x in t) for t in pat.findall(ma.group(1))] if ma else []
+dist = math.dist(vb[-1], va[-1]) if (vb and va) else 0.0
+print(f"camera (null-gpu): before={vb[-1] if vb else None} after={va[-1] if va else None} dist={dist:.2f}")
+sys.exit(0 if (vb and va and dist >= 2.0) else 1)
 PY
         then
-            report "the camera view org did not change across camera( ENABLE ) (null-gpu)"
+            report "the camera view org did not move across camera( ENABLE ) (null-gpu)"
         fi
     elif [ ! -f "$CAM_BEFORE" ] || [ ! -f "$CAM_AFTER" ]; then
         report "the camera lane took no pictures either side of camera( ENABLE )"
@@ -13934,9 +13942,6 @@ stopped there; if it is missing, the script never ran the command at all"
     # targetname, so a fixture whose prop has no name gets -1 and a script that
     # silently does nothing - which is what every use() in this bench would have
     # done before today, if any had been written.
-    USE_BEFORE="$SHOT_DIR/df3_use_before.tga"
-    USE_AFTER="$SHOT_DIR/df3_use_after.tga"
-
     require 'use( "df3_target" );'
 
     # AND WHERE THAT PROP IS, PRINTED FOR BOTH GAMES - ARC-17, an open question
@@ -13961,10 +13966,8 @@ stopped there; if it is missing, the script never ran the command at all"
     # stand - 5000 and 100 with 5700 and 12882 above the floor - but the margin
     # is now uneven between the games, and that is written down rather than
     # tuned blind.
-    if [ -f "$USE_BEFORE" ]; then
-        echo "use: where the prop is, in $GAME_ID"
-        python3 "$HERE/tga_colour_where.py" "$USE_BEFORE" "$( tone 0,1,1 )" || true
-    fi
+    # use() is verified below by world state (DF3_STATE use_before/use_after)
+    # rather than by a cyan pixel count (BENCH-5 / BEN-113).
 
     # AND affect() HANDED ITS BODY TO SOMEBODY ELSE - ARC-13.
     #
@@ -14134,10 +14137,12 @@ def parse_states(path):
                 )
     return states
 st = parse_states(sys.argv[1])
+has_blocks = 'rm_before' in st and 'rm_after' in st
+witness = has_blocks and any(n in st['rm_before'] for n in ('player', 'kyle')) and any(n in st['rm_after'] for n in ('player', 'kyle'))
 b = st.get('rm_before', {}).get('df3_gone')
 a = st.get('rm_after', {}).get('df3_gone')
-print(f"remove (null-gpu): df3_gone before={b} after={a}")
-sys.exit(0 if (b is not None and a is None) else 1)
+print(f"remove (null-gpu): blocks={has_blocks} witness={witness} df3_gone before={b} after={a}")
+sys.exit(0 if (witness and b is not None and a is None) else 1)
 PY
         then
             report "remove(\"df3_gone\") world-state check failed (null-gpu)"
@@ -14199,10 +14204,12 @@ for line in open(sys.argv[1], errors='replace'):
     if cur is not None:
         em = re.search(r'name=(\S+)\s+org=\(([0-9eE.+-]+)\s+([0-9eE.+-]+)\s+([0-9eE.+-]+)\)\s+ang=\(([0-9eE.+-]+)\s+([0-9eE.+-]+)\s+([0-9eE.+-]+)\)\s+hp=(-?\d+)', line)
         if em: states[cur][em.group(1)] = int(em.group(8))
+has_blocks = 'kl_before' in states and 'kl_after' in states
+witness = has_blocks and any(n in states['kl_before'] for n in ('player', 'kyle')) and any(n in states['kl_after'] for n in ('player', 'kyle'))
 b = states.get('kl_before', {}).get('df3_dead')
 a = states.get('kl_after', {}).get('df3_dead')
-print(f"kill (null-gpu): df3_dead hp before={b} after={a}")
-sys.exit(0 if (b is not None and b > 0 and (a is None or a <= 0)) else 1)
+print(f"kill (null-gpu): blocks={has_blocks} witness={witness} df3_dead hp before={b} after={a}")
+sys.exit(0 if (witness and b is not None and b > 0 and (a is None or a <= 0)) else 1)
 PY
         then
             report "kill(\"df3_dead\") world-state check failed (null-gpu)"
@@ -14426,10 +14433,13 @@ for line in open(sys.argv[1], errors='replace'):
     if cur is not None:
         em = re.search(r'name=(\S+)\s+org=\(([0-9eE.+-]+)\s+([0-9eE.+-]+)\s+([0-9eE.+-]+)\)', line)
         if em: states[cur][em.group(1)] = (float(em.group(2)), float(em.group(3)), float(em.group(4)))
+has_blocks = 'pl_before' in states and 'pl_after' in states
+witness = has_blocks and any(n in states['pl_before'] for n in ('player', 'kyle')) and any(n in states['pl_after'] for n in ('player', 'kyle'))
 b = states.get('pl_before', {}).get('df3_target')
 a = states.get('pl_after', {}).get('df3_target')
-print(f"play (null-gpu): df3_target org before={b} after={a}")
-sys.exit(0 if (b is not None and a is not None and (a[2] - b[2]) >= 20.0) else 1)
+dz = (a[2] - b[2]) if (b is not None and a is not None) else 0.0
+print(f"play (null-gpu): blocks={has_blocks} witness={witness} df3_target org before={b} after={a} dz={dz:.1f}")
+sys.exit(0 if (witness and b is not None and a is not None and 65.0 <= dz <= 85.0) else 1)
 PY
         then
             report "play(PLAY_ROFF, df3_up) world-state check failed (null-gpu)"
@@ -14681,8 +14691,7 @@ PY
     # So: the prop is there before, and gone after. Five thousand and a hundred
     # rather than 5700 and 0, because a check should have room between what it
     # expects and what it forbids - and the two cases are 5776 apart.
-    if [ "$NULL_GPU" = "1" ]; then
-        if ! python3 - "$RUN/run.log" <<'PY'
+    if ! python3 - "$RUN/run.log" <<'PY'
 import re, sys
 states = {}
 cur = None
@@ -14692,50 +14701,18 @@ for line in open(sys.argv[1], errors='replace'):
     if cur is not None:
         em = re.search(r'name=(\S+)\s+org=\([^)]+\)\s+ang=\([^)]+\)\s+hp=(-?\d+)\s+mdl=(-?\d+)\s+ef=0x([0-9a-fA-F]+)', line)
         if em: states[cur][em.group(1)] = (int(em.group(3)), int(em.group(4), 16))
+has_blocks = 'use_before' in states and 'use_after' in states
+witness = has_blocks and any(n in states['use_before'] for n in ('player', 'kyle')) and any(n in states['use_after'] for n in ('player', 'kyle'))
 b = states.get('use_before', {}).get('df3_target')
 a = states.get('use_after', {}).get('df3_target')
-print(f"use (null-gpu): df3_target (mdl,ef) before={b} after={a}")
+print(f"use (world-state): blocks={has_blocks} witness={witness} df3_target (mdl,ef) before={b} after={a}")
 # Visible before (mdl>0 and not EF_NODRAW=0x80), gone/hidden after (absent or mdl==0 or EF_NODRAW)
 ok_before = b is not None and b[0] > 0 and not (b[1] & 0x80)
 ok_after = a is None or a[0] == 0 or bool(a[1] & 0x80)
-sys.exit(0 if (ok_before and ok_after) else 1)
+sys.exit(0 if (witness and ok_before and ok_after) else 1)
 PY
-        then
-            report "use(\"df3_target\") world-state check failed (null-gpu)"
-        fi
-    elif [ ! -f "$USE_BEFORE" ] || [ ! -f "$USE_AFTER" ]; then
-        report "the use lane took no pictures either side of use( \"df3_target\" )"
-    else
-        USE_CYAN_BEFORE=$( python3 "$HERE/tga_count_colour.py" "$USE_BEFORE" "$( tone 0,1,1 )" )
-        USE_CYAN_AFTER=$( python3 "$HERE/tga_count_colour.py" "$USE_AFTER" "$( tone 0,1,1 )" )
-        echo "use: cyan ${USE_CYAN_BEFORE} before, ${USE_CYAN_AFTER} after"
-
-        # THE THIRD LANE OF THIS SHAPE, and it was found by looking rather than
-        # by failing. See the note over the remove lane: "the prop is gone" was
-        # measured as "the frame holds almost no cyan", and a frame that is not
-        # the map holds none either. remove(), kill() and use() were written
-        # from one template and inherited one hole; the sweep that found this
-        # one also cleared move() and play(), which ask for the prop to be
-        # somewhere rather than nowhere and cannot be fooled the same way.
-        USE_ROOM_BEFORE=$( python3 "$HERE/tga_dominant.py" "$USE_BEFORE" \
-            | sed -n 's/.*dominant rgb(\([0-9, ][0-9, ]*\)).*/\1/p' )
-        USE_ROOM_AFTER=$( python3 "$HERE/tga_dominant.py" "$USE_AFTER" \
-            | sed -n 's/.*dominant rgb(\([0-9, ][0-9, ]*\)).*/\1/p' )
-        echo "use: room rgb($USE_ROOM_BEFORE) before, rgb($USE_ROOM_AFTER) after"
-
-        if [ "$USE_CYAN_BEFORE" -lt 5000 ]; then
-            report "the use lane's prop was not on screen before use() was \
-called, so what happened to it afterwards says nothing"
-        elif [ -z "$USE_ROOM_AFTER" ] || [ "$USE_ROOM_BEFORE" != "$USE_ROOM_AFTER" ]; then
-            report "the use lane's second shot is not the same room as its \
-first: rgb($USE_ROOM_BEFORE) became rgb($USE_ROOM_AFTER), so the frame cannot \
-be asked what happened to the prop"
-        elif [ "$USE_CYAN_AFTER" -gt 100 ]; then
-            report "the prop use( \"df3_target\" ) names is still there \
-afterwards. If the log line above is present too, the command reached the game \
-and the game found nothing under that name; if it is missing, the script never \
-ran the command at all"
-        fi
+    then
+        report "use(\"df3_target\") world-state check failed"
     fi
     fi
 fi
