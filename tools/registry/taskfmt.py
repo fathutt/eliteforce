@@ -20,27 +20,27 @@ are escaped as \\uXXXX: check_ascii keeps .py files ASCII-only.
 import json
 import re
 
-# Folders for DF3 epics (OPS-06, 29.11.2026).
-# Both folder names and Russian epic labels map to the canonical folder name.
+# Folders from the approved DF3 gates plan (01.12.2026, DF3-Gates-Plan-2026-12-01.md).
+# Both canonical gate folder names and Russian labels map to the folder name.
 GROUP = {
-    "1-foundation": "1-foundation",
-    "2-bench": "2-bench",
-    "3-data": "3-data",
-    "4-render": "4-render",
-    "5-sound": "5-sound",
-    "6-presentation": "6-presentation",
-    "7-gameplay": "7-gameplay",
-    "8-process": "8-process",
-    "9-levels": "9-levels",
-    "1 \u0424\u0443\u043d\u0434\u0430\u043c\u0435\u043d\u0442": "1-foundation",
-    "2 \u0421\u0442\u0435\u043d\u0434": "2-bench",
-    "3 \u0414\u0430\u043d\u043d\u044b\u0435": "3-data",
-    "4 \u0420\u0435\u043d\u0434\u0435\u0440": "4-render",
-    "5 \u0417\u0432\u0443\u043a": "5-sound",
-    "6 \u041f\u043e\u0434\u0430\u0447\u0430": "6-presentation",
-    "7 \u0413\u0435\u0439\u043c\u043f\u043b\u0435\u0439": "7-gameplay",
-    "8 \u041f\u0440\u043e\u0446\u0435\u0441\u0441": "8-process",
-    "9 \u0423\u0440\u043e\u0432\u043d\u0438": "9-levels",
+    "0-opora": "0-opora",
+    "1-gate-a": "1-gate-a",
+    "2-gate-b": "2-gate-b",
+    "3-gate-c": "3-gate-c",
+    "4-pilot": "4-pilot",
+    "5-parallel": "5-parallel",
+    "6-after-pilot": "6-after-pilot",
+    "\u041e\u043f\u043e\u0440\u0430": "0-opora",
+    "\u0412\u043e\u0440\u043e\u0442\u0430 A": "1-gate-a",
+    "\u0424\u043e\u0440\u043c\u0430\u0442\u044b": "1-gate-a",
+    "\u0412\u043e\u0440\u043e\u0442\u0430 B": "2-gate-b",
+    "\u041a\u043e\u043d\u0432\u0435\u0439\u0435\u0440": "2-gate-b",
+    "\u041f\u0430\u0439\u043f\u043b\u0430\u0439\u043d": "2-gate-b",
+    "\u0412\u043e\u0440\u043e\u0442\u0430 C": "3-gate-c",
+    "\u0420\u0435\u043d\u0434\u0435\u0440": "3-gate-c",
+    "\u041f\u0438\u043b\u043e\u0442": "4-pilot",
+    "\u041f\u0430\u0440\u0430\u043b\u043b\u0435\u043b\u044c\u043d\u043e": "5-parallel",
+    "\u041f\u043e\u0441\u043b\u0435 \u043f\u0438\u043b\u043e\u0442\u0430": "6-after-pilot",
 }
 FOLDERS = set(GROUP.values()) | {"no-group"}
 ARCHIVE = "archive"
