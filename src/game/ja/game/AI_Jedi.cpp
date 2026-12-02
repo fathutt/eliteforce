@@ -107,6 +107,12 @@ qboolean Rosh_BeingHealed( gentity_t *self );
 static qboolean enemy_in_striking_range = qfalse;
 static int	jediSpeechDebounceTime[TEAM_NUM_TEAMS];//used to stop several jedi from speaking all at once
 
+void AI_ResetJediState( void )
+{
+	enemy_in_striking_range = qfalse;
+	memset( jediSpeechDebounceTime, 0, sizeof( jediSpeechDebounceTime ) );
+}
+
 void NPC_CultistDestroyer_Precache( void )
 {
 	G_SoundIndex( "sound/movers/objects/green_beam_lp2.wav" );

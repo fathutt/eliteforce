@@ -706,8 +706,117 @@ qboolean g_qbLoadTransition = qfalse;
 #ifndef FINAL_BUILD
 extern int fatalErrors;
 #endif
+#include "game/g_level_reset.h"
+
+extern void AI_ResetJediState( void );
+extern void G_ResetActiveState( void );
+extern void NAV_ResetLevelState( void );
+extern void G_ResetSaveGameState( void );
+extern void WP_ResetSaberState( void );
+extern void Q3_InitVariables( void );
+
+extern int groupSpeechDebounceTime[];
+extern gentity_t *NPC;
+extern gNPC_t *NPCInfo;
+extern gclient_t *client;
+extern usercmd_t ucmd;
+extern visibility_t enemyVisibility;
+extern gentity_t *_saved_NPC;
+extern gNPC_t *_saved_NPCInfo;
+extern gclient_t *_saved_client;
+extern usercmd_t _saved_ucmd;
+extern float g_crosshairEntDist;
+extern int g_crosshairSameEntTime;
+extern int g_crosshairEntNum;
+extern int g_crosshairEntTime;
+extern qboolean showBBoxes;
+extern int teamNumbers[];
+extern int teamStrength[];
+extern int teamCounter[];
+extern char cinematicSkipScript[1024];
+extern vec4_t textcolor_caption;
+extern vec4_t textcolor_center;
+extern vec4_t textcolor_scroll;
+extern qboolean player_locked;
+extern qboolean waterForceJump;
+extern int Flying;
+extern pmove_t *pm;
+extern int c_pmove;
+extern gentity_t *g_lastClientDamaged;
+extern qboolean spawning;
+extern int numSpawnVars;
+extern int numSpawnVarChars;
+extern int delayedShutDown;
+extern int g_rocketLockEntNum;
+extern int g_rocketLockTime;
+extern int g_rocketSlackTime;
+
+void Game_ResetLevelState( void )
+{
+	Game_ResetCommonLevelState();
+	CG_ResetLevelState();
+
+	killPlayerTimer = 0;
+	stop_icarus = qfalse;
+	eventClearTime = 0;
+	navCalcPathTime = 0;
+	player = NULL;
+	g_saber_color_seen = 0;
+
+	memset( groupSpeechDebounceTime, 0, TEAM_NUM_TEAMS * sizeof( int ) );
+	NPC = NULL;
+	NPCInfo = NULL;
+	client = NULL;
+	memset( &ucmd, 0, sizeof( ucmd ) );
+	enemyVisibility = VIS_NOT;
+	_saved_NPC = NULL;
+	_saved_NPCInfo = NULL;
+	_saved_client = NULL;
+	memset( &_saved_ucmd, 0, sizeof( _saved_ucmd ) );
+
+	g_crosshairEntDist = Q3_INFINITE;
+	g_crosshairSameEntTime = 0;
+	g_crosshairEntNum = ENTITYNUM_NONE;
+	g_crosshairEntTime = 0;
+	showBBoxes = qfalse;
+	memset( teamNumbers, 0, TEAM_NUM_TEAMS * sizeof( int ) );
+	memset( teamStrength, 0, TEAM_NUM_TEAMS * sizeof( int ) );
+	memset( teamCounter, 0, TEAM_NUM_TEAMS * sizeof( int ) );
+
+	cinematicSkipScript[0] = '\0';
+	VectorClear4( textcolor_caption );
+	VectorClear4( textcolor_center );
+	VectorClear4( textcolor_scroll );
+	player_locked = qfalse;
+	Q3_InitVariables();
+
+	waterForceJump = qfalse;
+	Flying = 0;
+	pm = NULL;
+	c_pmove = 0;
+	g_lastClientDamaged = NULL;
+	spawning = qfalse;
+	numSpawnVars = 0;
+	numSpawnVarChars = 0;
+	delayedShutDown = 0;
+	G_ASPreCacheFree();
+	g_rocketLockEntNum = ENTITYNUM_NONE;
+	g_rocketLockTime = 0;
+	g_rocketSlackTime = 0;
+
+	AI_ResetJediState();
+	G_ResetActiveState();
+	NAV_ResetLevelState();
+	G_ResetSaveGameState();
+	WP_ResetSaberState();
+}
+
 void InitGame(  const char *mapname, const char *spawntarget, int checkSum, const char *entities, int levelTime, int randomSeed, int globalTime, SavedGameJustLoaded_e eSavedGameJustLoaded, qboolean qbLoadTransition )
 {
+	// ARC-85: explicit reset of all mutable level globals and function-local
+	// statics before any level data or entities are loaded.
+	Game_ResetLevelState();
+
 	giMapChecksum = checkSum;
 	g_eSavedGameJustLoaded = eSavedGameJustLoaded;
 	g_qbLoadTransition = qbLoadTransition;

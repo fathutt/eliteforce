@@ -82,6 +82,13 @@ int			num_roffs = 0;
 // it in either game - see the head of this file.
 qboolean g_bCollidableRoffs = qfalse;
 
+void G_ResetRoffs( void )
+{
+	memset( roffs, 0, sizeof( roffs ) );
+	num_roffs = 0;
+	g_bCollidableRoffs = qfalse;
+}
+
 extern void	Q3_TaskIDComplete( gentity_t *ent, taskID_t taskType );
 
 

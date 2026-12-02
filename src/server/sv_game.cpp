@@ -46,6 +46,9 @@ Ghoul2 Insert End
 */
 
 static void *gameLibrary;
+static GetGameAPIProc *loadedGetGameAPI;
+static char loadedGameName[32];
+static cvar_t *sv_keepGameDll;
 
 //prototypes
 extern void Com_WriteCam ( const char *text );
@@ -398,19 +401,36 @@ Called when either the entire server is being killed, or
 it is changing to a different game directory.
 ===============
 */
-void SV_ShutdownGameProgs (qboolean shutdownCin) {
-	if (!ge) {
-		return;
+static void SV_UnloadGameLibrary( void ) {
+	if ( gameLibrary ) {
+		Sys_UnloadDll( gameLibrary );
+		gameLibrary = NULL;
 	}
-	ge->Shutdown ();
+	loadedGetGameAPI = NULL;
+	loadedGameName[0] = '\0';
+}
 
-	SCR_StopCinematic();
-	CL_ShutdownCGame();	//we have cgame burried in here.
+void SV_ShutdownGameProgs (qboolean shutdownCin) {
+	if (ge) {
+		ge->Shutdown ();
 
-	Sys_UnloadDll( gameLibrary );
+		SCR_StopCinematic();
+		CL_ShutdownCGame();	//we have cgame burried in here.
 
-	ge = NULL;
-	cgvm.entryPoint = 0;
+		ge = NULL;
+		cgvm.entryPoint = 0;
+	}
+
+	// ARC-85: keep the game library resident across map loads by default
+	// (sv_keepGameDll=1) so Game_ResetLevelState() is the sole reset
+	// mechanism on both Linux (where STB_GNU_UNIQUE already pins jagame
+	// against dlclose) and Windows. Always unload on full SV_Shutdown
+	// (shutdownCin == qfalse) or when sv_keepGameDll is 0.
+	const bool keepResident = (shutdownCin == qtrue)
+		&& (!sv_keepGameDll || sv_keepGameDll->integer != 0);
+	if ( !keepResident ) {
+		SV_UnloadGameLibrary();
+	}
 }
 
 // this is a compile-helper function since Z_Malloc can now become a macro with __LINE__ etc
@@ -1091,29 +1111,38 @@ void SV_InitGameProgs (void) {
 	// about what this process IS rather than how it behaves.
 	const char *gamename = Com_IsOutcast() ? "jogame" : "jagame";
 
-	GetGameAPIProc *GetGameAPI;
-	gameLibrary = Sys_LoadSPGameDll( gamename, &GetGameAPI );
-	if ( !gameLibrary )
-		Com_Error( ERR_DROP, "Failed to load %s library", gamename );
+	sv_keepGameDll = Cvar_Get( "sv_keepGameDll", "1", CVAR_TEMP );
 
+	if ( gameLibrary && strcmp( loadedGameName, gamename ) != 0 ) {
+		SV_UnloadGameLibrary();
+	}
+
+	if ( !gameLibrary ) {
+		gameLibrary = Sys_LoadSPGameDll( gamename, &loadedGetGameAPI );
+		if ( !gameLibrary )
+			Com_Error( ERR_DROP, "Failed to load %s library", gamename );
+		Q_strncpyz( loadedGameName, gamename, sizeof( loadedGameName ) );
+	}
+
+	GetGameAPIProc *GetGameAPI = loadedGetGameAPI;
 	ge = (game_export_t *)GetGameAPI( &import );
 	if (!ge)
 	{
-		Sys_UnloadDll( gameLibrary );
+		SV_UnloadGameLibrary();
 		Com_Error( ERR_DROP, "Failed to load %s library", gamename );
 	}
 
 	if (ge->apiversion != GAME_API_VERSION)
 	{
 		int apiVersion = ge->apiversion;
-		Sys_UnloadDll( gameLibrary );
+		SV_UnloadGameLibrary();
 		Com_Error (ERR_DROP, "game is version %i, not %i", apiVersion, GAME_API_VERSION);
 	}
 
 	//hook up the client while we're here
 	if ( !CL_InitCGameVM( gameLibrary ) )
 	{
-		Sys_UnloadDll( gameLibrary );
+		SV_UnloadGameLibrary();
 		Com_Error ( ERR_DROP, "Failed to load client game functions" );
 	}
 

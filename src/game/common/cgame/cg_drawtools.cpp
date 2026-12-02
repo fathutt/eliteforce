@@ -609,23 +609,29 @@ force hint does - which drives the same alpha from zero to one and back - still
 fades to nothing rather than to four fifths.
 ================
 */
+static qhandle_t s_crosshairDotHandle = 0;
+
+void CG_ResetDrawToolsState( void )
+{
+	s_crosshairDotHandle = 0;
+}
+
 void CG_DrawCrosshairDot( float x, float y, float size, const vec4_t colour )
 {
 	// Eighty per cent. Enough to read against a bright wall, little enough that
 	// what is behind it is not lost.
 	const float	fDOT_ALPHA = 0.8f;
 
-	static qhandle_t hDot = 0;
-
-	if ( !hDot ) {
+	if ( !s_crosshairDotHandle ) {
 		// A built-in image rather than a file: the renderer generates the disc
 		// at startup and registers it under this name, so this resolves the
 		// same way any shader name does and needs nothing in the base
 		// directory. RegisterShaderNoMip gives it a 2D alpha-blended stage
 		// taking its colour and its alpha from the caller, which is what makes
 		// one white disc serve as white, green and red.
-		hDot = cgi_R_RegisterShaderNoMip( "*crosshair" );
+		s_crosshairDotHandle = cgi_R_RegisterShaderNoMip( "*crosshair" );
 	}
+	const qhandle_t hDot = s_crosshairDotHandle;
 
 	if ( size < 1.0f ) {
 		size = 1.0f;

@@ -34,6 +34,12 @@ typedef struct clightstyle_s {
 static	clightstyle_t	cl_lightstyle[MAX_LIGHT_STYLES];
 static	int				lastofs;
 
+void CG_ResetLightStylesState( void )
+{
+	memset( cl_lightstyle, 0, sizeof( cl_lightstyle ) );
+	lastofs = -1;
+}
+
 /*
 ================
 FX_ClearLightStyles

@@ -81,10 +81,16 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 // Sequencer
 
+static int s_sequencerUniqueID = 1;
+
+void ICARUS_ResetSequencerUniqueID( void )
+{
+	s_sequencerUniqueID = 1;
+}
+
 CSequencer::CSequencer( void )
 {
-	static int uniqueID = 1;
-	m_id = uniqueID++;
+	m_id = s_sequencerUniqueID++;
 
 	m_numCommands	= 0;
 

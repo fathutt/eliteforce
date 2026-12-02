@@ -40,6 +40,11 @@ extern gitem_t	bg_itemlist[];
 
 static int itemNum;
 
+void IT_ResetItemParms( void ) {
+	itemNum = 0;
+	memset( bg_itemlist, 0, (ITM_NUM_ITEMS + 1) * sizeof( gitem_t ) );
+}
+
 static void IT_ClassName (const char **holdBuf);
 static void IT_Count (const char **holdBuf);
 static void IT_Icon (const char **holdBuf);

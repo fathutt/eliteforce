@@ -163,6 +163,37 @@ cp -r "$HERE/fixtures/base" "$RUN/base"
 python3 "$HERE/make_item_tables.py" --game "$GAME_ID" --out "$RUN/base/ext_data" \
     >/dev/null
 
+if [ "${DF3_SMOKE_LEVELRESET:-0}" = "1" ]; then
+    # Synthetic vehicle + NPC entries for atst_drivable using the fixture's own
+    # df3 player model so drive_atst exercises BG_VehicleLoadParms() and
+    # g_vehicleInfo[] (TAG_G_ALLOC strings, FND-104) with zero retail assets.
+    mkdir -p "$RUN/base/ext_data/vehicles/weapons" "$RUN/base/ext_data/npcs"
+    cp "$HERE/../../assets/ext_data/vehicles/weapons"/*.vwp \
+        "$RUN/base/ext_data/vehicles/weapons/"
+    sed 's/^model[[:space:]]\+atst$/model\t\t\tdf3/' \
+        "$HERE/../../assets/ext_data/vehicles/atst_drivable.veh" \
+        > "$RUN/base/ext_data/vehicles/atst_drivable.veh"
+    sed 's/playerModel[[:space:]]\+atst/playerModel\tdf3/' \
+        "$HERE/../../assets/ext_data/npcs/atst_drivable.npc" \
+        > "$RUN/base/ext_data/npcs/atst_drivable.npc"
+    if [ -f "$RUN/base/ext_data/NPCs.cfg" ]; then
+        cat >> "$RUN/base/ext_data/NPCs.cfg" <<'VEHEOF'
+
+atst_drivable
+{
+	playerModel	df3
+	class		vehicle
+	weapon		WP_ATST_MAIN
+	playerTeam	TEAM_FREE
+	enemyTeam	TEAM_FREE
+	health		800
+	width		40
+	height		272
+}
+VEHEOF
+    fi
+fi
+
 # The lane that used to reproduce the character-skin handle offset.
 #
 # Two halves were needed and both had to be here or the number did not appear.
@@ -1404,7 +1435,7 @@ if [ "${DF3_SMOKE_NULL_GPU:-}" = "1" ]; then
     NULL_GPU=1
     NULL_GPU_REASON="DF3_SMOKE_NULL_GPU=1"
 elif [ "${DF3_SMOKE_NULL_GPU:-}" != "0" ] && [ "${DF3_SMOKE_LEAN:-0}" = "1" ]; then
-    for _ng_var in SAVELOAD SAVELEAK SCRIPT NAV GAMECMD MOVE LIMBS \
+    for _ng_var in SAVELOAD SAVELEAK LEVELRESET SCRIPT NAV GAMECMD MOVE LIMBS \
             STRINGS CONFIG SDLKEY MANIFEST; do
         _ng_name="DF3_SMOKE_$_ng_var"
         if [ -n "${!_ng_name:-}" ] && [ "${!_ng_name}" != "0" ]; then
@@ -1424,7 +1455,7 @@ elif [ "${DF3_SMOKE_NO_VALIDATION:-0}" = "1" ]; then
 elif [ "${DF3_SMOKE_VALIDATION:-0}" != "1" ] && [ "${DF3_SMOKE_LEAN:-0}" = "1" ]; then
     # Non-render behavioral lanes do not test Vulkan API usage; keep the
     # Khronos validation layer on base lanes (LEAN=0) and visual/render lanes.
-    for _nv_var in SAVELOAD SAVELEAK SCRIPT GAMECMD MOVE LIMBS \
+    for _nv_var in SAVELOAD SAVELEAK LEVELRESET SCRIPT GAMECMD MOVE LIMBS \
             STRINGS CONFIG SDLKEY MANIFEST; do
         _nv_name="DF3_SMOKE_$_nv_var"
         if [ -n "${!_nv_name:-}" ] && [ "${!_nv_name}" != "0" ]; then
@@ -7341,6 +7372,28 @@ if [ "${DF3_SMOKE_SAVELEAK:-0}" = "1" ]; then
                   +load df3_leak +wait $SETTLE +zone_stats +wait 10
                   +load df3_leak +wait $SETTLE +zone_stats +wait 10
                   +load df3_leak +wait $SETTLE +zone_stats +wait 10 )
+fi
+
+if [ "${DF3_SMOKE_LEVELRESET:-0}" = "1" ]; then
+    # ARC-85: map A (df3_room) -> map B (df3_room2) -> map A (df3_room) in one
+    # process without unloading the game library. Dirty vehicle tables
+    # (drive_atst -> BG_VehicleLoadParms / TAG_G_ALLOC, FND-104) and function-
+    # local static timers (exitViewDebounce) on map A, verify both work cleanly
+    # on map B at an early level.time (< map A exitViewDebounce), then return
+    # to map A and compare the world state against the fresh map A baseline.
+    INMAP_STEP+=( +wait 20
+                  +echo "DF3_STATE reset_a1" +entitylist +wait 5
+                  +drive_atst +wait 15
+                  +echo "DF3_STATE reset_a_veh" +entitylist +wait 5
+                  +cam_enable +wait 5 +exitview +wait 2
+                  +map df3_room2 +wait 5
+                  +cam_enable +wait 2 +exitview +wait 2
+                  +echo "DF3_SKIP_CHECK" +skippingCinematic +wait 2
+                  +cam_disable +wait 2 +set skippingCinematic 0 +set timescale 1
+                  +drive_atst +wait 15
+                  +echo "DF3_STATE reset_b_veh" +entitylist +wait 5
+                  +map df3_room +wait $SETTLE +wait 20
+                  +echo "DF3_STATE reset_a2" +entitylist +wait 5 )
 fi
 
 # Ending a cutscene by holding a key rather than by tapping one.
@@ -19228,6 +19281,79 @@ $(printf '%s\n' "$ZOUT" | sed -n 's/^REPORT: //p')
 ZEOF
         fi
     fi
+fi
+
+if [ "${DF3_SMOKE_LEVELRESET:-0}" = "1" ]; then
+    LR_OUT=$(python3 - "$RUN/run.log" <<'PY'
+import re, sys
+
+log = open(sys.argv[1], errors="replace").read()
+blocks = {}
+cur = None
+skip_val = None
+expect_skip = False
+
+for line in log.splitlines():
+    m = re.search(r'DF3_STATE\s+(reset_\w+)', line)
+    if m:
+        cur = m.group(1)
+        blocks[cur] = []
+        continue
+    if "DF3_SKIP_CHECK" in line:
+        expect_skip = True
+        continue
+    if expect_skip:
+        clean = re.sub(r'\^[0-9a-zA-Z]', '', line)
+        ms = re.search(r'skippingCinematic\s*=\s*"([^"]+)"', clean)
+        if ms:
+            skip_val = ms.group(1)
+            expect_skip = False
+    if cur is not None:
+        em = re.search(r'name=(\S+)\s+org=\(([0-9eE.+-]+)\s+([0-9eE.+-]+)\s+([0-9eE.+-]+)\).*?hp=(-?\d+).*?ef=(0x[0-9a-fA-F]+)', line)
+        if em:
+            blocks[cur].append((em.group(1), float(em.group(2)), float(em.group(3)), float(em.group(4)), int(em.group(5)), em.group(6)))
+        elif "DF3_SKIP_CHECK" in line or "total entities" in line or "total active" in line or line.startswith("==="):
+            cur = None
+
+errs = []
+for req in ("reset_a1", "reset_a_veh", "reset_b_veh", "reset_a2"):
+    if req not in blocks or not blocks[req]:
+        errs.append(f"missing or empty DF3_STATE {req}")
+
+if not errs:
+    def find_player(ents):
+        for e in ents:
+            if e[0] in ("player", "kyle"):
+                return e
+        return None
+    p1 = find_player(blocks["reset_a1"])
+    p2 = find_player(blocks["reset_a2"])
+    if not p1 or not p2:
+        errs.append(f"missing player witness: a1={p1} a2={p2}")
+    else:
+        if len(blocks["reset_a1"]) != len(blocks["reset_a2"]):
+            errs.append(f"entity count drift map A1 vs A2: {len(blocks['reset_a1'])} vs {len(blocks['reset_a2'])}")
+        dx = abs(p1[1] - p2[1]) + abs(p1[2] - p2[2]) + abs(p1[3] - p2[3])
+        if dx > 1.0 or p1[4] != p2[4] or p1[5] != p2[5]:
+            errs.append(f"player state drift map A1 vs A2: {p1} vs {p2}")
+    has_veh_a = any(e[0] == "atst_drivable" for e in blocks["reset_a_veh"])
+    has_veh_b = any(e[0] == "atst_drivable" for e in blocks["reset_b_veh"])
+    if not has_veh_a:
+        errs.append("drive_atst did not spawn atst_drivable on map A")
+    if not has_veh_b:
+        errs.append("drive_atst did not spawn atst_drivable on map B (vehicle table reset broken)")
+
+if skip_val != "1":
+    errs.append(f"exitview on map B did not set skippingCinematic=1 (got {skip_val!r}; stale exitViewDebounce from map A?)")
+
+if errs:
+    for e in errs:
+        print("FAIL:", e)
+    sys.exit(1)
+print(f"OK: levelreset A->B->A clean (a1={len(blocks['reset_a1'])} a2={len(blocks['reset_a2'])} ents, veh_a=1 veh_b=1, skip_b={skip_val})")
+PY
+    ) || report "levelreset check failed: $LR_OUT"
+    [ -n "${LR_OUT:-}" ] && echo "  levelreset: $LR_OUT"
 fi
 # A world view with a head-up display over it has hundreds of distinct colours;
 # two would mean the renderer presented the clear colour and cgame drew nothing,

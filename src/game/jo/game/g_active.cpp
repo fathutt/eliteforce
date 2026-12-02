@@ -1263,6 +1263,12 @@ extern cvar_t	*cl_cinematicSkipHold;
 static int		cinematicHoldStart = 0;
 static qboolean	cinematicHoldArmed = qtrue;
 
+void G_ResetActiveState( void )
+{
+	cinematicHoldStart = 0;
+	cinematicHoldArmed = qtrue;
+}
+
 static qboolean ClientCinematicThink( gclient_t *client ) {
 	client->ps.eFlags &= ~EF_FIRING;
 

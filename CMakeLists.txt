@@ -443,6 +443,8 @@ set(GameSharedGameFiles
 	"${GameCommonDir}/game/wp_saberLoad.cpp"
 	"${GameCommonDir}/game/nametables.cpp"
 	"${GameCommonDir}/game/g_svcmds.cpp"
+	"${GameCommonDir}/game/g_level_reset.cpp"
+	"${GameCommonDir}/game/g_level_reset.h"
 	"${GameCommonDir}/game/g_mover.cpp"
 	"${GameCommonDir}/game/g_target.cpp"
 	"${GameCommonDir}/game/g_misc_model.cpp"

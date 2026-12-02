@@ -75,6 +75,29 @@ bool FX_Free( void )
 	return true;
 }
 
+void FX_ResetUtilState( void )
+{
+	if ( fxInitialized )
+	{
+		FX_Free();
+	}
+	else
+	{
+		memset( effectList, 0, sizeof( effectList ) );
+		theFxScheduler.Clean();
+	}
+	nextValidEffect = NULL;
+	activeFx = 0;
+	mMax = 0;
+	mMaxTime = 0;
+	drawnFx = 0;
+	mParticles = 0;
+	mOParticles = 0;
+	mLines = 0;
+	mTails = 0;
+	fxInitialized = qfalse;
+}
+
 //-------------------------
 // FX_Stop
 //

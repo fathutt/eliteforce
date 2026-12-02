@@ -188,6 +188,16 @@ int		BobaFootStepCount = 0;
 vec3_t	AverageEnemyDirection;
 int		AverageEnemyDirectionSamples;
 
+void AI_ResetBobaState( void )
+{
+	BobaHadDeathScript = false;
+	BobaActive = false;
+	VectorClear( BobaFootStepLoc );
+	BobaFootStepCount = 0;
+	VectorClear( AverageEnemyDirection );
+	AverageEnemyDirectionSamples = 0;
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////
 // Enums

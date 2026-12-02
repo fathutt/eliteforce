@@ -480,6 +480,7 @@ void SV_Shutdown( const char *finalmsg ) {
 	int i;
 
 	if ( !com_sv_running || !com_sv_running->integer ) {
+		SV_ShutdownGameProgs(qfalse);
 		return;
 	}
 

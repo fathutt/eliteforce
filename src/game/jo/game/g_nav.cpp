@@ -347,8 +347,7 @@ int NAV_FindClosestWaypointForEnt( gentity_t *ent, int targWp )
 int NAV_FindClosestWaypointForPoint( gentity_t *ent, vec3_t point )
 {
 	int	bestWP;
-	//FIXME: can we make this a static ent?
-	static gentity_t *marker = G_Spawn();
+	gentity_t *marker = G_Spawn();
 
 	if ( !marker )
 	{
@@ -1666,6 +1665,23 @@ qboolean NAV_WaypointsTooFar( gentity_t *wp1, gentity_t *wp2 )
 
 static int numStoredWaypoints = 0;
 static waypointData_t *tempWaypointList=0;
+
+void NAV_ResetLevelState( void )
+{
+	navCalculatePaths = false;
+#ifndef FINAL_BUILD
+	fatalErrors = 0;
+	fatalErrorPointer = NULL;
+	fatalErrorString[0] = '\0';
+#endif
+	numStoredWaypoints = 0;
+	if ( tempWaypointList )
+	{
+		gi.Free( tempWaypointList );
+		tempWaypointList = NULL;
+	}
+	navigator.ClearCheckedNodes();
+}
 
 void NAV_StoreWaypoint( gentity_t *ent )
 {

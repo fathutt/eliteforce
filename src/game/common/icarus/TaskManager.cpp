@@ -170,10 +170,16 @@ CTaskManager
 =================================================
 */
 
+static int s_taskManagerUniqueID = 0;
+
+void ICARUS_ResetTaskManagerUniqueID( void )
+{
+	s_taskManagerUniqueID = 0;
+}
+
 CTaskManager::CTaskManager( void )
 {
-	static int uniqueID = 0;
-	m_id = uniqueID++;
+	m_id = s_taskManagerUniqueID++;
 }
 
 CTaskManager::~CTaskManager( void )

@@ -154,15 +154,21 @@ void	Svcmd_EntityList_f (void) {
 extern void G_StopCinematicSkip( void );
 extern void G_StartCinematicSkip( void );
 extern void ExitEmplacedWeapon( gentity_t *ent );
+static int s_exitViewDebounce = 0;
+
+void G_ResetSvcmdsState( void )
+{
+	s_exitViewDebounce = 0;
+}
+
 static void Svcmd_ExitView_f( void )
 {
 extern cvar_t	*g_skippingcin;
-	static int exitViewDebounce = 0;
-	if ( exitViewDebounce > level.time )
+	if ( s_exitViewDebounce > level.time )
 	{
 		return;
 	}
-	exitViewDebounce = level.time + 500;
+	s_exitViewDebounce = level.time + 500;
 	if ( in_camera )
 	{//see if we need to exit an in-game cinematic
 		if ( g_skippingcin->integer )	// already doing cinematic skip?

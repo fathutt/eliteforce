@@ -86,6 +86,11 @@ qboolean Jedi_WaitingAmbush( gentity_t *self );
 extern int parryDebounce[];
 
 static int	jediSpeechDebounceTime[TEAM_NUM_TEAMS];//used to stop several jedi from speaking all at once
+
+void AI_ResetJediState( void )
+{
+	memset( jediSpeechDebounceTime, 0, sizeof( jediSpeechDebounceTime ) );
+}
 //Local state enums
 enum
 {

@@ -75,6 +75,14 @@ struct CFxOneFrameAs
 //
 std::vector < sstring_t > g_vstrEffectsNeededPerSlot;
 SLoopedEffect	gLoopedEffectArray[MAX_LOOPED_FX];	// must be in sync with CFxScheduler::mLoopedEffectArray
+
+void FX_ResetSchedulerState( void )
+{
+	gEffectsInPortal = false;
+	gFxCurrentId = 0;
+	g_vstrEffectsNeededPerSlot.clear();
+	memset( gLoopedEffectArray, 0, sizeof( gLoopedEffectArray ) );
+}
 void CFxScheduler::FX_CopeWithAnyLoadedSaveGames(void)
 {
 	if ( !g_vstrEffectsNeededPerSlot.empty() )

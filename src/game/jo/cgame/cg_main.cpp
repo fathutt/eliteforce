@@ -3002,6 +3002,40 @@ const char *forcepowerLvl3Desc[NUM_FORCE_POWERS] =
 };
 
 // actually, these are pretty pointless so far in CHC, since in TA codebase they were used only so init some HUD
+
+extern void CG_ResetDrawState( void );
+extern void CG_ResetViewState( void );
+extern void CG_ResetWeaponsState( void );
+extern void CG_ResetPlayersState( void );
+extern void CG_ResetPredictState( void );
+extern bool in_camera;
+extern camera_t client_camera;
+extern qboolean MatrixMode;
+extern int obj_graphics[];
+extern int statusTextIndex;
+
+void CG_ResetLevelState( void )
+{
+	in_camera = false;
+	memset( &client_camera, 0, sizeof( client_camera ) );
+	MatrixMode = qfalse;
+	memset( obj_graphics, 0, 4 * sizeof( int ) );
+	statusTextIndex = -1;
+
+	NPCsPrecached = qfalse;
+	cg_skinHandlesAreLive = qfalse;
+	iCGResetCount = 0;
+	qbVidRestartOccured = qfalse;
+	gbUseTheseValuesFromLoadSave = qfalse;
+	gi_cg_forcepowerSelect = 0;
+	gi_cg_inventorySelect = 0;
+
+	CG_ResetDrawState();
+	CG_ResetViewState();
+	CG_ResetWeaponsState();
+	CG_ResetPlayersState();
+	CG_ResetPredictState();
+}
 //	function ptrs to allow cinematics in onscreen displays. So far, we don't use those, but here they are anyway...
 //
 /*	These stupid pragmas don't work, they still give the warning. Forget it, REM the lot.

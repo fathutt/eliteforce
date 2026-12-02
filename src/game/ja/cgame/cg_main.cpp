@@ -3535,6 +3535,8 @@ const char *forcepowerLvl3Desc[NUM_FORCE_POWERS] =
 "FORCE_GRIP_LVL3_DESC",
 };
 
+static qboolean s_magicFontsRegistered = qfalse;
+
 int CG_MagicFontToReal( int menuFontIndex )
 {
 	// As the engine supports multiple renderers now we can no longer assume the
@@ -3548,7 +3550,7 @@ int CG_MagicFontToReal( int menuFontIndex )
 	static int fonthandle_semibold;
 	static int fonthandle_bold;
 
-	static qboolean fontsRegistered = qfalse;
+	qboolean &fontsRegistered = s_magicFontsRegistered;
 
 	if ( !fontsRegistered )
 	{ // Only try registering the fonts once
@@ -3570,6 +3572,43 @@ int CG_MagicFontToReal( int menuFontIndex )
 		default:
 			return cgs.media.qhFontMedium;
 	}
+}
+
+extern void CG_ResetDrawState( void );
+extern void CG_ResetViewState( void );
+extern void CG_ResetWeaponsState( void );
+extern void CG_ResetPlayersState( void );
+extern void CG_ResetPredictState( void );
+extern bool in_camera;
+extern camera_t client_camera;
+extern qboolean MatrixMode;
+extern int obj_graphics[];
+extern int statusTextIndex;
+
+void CG_ResetLevelState( void )
+{
+	in_camera = false;
+	memset( &client_camera, 0, sizeof( client_camera ) );
+	MatrixMode = qfalse;
+	memset( obj_graphics, 0, 4 * sizeof( int ) );
+	statusTextIndex = -1;
+
+	NPCsPrecached = qfalse;
+	cg_skinHandlesAreLive = qfalse;
+	iCGResetCount = 0;
+	qbVidRestartOccured = qfalse;
+	gbUseTheseValuesFromLoadSave = qfalse;
+	gi_cg_forcepowerSelect = 0;
+	gi_cg_inventorySelect = 0;
+	NumMiscEnts = 0;
+	cg_numpermanents = 0;
+	s_magicFontsRegistered = qfalse;
+
+	CG_ResetDrawState();
+	CG_ResetViewState();
+	CG_ResetWeaponsState();
+	CG_ResetPlayersState();
+	CG_ResetPredictState();
 }
 
 // actually, these are pretty pointless so far in CHC, since in TA codebase they were used only so init some HUD

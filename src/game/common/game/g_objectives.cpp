@@ -48,6 +48,11 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 qboolean	missionInfo_Updated;
 
+void G_ResetObjectivesState( void )
+{
+	missionInfo_Updated = qfalse;
+}
+
 
 /*
 ============

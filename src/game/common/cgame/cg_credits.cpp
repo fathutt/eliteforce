@@ -155,6 +155,16 @@ struct CreditData_t
 
 CreditData_t CreditData;
 
+void CG_ResetCreditsState( void )
+{
+	ghFontHandle = 0;
+	gfFontScale = 1.0f;
+	VectorClear4( gv4Color );
+	CreditData.iStartTime = 0;
+	CreditData.CreditCards.clear();
+	CreditData.CreditLines.clear();
+}
+
 
 static const char *Capitalize(const char *psTest)
 {

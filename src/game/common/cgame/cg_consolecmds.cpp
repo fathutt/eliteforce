@@ -86,13 +86,19 @@ static void CG_Viewpos_f (void) {
 		(int)cg.refdefViewAngles[YAW]);
 }
 
+static int s_writeCamNum = 0;
+
+void CG_ResetConsoleCmdsState( void )
+{
+	s_writeCamNum = 0;
+}
+
 void CG_WriteCam_f (void)
 {
 	char	text[1024];
 	const char	*targetname;
-	static	int	numCams;
 
-	numCams++;
+	s_writeCamNum++;
 
 	targetname = CG_Argv(1);
 
@@ -101,8 +107,8 @@ void CG_WriteCam_f (void)
 		targetname = "nameme!";
 	}
 
-	CG_Printf( "Camera #%d ('%s') written to: ", numCams, targetname );
-	Com_sprintf( text, sizeof(text), "//entity %d\n{\n\"classname\"	\"ref_tag\"\n\"targetname\"	\"%s\"\n\"origin\" \"%i %i %i\"\n\"angles\" \"%i %i %i\"\n\"fov\" \"%i\"\n}\n", numCams, targetname, (int)cg.refdef.vieworg[0], (int)cg.refdef.vieworg[1], (int)cg.refdef.vieworg[2], (int)cg.refdefViewAngles[0], (int)cg.refdefViewAngles[1], (int)cg.refdefViewAngles[2], cg_fov.integer );
+	CG_Printf( "Camera #%d ('%s') written to: ", s_writeCamNum, targetname );
+	Com_sprintf( text, sizeof(text), "//entity %d\n{\n\"classname\"	\"ref_tag\"\n\"targetname\"	\"%s\"\n\"origin\" \"%i %i %i\"\n\"angles\" \"%i %i %i\"\n\"fov\" \"%i\"\n}\n", s_writeCamNum, targetname, (int)cg.refdef.vieworg[0], (int)cg.refdef.vieworg[1], (int)cg.refdef.vieworg[2], (int)cg.refdefViewAngles[0], (int)cg.refdefViewAngles[1], (int)cg.refdefViewAngles[2], cg_fov.integer );
 	gi.WriteCam( text );
 }
 

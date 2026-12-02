@@ -7207,6 +7207,8 @@ CG_Player
 extern qboolean G_GetRootSurfNameWithVariant( gentity_t *ent, const char *rootSurfName, char *returnSurfName, int returnSize );
 extern qboolean G_ControlledByPlayer( gentity_t *self );
 extern qboolean G_RagDoll(gentity_t *ent, vec3_t forcedAngles);
+static int s_probeSaid[MAX_GENTITIES];
+static int s_probeSaid2[MAX_GENTITIES];
 int	cg_saberOnSoundTime[MAX_GENTITIES] = {0};
 
 void CG_Player( centity_t *cent ) {
@@ -7270,7 +7272,7 @@ void CG_Player( centity_t *cent ) {
 
 	// TEMPORARY probe for FIX-26.
 	if ( in_camera ) {
-		static int said[MAX_GENTITIES];
+		int (&said)[MAX_GENTITIES] = s_probeSaid;
 		const int n = cent->currentState.number;
 		if ( n >= 0 && n < MAX_GENTITIES && said[n] != cg.time / 4000 ) {
 			said[n] = cg.time / 4000;
@@ -7659,7 +7661,7 @@ extern vmCvar_t	cg_thirdPersonAlpha;
 
 		// TEMPORARY probe for FIX-26.
 		if ( in_camera ) {
-			static int said2[MAX_GENTITIES];
+			int (&said2)[MAX_GENTITIES] = s_probeSaid2;
 			const int n2 = cent->currentState.number;
 			if ( n2 >= 0 && n2 < MAX_GENTITIES && said2[n2] != cg.time / 4000 ) {
 				said2[n2] = cg.time / 4000;
@@ -8891,4 +8893,22 @@ void CG_ResetPlayerEntity( centity_t *cent ) {
 	cent->pe.torso.yawing = qfalse;
 	cent->pe.torso.pitchAngle = cent->lerpAngles[PITCH];
 	cent->pe.torso.pitching = qfalse;
+}
+
+void CG_ResetPlayersState( void )
+{
+	memset( cg_faceEnvelope, 0, sizeof( cg_faceEnvelope ) );
+	memset( cg_eyeWanted, 0, sizeof( cg_eyeWanted ) );
+	memset( cg_eyeCurrent, 0, sizeof( cg_eyeCurrent ) );
+	memset( cg_eyeSaccadeTime, 0, sizeof( cg_eyeSaccadeTime ) );
+	memset( cg_eyeSaccade, 0, sizeof( cg_eyeSaccade ) );
+	memset( cg_eyeBone, 0, sizeof( cg_eyeBone ) );
+	memset( cg_eyeBoneModel, 0, sizeof( cg_eyeBoneModel ) );
+	gi.G2API_CleanGhoul2Models( dummyGhoul2 );
+	dummyRootBone = 0;
+	dummyHipsBolt = 0;
+	calcedMp = qfalse;
+	memset( cg_saberOnSoundTime, 0, sizeof( cg_saberOnSoundTime ) );
+	memset( s_probeSaid, 0, sizeof( s_probeSaid ) );
+	memset( s_probeSaid2, 0, sizeof( s_probeSaid2 ) );
 }

@@ -122,6 +122,18 @@ extern int g_crosshairEntNum;
 int		g_saberFlashTime = 0;
 vec3_t	g_saberFlashPos = {0,0,0};
 
+void WP_ResetSaberState( void )
+{
+	g_saberFlashTime = 0;
+	VectorClear( g_saberFlashPos );
+	numVictims = 0;
+	saberHitEntity = ENTITYNUM_NONE;
+	saberHitFraction = 0.0f;
+	sabersCrossed = 0.0f;
+	VectorClear( saberHitLocation );
+	VectorSet( saberHitNormal, 0.0f, 0.0f, 1.0f );
+}
+
 int forcePowerNeeded[NUM_FORCE_POWERS] =
 {
 	0,//FP_HEAL,//instant

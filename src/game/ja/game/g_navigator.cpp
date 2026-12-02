@@ -5536,6 +5536,13 @@ void	ClearAllNavStructures(void)
 	mEntEdgeMap.clear();
 }
 
+void	NAV_ResetLevelState(void)
+{
+	ClearAllNavStructures();
+	mPathUsers.clear();
+	mSteerUsers.clear();
+}
+
 
 
 

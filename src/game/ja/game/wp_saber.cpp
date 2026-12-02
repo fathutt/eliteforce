@@ -186,6 +186,20 @@ qboolean g_noClashFlare = qfalse;
 int		g_saberFlashTime = 0;
 vec3_t	g_saberFlashPos = {0,0,0};
 
+void WP_ResetSaberState( void )
+{
+	g_saberNoEffects = qfalse;
+	g_noClashFlare = qfalse;
+	g_saberFlashTime = 0;
+	VectorClear( g_saberFlashPos );
+	numVictims = 0;
+	saberHitEntity = ENTITYNUM_NONE;
+	saberHitFraction = 0.0f;
+	sabersCrossed = 0.0f;
+	VectorClear( saberHitLocation );
+	VectorSet( saberHitNormal, 0.0f, 0.0f, 1.0f );
+}
+
 /*
 forcePowerDarkLight used to be here: NUM_FORCE_POWERS entries, correct, and read
 by nothing in either game. It is now src/core/force_side.h, as a list of

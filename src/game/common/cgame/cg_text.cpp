@@ -55,6 +55,14 @@ extern vec4_t textcolor_scroll;
 // shared file behaves identically in Outcast without a branch.
 float	gfAdvanceHack = 0.0f;	// MUST default to this
 int		giLinesOutput;			// only read by Academy's mission briefing
+extern int giScrollTextPixelWidth;
+
+void CG_ResetTextState( void )
+{
+	gfAdvanceHack = 0.0f;
+	giLinesOutput = 0;
+	giScrollTextPixelWidth = SCREEN_WIDTH;
+}
 
 const char *CG_DisplayBoxedText(int iBoxX, int iBoxY, int iBoxWidth, int iBoxHeight,
 								const char *psText, int iFontHandle, float fScale,

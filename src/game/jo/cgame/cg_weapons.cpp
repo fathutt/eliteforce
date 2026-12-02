@@ -1433,10 +1433,17 @@ void CG_ToggleATSTWeapon( void )
 	SetWeaponSelectTime();
 }
 
+static int s_lockedWeaponSpeechDebounceTime = 0;
+
+void CG_ResetWeaponsState( void )
+{
+	s_lockedWeaponSpeechDebounceTime = 0;
+}
+
 void CG_PlayerLockedWeaponSpeech( int jumping )
 {
 extern qboolean Q3_TaskIDPending( gentity_t *ent, taskID_t taskType );
-	static int speechDebounceTime = 0;
+	int &speechDebounceTime = s_lockedWeaponSpeechDebounceTime;
 	if ( !in_camera )
 	{//not in a cinematic
 		if ( speechDebounceTime < cg.time )

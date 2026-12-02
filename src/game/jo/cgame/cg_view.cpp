@@ -38,6 +38,8 @@ extern Vehicle_t *G_IsRidingVehicle( gentity_t *ent );
 #define CAMERA_SIZE	4
 
 float cg_zoomFov;
+static int s_zoomSoundTime = 0;
+static bool s_wasForceSpeed = false;
 
 //#define CG_CAM_ABOVE	2
 extern qboolean CG_OnMovingPlat( playerState_t *ps );
@@ -1409,7 +1411,7 @@ static qboolean	CG_CalcFov( void ) {
 				}
 				else
 				{//still zooming
-					static int zoomSoundTime = 0;
+					int &zoomSoundTime = s_zoomSoundTime;
 
 					if ( zoomSoundTime < cg.time )
 					{
@@ -1976,7 +1978,7 @@ void CG_DrawActiveFrame( int serverTime, stereoFrame_t stereoView ) {
 
 //FIXME: junk code, BUG:168
 
-static bool wasForceSpeed=false;
+bool &wasForceSpeed = s_wasForceSpeed;
 bool isForceSpeed=cg_entities[0].gent->client->ps.forcePowersActive&(1<<FP_SPEED)?true:false;
 if (isForceSpeed&&!wasForceSpeed)
 {
@@ -2140,5 +2142,27 @@ wasForceSpeed=isForceSpeed;
 		Com_Printf( S_COLOR_GREEN"ang: %s\n", vtos(cg.refdefViewAngles) );
 	}
 	*/
+}
+
+void CG_ResetViewState( void )
+{
+	s_zoomSoundTime = 0;
+	s_wasForceSpeed = false;
+	cg_zoomFov = 0.0f;
+	camWaterAdjust = 0;
+	VectorClear( camerafwd );
+	VectorClear( cameraup );
+	VectorClear( camerahorizdir );
+	VectorClear( cameraFocusAngles );
+	VectorClear( cameraFocusLoc );
+	VectorClear( cameraIdealTarget );
+	VectorClear( cameraIdealLoc );
+	VectorClear( cameraCurTarget );
+	VectorClear( cameraCurLoc );
+	VectorClear( cameraOldLoc );
+	VectorClear( cameraNewLoc );
+	cameraLastFrame = 0;
+	cameraLastYaw = 0.0f;
+	cameraStiffFactor = 0.0f;
 }
 

@@ -6228,3 +6228,9 @@ void CG_ResetPlayerEntity( centity_t *cent ) {
 	}
 }
 
+void CG_ResetPlayersState( void )
+{
+	CG_ClearAnimSndCache();
+	calcedMp = qfalse;
+}
+

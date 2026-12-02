@@ -34,6 +34,13 @@ static	pmove_t		cg_pmove;
 static	int			cg_numSolidEntities;
 static	centity_t	*cg_solidEntities[MAX_ENTITIES_IN_SNAPSHOT];
 
+void CG_ResetPredictState( void )
+{
+	memset( &cg_pmove, 0, sizeof( cg_pmove ) );
+	cg_numSolidEntities = 0;
+	memset( cg_solidEntities, 0, sizeof( cg_solidEntities ) );
+}
+
 /*
 ====================
 CG_BuildSolidList

@@ -184,6 +184,11 @@ static const save_field_t savefields_gClient[] =
 // longer than that made a save that could not be loaded back.
 static std::list<std::string> strList;
 
+void G_ResetSaveGameState( void )
+{
+	strList.clear();
+}
+
 
 /////////// char * /////////////
 //

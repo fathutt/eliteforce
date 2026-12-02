@@ -2074,6 +2074,13 @@ static keywordHash_t saberParseKeywords[] = {
 static keywordHash_t *saberParseKeywordHash[KEYWORDHASH_SIZE];
 static qboolean hashSetup = qfalse;
 
+void WP_ResetSaberLoadState( void ) {
+	memset( saberParseKeywordHash, 0, sizeof( saberParseKeywordHash ) );
+	hashSetup = qfalse;
+	Saber_SetColor = qtrue;
+	SaberParms[0] = '\0';
+}
+
 static void WP_SaberSetupKeywordHash( void ) {
 	int i;
 

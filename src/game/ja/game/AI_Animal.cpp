@@ -39,6 +39,11 @@ extern qboolean G_PlayerSpawned( void );
 
 ratl::vector_vs<gentity_t*, MAX_PACKS>	mPacks;
 
+void AI_ResetAnimalState( void )
+{
+	mPacks.clear();
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////
 // Update The Packs, Delete Dead Leaders, Join / Split Packs, Find MY Leader

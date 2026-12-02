@@ -96,6 +96,11 @@ typedef struct {
 } pushed_t;
 pushed_t	pushed[MAX_GENTITIES], *pushed_p;
 
+void G_ResetMoverState( void )
+{
+	pushed_p = pushed;
+}
+
 
 /*
 -------------------------

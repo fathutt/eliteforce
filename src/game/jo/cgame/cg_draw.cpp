@@ -299,12 +299,23 @@ CG_DrawZoomMask
 */
 extern float cg_zoomFov;	//from cg_view.cpp
 
+static qboolean s_zoomFlip = qtrue;
+static qboolean s_tempLock = qfalse;
+static int s_oldDif = 0;
+static unsigned short s_fpsPreviousTimes[16];
+static unsigned short s_fpsIndex = 0;
+static int s_fpsPrevious = 0;
+static int s_fpsLastUpdate = 0;
+static int s_sentKind = -1;
+static int s_sentItem = -1;
+static int s_sentTime = -1;
+
 static void CG_DrawZoomMask( void )
 {
 	vec4_t			color1;
 	centity_t		*cent;
 	float			level;
-	static qboolean	flip = qtrue;
+	qboolean		&flip = s_zoomFlip;
 	float			charge = cg.snap->ps.batteryCharge / (float)MAX_BATTERIES; // convert charge to a percentage
 	qboolean		power = qfalse;
 
@@ -962,7 +973,7 @@ static void CG_ScanForRocketLock( void )
 //-----------------------------------------
 {
 	gentity_t	*traceEnt;
-	static qboolean tempLock = qfalse; // this will break if anything else uses this locking code ( other than the player )
+	qboolean &tempLock = s_tempLock; // this will break if anything else uses this locking code ( other than the player )
 
 	traceEnt = &g_entities[g_crosshairEntNum];
 
@@ -1386,7 +1397,7 @@ static void CG_DrawRocketLocking( int lockEntNum, int lockTime )
 
 	int		cx, cy;
 	vec3_t	org;
-	static	int oldDif = 0;
+	int		&oldDif = s_oldDif;
 
 	VectorCopy( gent->currentOrigin, org );
 	org[2] += (gent->mins[2] + gent->maxs[2]) * 0.5f;
@@ -1548,9 +1559,9 @@ CG_DrawFPS
 #define	FPS_FRAMES	16
 static float CG_DrawFPS( float y ) {
 	char		*s;
-	static unsigned short previousTimes[FPS_FRAMES];
-	static unsigned short index;
-	static int	previous, lastupdate;
+	unsigned short (&previousTimes)[FPS_FRAMES] = s_fpsPreviousTimes;
+	unsigned short &index = s_fpsIndex;
+	int	&previous = s_fpsPrevious, &lastupdate = s_fpsLastUpdate;
 	int		t, i, fps, total;
 	unsigned short frameTime;
 
@@ -1912,9 +1923,9 @@ true, and a cursor that has not moved sends nothing.
 */
 static void CG_ReportSelectCursor( void )
 {
-	static int	sentKind = -1;
-	static int	sentItem = -1;
-	static int	sentTime = -1;
+	int	&sentKind = s_sentKind;
+	int	&sentItem = s_sentItem;
+	int	&sentTime = s_sentTime;
 
 	int			kind = HUDSEL_NONE;
 	int			item = 0;
@@ -2051,5 +2062,24 @@ void CG_DrawActive( stereoFrame_t stereoView ) {
 	// draw status bar and other floating elements
 	CG_Draw2D();
 
+}
+
+void CG_ResetDrawState( void )
+{
+	s_zoomFlip = qtrue;
+	s_tempLock = qfalse;
+	s_oldDif = 0;
+	memset( s_fpsPreviousTimes, 0, sizeof( s_fpsPreviousTimes ) );
+	s_fpsIndex = 0;
+	s_fpsPrevious = 0;
+	s_fpsLastUpdate = 0;
+	s_sentKind = -1;
+	s_sentItem = -1;
+	s_sentTime = -1;
+	cg_forceCrosshair = qfalse;
+	infoStringCount = 0;
+	VectorClear( cg_crosshairAimPoint );
+	cg_crosshairAimValid = qfalse;
+	cg_crosshairAim = trace_t{};
 }
 

@@ -1289,6 +1289,16 @@ int VEH_VehicleIndexForName( const char *vehicleName )
 	return v;
 }
 
+void BG_ResetVehicleState( void )
+{
+	numVehicles = 0;
+	numVehicleWeapons = 1;
+	memset( g_vehicleInfo, 0, sizeof( g_vehicleInfo ) );
+	memset( g_vehWeaponInfo, 0, sizeof( g_vehWeaponInfo ) );
+	VehicleParms[0] = '\0';
+	VehWeaponParms[0] = '\0';
+}
+
 void BG_VehWeaponLoadParms( void )
 {
 	int			len, vehExtFNLen, fileCnt, i;

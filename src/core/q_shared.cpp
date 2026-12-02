@@ -172,6 +172,7 @@ static void COM_ResetParseSlot( int slot )
 
 void COM_ParseInit( void )
 {
+	com_token[0] = '\0';
 	memset(parseData, 0, sizeof(parseData));
 	parseDataCount = 0;
 	COM_ResetParseSlot( 0 );

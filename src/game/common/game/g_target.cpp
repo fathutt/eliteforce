@@ -768,6 +768,11 @@ void SP_target_random (gentity_t *self)
 }
 
 int	numNewICARUSEnts = 0;
+
+void G_ResetTargetState( void )
+{
+	numNewICARUSEnts = 0;
+}
 void scriptrunner_run (gentity_t *self)
 {
 	/*

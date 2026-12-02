@@ -688,6 +688,12 @@ void CG_TestLine( vec3_t start, vec3_t end, int time, unsigned int color, int ra
 static float offX[20][20],
 			offZ[20][20];
 
+void CG_ResetEffectsState( void )
+{
+	memset( offX, 0, sizeof( offX ) );
+	memset( offZ, 0, sizeof( offZ ) );
+}
+
 static void CG_DoGlassQuad( vec3_t p[4], vec2_t uv[4], bool stick, int time, vec3_t dmgDir )
 {
 	float	bounce;

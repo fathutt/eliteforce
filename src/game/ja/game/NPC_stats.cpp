@@ -45,6 +45,16 @@ extern stringID_table_t WPTable[];
 #define		MAX_MODELS_PER_LEVEL	60
 
 hstring		modelsAlreadyDone[MAX_MODELS_PER_LEVEL];
+static char	s_npcPrecacheLastSaid[MAX_QPATH] = { 0 };
+
+void NPC_ResetStatsState( void )
+{
+	for ( int i = 0; i < MAX_MODELS_PER_LEVEL; i++ )
+	{
+		modelsAlreadyDone[i] = hstring();
+	}
+	s_npcPrecacheLastSaid[0] = '\0';
+}
 
 
 stringID_table_t animEventTypeTable[] =
@@ -1850,7 +1860,7 @@ void CG_NPC_Precache ( gentity_t *spawner )
 			// which entry has no model, not how many times the path was built.
 			// The weapons and the rest below still happen - an NPC without a
 			// model of its own is not an NPC without anything.
-			static char lastSaid[MAX_QPATH] = { 0 };
+			char (&lastSaid)[MAX_QPATH] = s_npcPrecacheLastSaid;
 			const char *type = spawner->NPC_type ? spawner->NPC_type : "";
 
 			if ( Q_stricmp( lastSaid, type ) ) {

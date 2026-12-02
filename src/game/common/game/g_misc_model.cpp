@@ -181,6 +181,11 @@ void CrystalAmmoSettings(gentity_t *ent)
 //------------------------------------------------------------
 #include "game/anims.h"
 int temp_animFileIndex;
+
+void G_ResetMiscModelState( void )
+{
+	temp_animFileIndex = 0;
+}
 void set_MiscAnim( gentity_t *ent)
 {
 	animation_t *animations = level.knownAnimFileSets[temp_animFileIndex].animations;

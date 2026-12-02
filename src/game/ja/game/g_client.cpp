@@ -1042,9 +1042,16 @@ Eorientations testAxes[3]={POSITIVE_X,POSITIVE_Z,POSITIVE_Y};
 int axes_0 = POSITIVE_X;
 int axes_1 = POSITIVE_Z;
 int axes_2 = POSITIVE_Y;
+static int s_whichTestAxes = 0;
+
+void G_ResetClientState( void )
+{
+	s_whichTestAxes = 0;
+}
+
 void G_NextTestAxes( void )
 {
-	static int whichAxes = 0;
+	int &whichAxes = s_whichTestAxes;
 	int axesCount = 0;
 	do
 	{
