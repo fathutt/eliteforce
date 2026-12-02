@@ -9755,7 +9755,7 @@ void	CDf3GameInterface::Remove( int entID, const char *name )
 // Get a random (float) number.
 float	CDf3GameInterface::Random( float min, float max )
 {
-	return ((rand() * (max - min)) / (float)RAND_MAX) + min;
+	return Q_flrand( min, max );
 }
 
 void	CDf3GameInterface::Play( int taskID, int entID, const char *type, const char *name )

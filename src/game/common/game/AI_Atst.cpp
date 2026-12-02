@@ -94,7 +94,7 @@ void G_ATSTCheckPain( gentity_t *self, gentity_t *other, const vec3_t point, int
 {
 	int newBolt;
 
-	if ( rand() & 1 )
+	if ( Q_irand( 0, 1 ) )
 	{
 		G_SoundOnEnt( self, CHAN_LESS_ATTEN, "sound/chars/atst/atst_damaged1" );
 	}

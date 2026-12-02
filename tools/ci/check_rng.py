@@ -24,11 +24,11 @@ that wants a stream of its own - and src/core/q_math.cpp is compiled
 separately into the engine and into each game module, so those are separate
 streams by construction.
 
-WHAT IS AND IS NOT COVERED. The engine tree (src/ minus src/game/) is covered
-here. In src/game/, InitGame seeds the module's own Q_irand/Q_flrand generator
-with Rand_Init(randomSeed) (DET-07), while cgame keeps its isolated CG_irand /
-CG_flrand stream seeded by CG_SeedRandom (DET-04). src/game/ is excluded here
-only until its remaining legacy libc rand()/srand() calls are migrated in DET-08.
+WHAT IS AND IS NOT COVERED. The entire src/ tree (engine and src/game/) is
+covered (DET-01 + DET-08). InitGame seeds the game module's Q_irand/Q_flrand
+generator with Rand_Init(randomSeed) (DET-07), while cgame keeps its isolated
+CG_irand/CG_flrand stream seeded by CG_SeedRandom (DET-04). Neither the engine
+nor the game modules may draw from libc rand(), srand() or RAND_MAX.
 """
 
 import re
@@ -37,10 +37,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 
-# The engine. src/game is deliberately absent - see the note above.
-# REPO-01: code/ and shared/ became src/ minus src/game.
+# All of src/ (engine + src/game, DET-01 + DET-08).
 TREES = ("src",)
-EXCLUDE = ("src/game",)
+EXCLUDE = ()
 
 SUFFIXES = {".c", ".cpp", ".h", ".hpp"}
 
@@ -115,8 +114,8 @@ def main():
 					hits.append((path.relative_to(ROOT), number, line.strip()))
 
 	if hits:
-		print("the engine is drawing from the C library's random generator, "
-		      "which belongs to the game modules:", file=sys.stderr)
+		print("libc rand()/srand()/RAND_MAX is banned across src/ (DET-01 + DET-08):",
+		      file=sys.stderr)
 		for path, number, line in hits:
 			print("  %s:%d: %s" % (path, number, line), file=sys.stderr)
 		print("", file=sys.stderr)
@@ -125,11 +124,11 @@ def main():
 
 	if files == 0:
 		# REPO-01: on the moved tree this read no file and passed.
-		print("check_rng: no engine source found, so this check is looking at "
+		print("check_rng: no source found, so this check is looking at "
 		      "the wrong tree", file=sys.stderr)
 		return 2
-	print("checked %d engine file(s) for rand(), srand() and RAND_MAX" % files)
-	print("OK: the engine's random numbers are its own")
+	print("checked %d source file(s) for rand(), srand() and RAND_MAX" % files)
+	print("OK: all random numbers come from Q_irand/Q_flrand/Q_random")
 	return 0
 
 

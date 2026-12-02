@@ -595,7 +595,7 @@ gentity_t *G_PickTarget (char *targetname)
 		return NULL;
 	}
 
-	return choice[rand() % num_choices];
+	return choice[Q_irand( 0, num_choices - 1 )];
 }
 
 void G_UseTargets2 (gentity_t *ent, gentity_t *activator, const char *string)

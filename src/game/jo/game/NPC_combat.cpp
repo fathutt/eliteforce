@@ -1509,7 +1509,7 @@ gentity_t *NPC_PickEnemy( gentity_t *closestTo, int enemyTeam, qboolean checkVis
 
 	if (num_choices)
 	{
-		return &g_entities[ choice[rand() % num_choices] ];
+		return &g_entities[ choice[Q_irand( 0, num_choices - 1 )] ];
 	}
 
 	/*
@@ -1654,7 +1654,7 @@ gentity_t *NPC_PickEnemy( gentity_t *closestTo, int enemyTeam, qboolean checkVis
 		return NULL;
 	}
 
-	return &g_entities[ choice[rand() % num_choices] ];
+	return &g_entities[ choice[Q_irand( 0, num_choices - 1 )] ];
 }
 
 /*

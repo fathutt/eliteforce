@@ -636,7 +636,7 @@ void RT_Flying_Strafe( void )
 
 		// Pick a random strafe direction, then check to see if doing a strafe would be
 		//	reasonably valid
-		side = ( rand() & 1 ) ? -1 : 1;
+		side = Q_irand( 0, 1 ) ? -1 : 1;
 		VectorMA( NPC->currentOrigin, RT_FLYING_STRAFE_DIS * side, right, end );
 
 		gi.trace( &tr, NPC->currentOrigin, NULL, NULL, end, NPC->s.number, MASK_SOLID, (EG2_Collision)0, 0 );
@@ -672,7 +672,7 @@ void RT_Flying_Strafe( void )
 		AngleVectors( NPC->enemy->client->renderInfo.eyeAngles, dir, right, NULL );
 
 		// Pick a random side
-		side = ( rand() & 1 ) ? -1 : 1;
+		side = Q_irand( 0, 1 ) ? -1 : 1;
 		float	stDis = RT_FLYING_STRAFE_DIS*2.0f;
 		VectorMA( NPC->enemy->currentOrigin, stDis * side, right, end );
 

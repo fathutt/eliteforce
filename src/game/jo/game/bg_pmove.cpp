@@ -8205,7 +8205,7 @@ static void PM_Weapon( void )
 			{
 				if ( PM_DroidMelee( pm->gent->client->NPC_class ) )
 				{
-					if ( rand() & 1 )
+					if ( Q_irand( 0, 1 ) )
 						PM_SetAnim(pm,SETANIM_BOTH,BOTH_MELEE1,SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD);
 					else
 						PM_SetAnim(pm,SETANIM_BOTH,BOTH_MELEE2,SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD);

@@ -260,7 +260,7 @@ gentity_t *SelectRandomDeathmatchSpawnPoint( team_t team ) {
 		}
 	}
 
-	selection = rand() % count;
+	selection = Q_irand( 0, count - 1 );
 	return spots[ selection ];
 }
 
