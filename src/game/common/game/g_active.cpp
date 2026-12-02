@@ -2923,7 +2923,7 @@ qboolean G_CheckClampUcmd( gentity_t *ent, usercmd_t *ucmd )
 		ucmd->forwardmove = ucmd->rightmove = ucmd->upmove = 0;
 		if ( ent->client->ps.legsAnim == BOTH_LK_DL_ST_T_SB_1_L )
 		{
-			Game_CmdForRoll( &ent->client->ps, ucmd );
+			PM_CmdForRoll( &ent->client->ps, ucmd );
 			if ( ent->NPC )
 			{//invalid now
 				VectorClear( ent->client->ps.moveDir );
@@ -3185,7 +3185,7 @@ qboolean G_CheckClampUcmd( gentity_t *ent, usercmd_t *ucmd )
 				NPC_SetAnim( ent, SETANIM_BOTH, BOTH_PLAYER_PA_3_FLY, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
 				ent->client->ps.weaponTime = ent->client->ps.legsAnimTimer;
 				/*
-				if ( ent->s.number < MAX_CLIENTS && Game_KnockdownAllowRollGetup() )
+				if ( ent->s.number < MAX_CLIENTS )
 				{//player holds extra long so you have more time to decide to do the quick getup
 					ent->client->ps.legsAnimTimer += PLAYER_KNOCKDOWN_HOLD_EXTRA_TIME;
 					ent->client->ps.torsoAnimTimer += PLAYER_KNOCKDOWN_HOLD_EXTRA_TIME;
@@ -3206,7 +3206,7 @@ qboolean G_CheckClampUcmd( gentity_t *ent, usercmd_t *ucmd )
 				ent->client->ps.legsAnimTimer = ent->client->ps.torsoAnimTimer = 0;
 				NPC_SetAnim( ent, SETANIM_BOTH, BOTH_KNOCKDOWN2, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
 				ent->client->ps.weaponTime = ent->client->ps.legsAnimTimer;
-				if ( ent->s.number < MAX_CLIENTS && Game_KnockdownAllowRollGetup() )
+				if ( ent->s.number < MAX_CLIENTS )
 				{//player holds extra long so you have more time to decide to do the quick getup
 					ent->client->ps.legsAnimTimer += PLAYER_KNOCKDOWN_HOLD_EXTRA_TIME;
 					ent->client->ps.torsoAnimTimer += PLAYER_KNOCKDOWN_HOLD_EXTRA_TIME;
@@ -4067,7 +4067,7 @@ qboolean G_CheckClampUcmd( gentity_t *ent, usercmd_t *ucmd )
 		if ( ent->s.number >= MAX_CLIENTS || !player_locked )
 		{
 			//FIXME: NPCs should try to face us during this roll, so they roll around us...?
-			Game_CmdForRoll( &ent->client->ps, ucmd );
+			PM_CmdForRoll( &ent->client->ps, ucmd );
 			if ( ent->s.number >= MAX_CLIENTS )
 			{//make sure it doesn't roll me off a ledge
 				if ( !G_CheckRollSafety( ent, ent->client->ps.legsAnim, 24 ) )

@@ -873,6 +873,7 @@ void Game_ResetLevelState( void )
 	Flying = 0;
 	pm = NULL;
 	c_pmove = 0;
+	LastMatrixJumpTime = 0;
 	g_lastClientDamaged = NULL;
 
 	AI_ResetAnimalState();

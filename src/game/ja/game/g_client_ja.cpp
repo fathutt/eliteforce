@@ -646,15 +646,6 @@ void G_ClientSpawnIcarus( gentity_t *ent )
 	ent->m_iIcarusID = IIcarusInterface::GetIcarus()->GetIcarusID( ent->s.number );
 }
 
-void G_ClientSpawnAttachSaber( gentity_t *ent )
-{
-	if ( (ent->weaponModel[0] <= 0 || (ent->weaponModel[1] <= 0 && ent->client->ps.dualSabers))
-		&& ent->client->ps.weapon == WP_SABER )
-	{
-		WP_SaberAddG2SaberModels( ent );
-	}
-}
-
 void G_ClientSpawnFinalize( gentity_t *ent )
 {
 	if ( ent->s.number == 0 )

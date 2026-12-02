@@ -27,12 +27,13 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "game/g_functions.h"
 #include "game/wp_saber.h"
 #include "game/g_vehicles.h"
+#include "game/g_game_hooks.h"
 #include "core/tri_coll_test.h"
 #include "cgame/cg_local.h"
 
 // FRC-06: the classification this file used to carry as an array with no
 // readers. See the long note in the header for what was wrong with the array.
-#include "../../../core/force_side.h"
+#include "core/force_side.h"
 
 // The header names its own three sides so that nothing in src/core has to
 // include a game header. These are what makes them the SAME three: ps.forceSide
@@ -694,6 +695,7 @@ int WP_SaberInitBladeData( gentity_t *ent )
 	{
 		return 0;
 	}
+	Game_InitDefaultSaber( ent );
 	if ( 1 )
 	{
 		VectorClear( ent->client->renderInfo.muzzlePoint );
@@ -767,7 +769,7 @@ int WP_SaberInitBladeData( gentity_t *ent )
 				{//boss always starts with strong attacks
 					ent->client->ps.saberAnimLevel = SS_STRONG;
 				}
-				else if ( ent->client->NPC_class == CLASS_PLAYER )
+				else if ( Game_NpcIsCutscenePlayerClass( ent->client->NPC_class ) )
 				{
 					ent->client->ps.saberAnimLevel = g_entities[0].client->ps.saberAnimLevel;
 				}
@@ -1918,8 +1920,8 @@ qboolean WP_SabersIntersection( gentity_t *ent1, gentity_t *ent2, vec3_t interse
 	return qtrue;
 }
 
-const char *hit_blood_sparks = "sparks/blood_sparks2"; // could have changed this effect directly, but this is just safer in case anyone anywhere else is using the old one for something?
-const char *hit_sparks = "saber/saber_cut";
+const char *hit_blood_sparks = DF3_FX_BLOOD_SPARKS;
+const char *hit_sparks = DF3_FX_SABER_CUT;
 
 qboolean WP_SaberDamageEffects( trace_t *tr, const vec3_t start, float length, float dmg, vec3_t dmgDir, vec3_t bladeVec, int enemyTeam, saberType_t saberType, saberInfo_t *saber, int bladeNum )
 {
@@ -2237,11 +2239,11 @@ void WP_SaberBlockEffect( gentity_t *attacker, int saberNum, int bladeNum, vec3_
 	{
 		if ( normal )
 		{
-			G_PlayEffect( "saber/saber_cut", position, normal );
+			G_PlayEffect( DF3_FX_SABER_CUT, position, normal );
 		}
 		else
 		{
-			G_PlayEffect( "saber/saber_cut", position );
+			G_PlayEffect( DF3_FX_SABER_CUT, position );
 		}
 	}
 	else
@@ -5501,7 +5503,7 @@ void WP_SaberDamageTrace( gentity_t *ent, int saberNum, int bladeNum )
 						}
 						else
 						{
-							G_PlayEffect( "saber/saber_cut", saberHitLocation, saberHitNormal );
+							G_PlayEffect( DF3_FX_SABER_CUT, saberHitLocation, saberHitNormal );
 						}
 					}
 					if ( hitEnt )
@@ -5588,7 +5590,7 @@ void WP_SaberDamageTrace( gentity_t *ent, int saberNum, int bladeNum )
 				}
 				else
 				{
-					G_PlayEffect( "saber/saber_cut", saberHitLocation, saberHitNormal );
+					G_PlayEffect( DF3_FX_SABER_CUT, saberHitLocation, saberHitNormal );
 				}
 			}
 			//do radius damage/knockback, if any
@@ -5744,7 +5746,7 @@ void WP_SaberImpact( gentity_t *owner, gentity_t *saber, trace_t *trace )
 			}
 			else
 			{
-				G_PlayEffect( "saber/saber_cut", trace->endpos, dir );
+				G_PlayEffect( DF3_FX_SABER_CUT, trace->endpos, dir );
 			}
 			if ( owner->s.number == 0 )
 			{
@@ -6933,7 +6935,8 @@ void WP_SaberThrow( gentity_t *self, usercmd_t *ucmd )
 		}
 		else
 		{//it fell on the ground
-			if ( self->health <= 0 )//&& level.time > saberent->s.time + 5000 )
+			if ( self->health <= 0
+				&& ( g_saberPickuppableDroppedSabers->integer || level.time > saberent->s.time + 5000 ) )
 			{//make us free ourselves after a time
 				if ( g_saberPickuppableDroppedSabers->integer )
 				{//spawn an item
@@ -8918,7 +8921,7 @@ void ForceThrow( gentity_t *self, qboolean pull, qboolean fake )
 
 	if ( (!pull && self->client->ps.forcePowersForced&(1<<FP_PUSH))
 		|| (pull && self->client->ps.forcePowersForced&(1<<FP_PULL))
-		|| (pull&&self->client->NPC_class==CLASS_KYLE&&(self->spawnflags&1)&&TIMER_Done( self, "kyleTakesSaber" )) )
+		|| (pull&&self->NPC&&self->client->NPC_class==CLASS_KYLE&&(self->spawnflags&1)&&TIMER_Done( self, "kyleTakesSaber" )) )
 	{
 		noResist = qtrue;
 	}
@@ -9277,6 +9280,7 @@ void ForceThrow( gentity_t *self, qboolean pull, qboolean fake )
 					{
 						VectorSubtract( self->currentOrigin, push_list[x]->currentOrigin, pushDir );
 						if ( self->client->ps.forcePowerLevel[FP_PULL] >= FORCE_LEVEL_3
+							&& self->NPC
 							&& self->client->NPC_class == CLASS_KYLE
 							&& (self->spawnflags&1)
 							&& TIMER_Done( self, "kyleTakesSaber" )
@@ -9921,6 +9925,10 @@ void ForceSpeed( gentity_t *self, int duration )
 
 void WP_StartForceHealEffects( gentity_t *self )
 {
+	if ( !Game_HasForceHeal2Effect() )
+	{
+		return;
+	}
 	if ( self->ghoul2.size() )
 	{
 		if ( self->chestBolt != -1 )
@@ -9966,6 +9974,10 @@ void WP_StartForceHealEffects( gentity_t *self )
 
 void WP_StopForceHealEffects( gentity_t *self )
 {
+	if ( !Game_HasForceHeal2Effect() )
+	{
+		return;
+	}
 	if ( self->ghoul2.size() )
 	{
 		if ( self->chestBolt != -1 )
@@ -10550,8 +10562,13 @@ void ForceGrip( gentity_t *self )
 			//*sigh*... in JK3, you'll be able to grab and move *anything*...
 			return;
 			break;
-		case CLASS_DESANN://Desann cannot be gripped, he just pushes you back instantly
 		case CLASS_KYLE:
+			if ( traceEnt->s.number < MAX_CLIENTS )
+			{// In Outcast the player is CLASS_KYLE; do not grant NPC boss grip immunity.
+				break;
+			}
+			// fall through
+		case CLASS_DESANN://Desann cannot be gripped, he just pushes you back instantly
 		case CLASS_TAVION:
 		case CLASS_LUKE:
 			Jedi_PlayDeflectSound( traceEnt );
@@ -10671,7 +10688,7 @@ void ForceGrip( gentity_t *self )
 		self->client->ps.forcePowerDebounce[FP_GRIP] = level.time + 250;
 		self->client->ps.forcePowerDuration[FP_GRIP] = level.time + 5000;
 
-		if ( self->m_pVehicle && self->m_pVehicle->m_pVehicleInfo->Inhabited( self->m_pVehicle ) )
+		if ( !traceEnt->m_pVehicle || traceEnt->m_pVehicle->m_pVehicleInfo->Inhabited( traceEnt->m_pVehicle ) )
 		{//empty vehicles don't make gripped noise
 			traceEnt->s.loopSound = G_SoundIndex( "sound/weapons/force/grip.mp3" );
 		}
@@ -10699,10 +10716,17 @@ void ForceGrip( gentity_t *self )
 	}
 }
 
+extern qboolean PM_HasAnimation( gentity_t *ent, int animation );
+
 qboolean ForceLightningCheck2Handed( gentity_t *self )
 {
 	if ( self && self->client )
 	{
+		// TODO(MIG-*/AMG-03): guard until JO _humanoid gains BOTH_FORCE_2HANDEDLIGHTNING* anims.
+		if ( !PM_HasAnimation( self, BOTH_FORCE_2HANDEDLIGHTNING_START ) )
+		{
+			return qfalse;
+		}
 		if ( self->s.weapon == WP_NONE
 			||  self->s.weapon == WP_MELEE
 			|| (self->s.weapon == WP_SABER && !self->client->ps.SaberActive()) )
@@ -11311,8 +11335,13 @@ qboolean ForceDrain2( gentity_t *self )
 		case CLASS_INTERROGATOR:
 			return qfalse;
 			break;
-		case CLASS_DESANN://Desann cannot be gripped, he just pushes you back instantly
 		case CLASS_KYLE:
+			if ( traceEnt->s.number < MAX_CLIENTS )
+			{
+				break;
+			}
+			// fall through
+		case CLASS_DESANN://Desann cannot be gripped, he just pushes you back instantly
 		case CLASS_TAVION:
 		case CLASS_LUKE:
 			Jedi_PlayDeflectSound( traceEnt );
@@ -11632,7 +11661,7 @@ qboolean WP_CheckForceDraineeStopMe( gentity_t *self, gentity_t *drainee )
 	if ( drainee->NPC
 		&& drainee->client
 		&& (drainee->client->ps.forcePowersKnown&(1<<FP_PUSH))
-		&& level.time-(self->client->ps.forcePowerDebounce[FP_DRAIN]>self->client->ps.forcePowerLevel[FP_DRAIN]*500)//at level 1, I always get at least 500ms of drain, at level 3 I get 1500ms
+		&& (level.time - self->client->ps.forcePowerDebounce[FP_DRAIN]) > self->client->ps.forcePowerLevel[FP_DRAIN]*500//at level 1, I always get at least 500ms of drain, at level 3 I get 1500ms
 		&& !Q_irand( 0, 100-(drainee->NPC->stats.evasion*10)-(g_spskill->integer*12) ) )
 	{//a jedi who broke free
 		ForceThrow( drainee, qfalse );
@@ -12290,7 +12319,7 @@ void ForceJump( gentity_t *self, usercmd_t *ucmd )
 	{
 		if ( self->client->ps.forceJumpCharge > 300 )
 		{
-			JET_FlyStart(NPC);
+			JET_FlyStart( self );
 		}
 		else
 		{
@@ -13153,10 +13182,12 @@ void WP_ForceForceThrow( gentity_t *thrower )
 		return;
 	}
 	qboolean relock = qfalse;
+	qboolean gavePush = qfalse;
 	if ( !(thrower->client->ps.forcePowersKnown&(1<<FP_PUSH)) )
 	{//give them push just for this specific purpose
 		thrower->client->ps.forcePowersKnown |= (1<<FP_PUSH);
 		thrower->client->ps.forcePowerLevel[FP_PUSH] = FORCE_LEVEL_1;
+		gavePush = qtrue;
 	}
 
 	if ( thrower->NPC
@@ -13174,8 +13205,8 @@ void WP_ForceForceThrow( gentity_t *thrower )
 		thrower->flags |= FL_LOCK_PLAYER_WEAPONS;
 	}
 
-	if ( thrower )
-	{//take it back off
+	if ( gavePush )
+	{//take it back off only if we temporarily granted it
 		thrower->client->ps.forcePowersKnown &= ~(1<<FP_PUSH);
 		thrower->client->ps.forcePowerLevel[FP_PUSH] = FORCE_LEVEL_0;
 	}
@@ -13200,7 +13231,7 @@ static void WP_ForcePowerRun( gentity_t *self, forcePowers_t forcePower, usercmd
 				int index = Q_irand( 1, 4 );
 				if ( self->s.number < MAX_CLIENTS )
 				{
-					G_SoundOnEnt( self, CHAN_VOICE, va( "sound/weapons/force/heal%d_%c.mp3", index, g_sex->string[0] ) );
+					G_SoundOnEnt( self, CHAN_VOICE, DF3_MEDPACK_HEAL_SOUND( index ) );
 				}
 				else if ( self->NPC )
 				{
@@ -13613,7 +13644,8 @@ static void WP_ForcePowerRun( gentity_t *self, forcePowers_t forcePower, usercmd
 					{//no damage at level 1
 						WP_ForcePowerDrain( self, FP_GRIP, 3 );
 					}
-					if ( self->client->NPC_class == CLASS_KYLE
+					if ( self->NPC
+						&& self->client->NPC_class == CLASS_KYLE
 						&& (self->spawnflags&1) )
 					{//"Boss" Kyle
 						if ( gripEnt->client )
@@ -13805,7 +13837,7 @@ static void WP_ForcePowerRun( gentity_t *self, forcePowers_t forcePower, usercmd
 					WP_ForcePowerStop( self, FP_DRAIN );
 					return;
 				}
-				else if ( drainEnt->client && drainEnt->client->moveType == MT_FLYSWIM && VectorLengthSquared( NPC->client->ps.velocity ) > (300*300) )
+				else if ( drainEnt->client && drainEnt->client->moveType == MT_FLYSWIM && VectorLengthSquared( drainEnt->client->ps.velocity ) > (300*300) )
 				{//flying creature broke free
 					WP_ForcePowerStop( self, FP_DRAIN );
 					return;
@@ -13830,7 +13862,7 @@ static void WP_ForcePowerRun( gentity_t *self, forcePowers_t forcePower, usercmd
 					&& drainEnt->client->ps.forcePowersKnown
 					&& (drainEnt->client->NPC_class==CLASS_REBORN||drainEnt->client->ps.weapon==WP_SABER)
 					&& !Jedi_CultistDestroyer(drainEnt)
-					&& level.time-(self->client->ps.forcePowerDebounce[FP_DRAIN]>self->client->ps.forcePowerLevel[FP_DRAIN]*500)//at level 1, I always get at least 500ms of drain, at level 3 I get 1500ms
+					&& (level.time - self->client->ps.forcePowerDebounce[FP_DRAIN]) > self->client->ps.forcePowerLevel[FP_DRAIN]*500//at level 1, I always get at least 500ms of drain, at level 3 I get 1500ms
 					&& !Q_irand( 0, 100-(drainEnt->NPC->stats.evasion*8)-(g_spskill->integer*15) ) )
 				{//a jedi who broke free FIXME: maybe have some minimum grip length- a reaction time?
 					WP_ForceForceThrow( drainEnt );
@@ -14215,11 +14247,12 @@ void WP_ForcePowersUpdate( gentity_t *self, usercmd_t *ucmd )
 	{//when not using the force, regenerate at 10 points per second
 		if ( self->client->ps.forcePowerRegenDebounceTime < level.time )
 		{
+			const int regenRate = ( self->client->ps.forcePowerRegenRate > 0 ) ? self->client->ps.forcePowerRegenRate : 100;
 			WP_ForcePowerRegenerate( self, self->client->ps.forcePowerRegenAmount );
-			self->client->ps.forcePowerRegenDebounceTime = level.time + self->client->ps.forcePowerRegenRate;
+			self->client->ps.forcePowerRegenDebounceTime = level.time + regenRate;
 			if ( self->client->ps.forceRageRecoveryTime >= level.time )
 			{//regen half as fast
-				self->client->ps.forcePowerRegenDebounceTime += self->client->ps.forcePowerRegenRate;
+				self->client->ps.forcePowerRegenDebounceTime += regenRate;
 			}
 		}
 	}
@@ -14248,36 +14281,7 @@ void WP_InitForcePowers( gentity_t *ent )
 	ent->client->ps.forceDrainTime = 0;
 	ent->client->ps.pullAttackTime = 0;
 
-	if ( ent->s.number < MAX_CLIENTS )
-	{//player
-		if ( !g_cheats->integer )//devmaps give you all the FP
-		{
-			ent->client->ps.forcePowerLevel[FP_SABER_DEFENSE] = FORCE_LEVEL_1;
-			ent->client->ps.forcePowerLevel[FP_SABER_OFFENSE] = FORCE_LEVEL_1;
-		}
-		else
-		{
-			ent->client->ps.forcePowersKnown = ( 1 << FP_HEAL )|( 1 << FP_LEVITATION )|( 1 << FP_SPEED )|( 1 << FP_PUSH )|( 1 << FP_PULL )|( 1 << FP_TELEPATHY )|( 1 << FP_GRIP )|( 1 << FP_LIGHTNING)|( 1 << FP_SABERTHROW)|( 1 << FP_SABER_DEFENSE )|( 1 << FP_SABER_OFFENSE )|( 1<< FP_RAGE )|( 1<< FP_DRAIN )|( 1<< FP_PROTECT )|( 1<< FP_ABSORB )|( 1<< FP_SEE );
-			ent->client->ps.forcePowerLevel[FP_HEAL] = FORCE_LEVEL_2;
-			ent->client->ps.forcePowerLevel[FP_LEVITATION] = FORCE_LEVEL_2;
-			ent->client->ps.forcePowerLevel[FP_PUSH] = FORCE_LEVEL_1;
-			ent->client->ps.forcePowerLevel[FP_PULL] = FORCE_LEVEL_1;
-			ent->client->ps.forcePowerLevel[FP_SABERTHROW] = FORCE_LEVEL_2;
-			ent->client->ps.forcePowerLevel[FP_SPEED] = FORCE_LEVEL_2;
-			ent->client->ps.forcePowerLevel[FP_LIGHTNING] = FORCE_LEVEL_1;
-			ent->client->ps.forcePowerLevel[FP_TELEPATHY] = FORCE_LEVEL_2;
-
-			ent->client->ps.forcePowerLevel[FP_RAGE] = FORCE_LEVEL_1;
-			ent->client->ps.forcePowerLevel[FP_PROTECT] = FORCE_LEVEL_1;
-			ent->client->ps.forcePowerLevel[FP_ABSORB] = FORCE_LEVEL_1;
-			ent->client->ps.forcePowerLevel[FP_DRAIN] = FORCE_LEVEL_1;
-			ent->client->ps.forcePowerLevel[FP_SEE] = FORCE_LEVEL_1;
-
-			ent->client->ps.forcePowerLevel[FP_SABER_DEFENSE] = FORCE_LEVEL_3;
-			ent->client->ps.forcePowerLevel[FP_SABER_OFFENSE] = FORCE_LEVEL_3;
-			ent->client->ps.forcePowerLevel[FP_GRIP] = FORCE_LEVEL_2;
-		}
-	}
+	Game_InitForcePowersDefaults( ent );
 }
 
 bool WP_DoingMoronicForcedAnimationForForcePowers(gentity_t *ent)

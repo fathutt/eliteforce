@@ -69,12 +69,6 @@ static inline const char *Game_SaberCvarString( void )
 	return "";
 }
 
-static inline void Game_SaberFallSound( gentity_t *owner, gentity_t *saber )
-{
-	(void)owner;
-	(void)saber;
-}
-
 static inline void Game_OnSetObjectiveChanged( void )
 {
 }
@@ -490,40 +484,9 @@ static inline void Game_NavSteerStop( gentity_t *self, usercmd_t *cmd )
 	(void)cmd;
 }
 
-// ARC-03d Wave 1 hooks (bg_pangles, bg_panimate)
-// TODO(ARC-03f): revisit once jo/game/{bg_pmove,wp_saber}.cpp unify.
-static inline qboolean Game_KnockdownAllowRollGetup( void ) { return qfalse; }
-static inline void Game_SaberActivateTrail( gentity_t *ent, int duration )
-{
-	if ( ent && ent->client )
-	{
-		ent->client->saberTrail.inAction = qtrue;
-		ent->client->saberTrail.duration = duration;
-	}
-}
-static inline void Game_SaberDeactivateTrail( gentity_t *ent )
-{
-	if ( ent && ent->client )
-	{
-		ent->client->saberTrail.inAction = qfalse;
-	}
-}
-
-// ARC-03d Wave 2 hooks (g_combat)
-static inline void Game_CombatStopForceHealEffects( gentity_t *self ) { (void)self; }
-// TODO(ARC-03f): retire once bg_pmove.cpp unifies.
-static inline void Game_StartRoll( gentity_t *ent, int anim ) { (void)ent; (void)anim; }
-
-// ARC-03d Wave 3 hooks (g_active)
-extern void PM_CmdForRoll( int anim, usercmd_t *pCmd );
+// ARC-03d/e/f hooks (g_active, Q3_Interface, bg_pmove, wp_saber)
 static inline qboolean Game_NavUsesNewNavSystem( void ) { return qfalse; }
-// TODO(ARC-03f): retire once bg_pmove.cpp unifies.
-static inline void Game_CmdForRoll( playerState_t *ps, usercmd_t *pCmd )
-{
-	PM_CmdForRoll( ps->legsAnim, pCmd );
-}
 
-// ARC-03e hooks (Q3_Interface)
 extern cvar_t *g_forceManual;
 
 static inline void Game_OnSetObjective( int objectiveID, qboolean isFailed )
@@ -545,8 +508,6 @@ static inline qboolean Game_ScriptForcePowerUpdatesDatapad( void )
 	return qtrue;
 }
 
-// TODO(ARC-03f): retire once wp_saber.cpp unifies.
-static inline void Game_SetSaberOrigin( gentity_t *self, vec3_t newOrg ) { (void)self; (void)newOrg; }
 static inline void Game_ChangePlayerModel( gentity_t *ent, const char *newModel ) { (void)ent; (void)newModel; }
 static inline void Game_SetWinterGear( gentity_t *ent, int entID, qboolean enable ) { (void)ent; (void)entID; (void)enable; }
 static inline qboolean Game_GetObjectiveLightside( float *value ) { (void)value; return qfalse; }
@@ -607,6 +568,202 @@ static inline void Game_NavAnimalSteer( gentity_t *ent, gentity_t *leader,
 	(void)charmedDocile;
 	(void)evadeThreat;
 	(void)cmd;
+}
+
+// ARC-03f Wave 2 hooks (bg_pmove + wp_saber)
+// TODO(MIG-*/AMG-03): JO retail kyle/animsounds.cfg lacks surface-material footsteps.
+static inline qboolean Game_UsePmoveFootsteps( void )
+{
+	return qtrue;
+}
+
+// TODO(MIG-*/AMG-03): JO retail ships effects/force/heal.efx, not force/heal2.efx.
+static inline qboolean Game_HasForceHeal2Effect( void )
+{
+	return qfalse;
+}
+
+// TODO(MIG-*/AMG-03): JO retail ships zero .sab files; populate authentic JO
+// saber defaults, model, sounds, and blade lengths (preserving pre-parsed color).
+static inline void Game_InitDefaultSaber( gentity_t *ent )
+{
+	if ( ent->client->ps.saber[0].type == SABER_NONE || !ent->client->ps.saber[0].soundOn )
+	{
+		if ( ent->client->ps.saber[0].type == SABER_NONE )
+		{
+			WP_SaberSetDefaults( &ent->client->ps.saber[0], qfalse );
+		}
+		ent->client->ps.dualSabers = qfalse;
+		if ( !ent->s.number || ent->client->playerTeam == TEAM_PLAYER )
+		{
+			ent->client->ps.saber[0].soundOn  = G_SoundIndex( "sound/weapons/saber/saberon.wav" );
+			ent->client->ps.saber[0].soundOff = G_SoundIndex( "sound/weapons/saber/saberoff.wav" );
+		}
+		else
+		{
+			ent->client->ps.saber[0].soundOn  = G_SoundIndex( "sound/weapons/saber/enemy_saber_on.wav" );
+			ent->client->ps.saber[0].soundOff = G_SoundIndex( "sound/weapons/saber/enemy_saber_off.wav" );
+		}
+		if ( ent->client->NPC_class == CLASS_DESANN )
+		{
+			ent->client->ps.saber[0].soundLoop = G_SoundIndex( "sound/weapons/saber/saberhum2.wav" );
+			ent->client->ps.saber[0].blade[0].lengthMax = 48;
+		}
+		else if ( ent->client->NPC_class == CLASS_LUKE )
+		{
+			ent->client->ps.saber[0].soundLoop = G_SoundIndex( "sound/weapons/saber/saberhum5.wav" );
+			ent->client->ps.saber[0].blade[0].lengthMax = 40;
+		}
+		else if ( !ent->s.number || ent->client->NPC_class == CLASS_KYLE )
+		{
+			ent->client->ps.saber[0].soundLoop = G_SoundIndex( "sound/weapons/saber/saberhum4.wav" );
+			ent->client->ps.saber[0].blade[0].lengthMax = 40;
+		}
+		else if ( ent->client->playerTeam == TEAM_ENEMY )
+		{
+			ent->client->ps.saber[0].soundLoop = G_SoundIndex( "sound/weapons/saber/saberhum3.wav" );
+			ent->client->ps.saber[0].blade[0].lengthMax = ( ent->client->NPC_class == CLASS_REBORN ) ? 32 : 40;
+		}
+		else
+		{
+			ent->client->ps.saber[0].soundLoop = G_SoundIndex( "sound/weapons/saber/saberhum1.wav" );
+			ent->client->ps.saber[0].blade[0].lengthMax = 40;
+		}
+		WP_SetSaberModel( ent->client, ent->client->NPC_class );
+	}
+}
+
+// TODO(MIG-*/AMG-03): JO retail NPCs.cfg has no FP_* keys; apply JO class/rank Force defaults.
+static inline void Game_InitForcePowersDefaults( gentity_t *ent )
+{
+	if ( ent->client->NPC_class == CLASS_TAVION ||
+		ent->client->NPC_class == CLASS_REBORN ||
+		ent->client->NPC_class == CLASS_DESANN ||
+		ent->client->NPC_class == CLASS_SHADOWTROOPER ||
+		ent->client->NPC_class == CLASS_JEDI ||
+		ent->client->NPC_class == CLASS_LUKE )
+	{
+		if ( ent->client->NPC_class == CLASS_DESANN )
+		{
+			ent->client->ps.forcePowersKnown = ( 1 << FP_LEVITATION )|( 1 << FP_PUSH )|( 1 << FP_PULL )|( 1 << FP_GRIP )|( 1 << FP_LIGHTNING)|( 1 << FP_SABERTHROW)|( 1 << FP_SPEED)|( 1 << FP_SABER_DEFENSE )|( 1 << FP_SABER_OFFENSE );
+			ent->client->ps.forcePowerLevel[FP_LEVITATION] = FORCE_LEVEL_3;
+			ent->client->ps.forcePowerLevel[FP_PUSH] = FORCE_LEVEL_3;
+			ent->client->ps.forcePowerLevel[FP_PULL] = FORCE_LEVEL_3;
+			ent->client->ps.forcePowerLevel[FP_SABERTHROW] = FORCE_LEVEL_3;
+			ent->client->ps.forcePowerLevel[FP_GRIP] = FORCE_LEVEL_3;
+			ent->client->ps.forcePowerLevel[FP_LIGHTNING] = FORCE_LEVEL_3;
+			ent->client->ps.forcePowerLevel[FP_SPEED] = FORCE_LEVEL_3;
+			ent->client->ps.forcePowerLevel[FP_SABER_DEFENSE] = FORCE_LEVEL_3;
+			ent->client->ps.forcePowerLevel[FP_SABER_OFFENSE] = FORCE_LEVEL_3;
+		}
+		else if ( ent->client->NPC_class == CLASS_LUKE )
+		{
+			ent->client->ps.forcePowersKnown = ( 1 << FP_LEVITATION )|( 1 << FP_PUSH )|( 1 << FP_PULL )|( 1 << FP_SABERTHROW)|( 1 << FP_SPEED)|( 1 << FP_SABER_DEFENSE )|( 1 << FP_SABER_OFFENSE );
+			ent->client->ps.forcePowerLevel[FP_LEVITATION] = FORCE_LEVEL_3;
+			ent->client->ps.forcePowerLevel[FP_PUSH] = FORCE_LEVEL_3;
+			ent->client->ps.forcePowerLevel[FP_PULL] = FORCE_LEVEL_3;
+			ent->client->ps.forcePowerLevel[FP_SABERTHROW] = FORCE_LEVEL_3;
+			ent->client->ps.forcePowerLevel[FP_SPEED] = FORCE_LEVEL_3;
+			ent->client->ps.forcePowerLevel[FP_SABER_DEFENSE] = FORCE_LEVEL_3;
+			ent->client->ps.forcePowerLevel[FP_SABER_OFFENSE] = FORCE_LEVEL_3;
+		}
+		else if ( ent->client->NPC_class == CLASS_TAVION || ( ent->client->NPC_class == CLASS_JEDI && ent->NPC && ent->NPC->rank == RANK_COMMANDER ) )
+		{
+			ent->client->ps.forcePowersKnown = ( 1 << FP_LEVITATION )|( 1 << FP_PUSH )|( 1 << FP_PULL )|( 1 << FP_SABERTHROW)|( 1 << FP_SPEED)|( 1 << FP_SABER_DEFENSE )|( 1 << FP_SABER_OFFENSE );
+			ent->client->ps.forcePowerLevel[FP_LEVITATION] = FORCE_LEVEL_3;
+			ent->client->ps.forcePowerLevel[FP_PUSH] = FORCE_LEVEL_3;
+			ent->client->ps.forcePowerLevel[FP_PULL] = FORCE_LEVEL_2;
+			ent->client->ps.forcePowerLevel[FP_SABERTHROW] = FORCE_LEVEL_3;
+			ent->client->ps.forcePowerLevel[FP_SPEED] = FORCE_LEVEL_3;
+			ent->client->ps.forcePowerLevel[FP_SABER_DEFENSE] = FORCE_LEVEL_3;
+			ent->client->ps.forcePowerLevel[FP_SABER_OFFENSE] = FORCE_LEVEL_3;
+			if ( ent->client->NPC_class == CLASS_TAVION )
+			{
+				ent->client->ps.forcePowersKnown |= ( 1 << FP_LIGHTNING)|( 1 << FP_GRIP );
+				ent->client->ps.forcePowerLevel[FP_LIGHTNING] = FORCE_LEVEL_2;
+				ent->client->ps.forcePowerLevel[FP_GRIP] = FORCE_LEVEL_2;
+			}
+		}
+		else if ( ent->client->NPC_class == CLASS_SHADOWTROOPER )
+		{
+			ent->client->ps.forcePowersKnown = ( 1 << FP_LEVITATION )|( 1 << FP_PUSH )|( 1 << FP_PULL )|( 1 << FP_SABERTHROW)|( 1 << FP_GRIP )|( 1 << FP_LIGHTNING)|( 1 << FP_SPEED)|( 1 << FP_SABER_DEFENSE )|( 1 << FP_SABER_OFFENSE );
+			ent->client->ps.forcePowerLevel[FP_SABERTHROW] = FORCE_LEVEL_2;
+			ent->client->ps.forcePowerLevel[FP_LEVITATION] = FORCE_LEVEL_3;
+			ent->client->ps.forcePowerLevel[FP_PUSH] = FORCE_LEVEL_3;
+			ent->client->ps.forcePowerLevel[FP_PULL] = FORCE_LEVEL_2;
+			ent->client->ps.forcePowerLevel[FP_GRIP] = FORCE_LEVEL_2;
+			ent->client->ps.forcePowerLevel[FP_LIGHTNING] = FORCE_LEVEL_1;
+			ent->client->ps.forcePowerLevel[FP_SPEED] = FORCE_LEVEL_3;
+			ent->client->ps.forcePowerLevel[FP_SABER_DEFENSE] = FORCE_LEVEL_3;
+			ent->client->ps.forcePowerLevel[FP_SABER_OFFENSE] = FORCE_LEVEL_3;
+		}
+		else if ( ( ent->NPC && ent->NPC->rank == RANK_LT ) || ent->client->NPC_class == CLASS_JEDI )
+		{
+			ent->client->ps.forcePowersKnown = ( 1 << FP_LEVITATION )|( 1 << FP_PUSH )|( 1 << FP_PULL )|( 1 << FP_SABERTHROW)|( 1 << FP_GRIP )|( 1 << FP_SPEED)|( 1 << FP_SABER_DEFENSE )|( 1 << FP_SABER_OFFENSE );
+			ent->client->ps.forcePowerLevel[FP_SABERTHROW] = FORCE_LEVEL_2;
+			ent->client->ps.forcePowerLevel[FP_LEVITATION] = FORCE_LEVEL_2;
+			ent->client->ps.forcePowerLevel[FP_PUSH] = FORCE_LEVEL_2;
+			ent->client->ps.forcePowerLevel[FP_PULL] = FORCE_LEVEL_1;
+			ent->client->ps.forcePowerLevel[FP_SPEED] = FORCE_LEVEL_2;
+			ent->client->ps.forcePowerLevel[FP_SABER_DEFENSE] = FORCE_LEVEL_3;
+			ent->client->ps.forcePowerLevel[FP_SABER_OFFENSE] = FORCE_LEVEL_3;
+			if ( ent->client->NPC_class != CLASS_JEDI )
+			{
+				ent->client->ps.forcePowersKnown |= ( 1 << FP_GRIP );
+				ent->client->ps.forcePowerLevel[FP_GRIP] = FORCE_LEVEL_2;
+			}
+		}
+		else if ( ent->NPC && ent->NPC->rank == RANK_LT_JG )
+		{
+			ent->client->ps.forcePowersKnown = ( 1 << FP_PUSH )|( 1 << FP_SABERTHROW )|( 1 << FP_SPEED)|( 1 << FP_SABER_DEFENSE )|( 1 << FP_SABER_OFFENSE );
+			ent->client->ps.forcePowerLevel[FP_PUSH] = FORCE_LEVEL_2;
+			ent->client->ps.forcePowerLevel[FP_SABERTHROW] = FORCE_LEVEL_2;
+			ent->client->ps.forcePowerLevel[FP_SPEED] = FORCE_LEVEL_1;
+			ent->client->ps.forcePowerLevel[FP_SABER_DEFENSE] = FORCE_LEVEL_3;
+			ent->client->ps.forcePowerLevel[FP_SABER_OFFENSE] = FORCE_LEVEL_2;
+		}
+		else if ( ent->NPC && ent->NPC->rank == RANK_ENSIGN )
+		{
+			ent->client->ps.forcePowersKnown = ( 1 << FP_LEVITATION )|( 1 << FP_PUSH )|( 1 << FP_PULL )|( 1 << FP_SPEED)|( 1 << FP_SABER_DEFENSE )|( 1 << FP_SABER_OFFENSE );
+			ent->client->ps.forcePowerLevel[FP_PUSH] = FORCE_LEVEL_2;
+			ent->client->ps.forcePowerLevel[FP_PULL] = FORCE_LEVEL_1;
+			ent->client->ps.forcePowerLevel[FP_SPEED] = FORCE_LEVEL_1;
+			ent->client->ps.forcePowerLevel[FP_SABER_DEFENSE] = FORCE_LEVEL_1;
+			ent->client->ps.forcePowerLevel[FP_SABER_OFFENSE] = FORCE_LEVEL_1;
+			ent->client->ps.forcePowerLevel[FP_LEVITATION] = FORCE_LEVEL_1;
+		}
+		else if ( ent->NPC && ent->NPC->rank == RANK_CREWMAN )
+		{
+			ent->client->ps.forcePowersKnown = ( 1 << FP_LEVITATION )|( 1 << FP_SPEED)|( 1 << FP_SABER_DEFENSE )|( 1 << FP_SABER_OFFENSE );
+			ent->client->ps.forcePowerLevel[FP_LEVITATION] = FORCE_LEVEL_2;
+			ent->client->ps.forcePowerLevel[FP_SPEED] = FORCE_LEVEL_1;
+			ent->client->ps.forcePowerLevel[FP_SABER_DEFENSE] = FORCE_LEVEL_1;
+			ent->client->ps.forcePowerLevel[FP_SABER_OFFENSE] = FORCE_LEVEL_1;
+		}
+		else if ( ent->NPC && ent->NPC->rank == RANK_CIVILIAN )
+		{
+			ent->client->ps.forcePowersKnown = ( 1 << FP_SPEED)|( 1 << FP_SABER_DEFENSE )|( 1 << FP_SABER_OFFENSE );
+			ent->client->ps.forcePowerLevel[FP_LEVITATION] = FORCE_LEVEL_1;
+			ent->client->ps.forcePowerLevel[FP_SPEED] = FORCE_LEVEL_1;
+			ent->client->ps.forcePowerLevel[FP_SABER_DEFENSE] = FORCE_LEVEL_1;
+			ent->client->ps.forcePowerLevel[FP_SABER_OFFENSE] = FORCE_LEVEL_1;
+		}
+	}
+	else
+	{
+		ent->client->ps.forcePowersKnown = ( 1 << FP_HEAL )|( 1 << FP_LEVITATION )|( 1 << FP_SPEED )|( 1 << FP_PUSH )|( 1 << FP_PULL )|( 1 << FP_TELEPATHY )|( 1 << FP_GRIP )|( 1 << FP_LIGHTNING)|( 1 << FP_SABERTHROW)|( 1 << FP_SABER_DEFENSE )|( 1 << FP_SABER_OFFENSE );
+		ent->client->ps.forcePowerLevel[FP_HEAL] = FORCE_LEVEL_2;
+		ent->client->ps.forcePowerLevel[FP_LEVITATION] = FORCE_LEVEL_2;
+		ent->client->ps.forcePowerLevel[FP_PUSH] = FORCE_LEVEL_1;
+		ent->client->ps.forcePowerLevel[FP_PULL] = FORCE_LEVEL_1;
+		ent->client->ps.forcePowerLevel[FP_SABERTHROW] = FORCE_LEVEL_2;
+		ent->client->ps.forcePowerLevel[FP_SPEED] = FORCE_LEVEL_2;
+		ent->client->ps.forcePowerLevel[FP_LIGHTNING] = FORCE_LEVEL_1;
+		ent->client->ps.forcePowerLevel[FP_TELEPATHY] = FORCE_LEVEL_2;
+		ent->client->ps.forcePowerLevel[FP_SABER_DEFENSE] = FORCE_LEVEL_3;
+		ent->client->ps.forcePowerLevel[FP_SABER_OFFENSE] = FORCE_LEVEL_3;
+		ent->client->ps.forcePowerLevel[FP_GRIP] = ent->NPC ? FORCE_LEVEL_3 : FORCE_LEVEL_2;
+	}
 }
 
 #endif // __G_GAME_HOOKS_H__

@@ -46,7 +46,6 @@ endif(WIN32)
 set(JOGameGameFiles
 	"${JODir}/game/q3_icarus_jo.cpp"
 	"${JODir}/game/Q3_Registers.cpp"
-	"${JODir}/game/bg_pmove.cpp"
 	"${JODir}/game/g_ICARUS.cpp"
 	"${JODir}/game/g_client_jo.cpp"
 	"${JODir}/game/g_cmds_jo.cpp"
@@ -60,8 +59,7 @@ set(JOGameGameFiles
 	"${JODir}/game/g_target_jo.cpp"
 	"${JODir}/game/g_weaponLoad_table.h"
 	"${SrcDir}/core/GenericParser2.cpp"
-	"${JODir}/game/wp_saber.cpp"
-	"${JODir}/game/jo_cgame_bridge.cpp"
+	"${JODir}/game/jo_animsounds.cpp"
 	"${JODir}/game/Q3_Registers.h"
 	"${JODir}/game/g_game_hooks.h"
 	"${JODir}/game/g_headers.h"

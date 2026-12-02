@@ -65,8 +65,6 @@ set(JAGameGameFiles
 	"${JADir}/game/g_weaponLoad_table.h"
 	"${SrcDir}/core/GenericParser2.cpp"
 	"${JADir}/game/q3_icarus_ja.cpp"
-	"${JADir}/game/wp_saber.cpp"
-	"${JADir}/game/bg_pmove.cpp"
 	"${JADir}/game/g_game_hooks.h"
 	"${JADir}/game/g_nav.h"
 	"${JADir}/game/g_navigator.h"

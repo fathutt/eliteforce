@@ -541,7 +541,9 @@ set(GameSharedGameFiles
 	"${GameCommonDir}/game/wp_blaster_pistol.cpp"
 	"${GameCommonDir}/game/wp_concussion.cpp"
 	"${GameCommonDir}/game/wp_noghri_stick.cpp"
+	"${GameCommonDir}/game/wp_saber.cpp"
 	"${GameCommonDir}/game/wp_tusken.cpp"
+	"${GameCommonDir}/game/bg_pmove.cpp"
 	)
 
 set(GameSharedGameHeaders

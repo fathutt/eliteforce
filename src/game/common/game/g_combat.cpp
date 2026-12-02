@@ -2677,7 +2677,7 @@ static int G_CheckSpecialDeathAnim( gentity_t *self, vec3_t point, int damage, i
 	else if ( PM_InKnockDown( &self->client->ps ) )
 	{//since these happen a lot, let's handle them case by case
 		int animLength = PM_AnimLength( self->client->clientInfo.animFileIndex, (animNumber_t)self->client->ps.legsAnim );
-		if ( self->s.number < MAX_CLIENTS && Game_KnockdownAllowRollGetup() )
+		if ( self->s.number < MAX_CLIENTS )
 		{
 			switch ( self->client->ps.legsAnim )
 			{
@@ -4245,7 +4245,7 @@ extern void RunEmplacedWeapon( gentity_t *ent, usercmd_t **ucmd );
 			{
 				G_StopEffect("force/confusion", self->playerModel, self->headBolt, self->s.number );
 			}
-			Game_CombatStopForceHealEffects( self );
+			WP_StopForceHealEffects( self );
 		}
 	}
 	VectorCopy( self->currentAngles, self->client->ps.viewangles );
@@ -5159,7 +5159,7 @@ void G_Knockdown( gentity_t *self, gentity_t *attacker, const vec3_t pushDir, fl
 				self->client->ps.legsAnimTimer += addTime;
 				self->client->ps.torsoAnimTimer += addTime;
 			}
-			else if ( Game_KnockdownAllowRollGetup() )
+			else
 			{//player holds extra long so you have more time to decide to do the quick getup
 				if ( PM_KnockDownAnim( self->client->ps.legsAnim ) )
 				{
@@ -6355,7 +6355,7 @@ void G_Damage( gentity_t *targ, gentity_t *inflictor, gentity_t *attacker, const
 					G_StartMatrixEffect(attacker, MEF_LOOK_AT_ENEMY|MEF_NO_RANGEVAR|MEF_NO_VERTBOB|MEF_NO_SPIN, 1000);
 					if (!G_IsRidingVehicle(attacker))
 					{
-						Game_StartRoll(attacker, (Q_irand(0,1)==0)?(BOTH_ROLL_L):(BOTH_ROLL_R));
+						G_StartRoll(attacker, (Q_irand(0,1)==0)?(BOTH_ROLL_L):(BOTH_ROLL_R));
 					}
 				}
 

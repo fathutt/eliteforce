@@ -8329,7 +8329,7 @@ void	CDf3GameInterface::Set( int taskID, int entID, const char *type_name, const
 
 	case SET_SABER_ORIGIN:
 		sscanf( data, "%f %f %f", &vector_data[0], &vector_data[1], &vector_data[2] );
-		Game_SetSaberOrigin( ent, vector_data );
+		WP_SetSaberOrigin( ent, vector_data );
 		break;
 
 	case SET_ADJUST_AREA_PORTALS:

@@ -68,48 +68,6 @@ void G_ClientSetupHowlerBones( gentity_t *ent, const vec3_t angles )
 	}
 }
 
-// Legacy Outcast overload still called by unmerged jo/{bg_pmove,AI_GalakMech,g_combat}.cpp (ARC-03c..f).
-qboolean G_StandardHumanoid( const char *modelName )
-{
-	if ( !modelName )
-	{
-		return qfalse;
-	}
-	if ( !Q_stricmp( "kyle", modelName ) ||
-		!Q_strncmp( "st", modelName, 2 ) ||
-		!Q_strncmp( "imp", modelName, 3 ) ||
-		!Q_strncmp( "gran", modelName, 4 ) ||
-		!Q_strncmp( "rodian", modelName, 6 ) ||
-		!Q_strncmp( "weequay", modelName, 7 ) ||
-		!Q_strncmp( "reborn", modelName, 6 ) ||
-		!Q_strncmp( "shadowtrooper", modelName, 13 ) ||
-		!Q_strncmp( "swamptrooper", modelName, 12 ) ||
-		!Q_stricmp( "rockettrooper", modelName ) ||
-		!Q_stricmp( "bespin_cop", modelName ) ||
-		!Q_strncmp( "bespincop", modelName, 9 ) ||
-		!Q_strncmp( "rebel", modelName, 5 ) ||
-		!Q_strncmp( "ugnaught", modelName, 8 ) ||
-		!Q_strncmp( "morgan", modelName, 6 ) ||
-		!Q_strncmp( "protocol", modelName, 8 ) ||
-		!Q_strncmp( "jedi", modelName, 4 ) ||
-		!Q_strncmp( "prisoner", modelName, 8 ) ||
-		!Q_stricmp( "tavion", modelName ) ||
-		!Q_stricmp( "desann", modelName ) ||
-		!Q_stricmp( "trandoshan", modelName ) ||
-		!Q_stricmp( "jan", modelName ) ||
-		!Q_stricmp( "luke", modelName ) ||
-		!Q_stricmp( "lando", modelName ) ||
-		!Q_stricmp( "reelo", modelName ) ||
-		!Q_stricmp( "bartender", modelName ) ||
-		!Q_stricmp( "monmothma", modelName ) ||
-		!Q_stricmp( "chiss", modelName ) ||
-		!Q_stricmp( "galak", modelName ) )
-	{
-		return qtrue;
-	}
-	return qfalse;
-}
-
 static void G_SetSkinOutcast( gentity_t *ent, const char *modelName, const char *customSkin )
 {
 	char skinName[MAX_QPATH];
@@ -284,14 +242,6 @@ void G_ClientSpawnIcarus( gentity_t *ent )
 {
 	ICARUS_FreeEnt( ent );
 	Df3Game()->InitEntity( ent );
-}
-
-void G_ClientSpawnAttachSaber( gentity_t *ent )
-{
-	if ( ent->weaponModel[0] == -1 && ent->client->ps.weapon == WP_SABER )
-	{
-		G_CreateG2AttachedWeaponModel( ent, ent->client->ps.saber[0].model, ent->handRBolt, 0 );
-	}
 }
 
 void G_ClientSpawnFinalize( gentity_t *ent )

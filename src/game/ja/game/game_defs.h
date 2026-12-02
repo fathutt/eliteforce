@@ -43,6 +43,8 @@ Foundation.
 #define DF3_PANEL_TURRET_MUZZLE_FX	"ships/imp_blastermuzzleflash"
 #define DF3_PANEL_TURRET_FOV		90
 #define DF3_FX_CAMERA_SPARK		"sparks/spark"
+#define DF3_FX_BLOOD_SPARKS		"sparks/blood_sparks2"
+#define DF3_FX_SABER_CUT		"saber/saber_cut"
 #define DF3_MEDPACK_HEAL_SOUND( n )	va( "sound/weapons/force/heal%d_%c.mp3", ( n ), g_sex->string[0] )
 
 // Per-game weapon table mapping for WPTable (ARC-12, ARC-03e).

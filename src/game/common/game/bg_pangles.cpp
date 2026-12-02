@@ -771,9 +771,7 @@ qboolean PM_AdjustAnglesForKnockdown( gentity_t *ent, usercmd_t *ucmd, qboolean 
 	{//being knocked down or getting up, can't do anything!
 		if ( !angleClampOnly )
 		{
-			// TODO(ARC-03f): revisit once jo/game/bg_pmove.cpp unifies and JO roll-getup is decided.
-			if ( !Game_KnockdownAllowRollGetup()
-				|| ent->client->ps.legsAnimTimer > G_MinGetUpTime( ent )
+			if ( ent->client->ps.legsAnimTimer > G_MinGetUpTime( ent )
 				|| (ent->s.number >= MAX_CLIENTS&&!G_ControlledByPlayer(ent)) )
 			{//can't get up yet
 				ucmd->forwardmove = 0;

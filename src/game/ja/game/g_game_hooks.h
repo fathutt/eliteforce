@@ -19,6 +19,7 @@ This file is part of DF3 (GPLv2-only).
 #include "game/objectives.h"
 #include "game/g_nav.h"
 #include "game/g_navigator.h"
+#include "game/wp_saber.h"
 
 static inline void Game_IcarusInitEnt( gentity_t *e )
 {
@@ -48,7 +49,6 @@ static inline void Game_NavOnSetOrigin( gentity_t *ent )
 
 // Wave 2 hooks (g_breakable, g_weapon, g_items, g_spawn, g_cmds)
 extern cvar_t *g_saber;
-extern void WP_SaberFallSound( gentity_t *owner, gentity_t *saber );
 extern void G_SetSabersFromCVars( gentity_t *ent );
 extern qboolean G_CheckPlayerDarkSide( void );
 extern qboolean G_ClientCommandGame( gentity_t *ent, const char *cmd );
@@ -78,11 +78,6 @@ static inline void Game_SetSabersFromCVars( gentity_t *ent )
 static inline const char *Game_SaberCvarString( void )
 {
 	return ( g_saber && g_saber->string ) ? g_saber->string : "";
-}
-
-static inline void Game_SaberFallSound( gentity_t *owner, gentity_t *saber )
-{
-	WP_SaberFallSound( owner, saber );
 }
 
 static inline void Game_OnSetObjectiveChanged( void )
@@ -519,46 +514,12 @@ static inline void Game_NavSteerStop( gentity_t *self, usercmd_t *cmd )
 	STEER::DeActivate( self, cmd );
 }
 
-// ARC-03d Wave 1 hooks (bg_pangles, bg_panimate)
-// TODO(ARC-03f): revisit once jo/game/{bg_pmove,wp_saber}.cpp unify.
-static inline qboolean Game_KnockdownAllowRollGetup( void ) { return qtrue; }
-static inline void Game_SaberActivateTrail( gentity_t *ent, int duration )
-{
-	if ( ent && ent->client )
-	{
-		ent->client->ps.SaberActivateTrail( duration );
-	}
-}
-static inline void Game_SaberDeactivateTrail( gentity_t *ent )
-{
-	if ( ent && ent->client )
-	{
-		ent->client->ps.SaberDeactivateTrail( 0 );
-	}
-}
-
-// ARC-03d Wave 2 hooks (g_combat)
-extern void WP_StopForceHealEffects( gentity_t *self );
-extern void G_StartRoll( gentity_t *ent, int anim );
-extern void PM_CmdForRoll( playerState_t *ps, usercmd_t *pCmd );
-
-static inline void Game_CombatStopForceHealEffects( gentity_t *self ) { WP_StopForceHealEffects( self ); }
-// TODO(ARC-03f): retire once bg_pmove.cpp unifies.
-static inline void Game_StartRoll( gentity_t *ent, int anim ) { G_StartRoll( ent, anim ); }
-
-// ARC-03d Wave 3 hooks (g_active)
+// ARC-03d/e/f hooks (g_active, Q3_Interface, bg_pmove, wp_saber)
 static inline qboolean Game_NavUsesNewNavSystem( void ) { return qtrue; }
-// TODO(ARC-03f): retire once bg_pmove.cpp unifies.
-static inline void Game_CmdForRoll( playerState_t *ps, usercmd_t *pCmd )
-{
-	PM_CmdForRoll( ps, pCmd );
-}
 
-// ARC-03e hooks (Q3_Interface)
 extern cvar_t *g_char_skin_head;
 extern cvar_t *g_char_skin_torso;
 extern cvar_t *g_char_skin_legs;
-extern void WP_SetSaberOrigin( gentity_t *self, vec3_t newOrg );
 extern void G_ChangePlayerModel( gentity_t *ent, const char *newModel );
 
 static inline void Game_OnSetObjective( int objectiveID, qboolean isFailed )
@@ -579,12 +540,6 @@ static inline int Game_ClampScriptForceLevel( int entID, int forceLevel, int cur
 static inline qboolean Game_ScriptForcePowerUpdatesDatapad( void )
 {
 	return qfalse;
-}
-
-// TODO(ARC-03f): retire once wp_saber.cpp unifies.
-static inline void Game_SetSaberOrigin( gentity_t *self, vec3_t newOrg )
-{
-	WP_SetSaberOrigin( self, newOrg );
 }
 
 static inline void Game_ChangePlayerModel( gentity_t *ent, const char *newModel )
@@ -819,6 +774,54 @@ static inline void Game_NavAnimalSteer( gentity_t *ent, gentity_t *leader,
 		}
 	}
 	STEER::DeActivate( ent, cmd );
+}
+
+// ARC-03f Wave 2 hooks (bg_pmove + wp_saber)
+static inline qboolean Game_UsePmoveFootsteps( void )
+{
+	return qfalse;
+}
+
+static inline qboolean Game_HasForceHeal2Effect( void )
+{
+	return qtrue;
+}
+
+static inline void Game_InitDefaultSaber( gentity_t *ent )
+{
+	(void)ent;
+}
+
+static inline void Game_InitForcePowersDefaults( gentity_t *ent )
+{
+	if ( ent->s.number < MAX_CLIENTS )
+	{
+		if ( !g_cheats->integer )
+		{
+			ent->client->ps.forcePowerLevel[FP_SABER_DEFENSE] = FORCE_LEVEL_1;
+			ent->client->ps.forcePowerLevel[FP_SABER_OFFENSE] = FORCE_LEVEL_1;
+		}
+		else
+		{
+			ent->client->ps.forcePowersKnown = ( 1 << FP_HEAL )|( 1 << FP_LEVITATION )|( 1 << FP_SPEED )|( 1 << FP_PUSH )|( 1 << FP_PULL )|( 1 << FP_TELEPATHY )|( 1 << FP_GRIP )|( 1 << FP_LIGHTNING)|( 1 << FP_SABERTHROW)|( 1 << FP_SABER_DEFENSE )|( 1 << FP_SABER_OFFENSE )|( 1<< FP_RAGE )|( 1<< FP_DRAIN )|( 1<< FP_PROTECT )|( 1<< FP_ABSORB )|( 1<< FP_SEE );
+			ent->client->ps.forcePowerLevel[FP_HEAL] = FORCE_LEVEL_2;
+			ent->client->ps.forcePowerLevel[FP_LEVITATION] = FORCE_LEVEL_2;
+			ent->client->ps.forcePowerLevel[FP_PUSH] = FORCE_LEVEL_1;
+			ent->client->ps.forcePowerLevel[FP_PULL] = FORCE_LEVEL_1;
+			ent->client->ps.forcePowerLevel[FP_SABERTHROW] = FORCE_LEVEL_2;
+			ent->client->ps.forcePowerLevel[FP_SPEED] = FORCE_LEVEL_2;
+			ent->client->ps.forcePowerLevel[FP_LIGHTNING] = FORCE_LEVEL_1;
+			ent->client->ps.forcePowerLevel[FP_TELEPATHY] = FORCE_LEVEL_2;
+			ent->client->ps.forcePowerLevel[FP_RAGE] = FORCE_LEVEL_1;
+			ent->client->ps.forcePowerLevel[FP_PROTECT] = FORCE_LEVEL_1;
+			ent->client->ps.forcePowerLevel[FP_ABSORB] = FORCE_LEVEL_1;
+			ent->client->ps.forcePowerLevel[FP_DRAIN] = FORCE_LEVEL_1;
+			ent->client->ps.forcePowerLevel[FP_SEE] = FORCE_LEVEL_1;
+			ent->client->ps.forcePowerLevel[FP_SABER_DEFENSE] = FORCE_LEVEL_3;
+			ent->client->ps.forcePowerLevel[FP_SABER_OFFENSE] = FORCE_LEVEL_3;
+			ent->client->ps.forcePowerLevel[FP_GRIP] = FORCE_LEVEL_2;
+		}
+	}
 }
 
 #endif // __G_GAME_HOOKS_H__

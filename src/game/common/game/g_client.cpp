@@ -44,7 +44,6 @@ extern void G_ClientSpawnFullSaveRestore( gentity_t *ent );
 extern void G_ClientSpawnIdentityAndLoadout( gentity_t *ent, gentity_t *spawnPoint, SavedGameJustLoaded_e eSavedGameJustLoaded );
 extern void G_ClientSpawnRestoreAndModel( gentity_t *ent, gentity_t *spawnPoint, SavedGameJustLoaded_e eSavedGameJustLoaded, qboolean qbLoadTransition );
 extern void G_ClientSpawnIcarus( gentity_t *ent );
-extern void G_ClientSpawnAttachSaber( gentity_t *ent );
 extern void G_ClientSpawnFinalize( gentity_t *ent );
 extern void G_ClientDisconnectIcarus( gentity_t *ent );
 
@@ -1905,7 +1904,11 @@ qboolean ClientSpawn(gentity_t *ent, SavedGameJustLoaded_e eSavedGameJustLoaded 
 		if ( ent->client->ps.stats[STAT_WEAPONS] & ( 1 << WP_SABER ) )
 		{//set up so has lightsaber
 			WP_SaberInitBladeData( ent );
-			G_ClientSpawnAttachSaber( ent );
+			if ( (ent->weaponModel[0] <= 0 || (ent->weaponModel[1] <= 0 && ent->client->ps.dualSabers))
+				&& ent->client->ps.weapon == WP_SABER )
+			{
+				WP_SaberAddG2SaberModels( ent );
+			}
 		}
 		if ( ent->weaponModel[0] == -1 && ent->client->ps.weapon != WP_NONE )
 		{

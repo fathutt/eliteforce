@@ -79,8 +79,9 @@ static inline qboolean CG_ShouldNudgeOpaqueWater( void )
 	return qtrue;
 }
 
-// Until jo/game/bg_pmove.cpp is unified (ARC-03f), Outcast plays 1st-person
-// footsteps via EV_FOOTSTEP and suppresses keyframed animsounds in 1st person.
+// TODO(MIG-*/AMG-03): JO retail kyle/animsounds.cfg has uniform boot*.wav with
+// no surface-material distinction; keep 1st-person EV_FOOTSTEP* via bg_pmove
+// and suppress keyframed 1st-person animsounds until migrated to animevents.cfg.
 static inline qboolean CG_PlayFirstPersonAnimEvents( void )
 {
 	return qfalse;
@@ -92,14 +93,8 @@ static inline void CG_ClearGameAnimCache( void )
 	CG_ClearAnimSndCache();
 }
 
-// Until jo/game/{bg_pmove,bg_panimate,wp_saber}.cpp are unified (ARC-03d/f),
-// Outcast writes blade 0 trail state into client->saberTrail.
 static inline saberTrail_t *CG_GetBladeTrail( gclient_t *client, int saberNum, int bladeNum )
 {
-	if ( saberNum == 0 && bladeNum == 0 )
-	{
-		return &client->saberTrail;
-	}
 	return &client->ps.saber[saberNum].blade[bladeNum].trail;
 }
 

@@ -29,7 +29,6 @@ extern int giMapChecksum;
 extern void WP_SaberLoadParms( void );
 extern void CP_FindCombatPointWaypoints( void );
 extern void G_SetSkin( gentity_t *ent );
-extern int LastMatrixJumpTime;
 
 cvar_t *g_sex;
 cvar_t *g_dismemberStoryTypes;
@@ -98,7 +97,6 @@ void G_InitGameCvars( void )
 void G_ResetGameLevelState( void )
 {
 	g_char_seen = 0;
-	LastMatrixJumpTime = 0;
 	navCalculatePaths = false;
 }
 

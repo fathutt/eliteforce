@@ -972,5 +972,11 @@ extern void NPC_Tusken_Taunt( void );
 extern qboolean G_TuskenAttackAnimDamage( gentity_t *self );
 extern void NPC_EvasionSaber( void );
 extern void G_CheckCharmed( gentity_t *self );
+extern void WP_SaberFallSound( gentity_t *owner, gentity_t *saber );
+extern void WP_StopForceHealEffects( gentity_t *self );
+extern void WP_SetSaberOrigin( gentity_t *self, vec3_t newOrg );
+extern void G_StartRoll( gentity_t *ent, int anim );
+extern void PM_CmdForRoll( playerState_t *ps, usercmd_t *pCmd );
+extern int LastMatrixJumpTime;
 
 #endif//#ifndef __G_LOCAL_H__

@@ -1447,7 +1447,7 @@ void G_BounceItem( gentity_t *ent, trace_t *trace ) {
 	if ( droppedSaber )
 	{//a dropped saber item
 		//FIXME: use NPC_type (as saberType) to get proper bounce sound?
-		Game_SaberFallSound( NULL, ent );
+		WP_SaberFallSound( NULL, ent );
 	}
 
 	// check for stop

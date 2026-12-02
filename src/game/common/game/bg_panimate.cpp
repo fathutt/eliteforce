@@ -5490,7 +5490,7 @@ void PM_TorsoAnimLightsaber()
 				{
 					if ( !G_InCinematicSaberAnim( pm->gent ) )
 					{
-						Game_SaberDeactivateTrail( pm->gent );
+						pm->ps->SaberDeactivateTrail( 0 );
 					}
 				}
 				// Idle for idle/ready Lightsaber
@@ -5654,7 +5654,7 @@ void PM_TorsoAnimation( void )
 		else if ( PM_HasAnimation( pm->gent, BOTH_GESTURE1 ) )
 		{
 			PM_SetAnim(pm,SETANIM_BOTH,BOTH_GESTURE1,SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD);//SETANIM_FLAG_NORMAL
-			Game_SaberActivateTrail( pm->gent, 100 );
+			pm->ps->SaberActivateTrail( 100 );
 			//FIXME: will this reset?
 			//FIXME: force-control (yellow glow) effect on hand and saber?
 		}
