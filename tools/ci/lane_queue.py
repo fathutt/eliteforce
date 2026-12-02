@@ -196,6 +196,31 @@ def run(args):
                 if not pending:
                     return
                 job = pending.pop(0)
+            if args.map and len(job) > 1:
+                # Keep dependent stages serial on one worker, but give each stage
+                # its own GCOV_PREFIX / openlog directory so every stage gets its
+                # own entry in lane_map.json.
+                for stage in job:
+                    log = os.path.join(args.log_dir, "lane-%s.log" % stage)
+                    t0 = time.time()
+                    with open(log, "w") as handle:
+                        proc = subprocess.run(["bash", args.local, stage], env=env_of([stage]),
+                                              stdout=handle, stderr=subprocess.STDOUT)
+                    secs = int(round(time.time() - t0))
+                    found, found_margins = parse_log(log)
+                    with lock:
+                        if stage in found:
+                            results[stage] = found[stage]
+                        else:
+                            results[stage] = ("FAILED", secs)
+                        if proc.returncode != 0 and results[stage][0] == "ok":
+                            results[stage] = ("FAILED", results[stage][1])
+                        margins.extend(found_margins)
+                        done[0] += 1
+                        verdict, s = results[stage]
+                        print("[%3d/%d] %4ds  %-7s %s" % (done[0], len(args.stages), s, verdict, stage),
+                              flush=True)
+                continue
             log = os.path.join(args.log_dir, "lane-%s.log" % job[0])
             t0 = time.time()
             with open(log, "w") as handle:
@@ -252,7 +277,7 @@ def run(args):
 
     if args.map:
         import lane_map
-        lanes = [job[0] for job in jobs]
+        lanes = [s for job in jobs for s in job]
         build = os.path.join(os.environ.get("DF3_LOCAL_BUILD_ROOT", ""), "release")
         doc = lane_map.build_map(lanes, os.path.join(args.map, "cov"), REPO, build,
                                  os.path.join(args.map, "lane_map.json"))

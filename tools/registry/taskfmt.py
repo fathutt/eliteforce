@@ -120,7 +120,7 @@ def tag_of(area):
 
 def split(text):
     """(front matter lines, body lines); ValueError if there is no --- block."""
-    lines = text.split("\n")
+    lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
     if not lines or lines[0].strip() != "---":
         raise ValueError("no front matter")
     for k in range(1, len(lines)):

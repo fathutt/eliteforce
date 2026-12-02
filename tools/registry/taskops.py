@@ -37,7 +37,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import taskfmt as tf  # noqa: E402
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
-NUM = re.compile(r"([A-Z][A-Z0-9]*)-(\d+)$")
+NUM = re.compile(r"([A-Z][A-Z0-9]*)-(\d+)[a-z]?$")
 FM_KEYS = {"title", "status", "effort", "phase", "tags", "dependencies", "priority", "type", "owner", "group",
            "touches", "context", "parent", "created_at", "verify", "pr", "external_id"}
 
@@ -290,10 +290,20 @@ def commit(tree):
                 raise SystemExit("taskops: REFUSED: %s appeared after the read; nothing written" % p)
     except BaseException:
         for tmp, _ in tmps:
-            os.unlink(tmp)
+            if os.path.exists(tmp):
+                os.unlink(tmp)
         raise
-    for tmp, full in tmps:
-        os.replace(tmp, full)
+    try:
+        for tmp, full in tmps:
+            os.replace(tmp, full)
+    except OSError as e:
+        for tmp, _ in tmps:
+            if os.path.exists(tmp):
+                try:
+                    os.unlink(tmp)
+                except OSError:
+                    pass
+        raise SystemExit("taskops: replace failed on %s (%s); remaining temporaries cleaned" % (full, e))
     for p, t in tree.text.items():
         if t is None and p in tree.read:
             os.unlink(_fs(tree.root, p))
@@ -301,27 +311,56 @@ def commit(tree):
 
 
 def main(argv):
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            try:
+                stream.reconfigure(encoding="utf-8", errors="replace")
+            except OSError:
+                pass
     root = os.path.join(ROOT, "tasks")
-    if "--tasks" in argv:
-        root = argv[argv.index("--tasks") + 1]
+    do_check = False
+    dry = False
+    positional = []
+    idx = 0
+    while idx < len(argv):
+        arg = argv[idx]
+        if arg == "--tasks":
+            if idx + 1 >= len(argv):
+                raise SystemExit("taskops: --tasks requires a directory argument")
+            root = argv[idx + 1]
+            idx += 2
+        elif arg == "--check":
+            do_check = True
+            idx += 1
+        elif arg == "--dry":
+            dry = True
+            idx += 1
+        elif arg.startswith("-"):
+            raise SystemExit("taskops: unknown flag " + arg)
+        else:
+            positional.append(arg)
+            idx += 1
     tree = Tree(root)
-    if "--check" in argv:
+    if do_check:
         bad, n, n_open = check(tree)
         for b in bad:
             print("taskops:", b)
         print("taskops: %d tasks (%d open), %d problems" % (n, n_open, len(bad)))
         return 1 if bad else 0
-    with open(argv[0], encoding="utf-8") as f:
-        run_ops(tree, json.load(f))
+    if not positional:
+        raise SystemExit("taskops: missing <batch.json> (or pass --check)")
+    with open(positional[0], encoding="utf-8") as f:
+        batch = json.load(f)
+    run_ops(tree, batch)
     bad = check(tree)[0]
     if bad:
         for b in bad:
             print("taskops:", b)
         raise SystemExit("taskops: REFUSED: the batch leaves the tree invalid; nothing written")
-    if "--dry" in argv:
+    if dry:
         print("DRY: nothing written")
         return 0
-    print("SAVED", len(json.load(open(argv[0], encoding="utf-8"))["ops"]), "ops,", commit(tree), "files")
+    print("SAVED", len(batch["ops"]), "ops,", commit(tree), "files")
     return 0
 
 

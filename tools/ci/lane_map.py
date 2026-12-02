@@ -60,8 +60,15 @@ EVERY_LANE_PREFIXES = (
     "CMakeLists.txt", "cmake/", "third_party/", "src/CMakeLists.txt", "assets/shaders/",
     "tools/shadergen/", "tools/skygen/",
 )
-LANE_INPUT_PREFIXES = ()
-NO_LANE_PREFIXES = ("docs/", "tests/", "tasks/", ".taskmd.yaml", "tools/ci/", "tools/registry/",
+LANE_INPUT_PREFIXES = ("tools/ci/badbsp_", "tools/ci/win_cross.sh")
+LANE_INPUT_MAP = (
+    ("tools/ci/badbsp_", ["badbsp"]),
+    ("tools/ci/win_cross.sh", ["windows"]),
+)
+NO_LANE_PREFIXES = ("docs/", "tests/", "tasks/", ".taskmd.yaml",
+                    "tools/ci/check_", "tools/ci/bench_lock.sh",
+                    "tools/ci/margins.py", "tools/ci/seed_deps.py",
+                    "tools/migrate/", "tools/registry/",
                     "tools/package/", "tools/fontgen/", "tools/texgen/",
                     "tools/watergen/", "tools/iconsgen/", "tools/ui/", "tools/audit/", "tools/winsymbol/",
                     ".github/", "README", "CREDITS",
@@ -145,6 +152,11 @@ def _repo_rel(path, repo, build):
         rest = path.rsplit(marker, 1)[1]
         if os.path.isfile(os.path.join(repo, "assets", rest)):
             return "assets/" + rest
+        # cmake/materials.cmake copies assets/materials/*.shader into base/shaders/.
+        if rest.startswith("shaders" + os.sep):
+            mat_rel = rest.split(os.sep, 1)[1]
+            if os.path.isfile(os.path.join(repo, "assets", "materials", mat_rel)):
+                return "assets/materials/" + mat_rel.replace(os.sep, "/")
     return None
 
 
@@ -219,6 +231,9 @@ def _diff(repo_dir, base, prefix):
     res = subprocess.run(["git", "-C", repo_dir, "diff", "-U0", "--no-color", "--no-ext-diff",
                           "--ignore-submodules=dirty", base],
                          capture_output=True, text=True, check=False)
+    if res.returncode != 0:
+        raise SystemExit("lane_map: git diff against %r failed in %s: %s"
+                         % (base, repo_dir, res.stderr.strip()))
     cur = None
     for line in res.stdout.splitlines():
         if line.startswith("diff --git "):
@@ -243,6 +258,9 @@ def _diff(repo_dir, base, prefix):
                 out[prefix + cur].append((first, last))
     res = subprocess.run(["git", "-C", repo_dir, "ls-files", "--others", "--exclude-standard"],
                          capture_output=True, text=True, check=False)
+    if res.returncode != 0:
+        raise SystemExit("lane_map: git ls-files failed in %s: %s"
+                         % (repo_dir, res.stderr.strip()))
     for path in res.stdout.split():
         out[prefix + path] = None
     return out
@@ -285,7 +303,15 @@ def affected(doc, repo, all_lanes, base=None):
             reasons.append((path + " (the bench or the build)", ["EVERY LANE"]))
             chosen |= lanes_all
             continue
-        if path.startswith(NO_LANE_PREFIXES) and not path.startswith(LANE_INPUT_PREFIXES):
+        mapped_input = next((ls for pfx, ls in LANE_INPUT_MAP if path.startswith(pfx)), None)
+        if mapped_input is not None:
+            hit = set(l for l in mapped_input if l in lanes_all)
+            reasons.append((path + " (lane input)", sorted(hit)))
+            chosen |= hit
+            continue
+        if (path.startswith(NO_LANE_PREFIXES)
+                or (path.startswith("tools/ci/") and path.endswith("_baseline.txt"))) \
+                and not path.startswith(LANE_INPUT_PREFIXES):
             reasons.append((path + " (no lane reads it)", []))
             continue
         if path in by_file:

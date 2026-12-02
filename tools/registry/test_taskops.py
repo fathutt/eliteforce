@@ -158,6 +158,38 @@ def main():
         with open(os.path.join(root, "3-gate-c/X-08.md"), "w", encoding="utf-8") as f:
             f.write(task("X-03", extra=['dependencies: ["X-05"]']))
         expect(taskops.main(["--check", "--tasks", root]) == 1, "check: a duplicate id and a closed dependency")
+        os.unlink(os.path.join(root, "3-gate-c/X-08.md"))
+
+        # OPS-07: CRLF task file parses and accepts note without crashing or mixing line endings.
+        crlf_path = os.path.join(root, "0-opora/X-02.md")
+        with open(crlf_path, "r", encoding="utf-8", newline="") as f:
+            orig_x02 = f.read()
+        with open(crlf_path, "w", encoding="utf-8", newline="") as f:
+            f.write(orig_x02.replace("\n", "\r\n"))
+        r = run(root, [{"op": "note", "id": "X-02", "text": "02.12: crlf check"}])
+        expect(r.returncode == 0, "crlf: note succeeds on CRLF file: " + r.stdout + r.stderr)
+        with open(crlf_path, "r", encoding="utf-8", newline="") as f:
+            saved_x02 = f.read()
+        expect("\r" not in saved_x02 and "02.12: crlf check" in saved_x02,
+               "crlf: written back normalized to LF with note intact")
+
+        # OPS-07: sub-letter highest ID (MAP-01a) counts toward next free number (MAP-02, not MAP-01).
+        r = run(root, [{"op": "add", "prefix": "MAP",
+                        "\u0417\u0430\u0434\u0430\u0447\u0430": "\u041f\u0440\u043e\u0432\u0435\u0440\u0438\u0442\u044c \u0441\u0443\u0431-\u043b\u0438\u0442\u0435\u0440\u043d\u044b\u0435 ID \u0432 \u0440\u0435\u0435\u0441\u0442\u0440\u0435",
+                        "\u0413\u0440\u0443\u043f\u043f\u0430": "0-opora"}])
+        expect(r.returncode == 0 and os.path.exists(os.path.join(root, "0-opora/MAP-02.md")),
+               "sub-letter NUM: add MAP after MAP-01a creates MAP-02: " + r.stdout + r.stderr)
+
+        # OPS-07: CLI flags may precede the batch JSON path (--tasks DIR --dry batch.json).
+        b_cli = os.path.join(root, "..", "batch_cli.json")
+        with open(b_cli, "w", encoding="utf-8") as f:
+            json.dump({"ops": [{"op": "note", "id": "X-02", "text": "02.12: dry cli"}]}, f)
+        env = dict(os.environ)
+        env["PYTHONUTF8"] = "1"
+        r = subprocess.run([sys.executable, TOOL, "--tasks", root, "--dry", b_cli],
+                           capture_output=True, text=True, encoding="utf-8", env=env)
+        expect(r.returncode == 0 and "DRY:" in r.stdout,
+               "cli order: --tasks DIR --dry batch.json works: " + r.stdout + r.stderr)
 
     print("test_taskops: %d failures" % len(FAIL))
     return 1 if FAIL else 0
