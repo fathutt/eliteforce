@@ -5,7 +5,6 @@ status: pending
 effort: s
 tags: ["fnd", "игра"]
 phase: "1 Фундамент"
-dependencies: ["ARC-03"]
 ---
 
 ## Задача

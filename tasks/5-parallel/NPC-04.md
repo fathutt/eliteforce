@@ -5,7 +5,6 @@ status: pending
 effort: m
 tags: ["npc", "геймплей"]
 phase: "7 Геймплей"
-dependencies: ["ARC-03"]
 ---
 
 ## Задача

@@ -5,7 +5,7 @@ status: pending
 effort: xl
 tags: ["ica", "icarus"]
 phase: "3 Данные"
-dependencies: ["ARC-03", "ICA-08"]
+dependencies: ["ICA-08"]
 ---
 
 ## Задача

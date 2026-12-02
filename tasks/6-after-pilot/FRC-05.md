@@ -5,7 +5,6 @@ status: pending
 effort: l
 tags: ["frc", "игра"]
 phase: "7 Геймплей"
-dependencies: ["ARC-03"]
 ---
 
 ## Задача

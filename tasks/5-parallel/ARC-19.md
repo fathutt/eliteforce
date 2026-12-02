@@ -4,7 +4,7 @@ title: "C++20 по src/ по каталогам, отдельным коммит
 status: pending
 effort: l
 tags: ["arc", "архитектура"]
-dependencies: ["ARC-03", "ARC-07"]
+dependencies: ["ARC-07"]
 phase: "1 Фундамент"
 ---
 

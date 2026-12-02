@@ -5,7 +5,6 @@ status: pending
 effort: l
 tags: ["mth", "типы", "partial"]
 phase: "1 Фундамент"
-dependencies: ["ARC-03"]
 ---
 
 ## Задача

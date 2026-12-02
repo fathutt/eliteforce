@@ -5,7 +5,7 @@ status: pending
 effort: l
 tags: ["arc", "движок"]
 phase: "3 Данные"
-dependencies: ["ARC-03", "MDL-06", "MDL-13"]
+dependencies: ["MDL-06", "MDL-13"]
 ---
 
 ## Задача

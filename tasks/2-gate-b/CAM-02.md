@@ -4,7 +4,6 @@ title: "Камера от третьего лица: стоящий герой"
 status: pending
 effort: m
 tags: ["cam", "геймплей"]
-dependencies: ["ARC-03"]
 phase: "7 Геймплей"
 ---
 

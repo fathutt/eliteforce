@@ -4,7 +4,6 @@ title: "Бинокль и очки ночного видения"
 status: pending
 effort: m
 tags: ["itm", "игра"]
-dependencies: ["ARC-03"]
 phase: "7 Геймплей"
 ---
 
