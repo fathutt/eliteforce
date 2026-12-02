@@ -7714,10 +7714,6 @@ qboolean WP_ForcePowerUsable( gentity_t *self, forcePowers_t forcePower, int ove
 	{//Doh!  No force powers in an AT-ST!
 		return qfalse;
 	}
-	if ( self->client->ps.vehicleModel != 0 )
-	{//Doh!  No force powers when flying a vehicle!
-		return qfalse;
-	}
 	if ( self->client->ps.viewEntity > 0 && self->client->ps.viewEntity < ENTITYNUM_WORLD )
 	{//Doh!  No force powers when controlling an NPC
 		return qfalse;

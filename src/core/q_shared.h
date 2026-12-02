@@ -1787,8 +1787,6 @@ public:
 	int			viewEntity;		// For overriding player movement controls and vieworg
 	int			forcePowersActive;	//prediction needs to know this
 
-	int			vehicleModel;	// -- Outcast --
-
 	//NEW vehicle stuff
 	// This has been localized to the vehicle stuff (NOTE: We can still use it later, I'm just commenting it to
 	// root out all the calls. We can store the data in vehicles and update by copying it here).
@@ -2084,7 +2082,6 @@ public:
 		saved_game.write<float>(serverViewOrg);
 		saved_game.write<int32_t>(saberInFlight);
 
-		saved_game.write<int32_t>(vehicleModel);
 		saved_game.write<int32_t>(viewEntity);
 		saved_game.write<int32_t>(forcePowersActive);
 
@@ -2222,7 +2219,6 @@ public:
 		saved_game.read<float>(serverViewOrg);
 		saved_game.read<int32_t>(saberInFlight);
 
-		saved_game.read<int32_t>(vehicleModel);
 		saved_game.read<int32_t>(viewEntity);
 		saved_game.read<int32_t>(forcePowersActive);
 
@@ -2497,19 +2493,8 @@ typedef struct entityState_s {// !!!!!!!!!!! LOADSAVE-affecting struct !!!!!!!!!
 	qboolean	saberInFlight;
 	qboolean	saberActive;
 
-	// Both games' vehicle fields, in one layout. Outcast has the first and
-	// Academy the rest; each build leaves the other's alone.
-	//
-	// This costs Outcast sixteen bytes an entity and Academy four, and it buys
-	// the thing a single binary needs: one entityState_t, the same size in both,
-	// so the engine and the gamecode agree about where a field is without a
-	// define having to be set the same way on both sides.
-	//
-	// It does NOT change the saved game. Both games write this structure field
-	// by field through sg_export rather than dumping it, so a field nobody
-	// serialises is a field the file never hears about.
-	int		vehicleModel;		// Outcast: overrides the player model with a drivable vehicle
-
+	// Vehicle fields (Academy's Vehicle_t system, shared by both games since ARC-10;
+	// Outcast's legacy vehicleModel player-swap field has been removed).
 	//int		vehicleIndex;		// What kind of vehicle you're driving
 	vec3_t	vehicleAngles;		//
 	int		vehicleArmor;		// current armor of your vehicle (explodes if drops to 0)
@@ -2566,8 +2551,6 @@ Ghoul2 Insert End
 		saved_game.write<int32_t>(saberInFlight);
 		saved_game.write<int32_t>(saberActive);
 
-		saved_game.write<int32_t>(vehicleModel);
-
 		saved_game.write<float>(vehicleAngles);
 		saved_game.write<int32_t>(vehicleArmor);
 		saved_game.write<int32_t>(m_iVehicleNum);
@@ -2615,8 +2598,6 @@ Ghoul2 Insert End
 		saved_game.read<int32_t>(scale);
 		saved_game.read<int32_t>(saberInFlight);
 		saved_game.read<int32_t>(saberActive);
-
-		saved_game.read<int32_t>(vehicleModel);
 
 		saved_game.read<float>(vehicleAngles);
 		saved_game.read<int32_t>(vehicleArmor);

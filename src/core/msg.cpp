@@ -768,7 +768,6 @@ static const netField_t	playerStateFields[] =
 // be read by nobody.
 { PSF(forcePowersActive), 32},
 { PSF(saberInFlight), 8 },
-{ PSF(vehicleModel), 32 },
 
 /*{ PSF(vehicleIndex), 32 },			// WOAH, what do we do with this stuff???
 { PSF(vehicleArmor), 32 },

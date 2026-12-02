@@ -634,8 +634,6 @@ void PlayerStateToEntityState( playerState_t *ps, entityState_t *s ) {
 	s->saberActive = ps->SaberActive();
 	s->saberInFlight = ps->saberInFlight;
 
-	s->vehicleModel = ps->vehicleModel;
-
 	// A vehicle NPC keeps these in its Vehicle_t; the entity state carries them out.
 	if ( g_entities[ps->clientNum].client && g_entities[ps->clientNum].client->NPC_class == CLASS_VEHICLE && g_entities[ps->clientNum].NPC )
 	{

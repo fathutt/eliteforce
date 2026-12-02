@@ -247,17 +247,6 @@ qboolean CG_CheckModifyUCmd( usercmd_t *cmd, vec3_t viewangles )
 		overridAngles = qtrue;
 		//CG_SetClientViewAngles( g_entities[cg.snap->ps.viewEntity].client->ps.viewangles, qtrue );
 	}
-	else if ( cg.snap->ps.vehicleModel != 0 )
-	{//in vehicle flight mode
-		float speed = VectorLength( cg.snap->ps.velocity );
-		if ( !speed || cg.snap->ps.groundEntityNum != ENTITYNUM_NONE )
-		{
-			cmd->rightmove = 0;
-			cmd->angles[PITCH] = 0;
-			cmd->angles[YAW] = ANGLE2SHORT( cg.snap->ps.viewangles[YAW] ) - cg.snap->ps.delta_angles[YAW];
-			CG_SetClientViewAngles( cg.snap->ps.viewangles, qfalse );
-		}
-	}
 
 	if ( g_entities[0].inuse && g_entities[0].client )
 	{

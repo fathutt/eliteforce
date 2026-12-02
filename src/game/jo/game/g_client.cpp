@@ -1447,61 +1447,6 @@ void G_ActivatePersonalShield( gentity_t *ent )
 	ent->client->ps.powerups[PW_BATTLESUIT] = Q3_INFINITE;//Doesn't go away until armor does
 }
 
-//HACK FOR FLYING
-extern void CG_ChangeWeapon( int num );
-void G_PilotXWing( gentity_t *ent )
-{
-	if ( !CheatsOk( ent ) )
-	{
-		return;
-	}
-	if ( ent->client->ps.vehicleModel != 0 )
-	{
-		CG_ChangeWeapon( WP_SABER );
-		ent->client->ps.vehicleModel = 0;
-		ent->svFlags &= ~SVF_CUSTOM_GRAVITY;
-		ent->client->ps.stats[STAT_ARMOR] = 0;//HACK
-		//ent->mass = 10;
-		//gi.cvar_set( "m_pitchOverride", "0" );
-		//gi.cvar_set( "m_yawOverride", "0" );
-		if ( ent->client->ps.weapon != WP_SABER )
-		{
-			gi.cvar_set( "cg_thirdperson", "0" );
-		}
-		cg.overrides.active |= CG_OVERRIDE_3RD_PERSON_RNG;
-		cg.overrides.thirdPersonRange = 240;
-		cg.overrides.active &= ~CG_OVERRIDE_FOV;
-		cg.overrides.fov = 0;
-	}
-	else
-	{
-		ent->client->ps.vehicleModel = G_ModelIndex( "models/map_objects/ships/x_wing.md3" );
-
-		ent->client->ps.stats[STAT_WEAPONS] |= ( 1 << WP_ATST_SIDE );
-		ent->client->ps.ammo[weaponData[WP_ATST_SIDE].ammoIndex] = ammoData[weaponData[WP_ATST_SIDE].ammoIndex].max;
-		gitem_t *item = FindItemForWeapon( WP_ATST_SIDE );
-		RegisterItem( item );	//make sure the weapon is cached in case this runs at startup
-		G_AddEvent( ent, EV_ITEM_PICKUP, (item - bg_itemlist) );
-		CG_ChangeWeapon( WP_ATST_SIDE );
-
-		ent->client->ps.gravity = 0;
-		ent->svFlags |= SVF_CUSTOM_GRAVITY;
-		ent->client->ps.stats[STAT_ARMOR] = 200;//FIXME: define?
-		//ent->mass = 300;
-		ent->client->ps.speed = 0;
-		//gi.cvar_set( "m_pitchOverride", "0.01" );//ignore inverse mouse look
-		//gi.cvar_set( "m_yawOverride", "0.0075" );
-		gi.cvar_set( "cg_thirdperson", "1" );
-		cg.overrides.active |= (CG_OVERRIDE_3RD_PERSON_RNG|CG_OVERRIDE_FOV);
-		cg.overrides.thirdPersonRange = 240;
-		cg.overrides.fov = 100;
-	}
-}
-//HACK FOR FLYING
-
-//HACK FOR ATST
-//HACK FOR ATST
-
 /*
 ===========
 ClientSpawn

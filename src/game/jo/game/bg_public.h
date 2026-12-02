@@ -309,7 +309,8 @@ void PM_SetAnimFinal(int *torsoAnim,int *legsAnim,int type,int anim,int priority
 #define EF_PLANTED_CHARGE		0x00200000	// For detpack charge. Academy's number
 // 0x00400000 is EF_POWERING_ROSH in Academy. Free here.
 // 0x00800000 is EF_FORCE_VISIBLE in g_public.h. Unused here, and reserved.
-#define EF_IN_ATST				0x01000000	// Driving an ATST
+// 0x01000000 was EF_IN_ATST (legacy player-swap driving). Freed in ARC-10;
+// reserved for EF_NO_TED in ARC-86.
 #define EF_DISINTEGRATION		0x02000000	// Disruptor effect
 // 0x04000000 is EF_LESS_ATTEN in Academy. Free here.
 #define	EF_NPC					0x08000000	// An NPC. OUTCAST ONLY - Academy has no such flag, and the bit

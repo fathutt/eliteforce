@@ -5250,15 +5250,6 @@ static void PM_Footsteps( void )
 		setAnimFlags |= SETANIM_FLAG_OVERRIDE;
 	}
 
-	if ( (pm->ps->eFlags&EF_IN_ATST) )//does this catch NPCs, too?
-	{//atst
-		if ( pm->ps->legsAnim == BOTH_TURN_LEFT1 ||
-				pm->ps->legsAnim == BOTH_TURN_RIGHT1 )
-		{//moving overrides turning
-			setAnimFlags |= SETANIM_FLAG_OVERRIDE;
-		}
-	}
-
 	if ( pm->ps->pm_flags & PMF_DUCKED )
 	{
 		bobmove = 0.5;	// ducked characters bob much faster
@@ -8591,10 +8582,6 @@ void PM_SetSpecialMoveValues (void )
 				Flying = FLY_NORMAL;
 			}
 		}
-		else if ( pm->ps->vehicleModel != 0 )
-		{
-			Flying = FLY_VEHICLE;
-		}
 	}
 
 	if ( g_timescale != NULL )
@@ -8732,18 +8719,10 @@ void PM_AdjustAttackStates( pmove_t *pm )
 		if ( pm->cmd.buttons & BUTTON_ALT_ATTACK )
 		{
 			pm->ps->eFlags |= EF_ALT_FIRING;
-			if ( !pm->ps->clientNum && pm->gent && (pm->ps->eFlags&EF_IN_ATST) )
-			{//switch ATST barrels
-				pm->gent->alt_fire = qtrue;
-			}
 		}
 		else
 		{
 			pm->ps->eFlags &= ~EF_ALT_FIRING;
-			if ( !pm->ps->clientNum && pm->gent && (pm->ps->eFlags&EF_IN_ATST) )
-			{//switch ATST barrels
-				pm->gent->alt_fire = qfalse;
-			}
 		}
 
 		// This flag should always get set, even when alt-firing

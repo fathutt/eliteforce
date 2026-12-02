@@ -55,7 +55,7 @@ void BG_G2SetBoneAngles( centity_t *cent, gentity_t *gent, int boneIndex, const 
 #define	MAX_PITCHSPEED_X_WING	1
 void PM_ScaleUcmd( playerState_t *ps, usercmd_t *cmd, gentity_t *gent )
 {
-	if ( ps->vehicleModel != 0 || G_IsRidingVehicle( gent ) )
+	if ( G_IsRidingVehicle( gent ) )
 	{//driving a vehicle
 		//clamp the turn rate
 		int maxPitchSpeed = MAX_PITCHSPEED_X_WING;//switch, eventually?  Or read from file?
@@ -465,19 +465,6 @@ void PM_UpdateViewAngles( playerState_t *ps, usercmd_t *cmd, gentity_t *gent )
 			else if ( temp < pitchClampMin )
 			{
 				ps->delta_angles[i] = (pitchClampMin - cmd->angles[i]) & 0xffff;	//& clamp to short
-				temp = pitchClampMin;
-			}
-		}
-		if ( i == ROLL && ps->vehicleModel != 0 )
-		{
-			if ( temp > pitchClampMax )
-			{
-				ps->delta_angles[i] = (pitchClampMax - cmd->angles[i]) & 0xffff;
-				temp = pitchClampMax;
-			}
-			else if ( temp < pitchClampMin )
-			{
-				ps->delta_angles[i] = (pitchClampMin - cmd->angles[i]) & 0xffff;
 				temp = pitchClampMin;
 			}
 		}

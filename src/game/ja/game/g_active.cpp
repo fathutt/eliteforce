@@ -5419,66 +5419,6 @@ extern cvar_t	*g_skippingcin;
 			}
 		}
 	}
-	else if ( client->ps.eFlags&EF_IN_ATST )
-	{
-		cg.overrides.active |= (CG_OVERRIDE_3RD_PERSON_RNG|CG_OVERRIDE_3RD_PERSON_POF|CG_OVERRIDE_3RD_PERSON_VOF);
-		cg.overrides.thirdPersonRange = 240;
-		if ( cg_thirdPersonAutoAlpha.integer )
-		{
-			if ( ent->health > 0 && ent->client->ps.viewangles[PITCH] < 15 && ent->client->ps.viewangles[PITCH] > 0 )
-			{
-				cg.overrides.active |= CG_OVERRIDE_3RD_PERSON_APH;
-				if ( cg.overrides.thirdPersonAlpha > 0.525f )
-				{
-					cg.overrides.thirdPersonAlpha -= 0.025f;
-				}
-				else if ( cg.overrides.thirdPersonAlpha > 0.5f )
-				{
-					cg.overrides.thirdPersonAlpha = 0.5f;
-				}
-			}
-			else if ( cg.overrides.active&CG_OVERRIDE_3RD_PERSON_APH )
-			{
-				if ( cg.overrides.thirdPersonAlpha > cg_thirdPersonAlpha.value )
-				{
-					cg.overrides.active &= ~CG_OVERRIDE_3RD_PERSON_APH;
-				}
-				else if ( cg.overrides.thirdPersonAlpha < cg_thirdPersonAlpha.value-0.1f )
-				{
-					cg.overrides.thirdPersonAlpha += 0.1f;
-				}
-				else if ( cg.overrides.thirdPersonAlpha < cg_thirdPersonAlpha.value )
-				{
-					cg.overrides.thirdPersonAlpha = cg_thirdPersonAlpha.value;
-					cg.overrides.active &= ~CG_OVERRIDE_3RD_PERSON_APH;
-				}
-			}
-		}
-		if ( ent->client->ps.viewangles[PITCH] > 0 )
-		{
-			cg.overrides.thirdPersonPitchOffset = ent->client->ps.viewangles[PITCH]*-0.75;
-			cg.overrides.thirdPersonVertOffset = 300+ent->client->ps.viewangles[PITCH]*-10;
-			if ( cg.overrides.thirdPersonVertOffset < 0 )
-			{
-				cg.overrides.thirdPersonVertOffset = 0;
-			}
-		}
-		else if ( ent->client->ps.viewangles[PITCH] < 0 )
-		{
-			cg.overrides.thirdPersonPitchOffset = ent->client->ps.viewangles[PITCH]*-0.75;
-			cg.overrides.thirdPersonVertOffset = 300+ent->client->ps.viewangles[PITCH]*-5;
-			if ( cg.overrides.thirdPersonVertOffset > 300 )
-			{
-				cg.overrides.thirdPersonVertOffset = 300;
-			}
-		}
-		else
-		{
-			cg.overrides.thirdPersonPitchOffset = 0;
-			cg.overrides.thirdPersonVertOffset = 200;
-		}
-	}
-
 	//play/stop any looping sounds tied to controlled movement
 	G_CheckMovingLoopingSounds( ent, ucmd );
 
@@ -5926,30 +5866,6 @@ static void G_SetHudMode( gentity_t *ent )
 				: ent->owner->health;
 
 			ps->stats[STAT_HUD_VALUE] = G_HudPercent( health, ent->max_health );
-		}
-
-		return;
-	}
-
-	if ( ps->eFlags & EF_IN_ATST )
-	{
-		ps->stats[STAT_HUD_MODE] = HUDMODE_ATST;
-
-		// HEALTH AND ARMOUR SUMMED over the ACTIVATOR's maximum alone, which
-		// is what CG_DrawATSTHud passes - and again not Outcast's arithmetic,
-		// which divides by the sum of both maxima. Academy's own display
-		// refuses to draw at all without an activator; this reports nothing in
-		// that case, which is the same refusal.
-		if ( ps->viewEntity > 0 && ps->viewEntity < ENTITYNUM_WORLD )
-		{
-			const gentity_t *atst = &g_entities[ps->viewEntity];
-
-			if ( atst->client && atst->activator )
-			{
-				ps->stats[STAT_HUD_VALUE] = G_HudPercent(
-					atst->health + atst->client->ps.stats[STAT_ARMOR],
-					atst->activator->max_health );
-			}
 		}
 
 		return;

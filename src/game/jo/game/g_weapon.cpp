@@ -727,14 +727,7 @@ void FireWeapon( gentity_t *ent, qboolean alt_fire )
 		}
 		else
 		{
-			if ( ent->s.number == 0 && ent->client->ps.vehicleModel )
-			{
-				WP_ATSTMainFire( ent );
-			}
-			else
-			{
-				WP_ATSTSideFire(ent);
-			}
+			WP_ATSTSideFire(ent);
 		}
 		break;
 

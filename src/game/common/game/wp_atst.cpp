@@ -58,11 +58,6 @@ void WP_ATSTMainFire( gentity_t *ent )
 {
 	float vel = ATST_MAIN_VEL;
 
-//	if ( ent->client && (ent->client->ps.eFlags & EF_IN_ATST ))
-//	{
-//		vel = 4500.0f;
-//	}
-
 	if ( !ent->s.number )
 	{
 		// player shoots faster
@@ -93,11 +88,6 @@ void WP_ATSTSideAltFire( gentity_t *ent )
 {
 	int	damage	= weaponData[WP_ATST_SIDE].altDamage;
 	float	vel = ATST_SIDE_ALT_NPC_VELOCITY;
-
-	if ( ent->client && (ent->client->ps.eFlags & EF_IN_ATST ))
-	{
-		vel = ATST_SIDE_ALT_VELOCITY;
-	}
 
 	gentity_t *missile = CreateMissile( muzzle, forwardVec, vel, 10000, ent, qtrue );
 

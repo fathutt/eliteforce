@@ -266,7 +266,8 @@ void PM_SetAnimFinal(int *torsoAnim,int *legsAnim,int type,int anim,int priority
 #define EF_POWERING_ROSH		0x00400000	// Only for Twins powering up Rosh
 // EF_FORCE_VISIBLE (0x00800000) is declared in g_public.h, for the same
 // reason as EF_PERMANENT above.
-#define EF_IN_ATST				0x01000000	// Driving an ATST
+// 0x01000000 was EF_IN_ATST (legacy player-swap driving). Freed in ARC-10;
+// reserved for EF_NO_TED in ARC-86.
 #define EF_DISINTEGRATION		0x02000000	// Disruptor effect
 #define EF_LESS_ATTEN			0x04000000	// Use less sound attenuation (louder even when farther).
 // 0x08000000 was EF_JETPACK_ACTIVE, set in SpeederNPC.cpp and read by nothing.

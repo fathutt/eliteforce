@@ -2180,37 +2180,6 @@ extern cvar_t	*g_skippingcin;
 				return;
 			}
 		}
-		else if ( ent->client->ps.vehicleModel != 0 && ent->health > 0 )
-		{
-			float speed;
-			speed = VectorLength( ent->client->ps.velocity );
-			if ( speed && ent->client->ps.groundEntityNum == ENTITYNUM_NONE )
-			{
-				int diff = AngleNormalize180(SHORT2ANGLE(ucmd->angles[YAW]+ent->client->ps.delta_angles[YAW]) - floor(ent->client->ps.viewangles[YAW]));
-				int slide = floor(((float)(diff))/120.0f*-127.0f);
-
-				if ( (slide > 0 && ucmd->rightmove >= 0) || ((slide < 0 && ucmd->rightmove <= 0)) )
-				{//note: don't want these to conflict right now because that seems to feel really weird
-					//gi.Printf( "slide %i, diff %i, yaw %i\n", slide, diff, ucmd->angles[YAW] );
-					ucmd->rightmove += slide;
-				}
-
-				if ( ucmd->rightmove > 64 )
-				{
-					ucmd->rightmove = 64;
-				}
-				else if ( ucmd->rightmove < -64 )
-				{
-					ucmd->rightmove = -64;
-				}
-			}
-			else
-			{
-				ucmd->rightmove = 0;
-				ucmd->angles[PITCH] = 0;
-				ucmd->angles[YAW] = ANGLE2SHORT( ent->client->ps.viewangles[YAW] ) - ent->client->ps.delta_angles[YAW];
-			}
-		}
 		// If he's riding the vehicle...
 		else if ( ent->s.m_iVehicleNum != 0 && ent->health > 0 )
 		{
@@ -2643,119 +2612,53 @@ extern cvar_t	*g_skippingcin;
 	}
 	else
 	{//Client sets ucmds and such for speed alterations
-		if ( ent->client->ps.vehicleModel != 0 && ent->health > 0 )
+		client->ps.speed = g_speed->value;//default is 320
+		/*if ( !ent->s.number && ent->painDebounceTime>level.time )
 		{
-			if ( client->ps.speed || client->ps.groundEntityNum == ENTITYNUM_NONE || ucmd->forwardmove > 0 || ucmd->upmove > 0)
+			client->ps.speed *= 0.25f;
+		}
+		else */if ( PM_SaberInAttack( ent->client->ps.saberMove ) && ucmd->forwardmove < 0 )
+		{//if running backwards while attacking, don't run as fast.
+			switch( client->ps.saberAnimLevel )
 			{
-				if ( ucmd->forwardmove > 0 )
-				{
-					client->ps.speed += 20;
-				}
-				else if ( ucmd->forwardmove < 0 )
-				{
-					if ( client->ps.speed > 800 )
-					{
-						client->ps.speed -= 20;
-					}
-					else
-					{
-						client->ps.speed -= 5;
-					}
-				}
-				else
-				{//accelerate to cruising speed only, otherwise, just coast
-					if ( client->ps.speed < 800 )
-					{
-						client->ps.speed += 10;
-						if ( client->ps.speed > 800 )
-						{
-							client->ps.speed = 800;
-						}
-					}
-				}
-				ucmd->forwardmove = 127;
+			case FORCE_LEVEL_1:
+				client->ps.speed *= 0.75f;
+				break;
+			case FORCE_LEVEL_2:
+				client->ps.speed *= 0.60f;
+				break;
+			case FORCE_LEVEL_3:
+				client->ps.speed *= 0.45f;
+				break;
 			}
-			else
+			if ( g_saberMoveSpeed->value != 1.0f )
 			{
-				if ( ucmd->forwardmove < 0 )
-				{
-					ucmd->forwardmove = 0;
-				}
-				if ( ucmd->upmove < 0 )
-				{
-					ucmd->upmove = 0;
-				}
-				ucmd->rightmove = 0;
-			}
-
-			if ( client->ps.speed > 3000 )
-			{
-				client->ps.speed = 3000;
-			}
-			else if ( client->ps.speed < 0 )
-			{
-				client->ps.speed = 0;
-			}
-
-			if ( client->ps.speed < 800 )
-			{
-				client->ps.gravity = (800 - client->ps.speed)/4;
-			}
-			else
-			{
-				client->ps.gravity = 0;
+				client->ps.speed *= g_saberMoveSpeed->value;
 			}
 		}
-		else
+		else if ( PM_SpinningSaberAnim( client->ps.legsAnim ) )
 		{
-			client->ps.speed = g_speed->value;//default is 320
-			/*if ( !ent->s.number && ent->painDebounceTime>level.time )
+			client->ps.speed *= 0.5f;
+			if ( g_saberMoveSpeed->value != 1.0f )
 			{
-				client->ps.speed *= 0.25f;
+				client->ps.speed *= g_saberMoveSpeed->value;
 			}
-			else */if ( PM_SaberInAttack( ent->client->ps.saberMove ) && ucmd->forwardmove < 0 )
-			{//if running backwards while attacking, don't run as fast.
-				switch( client->ps.saberAnimLevel )
-				{
-				case FORCE_LEVEL_1:
-					client->ps.speed *= 0.75f;
-					break;
-				case FORCE_LEVEL_2:
-					client->ps.speed *= 0.60f;
-					break;
-				case FORCE_LEVEL_3:
-					client->ps.speed *= 0.45f;
-					break;
-				}
-				if ( g_saberMoveSpeed->value != 1.0f )
-				{
-					client->ps.speed *= g_saberMoveSpeed->value;
-				}
-			}
-			else if ( PM_SpinningSaberAnim( client->ps.legsAnim ) )
+		}
+		else if ( client->ps.weapon == WP_SABER && ( ucmd->buttons & BUTTON_ATTACK ) )
+		{//if attacking with saber while running, drop your speed
+			//FIXME: should be weaponTime?  Or in certain anims?
+			switch( client->ps.saberAnimLevel )
 			{
-				client->ps.speed *= 0.5f;
-				if ( g_saberMoveSpeed->value != 1.0f )
-				{
-					client->ps.speed *= g_saberMoveSpeed->value;
-				}
+			case FORCE_LEVEL_2:
+				client->ps.speed *= 0.85f;
+				break;
+			case FORCE_LEVEL_3:
+				client->ps.speed *= 0.70f;
+				break;
 			}
-			else if ( client->ps.weapon == WP_SABER && ( ucmd->buttons & BUTTON_ATTACK ) )
-			{//if attacking with saber while running, drop your speed
-				//FIXME: should be weaponTime?  Or in certain anims?
-				switch( client->ps.saberAnimLevel )
-				{
-				case FORCE_LEVEL_2:
-					client->ps.speed *= 0.85f;
-					break;
-				case FORCE_LEVEL_3:
-					client->ps.speed *= 0.70f;
-					break;
-				}
-				if ( g_saberMoveSpeed->value != 1.0f )
-				{
-					client->ps.speed *= g_saberMoveSpeed->value;
-				}
+			if ( g_saberMoveSpeed->value != 1.0f )
+			{
+				client->ps.speed *= g_saberMoveSpeed->value;
 			}
 		}
 	}
@@ -2835,13 +2738,7 @@ extern cvar_t	*g_skippingcin;
 	}
 
 	//NEED to do this every frame, since these overrides do not go into the save/load data
-	if ( ent->client->ps.vehicleModel != 0 )
-	{
-		cg.overrides.active |= (CG_OVERRIDE_3RD_PERSON_RNG|CG_OVERRIDE_FOV);
-		cg.overrides.thirdPersonRange = 240;
-		cg.overrides.fov = 100;
-	}
-	else if ( ent->client && ent->s.m_iVehicleNum != 0 && !ent->s.number && !MatrixMode)
+	if ( ent->client && ent->s.m_iVehicleNum != 0 && !ent->s.number && !MatrixMode)
 	{//FIXME: extern and read from g_vehicleInfo?
 		Vehicle_t *pPlayerVeh = ent->owner->m_pVehicle;
 		if ( pPlayerVeh && pPlayerVeh->m_pVehicleInfo->cameraOverride )
@@ -2898,66 +2795,6 @@ extern cvar_t	*g_skippingcin;
 			}
 		}
 	}
-	else if ( client->ps.eFlags&EF_IN_ATST )
-	{
-		cg.overrides.active |= (CG_OVERRIDE_3RD_PERSON_RNG|CG_OVERRIDE_3RD_PERSON_POF|CG_OVERRIDE_3RD_PERSON_VOF);
-		cg.overrides.thirdPersonRange = 240;
-		if ( cg_thirdPersonAutoAlpha.integer )
-		{
-			if ( ent->health > 0 && ent->client->ps.viewangles[PITCH] < 15 && ent->client->ps.viewangles[PITCH] > 0 )
-			{
-				cg.overrides.active |= CG_OVERRIDE_3RD_PERSON_APH;
-				if ( cg.overrides.thirdPersonAlpha > 0.525f )
-				{
-					cg.overrides.thirdPersonAlpha -= 0.025f;
-				}
-				else if ( cg.overrides.thirdPersonAlpha > 0.5f )
-				{
-					cg.overrides.thirdPersonAlpha = 0.5f;
-				}
-			}
-			else if ( cg.overrides.active&CG_OVERRIDE_3RD_PERSON_APH )
-			{
-				if ( cg.overrides.thirdPersonAlpha > cg_thirdPersonAlpha.value )
-				{
-					cg.overrides.active &= ~CG_OVERRIDE_3RD_PERSON_APH;
-				}
-				else if ( cg.overrides.thirdPersonAlpha < cg_thirdPersonAlpha.value-0.1f )
-				{
-					cg.overrides.thirdPersonAlpha += 0.1f;
-				}
-				else if ( cg.overrides.thirdPersonAlpha < cg_thirdPersonAlpha.value )
-				{
-					cg.overrides.thirdPersonAlpha = cg_thirdPersonAlpha.value;
-					cg.overrides.active &= ~CG_OVERRIDE_3RD_PERSON_APH;
-				}
-			}
-		}
-		if ( ent->client->ps.viewangles[PITCH] > 0 )
-		{
-			cg.overrides.thirdPersonPitchOffset = ent->client->ps.viewangles[PITCH]*-0.75;
-			cg.overrides.thirdPersonVertOffset = 300+ent->client->ps.viewangles[PITCH]*-10;
-			if ( cg.overrides.thirdPersonVertOffset < 0 )
-			{
-				cg.overrides.thirdPersonVertOffset = 0;
-			}
-		}
-		else if ( ent->client->ps.viewangles[PITCH] < 0 )
-		{
-			cg.overrides.thirdPersonPitchOffset = ent->client->ps.viewangles[PITCH]*-0.75;
-			cg.overrides.thirdPersonVertOffset = 300+ent->client->ps.viewangles[PITCH]*-5;
-			if ( cg.overrides.thirdPersonVertOffset > 300 )
-			{
-				cg.overrides.thirdPersonVertOffset = 300;
-			}
-		}
-		else
-		{
-			cg.overrides.thirdPersonPitchOffset = 0;
-			cg.overrides.thirdPersonVertOffset = 200;
-		}
-	}
-
 	//play/stop any looping sounds tied to controlled movement
 	G_CheckMovingLoopingSounds( ent, ucmd );
 
@@ -3376,32 +3213,6 @@ static void G_SetHudMode( gentity_t *ent )
 			else
 			{
 				ps->stats[STAT_HUD_VALUE] = G_HudPercent( ent->owner->health, ent->owner->max_health );
-			}
-		}
-
-		return;
-	}
-
-	if ( ps->eFlags & EF_IN_ATST )
-	{
-		ps->stats[STAT_HUD_MODE] = HUDMODE_ATST;
-
-		// HEALTH AND ARMOUR SUMMED, over the sum of their maxima, which is
-		// what the retail bar showed. The 800 is retail's own fallback for an
-		// ATST with no activator to ask, kept rather than corrected: it is
-		// wrong in a documented way, and changing it would move a bar that
-		// players have read for twenty years.
-		if ( ps->viewEntity > 0 && ps->viewEntity < ENTITYNUM_WORLD )
-		{
-			const gentity_t *atst = &g_entities[ps->viewEntity];
-
-			if ( atst->client )
-			{
-				const int max = atst->activator ? atst->activator->max_health : 800;
-
-				ps->stats[STAT_HUD_VALUE] = G_HudPercent(
-					atst->health + atst->client->ps.stats[STAT_ARMOR],
-					atst->max_health + max );
 			}
 		}
 

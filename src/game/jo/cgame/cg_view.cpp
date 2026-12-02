@@ -1993,11 +1993,6 @@ wasForceSpeed=isForceSpeed;
 		{
 			speed *= 0.25f;
 		}
-		if ( cg_entities[0].gent->s.eFlags & EF_IN_ATST )
-		{
-			mPitchOverride = 0.01f;
-			mYawOverride = 0.0075f;
-		}
 	}
 	cgi_SetUserCmdValue( cg.weaponSelect, speed, mPitchOverride, mYawOverride );
 

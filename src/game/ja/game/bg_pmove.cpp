@@ -8288,10 +8288,9 @@ static void PM_Footsteps( void )
 	}
 
 	//trying to move laterally
-	if ( (pm->ps->eFlags&EF_IN_ATST)
-		|| (pm->gent&&pm->gent->client&&pm->gent->client->NPC_class==CLASS_RANCOR)//does this catch NPCs, too?
+	if ( (pm->gent&&pm->gent->client&&pm->gent->client->NPC_class==CLASS_RANCOR)//does this catch NPCs, too?
 		|| (pm->gent&&pm->gent->client&&pm->gent->client->NPC_class==CLASS_WAMPA) )//does this catch NPCs, too?
-	{//atst, Rancor & Wampa, only override turn anims on legs (no torso)
+	{//Rancor & Wampa, only override turn anims on legs (no torso)
 		if ( pm->ps->legsAnim == BOTH_TURN_LEFT1 ||
 				pm->ps->legsAnim == BOTH_TURN_RIGHT1 )
 		{//moving overrides turning
@@ -14478,18 +14477,10 @@ void PM_AdjustAttackStates( pmove_t *pm )
 		if ( pm->cmd.buttons & BUTTON_ALT_ATTACK )
 		{
 			pm->ps->eFlags |= EF_ALT_FIRING;
-			if ( pm->ps->clientNum < MAX_CLIENTS && pm->gent && (pm->ps->eFlags&EF_IN_ATST) )
-			{//switch ATST barrels
-				pm->gent->alt_fire = qtrue;
-			}
 		}
 		else
 		{
 			pm->ps->eFlags &= ~EF_ALT_FIRING;
-			if ( pm->ps->clientNum < MAX_CLIENTS && pm->gent && (pm->ps->eFlags&EF_IN_ATST) )
-			{//switch ATST barrels
-				pm->gent->alt_fire = qfalse;
-			}
 		}
 
 		// This flag should always get set, even when alt-firing

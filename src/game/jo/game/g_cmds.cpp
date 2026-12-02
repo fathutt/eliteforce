@@ -36,7 +36,6 @@ extern void ForceGrip( gentity_t *self );
 extern void ForceTelepathy( gentity_t *self );
 extern void G_ActivatePersonalShield( gentity_t *ent );
 extern void G_ActivateSeeker( gentity_t *ent );
-extern void G_PilotXWing( gentity_t *ent );
 extern void G_DriveVehicle_f( gentity_t *ent, const char *vehicleType );
 extern void G_StartMatrixEffect( gentity_t *ent, int meFlags = 0, int length = 1000, float timeScale = 0.0f, int spinTime = 0 );
 extern void ItemUse_Bacta(gentity_t *ent);
@@ -1279,8 +1278,6 @@ void ClientCommand( int clientNum ) {
 		G_Victory( ent );
 //	else if (Q_stricmp (cmd, "use_shield") == 0)	// sounds like the design doc states that the shields will be a pickup and so the player never decides whether to use them or not.
 //		G_ActivatePersonalShield( ent );			//	If you want shields (armor),  type "give all" or "give armor" or "give armor #amt#"
-	else if (Q_stricmp (cmd, "fly_xwing") == 0)
-		G_PilotXWing( ent );
 	else if (Q_stricmp (cmd, "drive_atst") == 0)
 	{
 		if ( CheatsOk( ent ) )
