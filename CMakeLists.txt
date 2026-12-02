@@ -495,6 +495,7 @@ set(GameSharedGameFiles
 	"${GameCommonDir}/game/NPC_utils.cpp"
 	"${GameCommonDir}/game/AI_Grenadier.cpp"
 	"${GameCommonDir}/game/AI_Howler.cpp"
+	"${GameCommonDir}/game/AI_Jedi.cpp"
 	"${GameCommonDir}/game/AI_Seeker.cpp"
 	"${GameCommonDir}/game/AI_Sniper.cpp"
 	"${GameCommonDir}/game/AI_Stormtrooper.cpp"

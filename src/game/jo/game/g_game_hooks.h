@@ -610,16 +610,64 @@ static inline void Game_NavFleeSteer( bool hasEscapePoint, bool &reachedEscapePo
 	(void)inSurrender;
 }
 
+extern void NPC_EvasionSaber( void );
+extern qboolean JO_NavJediTryJumpToEnemy( void );
+extern qboolean JO_NavJediTryJumpBlocked( void );
+extern qboolean JO_NavJediFollowLeaderJump( void );
+
 static inline void Game_BobaFireDecide( void ) {}
 static inline void Game_TuskenTaunt( void ) {}
 static inline qboolean Game_TuskenAttackAnimDamage( gentity_t *self ) { (void)self; return qfalse; }
-static inline void Game_NpcEvasionSaber( void ) {}
+static inline void Game_NpcEvasionSaber( void ) { NPC_EvasionSaber(); }
 static inline qboolean Game_NavDirSafe( gentity_t *self, vec3_t dir, float dist )
 {
 	(void)self;
 	(void)dir;
 	(void)dist;
 	return qtrue;
+}
+
+// ARC-03c Wave 3 hooks (AI_Jedi)
+// Owner decision 2026-12-02 (#3): keep Outcast Jedi without JA kata or kicks.
+static inline qboolean Game_AllowJediKataAndKick( void ) { return qfalse; }
+static inline qboolean Game_NavMoveDirSafe( gentity_t *self, usercmd_t *cmd, float distScale )
+{
+	(void)self;
+	(void)cmd;
+	(void)distScale;
+	return qtrue;
+}
+static inline void Game_RTFireDecide( void ) {}
+static inline void Game_RTJetPackEffect( int duration ) { (void)duration; }
+static inline qboolean Game_NavHasBeenBlockedFor( gentity_t *self, int duration )
+{
+	(void)self;
+	(void)duration;
+	return qfalse;
+}
+static inline qboolean Game_NavJediTryJumpToEnemy( void )
+{
+	return JO_NavJediTryJumpToEnemy();
+}
+static inline qboolean Game_NavJediTryJumpBlocked( void )
+{
+	return JO_NavJediTryJumpBlocked();
+}
+static inline qboolean Game_NavJediFollowLeaderJump( void )
+{
+	return JO_NavJediFollowLeaderJump();
+}
+static inline void Game_NavSteerEvadeWithLeader( gentity_t *self, gentity_t *enemy, gentity_t *leader, usercmd_t *cmd )
+{
+	(void)self;
+	(void)enemy;
+	(void)leader;
+	(void)cmd;
+}
+static inline void Game_NavSteerStop( gentity_t *self, usercmd_t *cmd )
+{
+	(void)self;
+	(void)cmd;
 }
 
 #endif // __G_GAME_HOOKS_H__

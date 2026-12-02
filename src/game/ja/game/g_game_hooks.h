@@ -900,4 +900,33 @@ static inline qboolean Game_TuskenAttackAnimDamage( gentity_t *self ) { return G
 static inline void Game_NpcEvasionSaber( void ) { NPC_EvasionSaber(); }
 static inline qboolean Game_NavDirSafe( gentity_t *self, vec3_t dir, float dist ) { return NAV_DirSafe( self, dir, dist ); }
 
+// ARC-03c Wave 3 hooks (AI_Jedi)
+extern qboolean NAV_MoveDirSafe( gentity_t *self, usercmd_t *cmd, float distScale = 1.0f );
+extern void RT_FireDecide( void );
+extern void RT_JetPackEffect( int duration );
+
+static inline qboolean Game_AllowJediKataAndKick( void ) { return qtrue; }
+static inline qboolean Game_NavMoveDirSafe( gentity_t *self, usercmd_t *cmd, float distScale ) { return NAV_MoveDirSafe( self, cmd, distScale ); }
+static inline void Game_RTFireDecide( void ) { RT_FireDecide(); }
+static inline void Game_RTJetPackEffect( int duration ) { RT_JetPackEffect( duration ); }
+static inline qboolean Game_NavHasBeenBlockedFor( gentity_t *self, int duration ) { return (qboolean)STEER::HasBeenBlockedFor( self, duration ); }
+static inline qboolean Game_NavJediTryJumpToEnemy( void ) { return qfalse; }
+static inline qboolean Game_NavJediTryJumpBlocked( void ) { return qfalse; }
+static inline qboolean Game_NavJediFollowLeaderJump( void ) { return qfalse; }
+
+static inline void Game_NavSteerEvadeWithLeader( gentity_t *self, gentity_t *enemy, gentity_t *leader, usercmd_t *cmd )
+{
+	STEER::Activate( self );
+	STEER::Evade( self, enemy );
+	STEER::AvoidCollisions( self, leader );
+	STEER::DeActivate( self, cmd );
+}
+
+static inline void Game_NavSteerStop( gentity_t *self, usercmd_t *cmd )
+{
+	STEER::Activate( self );
+	STEER::Stop( self );
+	STEER::DeActivate( self, cmd );
+}
+
 #endif // __G_GAME_HOOKS_H__

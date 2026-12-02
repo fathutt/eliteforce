@@ -433,6 +433,10 @@ int WP_SaberInitBladeData( gentity_t *ent )
 		VectorClear( ent->client->renderInfo.muzzleDir );
 		VectorClear( ent->client->renderInfo.muzzleDirOld );
 		//VectorClear( ent->client->renderInfo.muzzleDirNext );
+		VectorClear( ent->client->ps.saber[0].blade[0].muzzlePoint );
+		VectorClear( ent->client->ps.saber[0].blade[0].muzzlePointOld );
+		VectorClear( ent->client->ps.saber[0].blade[0].muzzleDir );
+		VectorClear( ent->client->ps.saber[0].blade[0].muzzleDirOld );
 		ent->client->ps.SetSaberLength( 0 );
 		ent->client->ps.saber[0].blade[0].lengthOld = 0;
 		ent->client->ps.saberLockEnemy = ENTITYNUM_NONE;
@@ -558,6 +562,8 @@ void WP_SaberUpdateOldBladeData( gentity_t *ent )
 	{
 		VectorCopy( ent->client->renderInfo.muzzlePoint, ent->client->renderInfo.muzzlePointOld );
 		VectorCopy( ent->client->renderInfo.muzzleDir, ent->client->renderInfo.muzzleDirOld );
+		VectorCopy( ent->client->ps.saber[0].blade[0].muzzlePoint, ent->client->ps.saber[0].blade[0].muzzlePointOld );
+		VectorCopy( ent->client->ps.saber[0].blade[0].muzzleDir, ent->client->ps.saber[0].blade[0].muzzleDirOld );
 		if ( ent->client->ps.saber[0].blade[0].lengthOld <= 0 && ent->client->ps.SaberLength() > 0 )
 		{//just turned on
 			//do sound event

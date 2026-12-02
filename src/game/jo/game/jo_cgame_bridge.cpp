@@ -67,6 +67,81 @@ qboolean G_GetRootSurfNameWithVariant( gentity_t *ent, const char *rootSurfName,
 	return qfalse;
 }
 
+// Defined in ja/game/wp_saber.cpp & bg_pmove.cpp (ARC-03d/f); needed by shared AI_Jedi.cpp.
+void WP_DeactivateSaber( gentity_t *self, qboolean clearLength )
+{
+	if ( !self || !self->client )
+	{
+		return;
+	}
+	if ( self->client->ps.SaberActive() )
+	{
+		self->client->ps.SaberDeactivate();
+		if ( clearLength )
+		{
+			self->client->ps.SetSaberLength( 0 );
+		}
+		int soundOff = self->client->ps.saber[0].soundOff;
+		if ( !soundOff )
+		{
+			soundOff = G_SoundIndex( "sound/weapons/saber/saberoff.wav" );
+		}
+		G_SoundIndexOnEnt( self, CHAN_WEAPON, soundOff );
+	}
+}
+
+void ForceAbsorb( gentity_t *self ) { (void)self; }
+void ForceProtect( gentity_t *self ) { (void)self; }
+void ForceRage( gentity_t *self ) { (void)self; }
+qboolean ForceDrain2( gentity_t *self ) { (void)self; return qfalse; }
+
+qboolean G_CanKickEntity( gentity_t *self, gentity_t *target )
+{
+	(void)self;
+	(void)target;
+	return qfalse;
+}
+
+saberMoveName_t G_PickAutoKick( gentity_t *self, gentity_t *enemy, qboolean storeMove )
+{
+	(void)self;
+	(void)enemy;
+	(void)storeMove;
+	return LS_NONE;
+}
+
+saberMoveName_t G_PickAutoMultiKick( gentity_t *self, qboolean allowSingles, qboolean storeMove )
+{
+	(void)self;
+	(void)allowSingles;
+	(void)storeMove;
+	return LS_NONE;
+}
+
+qboolean PM_DodgeHoldAnim( int anim ) { (void)anim; return qfalse; }
+qboolean PM_InAirKickingAnim( int anim ) { (void)anim; return qfalse; }
+qboolean PM_SaberInKata( saberMoveName_t saberMove ) { (void)saberMove; return qfalse; }
+qboolean PM_StabDownAnim( int anim ) { (void)anim; return qfalse; }
+qboolean PM_SuperBreakLoseAnim( int anim ) { (void)anim; return qfalse; }
+
+qboolean PM_InRollIgnoreTimer( playerState_t *ps )
+{
+	if ( !ps )
+	{
+		return qfalse;
+	}
+	switch ( ps->legsAnim )
+	{
+	case BOTH_ROLL_F:
+	case BOTH_ROLL_B:
+	case BOTH_ROLL_R:
+	case BOTH_ROLL_L:
+		return qtrue;
+	default:
+		return qfalse;
+	}
+}
+
 // ============================================================================
 // Outcast animsounds.cfg loader (TODO(MIG-*/AMG-03): retire once JO anim
 // sound events migrate to the unified DF3 data format).

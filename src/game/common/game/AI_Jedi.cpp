@@ -21,13 +21,12 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "game/b_local.h"
-#include "g_nav.h"
 #include "game/anims.h"
 #include "game/wp_saber.h"
 #include "core/tri_coll_test.h"
-#include "g_navigator.h"
 #include "cgame/cg_local.h"
 #include "game/g_functions.h"
+#include "game/g_game_hooks.h"
 
 //Externs
 extern qboolean G_ValidEnemy( gentity_t *self, gentity_t *enemy );
@@ -84,13 +83,10 @@ extern qboolean PM_PainAnim( int anim );
 extern qboolean G_CanKickEntity( gentity_t *self, gentity_t *target );
 extern saberMoveName_t G_PickAutoKick( gentity_t *self, gentity_t *enemy, qboolean storeMove );
 extern saberMoveName_t G_PickAutoMultiKick( gentity_t *self, qboolean allowSingles, qboolean storeMove );
-extern qboolean NAV_DirSafe( gentity_t *self, vec3_t dir, float dist );
-extern qboolean NAV_MoveDirSafe( gentity_t *self, usercmd_t *cmd, float distScale = 1.0f );
 extern float NPC_EnemyRangeFromBolt( int boltIndex );
 extern qboolean WP_SabersCheckLock2( gentity_t *attacker, gentity_t *defender, sabersLockMode_t lockMode );
 extern void G_Knockdown( gentity_t *self, gentity_t *attacker, const vec3_t pushDir, float strength, qboolean breakSaberLock );
 extern qboolean G_EntIsBreakable( int entityNum, gentity_t *breaker );
-extern qboolean PM_LockedAnim( int anim );
 extern qboolean G_ClearLineOfSight(const vec3_t point1, const vec3_t point2, int ignore, int clipmask);
 
 extern cvar_t	*g_saberRealisticCombat;
@@ -296,9 +292,6 @@ qboolean Jedi_StopKnockdown( gentity_t *self, gentity_t *pusher, const vec3_t pu
 
 	return qtrue;
 }
-extern void Boba_FireDecide( void );
-extern void RT_FireDecide( void );
-extern void Boba_FlyStart( gentity_t *self );
 
 
 
@@ -585,6 +578,10 @@ void Jedi_Cloak( gentity_t *self )
 {
 	if ( self && self->client )
 	{
+		if ( !TIMER_Done( self, "nocloak" ) )
+		{//DEMP2 alt-fire or script prevents recloaking
+			return;
+		}
 		if ( !self->client->ps.powerups[PW_CLOAKED] )
 		{//cloak
 			self->client->ps.powerups[PW_CLOAKED] = Q3_INFINITE;
@@ -1156,6 +1153,16 @@ static void Jedi_AdjustSaberAnimLevel( gentity_t *self, int newLevel )
 	{
 		return;
 	}
+	if ( self->client->NPC_class == CLASS_DESANN && self->client->ps.saber[0].stylesLearned == 0 )
+	{
+		self->client->ps.saberAnimLevel = SS_DESANN;
+		return;
+	}
+	if ( self->client->NPC_class == CLASS_TAVION && self->client->ps.saber[0].stylesLearned == 0 )
+	{
+		self->client->ps.saberAnimLevel = SS_TAVION;
+		return;
+	}
 	//FIXME: each NPC shold have a unique pattern of behavior for the order in which they
 	if ( self->client->playerTeam == TEAM_ENEMY )
 	{
@@ -1255,6 +1262,10 @@ static void Jedi_CheckDecreaseSaberAnimLevel( void )
 
 static qboolean Jedi_DecideKick( void )
 {
+	if ( !Game_AllowJediKataAndKick() )
+	{
+		return qfalse;
+	}
 	if ( PM_InKnockDown( &NPC->client->ps ) )
 	{
 		return qfalse;
@@ -1812,18 +1823,18 @@ static void Jedi_CombatDistance( int enemy_dist )
 				{
 					chanceScale = 4;
 				}
+				else if ( NPC->client->NPC_class == CLASS_DESANN
+					|| !Q_stricmp("Yoda",NPC->NPC_type) )
+					//|| (NPC->client->NPC_class == CLASS_CULTIST && NPC->client->ps.weapon == WP_NONE) )//force-only cultists use force a lot
+				{
+					chanceScale = 1;
+				}
 				else if ( NPC->enemy
 					&& NPC->enemy->s.number < MAX_CLIENTS
 					&& ((NPCInfo->aiFlags&NPCAI_BOSS_CHARACTER)
 						|| NPC->client->NPC_class==CLASS_SHADOWTROOPER) )
 				{//hmm, bosses do this less against player
 					chanceScale = 8 - g_spskill->integer*2;
-				}
-				else if ( NPC->client->NPC_class == CLASS_DESANN
-					|| !Q_stricmp("Yoda",NPC->NPC_type) )
-					//|| (NPC->client->NPC_class == CLASS_CULTIST && NPC->client->ps.weapon == WP_NONE) )//force-only cultists use force a lot
-				{
-					chanceScale = 1;
 				}
 				else if ( NPCInfo->rank == RANK_ENSIGN )
 				{
@@ -2906,7 +2917,7 @@ void Jedi_CheckJumpEvasionSafety( gentity_t *self, usercmd_t *cmd, evasionType_t
 			|| NPC->client->ps.forceJumpCharge
 			|| cmd->upmove > 0 )
 		{//going to jump
-			if ( !NAV_MoveDirSafe( NPC, cmd, NPC->client->ps.speed*10.0f ) )
+			if ( !Game_NavMoveDirSafe( NPC, cmd, NPC->client->ps.speed*10.0f ) )
 			{//we can't jump in the dir we're pushing in
 				//cancel the evasion
 				NPC->client->ps.velocity[2] = NPC->client->ps.forceJumpCharge = 0;
@@ -2920,7 +2931,7 @@ void Jedi_CheckJumpEvasionSafety( gentity_t *self, usercmd_t *cmd, evasionType_t
 			{//sliding
 				vec3_t jumpDir;
 				float jumpDist = VectorNormalize2( NPC->client->ps.velocity, jumpDir );
-				if ( !NAV_DirSafe( NPC, jumpDir, jumpDist ) )
+				if ( !Game_NavDirSafe( NPC, jumpDir, jumpDist ) )
 				{//this jump combined with our momentum would send us into a do not enter brush, so cancel it
 					//cancel the evasion
 					NPC->client->ps.velocity[2] = NPC->client->ps.forceJumpCharge = 0;
@@ -2966,7 +2977,7 @@ evasionType_t Jedi_SaberBlockGo( gentity_t *self, usercmd_t *cmd, vec3_t pHitloc
 		return EVASION_NONE;
 	}
 
-	if ( PM_LockedAnim( self->client->ps.torsoAnim )
+	if ( Game_IsLockedAnim( self->client->ps.torsoAnim )
 		&& self->client->ps.torsoAnimTimer )
 	{//Never interrupt these...
 		return EVASION_NONE;
@@ -5293,14 +5304,14 @@ static qboolean Jedi_AttackDecide( int enemy_dist )
 	if ( NPC->client->ps.saberEventFlags&SEF_LOCK_WON )
 	{//we won a saber lock, press the advantage with an attack!
 		int	chance = 0;
-		if ( (NPCInfo->aiFlags&NPCAI_BOSS_CHARACTER) )
-		{//desann and luke
-			chance = 20;
-		}
-		else if ( NPC->client->NPC_class == CLASS_TAVION
+		if ( (NPC->client->NPC_class == CLASS_TAVION && !(NPC->client->ps.stats[STAT_WEAPONS]&(1<<WP_SCEPTER)))
 			|| NPC->client->NPC_class == CLASS_ALORA )
-		{//tavion
+		{//tavion and alora
 			chance = 10;
+		}
+		else if ( (NPCInfo->aiFlags&NPCAI_BOSS_CHARACTER) )
+		{//desann, luke, and tavion scepter
+			chance = 20;
 		}
 		else if ( NPC->client->NPC_class == CLASS_SHADOWTROOPER )
 		{//shadowtrooper
@@ -5684,7 +5695,6 @@ jump_unsafe:
 	ucmd.upmove = 0;
 }
 
-extern void RT_JetPackEffect( int duration );
 void RT_CheckJump( void )
 {
 	int jumpEntNum = ENTITYNUM_NONE;
@@ -5777,7 +5787,7 @@ void RT_CheckJump( void )
 		{
 			if ( NPC_TryJump( jumpPos ) )	// Rocket Trooper
 			{//just do the jetpack effect for a litte bit
-				RT_JetPackEffect( Q_irand( 800, 1500) );
+				Game_RTJetPackEffect( Q_irand( 800, 1500) );
 				return;
 			}
 		}
@@ -5788,11 +5798,11 @@ void RT_CheckJump( void )
 		}
 		else
 		{//FIXME: try to find a waypoint that can see enemy, jump from there
-			if ( STEER::HasBeenBlockedFor(NPC, 2000) )
+			if ( Game_NavHasBeenBlockedFor( NPC, 2000 ) )
 			{//try to jump to the blockedTargetPosition
 				if ( NPC_TryJump(NPCInfo->blockedTargetPosition) )	// Rocket Trooper
 				{//just do the jetpack effect for a litte bit
-					RT_JetPackEffect( Q_irand( 800, 1500) );
+					Game_RTJetPackEffect( Q_irand( 800, 1500) );
 				}
 			}
 		}
@@ -5858,12 +5868,12 @@ static void Jedi_Combat( void )
 					//gi.Printf( "Considering Jump\n" );
 					if (NPC->client && NPC->client->NPC_class==CLASS_BOBAFETT)
 					{
-						Boba_FireDecide();
+						Game_BobaFireDecide();
 					}
-				/*	else if ( NPC_TryJump( NPC->enemy ) )	// Jedi, can see enemy, but can't get to him
-					{//FIXME: what about jumping to his enemyLastSeenLocation?
+					else if ( Game_NavJediTryJumpToEnemy() )
+					{
 						return;
-					}*/
+					}
 				}
 
 				//Check for evasion
@@ -5884,7 +5894,7 @@ static void Jedi_Combat( void )
 					}
 					if (NPC->client && NPC->client->NPC_class==CLASS_BOBAFETT)
 					{
-						Boba_FireDecide();
+						Game_BobaFireDecide();
 					}
 
 					return;
@@ -5897,18 +5907,10 @@ static void Jedi_Combat( void )
 				}
 		*/		else
 				{//FIXME: try to find a waypoint that can see enemy, jump from there
-				/*	if ( STEER::HasBeenBlockedFor(NPC, 3000) )
-					{//try to jump to the blockedDest
-						if (NPCInfo->blockedTargetEntity)
-						{
-							NPC_TryJump(NPCInfo->blockedTargetEntity);	// commented Out
-						}
-						else
-						{
-							NPC_TryJump(NPCInfo->blockedTargetPosition);// commented Out
-						}
-					}*/
-
+					if ( Game_NavJediTryJumpBlocked() )
+					{
+						return;
+					}
 				}
 			}
 		}
@@ -5982,11 +5984,11 @@ static void Jedi_Combat( void )
 		}
 		if ( NPC->client->NPC_class == CLASS_BOBAFETT )
 		{
-			Boba_FireDecide();
+			Game_BobaFireDecide();
 		}
 		else if ( NPC->client->NPC_class == CLASS_ROCKETTROOPER )
 		{
-			RT_FireDecide();
+			Game_RTFireDecide();
 		}
 	}
 
@@ -6469,8 +6471,6 @@ qboolean Jedi_CanPullBackSaber( gentity_t *self )
 NPC_BSJedi_FollowLeader
 -------------------------
 */
-extern qboolean NAV_CheckAhead( gentity_t *self, vec3_t end, trace_t &trace, int clipmask );
-
 void NPC_BSJedi_FollowLeader( void )
 {
 	NPC->client->ps.saberBlocked = BLOCKED_NONE;
@@ -6511,6 +6511,11 @@ void NPC_BSJedi_FollowLeader( void )
 		}
 	}
 
+	if ( Game_NavJediFollowLeaderJump() )
+	{
+		return;
+	}
+
 	//try normal movement
 	NPC_BSFollowLeader();
 
@@ -6536,6 +6541,10 @@ void NPC_BSJedi_FollowLeader( void )
 
 qboolean Jedi_CheckKataAttack( void )
 {
+	if ( !Game_AllowJediKataAndKick() )
+	{
+		return qfalse;
+	}
 	if ( NPCInfo->rank >= RANK_LT_COMM )
 	{//only top-level guys and bosses do this
 		if ( (ucmd.buttons&BUTTON_ATTACK) )
@@ -7200,10 +7209,7 @@ void Kothos_PowerRosh( void )
 
 qboolean Kothos_Retreat( void )
 {
-	STEER::Activate( NPC );
-	STEER::Evade( NPC, NPC->enemy );
-	STEER::AvoidCollisions( NPC, NPC->client->leader );
-	STEER::DeActivate( NPC, &ucmd );
+	Game_NavSteerEvadeWithLeader( NPC, NPC->enemy, NPC->client->leader, &ucmd );
 	if ( (NPCInfo->aiFlags&NPCAI_BLOCKED) )
 	{
 		if ( level.time - NPCInfo->blockedDebounceTime > 1000 )
@@ -7539,9 +7545,7 @@ qboolean Jedi_InSpecialMove( void )
 					{
 						NPC->flags &= ~FL_LOCK_PLAYER_WEAPONS;
 					}
-					STEER::Activate( NPC );
-					STEER::Stop( NPC );
-					STEER::DeActivate( NPC, &ucmd );
+					Game_NavSteerStop( NPC, &ucmd );
 					NPC_FaceEnemy( qtrue );
 					//NPC_UpdateAngles( qtrue, qtrue );
 					return qtrue;

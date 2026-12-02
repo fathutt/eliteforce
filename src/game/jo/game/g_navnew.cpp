@@ -1387,3 +1387,55 @@ qboolean JO_NavBSFlee( void )
 	NPC_CheckGetNewWeapon();
 	return qfalse;
 }
+
+qboolean JO_NavJediTryJumpToEnemy( void )
+{
+	return NPC_TryJump( NPC->enemy );
+}
+
+qboolean JO_NavJediTryJumpBlocked( void )
+{
+	if ( NPCInfo->aiFlags & NPCAI_BLOCKED )
+	{
+		if ( NPC_TryJump( NPCInfo->blockedDest ) )
+		{
+			return qtrue;
+		}
+	}
+	return qfalse;
+}
+
+qboolean JO_NavJediFollowLeaderJump( void )
+{
+	if ( !NPCInfo->goalEntity )
+	{
+		return qfalse;
+	}
+	if ( NPC_Jumping() )
+	{
+		return qtrue;
+	}
+	trace_t trace;
+	if ( !NAV_CheckAhead( NPC, NPCInfo->goalEntity->currentOrigin, trace, ( NPC->clipmask & ~CONTENTS_BODY ) | CONTENTS_BOTCLIP ) )
+	{
+		if ( NPC_ClearLOS( NPCInfo->goalEntity ) && NPC_FaceEntity( NPCInfo->goalEntity, qtrue ) )
+		{
+			if ( NPC_TryJump( NPCInfo->goalEntity ) )
+			{
+				return qtrue;
+			}
+		}
+	}
+	if ( NPCInfo->aiFlags & NPCAI_BLOCKED )
+	{
+		if ( fabs( NPCInfo->blockedDest[2] - NPC->currentOrigin[2] ) > 64.0f )
+		{
+			TIMER_Set( NPC, "jumpChaseDebounce", -1 );
+			if ( NPC_TryJump( NPCInfo->blockedDest ) )
+			{
+				return qtrue;
+			}
+		}
+	}
+	return qfalse;
+}

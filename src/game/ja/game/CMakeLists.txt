@@ -57,7 +57,6 @@ set(JAGameGameFiles
 	"${JADir}/game/AI_BobaFett.cpp"
 	"${JADir}/game/AI_Civilian.cpp"
 	"${JADir}/game/AI_HazardTrooper.cpp"
-	"${JADir}/game/AI_Jedi.cpp"
 	"${JADir}/game/ai_pilot.cpp"
 	"${JADir}/game/AI_Rancor.cpp"
 	"${JADir}/game/AI_RocketTrooper.cpp"

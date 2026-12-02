@@ -40,6 +40,7 @@ src/game/common/game/AI_ImperialProbe.cpp
 src/game/common/game/AI_Grenadier.cpp
 src/game/common/game/AI_Howler.cpp
 src/game/common/game/AI_Interrogator.cpp
+src/game/common/game/AI_Jedi.cpp
 src/game/common/game/AI_Mark1.cpp
 src/game/common/game/AI_Mark2.cpp
 src/game/common/game/AI_MineMonster.cpp
@@ -75,7 +76,6 @@ src/game/ja/game/AI_AssassinDroid.cpp
 src/game/ja/game/AI_BobaFett.cpp
 src/game/ja/game/AI_Civilian.cpp
 src/game/ja/game/AI_HazardTrooper.cpp
-src/game/ja/game/AI_Jedi.cpp
 src/game/ja/game/AI_Rancor.cpp
 src/game/ja/game/AI_RocketTrooper.cpp
 src/game/ja/game/AI_SaberDroid.cpp
@@ -94,7 +94,6 @@ src/game/ja/icarus/IcarusImplementation.cpp
 src/game/ja/icarus/IcarusImplementation.h
 src/game/ja/icarus/StdAfx.h
 src/game/jo/game/AI_GalakMech.cpp
-src/game/jo/game/AI_Jedi.cpp
 src/game/jo/game/Q3_Interface.cpp
 src/game/jo/game/Q3_Interface.h
 src/game/jo/game/Q3_Registers.cpp
