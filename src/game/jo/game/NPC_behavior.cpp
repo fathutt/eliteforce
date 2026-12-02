@@ -39,6 +39,7 @@ static vec3_t NPCDEBUG_BLUE = {0.0, 0.0, 1.0};
 extern void CG_Cube( vec3_t mins, vec3_t maxs, vec3_t color, float alpha );
 extern void NPC_CheckGetNewWeapon( void );
 extern qboolean PM_InKnockDown( playerState_t *ps );
+extern qboolean ValidEnemy( gentity_t *ent );
 extern void NPC_AimAdjust( int change );
 /*
  void NPC_BSAdvanceFight (void)
@@ -1326,6 +1327,7 @@ void NPC_BSFaceLeader (void)
 NPC_BSFlee
 -------------------------
 */
+extern qboolean ValidEnemy( gentity_t *ent );
 extern void G_AddVoiceEvent( gentity_t *self, int event, int speakDebounceTime );
 extern void WP_DropWeapon( gentity_t *dropper, vec3_t velocity );
 extern void ChangeWeapon( gentity_t *ent, int newWeapon );
@@ -1456,7 +1458,7 @@ qboolean NPC_CheckSurrender( void )
 	return qfalse;
 }
 
-void NPC_BSFlee( void )
+qboolean NPC_BSFlee( void )
 {//FIXME: keep checking for danger
 	if ( TIMER_Done( NPC, "flee" ) && NPCInfo->tempBehavior == BS_FLEE )
 	{
@@ -1468,7 +1470,7 @@ void NPC_BSFlee( void )
 	}
 	if ( NPC_CheckSurrender() )
 	{
-		return;
+		return qtrue;
 	}
 	gentity_t *goal = NPCInfo->goalEntity;
 	if ( !goal )
@@ -1530,7 +1532,7 @@ void NPC_BSFlee( void )
 		{//No weapon and no escape route... Just cower?  Need anim.
 			NPC_Surrender();
 			NPC_UpdateAngles( qtrue, qtrue );
-			return;
+			return qfalse;
 		}
 		//If our move failed, then just run straight away from our goal
 		//FIXME: We really shouldn't do this.
@@ -1566,6 +1568,7 @@ void NPC_BSFlee( void )
 	NPC_UpdateAngles( qtrue, qtrue );
 
 	NPC_CheckGetNewWeapon();
+	return qfalse;
 }
 
 void NPC_StartFlee( gentity_t *enemy, vec3_t dangerPoint, int dangerLevel, int fleeTimeMin, int fleeTimeMax )

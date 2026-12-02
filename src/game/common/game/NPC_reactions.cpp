@@ -22,17 +22,15 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 //NPC_reactions.cpp
 
-#include "g_headers.h"
-
-
-#include "b_local.h"
+#include "game/b_local.h"
 #include "game/anims.h"
 #include "game/g_functions.h"
+#include "game/g_game_hooks.h"
 #include "game/wp_saber.h"
+#include "game/g_vehicles.h"
 
 extern qboolean G_CheckForStrongAttackMomentum( gentity_t *self );
 extern void G_AddVoiceEvent( gentity_t *self, int event, int speakDebounceTime );
-extern void G_SoundOnEnt( gentity_t *ent, soundChannel_t channel, const char *soundPath );
 extern int PM_AnimLength( int index, animNumber_t anim );
 extern void cgi_S_StartSound( const vec3_t origin, int entityNum, int entchannel, sfxHandle_t sfx );
 extern qboolean Q3_TaskIDPending( gentity_t *ent, taskID_t taskType );
@@ -41,6 +39,7 @@ extern qboolean NPC_CheckLookTarget( gentity_t *self );
 extern void NPC_SetLookTarget( gentity_t *self, int entNum, int clearTime );
 extern qboolean Jedi_WaitingAmbush( gentity_t *self );
 extern void Jedi_Ambush( gentity_t *self );
+extern qboolean G_EntIsBreakable( int entityNum, gentity_t *breaker );
 
 extern qboolean PM_SaberInSpecialAttack( int anim );
 extern qboolean PM_SpinningSaberAnim( int anim );
@@ -231,6 +230,10 @@ void NPC_ChoosePainAnimation( gentity_t *self, gentity_t *other, const vec3_t po
 	{//don't interrupt thermal throwing anim
 		return;
 	}
+	else if (self->client->ps.powerups[PW_GALAK_SHIELD])
+	{
+		return;
+	}
 	else if ( self->client->NPC_class == CLASS_GALAKMECH )
 	{
 		if ( hitLoc == HL_GENERIC1 )
@@ -260,7 +263,19 @@ void NPC_ChoosePainAnimation( gentity_t *self, gentity_t *other, const vec3_t po
 	{
 		if ( other && (other->s.weapon == WP_SABER || mod == MOD_ELECTROCUTE || mod == MOD_CRUSH/*FIXME:MOD_FORCE_GRIP*/) )
 		{
-			pain_chance = 1.0f;//always take pain from saber
+			if ( self->client->ps.weapon == WP_SABER
+				&& other->s.number < MAX_CLIENTS )
+			{//hmm, shouldn't *always* react to damage from player if I have a saber
+				pain_chance = 1.05f - ((int)(self->NPC->rank)/(float)RANK_CAPTAIN);
+			}
+			else
+			{
+				pain_chance = 1.0f;//always take pain from saber
+			}
+		}
+		else if ( mod == MOD_GAS )
+		{
+			pain_chance = 1.0f;
 		}
 		else if ( mod == MOD_MELEE )
 		{//higher in rank (skill) we are, less likely we are to be fazed by a punch
@@ -284,8 +299,25 @@ void NPC_ChoosePainAnimation( gentity_t *self, gentity_t *other, const vec3_t po
 	if ( Q_flrand(0.0f, 1.0f) < pain_chance )
 	{
 		//Pick and play our animation
-		if ( !(self->client->ps.eFlags&EF_FORCE_GRIPPED) )
-		{//not being force-gripped
+		if ( (self->client->ps.eFlags&EF_FORCE_GRIPPED) )
+		{
+			G_AddVoiceEvent( self, Q_irand(EV_CHOKE1, EV_CHOKE3), 0 );
+		}
+		else if ( mod == MOD_GAS )
+		{
+			//SIGH... because our choke sounds are inappropriately long, I have to debounce them in code!
+			if ( TIMER_Done( self, "gasChokeSound" ) )
+			{
+				TIMER_Set( self, "gasChokeSound", Q_irand( 1000, 2000 ) );
+				G_AddVoiceEvent( self, Q_irand(EV_CHOKE1, EV_CHOKE3), 0 );
+			}
+		}
+		else if ( (self->client->ps.eFlags&EF_FORCE_DRAINED) )
+		{
+			NPC_SetPainEvent( self );
+		}
+		else
+		{//not being force-gripped or force-drained
 			if ( G_CheckForStrongAttackMomentum( self )
 				|| PM_SpinningAnim( self->client->ps.legsAnim )
 				|| PM_SaberInSpecialAttack( self->client->ps.torsoAnim )
@@ -319,13 +351,14 @@ void NPC_ChoosePainAnimation( gentity_t *self, gentity_t *other, const vec3_t po
 				{
 					pain_anim = PM_PickAnim( self, BOTH_PAIN1, BOTH_PAIN19 );
 				}
-				self->client->ps.saberAnimLevel = FORCE_LEVEL_1;//next attack must be a quick attack
+				self->client->ps.saberAnimLevel = SS_FAST;//next attack must be a quick attack
 				self->client->ps.saberMove = LS_READY;//don't finish whatever saber move you may have been in
 				int parts = SETANIM_BOTH;
 				if ( PM_CrouchAnim( self->client->ps.legsAnim ) || PM_InCartwheel( self->client->ps.legsAnim ) )
 				{
 					parts = SETANIM_LEGS;
 				}
+				self->NPC->aiFlags &= ~NPCAI_KNEEL;
 				NPC_SetAnim( self, parts, pain_anim, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
 			}
 			if ( voiceEvent != -1 )
@@ -337,10 +370,6 @@ void NPC_ChoosePainAnimation( gentity_t *self, gentity_t *other, const vec3_t po
 				NPC_SetPainEvent( self );
 			}
 		}
-		else
-		{
-			G_AddVoiceEvent( self, Q_irand(EV_CHOKE1, EV_CHOKE3), 0 );
-		}
 
 		//Setup the timing for it
 		if ( mod == MOD_ELECTROCUTE )
@@ -350,6 +379,25 @@ void NPC_ChoosePainAnimation( gentity_t *self, gentity_t *other, const vec3_t po
 		self->painDebounceTime = level.time + PM_AnimLength( self->client->clientInfo.animFileIndex, (animNumber_t) pain_anim );
 		self->client->fireDelay = 0;
 	}
+}
+extern qboolean G_ValidEnemy( gentity_t *self, gentity_t *enemy );
+
+gentity_t *G_CheckControlledTurretEnemy(gentity_t *self, gentity_t *enemy, qboolean validate )
+{
+	if ( enemy->e_UseFunc == useF_emplaced_gun_use
+		|| enemy->e_UseFunc == useF_eweb_use )
+	{
+		if ( enemy->activator
+			&& enemy->activator->client )
+		{//return the controller of the eweb/emplaced gun
+			if (validate==qfalse || !self->client || G_ValidEnemy(self, enemy))
+			{
+				return enemy->activator;
+			}
+		}
+		return NULL;
+	}
+	return enemy;
 }
 
 /*
@@ -374,6 +422,12 @@ void NPC_Pain( gentity_t *self, gentity_t *inflictor, gentity_t *other, const ve
 
 	if ( other == self )
 		return;
+
+	other = G_CheckControlledTurretEnemy(self, other, qfalse);
+	if (!other)
+	{
+		return;
+	}
 
 	//MCG: Ignore damage from your own team for now
 	if ( other->client )
@@ -425,16 +479,17 @@ void NPC_Pain( gentity_t *self, gentity_t *inflictor, gentity_t *other, const ve
 			}
 			else if ( self->NPC && !other->s.number )//should be assumed, but...
 			{//dammit, stop that!
-				if ( self->NPC->charmedTime )
+				// Owner decision 2026-12-02 (#2): two-stage friendly fire.
+				// Stage 1 (2 hits): only this ally turns hostile on the player.
+				// Stage 2 (sustained fire after turning): the whole team aggros.
+				if ( self->NPC->charmedTime > level.time )
 				{//mindtricked
 					return;
 				}
-				else if ( self->NPC->ffireCount < 3+((2-g_spskill->integer)*2) )
-				{//not mad enough yet
-					//Com_Printf( "chck: %d < %d\n", self->NPC->ffireCount, 3+((2-g_spskill->integer)*2) );
+				else if ( self->NPC->ffireCount < 2 )
+				{//first accidental hit: warn only
 					if ( damage != -1 )
 					{//-1 == don't play pain anim
-						//Set our proper pain animation
 						if ( Q_irand( 0, 1 ) )
 						{
 							NPC_ChoosePainAnimation( self, other, point, damage, mod, hitLoc, EV_FFWARN );
@@ -451,22 +506,37 @@ void NPC_Pain( gentity_t *self, gentity_t *inflictor, gentity_t *other, const ve
 					return;
 				}
 				else
-				{//okay, we're going to turn on our ally, we need to set and lock our enemy and put ourselves in a bstate that lets us attack him (and clear any flags that would stop us)
+				{//Stage 1: this ally alone turns on the player
 					self->NPC->blockedSpeechDebounceTime = 0;
 					voiceEvent = EV_FFTURN;
 					self->NPC->behaviorState = self->NPC->tempBehavior = self->NPC->defaultBehavior = BS_DEFAULT;
 					other->flags &= ~FL_NOTARGET;
 					self->svFlags &= ~(SVF_IGNORE_ENEMIES|SVF_ICARUS_FREEZE|SVF_NO_COMBAT_SOUNDS);
+					self->client->enemyTeam = TEAM_PLAYER;
 					G_SetEnemy( self, other );
 					self->svFlags |= SVF_LOCKEDENEMY;
 					self->NPC->scriptFlags &= ~(SCF_DONT_FIRE|SCF_CROUCHED|SCF_WALKING|SCF_NO_COMBAT_TALK|SCF_FORCED_MARCH);
 					self->NPC->scriptFlags |= (SCF_CHASE_ENEMIES|SCF_NO_MIND_TRICK);
-					//NOTE: we also stop ICARUS altogether
-					stop_icarus = qtrue;
-					if ( !killPlayerTimer )
-					{
-						killPlayerTimer = level.time + 10000;
-					}
+				}
+			}
+		}
+		else if ( other == self->enemy && self->NPC && !other->s.number
+			&& self->client->playerTeam == TEAM_PLAYER
+			&& other->client->playerTeam == TEAM_PLAYER )
+		{//Stage 2: player keeps shooting an already-angered ally -> aggro entire team
+			if ( self->NPC->ffireDebounce < level.time )
+			{
+				self->NPC->ffireCount++;
+				self->NPC->ffireDebounce = level.time + 500;
+			}
+			if ( self->NPC->ffireCount >= 4 + ((2 - g_spskill->integer) * 2) )
+			{
+				other->client->enemyTeam = TEAM_FREE;
+				other->client->playerTeam = TEAM_FREE;
+				stop_icarus = qtrue;
+				if ( !killPlayerTimer )
+				{
+					killPlayerTimer = level.time + 10000;
 				}
 			}
 		}
@@ -479,6 +549,10 @@ void NPC_Pain( gentity_t *self, gentity_t *inflictor, gentity_t *other, const ve
 	if ( NPCInfo->ignorePain == qfalse )
 	{
 		NPCInfo->confusionTime = 0;//clear any charm or confusion, regardless
+		if ( NPC->ghoul2.size() && NPC->headBolt != -1 )
+		{
+			G_StopEffect("force/confusion", NPC->playerModel, NPC->headBolt, NPC->s.number );
+		}
 		if ( damage != -1 )
 		{//-1 == don't play pain anim
 			//Set our proper pain animation
@@ -487,6 +561,7 @@ void NPC_Pain( gentity_t *self, gentity_t *inflictor, gentity_t *other, const ve
 		//Check to take a new enemy
 		if ( NPC->enemy != other && NPC != other )
 		{//not already mad at them
+			//if it's an eweb or emplaced gun, get mad at the owner, not the gun
 			NPC_CheckAttacker( other, mod );
 		}
 	}
@@ -509,6 +584,12 @@ void NPC_Pain( gentity_t *self, gentity_t *inflictor, gentity_t *other, const ve
 	{
 		G_UseTargets2(self, other, self->paintarget);
 	}
+
+	if (self->client && self->client->NPC_class==CLASS_BOBAFETT)
+	{
+		Game_BobaPain( self, inflictor, damage, mod );
+	}
+
 
 	RestoreNPCGlobals();
 }
@@ -562,9 +643,8 @@ void NPC_Touch(gentity_t *self, gentity_t *other, trace_t *trace)
 			{//remove my key
 				gi.G2API_SetSurfaceOnOff( &self->ghoul2[self->playerModel], "l_arm_key", 0x00000002 );
 				self->message = NULL;
-				//FIXME: temp pickup sound
+				self->client->ps.eFlags &= ~EF_FORCE_VISIBLE;	//remove sight flag
 				G_Sound( player, G_SoundIndex( "sound/weapons/key_pkup.wav" ) );
-				//FIXME: need some event to pass to cgame for sound/graphic/message?
 			}
 			gi.SendServerCommand( 0, text );
 		}
@@ -623,6 +703,17 @@ void NPC_Touch(gentity_t *self, gentity_t *other, trace_t *trace)
 		if ( other == NPCInfo->goalEntity )
 		{
 			NPCInfo->aiFlags |= NPCAI_TOUCHED_GOAL;
+		}
+	}
+
+	if ( NPC->client->NPC_class == CLASS_RANCOR )
+	{//rancor
+		if ( NPCInfo->blockedEntity != other && TIMER_Done(NPC, "blockedEntityIgnore"))
+		{//blocked
+			//if ( G_EntIsBreakable( other->s.number, NPC ) )
+			{//bumped into another breakable, so take that one instead?
+				NPCInfo->blockedEntity = other;//???
+			}
 		}
 	}
 
@@ -755,8 +846,10 @@ void NPC_Respond( gentity_t *self, int userNum )
 		}
 		break;
 	case CLASS_JEDI:
+	case CLASS_KYLE:
 		if ( !self->enemy )
 		{
+			/*
 			if ( !(self->svFlags&SVF_IGNORE_ENEMIES)
 				&& (self->NPC->scriptFlags&SCF_LOOK_FOR_ENEMIES)
 				&& self->client->enemyTeam == TEAM_ENEMY )
@@ -764,8 +857,9 @@ void NPC_Respond( gentity_t *self, int userNum )
 				event = Q_irand( EV_ANGER1, EV_ANGER3 );
 			}
 			else
+			*/
 			{
-				event = Q_irand( EV_TAUNT1, EV_TAUNT2 );
+				event = Q_irand( EV_CONFUSE1, EV_CONFUSE3 );
 			}
 		}
 		break;
@@ -893,6 +987,13 @@ void NPC_Respond( gentity_t *self, int userNum )
 	case CLASS_GONK:				// droid
 		G_Sound(self, G_SoundIndex(va("sound/chars/gonk/misc/gonktalk%d.wav",Q_irand(1, 2))));
 		break;
+	case CLASS_JAWA:
+		G_SoundOnEnt(self, CHAN_VOICE, va("sound/chars/jawa/misc/chatter%d.wav",Q_irand(1, 6)) );
+		if ( self->NPC )
+		{
+			self->NPC->blockedSpeechDebounceTime = level.time + 2000;
+		}
+		break;
 	default:
 		break;
 	}
@@ -900,7 +1001,7 @@ void NPC_Respond( gentity_t *self, int userNum )
 	if ( event != -1 )
 	{
 		//hack here because we reuse some "combat" and "extra" sounds
-		qboolean addFlag = (qboolean)(self->NPC->scriptFlags & SCF_NO_COMBAT_TALK);
+		qboolean addFlag = (qboolean)((self->NPC->scriptFlags&SCF_NO_COMBAT_TALK) != 0);
 		self->NPC->scriptFlags &= ~SCF_NO_COMBAT_TALK;
 
 		G_AddVoiceEvent( self, event, 3000 );
@@ -985,7 +1086,7 @@ void NPC_Use( gentity_t *self, gentity_t *other, gentity_t *activator )
 
 	if(self->client && self->NPC)
 	{
-		// If this is a vehicle, let the other guy board it.
+		// If this is a vehicle, let the other guy board it. Added 12/14/02 by AReis.
 		if ( self->client->NPC_class == CLASS_VEHICLE )
 		{
 			Vehicle_t *pVeh = self->m_pVehicle;
@@ -1039,6 +1140,7 @@ void NPC_Use( gentity_t *self, gentity_t *other, gentity_t *activator )
 		}
 */
 //		else if ( self->behaviorSet[BSET_USE] )
+
 		if ( self->behaviorSet[BSET_USE] )
 		{
 			NPC_UseResponse( self, other, qtrue );
@@ -1047,7 +1149,11 @@ void NPC_Use( gentity_t *self, gentity_t *other, gentity_t *activator )
 //		{//Heal me NOW, dammit!
 //			NPC_TakePatient( activator );
 //		}
-		else if ( !self->enemy && activator->s.number == 0 && !G_IsTalking( self ) && !(self->NPC->scriptFlags&SCF_NO_RESPONSE) )
+		else if ( !self->enemy
+			//&& self->client->NPC_class == CLASS_VEHICLE
+			&& activator->s.number == 0
+			&& !G_IsTalking( self )
+			&& !(self->NPC->scriptFlags&SCF_NO_RESPONSE) )
 		{//I don't have an enemy and I'm not talking and I was used by the player
 			NPC_UseResponse( self, other, qfalse );
 		}

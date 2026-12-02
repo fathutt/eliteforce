@@ -358,7 +358,6 @@ typedef struct navInfo_s
 	int			flags;
 } navInfo_t;
 
-
-
+#include "game/g_nav.h"
 
 #endif

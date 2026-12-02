@@ -14,16 +14,11 @@ This file is part of DF3 (GPLv2-only).
 
 // Per-game Force power tables and anim-file-set bridge for Jedi Outcast (ARC-03).
 
-extern qboolean G_ParseAnimFileSet( const char *filename, const char *animCFG, int *animFileIndex );
+extern int G_ParseAnimFileSet( const char *skeletonName, const char *modelName = 0 );
 
 static inline int CG_ParseAnimFileSet( const char *legsModelName )
 {
-	int animFileIndex = -1;
-	if ( !G_ParseAnimFileSet( legsModelName, legsModelName, &animFileIndex ) )
-	{
-		return -1;
-	}
-	return animFileIndex;
+	return G_ParseAnimFileSet( legsModelName, legsModelName );
 }
 
 const char		*force_icon_files[NUM_FORCE_POWERS] =

@@ -24,7 +24,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // g_combat.c
 
 #include "game/g_local.h"
-#include "b_local.h"
+#include "game/b_local.h"
 #include "game/g_functions.h"
 #include "game/anims.h"
 #include "objectives.h"

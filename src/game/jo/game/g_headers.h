@@ -40,7 +40,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 //	#include "../game/IGInterface.h"
 //#endif
 
-#include "../game/b_local.h"
+#include "game/b_local.h"
 #include "game/g_functions.h"
 #include "../game/g_nav.h"
 #include "../game/g_navigator.h"

@@ -34,7 +34,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "Q3_Interface.h"
 #include "Q3_Registers.h"
 #include "game/anims.h"
-#include "b_local.h"
+#include "game/b_local.h"
 #include "game/events.h"
 #include "../../../core/force_floor.h"
 #include "g_nav.h"
@@ -4070,6 +4070,8 @@ static void Q3_SetForcePowerLevel ( int entID, int forcePower, int forceLevel )
 		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetForcePowerLevel: ent %s is not a player or NPC\n", self->targetname );
 		return;
 	}
+
+extern cvar_t *g_forceManual;
 
 	// THE SCRIPT'S NUMBER AS A FLOOR, under g_forceManual and for the player
 	// only. The rule itself is in src/core/force_floor.h, where a test

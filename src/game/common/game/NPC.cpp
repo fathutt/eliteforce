@@ -24,11 +24,12 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // NPC.cpp - generic functions
 //
 
-#include "b_local.h"
+#include "game/b_local.h"
 #include "game/anims.h"
 #include "game/g_functions.h"
+#include "game/g_game_hooks.h"
 #include "game/say.h"
-#include "Q3_Interface.h"
+#include "game/Q3_Interface.h"
 #include "game/g_vehicles.h"
 
 extern vec3_t playerMins;
@@ -48,14 +49,6 @@ extern void Mark1_dying( gentity_t *self );
 extern void NPC_BSCinematic( void );
 extern int GetTime ( int lastTime );
 extern void G_CheckCharmed( gentity_t *self );
-extern qboolean Boba_Flying( gentity_t *self );
-extern qboolean RT_Flying( gentity_t *self );
-extern qboolean Jedi_CultistDestroyer( gentity_t *self );
-extern void Boba_Update();
-extern bool Boba_Flee();
-extern bool Boba_Tactics();
-extern void BubbleShield_Update();
-extern qboolean PM_LockedAnim( int anim );
 
 extern cvar_t	*g_dismemberment;
 extern cvar_t	*g_saberRealisticCombat;
@@ -92,6 +85,8 @@ void CorpsePhysics( gentity_t *self )
 	memset( &ucmd, 0, sizeof( ucmd ) );
 	ClientThink( self->s.number, &ucmd );
 	VectorCopy( self->s.origin, self->s.origin2 );
+
+	Game_NpcCorpseDying( self );
 
 	//FIXME: match my pitch and roll for the slope of my groundPlane
 	if ( self->client->ps.groundEntityNum != ENTITYNUM_NONE && !(self->flags&FL_DISINTEGRATED) )
@@ -1146,6 +1141,8 @@ void NPC_HandleAIFlags (void)
 			NPCInfo->ffireFadeDebounce = level.time + 3000;
 		}
 	}
+
+	Game_NpcHandleNavFlags( NPC );
 }
 
 void NPC_AvoidWallsAndCliffs (void)
@@ -1504,20 +1501,7 @@ NPC_BehaviorSet_Tusken
 */
 void NPC_BehaviorSet_Tusken( int bState )
 {
-	switch( bState )
-	{
-	case BS_STAND_GUARD:
-	case BS_PATROL:
-	case BS_STAND_AND_SHOOT:
-	case BS_HUNT_AND_KILL:
-	case BS_DEFAULT:
-		NPC_BSTusken_Default();
-		break;
-
-	default:
-		NPC_BehaviorSet_Default( bState );
-		break;
-	}
+	Game_NpcBehaviorSetTusken( bState );
 }
 
 /*
@@ -1757,19 +1741,7 @@ NPC_BehaviorSet_Rancor
 */
 void NPC_BehaviorSet_Rancor( int bState )
 {
-	switch( bState )
-	{
-	case BS_STAND_GUARD:
-	case BS_PATROL:
-	case BS_STAND_AND_SHOOT:
-	case BS_HUNT_AND_KILL:
-	case BS_DEFAULT:
-		NPC_BSRancor_Default();
-		break;
-	default:
-		NPC_BehaviorSet_Default( bState );
-		break;
-	}
+	Game_NpcBehaviorSetRancor( bState );
 }
 
 /*
@@ -1779,19 +1751,7 @@ NPC_BehaviorSet_Wampa
 */
 void NPC_BehaviorSet_Wampa( int bState )
 {
-	switch( bState )
-	{
-	case BS_STAND_GUARD:
-	case BS_PATROL:
-	case BS_STAND_AND_SHOOT:
-	case BS_HUNT_AND_KILL:
-	case BS_DEFAULT:
-		NPC_BSWampa_Default();
-		break;
-	default:
-		NPC_BehaviorSet_Default( bState );
-		break;
-	}
+	Game_NpcBehaviorSetWampa( bState );
 }
 
 /*
@@ -1801,19 +1761,7 @@ NPC_BehaviorSet_SandCreature
 */
 void NPC_BehaviorSet_SandCreature( int bState )
 {
-	switch( bState )
-	{
-	case BS_STAND_GUARD:
-	case BS_PATROL:
-	case BS_STAND_AND_SHOOT:
-	case BS_HUNT_AND_KILL:
-	case BS_DEFAULT:
-		NPC_BSSandCreature_Default();
-		break;
-	default:
-		NPC_BehaviorSet_Default( bState );
-		break;
-	}
+	Game_NpcBehaviorSetSandCreature( bState );
 }
 
 /*
@@ -1824,19 +1772,7 @@ NPC_BehaviorSet_Droid
 // Added 01/21/03 by AReis.
 void NPC_BehaviorSet_Animal( int bState )
 {
-	switch( bState )
-	{
-	case BS_DEFAULT:
-	case BS_STAND_GUARD:
-	case BS_PATROL:
-		NPC_BSAnimal_Default();
-
-		//NPC_BSDroid_Default();
-		break;
-	default:
-		NPC_BehaviorSet_Default( bState );
-		break;
-	}
+	Game_NpcBehaviorSetAnimal( bState );
 }
 
 /*
@@ -1846,12 +1782,6 @@ NPC_RunBehavior
 */
 extern void NPC_BSEmplaced( void );
 extern qboolean NPC_CheckSurrender( void );
-extern void NPC_BSRT_Default( void );
-extern void NPC_BSCivilian_Default( int bState );
-extern void NPC_BSSD_Default( void );
-extern void NPC_BehaviorSet_Trooper( int bState );
-extern bool NPC_IsTrooper( gentity_t *ent );
-extern bool Pilot_MasterUpdate();
 
 void NPC_RunBehavior( int team, int bState )
 {
@@ -1860,11 +1790,11 @@ void NPC_RunBehavior( int team, int bState )
 	{
 		NPC_BSCinematic();
 	}
-	else if ( (NPCInfo->scriptFlags&SCF_PILOT) && Pilot_MasterUpdate())
+	else if ( (NPCInfo->scriptFlags&SCF_PILOT) && Game_NpcPilotMasterUpdate() )
 	{
 		return;
 	}
-	else if ( NPC_JumpBackingUp() )
+	else if ( Game_NpcJumpBackingUp() )
 	{
 		return;
 	}
@@ -1884,13 +1814,9 @@ void NPC_RunBehavior( int team, int bState )
 		NPC_BehaviorSet_Howler( bState );
 		return;
 	}
-	else if ( Jedi_CultistDestroyer( NPC ) )
+	else if ( Game_NpcRunGameClassBehavior( NPC, bState ) )
 	{
-		NPC_BSJedi_Default();
-	}
-	else if ( NPC->client->NPC_class == CLASS_SABER_DROID )
-	{//saber droid
-		NPC_BSSD_Default();
+		return;
 	}
 	else if ( NPC->client->ps.weapon == WP_SABER )
 	{//jedi
@@ -1900,77 +1826,9 @@ void NPC_RunBehavior( int team, int bState )
 	{//force-only reborn
 		NPC_BehaviorSet_Jedi( bState );
 	}
-	else if ( NPC->client->NPC_class == CLASS_BOBAFETT )
-	{
-		Boba_Update();
-		if (NPCInfo->surrenderTime)
-		{
-			Boba_Flee();
-		}
-		else
-		{
-			if (!Boba_Tactics())
-			{
-				if ( Boba_Flying( NPC ) )
-				{
-					NPC_BehaviorSet_Seeker(bState);
-				}
-				else
-				{
-					NPC_BehaviorSet_Jedi( bState );
-				}
-			}
-		}
-	}
-	else if ( NPC->client->NPC_class == CLASS_ROCKETTROOPER )
-	{//bounty hunter
-		if ( RT_Flying( NPC ) || NPC->enemy != NULL )
-		{
-			NPC_BSRT_Default();
-		}
-		else
-		{
-			NPC_BehaviorSet_Stormtrooper( bState );
-		}
-		G_CheckCharmed( NPC );
-	}
-	else if ( NPC->client->NPC_class == CLASS_RANCOR )
-	{
-		NPC_BehaviorSet_Rancor( bState );
-	}
-	else if ( NPC->client->NPC_class == CLASS_SAND_CREATURE )
-	{
-		NPC_BehaviorSet_SandCreature( bState );
-	}
-	else if ( NPC->client->NPC_class == CLASS_WAMPA )
-	{
-		NPC_BehaviorSet_Wampa( bState );
-		G_CheckCharmed( NPC );
-	}
 	else if ( NPCInfo->scriptFlags & SCF_FORCED_MARCH )
 	{//being forced to march
 		NPC_BSDefault();
-	}
-	else if ( NPC->client->ps.weapon == WP_TUSKEN_RIFLE )
-	{
-		if ( (NPCInfo->scriptFlags & SCF_ALT_FIRE) )
-		{
-			NPC_BehaviorSet_Sniper( bState );
-			G_CheckCharmed( NPC );
-			return;
-		}
-		else
-		{
-			NPC_BehaviorSet_Tusken( bState );
-			G_CheckCharmed( NPC );
-			return;
-		}
-	}
-	else if ( NPC->client->ps.weapon == WP_TUSKEN_STAFF )
-	{
-		NPC_BehaviorSet_Tusken( bState );
-		G_CheckCharmed( NPC );
-		return;
 	}
 	else if ( NPC->client->ps.weapon == WP_NOGHRI_STICK )
 	{
@@ -2030,14 +1888,10 @@ void NPC_RunBehavior( int team, int bState )
 			}
 
 
-			if (NPC->client->NPC_class==CLASS_ASSASSIN_DROID)
-			{
-				BubbleShield_Update();
-			}
+			Game_NpcUpdateAssassinShield( NPC );
 
-			if (NPC_IsTrooper(NPC))
+			if ( Game_NpcRunTrooperBehavior( NPC, bState ) )
 			{
-				NPC_BehaviorSet_Trooper( bState);
 				return;
 			}
 
@@ -2086,7 +1940,7 @@ void NPC_RunBehavior( int team, int bState )
 			else if ( NPC->client->NPC_class == CLASS_UGNAUGHT
 				|| NPC->client->NPC_class == CLASS_JAWA )
 			{//others, too?
-				NPC_BSCivilian_Default( bState );
+				Game_NpcRunCivilianBehavior( bState );
 				return;
 			}
 			// Add special vehicle behavior here.
@@ -2591,7 +2445,6 @@ void NPC_InitAnimTable( void )
 	}
 }
 
-extern int G_ParseAnimFileSet( const char *skeletonName, const char *modelName=0);
 void NPC_InitGame( void )
 {
 //	globals.NPCs = (gNPC_t *) gi.TagMalloc(game.maxclients * sizeof(game.bots[0]), TAG_GAME);
@@ -2600,7 +2453,7 @@ void NPC_InitGame( void )
 	NPC_LoadParms();
 	NPC_InitAI();
 	NPC_InitAnimTable();
-	G_ParseAnimFileSet("_humanoid");	//GET THIS CACHED NOW BEFORE CGAME STARTS
+	Game_PreloadHumanoidAnims();	//GET THIS CACHED NOW BEFORE CGAME STARTS
 	/*
 	ResetTeamCounters();
 	for ( int team = TEAM_FREE; team < TEAM_NUM_TEAMS; team++ )
@@ -2622,15 +2475,15 @@ void NPC_SetAnim(gentity_t	*ent,int setAnimParts,int anim,int setAnimFlags, int 
 	if ( ent->health > 0 )
 	{//don't lock anims if the guy is dead
 		if ( ent->client->ps.torsoAnimTimer
-			&& PM_LockedAnim( ent->client->ps.torsoAnim )
-			&& !PM_LockedAnim( anim ) )
+			&& Game_IsLockedAnim( ent->client->ps.torsoAnim )
+			&& !Game_IsLockedAnim( anim ) )
 		{//nothing can override these special anims
 			setAnimParts &= ~SETANIM_TORSO;
 		}
 
 		if ( ent->client->ps.legsAnimTimer
-			&& PM_LockedAnim( ent->client->ps.legsAnim )
-			&& !PM_LockedAnim( anim ) )
+			&& Game_IsLockedAnim( ent->client->ps.legsAnim )
+			&& !Game_IsLockedAnim( anim ) )
 		{//nothing can override these special anims
 			setAnimParts &= ~SETANIM_LEGS;
 		}

@@ -1473,7 +1473,7 @@ void G_BounceItem( gentity_t *ent, trace_t *trace ) {
 					}
 				}
 			}
-			Game_PitchRollForSlope( ent, trace->plane.normal, ent->currentAngles, qtrue );
+			pitch_roll_for_slope( ent, trace->plane.normal, ent->currentAngles, qtrue );
 			G_SetAngles( ent, ent->currentAngles );
 		}
 		return;

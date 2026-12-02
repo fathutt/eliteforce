@@ -27,7 +27,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "Q3_Interface.h"
 #include "game/wp_saber.h"
 #include "game/g_vehicles.h"
-#include "b_local.h"
+#include "game/b_local.h"
 #include "g_navigator.h"
 
 #ifdef _DEBUG

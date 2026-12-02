@@ -25,7 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // for use with NPCs who's logic has been overriden from the original
 // AI code, and who's code resides in files with the AI_ prefix.
 
-#include "b_local.h"
+#include "game/b_local.h"
 #include "g_nav.h"
 #include "g_navigator.h"
 

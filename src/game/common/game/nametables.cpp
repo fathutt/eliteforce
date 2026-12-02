@@ -242,12 +242,13 @@ stringID_table_t ClassTable[] =
 	// the other two (FND-120).
 	{ "CLASS_GALAK_MECH", CLASS_GALAKMECH },
 	{ "CLASS_MORGAN", CLASS_MORGANKATARN },
+	{ "morgan", CLASS_MORGANKATARN },	// Outcast NPCs.cfg spells MorganKatarn's class "morgan"
 	{ "",	-1 }
 };
 
 // The data spellings above, counted so the size check below still means
 // "every class has both of its own spellings".
-static const int CLASS_DATA_ALIASES = 2;
+static const int CLASS_DATA_ALIASES = 3;
 
 // WHAT THE TWO ASSERTIONS BELOW ACTUALLY CHECK, and what they do not.
 //

@@ -20,7 +20,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 ===========================================================================
 */
 
-#include "b_local.h"
+#include "game/b_local.h"
 #include "g_nav.h"
 #include "game/anims.h"
 #include "game/wp_saber.h"

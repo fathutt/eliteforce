@@ -24,10 +24,11 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 //added by MCG
 
 #include "cgame/cg_local.h"
-#include "Q3_Interface.h"
-#include "b_local.h"
+#include "game/Q3_Interface.h"
+#include "game/b_local.h"
 #include "game/anims.h"
 #include "game/g_functions.h"
+#include "game/g_game_hooks.h"
 #include "game/wp_saber.h"
 #include "game/g_vehicles.h"
 
@@ -36,7 +37,6 @@ extern void ClientUserinfoChanged( int clientNum );
 extern qboolean SpotWouldTelefrag( gentity_t *spot, team_t checkteam );
 extern qboolean SpotWouldTelefrag2( gentity_t *mover, vec3_t dest );
 extern void Jedi_Cloak( gentity_t *self );
-extern void Saboteur_Cloak( gentity_t *self );
 
 extern void G_MatchPlayerWeapon( gentity_t *ent );
 extern void Q3_SetParm (int entID, int parmNum, const char *parmValue);
@@ -47,7 +47,6 @@ extern void PM_SetLegsAnimTimer( gentity_t *ent, int *legsAnimTimer, int time );
 extern int WP_SaberInitBladeData( gentity_t *ent );
 extern void ST_ClearTimers( gentity_t *ent );
 extern void Jedi_ClearTimers( gentity_t *ent );
-extern void Howler_ClearTimers( gentity_t *self );
 #define	NSF_DROP_TO_FLOOR	16
 
 
@@ -238,10 +237,7 @@ void G_ClassSetDontFlee( gentity_t *self )
 	}
 }
 
-extern void	Vehicle_Register(gentity_t *ent);
 extern void	SP_NPC_Vehicle( gentity_t *self );	// g_vehicles.cpp
-extern void RT_FlyStart( gentity_t *self );
-extern void SandCreature_ClearTimers( gentity_t *ent );
 void NPC_SetMiscDefaultData( gentity_t *ent )
 {
 	if ( ent->spawnflags & SFB_CINEMATIC )
@@ -269,7 +265,7 @@ void NPC_SetMiscDefaultData( gentity_t *ent )
 		ent->contents = 0;//can't be hit?
 		ent->takedamage = qfalse;//can't be killed
 		ent->flags |= FL_NO_KNOCKBACK;
-		SandCreature_ClearTimers( ent );
+		Game_SandCreatureClearTimers( ent );
 	}
 	else if ( ent->client->NPC_class == CLASS_BOBAFETT )
 	{//set some stuff, precache
@@ -289,7 +285,7 @@ void NPC_SetMiscDefaultData( gentity_t *ent )
 		{//start in the air, use spotlight
 			//ent->NPC->scriptFlags |= SCF_NO_GROUPS;
 			ent->NPC->scriptFlags &= ~SCF_FLY_WITH_JET;
-			RT_FlyStart( ent );
+			Game_RTFlyStart( ent );
 			NPC_SetMoveGoal( ent, ent->currentOrigin, 16, qfalse, -1, NULL );
 			VectorCopy( ent->currentOrigin, ent->pos1 );
 		}
@@ -307,7 +303,7 @@ void NPC_SetMiscDefaultData( gentity_t *ent )
 		ent->NPC->aiFlags |= NPCAI_SHIELDS;//give them the ability to cloak
 		if ( (ent->spawnflags&16) )
 		{//start cloaked
-			Saboteur_Cloak( ent );
+			Game_SaboteurCloak( ent );
 		}
 	}
 	else if ( ent->client->NPC_class == CLASS_ASSASSIN_DROID )
@@ -395,7 +391,7 @@ void NPC_SetMiscDefaultData( gentity_t *ent )
 	}
 	if ( ent->client->NPC_class == CLASS_HOWLER )
 	{
-		Howler_ClearTimers( ent );
+		Game_HowlerClearTimers( ent );
 		ent->NPC->scriptFlags |= SCF_NO_FALLTODEATH;
 		ent->flags |= FL_NO_IMPACT_DMG;
 		ent->NPC->scriptFlags |= SCF_NAV_CAN_JUMP;	// These jokers can jump
@@ -482,7 +478,7 @@ void NPC_SetMiscDefaultData( gentity_t *ent )
 				break;
 			}
 		}
-		if ( ent->client->NPC_class == CLASS_PLAYER
+		if ( Game_NpcIsCutscenePlayerClass( ent->client->NPC_class )
 			|| ent->client->NPC_class == CLASS_VEHICLE
 			|| (ent->spawnflags & SFB_CINEMATIC) )
 		{
@@ -658,7 +654,7 @@ void NPC_SetMiscDefaultData( gentity_t *ent )
 
 	if (ent->client->NPC_class==CLASS_VEHICLE)
 	{
-		Vehicle_Register(ent);
+		Game_VehicleRegister( ent );
 	}
 
 	if ( ent->client->ps.stats[STAT_WEAPONS]&(1<<WP_SCEPTER) )
@@ -685,6 +681,8 @@ void NPC_SetMiscDefaultData( gentity_t *ent )
 	{
 		ent->genericBolt1 = gi.G2API_AddBolt(&ent->ghoul2[ent->weaponModel[0]], "*flash");
 	}
+
+	Game_NpcInitRetailDefaults( ent );
 
 	G_ClassSetDontFlee( ent );
 }
@@ -739,15 +737,15 @@ int NPC_WeaponsForTeam( team_t team, int spawnflags, const char *NPC_type )
 		}
 		if ( Q_stricmp( "imperial", NPC_type ) == 0 )
 		{
-			return ( 1 << WP_BLASTER_PISTOL);
+			return ( 1 << Game_NpcPistolWeapon() );
 		}
 		if ( Q_stricmpn( "impworker", NPC_type, 9 ) == 0 )
 		{
-			return ( 1 << WP_BLASTER_PISTOL);
+			return ( 1 << Game_NpcPistolWeapon() );
 		}
 		if ( Q_stricmp( "stormpilot", NPC_type ) == 0 )
 		{
-			return ( 1 << WP_BLASTER_PISTOL);
+			return ( 1 << Game_NpcPistolWeapon() );
 		}
 		if ( Q_stricmp( "galak", NPC_type ) == 0 )
 		{
@@ -841,7 +839,7 @@ int NPC_WeaponsForTeam( team_t team, int spawnflags, const char *NPC_type )
 			return ( 1 << WP_REPEATER);
 
 		if(spawnflags & SFB_PHASER)
-			return ( 1 << WP_BLASTER_PISTOL);
+			return ( 1 << Game_NpcPistolWeapon() );
 
 		if ( Q_stricmpn( "jedi", NPC_type, 4 ) == 0 || Q_stricmp( "luke", NPC_type ) == 0 )
 			return ( 1 << WP_SABER);
@@ -854,7 +852,7 @@ int NPC_WeaponsForTeam( team_t team, int spawnflags, const char *NPC_type )
 
 		if ( Q_stricmpn( "bespincop", NPC_type, 9 ) == 0 )
 		{
-			return ( 1 << WP_BLASTER_PISTOL);
+			return ( 1 << Game_NpcPistolWeapon() );
 		}
 
 		if ( Q_stricmp( "MonMothma", NPC_type ) == 0 )
@@ -1661,7 +1659,7 @@ gentity_t *NPC_Spawn_Do( gentity_t *ent, qboolean fullSpawnNow )
 
 	if ( ent->NPC_type )
 	{
-		if ( !Q_stricmp( ent->NPC_type, "player" ) )
+		if ( Game_NpcIsCutscenePlayerName( ent->NPC_type ) )
 		{// Or check NPC_type against player's NPC_type?
 			newent->NPC->aiFlags |= NPCAI_MATCHPLAYERWEAPON;
 		}
@@ -2117,6 +2115,7 @@ void SP_NPC_Kyle( gentity_t *self)
 		self->NPC_type = "Kyle";
 	}
 
+	Game_NpcPrecacheSaberModel( CLASS_KYLE );
 	SP_NPC_spawner( self );
 }
 
@@ -2159,6 +2158,7 @@ void SP_NPC_Luke( gentity_t *self)
 {
 	self->NPC_type = "Luke";
 
+	Game_NpcPrecacheSaberModel( CLASS_LUKE );
 	SP_NPC_spawner( self );
 }
 
@@ -2214,6 +2214,7 @@ void SP_NPC_Tavion( gentity_t *self)
 {
 	self->NPC_type = "Tavion";
 
+	Game_NpcPrecacheSaberModel( CLASS_TAVION );
 	SP_NPC_spawner( self );
 }
 
@@ -2295,6 +2296,7 @@ SHY - Spawner is shy
 */
 void SP_NPC_Galak( gentity_t *self)
 {
+	Game_NpcSpawnGalak( self );
 }
 
 /*QUAKED NPC_Desann(1 0 0) (-16 -16 -24) (16 16 40) x x x x CEILING CINEMATIC NOTSOLID STARTINSOLID SHY
@@ -2308,6 +2310,7 @@ void SP_NPC_Desann( gentity_t *self)
 {
 	self->NPC_type = "Desann";
 
+	Game_NpcPrecacheSaberModel( CLASS_DESANN );
 	SP_NPC_spawner( self );
 }
 
@@ -2450,13 +2453,13 @@ SHY - Spawner is shy
 
 Ally Jedi NPC Buddy - tags along with player
 */
-extern cvar_t	*g_char_model;
 void SP_NPC_Jedi( gentity_t *self)
 {
 	if(!self->NPC_type)
 	{
 		if ( self->spawnflags & 4 )
 		{//random!
+			const char *charModel = Game_CharModelString();
 			int sanityCheck = 20;	//just in case
 			while ( sanityCheck-- )
 			{
@@ -2500,7 +2503,7 @@ void SP_NPC_Jedi( gentity_t *self)
 					self->NPC_type = "jedi_zf2";
 					break;
 				}
-				if ( strstr( self->NPC_type, g_char_model->string ) != NULL )
+				if ( charModel[0] && strstr( self->NPC_type, charModel ) != NULL )
 				{//bah, we're using this one, try again
 					continue;
 				}
@@ -2534,6 +2537,7 @@ void SP_NPC_Jedi( gentity_t *self)
 		}
 	}
 
+	Game_NpcPrecacheSaberModel( CLASS_JEDI );
 	SP_NPC_spawner( self );
 }
 
@@ -2599,7 +2603,7 @@ void SP_NPC_Rebel( gentity_t *self)
 {
 	if(!self->NPC_type)
 	{
-		self->NPC_type = "Rebel";
+		self->NPC_type = (char *)Game_NpcPickRebelType();
 	}
 
 	SP_NPC_spawner( self );
@@ -3084,7 +3088,10 @@ SHY - Spawner is shy
 */
 void SP_NPC_ImpWorker( gentity_t *self)
 {
-	self->NPC_type = "ImpWorker";
+	if ( !self->NPC_type )
+	{
+		self->NPC_type = (char *)Game_NpcPickImpWorkerType();
+	}
 
 	SP_NPC_spawner( self );
 }
@@ -3156,6 +3163,7 @@ void SP_NPC_Reborn( gentity_t *self)
 		}
 	}
 
+	Game_NpcPrecacheSaberModel( CLASS_REBORN );
 	SP_NPC_spawner( self );
 }
 
@@ -3494,6 +3502,7 @@ void SP_NPC_ShadowTrooper( gentity_t *self)
 			self->NPC_type = "ShadowTrooper2";
 		}
 	}
+	Game_NpcPrecacheSaberModel( CLASS_SHADOWTROOPER );
 	SP_NPC_spawner( self );
 }
 
@@ -3833,7 +3842,7 @@ Remote Droid - the floating round droid used by Obi Wan to train Luke about the 
 */
 void SP_NPC_Droid_Remote( gentity_t *self)
 {
-	self->NPC_type = "remote_sp";
+	self->NPC_type = (char *)Game_NpcRemoteType();
 
 	SP_NPC_spawner( self );
 }

@@ -22,10 +22,11 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 //NPC_stats.cpp
 #include "core/ext_data.h"
-#include "b_local.h"
-#include "b_public.h"
+#include "game/b_local.h"
+#include "game/b_public.h"
 #include "game/anims.h"
 #include "game/g_anims.h"
+#include "game/g_game_hooks.h"
 #include "game/wp_saber.h"
 #include "game/g_vehicles.h"
 #include "cgame/cg_local.h"
@@ -54,6 +55,7 @@ void NPC_ResetStatsState( void )
 		modelsAlreadyDone[i] = hstring();
 	}
 	s_npcPrecacheLastSaid[0] = '\0';
+	Game_ResetAnimSoundsCache();
 }
 
 
@@ -361,7 +363,7 @@ static void ParseAnimationEvtBlock(int glaIndex, unsigned short modelIndex, cons
 		//	just need offsets.
 		//This way when animation numbers change, this table won't have to be updated,
 		//	at least not much.
-		animNum = GetIDForString(animTableAcademy, token);
+		animNum = GetIDForString(DF3_ANIM_TABLE, token);
 		if(animNum == -1)
 		{//Unrecognized ANIM ENUM name,
 			Com_Printf(S_COLOR_YELLOW"WARNING: Unknown ANIM %s in file %s\n", token, aeb_filename );
@@ -404,7 +406,7 @@ static void ParseAnimationEvtBlock(int glaIndex, unsigned short modelIndex, cons
 		}
 		if(keyFrame >= animations[animNum].numFrames)
 		{
-			Com_Printf(S_COLOR_YELLOW"WARNING: Event out of range on %s in %s\n", GetStringForID(animTableAcademy,animNum), aeb_filename );
+			Com_Printf(S_COLOR_YELLOW"WARNING: Event out of range on %s in %s\n", GetStringForID(DF3_ANIM_TABLE,animNum), aeb_filename );
 			assert(keyFrame < animations[animNum].numFrames);
 			keyFrame = animations[animNum].numFrames-1;	//clamp it
 		}
@@ -709,7 +711,8 @@ void G_ParseAnimationEvtFile(int glaIndex, const char* eventsDirectory, int file
 	}
 
 	const char *psAnimFileInternalName = (iRealGLAIndex == -1 ? NULL : gi.G2API_GetAnimFileInternalNameIndex( iRealGLAIndex ));
-	bool bIsFrameSkipped = (psAnimFileInternalName && strlen(psAnimFileInternalName)>5 && !Q_stricmp(&psAnimFileInternalName[strlen(psAnimFileInternalName)-5],"_skip"));
+	const size_t animNameLen = psAnimFileInternalName ? strlen( psAnimFileInternalName ) : 0;
+	bool bIsFrameSkipped = ( animNameLen > 5 && !Q_stricmp( psAnimFileInternalName + ( animNameLen - 5 ), "_skip" ) );
 
 	// Open The File, Make Sure It Is Safe
 	//-------------------------------------
@@ -953,9 +956,61 @@ qboolean G_ParseAnimationFile(int glaIndex, const char *skeletonName, int fileIn
 // the animation event file.
 //
 ////////////////////////////////////////////////////////////////////////
-int		G_ParseAnimFileSet(const char *skeletonName, const char *modelName=0)
+int		G_ParseAnimFileSet(const char *skeletonName, const char *modelName)
 {
 	int			fileIndex=0;
+
+	if ( Game_AnimSetKeyByModel() )
+	{
+		char strippedName[MAX_QPATH];
+		const char *keySource = ( modelName && modelName[0] ) ? modelName : skeletonName;
+		Q_strncpyz( strippedName, keySource, sizeof( strippedName ) );
+		char *slash = strchr( strippedName, '/' );
+		if ( slash )
+		{
+			*slash = 0;
+		}
+
+		for ( fileIndex = 0; fileIndex < level.numKnownAnimFileSets; fileIndex++ )
+		{
+			if ( Q_stricmp( level.knownAnimFileSets[fileIndex].filename, strippedName ) == 0 )
+			{
+				Game_LoadAnimSounds( strippedName, fileIndex );
+				return fileIndex;
+			}
+		}
+
+		if ( level.numKnownAnimFileSets == MAX_ANIM_FILES )
+		{
+			G_Error( "G_ParseAnimFileSet: %s needs animation set %d, and MAX_ANIM_FILES is %d",
+				strippedName, level.numKnownAnimFileSets + 1, MAX_ANIM_FILES );
+			return -1;
+		}
+
+		fileIndex = level.numKnownAnimFileSets;
+		Q_strncpyz( level.knownAnimFileSets[fileIndex].filename, strippedName, sizeof( level.knownAnimFileSets[fileIndex].filename ) );
+		level.knownAnimFileSets[fileIndex].torsoAnimEventCount = 0;
+		level.knownAnimFileSets[fileIndex].legsAnimEventCount = 0;
+
+		animation_t *animations = level.knownAnimFileSets[fileIndex].animations;
+		for ( int i = 0; i < MAX_ANIMATIONS; i++ )
+		{
+			animations[i].firstFrame = 0;
+			animations[i].numFrames = 0;
+			animations[i].loopFrames = -1;
+			animations[i].frameLerp = 100;
+			animations[i].glaIndex = 0;
+		}
+
+		if ( !G_ParseAnimationFile( 0, skeletonName, fileIndex ) )
+		{
+			return -1;
+		}
+
+		level.numKnownAnimFileSets++;
+		Game_LoadAnimSounds( strippedName, fileIndex );
+		return fileIndex;
+	}
 
 
 	// Try To Find An Existing Skeleton File For This Animation Set
@@ -1121,12 +1176,12 @@ int G_AnimFileSetIndex( const char *skeletonName, const char *modelName )
 	return G_ParseAnimFileSet( skeletonName, modelName );
 }
 
-extern cvar_t	*g_char_model;
 void G_LoadAnimFileSet( gentity_t *ent, const char *pModelName )
 {
 //load its animation config
 	char	animName[MAX_QPATH];
-	char	*GLAName, *modelName;
+	char	*GLAName;
+	const char *modelName;
 	char	*slash = NULL;
 	char	*strippedName;
 
@@ -1136,11 +1191,11 @@ void G_LoadAnimFileSet( gentity_t *ent, const char *pModelName )
 	}
 	if ( Q_stricmp( "player", pModelName ) == 0 )
 	{//model is actually stored on console
-		modelName = g_char_model->string;
+		modelName = Game_CharModelString();
 	}
 	else
 	{
-		modelName = (char *)pModelName;
+		modelName = pModelName;
 	}
 	//get the location of the animation.cfg
 	GLAName = gi.G2API_GetGLAName( &ent->ghoul2[ent->playerModel] );
@@ -1336,23 +1391,11 @@ extern void NPC_Probe_Precache(void);
 extern void NPC_Interrogator_Precache(gentity_t *self);
 extern void NPC_MineMonster_Precache( void );
 extern void NPC_Howler_Precache( void );
-extern void NPC_Rancor_Precache( void );
-extern void NPC_MutantRancor_Precache( void );
-extern void NPC_Wampa_Precache( void );
 extern void NPC_ATST_Precache(void);
 extern void NPC_Sentry_Precache(void);
 extern void NPC_Mark1_Precache(void);
 extern void NPC_Mark2_Precache(void);
 extern void NPC_Protocol_Precache( void );
-extern void Boba_Precache( void );
-extern void RT_Precache( void );
-extern void SandCreature_Precache( void );
-extern void NPC_TavionScepter_Precache( void );
-extern void NPC_TavionSithSword_Precache( void );
-extern void NPC_Rosh_Dark_Precache( void );
-extern void NPC_Tusken_Precache( void );
-extern void NPC_Saboteur_Precache( void );
-extern void NPC_CultistDestroyer_Precache( void );
 void NPC_Jawa_Precache( void )
 {
 	for ( int i = 1; i < 7; i++ )
@@ -1425,23 +1468,6 @@ void NPC_PrecacheByClassName( const char* type )
 	{
 		NPC_Howler_Precache();
 	}
-	else if ( !Q_stricmp( "rancor", type ))
-	{
-		NPC_Rancor_Precache();
-	}
-	else if ( !Q_stricmp( "mutant_rancor", type ))
-	{
-		NPC_Rancor_Precache();
-		NPC_MutantRancor_Precache();
-	}
-	else if ( !Q_stricmp( "wampa", type ))
-	{
-		NPC_Wampa_Precache();
-	}
-	else if ( !Q_stricmp( "sand_creature", type ))
-	{
-		SandCreature_Precache();
-	}
 	else if ( !Q_stricmp( "sentry", type ))
 	{
 		NPC_Sentry_Precache();
@@ -1450,45 +1476,13 @@ void NPC_PrecacheByClassName( const char* type )
 	{
 		NPC_Protocol_Precache();
 	}
-	else if ( !Q_stricmp( "boba_fett", type ))
-	{
-		Boba_Precache();
-	}
-	else if ( !Q_stricmp( "rockettrooper2", type ))
-	{
-		RT_Precache();
-	}
-	else if ( !Q_stricmp( "rockettrooper2Officer", type ))
-	{
-		RT_Precache();
-	}
-	else if ( !Q_stricmp( "tavion_scepter", type ))
-	{
-		NPC_TavionScepter_Precache();
-	}
-	else if ( !Q_stricmp( "tavion_sith_sword", type ))
-	{
-		NPC_TavionSithSword_Precache();
-	}
-	else if ( !Q_stricmp( "rosh_dark", type ) )
-	{
-		NPC_Rosh_Dark_Precache();
-	}
-	else if ( !Q_stricmpn( "tusken", type, 6 ) )
-	{
-		NPC_Tusken_Precache();
-	}
-	else if ( !Q_stricmpn( "saboteur", type, 8 ) )
-	{
-		NPC_Saboteur_Precache();
-	}
-	else if ( !Q_stricmp( "cultist_destroyer", type ) )
-	{
-		NPC_CultistDestroyer_Precache();
-	}
 	else if ( !Q_stricmpn( "jawa", type, 4 ) )
 	{
 		NPC_Jawa_Precache();
+	}
+	else
+	{
+		Game_PrecacheByClassNameExtra( type );
 	}
 }
 
@@ -1652,7 +1646,7 @@ void CG_NPC_Precache ( gentity_t *spawner )
 			{
 				continue;
 			}
-			playerTeam = (team_t)GetIDForString( TeamTable, token );
+			playerTeam = (team_t)GetIDForString( TeamTable, value );
 			continue;
 		}
 
@@ -1839,7 +1833,7 @@ void CG_NPC_Precache ( gentity_t *spawner )
 		const char *precacheModel = playerModel;
 
 		if ( !Q_stricmp( "player", precacheModel ) ) {
-			precacheModel = g_char_model->string;
+			precacheModel = Game_CharModelString();
 		}
 
 		// AND NO NAME AT ALL IS NOT A NAME EITHER.
@@ -1904,7 +1898,6 @@ void NPC_BuildRandom( gentity_t *NPC )
 }
 
 extern void G_MatchPlayerWeapon( gentity_t *ent );
-extern void G_InitPlayerFromCvars( gentity_t *ent );
 extern void G_SetG2PlayerModel( gentity_t * const ent, const char *modelName, const char *customSkin, const char *surfOff, const char *surfOn );
 qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 {
@@ -3025,6 +3018,17 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 				}
 			}
 
+			// fullName (Outcast NPCs.cfg)
+			if ( !Q_stricmp( token, "fullName" ) )
+			{
+				if ( COM_ParseString( &p, &value ) )
+				{
+					continue;
+				}
+				NPC->fullName = G_NewString( value );
+				continue;
+			}
+
 			// health
 			if ( !Q_stricmp( token, "health" ) )
 			{
@@ -3999,7 +4003,7 @@ Ghoul2 Insert Start
 		NPC->weaponModel[0] = -1;
 		if ( Q_stricmp( "player", playerModel ) == 0 )
 		{//set the model from the console cvars
-			G_InitPlayerFromCvars( NPC );
+			Game_InitPlayerFromCvars( NPC );
 			//now set the weapon, etc.
 			G_MatchPlayerWeapon( NPC );
 			//NPC->NPC->aiFlags |= NPCAI_MATCHPLAYERWEAPON;//FIXME: may not always want this
@@ -4070,48 +4074,56 @@ Ghoul2 Insert End
 	return qtrue;
 }
 
-void NPC_LoadParms( void )
+static void NPC_LoadParmsDir( df3ExtData_t *parms, const char *dir )
 {
-	int			len, npcExtFNLen, fileCnt, i;
-	char		*buffer, *holdChar;
-	char		npcExtensionListBuf[2048];			//	The list of file names read in
-	df3ExtData_t	parms;
+	char		npcExtensionListBuf[2048];
+	const int	fileCnt = gi.FS_GetFileList( dir, ".npc", npcExtensionListBuf, sizeof( npcExtensionListBuf ) );
+	char		*holdChar = npcExtensionListBuf;
+	int			npcExtFNLen = 0;
 
-	//gi.Printf( "Parsing ext_data/npcs/*.npc definitions\n" );
-
-	// The bound comes off the declaration. See src/core/ext_data.h -
-	// this was one of six copies of the same twenty lines.
-	DF3_ExtDataInit( &parms, NPCParms, sizeof( NPCParms ) );
-
-	//now load in the .npc definitions
-	fileCnt = gi.FS_GetFileList("ext_data/npcs", ".npc", npcExtensionListBuf, sizeof(npcExtensionListBuf) );
-
-	holdChar = npcExtensionListBuf;
-	npcExtFNLen = 0;
-	for ( i = 0; i < fileCnt; i++, holdChar += npcExtFNLen + 1 )
+	for ( int i = 0; i < fileCnt; i++, holdChar += npcExtFNLen + 1 )
 	{
+		char *buffer = NULL;
 		npcExtFNLen = strlen( holdChar );
-
-		//gi.Printf( "Parsing %s\n", holdChar );
-
-		len = gi.FS_ReadFile( va( "ext_data/npcs/%s", holdChar), (void **) &buffer );
-
-		// ANY negative, not just -1.
+		int len = gi.FS_ReadFile( va( "%s/%s", dir, holdChar ), (void **)&buffer );
 		if ( len < 0 )
 		{
-			gi.Printf( "NPC_LoadParms: error reading file %s\n", holdChar );
+			gi.Printf( "NPC_LoadParms: error reading file %s/%s\n", dir, holdChar );
 			continue;
 		}
-
 		len = COM_Compress( buffer );
+		if ( len > DF3_ExtDataRoom( parms ) )
+		{
+			gi.FS_FreeFile( buffer );
+			G_Error( "NPC_LoadParms: ran out of space before reading %s/%s\n(you must make the .npc files smaller)", dir, holdChar );
+		}
+		DF3_ExtDataAppend( parms, buffer, len );
+		gi.FS_FreeFile( buffer );
+	}
+}
 
+void NPC_LoadParms( void )
+{
+	df3ExtData_t	parms;
+	char			*buffer = NULL;
+
+	// The bound comes off the declaration. See src/core/ext_data.h.
+	DF3_ExtDataInit( &parms, NPCParms, sizeof( NPCParms ) );
+
+	// Optional Outcast single-file roster (ext_data/NPCs.cfg), followed by
+	// ext_data/*.npc and Academy's ext_data/npcs/*.npc.
+	int len = gi.FS_ReadFile( "ext_data/NPCs.cfg", (void **)&buffer );
+	if ( len >= 0 )
+	{
 		if ( len > DF3_ExtDataRoom( &parms ) )
 		{
 			gi.FS_FreeFile( buffer );
-			G_Error( "NPC_LoadParms: ran out of space before reading %s\n(you must make the .npc files smaller)", holdChar );
+			G_Error( "ext_data/NPCs.cfg is too large" );
 		}
-
 		DF3_ExtDataAppend( &parms, buffer, len );
 		gi.FS_FreeFile( buffer );
 	}
+
+	NPC_LoadParmsDir( &parms, "ext_data" );
+	NPC_LoadParmsDir( &parms, "ext_data/npcs" );
 }

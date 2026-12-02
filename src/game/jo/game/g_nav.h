@@ -62,9 +62,22 @@ int NAV_GetNearestNode( gentity_t *self, int lastNode );
 extern int NAV_TestBestNode( gentity_t *self, int startID, int endID, qboolean failEdge );
 
 qboolean NPC_GetMoveDirection( vec3_t out, float *distance );
+qboolean NPC_ClearPathToGoal( vec3_t dir, gentity_t *goal );
 void NPC_MoveToGoalExt( vec3_t point );
 void NAV_FindPlayerWaypoint( void );
+int NAV_FindClosestWaypointForEnt( gentity_t *ent, int targWp );
 qboolean NAV_CheckAhead( gentity_t *self, vec3_t end, trace_t &trace, int clipmask );
+qboolean NAV_HitNavGoal( vec3_t point, vec3_t mins, vec3_t maxs, vec3_t dest, int radius, qboolean flying );
+qboolean NAV_ClearPathToPoint( gentity_t *self, vec3_t pmins, vec3_t pmaxs, vec3_t point, int clipmask, int okToHitEnt );
+
+struct navInfo_s;
+extern int NAV_MoveToGoal( gentity_t *self, struct navInfo_s &info );
+extern void NAV_GetLastMove( struct navInfo_s &info );
+extern qboolean NAV_AvoidCollision( gentity_t *self, gentity_t *goal, struct navInfo_s &info );
+
+extern void NAV_DebugShowWaypoints( void );
+extern void NAV_DebugShowBoxes( void );
+extern void NAV_DebugShowSquadPaths( void );
 
 void CG_DrawNode( vec3_t origin, int type );
 void CG_DrawEdge( vec3_t start, vec3_t end, int type );

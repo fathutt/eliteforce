@@ -911,8 +911,6 @@ void G_FreeEntity( gentity_t *ed ) {
 		}
 	}
 
-	if ( Game_ShouldFreeEntityFields() )
-	{
 	//free this stuff now, rather than waiting until the level ends.
 	if (ed->NPC)
 	{
@@ -1000,7 +998,6 @@ void G_FreeEntity( gentity_t *ed ) {
 	}
 	if (ed->closetarget) {
 		gi.Free(ed->closetarget);
-	}
 	}
 	// Free any associated timers
 	TIMER_Clear(ed->s.number);

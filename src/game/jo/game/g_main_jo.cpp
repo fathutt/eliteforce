@@ -28,17 +28,19 @@ published by the Free Software Foundation.
 extern CNavigator navigator;
 extern int giMapChecksum;
 extern SavedGameJustLoaded_e g_eSavedGameJustLoaded;
-extern cvar_t *d_altRoutes;
 extern qboolean fatalErrors;
 
 extern void CP_FindCombatPointWaypoints( void );
 extern void Q3_InitVariables( void );
+extern void NPC_ResetStatsState( void );
 extern saber_colors_t TranslateSaberColor( const char *name );
 
 cvar_t *g_sex;
 cvar_t *g_forceManual;
 cvar_t *g_dismemberStoryTypes;
 cvar_t *g_saber_color;
+cvar_t *d_altRoutes;
+cvar_t *d_patched;
 
 static int navCalcPathTime = 0;
 static int g_saber_color_seen = 0;
@@ -55,6 +57,10 @@ void G_InitGameCvars( void )
 		CVAR_ARCHIVE | CVAR_SAVEGAME | CVAR_NORESTART,
 		"the colour of the player's lightsaber blade: red, orange, yellow, "
 		"green, blue, purple or random" );
+	d_altRoutes = gi.cvar( "d_altRoutes", "1", CVAR_CHEAT,
+		"let navigation take alternative routes when the direct one is blocked" );
+	d_patched = gi.cvar( "d_patched", "1", CVAR_CHEAT,
+		"use the patched navigation data where a map has it" );
 }
 
 void G_ResetGameLevelState( void )
@@ -62,6 +68,7 @@ void G_ResetGameLevelState( void )
 	navCalcPathTime = 0;
 	g_saber_color_seen = 0;
 	Q3_InitVariables();
+	NPC_ResetStatsState();
 }
 
 void G_InitGameEarly( void )

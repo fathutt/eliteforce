@@ -20,7 +20,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 ===========================================================================
 */
 
-#include "b_local.h"
+#include "game/b_local.h"
 #include "g_navigator.h"
 
 // These define the working combat range for these suckers

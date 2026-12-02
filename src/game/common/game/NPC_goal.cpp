@@ -21,9 +21,9 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 //b_goal.cpp
-#include "b_local.h"
-#include "Q3_Interface.h"
-#include "g_navigator.h"
+#include "game/b_local.h"
+#include "game/Q3_Interface.h"
+#include "game/g_game_hooks.h"
 
 extern qboolean FlyingCreature( gentity_t *ent );
 /*
@@ -161,7 +161,7 @@ qboolean ReachedGoal( gentity_t *goal )
 		NPCInfo->aiFlags &= ~NPCAI_TOUCHED_GOAL;
 		return qtrue;
 	}
-	return (qboolean)STEER::Reached(NPC, goal, NPCInfo->goalRadius, FlyingCreature(NPC) != qfalse);
+	return Game_NavReachedGoal( NPC, goal, NPCInfo->goalRadius, FlyingCreature( NPC ) );
 }
 
 /*

@@ -22,11 +22,10 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 //NPC_utils.cpp
 
-#include "b_local.h"
-#include "Q3_Interface.h"
-#include "g_navigator.h"
+#include "game/b_local.h"
+#include "game/Q3_Interface.h"
+#include "game/g_game_hooks.h"
 #include "cgame/cg_local.h"
-#include "g_nav.h"
 
 extern Vehicle_t *G_IsRidingVehicle( gentity_t *pEnt );
 
@@ -206,7 +205,6 @@ Does not include "aim" in it's calculations
 FIXME: stop compressing angles into shorts!!!!
 */
 extern cvar_t		*g_timescale;
-extern bool NPC_IsTrooper( gentity_t *ent );
 qboolean NPC_UpdateAngles ( qboolean doPitch, qboolean doYaw )
 {
 #if 1
@@ -269,22 +267,8 @@ qboolean NPC_UpdateAngles ( qboolean doPitch, qboolean doYaw )
 		yawSpeed *= 1.0f/g_timescale->value;
 	}
 
-	if (!NPC_IsTrooper(NPC)
-		&& NPC->enemy
-		&& !G_IsRidingVehicle( NPC )
-		&& NPC->client->NPC_class != CLASS_VEHICLE )
-	{
-		if (NPC->s.weapon==WP_BLASTER_PISTOL ||
-			NPC->s.weapon==WP_BLASTER ||
-			NPC->s.weapon==WP_BOWCASTER ||
-			NPC->s.weapon==WP_REPEATER ||
-			NPC->s.weapon==WP_FLECHETTE ||
-			NPC->s.weapon==WP_BRYAR_PISTOL ||
-			NPC->s.weapon==WP_NOGHRI_STICK)
-		{
-			yawSpeed *= 10.0f;
-		}
-	}
+	// Owner decision 2026-12-02 (#2): dropped Academy's 10x yawSpeed boost for
+	// non-trooper ranged NPCs; all NPCs use their stats.yawSpeed directly.
 
 	if( doYaw )
 	{
@@ -726,25 +710,12 @@ qboolean G_ActivateBehavior (gentity_t *self, int bset )
 		self->NPC->behaviorState = bSID;
 		if ( bSID == BS_SEARCH || bSID == BS_WANDER )
 		{
-			//FIXME: Reimplement?
-			if( self->waypoint != WAYPOINT_NONE )
-			{
-				NPC_BSSearchStart( self->waypoint, bSID );
-			}
-			else
-			{
-				self->waypoint = NAV::GetNearestNode(self);
-				if( self->waypoint != WAYPOINT_NONE )
-				{
-					NPC_BSSearchStart( self->waypoint, bSID );
-				}
-			}
+			Game_NavStartSearchBehavior( self, bSID );
 		}
 	}
 	else
 	{
-		Df3Game()->DebugPrint( IGameInterface::WL_VERBOSE, "%s attempting to run bSet %s (%s)\n", self->targetname, GetStringForID( BSETTable, bset ), bs_name );
-		Df3Game()->RunScript( self, bs_name );
+		Game_RunBehaviorScript( self, bset, bs_name );
 	}
 	return qtrue;
 }
@@ -1421,13 +1392,6 @@ int NPC_GetEntsNearBolt( gentity_t **radiusEnts, float radius, int boltIndex, ve
 	return (G_GetEntsNearBolt( NPC, radiusEnts, radius, boltIndex, boltOrg ));
 }
 
-extern qboolean RT_Flying( gentity_t *self );
-extern void RT_FlyStart( gentity_t *self );
-extern void RT_FlyStop( gentity_t *self );
-extern qboolean Boba_Flying( gentity_t *self );
-extern void Boba_FlyStart( gentity_t *self );
-extern void Boba_FlyStop( gentity_t *self );
-
 qboolean JET_Flying( gentity_t *self )
 {
 	if ( !self || !self->client )
@@ -1436,11 +1400,11 @@ qboolean JET_Flying( gentity_t *self )
 	}
 	if ( self->client->NPC_class == CLASS_BOBAFETT )
 	{
-		return (Boba_Flying(self));
+		return Game_BobaFlying( self );
 	}
 	else if ( self->client->NPC_class == CLASS_ROCKETTROOPER )
 	{
-		return (RT_Flying(self));
+		return Game_RTFlying( self );
 	}
 	else
 	{
@@ -1457,11 +1421,11 @@ void JET_FlyStart( gentity_t *self )
 	self->lastInAirTime = level.time;
 	if ( self->client->NPC_class == CLASS_BOBAFETT )
 	{
-		Boba_FlyStart( self );
+		Game_BobaFlyStart( self );
 	}
 	else if ( self->client->NPC_class == CLASS_ROCKETTROOPER )
 	{
-		RT_FlyStart( self );
+		Game_RTFlyStart( self );
 	}
 }
 
@@ -1473,10 +1437,10 @@ void JET_FlyStop( gentity_t *self )
 	}
 	if ( self->client->NPC_class == CLASS_BOBAFETT )
 	{
-		Boba_FlyStop( self );
+		Game_BobaFlyStop( self );
 	}
 	else if ( self->client->NPC_class == CLASS_ROCKETTROOPER )
 	{
-		RT_FlyStop( self );
+		Game_RTFlyStop( self );
 	}
 }

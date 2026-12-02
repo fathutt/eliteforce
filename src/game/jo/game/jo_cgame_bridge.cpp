@@ -20,7 +20,6 @@ This file is part of DF3 (GPLv2-only).
 #include "game/wp_saber.h"
 
 extern stringID_table_t animTableOutcast[];
-extern void NPC_Precache( gentity_t *spawner );
 extern void WP_SaberDamageTrace( gentity_t *ent );
 
 // Defined in ja/game/bg_pmove.cpp (ARC-03f).
@@ -28,12 +27,6 @@ qboolean PM_InReboundHold( int anim )
 {
 	(void)anim;
 	return qfalse;
-}
-
-// Defined in ja/game/NPC_stats.cpp (ARC-03c); Outcast spells it NPC_Precache.
-void CG_NPC_Precache( gentity_t *spawner )
-{
-	NPC_Precache( spawner );
 }
 
 // Defined in ja/game/wp_saber.cpp (ARC-03f).
@@ -63,7 +56,7 @@ qboolean PM_KickingAnim( int anim )
 	return qfalse;
 }
 
-// Defined in ja/game/NPC_spawn.cpp (ARC-03c).
+// Defined in ja/game/g_combat.cpp (ARC-03d).
 qboolean G_GetRootSurfNameWithVariant( gentity_t *ent, const char *rootSurfName, char *returnSurfName, int returnSize )
 {
 	(void)ent;
@@ -75,14 +68,9 @@ qboolean G_GetRootSurfNameWithVariant( gentity_t *ent, const char *rootSurfName,
 }
 
 // ============================================================================
-// Temporary Outcast animsounds.cfg loader (called by jo/game/NPC_stats.cpp
-// until NPC_stats.cpp is unified in ARC-03c).
+// Outcast animsounds.cfg loader (TODO(MIG-*/AMG-03): retire once JO anim
+// sound events migrate to the unified DF3 data format).
 // ============================================================================
-
-void CG_RegisterNPCEffects( team_t team )
-{
-	(void)team;
-}
 
 static void ParseAnimationSndBlock( const char *asb_filename, animevent_t *animEvents, animation_t *animations, unsigned char &lastAnimEvent, const char **text_p )
 {

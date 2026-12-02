@@ -22,7 +22,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 //NPC_combat.cpp
 
-#include "b_local.h"
+#include "game/b_local.h"
 #include "g_nav.h"
 #include "g_navigator.h"
 #include "game/wp_saber.h"
