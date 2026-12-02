@@ -160,8 +160,17 @@ void CG_MissionFailed(void)
 					break;
 
 			case MISSIONFAILED_TURNED:
-				text = "@" DF3_SP_PREFIX "MISSIONFAILED_TURNED";
-					break;
+				// Unified key MISSIONFAILED_TURNED (owner decision 02.12);
+				// fall back to MISSIONFAILED_TOOMANYALLIESDIED while retail JO strings lack it.
+				if ( cgi_SP_GetStringTextString( DF3_SP_PREFIX "MISSIONFAILED_TURNED", NULL, 0 ) > 0 )
+				{
+					text = "@" DF3_SP_PREFIX "MISSIONFAILED_TURNED";
+				}
+				else
+				{
+					text = "@" DF3_SP_PREFIX "MISSIONFAILED_TOOMANYALLIESDIED";
+				}
+				break;
 
 			default:
 				text = "@" DF3_SP_PREFIX "MISSIONFAILED_UNKNOWN";

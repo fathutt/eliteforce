@@ -21,27 +21,44 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 ===========================================================================
 */
 
-#include "g_headers.h"
-
 #include "game/g_local.h"
 #include "game/g_functions.h"
-#include "Q3_Interface.h"
-#include "g_nav.h"
+#include "game/Q3_Interface.h"
+#include "game/g_nav.h"
 #include "game/g_roff.h"
-#include "g_navigator.h"
-#include "b_local.h"
+#include "game/b_local.h"
 #include "game/anims.h"
-#include "g_icarus.h"
-#include "objectives.h"
+#include "game/objectives.h"
 #include "cgame/cg_local.h"	// yeah I know this is naughty, but we're shipping soon...
-#include "time.h"
+#include "game/game_defs.h"
+#include "game/g_game_hooks.h"
+
+//rww - RAGDOLL_BEGIN
+#include "render/ghoul2/ghoul2_gore.h"
+//rww - RAGDOLL_END
+
 #include "core/saved_game_helper.h"
 #include "core/game_version.h"
 
-extern CNavigator		navigator;
+extern qboolean G_PlayerSpawned( void );
+extern void G_ASPreCacheFree( void );
 
-static int				navCalcPathTime = 0;
+extern void G_InitGameCvars( void );
+extern void G_ResetGameLevelState( void );
+extern void G_InitGameEarly( void );
+extern void G_InitGamePreNPC( void );
+extern void G_InitGamePostNPC( void );
+extern void G_InitGameLoadNav( const char *mapname, int checkSum );
+extern void G_InitGamePostSpawn( void );
+extern void G_ShutdownGameSpecific( void );
+extern void G_SetGameExports( game_export_t *ge );
+extern void G_RunFrameGamePre( void );
+extern void G_RunFrameGameAfterGroups( void );
+extern void G_RunFrameGamePlayerNav( gentity_t *ent );
+extern void G_RunFrameGameShowNavDebug( gentity_t *ent );
+
 int		eventClearTime = 0;
+
 
 #define	STEPSIZE		18
 
@@ -51,9 +68,7 @@ game_export_t	globals;
 gentity_t		g_entities[MAX_GENTITIES];
 unsigned int	g_entityInUseBits[MAX_GENTITIES/32];
 
-void G_ASPreCacheFree(void);
-
-void ClearAllInUse(void)
+static void ClearAllInUse(void)
 {
 	memset(g_entityInUseBits,0,sizeof(g_entityInUseBits));
 }
@@ -76,18 +91,18 @@ void ClearInUse(gentity_t *ent)
 
 qboolean PInUse(unsigned int entNum)
 {
-	assert(entNum>=0);
 	assert(entNum<MAX_GENTITIES);
-	return (qboolean)((g_entityInUseBits[entNum / 32] & (1u << (entNum & 0x1f))) != 0);
+	return (qboolean)((g_entityInUseBits[entNum/32]&(((unsigned int)1)<<(entNum&0x1f)))!=0);
 }
 
-qboolean PInUse2(gentity_t *ent)
+/*qboolean PInUse2(gentity_t *ent)
 {
-	assert(((uintptr_t)ent)>=(uintptr_t)g_entities);
-	assert(((uintptr_t)ent)<=(uintptr_t)(g_entities+MAX_GENTITIES-1));
+	assert(((unsigned int)ent)>=(unsigned int)g_entities);
+	assert(((unsigned int)ent)<=(unsigned int)(g_entities+MAX_GENTITIES-1));
 	unsigned int entNum=ent-g_entities;
-	return (qboolean)((g_entityInUseBits[entNum / 32] & (1u << (entNum & 0x1f))) != 0);
+	return((g_entityInUseBits[entNum/32]&(((unsigned int)1)<<(entNum&0x1f)))!=0);
 }
+*/
 
 void WriteInUseBits()
 {
@@ -116,91 +131,105 @@ void ReadInUseBits()
 	}
 }
 
-void ValidateInUseBits(void)
+#ifdef _DEBUG
+static void ValidateInUseBits(void)
 {
 	for(int i=0;i<MAX_GENTITIES;i++)
 	{
 		assert(g_entities[i].inuse==PInUse(i));
 	}
 }
-
-class CGEntCleaner
-{
-public:
-	~CGEntCleaner()
-	{
-		for (int i=0; i<MAX_GENTITIES; i++)
-		{
-			gi.G2API_CleanGhoul2Models(g_entities[i].ghoul2);
-		}
-	}
-};
-
-// CGEntCleaner TheGEntCleaner; I don't think we want this
+#endif
 
 gentity_t		*player;
 
 cvar_t	*g_speed;
 cvar_t	*g_gravity;
-cvar_t	*g_sex;
+
 cvar_t	*g_spskill;
-cvar_t	*g_forceManual;
 cvar_t	*g_cheats;
 cvar_t	*g_developer;
 cvar_t	*g_timescale;
 cvar_t	*g_knockback;
 cvar_t	*g_dismemberment;
-cvar_t	*g_dismemberProbabilities;
-cvar_t	*g_dismemberStoryNPCs;
-cvar_t	*g_dismemberStoryTypes;
-cvar_t	*g_synchSplitAnims;
+cvar_t	*g_corpseRemovalTime;
 
-cvar_t	*g_inactivity;
-cvar_t	*g_debugMove;
+cvar_t	*g_synchSplitAnims;
+#ifndef FINAL_BUILD
+cvar_t	*g_AnimWarning;
+#endif
+cvar_t	*g_noFootSlide;
+cvar_t	*g_noFootSlideRunScale;
+cvar_t	*g_noFootSlideWalkScale;
+cvar_t	*g_noFootSlideMaxScale;
+cvar_t	*g_noFootSlideDebug;
 cvar_t	*g_moveTrace;
 cvar_t	*pmove_fixed;
 cvar_t	*pmove_msec;
+
+cvar_t	*g_nav1;
+cvar_t	*g_nav2;
+cvar_t	*g_bobaDebug;
+
+cvar_t	*g_delayedShutdown;
+
+cvar_t	*g_inactivity;
+cvar_t	*g_debugMove;
 cvar_t	*g_debugDamage;
 cvar_t	*g_weaponRespawn;
 cvar_t	*g_subtitles;
 cvar_t	*g_ICARUSDebug;
+
 cvar_t	*com_buildScript;
+
 cvar_t	*g_skippingcin;
 cvar_t	*cl_cinematicSkipHold;
 cvar_t	*g_AIsurrender;
 cvar_t	*g_numEntities;
+//cvar_t	*g_iscensored;
 
 cvar_t	*g_saberAutoBlocking;
 cvar_t	*g_saberRealisticCombat;
-cvar_t	*g_saber_color;
-
-// The value of g_saber_color's modification count the last time the blade was
-// repainted from it. Not the string: see the note in G_RunFrame.
-static int	g_saber_color_seen;
-extern saber_colors_t TranslateSaberColor( const char *name );
+cvar_t	*debug_subdivision;
+cvar_t	*g_saberDamageCapping;
 cvar_t	*g_saberMoveSpeed;
 cvar_t	*g_saberAnimSpeed;
 cvar_t	*g_saberAutoAim;
+cvar_t	*g_saberNewControlScheme;
+cvar_t	*g_debugSaberLock;
+cvar_t	*g_saberLockRandomNess;
+cvar_t	*g_debugMelee;
+cvar_t	*g_saberRestrictForce;
+cvar_t	*g_saberPickuppableDroppedSabers;
+cvar_t	*g_dismemberProbabilities;
+cvar_t	*g_dismemberStoryNPCs;
 
 cvar_t	*g_speederControlScheme;
+
+// kef -- used with DebugTraceForNPC
+cvar_t	*g_npcdebug;
+
+// mcg -- testing: make NPCs obey do not enter brushes better?
+cvar_t	*g_navSafetyChecks;
+
+cvar_t	*g_broadsword;
+
+cvar_t	*g_allowBunnyhopping;
 
 qboolean	stop_icarus = qfalse;
 
 extern char *G_GetLocationForEnt( gentity_t *ent );
-extern void pitch_roll_for_slope( gentity_t *forwhom, vec3_t pass_slope );
 extern void CP_FindCombatPointWaypoints( void );
 extern qboolean InFront( vec3_t spot, vec3_t from, vec3_t fromAngles, float threshHold = 0.0f );
 
 void G_RunFrame (int levelTime);
 void PrintEntClassname( int gentNum );
-void CG_LoadInterface (void);
 void ClearNPCGlobals( void );
 extern void AI_UpdateGroups( void );
 
 void ClearPlayerAlertEvents( void );
 extern void NPC_ShowDebugInfo (void);
 extern int killPlayerTimer;
-extern	cvar_t		*d_altRoutes;
 
 /*
 static void G_DynamicMusicUpdate( usercmd_t *ucmd )
@@ -219,6 +248,8 @@ static void G_DynamicMusicUpdate( void )
 	int			danger = 0;
 	int			battle = 0;
 	int			entTeam;
+	//qboolean	dangerNear = qfalse;
+	//qboolean	suspicious = qfalse;
 	qboolean	LOScalced = qfalse, clearLOS = qfalse;
 
 	//FIXME: intro and/or other cues? (one-shot music sounds)
@@ -232,10 +263,8 @@ static void G_DynamicMusicUpdate( void )
 		return;
 	}
 
-	if ( !player->client
-		|| player->client->pers.teamState.state != TEAM_ACTIVE
-		|| level.time - player->client->pers.enterTime < 100 )
-	{//player hasn't spawned yet
+	if ( !G_PlayerSpawned() )
+	{//player hasn't spawned yet!
 		return;
 	}
 
@@ -511,7 +540,7 @@ void G_FindTeams( void ) {
 	c = 0;
 	c2 = 0;
 //	for ( i=1, e=g_entities,i ; i < globals.num_entities ; i++,e++ )
-	for ( i=1 ; i < globals.num_entities ; i++ )
+	for ( i=MAX_CLIENTS ; i < globals.num_entities ; i++ )
 	{
 //		if (!e->inuse)
 //			continue;
@@ -549,14 +578,14 @@ void G_FindTeams( void ) {
 
 				// make sure that targets only point at the master
 				if ( e2->targetname ) {
-					e->targetname = e2->targetname;
+					e->targetname = G_NewString(e2->targetname);
 					e2->targetname = NULL;
 				}
 			}
 		}
 	}
 
-	gi.Printf ("%i teams with %i entities\n", c, c2);
+	//gi.Printf ("%i teams with %i entities\n", c, c2);
 }
 
 
@@ -589,52 +618,74 @@ void G_InitCvars( void ) {
 		"how fast the player runs, in units a second" );
 	g_gravity = gi.cvar( "g_gravity", "800", CVAR_SAVEGAME|CVAR_ROM ,
 		"world gravity in units per second squared" );
-	g_sex = gi.cvar ("sex", "male", CVAR_USERINFO | CVAR_ARCHIVE|CVAR_SAVEGAME|CVAR_NORESTART ,
-		"f gives the female player voice and the female sound paths" );
 	g_spskill = gi.cvar ("g_spskill", "0", CVAR_ARCHIVE | CVAR_SAVEGAME|CVAR_NORESTART,
 		"difficulty: 0 easy, 1 medium, 2 hard - it drives NPC aim, reaction and force use" );
-	// THE CAMPAIGN'S FORCE LOADOUT AS A FLOOR RATHER THAN AS AN ASSIGNMENT.
-	//
-	// Outcast never lets a person spend a point: the level's start script
-	// stamps the whole loadout, all eight powers at once, and it does so on
-	// EVERY map - measured on the retail scripts, twenty-seven files named
-	// start, player_setup, initplayer or force-weapons_<level>, with about one
-	// call per power per map. So it is not "you have earned Pull", it is "this
-	// is your loadout for Bespin", and anything a person had put in for
-	// themselves would be written over at the next loading screen.
-	//
-	// With this on, the script's number is a MINIMUM for the player. The
-	// campaign stays winnable - every puzzle still gets the power it was built
-	// around - and what a person adds on top survives the map change.
-	//
-	// Off by default: this changes what the game does.
-	g_forceManual = gi.cvar ("g_forceManual", "0", CVAR_ARCHIVE | CVAR_SAVEGAME | CVAR_NORESTART,
-		"the campaign's force loadout is a floor rather than an assignment, so levels a person raised themselves are kept" );
 	g_knockback = gi.cvar( "g_knockback", "1000", CVAR_CHEAT , 
 		"how hard damage throws whatever it hits" );
-	g_dismemberment = gi.cvar ( "g_dismemberment", "3", CVAR_ARCHIVE , NULL );//0 = none, 1 = arms and hands, 2 = legs, 3 = waist and head, 4 = mega dismemberment
-	g_dismemberProbabilities = gi.cvar ( "g_dismemberProbabilities", "1", CVAR_ARCHIVE ,
-		"scales each NPC's chance of losing a limb; 0 uses accumulated damage instead" );//0 = ignore probabilities, 1 = use probabilities
-	g_dismemberStoryNPCs = gi.cvar ( "g_dismemberStoryNPCs", "0", CVAR_ARCHIVE , 
-		"0 keeps the story's named cast whole, 1 lets anyone be taken apart" );//0 = the story's named cast keeps its limbs, 1 = anyone can be taken apart
-	g_dismemberStoryTypes = gi.cvar ( "g_dismemberStoryTypes", "rosh galak", CVAR_ARCHIVE , 
-		"which kinds of dismemberment the story's named cast may suffer, as a bit mask" );//NPC files of the named cast whose class they share with the extras
+	g_dismemberment = gi.cvar ( "g_dismemberment", "3", CVAR_ARCHIVE , NULL );//0 = none, 1 = arms and hands, 2 = legs, 3 = waist and head
+	// for now I'm making default 10 seconds
+	g_corpseRemovalTime = gi.cvar ( "g_corpseRemovalTime", "10", CVAR_ARCHIVE ,
+		"seconds a body lies there before it is taken away; 0 or less keeps it" );//number of seconds bodies stick around for, at least... 0 = never go away
 	g_synchSplitAnims = gi.cvar ( "g_synchSplitAnims", "1", 0 ,
 		"1 keeps torso and legs on the same frame when both play the same animation" );
+#ifndef FINAL_BUILD
+	g_AnimWarning = gi.cvar ( "g_AnimWarning", "1", 0 ,
+		"1 prints a warning when an animation that does not exist is asked for" );
+#endif
+	g_noFootSlide = gi.cvar ( "g_noFootSlide", "1", 0 ,
+		"1 scales the walk and run animations to the speed the feet are moving at" );
+	g_noFootSlideRunScale = gi.cvar ( "g_noFootSlideRunScale", "150.0", 0 , 
+		"how much a run is scaled to keep feet from sliding" );
+	g_noFootSlideWalkScale = gi.cvar ( "g_noFootSlideWalkScale", "50.0", 0 ,
+		"the speed in units per second a plain walk animation is authored for" );
+	// How far the walk cycle may be sped up to keep the feet on the ground.
+	// 1.5 is the number that was compiled in; past it the ground keeps
+	// accelerating and the legs do not.
+	g_noFootSlideMaxScale = gi.cvar ( "g_noFootSlideMaxScale", "1.5", 0 ,
+		"the fastest the walk animation may be played; above it the feet slide again" );
+	// Print the ground speed, the speed the animation was tuned for, and by how
+	// much the cycle had to be clamped. The reference speeds are guesses - see
+	// the FIXME in bg_panimate.cpp - and this is how they stop being guesses.
+	g_noFootSlideDebug = gi.cvar ( "g_noFootSlideDebug", "0", 0 , 
+		"print what the foot-sliding correction is doing" );
+	// One line per server frame for the player: how long the step was, where he
+	// is and how fast. Movement is integrated once per rendered frame with that
+	// frame's duration as the step, so the only honest way to say whether a
+	// change to that helped is to compare the same jump step by step.
+	//
+	// The bench used to ask the console for "viewpos" once a frame instead,
+	// which answers with the third-person CAMERA rounded to whole units and
+	// only on frames the console got to run. That was enough to see that a jump
+	// reaches a different height on a busy machine and not enough to measure by.
+	g_moveTrace = gi.cvar ( "g_moveTrace", "0", 0 ,
+		"1 prints a line for every simulated movement step of the local player" );
+
+	// Cut a command's interval into fixed steps instead of integrating it in
+	// one. On by default in both games (DET-09, owner decision 2026-10-26) so
+	// jump height and gravity integration do not drift with frame rate.
+	pmove_fixed = gi.cvar ( "pmove_fixed", "1", CVAR_ARCHIVE ,
+		"1 moves in fixed time steps, so jump height stops depending on the frame rate" );
+	pmove_msec = gi.cvar ( "pmove_msec", "8", CVAR_ARCHIVE ,
+		"the size of one fixed movement step in milliseconds, 1 to 33" );
+
+	g_nav1 = gi.cvar ( "g_nav1", "", 0 ,
+		"with g_nav2, names two waypoints whose navigation edge is traced while building" );
+	g_nav2 = gi.cvar ( "g_nav2", "", 0 ,
+		"with g_nav1, names the other end of the navigation edge to trace" );
+
+	g_bobaDebug = gi.cvar ( "g_bobaDebug", "", 0 , 
+		"print what Boba Fett's behaviour is deciding" );
+
+	g_delayedShutdown = gi.cvar ( "g_delayedShutdown", "0", 0 ,
+		"1 turns the errors collected while a map loads into one fatal error" );
 
 	g_inactivity = gi.cvar ("g_inactivity", "0", 0,
 		"seconds without input before a client is dropped; 0 never drops one" );
 	g_debugMove = gi.cvar ("g_debugMove", "0", CVAR_CHEAT , 
 		"print what the movement code is deciding" );
-	g_moveTrace = gi.cvar ( "g_moveTrace", "0", 0 ,
-		"1 prints a line for every simulated movement step of the local player" );
-	pmove_fixed = gi.cvar ( "pmove_fixed", "1", CVAR_ARCHIVE ,
-		"1 moves in fixed time steps, so jump height stops depending on the frame rate" );
-	pmove_msec = gi.cvar ( "pmove_msec", "8", CVAR_ARCHIVE ,
-		"the size of one fixed movement step in milliseconds, 1 to 33" );
 	g_debugDamage = gi.cvar ("g_debugDamage", "0", CVAR_CHEAT , 
 		"print what every hit did and to whom" );
-	// Level 1 is WL_ERROR, and Q3_DebugPrint drops everything above the level this
+	// Level 1 is WL_ERROR, and DebugPrint drops everything above the level this
 	// holds - so at 0 the script system said nothing at all, including "the
 	// script for this entity could not be loaded". The entity then simply never
 	// does anything, which is indistinguishable from a level designed that way.
@@ -642,63 +693,85 @@ void G_InitCvars( void ) {
 	g_ICARUSDebug = gi.cvar( "g_ICARUSDebug", "1", CVAR_CHEAT , 
 		"how much the script interpreter prints: 0 errors only, up to 4 every statement" );
 	g_timescale = gi.cvar( "timescale", "1", 0 , NULL );
-
-	// Off, as it is in Jedi Academy. 2 shows the talking-head text and the
-	// cinematic text, which is a subtitle track running over dialogue nobody
-	// asked to have subtitled - and the option is in the menu for anyone who
-	// wants it. Same cvar, same meaning, and the two games disagreed about it;
-	// tools/ci/check_cvars.py now refuses that shape.
+	g_npcdebug = gi.cvar( "g_npcdebug", "0", 0 ,
+		"1 makes the use key print the targetname and class of whatever is aimed at" );
+	g_navSafetyChecks = gi.cvar( "g_navSafetyChecks", "0", 0 , 
+		"check a navigation edge is still safe before walking it" );
+	// NOTE : I also create this is UI_Init()
 	g_subtitles = gi.cvar( "g_subtitles", "0", CVAR_ARCHIVE ,
 		"spoken subtitles: 0 off, 1 all dialogue, 2 cinematics only" );
 	com_buildScript = gi.cvar ("com_buildScript", "0", 0, 
 		"1 touches every asset a map needs so a build script can find them; 2 also loads every language" );	// capital S, as the engine and the renderer register it
 
-	g_saberAutoBlocking = gi.cvar( "g_saberAutoBlocking", "1", CVAR_ARCHIVE|CVAR_CHEAT , 
+	g_saberAutoBlocking = gi.cvar( "g_saberAutoBlocking", "1", CVAR_CHEAT , 
 		"block incoming saber attacks for the player automatically" );//must press +block button to do any blocking
+	// The same setting was called g_saberMoreRealistic here and
+	// g_saberRealisticCombat in Jedi Outcast, for one variable and one meaning,
+	// which made a config written for either game do nothing in the other. The
+	// Outcast name wins because it is the one the variable already had.
+	//
+	// The old name is still read once, so that nobody's config stops working
+	// silently - which would be the same defect wearing different clothes.
 	g_saberRealisticCombat = gi.cvar( "g_saberRealisticCombat", "0", CVAR_ARCHIVE , 
 		"a saber cuts what it touches instead of playing out scripted exchanges" );//makes collision more precise, increases damage
-
-	// THE COLOUR OF THE PLAYER'S BLADE, which Outcast has always had and has
-	// never let anybody choose.
-	//
-	// Everything for this was already here: saberColor is a real playerState
-	// field, TranslateSaberColor reads the same six names out of every .npc
-	// file, and the saberColor cheat command has set it since 2002. What was
-	// missing is the one line in ClientSpawn that read SABER_BLUE out of the
-	// source instead of out of a setting. Academy's equivalent is registered in
-	// its own g_main.cpp and its default is yellow; Kyle's blade is blue, and
-	// that is the two games rather than a number nobody lined up.
-	//
-	// SAVEGAME, like Academy's, because the colour is part of who the player is
-	// and a saved game that came back a different colour would be a defect.
-	g_saber_color = gi.cvar( "g_saber_color", "blue",
-		CVAR_ARCHIVE|CVAR_SAVEGAME|CVAR_NORESTART,
-		"the colour of the player's lightsaber blade: red, orange, yellow, "
-		"green, blue, purple or random" );
-	g_saberMoveSpeed = gi.cvar( "g_saberMoveSpeed", "1", CVAR_ARCHIVE|CVAR_CHEAT , 
+	{
+		const int iLegacy = gi.Cvar_VariableIntegerValue( "g_saberMoreRealistic" );
+		if ( iLegacy && !g_saberRealisticCombat->integer )
+		{
+			gi.cvar_set( "g_saberRealisticCombat", va( "%d", iLegacy ) );
+		}
+	}
+	debug_subdivision = gi.cvar( "debug_subdivision", "0", CVAR_ARCHIVE , 
+		"print what the curve subdivision is doing" );//debug for dismemberment
+	g_dismemberProbabilities = gi.cvar ( "g_dismemberProbabilities", "1", CVAR_ARCHIVE ,
+		"scales each NPC's chance of losing a limb; 0 uses accumulated damage instead" );//0 = ignore probabilities, 1 = use probabilities
+	g_dismemberStoryNPCs = gi.cvar ( "g_dismemberStoryNPCs", "0", CVAR_ARCHIVE , 
+		"0 keeps the story's named cast whole, 1 lets anyone be taken apart" );//0 = the story's named cast keeps its limbs, 1 = anyone can be taken apart
+	g_saberDamageCapping = gi.cvar( "g_saberDamageCapping", "1", CVAR_CHEAT , 
+		"cap what a saber does to players and to NPCs who carry one" );//caps damage of sabers vs players and NPC who use sabers
+	g_saberMoveSpeed = gi.cvar( "g_saberMoveSpeed", "1", CVAR_CHEAT , 
 		"how fast you move while swinging a saber, as a multiplier" );//how fast you run while attacking with a saber
-	g_saberAnimSpeed = gi.cvar( "g_saberAnimSpeed", "1", CVAR_ARCHIVE|CVAR_CHEAT , 
+	g_saberAnimSpeed = gi.cvar( "g_saberAnimSpeed", "1", CVAR_CHEAT , 
 		"how fast saber animations play, as a multiplier" );//how fast saber animations run
-	g_saberAutoAim = gi.cvar( "g_saberAutoAim", "1", CVAR_ARCHIVE|CVAR_CHEAT , 
+	g_saberAutoAim = gi.cvar( "g_saberAutoAim", "1", CVAR_CHEAT , 
 		"aim the saber at an enemy for you while standing still or running straight at them" );//auto-aims at enemies when not moving or when just running forward
-
-	g_speederControlScheme = gi.cvar( "g_speederControlScheme", "2", CVAR_ARCHIVE ,
-		"0 stops the player strafing in a fighter that could; anything else allows it" );//2 is default, 1 is alternate
+	g_saberNewControlScheme = gi.cvar( "g_saberNewControlScheme", "0", CVAR_ARCHIVE ,
+		"1 moves kata and special attacks onto the force focus button" );//use +forcefocus to pull off all the special moves
+	g_debugSaberLock = gi.cvar( "g_debugSaberLock", "0", CVAR_CHEAT , 
+		"force saber locks to happen every time, which is the only way to look at one on demand" );//just for debugging/development, makes saberlocks happen all the time
+	g_saberLockRandomNess = gi.cvar( "g_saberLockRandomNess", "2", CVAR_ARCHIVE ,
+		"how rare a saber lock is: one clash in this many plus one" );//just for debugging/development, controls frequency of saberlocks
+	g_debugMelee = gi.cvar( "g_debugMelee", "0", CVAR_CHEAT , 
+		"print what the melee code is deciding" );//just for debugging/development, test kicks and grabs
+	g_saberRestrictForce = gi.cvar( "g_saberRestrictForce", "0", CVAR_ARCHIVE ,
+		"1 blocks push, pull, grip, lightning and drain while a two-handed saber is lit" );//restricts certain force powers when using a 2-handed saber or 2 sabers
+	g_saberPickuppableDroppedSabers = gi.cvar( "g_saberPickuppableDroppedSabers", "0", CVAR_CHEAT , 
+		"let dropped sabers be picked up" );//lets you pick up sabers that are dropped
 
 	g_AIsurrender = gi.cvar( "g_AIsurrender", "0", CVAR_CHEAT , 
 		"let NPCs give up and surrender instead of fighting to the end" );
-	g_numEntities = gi.cvar( "g_numEntities", "0", CVAR_CHEAT , 
+	g_numEntities = gi.cvar( "g_numEntities", "0", 0 , 
 		"written by the gamecode with how many entities are alive; read it, do not set it" );
 
 	gi.cvar( "newTotalSecrets", "0", CVAR_ROM , 
 		"written by the gamecode with how many secrets the loaded map has" );
 	gi.cvar_set("newTotalSecrets", "0");//used to carry over the count from SP_target_secret to ClientBegin
-	// ui_iscensored WAS REGISTERED HERE and read in exactly one place - the
-	// dismemberment test in g_combat.cpp, which no longer consults it. A cvar
-	// nothing reads is not a setting, it is a name; see the note there for why
-	// the test lost it. Academy's copy of the same function never had it.
-}
+	//g_iscensored = gi.cvar( "ui_iscensored", "0", CVAR_ARCHIVE|CVAR_ROM|CVAR_INIT|CVAR_CHEAT|CVAR_NORESTART , NULL );
 
+	g_speederControlScheme = gi.cvar( "g_speederControlScheme", "2", CVAR_ARCHIVE ,
+		"0 stops the player strafing in a fighter that could; anything else allows it" );//2 is default, 1 is alternate
+
+	g_broadsword = gi.cvar( "broadsword", "1", 0, 
+		"the ragdoll system, on by default" );
+
+	g_allowBunnyhopping = gi.cvar( "g_allowBunnyhopping", "0", 0 ,
+		"0 halves horizontal speed on landing, so jumps cannot be chained" );
+
+	gi.cvar( "g_clearstats", "1", CVAR_ROM|CVAR_NORESTART, 
+		"clear the run's statistics at the start of the next map" );
+
+	G_InitGameCvars();
+}
 /*
 ============
 InitGame
@@ -712,17 +785,12 @@ InitGame
 int giMapChecksum;
 SavedGameJustLoaded_e g_eSavedGameJustLoaded;
 qboolean g_qbLoadTransition = qfalse;
-#ifndef FINAL_BUILD
-extern int fatalErrors;
-#endif
 #include "game/g_level_reset.h"
 
 extern void AI_ResetJediState( void );
 extern void G_ResetActiveState( void );
 extern void NAV_ResetLevelState( void );
-extern void G_ResetSaveGameState( void );
 extern void WP_ResetSaberState( void );
-extern void Q3_InitVariables( void );
 
 extern int groupSpeechDebounceTime[];
 extern gentity_t *NPC;
@@ -742,7 +810,7 @@ extern qboolean showBBoxes;
 extern int teamNumbers[];
 extern int teamStrength[];
 extern int teamCounter[];
-extern char cinematicSkipScript[1024];
+extern char cinematicSkipScript[];
 extern vec4_t textcolor_caption;
 extern vec4_t textcolor_center;
 extern vec4_t textcolor_scroll;
@@ -752,13 +820,6 @@ extern int Flying;
 extern pmove_t *pm;
 extern int c_pmove;
 extern gentity_t *g_lastClientDamaged;
-extern qboolean spawning;
-extern int numSpawnVars;
-extern int numSpawnVarChars;
-extern int delayedShutDown;
-extern int g_rocketLockEntNum;
-extern int g_rocketLockTime;
-extern int g_rocketSlackTime;
 
 void Game_ResetLevelState( void )
 {
@@ -768,9 +829,7 @@ void Game_ResetLevelState( void )
 	killPlayerTimer = 0;
 	stop_icarus = qfalse;
 	eventClearTime = 0;
-	navCalcPathTime = 0;
 	player = NULL;
-	g_saber_color_seen = 0;
 
 	memset( groupSpeechDebounceTime, 0, TEAM_NUM_TEAMS * sizeof( int ) );
 	NPC = NULL;
@@ -797,27 +856,19 @@ void Game_ResetLevelState( void )
 	VectorClear4( textcolor_center );
 	VectorClear4( textcolor_scroll );
 	player_locked = qfalse;
-	Q3_InitVariables();
 
 	waterForceJump = qfalse;
 	Flying = 0;
 	pm = NULL;
 	c_pmove = 0;
 	g_lastClientDamaged = NULL;
-	spawning = qfalse;
-	numSpawnVars = 0;
-	numSpawnVarChars = 0;
-	delayedShutDown = 0;
-	G_ASPreCacheFree();
-	g_rocketLockEntNum = ENTITYNUM_NONE;
-	g_rocketLockTime = 0;
-	g_rocketSlackTime = 0;
 
 	AI_ResetJediState();
 	G_ResetActiveState();
 	NAV_ResetLevelState();
-	G_ResetSaveGameState();
 	WP_ResetSaberState();
+
+	G_ResetGameLevelState();
 }
 
 void InitGame(  const char *mapname, const char *spawntarget, int checkSum, const char *entities, int levelTime, int randomSeed, int globalTime, SavedGameJustLoaded_e eSavedGameJustLoaded, qboolean qbLoadTransition )
@@ -825,6 +876,8 @@ void InitGame(  const char *mapname, const char *spawntarget, int checkSum, cons
 	// ARC-85: explicit reset of all mutable level globals and function-local
 	// statics before any level data or entities are loaded.
 	Game_ResetLevelState();
+
+	G_InitGameEarly();
 
 	giMapChecksum = checkSum;
 	g_eSavedGameJustLoaded = eSavedGameJustLoaded;
@@ -864,7 +917,7 @@ void InitGame(  const char *mapname, const char *spawntarget, int checkSum, cons
 	ClearAllInUse();
 	// initialize all clients for this game
 	level.maxclients = 1;
-	level.clients = (gclient_t *) G_Alloc( level.maxclients * sizeof(level.clients[0]) );
+	level.clients = (gclient_t*) G_Alloc( level.maxclients * sizeof(level.clients[0]) );
 	memset(level.clients, 0, level.maxclients * sizeof(level.clients[0]));
 
 	// set client fields on player
@@ -875,30 +928,21 @@ void InitGame(  const char *mapname, const char *spawntarget, int checkSum, cons
 	// range are NEVER anything but clients
 	globals.num_entities = MAX_CLIENTS;
 
+	G_InitGamePreNPC();
+
 	//Set up NPC init data
 	NPC_InitGame();
 
 	TIMER_Clear();
 
-	//
-	//ICARUS INIT START
-
-	gi.Printf("------ ICARUS Initialization ------\n");
-	gi.Printf("ICARUS version : %1.2f\n", ICARUS_VERSION);
-
-	ICARUS_Init();
-
-	gi.Printf ("-----------------------------------\n");
-
-	//ICARUS INIT END
-	//
+	G_InitGamePostNPC();
 
 	IT_LoadItemParms ();
 
 	ClearRegisteredItems();
 
-	//FIXME: if this is from a loadgame, it needs to be sure to write this out whenever you do a savegame since the edges and routes are dynamic...
-	navCalculatePaths	= ( navigator.Load( mapname, checkSum ) == qfalse );
+	// clear out old nav info, attempt to load from file
+	G_InitGameLoadNav( level.mapname, giMapChecksum );
 
 	// parse the key/value pairs and spawn gentities
 	G_SpawnEntitiesFromString( entities );
@@ -910,25 +954,7 @@ void InitGame(  const char *mapname, const char *spawntarget, int checkSum, cons
 
 	gi.Printf ("-----------------------------------\n");
 
-	if ( navCalculatePaths )
-	{//not loaded - need to calc paths
-		navCalcPathTime = level.time + START_TIME_NAV_CALC;//make sure all ents are in and linked
-	}
-	else
-	{//loaded
-		//FIXME: if this is from a loadgame, it needs to be sure to write this
-		//out whenever you do a savegame since the edges and routes are dynamic...
-		//OR: always do a navigator.CheckBlockedEdges() on map startup after nav-load/calc-paths
-		navigator.pathsCalculated = qtrue;//just to be safe?  Does this get saved out?  No... assumed
-		//need to do this, because combatpoint waypoints aren't saved out...?
-		CP_FindCombatPointWaypoints();
-		navCalcPathTime = 0;
-
-		if ( g_eSavedGameJustLoaded == eNO )
-		{//clear all the failed edges unless we just loaded the game (which would include failed edges)
-			navigator.ClearAllFailedEdges();
-		}
-	}
+	G_InitGamePostSpawn();
 
 	player = &g_entities[0];
 
@@ -946,30 +972,22 @@ void InitGame(  const char *mapname, const char *spawntarget, int checkSum, cons
 ShutdownGame
 =================
 */
-void ShutdownGame( void ) {
-	gi.Printf ("==== ShutdownGame ====\n");
-
-	gi.Printf ("... ICARUS_Shutdown\n");
-	ICARUS_Shutdown ();	//Shut ICARUS down
-
-	gi.Printf ("... Reference Tags Cleared\n");
-	TAG_Init();	//Clear the reference tags
-
-	gi.Printf ("... Navigation Data Cleared\n");
-	NAV_Shutdown();
-
+void ShutdownGame( void )
+{
 	// write all the client session data so we can get it back
 	G_WriteSessionData();
 
+	G_ShutdownGameSpecific();
+
+	TAG_Init();	//Clear the reference tags
 /*
 Ghoul2 Insert Start
 */
-	gi.Printf ("... Ghoul2 Models Shutdown\n");
 	for (int i=0; i<MAX_GENTITIES; i++)
 	{
 		gi.G2API_CleanGhoul2Models(g_entities[i].ghoul2);
 	}
-/*
+	/*
 Ghoul2 Insert End
 */
 	G_ASPreCacheFree();
@@ -979,10 +997,6 @@ Ghoul2 Insert End
 
 //===================================================================
 
-static void G_Cvar_Create( const char *var_name, const char *var_value, int flags ) {
-	gi.cvar( var_name, var_value, flags, NULL );
-}
-
 /*
 =================
 GetGameAPI
@@ -991,14 +1005,9 @@ Returns a pointer to the structure with all entry points
 and global variables
 =================
 */
-extern int PM_ValidateAnimRange( int startFrame, int endFrame, float animSpeed );
+extern int PM_ValidateAnimRange( const int startFrame, const int endFrame, const float animSpeed );
 extern "C" Q_EXPORT game_export_t* QDECL GetGameAPI( game_import_t *import ) {
-	// This module is Outcast, and it says so once. The flag lives in q_shared.cpp,
-	// which every module compiles its own copy of, and the structures shared
-	// with the engine read it when they serialise themselves. The gamecode is
-	// still built per game, so it is the one place that still knows at compile
-	// time - see the note at Com_SetOutcast.
-	Com_SetOutcast( qtrue );
+	Com_SetOutcast( DF3_IS_OUTCAST );
 
 	gi = *import;
 
@@ -1018,11 +1027,13 @@ extern "C" Q_EXPORT game_export_t* QDECL GetGameAPI( game_import_t *import ) {
 	globals.ClientCommand = ClientCommand;
 
 	globals.RunFrame = G_RunFrame;
+	G_SetGameExports( &globals );
 
 	globals.ConsoleCommand = ConsoleCommand;
-//	globals.PrintEntClassname = PrintEntClassname;
+	//globals.PrintEntClassname = PrintEntClassname;
 
-//	globals.ValidateAnimRange = PM_ValidateAnimRange;
+	//globals.ValidateAnimRange = PM_ValidateAnimRange;
+
 
 	globals.gentitySize = sizeof(gentity_t);
 
@@ -1129,7 +1140,7 @@ static void G_CheckSpecialPersistentEvents( gentity_t *ent )
 	{
 		if ( eventClearTime == level.time + ALERT_CLEAR_TIME )
 		{//events were just cleared out so add me again
-			AddSoundEvent( ent->owner, ent->currentOrigin, ent->splashRadius*2, AEL_DANGER );
+			AddSoundEvent( ent->owner, ent->currentOrigin, ent->splashRadius*2, AEL_DANGER, qfalse, qtrue );
 			AddSightEvent( ent->owner, ent->currentOrigin, ent->splashRadius*2, AEL_DANGER );
 		}
 	}
@@ -1169,37 +1180,18 @@ Runs thinking code for this frame if necessary
 */
 void G_RunThink (gentity_t *ent)
 {
-	float	thinktime;
-
-	/*
-	if ( ent->NPC == NULL )
-	{
-		if ( ent->m_iIcarusID != IIcarusInterface::ICARUS_INVALID && !stop_icarus )
-		{
-			IIcarusInterface::GetIcarus()->Update( ent->m_iIcarusID );
-		}
-	}
-	*/
-
-	thinktime = ent->nextthink;
-	if ( thinktime <= 0 )
-	{
-		goto runicarus;
-	}
-
-	if ( thinktime > level.time )
+	if ( (ent->nextthink <= 0) || (ent->nextthink > level.time) )
 	{
 		goto runicarus;
 	}
 
 	ent->nextthink = 0;
-	if ( ent->e_ThinkFunc == thinkF_NULL )	// actually you don't need this if I check for it in the next function -slc
+	if ( ent->e_ThinkFunc == thinkF_NULL )	// actually you don't need this since I check for it in the next function -slc
 	{
-		//gi.Error ( "NULL ent->think");
 		goto runicarus;
 	}
 
-	GEntity_ThinkFunc( ent );	// ent->think (ent);
+	GEntity_ThinkFunc( ent );
 
 runicarus:
 	if ( ent->inuse )	// GEntity_ThinkFunc( ent ) can have freed up this ent if it was a type flier_child (stasis1 crash)
@@ -1220,7 +1212,7 @@ G_Animate
 -------------------------
 */
 
-void G_Animate ( gentity_t *self )
+static void G_Animate ( gentity_t *self )
 {
 	if ( self->s.eFlags & EF_SHADER_ANIM )
 	{
@@ -1380,7 +1372,6 @@ void UpdateTeamCounters( gentity_t *ent )
 	teamEnemyCount[ent->client->playerTeam]++;
 }
 */
-extern void G_SoundOnEnt( gentity_t *ent, soundChannel_t channel, const char *soundPath );
 void G_PlayerGuiltDeath( void )
 {
 	if ( player && player->client )
@@ -1389,7 +1380,7 @@ void G_PlayerGuiltDeath( void )
 		//turn off saber
 		if ( player->client->ps.weapon == WP_SABER && player->client->ps.SaberActive() )
 		{
-			G_SoundOnEnt( player, CHAN_WEAPON, "sound/weapons/saber/saberoff.wav" );
+			G_SoundIndexOnEnt( player, CHAN_WEAPON, player->client->ps.saber[0].soundOff );
 			player->client->ps.SaberDeactivate();
 		}
 		//play the "what have I done?!" anim
@@ -1402,7 +1393,7 @@ void G_PlayerGuiltDeath( void )
 extern void NPC_SetAnim(gentity_t	*ent,int setAnimParts,int anim,int setAnimFlags, int iBlend);
 extern void G_MakeTeamVulnerable( void );
 int killPlayerTimer = 0;
-void G_CheckEndLevelTimers( gentity_t *ent )
+static void G_CheckEndLevelTimers( gentity_t *ent )
 {
 	if ( killPlayerTimer && level.time > killPlayerTimer )
 	{
@@ -1412,7 +1403,7 @@ void G_CheckEndLevelTimers( gentity_t *ent )
 		{
 			G_PlayerGuiltDeath();
 			//cg.missionStatusShow = qtrue;
-			statusTextIndex = MAX_MISSIONFAILED;
+			statusTextIndex = MISSIONFAILED_TURNED;
 			//debounce respawn time
 			ent->client->respawnTime = level.time + 2000;
 			//stop all scripts
@@ -1423,32 +1414,579 @@ void G_CheckEndLevelTimers( gentity_t *ent )
 	}
 }
 
-void NAV_CheckCalcPaths( void )
+
+
+//rww - RAGDOLL_BEGIN
+class CGameRagDollUpdateParams : public CRagDollUpdateParams
 {
-	if ( navCalcPathTime && navCalcPathTime < level.time )
-	{//first time we've ever loaded this map...
-		//clear all the failed edges
-		navigator.ClearAllFailedEdges();
+	void EffectorCollision(const SRagDollEffectorCollision &data)
+	{
+		//Com_Printf("Effector Collision at (%f %f %f)\n",data.effectorPosition[0],data.effectorPosition[1],data.effectorPosition[2]);
+		vec3_t effectorPosDif;
 
-		//Calculate all paths
-		NAV_CalculatePaths( level.mapname, giMapChecksum );
-
-		navigator.CalculatePaths();
-
-#ifndef FINAL_BUILD
-		if ( fatalErrors )
+		if (data.useTracePlane)
 		{
-			gi.Printf( S_COLOR_RED"Not saving .nav file due to fatal nav errors\n" );
+			float magicFactor42=64.0f;
+			VectorScale(data.tr.plane.normal,magicFactor42,effectorPosDif);
 		}
 		else
-#endif
-		if ( navigator.Save( level.mapname, giMapChecksum ) == qfalse )
 		{
-			gi.Printf("Unable to save navigations data for map \"%s\" (checksum:%d)\n", level.mapname, giMapChecksum );
+			gentity_t *thisguy = &g_entities[me];
+
+			if (thisguy && thisguy->client)
+			{
+				VectorSubtract(thisguy->client->ps.origin, data.effectorPosition, effectorPosDif);
+			}
+			else
+			{
+				return;
+			}
 		}
-		navCalcPathTime = 0;
+
+		VectorAdd(effectorTotal, effectorPosDif, effectorTotal);
+
+		hasEffectorData = qtrue;
+		return;
+	}
+	void RagDollBegin()
+	{
+		return;
+	}
+	virtual void RagDollSettled()
+	{
+		return;
+	}
+	void Collision()   // we had a collision, please stop animating and (sometime soon) call SetRagDoll RP_DEATH_COLLISION
+	{
+		return;
+	}
+
+#ifdef _DEBUG
+	void DebugLine(vec3_t p1,vec3_t p2,int color,bool bbox)
+	{
+		if (!bbox)
+		{
+			CG_TestLine(p1, p2, 50, color, 1);
+		}
+		return;
+	}
+#endif
+public:
+	vec3_t effectorTotal;
+	qboolean hasEffectorData;
+};
+
+//list of valid ragdoll effectors
+static const char *g_effectorStringTable[] =
+{ //commented out the ones I don't want dragging to affect
+//	"thoracic",
+//	"rhand",
+	"lhand",
+	"rtibia",
+	"ltibia",
+	"rtalus",
+	"ltalus",
+//	"rradiusX",
+	"lradiusX",
+	"rfemurX",
+	"lfemurX",
+//	"ceyebrow",
+	NULL //always terminate
+};
+
+extern qboolean G_StandardHumanoid( gentity_t *self );
+extern void PM_SetTorsoAnimTimer( gentity_t *ent, int *torsoAnimTimer, int time );
+extern void PM_SetLegsAnimTimer( gentity_t *ent, int *legsAnimTimer, int time );
+
+static void G_BodyDragUpdate(gentity_t *ent, gentity_t *dragger)
+{
+	vec3_t handVec;
+	float handDist;
+
+	assert(ent && ent->inuse && ent->client && ent->ghoul2.size() &&
+		dragger && dragger->inuse && dragger->client && dragger->ghoul2.size());
+
+	VectorSubtract(dragger->client->renderInfo.handRPoint, ent->client->renderInfo.torsoPoint, handVec);
+	handDist = VectorLength(handVec);
+
+	if (handDist > 64.0f)
+	{
+		Game_ReleaseEntity(dragger);
+	}
+	else if (handDist > 12.0f)
+	{
+		VectorNormalize(handVec);
+		VectorScale(handVec, 256.0f, handVec);
+		handVec[2] = 0;
+
+		//VectorAdd(ent->client->ps.velocity, handVec, ent->client->ps.velocity);
+		//VectorCopy(handVec, ent->client->ps.velocity);
+		ent->client->ps.velocity[0] = handVec[0];
+		ent->client->ps.velocity[1] = handVec[1];
 	}
 }
+
+//we want to see which way the pelvis is facing to get a relatively oriented base settling frame
+//this is to avoid the arms stretching in opposite directions on the body trying to reach the base
+//pose if the pelvis is flipped opposite of the base pose or something -rww
+static int G_RagAnimForPositioning(gentity_t *ent)
+{
+	vec3_t dir;
+	mdxaBone_t matrix;
+	assert(ent->client);
+	vec3_t G2Angles = {0, ent->client->ps.viewangles[YAW], 0};
+
+	assert(ent->ghoul2.size() > 0);
+	assert(ent->crotchBolt > -1);
+
+	gi.G2API_GetBoltMatrix(ent->ghoul2, ent->playerModel, ent->crotchBolt, &matrix, G2Angles, ent->client->ps.origin,
+		(cg.time?cg.time:level.time), NULL, ent->s.modelScale);
+	gi.G2API_GiveMeVectorFromMatrix(matrix, NEGATIVE_Z, dir);
+
+	if (dir[2] > 0.1f)
+	{ //facing up
+		return BOTH_DEADFLOP2;
+	}
+	else
+	{ //facing down
+		return BOTH_DEADFLOP1;
+	}
+}
+
+static inline qboolean G_RagWantsHumanoidsOnly( CGhoul2Info *ghlInfo )
+{
+	char	*GLAName;
+	GLAName = gi.G2API_GetGLAName( ghlInfo );
+	assert(GLAName);
+
+	if ( !Q_stricmp( "models/players/_humanoid/_humanoid", GLAName ) )
+	{//only _humanoid skeleton is expected to have these
+		return qtrue;
+	}
+
+	return qfalse;
+}
+
+//rww - game interface for the ragdoll stuff.
+//Returns qtrue if the entity is now in a ragdoll state, otherwise qfalse.
+//(ported from MP's CG version)
+
+qboolean G_RagDoll(gentity_t *ent, vec3_t forcedAngles)
+{
+	vec3_t G2Angles;
+	vec3_t usedOrg;
+	qboolean inSomething = qfalse;
+	int ragAnim;
+	//int ragVar = gi.Cvar_VariableIntegerValue("broadsword");
+	int ragVar = g_broadsword->integer;
+
+	if (!ragVar)
+	{
+		return qfalse;
+	}
+
+	if (!ent ||
+		!ent->inuse ||
+		!ent->client ||
+		ent->health > 0 ||
+		ent->client->noRagTime >= level.time ||
+		ent->client->noRagTime==-1 ||
+		(ent->s.powerups & (1 << PW_DISRUPTION)) ||
+		!ent->e_DieFunc ||
+ 		ent->playerModel < 0 ||
+		!ent->ghoul2.size() ||
+		!G_RagWantsHumanoidsOnly(&ent->ghoul2[ent->playerModel])
+		)
+	{
+		return qfalse;
+	}
+
+	VectorCopy(forcedAngles, G2Angles);
+	//forcedAngles[0] = forcedAngles[2] = 0;
+
+	if (ent->client->ps.heldByClient <= ENTITYNUM_WORLD)
+	{
+		gentity_t *grabbedBy = &g_entities[ent->client->ps.heldByClient];
+
+		if (grabbedBy->inuse && grabbedBy->client &&
+			grabbedBy->ghoul2.size())
+		{
+			G_BodyDragUpdate(ent, grabbedBy);
+		}
+	}
+
+	//--FIXME: do not go into ragdoll if in a spinning death anim or something, it really messes things up
+	//rww 12/17/02 - should be ok now actually with my new stuff
+
+	VectorCopy(ent->client->ps.origin, usedOrg);
+
+	if (!ent->client->isRagging)
+	{ //If we're not in a ragdoll state, perform the checks.
+		if (ent->client->ps.heldByClient <= ENTITYNUM_WORLD)
+		{ //want to rag no matter what then
+			inSomething = qtrue;
+		}
+		else if (ent->client->ps.groundEntityNum == ENTITYNUM_NONE)
+		{
+			vec3_t cVel;
+
+			VectorCopy(ent->client->ps.velocity, cVel);
+
+			if (VectorNormalize(cVel) > 400)
+			{ //if he's flying through the air at a good enough speed, switch into ragdoll
+				inSomething = qtrue;
+			}
+		}
+
+		if (ragVar > 1)
+		{ //go into rag instantly upon death
+			inSomething = qtrue;
+
+			//also shove them a tad so they don't just collapse onto the floor
+			//VectorScale(ent->client->ps.velocity, 1.3f, ent->client->ps.velocity);
+			ent->client->ps.velocity[2] += 32;
+		}
+
+		if (!inSomething)
+		{
+			int i = 0;
+			int boltChecks[5];
+			vec3_t boltPoints[5];
+			vec3_t trStart, trEnd;
+			vec3_t tAng;
+			//qboolean deathDone = qfalse;
+			trace_t tr;
+			mdxaBone_t boltMatrix;
+
+			VectorSet( tAng, 0, ent->client->ps.viewangles[YAW], 0 );
+
+			if (ent->client->ps.legsAnimTimer <= 0)
+			{ //Looks like the death anim is done playing
+				//deathDone = qtrue;
+			}
+
+			//if (deathDone)
+			if (1)
+			{ //only trace from the hands if the death anim is already done.
+				boltChecks[0] = gi.G2API_AddBolt(&ent->ghoul2[ent->playerModel], "rhand");
+				boltChecks[1] = gi.G2API_AddBolt(&ent->ghoul2[ent->playerModel], "lhand");
+			}
+			else
+			{ //otherwise start the trace loop at the cranium.
+				i = 2;
+			}
+			boltChecks[2] = gi.G2API_AddBolt(&ent->ghoul2[ent->playerModel], "cranium");
+			boltChecks[3] = gi.G2API_AddBolt(&ent->ghoul2[ent->playerModel], "rtalus");
+			boltChecks[4] = gi.G2API_AddBolt(&ent->ghoul2[ent->playerModel], "ltalus");
+
+			//Do the head first, because the hands reference it anyway.
+			gi.G2API_GetBoltMatrix(ent->ghoul2, ent->playerModel, boltChecks[2], &boltMatrix, tAng, ent->client->ps.origin, (cg.time?cg.time:level.time), NULL, ent->s.modelScale);
+			gi.G2API_GiveMeVectorFromMatrix(boltMatrix, ORIGIN, boltPoints[2]);
+
+			while (i < 5)
+			{
+				if (i < 2)
+				{ //when doing hands, trace to the head instead of origin
+					gi.G2API_GetBoltMatrix(ent->ghoul2, ent->playerModel, boltChecks[i], &boltMatrix, tAng, ent->client->ps.origin, (cg.time?cg.time:level.time), NULL, ent->s.modelScale);
+					gi.G2API_GiveMeVectorFromMatrix(boltMatrix, ORIGIN, boltPoints[i]);
+					VectorCopy(boltPoints[i], trStart);
+					VectorCopy(boltPoints[2], trEnd);
+				}
+				else
+				{
+					if (i > 2)
+					{ //2 is the head, which already has the bolt point.
+						gi.G2API_GetBoltMatrix(ent->ghoul2, ent->playerModel, boltChecks[i], &boltMatrix, tAng, ent->client->ps.origin, (cg.time?cg.time:level.time), NULL, ent->s.modelScale);
+						gi.G2API_GiveMeVectorFromMatrix(boltMatrix, ORIGIN, boltPoints[i]);
+					}
+					VectorCopy(boltPoints[i], trStart);
+					VectorCopy(ent->client->ps.origin, trEnd);
+				}
+
+				//Now that we have all that sorted out, trace between the two points we desire.
+				gi.trace(&tr, trStart, NULL, NULL, trEnd, ent->s.number, MASK_SOLID, (EG2_Collision)0, 0);
+
+				if (tr.fraction != 1.0 || tr.startsolid || tr.allsolid)
+				{ //Hit something or start in solid, so flag it and break.
+					//This is a slight hack, but if we aren't done with the death anim, we don't really want to
+					//go into ragdoll unless our body has a relatively "flat" pitch.
+					inSomething = qtrue;
+					break;
+				}
+
+				i++;
+			}
+		}
+
+		if (inSomething)
+		{
+			/*
+			PM_SetTorsoAnimTimer( ent, &ent->client->ps.torsoAnimTimer, 0 );
+			PM_SetLegsAnimTimer( ent, &ent->client->ps.legsAnimTimer, 0 );
+
+			PM_SetAnimFinal(&ent->client->ps.torsoAnim,&ent->client->ps.legsAnim,SETANIM_BOTH,ragAnim,SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD,
+				&ent->client->ps.torsoAnimTimer,&ent->client->ps.legsAnimTimer,ent,500);
+			*/
+			ent->client->isRagging = qtrue;
+		}
+	}
+
+	if (ent->client->isRagging)
+	{ //We're in a ragdoll state, so make the call to keep our positions updated and whatnot.
+		CRagDollParams tParms;
+		CGameRagDollUpdateParams tuParms;
+
+		ragAnim = G_RagAnimForPositioning(ent);
+
+		/*
+		if (ent->ikStatus)
+		{ //ik must be reset before ragdoll is started, or you'll get some interesting results.
+			trap_G2API_SetBoneIKState(cent->ghoul2, cg.time, NULL, IKS_NONE, NULL);
+			cent->ikStatus = qfalse;
+		}
+		*/
+
+		//these will be used as "base" frames for the ragoll settling.
+		tParms.startFrame = level.knownAnimFileSets[ent->client->clientInfo.animFileIndex].animations[ragAnim].firstFrame;
+		tParms.endFrame = level.knownAnimFileSets[ent->client->clientInfo.animFileIndex].animations[ragAnim].firstFrame+level.knownAnimFileSets[ent->client->clientInfo.animFileIndex].animations[ragAnim].numFrames;
+#if 1
+		{
+			float currentFrame;
+			int startFrame, endFrame;
+			int flags;
+			float animSpeed;
+
+			if (gi.G2API_GetBoneAnim(&ent->ghoul2[0], "model_root", (cg.time?cg.time:level.time), &currentFrame, &startFrame, &endFrame, &flags, &animSpeed, NULL))
+			{ //lock the anim on the current frame.
+				int blendTime = 500;
+
+				gi.G2API_SetBoneAnim(&ent->ghoul2[0], "lower_lumbar", currentFrame, currentFrame+1, flags, animSpeed,(cg.time?cg.time:level.time), currentFrame, blendTime);
+				gi.G2API_SetBoneAnim(&ent->ghoul2[0], "model_root", currentFrame, currentFrame+1, flags, animSpeed, (cg.time?cg.time:level.time), currentFrame, blendTime);
+				gi.G2API_SetBoneAnim(&ent->ghoul2[0], "Motion", currentFrame, currentFrame+1, flags, animSpeed, (cg.time?cg.time:level.time), currentFrame, blendTime);
+			}
+		}
+#endif
+
+		gi.G2API_SetBoneAngles( &ent->ghoul2[ent->playerModel], "upper_lumbar", vec3_origin, BONE_ANGLES_POSTMULT, POSITIVE_X, NEGATIVE_Y, NEGATIVE_Z, NULL, 100, (cg.time?cg.time:level.time) );
+		gi.G2API_SetBoneAngles( &ent->ghoul2[ent->playerModel], "lower_lumbar", vec3_origin, BONE_ANGLES_POSTMULT, POSITIVE_X, NEGATIVE_Y, NEGATIVE_Z, NULL, 100, (cg.time?cg.time:level.time) );
+		gi.G2API_SetBoneAngles( &ent->ghoul2[ent->playerModel], "thoracic", vec3_origin, BONE_ANGLES_POSTMULT, POSITIVE_X, NEGATIVE_Y, NEGATIVE_Z, NULL, 100, (cg.time?cg.time:level.time) );
+		gi.G2API_SetBoneAngles( &ent->ghoul2[ent->playerModel], "cervical", vec3_origin, BONE_ANGLES_POSTMULT, POSITIVE_X, NEGATIVE_Y, NEGATIVE_Z, NULL, 100, (cg.time?cg.time:level.time) );
+
+		VectorCopy(G2Angles, tParms.angles);
+		VectorCopy(usedOrg, tParms.position);
+		VectorCopy(ent->s.modelScale, tParms.scale);
+		tParms.me = ent->s.number;
+		tParms.groundEnt = ent->client->ps.groundEntityNum;
+
+		tParms.collisionType = 1;
+		tParms.RagPhase=CRagDollParams::RP_DEATH_COLLISION;
+		tParms.fShotStrength = 4;
+
+		gi.G2API_SetRagDoll(ent->ghoul2, &tParms);
+
+
+		tuParms.hasEffectorData = qfalse;
+		VectorClear(tuParms.effectorTotal);
+
+		VectorCopy(G2Angles, tuParms.angles);
+		VectorCopy(usedOrg, tuParms.position);
+		VectorCopy(ent->s.modelScale, tuParms.scale);
+		tuParms.me = ent->s.number;
+		tuParms.settleFrame = tParms.endFrame-1;
+		tuParms.groundEnt = ent->client->ps.groundEntityNum;
+
+		if (ent->client->ps.groundEntityNum != ENTITYNUM_NONE)
+		{
+			VectorClear(tuParms.velocity);
+		}
+		else
+		{
+			VectorScale(ent->client->ps.velocity, 0.4f, tuParms.velocity);
+		}
+
+		gi.G2API_AnimateG2Models(ent->ghoul2, (cg.time?cg.time:level.time), &tuParms);
+
+		if (ent->client->ps.heldByClient <= ENTITYNUM_WORLD)
+		{
+			gentity_t *grabEnt;
+
+			grabEnt = &g_entities[ent->client->ps.heldByClient];
+
+			if (grabEnt->client && grabEnt->ghoul2.size())
+			{
+				vec3_t bOrg;
+				vec3_t thisHand;
+				vec3_t hands;
+				vec3_t pcjMin, pcjMax;
+				vec3_t pDif;
+				vec3_t thorPoint;
+				float difLen;
+
+				//Get the person who is holding our hand's hand location
+				//gi.G2API_GetBoltMatrix(grabEnt->ghoul2, 0, grabEnt->gent->client->renderInfo.handRPoint, &matrix, grabEnt->turAngles, grabEnt->lerpOrigin,
+				//	cg.time, cgs.gameModels, grabEnt->modelScale);
+				//BG_GiveMeVectorFromMatrix(&matrix, ORIGIN, bOrg);
+				VectorCopy(grabEnt->client->renderInfo.handRPoint, bOrg);
+
+				//Get our hand's location
+				//trap_G2API_GetBoltMatrix(cent->ghoul2, 0, 0, &matrix, cent->turAngles, cent->lerpOrigin,
+				//	cg.time, cgs.gameModels, cent->modelScale);
+				//BG_GiveMeVectorFromMatrix(&matrix, ORIGIN, thisHand);
+				VectorCopy(ent->client->renderInfo.handRPoint, thisHand);
+
+				//Get the position of the thoracic bone for hinting its velocity later on
+				//thorBolt = trap_G2API_AddBolt(cent->ghoul2, 0, "thoracic");
+				//trap_G2API_GetBoltMatrix(cent->ghoul2, 0, thorBolt, &matrix, cent->turAngles, cent->lerpOrigin,
+				//	cg.time, cgs.gameModels, cent->modelScale);
+				//BG_GiveMeVectorFromMatrix(&matrix, ORIGIN, thorPoint);
+				VectorCopy(ent->client->renderInfo.torsoPoint, thorPoint);
+
+				VectorSubtract(bOrg, thisHand, hands);
+
+				if (VectorLength(hands) < 3.0f)
+				{
+					gi.G2API_RagForceSolve(ent->ghoul2, qfalse);
+				}
+				else
+				{
+					gi.G2API_RagForceSolve(ent->ghoul2, qtrue);
+				}
+
+				//got the hand pos of him, now we want to make our hand go to it
+				gi.G2API_RagEffectorGoal(ent->ghoul2, "rhand", bOrg);
+				gi.G2API_RagEffectorGoal(ent->ghoul2, "rradius", bOrg);
+				gi.G2API_RagEffectorGoal(ent->ghoul2, "rradiusX", bOrg);
+				gi.G2API_RagEffectorGoal(ent->ghoul2, "rhumerusX", bOrg);
+				gi.G2API_RagEffectorGoal(ent->ghoul2, "rhumerus", bOrg);
+
+				//Make these two solve quickly so we can update decently
+				gi.G2API_RagPCJGradientSpeed(ent->ghoul2, "rhumerus", 1.5f);
+				gi.G2API_RagPCJGradientSpeed(ent->ghoul2, "rradius", 1.5f);
+
+				//Break the constraints on them I suppose
+				VectorSet(pcjMin, -999, -999, -999);
+				VectorSet(pcjMax, 999, 999, 999);
+				gi.G2API_RagPCJConstraint(ent->ghoul2, "rhumerus", pcjMin, pcjMax);
+				gi.G2API_RagPCJConstraint(ent->ghoul2, "rradius", pcjMin, pcjMax);
+
+				ent->client->overridingBones = level.time + 2000;
+
+				//hit the thoracic velocity to the hand point
+				VectorSubtract(bOrg, thorPoint, hands);
+				VectorNormalize(hands);
+				VectorScale(hands, 2048.0f, hands);
+				gi.G2API_RagEffectorKick(ent->ghoul2, "thoracic", hands);
+				gi.G2API_RagEffectorKick(ent->ghoul2, "ceyebrow", hands);
+
+				VectorSubtract(ent->client->ragLastOrigin, ent->client->ps.origin, pDif);
+				VectorCopy(ent->client->ps.origin, ent->client->ragLastOrigin);
+
+				if (ent->client->ragLastOriginTime >= level.time && ent->client->ps.groundEntityNum != ENTITYNUM_NONE)
+				{ //make sure it's reasonably updated
+					difLen = VectorLength(pDif);
+					if (difLen > 0.0f)
+					{ //if we're being dragged, then kick all the bones around a bit
+						vec3_t dVel;
+						vec3_t rVel;
+						int i = 0;
+
+						if (difLen < 12.0f)
+						{
+							VectorScale(pDif, 12.0f/difLen, pDif);
+							difLen = 12.0f;
+						}
+
+						while (g_effectorStringTable[i])
+						{
+							VectorCopy(pDif, dVel);
+							dVel[2] = 0;
+
+							//Factor in a random velocity
+							VectorSet(rVel, Q_flrand(-0.1f, 0.1f), Q_flrand(-0.1f, 0.1f), Q_flrand(0.1f, 0.5));
+							VectorScale(rVel, 8.0f, rVel);
+
+							VectorAdd(dVel, rVel, dVel);
+							VectorScale(dVel, 10.0f, dVel);
+
+							gi.G2API_RagEffectorKick(ent->ghoul2, g_effectorStringTable[i], dVel);
+
+							i++;
+						}
+					}
+				}
+				ent->client->ragLastOriginTime = level.time + 1000;
+			}
+		}
+		else if (ent->client->overridingBones)
+		{ //reset things to their normal rag state
+			vec3_t pcjMin, pcjMax;
+			vec3_t dVel;
+
+			//got the hand pos of him, now we want to make our hand go to it
+			gi.G2API_RagEffectorGoal(ent->ghoul2, "rhand", NULL);
+			gi.G2API_RagEffectorGoal(ent->ghoul2, "rradius", NULL);
+			gi.G2API_RagEffectorGoal(ent->ghoul2, "rradiusX", NULL);
+			gi.G2API_RagEffectorGoal(ent->ghoul2, "rhumerusX", NULL);
+			gi.G2API_RagEffectorGoal(ent->ghoul2, "rhumerus", NULL);
+
+			VectorSet(dVel, 0.0f, 0.0f, -64.0f);
+			gi.G2API_RagEffectorKick(ent->ghoul2, "rhand", dVel);
+
+			gi.G2API_RagPCJGradientSpeed(ent->ghoul2, "rhumerus", 0.0f);
+			gi.G2API_RagPCJGradientSpeed(ent->ghoul2, "rradius", 0.0f);
+
+			VectorSet(pcjMin,-100.0f,-40.0f,-15.0f);
+			VectorSet(pcjMax,-15.0f,80.0f,15.0f);
+			gi.G2API_RagPCJConstraint(ent->ghoul2, "rhumerus", pcjMin, pcjMax);
+
+			VectorSet(pcjMin,-25.0f,-20.0f,-20.0f);
+			VectorSet(pcjMax,90.0f,20.0f,-20.0f);
+			gi.G2API_RagPCJConstraint(ent->ghoul2, "rradius", pcjMin, pcjMax);
+
+			if (ent->client->overridingBones < level.time)
+			{
+				gi.G2API_RagForceSolve(ent->ghoul2, qfalse);
+				ent->client->overridingBones = 0;
+			}
+			else
+			{
+				gi.G2API_RagForceSolve(ent->ghoul2, qtrue);
+			}
+		}
+
+		if (tuParms.hasEffectorData)
+		{
+			/*
+			vec3_t efDir;
+			vec3_t existingVelocity;
+			float evValue = 0;
+
+			VectorCopy(tuParms.effectorTotal, efDir);
+			VectorNormalize(efDir);
+			VectorCopy(ent->client->ps.velocity, existingVelocity);
+			evValue = VectorNormalize(existingVelocity);
+
+			if (evValue < 32)
+			{
+				ent->client->ps.velocity[0] += efDir[0]*64;
+				ent->client->ps.velocity[1] += efDir[1]*64;
+				ent->client->ps.velocity[2] += efDir[2]*64;
+			}
+			*/
+
+			VectorNormalize(tuParms.effectorTotal);
+			VectorScale(tuParms.effectorTotal, 7.0f, tuParms.effectorTotal);
+
+			VectorAdd(ent->client->ps.velocity, tuParms.effectorTotal, ent->client->ps.velocity);
+		}
+
+		return qtrue;
+	}
+
+	return qfalse;
+}
+//rww - RAGDOLL_END
+
 
 /*
 ================
@@ -1461,9 +1999,8 @@ Advances the non-player objects in the world
 int AITime = 0;
 int navTime = 0;
 #endif//	AI_TIMERS
-#ifndef FINAL_BUILD
-extern int delayedShutDown;
-#endif
+
+
 void G_RunFrame( int levelTime ) {
 	int			i;
 	gentity_t	*ent;
@@ -1476,73 +2013,38 @@ void G_RunFrame( int levelTime ) {
 	level.framenum++;
 	level.previousTime = level.time;
 	level.time = levelTime;
-	//msec = level.time - level.previousTime;
 
-	// THE BLADE FOLLOWS THE SETTING WHILE THE GAME IS RUNNING.
+	// THE PLAYER FOLLOWS THE APPEARANCE SETTINGS WHILE THE GAME IS RUNNING.
 	//
-	// The colour is read at spawn, which is the right moment for it and the
-	// wrong one for a person changing a setting: they would see nothing happen
-	// until the next level, and a setting that appears to do nothing is a
-	// setting somebody sets twice and then reports.
+	// They are read at spawn, which is the right moment for them and the wrong
+	// one for a person changing their clothes on the pause screen: they would
+	// see nothing happen until the next level, and a screen that appears to do
+	// nothing is a screen somebody uses twice and then reports. That is the
+	// whole reason there is a pause screen for this at all - what a new game
+	// FIXES stays fixed, and what it does not has to be visible at once.
 	//
-	// The modification count is what makes this cost nothing - it is a counter
-	// the cvar system bumps on a write, so the ordinary frame compares two
-	// integers. Watching the STRING instead would be a string compare every
-	// frame for a value that changes once a year.
-	if ( g_saber_color && g_saber_color->modificationCount != g_saber_color_seen ) {
-		g_saber_color_seen = g_saber_color->modificationCount;
+	// The modification counts are what make this cost nothing: they are
+	// counters the cvar system bumps on a write, so an ordinary frame adds six
+	// integers and compares one. Watching the strings would be six string
+	// compares a frame for values that change when somebody opens a menu.
+	//
+	// Summed rather than checked one at a time, because the question is "did
+	// any of these move" and the answer is used for one call either way. A sum
+	// can in principle miss a pair of changes that cancel, and cannot here:
+	// these counters only ever go up.
+	G_RunFrameGamePre();
 
-		if ( g_entities[0].inuse && g_entities[0].client ) {
-			g_entities[0].client->ps.saber[0].blade[0].color =
-				TranslateSaberColor( g_saber_color->string );
-
-			// A DIFFERENT SENTENCE FROM THE ONE AT SPAWN, and that is not
-			// style. The run changes the setting inside a map and loads
-			// another map later, so a spawn that picked the new colour up
-			// prints exactly what following the setting live would print - and
-			// a check written against one sentence passes on either. Measured:
-			// the mutation that removed this whole block passed until the two
-			// lines said different things.
-			Com_Printf( "saber: the blade turned %s (%i)\n",
-				g_saber_color->string,
-				(int)g_entities[0].client->ps.saber[0].blade[0].color );
-		}
+	if (player && gi.WE_IsShaking(player->currentOrigin))
+	{
+ 	  	CGCam_Shake(0.45f, 100);
 	}
-
-	NAV_CheckCalcPaths();
-	//ResetTeamCounters();
 
 	AI_UpdateGroups();
 
-	if ( d_altRoutes->integer )
-	{
-		navigator.CheckAllFailedEdges();
-	}
-	navigator.ClearCheckedNodes();
+	G_RunFrameGameAfterGroups();
 
-	//remember last waypoint, clear current one
-//	for ( i = 0, ent = &g_entities[0]; i < globals.num_entities ; i++, ent++)
-	for ( i = 0; i < globals.num_entities ; i++)
-	{
-//		if ( !ent->inuse )
-//			continue;
 
-		if(!PInUse(i))
-			continue;
 
-		ent = &g_entities[i];
-
-		if ( ent->waypoint != WAYPOINT_NONE
-			&& ent->noWaypointTime < level.time )
-		{
-			ent->lastWaypoint = ent->waypoint;
-			ent->waypoint = WAYPOINT_NONE;
-		}
-		if ( d_altRoutes->integer )
-		{
-			navigator.CheckFailedNodes( ent );
-		}
-	}
 
 	//Look to clear out old events
 	ClearPlayerAlertEvents();
@@ -1571,11 +2073,14 @@ void G_RunFrame( int levelTime ) {
 				// tempEntities or dropped items completely go away after their event
 				G_FreeEntity( ent );
 				continue;
-			} else if ( ent->unlinkAfterEvent ) {
+			}
+			/*	// This is never set to true anywhere. Killing the field (BTO - VV)
+			else if ( ent->unlinkAfterEvent ) {
 				// items that will respawn will hide themselves after their pickup event
 				ent->unlinkAfterEvent = qfalse;
 				gi.unlinkentity( ent );
 			}
+			*/
 		}
 
 		// temporary entities don't think
@@ -1618,6 +2123,7 @@ void G_RunFrame( int levelTime ) {
 
 		if ( ent->s.eType == ET_MOVER )
 		{
+			// FIXME string comparison in per-frame thinks wut???
 			if ( ent->model && Q_stricmp( "models/test/mikeg/tie_fighter.md3", ent->model ) == 0 )
 			{
 				TieFighterThink( ent );
@@ -1646,7 +2152,8 @@ void G_RunFrame( int levelTime ) {
 
 			G_CheckEndLevelTimers( ent );
 			//Recalculate the nearest waypoint for the coming NPC updates
-			NAV_FindPlayerWaypoint();
+			G_RunFrameGamePlayerNav( ent );
+
 
 			if( ent->m_iIcarusID != IIcarusInterface::ICARUS_INVALID && !stop_icarus )
 			{
@@ -1657,7 +2164,7 @@ void G_RunFrame( int levelTime ) {
 			{
 				if ( ent->client->ps.groundEntityNum != ENTITYNUM_NONE )
 				{//on the ground
-					pitch_roll_for_slope( ent, NULL );
+					pitch_roll_for_slope( ent );
 				}
 			}
 
@@ -1680,7 +2187,7 @@ void G_RunFrame( int levelTime ) {
 		gi.Printf( S_COLOR_WHITE"Number of Entities in use : %d\n", ents_inuse );
 	}
 	//DEBUG STUFF
-	NAV_ShowDebugInfo();
+	G_RunFrameGameShowNavDebug( ent );
 	NPC_ShowDebugInfo();
 
 	G_DynamicMusicUpdate();
@@ -1713,12 +2220,12 @@ void G_RunFrame( int levelTime ) {
 	}
 #endif//	AI_TIMERS
 
-#ifndef FINAL_BUILD
-	if ( delayedShutDown != 0 && delayedShutDown < level.time )
+extern int delayedShutDown;
+	if ( g_delayedShutdown->integer && delayedShutDown != 0 && delayedShutDown < level.time )
 	{
-		G_Error( "Game Errors. Scroll up the console to read them." );
+		assert(0);
+		G_Error( "Game Errors. Scroll up the console to read them.\n" );
 	}
-#endif
 
 #ifdef _DEBUG
 	if(!(level.framenum&0xff))
@@ -1732,7 +2239,7 @@ void G_RunFrame( int levelTime ) {
 
 extern qboolean player_locked;
 
-void G_LoadSave_WriteMiscData(void)
+void G_LoadSave_WriteMiscData()
 {
 	df3::SavedGameHelper saved_game(
 		::gi.saved_game);
@@ -1744,7 +2251,7 @@ void G_LoadSave_WriteMiscData(void)
 
 
 
-void G_LoadSave_ReadMiscData(void)
+void G_LoadSave_ReadMiscData()
 {
 	df3::SavedGameHelper saved_game(
 		::gi.saved_game);
@@ -1755,11 +2262,12 @@ void G_LoadSave_ReadMiscData(void)
 }
 
 
+/*
 void PrintEntClassname( int gentNum )
 {
 	Com_Printf( "%d: %s in snapshot\n", gentNum, g_entities[gentNum].classname );
 }
-
+*/
 IGhoul2InfoArray &TheGameGhoul2InfoArray()
 {
 	return gi.TheGhoul2InfoArray();

@@ -112,6 +112,8 @@ extern void G_ResetObjectivesState( void );
 extern void G_ResetTargetState( void );
 extern void G_ResetWeaponState( void );
 extern void G_ResetSpawnState( void );
+extern void G_ResetSaveGameState( void );
+extern void G_ResetClientState( void );
 extern void TAG_Init( void );
 extern void TIMER_Clear( void );
 
@@ -144,6 +146,8 @@ void Game_ResetCommonLevelState( void )
 	G_ResetTargetState();
 	G_ResetWeaponState();
 	G_ResetSpawnState();
+	G_ResetSaveGameState();
+	G_ResetClientState();
 	TAG_Init();
 	TIMER_Clear();
 

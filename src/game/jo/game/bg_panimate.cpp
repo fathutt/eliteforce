@@ -1858,7 +1858,7 @@ int PM_LegsAnimForFrame( gentity_t *ent, int legsFrame )
 
 	for ( int animation = 0; animation < FACE_TALK1; animation++ )
 	{
-		if ( animation >= TORSO_DROPWEAP1 && animation < LEGS_WALKBACK1 )
+		if ( animation >= TORSO_DROPWEAP1 && animation < LEGS_TURN1 )
 		{//not a possible legs anim
 			continue;
 		}
@@ -1934,7 +1934,7 @@ int PM_TorsoAnimForFrame( gentity_t *ent, int torsoFrame )
 
 	animation_t *animations = level.knownAnimFileSets[ent->client->clientInfo.animFileIndex].animations;
 
-	for ( int animation = 0; animation < LEGS_WALKBACK1; animation++ )
+	for ( int animation = 0; animation < LEGS_TURN1; animation++ )
 	{
 		if ( animations[animation].firstFrame > torsoFrame )
 		{//This anim starts after this frame

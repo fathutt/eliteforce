@@ -9775,6 +9775,29 @@ void	CDf3GameInterface::RunScript( const gentity_t *pEntity, const char *strScri
 	}
 }
 
+extern int Q3_VariableSave( void );
+extern int Q3_VariableLoad( void );
+
+void	CDf3GameInterface::FreeEntity( gentity_t *ent )
+{
+	ICARUS_FreeEnt( ent );
+}
+
+void	CDf3GameInterface::ClearEntityList( void )
+{
+	ICARUS_EntList.clear();
+}
+
+int		CDf3GameInterface::VariableSave( void )
+{
+	return Q3_VariableSave();
+}
+
+int		CDf3GameInterface::VariableLoad( void )
+{
+	return Q3_VariableLoad();
+}
+
 void	CDf3GameInterface::PrecacheRoff( const char *name )
 {
 	Q3_InterfaceNotReached( "PrecacheRoff" );

@@ -24,13 +24,14 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "icarus/IcarusInterface.h"
 #include "cgame/cg_local.h"
-#include "Q3_Interface.h"
+#include "game/Q3_Interface.h"
 #include "game/g_local.h"
 #include "game/fields.h"
-#include "objectives.h"
+#include "game/objectives.h"
 #include "cgame/cg_camera.h"
 #include "core/sstring.h"
 #include "core/saved_game_helper.h"
+#include "game/g_game_hooks.h"
 
 #include <string>
 #include <vector>
@@ -39,7 +40,6 @@ extern void OBJ_LoadTacticalInfo(void);
 
 extern void G_LoadSave_WriteMiscData(void);
 extern void G_LoadSave_ReadMiscData(void);
-extern void G_ReloadSaberData( gentity_t *ent );
 extern void FX_Read( void );
 extern void FX_Write( void );
 
@@ -670,7 +670,7 @@ static void EvaluateField(const save_field_t *pField, byte *pbBase, byte *pbOrig
 			char **pO= (char **) pvOriginal;
 			for (int i=0; i<NUM_BSETS; i++, p++, pO++)
 			{
-				*p = GetStringPtr(*(int *)p, pbOriginalRefData?*(char **)pO:NULL);
+				*p = GetStringPtr(sg_load<int>(p), pbOriginalRefData?*(char **)pO:NULL);
 			}
 		}
 		break;
@@ -858,14 +858,7 @@ static void ReadLevelLocals ()
 // being saved gets NULL instead; the live client keeps its strings.
 static void SG_ForgetSaberPointers( gclient_t &client )
 {
-	for ( saberInfo_t &saber : client.ps.saber )
-	{
-		saber.fullName = NULL;
-		saber.model = NULL;
-		saber.skin = NULL;
-		saber.brokenSaber1 = NULL;
-		saber.brokenSaber2 = NULL;
-	}
+	Game_SaveGameSanitizeClient( client );
 }
 
 static void WriteGEntities(qboolean qbAutosave)
@@ -1104,7 +1097,7 @@ static void ReadGEntities(qboolean qbAutosave)
 
 			if ( pEnt->s.number )
 			{//not player
-				G_ReloadSaberData( pEnt );
+				Game_SaveGamePostLoadNPCClient( pEnt );
 			}
 		}
 
@@ -1198,8 +1191,7 @@ static void ReadGEntities(qboolean qbAutosave)
 			}
 		}
 
-		// NPCs and other ents store waypoints that aren't valid after a load
-		pEnt->waypoint = 0;
+		Game_SaveGamePostLoadEntity( pEnt );
 
 		qboolean qbLinked = pEnt->linked;
 		pEnt->linked = qfalse;

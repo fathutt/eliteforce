@@ -168,6 +168,8 @@ typedef enum //# animNumber_e
 	BOTH_PAIN16,			//#
 	BOTH_PAIN17,			//#
 	BOTH_PAIN18,			//#
+	BOTH_PAIN19,			//# Outcast pain anim - kept contiguous with BOTH_PAIN1..18 (NPC_move/NPC_reactions/wp_saber range checks)
+	BOTH_PAIN20,			//# GETTING SHOCKED (Outcast)
 
 	//# #sep BOTH_ ATTACKS
 	BOTH_ATTACK1,			//# Attack with stun baton
@@ -1864,8 +1866,6 @@ typedef enum //# animNumber_e
 	BOTH_LYINGDEAD1_FLOP,		//# React to being shot Killed lying down death finished pose
 	BOTH_STUMBLEDEAD1_FLOP,		//# React to being shot Stumble forward death finished pose
 	BOTH_FALLDEAD1_FLOP,	//# React to being shot Fall forward and splat death finished pose
-	BOTH_PAIN19,			//#
-	BOTH_PAIN20,			//# GETTING SHOCKED
 	BOTH_ATTACK2IDLE1,		//# Idle with one-handed pistol
 	BOTH_ATTACK8,			//# Attack with ???
 	BOTH_ATTACK9,			//# Attack with rocket launcher
@@ -2201,5 +2201,7 @@ typedef enum //# animNumber_e
 static_assert( SABER_ANIM_GROUP_SIZE == 77,
 	"the saber animation groups are no longer 77 apart - see the note above; "
 	"something reordered animNumber_t across the A1..A7 region" );
+static_assert( BOTH_PAIN19 == BOTH_PAIN18 + 1 && BOTH_PAIN20 == BOTH_PAIN19 + 1,
+	"BOTH_PAIN1..BOTH_PAIN19 must stay contiguous for Outcast pain range checks" );
 
 #endif	// ANIM_NUMBERS_H

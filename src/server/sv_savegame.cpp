@@ -854,7 +854,7 @@ static const uint32_t DF3_SAVE_MAGIC = INT_ID('D', 'F', '3', 'S');
 // layout (MAX_MISSION_OBJ 100, short bolt/bone fields, plain gclient_t without
 // RetailGClient), EF_NO_TED moves to 0x01000000, and mTargetAdjust is nulled
 // on save in both games.
-static const uint32_t DF3_SAVE_FORMAT_VERSION = 26;
+static const uint32_t DF3_SAVE_FORMAT_VERSION = 27;
 
 // Returns true when the file in hand is one of ours and one we can read.  Says
 // why when it is not, ONCE, naming both numbers - a loader that refuses without

@@ -192,8 +192,7 @@ VERSION_RE = re.compile(
 # an empty set; the drivers actually hashed are DISCOVERED - see drivers_in().
 DRIVERS_EXPECTED = [
     os.path.join("src", "server", "sv_savegame.cpp"),
-    os.path.join("src", "game", "ja", "game", "g_savegame.cpp"),
-    os.path.join("src", "game", "jo", "game", "g_savegame.cpp"),
+    os.path.join("src", "game", "common", "game", "g_savegame.cpp"),
 ]
 
 SEARCH_DIRS = ["src"]   # REPO-01: was code, games, shared

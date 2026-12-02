@@ -1995,7 +1995,7 @@ void R_Register( void )
 											"1 the client clock only, 2 the client clock falling back to the server one" },
 		{ &r_Ghoul2BlendMultiplier, "r_ghoul2blendmultiplier", "1", CVAR_NONE,
 			"Scale every animation blend time. 0 disables blending" },
-		{ &broadsword, "broadsword", "0", CVAR_ARCHIVE_ND, "the ragdoll system, off by default; everything else named broadsword only means something while this is on" },
+		{ &broadsword, "broadsword", "1", CVAR_ARCHIVE_ND, "the ragdoll system, on by default; everything else named broadsword only means something while this is on" },
 		{ &broadsword_kickbones, "broadsword_kickbones", "1", CVAR_NONE, "let a shot push individual bones about when a ragdoll is hit" },
 		{ &broadsword_kickorigin, "broadsword_kickorigin", "1", CVAR_NONE, "let a shot move a ragdoll's origin and not only its bones" },
 		{ &broadsword_dontstopanim, "broadsword_dontstopanim", "0", CVAR_NONE, "keep the animation running while a ragdoll settles instead of freezing it" },

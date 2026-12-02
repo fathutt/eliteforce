@@ -168,10 +168,15 @@ def collect(root):
             if os.path.exists(candidate):
                 fields_h = candidate
                 break
-        savegame = os.path.join(gameroot, "game", "g_savegame.cpp")
-        if fields_h is None or not os.path.exists(savegame):
-            errors.append("%s: no fields.h on either include root, or no "
-                          "g_savegame.cpp" % game)
+        savegame = None
+        for candidate in (os.path.join(gameroot, "game", "g_savegame.cpp"),
+                          os.path.join(root, "src", "game", "common", "game", "g_savegame.cpp")):
+            if os.path.exists(candidate):
+                savegame = candidate
+                break
+        if fields_h is None or savegame is None:
+            errors.append("%s: no fields.h or g_savegame.cpp on either include root"
+                          % game)
             continue
 
         direct, alias = offset_macros(fields_h)

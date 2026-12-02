@@ -11076,7 +11076,7 @@ if [ "${DF3_SMOKE_SKINSHIFT:-0}" = "1" ]; then
     # because a lane measuring an offset between two numbering spaces with
     # nothing in either of them is a lane that passes by having nothing to
     # disagree about. entitylist is the game's own list of what is alive.
-    npcs=$( grep -c ':ET_PLAYER           NPC$' "$RUN/run.log" || true )
+    npcs=$( grep -cE ':ET_PLAYER +NPC($| )' "$RUN/run.log" || true )
     if [ "$npcs" -ne 2 ]; then
         report "the skin map has $npcs NPC(s) and should have two; this lane's \
 whole value is two characters existing before cgame does, and with none of them \

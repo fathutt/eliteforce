@@ -165,4 +165,36 @@ static inline void Game_OnSetObjectiveChanged( void )
 	G_CheckPlayerDarkSide();
 }
 
+// Wave 3 hooks (g_savegame, g_main, g_client)
+extern void G_ReloadSaberData( gentity_t *ent );
+extern qboolean G_ReleaseEntity( gentity_t *grabber );
+
+static inline void Game_SaveGameSanitizeClient( gclient_t &client )
+{
+	for ( saberInfo_t &saber : client.ps.saber )
+	{
+		saber.fullName = NULL;
+		saber.model = NULL;
+		saber.skin = NULL;
+		saber.brokenSaber1 = NULL;
+		saber.brokenSaber2 = NULL;
+	}
+}
+
+static inline void Game_SaveGamePostLoadNPCClient( gentity_t *pEnt )
+{
+	G_ReloadSaberData( pEnt );
+}
+
+static inline void Game_SaveGamePostLoadEntity( gentity_t *pEnt )
+{
+	// NPCs and other ents store waypoints that aren't valid after a load in JA.
+	pEnt->waypoint = 0;
+}
+
+static inline void Game_ReleaseEntity( gentity_t *dragger )
+{
+	G_ReleaseEntity( dragger );
+}
+
 #endif // __G_GAME_HOOKS_H__

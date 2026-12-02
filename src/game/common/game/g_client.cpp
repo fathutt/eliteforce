@@ -21,25 +21,32 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 ===========================================================================
 */
 
-#include "g_headers.h"
-
+#include "icarus/IcarusInterface.h"
+#include "cgame/cg_local.h"
+#include "game/Q3_Interface.h"
 #include "game/g_local.h"
 #include "game/g_functions.h"
 #include "game/anims.h"
-#include "g_icarus.h"
-#include "Q3_Interface.h"
 #include "game/wp_saber.h"
-
-// The six colour names, from the reader every .npc file goes through, and the
-// setting that names one of them. Declared rather than moved: it is one
-// function and it belongs beside the table it reads.
-extern saber_colors_t TranslateSaberColor( const char *name );
-extern cvar_t *g_saber_color;
+#include "game/g_vehicles.h"
+#include "game/objectives.h"
+#include "game/b_local.h"
 
 extern int WP_SaberInitBladeData( gentity_t *ent );
 extern void G_CreateG2AttachedWeaponModel( gentity_t *ent, const char *weaponModel, int boltNum, int weaponNum );
 extern qboolean	CheatsOk( gentity_t *ent );
-extern vmCvar_t	cg_thirdPersonAlpha;
+
+extern void G_ClientPrecachePlayerDeathmatch( gentity_t *ent );
+extern void G_ClientInitPlayerStart( gentity_t *ent );
+extern void G_ClientSetupHowlerBolts( gentity_t *ent );
+extern void G_ClientSetupHowlerBones( gentity_t *ent, const vec3_t angles );
+extern void G_ClientSpawnFullSaveRestore( gentity_t *ent );
+extern void G_ClientSpawnIdentityAndLoadout( gentity_t *ent, gentity_t *spawnPoint, SavedGameJustLoaded_e eSavedGameJustLoaded );
+extern void G_ClientSpawnRestoreAndModel( gentity_t *ent, gentity_t *spawnPoint, SavedGameJustLoaded_e eSavedGameJustLoaded, qboolean qbLoadTransition );
+extern void G_ClientSpawnIcarus( gentity_t *ent );
+extern void G_ClientSpawnAttachSaber( gentity_t *ent );
+extern void G_ClientSpawnFinalize( gentity_t *ent );
+extern void G_ClientDisconnectIcarus( gentity_t *ent );
 
 // g_client.c -- client functions that don't happen every frame
 
@@ -49,30 +56,23 @@ float DEFAULT_MAXS_0 = 16;
 float DEFAULT_MAXS_1 = 16;
 float DEFAULT_PLAYER_RADIUS	= sqrt((DEFAULT_MAXS_0*DEFAULT_MAXS_0) + (DEFAULT_MAXS_1*DEFAULT_MAXS_1));
 vec3_t playerMins = {DEFAULT_MINS_0, DEFAULT_MINS_1, DEFAULT_MINS_2};
+vec3_t playerMinsStep = {DEFAULT_MINS_0, DEFAULT_MINS_1, DEFAULT_MINS_2+STEPSIZE};
 vec3_t playerMaxs = {DEFAULT_MAXS_0, DEFAULT_MAXS_1, DEFAULT_MAXS_2};
 
 void SP_misc_teleporter_dest (gentity_t *ent);
 
-/*QUAK-ED info_player_deathmatch (1 0 1) (-16 -16 -24) (16 16 32) - - NODRAW
+/*QUAK-ED info_player_deathmatch (1 0 1) (-16 -16 -24) (16 16 32) KEEP_PREV DROPTOFLOOR x x x STUN_BATON NOWEAPON x
 potential spawning position for deathmatch games.
 Targets will be fired when someone spawns in on them.
 */
 void SP_info_player_deathmatch(gentity_t *ent) {
 	SP_misc_teleporter_dest (ent);
 
-	if ( ent->spawnflags & 32 ) // STUN_BATON
-	{
-		RegisterItem( FindItemForWeapon( WP_STUN_BATON ));
-	}
-	else
-	{
-		RegisterItem( FindItemForWeapon( WP_SABER ) );	//these are given in ClientSpawn(), but we register them now before cgame starts
-		G_SkinIndex("models/players/kyle/model_fpls2.skin");	//preache the skin used in cg_players.cpp
-	}
+	G_ClientPrecachePlayerDeathmatch( ent );
 }
 
 /*QUAKED info_player_start (1 0 0) (-16 -16 -24) (16 16 32) KEEP_PREV DROPTOFLOOR x x x STUN_BATON NOWEAPON x
-KEEP_PREV - keep previous health/ammo/etc
+KEEP_PREV - keep previous health + armor
 DROPTOFLOOR - Player will start on the first solid structure under it
 STUN_BATON - Gives player the stun baton and bryar pistol, but not the saber, plus any weapons they may have carried over from previous levels.
 
@@ -81,8 +81,7 @@ equivalant to info_player_deathmatch
 */
 void SP_info_player_start(gentity_t *ent) {
 	ent->classname = "info_player_deathmatch";
-
-	ent->spawnflags |= 1;	// James suggests force-ORing the KEEP_PREV flag in for now
+	G_ClientInitPlayerStart( ent );
 
 	SP_info_player_deathmatch( ent );
 }
@@ -280,7 +279,7 @@ gentity_t *SelectSpawnPoint ( vec3_t avoidPoint, team_t team, vec3_t origin, vec
 	{//we have a spawnpoint specified, try to find it
 		if ( (nearestSpot = spot = G_Find( NULL, FOFS(targetname), level.spawntarget )) == NULL )
 		{//you HAVE to be able to find the desired spot
-			G_Error( "Couldn't find spawntarget %s", level.spawntarget );
+			G_Error( "Couldn't find spawntarget %s\n", level.spawntarget );
 			return NULL;
 		}
 	}
@@ -297,7 +296,7 @@ gentity_t *SelectSpawnPoint ( vec3_t avoidPoint, team_t team, vec3_t origin, vec
 
 	// find a single player start spot
 	if (!spot) {
-		G_Error( "Couldn't find a spawn point" );
+		G_Error( "Couldn't find a spawn point\n" );
 	}
 
 
@@ -307,7 +306,7 @@ gentity_t *SelectSpawnPoint ( vec3_t avoidPoint, team_t team, vec3_t origin, vec
 		trace_t		tr;
 
 		origin[2] = MIN_WORLD_COORD;
-		gi.trace(&tr, spot->s.origin, playerMins, playerMaxs, origin, ENTITYNUM_NONE, MASK_PLAYERSOLID, G2_NOCOLLIDE, 0 );
+		gi.trace(&tr, spot->s.origin, playerMins, playerMaxs, origin, ENTITYNUM_NONE, MASK_PLAYERSOLID, (EG2_Collision)0, 0 );
 		if ( tr.fraction < 1.0 && !tr.allsolid && !tr.startsolid )
 		{//found a floor
 			VectorCopy(tr.endpos, origin );
@@ -356,49 +355,6 @@ void respawn( gentity_t *ent ) {
 	gi.SendConsoleCommand("load *respawn\n");	// special case
 }
 
-
-/*
-================
-PickTeam
-
-================
-*/
-team_t PickTeam( int ignoreClientNum ) {
-	int		i;
-	int		counts[TEAM_NUM_TEAMS];
-
-	memset( counts, 0, sizeof( counts ) );
-
-	for ( i = 0 ; i < level.maxclients ; i++ ) {
-		if ( i == ignoreClientNum ) {
-			continue;
-		}
-		if ( level.clients[i].pers.connected == CON_DISCONNECTED ) {
-			continue;
-		}
-	}
-
-	return TEAM_FREE;
-}
-
-/*
-===========
-ForceClientSkin
-
-Forces a client's skin (for teamplay)
-===========
-*/
-void ForceClientSkin( gclient_t *client, char *model, const char *skin ) {
-	char *p;
-
-	if ((p = strchr(model, '/')) != NULL) {
-		*p = 0;
-	}
-
-	Q_strcat(model, MAX_QPATH, "/");
-	Q_strcat(model, MAX_QPATH, skin);
-}
-
 /*
 ===========
 ClientCheckName
@@ -406,7 +362,7 @@ ClientCheckName
 */
 static void ClientCleanName( const char *in, char *out, int outSize )
 {
-	int outpos = 0, colorlessLen = 0, spaces = 0;
+	int outpos = 0, colorlessLen = 0, spaces = 0, ats = 0;
 
 	// discard leading spaces
 	for ( ; *in == ' '; in++);
@@ -426,6 +382,13 @@ static void ClientCleanName( const char *in, char *out, int outSize )
 
 			spaces++;
 		}
+		else if ( *in == '@' )
+		{// don't allow too many consecutive at signs
+			if ( ats > 2 )
+				continue;
+
+			ats++;
+		}
 		else if ( outpos > 0 && out[outpos-1] == Q_COLOR_ESCAPE )
 		{
 			if ( Q_IsColorStringExt( &out[outpos-1] ) )
@@ -435,13 +398,13 @@ static void ClientCleanName( const char *in, char *out, int outSize )
 			}
 			else
 			{
-				spaces = 0;
+				spaces = ats = 0;
 				colorlessLen++;
 			}
 		}
 		else
 		{
-			spaces = 0;
+			spaces = ats = 0;
 			colorlessLen++;
 		}
 
@@ -470,11 +433,16 @@ void ClientUserinfoChanged( int clientNum ) {
 	gentity_t	*ent = g_entities + clientNum;
 	gclient_t	*client = ent->client;
 	int			health=100, maxHealth=100;
-	const char	*s=NULL, *sex=NULL;
+	const char	*s=NULL;
 	char		userinfo[MAX_INFO_STRING]={0},	buf[MAX_INFO_STRING]={0},
-				oldname[34]={0};
+				sound[MAX_STRING_CHARS]={0},	oldname[34]={0};
 
 	gi.GetUserinfo( clientNum, userinfo, sizeof( userinfo ) );
+
+	// check for malformed or illegal info strings
+	/*if ( !Info_Validate(userinfo) ) {
+		Q_strncpyz(userinfo, "\\name\\badinfo");
+	}*/
 
 	// set name
 	Q_strncpyz ( oldname, client->pers.netname, sizeof( oldname ) );
@@ -489,9 +457,11 @@ void ClientUserinfoChanged( int clientNum ) {
 		client->pers.maxHealth = 100;
 	client->ps.stats[STAT_MAX_HEALTH] = client->pers.maxHealth;
 
-	// sex
-	sex = Info_ValueForKey( userinfo, "sex" );
-	if ( !sex[0] ) {
+	// sounds & sex
+	Q_strncpyz( sound, Info_ValueForKey (userinfo, "snd"), sizeof( sound ) );
+	const char *sex = Info_ValueForKey( userinfo, "sex" );
+	if ( !sex || !sex[0] )
+	{
 		sex = "m";
 	}
 
@@ -503,8 +473,9 @@ void ClientUserinfoChanged( int clientNum ) {
 	Q_strcat( buf, sizeof( buf ),	  "headModel\\\\" );
 	Q_strcat( buf, sizeof( buf ),	  "torsoModel\\\\" );
 	Q_strcat( buf, sizeof( buf ),	  "legsModel\\\\" );
-	Q_strcat( buf, sizeof( buf ), va( "sex\\%s\\", sex ) );
 	Q_strcat( buf, sizeof( buf ), va( "hc\\%i\\", client->pers.maxHealth ) );
+	Q_strcat( buf, sizeof( buf ), va( "sex\\%s\\", sex ) );
+	Q_strcat( buf, sizeof( buf ), va( "snd\\%s\\", sound ) );
 
 	gi.SetConfigstring( CS_PLAYERS+clientNum, buf );
 }
@@ -547,6 +518,10 @@ char *ClientConnect( int clientNum, qboolean firstTime, SavedGameJustLoaded_e eS
 		clientSession_t savedSess = client->sess;	//
 		memset( client, 0, sizeof(*client) );
 		client->sess = savedSess;
+		if ( firstTime ) {	//not loading full, and directconnect
+			client->playerTeam = TEAM_PLAYER;	//set these now because after an auto_load kyle can see your team for a bit before you really join.
+			client->enemyTeam = TEAM_ENEMY;
+		}
 	}
 
 	client->pers.connected = CON_CONNECTING;
@@ -616,8 +591,11 @@ void ClientBegin( int clientNum, usercmd_t *cmd, SavedGameJustLoaded_e eSavedGam
 		VectorCopyM( cmd->angles, client->pers.cmd_angles );
 
 		memset( &client->ps, 0, sizeof( client->ps ) );
-		memset( &client->sess.missionStats, 0, sizeof( client->sess.missionStats ) );
-		client->sess.missionStats.totalSecrets = gi.Cvar_VariableIntegerValue("newTotalSecrets");
+		if( gi.Cvar_VariableIntegerValue( "g_clearstats" ) )
+		{
+			memset( &client->sess.missionStats, 0, sizeof( client->sess.missionStats ) );
+			client->sess.missionStats.totalSecrets = gi.Cvar_VariableIntegerValue("newTotalSecrets");
+		}
 
 		// locate ent at a spawn point
 		if ( ClientSpawn( ent, eSavedGameJustLoaded) )	// SavedGameJustLoaded_e
@@ -642,11 +620,11 @@ Player_CacheFromPrevLevel
 void Player_CacheFromPrevLevel(void)
 {
 	char	s[MAX_STRING_CHARS];
-	int		i;
+	int i;
 
 	gi.Cvar_VariableStringBuffer( sCVARNAME_PLAYERSAVE, s, sizeof(s) );
 
-	if (strlen(s))	// actually this would be safe anyway because of the way sscanf() works, but this is clearer
+	if (s[0])	// actually this would be safe anyway because of the way sscanf() works, but this is clearer
 	{
 		int iDummy, bits, ibits;
 
@@ -667,111 +645,12 @@ void Player_CacheFromPrevLevel(void)
 
 extern gitem_t	*FindItemForInventory( int inv );
 
-		for ( i = 1 ; i < 16 ; i++ )
+		for ( i = 0 ; i < 16 ; i++ )
 		{
 			if ( ibits & ( 1 << i ) )
 			{
-				RegisterItem( FindItemForInventory( i-1 ));
+				RegisterItem( FindItemForInventory( i ));
 			}
-		}
-	}
-}
-
-/*
-============
-Player_RestoreFromPrevLevel
-  Description	: retrieve maptransition data recorded by server when exiting previous level (to carry over weapons/ammo/health/etc)
-  Return type	: void
-  Argument		: gentity_t *ent
-============
-*/
-void Player_RestoreFromPrevLevel(gentity_t *ent)
-{
-	gclient_t	*client = ent->client;
-	int			i;
-
-	assert(client);
-	if (client)	// though I can't see it not being true...
-	{
-		char	s[MAX_STRING_CHARS];
-		const char	*var;
-		int saberActive;
-
-		gi.Cvar_VariableStringBuffer( sCVARNAME_PLAYERSAVE, s, sizeof(s) );
-
-		if (strlen(s))	// actually this would be safe anyway because of the way sscanf() works, but this is clearer
-		{
-			sscanf( s, "%i %i %i %i %i %i %i %f %f %f %i %i %i %i %i %i",
-								&client->ps.stats[STAT_HEALTH],
-								&client->ps.stats[STAT_ARMOR],
-								&client->ps.stats[STAT_WEAPONS],
-								&client->ps.stats[STAT_ITEMS],
-								&client->ps.weapon,
-								&client->ps.weaponstate,
-								&client->ps.batteryCharge,
-								&client->ps.viewangles[0],
-								&client->ps.viewangles[1],
-								&client->ps.viewangles[2],
-								&client->ps.forcePowersKnown,
-								&client->ps.forcePower,
-								&saberActive,
-								&client->ps.saberAnimLevel,
-								&client->ps.saberLockEnemy,
-								&client->ps.saberLockTime
-					);
-			client->ps.SaberSetActive( (saberActive ? qtrue : qfalse) );
-			ent->health = client->ps.stats[STAT_HEALTH];
-
-// slight issue with ths for the moment in that although it'll correctly restore angles it doesn't take into account
-//	the overall map orientation, so (eg) exiting east to enter south will be out by 90 degrees, best keep spawn angles for now
-//
-//			VectorClear (ent->client->pers.cmd_angles);
-//
-//			SetClientViewAngle( ent, ent->client->ps.viewangles);
-
-			//ammo
-			gi.Cvar_VariableStringBuffer( "playerammo", s, sizeof(s) );
-			i=0;
-			var = strtok( s, " " );
-			while( var != NULL )
-			{
-			  /* While there are tokens in "s" */
-			  client->ps.ammo[i++] = atoi(var);
-			  /* Get next token: */
-			  var = strtok( NULL, " " );
-			}
-			assert (i==AMMO_MAX);
-
-			//inventory
-			gi.Cvar_VariableStringBuffer( "playerinv", s, sizeof(s) );
-			i=0;
-			var = strtok( s, " " );
-			while( var != NULL )
-			{
-			  /* While there are tokens in "s" */
-			  client->ps.inventory[i++] = atoi(var);
-			  /* Get next token: */
-			  var = strtok( NULL, " " );
-			}
-			assert (i==INV_MAX);
-
-
-			// the new JK2 stuff - force powers, etc...
-			//
-			gi.Cvar_VariableStringBuffer( "playerfplvl", s, sizeof(s) );
-			i=0;
-			var = strtok( s, " " );
-			while( var != NULL )
-			{
-			  /* While there are tokens in "s" */
-			  client->ps.forcePowerLevel[i++] = atoi(var);
-			  /* Get next token: */
-			  var = strtok( NULL, " " );
-			}
-			assert (i==NUM_FORCE_POWERS);
-
-			client->ps.forcePowerMax = FORCE_POWER_MAX;
-			client->ps.forceGripEntityNum = ENTITYNUM_NONE;
 		}
 	}
 }
@@ -779,6 +658,7 @@ void Player_RestoreFromPrevLevel(gentity_t *ent)
 /*
 Ghoul2 Insert Start
 */
+
 // Which number to put in mCustomSkin for a skin that has just registered.
 //
 // There are two, they live in different spaces, and neither is right at all
@@ -803,7 +683,7 @@ Ghoul2 Insert Start
 // pass has already been and gone. That second half is what was missing, and a
 // person playing described its absence exactly: most characters right, the ones
 // a script brings in still wrong.
-static int G_SkinNumberFor( const char *skinName, int handle )
+int G_SkinNumberFor( const char *skinName, int handle )
 {
 	extern qboolean	cg_skinHandlesAreLive;
 
@@ -816,84 +696,232 @@ static int G_SkinNumberFor( const char *skinName, int handle )
 	return index;
 }
 
-void G_SetSkin( gentity_t *ent, const char *modelName, const char *customSkin )
+qboolean G_StandardHumanoid( gentity_t *self )
 {
-	char	skinName[MAX_QPATH];
-	//ok, lets register the skin name, and then pass that name to the config strings so the client can get it too.
-	//FIXME: is have an alternate skin (in modelName, after '/'), replace "default" with that skin name
-	if ( !customSkin )
-	{
-		Com_sprintf( skinName, sizeof( skinName ), "models/players/%s/model_default.skin", modelName );
-	}
-	else
-	{
-		Com_sprintf( skinName, sizeof( skinName ), "models/players/%s/model_%s.skin", modelName, customSkin );
-	}
-	// lets see if it's out there
-	int skin = gi.RE_RegisterSkin( skinName );
-	if ( !skin && customSkin )
-	{
-		Com_sprintf( skinName, sizeof( skinName ), "models/players/%s/model_default.skin", modelName );
-		skin = gi.RE_RegisterSkin( skinName );
-	}
-	if ( skin )
-	{
-		// put it in the config strings
-		// and set the ghoul2 model to use it
-		//
-		// The configstring index rather than the handle. The handle is the more
-		// correct number and it is the one that does not survive: this runs on
-		// the server, and for an NPC that is inside the window where tr has been
-		// wiped. See the long note in G_SetG2PlayerModel in the Academy
-		// gamecode.
-		// Two different numbers on purpose, and that is the shape the file
-		// arrived with: mCustomSkin is the configstring index, renderSkin is
-		// the renderer's handle and is used only to switch surfaces on and off
-		// from the skin file. Passing the handle for both is what broke Jan.
-		gi.G2API_SetSkin( &ent->ghoul2[ent->playerModel], G_SkinNumberFor( skinName, skin ), skin );
-	}
-}
-
-qboolean G_StandardHumanoid( const char *modelName )
-{
-	if ( !modelName )
+	if ( !self || !self->ghoul2.size() )
 	{
 		return qfalse;
 	}
-	if ( !Q_stricmp( "kyle", modelName ) ||
-		!Q_strncmp( "st", modelName, 2 ) ||
-		!Q_strncmp( "imp", modelName, 3 ) ||
-		!Q_strncmp( "gran", modelName, 4 ) ||
-		!Q_strncmp( "rodian", modelName, 6 ) ||
-		!Q_strncmp( "weequay", modelName, 7 ) ||
-		!Q_strncmp( "reborn", modelName, 6 ) ||
-		!Q_strncmp( "shadowtrooper", modelName, 13 ) ||
-		!Q_strncmp( "swamptrooper", modelName, 12 ) ||
-		!Q_stricmp( "rockettrooper", modelName ) ||
-		!Q_stricmp( "bespin_cop", modelName ) ||
-		!Q_strncmp( "bespincop", modelName, 9 ) ||
-		!Q_strncmp( "rebel", modelName, 5 ) ||
-		!Q_strncmp( "ugnaught", modelName, 8 ) ||
-		!Q_strncmp( "morgan", modelName,6 ) ||
-		!Q_strncmp( "protocol", modelName, 8 ) ||
-		!Q_strncmp( "jedi", modelName, 4 ) ||
-		!Q_strncmp( "prisoner", modelName, 8 ) ||
-		!Q_stricmp( "tavion", modelName ) ||
-		!Q_stricmp( "desann", modelName ) ||
-		!Q_stricmp( "trandoshan", modelName ) ||
-		!Q_stricmp( "jan", modelName ) ||
-		!Q_stricmp( "luke", modelName ) ||
-		!Q_stricmp( "lando", modelName ) ||
-		!Q_stricmp( "reelo", modelName ) ||
-		!Q_stricmp( "bartender", modelName ) ||
-		!Q_stricmp( "monmothma", modelName ) ||
-		!Q_stricmp( "chiss", modelName ) ||
-		!Q_stricmp( "galak", modelName ) )
+	if ( self->playerModel < 0 || self->playerModel >= self->ghoul2.size() )
 	{
+		return qfalse;
+	}
+	const char	*GLAName = gi.G2API_GetGLAName( &self->ghoul2[self->playerModel] );
+	assert(GLAName);
+	if (GLAName)
+	{
+		if ( !Q_stricmpn( "models/players/_humanoid", GLAName, 24 ) )///_humanoid", GLAName, 36) )
+		{//only _humanoid skeleton is expected to have these
+			return qtrue;
+		}
+		if ( !Q_stricmp( "models/players/protocol/protocol", GLAName ) )
+		{//protocol droid duplicates many of these
+			return qtrue;
+		}
+		if ( !Q_stricmp( "models/players/assassin_droid/model", GLAName ) )
+		{//assassin_droid duplicates many of these
+			return qtrue;
+		}
+		if ( !Q_stricmp( "models/players/saber_droid/model", GLAName ) )
+		{//saber_droid duplicates many of these
+			return qtrue;
+		}
+		if ( !Q_stricmp( "models/players/hazardtrooper/hazardtrooper", GLAName ) )
+		{//hazardtrooper duplicates many of these
+			return qtrue;
+		}
+		if ( !Q_stricmp( "models/players/rockettrooper/rockettrooper", GLAName ) )
+		{//rockettrooper duplicates many of these
+			return qtrue;
+		}
+		if ( !Q_stricmp( "models/players/wampa/wampa", GLAName ) )
+		{//rockettrooper duplicates many of these
+			return qtrue;
+		}
+	}
+	return qfalse;
+}
+
+qboolean G_ClassHasBadBones( int NPC_class )
+{
+	switch ( NPC_class )
+	{
+	case CLASS_WAMPA:
+	case CLASS_ROCKETTROOPER:
+	case CLASS_SABER_DROID:
+	case CLASS_HAZARD_TROOPER:
+	case CLASS_ASSASSIN_DROID:
+	case CLASS_RANCOR:
 		return qtrue;
 	}
 	return qfalse;
 }
+
+const char *AxesNames[] =
+{
+	"ORIGIN",//ORIGIN,
+	"POSITIVE_X",//POSITIVE_X,
+	"POSITIVE_Z",//POSITIVE_Z,
+	"POSITIVE_Y",//POSITIVE_Y,
+	"NEGATIVE_X",//NEGATIVE_X,
+	"NEGATIVE_Z",//NEGATIVE_Z,
+	"NEGATIVE_Y"//NEGATIVE_Y
+};
+
+Eorientations testAxes[3]={POSITIVE_X,POSITIVE_Z,POSITIVE_Y};
+int axes_0 = POSITIVE_X;
+int axes_1 = POSITIVE_Z;
+int axes_2 = POSITIVE_Y;
+static int s_whichTestAxes = 0;
+
+void G_ResetClientState( void )
+{
+	s_whichTestAxes = 0;
+}
+
+void G_NextTestAxes( void )
+{
+	int &whichAxes = s_whichTestAxes;
+	int axesCount = 0;
+	do
+	{
+		whichAxes++;
+		if ( whichAxes > 216 )
+		{
+			whichAxes = 0;
+			Com_Printf( S_COLOR_RED"WRAPPED\n" );
+			break;
+		}
+		axesCount = 0;
+		axes_0 = 0;
+		axes_1 = 0;
+		axes_2 = 0;
+		for ( axes_0 = 0; axes_0 < 6 && (axesCount<whichAxes); axes_0++ )
+		{
+			axesCount++;
+			for ( axes_1 = 0; axes_1 < 6 && (axesCount<whichAxes); axes_1++ )
+			{
+				axesCount++;
+				for ( axes_2 = 0; axes_2 < 6 && (axesCount<whichAxes); axes_2++ )
+				{
+					axesCount++;
+				}
+			}
+		}
+		testAxes[0] = (Eorientations)((axes_0%6)+1);
+		testAxes[1] = (Eorientations)((axes_1%6)+1);
+		testAxes[2] = (Eorientations)((axes_2%6)+1);
+	} while ( testAxes[1] == testAxes[0] || (testAxes[1]-testAxes[0]) == 3 || (testAxes[0]-testAxes[1]) == 3
+		|| testAxes[2] == testAxes[0] || (testAxes[2]-testAxes[0]) == 3 || (testAxes[0]-testAxes[2]) == 3
+		|| testAxes[2] == testAxes[1] || (testAxes[2]-testAxes[1]) == 3 || (testAxes[1]-testAxes[2]) == 3 );
+
+	Com_Printf( "Up: %s\nRight: %s\nForward: %s\n", AxesNames[testAxes[0]], AxesNames[testAxes[1]], AxesNames[testAxes[2]] );
+	if ( testAxes[0] == POSITIVE_X
+		&& testAxes[1] == POSITIVE_Z
+		&& testAxes[2] == POSITIVE_Y )
+	{
+		Com_Printf( S_COLOR_RED"WRAPPED\n" );
+	}
+}
+
+void G_BoneOrientationsForClass( int NPC_class, const char *boneName, Eorientations *oUp, Eorientations *oRt, Eorientations *oFwd )
+{
+	//defaults
+	*oUp = POSITIVE_X;
+	*oRt = NEGATIVE_Y;
+	*oFwd = NEGATIVE_Z;
+	//switch off class
+	switch ( NPC_class )
+	{
+	case CLASS_RANCOR:
+		*oUp = NEGATIVE_X;
+		*oRt = POSITIVE_Y;
+		*oFwd = POSITIVE_Z;
+		//*oUp = testAxes[0];
+		//*oRt = testAxes[1];
+		//*oFwd = testAxes[2];
+		break;
+	case CLASS_ROCKETTROOPER:
+	case CLASS_HAZARD_TROOPER:
+		//Root is:
+		//*oUp = POSITIVE_Z;
+		//*oRt = NEGATIVE_X;
+		//*oFwd = NEGATIVE_Y;
+		if ( Q_stricmp( "pelvis", boneName ) == 0 )
+		{//child of root
+			//in ModView:
+			//*oUp = NEGATIVE_X;
+			//*oRt = NEGATIVE_Z;
+			//*oFwd = NEGATIVE_Y;
+			//actual, when differences with root are accounted for:
+			*oUp = POSITIVE_Z;
+			*oRt = NEGATIVE_X;
+			*oFwd = NEGATIVE_Y;
+		}
+		else
+		{//all the rest are the same, children of root (not pelvis)
+			//in ModView:
+			//*oUp = POSITIVE_X;
+			//*oRt = POSITIVE_Y;
+			//*oFwd = POSITIVE_Z;
+			//actual, when differences with root are accounted for:
+			//*oUp = POSITIVE_Z;
+			//*oRt = NEGATIVE_Y;
+			//*oFwd = NEGATIVE_X;
+			*oUp = NEGATIVE_X;
+			*oRt = POSITIVE_Y;
+			*oFwd = POSITIVE_Z;
+		}
+		break;
+	case CLASS_SABER_DROID:
+		if ( Q_stricmp( "pelvis", boneName ) == 0
+			|| Q_stricmp( "thoracic", boneName ) == 0 )
+		{
+			*oUp = NEGATIVE_X;
+			*oRt = NEGATIVE_Z;
+			*oFwd = NEGATIVE_Y;
+		}
+		else
+		{
+			*oUp = NEGATIVE_X;//POSITIVE_X;
+			*oRt = POSITIVE_Y;
+			*oFwd = POSITIVE_Z;
+		}
+		break;
+	case CLASS_WAMPA:
+		if ( Q_stricmp( "pelvis", boneName ) == 0 )
+		{
+			*oUp = NEGATIVE_X;
+			*oRt = POSITIVE_Y;
+			*oFwd = NEGATIVE_Z;
+		}
+		else
+		{
+			//*oUp = POSITIVE_X;
+			//*oRt = POSITIVE_Y;
+			//*oFwd = POSITIVE_Z;
+			//kinda worked
+			*oUp = NEGATIVE_X;
+			*oRt = POSITIVE_Y;
+			*oFwd = POSITIVE_Z;
+		}
+		break;
+	case CLASS_ASSASSIN_DROID:
+		if ( Q_stricmp( "pelvis", boneName ) == 0
+			|| Q_stricmp( "lower_lumbar", boneName ) == 0
+			|| Q_stricmp( "upper_lumbar", boneName ) == 0 )
+		{//only these 3 bones on them are wrong
+			//*oUp = POSITIVE_X;
+			//*oRt = POSITIVE_Y;
+			//*oFwd = POSITIVE_Z;
+			*oUp = NEGATIVE_X;
+			*oRt = POSITIVE_Y;
+			*oFwd = POSITIVE_Z;
+		}
+		break;
+	}
+}
+
 extern void G_LoadAnimFileSet( gentity_t *ent, const char *modelName );
 qboolean G_SetG2PlayerModelInfo( gentity_t *ent, const char *modelName, const char *customSkin, const char *surfOff, const char *surfOn )
 {
@@ -917,6 +945,7 @@ qboolean G_SetG2PlayerModelInfo( gentity_t *ent, const char *modelName, const ch
 				}
 				//turn off this surf
 				gi.G2API_SetSurfaceOnOff( &ent->ghoul2[ent->playerModel], token, 0x00000002/*G2SURFACEFLAG_OFF*/ );
+
 			}
 			COM_EndParseSession();
 		}
@@ -942,16 +971,14 @@ qboolean G_SetG2PlayerModelInfo( gentity_t *ent, const char *modelName, const ch
 		}
 
 		G_LoadAnimFileSet( ent, modelName );
-		//we shouldn't actually have to do this anymore
-		//G_SetSkin( ent, modelName, customSkin );
 
 		ent->headBolt = ent->cervicalBolt = ent->torsoBolt = ent->gutBolt = ent->chestBolt =
 			ent->crotchBolt = ent->elbowLBolt = ent->elbowRBolt = ent->handLBolt =
 			ent->handRBolt = ent->kneeLBolt = ent->kneeRBolt = ent->footLBolt =
 			ent->footRBolt = -1;
 		// now turn on the bolt in the hand - this one would be best always turned on.
-		if ( G_StandardHumanoid( modelName ) )
-		{//temp hack because only the gran are set up right so far
+		if ( G_StandardHumanoid( ent ) )
+		{//only _humanoid skeleton is expected to have these
 			ent->headBolt = gi.G2API_AddBolt(&ent->ghoul2[ent->playerModel], "*head_eyes");
 			ent->cervicalBolt = gi.G2API_AddBolt(&ent->ghoul2[ent->playerModel], "cervical" );
 			if ( !Q_stricmp("protocol", modelName ) )
@@ -974,6 +1001,16 @@ qboolean G_SetG2PlayerModelInfo( gentity_t *ent, const char *modelName, const ch
 			ent->kneeRBolt = gi.G2API_AddBolt(&ent->ghoul2[ent->playerModel], "*hips_r_knee");
 			ent->footLBolt = gi.G2API_AddBolt(&ent->ghoul2[ent->playerModel], "*l_leg_foot");
 			ent->footRBolt = gi.G2API_AddBolt(&ent->ghoul2[ent->playerModel], "*r_leg_foot");
+			if ( ent->client->NPC_class == CLASS_BOBAFETT
+				|| ent->client->NPC_class == CLASS_ROCKETTROOPER )
+			{//get jet bolts
+				ent->genericBolt1 = gi.G2API_AddBolt( &ent->ghoul2[ent->playerModel], "*jet1" );
+				ent->genericBolt2 = gi.G2API_AddBolt( &ent->ghoul2[ent->playerModel], "*jet2" );
+			}
+			if ( ent->client->NPC_class == CLASS_BOBAFETT )
+			{//get the flamethrower bolt
+				ent->genericBolt3 = gi.G2API_AddBolt(&ent->ghoul2[ent->playerModel], "*flamethrower");
+			}
 		}
 		else
 		{
@@ -1007,8 +1044,22 @@ qboolean G_SetG2PlayerModelInfo( gentity_t *ent, const char *modelName, const ch
 					}
 				}
 			}
+			else if ( ent->client->NPC_class == CLASS_HOWLER )
+			{
+				G_ClientSetupHowlerBolts( ent );
+			}
+			else if ( !Q_stricmp( "galak_mech", modelName ) )
+			{
+				ent->genericBolt1 = gi.G2API_AddBolt( &ent->ghoul2[ent->playerModel], "*antenna_effect" );
+				ent->headBolt = gi.G2API_AddBolt( &ent->ghoul2[ent->playerModel], "*head_eyes" );
+				ent->torsoBolt = gi.G2API_AddBolt( &ent->ghoul2[ent->playerModel], "torso" );
+				ent->crotchBolt = gi.G2API_AddBolt( &ent->ghoul2[ent->playerModel], "hips" );
+				ent->handRBolt = gi.G2API_AddBolt( &ent->ghoul2[ent->playerModel], "*flasha" );
+				ent->genericBolt3 = gi.G2API_AddBolt( &ent->ghoul2[ent->playerModel], "*flashb" );
+				ent->handLBolt = gi.G2API_AddBolt( &ent->ghoul2[ent->playerModel], "*flashc" );
+			}
 			else if ( !Q_stricmp( "gonk", modelName ) || !Q_stricmp( "seeker", modelName ) || !Q_stricmp( "remote", modelName )
-						|| !Q_strncmp( "r2d2", modelName, 4 ) || !Q_strncmp( "r5d2", modelName, 4 ) )
+						|| !Q_stricmpn( "r2d2", modelName, 4 ) || !Q_stricmpn( "r5d2", modelName, 4 ) )
 			{//TEMP HACK: not a non-humanoid droid
 				ent->headBolt = -1;
 			}
@@ -1016,17 +1067,11 @@ qboolean G_SetG2PlayerModelInfo( gentity_t *ent, const char *modelName, const ch
 			{
 				ent->headBolt = -1;
 			}
-			else if (!Q_strncmp( "probe",modelName, 5))
+			else if (!Q_stricmpn( "probe",modelName, 5))
 			{
 				ent->headBolt = gi.G2API_AddBolt(&ent->ghoul2[ent->playerModel], "cranium");		// head pivot point
 				ent->genericBolt1 = gi.G2API_AddBolt(&ent->ghoul2[ent->playerModel], "*flash");		// Gun 1
 			}
-			/*
-			else if (!Q_strncmp( "protocol",modelName, 8))
-			{
-				ent->headBolt = -1;
-			}
-			*/
 			else if (!Q_stricmp( "sentry",modelName))
 			{
 				ent->headBolt = -1;
@@ -1065,19 +1110,35 @@ qboolean G_SetG2PlayerModelInfo( gentity_t *ent, const char *modelName, const ch
 			{
 				ent->handRBolt = ent->headBolt = gi.G2API_AddBolt(&ent->ghoul2[ent->playerModel], "*head_f1");
 			}
-			else if ( !Q_stricmp( "howler", modelName ))
+			else if ( !Q_stricmp( "rancor", modelName )
+					|| !Q_stricmp( "mutant_rancor", modelName ))
 			{
-				ent->headBolt = gi.G2API_AddBolt(&ent->ghoul2[ent->playerModel], "cranium"); // FIXME!
-			}
-			else if ( !Q_stricmp( "galak_mech", modelName ))
-			{
-				ent->genericBolt1 = gi.G2API_AddBolt(&ent->ghoul2[ent->playerModel], "*antenna_effect");
+				ent->handLBolt = gi.G2API_AddBolt(&ent->ghoul2[ent->playerModel], "*l_hand");
+				ent->handRBolt = gi.G2API_AddBolt(&ent->ghoul2[ent->playerModel], "*r_hand");
 				ent->headBolt = gi.G2API_AddBolt(&ent->ghoul2[ent->playerModel], "*head_eyes");
-				ent->torsoBolt = gi.G2API_AddBolt(&ent->ghoul2[ent->playerModel], "torso");
-				ent->crotchBolt = gi.G2API_AddBolt(&ent->ghoul2[ent->playerModel], "hips");
-				ent->handRBolt = gi.G2API_AddBolt(&ent->ghoul2[ent->playerModel], "*flasha");
-				ent->genericBolt3 = gi.G2API_AddBolt(&ent->ghoul2[ent->playerModel], "*flashb");
-				ent->handLBolt = gi.G2API_AddBolt(&ent->ghoul2[ent->playerModel], "*flashc");
+				ent->gutBolt = gi.G2API_AddBolt(&ent->ghoul2[ent->playerModel], "*head_mouth");
+			}
+			else if ( !Q_stricmp( "sand_creature", modelName ))
+			{
+				ent->gutBolt = gi.G2API_AddBolt(&ent->ghoul2[ent->playerModel], "*mouth");
+				ent->crotchBolt = gi.G2API_AddBolt(&ent->ghoul2[ent->playerModel], "*ground");
+			}
+			else if ( !Q_stricmp( "wampa", modelName ))
+			{
+				ent->headBolt = gi.G2API_AddBolt(&ent->ghoul2[ent->playerModel], "*head_eyes");
+				ent->cervicalBolt = gi.G2API_AddBolt(&ent->ghoul2[ent->playerModel], "neck_bone" );
+				ent->chestBolt = gi.G2API_AddBolt(&ent->ghoul2[ent->playerModel], "upper_spine");
+				ent->gutBolt = gi.G2API_AddBolt(&ent->ghoul2[ent->playerModel], "mid_spine");
+				ent->torsoBolt = gi.G2API_AddBolt(&ent->ghoul2[ent->playerModel], "lower_spine");
+				ent->crotchBolt = gi.G2API_AddBolt(&ent->ghoul2[ent->playerModel], "rear_bone");
+				ent->elbowLBolt = gi.G2API_AddBolt(&ent->ghoul2[ent->playerModel], "*l_arm_elbow");
+				ent->elbowRBolt = gi.G2API_AddBolt(&ent->ghoul2[ent->playerModel], "*r_arm_elbow");
+				ent->handLBolt = gi.G2API_AddBolt(&ent->ghoul2[ent->playerModel], "*l_hand");
+				ent->handRBolt = gi.G2API_AddBolt(&ent->ghoul2[ent->playerModel], "*r_hand");
+				ent->kneeLBolt = gi.G2API_AddBolt(&ent->ghoul2[ent->playerModel], "*hips_l_knee");
+				ent->kneeRBolt = gi.G2API_AddBolt(&ent->ghoul2[ent->playerModel], "*hips_r_knee");
+				ent->footLBolt = gi.G2API_AddBolt(&ent->ghoul2[ent->playerModel], "*l_leg_foot");
+				ent->footRBolt = gi.G2API_AddBolt(&ent->ghoul2[ent->playerModel], "*r_leg_foot");
 			}
 			else
 			{//TEMP HACK: not a non-humanoid droid
@@ -1110,11 +1171,24 @@ qboolean G_SetG2PlayerModelInfo( gentity_t *ent, const char *modelName, const ch
 		ent->motionBone = BONE_INDEX_INVALID;
 		ent->hipsBone = BONE_INDEX_INVALID;
 		ent->rootBone = gi.G2API_GetBoneIndex( &ent->ghoul2[ent->playerModel], "model_root", qtrue );
+#ifndef FINAL_BUILD
+		if ( g_developer->integer && ent->rootBone == -1 )
+		{
+			Com_Error(ERR_DROP,"ERROR: model %s has no model_root bone (and hence cannot animate)!!!\n", modelName );
+		}
+#endif
 		ent->footLBone = BONE_INDEX_INVALID;
 		ent->footRBone = BONE_INDEX_INVALID;
+		ent->humerusRBone = gi.G2API_GetBoneIndex( &ent->ghoul2[ent->playerModel], "rhumerus", qtrue );
+
 		// now add overrides on specific joints so the client can set angle overrides on the legs, torso and head
 		if ( ent->client->NPC_class == CLASS_VEHICLE )
-		{//a vehicle's bones are its own business
+		{//do vehicles tags
+			//vehicleInfo_t *vehicle = ent->m_pVehicle->m_pVehicleInfo;
+		}
+		else if ( ent->client->NPC_class == CLASS_HOWLER )
+		{
+			G_ClientSetupHowlerBones( ent, angles );
 		}
 		else if ( !Q_stricmp( "gonk", modelName ) || !Q_stricmp( "seeker", modelName ) || !Q_stricmp( "remote", modelName ) )
 		{//
@@ -1122,7 +1196,7 @@ qboolean G_SetG2PlayerModelInfo( gentity_t *ent, const char *modelName, const ch
 		else if (!Q_stricmp( "sentry",modelName))
 		{
 		}
-		else if (!Q_strncmp( "probe", modelName, 5 ))
+		else if (!Q_stricmpn( "probe", modelName, 5 ))
 		{
 			ent->craniumBone = gi.G2API_GetBoneIndex( &ent->ghoul2[ent->playerModel], "cranium", qtrue );
 			if (ent->craniumBone>=0)
@@ -1135,11 +1209,6 @@ qboolean G_SetG2PlayerModelInfo( gentity_t *ent, const char *modelName, const ch
 				gi.G2API_SetBoneAnglesIndex( &ent->ghoul2[ent->playerModel], ent->thoracicBone, angles, BONE_ANGLES_POSTMULT, POSITIVE_X, NEGATIVE_Y, NEGATIVE_Z, NULL, 0, 0 );
 			}
 		}
-		/*
-		else if (!Q_strncmp( "protocol",modelName,8))
-		{
-		}
-		*/
 		else if (!Q_stricmp( "interrogator", modelName ))
 		{
 			ent->genericBone1 = gi.G2API_GetBoneIndex( &ent->ghoul2[ent->playerModel], "left_arm", qtrue );
@@ -1158,7 +1227,7 @@ qboolean G_SetG2PlayerModelInfo( gentity_t *ent, const char *modelName, const ch
 				gi.G2API_SetBoneAnglesIndex( &ent->ghoul2[ent->playerModel], ent->genericBone3, angles, BONE_ANGLES_POSTMULT, NEGATIVE_Y, NEGATIVE_X, NEGATIVE_Z, NULL, 0, 0 );
 			}
 		}
-		else if (!Q_strncmp( "r2d2", modelName, 4 ))
+		else if (!Q_stricmpn( "r2d2", modelName, 4 ))
 		{
 			ent->craniumBone = gi.G2API_GetBoneIndex( &ent->ghoul2[ent->playerModel], "cranium", qtrue );
 			if (ent->craniumBone>=0)
@@ -1176,7 +1245,7 @@ qboolean G_SetG2PlayerModelInfo( gentity_t *ent, const char *modelName, const ch
 				gi.G2API_SetBoneAnglesIndex( &ent->ghoul2[ent->playerModel], ent->genericBone1, angles, BONE_ANGLES_POSTMULT, NEGATIVE_Y, NEGATIVE_X, NEGATIVE_Z, NULL, 0, 0 );
 			}
 		}
-		else if (!Q_strncmp( "r5d2", modelName, 4 ))
+		else if (!Q_stricmpn( "r5d2", modelName, 4 ))
 		{
 			ent->craniumBone = gi.G2API_GetBoneIndex( &ent->ghoul2[ent->playerModel], "cranium", qtrue );
 			if (ent->craniumBone>=0)
@@ -1251,17 +1320,128 @@ qboolean G_SetG2PlayerModelInfo( gentity_t *ent, const char *modelName, const ch
 				gi.G2API_SetBoneAnglesIndex( &ent->ghoul2[ent->playerModel], ent->craniumBone, angles, BONE_ANGLES_POSTMULT, POSITIVE_X, NEGATIVE_Y, NEGATIVE_Z, NULL, 0, 0 );
 			}
 		}
-		else if ( !Q_stricmp( "howler", modelName ))
+		else if ( ent->client->NPC_class == CLASS_RANCOR )
+			/*!Q_stricmp( "rancor", modelName )	|| !Q_stricmp( "mutant_rancor", modelName ) )*/
 		{
+			Eorientations oUp, oRt, oFwd;
+			//regular bones we need
+			ent->lowerLumbarBone = gi.G2API_GetBoneIndex( &ent->ghoul2[ent->playerModel], "lower_spine", qtrue );
+			if (ent->lowerLumbarBone>=0)
+			{
+				G_BoneOrientationsForClass( ent->client->NPC_class, "lower_lumbar", &oUp, &oRt, &oFwd );
+				gi.G2API_SetBoneAnglesIndex( &ent->ghoul2[ent->playerModel], ent->lowerLumbarBone, angles, BONE_ANGLES_POSTMULT, oUp, oRt, oFwd, NULL, 0, 0 );
+			}
+			ent->upperLumbarBone = gi.G2API_GetBoneIndex( &ent->ghoul2[ent->playerModel], "mid_spine", qtrue );
+			if (ent->upperLumbarBone>=0)
+			{
+				G_BoneOrientationsForClass( ent->client->NPC_class, "upper_lumbar", &oUp, &oRt, &oFwd );
+				gi.G2API_SetBoneAnglesIndex( &ent->ghoul2[ent->playerModel], ent->upperLumbarBone, angles, BONE_ANGLES_POSTMULT, oUp, oRt, oFwd, NULL, 0, 0 );
+			}
+			ent->thoracicBone = gi.G2API_GetBoneIndex( &ent->ghoul2[ent->playerModel], "upper_spine", qtrue );
+			if (ent->thoracicBone>=0)
+			{
+				G_BoneOrientationsForClass( ent->client->NPC_class, "thoracic", &oUp, &oRt, &oFwd );
+				gi.G2API_SetBoneAnglesIndex( &ent->ghoul2[ent->playerModel], ent->thoracicBone, angles, BONE_ANGLES_POSTMULT, oUp, oRt, oFwd, NULL, 0, 0 );
+			}
+		}
+		else if ( !Q_stricmp( "sand_creature", modelName ))
+		{
+		}
+		else if ( !Q_stricmp( "wampa", modelName ) )
+		{
+			//Eorientations oUp, oRt, oFwd;
+			//bone needed for turning anims
+			/*
+			//SIGH... fucks him up BAD
+			ent->hipsBone = gi.G2API_GetBoneIndex( &ent->ghoul2[ent->playerModel], "pelvis", qtrue );
+			if (ent->hipsBone>=0)
+			{
+				G_BoneOrientationsForClass( ent->client->NPC_class, "pelvis", &oUp, &oRt, &oFwd );
+				gi.G2API_SetBoneAnglesIndex( &ent->ghoul2[ent->playerModel], ent->hipsBone, angles, BONE_ANGLES_POSTMULT, oUp, oRt, oFwd, NULL );
+			}
+			*/
+			/*
+			//SIGH... no anim split
+			ent->lowerLumbarBone = gi.G2API_GetBoneIndex( &ent->ghoul2[ent->playerModel], "lower_lumbar", qtrue );
+			if (ent->lowerLumbarBone>=0)
+			{
+				G_BoneOrientationsForClass( ent->client->NPC_class, "lower_lumbar", &oUp, &oRt, &oFwd );
+				gi.G2API_SetBoneAnglesIndex( &ent->ghoul2[ent->playerModel], ent->lowerLumbarBone, angles, BONE_ANGLES_POSTMULT, oUp, oRt, oFwd, NULL );
+			}
+			*/
+			/*
+			//SIGH... spine wiggles fuck all this shit
+			ent->upperLumbarBone = gi.G2API_GetBoneIndex( &ent->ghoul2[ent->playerModel], "upper_lumbar", qtrue );
+			if (ent->upperLumbarBone>=0)
+			{
+				G_BoneOrientationsForClass( ent->client->NPC_class, "upper_lumbar", &oUp, &oRt, &oFwd );
+				gi.G2API_SetBoneAnglesIndex( &ent->ghoul2[ent->playerModel], ent->upperLumbarBone, angles, BONE_ANGLES_POSTMULT, oUp, oRt, oFwd, NULL );
+			}
 			ent->thoracicBone = gi.G2API_GetBoneIndex( &ent->ghoul2[ent->playerModel], "thoracic", qtrue );
 			if (ent->thoracicBone>=0)
 			{
-				gi.G2API_SetBoneAnglesIndex( &ent->ghoul2[ent->playerModel], ent->thoracicBone, angles, BONE_ANGLES_POSTMULT, POSITIVE_X, NEGATIVE_Y, NEGATIVE_Z, NULL, 0, 0 );
+				G_BoneOrientationsForClass( ent->client->NPC_class, "thoracic", &oUp, &oRt, &oFwd );
+				gi.G2API_SetBoneAnglesIndex( &ent->ghoul2[ent->playerModel], ent->thoracicBone, angles, BONE_ANGLES_POSTMULT, oUp, oRt, oFwd, NULL );
+			}
+			ent->cervicalBone = gi.G2API_GetBoneIndex( &ent->ghoul2[ent->playerModel], "cervical", qtrue );
+			if (ent->cervicalBone>=0)
+			{
+				G_BoneOrientationsForClass( ent->client->NPC_class, "cervical", &oUp, &oRt, &oFwd );
+				gi.G2API_SetBoneAnglesIndex( &ent->ghoul2[ent->playerModel], ent->cervicalBone, angles, BONE_ANGLES_POSTMULT, oUp, oRt, oFwd, NULL );
 			}
 			ent->craniumBone = gi.G2API_GetBoneIndex( &ent->ghoul2[ent->playerModel], "cranium", qtrue );
 			if (ent->craniumBone>=0)
 			{
-				gi.G2API_SetBoneAnglesIndex( &ent->ghoul2[ent->playerModel], ent->craniumBone, angles, BONE_ANGLES_POSTMULT, POSITIVE_X, NEGATIVE_Y, NEGATIVE_Z, NULL, 0, 0 );
+				G_BoneOrientationsForClass( ent->client->NPC_class, "cranium", &oUp, &oRt, &oFwd );
+				gi.G2API_SetBoneAnglesIndex( &ent->ghoul2[ent->playerModel], ent->craniumBone, angles, BONE_ANGLES_POSTMULT, oUp, oRt, oFwd, NULL );
+			}
+			*/
+		}
+		else if ( !Q_stricmp( "rockettrooper", modelName )
+			|| !Q_stricmp( "hazardtrooper", modelName )
+			|| !Q_stricmp( "saber_droid", modelName )
+			|| !Q_stricmp( "assassin_droid", modelName ) )
+		{
+			Eorientations oUp, oRt, oFwd;
+			if ( Q_stricmp( "saber_droid", modelName ) )
+			{//saber droid doesn't use these lower bones
+				//regular bones we need
+				ent->upperLumbarBone = gi.G2API_GetBoneIndex( &ent->ghoul2[ent->playerModel], "upper_lumbar", qtrue );
+				if (ent->upperLumbarBone>=0)
+				{
+					G_BoneOrientationsForClass( ent->client->NPC_class, "upper_lumbar", &oUp, &oRt, &oFwd );
+					gi.G2API_SetBoneAnglesIndex( &ent->ghoul2[ent->playerModel], ent->upperLumbarBone, angles, BONE_ANGLES_POSTMULT, oUp, oRt, oFwd, NULL, 0, 0 );
+				}
+				ent->lowerLumbarBone = gi.G2API_GetBoneIndex( &ent->ghoul2[ent->playerModel], "lower_lumbar", qtrue );
+				if (ent->lowerLumbarBone>=0)
+				{
+					G_BoneOrientationsForClass( ent->client->NPC_class, "lower_lumbar", &oUp, &oRt, &oFwd );
+					gi.G2API_SetBoneAnglesIndex( &ent->ghoul2[ent->playerModel], ent->lowerLumbarBone, angles, BONE_ANGLES_POSTMULT, oUp, oRt, oFwd, NULL, 0, 0 );
+				}
+			}
+			if ( Q_stricmp( "hazardtrooper", modelName ) )
+			{//hazard trooper doesn't have these upper bones
+				if ( Q_stricmp( "saber_droid", modelName ) )
+				{//saber droid doesn't use thoracic bone
+					ent->thoracicBone = gi.G2API_GetBoneIndex( &ent->ghoul2[ent->playerModel], "thoracic", qtrue );
+					if (ent->thoracicBone>=0)
+					{
+						G_BoneOrientationsForClass( ent->client->NPC_class, "thoracic", &oUp, &oRt, &oFwd );
+						gi.G2API_SetBoneAnglesIndex( &ent->ghoul2[ent->playerModel], ent->thoracicBone, angles, BONE_ANGLES_POSTMULT, oUp, oRt, oFwd, NULL, 0, 0 );
+					}
+				}
+				ent->cervicalBone = gi.G2API_GetBoneIndex( &ent->ghoul2[ent->playerModel], "cervical", qtrue );
+				if (ent->cervicalBone>=0)
+				{
+					G_BoneOrientationsForClass( ent->client->NPC_class, "cervical", &oUp, &oRt, &oFwd );
+					gi.G2API_SetBoneAnglesIndex( &ent->ghoul2[ent->playerModel], ent->cervicalBone, angles, BONE_ANGLES_POSTMULT, oUp, oRt, oFwd, NULL, 0, 0 );
+				}
+				ent->craniumBone = gi.G2API_GetBoneIndex( &ent->ghoul2[ent->playerModel], "cranium", qtrue );
+				if (ent->craniumBone>=0)
+				{
+					G_BoneOrientationsForClass( ent->client->NPC_class, "cranium", &oUp, &oRt, &oFwd );
+					gi.G2API_SetBoneAnglesIndex( &ent->ghoul2[ent->playerModel], ent->craniumBone, angles, BONE_ANGLES_POSTMULT, oUp, oRt, oFwd, NULL, 0, 0 );
+				}
 			}
 		}
 		else
@@ -1316,9 +1496,24 @@ qboolean G_SetG2PlayerModelInfo( gentity_t *ent, const char *modelName, const ch
 
 	}
 
-	int		max;
-	if ( ent->s.radius <= 0 )//radius cannot be negative or zero
+	if ( ent->client->NPC_class == CLASS_SAND_CREATURE )
+	{
+		ent->s.radius = 256;
+	}
+	else if ( ent->client->NPC_class == CLASS_RANCOR )
+	{
+		if ( (ent->spawnflags&1) )
+		{//mutant
+			ent->s.radius = 300;
+		}
+		else
+		{
+			ent->s.radius = 150;
+		}
+	}
+	else if ( ent->s.radius <= 0 )//radius cannot be negative or zero
 	{//set the radius to be the largest axial distance on the entity
+		float	max;
 		max = ent->mins[0];//NOTE: mins is always negative
 		if ( max > ent->mins[1] )
 		{
@@ -1330,7 +1525,7 @@ qboolean G_SetG2PlayerModelInfo( gentity_t *ent, const char *modelName, const ch
 			max = ent->mins[2];
 		}
 
-		max = fabs((double)max);//convert to positive to compare with maxs
+		max = fabs(max);//convert to positive to compare with maxs
 		if ( max < ent->maxs[0] )
 		{
 			max = ent->maxs[0];
@@ -1346,7 +1541,7 @@ qboolean G_SetG2PlayerModelInfo( gentity_t *ent, const char *modelName, const ch
 			max = ent->maxs[2];
 		}
 
-		ent->s.radius = max;
+		ent->s.radius = (int)max;
 
 		if (!ent->s.radius)	// Still no radius?
 		{
@@ -1354,7 +1549,7 @@ qboolean G_SetG2PlayerModelInfo( gentity_t *ent, const char *modelName, const ch
 		}
 	}
 
-	// set the weaponmodel to -1 so we don't try and remove it in Pmove before we have it built
+	// set the weaponmodel to -1 so we don't try to remove it in Pmove before we have it built
 	ent->weaponModel[0] = -1;
 
 	if ( ent->playerModel == -1 )
@@ -1375,76 +1570,151 @@ void G_SetG2PlayerModel( gentity_t * const ent, const char *modelName, const cha
 	}
 	else
 	{
-		Com_sprintf( skinName, sizeof( skinName ), "models/players/%s/model_%s.skin", modelName, customSkin );
+		if (strchr(customSkin, '|'))
+		{//three part skin
+			Com_sprintf( skinName, sizeof( skinName ), "models/players/%s/|%s", modelName, customSkin );
+		}
+		else
+		{
+			Com_sprintf( skinName, sizeof( skinName ), "models/players/%s/model_%s.skin", modelName, customSkin );
+		}
 	}
 	int skin = gi.RE_RegisterSkin( skinName );
 
-	// The same fallback the Academy gamecode has, and here for the same reason
-	// rather than for symmetry: a .glm carries no shader names of its own, so a
-	// skin that will not register means a character with no textures at all.
-	// Outcast cannot reach it the way Academy can - it has no three-part skin
-	// names, only model_<custom>.skin - but "outcast happens not to have the
-	// input that breaks it" is not the same as "outcast cannot break", and the
-	// two files should not drift apart on a question this cheap to answer.
+	// A skin that will not register leaves the model with NO textures, not with
+	// its own.
+	//
+	// That is worth stating plainly because the opposite was written down here,
+	// in a comment that survived from 2003: "it still loads the default skin's
+	// tga's because they're referenced in the .glm". It does not. Every one of
+	// the eighty-two surfaces in the retail kyle/model.glm carries an EMPTY
+	// shader name - checked with a reader over the file - so the .skin is not a
+	// re-texturing of a model that already has textures, it is the only place
+	// the textures come from. No skin, no material, default shader, and a
+	// character drawn in black and white.
+	//
+	// The three-part form is what reaches this. "|head|torso|legs" builds a skin
+	// out of three files and needs all three; jedi_tf, the default player model,
+	// has head_a1, torso_a1 and lower_a1, and kyle has none of them - he has
+	// model_default, model_red, model_blue and model_menu. So the moment
+	// g_char_model names a model whose skins are not in parts, while
+	// g_char_skin_* still hold the defaults, the player is untextured. Measured
+	// on the bench with the retail files: kyle plus head_a1/torso_a1/lower_a1
+	// draws a black and white man.
+	//
+	// Every player model has model_default.skin. Falling back to it turns a
+	// character with no textures into a character with his own, which is the
+	// worst case worth having.
 	if ( !skin && customSkin )
 	{
 		Com_sprintf( skinName, sizeof( skinName ), "models/players/%s/model_default.skin", modelName );
 		skin = gi.RE_RegisterSkin( skinName );
 	}
 
+	// AND WHO IT WAS, because the renderer cannot say.
+	//
+	// RE_RegisterSkin prints the path it could not find, which is the half of
+	// the message that does not help: "models/players/player/model_default.skin
+	// did not register" says nothing about which entity is about to be drawn
+	// untextured, or where the name came from. This is the only place that
+	// knows both. Once per entity, and only when the fallback has failed too -
+	// at that point the character HAS no textures, which is the black-and-white
+	// man a player sees.
+	if ( !skin )
+	{
+		gi.Printf( S_COLOR_YELLOW "no skin for %s: model \"%s\", skin \"%s\", "
+			"classname \"%s\", targetname \"%s\", NPC_type \"%s\"\n",
+			( ent == &g_entities[0] ) ? "the player" : "an entity",
+			modelName ? modelName : "",
+			customSkin ? customSkin : "(default)",
+			ent->classname ? ent->classname : "",
+			ent->targetname ? ent->targetname : "",
+			ent->NPC_type ? ent->NPC_type : "" );
+	}
+
 	//now generate the ghoul2 model this client should be.
-	// Not because they are referenced in the .glm - they are not. Every
-	// surface in a retail .glm has an empty shader name, so the skin above is
-	// where all of this model's textures come from.
-	if ( ent->client->NPC_class == CLASS_VEHICLE && ent->m_pVehicle )
+	if ( ent->client->NPC_class == CLASS_VEHICLE )
 	{//vehicles actually grab their model from the appropriate vehicle data entry
+
 		// This will register the model and other assets.
 		Vehicle_t *pVeh = ent->m_pVehicle;
 		pVeh->m_pVehicleInfo->RegisterAssets( pVeh );
-		ent->playerModel = gi.G2API_InitGhoul2Model( ent->ghoul2, va("models/players/%s/model.glm", modelName),
-			pVeh->m_pVehicleInfo->modelIndex, G_SkinNumberFor( skinName, skin ), NULL_HANDLE, 0, 0 );
+		ent->playerModel = gi.G2API_InitGhoul2Model( ent->ghoul2, va("models/players/%s/model.glm", modelName), pVeh->m_pVehicleInfo->modelIndex, G_SkinNumberFor( skinName, skin ), NULL_HANDLE, 0, 0 );
 	}
 	else
 	{
-		ent->playerModel = gi.G2API_InitGhoul2Model( ent->ghoul2, va("models/players/%s/model.glm", modelName),
-			G_ModelIndex( va("models/players/%s/model.glm", modelName) ), G_SkinNumberFor( skinName, skin ), NULL_HANDLE, 0, 0 );
+		// The .glm references no textures at all - every surface in it has an
+		// empty shader name - so what the skin registered above resolves to is
+		// the whole of this model's appearance. The note that used to be here
+		// said the opposite.
+		ent->playerModel = gi.G2API_InitGhoul2Model( ent->ghoul2, va("models/players/%s/model.glm", modelName), G_ModelIndex( va("models/players/%s/model.glm", modelName) ), G_SkinNumberFor( skinName, skin ), NULL_HANDLE, 0, 0 );
 	}
 	if (ent->playerModel == -1)
 	{//try the stormtrooper as a default
+		gi.Printf( S_COLOR_RED"G_SetG2PlayerModel: cannot load model %s\n", modelName );
 		modelName = "stormtrooper";
-		ent->playerModel = gi.G2API_InitGhoul2Model( ent->ghoul2, va("models/players/%s/model.glm", modelName),
-			G_ModelIndex( va("models/players/%s/model.glm", modelName) ), NULL_HANDLE, NULL_HANDLE, 0, 0 );
+		Com_sprintf( skinName, sizeof( skinName ), "models/players/%s/model_default.skin", modelName );
+		skin = gi.RE_RegisterSkin( skinName );
+		ent->playerModel = gi.G2API_InitGhoul2Model( ent->ghoul2, va("models/players/%s/model.glm", modelName), G_ModelIndex( va("models/players/%s/model.glm", modelName) ), NULL_HANDLE, NULL_HANDLE, 0, 0 );
+	}
+	if (ent->playerModel == -1)
+	{//very bad thing here!
+		Com_Error(ERR_DROP, "Cannot fall back to default model %s!", modelName);
 	}
 
-	if ( !Q_stricmp( "kyle", modelName ))
-	{
-		// Try to get the skin we'll use when we switch to the first person light saber.
-		//	We use a new skin to disable certain surfaces so they are not drawn but we can still collide against them
-		int skin = gi.RE_RegisterSkin( "models/players/kyle/model_fpls.skin" );
-		if ( skin )
-		{
-			// put it in the config strings
-			G_SkinIndex( skinName );
-		}
-	}
+	// The configstring index, not the renderer's handle, and that is a
+	// correction of a correction.
+	//
+	// The measurement behind the previous change is still true: G2API_SetSkin
+	// puts its argument in mCustomSkin, the renderer resolves that through
+	// R_GetSkinByHandle, and it is therefore a renderer handle. Passing the
+	// index of the skin's NAME among the CS_CHARSKINS configstrings is passing
+	// a number from a different space.
+	//
+	// It is also, here, the only one of the two that survives. This function
+	// runs on the SERVER, and for an NPC the server spawns it inside the window
+	// where tr has been wiped by Hunk_Clear - the same window R_LoadMDXM has a
+	// paragraph about, where every shader it looks up comes back default. A
+	// handle taken from the renderer's skin list in that window is a handle into
+	// a list that is thrown away a moment later. The configstring index is game
+	// state and survives.
+	//
+	// Measured by the person playing, in one frame that shows both cases at
+	// once: Kyle textured and Jan not. Kyle is the player and is built after the
+	// renderer is alive; Jan is an NPC and is built inside the window.
+	//
+	// So this goes back to the number that works, and the number that is right
+	// waits for the fix that makes it available at all - resolving the skin by
+	// NAME when the renderer is up, rather than capturing a handle before it is.
+	// That needs a bench that can spawn an NPC in that window, which is the next
+	// piece of work rather than a guess to ship.
+	//
+	// The fallback to model_default.skin above stays. It is a different defect
+	// and it is measured: a .glm names no shaders, so a skin that will not
+	// register at all leaves the model with nothing to draw with.
+	gi.G2API_SetSkin( &ent->ghoul2[ent->playerModel], G_SkinNumberFor( skinName, skin ), skin );//this is going to set the surfs on/off matching the skin file
 
 	// did we find a ghoul2 model? if so, load the animation.cfg file
 	if ( !G_SetG2PlayerModelInfo( ent, modelName, customSkin, surfOff, surfOn ) )
 	{//couldn't set g2 info, fall back to a mouse md3
 		NPC_ParseParms( "mouse", ent );
-		//Com_Error( ERR_DROP, "couldn't load playerModel %s!\n", va("models/players/%s/model.glm", modelName) );
 		Com_Printf( S_COLOR_RED"couldn't load playerModel %s!\n", va("models/players/%s/model.glm", modelName) );
 	}
-
 }
 /*
 Ghoul2 Insert End
 */
 
-void G_ActivatePersonalShield( gentity_t *ent )
+qboolean G_PlayerSpawned( void )
 {
-	ent->client->ps.stats[STAT_ARMOR] = 100;//FIXME: define?
-	ent->client->ps.powerups[PW_BATTLESUIT] = Q3_INFINITE;//Doesn't go away until armor does
+	if ( !player
+		|| !player->client
+		|| player->client->pers.teamState.state != TEAM_ACTIVE
+		|| level.time - player->client->pers.enterTime < 100 )
+	{//player hasn't spawned yet
+		return qfalse;
+	}
+	return qtrue;
 }
 
 /*
@@ -1475,8 +1745,8 @@ qboolean ClientSpawn(gentity_t *ent, SavedGameJustLoaded_e eSavedGameJustLoaded 
 	index = ent - g_entities;
 	client = ent->client;
 
-	if ( eSavedGameJustLoaded == eFULL && g_qbLoadTransition == qfalse )//qbFromSavedGame)
-	{
+	if ( eSavedGameJustLoaded == eFULL && g_qbLoadTransition == qfalse )
+	{//loading up a full save game
 		ent->client->pers.teamState.state = TEAM_ACTIVE;
 
 		// increment the spawncount so the client will detect the respawn
@@ -1490,7 +1760,7 @@ qboolean ClientSpawn(gentity_t *ent, SavedGameJustLoaded_e eSavedGameJustLoaded 
 			ent->client->pers.cmd_angles[i] = 0.0f;
 		}
 
-		SetClientViewAngle( ent, ent->client->ps.viewangles);//spawn_angles );
+		SetClientViewAngle( ent, ent->client->ps.viewangles);
 
 		gi.linkentity (ent);
 
@@ -1500,23 +1770,10 @@ qboolean ClientSpawn(gentity_t *ent, SavedGameJustLoaded_e eSavedGameJustLoaded 
 		// clear entity state values
 		PlayerStateToEntityState( &client->ps, &ent->s );
 
-		if ( ent->client->NPC_class == CLASS_ATST )
-		{
-			G_LoadAnimFileSet( ent, "atst" );
-			G_SetSkin( ent, "atst", NULL );
-		}
-		else
-		{
-			G_LoadAnimFileSet( ent, "kyle" );
-			G_SetSkin( ent, "kyle", NULL );
-		}
+		G_ClientSpawnFullSaveRestore( ent );
 	}
 	else
 	{
-		// find a spawn point
-		// do it before setting health back up, so farthest
-		// ranging doesn't count this client
-		// don't spawn near existing origin if possible
 		spawnPoint = SelectSpawnPoint ( ent->client->ps.origin,
 			(team_t) ent->client->ps.persistant[PERS_TEAM], spawn_origin, spawn_angles);
 
@@ -1557,12 +1814,6 @@ qboolean ClientSpawn(gentity_t *ent, SavedGameJustLoaded_e eSavedGameJustLoaded 
 		ent->takedamage = qtrue;
 		ent->inuse = qtrue;
 		SetInUse(ent);
-		ent->classname = "player";
-		client->squadname = ent->targetname = ent->script_targetname = ent->NPC_type = "kyle";
-		if ( ent->client->NPC_class == CLASS_NONE )
-		{
-			ent->client->NPC_class = CLASS_KYLE;
-		}
 		client->playerTeam = TEAM_PLAYER;
 		client->enemyTeam = TEAM_ENEMY;
 		ent->contents = CONTENTS_BODY;
@@ -1584,44 +1835,7 @@ qboolean ClientSpawn(gentity_t *ent, SavedGameJustLoaded_e eSavedGameJustLoaded 
 
 		client->ps.clientNum = index;
 
-		// give default weapons
-		client->ps.stats[STAT_WEAPONS] = ( 1 << WP_NONE );
-		client->ps.stats[STAT_WEAPONS] |= ( 1 << WP_BLASTER_PISTOL );	//these are precached in g_items, ClearRegisteredItems()
-		client->ps.inventory[INV_ELECTROBINOCULARS] = 1;
-
-		// always give the bryar pistol, but we have to give EITHER the saber or the stun baton..never both
-		if ( spawnPoint->spawnflags & 32 ) // STUN_BATON
-		{
-			client->ps.stats[STAT_WEAPONS] |= ( 1 << WP_STUN_BATON );
-		}
-		else
-		{	// give the saber AND the blaster because most test maps will not have the STUN BATON flag set
-			client->ps.stats[STAT_WEAPONS] |= ( 1 << WP_SABER );	//this is precached in SP_info_player_deathmatch
-		}
-
-		for ( i = 0; i < AMMO_THERMAL; i++ ) // don't give ammo for explosives
-		{
-			client->ps.ammo[i] = ammoData[i].max;
-		}
-
-		// FROM THE SETTING, not from this line. Six colours, the same six names
-		// every .npc file uses, and the same fall-back to blue when the string
-		// is not one of them - so a config with nothing in it, or nonsense in
-		// it, still spawns the blade this line used to hard-code.
-		client->ps.saber[0].blade[0].color = TranslateSaberColor( g_saber_color->string );
-
-		// SAID OUT LOUD, and the number as well as the name. The name alone is
-		// the setting read back, which a spawn that ignored it would print just
-		// as happily; the number is what the blade is actually drawn from, and
-		// the two together are the only thing in a headless run that can tell
-		// "the colour was chosen" from "the colour was set".
-		Com_Printf( "saber: blade colour %i from \"%s\"\n",
-			(int)client->ps.saber[0].blade[0].color, g_saber_color->string );
-		client->ps.SaberDeactivate();
-		client->ps.SetSaberLength( 0 );
-		//Initialize force powers
-		WP_InitForcePowers( ent );
-		//
+		G_ClientSpawnIdentityAndLoadout( ent, spawnPoint, eSavedGameJustLoaded );
 
 		ent->health = client->ps.stats[STAT_HEALTH] = client->ps.stats[STAT_MAX_HEALTH];
 		ent->client->dismemberProbHead = 0;
@@ -1640,13 +1854,8 @@ qboolean ClientSpawn(gentity_t *ent, SavedGameJustLoaded_e eSavedGameJustLoaded 
 
 		SetClientViewAngle( ent, spawn_angles );
 
-		{
-			G_KillBox( ent );
-			gi.linkentity (ent);
-			// force the base weapon up
-			client->ps.weapon = WP_BLASTER_PISTOL;
-			client->ps.weaponstate = WEAPON_READY;
-		}
+		G_KillBox( ent );
+		gi.linkentity (ent);
 
 		// don't allow full run speed for a bit
 		client->ps.pm_flags |= PMF_TIME_KNOCKBACK;
@@ -1660,41 +1869,11 @@ qboolean ClientSpawn(gentity_t *ent, SavedGameJustLoaded_e eSavedGameJustLoaded 
 		client->ps.torsoAnim = BOTH_STAND2;
 		client->ps.legsAnim = BOTH_STAND2;
 
-		// restore some player data if this is a spawn point with KEEP_REV (spawnflags&1) set...
-		//
-		if ( eSavedGameJustLoaded == eAUTO ||
-			(spawnPoint->spawnflags&1) ||		// KEEP_PREV
-			g_qbLoadTransition == qtrue )
-		{
-			Player_RestoreFromPrevLevel(ent);
-		}
+		//clear IK grabbing stuff
+		client->ps.heldClient = client->ps.heldByClient = ENTITYNUM_NONE;
+		client->ps.saberLockEnemy = ENTITYNUM_NONE;
 
-
-		/*
-		Ghoul2 Insert Start
-		*/
-
-		if (eSavedGameJustLoaded == eNO)
-		{
-			ent->weaponModel[0] = -1;
-			G_SetG2PlayerModel( ent, "kyle", NULL, NULL, NULL );
-		}
-		else
-		{
-			if ( ent->client->NPC_class == CLASS_ATST )
-			{
-				G_LoadAnimFileSet( ent, "atst" );
-				G_SetSkin( ent, "atst", NULL );
-			}
-			else
-			{
-				G_LoadAnimFileSet( ent, "kyle" );
-				G_SetSkin( ent, "kyle", NULL );
-			}
-		}
-		/*
-		Ghoul2 Insert End
-		*/
+		G_ClientSpawnRestoreAndModel( ent, spawnPoint, eSavedGameJustLoaded, g_qbLoadTransition );
 
 		// run a client frame to drop exactly to the floor,
 		// initialize animations and other things
@@ -1702,7 +1881,7 @@ qboolean ClientSpawn(gentity_t *ent, SavedGameJustLoaded_e eSavedGameJustLoaded 
 		ucmd = client->pers.lastCommand;
 		ucmd.serverTime = level.time;
 		VectorCopyM( client->pers.cmd_angles, ucmd.angles );
-		ucmd.weapon = client->ps.weapon;	// client think calls Pmove which sets the client->ps.weapon to ucmd.weapon, so ...
+		ucmd.weapon = client->ps.weapon;
 		ent->client->ps.groundEntityNum = ENTITYNUM_NONE;
 		ClientThink( ent-g_entities, &ucmd );
 
@@ -1712,58 +1891,43 @@ qboolean ClientSpawn(gentity_t *ent, SavedGameJustLoaded_e eSavedGameJustLoaded 
 		// clear entity state values
 		PlayerStateToEntityState( &client->ps, &ent->s );
 
-		//ICARUS include
-		ICARUS_FreeEnt( ent );	//FIXME: This shouldn't need to be done...?
-		Df3Game()->InitEntity( ent );
+		G_ClientSpawnIcarus( ent );
 
-		if ( spawnPoint->spawnflags & 64 )
+		if ( spawnPoint->spawnflags & 64 )	//NOWEAPON
 		{//player starts with absolutely no weapons
 			ent->client->ps.stats[STAT_WEAPONS] = ( 1 << WP_NONE );
-			ent->client->ps.ammo[weaponData[WP_NONE].ammoIndex] = 32000;	// checkme
+			ent->client->ps.ammo[weaponData[WP_NONE].ammoIndex] = 32000;
 			ent->client->ps.weapon = WP_NONE;
 			ent->client->ps.weaponstate = WEAPON_READY;
+			ent->client->ps.dualSabers = qfalse;
 		}
 
 		if ( ent->client->ps.stats[STAT_WEAPONS] & ( 1 << WP_SABER ) )
 		{//set up so has lightsaber
 			WP_SaberInitBladeData( ent );
-			if ( ent->weaponModel[0] == -1 && ent->client->ps.weapon == WP_SABER )
-			{
-				G_CreateG2AttachedWeaponModel( ent, ent->client->ps.saber[0].model, ent->handRBolt, 0 );
-			}
+			G_ClientSpawnAttachSaber( ent );
 		}
 		if ( ent->weaponModel[0] == -1 && ent->client->ps.weapon != WP_NONE )
 		{
 			G_CreateG2AttachedWeaponModel( ent, weaponData[ent->client->ps.weapon].weaponMdl, ent->handRBolt, 0 );
 		}
 
-		{
-			// fire the targets of the spawn point
-			G_UseTargets( spawnPoint, ent );
-			//Designers needed them to fire off target2's as well... this is kind of messy
-			G_UseTargets2( spawnPoint, ent, spawnPoint->target2 );
-
-			/*
-			// select the highest weapon number available, after any
-			// spawn given items have fired
-			client->ps.weapon = 1;
-			for ( i = WP_NUM_WEAPONS - 1 ; i > 0 ; i-- ) {
-				if ( client->ps.stats[STAT_WEAPONS] & ( 1 << i ) ) {
-					client->ps.weapon = i;
-					break;
-				}
-			}*/
-		}
+		// fire the targets of the spawn point
+		G_UseTargets( spawnPoint, ent );
+		G_UseTargets2( spawnPoint, ent, spawnPoint->target2 );
 	}
 
-	client->pers.enterTime = level.time;//needed mainly to stop the weapon switch to WP_NONE that happens on loads
+	client->pers.enterTime = level.time;
 	ent->max_health = client->ps.stats[STAT_MAX_HEALTH];
 
 	if ( eSavedGameJustLoaded == eNO )
-	{//on map transitions, Ghoul2 frame gets reset to zero, restart our anim
+	{
 		NPC_SetAnim( ent, SETANIM_LEGS, ent->client->ps.legsAnim, SETANIM_FLAG_NORMAL|SETANIM_FLAG_RESTART );
 		NPC_SetAnim( ent, SETANIM_TORSO, ent->client->ps.torsoAnim, SETANIM_FLAG_NORMAL|SETANIM_FLAG_RESTART );
 	}
+
+	G_ClientSpawnFinalize( ent );
+
 	return beamInEffect;
 }
 
@@ -1784,13 +1948,6 @@ void ClientDisconnect( int clientNum ) {
 		return;
 	}
 
-	// send effect if they were completely connected
-/*	if ( ent->client->pers.connected == CON_CONNECTED ) {
-		// They don't get to take powerups with them!
-		// Especially important for stuff like CTF flags
-		TossClientItems ( ent );
-	}
-*/
 	gi.unlinkentity (ent);
 	ent->s.modelindex = 0;
 	ent->inuse = qfalse;
@@ -1801,6 +1958,8 @@ void ClientDisconnect( int clientNum ) {
 
 	gi.SetConfigstring( CS_PLAYERS + clientNum, "");
 
+	G_ClientDisconnectIcarus( ent );
 }
+
 
 

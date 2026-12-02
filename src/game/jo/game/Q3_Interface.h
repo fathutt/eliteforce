@@ -435,6 +435,10 @@ public:
 	// const because Academy's is, and ICARUS_RunScript predates that - see the
 	// definition.
 	void	RunScript( const gentity_t *pEntity, const char *strScriptName );
+	void	FreeEntity( gentity_t *ent );
+	void	ClearEntityList( void );
+	int		VariableSave( void );
+	int		VariableLoad( void );
 
 	// Script precache functions.
 	void	PrecacheRoff( const char *name ) OVERRIDE;

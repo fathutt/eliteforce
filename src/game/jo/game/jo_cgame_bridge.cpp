@@ -23,10 +23,6 @@ extern stringID_table_t animTableOutcast[];
 extern void NPC_Precache( gentity_t *spawner );
 extern void WP_SaberDamageTrace( gentity_t *ent );
 
-// Defined in ja/game/g_main.cpp; null in JO until g_main.cpp is unified (ARC-03b).
-cvar_t *debug_subdivision = NULL;
-cvar_t *g_npcdebug = NULL;
-
 // Defined in ja/game/bg_pmove.cpp (ARC-03f).
 qboolean PM_InReboundHold( int anim )
 {
@@ -67,22 +63,7 @@ qboolean PM_KickingAnim( int anim )
 	return qfalse;
 }
 
-// Defined in ja/game/g_utils.cpp / NPC_spawn.cpp / g_misc.cpp (ARC-03b/c).
-qboolean G_ClassHasBadBones( int NPC_class )
-{
-	(void)NPC_class;
-	return qfalse;
-}
-
-void G_BoneOrientationsForClass( int NPC_class, const char *boneName, Eorientations *oUp, Eorientations *oRt, Eorientations *oFwd )
-{
-	(void)NPC_class;
-	(void)boneName;
-	if ( oUp ) { *oUp = POSITIVE_X; }
-	if ( oRt ) { *oRt = POSITIVE_Y; }
-	if ( oFwd ) { *oFwd = POSITIVE_Z; }
-}
-
+// Defined in ja/game/NPC_spawn.cpp (ARC-03c).
 qboolean G_GetRootSurfNameWithVariant( gentity_t *ent, const char *rootSurfName, char *returnSurfName, int returnSize )
 {
 	(void)ent;
@@ -90,13 +71,6 @@ qboolean G_GetRootSurfNameWithVariant( gentity_t *ent, const char *rootSurfName,
 	{
 		Q_strncpyz( returnSurfName, rootSurfName ? rootSurfName : "", returnSize );
 	}
-	return qfalse;
-}
-
-qboolean G_RagDoll( gentity_t *ent, vec3_t forcedAngles )
-{
-	(void)ent;
-	(void)forcedAngles;
 	return qfalse;
 }
 

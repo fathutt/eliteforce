@@ -151,7 +151,6 @@ extern cvar_t	*g_speederControlScheme;
 extern cvar_t	*d_slowmodeath;
 extern cvar_t	*g_debugMelee;
 extern cvar_t	*g_saberNewControlScheme;
-extern cvar_t	*g_stepSlideFix;
 extern cvar_t	*g_saberAutoBlocking;
 
 static void PM_SetWaterLevelAtPoint( vec3_t org, int *waterlevel, int *watertype );
@@ -531,15 +530,12 @@ void PM_ClipVelocity( vec3_t in, vec3_t normal, vec3_t out, float overbounce ) {
 			out[i] = in[i] - change;
 		}
 	}
-	if ( g_stepSlideFix->integer )
+	if ( pm->ps->clientNum < MAX_CLIENTS//normal player
+		&& normal[2] < MIN_WALK_NORMAL )//sliding against a steep slope
 	{
-		if ( pm->ps->clientNum < MAX_CLIENTS//normal player
-			&& normal[2] < MIN_WALK_NORMAL )//sliding against a steep slope
-		{
-			if ( pm->ps->groundEntityNum != ENTITYNUM_NONE )//on the ground
-			{//if walking on the ground, don't slide up slopes that are too steep to walk on
-				out[2] = oldInZ;
-			}
+		if ( pm->ps->groundEntityNum != ENTITYNUM_NONE )//on the ground
+		{//if walking on the ground, don't slide up slopes that are too steep to walk on
+			out[2] = oldInZ;
 		}
 	}
 }
