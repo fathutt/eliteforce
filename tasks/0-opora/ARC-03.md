@@ -5,7 +5,7 @@ status: in-progress
 effort: xl
 tags: ["arc", "архитектура", "partial"]
 phase: "1 Фундамент"
-dependencies: ["ARC-86"]
+dependencies: []
 ---
 
 ## Задача

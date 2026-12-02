@@ -5,7 +5,7 @@ status: pending
 effort: l
 tags: ["ica", "icarus"]
 phase: "1 Фундамент"
-dependencies: ["ARC-86"]
+dependencies: []
 ---
 
 ## Задача

@@ -5,7 +5,7 @@ status: pending
 effort: l
 tags: ["arc", "архитектура", "partial"]
 phase: "1 Фундамент"
-dependencies: ["ARC-86", "ICA-08"]
+dependencies: ["ICA-08"]
 ---
 
 ## Задача

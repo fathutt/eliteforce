@@ -4,7 +4,7 @@ title: "Единое устройство бинокль/ночь (ITM-02) са�
 status: pending
 effort: m
 tags: ["itm", "игра"]
-dependencies: ["ARC-03", "DET-09"]
+dependencies: ["ARC-03"]
 phase: "7 Геймплей"
 ---
 
