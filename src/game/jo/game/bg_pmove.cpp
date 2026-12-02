@@ -8949,8 +8949,8 @@ static void PmoveSingle( pmove_t *pmove )
 	// this counter lets us debug movement problems with a journal by setting a conditional breakpoint fot the previous frame
 	c_pmove++;
 
-	// clear results
-	pm->numtouch = 0;
+	// clear per-substep results (numtouch is cleared once in Pmove() so
+	// touches accumulate across fixed sub-steps)
 	pm->watertype = 0;
 	pm->waterlevel = 0;
 
@@ -9293,6 +9293,8 @@ jump is timed by real hold duration rather than frame duration.
 void Pmove( pmove_t *pmove )
 {
 	int	finalTime;
+
+	pmove->numtouch = 0;
 
 	if ( !pmove->pmove_fixed )
 	{

@@ -506,9 +506,17 @@ extern	cvar_t	*pmove_msec;
 // Populate pmove_t fixed-step fields identically for both server Pmove and
 // cgame prediction so the two stay in lockstep (DET-09). The lower bound of
 // 1 ms guarantees the loop in Pmove always advances toward finalTime.
+//
+// Only subdivide player movement (clientNum < MAX_CLIENTS, matching
+// cg_predict): NPCs already run on the fixed 20 Hz server tick (sv_fps), and
+// cutting their step to 8 ms triggers the Q3 stopspeed friction trap
+// (pm_stopspeed * pm_friction = 600 > pm_accelerate * walkSpeed for walking
+// NPCs with walkSpeed <= 50 or sliding obliquely against obstacles), collapsing
+// lateral avoidance speed to ~3.7 u/s and stalling smokenav.
 static inline void G_ConfigurePmoveFixed( pmove_t *pm )
 {
-	pm->pmove_fixed = ( pmove_fixed && pmove_fixed->integer ) ? qtrue : qfalse;
+	const qboolean isPlayer = ( pm->ps && pm->ps->clientNum < MAX_CLIENTS ) ? qtrue : qfalse;
+	pm->pmove_fixed = ( isPlayer && pmove_fixed && pmove_fixed->integer ) ? qtrue : qfalse;
 	pm->pmove_msec = ( pmove_msec ) ? pmove_msec->integer : 8;
 	if ( pm->pmove_msec < 1 ) {
 		pm->pmove_msec = 1;

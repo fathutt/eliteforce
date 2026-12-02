@@ -8304,8 +8304,14 @@ if [ "${DF3_SMOKE_NAV:-0}" = "1" ]; then
         echo "wait 20"
         echo "map df3_nav"
 
+        # Step the player off the x=0 waypoint line (player spawns at 0,0,-40,
+        # directly between waypoints -10 and 60; after DET-07 seeded InitGame's
+        # RNG, steering around a solid player parked on the track ping-pongs on
+        # most seeds instead of testing waypoint navigation).
         echo "fixedtime 25"
-        echo "wait 40"
+        echo "wait 10"
+        echo "setviewpos 120 0 -15 180"
+        echo "wait 30"
         echo "echo DF3_STATE nav_before"
         echo "entitylist"
 

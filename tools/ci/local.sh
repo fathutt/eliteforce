@@ -1845,6 +1845,11 @@ stage_smokehdrlightmap() {
 # the data, and says SKIPPED on one without rather than going green.
 stage_smokeretailitems() {
     local retail="${DF3_RETAIL_JA:-/opt/retail/ja/GameData/base}"
+    # retail_cache.sh env exports DF3_RETAIL_JA=/opt/retail/ja (the install
+    # root); accept both the root and its GameData/base directory.
+    if [ -d "$retail/GameData/base" ]; then
+        retail="$retail/GameData/base"
+    fi
     if [ ! -d "$retail" ]; then
         echo "  SKIPPED: no retail Academy at $retail (set DF3_RETAIL_JA)"
         return 0
@@ -1895,7 +1900,10 @@ stage_smokeretailfx() {
     fi
     local trails frame pace out kept n bad=0 samples="" i
     declare -A count
-    for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16; do
+    # Sample 30 frames after firing: at com_maxfps 30 + timescale 0.1 (~3.3 ms
+    # game time per frame), the first 20 Hz server snapshot carrying the bolt
+    # arrives around sample 17 (~55 ms), so 16 samples sat right on the edge.
+    for i in $(seq 1 30); do
         samples="$samples;wait 2;fx_census repeater/projectile"
     done
     for trails in 1 0; do
@@ -1903,7 +1911,7 @@ stage_smokeretailfx() {
             if [ "$frame" = long ]; then pace="set com_maxfps 20;set timescale 1"
             else pace="set com_maxfps 30;set timescale 0.1"; fi
             out=$(mktemp)
-            DF3_SMOKE_KEEP_RUN=1 DF3_SMOKE_CDPATH="$retail" DF3_SMOKE_MAP=df3_room \
+            DF3_SMOKE_NULL_GPU=1 DF3_SMOKE_KEEP_RUN=1 DF3_SMOKE_CDPATH="$retail" DF3_SMOKE_MAP=df3_room \
             DF3_SMOKE_MAPSTEPS="wait 1;give all;wait 5;weapon 6;wait 150;set fx_oneFrameTrails $trails;$pace;wait 10;+attack;wait 1;-attack$samples;set timescale 1;wait 10" \
             DF3_SMOKE_DISPLAY="${DF3_SMOKE_RETAILFX_DISPLAY:-:124}" \
                 bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release" > "$out" 2>&1 || bad=1

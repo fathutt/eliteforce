@@ -14666,14 +14666,10 @@ static void PmoveSingle( pmove_t *pmove )
 	// this counter lets us debug movement problems with a journal by setting a conditional breakpoint fot the previous frame
 	c_pmove++;
 
-	// clear results
-	pm->numtouch = 0;
+	// clear per-substep results (numtouch and PMF_BUMPED are cleared once in
+	// Pmove() so touches and bump flags accumulate across fixed sub-steps)
 	pm->watertype = 0;
 	pm->waterlevel = 0;
-
-	// Clear the blocked flag
-	//pm->ps->pm_flags &= ~PMF_BLOCKED;
-	pm->ps->pm_flags &= ~PMF_BUMPED;
 
 	// In certain situations, we may want to control which attack buttons are pressed and what kind of functionality
 	//	is attached to them
@@ -15147,6 +15143,9 @@ measured in real time whatever the step size is.
 void Pmove( pmove_t *pmove )
 {
 	int	finalTime;
+
+	pmove->numtouch = 0;
+	pmove->ps->pm_flags &= ~PMF_BUMPED;
 
 	if ( !pmove->pmove_fixed )
 	{
