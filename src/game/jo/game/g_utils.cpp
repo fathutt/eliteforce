@@ -265,8 +265,8 @@ void G_StopEffect(const char *name, const int modelIndex, const int boltIndex, c
 //===Bypass network for sounds on specific channels====================
 
 extern void cgi_S_StartSound( const vec3_t origin, int entityNum, int entchannel, sfxHandle_t sfx );
-#include "../cgame/cg_media.h"	//access to cgs
-extern void CG_TryPlayCustomSound( vec3_t origin, int entityNum, soundChannel_t channel, const char *soundName, int customSoundSet );
+#include "cgame/cg_media.h"	//access to cgs
+extern qboolean CG_TryPlayCustomSound( vec3_t origin, int entityNum, soundChannel_t channel, const char *soundName, int customSoundSet );
 //NOTE: Do NOT Try to use this before the cgame DLL is valid, it will NOT work!
 // ARC-88: the same thing G_SoundOnEnt does, given a sound INDEX rather than a
 // path. Academy has had it all along and the shared sabre code calls it with

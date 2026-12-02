@@ -26,7 +26,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "game/g_local.h"
 #include "cgame/cg_local.h"
-#include "cg_media.h"
+#include "cgame/cg_media.h"
 #include "../game/objectives.h"
 
 void CG_DrawMissionInformation( void );

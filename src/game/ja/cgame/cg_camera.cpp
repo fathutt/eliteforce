@@ -22,9 +22,9 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 //Client camera controls for cinematics
 
-#include "cg_headers.h"
+#include "cgame/common_headers.h"
 
-#include "cg_media.h"
+#include "cgame/cg_media.h"
 
 #include "game/g_roff.h"
 

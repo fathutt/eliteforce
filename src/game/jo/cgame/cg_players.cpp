@@ -25,7 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "game/g_local.h"
 #include "../game/b_local.h"
 #define	CG_PLAYERS_CPP
-#include "cg_media.h"
+#include "cgame/cg_media.h"
 #include "cgame/FxScheduler.h"
 #include "../game/anims.h"
 #include "game/wp_saber.h"
@@ -414,15 +414,16 @@ static sfxHandle_t	CG_CustomSound( int entityNum, const char *soundName, int cus
 	return 0;
 }
 
-void CG_TryPlayCustomSound( vec3_t origin, int entityNum, soundChannel_t channel, const char *soundName, int customSoundSet )
+qboolean CG_TryPlayCustomSound( vec3_t origin, int entityNum, soundChannel_t channel, const char *soundName, int customSoundSet )
 {
 	sfxHandle_t	soundIndex = CG_CustomSound( entityNum, soundName, customSoundSet );
 	if ( !soundIndex )
 	{
-		return;
+		return qfalse;
 	}
 
 	cgi_S_StartSound( origin, entityNum, channel, soundIndex );
+	return qtrue;
 }
 /*
 ======================

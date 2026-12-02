@@ -23,7 +23,9 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 // cg_snapshot.c -- things that happen on snapshot transition,
 // not necessarily every single frame
-#include "cgame/cg_local.h"
+
+#include "cgame/common_headers.h"
+
 
 /*
 ==================
@@ -35,7 +37,7 @@ void CG_ResetEntity( centity_t *cent ) {
 	// if the event had timed out, it would have been cleared
 	cent->previousEvent = 0;
 
-	cent->trailTime = cg.snap->serverTime;
+//	cent->trailTime = cg.snap->serverTime;
 
 	VectorCopy (cent->currentState.origin, cent->lerpOrigin);
 	VectorCopy (cent->currentState.angles, cent->lerpAngles);
@@ -52,7 +54,7 @@ cent->nextState is moved to cent->currentState and events are fired
 ===============
 */
 void CG_TransitionEntity( centity_t *cent ) {
-	if ( cent->nextState ) {
+	if (cent->nextState) {
 		cent->currentState = *cent->nextState;
 	}
 	cent->currentValid = qtrue;
@@ -65,8 +67,11 @@ void CG_TransitionEntity( centity_t *cent ) {
 	// clear the next state.  if will be set by the next CG_SetNextSnap
 	cent->interpolate = qfalse;
 
-	// check for events
-	CG_CheckEvents( cent );
+	if ( cent->currentState.number != 0 )
+	{
+		// check for events
+		CG_CheckEvents( cent );
+	}
 }
 
 
@@ -148,7 +153,7 @@ void CG_TransitionSnapshot( void ) {
 
 	for ( i = 0 ; i < cg.snap->numEntities ; i++ )
 	{
-		if ( 1 )//cg.snap->entities[ i ].number != 0 ) // I guess the player adds his/her events elsewhere, so doing this also gives us double events for the player!
+		if ( 1 ) //cg.snap->entities[ i ].number != 0 ) // I guess the player adds his/her events elsewhere, so doing this also gives us double events for the player!
 		{
 			cent = &cg_entities[ cg.snap->entities[ i ].number ];
 			CG_TransitionEntity( cent );
@@ -161,7 +166,7 @@ void CG_TransitionSnapshot( void ) {
 	if ( oldFrame ) {
 		// if we are not doing client side movement prediction for any
 		// reason, then the client events and view changes will be issued now
-		if ( cg_timescale.value >= 1.0f )
+		//if ( cg_timescale.value >= 1.0f )
 		{
 			CG_TransitionPlayerState( &cg.snap->ps, &oldFrame->ps );
 		}
@@ -283,25 +288,14 @@ require a reload of all the media
 =================
 */
 extern void CG_LinkCentsToGents(void);
-void CG_RestartLevel( void ) {
+static void CG_RestartLevel( void ) {
 	int		snapshotNum;
 	int		r;
 
 	snapshotNum = cg.processedSnapshotNum;
 
-/*
-Ghoul2 Insert Start
-*/
-
-//	memset( cg_entities, 0, sizeof( cg_entities ) );
-	CG_Init_CGents();
-// this is a No-No now we have stl vector classes in here.
-//	memset( &cg, 0, sizeof( cg ) );
+	memset( cg_entities, 0, sizeof( cg_entities ) );
 	CG_Init_CG();
-/*
-Ghoul2 Insert End
-*/
-
 
 	CG_LinkCentsToGents();
 	CG_InitLocalEntities();
@@ -372,7 +366,7 @@ void CG_ProcessSnapshots( void ) {
 	// greater than cg.time to interpolate towards, or we run
 	// out of available snapshots
 	do {
-		// if we don't have a nextframe, try and read a new one in
+		// if we don't have a nextframe, try to read a new one in
 		if ( !cg.nextSnap ) {
 			snap = CG_ReadNextSnapshot();
 

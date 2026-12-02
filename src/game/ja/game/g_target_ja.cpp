@@ -24,7 +24,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 //g_target_ja.cpp - Academy's half of target_level_change. ARC-93.
 
 #include "cgame/cg_local.h"
-#include "../cgame/cg_media.h"	//access to cgs
+#include "cgame/cg_media.h"	//access to cgs
 #include "game/g_local.h"
 #include "game/g_target.h"
 

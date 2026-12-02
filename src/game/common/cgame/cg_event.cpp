@@ -23,15 +23,15 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 // cg_event.c -- handle entity events at snapshot or playerstate transitions
 
-#include "cgame/cg_local.h"
-#include "cg_media.h"
+#include "cgame/common_headers.h"
+
+#include "cgame/cg_media.h"
 #include "cgame/FxScheduler.h"
 
-#include "../game/anims.h"
+#include "game/anims.h"
 
-extern qboolean CG_VehicleWeaponImpact( centity_t *cent );
-
-extern void CG_TryPlayCustomSound( vec3_t origin, int entityNum, soundChannel_t channel, const char *soundName, int customSoundSet );
+extern qboolean CG_TryPlayCustomSound( vec3_t origin, int entityNum, soundChannel_t channel, const char *soundName, int customSoundSet );
+extern void FX_KothosBeam( vec3_t start, vec3_t end );
 
 //==========================================================================
 
@@ -96,14 +96,13 @@ void CG_ItemPickup( int itemNum, qboolean bHadItem ) {
 
 	if (bg_itemlist[itemNum].classname && bg_itemlist[itemNum].classname[0])
 	{
+
 		char text[1024], data[1024];
 		if (cgi_SP_GetStringTextString(DF3_SP_PREFIX "PICKUPLINE",text, sizeof(text)) )
 		{
 			if ( cgi_SP_GetStringTextString( va(DF3_SP_PREFIX "%s",bg_itemlist[itemNum].classname ), data, sizeof( data )))
 			{
-				// The pickup line is drawn on the screen for five seconds rather
-				// than printed to the console, which is where Outcast put it and
-				// where nobody reading the console mid-fight ever saw it.
+//				Com_Printf("%s %s\n", text, data );
 				cgi_Cvar_Set( "cg_WeaponPickupText", va("%s %s\n", text, data));
 				cg.weaponPickupTextTime	= cg.time + 5000;
 			}
@@ -146,7 +145,8 @@ void CG_ItemPickup( int itemNum, qboolean bHadItem ) {
 					!(nNewWpn == WP_DET_PACK) &&
 					!(nNewWpn == WP_TRIP_MINE) &&
 					!(nNewWpn == WP_THERMAL) &&
-					!(nNewWpn == WP_ROCKET_LAUNCHER) )
+					!(nNewWpn == WP_ROCKET_LAUNCHER) &&
+					!(nNewWpn == WP_CONCUSSION) )
 			{
 				// switch to new wpn
 //				cg.weaponSelectTime = cg.time;
@@ -253,6 +253,7 @@ static void CG_UseItem( centity_t *cent )
 
 }
 
+
 /*
 ==============
 CG_EntityEvent
@@ -296,8 +297,8 @@ void CG_EntityEvent( centity_t *cent, vec3_t position ) {
 	case EV_FOOTSTEP:
 		DEBUGNAME("EV_FOOTSTEP");
 		if (cg_footsteps.integer) {
-			if ( cent->gent && cent->gent->s.number == 0 && !cg.renderingThirdPerson )//!cg_thirdPerson.integer )
-			{//Everyone else has keyframed footsteps in animsounds.cfg
+			if ( cent->gent && cent->gent->s.number == 0 && !cg.renderingThirdPerson )
+			{//Everyone else has keyframed footsteps in animsounds/animevents
 				cgi_S_StartSound (NULL, es->number, CHAN_BODY,
 					cgs.media.footsteps[ FOOTSTEP_NORMAL ][Q_irand( 0, 32767 )&3] );
 			}
@@ -305,33 +306,30 @@ void CG_EntityEvent( centity_t *cent, vec3_t position ) {
 		break;
 	case EV_FOOTSTEP_METAL:
 		DEBUGNAME("EV_FOOTSTEP_METAL");
-		if (cg_footsteps.integer)
-		{
-			if ( cent->gent && cent->gent->s.number == 0 && !cg.renderingThirdPerson )//!cg_thirdPerson.integer )
-			{//Everyone else has keyframed footsteps in animsounds.cfg
-				cgi_S_StartSound (NULL, es->number, CHAN_BODY, cgs.media.footsteps[ FOOTSTEP_METAL ][Q_irand( 0, 32767 )&3] );
+		if (cg_footsteps.integer) {
+			if ( cent->gent && cent->gent->s.number == 0 && !cg.renderingThirdPerson )
+			{//Everyone else has keyframed footsteps in animsounds/animevents
+				cgi_S_StartSound (NULL, es->number, CHAN_BODY,
+					cgs.media.footsteps[ FOOTSTEP_METAL ][Q_irand( 0, 32767 )&3] );
 			}
 		}
 		break;
 	case EV_FOOTSPLASH:
 		DEBUGNAME("EV_FOOTSPLASH");
 		if (cg_footsteps.integer) {
-			cgi_S_StartSound (NULL, es->number, CHAN_BODY,
-				cgs.media.footsteps[ FOOTSTEP_SPLASH ][Q_irand( 0, 32767 )&3] );
+			cgi_S_StartSound (NULL, es->number, CHAN_BODY, cgs.media.footsteps[ FOOTSTEP_SPLASH ][Q_irand( 0, 32767 )&3] );
 		}
 		break;
 	case EV_FOOTWADE:
 		DEBUGNAME("EV_FOOTWADE");
 		if (cg_footsteps.integer) {
-			cgi_S_StartSound (NULL, es->number, CHAN_BODY,
-				cgs.media.footsteps[ FOOTSTEP_WADE ][Q_irand( 0, 32767 )&3] );
+			cgi_S_StartSound (NULL, es->number, CHAN_BODY, cgs.media.footsteps[ FOOTSTEP_WADE ][Q_irand( 0, 32767 )&3] );
 		}
 		break;
 	case EV_SWIM:
 		DEBUGNAME("EV_SWIM");
 		if (cg_footsteps.integer) {
-			cgi_S_StartSound (NULL, es->number, CHAN_BODY,
-				cgs.media.footsteps[ FOOTSTEP_SWIM ][Q_irand( 0, 32767 )&3] );
+			cgi_S_StartSound (NULL, es->number, CHAN_BODY, cgs.media.footsteps[ FOOTSTEP_SWIM ][Q_irand( 0, 32767 )&3] );
 		}
 		break;
 
@@ -353,16 +351,6 @@ void CG_EntityEvent( centity_t *cent, vec3_t position ) {
 		{//dead
 			cgi_S_StartSound( NULL, es->number, CHAN_AUTO, cgs.media.landSound  );
 		}
-		// FIX: the landing grunt was chosen by "is this a Jedi", which Outcast
-		// read as "is he holding a sabre". Somebody who KNOWS Force Jump lands
-		// like a Jedi whether or not a sabre is in his hand, and the reason the
-		// test exists is that the landing did him no damage - so Academy's form
-		// asks about the power instead, and this now asks the same. Taken
-		// 16 September on the owner's word.
-		//
-		// It only changes Outcast: every Academy NPC this catches was already
-		// caught there. In Outcast it catches Kyle between losing the sabre and
-		// picking it back up, and Jan and Luke when they are unarmed.
 		else if ( g_entities[es->number].s.weapon == WP_SABER
 			|| (g_entities[es->number].client && (g_entities[es->number].client->ps.forcePowersKnown&(1<<FP_LEVITATION))) )
 		{//jedi or someone who has force jump (so probably took no damage)
@@ -438,6 +426,21 @@ void CG_EntityEvent( centity_t *cent, vec3_t position ) {
 		CG_TryPlayCustomSound(NULL, es->number, CHAN_AUTO, "*jump1.wav", CS_BASIC );//CHAN_VOICE
 		cgi_S_StartSound( NULL, es->number, CHAN_BODY, cgs.media.rollSound  );//CHAN_AUTO
 		//FIXME: need some sort of body impact on ground sound and maybe kick up some dust?
+		break;
+
+	case EV_LAVA_TOUCH:
+		DEBUGNAME("EV_LAVA_TOUCH");
+		cgi_S_StartSound (NULL, es->number, CHAN_AUTO, cgs.media.lavaInSound );
+		break;
+
+	case EV_LAVA_LEAVE:
+		DEBUGNAME("EV_LAVA_LEAVE");
+		cgi_S_StartSound (NULL, es->number, CHAN_AUTO, cgs.media.lavaOutSound );
+		break;
+
+	case EV_LAVA_UNDER:
+		DEBUGNAME("EV_LAVA_UNDER");
+		cgi_S_StartSound (NULL, es->number, CHAN_AUTO, cgs.media.lavaUnSound );
 		break;
 
 	case EV_WATER_TOUCH:
@@ -570,6 +573,16 @@ void CG_EntityEvent( centity_t *cent, vec3_t position ) {
 		FX_DEMP2_AltDetonate( cent->lerpOrigin, es->eventParm );
 		break;
 
+	case EV_CONC_ALT_SHOT:
+		DEBUGNAME("EV_CONC_ALT_SHOT");
+		FX_ConcAltShot( cent->currentState.origin2, cent->lerpOrigin );
+		break;
+
+	case EV_CONC_ALT_MISS:
+		DEBUGNAME("EV_CONC_ALT_MISS");
+		FX_ConcAltMiss( cent->lerpOrigin, cent->gent->pos1 );
+		break;
+
 //	case EV_POWERUP_SEEKER_FIRE:
 //		DEBUGNAME("EV_POWERUP_SEEKER_FIRE");
 //		CG_FireSeeker( cent );
@@ -584,6 +597,17 @@ void CG_EntityEvent( centity_t *cent, vec3_t position ) {
 		//cgi_S_StartSound (NULL, es->number, CHAN_ITEM, cgs.media.invulnoProtectSound );
 		break;
 
+	case EV_KOTHOS_BEAM:
+		DEBUGNAME("EV_KOTHOS_BEAM");
+		if ( Q_irand( 0, 1 ) )
+		{
+			FX_KothosBeam( cg_entities[cent->currentState.otherEntityNum].gent->client->renderInfo.handRPoint, cg_entities[cent->currentState.otherEntityNum2].lerpOrigin );
+		}
+		else
+		{
+			FX_KothosBeam( cg_entities[cent->currentState.otherEntityNum].gent->client->renderInfo.handLPoint, cg_entities[cent->currentState.otherEntityNum2].lerpOrigin );
+		}
+		break;
 	//=================================================================
 
 	//
@@ -596,7 +620,7 @@ void CG_EntityEvent( centity_t *cent, vec3_t position ) {
 
 	case EV_BATTERIES_CHARGED:
 		cg.batteryChargeTime = cg.time + 3000;
-		cgi_S_StartSound( (float*)vec3_origin, es->number, CHAN_AUTO, cgs.media.batteryChargeSound );
+		cgi_S_StartSound( vec3_origin, es->number, CHAN_AUTO, cgs.media.batteryChargeSound );
 		break;
 
 	case EV_DISINTEGRATION:
@@ -608,6 +632,7 @@ void CG_EntityEvent( centity_t *cent, vec3_t position ) {
 			int disintLength = 0;
 			qhandle_t disintSound1 = NULL_HANDLE;
 			qhandle_t disintSound2 = NULL_HANDLE;
+			//qhandle_t disintSound3 = NULL_HANDLE;
 
 			switch( disintPW )
 			{
@@ -615,6 +640,7 @@ void CG_EntityEvent( centity_t *cent, vec3_t position ) {
 				disintEffect = EF_DISINTEGRATION;//ef_
 				disintSound1 = cgs.media.disintegrateSound;//with scream
 				disintSound2 = cgs.media.disintegrate2Sound;//no scream
+				//disintSound3 = cgs.media.disintegrate3Sound;//with inhuman scream
 				disintLength = 2000;
 				makeNotSolid = qtrue;
 				break;
@@ -695,7 +721,10 @@ void CG_EntityEvent( centity_t *cent, vec3_t position ) {
 
 	case EV_MISSILE_HIT:
 		DEBUGNAME("EV_MISSILE_HIT");
-		if ( !CG_VehicleWeaponImpact( cent ) )
+		if ( CG_VehicleWeaponImpact( cent ) )
+		{
+		}
+		else
 		{
 			CG_MissileHitPlayer( cent, es->weapon, position, cent->gent->pos1, cent->gent->alt_fire );
 		}
@@ -703,7 +732,10 @@ void CG_EntityEvent( centity_t *cent, vec3_t position ) {
 
 	case EV_MISSILE_MISS:
 		DEBUGNAME("EV_MISSILE_MISS");
-		if ( !CG_VehicleWeaponImpact( cent ) )
+		if ( CG_VehicleWeaponImpact( cent ) )
+		{
+		}
+		else
 		{
 			CG_MissileHitWall( cent, es->weapon, position, cent->gent->pos1, cent->gent->alt_fire );
 		}
@@ -795,34 +827,31 @@ void CG_EntityEvent( centity_t *cent, vec3_t position ) {
 	// Called by the FxRunner entity...usually for Environmental FX Events
 	case EV_PLAY_EFFECT:
 		DEBUGNAME("EV_PLAY_EFFECT");
-		s = CG_ConfigString( CS_EFFECTS + es->eventParm );
-// Ghoul2 Insert Start
-		if (es->boltInfo != 0)
 		{
-			// s.weapon carries isRelative from G_PlayEffect - see g_utils.cpp.
-			// An effect spawned relative follows its bolt for its whole life
-			// rather than being placed once when it spawns (ARC-33).
-			const bool isRelative = !!es->weapon;
+			const bool portalEnt = !!es->isPortalEnt; //the fxrunner spawning this effect is within a skyportal, so only render this effect within that portal.
 
-			// the fxrunner spawning this effect is within a skyportal, so only render this effect within that portal.
-			const bool portalEnt = !!es->isPortalEnt;
-
-			theFxScheduler.PlayEffect( s, cent->lerpOrigin, axis, es->boltInfo, -1, portalEnt, es->loopSound, isRelative );	//loopSound 0 = not looping, 1 for infinite, else duration
-		}
-		else
-		{
-			VectorCopy( cent->gent->pos3, axis[0] );
-			VectorCopy( cent->gent->pos4, axis[1] );
-			CrossProduct( axis[0], axis[1], axis[2] );
-
-			// the entNum the effect may be attached to
-			if ( es->otherEntityNum )
+			s = CG_ConfigString( CS_EFFECTS + es->eventParm );
+	// Ghoul2 Insert Start
+			if (es->boltInfo != 0)
 			{
-				theFxScheduler.PlayEffect( s, cent->lerpOrigin, axis, -1, es->otherEntityNum );
+				const bool isRelative = !!es->weapon;
+				theFxScheduler.PlayEffect( s, cent->lerpOrigin, axis, es->boltInfo, -1, portalEnt, es->loopSound, isRelative );	//loopSound 0 = not looping, 1 for infinite, else duration
 			}
 			else
 			{
-				theFxScheduler.PlayEffect( s, cent->lerpOrigin, axis, -1, -1 );
+				VectorCopy( cent->gent->pos3, axis[0] );
+				VectorCopy( cent->gent->pos4, axis[1] );
+				CrossProduct( axis[0], axis[1], axis[2] );
+
+				// the entNum the effect may be attached to
+				if ( es->otherEntityNum )
+				{
+					theFxScheduler.PlayEffect( s, cent->lerpOrigin, axis, -1, es->otherEntityNum, portalEnt );
+				}
+				else
+				{
+					theFxScheduler.PlayEffect( s, cent->lerpOrigin, axis, -1, -1, portalEnt );
+				}
 			}
 		}
 // Ghoul2 Insert End
@@ -838,12 +867,19 @@ void CG_EntityEvent( centity_t *cent, vec3_t position ) {
 
 	case EV_STOP_EFFECT:
 		DEBUGNAME("EV_STOP_EFFECT");
-		// Fired by G_StopEffect, from the vehicle code shared with Academy, to kill
-		// a looping effect it bolted onto a vehicle (exhaust, damage smoke).
-		s = CG_ConfigString( CS_EFFECTS + es->eventParm );
-		if ( es->boltInfo != 0 )
 		{
-			theFxScheduler.StopEffect( s, es->boltInfo, !!es->isPortalEnt );
+			bool portalEnt = false;
+
+			if ( es->isPortalEnt )
+			{ //the fxrunner spawning this effect is within a skyportal, so only render this effect within that portal.
+				portalEnt = true;
+			}
+
+			s = CG_ConfigString( CS_EFFECTS + es->eventParm );
+			if ( es->boltInfo != 0 )
+			{
+				theFxScheduler.StopEffect( s, es->boltInfo, portalEnt );
+			}
 		}
 		break;
 

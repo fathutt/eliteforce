@@ -21,11 +21,11 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 ===========================================================================
 */
 
-#include "cg_headers.h"
+#include "cgame/common_headers.h"
 
-#include "cg_media.h"
-#include "../game/objectives.h"
-#include "../game/b_local.h"
+#include "cgame/cg_media.h"
+#include "game/objectives.h"
+#include "game/b_local.h"
 
 #define	SCOREBOARD_WIDTH	(26*BIGCHAR_WIDTH)
 
@@ -92,17 +92,25 @@ CG_MissionFailed
 int statusTextIndex = -1;
 void CG_MissionFailed(void)
 {
-	char *text;
+	const char *text;
 
 	if (!cg.missionFailedScreen)
 	{
-		cgi_UI_SetActive_Menu("missionfailed_menu");
 		cg.missionFailedScreen = qtrue;
 
 		switch (statusTextIndex)
 		{
 			case -1:	//Our HERO DIED!!!
-				text = "@" DF3_SP_PREFIX "MISSIONFAILED_PLAYER";
+				// Unified key MISSIONFAILED_PLAYER (owner decision 02.12);
+				// fall back to MISSIONFAILED_KYLE while retail JO strings lack it.
+				if ( cgi_SP_GetStringTextString( DF3_SP_PREFIX "MISSIONFAILED_PLAYER", NULL, 0 ) > 0 )
+				{
+					text = "@" DF3_SP_PREFIX "MISSIONFAILED_PLAYER";
+				}
+				else
+				{
+					text = "@" DF3_SP_PREFIX "MISSIONFAILED_KYLE";
+				}
 				break;
 			case MISSIONFAILED_JAN:
 				text = "@" DF3_SP_PREFIX "MISSIONFAILED_JAN";
@@ -161,6 +169,7 @@ void CG_MissionFailed(void)
 		}
 
 		gi.cvar_set("ui_missionfailed_text", text);
+		cgi_UI_SetActive_Menu("missionfailed_menu");
 	}
 //	w = cgi_R_Font_StrLenPixels(text, cgs.media.qhFontMedium, 1.2f);
 //		cgi_R_Font_DrawString(320 - w/2, y+30, text, colorTable[CT_HUD_RED], cgs.media.qhFontMedium, -1, 1.2f);

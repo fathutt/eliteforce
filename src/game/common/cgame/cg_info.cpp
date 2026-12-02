@@ -21,10 +21,10 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 ===========================================================================
 */
 
-#include "cg_headers.h"
+#include "cgame/common_headers.h"
 
-#include "cg_media.h"
-#include "../game/objectives.h"
+#include "cgame/cg_media.h"
+#include "game/objectives.h"
 
 
 // For printing objectives
@@ -502,7 +502,7 @@ void CG_DrawInformation( void ) {
 //	}
 //	else
 	{
-		levelshot = cgi_R_RegisterShaderNoMip( va( "levelshots/%s", s ) );
+		levelshot = cgi_R_RegisterShaderNoMip( va( "levelshots/%s", CG_LevelshotMapName( s ) ) );
 	#ifndef FINAL_BUILD
 		if (!levelshot && !strncmp(s, "work/",5) )
 		{
@@ -514,7 +514,7 @@ void CG_DrawInformation( void ) {
 		}
 	}
 
-	if ( g_eSavedGameJustLoaded != eFULL && !strcmp(s,"yavin1") )//special case for first map!
+	if ( g_eSavedGameJustLoaded != eFULL && !strcmp(s, DF3_FIRST_MAP) )//special case for first map!
 	{
 		char	text[1024]={0};
 

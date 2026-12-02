@@ -927,7 +927,6 @@ void CG_DrawInformation( void );
 // cg_scoreboard.c
 //
 qboolean CG_DrawScoreboard( void );
-extern void CG_MissionCompletion(void);
 
 //
 // cg_consolecmds.c

@@ -25,9 +25,11 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // interpolating between snapshots from the server or locally predicting
 // ahead the client's movement
 
-#include "cgame/cg_local.h"
-#include "game/g_local.h"
-#include "cg_media.h"
+#include "cgame/common_headers.h"
+
+#include "cgame/cg_media.h"
+
+#include "game/g_vehicles.h"
 
 static	pmove_t		cg_pmove;
 
@@ -54,6 +56,8 @@ void CG_BuildSolidList( void )
 {
 	int			i;
 	centity_t	*cent;
+	vec3_t		difference;
+	float		dsquared;
 
 	cg_numSolidEntities = 0;
 
@@ -73,6 +77,29 @@ void CG_BuildSolidList( void )
 				cg_solidEntities[cg_numSolidEntities] = cent;
 				cg_numSolidEntities++;
 			}
+		}
+	}
+
+	dsquared = 5000+500;
+	dsquared *= dsquared;
+
+	for(i=0;i<cg_numpermanents;i++)
+	{
+		cent = cg_permanents[i];
+		VectorSubtract(cent->lerpOrigin, cg.snap->ps.origin, difference);
+		if (cent->currentState.eType == ET_TERRAIN ||
+			((difference[0]*difference[0]) + (difference[1]*difference[1]) + (difference[2]*difference[2])) <= dsquared)
+		{
+			cent->currentValid = qtrue;
+			if ( cent->nextState && cent->nextState->solid )
+			{
+				cg_solidEntities[cg_numSolidEntities] = cent;
+				cg_numSolidEntities++;
+			}
+		}
+		else
+		{
+			cent->currentValid = qfalse;
 		}
 	}
 }
@@ -172,6 +199,14 @@ void	CG_Trace( trace_t *result, const vec3_t start, const vec3_t mins, const vec
 CG_PointContents
 ================
 */
+
+#define USE_SV_PNT_CONTENTS (1)
+
+#if USE_SV_PNT_CONTENTS
+int		CG_PointContents( const vec3_t point, int passEntityNum ) {
+	return gi.pointcontents(point,passEntityNum );
+}
+#else
 int		CG_PointContents( const vec3_t point, int passEntityNum ) {
 	int			i;
 	entityState_t	*ent;
@@ -204,21 +239,12 @@ int		CG_PointContents( const vec3_t point, int passEntityNum ) {
 
 	return contents;
 }
-
+#endif
 
 void CG_SetClientViewAngles( vec3_t angles, qboolean overrideViewEnt )
 {
 	if ( cg.snap->ps.viewEntity <= 0 || cg.snap->ps.viewEntity >= ENTITYNUM_WORLD || overrideViewEnt )
 	{//don't clamp angles when looking through a viewEntity
-		// [i] AND NOT [PITCH]. The loop indexes the other three writes by i and
-		// these two by a constant, so all three passes wrote the pitch slot and
-		// the yaw and roll slots were never written at all: on the way out
-		// viewangles[PITCH] held angles[ROLL], because the last pass won, and
-		// the other two components kept whatever was in them before.
-		//
-		// delta_angles and cmd_angles beside them were always indexed by i, and
-		// so is Academy's copy of this function throughout, which is what says
-		// this is a typo rather than an intention.
 		for( int i = 0; i < 3; i++ )
 		{
 			cg.predicted_player_state.viewangles[i] = angles[i];
@@ -232,12 +258,9 @@ void CG_SetClientViewAngles( vec3_t angles, qboolean overrideViewEnt )
 }
 
 extern qboolean PM_AdjustAnglesToGripper( gentity_t *gent, usercmd_t *cmd );
-extern qboolean PM_AdjustAngleForWallRun( gentity_t *ent, usercmd_t *ucmd, qboolean doMove );
 extern qboolean PM_AdjustAnglesForSpinningFlip( gentity_t *ent, usercmd_t *ucmd, qboolean anglesOnly );
-extern qboolean PM_AdjustAnglesForBackAttack( gentity_t *ent, usercmd_t *ucmd );
-extern qboolean PM_AdjustAnglesForSaberLock( gentity_t *ent, usercmd_t *ucmd );
-extern qboolean PM_AdjustAnglesForKnockdown( gentity_t *ent, usercmd_t *ucmd, qboolean angleClampOnly );
 extern qboolean G_CheckClampUcmd( gentity_t *ent, usercmd_t *ucmd );
+extern Vehicle_t *G_IsRidingVehicle( gentity_t *ent );
 qboolean CG_CheckModifyUCmd( usercmd_t *cmd, vec3_t viewangles )
 {
 	qboolean overridAngles = qfalse;
@@ -253,6 +276,25 @@ qboolean CG_CheckModifyUCmd( usercmd_t *cmd, vec3_t viewangles )
 		VectorCopy( g_entities[0].pos4, viewangles );
 		overridAngles = qtrue;
 		//CG_SetClientViewAngles( g_entities[cg.snap->ps.viewEntity].client->ps.viewangles, qtrue );
+	}
+	else if ( G_IsRidingVehicle( &g_entities[0] ) )
+	{
+		overridAngles = qtrue;
+		/*
+		int vehIndex = g_entities[0].owner->client->ps.vehicleIndex;
+		if ( vehIndex != VEHICLE_NONE
+			&& (vehicleData[vehIndex].type == VH_FIGHTER || (vehicleData[vehIndex].type == VH_SPEEDER )) )
+		{//in vehicle flight mode
+			float speed = VectorLength( cg.snap->ps.velocity );
+			if ( !speed || cg.snap->ps.groundEntityNum != ENTITYNUM_NONE )
+			{
+				cmd->rightmove = 0;
+				cmd->angles[PITCH] = 0;
+				cmd->angles[YAW] = ANGLE2SHORT( cg.snap->ps.viewangles[YAW] ) - cg.snap->ps.delta_angles[YAW];
+				CG_SetClientViewAngles( cg.snap->ps.viewangles, qfalse );
+			}
+		}
+		*/
 	}
 
 	if ( g_entities[0].inuse && g_entities[0].client )
@@ -425,7 +467,7 @@ void CG_InterpolatePlayerState( qboolean grabAngles ) {
 
 
 		EvaluateTrajectory( &pent->currentState.pos,cg.snap->serverTime, p1 );
-		if ( cg.nextSnap && cg.nextSnap->serverTime > cg.snap->serverTime && pent->nextState )
+		if ( cg.nextSnap &&cg.nextSnap->serverTime > cg.snap->serverTime && pent->nextState)
 		{
 			EvaluateTrajectory( &pent->nextState->pos,cg.nextSnap->serverTime, p2 );
 			lerpTime=float(cg.nextSnap->serverTime - cg.snap->serverTime);

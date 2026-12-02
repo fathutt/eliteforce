@@ -24,9 +24,9 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // cg_draw.c -- draw all of the graphical elements during
 // active (after loading) gameplay
 
-#include "cg_headers.h"
+#include "cgame/common_headers.h"
 
-#include "cg_media.h"
+#include "cgame/cg_media.h"
 #include "../game/objectives.h"
 #include "game/g_vehicles.h"
 

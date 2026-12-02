@@ -21,7 +21,13 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 ===========================================================================
 */
 
-#include "common_headers.h"
+#include "core/q_shared.h"
+#define GAME_INCLUDE
+#include "game/b_local.h"
+#include "cgame/cg_local.h"
+#include "game/g_navigator.h"
+#include "game/g_shared.h"
+#include "game/g_functions.h"
 
 #include "render/common/tr_public.h"
 

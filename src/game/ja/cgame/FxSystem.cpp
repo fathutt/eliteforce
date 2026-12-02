@@ -20,13 +20,13 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 ===========================================================================
 */
 
-#include "common_headers.h"
+#include "cgame/common_headers.h"
 
 #if !defined(FX_SCHEDULER_H_INC)
 	#include "cgame/FxScheduler.h"
 #endif
 
-#include "cg_media.h"	//for cgs.model_draw for G2
+#include "cgame/cg_media.h"	//for cgs.model_draw for G2
 
 extern vmCvar_t	fx_debug;
 extern vmCvar_t	fx_freeze;

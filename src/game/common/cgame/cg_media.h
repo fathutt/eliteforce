@@ -24,24 +24,53 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #ifndef __CG_MEDIA_H_
 #define __CG_MEDIA_H_
 
+#include "core/q_shared.h"
+#include "render/common/tr_types.h"
+#include "cgame/cg_local.h"
+#include "game/g_shared.h"
+
 
 typedef enum {
-	FOOTSTEP_NORMAL,
-	FOOTSTEP_METAL,
+	FOOTSTEP_STONEWALK,
+	FOOTSTEP_STONERUN,
+	FOOTSTEP_METALWALK,
+	FOOTSTEP_METALRUN,
+	FOOTSTEP_PIPEWALK,
+	FOOTSTEP_PIPERUN,
 	FOOTSTEP_SPLASH,
 	FOOTSTEP_WADE,
 	FOOTSTEP_SWIM,
+	FOOTSTEP_SNOWWALK,
+	FOOTSTEP_SNOWRUN,
+	FOOTSTEP_SANDWALK,
+	FOOTSTEP_SANDRUN,
+	FOOTSTEP_GRASSWALK,
+	FOOTSTEP_GRASSRUN,
+	FOOTSTEP_DIRTWALK,
+	FOOTSTEP_DIRTRUN,
+	FOOTSTEP_MUDWALK,
+	FOOTSTEP_MUDRUN,
+	FOOTSTEP_GRAVELWALK,
+	FOOTSTEP_GRAVELRUN,
+	FOOTSTEP_RUGWALK,
+	FOOTSTEP_RUGRUN,
+	FOOTSTEP_WOODWALK,
+	FOOTSTEP_WOODRUN,
 
-	FOOTSTEP_TOTAL
+	FOOTSTEP_TOTAL,
+
+	// Outcast aliases onto Academy's footstep slots (ARC-03).
+	FOOTSTEP_NORMAL = FOOTSTEP_STONEWALK,
+	FOOTSTEP_METAL  = FOOTSTEP_METALWALK
 } footstep_t;
 
 #define ICON_WEAPONS	0
 #define ICON_FORCE		1
 #define ICON_INVENTORY	2
 
-// MAX_TICS and forceTicPos_t stood here, with the two tables that used them
-// (see the note in cg_main.cpp). They described a ring of art tics; the
-// display draws digits now.
+// THE LAYOUT-FED TABLES STOOD HERE: MAX_HUD_TICS, HUDMenuItem_t, the four tic
+// arrays, otherHUDBits[] and the OHB_* enumeration that indexed it.
+// rml/hud.rml asks nothing. A stylesheet is where an element's position lives.
 
 #define NUM_CHUNK_MODELS	4
 
@@ -106,6 +135,7 @@ typedef struct {
 	//-----------------------------
 	qhandle_t	forceCoronaShader;
 	qhandle_t	saberBlurShader;
+	qhandle_t	swordTrailShader;
 	qhandle_t	yellowDroppedSaberShader; // glow
 
 	qhandle_t	redSaberGlowShader;
@@ -124,10 +154,13 @@ typedef struct {
 	qhandle_t	explosionModel;
 	qhandle_t	surfaceExplosionShader;
 
+	qhandle_t	halfShieldModel;
+
 	qhandle_t	solidWhiteShader;
 	qhandle_t	electricBodyShader;
 	qhandle_t	electricBody2Shader;
 	qhandle_t	shieldShader;
+	qhandle_t	refractShader;
 	qhandle_t	boltShader;
 
 	// Disruptor zoom graphics
@@ -152,13 +185,16 @@ typedef struct {
 	qhandle_t	laGogglesArrow;
 
 	// wall mark shaders
-	qhandle_t	bdecal_burnmark1;
 	qhandle_t	scavMarkShader;
 	qhandle_t	bulletmarksShader;
 	qhandle_t	rivetMarkShader;
 
 	qhandle_t	shadowMarkShader;
 	qhandle_t	wakeMarkShader;
+	qhandle_t	fsrMarkShader;
+	qhandle_t	fslMarkShader;
+	qhandle_t	fshrMarkShader;
+	qhandle_t	fshlMarkShader;
 
 	qhandle_t	damageBlendBlobShader;
 
@@ -181,21 +217,30 @@ typedef struct {
 	qhandle_t	notpending;
 
 	// Interface media
+	qhandle_t	ammoslider;
 	qhandle_t	ammoweapon;
 
-
-
-
+	qhandle_t	dataPadFrame;
 	qhandle_t	DPForcePowerOverlay;
 
-
+	qhandle_t	bdecal_burnmark1;
+	qhandle_t	bdecal_saberglowmark;
 
 	qhandle_t	messageLitOn;
 	qhandle_t	messageObjCircle;
 
 	qhandle_t	batteryChargeShader;
+	qhandle_t	useableHint;
 
 	qhandle_t	levelLoad;
+
+	//new stuff for Jedi Academy
+	qhandle_t	rageRecShader;
+	qhandle_t	playerShieldDamage;
+	qhandle_t	forceSightBubble;
+	qhandle_t	forceShell;
+	qhandle_t	sightShell;
+	qhandle_t	drainShader;
 
 	// sounds
 	sfxHandle_t disintegrateSound;
@@ -235,13 +280,22 @@ typedef struct {
 	sfxHandle_t watrOutSound;
 	sfxHandle_t watrUnSound;
 
+	sfxHandle_t lavaInSound;
+	sfxHandle_t lavaOutSound;
+	sfxHandle_t lavaUnSound;
+
+	sfxHandle_t noforceSound;
+
 	// Zoom
 	sfxHandle_t	zoomStart;
 	sfxHandle_t	zoomLoop;
 	sfxHandle_t	zoomEnd;
 	sfxHandle_t	disruptorZoomLoop;
 
-	//blaster reflection sounds
+	//new stuff for Jedi Academy
+	sfxHandle_t	drainSound;
+
+	//blaster reflection sounds (Outcast)
 	sfxHandle_t blasterReflectSound[3];
 
 } cgMedia_t;
@@ -284,6 +338,22 @@ typedef struct
 	fxHandle_t	forceInvincibility;
 	fxHandle_t	forceHeal;
 
+	//new stuff for Jedi Academy
+	fxHandle_t forceDrain;
+	fxHandle_t forceDrainWide;
+	fxHandle_t forceDrained;
+
+	//footstep effects
+	fxHandle_t footstepMud;
+	fxHandle_t footstepSand;
+	fxHandle_t footstepSnow;
+	fxHandle_t footstepGravel;
+	//landing effects
+	fxHandle_t landingMud;
+	fxHandle_t landingSand;
+	fxHandle_t landingDirt;
+	fxHandle_t landingSnow;
+	fxHandle_t landingGravel;
 } cgEffects_t;
 
 
@@ -293,22 +363,6 @@ typedef struct
 // all clients to begin playing instantly
 #define STRIPED_LEVELNAME_VARIATIONS 3	// sigh, to cope with levels that use text from >1 SP file (plus 1 for common)
 
-// WHICH LEVELS BORROW TEXT FROM WHICH OTHER LEVEL - PER-GAME DATA (ARC-03).
-//
-// A level's on-screen text lives in a .str file named after the level. Two
-// things go wrong with that and both games do the same two things about it:
-// sometimes the level was RENAMED after its text file was written, and
-// sometimes a level shows text belonging to another level (a dream sequence,
-// a flashback). The mechanism is identical; only the lists differ, and a list
-// of shipped level names is DATA, so it belongs in a per-game header rather
-// than in an #ifdef. Same pattern as DF3_SP_PREFIX (ARC-47, ARC-65).
-//
-// DF3_STRIP_FALLBACKS is tried when the level's OWN file fails to register:
-// register this other name instead. DF3_STRIP_EXTRAS is tried when it
-// succeeds: also register this file, into the given slot. Both end on a NULL
-// level. One level may appear in EXTRAS more than once - NS_STARPAD fills two
-// slots - so that table is walked to the end rather than stopped at the first
-// hit.
 typedef struct stripFallback_s
 {
 	const char	*level;		// the level whose own .str did not register
@@ -322,28 +376,8 @@ typedef struct stripExtra_s
 	const char	*extra;		// the additional .str to register there
 } stripExtra_t;
 
-// Outcast renames four levels and borrows text for seven.
-static const stripFallback_t DF3_STRIP_FALLBACKS[] =
-{
-	{ "YAVIN_FINAL",		"YAVIN_CANYON" },
-	{ "YAVIN_SWAMP",		"YAVIN_CANYON" },
-	{ "YAVIN_TRIAL",		"YAVIN_TEMPLE" },
-	{ "VALLEY",				"ARTUS_TOPSIDE" },
-	{ NULL, NULL }
-};
-
-static const stripExtra_t DF3_STRIP_EXTRAS[] =
-{
-	{ "KEJIM_BASE",			1,	"ARTUS_MINE" },
-	{ "KEJIM_POST",			1,	"ARTUS_MINE" },
-	{ "DOOM_DETENTION",		1,	"DOOM_COMM" },
-	{ "DOOM_SHIELDS",		1,	"DOOM_COMM" },
-	{ "DOOM_COMM",			1,	"CAIRN_BAY" },
-	{ "NS_STARPAD",			1,	"ARTUS_TOPSIDE" },		// for dream sequence...
-	{ "NS_STARPAD",			2,	"BESPIN_UNDERCITY" },	// ...and the rest of it
-	{ "BESPIN_PLATFORM",	1,	"BESPIN_UNDERCITY" },
-	{ NULL, 0, NULL }
-};
+// Per-game strip fallback/extra lists and small data helpers (ARC-03).
+#include "cgame/cg_game_tables.h"
 
 typedef struct {
 	gameState_t		gameState;			// gamestate from server

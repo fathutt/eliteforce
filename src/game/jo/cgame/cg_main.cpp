@@ -22,7 +22,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "cgame/cg_local.h"
-#include "cg_media.h"
+#include "cgame/cg_media.h"
 #include "cgame/FxScheduler.h"
 
 #include "client/vmachine.h"
@@ -264,6 +264,8 @@ Ghoul2 Insert End
 cg_t				cg;
 cgs_t				cgs;
 centity_t			cg_entities[MAX_GENTITIES];
+centity_t			*cg_permanents[MAX_GENTITIES];
+int					cg_numpermanents = 0;
 weaponInfo_t		cg_weapons[MAX_WEAPONS];
 itemInfo_t			cg_items[MAX_ITEMS];
 
