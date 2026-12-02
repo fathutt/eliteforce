@@ -10,15 +10,33 @@ Foundation.
 ===========================================================================
 */
 
-// Per-game cgame data tables and small asset-path helpers for Jedi Academy
-// (ARC-03). Outcast carries a file of the same name beside it, so the shared
-// sources under src/game/common/cgame/ stay free of #ifdefs.
+// Per-game cgame data tables and small helpers for Jedi Academy (ARC-03).
+// Outcast carries a file of the same name beside it, so the shared sources
+// under src/game/common/cgame/ stay free of #ifdefs.
 
 #pragma once
 
 #include "core/q_shared.h"
 
-#define DF3_FIRST_MAP	"yavin1"
+#define DF3_FIRST_MAP			"yavin1"
+#define DF3_CREDITS_END_CMD		"disconnect\n"
+#define DF3_BOWCASTER_BOUNCE_FX	"bowcaster/bounce_wall"
+#define DF3_SABER_SPARK_FX		"sparks/spark_nosnd"
+
+#define DF3_WEAPON_DESC_INIT \
+	"SABER_DESC", \
+	"NEW_BLASTER_PISTOL_DESC", \
+	"BLASTER_RIFLE_DESC", \
+	"DISRUPTOR_RIFLE_DESC", \
+	"BOWCASTER_DESC", \
+	"HEAVYREPEATER_DESC", \
+	"DEMP2_DESC", \
+	"FLECHETTE_DESC", \
+	"MERR_SONN_DESC", \
+	"THERMAL_DETONATOR_DESC", \
+	"TRIP_MINE_DESC", \
+	"DET_PACK_DESC", \
+	"CONCUSSION_DESC"
 
 static const stripFallback_t DF3_STRIP_FALLBACKS[] =
 {
@@ -34,6 +52,11 @@ static const stripExtra_t DF3_STRIP_EXTRAS[] =
 static inline const char *CG_LevelshotMapName( const char *mapname )
 {
 	return mapname;
+}
+
+static inline qboolean CG_ShouldNudgeOpaqueWater( void )
+{
+	return qfalse;
 }
 
 // Academy's bolted effects are authored with matrix column 0 in axis[1] and

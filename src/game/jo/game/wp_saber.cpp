@@ -394,6 +394,38 @@ int WP_SaberInitBladeData( gentity_t *ent )
 		// numBlades so the shared methods could see the blade at all.
 		WP_SaberSetDefaults( &ent->client->ps.saber[0] );
 		ent->client->ps.dualSabers = qfalse;
+		// Populate Outcast's per-character saber hum and on/off sounds into
+		// saber[0] so the unified cgame plays the authentic Outcast sounds.
+		if ( !ent->s.number || ent->client->playerTeam == TEAM_PLAYER )
+		{
+			ent->client->ps.saber[0].soundOn  = G_SoundIndex( "sound/weapons/saber/saberon.wav" );
+			ent->client->ps.saber[0].soundOff = G_SoundIndex( "sound/weapons/saber/saberoff.wav" );
+		}
+		else
+		{
+			ent->client->ps.saber[0].soundOn  = G_SoundIndex( "sound/weapons/saber/enemy_saber_on.wav" );
+			ent->client->ps.saber[0].soundOff = G_SoundIndex( "sound/weapons/saber/enemy_saber_off.wav" );
+		}
+		if ( ent->client->NPC_class == CLASS_DESANN )
+		{
+			ent->client->ps.saber[0].soundLoop = G_SoundIndex( "sound/weapons/saber/saberhum2.wav" );
+		}
+		else if ( ent->client->NPC_class == CLASS_LUKE )
+		{
+			ent->client->ps.saber[0].soundLoop = G_SoundIndex( "sound/weapons/saber/saberhum5.wav" );
+		}
+		else if ( !ent->s.number || ent->client->NPC_class == CLASS_KYLE )
+		{
+			ent->client->ps.saber[0].soundLoop = G_SoundIndex( "sound/weapons/saber/saberhum4.wav" );
+		}
+		else if ( ent->client->playerTeam == TEAM_ENEMY )
+		{
+			ent->client->ps.saber[0].soundLoop = G_SoundIndex( "sound/weapons/saber/saberhum3.wav" );
+		}
+		else
+		{
+			ent->client->ps.saber[0].soundLoop = G_SoundIndex( "sound/weapons/saber/saberhum1.wav" );
+		}
 
 		VectorClear( ent->client->renderInfo.muzzlePoint );
 		VectorClear( ent->client->renderInfo.muzzlePointOld );

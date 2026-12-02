@@ -27,7 +27,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "cgame/common_headers.h"
 
 #include "cgame/cg_media.h"
-#include "../game/objectives.h"
+#include "game/objectives.h"
 #include "game/g_vehicles.h"
 
 extern vmCvar_t	cg_debugHealthBars;
@@ -612,7 +612,7 @@ void CG_DrawCredits(void)
 		{
 			cgi_Cvar_Set( "cg_endcredits", "0" );
 			CMD_CGCam_Disable();
-			cgi_SendConsoleCommand("disconnect\n");
+			cgi_SendConsoleCommand( DF3_CREDITS_END_CMD );
 		}
 	}
 }
@@ -1406,9 +1406,9 @@ static void CG_ScanForCrosshairEntity( qboolean scanAll )
 		g_crosshairEntTime = cg.time;
 	}
 
-	if ( !traceEnt )
+	if ( !traceEnt || (traceEnt->s.eFlags & EF_NO_TED) )
 	{
-		if ( traceEnt && scanAll )
+		if ( traceEnt && !(traceEnt->s.eFlags & EF_NO_TED) && scanAll )
 		{
 		}
 		else
@@ -1838,6 +1838,11 @@ qboolean cg_usingInFrontOf = qfalse;
 qboolean CanUseInfrontOf(gentity_t*);
 static void CG_UseIcon()
 {
+	if ( !cgs.media.useableHint )
+	{
+		cg_usingInFrontOf = qfalse;
+		return;
+	}
 	cg_usingInFrontOf = CanUseInfrontOf(cg_entities[cg.snap->ps.clientNum].gent);
 	if (cg_usingInFrontOf)
 	{

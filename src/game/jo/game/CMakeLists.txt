@@ -95,6 +95,7 @@ set(JOGameGameFiles
 	"${SrcDir}/core/GenericParser2.cpp"
 	"${JODir}/game/wp_bryar_pistol.cpp"
 	"${JODir}/game/wp_saber.cpp"
+	"${JODir}/game/jo_cgame_bridge.cpp"
 	"${JODir}/game/Q3_Interface.h"
 	"${JODir}/game/Q3_Registers.h"
 	"${JODir}/game/anims.h"
@@ -115,15 +116,12 @@ set(JOGameFiles ${JOGameFiles} ${JOGameGameFiles})
 
 set(JOGameCGameFiles
 	"${JODir}/cgame/FxSystem.cpp"
-	"${JODir}/cgame/cg_camera.cpp"
-	"${JODir}/cgame/cg_draw.cpp"
 	"${JODir}/cgame/cg_ents.cpp"
 	"${JODir}/cgame/cg_main.cpp"
 	"${JODir}/cgame/cg_datapad_game.h"
+	"${JODir}/cgame/cg_game_assets.h"
 	"${JODir}/cgame/cg_game_tables.h"
 	"${JODir}/cgame/cg_players.cpp"
-	"${JODir}/cgame/cg_view.cpp"
-	"${JODir}/cgame/cg_weapons.cpp"
 	"${JODir}/cgame/strip_objectives.h"
 	)
 source_group("cgame" FILES ${JOGameCGameFiles})

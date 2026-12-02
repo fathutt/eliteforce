@@ -24,15 +24,13 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // cg_view.c -- setup all the parameters (position, angle, etc)
 // for a 3D rendering
 
-#include "cgame/cg_local.h"
+// this line must stay at top so the whole PCH thing works...
+#include "cgame/common_headers.h"
+
 #include "cgame/cg_media.h"
 #include "cgame/FxScheduler.h"
 #include "game/wp_saber.h"
-#include "../game/anims.h"
-#include "game/g_functions.h"
 #include "game/g_vehicles.h"
-
-extern Vehicle_t *G_IsRidingVehicle( gentity_t *ent );
 
 #define MASK_CAMERACLIP (MASK_SOLID)
 #define CAMERA_SIZE	4
@@ -43,6 +41,10 @@ static bool s_wasForceSpeed = false;
 
 //#define CG_CAM_ABOVE	2
 extern qboolean CG_OnMovingPlat( playerState_t *ps );
+extern Vehicle_t *G_IsRidingVehicle( gentity_t *ent );
+
+extern int g_crosshairSameEntTime;
+extern int g_crosshairEntNum;
 
 /*
 =============================================================================
@@ -105,7 +107,7 @@ void CG_TestG2Model_f (void) {
 	Q_strncpyz (cg.testModelName, CG_Argv( 1 ), MAX_QPATH );
 	cg.testModelEntity.hModel = cgi_R_RegisterModel( cg.testModelName );
 
-	cg.testModel = gi.G2API_InitGhoul2Model( *((CGhoul2Info_v *)cg.testModelEntity.ghoul2), cg.testModelName, cg.testModelEntity.hModel, NULL_HANDLE, NULL_HANDLE, 0, 0 );
+	cg.testModel = gi.G2API_InitGhoul2Model(*((CGhoul2Info_v *)cg.testModelEntity.ghoul2), cg.testModelName, cg.testModelEntity.hModel, NULL_HANDLE, NULL_HANDLE,0,0);
 	cg.testModelEntity.radius = 100.0f;
 
 	if ( cgi_Argc() == 3 ) {
@@ -197,7 +199,7 @@ void CG_TestModelAnimate_f(void)
 	char	boneName[100];
 	CGhoul2Info_v	&ghoul2 = *((CGhoul2Info_v *)cg.testModelEntity.ghoul2);
 
-	Q_strncpyz(boneName, CG_Argv(1), sizeof(boneName));
+	Q_strncpyz(boneName, CG_Argv(1));
 	gi.G2API_SetBoneAnim(&ghoul2[cg.testModel], boneName, atoi(CG_Argv(2)), atoi(CG_Argv(3)), BONE_ANIM_OVERRIDE_LOOP, atof(CG_Argv(4)), cg.time, -1, -1);
 
 }
@@ -289,14 +291,7 @@ void CG_TestModelPrevSkin_f (void) {
 static void CG_AddTestModel (void) {
 	int		i;
 
-	// re-register the model, because the level may have changed
-/*	cg.testModelEntity.hModel = cgi_R_RegisterModel( cg.testModelName );
-	if (! cg.testModelEntity.hModel ) {
-		CG_Printf ("Can't register model\n");
-		return;
-	}
-*/
-	// if testing a gun, set the origin reletive to the view origin
+	// if testing a gun, set the origin relative to the view origin
 	if ( cg.testGun ) {
 		VectorCopy( cg.refdef.vieworg, cg.testModelEntity.origin );
 		VectorCopy( cg.refdef.viewaxis[0], cg.testModelEntity.axis[0] );
@@ -397,7 +392,7 @@ static void CG_CalcIdealThirdPersonViewTarget(void)
 			|| gent->client->NPC_class == CLASS_R5D2) )
 		{	// Droids use a generic offset
 			cameraFocusLoc[2] += 4;
-			VectorCopy( cameraFocusLoc,  cameraIdealTarget );
+			VectorCopy( cameraFocusLoc, cameraIdealTarget );
 			return;
 		}
 
@@ -406,9 +401,22 @@ static void CG_CalcIdealThirdPersonViewTarget(void)
 			cameraFocusLoc[2] -= CAMERA_CROUCH_NUDGE*4;
 		}
 	}
+
 	// Add in the new viewheight
 	cameraFocusLoc[2] += cg.predicted_player_state.viewheight;
-	if ( cg.overrides.active & CG_OVERRIDE_3RD_PERSON_VOF )
+	if ( cg.snap
+		&& (cg.snap->ps.eFlags&EF_HELD_BY_SAND_CREATURE) )
+	{
+		VectorCopy( cameraFocusLoc, cameraIdealTarget );
+		cameraIdealTarget[2] += 192;
+	}
+	else if ( cg.snap
+		&& (cg.snap->ps.eFlags&EF_HELD_BY_WAMPA) )
+	{
+		VectorCopy( cameraFocusLoc, cameraIdealTarget );
+		cameraIdealTarget[2] -= 48;
+	}
+	else if ( cg.overrides.active & CG_OVERRIDE_3RD_PERSON_VOF )
 	{
 		// Add in a vertical offset from the viewpoint, which puts the actual target above the head, regardless of angle.
 		VectorCopy( cameraFocusLoc, cameraIdealTarget );
@@ -431,7 +439,8 @@ static void CG_CalcIdealThirdPersonViewTarget(void)
 
 		VectorCopy(cameraFocusLoc, nudgepos);
 		nudgepos[2]+=CAMERA_CROUCH_NUDGE;
-		CG_Trace(&trace, cameraFocusLoc, cameramins, cameramaxs, nudgepos, cg.predicted_player_state.clientNum, MASK_CAMERACLIP);
+		CG_Trace(&trace, cameraFocusLoc, cameramins, cameramaxs, nudgepos,
+			( usesViewEntity ) ? cg.snap->ps.viewEntity : cg.predicted_player_state.clientNum, MASK_CAMERACLIP);
 		if (trace.fraction < 1.0)
 		{
 			VectorCopy(trace.endpos, cameraFocusLoc);
@@ -453,15 +462,34 @@ CG_CalcIdealThirdPersonViewLocation
 */
 static void CG_CalcIdealThirdPersonViewLocation(void)
 {
-	gentity_t	*player = &g_entities[0];
 	if ( cg.overrides.active & CG_OVERRIDE_3RD_PERSON_RNG )
 	{
 		VectorMA(cameraIdealTarget, -(cg.overrides.thirdPersonRange), camerafwd, cameraIdealLoc);
+	}
+	else if ( cg.snap
+		&& (cg.snap->ps.eFlags&EF_HELD_BY_RANCOR)
+		&& cg_entities[cg.snap->ps.clientNum].gent->activator )
+	{//stay back
+		VectorMA(cameraIdealTarget, -180.0f*cg_entities[cg.snap->ps.clientNum].gent->activator->s.modelScale[0], camerafwd, cameraIdealLoc);
+	}
+	else if ( cg.snap
+		&& (cg.snap->ps.eFlags&EF_HELD_BY_WAMPA)
+		&& cg_entities[cg.snap->ps.clientNum].gent->activator
+		&& cg_entities[cg.snap->ps.clientNum].gent->activator->inuse )
+	{//stay back
+		VectorMA(cameraIdealTarget, -120.0f*cg_entities[cg.snap->ps.clientNum].gent->activator->s.modelScale[0], camerafwd, cameraIdealLoc);
+	}
+	else if ( cg.snap
+		&& (cg.snap->ps.eFlags&EF_HELD_BY_SAND_CREATURE)
+		&& cg_entities[cg.snap->ps.clientNum].gent->activator )
+	{//stay back
+		VectorMA(cg_entities[cg_entities[cg.snap->ps.clientNum].gent->activator->s.number].lerpOrigin, -180.0f, camerafwd, cameraIdealLoc);
 	}
 	else
 	{
 		VectorMA(cameraIdealTarget, -(cg_thirdPersonRange.value), camerafwd, cameraIdealLoc);
 	}
+
 	if ( cg.renderingThirdPerson && (cg.snap->ps.forcePowersActive&(1<<FP_SPEED)) && player->client->ps.forcePowerDuration[FP_SPEED] )
 	{
 		float timeLeft = player->client->ps.forcePowerDuration[FP_SPEED] - cg.time;
@@ -560,7 +588,10 @@ static void CG_UpdateThirdPersonTargetDamp(void)
 
 		// Note that since there are a finite number of "practical" delta millisecond values possible,
 		// the ratio should be initialized into a chart ultimately.
-		ratio = pow(dampfactor, dtime);
+		if ( cg_smoothCamera.integer )
+			ratio = powf( dampfactor, dtime );
+		else
+			ratio = Q_powf( dampfactor, dtime );
 
 		// This value is how much distance is "left" from the ideal.
 		VectorMA(cameraIdealTarget, -ratio, targetdiff, cameraCurTarget);
@@ -570,7 +601,16 @@ static void CG_UpdateThirdPersonTargetDamp(void)
 	// Now we trace to see if the new location is cool or not.
 
 	// First thing we do is trace from the first person viewpoint out to the new target location.
-	CG_Trace(&trace, cameraFocusLoc, cameramins, cameramaxs, cameraCurTarget, cg.predicted_player_state.clientNum, MASK_CAMERACLIP);
+	if ( cg.snap
+		&& (cg.snap->ps.eFlags&EF_HELD_BY_SAND_CREATURE)
+		&& cg_entities[cg.snap->ps.clientNum].gent->activator )
+	{//if being held by a sand creature, trace from his actual origin, since we could be underground or otherwise in solid once he eats us
+		CG_Trace(&trace, cg_entities[cg_entities[cg.snap->ps.clientNum].gent->activator->s.number].lerpOrigin, cameramins, cameramaxs, cameraCurTarget, cg.predicted_player_state.clientNum, MASK_CAMERACLIP);
+	}
+	else
+	{
+		CG_Trace(&trace, cameraFocusLoc, cameramins, cameramaxs, cameraCurTarget, cg.predicted_player_state.clientNum, MASK_CAMERACLIP);
+	}
 	if (trace.fraction < 1.0)
 	{
 		VectorCopy(trace.endpos, cameraCurTarget);
@@ -604,13 +644,13 @@ static void CG_UpdateThirdPersonCameraDamp(void)
 	{
 		if ( cg.overrides.thirdPersonCameraDamp != 0.0f )
 		{
-			double pitch;
+			float pitch;
 
 			// Note that the camera pitch has already been capped off to 89.
 			pitch = Q_fabs(cameraFocusAngles[PITCH]);
 
 			// The higher the pitch, the larger the factor, so as you look up, it damps a lot less.
-			pitch /= 89.0;
+			pitch /=115.0f;
 			dampfactor = (1.0-cg.overrides.thirdPersonCameraDamp)*(pitch*pitch);
 
 			dampfactor += cg.overrides.thirdPersonCameraDamp;
@@ -618,13 +658,13 @@ static void CG_UpdateThirdPersonCameraDamp(void)
 	}
 	else if ( cg_thirdPersonCameraDamp.value != 0.0f )
 	{
-		double pitch;
+		float pitch;
 
 		// Note that the camera pitch has already been capped off to 89.
 		pitch = Q_fabs(cameraFocusAngles[PITCH]);
 
 		// The higher the pitch, the larger the factor, so as you look up, it damps a lot less.
-		pitch /= 89.0;
+		pitch /= 115.0f;
 		dampfactor = (1.0-cg_thirdPersonCameraDamp.value)*(pitch*pitch);
 
 		dampfactor += cg_thirdPersonCameraDamp.value;
@@ -652,7 +692,10 @@ static void CG_UpdateThirdPersonCameraDamp(void)
 
 		// Note that since there are a finite number of "practical" delta millisecond values possible,
 		// the ratio should be initialized into a chart ultimately.
-		ratio = pow(dampfactor, dtime);
+		if ( cg_smoothCamera.integer )
+			ratio = powf( dampfactor, dtime );
+		else
+			ratio = Q_powf( dampfactor, dtime );
 
 		// This value is how much distance is "left" from the ideal.
 		VectorMA(cameraIdealLoc, -ratio, locdiff, cameraCurLoc);
@@ -662,7 +705,16 @@ static void CG_UpdateThirdPersonCameraDamp(void)
 	// Now we trace from the first person viewpoint to the new view location, to make sure there is nothing in the way between the user and the camera...
 //	CG_Trace(&trace, cameraFocusLoc, cameramins, cameramaxs, cameraCurLoc, cg.predicted_player_state.clientNum, MASK_CAMERACLIP);
 	// (OLD) Now we trace from the new target location to the new view location, to make sure there is nothing in the way.
-	CG_Trace( &trace, cameraCurTarget, cameramins, cameramaxs, cameraCurLoc, cg.predicted_player_state.clientNum, MASK_CAMERACLIP);
+	if ( cg.snap
+		&& (cg.snap->ps.eFlags&EF_HELD_BY_SAND_CREATURE)
+		&& cg_entities[cg.snap->ps.clientNum].gent->activator )
+	{//if being held by a sand creature, trace from his actual origin, since we could be underground or otherwise in solid once he eats us
+		CG_Trace( &trace, cg_entities[cg_entities[cg.snap->ps.clientNum].gent->activator->s.number].lerpOrigin, cameramins, cameramaxs, cameraCurLoc, cg.predicted_player_state.clientNum, MASK_CAMERACLIP);
+	}
+	else
+	{
+		CG_Trace( &trace, cameraCurTarget, cameramins, cameramaxs, cameraCurLoc, cg.predicted_player_state.clientNum, MASK_CAMERACLIP);
+	}
 	if ( trace.fraction < 1.0f )
 	{
 		VectorCopy( trace.endpos, cameraCurLoc );
@@ -718,9 +770,33 @@ static void CG_OffsetThirdPersonView( void )
 	// Set camera viewing direction.
 	VectorCopy( cg.refdefViewAngles, cameraFocusAngles );
 
-	// if dead, look at killer
-	if ( cg.predicted_player_state.stats[STAT_HEALTH] <= 0 )
+	if ( cg.snap
+		&& (cg.snap->ps.eFlags&EF_HELD_BY_RANCOR)
+		&& cg_entities[cg.snap->ps.clientNum].gent->activator )
 	{
+		centity_t	*monster = &cg_entities[cg_entities[cg.snap->ps.clientNum].gent->activator->s.number];
+		VectorSet( cameraFocusAngles, 0, AngleNormalize180(monster->lerpAngles[YAW]+180), 0 );
+	}
+	else if ( cg.snap && (cg.snap->ps.eFlags&EF_HELD_BY_SAND_CREATURE) )
+	{
+		centity_t	*monster = &cg_entities[cg_entities[cg.snap->ps.clientNum].gent->activator->s.number];
+		VectorSet( cameraFocusAngles, 0, AngleNormalize180(monster->lerpAngles[YAW]+180), 0 );
+		cameraFocusAngles[PITCH] = 0.0f;//flatten it out
+	}
+	else if ( G_IsRidingVehicle( &g_entities[0] ) )
+	{
+		cameraFocusAngles[YAW] = cg_entities[g_entities[0].owner->s.number].lerpAngles[YAW];
+		if ( cg.overrides.active & CG_OVERRIDE_3RD_PERSON_ANG )
+		{
+			cameraFocusAngles[YAW] += cg.overrides.thirdPersonAngle;
+		}
+		else
+		{
+			cameraFocusAngles[YAW] += cg_thirdPersonAngle.value;
+		}
+	}
+	else if ( cg.predicted_player_state.stats[STAT_HEALTH] <= 0 )
+	{// if dead, look at killer
 		if ( MatrixMode )
 		{
 			if ( cg.overrides.active & CG_OVERRIDE_3RD_PERSON_ANG )
@@ -1058,7 +1134,21 @@ static void CG_OffsetFirstPersonView( qboolean firstPersonSaber ) {
 	}
 
 	// add angles based on weapon kick
-	VectorAdd (angles, cg.kick_angles, angles);
+	int kickTime = (cg.time - cg.kick_time);
+	if ( kickTime < 800 )
+	{//kicks are always 1 second long.  Deal with it.
+		float kickPerc = 0.0f;
+		if ( kickTime <= 200 )
+		{//winding up
+			kickPerc = kickTime/200.0f;
+		}
+		else
+		{//returning to normal
+			kickTime = 800 - kickTime;
+			kickPerc = kickTime/600.0f;
+		}
+		VectorMA( angles, kickPerc, cg.kick_angles, angles );
+	}
 
 	// add angles based on damage kick
 	if ( cg.damageTime ) {
@@ -1169,58 +1259,6 @@ static void CG_OffsetFirstPersonView( qboolean firstPersonSaber ) {
 	// pivot the eye based on a neck length
 }
 
-//======================================================================
-/*
-void CG_ZoomDown_f( void )
- {
-	// Ignore zoom requests when yer paused
-	if ( cg_paused.integer || in_camera )
-	{
-		return;
-	}
-
-	// The zoom hasn't been started yet, so do it now
-	if ( cg.zoomMode == 0 )
-	{
-		cg.zoomLocked = qfalse;
-		cg.zoomMode = 1;
-		if ( cg.overrides.active & CG_OVERRIDE_FOV )
-		{
-			cg_zoomFov = cg.overrides.fov;
-		}
-		else
-		{
-			cg_zoomFov = cg_fov.value;
-		}
-		cg.zoomTime = cg.time;
-		cgi_S_StartSound( cg.refdef.vieworg, ENTITYNUM_WORLD, CHAN_AUTO, cgs.media.zoomStart );
-		return;
-	}
-
-	// Can only snap out of the zoom mode if it has already been locked (CG_ZoomUp_f has been called)
-	if ( cg.zoomLocked )
-	{
-		// Snap out of zoom mode
-		cg.zoomMode = 0;
-		cg.zoomTime = cg.time;
-		cgi_S_StartSound( cg.refdef.vieworg, ENTITYNUM_WORLD, CHAN_AUTO, cgs.media.zoomEnd );
-	}
-}
-
-void CG_ZoomUp_f( void )
- {
-	// Ignore zoom requests when yer paused
-	if ( cg_paused.integer || in_camera )
-	{
-		return;
-	}
-
-	if ( cg.zoomMode ) {
-		// Freeze the zoom mode
-		cg.zoomLocked = qtrue;
-	}
-}
-*/
 
 /*
 ====================
@@ -1229,9 +1267,6 @@ CG_CalcFovFromX
 Calcs Y FOV from given X FOV
 ====================
 */
-#define	WAVE_AMPLITUDE	1
-#define	WAVE_FREQUENCY	0.4
-
 qboolean CG_CalcFOVFromX( float fov_x )
 {
 	float	x;
@@ -1255,28 +1290,27 @@ qboolean CG_CalcFOVFromX( float fov_x )
 	// there's a problem with this, it only takes the leafbrushes into account, not the entity brushes,
 	//	so if you give slime/water etc properties to a func_door area brush in order to move the whole water
 	//	level up/down this doesn't take into account the door position, so warps the view the whole time
-	//	whether the water is up or not. Fortunately there's only one slime area in Trek that you can be under,
-	//	so lose it...
-#if 1
+	//	whether the water is up or not.
 	// warp if underwater
 	float	phase;
 	float	v;
-	int		contents;
-	contents = CG_PointContents( cg.refdef.vieworg, -1 );
-	if ( contents & ( CONTENTS_WATER | CONTENTS_SLIME | CONTENTS_LAVA ) ){
+	cg.refdef.viewContents = 0;
+	if (gi.totalMapContents() & ( CONTENTS_WATER | CONTENTS_SLIME | CONTENTS_LAVA ))
+	{
+		cg.refdef.viewContents = CG_PointContents( cg.refdef.vieworg, -1 );
+	}
+	if ( cg.refdef.viewContents & ( CONTENTS_WATER | CONTENTS_SLIME | CONTENTS_LAVA ) )
+	{
 		phase = cg.time / 1000.0 * WAVE_FREQUENCY * M_PI * 2;
 		v = WAVE_AMPLITUDE * sin( phase );
 		fov_x += v;
 		fov_y -= v;
 		inwater = qtrue;
 	}
-	else {
-
+	else
+	{
 		inwater = qfalse;
 	}
-#else
-	//inwater = qfalse;
-#endif
 
 	// see if we are drugged by an interrogator.  We muck with the FOV here, a bit later, after viewangles are calc'ed, I muck with those too.
 	if ( cg.wonkyTime > 0 && cg.wonkyTime > cg.time )
@@ -1296,7 +1330,6 @@ qboolean CG_CalcFOVFromX( float fov_x )
 
 float CG_ForceSpeedFOV( void )
 {
-	gentity_t	*player = &g_entities[0];
 	float fov;
 	float timeLeft = player->client->ps.forcePowerDuration[FP_SPEED] - cg.time;
 	float length = FORCE_SPEED_DURATION*forceSpeedValue[player->client->ps.forcePowerLevel[FP_SPEED]];
@@ -1322,11 +1355,9 @@ CG_CalcFov
 Fixed fov at intermissions, otherwise account for fov variable and zooms.
 ====================
 */
-//extern float	g_fov;
 static qboolean	CG_CalcFov( void ) {
 	float	fov_x;
 	float	f;
-		gentity_t	*player = &g_entities[0];
 
 	if ( cg.predicted_player_state.pm_type == PM_INTERMISSION ) {
 		// if in intermission, use a fixed value
@@ -1565,25 +1596,19 @@ Sets cg.refdef view values
 */
 static qboolean CG_CalcViewValues( void ) {
 	playerState_t	*ps;
+	//qboolean		viewEntIsHumanoid = qfalse;
 	qboolean		viewEntIsCam = qfalse;
-	//extern vec3_t	cgRefdefVieworg;
 
 	memset( &cg.refdef, 0, sizeof( cg.refdef ) );
 
 	// calculate size of 3D view
 	CG_CalcVrect();
 
-	if( cg.snap->ps.viewEntity != 0 && cg.snap->ps.viewEntity < ENTITYNUM_WORLD )
+	if( cg.snap->ps.viewEntity != 0 && cg.snap->ps.viewEntity < ENTITYNUM_WORLD &&
+		g_entities[cg.snap->ps.viewEntity].client)
 	{
-		if( g_entities[cg.snap->ps.viewEntity].client && g_entities[cg.snap->ps.viewEntity].NPC )
-		{
-			ps = &g_entities[cg.snap->ps.viewEntity].client->ps;
-		}
-		else
-		{
-			ps = &cg.predicted_player_state;
-			viewEntIsCam = qtrue;
-		}
+		ps = &g_entities[cg.snap->ps.viewEntity].client->ps;
+		//viewEntIsHumanoid = qtrue;
 	}
 	else
 	{
@@ -1605,13 +1630,13 @@ static qboolean CG_CalcViewValues( void ) {
 	cg.xyspeed = sqrt( ps->velocity[0] * ps->velocity[0] +
 		ps->velocity[1] * ps->velocity[1] );
 
-
 	if ( G_IsRidingVehicle( &g_entities[0] ) )
-	{//a rider looks the way his vehicle faces
+	{
 		VectorCopy( ps->origin, cg.refdef.vieworg );
 		VectorCopy( cg_entities[g_entities[0].owner->s.number].lerpAngles, cg.refdefViewAngles );
 		if ( !(ps->eFlags&EF_NODRAW) )
-		{//riding it, not *inside* it: let us look up & down
+		{//riding it, not *inside* it
+			//let us look up & down
 			cg.refdefViewAngles[PITCH] = cg_entities[ps->clientNum].lerpAngles[PITCH] * 0.2f;
 		}
 	}
@@ -1774,68 +1799,13 @@ static void CG_PowerupTimerSounds( void )
 	}
 }
 
-//----------------------------
-void CG_RunEmplacedWeapon()
-{
-	gentity_t	*player = &g_entities[0],
-				*gun = player->owner;
-
-	// Override the camera when we are locked onto the gun.
-	if ( player && gun && ( player->s.eFlags & EF_LOCKED_TO_WEAPON ))
-	{
-//		float dist = -1; // default distance behind gun
-
-		// don't let the player try and change this
-		cg.renderingThirdPerson = qtrue;
-
-//		cg.refdefViewAngles[PITCH] += cg.overrides.thirdPersonPitchOffset? cg.overrides.thirdPersonPitchOffset: cg_thirdPersonPitchOffset.value;
-//		cg.refdefViewAngles[YAW] += cg.overrides.thirdPersonAngle ? cg.overrides.thirdPersonAngle : cg_thirdPersonAngle.value;;
-
-		AnglesToAxis( cg.refdefViewAngles, cg.refdef.viewaxis );
-
-		// Slide in behind the gun.
-//		if ( gun->delay + 500 > cg.time )
-//		{
-//			dist -= (( gun->delay + 500 ) - cg.time ) * 0.02f;
-//		}
-
-		VectorCopy( gun->pos2, cg.refdef.vieworg );
-		VectorMA( cg.refdef.vieworg, -20.0f, gun->pos3, cg.refdef.vieworg );
-		if ( cg.snap->ps.viewEntity <= 0 || cg.snap->ps.viewEntity >= ENTITYNUM_WORLD )
-		{
-			VectorMA( cg.refdef.vieworg, 35.0f, gun->pos4, cg.refdef.vieworg );
-		}
-
-	}
-}
-
-//=========================================================================
-
-/*
-=================
-CG_DrawActiveFrame
-
-Generates and draws a game scene and status information at the given time.
-=================
-*/
-extern void cgi_CM_SnapPVS(vec3_t origin,byte *buffer);
-
 /*
 ==============
 CG_DrawSkyBoxPortal
-
-The sky is a second scene, rendered from wherever the map's misc_skyportal
-stands, with RDF_SKYBOXPORTAL set so the renderer knows what it is looking at.
-Academy's, and the engine has been able to do this all along - rd-vulkan reads
-RDF_SKYBOXPORTAL in six places - it was the game half that Outcast never had.
-
-Everything it needs is in the CS_SKYBOXORG configstring that SP_misc_skyportal
-writes: the origin to look from, and a fog description that is parsed and
-deliberately thrown away, because Raven's own note says fog does not work this
-way and a fog brush should be used instead. The parse stays so that the string
-is consumed in full and a malformed one is caught rather than half-read.
 ==============
 */
+extern void cgi_CM_SnapPVS(vec3_t origin,byte *buffer);
+
 static void CG_DrawSkyBoxPortal(void)
 {
 	refdef_t backuprefdef;
@@ -1852,6 +1822,7 @@ static void CG_DrawSkyBoxPortal(void)
 
 	backuprefdef = cg.refdef;
 
+	// asdf --eez
 	COM_BeginParseSession();
 	token = COM_ParseExt(&cstr, qfalse);
 	if (!token || !token[0])
@@ -1905,12 +1876,71 @@ static void CG_DrawSkyBoxPortal(void)
 	}
 
 	COM_EndParseSession();
+/*
+	static float lastfov = cg_zoomFov;	// for transitions back from zoomed in modes
+	float fov_x;
+	float fov_y;
+	float x;
+	float f = 0;
 
+	if ( cg.predicted_player_state.pm_type == PM_INTERMISSION )
+	{
+		// if in intermission, use a fixed value
+		fov_x = (cg.overrides.active&CG_OVERRIDE_FOV) ? cg.overrides.fov : cg_fov.value;
+	}
+	else
+	{
+		if (cg.zoomMode)
+		{
+			fov_x = cg_zoomFov;
+		}
+		else
+		{
+			fov_x = (cg.overrides.active&CG_OVERRIDE_FOV) ? cg.overrides.fov : cg_fov.value;
+			if ( fov_x < 1 )
+			{
+				fov_x = 1;
+			}
+			else if ( fov_x > 160 )
+			{
+				fov_x = 160;
+			}
+		}
+
+		// do smooth transitions for zooming
+		if (cg.zoomMode)
+		{ //zoomed/zooming in
+			f = ( cg.time - cg.zoomTime ) / (float)ZOOM_OUT_TIME;
+			if ( f > 1.0 ) {
+				fov_x = cg_zoomFov;
+			} else {
+				fov_x = fov_x + f * ( cg_zoomFov - fov_x );
+			}
+			lastfov = fov_x;
+		}
+		else
+		{ //zooming out
+			f = ( cg.time - cg.zoomTime ) / (float)ZOOM_OUT_TIME;
+			if ( f > 1.0 ) {
+				fov_x = fov_x;
+			} else {
+				fov_x = cg_zoomFov + f * ( fov_x - cg_zoomFov);
+			}
+		}
+	}
+
+	x = cg.refdef.width / tan( fov_x / 360 * M_PI );
+	fov_y = atan2( cg.refdef.height, x );
+	fov_y = fov_y * 360 / M_PI;
+
+	cg.refdef.fov_x = fov_x;
+	cg.refdef.fov_y = fov_y;
+*/
 	//inherit fov and axis from whatever the player is doing (regular, camera overrides or zoomed, whatever)
 	if ( !cg.hyperspace )
 	{
-		CG_AddPacketEntities( qtrue );	//rww - There was no proper way to put real entities inside the portal view before.
-										//This will put specially flagged entities in the render.
+		CG_AddPacketEntities(qtrue); //rww - There was no proper way to put real entities inside the portal view before.
+									 //This will put specially flagged entities in the render.
 		//Add effects flagged to play only in portals
 		theFxScheduler.AddScheduledEffects( true );
 	}
@@ -1925,9 +1955,57 @@ static void CG_DrawSkyBoxPortal(void)
 	cg.refdef = backuprefdef;
 }
 
+//----------------------------
+void CG_RunEmplacedWeapon()
+{
+	gentity_t	*player = &g_entities[0],
+				*gun = player->owner;
+
+	// Override the camera when we are locked onto the gun.
+	if ( player
+		&& gun
+		&& !gun->bounceCount//not an eweb
+		&& ( player->s.eFlags & EF_LOCKED_TO_WEAPON ))
+	{
+//		float dist = -1; // default distance behind gun
+
+		// don't let the player try and change this
+		cg.renderingThirdPerson = qtrue;
+
+//		cg.refdefViewAngles[PITCH] += cg.overrides.thirdPersonPitchOffset? cg.overrides.thirdPersonPitchOffset: cg_thirdPersonPitchOffset.value;
+//		cg.refdefViewAngles[YAW] += cg.overrides.thirdPersonAngle ? cg.overrides.thirdPersonAngle : cg_thirdPersonAngle.value;;
+
+		AnglesToAxis( cg.refdefViewAngles, cg.refdef.viewaxis );
+
+		// Slide in behind the gun.
+//		if ( gun->delay + 500 > cg.time )
+//		{
+//			dist -= (( gun->delay + 500 ) - cg.time ) * 0.02f;
+//		}
+
+		VectorCopy( gun->pos2, cg.refdef.vieworg );
+		VectorMA( cg.refdef.vieworg, -20.0f, gun->pos3, cg.refdef.vieworg );
+		if ( cg.snap->ps.viewEntity <= 0 || cg.snap->ps.viewEntity >= ENTITYNUM_WORLD )
+		{
+			VectorMA( cg.refdef.vieworg, 35.0f, gun->pos4, cg.refdef.vieworg );
+		}
+
+	}
+}
+
+//=========================================================================
+
+/*
+=================
+CG_DrawActiveFrame
+
+Generates and draws a game scene and status information at the given time.
+=================
+*/
 extern void CG_BuildSolidList( void );
-void cgi_CM_SnapPVS(vec3_t origin,byte *buffer);
+extern void CG_ClearHealthBarEnts( void );
 extern vec3_t	serverViewOrg;
+static qboolean cg_rangedFogging = qfalse; //so we know if we should go back to normal fog
 void CG_DrawActiveFrame( int serverTime, stereoFrame_t stereoView ) {
 	qboolean	inwater = qfalse;
 
@@ -1943,6 +2021,7 @@ void CG_DrawActiveFrame( int serverTime, stereoFrame_t stereoView ) {
 		return;
 	}
 
+	CG_ClearHealthBarEnts();
 
 	CG_RunLightStyles();
 
@@ -1960,7 +2039,7 @@ void CG_DrawActiveFrame( int serverTime, stereoFrame_t stereoView ) {
 	// if we haven't received any snapshots yet, all
 	// we can draw is the information screen
 	if ( !cg.snap ) {
-		CG_DrawInformation();
+		//CG_DrawInformation();
 		return;
 	}
 
@@ -1974,26 +2053,43 @@ void CG_DrawActiveFrame( int serverTime, stereoFrame_t stereoView ) {
 
 	// let the client system know what our weapon and zoom settings are
 	//FIXME: should really send forcePowersActive over network onto cg.snap->ps...
-	float speed = cg.refdef.fov_y / 75.0 * ((cg_entities[0].gent->client->ps.forcePowersActive&(1<<FP_SPEED))?1.0f:Q_min(cg_timescale.value, 1.0f));
+	const int fpActive = cg_entities[0].gent->client->ps.forcePowersActive;
+	const bool matrixMode = !!(fpActive & ((1 << FP_SPEED) | (1 << FP_RAGE)));
+	float speed = cg.refdef.fov_y / 75.0 * (matrixMode ? 1.0f : Q_min(cg_timescale.value, 1.0f));
 
 //FIXME: junk code, BUG:168
 
-bool &wasForceSpeed = s_wasForceSpeed;
-bool isForceSpeed=cg_entities[0].gent->client->ps.forcePowersActive&(1<<FP_SPEED)?true:false;
-if (isForceSpeed&&!wasForceSpeed)
-{
-	CGCam_Smooth(0.75f,5000);
-}
-wasForceSpeed=isForceSpeed;
+	bool &wasForceSpeed = s_wasForceSpeed;
+	bool isForceSpeed=cg_entities[0].gent->client->ps.forcePowersActive&(1<<FP_SPEED)?true:false;
+	if (isForceSpeed&&!wasForceSpeed)
+	{
+		CGCam_Smooth(0.75f,5000);
+	}
+	wasForceSpeed=isForceSpeed;
 
 //
+
 	float mPitchOverride = 0.0f;
 	float mYawOverride = 0.0f;
-	if ( cg.snap->ps.clientNum == 0 )
+	if ( cg.snap->ps.clientNum == 0 && cg_scaleVehicleSensitivity.integer )
 	{//pointless check, but..
 		if ( cg_entities[0].gent->s.eFlags & EF_LOCKED_TO_WEAPON )
 		{
 			speed *= 0.25f;
+		}
+		Vehicle_t *pVeh = NULL;
+
+		// Mouse turns slower.
+		if ( ( pVeh = G_IsRidingVehicle( &g_entities[0] ) ) != NULL )
+		{
+			if ( pVeh->m_pVehicleInfo->mousePitch )
+			{
+				mPitchOverride = pVeh->m_pVehicleInfo->mousePitch;
+			}
+			if ( pVeh->m_pVehicleInfo->mouseYaw )
+			{
+				mYawOverride = pVeh->m_pVehicleInfo->mouseYaw;
+			}
 		}
 	}
 	cgi_SetUserCmdValue( cg.weaponSelect, speed, mPitchOverride, mYawOverride );
@@ -2004,12 +2100,17 @@ wasForceSpeed=isForceSpeed;
 	// update cg.predicted_player_state
 	CG_PredictPlayerState();
 
+	if (cg.snap->ps.eFlags&EF_HELD_BY_SAND_CREATURE)
+	{
+		cg.zoomMode = 0;
+	}
 	// decide on third person view
 	cg.renderingThirdPerson = (qboolean)(
-		cg_thirdPerson.integer ||
-		(cg.snap->ps.stats[STAT_HEALTH] <= 0) ||
-		(g_entities[0].client &&
-			g_entities[0].client->NPC_class == CLASS_ATST));
+		cg_thirdPerson.integer
+		|| (cg.snap->ps.stats[STAT_HEALTH] <= 0)
+		|| (cg.snap->ps.eFlags&EF_HELD_BY_SAND_CREATURE)
+		|| ((g_entities[0].client&&g_entities[0].client->NPC_class==CLASS_ATST)
+		|| (cg.snap->ps.weapon == WP_SABER || cg.snap->ps.weapon == WP_MELEE) ));
 
 	if ( cg.zoomMode )
 	{
@@ -2030,6 +2131,22 @@ wasForceSpeed=isForceSpeed;
 		inwater = CG_CalcViewValues();
 	}
 
+	if (cg.zoomMode)
+	{ //zooming with binoculars or sniper, set the fog range based on the zoom level -rww
+		cg_rangedFogging = qtrue;
+		//smaller the fov the less fog we have between the view and cull dist
+		cgi_R_SetRangeFog(cg.refdef.fov_x*64.0f);
+	}
+	else if (cg_rangedFogging)
+	{ //disable it
+		cg_rangedFogging = qfalse;
+		cgi_R_SetRangeFog(0.0f);
+	}
+
+	cg.refdef.time = cg.time;
+
+	CG_DrawSkyBoxPortal();
+
 	// NOTE: this may completely override the camera
 	CG_RunEmplacedWeapon();
 
@@ -2040,12 +2157,13 @@ wasForceSpeed=isForceSpeed;
 
 	// build the render lists
 	if ( !cg.hyperspace ) {
-		CG_AddPacketEntities( qfalse );			// adter calcViewValues, so predicted player state is correct
+		CG_AddPacketEntities(qfalse);			// adter calcViewValues, so predicted player state is correct
 		CG_AddMarks();
+		CG_DrawMiscEnts();
 	}
 
-	//check for opaque water
-	if ( 1 )
+	//check for opaque water (Outcast maps only; Academy has no opaque water)
+	if ( CG_ShouldNudgeOpaqueWater() )
 	{
 		vec3_t	camTest;
 		VectorCopy( cg.refdef.vieworg, camTest );
@@ -2090,13 +2208,15 @@ wasForceSpeed=isForceSpeed;
 	{
 		CG_AddViewWeapon( &cg.predicted_player_state );
 	}
-	else if( cg.snap->ps.viewEntity != 0 && cg.snap->ps.viewEntity < ENTITYNUM_WORLD &&
-		g_entities[cg.snap->ps.viewEntity].client)
+	else if( cg.snap->ps.viewEntity != 0 && cg.snap->ps.viewEntity < ENTITYNUM_WORLD )
 	{
-		CG_AddViewWeapon( &g_entities[cg.snap->ps.viewEntity ].client->ps );	// HAX - because I wanted to --eez
+		if( g_entities[cg.snap->ps.viewEntity].client && g_entities[cg.snap->ps.viewEntity].NPC )
+		{
+			CG_AddViewWeapon( &g_entities[cg.snap->ps.viewEntity ].client->ps );	// HAX - because I wanted to --eez
+		}
 	}
 
-	if ( !cg.hyperspace )
+	if ( !cg.hyperspace && fx_freeze.integer<2 )
 	{
 		//Add all effects
 		theFxScheduler.AddScheduledEffects( false );
@@ -2111,15 +2231,32 @@ wasForceSpeed=isForceSpeed;
 		CG_AddLocalEntities();
 	}
 
-	cg.refdef.time = cg.time;
 	memcpy( cg.refdef.areamask, cg.snap->areamask, sizeof( cg.refdef.areamask ) );
-
-	CG_DrawSkyBoxPortal();
 
 	// update audio positions
 	//This is done from the vieworg to get origin for non-attenuated sounds
 	cgi_S_UpdateAmbientSet( CG_ConfigString( CS_AMBIENT_SET ), cg.refdef.vieworg );
 	//NOTE: if we want to make you be able to hear far away sounds with electrobinoculars, add the hacked-in positional offset here (base on fov)
+	/*
+	vec3_t listener_origin;
+	VectorCopy( cg.refdef.vieworg, listener_origin );
+	if ( cg.snap->ps.forcePowersActive&(1<<FP_SEE)
+		&& cg.snap->ps.forcePowerLevel[FP_SEE] >= FORCE_LEVEL_2 )
+	{//FIXME: if I can see through walls, why not actually move the listener_position through the wall too?
+		if ( g_crosshairEntNum < ENTITYNUM_WORLD
+			&& g_crosshairSameEntTime >= 1000 )
+		{//been looking at this guy for at least a full second
+			gentity_t *crossEnt = &g_entities[g_crosshairEntNum];
+			if ( crossEnt->client && crossEnt->health >= 0 )
+			{//a living client, let's listen in...?
+				//FIXME: lerp our listener_origin to their position over a second or two?
+				VectorCopy( cg_entities[g_crosshairEntNum].lerpOrigin, listener_origin );
+				inwater = qtrue;//do cool reverby effect...?
+			}
+		}
+	}
+	cgi_S_Respatialize( cg.snap->ps.clientNum, listener_origin, cg.refdef.viewaxis, inwater );
+	*/
 	cgi_S_Respatialize( cg.snap->ps.clientNum, cg.refdef.vieworg, cg.refdef.viewaxis, inwater );
 
 	// warning sounds when powerup is wearing off
@@ -2148,6 +2285,7 @@ void CG_ResetViewState( void )
 {
 	s_zoomSoundTime = 0;
 	s_wasForceSpeed = false;
+	cg_rangedFogging = qfalse;
 	cg_zoomFov = 0.0f;
 	camWaterAdjust = 0;
 	VectorClear( camerafwd );

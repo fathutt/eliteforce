@@ -25,10 +25,11 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "cgame/cg_media.h"
 #include "cgame/FxScheduler.h"
+#include "cgame/cg_game_assets.h"
 #include "game/wp_saber.h"
 #include "game/g_vehicles.h"
 
-#include "../game/anims.h"
+#include "game/anims.h"
 
 extern void CG_LightningBolt( centity_t *cent, vec3_t origin );
 
@@ -52,12 +53,12 @@ void CG_RegisterWeapon( int weaponNum ) {
 	vec3_t			mins, maxs;
 	int				i;
 
-	weaponInfo = &cg_weapons[weaponNum];
-
 	// error checking
-	if ( weaponNum == 0 ) {
+	if ( weaponNum == 0 || weaponNum >= WP_NUM_WEAPONS ) {
 		return;
 	}
+
+	weaponInfo = &cg_weapons[weaponNum];
 
 	if ( weaponInfo->registered ) {
 		return;
@@ -254,32 +255,20 @@ void CG_RegisterWeapon( int weaponNum ) {
 	{
 	case WP_SABER:
 		//saber/force FX
-		theFxScheduler.RegisterEffect( "sparks/spark_nosnd" );//was "sparks/spark"
-		theFxScheduler.RegisterEffect( "sparks/blood_sparks2" );
+		theFxScheduler.RegisterEffect( DF3_SABER_SPARK_FX );
 		theFxScheduler.RegisterEffect( "force/force_touch" );
 		theFxScheduler.RegisterEffect( "saber/saber_block" );
 		theFxScheduler.RegisterEffect( "saber/saber_cut" );
-		//theFxScheduler.RegisterEffect( "saber/limb_bolton" );
 		theFxScheduler.RegisterEffect( "saber/fizz" );
 		theFxScheduler.RegisterEffect( "saber/boil" );
-		//theFxScheduler.RegisterEffect( "saber/fire" );//was "sparks/spark"
 
 		cgs.effects.forceHeal			= theFxScheduler.RegisterEffect( "force/heal" );
-		//cgs.effects.forceInvincibility	= theFxScheduler.RegisterEffect( "force/invin" );
 		cgs.effects.forceConfusion		= theFxScheduler.RegisterEffect( "force/confusion" );
 		cgs.effects.forceLightning		= theFxScheduler.RegisterEffect( "force/lightning" );
 		cgs.effects.forceLightningWide	= theFxScheduler.RegisterEffect( "force/lightningwide" );
-		//new Jedi Academy force power effects
-		cgs.effects.forceDrain		= theFxScheduler.RegisterEffect( "mp/drain" );
-		cgs.effects.forceDrainWide	= theFxScheduler.RegisterEffect( "mp/drainwide" );
-		//cgs.effects.forceDrained	= theFxScheduler.RegisterEffect( "mp/drainhit");
 
 		//saber sounds
-		//cgi_S_RegisterSound( "sound/weapons/saber/saberon.wav" );
-		//cgi_S_RegisterSound( "sound/weapons/saber/enemy_saber_on.wav" );
 		cgi_S_RegisterSound( "sound/weapons/saber/saberonquick.wav" );
-		//cgi_S_RegisterSound( "sound/weapons/saber/saberoff.wav" );
-		//cgi_S_RegisterSound( "sound/weapons/saber/enemy_saber_off.wav" );
 		cgi_S_RegisterSound( "sound/weapons/saber/saberspinoff.wav" );
 		cgi_S_RegisterSound( "sound/weapons/saber/saberoffquick.wav" );
 		for ( i = 1; i < 4; i++ )
@@ -298,12 +287,6 @@ void CG_RegisterWeapon( int weaponNum ) {
 		{
 			cgi_S_RegisterSound( va( "sound/weapons/saber/saberblock%d.wav", i ) );
 		}
-		/*
-		for ( i = 1; i < 6; i++ )
-		{
-			cgi_S_RegisterSound( va( "sound/weapons/saber/saberhum%d.wav", i ) );
-		}
-		*/
 		for ( i = 1; i < 10; i++ )
 		{
 			cgi_S_RegisterSound( va( "sound/weapons/saber/saberhup%d.wav", i ) );
@@ -323,17 +306,11 @@ void CG_RegisterWeapon( int weaponNum ) {
 		{
 			cgi_S_RegisterSound( va( "sound/weapons/saber/rainfizz%d.wav", i ) );
 		}
-		cgi_S_RegisterSound( "sound/movers/objects/saber_slam" );
 
 		//force sounds
 		cgi_S_RegisterSound( "sound/weapons/force/heal.mp3" );
 		cgi_S_RegisterSound( "sound/weapons/force/speed.mp3" );
 		cgi_S_RegisterSound( "sound/weapons/force/speedloop.mp3" );
-		for ( i = 1; i < 5; i++ )
-		{
-			cgi_S_RegisterSound( va( "sound/weapons/force/heal%d_m.mp3", i ) );
-			cgi_S_RegisterSound( va( "sound/weapons/force/heal%d_f.mp3", i ) );
-		}
 		cgi_S_RegisterSound( "sound/weapons/force/lightning.wav" );
 		cgi_S_RegisterSound( "sound/weapons/force/lightning2.wav" );
 		for ( i = 1; i < 4; i++ )
@@ -345,36 +322,9 @@ void CG_RegisterWeapon( int weaponNum ) {
 		cgi_S_RegisterSound( "sound/weapons/force/jump.wav" );
 		cgi_S_RegisterSound( "sound/weapons/force/jumpbuild.wav" );
 		cgi_S_RegisterSound( "sound/weapons/force/grip.mp3" );
-		//new Jedi Academy force sounds
-		cgi_S_RegisterSound( "sound/weapons/force/absorb.mp3" );
-		cgi_S_RegisterSound( "sound/weapons/force/absorbhit.mp3" );
-		cgi_S_RegisterSound( "sound/weapons/force/absorbloop.mp3" );
-		cgi_S_RegisterSound( "sound/weapons/force/protect.mp3" );
-		cgi_S_RegisterSound( "sound/weapons/force/protecthit.mp3" );
-		cgi_S_RegisterSound( "sound/weapons/force/protectloop.mp3" );
-		cgi_S_RegisterSound( "sound/weapons/force/rage.mp3" );
-		cgi_S_RegisterSound( "sound/weapons/force/ragehit.mp3" );
-		cgi_S_RegisterSound( "sound/weapons/force/rageloop.mp3" );
-		cgi_S_RegisterSound( "sound/weapons/force/see.mp3" );
-		cgi_S_RegisterSound( "sound/weapons/force/seeloop.mp3" );
-		cgi_S_RegisterSound( "sound/weapons/force/drain.mp3" );
-		cgi_S_RegisterSound( "sound/weapons/force/drained.mp3" );
-		//force graphics
-		cgs.media.playerShieldDamage = cgi_R_RegisterShader("gfx/misc/personalshield");
-		//cgs.media.forceSightBubble = cgi_R_RegisterShader("gfx/misc/sightbubble");
-		//cgs.media.forceShell = cgi_R_RegisterShader("powerups/forceshell");
-		cgs.media.forceShell = cgi_R_RegisterShader("gfx/misc/forceprotect");
-		cgs.media.sightShell = cgi_R_RegisterShader("powerups/sightshell");
-		cgi_R_RegisterShader( "gfx/2d/jsense" );
-		//force effects - FIXME: only if someone has these powers?
-		theFxScheduler.RegisterEffect( "force/rage2" );
-		//theFxScheduler.RegisterEffect( "force/heal_joint" );
-		theFxScheduler.RegisterEffect( "force/heal2" );
-		theFxScheduler.RegisterEffect( "force/drain_hand" );
 
 		//saber graphics
 		cgs.media.saberBlurShader			= cgi_R_RegisterShader("gfx/effects/sabers/saberBlur");
-		cgs.media.swordTrailShader			= cgi_R_RegisterShader("gfx/effects/sabers/swordTrail");
 		cgs.media.yellowDroppedSaberShader	= cgi_R_RegisterShader("gfx/effects/yellow_glow");
 		cgi_R_RegisterShader( "gfx/effects/saberDamageGlow" );
 		cgi_R_RegisterShader( "gfx/effects/solidWhite_cull" );
@@ -395,21 +345,7 @@ void CG_RegisterWeapon( int weaponNum ) {
 
 		cgs.media.forceCoronaShader			= cgi_R_RegisterShaderNoMip( "gfx/hud/force_swirl" );
 
-		//new Jedi Academy force graphics
-		cgs.media.drainShader				= cgi_R_RegisterShader( "gfx/misc/redLine" );
-
-		//for grip slamming into walls
-		theFxScheduler.RegisterEffect( "env/impact_dustonly" );
-		cgi_S_RegisterSound( "sound/weapons/melee/punch1.mp3" );
-		cgi_S_RegisterSound( "sound/weapons/melee/punch2.mp3" );
-		cgi_S_RegisterSound( "sound/weapons/melee/punch3.mp3" );
-		cgi_S_RegisterSound( "sound/weapons/melee/punch4.mp3" );
-
-		//For kicks with saber staff...
-		theFxScheduler.RegisterEffect( "melee/kick_impact" );
-
-		//Kothos beam
-		cgi_R_RegisterShader( "gfx/misc/dr1" );
+		CG_RegisterGameSaberExtras();
 		break;
 
 	case WP_BRYAR_PISTOL:
@@ -467,7 +403,7 @@ void CG_RegisterWeapon( int weaponNum ) {
 
 	case WP_BOWCASTER:
 		cgs.effects.bowcasterShotEffect		= theFxScheduler.RegisterEffect( "bowcaster/shot" );
-		cgs.effects.bowcasterBounceEffect	= theFxScheduler.RegisterEffect( "bowcaster/bounce_wall" );
+		cgs.effects.bowcasterBounceEffect	= theFxScheduler.RegisterEffect( DF3_BOWCASTER_BOUNCE_FX );
 		cgs.effects.bowcasterImpactEffect	= theFxScheduler.RegisterEffect( "bowcaster/explosion" );
 		theFxScheduler.RegisterEffect( "bowcaster/deflect" );
 		break;
@@ -577,11 +513,7 @@ void CG_RegisterWeapon( int weaponNum ) {
 		theFxScheduler.RegisterEffect( "emplaced/shot" );
 		theFxScheduler.RegisterEffect( "emplaced/shotnpc" );
 		theFxScheduler.RegisterEffect( "emplaced/wall_impact" );
-		//E-Web, too, can't tell here which one you wanted, so...
-		theFxScheduler.RegisterEffect( "eweb/shot" );
-		theFxScheduler.RegisterEffect( "eweb/shotnpc" );
-		theFxScheduler.RegisterEffect( "eweb/wall_impact" );
-		theFxScheduler.RegisterEffect( "eweb/flesh_impact" );
+		CG_RegisterGameEmplacedExtras();
 
 		cgi_R_RegisterShader( "models/map_objects/imp_mine/turret_chair_dmg" );
 		cgi_R_RegisterShader( "models/map_objects/imp_mine/turret_chair_on" );
@@ -592,9 +524,7 @@ void CG_RegisterWeapon( int weaponNum ) {
 
 	case WP_MELEE:
 	case WP_TUSKEN_STAFF:
-		//TEMP
-		theFxScheduler.RegisterEffect( "melee/punch_impact" );
-		theFxScheduler.RegisterEffect( "melee/kick_impact" );
+		CG_RegisterGameMeleeExtras();
 		cgi_S_RegisterSound( "sound/weapons/melee/punch1.mp3" );
 		cgi_S_RegisterSound( "sound/weapons/melee/punch2.mp3" );
 		cgi_S_RegisterSound( "sound/weapons/melee/punch3.mp3" );
@@ -744,11 +674,7 @@ void CG_RegisterItemVisuals( int itemNum ) {
 			break;
 
 		case INV_BACTA_CANISTER:
-			for ( int i = 1; i < 5; i++ )
-			{
-				cgi_S_RegisterSound( va( "sound/weapons/force/heal%d_m.mp3", i ) );
-				cgi_S_RegisterSound( va( "sound/weapons/force/heal%d_f.mp3", i ) );
-			}
+			CG_RegisterGameHealSounds();
 			break;
 		}
 	}
@@ -1080,23 +1006,39 @@ void CG_AddViewWeapon( playerState_t *ps )
 		return;
 	}
 
-	// drop gun lower at higher fov
+	// don't draw if testing a gun model
+	if ( cg.testGun )
+	{
+		return;
+	}
+
+	// drop gun lower at higher fov (JO smooth formula from FOV > 80 with
+	// cg_fovViewmodel offset and clamped viewmodel FOV)
 	float actualFOV;
-	if ( (cg.snap->ps.forcePowersActive&(1<<FP_SPEED)) && player->client->ps.forcePowerDuration[FP_SPEED] )//cg.renderingThirdPerson &&
+	if ( (cg.snap->ps.forcePowersActive&(1<<FP_SPEED)) && player->client->ps.forcePowerDuration[FP_SPEED] )
 	{
 		actualFOV = CG_ForceSpeedFOV();
+		if ( cg_fovViewmodel.integer )
+		{
+			actualFOV += (cg_fovViewmodel.value - cg_fov.value);
+		}
 	}
 	else
 	{
 		if ( cg.overrides.active & CG_OVERRIDE_FOV )
 			actualFOV = cg.overrides.fov;
-		else {
+		else
 			actualFOV = cg_fovViewmodel.integer ? cg_fovViewmodel.value : cg_fov.value;
-		}
 	}
 
-	if ( cg_fovViewmodelAdjust.integer && actualFOV > 90 )
-		fovOffset = -0.1 * ( actualFOV - 80 );
+	float cgFov = actualFOV;
+	if ( cgFov < 1.0f )
+		cgFov = 1.0f;
+	else if ( cgFov > 130.0f )
+		cgFov = 130.0f;
+
+	if ( cg_fovViewmodelAdjust.integer && actualFOV > 80 )
+		fovOffset = -0.1f * ( actualFOV - 80 );
 	else
 		fovOffset = 0;
 
@@ -1124,6 +1066,11 @@ void CG_AddViewWeapon( playerState_t *ps )
 			weapon->firingSound );
 	}
 
+	if ( ps->weapon == WP_NONE )
+	{
+		return;
+	}
+
 	// set up gun position
 	CG_CalculateWeaponPosition( hand.origin, angles );
 
@@ -1140,16 +1087,13 @@ void CG_AddViewWeapon( playerState_t *ps )
 	VectorMA( hand.origin, cg_gun_x.value+extraOffset[0], cg.refdef.viewaxis[0], hand.origin );
 	VectorMA( hand.origin, (cg_gun_y.value+leanOffset+extraOffset[1]), cg.refdef.viewaxis[1], hand.origin );
 	VectorMA( hand.origin, (cg_gun_z.value+fovOffset+extraOffset[2]), cg.refdef.viewaxis[2], hand.origin );
-	//VectorMA( hand.origin, 0, cg.refdef.viewaxis[0], hand.origin );
-	//VectorMA( hand.origin, (0+leanOffset), cg.refdef.viewaxis[1], hand.origin );
-	//VectorMA( hand.origin, (0+fovOffset), cg.refdef.viewaxis[2], hand.origin );
 
 	AnglesToAxis( angles, hand.axis );
 
 
 	if ( cg_fovViewmodel.integer ) {
 		float fracDistFOV = tanf( cg.refdef.fov_x * ( M_PI/180 ) * 0.5f );
-		float fracWeapFOV = (1.0f / fracDistFOV) * tanf( actualFOV * (M_PI / 180) * 0.5f );
+		float fracWeapFOV = (1.0f / fracDistFOV) * tanf( cgFov * (M_PI / 180) * 0.5f );
 		VectorScale( hand.axis[0], fracWeapFOV, hand.axis[0] );
 	}
 
@@ -1435,19 +1379,7 @@ int CG_WeaponCheck( int weaponIndex )
 
 const char *weaponDesc[13] =
 {
-"SABER_DESC",
-"NEW_BLASTER_PISTOL_DESC",
-"BLASTER_RIFLE_DESC",
-"DISRUPTOR_RIFLE_DESC",
-"BOWCASTER_DESC",
-"HEAVYREPEATER_DESC",
-"DEMP2_DESC",
-"FLECHETTE_DESC",
-"MERR_SONN_DESC",
-"THERMAL_DETONATOR_DESC",
-"TRIP_MINE_DESC",
-"DET_PACK_DESC",
-"CONCUSSION_DESC",
+	DF3_WEAPON_DESC_INIT
 };
 
 /*
@@ -1601,6 +1533,45 @@ extern qboolean Q3_TaskIDPending( gentity_t *ent, taskID_t taskType );
 		}
 	}
 }
+// Step weapon wheel in player order: Concussion sits between Flechette and
+// Rocket Launcher (JA), and Stun Baton / Melee remain reachable after Det Pack
+// so Outcast's starting stun baton is never skipped by weapnext.
+static int CG_StepWeaponNext( int cur, int firstWeapon )
+{
+	if ( cur == WP_FLECHETTE )
+		return WP_CONCUSSION;
+	if ( cur == WP_CONCUSSION )
+		return WP_ROCKET_LAUNCHER;
+	if ( cur == WP_DET_PACK )
+		return WP_MELEE;
+	if ( cur == WP_MELEE )
+		return WP_STUN_BATON;
+	if ( cur == WP_STUN_BATON )
+		return firstWeapon;
+	int next = cur + 1;
+	if ( next < firstWeapon || next > WP_STUN_BATON )
+		return firstWeapon;
+	return next;
+}
+
+static int CG_StepWeaponPrev( int cur, int firstWeapon )
+{
+	if ( cur == WP_ROCKET_LAUNCHER )
+		return WP_CONCUSSION;
+	if ( cur == WP_CONCUSSION )
+		return WP_FLECHETTE;
+	if ( cur == WP_STUN_BATON )
+		return WP_MELEE;
+	if ( cur == WP_MELEE )
+		return WP_DET_PACK;
+	if ( cur <= firstWeapon )
+		return WP_STUN_BATON;
+	int prev = cur - 1;
+	if ( prev < firstWeapon || prev > WP_STUN_BATON )
+		return WP_STUN_BATON;
+	return prev;
+}
+
 /*
 ===============
 CG_NextWeapon_f
@@ -1656,34 +1627,12 @@ void CG_NextWeapon_f( void ) {
 		firstWeapon = 0;	// include WP_NONE here
 	}
 
-	for ( i = 0 ; i <= MAX_PLAYER_WEAPONS ; i++ )
+	for ( i = 0 ; i <= WP_STUN_BATON ; i++ )
 	{
-
-		//*SIGH*... Hack to put concussion rifle before rocketlauncher
-		if ( cg.weaponSelect == WP_FLECHETTE )
-		{
-			cg.weaponSelect = WP_CONCUSSION;
-		}
-		else if ( cg.weaponSelect == WP_CONCUSSION )
-		{
-			cg.weaponSelect = WP_ROCKET_LAUNCHER;
-		}
-		else if ( cg.weaponSelect == WP_DET_PACK )
-		{
-			cg.weaponSelect = firstWeapon;
-		}
-		else
-		{
-			cg.weaponSelect++;
-		}
-
-		if ( cg.weaponSelect < firstWeapon || cg.weaponSelect > MAX_PLAYER_WEAPONS) {
-			cg.weaponSelect = firstWeapon;
-		}
+		cg.weaponSelect = CG_StepWeaponNext( cg.weaponSelect, firstWeapon );
 
 		if ( CG_WeaponSelectable( cg.weaponSelect, original, qfalse ) )
 		{
-//			cg.weaponSelectTime = cg.time;
 			SetWeaponSelectTime();
 			return;
 		}
@@ -1704,38 +1653,12 @@ void CG_DPNextWeapon_f( void ) {
 	if ( !cg.snap ) {
 		return;
 	}
-	/*
-	if ( cg.snap->ps.pm_flags & PMF_FOLLOW ) {
-		return;
-	}
-	*/
 
 	original = cg.DataPadWeaponSelect;
 
-	for ( i = 0 ; i <= MAX_PLAYER_WEAPONS ; i++ )
+	for ( i = 0 ; i <= WP_STUN_BATON ; i++ )
 	{
-
-		//*SIGH*... Hack to put concussion rifle before rocketlauncher
-		if ( cg.DataPadWeaponSelect == WP_FLECHETTE )
-		{
-			cg.DataPadWeaponSelect = WP_CONCUSSION;
-		}
-		else if ( cg.DataPadWeaponSelect == WP_CONCUSSION )
-		{
-			cg.DataPadWeaponSelect = WP_ROCKET_LAUNCHER;
-		}
-		else if ( cg.DataPadWeaponSelect == WP_DET_PACK )
-		{
-			cg.DataPadWeaponSelect = FIRST_WEAPON;
-		}
-		else
-		{
-			cg.DataPadWeaponSelect++;
-		}
-
-		if ( cg.DataPadWeaponSelect < FIRST_WEAPON || cg.DataPadWeaponSelect > MAX_PLAYER_WEAPONS) {
-			cg.DataPadWeaponSelect = FIRST_WEAPON;
-		}
+		cg.DataPadWeaponSelect = CG_StepWeaponNext( cg.DataPadWeaponSelect, FIRST_WEAPON );
 
 		if ( CG_WeaponSelectable( cg.DataPadWeaponSelect, original, qtrue ) )
 		{
@@ -1761,40 +1684,11 @@ void CG_DPPrevWeapon_f( void )
 		return;
 	}
 
-	/*
-	if ( cg.snap->ps.pm_flags & PMF_FOLLOW )
-	{
-		return;
-	}
-	*/
-
 	original = cg.DataPadWeaponSelect;
 
-	for ( i = 0 ; i <= MAX_PLAYER_WEAPONS ; i++ )
+	for ( i = 0 ; i <= WP_STUN_BATON ; i++ )
 	{
-
-		//*SIGH*... Hack to put concussion rifle before rocketlauncher
-		if ( cg.DataPadWeaponSelect == WP_ROCKET_LAUNCHER )
-		{
-			cg.DataPadWeaponSelect = WP_CONCUSSION;
-		}
-		else if ( cg.DataPadWeaponSelect == WP_CONCUSSION )
-		{
-			cg.DataPadWeaponSelect = WP_FLECHETTE;
-		}
-		else if ( cg.DataPadWeaponSelect == WP_MELEE )
-		{
-			cg.DataPadWeaponSelect = WP_DET_PACK;
-		}
-		else
-		{
-			cg.DataPadWeaponSelect--;
-		}
-
-		if ( cg.DataPadWeaponSelect < FIRST_WEAPON || cg.DataPadWeaponSelect > MAX_PLAYER_WEAPONS)
-		{
-			cg.DataPadWeaponSelect = MAX_PLAYER_WEAPONS;
-		}
+		cg.DataPadWeaponSelect = CG_StepWeaponPrev( cg.DataPadWeaponSelect, FIRST_WEAPON );
 
 		if ( CG_WeaponSelectable( cg.DataPadWeaponSelect, original, qtrue ) )
 		{
@@ -1817,11 +1711,6 @@ void CG_PrevWeapon_f( void ) {
 	if ( !cg.snap ) {
 		return;
 	}
-	/*
-	if ( cg.snap->ps.pm_flags & PMF_FOLLOW ) {
-		return;
-	}
-	*/
 
 	if( g_entities[0].flags & FL_LOCK_PLAYER_WEAPONS )
 	{
@@ -1860,35 +1749,13 @@ void CG_PrevWeapon_f( void ) {
 		firstWeapon = 0;	// include WP_NONE here
 	}
 
-	for ( i = 0 ; i <= MAX_PLAYER_WEAPONS ; i++ ) {
-
-		//*SIGH*... Hack to put concussion rifle before rocketlauncher
-		if ( cg.weaponSelect == WP_ROCKET_LAUNCHER )
-		{
-			cg.weaponSelect = WP_CONCUSSION;
-		}
-		else if ( cg.weaponSelect == WP_CONCUSSION )
-		{
-			cg.weaponSelect = WP_FLECHETTE;
-		}
-		else if ( cg.weaponSelect == WP_MELEE )
-		{
-			cg.weaponSelect = WP_DET_PACK;
-		}
-		else
-		{
-			cg.weaponSelect--;
-		}
-
-
-		if ( cg.weaponSelect < firstWeapon || cg.weaponSelect > MAX_PLAYER_WEAPONS) {
-			cg.weaponSelect = MAX_PLAYER_WEAPONS;
-		}
+	for ( i = 0 ; i <= WP_STUN_BATON ; i++ )
+	{
+		cg.weaponSelect = CG_StepWeaponPrev( cg.weaponSelect, firstWeapon );
 
 		if ( CG_WeaponSelectable( cg.weaponSelect, original, qfalse ) )
 		{
 			SetWeaponSelectTime();
-//			cg.weaponSelectTime = cg.time;
 			return;
 		}
 	}

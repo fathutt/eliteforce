@@ -10,15 +10,33 @@ Foundation.
 ===========================================================================
 */
 
-// Per-game cgame data tables and small asset-path helpers for Jedi Outcast
-// (ARC-03). Academy carries a file of the same name beside it, so the shared
-// sources under src/game/common/cgame/ stay free of #ifdefs.
+// Per-game cgame data tables and small helpers for Jedi Outcast (ARC-03).
+// Academy carries a file of the same name beside it, so the shared sources
+// under src/game/common/cgame/ stay free of #ifdefs.
 
 #pragma once
 
 #include "core/q_shared.h"
 
-#define DF3_FIRST_MAP	"kejim_post"
+#define DF3_FIRST_MAP			"kejim_post"
+#define DF3_CREDITS_END_CMD		"set nextmap disconnect ; cinematic outcast\n"
+#define DF3_BOWCASTER_BOUNCE_FX	"bowcaster/bounce"
+#define DF3_SABER_SPARK_FX		"spark"
+
+#define DF3_WEAPON_DESC_INIT \
+	"SABER_DESC", \
+	"BLASTER_PISTOL_DESC", \
+	"BLASTER_RIFLE_DESC", \
+	"DISRUPTOR_RIFLE_DESC", \
+	"BOWCASTER_DESC", \
+	"HEAVYREPEATER_DESC", \
+	"DEMP2_DESC", \
+	"FLECHETTE_DESC", \
+	"MERR_SONN_DESC", \
+	"THERMAL_DETONATOR_DESC", \
+	"TRIP_MINE_DESC", \
+	"DET_PACK_DESC", \
+	"STUN_BATON_DESC"
 
 static const stripFallback_t DF3_STRIP_FALLBACKS[] =
 {
@@ -49,6 +67,11 @@ static inline const char *CG_LevelshotMapName( const char *mapname )
 		return "kejim_post";
 	}
 	return mapname;
+}
+
+static inline qboolean CG_ShouldNudgeOpaqueWater( void )
+{
+	return qtrue;
 }
 
 // Outcast's bolted effects are authored with matrix column 0 in axis[0] and
