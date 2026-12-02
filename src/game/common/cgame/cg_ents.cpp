@@ -599,7 +599,7 @@ const weaponData_t  *wData = NULL;
 					{
 						cgi_S_AddLoopingSound( cent->currentState.number,
 							cent->lerpOrigin, vec3_origin,
-							cgs.sound_precache[g_entities[cent->currentState.clientNum].client->ps.saber[0].soundLoop] );
+							cgs.sound_precache[g_entities[cent->currentState.otherEntityNum].client->ps.saber[0].soundLoop] );
 					}
 					else
 					{
@@ -2087,8 +2087,17 @@ void CG_Limb ( centity_t *cent )
 		}
 		else
 		{
+extern cvar_t	*g_dismemberment;
 extern cvar_t	*g_saberRealisticCombat;
 			//3) turn off w/descendants that surf in original model
+			if ( cent->gent->target && cent->gent->target[0] )//stubTagName (Outcast dismemberment smoke)
+			{//add smoke to cap surf, spawn effect
+				int newBolt = gi.G2API_AddBolt( &owner->ghoul2[owner->playerModel], cent->gent->target );
+				if ( newBolt != -1 )
+				{
+					CG_PlayEffectBolted( "blaster/smoke_bolton", owner->playerModel, newBolt, owner->s.number, owner->currentOrigin );
+				}
+			}
 			if ( cent->gent->target2 )//limbName
 			{//turn the limb off
 				//NOTE: MUST use G2SURFACEFLAG_NODESCENDANTS
@@ -2107,7 +2116,8 @@ extern cvar_t	*g_saberRealisticCombat;
 				}
 			}
 			if ( owner->client->NPC_class == CLASS_PROTOCOL
-				|| debug_subdivision->integer
+				|| (debug_subdivision && debug_subdivision->integer)
+				|| (g_dismemberment && g_dismemberment->integer >= 11381138)
 				|| g_saberRealisticCombat->integer )
 			{
 				//wait 100ms before allowing owner to be dismembered again

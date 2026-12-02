@@ -115,13 +115,12 @@ source_group("game" FILES ${JOGameGameFiles})
 set(JOGameFiles ${JOGameFiles} ${JOGameGameFiles})
 
 set(JOGameCGameFiles
-	"${JODir}/cgame/FxSystem.cpp"
-	"${JODir}/cgame/cg_ents.cpp"
-	"${JODir}/cgame/cg_main.cpp"
+	"${JODir}/cgame/cg_commands.h"
 	"${JODir}/cgame/cg_datapad_game.h"
 	"${JODir}/cgame/cg_game_assets.h"
 	"${JODir}/cgame/cg_game_tables.h"
-	"${JODir}/cgame/cg_players.cpp"
+	"${JODir}/cgame/cg_main_tables.h"
+	"${JODir}/cgame/cg_nav_debug.h"
 	"${JODir}/cgame/strip_objectives.h"
 	)
 source_group("cgame" FILES ${JOGameCGameFiles})

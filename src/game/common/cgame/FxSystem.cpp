@@ -210,16 +210,6 @@ int SFxHelper::GetOriginAxisFromBolt(const centity_t &cent, int modelNum, int bo
 	origin[1] = boltMatrix.matrix[1][3];
 	origin[2] = boltMatrix.matrix[2][3];
 
-	axis[1][0] = boltMatrix.matrix[0][0];
-	axis[1][1] = boltMatrix.matrix[1][0];
-	axis[1][2] = boltMatrix.matrix[2][0];
-
-	axis[0][0] = boltMatrix.matrix[0][1];
-	axis[0][1] = boltMatrix.matrix[1][1];
-	axis[0][2] = boltMatrix.matrix[2][1];
-
-	axis[2][0] = boltMatrix.matrix[0][2];
-	axis[2][1] = boltMatrix.matrix[1][2];
-	axis[2][2] = boltMatrix.matrix[2][2];
+	CG_BoltAxisFromMatrix( boltMatrix, axis );
 	return doesBoltExist;
 }

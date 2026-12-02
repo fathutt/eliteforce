@@ -18,10 +18,15 @@ Foundation.
 
 #include "core/q_shared.h"
 
-#define DF3_FIRST_MAP			"kejim_post"
-#define DF3_CREDITS_END_CMD		"set nextmap disconnect ; cinematic outcast\n"
-#define DF3_BOWCASTER_BOUNCE_FX	"bowcaster/bounce"
-#define DF3_SABER_SPARK_FX		"spark"
+#define DF3_FIRST_MAP				"kejim_post"
+#define DF3_CREDITS_END_CMD			"set nextmap disconnect ; cinematic outcast\n"
+#define DF3_BOWCASTER_BOUNCE_FX		"bowcaster/bounce"
+#define DF3_SABER_SPARK_FX			"spark"
+#define DF3_SELECT_SOUND2			"sound/interface/button1.wav"
+
+// Per-game cvar table entries (Outcast starts in first person on Kejim).
+#define DF3_GAME_CVAR_TABLE_ENTRIES \
+	{ &cg_thirdPerson, "cg_thirdPerson", "0", CVAR_SAVEGAME },
 
 #define DF3_WEAPON_DESC_INIT \
 	"SABER_DESC", \
@@ -72,6 +77,30 @@ static inline const char *CG_LevelshotMapName( const char *mapname )
 static inline qboolean CG_ShouldNudgeOpaqueWater( void )
 {
 	return qtrue;
+}
+
+// Until jo/game/bg_pmove.cpp is unified (ARC-03f), Outcast plays 1st-person
+// footsteps via EV_FOOTSTEP and suppresses keyframed animsounds in 1st person.
+static inline qboolean CG_PlayFirstPersonAnimEvents( void )
+{
+	return qfalse;
+}
+
+extern void CG_ClearAnimSndCache( void );
+static inline void CG_ClearGameAnimCache( void )
+{
+	CG_ClearAnimSndCache();
+}
+
+// Until jo/game/{bg_pmove,bg_panimate,wp_saber}.cpp are unified (ARC-03d/f),
+// Outcast writes blade 0 trail state into client->saberTrail.
+static inline saberTrail_t *CG_GetBladeTrail( gclient_t *client, int saberNum, int bladeNum )
+{
+	if ( saberNum == 0 && bladeNum == 0 )
+	{
+		return &client->saberTrail;
+	}
+	return &client->ps.saber[saberNum].blade[bladeNum].trail;
 }
 
 // Outcast's bolted effects are authored with matrix column 0 in axis[0] and

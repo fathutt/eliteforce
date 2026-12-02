@@ -133,13 +133,12 @@ source_group("game" FILES ${JAGameGameFiles})
 set(JAGameFiles ${JAGameFiles} ${JAGameGameFiles})
 
 set(JAGameCGameFiles
-	"${JADir}/cgame/cg_ents.cpp"
-	"${JADir}/cgame/cg_main.cpp"
-	"${JADir}/cgame/cg_players.cpp"
-	"${JADir}/cgame/FxSystem.cpp"
+	"${JADir}/cgame/cg_commands.h"
 	"${JADir}/cgame/cg_datapad_game.h"
 	"${JADir}/cgame/cg_game_assets.h"
 	"${JADir}/cgame/cg_game_tables.h"
+	"${JADir}/cgame/cg_main_tables.h"
+	"${JADir}/cgame/cg_nav_debug.h"
 	)
 source_group("cgame" FILES ${JAGameCGameFiles})
 set(JAGameFiles ${JAGameFiles} ${JAGameCGameFiles})

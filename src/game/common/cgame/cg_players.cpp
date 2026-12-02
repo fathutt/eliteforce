@@ -27,7 +27,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "cgame/cg_media.h"
 #include "cgame/FxScheduler.h"
 #include "render/ghoul2/ghoul2_shared.h"
-#include "../game/anims.h"
+#include "game/anims.h"
 #include "game/wp_saber.h"
 #include "game/g_vehicles.h"
 #include "core/rufl/hstring.h"
@@ -639,6 +639,12 @@ void CG_NewClientinfo( int clientNum )
 
 	// sounds
 	v = Info_ValueForKey( configstring, "snd" );
+	if ( !v || !v[0] )
+	{// Outcast CS_PLAYERS omits "snd"; derive Kyle/Kyla from cvar "sex" until g_client.cpp is unified
+		char sex[16];
+		gi.Cvar_VariableStringBuffer( "sex", sex, sizeof( sex ) );
+		v = ( sex[0] == 'f' || sex[0] == 'F' ) ? "kyla" : "kyle";
+	}
 
 	ci->customBasicSoundDir = G_NewString( v );
 
@@ -768,12 +774,7 @@ resets all the eventcache so that a vid restart will recache them
 */
 void CG_ClearAnimEvtCache( void )
 {
-	int i;
-	for (i=0; i < level.numKnownAnimFileSets; i++)
-	{
-		// TODO: Make this work again?
-	//	level.knownAnimFileSets[i].eventsParsed = qfalse;
-	}
+	CG_ClearGameAnimCache();
 }
 
 /*
@@ -790,7 +791,7 @@ static void CG_SetLerpFrameAnimation( clientInfo_t *ci, lerpFrame_t *lf, int new
 #ifdef FINAL_BUILD
 		newAnimation = 0;
 #else
-		CG_Error( "Bad animation number: %i for ", newAnimation, ci->name );
+		CG_Error( "Bad animation number: %i for %s", newAnimation, ci->name );
 #endif
 	}
 
@@ -1243,6 +1244,11 @@ static void CG_PlayerAnimEvents( int animFileIndex, qboolean torso, int oldFrame
 	animevent_t *animEvents = NULL;
 	int		glaIndex = -1;
 
+	if ( !CG_PlayFirstPersonAnimEvents() && entNum == 0 && !cg.renderingThirdPerson )
+	{
+		return;
+	}
+
 	if ( g_entities[entNum].ghoul2.size() )
 	{
 		glaIndex = gi.G2API_GetAnimIndex(&(g_entities[entNum].ghoul2[0]));
@@ -1305,11 +1311,12 @@ static void CG_PlayerAnimEvents( int animFileIndex, qboolean torso, int oldFrame
 			break;
 		}
 
-		if (glaIndex != -1 && animEvents[i].glaIndex!=glaIndex)
+		if (glaIndex != -1 && animEvents[i].glaIndex != (unsigned short)-1 && animEvents[i].glaIndex!=glaIndex)
 		{
 			continue;
 		}
 
+		doEvent = qfalse;
 		match = qfalse;
 		if (animEvents[i].modelOnly==0 || animEvents[i].modelOnly==myModel.handle())
 		{
@@ -4724,11 +4731,17 @@ void CG_AddRefEntityWithPowerups( refEntity_t *ent, int powerups, centity_t *cen
 //		cgi_S_AddLoopingSound( 0, cent->lerpOrigin, vec3_origin, cgs.media.overchargeLoopSound );
 //	}
 
-	//get the dude's color choice in
-	ent->shaderRGBA[0] = gent->client->renderInfo.customRGBA[0];
-	ent->shaderRGBA[1] = gent->client->renderInfo.customRGBA[1];
-	ent->shaderRGBA[2] = gent->client->renderInfo.customRGBA[2];
-	ent->shaderRGBA[3] = gent->client->renderInfo.customRGBA[3];
+	//get the dude's color choice in (guard zero-initialized customRGBA from Outcast spawns)
+	if ( gent->client->renderInfo.customRGBA[0] ||
+		 gent->client->renderInfo.customRGBA[1] ||
+		 gent->client->renderInfo.customRGBA[2] ||
+		 gent->client->renderInfo.customRGBA[3] )
+	{
+		ent->shaderRGBA[0] = gent->client->renderInfo.customRGBA[0];
+		ent->shaderRGBA[1] = gent->client->renderInfo.customRGBA[1];
+		ent->shaderRGBA[2] = gent->client->renderInfo.customRGBA[2];
+		ent->shaderRGBA[3] = gent->client->renderInfo.customRGBA[3];
+	}
 
 	// If certain states are active, we don't want to add in the regular body
 	if ( !gent->client->ps.powerups[PW_CLOAKED] &&
@@ -4994,7 +5007,7 @@ void CG_AddRefEntityWithPowerups( refEntity_t *ent, int powerups, centity_t *cen
 	//------------------------------------------------------
 	if ( powerups & ( 1 << PW_GALAK_SHIELD ))
 	{
-/*		refEntity_t tent;
+		refEntity_t tent;
 
 		memset( &tent, 0, sizeof( refEntity_t ));
 
@@ -5019,9 +5032,9 @@ void CG_AddRefEntityWithPowerups( refEntity_t *ent, int powerups, centity_t *cen
 		gi.G2API_GiveMeVectorFromMatrix( boltMatrix, ORIGIN, tent.origin );// pass in the emitter origin here
 
 		tent.endTime = gent->fx_time + 1000;			// if you want the shell to build around the guy, pass in a time that is 1000ms after the start of the turn-on-effect
-		tent.customShader = cgi_R_RegisterShader( "gfx/effects/irid_shield" );
+		tent.customShader = cgs.media.shieldShader ? cgs.media.shieldShader : cgi_R_RegisterShader( "gfx/effects/irid_shield" );
 
-		cgi_R_AddRefEntityToScene( &tent );*/
+		cgi_R_AddRefEntityToScene( &tent );
 	}
 
 	// Invincibility -- effect needs work
@@ -6866,7 +6879,7 @@ Ghoul2 Insert End
 								&& Q_irand( 1, client->ps.saber[saberNum].numBlades ) == 1 )
 							{
 								//was "sparks/spark"
-								theFxScheduler.PlayEffect( "sparks/spark_nosnd", trace.endpos, trace.plane.normal );
+								theFxScheduler.PlayEffect( DF3_SABER_SPARK_FX, trace.endpos, trace.plane.normal );
 							}
 						}
 						// All I need is a bool to mark whether I have a previous point to work with.
@@ -6965,7 +6978,7 @@ Ghoul2 Insert End
 	if ( (!WP_SaberBladeUseSecondBladeStyle( &client->ps.saber[saberNum], bladeNum ) && client->ps.saber[saberNum].trailStyle < 2 )
 		 || ( WP_SaberBladeUseSecondBladeStyle( &client->ps.saber[saberNum], bladeNum ) && client->ps.saber[saberNum].trailStyle2 < 2 ) )
 	{//okay to draw the trail
-		saberTrail_t	*saberTrail = &client->ps.saber[saberNum].blade[bladeNum].trail;
+		saberTrail_t	*saberTrail = CG_GetBladeTrail( client, saberNum, bladeNum );
 
 #define SABER_TRAIL_TIME	40.0f
 
@@ -7207,8 +7220,6 @@ CG_Player
 extern qboolean G_GetRootSurfNameWithVariant( gentity_t *ent, const char *rootSurfName, char *returnSurfName, int returnSize );
 extern qboolean G_ControlledByPlayer( gentity_t *self );
 extern qboolean G_RagDoll(gentity_t *ent, vec3_t forcedAngles);
-static int s_probeSaid[MAX_GENTITIES];
-static int s_probeSaid2[MAX_GENTITIES];
 int	cg_saberOnSoundTime[MAX_GENTITIES] = {0};
 
 void CG_Player( centity_t *cent ) {
@@ -7269,21 +7280,6 @@ void CG_Player( centity_t *cent ) {
 	}
 
 	ci = &cent->gent->client->clientInfo;
-
-	// TEMPORARY probe for FIX-26.
-	if ( in_camera ) {
-		int (&said)[MAX_GENTITIES] = s_probeSaid;
-		const int n = cent->currentState.number;
-		if ( n >= 0 && n < MAX_GENTITIES && said[n] != cg.time / 4000 ) {
-			said[n] = cg.time / 4000;
-			CG_Printf( "actor %i \"%s\" at %.0f %.0f %.0f g2 %i valid %i model \"%s\" skin %i\n",
-				n, cent->gent->NPC_type ? cent->gent->NPC_type : "player",
-				cent->lerpOrigin[0], cent->lerpOrigin[1], cent->lerpOrigin[2],
-				(int)cent->gent->ghoul2.size(), (int)ci->infoValid,
-				cent->gent->client->renderInfo.modelName,
-				(int)cent->gent->ghoul2.size() ? (int)cent->gent->ghoul2[0].mCustomSkin : -1 );
-		}
-	}
 
 	if ( !ci->infoValid )
 	{
@@ -7658,19 +7654,6 @@ extern vmCvar_t	cg_thirdPersonAlpha;
 			}
 		}
 		CG_AddRefEntityWithPowerups( &ent, cent->currentState.powerups, cent );
-
-		// TEMPORARY probe for FIX-26.
-		if ( in_camera ) {
-			int (&said2)[MAX_GENTITIES] = s_probeSaid2;
-			const int n2 = cent->currentState.number;
-			if ( n2 >= 0 && n2 < MAX_GENTITIES && said2[n2] != cg.time / 4000 ) {
-				said2[n2] = cg.time / 4000;
-				CG_Printf( "added %i hModel %i skin %i rfx %x g2 %i origin %.0f %.0f %.0f\n",
-					n2, (int)ent.hModel, (int)ent.customSkin, ent.renderfx,
-					(int)cent->gent->ghoul2.size(),
-					ent.origin[0], ent.origin[1], ent.origin[2] );
-			}
-		}
 
 		VectorCopy( tempAngles, cent->renderAngles );
 
@@ -8087,7 +8070,7 @@ extern vmCvar_t	cg_thirdPersonAlpha;
 					&& cent->gent->NPC->rank >= RANK_LT_COMM//commando
 					*/
 					&& cent->gent->s.weapon == WP_BLASTER_PISTOL//using blaster pistol
-					&& cent->gent->weaponModel[1] )//one in each hand
+					&& cent->gent->weaponModel[1] > 0 )//one in each hand
 				{
 					qboolean getBoth = qfalse;
 					int	oldOne = 0;
@@ -8141,25 +8124,14 @@ extern vmCvar_t	cg_thirdPersonAlpha;
 			}
 
 			// Draw Vehicle Muzzle Flashs.
-			if ( cent->gent && cent->gent->client && cent->gent->client->NPC_class == CLASS_VEHICLE )
+			if ( cent->gent && cent->gent->client && cent->gent->client->NPC_class == CLASS_VEHICLE && cent->gent->m_pVehicle )
 			{
 				for ( int i = 0; i < MAX_VEHICLE_MUZZLES; i++ )
 				{
-					/*if ( cent->gent->m_pVehicle->m_pVehicleInfo->weap1ID == cent->gent->m_pVehicle->m_pVehicleInfo->weapMuzzle[i] )
-					{
-						iDelay = cent->gent->m_pVehicle->m_pVehicleInfo->weap1Delay;
-					}
-					else if ( cent->gent->m_pVehicle->m_pVehicleInfo->weap2ID == cent->gent->m_pVehicle->m_pVehicleInfo->weapMuzzle[i] )
-					{
-						iDelay = cent->gent->m_pVehicle->m_pVehicleInfo->weap2Delay;
-					}
-
-					if ( cent->gent->m_pVehicle->m_Muzzles[i].m_iMuzzleWait - cg.time > ( iDelay - 500 ) )*/
-
 					if ( cent->gent->m_pVehicle->m_Muzzles[i].m_bFired )
 					{
 						const char *effect = &weaponData[ cent->gent->m_pVehicle->m_pVehicleInfo->weapMuzzle[i] ].mMuzzleEffect[0];
-						if ( effect )
+						if ( effect[0] )
 						{
 							theFxScheduler.PlayEffect( effect, cent->gent->m_pVehicle->m_Muzzles[i].m_vMuzzlePos, cent->gent->m_pVehicle->m_Muzzles[i].m_vMuzzleDir );
 						}
@@ -8212,17 +8184,12 @@ extern vmCvar_t	cg_thirdPersonAlpha;
 				}
 			}
 
-			//play special force effects
-			/*
-			if ( cent->gent->NPC && ( cent->gent->NPC->confusionTime > cg.time || cent->gent->NPC->charmedTime > cg.time || cent->gent->NPC->controlledTime > cg.time) )
+			//play special force effects (Mind Trick visual kept live for Outcast, owner decision 02.12)
+			if ( cgs.effects.forceConfusion && cent->gent->NPC &&
+				( cent->gent->NPC->confusionTime > cg.time || cent->gent->NPC->charmedTime > cg.time || cent->gent->NPC->controlledTime > cg.time ) )
 			{// we are currently confused, so play an effect at the headBolt position
-				if ( TIMER_Done( cent->gent, "confusionEffectDebounce" ) )
-				{//ARGH!!!
-					theFxScheduler.PlayEffect( cgs.effects.forceConfusion, cent->gent->client->renderInfo.eyePoint );
-					TIMER_Set( cent->gent, "confusionEffectDebounce", 1000 );
-				}
+				theFxScheduler.PlayEffect( cgs.effects.forceConfusion, cent->gent->client->renderInfo.eyePoint );
 			}
-			*/
 
 			if ( cent->gent->client && cent->gent->forcePushTime > cg.time )
 			{//being pushed
@@ -8909,6 +8876,5 @@ void CG_ResetPlayersState( void )
 	dummyHipsBolt = 0;
 	calcedMp = qfalse;
 	memset( cg_saberOnSoundTime, 0, sizeof( cg_saberOnSoundTime ) );
-	memset( s_probeSaid, 0, sizeof( s_probeSaid ) );
-	memset( s_probeSaid2, 0, sizeof( s_probeSaid2 ) );
+	CG_ClearAnimEvtCache();
 }

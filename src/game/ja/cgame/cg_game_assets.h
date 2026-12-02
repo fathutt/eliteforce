@@ -10,7 +10,7 @@ Foundation.
 ===========================================================================
 */
 
-// Per-game weapon/item asset registrations for Jedi Academy (ARC-03).
+// Per-game cgame asset registrations for Jedi Academy (ARC-03).
 // Included after cg_media.h and FxScheduler.h so each game precaches only
 // the retail effects, sounds and shaders that exist in its own data.
 
@@ -77,7 +77,6 @@ static inline void CG_RegisterGameSaberExtras( void )
 
 static inline void CG_RegisterGameEmplacedExtras( void )
 {
-	//E-Web, too, can't tell here which one you wanted, so...
 	theFxScheduler.RegisterEffect( "eweb/shot" );
 	theFxScheduler.RegisterEffect( "eweb/shotnpc" );
 	theFxScheduler.RegisterEffect( "eweb/wall_impact" );
@@ -88,4 +87,126 @@ static inline void CG_RegisterGameMeleeExtras( void )
 {
 	theFxScheduler.RegisterEffect( "melee/punch_impact" );
 	theFxScheduler.RegisterEffect( "melee/kick_impact" );
+}
+
+static inline void CG_RegisterGameSounds( void )
+{
+	char name[MAX_QPATH];
+
+	theFxScheduler.RegisterEffect( "env/slide_dust" );
+	cgs.media.noforceSound = cgi_S_RegisterSound( "sound/weapons/force/noforce" );
+
+	if ( (gi.totalMapContents() & CONTENTS_LAVA) )
+	{
+		cgs.media.lavaInSound  = cgi_S_RegisterSound( "sound/player/inlava.wav" );
+		cgs.media.lavaOutSound = cgi_S_RegisterSound( "sound/player/watr_out.wav" );
+		cgs.media.lavaUnSound  = cgi_S_RegisterSound( "sound/player/muckexit.wav" );
+	}
+
+	for ( int i = 0; i < 4; i++ )
+	{
+		Com_sprintf( name, sizeof(name), "sound/player/footsteps/stone_step%i.wav", i+1 );
+		cgs.media.footsteps[FOOTSTEP_STONEWALK][i] = cgi_S_RegisterSound( name );
+		Com_sprintf( name, sizeof(name), "sound/player/footsteps/stone_run%i.wav", i+1 );
+		cgs.media.footsteps[FOOTSTEP_STONERUN][i] = cgi_S_RegisterSound( name );
+
+		Com_sprintf( name, sizeof(name), "sound/player/footsteps/metal_step%i.wav", i+1 );
+		cgs.media.footsteps[FOOTSTEP_METALWALK][i] = cgi_S_RegisterSound( name );
+		Com_sprintf( name, sizeof(name), "sound/player/footsteps/metal_run%i.wav", i+1 );
+		cgs.media.footsteps[FOOTSTEP_METALRUN][i] = cgi_S_RegisterSound( name );
+
+		Com_sprintf( name, sizeof(name), "sound/player/footsteps/pipe_step%i.wav", i+1 );
+		cgs.media.footsteps[FOOTSTEP_PIPEWALK][i] = cgi_S_RegisterSound( name );
+		Com_sprintf( name, sizeof(name), "sound/player/footsteps/pipe_run%i.wav", i+1 );
+		cgs.media.footsteps[FOOTSTEP_PIPERUN][i] = cgi_S_RegisterSound( name );
+
+		Com_sprintf( name, sizeof(name), "sound/player/footsteps/water_run%i.wav", i+1 );
+		cgs.media.footsteps[FOOTSTEP_SPLASH][i] = cgi_S_RegisterSound( name );
+
+		Com_sprintf( name, sizeof(name), "sound/player/footsteps/water_walk%i.wav", i+1 );
+		cgs.media.footsteps[FOOTSTEP_WADE][i] = cgi_S_RegisterSound( name );
+
+		Com_sprintf( name, sizeof(name), "sound/player/footsteps/water_wade_0%i.wav", i+1 );
+		cgs.media.footsteps[FOOTSTEP_SWIM][i] = cgi_S_RegisterSound( name );
+
+		Com_sprintf( name, sizeof(name), "sound/player/footsteps/snow_step%i.wav", i+1 );
+		cgs.media.footsteps[FOOTSTEP_SNOWWALK][i] = cgi_S_RegisterSound( name );
+		Com_sprintf( name, sizeof(name), "sound/player/footsteps/snow_run%i.wav", i+1 );
+		cgs.media.footsteps[FOOTSTEP_SNOWRUN][i] = cgi_S_RegisterSound( name );
+
+		Com_sprintf( name, sizeof(name), "sound/player/footsteps/sand_walk%i.wav", i+1 );
+		cgs.media.footsteps[FOOTSTEP_SANDWALK][i] = cgi_S_RegisterSound( name );
+		Com_sprintf( name, sizeof(name), "sound/player/footsteps/sand_run%i.wav", i+1 );
+		cgs.media.footsteps[FOOTSTEP_SANDRUN][i] = cgi_S_RegisterSound( name );
+
+		Com_sprintf( name, sizeof(name), "sound/player/footsteps/grass_step%i.wav", i+1 );
+		cgs.media.footsteps[FOOTSTEP_GRASSWALK][i] = cgi_S_RegisterSound( name );
+		Com_sprintf( name, sizeof(name), "sound/player/footsteps/grass_run%i.wav", i+1 );
+		cgs.media.footsteps[FOOTSTEP_GRASSRUN][i] = cgi_S_RegisterSound( name );
+
+		Com_sprintf( name, sizeof(name), "sound/player/footsteps/dirt_step%i.wav", i+1 );
+		cgs.media.footsteps[FOOTSTEP_DIRTWALK][i] = cgi_S_RegisterSound( name );
+		Com_sprintf( name, sizeof(name), "sound/player/footsteps/dirt_run%i.wav", i+1 );
+		cgs.media.footsteps[FOOTSTEP_DIRTRUN][i] = cgi_S_RegisterSound( name );
+
+		Com_sprintf( name, sizeof(name), "sound/player/footsteps/mud_walk%i.wav", i+1 );
+		cgs.media.footsteps[FOOTSTEP_MUDWALK][i] = cgi_S_RegisterSound( name );
+		Com_sprintf( name, sizeof(name), "sound/player/footsteps/mud_run%i.wav", i+1 );
+		cgs.media.footsteps[FOOTSTEP_MUDRUN][i] = cgi_S_RegisterSound( name );
+
+		Com_sprintf( name, sizeof(name), "sound/player/footsteps/gravel_walk%i.wav", i+1 );
+		cgs.media.footsteps[FOOTSTEP_GRAVELWALK][i] = cgi_S_RegisterSound( name );
+		Com_sprintf( name, sizeof(name), "sound/player/footsteps/gravel_run%i.wav", i+1 );
+		cgs.media.footsteps[FOOTSTEP_GRAVELRUN][i] = cgi_S_RegisterSound( name );
+
+		Com_sprintf( name, sizeof(name), "sound/player/footsteps/rug_step%i.wav", i+1 );
+		cgs.media.footsteps[FOOTSTEP_RUGWALK][i] = cgi_S_RegisterSound( name );
+		Com_sprintf( name, sizeof(name), "sound/player/footsteps/rug_run%i.wav", i+1 );
+		cgs.media.footsteps[FOOTSTEP_RUGRUN][i] = cgi_S_RegisterSound( name );
+
+		Com_sprintf( name, sizeof(name), "sound/player/footsteps/wood_walk%i.wav", i+1 );
+		cgs.media.footsteps[FOOTSTEP_WOODWALK][i] = cgi_S_RegisterSound( name );
+		Com_sprintf( name, sizeof(name), "sound/player/footsteps/wood_run%i.wav", i+1 );
+		cgs.media.footsteps[FOOTSTEP_WOODRUN][i] = cgi_S_RegisterSound( name );
+	}
+}
+
+static inline void CG_RegisterGameEffects( void )
+{
+	//footstep effects
+	cgs.effects.footstepMud = theFxScheduler.RegisterEffect( "materials/mud" );
+	cgs.effects.footstepSand = theFxScheduler.RegisterEffect( "materials/sand" );
+	cgs.effects.footstepSnow = theFxScheduler.RegisterEffect( "materials/snow" );
+	cgs.effects.footstepGravel = theFxScheduler.RegisterEffect( "materials/gravel" );
+	//landing effects
+	cgs.effects.landingMud = theFxScheduler.RegisterEffect( "materials/mud_large" );
+	cgs.effects.landingSand = theFxScheduler.RegisterEffect( "materials/sand_large" );
+	cgs.effects.landingDirt = theFxScheduler.RegisterEffect( "materials/dirt_large" );
+	cgs.effects.landingSnow = theFxScheduler.RegisterEffect( "materials/snow_large" );
+	cgs.effects.landingGravel = theFxScheduler.RegisterEffect( "materials/gravel_large" );
+	//splashes
+	if ( (gi.totalMapContents() & CONTENTS_WATER) )
+	{
+		theFxScheduler.RegisterEffect( "env/water_impact" );
+		theFxScheduler.RegisterEffect( "misc/waterbreath" );
+	}
+	if ( (gi.totalMapContents() & CONTENTS_LAVA) )
+	{
+		theFxScheduler.RegisterEffect( "env/lava_splash" );
+	}
+	if ( (gi.totalMapContents() & CONTENTS_SLIME) )
+	{
+		theFxScheduler.RegisterEffect( "env/acid_splash" );
+	}
+	theFxScheduler.RegisterEffect( "misc/breath" );
+}
+
+static inline void CG_RegisterGameGraphics( void )
+{
+	cgs.media.dataPadFrame	= cgi_R_RegisterShaderNoMip( "gfx/menus/datapad" );
+	cgs.media.useableHint	= cgi_R_RegisterShader( "gfx/hud/useableHint" );
+	cgs.media.fsrMarkShader	= cgi_R_RegisterShader( "footstep_r" );
+	cgs.media.fslMarkShader	= cgi_R_RegisterShader( "footstep_l" );
+	cgs.media.fshrMarkShader = cgi_R_RegisterShader( "footstep_heavy_r" );
+	cgs.media.fshlMarkShader = cgi_R_RegisterShader( "footstep_heavy_l" );
 }

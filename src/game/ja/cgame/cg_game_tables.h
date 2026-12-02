@@ -18,10 +18,15 @@ Foundation.
 
 #include "core/q_shared.h"
 
-#define DF3_FIRST_MAP			"yavin1"
-#define DF3_CREDITS_END_CMD		"disconnect\n"
-#define DF3_BOWCASTER_BOUNCE_FX	"bowcaster/bounce_wall"
-#define DF3_SABER_SPARK_FX		"sparks/spark_nosnd"
+#define DF3_FIRST_MAP				"yavin1"
+#define DF3_CREDITS_END_CMD			"disconnect\n"
+#define DF3_BOWCASTER_BOUNCE_FX		"bowcaster/bounce_wall"
+#define DF3_SABER_SPARK_FX			"sparks/spark_nosnd"
+#define DF3_SELECT_SOUND2			"sound/interface/sub_select.wav"
+
+// Per-game cvar table entries (Academy starts in third person).
+#define DF3_GAME_CVAR_TABLE_ENTRIES \
+	{ &cg_thirdPerson, "cg_thirdPerson", "1", CVAR_SAVEGAME },
 
 #define DF3_WEAPON_DESC_INIT \
 	"SABER_DESC", \
@@ -57,6 +62,20 @@ static inline const char *CG_LevelshotMapName( const char *mapname )
 static inline qboolean CG_ShouldNudgeOpaqueWater( void )
 {
 	return qfalse;
+}
+
+static inline qboolean CG_PlayFirstPersonAnimEvents( void )
+{
+	return qtrue;
+}
+
+static inline void CG_ClearGameAnimCache( void )
+{
+}
+
+static inline saberTrail_t *CG_GetBladeTrail( gclient_t *client, int saberNum, int bladeNum )
+{
+	return &client->ps.saber[saberNum].blade[bladeNum].trail;
 }
 
 // Academy's bolted effects are authored with matrix column 0 in axis[1] and

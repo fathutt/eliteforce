@@ -10,9 +10,9 @@ Foundation.
 ===========================================================================
 */
 
-// Per-game weapon/item asset registrations for Jedi Outcast (ARC-03).
+// Per-game cgame asset registrations for Jedi Outcast (ARC-03).
 // Included after cg_media.h and FxScheduler.h so Outcast precaches its own
-// retail effects and sounds without triggering missing-asset noise for
+// retail effects, sounds and shaders without missing-asset noise for
 // Academy-only .efx files.
 
 #pragma once
@@ -48,5 +48,39 @@ static inline void CG_RegisterGameEmplacedExtras( void )
 }
 
 static inline void CG_RegisterGameMeleeExtras( void )
+{
+}
+
+static inline void CG_RegisterGameSounds( void )
+{
+	char name[MAX_QPATH];
+
+	for ( int i = 0; i < 4; i++ )
+	{
+		Com_sprintf( name, sizeof(name), "sound/player/footsteps/stone_step%i.wav", i+1 );
+		cgs.media.footsteps[FOOTSTEP_NORMAL][i] = cgi_S_RegisterSound( name );
+
+		Com_sprintf( name, sizeof(name), "sound/player/footsteps/metal_step%i.wav", i+1 );
+		cgs.media.footsteps[FOOTSTEP_METAL][i] = cgi_S_RegisterSound( name );
+
+		Com_sprintf( name, sizeof(name), "sound/player/footsteps/water_run%i.wav", i+1 );
+		cgs.media.footsteps[FOOTSTEP_SPLASH][i] = cgi_S_RegisterSound( name );
+
+		Com_sprintf( name, sizeof(name), "sound/player/footsteps/water_walk%i.wav", i+1 );
+		cgs.media.footsteps[FOOTSTEP_WADE][i] = cgi_S_RegisterSound( name );
+
+		Com_sprintf( name, sizeof(name), "sound/player/footsteps/water_wade_0%i.wav", i+1 );
+		cgs.media.footsteps[FOOTSTEP_SWIM][i] = cgi_S_RegisterSound( name );
+
+		Com_sprintf( name, sizeof(name), "sound/player/footsteps/boot%i.wav", i+1 );
+		cgi_S_RegisterSound( name );
+	}
+}
+
+static inline void CG_RegisterGameEffects( void )
+{
+}
+
+static inline void CG_RegisterGameGraphics( void )
 {
 }

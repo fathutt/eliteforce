@@ -739,15 +739,11 @@ void G_MakeTeamVulnerable( void )
 	}
 }
 
-// Academy's signature, so that shared code (the vehicles) can call it. The
-// effect is still Outcast's: its cgame knows one variant, the falling spin, and
-// reads it from s.weapon. MEF_HIT_GROUND_STOP asks for that variant - Academy's
-// fall-to-death call passes it, and so does the one below - and the other
-// flags, timeScale and spinTime have no Outcast meaning and are not sent.
+// Matches Academy's G_StartMatrixEffect protocol for the unified CG_MatrixEffect (ARC-03a).
 void G_StartMatrixEffect( gentity_t *ent, int meFlags = 0, int length = 1000, float timeScale = 0.0f, int spinTime = 0 )
-{//FIXME: only do this if no other enemies around?
-	if ( g_timescale->value != 1.0 )
-	{//already in some slow-mo mode
+{
+	if ( g_timescale->value != 1.0 || in_camera )
+	{//already in some slow-mo mode or in_camera
 		return;
 	}
 
@@ -762,12 +758,9 @@ void G_StartMatrixEffect( gentity_t *ent, int meFlags = 0, int length = 1000, fl
 		matrix->svFlags |= SVF_BROADCAST;// Broadcast to all clients
 		matrix->s.time = level.time;
 		matrix->s.eventParm = length;
-		matrix->e_ThinkFunc = thinkF_G_FreeEntity;
-		matrix->nextthink = level.time + length + 500;
-		if ( meFlags & MEF_HIT_GROUND_STOP )
-		{//no timescale or vert bob
-			matrix->s.weapon = 1;
-		}
+		matrix->s.boltInfo = meFlags;
+		matrix->s.time2 = spinTime;
+		matrix->s.angles2[0] = timeScale;
 	}
 }
 

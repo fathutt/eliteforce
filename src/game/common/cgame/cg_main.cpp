@@ -21,9 +21,9 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 ===========================================================================
 */
 
-#include "cgame/cg_local.h"
 #include "cgame/cg_media.h"
 #include "cgame/FxScheduler.h"
+#include "cgame/cg_game_assets.h"
 
 #include "client/vmachine.h"
 #include "engine/api/datapad.h"
@@ -32,22 +32,23 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 void CG_GetDatapadState( datapadState_t *out );
 void CG_GetLoadout( loadout_t *out );
 void CG_SetLoadout( const loadout_t *in );
+#include "game/g_local.h"
 
 #include "core/sstring.h"
 #include "core/saved_game_helper.h"
 
 //NOTENOTE: Be sure to change the mirrored code in g_shared.h
-typedef std::map< sstring_t, unsigned char, std::less<sstring_t> >	namePrecache_m;
+typedef	std::map< sstring_t, unsigned char  >	namePrecache_m;
 extern namePrecache_m	*as_preCacheMap;
 extern void CG_RegisterNPCCustomSounds( clientInfo_t *ci );
 extern qboolean G_AddSexToMunroString ( char *string, qboolean qDoBoth );
-extern void CG_RegisterNPCEffects( team_t team );
-extern qboolean G_ParseAnimFileSet( const char *filename, const char *animCFG, int *animFileIndex );
+// G_ParseAnimFileSet is wrapped by CG_ParseAnimFileSet in cgame/cg_main_tables.h.
 
 void CG_Init( int serverCommandSequence );
 qboolean CG_ConsoleCommand( void );
 void CG_Shutdown( void );
 int CG_GetCameraPos( vec3_t camerapos );
+int CG_GetCameraAng( vec3_t cameraang );
 void UseItem(int itemNum);
 const char *CG_DisplayBoxedText(int iBoxX, int iBoxY, int iBoxWidth, int iBoxHeight,
 								const char *psText, int iFontHandle, float fScale,
@@ -96,20 +97,8 @@ int	force_icons[NUM_FORCE_POWERS];
 // the names away - fine while a handle was the only thing anybody wanted. The
 // datapad's answer carries names rather than handles (see src/engine/api/datapad.h),
 // so the table has to outlive the registration that reads it.
-const char		*force_icon_files[NUM_FORCE_POWERS] =
-{
-	"gfx/hud/f_icon_heal",
-	"gfx/hud/f_icon_levitation",
-	"gfx/hud/f_icon_speed",
-	"gfx/hud/f_icon_push",
-	"gfx/hud/f_icon_pull",
-	"gfx/hud/f_icon_telepathy",
-	"gfx/hud/f_icon_grip",
-	"gfx/hud/f_icon_l1",
-	"gfx/hud/f_icon_saber_throw",
-	"gfx/hud/f_icon_saber_defend",
-	"gfx/hud/f_icon_saber_attack",
-};
+// Per-game Force power tables and G_ParseAnimFileSet wrapper (ARC-03).
+#include "cgame/cg_main_tables.h"
 
 /*
 =================
@@ -161,7 +150,7 @@ This is the only way control passes into the cgame module.
 This must be the very first function compiled into the .q3vm file
 ================
 */
-extern "C" Q_EXPORT intptr_t vmMain( int command, intptr_t arg0, intptr_t arg1, intptr_t arg2, intptr_t arg3, intptr_t arg4, intptr_t arg5, intptr_t arg6, intptr_t arg7 ) {
+extern "C" Q_EXPORT intptr_t QDECL vmMain( int command, intptr_t arg0, intptr_t arg1, intptr_t arg2, intptr_t arg3, intptr_t arg4, intptr_t arg5, intptr_t arg6, intptr_t arg7  ) {
 	switch ( command ) {
 	case CG_INIT:
 		CG_Init( arg0 );
@@ -178,6 +167,8 @@ extern "C" Q_EXPORT intptr_t vmMain( int command, intptr_t arg0, intptr_t arg1, 
 		return CG_CrosshairPlayer();
 	case CG_CAMERA_POS:
 		return CG_GetCameraPos( (float*)arg0);
+	case CG_CAMERA_ANG:
+		return CG_GetCameraAng( (float*)arg0);
 /*
 Ghoul2 Insert Start
 */
@@ -264,8 +255,10 @@ Ghoul2 Insert End
 cg_t				cg;
 cgs_t				cgs;
 centity_t			cg_entities[MAX_GENTITIES];
+
 centity_t			*cg_permanents[MAX_GENTITIES];
 int					cg_numpermanents = 0;
+
 weaponInfo_t		cg_weapons[MAX_WEAPONS];
 itemInfo_t			cg_items[MAX_ITEMS];
 
@@ -278,22 +271,17 @@ typedef struct {
 
 inventoryInfo_t		cg_inventory[INV_MAX];
 
-
-vmCvar_t	cg_centertime;
-// See CG_SmoothFactor in cg_players.cpp: the time constant for the head, neck
-// and leg angles chasing where a character is looking. Fifty milliseconds is
-// the Jedi Academy value and was chosen there to match what the old sawtooth
-// coefficient averaged out to, so this is not a new feel - it is the same feel
-// without the twenty-a-second judder.
-vmCvar_t	cg_smoothLookTime;
 vmCvar_t	cg_runpitch;
 vmCvar_t	cg_runroll;
 vmCvar_t	cg_bobup;
 vmCvar_t	cg_bobpitch;
 vmCvar_t	cg_bobroll;
-vmCvar_t	cg_swingSpeed;
 vmCvar_t	cg_shadows;
 vmCvar_t	cg_cinematicBarTime;
+vmCvar_t	cg_renderToTextureFX;
+vmCvar_t	cg_shadowCullDistance;
+vmCvar_t	cg_footsteps;
+vmCvar_t	cg_saberEntMarks;
 vmCvar_t	cg_paused;
 vmCvar_t	cg_drawTimer;
 vmCvar_t	cg_drawFPS;
@@ -311,37 +299,44 @@ vmCvar_t	cg_aimAtCrosshair;
 vmCvar_t	cg_draw2D;
 vmCvar_t	cg_drawStatus;
 vmCvar_t	cg_drawHUD;
-vmCvar_t	cl_hud;
-vmCvar_t	cg_animSpeed;
 vmCvar_t	cg_debugAnim;
-vmCvar_t	cg_debugSaber;
-vmCvar_t	cg_debugPosition;
-vmCvar_t	cg_debugEvents;
-vmCvar_t	cg_errorDecay;
-vmCvar_t	cg_noPlayerAnims;
-vmCvar_t	cg_footsteps;
-vmCvar_t	cg_addMarks;
-vmCvar_t	cg_g2Marks;
-vmCvar_t	fx_expensivePhysics;
-vmCvar_t	cg_drawGun;
+#ifndef FINAL_BUILD
+vmCvar_t	cg_debugAnimTarget;
 vmCvar_t	cg_gun_frame;
+#endif
 vmCvar_t	cg_gun_x;
 vmCvar_t	cg_gun_y;
 vmCvar_t	cg_gun_z;
-vmCvar_t	cg_fovViewmodel;
-vmCvar_t	cg_fovViewmodelAdjust;
+// HOW LONG CENTRE-SCREEN TEXT STAYS UP. Academy spelled the three seconds
+// into CG_DrawCenterString as a literal and Outcast read this cvar; the two
+// copies of cg_text.cpp are one file now, so one of the two had to go. The
+// cvar is the one that survived - it is a cheat cvar with a default of 3, so
+// nothing about Academy moves unless somebody asks it to.
+vmCvar_t	cg_centertime;
+vmCvar_t	cg_debugSaber;
+vmCvar_t	cg_debugEvents;
+vmCvar_t	cg_errorDecay;
+vmCvar_t	cg_addMarks;
+vmCvar_t	cg_drawGun;
 vmCvar_t	cg_autoswitch;
 vmCvar_t	cg_simpleItems;
 vmCvar_t	cg_fov;
 vmCvar_t	cg_fovAspectAdjust;
-vmCvar_t	cg_missionstatusscreen;
 vmCvar_t	cg_endcredits;
 vmCvar_t	cg_updatedDataPadForcePower1;
 vmCvar_t	cg_updatedDataPadForcePower2;
 vmCvar_t	cg_updatedDataPadForcePower3;
 vmCvar_t	cg_updatedDataPadObjective;
-
+vmCvar_t	cg_drawBreath;
+vmCvar_t	cg_roffdebug;
+#ifndef FINAL_BUILD
+vmCvar_t	cg_roffval1;
+vmCvar_t	cg_roffval2;
+vmCvar_t	cg_roffval3;
+vmCvar_t	cg_roffval4;
+#endif
 vmCvar_t	cg_thirdPerson;
+vmCvar_t	cg_saberAutoThird;
 vmCvar_t	cg_thirdPersonRange;
 vmCvar_t	cg_thirdPersonMaxRange;
 vmCvar_t	cg_thirdPersonAngle;
@@ -349,7 +344,6 @@ vmCvar_t	cg_thirdPersonPitchOffset;
 vmCvar_t	cg_thirdPersonVertOffset;
 vmCvar_t	cg_thirdPersonCameraDamp;
 vmCvar_t	cg_thirdPersonTargetDamp;
-vmCvar_t	cg_saberAutoThird;
 vmCvar_t	cg_gunAutoFirst;
 
 vmCvar_t	cg_thirdPersonAlpha;
@@ -360,6 +354,23 @@ vmCvar_t	cg_stereoSeparation;
 vmCvar_t 	cg_developer;
 vmCvar_t 	cg_timescale;
 vmCvar_t	cg_skippingcin;
+vmCvar_t	cg_smoothLookTime;
+vmCvar_t	cg_faceBlendTime;
+vmCvar_t	cg_eyeMovement;
+vmCvar_t	cg_eyeLead;
+vmCvar_t	cg_eyeLimit;
+vmCvar_t	cg_eyeSaccadeSize;
+vmCvar_t	cg_eyeSmoothTime;
+vmCvar_t	cg_lipSyncSmooth;
+vmCvar_t	cg_lipSyncAttack;
+vmCvar_t	cg_lipSyncRelease;
+// Which personal shield to draw. See the note above the effect in
+// CG_PlayerPowerups and assets/materials/df3_effects.shader.
+vmCvar_t	cg_shieldRefraction;
+// How far the view can turn before the feet follow, and how fast they then
+// follow. See the note beside pe.legs.yawAngle in CG_PlayerAngles.
+vmCvar_t	cg_legsTurnSlack;
+vmCvar_t	cg_legsTurnSpeed;
 
 vmCvar_t	cg_pano;
 vmCvar_t	cg_panoNumShots;
@@ -368,28 +379,30 @@ vmCvar_t	fx_freeze;
 vmCvar_t	fx_debug;
 vmCvar_t	fx_oneFrameTrails;
 
-vmCvar_t	cg_missionInfoCentered;
 vmCvar_t	cg_missionInfoFlashTime;
-// Which personal shield to draw. See the note above the effect in
-// CG_PlayerPowerups and assets/materials/df3_effects.shader.
-vmCvar_t	cg_shieldRefraction;
+vmCvar_t	cl_hud;
 
-/*
-Ghoul2 Insert Start
-*/
-vmCvar_t	cg_debugBB;
-/*
-Ghoul2 Insert End
-*/
+vmCvar_t	cg_neverHearThatDumbBeepingSoundAgain;
 
 vmCvar_t	cg_VariantSoundCap;	// 0 = no capping, else cap to (n) max (typically just 1, but allows more)
 vmCvar_t	cg_turnAnims;
 vmCvar_t	cg_motionBoneComp;
-vmCvar_t	cg_reliableAnimSounds;
+vmCvar_t	cg_distributeMBCorrection;
+vmCvar_t	cg_reliableAnimEvents;
 
 vmCvar_t	cg_smoothPlayerPos;
 vmCvar_t	cg_smoothPlayerPlat;
 vmCvar_t	cg_smoothPlayerPlatAccel;
+vmCvar_t	cg_g2Marks;
+vmCvar_t	fx_expensivePhysics;
+vmCvar_t	cg_debugHealthBars;
+
+vmCvar_t	cg_smoothCamera;
+vmCvar_t	cg_speedTrail;
+vmCvar_t	cg_fovViewmodel;
+vmCvar_t	cg_fovViewmodelAdjust;
+
+vmCvar_t	cg_scaleVehicleSensitivity;
 
 typedef struct {
 	vmCvar_t	*vmCvar;
@@ -405,44 +418,35 @@ typedef struct {
 
 static cvarTable_t cvarTable[] = {
 	{ &cg_autoswitch, "cg_autoswitch", "1", CVAR_ARCHIVE },
-	{ &fx_expensivePhysics, "fx_expensivePhysics", "1", CVAR_ARCHIVE },
-	{ &cg_smoothLookTime, "cg_smoothLookTime", "50", CVAR_ARCHIVE },
 	{ &cg_drawGun, "cg_drawGun", "1", CVAR_ARCHIVE },
 	{ &cg_fov, "cg_fov", "80", CVAR_ARCHIVE },
-	// On, as it is in Jedi Academy, and the difference between the two was
-	// costing this game everything above the horizon.
-	//
-	// Without it cg_fov is taken as the HORIZONTAL angle whatever shape the
-	// window is, and the vertical is whatever is left after dividing by the
-	// aspect ratio. At 4:3 that is the picture the game was drawn for. At
-	// 5120x1440 it is 80 degrees across and twenty-six degrees down: the world
-	// is not wider, it is shorter, and everything in it - the weapon in the
-	// hands, the player in third person, the frame a cutscene was composed for -
-	// is enormous and too close. With it on, cg_fov keeps its meaning at 4:3 and
-	// a wider window shows MORE at the sides instead of less at the top.
-	//
-	// Academy has had it on since it was added. Outcast got the cvar and not the
-	// default, which is the kind of difference that survives because each game
-	// is looked at separately.
+	// On by default. With it off the horizontal field of view is held at the 4:3
+	// value and the vertical is cropped to fit the window - so the wider the
+	// monitor, the less of the world is visible, which is backwards. On a 32:9
+	// panel it leaves a horizontal slit. On gives Hor+: the vertical field of
+	// view is the one 4:3 had, and width is added at the sides.
 	{ &cg_fovAspectAdjust, "cg_fovAspectAdjust", "1", CVAR_ARCHIVE },
 	{ &cg_stereoSeparation, "cg_stereoSeparation", "0.4", CVAR_ARCHIVE  },
 	{ &cg_shadows, "cg_shadows", "1", CVAR_ARCHIVE  },
 	{ &cg_cinematicBarTime, "cg_cinematicBarTime", "0", CVAR_ARCHIVE  },
+	{ &cg_renderToTextureFX, "cg_renderToTextureFX", "1", CVAR_ARCHIVE  },
+	{ &cg_shadowCullDistance, "r_shadowRange", "1000", CVAR_ARCHIVE },
+	{ &cg_footsteps, "cg_footsteps", "3", CVAR_ARCHIVE  },//1 = sounds, 2 = sounds & effects, 3 = sounds, effects & marks, 4 = always
+	{ &cg_saberEntMarks, "cg_saberEntMarks", "1", CVAR_ARCHIVE  },
 
 	{ &cg_draw2D, "cg_draw2D", "1", CVAR_ARCHIVE  },
 	{ &cg_drawStatus, "cg_drawStatus", "1", CVAR_ARCHIVE  },
 	{ &cg_drawHUD, "cg_drawHUD", "1", 0  },
-	{ &cl_hud, "cl_hud", "0", 0  },
 	{ &cg_drawTimer, "cg_drawTimer", "0", CVAR_ARCHIVE  },
 	{ &cg_drawFPS, "cg_drawFPS", "0", CVAR_ARCHIVE  },
 	{ &cg_drawSnapshot, "cg_drawSnapshot", "0", CVAR_ARCHIVE  },
 	{ &cg_drawAmmoWarning, "cg_drawAmmoWarning", "1", CVAR_ARCHIVE  },
 	{ &cg_drawCrosshair, "cg_drawCrosshair", "1", CVAR_ARCHIVE },
 	{ &cg_dynamicCrosshair, "cg_dynamicCrosshair", "1", CVAR_ARCHIVE },
+	// NOTE : I also create this in UI_Init()
 	{ &cg_crosshairIdentifyTarget, "cg_crosshairIdentifyTarget", "1", CVAR_ARCHIVE,
 		"name what the crosshair is on, under the crosshair" },
 	{ &cg_crosshairForceHint, "cg_crosshairForceHint", "1", CVAR_ARCHIVE|CVAR_SAVEGAME|CVAR_NORESTART },
-	{ &cg_missionstatusscreen, "cg_missionstatusscreen", "0", CVAR_ROM},
 	{ &cg_endcredits, "cg_endcredits", "0", 0},
 	{ &cg_updatedDataPadForcePower1, "cg_updatedDataPadForcePower1", "0", 0},
 	{ &cg_updatedDataPadForcePower2, "cg_updatedDataPadForcePower2", "0", 0},
@@ -462,19 +466,10 @@ static cvarTable_t cvarTable[] = {
 	{ &cg_crosshairX, "cg_crosshairX", "0", CVAR_ARCHIVE },
 	{ &cg_crosshairY, "cg_crosshairY", "0", CVAR_ARCHIVE },
 	{ &cg_simpleItems, "cg_simpleItems", "0", CVAR_ARCHIVE },
+	// NOTE : I also create this in UI_Init()
 	{ &cg_addMarks, "cg_marks", "1", CVAR_ARCHIVE,
 		"leave impact marks on surfaces" },
-	{ &cg_g2Marks, "cg_g2Marks", "1", CVAR_ARCHIVE,
-		"leave impact marks on characters, not just on surfaces" },
-
-	{ &cg_gun_frame, "gun_frame", "0", CVAR_CHEAT },
-	{ &cg_gun_x, "cg_gunX", "0", CVAR_CHEAT },
-	{ &cg_gun_y, "cg_gunY", "0", CVAR_CHEAT },
-	{ &cg_gun_z, "cg_gunZ", "0", CVAR_CHEAT },
-	{ &cg_centertime, "cg_centertime", "3", CVAR_CHEAT },
-	{ &cg_fovViewmodel, "cg_fovViewmodel", "0", CVAR_ARCHIVE },
-	{ &cg_fovViewmodelAdjust, "cg_fovViewmodelAdjust", "1", CVAR_ARCHIVE },
-
+	// NOTE : I also create these weapon sway cvars in UI_Init()
 	{ &cg_runpitch, "cg_runpitch", "0.002", CVAR_ARCHIVE},
 	{ &cg_runroll, "cg_runroll", "0.005", CVAR_ARCHIVE,
 		"how far the view rolls when running to one side" },
@@ -484,17 +479,29 @@ static cvarTable_t cvarTable[] = {
 		"how far the view tips forward and back with each step" },
 	{ &cg_bobroll, "cg_bobroll", "0.002", CVAR_ARCHIVE },
 
-	{ &cg_swingSpeed, "cg_swingSpeed", "0.3", CVAR_CHEAT },
-	{ &cg_animSpeed, "cg_animspeed", "1", CVAR_CHEAT },
 	{ &cg_debugAnim, "cg_debuganim", "0", CVAR_CHEAT },
+#ifndef FINAL_BUILD
+	{ &cg_gun_frame, "gun_frame", "0", CVAR_CHEAT },
+	{ &cg_debugAnimTarget, "cg_debugAnimTarget", "0", CVAR_CHEAT },
+#endif
+	{ &cg_gun_x, "cg_gunX", "0", CVAR_ARCHIVE },
+	{ &cg_gun_y, "cg_gunY", "0", CVAR_ARCHIVE },
+	{ &cg_gun_z, "cg_gunZ", "0", CVAR_ARCHIVE },
+	{ &cg_centertime, "cg_centertime", "3", CVAR_CHEAT },
 	{ &cg_debugSaber, "cg_debugsaber", "0", CVAR_CHEAT },
-	{ &cg_debugPosition, "cg_debugposition", "0", CVAR_CHEAT },
 	{ &cg_debugEvents, "cg_debugevents", "0", CVAR_CHEAT },
 	{ &cg_errorDecay, "cg_errordecay", "100", 0 },
-	{ &cg_noPlayerAnims, "cg_noplayeranims", "0", CVAR_CHEAT },
-	{ &cg_footsteps, "cg_footsteps", "1", CVAR_CHEAT },
 
-	{ &cg_thirdPerson, "cg_thirdPerson", "0", CVAR_SAVEGAME },
+	{ &cg_drawBreath, "cg_drawBreath", "0", CVAR_ARCHIVE },		// Added 11/07/02
+	{ &cg_roffdebug, "cg_roffdebug", "0" },
+#ifndef FINAL_BUILD
+	{ &cg_roffval1, "cg_roffval1", "0" },
+	{ &cg_roffval2, "cg_roffval2", "0" },
+	{ &cg_roffval3, "cg_roffval3", "0" },
+	{ &cg_roffval4, "cg_roffval4", "0" },
+#endif
+	DF3_GAME_CVAR_TABLE_ENTRIES
+	{ &cg_saberAutoThird, "cg_saberAutoThird", "1", CVAR_ARCHIVE },
 	{ &cg_thirdPersonRange, "cg_thirdPersonRange", "80", CVAR_ARCHIVE },
 	{ &cg_thirdPersonMaxRange, "cg_thirdPersonMaxRange", "150", 0 },
 	{ &cg_thirdPersonAngle, "cg_thirdPersonAngle", "0", 0 },
@@ -504,10 +511,9 @@ static cvarTable_t cvarTable[] = {
 	{ &cg_thirdPersonTargetDamp, "cg_thirdPersonTargetDamp", "0.5", 0},
 
 	{ &cg_thirdPersonHorzOffset, "cg_thirdPersonHorzOffset", "0", 0},
-	{ &cg_thirdPersonAlpha,	"cg_thirdPersonAlpha",	"1.0", CVAR_CHEAT },
+	{ &cg_thirdPersonAlpha, "cg_thirdPersonAlpha", "1.0", CVAR_ARCHIVE },
 	{ &cg_thirdPersonAutoAlpha,	"cg_thirdPersonAutoAlpha",	"0", 0 },
-
-	{ &cg_saberAutoThird, "cg_saberAutoThird", "1", CVAR_ARCHIVE },
+	// NOTE: also declare this in UI_Init
 	{ &cg_gunAutoFirst, "cg_gunAutoFirst", "1", CVAR_ARCHIVE,
 		"switch to first person automatically when a weapon is drawn" },
 
@@ -524,25 +530,61 @@ static cvarTable_t cvarTable[] = {
 	{ &cg_developer, "developer", "", 0 },
 	{ &cg_timescale, "timescale", "1", 0 },
 	{ &cg_skippingcin, "skippingCinematic", "0", CVAR_ROM},
-	{ &cg_missionInfoCentered, "cg_missionInfoCentered", "1", CVAR_ARCHIVE },
-	{ &cg_missionInfoFlashTime, "cg_missionInfoFlashTime", "10000", 0  },
+	// The time constant, in milliseconds, for a head or a pair of legs chasing
+	// where it should be pointing. Bigger is lazier. See CG_SmoothFactor.
+	{ &cg_smoothLookTime, "cg_smoothLookTime", "50", CVAR_ARCHIVE },
+	// How long an expression takes to arrive. The engine was given 50 and the
+	// flag that reads it was commented out, so it was a cut; 0 restores that.
+	{ &cg_faceBlendTime, "cg_faceBlendTime", "250", CVAR_ARCHIVE },
+	// The eyes, which no retail animation has ever moved. See CG_G2PlayerEyes.
+	{ &cg_eyeMovement, "cg_eyeMovement", "1", CVAR_ARCHIVE },
+	// How much of the head's remaining turn the eyes cover while it catches up.
+	{ &cg_eyeLead, "cg_eyeLead", "0.7", CVAR_ARCHIVE },
+	// How far an eye can turn in its socket, degrees.
+	{ &cg_eyeLimit, "cg_eyeLimit", "22", CVAR_ARCHIVE },
+	// How wide the idle flicks are, degrees. Real saccades are small; this is
+	// the difference between alive and twitching.
+	{ &cg_eyeSaccadeSize, "cg_eyeSaccadeSize", "2.5", CVAR_ARCHIVE },
+	// Time constant, milliseconds. The shortest in the file: an eye arrives
+	// long before a head does.
+	{ &cg_eyeSmoothTime, "cg_eyeSmoothTime", "25", CVAR_ARCHIVE },
+	// Hold the mouth between the five talk poses instead of cutting to one of
+	// them. See CG_G2SetHeadTalkPose.
+	{ &cg_lipSyncSmooth, "cg_lipSyncSmooth", "1", CVAR_ARCHIVE },
+	// Time constants for the mouth, in milliseconds. Opening is faster than
+	// closing because a jaw is.
+	{ &cg_lipSyncAttack, "cg_lipSyncAttack", "35", CVAR_ARCHIVE },
+	{ &cg_lipSyncRelease, "cg_lipSyncRelease", "90", CVAR_ARCHIVE },
 	// 1 draws the personal shield as a refraction of what is behind the
 	// character; 0 is the retail film. See CG_PlayerPowerups.
 	{ &cg_shieldRefraction, "cg_shieldRefraction", "1", CVAR_ARCHIVE },
-/*
-Ghoul2 Insert Start
-*/
-	{ &cg_debugBB, "debugBB", "0", 0},
-/*
-Ghoul2 Insert End
-*/
+	// Degrees, and degrees a second. Forty-five is about where a person
+	// stops twisting and steps; three hundred and sixty crosses that in an
+	// eighth of a second, which is the length of a step rather than of a
+	// stumble.
+	{ &cg_legsTurnSlack, "cg_legsTurnSlack", "45", CVAR_ARCHIVE },
+	{ &cg_legsTurnSpeed, "cg_legsTurnSpeed", "360", CVAR_ARCHIVE },
+	{ &cg_missionInfoFlashTime, "cg_missionInfoFlashTime", "10000", 0  },
+	{ &cl_hud, "cl_hud", "0", 0  },
+
 	{ &cg_VariantSoundCap, "cg_VariantSoundCap", "0", 0 },
 	{ &cg_turnAnims, "cg_turnAnims", "1", 0 },
 	{ &cg_motionBoneComp, "cg_motionBoneComp", "2", 0 },
-	{ &cg_reliableAnimSounds, "cg_reliableAnimSounds", "1", CVAR_ARCHIVE },
+	{ &cg_distributeMBCorrection, "cg_distributeMBCorrection", "1", 0 },
+	{ &cg_reliableAnimEvents, "cg_reliableAnimEvents", "1", CVAR_ARCHIVE },
 	{ &cg_smoothPlayerPos, "cg_smoothPlayerPos", "0.5", 0},
 	{ &cg_smoothPlayerPlat, "cg_smoothPlayerPlat", "0.75", 0},
 	{ &cg_smoothPlayerPlatAccel, "cg_smoothPlayerPlatAccel", "3.25", 0},
+	{ &cg_g2Marks, "cg_g2Marks", "1", CVAR_ARCHIVE },
+	{ &fx_expensivePhysics, "fx_expensivePhysics", "1", CVAR_ARCHIVE },
+	{ &cg_debugHealthBars,	"cg_debugHealthBars",	"0", CVAR_CHEAT },
+
+	{ &cg_smoothCamera, "cg_smoothCamera", "1", CVAR_ARCHIVE },
+	{ &cg_speedTrail, "cg_speedTrail", "1", CVAR_ARCHIVE },
+	{ &cg_fovViewmodel, "cg_fovViewmodel", "0", CVAR_ARCHIVE },
+	{ &cg_fovViewmodelAdjust, "cg_fovViewmodelAdjust", "1", CVAR_ARCHIVE },
+
+	{ &cg_scaleVehicleSensitivity, "cg_scaleVehicleSensitivity", "1", CVAR_ARCHIVE },
 };
 
 static const size_t cvarTableSize = ARRAY_LEN( cvarTable );
@@ -587,7 +629,6 @@ int CG_CrosshairPlayer( void )
 	return cg.crosshairClientNum;
 }
 
-
 int CG_GetCameraPos( vec3_t camerapos ) {
 	if ( in_camera) {
 		VectorCopy(client_camera.origin, camerapos);
@@ -631,6 +672,20 @@ int CG_GetCameraPos( vec3_t camerapos ) {
 	return 0;
 }
 
+int CG_GetCameraAng( vec3_t cameraang )
+{
+	if ( in_camera)
+	{
+		VectorCopy(client_camera.angles, cameraang);
+		return 1;
+	}
+	else
+	{
+		VectorCopy( cg.refdefViewAngles, cameraang );
+		return 1;
+	}
+}
+
 void CG_Printf( const char *msg, ... ) {
 	va_list		argptr;
 	char		text[1024];
@@ -653,7 +708,6 @@ NORETURN void CG_Error( const char *msg, ... ) {
 	cgi_Error( text );
 }
 
-
 /*
 ================
 CG_Argv
@@ -666,7 +720,6 @@ const char *CG_Argv( int arg ) {
 
 	return buffer;
 }
-
 
 //========================================================================
 
@@ -730,10 +783,11 @@ void CG_LoadingString( const char *s ) {
 	cgi_UpdateScreen();
 }
 
-
-static void CG_AS_Register(void)
+static inline void CG_AS_Register(void)
 {
 	CG_LoadingString( "ambient sound sets" );
+
+	assert(as_preCacheMap);
 
 	//Load the ambient sets
 
@@ -748,7 +802,6 @@ static void CG_AS_Register(void)
 	cgi_AS_ParseSets();
 }
 
-
 /*
 =================
 CG_RegisterSounds
@@ -758,7 +811,6 @@ called during a precache command
 */
 static void CG_RegisterSounds( void ) {
 	int		i;
-	char	name[MAX_QPATH];
 	const char	*soundName;
 
 	CG_AS_Register();
@@ -769,7 +821,7 @@ static void CG_RegisterSounds( void ) {
 	cgi_S_RegisterSound( "sound/player/fallsplat.wav" );
 
 	cgs.media.selectSound = cgi_S_RegisterSound( "sound/weapons/change.wav" );
-	cgs.media.selectSound2 = cgi_S_RegisterSound( "sound/interface/button1.wav" );
+	cgs.media.selectSound2 = cgi_S_RegisterSound( DF3_SELECT_SOUND2 );
 //	cgs.media.useNothingSound = cgi_S_RegisterSound( "sound/items/use_nothing.wav" );
 
 	cgs.media.noAmmoSound = cgi_S_RegisterSound( "sound/weapons/noammo.wav" );
@@ -786,11 +838,7 @@ static void CG_RegisterSounds( void ) {
 
 //	cgs.media.tedTextSound = cgi_S_RegisterSound( "sound/interface/tedtext.wav" );
 	cgs.media.messageLitSound = cgi_S_RegisterSound( "sound/interface/update" );
-	cg.messageLitActive = qfalse;
 
-//	cgs.media.interfaceSnd1 = cgi_S_RegisterSound( "sound/interface/button4.wav" );
-//	cgs.media.interfaceSnd2 = cgi_S_RegisterSound( "sound/interface/button2.wav" );
-//	cgs.media.interfaceSnd3 = cgi_S_RegisterSound( "sound/interface/button1.wav" );
 
 	cgs.media.watrInSound = cgi_S_RegisterSound ("sound/player/watr_in.wav");
 	cgs.media.watrOutSound = cgi_S_RegisterSound ("sound/player/watr_out.wav");
@@ -810,27 +858,7 @@ static void CG_RegisterSounds( void ) {
 	theFxScheduler.RegisterEffect( "turret/explode" );
 	theFxScheduler.RegisterEffect( "sparks/spark_exp_nosnd" );
 
-	for (i=0 ; i<4 ; i++) {
-		Com_sprintf (name, sizeof(name), "sound/player/footsteps/stone_step%i.wav", i+1);
-		cgs.media.footsteps[FOOTSTEP_NORMAL][i] = cgi_S_RegisterSound (name);
-
-		Com_sprintf (name, sizeof(name), "sound/player/footsteps/metal_step%i.wav", i+1);
-		cgs.media.footsteps[FOOTSTEP_METAL][i] = cgi_S_RegisterSound (name);
-
-		Com_sprintf (name, sizeof(name), "sound/player/footsteps/water_run%i.wav", i+1);
-		cgs.media.footsteps[FOOTSTEP_SPLASH][i] = cgi_S_RegisterSound (name);
-
-		Com_sprintf (name, sizeof(name), "sound/player/footsteps/water_walk%i.wav", i+1);
-		cgs.media.footsteps[FOOTSTEP_WADE][i] = cgi_S_RegisterSound (name);
-
-		Com_sprintf (name, sizeof(name), "sound/player/footsteps/water_wade_0%i.wav", i+1);
-		cgs.media.footsteps[FOOTSTEP_SWIM][i] = cgi_S_RegisterSound (name);
-
-		// should these always be registered??
-		Com_sprintf (name, sizeof(name), "sound/player/footsteps/boot%i.wav", i+1);
-		cgi_S_RegisterSound (name);
-	}
-	theFxScheduler.RegisterEffect( "env/water_impact" );
+	CG_RegisterGameSounds();
 
 	cg.loadLCARSStage = 1;
 	CG_LoadingString( "item sounds" );
@@ -858,7 +886,7 @@ static void CG_RegisterSounds( void ) {
 		if ( soundName[0] == '*' ) {
 			continue;	// custom sound
 		}
-		if (i&31) {
+		if (!(i&7)) {
 			CG_LoadingString( soundName );
 		}
 		cgs.sound_precache[i] = cgi_S_RegisterSound( soundName );
@@ -872,30 +900,6 @@ CLIENT INFO
 
 =============================================================================
 */
-
-qhandle_t CG_RegisterHeadSkin( const char *headModelName, const char *headSkinName, qboolean *extensions )
-{
-	char		hfilename[MAX_QPATH];
-	qhandle_t	headSkin;
-
-	Com_sprintf( hfilename, sizeof( hfilename ), "models/players/%s/head_%s.skin", headModelName, headSkinName );
-	headSkin = cgi_R_RegisterSkin( hfilename );
-	if ( headSkin < 0 )
-	{	//have extensions
-		*extensions = qtrue;
-		headSkin = -headSkin;
-	}
-	else
-	{
-		*extensions = qfalse;	//just to be sure.
-	}
-
-	if ( !headSkin )
-	{
-		Com_Printf( "Failed to load skin file: %s : %s\n", headModelName, headSkinName );
-	}
-	return headSkin;
-}
 
 /*
 ==========================
@@ -936,12 +940,6 @@ qboolean	CG_RegisterClientSkin( clientInfo_t *ci,
 	{
 		Com_sprintf( hfilename, sizeof( hfilename ), "models/players/%s/head_%s.skin", headModelName, headSkinName );
 		ci->headSkin = cgi_R_RegisterSkin( hfilename );
-		if (ci->headSkin <0) {	//have extensions
-			ci->extensions = qtrue;
-			ci->headSkin = -ci->headSkin;
-		} else {
-			ci->extensions = qfalse;	//just to be sure.
-		}
 
 		if ( !ci->headSkin )
 		{
@@ -1032,7 +1030,8 @@ Ghoul2 Insert Start
 
 	//FIXME: for now, uses the legs model dir for anim cfg, but should we set this in some sort of NPCs.cfg?
 	// load the animation file set
-	if ( !G_ParseAnimFileSet( legsModelName, legsModelName, &ci->animFileIndex ) )
+	ci->animFileIndex = CG_ParseAnimFileSet(legsModelName);
+	if (ci->animFileIndex<0)
 	{
 		Com_Printf( S_COLOR_RED"Failed to load animation file set models/players/%s\n", legsModelName );
 		return qfalse;
@@ -1172,6 +1171,8 @@ static void CG_RegisterEffects( void )
 
 	// Set up the glass effects mini-system.
 	CG_InitGlass();
+
+	CG_RegisterGameEffects();
 }
 
 /*
@@ -1206,8 +1207,6 @@ void CG_RegisterClientModels (int entityNum)
 
 	CG_RegisterClientRenderInfo(&ent->client->clientInfo, &ent->client->renderInfo);
 
-	ent->client->clientInfo.infoValid = qtrue;
-
 	if(entityNum < MAX_CLIENTS)
 	{
 		memcpy(&cgs.clientinfo[entityNum], &ent->client->clientInfo, sizeof(clientInfo_t));
@@ -1216,14 +1215,35 @@ void CG_RegisterClientModels (int entityNum)
 
 //===================================================================================
 
-// forceTicPos[] and ammoTicPos[] stood here - twenty-eight positioned art
-// tics that CG_DrawForcePower and CG_DrawAmmo lit one at a time to make a ring
-// out of a number. Both tables and the loop that registered their shaders went
-// with those two functions; nothing else ever read either.
+
+// forceTics[], ammoTics[], armorTics[], healthTics[] and otherHUDBits[] stood
+// here, with the loops below that filled them from the layout file. Every
+// reader of all five went with the six drawing functions in cg_draw.cpp; see
+// the note in cg_media.h for what the whole arrangement was.
 
 
-
-extern void NPC_Precache ( gentity_t *spawner );
+/*const char *HolocronIcons[] = {
+	"gfx/mp/f_icon_lt_heal",		//FP_HEAL,
+	"gfx/mp/f_icon_levitation",		//FP_LEVITATION,
+	"gfx/mp/f_icon_speed",			//FP_SPEED,
+	"gfx/mp/f_icon_push",			//FP_PUSH,
+	"gfx/mp/f_icon_pull",			//FP_PULL,
+	"gfx/mp/f_icon_lt_telepathy",	//FP_TELEPATHY,
+	"gfx/mp/f_icon_dk_grip",		//FP_GRIP,
+	"gfx/mp/f_icon_dk_l1",			//FP_LIGHTNING,
+	"gfx/mp/f_icon_dk_rage",		//FP_RAGE,
+	"gfx/mp/f_icon_lt_protect",		//FP_PROTECT,
+	"gfx/mp/f_icon_lt_absorb",		//FP_ABSORB,
+	"gfx/mp/f_icon_lt_healother",	//FP_TEAM_HEAL,
+	"gfx/mp/f_icon_dk_forceother",	//FP_TEAM_FORCE,
+	"gfx/mp/f_icon_dk_drain",		//FP_DRAIN,
+	"gfx/mp/f_icon_sight",			//FP_SEE,
+	"gfx/mp/f_icon_saber_attack",	//FP_SABERATTACK,
+	"gfx/mp/f_icon_saber_defend",	//FP_SABERDEFEND,
+	"gfx/mp/f_icon_saber_throw"		//FP_SABERTHROW
+};
+*/
+extern void CG_NPC_Precache ( gentity_t *spawner );
 qboolean NPCsPrecached = qfalse;
 // One entity's worth of translation, and the reason it is a whole function.
 //
@@ -1293,12 +1313,30 @@ CG_PrepRefresh
 Call before entering a new level, or after changing renderers
 This function may execute for a couple of minutes with a slow disk.
 =================
-
 */
+void CG_CreateMiscEnts(void);
+
+// The map's inline models and those of every misc_bsp pasted into it share one
+// numbering and these two tables (cgs.inlineDrawModel, cgs.inlineModelMidpoints).
+// The collision loader refuses more than fit (CM_LoadMap_Actual), but the slots
+// here are counted from what the renderer hands back, so the write is checked on
+// its own. An assert was the only word on it before, gone from a release build,
+// and the misc_bsp loop had nothing at all.
+static void CG_CheckInlineModelSlot( int slot, const char *what )
+{
+	const int room = (int)ARRAY_LEN( cgs.inlineDrawModel );
+
+	if ( slot < 0 || slot >= room ) {
+		CG_Error( "cgame: no room for inline model %d (%s): the map and its misc_bsp instances share %d slots",
+			slot, what, room );
+	}
+}
+
 static void CG_RegisterGraphics( void ) {
 	int			i;
 	char		items[MAX_ITEMS+1];
-	static const char		*sb_nums[11] = {
+	int			breakPoint = 0;
+	const char		*sb_nums[11] = {
 		"gfx/2d/numbers/zero",
 		"gfx/2d/numbers/one",
 		"gfx/2d/numbers/two",
@@ -1312,7 +1350,7 @@ static void CG_RegisterGraphics( void ) {
 		"gfx/2d/numbers/minus",
 	};
 
-	static const char		*sb_t_nums[11] = {
+	const char		*sb_t_nums[11] = {
 		"gfx/2d/numbers/t_zero",
 		"gfx/2d/numbers/t_one",
 		"gfx/2d/numbers/t_two",
@@ -1326,7 +1364,7 @@ static void CG_RegisterGraphics( void ) {
 		"gfx/2d/numbers/t_minus",
 	};
 
-	static const char		*sb_c_nums[11] = {
+	const char		*sb_c_nums[11] = {
 		"gfx/2d/numbers/c_zero",
 		"gfx/2d/numbers/c_one",
 		"gfx/2d/numbers/c_two",
@@ -1370,31 +1408,43 @@ static void CG_RegisterGraphics( void ) {
 	cgs.media.explosionModel				= cgi_R_RegisterModel ( "models/weaphits/explosion.md3" );
 	cgs.media.surfaceExplosionShader		= cgi_R_RegisterShader( "surfaceExplosion" );
 
+	cgs.media.halfShieldModel				= cgi_R_RegisterModel( "models/weaphits/testboom.md3" );
+
 	cgs.media.solidWhiteShader			= cgi_R_RegisterShader( "gfx/effects/solidWhite" );
 
 	//on players
 	cgs.media.personalShieldShader		= cgi_R_RegisterShader( "gfx/misc/personalshield" );
 	cgs.media.shieldRefractShader		= cgi_R_RegisterShader( "gfx/df3/shield" );
+	cgs.media.refractShader				= cgi_R_RegisterShader( "effects/refraction" );
+	if ( !cgs.media.refractShader )
+	{
+		// Outcast retail has no effects/refraction; unify refraction on DF3's own shader.
+		cgs.media.refractShader = cgs.media.shieldRefractShader;
+	}
 	cgs.media.cloakedShader				= cgi_R_RegisterShader( "gfx/effects/cloakedShader" );
 											cgi_R_RegisterShader( "gfx/misc/ion_shield" );
 
-	cgs.media.boltShader			= cgi_R_RegisterShader( "gfx/misc/blueLine" );
+	cgs.media.boltShader				= cgi_R_RegisterShader( "gfx/misc/blueLine" );
 
 	// FIXME: do these conditionally
 	cgi_R_RegisterShader( "gfx/2d/workingCamera" );
 	cgi_R_RegisterShader( "gfx/2d/brokenCamera" );
-	cgi_R_RegisterShader( "gfx/effects/irid_shield" ); // for galak, but he doesn't have his own weapon so I can't register the shader there.
+	cgs.media.shieldShader				= cgi_R_RegisterShader( "gfx/effects/irid_shield" ); // Galak Fyyar boss shield (Outcast)
 
 	//interface
 	cgs.media.backTileShader		= cgi_R_RegisterShader( "gfx/2d/backtile" );
-	cgs.media.noammoShader			= cgi_R_RegisterShaderNoMip( "gfx/hud/noammo");
+//	cgs.media.noammoShader			= cgi_R_RegisterShaderNoMip( "gfx/hud/noammo");
 	cgs.media.weaponIconBackground	= cgi_R_RegisterShaderNoMip( "gfx/hud/background");
-	cgs.media.weaponProngsOn		= cgi_R_RegisterShaderNoMip( "gfx/hud/prong_on_w");
-	cgs.media.weaponProngsOff		= cgi_R_RegisterShaderNoMip( "gfx/hud/prong_off");
-	cgs.media.forceProngsOn			= cgi_R_RegisterShaderNoMip( "gfx/hud/prong_on_f");
 	cgs.media.forceIconBackground	= cgi_R_RegisterShaderNoMip( "gfx/hud/background_f");
 	cgs.media.inventoryIconBackground= cgi_R_RegisterShaderNoMip( "gfx/hud/background_i");
-	cgs.media.inventoryProngsOn		= cgi_R_RegisterShaderNoMip( "gfx/hud/prong_on_i");
+
+	//gore decal shaders -rww
+	cgs.media.bdecal_burnmark1		= cgi_R_RegisterShader( "gfx/damage/burnmark1" );
+	cgs.media.bdecal_saberglowmark	= cgi_R_RegisterShader( "gfx/damage/saberglowmark" );
+	if ( !cgs.media.bdecal_saberglowmark )
+	{
+		cgs.media.bdecal_saberglowmark = cgs.media.bdecal_burnmark1;
+	}
 
 	cg.loadLCARSStage = 5;
 	CG_LoadingString( "game media models" );
@@ -1431,22 +1481,23 @@ static void CG_RegisterGraphics( void ) {
 
 	cg.loadLCARSStage = 6;
 
-
-
 	cgs.media.messageLitOn = cgi_R_RegisterShaderNoMip( "gfx/hud/message_on" );
 	cgs.media.messageObjCircle = cgi_R_RegisterShaderNoMip( "gfx/hud/objective_circle" );
 
 	cgs.media.DPForcePowerOverlay = cgi_R_RegisterShader( "gfx/hud/force_swirl" );
 
+	//NOTE: we should only cache this if there is a vehicle or emplaced gun somewhere on the map
+
 	// battery charge shader when using a gonk
 	cgs.media.batteryChargeShader = cgi_R_RegisterShader( "gfx/2d/battery" );
 	cgi_R_RegisterShader( "gfx/2d/droid_view" );
+
 
 	memset( cg_items, 0, sizeof( cg_items ) );
 	memset( cg_weapons, 0, sizeof( cg_weapons ) );
 
 	// only register the items that the server says we need
-	Q_strncpyz( items, CG_ConfigString( CS_ITEMS ), sizeof(items) );
+	Q_strncpyz(items, CG_ConfigString(CS_ITEMS), sizeof(items));
 
 	for ( i = 1 ; i < bg_numItems ; i++ ) {
 		if ( items[ i ] == '1' )
@@ -1466,12 +1517,20 @@ static void CG_RegisterGraphics( void ) {
 		}
 	}
 
-	cgi_R_RegisterShader( "gfx/misc/test_crackle" );
+	//precache force power icons here
+/*	i = 0;
+	while (i < NUM_FORCE_POWERS)
+	{
+		cgs.media.forcePowerIcons[i] = cgi_R_RegisterShaderNoMip(HolocronIcons[i]);
+		i++;
+	}
+*/
+	cgs.media.rageRecShader = cgi_R_RegisterShaderNoMip("gfx/mp/f_icon_ragerec");
+	//etc.
+	cgi_R_RegisterShader( "gfx/misc/test_crackle" );	//CG_DoGlassQuad
 
 	// wall marks
-	cgs.media.bdecal_burnmark1				= cgi_R_RegisterShader( "gfx/damage/burnmark1" );
 	cgs.media.scavMarkShader				= cgi_R_RegisterShader( "gfx/damage/burnmark4" );
-//	cgs.media.bulletmarksShader				= cgi_R_RegisterShader( "textures/decals/bulletmark4" );
 	cgs.media.rivetMarkShader				= cgi_R_RegisterShader( "gfx/damage/rivetmark" );
 
 	// doing one shader just makes it look like a shell.  By using two shaders with different bulge offsets and different texture scales, it has a much more chaotic look
@@ -1480,20 +1539,13 @@ static void CG_RegisterGraphics( void ) {
 
 	cgs.media.shadowMarkShader	= cgi_R_RegisterShader( "markShadow" );
 	cgs.media.wakeMarkShader	= cgi_R_RegisterShader( "wake" );
+	CG_RegisterGameGraphics();
 	cgi_S_RegisterSound( "sound/effects/energy_crackle.wav" );
-
 
 	CG_LoadingString("map brushes");
 	// register the inline models
-	cgs.numInlineModels = cgi_CM_NumInlineModels();
-	// Outcast has no misc_bsp, so the map is all that fills this table, and the
-	// collision loader refuses a map with more than fit (CM_LoadMap_Actual). The
-	// assert that stood here was the only other word on it and a release build
-	// drops it.
-	if ( cgs.numInlineModels > (int)ARRAY_LEN( cgs.inlineDrawModel ) ) {
-		CG_Error( "cgame: the map has %d inline models and the table holds %d",
-			cgs.numInlineModels, (int)ARRAY_LEN( cgs.inlineDrawModel ) );
-	}
+	breakPoint = cgs.numInlineModels = cgi_CM_NumInlineModels();
+	CG_CheckInlineModelSlot( cgs.numInlineModels - 1, "the map" );
 	for ( i = 1 ; i < cgs.numInlineModels ; i++ ) {
 		char	name[10];
 		vec3_t			mins, maxs;
@@ -1501,6 +1553,13 @@ static void CG_RegisterGraphics( void ) {
 
 		Com_sprintf( name, sizeof(name), "*%i", i );
 		cgs.inlineDrawModel[i] = cgi_R_RegisterModel( name );
+
+		if (!cgs.inlineDrawModel[i])
+		{
+			breakPoint = i;
+			break;
+		}
+
 		cgi_R_ModelBounds( cgs.inlineDrawModel[i], mins, maxs );
 		for ( j = 0 ; j < 3 ; j++ ) {
 			cgs.inlineModelMidpoints[i][j] = mins[j] + 0.5 * ( maxs[j] - mins[j] );
@@ -1613,14 +1672,6 @@ Ghoul2 Insert End
 
 	for (i=0 ; i<MAX_CLIENTS ; i++)
 	{
-		const char		*clientInfo;
-
-		clientInfo = CG_ConfigString( CS_PLAYERS+i );
-		if ( !clientInfo[0] )
-		{
-			continue;
-		}
-
 		//feedback( va("client %i", i ) );
 		CG_NewClientinfo( i );
 	}
@@ -1639,8 +1690,40 @@ Ghoul2 Insert End
 					if ( i != 0 )
 					{//Client weapons already precached
 						CG_RegisterWeapon( g_entities[i].client->ps.weapon );
+						if ( g_entities[i].client->ps.saber[0].g2MarksShader[0] )
+						{
+							cgi_R_RegisterShader( g_entities[i].client->ps.saber[0].g2MarksShader );
+						}
+						if ( g_entities[i].client->ps.saber[0].g2MarksShader2[0] )
+						{
+							cgi_R_RegisterShader( g_entities[i].client->ps.saber[0].g2MarksShader2 );
+						}
+						if ( g_entities[i].client->ps.saber[0].g2WeaponMarkShader[0] )
+						{
+							cgi_R_RegisterShader( g_entities[i].client->ps.saber[0].g2WeaponMarkShader );
+						}
+						if ( g_entities[i].client->ps.saber[0].g2WeaponMarkShader2[0] )
+						{
+							cgi_R_RegisterShader( g_entities[i].client->ps.saber[0].g2WeaponMarkShader2 );
+						}
+						if ( g_entities[i].client->ps.saber[1].g2MarksShader[0] )
+						{
+							cgi_R_RegisterShader( g_entities[i].client->ps.saber[1].g2MarksShader );
+						}
+						if ( g_entities[i].client->ps.saber[1].g2MarksShader2[0] )
+						{
+							cgi_R_RegisterShader( g_entities[i].client->ps.saber[1].g2MarksShader2 );
+						}
+						if ( g_entities[i].client->ps.saber[1].g2WeaponMarkShader[0] )
+						{
+							cgi_R_RegisterShader( g_entities[i].client->ps.saber[1].g2WeaponMarkShader );
+						}
+						if ( g_entities[i].client->ps.saber[1].g2WeaponMarkShader2[0] )
+						{
+							cgi_R_RegisterShader( g_entities[i].client->ps.saber[1].g2WeaponMarkShader2 );
+						}
 						CG_RegisterNPCCustomSounds( &g_entities[i].client->clientInfo );
-						CG_RegisterNPCEffects( g_entities[i].client->playerTeam );
+						//CG_RegisterNPCEffects( g_entities[i].client->playerTeam );
 					}
 				}
 			}
@@ -1648,11 +1731,23 @@ Ghoul2 Insert End
 			{//Precache the NPC_type
 				//FIXME: make sure we didn't precache this NPC_type already
 				CG_LoadingString( va("NPC %s", g_entities[i].NPC_type ) );
-				NPC_Precache( &g_entities[i] );
+				/*
+				if (g_entities[i].classname && g_entities[i].classname[0] && Q_stricmp( g_entities[i].classname, "NPC_Vehicle" ) == 0)
+				{
+					// Get The Index, And Make Sure To Register All The Skins
+					int iVehIndex = BG_VehicleGetIndex( g_entities[i].NPC_type );
+				}
+				else
+				*/
+				{
+					CG_NPC_Precache( &g_entities[i] );
+				}
 			}
 		}
 	}
 
+	CG_LoadingString( "static models" );
+	CG_CreateMiscEnts();
 
 	cg.loadLCARSStage = 9;
 
@@ -1666,6 +1761,58 @@ Ghoul2 Insert End
 		cgi_R_RegisterShader( "gfx/misc/nav_arrow" );
 		cgi_R_RegisterShader( "gfx/misc/nav_node" );
 	}
+
+	for(i = 1; i < MAX_SUB_BSP; i++)
+	{
+		const char		*bspName = 0;
+		vec3_t			mins, maxs;
+		int				j = 0;
+		int				sub = 0;
+		char			temp[MAX_QPATH];
+
+		bspName = CG_ConfigString( CS_BSP_MODELS+i );
+		if ( !bspName[0] )
+		{
+			break;
+		}
+		CG_LoadingString( "BSP instances" );
+
+		cgi_CM_LoadMap( bspName, qtrue );
+		CG_CheckInlineModelSlot( breakPoint, bspName );
+		cgs.inlineDrawModel[breakPoint] = cgi_R_RegisterModel( bspName );
+		cgi_R_ModelBounds( cgs.inlineDrawModel[breakPoint], mins, maxs );
+		for ( j = 0 ; j < 3 ; j++ )
+		{
+			cgs.inlineModelMidpoints[breakPoint][j] = mins[j] + 0.5 * ( maxs[j] - mins[j] );
+		}
+		breakPoint++;
+		for(sub=1;sub<MAX_MODELS;sub++)
+		{
+			Com_sprintf(temp, MAX_QPATH, "*%d-%d", i, sub);
+			// Asked for first and stored second: the probe past a sub-BSP's last model
+			// is not a model, and must not be refused for a slot it would not use.
+			const qhandle_t subModel = cgi_R_RegisterModel( temp );
+			if (!subModel)
+			{
+				break;
+			}
+			CG_CheckInlineModelSlot( breakPoint, temp );
+			cgs.inlineDrawModel[breakPoint] = subModel;
+			cgi_R_ModelBounds( cgs.inlineDrawModel[breakPoint], mins, maxs );
+			for ( j = 0 ; j < 3 ; j++ )
+			{
+				cgs.inlineModelMidpoints[breakPoint][j] = mins[j] + 0.5 * ( maxs[j] - mins[j] );
+			}
+			breakPoint++;
+		}
+	}
+
+	// A loop over the terrains used to be here, and it could not run: MAX_TERRAINS
+	// is 1 and the loop starts at 1, so the range is empty. Someone turned the
+	// random map generator off by changing that constant from 32 and left
+	// everything else in place - three system calls the engine answers with
+	// "return 0", their wrappers, a configstring range nobody writes, and two
+	// null function pointers in game_import_t. All of it is gone now.
 }
 
 //===========================================================================
@@ -1735,8 +1882,8 @@ int gi_cg_inventorySelect;
 static void CG_GameStateReceived( void ) {
 	// clear everything
 
-	extern void CG_ClearAnimSndCache( void );
-	CG_ClearAnimSndCache();	// else sound handles wrong after vid_restart
+	extern void CG_ClearAnimEvtCache( void );
+	CG_ClearAnimEvtCache();	// else sound handles wrong after vid_restart
 
 	qbVidRestartOccured = qtrue;
 	iCGResetCount++;
@@ -1747,35 +1894,15 @@ static void CG_GameStateReceived( void ) {
 
 	if (!qbVidRestartOccured)
 	{
-/*
-Ghoul2 Insert Start
-*/
-
-// this is a No-No now we have stl vector classes in here.
-//		memset( &cg, 0, sizeof( cg ) );
 		CG_Init_CG();
-/*
-Ghoul2 Insert End
-*/
-
+		cg.weaponSelect = WP_NONE;
+		cg.forcepowerSelect = FP_HEAL;
 	}
-/*
-Ghoul2 Insert Start
-*/
-
-//	memset( cg_entities, 0, sizeof(cg_entities) );
-	CG_Init_CGents();
-/*
-Ghoul2 Insert End
-*/
 
 	memset( cg_weapons, 0, sizeof(cg_weapons) );
 	memset( cg_items, 0, sizeof(cg_items) );
 
 	CG_LinkCentsToGents();
-
-	cg.weaponSelect = WP_BLASTER_PISTOL;
-	cg.forcepowerSelect = FP_HEAL;
 
 	if (gbUseTheseValuesFromLoadSave)
 	{
@@ -1813,11 +1940,11 @@ Ghoul2 Insert End
 
 	CG_RegisterGraphics();
 
-
 	//jfm: moved down to preinit
 //	CG_InitLocalEntities();
 //	CG_InitMarkPolys();
 
+	CG_LoadingString( "music" );
 	CG_StartMusic( qfalse );
 
 	// remove the last loading update
@@ -1827,9 +1954,15 @@ Ghoul2 Insert End
 
 	CG_ClearLightStyles();
 
+	// Okay so this doesn't exactly belong here
+	cg.messageLitActive = qfalse;
+	cg.forceHUDActive = qtrue;
+	cg.forceHUDTotalFlashTime = 0;
+	cg.forceHUDNextFlashTime = 0;
+
 }
 
-void CG_WriteTheEvilCGHackStuff(void)
+void CG_WriteTheEvilCGHackStuff()
 {
 	df3::SavedGameHelper saved_game(
 		::gi.saved_game);
@@ -1843,7 +1976,7 @@ void CG_WriteTheEvilCGHackStuff(void)
 		::cg.inventorySelect);
 }
 
-void CG_ReadTheEvilCGHackStuff(void)
+void CG_ReadTheEvilCGHackStuff()
 {
 	df3::SavedGameHelper saved_game(
 		::gi.saved_game);
@@ -1863,16 +1996,137 @@ void CG_ReadTheEvilCGHackStuff(void)
 Ghoul2 Insert Start
 */
 
-// initialise the cg_entities structure - take into account the ghoul2 stl stuff in the active snap shots
+// initialise the cg_entities structure
 void CG_Init_CG(void)
 {
 	memset( &cg, 0, sizeof(cg));
 }
 
-// initialise the cg_entities structure - take into account the ghoul2 stl stuff
-void CG_Init_CGents(void)
+
+#define MAX_MISC_ENTS	2000
+
+typedef struct cgMiscEntData_s
 {
-	memset( cg_entities, 0, sizeof(cg_entities) );
+	char		model[MAX_QPATH];
+	qhandle_t	hModel;
+	vec3_t		origin;
+	vec3_t		angles;
+	vec3_t		scale;
+	float		radius;
+	float		zOffset; //some models need a z offset for culling, because of stupid wrong model origins
+} cgMiscEntData_t;
+
+static cgMiscEntData_t	MiscEnts[MAX_MISC_ENTS]; //statically allocated for now.
+static int				NumMiscEnts=0;
+
+void CG_CreateMiscEntFromGent(gentity_t *ent, const vec3_t scale, float zOff)
+{ //store the model data
+	if (NumMiscEnts == MAX_MISC_ENTS)
+	{
+		Com_Error(ERR_DROP,"Maximum misc_model_static reached (%d)\n",MAX_MISC_ENTS);
+		return;
+	}
+
+	if (!ent || !ent->model || !ent->model[0])
+	{
+		Com_Error(ERR_DROP, "misc_model_static with no model.");
+		return;
+	}
+	const size_t len = strlen(ent->model);
+	if (len < 4 || Q_stricmp(&ent->model[len-4],".md3")!=0)
+	{
+		Com_Error(ERR_DROP, "misc_model_static model(%s) is not an md3.",ent->model);
+		return;
+	}
+	cgMiscEntData_t	*MiscEnt = &MiscEnts[NumMiscEnts++];
+	memset(MiscEnt, 0, sizeof(*MiscEnt));
+
+	Q_strncpyz(MiscEnt->model, ent->model);
+	VectorCopy(ent->s.angles,	MiscEnt->angles);
+	VectorCopy(scale,			MiscEnt->scale);
+	VectorCopy(ent->s.origin,	MiscEnt->origin);
+	MiscEnt->zOffset = zOff;
+}
+
+#define VectorScaleVector(a,b,c)		(((c)[0]=(a)[0]*(b)[0]),((c)[1]=(a)[1]*(b)[1]),((c)[2]=(a)[2]*(b)[2]))
+//call on standard model load to spawn the queued stuff
+void CG_CreateMiscEnts(void)
+{
+	vec3_t		mins, maxs;
+
+	int i;
+	for (i=0; i < NumMiscEnts; i++)
+	{
+		cgMiscEntData_t	*MiscEnt = &MiscEnts[i];
+
+		MiscEnt->hModel = cgi_R_RegisterModel(MiscEnt->model);
+		if (MiscEnt->hModel == 0)
+		{
+			Com_Error(ERR_DROP, "misc_model_static failed to load model '%s'",MiscEnt->model);
+			continue;
+		}
+
+		cgi_R_ModelBounds(MiscEnt->hModel, mins, maxs);
+
+		VectorScaleVector(mins, MiscEnt->scale, mins);
+		VectorScaleVector(maxs, MiscEnt->scale, maxs);
+		MiscEnt->radius = DistanceSquared(mins, maxs);
+	}
+}
+
+void CG_DrawMiscEnts(void)
+{
+	int			i;
+	cgMiscEntData_t	*MiscEnt = MiscEnts;
+	refEntity_t	refEnt;
+	vec3_t		difference;
+	vec3_t		cullOrigin;
+
+	memset (&refEnt, 0, sizeof(refEnt));
+	refEnt.reType = RT_MODEL;
+	refEnt.frame = 0;
+	refEnt.renderfx = RF_LIGHTING_ORIGIN;
+	for(i=0;i<NumMiscEnts;i++)
+	{
+		VectorCopy(MiscEnt->origin, cullOrigin);
+		cullOrigin[2] += MiscEnt->zOffset+1.0f;
+
+		if (gi.inPVS(cg.refdef.vieworg, cullOrigin))
+		{
+			VectorSubtract(MiscEnt->origin, cg.refdef.vieworg, difference);
+			if (VectorLengthSquared(difference)-(MiscEnt->radius) <= 8192*8192/*RMG_distancecull.value*/)
+			{ //fixme: need access to the real cull dist here
+				refEnt.hModel = MiscEnt->hModel;
+				AnglesToAxis( MiscEnt->angles, refEnt.axis );
+				VectorCopy(MiscEnt->scale, refEnt.modelScale);
+				VectorCopy(MiscEnt->origin, refEnt.origin);
+				VectorCopy(cullOrigin, refEnt.lightingOrigin);
+				ScaleModelAxis(&refEnt);
+				cgi_R_AddRefEntityToScene(&refEnt);
+			}
+		}
+		MiscEnt++;
+	}
+}
+
+void CG_TransitionPermanent(void)
+{
+	centity_t	*cent = cg_entities;
+	int			i;
+
+	cg_numpermanents = 0;
+	for(i=0;i<MAX_GENTITIES;i++,cent++)
+	{
+		if (cgi_GetDefaultState(i, &cent->currentState))
+		{
+			cent->nextState = &cent->currentState;
+			VectorCopy (cent->currentState.origin, cent->lerpOrigin);
+			VectorCopy (cent->currentState.angles, cent->lerpAngles);
+			cent->currentValid = qtrue;
+
+			cg_permanents[cg_numpermanents++] = cent;
+		}
+	}
 }
 
 /*
@@ -1888,16 +2142,7 @@ Called when DLL loads (after subsystem restart, but before gamestate is received
 =================
 */
 void CG_PreInit() {
-/*
-Ghoul2 Insert Start
-*/
-
-// this is a No-No now we have stl vector classes in here.
-//	memset( &cg, 0, sizeof( cg ) );
 	CG_Init_CG();
-/*
-Ghoul2 Insert End
-*/
 
 	memset( &cgs, 0, sizeof( cgs ) );
 	iCGResetCount = 0;
@@ -1945,9 +2190,11 @@ void CG_Init( int serverCommandSequence ) {
 		}
 	}
 
-	cgi_SP_Register("SP_INGAME", qtrue);	//require load and keep around
-	cgi_SP_Register("OBJECTIVES", qtrue);	//require load and keep around
 
+	//rww - Moved from CG_GameStateReceived (we don't want to clear perm ents)
+	memset( cg_entities, 0, sizeof(cg_entities) );
+
+	CG_TransitionPermanent();
 
 	cg.loadLCARSStage		= 0;
 
@@ -1960,6 +2207,7 @@ void CG_Init( int serverCommandSequence ) {
 	cg.missionInfoFlashTime = 0;
 	cg.missionStatusShow = qfalse;
 
+	cg.missionFailedScreen = qfalse;	// Screen hasn't been opened.
 }
 
 /*
@@ -1976,184 +2224,8 @@ void CG_Shutdown( void )
 }
 
 //// DEBUG STUFF
-/*
--------------------------
-CG_DrawNode
--------------------------
-*/
-void CG_DrawNode( vec3_t origin, int type )
-{
-	localEntity_t	*ex;
-
-	ex = CG_AllocLocalEntity();
-
-	ex->leType = LE_SPRITE;
-	ex->startTime = cg.time;
-	ex->endTime = ex->startTime + 51;
-	VectorCopy( origin, ex->refEntity.origin );
-
-	ex->refEntity.customShader = cgi_R_RegisterShader( "gfx/misc/nav_node" );
-
-	float	scale = 16.0f;
-
-	switch ( type )
-	{
-	case NODE_NORMAL:
-		ex->color[0] = 255;
-		ex->color[1] = 0;
-		ex->color[2] = 0;
-		break;
-
-	case NODE_START:
-		ex->color[0] = 0;
-		ex->color[1] = 0;
-		ex->color[2] = 255;
-		scale += 16.0f;
-		break;
-
-	case NODE_GOAL:
-		ex->color[0] = 0;
-		ex->color[1] = 255;
-		ex->color[2] = 0;
-		scale += 16.0f;
-		break;
-
-	case NODE_NAVGOAL:
-		ex->color[0] = 255;
-		ex->color[1] = 255;
-		ex->color[2] = 0;
-		break;
-	}
-
-	ex->radius = scale;
-}
-
-/*
--------------------------
-CG_DrawRadius
--------------------------
-*/
-
-void CG_DrawRadius( vec3_t origin, unsigned int radius, int type )
-{
-	localEntity_t	*ex;
-
-	ex = CG_AllocLocalEntity();
-
-	ex->leType = LE_QUAD;
-	ex->radius = radius;
-	ex->startTime = cg.time;
-	ex->endTime = ex->startTime + 51;
-	VectorCopy( origin, ex->refEntity.origin );
-
-	ex->refEntity.customShader = cgi_R_RegisterShader( "gfx/misc/nav_radius" );
-
-	switch ( type )
-	{
-	case NODE_NORMAL:
-		ex->color[0] = 255;
-		ex->color[1] = 0;
-		ex->color[2] = 0;
-		break;
-
-	case NODE_START:
-		ex->color[0] = 0;
-		ex->color[1] = 0;
-		ex->color[2] = 255;
-		break;
-
-	case NODE_GOAL:
-		ex->color[0] = 0;
-		ex->color[1] = 255;
-		ex->color[2] = 0;
-		break;
-
-	case NODE_NAVGOAL:
-		ex->color[0] = 255;
-		ex->color[1] = 255;
-		ex->color[2] = 0;
-		break;
-	}
-}
-
-/*
--------------------------
-CG_DrawEdge
--------------------------
-*/
-
-void CG_DrawEdge( vec3_t start, vec3_t end, int type )
-{
-	switch ( type )
-	{
-	case EDGE_PATH:
-		FX_AddLine( start, end, 4.0f, 4.0f, 0.0f, 1.0f, 1.0f, 51, cgi_R_RegisterShader( "gfx/misc/nav_arrow" ), 0 );
-		break;
-
-	case EDGE_NORMAL:
-		FX_AddLine( start, end, 8.0f, 4.0f, 0.0f, 0.5f, 0.5f, 51, cgi_R_RegisterShader( "gfx/misc/nav_line" ), 0 );
-		break;
-
-	case EDGE_BLOCKED:
-		{
-			vec3_t	color = { 255, 255, 0 };
-
-			FX_AddLine( start, end, 8.0f, 4.0f, 0.0f, 0.5f, 0.5f, color, color, 51, cgi_R_RegisterShader( "gfx/misc/nav_line" ), 0 );
-		}
-		break;
-	case EDGE_FAILED:
-		{
-			vec3_t	color = { 255, 0, 0 };
-
-			FX_AddLine( start, end, 8.0f, 4.0f, 0.0f, 0.5f, 0.5f, color, color, 51, cgi_R_RegisterShader( "gfx/misc/nav_line" ), 0 );
-		}
-		break;
-	case EDGE_MOVEDIR:
-		{
-			vec3_t	color = { 0, 255, 0 };
-
-			FX_AddLine( start, end, 8.0f, 4.0f, 0.0f, 0.5f, 0.5f, color, color, 51, cgi_R_RegisterShader( "gfx/misc/nav_line" ), 0 );
-		}
-		break;
-	default:
-		break;
-	}
-}
-
-/*
--------------------------
-CG_DrawCombatPoint
--------------------------
-*/
-
-void CG_DrawCombatPoint( vec3_t origin, int type )
-{
-	localEntity_t	*ex;
-
-	ex = CG_AllocLocalEntity();
-
-	ex->leType = LE_SPRITE;
-	ex->startTime = cg.time;
-	ex->radius = 8;
-	ex->endTime = ex->startTime + 51;
-	VectorCopy( origin, ex->refEntity.origin );
-
-	ex->refEntity.customShader = cgi_R_RegisterShader( "gfx/misc/nav_cpoint" );
-
-	ex->color[0] = 0;
-	ex->color[1] = 255;
-	ex->color[2] = 255;
-
-/*
-	switch( type )
-	{
-	case 0:	//FIXME: To shut up the compiler warning (more will be added here later of course)
-	default:
-		FX_AddSprite( origin, NULL, NULL, 8.0f, 0.0f, 1.0f, 1.0f, color, color, 0.0f, 0.0f, 51, cgi_R_RegisterShader( "gfx/misc/nav_cpoint" ) );
-		break;
-	}
-*/
-}
+// Per-game navigation debug rendering (NAV-01).
+#include "cgame/cg_nav_debug.h"
 
 /*
 -------------------------
@@ -2226,6 +2298,17 @@ qboolean CG_Asset_Parse(const char **p)
 
 		// smallFont
 		if (Q_stricmp(token, "smallFont") == 0)
+		{
+			if (!COM_ParseString(p, &tempStr) || !COM_ParseInt(p, &pointSize))
+			{
+				return qfalse;
+			}
+//			cgDC.registerFont(tempStr, pointSize, &cgDC.Assets.smallFont);
+			continue;
+		}
+
+		// smallFont - because the HUD file needs it for MP.
+		if (Q_stricmp(token, "small2Font") == 0)
 		{
 			if (!COM_ParseString(p, &tempStr) || !COM_ParseInt(p, &pointSize))
 			{
@@ -2377,7 +2460,7 @@ qboolean CG_Asset_Parse(const char **p)
 THE HEAD-UP DISPLAY'S FILES ARE NOT READ AT ALL ANY MORE.
 
 Three functions stood here - CG_ParseMenu, CG_Load_Menu and CG_LoadMenus - and
-what they did was open ui/jk2hud.txt, walk the list of .menu files in it, and
+what they did was open ui/jahud.txt, walk the list of .menu files in it, and
 hand each menudef across the trap boundary to the old menu system, which built
 menus out of them so that this module could later ask that system how wide an
 item is. When the old menu system went, the engine read the same files itself
@@ -2385,7 +2468,7 @@ through cl_hudlayout.cpp, which answered the lookups without being a menu
 system.
 
 That reader has gone too, and with it the last thing in the build that opened
-ui/jk2hud.txt. Nothing positions itself from a layout file now: rml/hud.rml and
+ui/jahud.txt. Nothing positions itself from a layout file now: rml/hud.rml and
 rml/select.rml carry their own geometry in a stylesheet, which is the whole
 point of them. cg_hudFiles named which layout file to read and nobody reads
 one, so it goes as well - an archived cvar that selects between two files the
@@ -2410,7 +2493,7 @@ INVENTORY SELECTION
 CG_InventorySelectable
 ===============
 */
-static qboolean CG_InventorySelectable( int index)
+static inline qboolean CG_InventorySelectable( int index)
 {
 	if (cg.snap->ps.inventory[index])	// Is there any in the inventory?
 	{
@@ -2426,7 +2509,7 @@ static qboolean CG_InventorySelectable( int index)
 SetInventoryTime
 ===============
 */
-static void SetInventoryTime(void)
+static inline void SetInventoryTime(void)
 {
 	if (((cg.weaponSelectTime + WEAPON_SELECT_TIME) > cg.time) ||	// The Weapon HUD was currently active to just swap it out with Force HUD
 		((cg.forcepowerSelectTime + WEAPON_SELECT_TIME) > cg.time))	// The Force HUD was currently active to just swap it out with Force HUD
@@ -2617,36 +2700,6 @@ gitem_t *FindInventoryItemTag(int tag)
 {
 	int		i;
 
-/*	if (!Q_stricmp(tokenStr,"INV_ELECTROBINOCULARS")
-	{
-		tag = INV_ELECTROBINOCULARS;
-	}
-	else if (!Q_stricmp(tokenStr,"INV_BACTA_CANISTER")
-	{
-		tag = INV_BACTA_CANISTER;
-	}
-	else if (!Q_stricmp(tokenStr,"INV_SEEKER")
-	{
-		tag = INV_SEEKER;
-	}
-	else if (!Q_stricmp(tokenStr,"INV_LIGHTAMP_GOGGLES")
-	{
-		tag = INV_LIGHTAMP_GOGGLES;
-	}
-	else if (!Q_stricmp(tokenStr,"INV_SENTRY")
-	{
-		tag = INV_SENTRY;
-	}
-	else if (!Q_stricmp(tokenStr,"INV_GOODIE_KEY")
-	{
-		tag = INV_GOODIE_KEY;
-	}
-	else if (!Q_stricmp(tokenStr,"INV_SECURITY_KEY")
-	{
-		tag = INV_SECURITY_KEY;
-	}
-*/
-
 	for ( i = 1 ; i < bg_numItems ; i++ )
 	{
 		if ( bg_itemlist[i].giTag == tag && bg_itemlist[i].giType == IT_HOLDABLE ) // I guess giTag's aren't unique amongst items..must also make sure it's a holdable
@@ -2695,57 +2748,7 @@ void SetForcePowerTime(void)
 	}
 }
 
-int showPowers[MAX_SHOWPOWERS] =
-{
-	FP_HEAL,
-	FP_SPEED,
-	FP_PUSH,
-	FP_PULL,
-	FP_TELEPATHY,
-	FP_GRIP,
-	FP_LIGHTNING
-};
-const char *showPowersName[MAX_SHOWPOWERS] =
-{
-	"HEAL2",
-	"SPEED2",
-	"PUSH2",
-	"PULL2",
-	"MINDTRICK2",
-	"GRIP2",
-	"LIGHTNING2",
-};
-
-int showDataPadPowers[MAX_DPSHOWPOWERS] =
-{
-	FP_HEAL,
-	FP_LEVITATION,
-	FP_SPEED,
-	FP_PUSH,
-	FP_PULL,
-	FP_TELEPATHY,
-	FP_GRIP,
-	FP_LIGHTNING,
-	FP_SABERTHROW,
-	FP_SABER_DEFENSE,
-	FP_SABER_OFFENSE,
-};
-
-/*char *showDataPadPowersName[MAX_DPSHOWPOWERS] =
-{
-	"HEAL2",
-	"JUMP2",
-	"SPEED2",
-	"PUSH2",
-	"PULL2",
-	"MINDTRICK2",
-	"GRIP2",
-	"LIGHTNING2",
-	"SABER_THROW2",
-	"SABER_DEFENSE2",
-	"SABER_OFFENSE2",
-};
-/*
+// showPowers, showPowersName, showDataPadPowers live in cgame/cg_main_tables.h (ARC-03).
 
 /*
 ===============
@@ -2776,7 +2779,7 @@ void CG_NextForcePower_f( void )
 {
 	int		i;
 
-	if ( !cg.snap )
+	if ( !cg.snap || in_camera )
 	{
 		return;
 	}
@@ -2818,7 +2821,7 @@ void CG_PrevForcePower_f( void )
 {
 	int		i;
 
-	if ( !cg.snap )
+	if ( !cg.snap || in_camera )
 	{
 		return;
 	}
@@ -2943,67 +2946,46 @@ void CG_DPPrevForcePower_f( void )
 	cg.DataPadforcepowerSelect = original;
 }
 
-const char *forcepowerDesc[NUM_FORCE_POWERS] =
-{
-"FORCE_HEAL_DESC",
-"FORCE_JUMP_DESC",
-"FORCE_SPEED_DESC",
-"FORCE_PUSH_DESC",
-"FORCE_PULL_DESC",
-"FORCE_MIND_TRICK_DESC",
-"FORCE_GRIP_DESC",
-"FORCE_LIGHTNING_DESC",
-"FORCE_SABER_THROW_DESC",
-"FORCE_SABER_DEFENSE_DESC",
-"FORCE_SABER_OFFENSE_DESC",
-};
+// forcepowerDesc and forcepowerLvl1..3Desc live in cgame/cg_main_tables.h (ARC-03).
 
-const char *forcepowerLvl1Desc[NUM_FORCE_POWERS] =
-{
-"FORCE_HEAL_LVL1_DESC",
-"FORCE_JUMP_LVL1_DESC",
-"FORCE_SPEED_LVL1_DESC",
-"FORCE_PUSH_LVL1_DESC",
-"FORCE_PULL_LVL1_DESC",
-"FORCE_MIND_TRICK_LVL1_DESC",
-"FORCE_GRIP_LVL1_DESC",
-"FORCE_LIGHTNING_LVL1_DESC",
-"FORCE_SABER_THROW_LVL1_DESC",
-"FORCE_SABER_DEFENSE_LVL1_DESC",
-"FORCE_SABER_OFFENSE_LVL1_DESC",
-};
+static qboolean s_magicFontsRegistered = qfalse;
 
-const char *forcepowerLvl2Desc[NUM_FORCE_POWERS] =
+int CG_MagicFontToReal( int menuFontIndex )
 {
-"FORCE_HEAL_LVL2_DESC",
-"FORCE_JUMP_LVL2_DESC",
-"FORCE_SPEED_LVL2_DESC",
-"FORCE_PUSH_LVL2_DESC",
-"FORCE_PULL_LVL2_DESC",
-"FORCE_MIND_TRICK_LVL2_DESC",
-"FORCE_GRIP_LVL2_DESC",
-"FORCE_LIGHTNING_LVL2_DESC",
-"FORCE_SABER_THROW_LVL2_DESC",
-"FORCE_SABER_DEFENSE_LVL2_DESC",
-"FORCE_SABER_OFFENSE_LVL2_DESC",
-};
+	// As the engine supports multiple renderers now we can no longer assume the
+	// order of fontindex values to be the same as it was on vanilla jasp with
+	// vanilla assets. Sadly the code uses magic numbers in various places that
+	// no longer match. This function tries to map these magic numbers to the
+	// fonts the would refer to on vanilla jasp with vanilla assets.
 
-const char *forcepowerLvl3Desc[NUM_FORCE_POWERS] =
-{
-"FORCE_HEAL_LVL3_DESC",
-"FORCE_JUMP_LVL3_DESC",
-"FORCE_SPEED_LVL3_DESC",
-"FORCE_PUSH_LVL3_DESC",
-"FORCE_PULL_LVL3_DESC",
-"FORCE_MIND_TRICK_LVL3_DESC",
-"FORCE_GRIP_LVL3_DESC",
-"FORCE_LIGHTNING_LVL3_DESC",
-"FORCE_SABER_THROW_LVL3_DESC",
-"FORCE_SABER_DEFENSE_LVL3_DESC",
-"FORCE_SABER_OFFENSE_LVL3_DESC",
-};
+	static int fonthandle_aurabesh;
+	static int fonthandle_medium;
+	static int fonthandle_semibold;
+	static int fonthandle_bold;
 
-// actually, these are pretty pointless so far in CHC, since in TA codebase they were used only so init some HUD
+	qboolean &fontsRegistered = s_magicFontsRegistered;
+
+	if ( !fontsRegistered )
+	{ // Only try registering the fonts once
+		fonthandle_aurabesh = cgi_R_RegisterFont( "aurabesh" );
+		fonthandle_medium   = cgi_R_RegisterFont( "franklin_medium" );
+		fonthandle_semibold = cgi_R_RegisterFont( "franklin_semibold" );
+		fonthandle_bold  = cgi_R_RegisterFont( "franklin_bold" );
+
+		fontsRegistered = qtrue;
+	}
+
+	// Default fonts from a clean installation
+	switch ( menuFontIndex ) {
+		case 1: return fonthandle_aurabesh;
+		case 2: return fonthandle_medium;
+		case 3: return fonthandle_semibold;
+		case 4: return fonthandle_bold;
+
+		default:
+			return cgs.media.qhFontMedium;
+	}
+}
 
 extern void CG_ResetDrawState( void );
 extern void CG_ResetViewState( void );
@@ -3031,6 +3013,9 @@ void CG_ResetLevelState( void )
 	gbUseTheseValuesFromLoadSave = qfalse;
 	gi_cg_forcepowerSelect = 0;
 	gi_cg_inventorySelect = 0;
+	NumMiscEnts = 0;
+	cg_numpermanents = 0;
+	s_magicFontsRegistered = qfalse;
 
 	CG_ResetDrawState();
 	CG_ResetViewState();
@@ -3038,6 +3023,8 @@ void CG_ResetLevelState( void )
 	CG_ResetPlayersState();
 	CG_ResetPredictState();
 }
+
+// actually, these are pretty pointless so far in CHC, since in TA codebase they were used only so init some HUD
 //	function ptrs to allow cinematics in onscreen displays. So far, we don't use those, but here they are anyway...
 //
 /*	These stupid pragmas don't work, they still give the warning. Forget it, REM the lot.
