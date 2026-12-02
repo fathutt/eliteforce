@@ -25,12 +25,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 //
 
 #include "game/b_local.h"
-#include "g_nav.h"
 #include "game/anims.h"
-#include "g_navigator.h"
-
-extern qboolean NPC_ClearPathToGoal( vec3_t dir, gentity_t *goal );
-extern qboolean NAV_MoveDirSafe( gentity_t *self, usercmd_t *cmd, float distScale = 1.0f );
+#include "game/g_game_hooks.h"
 
 qboolean G_BoundsOverlap(const vec3_t mins1, const vec3_t maxs1, const vec3_t mins2, const vec3_t maxs2);
 extern int GetTime ( int lastTime );
@@ -41,7 +37,6 @@ extern qboolean PM_InKnockDown( playerState_t *ps );
 
 extern cvar_t	*g_navSafetyChecks;
 
-extern qboolean Boba_Flying( gentity_t *self );
 extern qboolean PM_InRoll( playerState_t *ps );
 
 #define	APEX_HEIGHT		200.0f
@@ -601,9 +596,7 @@ qboolean NPC_JumpBackingUp()
 	{
 		if (level.time<NPCInfo->jumpBackupTime)
 		{
-			STEER::Activate(NPC);
-			STEER::Flee(NPC, NPCInfo->jumpDest);
-			STEER::DeActivate(NPC, &ucmd);
+			Game_NavJumpBackUpFlee( NPC, NPCInfo->jumpDest, &ucmd );
 			NPC_FacePosition(NPCInfo->jumpDest, qtrue);
 			NPC_UpdateAngles( qfalse, qtrue );
 			return qtrue;
@@ -765,7 +758,7 @@ qboolean NPC_MoveToGoal( qboolean tryStraight ) //FIXME: tryStraight not even us
 	int	startTime = GetTime(0);
 #endif//	AI_TIMERS
 
-	if ( PM_InKnockDown( &NPC->client->ps ) || ( ( NPC->client->ps.legsAnim >= BOTH_PAIN1 ) && ( NPC->client->ps.legsAnim <= BOTH_PAIN18 ) && NPC->client->ps.legsAnimTimer > 0 ) )
+	if ( PM_InKnockDown( &NPC->client->ps ) || ( ( NPC->client->ps.legsAnim >= BOTH_PAIN1 ) && ( NPC->client->ps.legsAnim <= BOTH_PAIN19 ) && NPC->client->ps.legsAnimTimer > 0 ) )
 	{//If taking full body pain, don't move
 		return qtrue;
 	}
@@ -796,32 +789,12 @@ qboolean NPC_MoveToGoal( qboolean tryStraight ) //FIXME: tryStraight not even us
 		NPC_LadderMove( dir );
 	}
 
-
-	bool	moveSuccess = true;
-	STEER::Activate(NPC);
-	{
-		// Attempt To Steer Directly To Our Goal
-		//---------------------------------------
-		moveSuccess = STEER::GoTo(NPC,  NPCInfo->goalEntity, NPCInfo->goalRadius);
-
-		// Perhaps Not Close Enough?  Try To Use The Navigation Grid
-		//-----------------------------------------------------------
-		if (!moveSuccess)
-		{
-			moveSuccess = NAV::GoTo(NPC, NPCInfo->goalEntity);
-			if (!moveSuccess)
-			{
-				STEER::Stop(NPC);
-			}
-		}
-	}
-	STEER::DeActivate(NPC, &ucmd);
-
+	qboolean moveSuccess = Game_NavMoveToGoal( tryStraight );
 
 	#if	AI_TIMERS
 		navTime += GetTime( startTime );
 	#endif//	AI_TIMERS
-	return (qboolean)moveSuccess;
+	return moveSuccess;
 }
 
 /*

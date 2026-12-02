@@ -19,12 +19,15 @@ You should have received a copy of the GNU General Public License
 along with this program; if not, see <http://www.gnu.org/licenses/>.
 ===========================================================================
 */
-#include "g_headers.h"
 
 #include "game/b_local.h"
-#include "g_nav.h"
+#include "game/g_game_hooks.h"
+#include "cgame/cg_local.h"
+#include "game/g_functions.h"
 
-gentity_t *CreateMissile( vec3_t org, vec3_t dir, float vel, int life, gentity_t *owner, qboolean altFire = qfalse );
+extern void NPC_BSST_Patrol( void );
+extern void Boba_FireDecide( void );
+extern gentity_t *CreateMissile( vec3_t org, vec3_t dir, float vel, int life, gentity_t *owner, qboolean altFire = qfalse );
 
 void Seeker_Strafe( void );
 
@@ -57,8 +60,8 @@ void NPC_Seeker_Precache(void)
 void NPC_Seeker_Pain( gentity_t *self, gentity_t *inflictor, gentity_t *other, const vec3_t point, int damage, int mod,int hitLoc )
 {
 	if ( !(self->svFlags & SVF_CUSTOM_GRAVITY ))
-	{//void G_Damage( gentity_t *targ, gentity_t *inflictor, gentity_t *attacker, vec3_t dir, const vec3_t point, int damage, int dflags, int mod, int hitLoc=HL_NONE );
-		G_Damage( self, NULL, NULL, (float*)vec3_origin, (float*)vec3_origin, 999, 0, MOD_FALLING );
+	{
+		G_Damage( self, NULL, NULL, vec3_origin, (float*)vec3_origin, 999, 0, MOD_FALLING );
 	}
 
 	SaveNPCGlobals();
@@ -86,15 +89,28 @@ void Seeker_MaintainHeight( void )
 			// Find the height difference
 			dif = (NPC->enemy->currentOrigin[2] +  Q_flrand( NPC->enemy->maxs[2]/2, NPC->enemy->maxs[2]+8 )) - NPC->currentOrigin[2];
 
-			// cap to prevent dramatic height shifts
-			if ( fabs( dif ) > 2 )
+			float	difFactor = 1.0f;
+			if ( NPC->client->NPC_class == CLASS_BOBAFETT )
 			{
-				if ( fabs( dif ) > 24 )
+				if ( TIMER_Done( NPC, "flameTime" ) )
 				{
-					dif = ( dif < 0 ? -24 : 24 );
+					difFactor = 10.0f;
+				}
+			}
+
+			// cap to prevent dramatic height shifts
+			if ( fabs( dif ) > 2*difFactor )
+			{
+				if ( fabs( dif ) > 24*difFactor )
+				{
+					dif = ( dif < 0 ? -24*difFactor : 24*difFactor );
 				}
 
 				NPC->client->ps.velocity[2] = (NPC->client->ps.velocity[2]+dif)/2;
+			}
+			if ( NPC->client->NPC_class == CLASS_BOBAFETT )
+			{
+				NPC->client->ps.velocity[2] *= Q_flrand( 0.85f, 3.0f );
 			}
 		}
 	}
@@ -172,17 +188,25 @@ void Seeker_Strafe( void )
 		side = Q_irand( 0, 1 ) ? -1 : 1;
 		VectorMA( NPC->currentOrigin, SEEKER_STRAFE_DIS * side, right, end );
 
-		gi.trace( &tr, NPC->currentOrigin, NULL, NULL, end, NPC->s.number, MASK_SOLID, G2_NOCOLLIDE, 0 );
+		gi.trace( &tr, NPC->currentOrigin, NULL, NULL, end, NPC->s.number, MASK_SOLID, (EG2_Collision)0, 0 );
 
 		// Close enough
 		if ( tr.fraction > 0.9f )
 		{
-			VectorMA( NPC->client->ps.velocity, SEEKER_STRAFE_VEL * side, right, NPC->client->ps.velocity );
-
-			G_Sound( NPC, G_SoundIndex( "sound/chars/seeker/misc/hiss" ));
-
+			float vel = SEEKER_STRAFE_VEL;
+			float upPush = SEEKER_UPWARD_PUSH;
+			if ( NPC->client->NPC_class != CLASS_BOBAFETT )
+			{
+				G_Sound( NPC, G_SoundIndex( "sound/chars/seeker/misc/hiss" ));
+			}
+			else
+			{
+				vel *= 3.0f;
+				upPush *= 4.0f;
+			}
+			VectorMA( NPC->client->ps.velocity, vel*side, right, NPC->client->ps.velocity );
 			// Add a slight upward push
-			NPC->client->ps.velocity[2] += SEEKER_UPWARD_PUSH;
+			NPC->client->ps.velocity[2] += upPush;
 
 			NPCInfo->standTime = level.time + 1000 + Q_flrand(0.0f, 1.0f) * 500;
 		}
@@ -194,12 +218,17 @@ void Seeker_Strafe( void )
 
 		// Pick a random side
 		side = Q_irand( 0, 1 ) ? -1 : 1;
-		VectorMA( NPC->enemy->currentOrigin, SEEKER_STRAFE_DIS * side, right, end );
+		float	stDis = SEEKER_STRAFE_DIS;
+		if ( NPC->client->NPC_class == CLASS_BOBAFETT )
+		{
+			stDis *= 2.0f;
+		}
+		VectorMA( NPC->enemy->currentOrigin, stDis * side, right, end );
 
 		// then add a very small bit of random in front of/behind the player action
 		VectorMA( end, Q_flrand(-1.0f, 1.0f) * 25, dir, end );
 
-		gi.trace( &tr, NPC->currentOrigin, NULL, NULL, end, NPC->s.number, MASK_SOLID, G2_NOCOLLIDE, 0 );
+		gi.trace( &tr, NPC->currentOrigin, NULL, NULL, end, NPC->s.number, MASK_SOLID, (EG2_Collision)0, 0 );
 
 		// Close enough
 		if ( tr.fraction > 0.9f )
@@ -211,10 +240,18 @@ void Seeker_Strafe( void )
 			// Try to move the desired enemy side
 			VectorMA( NPC->client->ps.velocity, dis, dir, NPC->client->ps.velocity );
 
-			G_Sound( NPC, G_SoundIndex( "sound/chars/seeker/misc/hiss" ));
+			float upPush = SEEKER_UPWARD_PUSH;
+			if ( NPC->client->NPC_class != CLASS_BOBAFETT )
+			{
+				G_Sound( NPC, G_SoundIndex( "sound/chars/seeker/misc/hiss" ));
+			}
+			else
+			{
+				upPush *= 4.0f;
+			}
 
 			// Add a slight upward push
-			NPC->client->ps.velocity[2] += SEEKER_UPWARD_PUSH;
+			NPC->client->ps.velocity[2] += upPush;
 
 			NPCInfo->standTime = level.time + 2500 + Q_flrand(0.0f, 1.0f) * 500;
 		}
@@ -224,7 +261,7 @@ void Seeker_Strafe( void )
 //------------------------------------
 void Seeker_Hunt( qboolean visible, qboolean advance )
 {
-	float	distance, speed;
+	float	speed;
 	vec3_t	forward;
 
 	NPC_FaceEnemy( qtrue );
@@ -253,11 +290,9 @@ void Seeker_Hunt( qboolean visible, qboolean advance )
 		NPCInfo->goalEntity = NPC->enemy;
 		NPCInfo->goalRadius = 24;
 
-		// Get our direction from the navigator if we can't see our target
-		if ( NPC_GetMoveDirection( forward, &distance ) == qfalse )
-		{
-			return;
-		}
+		NPC_MoveToGoal(qtrue);
+		return;
+
 	}
 	else
 	{
@@ -298,22 +333,25 @@ void Seeker_Fire( void )
 //------------------------------------
 void Seeker_Ranged( qboolean visible, qboolean advance )
 {
-	if ( NPC->count > 0 )
+	if ( NPC->client->NPC_class != CLASS_BOBAFETT )
 	{
-		if ( TIMER_Done( NPC, "attackDelay" ))	// Attack?
+		if ( NPC->count > 0 )
 		{
-			TIMER_Set( NPC, "attackDelay", Q_irand( 250, 2500 ));
-			Seeker_Fire();
-			NPC->count--;
+			if ( TIMER_Done( NPC, "attackDelay" ))	// Attack?
+			{
+				TIMER_Set( NPC, "attackDelay", Q_irand( 250, 2500 ));
+				Seeker_Fire();
+				NPC->count--;
+			}
 		}
-	}
-	else
-	{
-		// out of ammo, so let it die...give it a push up so it can fall more and blow up on impact
-//		NPC->client->ps.gravity = 900;
-//		NPC->svFlags &= ~SVF_CUSTOM_GRAVITY;
-//		NPC->client->ps.velocity[2] += 16;
-		G_Damage( NPC, NPC, NPC, NULL, NULL, 999, 0, MOD_UNKNOWN );
+		else
+		{
+			// out of ammo, so let it die...give it a push up so it can fall more and blow up on impact
+	//		NPC->client->ps.gravity = 900;
+	//		NPC->svFlags &= ~SVF_CUSTOM_GRAVITY;
+	//		NPC->client->ps.velocity[2] += 16;
+			G_Damage( NPC, NPC, NPC, NULL, NULL, 999, 0, MOD_UNKNOWN );
+		}
 	}
 
 	if ( NPCInfo->scriptFlags & SCF_CHASE_ENEMIES )
@@ -332,6 +370,11 @@ void Seeker_Attack( void )
 	float		distance	= DistanceHorizontalSquared( NPC->currentOrigin, NPC->enemy->currentOrigin );
 	qboolean	visible		= NPC_ClearLOS( NPC->enemy );
 	qboolean	advance		= (qboolean)(distance > MIN_DISTANCE_SQR);
+
+	if ( NPC->client->NPC_class == CLASS_BOBAFETT )
+	{
+		advance = (qboolean)(distance>(200.0f*200.0f));
+	}
 
 	// If we cannot see our target, move to see it
 	if ( visible == qfalse )
@@ -405,22 +448,51 @@ void Seeker_FollowPlayer( void )
 	float	dis	= DistanceHorizontalSquared( NPC->currentOrigin, g_entities[0].currentOrigin );
 	vec3_t	pt, dir;
 
-	if ( dis < MIN_DISTANCE_SQR )
+	float	minDistSqr = MIN_DISTANCE_SQR;
+
+	if ( NPC->client->NPC_class == CLASS_BOBAFETT )
+	{
+		if ( TIMER_Done( NPC, "flameTime" ) )
+		{
+			minDistSqr = 200*200;
+		}
+	}
+
+	if ( dis < minDistSqr )
 	{
 		// generally circle the player closely till we take an enemy..this is our target point
-		pt[0] = g_entities[0].currentOrigin[0] + cos( level.time * 0.001f + NPC->random ) * 56;
-		pt[1] = g_entities[0].currentOrigin[1] + sin( level.time * 0.001f + NPC->random ) * 56;
-		pt[2] = g_entities[0].currentOrigin[2] + 40;
+		if ( NPC->client->NPC_class == CLASS_BOBAFETT )
+		{
+			pt[0] = g_entities[0].currentOrigin[0] + cos( level.time * 0.001f + NPC->random ) * 250;
+			pt[1] = g_entities[0].currentOrigin[1] + sin( level.time * 0.001f + NPC->random ) * 250;
+			if ( NPC->client->jetPackTime < level.time )
+			{
+				pt[2] = NPC->currentOrigin[2] - 64;
+			}
+			else
+			{
+				pt[2] = g_entities[0].currentOrigin[2] + 200;
+			}
+		}
+		else
+		{
+			pt[0] = g_entities[0].currentOrigin[0] + cos( level.time * 0.001f + NPC->random ) * 56;
+			pt[1] = g_entities[0].currentOrigin[1] + sin( level.time * 0.001f + NPC->random ) * 56;
+			pt[2] = g_entities[0].currentOrigin[2] + 40;
+		}
 
 		VectorSubtract( pt, NPC->currentOrigin, dir );
 		VectorMA( NPC->client->ps.velocity, 0.8f, dir, NPC->client->ps.velocity );
 	}
 	else
 	{
-		if ( TIMER_Done( NPC, "seekerhiss" ))
+		if ( NPC->client->NPC_class != CLASS_BOBAFETT )
 		{
-			TIMER_Set( NPC, "seekerhiss", 1000 + Q_flrand(0.0f, 1.0f) * 1000 );
-			G_Sound( NPC, G_SoundIndex( "sound/chars/seeker/misc/hiss" ));
+			if ( TIMER_Done( NPC, "seekerhiss" ))
+			{
+				TIMER_Set( NPC, "seekerhiss", 1000 + Q_flrand(0.0f, 1.0f) * 1000 );
+				G_Sound( NPC, G_SoundIndex( "sound/chars/seeker/misc/hiss" ));
+			}
 		}
 
 		// Hey come back!
@@ -445,8 +517,11 @@ void NPC_BSSeeker_Default( void )
 {
 	if ( in_camera )
 	{
-		// cameras make me commit suicide....
-		G_Damage( NPC, NPC, NPC, NULL, NULL, 999, 0, MOD_UNKNOWN );
+		if ( NPC->client->NPC_class != CLASS_BOBAFETT )
+		{
+			// cameras make me commit suicide....
+			G_Damage( NPC, NPC, NPC, NULL, NULL, 999, 0, MOD_UNKNOWN );
+		}
 	}
 
 	if ( NPC->random == 0.0f )
@@ -457,7 +532,8 @@ void NPC_BSSeeker_Default( void )
 
 	if ( NPC->enemy && NPC->enemy->health && NPC->enemy->inuse )
 	{
-		if ( NPC->enemy->s.number == 0 || ( NPC->enemy->client && NPC->enemy->client->NPC_class == CLASS_SEEKER ))
+		if ( NPC->client->NPC_class != CLASS_BOBAFETT
+			&& ( NPC->enemy->s.number == 0 || ( NPC->enemy->client && NPC->enemy->client->NPC_class == CLASS_SEEKER )) )
 		{
 			//hacked to never take the player as an enemy, even if the player shoots at it
 			NPC->enemy = NULL;
@@ -465,8 +541,17 @@ void NPC_BSSeeker_Default( void )
 		else
 		{
 			Seeker_Attack();
+			if ( NPC->client->NPC_class == CLASS_BOBAFETT )
+			{
+				Game_BobaFireDecide();
+			}
 			return;
 		}
+	}
+	else if ( NPC->client->NPC_class == CLASS_BOBAFETT )
+	{
+		NPC_BSST_Patrol();
+		return;
 	}
 
 	// In all other cases, follow the player and look for enemies to take on

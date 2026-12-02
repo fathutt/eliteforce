@@ -879,3 +879,511 @@ failed:
 	goto finish;
 	*/
 }
+
+// ============================================================================
+// Outcast NAV-01 adapters for unified NPC_move / NPC_combat / NPC_behavior / AI_*
+// (navigation stays per-game under NAV-01 until Recast/Detour).
+// ============================================================================
+
+extern navInfo_t frameNavInfo;
+extern cvar_t *d_altRoutes;
+extern void G_UcmdMoveForDir( gentity_t *self, usercmd_t *cmd, vec3_t dir );
+extern qboolean FlyingCreature( gentity_t *ent );
+extern qboolean NPC_MoveDirClear( int forwardmove, int rightmove, qboolean reset );
+extern void NPC_Surrender( void );
+extern qboolean NPC_CheckSurrender( void );
+extern void NPC_CheckGetNewWeapon( void );
+extern int NAV_FindClosestWaypointForPoint( vec3_t point );
+
+static qboolean JO_CheckCombatMove( void )
+{
+	if ( ( NPCInfo->goalEntity && NPC->enemy && NPCInfo->goalEntity == NPC->enemy ) || ( NPCInfo->combatMove ) )
+	{
+		return qtrue;
+	}
+	if ( NPCInfo->goalEntity && NPCInfo->watchTarget )
+	{
+		if ( NPCInfo->goalEntity != NPCInfo->watchTarget )
+		{
+			return qtrue;
+		}
+	}
+	return qfalse;
+}
+
+static void JO_LadderMove( vec3_t dir )
+{
+	if ( ( dir[2] > 0 ) || ( dir[2] < 0 && NPC->client->ps.groundEntityNum == ENTITYNUM_NONE ) )
+	{
+		ucmd.upmove = ( dir[2] > 0 ) ? 127 : -127;
+		ucmd.forwardmove = ucmd.rightmove = 0;
+	}
+}
+
+static qboolean JO_GetMoveInformation( vec3_t dir, float *distance )
+{
+	if ( NPCInfo->goalEntity == NULL )
+	{
+		return qfalse;
+	}
+	VectorSubtract( NPCInfo->goalEntity->currentOrigin, NPC->currentOrigin, dir );
+	*distance = VectorNormalize( dir );
+	VectorCopy( NPCInfo->goalEntity->currentOrigin, NPCInfo->blockedDest );
+	return qtrue;
+}
+
+qboolean NPC_ClearPathToGoal( vec3_t dir, gentity_t *goal )
+{
+	(void)dir;
+	trace_t trace;
+	if ( NAV_CheckAhead( NPC, goal->currentOrigin, trace, ( NPC->clipmask & ~CONTENTS_BODY ) | CONTENTS_BOTCLIP ) )
+	{
+		return qtrue;
+	}
+	if ( !FlyingCreature( NPC ) )
+	{
+		if ( fabs( NPC->currentOrigin[2] - goal->currentOrigin[2] ) > 48 )
+		{
+			return qfalse;
+		}
+	}
+	float radius = ( NPC->maxs[0] > NPC->maxs[1] ) ? NPC->maxs[0] : NPC->maxs[1];
+	float dist = Distance( NPC->currentOrigin, goal->currentOrigin );
+	float tFrac = ( dist > 0.0f ) ? ( 1.0f - ( radius / dist ) ) : 0.0f;
+	if ( trace.fraction >= tFrac )
+	{
+		return qtrue;
+	}
+	if ( goal->svFlags & SVF_NAVGOAL )
+	{
+		if ( NAV_HitNavGoal( trace.endpos, NPC->mins, NPC->maxs, goal->currentOrigin, NPCInfo->goalRadius, FlyingCreature( NPC ) ) )
+		{
+			return qtrue;
+		}
+	}
+	return qfalse;
+}
+
+qboolean NPC_GetMoveDirection( vec3_t out, float *distance )
+{
+	vec3_t angles;
+	frameNavInfo = {};
+
+	if ( JO_GetMoveInformation( frameNavInfo.direction, &frameNavInfo.distance ) == qfalse )
+	{
+		return qfalse;
+	}
+	*distance = frameNavInfo.distance;
+	VectorCopy( frameNavInfo.direction, frameNavInfo.pathDirection );
+
+	if ( NPC->watertype & CONTENTS_LADDER )
+	{
+		JO_LadderMove( frameNavInfo.direction );
+		return qtrue;
+	}
+
+	if ( NPC_ClearPathToGoal( frameNavInfo.direction, NPCInfo->goalEntity ) == qfalse )
+	{
+		if ( NAV_MoveToGoal( NPC, frameNavInfo ) == WAYPOINT_NONE )
+		{
+			vectoangles( frameNavInfo.direction, angles );
+			NPCInfo->desiredYaw = AngleNormalize360( angles[YAW] );
+			VectorCopy( frameNavInfo.direction, out );
+			*distance = frameNavInfo.distance;
+			return qfalse;
+		}
+		frameNavInfo.flags |= NIF_MACRO_NAV;
+	}
+
+	if ( NAV_AvoidCollision( NPC, NPCInfo->goalEntity, frameNavInfo ) == qfalse )
+	{
+		if ( !( frameNavInfo.flags & NIF_MACRO_NAV ) )
+		{
+			if ( NAV_MoveToGoal( NPC, frameNavInfo ) == WAYPOINT_NONE )
+			{
+				vectoangles( frameNavInfo.direction, angles );
+				NPCInfo->desiredYaw = AngleNormalize360( angles[YAW] );
+				VectorCopy( frameNavInfo.direction, out );
+				*distance = frameNavInfo.distance;
+				return qfalse;
+			}
+			frameNavInfo.flags |= NIF_MACRO_NAV;
+		}
+	}
+
+	VectorCopy( frameNavInfo.direction, out );
+	*distance = frameNavInfo.distance;
+	return qtrue;
+}
+
+static qboolean JO_GetMoveDirectionAltRoute( vec3_t out, float *distance, qboolean tryStraight )
+{
+	vec3_t angles;
+	NPCInfo->aiFlags &= ~NPCAI_BLOCKED;
+	frameNavInfo = {};
+
+	if ( JO_GetMoveInformation( frameNavInfo.direction, &frameNavInfo.distance ) == qfalse )
+	{
+		return qfalse;
+	}
+	*distance = frameNavInfo.distance;
+	VectorCopy( frameNavInfo.direction, frameNavInfo.pathDirection );
+
+	if ( NPC->watertype & CONTENTS_LADDER )
+	{
+		JO_LadderMove( frameNavInfo.direction );
+		return qtrue;
+	}
+
+	if ( !tryStraight || NPC_ClearPathToGoal( frameNavInfo.direction, NPCInfo->goalEntity ) == qfalse )
+	{
+		if ( NAVNEW_MoveToGoal( NPC, frameNavInfo ) == WAYPOINT_NONE )
+		{
+			vectoangles( frameNavInfo.direction, angles );
+			NPCInfo->desiredYaw = AngleNormalize360( angles[YAW] );
+			VectorCopy( frameNavInfo.direction, out );
+			*distance = frameNavInfo.distance;
+			return qfalse;
+		}
+		frameNavInfo.flags |= NIF_MACRO_NAV;
+	}
+	else
+	{
+		if ( d_altRoutes && d_altRoutes->integer )
+		{
+			navInfo_t tempInfo = frameNavInfo;
+			if ( NAVNEW_AvoidCollision( NPC, NPCInfo->goalEntity, tempInfo, qtrue, 5 ) == qfalse )
+			{
+				if ( NAVNEW_MoveToGoal( NPC, frameNavInfo ) == WAYPOINT_NONE )
+				{
+					vectoangles( frameNavInfo.direction, angles );
+					NPCInfo->desiredYaw = AngleNormalize360( angles[YAW] );
+					VectorCopy( frameNavInfo.direction, out );
+					*distance = frameNavInfo.distance;
+					return qfalse;
+				}
+				frameNavInfo.flags |= NIF_MACRO_NAV;
+			}
+			else
+			{
+				frameNavInfo = tempInfo;
+			}
+		}
+		else
+		{
+			if ( NAVNEW_AvoidCollision( NPC, NPCInfo->goalEntity, frameNavInfo, qtrue, 30 ) == qfalse )
+			{
+				return qfalse;
+			}
+		}
+	}
+
+	VectorCopy( frameNavInfo.direction, out );
+	*distance = frameNavInfo.distance;
+	return qtrue;
+}
+
+qboolean JO_NavMoveToGoal( qboolean tryStraight )
+{
+	float distance;
+	vec3_t dir;
+
+	if ( JO_GetMoveDirectionAltRoute( dir, &distance, tryStraight ) == qfalse )
+	{
+		return qfalse;
+	}
+
+	NPCInfo->distToGoal = distance;
+	vectoangles( dir, NPCInfo->lastPathAngles );
+
+	if ( JO_CheckCombatMove() )
+	{
+		G_UcmdMoveForDir( NPC, &ucmd, dir );
+	}
+	else
+	{
+		NPCInfo->desiredPitch = 0.0f;
+		NPCInfo->desiredYaw = AngleNormalize360( NPCInfo->lastPathAngles[YAW] );
+
+		if ( NPC->client->moveType == MT_FLYSWIM )
+		{
+			NPCInfo->desiredPitch = AngleNormalize360( NPCInfo->lastPathAngles[PITCH] );
+			if ( dir[2] )
+			{
+				float scale = dir[2] * distance;
+				if ( scale > 64 )
+				{
+					scale = 64;
+				}
+				else if ( scale < -64 )
+				{
+					scale = -64;
+				}
+				NPC->client->ps.velocity[2] = scale;
+			}
+		}
+		ucmd.forwardmove = 127;
+	}
+	return qtrue;
+}
+
+void JO_NavFindCombatPointWaypoints( void )
+{
+	for ( int i = 0; i < level.numCombatPoints; i++ )
+	{
+		level.combatPoints[i].waypoint = NAV_FindClosestWaypointForPoint( level.combatPoints[i].origin );
+#ifndef FINAL_BUILD
+		if ( level.combatPoints[i].waypoint == WAYPOINT_NONE )
+		{
+			gi.Printf( S_COLOR_RED "ERROR: Combat Point at %s has no waypoint!\n", vtos( level.combatPoints[i].origin ) );
+		}
+#endif
+	}
+}
+
+qboolean JO_NavInSameRegionPoint( gentity_t *self, const vec3_t point )
+{
+	vec3_t pt;
+	VectorCopy( point, pt );
+	if ( self->waypoint == WAYPOINT_NONE )
+	{
+		self->waypoint = NAV_GetNearestNode( self, self->lastWaypoint );
+	}
+	int destWp = NAV_FindClosestWaypointForPoint( pt );
+	if ( self->waypoint != WAYPOINT_NONE && destWp != WAYPOINT_NONE
+		&& navigator.GetBestNodeAltRoute( self->waypoint, destWp ) != WAYPOINT_NONE )
+	{
+		return qtrue;
+	}
+	return NAV_ClearPathToPoint( self, self->mins, self->maxs, pt, self->clipmask, ENTITYNUM_NONE );
+}
+
+qboolean JO_NavCanReachEnt( gentity_t *self, gentity_t *target )
+{
+	if ( !navigator.GetBestPathBetweenEnts( self, target, NF_CLEAR_PATH )
+		|| navigator.GetBestNodeAltRoute( self->waypoint, target->waypoint ) == WAYPOINT_NONE )
+	{
+		return NAV_ClearPathToPoint( self, self->mins, self->maxs, target->currentOrigin, self->clipmask, ENTITYNUM_NONE );
+	}
+	return qtrue;
+}
+
+int JO_NavChooseRandomNeighbor( int wp )
+{
+	if ( wp == WAYPOINT_NONE )
+	{
+		return WAYPOINT_NONE;
+	}
+	int numEdges = navigator.GetNodeNumEdges( wp );
+	if ( numEdges <= 0 )
+	{
+		return WAYPOINT_NONE;
+	}
+	int branchNum = Q_irand( 0, numEdges - 1 );
+	return navigator.GetNodeEdge( wp, branchNum );
+}
+
+void JO_NavGetNodePosition( int wp, vec3_t out )
+{
+	if ( wp != WAYPOINT_NONE )
+	{
+		navigator.GetNodePosition( wp, out );
+	}
+}
+
+int JO_NavEstimatePathCost( int wp1, int wp2 )
+{
+	if ( wp1 == WAYPOINT_NONE || wp2 == WAYPOINT_NONE )
+	{
+		return Q3_INFINITE;
+	}
+	return navigator.GetPathCost( wp1, wp2 );
+}
+
+void JO_NavFollowLeaderMove( void )
+{
+	int curAnim = NPC->client->ps.legsAnim;
+	if ( curAnim == BOTH_ATTACK1 || curAnim == BOTH_ATTACK2 || curAnim == BOTH_ATTACK3 || curAnim == BOTH_MELEE1 || curAnim == BOTH_MELEE2 )
+	{
+		return;
+	}
+	visibility_t leaderVis = NPC_CheckVisibility( NPC->client->leader, CHECK_PVS | CHECK_360 | CHECK_SHOOT );
+	float followDist = NPCInfo->followDist ? NPCInfo->followDist : 96.0f;
+	float backupdist = followDist / 2.0f;
+	float walkdist = followDist * 0.83f;
+	float minrundist = followDist * 1.33f;
+
+	vec3_t vec;
+	VectorSubtract( NPC->client->leader->currentOrigin, NPC->currentOrigin, vec );
+	float leaderDist = VectorLength( vec );
+	vec[2] = 0;
+	float leaderHDist = VectorLength( vec );
+
+	if ( leaderHDist > backupdist && ( leaderVis != VIS_SHOOT || leaderDist > walkdist ) )
+	{
+		NPCInfo->goalEntity = NPC->client->leader;
+		NPC_SlideMoveToGoal();
+		if ( leaderVis == VIS_SHOOT && leaderDist < minrundist )
+		{
+			ucmd.buttons |= BUTTON_WALKING;
+		}
+	}
+	else if ( leaderDist < backupdist )
+	{
+		NPCInfo->goalEntity = NPC->client->leader;
+		NPC_SlideMoveToGoal();
+		ucmd.forwardmove = -ucmd.forwardmove;
+		ucmd.rightmove = -ucmd.rightmove;
+		VectorScale( NPC->client->ps.moveDir, -1, NPC->client->ps.moveDir );
+	}
+
+	if ( ucmd.forwardmove || ucmd.rightmove || VectorCompare( vec3_origin, NPC->client->ps.moveDir ) )
+	{
+		NPC_MoveDirClear( ucmd.forwardmove, ucmd.rightmove, qtrue );
+	}
+}
+
+void JO_NavWander( void )
+{
+	if ( !NPCInfo->investigateDebounceTime )
+	{
+		float minGoalReachedDistSquared = 64;
+		vec3_t vec;
+		NPCInfo->goalEntity = NPCInfo->tempGoal;
+		VectorSubtract( NPCInfo->tempGoal->currentOrigin, NPC->currentOrigin, vec );
+
+		if ( VectorLengthSquared( vec ) < minGoalReachedDistSquared )
+		{
+			NPC->waypoint = NAV_FindClosestWaypointForEnt( NPC, WAYPOINT_NONE );
+			if ( !Q_irand( 0, 1 ) )
+			{
+				NPC_SetAnim( NPC, SETANIM_BOTH, BOTH_GUARD_LOOKAROUND1, SETANIM_FLAG_NORMAL );
+			}
+			else
+			{
+				NPC_SetAnim( NPC, SETANIM_BOTH, BOTH_GUARD_IDLE1, SETANIM_FLAG_NORMAL );
+			}
+			NPCInfo->investigateDebounceTime = level.time + Q_irand( 3000, 10000 );
+		}
+		else
+		{
+			NPC_MoveToGoal( qtrue );
+		}
+	}
+	else if ( NPCInfo->investigateDebounceTime > level.time )
+	{
+		if ( NPCInfo->tempGoal->waypoint != WAYPOINT_NONE && !Q_irand( 0, 30 ) )
+		{
+			int nextWp = JO_NavChooseRandomNeighbor( NPCInfo->tempGoal->waypoint );
+			if ( nextWp != WAYPOINT_NONE )
+			{
+				vec3_t branchPos, lookDir;
+				navigator.GetNodePosition( nextWp, branchPos );
+				VectorSubtract( branchPos, NPCInfo->tempGoal->currentOrigin, lookDir );
+				NPCInfo->desiredYaw = AngleNormalize360( vectoyaw( lookDir ) + Q_flrand( -45, 45 ) );
+			}
+		}
+	}
+	else
+	{
+		NPC->waypoint = NAV_FindClosestWaypointForEnt( NPC, WAYPOINT_NONE );
+		if ( NPC->waypoint != WAYPOINT_NONE )
+		{
+			int nextWp = JO_NavChooseRandomNeighbor( NPC->waypoint );
+			if ( nextWp != WAYPOINT_NONE )
+			{
+				navigator.GetNodePosition( nextWp, NPCInfo->tempGoal->currentOrigin );
+				NPCInfo->tempGoal->waypoint = nextWp;
+			}
+			NPCInfo->investigateDebounceTime = 0;
+			NPCInfo->goalEntity = NPCInfo->tempGoal;
+			NPC_MoveToGoal( qtrue );
+		}
+	}
+
+	NPC_UpdateAngles( qtrue, qtrue );
+}
+
+qboolean JO_NavBSFlee( void )
+{
+	if ( TIMER_Done( NPC, "flee" ) && NPCInfo->tempBehavior == BS_FLEE )
+	{
+		NPCInfo->tempBehavior = BS_DEFAULT;
+		NPCInfo->squadState = SQUAD_IDLE;
+	}
+	if ( NPC_CheckSurrender() )
+	{
+		return qtrue;
+	}
+	gentity_t *goal = NPCInfo->goalEntity;
+	if ( !goal )
+	{
+		goal = NPCInfo->lastGoalEntity ? NPCInfo->lastGoalEntity : NPCInfo->tempGoal;
+	}
+	if ( goal )
+	{
+		qboolean reverseCourse = qtrue;
+		if ( NPC->waypoint == WAYPOINT_NONE )
+		{
+			NPC->waypoint = NAV_GetNearestNode( NPC, NPC->lastWaypoint );
+		}
+		if ( NPC->waypoint != WAYPOINT_NONE )
+		{
+			int numEdges = navigator.GetNodeNumEdges( NPC->waypoint );
+			if ( numEdges != WAYPOINT_NONE )
+			{
+				vec3_t dangerDir;
+				VectorSubtract( NPCInfo->investigateGoal, NPC->currentOrigin, dangerDir );
+				VectorNormalize( dangerDir );
+				for ( int branchNum = 0; branchNum < numEdges; branchNum++ )
+				{
+					vec3_t branchPos, runDir;
+					int nextWp = navigator.GetNodeEdge( NPC->waypoint, branchNum );
+					navigator.GetNodePosition( nextWp, branchPos );
+					VectorSubtract( branchPos, NPC->currentOrigin, runDir );
+					VectorNormalize( runDir );
+					if ( DotProduct( runDir, dangerDir ) > Q_flrand( 0, 0.5f ) )
+					{
+						continue;
+					}
+					NPC_SetMoveGoal( NPC, branchPos, 0, qtrue );
+					reverseCourse = qfalse;
+					break;
+				}
+			}
+		}
+
+		qboolean moved = NPC_MoveToGoal( qfalse );
+		if ( NPC->s.weapon == WP_NONE && ( moved == qfalse || reverseCourse ) )
+		{
+			NPC_Surrender();
+			NPC_UpdateAngles( qtrue, qtrue );
+			return qfalse;
+		}
+		if ( moved == qfalse )
+		{
+			vec3_t dir;
+			if ( reverseCourse )
+			{
+				VectorSubtract( NPC->currentOrigin, goal->currentOrigin, dir );
+			}
+			else
+			{
+				VectorSubtract( goal->currentOrigin, NPC->currentOrigin, dir );
+			}
+			NPCInfo->distToGoal = VectorNormalize( dir );
+			NPCInfo->desiredYaw = vectoyaw( dir );
+			NPCInfo->desiredPitch = 0;
+			ucmd.forwardmove = 127;
+		}
+		else if ( reverseCourse )
+		{
+			NPCInfo->desiredYaw *= -1;
+		}
+		ucmd.upmove = 0;
+		ucmd.buttons &= ~BUTTON_WALKING;
+	}
+	NPC_UpdateAngles( qtrue, qtrue );
+	NPC_CheckGetNewWeapon();
+	return qfalse;
+}

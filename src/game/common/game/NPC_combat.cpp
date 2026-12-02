@@ -23,8 +23,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 //NPC_combat.cpp
 
 #include "game/b_local.h"
-#include "g_nav.h"
-#include "g_navigator.h"
+#include "game/g_game_hooks.h"
 #include "game/wp_saber.h"
 #include "game/g_functions.h"
 
@@ -284,7 +283,7 @@ void G_AttackDelay( gentity_t *self, gentity_t *enemy )
 			break;
 		}
 
-		switch ( self->s.weapon )
+		switch ( Game_NpcCanonicalWeapon( self->s.weapon ) )
 		{
 		case WP_NONE:
 		case WP_SABER:
@@ -482,14 +481,15 @@ void G_SetEnemy( gentity_t *self, gentity_t *enemy )
 		}
 
 
-		//Special case- if player is being hunted by his own people, set the player's team to team_free
+		// Owner decision 2026-12-02 (#2): two-stage friendly fire.
+		// Stage 1 only turns this ally hostile; Stage 2 in NPC_Pain escalates
+		// the player to TEAM_FREE under sustained fire.
 		if ( self->client->playerTeam == TEAM_PLAYER
 			&& enemy->s.number == 0
 			&& enemy->client
 			&& enemy->client->playerTeam == TEAM_PLAYER )
-		{//make the player "evil" so that everyone goes after him
-			enemy->client->enemyTeam = TEAM_FREE;
-			enemy->client->playerTeam = TEAM_FREE;
+		{
+			self->client->enemyTeam = TEAM_PLAYER;
 		}
 
 		//If have an anger script, run that instead of yelling
@@ -558,7 +558,7 @@ void G_SetEnemy( gentity_t *self, gentity_t *enemy )
 		}
 
 		if ( self->s.weapon == WP_BLASTER || self->s.weapon == WP_REPEATER ||
-			self->s.weapon == WP_THERMAL || self->s.weapon == WP_BLASTER_PISTOL
+			self->s.weapon == WP_THERMAL || Game_NpcCanonicalWeapon( self->s.weapon ) == WP_BLASTER_PISTOL
 			|| self->s.weapon == WP_BOWCASTER )
 		{//Hmm, how about sniper and bowcaster?
 			//When first get mad, aim is bad
@@ -611,12 +611,13 @@ void G_SetEnemy( gentity_t *self, gentity_t *enemy )
 				self->client->ps.weaponstate = WEAPON_READY;
 				G_CreateG2AttachedWeaponModel( self, weaponData[WP_BLASTER].weaponMdl, self->handRBolt, 0 );
 			}
-			else if ( self->client->ps.stats[STAT_WEAPONS] & ( 1 << WP_BLASTER_PISTOL ) )
+			else if ( self->client->ps.stats[STAT_WEAPONS] & ( 1 << Game_NpcPistolWeapon() ) )
 			{
-				ChangeWeapon( self, WP_BLASTER_PISTOL );
-				self->client->ps.weapon = WP_BLASTER_PISTOL;
+				const int enemyPistol = Game_NpcPistolWeapon();
+				ChangeWeapon( self, enemyPistol );
+				self->client->ps.weapon = enemyPistol;
 				self->client->ps.weaponstate = WEAPON_READY;
-				G_CreateG2AttachedWeaponModel( self, weaponData[WP_BLASTER_PISTOL].weaponMdl, self->handRBolt, 0 );
+				G_CreateG2AttachedWeaponModel( self, weaponData[enemyPistol].weaponMdl, self->handRBolt, 0 );
 			}
 		}
 		return;
@@ -693,7 +694,7 @@ void ChangeWeapon( gentity_t *ent, int newWeapon )
 	ent->NPC->attackHold = 0;
 	ent->NPC->currentAmmo = ent->client->ps.ammo[weaponData[newWeapon].ammoIndex];
 
-	switch ( newWeapon )
+	switch ( Game_NpcCanonicalWeapon( newWeapon ) )
 	{
 	case WP_BRYAR_PISTOL://prifle
 		ent->NPC->aiFlags &= ~NPCAI_BURST_WEAPON;
@@ -2186,7 +2187,7 @@ qboolean NPC_ClearShot( gentity_t *ent )
 	// add aim error
 	// use weapon instead of specific npc types, although you could add certain npc classes if you wanted
 //	if ( NPC->client->playerTeam == TEAM_SCAVENGERS )
-	if( NPC->s.weapon == WP_BLASTER || NPC->s.weapon == WP_BLASTER_PISTOL ) // any other guns to check for?
+	if( NPC->s.weapon == WP_BLASTER || Game_NpcCanonicalWeapon( NPC->s.weapon ) == WP_BLASTER_PISTOL ) // any other guns to check for?
 	{
 		vec3_t	mins = { -2, -2, -2 };
 		vec3_t	maxs = {  2,  2,  2 };
@@ -2246,7 +2247,7 @@ int NPC_ShotEntity( gentity_t *ent, vec3_t impactPos )
 	// add aim error
 	// use weapon instead of specific npc types, although you could add certain npc classes if you wanted
 //	if ( NPC->client->playerTeam == TEAM_SCAVENGERS )
-	if( NPC->s.weapon == WP_BLASTER || NPC->s.weapon == WP_BLASTER_PISTOL ) // any other guns to check for?
+	if( NPC->s.weapon == WP_BLASTER || Game_NpcCanonicalWeapon( NPC->s.weapon ) == WP_BLASTER_PISTOL ) // any other guns to check for?
 	{
 		vec3_t	mins = { -2, -2, -2 };
 		vec3_t	maxs = {  2,  2,  2 };
@@ -2603,24 +2604,14 @@ void SP_point_combat( gentity_t *self )
 
 	level.numCombatPoints++;
 
-	NAV::SpawnedPoint(self, NAV::PT_COMBATNODE);
+	Game_NavSpawnedCombatPoint( self );
 
 	G_FreeEntity(self);
 };
 
 void CP_FindCombatPointWaypoints( void )
 {
-	for ( int i = 0; i < level.numCombatPoints; i++ )
-	{
-		level.combatPoints[i].waypoint = NAV::GetNearestNode(level.combatPoints[i].origin);
-		if ( level.combatPoints[i].waypoint == WAYPOINT_NONE )
-		{
-			assert(0);
-			level.combatPoints[i].waypoint = NAV::GetNearestNode(level.combatPoints[i].origin);
-			gi.Printf( S_COLOR_RED"ERROR: Combat Point at %s has no waypoint!\n", vtos(level.combatPoints[i].origin) );
-			delayedShutDown = level.time + 100;
-		}
-	}
+	Game_NavFindCombatPointWaypoints();
 }
 
 
@@ -2823,7 +2814,7 @@ int NPC_FindCombatPoint( const vec3_t position, const vec3_t avoidPosition, vec3
 		}
 
 		//we must have a route to the combat point
-		if ( (flags & CP_HAS_ROUTE) && !NAV::InSameRegion(NPC, level.combatPoints[i].origin))
+		if ( (flags & CP_HAS_ROUTE) && !Game_NavInSameRegionPoint( NPC, level.combatPoints[i].origin ) )
 		{
 			continue;
 		}
@@ -2840,7 +2831,7 @@ int NPC_FindCombatPoint( const vec3_t position, const vec3_t avoidPosition, vec3
 
 			// otherwise, if currently safe and the path is not safe, ignore this point
 	  		if (distSqNPCToEnemy>(avoidDist) &&
- 				!NAV::SafePathExists(position, level.combatPoints[i].origin, enemyPosition, avoidDist))
+ 				!Game_NavSafePathExists( position, level.combatPoints[i].origin, enemyPosition, avoidDist ) )
 			{
 				continue;
 			}
@@ -3146,7 +3137,7 @@ gentity_t *NPC_SearchForWeapons( void )
 				dist = DistanceSquared( found->currentOrigin, NPC->currentOrigin );
 				if ( dist < bestDist )
 				{
-					if (NAV::InSameRegion(NPC, found))
+					if ( Game_NavCanReachEnt( NPC, found ) )
 					{//can nav to it
 						bestDist = dist;
 						bestFound = found;

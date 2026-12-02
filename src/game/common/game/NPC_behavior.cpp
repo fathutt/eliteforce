@@ -28,19 +28,21 @@ things in a snapshot or just go through the snapshot every frame and save the in
 we need it...
 */
 
-#include "g_headers.h"
-#include "g_navigator.h"
-#include "Q3_Interface.h"
+#include "core/q_shared.h"
+#include "cgame/cg_local.h"
+#include "game/Q3_Interface.h"
+#include "game/b_local.h"
+#include "game/g_functions.h"
+#include "game/g_game_hooks.h"
 
 extern cvar_t	*g_AIsurrender;
-extern CNavigator	navigator;
 extern	qboolean	showBBoxes;
 static vec3_t NPCDEBUG_BLUE = {0.0, 0.0, 1.0};
 extern void CG_Cube( vec3_t mins, vec3_t maxs, vec3_t color, float alpha );
 extern void NPC_CheckGetNewWeapon( void );
 extern qboolean PM_InKnockDown( playerState_t *ps );
-extern qboolean ValidEnemy( gentity_t *ent );
 extern void NPC_AimAdjust( int change );
+extern qboolean G_StandardHumanoid( gentity_t *self );
 /*
  void NPC_BSAdvanceFight (void)
 
@@ -58,7 +60,6 @@ void NPC_BSAdvanceFight (void)
 
 		NPC_SetMoveGoal( NPC, NPCInfo->captureGoal->currentOrigin, 16, qtrue );
 
-//		NAV_ClearLastRoute(NPC);
 		NPCInfo->goalTime = level.time + 100000;
 	}
 
@@ -110,13 +111,13 @@ void NPC_BSAdvanceFight (void)
 					trace_t		tr;
 					gentity_t	*traceEnt;
 					//are we gonna hit him if we shoot at his center?
-					gi.trace ( &tr, muzzle, NULL, NULL, enemy_org, NPC->s.number, MASK_SHOT, G2_NOCOLLIDE, 0 );
+					gi.trace ( &tr, muzzle, NULL, NULL, enemy_org, NPC->s.number, MASK_SHOT, (EG2_Collision)0, 0 );
 					traceEnt = &g_entities[tr.entityNum];
 					if( traceEnt != NPC->enemy &&
 						(!traceEnt || !traceEnt->client || !NPC->client->enemyTeam || NPC->client->enemyTeam != traceEnt->client->playerTeam) )
 					{//no, so shoot for the head
 						attack_scale *= 0.75;
-						gi.trace ( &tr, muzzle, NULL, NULL, enemy_head, NPC->s.number, MASK_SHOT, G2_NOCOLLIDE, 0 );
+						gi.trace ( &tr, muzzle, NULL, NULL, enemy_head, NPC->s.number, MASK_SHOT, (EG2_Collision)0, 0 );
 						traceEnt = &g_entities[tr.entityNum];
 					}
 
@@ -195,7 +196,7 @@ void NPC_BSAdvanceFight (void)
 
 	if(!ucmd.forwardmove && !ucmd.rightmove)
 	{//We reached our captureGoal
-		if(NPC->m_iIcarusID != IIcarusInterface::ICARUS_INVALID)
+		if( NPC->m_iIcarusID != IIcarusInterface::ICARUS_INVALID /*NPC->taskManager*/ )
 		{
 			Q3_TaskIDComplete( NPC, TID_BSTATE );
 		}
@@ -225,7 +226,6 @@ void BeamOut (gentity_t *self)
 	//fixme: doesn't actually go away!
 	self->nextthink = level.time + 1500;
 	self->e_ThinkFunc = thinkF_Disappear;
-	self->client->squadname = NULL;
 	self->client->playerTeam = TEAM_FREE;
 	self->svFlags |= SVF_BEAMING;
 }
@@ -236,6 +236,14 @@ void NPC_BSCinematic( void )
 	if( NPCInfo->scriptFlags & SCF_FIRE_WEAPON )
 	{
 		WeaponThink( qtrue );
+	}
+	if (NPCInfo->scriptFlags&SCF_FIRE_WEAPON_NO_ANIM)
+	{
+		if (TIMER_Done(NPC, "NoAnimFireDelay"))
+		{
+			TIMER_Set(NPC, "NoAnimFireDelay", NPC_AttackDebounceForWeapon());
+			FireWeapon(NPC, (qboolean)((NPCInfo->scriptFlags&SCF_ALT_FIRE) != 0));
+		}
 	}
 
 	if ( UpdateGoal() )
@@ -287,7 +295,6 @@ void NPC_BSInvestigate (void)
 		if(NPC->enemy)
 		{//FIXME: do anger script
 			NPCInfo->goalEntity = NPC->enemy;
-//			NAV_ClearLastRoute(NPC);
 			NPCInfo->behaviorState = BS_RUN_AND_SHOOT;
 			NPCInfo->tempBehavior = BS_DEFAULT;
 			NPC_AngerSound();
@@ -323,9 +330,8 @@ void NPC_BSInvestigate (void)
 	if(	level.time < NPCInfo->walkDebounceTime )
 	{//walk toward investigateGoal
 
-		/*
+		/ *
 		NPCInfo->goalEntity = NPCInfo->tempGoal;
-//		NAV_ClearLastRoute(NPC);
 		VectorCopy(NPCInfo->investigateGoal, NPCInfo->tempGoal->currentOrigin);
 		*/
 
@@ -415,7 +421,6 @@ void NPC_BSInvestigate (void)
 	NPC_UpdateAngles(qtrue, qtrue);
 
 	NPCInfo->goalEntity = saveGoal;
-//	NAV_ClearLastRoute(NPC);
 
 	if(level.time > NPCInfo->investigateDebounceTime)
 	{
@@ -472,7 +477,7 @@ qboolean NPC_CheckInvestigate( int alertEventNum )
 	{
 		if( (float)NPCInfo->investigateCount >= (NPCInfo->stats.vigilance*200) && owner )
 		{//If investigateCount == 10, just take it as enemy and go
-			if ( ValidEnemy( owner ) )
+			if ( NPC_ValidEnemy( owner ) )
 			{//FIXME: run angerscript
 				G_SetEnemy( NPC, owner );
 				NPCInfo->goalEntity = NPC->enemy;
@@ -540,13 +545,23 @@ void NPC_BSSleep( void )
 	*/
 }
 
+
 extern qboolean NPC_MoveDirClear( int forwardmove, int rightmove, qboolean reset );
-void NPC_BSFollowLeader (void)
+
+bool NPC_BSFollowLeader_UpdateLeader(void)
 {
-	vec3_t		vec;
-	float		leaderDist;
-	visibility_t	leaderVis;
-	int			curAnim;
+	if ( NPC->client->leader//have a leader
+		&& NPC->client->leader->s.number < MAX_CLIENTS //player
+		&& NPC->client->leader->client//player is a client
+		&& !NPC->client->leader->client->pers.enterTime )//player has not finished spawning in yet
+	{//don't do anything just yet, but don't clear the leader either
+		return false;
+	}
+
+	if (NPC->client->leader && NPC->client->leader->health<=0)
+	{
+		NPC->client->leader = NULL;
+	}
 
 	if ( !NPC->client->leader )
 	{//ok, stand guard until we find an enemy
@@ -559,13 +574,25 @@ void NPC_BSFollowLeader (void)
 			NPCInfo->tempBehavior = BS_STAND_GUARD;
 			NPC_BSStandGuard();
 		}
-		return;
+		if ( NPCInfo->behaviorState == BS_FOLLOW_LEADER )
+		{
+			NPCInfo->behaviorState = BS_DEFAULT;
+		}
+		if ( NPCInfo->defaultBehavior == BS_FOLLOW_LEADER )
+		{
+			NPCInfo->defaultBehavior = BS_DEFAULT;
+		}
+		return false;
 	}
+	return true;
+}
 
+
+void NPC_BSFollowLeader_UpdateEnemy(void)
+{
 	if ( !NPC->enemy  )
 	{//no enemy, find one
-		//don't find new enemy if this is tempbehav
-		NPC_CheckEnemy( (qboolean)(NPCInfo->confusionTime < level.time), qfalse );
+		NPC_CheckEnemy( (qboolean)(NPCInfo->confusionTime<level.time), qfalse );//don't find new enemy if this is tempbehav
 		if ( NPC->enemy )
 		{//just found one
 			NPCInfo->enemyCheckDebounceTime = level.time + Q_irand( 3000, 10000 );
@@ -575,10 +602,9 @@ void NPC_BSFollowLeader (void)
 			if ( !(NPCInfo->scriptFlags&SCF_IGNORE_ALERTS) )
 			{
 				int eventID = NPC_CheckAlertEvents( qtrue, qtrue );
-				// -1 is "no event" (FND-05, AUD-06: artus_topside, ns_starpad, yavin_courtyard)
-				if ( eventID >= 0 && level.alertEvents[eventID].level >= AEL_SUSPICIOUS && (NPCInfo->scriptFlags&SCF_LOOK_FOR_ENEMIES) )
+				if ( eventID > -1 && level.alertEvents[eventID].level >= AEL_SUSPICIOUS && (NPCInfo->scriptFlags&SCF_LOOK_FOR_ENEMIES) )
 				{
-					NPCInfo->lastAlertID = level.alertEvents[eventID].ID;
+					//NPCInfo->lastAlertID = level.alertEvents[eventID].ID;
 					if ( !level.alertEvents[eventID].owner ||
 						!level.alertEvents[eventID].owner->client ||
 						level.alertEvents[eventID].owner->health <= 0 ||
@@ -624,131 +650,151 @@ void NPC_BSFollowLeader (void)
 		}
 		else if ( NPC->client->ps.weapon && NPCInfo->enemyCheckDebounceTime < level.time )
 		{
-			NPC_CheckEnemy(
-				(qboolean)((NPCInfo->confusionTime < level.time) || (NPCInfo->tempBehavior != BS_FOLLOW_LEADER)),
-				qfalse);//don't find new enemy if this is tempbehav
-		}
-	}
-
-	if ( NPC->enemy && NPC->client->ps.weapon )
-	{//If have an enemy, face him and fire
-		if ( NPC->client->ps.weapon == WP_SABER )//|| NPCInfo->confusionTime>level.time )
-		{//lightsaber user or charmed enemy
-			if ( NPCInfo->tempBehavior != BS_FOLLOW_LEADER )
-			{//not already in a temp bState
-				//go after the guy
-				NPCInfo->tempBehavior = BS_HUNT_AND_KILL;
-				NPC_UpdateAngles(qtrue, qtrue);
-				return;
-			}
-		}
-
-		enemyVisibility = NPC_CheckVisibility ( NPC->enemy, CHECK_FOV|CHECK_SHOOT );//CHECK_360|CHECK_PVS|
-		if ( enemyVisibility > VIS_PVS )
-		{//face
-			vec3_t	enemy_org, muzzle, delta, angleToEnemy;
-			//float	distanceToEnemy;
-
-			CalcEntitySpot( NPC->enemy, SPOT_HEAD, enemy_org );
-			NPC_AimWiggle( enemy_org );
-
-			CalcEntitySpot( NPC, SPOT_WEAPON, muzzle );
-
-			VectorSubtract( enemy_org, muzzle, delta);
-			vectoangles( delta, angleToEnemy );
-			//distanceToEnemy = VectorNormalize( delta );
-
-			NPCInfo->desiredYaw = angleToEnemy[YAW];
-			NPCInfo->desiredPitch = angleToEnemy[PITCH];
-
-			if ( enemyVisibility >= VIS_SHOOT )
-			{//shoot
-				NPC_AimAdjust( 2 );
-				if ( NPC_GetHFOVPercentage( NPC->enemy->currentOrigin, NPC->currentOrigin, NPC->client->ps.viewangles, NPCInfo->stats.hfov ) > 0.6f
-					&& NPC_GetHFOVPercentage( NPC->enemy->currentOrigin, NPC->currentOrigin, NPC->client->ps.viewangles, NPCInfo->stats.vfov ) > 0.5f )
-				{//actually withing our front cone
-					WeaponThink( qtrue );
-				}
-			}
-			else
-			{
-				NPC_AimAdjust( 1 );
-			}
-
-			//NPC_CheckCanAttack(1.0, qfalse);
-		}
-		else
-		{
-			NPC_AimAdjust( -1 );
-		}
-	}
-	else
-	{//FIXME: combine with vector calc below
-		vec3_t	head, leaderHead, delta, angleToLeader;
-
-		CalcEntitySpot( NPC->client->leader, SPOT_HEAD, leaderHead );
-		CalcEntitySpot( NPC, SPOT_HEAD, head );
-		VectorSubtract (leaderHead, head, delta);
-		vectoangles ( delta, angleToLeader );
-		VectorNormalize(delta);
-		NPC->NPC->desiredYaw = angleToLeader[YAW];
-		NPC->NPC->desiredPitch = angleToLeader[PITCH];
-
-		NPC_UpdateAngles(qtrue, qtrue);
-	}
-
-	//leader visible?
-	leaderVis = NPC_CheckVisibility( NPC->client->leader, CHECK_PVS|CHECK_360|CHECK_SHOOT );//			ent->e_UseFunc = useF_NULL;
-
-
-	//Follow leader, stay within visibility and a certain distance, maintain a distance from.
-	curAnim = NPC->client->ps.legsAnim;
-	if ( curAnim != BOTH_ATTACK1 && curAnim != BOTH_ATTACK2 && curAnim != BOTH_ATTACK3 && curAnim != BOTH_MELEE1 && curAnim != BOTH_MELEE2 )
-	{//Don't move toward leader if we're in a full-body attack anim
-		//FIXME, use IdealDistance to determine if we need to close distance
-		float	followDist = 96.0f;//FIXME:  If there are enmies, make this larger?
-		float	backupdist, walkdist, minrundist;
-
-		if ( NPCInfo->followDist )
-		{
-			followDist = NPCInfo->followDist;
-		}
-		backupdist = followDist/2.0f;
-		walkdist = followDist*0.83;
-		minrundist = followDist*1.33;
-
-		VectorSubtract(NPC->client->leader->currentOrigin, NPC->currentOrigin, vec);
-		leaderDist = VectorLength( vec );//FIXME: make this just nav distance?
-		//never get within their radius horizontally
-		vec[2] = 0;
-		float leaderHDist = VectorLength( vec );
-		if( leaderHDist > backupdist && (leaderVis != VIS_SHOOT || leaderDist > walkdist) )
-		{//We should close in?
-			NPCInfo->goalEntity = NPC->client->leader;
-
-			NPC_SlideMoveToGoal();
-			if ( leaderVis == VIS_SHOOT && leaderDist < minrundist )
-			{
-				ucmd.buttons |= BUTTON_WALKING;
-			}
-		}
-		else if ( leaderDist < backupdist )
-		{//We should back off?
-			NPCInfo->goalEntity = NPC->client->leader;
-			NPC_SlideMoveToGoal();
-
-			//reversing direction
-			ucmd.forwardmove = -ucmd.forwardmove;
-			ucmd.rightmove   = -ucmd.rightmove;
-			VectorScale( NPC->client->ps.moveDir, -1, NPC->client->ps.moveDir );
-		}//otherwise, stay where we are
-		//check for do not enter and stop if there's one there...
-		if ( ucmd.forwardmove || ucmd.rightmove || VectorCompare( vec3_origin, NPC->client->ps.moveDir ) )
-		{
-			NPC_MoveDirClear( ucmd.forwardmove, ucmd.rightmove, qtrue );
+			NPC_CheckEnemy( (qboolean)(NPCInfo->confusionTime<level.time||NPCInfo->tempBehavior!=BS_FOLLOW_LEADER), qfalse );//don't find new enemy if this is tempbehav
 		}
 	}
 }
+
+
+bool NPC_BSFollowLeader_AttackEnemy(void)
+{
+	if ( NPC->client->ps.weapon == WP_SABER )//|| NPCInfo->confusionTime>level.time )
+	{//lightsaber user or charmed enemy
+		if ( NPCInfo->tempBehavior != BS_FOLLOW_LEADER )
+		{//not already in a temp bState
+			//go after the guy
+			NPCInfo->tempBehavior = BS_HUNT_AND_KILL;
+			NPC_UpdateAngles(qtrue, qtrue);
+			return true;
+		}
+	}
+
+	enemyVisibility = NPC_CheckVisibility ( NPC->enemy, CHECK_FOV|CHECK_SHOOT );//CHECK_360|CHECK_PVS|
+	if ( enemyVisibility > VIS_PVS )
+	{//face
+		vec3_t	enemy_org, muzzle, delta, angleToEnemy;
+
+		CalcEntitySpot( NPC->enemy, SPOT_HEAD, enemy_org );
+		NPC_AimWiggle( enemy_org );
+
+		CalcEntitySpot( NPC, SPOT_WEAPON, muzzle );
+
+		VectorSubtract( enemy_org, muzzle, delta);
+		vectoangles( delta, angleToEnemy );
+		VectorNormalize( delta );
+
+		NPCInfo->desiredYaw = angleToEnemy[YAW];
+		NPCInfo->desiredPitch = angleToEnemy[PITCH];
+
+		if ( enemyVisibility >= VIS_SHOOT )
+		{//shoot
+			NPC_AimAdjust( 2 );
+			if ( NPC_GetHFOVPercentage( NPC->enemy->currentOrigin, NPC->currentOrigin, NPC->client->ps.viewangles, NPCInfo->stats.hfov ) > 0.6f
+				&& NPC_GetHFOVPercentage( NPC->enemy->currentOrigin, NPC->currentOrigin, NPC->client->ps.viewangles, NPCInfo->stats.vfov ) > 0.5f )
+			{//actually withing our front cone
+				WeaponThink( qtrue );
+			}
+		}
+		else
+		{
+			NPC_AimAdjust( 1 );
+		}
+
+		//NPC_CheckCanAttack(1.0, qfalse);
+	}
+	else
+	{
+		NPC_AimAdjust( -1 );
+	}
+	return false;
+}
+
+bool NPC_BSFollowLeader_CanAttack(void)
+{
+	 return (NPC->enemy
+		&& NPC->client->ps.weapon
+		&& !(NPCInfo->aiFlags&NPCAI_HEAL_ROSH) //Kothos twins never go after their enemy
+		);
+}
+
+bool NPC_BSFollowLeader_InFullBodyAttack(void)
+{
+	return (
+		NPC->client->ps.legsAnim==BOTH_ATTACK1 ||
+		NPC->client->ps.legsAnim==BOTH_ATTACK2 ||
+		NPC->client->ps.legsAnim==BOTH_ATTACK3 ||
+		NPC->client->ps.legsAnim==BOTH_MELEE1 ||
+		NPC->client->ps.legsAnim==BOTH_MELEE2
+		);
+}
+
+void NPC_BSFollowLeader_LookAtLeader(void)
+{
+	vec3_t	head, leaderHead, delta, angleToLeader;
+
+	CalcEntitySpot( NPC->client->leader, SPOT_HEAD, leaderHead );
+	CalcEntitySpot( NPC, SPOT_HEAD, head );
+	VectorSubtract (leaderHead, head, delta);
+	vectoangles ( delta, angleToLeader );
+	VectorNormalize(delta);
+	NPC->NPC->desiredYaw = angleToLeader[YAW];
+	NPC->NPC->desiredPitch = angleToLeader[PITCH];
+
+	NPC_UpdateAngles(qtrue, qtrue);
+}
+
+void NPC_BSFollowLeader (void)
+{
+	// If In A Jump, Return
+	//----------------------
+	if (NPC_Jumping())
+	{
+		return;
+	}
+
+	// If There Is No Leader, Return
+	//-------------------------------
+	if (!NPC_BSFollowLeader_UpdateLeader())
+	{
+		return;
+	}
+
+	// Don't Do Anything Else If In A Full Body Attack
+	//-------------------------------------------------
+	if (NPC_BSFollowLeader_InFullBodyAttack())
+	{
+		return;
+	}
+
+	// Update The Enemy
+	//------------------
+	NPC_BSFollowLeader_UpdateEnemy();
+
+
+	// Do Any Attacking
+	//------------------
+	if (NPC_BSFollowLeader_CanAttack())
+	{
+		if (NPC_BSFollowLeader_AttackEnemy())
+		{
+			return;
+		}
+	}
+	else
+	{
+		NPC_BSFollowLeader_LookAtLeader();
+	}
+
+
+
+
+
+
+	Game_NavFollowLeaderMove();
+}
+
+
+
 #define	APEX_HEIGHT		200.0f
 #define	PARA_WIDTH		(sqrt(APEX_HEIGHT)+sqrt(APEX_HEIGHT))
 #define	JUMP_SPEED		200.0f
@@ -839,10 +885,14 @@ void NPC_BSJump (void)
 
 //		gi.Printf("apex is %4.2f percent from p1: ", (xy-z)*0.5/xy*100.0f);
 
-		xy -= z;
-		xy *= 0.5;
+		// Don't need to set apex xy if NPC is jumping directly up.
+		if ( xy > 0.0f )
+		{
+			xy -= z;
+			xy *= 0.5;
 
-		assert(xy > 0);
+			assert(xy > 0);
+		}
 
 		VectorMA( p1, xy, dir, apex );
 		apex[2] += apexHeight;
@@ -870,7 +920,6 @@ void NPC_BSJump (void)
 
 //		gi.Printf( "%s jumping %s, gravity at %4.0f percent\n", NPC->targetname, vtos(NPC->client->ps.velocity), NPC->client->ps.gravity/8.0f );
 
-		NPC->flags |= FL_NO_KNOCKBACK;
 		NPCInfo->jumpState = JS_JUMPING;
 		//FIXME: jumpsound?
 		break;
@@ -910,27 +959,18 @@ void NPC_BSJump (void)
 		{
 			NPCInfo->jumpState = JS_WAITING;
 
-
-			//task complete no matter what...
-			NPC_ClearGoal();
-			NPCInfo->goalTime = level.time;
-			NPCInfo->aiFlags &= ~NPCAI_MOVING;
-			ucmd.forwardmove = 0;
-			NPC->flags &= ~FL_NO_KNOCKBACK;
-			//Return that the goal was reached
-			Q3_TaskIDComplete( NPC, TID_MOVE_NAV );
-
-			//Or should we keep jumping until reached goal?
-
-			/*
 			NPCInfo->goalEntity = UpdateGoal();
-			if ( !NPCInfo->goalEntity )
+			// If he made it to his goal or his task is no longer pending.
+			if ( !NPCInfo->goalEntity || !Q3_TaskIDPending( NPC, TID_MOVE_NAV ) )
 			{
+				NPC_ClearGoal();
+				NPCInfo->goalTime = level.time;
+				NPCInfo->aiFlags &= ~NPCAI_MOVING;
+				ucmd.forwardmove = 0;
 				NPC->flags &= ~FL_NO_KNOCKBACK;
+				//Return that the goal was reached
 				Q3_TaskIDComplete( NPC, TID_MOVE_NAV );
 			}
-			*/
-
 		}
 		break;
 	case JS_WAITING:
@@ -947,7 +987,6 @@ void NPC_BSRemove (void)
 	{
 		G_UseTargets2( NPC, NPC, NPC->target3 );
 		NPC->s.eFlags |= EF_NODRAW;
-		NPC->s.eFlags &= ~EF_NPC;
 		NPC->svFlags &= ~SVF_NPC;
 		NPC->s.eType = ET_INVISIBLE;
 		NPC->contents = 0;
@@ -962,20 +1001,26 @@ void NPC_BSRemove (void)
 
 void NPC_BSSearch (void)
 {
-	NPC_CheckEnemy(qtrue, qfalse);
-	//Look for enemies, if find one:
-	if ( NPC->enemy )
-	{
-		if( NPCInfo->tempBehavior == BS_SEARCH )
-		{//if tempbehavior, set tempbehavior to default
-			NPCInfo->tempBehavior = BS_DEFAULT;
+	NPC_CheckAlertEvents(qtrue, qtrue, -1, qfalse, AEL_DANGER, qfalse);
+	//FIXME: do something with these alerts...?
+	//FIXME: do the Stormtrooper alert reaction?  (investigation)
+	if ( (NPCInfo->scriptFlags&SCF_LOOK_FOR_ENEMIES)
+		&& NPC->client->enemyTeam != TEAM_NEUTRAL )
+	{//look for enemies
+		NPC_CheckEnemy(qtrue, qfalse);
+		if ( NPC->enemy )
+		{//found one
+			if( NPCInfo->tempBehavior == BS_SEARCH )
+			{//if tempbehavior, set tempbehavior to default
+				NPCInfo->tempBehavior = BS_DEFAULT;
+			}
+			else
+			{//if bState, change to run and shoot
+				NPCInfo->behaviorState = BS_DEFAULT;//BS_HUNT_AND_KILL;
+				//NPC_BSRunAndShoot();
+			}
+			return;
 		}
-		else
-		{//if bState, change to run and shoot
-			NPCInfo->behaviorState = BS_HUNT_AND_KILL;
-			NPC_BSRunAndShoot();
-		}
-		return;
 	}
 
 	//FIXME: what if our goalEntity is not NULL and NOT our tempGoal - they must
@@ -1015,7 +1060,7 @@ void NPC_BSSearch (void)
 		if ( VectorLengthSquared( vec ) < minGoalReachedDistSquared )
 		{
 			//Close enough, just got there
-			NPC->waypoint = NAV_FindClosestWaypointForEnt( NPC, WAYPOINT_NONE );
+			NPC->waypoint = Game_NavNearestWaypoint( NPC );
 
 			if ( ( NPCInfo->homeWp == WAYPOINT_NONE ) || ( NPC->waypoint == WAYPOINT_NONE ) )
 			{
@@ -1071,70 +1116,40 @@ void NPC_BSSearch (void)
 			{
 				if ( !Q_irand( 0, 30 ) )
 				{
-					int	numEdges = navigator.GetNodeNumEdges( NPCInfo->tempGoal->waypoint );
+					// NAV_TODO: What if there are no neighbors?
+					vec3_t	branchPos, lookDir;
 
-					if ( numEdges != WAYPOINT_NONE )
+					int nextWp = Game_NavChooseRandomNeighbor( NPCInfo->tempGoal->waypoint );
+					if ( nextWp != WAYPOINT_NONE )
 					{
-						int branchNum = Q_irand( 0, numEdges - 1 );
-
-						vec3_t	branchPos, lookDir;
-
-						int nextWp = navigator.GetNodeEdge( NPCInfo->tempGoal->waypoint, branchNum );
-						navigator.GetNodePosition( nextWp, branchPos );
+						Game_NavGetNodePosition( nextWp, branchPos );
 
 						VectorSubtract( branchPos, NPCInfo->tempGoal->currentOrigin, lookDir );
 						NPCInfo->desiredYaw = AngleNormalize360( vectoyaw( lookDir ) + Q_flrand( -45, 45 ) );
 					}
-
-					//pick an angle +-45 degrees off of the dir of a random branch
-					//from NPCInfo->tempGoal->waypoint
-					//int branch = Q_irand( 0, (waypoints[NPCInfo->tempGoal->waypoint].numNeighbors - 1) );
-					//int	nextWp = waypoints[NPCInfo->tempGoal->waypoint].nextWaypoint[branch][NPC->client->moveType];
-					//vec3_t	lookDir;
-
-					//VectorSubtract( waypoints[nextWp].origin, NPCInfo->tempGoal->currentOrigin, lookDir );
-					//Look in that direction +- 45 degrees
-					//NPCInfo->desiredYaw = AngleNormalize360( vectoyaw( lookDir ) + Q_flrand( -45, 45 ) );
 				}
 			}
 			//gi.Printf(".");
 		}
 		else
 		{//Just finished waiting
-			NPC->waypoint = NAV_FindClosestWaypointForEnt( NPC, WAYPOINT_NONE );
+			NPC->waypoint = Game_NavNearestWaypoint( NPC );
 
 			if ( NPC->waypoint == NPCInfo->homeWp )
 			{
-				int	numEdges = navigator.GetNodeNumEdges( NPCInfo->tempGoal->waypoint );
+				// NAV_TODO: What if there are no neighbors?
 
-				if ( numEdges != WAYPOINT_NONE )
+				int nextWp = Game_NavChooseRandomNeighbor( NPCInfo->tempGoal->waypoint );
+				if ( nextWp != WAYPOINT_NONE )
 				{
-					int branchNum = Q_irand( 0, numEdges - 1 );
-
-					int nextWp = navigator.GetNodeEdge( NPCInfo->homeWp, branchNum );
-					navigator.GetNodePosition( nextWp, NPCInfo->tempGoal->currentOrigin );
+					Game_NavGetNodePosition( nextWp, NPCInfo->tempGoal->currentOrigin );
 					NPCInfo->tempGoal->waypoint = nextWp;
 				}
-
-				/*
-				//Pick a random branch
-				int branch = Q_irand( 0, (waypoints[NPCInfo->homeWp].numNeighbors - 1) );
-				int	nextWp = waypoints[NPCInfo->homeWp].nextWaypoint[branch][NPC->client->moveType];
-
-				VectorCopy( waypoints[nextWp].origin, NPCInfo->tempGoal->currentOrigin );
-				NPCInfo->tempGoal->waypoint = nextWp;
-				//gi.Printf("\nHeading for wp %d...\n", waypoints[NPCInfo->homeWp].nextWaypoint[branch][NPC->client->moveType]);
-				*/
 			}
 			else
 			{//At a branch, so return home
-				navigator.GetNodePosition( NPCInfo->homeWp, NPCInfo->tempGoal->currentOrigin );
+				Game_NavGetNodePosition( NPCInfo->homeWp, NPCInfo->tempGoal->currentOrigin );
 				NPCInfo->tempGoal->waypoint = NPCInfo->homeWp;
-				/*
-				VectorCopy( waypoints[NPCInfo->homeWp].origin, NPCInfo->tempGoal->currentOrigin );
-				NPCInfo->tempGoal->waypoint = NPCInfo->homeWp;
-				//gi.Printf("\nHeading for wp %d...\n", NPCInfo->homeWp);
-				*/
 			}
 
 			NPCInfo->investigateDebounceTime = 0;
@@ -1160,7 +1175,7 @@ void NPC_BSSearchStart( int homeWp, bState_t bState )
 	NPCInfo->tempBehavior = bState;
 	NPCInfo->aiFlags |= NPCAI_ENROUTE_TO_HOMEWP;
 	NPCInfo->investigateDebounceTime = 0;
-	navigator.GetNodePosition( homeWp, NPCInfo->tempGoal->currentOrigin );
+	Game_NavGetNodePosition( homeWp, NPCInfo->tempGoal->currentOrigin );
 	NPCInfo->tempGoal->waypoint = homeWp;
 	//gi.Printf("\nHeading for wp %d...\n", NPCInfo->homeWp);
 }
@@ -1208,97 +1223,31 @@ void NPC_BSNoClip ( void )
 
 void NPC_BSWander (void)
 {//FIXME: don't actually go all the way to the next waypoint, just move in fits and jerks...?
-	if ( !NPCInfo->investigateDebounceTime )
-	{//Starting out
-		float	minGoalReachedDistSquared = 64;//32*32;
-		vec3_t	vec;
 
-		//Keep moving toward our tempGoal
-		NPCInfo->goalEntity = NPCInfo->tempGoal;
-
-		VectorSubtract ( NPCInfo->tempGoal->currentOrigin, NPC->currentOrigin, vec);
-
-		if ( NPCInfo->tempGoal->waypoint != WAYPOINT_NONE )
-		{
-			minGoalReachedDistSquared = 64;
-		}
-
-		if ( VectorLengthSquared( vec ) < minGoalReachedDistSquared )
-		{
-			//Close enough, just got there
-			NPC->waypoint = NAV_FindClosestWaypointForEnt( NPC, WAYPOINT_NONE );
-
-			if( !Q_irand(0, 1) )
-			{
-				NPC_SetAnim(NPC, SETANIM_BOTH, BOTH_GUARD_LOOKAROUND1, SETANIM_FLAG_NORMAL);
+	NPC_CheckAlertEvents(qtrue, qtrue, -1, qfalse, AEL_DANGER, qfalse);
+	//FIXME: do something with these alerts...?
+	//FIXME: do the Stormtrooper alert reaction?  (investigation)
+	if ( (NPCInfo->scriptFlags&SCF_LOOK_FOR_ENEMIES)
+		&& NPC->client->enemyTeam != TEAM_NEUTRAL )
+	{//look for enemies
+		NPC_CheckEnemy(qtrue, qfalse);
+		if ( NPC->enemy )
+		{//found one
+			if( NPCInfo->tempBehavior == BS_WANDER )
+			{//if tempbehavior, set tempbehavior to default
+				NPCInfo->tempBehavior = BS_DEFAULT;
 			}
 			else
-			{
-				NPC_SetAnim(NPC, SETANIM_BOTH, BOTH_GUARD_IDLE1, SETANIM_FLAG_NORMAL);
+			{//if bState, change to run and shoot
+				NPCInfo->behaviorState = BS_DEFAULT;//BS_HUNT_AND_KILL;
+				//NPC_BSRunAndShoot();
 			}
-			//Just got here, so Look around for a while
-			NPCInfo->investigateDebounceTime = level.time + Q_irand(3000, 10000);
-		}
-		else
-		{
-			//Keep moving toward goal
-			NPC_MoveToGoal( qtrue );
-		}
-	}
-	else
-	{
-		//We're there
-		if ( NPCInfo->investigateDebounceTime > level.time )
-		{
-			//Still waiting around for a bit
-			//Turn angles every now and then to look around
-			if ( NPCInfo->tempGoal->waypoint != WAYPOINT_NONE )
-			{
-				if ( !Q_irand( 0, 30 ) )
-				{
-					int	numEdges = navigator.GetNodeNumEdges( NPCInfo->tempGoal->waypoint );
-
-					if ( numEdges != WAYPOINT_NONE )
-					{
-						int branchNum = Q_irand( 0, numEdges - 1 );
-
-						vec3_t	branchPos, lookDir;
-
-						int	nextWp = navigator.GetNodeEdge( NPCInfo->tempGoal->waypoint, branchNum );
-						navigator.GetNodePosition( nextWp, branchPos );
-
-						VectorSubtract( branchPos, NPCInfo->tempGoal->currentOrigin, lookDir );
-						NPCInfo->desiredYaw = AngleNormalize360( vectoyaw( lookDir ) + Q_flrand( -45, 45 ) );
-					}
-				}
-			}
-		}
-		else
-		{//Just finished waiting
-			NPC->waypoint = NAV_FindClosestWaypointForEnt( NPC, WAYPOINT_NONE );
-
-			if ( NPC->waypoint != WAYPOINT_NONE )
-			{
-				int	numEdges = navigator.GetNodeNumEdges( NPC->waypoint );
-
-				if ( numEdges != WAYPOINT_NONE )
-				{
-					int branchNum = Q_irand( 0, numEdges - 1 );
-
-					int nextWp = navigator.GetNodeEdge( NPC->waypoint, branchNum );
-					navigator.GetNodePosition( nextWp, NPCInfo->tempGoal->currentOrigin );
-					NPCInfo->tempGoal->waypoint = nextWp;
-				}
-
-				NPCInfo->investigateDebounceTime = 0;
-				//Start moving toward our tempGoal
-				NPCInfo->goalEntity = NPCInfo->tempGoal;
-				NPC_MoveToGoal( qtrue );
-			}
+			return;
 		}
 	}
 
-	NPC_UpdateAngles( qtrue, qtrue );
+	Game_NavWander();
+	return;
 }
 
 /*
@@ -1327,14 +1276,107 @@ void NPC_BSFaceLeader (void)
 NPC_BSFlee
 -------------------------
 */
-extern qboolean ValidEnemy( gentity_t *ent );
 extern void G_AddVoiceEvent( gentity_t *self, int event, int speakDebounceTime );
 extern void WP_DropWeapon( gentity_t *dropper, vec3_t velocity );
 extern void ChangeWeapon( gentity_t *ent, int newWeapon );
 extern int g_crosshairEntNum;
+qboolean NPC_CanSurrender( void )
+{
+	if ( NPC->client )
+	{
+		switch ( NPC->client->NPC_class )
+		{
+		case CLASS_ATST:
+		case CLASS_CLAW:
+		case CLASS_DESANN:
+		case CLASS_FISH:
+		case CLASS_FLIER2:
+		case CLASS_GALAK:
+		case CLASS_GLIDER:
+		case CLASS_GONK:				// droid
+		case CLASS_HOWLER:
+		case CLASS_RANCOR:
+		case CLASS_SAND_CREATURE:
+		case CLASS_WAMPA:
+		case CLASS_INTERROGATOR:		// droid
+		case CLASS_JAN:
+		case CLASS_JEDI:
+		case CLASS_KYLE:
+		case CLASS_LANDO:
+		case CLASS_LIZARD:
+		case CLASS_LUKE:
+		case CLASS_MARK1:			// droid
+		case CLASS_MARK2:			// droid
+		case CLASS_GALAKMECH:		// droid
+		case CLASS_MINEMONSTER:
+		case CLASS_MONMOTHMA:
+		case CLASS_MORGANKATARN:
+		case CLASS_MOUSE:			// droid
+		case CLASS_MURJJ:
+		case CLASS_PROBE:			// droid
+		case CLASS_PROTOCOL:			// droid
+		case CLASS_R2D2:				// droid
+		case CLASS_R5D2:				// droid
+		case CLASS_REBORN:
+		case CLASS_REELO:
+		case CLASS_REMOTE:
+		case CLASS_SEEKER:			// droid
+		case CLASS_SENTRY:
+		case CLASS_SHADOWTROOPER:
+		case CLASS_SWAMP:
+		case CLASS_TAVION:
+		case CLASS_ALORA:
+		case CLASS_TUSKEN:
+		case CLASS_BOBAFETT:
+		case CLASS_ROCKETTROOPER:
+		case CLASS_SABER_DROID:
+		case CLASS_ASSASSIN_DROID:
+		case CLASS_HAZARD_TROOPER:
+		case CLASS_PLAYER:
+		case CLASS_VEHICLE:
+			return qfalse;
+			break;
+		default:
+			break;
+		}
+		if ( !G_StandardHumanoid( NPC ) )
+		{
+			return qfalse;
+		}
+		if ( NPC->client->ps.weapon == WP_SABER )
+		{
+			return qfalse;
+		}
+	}
+	if ( NPCInfo )
+	{
+		if ( (NPCInfo->aiFlags&NPCAI_BOSS_CHARACTER) )
+		{
+			return qfalse;
+		}
+		if ( (NPCInfo->aiFlags&NPCAI_SUBBOSS_CHARACTER) )
+		{
+			return qfalse;
+		}
+		if ( (NPCInfo->aiFlags&NPCAI_ROSH) )
+		{
+			return qfalse;
+		}
+		if ( (NPCInfo->aiFlags&NPCAI_HEAL_ROSH) )
+		{
+			return qfalse;
+		}
+	}
+	return qtrue;
+}
+
 void NPC_Surrender( void )
 {//FIXME: say "don't shoot!" if we weren't already surrendering
 	if ( NPC->client->ps.weaponTime || PM_InKnockDown( &NPC->client->ps ) )
+	{
+		return;
+	}
+	if ( !NPC_CanSurrender() )
 	{
 		return;
 	}
@@ -1350,26 +1392,70 @@ void NPC_Surrender( void )
 		NPCInfo->blockedSpeechDebounceTime = 0;//make sure we say this
 		G_AddVoiceEvent( NPC, Q_irand( EV_PUSHED1, EV_PUSHED3 ), 3000 );
 	}
-	NPC_SetAnim( NPC, SETANIM_TORSO, TORSO_SURRENDER_START, SETANIM_FLAG_HOLD|SETANIM_FLAG_OVERRIDE );
-	NPC->client->ps.torsoAnimTimer = 1000;
-	NPCInfo->surrenderTime = level.time + 1000;//stay surrendered for at least 1 second
-	//FIXME: while surrendering, make a big sight/sound alert? Or G_AlertTeam?
+
+	// Already Surrendering?  If So, Just Update Animations
+	//------------------------------------------------------
+	if (NPCInfo->surrenderTime>level.time)
+	{
+		if (NPC->client->ps.torsoAnim==BOTH_COWER1_START && NPC->client->ps.torsoAnimTimer<=100)
+		{
+		 	NPC_SetAnim( NPC, SETANIM_BOTH, BOTH_COWER1, SETANIM_FLAG_HOLD|SETANIM_FLAG_OVERRIDE );
+	 	 	NPCInfo->surrenderTime = level.time + NPC->client->ps.torsoAnimTimer;
+		}
+ 		if (NPC->client->ps.torsoAnim==BOTH_COWER1 && NPC->client->ps.torsoAnimTimer<=100)
+		{
+			NPC_SetAnim( NPC, SETANIM_BOTH, BOTH_COWER1_STOP, SETANIM_FLAG_HOLD|SETANIM_FLAG_OVERRIDE );
+		 	NPCInfo->surrenderTime = level.time + NPC->client->ps.torsoAnimTimer;
+		}
+	}
+
+	// New To The Surrender, So Start The Animation
+	//----------------------------------------------
+	else
+	{
+		if ( NPC->client->NPC_class == CLASS_JAWA && NPC->client->ps.weapon == WP_NONE )
+		{//an unarmed Jawa is very scared
+			NPC_SetAnim( NPC, SETANIM_BOTH, BOTH_COWER1, SETANIM_FLAG_HOLD|SETANIM_FLAG_OVERRIDE );
+			//FIXME: stop doing this if decide to take off and run
+		}
+		else
+		{
+			// A Big Monster?  OR: Being Tracked By A Homing Rocket?  So Do The Cower Sequence
+			//------------------------------------------
+			if ( (NPC->enemy && NPC->enemy->client && NPC->enemy->client->NPC_class==CLASS_RANCOR) || !TIMER_Done( NPC, "rocketChasing" ) )
+			{
+				NPC_SetAnim( NPC, SETANIM_BOTH, BOTH_COWER1_START, SETANIM_FLAG_HOLD|SETANIM_FLAG_OVERRIDE );
+			}
+
+			// Otherwise, Use The Old Surrender "Arms In Air" Animation
+			//----------------------------------------------------------
+			else
+			{
+				NPC_SetAnim( NPC, SETANIM_TORSO, TORSO_SURRENDER_START, SETANIM_FLAG_HOLD|SETANIM_FLAG_OVERRIDE );
+				NPC->client->ps.torsoAnimTimer = Q_irand(3000, 8000);				// Pretend the anim lasts longer
+			}
+		}
+	 	NPCInfo->surrenderTime = level.time + NPC->client->ps.torsoAnimTimer + 1000;
+	}
 }
 
 qboolean NPC_CheckSurrender( void )
 {
-	if ( !g_AIsurrender->integer )
+	if ( !g_AIsurrender->integer
+		&& NPC->client->NPC_class != CLASS_UGNAUGHT
+		&& NPC->client->NPC_class != CLASS_JAWA )
 	{//not enabled
 		return qfalse;
 	}
-	if ( !Q3_TaskIDPending( NPC, TID_MOVE_NAV )
-		&& NPC->client->ps.groundEntityNum != ENTITYNUM_NONE
-		&& !NPC->client->ps.weaponTime && !PM_InKnockDown( &NPC->client->ps )
-		&& NPC->enemy && NPC->enemy->client && NPC->enemy->enemy == NPC && NPC->enemy->s.weapon != WP_NONE && NPC->enemy->s.weapon != WP_MELEE
+	if ( !Q3_TaskIDPending( NPC, TID_MOVE_NAV ) //not scripted to go somewhere
+		&& NPC->client->ps.groundEntityNum != ENTITYNUM_NONE //not in the air
+		&& !NPC->client->ps.weaponTime && !PM_InKnockDown( &NPC->client->ps )//not firing and not on the ground
+		&& NPC->enemy && NPC->enemy->client && NPC->enemy->enemy == NPC && NPC->enemy->s.weapon != WP_NONE && (NPC->enemy->s.weapon != WP_MELEE || (NPC->enemy->client->NPC_class == CLASS_RANCOR||NPC->enemy->client->NPC_class == CLASS_WAMPA) )//enemy is using a weapon or is a Rancor or Wampa
 		&& NPC->enemy->health > 20 && NPC->enemy->painDebounceTime < level.time - 3000 && NPC->enemy->client->ps.forcePowerDebounce[FP_SABER_DEFENSE] < level.time - 1000 )
 	{//don't surrender if scripted to run somewhere or if we're in the air or if we're busy or if we don't have an enemy or if the enemy is not mad at me or is hurt or not a threat or busy being attacked
 		//FIXME: even if not in a group, don't surrender if there are other enemies in the PVS and within a certain range?
 		if ( NPC->s.weapon != WP_ROCKET_LAUNCHER
+			&& NPC->s.weapon != WP_CONCUSSION
 			&& NPC->s.weapon != WP_REPEATER
 			&& NPC->s.weapon != WP_FLECHETTE
 			&& NPC->s.weapon != WP_SABER )
@@ -1402,7 +1488,7 @@ qboolean NPC_CheckSurrender( void )
 					}
 				}
 			}
-			if ( NPCInfo->group && NPCInfo->group->numGroup <= 1 )
+			if ( !NPCInfo->group || (NPCInfo->group && NPCInfo->group->numGroup <= 1) )
 			{//I'm alone but I was in a group//FIXME: surrender anyway if just melee or no weap?
 				if ( NPC->s.weapon == WP_NONE
 					//NPC has a weapon
@@ -1439,7 +1525,9 @@ qboolean NPC_CheckSurrender( void )
 						//should NPC's surrender to others?
 						if ( InFOV( NPC, NPC->enemy, 30, 30 ) )
 						{//they're looking at me
-							if ( DistanceSquared( NPC->currentOrigin, NPC->enemy->currentOrigin ) < 4096 )
+							float maxDist = (64+(NPC->maxs[0]*1.5)+(NPC->enemy->maxs[0]*1.5));
+							maxDist *= maxDist;
+							if ( DistanceSquared( NPC->currentOrigin, NPC->enemy->currentOrigin ) < maxDist )
 							{//they're close
 								if ( gi.inPVS( NPC->currentOrigin, NPC->enemy->currentOrigin ) )
 								{//they're in the same room
@@ -1458,116 +1546,168 @@ qboolean NPC_CheckSurrender( void )
 	return qfalse;
 }
 
-qboolean NPC_BSFlee( void )
-{//FIXME: keep checking for danger
-	if ( TIMER_Done( NPC, "flee" ) && NPCInfo->tempBehavior == BS_FLEE )
-	{
-		NPCInfo->tempBehavior = BS_DEFAULT;
-		NPCInfo->squadState = SQUAD_IDLE;
-		//FIXME: should we set some timer to make him stay in this spot for a bit,
-		//so he doesn't just suddenly turn around and come back at the enemy?
-		//OR, just stop running toward goal for last second or so of flee?
+void NPC_JawaFleeSound( void )
+{
+	if ( NPC
+		&& NPC->client
+		&& NPC->client->NPC_class == CLASS_JAWA
+		&& !Q_irand( 0, 3 )
+		&& NPCInfo->blockedSpeechDebounceTime < level.time
+		&& !Q3_TaskIDPending(NPC, TID_CHAN_VOICE ) )
+	{//ooteenee!!!!
+		//Com_Printf( "ooteenee!!!!\n" );
+		G_SoundOnEnt(NPC, CHAN_VOICE, "sound/chars/jawa/misc/ooh-tee-nee.wav" );
+		NPCInfo->blockedSpeechDebounceTime = level.time + 2000;
 	}
-	if ( NPC_CheckSurrender() )
+}
+
+extern gentity_t *NPC_SearchForWeapons( void );
+extern qboolean G_CanPickUpWeapons( gentity_t *other );
+qboolean NPC_BSFlee( void )
+{
+	if ( Game_NavUseLegacyBSFlee() )
+	{
+		return Game_NavLegacyBSFlee();
+	}
+
+	bool		enemyRecentlySeen	= false;
+	float		enemyTooCloseDist	= 50.0f;
+	bool		reachedEscapePoint	= false;
+	bool		hasEscapePoint		= false;
+	bool		inSurrender			= (level.time<NPCInfo->surrenderTime);
+
+
+
+	// Check For Enemies And Alert Events
+	//------------------------------------
+	NPC_CheckEnemy(qtrue, qfalse);
+	NPC_CheckAlertEvents(qtrue, qtrue, -1, qfalse, AEL_DANGER, qfalse);
+	if (NPC->enemy && G_ClearLOS(NPC, NPC->enemy))
+	{
+		NPCInfo->enemyLastSeenTime = level.time;
+	}
+	enemyRecentlySeen = (NPC->enemy && (level.time - NPCInfo->enemyLastSeenTime)<3000);
+	if (enemyRecentlySeen)
+	{
+		if (NPC->enemy->client && NPC->enemy->client->NPC_class==CLASS_RANCOR)
+		{
+			enemyTooCloseDist = 400.0f;
+		}
+		enemyTooCloseDist += NPC->maxs[0] + NPC->enemy->maxs[0];
+	}
+
+
+	// Look For Weapons To Pick Up
+	//-----------------------------
+	if (enemyRecentlySeen &&						// Is There An Enemy Near?
+		NPC->client->NPC_class!=CLASS_PRISONER &&	// Prisoners can't pickup weapons
+		NPCInfo->rank>RANK_CIVILIAN &&				// Neither can civilians
+		TIMER_Done(NPC, "panic") &&					// Panic causes him to run for a bit, don't pickup weapons
+		TIMER_Done(NPC, "CheckForWeaponToPickup") &&
+		G_CanPickUpWeapons( NPC )					//Allowed To Pick Up Dropped Weapons
+		)
+	{
+		gentity_t *foundWeap = NPC_SearchForWeapons();
+
+		// Ok, There Is A Weapon!  Try Going To It!
+		//------------------------------------------
+		if (foundWeap && Game_NavSafePathExists(NPC->currentOrigin, foundWeap->currentOrigin, NPC->enemy->currentOrigin, 150.0f))
+		{
+			Game_NavClearPath(NPC);				// Remove Any Old Path
+
+			NPCInfo->goalEntity = foundWeap;	// Change Our Target Goal
+			NPCInfo->goalRadius	= 30.0f;		// 30 good enough?
+
+			TIMER_Set(NPC, "CheckForWeaponToPickup", Q_irand(1000, 5000) * 10);
+		}
+
+		// Look Again Soon
+		//-----------------
+		else
+		{
+			TIMER_Set(NPC, "CheckForWeaponToPickup", Q_irand(1000, 5000));
+		}
+	}
+
+	// If Attempting To Get To An Entity That Is Gone, Clear The Pointer
+	//-------------------------------------------------------------------
+	if ( NPCInfo->goalEntity
+		&& !Q3_TaskIDPending(NPC, TID_MOVE_NAV)
+		&& NPC->enemy
+		&& Distance( NPCInfo->goalEntity->currentOrigin, NPC->enemy->currentOrigin ) < enemyTooCloseDist )
+	{
+		//our goal is too close to our enemy, dump it...
+		NPCInfo->goalEntity = NULL;
+	}
+	if (NPCInfo->goalEntity && !NPCInfo->goalEntity->inuse)
+	{
+		NPCInfo->goalEntity = 0;
+	}
+	hasEscapePoint		= (NPCInfo->goalEntity && NPCInfo->goalRadius!=0.0f);
+
+
+
+
+	Game_NavFleeSteer( hasEscapePoint, reachedEscapePoint, enemyRecentlySeen, enemyTooCloseDist, inSurrender );
+
+
+	// Is There An Enemy Around?
+	//---------------------------
+	if (enemyRecentlySeen)
+	{
+		// Time To Surrender?
+		//--------------------
+		if ( TIMER_Done( NPC, "panic" ) )
+		{
+			//done panicking, time to realize we're dogmeat, if we haven't been able to flee for a few seconds
+			if ((level.time-NPC->lastMoveTime)>3000
+				&& (level.time-NPCInfo->surrenderTime) > 3000 )//and haven't just finished surrendering
+			{
+				NPC_FaceEnemy();
+				NPC_Surrender();
+ 			}
+		}
+
+		// Time To Choose A New Escape Point?
+		//------------------------------------
+		if ((!hasEscapePoint || reachedEscapePoint) && TIMER_Done(NPC, "FindNewEscapePointDebounce"))
+		{
+			TIMER_Set(NPC, "FindNewEscapePointDebounce", 2500);
+
+			int escapePoint = NPC_FindCombatPoint(
+				NPC->currentOrigin,
+				NPC->enemy->currentOrigin,
+				NPC->currentOrigin,
+				CP_COVER|CP_AVOID_ENEMY|CP_HAS_ROUTE,
+				128 );
+			if (escapePoint!=-1)
+			{
+				NPC_JawaFleeSound();
+				NPC_SetCombatPoint(escapePoint);
+				NPC_SetMoveGoal(NPC, level.combatPoints[escapePoint].origin, 8, qtrue, escapePoint);
+			}
+		}
+	}
+
+
+	// If Only Temporarly In Flee, Think About Perhaps Returning To Combat
+	//---------------------------------------------------------------------
+	if (NPCInfo->tempBehavior==BS_FLEE &&
+		TIMER_Done(NPC, "flee") &&
+		NPC->s.weapon != WP_NONE &&
+		NPC->s.weapon != WP_MELEE
+		)
+	{
+ 		NPCInfo->tempBehavior = BS_DEFAULT;
+	}
+
+	// Always Update Angles
+	//----------------------
+	NPC_UpdateAngles( qtrue, qtrue );
+	if (reachedEscapePoint)
 	{
 		return qtrue;
 	}
-	gentity_t *goal = NPCInfo->goalEntity;
-	if ( !goal )
-	{
-		goal = NPCInfo->lastGoalEntity;
-		if ( !goal )
-		{//???!!!
-			goal = NPCInfo->tempGoal;
-		}
-	}
-
-	if ( goal )
-	{
-		qboolean reverseCourse = qtrue;
-
-		//FIXME: if no weapon, find one and run to pick it up?
-
-		//Let's try to find a waypoint that gets me away from this thing
-		if ( NPC->waypoint == WAYPOINT_NONE )
-		{
-			NPC->waypoint = NAV_GetNearestNode( NPC, NPC->lastWaypoint );
-		}
-		if ( NPC->waypoint != WAYPOINT_NONE )
-		{
-			int	numEdges = navigator.GetNodeNumEdges( NPC->waypoint );
-
-			if ( numEdges != WAYPOINT_NONE )
-			{
-				vec3_t	dangerDir;
-				int		nextWp;
-
-				VectorSubtract( NPCInfo->investigateGoal, NPC->currentOrigin, dangerDir );
-				VectorNormalize( dangerDir );
-
-				for ( int branchNum = 0; branchNum < numEdges; branchNum++ )
-				{
-					vec3_t	branchPos, runDir;
-
-					nextWp = navigator.GetNodeEdge( NPC->waypoint, branchNum );
-					navigator.GetNodePosition( nextWp, branchPos );
-
-					VectorSubtract( branchPos, NPC->currentOrigin, runDir );
-					VectorNormalize( runDir );
-					if ( DotProduct( runDir, dangerDir ) > Q_flrand( 0, 0.5 ) )
-					{//don't run toward danger
-						continue;
-					}
-					//FIXME: don't want to ping-pong back and forth
-					NPC_SetMoveGoal( NPC, branchPos, 0, qtrue );
-					reverseCourse = qfalse;
-					break;
-				}
-			}
-		}
-
-		qboolean	moved = NPC_MoveToGoal( qfalse );//qtrue? (do try to move straight to (away from) goal)
-
-		if ( NPC->s.weapon == WP_NONE && (moved == qfalse || reverseCourse) )
-		{//No weapon and no escape route... Just cower?  Need anim.
-			NPC_Surrender();
-			NPC_UpdateAngles( qtrue, qtrue );
-			return qfalse;
-		}
-		//If our move failed, then just run straight away from our goal
-		//FIXME: We really shouldn't do this.
-		if ( moved == qfalse )
-		{
-			vec3_t	dir;
-			float	dist;
-			if ( reverseCourse )
-			{
-				VectorSubtract( NPC->currentOrigin, goal->currentOrigin, dir );
-			}
-			else
-			{
-				VectorSubtract( goal->currentOrigin, NPC->currentOrigin, dir );
-			}
-			NPCInfo->distToGoal	= dist = VectorNormalize( dir );
-			NPCInfo->desiredYaw = vectoyaw( dir );
-			NPCInfo->desiredPitch = 0;
-			ucmd.forwardmove = 127;
-		}
-		else if ( reverseCourse )
-		{
-			//ucmd.forwardmove *= -1;
-			//ucmd.rightmove *= -1;
-			//VectorScale( NPC->client->ps.moveDir, -1, NPC->client->ps.moveDir );
-			NPCInfo->desiredYaw *= -1;
-		}
-		//FIXME: can stop after a safe distance?
-		ucmd.upmove = 0;
-		ucmd.buttons &= ~BUTTON_WALKING;
-		//FIXME: what do we do once we've gotten to our goal?
-	}
-	NPC_UpdateAngles( qtrue, qtrue );
-
-	NPC_CheckGetNewWeapon();
 	return qfalse;
 }
 
@@ -1578,33 +1718,42 @@ void NPC_StartFlee( gentity_t *enemy, vec3_t dangerPoint, int dangerLevel, int f
 		return;
 	}
 
+	if (NPCInfo->scriptFlags & SCF_DONT_FLEE )	// no flee for you
+	{
+		return;
+	}
+
+
 	//if have a fleescript, run that instead
 	if ( G_ActivateBehavior( NPC, BSET_FLEE ) )
 	{
 		return;
 	}
+
 	//FIXME: play a flee sound?  Appropriate to situation?
 	if ( enemy )
 	{
+		NPC_JawaFleeSound();
 		G_SetEnemy( NPC, enemy );
 	}
+
 
 	//FIXME: if don't have a weapon, find nearest one we have a route to and run for it?
 	int cp = -1;
 	if ( dangerLevel > AEL_DANGER || NPC->s.weapon == WP_NONE || ((!NPCInfo->group || NPCInfo->group->numGroup <= 1) && NPC->health <= 10 ) )
 	{//IF either great danger OR I have no weapon OR I'm alone and low on health, THEN try to find a combat point out of PVS
-		cp = NPC_FindCombatPoint( NPC->currentOrigin, NPC->currentOrigin, dangerPoint, CP_COVER|CP_AVOID|CP_HAS_ROUTE|CP_NO_PVS, 128 );
+		cp = NPC_FindCombatPoint( NPC->currentOrigin, dangerPoint, NPC->currentOrigin, CP_COVER|CP_AVOID|CP_HAS_ROUTE|CP_NO_PVS, 128 );
 	}
 	//FIXME: still happens too often...
 	if ( cp == -1 )
 	{//okay give up on the no PVS thing
-		cp = NPC_FindCombatPoint( NPC->currentOrigin, NPC->currentOrigin, dangerPoint, CP_COVER|CP_AVOID|CP_HAS_ROUTE, 128 );
+		cp = NPC_FindCombatPoint( NPC->currentOrigin, dangerPoint, NPC->currentOrigin, CP_COVER|CP_AVOID|CP_HAS_ROUTE, 128 );
 		if ( cp == -1 )
 		{//okay give up on the avoid
-			cp = NPC_FindCombatPoint( NPC->currentOrigin, NPC->currentOrigin, dangerPoint, CP_COVER|CP_HAS_ROUTE, 128 );
+			cp = NPC_FindCombatPoint( NPC->currentOrigin, dangerPoint, NPC->currentOrigin, CP_COVER|CP_HAS_ROUTE, 128 );
 			if ( cp == -1 )
 			{//okay give up on the cover
-				cp = NPC_FindCombatPoint( NPC->currentOrigin, NPC->currentOrigin, dangerPoint, CP_HAS_ROUTE, 128 );
+				cp = NPC_FindCombatPoint( NPC->currentOrigin, dangerPoint, NPC->currentOrigin, CP_HAS_ROUTE, 128 );
 			}
 		}
 	}
@@ -1614,25 +1763,25 @@ void NPC_StartFlee( gentity_t *enemy, vec3_t dangerPoint, int dangerLevel, int f
 	{//found a combat point
 		NPC_SetCombatPoint( cp );
 		NPC_SetMoveGoal( NPC, level.combatPoints[cp].origin, 8, qtrue, cp );
-		NPCInfo->behaviorState = BS_HUNT_AND_KILL;
-		NPCInfo->tempBehavior = BS_DEFAULT;
 	}
 	else
-	{//need to just run like hell!
-		if ( NPC->s.weapon != WP_NONE )
-		{
-			return;//let's just not flee?
-		}
-		else
-		{
-			//FIXME: other evasion AI?  Duck?  Strafe?  Dodge?
-			NPCInfo->tempBehavior = BS_FLEE;
-			//Run straight away from here... FIXME: really want to find farthest waypoint/navgoal from this pos... maybe based on alert event radius?
-			NPC_SetMoveGoal( NPC, dangerPoint, 0, qtrue );
-			//store the danger point
-			VectorCopy( dangerPoint, NPCInfo->investigateGoal );//FIXME: make a new field for this?
-		}
+	{//couldn't find a place to hide
+		//FIXME: re-implement the old BS_FLEE behavior of following any the waypoint edge
+		//			that leads away from the danger point.
+		NPC_SetMoveGoal( NPC, NPC->currentOrigin, 0/*goalRadius*/, qtrue, cp );
 	}
+
+	if ( dangerLevel > AEL_DANGER//geat danger always makes people turn and run
+		|| NPC->s.weapon == WP_NONE	//melee/unarmed guys turn and run, others keep facing you and shooting
+		|| NPC->s.weapon == WP_MELEE
+		|| NPC->s.weapon == WP_TUSKEN_STAFF )
+	{
+		NPCInfo->tempBehavior = BS_FLEE;//we don't want to do this forever!
+		//FIXME: only make it temp if you have a weapon?  Otherwise, permanent?
+	//	NPCInfo->behaviorState = BS_FLEE;
+	//	NPCInfo->tempBehavior = BS_DEFAULT;
+	}
+
 	//FIXME: localize this Timer?
 	TIMER_Set( NPC, "attackDelay", Q_irand( 500, 2500 ) );
 	//FIXME: is this always applicable?

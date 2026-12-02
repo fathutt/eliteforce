@@ -21,9 +21,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "game/b_local.h"
-#include "g_nav.h"
 #include "game/anims.h"
-#include "g_navigator.h"
+#include "game/g_game_hooks.h"
 #include "cgame/cg_local.h"
 #include "game/g_functions.h"
 
@@ -1018,7 +1017,7 @@ static qboolean NPC_ST_InvestigateEvent( int eventID, bool extraSuspicious )
 		NPCInfo->pauseTime						= level.time;
 		VectorCopy( level.alertEvents[eventID].position, NPCInfo->investigateGoal );
 		if ( NPC->client->NPC_class == CLASS_ROCKETTROOPER
-			&& !RT_Flying( NPC ) )
+			&& !Game_RTFlying( NPC ) )
 		{
 			//if ( !Q_irand( 0, 2 ) )
 			{//look around
@@ -1161,7 +1160,7 @@ void NPC_BSST_Investigate( void )
 	if ( NPCInfo->localState == LSTATE_INVESTIGATE && (NPCInfo->goalEntity!=NULL) )
 	{
 		//See if we're there
-		if ( !STEER::Reached(NPC, NPCInfo->goalEntity, 32, FlyingCreature(NPC) != qfalse) )
+		if ( !Game_NavReachedGoal( NPC, NPCInfo->goalEntity, 32, FlyingCreature( NPC ) ) )
 		{
 			ucmd.buttons |= BUTTON_WALKING;
 
@@ -1409,7 +1408,7 @@ static void ST_CheckMoveState( void )
 	if ( ( NPCInfo->goalEntity != NPC->enemy ) && ( NPCInfo->goalEntity != NULL ) )
 	{
 		//Did we make it?
-		if ( STEER::Reached(NPC, NPCInfo->goalEntity, 16, !!FlyingCreature(NPC)) ||
+		if ( Game_NavReachedGoal( NPC, NPCInfo->goalEntity, 16, FlyingCreature( NPC ) ) ||
 			(enemyLOS && (NPCInfo->aiFlags&NPCAI_STOP_AT_LOS) && !Q3_TaskIDPending(NPC, TID_MOVE_NAV))
 			)
 		{//either hit our navgoal or our navgoal was not a crucial (scripted) one (maybe a combat point) and we're scouting and found our enemy
@@ -1877,7 +1876,7 @@ void ST_Commander( void )
 	if ( group->lastSeenEnemyTime < level.time - 180000 )
 	{//dissolve the group
 		ST_Speech( NPC, SPEECH_LOST, 0.0f );
-		group->enemy->waypoint = NAV::GetNearestNode(group->enemy);
+		group->enemy->waypoint = Game_NavNearestWaypoint( group->enemy );
 		for ( i = 0; i < group->numGroup; i++ )
 		{
 			member = &g_entities[group->member[i].number];
@@ -1892,12 +1891,12 @@ void ST_Commander( void )
 			}
 			//Lost enemy for three minutes?  go into search mode?
 			G_ClearEnemy( NPC );
-			NPC->waypoint = NAV::GetNearestNode(group->enemy);
+			NPC->waypoint = Game_NavNearestWaypoint( NPC );
 			if ( NPC->waypoint == WAYPOINT_NONE )
 			{
 				NPCInfo->behaviorState = BS_DEFAULT;//BS_PATROL;
 			}
-			else if ( group->enemy->waypoint == WAYPOINT_NONE || (NAV::EstimateCostToGoal( NPC->waypoint, group->enemy->waypoint ) >= Q3_INFINITE) )
+			else if ( group->enemy->waypoint == WAYPOINT_NONE || (Game_NavEstimatePathCost( NPC->waypoint, group->enemy->waypoint ) >= Q3_INFINITE) )
 			{
 				NPC_BSSearchStart( NPC->waypoint, BS_SEARCH );
 			}
@@ -1977,7 +1976,8 @@ void ST_Commander( void )
 		if ( NPC->s.weapon == WP_NONE
 			&& NPCInfo->goalEntity
 			&& NPCInfo->goalEntity == NPCInfo->tempGoal
-			&& NPCInfo->goalEntity->s.eType == ET_ITEM )
+			&& NPCInfo->goalEntity->enemy
+			&& NPCInfo->goalEntity->enemy->s.eType == ET_ITEM )
 		{//running to pick up a gun, don't do other logic
 			continue;
 		}
@@ -2002,7 +2002,7 @@ void ST_Commander( void )
 			continue;
 		}
 
-		if (enemyLost && NAV::InSameRegion(NPC, NPC->enemy->currentOrigin))
+		if (enemyLost && Game_NavInSameRegionPoint( NPC, NPC->enemy->currentOrigin ))
 		{
 			ST_TrackEnemy( NPC, NPC->enemy->currentOrigin );
 			continue;
@@ -2391,8 +2391,9 @@ void NPC_BSST_Attack( void )
 		}
 		else
 		{//can we shoot our target?
+			// Owner decision 2026-12-02 (#1): always block point-blank self-blast
+			// shots (without Academy's 5s stationary bypass).
 			if ((enemyDist < MIN_ROCKET_DIST_SQUARED) &&
-				((level.time - NPC->lastMoveTime)<5000) &&
 				(
 				(NPC->client->ps.weapon == WP_ROCKET_LAUNCHER
 				|| (NPC->client->ps.weapon == WP_CONCUSSION && !(NPCInfo->scriptFlags&SCF_ALT_FIRE))
@@ -2584,7 +2585,7 @@ void NPC_BSST_Attack( void )
 		&& NPC->enemy->s.weapon == WP_SABER )//fighting a saber-user
 	{//commando saboteur vs. jedi/reborn
 		//see if we need to avoid their saber
-		NPC_EvasionSaber();
+		Game_NpcEvasionSaber();
 	}
 
 	if ( //!TIMER_Done( NPC, "flee" ) ||
@@ -2698,7 +2699,7 @@ void NPC_BSST_Default( void )
 
 	if ( NPC->s.weapon == WP_NOGHRI_STICK )
 	{
-		if ( G_TuskenAttackAnimDamage( NPC ) )
+		if ( Game_TuskenAttackAnimDamage( NPC ) )
 		{
 			Noghri_StickTrace();
 		}

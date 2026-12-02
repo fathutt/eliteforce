@@ -21,10 +21,9 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "game/b_local.h"
-#include "g_nav.h"
 #include "game/anims.h"
-#include "g_navigator.h"
 #include "game/g_functions.h"
+#include "game/g_game_hooks.h"
 
 extern void CG_DrawAlert( vec3_t origin, float rating );
 extern void G_AddVoiceEvent( gentity_t *self, int event, int speakDebounceTime );
@@ -375,7 +374,7 @@ static void Sniper_CheckMoveState( void )
 	if ( ( NPCInfo->goalEntity != NPC->enemy ) && ( NPCInfo->goalEntity != NULL ) )
 	{
 		//Did we make it?
-		if ( STEER::Reached(NPC, NPCInfo->goalEntity, 16, !!FlyingCreature(NPC)) ||
+		if ( Game_NavReachedGoal( NPC, NPCInfo->goalEntity, 16, FlyingCreature( NPC ) ) ||
 			( NPCInfo->squadState == SQUAD_SCOUT && enemyLOS && enemyDist <= 10000 ) )
 		{
 			//int	newSquadState = SQUAD_STAND_AND_SHOOT;
@@ -808,7 +807,7 @@ void NPC_BSSniper_Attack( void )
 	}
 	else if ( NPC->client->ps.weapon == WP_TUSKEN_RIFLE && !Q_irand( 0, 100 ) )
 	{//start a taunt
-		NPC_Tusken_Taunt();
+		Game_TuskenTaunt();
 		TIMER_Set( NPC, "duck", -1 );
 		doMove = qfalse;
 	}

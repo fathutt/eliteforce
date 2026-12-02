@@ -228,17 +228,7 @@ void Jedi_Decloak( gentity_t *self )
 // shocked out of cloak by a DEMP2 alternate shot, the same as Academy's
 // saboteur. Jedi_Cloak above had to learn about "nocloak" for that to last.
 //-----------------------------------------------------
-void Saboteur_Decloak( gentity_t *self, int uncloakTime )
-{
-	if ( self && self->client )
-	{
-		if ( self->client->ps.powerups[PW_CLOAKED] && TIMER_Done( self, "decloakwait" ) )
-		{//Uncloak
-			Jedi_Decloak( self );
-			TIMER_Set( self, "nocloak", uncloakTime );
-		}
-	}
-}
+// Saboteur_Decloak now lives in src/game/common/game/AI_Stormtrooper.cpp (ARC-03c).
 
 void Jedi_CheckCloak( void )
 {

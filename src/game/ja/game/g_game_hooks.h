@@ -628,4 +628,276 @@ static inline void Game_NpcRunCivilianBehavior( int bState )
 	NPC_BSCivilian_Default( bState );
 }
 
+// ARC-03c Wave 2 hooks (NPC_move, NPC_combat, NPC_behavior, AI_Utils/Seeker/Howler/Grenadier/Sniper/Stormtrooper)
+extern gentity_t *NPC;
+extern gNPC_t *NPCInfo;
+extern usercmd_t ucmd;
+extern int delayedShutDown;
+extern void Boba_FireDecide( void );
+extern void NPC_Tusken_Taunt( void );
+extern qboolean G_TuskenAttackAnimDamage( gentity_t *self );
+extern void NPC_EvasionSaber( void );
+extern qboolean NAV_DirSafe( gentity_t *self, vec3_t dir, float dist );
+extern void NPC_SetAnim( gentity_t *ent, int setAnimParts, int anim, int setAnimFlags, int iBlend );
+extern qboolean NPC_UpdateAngles( qboolean doPitch, qboolean doYaw );
+
+static inline int Game_NpcCanonicalWeapon( int weapon )
+{
+	return weapon;
+}
+
+static inline void Game_NavJumpBackUpFlee( gentity_t *self, vec3_t jumpDest, usercmd_t *cmd )
+{
+	STEER::Activate( self );
+	STEER::Flee( self, jumpDest );
+	STEER::DeActivate( self, cmd );
+}
+
+static inline qboolean Game_NavMoveToGoal( qboolean tryStraight )
+{
+	(void)tryStraight;
+	bool moveSuccess = true;
+	STEER::Activate( NPC );
+	{
+		moveSuccess = STEER::GoTo( NPC, NPCInfo->goalEntity, NPCInfo->goalRadius );
+		if ( !moveSuccess )
+		{
+			moveSuccess = NAV::GoTo( NPC, NPCInfo->goalEntity );
+			if ( !moveSuccess )
+			{
+				STEER::Stop( NPC );
+			}
+		}
+	}
+	STEER::DeActivate( NPC, &ucmd );
+	return (qboolean)moveSuccess;
+}
+
+static inline void Game_NavSpawnedCombatPoint( gentity_t *self )
+{
+	NAV::SpawnedPoint( self, NAV::PT_COMBATNODE );
+}
+
+static inline void Game_NavFindCombatPointWaypoints( void )
+{
+	for ( int i = 0; i < level.numCombatPoints; i++ )
+	{
+		level.combatPoints[i].waypoint = NAV::GetNearestNode( level.combatPoints[i].origin );
+		if ( level.combatPoints[i].waypoint == WAYPOINT_NONE )
+		{
+			assert( 0 );
+			level.combatPoints[i].waypoint = NAV::GetNearestNode( level.combatPoints[i].origin );
+			gi.Printf( S_COLOR_RED "ERROR: Combat Point at %s has no waypoint!\n", vtos( level.combatPoints[i].origin ) );
+			delayedShutDown = level.time + 100;
+		}
+	}
+}
+
+static inline qboolean Game_NavInSameRegionPoint( gentity_t *self, const vec3_t point )
+{
+	vec3_t pt;
+	VectorCopy( point, pt );
+	return (qboolean)NAV::InSameRegion( self, pt );
+}
+
+static inline qboolean Game_NavSafePathExists( const vec3_t start, const vec3_t stop, const vec3_t danger, float dangerDist )
+{
+	vec3_t s, e, d;
+	VectorCopy( start, s );
+	VectorCopy( stop, e );
+	VectorCopy( danger, d );
+	return (qboolean)NAV::SafePathExists( s, e, d, dangerDist );
+}
+
+static inline qboolean Game_NavCanReachEnt( gentity_t *self, gentity_t *target )
+{
+	return (qboolean)NAV::InSameRegion( self, target );
+}
+
+static inline int Game_NavNearestWaypoint( gentity_t *ent )
+{
+	return NAV::GetNearestNode( ent );
+}
+
+static inline int Game_NavEstimatePathCost( int wp1, int wp2 )
+{
+	return NAV::EstimateCostToGoal( wp1, wp2 );
+}
+
+static inline int Game_NavChooseRandomNeighbor( int wp )
+{
+	return NAV::ChooseRandomNeighbor( wp );
+}
+
+static inline void Game_NavGetNodePosition( int wp, vec3_t out )
+{
+	vec3_t pos;
+	NAV::GetNodePosition( wp, pos );
+	VectorCopy( pos, out );
+}
+
+static inline void Game_NavFollowLeaderMove( void )
+{
+	float followDist = NPCInfo->followDist ? NPCInfo->followDist : 110.0f;
+	bool moveSuccess;
+	STEER::Activate( NPC );
+	{
+		if ( NPC->client->leader->client && NPC->client->leader->client->ps.groundEntityNum != ENTITYNUM_NONE )
+		{
+			if ( STEER::Reached( NPC, NPC->client->leader, 65.0f ) )
+			{
+				STEER::Evade( NPC, NPC->client->leader );
+			}
+			else
+			{
+				moveSuccess = STEER::GoTo( NPC, NPC->client->leader, followDist );
+				if ( !moveSuccess )
+				{
+					moveSuccess = NAV::GoTo( NPC, NPC->client->leader );
+					if ( !moveSuccess )
+					{
+						STEER::Stop( NPC );
+					}
+				}
+			}
+		}
+		else
+		{
+			STEER::Stop( NPC );
+		}
+	}
+	STEER::DeActivate( NPC, &ucmd );
+}
+
+static inline qboolean Game_NavUseLegacyBSFlee( void )
+{
+	return qfalse;
+}
+
+static inline qboolean Game_NavLegacyBSFlee( void )
+{
+	return qfalse;
+}
+
+static inline void Game_NavClearPath( gentity_t *self )
+{
+	NAV::ClearPath( self );
+}
+
+static inline void Game_NavWander( void )
+{
+	STEER::Activate( NPC );
+	bool HasPath = NAV::HasPath( NPC );
+	if ( HasPath )
+	{
+		HasPath = NAV::UpdatePath( NPC );
+		if ( HasPath )
+		{
+			STEER::Path( NPC );
+			STEER::AvoidCollisions( NPC );
+			if ( ( NPCInfo->aiFlags & NPCAI_BLOCKED ) && ( level.time - NPCInfo->blockedDebounceTime ) > 1000 )
+			{
+				HasPath = false;
+			}
+		}
+	}
+	if ( !HasPath )
+	{
+		if ( NPCInfo->investigateDebounceTime < level.time ||
+			( ( NPCInfo->aiFlags & NPCAI_BLOCKED ) && ( level.time - NPCInfo->blockedDebounceTime ) > 1000 ) )
+		{
+			NPCInfo->aiFlags &= ~NPCAI_OFF_PATH;
+			NPCInfo->aiFlags &= ~NPCAI_WALKING;
+			int NEXTSUBSTATE = Q_irand( 0, 10 );
+			if ( NEXTSUBSTATE < 9 )
+			{
+				if ( Q_irand( 0, 1 ) == 0 )
+				{
+					NPCInfo->aiFlags |= NPCAI_WALKING;
+				}
+				NPCInfo->investigateDebounceTime = level.time + Q_irand( 3000, 10000 );
+				NAV::FindPath( NPC, NAV::ChooseRandomNeighbor( NAV::GetNearestNode( NPC ) ) );
+			}
+			else
+			{
+				NPCInfo->investigateDebounceTime = level.time + Q_irand( 2000, 10000 );
+				NPC_SetAnim( NPC, SETANIM_BOTH, ( Q_irand( 0, 1 ) == 0 ) ? BOTH_GUARD_LOOKAROUND1 : BOTH_GUARD_IDLE1, SETANIM_FLAG_NORMAL, SETANIM_BLEND_DEFAULT );
+			}
+		}
+		else
+		{
+			if ( NPCInfo->aiFlags & NPCAI_OFF_PATH )
+			{
+				STEER::Wander( NPC );
+				STEER::AvoidCollisions( NPC );
+			}
+			else
+			{
+				STEER::Stop( NPC );
+			}
+		}
+	}
+	STEER::DeActivate( NPC, &ucmd );
+	NPC_UpdateAngles( qtrue, qtrue );
+}
+
+static inline void Game_NavFleeSteer( bool hasEscapePoint, bool &reachedEscapePoint, bool enemyRecentlySeen, float enemyTooCloseDist, bool inSurrender )
+{
+	bool moveSuccess = false;
+	STEER::Activate( NPC );
+	{
+		if ( hasEscapePoint && STEER::Reached( NPC, NPCInfo->goalEntity, NPCInfo->goalRadius, false ) )
+		{
+			if ( Q3_TaskIDPending( NPC, TID_MOVE_NAV ) )
+			{
+				Q3_TaskIDComplete( NPC, TID_MOVE_NAV );
+			}
+			reachedEscapePoint = true;
+		}
+		if ( enemyRecentlySeen && Distance( NPC->enemy->currentOrigin, NPC->currentOrigin ) < enemyTooCloseDist )
+		{
+			STEER::Evade( NPC, NPC->enemy );
+			STEER::AvoidCollisions( NPC );
+		}
+		else if ( reachedEscapePoint || inSurrender )
+		{
+			STEER::Stop( NPC );
+		}
+		else
+		{
+			if ( hasEscapePoint )
+			{
+				moveSuccess = STEER::GoTo( NPC, NPCInfo->goalEntity, true );
+				if ( !moveSuccess )
+				{
+					moveSuccess = NAV::GoTo( NPC, NPCInfo->goalEntity, 0.3f );
+				}
+			}
+			if ( !moveSuccess && enemyRecentlySeen )
+			{
+				NAV::TNodeHandle Nbr = NAV::ChooseFarthestNeighbor( NPC, NPC->enemy->currentOrigin, 0.25f );
+				if ( Nbr > 0 )
+				{
+					moveSuccess = STEER::GoTo( NPC, NAV::GetNodePosition( Nbr ), true );
+					if ( !moveSuccess )
+					{
+						moveSuccess = NAV::GoTo( NPC, Nbr, 0.3f );
+					}
+				}
+			}
+			if ( !moveSuccess )
+			{
+				STEER::Stop( NPC );
+			}
+		}
+	}
+	STEER::DeActivate( NPC, &ucmd );
+}
+
+static inline void Game_BobaFireDecide( void ) { Boba_FireDecide(); }
+static inline void Game_TuskenTaunt( void ) { NPC_Tusken_Taunt(); }
+static inline qboolean Game_TuskenAttackAnimDamage( gentity_t *self ) { return G_TuskenAttackAnimDamage( self ); }
+static inline void Game_NpcEvasionSaber( void ) { NPC_EvasionSaber(); }
+static inline qboolean Game_NavDirSafe( gentity_t *self, vec3_t dir, float dist ) { return NAV_DirSafe( self, dir, dist ); }
+
 #endif // __G_GAME_HOOKS_H__

@@ -21,6 +21,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "game/b_local.h"
+#include "game/g_game_hooks.h"
 #include "cgame/cg_camera.h"
 
 // These define the working combat range for these suckers
@@ -663,7 +664,7 @@ void NPC_BSHowler_Default( void )
 				vec3_t moveDir;
 				AngleVectors( NPC->currentAngles, moveDir, NULL, NULL );
 				VectorScale( moveDir, -1, moveDir );
-				if ( !NAV_DirSafe( NPC, moveDir, 8 ) )
+				if ( !Game_NavDirSafe( NPC, moveDir, 8 ) )
 				{//enemy is backing me up against a wall or ledge!  Start to get really mad!
 					NPCInfo->stats.aggression += 2;
 				}

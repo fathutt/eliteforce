@@ -225,8 +225,12 @@ static inline qboolean Game_NavReachedGoal( gentity_t *self, gentity_t *goal, in
 	return NAV_HitNavGoal( self->currentOrigin, self->mins, self->maxs, goal->currentOrigin, radius, flying );
 }
 
-static inline void Game_SaboteurCloak( gentity_t *ent ) { (void)ent; }
-static inline void Game_HowlerClearTimers( gentity_t *ent ) { (void)ent; }
+extern void Saboteur_Cloak( gentity_t *ent );
+extern void Howler_ClearTimers( gentity_t *ent );
+extern qboolean NPC_JumpBackingUp( void );
+
+static inline void Game_SaboteurCloak( gentity_t *ent ) { Saboteur_Cloak( ent ); }
+static inline void Game_HowlerClearTimers( gentity_t *ent ) { Howler_ClearTimers( ent ); }
 static inline void Game_VehicleRegister( gentity_t *ent ) { (void)ent; }
 static inline void Game_SandCreatureClearTimers( gentity_t *ent ) { (void)ent; }
 
@@ -441,7 +445,7 @@ static inline void Game_PreloadHumanoidAnims( void )
 
 static inline qboolean Game_NpcJumpBackingUp( void )
 {
-	return qfalse;
+	return NPC_JumpBackingUp();
 }
 
 static inline bool Game_NpcPilotMasterUpdate( void )
@@ -481,6 +485,141 @@ static inline qboolean Game_NpcRunTrooperBehavior( gentity_t *self, int bState )
 static inline void Game_NpcRunCivilianBehavior( int bState )
 {
 	NPC_BehaviorSet_Default( bState );
+}
+
+// ARC-03c Wave 2 hooks (NAV-01 Outcast adapters in jo/game/g_navnew.cpp)
+extern void G_UcmdMoveForDir( gentity_t *self, usercmd_t *cmd, vec3_t dir );
+extern qboolean JO_NavMoveToGoal( qboolean tryStraight );
+extern void JO_NavFindCombatPointWaypoints( void );
+extern qboolean JO_NavInSameRegionPoint( gentity_t *self, const vec3_t point );
+extern qboolean JO_NavCanReachEnt( gentity_t *self, gentity_t *target );
+extern int JO_NavChooseRandomNeighbor( int wp );
+extern void JO_NavGetNodePosition( int wp, vec3_t out );
+extern int JO_NavEstimatePathCost( int wp1, int wp2 );
+extern void JO_NavFollowLeaderMove( void );
+extern void JO_NavWander( void );
+extern qboolean JO_NavBSFlee( void );
+
+// TODO(MIG-*/ARC-12): swap JO pistol enum semantics so shared NPC_combat.cpp
+// applies enemy-pistol timing/holster logic to JO's Imperial pistol (WP_BRYAR_PISTOL).
+static inline int Game_NpcCanonicalWeapon( int weapon )
+{
+	if ( weapon == WP_BRYAR_PISTOL )
+	{
+		return WP_BLASTER_PISTOL;
+	}
+	if ( weapon == WP_BLASTER_PISTOL )
+	{
+		return WP_BRYAR_PISTOL;
+	}
+	return weapon;
+}
+
+static inline void Game_NavJumpBackUpFlee( gentity_t *self, vec3_t jumpDest, usercmd_t *cmd )
+{
+	vec3_t fleeDir;
+	VectorSubtract( self->currentOrigin, jumpDest, fleeDir );
+	G_UcmdMoveForDir( self, cmd, fleeDir );
+}
+
+static inline qboolean Game_NavMoveToGoal( qboolean tryStraight )
+{
+	return JO_NavMoveToGoal( tryStraight );
+}
+
+static inline void Game_NavSpawnedCombatPoint( gentity_t *self )
+{
+	(void)self;
+}
+
+static inline void Game_NavFindCombatPointWaypoints( void )
+{
+	JO_NavFindCombatPointWaypoints();
+}
+
+static inline qboolean Game_NavInSameRegionPoint( gentity_t *self, const vec3_t point )
+{
+	return JO_NavInSameRegionPoint( self, point );
+}
+
+static inline qboolean Game_NavSafePathExists( const vec3_t start, const vec3_t stop, const vec3_t danger, float dangerDist )
+{
+	(void)start;
+	(void)stop;
+	(void)danger;
+	(void)dangerDist;
+	return qtrue;
+}
+
+static inline qboolean Game_NavCanReachEnt( gentity_t *self, gentity_t *target )
+{
+	return JO_NavCanReachEnt( self, target );
+}
+
+static inline int Game_NavNearestWaypoint( gentity_t *ent )
+{
+	return NAV_FindClosestWaypointForEnt( ent, WAYPOINT_NONE );
+}
+
+static inline int Game_NavEstimatePathCost( int wp1, int wp2 )
+{
+	return JO_NavEstimatePathCost( wp1, wp2 );
+}
+
+static inline int Game_NavChooseRandomNeighbor( int wp )
+{
+	return JO_NavChooseRandomNeighbor( wp );
+}
+
+static inline void Game_NavGetNodePosition( int wp, vec3_t out )
+{
+	JO_NavGetNodePosition( wp, out );
+}
+
+static inline void Game_NavFollowLeaderMove( void )
+{
+	JO_NavFollowLeaderMove();
+}
+
+static inline qboolean Game_NavUseLegacyBSFlee( void )
+{
+	return qtrue;
+}
+
+static inline qboolean Game_NavLegacyBSFlee( void )
+{
+	return JO_NavBSFlee();
+}
+
+static inline void Game_NavClearPath( gentity_t *self )
+{
+	(void)self;
+}
+
+static inline void Game_NavWander( void )
+{
+	JO_NavWander();
+}
+
+static inline void Game_NavFleeSteer( bool hasEscapePoint, bool &reachedEscapePoint, bool enemyRecentlySeen, float enemyTooCloseDist, bool inSurrender )
+{
+	(void)hasEscapePoint;
+	(void)reachedEscapePoint;
+	(void)enemyRecentlySeen;
+	(void)enemyTooCloseDist;
+	(void)inSurrender;
+}
+
+static inline void Game_BobaFireDecide( void ) {}
+static inline void Game_TuskenTaunt( void ) {}
+static inline qboolean Game_TuskenAttackAnimDamage( gentity_t *self ) { (void)self; return qfalse; }
+static inline void Game_NpcEvasionSaber( void ) {}
+static inline qboolean Game_NavDirSafe( gentity_t *self, vec3_t dir, float dist )
+{
+	(void)self;
+	(void)dir;
+	(void)dist;
+	return qtrue;
 }
 
 #endif // __G_GAME_HOOKS_H__

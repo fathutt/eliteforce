@@ -25,16 +25,12 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // for use with NPCs who's logic has been overriden from the original
 // AI code, and who's code resides in files with the AI_ prefix.
 
-#include "g_headers.h"
-
 #include "game/b_local.h"
-#include "g_nav.h"
-#include "g_navigator.h"
+#include "game/g_game_hooks.h"
 
 #define	MAX_RADIUS_ENTS		128
 #define	DEFAULT_RADIUS		45
 
-extern	CNavigator	navigator;
 extern cvar_t		*d_noGroupAI;
 qboolean AI_ValidateGroupMember( AIGroupInfo_t *group, gentity_t *member );
 
@@ -125,7 +121,7 @@ void AI_SortGroupByPathCostToEnemy( AIGroupInfo_t *group )
 
 	if ( group->enemy != NULL )
 	{//FIXME: just use enemy->waypoint?
-		group->enemyWP = NAV_FindClosestWaypointForEnt( group->enemy, WAYPOINT_NONE );
+		group->enemyWP = Game_NavNearestWaypoint( group->enemy );
 	}
 	else
 	{
@@ -141,10 +137,10 @@ void AI_SortGroupByPathCostToEnemy( AIGroupInfo_t *group )
 		}
 		else
 		{//FIXME: just use member->waypoint?
-			group->member[i].waypoint = NAV_FindClosestWaypointForEnt( group->enemy, WAYPOINT_NONE );
+			group->member[i].waypoint = Game_NavNearestWaypoint( &g_entities[group->member[i].number] );
 			if ( group->member[i].waypoint != WAYPOINT_NONE )
 			{
-				group->member[i].pathCostToEnemy = navigator.GetPathCost( group->member[i].waypoint, group->enemyWP );
+				group->member[i].pathCostToEnemy = Game_NavEstimatePathCost( group->member[i].waypoint, group->enemyWP );
 				//at least one of us has a path, so do sorting
 				sort = qtrue;
 			}
@@ -217,8 +213,8 @@ qboolean AI_FindSelfInPreviousGroup( gentity_t *self )
 
 void AI_InsertGroupMember( AIGroupInfo_t *group, gentity_t *member )
 {
-	//okay, you know what?  Check this damn group and make sure we're not already in here!
 	int i;
+	//okay, you know what?  Check this damn group and make sure we're not already in here!
 	for ( i = 0; i < group->numGroup; i++ )
 	{
 		if ( group->member[i].number == member->s.number )
@@ -357,6 +353,15 @@ qboolean AI_ValidateGroupMember( AIGroupInfo_t *group, gentity_t *member )
 	if( member->s.eFlags & EF_LOCKED_TO_WEAPON )
 		return qfalse;
 
+	if( member->s.eFlags & EF_HELD_BY_RANCOR )
+		return qfalse;
+
+	if( member->s.eFlags & EF_HELD_BY_SAND_CREATURE )
+		return qfalse;
+
+	if( member->s.eFlags & EF_HELD_BY_WAMPA )
+		return qfalse;
+
 	//Must be on the same team
 	if ( member->client->playerTeam != group->team )
 		return qfalse;
@@ -383,6 +388,7 @@ qboolean AI_ValidateGroupMember( AIGroupInfo_t *group, gentity_t *member )
 		member->client->NPC_class == CLASS_INTERROGATOR ||
 		member->client->NPC_class == CLASS_MINEMONSTER ||
 		member->client->NPC_class == CLASS_HOWLER ||
+		member->client->NPC_class == CLASS_RANCOR ||
 		member->client->NPC_class == CLASS_MARK1 ||
 		member->client->NPC_class == CLASS_MARK2 )
 	{//these kinds of enemies don't actually use this group AI
@@ -420,7 +426,6 @@ qboolean AI_ValidateGroupMember( AIGroupInfo_t *group, gentity_t *member )
 AI_GetGroup
 -------------------------
 */
-//#define MAX_WAITERS	128
 void AI_GetGroup( gentity_t *self )
 {
 	int	i;
@@ -591,6 +596,8 @@ extern void ST_MarkToCover( gentity_t *self );
 extern void ST_StartFlee( gentity_t *self, gentity_t *enemy, vec3_t dangerPoint, int dangerLevel, int minTime, int maxTime );
 void AI_GroupMemberKilled( gentity_t *self )
 {
+	// Owner decision 2026-12-02 (#1): keep Outcast's live squad panic and aim
+	// degradation when a group officer/commander is killed.
 	AIGroupInfo_t *group = self->NPC->group;
 	gentity_t	*member;
 	qboolean	noflee = qfalse;
@@ -641,11 +648,11 @@ void AI_GroupMemberKilled( gentity_t *self )
 			}
 			if ( member->NPC->rank < RANK_ENSIGN )
 			{//grunt
-				if ( group->enemy && DistanceSquared( member->currentOrigin, group->enemy->currentOrigin ) < 65536/*256*256*/ )
+				if ( group->enemy && DistanceSquared( member->currentOrigin, group->enemy->currentOrigin ) < 65536 )//256*256
 				{//those close to enemy run away!
 					ST_StartFlee( member, group->enemy, member->currentOrigin, AEL_DANGER_GREAT, 3000, 5000 );
 				}
-				else if ( DistanceSquared( member->currentOrigin, self->currentOrigin ) < 65536/*256*256*/ )
+				else if ( DistanceSquared( member->currentOrigin, self->currentOrigin ) < 65536 )
 				{//those close to me run away!
 					ST_StartFlee( member, group->enemy, member->currentOrigin, AEL_DANGER_GREAT, 3000, 5000 );
 				}
@@ -868,6 +875,7 @@ qboolean AI_RefreshGroup( AIGroupInfo_t *group )
 		case WP_SABER:
 			group->morale -= 5;
 			break;
+		case WP_BRYAR_PISTOL:
 		case WP_BLASTER_PISTOL:
 			group->morale += 3;
 			break;
@@ -882,6 +890,9 @@ qboolean AI_RefreshGroup( AIGroupInfo_t *group )
 			break;
 		case WP_ROCKET_LAUNCHER:
 			group->morale -= 10;
+			break;
+		case WP_CONCUSSION:
+			group->morale -= 12;
 			break;
 		case WP_THERMAL:
 			group->morale -= 5;
@@ -924,7 +935,7 @@ qboolean AI_RefreshGroup( AIGroupInfo_t *group )
 	//mark this group as not having been run this frame
 	group->processed = qfalse;
 
-	return (qboolean)(group->numGroup > 0);
+	return (qboolean)(group->numGroup>0);
 }
 
 void AI_UpdateGroups( void )
@@ -983,38 +994,6 @@ void AI_GetGroup( AIGroupInfo_t &group, gentity_t *ent, int radius )
 	AI_GetGroup( group, ent->currentOrigin, ent->currentAngles, DEFAULT_RADIUS, radius, ent->client->playerTeam, ent, ent->enemy );
 }
 */
-/*
--------------------------
-AI_CheckEnemyCollision
--------------------------
-*/
-
-qboolean AI_CheckEnemyCollision( gentity_t *ent, qboolean takeEnemy )
-{
-	if ( ent == NULL )
-		return qfalse;
-
-	if ( ent->svFlags & SVF_LOCKEDENEMY )
-		return qfalse;
-
-	navInfo_t	info;
-
-	NAV_GetLastMove( info );
-
-	//See if we've hit something
-	if ( ( info.blocker ) && ( info.blocker != ent->enemy ) )
-	{
-		if ( ( info.blocker->client ) && ( info.blocker->client->playerTeam == ent->client->enemyTeam ) )
-		{
-			if ( takeEnemy )
-				G_SetEnemy( ent, info.blocker );
-
-			return qtrue;
-		}
-	}
-
-	return qfalse;
-}
 
 /*
 -------------------------

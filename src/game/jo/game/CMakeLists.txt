@@ -45,16 +45,7 @@ endif(WIN32)
 
 set(JOGameGameFiles
 	"${JODir}/game/AI_GalakMech.cpp"
-	"${JODir}/game/AI_Grenadier.cpp"
-	"${JODir}/game/AI_Howler.cpp"
 	"${JODir}/game/AI_Jedi.cpp"
-	"${JODir}/game/AI_Seeker.cpp"
-	"${JODir}/game/AI_Sniper.cpp"
-	"${JODir}/game/AI_Stormtrooper.cpp"
-	"${JODir}/game/AI_Utils.cpp"
-	"${JODir}/game/NPC_behavior.cpp"
-	"${JODir}/game/NPC_combat.cpp"
-	"${JODir}/game/NPC_move.cpp"
 	"${JODir}/game/Q3_Interface.cpp"
 	"${JODir}/game/Q3_Registers.cpp"
 	"${JODir}/game/bg_pangles.cpp"

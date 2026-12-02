@@ -19,22 +19,19 @@ You should have received a copy of the GNU General Public License
 along with this program; if not, see <http://www.gnu.org/licenses/>.
 ===========================================================================
 */
-#include "g_headers.h"
 
 #include "game/b_local.h"
-#include "g_nav.h"
 #include "game/anims.h"
-#include "g_navigator.h"
+#include "game/g_functions.h"
+#include "game/g_game_hooks.h"
 
 extern void CG_DrawAlert( vec3_t origin, float rating );
 extern void G_AddVoiceEvent( gentity_t *self, int event, int speakDebounceTime );
-extern void G_SoundOnEnt( gentity_t *ent, soundChannel_t channel, const char *soundPath );
 extern void NPC_TempLookTarget( gentity_t *self, int lookEntNum, int minLookTime, int maxLookTime );
 extern qboolean G_ExpandPointToBBox( vec3_t point, const vec3_t mins, const vec3_t maxs, int ignore, int clipmask );
 extern void NPC_AimAdjust( int change );
 extern qboolean FlyingCreature( gentity_t *ent );
 
-extern	CNavigator	navigator;
 
 #define	MAX_VIEW_DIST		1024
 #define MAX_VIEW_SPEED		250
@@ -55,7 +52,7 @@ qboolean NPC_CheckPlayerTeamStealth( void );
 static qboolean enemyLOS;
 static qboolean enemyCS;
 static qboolean faceEnemy;
-static qboolean AImove;
+static qboolean doMove;
 static qboolean shoot;
 static float	enemyDist;
 
@@ -108,7 +105,7 @@ NPC_ST_Pain
 -------------------------
 */
 
-void NPC_Grenadier_Pain( gentity_t *self, gentity_t *inflictor, gentity_t *other, const vec3_t point, int damage, int mod )
+void NPC_Grenadier_Pain( gentity_t *self, gentity_t *inflictor, gentity_t *other, vec3_t point, int damage, int mod )
 {
 	self->NPC->localState = LSTATE_UNDERFIRE;
 
@@ -149,25 +146,25 @@ ST_Move
 
 static qboolean Grenadier_Move( void )
 {
-	NPCInfo->combatMove = qtrue;//always move straight toward our goal
+	NPCInfo->combatMove = qtrue;//always doMove straight toward our goal
 
 	qboolean	moved = NPC_MoveToGoal( qtrue );
-	navInfo_t	info;
+//	navInfo_t	info;
 
-	//Get the move info
-	NAV_GetLastMove( info );
+	//Get the doMove info
+//	NAV_GetLastMove( info );
 
 	//FIXME: if we bump into another one of our guys and can't get around him, just stop!
 	//If we hit our target, then stop and fire!
-	if ( info.flags & NIF_COLLISION )
-	{
-		if ( info.blocker == NPC->enemy )
-		{
-			Grenadier_HoldPosition();
-		}
-	}
+//	if ( info.flags & NIF_COLLISION )
+//	{
+//		if ( info.blocker == NPC->enemy )
+//		{
+//			Grenadier_HoldPosition();
+//		}
+//	}
 
-	//If our move failed, then reset
+	//If our doMove failed, then reset
 	if ( moved == qfalse )
 	{//couldn't get to enemy
 		if ( (NPCInfo->scriptFlags&SCF_CHASE_ENEMIES) && NPC->client->ps.weapon == WP_THERMAL && NPCInfo->goalEntity && NPCInfo->goalEntity == NPC->enemy )
@@ -233,9 +230,9 @@ void NPC_BSGrenadier_Patrol( void )
 			else
 			{//check for other alert events
 				//There is an event to look at
-				if ( alertEvent >= 0 && level.alertEvents[alertEvent].ID != NPCInfo->lastAlertID )
+				if ( alertEvent >= 0 )//&& level.alertEvents[alertEvent].ID != NPCInfo->lastAlertID )
 				{
-					NPCInfo->lastAlertID = level.alertEvents[alertEvent].ID;
+					//NPCInfo->lastAlertID = level.alertEvents[alertEvent].ID;
 					if ( level.alertEvents[alertEvent].level == AEL_DISCOVERED )
 					{
 						if ( level.alertEvents[alertEvent].owner &&
@@ -329,7 +326,7 @@ static void Grenadier_CheckMoveState( void )
 	{
 		if ( NPCInfo->goalEntity == NPC->enemy )
 		{
-			AImove = qfalse;
+			doMove = qfalse;
 			return;
 		}
 	}
@@ -350,7 +347,7 @@ static void Grenadier_CheckMoveState( void )
 	{
 		if ( !NPCInfo->goalEntity )
 		{
-			AImove = qfalse;
+			doMove = qfalse;
 			return;
 		}
 		//Should keep moving toward player when we're out of range... right?
@@ -361,7 +358,7 @@ static void Grenadier_CheckMoveState( void )
 	if ( ( NPCInfo->goalEntity != NPC->enemy ) && ( NPCInfo->goalEntity != NULL ) )
 	{
 		//Did we make it?
-		if ( NAV_HitNavGoal( NPC->currentOrigin, NPC->mins, NPC->maxs, NPCInfo->goalEntity->currentOrigin, 16, FlyingCreature( NPC ) ) ||
+		if ( Game_NavReachedGoal( NPC, NPCInfo->goalEntity, 16, FlyingCreature( NPC ) ) ||
 			( NPCInfo->squadState == SQUAD_SCOUT && enemyLOS && enemyDist <= 10000 ) )
 		{
 			//int	newSquadState = SQUAD_STAND_AND_SHOOT;
@@ -404,6 +401,7 @@ static void Grenadier_CheckMoveState( void )
 		if ( NPCInfo->scriptFlags & SCF_CHASE_ENEMIES )
 		{
 			NPCInfo->goalEntity = NPC->enemy;
+			NPCInfo->goalRadius = (NPC->maxs[0]*1.5f);
 		}
 	}
 }
@@ -489,7 +487,6 @@ void NPC_BSGrenadier_Attack( void )
 	//If we don't have an enemy, just idle
 	if ( NPC_CheckEnemyExt() == qfalse )//!NPC->enemy )//
 	{
-		NPC->enemy = NULL;
 		NPC_BSGrenadier_Patrol();//FIXME: or patrol?
 		return;
 	}
@@ -507,18 +504,18 @@ void NPC_BSGrenadier_Attack( void )
 	}
 
 	enemyLOS = enemyCS = qfalse;
-	AImove = qtrue;
+	doMove = qtrue;
 	faceEnemy = qfalse;
 	shoot = qfalse;
 	enemyDist = DistanceSquared( NPC->enemy->currentOrigin, NPC->currentOrigin );
 
 	//See if we should switch to melee attack
-	if ( enemyDist < 16384 && (!NPC->enemy->client||NPC->enemy->client->ps.weapon != WP_SABER||!NPC->enemy->client->ps.SaberActive()) )//128
+	if ( enemyDist < 16384 && (!NPC->enemy->client||NPC->enemy->client->ps.weapon != WP_SABER||(!NPC->enemy->client->ps.SaberActive())) )//128
 	{//enemy is close and not using saber
 		if ( NPC->client->ps.weapon == WP_THERMAL )
 		{//grenadier
 			trace_t	trace;
-			gi.trace ( &trace, NPC->currentOrigin, NPC->enemy->mins, NPC->enemy->maxs, NPC->enemy->currentOrigin, NPC->s.number, NPC->enemy->clipmask, G2_NOCOLLIDE, 0 );
+			gi.trace ( &trace, NPC->currentOrigin, NPC->enemy->mins, NPC->enemy->maxs, NPC->enemy->currentOrigin, NPC->s.number, NPC->enemy->clipmask, (EG2_Collision)0, 0 );
 			if ( !trace.allsolid && !trace.startsolid && (trace.fraction == 1.0 || trace.entityNum == NPC->enemy->s.number ) )
 			{//I can get right to him
 				//reset fire-timing variables
@@ -598,11 +595,11 @@ void NPC_BSGrenadier_Attack( void )
 		shoot = qtrue;
 		if ( NPC->client->ps.weapon == WP_THERMAL )
 		{//don't chase and throw
-			AImove = qfalse;
+			doMove = qfalse;
 		}
 		else if ( NPC->client->ps.weapon == WP_MELEE && enemyDist < (NPC->maxs[0]+NPC->enemy->maxs[0]+16)*(NPC->maxs[0]+NPC->enemy->maxs[0]+16) )
 		{//close enough
-			AImove = qfalse;
+			doMove = qfalse;
 		}
 	}//this should make him chase enemy when out of range...?
 
@@ -612,19 +609,19 @@ void NPC_BSGrenadier_Attack( void )
 	//See if we should override shooting decision with any special considerations
 	Grenadier_CheckFireState();
 
-	if ( AImove )
-	{//move toward goal
+	if ( doMove )
+	{//doMove toward goal
 		if ( NPCInfo->goalEntity )//&& ( NPCInfo->goalEntity != NPC->enemy || enemyDist > 10000 ) )//100 squared
 		{
-			AImove = Grenadier_Move();
+			doMove = Grenadier_Move();
 		}
 		else
 		{
-			AImove = qfalse;
+			doMove = qfalse;
 		}
 	}
 
-	if ( !AImove )
+	if ( !doMove )
 	{
 		if ( !TIMER_Done( NPC, "duck" ) )
 		{
@@ -639,7 +636,7 @@ void NPC_BSGrenadier_Attack( void )
 
 	if ( !faceEnemy )
 	{//we want to face in the dir we're running
-		if ( AImove )
+		if ( doMove )
 		{//don't run away and shoot
 			NPCInfo->desiredYaw = NPCInfo->lastPathAngles[YAW];
 			NPCInfo->desiredPitch = 0;
