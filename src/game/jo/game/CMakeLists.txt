@@ -49,7 +49,6 @@ set(JOGameGameFiles
 	"${JODir}/game/Q3_Registers.cpp"
 	"${JODir}/game/bg_pmove.cpp"
 	"${JODir}/game/g_ICARUS.cpp"
-	"${JODir}/game/g_active.cpp"
 	"${JODir}/game/g_client_jo.cpp"
 	"${JODir}/game/g_cmds_jo.cpp"
 	"${JODir}/game/g_emplaced.cpp"

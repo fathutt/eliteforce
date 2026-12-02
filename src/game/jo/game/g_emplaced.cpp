@@ -17,6 +17,7 @@ published by the Free Software Foundation.
 
 #include "g_headers.h"
 #include "game/g_local.h"
+#include "cgame/cg_local.h"
 #include "game/g_functions.h"
 #include "game/anims.h"
 #include "game/b_local.h"
@@ -384,4 +385,148 @@ void SP_emplaced_gun( gentity_t *ent )
 	ent->e_UseFunc = useF_emplaced_gun_use;
 
 	gi.linkentity (ent);
+}
+
+void G_UpdateEmplacedWeaponData( gentity_t *ent )
+{
+	if ( ent && ent->owner && ent->health > 0 )
+	{
+		gentity_t *chair = ent->owner;
+		//take the emplaced gun's waypoint as your own
+		ent->waypoint = chair->waypoint;
+
+		//update the actual origin of the sitter
+		mdxaBone_t	boltMatrix;
+		vec3_t	chairAng = {0, ent->client->ps.viewangles[YAW], 0};
+
+		// Getting the seat bolt here
+		gi.G2API_GetBoltMatrix( chair->ghoul2, chair->playerModel, chair->headBolt,
+				&boltMatrix, chairAng, chair->currentOrigin, (cg.time?cg.time:level.time),
+				NULL, chair->s.modelScale );
+		// Storing ent position, bolt position, and bolt axis
+		gi.G2API_GiveMeVectorFromMatrix( boltMatrix, ORIGIN, ent->client->ps.origin );
+		gi.linkentity( ent );
+	}
+}
+
+void ExitEmplacedWeapon( gentity_t *ent )
+{
+	// requesting to unlock from the weapon
+	int oldWeapon;
+
+	// Remove this gun from our inventory
+	ent->client->ps.stats[STAT_WEAPONS] &= ~( 1 << ent->client->ps.weapon );
+
+	// when we lock or unlock from the the gun, we just swap weapons with it
+	oldWeapon = ent->client->ps.weapon;
+	ent->client->ps.weapon = ent->owner->s.weapon;
+	ent->owner->s.weapon = oldWeapon;
+
+extern void ChangeWeapon( gentity_t *ent, int newWeapon );
+	if ( ent->NPC )
+	{
+		ChangeWeapon( ent, ent->client->ps.weapon );
+	}
+	else
+	{
+extern void CG_ChangeWeapon( int num );
+extern void G_CreateG2AttachedWeaponModel( gentity_t *ent, const char *psWeaponModel, int boltNum, int weaponNum );
+		CG_ChangeWeapon( ent->client->ps.weapon );
+		if (weaponData[ent->client->ps.weapon].weaponMdl[0])
+		{
+			//might be NONE, so check if it has a model
+			G_CreateG2AttachedWeaponModel( ent, weaponData[ent->client->ps.weapon].weaponMdl, ent->handRBolt, 0 );
+
+			if ( ent->client->ps.weapon == WP_SABER && cg_saberAutoThird.value )
+			{
+				gi.cvar_set( "cg_thirdperson", "1" );
+			}
+			else if ( ent->client->ps.weapon != WP_SABER && cg_gunAutoFirst.value )
+			{
+				gi.cvar_set( "cg_thirdperson", "0" );
+			}
+		}
+	}
+
+	if ( ent->client->ps.weapon == WP_SABER )
+	{
+		 ent->client->ps.SaberSetActive( ent->owner->alt_fire );
+	}
+
+	// We'll leave the gun pointed in the direction it was last facing, though we'll cut out the pitch
+	if ( ent->client )
+	{
+		VectorCopy( ent->client->ps.viewangles, ent->owner->s.angles );
+		ent->owner->s.angles[PITCH] = 0;
+		G_SetAngles( ent->owner, ent->owner->s.angles );
+		VectorCopy( ent->owner->s.angles, ent->owner->pos1 );
+
+		if ( ent->health > 0 && ent->owner->nextTrain )
+		{//he's still alive, and we have a placeholder, so put him back
+			// reset the players position
+			VectorCopy( ent->owner->nextTrain->currentOrigin, ent->client->ps.origin );
+			//reset ent's size to normal
+			VectorCopy( ent->owner->nextTrain->mins, ent->mins );
+			VectorCopy( ent->owner->nextTrain->maxs, ent->maxs );
+			//free the placeholder
+			G_FreeEntity( ent->owner->nextTrain );
+			//re-link the ent
+			gi.linkentity( ent );
+		}
+		else if ( ent->health <= 0 )
+		{
+			// dead, so give 'em a push out of the chair
+			vec3_t dir;
+			AngleVectors( ent->owner->s.angles, NULL, dir, NULL );
+
+			if ( Q_irand( 0, 1 ) )
+			{
+				VectorScale( dir, -1, dir );
+			}
+
+			VectorMA( ent->client->ps.velocity, 75, dir, ent->client->ps.velocity );
+		}
+	}
+
+	ent->s.eFlags &= ~EF_LOCKED_TO_WEAPON;
+	ent->client->ps.eFlags &= ~EF_LOCKED_TO_WEAPON;
+
+	ent->owner->noDamageTeam = TEAM_FREE;
+	ent->owner->svFlags &= ~SVF_NONNPC_ENEMY;
+	ent->owner->delay = level.time;
+	ent->owner->activator = NULL;
+
+	if ( !ent->NPC )
+	{
+		// by keeping the owner, a dead npc can be pushed out of the chair without colliding with it
+		ent->owner = NULL;
+	}
+}
+
+void RunEmplacedWeapon( gentity_t *ent, usercmd_t **ucmd )
+{
+	if (( (*ucmd)->buttons & BUTTON_USE || (*ucmd)->forwardmove < 0 || (*ucmd)->upmove > 0 ) && ent->owner && ent->owner->delay + 500 < level.time )
+	{
+		ent->owner->s.loopSound = 0;
+
+		ExitEmplacedWeapon( ent );
+		(*ucmd)->buttons &= ~BUTTON_USE;
+
+		G_Sound( ent, G_SoundIndex( "sound/weapons/emplaced/emplaced_dismount.mp3" ));
+	}
+	else
+	{
+		// don't allow movement, weapon switching, and most kinds of button presses
+		(*ucmd)->forwardmove = 0;
+		(*ucmd)->rightmove = 0;
+		(*ucmd)->upmove = 0;
+		(*ucmd)->buttons &= (BUTTON_ATTACK|BUTTON_ALT_ATTACK);
+
+		(*ucmd)->weapon = ent->client->ps.weapon; //WP_EMPLACED_GUN;
+
+		if ( ent->health <= 0 )
+		{
+			ExitEmplacedWeapon( ent );
+		}
+	}
 }

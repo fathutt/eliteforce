@@ -64,7 +64,6 @@ set(JAGameGameFiles
 	"${JADir}/game/AI_SandCreature.cpp"
 	"${JADir}/game/AI_Tusken.cpp"
 	"${JADir}/game/AI_Wampa.cpp"
-	"${JADir}/game/g_active.cpp"
 	"${JADir}/game/g_client_ja.cpp"
 	"${JADir}/game/g_cmds_ja.cpp"
 	"${JADir}/game/g_emplaced.cpp"

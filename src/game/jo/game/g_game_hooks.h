@@ -693,12 +693,18 @@ static inline qboolean Game_CombatBobaStopKnockdown( gentity_t *self, gentity_t 
 static inline void Game_CombatBobaDustFallNear( const vec3_t origin, int dustcount ) { (void)origin; (void)dustcount; }
 // TODO(ARC-03f): retire once bg_pmove.cpp unifies.
 static inline void Game_StartRoll( gentity_t *ent, int anim ) { (void)ent; (void)anim; }
-// TODO(ARC-03d Wave 3): retire once g_active.cpp unifies.
-static inline void Game_GetMassAndVelocityForEnt( gentity_t *ent, float *mass, vec3_t velocity )
+
+// ARC-03d Wave 3 hooks (g_active)
+extern void PM_CmdForRoll( int anim, usercmd_t *pCmd );
+static inline qboolean Game_NavUsesNewNavSystem( void ) { return qfalse; }
+static inline void Game_RunCinematicSkipScript( const char *scriptName )
 {
-	(void)ent;
-	if ( mass ) { *mass = 100.0f; }
-	if ( velocity ) { VectorClear( velocity ); }
+	ICARUS_RunScript( &g_entities[0], va( "%s/%s", Q3_SCRIPT_DIR, scriptName ) );
+}
+// TODO(ARC-03f): retire once bg_pmove.cpp unifies.
+static inline void Game_CmdForRoll( playerState_t *ps, usercmd_t *pCmd )
+{
+	PM_CmdForRoll( ps->legsAnim, pCmd );
 }
 
 #endif // __G_GAME_HOOKS_H__

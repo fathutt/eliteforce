@@ -23,12 +23,12 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "game/g_local.h"
 #include "game/g_functions.h"
+#include "game/g_game_hooks.h"
 #include "cgame/cg_local.h"
-#include "Q3_Interface.h"
+#include "game/Q3_Interface.h"
 #include "game/wp_saber.h"
 #include "game/g_vehicles.h"
 #include "game/b_local.h"
-#include "g_navigator.h"
 
 #ifdef _DEBUG
 	#include <float.h>
@@ -37,19 +37,13 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #define	SLOWDOWN_DIST	128.0f
 #define	MIN_NPC_SPEED	16.0f
 
-extern void VehicleExplosionDelay( gentity_t *self );
 extern qboolean Q3_TaskIDPending( gentity_t *ent, taskID_t taskType );
-extern void G_MaintainFormations(gentity_t *self);
-extern void BG_CalculateOffsetAngles( gentity_t *ent, usercmd_t *ucmd );//in bg_pangles.cpp
 extern void TryUse( gentity_t *ent );
 extern void ChangeWeapon( gentity_t *ent, int newWeapon );
 extern void ScoreBoardReset(void);
-extern void WP_SaberReflectCheck( gentity_t *self, usercmd_t *ucmd  );
 extern void WP_SaberUpdate( gentity_t *self, usercmd_t *ucmd );
 extern void WP_SaberStartMissileBlockCheck( gentity_t *self, usercmd_t *ucmd  );
 extern void WP_ForcePowersUpdate( gentity_t *self, usercmd_t *ucmd );
-extern gentity_t *SeekerAcquiresTarget ( gentity_t *ent, vec3_t pos );
-extern void FireSeeker( gentity_t *owner, gentity_t *target, vec3_t origin, vec3_t dir );
 extern qboolean InFront( vec3_t spot, vec3_t from, vec3_t fromAngles, float threshHold = 0.0f );
 extern float DotToSpot( vec3_t spot, vec3_t from, vec3_t fromAngles );
 extern void NPC_SetLookTarget( gentity_t *self, int entNum, int clearTime );
@@ -62,7 +56,6 @@ extern qboolean PM_AdjustAnglesForSpinningFlip( gentity_t *ent, usercmd_t *ucmd,
 extern qboolean PM_AdjustAnglesForBackAttack( gentity_t *ent, usercmd_t *ucmd );
 extern qboolean PM_AdjustAnglesForSaberLock( gentity_t *ent, usercmd_t *ucmd );
 extern qboolean PM_AdjustAnglesForKnockdown( gentity_t *ent, usercmd_t *ucmd, qboolean angleClampOnly );
-extern qboolean PM_AdjustAnglesForDualJumpAttack( gentity_t *ent, usercmd_t *ucmd );
 extern qboolean PM_AdjustAnglesForLongJump( gentity_t *ent, usercmd_t *ucmd );
 extern qboolean PM_AdjustAnglesForGrapple( gentity_t *ent, usercmd_t *ucmd );
 extern qboolean PM_AdjustAngleForWallJump( gentity_t *ent, usercmd_t *ucmd, qboolean doMove );
@@ -80,7 +73,6 @@ extern int PM_AnimLength( int index, animNumber_t anim );
 extern qboolean PM_InKnockDown( playerState_t *ps );
 extern qboolean PM_InGetUp( playerState_t *ps );
 extern qboolean PM_InRoll( playerState_t *ps );
-extern void PM_CmdForRoll( playerState_t *ps, usercmd_t *pCmd );
 extern qboolean PM_InAttackRoll( int anim );
 extern qboolean PM_CrouchAnim( int anim );
 extern qboolean PM_FlippingAnim( int anim );
@@ -1233,7 +1225,7 @@ void DoImpact( gentity_t *self, gentity_t *other, qboolean damageSelf, trace_t *
 		{
 			//Now damage me
 			//FIXME: more lenient falling damage, especially for when driving a vehicle
-			if ( pSelfVeh && self->client->ps.forceJumpZStart )
+			if ( self->client && self->client->ps.forceJumpZStart )
 			{//we were force-jumping
 				if ( self->currentOrigin[2] >= self->client->ps.forceJumpZStart )
 				{//we landed at same height or higher than we landed
@@ -1248,7 +1240,7 @@ void DoImpact( gentity_t *self, gentity_t *other, qboolean damageSelf, trace_t *
 			if( ( magnitude >= 100 + self->health
 					&& self->s.number >= MAX_CLIENTS
 					&& self->s.weapon != WP_SABER )
-				|| self->client->NPC_class == CLASS_VEHICLE
+				|| pSelfVeh
 				|| ( magnitude >= 700 ) )//health here is used to simulate structural integrity
 			{
 				if ( (self->s.weapon == WP_SABER || self->s.number<MAX_CLIENTS || (self->client&&(self->client->NPC_class==CLASS_BOBAFETT||self->client->NPC_class==CLASS_ROCKETTROOPER))) && self->client && self->client->ps.groundEntityNum < ENTITYNUM_NONE && magnitude < 1000 )
@@ -1662,8 +1654,8 @@ void G_MatchPlayerWeapon( gentity_t *ent )
 					ent->client->ps.saber[saberNum].type = g_entities[0].client->ps.saber[saberNum].type;
 					for ( int bladeNum = 0; bladeNum < ent->client->ps.saber[saberNum].numBlades; bladeNum++ )
 					{
-						ent->client->ps.saber[saberNum].blade[0].active = g_entities[0].client->ps.saber[saberNum].blade[bladeNum].active;
-						ent->client->ps.saber[saberNum].blade[0].length = g_entities[0].client->ps.saber[saberNum].blade[bladeNum].length;
+						ent->client->ps.saber[saberNum].blade[bladeNum].active = g_entities[0].client->ps.saber[saberNum].blade[bladeNum].active;
+						ent->client->ps.saber[saberNum].blade[bladeNum].length = g_entities[0].client->ps.saber[saberNum].blade[bladeNum].length;
 					}
 				}
 				ent->client->ps.saberAnimLevel = g_entities[0].client->ps.saberAnimLevel;
@@ -2931,7 +2923,7 @@ qboolean G_CheckClampUcmd( gentity_t *ent, usercmd_t *ucmd )
 		ucmd->forwardmove = ucmd->rightmove = ucmd->upmove = 0;
 		if ( ent->client->ps.legsAnim == BOTH_LK_DL_ST_T_SB_1_L )
 		{
-            PM_CmdForRoll( &ent->client->ps, ucmd );
+			Game_CmdForRoll( &ent->client->ps, ucmd );
 			if ( ent->NPC )
 			{//invalid now
 				VectorClear( ent->client->ps.moveDir );
@@ -3193,7 +3185,7 @@ qboolean G_CheckClampUcmd( gentity_t *ent, usercmd_t *ucmd )
 				NPC_SetAnim( ent, SETANIM_BOTH, BOTH_PLAYER_PA_3_FLY, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
 				ent->client->ps.weaponTime = ent->client->ps.legsAnimTimer;
 				/*
-				if ( ent->s.number < MAX_CLIENTS )
+				if ( ent->s.number < MAX_CLIENTS && Game_KnockdownAllowRollGetup() )
 				{//player holds extra long so you have more time to decide to do the quick getup
 					ent->client->ps.legsAnimTimer += PLAYER_KNOCKDOWN_HOLD_EXTRA_TIME;
 					ent->client->ps.torsoAnimTimer += PLAYER_KNOCKDOWN_HOLD_EXTRA_TIME;
@@ -3214,7 +3206,7 @@ qboolean G_CheckClampUcmd( gentity_t *ent, usercmd_t *ucmd )
 				ent->client->ps.legsAnimTimer = ent->client->ps.torsoAnimTimer = 0;
 				NPC_SetAnim( ent, SETANIM_BOTH, BOTH_KNOCKDOWN2, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
 				ent->client->ps.weaponTime = ent->client->ps.legsAnimTimer;
-				if ( ent->s.number < MAX_CLIENTS )
+				if ( ent->s.number < MAX_CLIENTS && Game_KnockdownAllowRollGetup() )
 				{//player holds extra long so you have more time to decide to do the quick getup
 					ent->client->ps.legsAnimTimer += PLAYER_KNOCKDOWN_HOLD_EXTRA_TIME;
 					ent->client->ps.torsoAnimTimer += PLAYER_KNOCKDOWN_HOLD_EXTRA_TIME;
@@ -4075,7 +4067,7 @@ qboolean G_CheckClampUcmd( gentity_t *ent, usercmd_t *ucmd )
 		if ( ent->s.number >= MAX_CLIENTS || !player_locked )
 		{
 			//FIXME: NPCs should try to face us during this roll, so they roll around us...?
-			PM_CmdForRoll( &ent->client->ps, ucmd );
+			Game_CmdForRoll( &ent->client->ps, ucmd );
 			if ( ent->s.number >= MAX_CLIENTS )
 			{//make sure it doesn't roll me off a ledge
 				if ( !G_CheckRollSafety( ent, ent->client->ps.legsAnim, 24 ) )
@@ -4375,7 +4367,7 @@ void G_StartCinematicSkip( void )
 
 	if (cinematicSkipScript[0])
 	{
-		Df3Game()->RunScript( &g_entities[0], cinematicSkipScript );
+		Game_RunCinematicSkipScript( cinematicSkipScript );
 
 		cinematicSkipScript[0] = 0;
 		gi.cvar_set("skippingCinematic", "1");
@@ -4421,6 +4413,7 @@ void G_CheckClientIdle( gentity_t *ent, usercmd_t *ucmd )
 			case BOTH_STAND2IDLE1:
 			case BOTH_STAND2IDLE2:
 			case BOTH_STAND3IDLE1:
+			case BOTH_STAND4IDLE1:
 			case BOTH_STAND5IDLE1:
 				ent->client->ps.legsAnimTimer = 0;
 				break;
@@ -4431,6 +4424,7 @@ void G_CheckClientIdle( gentity_t *ent, usercmd_t *ucmd )
 			case BOTH_STAND2IDLE1:
 			case BOTH_STAND2IDLE2:
 			case BOTH_STAND3IDLE1:
+			case BOTH_STAND4IDLE1:
 			case BOTH_STAND5IDLE1:
 				ent->client->ps.torsoAnimTimer = 0;
 				break;
@@ -4455,6 +4449,9 @@ void G_CheckClientIdle( gentity_t *ent, usercmd_t *ucmd )
 			break;
 		case BOTH_STAND3:
 			idleAnim = BOTH_STAND3IDLE1;
+			break;
+		case BOTH_STAND4:
+			idleAnim = BOTH_STAND4IDLE1;
 			break;
 		case BOTH_STAND5:
 			idleAnim = BOTH_STAND5IDLE1;
@@ -4519,7 +4516,7 @@ ClientAlterSpeed
 This function is called ONLY from ClientThinkReal, and is responsible for setting client ps.speed
 ==============
 */
-void	ClientAlterSpeed(gentity_t *ent, usercmd_t *ucmd, qboolean	controlledByPlayer, float vehicleFrameTimeModifier)
+void	ClientAlterSpeed(gentity_t *ent, usercmd_t *ucmd, qboolean	controlledByPlayer, qboolean vehicleSetSpeed)
 {
 	gclient_t	*client = ent->client;
 	Vehicle_t *pVeh = NULL;
@@ -4530,8 +4527,12 @@ void	ClientAlterSpeed(gentity_t *ent, usercmd_t *ucmd, qboolean	controlledByPlay
 	}
 
 	// set speed
-	// This may be wrong: If we're an npc and we are in a vehicle???
-	if ( ent->NPC != NULL && ent->client && ( ent->s.m_iVehicleNum != 0 )/*&& ent->client->NPC_class == CLASS_VEHICLE*/ )
+	if ( vehicleSetSpeed )
+	{//the vehicle's ProcessMoveCommands already set ps.speed, signed, in Update
+		//above; the NPC speed below would overwrite it with a positive run speed,
+		//and the walker then walked forward on "back" (ARC-82)
+	}
+	else if ( ent->NPC != NULL )
 	{//we don't actually scale the ucmd, we use actual speeds
 		//FIXME: swoop should keep turning (and moving forward?) for a little bit?
 		if ( ent->NPC->combatMove == qfalse )
@@ -5054,12 +5055,14 @@ extern cvar_t	*g_skippingcin;
 	}
 
 	// If we are a vehicle, update ourself.
+	qboolean vehicleSetSpeed = qfalse;
 	if ( pVeh
 		&& (pVeh->m_pVehicleInfo->Inhabited(pVeh)
 			|| pVeh->m_iBoarding!=0
 			|| pVeh->m_pVehicleInfo->type!=VH_ANIMAL) )
 	{
 		pVeh->m_pVehicleInfo->Update( pVeh, ucmd );
+		vehicleSetSpeed = qtrue;
 	}
 	else if ( ent->client )
 	{//this is any client that is not a vehicle (OR: is a vehicle and it not being ridden, is not being boarded, or is a TaunTaun...!
@@ -5333,9 +5336,9 @@ extern cvar_t	*g_skippingcin;
 		}
 	}
 
-	if (!USENEWNAVSYSTEM || ent->s.number==0)
+	if ( !Game_NavUsesNewNavSystem() || ent->s.number == 0 )
 	{
-		ClientAlterSpeed(ent, ucmd, controlledByPlayer, 0);
+		ClientAlterSpeed( ent, ucmd, controlledByPlayer, vehicleSetSpeed );
 	}
 
 
@@ -5595,7 +5598,6 @@ A new command has arrived from the client
 */
 extern void PM_CheckForceUseButton( gentity_t *ent, usercmd_t *ucmd  );
 extern qboolean PM_GentCantJump( gentity_t *gent );
-extern qboolean PM_WeaponOkOnVehicle( int weapon );
 void ClientThink( int clientNum, usercmd_t *ucmd ) {
 	gentity_t *ent;
 	qboolean restore_ucmd = qfalse;
@@ -5844,19 +5846,17 @@ static void G_SetHudMode( gentity_t *ent )
 	{
 		ps->stats[STAT_HUD_MODE] = HUDMODE_EMPLACED;
 
-		// THE CHAIR, OR THE MAN IN IT WHEN THE CHAIR CANNOT DIE, over the
-		// GUN's maximum in both cases - which is what CG_DrawEmplacedGunHealth
-		// does, and it is not the same arithmetic Outcast uses (Outcast divides
-		// the owner's health by the OWNER's maximum). Each game keeps its own
-		// until somebody decides which is right; a move must not smuggle in a
-		// changed number.
+		// THE CHAIR, OR THE MAN IN IT WHEN THE CHAIR CANNOT DIE.
 		if ( ent->owner )
 		{
-			const int health = ( ent->owner->flags & FL_GODMODE )
-				? ent->health
-				: ent->owner->health;
-
-			ps->stats[STAT_HUD_VALUE] = G_HudPercent( health, ent->max_health );
+			if ( ent->owner->flags & FL_GODMODE )
+			{
+				ps->stats[STAT_HUD_VALUE] = G_HudPercent( ent->health, ent->max_health );
+			}
+			else
+			{
+				ps->stats[STAT_HUD_VALUE] = G_HudPercent( ent->owner->health, ent->owner->max_health );
+			}
 		}
 
 		return;

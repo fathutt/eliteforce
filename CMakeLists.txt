@@ -473,6 +473,7 @@ set(GameSharedGameFiles
 	"${GameCommonDir}/game/bg_panimate.cpp"
 	"${GameCommonDir}/game/bg_slidemove.cpp"
 	"${GameCommonDir}/game/g_utils.cpp"
+	"${GameCommonDir}/game/g_active.cpp"
 	"${GameCommonDir}/game/g_fx.cpp"
 	"${GameCommonDir}/game/g_trigger.cpp"
 	"${GameCommonDir}/game/g_turret.cpp"

@@ -951,7 +951,7 @@ extern void WP_StopForceHealEffects( gentity_t *self );
 extern qboolean Boba_StopKnockdown( gentity_t *self, gentity_t *pusher, const vec3_t pushDir, qboolean forceKnockdown = qfalse );
 extern void Boba_DustFallNear( const vec3_t origin, int dustcount );
 extern void G_StartRoll( gentity_t *ent, int anim );
-extern void G_GetMassAndVelocityForEnt( gentity_t *ent, float *mass, vec3_t velocity );
+extern void PM_CmdForRoll( playerState_t *ps, usercmd_t *pCmd );
 
 static inline void Game_CombatNpcLeaveTroop( gentity_t *self ) { NPC_LeaveTroop( self ); }
 static inline void Game_CombatRancorDropVictim( gentity_t *self ) { Rancor_DropVictim( self ); }
@@ -962,7 +962,17 @@ static inline qboolean Game_CombatBobaStopKnockdown( gentity_t *self, gentity_t 
 static inline void Game_CombatBobaDustFallNear( const vec3_t origin, int dustcount ) { Boba_DustFallNear( origin, dustcount ); }
 // TODO(ARC-03f): retire once bg_pmove.cpp unifies.
 static inline void Game_StartRoll( gentity_t *ent, int anim ) { G_StartRoll( ent, anim ); }
-// TODO(ARC-03d Wave 3): retire once g_active.cpp unifies.
-static inline void Game_GetMassAndVelocityForEnt( gentity_t *ent, float *mass, vec3_t velocity ) { G_GetMassAndVelocityForEnt( ent, mass, velocity ); }
+
+// ARC-03d Wave 3 hooks (g_active)
+static inline qboolean Game_NavUsesNewNavSystem( void ) { return qtrue; }
+static inline void Game_RunCinematicSkipScript( const char *scriptName )
+{
+	Df3Game()->RunScript( &g_entities[0], scriptName );
+}
+// TODO(ARC-03f): retire once bg_pmove.cpp unifies.
+static inline void Game_CmdForRoll( playerState_t *ps, usercmd_t *pCmd )
+{
+	PM_CmdForRoll( ps, pCmd );
+}
 
 #endif // __G_GAME_HOOKS_H__

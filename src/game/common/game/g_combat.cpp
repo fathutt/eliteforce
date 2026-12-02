@@ -6927,6 +6927,7 @@ qboolean CanDamage (gentity_t *targ, const vec3_t origin) {
 	return qfalse;
 }
 
+extern void G_GetMassAndVelocityForEnt( gentity_t *ent, float *mass, vec3_t velocity );
 /*
 ============
 G_RadiusDamage
@@ -7010,7 +7011,7 @@ void G_RadiusDamage ( const vec3_t origin, gentity_t *attacker, float damage, fl
 			float	explosionDirectionSimilarity;
 
 			float	mass;
-			Game_GetMassAndVelocityForEnt( bike, &mass, vehMoveDirection );
+			G_GetMassAndVelocityForEnt( bike, &mass, vehMoveDirection );
 			vehMoveSpeed		= VectorNormalize(vehMoveDirection);
 			if (vehMoveSpeed>300.0f)
 			{

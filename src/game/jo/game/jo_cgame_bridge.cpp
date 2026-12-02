@@ -74,6 +74,7 @@ void WP_DeactivateSaber( gentity_t *self, qboolean clearLength )
 void ForceAbsorb( gentity_t *self ) { (void)self; }
 void ForceProtect( gentity_t *self ) { (void)self; }
 void ForceRage( gentity_t *self ) { (void)self; }
+void ForceSeeing( gentity_t *self ) { (void)self; }
 qboolean ForceDrain2( gentity_t *self ) { (void)self; return qfalse; }
 
 qboolean G_CanKickEntity( gentity_t *self, gentity_t *target )
@@ -196,6 +197,22 @@ qboolean PM_SaberDrawPutawayAnim( int anim )
 	case BOTH_S7_S1:
 	case BOTH_S1_S6:
 	case BOTH_S6_S1:
+		return qtrue;
+	default:
+		return qfalse;
+	}
+}
+
+qboolean PM_LeapingSaberAnim( int anim )
+{
+	switch ( anim )
+	{
+	case BOTH_T7_BR_TL:
+	case BOTH_T7__L_BR:
+	case BOTH_T7__L__R:
+	case BOTH_T7_BL_BR:
+	case BOTH_T7_BL__R:
+	case BOTH_T7_BL_TR:
 		return qtrue;
 	default:
 		return qfalse;
