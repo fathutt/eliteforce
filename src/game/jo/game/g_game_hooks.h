@@ -18,15 +18,11 @@ This file is part of DF3 (GPLv2-only).
 #include "game/g_icarus.h"
 #include "game/g_nav.h"
 #include "game/wp_saber.h"
+#include "core/force_floor.h"
 
 static inline void Game_IcarusInitEnt( gentity_t *e )
 {
 	ICARUS_FreeEnt( e );
-}
-
-static inline void Game_IcarusFreeEnt( gentity_t *ed )
-{
-	ICARUS_FreeEnt( ed );
 }
 
 static inline void Game_NavClearWayEdges( gentity_t *ed )
@@ -194,12 +190,6 @@ static inline void Game_NavStartSearchBehavior( gentity_t *self, bState_t bSID )
 	(void)bSID;
 }
 
-static inline void Game_RunBehaviorScript( gentity_t *self, int bset, const char *bs_name )
-{
-	(void)bset;
-	ICARUS_RunScript( self, va( "%s/%s", Q3_SCRIPT_DIR, bs_name ) );
-}
-
 static inline qboolean Game_BobaFlying( gentity_t *self ) { (void)self; return qfalse; }
 static inline void Game_BobaFlyStart( gentity_t *self ) { (void)self; }
 static inline void Game_BobaFlyStop( gentity_t *self ) { (void)self; }
@@ -225,11 +215,9 @@ static inline qboolean Game_NavReachedGoal( gentity_t *self, gentity_t *goal, in
 	return NAV_HitNavGoal( self->currentOrigin, self->mins, self->maxs, goal->currentOrigin, radius, flying );
 }
 
-extern void Saboteur_Cloak( gentity_t *ent );
 extern void Howler_ClearTimers( gentity_t *ent );
 extern qboolean NPC_JumpBackingUp( void );
 
-static inline void Game_SaboteurCloak( gentity_t *ent ) { Saboteur_Cloak( ent ); }
 static inline void Game_HowlerClearTimers( gentity_t *ent ) { Howler_ClearTimers( ent ); }
 static inline void Game_VehicleRegister( gentity_t *ent ) { (void)ent; }
 static inline void Game_SandCreatureClearTimers( gentity_t *ent ) { (void)ent; }
@@ -697,14 +685,40 @@ static inline void Game_StartRoll( gentity_t *ent, int anim ) { (void)ent; (void
 // ARC-03d Wave 3 hooks (g_active)
 extern void PM_CmdForRoll( int anim, usercmd_t *pCmd );
 static inline qboolean Game_NavUsesNewNavSystem( void ) { return qfalse; }
-static inline void Game_RunCinematicSkipScript( const char *scriptName )
-{
-	ICARUS_RunScript( &g_entities[0], va( "%s/%s", Q3_SCRIPT_DIR, scriptName ) );
-}
 // TODO(ARC-03f): retire once bg_pmove.cpp unifies.
 static inline void Game_CmdForRoll( playerState_t *ps, usercmd_t *pCmd )
 {
 	PM_CmdForRoll( ps->legsAnim, pCmd );
 }
+
+// ARC-03e hooks (Q3_Interface)
+extern cvar_t *g_forceManual;
+
+static inline void Game_OnSetObjective( int objectiveID, qboolean isFailed )
+{
+	(void)objectiveID;
+	(void)isFailed;
+}
+
+static inline int Game_ClampScriptForceLevel( int entID, int forceLevel, int currentLevel )
+{
+	return DF3_ForceFloorLevel( forceLevel,
+		currentLevel,
+		( g_forceManual != NULL ) ? g_forceManual->integer : 0,
+		( entID == 0 ) ? 1 : 0 );
+}
+
+static inline qboolean Game_ScriptForcePowerUpdatesDatapad( void )
+{
+	return qtrue;
+}
+
+static inline void Game_RailLockCenterOfTrack( const char *trackName ) { (void)trackName; }
+static inline void Game_RailUnLockCenterOfTrack( const char *trackName ) { (void)trackName; }
+// TODO(ARC-03f): retire once wp_saber.cpp unifies.
+static inline void Game_SetSaberOrigin( gentity_t *self, vec3_t newOrg ) { (void)self; (void)newOrg; }
+static inline void Game_ChangePlayerModel( gentity_t *ent, const char *newModel ) { (void)ent; (void)newModel; }
+static inline void Game_SetWinterGear( gentity_t *ent, int entID, qboolean enable ) { (void)ent; (void)entID; (void)enable; }
+static inline qboolean Game_GetObjectiveLightside( float *value ) { (void)value; return qfalse; }
 
 #endif // __G_GAME_HOOKS_H__

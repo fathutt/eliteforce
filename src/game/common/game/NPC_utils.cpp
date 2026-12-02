@@ -715,7 +715,8 @@ qboolean G_ActivateBehavior (gentity_t *self, int bset )
 	}
 	else
 	{
-		Game_RunBehaviorScript( self, bset, bs_name );
+		Df3Game()->DebugPrint( IGameInterface::WL_VERBOSE, "%s attempting to run bSet %s (%s)\n", self->targetname, GetStringForID( BSETTable, bset ), bs_name );
+		Df3Game()->RunScript( self, bs_name );
 	}
 	return qtrue;
 }

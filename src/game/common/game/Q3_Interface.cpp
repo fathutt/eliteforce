@@ -28,22 +28,18 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 //	-- jweier
 #include "game/g_local.h"
 #include "game/g_functions.h"
-#include "Q3_Interface.h"
+#include "game/Q3_Interface.h"
 #include "game/anims.h"
 #include "game/b_local.h"
 #include "game/events.h"
-#include "g_nav.h"
 #include "cgame/cg_camera.h"
-#include "icarus/sequencer.h"	// CSequencer::SEQ_OK, for the test in RunScript
-#include "../game/objectives.h"
+#include "game/objectives.h"
 #include "game/g_roff.h"
 #include "cgame/cg_local.h"
 #include "game/wp_saber.h"
 #include "game/g_vehicles.h"
-#include "g_navigator.h"
-#include "core/saved_game_helper.h"
-
-extern	cvar_t	*com_buildScript;
+#include "game/game_defs.h"
+#include "game/g_game_hooks.h"
 
 extern void InitMover( gentity_t *ent );
 extern void MatchTeam( gentity_t *teamLeader, int moverState, int time );
@@ -67,13 +63,6 @@ extern void NPC_ClearLookTarget( gentity_t *self );
 extern void WP_SaberSetColor( gentity_t *ent, int saberNum, int bladeNum, char *colorName );
 extern void WP_SetSaber( gentity_t *ent, int saberNum, const char *saberName );
 extern qboolean PM_HasAnimation( gentity_t *ent, int animation );
-extern void G_ChangePlayerModel( gentity_t *ent, const char *newModel );
-extern vehicleType_t TranslateVehicleName( char *name );
-extern void WP_SetSaberOrigin( gentity_t *self, vec3_t newOrg );
-extern void JET_FlyStart( gentity_t *self );
-extern void JET_FlyStop( gentity_t *self );
-extern void Rail_LockCenterOfTrack(const char* trackName);
-extern void Rail_UnLockCenterOfTrack(const char* trackName);
 extern void G_GetBoltPosition( gentity_t *self, int boltIndex, vec3_t pos, int modelIndex = 0 );
 extern qboolean G_DoDismemberment( gentity_t *self, vec3_t point, int mod, int damage, int hitLoc, qboolean force = qfalse );
 
@@ -133,7 +122,8 @@ stringID_table_t WPTable[] =
 	ENUM2STRING(WP_NONE),
 	// Player weapons
 	ENUM2STRING(WP_SABER),				 // NOTE: lots of code assumes this is the first weapon (... which is crap) so be careful -Ste.
-	ENUM2STRING(WP_BLASTER_PISTOL),	// apparently some enemy only version of the blaster
+	// TODO(MIG-*/ARC-12): per-game pistol mapping via game_defs.h until JO data migrates.
+	{ "WP_BLASTER_PISTOL", DF3_WPTABLE_BLASTER_PISTOL },
 	ENUM2STRING(WP_BLASTER),
 	ENUM2STRING(WP_DISRUPTOR),
 	ENUM2STRING(WP_BOWCASTER),
@@ -149,7 +139,7 @@ stringID_table_t WPTable[] =
 	//NOTE: player can only have up to 16 weapons), anything after that is enemy only
 	ENUM2STRING(WP_STUN_BATON),
 	// NPC enemy weapons
-	ENUM2STRING(WP_BRYAR_PISTOL),
+	{ "WP_BRYAR_PISTOL", DF3_WPTABLE_BRYAR_PISTOL },
 	ENUM2STRING(WP_EMPLACED_GUN),
 	ENUM2STRING(WP_BOT_LASER),		// Probe droid	- Laser blast
 	ENUM2STRING(WP_TURRET),			// turret guns
@@ -490,6 +480,8 @@ stringID_table_t setTable[] =
 	ENUM2STRING(SET_NO_ANGLES),
 	ENUM2STRING(SET_SABER_ORIGIN),
 	ENUM2STRING(SET_SKIN),
+	ENUM2STRING(SET_FULLNAME),
+	ENUM2STRING(SET_MISSION_STATUS_SCREEN),
 
 	{ "",	SET_ }
 };
@@ -688,7 +680,7 @@ static char *Q3_GetAnimLower( gentity_t *ent )
 
 	int anim = ent->client->ps.legsAnim;
 
-	return (char *) GetStringForID( animTableAcademy, anim );
+	return (char *) GetStringForID( DF3_ANIM_TABLE, anim );
 }
 
 /*
@@ -706,7 +698,7 @@ static char *Q3_GetAnimUpper( gentity_t *ent )
 
 	int anim = ent->client->ps.torsoAnim;
 
-	return (char *) GetStringForID( animTableAcademy, anim );
+	return (char *) GetStringForID( DF3_ANIM_TABLE, anim );
 }
 
 /*
@@ -748,7 +740,6 @@ static char *Q3_GetAnimBoth( gentity_t *ent )
 Q3_SetObjective
 -------------------------
 */
-extern qboolean G_CheckPlayerDarkSide( void );
 static void Q3_SetObjective(const char *ObjEnum, int status)
 {
 	int objectiveID;
@@ -799,11 +790,7 @@ static void Q3_SetObjective(const char *ObjEnum, int status)
 		break;
 	}
 
-	if ( objectiveID == LIGHTSIDE_OBJ
-		&& status == SET_OBJ_FAILED )
-	{//don't do this unless we just set that specific objective (just turned to the dark side) with this SET_OBJECTIVE command
-		G_CheckPlayerDarkSide();
-	}
+	Game_OnSetObjective( objectiveID, (qboolean)(status == SET_OBJ_FAILED) );
 }
 
 
@@ -940,51 +927,6 @@ static void Q3_LCARSText ( const char *id)
 
 /*
 =============
-`
-
-Returns the sequencer of the entity by the given name
-=============
-*/
-/*static gentity_t *Q3_GetEntityByName( const char *name )
-{
-	gentity_t				*ent;
-	entitylist_t::iterator		ei;
-	char					temp[1024];
-
-	if ( name == NULL || name[0] == NULL )
-		return NULL;
-
-	strncpy( (char *) temp, name, sizeof(temp) );
-	temp[sizeof(temp)-1] = 0;
-
-	ei = ICARUS_EntList.find( strupr( (char *) temp ) );
-
-	if ( ei == ICARUS_EntList.end() )
-		return NULL;
-
-	ent = &g_entities[(*ei).second];
-
-	return ent;
-	// this now returns the ent instead of the sequencer -- dmv 06/27/01
-//	if (ent == NULL)
-//		return NULL;
-//	return ent->sequencer;
-}*/
-
-/*
-=============
-Q3_GetTime
-
-Get the current game time
-=============
-*/
-/*static DWORD Q3_GetTime( void )
-{
-	return level.time;
-}*/
-
-/*
-=============
 G_AddSexToPlayerString
 
 Take any string, look for "jaden_male/" replace with "jaden_fmle/" based on "sex"
@@ -992,7 +934,7 @@ And: Take any string, look for "/mr_" replace with "/ms_" based on "sex"
 returns qtrue if changed to ms
 =============
 */
-static qboolean G_AddSexToPlayerString ( char *string, qboolean qDoBoth )
+qboolean G_AddSexToPlayerString ( char *string, qboolean qDoBoth )
 {
 	char *start;
 
@@ -1000,7 +942,7 @@ static qboolean G_AddSexToPlayerString ( char *string, qboolean qDoBoth )
 		if ( g_sex->string[0] == 'f' ) {
 			start = strstr( string, "jaden_male/" );
 			if ( start != NULL ) {
-				strncpy( start, "jaden_fmle", 10 );
+				memcpy( start, "jaden_fmle", 10 );
 				return qtrue;
 			} else {
 				start = strrchr( string, '/' );		//get the last slash before the wav
@@ -1999,7 +1941,7 @@ static qboolean Q3_SetAnimUpper( int entID, const char *anim_name )
 {
 	int			animID = 0;
 
-	animID = GetIDForString( animTableAcademy, anim_name );
+	animID = GetIDForString( DF3_ANIM_TABLE, anim_name );
 
 	if( animID == -1 )
 	{
@@ -2030,7 +1972,7 @@ static qboolean Q3_SetAnimLower( int entID, const char *anim_name )
 
 	//FIXME: Setting duck anim does not actually duck!
 
-	animID = GetIDForString( animTableAcademy, anim_name );
+	animID = GetIDForString( DF3_ANIM_TABLE, anim_name );
 
 	if( animID == -1 )
 	{
@@ -2400,7 +2342,7 @@ static qboolean Q3_SetBState( int entID, const char *bs_name )
 			}
 			else
 			{
-				ent->waypoint = NAV::GetNearestNode(ent);
+				ent->waypoint = Game_NavNearestWaypoint( ent );
 
 				if( ent->waypoint != WAYPOINT_NONE )
 				{
@@ -3696,7 +3638,7 @@ static void Q3_SetRenderCullRadius(int entID, float float_data)
 		return;
 	}
 
-	self->s.radius = float_data;
+	self->s.radius = (int)float_data;
 }
 
 
@@ -3930,21 +3872,38 @@ static void Q3_SetMusicState( const char *dms )
 	}
 }
 
+static void Q3_SetFullName( int entID, const char *fullName )
+{
+	gentity_t	*self = &g_entities[entID];
+
+	if ( !self )
+	{
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetFullName: invalid entID %d\n", entID );
+		return;
+	}
+
+	if ( !Q_stricmp( "NULL", fullName ) )
+	{
+		self->fullName = NULL;
+	}
+	else
+	{
+		self->fullName = G_NewString( fullName );
+	}
+}
+
 static void Q3_SetForcePowerLevel ( int entID, int forcePower, int forceLevel )
 {
-	if ( forcePower < FP_FIRST || forceLevel >= NUM_FORCE_POWERS )
+	if ( forcePower < FP_FIRST || forcePower >= NUM_FORCE_POWERS )
 	{
 		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetForcePowerLevel: Force Power index %d out of range (%d-%d)\n", forcePower, FP_FIRST, (NUM_FORCE_POWERS-1) );
 		return;
 	}
 
-	if ( forceLevel < 0 || forceLevel >= NUM_FORCE_POWER_LEVELS )
+	if ( forceLevel < 0 || ( forceLevel >= NUM_FORCE_POWER_LEVELS && ( forcePower != FP_SABER_OFFENSE || forceLevel >= SS_NUM_SABER_STYLES ) ) )
 	{
-		if ( forcePower != FP_SABER_OFFENSE || forceLevel >= SS_NUM_SABER_STYLES )
-		{
-			Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetForcePowerLevel: Force power setting %d out of range (0-3)\n", forceLevel );
-			return;
-		}
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetForcePowerLevel: Force power setting %d out of range (0-3)\n", forceLevel );
+		return;
 	}
 
 	gentity_t	*self  = &g_entities[entID];
@@ -3961,9 +3920,11 @@ static void Q3_SetForcePowerLevel ( int entID, int forcePower, int forceLevel )
 		return;
 	}
 
+	forceLevel = Game_ClampScriptForceLevel( entID, forceLevel, self->client->ps.forcePowerLevel[forcePower] );
+
 	if ((forceLevel > self->client->ps.forcePowerLevel[forcePower]) && (entID==0) && (forceLevel > 0))
 	{
-		if (0)
+		if ( Game_ScriptForcePowerUpdatesDatapad() )
 		{
 			if (!cg_updatedDataPadForcePower1.integer)
 			{
@@ -4090,12 +4051,10 @@ void Q3_SetParm (int entID, int parmNum, const char *parmValue)
 	}
 	else
 	{//Just copy the string
-		//copy only 16 characters
-		strncpy( ent->parms->parm[parmNum], parmValue, sizeof(ent->parms->parm[parmNum]) );
-		//set the last character to null in case we had to truncate their passed string
-		if ( ent->parms->parm[parmNum][sizeof(ent->parms->parm[parmNum]) - 1] != 0 )
+		const bool truncated = ( strlen( parmValue ) >= sizeof(ent->parms->parm[parmNum]) );
+		Q_strncpyz( ent->parms->parm[parmNum], parmValue, sizeof(ent->parms->parm[parmNum]) );
+		if ( truncated )
 		{//Tried to set a string that is too long
-			ent->parms->parm[parmNum][sizeof(ent->parms->parm[parmNum]) - 1] = 0;
 			Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "SET_PARM: parm%d string too long, truncated to '%s'!\n", parmNum, ent->parms->parm[parmNum] );
 		}
 	}
@@ -4768,7 +4727,7 @@ static void Q3_SetLockedEnemy ( int entID, qboolean locked)
 	}
 }
 
-char cinematicSkipScript[64];
+char cinematicSkipScript[1024];
 
 /*
 ============
@@ -6854,61 +6813,11 @@ Q3_Remove
   Argument		: const char *name
 ============
 */
-static void Q3_Remove( int entID, const char *name )
-{
-	gentity_t *ent = &g_entities[entID];
-	gentity_t	*victim = NULL;
-
-	if( !Q_stricmp( "self", name ) )
-	{
-		victim = ent;
-		if ( !victim )
-		{
-			Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_Remove: can't find %s\n", name );
-			return;
-		}
-		Q3_RemoveEnt( victim );
-	}
-	else if( !Q_stricmp( "enemy", name ) )
-	{
-		victim = ent->enemy;
-		if ( !victim )
-		{
-			Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_Remove: can't find %s\n", name );
-			return;
-		}
-		Q3_RemoveEnt( victim );
-	}
-	else
-	{
-		victim = G_Find( NULL, FOFS(targetname), (char *) name );
-		if ( !victim )
-		{
-			Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_Remove: can't find %s\n", name );
-			return;
-		}
-
-		while ( victim )
-		{
-			Q3_RemoveEnt( victim );
-			victim = G_Find( victim, FOFS(targetname), (char *) name );
-		}
-	}
-}
-
-/*
-============
-RemoveOwner
-  Description	:
-  Return type	: void
-  Argument		: gentity_t *self
-============
-*/
 void RemoveOwner (gentity_t *self)
 {
 	if ( self->owner && self->owner->inuse )
 	{//I have an owner and they heavn't been freed yet
-		Q3_Remove( self->owner->s.number, "self" );
+		Df3Game()->Remove( self->owner->s.number, "self" );
 	}
 
 	G_FreeEntity( self );
@@ -6998,35 +6907,6 @@ void Q3_DismemberLimb( int entID, char *hitLocName )
 VariableDeclared
 -------------------------
 */
-int CDf3GameInterface::VariableDeclared( const char *name )
-{
-	//Check the strings
-	varString_m::iterator	vsi = m_varStrings.find( name );
-
-	if ( vsi != m_varStrings.end() )
-		return VTYPE_STRING;
-
-	//Check the floats
-	varFloat_m::iterator	vfi = m_varFloats.find( name );
-
-	if ( vfi != m_varFloats.end() )
-		return VTYPE_FLOAT;
-
-	//Check the vectors
-	varString_m::iterator	vvi = m_varVectors.find( name );
-
-	if ( vvi != m_varVectors.end() )
-		return VTYPE_VECTOR;
-
-	return VTYPE_NONE;
-}
-
-/*
--------------------------
-SetVar
--------------------------
-*/
-
 void CDf3GameInterface::SetVar( int taskID, int entID, const char *type_name, const char *data )
 {
 	int	vret = VariableDeclared( type_name ) ;
@@ -7072,377 +6952,6 @@ GetFloatVariable
 -------------------------
 */
 
-int CDf3GameInterface::GetFloatVariable( const char *name, float *value )
-{
-	//Check the floats
-	varFloat_m::iterator	vfi = m_varFloats.find( name );
-
-	if ( vfi != m_varFloats.end() )
-	{
-		*value = (*vfi).second;
-		return true;
-	}
-
-	return false;
-}
-
-/*
--------------------------
-GetStringVariable
--------------------------
-*/
-
-int CDf3GameInterface::GetStringVariable( const char *name, const char **value )
-{
-	//Check the strings
-	varString_m::iterator	vsi = m_varStrings.find( name );
-
-	if ( vsi != m_varStrings.end() )
-	{
-		*value = (const char *) ((*vsi).second).c_str();
-		return true;
-	}
-
-	return false;
-}
-
-/*
--------------------------
-GetVectorVariable
--------------------------
-*/
-
-int CDf3GameInterface::GetVectorVariable( const char *name, vec3_t value )
-{
-	//Check the strings
-	varString_m::iterator	vvi = m_varVectors.find( name );
-
-	if ( vvi != m_varVectors.end() )
-	{
-		const char *str = ((*vvi).second).c_str();
-
-		sscanf( str, "%f %f %f", &value[0], &value[1], &value[2] );
-		return true;
-	}
-
-	return false;
-}
-
-/*
--------------------------
-InitVariables
--------------------------
-*/
-
-void CDf3GameInterface::InitVariables( void )
-{
-	m_varStrings.clear();
-	m_varFloats.clear();
-	m_varVectors.clear();
-
-	if ( m_numVariables > 0 )
-		DebugPrint( WL_WARNING, "%d residual variables found!\n", m_numVariables );
-
-	m_numVariables = 0;
-}
-
-/*
--------------------------
-SetVariable_Float
--------------------------
-*/
-
-int CDf3GameInterface::SetFloatVariable( const char *name, float value )
-{
-	//Check the floats
-	varFloat_m::iterator	vfi = m_varFloats.find( name );
-
-	if ( vfi == m_varFloats.end() )
-		return VTYPE_FLOAT;
-
-	(*vfi).second = value;
-
-	return true;
-}
-
-/*
--------------------------
-SetVariable_String
--------------------------
-*/
-
-int CDf3GameInterface::SetStringVariable( const char *name, const char *value )
-{
-	//Check the strings
-	varString_m::iterator	vsi = m_varStrings.find( name );
-
-	if ( vsi == m_varStrings.end() )
-		return false;
-
-	(*vsi).second = value;
-
-	return true;
-}
-
-/*
--------------------------
-SetVariable_Vector
--------------------------
-*/
-
-int CDf3GameInterface::SetVectorVariable( const char *name, const char *value )
-{
-	//Check the strings
-	varString_m::iterator	vvi = m_varVectors.find( name );
-
-	if ( vvi == m_varVectors.end() )
-		return false;
-
-	(*vvi).second = value;
-
-	return true;
-}
-
-/*
--------------------------
-VariableSaveFloats
--------------------------
-*/
-
-void CDf3GameInterface::VariableSaveFloats( varFloat_m &fmap )
-{
-	int numFloats = fmap.size();
-
-	df3::SavedGameHelper saved_game(
-		::gi.saved_game);
-
-	saved_game.write_chunk<int32_t>(
-		INT_ID('F', 'V', 'A', 'R'),
-		numFloats);
-
-	varFloat_m::iterator	vfi;
-	STL_ITERATE( vfi, fmap )
-	{
-		//Save out the map id
-		int	idSize = strlen( ((*vfi).first).c_str() );
-
-		//Save out the real data
-		saved_game.write_chunk<int32_t>(
-			INT_ID('F', 'I', 'D', 'L'),
-			idSize);
-
-		saved_game.write_chunk(
-			INT_ID('F', 'I', 'D', 'S'),
-			((*vfi).first).c_str(),
-			idSize);
-
-		//Save out the float value
-		saved_game.write_chunk<float>(
-			INT_ID('F', 'V', 'A', 'L'),
-			(*vfi).second);
-	}
-}
-
-/*
--------------------------
-VariableSaveStrings
--------------------------
-*/
-
-void CDf3GameInterface::VariableSaveStrings( varString_m &smap )
-{
-	int numStrings = smap.size();
-
-	df3::SavedGameHelper saved_game(
-		::gi.saved_game);
-
-	saved_game.write_chunk<int32_t>(
-		INT_ID('S', 'V', 'A', 'R'),
-		numStrings);
-
-	varString_m::iterator	vsi;
-	STL_ITERATE( vsi, smap )
-	{
-		//Save out the map id
-		int	idSize = strlen( ((*vsi).first).c_str() );
-
-		//Save out the real data
-		saved_game.write_chunk<int32_t>(
-			INT_ID('S', 'I', 'D', 'L'),
-			idSize);
-
-		saved_game.write_chunk(
-			INT_ID('S', 'I', 'D', 'S'),
-			((*vsi).first).c_str(),
-			idSize);
-
-		//Save out the string value
-		idSize = strlen( ((*vsi).second).c_str() );
-
-		saved_game.write_chunk<int32_t>(
-			INT_ID('S', 'V', 'S', 'Z'),
-			idSize);
-
-		saved_game.write_chunk(
-			INT_ID('S', 'V', 'A', 'L'),
-			((*vsi).second).c_str(),
-			idSize);
-	}
-}
-
-/*
--------------------------
-VariableSave
--------------------------
-*/
-
-int CDf3GameInterface::VariableSave( void )
-{
-	VariableSaveFloats( m_varFloats );
-	VariableSaveStrings( m_varStrings );
-	VariableSaveStrings( m_varVectors);
-
-	return qtrue;
-}
-
-/*
--------------------------
-VariableLoadFloats
--------------------------
-*/
-
-void CDf3GameInterface::VariableLoadFloats( varFloat_m &fmap )
-{
-	int		numFloats = 0;
-	char	tempBuffer[1024];
-
-	df3::SavedGameHelper saved_game(
-		::gi.saved_game);
-
-	saved_game.read_chunk<int32_t>(
-		INT_ID('F', 'V', 'A', 'R'),
-		numFloats);
-
-	for ( int i = 0; i < numFloats; i++ )
-	{
-		int idSize = 0;
-
-		saved_game.read_chunk<int32_t>(
-			INT_ID('F', 'I', 'D', 'L'),
-			idSize);
-
-		if (idSize < 0 || static_cast<size_t>(idSize) >= sizeof(tempBuffer))
-		{
-			::G_Error("invalid length for FIDS string in save game: %d bytes\n", idSize);
-		}
-
-		saved_game.read_chunk(
-			INT_ID('F', 'I', 'D', 'S'),
-			tempBuffer,
-			idSize);
-
-		tempBuffer[ idSize ] = 0;
-
-		float	val = 0.0F;
-
-		saved_game.read_chunk<float>(
-			INT_ID('F', 'V', 'A', 'L'),
-			val);
-
-		DeclareVariable( TK_FLOAT, (const char *) &tempBuffer );
-		SetFloatVariable( (const char *) &tempBuffer, val );
-	}
-}
-
-/*
--------------------------
-VariableLoadStrings
--------------------------
-*/
-
-void CDf3GameInterface::VariableLoadStrings( int type, varString_m &fmap )
-{
-	int		numFloats = 0;
-	char	tempBuffer[1024];
-	char	tempBuffer2[1024];
-
-	df3::SavedGameHelper saved_game(
-		::gi.saved_game);
-
-	saved_game.read_chunk<int32_t>(
-		INT_ID('S', 'V', 'A', 'R'),
-		numFloats);
-
-	for ( int i = 0; i < numFloats; i++ )
-	{
-		int idSize = 0;
-
-		saved_game.read_chunk<int32_t>(
-			INT_ID('S', 'I', 'D', 'L'),
-			idSize);
-
-		if (idSize < 0 || static_cast<size_t>(idSize) >= sizeof(tempBuffer))
-		{
-			::G_Error("invalid length for SIDS string in save game: %d bytes\n", idSize);
-		}
-
-		saved_game.read_chunk(
-			INT_ID('S', 'I', 'D', 'S'),
-			tempBuffer,
-			idSize);
-
-		tempBuffer[ idSize ] = 0;
-
-		saved_game.read_chunk<int32_t>(
-			INT_ID('S', 'V', 'S', 'Z'),
-			idSize);
-
-		if (idSize < 0 || static_cast<size_t>(idSize) >= sizeof(tempBuffer2))
-		{
-			::G_Error("invalid length for SVAL string in save game: %d bytes\n", idSize);
-		}
-
-		saved_game.read_chunk(
-			INT_ID('S', 'V', 'A', 'L'),
-			tempBuffer2,
-			idSize);
-
-		tempBuffer2[ idSize ] = 0;
-
-		switch ( type )
-		{
-		case TK_STRING:
-			DeclareVariable( TK_STRING, (const char *) &tempBuffer );
-			SetStringVariable( (const char *) &tempBuffer, (const char *) &tempBuffer2 );
-			break;
-
-		case TK_VECTOR:
-			DeclareVariable( TK_VECTOR, (const char *) &tempBuffer );
-			SetVectorVariable( (const char *) &tempBuffer, (const char *) &tempBuffer2 );
-			break;
-		}
-	}
-}
-
-/*
--------------------------
-VariableLoad
--------------------------
-*/
-
-int CDf3GameInterface::VariableLoad( void )
-{
-	InitVariables();
-
-	VariableLoadFloats( m_varFloats );
-
-	VariableLoadStrings( TK_STRING, m_varStrings );
-
-	VariableLoadStrings( TK_VECTOR, m_varVectors);
-
-	return qfalse;
-}
-
 // Static Singleton Instance.
 CDf3GameInterface *CDf3GameInterface::m_pInstance = NULL;
 
@@ -7473,106 +6982,6 @@ void IGameInterface::Destroy()
 	}
 }
 
-// Constructor.
-CDf3GameInterface::CDf3GameInterface() : IGameInterface()
-{
-	m_ScriptList.clear();
-	m_EntityList.clear();
-	m_cvars.clear();
-
-	m_numVariables = 0;
-
-	m_entFilter = -1;
-
-	player_locked = qfalse;
-
-	gclient_t* client = &level.clients[0];
-	memset(&client->sess, 0, sizeof(client->sess));
-}
-
-// Destructor.
-CDf3GameInterface::~CDf3GameInterface()
-{
-	scriptlist_t::iterator	iterScript;
-	entitylist_t::iterator	iterEntity;
-	gentity_t				*ent = &g_entities[0];
-
-	// Release all entities Icarus resources.
-	for ( int i = 0; i < globals.num_entities; i++, ent++ )
-	{
-		if ( !ent->inuse )
-			continue;
-
-		FreeEntity( ent );
-	}
-
-	// Clear out all precached script's.
-	for ( iterScript = m_ScriptList.begin(); iterScript != m_ScriptList.end(); ++iterScript )
-	{
-		Free( (*iterScript).second->buffer );
-		delete (*iterScript).second;
-	}
-
-	m_ScriptList.clear();
-	m_EntityList.clear();
-	m_cvars.clear();
-}
-
-// Initialize an Entity by ID.
-bool CDf3GameInterface::InitEntity( gentity_t *pEntity )
-{
-	//Make sure this is a fresh entity.
-	assert( pEntity->m_iIcarusID == IIcarusInterface::ICARUS_INVALID );
-
-	if ( pEntity->m_iIcarusID != IIcarusInterface::ICARUS_INVALID )
-		return false;
-
-	// Get an Icarus ID.
-	pEntity->m_iIcarusID = IIcarusInterface::GetIcarus()->GetIcarusID( pEntity->s.number );
-
-	// Initialize all taskIDs to -1
-	memset( &pEntity->taskID, -1, sizeof( pEntity->taskID ) );
-
-	// Add this entity to a map of valid associated entity's for quick retrieval later.
-	AssociateEntity( pEntity );
-
-	//Precache all the entity's scripts.
-	PrecacheEntity( pEntity );
-
-	return false;
-}
-
-// Free an Entity by ID.
-void CDf3GameInterface::FreeEntity( gentity_t *pEntity )
-{
-	//Make sure the entity is valid
-	if ( pEntity->m_iIcarusID == IIcarusInterface::ICARUS_INVALID )
-		return;
-
-	// Remove the Entity from the Entity map so that when their g_entity index is reused,
-	// ICARUS doesn't try to affect the new (incorrect) pEntity.
-	if VALIDSTRING( pEntity->script_targetname )
-	{
-		char	temp[1024];
-
-		strncpy( (char *) temp, pEntity->script_targetname, 1023 );
-		temp[ 1023 ] = 0;
-
-		entitylist_t::iterator it = m_EntityList.find( Q_strupr(temp) );
-
-		if (it != m_EntityList.end())
-		{
-			m_EntityList.erase(it);
-		}
-	}
-
-	// Delete the Icarus ID, but lets not construct icarus to do it
-	if (IIcarusInterface::GetIcarus(0,false))
-	{
-		IIcarusInterface::GetIcarus()->DeleteIcarusID( pEntity->m_iIcarusID );
-	}
-}
-
 // Determines whether or not a Game Element needs ICARUS information.
 bool CDf3GameInterface::ValidEntity( gentity_t *pEntity )
 {
@@ -7594,253 +7003,6 @@ bool CDf3GameInterface::ValidEntity( gentity_t *pEntity )
 	}
 
 	return false;
-}
-
-// Associate the entity's id and name so that it can be referenced later.
-void CDf3GameInterface::AssociateEntity( gentity_t *pEntity )
-{
-	char	temp[1024];
-
-	if ( VALIDSTRING( pEntity->script_targetname ) == false )
-		return;
-
-	strncpy( (char *) temp, pEntity->script_targetname, 1023 );
-	temp[ 1023 ] = 0;
-
-	m_EntityList[ Q_strupr( (char *) temp ) ] = pEntity->s.number;
-}
-
-// Make a valid script name.
-int CDf3GameInterface::MakeValidScriptName( char **strScriptName )
-{
-	if ( !Q_stricmp( *strScriptName, "NULL" ) || !Q_stricmp( *strScriptName, "default" ) )
-		return 0;
-
-	// ensure "scripts" (Q3_SCRIPT_DIR), which will be missing if this was called recursively...
-	// MAX_FILENAME_LENGTH should really be MAX_QPATH (and 64 bytes instead of 1024), but this fits the rest of the code.
-	// It IS 1024 now: the local macro that quietly made it 256 here is gone.
-	char sFilename[MAX_FILENAME_LENGTH];
-
-	if ( !Q_stricmpn( *strScriptName, Q3_SCRIPT_DIR, strlen( Q3_SCRIPT_DIR ) ) )
-	{
-		Q_strncpyz( sFilename, *strScriptName, sizeof( sFilename ) );
-	}
-	else
-	{
-		Q_strncpyz( sFilename, va( "%s/%s", Q3_SCRIPT_DIR, *strScriptName ), sizeof( sFilename ) );
-	}
-
-	return 1;
-}
-
-// First looks to see if a script has already been loaded, if so, return SCRIPT_ALREADYREGISTERED. If a script has
-// NOT been already cached, that script is loaded and the return is SCRIPT_REGISTERED. If a script could not
-// be found cached and could not be loaded we return SCRIPT_COULDNOTREGISTER.
-int CDf3GameInterface::RegisterScript( const char *strFileName, void **ppBuf, int &iLength )
-{
-	// If the file name is invalid, leave.
-	if ( !strFileName || strFileName[0] == '\0' || !Q_stricmp( strFileName, "NULL" ) || !Q_stricmp( strFileName, "default" ) )
-		return SCRIPT_COULDNOTREGISTER;
-
-	// Ensure "scripts" (Q3_SCRIPT_DIR), which will be missing if this was called recursively...
-	// MAX_FILENAME_LENGTH should really be MAX_QPATH (and 64 bytes instead of 1024), but this fits the rest of the code.
-	// It IS 1024 now: the local macro that quietly made it 256 here is gone.
-	char sFilename[MAX_FILENAME_LENGTH];
-
-	if ( !Q_stricmpn( strFileName, Q3_SCRIPT_DIR, strlen( Q3_SCRIPT_DIR ) ) )
-	{
-		Q_strncpyz( sFilename, strFileName, sizeof( sFilename ) );
-	}
-	else
-	{
-		Q_strncpyz( sFilename, va( "%s/%s", Q3_SCRIPT_DIR, strFileName ), sizeof( sFilename ) );
-	}
-
-	scriptlist_t::iterator	ei;
-	pscript_t	*pscript;
-
-	// Make sure this isn't already cached
-	ei = m_ScriptList.find( strFileName );
-
-	// If we found the script (didn't get to the end of the list), return true.
-	if ( ei != m_ScriptList.end() )
-	{
-		// Send back the script buffer info.
-		(*ppBuf)	= (*ei).second->buffer;
-		iLength		= (*ei).second->length;
-
-		return SCRIPT_ALREADYREGISTERED;
-	}
-
-	// Prepare the name with the extension.
-	char		newname[MAX_FILENAME_LENGTH];
-	Com_sprintf( newname, "%s%s", sFilename, IBI_EXT );
-
-	qboolean qbIgnoreFileRead = qfalse;
-
-	// NOTENOTE: For the moment I've taken this back out, to avoid doubling the number of fopen()'s per file.
-/*#if 0//#ifndef FINAL_BUILD
-	// small update here, if called during interrogate, don't let gi.FS_ReadFile() complain because it can't
-	//	find stuff like BS_RUN_AND_SHOOT as scriptname...   During FINALBUILD the message won't appear anyway, hence
-	//	the ifndef, this just cuts down on internal error reports while testing release mode...
-	//
-
-	if (bCalledDuringInterrogate)
-	{
-		fileHandle_t file;
-
-		gi.FS_FOpenFile( newname, &file, FS_READ );
-
-		if ( file == NULL )
-		{
-			qbIgnoreFileRead = qtrue;	// warn disk code further down not to try FS_ReadFile()
-		}
-		else
-		{
-			gi.FS_FCloseFile( file );
-		}
-	}
-#endif*/
-
-	// Read the Script File into the Buffer.
-	char *pBuf = NULL;
-	iLength = qbIgnoreFileRead ? -1 : gi.FS_ReadFile( newname, (void **) &pBuf );
-
-	if ( iLength <= 0 )
-	{
-		// File not found, but keep quiet during interrogate stage, because of stuff like BS_RUN_AND_SHOOT as scriptname
-		//
-/*		if (!bCalledDuringInterrogate)
-		{
-			Com_Printf(S_COLOR_RED"Could not open file '%s'\n", newname );
-		}*/
-		return SCRIPT_COULDNOTREGISTER;
-	}
-
-	// Allocate a new pscript (Script Buffer).
-	pscript = new pscript_t;
-
-	// Allocate a buffer of the size we need then mem copy over the buffer.
-	pscript->buffer = (char *)Malloc( iLength );
-	memcpy( pscript->buffer, pBuf, iLength );
-	pscript->length = iLength;
-
-	// We (mem)copied the data over so release the original buffer.
-	gi.FS_FreeFile( pBuf );
-
-	// Keep track of the buffer still.
-	(*ppBuf) =  pscript->buffer;
-
-	// Add the Script Buffer to the STL map.
-	m_ScriptList[strFileName] = pscript;
-
-	return SCRIPT_REGISTERED;
-}
-
-// Precache all the resources needed by a Script and it's Entity (or vice-versa).
-int CDf3GameInterface::PrecacheEntity( gentity_t *pEntity )
-{
-	int		i;
-
-	for ( i = 0; i < NUM_BSETS; i++ )
-	{
-		if ( pEntity->behaviorSet[i] == NULL )
-			continue;
-
-		if ( GetIDForString( BSTable, pEntity->behaviorSet[i] ) == -1 )
-		{//not a behavior set
-			char *pBuf = NULL;
-			int iLength = 0;
-
-			// Try to register this script.
-			if ( RegisterScript( pEntity->behaviorSet[i], (void **) &pBuf, iLength ) != SCRIPT_COULDNOTREGISTER )
-			{
-				assert( pBuf );
-				assert( iLength );
-
-				if ( pBuf != NULL && iLength > 0 )
-					// Tell Icarus to precache the script data.
-					IIcarusInterface::GetIcarus()->Precache( pBuf, iLength );
-			}
-			else
-				// otherwise try the next guy, maybe It will work.
-				continue;
-		}
-	}
-
-	return 0;
-}
-
-// Run the script.
-void CDf3GameInterface::RunScript( const gentity_t *pEntity, const char *strScriptName )
-{
-	char *pBuf = NULL;
-	int iLength = 0;
-
-	switch( RegisterScript( strScriptName, (void **) &pBuf, iLength ) )
-	{
-		// If could not be loaded, leave!
-		case SCRIPT_COULDNOTREGISTER:
-			// WL_WARNING here against WL_ERROR in PrecacheScript for the same
-			// failure of the same function. A script that cannot be loaded when
-			// something asks to run it is the more serious of the two: the
-			// behaviour was wanted right now and will not happen.
-			DebugPrint( WL_ERROR, "RunScript: Script was not found and could not be loaded!!! %s\n", strScriptName);
-			return;
-
-		// We loaded the script and registered it, so run it!
-		case SCRIPT_REGISTERED:
-		case SCRIPT_ALREADYREGISTERED:
-			assert( pBuf );
-			assert( iLength );
-			// == SEQ_OK, AND IT USED TO BE != ICARUS_INVALID, WHICH IS THE
-			// EXACT OPPOSITE. Both constants are zero and CSequencer::Run
-			// answers SEQ_OK - zero - on success, so this line printed
-			// "Script executed" precisely when the script had NOT run, and
-			// said nothing when it had. FIX-37; Outcast's twin was corrected
-			// first and this is the same two conventions meeting again.
-			if ( IIcarusInterface::GetIcarus()->Run( pEntity->m_iIcarusID, pBuf, iLength ) == CSequencer::SEQ_OK )
-				DebugPrint( WL_VERBOSE, "%d Script %s executed by %s %s\n", level.time, (char *) strScriptName, pEntity->classname, pEntity->targetname );
-			return;
-	}
-}
-
-void CDf3GameInterface::Svcmd( void )
-{
-	char	*cmd = gi.argv( 1 );
-
-	if ( Q_stricmp( cmd, "log" ) == 0 )
-	{
-		g_ICARUSDebug->integer = WL_DEBUG;
-		if ( VALIDSTRING( gi.argv( 2 ) ) )
-		{
-			gentity_t	*ent = G_Find( NULL, FOFS( script_targetname ), gi.argv(2) );
-
-			if ( ent == NULL )
-			{
-				Com_Printf( "Entity \"%s\" not found!\n", gi.argv(2) );
-				return;
-			}
-
-			//Start logging
-			Com_Printf("Logging ICARUS info for entity %s\n", gi.argv(2) );
-
-			m_entFilter		= ( ent->s.number == m_entFilter ) ? -1 : ent->s.number;
-		}
-
-		Com_Printf("Logging ICARUS info for all entities\n");
-	}
-}
-
-// Reads in a file and attaches the script directory properly.
-int		CDf3GameInterface::LoadFile( const char *name, void **buf )
-{
-	int iLength = 0;
-
-	// Register the Script (or retrieve it).
-	RegisterScript( name, buf, iLength );
-
-	return iLength;
 }
 
 // Prints a message in the center of the screen.
@@ -7902,7 +7064,8 @@ void	CDf3GameInterface::DebugPrint( e_DebugPrintLevel level, const char *format,
 
 				sscanf( text, "%d", &entNum );
 
-				if ( ( m_entFilter >= 0 ) && ( m_entFilter != entNum ) )
+				const int entFilter = GetEntFilter();
+				if ( ( entFilter >= 0 ) && ( entFilter != entNum ) )
 					return;
 
 				buffer = (char *) text;
@@ -8733,11 +7896,11 @@ void	CDf3GameInterface::Set( int taskID, int entID, const char *type_name, const
 		break;
 
 	case SET_RAILCENTERTRACKLOCKED :
-		Rail_LockCenterOfTrack((char *) data);
+		Game_RailLockCenterOfTrack((char *) data);
 		break;
 
 	case SET_RAILCENTERTRACKUNLOCKED :
-		Rail_UnLockCenterOfTrack((char *) data);
+		Game_RailUnLockCenterOfTrack((char *) data);
 		break;
 
 	case SET_DELAYSCRIPTTIME:
@@ -9166,7 +8329,7 @@ void	CDf3GameInterface::Set( int taskID, int entID, const char *type_name, const
 
 	case SET_SABER_ORIGIN:
 		sscanf( data, "%f %f %f", &vector_data[0], &vector_data[1], &vector_data[2] );
-		WP_SetSaberOrigin( ent, vector_data );
+		Game_SetSaberOrigin( ent, vector_data );
 		break;
 
 	case SET_ADJUST_AREA_PORTALS:
@@ -9452,8 +8615,46 @@ extern void LockDoors(gentity_t *const ent);
 	case SET_FORCE_ABSORB_LEVEL:
 	case SET_FORCE_DRAIN_LEVEL:
 	case SET_FORCE_SIGHT_LEVEL:
+		static_assert( SET_FORCE_JUMP_LEVEL - SET_FORCE_HEAL_LEVEL == FP_LEVITATION,
+			"SET_FORCE_JUMP_LEVEL does not line up with FP_LEVITATION" );
+		static_assert( SET_FORCE_SPEED_LEVEL - SET_FORCE_HEAL_LEVEL == FP_SPEED,
+			"SET_FORCE_SPEED_LEVEL does not line up with FP_SPEED" );
+		static_assert( SET_FORCE_PUSH_LEVEL - SET_FORCE_HEAL_LEVEL == FP_PUSH,
+			"SET_FORCE_PUSH_LEVEL does not line up with FP_PUSH" );
+		static_assert( SET_FORCE_PULL_LEVEL - SET_FORCE_HEAL_LEVEL == FP_PULL,
+			"SET_FORCE_PULL_LEVEL does not line up with FP_PULL" );
+		static_assert( SET_FORCE_MINDTRICK_LEVEL - SET_FORCE_HEAL_LEVEL == FP_TELEPATHY,
+			"SET_FORCE_MINDTRICK_LEVEL does not line up with FP_TELEPATHY" );
+		static_assert( SET_FORCE_GRIP_LEVEL - SET_FORCE_HEAL_LEVEL == FP_GRIP,
+			"SET_FORCE_GRIP_LEVEL does not line up with FP_GRIP" );
+		static_assert( SET_FORCE_LIGHTNING_LEVEL - SET_FORCE_HEAL_LEVEL == FP_LIGHTNING,
+			"SET_FORCE_LIGHTNING_LEVEL does not line up with FP_LIGHTNING" );
+		static_assert( SET_SABER_THROW - SET_FORCE_HEAL_LEVEL == FP_SABERTHROW,
+			"SET_SABER_THROW does not line up with FP_SABERTHROW" );
+		static_assert( SET_SABER_DEFENSE - SET_FORCE_HEAL_LEVEL == FP_SABER_DEFENSE,
+			"SET_SABER_DEFENSE does not line up with FP_SABER_DEFENSE" );
+		static_assert( SET_SABER_OFFENSE - SET_FORCE_HEAL_LEVEL == FP_SABER_OFFENSE,
+			"SET_SABER_OFFENSE does not line up with FP_SABER_OFFENSE" );
+		static_assert( SET_FORCE_RAGE_LEVEL - SET_FORCE_HEAL_LEVEL == FP_RAGE,
+			"SET_FORCE_RAGE_LEVEL does not line up with FP_RAGE" );
+		static_assert( SET_FORCE_PROTECT_LEVEL - SET_FORCE_HEAL_LEVEL == FP_PROTECT,
+			"SET_FORCE_PROTECT_LEVEL does not line up with FP_PROTECT" );
+		static_assert( SET_FORCE_ABSORB_LEVEL - SET_FORCE_HEAL_LEVEL == FP_ABSORB,
+			"SET_FORCE_ABSORB_LEVEL does not line up with FP_ABSORB" );
+		static_assert( SET_FORCE_DRAIN_LEVEL - SET_FORCE_HEAL_LEVEL == FP_DRAIN,
+			"SET_FORCE_DRAIN_LEVEL does not line up with FP_DRAIN" );
+		static_assert( SET_FORCE_SIGHT_LEVEL - SET_FORCE_HEAL_LEVEL == FP_SEE,
+			"SET_FORCE_SIGHT_LEVEL does not line up with FP_SEE" );
 		int_data = atoi((char *) data);
 		Q3_SetForcePowerLevel( entID, (toSet-SET_FORCE_HEAL_LEVEL), int_data );
+		break;
+
+	case SET_FULLNAME:
+		Q3_SetFullName( entID, (const char *)data );
+		break;
+
+	case SET_MISSION_STATUS_SCREEN:
+		gi.cvar_set( "cg_missionstatusscreen", "1" );
 		break;
 
 	case SET_SABER1:
@@ -9462,7 +8663,7 @@ extern void LockDoors(gentity_t *const ent);
 		break;
 
 	case SET_PLAYERMODEL:
-		G_ChangePlayerModel( &g_entities[entID], (const char *)data );
+		Game_ChangePlayerModel( &g_entities[entID], (const char *)data );
 		break;
 
 	// NOTE: Preconditions for entering a vehicle still exist. This is not assured to work. -Areis
@@ -9541,35 +8742,9 @@ extern void Saboteur_Cloak( gentity_t *self );
 		Q3_SetForcePower( entID, FP_DRAIN, (qboolean)(Q_stricmp("true",(char*)data)==0) );
 		break;
 
-extern cvar_t	*g_char_model;
-extern cvar_t	*g_char_skin_head;
-extern cvar_t	*g_char_skin_torso;
-extern cvar_t	*g_char_skin_legs;
 	case SET_WINTER_GEAR:	// Created: 03/26/03 by AReis.
 	{
-		// If this is a (fake) Player NPC or this IS the Player...
-		if ( entID == 0 || ( ent->NPC_type && Q_stricmp( ent->NPC_type, "player" ) == 0 ) )
-		{
-			char strSkin[MAX_QPATH];
-			// Set the Winter Gear Skin if true, otherwise set back to normal configuration.
-			if( Q_stricmp( "true", ((char *)data) ) == 0 )
-			{
-				Com_sprintf( strSkin, sizeof( strSkin ), "models/players/%s/|%s|%s|%s", g_char_model->string, g_char_skin_head->string, "torso_g1", "lower_e1" );
-			}
-			else if(Q_stricmp(g_char_skin_head->string, "model_default") == 0 && Q_stricmp(g_char_skin_torso->string, "model_default") == 0 && Q_stricmp(g_char_skin_legs->string, "model_default") == 0)
-			{
-				Com_sprintf( strSkin, sizeof( strSkin ), "models/players/%s/model_default.skin", g_char_model->string );
-			}
-			else
-			{
-				Com_sprintf( strSkin, sizeof( strSkin ), "models/players/%s/|%s|%s|%s", g_char_model->string, g_char_skin_head->string, g_char_skin_torso->string, g_char_skin_legs->string );
-			}
-			int iSkinID = gi.RE_RegisterSkin( strSkin );
-			if ( iSkinID )
-			{
-				gi.G2API_SetSkin( &ent->ghoul2[ent->playerModel], G_SkinIndex( strSkin ), iSkinID );
-			}
-		}
+		Game_SetWinterGear( ent, entID, (qboolean)(Q_stricmp( "true", ((char *)data) ) == 0) );
 		break;
 	}
 	case SET_NO_ANGLES:
@@ -9644,7 +8819,7 @@ void	CDf3GameInterface::Use( int entID, const char *name )
 		return;
 	}
 
-	if ( ent->s.number == 0 && ent->client->NPC_class == CLASS_ATST )
+	if ( ent->s.number == 0 && ent->client && ent->client->NPC_class == CLASS_ATST )
 	{//a player trying to get out of his ATST
 		GEntity_UseFunc( ent->activator, ent, ent );
 		return;
@@ -10479,13 +9654,17 @@ int		CDf3GameInterface::GetFloat( int entID, const char *name, float *value )
 
 	case SET_OBJECTIVE_LIGHTSIDE:
 	{
-		*value = level.clients[0].sess.mission_objectives[LIGHTSIDE_OBJ].status;
+		if ( !Game_GetObjectiveLightside( value ) )
+			return false;
 		break;
 	}
 
 	// kef 4/16/03 -- just trying to put together some scripted meta-AI for swoop riders
 	case SET_DISTSQRD_TO_PLAYER:
 		{
+			if ( !player )
+				return false;
+
 			vec3_t distSquared;
 
 			VectorSubtract(player->currentOrigin, ent->s.origin, distSquared);
@@ -10572,13 +9751,7 @@ int		CDf3GameInterface::GetString( int entID, const char *name, char **value )
 	if( strlen(name) > 5 && !Q_stricmpn(name, "cvar_", 5) )
 	{
 		const char* cvar_name = name + 5;
-		// by allocating and then re-using the same sufficiently large buffer,
-		// we ensure that pointers to it never become invalid,
-		// so we can support expressions using the same cvar twice,
-		// e.g. if(get(cvar_x) == get(cvar_x))
-		std::array<char, MAX_STRING_CHARS>& buf = m_cvars[cvar_name];
-		gi.Cvar_VariableStringBuffer(cvar_name, buf.data(), buf.size());
-		*value = buf.data();
+		*value = CopyCvarValue( cvar_name );
 		return true;
 	}
 
@@ -10842,6 +10015,10 @@ int		CDf3GameInterface::GetString( int entID, const char *name, char **value )
 	case SET_CENTERTEXT:
 		DebugPrint( WL_WARNING, "GetString: SET_CENTERTEXT not implemented\n" );
 		return false;
+		break;
+
+	case SET_FULLNAME:
+		*value = ent->fullName;
 		break;
 
 	default:
@@ -11118,142 +10295,17 @@ int		CDf3GameInterface::Evaluate( int p1Type, const char *p1, int p2Type, const 
 	return false;
 }
 
-void	CDf3GameInterface::DeclareVariable( int type, const char *name )
-{
-	//Cannot declare the same variable twice
-	if ( VariableDeclared( name ) != VTYPE_NONE )
-		return;
-
-	if ( m_numVariables > MAX_VARIABLES )
-	{
-		DebugPrint( WL_ERROR, "too many variables already declared, maximum is %d\n", MAX_VARIABLES );
-		return;
-	}
-
-	switch( type )
-	{
-	case TK_FLOAT:
-		m_varFloats[ name ] = 0.0f;
-		break;
-
-	case TK_STRING:
-		m_varStrings[ name ] = "NULL";
-		break;
-
-
-	case TK_VECTOR:
-		m_varVectors[ name ] = "0.0 0.0 0.0";
-		break;
-
-	default:
-		DebugPrint( WL_ERROR, "unknown INT_ID('t','y','p','e') for declare() function!\n" );
-		return;
-		break;
-	}
-
-	m_numVariables++;
-}
-
-void	CDf3GameInterface::FreeVariable( const char *name )
-{
-	//Check the strings
-	varString_m::iterator	vsi = m_varStrings.find( name );
-
-	if ( vsi != m_varStrings.end() )
-	{
-		m_varStrings.erase( vsi );
-		m_numVariables--;
-		return;
-	}
-
-	//Check the floats
-	varFloat_m::iterator	vfi = m_varFloats.find( name );
-
-	if ( vfi != m_varFloats.end() )
-	{
-		m_varFloats.erase( vfi );
-		m_numVariables--;
-		return;
-	}
-
-	//Check the strings
-	varString_m::iterator	vvi = m_varVectors.find( name );
-
-	if ( vvi != m_varVectors.end() )
-	{
-		m_varVectors.erase( vvi );
-		m_numVariables--;
-		return;
-	}
-}
-
 //Save / Load functions
 df3::ISavedGame* CDf3GameInterface::get_saved_game_file()
 {
 	return ::gi.saved_game;
 }
 
-int		CDf3GameInterface::LinkGame( int entID, int icarusID )
-{
-	gentity_t	*pEntity = &g_entities[entID];
-
-	if ( pEntity == NULL )
-		return false;
-
-	// Set the icarus ID.
-	pEntity->m_iIcarusID = icarusID;
-
-	// Associate this Entity with the entity list.
-	AssociateEntity( pEntity );
-
-	return true;
-}
-
-// Access functions
-int		CDf3GameInterface::CreateIcarus( int entID )
-{
-	gentity_t	*pEntity = &g_entities[entID];
-
-	// If the entity doesn't have an Icarus ID, obtain and assign a new one.
-	if ( pEntity->m_iIcarusID == IIcarusInterface::ICARUS_INVALID )
-		pEntity->m_iIcarusID = IIcarusInterface::GetIcarus()->GetIcarusID( entID );
-
-	return pEntity->m_iIcarusID;
-}
-
-//Polls the engine for the sequencer of the entity matching the name passed
-int		CDf3GameInterface::GetByName( const char *name )
-{
-	gentity_t				*ent;
-	entitylist_t::iterator		ei;
-	char					temp[1024];
-
-	if ( name == NULL || name[0] == '\0' )
-		return -1;
-
-	strncpy( (char *) temp, name, sizeof(temp) );
-	temp[sizeof(temp)-1] = 0;
-
-	ei = m_EntityList.find( Q_strupr( (char *) temp ) );
-
-	if ( ei == m_EntityList.end() )
-		return -1;
-
-	ent = &g_entities[(*ei).second];
-
-	return ent->s.number;
-
-	// this now returns the ent instead of the sequencer -- dmv 06/27/01
-//	if (ent == NULL)
-//		return NULL;
-//	return ent->sequencer;
-}
-
 // (g_entities[m_ownerID].svFlags&SVF_ICARUS_FREEZE)
 // return -1 indicates invalid
 int		CDf3GameInterface::IsFrozen( int entID )
 {
-	return (g_entities[entID].svFlags & SVF_ICARUS_FREEZE);
+	return (g_entities[entID].svFlags & SVF_ICARUS_FREEZE) != 0;
 }
 
 void	CDf3GameInterface::Free(void* data)
@@ -11266,139 +10318,6 @@ void*	CDf3GameInterface::Malloc( int size )
 	return gi.Malloc( size, TAG_ICARUS, qtrue );
 }
 
-float	CDf3GameInterface::MaxFloat(void)
-{
-	// CHANGE!
-	return 34000000;
-}
-
-// Script Precache functions.
-void	CDf3GameInterface::PrecacheRoff( const char *name )
-{
-	G_LoadRoff( name );
-}
-
-void	CDf3GameInterface::PrecacheScript( const char *name )
-{
-	char	newname[1024];	//static char newname[1024];
-	// Strip the extension since we want the real name of the script.
-	COM_StripExtension( name, (char *) newname, sizeof(newname) );
-
-	char *pBuf = NULL;
-	int iLength = 0;
-
-	// Try to Register the Script.
-	switch( RegisterScript( newname, (void **) &pBuf, iLength ) )
-	{
-		// If the script has already been registered (or could not be loaded), leave!
-		case SCRIPT_COULDNOTREGISTER:
-			if ( !Q_stricmp( newname, "NULL" ) || !Q_stricmp( newname, "default" ) )
-			{//these are not real errors, suppress warning
-				return;
-			}
-			Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "PrecacheScript: Failed to load %s!\n", newname );
-			// There was an assert(SCRIPT_COULDNOTREGISTER) here. That enumerator is
-			// 2, so the assertion read as a check on the failure it sits inside and
-			// was in fact assert(2) - true in every build that ever ran it.
-			return;
-		case SCRIPT_ALREADYREGISTERED:
-			return;
-
-		// We loaded the script and registered it, so precache it through Icarus now.
-		case SCRIPT_REGISTERED:
-			IIcarusInterface::GetIcarus()->Precache( pBuf, iLength );
-			return;
-	}
-}
-
-void	CDf3GameInterface::PrecacheSound( const char *name )
-{
-	char finalName[MAX_QPATH];
-
-	Q_strncpyz( finalName, name, MAX_QPATH );
-	Q_strlwr(finalName);
-	if (com_buildScript->integer)
-	{	//get the male sound first
-		G_SoundIndex( finalName );
-	}
-	G_AddSexToPlayerString( finalName, qtrue );	//now get female
-
-	G_SoundIndex( finalName );
-}
-
-void	CDf3GameInterface::PrecacheFromSet( const char *setname, const char *filename )
-{
-	//JW NOTENOTE: This will not catch special case get() inlines! (There's not really a good way to do that)
-
-	// Get the id for this set identifier then check against valid types.
-	switch ( GetIDForString( setTable, setname ) )
-	{
-		case SET_SPAWNSCRIPT:
-		case SET_USESCRIPT:
-		case SET_AWAKESCRIPT:
-		case SET_ANGERSCRIPT:
-		case SET_ATTACKSCRIPT:
-		case SET_VICTORYSCRIPT:
-		case SET_LOSTENEMYSCRIPT:
-		case SET_PAINSCRIPT:
-		case SET_FLEESCRIPT:
-		case SET_DEATHSCRIPT:
-		case SET_DELAYEDSCRIPT:
-		case SET_BLOCKEDSCRIPT:
-		case SET_FFIRESCRIPT:
-		case SET_FFDEATHSCRIPT:
-		case SET_MINDTRICKSCRIPT:
-		case SET_CINEMATIC_SKIPSCRIPT:
-			PrecacheScript(filename);
-			break;
-
-		case SET_LOOPSOUND:		//like ID_SOUND, but set's looping
-			G_SoundIndex( filename );
-			break;
-
-		case SET_VIDEO_PLAY:	//in game cinematic
-			if (com_buildScript->integer)
-			{
-				fileHandle_t file;
-				char	name[MAX_OSPATH];
-
-				if (strstr( filename, "/") == NULL && strstr( filename, "\\") == NULL) {
-					Com_sprintf ( name, sizeof(name), "video/%s", filename );
-				} else {
-					Com_sprintf ( name, sizeof(name), "%s", filename );
-				}
-				COM_StripExtension( name, name, sizeof(name) );
-				COM_DefaultExtension( name, sizeof( name ), ".roq" );
-
-				gi.FS_FOpenFile( name, &file, FS_READ );	// trigger the file copy
-				if (file)
-				{
-					gi.FS_FCloseFile( file );
-				}
-			}
-			break;
-
-		case SET_ADDRHANDBOLT_MODEL:
-		case SET_ADDLHANDBOLT_MODEL:
-			{
-				gi.G2API_PrecacheGhoul2Model( filename );
-			}
-			break;
-		case SET_WEAPON:
-			{
-				const int wp = GetIDForString( WPTable, filename );
-				if (wp > 0)
-				{
-					gitem_t *item = FindItemForWeapon( (weapon_t) wp);
-					RegisterItem( item );	//make sure the weapon is cached in case this runs at startup
-				}
-			}
-			break;
-
-		default:
-			break;
-	}
-}
 //////////////////////////////////////////////////////////////////////////
 /*				END Quake 3 Interface Declarations END					*/
 //////////////////////////////////////////////////////////////////////////

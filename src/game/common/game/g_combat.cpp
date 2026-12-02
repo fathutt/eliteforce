@@ -4762,7 +4762,7 @@ extern void RunEmplacedWeapon( gentity_t *ent, usercmd_t **ucmd );
 	{
 		//Should no longer run scripts
 		//WARNING!!! DO NOT DO THIS WHILE RUNNING A SCRIPT, ICARUS WILL HANDLE IT, but it's bad
-		Game_IcarusFreeEnt( self );
+		Df3Game()->FreeEntity( self );
 	}
 
 	// Free up any timers we may have on us.

@@ -24,7 +24,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "game/g_local.h"
 #include "Q3_Registers.h"
-#include "Q3_Interface.h"
+#include "game/Q3_Interface.h"
 #include "core/saved_game_helper.h"
 
 varString_m		varStrings;

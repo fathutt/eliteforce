@@ -84,8 +84,8 @@ src/game/ja/game/AI_Tusken.cpp
 src/game/ja/game/AI_Wampa.cpp
 src/game/common/game/AnimalNPC.cpp
 src/game/common/game/FighterNPC.cpp
-src/game/ja/game/Q3_Interface.cpp
-src/game/ja/game/Q3_Interface.h
+src/game/common/game/Q3_Interface.cpp
+src/game/common/game/Q3_Interface.h
 src/game/common/game/SpeederNPC.cpp
 src/game/common/game/WalkerNPC.cpp
 src/game/common/game/bg_vehicleLoad.cpp
@@ -94,8 +94,6 @@ src/game/ja/icarus/IcarusImplementation.cpp
 src/game/ja/icarus/IcarusImplementation.h
 src/game/ja/icarus/StdAfx.h
 src/game/jo/game/AI_GalakMech.cpp
-src/game/jo/game/Q3_Interface.cpp
-src/game/jo/game/Q3_Interface.h
 src/game/jo/game/Q3_Registers.cpp
 src/game/jo/game/Q3_Registers.h
 src/game/jo/game/g_ICARUS.cpp

@@ -4367,7 +4367,7 @@ void G_StartCinematicSkip( void )
 
 	if (cinematicSkipScript[0])
 	{
-		Game_RunCinematicSkipScript( cinematicSkipScript );
+		Df3Game()->RunScript( &g_entities[0], cinematicSkipScript );
 
 		cinematicSkipScript[0] = 0;
 		gi.cvar_set("skippingCinematic", "1");

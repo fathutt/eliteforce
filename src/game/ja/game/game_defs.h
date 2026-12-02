@@ -45,4 +45,8 @@ Foundation.
 #define DF3_FX_CAMERA_SPARK		"sparks/spark"
 #define DF3_MEDPACK_HEAL_SOUND( n )	va( "sound/weapons/force/heal%d_%c.mp3", ( n ), g_sex->string[0] )
 
+// Per-game weapon table mapping for WPTable (ARC-12, ARC-03e).
+#define DF3_WPTABLE_BLASTER_PISTOL	WP_BLASTER_PISTOL
+#define DF3_WPTABLE_BRYAR_PISTOL	WP_BRYAR_PISTOL
+
 #endif // __GAME_DEFS_H__

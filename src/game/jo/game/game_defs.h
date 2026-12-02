@@ -45,4 +45,9 @@ Foundation.
 #define DF3_FX_CAMERA_SPARK		"spark"
 #define DF3_MEDPACK_HEAL_SOUND( n )	va( "sound/weapons/force/heal%d.mp3", ( n ) )
 
+// TODO(MIG-*/ARC-12): JO retail scripts and NPCs.cfg swap WP_BRYAR_PISTOL /
+// WP_BLASTER_PISTOL relative to Academy's enum values (see weapons.h).
+#define DF3_WPTABLE_BLASTER_PISTOL	WP_BRYAR_PISTOL
+#define DF3_WPTABLE_BRYAR_PISTOL	WP_BLASTER_PISTOL
+
 #endif // __GAME_DEFS_H__

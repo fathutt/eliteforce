@@ -303,7 +303,8 @@ void NPC_SetMiscDefaultData( gentity_t *ent )
 		ent->NPC->aiFlags |= NPCAI_SHIELDS;//give them the ability to cloak
 		if ( (ent->spawnflags&16) )
 		{//start cloaked
-			Game_SaboteurCloak( ent );
+			extern void Saboteur_Cloak( gentity_t *self );
+			Saboteur_Cloak( ent );
 		}
 	}
 	else if ( ent->client->NPC_class == CLASS_ASSASSIN_DROID )

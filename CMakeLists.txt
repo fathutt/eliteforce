@@ -522,9 +522,11 @@ set(GameSharedGameFiles
 	"${GameCommonDir}/game/g_missile.cpp"
 	"${GameCommonDir}/game/wp_melee.cpp"
 	"${GameCommonDir}/game/g_weaponLoad.cpp"
+	"${GameCommonDir}/game/Q3_Interface.cpp"
 	)
 
 set(GameSharedGameHeaders
+	"${GameCommonDir}/game/Q3_Interface.h"
 	"${GameCommonDir}/game/anims.h"
 	"${GameCommonDir}/game/g_vehicles.h"
 	"${GameCommonDir}/game/ai.h"

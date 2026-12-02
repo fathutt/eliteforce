@@ -45,7 +45,7 @@ endif(WIN32)
 
 set(JOGameGameFiles
 	"${JODir}/game/AI_GalakMech.cpp"
-	"${JODir}/game/Q3_Interface.cpp"
+	"${JODir}/game/q3_icarus_jo.cpp"
 	"${JODir}/game/Q3_Registers.cpp"
 	"${JODir}/game/bg_pmove.cpp"
 	"${JODir}/game/g_ICARUS.cpp"
@@ -65,7 +65,6 @@ set(JOGameGameFiles
 	"${JODir}/game/wp_bryar_pistol.cpp"
 	"${JODir}/game/wp_saber.cpp"
 	"${JODir}/game/jo_cgame_bridge.cpp"
-	"${JODir}/game/Q3_Interface.h"
 	"${JODir}/game/Q3_Registers.h"
 	"${JODir}/game/g_functions_table.h"
 	"${JODir}/game/g_game_hooks.h"

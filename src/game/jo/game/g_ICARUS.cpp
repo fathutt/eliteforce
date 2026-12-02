@@ -26,7 +26,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "../icarus/IcarusImplementation.h"
 #include "game/g_local.h"
-#include "Q3_Interface.h"
+#include "game/Q3_Interface.h"
 #include "game/g_roff.h"
 #include "g_icarus.h"
 

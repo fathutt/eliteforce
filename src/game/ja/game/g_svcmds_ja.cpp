@@ -48,7 +48,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // and keep the linkage they had.
 
 #include "cgame/cg_local.h"
-#include "Q3_Interface.h"
+#include "game/Q3_Interface.h"
 
 #include "game/g_local.h"
 #include "game/wp_saber.h"

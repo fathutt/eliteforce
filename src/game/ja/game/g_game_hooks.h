@@ -16,6 +16,7 @@ This file is part of DF3 (GPLv2-only).
 #include "game/g_local.h"
 #include "game/g_anims.h"
 #include "game/Q3_Interface.h"
+#include "game/objectives.h"
 #include "game/g_nav.h"
 #include "game/g_navigator.h"
 
@@ -27,11 +28,6 @@ extern qboolean eweb_can_be_used( gentity_t *self, gentity_t *other, gentity_t *
 static inline void Game_IcarusInitEnt( gentity_t *e )
 {
 	e->m_iIcarusID = IIcarusInterface::ICARUS_INVALID;
-}
-
-static inline void Game_IcarusFreeEnt( gentity_t *ed )
-{
-	Df3Game()->FreeEntity( ed );
 }
 
 static inline void Game_NavClearWayEdges( gentity_t *ed )
@@ -257,12 +253,6 @@ static inline void Game_NavStartSearchBehavior( gentity_t *self, bState_t bSID )
 	}
 }
 
-static inline void Game_RunBehaviorScript( gentity_t *self, int bset, const char *bs_name )
-{
-	Df3Game()->DebugPrint( IGameInterface::WL_VERBOSE, "%s attempting to run bSet %s (%s)\n", self->targetname, GetStringForID( BSETTable, bset ), bs_name );
-	Df3Game()->RunScript( self, bs_name );
-}
-
 static inline qboolean Game_BobaFlying( gentity_t *self ) { return Boba_Flying( self ); }
 static inline void Game_BobaFlyStart( gentity_t *self ) { Boba_FlyStart( self ); }
 static inline void Game_BobaFlyStop( gentity_t *self ) { Boba_FlyStop( self ); }
@@ -281,7 +271,6 @@ static inline qboolean Game_NavReachedGoal( gentity_t *self, gentity_t *goal, in
 	return (qboolean)STEER::Reached( self, goal, radius, flying != qfalse );
 }
 
-static inline void Game_SaboteurCloak( gentity_t *ent ) { Saboteur_Cloak( ent ); }
 static inline void Game_HowlerClearTimers( gentity_t *ent ) { Howler_ClearTimers( ent ); }
 static inline void Game_VehicleRegister( gentity_t *ent ) { Vehicle_Register( ent ); }
 static inline void Game_SandCreatureClearTimers( gentity_t *ent ) { SandCreature_ClearTimers( ent ); }
@@ -965,14 +954,93 @@ static inline void Game_StartRoll( gentity_t *ent, int anim ) { G_StartRoll( ent
 
 // ARC-03d Wave 3 hooks (g_active)
 static inline qboolean Game_NavUsesNewNavSystem( void ) { return qtrue; }
-static inline void Game_RunCinematicSkipScript( const char *scriptName )
-{
-	Df3Game()->RunScript( &g_entities[0], scriptName );
-}
 // TODO(ARC-03f): retire once bg_pmove.cpp unifies.
 static inline void Game_CmdForRoll( playerState_t *ps, usercmd_t *pCmd )
 {
 	PM_CmdForRoll( ps, pCmd );
+}
+
+// ARC-03e hooks (Q3_Interface)
+extern cvar_t *g_char_skin_head;
+extern cvar_t *g_char_skin_torso;
+extern cvar_t *g_char_skin_legs;
+extern void Rail_LockCenterOfTrack( const char *trackName );
+extern void Rail_UnLockCenterOfTrack( const char *trackName );
+extern void WP_SetSaberOrigin( gentity_t *self, vec3_t newOrg );
+extern void G_ChangePlayerModel( gentity_t *ent, const char *newModel );
+
+static inline void Game_OnSetObjective( int objectiveID, qboolean isFailed )
+{
+	if ( objectiveID == LIGHTSIDE_OBJ && isFailed )
+	{
+		G_CheckPlayerDarkSide();
+	}
+}
+
+static inline int Game_ClampScriptForceLevel( int entID, int forceLevel, int currentLevel )
+{
+	(void)entID;
+	(void)currentLevel;
+	return forceLevel;
+}
+
+static inline qboolean Game_ScriptForcePowerUpdatesDatapad( void )
+{
+	return qfalse;
+}
+
+static inline void Game_RailLockCenterOfTrack( const char *trackName )
+{
+	Rail_LockCenterOfTrack( trackName );
+}
+
+static inline void Game_RailUnLockCenterOfTrack( const char *trackName )
+{
+	Rail_UnLockCenterOfTrack( trackName );
+}
+
+// TODO(ARC-03f): retire once wp_saber.cpp unifies.
+static inline void Game_SetSaberOrigin( gentity_t *self, vec3_t newOrg )
+{
+	WP_SetSaberOrigin( self, newOrg );
+}
+
+static inline void Game_ChangePlayerModel( gentity_t *ent, const char *newModel )
+{
+	G_ChangePlayerModel( ent, newModel );
+}
+
+static inline void Game_SetWinterGear( gentity_t *ent, int entID, qboolean enable )
+{
+	if ( entID == 0 || ( ent->NPC_type && Q_stricmp( ent->NPC_type, "player" ) == 0 ) )
+	{
+		char strSkin[MAX_QPATH];
+		if ( enable )
+		{
+			Com_sprintf( strSkin, sizeof( strSkin ), "models/players/%s/|%s|%s|%s", g_char_model->string, g_char_skin_head->string, "torso_g1", "lower_e1" );
+		}
+		else if ( Q_stricmp( g_char_skin_head->string, "model_default" ) == 0
+			&& Q_stricmp( g_char_skin_torso->string, "model_default" ) == 0
+			&& Q_stricmp( g_char_skin_legs->string, "model_default" ) == 0 )
+		{
+			Com_sprintf( strSkin, sizeof( strSkin ), "models/players/%s/model_default.skin", g_char_model->string );
+		}
+		else
+		{
+			Com_sprintf( strSkin, sizeof( strSkin ), "models/players/%s/|%s|%s|%s", g_char_model->string, g_char_skin_head->string, g_char_skin_torso->string, g_char_skin_legs->string );
+		}
+		int iSkinID = gi.RE_RegisterSkin( strSkin );
+		if ( iSkinID )
+		{
+			gi.G2API_SetSkin( &ent->ghoul2[ent->playerModel], G_SkinIndex( strSkin ), iSkinID );
+		}
+	}
+}
+
+static inline qboolean Game_GetObjectiveLightside( float *value )
+{
+	*value = level.clients[0].sess.mission_objectives[LIGHTSIDE_OBJ].status;
+	return qtrue;
 }
 
 #endif // __G_GAME_HOOKS_H__
