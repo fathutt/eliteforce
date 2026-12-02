@@ -102,14 +102,17 @@ void CG_MissionFailed(void)
 		{
 			case -1:	//Our HERO DIED!!!
 				// Unified key MISSIONFAILED_PLAYER (owner decision 02.12);
-				// fall back to MISSIONFAILED_KYLE while retail JO strings lack it.
-				if ( cgi_SP_GetStringTextString( DF3_SP_PREFIX "MISSIONFAILED_PLAYER", NULL, 0 ) > 0 )
+				// fall back to MISSIONFAILED_KYLE only when retail JO strings
+				// provide KYLE and lack PLAYER (keeps PLAYER when no string
+				// table is loaded, e.g. smokeuiloc).
+				if ( cgi_SP_GetStringTextString( DF3_SP_PREFIX "MISSIONFAILED_PLAYER", NULL, 0 ) == 0
+					&& cgi_SP_GetStringTextString( DF3_SP_PREFIX "MISSIONFAILED_KYLE", NULL, 0 ) > 0 )
 				{
-					text = "@" DF3_SP_PREFIX "MISSIONFAILED_PLAYER";
+					text = "@" DF3_SP_PREFIX "MISSIONFAILED_KYLE";
 				}
 				else
 				{
-					text = "@" DF3_SP_PREFIX "MISSIONFAILED_KYLE";
+					text = "@" DF3_SP_PREFIX "MISSIONFAILED_PLAYER";
 				}
 				break;
 			case MISSIONFAILED_JAN:
