@@ -499,6 +499,23 @@ extern	cvar_t	*g_developer;
 extern	cvar_t	*g_knockback;
 extern	cvar_t	*g_inactivity;
 extern	cvar_t	*g_debugMove;
+extern	cvar_t	*g_moveTrace;
+extern	cvar_t	*pmove_fixed;
+extern	cvar_t	*pmove_msec;
+
+// Populate pmove_t fixed-step fields identically for both server Pmove and
+// cgame prediction so the two stay in lockstep (DET-09). The lower bound of
+// 1 ms guarantees the loop in Pmove always advances toward finalTime.
+static inline void G_ConfigurePmoveFixed( pmove_t *pm )
+{
+	pm->pmove_fixed = ( pmove_fixed && pmove_fixed->integer ) ? qtrue : qfalse;
+	pm->pmove_msec = ( pmove_msec ) ? pmove_msec->integer : 8;
+	if ( pm->pmove_msec < 1 ) {
+		pm->pmove_msec = 1;
+	} else if ( pm->pmove_msec > 33 ) {
+		pm->pmove_msec = 33;
+	}
+}
 extern	cvar_t	*g_subtitles;
 extern	cvar_t	*g_removeDoors;
 

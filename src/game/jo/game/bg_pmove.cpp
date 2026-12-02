@@ -8940,7 +8940,7 @@ static qboolean PM_WeaponOkOnVehicle( int weapon )
 	return qfalse;
 }
 
-void Pmove( pmove_t *pmove )
+static void PmoveSingle( pmove_t *pmove )
 {
 	Vehicle_t *pVeh = NULL;
 
@@ -9268,4 +9268,65 @@ void Pmove( pmove_t *pmove )
 	{//half grav
 		pm->ps->gravity *= 2;
 	}
+
+	if ( g_moveTrace && g_moveTrace->integer && pm->ps->clientNum == 0 )
+	{
+		Com_Printf( "movetrace t=%i msec=%i org=%.4f %.4f %.4f vel=%.4f %.4f %.4f ground=%i mins=%.2f maxs=%.2f vh=%i\n",
+			pm->ps->commandTime, pml.msec,
+			pm->ps->origin[0], pm->ps->origin[1], pm->ps->origin[2],
+			pm->ps->velocity[0], pm->ps->velocity[1], pm->ps->velocity[2],
+			pm->ps->groundEntityNum, pm->mins[2], pm->maxs[2],
+			pm->ps->viewheight );
+	}
+}
+
+/*
+================
+Pmove
+
+Fixed-step wrapper matching Academy's Pmove (DET-09): cuts each command into
+pmove_msec steps (default 8 ms) so jump height and gravity integration do not
+depend on frame rate. Carries cmd.upmove unchanged across sub-steps so force
+jump is timed by real hold duration rather than frame duration.
+================
+*/
+void Pmove( pmove_t *pmove )
+{
+	int	finalTime;
+
+	if ( !pmove->pmove_fixed )
+	{
+		PmoveSingle( pmove );
+		return;
+	}
+
+	finalTime = pmove->cmd.serverTime;
+
+	if ( finalTime <= pmove->ps->commandTime )
+	{
+		// Always run at least one PmoveSingle so ClientThink never copies
+		// zeroed pm.mins/maxs into the player entity.
+		PmoveSingle( pmove );
+		return;
+	}
+
+	if ( finalTime > pmove->ps->commandTime + 200 )
+	{
+		pmove->ps->commandTime = finalTime - 200;
+	}
+
+	while ( pmove->ps->commandTime != finalTime )
+	{
+		int	msec = finalTime - pmove->ps->commandTime;
+
+		if ( msec > pmove->pmove_msec )
+		{
+			msec = pmove->pmove_msec;
+		}
+
+		pmove->cmd.serverTime = pmove->ps->commandTime + msec;
+		PmoveSingle( pmove );
+	}
+
+	pmove->cmd.serverTime = finalTime;
 }

@@ -19643,6 +19643,11 @@ if [ "${DF3_SMOKE_MOVE:-0}" = "1" ]; then
         if [ "$MOVE_SAMPLES" -lt 30 ]; then
             report "the movement lane got only $MOVE_SAMPLES server frame(s)"
         fi
+        # DET-09: pmove_fixed defaults to 1 with pmove_msec=8, so the 33 ms
+        # fixedtime command must be subdivided into steps no larger than 8 ms.
+        if [ "$MOVE_HI" -gt 8 ]; then
+            report "pmove step reached $MOVE_HI ms under fixedtime 33 (expected <= 8 ms with pmove_fixed=1)"
+        fi
         # HE LEFT THE GROUND, and that is all the COUNT is asked for.
         #
         # It used to want ten airborne steps, and a step is a server frame - so

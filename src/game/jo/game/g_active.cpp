@@ -2820,6 +2820,7 @@ extern cvar_t	*g_skippingcin;
 	pm.pointcontents = gi.pointcontents;
 	pm.debugLevel = g_debugMove->integer;
 	pm.noFootsteps = qfalse;//( g_dmflags->integer & DF_NO_FOOTSTEPS ) > 0;
+	G_ConfigurePmoveFixed( &pm );
 
 	VectorCopy( client->ps.origin, oldOrigin );
 

@@ -695,10 +695,9 @@ void G_InitCvars( void ) {
 		"1 prints a line for every simulated movement step of the local player" );
 
 	// Cut a command's interval into fixed steps instead of integrating it in
-	// one. Named as the multiplayer branch names them, because that is where
-	// they come from and anyone who has met them there will look for these.
-	// Off by default; see the note above Pmove.
-	pmove_fixed = gi.cvar ( "pmove_fixed", "0", CVAR_ARCHIVE ,
+	// one. On by default in both games (DET-09, owner decision 2026-10-26) so
+	// jump height and gravity integration do not drift with frame rate.
+	pmove_fixed = gi.cvar ( "pmove_fixed", "1", CVAR_ARCHIVE ,
 		"1 moves in fixed time steps, so jump height stops depending on the frame rate" );
 	pmove_msec = gi.cvar ( "pmove_msec", "8", CVAR_ARCHIVE ,
 		"the size of one fixed movement step in milliseconds, 1 to 33" );

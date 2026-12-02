@@ -157,6 +157,9 @@ cvar_t	*g_synchSplitAnims;
 
 cvar_t	*g_inactivity;
 cvar_t	*g_debugMove;
+cvar_t	*g_moveTrace;
+cvar_t	*pmove_fixed;
+cvar_t	*pmove_msec;
 cvar_t	*g_debugDamage;
 cvar_t	*g_weaponRespawn;
 cvar_t	*g_subtitles;
@@ -623,6 +626,12 @@ void G_InitCvars( void ) {
 		"seconds without input before a client is dropped; 0 never drops one" );
 	g_debugMove = gi.cvar ("g_debugMove", "0", CVAR_CHEAT , 
 		"print what the movement code is deciding" );
+	g_moveTrace = gi.cvar ( "g_moveTrace", "0", 0 ,
+		"1 prints a line for every simulated movement step of the local player" );
+	pmove_fixed = gi.cvar ( "pmove_fixed", "1", CVAR_ARCHIVE ,
+		"1 moves in fixed time steps, so jump height stops depending on the frame rate" );
+	pmove_msec = gi.cvar ( "pmove_msec", "8", CVAR_ARCHIVE ,
+		"the size of one fixed movement step in milliseconds, 1 to 33" );
 	g_debugDamage = gi.cvar ("g_debugDamage", "0", CVAR_CHEAT , 
 		"print what every hit did and to whom" );
 	// Level 1 is WL_ERROR, and Q3_DebugPrint drops everything above the level this

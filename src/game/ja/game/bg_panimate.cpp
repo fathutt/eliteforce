@@ -5271,7 +5271,7 @@ void PM_TorsoAnimLightsaber()
 								|| pm->ps->legsAnim == BOTH_WALK_DUAL
 								|| pm->ps->legsAnim == BOTH_WALKBACK_STAFF
 								|| pm->ps->legsAnim == BOTH_WALKBACK_DUAL )
-							&& pm->ps->saberBlockingTime < cg.time )
+							&& pm->ps->saberBlockingTime < pm->cmd.serverTime )
 						{//running w/1-handed weapon uses full-body anim
 							PM_SetAnim(pm,SETANIM_TORSO,pm->ps->legsAnim,SETANIM_FLAG_NORMAL);
 						}
@@ -5508,7 +5508,7 @@ void PM_TorsoAnimLightsaber()
 								|| pm->ps->legsAnim == BOTH_WALK_DUAL
 								|| pm->ps->legsAnim == BOTH_WALKBACK_STAFF
 								|| pm->ps->legsAnim == BOTH_WALKBACK_DUAL )
-								&& pm->ps->saberBlockingTime < cg.time )
+								&& pm->ps->saberBlockingTime < pm->cmd.serverTime )
 							{//running w/1-handed weapon uses full-body anim
 								int setFlags = SETANIM_FLAG_NORMAL;
 								if ( PM_LandingAnim( pm->ps->torsoAnim ) )

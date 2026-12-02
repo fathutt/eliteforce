@@ -682,6 +682,7 @@ void CG_PredictPlayerState( void ) {
 	cg_pmove.pointcontents = CG_PointContents;
 	cg_pmove.tracemask = MASK_PLAYERSOLID;
 	cg_pmove.noFootsteps = qfalse;//( cgs.dmflags & DF_NO_FOOTSTEPS ) > 0;
+	G_ConfigurePmoveFixed( &cg_pmove );
 
 	// save the state before the pmove so we can detect transitions
 	oldPlayerState = cg.predicted_player_state;

@@ -5297,7 +5297,10 @@ void PM_HoverTrace( void )
 		{//part of us is sticking out of water
 			if ( fabs(pm->ps->velocity[0]) + fabs(pm->ps->velocity[1]) > 100 )
 			{//moving at a decent speed
-				if ( Q_irand( pml.frametime, 100 ) >= 50 )
+				// pml.frametime is seconds, so (int)pml.frametime was always 0 and
+				// Q_irand(pml.frametime, 100) >= 50 fired at 50% per sub-step (4x too
+				// fast at 8 ms). Scale by pml.frametime (~15/s, matching 30 fps) (DET-09).
+				if ( Q_flrand( 0.0f, 1.0f ) < pml.frametime * 15.0f )
 				{//splash
 					vAng[PITCH] = vAng[ROLL] = 0;
 					vAng[YAW] = pVeh->m_vOrientation[YAW];
@@ -5349,7 +5352,7 @@ void PM_HoverTrace( void )
 				{//hovering on water, make a spash if moving
 					if ( fabs(pm->ps->velocity[0]) + fabs(pm->ps->velocity[1]) > 100 )
 					{//moving at a decent speed
-						if ( Q_irand( pml.frametime, 100 ) >= 50 )
+						if ( Q_flrand( 0.0f, 1.0f ) < pml.frametime * 15.0f )
 						{//splash
 							vAng[PITCH] = vAng[ROLL] = 0;
 							vAng[YAW] = pVeh->m_vOrientation[YAW];
@@ -5364,7 +5367,7 @@ void PM_HoverTrace( void )
 
 				if (pVeh->m_ulFlags & VEH_SLIDEBREAKING)
 				{
-  				 	if ( Q_irand( pml.frametime, 100 ) >= 50 )
+					if ( Q_flrand( 0.0f, 1.0f ) < pml.frametime * 15.0f )
 					{//dust
 						VectorClear(fxAxis[0]);
 					 	fxAxis[0][2] = 1;
@@ -9145,7 +9148,7 @@ void PM_SetSaberMove(saberMoveName_t newMove)
 
 	if ( newMove == LS_READY )
 	{
-		if ( pm->ps->saberBlockingTime > cg.time )
+		if ( pm->ps->saberBlockingTime > pm->cmd.serverTime )
 		{
 			manualBlocking = qtrue;
 			if ( !pm->ps->SaberActive() )
@@ -12479,7 +12482,7 @@ void PM_WeaponLightsaber(void)
 			else
 			{//FIXME: what about returning from a parry?
 				//PM_SetSaberMove( LS_READY );
-				if ( pm->ps->saberBlockingTime > cg.time )
+				if ( pm->ps->saberBlockingTime > pm->cmd.serverTime )
 				{
 					PM_SetSaberMove( LS_READY );
 				}
@@ -15109,10 +15112,10 @@ reaches z = 11.95, 12.45 and 13.03 on an idle machine, where steps are 5 to
 158 ms. Twenty per cent more jump for a slower computer.
 
 Cutting the interval into fixed steps is the multiplayer branch's answer and
-single player never got it. Off by default: with pmove_fixed at zero this is
-one call and the same clamp as before, so nothing moves for anyone who has not
-asked. Turning it on changes how the game feels, and nothing in a headless
-bench can judge that.
+single player now enables it by default in both games (DET-09, owner decision
+2026-10-26): pmove_fixed defaults to 1 and pmove_msec to 8, with prediction in
+cg_predict.cpp using the same G_ConfigurePmoveFixed helper. Setting pmove_fixed
+to zero restores the legacy single-step path.
 
 WHAT IS DELIBERATELY NOT HERE. The reference implementation re-asserts the
 jump button between steps:
