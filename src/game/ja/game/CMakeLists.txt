@@ -67,7 +67,6 @@ set(JAGameGameFiles
 	"${JADir}/game/g_active.cpp"
 	"${JADir}/game/g_client_ja.cpp"
 	"${JADir}/game/g_cmds_ja.cpp"
-	"${JADir}/game/g_combat.cpp"
 	"${JADir}/game/g_emplaced.cpp"
 	"${JADir}/game/g_main_ja.cpp"
 	"${JADir}/game/g_nav.cpp"

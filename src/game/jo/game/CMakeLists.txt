@@ -52,7 +52,6 @@ set(JOGameGameFiles
 	"${JODir}/game/g_active.cpp"
 	"${JODir}/game/g_client_jo.cpp"
 	"${JODir}/game/g_cmds_jo.cpp"
-	"${JODir}/game/g_combat.cpp"
 	"${JODir}/game/g_emplaced.cpp"
 	"${JODir}/game/g_main_jo.cpp"
 	"${JODir}/game/g_nav.cpp"

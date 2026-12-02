@@ -48,17 +48,6 @@ void WP_SabersDamageTrace( gentity_t *ent, qboolean noEffects )
 	WP_SaberDamageTrace( ent );
 }
 
-// Defined in ja/game/g_combat.cpp (ARC-03d Wave 2).
-qboolean G_GetRootSurfNameWithVariant( gentity_t *ent, const char *rootSurfName, char *returnSurfName, int returnSize )
-{
-	(void)ent;
-	if ( returnSurfName && returnSize > 0 )
-	{
-		Q_strncpyz( returnSurfName, rootSurfName ? rootSurfName : "", returnSize );
-	}
-	return qfalse;
-}
-
 // Defined in ja/game/wp_saber.cpp & bg_pmove.cpp (ARC-03d/f); needed by shared AI_Jedi.cpp.
 void WP_DeactivateSaber( gentity_t *self, qboolean clearLength )
 {

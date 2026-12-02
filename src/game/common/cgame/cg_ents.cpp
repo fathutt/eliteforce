@@ -2087,7 +2087,6 @@ void CG_Limb ( centity_t *cent )
 		}
 		else
 		{
-extern cvar_t	*g_dismemberment;
 extern cvar_t	*g_saberRealisticCombat;
 			//3) turn off w/descendants that surf in original model
 			if ( cent->gent->target && cent->gent->target[0] )//stubTagName (Outcast dismemberment smoke)
@@ -2117,8 +2116,7 @@ extern cvar_t	*g_saberRealisticCombat;
 			}
 			if ( owner->client->NPC_class == CLASS_PROTOCOL
 				|| (debug_subdivision && debug_subdivision->integer)
-				|| (g_dismemberment && g_dismemberment->integer >= 11381138)
-				|| g_saberRealisticCombat->integer )
+				|| (g_saberRealisticCombat && g_saberRealisticCombat->integer > 1) )
 			{
 				//wait 100ms before allowing owner to be dismembered again
 				cent->gent->aimDebounceTime = cg.time + 100;

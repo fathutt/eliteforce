@@ -482,6 +482,7 @@ set(GameSharedGameFiles
 	"${GameCommonDir}/game/g_items.cpp"
 	"${GameCommonDir}/game/g_spawn.cpp"
 	"${GameCommonDir}/game/g_cmds.cpp"
+	"${GameCommonDir}/game/g_combat.cpp"
 	"${GameCommonDir}/game/g_savegame.cpp"
 	"${GameCommonDir}/game/g_main.cpp"
 	"${GameCommonDir}/game/g_client.cpp"

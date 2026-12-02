@@ -683,4 +683,22 @@ static inline void Game_SaberDeactivateTrail( gentity_t *ent )
 	}
 }
 
+// ARC-03d Wave 2 hooks (g_combat)
+static inline void Game_CombatNpcLeaveTroop( gentity_t *self ) { (void)self; }
+static inline void Game_CombatRancorDropVictim( gentity_t *self ) { (void)self; }
+static inline void Game_CombatWampaDropVictim( gentity_t *self ) { (void)self; }
+static inline qboolean Game_CombatWampaCheckDropVictim( gentity_t *self, qboolean excludeMe ) { (void)self; (void)excludeMe; return qfalse; }
+static inline void Game_CombatStopForceHealEffects( gentity_t *self ) { (void)self; }
+static inline qboolean Game_CombatBobaStopKnockdown( gentity_t *self, gentity_t *pusher, const vec3_t pushDir ) { (void)self; (void)pusher; (void)pushDir; return qfalse; }
+static inline void Game_CombatBobaDustFallNear( const vec3_t origin, int dustcount ) { (void)origin; (void)dustcount; }
+// TODO(ARC-03f): retire once bg_pmove.cpp unifies.
+static inline void Game_StartRoll( gentity_t *ent, int anim ) { (void)ent; (void)anim; }
+// TODO(ARC-03d Wave 3): retire once g_active.cpp unifies.
+static inline void Game_GetMassAndVelocityForEnt( gentity_t *ent, float *mass, vec3_t velocity )
+{
+	(void)ent;
+	if ( mass ) { *mass = 100.0f; }
+	if ( velocity ) { VectorClear( velocity ); }
+}
+
 #endif // __G_GAME_HOOKS_H__
