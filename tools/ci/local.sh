@@ -267,7 +267,7 @@ fi
 # smokesan needs the sanitized build to exist first.
 BUILD_STAGES=( sanitizers debug smokesan )
 
-LANE_STAGES=( policy release windows tests smoke smokedebug smokenoqueue smokelightvolume smoketonemap smokeshadowmap smokewide smokejo smokesave smokejosave smokereplay smokejoreplay smokeskin smokeskinshift smokelightmap smokehdrlightmap smokegamecmd smokeshadow smokecloud smokemapent smokemenumodel smokemenulight smokepbrchar smokevidrestart smokebloom smokescene smokeao smokevsync smokeresize smokemsaa smokedglow smokepicmip smokecubemap smokealltargets smokedebugviews smokerml smokermlmenu smokermlsettings smokejormlsettings smokefrontmenu smokedatapad smokeicons smokegoggles smokeshield smokescripta smokescriptb smokejoscripta smokejoscriptb smoketurn smokeminlight smokegridhot smokesun smokelimbs smokejolimbs smokecutscene smokejocutscene smokeskyclouds smokeshipsky smokebackdrop smokepatch smokepatchstitch smokesaveleak smokeselect smokebigface smokevertcolor smokemanifest smokenomanifest smokesdlkey smokeconfig smokeoverride smokeoverrideloose smokeoverrideearly smokeoverrideswapped smokesuffixmap smokesuffixnone smoketransparency smokecluster smokeprofile smokesoftparticles smokewater smokewatersoftoff smokewatersky smokewatermirror smokewaterstages smokewaterfall smokewatersteep smokestrings smokeuiloc smokeweather smoketcmod smokedeform smokephys smokephysshaded smokepak cmake4 internallibs internalpak internalimages move prepass fog noassets badbsp )
+LANE_STAGES=( policy release windows tests smoke smokedebug smokenoqueue smokelightvolume smoketonemap smokeshadowmap smokewide smokejo smokesave smokejosave smokereplay smokejoreplay smokeskin smokeskinshift smokelightmap smokehdrlightmap smokegamecmd smokeshadow smokecloud smokemapent smokemenumodel smokemenulight smokepbrchar smokevidrestart smokebloom smokescene smokeao smokevsync smokeresize smokemsaa smokedglow smokepicmip smokecubemap smokealltargets smokedebugviews smokerml smokermlmenu smokermlsettings smokejormlsettings smokefrontmenu smokedatapad smokeicons smokegoggles smokeshield smokescripta smokescriptb smokejoscripta smokejoscriptb smokenav smoketurn smokeminlight smokegridhot smokesun smokelimbs smokejolimbs smokecutscene smokejocutscene smokeskyclouds smokeshipsky smokebackdrop smokepatch smokepatchstitch smokesaveleak smokeselect smokebigface smokevertcolor smokemanifest smokenomanifest smokesdlkey smokeconfig smokeoverride smokeoverrideloose smokeoverrideearly smokeoverrideswapped smokesuffixmap smokesuffixnone smoketransparency smokecluster smokeprofile smokesoftparticles smokewater smokewatersoftoff smokewatersky smokewatermirror smokewaterstages smokewaterfall smokewatersteep smokestrings smokeuiloc smokeweather smoketcmod smokedeform smokephys smokephysshaded smokepak cmake4 internallibs internalpak internalimages move prepass fog noassets badbsp )
 
 # A SLICE OF THE LANES, for a machine that has more than one of itself.
 #
@@ -2710,37 +2710,15 @@ stage_smoketurn() {
 # things: the interpreter ran a statement, the statement reached the screen,
 # and a script that waits on a task group nobody declared says so - which it
 # did not do for twenty years, under a TODO asking for exactly that.
-# AI-01: THE FIRST LANE ON THIS BENCH THAT ASKS ABOUT AN NPC RATHER THAN THE
-# PLAYER.
+# AI-01 / BEN-107: THE FIRST LANE ON THIS BENCH THAT ASKS ABOUT AN NPC RATHER
+# THAN THE PLAYER.
 #
-# NOT IN LANE_STAGES AND NOT IN CI, DELIBERATELY, UNTIL ITS OBSERVABLE IS SOUND.
-# Run it by name - "local.sh smokenav" - and read the findings in the commit
-# that built it. Two things came out of its first run and both are fatal to a
-# verdict:
-#
-#   the fixture's waypoint entities CRASH the map. Measured by bisecting the
-#   fixture five ways: both variants carrying --navpath die before the run
-#   reaches its own deadline marker, all three without it survive. Nothing is
-#   printed between "Server: df3_nav" and the process ending.
-#
-#   and SET_NAVGOAL COMPLETES ITS TASK WHETHER OR NOT THERE IS ANYWHERE TO GO.
-#   The variant with an NPC and no navgoal at all printed ARRIVED, and so did
-#   the one whose character is NOTSOLID and therefore not even linked into the
-#   world. The argument this lane was built on - that a print after SET_NAVGOAL
-#   is a statement about arrival - is WRONG, and the bisect is what said so.
-#
-# A lane that cannot fail is not a lane, and a lane that passes on a character
-# who never moved is worse. It stays out of the run until it asserts on the
-# character's POSITION rather than on a print.
-#
-# stage_move is the player's fall, his jump and his gravity. Nothing until now
-# has asked whether a CHARACTER can get anywhere, and that question is about to
-# decide NAV-01 - replacing both games' navigation with Recast/Detour - with no
-# number on the thing being replaced. This is that number's instrument.
-#
-# It needs the script trace (its verdict is two print statements) and it needs
-# real time (a character walking 350 units), so it gets the script lane's
-# timeout rather than the default.
+# Repaired in BEN-107: grid2_vs now handles 1D waypoint chains (mScale == 0)
+# without dividing by zero, Q3_SetNavGoal returns qtrue on G_Find targets, and
+# the verdict asserts on df3walk's actual position in entitylist before/after
+# (y <= -150 -> y >= 150, dy >= 300) under --null-gpu rather than on the print
+# alone. smokejonav stays opt-in until NAV-01 (Recast/Detour) replaces JO's
+# separate legacy navigator.
 stage_smokenav() {
     DF3_SMOKE_NAV=1 \
     DF3_SMOKE_DISPLAY="${DF3_SMOKE_NAV_DISPLAY:-:91}" \

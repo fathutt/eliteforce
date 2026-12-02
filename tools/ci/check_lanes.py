@@ -87,6 +87,7 @@ PAIRS = {
     "smokescriptb":         "A compiled script, run and photographed",
     "smokejoscripta":       "The same scripts, as Jedi Outcast",
     "smokejoscriptb":       "The same scripts, as Jedi Outcast",
+    "smokenav":             "A character navigates along waypoints to his navgoal",
     "smoketurn":            "Turning on the spot, with and without turn animations",
     "smokelimbs":           "Who the story wants back in one piece",
     "smokejolimbs":         "Who the story wants back in one piece, in Outcast",

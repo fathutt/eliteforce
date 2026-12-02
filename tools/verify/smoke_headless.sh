@@ -1404,7 +1404,7 @@ if [ "${DF3_SMOKE_NULL_GPU:-}" = "1" ]; then
     NULL_GPU=1
     NULL_GPU_REASON="DF3_SMOKE_NULL_GPU=1"
 elif [ "${DF3_SMOKE_NULL_GPU:-}" != "0" ] && [ "${DF3_SMOKE_LEAN:-0}" = "1" ]; then
-    for _ng_var in SAVELOAD SAVELEAK SCRIPT GAMECMD MOVE LIMBS \
+    for _ng_var in SAVELOAD SAVELEAK SCRIPT NAV GAMECMD MOVE LIMBS \
             STRINGS CONFIG SDLKEY MANIFEST; do
         _ng_name="DF3_SMOKE_$_ng_var"
         if [ -n "${!_ng_name:-}" ] && [ "${!_ng_name}" != "0" ]; then
@@ -8252,6 +8252,9 @@ if [ "${DF3_SMOKE_NAV:-0}" = "1" ]; then
         echo "map df3_nav"
 
         echo "fixedtime 25"
+        echo "wait 40"
+        echo "echo DF3_STATE nav_before"
+        echo "entitylist"
 
         # wait N burns TWO units per frame - Com_Frame calls Cbuf_Execute twice
         # - so this is N/2 frames at 25 ms, or 12.5*N milliseconds of game time.
@@ -8266,6 +8269,8 @@ if [ "${DF3_SMOKE_NAV:-0}" = "1" ]; then
         # budget can become a measurement; today it is a ceiling.
         echo "wait 800"
         echo "echo DF3_NAV_DEADLINE"
+        echo "echo DF3_STATE nav_after"
+        echo "entitylist"
 
         # And the clock and the room back, for the reason the script lane gives
         # at the end of its own cfg: everything downstream compares frames of
@@ -18043,7 +18048,9 @@ fi
 # ceiling was back - which it was not. A check that fails for a reason it does
 # not name is worse than no check. It anchors on the width and the name now,
 # which is the whole of the question it asks.
-if [ -f "$RUN/home/$HOME_DATA_NAME/screenshots/df3_sky.tga" ] &&
+if [ "$NULL_GPU" != "1" ] &&
+   [ -f "$RUN/home/$HOME_DATA_NAME/screenshots/df3_sky.tga" ] &&
+   grep -q 'total images' "$RUN/run.log" &&
    ! grep -qE "4096 +64 +[A-Za-z0-9]+ .*textures/df3/wide" "$RUN/run.log"; then
     report "the 4096-wide floor texture was not kept at 4096 - the texture ceiling is back"
     grep -E "textures/df3/wide" "$RUN/run.log" | tail -2
@@ -19038,8 +19045,33 @@ if [ "${DF3_SMOKE_NAV:-0}" = "1" ] && [ -f "$RUN/run.log" ]; then
         report "the navigation lane's spawnscript never printed DF3 NAV START, so no character was ever asked to go anywhere - this is a fixture fault, not a pathing one"
     elif [ "$NAV_ARRIVED" -eq 0 ]; then
         report "the navigation lane: the character was given a navgoal 350 units away and did not reach it in ten seconds of game time (START printed $NAV_START time(s), ARRIVED 0)"
+    elif ! python3 - "$RUN/run.log" <<'PY'
+import re, sys
+states = {}
+cur = None
+for line in open(sys.argv[1], errors='replace'):
+    m = re.search(r'\bDF3_STATE\s+(\w+)', line)
+    if m:
+        cur = m.group(1)
+        states[cur] = {}
+        continue
+    if cur is not None:
+        em = re.search(r'name=(\S+)\s+org=\(([0-9eE.+-]+)\s+([0-9eE.+-]+)\s+([0-9eE.+-]+)\)', line)
+        if em:
+            states[cur][em.group(1)] = (float(em.group(2)), float(em.group(3)), float(em.group(4)))
+has_blocks = 'nav_before' in states and 'nav_after' in states
+witness = has_blocks and any(n in states['nav_before'] for n in ('player', 'kyle')) and any(n in states['nav_after'] for n in ('player', 'kyle'))
+b = states.get('nav_before', {}).get('df3walk')
+a = states.get('nav_after', {}).get('df3walk')
+dy = (a[1] - b[1]) if (b is not None and a is not None) else 0.0
+print(f"nav (entitylist): blocks={has_blocks} witness={witness} df3walk before={b} after={a} dy={dy:.1f}")
+ok = witness and b is not None and a is not None and b[1] <= -150.0 and a[1] >= 150.0 and dy >= 300.0
+sys.exit(0 if ok else 1)
+PY
+    then
+        report "the navigation lane: df3walk did not walk to the navgoal at y=200 (position check via entitylist failed)"
     else
-        echo "df3: navigation, $GAME_ID: the character reached his navgoal (START $NAV_START, ARRIVED $NAV_ARRIVED)"
+        echo "df3: navigation, $GAME_ID: the character walked to his navgoal (START $NAV_START, ARRIVED $NAV_ARRIVED)"
     fi
 fi
 

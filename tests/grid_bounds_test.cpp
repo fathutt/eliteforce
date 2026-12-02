@@ -101,6 +101,42 @@ int main( void )
 	}
 	check( visited > 0 && visited <= 9, "and so does one outside the other way" );
 
+	// BEN-107: degenerate 1D bounds (all points share X=0, as in a straight
+	// waypoint chain) leave mScale[0] == 0.0f. Lookups, cell coords and ranged
+	// iteration must not divide by zero or assert out.
+	{
+		ratl::grid2_vs<int, 8, 5> line;
+		for ( int y = 0; y < 5; y++ )
+		{
+			for ( int x = 0; x < 8; x++ )
+			{
+				line.get( x, y ) = y * 100 + x;
+			}
+		}
+		line.expand_bounds( 0.0f, -150.0f );
+		line.expand_bounds( 0.0f,  200.0f );
+
+		int gx = -1, gy = -1;
+		line.get_cell_coords( 0.0f, -150.0f, gx, gy );
+		check( gx == 0 && gy == 0, "1D grid start maps to cell (0,0)" );
+		line.get_cell_coords( 0.0f, 200.0f, gx, gy );
+		check( gx == 0 && gy >= 0 && gy < 5, "1D grid end stays inside bounds" );
+		check( line.get( 0.0f, 0.0f ) >= 0, "1D grid get(float,float) succeeds" );
+
+		ratl::grid2_vs<int, 8, 5>::iterator lit = line.begin( 0.0f, 0.0f );
+		check( *lit >= 0, "1D grid begin(float,float) succeeds" );
+
+		ratl::grid2_vs<int, 8, 5>::riterator lr = line.rangeBegin( 1, 0.0f, 0.0f );
+		int lvis = 0;
+		for ( ; !lr.at_end(); lr++ )
+		{
+			(void)(*lr);
+			lvis++;
+			if ( lvis > 64 ) { break; }
+		}
+		check( lvis > 0 && lvis <= 9, "1D grid rangeBegin stays in bounds" );
+	}
+
 	if ( failures )
 	{
 		printf( "grid_bounds_test: %d failure(s)\n", failures );

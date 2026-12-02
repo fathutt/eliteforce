@@ -1521,6 +1521,17 @@ jobs:
           DF3_SMOKE_TIMEOUT: '900'
         run: bash tools/verify/smoke_headless.sh build
 
+      # AI-01 / BEN-107: an NPC navigates along waypoints to a navgoal and is
+      # verified by actual entitylist position (y <= -150 -> y >= 150) under
+      # --null-gpu.
+      - name: A character navigates along waypoints to his navgoal
+        env:
+          DF3_SMOKE_NAV: '1'
+          DF3_SMOKE_LEAN: '1'
+          DF3_SMOKE_DISPLAY: ':91'
+          DF3_SMOKE_TIMEOUT: '900'
+        run: bash tools/verify/smoke_headless.sh build
+
       # The personal shield, which is what a hit on armour looks like, and the
       # hurtme cheat that made it reachable. Nothing on this bench had ever hit
       # the player, so every effect that exists only in the moments after

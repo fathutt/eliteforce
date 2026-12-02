@@ -184,16 +184,33 @@ public:
 		return mData[(x + y*XSIZE_MAX)];
 	}
 
+	int			coord_to_cell(float v, int axis) const
+	{
+		if (mScale[axis] <= 0.0f)
+		{
+			return 0;
+		}
+		int idx = (int)((v - mMins[axis]) / mScale[axis]);
+		if (idx < 0)
+		{
+			idx = 0;
+		}
+		if (idx >= mSize[axis])
+		{
+			idx = mSize[axis] - 1;
+		}
+		return idx;
+	}
+
     ////////////////////////////////////////////////////////////////////////////////////
 	// Accessor
     ////////////////////////////////////////////////////////////////////////////////////
 	T&			get(float x, float y)
 	{
-		assert(mScale[0]!=0.0f && mScale[1]!=0.0f);
 		truncate_position_to_bounds(x, y);
 
-		int xint = (int)( (x-mMins[0]) / mScale[0] );
-		int yint = (int)( (y-mMins[1]) / mScale[1] );
+		int xint = coord_to_cell(x, 0);
+		int yint = coord_to_cell(y, 1);
 
 		assert(xint>=0 && yint>=0 && xint<mSize[0] && yint<mSize[1]);
 		return mData[(xint + yint*XSIZE_MAX)];
@@ -204,11 +221,10 @@ public:
     ////////////////////////////////////////////////////////////////////////////////////
 	void		get_cell_coords(float x, float y, int& xint, int& yint)
 	{
-		assert(mScale[0]!=0.0f && mScale[1]!=0.0f);
 		truncate_position_to_bounds(x, y);
 
-		xint = (int)( (x-mMins[0]) / mScale[0] );
-		yint = (int)( (y-mMins[1]) / mScale[1] );
+		xint = coord_to_cell(x, 0);
+		yint = coord_to_cell(y, 1);
 
 		assert(xint>=0 && yint>=0 && xint<mSize[0] && yint<mSize[1]);
 	}
@@ -252,21 +268,21 @@ public:
     ////////////////////////////////////////////////////////////////////////////////////
 	void		truncate_position_to_bounds(float& xReal, float& yReal)
 	{
-		if (xReal<mMins[0])
-		{
-			xReal = mMins[0];
-		}
 		if (xReal>(mMaxs[0]-1.0f))
 		{
 			xReal = mMaxs[0]-1.0f;
 		}
-		if (yReal<mMins[1])
+		if (xReal<mMins[0])
 		{
-			yReal = mMins[1];
+			xReal = mMins[0];
 		}
 		if (yReal>(mMaxs[1]-1.0f))
 		{
 			yReal = mMaxs[1]-1.0f;
+		}
+		if (yReal<mMins[1])
+		{
+			yReal = mMins[1];
 		}
 	}
 
@@ -293,14 +309,10 @@ public:
 	}
 	void		scale_by_largest_axis(float& dist)
 	{
-		assert(mScale[0]!=0.0f && mScale[1]!=0.0f);
-		if (mScale[0]>mScale[1])
+		const float largest = (mScale[0] > mScale[1]) ? mScale[0] : mScale[1];
+		if (largest > 0.0f)
 		{
-			dist /= mScale[0];
-		}
-		else
-		{
-			dist /= mScale[1];
+			dist /= largest;
 		}
 	}
 
@@ -409,11 +421,10 @@ public:
     ////////////////////////////////////////////////////////////////////////////////////
 	iterator	begin(float xReal, float yReal)
 	{
-		assert(mScale[0]!=0.0f && mScale[1]!=0.0f);
 		truncate_position_to_bounds(xReal, yReal);
 
-		int x = (int)( (xReal-mMins[0]) / mScale[0] );
-		int y = (int)( (yReal-mMins[1]) / mScale[1] );
+		int x = coord_to_cell(xReal, 0);
+		int y = coord_to_cell(yReal, 1);
 
 		return begin(x,y);
 	}
@@ -562,11 +573,9 @@ public:
 		// outside the grid, and the assert below - which has been right all
 		// along - would have caught it in Debug and nothing would have caught
 		// it in Release. Truncate first, then read.
-		assert(mScale[0]!=0.0f && mScale[1]!=0.0f);
 		truncate_position_to_bounds(xReal, yReal);
-		const float	position[2] = {xReal, yReal};
-		int x = ( (position[0]-mMins[0]) / mScale[0] );
-		int y = ( (position[1]-mMins[1]) / mScale[1] );
+		int x = coord_to_cell(xReal, 0);
+		int y = coord_to_cell(yReal, 1);
 
 		assert(x>=0 && y>=0 && x<XSIZE_MAX && y<YSIZE_MAX);
 		return riterator(this, range, x, y);

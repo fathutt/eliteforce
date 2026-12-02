@@ -136,9 +136,12 @@ void	Svcmd_EntityList_f (void) {
 		if ( check->classname ) {
 			gi.Printf("%s", check->classname);
 		}
-		if ( check->targetname && check->targetname[0] ) {
+		const char *ename = ( check->targetname && check->targetname[0] )
+			? check->targetname
+			: ( check->NPC && check->NPC_type && check->NPC_type[0] ? check->NPC_type : NULL );
+		if ( ename ) {
 			gi.Printf(" name=%s org=(%.1f %.1f %.1f) ang=(%.1f %.1f %.1f) hp=%d mdl=%d ef=0x%x",
-				check->targetname,
+				ename,
 				check->currentOrigin[0], check->currentOrigin[1], check->currentOrigin[2],
 				check->currentAngles[0], check->currentAngles[1], check->currentAngles[2],
 				check->health, check->s.modelindex, check->s.eFlags);

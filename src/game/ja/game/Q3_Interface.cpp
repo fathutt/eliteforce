@@ -1907,6 +1907,7 @@ static qboolean Q3_SetNavGoal( int entID, const char *name )
 				ent->NPC->goalEntity = targ;
 				ent->NPC->goalRadius = sqrt(ent->maxs[0]+ent->maxs[0]) + sqrt(targ->maxs[0]+targ->maxs[0]);
 				ent->NPC->aiFlags &= ~NPCAI_TOUCHED_GOAL;
+				return qtrue;
 			}
 		}
 		else
