@@ -22,12 +22,13 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "cgame/cg_local.h"
-#include "Q3_Interface.h"
+#include "game/Q3_Interface.h"
 #include "game/g_local.h"
 #include "game/g_functions.h"
+#include "game/g_game_hooks.h"
+#include "game/g_spawn_table.h"
 
 extern cvar_t *g_spskill;
-extern cvar_t *g_delayedShutdown;
 
 // these vars I moved here out of the level_locals_t struct simply because it's pointless to try saving them,
 //	and the level_locals_t struct is included in the save process... -slc
@@ -173,7 +174,7 @@ qboolean G_SpawnAngleHack( const char *key, const char *defaultString, float *ou
 
 stringID_table_t flagTable [] =
 {
-	//"noTED", EF_NO_TED,
+	{"noTED", EF_NO_TED},
 	//stringID_table_t Must end with a null entry
 	{ "", 0 }
 };
@@ -271,6 +272,7 @@ field_t fields[] = {
 	{"starttime", FOFS(radius), F_FLOAT},//for dlight
 	{"turfrange", FOFS(radius), F_FLOAT},//for sand creatures
 	{"type", FOFS(count), F_FLOAT},//for fx_crew_beam_in
+	{"fullName", FOFS(fullName), F_LSTRING},
 	{"fxfile", FOFS(fxFile), F_LSTRING},
 	{"fxfile2", FOFS(cameraGroup), F_LSTRING},
 	{"noVisTime", FOFS(endFrame), F_INT},//for NPC_Vehicle
@@ -295,7 +297,7 @@ field_t fields[] = {
 	{"parm14", 0, F_PARM14},
 	{"parm15", 0, F_PARM15},
 	{"parm16", 0, F_PARM16},
-	//{"noTED", FOFS(s.eFlags), F_FLAG},
+	{"noTED", FOFS(s.eFlags), F_FLAG},
 
 //MCG - Begin
 	//extra fields for ents
@@ -637,9 +639,6 @@ spawn_t	spawns[] = {
 	{"func_usable", SP_func_usable},
 	{"func_glass", SP_func_glass},
 
-	{"rail_mover", SP_rail_mover},
-	{"rail_track", SP_rail_track},
-	{"rail_lane", SP_rail_lane},
 
 	{"trigger_always", SP_trigger_always},
 	{"trigger_multiple", SP_trigger_multiple},
@@ -651,8 +650,6 @@ spawn_t	spawns[] = {
 	{"trigger_entdist", SP_trigger_entdist},
 	{"trigger_location", SP_trigger_location},
 	{"trigger_visible", SP_trigger_visible},
-	{"trigger_space", SP_trigger_space},
-	{"trigger_shipboundary", SP_trigger_shipboundary},
 
 	{"target_give", SP_target_give},
 	{"target_delay", SP_target_delay},
@@ -689,23 +686,18 @@ spawn_t	spawns[] = {
 	{"misc_teleporter", SP_misc_teleporter},
 	{"misc_teleporter_dest", SP_misc_teleporter_dest},
 	{"misc_model", SP_misc_model},
-	{"misc_model_static", SP_misc_model_static},
 	{"misc_turret", SP_misc_turret},
 	{"misc_ns_turret", SP_misc_ns_turret},
 	{"misc_laser_arm", SP_laser_arm},
 	{"misc_ion_cannon", SP_misc_ion_cannon},
 	{"misc_sentry_turret", SP_PAS},
 	{"misc_maglock", SP_misc_maglock},
-	{"misc_weapon_shooter", SP_misc_weapon_shooter},
-	{"misc_weather_zone", SP_misc_weather_zone},
 
 	{"misc_model_ghoul", SP_misc_model_ghoul},
 	{"misc_model_breakable", SP_misc_model_breakable},
 	{"misc_portal_surface", SP_misc_portal_surface},
 	{"misc_portal_camera", SP_misc_portal_camera},
 
-	{"misc_bsp",					SP_misc_bsp},
-	{"terrain",						SP_terrain},
 	{"misc_skyportal",				SP_misc_skyportal},
 
 	{"misc_camera_focus", SP_misc_camera_focus},
@@ -721,8 +713,6 @@ spawn_t	spawns[] = {
 	{"misc_model_jabba_cam", SP_misc_model_jabba_cam},
 	{"misc_model_shield_power_converter", SP_misc_model_shield_power_converter},
 	{"misc_model_ammo_power_converter", SP_misc_model_ammo_power_converter},
-	{"misc_model_bomb_planted", SP_misc_model_bomb_planted},
-	{"misc_model_beacon", SP_misc_model_beacon},
 	{"misc_shield_floor_unit", SP_misc_shield_floor_unit},
 	{"misc_ammo_floor_unit", SP_misc_ammo_floor_unit},
 
@@ -747,73 +737,44 @@ spawn_t	spawns[] = {
 	{"NPC_spawner", SP_NPC_spawner},
 
 	{"NPC_Vehicle", SP_NPC_Vehicle },
-	{"NPC_Player", SP_NPC_Player },
 	{"NPC_Kyle", SP_NPC_Kyle },
 	{"NPC_Lando", SP_NPC_Lando },
 	{"NPC_Jan", SP_NPC_Jan },
 	{"NPC_Luke", SP_NPC_Luke },
 	{"NPC_MonMothma", SP_NPC_MonMothma },
-	{"NPC_Rosh_Penin", SP_NPC_Rosh_Penin },
 	{"NPC_Tavion", SP_NPC_Tavion },
-	{"NPC_Tavion_New", SP_NPC_Tavion_New },
-	{"NPC_Alora", SP_NPC_Alora },
 	{"NPC_Reelo", SP_NPC_Reelo },
 	{"NPC_Galak", SP_NPC_Galak },
 	{"NPC_Desann", SP_NPC_Desann },
-	{"NPC_Rax", SP_NPC_Rax },
-	{"NPC_BobaFett", SP_NPC_BobaFett },
-	{"NPC_Ragnos", SP_NPC_Ragnos },
-	{"NPC_Lannik_Racto", SP_NPC_Lannik_Racto },
-	{"NPC_Kothos", SP_NPC_Kothos },
-	{"NPC_Chewbacca", SP_NPC_Chewbacca },
 	{"NPC_Bartender", SP_NPC_Bartender },
 	{"NPC_MorganKatarn", SP_NPC_MorganKatarn },
 	{"NPC_Jedi", SP_NPC_Jedi },
 	{"NPC_Prisoner", SP_NPC_Prisoner },
-	{"NPC_Merchant", SP_NPC_Merchant },
 	{"NPC_Rebel", SP_NPC_Rebel },
-	{"NPC_Human_Merc", SP_NPC_Human_Merc },
 	{"NPC_Stormtrooper", SP_NPC_Stormtrooper },
 	{"NPC_StormtrooperOfficer", SP_NPC_StormtrooperOfficer },
 	{"NPC_Tie_Pilot", SP_NPC_Tie_Pilot },
-	{"NPC_Snowtrooper", SP_NPC_Snowtrooper },
-	{"NPC_RocketTrooper", SP_NPC_RocketTrooper },
-	{"NPC_HazardTrooper", SP_NPC_HazardTrooper },
 
 	{"NPC_Ugnaught", SP_NPC_Ugnaught },
-	{"NPC_Jawa", SP_NPC_Jawa },
 	{"NPC_Gran", SP_NPC_Gran },
 	{"NPC_Rodian", SP_NPC_Rodian },
 	{"NPC_Weequay", SP_NPC_Weequay },
 	{"NPC_Trandoshan", SP_NPC_Trandoshan },
-	{"NPC_Tusken", SP_NPC_Tusken },
-	{"NPC_Noghri", SP_NPC_Noghri },
 	{"NPC_SwampTrooper", SP_NPC_SwampTrooper },
 	{"NPC_Imperial", SP_NPC_Imperial },
 	{"NPC_ImpWorker", SP_NPC_ImpWorker },
 	{"NPC_BespinCop", SP_NPC_BespinCop },
 	{"NPC_Reborn", SP_NPC_Reborn },
-	{"NPC_Reborn_New", SP_NPC_Reborn_New },
-	{"NPC_Cultist", SP_NPC_Cultist },
-	{"NPC_Cultist_Saber", SP_NPC_Cultist_Saber },
-	{"NPC_Cultist_Saber_Powers", SP_NPC_Cultist_Saber_Powers },
-	{"NPC_Cultist_Destroyer", SP_NPC_Cultist_Destroyer },
-	{"NPC_Cultist_Commando", SP_NPC_Cultist_Commando },
 	{"NPC_ShadowTrooper", SP_NPC_ShadowTrooper },
-	{"NPC_Saboteur", SP_NPC_Saboteur },
 	{"NPC_Monster_Murjj", SP_NPC_Monster_Murjj },
 	{"NPC_Monster_Swamp", SP_NPC_Monster_Swamp },
 	{"NPC_Monster_Howler", SP_NPC_Monster_Howler },
-	{"NPC_Monster_Rancor", SP_NPC_Monster_Rancor },
-	{"NPC_Monster_Mutant_Rancor", SP_NPC_Monster_Mutant_Rancor },
-	{"NPC_Monster_Wampa", SP_NPC_Monster_Wampa },
 	{"NPC_MineMonster",	SP_NPC_MineMonster },
 	{"NPC_Monster_Claw", SP_NPC_Monster_Claw },
 	{"NPC_Monster_Glider", SP_NPC_Monster_Glider },
 	{"NPC_Monster_Flier2", SP_NPC_Monster_Flier2 },
 	{"NPC_Monster_Lizard", SP_NPC_Monster_Lizard },
 	{"NPC_Monster_Fish", SP_NPC_Monster_Fish },
-	{"NPC_Monster_Sand_Creature", SP_NPC_Monster_Sand_Creature },
 	{"NPC_Droid_Interrogator", SP_NPC_Droid_Interrogator },
 	{"NPC_Droid_Probe", SP_NPC_Droid_Probe },
 	{"NPC_Droid_Mark1", SP_NPC_Droid_Mark1 },
@@ -827,14 +788,8 @@ spawn_t	spawns[] = {
 	{"NPC_Droid_R2D2", SP_NPC_Droid_R2D2 },
 	{"NPC_Droid_R5D2", SP_NPC_Droid_R5D2 },
 	{"NPC_Droid_Protocol", SP_NPC_Droid_Protocol },
-	{"NPC_Droid_Assassin", SP_NPC_Droid_Assassin },
-	{"NPC_Droid_Saber", SP_NPC_Droid_Saber },
 
 	//rwwFIXMEFIXME: Faked for testing NPCs (another other things) in RMG with sof2 assets
-	{"NPC_Colombian_Soldier", SP_NPC_Reborn },
-	{"NPC_Colombian_Rebel", SP_NPC_Reborn },
-	{"NPC_Colombian_EmplacedGunner", SP_NPC_ShadowTrooper },
-	{"NPC_Manuel_Vergara_RMG", SP_NPC_Desann },
 //	{"info_NPCnav", SP_waypoint},
 
 	{"waypoint", SP_waypoint},
@@ -846,17 +801,14 @@ spawn_t	spawns[] = {
 	{"fx_target_beam", SP_fx_target_beam},
 	{"fx_cloudlayer", SP_fx_cloudlayer},
 	{"fx_rain", SP_CreateRain},
-	{"fx_wind", SP_CreateWind},
 	{"fx_snow", SP_CreateSnow},
-	{"fx_puff", SP_CreatePuffSystem},
-	{"fx_wind_zone", SP_CreateWindZone},
 
 	{"object_cargo_barrel1", SP_object_cargo_barrel1},
 	{"point_combat", SP_point_combat},
 
 	{"emplaced_gun", SP_emplaced_gun},
-	{"emplaced_eweb", SP_emplaced_eweb},
 
+	DF3_GAME_SPAWNS
 	{NULL, NULL}
 };
 
@@ -1592,6 +1544,15 @@ void G_ASPreCacheFree(void)
 	}
 }
 
+void G_ResetSpawnState( void )
+{
+	spawning = qfalse;
+	numSpawnVars = 0;
+	numSpawnVarChars = 0;
+	delayedShutDown = 0;
+	G_ASPreCacheFree();
+}
+
 /*
 ==============
 G_SpawnEntitiesFromString
@@ -1692,7 +1653,7 @@ void G_SpawnEntitiesFromString( const char *entityString ) {
 
 	spawning = qfalse;			// any future calls to G_Spawn*() will be errors
 
-	if ( g_delayedShutdown->integer && delayedShutDown )
+	if ( Game_DelayedShutdownEnabled() && delayedShutDown )
 	{
 		assert(0);
 		G_Error( "Errors loading map, check the console for them." );

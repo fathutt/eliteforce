@@ -79,4 +79,90 @@ static inline void Game_JetFlyStart( gentity_t *actor )
 	JET_FlyStart( actor );
 }
 
+// Wave 2 hooks (g_breakable, g_weapon, g_items, g_spawn, g_cmds)
+extern cvar_t *g_debugMelee;
+extern cvar_t *g_saber;
+extern cvar_t *g_saberPickuppableDroppedSabers;
+extern cvar_t *g_delayedShutdown;
+extern void WP_FireTuskenRifle( gentity_t *ent );
+extern void WP_Concussion( gentity_t *ent, qboolean alt_fire );
+extern void WP_FireNoghriStick( gentity_t *ent );
+extern void WP_SaberFallSound( gentity_t *owner, gentity_t *saber );
+extern void G_SetSabersFromCVars( gentity_t *ent );
+extern qboolean G_CheckPlayerDarkSide( void );
+extern void pitch_roll_for_slope( gentity_t *forwhom, vec3_t pass_slope, vec3_t storeAngles, qboolean keepPitch );
+extern qboolean G_ClientCommandGame( gentity_t *ent, const char *cmd );
+
+static inline void Game_BreakableGravityPrecache( void )
+{
+	G_EffectIndex( "melee/kick_impact" );
+	G_EffectIndex( "melee/kick_impact_silent" );
+	G_SoundIndex( "sound/movers/objects/objectHitHeavy.wav" );
+}
+
+static inline void Game_BreakableTieFighterNoSplash( gentity_t *ent )
+{
+	(void)ent;
+}
+
+static inline qboolean Game_DebugMeleeEnabled( void )
+{
+	return (qboolean)( g_debugMelee && g_debugMelee->integer );
+}
+
+static inline void Game_FireTuskenRifle( gentity_t *ent )
+{
+	WP_FireTuskenRifle( ent );
+}
+
+static inline void Game_FireConcussion( gentity_t *ent, qboolean alt_fire )
+{
+	WP_Concussion( ent, alt_fire );
+}
+
+static inline void Game_FireNoghriStick( gentity_t *ent )
+{
+	WP_FireNoghriStick( ent );
+}
+
+static inline void Game_RegisterDefaultItems( void )
+{
+	RegisterItem( FindItemForInventory( INV_ELECTROBINOCULARS ) );
+}
+
+static inline void Game_SetSabersFromCVars( gentity_t *ent )
+{
+	G_SetSabersFromCVars( ent );
+}
+
+static inline const char *Game_SaberCvarString( void )
+{
+	return ( g_saber && g_saber->string ) ? g_saber->string : "";
+}
+
+static inline qboolean Game_SaberPickuppableDroppedSabers( void )
+{
+	return (qboolean)( g_saberPickuppableDroppedSabers && g_saberPickuppableDroppedSabers->integer );
+}
+
+static inline void Game_SaberFallSound( gentity_t *owner, gentity_t *saber )
+{
+	WP_SaberFallSound( owner, saber );
+}
+
+static inline void Game_PitchRollForSlope( gentity_t *forwhom, vec3_t pass_slope, vec3_t storeAngles, qboolean keepPitch )
+{
+	pitch_roll_for_slope( forwhom, pass_slope, storeAngles, keepPitch );
+}
+
+static inline qboolean Game_DelayedShutdownEnabled( void )
+{
+	return (qboolean)( g_delayedShutdown && g_delayedShutdown->integer );
+}
+
+static inline void Game_OnSetObjectiveChanged( void )
+{
+	G_CheckPlayerDarkSide();
+}
+
 #endif // __G_GAME_HOOKS_H__

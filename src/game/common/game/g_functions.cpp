@@ -153,6 +153,10 @@ void GEntity_ThinkFunc(gentity_t *self)
 	THINKCASE( spawn_rack_goods ) // delay spawn of goods to help on ents
 	THINKCASE( G_PortalifyEntities ) // delay flagging entities as portal entities (for sky portals)
 	THINKCASE( fx_rain_think )
+	THINKCASE( TieBomberThink )
+	THINKCASE( misc_weapon_shooter_aim )
+	THINKCASE( misc_weapon_shooter_fire )
+	THINKCASE( beacon_think )
 
 	DF3_THINK_CASES_EXTRA
 
@@ -254,6 +258,7 @@ void GEntity_TouchFunc(gentity_t *self, gentity_t *other, trace_t *trace)
 	TOUCHCASE( touchLaserTrap )
 	TOUCHCASE( prox_mine_stick )
 	TOUCHCASE( func_rotating_touch )
+	TOUCHCASE( TouchTieBomb )
 
 	DF3_TOUCH_CASES_EXTRA
 
@@ -347,6 +352,10 @@ void GEntity_UseFunc(gentity_t *self, gentity_t *other, gentity_t *activator)
 	USECASE( misc_use )
 	USECASE( pas_use )
 	USECASE( item_spawn_use )
+	USECASE( bomb_planted_use )
+	USECASE( beacon_use )
+	USECASE( misc_weapon_shooter_use )
+	USECASE( TieFighterUse )
 
 	DF3_USE_CASES_EXTRA
 

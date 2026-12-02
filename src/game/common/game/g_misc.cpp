@@ -23,12 +23,13 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 // g_misc.c
 
-#include "g_headers.h"
-
 #include "game/g_local.h"
 #include "game/g_functions.h"
-#include "g_nav.h"
+#include "game/g_nav.h"
 #include "game/g_items.h"
+#include "cgame/cg_local.h"
+#include "game/b_local.h"
+#include "game/game_defs.h"
 
 extern gentity_t *G_FindDoorTrigger( gentity_t *door );
 extern void G_SetEnemy( gentity_t *self, gentity_t *enemy );
@@ -46,10 +47,17 @@ q3map_onlyvertexlighting 1	=	brush only gets vertex lighting (reduces bsp size!)
 */
 
 
-/*QUAKED info_null (0 0.5 0) (-4 -4 -4) (4 4 4)
+/*QUAKED info_null (0 0.5 0) (-4 -4 -4) (4 4 4) LIGHT
 Used as a positional target for calculations in the utilities (spotlights, etc), but removed during gameplay.
+
+LIGHT - If this info_null is only targeted by a non-switchable light (a light without a targetname), it does NOT spawn in at all and doesn't count towards the # of entities on the map, even at map spawn/load
 */
 void SP_info_null( gentity_t *self ) {
+	if ( (self->spawnflags&1) )
+	{//only used as a light target, so bugger off
+		G_FreeEntity( self );
+		return;
+	}
 	//FIXME: store targetname and vector (origin) in a list for further reference... remove after 1st second of game?
 	G_SetOrigin( self, self->s.origin );
 	self->e_ThinkFunc = thinkF_G_FreeEntity;
@@ -67,6 +75,16 @@ void SP_info_notnull( gentity_t *self ){
 	G_SetOrigin( self, self->s.origin );
 }
 
+
+/*QUAKED lightJunior (0 0.7 0.3) (-8 -8 -8) (8 8 8) nonlinear angle negative_spot negative_point
+Non-displayed light that only affects dynamic game models, but does not contribute to lightmaps
+"light" overrides the default 300 intensity.
+Nonlinear checkbox gives inverse square falloff instead of linear
+Angle adds light:surface angle calculations (only valid for "Linear" lights) (wolf)
+Lights pointed at a target will be spotlights.
+"radius" overrides the default 64 unit radius of a spotlight at the target point.
+"fade" falloff/radius adjustment value. multiply the run of the slope by "fade" (1.0f default) (only valid for "Linear" lights) (wolf)
+*/
 
 /*QUAKED light (0 1 0) (-8 -8 -8) (8 8 8) linear noIncidence START_OFF
 Non-displayed light.
@@ -355,74 +373,56 @@ void SP_misc_teleporter_dest( gentity_t *ent ) {
 
 //===========================================================
 
-/*QUAKED misc_model (1 0 0) (-16 -16 -16) (16 16 16)
+/*QUAKED misc_model (1 0 0) (-16 -16 -16) (16 16 16) RMG SOLID
 "model"		arbitrary .md3 or .ase file to display
-turns into map triangles - not solid
+"_frame"	"x" which frame from an animated md3
+"modelscale"	"x" uniform scale
+"modelscale_vec" "x y z" scale model in each axis
+"_remap"	"from to" remap a shader in this model
+turns into BSP triangles - not solid by default (click SOLID or use _clipmodel shader)
 */
-//rww - Called by skyportal entities. This will check through entities and flag them
-//as portal ents if they are in the same pvs as a skyportal entity and pass
-//a direct point trace check between origins. I really wanted to use an eFlag for
-//flagging portal entities, but too many entities like to reset their eFlags.
-//Note that this was not part of the original wolf sky portal stuff.
-//
-// THE eFlag HE WANTED IS THE ONE ARC-09 HAS JUST FINISHED ARGUING OVER, and he
-// is right that it would not survive: entities reset eFlags freely. isPortalEnt
-// is a field of its own in the shared entityState_t, which is why this works in
-// both games without a bit to spare.
-void G_PortalifyEntities(gentity_t *ent)
+void SP_misc_model( gentity_t *ent ) {
+	G_FreeEntity( ent );
+}
+
+/*QUAKED misc_model_static (1 0 0) (-16 -16 0) (16 16 16)
+"model"		arbitrary .md3 file to display
+"_frame"	"x" which frame from an animated md3
+"modelscale"	"x" uniform scale
+"modelscale_vec" "x y z" scale model in each axis
+"zoffset"	units to offset vertical culling position by, can be
+			negative or positive. This does not affect the actual
+			position of the model, only the culling position. Use
+			it for models with stupid origins that go below the
+			ground and whatnot.
+
+loaded as a model in the renderer - does not take up precious bsp space!
+*/
+extern void CG_CreateMiscEntFromGent(gentity_t *ent, const vec3_t scale, float zOff); //cg_main.cpp
+void SP_misc_model_static(gentity_t *ent)
 {
-	int i = 0;
-	gentity_t *scan = NULL;
+	char		*value;
+	float		temp;
+	float		zOff;
+	vec3_t		scale;
 
-	while (i < MAX_GENTITIES)
+	G_SpawnString("modelscale_vec", "1 1 1", &value);
+	sscanf( value, "%f %f %f", &scale[ 0 ], &scale[ 1 ], &scale[ 2 ] );
+
+	G_SpawnFloat( "modelscale", "0", &temp);
+	if (temp != 0.0f)
 	{
-		scan = &g_entities[i];
-
-		if (scan && scan->inuse && scan->s.number != ent->s.number && gi.inPVS(ent->s.origin, scan->currentOrigin))
-		{
-			trace_t tr;
-
-			gi.trace(&tr, ent->s.origin, vec3_origin, vec3_origin, scan->currentOrigin, ent->s.number, CONTENTS_SOLID, G2_NOCOLLIDE, 0);
-
-			if (tr.fraction == 1.0 || (tr.entityNum == scan->s.number && tr.entityNum != ENTITYNUM_NONE && tr.entityNum != ENTITYNUM_WORLD))
-			{
-				scan->s.isPortalEnt = qtrue; //he's flagged now
-			}
-		}
-
-		i++;
+		scale[ 0 ] = scale[ 1 ] = scale[ 2 ] = temp;
 	}
 
-	ent->e_ThinkFunc = thinkF_G_FreeEntity; //the portal entity is no longer needed because its information is stored in a config string.
-	ent->nextthink = level.time;
-}
+	G_SpawnFloat( "zoffset", "0", &zOff);
 
-/*QUAKED misc_skyportal (.6 .7 .7) (-8 -8 0) (8 8 16)
-To have the portal sky fogged, enter any of the following values:
-"fogcolor" (r g b) (values 0.0-1.0)
-"fognear" distance from entity to start fogging
-"fogfar" distance from entity that fog is opaque
-rww - NOTE: fog doesn't work with these currently (at least not in this way).
-Use a fog brush instead.
-*/
-void SP_misc_skyportal (gentity_t *ent)
-{
-	vec3_t	fogv;	//----(SA)
-	int		fogn;	//----(SA)
-	int		fogf;	//----(SA)
-	int		isfog = 0;	// (SA)
-
-	isfog += G_SpawnVector ("fogcolor", "0 0 0", fogv);
-	isfog += G_SpawnInt ("fognear", "0", &fogn);
-	isfog += G_SpawnInt ("fogfar", "300", &fogf);
-
-	gi.SetConfigstring( CS_SKYBOXORG, va("%.2f %.2f %.2f %i %.2f %.2f %.2f %i %i", ent->s.origin[0], ent->s.origin[1], ent->s.origin[2], isfog, fogv[0], fogv[1], fogv[2], fogn, fogf ) );
-
-	ent->e_ThinkFunc = thinkF_G_PortalifyEntities;
-	ent->nextthink = level.time + 1050; //give it some time first so that all other entities are spawned.
-}
-
-void SP_misc_model( gentity_t *ent ) {
+	if (!ent->model)
+	{
+		Com_Error( ERR_DROP,"misc_model_static at %s with out a MODEL!\n", vtos(ent->s.origin) );
+	}
+	//we can be horrible and cheat since this is SP!
+	CG_CreateMiscEntFromGent(ent, scale, zOff);
 	G_FreeEntity( ent );
 }
 
@@ -582,6 +582,153 @@ void SP_misc_portal_camera(gentity_t *ent) {
 	ent->wait *= 1000;
 }
 
+void G_SubBSPSpawnEntitiesFromString(const char *entityString, vec3_t posOffset, vec3_t angOffset);
+
+/*QUAKED misc_bsp (1 0 0) (-16 -16 -16) (16 16 16)
+"bspmodel"		arbitrary .bsp file to display
+*/
+void SP_misc_bsp(gentity_t *ent)
+{
+	char	temp[MAX_QPATH];
+	char	*out;
+	float	newAngle;
+	int		tempint;
+
+	G_SpawnFloat( "angle", "0", &newAngle );
+	if (newAngle != 0.0)
+	{
+		ent->s.angles[1] = newAngle;
+	}
+	// don't support rotation any other way
+	ent->s.angles[0] = 0.0;
+	ent->s.angles[2] = 0.0;
+
+	G_SpawnString("bspmodel", "", &out);
+
+	ent->s.eFlags = EF_PERMANENT;
+
+	// Mainly for debugging
+	G_SpawnInt( "spacing", "0", &tempint);
+	ent->s.time2 = tempint;
+	G_SpawnInt( "flatten", "0", &tempint);
+	ent->s.time = tempint;
+
+	Com_sprintf(temp, MAX_QPATH, "#%s", out);
+	gi.SetBrushModel( ent, temp );  // SV_SetBrushModel -- sets mins and maxs
+	G_BSPIndex(temp);
+
+	level.mNumBSPInstances++;
+	Com_sprintf(temp, MAX_QPATH, "%d-", level.mNumBSPInstances);
+	VectorCopy(ent->s.origin, level.mOriginAdjust);
+	level.mRotationAdjust = ent->s.angles[1];
+	level.mTargetAdjust = temp;
+	level.hasBspInstances = qtrue;
+	level.mBSPInstanceDepth++;
+
+	VectorCopy( ent->s.origin, ent->s.pos.trBase );
+	VectorCopy( ent->s.origin, ent->currentOrigin );
+	VectorCopy( ent->s.angles, ent->s.apos.trBase );
+	VectorCopy( ent->s.angles, ent->currentAngles );
+
+	ent->s.eType = ET_MOVER;
+
+	gi.linkentity (ent);
+
+	const char *ents = gi.SetActiveSubBSP(ent->s.modelindex);
+	if (ents)
+	{
+		G_SubBSPSpawnEntitiesFromString(ents, ent->s.origin, ent->s.angles);
+	}
+	gi.SetActiveSubBSP(-1);
+
+	level.mBSPInstanceDepth--;
+}
+
+#define MAX_INSTANCE_TYPES		16
+
+void AddSpawnField(char *field, char *value);
+
+/*QUAKED terrain (1.0 1.0 1.0) ? NOVEHDMG
+
+NOVEHDMG - don't damage vehicles upon impact with this terrain
+
+Terrain entity
+It will stretch to the full height of the brush
+
+numPatches - integer number of patches to split the terrain brush into (default 200)
+terxels - integer number of terxels on a patch side (default 4) (2 <= count <= 8)
+seed - integer seed for random terrain generation (default 0)
+textureScale - float scale of texture (default 0.005)
+heightmap - name of heightmap data image to use, located in heightmaps/xxx.png. (must be PNG format)
+terrainDef - defines how the game textures the terrain (file is base/ext_data/rmg/xxx.terrain - default is grassyhills)
+instanceDef - defines which bsp instances appear
+miscentDef - defines which client models spawn on the terrain (file is base/ext_data/rmg/xxx.miscents)
+densityMap - how dense the client models are packed
+
+*/
+void SP_terrain(gentity_t *ent)
+{
+	G_FreeEntity( ent );
+}
+
+//rww - Called by skyportal entities. This will check through entities and flag them
+//as portal ents if they are in the same pvs as a skyportal entity and pass
+//a direct point trace check between origins. I really wanted to use an eFlag for
+//flagging portal entities, but too many entities like to reset their eFlags.
+//Note that this was not part of the original wolf sky portal stuff.
+void G_PortalifyEntities(gentity_t *ent)
+{
+	int i = 0;
+	gentity_t *scan = NULL;
+
+	while (i < MAX_GENTITIES)
+	{
+		scan = &g_entities[i];
+
+		if (scan && scan->inuse && scan->s.number != ent->s.number && gi.inPVS(ent->s.origin, scan->currentOrigin))
+		{
+			trace_t tr;
+
+			gi.trace(&tr, ent->s.origin, vec3_origin, vec3_origin, scan->currentOrigin, ent->s.number, CONTENTS_SOLID, G2_NOCOLLIDE, 0);
+
+			if (tr.fraction == 1.0 || (tr.entityNum == scan->s.number && tr.entityNum != ENTITYNUM_NONE && tr.entityNum != ENTITYNUM_WORLD))
+			{
+				scan->s.isPortalEnt = qtrue; //he's flagged now
+			}
+		}
+
+		i++;
+	}
+
+	ent->e_ThinkFunc = thinkF_G_FreeEntity; //the portal entity is no longer needed because its information is stored in a config string.
+	ent->nextthink = level.time;
+}
+
+/*QUAKED misc_skyportal (.6 .7 .7) (-8 -8 0) (8 8 16)
+To have the portal sky fogged, enter any of the following values:
+"fogcolor" (r g b) (values 0.0-1.0)
+"fognear" distance from entity to start fogging
+"fogfar" distance from entity that fog is opaque
+rww - NOTE: fog doesn't work with these currently (at least not in this way).
+Use a fog brush instead.
+*/
+void SP_misc_skyportal (gentity_t *ent)
+{
+	vec3_t	fogv;	//----(SA)
+	int		fogn;	//----(SA)
+	int		fogf;	//----(SA)
+	int		isfog = 0;	// (SA)
+
+	isfog += G_SpawnVector ("fogcolor", "0 0 0", fogv);
+	isfog += G_SpawnInt ("fognear", "0", &fogn);
+	isfog += G_SpawnInt ("fogfar", "300", &fogf);
+
+	gi.SetConfigstring( CS_SKYBOXORG, va("%.2f %.2f %.2f %i %.2f %.2f %.2f %i %i", ent->s.origin[0], ent->s.origin[1], ent->s.origin[2], isfog, fogv[0], fogv[1], fogv[2], fogn, fogf ) );
+
+	ent->e_ThinkFunc = thinkF_G_PortalifyEntities;
+	ent->nextthink = level.time + 1050; //give it some time first so that all other entities are spawned.
+}
+
 extern qboolean G_ClearViewEntity( gentity_t *ent );
 extern void G_SetViewEntity( gentity_t *self, gentity_t *viewEntity );
 extern void SP_fx_runner( gentity_t *ent );
@@ -599,7 +746,7 @@ void camera_die( gentity_t *self, gentity_t *inflictor, gentity_t *attacker, int
 	gentity_t *sparks = G_Spawn();
 	if ( sparks )
 	{
-		sparks->fxFile = "spark";
+		sparks->fxFile = DF3_FX_CAMERA_SPARK;
 		sparks->delay = 100;
 		sparks->random = 500;
 		sparks->s.angles[0] = 180;//point down
@@ -768,7 +915,7 @@ void SP_misc_camera( gentity_t *self )
 	self->contents = CONTENTS_SOLID;
 	gi.linkentity( self );
 
-	self->fxID = G_EffectIndex( "spark" );
+	self->fxID = G_EffectIndex( DF3_FX_CAMERA_SPARK );
 
 	if ( self->spawnflags & 1 ) // VULNERABLE
 	{
@@ -793,47 +940,7 @@ void SP_misc_camera( gentity_t *self )
 
 void Use_Shooter( gentity_t *ent, gentity_t *other, gentity_t *activator )
 {
-/*	vec3_t		dir;
-	float		deg;
-	vec3_t		up, right;
-*/
 	G_ActivateBehavior(ent,BSET_USE);
-/*
-	// see if we have a target
-	if ( ent->enemy ) {
-		VectorSubtract( ent->enemy->currentOrigin, ent->s.origin, dir );
-		VectorNormalize( dir );
-	} else {
-		VectorCopy( ent->movedir, dir );
-	}
-
-	// randomize a bit
-	PerpendicularVector( up, dir );
-	CrossProduct( up, dir, right );
-
-	deg = Q_flrand(-1.0f, 1.0f) * ent->random;
-	VectorMA( dir, deg, up, dir );
-
-	deg = Q_flrand(-1.0f, 1.0f) * ent->random;
-	VectorMA( dir, deg, right, dir );
-
-	VectorNormalize( dir );
-
-	switch ( ent->s.weapon )
-	{
-	case WP_GRENADE_LAUNCHER:
-		fire_grenade( ent, ent->s.origin, dir );
-		break;
-	case WP_ROCKET_LAUNCHER:
-		fire_rocket( ent, ent->s.origin, dir );
-		break;
-	case WP_PLASMAGUN:
-		fire_plasma( ent, ent->s.origin, dir );
-		break;
-	}
-
-	G_AddEvent( ent, EV_FIRE_WEAPON, 0 );
-*/
 }
 
 void InitShooter( gentity_t *ent, int weapon ) {
@@ -870,7 +977,7 @@ Fires at either the target or the current direction.
 */
 void SP_shooter_plasma( gentity_t *ent )
 {
-	InitShooter( ent, WP_BLASTER_PISTOL);
+	InitShooter( ent, WP_BRYAR_PISTOL);
 }
 
 /*QUAK-ED shooter_grenade (1 0 0) (-16 -16 -16) (16 16 16)
@@ -900,22 +1007,16 @@ void SP_object_cargo_barrel1(gentity_t *ent)
 {
 	if(ent->spawnflags & 8)
 	{
-		//FIXME: make an index into an external string table for localization
-		ent->fullName = "Powderkeg Barrel";
 		ent->s.modelindex = G_ModelIndex( "/models/mapobjects/cargo/barrel_wood2.md3" );
 //		ent->sounds = G_SoundIndex("sound/weapons/explosions/explode3.wav");
 	}
 	else if(ent->spawnflags & 2)
 	{
-		//FIXME: make an index into an external string table for localization
-		ent->fullName = "Klingon Cargo Barrel";
 		ent->s.modelindex = G_ModelIndex( "/models/mapobjects/scavenger/k_barrel.md3" );
 //		ent->sounds = G_SoundIndex("sound/weapons/explosions/explode4.wav");
 	}
 	else
 	{
-		//FIXME: make an index into an external string table for localization
-		ent->fullName = "Federation Cargo Barrel";
 		ent->s.modelindex = G_ModelIndex( va("/models/mapobjects/cargo/barrel%i.md3", Q_irand( 0, 2 )) );
 //		ent->sounds = G_SoundIndex("sound/weapons/explosions/explode1.wav");
 	}
@@ -1680,11 +1781,12 @@ void SP_misc_replicator_item ( gentity_t *self )
 	gi.linkentity( self );
 }
 
-/*QUAKED misc_trip_mine (0.2 0.8 0.2) (-4 -4 -4) (4 4 4) START_ON BROADCAST
+/*QUAKED misc_trip_mine (0.2 0.8 0.2) (-4 -4 -4) (4 4 4) START_ON BROADCAST START_OFF
 Place in a map and point the angles at whatever surface you want it to attach to.
 
 START_ON - If you give it a targetname to make it toggle-able, but want it to start on, set this flag
 BROADCAST - ONLY USE THIS IF YOU HAVE TO!  causes the trip wire and loop sound to always happen, use this if the beam drops out in certain situations
+START_OFF - If you give it a targetname, it will start completely off (laser AND base unit)  until used.
 
 The trip mine will attach to that surface and fire it's beam away from the surface at an angle perpendicular to it.
 
@@ -1708,6 +1810,10 @@ void misc_trip_mine_activate( gentity_t *self, gentity_t *other, gentity_t *acti
 	{
 		self->e_ThinkFunc = thinkF_laserTrapThink;
 		self->nextthink = level.time + FRAMETIME;
+
+		self->s.eFlags &= ~EF_NODRAW;
+		self->contents = CONTENTS_SHOTCLIP;//CAN'T USE CONTENTS_SOLID because only ARCHITECTURE is contents_solid!!!
+		self->takedamage = qtrue;
 	}
 }
 
@@ -1719,7 +1825,7 @@ void SP_misc_trip_mine( gentity_t *self )
 	AngleVectors( self->s.angles, forward, NULL, NULL );
 	VectorMA( self->s.origin, 128, forward, end );
 
-	gi.trace( &trace, self->s.origin, vec3_origin, vec3_origin, end, self->s.number, MASK_SHOT, G2_NOCOLLIDE, 0 );
+	gi.trace( &trace, self->s.origin, vec3_origin, vec3_origin, end, self->s.number, MASK_SHOT, (EG2_Collision)0, 0 );
 
 	if ( trace.allsolid || trace.startsolid )
 	{
@@ -1759,6 +1865,14 @@ void SP_misc_trip_mine( gentity_t *self )
 	if (( self->spawnflags & 2 )) // broadcast...should only be used in very rare cases.  could fix networking, perhaps, but james suggested this because it's easier
 	{
 		self->svFlags |= SVF_BROADCAST;
+	}
+
+	// Whether to start completelly off or not.
+	if  ( self->targetname && self->spawnflags & 4 )
+	{
+		self->s.eFlags = EF_NODRAW;
+		self->contents = 0;
+		self->takedamage = qfalse;
 	}
 
 	gi.linkentity( self );
@@ -1813,7 +1927,7 @@ void maglock_link( gentity_t *self )
 	VectorMA( self->s.origin, 128, forward, end );
 	VectorMA( self->s.origin, -4, forward, start );
 
-	gi.trace( &trace, start, vec3_origin, vec3_origin, end, self->s.number, MASK_SHOT, G2_NOCOLLIDE, 0 );
+	gi.trace( &trace, start, vec3_origin, vec3_origin, end, self->s.number, MASK_SHOT, (EG2_Collision)0, 0 );
 
 	if ( trace.allsolid || trace.startsolid )
 	{
@@ -1989,7 +2103,7 @@ void shield_power_converter_use( gentity_t *self, gentity_t *other, gentity_t *a
 
 
 /*QUAKED misc_model_shield_power_converter (1 0 0) (-16 -16 -16) (16 16 16) x x x USETARGET
-#MODELNAME="models/items/psd_big.md3"
+model="models/items/psd_big.md3"
 Gives shield energy when used.
 
 USETARGET - when used it fires off target
@@ -2013,11 +2127,181 @@ void SP_misc_model_shield_power_converter( gentity_t *ent )
 	G_SoundIndex("sound/interface/shieldcon_done.mp3");
 	G_SoundIndex("sound/interface/shieldcon_empty.mp3");
 
-	ent->s.modelindex2 = G_ModelIndex("/models/items/psd_big.md3");	// Precache model
+	ent->s.modelindex = G_ModelIndex("models/items/psd_big.md3");	// Precache model
+	ent->s.modelindex2 = G_ModelIndex("models/items/psd_big.md3");	// Precache model
+}
+
+void bomb_planted_use( gentity_t *self, gentity_t *other, gentity_t *activator)
+{
+	if ( self->count == 2 )
+	{
+		self->s.eFlags &= ~EF_NODRAW;
+		self->contents = CONTENTS_SOLID;
+		self->count = 1;
+		self->s.loopSound = self->noise_index;
+	}
+	else if ( self->count == 1 )
+	{
+		self->count = 0;
+		// play disarm sound
+		self->setTime = level.time + 1000; // extra debounce so that the sounds don't overlap too much
+		G_Sound( self, G_SoundIndex("sound/weapons/overchargeend"));
+		self->s.loopSound = 0;
+
+		// this pauses the shader on one frame (more or less)
+		self->s.eFlags |= EF_DISABLE_SHADER_ANIM;
+
+		// this starts the animation for the model
+		self->s.eFlags |= EF_ANIM_ONCE;
+		self->s.frame = 0;
+
+		//use targets
+		G_UseTargets( self, activator );
+	}
+}
+
+/*QUAKED misc_model_bomb_planted (1 0 0) (-16 -16 0) (16 16 70) x x x USETARGET
+model="models/map_objects/factory/bomb_new_deact.md3"
+Planted by evil men for evil purposes.
+
+"health" - please don't shoot the thermonuclear device
+"forcevisible" - When you turn on force sight (any level), you can see these draw through the entire level...
+*/
+//------------------------------------------------------------
+void SP_misc_model_bomb_planted( gentity_t *ent )
+{
+	VectorSet( ent->mins, -16, -16, 0 );
+	VectorSet( ent->maxs, 16, 16, 70 );
+
+	SetMiscModelDefaults( ent, useF_bomb_planted_use, "4", CONTENTS_SOLID, 0, qfalse, qfalse );
+
+	ent->takedamage = qfalse;
+
+	G_SoundIndex("sound/weapons/overchargeend");
+
+	ent->s.modelindex = G_ModelIndex("models/map_objects/factory/bomb_new_deact.md3");	// Precache model
+	ent->s.modelindex2 = G_ModelIndex("models/map_objects/factory/bomb_new_deact.md3");	// Precache model
+	ent->noise_index = G_SoundIndex("sound/interface/ammocon_run");
+	ent->s.loopSound = ent->noise_index;
+	//ent->s.eFlags |= EF_SHADER_ANIM;
+	//ent->s.frame = ent->startFrame = 0;
+	ent->count = 1;
+
+	// If we have a targetname, we're are invisible until we are spawned in by being used.
+	if ( ent->targetname )
+	{
+		ent->s.eFlags = EF_NODRAW;
+		ent->contents = 0;
+		ent->count = 2;
+		ent->s.loopSound = 0;
+	}
+
+	int forceVisible = 0;
+	G_SpawnInt( "forcevisible", "0", &forceVisible );
+	if ( forceVisible )
+	{//can see these through walls with force sight, so must be broadcast
+		//ent->svFlags |= SVF_BROADCAST;
+		ent->s.eFlags |= EF_FORCE_VISIBLE;
+	}
+}
+
+void beacon_deploy( gentity_t *ent )
+{
+	ent->e_ThinkFunc = thinkF_beacon_think;
+	ent->nextthink = level.time + FRAMETIME * 0.5f;
+
+	ent->s.frame = 0;
+	ent->startFrame = 0;
+	ent->endFrame = 30;
+	ent->loopAnim = qfalse;
+}
+
+void beacon_think( gentity_t *ent )
+{
+	ent->nextthink = level.time + FRAMETIME * 0.5f;
+
+	// Deploy animation complete? Stop thinking and just animate signal forever.
+	if ( ent->s.frame == 30 )
+	{
+		ent->e_ThinkFunc = thinkF_NULL;
+		ent->nextthink = -1;
+
+		ent->startFrame = 31;
+		ent->endFrame = 60;
+		ent->loopAnim = qtrue;
+
+		ent->s.loopSound = ent->noise_index;
+	}
+}
+
+void beacon_use( gentity_t *self, gentity_t *other, gentity_t *activator)
+{
+	// Every time it's used it will be toggled on or off.
+	if ( self->count == 0 )
+	{
+		self->s.eFlags &= ~EF_NODRAW;
+		self->contents = CONTENTS_SOLID;
+		self->count = 1;
+		self->svFlags = SVF_ANIMATING;
+		beacon_deploy( self );
+	}
+	else
+	{
+		self->s.eFlags = EF_NODRAW;
+		self->contents = 0;
+		self->count = 0;
+		self->s.loopSound = 0;
+		self->svFlags = 0;
+	}
+}
+
+/*QUAKED misc_model_beacon (1 0 0) (-16 -16 0) (16 16 24) x x x
+model="models/map_objects/wedge/beacon.md3"
+An animating beacon model.
+
+"forcevisible" - When you turn on force sight (any level), you can see these draw through the entire level...
+*/
+//------------------------------------------------------------
+void SP_misc_model_beacon( gentity_t *ent )
+{
+	VectorSet( ent->mins, -16, -16, 0 );
+	VectorSet( ent->maxs, 16, 16, 24 );
+
+	SetMiscModelDefaults( ent, useF_beacon_use, "4", CONTENTS_SOLID, 0, qfalse, qfalse );
+
+	ent->takedamage = qfalse;
+
+	//G_SoundIndex("sound/weapons/overchargeend");
+
+	ent->s.modelindex = G_ModelIndex("models/map_objects/wedge/beacon.md3");	// Precache model
+	ent->s.modelindex2 = G_ModelIndex("models/map_objects/wedge/beacon.md3");	// Precache model
+	ent->noise_index = G_SoundIndex("sound/interface/ammocon_run");
+
+	// If we have a targetname, we're are invisible until we are spawned in by being used.
+	if ( ent->targetname )
+	{
+		ent->s.eFlags = EF_NODRAW;
+		ent->contents = 0;
+		ent->s.loopSound = 0;
+		ent->count = 0;
+	}
+	else
+	{
+		ent->count = 1;
+		beacon_deploy( ent );
+	}
+
+	int forceVisible = 0;
+	G_SpawnInt( "forcevisible", "0", &forceVisible );
+	if ( forceVisible )
+	{//can see these through walls with force sight, so must be broadcast
+		//ent->svFlags |= SVF_BROADCAST;
+		ent->s.eFlags |= EF_FORCE_VISIBLE;
+	}
 }
 
 /*QUAKED misc_shield_floor_unit (1 0 0) (-16 -16 0) (16 16 32) x x x USETARGET
-#MODELNAME="/models/items/a_shield_converter.md3"
+model="models/items/a_shield_converter.md3"
 Gives shield energy when used.
 
 USETARGET - when used it fires off target
@@ -2197,7 +2481,7 @@ void ammo_power_converter_use( gentity_t *self, gentity_t *other, gentity_t *act
 }
 
 /*QUAKED misc_model_ammo_power_converter (1 0 0) (-16 -16 -16) (16 16 16) x x x USETARGET
-#MODELNAME="models/items/power_converter.md3"
+model="models/items/power_converter.md3"
 Gives ammo energy when used.
 
 USETARGET - when used it fires off target
@@ -2221,11 +2505,12 @@ void SP_misc_model_ammo_power_converter( gentity_t *ent )
 	G_SoundIndex("sound/interface/ammocon_done.mp3");
 	G_SoundIndex("sound/interface/ammocon_empty.mp3");
 
-	ent->s.modelindex2 = G_ModelIndex("/models/items/power_converter.md3");	// Precache model
+	ent->s.modelindex = G_ModelIndex("models/items/power_converter.md3");	// Precache model
+	ent->s.modelindex2 = G_ModelIndex("models/items/power_converter.md3");	// Precache model
 }
 
 /*QUAKED misc_ammo_floor_unit (1 0 0) (-16 -16 0) (16 16 32) x x x USETARGET
-#MODELNAME="models/items/a_pwr_converter.md3"
+model="models/items/a_pwr_converter.md3"
 Gives ammo energy when used.
 
 USETARGET - when used it fires off target
@@ -2320,7 +2605,7 @@ void welder_use( gentity_t *self, gentity_t *other, gentity_t *activator )
 }
 
 /*QUAKED misc_model_welder (1 0 0) (-16 -16 -16) (16 16 16) START_OFF
-#MODELNAME="models/map_objects/cairn/welder.md3"
+model="models/map_objects/cairn/welder.md3"
 When 'on' emits sparks from it's welding points
 
 START_OFF  - welder starts off, using it toggles it on/off
@@ -2375,7 +2660,7 @@ void jabba_cam_use( gentity_t *self, gentity_t *other, gentity_t *activator )
 }
 
 /*QUAKED misc_model_jabba_cam (1 0 0) ( 0 -8 0) (60 8 16) EXTENDED
-#MODELNAME="models/map_objects/nar_shaddar/jabacam.md3"
+model="models/map_objects/nar_shaddar/jabacam.md3"
 
 The eye camera that popped out of Jabba's front door
 
@@ -2422,7 +2707,7 @@ void misc_use( gentity_t *self, gentity_t *other, gentity_t *activator )
 }
 
 /*QUAKED misc_exploding_crate (1 0 0.25) (-24 -24 0) (24 24 64)
-#MODELNAME="models/map_objects/nar_shaddar/crate_xplode.md3"
+model="models/map_objects/nar_shaddar/crate_xplode.md3"
 Basic exploding crate
 
 "health" - how much health the model has - default 40 (zero makes non-breakable)
@@ -2465,7 +2750,7 @@ void SP_misc_exploding_crate( gentity_t *ent )
 }
 
 /*QUAKED misc_gas_tank (1 0 0.25) (-4 -4 0) (4 4 40)
-#MODELNAME="models/map_objects/imp_mine/tank.md3"
+model="models/map_objects/imp_mine/tank.md3"
 Basic exploding oxygen tank
 
 "health" - how much health the model has - default 20 (zero makes non-breakable)
@@ -2547,7 +2832,7 @@ void SP_misc_gas_tank( gentity_t *ent )
 }
 
 /*QUAKED misc_crystal_crate (1 0 0.25) (-34 -34 0) (34 34 44) NON_SOLID
-#MODELNAME="models/map_objects/imp_mine/crate_open.md3"
+model="models/map_objects/imp_mine/crate_open.md3"
 Open crate of crystals that explode when shot
 
 NON_SOLID - can only be shot
@@ -2619,6 +2904,27 @@ void SP_misc_crystal_crate( gentity_t *ent )
 	ent->material = MAT_CRATE2;
 
 	ent->e_DieFunc = dieF_misc_model_breakable_die;
+}
+
+extern int	G_FindConfigstringIndex( const char *name, int start, int max, qboolean create );
+
+/*QUAKED misc_weather_zone (0 .5 .8) ?
+Determines a region to check for weather contents - (optional, used to reduce load times)
+Place surrounding your inside/outside brushes.  It will not check for weather contents outside of these zones.
+*/
+void SP_misc_weather_zone( gentity_t *ent )
+{
+	gi.SetBrushModel(ent, ent->model);
+
+	char	temp[256];
+	Com_sprintf( temp, "zone ( %f %f %f ) ( %f %f %f )",
+		ent->mins[0], ent->mins[1], ent->mins[2],
+		ent->maxs[0], ent->maxs[1], ent->maxs[2] );
+
+	G_FindConfigstringIndex(temp, CS_WORLD_FX, MAX_WORLD_FX, qtrue);
+
+//	gi.WE_AddWeatherZone(ent->mins, ent->maxs);
+	G_FreeEntity(ent);
 }
 
 void SP_misc_cubemap( gentity_t *ent )

@@ -24,14 +24,15 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // g_weapon.c
 // perform the server side effects of a weapon firing
 
-#include "g_headers.h"
-
 #include "game/g_local.h"
-#include "game/wp_saber.h"
 #include "game/g_functions.h"
 #include "game/anims.h"
-#include "b_local.h"
+#include "game/b_local.h"
+#include "game/wp_saber.h"
+#include "game/g_vehicles.h"
 #include "game/w_local.h"
+#include "cgame/cg_local.h"
+#include "game/g_game_hooks.h"
 
 vec3_t	forwardVec, vrightVec, up;
 vec3_t	muzzle;
@@ -43,7 +44,55 @@ int g_rocketLockEntNum = ENTITYNUM_NONE;
 int g_rocketLockTime = 0;
 int	g_rocketSlackTime = 0;
 
+void G_ResetWeaponState( void )
+{
+	g_rocketLockEntNum = ENTITYNUM_NONE;
+	g_rocketLockTime = 0;
+	g_rocketSlackTime = 0;
+}
+
 // Weapon Helper Functions
+float weaponSpeed[WP_NUM_WEAPONS][2] =
+{
+	{ 0,0 },//WP_NONE,
+	{ 0,0 },//WP_SABER,				 // NOTE: lots of code assumes this is the first weapon (... which is crap) so be careful -Ste.
+	{ BRYAR_PISTOL_VEL,BRYAR_PISTOL_VEL },//WP_BLASTER_PISTOL,
+	{ BLASTER_VELOCITY,BLASTER_VELOCITY },//WP_BLASTER,
+	{ Q3_INFINITE,Q3_INFINITE },//WP_DISRUPTOR,
+	{ BOWCASTER_VELOCITY,BOWCASTER_VELOCITY },//WP_BOWCASTER,
+	{ REPEATER_VELOCITY,REPEATER_ALT_VELOCITY },//WP_REPEATER,
+	{ DEMP2_VELOCITY,DEMP2_ALT_RANGE },//WP_DEMP2,
+	{ FLECHETTE_VEL,FLECHETTE_MINE_VEL },//WP_FLECHETTE,
+	{ ROCKET_VELOCITY,ROCKET_ALT_VELOCITY },//WP_ROCKET_LAUNCHER,
+	{ TD_VELOCITY,TD_ALT_VELOCITY },//WP_THERMAL,
+	{ 0,0 },//WP_TRIP_MINE,
+	{ 0,0 },//WP_DET_PACK,
+	{ CONC_VELOCITY,Q3_INFINITE },//WP_CONCUSSION,
+	{ 0,0 },//WP_MELEE,			// Any ol' melee attack
+	{ 0,0 },//WP_STUN_BATON,
+	{ BRYAR_PISTOL_VEL,BRYAR_PISTOL_VEL },//WP_BRYAR_PISTOL,
+	{ EMPLACED_VEL,EMPLACED_VEL },//WP_EMPLACED_GUN,
+	{ BRYAR_PISTOL_VEL,BRYAR_PISTOL_VEL },//WP_BOT_LASER,		// Probe droid	- Laser blast
+	{ 0,0 },//WP_TURRET,			// turret guns
+	{ ATST_MAIN_VEL,ATST_MAIN_VEL },//WP_ATST_MAIN,
+	{ ATST_SIDE_MAIN_VELOCITY,ATST_SIDE_ALT_NPC_VELOCITY },//WP_ATST_SIDE,
+	{ EMPLACED_VEL,EMPLACED_VEL },//WP_TIE_FIGHTER,
+	{ EMPLACED_VEL,REPEATER_ALT_VELOCITY },//WP_RAPID_FIRE_CONC,
+	{ 0,0 },//WP_JAWA,
+	{ TUSKEN_RIFLE_VEL,TUSKEN_RIFLE_VEL },//WP_TUSKEN_RIFLE,
+	{ 0,0 },//WP_TUSKEN_STAFF,
+	{ 0,0 },//WP_SCEPTER,
+	{ 0,0 },//WP_NOGHRI_STICK,
+};
+
+float WP_SpeedOfMissileForWeapon( int wp, qboolean alt_fire )
+{
+	if ( alt_fire )
+	{
+		return weaponSpeed[wp][1];
+	}
+	return weaponSpeed[wp][0];
+}
 
 //-----------------------------------------------------------------------------
 void WP_TraceSetStart( const gentity_t *ent, vec3_t start, const vec3_t mins, const vec3_t maxs )
@@ -65,7 +114,7 @@ void WP_TraceSetStart( const gentity_t *ent, vec3_t start, const vec3_t mins, co
 	VectorCopy( ent->currentOrigin, newstart );
 	newstart[2] = start[2]; // force newstart to be on the same plane as the muzzle ( start )
 
-	gi.trace( &tr, newstart, entMins, entMaxs, start, ent->s.number, MASK_SOLID|CONTENTS_SHOTCLIP, G2_NOCOLLIDE, 0 );
+	gi.trace( &tr, newstart, entMins, entMaxs, start, ent->s.number, MASK_SOLID|CONTENTS_SHOTCLIP, (EG2_Collision)0, 0 );
 
 	if ( tr.startsolid || tr.allsolid )
 	{
@@ -79,6 +128,7 @@ void WP_TraceSetStart( const gentity_t *ent, vec3_t start, const vec3_t mins, co
 	}
 }
 
+extern Vehicle_t *G_IsRidingVehicle( gentity_t *ent );
 //-----------------------------------------------------------------------------
 gentity_t *CreateMissile( vec3_t org, vec3_t dir, float vel, int life, gentity_t *owner, qboolean altFire )
 //-----------------------------------------------------------------------------
@@ -92,12 +142,21 @@ gentity_t *CreateMissile( vec3_t org, vec3_t dir, float vel, int life, gentity_t
 	missile->s.eType = ET_MISSILE;
 	missile->owner = owner;
 
+	Vehicle_t*	pVeh = G_IsRidingVehicle(owner);
+
 	missile->alt_fire = altFire;
 
 	missile->s.pos.trType = TR_LINEAR;
 	missile->s.pos.trTime = level.time;// - 10;	// move a bit on the very first frame
 	VectorCopy( org, missile->s.pos.trBase );
 	VectorScale( dir, vel, missile->s.pos.trDelta );
+ 	if (pVeh)
+	{
+ 		missile->s.eFlags |= EF_USE_ANGLEDELTA;
+	 	vectoangles(missile->s.pos.trDelta, missile->s.angles);
+	  	VectorMA(missile->s.pos.trDelta, 2.0f, pVeh->m_pParentEntity->client->ps.velocity, missile->s.pos.trDelta);
+	}
+
 	VectorCopy( org, missile->currentOrigin);
 	gi.linkentity( missile );
 
@@ -134,7 +193,7 @@ void WP_Explode( gentity_t *self )
 //-----------------------------------------------------------------------------
 {
 	gentity_t	*attacker = self;
-	vec3_t		forwardVec;
+	vec3_t		forwardVec={0,0,1};
 
 	// stop chain reaction runaway loops
 	self->takedamage = qfalse;
@@ -142,7 +201,10 @@ void WP_Explode( gentity_t *self )
 	self->s.loopSound = 0;
 
 //	VectorCopy( self->currentOrigin, self->s.pos.trBase );
+	if ( !self->client )
+	{
 	AngleVectors( self->s.angles, forwardVec, NULL, NULL );
+	}
 
 	if ( self->fxID > 0 )
 	{
@@ -160,7 +222,7 @@ void WP_Explode( gentity_t *self )
 
 	if ( self->splashDamage > 0 && self->splashRadius > 0 )
 	{
-		G_RadiusDamage( self->currentOrigin, attacker, self->splashDamage, self->splashRadius, attacker, MOD_EXPLOSIVE_SPLASH );
+		G_RadiusDamage( self->currentOrigin, attacker, self->splashDamage, self->splashRadius, 0/*don't ignore attacker*/, MOD_EXPLOSIVE_SPLASH );
 	}
 
 	if ( self->target )
@@ -193,9 +255,6 @@ void WP_ExplosiveDie( gentity_t *self, gentity_t *inflictor, gentity_t *attacker
 	WP_Explode( self );
 }
 
-// MOVED HERE from wp_disruptor.cpp on 14 September, where Academy has always
-// kept it, so that wp_disruptor.cpp can be one file (ARC-55). The body did not
-// change by a character - the two games had the same function in two places.
 int G_GetHitLocFromTrace( trace_t *trace, int mod )
 {
 	int hitLoc = HL_NONE;
@@ -295,6 +354,8 @@ qboolean W_AccuracyLoggableWeapon( int weapon, qboolean alt_fire, int mod )
 		case MOD_BOWCASTER_ALT:
 		case MOD_ROCKET:
 		case MOD_ROCKET_ALT:
+		case MOD_CONC:
+		case MOD_CONC_ALT:
 			return qtrue;
 			break;
 		//non-alt standard
@@ -321,11 +382,13 @@ qboolean W_AccuracyLoggableWeapon( int weapon, qboolean alt_fire, int mod )
 	{
 		switch( weapon )
 		{
+		case WP_BRYAR_PISTOL:
 		case WP_BLASTER_PISTOL:
 		case WP_BLASTER:
 		case WP_DISRUPTOR:
 		case WP_BOWCASTER:
 		case WP_ROCKET_LAUNCHER:
+		case WP_CONCUSSION:
 			return qtrue;
 			break;
 		//non-alt standard
@@ -407,6 +470,7 @@ void CalcMuzzlePoint( gentity_t *const ent, vec3_t forwardVec, vec3_t right, vec
 
 	switch( ent->s.weapon )
 	{
+	case WP_BRYAR_PISTOL:
 	case WP_BLASTER_PISTOL:
 		ViewHeightFix(ent);
 		muzzlePoint[2] += ent->client->ps.viewheight;//By eyes
@@ -416,6 +480,7 @@ void CalcMuzzlePoint( gentity_t *const ent, vec3_t forwardVec, vec3_t right, vec
 		break;
 
 	case WP_ROCKET_LAUNCHER:
+	case WP_CONCUSSION:
 	case WP_THERMAL:
 		ViewHeightFix(ent);
 		muzzlePoint[2] += ent->client->ps.viewheight;//By eyes
@@ -482,25 +547,85 @@ void CalcMuzzlePoint( gentity_t *const ent, vec3_t forwardVec, vec3_t right, vec
 	AddLeanOfs(ent, muzzlePoint);
 }
 
-// Worked out by cgame, once a frame, from the camera. See the note at the point
-// of use below and the one beside the trace that fills it.
+void WP_FireScepter( gentity_t *ent, qboolean alt_fire )
+{//just a straight beam
+	int			damage = 1;
+	vec3_t		start, end;
+	trace_t		tr;
+	gentity_t	*traceEnt = NULL, *tent;
+	float		shotRange = 8192;
+	qboolean	render_impact = qtrue;
+
+	VectorCopy( muzzle, start );
+	WP_TraceSetStart( ent, start, vec3_origin, vec3_origin );
+
+	VectorMA( start, shotRange, forwardVec, end );
+
+	gi.trace( &tr, start, NULL, NULL, end, ent->s.number, MASK_SHOT, G2_RETURNONHIT, 10 );
+	traceEnt = &g_entities[tr.entityNum];
+
+	if ( tr.surfaceFlags & SURF_NOIMPACT )
+	{
+		render_impact = qfalse;
+	}
+
+	// always render a shot beam, doing this the old way because I don't much feel like overriding the effect.
+	tent = G_TempEntity( tr.endpos, EV_DISRUPTOR_MAIN_SHOT );
+	tent->svFlags |= SVF_BROADCAST;
+	VectorCopy( muzzle, tent->s.origin2 );
+
+	if ( render_impact )
+	{
+		if ( tr.entityNum < ENTITYNUM_WORLD && traceEnt->takedamage )
+		{
+			// Create a simple impact type mark that doesn't last long in the world
+			G_PlayEffect( G_EffectIndex( "disruptor/flesh_impact" ), tr.endpos, tr.plane.normal );
+
+			int hitLoc = G_GetHitLocFromTrace( &tr, MOD_DISRUPTOR );
+			G_Damage( traceEnt, ent, ent, forwardVec, tr.endpos, damage, DAMAGE_EXTRA_KNOCKBACK, MOD_DISRUPTOR, hitLoc );
+		}
+		else
+		{
+			G_PlayEffect( G_EffectIndex( "disruptor/wall_impact" ), tr.endpos, tr.plane.normal );
+		}
+	}
+
+	/*
+	shotDist = shotRange * tr.fraction;
+
+	for ( dist = 0; dist < shotDist; dist += 64 )
+	{
+		//FIXME: on a really long shot, this could make a LOT of alerts in one frame...
+		VectorMA( start, dist, forwardVec, spot );
+		AddSightEvent( ent, spot, 256, AEL_DISCOVERED, 50 );
+	}
+	VectorMA( start, shotDist-4, forwardVec, spot );
+	AddSightEvent( ent, spot, 256, AEL_DISCOVERED, 50 );
+	*/
+}
+
+extern Vehicle_t *G_IsRidingVehicle( gentity_t *ent );
+
+// Worked out by cgame, once a frame, from the camera. See the note at the
+// point of use below and the one beside the trace that fills it.
 extern vec3_t	cg_crosshairAimPoint;
 extern qboolean	cg_crosshairAimValid;
 extern vmCvar_t	cg_aimAtCrosshair;
 
 //---------------------------------------------------------
+extern void FireVehicleWeapon( gentity_t *ent, qboolean alt_fire );
 void FireWeapon( gentity_t *ent, qboolean alt_fire )
 //---------------------------------------------------------
 {
 	float alert = 256;
+	Vehicle_t *pVeh = NULL;
 
 	// track shots taken for accuracy tracking.
 	ent->client->ps.persistant[PERS_ACCURACY_SHOTS]++;
 
-	// If this is a vehicle, fire its weapon and we're done.
+	// If this is a vehicle, fire it's weapon and we're done.
 	if ( ent && ent->client && ent->client->NPC_class == CLASS_VEHICLE )
 	{
-		extern void FireVehicleWeapon( gentity_t *ent, qboolean alt_fire );
 		FireVehicleWeapon( ent, alt_fire );
 		return;
 	}
@@ -571,7 +696,7 @@ void FireWeapon( gentity_t *ent, qboolean alt_fire )
 			ent->client->renderInfo.mPCalcTime = level.time;
 
 			AngleVectors( ent->client->ps.viewangles, forwardVec, vrightVec, up );
-			//CalcMuzzlePoint( ent, forwardVec, vright, up, muzzle, 0 );
+			//CalcMuzzlePoint( ent, forwardVec, vrightVec, up, muzzle, 0 );
 		}
 		else if ( !ent->enemy )
 		{//an NPC with no enemy to auto-aim at
@@ -602,44 +727,128 @@ void FireWeapon( gentity_t *ent, qboolean alt_fire )
 	}
 	else
 	{
-		AngleVectors( ent->client->ps.viewangles, forwardVec, vrightVec, up );
+  		if ( (pVeh = G_IsRidingVehicle( ent )) != NULL) //riding a vehicle
+		{//use our muzzleDir, can't use viewangles or vehicle m_vOrientation because we may be animated to shoot left or right...
+			if ((ent->s.eFlags&EF_NODRAW))//we're inside it
+			{
+				vec3_t	aimAngles;
+				VectorCopy( ent->client->renderInfo.muzzleDir, forwardVec );
+				vectoangles( forwardVec, aimAngles );
+				//we're only keeping the yaw
+				aimAngles[PITCH] = ent->client->ps.viewangles[PITCH];
+				aimAngles[ROLL] = 0;
+				AngleVectors( aimAngles, forwardVec, vrightVec, up );
+			}
+			else
+			{
+				vec3_t	actorRight;
+				vec3_t	actorFwd;
+
+				VectorCopy( ent->client->renderInfo.muzzlePoint, muzzle );
+				AngleVectors(ent->currentAngles, actorFwd, actorRight, 0);
+
+				// Aiming Left
+				//-------------
+				if (ent->client->ps.torsoAnim==BOTH_VT_ATL_G || ent->client->ps.torsoAnim==BOTH_VS_ATL_G)
+				{
+ 					VectorScale(actorRight, -1.0f, forwardVec);
+				}
+
+				// Aiming Right
+				//--------------
+				else if (ent->client->ps.torsoAnim==BOTH_VT_ATR_G || ent->client->ps.torsoAnim==BOTH_VS_ATR_G)
+				{
+ 					VectorCopy(actorRight, forwardVec);
+				}
+
+				// Aiming Forward
+				//----------------
+				else
+				{
+	 				VectorCopy(actorFwd, forwardVec);
+				}
+
+				// If We Have An Enemy, Fudge The Aim To Hit The Enemy
+				if (ent->enemy)
+				{
+					vec3_t	toEnemy;
+					VectorSubtract(ent->enemy->currentOrigin, ent->currentOrigin, toEnemy);
+					VectorNormalize(toEnemy);
+					if (DotProduct(toEnemy, forwardVec)>0.75f &&
+						((ent->s.number==0 && !Q_irand(0,2)) ||		// the player has a 1 in 3 chance
+						 (ent->s.number!=0 && !Q_irand(0,5))))		// other guys have a 1 in 6 chance
+					{
+						VectorCopy(toEnemy, forwardVec);
+					}
+					else
+					{
+						forwardVec[0] += Q_flrand(-0.1f, 0.1f);
+						forwardVec[1] += Q_flrand(-0.1f, 0.1f);
+						forwardVec[2] += Q_flrand(-0.1f, 0.1f);
+					}
+				}
+			}
+		}
+		else
+		{
+			AngleVectors( ent->client->ps.viewangles, forwardVec, vrightVec, up );
+		}
 	}
 
 	ent->alt_fire = alt_fire;
-	CalcMuzzlePoint ( ent, forwardVec, vrightVec, up, muzzle , 0);
-
-	// The player's shot goes where the crosshair is, not parallel to it.
-	//
-	// The crosshair is pinned to the middle of the screen, and the middle of the
-	// screen is a ray from the CAMERA - which in third person stands behind the
-	// player and off to one side. The gun is in front of him. Aiming the gun
-	// along the player's view makes those two rays parallel, and parallel rays
-	// never meet: the shot lands beside the crosshair by the width of that
-	// offset, at every distance. Reported from play as "the crosshair turns red
-	// slightly past the man".
-	//
-	// So the gun aims AT the point the camera ray reaches. cgame works that
-	// point out once a frame - game and cgame are one library here - and this
-	// turns it into a direction from the muzzle.
-	//
-	// Three checks before trusting it, each a way the correction could be worse
-	// than the fault: the player and only the player, because every NPC aims at
-	// something it chose and none of them has a camera; the point has to be in
-	// front, because a camera pushed into a wall traces a few units and aiming
-	// there would swing the barrel round; and far enough in front that the angle
-	// asked for is small, because up close the muzzle offset is a large fraction
-	// of the distance. Sixty-four units is about a body's width.
-	if ( ent->s.number == 0 && cg_aimAtCrosshair.integer && cg_crosshairAimValid )
+	if (!pVeh)
 	{
-		vec3_t	toAim;
-
-		VectorSubtract( cg_crosshairAimPoint, muzzle, toAim );
-
-		if ( DotProduct( toAim, forwardVec ) > 64.0f )
+		if (ent->NPC && (ent->NPC->scriptFlags&SCF_FIRE_WEAPON_NO_ANIM))
 		{
-			VectorNormalize( toAim );
-			VectorCopy( toAim, forwardVec );
-			MakeNormalVectors( forwardVec, vrightVec, up );
+		 	VectorCopy( ent->client->renderInfo.muzzlePoint, muzzle );
+			VectorCopy( ent->client->renderInfo.muzzleDir, forwardVec );
+			MakeNormalVectors(forwardVec, vrightVec, up);
+		}
+		else
+		{
+			CalcMuzzlePoint ( ent, forwardVec, vrightVec, up, muzzle , 0);
+
+			// The player's shot goes where the crosshair is, not parallel to it.
+			//
+			// The crosshair is pinned to the middle of the screen, and the
+			// middle of the screen is a ray from the CAMERA - which in third
+			// person stands behind the player and off to one side. The gun is in
+			// front of him. Aiming the gun along the player's view makes those
+			// two rays parallel, and parallel rays never meet: the shot lands
+			// beside the crosshair by the width of that offset, at every
+			// distance. That is what "the crosshair turns red slightly past the
+			// man" is, reported from play.
+			//
+			// So the gun aims AT the point the camera ray reaches. cgame works
+			// that point out once a frame - game and cgame are one library here -
+			// and this turns it into a direction from the muzzle.
+			//
+			// Three things are checked before trusting it, and each is a way the
+			// correction could be worse than the fault:
+			//
+			//   the player, and only the player. Every NPC already aims at
+			//   something it chose, and none of them has a camera;
+			//
+			//   the point has to be IN FRONT. A camera pushed into a wall traces
+			//   a few units and aiming at that would swing the barrel round;
+			//
+			//   and far enough in front that the correction is a correction. Up
+			//   close the muzzle offset is a large fraction of the distance and
+			//   the angle it asks for is large; the shot would visibly cross the
+			//   view. Sixty-four units is about a body's width.
+			if ( ent->s.number == 0 && cg_aimAtCrosshair.integer && cg_crosshairAimValid )
+			{
+				vec3_t	toAim;
+
+				VectorSubtract( cg_crosshairAimPoint, muzzle, toAim );
+
+				if ( DotProduct( toAim, forwardVec ) > 64.0f )
+				{
+					VectorNormalize( toAim );
+					VectorCopy( toAim, forwardVec );
+					MakeNormalVectors( forwardVec, vrightVec, up );
+				}
+			}
 		}
 	}
 
@@ -652,12 +861,24 @@ void FireWeapon( gentity_t *ent, qboolean alt_fire )
 		return;
 		break;
 
+	case WP_BRYAR_PISTOL:
 	case WP_BLASTER_PISTOL:
 		WP_FireBryarPistol( ent, alt_fire );
 		break;
 
 	case WP_BLASTER:
 		WP_FireBlaster( ent, alt_fire );
+		break;
+
+	case WP_TUSKEN_RIFLE:
+		if ( alt_fire )
+		{
+			Game_FireTuskenRifle( ent );
+		}
+		else
+		{
+			WP_Melee( ent );
+		}
 		break;
 
 	case WP_DISRUPTOR:
@@ -685,6 +906,10 @@ void FireWeapon( gentity_t *ent, qboolean alt_fire )
 		WP_FireRocket( ent, alt_fire );
 		break;
 
+	case WP_CONCUSSION:
+		Game_FireConcussion( ent, alt_fire );
+		break;
+
 	case WP_THERMAL:
 		WP_FireThermalDetonator( ent, alt_fire );
 		break;
@@ -710,7 +935,10 @@ void FireWeapon( gentity_t *ent, qboolean alt_fire )
 
 	case WP_MELEE:
 		alert = 0; // if you want it to alert enemies, remove this
-		WP_Melee( ent );
+		if ( !alt_fire || !Game_DebugMeleeEnabled() )
+		{
+			WP_Melee( ent );
+		}
 		break;
 
 	case WP_ATST_MAIN:
@@ -727,7 +955,17 @@ void FireWeapon( gentity_t *ent, qboolean alt_fire )
 		}
 		else
 		{
-			WP_ATSTSideFire(ent);
+			// FIXME!
+		/*	if ( ent->s.number == 0
+				&& ent->client->NPC_class == CLASS_VEHICLE
+				&& vehicleData[((CVehicleNPC *)ent->NPC)->m_iVehicleTypeID].type == VH_FIGHTER )
+			{
+				WP_ATSTMainFire( ent );
+			}
+			else*/
+			{
+				WP_ATSTSideFire(ent);
+			}
 		}
 		break;
 
@@ -752,10 +990,24 @@ void FireWeapon( gentity_t *ent, qboolean alt_fire )
 		WP_FireStunBaton( ent, alt_fire );
 		break;
 
-	case WP_BRYAR_PISTOL: // enemy version
+//	case WP_BLASTER_PISTOL:
+	case WP_JAWA:
 		WP_FireBryarPistol( ent, qfalse ); // never an alt-fire?
 		break;
 
+	case WP_SCEPTER:
+		WP_FireScepter( ent, alt_fire );
+		break;
+
+	case WP_NOGHRI_STICK:
+		if ( !alt_fire )
+		{
+			Game_FireNoghriStick( ent );
+		}
+		//else does melee attack/damage/func
+		break;
+
+	case WP_TUSKEN_STAFF:
 	default:
 		return;
 		break;
@@ -774,371 +1026,146 @@ void FireWeapon( gentity_t *ent, qboolean alt_fire )
 	// We should probably just use this as a default behavior, in special cases, just set alert to false.
 	if ( ent->s.number == 0 && alert > 0 )
 	{
-		AddSoundEvent( ent, muzzle, alert, AEL_DISCOVERED );
+		if ( ent->client->ps.groundEntityNum == ENTITYNUM_WORLD//FIXME: check for sand contents type?
+			&& ent->s.weapon != WP_STUN_BATON
+			&& ent->s.weapon != WP_MELEE
+			&& ent->s.weapon != WP_TUSKEN_STAFF
+			&& ent->s.weapon != WP_THERMAL
+			&& ent->s.weapon != WP_TRIP_MINE
+			&& ent->s.weapon != WP_DET_PACK )
+		{//the vibration of the shot carries through your feet into the ground
+			AddSoundEvent( ent, muzzle, alert, AEL_DISCOVERED, qfalse, qtrue );
+		}
+		else
+		{//an in-air alert
+			AddSoundEvent( ent, muzzle, alert, AEL_DISCOVERED );
+		}
 		AddSightEvent( ent, muzzle, alert*2, AEL_DISCOVERED, 20 );
 	}
 }
 
-// spawnflag
-#define	EMPLACED_INACTIVE	1
-#define EMPLACED_FACING		2
-#define EMPLACED_VULNERABLE	4
+//NOTE: Emplaced gun moved to g_emplaced.cpp
 
-//----------------------------------------------------------
+/*QUAKED misc_weapon_shooter (1 0 0) (-8 -8 -8) (8 8 8) ALTFIRE TOGGLE
+ALTFIRE - fire the alt-fire of the chosen weapon
+TOGGLE - keep firing until used again (fires at intervals of "wait")
 
-/*QUAKED emplaced_gun (0 0 1) (-24 -24 0) (24 24 64) INACTIVE FACING VULNERABLE
+"wait" - debounce time between refires (defaults to 500)
+"delay" - speed of WP_THERMAL (default is 900)
+"random" - ranges from 0 to random, added to wait (defaults to 0)
 
- INACTIVE cannot be used until used by a target_activate
- FACING - player must be facing relatively in the same direction as the gun in order to use it
- VULNERABLE - allow the gun to take damage
+"target" - what to aim at (will update aim every frame if it's a moving target)
 
- count - how much ammo to give this gun ( default 999 )
- health - how much damage the gun can take before it blows ( default 250 )
- delay - ONLY AFFECTS NPCs - time between shots ( default 200 on hardest setting )
- wait - ONLY AFFECTS NPCs - time between bursts ( default 800 on hardest setting )
- splashdamage - how much damage a blowing up gun deals ( default 80 )
- splashradius - radius for exploding damage ( default 128 )
+"weapon" - specify the weapon to use (default is WP_BLASTER)
+	WP_BRYAR_PISTOL
+	WP_BLASTER
+	WP_DISRUPTOR
+	WP_BOWCASTER
+	WP_REPEATER
+	WP_DEMP2
+	WP_FLECHETTE
+	WP_ROCKET_LAUNCHER
+	WP_CONCUSSION
+	WP_THERMAL
+	WP_TRIP_MINE
+	WP_DET_PACK
+	WP_STUN_BATON
+	WP_EMPLACED_GUN
+	WP_BOT_LASER
+	WP_TURRET
+	WP_ATST_MAIN
+	WP_ATST_SIDE
+	WP_TIE_FIGHTER
+	WP_RAPID_FIRE_CONC
+	WP_BLASTER_PISTOL
 */
-
-//----------------------------------------------------------
-void emplaced_gun_use( gentity_t *self, gentity_t *other, gentity_t *activator )
+void misc_weapon_shooter_fire( gentity_t *self )
 {
-	vec3_t fwd1, fwd2;
-
-	if ( self->health <= 0 )
-	{
-		// can't use a dead gun.
-		return;
-	}
-
-	if ( self->svFlags & SVF_INACTIVE )
-	{
-		return; // can't use inactive gun
-	}
-
-	if ( !activator->client )
-	{
-		return; // only a client can use it.
-	}
-
-	if ( self->activator )
-	{
-		// someone is already in the gun.
-		return;
-	}
-
-	// We'll just let the designers duke this one out....I mean, as to whether they even want to limit such a thing.
-	if ( self->spawnflags & EMPLACED_FACING )
-	{
-		// Let's get some direction vectors for the users
-		AngleVectors( activator->client->ps.viewangles, fwd1, NULL, NULL );
-
-		// Get the guns direction vector
-		AngleVectors( self->pos1, fwd2, NULL, NULL );
-
-		float dot = DotProduct( fwd1, fwd2 );
-
-		// Must be reasonably facing the way the gun points ( 90 degrees or so ), otherwise we don't allow to use it.
-		if ( dot < 0.0f )
+	FireWeapon( self, (qboolean)((self->spawnflags&1) != 0) );
+	if ( (self->spawnflags&2) )
+	{//repeat
+		self->e_ThinkFunc = thinkF_misc_weapon_shooter_fire;
+		if (self->random)
 		{
-			return;
+			self->nextthink = level.time + self->wait + (int)(Q_flrand(0.0f, 1.0f)*self->random);
 		}
-	}
-
-	// don't allow using it again for half a second
-	if ( self->delay + 500 < level.time )
-	{
-		int	oldWeapon = activator->s.weapon;
-
-		if ( oldWeapon == WP_SABER )
+		else
 		{
-			self->alt_fire = activator->client->ps.SaberActive();
+			self->nextthink = level.time + self->wait;
 		}
-
-		// swap the users weapon with the emplaced gun and add the ammo the gun has to the player
-		activator->client->ps.weapon = self->s.weapon;
-		Add_Ammo( activator, WP_EMPLACED_GUN, self->count );
-		activator->client->ps.stats[STAT_WEAPONS] |= ( 1 << WP_EMPLACED_GUN );
-
-		// Allow us to point from one to the other
-		activator->owner = self; // kind of dumb, but when we are locked to the weapon, we are owned by it.
-		self->activator = activator;
-
-		if ( activator->weaponModel[0] >= 0 )
-		{
-			// rip that gun out of their hands....
-			gi.G2API_RemoveGhoul2Model( activator->ghoul2, activator->weaponModel[0] );
-			activator->weaponModel[0] = -1;
-		}
-
-extern void ChangeWeapon( gentity_t *ent, int newWeapon );
-		if ( activator->NPC )
-		{
-			if ( activator->weaponModel[0] >= 0 )
-			{
-				// rip that gun out of their hands....
-				gi.G2API_RemoveGhoul2Model( activator->ghoul2, activator->weaponModel[0] );
-				activator->weaponModel[0] = -1;
-
-// Doesn't work?
-//				activator->maxs[2] += 35; // make it so you can potentially shoot their head
-//				activator->s.radius += 10; // increase ghoul radius so we can collide with the enemy more accurately
-//				gi.linkentity( activator );
-			}
-
-			ChangeWeapon( activator, WP_EMPLACED_GUN );
-		}
-		else if ( activator->s.number == 0 )
-		{
-			// we don't want for it to draw the weapon select stuff
-			cg.weaponSelect = WP_EMPLACED_GUN;
-			CG_CenterPrint( "@" DF3_SP_PREFIX "EXIT_VIEW", SCREEN_HEIGHT * 0.95 );
-		}
-		// Since we move the activator inside of the gun, we reserve a solid spot where they were standing in order to be able to get back out without being in solid
-		if ( self->nextTrain )
-		{//you never know
-			G_FreeEntity( self->nextTrain );
-		}
-		self->nextTrain = G_Spawn();
-		//self->nextTrain->classname = "emp_placeholder";
-		self->nextTrain->contents = CONTENTS_MONSTERCLIP|CONTENTS_PLAYERCLIP;//hmm... playerclip too now that we're doing it for NPCs?
-		G_SetOrigin( self->nextTrain, activator->client->ps.origin );
-		VectorCopy( activator->mins, self->nextTrain->mins );
-		VectorCopy( activator->maxs, self->nextTrain->maxs );
-		gi.linkentity( self->nextTrain );
-
-		//need to inflate the activator's mins/maxs since the gunsit anim puts them outside of their bbox
-		VectorSet( activator->mins, -24, -24, -24 );
-		VectorSet( activator->maxs, 24, 24, 40 );
-
-		// Move the activator into the center of the gun.  For NPC's the only way the can get out of the gun is to die.
-		VectorCopy( self->s.origin, activator->client->ps.origin );
-		activator->client->ps.origin[2] += 30; // move them up so they aren't standing in the floor
-		gi.linkentity( activator );
-
-		// the gun will track which weapon we used to have
-		self->s.weapon = oldWeapon;
-
-		// Lock the player
-		activator->client->ps.eFlags |= EF_LOCKED_TO_WEAPON;
-		activator->owner = self; // kind of dumb, but when we are locked to the weapon, we are owned by it.
-		self->activator = activator;
-		self->delay = level.time; // can't disconnect from the thing for half a second
-
-		// Let the gun be considered an enemy
-		self->svFlags |= SVF_NONNPC_ENEMY;
-		self->noDamageTeam = activator->client->playerTeam;
-
-		// FIXME: don't do this, we'll try and actually put the player in this beast
-		// move the player to the center of the gun
-//		activator->contents = 0;
-//		VectorCopy( self->currentOrigin, activator->client->ps.origin );
-
-		SetClientViewAngle( activator, self->pos1 );
-
-		//FIXME: should really wait a bit after spawn and get this just once?
-		self->waypoint = NAV_FindClosestWaypointForEnt( self, WAYPOINT_NONE );
-#ifdef _DEBUG
-		if ( self->waypoint == -1 )
-		{
-			gi.Printf( S_COLOR_RED"ERROR: no waypoint for emplaced_gun %s at %s\n", self->targetname, vtos(self->currentOrigin) );
-		}
-#endif
-
-		G_Sound( self, G_SoundIndex( "sound/weapons/emplaced/emplaced_mount.mp3" ));
 	}
 }
 
-//----------------------------------------------------------
-void emplaced_gun_pain( gentity_t *self, gentity_t *inflictor, gentity_t *attacker, const vec3_t point, int damage, int mod,int hitLoc )
+void misc_weapon_shooter_use ( gentity_t *self, gentity_t *other, gentity_t *activator )
 {
-	if ( self->health <= 0 )
-	{
-		// play pain effect?
-	}
-	else
-	{
-		if ( self->paintarget )
-		{
-			G_UseTargets2( self, self->activator, self->paintarget );
-		}
-
-		// Don't do script if dead
-		G_ActivateBehavior( self, BSET_PAIN );
-	}
-}
-
-//----------------------------------------------------------
-void emplaced_blow( gentity_t *ent )
-{
-	ent->e_DieFunc = dieF_NULL;
-	emplaced_gun_die( ent, ent->lastEnemy, ent->lastEnemy, 0, MOD_UNKNOWN );
-}
-
-//----------------------------------------------------------
-void emplaced_gun_die( gentity_t *self, gentity_t *inflictor, gentity_t *attacker, int damage, int mod,int dFlags,int hitLoc )
-{
-	vec3_t org;
-
-	// turn off any firing animations it may have been doing
-	self->s.frame = self->startFrame = self->endFrame = 0;
-	self->svFlags &= ~SVF_ANIMATING;
-
-	self->health = 0;
-//	self->s.weapon = WP_EMPLACED_GUN; // we need to be able to switch back to the old weapon
-
-	self->takedamage = qfalse;
-	self->lastEnemy = attacker;
-
-	// we defer explosion so the player has time to get out
-	if ( self->e_DieFunc )
-	{
-		self->e_ThinkFunc = thinkF_emplaced_blow;
-		self->nextthink = level.time + 3000; // don't blow for a couple of seconds
+	if ( self->e_ThinkFunc == thinkF_misc_weapon_shooter_fire )
+	{//repeating fire, stop
+		self->e_ThinkFunc = thinkF_NULL;
+		self->nextthink = -1;
 		return;
 	}
+	//otherwise, fire
+	misc_weapon_shooter_fire( self );
+}
 
-	if ( self->activator && self->activator->client )
-	{
-		if ( self->activator->NPC )
-		{
-			vec3_t right;
-
-			// radius damage seems to throw them, but add an extra bit to throw them away from the weapon
-			AngleVectors( self->currentAngles, NULL, right, NULL );
-			VectorMA( self->activator->client->ps.velocity, 140, right, self->activator->client->ps.velocity );
-			self->activator->client->ps.velocity[2] = -100;
-
-			// kill them
-			self->activator->health = 0;
-			self->activator->client->ps.stats[STAT_HEALTH] = 0;
-		}
-
-		// kill the players emplaced ammo, cheesy way to keep the gun from firing
-		self->activator->client->ps.ammo[weaponData[WP_EMPLACED_GUN].ammoIndex] = 0;
-	}
-
-	self->e_PainFunc = painF_NULL;
-	self->e_ThinkFunc = thinkF_NULL;
-
+void misc_weapon_shooter_aim( gentity_t *self )
+{
+	//update my aim
 	if ( self->target )
 	{
-		G_UseTargets( self, attacker );
+		gentity_t *targ = G_Find( NULL, FOFS(targetname), self->target );
+		if ( targ )
+		{
+			self->enemy = targ;
+			VectorSubtract( targ->currentOrigin, self->currentOrigin, self->client->renderInfo.muzzleDir );
+			VectorCopy( targ->currentOrigin, self->pos1 );
+			vectoangles( self->client->renderInfo.muzzleDir, self->client->ps.viewangles );
+			SetClientViewAngle( self, self->client->ps.viewangles );
+			//FIXME: don't keep doing this unless target is a moving target?
+			self->nextthink = level.time + FRAMETIME;
+		}
+		else
+		{
+			self->enemy = NULL;
+		}
 	}
-
-	G_RadiusDamage( self->currentOrigin, self, self->splashDamage, self->splashRadius, self, MOD_UNKNOWN );
-
-	// when the gun is dead, add some ugliness to it.
-	vec3_t ugly;
-
-	ugly[YAW] = 4;
-	ugly[PITCH] = self->lastAngles[PITCH] * 0.8f + Q_flrand(-1.0f, 1.0f) * 6;
-	ugly[ROLL] = Q_flrand(-1.0f, 1.0f) * 7;
-	gi.G2API_SetBoneAnglesIndex( &self->ghoul2[self->playerModel], self->lowerLumbarBone, ugly, BONE_ANGLES_POSTMULT, POSITIVE_Y, POSITIVE_Z, POSITIVE_X, NULL, 0, 0 );
-
-	VectorCopy( self->currentOrigin,  org );
-	org[2] += 20;
-
-	G_PlayEffect( "emplaced/explode", org );
-
-	// create some persistent smoke by using a dynamically created fx runner
-	gentity_t *ent = G_Spawn();
-
-	if ( ent )
-	{
-		ent->delay = 200;
-		ent->random = 100;
-
-		ent->fxID = G_EffectIndex( "emplaced/dead_smoke" );
-
-		ent->e_ThinkFunc = thinkF_fx_runner_think;
-		ent->nextthink = level.time + 50;
-
-		// move up above the gun origin
-		VectorCopy( self->currentOrigin, org );
-		org[2] += 35;
-		G_SetOrigin( ent, org );
-		VectorCopy( org, ent->s.origin );
-
-		VectorSet( ent->s.angles, -90, 0, 0 ); // up
-		G_SetAngles( ent, ent->s.angles );
-
-		gi.linkentity( ent );
-	}
-
-	G_ActivateBehavior( self, BSET_DEATH );
 }
 
-//----------------------------------------------------------
-void SP_emplaced_gun( gentity_t *ent )
+extern stringID_table_t WPTable[];
+void SP_misc_weapon_shooter( gentity_t *self )
 {
-	char name[] = "models/map_objects/imp_mine/turret_chair.glm";
+	//alloc a client just for the weapon code to use
+	self->client = (gclient_t *)gi.Malloc(sizeof(gclient_t), TAG_G_ALLOC, qtrue);
 
-	ent->svFlags |= SVF_PLAYER_USABLE;
-	ent->contents = CONTENTS_BODY;//CONTENTS_SHOTCLIP|CONTENTS_PLAYERCLIP|CONTENTS_MONSTERCLIP;//CONTENTS_SOLID;
-
-	if ( ent->spawnflags & EMPLACED_INACTIVE )
-	{
-		ent->svFlags |= SVF_INACTIVE;
+	//set weapon
+	self->s.weapon = self->client->ps.weapon = WP_BLASTER;
+	if ( self->paintarget )
+	{//use a different weapon
+		self->s.weapon = self->client->ps.weapon = GetIDForString( WPTable, self->paintarget );
 	}
 
-	VectorSet( ent->mins, -30, -30, -5 );
-	VectorSet( ent->maxs, 30, 30, 60 );
+	//set where our muzzle is
+	VectorCopy( self->s.origin, self->client->renderInfo.muzzlePoint );
+	//permanently updated
+	self->client->renderInfo.mPCalcTime = Q3_INFINITE;
 
-	ent->takedamage = qtrue;
-
-	if ( !( ent->spawnflags & EMPLACED_VULNERABLE ))
+	//set up to link
+	if ( self->target )
 	{
-		ent->flags |= FL_GODMODE;
+        self->e_ThinkFunc = thinkF_misc_weapon_shooter_aim;
+		self->nextthink = level.time + START_TIME_LINK_ENTS;
+	}
+	else
+	{//just set aim angles
+		VectorCopy( self->s.angles, self->client->ps.viewangles );
+		AngleVectors( self->s.angles, self->client->renderInfo.muzzleDir, NULL, NULL );
 	}
 
-	ent->s.radius = 110;
-	ent->spawnflags |= 4; // deadsolid
+	//set up to fire when used
+    self->e_UseFunc = useF_misc_weapon_shooter_use;
 
-	ent->e_ThinkFunc = thinkF_NULL;
-	ent->e_PainFunc = painF_emplaced_gun_pain;
-	ent->e_DieFunc  = dieF_emplaced_gun_die;
-
-	G_EffectIndex( "emplaced/explode" );
-	G_EffectIndex( "emplaced/dead_smoke" );
-
-	G_SoundIndex( "sound/weapons/emplaced/emplaced_mount.mp3" );
-	G_SoundIndex( "sound/weapons/emplaced/emplaced_dismount.mp3" );
-	G_SoundIndex( "sound/weapons/emplaced/emplaced_move_lp.wav" );
-
-	// Set up our defaults and override with custom amounts as necessary
-	G_SpawnInt( "count", "999", &ent->count );
-	G_SpawnInt( "health", "250", &ent->health );
-	G_SpawnInt( "splashDamage", "80", &ent->splashDamage );
-	G_SpawnInt( "splashRadius", "128", &ent->splashRadius );
-	G_SpawnFloat( "delay", "200", &ent->random ); // NOTE: spawning into a different field!!
-	G_SpawnFloat( "wait", "800", &ent->wait );
-
-	ent->max_health = ent->health;
-	ent->dflags |= DAMAGE_CUSTOM_HUD; // dumb, but we draw a custom hud
-
-	ent->s.modelindex = G_ModelIndex( name );
-	ent->playerModel = gi.G2API_InitGhoul2Model( ent->ghoul2, name, ent->s.modelindex, NULL_HANDLE, NULL_HANDLE, 0, 0 );
-
-	// Activate our tags and bones
-	ent->headBolt = gi.G2API_AddBolt( &ent->ghoul2[0], "*seat" );
-	ent->handLBolt = gi.G2API_AddBolt( &ent->ghoul2[0], "*flash01" );
-	ent->handRBolt = gi.G2API_AddBolt( &ent->ghoul2[0], "*flash02" );
-	ent->rootBone = gi.G2API_GetBoneIndex( &ent->ghoul2[ent->playerModel], "base_bone", qtrue );
-	ent->lowerLumbarBone = gi.G2API_GetBoneIndex( &ent->ghoul2[0], "swivel_bone", qtrue );
-	gi.G2API_SetBoneAngles( &ent->ghoul2[0], "swivel_bone", vec3_origin, BONE_ANGLES_POSTMULT, POSITIVE_Y, POSITIVE_Z, POSITIVE_X, NULL, 0, 0);
-
-	RegisterItem( FindItemForWeapon( WP_EMPLACED_GUN ));
-	ent->s.weapon = WP_EMPLACED_GUN;
-
-	G_SetOrigin( ent, ent->s.origin );
-	G_SetAngles( ent, ent->s.angles );
-	VectorCopy( ent->s.angles, ent->lastAngles );
-
-	// store base angles for later
-	VectorCopy( ent->s.angles, ent->pos1 );
-
-	ent->e_UseFunc = useF_emplaced_gun_use;
-
-	gi.linkentity (ent);
+	if ( !self->wait )
+	{
+		self->wait = 500;
+	}
 }

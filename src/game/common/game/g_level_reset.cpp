@@ -110,6 +110,8 @@ extern void G_ResetMoverState( void );
 extern void G_ResetMiscModelState( void );
 extern void G_ResetObjectivesState( void );
 extern void G_ResetTargetState( void );
+extern void G_ResetWeaponState( void );
+extern void G_ResetSpawnState( void );
 extern void TAG_Init( void );
 extern void TIMER_Clear( void );
 
@@ -140,6 +142,8 @@ void Game_ResetCommonLevelState( void )
 	G_ResetMiscModelState();
 	G_ResetObjectivesState();
 	G_ResetTargetState();
+	G_ResetWeaponState();
+	G_ResetSpawnState();
 	TAG_Init();
 	TIMER_Clear();
 

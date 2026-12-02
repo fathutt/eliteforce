@@ -35,21 +35,12 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // with the CASE macro of that switch already defined.
 
 #define DF3_THINK_CASES_EXTRA \
-	THINKCASE( TieBomberThink ) \
-	THINKCASE( NoghriGasCloudThink ) \
-	THINKCASE( misc_weapon_shooter_aim ) \
-	THINKCASE( misc_weapon_shooter_fire ) \
-	THINKCASE( beacon_think )
+	THINKCASE( NoghriGasCloudThink )
 
-#define DF3_TOUCH_CASES_EXTRA \
-	TOUCHCASE( TouchTieBomb )
+#define DF3_TOUCH_CASES_EXTRA
 
 #define DF3_USE_CASES_EXTRA \
-	USECASE( bomb_planted_use ) \
-	USECASE( beacon_use ) \
-	USECASE( misc_weapon_shooter_use ) \
-	USECASE( eweb_use ) \
-	USECASE( TieFighterUse )
+	USECASE( eweb_use )
 
 #define DF3_PAIN_CASES_EXTRA \
 	PAINCASE( NPC_Rancor_Pain ) \

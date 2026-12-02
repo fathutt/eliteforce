@@ -6822,15 +6822,7 @@ void WP_SaberPull( gentity_t *self, gentity_t *saber )
 	}
 }
 
-const char *saberColorStringForColor[SABER_PURPLE+1] =
-{
-	"red",//SABER_RED
-	"orange",//SABER_ORANGE
-	"yellow",//SABER_YELLOW
-	"green",//SABER_GREEN
-	"blue",//SABER_BLUE
-	"purple"//SABER_PURPLE
-};
+// saberColorStringForColor now lives in src/game/common/game/wp_saberLoad.cpp.
 
 // Check if we are throwing it, launch it if needed, update position if needed.
 void WP_SaberThrow( gentity_t *self, usercmd_t *ucmd )

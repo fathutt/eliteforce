@@ -23,8 +23,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "game/g_local.h"
 #include "game/g_functions.h"
 #include "cgame/cg_media.h"
-#include "g_navigator.h"
-#include "../../../core/strip_ext.h"
+#include "game/g_game_hooks.h"
+#include "core/strip_ext.h"
 
 //client side shortcut hacks from cg_local.h
 extern void CG_MiscModelExplosion( vec3_t mins, vec3_t maxs, int size, material_t chunkType );
@@ -547,7 +547,7 @@ void misc_model_breakable_die( gentity_t *self, gentity_t *inflictor, gentity_t 
 		self->clipmask = 0;
 		if (self!=0)
 		{
-			NAV::WayEdgesNowClear(self);
+			Game_NavClearWayEdges(self);
 		}
 		gi.linkentity(self);
 	}
@@ -1053,14 +1053,8 @@ void TieBomberThink( gentity_t *self )
 void misc_model_breakable_gravity_init( gentity_t *ent, qboolean dropToFloor )
 {
 	//G_SoundIndex( "sound/movers/objects/objectHurt.wav" );
-	G_EffectIndex( "melee/kick_impact" );
-	G_EffectIndex( "melee/kick_impact_silent" );
-	//G_SoundIndex( "sound/weapons/melee/punch1.mp3" );
-	//G_SoundIndex( "sound/weapons/melee/punch2.mp3" );
-	//G_SoundIndex( "sound/weapons/melee/punch3.mp3" );
-	//G_SoundIndex( "sound/weapons/melee/punch4.mp3" );
+	Game_BreakableGravityPrecache();
 	G_SoundIndex( "sound/movers/objects/objectHit.wav" );
-	G_SoundIndex( "sound/movers/objects/objectHitHeavy.wav" );
 	G_SoundIndex( "sound/movers/objects/objectBreak.wav" );
 	//FIXME: dust impact effect when hits ground?
 	ent->s.eType = ET_GENERAL;
@@ -1367,6 +1361,10 @@ void SP_misc_model_breakable( gentity_t *ent )
 				ent->s.constantLight = r | ( g << 8 ) | ( b << 16 ) | ( i << 24 );
 			}
 		}
+		else
+		{
+			Game_BreakableTieFighterNoSplash( ent );
+		}
 	}
 	else if ( ent->model && Q_stricmp( "models/map_objects/ships/tie_bomber.md3", ent->model ) == 0 )
 	{
@@ -1585,4 +1583,9 @@ qboolean G_EntIsBreakable( int entityNum, gentity_t *breaker )
 	}
 
 	return qfalse;
+}
+
+qboolean G_EntIsBreakable( int entityNum )
+{
+	return G_EntIsBreakable( entityNum, NULL );
 }

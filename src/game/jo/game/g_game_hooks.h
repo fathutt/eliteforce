@@ -66,4 +66,87 @@ static inline void Game_JetFlyStart( gentity_t *actor )
 	(void)actor;
 }
 
+// Wave 2 hooks (g_breakable, g_weapon, g_items, g_spawn, g_cmds)
+extern void pitch_roll_for_slope( gentity_t *forwhom, vec3_t pass_slope );
+extern qboolean G_ClientCommandGame( gentity_t *ent, const char *cmd );
+
+static inline void Game_BreakableGravityPrecache( void )
+{
+}
+
+static inline void Game_BreakableTieFighterNoSplash( gentity_t *ent )
+{
+	G_SoundIndex( "sound/weapons/tie_fighter/tiepass2.wav" );
+	G_SoundIndex( "sound/weapons/tie_fighter/tiepass3.wav" );
+	G_SoundIndex( "sound/weapons/tie_fighter/tiepass4.wav" );
+	G_SoundIndex( "sound/weapons/tie_fighter/tiepass5.wav" );
+	ent->e_ThinkFunc = thinkF_TieFighterThink;
+	ent->nextthink = level.time + FRAMETIME;
+}
+
+static inline qboolean Game_DebugMeleeEnabled( void )
+{
+	return qfalse;
+}
+
+static inline void Game_FireTuskenRifle( gentity_t *ent )
+{
+	(void)ent;
+}
+
+static inline void Game_FireConcussion( gentity_t *ent, qboolean alt_fire )
+{
+	(void)ent;
+	(void)alt_fire;
+}
+
+static inline void Game_FireNoghriStick( gentity_t *ent )
+{
+	(void)ent;
+}
+
+static inline void Game_RegisterDefaultItems( void )
+{
+	RegisterItem( FindItemForWeapon( WP_BLASTER_PISTOL ) );
+	RegisterItem( FindItemForInventory( INV_ELECTROBINOCULARS ) );
+	RegisterItem( FindItemForWeapon( WP_STUN_BATON ) );
+}
+
+static inline void Game_SetSabersFromCVars( gentity_t *ent )
+{
+	(void)ent;
+}
+
+static inline const char *Game_SaberCvarString( void )
+{
+	return "";
+}
+
+static inline qboolean Game_SaberPickuppableDroppedSabers( void )
+{
+	return qfalse;
+}
+
+static inline void Game_SaberFallSound( gentity_t *owner, gentity_t *saber )
+{
+	(void)owner;
+	(void)saber;
+}
+
+static inline void Game_PitchRollForSlope( gentity_t *forwhom, vec3_t pass_slope, vec3_t storeAngles, qboolean keepPitch )
+{
+	(void)storeAngles;
+	(void)keepPitch;
+	pitch_roll_for_slope( forwhom, pass_slope );
+}
+
+static inline qboolean Game_DelayedShutdownEnabled( void )
+{
+	return qfalse;
+}
+
+static inline void Game_OnSetObjectiveChanged( void )
+{
+}
+
 #endif // __G_GAME_HOOKS_H__

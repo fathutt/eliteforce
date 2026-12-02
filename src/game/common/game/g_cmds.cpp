@@ -22,23 +22,19 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "game/g_local.h"
-#include "objectives.h"
+#include "game/objectives.h"
 #include "game/wp_saber.h"
 #include "game/g_vehicles.h"
 #include "game/g_functions.h"
 #include "cgame/cg_local.h"
-#include "b_local.h"
+#include "game/b_local.h"
+#include "game/g_game_hooks.h"
 
 extern	bool		in_camera;
-extern stringID_table_t SaberStyleTable[];
 
 extern void ForceHeal( gentity_t *self );
 extern void ForceGrip( gentity_t *self );
 extern void ForceTelepathy( gentity_t *self );
-extern void ForceRage( gentity_t *self );
-extern void ForceProtect( gentity_t *self );
-extern void ForceAbsorb( gentity_t *self );
-extern void ForceSeeing( gentity_t *self );
 extern void G_CreateG2AttachedWeaponModel( gentity_t *ent, const char *psWeaponModel, int boltNum, int weaponNum );
 extern void G_StartMatrixEffect( gentity_t *ent, int meFlags = 0, int length = 1000, float timeScale = 0.0f, int spinTime = 0 );
 extern void ItemUse_Bacta(gentity_t *ent);
@@ -220,11 +216,9 @@ void G_Give( gentity_t *ent, const char *name, const char *args, int argc )
 		// Outcast ends the level on
 		//     ERROR: Couldn't find item for weapon 13 ("")
 		//
-		// THE RANGE IS UNCHANGED. Each game still hands out exactly the span it
-		// handed out before - the two spans differ and which one is right is a
-		// question for the owner, not for this fix. All that changes is that a
-		// weapon this game has no data for is skipped.
-		for ( i = FIRST_WEAPON ; i < WP_MELEE ; i++ )
+		// Unified player weapon span up to MAX_PLAYER_WEAPONS (includes WP_STUN_BATON,
+		// skipping any weapon this game has no item data for).
+		for ( i = FIRST_WEAPON ; i <= MAX_PLAYER_WEAPONS ; i++ )
 		{
 			if ( BG_WeaponHasItem( i ) )
 			{
@@ -292,6 +286,22 @@ void G_Give( gentity_t *ent, const char *name, const char *args, int argc )
 			ent->client->ps.batteryCharge = MAX_BATTERIES;
 
 		if (!give_all)
+			return;
+	}
+
+	if ( give_all || !Q_stricmp( name, "inventory" ) )
+	{
+		ent->client->ps.stats[STAT_ITEMS] = (1 << (INV_MAX)) - ( 1 << INV_ELECTROBINOCULARS );
+
+		ent->client->ps.inventory[INV_ELECTROBINOCULARS] = 1;
+		ent->client->ps.inventory[INV_BACTA_CANISTER] = 5;
+		ent->client->ps.inventory[INV_SEEKER] = 5;
+		ent->client->ps.inventory[INV_LIGHTAMP_GOGGLES] = 1;
+		ent->client->ps.inventory[INV_SENTRY] = 5;
+		ent->client->ps.inventory[INV_GOODIE_KEY] = 5;
+		ent->client->ps.inventory[INV_SECURITY_KEY] = 5;
+
+		if ( !give_all )
 			return;
 	}
 
@@ -857,8 +867,6 @@ void Cmd_SetViewpos_f( gentity_t *ent ) {
 Cmd_SetObjective_f
 =================
 */
-qboolean G_CheckPlayerDarkSide( void );
-
 void Cmd_SetObjective_f( gentity_t *ent )
 {
 	int objectiveI,status,displayStatus;
@@ -887,7 +895,7 @@ void Cmd_SetObjective_f( gentity_t *ent )
 
 	ent->client->sess.mission_objectives[objectiveI].display = (qboolean)(displayStatus != 0);
 	ent->client->sess.mission_objectives[objectiveI].status = status;
-	G_CheckPlayerDarkSide();
+	Game_OnSetObjectiveChanged();
 }
 
 /*
@@ -1167,356 +1175,6 @@ void G_Victory( gentity_t *ent )
 	}
 }
 
-enum
-{
-	TAUNT_TAUNT = 0,
-	TAUNT_BOW,
-	TAUNT_MEDITATE,
-	TAUNT_FLOURISH,
-	TAUNT_GLOAT
-};
-
-extern void G_SpeechEvent( gentity_t *self, int event );
-void G_TauntSound( gentity_t *ent, int taunt )
-{
-	switch ( taunt )
-	{
-	case TAUNT_TAUNT:
-	default:
-		if ( Q_irand( 0, 1 ) )
-		{
-			G_SpeechEvent( ent, Q_irand( EV_ANGER1, EV_ANGER3 ) );
-		}
-		else
-		{
-			G_SpeechEvent( ent, Q_irand( EV_TAUNT1, EV_TAUNT3 ) );
-		}
-		break;
-	case TAUNT_BOW:
-		break;
-	case TAUNT_MEDITATE:
-		break;
-	case TAUNT_FLOURISH:
-		if ( Q_irand( 0, 1 ) )
-		{
-			G_SpeechEvent( ent, Q_irand( EV_DEFLECT1, EV_DEFLECT3 ) );
-		}
-		else
-		{
-			G_SpeechEvent( ent, Q_irand( EV_GLOAT1, EV_GLOAT3 ) );
-		}
-		break;
-	case TAUNT_GLOAT:
-		G_SpeechEvent( ent, Q_irand( EV_VICTORY1, EV_VICTORY3 ) );
-		break;
-	}
-}
-
-void G_SetTauntAnim( gentity_t *ent, int taunt )
-{
-	if ( !ent || !ent->client )
-	{
-		return;
-	}
-	if ( !ent->client->ps.torsoAnimTimer
-		&& !ent->client->ps.legsAnimTimer
-		&& !ent->client->ps.weaponTime
-		&& ent->client->ps.saberLockTime < level.time )
-	{
-		int anim = -1;
-		switch ( taunt )
-		{
-		case TAUNT_TAUNT:
-			if ( ent->client->ps.weapon != WP_SABER )
-			{
-				anim = BOTH_ENGAGETAUNT;
-			}
-			else if ( ent->client->ps.saber[0].tauntAnim != -1 )
-			{
-				anim = ent->client->ps.saber[0].tauntAnim;
-			}
-			else if ( ent->client->ps.dualSabers
-				&& ent->client->ps.saber[1].tauntAnim != -1 )
-			{
-				anim = ent->client->ps.saber[1].tauntAnim;
-			}
-			else
-			{
-				switch ( ent->client->ps.saberAnimLevel )
-				{
-				case SS_FAST:
-				case SS_TAVION:
-					if ( ent->client->ps.saber[1].Active() )
-					{//turn off second saber
-						G_Sound( ent, ent->client->ps.saber[1].soundOff );
-					}
-					else if ( ent->client->ps.saber[0].Active() )
-					{//turn off first
-						G_Sound( ent, ent->client->ps.saber[0].soundOff );
-					}
-					ent->client->ps.SaberDeactivate();
-					anim = BOTH_GESTURE1;
-					break;
-				case SS_MEDIUM:
-				case SS_STRONG:
-				case SS_DESANN:
-					anim = BOTH_ENGAGETAUNT;
-					break;
-				case SS_DUAL:
-					ent->client->ps.SaberActivate();
-					anim = BOTH_DUAL_TAUNT;
-					break;
-				case SS_STAFF:
-					ent->client->ps.SaberActivate();
-					anim = BOTH_STAFF_TAUNT;
-					break;
-				}
-			}
-			break;
-		case TAUNT_BOW:
-			if ( ent->client->ps.weapon != WP_SABER )
-			{
-				anim = BOTH_BOW;
-			}
-			else if ( ent->client->ps.saber[0].bowAnim != -1 )
-			{
-				anim = ent->client->ps.saber[0].bowAnim;
-			}
-			else if ( ent->client->ps.dualSabers
-				&& ent->client->ps.saber[1].bowAnim != -1 )
-			{
-				anim = ent->client->ps.saber[1].bowAnim;
-			}
-			else
-			{
-				anim = BOTH_BOW;
-			}
-			if ( ent->client->ps.weapon == WP_SABER )
-			{
-				if ( ent->client->ps.saber[1].Active() )
-				{//turn off second saber
-					G_Sound( ent, ent->client->ps.saber[1].soundOff );
-				}
-				else if ( ent->client->ps.saber[0].Active() )
-				{//turn off first
-					G_Sound( ent, ent->client->ps.saber[0].soundOff );
-				}
-				ent->client->ps.SaberDeactivate();
-			}
-			break;
-		case TAUNT_MEDITATE:
-			if ( ent->client->ps.weapon != WP_SABER )
-			{
-				anim = BOTH_MEDITATE;
-			}
-			else if ( ent->client->ps.saber[0].meditateAnim != -1 )
-			{
-				anim = ent->client->ps.saber[0].meditateAnim;
-			}
-			else if ( ent->client->ps.dualSabers
-				&& ent->client->ps.saber[1].meditateAnim != -1 )
-			{
-				anim = ent->client->ps.saber[1].meditateAnim;
-			}
-			else
-			{
-				anim = BOTH_MEDITATE;
-			}
-			if ( ent->client->ps.weapon == WP_SABER )
-			{
-				if ( ent->client->ps.saber[1].Active() )
-				{//turn off second saber
-					G_Sound( ent, ent->client->ps.saber[1].soundOff );
-				}
-				else if ( ent->client->ps.saber[0].Active() )
-				{//turn off first
-					G_Sound( ent, ent->client->ps.saber[0].soundOff );
-				}
-				ent->client->ps.SaberDeactivate();
-			}
-			break;
-		case TAUNT_FLOURISH:
-			if ( ent->client->ps.weapon == WP_SABER )
-			{
-				ent->client->ps.SaberActivate();
-				if ( ent->client->ps.saber[0].flourishAnim != -1 )
-				{
-					anim = ent->client->ps.saber[0].flourishAnim;
-				}
-				else if ( ent->client->ps.dualSabers
-					&& ent->client->ps.saber[1].flourishAnim != -1 )
-				{
-					anim = ent->client->ps.saber[1].flourishAnim;
-				}
-				else
-				{
-					switch ( ent->client->ps.saberAnimLevel )
-					{
-					case SS_FAST:
-					case SS_TAVION:
-						anim = BOTH_SHOWOFF_FAST;
-						break;
-					case SS_MEDIUM:
-						anim = BOTH_SHOWOFF_MEDIUM;
-						break;
-					case SS_STRONG:
-					case SS_DESANN:
-						anim = BOTH_SHOWOFF_STRONG;
-						break;
-					case SS_DUAL:
-						anim = BOTH_SHOWOFF_DUAL;
-						break;
-					case SS_STAFF:
-						anim = BOTH_SHOWOFF_STAFF;
-						break;
-					}
-				}
-			}
-			break;
-		case TAUNT_GLOAT:
-			if ( ent->client->ps.weapon == WP_SABER )
-			{
-				if ( ent->client->ps.saber[0].gloatAnim != -1 )
-				{
-					anim = ent->client->ps.saber[0].gloatAnim;
-				}
-				else if ( ent->client->ps.dualSabers
-					&& ent->client->ps.saber[1].gloatAnim != -1 )
-				{
-					anim = ent->client->ps.saber[1].gloatAnim;
-				}
-				else
-				{
-					switch ( ent->client->ps.saberAnimLevel )
-					{
-					case SS_FAST:
-					case SS_TAVION:
-						anim = BOTH_VICTORY_FAST;
-						break;
-					case SS_MEDIUM:
-						anim = BOTH_VICTORY_MEDIUM;
-						break;
-					case SS_STRONG:
-					case SS_DESANN:
-						ent->client->ps.SaberActivate();
-						anim = BOTH_VICTORY_STRONG;
-						break;
-					case SS_DUAL:
-						ent->client->ps.SaberActivate();
-						anim = BOTH_VICTORY_DUAL;
-						break;
-					case SS_STAFF:
-						ent->client->ps.SaberActivate();
-						anim = BOTH_VICTORY_STAFF;
-						break;
-					}
-				}
-			}
-			break;
-		}
-		if ( anim != -1 )
-		{
-			if ( ent->client->ps.groundEntityNum != ENTITYNUM_NONE )
-			{
-				int parts = SETANIM_TORSO;
-				if ( anim != BOTH_ENGAGETAUNT )
-				{
-					parts = SETANIM_BOTH;
-					VectorClear( ent->client->ps.velocity );
-				}
-				NPC_SetAnim( ent, parts, anim, (SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD) );
-			}
-			if ( taunt != TAUNT_MEDITATE
-				&& taunt != TAUNT_BOW )
-			{//no sound for meditate or bow
-				G_TauntSound( ent, taunt );
-			}
-		}
-	}
-}
-
-extern cvar_t	*g_saberPickuppableDroppedSabers;
-extern void WP_RemoveSaber( gentity_t *ent, int saberNum );
-extern void CG_ChangeWeapon( int num );
-extern void ChangeWeapon( gentity_t *ent, int newWeapon );
-void Cmd_SaberDrop_f( gentity_t *ent, int saberNum )
-{
-	if ( saberNum < 0 )
-	{
-		return;
-	}
-	if ( saberNum > 1 )
-	{
-		return;
-	}
-	if ( !ent || !ent->client )
-	{
-		return;
-	}
-	if ( ent->weaponModel[saberNum] <= 0 )
-	{
-		return;
-	}
-
-	if ( ent->client->ps.weapon != WP_SABER )
-	{
-		return;
-	}
-
-	if ( ent->client->ps.weaponTime > 0 )
-	{
-		return;
-	}
-
-	if ( ent->client->ps.saberMove != LS_READY
-		&& ent->client->ps.saberMove != LS_PUTAWAY
-		&& ent->client->ps.saberMove != LS_DRAW
-		&& ent->client->ps.saberMove != LS_NONE )
-	{
-		return;
-	}
-
-	if ( !g_saberPickuppableDroppedSabers->integer )
-	{
-		return;
-	}
-
-	if ( !ent->client->ps.saber[saberNum].name
-		|| !ent->client->ps.saber[saberNum].name[0] )
-	{
-		return;
-	}
-
-	//have a valid string to use for saberType
-
-	//turn it into a pick-uppable item!
-	if ( G_DropSaberItem( ent->client->ps.saber[saberNum].name,
-			ent->client->ps.saber[saberNum].blade[0].color,
-			(saberNum==0?ent->client->renderInfo.handRPoint:ent->client->renderInfo.handLPoint),
-			ent->client->ps.velocity,
-			ent->currentAngles )
-		!= NULL )
-	{//dropped it
-		WP_RemoveSaber( ent, saberNum );
-	}
-
-	if ( ent->weaponModel[0] <= 0
-		&& ent->weaponModel[1] <= 0 )
-	{//no sabers left!
-		//remove saber from inventory
-		ent->client->ps.stats[STAT_WEAPONS] &= ~(1<<WP_SABER);
-		//change weapons
-		if ( ent->s.number < MAX_CLIENTS )
-		{//player
-			CG_ChangeWeapon( WP_NONE );
-		}
-		else
-		{
-			ChangeWeapon( ent, WP_NONE );
-		}
-		ent->client->ps.weapon = WP_NONE;
-	}
-}
 
 /*
 =================
@@ -1633,128 +1291,6 @@ void ClientCommand( int clientNum ) {
 		ent = G_GetSelfForPlayerCmd();
 		ForceTelepathy( ent );
 	}
-	else if (Q_stricmp (cmd, "force_rage") == 0)
-	{
-		ent = G_GetSelfForPlayerCmd();
-		ForceRage(ent);
-	}
-	else if (Q_stricmp (cmd, "force_protect") == 0)
-	{
-		ent = G_GetSelfForPlayerCmd();
-		ForceProtect(ent);
-	}
-	else if (Q_stricmp (cmd, "force_absorb") == 0)
-	{
-		ent = G_GetSelfForPlayerCmd();
-		ForceAbsorb(ent);
-	}
-	else if (Q_stricmp (cmd, "force_sight") == 0)
-	{
-		ent = G_GetSelfForPlayerCmd();
-		ForceSeeing(ent);
-	}
-	else if (Q_stricmp (cmd, "addsaberstyle") == 0)
-	{
-		ent = G_GetSelfForPlayerCmd();
-		if ( !ent || !ent->client )
-		{//wtf?
-			return;
-		}
-		if ( gi.argc() < 2 )
-		{
-			gi.SendServerCommand( ent-g_entities, va("print \"usage: addsaberstyle <saber style>\n\""));
-			gi.SendServerCommand( ent-g_entities, va("print \"Valid styles: SS_FAST, SS_MEDIUM, SS_STRONG, SS_DESANN, SS_TAVION, SS_DUAL and SS_STAFF\n\""));
-			return;
-		}
-
-		int addStyle = GetIDForString( SaberStyleTable, gi.argv(1) );
-		if ( addStyle > SS_NONE && addStyle < SS_STAFF )
-		{
-			ent->client->ps.saberStylesKnown |= (1<<addStyle);
-		}
-	}
-	else if (Q_stricmp (cmd, "setsaberstyle") == 0)
-	{
-		ent = G_GetSelfForPlayerCmd();
-		if ( !ent || !ent->client )
-		{//wtf?
-			return;
-		}
-		if ( gi.argc() < 2 )
-		{
-			gi.SendServerCommand( ent-g_entities, va("print \"usage: setsaberstyle <saber style>\n\""));
-			gi.SendServerCommand( ent-g_entities, va("print \"Valid styles: SS_FAST, SS_MEDIUM, SS_STRONG, SS_DESANN, SS_TAVION, SS_DUAL and SS_STAFF\n\""));
-			return;
-		}
-
-		int setStyle = GetIDForString( SaberStyleTable, gi.argv(1) );
-		if ( setStyle > SS_NONE && setStyle < SS_STAFF )
-		{
-			ent->client->ps.saberStylesKnown = (1<<setStyle);
-			cg.saberAnimLevelPending = ent->client->ps.saberAnimLevel = setStyle;
-		}
-	}
-	else if (Q_stricmp (cmd, "taunt") == 0)
-	{
-		ent = G_GetSelfForPlayerCmd();
-//		G_Taunt( ent );
-		G_SetTauntAnim( ent, TAUNT_TAUNT );
-	}
-	else if (Q_stricmp (cmd, "bow") == 0)
-	{
-		ent = G_GetSelfForPlayerCmd();
-		G_SetTauntAnim( ent, TAUNT_BOW );
-	}
-	else if (Q_stricmp (cmd, "meditate") == 0)
-	{
-		ent = G_GetSelfForPlayerCmd();
-		G_SetTauntAnim( ent, TAUNT_MEDITATE );
-	}
-	else if (Q_stricmp (cmd, "flourish") == 0)
-	{
-		ent = G_GetSelfForPlayerCmd();
-		G_SetTauntAnim( ent, TAUNT_FLOURISH );
-	}
-	else if (Q_stricmp (cmd, "gloat") == 0)
-	{
-		ent = G_GetSelfForPlayerCmd();
-		G_SetTauntAnim( ent, TAUNT_GLOAT );
-	}
-	/*
-	else if (Q_stricmp (cmd, "drive") == 0)
-	{
-		if ( !CheatsOk( ent ) )
-		{
-			return;
-		}
-		if ( gi.argc() < 2 )
-		{
-			gi.SendServerCommand( ent-g_entities, va("print \"usage: drive <vehicle name>\n\""));
-			gi.SendServerCommand( ent-g_entities, va("print \"Vehicles will be in vehicles.cfg, try using 'speeder' for now\n\""));
-			return;
-		}
-		G_DriveVehicle( ent, NULL, gi.argv(1) );
-	}
-	*/
-	else if (Q_stricmp (cmd, "NPCdrive") == 0)
-	{
-		if ( !CheatsOk( ent ) )
-		{
-			return;
-		}
-		if ( gi.argc() < 3 )
-		{
-			gi.SendServerCommand( ent-g_entities, va("print \"usage: drive <NPC_targetname> <vehicle name>\n\""));
-			gi.SendServerCommand( ent-g_entities, va("print \"Vehicles will be in vehicles.cfg, try using 'speeder' for now\n\""));
-			return;
-		}
-		gentity_t *found = G_Find( NULL, FOFS(targetname), gi.argv(1) );
-		if ( found && found->health > 0 && found->client )
-		{
-			// TEMPORARY! BRING BACK LATER!!!
-			//G_DriveVehicle( found, NULL, gi.argv(2) );
-		}
-	}
 	else if (Q_stricmp (cmd, "drive_atst") == 0)
 	{
 		if ( CheatsOk( ent ) )
@@ -1793,23 +1329,8 @@ void ClientCommand( int clientNum ) {
 	{
 		Cmd_FlushCamFile_f( ent );
 	}
-	else if ( Q_stricmp( cmd, "dropsaber" ) == 0 )
+	else if ( G_ClientCommandGame( ent, cmd ) )
 	{
-		const char *cmd2 = gi.argv(1);
-		int	saberNum = 2;//by default, drop both
-		if ( cmd2 && cmd2[0] )
-		{
-			saberNum = atoi(cmd2);
-		}
-		if ( saberNum > 1 )
-		{//drop both
-			Cmd_SaberDrop_f( ent, 1 );
-			Cmd_SaberDrop_f( ent, 0 );
-		}
-		else
-		{//drop either left or right
-			Cmd_SaberDrop_f( ent, saberNum );
-		}
 	}
 	else
 	{

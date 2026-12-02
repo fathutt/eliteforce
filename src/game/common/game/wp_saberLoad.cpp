@@ -2621,6 +2621,16 @@ qboolean WP_BreakSaber( gentity_t *ent, const char *surfName, saberType_t saberT
 	return broken;
 }
 
+const char *saberColorStringForColor[SABER_PURPLE+1] =
+{
+	"red",//SABER_RED
+	"orange",//SABER_ORANGE
+	"yellow",//SABER_YELLOW
+	"green",//SABER_GREEN
+	"blue",//SABER_BLUE
+	"purple"//SABER_PURPLE
+};
+
 void WP_SaberLoadParms( void )
 {
 	int			len, saberExtFNLen, fileCnt, i;

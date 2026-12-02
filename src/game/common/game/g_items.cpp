@@ -21,24 +21,27 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 ===========================================================================
 */
 
-// leave this line at the top for all g_xxxx.cpp files...
-#include "g_headers.h"
-
 #include "game/g_local.h"
 #include "game/g_functions.h"
 #include "game/g_items.h"
 #include "game/wp_saber.h"
+#include "cgame/cg_local.h"
+#include "game/b_local.h"
+#include "game/game_defs.h"
+#include "game/g_game_hooks.h"
 
 extern qboolean	missionInfo_Updated;
 
 extern void CrystalAmmoSettings(gentity_t *ent);
-extern void G_CreateG2AttachedWeaponModel( gentity_t *ent, const char *weaponModel, int boltNum, int weaponNum );
 extern void ChangeWeapon( gentity_t *ent, int newWeapon );
-extern void G_SoundOnEnt( gentity_t *ent, soundChannel_t channel, const char *soundPath );
 extern qboolean PM_InKnockDown( playerState_t *ps );
 extern qboolean PM_InGetUp( playerState_t *ps );
+extern void WP_SetSaber( gentity_t *ent, int saberNum, const char *saberName );
+extern void WP_RemoveSaber( gentity_t *ent, int saberNum );
+extern saber_colors_t TranslateSaberColor( const char *name );
 
 extern	cvar_t	*g_spskill;
+extern	cvar_t	*g_sex;
 
 #define MAX_BACTA_HEAL_AMOUNT		25
 
@@ -57,11 +60,14 @@ extern	cvar_t	*g_spskill;
 
 // Item Spawn flags
 #define ITMSF_SUSPEND		1
-#define ITMSF_TEAM			2
-#define ITMSF_MONSTER		4
+#define ITMSF_NOPLAYER		2
+#define ITMSF_ALLOWNPC		4
 #define ITMSF_NOTSOLID		8
 #define ITMSF_VERTICAL		16
 #define ITMSF_INVISIBLE		32
+#define ITMSF_NOGLOW		64
+#define ITMSF_USEPICKUP		128
+#define ITMSF_STATIONARY	2048
 
 //======================================================================
 
@@ -246,8 +252,198 @@ int Pickup_Battery( gentity_t *ent, gentity_t *other )
 
 //======================================================================
 
+void G_CopySaberItemValues( gentity_t *pickUpSaber, gentity_t *oldSaber )
+{
+	if ( oldSaber && pickUpSaber )
+	{
+		oldSaber->spawnflags = pickUpSaber->spawnflags;
+		oldSaber->random = pickUpSaber->random;
+		oldSaber->flags = pickUpSaber->flags;
+	}
+}
 
-extern int WP_SaberInitBladeData( gentity_t *ent );
+gentity_t *G_DropSaberItem( const char *saberType, saber_colors_t saberColor, vec3_t saberPos, vec3_t saberVel, vec3_t saberAngles, gentity_t *copySaber )
+{//turn it into a pick-uppable item!
+	gentity_t *newItem = NULL;
+	if ( saberType
+		&& saberType[0] )
+	{//have a valid string to use for saberType
+		newItem = G_Spawn();
+		if ( newItem )
+		{
+			newItem->classname = G_NewString( "weapon_saber" );
+			VectorCopy( saberPos, newItem->s.origin );
+			G_SetOrigin( newItem, newItem->s.origin );
+			VectorCopy( saberAngles, newItem->s.angles );
+			G_SetAngles( newItem, newItem->s.angles );
+			newItem->spawnflags = 128;/*ITMSF_USEPICKUP*/
+			newItem->spawnflags |= 64;/*ITMSF_NOGLOW*/
+			newItem->NPC_type = G_NewString( saberType );//saberType
+			//FIXME: transfer per-blade color somehow?
+			newItem->NPC_targetname = (char *)saberColorStringForColor[saberColor];
+			newItem->count = 1;
+			newItem->flags = FL_DROPPED_ITEM;
+			G_SpawnItem( newItem, FindItemForWeapon( WP_SABER ) );
+			newItem->s.pos.trType = TR_GRAVITY;
+			newItem->s.pos.trTime = level.time;
+			VectorCopy( saberVel, newItem->s.pos.trDelta );
+			//newItem->s.eFlags |= EF_BOUNCE_HALF;
+			//copy some values from another saber, if provided:
+			G_CopySaberItemValues( copySaber, newItem );
+			//don't *think* about calling FinishSpawningItem, just do it!
+			newItem->e_ThinkFunc = thinkF_NULL;
+			newItem->nextthink = -1;
+			FinishSpawningItem( newItem );
+			newItem->delay = level.time + 500;//so you can't pick it back up right away
+		}
+	}
+	return newItem;
+}
+
+qboolean Pickup_Saber( gentity_t *self, qboolean hadSaber, gentity_t *pickUpSaber )
+{
+	//NOTE: loopAnim = saberSolo, alt_fire = saberLeftHand, NPC_type = saberType, NPC_targetname = saberColor
+	qboolean foundIt = qfalse;
+
+	if ( !pickUpSaber || !self || !self->client )
+	{
+		return qfalse;
+	}
+
+	//G_RemoveWeaponModels( ent );//???
+	if ( pickUpSaber->NPC_type && Q_stricmp( "player", pickUpSaber->NPC_type ) == 0 )
+	{//"player" means use cvar info
+		Game_SetSabersFromCVars( self );
+		foundIt = qtrue;
+	}
+	else
+	{
+		saberInfo_t	newSaber={0};
+		qboolean swapSabers = qfalse;
+
+		if ( self->client->ps.weapon == WP_SABER
+			&& self->client->ps.weaponTime > 0 )
+		{//can't pick up a new saber while the old one is busy (also helps to work as a debouncer so you don't swap out sabers rapidly when touching more than one at a time)
+			return qfalse;
+		}
+
+		if ( pickUpSaber->count == 1
+			&& Game_SaberPickuppableDroppedSabers() )
+		{
+			swapSabers = qtrue;
+		}
+
+		if ( WP_SaberParseParms( pickUpSaber->NPC_type, &newSaber ) )
+		{//successfully found a saber .sab entry to use
+			int	saberNum = 0;
+			qboolean removeLeftSaber = qfalse;
+			if ( pickUpSaber->alt_fire )
+			{//always go in the left hand
+				if ( !hadSaber )
+				{//can't have a saber only in your left hand!
+					return qfalse;
+				}
+				saberNum = 1;
+				//just in case...
+				removeLeftSaber = qtrue;
+			}
+			else if ( !hadSaber )
+			{//don't have a saber at all yet, put it in our right hand
+				saberNum = 0;
+				//just in case...
+				removeLeftSaber = qtrue;
+			}
+			else if ( pickUpSaber->loopAnim//only supposed to use this one saber when grab this pickup
+				|| (newSaber.saberFlags&SFL_TWO_HANDED) //new saber is two-handed
+				|| (hadSaber && (self->client->ps.saber[0].saberFlags&SFL_TWO_HANDED)) )//old saber is two-handed
+			{//replace the old right-hand saber and remove the left hand one
+				saberNum = 0;
+				removeLeftSaber = qtrue;
+			}
+			else
+			{//have, at least, a saber in our right hand and the new one could go in either left or right hand
+				if ( self->client->ps.dualSabers )
+				{//I already have 2 sabers
+					vec3_t dir2Saber, rightDir;
+					//to determine which one to replace, see which side of me it's on
+					VectorSubtract( pickUpSaber->currentOrigin, self->currentOrigin, dir2Saber );
+					dir2Saber[2] = 0;
+					AngleVectors( self->currentAngles, NULL, rightDir, NULL );
+					rightDir[2] = 0;
+					if ( DotProduct( rightDir, dir2Saber ) > 0 )
+					{
+						saberNum = 0;
+					}
+					else
+					{
+						saberNum = 1;
+						//just in case...
+						removeLeftSaber = qtrue;
+					}
+				}
+				else
+				{//just add it as a second saber
+					saberNum = 1;
+					//just in case...
+					removeLeftSaber = qtrue;
+				}
+			}
+			if ( saberNum == 0 )
+			{//want to reach out with right hand
+				if ( self->client->ps.torsoAnim == BOTH_BUTTON_HOLD )
+				{//but only if already playing the pickup with left hand anim...
+					NPC_SetAnim( self, SETANIM_TORSO, BOTH_SABERPULL, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
+				}
+				if ( swapSabers )
+				{//drop first one where the one we're picking up is
+					G_DropSaberItem( self->client->ps.saber[saberNum].name, self->client->ps.saber[saberNum].blade[0].color, pickUpSaber->currentOrigin, (float *)vec3_origin, pickUpSaber->currentAngles, pickUpSaber );
+					if ( removeLeftSaber )
+					{//drop other one at my origin
+						G_DropSaberItem( self->client->ps.saber[1].name, self->client->ps.saber[1].blade[0].color, self->currentOrigin, (float *)vec3_origin, self->currentAngles, pickUpSaber );
+					}
+				}
+			}
+			else
+			{
+				if ( swapSabers )
+				{
+					G_DropSaberItem( self->client->ps.saber[saberNum].name, self->client->ps.saber[saberNum].blade[0].color, pickUpSaber->currentOrigin, (float *)vec3_origin, pickUpSaber->currentAngles, pickUpSaber );
+				}
+			}
+			if ( removeLeftSaber )
+			{
+				WP_RemoveSaber( self, 1 );
+			}
+			WP_SetSaber( self, saberNum, pickUpSaber->NPC_type );
+			WP_SaberInitBladeData( self );
+			if ( self->client->ps.saber[saberNum].stylesLearned )
+			{
+				self->client->ps.saberStylesKnown |= self->client->ps.saber[saberNum].stylesLearned;
+			}
+			if ( self->client->ps.saber[saberNum].singleBladeStyle )
+			{
+				self->client->ps.saberStylesKnown |= self->client->ps.saber[saberNum].singleBladeStyle;
+			}
+			if ( pickUpSaber->NPC_targetname != NULL )
+			{//NPC_targetname = saberColor
+				saber_colors_t saber_color = TranslateSaberColor( pickUpSaber->NPC_targetname );
+				for ( int bladeNum = 0; bladeNum < MAX_BLADES; bladeNum++ )
+				{
+					self->client->ps.saber[saberNum].blade[bladeNum].color = saber_color;
+				}
+			}
+			if ( self->client->ps.torsoAnim == BOTH_BUTTON_HOLD
+				|| self->client->ps.torsoAnim == BOTH_SABERPULL )
+			{//don't let them attack right away, force them to finish the anim
+				self->client->ps.weaponTime = self->client->ps.torsoAnimTimer;
+			}
+			foundIt = qtrue;
+		}
+		WP_SaberFreeStrings(newSaber);
+	}
+	return foundIt;
+}
+
 extern void CG_ChangeWeapon( int num );
 int Pickup_Weapon (gentity_t *ent, gentity_t *other)
 {
@@ -282,14 +478,25 @@ int Pickup_Weapon (gentity_t *ent, gentity_t *other)
 	}
 	other->client->ps.stats[STAT_WEAPONS] |= ( 1 << ent->item->giTag );
 
-	if ( ent->item->giTag == WP_SABER && !hadWeapon )
+	if ( ent->item->giTag == WP_SABER )
 	{
-		WP_SaberInitBladeData( other );
+		if ( ent->NPC_type && ent->NPC_type[0] )
+		{//specifying a certain kind of saber (or "player" cvar saber) to use
+			if ( !Pickup_Saber( other, hadWeapon, ent ) )
+			{
+				return 0;
+			}
+		}
+		else if ( !hadWeapon )
+		{//generic weapon_saber pickup (e.g. Outcast yavin_trial): initialize default blade data
+			WP_SaberInitBladeData( other );
+		}
 	}
 
 	if ( other->s.number )
 	{//NPC
-		if ( other->s.weapon == WP_NONE )
+		if ( other->s.weapon == WP_NONE
+			|| ent->item->giTag == WP_SABER )
 		{//NPC with no weapon picked up a weapon, change to this weapon
 			//FIXME: clear/set the alt-fire flag based on the picked up weapon and my class?
 			other->client->ps.weapon = ent->item->giTag;
@@ -298,12 +505,32 @@ int Pickup_Weapon (gentity_t *ent, gentity_t *other)
 			if ( ent->item->giTag == WP_SABER )
 			{
 				other->client->ps.SaberActivate();
-				G_CreateG2AttachedWeaponModel( other, other->client->ps.saber[0].model, other->handRBolt, 0 );
+				WP_SaberAddG2SaberModels( other );
 			}
 			else
 			{
 				G_CreateG2AttachedWeaponModel( other, weaponData[ent->item->giTag].weaponMdl, other->handRBolt, 0 );
 			}
+		}
+	}
+	if ( ent->item->giTag == WP_SABER && ent->NPC_type && ent->NPC_type[0] )
+	{//picked up a typed saber - auto-equip and ignite (leave untyped Outcast yavin_trial pickup to map script)
+		if ( other->s.weapon != WP_SABER )
+		{//player picking up saber
+			other->client->ps.weapon = WP_SABER;
+			other->client->ps.weaponstate = WEAPON_RAISING;
+			if ( other->s.number < MAX_CLIENTS )
+			{//make sure the cgame-side knows this
+				CG_ChangeWeapon( WP_SABER );
+			}
+			else
+			{//make sure the cgame-side knows this
+				ChangeWeapon( other, WP_SABER );
+			}
+		}
+		if ( !other->client->ps.SaberActive() )
+		{//turn it/them on!
+			other->client->ps.SaberActivate();
 		}
 	}
 
@@ -466,6 +693,38 @@ qboolean CheckItemCanBePickedUpByNPC( gentity_t *item, gentity_t *pickerupper )
 	}
 	return qfalse;
 }
+
+qboolean G_CanPickUpWeapons( gentity_t *other )
+{
+	if ( !other || !other->client )
+	{
+		return qfalse;
+	}
+	switch ( other->client->NPC_class )
+	{
+	case CLASS_ATST:
+	case CLASS_GONK:
+	case CLASS_MARK1:
+	case CLASS_MARK2:
+	case CLASS_MOUSE:
+	case CLASS_PROBE:
+	case CLASS_PROTOCOL:
+	case CLASS_R2D2:
+	case CLASS_R5D2:
+	case CLASS_SEEKER:
+	case CLASS_REMOTE:
+	case CLASS_RANCOR:
+	case CLASS_WAMPA:
+	case CLASS_JAWA: //FIXME: in some cases it's okay?
+	case CLASS_UGNAUGHT: //FIXME: in some cases it's okay?
+	case CLASS_SENTRY:
+		return qfalse;
+		break;
+	default:
+		break;
+	}
+	return qtrue;
+}
 /*
 ===============
 Touch_Item
@@ -485,31 +744,24 @@ void Touch_Item (gentity_t *ent, gentity_t *other, trace_t *trace) {
 		return;
 	}
 
-	// Only monsters can pick it up
-	if ((ent->spawnflags &  ITMSF_MONSTER) && (other->client->playerTeam == TEAM_PLAYER))
+	// NPCs can pick it up
+	if ((ent->spawnflags &  ITMSF_ALLOWNPC) && (!other->s.number))
 	{
 		return;
 	}
 
-	// Only starfleet can pick it up
-	if ((ent->spawnflags &  ITMSF_TEAM) && (other->client->playerTeam != TEAM_PLAYER))
+	// Players cannot pick it up
+	if ( (ent->spawnflags &  ITMSF_NOPLAYER) && (other->s.number) )
 	{
 		return;
 	}
 
+	if ( ent->noDamageTeam != TEAM_FREE && other->client->playerTeam != ent->noDamageTeam )
+	{//only one team can pick it up
+		return;
+	}
 
-	if ( other->client->NPC_class == CLASS_ATST ||
-		other->client->NPC_class == CLASS_GONK ||
-		other->client->NPC_class == CLASS_MARK1 ||
-		other->client->NPC_class == CLASS_MARK2 ||
-		other->client->NPC_class == CLASS_MOUSE ||
-		other->client->NPC_class == CLASS_PROBE ||
-		other->client->NPC_class == CLASS_PROTOCOL ||
-		other->client->NPC_class == CLASS_R2D2 ||
-		other->client->NPC_class == CLASS_R5D2 ||
-		other->client->NPC_class == CLASS_SEEKER ||
-		other->client->NPC_class == CLASS_REMOTE ||
-		other->client->NPC_class == CLASS_SENTRY )
+	if ( !G_CanPickUpWeapons( other ) )
 	{//FIXME: some flag would be better
 		//droids can't pick up items/weapons!
 		return;
@@ -519,16 +771,23 @@ void Touch_Item (gentity_t *ent, gentity_t *other, trace_t *trace) {
 	//FIXME: need to make them come out of flee mode when pick up their old weapon?
 	if ( CheckItemCanBePickedUpByNPC( ent, other ) )
 	{
-		if ( other->NPC && other->NPC->goalEntity && other->NPC->goalEntity->enemy == ent )
+		if ( other->NPC && other->NPC->goalEntity
+			&& ( other->NPC->goalEntity == ent || other->NPC->goalEntity->enemy == ent ) )
 		{//they were running to pick me up, they did, so clear goal
-			other->NPC->goalEntity = NULL;
-			other->NPC->squadState = SQUAD_STAND_AND_SHOOT;
+			other->NPC->goalEntity	= NULL;
+			other->NPC->squadState	= SQUAD_STAND_AND_SHOOT;
+			other->NPC->tempBehavior = BS_DEFAULT;
+			TIMER_Set(other, "flee", -1);
+		}
+		else
+		{
+			return;
 		}
 	}
-	else if (!(ent->spawnflags &  ITMSF_TEAM) && !(ent->spawnflags &  ITMSF_MONSTER))
-	{// Only player can pick it up
-		if ( other->s.number != 0 )	// Not the player?
-		{
+	else if ( !(ent->spawnflags &  ITMSF_ALLOWNPC) )
+	{// NPCs cannot pick it up
+		if ( other->s.number != 0 )
+		{// Not the player?
 			return;
 		}
 	}
@@ -540,7 +799,7 @@ void Touch_Item (gentity_t *ent, gentity_t *other, trace_t *trace) {
 
 	if ( other->client )
 	{
-		if ( other->client->ps.eFlags&EF_FORCE_GRIPPED )
+		if ( (other->client->ps.eFlags&EF_FORCE_GRIPPED) || (other->client->ps.eFlags&EF_FORCE_DRAINED) )
 		{//can't pick up anything while being gripped
 			return;
 		}
@@ -553,6 +812,25 @@ void Touch_Item (gentity_t *ent, gentity_t *other, trace_t *trace) {
 		gi.Printf( "Touch_Item: %s is not an item!\n", ent->classname);
 		return;
 	}
+
+	if ( ent->item->giType == IT_WEAPON
+		&& ent->item->giTag == WP_SABER )
+	{//a saber
+		if ( ent->delay > level.time )
+		{//just picked it up, don't pick up again right away
+			return;
+		}
+	}
+
+	if ( other->s.number < MAX_CLIENTS
+		&& (ent->spawnflags&ITMSF_USEPICKUP) )
+	{//only if player is holing use button
+		if ( !(other->client->usercmd.buttons&BUTTON_USE) )
+		{//not holding use?
+			return;
+		}
+	}
+
 	qboolean bHadWeapon = qfalse;
 	// call the item-specific pickup function
 	switch( ent->item->giType )
@@ -625,6 +903,21 @@ extern void CG_ItemPickup( int itemNum, qboolean bHadItem );
 	// fire item targets
 	G_UseTargets (ent, other);
 
+	if ( ent->item->giType == IT_WEAPON
+		&& ent->item->giTag == WP_SABER )
+	{//a saber that was picked up
+		if ( ent->count < 0 )
+		{//infinite supply
+			ent->delay = level.time + 500;
+			return;
+		}
+		ent->count--;
+		if ( ent->count > 0 )
+		{//still have more to pick up
+			ent->delay = level.time + 500;
+			return;
+		}
+	}
 	// wait of -1 will not respawn
 //	if ( ent->wait == -1 )
 	{
@@ -660,7 +953,7 @@ gentity_t *LaunchItem( gitem_t *item, const vec3_t origin, const vec3_t velocity
 	dropped->s.modelindex = item - bg_itemlist;	// store item number in modelindex
 	dropped->s.modelindex2 = 1; // This is non-zero is it's a dropped item
 
-	dropped->classname = G_NewString(item->classname);
+	dropped->classname = G_NewString(item->classname);	//copy it so it can be freed safely
 	dropped->item = item;
 
 	// try using the "correct" mins/maxs first
@@ -772,6 +1065,13 @@ void Use_Item( gentity_t *ent, gentity_t *other, gentity_t *activator )
 {
 	if ( (ent->svFlags&SVF_PLAYER_USABLE) && other && !other->s.number )
 	{//used directly by the player, pick me up
+		if ( (ent->spawnflags&ITMSF_USEPICKUP) )
+		{//player has to be touching me and hit use to pick it up, so don't allow this
+			if ( !G_BoundsOverlap( ent->absmin, ent->absmax, other->absmin, other->absmax ) )
+			{//not touching
+				return;
+			}
+		}
 		GEntity_TouchFunc( ent, other, NULL );
 	}
 	else
@@ -801,9 +1101,7 @@ Traces down to find where an item should rest, instead of letting them
 free fall from their spawn points
 ================
 */
-#ifndef FINAL_BUILD
 extern int delayedShutDown;
-#endif
 void FinishSpawningItem( gentity_t *ent ) {
 	trace_t		tr;
 	vec3_t		dest;
@@ -859,11 +1157,35 @@ void FinishSpawningItem( gentity_t *ent ) {
 		ent->count = item->quantity;
 	}
 
+	ent->s.radius = 20;
+	VectorSet( ent->s.modelScale, 1.0f, 1.0f, 1.0f );
 
-//	if ( item->giType == IT_WEAPON ) // NOTE: james thought it was ok to just always do this?
+	if ( ent->item->giType == IT_WEAPON
+		&& ent->item->giTag == WP_SABER
+		&& ent->NPC_type
+		&& ent->NPC_type[0] )
 	{
-		ent->s.radius = 20;
-		VectorSet( ent->s.modelScale, 1.0f, 1.0f, 1.0f );
+		saberInfo_t itemSaber;
+		const char *playerSaber = Game_SaberCvarString();
+		if ( Q_stricmp( "player", ent->NPC_type ) == 0
+			&& playerSaber
+			&& playerSaber[0]
+			&& Q_stricmp( "none", playerSaber )
+			&& Q_stricmp( "NULL", playerSaber ) )
+		{//player's saber
+			WP_SaberParseParms( playerSaber, &itemSaber );
+		}
+		else
+		{//specific saber
+			WP_SaberParseParms( ent->NPC_type, &itemSaber );
+		}
+		//NOTE:  should I keep this string around for any reason?  Will I ever need it later?
+		//ent->??? = G_NewString( itemSaber.model );
+		gi.G2API_InitGhoul2Model( ent->ghoul2, itemSaber.model, G_ModelIndex( itemSaber.model ), NULL_HANDLE, NULL_HANDLE, 0, 0);
+		WP_SaberFreeStrings(itemSaber);
+	}
+	else
+	{
 		gi.G2API_InitGhoul2Model( ent->ghoul2, ent->item->world_model, G_ModelIndex( ent->item->world_model ), NULL_HANDLE, NULL_HANDLE, 0, 0);
 	}
 
@@ -889,7 +1211,8 @@ void FinishSpawningItem( gentity_t *ent ) {
 
 	// Hang in air?
 	ent->s.origin[2] += 1;//just to get it off the damn ground because coplanar = insolid
-	if ( ent->spawnflags & ITMSF_SUSPEND)
+	if ( (ent->spawnflags&ITMSF_SUSPEND)
+		|| (ent->flags&FL_DROPPED_ITEM) )
 	{
 		// suspended
 		G_SetOrigin( ent, ent->s.origin );
@@ -898,7 +1221,7 @@ void FinishSpawningItem( gentity_t *ent ) {
 	{
 		// drop to floor
 		VectorSet( dest, ent->s.origin[0], ent->s.origin[1], MIN_WORLD_COORD );
-		gi.trace( &tr, ent->s.origin, ent->mins, ent->maxs, dest, ent->s.number, MASK_SOLID|CONTENTS_PLAYERCLIP, G2_NOCOLLIDE, 0 );
+		gi.trace( &tr, ent->s.origin, ent->mins, ent->maxs, dest, ent->s.number, MASK_SOLID|CONTENTS_PLAYERCLIP, (EG2_Collision)0, 0 );
 		if ( tr.startsolid )
 		{
 			if ( g_entities[tr.entityNum].inuse )
@@ -910,11 +1233,9 @@ void FinishSpawningItem( gentity_t *ent ) {
 				gi.Printf (S_COLOR_RED"FinishSpawningItem: removing %s startsolid at %s\n", ent->classname, vtos(ent->s.origin) );
 			}
 			assert( 0 && "item starting in solid");
-#ifndef FINAL_BUILD
 			if (!g_entities[ENTITYNUM_WORLD].s.radius){	//not a region
 				delayedShutDown = level.time + 100;
 			}
-#endif
 			G_FreeEntity( ent );
 			return;
 		}
@@ -944,6 +1265,11 @@ void FinishSpawningItem( gentity_t *ent ) {
 		ent->contents = 0;
 	}
 
+	if ( (ent->spawnflags&ITMSF_STATIONARY) )
+	{//can't be pushed around
+		ent->flags |= FL_NO_KNOCKBACK;
+	}
+
 	gi.linkentity (ent);
 }
 
@@ -963,10 +1289,8 @@ void ClearRegisteredItems( void ) {
 	}
 	itemRegistered[ bg_numItems ] = 0;
 
-	RegisterItem( FindItemForWeapon( WP_BLASTER_PISTOL ) );	//these are given in g_client, ClientSpawn(), but MUST be registered HERE, BEFORE cgame starts.
-	RegisterItem( FindItemForWeapon( WP_STUN_BATON ) );			//these are given in g_client, ClientSpawn(), but MUST be registered HERE, BEFORE cgame starts.
-	RegisterItem( FindItemForInventory( INV_ELECTROBINOCULARS ));
-	// saber or baton is cached in SP_info_player_deathmatch now.
+	//these are given in g_client, ClientSpawn(), but MUST be registered HERE, BEFORE cgame starts.
+	Game_RegisterDefaultItems();
 
 extern void Player_CacheFromPrevLevel(void);//g_client.cpp
 	Player_CacheFromPrevLevel();	//reads from transition carry-over;
@@ -1068,6 +1392,26 @@ void G_SpawnItem (gentity_t *ent, gitem_t *item) {
 	// Set a default infoString text color
 	// NOTE: if we want to do cool cross-hair colors for items, we can just modify this, but for now, don't do it
 	VectorSet( ent->startRGBA, 1.0f, 1.0f, 1.0f );
+
+	if ( ent->team && ent->team[0] )
+	{
+		ent->noDamageTeam = (team_t)GetIDForString( TeamTable, ent->team );
+		if ( ent->noDamageTeam == TEAM_FREE )
+		{
+			G_Error("team name %s not recognized\n", ent->team);
+		}
+	}
+
+	if ( ent->item
+		&& ent->item->giType == IT_WEAPON
+		&& ent->item->giTag == WP_SABER )
+	{//weapon_saber item
+		if ( !ent->count )
+		{//can only pick up once
+			ent->count = 1;
+		}
+	}
+	ent->team = NULL;
 }
 
 
@@ -1081,6 +1425,15 @@ void G_BounceItem( gentity_t *ent, trace_t *trace ) {
 	vec3_t	velocity;
 	float	dot;
 	int		hitTime;
+	qboolean droppedSaber = qfalse;
+
+	if ( ent->item
+		&& ent->item->giType == IT_WEAPON
+		&& ent->item->giTag == WP_SABER
+		&& (ent->flags&FL_DROPPED_ITEM) )
+	{
+		droppedSaber = qtrue;
+	}
 
 	// reflect the velocity on the trace plane
 	hitTime = level.previousTime + ( level.time - level.previousTime ) * trace->fraction;
@@ -1091,11 +1444,48 @@ void G_BounceItem( gentity_t *ent, trace_t *trace ) {
 	// cut the velocity to keep from bouncing forever
 	VectorScale( ent->s.pos.trDelta, ent->physicsBounce, ent->s.pos.trDelta );
 
+	if ( droppedSaber )
+	{//a dropped saber item
+		//FIXME: use NPC_type (as saberType) to get proper bounce sound?
+		Game_SaberFallSound( NULL, ent );
+	}
+
 	// check for stop
-	if ( trace->plane.normal[2] > 0 && ent->s.pos.trDelta[2] < 40 ) {
+	if ( trace->plane.normal[2] > 0 && ent->s.pos.trDelta[2] < 40 )
+	{//stop
 		G_SetOrigin( ent, trace->endpos );
 		ent->s.groundEntityNum = trace->entityNum;
+		if ( droppedSaber )
+		{//a dropped saber item
+			//stop rotation
+			VectorClear( ent->s.apos.trDelta );
+			ent->currentAngles[PITCH] = SABER_PITCH_HACK;
+			ent->currentAngles[ROLL] = 0;
+			if ( ent->NPC_type
+				&& ent->NPC_type[0] )
+			{//we have a valid saber for this
+				saberInfo_t saber;
+				if ( WP_SaberParseParms( ent->NPC_type, &saber ) )
+				{
+					if ( (saber.saberFlags&SFL_BOLT_TO_WRIST) )
+					{
+						ent->currentAngles[PITCH] = 0;
+					}
+				}
+			}
+			Game_PitchRollForSlope( ent, trace->plane.normal, ent->currentAngles, qtrue );
+			G_SetAngles( ent, ent->currentAngles );
+		}
 		return;
+	}
+	//bounce
+	if ( droppedSaber )
+	{//a dropped saber item
+		//change rotation
+		VectorCopy( ent->currentAngles, ent->s.apos.trBase );
+		ent->s.apos.trType = TR_LINEAR;
+		ent->s.apos.trTime = level.time;
+		VectorSet( ent->s.apos.trDelta, Q_irand( -300, 300 ), Q_irand( -300, 300 ), Q_irand( -300, 300 ) );
 	}
 
 	VectorAdd( ent->currentOrigin, trace->plane.normal, ent->currentOrigin);
@@ -1138,11 +1528,48 @@ void G_RunItem( gentity_t *ent ) {
 			ent->s.pos.trDelta[1] += Q_flrand(-1.0f, 1.0f) * 40.0f;
 			ent->s.pos.trDelta[2] += Q_flrand(0.0f, 1.0f) * 20.0f;
 		}
+		else if ( (ent->flags&FL_DROPPED_ITEM)
+			&& ent->item
+			&& ent->item->giType == IT_WEAPON
+			&& ent->item->giTag == WP_SABER )
+		{//a dropped saber item, check below, just in case
+			int ignore = ENTITYNUM_NONE;
+			if ( ent->clipmask )
+			{
+				mask = ent->clipmask;
+			}
+			else
+			{
+				mask = MASK_SOLID|CONTENTS_PLAYERCLIP;//shouldn't be able to get anywhere player can't
+			}
+			if ( ent->owner )
+			{
+				ignore = ent->owner->s.number;
+			}
+			else if ( ent->activator )
+			{
+				ignore = ent->activator->s.number;
+			}
+			VectorSet( origin, ent->currentOrigin[0], ent->currentOrigin[1], ent->currentOrigin[2]-1 );
+			gi.trace( &tr, ent->currentOrigin, ent->mins, ent->maxs, origin, ignore, mask, (EG2_Collision)0, 0 );
+			if ( !tr.allsolid
+				&& !tr.startsolid
+				&& tr.fraction > 0.001f )
+			{//wha?  fall....
+				ent->s.pos.trType = TR_GRAVITY;
+				ent->s.pos.trTime = level.time;
+			}
+		}
 		return;
 	}
 
 	// get current position
 	EvaluateTrajectory( &ent->s.pos, level.time, origin );
+	if ( ent->s.apos.trType != TR_STATIONARY )
+	{
+		EvaluateTrajectory( &ent->s.apos, level.time, ent->currentAngles );
+		G_SetAngles( ent, ent->currentAngles );
+	}
 
 	// trace a line from the previous position to the current position
 	if ( ent->clipmask )
@@ -1163,7 +1590,7 @@ void G_RunItem( gentity_t *ent ) {
 	{
 		ignore = ent->activator->s.number;
 	}
-	gi.trace( &tr, ent->currentOrigin, ent->mins, ent->maxs, origin, ignore, mask, G2_NOCOLLIDE, 0 );
+	gi.trace( &tr, ent->currentOrigin, ent->mins, ent->maxs, origin, ignore, mask, (EG2_Collision)0, 0 );
 
 	VectorCopy( tr.endpos, ent->currentOrigin );
 
@@ -1249,5 +1676,6 @@ void ItemUse_Bacta(gentity_t *ent)
 
 	ent->client->ps.inventory[INV_BACTA_CANISTER]--;
 
-	G_SoundOnEnt( ent, CHAN_VOICE, va( "sound/weapons/force/heal%d.mp3", Q_irand( 1, 4 ) ) );
+	G_SoundOnEnt( ent, CHAN_VOICE, DF3_MEDPACK_HEAL_SOUND( Q_irand( 1, 4 ) ) );
 }
+
