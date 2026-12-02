@@ -17,6 +17,6 @@ Foundation.
 #pragma once
 
 #include "cgame/cg_local.h"
-#include "game/g_local.h"
-#include "game/g_functions.h"
-#include "game/b_local.h"
+#include "sim/g_local.h"
+#include "sim/g_functions.h"
+#include "sim/b_local.h"

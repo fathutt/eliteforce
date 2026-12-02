@@ -164,7 +164,7 @@ def read_vocabulary(root: Path) -> dict:
                 for name in STRING_IN_LIST.findall(block):
                     forwarded.add(name.lower())
 
-        if rel.endswith(("game/g_cmds.cpp", "game/g_cmds_ja.cpp", "game/g_cmds_jo.cpp")):
+        if rel.endswith(("sim/g_cmds.cpp", "sim/g_cmds_ja.cpp", "sim/g_cmds_jo.cpp")):
             for name in CLIENT_CMD.findall(text):
                 forwarded.add(name.lower())
 

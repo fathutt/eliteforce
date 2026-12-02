@@ -29,7 +29,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "cgame/cg_media.h"
 
-#include "game/g_vehicles.h"
+#include "sim/g_vehicles.h"
 
 static	pmove_t		cg_pmove;
 

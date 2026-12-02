@@ -24,8 +24,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "cgame/common_headers.h"
 
 #include "cgame/cg_media.h"
-#include "game/objectives.h"
-#include "game/b_local.h"
+#include "sim/objectives.h"
+#include "sim/b_local.h"
 
 #define	SCOREBOARD_WIDTH	(26*BIGCHAR_WIDTH)
 

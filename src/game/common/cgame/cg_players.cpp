@@ -27,9 +27,9 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "cgame/cg_media.h"
 #include "cgame/FxScheduler.h"
 #include "render/ghoul2/ghoul2_shared.h"
-#include "game/anims.h"
-#include "game/wp_saber.h"
-#include "game/g_vehicles.h"
+#include "sim/anims.h"
+#include "sim/wp_saber.h"
+#include "sim/g_vehicles.h"
 #include "core/rufl/hstring.h"
 
 #define	LOOK_SWING_SCALE	0.5f

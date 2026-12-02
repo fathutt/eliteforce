@@ -163,14 +163,14 @@ def collect(root):
         # exactly what happened to check_console_vocab and what it was taught out
         # of - find the file, do not assume where it sleeps.
         fields_h = None
-        for candidate in (os.path.join(gameroot, "game", "fields.h"),
-                          os.path.join(root, "src", "game", "common", "game", "fields.h")):
+        for candidate in (os.path.join(gameroot, "sim", "fields.h"),
+                          os.path.join(root, "src", "game", "common", "sim", "fields.h")):
             if os.path.exists(candidate):
                 fields_h = candidate
                 break
         savegame = None
-        for candidate in (os.path.join(gameroot, "game", "g_savegame.cpp"),
-                          os.path.join(root, "src", "game", "common", "game", "g_savegame.cpp")):
+        for candidate in (os.path.join(gameroot, "sim", "g_savegame.cpp"),
+                          os.path.join(root, "src", "game", "common", "sim", "g_savegame.cpp")):
             if os.path.exists(candidate):
                 savegame = candidate
                 break

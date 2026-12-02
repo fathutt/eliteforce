@@ -8,7 +8,7 @@
    2 src/core/stringed_ingame.cpp
    2 src/core/stringed_interface.cpp
    1 src/game/common/cgame/cg_players.cpp
-   1 src/game/ja/game/NPC_stats.cpp
+   1 src/game/common/sim/NPC_stats.cpp
    3 src/game/common/cgame/cg_text.cpp
    1 src/platform/sdl/sdl_window.cpp
    1 src/platform/sys/con_tty.cpp

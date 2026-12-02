@@ -32,7 +32,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #ifndef GAME_INCLUDE
 #define	GAME_INCLUDE
 #endif
-#include "game/g_shared.h"
+#include "sim/g_shared.h"
 #include "cgame/cg_camera.h"
 
 // The entire cgame module is unloaded and reloaded on each level change,

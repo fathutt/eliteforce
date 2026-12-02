@@ -54,7 +54,7 @@ LOCKS = (
 
 def mechanism_pairs():
     """Per-game headers that src/game/common reaches through the include path."""
-    inc = re.compile(r'#include\s+"(game|cgame)/([^"]+)"')
+    inc = re.compile(r'#include\s+"(sim|cgame)/([^"]+)"')
     wanted = set()
 
     shared = os.path.join(ROOT, "src", "game", "common")
@@ -88,7 +88,7 @@ def main(argv):
     mech = mechanism_pairs()
 
     rows = []
-    for sub in ("game", "cgame"):
+    for sub in ("sim", "cgame"):
         jo_dir = os.path.join(ROOT, "src", "game", "jo", sub)
         if not os.path.isdir(jo_dir):
             continue

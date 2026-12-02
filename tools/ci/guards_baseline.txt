@@ -9,9 +9,9 @@ src/core/z_memman_pc.cpp S_Malloc DEBUG_ZONE_ALLOCS -
 src/core/z_memman_pc.cpp Z_Label DEBUG_ZONE_ALLOCS -
 src/core/z_memman_pc.cpp Z_Malloc DEBUG_ZONE_ALLOCS -
 src/render/vulkan/vk_shade_geometry.cpp vk_vbo_bind_geometry_surface_sprites USE_VBO_SS USE_VBO
-src/game/ja/game/AI_BobaFett.cpp Boba_Printf FINAL_BUILD -
-src/game/common/game/SpeederNPC.cpp PM_AnimLength QAGAME -
-src/game/common/game/bg_vehicleLoad.cpp G_ModelIndex QAGAME -
-src/game/common/game/bg_vehicleLoad.cpp G_SoundIndex QAGAME -
-src/game/common/game/bg_vehicleLoad.cpp trap_R_RegisterShader QAGAME WE_ARE_IN_THE_UI
-src/game/common/game/bg_vehicleLoad.cpp trap_R_RegisterShaderNoMip QAGAME WE_ARE_IN_THE_UI
+src/game/common/sim/AI_BobaFett.cpp Boba_Printf FINAL_BUILD -
+src/game/common/sim/SpeederNPC.cpp PM_AnimLength QAGAME -
+src/game/common/sim/bg_vehicleLoad.cpp G_ModelIndex QAGAME -
+src/game/common/sim/bg_vehicleLoad.cpp G_SoundIndex QAGAME -
+src/game/common/sim/bg_vehicleLoad.cpp trap_R_RegisterShader QAGAME WE_ARE_IN_THE_UI
+src/game/common/sim/bg_vehicleLoad.cpp trap_R_RegisterShaderNoMip QAGAME WE_ARE_IN_THE_UI

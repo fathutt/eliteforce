@@ -21,7 +21,7 @@ import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-COMMON_BG = ROOT / "src" / "game" / "common" / "game" / "bg_public.h"
+COMMON_BG = ROOT / "src" / "game" / "common" / "sim" / "bg_public.h"
 GAMES = ("jo", "ja")
 
 # #define EF_NAME    0x00000001    // comment
@@ -64,7 +64,7 @@ def main() -> int:
 
     # C. No per-game bg_public.h or EF_* macro shadows.
     for game in GAMES:
-        legacy = ROOT / "src" / "game" / game / "game" / "bg_public.h"
+        legacy = ROOT / "src" / "game" / game / "sim" / "bg_public.h"
         if legacy.exists():
             bad.append("%s still exists; bg_public.h is unified in src/game/common"
                        % legacy.relative_to(ROOT))

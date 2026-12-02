@@ -19,7 +19,7 @@ Foundation.
 
 #pragma once
 
-#include "game/objectives.h"
+#include "sim/objectives.h"
 
 // The string table's prefix used to be declared here, under a second name, for
 // the datapad alone. The same difference turned up in thirty more files, so the

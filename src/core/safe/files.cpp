@@ -2,7 +2,7 @@
 
 #if defined( DF3_GAME_MODULE )
 # define GAME_INCLUDE // so centity_t is defined in g_shared.h (alternatively include g_public.h?)
-# include "game/g_shared.h" // gi
+# include "sim/g_shared.h" // gi
 #else
 # include "core/qcommon.h"
 #endif

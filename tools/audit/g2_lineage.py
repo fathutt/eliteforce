@@ -48,8 +48,9 @@ MP = [os.path.join(UPSTREAM, "codemp/rd-vanilla", f) for f in
        "G2_misc.cpp", "tr_ghoul2.cpp")]
 
 # Where the single-player gamecode asks for things.
-CALLERS = ["src/game/ja/game", "src/game/ja/cgame", "code/ui", "src/server",
-           "src/game/jo/game", "src/game/jo/cgame"]
+CALLERS = ["src/game/common/sim", "src/game/common/cgame",
+           "src/game/ja/sim", "src/game/ja/cgame", "src/server",
+           "src/game/jo/sim", "src/game/jo/cgame"]
 
 CALL = re.compile(r"\b(?:gi|cgi|ui|re)\.(G2API_[A-Za-z_0-9]+)")
 

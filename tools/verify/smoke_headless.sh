@@ -92,8 +92,8 @@ ARCH="$(uname -m)"
 GAME_ID="${DF3_SMOKE_GAME:-ja}"
 ENGINE="$BUILD/df3.$ARCH"
 case "$GAME_ID" in
-    ja) COM_GAME="academy"; GAME="$BUILD/src/game/ja/game/jagame$ARCH.so" ;;
-    jo) COM_GAME="outcast"; GAME="$BUILD/src/game/jo/game/jogame$ARCH.so" ;;
+    ja) COM_GAME="academy"; GAME="$BUILD/src/game/ja/jagame$ARCH.so" ;;
+    jo) COM_GAME="outcast"; GAME="$BUILD/src/game/jo/jogame$ARCH.so" ;;
     *)  echo "DF3_SMOKE_GAME must be ja or jo, not $GAME_ID" >&2; exit 2 ;;
 esac
 

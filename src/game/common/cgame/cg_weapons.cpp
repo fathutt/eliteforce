@@ -26,10 +26,10 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "cgame/cg_media.h"
 #include "cgame/FxScheduler.h"
 #include "cgame/cg_game_assets.h"
-#include "game/wp_saber.h"
-#include "game/g_vehicles.h"
+#include "sim/wp_saber.h"
+#include "sim/g_vehicles.h"
 
-#include "game/anims.h"
+#include "sim/anims.h"
 
 extern void CG_LightningBolt( centity_t *cent, vec3_t origin );
 

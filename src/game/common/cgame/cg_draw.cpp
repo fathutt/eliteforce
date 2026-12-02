@@ -27,8 +27,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "cgame/common_headers.h"
 
 #include "cgame/cg_media.h"
-#include "game/objectives.h"
-#include "game/g_vehicles.h"
+#include "sim/objectives.h"
+#include "sim/g_vehicles.h"
 
 extern vmCvar_t	cg_debugHealthBars;
 

@@ -24,7 +24,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "cgame/common_headers.h"
 
 #include "cgame/cg_media.h"
-#include "game/objectives.h"
+#include "sim/objectives.h"
 
 
 // For printing objectives

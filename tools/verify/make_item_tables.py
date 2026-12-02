@@ -102,13 +102,13 @@ def game_header(repo, game, name):
     truth in both states, and keeps telling it if a header ever forks again -
     which is the case it exists for.
     """
-    per_game = os.path.join(repo, "src", "game", game, "game", name)
+    per_game = os.path.join(repo, "src", "game", game, "sim", name)
     if os.path.exists(per_game):
         return per_game
-    shared = os.path.join(repo, "src", "game", "common", "game", name)
+    shared = os.path.join(repo, "src", "game", "common", "sim", name)
     if os.path.exists(shared):
         return shared
-    raise SystemExit("%s is in neither games/%s/game nor src/game/common/game"
+    raise SystemExit("%s is in neither src/game/%s/sim nor src/game/common/sim"
                      % (name, game))
 
 

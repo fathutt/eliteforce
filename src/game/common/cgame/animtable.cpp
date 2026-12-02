@@ -53,7 +53,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // the engine compiles this file and has src/game/common on its include path but
 // neither game tree, so "game/anims.h" here had no answer it could give.
 // That is what made the first attempt at this merge a red build.
-#include "game/anim_numbers.h"
+#include "sim/anim_numbers.h"
 #include "engine/api/anim_names.h"
 
 stringID_table_t animTableOutcast [MAX_ANIMATIONS+1] =

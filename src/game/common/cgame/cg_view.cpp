@@ -29,8 +29,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "cgame/cg_media.h"
 #include "cgame/FxScheduler.h"
-#include "game/wp_saber.h"
-#include "game/g_vehicles.h"
+#include "sim/wp_saber.h"
+#include "sim/g_vehicles.h"
 
 #define MASK_CAMERACLIP (MASK_SOLID)
 #define CAMERA_SIZE	4

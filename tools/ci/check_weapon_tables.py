@@ -51,8 +51,8 @@ def weapons(header: Path) -> list[str]:
 
 
 def find(root: Path, game: str, name: str) -> Path | None:
-    for d in (root / "src" / "game" / game / "game",
-              root / "src" / "game" / "common" / "game"):
+    for d in (root / "src" / "game" / game / "sim",
+              root / "src" / "game" / "common" / "sim"):
         if (d / name).is_file():
             return d / name
     return None

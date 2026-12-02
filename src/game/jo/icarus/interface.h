@@ -25,7 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #ifndef __INTERFACE__
 #define __INTERFACE__
 
-#include "game/g_shared.h"
+#include "sim/g_shared.h"
 
 typedef	float	vec_t;
 typedef	vec_t	vec3_t[3];
