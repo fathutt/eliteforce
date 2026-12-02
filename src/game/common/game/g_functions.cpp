@@ -152,6 +152,7 @@ void GEntity_ThinkFunc(gentity_t *self)
 	THINKCASE( poll_converter ) // dumb loop sound handling
 	THINKCASE( spawn_rack_goods ) // delay spawn of goods to help on ents
 	THINKCASE( G_PortalifyEntities ) // delay flagging entities as portal entities (for sky portals)
+	THINKCASE( fx_rain_think )
 
 	DF3_THINK_CASES_EXTRA
 

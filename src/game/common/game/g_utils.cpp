@@ -24,12 +24,12 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // g_utils.c -- misc utility functions for game module
 
 #include "cgame/cg_local.h"
-#include "Q3_Interface.h"
+#include "game/Q3_Interface.h"
 #include "game/g_local.h"
 #include "game/g_functions.h"
-#include "g_navigator.h"
-#include "b_local.h"
-#include "g_nav.h"
+#include "game/b_local.h"
+#include "game/g_nav.h"
+#include "game/g_game_hooks.h"
 
 #define ACT_ACTIVE		qtrue
 #define ACT_INACTIVE	qfalse
@@ -97,7 +97,9 @@ int G_ModelIndex( const char *name ) {
 }
 
 int G_SoundIndex( const char *name ) {
-	assert( name && name[0] );
+	if ( !name || !name[0] ) {
+		return 0;
+	}
 	char stripped[MAX_QPATH];
 	COM_StripExtension(name, stripped, sizeof(stripped));
 
@@ -234,6 +236,12 @@ void G_PlayEffect( const char *name, const vec3_t origin, const vec3_t axis[3] )
 	G_PlayEffect( G_EffectIndex( name ), origin, axis );
 }
 
+//-----------------------------
+void G_PlayEffect( const char *name, const int modelIndex, const int boltIndex, const int entNum )
+{
+	G_PlayEffect( G_EffectIndex( name ), modelIndex, boltIndex, entNum, vec3_origin );
+}
+
 void G_StopEffect( int fxID, const int modelIndex, const int boltIndex, const int entNum )
 {
 	gentity_t	*tent;
@@ -264,7 +272,7 @@ void G_SoundOnEnt( gentity_t *ent, soundChannel_t channel, const char *soundPath
 	{
 		return;
 	}
-	if ( g_timescale->integer > 50 )
+	if ( g_timescale && g_timescale->integer > 50 )
 	{//Skip the sound!
 		return;
 	}
@@ -686,6 +694,23 @@ char	*vtos( const vec3_t v ) {
 	return s;
 }
 
+float	*tv( float x, float y, float z ) {
+	static	int		index;
+	static	vec3_t	vecs[8];
+	float	*v;
+
+	// use an array so that multiple tempvectors won't collide
+	// for a while
+	v = vecs[index];
+	index = (index + 1)&7;
+
+	v[0] = x;
+	v[1] = y;
+	v[2] = z;
+
+	return v;
+}
+
 
 /*
 ===============
@@ -740,7 +765,7 @@ void G_InitGentity( gentity_t *e, qboolean bFreeG2 )
 {
 	e->inuse = qtrue;
 	SetInUse(e);
-	e->m_iIcarusID = IIcarusInterface::ICARUS_INVALID;
+	Game_IcarusInitEnt( e );
 	e->classname = "noclass";
 	e->s.number = e - g_entities;
 
@@ -752,6 +777,7 @@ void G_InitGentity( gentity_t *e, qboolean bFreeG2 )
 	//Navigational setups
 	e->waypoint				= WAYPOINT_NONE;
 	e->lastWaypoint			= WAYPOINT_NONE;
+	e->lastValidWaypoint	= WAYPOINT_NONE;
 }
 
 /*
@@ -853,8 +879,6 @@ gentity_t *G_Spawn( void )
 	return e;
 }
 
-extern	void	Vehicle_Remove(gentity_t *ent);
-
 /*
 =================
 G_FreeEntity
@@ -866,34 +890,29 @@ void G_FreeEntity( gentity_t *ed ) {
 	gi.unlinkentity (ed);		// unlink from world
 
 	// Free the Game Element (the entity) and delete the Icarus ID.
-	Df3Game()->FreeEntity( ed );
+	Game_IcarusFreeEnt( ed );
 
 	/*if ( ed->neverFree ) {
 		return;
 	}*/
 
-	if (ed->wayedge!=0)
-	{
-		NAV::WayEdgesNowClear(ed);
-	}
-
+	Game_NavClearWayEdges( ed );
 
 	// remove any ghoul2 models here
 	gi.G2API_CleanGhoul2Models(ed->ghoul2);
 
 	if (ed->client && ed->client->NPC_class == CLASS_VEHICLE)
 	{
-		Vehicle_Remove(ed);
+		Game_VehicleRemove( ed );
 
 		if ( ed->m_pVehicle )
 		{
 			gi.Free( ed->m_pVehicle );
 		}
-		//CVehicleNPC *pVeh = static_cast< CVehicleNPC * >( ed->NPC );
-		//delete pVeh;
-		//gi.Free((char*)ed->NPC-4);//crazy hack for class vtables
 	}
 
+	if ( Game_ShouldFreeEntityFields() )
+	{
 	//free this stuff now, rather than waiting until the level ends.
 	if (ed->NPC)
 	{
@@ -981,6 +1000,7 @@ void G_FreeEntity( gentity_t *ed ) {
 	}
 	if (ed->closetarget) {
 		gi.Free(ed->closetarget);
+	}
 	}
 	// Free any associated timers
 	TIMER_Clear(ed->s.number);
@@ -1202,16 +1222,7 @@ void G_SetOrigin( gentity_t *ent, const vec3_t origin )
 	VectorCopy( origin, ent->currentOrigin );
 
 	// clear waypoints
-	if( ent->client && ent->NPC )
-	{
-		ent->waypoint = 0;
-		ent->lastWaypoint = 0;
-		if( NAV::HasPath( ent ) )
-		{
-			NAV::ClearPath( ent );
-		}
-	}
-
+	Game_NavOnSetOrigin( ent );
 }
 
 qboolean G_CheckInSolidTeleport (const vec3_t& teleportPos, gentity_t *self)
@@ -1599,7 +1610,6 @@ static qboolean CanUseInfrontOfPartOfLevel(gentity_t* ent )	//originally from VV
 }
 
 #define USE_DISTANCE	64.0f
-extern qboolean eweb_can_be_used( gentity_t *self, gentity_t *other, gentity_t *activator );
 qboolean CanUseInfrontOf(gentity_t *ent)
 {
 	gentity_t	*target;
@@ -1687,7 +1697,7 @@ qboolean CanUseInfrontOf(gentity_t *ent)
 		}
 		else if ( target->e_UseFunc == useF_eweb_use )
 		{
-			if ( !eweb_can_be_used( target, ent, ent ) )
+			if ( !Game_EwebCanBeUsed( target, ent ) )
 			{
 				return qfalse;
 			}
@@ -1728,7 +1738,7 @@ void TryUse( gentity_t *ent )
 	trace_t		trace;
 	vec3_t		src, dest, vf;
 
-	if (ent->s.number == 0 && g_npcdebug->integer == 1)
+	if (ent->s.number == 0 && g_npcdebug && g_npcdebug->integer == 1)
 	{
 		DebugTraceForNPC(ent);
 	}
@@ -1770,7 +1780,7 @@ void TryUse( gentity_t *ent )
 
 	target = &g_entities[trace.entityNum];
 
-	if ( target && target->client && target->client->NPC_class == CLASS_VEHICLE )
+	if ( target && target->client && target->client->NPC_class == CLASS_VEHICLE && target->m_pVehicle )
 	{
 		// Attempt to board this vehicle.
 		target->m_pVehicle->m_pVehicleInfo->Board( target->m_pVehicle, ent );

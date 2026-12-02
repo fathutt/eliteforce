@@ -20,11 +20,29 @@ Foundation.
 // String-table prefix for in-game UI strings (ARC-65).
 #define DF3_SP_PREFIX		"SP_INGAME_"
 
+// Game mode flag exported by GetGameAPI.
+#define DF3_IS_OUTCAST		qfalse
+
+// Animation name table used by Anim_NameForID (ARC-03).
+#define DF3_ANIM_TABLE		animTableAcademy
+
 // Academy reads saberStylesKnown straight out of the cvar/session.
 #define DF3_STYLES_FROM_SABER_OFFENSE( ps )	( 0 )
 
 // Force-power HUD and datapad lists.
 #define MAX_SHOWPOWERS		12
 #define MAX_DPSHOWPOWERS	16
+
+// Per-game world/entity content differences (ARC-03b).
+#define DF3_RAIN_DEFAULT_CMD		"lightrain"
+#define DF3_RAIN_CHECK_WEATHER_SCALE	0
+#define DF3_ION_CANNON_SCALE		2.0f
+#define DF3_PANEL_TURRET_WEAPON		WP_TIE_FIGHTER
+#define DF3_PANEL_TURRET_BOLT_HALF	9
+#define DF3_PANEL_TURRET_MUZZLE_Z	4
+#define DF3_PANEL_TURRET_MUZZLE_FX	"ships/imp_blastermuzzleflash"
+#define DF3_PANEL_TURRET_FOV		90
+#define DF3_FX_CAMERA_SPARK		"sparks/spark"
+#define DF3_MEDPACK_HEAL_SOUND( n )	va( "sound/weapons/force/heal%d_%c.mp3", ( n ), g_sex->string[0] )
 
 #endif // __GAME_DEFS_H__

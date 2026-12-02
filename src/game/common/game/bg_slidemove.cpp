@@ -25,11 +25,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #define GAME_INCLUDE
 #include "game/b_local.h"
 #include "cgame/cg_local.h"
-#include "game/g_navigator.h"
 #include "game/g_shared.h"
 #include "game/g_functions.h"
-
-#include "core/q_shared.h"
 #include "game/bg_public.h"
 #include "game/bg_local.h"
 #include "game/g_vehicles.h"
@@ -37,7 +34,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 extern qboolean PM_ClientImpact( trace_t *trace, qboolean damageSelf );
 extern qboolean PM_ControlledByPlayer( void );
 extern qboolean PM_InReboundHold( int anim );
-extern cvar_t *g_stepSlideFix;
 
 /*
 
@@ -205,8 +201,9 @@ qboolean	PM_SlideMove( float gravMod ) {
 			continue;
 		}
 
-		if (pm->gent->client &&
+		if (pm->gent && pm->gent->client &&
 			pm->gent->client->NPC_class == CLASS_VEHICLE &&
+			pm->gent->m_pVehicle && pm->gent->m_pVehicle->m_pVehicleInfo &&
 			trace.plane.normal[2]<pm->gent->m_pVehicle->m_pVehicleInfo->maxSlope
 			)
 		{
@@ -363,7 +360,9 @@ void PM_StepSlideMove( float gravMod )
 		return;		// we got exactly where we wanted to go first try
 	}//else Bumped into something, see if we can step over it
 
-	if ( pm->gent && pm->gent->client && pm->gent->client->NPC_class == CLASS_VEHICLE && pm->gent->m_pVehicle->m_pVehicleInfo->hoverHeight > 0 )
+	if ( pm->gent && pm->gent->client && pm->gent->client->NPC_class == CLASS_VEHICLE &&
+		pm->gent->m_pVehicle && pm->gent->m_pVehicle->m_pVehicleInfo &&
+		pm->gent->m_pVehicle->m_pVehicleInfo->hoverHeight > 0 )
 	{//Hovering vehicles don't do steps
 		//FIXME: maybe make hovering vehicles go up steps, but not down them?
 		return;
@@ -464,29 +463,26 @@ void PM_StepSlideMove( float gravMod )
 		{
 			G_DebugLine(pm->ps->origin,trace.endpos,2000,0xffffff,qtrue);
 		}
-		if ( g_stepSlideFix->integer )
-		{
-			if ( pm->ps->clientNum < MAX_CLIENTS
-				&& trace.plane.normal[2] < MIN_WALK_NORMAL )
-			{//normal players cannot step up slopes that are too steep to walk on!
-				vec3_t stepVec;
-				//okay, the step up ends on a slope that it too steep to step up onto,
-				//BUT:
-				//If the step looks like this:
-				//  (B)\__
-				//        \_____(A)
-				//Then it might still be okay, so we figure out the slope of the entire move
-				//from (A) to (B) and if that slope is walk-upabble, then it's okay
-				VectorSubtract( trace.endpos, down_o, stepVec );
-				VectorNormalize( stepVec );
-				if ( stepVec[2] > (1.0f-MIN_WALK_NORMAL) )
+		if ( pm->ps->clientNum < MAX_CLIENTS
+			&& trace.plane.normal[2] < MIN_WALK_NORMAL )
+		{//normal players cannot step up slopes that are too steep to walk on!
+			vec3_t stepVec;
+			//okay, the step up ends on a slope that it too steep to step up onto,
+			//BUT:
+			//If the step looks like this:
+			//  (B)\__
+			//        \_____(A)
+			//Then it might still be okay, so we figure out the slope of the entire move
+			//from (A) to (B) and if that slope is walk-upabble, then it's okay
+			VectorSubtract( trace.endpos, down_o, stepVec );
+			VectorNormalize( stepVec );
+			if ( stepVec[2] > (1.0f-MIN_WALK_NORMAL) )
+			{
+				if ( pm->debugLevel )
 				{
-					if ( pm->debugLevel )
-					{
-						G_DebugLine(down_o,trace.endpos,2000,0x0000ff,qtrue);
-					}
-					skipStep = qtrue;
+					G_DebugLine(down_o,trace.endpos,2000,0x0000ff,qtrue);
 				}
+				skipStep = qtrue;
 			}
 		}
 
@@ -500,59 +496,30 @@ void PM_StepSlideMove( float gravMod )
 				&& pm->gent->client
 				&& pm->gent->client->NPC_class == CLASS_RANCOR )
 			{//Rancor don't step on clients
-				if ( g_stepSlideFix->integer )
-				{
-					VectorCopy (down_o, pm->ps->origin);
-					VectorCopy (down_v, pm->ps->velocity);
-				}
-				else
-				{
-					VectorCopy (start_o, pm->ps->origin);
-					VectorCopy (start_v, pm->ps->velocity);
-				}
+				VectorCopy (down_o, pm->ps->origin);
+				VectorCopy (down_v, pm->ps->velocity);
 			}
 			else if ( pm->ps->clientNum
 				&& isGiant
 				&& g_entities[trace.entityNum].client
 				&& g_entities[trace.entityNum].client->playerTeam == pm->gent->client->playerTeam )
 			{//AT-ST's don't step up on allies
-				if ( g_stepSlideFix->integer )
-				{
-					VectorCopy (down_o, pm->ps->origin);
-					VectorCopy (down_v, pm->ps->velocity);
-				}
-				else
-				{
-					VectorCopy (start_o, pm->ps->origin);
-					VectorCopy (start_v, pm->ps->velocity);
-				}
+				VectorCopy (down_o, pm->ps->origin);
+				VectorCopy (down_v, pm->ps->velocity);
 			}
 			else
 			{
 				VectorCopy( trace.endpos, pm->ps->origin );
-				if ( g_stepSlideFix->integer )
+				if ( trace.fraction < 1.0 )
 				{
-					if ( trace.fraction < 1.0 )
-					{
-						PM_ClipVelocity( pm->ps->velocity, trace.plane.normal, pm->ps->velocity, OVERCLIP );
-					}
+					PM_ClipVelocity( pm->ps->velocity, trace.plane.normal, pm->ps->velocity, OVERCLIP );
 				}
 			}
 		}
 		else
 		{
-			if ( g_stepSlideFix->integer )
-			{
-				VectorCopy (down_o, pm->ps->origin);
-				VectorCopy (down_v, pm->ps->velocity);
-			}
-		}
-		if ( !g_stepSlideFix->integer )
-		{
-			if ( trace.fraction < 1.0 )
-			{
-				PM_ClipVelocity( pm->ps->velocity, trace.plane.normal, pm->ps->velocity, OVERCLIP );
-			}
+			VectorCopy (down_o, pm->ps->origin);
+			VectorCopy (down_v, pm->ps->velocity);
 		}
 	}
 

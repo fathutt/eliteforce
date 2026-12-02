@@ -23,7 +23,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "b_local.h"
 #include "g_nav.h"
-#include "anims.h"
+#include "game/anims.h"
 #include "game/wp_saber.h"
 
 extern qboolean G_StandardHumanoid( const char *modelName );
@@ -34,7 +34,6 @@ extern qboolean WP_LobFire( gentity_t *self, vec3_t start, vec3_t target, vec3_t
 				vec3_t velocity, qboolean tracePath, int ignoreEntNum, int enemyNum,
 				float minSpeed, float maxSpeed, float idealSpeed, qboolean mustHit );
 extern qboolean InFront( vec3_t spot, vec3_t from, vec3_t fromAngles, float threshHold = 0.0f );
-extern void G_SoundAtSpot( vec3_t org, int soundIndex );
 extern void G_SoundOnEnt (gentity_t *ent, soundChannel_t channel, const char *soundPath);
 extern qboolean PM_CrouchAnim( int anim );
 //extern void NPC_Mark1_Part_Explode(gentity_t *self,int bolt);

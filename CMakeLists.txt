@@ -468,6 +468,12 @@ set(GameSharedGameFiles
 	"${GameCommonDir}/game/g_target.cpp"
 	"${GameCommonDir}/game/g_misc_model.cpp"
 	"${GameCommonDir}/game/g_functions.cpp"
+	"${GameCommonDir}/game/bg_misc.cpp"
+	"${GameCommonDir}/game/bg_slidemove.cpp"
+	"${GameCommonDir}/game/g_utils.cpp"
+	"${GameCommonDir}/game/g_fx.cpp"
+	"${GameCommonDir}/game/g_trigger.cpp"
+	"${GameCommonDir}/game/g_turret.cpp"
 	"${GameCommonDir}/game/g_svcmds.h"
 	"${GameCommonDir}/game/g_target.h"
 	"${GameCommonDir}/game/g_anims.h"
@@ -489,6 +495,7 @@ set(GameSharedGameFiles
 	)
 
 set(GameSharedGameHeaders
+	"${GameCommonDir}/game/anims.h"
 	"${GameCommonDir}/game/g_vehicles.h"
 	"${GameCommonDir}/game/ai.h"
 	"${GameCommonDir}/game/bg_local.h"

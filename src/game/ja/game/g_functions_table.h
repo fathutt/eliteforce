@@ -35,7 +35,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // with the CASE macro of that switch already defined.
 
 #define DF3_THINK_CASES_EXTRA \
-	THINKCASE( fx_rain_think ) \
 	THINKCASE( TieBomberThink ) \
 	THINKCASE( NoghriGasCloudThink ) \
 	THINKCASE( misc_weapon_shooter_aim ) \

@@ -26,7 +26,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "cgame/cg_local.h"
 #include "Q3_Interface.h"
 #include "b_local.h"
-#include "anims.h"
+#include "game/anims.h"
 #include "game/g_functions.h"
 #include "game/wp_saber.h"
 #include "game/g_vehicles.h"

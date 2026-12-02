@@ -31,7 +31,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "game/g_local.h"
 #include "game/g_shared.h"
 #include "game/bg_local.h"
-#include "anims.h"
+#include "game/anims.h"
 #include "game/wp_saber.h"
 
 extern qboolean PM_InAnimForSaberMove( int anim, int saberMove );

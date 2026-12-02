@@ -33,7 +33,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // Includes
 ////////////////////////////////////////////////////////////////////////////////////////
 #include "b_local.h"
-#include "anims.h"
+#include "game/anims.h"
 #include "g_navigator.h"
 #include "game/g_vehicles.h"
 #include "game/g_functions.h"

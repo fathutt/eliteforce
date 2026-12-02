@@ -614,6 +614,7 @@ void	G_InitGentity( gentity_t *e, qboolean bFreeG2 = qtrue );
 gentity_t	*G_Spawn (void);
 gentity_t *G_TempEntity( const vec3_t origin, int event );
 void	G_Sound( gentity_t *ent, int soundIndex );
+void	G_SoundAtSpot( vec3_t org, int soundIndex, qboolean broadcast = qfalse );
 void	G_FreeEntity( gentity_t *e );
 
 void	G_TouchTriggers (gentity_t *ent);

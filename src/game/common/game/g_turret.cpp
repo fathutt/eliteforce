@@ -22,8 +22,9 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "game/g_local.h"
 #include "game/g_functions.h"
-#include "b_local.h"
+#include "game/b_local.h"
 #include "cgame/cg_local.h"
+#include "game/game_defs.h"
 
 extern	cvar_t	*g_spskill;
 
@@ -248,13 +249,13 @@ void turret_head_think( gentity_t *self )
 		// Getting the flash bolt here
 		gi.G2API_GetBoltMatrix( self->ghoul2,
 					0,
-					(self->spawnflags&SPF_TURRETG2_TURBO) ? ( (self->alt_fire ? gi.G2API_AddBolt( &self->ghoul2[0], "*muzzle2" ) : gi.G2API_AddBolt( &self->ghoul2[0], "*muzzle1" )) ) : gi.G2API_AddBolt( &self->ghoul2[0], "*flash03" ),
+					(self->spawnflags&SPF_TURRETG2_TURBO) ? ( (self->alt_fire ? gi.G2API_AddBolt( &self->ghoul2[0], "*muzzle2" ) : gi.G2API_AddBolt( &self->ghoul2[0], "*muzzle1" )) ) : self->torsoBolt,
 					&boltMatrix,
 					self->currentAngles,
 					self->currentOrigin,
 					level.time,
 					NULL,
-					self->modelScale );
+					self->s.modelScale );
 		if ( (self->spawnflags&SPF_TURRETG2_TURBO) )
 		{
 			self->alt_fire = (qboolean)!self->alt_fire;
@@ -318,13 +319,13 @@ static void turret_aim( gentity_t *self )
 		// Getting the "eye" here
 		gi.G2API_GetBoltMatrix( self->ghoul2,
 					0,
-					(self->spawnflags&SPF_TURRETG2_TURBO) ? ( (self->alt_fire ? gi.G2API_AddBolt( &self->ghoul2[0], "*muzzle2" ) : gi.G2API_AddBolt( &self->ghoul2[0], "*muzzle1" )) ) : gi.G2API_AddBolt( &self->ghoul2[0], "*flash03" ),
+					(self->spawnflags&SPF_TURRETG2_TURBO) ? ( (self->alt_fire ? gi.G2API_AddBolt( &self->ghoul2[0], "*muzzle2" ) : gi.G2API_AddBolt( &self->ghoul2[0], "*muzzle1" )) ) : self->torsoBolt,
 					&boltMatrix,
 					self->currentAngles,
 					self->s.origin,
 					level.time,
 					NULL,
-					self->modelScale );
+					self->s.modelScale );
 
 		gi.G2API_GiveMeVectorFromMatrix( boltMatrix, ORIGIN, org2 );
 
@@ -870,6 +871,7 @@ void SP_misc_turret( gentity_t *base )
 	base->playerModel = gi.G2API_InitGhoul2Model( base->ghoul2, "models/map_objects/imp_mine/turret_canon.glm", base->s.modelindex );
 	base->s.radius = 80.0f;*/
 	turret_set_models( base, qfalse );
+	base->s.radius = ( base->spawnflags & SPF_TURRETG2_TURBO ) ? 128.0f : 80.0f;
 
 	gi.G2API_SetBoneAngles( &base->ghoul2[base->playerModel], "Bone_body", vec3_origin, BONE_ANGLES_POSTMULT, POSITIVE_Y, POSITIVE_Z, POSITIVE_X, NULL, 0, 0 );
 	base->torsoBolt = gi.G2API_AddBolt( &base->ghoul2[base->playerModel], "*flash03" );
@@ -2071,7 +2073,7 @@ void SP_misc_ion_cannon( gentity_t *base )
 	base->s.modelindex = G_ModelIndex( "models/map_objects/imp_mine/ion_cannon.glm" );
 	base->playerModel = gi.G2API_InitGhoul2Model( base->ghoul2, "models/map_objects/imp_mine/ion_cannon.glm", base->s.modelindex, NULL_HANDLE, NULL_HANDLE, 0, 0 );
 	base->s.radius = 320.0f;
-	VectorSet( base->s.modelScale, 2.0f, 2.0f, 2.0f );
+	VectorSet( base->s.modelScale, DF3_ION_CANNON_SCALE, DF3_ION_CANNON_SCALE, DF3_ION_CANNON_SCALE );
 
 	base->rootBone = gi.G2API_GetBoneIndex( &base->ghoul2[base->playerModel], "model_root", qtrue );
 	base->torsoBolt = gi.G2API_AddBolt( &base->ghoul2[base->playerModel], "*flash02" );
@@ -2305,9 +2307,9 @@ void panel_turret_shoot( gentity_t *self, vec3_t org, vec3_t dir)
 	gentity_t *missile = CreateMissile( org, dir, self->speed, 10000, self );
 
 	missile->classname = "b_proj";
-	missile->s.weapon = WP_TIE_FIGHTER;
+	missile->s.weapon = DF3_PANEL_TURRET_WEAPON;
 
-	VectorSet( missile->maxs, 9, 9, 9 );
+	VectorSet( missile->maxs, DF3_PANEL_TURRET_BOLT_HALF, DF3_PANEL_TURRET_BOLT_HALF, DF3_PANEL_TURRET_BOLT_HALF );
 	VectorScale( missile->maxs, -1, missile->mins );
 
 	missile->bounceCount = 0;
@@ -2320,8 +2322,8 @@ void panel_turret_shoot( gentity_t *self, vec3_t org, vec3_t dir)
 	G_SoundOnEnt( self, CHAN_AUTO, "sound/movers/objects/ladygun_fire" );
 
 	VectorMA( org, 32, dir, org );
-	org[2] -= 4;
-	G_PlayEffect( "ships/imp_blastermuzzleflash", org, dir );
+	org[2] -= DF3_PANEL_TURRET_MUZZLE_Z;
+	G_PlayEffect( DF3_PANEL_TURRET_MUZZLE_FX, org, dir );
 }
 
 //-----------------------------------------
@@ -2393,7 +2395,7 @@ void panel_turret_think( gentity_t *self )
 		self->s.pos.trType	= TR_INTERPOLATE; // not really moving, but this fixes an interpolation bug in cg_ents.
 
 		// Check for backing out of turret
-		if ( ( self->useDebounceTime < level.time ) && ((ucmd->buttons & BUTTON_USE) || ucmd->forwardmove || ucmd->rightmove || ucmd->upmove) )
+		if ( ( self->useDebounceTime < level.time ) && ((ucmd->buttons & (BUTTON_USE | BUTTON_BLOCKING)) || ucmd->forwardmove || ucmd->rightmove || ucmd->upmove) )
 		{
 			self->useDebounceTime = level.time + 200;
 
@@ -2421,7 +2423,7 @@ void panel_turret_think( gentity_t *self )
 			self->nextthink = level.time + 50;
 
 			cg.overrides.active |= CG_OVERRIDE_FOV;
-			cg.overrides.fov = 90;
+			cg.overrides.fov = DF3_PANEL_TURRET_FOV;
 		}
 
 		if ( ucmd->buttons & BUTTON_ATTACK || ucmd->buttons & BUTTON_ALT_ATTACK )
@@ -2508,7 +2510,7 @@ void SP_misc_panel_turret( gentity_t *self )
 	self->soundPos2 = G_SoundIndex( "sound/movers/camera_off.mp3" );
 
 	G_SoundIndex( "sound/movers/objects/ladygun_fire" );
-	G_EffectIndex("ships/imp_blastermuzzleflash");
+	G_EffectIndex( DF3_PANEL_TURRET_MUZZLE_FX );
 
 	G_SetOrigin( self, self->s.origin );
 	G_SetAngles( self, self->s.angles );

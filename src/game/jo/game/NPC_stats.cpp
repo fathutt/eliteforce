@@ -27,7 +27,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "b_local.h"
 #include "b_public.h"
-#include "anims.h"
+#include "game/anims.h"
 #include "game/g_anims.h"
 
 extern qboolean NPCsPrecached;

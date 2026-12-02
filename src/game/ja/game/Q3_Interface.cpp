@@ -29,7 +29,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "game/g_local.h"
 #include "game/g_functions.h"
 #include "Q3_Interface.h"
-#include "anims.h"
+#include "game/anims.h"
 #include "b_local.h"
 #include "game/events.h"
 #include "g_nav.h"

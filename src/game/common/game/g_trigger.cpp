@@ -1,5 +1,6 @@
 /*
 ===========================================================================
+Copyright (C) 1999 - 2005, Id Software, Inc.
 Copyright (C) 2000 - 2013, Raven Software, Inc.
 Copyright (C) 2001 - 2013, Activision, Inc.
 Copyright (C) 2013 - 2015, OpenJK contributors
@@ -19,12 +20,13 @@ You should have received a copy of the GNU General Public License
 along with this program; if not, see <http://www.gnu.org/licenses/>.
 ===========================================================================
 */
-#include "g_headers.h"
 
 #include "game/g_local.h"
 #include "game/g_functions.h"
-#include "b_local.h"
-#include "anims.h"
+#include "game/b_local.h"
+#include "game/anims.h"
+#include "cgame/cg_local.h"
+#include "game/g_game_hooks.h"
 
 #define ENTDIST_PLAYER	1
 #define ENTDIST_NPC		2
@@ -129,6 +131,18 @@ void multi_trigger( gentity_t *ent, gentity_t *activator )
 		}
 
 	}
+	if ( ent->spawnflags & 32)
+	{
+		ent->nextthink = level.time + ent->delay;
+
+	//	trace_t	viewTrace;
+	//	gi.trace(&viewTrace, ent->currentOrigin, 0, 0, activator->currentOrigin, ent->s.number, MASK_SHOT);
+	//	if ((viewTrace.allsolid) || (viewTrace.startsolid) || 	(viewTrace.entityNum!=activator->s.number))
+	//	{
+	//		return;
+	//	}
+	}
+
 
 	// if the player has already activated this trigger this frame
 	if( activator && !activator->s.number && ent->aimDebounceTime == level.time )
@@ -160,6 +174,7 @@ void Use_Multi( gentity_t *ent, gentity_t *other, gentity_t *activator )
 {
 	multi_trigger( ent, activator );
 }
+
 
 void Touch_Multi( gentity_t *self, gentity_t *other, trace_t *trace )
 {
@@ -222,6 +237,19 @@ void Touch_Multi( gentity_t *self, gentity_t *other, trace_t *trace )
 		}
 	}
 
+	if ( self->spawnflags & 4 )
+	{//USE_BUTTON
+		if ( !other->client )
+		{
+			return;
+		}
+
+		if( !( other->client->usercmd.buttons & BUTTON_USE ) )
+		{//not pressing use button
+			return;
+		}
+	}
+
 	if ( self->spawnflags & 2 )
 	{//FACING
 		vec3_t	forward;
@@ -237,19 +265,6 @@ void Touch_Multi( gentity_t *self, gentity_t *other, trace_t *trace )
 
 		if ( DotProduct( self->movedir, forward ) < 0.5 )
 		{//Not Within 45 degrees
-			return;
-		}
-	}
-
-	if ( self->spawnflags & 4 )
-	{//USE_BUTTON
-		if ( !other->client )
-		{
-			return;
-		}
-
-		if( !( other->client->usercmd.buttons & BUTTON_USE ) )
-		{//not pressing use button
 			return;
 		}
 	}
@@ -323,6 +338,14 @@ void Touch_Multi( gentity_t *self, gentity_t *other, trace_t *trace )
 		return;
 	}
 
+	if ( self->spawnflags & 32)
+	{
+		if (Game_PilotActiveCount()>=self->lastInAirTime)
+		{
+			return;
+		}
+	}
+
 	multi_trigger( self, other );
 }
 
@@ -376,12 +399,13 @@ qboolean G_TriggerActive( gentity_t *self )
 	return qtrue;
 }
 
-/*QUAKED trigger_multiple (.1 .5 .1) ? PLAYERONLY FACING USE_BUTTON FIRE_BUTTON NPCONLY x x INACTIVE MULTIPLE
+/*QUAKED trigger_multiple (.1 .5 .1) ? PLAYERONLY FACING USE_BUTTON FIRE_BUTTON NPCONLY LIMITED_PILOT x INACTIVE MULTIPLE
 PLAYERONLY - only a player can trigger this by touch
 FACING - Won't fire unless triggering ent's view angles are within 45 degrees of trigger's angles (in addition to any other conditions)
 USE_BUTTON - Won't fire unless player is in it and pressing use button (in addition to any other conditions)
 FIRE_BUTTON - Won't fire unless player/NPC is in it and pressing fire button (in addition to any other conditions)
 NPCONLY - only non-player NPCs can trigger this by touch
+LIMITED_PILOT - only spawn if there are open pilot slots
 INACTIVE - Start off, has to be activated to be touchable/usable
 MULTIPLE - multiple entities can touch this trigger in a single frame *and* if needed, the trigger can have a wait of > 0
 
@@ -392,6 +416,7 @@ MULTIPLE - multiple entities can touch this trigger in a single frame *and* if n
 "target2"	The trigger will fire this only when the trigger has been activated and subsequently 'cleared'( once any of the conditions on the trigger have not been satisfied).  This will not fire the "target" more than once until the "target2" is fired (trigger field is 'cleared')
 "speed"		How many seconds to wait to fire the target2, default is 1
 "noise"		Sound to play when the trigger fires (plays at activator's origin)
+"max_pilots"	Number of pilots this spawner will allow
 
 Variable sized repeatable trigger.  Must be targeted at one or more entities.
 so, the basic time between firing is a random time between
@@ -418,6 +443,7 @@ void SP_trigger_multiple( gentity_t *ent )
 
 	G_SpawnFloat( "wait", "0", &ent->wait );//was 0.5 ... but that means wait can never be zero... we should probably put it back to 0.5, though...
 	G_SpawnFloat( "random", "0", &ent->random );
+	G_SpawnInt( "max_pilots", "2", &ent->lastInAirTime );
 
 
 	if ( (ent->wait > 0) && (ent->random >= ent->wait) ) {
@@ -806,7 +832,7 @@ void trigger_push_checkclear( gentity_t *self )
 	VectorScale( center, 0.5, center );
 
 	gentity_t *target = G_Find( NULL, FOFS(targetname), self->target );
-	gi.trace( &trace, center, vec3_origin, vec3_origin, target->currentOrigin, ENTITYNUM_NONE, CONTENTS_SOLID, G2_NOCOLLIDE, 0 );
+	gi.trace( &trace, center, vec3_origin, vec3_origin, target->currentOrigin, ENTITYNUM_NONE, CONTENTS_SOLID, (EG2_Collision)0, 0 );
 
 	if ( trace.fraction >= 1.0f )
 	{//can trace, turn on
@@ -1094,7 +1120,6 @@ void trigger_hurt_reset (gentity_t *self)
 	self->attackDebounceTime = 0;
 	self->e_ThinkFunc = thinkF_NULL;
 }
-
 void hurt_touch( gentity_t *self, gentity_t *other, trace_t *trace )
 {
 	int		dflags;
@@ -1174,7 +1199,7 @@ void hurt_touch( gentity_t *self, gentity_t *other, trace_t *trace )
 	{//Increase dmg over time
 		if ( self->attackDebounceTime < self->delay )
 		{//FIXME: this is for the entire trigger, not per person, so if someone else jumped in after you were in it for 5 seconds, they'd get damaged faster
-			actualDmg = floor( (double)(self->damage * self->attackDebounceTime / self->delay) );
+			actualDmg = floor( (float)(self->damage * self->attackDebounceTime / self->delay) );
 		}
 		self->attackDebounceTime += FRAMETIME;
 
@@ -1193,26 +1218,35 @@ void hurt_touch( gentity_t *self, gentity_t *other, trace_t *trace )
 
 		if ( self->spawnflags & 32 )
 		{//falling death
-			G_Damage (other, self, self, NULL, NULL, actualDmg, dflags|DAMAGE_NO_ARMOR, MOD_FALLING);
-			// G_Damage will free this ent, which makes it s.number 0, so we must check inuse...
-			if ( !other->s.number && other->health <= 0 )
+			if ( other->NPC && other->client &&
+				(other->client->NPC_class == CLASS_BOBAFETT	|| other->client->NPC_class == CLASS_ROCKETTROOPER ))
+			{//boba never falls to his death!
+				//FIXME:  fall through if jetpack broken?
+				Game_JetFlyStart(other);
+			}
+			else
 			{
-				if ( self->count )
+				G_Damage (other, self, self, NULL, NULL, actualDmg, dflags|DAMAGE_NO_ARMOR, MOD_FALLING);
+				// G_Damage will free this ent, which makes it s.number 0, so we must check inuse...
+				if ( !other->s.number && other->health <= 0 )
 				{
-					extern void CGCam_Fade( vec4_t source, vec4_t dest, float duration );
-					float	src[4] = {0,0,0,0},dst[4]={0,0,0,1};
-					CGCam_Fade( src, dst, self->count );
+					if ( self->count )
+					{
+						extern void CGCam_Fade( vec4_t source, vec4_t dest, float duration );
+						float	src[4] = {0,0,0,0},dst[4]={0,0,0,1};
+						CGCam_Fade( src, dst, self->count );
+					}
+					if ( self->spawnflags & 16 )
+					{//lock cam
+						cg.overrides.active |= CG_OVERRIDE_3RD_PERSON_CDP;
+						cg.overrides.thirdPersonCameraDamp = 0;
+					}
+					if ( other->client )
+					{
+						other->client->ps.pm_flags |= PMF_SLOW_MO_FALL;
+					}
+					//G_SoundOnEnt( other, CHAN_VOICE, "*falling1.wav" );//CHAN_VOICE_ATTEN?
 				}
-				if ( self->spawnflags & 16 )
-				{//lock cam
-					cg.overrides.active |= CG_OVERRIDE_3RD_PERSON_CDP;
-					cg.overrides.thirdPersonCameraDamp = 0;
-				}
-				if ( other->client )
-				{
-					other->client->ps.pm_flags |= PMF_SLOW_MO_FALL;
-				}
-				//G_SoundOnEnt( other, CHAN_VOICE, "*falling1.wav" );//CHAN_VOICE_ATTEN?
 			}
 		}
 		else
@@ -1277,7 +1311,113 @@ void SP_trigger_hurt( gentity_t *self )
 	}
 }
 
+#define	INITIAL_SUFFOCATION_DELAY	5000 //5 seconds
+void space_touch( gentity_t *self, gentity_t *other, trace_t *trace )
+{
+	if (!other || !other->inuse || !other->client )
+		//NOTE: we need vehicles to know this, too...
+		//|| other->s.number >= MAX_CLIENTS)
+	{
+		return;
+	}
 
+	if (other->s.m_iVehicleNum
+		&& other->s.m_iVehicleNum <= MAX_CLIENTS )
+	{//a player client inside a vehicle
+		gentity_t *veh = &g_entities[other->s.m_iVehicleNum];
+
+		if (veh->inuse && veh->client && veh->m_pVehicle &&
+			veh->m_pVehicle->m_pVehicleInfo->hideRider)
+		{ //if they are "inside" a vehicle, then let that protect them from THE HORRORS OF SPACE.
+			return;
+		}
+	}
+
+	if (!G_PointInBounds(other->client->ps.origin, self->absmin, self->absmax))
+	{ //his origin must be inside the trigger
+		return;
+	}
+
+	if (!other->client->inSpaceIndex ||
+		other->client->inSpaceIndex == ENTITYNUM_NONE)
+	{ //freshly entering space
+		other->client->inSpaceSuffocation = level.time + INITIAL_SUFFOCATION_DELAY;
+	}
+
+	other->client->inSpaceIndex = self->s.number;
+}
+
+/*QUAKED trigger_space (.5 .5 .5) ?
+causes human clients to suffocate and have no gravity.
+
+*/
+void SP_trigger_space(gentity_t *self)
+{
+	InitTrigger(self);
+	self->contents = CONTENTS_TRIGGER;
+
+	//FIXME: implement!!!
+	//self->e_TouchFunc = touchF_space_touch;
+
+    gi.linkentity(self);
+}
+
+void shipboundary_touch( gentity_t *self, gentity_t *other, trace_t *trace )
+{
+	gentity_t *ent;
+
+	if (!other || !other->inuse || !other->client ||
+		other->s.number < MAX_CLIENTS ||
+		!other->m_pVehicle)
+	{ //only let vehicles touch
+		return;
+	}
+
+	ent = G_Find (NULL, FOFS(targetname), self->target);
+	if (!ent || !ent->inuse)
+	{ //this is bad
+		G_Error("trigger_shipboundary has invalid target '%s'\n", self->target);
+		return;
+	}
+
+	if (!other->s.m_iVehicleNum || other->m_pVehicle->m_iRemovedSurfaces)
+	{ //if a vehicle touches a boundary without a pilot in it or with parts missing, just blow the thing up
+		G_Damage(other, other, other, NULL, other->client->ps.origin, 99999, DAMAGE_NO_PROTECTION, MOD_SUICIDE);
+		return;
+	}
+
+	other->client->ps.vehTurnaroundIndex = ent->s.number;
+	other->client->ps.vehTurnaroundTime = level.time + self->count;
+}
+
+/*QUAKED trigger_shipboundary (.5 .5 .5) ?
+causes vehicle to turn toward target and travel in that direction for a set time when hit.
+
+"target"		name of entity to turn toward (can be info_notnull, or whatever).
+"traveltime"	time to travel in this direction
+
+*/
+void SP_trigger_shipboundary(gentity_t *self)
+{
+	InitTrigger(self);
+	self->contents = CONTENTS_TRIGGER;
+
+	if (!self->target || !self->target[0])
+	{
+		G_Error("trigger_shipboundary without a target.");
+	}
+	G_SpawnInt("traveltime", "0", &self->count);
+
+	if (!self->count)
+	{
+		G_Error("trigger_shipboundary without traveltime.");
+	}
+
+	//FIXME: implement!
+	//self->e_TouchFunc = touchF_shipboundary_touch;
+
+    gi.linkentity(self);
+}
 /*
 ==============================================================================
 
@@ -1328,7 +1468,7 @@ void SP_func_timer( gentity_t *self ) {
 	self->e_ThinkFunc = thinkF_func_timer_think;
 
 	if ( self->random >= self->wait ) {
-		self->random = self->wait - FRAMETIME;
+		self->random = self->wait - 1;//NOTE: was - FRAMETIME, but FRAMETIME is in msec (100) and these numbers are in *seconds*!
 		gi.Printf( "func_timer at %s has random >= wait\n", vtos( self->s.origin ) );
 	}
 
@@ -1456,7 +1596,8 @@ void SP_trigger_entdist( gentity_t *self )
 
 }
 
-
+// spawnflag
+#define	TRIGGERVISIBLE_FORCESIGHT		2
 
 void trigger_visible_check_player_visibility( gentity_t *self )
 {
@@ -1475,6 +1616,17 @@ void trigger_visible_check_player_visibility( gentity_t *self )
 	if (!player || !player->client )
 	{
 		return;
+	}
+
+	// Added 01/20/03 by AReis
+	// If this trigger can only be used if the players force sight is on...
+	if ( self->spawnflags & TRIGGERVISIBLE_FORCESIGHT )
+	{
+		// If their force sight is not on, leave...
+		if ( !( player->client->ps.forcePowersActive & (1 << FP_SEE) ) )
+		{
+			return;
+		}
 	}
 
 	//1: see if player is within 512*512 range
@@ -1508,11 +1660,12 @@ void trigger_visible_check_player_visibility( gentity_t *self )
 
 }
 
-/*QUAKED trigger_visible (.1 .5 .1) (-8 -8 -8) (8 8 8) NOTRACE x x x x x x INACTIVE
+/*QUAKED trigger_visible (.1 .5 .1) (-8 -8 -8) (8 8 8) NOTRACE FORCESIGHT x x x x x INACTIVE
 
   Only fires when player is looking at it, fires only once then removes itself.
 
   NOTRACE - Doesn't check to make sure the line of sight is completely clear (penetrates walls, forcefields, etc)
+  FORCESIGHT - Only activates this trigger if force sight is on.
   INACTIVE - won't check for player visibility until activated
 
   radius - how far this ent can be from player's eyes, max, and still be considered "seen"

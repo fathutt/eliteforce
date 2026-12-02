@@ -36,7 +36,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "core/q_shared.h"
 #include "game/g_shared.h"
 #include "game/bg_local.h"
-#include "anims.h"
+#include "game/anims.h"
 #include "game/wp_saber.h"
 #include "game/g_vehicles.h"
 #include "render/ghoul2/ghoul2_gore.h"

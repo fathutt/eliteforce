@@ -235,7 +235,7 @@ field_t fields[] = {
 	{"type", FOFS(count), F_FLOAT},//for fx_crew_beam_in
 	{"fullName", FOFS(fullName), F_LSTRING},
 	{"fxfile", FOFS(fxFile), F_LSTRING},
-	{"fxfile2", FOFS(fullName), F_LSTRING},
+	{"fxfile2", FOFS(cameraGroup), F_LSTRING},
 	{"endFrame", FOFS(endFrame), F_INT},//for func_usable shader animation
 	{"linear", FOFS(alt_fire), F_INT},//for movers to use linear movement
 

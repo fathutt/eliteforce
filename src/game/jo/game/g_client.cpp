@@ -25,7 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "game/g_local.h"
 #include "game/g_functions.h"
-#include "anims.h"
+#include "game/anims.h"
 #include "g_icarus.h"
 #include "Q3_Interface.h"
 #include "game/wp_saber.h"
@@ -606,7 +606,7 @@ void ClientBegin( int clientNum, usercmd_t *cmd, SavedGameJustLoaded_e eSavedGam
 		if ( ent->linked ) {
 			gi.unlinkentity( ent );
 		}
-		G_InitGentity( ent );
+		G_InitGentity( ent, qfalse );
 		ent->e_TouchFunc = touchF_NULL;
 		ent->e_PainFunc  = painF_PlayerPain;//painF_NULL;
 		ent->client = client;

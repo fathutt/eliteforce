@@ -22,7 +22,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "game/g_local.h"
 #include "game/g_functions.h"
-#include "b_local.h"
+#include "game/b_local.h"
+#include "game/game_defs.h"
 
 extern int	G_FindConfigstringIndex( const char *name, int start, int max, qboolean create );
 
@@ -311,6 +312,7 @@ void SP_CreateSnow( gentity_t *ent )
 	{
 		G_FindConfigstringIndex("fog", CS_WORLD_FX, MAX_WORLD_FX, qtrue);
 	}
+	level.worldFlags |= WF_SNOWING;
 }
 
 /*QUAKED fx_wind (0 .5 .8) (-16 -16 -16) (16 16 16) NORMAL CONSTANT GUSTING SWIRLING x  FOG LIGHT_FOG
@@ -536,6 +538,15 @@ void fx_rain_think( gentity_t *ent )
 
 void SP_CreateRain( gentity_t *ent )
 {
+	if ( DF3_RAIN_CHECK_WEATHER_SCALE )
+	{
+		cvar_t *r_weatherScale = gi.cvar( "r_weatherScale", "1", CVAR_ARCHIVE, NULL );
+		if ( r_weatherScale->value <= 0.0f )
+		{
+			return;
+		}
+	}
+
 	// Different Types Of Rain
 	//-------------------------
 	if (ent->spawnflags & 1)
@@ -565,9 +576,10 @@ void SP_CreateRain( gentity_t *ent )
 	}
 	else
 	{
-		G_FindConfigstringIndex("lightrain", CS_WORLD_FX, MAX_WORLD_FX, qtrue);
+		G_FindConfigstringIndex(DF3_RAIN_DEFAULT_CMD, CS_WORLD_FX, MAX_WORLD_FX, qtrue);
 		G_FindConfigstringIndex("wind", CS_WORLD_FX, MAX_WORLD_FX, qtrue);
 	}
+	level.worldFlags |= WF_RAINING;
 
 
 	// OUTSIDE SHAKE

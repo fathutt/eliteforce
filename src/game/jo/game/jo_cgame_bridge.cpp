@@ -25,11 +25,21 @@ extern void WP_SaberDamageTrace( gentity_t *ent );
 
 // Defined in ja/game/g_main.cpp; null in JO until g_main.cpp is unified (ARC-03b).
 cvar_t *debug_subdivision = NULL;
+cvar_t *g_npcdebug = NULL;
 
-// Defined in ja/game/g_utils.cpp (ARC-03b).
-qboolean CanUseInfrontOf( gentity_t *ent )
+// Defined in ja/game/g_spawn.cpp; stub until g_spawn.cpp is unified (ARC-03b).
+qboolean G_SpawnField( unsigned int uiField, char **ppKey, char **ppValue )
 {
-	(void)ent;
+	(void)uiField;
+	(void)ppKey;
+	(void)ppValue;
+	return qfalse;
+}
+
+// Defined in ja/game/bg_pmove.cpp (ARC-03f).
+qboolean PM_InReboundHold( int anim )
+{
+	(void)anim;
 	return qfalse;
 }
 
