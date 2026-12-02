@@ -121,6 +121,18 @@ fi
 echo "playback exit $status"
 [ "$status" = 0 ] || { tail -n 20 "$RUN/replay.log"; echo "FAIL: the playback did not finish"; exit 1; }
 
+# DET-07: verify the game RNG seed is logged on both recording and playback,
+# and matches identically when replaying a tape (MODE=2).
+REC_SEEDS="$(sed -n 's/.*game random seed: \(-\?[0-9][0-9]*\).*/\1/p' "$RUN/run.log" | tr '\n' ' ' | sed 's/ $//')"
+REP_SEEDS="$(sed -n 's/.*game random seed: \(-\?[0-9][0-9]*\).*/\1/p' "$RUN/replay.log" | tr '\n' ' ' | sed 's/ $//')"
+[ -n "$REC_SEEDS" ] || { echo "FAIL: recording log has no 'game random seed:' line"; exit 1; }
+[ -n "$REP_SEEDS" ] || { echo "FAIL: playback log has no 'game random seed:' line"; exit 1; }
+if [ "$MODE" = 2 ] && [ "$REC_SEEDS" != "$REP_SEEDS" ]; then
+    echo "FAIL: game random seed mismatch: recorded '$REC_SEEDS' vs replay '$REP_SEEDS'"
+    exit 1
+fi
+echo "game random seed(s): recorded=[$REC_SEEDS] playback=[$REP_SEEDS]"
+
 fail=0
 for f in "$RUN/recorded"/*.sav; do
     name="$(basename "$f")"

@@ -1148,9 +1148,13 @@ void SV_InitGameProgs (void) {
 
 	sv.entityParsePoint = CM_EntityString();
 
-	// use the current msec count for a random seed
+	// DET-07: use com_randomSeed if explicitly pinned; otherwise com_frameTime
+	// (which is recorded in the journal and replayed verbatim under journal 2).
+	const int gameSeed = (com_randomSeed && com_randomSeed->integer)
+		? com_randomSeed->integer
+		: com_frameTime;
 	Z_TagFree(TAG_G_ALLOC);
-	ge->Init( sv_mapname->string, sv_spawntarget->string, sv_mapChecksum->integer, CM_EntityString(), sv.time, com_frameTime, Com_Milliseconds(), eSavedGameJustLoaded, qbLoadTransition );
+	ge->Init( sv_mapname->string, sv_spawntarget->string, sv_mapChecksum->integer, CM_EntityString(), sv.time, gameSeed, Com_Milliseconds(), eSavedGameJustLoaded, qbLoadTransition );
 
 	// clear all gentity pointers that might still be set from
 	// a previous level

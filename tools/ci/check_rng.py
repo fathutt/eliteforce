@@ -24,10 +24,11 @@ that wants a stream of its own - and src/core/q_math.cpp is compiled
 separately into the engine and into each game module, so those are separate
 streams by construction.
 
-WHAT IS AND IS NOT COVERED. code/ and shared/ are the engine and are covered.
-games/ is not: those modules OWN the C library's generator and use it perfectly
-legitimately, seeded once by srand(randomSeed) in InitGame. Taking it away from
-them is a different change with a different argument, and this gate is not it.
+WHAT IS AND IS NOT COVERED. The engine tree (src/ minus src/game/) is covered
+here. In src/game/, InitGame seeds the module's own Q_irand/Q_flrand generator
+with Rand_Init(randomSeed) (DET-07), while cgame keeps its isolated CG_irand /
+CG_flrand stream seeded by CG_SeedRandom (DET-04). src/game/ is excluded here
+only until its remaining legacy libc rand()/srand() calls are migrated in DET-08.
 """
 
 import re
