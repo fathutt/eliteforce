@@ -148,24 +148,54 @@ MODULE_SUFFIXES = (".so", ".dll", ".dylib", ".pdb")
 # on Linux. The claim is narrower and cannot be wrong: THE BUILD MADE A PDB FOR
 # THIS MODULE AND THE PACKAGE DOES NOT HAVE IT. Nothing else can produce that
 # state except a package assembled by hand.
+def iter_module_files(build, subdir):
+    """Yield (full_path, name) for shared libraries/PDBs under subdir.
+
+    Single-config generators (Ninja, Make) place targets under <build>/<subdir>/...
+    Visual Studio multi-config generators pass --build <root>/<Config>, while the
+    subdirectory targets live under <root>/<subdir>/.../<Config>/.
+    """
+    direct = os.path.join(build, *subdir.split("/"))
+    if os.path.isdir(direct):
+        for dirpath, _dirnames, filenames in os.walk(direct):
+            for name in sorted(filenames):
+                yield os.path.join(dirpath, name), name
+        return
+
+    abs_build = os.path.abspath(build)
+    parent = os.path.dirname(abs_build)
+    cfg = os.path.basename(abs_build)
+    sibling = os.path.join(parent, *subdir.split("/"))
+    if cfg and parent != abs_build and os.path.isdir(sibling):
+        for dirpath, _dirnames, filenames in os.walk(sibling):
+            if os.path.basename(dirpath) != cfg:
+                continue
+            for name in sorted(filenames):
+                yield os.path.join(dirpath, name), name
+
+
 def missing_symbols(build, out, copied):
     made = {}
 
+    def record_pdb(dirpath, name):
+        lower = name.lower()
+        if not lower.endswith(".pdb"):
+            return
+        # vc140.pdb and friends are the compiler's own scratch, one per
+        # object directory, and they are of no use to anybody debugging a
+        # crash. Named by the pattern rather than by the number because the
+        # number is the toolset's.
+        if lower.startswith("vc") and lower[2:-4].isdigit():
+            return
+        made[lower[:-4]] = os.path.join(dirpath, name)
+
     for dirpath, _dirnames, filenames in os.walk(build):
         for name in filenames:
-            lower = name.lower()
+            record_pdb(dirpath, name)
 
-            if not lower.endswith(".pdb"):
-                continue
-
-            # vc140.pdb and friends are the compiler's own scratch, one per
-            # object directory, and they are of no use to anybody debugging a
-            # crash. Named by the pattern rather than by the number because the
-            # number is the toolset's.
-            if lower.startswith("vc") and lower[2:-4].isdigit():
-                continue
-
-            made[lower[:-4]] = os.path.join(dirpath, name)
+    for subdir in MODULE_DIRS:
+        for full, name in iter_module_files(build, subdir):
+            record_pdb(os.path.dirname(full), name)
 
     if not made:
         return [], 0
@@ -271,11 +301,29 @@ def selftest():
         check(missing == [] and made == 0,
               "a build that makes no PDB at all is not a failure")
 
+        # Visual Studio multi-config layout: --build build/Release while game
+        # modules live under build/src/game/ja/game/Release/.
+        vs_root = os.path.join(tmp, "vs")
+        vs_cfg = os.path.join(vs_root, "Release")
+        vs_game = os.path.join(vs_root, "src", "game", "ja", "game", "Release")
+        vs_out = os.path.join(tmp, "vs_out")
+        os.makedirs(vs_cfg)
+        os.makedirs(vs_game)
+        os.makedirs(os.path.join(vs_out, "base"))
+        open(os.path.join(vs_game, "jagamex86_64.dll"), "wb").write(b"x")
+        open(os.path.join(vs_game, "jagamex86_64.pdb"), "wb").write(b"x")
+        found_vs = [name for _, name in iter_module_files(vs_cfg, "src/game")]
+        check("jagamex86_64.dll" in found_vs and "jagamex86_64.pdb" in found_vs,
+              "Visual Studio multi-config finds modules under ../src/game/.../<Config>")
+        missing, made = missing_symbols(vs_cfg, vs_out, ["base/jagamex86_64.dll"])
+        check(missing == ["base/jagamex86_64.pdb"] and made == 1,
+              "Visual Studio multi-config detects missing game PDB under base/")
+
     if failures:
         print("%d selftest failure(s)" % len(failures), file=sys.stderr)
         return 1
 
-    print("assemble: symbol check, %d state(s) told apart" % 6)
+    print("assemble: symbol check, %d state(s) told apart" % 8)
     return 0
 
 
@@ -348,33 +396,29 @@ def main():
                 copied.append(copy_file(full, out, name))
 
     for subdir in MODULE_DIRS:
-        root = os.path.join(build, *subdir.split("/"))
-        if not os.path.isdir(root):
-            continue
-        for dirpath, _dirnames, filenames in os.walk(root):
-            for name in sorted(filenames):
-                if not name.lower().endswith(MODULE_SUFFIXES):
-                    continue
-                if name in seen:
-                    continue
-                seen.add(name)
+        for full, name in iter_module_files(build, subdir):
+            if not name.lower().endswith(MODULE_SUFFIXES):
+                continue
+            if name in seen:
+                continue
+            seen.add(name)
 
-                # THE GAME MODULES GO UNDER base/, and that is where the engine
-                # looks for them FIRST.
-                #
-                # Sys_LoadDllFromPaths makes three passes - the mod directory,
-                # then BASEGAME, then the root - so a module at the root is
-                # found on the third, after two misses that are printed when
-                # anything else goes wrong and read as a broken install. Under
-                # base/ it is found on the pass meant for it.
-                #
-                # Only the game modules. The renderer is loaded by a different
-                # search and SDL2.dll by the operating system's own, which looks
-                # beside the executable and nowhere else - moving that one would
-                # mean the engine did not start at all.
-                where = ( "base/" + name ) if "game" in name.lower() else name
+            # THE GAME MODULES GO UNDER base/, and that is where the engine
+            # looks for them FIRST.
+            #
+            # Sys_LoadDllFromPaths makes three passes - the mod directory,
+            # then BASEGAME, then the root - so a module at the root is
+            # found on the third, after two misses that are printed when
+            # anything else goes wrong and read as a broken install. Under
+            # base/ it is found on the pass meant for it.
+            #
+            # Only the game modules. The renderer is loaded by a different
+            # search and SDL3.dll by the operating system's own, which looks
+            # beside the executable and nowhere else - moving that one would
+            # mean the engine did not start at all.
+            where = ( "base/" + name ) if "game" in name.lower() else name
 
-                copied.append(copy_file(os.path.join(dirpath, name), out, where))
+            copied.append(copy_file(full, out, where))
 
     if not args.quiet:
         for rel in copied:
@@ -452,7 +496,7 @@ def main():
             base = os.path.join(out, "base")
 
             if subprocess.call([sys.executable,
-                    os.path.join(here, "manifest.py"), base]) != 0:
+                    os.path.join(here, "manifest.py"), "--require-all", base]) != 0:
                 print("assemble: could not write the manifest again after "
                       "adding shaders.pak", file=sys.stderr)
                 return 1

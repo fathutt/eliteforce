@@ -43,7 +43,7 @@ function(df3_add_manifest TARGET_NAME)
     # walk over twenty files.
     add_custom_target(${TARGET_NAME} ALL
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/package/manifest.py"
-                "${DF3_GAME_DATA_DIR}"
+                --require-all "${DF3_GAME_DATA_DIR}"
         COMMENT "manifest of what this build ships under base/"
         VERBATIM)
 

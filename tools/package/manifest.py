@@ -58,6 +58,8 @@ def main():
     parser.add_argument("base", help="the build's base directory")
     parser.add_argument("--check", action="store_true",
                         help="verify an existing manifest instead of writing one")
+    parser.add_argument("--require-all", action="store_true",
+                        help="fail if any shipped asset directory in OURS is missing or empty")
     args = parser.parse_args()
 
     if not os.path.isdir(args.base):
@@ -65,6 +67,12 @@ def main():
         return 1
 
     files = collect(args.base)
+    if args.check or args.require_all:
+        empty = [top for top in OURS if not any(f.startswith(top + "/") for f in files)]
+        if empty:
+            print("manifest: missing or empty asset director(ies) under %s: %s"
+                  % (args.base, ", ".join(empty)), file=sys.stderr)
+            return 1
     path = os.path.join(args.base, MANIFEST)
 
     text = "".join("%s\n" % f for f in files)

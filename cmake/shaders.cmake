@@ -167,7 +167,7 @@ function(df3_add_shaders TARGET_NAME)
 
     add_custom_command(
         OUTPUT  "${PAK_FILE}"
-        COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/base"
+        COMMAND "${CMAKE_COMMAND}" -E make_directory "${DF3_GAME_DATA_DIR}"
         COMMAND "${Python3_EXECUTABLE}" "${SHADERGEN}"
                 --manifest "${MANIFEST}" pack --spv-dir "${SPV_DIR}" --out "${PAK_FILE}"
         DEPENDS ${SPV_OUTPUTS} "${SHADERGEN}" "${MANIFEST}"

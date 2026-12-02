@@ -46,9 +46,9 @@ endfunction()
 # date, so this runs every build - it is one directory walk over a few dozen
 # files.
 function(df3_prune_stale TARGET_NAME DIR EXPECTED)
-    set(LIST_FILE "${CMAKE_CURRENT_BINARY_DIR}/prune_${TARGET_NAME}.txt")
+    set(LIST_FILE "${CMAKE_CURRENT_BINARY_DIR}/prune_${TARGET_NAME}_$<CONFIG>.txt")
     string(REPLACE ";" "\n" EXPECTED_LINES "${EXPECTED}")
-    file(WRITE "${LIST_FILE}" "${EXPECTED_LINES}\n")
+    file(GENERATE OUTPUT "${LIST_FILE}" CONTENT "${EXPECTED_LINES}\n")
 
     add_custom_command(TARGET ${TARGET_NAME} POST_BUILD
         COMMAND "${CMAKE_COMMAND}"

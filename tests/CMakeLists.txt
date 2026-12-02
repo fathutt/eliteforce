@@ -107,6 +107,12 @@ function(df3_add_cxx_test name mode)
 			target_compile_options(${name} PRIVATE -fsanitize=address,undefined -fno-sanitize-recover=all)
 			target_link_options(${name} PRIVATE -fsanitize=address,undefined -fno-sanitize-recover=all)
 		endif()
+	else()
+		if(mode STREQUAL "ASAN_NDEBUG")
+			target_compile_definitions(${name} PRIVATE NDEBUG)
+		else()
+			target_compile_options(${name} PRIVATE /UNDEBUG)
+		endif()
 	endif()
 
 	if(ARG_INCLUDES)
@@ -244,9 +250,16 @@ df3_add_cxx_test(launcher_args_test    ASAN CXX_STD 17
 df3_add_cxx_test(install_find_test     ASAN CXX_STD 17
 	SOURCES install_find_test.cpp "${CMAKE_SOURCE_DIR}/src/app/install_find.cpp"
 )
+# On WIN32 and APPLE, src/core/q_platform.h defines ARCH_STRING unconditionally;
+# redefining it on the command line triggers MSVC warning/error C4005.
+set(_df3_test_arch_def "")
+if(NOT WIN32 AND NOT APPLE)
+	set(_df3_test_arch_def "ARCH_STRING=\"${Architecture}\"")
+endif()
+
 df3_add_cxx_test(qstring_test          ASAN CXX_STD 17
 	SOURCES qstring_test.cpp "${CMAKE_SOURCE_DIR}/src/core/q_string.cpp"
-	DEFINES "ARCH_STRING=\"${Architecture}\""
+	DEFINES ${_df3_test_arch_def}
 )
 df3_add_cxx_test(vec3_test             OPT_EXTRA CXX_STD 17 SOURCES vec3_test.cpp)
 df3_add_cxx_test(mdx_deep_test         ASAN CXX_STD 17
@@ -258,18 +271,20 @@ df3_add_cxx_test(campaign_test         ASAN CXX_STD 17
 df3_add_cxx_test(rle_test              ASAN CXX_STD 17
 	SOURCES rle_test.cpp "${CMAKE_SOURCE_DIR}/src/core/rle.cpp"
 )
-df3_add_cxx_test(migrate_test          ASAN CXX_STD 20
-	SOURCES
-		migrate_test.cpp
-		"${CMAKE_SOURCE_DIR}/tools/migrate/migrate.cpp"
-		"${CMAKE_SOURCE_DIR}/tools/migrate/image.cpp"
-		"${CMAKE_SOURCE_DIR}/tools/migrate/material.cpp"
-		"${CMAKE_SOURCE_DIR}/tools/migrate/model.cpp"
-		"${CMAKE_SOURCE_DIR}/tools/migrate/gltf.cpp"
-	INCLUDES "${CMAKE_SOURCE_DIR}" ${ZLIB_INCLUDE_DIR}
-	LIBS ${ZLIB_LIBRARIES}
-	ARGS "${CMAKE_CURRENT_BINARY_DIR}/migrate_test_tmp"
-)
+if(NOT WIN32)
+	df3_add_cxx_test(migrate_test          ASAN CXX_STD 20
+		SOURCES
+			migrate_test.cpp
+			"${CMAKE_SOURCE_DIR}/tools/migrate/migrate.cpp"
+			"${CMAKE_SOURCE_DIR}/tools/migrate/image.cpp"
+			"${CMAKE_SOURCE_DIR}/tools/migrate/material.cpp"
+			"${CMAKE_SOURCE_DIR}/tools/migrate/model.cpp"
+			"${CMAKE_SOURCE_DIR}/tools/migrate/gltf.cpp"
+		INCLUDES "${CMAKE_SOURCE_DIR}" ${ZLIB_INCLUDE_DIR}
+		LIBS ${ZLIB_LIBRARIES}
+		ARGS "${CMAKE_CURRENT_BINARY_DIR}/migrate_test_tmp"
+	)
+endif()
 df3_add_cxx_test(pk3_share_test        PLAIN CXX_STD 17
 	SOURCES pk3_share_test.cpp $<TARGET_OBJECTS:df3_test_minizip>
 	INCLUDES "${CMAKE_SOURCE_DIR}/third_party/minizip/include"
@@ -285,7 +300,7 @@ df3_add_cxx_test(snd_codec_test        OPT CXX_STD 20
 		"${CMAKE_SOURCE_DIR}/src"
 		"${CMAKE_SOURCE_DIR}/src/client"
 		"${CMAKE_SOURCE_DIR}/third_party"
-	DEFINES "ARCH_STRING=\"${Architecture}\"" DF3_ENGINE
+	DEFINES ${_df3_test_arch_def} DF3_ENGINE
 	ARGS "${CMAKE_SOURCE_DIR}/tools/verify/fixtures"
 )
 

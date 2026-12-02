@@ -299,7 +299,12 @@ jobs:
               while IFS= read -r pdb; do
                   base=$(basename "$pdb")
                   case "$base" in vc[0-9]*.pdb) continue ;; esac
-                  cp "$pdb" "$tree/$base"
+                  stem="${base%.pdb}"
+                  if [ -f "$tree/base/$stem.dll" ]; then
+                      cp "$pdb" "$tree/base/$base"
+                  elif [ -f "$tree/$stem.exe" ] || [ -f "$tree/$stem.dll" ]; then
+                      cp "$pdb" "$tree/$base"
+                  fi
               done < <(find build -name '*.pdb')
           fi
 
@@ -320,7 +325,7 @@ jobs:
           # And then checked, so that a package missing part of itself fails
           # HERE rather than in front of the person who downloaded it. That is
           # the whole point of the check existing.
-          python3 df3/tools/package/manifest.py "$tree/base"
+          python3 df3/tools/package/manifest.py --require-all "$tree/base"
           python3 df3/tools/package/manifest.py --check "$tree/base"
 
           # AND THE SYMBOLS ARE IN THE ARCHIVE, said here as well as by

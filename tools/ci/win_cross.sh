@@ -23,9 +23,7 @@
 #
 # What you need:
 #   apt install g++-mingw-w64-x86-64
-#   the SDL2 MinGW development package, extracted somewhere:
-#     https://github.com/libsdl-org/SDL/releases -> SDL2-devel-<ver>-mingw.tar.gz
-#   and DF3_MINGW_SDL2 pointing at its x86_64-w64-mingw32 directory.
+#   (SDL3 and OpenAL Soft are built from source via CMake FetchContent.)
 #
 # Usage:
 #   tools/ci/win_cross.sh [build dir]
@@ -42,20 +40,6 @@ if ! command -v x86_64-w64-mingw32-g++ >/dev/null; then
     exit 0
 fi
 
-SDL2="${DF3_MINGW_SDL2:-}"
-if [ -z "$SDL2" ]; then
-    for guess in /opt/SDL2-mingw/x86_64-w64-mingw32 /usr/local/SDL2-mingw/x86_64-w64-mingw32 \
-                 /tmp/SDL2-*/x86_64-w64-mingw32; do
-        [ -d "$guess" ] && SDL2="$guess" && break
-    done
-fi
-
-if [ ! -d "${SDL2:-/nonexistent}" ]; then
-    echo "  SKIPPED: no SDL2 MinGW development package. Set DF3_MINGW_SDL2 to the"
-    echo "           x86_64-w64-mingw32 directory inside SDL2-devel-<ver>-mingw.tar.gz"
-    exit 0
-fi
-
 TOOLCHAIN="$BUILD/mingw-toolchain.cmake"
 mkdir -p "$BUILD"
 cat > "$TOOLCHAIN" <<EOF
@@ -66,7 +50,7 @@ set(CMAKE_C_COMPILER   x86_64-w64-mingw32-gcc)
 set(CMAKE_CXX_COMPILER x86_64-w64-mingw32-g++)
 set(CMAKE_RC_COMPILER  x86_64-w64-mingw32-windres)
 
-set(CMAKE_FIND_ROOT_PATH /usr/x86_64-w64-mingw32 $SDL2)
+set(CMAKE_FIND_ROOT_PATH /usr/x86_64-w64-mingw32)
 set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
 set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)
 set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)
@@ -99,8 +83,7 @@ fi
     -DCMAKE_TOOLCHAIN_FILE="$TOOLCHAIN" \
     -DCMAKE_BUILD_TYPE=Release \
     -DUseInternalLibs=ON \
-    -DDF3_BUILD_SHADERS=OFF \
-    -DSDL2_DIR="$SDL2/lib/cmake/SDL2" >/dev/null || exit 1
+    -DDF3_BUILD_SHADERS=OFF >/dev/null || exit 1
 
 "${READ[@]}" cmake --build "$BUILD" --parallel "${JOBS:-$(nproc)}" || exit 1
 

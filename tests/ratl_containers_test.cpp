@@ -27,7 +27,12 @@
 #include <cstring>
 #include <cstdlib>
 
+#ifdef _MSC_VER
+static int  Q_stricmp( const char *a, const char *b ) { return _stricmp( a, b ); }
+#else
+#include <strings.h>
 static int  Q_stricmp( const char *a, const char *b ) { return strcasecmp( a, b ); }
+#endif
 static void Q_strncpyz( char *dest, const char *src, int destsize )
 {
 	if ( destsize < 1 ) { return; }
