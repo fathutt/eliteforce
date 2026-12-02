@@ -1,22 +1,22 @@
 ---
 id: "DET-08"
 title: "24 вызова libc `rand()` в игре → `Q_irand/Q_flrand`; запрет в `check_rng` для"
-status: pending
+status: completed
 effort: s
 tags: ["det", "детерминизм"]
 phase: "1 Фундамент"
-dependencies: ["DET-07"]
+completed_at: 2026-12-02
 ---
 
 ## Задача
 24 вызова libc `rand()` в игре → `Q_irand/Q_flrand`; запрет в `check_rng` для `src/game`
 - **Источник:** аудит OPS-05 26.10 (docs/DF3/DF3-Audit-2026-10.md §7)
 - **Пачка/находка:** аудит 26.10 #7
-- **Блокер:** DET-07
 
 ## Заметки
 - АУДИТ OPS-05 26.10, docs/DF3/DF3-Audit-2026-10.md §7 #7: серьёзность важно; зона игра; доказательство: `23-game.md` #9; связано: DET-01.
 - 30.11 (REG-CLEAN): добавить зависимость DET-07 и 5 пропущенных файлов (9 из 24 вызовов rand(): g_emplaced, AI_RocketTrooper, AI_Seeker ja/jo).
+- 02.12: все 24 вызова libc rand() в 19 файлах src/game/{common,ja,jo}/game заменены на Q_irand/Q_flrand с сохранением диапазонов, оба srand() удалены; check_rng.py расширен на весь src/ включая src/game/ (виден красным на 26 попаданиях до правки, 0/647 после); san+release+гейт с повторами 9/9, commit e164feed.
 
 ## Карточка
 
@@ -54,3 +54,4 @@ ja `bg_pmove.cpp:13606`, jo `bg_pmove.cpp:8217`, jo `g_active.cpp:1863`, ja `g_u
 ## Вопросы
 
 ## Итог
+02.12 (`e164feed`): все 24 вызова libc `rand()` в 19 файлах `src/game/{common,ja,jo}/game` переведены на `Q_irand`/`Q_flrand` с сохранением диапазонов, удалены оба `srand()`; `check_rng.py` расширен на весь `src/` (виден красным на 26 попаданиях до правки, 0/647 после). Гейт с повторами 9/9 зелёный.

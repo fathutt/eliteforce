@@ -5,7 +5,6 @@ status: pending
 effort: m
 tags: ["cin", "кинематика"]
 phase: "1 Фундамент"
-dependencies: ["ARC-85"]
 ---
 
 ## Задача

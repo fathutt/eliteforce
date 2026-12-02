@@ -1,10 +1,11 @@
 ---
 id: "ARC-10"
 title: "AT-ST обеих игр — машина VH_WALKER системы Академии, G_DriveATST и EF_IN_ATST"
-status: pending
+status: completed
 effort: s
-tags: ["arc", "архитектура", "partial"]
+tags: ["arc", "архитектура"]
 phase: "1 Фундамент"
+completed_at: 2026-12-02
 ---
 
 ## Задача
@@ -26,3 +27,4 @@ AT-ST обеих игр — машина VH_WALKER системы Академи
 - ФАЙЛ 24.09 по ревью 23.09: было «games/ja/game/g_vehicles.cpp, games/ja/game/WalkerNPC.cpp, games/jo/game/g_client.cpp, games/jo/game/g_misc.cpp»
 - 22.10: при сверке CAM-02 в src/game/jo ещё видны пути ps.vehicleModel (bg_pangles.cpp:58, cg_predict.cpp:250, cg_players.cpp:5082, bg_pmove.cpp:8594) — проверить, хвост ли это ARC-10. СЛОВО ВЛАДЕЛЬЦА 22.10: «весь функционал обеих игр становится функционалом платформы, а игры его только применяют».
 - 30.11 (REG-CLEAN): СЛОВО ВЛАДЕЛЬЦА 30.11: «1 да, 2 сносим в ui-20, 3 да и да, 4 да и да, 5 перецеливаем сразу, 6 да и да, 7 да, не принципиально, 8 да». Решено: добить 17 остатков EF_IN_ATST и ~10 хвостов ps.vehicleModel в jo/ перед ARC-86, чтобы освободить бит 0x01000000 для EF_NO_TED (+1 версия сейва).
+- 02.12: добиты 17 остатков EF_IN_ATST и все хвосты ps.vehicleModel/G_PilotXWing в jo/ + q_shared.h/msg.cpp; освобождён бит 0x01000000 (под EF_NO_TED в ARC-86); DF3_SAVE_FORMAT_VERSION 24->25 + saveformat_baseline.txt; san+release+ctest 48/48+гейт 11/11, commit 4a9846ad.

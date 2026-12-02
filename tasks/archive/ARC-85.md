@@ -1,10 +1,11 @@
 ---
 id: "ARC-85"
 title: "`Game_ResetLevelState()` со списком глобалов + полоса"
-status: pending
+status: completed
 effort: l
 tags: ["arc", "архитектура"]
 phase: "1 Фундамент"
+completed_at: 2026-12-02
 ---
 
 ## Задача
@@ -15,6 +16,7 @@ phase: "1 Фундамент"
 ## Заметки
 - АУДИТ OPS-05 26.10, docs/DF3/DF3-Audit-2026-10.md §7 #5: серьёзность важно; зона игра; доказательство: `sv_game.cpp:401-415`, `g_main.cpp:858-985`, `23-game.md` #3; связано: ARC-03, FND-104.
 - 30.11 (REG-CLEAN, влито FIX-65 и FND-104): СЛОВО ВЛАДЕЛЬЦА 30.11: «1 да, 2 сносим в ui-20, 3 да и да, 4 да и да, 5 перецеливаем сразу, 6 да и да, 7 да, не принципиально, 8 да». Решено: Game_ResetLevelState() — главный механизм сброса без перезагрузки .so (без костыля -fno-gnu-unique). Учесть STB_GNU_UNIQUE на Linux, ~1017 file-scope глобалов и 18 function-local static (exitViewDebounce в g_svcmds.cpp:157 и др.), numVehicles/numVehicleWeapons.
+- 02.12: проведён полный разбор мутабельных символов jagamex86_64.so (815) и jogamex86_64.so (690) и факт STB_GNU_UNIQUE (dlclose на Linux не выгружает jagamex86_64.so); реализованы Game_ResetCommonLevelState()/Game_ResetLevelState()/CG_ResetLevelState() (включая FND-104 numVehicles/numVehicleWeapons/g_vehicleInfo, g_roff, modelsAlreadyDone, dummyGhoul2, NAV pools, ICARUS uniqueID, все function-local static включая exitViewDebounce) + sv_keepGameDll=1; добавлены --null-gpu полосы smokelevelreset/smokejolevelreset (и ASan-шаг в ci.yml), видены красными на FND-104 (ASan UAF) и мутации exitViewDebounce, зелёные под san+release (1s), гейт 12/12, commit 4c7b269d.
 
 ## Карточка
 
@@ -53,3 +55,4 @@ phase: "1 Фундамент"
 ## Вопросы
 
 ## Итог
+02.12 (`4c7b269d`): разобраны 815 (JA) и 690 (JO) мутабельных символов `.so`; на Linux подтверждено `RTLD_NOLOAD != NULL` после `dlclose(jagamex86_64.so)` (`STB_GNU_UNIQUE`); реализованы `Game_ResetCommonLevelState()`/`Game_ResetLevelState()`/`CG_ResetLevelState()` (включая `FND-104`, `g_roff`, `modelsAlreadyDone`, `dummyGhoul2`, NAV-пулы, ICARUS `uniqueID`, все function-local static включая `exitViewDebounce`) и `sv_keepGameDll=1`; полосы `smokelevelreset`/`smokejolevelreset` видены красными на `FND-104` (ASan UAF) и мутации `exitViewDebounce`, зелёные на `san` и `release` (1s).

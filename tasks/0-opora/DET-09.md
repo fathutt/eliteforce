@@ -5,7 +5,6 @@ status: pending
 effort: l
 tags: ["det", "геймплей"]
 phase: "1 Фундамент"
-dependencies: ["DET-08"]
 ---
 
 ## Задача

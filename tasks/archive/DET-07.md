@@ -1,10 +1,11 @@
 ---
 id: "DET-07"
 title: "Засев игровых кубиков: `Rand_Init` из `InitGame` (с журналом); исправить"
-status: pending
+status: completed
 effort: s
 tags: ["det", "детерминизм"]
 phase: "1 Фундамент"
+completed_at: 2026-12-02
 ---
 
 ## Задача
@@ -14,6 +15,7 @@ phase: "1 Фундамент"
 
 ## Заметки
 - АУДИТ OPS-05 26.10, docs/DF3/DF3-Audit-2026-10.md §7 #6: серьёзность важно; зона игра; доказательство: `q_math.cpp:243-247`, `common.cpp:1514` [П]; связано: DET-01.
+- 02.12: Rand_Init(randomSeed) + печать game random seed в InitGame (ja+jo), передача com_randomSeed (или com_frameTime из журнала) в sv_game.cpp, сохранена изоляция CG_SeedRandom (DET-04), поправлен докстринг check_rng.py, в smoke_replay.sh добавлена проверка совпадения game random seed на записи и повторе (видена красной до правки); san+release+гейт с повторами 9/9, commit e82f998d.
 
 ## Карточка
 
@@ -51,3 +53,4 @@ phase: "1 Фундамент"
 ## Вопросы
 
 ## Итог
+02.12 (`e82f998d`): в `InitGame` (JA и JO) добавлен `Rand_Init(randomSeed)` с выводом `game random seed: %i`; `sv_game.cpp` передаёт `com_randomSeed` (если != 0) или `com_frameTime` (воспроизводимый из ленты `journal 2`); изоляция `CG_SeedRandom` (`DET-04`) не тронута; обновлены докстринг `check_rng.py` и проверка сидов в `smoke_replay.sh` (видена красной до правки). Гейт с повторами 9/9 зелёный.
