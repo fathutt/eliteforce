@@ -25,23 +25,16 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #define GAME_INCLUDE
 #include "game/b_local.h"
 #include "cgame/cg_local.h"
-#include "game/g_navigator.h"
 #include "game/g_shared.h"
 #include "game/g_functions.h"
-
-// define GAME_INCLUDE so that g_public.h does not define the
-// short, server-visible gclient_t and gentity_t structures,
-// because we define the full size ones in this file
-#define GAME_INCLUDE
-#include "core/q_shared.h"
-#include "game/g_shared.h"
+#include "game/g_game_hooks.h"
 #include "game/bg_local.h"
 #include "game/anims.h"
 #include "game/wp_saber.h"
 #include "game/g_vehicles.h"
 #include "render/ghoul2/ghoul2_gore.h"
 
-extern void CG_SetClientViewAngles( vec3_t angles, qboolean overrideViewEnt );
+extern qboolean PM_HasAnimation( gentity_t *ent, int animation );
 extern qboolean PM_InAnimForSaberMove( int anim, int saberMove );
 extern qboolean PM_InForceGetUp( playerState_t *ps );
 extern qboolean PM_InKnockDown( playerState_t *ps );
@@ -778,7 +771,9 @@ qboolean PM_AdjustAnglesForKnockdown( gentity_t *ent, usercmd_t *ucmd, qboolean 
 	{//being knocked down or getting up, can't do anything!
 		if ( !angleClampOnly )
 		{
-			if ( ent->client->ps.legsAnimTimer > G_MinGetUpTime( ent )
+			// TODO(ARC-03f): revisit once jo/game/bg_pmove.cpp unifies and JO roll-getup is decided.
+			if ( !Game_KnockdownAllowRollGetup()
+				|| ent->client->ps.legsAnimTimer > G_MinGetUpTime( ent )
 				|| (ent->s.number >= MAX_CLIENTS&&!G_ControlledByPlayer(ent)) )
 			{//can't get up yet
 				ucmd->forwardmove = 0;
@@ -1008,7 +1003,7 @@ qboolean PM_AdjustAngleForWallJump( gentity_t *ent, usercmd_t *ucmd, qboolean do
 			return qfalse;
 			break;
 		}
-		if ( g_debugMelee->integer )
+		if ( g_debugMelee && g_debugMelee->integer )
 		{//uber-skillz
 			if ( ucmd->upmove > 0 )
 			{//hold on until you let go manually
@@ -1594,7 +1589,7 @@ void PM_UpdateViewAngles( playerState_t *ps, usercmd_t *cmd, gentity_t *gent )
 			if ( cg.renderingThirdPerson )
 			{//third person lean
 				if ( G_OkayToLean( ps, cmd, qtrue )
-					&& (cmd->rightmove || (cmd->forwardmove && g_debugMelee->integer ) ) )//pushing a direction
+					&& (cmd->rightmove || (cmd->forwardmove && g_debugMelee && g_debugMelee->integer ) ) )//pushing a direction
 				{
 					int anim = -1;
 					if ( cmd->rightmove > 0 )
@@ -1709,8 +1704,17 @@ void PM_UpdateViewAngles( playerState_t *ps, usercmd_t *cmd, gentity_t *gent )
 							&& !PM_DodgeHoldAnim( ps->torsoAnim ) )
 						{//already in a dodge
 							//use the hold pose, don't start it all over again
-							anim = BOTH_DODGE_HOLD_FL+(anim-BOTH_DODGE_FL);
-							extraHoldTime = 200;
+							const int holdAnim = BOTH_DODGE_HOLD_FL + (anim - BOTH_DODGE_FL);
+							// TODO(MIG-*/AMG-03): remove guard once JO _humanoid gains BOTH_DODGE_HOLD_*.
+							if ( PM_HasAnimation( gent, holdAnim ) )
+							{
+								anim = holdAnim;
+								extraHoldTime = 200;
+							}
+							else
+							{
+								anim = ps->torsoAnim;
+							}
 						}
 						if ( anim == pm->ps->torsoAnim )
 						{

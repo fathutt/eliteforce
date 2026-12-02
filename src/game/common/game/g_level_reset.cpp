@@ -101,6 +101,7 @@ along with this program; if not, see <https://www.gnu.org/licenses/>.
 extern void COM_ParseInit( void );
 
 // Common game resets
+extern void BG_ResetAnimState( void );
 extern void BG_ResetVehicleState( void );
 extern void G_ResetRoffs( void );
 extern void IT_ResetItemParms( void );
@@ -135,6 +136,7 @@ void Game_ResetCommonLevelState( void )
 {
 	COM_ParseInit();
 
+	BG_ResetAnimState();
 	BG_ResetVehicleState();
 	G_ResetRoffs();
 	IT_ResetItemParms();

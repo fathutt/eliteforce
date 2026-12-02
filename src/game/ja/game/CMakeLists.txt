@@ -87,8 +87,6 @@ set(JAGameGameFiles
 	"${JADir}/game/wp_saber.cpp"
 	"${JADir}/game/wp_tusken.cpp"
 	"${JADir}/game/Q3_Interface.cpp"
-	"${JADir}/game/bg_pangles.cpp"
-	"${JADir}/game/bg_panimate.cpp"
 	"${JADir}/game/bg_pmove.cpp"
 	"${JADir}/game/g_functions_table.h"
 	"${JADir}/game/g_game_hooks.h"

@@ -71,7 +71,7 @@ extern qboolean PM_InKnockDown( playerState_t *ps );
 extern qboolean PM_InRoll( playerState_t *ps );
 extern qboolean PM_SpinningAnim( int anim );
 extern qboolean PM_RunningAnim( int anim );
-extern int PM_PowerLevelForSaberAnim( playerState_t *ps );
+extern int PM_PowerLevelForSaberAnim( playerState_t *ps, int saberNum = 0 );
 extern qboolean PM_SaberInSpecialAttack( int anim );
 extern qboolean PM_SpinningSaberAnim( int anim );
 extern qboolean PM_FlippingAnim( int anim );

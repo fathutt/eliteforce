@@ -469,6 +469,8 @@ set(GameSharedGameFiles
 	"${GameCommonDir}/game/g_misc_model.cpp"
 	"${GameCommonDir}/game/g_functions.cpp"
 	"${GameCommonDir}/game/bg_misc.cpp"
+	"${GameCommonDir}/game/bg_pangles.cpp"
+	"${GameCommonDir}/game/bg_panimate.cpp"
 	"${GameCommonDir}/game/bg_slidemove.cpp"
 	"${GameCommonDir}/game/g_utils.cpp"
 	"${GameCommonDir}/game/g_fx.cpp"

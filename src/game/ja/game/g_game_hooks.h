@@ -419,11 +419,6 @@ static inline void Game_NpcHandleNavFlags( gentity_t *self )
 	(void)self;
 }
 
-static inline qboolean Game_IsLockedAnim( int anim )
-{
-	return PM_LockedAnim( anim );
-}
-
 static inline void Game_PreloadHumanoidAnims( void )
 {
 	G_ParseAnimFileSet( "_humanoid" );
@@ -927,6 +922,24 @@ static inline void Game_NavSteerStop( gentity_t *self, usercmd_t *cmd )
 	STEER::Activate( self );
 	STEER::Stop( self );
 	STEER::DeActivate( self, cmd );
+}
+
+// ARC-03d Wave 1 hooks (bg_pangles, bg_panimate)
+// TODO(ARC-03f): revisit once jo/game/{bg_pmove,wp_saber}.cpp unify.
+static inline qboolean Game_KnockdownAllowRollGetup( void ) { return qtrue; }
+static inline void Game_SaberActivateTrail( gentity_t *ent, int duration )
+{
+	if ( ent && ent->client )
+	{
+		ent->client->ps.SaberActivateTrail( duration );
+	}
+}
+static inline void Game_SaberDeactivateTrail( gentity_t *ent )
+{
+	if ( ent && ent->client )
+	{
+		ent->client->ps.SaberDeactivateTrail( 0 );
+	}
 }
 
 #endif // __G_GAME_HOOKS_H__

@@ -44,8 +44,6 @@ extern void AI_ResetBobaState( void );
 extern void NPC_ResetStatsState( void );
 extern int LastMatrixJumpTime;
 
-int g_lastAnimWarningNum = 0;
-
 cvar_t *g_sex;
 cvar_t *g_dismemberStoryTypes;
 cvar_t *g_char_model;
@@ -112,7 +110,6 @@ void G_InitGameCvars( void )
 
 void G_ResetGameLevelState( void )
 {
-	g_lastAnimWarningNum = 0;
 	g_char_seen = 0;
 	LastMatrixJumpTime = 0;
 	navCalculatePaths = false;

@@ -24,22 +24,12 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #define GAME_INCLUDE
 #include "game/b_local.h"
 #include "cgame/cg_local.h"
-#include "game/g_navigator.h"
 #include "game/g_shared.h"
 #include "game/g_functions.h"
-
-
-// define GAME_INCLUDE so that g_public.h does not define the
-// short, server-visible gclient_t and gentity_t structures,
-// because we define the full size ones in this file
-#define GAME_INCLUDE
-
-#include "core/q_shared.h"
-#include "game/g_shared.h"
+#include "game/g_game_hooks.h"
 #include "game/bg_local.h"
-#include "cgame/cg_local.h"
 #include "game/anims.h"
-#include "Q3_Interface.h"
+#include "game/Q3_Interface.h"
 #include "game/g_local.h"
 #include "game/wp_saber.h"
 #include "game/g_vehicles.h"
@@ -61,7 +51,6 @@ extern cvar_t	*g_speederControlScheme;
 extern cvar_t	*g_saberNewControlScheme;
 
 extern qboolean InFront( vec3_t spot, vec3_t from, vec3_t fromAngles, float threshHold = 0.0f );
-extern void WP_ForcePowerDrain( gentity_t *self, forcePowers_t forcePower, int overrideAmt );
 extern qboolean ValidAnimFileIndex ( int index );
 extern qboolean PM_ControlledByPlayer( void );
 extern qboolean PM_DroidMelee( int npc_class );
@@ -89,7 +78,6 @@ extern qboolean PM_CrouchAnim( int anim );
 extern qboolean G_TryingKataAttack( gentity_t *self, usercmd_t *cmd );
 extern qboolean G_TryingCartwheel( gentity_t *self, usercmd_t *cmd );
 extern qboolean G_TryingSpecial( gentity_t *self, usercmd_t *cmd );
-extern qboolean G_TryingJumpAttack( gentity_t *self, usercmd_t *cmd );
 extern qboolean G_TryingJumpForwardAttack( gentity_t *self, usercmd_t *cmd );
 extern qboolean G_TryingLungeAttack( gentity_t *self, usercmd_t *cmd );
 extern qboolean G_TryingPullAttack( gentity_t *self, usercmd_t *cmd, qboolean amPulling );
@@ -98,7 +86,15 @@ extern qboolean G_ControlledByPlayer( gentity_t *self );
 
 extern int g_crosshairEntNum;
 
+static int g_lastAnimWarningNum = 0;
+
+void BG_ResetAnimState( void )
+{
+	g_lastAnimWarningNum = 0;
+}
+
 int PM_AnimLength( int index, animNumber_t anim );
+qboolean PM_HasAnimation( gentity_t *ent, int animation );
 qboolean PM_LockedAnim( int anim );
 qboolean PM_StandingAnim( int anim );
 qboolean PM_InOnGroundAnim ( playerState_t *ps );
@@ -2183,6 +2179,11 @@ saberMoveName_t PM_CheckStabDown( void )
 	{
 		return LS_NONE;
 	}
+	// TODO(MIG-*/AMG-03): remove guard once JO _humanoid gains BOTH_STABDOWN.
+	if ( !PM_HasAnimation( pm->gent, BOTH_STABDOWN ) )
+	{
+		return LS_NONE;
+	}
 	if ( (pm->ps->saber[0].saberFlags&SFL_NO_STABDOWN) )
 	{
 		return LS_NONE;
@@ -3319,6 +3320,11 @@ saberMoveName_t PM_CheckPullAttack( void )
 			else
 			{
 				pullAttackMove = LS_PULL_ATTACK_SWING;
+			}
+			// TODO(MIG-*/AMG-03): remove guard once JO _humanoid gains BOTH_PULL_IMPALE_*.
+			if ( !pm->gent || !PM_HasAnimation( pm->gent, saberMoveData[pullAttackMove].animToUse ) )
+			{
+				return LS_NONE;
 			}
 
 			if ( g_crosshairEntNum < ENTITYNUM_WORLD
@@ -4676,7 +4682,6 @@ void PM_SetAnimFinal(int *torsoAnim,int *legsAnim,
 	if (animations[anim].numFrames==0)
 	{
 	#ifndef FINAL_BUILD
-		extern int g_lastAnimWarningNum;
 		int &LastAnimWarningNum = g_lastAnimWarningNum;
 		if (LastAnimWarningNum!=anim)
 		{
@@ -4894,15 +4899,17 @@ void PM_SetAnimFinal(int *torsoAnim,int *legsAnim,
 	int		torsAnim	  = (*torsoAnim);
 	int		torsBone	  = (gent->lowerLumbarBone);
 	bool	torsTimerOn	  = ((*torsoAnimTimer)>0 || (*torsoAnimTimer)==-1);
-	bool	torsPlay	  = (gent->client->NPC_class!=CLASS_RANCOR && (setAnimParts&SETANIM_TORSO) && (torsBone!=-1) && (animOverride || !torsTimerOn));
-	bool	torsAnimating = !!gi.G2API_GetBoneAnimIndex(&gent->ghoul2[gent->playerModel], torsBone, actualTime, &torsCurrent, &torsStart, &torsEnd, &torsFlags, &torsSpeed, NULL);
+	// Decouple torsoAnim/timer updates from torsBone!=-1 so models without lower_lumbar
+	// (mark1, mark2, sentry, atst, probe, etc.) still advance torsoAnim state and timers.
+	bool	torsPlay	  = (gent->client->NPC_class!=CLASS_RANCOR && (setAnimParts&SETANIM_TORSO) && (animOverride || !torsTimerOn));
+	bool	torsAnimating = (torsBone!=-1) && !!gi.G2API_GetBoneAnimIndex(&gent->ghoul2[gent->playerModel], torsBone, actualTime, &torsCurrent, &torsStart, &torsEnd, &torsFlags, &torsSpeed, NULL);
 	bool	torsOnAnimNow = (torsAnimating && torsAnim==anim && torsStart==animStart && torsEnd==animEnd);
 	bool	torsMatchBodyFrame = false;
 
 
 // APPLY SYNC TO TORSO
 //=====================
- 	if (animSync && torsPlay && !bodyPlay && bodyOnAnimNow && (!torsOnAnimNow || torsCurrent!=bodyCurrent))
+ 	if (animSync && torsPlay && torsBone!=-1 && !bodyPlay && bodyOnAnimNow && (!torsOnAnimNow || torsCurrent!=bodyCurrent))
 	{
 		torsMatchBodyFrame = true;
 		animCurrent		=  bodyCurrent;
@@ -4986,25 +4993,16 @@ void PM_SetAnimFinal(int *torsoAnim,int *legsAnim,
 	if (torsPlay)
 	{
 		*torsoAnim = anim;
-		float oldAnimCurrent = animCurrent;
-		if (animCurrent!=bodyCurrent && torsOnAnimNow && !animRestart && !torsMatchBodyFrame)
+		if (torsBone != -1)
 		{
-			animCurrent = torsCurrent;
-		}
+			float oldAnimCurrent = animCurrent;
+			if (animCurrent!=bodyCurrent && torsOnAnimNow && !animRestart && !torsMatchBodyFrame)
+			{
+				animCurrent = torsCurrent;
+			}
 
-		gi.G2API_SetAnimIndex(&gent->ghoul2[gent->playerModel], curAnim.glaIndex);
-		gi.G2API_SetBoneAnimIndex(&gent->ghoul2[gent->playerModel], torsBone,
-			animStart,
-			animEnd,
-			(torsOnAnimNow && !animRestart)?(animFlags&~BONE_ANIM_BLEND):(animFlags),
-			animSpeed,
-			actualTime,
-			animCurrent,
-			blendTime);
-
-		if (gent->motionBone!=-1)
-		{
-			gi.G2API_SetBoneAnimIndex(&gent->ghoul2[gent->playerModel], gent->motionBone,
+			gi.G2API_SetAnimIndex(&gent->ghoul2[gent->playerModel], curAnim.glaIndex);
+			gi.G2API_SetBoneAnimIndex(&gent->ghoul2[gent->playerModel], torsBone,
 				animStart,
 				animEnd,
 				(torsOnAnimNow && !animRestart)?(animFlags&~BONE_ANIM_BLEND):(animFlags),
@@ -5012,9 +5010,21 @@ void PM_SetAnimFinal(int *torsoAnim,int *legsAnim,
 				actualTime,
 				animCurrent,
 				blendTime);
-		}
 
-		animCurrent = oldAnimCurrent;
+			if (gent->motionBone!=-1)
+			{
+				gi.G2API_SetBoneAnimIndex(&gent->ghoul2[gent->playerModel], gent->motionBone,
+					animStart,
+					animEnd,
+					(torsOnAnimNow && !animRestart)?(animFlags&~BONE_ANIM_BLEND):(animFlags),
+					animSpeed,
+					actualTime,
+					animCurrent,
+					blendTime);
+			}
+
+			animCurrent = oldAnimCurrent;
+		}
 
 		// If This Animation Is To Be Locked And Held, Calculate The Duration And Set The Timer
 		//--------------------------------------------------------------------------------------
@@ -5161,7 +5171,8 @@ bool TorsoAgainstWindTest( gentity_t* ent )
 				AngleVectors(pm->gent->currentAngles, fwd, 0, 0);
 				if (DotProduct(fwd, windDir)>0.65f)
 				{
-					if (ent->client && ent->client->ps.torsoAnim!=BOTH_WIND)
+					// TODO(MIG-*/AMG-03): remove guard once JO _humanoid gains BOTH_WIND.
+					if (ent->client && ent->client->ps.torsoAnim!=BOTH_WIND && PM_HasAnimation(ent, BOTH_WIND))
 					{
 						NPC_SetAnim(ent, SETANIM_TORSO, BOTH_WIND, SETANIM_FLAG_NORMAL, 400);
 					}
@@ -5479,7 +5490,7 @@ void PM_TorsoAnimLightsaber()
 				{
 					if ( !G_InCinematicSaberAnim( pm->gent ) )
 					{
-						pm->gent->client->ps.SaberDeactivateTrail( 0 );
+						Game_SaberDeactivateTrail( pm->gent );
 					}
 				}
 				// Idle for idle/ready Lightsaber
@@ -5643,7 +5654,7 @@ void PM_TorsoAnimation( void )
 		else if ( PM_HasAnimation( pm->gent, BOTH_GESTURE1 ) )
 		{
 			PM_SetAnim(pm,SETANIM_BOTH,BOTH_GESTURE1,SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD);//SETANIM_FLAG_NORMAL
-			pm->gent->client->ps.SaberActivateTrail( 100 );
+			Game_SaberActivateTrail( pm->gent, 100 );
 			//FIXME: will this reset?
 			//FIXME: force-control (yellow glow) effect on hand and saber?
 		}
@@ -6399,7 +6410,18 @@ void PM_TorsoAnimation( void )
 					break;
 
 				case WP_REPEATER:
-					if ( weaponBusy )
+					if ( pm->gent && pm->gent->client && pm->gent->client->NPC_class == CLASS_GALAKMECH )
+					{
+						if ( pm->gent->alt_fire )
+						{
+							PM_SetAnim(pm,SETANIM_TORSO,TORSO_WEAPONIDLE3,SETANIM_FLAG_NORMAL);
+						}
+						else
+						{
+							PM_SetAnim(pm,SETANIM_TORSO,TORSO_WEAPONIDLE1,SETANIM_FLAG_NORMAL);
+						}
+					}
+					else if ( weaponBusy )
 					{
 						PM_SetAnim(pm,SETANIM_TORSO,TORSO_WEAPONREADY3,SETANIM_FLAG_NORMAL);
 					}
@@ -6491,6 +6513,8 @@ int PM_GetTurnAnim( gentity_t *gent, int anim )
 	case BOTH_ATTACK2:			//# Attack with generic 2-handed weapon
 	case BOTH_ATTACK3:			//# Attack with heavy 2-handed weapon
 	case BOTH_ATTACK4:			//# Attack with ???
+	case BOTH_ATTACK5:			//# Galak Mech attack
+	case BOTH_ALERT1:			//# Galak Mech alert
 	case BOTH_MELEE1:			//# First melee attack
 	case BOTH_MELEE2:			//# Second melee attack
 	case BOTH_GUARD_LOOKAROUND1:	//# Cradling weapon and looking around

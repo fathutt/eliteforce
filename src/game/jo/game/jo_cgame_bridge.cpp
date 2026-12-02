@@ -15,12 +15,17 @@ This file is part of DF3 (GPLv2-only).
 
 #include "cgame/cg_local.h"
 #include "game/g_local.h"
+#include "game/bg_local.h"
 #include "game/b_local.h"
 #include "game/anims.h"
 #include "game/wp_saber.h"
 
 extern stringID_table_t animTableOutcast[];
 extern void WP_SaberDamageTrace( gentity_t *ent );
+extern void WP_ForcePowerDrain( gentity_t *self, forcePowers_t forcePower, int overrideAmt );
+extern cvar_t *g_saberNewControlScheme;
+extern pmove_t *pm;
+extern pml_t pml;
 
 // Defined in ja/game/bg_pmove.cpp (ARC-03f).
 qboolean PM_InReboundHold( int anim )
@@ -43,20 +48,7 @@ void WP_SabersDamageTrace( gentity_t *ent, qboolean noEffects )
 	WP_SaberDamageTrace( ent );
 }
 
-// Defined in ja/game/bg_pmove.cpp / bg_panimate.cpp (ARC-03d/f).
-qboolean PM_SuperBreakWinAnim( int anim )
-{
-	(void)anim;
-	return qfalse;
-}
-
-qboolean PM_KickingAnim( int anim )
-{
-	(void)anim;
-	return qfalse;
-}
-
-// Defined in ja/game/g_combat.cpp (ARC-03d).
+// Defined in ja/game/g_combat.cpp (ARC-03d Wave 2).
 qboolean G_GetRootSurfNameWithVariant( gentity_t *ent, const char *rootSurfName, char *returnSurfName, int returnSize )
 {
 	(void)ent;
@@ -119,10 +111,277 @@ saberMoveName_t G_PickAutoMultiKick( gentity_t *self, qboolean allowSingles, qbo
 }
 
 qboolean PM_DodgeHoldAnim( int anim ) { (void)anim; return qfalse; }
-qboolean PM_InAirKickingAnim( int anim ) { (void)anim; return qfalse; }
-qboolean PM_SaberInKata( saberMoveName_t saberMove ) { (void)saberMove; return qfalse; }
-qboolean PM_StabDownAnim( int anim ) { (void)anim; return qfalse; }
-qboolean PM_SuperBreakLoseAnim( int anim ) { (void)anim; return qfalse; }
+
+// Temporary ARC-03f bridge for bg_pangles.cpp / bg_panimate.cpp until
+// jo/game/{bg_pmove,wp_saber}.cpp unify.
+qboolean PM_InReboundJump( int anim )
+{
+	switch ( anim )
+	{
+	case BOTH_FORCEWALLREBOUND_FORWARD:
+	case BOTH_FORCEWALLREBOUND_LEFT:
+	case BOTH_FORCEWALLREBOUND_BACK:
+	case BOTH_FORCEWALLREBOUND_RIGHT:
+		return qtrue;
+	default:
+		return qfalse;
+	}
+}
+
+qboolean PM_InGetUpNoRoll( playerState_t *ps )
+{
+	if ( !ps )
+	{
+		return qfalse;
+	}
+	switch ( ps->legsAnim )
+	{
+	case BOTH_GETUP1:
+	case BOTH_GETUP2:
+	case BOTH_GETUP3:
+	case BOTH_GETUP4:
+	case BOTH_GETUP5:
+	case BOTH_GETUP_CROUCH_F1:
+	case BOTH_GETUP_CROUCH_B1:
+	case BOTH_FORCE_GETUP_F1:
+	case BOTH_FORCE_GETUP_F2:
+	case BOTH_FORCE_GETUP_B1:
+	case BOTH_FORCE_GETUP_B2:
+	case BOTH_FORCE_GETUP_B3:
+	case BOTH_FORCE_GETUP_B4:
+	case BOTH_FORCE_GETUP_B5:
+	case BOTH_FORCE_GETUP_B6:
+		return ps->legsAnimTimer ? qtrue : qfalse;
+	default:
+		return qfalse;
+	}
+}
+
+qboolean PM_InKnockDownNoGetup( playerState_t *ps )
+{
+	if ( !ps )
+	{
+		return qfalse;
+	}
+	switch ( ps->legsAnim )
+	{
+	case BOTH_KNOCKDOWN1:
+	case BOTH_KNOCKDOWN2:
+	case BOTH_KNOCKDOWN3:
+	case BOTH_KNOCKDOWN4:
+	case BOTH_KNOCKDOWN5:
+	case BOTH_RELEASED:
+		return qtrue;
+	case BOTH_LK_DL_ST_T_SB_1_L:
+		return ( ps->legsAnimTimer < 550 ) ? qtrue : qfalse;
+	case BOTH_PLAYER_PA_3_FLY:
+		return ( ps->legsAnimTimer < 300 ) ? qtrue : qfalse;
+	default:
+		return qfalse;
+	}
+}
+
+qboolean PM_SaberStanceAnim( int anim )
+{
+	switch ( anim )
+	{
+	case BOTH_STAND1:
+	case BOTH_STAND2:
+	case BOTH_SABERFAST_STANCE:
+	case BOTH_SABERSLOW_STANCE:
+	case BOTH_SABERSTAFF_STANCE:
+	case BOTH_SABERDUAL_STANCE:
+		return qtrue;
+	default:
+		return qfalse;
+	}
+}
+
+qboolean PM_SaberDrawPutawayAnim( int anim )
+{
+	switch ( anim )
+	{
+	case BOTH_STAND1TO2:
+	case BOTH_STAND2TO1:
+	case BOTH_S1_S7:
+	case BOTH_S7_S1:
+	case BOTH_S1_S6:
+	case BOTH_S6_S1:
+		return qtrue;
+	default:
+		return qfalse;
+	}
+}
+
+void PM_SetJumped( float height, qboolean force )
+{
+	pm->ps->velocity[2] = height;
+	pml.groundPlane = qfalse;
+	pml.walking = qfalse;
+	pm->ps->groundEntityNum = ENTITYNUM_NONE;
+	pm->ps->pm_flags |= PMF_JUMP_HELD;
+	pm->ps->pm_flags |= PMF_JUMPING;
+	pm->cmd.upmove = 0;
+
+	if ( force )
+	{
+		pm->ps->jumpZStart = pm->ps->origin[2];
+		pm->ps->pm_flags |= PMF_SLOW_MO_FALL;
+		pm->ps->forcePowersActive |= (1<<FP_LEVITATION);
+		G_SoundOnEnt( pm->gent, CHAN_BODY, "sound/weapons/force/jump.wav" );
+	}
+	else
+	{
+		PM_AddEvent( EV_JUMP );
+	}
+}
+
+qboolean G_InCinematicSaberAnim( gentity_t *self )
+{
+	(void)self;
+	return qfalse;
+}
+
+qboolean WP_ForceThrowable( gentity_t *ent, gentity_t *forwardEnt, gentity_t *self, qboolean pull, float cone, float radius, vec3_t forward )
+{
+	(void)ent;
+	(void)forwardEnt;
+	(void)self;
+	(void)pull;
+	(void)cone;
+	(void)radius;
+	(void)forward;
+	return qfalse;
+}
+
+qboolean G_TryingKataAttack( gentity_t *self, usercmd_t *cmd )
+{
+	(void)self;
+	if ( g_saberNewControlScheme && g_saberNewControlScheme->integer )
+	{
+		return (cmd->buttons & BUTTON_FORCE_FOCUS) ? qtrue : qfalse;
+	}
+	return ((cmd->buttons & BUTTON_ALT_ATTACK) && (cmd->buttons & BUTTON_ATTACK)) ? qtrue : qfalse;
+}
+
+qboolean G_TryingPullAttack( gentity_t *self, usercmd_t *cmd, qboolean amPulling )
+{
+	const qboolean newScheme = (g_saberNewControlScheme && g_saberNewControlScheme->integer) ? qtrue : qfalse;
+	if ( newScheme ? !(cmd->buttons & BUTTON_FORCE_FOCUS) : !(cmd->buttons & BUTTON_ATTACK) )
+	{
+		return qfalse;
+	}
+	if ( self && self->client && self->client->ps.forcePowerLevel[FP_PULL] >= FORCE_LEVEL_3 )
+	{
+		if ( amPulling
+			|| (self->client->ps.forcePowersActive & (1<<FP_PULL))
+			|| self->client->ps.forcePowerDebounce[FP_PULL] > level.time )
+		{
+			return qtrue;
+		}
+	}
+	return qfalse;
+}
+
+qboolean G_TryingCartwheel( gentity_t *self, usercmd_t *cmd )
+{
+	if ( g_saberNewControlScheme && g_saberNewControlScheme->integer )
+	{
+		return (cmd->buttons & BUTTON_FORCE_FOCUS) ? qtrue : qfalse;
+	}
+	if ( (cmd->buttons & BUTTON_ATTACK) && cmd->rightmove && self && self->client )
+	{
+		if ( cmd->upmove > 0 && self->client->ps.groundEntityNum != ENTITYNUM_NONE )
+		{
+			return qtrue;
+		}
+		if ( self->client->ps.groundEntityNum == ENTITYNUM_NONE
+			&& level.time - self->client->ps.lastOnGround <= 50
+			&& (self->client->ps.pm_flags & PMF_JUMPING) )
+		{
+			return qtrue;
+		}
+	}
+	return qfalse;
+}
+
+qboolean G_TryingSpecial( gentity_t *self, usercmd_t *cmd )
+{
+	(void)self;
+	if ( g_saberNewControlScheme && g_saberNewControlScheme->integer )
+	{
+		return (cmd->buttons & BUTTON_FORCE_FOCUS) ? qtrue : qfalse;
+	}
+	return qfalse;
+}
+
+qboolean G_TryingJumpForwardAttack( gentity_t *self, usercmd_t *cmd )
+{
+	if ( g_saberNewControlScheme && g_saberNewControlScheme->integer )
+	{
+		return (cmd->buttons & BUTTON_FORCE_FOCUS) ? qtrue : qfalse;
+	}
+	if ( (cmd->buttons & BUTTON_ATTACK) && cmd->forwardmove > 0 && self && self->client )
+	{
+		if ( cmd->upmove > 0 && self->client->ps.groundEntityNum != ENTITYNUM_NONE )
+		{
+			return qtrue;
+		}
+		if ( self->client->ps.groundEntityNum == ENTITYNUM_NONE
+			&& level.time - self->client->ps.lastOnGround <= 50
+			&& (self->client->ps.pm_flags & PMF_JUMPING) )
+		{
+			return qtrue;
+		}
+	}
+	return qfalse;
+}
+
+qboolean G_TryingLungeAttack( gentity_t *self, usercmd_t *cmd )
+{
+	if ( g_saberNewControlScheme && g_saberNewControlScheme->integer )
+	{
+		return (cmd->buttons & BUTTON_FORCE_FOCUS) ? qtrue : qfalse;
+	}
+	if ( (cmd->buttons & BUTTON_ATTACK) )
+	{
+		if ( cmd->upmove < 0 )
+		{
+			return qtrue;
+		}
+		if ( self && self->client && (self->client->ps.pm_flags & PMF_DUCKED) )
+		{
+			return qtrue;
+		}
+	}
+	return qfalse;
+}
+
+qboolean G_EnoughPowerForSpecialMove( int forcePower, int cost, qboolean kataMove )
+{
+	if ( (g_saberNewControlScheme && g_saberNewControlScheme->integer) || kataMove )
+	{
+		if ( forcePower >= cost )
+		{
+			return qtrue;
+		}
+		cg.forceHUDTotalFlashTime = level.time + 1000;
+		return qfalse;
+	}
+	return qtrue;
+}
+
+void G_DrainPowerForSpecialMove( gentity_t *self, forcePowers_t fp, int cost, qboolean kataMove )
+{
+	if ( !self || !self->client || self->s.number >= MAX_CLIENTS )
+	{
+		return;
+	}
+	if ( (g_saberNewControlScheme && g_saberNewControlScheme->integer) || kataMove )
+	{
+		WP_ForcePowerDrain( self, fp, cost );
+	}
+}
 
 qboolean PM_InRollIgnoreTimer( playerState_t *ps )
 {

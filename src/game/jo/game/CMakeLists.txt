@@ -47,8 +47,6 @@ set(JOGameGameFiles
 	"${JODir}/game/AI_GalakMech.cpp"
 	"${JODir}/game/Q3_Interface.cpp"
 	"${JODir}/game/Q3_Registers.cpp"
-	"${JODir}/game/bg_pangles.cpp"
-	"${JODir}/game/bg_panimate.cpp"
 	"${JODir}/game/bg_pmove.cpp"
 	"${JODir}/game/g_ICARUS.cpp"
 	"${JODir}/game/g_active.cpp"

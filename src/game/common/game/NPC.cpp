@@ -36,6 +36,7 @@ extern vec3_t playerMins;
 extern vec3_t playerMaxs;
 extern void PM_SetTorsoAnimTimer( gentity_t *ent, int *torsoAnimTimer, int time );
 extern void PM_SetLegsAnimTimer( gentity_t *ent, int *legsAnimTimer, int time );
+extern qboolean PM_LockedAnim( int anim );
 extern void NPC_BSNoClip ( void );
 extern void G_AddVoiceEvent( gentity_t *self, int event, int speakDebounceTime );
 extern void NPC_ApplyRoff (void);
@@ -2475,15 +2476,15 @@ void NPC_SetAnim(gentity_t	*ent,int setAnimParts,int anim,int setAnimFlags, int 
 	if ( ent->health > 0 )
 	{//don't lock anims if the guy is dead
 		if ( ent->client->ps.torsoAnimTimer
-			&& Game_IsLockedAnim( ent->client->ps.torsoAnim )
-			&& !Game_IsLockedAnim( anim ) )
+			&& PM_LockedAnim( ent->client->ps.torsoAnim )
+			&& !PM_LockedAnim( anim ) )
 		{//nothing can override these special anims
 			setAnimParts &= ~SETANIM_TORSO;
 		}
 
 		if ( ent->client->ps.legsAnimTimer
-			&& Game_IsLockedAnim( ent->client->ps.legsAnim )
-			&& !Game_IsLockedAnim( anim ) )
+			&& PM_LockedAnim( ent->client->ps.legsAnim )
+			&& !PM_LockedAnim( anim ) )
 		{//nothing can override these special anims
 			setAnimParts &= ~SETANIM_LEGS;
 		}

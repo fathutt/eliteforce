@@ -50,7 +50,7 @@ extern qboolean WP_SaberLose( gentity_t *self, vec3_t throwDir );
 extern void G_SoundOnEnt( gentity_t *ent, soundChannel_t channel, const char *soundPath );
 extern int Jedi_ReCalcParryTime( gentity_t *self, evasionType_t evasionType );
 extern qboolean PM_HasAnimation( gentity_t *ent, int animation );
-extern int PM_SaberAnimTransitionAnim( int curmove, int newmove );
+extern saberMoveName_t PM_SaberAnimTransitionMove( saberMoveName_t curmove, saberMoveName_t newmove );
 extern saberMoveName_t PM_AttackMoveForQuad( int quad );
 extern qboolean PM_SaberInTransition( int move );
 extern qboolean PM_SaberInTransitionAny( int move );
@@ -58,10 +58,10 @@ extern qboolean PM_SaberInBounce( int move );
 extern qboolean PM_SaberInSpecialAttack( int anim );
 extern qboolean PM_SaberInAttack( int move );
 extern qboolean PM_InAnimForSaberMove( int anim, int saberMove );
-extern int PM_SaberBounceForAttack( int move );
-extern int PM_SaberAttackForMovement( int forwardmove, int rightmove, int move );
-extern int PM_BrokenParryForParry( int move );
-extern int PM_KnockawayForParry( int move );
+extern saberMoveName_t PM_SaberBounceForAttack( int move );
+extern saberMoveName_t PM_SaberAttackForMovement( int forwardmove, int rightmove, int move );
+extern saberMoveName_t PM_BrokenParryForParry( int move );
+extern saberMoveName_t PM_KnockawayForParry( int move );
 extern qboolean PM_SaberInParry( int move );
 extern qboolean PM_SaberInKnockaway( int move );
 extern qboolean PM_SaberInBrokenParry( int move );
@@ -72,8 +72,8 @@ extern qboolean PM_SaberKataDone( int curmove, int newmove );
 extern qboolean PM_SaberInSpecial( int move );
 extern qboolean PM_InDeathAnim ( void );
 extern qboolean PM_StandingAnim( int anim );
-extern int PM_SaberFlipOverAttackMove( void );
-extern int PM_SaberJumpAttackMove( void );
+extern saberMoveName_t PM_SaberFlipOverAttackMove( void );
+extern saberMoveName_t PM_SaberJumpForwardAttackMove( void );
 
 qboolean PM_InKnockDown( playerState_t *ps );
 qboolean PM_InKnockDownOnGround( playerState_t *ps );
@@ -1371,7 +1371,7 @@ static qboolean PM_CheckJump( void )
 						if ( (!pm->ps->clientNum||PM_ControlledByPlayer()) ||
 							(pm->gent && pm->gent->NPC && (pm->gent->NPC->rank==RANK_CREWMAN||pm->gent->NPC->rank>=RANK_LT) ) )
 						{//only player or acrobat or boss and higher can do this
-							PM_SetSaberMove( (saberMoveName_t)PM_SaberJumpAttackMove() );
+							PM_SetSaberMove( PM_SaberJumpForwardAttackMove() );
 						}
 					}
 				}
@@ -5998,13 +5998,13 @@ void PM_Use( void )
 	pm->ps->useTime = USE_DELAY;
 }
 
-extern int PM_AttackForEnemyPos( qboolean allowFB );
-int PM_NPCSaberAttackFromQuad( int quad )
+extern saberMoveName_t PM_AttackForEnemyPos( qboolean allowFB, qboolean allowStabDown = qfalse );
+saberMoveName_t PM_NPCSaberAttackFromQuad( int quad )
 {
 	//FIXME: this should be an AI decision
 	// It should be based on the enemy's current LS_ move, saberAnimLevel,
 	// the jedi's difficulty level, rank and FP_OFFENSE skill...
-	int autoMove = LS_NONE;
+	saberMoveName_t autoMove = LS_NONE;
 	if ( pm->gent && ((pm->gent->NPC && pm->gent->NPC->rank != RANK_ENSIGN && pm->gent->NPC->rank != RANK_CIVILIAN ) || (pm->gent->client && pm->gent->client->NPC_class == CLASS_TAVION)) )
 	{
 		autoMove = PM_AttackForEnemyPos( qtrue );
@@ -6015,7 +6015,7 @@ int PM_NPCSaberAttackFromQuad( int quad )
 	}
 	else
 	{//pick another one
-		int newmove = LS_NONE;
+		saberMoveName_t newmove = LS_NONE;
 		switch( quad )
 		{
 		case Q_T://blocked top
@@ -7497,7 +7497,7 @@ void PM_WeaponLightsaber(void)
 				if ( newmove != LS_NONE )
 				{
 					//Now get the proper transition move
-					newmove = PM_SaberAnimTransitionAnim( curmove, newmove );
+					newmove = PM_SaberAnimTransitionMove( (saberMoveName_t)curmove, (saberMoveName_t)newmove );
 					if ( PM_HasAnimation( pm->gent, saberMoveData[newmove].animToUse ) )
 					{
 						anim = saberMoveData[newmove].animToUse;

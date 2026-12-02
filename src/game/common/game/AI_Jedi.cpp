@@ -77,6 +77,7 @@ extern qboolean PM_InAirKickingAnim( int anim );
 extern qboolean PM_KickingAnim( int anim );
 extern qboolean PM_StabDownAnim( int anim );
 extern qboolean PM_SuperBreakLoseAnim( int anim );
+extern qboolean PM_LockedAnim( int anim );
 extern qboolean PM_SaberInKata( saberMoveName_t saberMove );
 extern qboolean PM_InRollIgnoreTimer( playerState_t *ps );
 extern qboolean PM_PainAnim( int anim );
@@ -2977,7 +2978,7 @@ evasionType_t Jedi_SaberBlockGo( gentity_t *self, usercmd_t *cmd, vec3_t pHitloc
 		return EVASION_NONE;
 	}
 
-	if ( Game_IsLockedAnim( self->client->ps.torsoAnim )
+	if ( PM_LockedAnim( self->client->ps.torsoAnim )
 		&& self->client->ps.torsoAnimTimer )
 	{//Never interrupt these...
 		return EVASION_NONE;
