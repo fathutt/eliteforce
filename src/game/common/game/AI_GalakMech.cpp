@@ -19,14 +19,15 @@ You should have received a copy of the GNU General Public License
 along with this program; if not, see <http://www.gnu.org/licenses/>.
 ===========================================================================
 */
-#include "g_headers.h"
-
 #include "game/b_local.h"
-#include "g_nav.h"
+#include "game/g_nav.h"
+#include "game/g_functions.h"
 #include "game/anims.h"
 #include "game/wp_saber.h"
+#include "cgame/cg_local.h"
 
-extern qboolean G_StandardHumanoid( const char *modelName );
+extern qboolean G_StandardHumanoid( gentity_t *self );
+extern void NAV_GetLastMove( navInfo_t &info );
 extern void G_AddVoiceEvent( gentity_t *self, int event, int speakDebounceTime );
 extern qboolean Q3_TaskIDPending( gentity_t *ent, taskID_t taskType );
 extern void NPC_AimAdjust( int change );
@@ -820,7 +821,7 @@ void NPC_BSGM_Attack( void )
 		if ( !NPC->client->ps.powerups[PW_GALAK_SHIELD]
 			&& enemyDist < MELEE_DIST_SQUARED
 			&& InFront( NPC->enemy->currentOrigin, NPC->currentOrigin, NPC->client->ps.viewangles, 0.3f )
-			&& G_StandardHumanoid( NPC->enemy->NPC_type ) )//within 80 and in front
+			&& G_StandardHumanoid( NPC->enemy ) )//within 80 and in front
 		{//our shield is down, and enemy within 80, if very close, use melee attack to slap away
 			if ( TIMER_Done( NPC, "attackDelay" ) )
 			{

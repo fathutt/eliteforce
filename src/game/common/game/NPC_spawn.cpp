@@ -265,7 +265,7 @@ void NPC_SetMiscDefaultData( gentity_t *ent )
 		ent->contents = 0;//can't be hit?
 		ent->takedamage = qfalse;//can't be killed
 		ent->flags |= FL_NO_KNOCKBACK;
-		Game_SandCreatureClearTimers( ent );
+		SandCreature_ClearTimers( ent );
 	}
 	else if ( ent->client->NPC_class == CLASS_BOBAFETT )
 	{//set some stuff, precache
@@ -285,7 +285,7 @@ void NPC_SetMiscDefaultData( gentity_t *ent )
 		{//start in the air, use spotlight
 			//ent->NPC->scriptFlags |= SCF_NO_GROUPS;
 			ent->NPC->scriptFlags &= ~SCF_FLY_WITH_JET;
-			Game_RTFlyStart( ent );
+			RT_FlyStart( ent );
 			NPC_SetMoveGoal( ent, ent->currentOrigin, 16, qfalse, -1, NULL );
 			VectorCopy( ent->currentOrigin, ent->pos1 );
 		}
@@ -392,7 +392,7 @@ void NPC_SetMiscDefaultData( gentity_t *ent )
 	}
 	if ( ent->client->NPC_class == CLASS_HOWLER )
 	{
-		Game_HowlerClearTimers( ent );
+		Howler_ClearTimers( ent );
 		ent->NPC->scriptFlags |= SCF_NO_FALLTODEATH;
 		ent->flags |= FL_NO_IMPACT_DMG;
 		ent->NPC->scriptFlags |= SCF_NAV_CAN_JUMP;	// These jokers can jump
@@ -655,7 +655,7 @@ void NPC_SetMiscDefaultData( gentity_t *ent )
 
 	if (ent->client->NPC_class==CLASS_VEHICLE)
 	{
-		Game_VehicleRegister( ent );
+		Vehicle_Register( ent );
 	}
 
 	if ( ent->client->ps.stats[STAT_WEAPONS]&(1<<WP_SCEPTER) )
@@ -2297,7 +2297,16 @@ SHY - Spawner is shy
 */
 void SP_NPC_Galak( gentity_t *self)
 {
-	Game_NpcSpawnGalak( self );
+	if ( self->spawnflags & 1 )
+	{
+		self->NPC_type = "Galak_Mech";
+		NPC_GalakMech_Precache();
+	}
+	else
+	{
+		self->NPC_type = "Galak";
+	}
+	SP_NPC_spawner( self );
 }
 
 /*QUAKED NPC_Desann(1 0 0) (-16 -16 -24) (16 16 40) x x x x CEILING CINEMATIC NOTSOLID STARTINSOLID SHY

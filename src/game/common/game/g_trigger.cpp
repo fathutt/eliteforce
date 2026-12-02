@@ -340,7 +340,7 @@ void Touch_Multi( gentity_t *self, gentity_t *other, trace_t *trace )
 
 	if ( self->spawnflags & 32)
 	{
-		if (Game_PilotActiveCount()>=self->lastInAirTime)
+		if (Pilot_ActivePilotCount()>=self->lastInAirTime)
 		{
 			return;
 		}
@@ -1222,7 +1222,7 @@ void hurt_touch( gentity_t *self, gentity_t *other, trace_t *trace )
 				(other->client->NPC_class == CLASS_BOBAFETT	|| other->client->NPC_class == CLASS_ROCKETTROOPER ))
 			{//boba never falls to his death!
 				//FIXME:  fall through if jetpack broken?
-				Game_JetFlyStart(other);
+				JET_FlyStart(other);
 			}
 			else
 			{

@@ -37,7 +37,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // Includes
 ////////////////////////////////////////////////////////////////////////////////////////
 #include "game/b_local.h"
-#include "g_navigator.h"
+#include "game/g_game_hooks.h"
 #if !defined(RAVL_VEC_INC)
 	#include "core/ravl/CVec.h"
 #endif
@@ -706,7 +706,9 @@ private:
 // PHASE II - COMPUTE THE NEW FORMATION HEAD, FORWARD, AND RIGHT VECTORS
 //=======================================================================
 		mFormHead	= leader->currentOrigin;
-		mFormFwd	= (NAV::HasPath(leader))?(NAV::NextPosition(leader)):(mTargetLastKnownPosition);
+		vec3_t nextFormPos;
+		Game_NavNextPosition( leader, mTargetLastKnownPosition.v, nextFormPos );
+		mFormFwd	= nextFormPos;
 		mFormFwd	-= mFormHead;
 		mFormFwd[2] = 0;
 		mFormFwd	*= -1.0f;				// Form Forward Goes Behind The Leader
@@ -1341,7 +1343,7 @@ void		Trooper_Think(gentity_t* actor)
 		G_SetEnemy(actor, target);
 
 		CTroop&		troop		= mTroops[actor->NPC->troop];
-		bool		AtPos		= STEER::Reached(actor, actor->pos1, 10.0f);
+		bool		AtPos		= (Game_NavReachedPoint( actor, actor->pos1, 10.0f ) != qfalse);
 		int			traceTgt	= ENTITYNUM_NONE;
 		bool		traced		= false;
 		bool		inSmackAway	= false;
@@ -1377,53 +1379,20 @@ void		Trooper_Think(gentity_t* actor)
 
 		// If There, Stop Moving
 		//-----------------------
-		STEER::Activate(actor);
 		{
 	 		gentity_t*	fleeFrom = troop.TooCloseToTroopMember(actor);
-
-			// If Too Close To The Leader, Get Out Of His Way
-			//------------------------------------------------
-			if (fleeFrom)
+			if ( fleeFrom )
 			{
-				STEER::Flee(actor, fleeFrom->currentOrigin, 1.0f);
 				AtPos = false;
 			}
-
-
-			// If In Position, Stop Moving
-			//-----------------------------
-			if (AtPos)
+			if ( !AtPos )
 			{
- 				NAV::ClearPath(actor);
-				STEER::Stop(actor);
+				Trooper_StandUp( actor, true );
 			}
-
-			// Otherwise, Try To Get To Position
-			//-----------------------------------
-			else
-			{
-				Trooper_StandUp(actor, true);
-
-				// If Close Enough, Persue Our Target Directly
-				//---------------------------------------------
-				bool moveSuccess = STEER::GoTo(NPC,  actor->pos1, 10.0f, false);
-
-				// Otherwise
-				//-----------
-				if (!moveSuccess)
-				{
-					moveSuccess = NAV::GoTo(NPC, actor->pos1);
-				}
-
-				// If No Way To Get To Position, Stay Here
-				//-----------------------------------------
-				if (!moveSuccess || (level.time - actor->lastMoveTime)>4000)
-				{
-					AtPos = true;
-				}
-			}
+			qboolean atPosFlag = AtPos ? qtrue : qfalse;
+			Game_NavTrooperSteer( actor, NPC, fleeFrom, &atPosFlag, &ucmd );
+			AtPos = ( atPosFlag != qfalse );
 		}
-		STEER::DeActivate(actor, &ucmd);
 
 
 

@@ -807,6 +807,58 @@ spawn_t	spawns[] = {
 	{"point_combat", SP_point_combat},
 
 	{"emplaced_gun", SP_emplaced_gun},
+	{"emplaced_eweb", SP_emplaced_eweb},
+
+	{"rail_mover", SP_rail_mover},
+	{"rail_track", SP_rail_track},
+	{"rail_lane", SP_rail_lane},
+	{"trigger_space", SP_trigger_space},
+	{"trigger_shipboundary", SP_trigger_shipboundary},
+	{"misc_model_static", SP_misc_model_static},
+	{"misc_weapon_shooter", SP_misc_weapon_shooter},
+	{"misc_weather_zone", SP_misc_weather_zone},
+	{"misc_bsp", SP_misc_bsp},
+	{"terrain", SP_terrain},
+	{"misc_model_bomb_planted", SP_misc_model_bomb_planted},
+	{"misc_model_beacon", SP_misc_model_beacon},
+	{"NPC_Player", SP_NPC_Player},
+	{"NPC_Rosh_Penin", SP_NPC_Rosh_Penin},
+	{"NPC_Tavion_New", SP_NPC_Tavion_New},
+	{"NPC_Alora", SP_NPC_Alora},
+	{"NPC_Rax", SP_NPC_Rax},
+	{"NPC_BobaFett", SP_NPC_BobaFett},
+	{"NPC_Ragnos", SP_NPC_Ragnos},
+	{"NPC_Lannik_Racto", SP_NPC_Lannik_Racto},
+	{"NPC_Kothos", SP_NPC_Kothos},
+	{"NPC_Chewbacca", SP_NPC_Chewbacca},
+	{"NPC_Merchant", SP_NPC_Merchant},
+	{"NPC_Human_Merc", SP_NPC_Human_Merc},
+	{"NPC_Snowtrooper", SP_NPC_Snowtrooper},
+	{"NPC_RocketTrooper", SP_NPC_RocketTrooper},
+	{"NPC_HazardTrooper", SP_NPC_HazardTrooper},
+	{"NPC_Jawa", SP_NPC_Jawa},
+	{"NPC_Tusken", SP_NPC_Tusken},
+	{"NPC_Noghri", SP_NPC_Noghri},
+	{"NPC_Reborn_New", SP_NPC_Reborn_New},
+	{"NPC_Cultist", SP_NPC_Cultist},
+	{"NPC_Cultist_Saber", SP_NPC_Cultist_Saber},
+	{"NPC_Cultist_Saber_Powers", SP_NPC_Cultist_Saber_Powers},
+	{"NPC_Cultist_Destroyer", SP_NPC_Cultist_Destroyer},
+	{"NPC_Cultist_Commando", SP_NPC_Cultist_Commando},
+	{"NPC_Saboteur", SP_NPC_Saboteur},
+	{"NPC_Monster_Rancor", SP_NPC_Monster_Rancor},
+	{"NPC_Monster_Mutant_Rancor", SP_NPC_Monster_Mutant_Rancor},
+	{"NPC_Monster_Wampa", SP_NPC_Monster_Wampa},
+	{"NPC_Monster_Sand_Creature", SP_NPC_Monster_Sand_Creature},
+	{"NPC_Droid_Assassin", SP_NPC_Droid_Assassin},
+	{"NPC_Droid_Saber", SP_NPC_Droid_Saber},
+	{"NPC_Colombian_Soldier", SP_NPC_Reborn},
+	{"NPC_Colombian_Rebel", SP_NPC_Reborn},
+	{"NPC_Colombian_EmplacedGunner", SP_NPC_ShadowTrooper},
+	{"NPC_Manuel_Vergara_RMG", SP_NPC_Desann},
+	{"fx_wind", SP_CreateWind},
+	{"fx_puff", SP_CreatePuffSystem},
+	{"fx_wind_zone", SP_CreateWindZone},
 
 	DF3_GAME_SPAWNS
 	{NULL, NULL}
@@ -1653,7 +1705,7 @@ void G_SpawnEntitiesFromString( const char *entityString ) {
 
 	spawning = qfalse;			// any future calls to G_Spawn*() will be errors
 
-	if ( Game_DelayedShutdownEnabled() && delayedShutDown )
+	if ( g_delayedShutdown->integer && delayedShutDown )
 	{
 		assert(0);
 		G_Error( "Errors loading map, check the console for them." );

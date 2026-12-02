@@ -87,7 +87,10 @@ void CorpsePhysics( gentity_t *self )
 	ClientThink( self->s.number, &ucmd );
 	VectorCopy( self->s.origin, self->s.origin2 );
 
-	Game_NpcCorpseDying( self );
+	if ( self->client->NPC_class == CLASS_GALAKMECH )
+	{
+		GM_Dying( self );
+	}
 
 	//FIXME: match my pitch and roll for the slope of my groundPlane
 	if ( self->client->ps.groundEntityNum != ENTITYNUM_NONE && !(self->flags&FL_DISINTEGRATED) )
@@ -1502,7 +1505,19 @@ NPC_BehaviorSet_Tusken
 */
 void NPC_BehaviorSet_Tusken( int bState )
 {
-	Game_NpcBehaviorSetTusken( bState );
+	switch ( bState )
+	{
+	case BS_STAND_GUARD:
+	case BS_PATROL:
+	case BS_STAND_AND_SHOOT:
+	case BS_HUNT_AND_KILL:
+	case BS_DEFAULT:
+		NPC_BSTusken_Default();
+		break;
+	default:
+		NPC_BehaviorSet_Default( bState );
+		break;
+	}
 }
 
 /*
@@ -1742,7 +1757,19 @@ NPC_BehaviorSet_Rancor
 */
 void NPC_BehaviorSet_Rancor( int bState )
 {
-	Game_NpcBehaviorSetRancor( bState );
+	switch ( bState )
+	{
+	case BS_STAND_GUARD:
+	case BS_PATROL:
+	case BS_STAND_AND_SHOOT:
+	case BS_HUNT_AND_KILL:
+	case BS_DEFAULT:
+		NPC_BSRancor_Default();
+		break;
+	default:
+		NPC_BehaviorSet_Default( bState );
+		break;
+	}
 }
 
 /*
@@ -1752,7 +1779,19 @@ NPC_BehaviorSet_Wampa
 */
 void NPC_BehaviorSet_Wampa( int bState )
 {
-	Game_NpcBehaviorSetWampa( bState );
+	switch ( bState )
+	{
+	case BS_STAND_GUARD:
+	case BS_PATROL:
+	case BS_STAND_AND_SHOOT:
+	case BS_HUNT_AND_KILL:
+	case BS_DEFAULT:
+		NPC_BSWampa_Default();
+		break;
+	default:
+		NPC_BehaviorSet_Default( bState );
+		break;
+	}
 }
 
 /*
@@ -1762,7 +1801,19 @@ NPC_BehaviorSet_SandCreature
 */
 void NPC_BehaviorSet_SandCreature( int bState )
 {
-	Game_NpcBehaviorSetSandCreature( bState );
+	switch ( bState )
+	{
+	case BS_STAND_GUARD:
+	case BS_PATROL:
+	case BS_STAND_AND_SHOOT:
+	case BS_HUNT_AND_KILL:
+	case BS_DEFAULT:
+		NPC_BSSandCreature_Default();
+		break;
+	default:
+		NPC_BehaviorSet_Default( bState );
+		break;
+	}
 }
 
 /*
@@ -1773,7 +1824,17 @@ NPC_BehaviorSet_Droid
 // Added 01/21/03 by AReis.
 void NPC_BehaviorSet_Animal( int bState )
 {
-	Game_NpcBehaviorSetAnimal( bState );
+	switch ( bState )
+	{
+	case BS_DEFAULT:
+	case BS_STAND_GUARD:
+	case BS_PATROL:
+		NPC_BSAnimal_Default();
+		break;
+	default:
+		NPC_BehaviorSet_Default( bState );
+		break;
+	}
 }
 
 /*
@@ -1791,11 +1852,11 @@ void NPC_RunBehavior( int team, int bState )
 	{
 		NPC_BSCinematic();
 	}
-	else if ( (NPCInfo->scriptFlags&SCF_PILOT) && Game_NpcPilotMasterUpdate() )
+	else if ( (NPCInfo->scriptFlags&SCF_PILOT) && Pilot_MasterUpdate() )
 	{
 		return;
 	}
-	else if ( Game_NpcJumpBackingUp() )
+	else if ( NPC_JumpBackingUp() )
 	{
 		return;
 	}
@@ -1815,8 +1876,87 @@ void NPC_RunBehavior( int team, int bState )
 		NPC_BehaviorSet_Howler( bState );
 		return;
 	}
-	else if ( Game_NpcRunGameClassBehavior( NPC, bState ) )
+	else if ( Jedi_CultistDestroyer( NPC ) )
 	{
+		NPC_BSJedi_Default();
+		return;
+	}
+	else if ( NPC->client->NPC_class == CLASS_SABER_DROID )
+	{
+		NPC_BSSD_Default();
+		return;
+	}
+	else if ( NPC->client->NPC_class == CLASS_BOBAFETT )
+	{
+		Boba_Update();
+		if ( NPC->NPC->surrenderTime )
+		{
+			Boba_Flee();
+		}
+		else if ( !Boba_Tactics() )
+		{
+			if ( Boba_Flying( NPC ) )
+			{
+				NPC_BehaviorSet_Seeker( bState );
+			}
+			else
+			{
+				NPC_BehaviorSet_Jedi( bState );
+			}
+		}
+		return;
+	}
+	else if ( NPC->client->NPC_class == CLASS_ROCKETTROOPER )
+	{
+		if ( RT_Flying( NPC ) || NPC->enemy != NULL )
+		{
+			NPC_BSRT_Default();
+		}
+		else
+		{
+			NPC_BehaviorSet_Stormtrooper( bState );
+		}
+		G_CheckCharmed( NPC );
+		return;
+	}
+	else if ( NPC->client->NPC_class == CLASS_RANCOR )
+	{
+		NPC_BehaviorSet_Rancor( bState );
+		return;
+	}
+	else if ( NPC->client->NPC_class == CLASS_SAND_CREATURE )
+	{
+		NPC_BehaviorSet_SandCreature( bState );
+		return;
+	}
+	else if ( NPC->client->NPC_class == CLASS_WAMPA )
+	{
+		NPC_BehaviorSet_Wampa( bState );
+		G_CheckCharmed( NPC );
+		return;
+	}
+	else if ( NPC->client->ps.weapon == WP_TUSKEN_RIFLE )
+	{
+		if ( ( NPC->NPC->scriptFlags & SCF_ALT_FIRE ) )
+		{
+			NPC_BehaviorSet_Sniper( bState );
+		}
+		else
+		{
+			NPC_BehaviorSet_Tusken( bState );
+		}
+		G_CheckCharmed( NPC );
+		return;
+	}
+	else if ( NPC->client->ps.weapon == WP_TUSKEN_STAFF )
+	{
+		NPC_BehaviorSet_Tusken( bState );
+		G_CheckCharmed( NPC );
+		return;
+	}
+	else if ( NPC->client->NPC_class == CLASS_GALAKMECH )
+	{
+		NPC_BSGM_Default();
 		return;
 	}
 	else if ( NPC->client->ps.weapon == WP_SABER )
@@ -1889,10 +2029,14 @@ void NPC_RunBehavior( int team, int bState )
 			}
 
 
-			Game_NpcUpdateAssassinShield( NPC );
-
-			if ( Game_NpcRunTrooperBehavior( NPC, bState ) )
+			if ( NPC->client->NPC_class == CLASS_ASSASSIN_DROID )
 			{
+				BubbleShield_Update();
+			}
+
+			if ( NPC_IsTrooper( NPC ) )
+			{
+				NPC_BehaviorSet_Trooper( bState );
 				return;
 			}
 

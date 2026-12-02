@@ -3840,7 +3840,7 @@ void player_die( gentity_t *self, gentity_t *inflictor, gentity_t *attacker, int
 		Game_NavClearPath( self );
 		if (self->NPC->troop)
 		{
-			Game_CombatNpcLeaveTroop( self );
+			NPC_LeaveTroop( self );
 		}
 		// STEER_TODO: Do we need to free the steer user too?
 
@@ -3923,7 +3923,7 @@ extern void RunEmplacedWeapon( gentity_t *ent, usercmd_t **ucmd );
 		{
 			if ( self->count )
 			{
-				Game_CombatRancorDropVictim( self );
+				Rancor_DropVictim( self );
 			}
 		}
 		if ( self->client->NPC_class == CLASS_WAMPA )
@@ -3936,7 +3936,7 @@ extern void RunEmplacedWeapon( gentity_t *ent, usercmd_t **ucmd );
 					//FIXME: the limb should just disappear, cuz I ate it
 					G_DoDismemberment( self, self->currentOrigin, MOD_SABER, 1000, HL_ARM_RT, qtrue );
 				}
-				Game_CombatWampaDropVictim( self );
+				Wampa_DropVictim( self );
 			}
 		}
 		if ( (self->NPC->aiFlags&NPCAI_HEAL_ROSH) )
@@ -5077,7 +5077,7 @@ void G_Knockdown( gentity_t *self, gentity_t *attacker, const vec3_t pushDir, fl
 		return;
 	}
 
-	if ( Game_CombatBobaStopKnockdown( self, attacker, pushDir ) )
+	if ( Boba_StopKnockdown( self, attacker, pushDir ) )
 	{
 		return;
 	}
@@ -6554,7 +6554,7 @@ void G_Damage( gentity_t *targ, gentity_t *inflictor, gentity_t *attacker, const
 		{
 			removeArm = qtrue;
 		}
-		if ( Game_CombatWampaCheckDropVictim( targ, qtrue ) )
+		if ( Wampa_CheckDropVictim( targ, qtrue ) )
 		{//released our victim
 			if ( removeArm )
 			{
@@ -6956,7 +6956,7 @@ void G_RadiusDamage ( const vec3_t origin, gentity_t *attacker, float damage, fl
 
 	if (mod==MOD_ROCKET)
 	{
-		Game_CombatBobaDustFallNear(origin, 10);
+		Boba_DustFallNear(origin, 10);
 	}
 
 	if ( mod == MOD_GAS )

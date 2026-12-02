@@ -34,9 +34,10 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 ////////////////////////////////////////////////////////////////////////////////////////
 #include "game/b_local.h"
 #include "game/anims.h"
-#include "g_navigator.h"
+#include "game/g_game_hooks.h"
 #include "game/g_vehicles.h"
 #include "game/g_functions.h"
+#include "core/ravl/CVec.h"
 #if !defined(RATL_VECTOR_VS_INC)
 	#include "core/ratl/vector_vs.h"
 #endif
@@ -233,7 +234,7 @@ gentity_t*	Vehicle_Find(gentity_t *ent)
 			curDist = Distance(mRegistered[i]->currentOrigin, ent->currentOrigin);
 			if (curDist<1000 && (!closest || curDist<closestDist))
 			{
-				if (NAV::InSameRegion(ent, mRegistered[i]))
+				if (Game_NavCanReachEnt(ent, mRegistered[i]))
 				{
 					closest = mRegistered[i];
 					closestDist = curDist;
@@ -419,26 +420,10 @@ void	Pilot_Update_Enemy()
 ////////////////////////////////////////////////////////////////////////////////////////
 void	Pilot_Goto_Vehicle()
 {
-	STEER::Activate(NPC);
+	if ( Game_NavPilotGotoVehicle( NPC, NPCInfo->greetEnt, &ucmd ) )
 	{
-		if (STEER::Reached(NPC, NPCInfo->greetEnt, 80.0f))
-		{
-			NPC_Use(NPCInfo->greetEnt, NPC, NPC);
-		}
-		else if (NAV::OnNeighboringPoints(NPC, NPCInfo->greetEnt))
-		{
-			STEER::Persue(NPC, NPCInfo->greetEnt, 50.0f, 0.0f, 30.0f, 0.0f, true);
-		}
-		else
-		{
-			if (!NAV::GoTo(NPC, NPCInfo->greetEnt))
-			{
-				STEER::Stop(NPC);
-			}
-		}
+		NPC_Use( NPCInfo->greetEnt, NPC, NPC );
 	}
-	STEER::AvoidCollisions(NPC);
-	STEER::DeActivate(NPC, &ucmd);
 	NPC_UpdateAngles(qtrue, qtrue);
 }
 

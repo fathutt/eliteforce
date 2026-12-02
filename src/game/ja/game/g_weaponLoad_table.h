@@ -35,16 +35,5 @@ static qboolean G_WeaponNumForPerGameName( const char *tokenStr, int *weaponNum 
 	return qfalse;
 }
 
-// Concussion rifle, Tusken rifle, Noghri stick - three projectile effects that
-// exist only in Academy's cgame, so only Academy's table can name them.
-void FX_ConcProjectileThink( centity_t *cent, const struct weaponInfo_s *weapon );
-void FX_TuskenShotProjectileThink( centity_t *cent, const struct weaponInfo_s *weapon );
-void FX_NoghriShotProjectileThink( centity_t *cent, const struct weaponInfo_s *weapon );
-
-#define DF3_WEAPON_FX_FUNCS_EXTRA \
-	{"conc_func",			FX_ConcProjectileThink}, \
-	{"tusk_shot_func",		FX_TuskenShotProjectileThink}, \
-	{"noghri_shot_func",	FX_NoghriShotProjectileThink},
-
 // See the note in Outcast's copy: this is the RETAIL name, on purpose.
 #define DF3_RETAIL_GAME_NAME	"Jedi Academy"

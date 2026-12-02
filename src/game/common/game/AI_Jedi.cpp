@@ -5788,7 +5788,7 @@ void RT_CheckJump( void )
 		{
 			if ( NPC_TryJump( jumpPos ) )	// Rocket Trooper
 			{//just do the jetpack effect for a litte bit
-				Game_RTJetPackEffect( Q_irand( 800, 1500) );
+				RT_JetPackEffect( Q_irand( 800, 1500) );
 				return;
 			}
 		}
@@ -5803,7 +5803,7 @@ void RT_CheckJump( void )
 			{//try to jump to the blockedTargetPosition
 				if ( NPC_TryJump(NPCInfo->blockedTargetPosition) )	// Rocket Trooper
 				{//just do the jetpack effect for a litte bit
-					Game_RTJetPackEffect( Q_irand( 800, 1500) );
+					RT_JetPackEffect( Q_irand( 800, 1500) );
 				}
 			}
 		}
@@ -5869,7 +5869,7 @@ static void Jedi_Combat( void )
 					//gi.Printf( "Considering Jump\n" );
 					if (NPC->client && NPC->client->NPC_class==CLASS_BOBAFETT)
 					{
-						Game_BobaFireDecide();
+						Boba_FireDecide();
 					}
 					else if ( Game_NavJediTryJumpToEnemy() )
 					{
@@ -5895,7 +5895,7 @@ static void Jedi_Combat( void )
 					}
 					if (NPC->client && NPC->client->NPC_class==CLASS_BOBAFETT)
 					{
-						Game_BobaFireDecide();
+						Boba_FireDecide();
 					}
 
 					return;
@@ -5985,11 +5985,11 @@ static void Jedi_Combat( void )
 		}
 		if ( NPC->client->NPC_class == CLASS_BOBAFETT )
 		{
-			Game_BobaFireDecide();
+			Boba_FireDecide();
 		}
 		else if ( NPC->client->NPC_class == CLASS_ROCKETTROOPER )
 		{
-			Game_RTFireDecide();
+			RT_FireDecide();
 		}
 	}
 

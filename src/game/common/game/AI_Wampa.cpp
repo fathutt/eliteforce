@@ -21,7 +21,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "game/b_local.h"
-#include "g_navigator.h"
+#include "game/g_game_hooks.h"
 
 // These define the working combat range for these suckers
 #define MIN_DISTANCE		48
@@ -129,10 +129,7 @@ void Wampa_Move( qboolean visible )
 		{
 			if ( !NPC_MoveToGoal( qfalse ) )
 			{
-				STEER::Activate(NPC);
-				STEER::Seek(NPC, NPCInfo->goalEntity->currentOrigin);
-				STEER::AvoidCollisions(NPC);
-				STEER::DeActivate(NPC, &ucmd);
+				Game_NavSteerSeek( NPC, NPCInfo->goalEntity->currentOrigin, &ucmd );
 			}
 		}
 		NPCInfo->goalRadius = MIN_DISTANCE;//MAX_DISTANCE;	// just get us within combat range

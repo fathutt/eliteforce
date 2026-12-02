@@ -26,7 +26,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "game/wp_saber.h"
 #include "cgame/cg_local.h"
 #include "game/b_local.h"
-#include "g_navigator.h"
+#include "game/g_game_hooks.h"
 
 extern Vehicle_t *G_IsRidingVehicle( gentity_t *pEnt );
 
@@ -395,7 +395,7 @@ extern void ChangeWeapon( gentity_t *ent, int newWeapon );
 	self->noDamageTeam = activator->client->playerTeam;
 
 	//FIXME: should really wait a bit after spawn and get this just once?
-	self->waypoint = NAV::GetNearestNode(self);
+	self->waypoint = Game_NavNearestWaypoint( self );
 #ifdef _DEBUG
 	if ( self->waypoint == -1 )
 	{
@@ -644,7 +644,7 @@ extern void ChangeWeapon( gentity_t *ent, int newWeapon );
 		SetClientViewAngle( activator, self->pos1 );
 
 		//FIXME: should really wait a bit after spawn and get this just once?
-		self->waypoint = NAV::GetNearestNode(self);
+		self->waypoint = Game_NavNearestWaypoint( self );
 #ifdef _DEBUG
 		if ( self->waypoint == -1 )
 		{
@@ -1043,7 +1043,10 @@ extern void CG_ChangeWeapon( int num );
 			{
 				if ( ent->client->ps.weapon == WP_SABER )
 				{
-					gi.cvar_set( "cg_thirdperson", "1" );
+					if ( cg_saberAutoThird.integer )
+					{
+						gi.cvar_set( "cg_thirdperson", "1" );
+					}
 				}
 				else if ( ent->client->ps.weapon != WP_SABER && cg_gunAutoFirst.integer )
 				{

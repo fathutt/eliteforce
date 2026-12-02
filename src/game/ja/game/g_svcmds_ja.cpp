@@ -157,22 +157,7 @@ void Svcmd_SaberBlade_f( void )
 	g_entities[0].client->ps.SaberBladeActivate( sabernum, bladenum, turnOn );
 }
 
-qboolean G_ReleaseEntity( gentity_t *grabber )
-{
-	if ( grabber && grabber->client && grabber->client->ps.heldClient < ENTITYNUM_WORLD )
-	{
-		gentity_t *heldClient = &g_entities[grabber->client->ps.heldClient];
-		grabber->client->ps.heldClient = ENTITYNUM_NONE;
-		if ( heldClient && heldClient->client )
-		{
-			heldClient->client->ps.heldByClient = ENTITYNUM_NONE;
-
-			heldClient->owner = NULL;
-		}
-		return qtrue;
-	}
-	return qfalse;
-}
+extern qboolean G_ReleaseEntity( gentity_t *grabber );
 
 void G_GrabEntity( gentity_t *grabber, const char *target )
 {

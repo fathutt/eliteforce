@@ -733,6 +733,22 @@ static int svcmdcmp( const void *a, const void *b ) {
 #include "game/g_svcmds_table.h"
 static const size_t numsvcmds = ARRAY_LEN( DF3_SVCMDS );
 
+qboolean G_ReleaseEntity( gentity_t *grabber )
+{
+	if ( grabber && grabber->client && grabber->client->ps.heldClient < ENTITYNUM_WORLD )
+	{
+		gentity_t *heldClient = &g_entities[grabber->client->ps.heldClient];
+		grabber->client->ps.heldClient = ENTITYNUM_NONE;
+		if ( heldClient && heldClient->client )
+		{
+			heldClient->client->ps.heldByClient = ENTITYNUM_NONE;
+			heldClient->owner = NULL;
+		}
+		return qtrue;
+	}
+	return qfalse;
+}
+
 /*
 =================
 ConsoleCommand

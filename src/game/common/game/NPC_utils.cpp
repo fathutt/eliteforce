@@ -1401,11 +1401,11 @@ qboolean JET_Flying( gentity_t *self )
 	}
 	if ( self->client->NPC_class == CLASS_BOBAFETT )
 	{
-		return Game_BobaFlying( self );
+		return Boba_Flying( self );
 	}
 	else if ( self->client->NPC_class == CLASS_ROCKETTROOPER )
 	{
-		return Game_RTFlying( self );
+		return RT_Flying( self );
 	}
 	else
 	{
@@ -1422,11 +1422,11 @@ void JET_FlyStart( gentity_t *self )
 	self->lastInAirTime = level.time;
 	if ( self->client->NPC_class == CLASS_BOBAFETT )
 	{
-		Game_BobaFlyStart( self );
+		Boba_FlyStart( self );
 	}
 	else if ( self->client->NPC_class == CLASS_ROCKETTROOPER )
 	{
-		Game_RTFlyStart( self );
+		RT_FlyStart( self );
 	}
 }
 
@@ -1438,10 +1438,10 @@ void JET_FlyStop( gentity_t *self )
 	}
 	if ( self->client->NPC_class == CLASS_BOBAFETT )
 	{
-		Game_BobaFlyStop( self );
+		Boba_FlyStop( self );
 	}
 	else if ( self->client->NPC_class == CLASS_ROCKETTROOPER )
 	{
-		Game_RTFlyStop( self );
+		RT_FlyStop( self );
 	}
 }

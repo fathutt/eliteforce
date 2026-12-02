@@ -50,7 +50,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "game/g_local.h"
 #include "cgame/cg_local.h"
 #include "game/g_functions.h"
-#include "game/g_functions_table.h"
 
 void GEntity_ThinkFunc(gentity_t *self)
 {
@@ -157,8 +156,7 @@ void GEntity_ThinkFunc(gentity_t *self)
 	THINKCASE( misc_weapon_shooter_aim )
 	THINKCASE( misc_weapon_shooter_fire )
 	THINKCASE( beacon_think )
-
-	DF3_THINK_CASES_EXTRA
+	THINKCASE( NoghriGasCloudThink )
 
 	default:
 		Com_Error(ERR_DROP, "GEntity_ThinkFunc: case %d not handled!\n",self->e_ThinkFunc);
@@ -260,8 +258,6 @@ void GEntity_TouchFunc(gentity_t *self, gentity_t *other, trace_t *trace)
 	TOUCHCASE( func_rotating_touch )
 	TOUCHCASE( TouchTieBomb )
 
-	DF3_TOUCH_CASES_EXTRA
-
 	default:
 		Com_Error(ERR_DROP, "GEntity_TouchFunc: case %d not handled!\n",self->e_TouchFunc);
 	}
@@ -356,8 +352,7 @@ void GEntity_UseFunc(gentity_t *self, gentity_t *other, gentity_t *activator)
 	USECASE( beacon_use )
 	USECASE( misc_weapon_shooter_use )
 	USECASE( TieFighterUse )
-
-	DF3_USE_CASES_EXTRA
+	USECASE( eweb_use )
 
 	default:
 		Com_Error(ERR_DROP, "GEntity_UseFunc: case %d not handled!\n",self->e_UseFunc);
@@ -396,8 +391,11 @@ void GEntity_PainFunc(gentity_t *self, gentity_t *inflictor, gentity_t *attacker
 	PAINCASE( GasBurst )
 	PAINCASE( CrystalCratePain )
 	PAINCASE( TurretPain )
-
-	DF3_PAIN_CASES_EXTRA
+	PAINCASE( NPC_Rancor_Pain )
+	PAINCASE( NPC_Wampa_Pain )
+	PAINCASE( NPC_SandCreature_Pain )
+	PAINCASE( NPC_GM_Pain )
+	PAINCASE( eweb_pain )
 
 	default:
 		Com_Error(ERR_DROP, "GEntity_PainFunc: case %d not handled!\n",self->e_PainFunc);
@@ -435,8 +433,7 @@ void GEntity_DieFunc(gentity_t *self, gentity_t *inflictor, gentity_t *attacker,
 	DIECASE( Interrogator_die )
 	DIECASE( misc_panel_turret_die )
 	DIECASE( thermal_die )
-
-	DF3_DIE_CASES_EXTRA
+	DIECASE( eweb_die )
 
 	default:
 		Com_Error(ERR_DROP, "GEntity_DieFunc: case %d not handled!\n",self->e_DieFunc);

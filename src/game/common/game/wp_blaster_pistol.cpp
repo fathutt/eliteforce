@@ -24,6 +24,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "game/b_local.h"
 #include "game/wp_saber.h"
 #include "game/w_local.h"
+#include "game/g_game_hooks.h"
 
 
 //---------------
@@ -35,7 +36,8 @@ void WP_FireBryarPistol( gentity_t *ent, qboolean alt_fire )
 //---------------------------------------------------------
 {
 	vec3_t	start;
-	int		damage = !alt_fire ? weaponData[WP_BRYAR_PISTOL].damage : weaponData[WP_BRYAR_PISTOL].altDamage;
+	const int dmgWeapon = Game_BryarDamageWeapon( ent );
+	int		damage = !alt_fire ? weaponData[dmgWeapon].damage : weaponData[dmgWeapon].altDamage;
 
 	VectorCopy( muzzle, start );
 	WP_TraceSetStart( ent, start, vec3_origin, vec3_origin );//make sure our start point isn't on the other side of a wall
@@ -68,15 +70,7 @@ void WP_FireBryarPistol( gentity_t *ent, qboolean alt_fire )
 	gentity_t	*missile = CreateMissile( start, forwardVec, BRYAR_PISTOL_VEL, 10000, ent, alt_fire );
 
 	missile->classname = "bryar_proj";
-	if ( ent->s.weapon == WP_BLASTER_PISTOL
-		|| ent->s.weapon == WP_JAWA )
-	{//*SIGH*... I hate our weapon system...
-		missile->s.weapon = ent->s.weapon;
-	}
-	else
-	{
-		missile->s.weapon = WP_BRYAR_PISTOL;
-	}
+	missile->s.weapon = Game_BryarMissileWeapon( ent );
 
 	if ( alt_fire )
 	{

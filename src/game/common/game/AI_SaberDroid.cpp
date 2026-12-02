@@ -21,9 +21,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "game/b_local.h"
-#include "g_nav.h"
+#include "game/g_nav.h"
 #include "game/anims.h"
-#include "g_navigator.h"
 #include "game/wp_saber.h"
 
 extern void WP_DeactivateSaber( gentity_t *self, qboolean clearLength = qfalse );

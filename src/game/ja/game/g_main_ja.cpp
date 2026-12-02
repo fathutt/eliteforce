@@ -29,19 +29,6 @@ extern int giMapChecksum;
 extern void WP_SaberLoadParms( void );
 extern void CP_FindCombatPointWaypoints( void );
 extern void G_SetSkin( gentity_t *ent );
-
-extern void Rail_Initialize( void );
-extern void Rail_Update( void );
-extern void Rail_Reset( void );
-extern void Troop_Initialize( void );
-extern void Troop_Update( void );
-extern void Troop_Reset( void );
-extern void Pilot_Reset( void );
-extern void Pilot_Update( void );
-
-extern void AI_ResetAnimalState( void );
-extern void AI_ResetBobaState( void );
-extern void NPC_ResetStatsState( void );
 extern int LastMatrixJumpTime;
 
 cvar_t *g_sex;
@@ -113,10 +100,6 @@ void G_ResetGameLevelState( void )
 	g_char_seen = 0;
 	LastMatrixJumpTime = 0;
 	navCalculatePaths = false;
-
-	AI_ResetAnimalState();
-	AI_ResetBobaState();
-	NPC_ResetStatsState();
 }
 
 void G_InitGameEarly( void )
@@ -133,9 +116,6 @@ void G_InitGamePreNPC( void )
 
 void G_InitGamePostNPC( void )
 {
-	Rail_Reset();
-	Troop_Reset();
-	Pilot_Reset();
 }
 
 void G_InitGameLoadNav( const char *mapname, int checkSum )
@@ -145,8 +125,6 @@ void G_InitGameLoadNav( const char *mapname, int checkSum )
 
 void G_InitGamePostSpawn( void )
 {
-	Rail_Initialize();
-	Troop_Initialize();
 }
 
 void G_ShutdownGameSpecific( void )
@@ -192,9 +170,6 @@ void G_RunFrameGamePre( void )
 	}
 
 	NAV::DecayDangerSenses();
-	Rail_Update();
-	Troop_Update();
-	Pilot_Update();
 }
 
 void G_RunFrameGameAfterGroups( void )

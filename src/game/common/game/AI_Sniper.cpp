@@ -807,7 +807,7 @@ void NPC_BSSniper_Attack( void )
 	}
 	else if ( NPC->client->ps.weapon == WP_TUSKEN_RIFLE && !Q_irand( 0, 100 ) )
 	{//start a taunt
-		Game_TuskenTaunt();
+		NPC_Tusken_Taunt();
 		TIMER_Set( NPC, "duck", -1 );
 		doMove = qfalse;
 	}

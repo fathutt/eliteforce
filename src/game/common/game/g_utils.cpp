@@ -903,7 +903,7 @@ void G_FreeEntity( gentity_t *ed ) {
 
 	if (ed->client && ed->client->NPC_class == CLASS_VEHICLE)
 	{
-		Game_VehicleRemove( ed );
+		Vehicle_Remove( ed );
 
 		if ( ed->m_pVehicle )
 		{
@@ -1694,7 +1694,7 @@ qboolean CanUseInfrontOf(gentity_t *ent)
 		}
 		else if ( target->e_UseFunc == useF_eweb_use )
 		{
-			if ( !Game_EwebCanBeUsed( target, ent ) )
+			if ( !eweb_can_be_used( target, ent, ent ) )
 			{
 				return qfalse;
 			}

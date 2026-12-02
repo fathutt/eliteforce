@@ -21,9 +21,9 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "game/b_local.h"
-#include "g_nav.h"
+#include "game/g_nav.h"
 #include "game/anims.h"
-#include "g_navigator.h"
+#include "game/g_game_hooks.h"
 #include "cgame/cg_local.h"
 #include "game/g_functions.h"
 
@@ -320,7 +320,7 @@ void NPC_BSTusken_Attack( void )
 		if ((player) &&															// If There Is A Player Pointer
 			(player!=NPC->enemy) &&												// The Player Is Not Currently My Enemy
 			(Distance(player->currentOrigin, NPC->currentOrigin)<130.0f) &&		// The Player Is Close Enough
-			(NAV::InSameRegion(NPC, player))									// And In The Same Region
+			(Game_NavCanReachEnt(NPC, player))									// And In The Same Region
 			)
 		{
 			G_SetEnemy(NPC, player);

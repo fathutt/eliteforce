@@ -44,6 +44,18 @@ extern qboolean G_PlayerSpawned( void );
 extern void G_ASPreCacheFree( void );
 
 extern void G_InitGameCvars( void );
+extern void AI_ResetAnimalState( void );
+extern void AI_ResetBobaState( void );
+extern void NPC_ResetStatsState( void );
+extern void Rail_Initialize( void );
+extern void Rail_Update( void );
+extern void Rail_Reset( void );
+extern void Troop_Initialize( void );
+extern void Troop_Update( void );
+extern void Troop_Reset( void );
+extern void Pilot_Reset( void );
+extern void Pilot_Update( void );
+extern qboolean G_ReleaseEntity( gentity_t *grabber );
 extern void G_ResetGameLevelState( void );
 extern void G_InitGameEarly( void );
 extern void G_InitGamePreNPC( void );
@@ -863,7 +875,10 @@ void Game_ResetLevelState( void )
 	c_pmove = 0;
 	g_lastClientDamaged = NULL;
 
+	AI_ResetAnimalState();
+	AI_ResetBobaState();
 	AI_ResetJediState();
+	NPC_ResetStatsState();
 	G_ResetActiveState();
 	NAV_ResetLevelState();
 	WP_ResetSaberState();
@@ -935,6 +950,9 @@ void InitGame(  const char *mapname, const char *spawntarget, int checkSum, cons
 
 	TIMER_Clear();
 
+	Rail_Reset();
+	Troop_Reset();
+	Pilot_Reset();
 	G_InitGamePostNPC();
 
 	IT_LoadItemParms ();
@@ -954,6 +972,8 @@ void InitGame(  const char *mapname, const char *spawntarget, int checkSum, cons
 
 	gi.Printf ("-----------------------------------\n");
 
+	Rail_Initialize();
+	Troop_Initialize();
 	G_InitGamePostSpawn();
 
 	player = &g_entities[0];
@@ -1511,7 +1531,7 @@ static void G_BodyDragUpdate(gentity_t *ent, gentity_t *dragger)
 
 	if (handDist > 64.0f)
 	{
-		Game_ReleaseEntity(dragger);
+		G_ReleaseEntity(dragger);
 	}
 	else if (handDist > 12.0f)
 	{
@@ -2033,6 +2053,9 @@ void G_RunFrame( int levelTime ) {
 	// can in principle miss a pair of changes that cancel, and cannot here:
 	// these counters only ever go up.
 	G_RunFrameGamePre();
+	Rail_Update();
+	Troop_Update();
+	Pilot_Update();
 
 	if (player && gi.WE_IsShaking(player->currentOrigin))
 	{

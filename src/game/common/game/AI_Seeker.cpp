@@ -543,7 +543,7 @@ void NPC_BSSeeker_Default( void )
 			Seeker_Attack();
 			if ( NPC->client->NPC_class == CLASS_BOBAFETT )
 			{
-				Game_BobaFireDecide();
+				Boba_FireDecide();
 			}
 			return;
 		}

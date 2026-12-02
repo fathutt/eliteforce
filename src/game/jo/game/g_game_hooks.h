@@ -35,32 +35,7 @@ static inline void Game_NavOnSetOrigin( gentity_t *ent )
 	(void)ent;
 }
 
-static inline void Game_VehicleRemove( gentity_t *ed )
-{
-	(void)ed;
-}
-
-static inline qboolean Game_EwebCanBeUsed( gentity_t *target, gentity_t *ent )
-{
-	(void)target;
-	(void)ent;
-	return qfalse;
-}
-
-static inline int Game_PilotActiveCount( void )
-{
-	return 0;
-}
-
-static inline void Game_JetFlyStart( gentity_t *actor )
-{
-	(void)actor;
-}
-
 // Wave 2 hooks (g_breakable, g_weapon, g_items, g_spawn, g_cmds)
-extern cvar_t *g_debugMelee;
-extern cvar_t *g_saberPickuppableDroppedSabers;
-extern cvar_t *g_delayedShutdown;
 extern qboolean G_ClientCommandGame( gentity_t *ent, const char *cmd );
 
 static inline void Game_BreakableGravityPrecache( void )
@@ -75,27 +50,6 @@ static inline void Game_BreakableTieFighterNoSplash( gentity_t *ent )
 	G_SoundIndex( "sound/weapons/tie_fighter/tiepass5.wav" );
 	ent->e_ThinkFunc = thinkF_TieFighterThink;
 	ent->nextthink = level.time + FRAMETIME;
-}
-
-static inline qboolean Game_DebugMeleeEnabled( void )
-{
-	return (qboolean)( g_debugMelee && g_debugMelee->integer );
-}
-
-static inline void Game_FireTuskenRifle( gentity_t *ent )
-{
-	(void)ent;
-}
-
-static inline void Game_FireConcussion( gentity_t *ent, qboolean alt_fire )
-{
-	(void)ent;
-	(void)alt_fire;
-}
-
-static inline void Game_FireNoghriStick( gentity_t *ent )
-{
-	(void)ent;
 }
 
 static inline void Game_RegisterDefaultItems( void )
@@ -115,20 +69,10 @@ static inline const char *Game_SaberCvarString( void )
 	return "";
 }
 
-static inline qboolean Game_SaberPickuppableDroppedSabers( void )
-{
-	return (qboolean)( g_saberPickuppableDroppedSabers && g_saberPickuppableDroppedSabers->integer );
-}
-
 static inline void Game_SaberFallSound( gentity_t *owner, gentity_t *saber )
 {
 	(void)owner;
 	(void)saber;
-}
-
-static inline qboolean Game_DelayedShutdownEnabled( void )
-{
-	return (qboolean)( g_delayedShutdown && g_delayedShutdown->integer );
 }
 
 static inline void Game_OnSetObjectiveChanged( void )
@@ -165,17 +109,8 @@ static inline void Game_SaveGamePostLoadEntity( gentity_t *pEnt )
 	(void)pEnt;
 }
 
-static inline void Game_ReleaseEntity( gentity_t *dragger )
-{
-	(void)dragger;
-}
-
 // ARC-03c Wave 1 hooks (NPC_utils, NPC_senses, NPC_reactions, NPC_goal, NPC_spawn, NPC_stats, NPC)
 extern cvar_t *d_patched;
-extern void NPC_GalakMech_Precache( void );
-extern void NPC_GalakMech_Init( gentity_t *ent );
-extern void GM_Dying( gentity_t *self );
-extern void NPC_BSGM_Default( void );
 extern void SP_NPC_spawner( gentity_t *self );
 extern void WP_InitForcePowers( gentity_t *ent );
 extern void Jedi_ClearTimers( gentity_t *ent );
@@ -190,20 +125,6 @@ static inline void Game_NavStartSearchBehavior( gentity_t *self, bState_t bSID )
 	(void)bSID;
 }
 
-static inline qboolean Game_BobaFlying( gentity_t *self ) { (void)self; return qfalse; }
-static inline void Game_BobaFlyStart( gentity_t *self ) { (void)self; }
-static inline void Game_BobaFlyStop( gentity_t *self ) { (void)self; }
-static inline qboolean Game_RTFlying( gentity_t *self ) { (void)self; return qfalse; }
-static inline void Game_RTFlyStart( gentity_t *self ) { (void)self; }
-static inline void Game_RTFlyStop( gentity_t *self ) { (void)self; }
-static inline void Game_BobaPain( gentity_t *self, gentity_t *inflictor, int damage, int mod )
-{
-	(void)self;
-	(void)inflictor;
-	(void)damage;
-	(void)mod;
-}
-
 static inline void Game_NavRegisterDangerSense( gentity_t *self, int alertIndex )
 {
 	(void)self;
@@ -214,13 +135,6 @@ static inline qboolean Game_NavReachedGoal( gentity_t *self, gentity_t *goal, in
 {
 	return NAV_HitNavGoal( self->currentOrigin, self->mins, self->maxs, goal->currentOrigin, radius, flying );
 }
-
-extern void Howler_ClearTimers( gentity_t *ent );
-extern qboolean NPC_JumpBackingUp( void );
-
-static inline void Game_HowlerClearTimers( gentity_t *ent ) { Howler_ClearTimers( ent ); }
-static inline void Game_VehicleRegister( gentity_t *ent ) { (void)ent; }
-static inline void Game_SandCreatureClearTimers( gentity_t *ent ) { (void)ent; }
 
 static inline const char *Game_CharModelString( void )
 {
@@ -268,20 +182,6 @@ static inline const char *Game_NpcPickRebelType( void )
 static inline void Game_NpcPrecacheSaberModel( class_t npcClass )
 {
 	WP_SetSaberModel( NULL, npcClass );
-}
-
-static inline void Game_NpcSpawnGalak( gentity_t *self )
-{
-	if ( self->spawnflags & 1 )
-	{
-		self->NPC_type = "Galak_Mech";
-		NPC_GalakMech_Precache();
-	}
-	else
-	{
-		self->NPC_type = "Galak";
-	}
-	SP_NPC_spawner( self );
 }
 
 // TODO(MIG-*/AMG-03): JO retail NPCs.cfg has no saber/FP_*/altFire keys; apply
@@ -394,22 +294,6 @@ static inline void Game_InitPlayerFromCvars( gentity_t *ent )
 	(void)ent;
 }
 
-static inline void Game_PrecacheByClassNameExtra( const char *type )
-{
-	if ( !Q_stricmp( "galak_mech", type ) )
-	{
-		NPC_GalakMech_Precache();
-	}
-}
-
-static inline void Game_NpcCorpseDying( gentity_t *self )
-{
-	if ( self->client->NPC_class == CLASS_GALAKMECH )
-	{
-		GM_Dying( self );
-	}
-}
-
 static inline void Game_NpcHandleNavFlags( gentity_t *self )
 {
 	if ( d_patched && d_patched->integer )
@@ -423,45 +307,6 @@ static inline void Game_NpcHandleNavFlags( gentity_t *self )
 
 static inline void Game_PreloadHumanoidAnims( void )
 {
-}
-
-static inline qboolean Game_NpcJumpBackingUp( void )
-{
-	return NPC_JumpBackingUp();
-}
-
-static inline bool Game_NpcPilotMasterUpdate( void )
-{
-	return false;
-}
-
-static inline void Game_NpcBehaviorSetRancor( int bState ) { (void)bState; }
-static inline void Game_NpcBehaviorSetWampa( int bState ) { (void)bState; }
-static inline void Game_NpcBehaviorSetSandCreature( int bState ) { (void)bState; }
-static inline void Game_NpcBehaviorSetTusken( int bState ) { (void)bState; }
-static inline void Game_NpcBehaviorSetAnimal( int bState ) { (void)bState; }
-
-static inline qboolean Game_NpcRunGameClassBehavior( gentity_t *self, int bState )
-{
-	(void)bState;
-	if ( self->client->NPC_class == CLASS_GALAKMECH )
-	{
-		NPC_BSGM_Default();
-		return qtrue;
-	}
-	return qfalse;
-}
-
-static inline void Game_NpcUpdateAssassinShield( gentity_t *self )
-{
-	(void)self;
-}
-
-static inline qboolean Game_NpcRunTrooperBehavior( gentity_t *self, int bState )
-{
-	(void)self;
-	(void)bState;
-	return qfalse;
 }
 
 static inline void Game_NpcRunCivilianBehavior( int bState )
@@ -592,15 +437,10 @@ static inline void Game_NavFleeSteer( bool hasEscapePoint, bool &reachedEscapePo
 	(void)inSurrender;
 }
 
-extern void NPC_EvasionSaber( void );
 extern qboolean JO_NavJediTryJumpToEnemy( void );
 extern qboolean JO_NavJediTryJumpBlocked( void );
 extern qboolean JO_NavJediFollowLeaderJump( void );
 
-static inline void Game_BobaFireDecide( void ) {}
-static inline void Game_TuskenTaunt( void ) {}
-static inline qboolean Game_TuskenAttackAnimDamage( gentity_t *self ) { (void)self; return qfalse; }
-static inline void Game_NpcEvasionSaber( void ) { NPC_EvasionSaber(); }
 static inline qboolean Game_NavDirSafe( gentity_t *self, vec3_t dir, float dist )
 {
 	(void)self;
@@ -619,8 +459,6 @@ static inline qboolean Game_NavMoveDirSafe( gentity_t *self, usercmd_t *cmd, flo
 	(void)distScale;
 	return qtrue;
 }
-static inline void Game_RTFireDecide( void ) {}
-static inline void Game_RTJetPackEffect( int duration ) { (void)duration; }
 static inline qboolean Game_NavHasBeenBlockedFor( gentity_t *self, int duration )
 {
 	(void)self;
@@ -672,13 +510,7 @@ static inline void Game_SaberDeactivateTrail( gentity_t *ent )
 }
 
 // ARC-03d Wave 2 hooks (g_combat)
-static inline void Game_CombatNpcLeaveTroop( gentity_t *self ) { (void)self; }
-static inline void Game_CombatRancorDropVictim( gentity_t *self ) { (void)self; }
-static inline void Game_CombatWampaDropVictim( gentity_t *self ) { (void)self; }
-static inline qboolean Game_CombatWampaCheckDropVictim( gentity_t *self, qboolean excludeMe ) { (void)self; (void)excludeMe; return qfalse; }
 static inline void Game_CombatStopForceHealEffects( gentity_t *self ) { (void)self; }
-static inline qboolean Game_CombatBobaStopKnockdown( gentity_t *self, gentity_t *pusher, const vec3_t pushDir ) { (void)self; (void)pusher; (void)pushDir; return qfalse; }
-static inline void Game_CombatBobaDustFallNear( const vec3_t origin, int dustcount ) { (void)origin; (void)dustcount; }
 // TODO(ARC-03f): retire once bg_pmove.cpp unifies.
 static inline void Game_StartRoll( gentity_t *ent, int anim ) { (void)ent; (void)anim; }
 
@@ -713,12 +545,68 @@ static inline qboolean Game_ScriptForcePowerUpdatesDatapad( void )
 	return qtrue;
 }
 
-static inline void Game_RailLockCenterOfTrack( const char *trackName ) { (void)trackName; }
-static inline void Game_RailUnLockCenterOfTrack( const char *trackName ) { (void)trackName; }
 // TODO(ARC-03f): retire once wp_saber.cpp unifies.
 static inline void Game_SetSaberOrigin( gentity_t *self, vec3_t newOrg ) { (void)self; (void)newOrg; }
 static inline void Game_ChangePlayerModel( gentity_t *ent, const char *newModel ) { (void)ent; (void)newModel; }
 static inline void Game_SetWinterGear( gentity_t *ent, int entID, qboolean enable ) { (void)ent; (void)entID; (void)enable; }
 static inline qboolean Game_GetObjectiveLightside( float *value ) { (void)value; return qfalse; }
+
+// ARC-03f Wave 1 hooks (TODO(MIG-*/ARC-12) pistol swap + NAV-01 stubs for JA AI files)
+static inline int Game_BryarDamageWeapon( const gentity_t *ent )
+{
+	return ent->s.weapon;
+}
+
+static inline int Game_BryarMissileWeapon( const gentity_t *ent )
+{
+	(void)ent;
+	return WP_BLASTER_PISTOL;
+}
+
+static inline void Game_NavSteerSeek( gentity_t *ent, const vec3_t &dest, usercmd_t *cmd )
+{
+	(void)ent;
+	(void)dest;
+	(void)cmd;
+}
+
+static inline qboolean Game_NavPilotGotoVehicle( gentity_t *ent, gentity_t *vehicle, usercmd_t *cmd )
+{
+	(void)ent;
+	(void)vehicle;
+	(void)cmd;
+	return qfalse;
+}
+
+static inline void Game_NavNextPosition( gentity_t *ent, const vec3_t fallback, vec3_t out )
+{
+	(void)ent;
+	VectorCopy( fallback, out );
+}
+
+static inline qboolean Game_NavReachedPoint( gentity_t *actor, const vec3_t &pt, float radius )
+{
+	return ( DistanceSquared( actor->currentOrigin, pt ) <= radius * radius ) ? qtrue : qfalse;
+}
+
+static inline void Game_NavTrooperSteer( gentity_t *actor, gentity_t *npc, gentity_t *fleeFrom, qboolean *atPos, usercmd_t *cmd )
+{
+	(void)actor;
+	(void)npc;
+	(void)fleeFrom;
+	(void)cmd;
+	*atPos = qtrue;
+}
+
+static inline void Game_NavAnimalSteer( gentity_t *ent, gentity_t *leader,
+	qboolean charmedApproach, qboolean charmedDocile, qboolean evadeThreat, usercmd_t *cmd )
+{
+	(void)ent;
+	(void)leader;
+	(void)charmedApproach;
+	(void)charmedDocile;
+	(void)evadeThreat;
+	(void)cmd;
+}
 
 #endif // __G_GAME_HOOKS_H__

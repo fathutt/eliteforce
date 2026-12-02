@@ -20,11 +20,6 @@ This file is part of DF3 (GPLv2-only).
 #include "game/g_nav.h"
 #include "game/g_navigator.h"
 
-extern int Pilot_ActivePilotCount( void );
-extern void JET_FlyStart( gentity_t *actor );
-extern void Vehicle_Remove( gentity_t *ent );
-extern qboolean eweb_can_be_used( gentity_t *self, gentity_t *other, gentity_t *activator );
-
 static inline void Game_IcarusInitEnt( gentity_t *e )
 {
 	e->m_iIcarusID = IIcarusInterface::ICARUS_INVALID;
@@ -51,34 +46,8 @@ static inline void Game_NavOnSetOrigin( gentity_t *ent )
 	}
 }
 
-static inline void Game_VehicleRemove( gentity_t *ed )
-{
-	Vehicle_Remove( ed );
-}
-
-static inline qboolean Game_EwebCanBeUsed( gentity_t *target, gentity_t *ent )
-{
-	return eweb_can_be_used( target, ent, ent );
-}
-
-static inline int Game_PilotActiveCount( void )
-{
-	return Pilot_ActivePilotCount();
-}
-
-static inline void Game_JetFlyStart( gentity_t *actor )
-{
-	JET_FlyStart( actor );
-}
-
 // Wave 2 hooks (g_breakable, g_weapon, g_items, g_spawn, g_cmds)
-extern cvar_t *g_debugMelee;
 extern cvar_t *g_saber;
-extern cvar_t *g_saberPickuppableDroppedSabers;
-extern cvar_t *g_delayedShutdown;
-extern void WP_FireTuskenRifle( gentity_t *ent );
-extern void WP_Concussion( gentity_t *ent, qboolean alt_fire );
-extern void WP_FireNoghriStick( gentity_t *ent );
 extern void WP_SaberFallSound( gentity_t *owner, gentity_t *saber );
 extern void G_SetSabersFromCVars( gentity_t *ent );
 extern qboolean G_CheckPlayerDarkSide( void );
@@ -96,26 +65,6 @@ static inline void Game_BreakableTieFighterNoSplash( gentity_t *ent )
 	(void)ent;
 }
 
-static inline qboolean Game_DebugMeleeEnabled( void )
-{
-	return (qboolean)( g_debugMelee && g_debugMelee->integer );
-}
-
-static inline void Game_FireTuskenRifle( gentity_t *ent )
-{
-	WP_FireTuskenRifle( ent );
-}
-
-static inline void Game_FireConcussion( gentity_t *ent, qboolean alt_fire )
-{
-	WP_Concussion( ent, alt_fire );
-}
-
-static inline void Game_FireNoghriStick( gentity_t *ent )
-{
-	WP_FireNoghriStick( ent );
-}
-
 static inline void Game_RegisterDefaultItems( void )
 {
 	RegisterItem( FindItemForInventory( INV_ELECTROBINOCULARS ) );
@@ -131,19 +80,9 @@ static inline const char *Game_SaberCvarString( void )
 	return ( g_saber && g_saber->string ) ? g_saber->string : "";
 }
 
-static inline qboolean Game_SaberPickuppableDroppedSabers( void )
-{
-	return (qboolean)( g_saberPickuppableDroppedSabers && g_saberPickuppableDroppedSabers->integer );
-}
-
 static inline void Game_SaberFallSound( gentity_t *owner, gentity_t *saber )
 {
 	WP_SaberFallSound( owner, saber );
-}
-
-static inline qboolean Game_DelayedShutdownEnabled( void )
-{
-	return (qboolean)( g_delayedShutdown && g_delayedShutdown->integer );
 }
 
 static inline void Game_OnSetObjectiveChanged( void )
@@ -153,7 +92,6 @@ static inline void Game_OnSetObjectiveChanged( void )
 
 // Wave 3 hooks (g_savegame, g_main, g_client)
 extern void G_ReloadSaberData( gentity_t *ent );
-extern qboolean G_ReleaseEntity( gentity_t *grabber );
 
 static inline void Game_SaveGameSanitizeClient( gclient_t &client )
 {
@@ -178,64 +116,13 @@ static inline void Game_SaveGamePostLoadEntity( gentity_t *pEnt )
 	pEnt->waypoint = 0;
 }
 
-static inline void Game_ReleaseEntity( gentity_t *dragger )
-{
-	G_ReleaseEntity( dragger );
-}
-
 // ARC-03c Wave 1 hooks (NPC_utils, NPC_senses, NPC_reactions, NPC_goal, NPC_spawn, NPC_stats, NPC)
 extern cvar_t *g_char_model;
 extern stringID_table_t BSETTable[];
 extern void NPC_BSSearchStart( int homeWp, bState_t bState );
-extern qboolean Boba_Flying( gentity_t *self );
-extern void Boba_FlyStart( gentity_t *self );
-extern void Boba_FlyStop( gentity_t *self );
-extern void Boba_Update( void );
-extern bool Boba_Flee( void );
-extern bool Boba_Tactics( void );
-extern void Boba_Pain( gentity_t *self, gentity_t *inflictor, int damage, int mod );
-extern void Boba_Precache( void );
-extern qboolean RT_Flying( gentity_t *self );
-extern void RT_FlyStart( gentity_t *self );
-extern void RT_FlyStop( gentity_t *self );
-extern void RT_Precache( void );
-extern void Saboteur_Cloak( gentity_t *self );
-extern void Howler_ClearTimers( gentity_t *self );
-extern void Vehicle_Register( gentity_t *ent );
-extern void SandCreature_ClearTimers( gentity_t *ent );
-extern void SandCreature_Precache( void );
-extern void NPC_Rancor_Precache( void );
-extern void NPC_MutantRancor_Precache( void );
-extern void NPC_Wampa_Precache( void );
-extern void NPC_TavionScepter_Precache( void );
-extern void NPC_TavionSithSword_Precache( void );
-extern void NPC_Rosh_Dark_Precache( void );
-extern void NPC_Tusken_Precache( void );
-extern void NPC_Saboteur_Precache( void );
-extern void NPC_CultistDestroyer_Precache( void );
 extern void G_InitPlayerFromCvars( gentity_t *ent );
 extern qboolean PM_LockedAnim( int anim );
-extern qboolean NPC_JumpBackingUp( void );
-extern bool Pilot_MasterUpdate( void );
-extern qboolean Jedi_CultistDestroyer( gentity_t *self );
-extern void NPC_BSSD_Default( void );
-extern void NPC_BSRT_Default( void );
-extern void NPC_BSRancor_Default( void );
-extern void NPC_BSWampa_Default( void );
-extern void NPC_BSSandCreature_Default( void );
-extern void NPC_BSTusken_Default( void );
-extern void NPC_BSAnimal_Default( void );
 extern void NPC_BSCivilian_Default( int bState );
-extern void NPC_BehaviorSet_Trooper( int bState );
-extern bool NPC_IsTrooper( gentity_t *ent );
-extern void BubbleShield_Update( void );
-extern void NPC_BehaviorSet_Default( int bState );
-extern void NPC_BehaviorSet_Jedi( int bState );
-extern void NPC_BehaviorSet_Seeker( int bState );
-extern void NPC_BehaviorSet_Sniper( int bState );
-extern void NPC_BehaviorSet_Stormtrooper( int bState );
-extern void NPC_BSJedi_Default( void );
-extern void G_CheckCharmed( gentity_t *self );
 
 static inline void Game_NavStartSearchBehavior( gentity_t *self, bState_t bSID )
 {
@@ -253,14 +140,6 @@ static inline void Game_NavStartSearchBehavior( gentity_t *self, bState_t bSID )
 	}
 }
 
-static inline qboolean Game_BobaFlying( gentity_t *self ) { return Boba_Flying( self ); }
-static inline void Game_BobaFlyStart( gentity_t *self ) { Boba_FlyStart( self ); }
-static inline void Game_BobaFlyStop( gentity_t *self ) { Boba_FlyStop( self ); }
-static inline qboolean Game_RTFlying( gentity_t *self ) { return RT_Flying( self ); }
-static inline void Game_RTFlyStart( gentity_t *self ) { RT_FlyStart( self ); }
-static inline void Game_RTFlyStop( gentity_t *self ) { RT_FlyStop( self ); }
-static inline void Game_BobaPain( gentity_t *self, gentity_t *inflictor, int damage, int mod ) { Boba_Pain( self, inflictor, damage, mod ); }
-
 static inline void Game_NavRegisterDangerSense( gentity_t *self, int alertIndex )
 {
 	NAV::RegisterDangerSense( self, alertIndex );
@@ -270,10 +149,6 @@ static inline qboolean Game_NavReachedGoal( gentity_t *self, gentity_t *goal, in
 {
 	return (qboolean)STEER::Reached( self, goal, radius, flying != qfalse );
 }
-
-static inline void Game_HowlerClearTimers( gentity_t *ent ) { Howler_ClearTimers( ent ); }
-static inline void Game_VehicleRegister( gentity_t *ent ) { Vehicle_Register( ent ); }
-static inline void Game_SandCreatureClearTimers( gentity_t *ent ) { SandCreature_ClearTimers( ent ); }
 
 static inline const char *Game_CharModelString( void )
 {
@@ -315,11 +190,6 @@ static inline void Game_NpcPrecacheSaberModel( class_t npcClass )
 	(void)npcClass;
 }
 
-static inline void Game_NpcSpawnGalak( gentity_t *self )
-{
-	(void)self;
-}
-
 static inline void Game_NpcInitRetailDefaults( gentity_t *ent )
 {
 	(void)ent;
@@ -345,64 +215,6 @@ static inline void Game_InitPlayerFromCvars( gentity_t *ent )
 	G_InitPlayerFromCvars( ent );
 }
 
-static inline void Game_PrecacheByClassNameExtra( const char *type )
-{
-	if ( !Q_stricmp( "rancor", type ) )
-	{
-		NPC_Rancor_Precache();
-	}
-	else if ( !Q_stricmp( "mutant_rancor", type ) )
-	{
-		NPC_Rancor_Precache();
-		NPC_MutantRancor_Precache();
-	}
-	else if ( !Q_stricmp( "wampa", type ) )
-	{
-		NPC_Wampa_Precache();
-	}
-	else if ( !Q_stricmp( "sand_creature", type ) )
-	{
-		SandCreature_Precache();
-	}
-	else if ( !Q_stricmp( "boba_fett", type ) )
-	{
-		Boba_Precache();
-	}
-	else if ( !Q_stricmp( "rockettrooper2", type ) || !Q_stricmp( "rockettrooper2Officer", type ) )
-	{
-		RT_Precache();
-	}
-	else if ( !Q_stricmp( "tavion_scepter", type ) )
-	{
-		NPC_TavionScepter_Precache();
-	}
-	else if ( !Q_stricmp( "tavion_sith_sword", type ) )
-	{
-		NPC_TavionSithSword_Precache();
-	}
-	else if ( !Q_stricmp( "rosh_dark", type ) )
-	{
-		NPC_Rosh_Dark_Precache();
-	}
-	else if ( !Q_stricmpn( "tusken", type, 6 ) )
-	{
-		NPC_Tusken_Precache();
-	}
-	else if ( !Q_stricmpn( "saboteur", type, 8 ) )
-	{
-		NPC_Saboteur_Precache();
-	}
-	else if ( !Q_stricmp( "cultist_destroyer", type ) )
-	{
-		NPC_CultistDestroyer_Precache();
-	}
-}
-
-static inline void Game_NpcCorpseDying( gentity_t *self )
-{
-	(void)self;
-}
-
 static inline void Game_NpcHandleNavFlags( gentity_t *self )
 {
 	(void)self;
@@ -411,200 +223,6 @@ static inline void Game_NpcHandleNavFlags( gentity_t *self )
 static inline void Game_PreloadHumanoidAnims( void )
 {
 	G_ParseAnimFileSet( "_humanoid" );
-}
-
-static inline qboolean Game_NpcJumpBackingUp( void )
-{
-	return NPC_JumpBackingUp();
-}
-
-static inline bool Game_NpcPilotMasterUpdate( void )
-{
-	return Pilot_MasterUpdate();
-}
-
-static inline void Game_NpcBehaviorSetRancor( int bState )
-{
-	switch ( bState )
-	{
-	case BS_STAND_GUARD:
-	case BS_PATROL:
-	case BS_STAND_AND_SHOOT:
-	case BS_HUNT_AND_KILL:
-	case BS_DEFAULT:
-		NPC_BSRancor_Default();
-		break;
-	default:
-		NPC_BehaviorSet_Default( bState );
-		break;
-	}
-}
-
-static inline void Game_NpcBehaviorSetWampa( int bState )
-{
-	switch ( bState )
-	{
-	case BS_STAND_GUARD:
-	case BS_PATROL:
-	case BS_STAND_AND_SHOOT:
-	case BS_HUNT_AND_KILL:
-	case BS_DEFAULT:
-		NPC_BSWampa_Default();
-		break;
-	default:
-		NPC_BehaviorSet_Default( bState );
-		break;
-	}
-}
-
-static inline void Game_NpcBehaviorSetSandCreature( int bState )
-{
-	switch ( bState )
-	{
-	case BS_STAND_GUARD:
-	case BS_PATROL:
-	case BS_STAND_AND_SHOOT:
-	case BS_HUNT_AND_KILL:
-	case BS_DEFAULT:
-		NPC_BSSandCreature_Default();
-		break;
-	default:
-		NPC_BehaviorSet_Default( bState );
-		break;
-	}
-}
-
-static inline void Game_NpcBehaviorSetTusken( int bState )
-{
-	switch ( bState )
-	{
-	case BS_STAND_GUARD:
-	case BS_PATROL:
-	case BS_STAND_AND_SHOOT:
-	case BS_HUNT_AND_KILL:
-	case BS_DEFAULT:
-		NPC_BSTusken_Default();
-		break;
-	default:
-		NPC_BehaviorSet_Default( bState );
-		break;
-	}
-}
-
-static inline void Game_NpcBehaviorSetAnimal( int bState )
-{
-	switch ( bState )
-	{
-	case BS_DEFAULT:
-	case BS_STAND_GUARD:
-	case BS_PATROL:
-		NPC_BSAnimal_Default();
-		break;
-	default:
-		NPC_BehaviorSet_Default( bState );
-		break;
-	}
-}
-
-static inline qboolean Game_NpcRunGameClassBehavior( gentity_t *self, int bState )
-{
-	if ( Jedi_CultistDestroyer( self ) )
-	{
-		NPC_BSJedi_Default();
-		return qtrue;
-	}
-	if ( self->client->NPC_class == CLASS_SABER_DROID )
-	{
-		NPC_BSSD_Default();
-		return qtrue;
-	}
-	if ( self->client->NPC_class == CLASS_BOBAFETT )
-	{
-		Boba_Update();
-		if ( self->NPC->surrenderTime )
-		{
-			Boba_Flee();
-		}
-		else if ( !Boba_Tactics() )
-		{
-			if ( Boba_Flying( self ) )
-			{
-				NPC_BehaviorSet_Seeker( bState );
-			}
-			else
-			{
-				NPC_BehaviorSet_Jedi( bState );
-			}
-		}
-		return qtrue;
-	}
-	if ( self->client->NPC_class == CLASS_ROCKETTROOPER )
-	{
-		if ( RT_Flying( self ) || self->enemy != NULL )
-		{
-			NPC_BSRT_Default();
-		}
-		else
-		{
-			NPC_BehaviorSet_Stormtrooper( bState );
-		}
-		G_CheckCharmed( self );
-		return qtrue;
-	}
-	if ( self->client->NPC_class == CLASS_RANCOR )
-	{
-		Game_NpcBehaviorSetRancor( bState );
-		return qtrue;
-	}
-	if ( self->client->NPC_class == CLASS_SAND_CREATURE )
-	{
-		Game_NpcBehaviorSetSandCreature( bState );
-		return qtrue;
-	}
-	if ( self->client->NPC_class == CLASS_WAMPA )
-	{
-		Game_NpcBehaviorSetWampa( bState );
-		G_CheckCharmed( self );
-		return qtrue;
-	}
-	if ( self->client->ps.weapon == WP_TUSKEN_RIFLE )
-	{
-		if ( ( self->NPC->scriptFlags & SCF_ALT_FIRE ) )
-		{
-			NPC_BehaviorSet_Sniper( bState );
-		}
-		else
-		{
-			Game_NpcBehaviorSetTusken( bState );
-		}
-		G_CheckCharmed( self );
-		return qtrue;
-	}
-	if ( self->client->ps.weapon == WP_TUSKEN_STAFF )
-	{
-		Game_NpcBehaviorSetTusken( bState );
-		G_CheckCharmed( self );
-		return qtrue;
-	}
-	return qfalse;
-}
-
-static inline void Game_NpcUpdateAssassinShield( gentity_t *self )
-{
-	if ( self->client->NPC_class == CLASS_ASSASSIN_DROID )
-	{
-		BubbleShield_Update();
-	}
-}
-
-static inline qboolean Game_NpcRunTrooperBehavior( gentity_t *self, int bState )
-{
-	if ( NPC_IsTrooper( self ) )
-	{
-		NPC_BehaviorSet_Trooper( bState );
-		return qtrue;
-	}
-	return qfalse;
 }
 
 static inline void Game_NpcRunCivilianBehavior( int bState )
@@ -617,10 +235,6 @@ extern gentity_t *NPC;
 extern gNPC_t *NPCInfo;
 extern usercmd_t ucmd;
 extern int delayedShutDown;
-extern void Boba_FireDecide( void );
-extern void NPC_Tusken_Taunt( void );
-extern qboolean G_TuskenAttackAnimDamage( gentity_t *self );
-extern void NPC_EvasionSaber( void );
 extern qboolean NAV_DirSafe( gentity_t *self, vec3_t dir, float dist );
 extern void NPC_SetAnim( gentity_t *ent, int setAnimParts, int anim, int setAnimFlags, int iBlend );
 extern qboolean NPC_UpdateAngles( qboolean doPitch, qboolean doYaw );
@@ -878,21 +492,13 @@ static inline void Game_NavFleeSteer( bool hasEscapePoint, bool &reachedEscapePo
 	STEER::DeActivate( NPC, &ucmd );
 }
 
-static inline void Game_BobaFireDecide( void ) { Boba_FireDecide(); }
-static inline void Game_TuskenTaunt( void ) { NPC_Tusken_Taunt(); }
-static inline qboolean Game_TuskenAttackAnimDamage( gentity_t *self ) { return G_TuskenAttackAnimDamage( self ); }
-static inline void Game_NpcEvasionSaber( void ) { NPC_EvasionSaber(); }
 static inline qboolean Game_NavDirSafe( gentity_t *self, vec3_t dir, float dist ) { return NAV_DirSafe( self, dir, dist ); }
 
 // ARC-03c Wave 3 hooks (AI_Jedi)
 extern qboolean NAV_MoveDirSafe( gentity_t *self, usercmd_t *cmd, float distScale = 1.0f );
-extern void RT_FireDecide( void );
-extern void RT_JetPackEffect( int duration );
 
 static inline qboolean Game_AllowJediKataAndKick( void ) { return qtrue; }
 static inline qboolean Game_NavMoveDirSafe( gentity_t *self, usercmd_t *cmd, float distScale ) { return NAV_MoveDirSafe( self, cmd, distScale ); }
-static inline void Game_RTFireDecide( void ) { RT_FireDecide(); }
-static inline void Game_RTJetPackEffect( int duration ) { RT_JetPackEffect( duration ); }
 static inline qboolean Game_NavHasBeenBlockedFor( gentity_t *self, int duration ) { return (qboolean)STEER::HasBeenBlockedFor( self, duration ); }
 static inline qboolean Game_NavJediTryJumpToEnemy( void ) { return qfalse; }
 static inline qboolean Game_NavJediTryJumpBlocked( void ) { return qfalse; }
@@ -932,23 +538,11 @@ static inline void Game_SaberDeactivateTrail( gentity_t *ent )
 }
 
 // ARC-03d Wave 2 hooks (g_combat)
-extern void NPC_LeaveTroop( gentity_t *actor );
-extern void Rancor_DropVictim( gentity_t *self );
-extern void Wampa_DropVictim( gentity_t *self );
-extern qboolean Wampa_CheckDropVictim( gentity_t *self, qboolean excludeMe );
 extern void WP_StopForceHealEffects( gentity_t *self );
-extern qboolean Boba_StopKnockdown( gentity_t *self, gentity_t *pusher, const vec3_t pushDir, qboolean forceKnockdown = qfalse );
-extern void Boba_DustFallNear( const vec3_t origin, int dustcount );
 extern void G_StartRoll( gentity_t *ent, int anim );
 extern void PM_CmdForRoll( playerState_t *ps, usercmd_t *pCmd );
 
-static inline void Game_CombatNpcLeaveTroop( gentity_t *self ) { NPC_LeaveTroop( self ); }
-static inline void Game_CombatRancorDropVictim( gentity_t *self ) { Rancor_DropVictim( self ); }
-static inline void Game_CombatWampaDropVictim( gentity_t *self ) { Wampa_DropVictim( self ); }
-static inline qboolean Game_CombatWampaCheckDropVictim( gentity_t *self, qboolean excludeMe ) { return Wampa_CheckDropVictim( self, excludeMe ); }
 static inline void Game_CombatStopForceHealEffects( gentity_t *self ) { WP_StopForceHealEffects( self ); }
-static inline qboolean Game_CombatBobaStopKnockdown( gentity_t *self, gentity_t *pusher, const vec3_t pushDir ) { return Boba_StopKnockdown( self, pusher, pushDir ); }
-static inline void Game_CombatBobaDustFallNear( const vec3_t origin, int dustcount ) { Boba_DustFallNear( origin, dustcount ); }
 // TODO(ARC-03f): retire once bg_pmove.cpp unifies.
 static inline void Game_StartRoll( gentity_t *ent, int anim ) { G_StartRoll( ent, anim ); }
 
@@ -964,8 +558,6 @@ static inline void Game_CmdForRoll( playerState_t *ps, usercmd_t *pCmd )
 extern cvar_t *g_char_skin_head;
 extern cvar_t *g_char_skin_torso;
 extern cvar_t *g_char_skin_legs;
-extern void Rail_LockCenterOfTrack( const char *trackName );
-extern void Rail_UnLockCenterOfTrack( const char *trackName );
 extern void WP_SetSaberOrigin( gentity_t *self, vec3_t newOrg );
 extern void G_ChangePlayerModel( gentity_t *ent, const char *newModel );
 
@@ -987,16 +579,6 @@ static inline int Game_ClampScriptForceLevel( int entID, int forceLevel, int cur
 static inline qboolean Game_ScriptForcePowerUpdatesDatapad( void )
 {
 	return qfalse;
-}
-
-static inline void Game_RailLockCenterOfTrack( const char *trackName )
-{
-	Rail_LockCenterOfTrack( trackName );
-}
-
-static inline void Game_RailUnLockCenterOfTrack( const char *trackName )
-{
-	Rail_UnLockCenterOfTrack( trackName );
 }
 
 // TODO(ARC-03f): retire once wp_saber.cpp unifies.
@@ -1041,6 +623,202 @@ static inline qboolean Game_GetObjectiveLightside( float *value )
 {
 	*value = level.clients[0].sess.mission_objectives[LIGHTSIDE_OBJ].status;
 	return qtrue;
+}
+
+// ARC-03f Wave 1 hooks (ARC-12 pistol swap + NAV-01 steering for moved AI files)
+static inline int Game_BryarDamageWeapon( const gentity_t *ent )
+{
+	(void)ent;
+	return WP_BRYAR_PISTOL;
+}
+
+static inline int Game_BryarMissileWeapon( const gentity_t *ent )
+{
+	if ( ent->s.weapon == WP_BLASTER_PISTOL || ent->s.weapon == WP_JAWA )
+	{
+		return ent->s.weapon;
+	}
+	return WP_BRYAR_PISTOL;
+}
+
+static inline void Game_NavSteerSeek( gentity_t *ent, const vec3_t &dest, usercmd_t *cmd )
+{
+	STEER::Activate( ent );
+	STEER::Seek( ent, dest );
+	STEER::AvoidCollisions( ent );
+	STEER::DeActivate( ent, cmd );
+}
+
+static inline qboolean Game_NavPilotGotoVehicle( gentity_t *ent, gentity_t *vehicle, usercmd_t *cmd )
+{
+	qboolean reached = qfalse;
+	STEER::Activate( ent );
+	if ( STEER::Reached( ent, vehicle, 80.0f ) )
+	{
+		reached = qtrue;
+	}
+	else if ( NAV::OnNeighboringPoints( ent, vehicle ) )
+	{
+		STEER::Persue( ent, vehicle, 50.0f, 0.0f, 30.0f, 0.0f, true );
+	}
+	else if ( !NAV::GoTo( ent, vehicle ) )
+	{
+		STEER::Stop( ent );
+	}
+	STEER::AvoidCollisions( ent );
+	STEER::DeActivate( ent, cmd );
+	return reached;
+}
+
+static inline void Game_NavNextPosition( gentity_t *ent, const vec3_t fallback, vec3_t out )
+{
+	if ( NAV::HasPath( ent ) )
+	{
+		VectorCopy( NAV::NextPosition( ent ), out );
+	}
+	else
+	{
+		VectorCopy( fallback, out );
+	}
+}
+
+static inline qboolean Game_NavReachedPoint( gentity_t *actor, const vec3_t &pt, float radius )
+{
+	return STEER::Reached( actor, pt, radius ) ? qtrue : qfalse;
+}
+
+static inline void Game_NavTrooperSteer( gentity_t *actor, gentity_t *npc, gentity_t *fleeFrom, qboolean *atPos, usercmd_t *cmd )
+{
+	STEER::Activate( actor );
+	if ( fleeFrom )
+	{
+		STEER::Flee( actor, fleeFrom->currentOrigin, 1.0f );
+		*atPos = qfalse;
+	}
+	if ( *atPos )
+	{
+		NAV::ClearPath( actor );
+		STEER::Stop( actor );
+	}
+	else
+	{
+		bool moveSuccess = STEER::GoTo( npc, actor->pos1, 10.0f, false );
+		if ( !moveSuccess )
+		{
+			moveSuccess = NAV::GoTo( npc, actor->pos1 );
+		}
+		if ( !moveSuccess || ( level.time - actor->lastMoveTime ) > 4000 )
+		{
+			*atPos = qtrue;
+		}
+	}
+	STEER::DeActivate( actor, cmd );
+}
+
+static inline void Game_NavAnimalSteer( gentity_t *ent, gentity_t *leader,
+	qboolean charmedApproach, qboolean charmedDocile, qboolean evadeThreat, usercmd_t *cmd )
+{
+	STEER::Activate( ent );
+	if ( charmedApproach )
+	{
+		NAV::GoTo( ent, ent->NPC->investigateGoal );
+	}
+	else if ( charmedDocile )
+	{
+		NAV::ClearPath( ent );
+		STEER::Stop( ent );
+	}
+	else if ( evadeThreat )
+	{
+		NAV::ClearPath( ent );
+		STEER::Flee( ent, ent->NPC->investigateGoal );
+	}
+	else if ( leader && leader != ent )
+	{
+		float followDist = 100.0f;
+		float curDist = Distance( ent->currentOrigin, leader->followPos );
+		STEER::FollowLeader( ent, leader, followDist );
+		bool inSeekRange = ( curDist < followDist * 10.0f );
+		bool onNbrPoints = NAV::OnNeighboringPoints( NAV::GetNearestNode( ent ), leader->followPosWaypoint );
+		bool leaderStop = ( ( level.time - leader->lastMoveTime ) > 500 );
+		if ( inSeekRange || onNbrPoints )
+		{
+			NAV::ClearPath( ent );
+			if ( leaderStop )
+			{
+				STEER::Stop( ent );
+			}
+			else
+			{
+				STEER::Seek( ent, leader->followPos, fabsf( followDist ) / 2.0f, 1.0f, leader->resultspeed );
+			}
+		}
+		else
+		{
+			NAV::GoTo( ent, leader->followPosWaypoint );
+		}
+		STEER::Separation( ent, 4.0f );
+		STEER::AvoidCollisions( ent, leader );
+	}
+	else
+	{
+		bool hasPath = NAV::HasPath( ent );
+		if ( hasPath )
+		{
+			hasPath = NAV::UpdatePath( ent );
+			if ( hasPath )
+			{
+				STEER::Path( ent );
+				STEER::AvoidCollisions( ent );
+			}
+		}
+		if ( !hasPath )
+		{
+			if ( ent->NPC->investigateDebounceTime < level.time )
+			{
+				ent->NPC->aiFlags &= ~NPCAI_OFF_PATH;
+				ent->NPC->aiFlags &= ~NPCAI_WALKING;
+				int nextSubstate = Q_irand( 0, 10 );
+				bool randomPathNode = ( nextSubstate < 8 );
+				bool pathlessWander = ( nextSubstate < 9 );
+				if ( randomPathNode )
+				{
+					if ( Q_irand( 0, 1 ) == 0 )
+					{
+						ent->NPC->aiFlags |= NPCAI_WALKING;
+					}
+					ent->NPC->investigateDebounceTime = level.time + Q_irand( 3000, 10000 );
+					NAV::FindPath( ent, NAV::ChooseRandomNeighbor( NAV::GetNearestNode( ent ) ) );
+				}
+				else if ( pathlessWander )
+				{
+					if ( Q_irand( 0, 1 ) == 0 )
+					{
+						ent->NPC->aiFlags |= NPCAI_WALKING;
+					}
+					ent->NPC->investigateDebounceTime = level.time + Q_irand( 3000, 10000 );
+					ent->NPC->aiFlags |= NPCAI_OFF_PATH;
+				}
+				else
+				{
+					ent->NPC->investigateDebounceTime = level.time + Q_irand( 2000, 6000 );
+				}
+			}
+			else
+			{
+				if ( ent->NPC->aiFlags & NPCAI_OFF_PATH )
+				{
+					STEER::Wander( ent );
+					STEER::AvoidCollisions( ent );
+				}
+				else
+				{
+					STEER::Stop( ent );
+				}
+			}
+		}
+	}
+	STEER::DeActivate( ent, cmd );
 }
 
 #endif // __G_GAME_HOOKS_H__

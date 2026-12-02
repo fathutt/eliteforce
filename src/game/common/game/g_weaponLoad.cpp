@@ -110,6 +110,11 @@ void FX_ATSTMainProjectileThink( centity_t *cent, const struct weaponInfo_s *wea
 void FX_ATSTSideMainProjectileThink( centity_t *cent, const struct weaponInfo_s *weapon );
 void FX_ATSTSideAltProjectileThink( centity_t *cent, const struct weaponInfo_s *weapon );
 
+// Concussion rifle, Tusken rifle, Noghri stick
+void FX_ConcProjectileThink( centity_t *cent, const struct weaponInfo_s *weapon );
+void FX_TuskenShotProjectileThink( centity_t *cent, const struct weaponInfo_s *weapon );
+void FX_NoghriShotProjectileThink( centity_t *cent, const struct weaponInfo_s *weapon );
+
 // Table used to attach an extern missile function string to the actual cgame function
 func_t	funcs[] = {
 	{"bryar_func",			FX_BryarProjectileThink},
@@ -130,7 +135,9 @@ func_t	funcs[] = {
 	{"atstmain_func",		FX_ATSTMainProjectileThink},
 	{"atst_side_alt_func",	FX_ATSTSideAltProjectileThink},
 	{"atst_side_main_func",	FX_ATSTSideMainProjectileThink},
-	DF3_WEAPON_FX_FUNCS_EXTRA
+	{"conc_func",			FX_ConcProjectileThink},
+	{"tusk_shot_func",		FX_TuskenShotProjectileThink},
+	{"noghri_shot_func",	FX_NoghriShotProjectileThink},
 	{NULL,					NULL}
 };
 

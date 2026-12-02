@@ -1017,7 +1017,7 @@ static qboolean NPC_ST_InvestigateEvent( int eventID, bool extraSuspicious )
 		NPCInfo->pauseTime						= level.time;
 		VectorCopy( level.alertEvents[eventID].position, NPCInfo->investigateGoal );
 		if ( NPC->client->NPC_class == CLASS_ROCKETTROOPER
-			&& !Game_RTFlying( NPC ) )
+			&& !RT_Flying( NPC ) )
 		{
 			//if ( !Q_irand( 0, 2 ) )
 			{//look around
@@ -2585,7 +2585,7 @@ void NPC_BSST_Attack( void )
 		&& NPC->enemy->s.weapon == WP_SABER )//fighting a saber-user
 	{//commando saboteur vs. jedi/reborn
 		//see if we need to avoid their saber
-		Game_NpcEvasionSaber();
+		NPC_EvasionSaber();
 	}
 
 	if ( //!TIMER_Done( NPC, "flee" ) ||
@@ -2699,7 +2699,7 @@ void NPC_BSST_Default( void )
 
 	if ( NPC->s.weapon == WP_NOGHRI_STICK )
 	{
-		if ( Game_TuskenAttackAnimDamage( NPC ) )
+		if ( G_TuskenAttackAnimDamage( NPC ) )
 		{
 			Noghri_StickTrace();
 		}

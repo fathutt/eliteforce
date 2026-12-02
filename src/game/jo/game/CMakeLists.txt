@@ -44,14 +44,12 @@ if(WIN32)
 endif(WIN32)
 
 set(JOGameGameFiles
-	"${JODir}/game/AI_GalakMech.cpp"
 	"${JODir}/game/q3_icarus_jo.cpp"
 	"${JODir}/game/Q3_Registers.cpp"
 	"${JODir}/game/bg_pmove.cpp"
 	"${JODir}/game/g_ICARUS.cpp"
 	"${JODir}/game/g_client_jo.cpp"
 	"${JODir}/game/g_cmds_jo.cpp"
-	"${JODir}/game/g_emplaced.cpp"
 	"${JODir}/game/g_main_jo.cpp"
 	"${JODir}/game/g_nav.cpp"
 	"${JODir}/game/g_navnew.cpp"
@@ -62,11 +60,9 @@ set(JOGameGameFiles
 	"${JODir}/game/g_target_jo.cpp"
 	"${JODir}/game/g_weaponLoad_table.h"
 	"${SrcDir}/core/GenericParser2.cpp"
-	"${JODir}/game/wp_bryar_pistol.cpp"
 	"${JODir}/game/wp_saber.cpp"
 	"${JODir}/game/jo_cgame_bridge.cpp"
 	"${JODir}/game/Q3_Registers.h"
-	"${JODir}/game/g_functions_table.h"
 	"${JODir}/game/g_game_hooks.h"
 	"${JODir}/game/g_headers.h"
 	"${JODir}/game/g_icarus.h"
@@ -129,6 +125,19 @@ set(JOGameIcarusFiles
 	)
 source_group("icarus" FILES ${JOGameIcarusFiles})
 set(JOGameFiles ${JOGameFiles} ${JOGameIcarusFiles})
+
+set(JOGameRatlFiles
+	"${SrcDir}/core/ratl/ratl.cpp"
+	)
+source_group("ratl" FILES ${JOGameRatlFiles})
+set(JOGameFiles ${JOGameFiles} ${JOGameRatlFiles})
+
+set(JOGameRavlFiles
+	"${SrcDir}/core/ravl/CVec.cpp"
+	"${SrcDir}/core/ravl/CVec.h"
+	)
+source_group("ravl" FILES ${JOGameRavlFiles})
+set(JOGameFiles ${JOGameFiles} ${JOGameRavlFiles})
 
 set(JOGameRuflFiles
 	"${SrcDir}/core/rufl/hstring.cpp"

@@ -23,8 +23,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "game/b_local.h"
 #include "cgame/cg_local.h"
 #include "game/g_functions.h"
-#include "g_navigator.h"
-#include "g_nav.h"
+#include "game/g_game_hooks.h"
+#include "game/g_nav.h"
 
 // These define the working combat range for these suckers
 #define MIN_DISTANCE		128
@@ -186,10 +186,7 @@ void Rancor_Move( qboolean visible )
 				{
 					ucmd.buttons &= ~BUTTON_WALKING;				// Unset from MoveToGoal()
 				}
-				STEER::Activate(NPC);
-				STEER::Seek(NPC, dest);
-				STEER::AvoidCollisions(NPC);
-				STEER::DeActivate(NPC, &ucmd);
+				Game_NavSteerSeek( NPC, dest, &ucmd );
 				/*
 				VectorSubtract( dest, NPC->currentOrigin, NPC->client->ps.moveDir );
 				NPC->client->ps.speed = VectorNormalize( NPC->client->ps.moveDir );
@@ -272,10 +269,7 @@ void Rancor_Move( qboolean visible )
 					}
 					else
 					{//try to move  towards him
-						STEER::Activate(NPC);
-						STEER::Seek(NPC, dest);
-						STEER::AvoidCollisions(NPC);
-						STEER::DeActivate(NPC, &ucmd);
+						Game_NavSteerSeek( NPC, dest, &ucmd );
 					}
 					//let him know he should attack at random out of frustration?
 					if ( NPCInfo->goalEntity == NPC->enemy )
@@ -1342,10 +1336,7 @@ qboolean Rancor_AttackBBrush( void )
 		|| trace.entityNum != NPCInfo->blockedEntity->s.number )//OR blocked by something else
 	{//keep moving towards it
 		ucmd.buttons &= ~BUTTON_WALKING;				// Unset from MoveToGoal()
-		STEER::Activate(NPC);
-		STEER::Seek(NPC, center);
-		STEER::AvoidCollisions(NPC);
-		STEER::DeActivate(NPC, &ucmd);
+		Game_NavSteerSeek( NPC, center, &ucmd );
 		/*
 		VectorCopy( dir2Brush, NPC->client->ps.moveDir );
 		if ( NPC->client->ps.speed < NPCInfo->stats.walkSpeed )

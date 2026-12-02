@@ -42,7 +42,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 void		Boba_Precache( void );
 void		Boba_DustFallNear(const vec3_t origin, int dustcount);
 void		Boba_ChangeWeapon(int wp);
-qboolean	Boba_StopKnockdown(gentity_t *self, gentity_t *pusher, const vec3_t pushDir, qboolean forceKnockdown = qfalse);
+// Boba_StopKnockdown is declared in game/g_local.h
 
 // Flight Related Functions (also used by Rocket Trooper)
 //--------------------------------------------------------

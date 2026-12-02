@@ -587,7 +587,7 @@ void NPC_Pain( gentity_t *self, gentity_t *inflictor, gentity_t *other, const ve
 
 	if (self->client && self->client->NPC_class==CLASS_BOBAFETT)
 	{
-		Game_BobaPain( self, inflictor, damage, mod );
+		Boba_Pain( self, inflictor, damage, mod );
 	}
 
 

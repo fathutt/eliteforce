@@ -51,9 +51,6 @@ static qboolean G_WeaponNumForPerGameName( const char *tokenStr, int *weaponNum 
 	return qfalse;
 }
 
-// Outcast has none of Academy's three projectile effects.
-#define DF3_WEAPON_FX_FUNCS_EXTRA
-
 // The retail installation the player should check for a missing weapons.dat.
 // This is the RETAIL name on purpose, not DF3_TITLE_OUTCAST - it names a folder
 // on their disk. See src/core/titles.h.

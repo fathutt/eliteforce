@@ -328,7 +328,7 @@ qboolean Pickup_Saber( gentity_t *self, qboolean hadSaber, gentity_t *pickUpSabe
 		}
 
 		if ( pickUpSaber->count == 1
-			&& Game_SaberPickuppableDroppedSabers() )
+			&& g_saberPickuppableDroppedSabers->integer )
 		{
 			swapSabers = qtrue;
 		}

@@ -1480,9 +1480,58 @@ void NPC_PrecacheByClassName( const char* type )
 	{
 		NPC_Jawa_Precache();
 	}
-	else
+	else if ( !Q_stricmp( "rancor", type ) )
 	{
-		Game_PrecacheByClassNameExtra( type );
+		NPC_Rancor_Precache();
+	}
+	else if ( !Q_stricmp( "mutant_rancor", type ) )
+	{
+		NPC_Rancor_Precache();
+		NPC_MutantRancor_Precache();
+	}
+	else if ( !Q_stricmp( "wampa", type ) )
+	{
+		NPC_Wampa_Precache();
+	}
+	else if ( !Q_stricmp( "sand_creature", type ) )
+	{
+		SandCreature_Precache();
+	}
+	else if ( !Q_stricmp( "boba_fett", type ) )
+	{
+		Boba_Precache();
+	}
+	else if ( !Q_stricmp( "rockettrooper2", type ) || !Q_stricmp( "rockettrooper2Officer", type ) )
+	{
+		RT_Precache();
+	}
+	else if ( !Q_stricmp( "tavion_scepter", type ) )
+	{
+		NPC_TavionScepter_Precache();
+	}
+	else if ( !Q_stricmp( "tavion_sith_sword", type ) )
+	{
+		NPC_TavionSithSword_Precache();
+	}
+	else if ( !Q_stricmp( "rosh_dark", type ) )
+	{
+		NPC_Rosh_Dark_Precache();
+	}
+	else if ( !Q_stricmpn( "tusken", type, 6 ) )
+	{
+		NPC_Tusken_Precache();
+	}
+	else if ( !Q_stricmpn( "saboteur", type, 8 ) )
+	{
+		NPC_Saboteur_Precache();
+	}
+	else if ( !Q_stricmp( "cultist_destroyer", type ) )
+	{
+		NPC_CultistDestroyer_Precache();
+	}
+	else if ( !Q_stricmp( "galak_mech", type ) )
+	{
+		NPC_GalakMech_Precache();
 	}
 }
 

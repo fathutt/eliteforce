@@ -873,7 +873,7 @@ void FireWeapon( gentity_t *ent, qboolean alt_fire )
 	case WP_TUSKEN_RIFLE:
 		if ( alt_fire )
 		{
-			Game_FireTuskenRifle( ent );
+			WP_FireTuskenRifle( ent );
 		}
 		else
 		{
@@ -907,7 +907,7 @@ void FireWeapon( gentity_t *ent, qboolean alt_fire )
 		break;
 
 	case WP_CONCUSSION:
-		Game_FireConcussion( ent, alt_fire );
+		WP_Concussion( ent, alt_fire );
 		break;
 
 	case WP_THERMAL:
@@ -935,7 +935,7 @@ void FireWeapon( gentity_t *ent, qboolean alt_fire )
 
 	case WP_MELEE:
 		alert = 0; // if you want it to alert enemies, remove this
-		if ( !alt_fire || !Game_DebugMeleeEnabled() )
+		if ( !alt_fire || !g_debugMelee->integer )
 		{
 			WP_Melee( ent );
 		}
@@ -1002,7 +1002,7 @@ void FireWeapon( gentity_t *ent, qboolean alt_fire )
 	case WP_NOGHRI_STICK:
 		if ( !alt_fire )
 		{
-			Game_FireNoghriStick( ent );
+			WP_FireNoghriStick( ent );
 		}
 		//else does melee attack/damage/func
 		break;

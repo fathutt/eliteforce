@@ -68,7 +68,6 @@ void G_ResetGameLevelState( void )
 	navCalcPathTime = 0;
 	g_saber_color_seen = 0;
 	Q3_InitVariables();
-	NPC_ResetStatsState();
 }
 
 void G_InitGameEarly( void )

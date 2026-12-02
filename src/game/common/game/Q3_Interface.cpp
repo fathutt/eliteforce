@@ -7896,11 +7896,11 @@ void	CDf3GameInterface::Set( int taskID, int entID, const char *type_name, const
 		break;
 
 	case SET_RAILCENTERTRACKLOCKED :
-		Game_RailLockCenterOfTrack((char *) data);
+		Rail_LockCenterOfTrack((char *) data);
 		break;
 
 	case SET_RAILCENTERTRACKUNLOCKED :
-		Game_RailUnLockCenterOfTrack((char *) data);
+		Rail_UnLockCenterOfTrack((char *) data);
 		break;
 
 	case SET_DELAYSCRIPTTIME:
