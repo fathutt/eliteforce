@@ -26,7 +26,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 //	is not directly portable from engine to engine.
 //
 //	-- jweier
-#include "g_local.h"
+#include "game/g_local.h"
 #include "game/g_functions.h"
 #include "Q3_Interface.h"
 #include "anims.h"
@@ -37,7 +37,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "icarus/sequencer.h"	// CSequencer::SEQ_OK, for the test in RunScript
 #include "../game/objectives.h"
 #include "game/g_roff.h"
-#include "../cgame/cg_local.h"
+#include "cgame/cg_local.h"
 #include "game/wp_saber.h"
 #include "game/g_vehicles.h"
 #include "g_navigator.h"

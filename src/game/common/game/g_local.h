@@ -28,10 +28,14 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // define GAME_INCLUDE so that g_public.h does not define the
 // short, server-visible gclient_t and gentity_t structures,
 // because we define the full size ones in this file
+#ifndef GAME_INCLUDE
 #define	GAME_INCLUDE
-#include "g_shared.h"
-#include "anims.h"
+#endif
+#include "game/g_shared.h"
+#include "game/anims.h"
 #include "game/dmstates.h"
+#include <array>
+#include <ctime>
 
 //==================================================================
 
@@ -40,17 +44,16 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 struct Vehicle_t;
 extern Vehicle_t *G_IsRidingVehicle( gentity_t *pEnt );
 
-// DF3_BSP_INSTANCE_DEPTH: see the note beside Outcast's copy. This game counts
-// instance depth while spawning; the other has no instances. ARC-91.
+// DF3_BSP_INSTANCE_DEPTH: Academy counts sub-BSP instance depth while spawning
+// (misc_bsp); Outcast has no sub-BSPs, so level.mBSPInstanceDepth is always 0.
 #define DF3_BSP_INSTANCE_DEPTH		( level.mBSPInstanceDepth )
 
-// DF3_STYLES_FROM_SABER_OFFENSE: in this game styles are DATA - a .sab file, the
-// g_fighting_style cvar, addsaberstyle - and the offence level grants none of
-// them on its own. So the ladder adds nothing here. ARC-88.
-#define DF3_STYLES_FROM_SABER_OFFENSE( ps )	( 0 )
+// DF3_STYLES_FROM_SABER_OFFENSE is defined per game in game/game_defs.h.
 
 
 #define BODY_QUEUE_SIZE		8
+
+#define Q3_INFINITE			16777216
 
 
 #define	FRAMETIME			100					// msec
@@ -102,7 +105,7 @@ extern Vehicle_t *G_IsRidingVehicle( gentity_t *pEnt );
 // the gamecode's own section, well BELOW animFileSet_t, and the range check in
 // sg_import needs it - Outcast's copy of this class lives in anims.h and had
 // the same problem for the same reason.
-void QDECL G_Error( const char *fmt, ... );
+void NORETURN QDECL G_Error( const char *fmt, ... );
 
 class animFileSet_t
 {
@@ -528,9 +531,15 @@ void Cmd_Score_f (gentity_t *ent);
 //
 void G_RunItem( gentity_t *ent );
 void RespawnItem( gentity_t *ent );
+
+void UseHoldableItem( gentity_t *ent );
+void PrecacheItem (gitem_t *it);
 gentity_t *Drop_Item( gentity_t *ent, gitem_t *item, float angle, qboolean copytarget );
+void SetRespawn (gentity_t *ent, float delay);
 void G_SpawnItem (gentity_t *ent, gitem_t *item);
 void FinishSpawningItem( gentity_t *ent );
+void Think_Weapon (gentity_t *ent);
+int ArmorIndex (gentity_t *ent);
 void	Add_Ammo (gentity_t *ent, int weapon, int count);
 void Touch_Item (gentity_t *ent, gentity_t *other, trace_t *trace);
 
@@ -557,10 +566,11 @@ void G_PlayEffect( const char *name, const vec3_t origin );
 void G_PlayEffect( const char *name, int clientNum );
 void G_PlayEffect( const char *name, const vec3_t origin, const vec3_t fwd );
 void G_PlayEffect( const char *name, const vec3_t origin, const vec3_t axis[3] );
+void G_PlayEffect( const char *name, const int modelIndex, const int boltIndex, const int entNum);
 void G_PlayEffect( int fxID, const vec3_t origin );
 void G_PlayEffect( int fxID, const vec3_t origin, const vec3_t fwd );
 void G_PlayEffect( int fxID, const vec3_t origin, const vec3_t axis[3] );
-void G_PlayEffect( int fxID, const int modelIndex, const int boltIndex, const int entNum, const vec3_t origin, int iLoopTime = qfalse, qboolean isRelative = qfalse );//iLoopTime 0 = not looping, 1 for infinite, else duration
+void G_PlayEffect( int fxID, const int modelIndex, const int boltIndex, const int entNum, const vec3_t origin, int iLoopTime = 0, qboolean isRelative = qfalse );//iLoopTime 0 = not looping, 1 for infinite, else duration
 void G_PlayEffect( int fxID, int entNum, const vec3_t fwd );
 void G_StopEffect( int fxID, const int modelIndex, const int boltIndex, const int entNum );
 void G_StopEffect(const char *name, const int modelIndex, const int boltIndex, const int entNum );
@@ -575,7 +585,7 @@ void	G_UseTargets (gentity_t *ent, gentity_t *activator);
 void	G_UseTargets2 (gentity_t *ent, gentity_t *activator, const char *string);
 void	G_SetMovedir ( vec3_t angles, vec3_t movedir);
 
-void	G_InitGentity( gentity_t *e, qboolean bFreeG2 );
+void	G_InitGentity( gentity_t *e, qboolean bFreeG2 = qtrue );
 gentity_t	*G_Spawn (void);
 gentity_t *G_TempEntity( const vec3_t origin, int event );
 void	G_Sound( gentity_t *ent, int soundIndex );
@@ -585,6 +595,7 @@ void	G_TouchTriggers (gentity_t *ent);
 void	G_TouchTeamClients (gentity_t *ent);
 void	G_TouchSolids (gentity_t *ent);
 
+float	*tv (float x, float y, float z);
 char	*vtos( const vec3_t v );
 
 float vectoyaw( const vec3_t vec );
@@ -605,7 +616,7 @@ gentity_t *TossClientItems( gentity_t *self );
 void ExplodeDeath_Wait( gentity_t *self, gentity_t *inflictor, gentity_t *attacker, int damage, int meansOfDeath,int dFlags,int hitLoc );
 void ExplodeDeath( gentity_t *self );
 void GoExplodeDeath( gentity_t *self, gentity_t *other, gentity_t *activator);
-void G_ApplyKnockback( gentity_t *targ, const vec3_t newDir, float knockback );
+void G_ApplyKnockback( gentity_t *targ, vec3_t newDir, float knockback );
 void G_Throw( gentity_t *targ, const vec3_t newDir, float push );
 
 // damage flags
@@ -632,6 +643,11 @@ void G_Throw( gentity_t *targ, const vec3_t newDir, float push );
 // g_missile.c
 //
 void G_RunMissile( gentity_t *ent );
+
+gentity_t *fire_blaster (gentity_t *self, vec3_t start, vec3_t aimdir);
+gentity_t *fire_plasma (gentity_t *self, vec3_t start, vec3_t aimdir);
+gentity_t *fire_grenade (gentity_t *self, vec3_t start, vec3_t aimdir);
+gentity_t *fire_rocket (gentity_t *self, vec3_t start, vec3_t dir);
 
 //
 // g_mover.c
@@ -663,9 +679,12 @@ void IT_LoadItemParms( void );
 //
 // g_client.c
 //
+team_t PickTeam( int ignoreClientNum );
 void SetClientViewAngle( gentity_t *ent, vec3_t angle );
 gentity_t *SelectSpawnPoint ( vec3_t avoidPoint, team_t team, vec3_t origin, vec3_t angles );
 void respawn (gentity_t *ent);
+void InitClientPersistant (gclient_t *client);
+void InitClientResp (gclient_t *client);
 qboolean ClientSpawn( gentity_t *ent, SavedGameJustLoaded_e eSavedGameJustLoaded );
 void player_die (gentity_t *self, gentity_t *inflictor, gentity_t *attacker, int damage, int mod, int dFlags, int hitLoc);
 void AddScore( gentity_t *ent, int score );
@@ -832,6 +851,10 @@ void TAG_ShowTags( int flags );
 
 // Reference tags END
 
+typedef std::map < std::string, int, std::less<std::string> >		entlist_t;
+typedef std::map < std::string, pscript_t*, std::less<std::string> >	bufferlist_t;
+typedef std::map < std::string, std::array<char, MAX_STRING_CHARS> >		cvarlist_t;
+
 extern char *G_NewString( const char *string );
 
 // some stuff for savegames...
@@ -845,6 +868,7 @@ extern qboolean G_ActivateBehavior( gentity_t *ent, int bset );
 //Timing information
 void		TIMER_Clear( void );
 void		TIMER_Clear( int idx );
+void		TIMER_Clear( gentity_t *ent );
 void		TIMER_Save( void );
 void		TIMER_Load( void );
 void		TIMER_Set( gentity_t *ent, const char *identifier, int duration );

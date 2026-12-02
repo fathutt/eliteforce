@@ -846,7 +846,15 @@ static const uint32_t DF3_SAVE_MAGIC = INT_ID('D', 'F', '3', 'S');
 // Version 24, 5 October: AUD-06. String fields are written whole (the list
 // held 63 characters and wrote the truncated copy under the full length), and
 // a client chunk of the wrong size is refused instead of read as retail's.
-static const uint32_t DF3_SAVE_FORMAT_VERSION = 25;
+// Version 25, 2 December: ARC-10. Removed vehicleModel from entityState_t and
+// playerState_t.
+//
+// Version 26, 2 December: ARC-86. Unified bg_public.h, g_shared.h, g_local.h,
+// cg_local.h in src/game/common; Outcast adopts Academy's gclient_t/gentity_t
+// layout (MAX_MISSION_OBJ 100, short bolt/bone fields, plain gclient_t without
+// RetailGClient), EF_NO_TED moves to 0x01000000, and mTargetAdjust is nulled
+// on save in both games.
+static const uint32_t DF3_SAVE_FORMAT_VERSION = 26;
 
 // Returns true when the file in hand is one of ours and one we can read.  Says
 // why when it is not, ONCE, naming both numbers - a loader that refuses without

@@ -23,11 +23,11 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 // g_misc.c
 
-#include "g_local.h"
+#include "game/g_local.h"
 #include "game/g_functions.h"
 #include "g_nav.h"
 #include "game/g_items.h"
-#include "../cgame/cg_local.h"
+#include "cgame/cg_local.h"
 #include "b_local.h"
 
 extern gentity_t *G_FindDoorTrigger( gentity_t *door );

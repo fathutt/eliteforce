@@ -27,7 +27,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #ifndef _WIN32
 #include <unistd.h>
 #endif
-#include "g_local.h"
+#include "game/g_local.h"
 #include "game/fields.h"
 #include "objectives.h"
 #include "cgame/cg_camera.h"
@@ -157,6 +157,7 @@ static const save_field_t savefields_LevelLocals[] =
 	{strLLOFS(locationHead),	F_GENTITY},
 	{strLLOFS(alertEvents),		F_ALERTEVENT},
 	{strLLOFS(groups),			F_AIGROUPS},
+	{strLLOFS(mTargetAdjust),	F_NULL},
 	{NULL, 0, F_IGNORE}
 };
 

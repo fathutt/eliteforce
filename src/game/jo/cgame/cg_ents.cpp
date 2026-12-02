@@ -22,8 +22,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 // cg_ents.c -- present snapshot entities, happens every single frame
-#include "../game/g_local.h"
-#include "cg_local.h"
+#include "game/g_local.h"
+#include "cgame/cg_local.h"
 #include "cg_media.h"
 #include "game/g_functions.h"
 #include "render/ghoul2/G2.h"
@@ -1521,10 +1521,10 @@ Ghoul2 Insert End
 
 		f = cg.frameInterpolation;
 
-		if ( cent->currentState.apos.trType == TR_INTERPOLATE )
+		if ( cent->currentState.apos.trType == TR_INTERPOLATE && cent->nextState )
 		{
 			EvaluateTrajectory( &cent->currentState.apos, cg.snap->serverTime, current );
-			EvaluateTrajectory( &cent->nextState.apos, cg.nextSnap->serverTime, next );
+			EvaluateTrajectory( &cent->nextState->apos, cg.nextSnap->serverTime, next );
 
 			cent->lerpAngles[0] = LerpAngle( current[0], next[0], f );
 			cent->lerpAngles[1] = LerpAngle( current[1], next[1], f );
@@ -1550,12 +1550,12 @@ Ghoul2 Insert End
 	Ghoul2 Insert End
 	*/
 		}
-		if ( cent->currentState.pos.trType == TR_INTERPOLATE )
+		if ( cent->currentState.pos.trType == TR_INTERPOLATE && cent->nextState )
 		{
 			// this will linearize a sine or parabolic curve, but it is important
 			// to not extrapolate player positions if more recent data is available
 			EvaluateTrajectory( &cent->currentState.pos, cg.snap->serverTime, current );
-			EvaluateTrajectory( &cent->nextState.pos, cg.nextSnap->serverTime, next );
+			EvaluateTrajectory( &cent->nextState->pos, cg.nextSnap->serverTime, next );
 
 			cent->lerpOrigin[0] = current[0] + f * ( next[0] - current[0] );
 			cent->lerpOrigin[1] = current[1] + f * ( next[1] - current[1] );
@@ -1661,7 +1661,7 @@ OutputDebugString(va("[%3d] interp %4.2f t=%6d  st = %6d  nst = %6d     b=%6.2f 
 		cg.snap->serverTime,
 		cg.nextSnap->serverTime,
 		cent->currentState.pos.trBase[0],
-		cent->nextState.pos.trBase[0]));
+		cent->nextState ? cent->nextState->pos.trBase[0] : 0.0f));
 	}
 	else
 	{
@@ -1694,14 +1694,14 @@ OutputDebugString(va("[%3d] nonext %4.2f t=%6d  st = %6d  nst = %6d     b=%6.2f 
 		f = cg.frameInterpolation;
 
 		EvaluateTrajectory( &cent->currentState.apos, cg.snap->serverTime, current );
-		EvaluateTrajectory( &cent->nextState.apos, cg.nextSnap->serverTime, next );
+		EvaluateTrajectory( &cent->nextState->apos, cg.nextSnap->serverTime, next );
 
 		cent->lerpAngles[0] = LerpAngle( current[0], next[0], f );
 		cent->lerpAngles[1] = LerpAngle( current[1], next[1], f );
 		cent->lerpAngles[2] = LerpAngle( current[2], next[2], f );
 
 		EvaluateTrajectory( &cent->currentState.pos, cg.snap->serverTime, current );
-		EvaluateTrajectory( &cent->nextState.pos, cg.nextSnap->serverTime, next );
+		EvaluateTrajectory( &cent->nextState->pos, cg.nextSnap->serverTime, next );
 
 		cent->lerpOrigin[0] = current[0] + f * ( next[0] - current[0] );
 		cent->lerpOrigin[1] = current[1] + f * ( next[1] - current[1] );

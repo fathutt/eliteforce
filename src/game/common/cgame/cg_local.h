@@ -29,8 +29,10 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // define GAME_INCLUDE so that g_public.h does not define the
 // short, server-visible gclient_t and gentity_t structures,
 // because we define the full size ones in this file
+#ifndef GAME_INCLUDE
 #define	GAME_INCLUDE
-#include "../game/g_shared.h"
+#endif
+#include "game/g_shared.h"
 #include "cgame/cg_camera.h"
 
 // The entire cgame module is unloaded and reloaded on each level change,
@@ -95,6 +97,11 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #define CS_COMBAT	1
 #define CS_EXTRA	2
 #define CS_JEDI		3
+#define CS_TRY_ALL	4
+
+#define	WAVE_AMPLITUDE	1
+#define	WAVE_FREQUENCY	0.4
+
 //=================================================
 
 // player entities need to track more information
@@ -146,7 +153,7 @@ typedef struct {
 struct centity_s
 {
 	entityState_t	currentState;	// from cg.frame
-	entityState_t	nextState;		// from cg.nextFrame, if available
+	const entityState_t	*nextState;		// from cg.nextFrame, if available
 	qboolean		interpolate;	// true if next is valid to interpolate to
 	qboolean		currentValid;	// true if cg.frame holds this entity
 
@@ -174,6 +181,11 @@ struct centity_s
 	// exact interpolated position of entity on this frame
 	vec3_t			lerpOrigin;
 	vec3_t			lerpAngles;
+	vec3_t			renderAngles;	//for ET_PLAYERS, the actual angles it was rendered at- should be used by any getboltmatrix calls after CG_Player
+
+	float			rotValue; //rotation increment for repeater effect
+
+	int				snapShotTime;
 
 	//Pointer to corresponding gentity
 	gentity_t		*gent;
@@ -400,10 +412,6 @@ typedef struct {
 	int			captionTextTime;
 	int			captionLetterTime;
 
-	// The six gameText* fields that stood here went with CG_DrawTalk. Not one
-	// of them was read or written anywhere outside that function, and four of
-	// the six were never touched at all - see the note in cg_draw.cpp.
-
 	// For flashing health armor counter
 	int			oldhealth;
 	int			oldHealthTime;
@@ -469,13 +477,19 @@ typedef struct {
 	qboolean	missionStatusShow;
 	int			missionStatusDeadTime;
 
+	int			forceHUDTotalFlashTime;
+	int			forceHUDNextFlashTime;
+	qboolean	forceHUDActive;				// Flag to show force hud is off/on
+
+	qboolean	missionFailedScreen;	// qtrue if opened
+
 	int			weaponPickupTextTime;
 
-	// HUDTickFlashTime, HUDArmorFlag and HUDHealthFlag stood here. They were
-	// the old display's low-value flash - set and read only inside
-	// CG_DrawHealth and CG_DrawArmor, and by nothing else in the tree. The
-	// class that replaces them lives in rml/hud.rml, where a threshold in code
-	// decides and a stylesheet decides what low looks like.
+	int			VHUDFlashTime;
+	qboolean	VHUDTurboFlag;
+	int			HUDTickFlashTime;
+	qboolean	HUDArmorFlag;
+	qboolean	HUDHealthFlag;
 
 	// view movement
 	float		v_dmg_time;
@@ -486,6 +500,7 @@ typedef struct {
 
 	vec3_t		kick_angles;	// weapon kicks
 	vec3_t		kick_origin;
+	int			kick_time;		// when the kick happened, so it gets reduced over time
 
 	// temp working variables for player view
 	float		bobfracsin;
@@ -510,11 +525,10 @@ Ghoul2 Insert End
 } cg_t;
 
 
-#define MAX_SHOWPOWERS 7
+// MAX_SHOWPOWERS and MAX_DPSHOWPOWERS come from each game's game/game_defs.h.
 extern int showPowers[MAX_SHOWPOWERS];
 extern const char *showPowersName[MAX_SHOWPOWERS];
 extern int force_icons[NUM_FORCE_POWERS];
-#define MAX_DPSHOWPOWERS 11
 
 //==============================================================================
 
@@ -548,13 +562,15 @@ typedef struct
 
 extern	cg_t			cg;
 extern	centity_t		cg_entities[MAX_GENTITIES];
+
+extern	centity_t		*cg_permanents[MAX_GENTITIES];
+extern	int				cg_numpermanents;
+
 extern	weaponInfo_t	cg_weapons[MAX_WEAPONS];
 extern	itemInfo_t		cg_items[MAX_ITEMS];
 extern	markPoly_t		cg_markPolys[MAX_MARK_POLYS];
 
 
-extern	vmCvar_t		cg_centertime;
-extern	vmCvar_t		cg_smoothLookTime;
 extern	vmCvar_t		cg_runpitch;
 extern	vmCvar_t		cg_runroll;
 extern	vmCvar_t		cg_bobup;
@@ -569,6 +585,8 @@ extern	vmCvar_t		cg_shadows;
 // gameplay runs on its own timer, so the two are visibly arguing with each
 // other at the moment a cutscene hands control back.
 extern	vmCvar_t		cg_cinematicBarTime;
+extern	vmCvar_t		cg_renderToTextureFX;
+extern	vmCvar_t		cg_shadowCullDistance;
 extern	vmCvar_t		cg_paused;
 extern	vmCvar_t		cg_drawTimer;
 extern	vmCvar_t		cg_drawFPS;
@@ -585,9 +603,16 @@ extern	vmCvar_t		cg_crosshairTrace;
 extern	vmCvar_t		cg_drawStatus;
 extern	vmCvar_t		cg_drawHUD;
 extern	vmCvar_t		cg_draw2D;
-extern	vmCvar_t		cl_hud;	// the client's, read here only
 extern	vmCvar_t		cg_animSpeed;
 extern	vmCvar_t		cg_debugAnim;
+#ifndef FINAL_BUILD
+extern	vmCvar_t		cg_debugAnimTarget;
+#endif
+extern	vmCvar_t		cg_gun_frame;
+extern	vmCvar_t		cg_gun_x;
+extern	vmCvar_t		cg_gun_y;
+extern	vmCvar_t		cg_gun_z;
+extern	vmCvar_t		cg_centertime;
 extern	vmCvar_t		cg_debugSaber;
 extern	vmCvar_t		cg_debugPosition;
 extern	vmCvar_t		cg_debugEvents;
@@ -596,24 +621,25 @@ extern	vmCvar_t		cg_noPlayerAnims;
 extern	vmCvar_t		cg_footsteps;
 extern	vmCvar_t		cg_addMarks;
 extern	vmCvar_t		cg_g2Marks;
-extern	vmCvar_t		cg_gun_frame;
-extern	vmCvar_t		cg_gun_x;
-extern	vmCvar_t		cg_gun_y;
-extern	vmCvar_t		cg_gun_z;
 extern	vmCvar_t		cg_drawGun;
 extern	vmCvar_t		cg_autoswitch;
 extern	vmCvar_t		cg_simpleItems;
 extern	vmCvar_t		cg_fov;
 extern	vmCvar_t		cg_fovAspectAdjust;
-extern	vmCvar_t		cg_fovViewmodel;
-extern	vmCvar_t		cg_fovViewmodelAdjust;
 extern	vmCvar_t		cg_missionstatusscreen;
 extern	vmCvar_t		cg_endcredits;
 extern	vmCvar_t		cg_updatedDataPadForcePower1;
 extern	vmCvar_t		cg_updatedDataPadForcePower2;
 extern	vmCvar_t		cg_updatedDataPadForcePower3;
 extern	vmCvar_t		cg_updatedDataPadObjective;
-
+extern	vmCvar_t		cg_drawBreath;
+extern	vmCvar_t		cg_roffdebug;
+#ifndef FINAL_BUILD
+extern	vmCvar_t		cg_roffval1;
+extern	vmCvar_t		cg_roffval2;
+extern	vmCvar_t		cg_roffval3;
+extern	vmCvar_t		cg_roffval4;
+#endif
 extern	vmCvar_t		cg_thirdPerson;
 extern	vmCvar_t		cg_thirdPersonRange;
 extern	vmCvar_t		cg_thirdPersonMaxRange;
@@ -628,6 +654,19 @@ extern	vmCvar_t		cg_gunAutoFirst;
 extern	vmCvar_t		cg_stereoSeparation;
 extern	vmCvar_t		cg_developer;
 extern	vmCvar_t		cg_timescale;
+extern	vmCvar_t		cg_smoothLookTime;
+extern	vmCvar_t		cg_faceBlendTime;
+extern	vmCvar_t		cg_eyeMovement;
+extern	vmCvar_t		cg_eyeLead;
+extern	vmCvar_t		cg_eyeLimit;
+extern	vmCvar_t		cg_eyeSaccadeSize;
+extern	vmCvar_t		cg_eyeSmoothTime;
+extern	vmCvar_t		cg_lipSyncSmooth;
+extern	vmCvar_t		cg_lipSyncAttack;
+extern	vmCvar_t		cg_lipSyncRelease;
+extern	vmCvar_t		cg_shieldRefraction;
+extern	vmCvar_t		cg_legsTurnSlack;
+extern	vmCvar_t		cg_legsTurnSpeed;
 extern	vmCvar_t		cg_skippingcin;
 
 extern	vmCvar_t		cg_pano;
@@ -638,17 +677,9 @@ extern	vmCvar_t		fx_debug;
 
 extern	vmCvar_t		cg_missionInfoCentered;
 extern	vmCvar_t		cg_missionInfoFlashTime;
-extern	vmCvar_t		cg_shieldRefraction;
-
-/*
-Ghoul2 Insert Start
-*/
-
+extern	vmCvar_t		cl_hud;	// the client's, read here only
 extern	vmCvar_t		cg_debugBB;
 
-/*
-Ghoul2 Insert End
-*/
 extern	vmCvar_t		cg_turnAnims;
 extern	vmCvar_t		cg_motionBoneComp;
 extern	vmCvar_t		cg_reliableAnimSounds;
@@ -656,6 +687,13 @@ extern	vmCvar_t		cg_reliableAnimSounds;
 extern	vmCvar_t		cg_smoothPlayerPos;
 extern	vmCvar_t		cg_smoothPlayerPlat;
 extern	vmCvar_t		cg_smoothPlayerPlatAccel;
+
+extern	vmCvar_t		cg_smoothCamera;
+extern	vmCvar_t		cg_speedTrail;
+extern	vmCvar_t		cg_fovViewmodel;
+extern	vmCvar_t		cg_fovViewmodelAdjust;
+
+extern	vmCvar_t		cg_scaleVehicleSensitivity;
 
 void CG_NewClientinfo( int clientNum );
 //
@@ -723,31 +761,11 @@ Ghoul2 Insert End
 #define CG_TINYFONT		0x00010000
 
 
-void CG_FillRect( float x, float y, float width, float height, const float *color );
 void CG_DrawRect( float x, float y, float width, float height, float size, const float *color );
+void CG_FillRect( float x, float y, float width, float height, const float *color );
 void CG_DrawSides( float x, float y, float w, float h, float size );
 void CG_DrawTopBottom( float x, float y, float w, float h, float size );
 void	CG_DrawCrosshairDot( float x, float y, float size, const vec4_t colour );
-
-// Which edge an element belongs to when the window is wider than the interface
-// was drawn for. See the note in cg_drawtools.cpp.
-//
-// Declared in BOTH games because cg_drawtools.cpp is one file now. Nothing in
-// Outcast's own drawing asks for an anchor yet - the right-hand block of its
-// head-up display is still pinned to x=640, which is UI-02 - so this is a name
-// the game can now spell rather than a change to what it draws.
-typedef enum {
-	HUD_LEFT = 0,
-	HUD_CENTRE,
-	HUD_RIGHT
-} hudAnchor_t;
-
-float	CG_UIScale( void );
-float	CG_ScreenWidth( void );
-float	CG_ScreenHeight( void );
-float	CG_AnchorX( float x, hudAnchor_t anchor );
-void	CG_HudSpace( void );
-void	CG_FrameSpace( void );
 void CG_Scissor( float x, float y, float width, float height);
 void CG_DrawPic( float x, float y, float width, float height, qhandle_t hShader );
 void CG_DrawPic2( float x, float y, float width, float height, float s1, float t1, float s2, float t2, qhandle_t hShader );
@@ -855,34 +873,10 @@ void CG_RegisterItemVisuals( int itemNum );
 void CG_RegisterItemSounds( int itemNum );
 
 void CG_FireWeapon( centity_t *cent, qboolean alt_fire );
-//void CG_ChargeWeapon( centity_t *cent );
 
 void CG_AddViewWeapon (playerState_t *ps);
 
 void CG_OutOfAmmoChange( void );	// should this be in pmove?
-// NO DEFAULT ARGUMENT HERE, AND THE REASON IS ACADEMY'S INCLUDE GRAPH. Both
-// games' g_breakable.cpp declares this function itself, with the default, and
-// that is the only translation unit that calls it with nine arguments. Academy's
-// cg_media.h - which g_breakable.cpp includes - pulls in cg_local.h, so for
-// Academy BOTH declarations land in one translation unit, and a default argument
-// may be given only once there. Outcast's cg_media.h does not, which is why the
-// red build named only Academy. Keeping the default on the extern and off this
-// declaration makes the two games' text identical again.
-void CG_Chunks( int owner, vec3_t origin, const vec3_t normal, const vec3_t mins, const vec3_t maxs,
-					float speed, int numChunks, material_t chunkType, int customChunk, float baseScale, int customSound );
-
-// The six effect helpers below came with Academy and Outcast never had them;
-// they are defined in src/game/common/cgame/cg_effects.cpp, so both games declare
-// them the same way. The default arguments live HERE and not on the definition:
-// a default argument may be given once per translation unit, and the shared
-// definition is compiled into both.
-void CG_PlayEffectBolted( const char *fxName, const int modelIndex, const int boltIndex, const int entNum, vec3_t origin, int iLoopTime=0, const bool isRelative=false );
-void CG_PlayEffectIDBolted( const int fxID, const int modelIndex, const int boltIndex, const int entNum, vec3_t origin, int iLoopTime=0, const bool isRelative=false );
-void CG_PlayEffectOnEnt( const char *fxName, const int clientNum, vec3_t origin, const vec3_t fwd );
-void CG_PlayEffectIDOnEnt( const int fxID, const int clientNum, vec3_t origin, const vec3_t fwd );
-void CG_PlayEffect( const char *fxName, vec3_t origin, const vec3_t fwd );
-void CG_PlayEffectID( const int fxID, vec3_t origin, const vec3_t fwd );
-
 
 //
 // cg_marks.c
@@ -1012,6 +1006,7 @@ void	cgi_SendClientCommand( const char *s );
 // force a screen update, only used during gamestate load
 void	cgi_UpdateScreen( void );
 
+
 // model collision
 void	cgi_CM_LoadMap( const char *mapname, qboolean subBSP );
 int		cgi_CM_NumInlineModels( void );
@@ -1072,14 +1067,19 @@ qboolean	cgi_Language_UsesSpaces(void);
 // them. They are not two spellings of one call: this one advances the caller's
 // pointer and traps to CG_ANYLANGUAGE_READFROMSTRING2, the other hands back an
 // advance count and traps to CG_ANYLANGUAGE_READFROMSTRING.
-unsigned int 	cgi_AnyLanguage_ReadCharFromString( const char **ppText, qboolean *pbIsTrailingPunctuation = NULL );
 unsigned int 	cgi_AnyLanguage_ReadCharFromString( const char *psText, int *iAdvanceCount, qboolean *pbIsTrailingPunctuation = NULL );
+unsigned int 	cgi_AnyLanguage_ReadCharFromString( const char **ppText, qboolean *pbIsTrailingPunctuation = NULL );
+
+void	cgi_R_SetRefractProp(float alpha, float stretch, qboolean prepost, qboolean negate);
 
 // a scene is built up by calls to R_ClearScene and the various R_Add functions.
 // Nothing is drawn until R_RenderScene is called.
 void	cgi_R_ClearScene( void );
 void	cgi_R_AddRefEntityToScene( const refEntity_t *re );
 void	cgi_R_GetLighting( const vec3_t origin, vec3_t ambientLight, vec3_t directedLight, vec3_t ligthDir );
+
+//used by miscents
+qboolean	cgi_R_inPVS( const vec3_t p1, const vec3_t p2 );
 
 // polys are intended for simple wall marks, not really for doing
 // significant construction
@@ -1099,9 +1099,25 @@ void	cgi_R_DrawRotatePic( float x, float y, float w, float h,
 // rotates image around exact center point of passed in coords
 void	cgi_R_DrawRotatePic2( float x, float y, float w, float h,
 	float s1, float t1, float s2, float t2,float a, qhandle_t hShader );
+void	cgi_R_SetRangeFog(float range);
 void	cgi_R_LAGoggles( void );
 void	cgi_R_Scissor( float x, float y, float w, float h);
 void	cgi_R_Set2DSpace( int space, float offsetX );
+
+// Which edge an element belongs to when the window is wider than the interface
+// was drawn for. See the note in cg_drawtools.cpp.
+typedef enum {
+	HUD_LEFT = 0,
+	HUD_CENTRE,
+	HUD_RIGHT
+} hudAnchor_t;
+
+float	CG_UIScale( void );
+float	CG_ScreenWidth( void );
+float	CG_ScreenHeight( void );
+float	CG_AnchorX( float x, hudAnchor_t anchor );
+void	CG_HudSpace( void );
+void	CG_FrameSpace( void );
 
 // The glconfig_t will not change during the life of a cgame.
 // If it needs to change, the entire cgame will be restarted, because
@@ -1120,6 +1136,8 @@ void		cgi_GetCurrentSnapshotNumber( int *snapshotNumber, int *serverTime );
 // a snapshot get can fail if the snapshot (or the entties it holds) is so
 // old that it has fallen out of the client system queue
 qboolean	cgi_GetSnapshot( int snapshotNumber, snapshot_t *snapshot );
+
+qboolean	cgi_GetDefaultState(int entityIndex, entityState_t *state );
 
 // retrieve a text command from the server stream
 // the current snapshot will hold the number of the most recent command
@@ -1143,6 +1161,10 @@ void		cgi_AS_ParseSets( void );
 void		cgi_AS_AddPrecacheEntry( const char *name );
 int			cgi_S_AddLocalSet( const char *name, vec3_t listener_origin, vec3_t origin, int entID, int time );
 sfxHandle_t	cgi_AS_GetBModelSound( const char *name, int stage );
+
+
+void CG_DrawMiscEnts(void);
+
 
 //-----------------------------
 // Effects related prototypes
@@ -1183,6 +1205,12 @@ void FX_FlechetteWeaponHitPlayer( vec3_t origin, vec3_t normal, qboolean humanoi
 void FX_RocketHitWall( vec3_t origin, vec3_t normal );
 void FX_RocketHitPlayer( vec3_t origin, vec3_t normal, qboolean humanoid );
 
+void FX_ConcProjectileThink( centity_t *cent, const struct weaponInfo_s *weapon );
+void FX_ConcHitWall( vec3_t origin, vec3_t normal );
+void FX_ConcHitPlayer( vec3_t origin, vec3_t normal, qboolean humanoid );
+void FX_ConcAltShot( vec3_t start, vec3_t end );
+void FX_ConcAltMiss( vec3_t origin, vec3_t normal );
+
 void FX_EmplacedHitWall( vec3_t origin, vec3_t normal, qboolean eweb );
 void FX_EmplacedHitPlayer( vec3_t origin, vec3_t normal, qboolean eweb );
 void FX_EmplacedProjectileThink( centity_t *cent, const struct weaponInfo_s *weapon );
@@ -1190,6 +1218,14 @@ void FX_EmplacedProjectileThink( centity_t *cent, const struct weaponInfo_s *wea
 void FX_ATSTMainHitWall( vec3_t origin, vec3_t normal );
 void FX_ATSTMainHitPlayer( vec3_t origin, vec3_t normal, qboolean humanoid );
 void FX_ATSTMainProjectileThink( centity_t *cent, const struct weaponInfo_s *weapon );
+
+void FX_TuskenShotProjectileThink( centity_t *cent, const struct weaponInfo_s *weapon );
+void FX_TuskenShotWeaponHitWall( vec3_t origin, vec3_t normal );
+void FX_TuskenShotWeaponHitPlayer( gentity_t *hit, vec3_t origin, vec3_t normal, qboolean humanoid );
+
+void FX_NoghriShotProjectileThink( centity_t *cent, const struct weaponInfo_s *weapon );
+void FX_NoghriShotWeaponHitWall( vec3_t origin, vec3_t normal );
+void FX_NoghriShotWeaponHitPlayer( gentity_t *hit, vec3_t origin, vec3_t normal, qboolean humanoid );
 
 void CG_BounceEffect( centity_t *cent, int weapon, vec3_t origin, vec3_t normal );
 void CG_MissileStick( centity_t *cent, int weapon, vec3_t origin );
@@ -1199,6 +1235,8 @@ void CG_MissileHitWall( centity_t *cent, int weapon, vec3_t origin, vec3_t dir, 
 
 void CG_DrawTargetBeam( vec3_t start, vec3_t end, vec3_t norm, const char *beamFx, const char *impactFx );
 
+qboolean CG_VehicleWeaponImpact( centity_t *cent );
+
 
 /*
 Ghoul2 Insert Start
@@ -1207,7 +1245,6 @@ Ghoul2 Insert Start
 void		trap_G2_SetGhoul2ModelIndexes(CGhoul2Info_v &ghoul2, qhandle_t *modelList, qhandle_t *skinList);
 void		CG_Init_CG(void);
 void		CG_Init_CGents(void);
-
 
 void CG_SetGhoul2Info( refEntity_t *ent, centity_t *cent);
 void CG_CreateBBRefEnts(entityState_t *s1, vec3_t origin );
@@ -1227,17 +1264,47 @@ void	trap_CIN_SetExtents (int handle, int x, int y, int w, int h);
 void	*cgi_Z_Malloc( int size, int tag );
 void	cgi_Z_Free( void *ptr );
 
+// DECLARED HERE FOR THE FIRST TIME. Academy has always LINKED this - the
+// definition is in the shared src/game/common/cgame/cg_syscalls.cpp - and never
+// named it, which is why its one strip-file rule registered nothing for
+// twenty years. ARC-81 gives that rule its reader, so the name has to exist.
 int		cgi_SP_Register(const char *text, qboolean persist);
 int		cgi_SP_GetStringTextString(const char *text, char *buf, int bufferlength);
 int		cgi_SP_GetStringText(int ID, char *buffer, int bufferLength);
 
 
+void	cgi_UI_SetActive_Menu(const char *name);
+
 
 void	SetWeaponSelectTime(void);
+
+// NO DEFAULT ARGUMENT HERE, AND THE REASON IS ACADEMY'S INCLUDE GRAPH. Both
+// games' g_breakable.cpp declares this function itself, with the default, and
+// that is the only translation unit that calls it with nine arguments. Academy's
+// cg_media.h - which g_breakable.cpp includes - pulls in cg_local.h, so for
+// Academy BOTH declarations land in one translation unit, and a default argument
+// may be given only once there. Outcast's cg_media.h does not, which is why the
+// red build named only Academy. Keeping the default on the extern and off this
+// declaration makes the two games' text identical again.
+void CG_Chunks( int owner, vec3_t origin, const vec3_t normal, const vec3_t mins, const vec3_t maxs,
+					float speed, int numChunks, material_t chunkType, int customChunk, float baseScale, int customSound );
+
+// The six effect helpers below came with Academy and Outcast never had them;
+// they are defined in src/game/common/cgame/cg_effects.cpp, so both games declare
+// them the same way. The default arguments live HERE and not on the definition:
+// a default argument may be given once per translation unit, and the shared
+// definition is compiled into both.
+void CG_PlayEffectBolted( const char *fxName, const int modelIndex, const int boltIndex, const int entNum, vec3_t origin, int iLoopTime=0, const bool isRelative=false );
+void CG_PlayEffectIDBolted( const int fxID, const int modelIndex, const int boltIndex, const int entNum, vec3_t origin, int iLoopTime=0, const bool isRelative=false );
+void CG_PlayEffectOnEnt( const char *fxName, const int clientNum, vec3_t origin, const vec3_t fwd );
+void CG_PlayEffectIDOnEnt( const int fxID, const int clientNum, vec3_t origin, const vec3_t fwd );
+void CG_PlayEffect( const char *fxName, vec3_t origin, const vec3_t fwd );
+void CG_PlayEffectID( const int fxID, vec3_t origin, const vec3_t fwd );
 
 void	CG_ClearLightStyles( void );
 void	CG_RunLightStyles( void );
 void	CG_SetLightstyle( int i );
 
+int CG_MagicFontToReal( int menuFontIndex );
 
 #endif	//__CG_LOCAL_H__

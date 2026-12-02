@@ -381,6 +381,7 @@ set(GameSharedCGameHeaders
 	"${GameCommonDir}/cgame/FxScheduler.h"
 	"${GameCommonDir}/cgame/FxSystem.h"
 	"${GameCommonDir}/cgame/cg_camera.h"
+	"${GameCommonDir}/cgame/cg_local.h"
 	)
 
 # The same destination again, for three headers of the game library. They were
@@ -473,12 +474,16 @@ set(GameSharedGameHeaders
 	"${GameCommonDir}/game/g_vehicles.h"
 	"${GameCommonDir}/game/ai.h"
 	"${GameCommonDir}/game/bg_local.h"
+	"${GameCommonDir}/game/bg_public.h"
 	"${GameCommonDir}/game/bset.h"
 	"${GameCommonDir}/game/bstate.h"
 	"${GameCommonDir}/game/dmstates.h"
 	"${GameCommonDir}/game/events.h"
 	"${GameCommonDir}/game/g_items.h"
+	"${GameCommonDir}/game/g_local.h"
 	"${GameCommonDir}/game/g_roff.h"
+	"${GameCommonDir}/game/g_shared.h"
+	"${GameCommonDir}/game/hitlocs.h"
 	"${GameCommonDir}/game/say.h"
 	"${GameCommonDir}/game/teams.h"
 	"${GameCommonDir}/game/w_local.h"

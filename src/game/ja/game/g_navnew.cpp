@@ -21,7 +21,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "core/q_shared.h"
-#include "../cgame/cg_local.h"
+#include "cgame/cg_local.h"
 #include "b_local.h"
 
 extern qboolean G_EntIsUnlockedDoor( int entityNum );

@@ -31,7 +31,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 void CG_GetDatapadState( datapadState_t *out );
 void CG_GetLoadout( loadout_t *out );
 void CG_SetLoadout( const loadout_t *in );
-#include "g_local.h"
+#include "game/g_local.h"
 
 #include "core/sstring.h"
 #include "core/saved_game_helper.h"

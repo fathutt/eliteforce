@@ -111,15 +111,6 @@ typedef enum //# jumpState_e
 	JS_LANDING
 } jumpState_t;
 
-typedef enum //# movetype_e
-{
-	MT_STATIC = 0,
-	MT_WALK,
-	MT_RUNJUMP,
-	MT_FLYSWIM,
-	NUM_MOVETYPES
-} movetype_t;
-
 typedef enum
 {
 	SEX_NEUTRAL = 0,

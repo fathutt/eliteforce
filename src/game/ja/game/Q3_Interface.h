@@ -25,8 +25,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include <array>
 #include "icarus/IcarusInterface.h"
-#include "bg_public.h"
-#include "g_shared.h"
+#include "game/bg_public.h"
+#include "game/g_shared.h"
 //NOTENOTE: The enums and tables in this file will obviously bitch if they are included multiple times, don't do that
 
 typedef enum //# setType_e
@@ -577,12 +577,7 @@ enum
 /*					BEGIN Quake 3 Game Interface BEGIN					*/
 //////////////////////////////////////////////////////////////////////////
 
-// The script data buffer.
-typedef struct pscript_s
-{
-	char	*buffer;
-	long	length;
-} pscript_t;
+// The script data buffer (pscript_t) is declared in game/g_local.h.
 
 // STL map type definitions for the Entity List and Script Buffer List.
 typedef	std::map < std::string, int >		entitylist_t;

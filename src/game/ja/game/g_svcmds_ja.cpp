@@ -47,10 +47,10 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // helpers below them - G_GrabEntity and G_ReleaseEntity - are not in the table
 // and keep the linkage they had.
 
-#include "../cgame/cg_local.h"
+#include "cgame/cg_local.h"
 #include "Q3_Interface.h"
 
-#include "g_local.h"
+#include "game/g_local.h"
 #include "game/wp_saber.h"
 #include "game/g_functions.h"
 

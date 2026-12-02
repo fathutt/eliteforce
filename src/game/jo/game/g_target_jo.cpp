@@ -23,7 +23,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 //g_target_jo.cpp - Outcast's half of target_level_change. ARC-93.
 
-#include "g_local.h"
+#include "game/g_local.h"
 #include "game/g_target.h"
 
 // Outcast reads no spawn keys of its own. Spawnflag 2 is HIDEINFO and is read

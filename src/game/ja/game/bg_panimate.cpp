@@ -29,12 +29,12 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #define GAME_INCLUDE
 
 #include "core/q_shared.h"
-#include "g_shared.h"
+#include "game/g_shared.h"
 #include "game/bg_local.h"
-#include "../cgame/cg_local.h"
+#include "cgame/cg_local.h"
 #include "anims.h"
 #include "Q3_Interface.h"
-#include "g_local.h"
+#include "game/g_local.h"
 #include "game/wp_saber.h"
 #include "game/g_vehicles.h"
 

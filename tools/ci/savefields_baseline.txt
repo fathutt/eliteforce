@@ -1,26 +1,8 @@
-# Pointer members of a saved struct that its savefields_ table does not convert.
-# See check_savefields.py. Every line here is a DELIBERATE omission and says
-# why; THIS LIST MAY SHRINK AND MAY NEVER GROW.
+# Pointer members of a saved struct that its savefields_ table
+# does not convert. See check_savefields.py. Every line here is
+# a DELIBERATE omission and should say why; THIS LIST MAY SHRINK
+# AND MAY NEVER GROW.
 #
 # game  table  struct  field  type
-#
-# level_locals_t::clients WAS here, with the reason "it is restored by hand
-# after the read". That was true and it was not enough: the omission still put
-# the bottom half of a live heap address into every save file, and made two
-# saves of one game state two different files. It is {strLLOFS(clients), F_NULL}
-# in both tables now, which nulls it on the way out and leaves the hand restore
-# to do its job on the way in. The list shrank, as it is supposed to.
-#
-# level_locals_t::mTargetAdjust points at a STACK buffer inside SP_misc_bsp
-# (g_misc.cpp:623) and is read only by the sub-BSP entity parse that call makes.
-# It is dangling by the time the function returns and there is nothing in it to
-# save. Academy only; Outcast has no sub-BSP prefix.
-ja savefields_LevelLocals level_locals_t mTargetAdjust char*
-#
-# gentity_t::fxFile is the NAME of an effect file, taken from the entity string
-# or from a console argument (g_cmds.cpp:322), and it is turned into an index at
-# spawn: "ent->fxID = G_EffectIndex( ent->fxFile )". fxID is an int and IS in
-# the table, so what the running game needs is saved; the string is not ours to
-# own and would dangle.
 ja savefields_gEntity gentity_t fxFile char*
 jo savefields_gEntity gentity_t fxFile char*

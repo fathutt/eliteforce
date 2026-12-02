@@ -25,7 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "g_headers.h"
 
-#include "g_local.h"
+#include "game/g_local.h"
 #include "game/g_functions.h"
 #include "g_nav.h"
 #include "g_icarus.h"
@@ -749,8 +749,9 @@ float vectoyaw( const vec3_t vec ) {
 }
 
 
-void G_InitGentity( gentity_t *e )
+void G_InitGentity( gentity_t *e, qboolean bFreeG2 )
 {
+	(void)bFreeG2;
 	e->inuse = qtrue;
 	SetInUse(e);
 	e->classname = "noclass";

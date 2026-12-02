@@ -21,8 +21,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 ===========================================================================
 */
 
-#include "cg_local.h"
-#include "../game/g_local.h"
+#include "cgame/cg_local.h"
+#include "game/g_local.h"
 #include "../game/b_local.h"
 #define	CG_PLAYERS_CPP
 #include "cg_media.h"
@@ -1179,7 +1179,7 @@ void CG_PlayerAnimSounds( int animFileIndex, qboolean torso, int oldFrame, int f
 			else
 			{//less precise, but faster
 				oldAnim = cg_entities[entNum].currentState.torsoAnim;
-				anim = cg_entities[entNum].nextState.torsoAnim;
+				anim = cg_entities[entNum].nextState ? cg_entities[entNum].nextState->torsoAnim : oldAnim;
 			}
 		}
 		else
@@ -1192,7 +1192,7 @@ void CG_PlayerAnimSounds( int animFileIndex, qboolean torso, int oldFrame, int f
 			else
 			{//less precise, but faster
 				oldAnim = cg_entities[entNum].currentState.legsAnim;
-				anim = cg_entities[entNum].nextState.legsAnim;
+				anim = cg_entities[entNum].nextState ? cg_entities[entNum].nextState->legsAnim : oldAnim;
 			}
 		}
 		// -1 is "this frame is in no animation of the set" - both ends of the

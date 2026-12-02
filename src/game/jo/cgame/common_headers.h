@@ -29,7 +29,7 @@ Foundation.
 
 #pragma once
 
-#include "cg_local.h"
-#include "../game/g_local.h"
+#include "cgame/cg_local.h"
+#include "game/g_local.h"
 #include "game/g_functions.h"
 #include "../game/b_local.h"

@@ -33,13 +33,11 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // pulling it in from here would beat it to that and give the game module the
 // server's gentity_s. Every file that needs the two bits already has g_local.h.
 
-// The string table's prefix. Outcast ships its keys as INGAME_SOMETHING and
-// Academy as SP_INGAME_SOMETHING: the same text at a different address, because
-// the two games ship different .str packages. A string literal, so that a file
-// can write DF3_SP_PREFIX "SOMETHING" and let the compiler join the two at no
-// run-time cost - which is what lets such a file be shared. The pattern is
-// ARC-47's, widened from the datapad to the whole project (ARC-65).
-#define DF3_SP_PREFIX		"INGAME_"
+// Per-game scalar constants (DF3_SP_PREFIX, DF3_STYLES_FROM_SABER_OFFENSE,
+// MAX_SHOWPOWERS, MAX_DPSHOWPOWERS) live in each game's game/game_defs.h so
+// this header and the other shared core headers stay one file without #ifdefs
+// (ARC-86).
+#include "game/game_defs.h"
 
 // THE TEN RE-FOLDERED EFFECTS ARE ONE NAME EACH NOW, AND THE MACROS ARE GONE.
 //
@@ -140,27 +138,27 @@ typedef enum {
 } weaponstate_t;
 
 // pmove->pm_flags
-#define	PMF_DUCKED			1
-#define	PMF_JUMP_HELD		2
-#define	PMF_JUMPING			4		// yes, I really am in a jump -- Mike, you may want to come up with something better here since this is really a temp fix.
-#define	PMF_BACKWARDS_JUMP	8		// go into backwards land
-#define	PMF_BACKWARDS_RUN	16		// coast down to backwards run
-#define	PMF_TIME_LAND		32		// pm_time is time before rejump
-#define	PMF_TIME_KNOCKBACK	64		// pm_time is an air-accelerate only time
-#define	PMF_TIME_NOFRICTION	128		// pm_time is a no-friction time
-//#define	PMF_BLOCKED			128		// Bumped into something you can't step up - NOTHING WAS EVER CHECKING THIS
-#define	PMF_TIME_WATERJUMP	256		// pm_time is waterjump
-#define	PMF_RESPAWNED		512		// clear after attack and jump buttons come up
-#define	PMF_USE_FORCE		1024	// for debouncing the button
-#define PMF_JUMP_DUCKED		2048	// viewheight changes in mid-air
-#define PMF_TRIGGER_PUSHED	4096	// pushed by a trigger_push or other such thing - cannot force jump and will not take impact damage
-//#define PMF_FOLLOW			4096	// spectate following another player
-#define PMF_SCOREBOARD		8192	// spectate as a scoreboard
-//#define	PMF_BUMPED			16384	// Bumped into something and slid to the side - NOTHING WAS EVER CHECKING THIS
-#define PMF_SLOW_MO_FALL	16384	// Fall slower until hit ground
-#define	PMF_ATTACK_HELD		32768	// Holding down the attack button
-#define	PMF_ALT_ATTACK_HELD	65536	// Holding down the alt-attack button
-
+#define	PMF_DUCKED			(1<<0)//1
+#define	PMF_JUMP_HELD		(1<<1)//2
+#define	PMF_JUMPING			(1<<2)//4		// yes, I really am in a jump -- Mike, you may want to come up with something better here since this is really a temp fix.
+#define	PMF_BACKWARDS_JUMP	(1<<3)//8		// go into backwards land
+#define	PMF_BACKWARDS_RUN	(1<<4)//16		// coast down to backwards run
+#define	PMF_TIME_LAND		(1<<5)//32		// pm_time is time before rejump
+#define	PMF_TIME_KNOCKBACK	(1<<6)//64		// pm_time is an air-accelerate only time
+#define	PMF_TIME_NOFRICTION	(1<<7)//128		// pm_time is a no-friction time
+#define	PMF_TIME_WATERJUMP	(1<<8)//256		// pm_time is waterjump
+#define	PMF_RESPAWNED		(1<<9)//512		// clear after attack and jump buttons come up
+#define	PMF_USEFORCE_HELD	(1<<10)//1024	// for debouncing the button
+#define	PMF_USE_FORCE		PMF_USEFORCE_HELD	// Outcast spelling of the same bit
+#define PMF_JUMP_DUCKED		(1<<11)//2048	// viewheight changes in mid-air
+#define PMF_TRIGGER_PUSHED	(1<<12)//4096	// pushed by a trigger_push or other such thing - cannot force jump and will not take impact damage
+#define PMF_STUCK_TO_WALL	(1<<13)//8192	// grabbing a wall
+#define PMF_SLOW_MO_FALL	(1<<14)//16384	// Fall slower until hit ground
+#define	PMF_ATTACK_HELD		(1<<15)//32768	// Holding down the attack button
+#define	PMF_ALT_ATTACK_HELD	(1<<16)//65536	// Holding down the alt-attack button
+#define PMF_BUMPED			(1<<17)//131072	// Bumped into something
+#define PMF_FORCE_FOCUS_HELD	(1<<18)//262144	// Holding down the saberthrow/kick button
+#define PMF_FIX_MINS		(1<<19)//524288	// Mins raised for dual forward jump, fix them
 #define	PMF_ALL_TIMES	(PMF_TIME_WATERJUMP|PMF_TIME_LAND|PMF_TIME_KNOCKBACK|PMF_TIME_NOFRICTION)
 
 #define	MAXTOUCH	32
@@ -174,6 +172,12 @@ typedef struct {
 	int			tracemask;			// collide against these types of surfaces
 	int			debugLevel;			// if set, diagnostic output will be printed
 	qboolean	noFootsteps;		// if the game is setup for no footsteps by the server
+
+	// Cut the command's interval into steps of pmove_msec milliseconds instead
+	// of integrating it in one. Zero keeps the single step, which is what this
+	// game has always done. See the note above Pmove.
+	qboolean	pmove_fixed;
+	int			pmove_msec;
 
 	// results (out)
 	int			numtouch;
@@ -192,7 +196,7 @@ typedef struct {
 	// callbacks to test the world
 	// these will be different functions during game and cgame
 	void		(*trace)( trace_t *results, const vec3_t start, const vec3_t mins, const vec3_t maxs, const vec3_t end,
-						const int passEntityNum, const int contentMask, const EG2_Collision eG2TraceType/* = (EG2_Collision)0*/, const int useLod/* = 0 */);
+						const int passEntityNum, const int contentMask, const EG2_Collision eG2TraceType, const int useLod );
 	int			(*pointcontents)( const vec3_t point, int passEntityNum );
 } pmove_t;
 
@@ -215,12 +219,6 @@ void Pmove( pmove_t *pmove );
 
 void PM_SetAnim(pmove_t	*pm,int setAnimParts,int anim,int setAnimFlags, int blendTime=SETANIM_BLEND_DEFAULT);
 void PM_SetAnimFinal(int *torsoAnim,int *legsAnim,int type,int anim,int priority,int *torsoAnimTimer,int *legsAnimTimer,gentity_t *gent,int blendTime=SETANIM_BLEND_DEFAULT);
-// PM_SetSaberMove IS NOT DECLARED HERE ANY MORE. It took a short in this header
-// and a saberMoveName_t in the shared wp_saber.h, which is two functions rather
-// than two spellings - and giving this one the right type instead does not work,
-// because saberMoveName_t is not in scope this early. It is declared in
-// wp_saber.h, both callers in this tree include wp_saber.h and neither includes
-// this file, so one declaration is all there ever needed to be.
 
 //===================================================================================
 
@@ -237,55 +235,8 @@ void PM_SetAnimFinal(int *torsoAnim,int *legsAnim,int type,int anim,int priority
 
 
 // entityState_t->eFlags
-//
-// THE NUMBERING IS ACADEMY'S. Owner's decision of 15 September: a flag that
-// exists in both games takes Academy's bit, so that a file naming it can be
-// shared. Every exception is spelled out below, at the bit it occupies.
-//
-// Three of the five bits the two games disagreed about turned out not to be
-// conflicts at all, but names nothing reads:
-//
-//   EF_DEAD held 0x00000001. PlayerStateToEntityState set and cleared it every
-//   frame from the player's health, and not one line in the tree tested it. The
-//   foe marker its comment named is Elite Force's, like EF_NO_TED's tricorder,
-//   and JKII never drew one. Deleted.
-//
-//   EF_CONNECTION held 0x00002000. Set and cleared in ClientEndFrame from
-//   lastCmdTime, and the connection-trouble sprite it named is drawn nowhere.
-//   It is a multiplayer idea in a single-player game, and Academy has the same
-//   block commented out. Deleted - which is what frees Academy's real number
-//   for EF_USE_ANGLEDELTA and retires the warning that used to stand here.
-//
-//   EF_JETPACK_ACTIVE held 0x08000000 in ACADEMY, set and cleared in
-//   SpeederNPC.cpp and read nowhere. Deleted there, which is what makes room
-//   for EF_NPC here.
-//
-// That left two real conflicts and one free bit, so one of them moved and one
-// did not. EF_NPC moved. EF_NO_TED stayed - until the vehicles came, see its
-// line - and is the single flag in this list
-// that does not carry Academy's number; check_eflags.py refuses its name
-// under src/game/common so that no shared file can ever read the wrong bit.
-//
-// Where Academy spends a bit and Outcast does not, the bit is named free rather
-// than left blank, so that nobody spends it again and re-creates the problem.
-// EF_NO_TED IS NOT ACADEMY'S NUMBER. It held 0x00000400 until the vehicle
-// port: Academy spends that bit on EF_VEH_BOARDING, the shared vehicle code
-// (src/game/common/game/g_vehicles.cpp) sets it, and a flag that exists in both
-// games takes Academy's bit. So EF_NO_TED moved here, onto the bit Academy spends
-// on EF_HELD_BY_RANCOR - Outcast has no rancor to hold anybody. The flag is set
-// from the map key "noTED" and read once, in CG_ScanForCrosshairEntity, both in
-// Outcast files. It may not appear in src/game/common.
-#define	EF_NO_TED				0x00000002	// won't show up on TED unless actively scan with tricorder
-//
-// EF_HELD_BY_SAND_CREATURE IS NO LONGER ONE OF THOSE. ARC-97 shares
-// wp_thermal.cpp, and the thermal detonator asks this flag whether it is in a
-// sand creature's mouth. Outcast has no sand creature and never sets the bit,
-// so every branch behind it is unreachable there - but the NAME has to exist
-// for the file to compile, and it has to be Academy's number so that nothing
-// reads the wrong bit. Same decision as ARC-92's seven events Outcast will
-// never fire, and for the same reason: an enumerator costs nothing, a second
-// copy of a file costs forever.
 #define EF_HELD_BY_SAND_CREATURE 0x00000001	// In a sand creature's mouth
+#define	EF_HELD_BY_RANCOR		0x00000002	// Being held by Rancor
 #define	EF_TELEPORT_BIT			0x00000004	// toggled every time the origin abruptly changes
 #define	EF_SHADER_ANIM			0x00000008	// Animating shader (by s.frame)
 #define	EF_BOUNCE				0x00000010	// for missiles
@@ -297,27 +248,35 @@ void PM_SetAnimFinal(int *torsoAnim,int *legsAnim,int type,int anim,int priority
 #define	EF_VEH_BOARDING			0x00000400	// Whether a vehicle is being boarded or not.
 #define	EF_AUTO_SIZE			0x00000800	// CG_Ents will create the mins & max itself based on model bounds
 #define	EF_BOUNCE_SHRAPNEL		0x00001000	// special shrapnel flag
-#define EF_USE_ANGLEDELTA		0x00002000	// Academy's number at last. Never set in Outcast; the shared
-											// FX_Blaster.cpp reads it and falls back to the velocity
+#define EF_USE_ANGLEDELTA		0x00002000	// Not used.
 #define EF_ANIM_ALLFAST			0x00004000	// automatically cycle through all frames at 10hz
 #define EF_ANIM_ONCE			0x00008000	// cycle through all frames just once then stop
-// 0x00010000 is EF_HELD_BY_WAMPA in Academy. Free here.
+#define EF_HELD_BY_WAMPA		0x00010000	// being held by the Wampa
 #define EF_PROX_TRIP			0x00020000	// Proximity trip mine has been activated
 #define EF_LOCKED_TO_WEAPON		0x00040000	// When we use an emplaced weapon, we turn this on to lock us to that weapon
-// 0x00080000 is EF_PERMANENT in g_public.h. Unused here, and reserved.
-// 0x00100000 is EF_SPOTLIGHT in Academy. Free here.
-#define EF_PLANTED_CHARGE		0x00200000	// For detpack charge. Academy's number
-// 0x00400000 is EF_POWERING_ROSH in Academy. Free here.
-// 0x00800000 is EF_FORCE_VISIBLE in g_public.h. Unused here, and reserved.
+
+//rest not sent over net?
+
+// EF_PERMANENT (0x00080000) is declared in g_public.h - the server reads it
+// while it builds snapshots, so it is part of what the game promises the
+// server rather than part of this list. The bit is reserved either way.
+#define EF_SPOTLIGHT			0x00100000	// Your lights are on...
+#define EF_PLANTED_CHARGE		0x00200000	// For detpack charge
+#define EF_POWERING_ROSH		0x00400000	// Only for Twins powering up Rosh
+// EF_FORCE_VISIBLE (0x00800000) is declared in g_public.h, for the same
+// reason as EF_PERMANENT above.
 // 0x01000000 was EF_IN_ATST (legacy player-swap driving). Freed in ARC-10;
-// reserved for EF_NO_TED in ARC-86.
+// moved EF_NO_TED here in ARC-86 (owner decision 2026-11-30) so EF_HELD_BY_RANCOR
+// (0x00000002) and EF_NO_TED no longer collide.
+#define EF_NO_TED				0x01000000	// won't show up on TED unless actively scan with tricorder
 #define EF_DISINTEGRATION		0x02000000	// Disruptor effect
-// 0x04000000 is EF_LESS_ATTEN in Academy. Free here.
-#define	EF_NPC					0x08000000	// An NPC. OUTCAST ONLY - Academy has no such flag, and the bit
-											// is free there because EF_JETPACK_ACTIVE was deleted
+#define EF_LESS_ATTEN			0x04000000	// Use less sound attenuation (louder even when farther).
+// 0x08000000 was EF_JETPACK_ACTIVE (unused in Academy), freed in ARC-09 for
+// Outcast's live EF_NPC flag.
+#define EF_NPC					0x08000000	// An NPC (Outcast)
 #define EF_DISABLE_SHADER_ANIM	0x10000000	// Normally shader animation chugs along, but movers can force shader animation to be on frame 1
 #define EF_FORCE_GRIPPED		0x20000000	// Force gripped effect
-// 0x40000000 is EF_FORCE_DRAINED in Academy. Free here.
+#define EF_FORCE_DRAINED		0x40000000	// Force drained effect
 #define EF_BLOCKED_MOVER		0x80000000	// for movers that are blocked - shared with previous
 
 typedef enum {
@@ -332,9 +291,11 @@ typedef enum {
 //	PW_WEAPON_OVERCHARGE,
 	PW_SEEKER,
 	PW_SHOCKED,//electricity effect
+	PW_DRAINED,//drain effect
 	PW_DISINT_2,//ghost
 	PW_INVINCIBLE,
 	PW_FORCE_PUSH,
+	PW_FORCE_PUSH_RHAND,
 
 	PW_NUM_POWERUPS
 } powerup_t;
@@ -353,22 +314,6 @@ typedef enum {
 #define	EV_EVENT_BIT2		0x00000200
 #define	EV_EVENT_BITS		(EV_EVENT_BIT1|EV_EVENT_BIT2)
 
-// ARC-92: THIS LIST IS THE SAME IN BOTH GAMES, AND SEVEN OF ITS ENTRIES ARE
-// HERE ONLY FOR THAT. An event is not stored as itself: it goes into
-// entityState_t as eType = ET_EVENTS + eventNum, on the wire and into the save.
-// So a list with a name missing from the middle does not lose one event - it
-// renumbers every event after it. Academy had seven this game did not, the first
-// at position 22, and that put 114 of Outcast's 136 events on different numbers.
-//
-// The seven are EV_LAVA_TOUCH, EV_LAVA_LEAVE, EV_LAVA_UNDER, EV_STOP_EFFECT,
-// EV_CONC_ALT_SHOT, EV_CONC_ALT_MISS and EV_KOTHOS_BEAM. Nothing in this game
-// fires any of them and nothing is expected to: there is no lava, no concussion
-// rifle and no Kothos beam here. They cost seven names and buy every event after
-// them, which is the same bargain ET_TERRAIN made one enum earlier.
-//
-// EV_STOP_EFFECT has since found work here: the vehicle code shared with
-// Academy fires it through G_StopEffect to kill the looping effects it bolted
-// onto a vehicle, and cg_event.cpp handles it.
 typedef enum {
 	EV_NONE,
 
@@ -396,10 +341,6 @@ typedef enum {
 	EV_WATER_GURP1,	// need air 1
 	EV_WATER_GURP2,	// need air 2
 	EV_WATER_DROWN,	// drowned
-	// ARC-92, and the three below are the first of seven. They exist in
-	// Outcast so that every event AFTER them carries the same number as in
-	// Academy; nothing in this game fires them, because nothing in this game
-	// has lava. See the note at the head of entity_event_t.
 	EV_LAVA_TOUCH,	// foot touches
 	EV_LAVA_LEAVE,	// foot leaves
 	EV_LAVA_UNDER,	// head touches
@@ -427,7 +368,7 @@ typedef enum {
 
 	EV_PLAY_EFFECT,
 	EV_PLAY_MUZZLE_EFFECT,
-	EV_STOP_EFFECT,		// fired by the shared vehicle code, see the head of this enum
+	EV_STOP_EFFECT,
 
 	EV_TARGET_BEAM_DRAW,
 
@@ -436,12 +377,10 @@ typedef enum {
 	EV_DISRUPTOR_SNIPER_MISS,
 
 	EV_DEMP2_ALT_IMPACT,
-
-	// ARC-92: the concussion rifle is Academy's weapon; these two are never
-	// fired here and exist for the numbering.
+//NEW for JKA weapons:
 	EV_CONC_ALT_SHOT,
 	EV_CONC_ALT_MISS,
-
+//END JKA weapons
 	EV_PAIN,
 	EV_DEATH1,
 	EV_DEATH2,
@@ -548,7 +487,7 @@ typedef enum {
 	EV_DRUGGED,		// hit by an interrogator
 
 	EV_DEBUG_LINE,
-	EV_KOTHOS_BEAM,		// ARC-92: never fired here, see the head of this enum
+	EV_KOTHOS_BEAM,
 
 	EV_NUM_ENTITY_EVENTS
 } entity_event_t;
@@ -585,7 +524,31 @@ public:
 	}
 }; // animation_t
 
-#include "../../common/game/anim_events.h"
+// LIM-15.  Sixteen was Academy's number and sixty-four was Outcast's, for no
+// reason either tree records.  A level registers one set per distinct
+// animation.cfg it loads, so sixteen is a ceiling on how many kinds of
+// skeleton a level may hold, and G_ParseAnimFileSet stops the game dead when
+// it is reached.  The cost of raising it is now paid once, in resident
+// memory rather than per save file: sizeof(animFileSet_t) is 36424 bytes here,
+// so the array goes from 582784 to 2331136 - 1.67 MiB more in level - while
+// the save file carries only the sets a level actually filled in.  Outcast
+// has been paying its own 1.85 MiB of memory since 2002.
+//
+// The per-save figure that first stood here was 1.67 MiB as well, and that was
+// the memory number repeated without checking: savegame chunks are run-length
+// coded on the way out.  What the tail actually cost the FILE, measured before
+// and after: Academy 162099 bytes down to 33459, Outcast 679358 down to 63472.
+#define MAX_ANIM_FILES	64
+#include "game/anim_events.h"
+
+typedef enum
+{
+	FOOTSTEP_R,
+	FOOTSTEP_L,
+	FOOTSTEP_HEAVY_R,
+	FOOTSTEP_HEAVY_L,
+	NUM_FOOTSTEP_TYPES
+} footstepType_t;
 
 // means of death
 typedef enum {
@@ -610,6 +573,10 @@ typedef enum {
 	MOD_FLECHETTE_ALT,
 	MOD_ROCKET,
 	MOD_ROCKET_ALT,
+//NEW for JKA weapons:
+	MOD_CONC,
+	MOD_CONC_ALT,
+//END JKA weapons.
 	MOD_THERMAL,
 	MOD_THERMAL_ALT,
 	MOD_DETPACK,
@@ -618,6 +585,8 @@ typedef enum {
 	MOD_MELEE,
 	MOD_SEEKER,
 	MOD_FORCE_GRIP,
+	MOD_FORCE_LIGHTNING,
+	MOD_FORCE_DRAIN,
 	MOD_EMPLACED,
 
 // world / generic
@@ -635,6 +604,7 @@ typedef enum {
 	MOD_FALLING,
 	MOD_SUICIDE,
 	MOD_TRIGGER_HURT,
+	MOD_GAS,
 
 	NUM_MODS,
 
@@ -660,19 +630,19 @@ typedef enum
 
 
 typedef struct gitem_s {
-	char		*classname;	// spawning name
-	char		*pickup_sound;
-	char		*world_model;
+	const char	*classname;	// spawning name
+	const char	*pickup_sound;
+	const char	*world_model;
 
-	char		*icon;
+	const char	*icon;
 
 	int			quantity;		// for ammo how much, or duration of powerup
 	itemType_t  giType;			// IT_* flags
 
 	int			giTag;
 
-	char		*precaches;		// string of all models and images this item will use
-	char		*sounds;		// string of all sounds this item will use
+	const char	*precaches;		// string of all models and images this item will use
+	const char	*sounds;		// string of all sounds this item will use
 	vec3_t		mins;			// Bbox
 	vec3_t		maxs;			// Bbox
 } gitem_t;
@@ -714,16 +684,16 @@ qboolean	BG_CanItemBeGrabbed( const entityState_t *ent, const playerState_t *ps 
 
 // content masks
 #define	MASK_ALL				(-1)
-#define	MASK_SOLID				(CONTENTS_SOLID)
-#define	MASK_PLAYERSOLID		(CONTENTS_SOLID|CONTENTS_PLAYERCLIP|CONTENTS_BODY)
-#define	MASK_NPCSOLID			(CONTENTS_SOLID|CONTENTS_MONSTERCLIP|CONTENTS_BODY)
-#define	MASK_DEADSOLID			(CONTENTS_SOLID|CONTENTS_PLAYERCLIP)
+#define	MASK_SOLID				(CONTENTS_SOLID|CONTENTS_TERRAIN)
+#define	MASK_PLAYERSOLID		(CONTENTS_SOLID|CONTENTS_PLAYERCLIP|CONTENTS_BODY|CONTENTS_TERRAIN)
+#define	MASK_NPCSOLID			(CONTENTS_SOLID|CONTENTS_MONSTERCLIP|CONTENTS_BODY|CONTENTS_TERRAIN)
+#define	MASK_DEADSOLID			(CONTENTS_SOLID|CONTENTS_PLAYERCLIP|CONTENTS_TERRAIN)
 #define	MASK_WATER				(CONTENTS_WATER|CONTENTS_LAVA|CONTENTS_SLIME)
 #define	MASK_OPAQUE				(CONTENTS_OPAQUE|CONTENTS_SLIME|CONTENTS_LAVA)//was CONTENTS_SOLID, not CONTENTS_OPAQUE...?
 /*
 Ghoul2 Insert Start
 */
-#define	MASK_SHOT				(CONTENTS_SOLID|CONTENTS_BODY|CONTENTS_CORPSE|CONTENTS_SHOTCLIP)
+#define	MASK_SHOT				(CONTENTS_SOLID|CONTENTS_BODY|CONTENTS_CORPSE|CONTENTS_SHOTCLIP|CONTENTS_TERRAIN)
 /*
 Ghoul2 Insert End
 */
@@ -745,13 +715,6 @@ typedef enum {
 	ET_INVISIBLE,
 	ET_THINKER,
 	ET_CLOUD, // dumb
-	// ARC-90: Academy has this and Outcast did not, and the gap was not the
-	// terrain - it was ET_EVENTS. Every free-standing event is written as
-	// ET_EVENTS + eventNum, so a list one entry shorter put every event in this
-	// game one number below Academy's, and no function naming an event could be
-	// shared without asking which game it was compiled into. Outcast has no
-	// terrain and never will; it has the enumerator so that the number after it
-	// agrees. The cost is one unused name and it buys the whole tail.
 	ET_TERRAIN,
 
 	ET_EVENTS				// any of the EV_* events can be added freestanding

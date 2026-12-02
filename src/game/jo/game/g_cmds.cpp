@@ -23,7 +23,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "g_headers.h"
 
-#include "g_local.h"
+#include "game/g_local.h"
 #include "objectives.h"
 #include "game/wp_saber.h"
 
@@ -882,7 +882,7 @@ void Cmd_SetObjective_f( gentity_t *ent )
 	displayStatus = atoi(gi.argv(2));
 	status = atoi(gi.argv(3));
 
-	ent->client->sess.mission_objectives[objectiveI].display = displayStatus;
+	ent->client->sess.mission_objectives[objectiveI].display = (qboolean)displayStatus;
 	ent->client->sess.mission_objectives[objectiveI].status = status;
 }
 

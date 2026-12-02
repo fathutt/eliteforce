@@ -22,7 +22,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 //Client camera controls for cinematics
 
-#include "cg_local.h"
+#include "cgame/cg_local.h"
 
 #include "cg_media.h"
 

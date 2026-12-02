@@ -22,7 +22,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "g_headers.h"
 
-#include "g_local.h"
+#include "game/g_local.h"
 #include "anims.h"
 #include "b_local.h"
 #include "game/bg_local.h"
@@ -272,7 +272,7 @@ float saberAnimSpeedMod[NUM_FORCE_POWER_LEVELS] =
 	2.0f
 };
 //----------------------------------------------------------
-void G_Throw( gentity_t *targ, vec3_t newDir, float push )
+void G_Throw( gentity_t *targ, const vec3_t newDir, float push )
 //----------------------------------------------------------
 {
 	vec3_t	kvel;

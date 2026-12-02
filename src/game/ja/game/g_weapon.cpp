@@ -24,14 +24,14 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // g_weapon.c
 // perform the server side effects of a weapon firing
 
-#include "g_local.h"
+#include "game/g_local.h"
 #include "game/g_functions.h"
 #include "anims.h"
 #include "b_local.h"
 #include "game/wp_saber.h"
 #include "game/g_vehicles.h"
 #include "game/w_local.h"
-#include "../cgame/cg_local.h"
+#include "cgame/cg_local.h"
 
 vec3_t	forwardVec, vrightVec, up;
 vec3_t	muzzle;

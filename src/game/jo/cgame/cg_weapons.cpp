@@ -21,11 +21,11 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 ===========================================================================
 */
 
-#include "cg_local.h"
+#include "cgame/cg_local.h"
 #include "cg_media.h"
 #include "cgame/FxScheduler.h"
 #include "game/wp_saber.h"
-#include "../game/g_local.h"
+#include "game/g_local.h"
 #include "../game/anims.h"
 
 extern void CG_LightningBolt( centity_t *cent, vec3_t origin );

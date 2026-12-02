@@ -22,9 +22,9 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 // Precompiled header file for the client game
 
-#include "cg_local.h"
+#include "cgame/cg_local.h"
 
-#include "../game/g_local.h"
+#include "game/g_local.h"
 #include "game/g_functions.h"
 #include "../game/b_local.h"
 

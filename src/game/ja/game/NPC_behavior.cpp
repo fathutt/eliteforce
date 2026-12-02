@@ -29,7 +29,7 @@ we need it...
 */
 
 #include "core/q_shared.h"
-#include "../cgame/cg_local.h"
+#include "cgame/cg_local.h"
 #include "g_navigator.h"
 #include "Q3_Interface.h"
 #include "b_local.h"

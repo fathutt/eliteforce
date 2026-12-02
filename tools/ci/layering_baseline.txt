@@ -2,7 +2,6 @@
 # Regenerate only when removing entries: tools/ci/check_layering.py --write-baseline
 src/client/client.h:29: engine -> render  (#include "../render/common/tr_public.h")
 src/core/common.cpp:41: engine -> render  (#include "../render/common/tr_public.h")
-src/core/safe/files.cpp:5: engine -> game  (#include "game/g_shared.h")
 src/core/z_memman_pc.cpp:272: engine -> render  (#include "../render/common/tr_public.h")
 src/platform/sdl/sdl_input.cpp:23: platform -> engine  (#include "core/qcommon.h")
 src/platform/sdl/sdl_input.cpp:24: platform -> engine  (#include "core/q_shared.h")

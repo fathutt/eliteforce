@@ -38,7 +38,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "g_headers.h"
 
-#include "g_local.h"
+#include "game/g_local.h"
 
 gclient_t	*ClientForString( const char *s ) {
 	gclient_t	*cl;

@@ -25,8 +25,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // interpolating between snapshots from the server or locally predicting
 // ahead the client's movement
 
-#include "cg_local.h"
-#include "../game/g_local.h"
+#include "cgame/cg_local.h"
+#include "game/g_local.h"
 #include "cg_media.h"
 
 static	pmove_t		cg_pmove;
@@ -425,9 +425,9 @@ void CG_InterpolatePlayerState( qboolean grabAngles ) {
 
 
 		EvaluateTrajectory( &pent->currentState.pos,cg.snap->serverTime, p1 );
-		if ( cg.nextSnap &&cg.nextSnap->serverTime > cg.snap->serverTime)
+		if ( cg.nextSnap && cg.nextSnap->serverTime > cg.snap->serverTime && pent->nextState )
 		{
-			EvaluateTrajectory( &pent->nextState.pos,cg.nextSnap->serverTime, p2 );
+			EvaluateTrajectory( &pent->nextState->pos,cg.nextSnap->serverTime, p2 );
 			lerpTime=float(cg.nextSnap->serverTime - cg.snap->serverTime);
 		}
 		else

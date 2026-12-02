@@ -23,17 +23,30 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #ifndef __G_SHARED_H__
 #define __G_SHARED_H__
 
-#include "bg_public.h"
+#include "game/bg_public.h"
+#ifndef GAME_INCLUDE
+#define GAME_INCLUDE
+#endif
 #include "engine/api/g_public.h"
-#include "b_public.h"
-#include "icarus/StdAfx.h"	//need stl
+#include "game/b_public.h"
+#include "game/game_icarus.h"
 #include "render/common/tr_types.h"
 #include "engine/api/cg_public.h"
 #include "game/g_vehicles.h"
-#include "hitlocs.h"
+#include "game/hitlocs.h"
 #include "game/bset.h"
 
 #define	FOFS(x) offsetof(gentity_t, x)
+
+typedef struct centity_s centity_t;
+class CSequencer;
+class CTaskManager;
+
+typedef struct pscript_s
+{
+	char	*buffer;
+	long	length;
+} pscript_t;
 
 typedef enum //# taskID_e
 {
@@ -181,6 +194,31 @@ typedef enum
 } moverState_t;
 
 // Rendering information structure
+
+// !!!!!!!!!! LOADSAVE-affecting structure !!!!!!!!!!
+typedef struct modelInfo_s
+{
+	int		modelIndex;
+	vec3_t	customRGB;//Red Green Blue, 0 = don't apply
+	int		customAlpha;//Alpha to apply, 0 = none?
+
+
+	void sg_export(
+		df3::SavedGameHelper& saved_game) const
+	{
+		saved_game.write<int32_t>(modelIndex);
+		saved_game.write<float>(customRGB);
+		saved_game.write<int32_t>(customAlpha);
+	}
+
+	void sg_import(
+		df3::SavedGameHelper& saved_game)
+	{
+		saved_game.read<int32_t>(modelIndex);
+		saved_game.read<float>(customRGB);
+		saved_game.read<int32_t>(customAlpha);
+	}
+} modelInfo_t;
 
 
 typedef enum
@@ -691,12 +729,11 @@ typedef enum //# movetype_e
 
 // this structure is cleared on each ClientSpawn(),
 // except for 'client->pers' and 'client->sess'
-template<typename TSaberInfo>
-class GClientBase
+class gclient_t
 {
 public:
 	// ps MUST be the first element, because the server expects it
-	PlayerStateBase<TSaberInfo>	ps;				// communicated by server to clients
+	playerState_t	ps;				// communicated by server to clients
 
 	// private to game
 	clientPersistant_t	pers;
@@ -981,11 +1018,7 @@ public:
 		saved_game.read<int32_t>(inSpaceSuffocation);
 		saved_game.read<int32_t>(inSpaceIndex);
 	}
-}; // GClientBase
-
-
-using gclient_t = GClientBase<saberInfo_t>;
-using RetailGClient = GClientBase<saberInfoRetail_t>;
+}; // gclient_t
 
 
 #define	MAX_PARMS	16
@@ -1819,12 +1852,14 @@ enum
 	EDGE_WHITE_TWOSECOND,
 	EDGE_RED_ONESECOND,
 	EDGE_RED_TWOSECOND,
+	EDGE_MOVEDIR,
 };
 
 enum
 {
 	NODE_NORMAL,
 	NODE_FLOATING,
+	NODE_START,
 	NODE_GOAL,
 	NODE_NAVGOAL,
 };

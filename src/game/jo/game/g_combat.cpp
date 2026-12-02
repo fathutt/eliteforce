@@ -25,12 +25,12 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "g_headers.h"
 
-#include "g_local.h"
+#include "game/g_local.h"
 #include "b_local.h"
 #include "game/g_functions.h"
 #include "anims.h"
 #include "objectives.h"
-#include "../cgame/cg_local.h"
+#include "cgame/cg_local.h"
 #include "g_icarus.h"
 #include "game/wp_saber.h"
 #include "Q3_Interface.h"
@@ -4998,7 +4998,7 @@ dflags		these flags are used to control how T_Damage works
 ============
 */
 
-void G_Damage( gentity_t *targ, gentity_t *inflictor, gentity_t *attacker, vec3_t dir, const vec3_t point, int damage, int dflags, int mod, int hitLoc )
+void G_Damage( gentity_t *targ, gentity_t *inflictor, gentity_t *attacker, const vec3_t dir, const vec3_t point, int damage, int dflags, int mod, int hitLoc )
 {
 	gclient_t	*client;
 	int			take;
@@ -5641,7 +5641,7 @@ Returns qtrue if the inflictor can directly damage the target.  Used for
 explosions and melee attacks.
 ============
 */
-qboolean CanDamage (gentity_t *targ, vec3_t origin) {
+qboolean CanDamage (gentity_t *targ, const vec3_t origin) {
 	vec3_t	dest;
 	trace_t	tr;
 	vec3_t	midpoint;
@@ -5696,7 +5696,7 @@ qboolean CanDamage (gentity_t *targ, vec3_t origin) {
 G_RadiusDamage
 ============
 */
-void G_RadiusDamage ( vec3_t origin, gentity_t *attacker, float damage, float radius,
+void G_RadiusDamage ( const vec3_t origin, gentity_t *attacker, float damage, float radius,
 					 gentity_t *ignore, int mod) {
 	float		points, dist;
 	gentity_t	*ent;

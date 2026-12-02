@@ -24,7 +24,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // leave this line at the top for all g_xxxx.cpp files...
 #include "g_headers.h"
 
-#include "g_local.h"
+#include "game/g_local.h"
 #include "game/g_functions.h"
 #include "game/g_items.h"
 #include "game/wp_saber.h"
@@ -660,7 +660,7 @@ gentity_t *LaunchItem( gitem_t *item, const vec3_t origin, const vec3_t velocity
 	dropped->s.modelindex = item - bg_itemlist;	// store item number in modelindex
 	dropped->s.modelindex2 = 1; // This is non-zero is it's a dropped item
 
-	dropped->classname = item->classname;
+	dropped->classname = G_NewString(item->classname);
 	dropped->item = item;
 
 	// try using the "correct" mins/maxs first

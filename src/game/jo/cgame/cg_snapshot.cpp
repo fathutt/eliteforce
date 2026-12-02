@@ -23,7 +23,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 // cg_snapshot.c -- things that happen on snapshot transition,
 // not necessarily every single frame
-#include "cg_local.h"
+#include "cgame/cg_local.h"
 
 /*
 ==================
@@ -52,7 +52,9 @@ cent->nextState is moved to cent->currentState and events are fired
 ===============
 */
 void CG_TransitionEntity( centity_t *cent ) {
-	cent->currentState = cent->nextState;
+	if ( cent->nextState ) {
+		cent->currentState = *cent->nextState;
+	}
 	cent->currentValid = qtrue;
 
 	// reset if the entity wasn't in the last frame or was teleported
@@ -177,7 +179,7 @@ present in cg.snap and cg,nextSnap
 ===============
 */
 void CG_SetEntityNextState( centity_t *cent, entityState_t *state ) {
-	cent->nextState = *state;
+	cent->nextState = state;
 
 	// since we can't interpolate ghoul2 stuff from one frame to another, I'm just going to copy the ghoul2 info directly into the current state now
 //	CGhoul2Info *currentModel = &state->ghoul2[1];

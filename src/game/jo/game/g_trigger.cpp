@@ -21,7 +21,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 #include "g_headers.h"
 
-#include "g_local.h"
+#include "game/g_local.h"
 #include "game/g_functions.h"
 #include "b_local.h"
 #include "anims.h"

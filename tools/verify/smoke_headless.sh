@@ -7906,10 +7906,10 @@ if [ "${DF3_SMOKE_CUTSCENE:-0}" = "1" ]; then
         echo "wait 8"
         echo "screenshot_tga df3_cut_holding_4"
         # And past the end of it. The five shots above are thirty-two frames,
-        # which is one second at thirty a second and eleven at three - so a
-        # hundred more finishes a four-second hold on the fast machine and the
-        # slow one finished it before the last shot was taken.
-        echo "wait 100"
+        # which is ~1s at 30 fps and ~11s at 3 fps - so 160 more (192 total,
+        # ~5.7s even at ~30ms/frame under cheap drawing) reliably crosses the
+        # 4000ms hold threshold instead of stopping right on the 3960ms edge.
+        echo "wait 160"
         echo "-moveup"
         echo "wait 40"
         echo "cam_disable"

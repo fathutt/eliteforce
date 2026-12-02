@@ -1,29 +1,17 @@
 #!/usr/bin/env python3
-"""The two games may not spell one eFlags name with two different bits.
+"""Verify entityState_t::eFlags uniqueness in the unified bg_public.h.
 
-eFlags is a bitfield in entityState_t and playerState_t, and each game declares
-its own list in games/<game>/game/bg_public.h. The lists were never the same.
-That is survivable while every file that reads a flag belongs to one game, and
-it stops being survivable the moment a file moves into src/game/common: the shared
-file is compiled once per game, each time against that game's header, so one
-name silently becomes two different bits and the code reads whichever flag the
-other game happened to put there.
+Since ARC-86, both games share one src/game/common/game/bg_public.h and one
+32-bit eFlags bitfield (with EF_NO_TED moved to 0x01000000, freed by ARC-10).
 
-That is not a hypothetical. Before ARC-09, Outcast spent 0x00002000 on
-EF_CONNECTION and Academy spent it on EF_USE_ANGLEDELTA, and the shared
-FX_Blaster.cpp reads EF_USE_ANGLEDELTA - so giving the name Academy's number in
-Outcast would have made a blaster bolt take its direction from the entity's
-angles whenever the connection-trouble sprite was up.
-
-Two rules, and the first is the one that matters:
-
-  A. A name declared in BOTH games must have the SAME value. This is the
-     failure that compiles. Nothing catches it but this.
-
-  B. A name declared in only ONE game may not appear under src/game/common. That
-     one would fail to compile in the other game anyway, but it fails there
-     with an undeclared-identifier error a long way from the cause, and only if
-     somebody builds the other game.
+This check enforces three invariants:
+  A. Every EF_* constant in src/game/common/game/bg_public.h occupies a unique
+     bit (no two EF_* names share a value).
+  B. No EF_* constant shadows or collides with the engine's own bits in
+     src/engine/api/g_public.h (EF_PERMANENT = 0x00080000,
+     EF_FORCE_VISIBLE = 0x00800000).
+  C. Neither per-game tree (src/game/ja, src/game/jo) defines a shadow
+     bg_public.h or any EF_* macro.
 
     check_eflags.py
 """
@@ -33,63 +21,53 @@ import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
+COMMON_BG = ROOT / "src" / "game" / "common" / "game" / "bg_public.h"
 GAMES = ("jo", "ja")
-SHARED = ROOT / "src" / "game" / "common"
 
 # #define EF_NAME    0x00000001    // comment
-DEFINE = re.compile(r"^#define\s+(EF_[A-Za-z0-9_]+)\s+(0x[0-9A-Fa-f]+|\d+)\b", re.M)
-USE = re.compile(r"\b(EF_[A-Za-z0-9_]+)\b")
+DEFINE = re.compile(r"^#\s*define\s+(EF_[A-Za-z0-9_]+)\s+(0x[0-9A-Fa-f]+|\d+)\b", re.M)
 
-# Declared by the engine in src/engine/api/g_public.h, which both games include. A
-# game header that redeclares one of these shadows the engine's number.
+# Declared by the engine in src/engine/api/g_public.h, which both games include.
 ENGINE = {"EF_PERMANENT": 0x00080000, "EF_FORCE_VISIBLE": 0x00800000}
 
 
-def flags(game: str) -> dict[str, int]:
-    path = ROOT / "src" / "game" / game / "game" / "bg_public.h"
-    text = path.read_text(encoding="utf-8", errors="replace")
-    found = {}
+def main() -> int:
+    if not COMMON_BG.is_file():
+        print("check_eflags: missing %s" % COMMON_BG.relative_to(ROOT))
+        return 2
+
+    text = COMMON_BG.read_text(encoding="utf-8", errors="replace")
+    found: list[tuple[str, int]] = []
     for name, value in DEFINE.findall(text):
-        found[name] = int(value, 0)
+        found.append((name, int(value, 0)))
+
     if not found:
         print("check_eflags: no EF_ defines in %s - the parser is broken, not the header"
-              % path.relative_to(ROOT))
-        sys.exit(2)
-    return found
+              % COMMON_BG.relative_to(ROOT))
+        return 2
 
+    bad: list[str] = []
+    by_bit: dict[int, str] = {}
+    for name, value in ENGINE.items():
+        by_bit[value] = name + " (engine)"
 
-def main() -> int:
-    tables = {g: flags(g) for g in GAMES}
-    bad = []
+    for name, value in found:
+        if name in ENGINE:
+            bad.append("%s is declared in %s; it belongs to src/engine/api/g_public.h (0x%08X)"
+                       % (name, COMMON_BG.relative_to(ROOT), ENGINE[name]))
+            continue
+        if value in by_bit:
+            bad.append("%s (0x%08X) collides with %s"
+                       % (name, value, by_bit[value]))
+        else:
+            by_bit[value] = name
 
-    # A. one name, two bits
-    common = set(tables["jo"]) & set(tables["ja"])
-    for name in sorted(common):
-        a, b = tables["jo"][name], tables["ja"][name]
-        if a != b:
-            bad.append("%s is 0x%08X in jo and 0x%08X in ja" % (name, a, b))
-
-    # A'. a game shadowing the engine's own bits
+    # C. No per-game bg_public.h or EF_* macro shadows.
     for game in GAMES:
-        for name, value in ENGINE.items():
-            if name in tables[game]:
-                bad.append("%s is declared in games/%s/game/bg_public.h; it belongs to "
-                           "src/engine/api/g_public.h (0x%08X)" % (name, game, value))
-
-    # B. a per-game name in shared code
-    per_game = (set(tables["jo"]) ^ set(tables["ja"]))
-    if SHARED.is_dir():
-        for path in sorted(SHARED.rglob("*")):
-            if path.suffix not in (".c", ".cpp", ".h", ".inl"):
-                continue
-            text = path.read_text(encoding="utf-8", errors="replace")
-            for line_no, line in enumerate(text.splitlines(), 1):
-                code = line.split("//", 1)[0]
-                for name in USE.findall(code):
-                    if name in per_game:
-                        where = "jo" if name in tables["jo"] else "ja"
-                        bad.append("%s:%d names %s, which only %s declares"
-                                   % (path.relative_to(ROOT), line_no, name, where))
+        legacy = ROOT / "src" / "game" / game / "game" / "bg_public.h"
+        if legacy.exists():
+            bad.append("%s still exists; bg_public.h is unified in src/game/common"
+                       % legacy.relative_to(ROOT))
 
     if bad:
         print("check_eflags: FAILED")
@@ -97,8 +75,8 @@ def main() -> int:
             print("  " + line)
         return 1
 
-    print("check_eflags: %d flags in jo, %d in ja, %d shared names agree"
-          % (len(tables["jo"]), len(tables["ja"]), len(common)))
+    print("check_eflags: %d unique EF_* flags in %s (+ %d engine bits), 0 collisions"
+          % (len(found), COMMON_BG.relative_to(ROOT), len(ENGINE)))
     return 0
 
 

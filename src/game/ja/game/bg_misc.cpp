@@ -25,8 +25,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 // included in both game dll and client
 
-#include "g_local.h"
-#include "bg_public.h"
+#include "game/g_local.h"
+#include "game/bg_public.h"
 #include "game/g_items.h"
 #include "game/g_vehicles.h"
 
