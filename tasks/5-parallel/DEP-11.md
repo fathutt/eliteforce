@@ -5,7 +5,6 @@ status: pending
 effort: s
 tags: ["dep", "зависимости", "partial"]
 phase: "2 Стенд"
-dependencies: ["CI-48"]
 ---
 
 ## Задача
