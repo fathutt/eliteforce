@@ -29,15 +29,24 @@ void vk_restart_swapchain( const char *funcname )
     CL_RefPrintf( PRINT_WARNING, "%s(): restarting swapchain...\n", funcname );
     vk_debug( "Restarting swapchain \n" );
 
+    // Flush any recorded staging uploads before resetting the command buffer:
+    // vk_wait_idle() only waits for submitted work, so resetting
+    // vk.staging_command_buffer while staging_buffer.offset > 0 discards pending
+    // uploads and leaves offset non-zero on an INITIAL command buffer (FND-72).
+    if ( vk.useUploadQueue ) {
+        vk_flush_staging_buffer( qfalse );
+    }
+
     vk_wait_idle();
+    assert( !vk.useUploadQueue || vk.staging_buffer.offset == 0 );
 
     for ( i = 0; i < NUM_COMMAND_BUFFERS; i++ ) {
         vkResetCommandBuffer( vk.tess[i].command_buffer, 0 );
     }
 
-	if ( vk.useUploadQueue ) {
-		vkResetCommandBuffer( vk.staging_command_buffer, 0 );
-	}
+    if ( vk.useUploadQueue ) {
+        vkResetCommandBuffer( vk.staging_command_buffer, 0 );
+    }
 
 
     vk_destroy_pipelines(qfalse);
@@ -94,11 +103,21 @@ void vk_restart_presentation( const char *funcname )
     CL_RefPrintf( PRINT_ALL, "%s(): rebuilding the swapchain only\n", funcname );
     vk_debug( "Rebuilding presentation\n" );
 
+    // Flush pending staging uploads before tearing down vk.timeline (FND-72).
+    if ( vk.useUploadQueue ) {
+        vk_flush_staging_buffer( qfalse );
+    }
+
     vk_wait_idle();
+    assert( !vk.useUploadQueue || vk.staging_buffer.offset == 0 );
 
     for ( i = 0; i < NUM_COMMAND_BUFFERS; i++ ) {
         vkResetCommandBuffer( vk.tess[i].command_buffer, 0 );
         vk.tess[i].swapchain_image_acquired = qfalse;
+    }
+
+    if ( vk.useUploadQueue ) {
+        vkResetCommandBuffer( vk.staging_command_buffer, 0 );
     }
 
     // The sync primitives go with it, and leaving them behind is a HANG rather
