@@ -257,24 +257,30 @@ static size_t SerializeGhoul2Info ( char *buffer, const CGhoul2Info& g2Info )
 	buffer += sizeof (int);
 
 	blockSize = g2Info.mSlist.size() * sizeof (surfaceInfo_t);
-	memcpy (buffer, g2Info.mSlist.data(), g2Info.mSlist.size() * sizeof (surfaceInfo_t));
-	buffer += blockSize;
+	if ( blockSize ) {
+		memcpy (buffer, g2Info.mSlist.data(), blockSize);
+		buffer += blockSize;
+	}
 
 	// Bones vector + size
 	*(int *)buffer = g2Info.mBlist.size();
 	buffer += sizeof (int);
 
 	blockSize = g2Info.mBlist.size() * sizeof (boneInfo_t);
-	memcpy (buffer, g2Info.mBlist.data(), g2Info.mBlist.size() * sizeof (boneInfo_t));
-	buffer += blockSize;
+	if ( blockSize ) {
+		memcpy (buffer, g2Info.mBlist.data(), blockSize);
+		buffer += blockSize;
+	}
 
 	// Bolts vector + size
 	*(int *)buffer = g2Info.mBltlist.size();
 	buffer += sizeof (int);
 
 	blockSize = g2Info.mBltlist.size() * sizeof (boltInfo_t);
-	memcpy (buffer, g2Info.mBltlist.data(), g2Info.mBltlist.size() * sizeof (boltInfo_t));
-	buffer += blockSize;
+	if ( blockSize ) {
+		memcpy (buffer, g2Info.mBltlist.data(), blockSize);
+		buffer += blockSize;
+	}
 
 	return static_cast<size_t>(buffer - base);
 }
