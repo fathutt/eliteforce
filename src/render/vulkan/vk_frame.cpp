@@ -22,6 +22,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "tr_local.h"
+#include "vk_device_pick.h"
 #include "vk_screen_graph.h"
 #include "vk_open_pass.h"
 #include "../../core/profile.h"
@@ -1250,20 +1251,38 @@ void vk_begin_frame( void )
 		qboolean		retry = qfalse;
 		const int64_t	acquireBegan = Sys_Nanoseconds();
 _retry:
-        res = vkAcquireNextImageKHR( vk.device, vk.swapchain, 1 * 1000000000ULL, vk.cmd->image_acquired, VK_NULL_HANDLE, &vk.cmd->swapchain_image_index );
-		// when running via RDP: "Application has already acquired the maximum number of images (0x2)"
-		// probably caused by "device lost" errors
-		if ( res < 0 ) {
-			if ( res == VK_ERROR_OUT_OF_DATE_KHR && retry == qfalse ) {
-				// swapchain re-creation needed
+		res = vkAcquireNextImageKHR( vk.device, vk.swapchain, 1 * 1000000000ULL, vk.cmd->image_acquired, VK_NULL_HANDLE, &vk.cmd->swapchain_image_index );
+		// Only VK_SUCCESS and VK_SUBOPTIMAL_KHR signal image_acquired and hand
+		// over an image index. VK_TIMEOUT / VK_NOT_READY are positive VkResult
+		// values that must NOT set swapchain_image_acquired (FND-73).
+		switch ( vk_classify_acquire_result( res, vk.cmd->swapchain_image_index, vk.swapchain_image_count, retry != qfalse ) ) {
+			case VK_ACQUIRE_OK:
+				assert( res == VK_SUCCESS );
+				vk.cmd->swapchain_image_acquired = qtrue;
+				break;
+			case VK_ACQUIRE_SUBOPTIMAL:
+				assert( res == VK_SUBOPTIMAL_KHR );
+				vk.cmd->swapchain_image_acquired = qtrue;
+				vk.swapchain_suboptimal = qtrue;
+				break;
+			case VK_ACQUIRE_SKIP_FRAME:
+				CL_RefPrintf( PRINT_WARNING, "vkAcquireNextImageKHR returned %s; skipping swapchain present for this frame\n",
+					vk_result_string( res ) );
+				break;
+			case VK_ACQUIRE_RETRY_SWAPCHAIN:
 				retry = qtrue;
 				vk_restart_swapchain( __func__ );
 				goto _retry;
-			} else {
-				Com_Error( ERR_FATAL, "vkAcquireNextImageKHR returned %s", vk_result_string( res ) );
-			}
+			case VK_ACQUIRE_FATAL:
+			default:
+				if ( res == VK_SUCCESS || res == VK_SUBOPTIMAL_KHR ) {
+					Com_Error( ERR_FATAL, "vkAcquireNextImageKHR returned out-of-range image index %u (count %u)",
+						vk.cmd->swapchain_image_index, vk.swapchain_image_count );
+				} else {
+					Com_Error( ERR_FATAL, "vkAcquireNextImageKHR returned %s", vk_result_string( res ) );
+				}
+				break;
 		}
-        vk.cmd->swapchain_image_acquired = qtrue;
 
 		vk_frameAcquireNs += Sys_Nanoseconds() - acquireBegan;
 	}
@@ -1375,7 +1394,7 @@ _retry:
 			VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, vk.timestampPool, base );
 	}
 
-	if ( vk.swapchain_images_inited[ vk.cmd->swapchain_image_index ] == qfalse ) {
+	if ( vk.cmd->swapchain_image_acquired && vk.swapchain_images_inited[ vk.cmd->swapchain_image_index ] == qfalse ) {
 		// perform initial swapchain image layout transition
 		vk.swapchain_images_inited[ vk.cmd->swapchain_image_index ] = qtrue;
 		vk_record_image_layout_transition( vk.cmd->command_buffer, vk.swapchain_images[ vk.cmd->swapchain_image_index ],
@@ -1766,7 +1785,7 @@ void vk_end_frame( void )
             s_captureGraph.run( desc, vk.cmd->command_buffer );
         }
 
-        if ( !WIN_VK_IsMinimized() && backEnd.viewParms.targetCube == NULL ) {
+        if ( !WIN_VK_IsMinimized() && vk.cmd->swapchain_image_acquired && backEnd.viewParms.targetCube == NULL ) {
             if ( passOpen ) {
                 vk_end_render_pass();
             }
@@ -1908,10 +1927,15 @@ void vk_present_frame( void )
 	}
 	switch ( res ) {
 		case VK_SUCCESS:
+			if ( vk.swapchain_suboptimal ) {
+				vk.swapchain_suboptimal = qfalse;
+				vk_restart_swapchain( __func__ );
+			}
 			break;
 		case VK_SUBOPTIMAL_KHR:
 		case VK_ERROR_OUT_OF_DATE_KHR:
 			// swapchain re-creation needed
+			vk.swapchain_suboptimal = qfalse;
 			vk_restart_swapchain( __func__ );
 			break;
 		case VK_ERROR_DEVICE_LOST:

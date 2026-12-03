@@ -197,4 +197,32 @@ static inline bool vk_decode_luminance_pixel( VkFormat format, const uint8_t *sl
 	return true;
 }
 
+typedef enum {
+	VK_ACQUIRE_OK,          // image acquired; semaphore will be signalled
+	VK_ACQUIRE_SUBOPTIMAL,  // image acquired; semaphore will be signalled; recreate after present
+	VK_ACQUIRE_SKIP_FRAME,  // VK_TIMEOUT / VK_NOT_READY: no image acquired, semaphore NOT signalled
+	VK_ACQUIRE_RETRY_SWAPCHAIN, // VK_ERROR_OUT_OF_DATE_KHR on first try
+	VK_ACQUIRE_FATAL        // unrecoverable error or out-of-range image index
+} vk_acquire_action_t;
+
+// Classifies vkAcquireNextImageKHR result so VK_TIMEOUT / VK_NOT_READY are
+// never mistaken for a signalled acquire (FND-73).
+static inline vk_acquire_action_t vk_classify_acquire_result( VkResult res,
+	uint32_t image_index, uint32_t image_count, bool already_retried )
+{
+	switch ( res ) {
+		case VK_SUCCESS:
+			return ( image_index < image_count ) ? VK_ACQUIRE_OK : VK_ACQUIRE_FATAL;
+		case VK_SUBOPTIMAL_KHR:
+			return ( image_index < image_count ) ? VK_ACQUIRE_SUBOPTIMAL : VK_ACQUIRE_FATAL;
+		case VK_TIMEOUT:
+		case VK_NOT_READY:
+			return VK_ACQUIRE_SKIP_FRAME;
+		case VK_ERROR_OUT_OF_DATE_KHR:
+			return already_retried ? VK_ACQUIRE_FATAL : VK_ACQUIRE_RETRY_SWAPCHAIN;
+		default:
+			return VK_ACQUIRE_FATAL;
+	}
+}
+
 #endif // VK_DEVICE_PICK_H

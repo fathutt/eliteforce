@@ -180,6 +180,27 @@ void testLuminanceDecodeAllFormats()
     }
 }
 
+void testAcquireResultClassification()
+{
+    std::printf("swapchain acquire classification (FND-73)\n");
+    check(vk_classify_acquire_result(VK_SUCCESS, 0, 3, false) == VK_ACQUIRE_OK,
+          "VK_SUCCESS with valid index -> OK");
+    check(vk_classify_acquire_result(VK_SUBOPTIMAL_KHR, 2, 3, false) == VK_ACQUIRE_SUBOPTIMAL,
+          "VK_SUBOPTIMAL_KHR with valid index -> SUBOPTIMAL");
+    check(vk_classify_acquire_result(VK_TIMEOUT, 0, 3, false) == VK_ACQUIRE_SKIP_FRAME,
+          "VK_TIMEOUT -> SKIP_FRAME (never treated as acquired)");
+    check(vk_classify_acquire_result(VK_NOT_READY, 0, 3, false) == VK_ACQUIRE_SKIP_FRAME,
+          "VK_NOT_READY -> SKIP_FRAME (never treated as acquired)");
+    check(vk_classify_acquire_result(VK_ERROR_OUT_OF_DATE_KHR, 0, 3, false) == VK_ACQUIRE_RETRY_SWAPCHAIN,
+          "VK_ERROR_OUT_OF_DATE_KHR first try -> RETRY_SWAPCHAIN");
+    check(vk_classify_acquire_result(VK_ERROR_OUT_OF_DATE_KHR, 0, 3, true) == VK_ACQUIRE_FATAL,
+          "VK_ERROR_OUT_OF_DATE_KHR second try -> FATAL");
+    check(vk_classify_acquire_result(VK_ERROR_DEVICE_LOST, 0, 3, false) == VK_ACQUIRE_FATAL,
+          "VK_ERROR_DEVICE_LOST -> FATAL");
+    check(vk_classify_acquire_result(VK_SUCCESS, 3, 3, false) == VK_ACQUIRE_FATAL,
+          "out-of-range swapchain index -> FATAL");
+}
+
 }  // namespace
 
 int main()
@@ -188,6 +209,7 @@ int main()
     testDeviceRankingPreferIgpuAndExplicit();
     testBlurMipExtentNeverZero();
     testLuminanceDecodeAllFormats();
+    testAcquireResultClassification();
 
     std::printf("\n%d check(s), %d failure(s)\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;

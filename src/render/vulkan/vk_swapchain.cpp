@@ -273,8 +273,12 @@ void vk_create_swapchain( VkPhysicalDevice physical_device, VkDevice device,
 
     VK_CHECK( vkCreateSwapchainKHR( device, &desc, NULL, swapchain ) );
 
+    vk.swapchain_suboptimal = qfalse;
     VK_CHECK( vkGetSwapchainImagesKHR( vk.device, vk.swapchain, &vk.swapchain_image_count, NULL ) );
-    vk.swapchain_image_count = MIN(vk.swapchain_image_count, MAX_SWAPCHAIN_IMAGES );
+    if ( vk.swapchain_image_count > MAX_SWAPCHAIN_IMAGES ) {
+        Com_Error( ERR_FATAL, "vkGetSwapchainImagesKHR returned %u images (max %u)",
+            vk.swapchain_image_count, (unsigned)MAX_SWAPCHAIN_IMAGES );
+    }
     VK_CHECK( vkGetSwapchainImagesKHR( vk.device, vk.swapchain, &vk.swapchain_image_count, vk.swapchain_images ) );
 
     for ( i = 0; i < vk.swapchain_image_count; i++ ) {

@@ -1052,6 +1052,7 @@ typedef struct {
 	qboolean		swapchain_images_inited[MAX_SWAPCHAIN_IMAGES];
 	VkImageView		swapchain_image_views[MAX_SWAPCHAIN_IMAGES];
 	VkSemaphore		swapchain_rendering_finished[MAX_SWAPCHAIN_IMAGES];
+	qboolean		swapchain_suboptimal;
 
 	VmaAllocation	image_memory[MAX_ATTACHMENTS_IN_POOL];
 	uint32_t		image_memory_count;
