@@ -5,7 +5,6 @@ status: pending
 effort: s
 tags: ["det", "стенд"]
 phase: "2 Стенд"
-dependencies: ["FND-89"]
 ---
 
 ## Задача

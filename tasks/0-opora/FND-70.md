@@ -5,7 +5,7 @@ status: pending
 effort: l
 tags: ["fnd", "vulkan"]
 phase: "1 Фундамент"
-dependencies: ["FND-121", "FND-71"]
+dependencies: ["FND-121"]
 ---
 
 ## Задача

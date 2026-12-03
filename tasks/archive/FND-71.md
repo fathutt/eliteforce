@@ -1,10 +1,11 @@
 ---
 id: "FND-71"
 title: "VK_CHECK только пишет в отладочный лог (а без флага трассы - ничего)"
-status: pending
+status: completed
 effort: m
 tags: ["fnd", "vulkan"]
 phase: "1 Фундамент"
+completed_at: 2026-12-03
 ---
 
 ## Задача
@@ -16,6 +17,7 @@ VK_CHECK только пишет в отладочный лог (а без фл�
 ## Заметки
 - НАЙДЕНО 04.10 (AUD-06, HEAD 193489b1; audD\vulkan.md V-02; рабочий ключ V02). Тяжесть: молчаливые отказы. Полный разбор с цитатой кода, путём достижения, правкой и проверкой - temp\df3\c1004\audD\ (или логи A2).
 - 30.11 (REG-CLEAN): 96 вызовов VK_CHECK (97 строк с #define); добавить обработку VK_ERROR_DEVICE_LOST (vk_frame.cpp:237,1921) и связку с FIX-13 (DF3_VK_TRACE=OFF); проверять с DF3_SMOKE_NULL_GPU=0.
+- 03.12 (loud-1): vk_check_result() в src/render/vulkan/vk_debug.cpp + макрос VK_CHECK (do/while(0)) в vk_local.h — громкий Com_Error(ERR_FATAL) с кодом, выражением и file:line во всех сборках независимо от DF3_VK_TRACE; опциональный debug callback переведён на PRINT_WARNING; VK_ERROR_DEVICE_LOST в vk_timeline_wait и vk_present_frame переведён на ERR_FATAL; проверено мутацией OUT_OF_POOL_MEMORY под lavapipe+validation (DF3_SMOKE_NULL_GPU=0), commit 6416221d.
 
 ## Карточка
 

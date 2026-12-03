@@ -1,10 +1,11 @@
 ---
 id: "FND-89"
 title: "Хэндлы текстур RmlUi протухают на загрузке карты"
-status: pending
+status: completed
 effort: m
 tags: ["fnd", "интерфейс"]
 phase: "1 Фундамент"
+completed_at: 2026-12-03
 ---
 
 ## Задача
@@ -16,6 +17,7 @@ phase: "1 Фундамент"
 ## Заметки
 - НАЙДЕНО 04.10 (AUD-06, HEAD 193489b1; audD\client.md 4; рабочий ключ K04). Тяжесть: висячие хэндлы. Полный разбор с цитатой кода, путём достижения, правкой и проверкой - temp\df3\c1004\audD\ (или логи A2).
 - 30.11 (REG-CLEAN, влито FND-90): добавить реализацию Df3RmlFontEngine::ReleaseFontResources() (cl_rml_font.cpp:199) и очистку faces (:222-255); проверять с DF3_SMOKE_NULL_GPU=0.
+- 03.12 (loud-1, вкл. влитую FND-90): CL_FlushMemory вызывает CL_RmlRendererLost() до re.Shutdown; CL_RmlRendererLost работает при любом rml_active и вызывает Rml::ReleaseTextures() и Rml::ReleaseFontResources(); реализован Df3RmlFontEngine::ReleaseFontResources() (очистка faces и fallbackFont) и обновление граней на месте в Register() без дублей. Проверено под lavapipe+validation (DF3_SMOKE_NULL_GPU=0): rml/icons.rml до/после смены карты (yavin2->t1_sour) и vid_restart — 0 отличающихся пикселей, гейт 12/12 зелёный, commit e94ffbbb.
 
 ## Карточка
 

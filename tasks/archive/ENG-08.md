@@ -1,10 +1,11 @@
 ---
 id: "ENG-08"
 title: "`catch(const std::exception&)` в `Com_Frame`/`Com_Init` → ERR_DROP/ERR_FATAL с"
-status: pending
+status: completed
 effort: s
 tags: ["eng", "ядро"]
 phase: "1 Фундамент"
+completed_at: 2026-12-03
 ---
 
 ## Задача
@@ -14,6 +15,7 @@ phase: "1 Фундамент"
 
 ## Заметки
 - АУДИТ OPS-05 26.10, docs/DF3/DF3-Audit-2026-10.md §7 #2: серьёзность важно; зона ядро; доказательство: `common.cpp:427,1609,2245`; связано: FND-64.
+- 03.12 (loud-1): catch(const std::exception&) и catch(...) в Com_Init (-> Sys_Error) и Com_Frame (-> ERR_DROP с эскалацией при серии), неаллоцирующий std::set_terminate в src/core/terminate_handler.h (fprintf stderr + abort), отладочная команда test_throw (#if !defined(NDEBUG)) и юнит tests/terminate_handler_test.cpp; WorkerMain в src/core/jobs.cpp остаётся в FND-64, commit 980992d5.
 
 ## Карточка
 

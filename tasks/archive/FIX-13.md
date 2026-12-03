@@ -1,16 +1,15 @@
 ---
 id: "FIX-13"
 title: "Вернуть JKX_VK_TRACE в OFF (CMakeLists.txt, engine.yml)"
-status: pending
+status: completed
 effort: s
 tags: ["fix", "долг"]
 phase: "1 Фундамент"
-dependencies: ["ENG-04", "FND-71"]
+completed_at: 2026-12-03
 ---
 
 ## Задача
 Вернуть JKX_VK_TRACE в OFF (CMakeLists.txt, engine.yml)
-- **Блокер:** FND-71, ENG-04
 - **Источник:** долг
 - **Файл:** CMakeLists.txt, engine.yml:180
 - **Пачка/находка:** пачка №1 · долг
@@ -23,3 +22,4 @@ dependencies: ["ENG-04", "FND-71"]
 - РЕВЬЮ 23.09, ПРИНЯТО ВЛАДЕЛЬЦЕМ 24.09: вердикт «актуальна», уверенность средняя. ОСНОВАНИЕ: Трассировка пришпилена ради лога краша vid_restart, HW-01/ENG-04 открыты — закрывать рано. Проверить имя опции после переименований (JKX_VK_TRACE) и путь: опция теперь в src/render/vulkan/CMakeLists.txt.
 - АУДИТ 04.10: закрывать только вместе с FND-71 - выключение отладочного лога убирает единственный след 92 проверяемых вызовов VK_CHECK.
 - 30.11 (REG-CLEAN): опция называется DF3_VK_TRACE (src/render/vulkan/CMakeLists.txt:290, engine.yml:183); в Release сейчас включает validation layer и 85 синхронных fopen('./vk_log.log').
+- 03.12 (loud-1): DF3_VK_TRACE возвращён в OFF по умолчанию в src/render/vulkan/CMakeLists.txt и в выражение inputs.trace в .github/workflows/engine.yml; отключение трассы сразу вскрыло VUID-VkSemaphoreTypeCreateInfo-timelineSemaphore-03252 в Release (пункт 1 FND-121) — VkPhysicalDeviceTimelineSemaphoreFeatures вынесен из #ifdef _DEBUG в vk_instance.cpp; проверено на Release (vk_log.log не создаётся, 0 ошибок валидации, smokevidrestart зелёный), commit de27cf55.

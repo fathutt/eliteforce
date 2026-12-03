@@ -1,10 +1,11 @@
 ---
 id: "ENG-09"
 title: "Переполнение снимка — громкое предупреждение и тест на 600+ сущностей"
-status: pending
+status: completed
 effort: s
 tags: ["eng", "сервер"]
 phase: "1 Фундамент"
+completed_at: 2026-12-03
 ---
 
 ## Задача
@@ -14,6 +15,7 @@ phase: "1 Фундамент"
 
 ## Заметки
 - АУДИТ OPS-05 26.10, docs/DF3/DF3-Audit-2026-10.md §7 #3: серьёзность важно; зона сервер; доказательство: `sv_snapshot.cpp:264-272, 683-686`; связано: —.
+- 03.12 (loud-1): подсчёт выброшенных сущностей и rate-limited предупреждения (раз в 20 кадров переполнения, src/server/sv_snapshot_warn.h) для обоих порогов (MAX_SNAPSHOT_ENTITIES=1024 / pool=512 в SV_AddEntToSnapshot+SV_BuildClientSnapshot и msg.overflowed с числом незаписанных сущностей в SV_SendClientSnapshot); юнит tests/snapshot_overflow_test.cpp и живой прогон на yavin2 (876 сущностей), commit 2063cb78.
 
 ## Карточка
 

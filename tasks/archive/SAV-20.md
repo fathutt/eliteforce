@@ -1,10 +1,11 @@
 ---
 id: "SAV-20"
 title: "Сейв: `SavedGame::rename` возвращает результат, `SG_WriteSavegame` отдаёт"
-status: pending
+status: completed
 effort: s
 tags: ["sav", "сейв"]
 phase: "1 Фундамент"
+completed_at: 2026-12-03
 ---
 
 ## Задача
@@ -14,6 +15,7 @@ phase: "1 Фундамент"
 
 ## Заметки
 - АУДИТ OPS-05 26.10, docs/DF3/DF3-Audit-2026-10.md §7 #1: серьёзность важно; зона сейв; доказательство: `saved_game.cpp:793-813`, `sv_savegame.cpp:1135-1140`, `files.cpp:1120-1121` [П]; связано: FND saves-1.
+- 03.12 (loud-1): SavedGame::rename возвращает bool, SG_WriteSavegame чистит current.sav и отдаёт qfalse (исправлен фоллбэк GetString_FailedToOpenSaveGame для JA); атомарное переименование без предварительного remove в FS_MoveUserGenFile и FS_SV_Rename через src/core/fs_atomic_rename.h (rename/MoveFileExA MOVEFILE_REPLACE_EXISTING); добавлен юнит tests/save_rename_test.cpp, красный->зелёный зонд на yavin2 с каталогом blocked.sav, commit ee09d3d7.
 
 ## Карточка
 
