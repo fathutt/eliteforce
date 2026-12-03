@@ -25,6 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "../client/vmachine.h"
 #include "server.h"
+#include "sv_snapshot_warn.h"
 
 /*
 =============================================================================
@@ -55,11 +56,12 @@ SV_EmitPacketEntities
 Writes a delta update of an entityState_t list to the message.
 =============
 */
-static void SV_EmitPacketEntities( clientSnapshot_t *from, clientSnapshot_t *to, msg_t *msg ) {
+static void SV_EmitPacketEntities( clientSnapshot_t *from, clientSnapshot_t *to, msg_t *msg, int *outUnwritten ) {
 	entityState_t	*oldent, *newent;
 	int		oldindex, newindex;
 	int		oldnum, newnum;
 	int		from_num_entities;
+	int		unwritten = 0;
 
 	// generate the delta update
 	if ( !from ) {
@@ -75,6 +77,7 @@ static void SV_EmitPacketEntities( clientSnapshot_t *from, clientSnapshot_t *to,
 	const int num2Send = to->num_entities >= svs.numSnapshotEntities ? svs.numSnapshotEntities : to->num_entities;
 
 	while ( newindex < num2Send || oldindex < from_num_entities ) {
+		const qboolean wasOverflowed = msg->overflowed;
 		if ( newindex >= num2Send ) {
 			newnum = 9999;
 		} else {
@@ -94,6 +97,9 @@ static void SV_EmitPacketEntities( clientSnapshot_t *from, clientSnapshot_t *to,
 			// because the force parm is qfalse, this will not result
 			// in any bytes being emited if the entity has not changed at all
 			MSG_WriteEntity(msg, newent, 0);
+			if ( wasOverflowed || msg->overflowed ) {
+				unwritten++;
+			}
 			oldindex++;
 			newindex++;
 			continue;
@@ -102,6 +108,9 @@ static void SV_EmitPacketEntities( clientSnapshot_t *from, clientSnapshot_t *to,
 		if ( newnum < oldnum ) {
 			// this is a new entity, send it from the baseline
 			MSG_WriteEntity (msg, newent, 0);
+			if ( wasOverflowed || msg->overflowed ) {
+				unwritten++;
+			}
 			newindex++;
 			continue;
 		}
@@ -117,6 +126,9 @@ static void SV_EmitPacketEntities( clientSnapshot_t *from, clientSnapshot_t *to,
 	}
 
 	MSG_WriteBits( msg, (MAX_GENTITIES-1), GENTITYNUM_BITS );	// end of packetentities
+	if ( outUnwritten ) {
+		*outUnwritten = unwritten;
+	}
 }
 
 
@@ -126,7 +138,7 @@ static void SV_EmitPacketEntities( clientSnapshot_t *from, clientSnapshot_t *to,
 SV_WriteSnapshotToClient
 ==================
 */
-static void SV_WriteSnapshotToClient( client_t *client, msg_t *msg ) {
+static void SV_WriteSnapshotToClient( client_t *client, msg_t *msg, int *outUnwritten ) {
 	clientSnapshot_t	*frame, *oldframe;
 	int					lastframe;
 	int					snapFlags;
@@ -190,7 +202,7 @@ static void SV_WriteSnapshotToClient( client_t *client, msg_t *msg ) {
 	}
 
 	// delta encode the entities
-	SV_EmitPacketEntities (oldframe, frame, msg);
+	SV_EmitPacketEntities (oldframe, frame, msg, outUnwritten);
 }
 
 
@@ -223,6 +235,7 @@ Build a client snapshot structure
 #define	MAX_SNAPSHOT_ENTITIES	1024
 typedef struct {
 	int		numSnapshotEntities;
+	int		droppedEntities;
 	int		snapshotEntities[MAX_SNAPSHOT_ENTITIES];
 } snapshotEntityNumbers_t;
 
@@ -261,18 +274,14 @@ static void SV_AddEntToSnapshot( svEntity_t *svEnt, gentity_t *gEnt, snapshotEnt
 	}
 	svEnt->snapshotCounter = sv.snapshotCounter;
 
-	// if we are full, silently discard entities
-	if ( eNums->numSnapshotEntities == MAX_SNAPSHOT_ENTITIES ) {
+	// if we are full, count discarded entities for loud rate-limited reporting
+	const int slot = eNums->numSnapshotEntities;
+	if ( !SV_SnapshotTryAcceptEntity( eNums->numSnapshotEntities, eNums->droppedEntities,
+			MAX_SNAPSHOT_ENTITIES, svs.numSnapshotEntities, ( sv.snapshotCounter & 1 ) != 0 ) ) {
 		return;
 	}
 
-	if (sv.snapshotCounter &1 && eNums->numSnapshotEntities == svs.numSnapshotEntities-1)
-	{	//we're full, and about to wrap around and stomp ents, so half the time send the first set without stomping.
-		return;
-	}
-
-	eNums->snapshotEntities[ eNums->numSnapshotEntities ] = gEnt->s.number;
-	eNums->numSnapshotEntities++;
+	eNums->snapshotEntities[ slot ] = gEnt->s.number;
 }
 
 
@@ -513,6 +522,7 @@ static clientSnapshot_t *SV_BuildClientSnapshot( client_t *client ) {
 
 	// clear everything in this snapshot
 	entityNumbers.numSnapshotEntities = 0;
+	entityNumbers.droppedEntities = 0;
 	memset( frame->areabits, 0, sizeof( frame->areabits ) );
 
 	clent = client->gentity;
@@ -570,6 +580,23 @@ static clientSnapshot_t *SV_BuildClientSnapshot( client_t *client ) {
 	// add all the entities directly visible to the eye, which
 	// may include portal entities that merge other viewpoints
 	SV_AddEntitiesVisibleFromPoint( org, frame, &entityNumbers, qfalse );
+
+	{
+		static SV_SnapshotWarnState entCapWarn;
+		const int poolExcess = SV_SnapshotPoolExcess( entityNumbers.numSnapshotEntities, svs.numSnapshotEntities );
+		const int totalDropped = entityNumbers.droppedEntities + poolExcess;
+		if ( totalDropped > 0 ) {
+			int suppressed = 0;
+			if ( SV_SnapshotWarnShouldPrint( entCapWarn, SV_SNAPSHOT_WARN_INTERVAL, &suppressed ) ) {
+				Com_Printf( S_COLOR_YELLOW "WARNING: snapshot entity cap exceeded (%d kept, %d dropped; max=%d, pool=%d%s)\n",
+					entityNumbers.numSnapshotEntities - poolExcess, totalDropped,
+					MAX_SNAPSHOT_ENTITIES, svs.numSnapshotEntities,
+					suppressed ? va( ", %d similar frame(s) suppressed", suppressed ) : "" );
+			}
+		} else {
+			SV_SnapshotWarnReset( entCapWarn );
+		}
+	}
 	/*
 	//was in here for debugging- print list of all entities in snapshot when you go over the limit
 	if ( entityNumbers.numSnapshotEntities >= 256 )
@@ -677,12 +704,24 @@ void SV_SendClientSnapshot( client_t *client ) {
 
 	// send over all the relevant entityState_t
 	// and the playerState_t
-	SV_WriteSnapshotToClient( client, &msg );
+	int unwrittenEntities = 0;
+	SV_WriteSnapshotToClient( client, &msg, &unwrittenEntities );
 
 	// check for overflow
-	if ( msg.overflowed ) {
-		Com_Printf ("WARNING: msg overflowed for %s\n", client->name);
-		MSG_Clear (&msg);
+	{
+		static SV_SnapshotWarnState msgOverflowWarn;
+		if ( msg.overflowed ) {
+			int suppressed = 0;
+			if ( SV_SnapshotWarnShouldPrint( msgOverflowWarn, SV_SNAPSHOT_WARN_INTERVAL, &suppressed ) ) {
+				const clientSnapshot_t *frame = &client->frames[ client->netchan.outgoingSequence & PACKET_MASK ];
+				Com_Printf( S_COLOR_YELLOW "WARNING: snapshot msg overflowed for %s (%d entities dropped, %d unwritten before cap, max=%d bytes%s)\n",
+					client->name, frame->num_entities, unwrittenEntities, msg.maxsize,
+					suppressed ? va( ", %d similar frame(s) suppressed", suppressed ) : "" );
+			}
+			MSG_Clear (&msg);
+		} else {
+			SV_SnapshotWarnReset( msgOverflowWarn );
+		}
 	}
 
 	SV_SendMessageToClient( &msg, client );
