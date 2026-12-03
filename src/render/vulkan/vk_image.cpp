@@ -2328,61 +2328,138 @@ texture arriving mid-level - and stalling the device on a texture upload is how
 a hitch gets built in on purpose.
 ================
 */
+static void vk_destroy_retired_entry( vk_retired_image_t *entry )
+{
+	vk_destroy_image_resources( &entry->image, &entry->view, &entry->allocation );
+	if ( entry->descriptor_set != VK_NULL_HANDLE ) {
+		if ( vk.device != VK_NULL_HANDLE && vk.descriptor_pool != VK_NULL_HANDLE ) {
+			VK_CHECK( vkFreeDescriptorSets( vk.device, vk.descriptor_pool, 1, &entry->descriptor_set ) );
+		}
+		entry->descriptor_set = VK_NULL_HANDLE;
+	}
+}
+
 static void vk_retire_image( image_t *image )
 {
-	vk_tess_t *cmd = vk.cmd;
+	const uint32_t capacity = (uint32_t)ARRAY_LEN( vk.retired_images );
 
-	if ( cmd == NULL || cmd->retired_count >= VK_MAX_RETIRED_IMAGES ) {
-		// Either there is no frame in flight to wait for - the load screen,
-		// vid_restart, the first image ever uploaded - or this frame has
-		// replaced more images than the list holds. Both are safe to answer
-		// with a stall, and both are rare enough that saying so once is worth
-		// more than silence.
+	// Try a non-blocking poll first before treating the queue as full.
+	if ( vk.retired_image_count >= capacity ) {
+		vk_release_retired_images();
+	}
+
+	if ( vk.timeline == VK_NULL_HANDLE || vk.retired_image_count >= capacity ) {
 		static qboolean reported = qfalse;
 
-		if ( cmd != NULL && !reported ) {
+		if ( vk.timeline != VK_NULL_HANDLE && !reported ) {
 			reported = qtrue;
-			CL_RefPrintf( PRINT_DEVELOPER, "vk_retire_image: more than %i images "
-				"replaced in one frame, waiting for the device instead\n",
-				VK_MAX_RETIRED_IMAGES );
+			CL_RefPrintf( PRINT_DEVELOPER, "vk_retire_image: more than %u images "
+				"retired concurrently, waiting for the device instead\n", capacity );
 		}
 
 		vk_wait_idle();
-		vk_destroy_image_resources( &image->handle, &image->view, &image->allocation );
+		vk_release_retired_images_all();
+		{
+			vk_retired_image_t immediate = {
+				image->handle, image->view, image->allocation, image->descriptor_set, 0
+			};
+			vk_destroy_retired_entry( &immediate );
+		}
+		image->handle = VK_NULL_HANDLE;
+		image->view = VK_NULL_HANDLE;
+		image->allocation = VK_NULL_HANDLE;
+		image->descriptor_set = VK_NULL_HANDLE;
 		return;
 	}
 
-	vk_debug( "retiring image %s until this command buffer is done with it\n",
-		image->imgName );
+	// Between frames (frame_count == 0), flush any pending staging batch first
+	// so any copy into the old image gets a real timeline value before we read
+	// max(frameValue, uploadValue).
+	if ( vk.frame_count == 0 && vk.staging_buffer.offset > 0 && !vk_bulk_reload ) {
+		vk_flush_staging_buffer( qtrue );
+	}
 
-	cmd->retired_image[cmd->retired_count] = image->handle;
-	cmd->retired_view[cmd->retired_count] = image->view;
-	cmd->retired_allocation[cmd->retired_count] = image->allocation;
-	cmd->retired_count++;
+	const uint64_t target = vk_retire_target_value( vk.frame_count > 0, vk.frameValue, vk.uploadValue );
+	if ( target == 0 ) {
+		// Nothing has ever been submitted on this device yet: safe to free now.
+		vk_retired_image_t immediate = {
+			image->handle, image->view, image->allocation, image->descriptor_set, 0
+		};
+		vk_destroy_retired_entry( &immediate );
+		image->handle = VK_NULL_HANDLE;
+		image->view = VK_NULL_HANDLE;
+		image->allocation = VK_NULL_HANDLE;
+		image->descriptor_set = VK_NULL_HANDLE;
+		return;
+	}
+
+	vk_debug( "retiring image %s until timeline reaches %llu\n",
+		image->imgName, (unsigned long long)target );
+
+	vk_retired_image_t *slot = &vk.retired_images[vk.retired_image_count++];
+	slot->image = image->handle;
+	slot->view = image->view;
+	slot->allocation = image->allocation;
+	slot->descriptor_set = image->descriptor_set;
+	slot->timeline_value = target;
 
 	image->handle = VK_NULL_HANDLE;
 	image->view = VK_NULL_HANDLE;
 	image->allocation = VK_NULL_HANDLE;
+	image->descriptor_set = VK_NULL_HANDLE;
+}
+
+void vk_stamp_retired_images( uint64_t value )
+{
+	vk_retire_stamp_pending( vk.retired_images, vk.retired_image_count, value );
 }
 
 /*
 ================
 vk_release_retired_images
 
-Called once per frame from vk_begin_frame, after this slot's fence. See
-vk_retire_image.
+Releases retired images and their descriptor sets whose timeline value has
+already been reached by the GPU (FND-70 + FIX-23).
 ================
 */
-void vk_release_retired_images( vk_tess_t *cmd )
+void vk_release_retired_images( void )
+{
+	vk_retired_image_t ready[VK_MAX_RETIRED_IMAGES * NUM_COMMAND_BUFFERS];
+	uint32_t ready_count = 0;
+	uint64_t completed = 0;
+	uint32_t i;
+
+	if ( vk.retired_image_count == 0 || vk.device == VK_NULL_HANDLE || vk.timeline == VK_NULL_HANDLE ) {
+		return;
+	}
+
+	VK_CHECK( vkGetSemaphoreCounterValue( vk.device, vk.timeline, &completed ) );
+
+	vk_retire_partition_ready( vk.retired_images, &vk.retired_image_count,
+		completed, ready, &ready_count );
+
+	for ( i = 0; i < ready_count; i++ ) {
+		vk_destroy_retired_entry( &ready[i] );
+	}
+}
+
+/*
+================
+vk_release_retired_images_all
+
+Unconditionally destroys every retired image and frees its descriptor set.
+Callers must have already called vk_wait_idle() (device idle).
+================
+*/
+void vk_release_retired_images_all( void )
 {
 	uint32_t i;
 
-	for ( i = 0; i < cmd->retired_count; i++ ) {
-		vk_destroy_image_resources( &cmd->retired_image[i], &cmd->retired_view[i],
-			&cmd->retired_allocation[i] );
+	for ( i = 0; i < vk.retired_image_count; i++ ) {
+		vk_destroy_retired_entry( &vk.retired_images[i] );
 	}
 
-	cmd->retired_count = 0;
+	vk.retired_image_count = 0;
 }
 
 void vk_create_image( image_t *image, int width, int height, int mip_levels ) {
@@ -2393,13 +2470,12 @@ void vk_create_image( image_t *image, int width, int height, int mip_levels ) {
 	VkFormat			format = (VkFormat)image->internalFormat;
 	VkImageCreateFlags	image_flags = 0;
 	VkImageViewType		view_type = (VkImageViewType)VK_IMAGE_VIEW_TYPE_2D;
+	const VkDescriptorSet old_descriptor_set = image->descriptor_set;
 
-	// The old image and view go on the retirement list rather than into
-	// vkDestroyImage. Through VMA when they finally go, not vkDestroyImage, be-
-	// cause the allocation is overwritten a few lines below and destroying the
-	// image alone leaks its backing memory on every re-creation - scratch
-	// images, cinematics, vid_restart.
-	if ( image->handle || image->view ) {
+	// The old image, view, allocation, and descriptor set go on the timeline-
+	// gated retirement list rather than being destroyed or overwritten in place
+	// while an earlier submitted frame may still reference them (FND-70, FIX-23).
+	if ( image->handle || image->view || image->descriptor_set ) {
 		vk_retire_image( image );
 		vk_image_replaced = qtrue;
 	}
@@ -2486,6 +2562,16 @@ void vk_create_image( image_t *image, int width, int height, int mip_levels ) {
 	}
 
 	vk_update_descriptor_set( image, mip_levels > 1 ? qtrue : qfalse );
+
+	// If any currently bound TMU slot on the active command buffer still
+	// caches the retired descriptor set, point it at the fresh one.
+	if ( old_descriptor_set != VK_NULL_HANDLE && vk.cmd != NULL ) {
+		for ( uint32_t tmu = 0; tmu < ARRAY_LEN( vk.cmd->descriptor_set.current ); tmu++ ) {
+			if ( vk.cmd->descriptor_set.current[tmu] == old_descriptor_set ) {
+				vk_update_descriptor( (int)tmu, image->descriptor_set );
+			}
+		}
+	}
 
 	VK_SET_OBJECT_NAME( image->handle, image->imgName, VK_DEBUG_REPORT_OBJECT_TYPE_IMAGE_EXT );
 	VK_SET_OBJECT_NAME( image->view, image->imgName, VK_DEBUG_REPORT_OBJECT_TYPE_IMAGE_VIEW_EXT );
@@ -2772,6 +2858,7 @@ void vk_delete_textures( void ) {
 	int i;
 
 	vk_wait_idle();
+	vk_release_retired_images_all();
 
 	if ( tr.images.count == 0 ) {
 		return;
@@ -2918,16 +3005,9 @@ void R_ReloadImages( void )
 		R_ImageFreePixels( pic );
 		reloaded++;
 
-		// Drained every time rather than left to fill. The list holds
-		// VK_MAX_RETIRED_IMAGES and vk_retire_image answers an overflow with a
-		// vk_wait_idle per image - correct, and unbearable a few hundred times.
-		// The device is already idle here, so releasing immediately is safe.
-		{
-			uint32_t slot;
-			for ( slot = 0; slot < NUM_COMMAND_BUFFERS; slot++ ) {
-				vk_release_retired_images( &vk.tess[slot] );
-			}
-		}
+		// Drained every time rather than left to fill. The device is already
+		// idle here, so releasing immediately is safe.
+		vk_release_retired_images_all();
 	}
 
 	vk_bulk_reload = qfalse;
@@ -3349,8 +3429,6 @@ void RE_UploadCinematic( int cols, int rows, const byte *data, int client, qbool
 
     image = tr.scratchImage[client];
 
-    vk_bind( image );
-
     // if the scratchImage isn't in the format we want, specify it as a new texture
     if ( cols != image->width || rows != image->height )  {
 		image->width = image->uploadWidth = cols;
@@ -3364,6 +3442,8 @@ void RE_UploadCinematic( int cols, int rows, const byte *data, int client, qbool
     {
         vk_upload_image_data( image, 0, 0, cols, rows, 1, (byte*)data, cols * rows * 4, qtrue );
     }
+
+    vk_bind( image );
 }
 
 static int Hex( char c )

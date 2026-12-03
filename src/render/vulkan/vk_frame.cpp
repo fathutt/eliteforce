@@ -86,15 +86,12 @@ void vk_destroy_sync_primitives( void )
 	}
 	vk.timelineValue = vk.frameValue = vk.uploadValue = vk.stagingValue = 0;
 
-    for (i = 0; i < NUM_COMMAND_BUFFERS; i++) {
-        // Whatever each slot was still holding on to. vk_delete_textures walks
-        // tr.images and these are not in it any more - they were taken out of
-        // their image_t when they were replaced - so without this they are the
-        // one kind of object that survives RE_Shutdown, which is precisely the
-        // kind of thing that faults inside vkDestroyDevice. The device has been
-        // waited on by the caller before it gets here.
-        vk_release_retired_images( &vk.tess[i] );
+	// Whatever remained retired on the timeline queue. The device has been
+	// waited on by the caller before getting here, so releasing everything
+	// unconditionally is safe.
+	vk_release_retired_images_all();
 
+    for (i = 0; i < NUM_COMMAND_BUFFERS; i++) {
         vkDestroySemaphore(vk.device, vk.tess[i].image_acquired, NULL);
 		vk.tess[i].submitted = 0;
         vk.tess[i].waitForFence = qfalse;
@@ -1239,12 +1236,11 @@ void vk_begin_frame( void )
 		vk_frameFenceNs += Sys_Nanoseconds() - fenceBegan;
     }
 
-	// Everything this command buffer submitted has now completed, so anything it
-	// was still referring to can finally be destroyed. See vk_retire_image: an
-	// image_t is a slot and re-uploading one replaces the VkImage behind it,
-	// which used to be destroyed on the spot while a submission still read it.
-	// This is the point at which that is legal.
-	vk_release_retired_images( vk.cmd );
+	// Release retired images and descriptor sets whose timeline value has been
+	// reached by the GPU (FND-70 + FIX-23). Unlike per-slot draining, anything
+	// still referenced by the OTHER in-flight frame slot stays parked until
+	// vkGetSemaphoreCounterValue reaches its target value.
+	vk_release_retired_images();
 
 	// Same point, same reason: the pixel this slot carries was written by that
 	// submission, and the fence above is what says it finished.
@@ -1513,6 +1509,7 @@ static void vk_resize_geometry_buffer( void )
     //VK_CHECK(vkResetCommandBuffer(vk.cmd->command_buffer, 0);
 
     vk_wait_idle();
+    vk_release_retired_images_all();
 
     vk_release_geometry_buffers();
 
@@ -1611,6 +1608,8 @@ void vk_release_resources_ex( qboolean keepPipelines ) {
         CL_RefPrintf( PRINT_ALL, "pipelines: %i kept across the map change\n",
             (int)( vk.pipelines_count - vk.pipelines_world_base ) );
     }
+
+    vk_release_retired_images_all();
 
     VK_CHECK(vkResetDescriptorPool(vk.device, vk.descriptor_pool, 0));
 
@@ -1855,6 +1854,7 @@ void vk_end_frame( void )
             waits, wait_dst_stage_mask, wait_count, signals, signal_count,
             vk.uploadValue, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT );
         vk.frameValue = vk.cmd->submitted;
+        vk_stamp_retired_images( vk.frameValue );
 
         vk_frameSubmitNs += Sys_Nanoseconds() - submitBegan;
     }

@@ -101,6 +101,7 @@ static_assert( VK_HEADER_VERSION <= VOLK_HEADER_VERSION,
 // translation unit (vk_allocator.cpp) rather than by everything.
 VK_DEFINE_HANDLE(VmaAllocator)
 VK_DEFINE_HANDLE(VmaAllocation)
+#include "vk_retire_queue.h"
 
 typedef enum {
 	VK_BUFFER_MEMORY_DEVICE,      // GPU only
@@ -877,15 +878,9 @@ typedef struct vk_tess_s {
 	// shutdown defect for a week. It is not: the object was killed too early,
 	// not too late.
 	//
-	// So the old handles are parked here instead. The list is emptied at the
-	// top of vk_begin_frame for this slot, immediately after its fence has been
-	// waited on - at which point everything this command buffer submitted has
-	// completed, including the draws that referred to them. See vk_retire_image.
-	VkImage				retired_image[VK_MAX_RETIRED_IMAGES];
-	VkImageView			retired_view[VK_MAX_RETIRED_IMAGES];
-	VmaAllocation		retired_allocation[VK_MAX_RETIRED_IMAGES];
-	uint32_t			retired_count;
-
+	// Replaced VkImage/VkImageView/VmaAllocation/VkDescriptorSet handles live
+	// on vk.retired_images[] gated by vk.timeline (FND-70 + FIX-23), not on a
+	// single command-buffer slot.
 
 	VkBuffer			vertex_buffer;
 	VmaAllocation		vertex_buffer_allocation;
@@ -1290,6 +1285,11 @@ typedef struct {
 	uint64_t timelineValue;
 	uint64_t frameValue;
 	uint64_t uploadValue;
+
+	// Timeline-gated deferred destruction queue for replaced images and their
+	// descriptor sets (FND-70 + FIX-23).
+	vk_retired_image_t retired_images[VK_MAX_RETIRED_IMAGES * NUM_COMMAND_BUFFERS];
+	uint32_t retired_image_count;
 
 	vk_tess_t tess[NUM_COMMAND_BUFFERS], *cmd;
 	int cmd_index;
@@ -2076,7 +2076,9 @@ void		vk_create_allocator( void );
 void		vk_destroy_allocator( void );
 qboolean	vk_create_image_memory( const VkImageCreateInfo *desc, VkImage *image, VmaAllocation *allocation, const char *name );
 void		vk_destroy_image_memory( VkImage *image, VmaAllocation *allocation );
-void		vk_release_retired_images( vk_tess_t *cmd );
+void		vk_release_retired_images( void );
+void		vk_release_retired_images_all( void );
+void		vk_stamp_retired_images( uint64_t value );
 qboolean	vk_alloc_image_memory( VkImage image, qboolean transient, VmaAllocation *allocation, const char *name );
 qboolean	vk_alloc_aliased_image_memory( const VkImage *images, uint32_t count, const VkMemoryRequirements *reqs, VmaAllocation *allocation, const char *name );
 qboolean	vk_create_buffer_memory( const VkBufferCreateInfo *desc, vk_buffer_memory_t kind, VkBuffer *buffer,
