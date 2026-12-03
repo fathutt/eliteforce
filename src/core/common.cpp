@@ -24,6 +24,9 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 // common.c -- misc functions used in client and server
 
+#include <stdexcept>
+#include <exception>
+#include "terminate_handler.h"
 #include "q_shared.h"
 #include "client/cl_binds.h"
 #include "qcommon.h"
@@ -1230,6 +1233,19 @@ static void NORETURN Com_Error_f (void) {
 	}
 }
 
+#if !defined(NDEBUG)
+static void Com_TestThrow_f( void ) {
+	const char *kind = ( Cmd_Argc() > 1 ) ? Cmd_Argv( 1 ) : "length_error";
+	if ( !Q_stricmp( kind, "bad_alloc" ) ) {
+		throw std::bad_alloc();
+	}
+	if ( !Q_stricmp( kind, "terminate" ) ) {
+		std::terminate();
+	}
+	throw std::length_error( "ENG-08 test length_error" );
+}
+#endif
+
 
 /*
 =============
@@ -1360,6 +1376,39 @@ static void Com_CatchError ( int code )
 	}
 }
 
+static void Com_HandleFrameException( const char *what ) {
+	static int lastExceptionTime = 0;
+	static int exceptionCount = 0;
+	const int currentTime = Sys_Milliseconds();
+	const char *msg = ( what && what[0] ) ? what : "unknown C++ exception";
+
+	if ( currentTime - lastExceptionTime < 100 ) {
+		if ( ++exceptionCount > 3 ) {
+			Sys_Error( "Repeated unhandled C++ exception: %s", msg );
+		}
+	} else {
+		exceptionCount = 0;
+	}
+	lastExceptionTime = currentTime;
+
+	Com_sprintf( com_errorMessage, sizeof( com_errorMessage ),
+		"Unhandled C++ exception: %s", msg );
+
+	if ( com_buildScript && com_buildScript->integer ) {
+		SG_Shutdown();
+		SV_Shutdown( va( "Server fatal crashed: %s\n", com_errorMessage ) );
+		CL_Shutdown();
+		Com_Shutdown();
+		Sys_Error( "%s", com_errorMessage );
+	}
+
+	Cvar_Get( "com_errorMessage", "", CVAR_ROM );
+	Cvar_Set( "com_errorMessage", com_errorMessage );
+	SG_Shutdown();
+	Com_CatchError( ERR_DROP );
+	Com_Printf( "%s\n", Com_ErrorString( ERR_DROP ) );
+}
+
 /*
 =================
 Com_Init
@@ -1367,6 +1416,8 @@ Com_Init
 */
 void Com_Init( char *commandLine ) {
 	char	*s;
+
+	DF3_InstallTerminateHandler();
 
 	Com_Printf( "%s %s %s\n", JK_VERSION, PLATFORM_STRING, SOURCE_DATE );
 
@@ -1551,6 +1602,9 @@ void Com_Init( char *commandLine ) {
 			Cmd_AddCommand ("error", Com_Error_f);
 			Cmd_AddCommand ("crash", Com_Crash_f );
 			Cmd_AddCommand ("freeze", Com_Freeze_f);
+#if !defined(NDEBUG)
+			Cmd_AddCommand ("test_throw", Com_TestThrow_f);
+#endif
 		}
 
 		com_version = Cvar_Get ("version", JK_VERSION " " PLATFORM_STRING " " SOURCE_DATE, CVAR_ROM | CVAR_SERVERINFO );
@@ -1610,6 +1664,16 @@ void Com_Init( char *commandLine ) {
 	{
 		Com_CatchError (code);
 		Sys_Error ("Error during initialization %s", Com_ErrorString (code));
+	}
+	catch ( const std::exception &e )
+	{
+		const char *msg = e.what();
+		Sys_Error ("Unhandled C++ exception during initialization: %s",
+			( msg && msg[0] ) ? msg : "std::exception");
+	}
+	catch ( ... )
+	{
+		Sys_Error ("Unhandled unknown C++ exception during initialization");
 	}
 }
 
@@ -2273,6 +2337,18 @@ void Com_Frame( void ) {
 
 		Com_CatchError (code);
 		Com_Printf ("%s\n", Com_ErrorString (code));
+		return;
+	}
+	catch ( const std::exception &e )
+	{
+		Prof_Reset();
+		Com_HandleFrameException( e.what() );
+		return;
+	}
+	catch ( ... )
+	{
+		Prof_Reset();
+		Com_HandleFrameException( "unknown non-std exception" );
 		return;
 	}
 
