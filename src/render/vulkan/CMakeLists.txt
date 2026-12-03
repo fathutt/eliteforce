@@ -272,22 +272,11 @@ set_property(TARGET ${RDVulkanRenderer} APPEND PROPERTY
 #
 # Pinning it in .github/workflows/engine.yml was tried first and was not enough,
 # which is the part worth writing down: THERE ARE TWO WORKFLOWS THAT PRODUCE A
-# WINDOWS BINARY. engine.yml builds the package - both engines, the launcher,
-# the shader pak - and ci.yml builds a checking configuration and uploads it as
-# df3-Windows anyway. They configure independently, so a flag set in one of them
-# is set for half the binaries this repository hands out, and which half a person
-# downloads is not something the repository decides. The build that got installed
-# was the other one, and the trace was not in it.
-#
-# A default is the only place that covers both, plus anyone building by hand.
-# Every path to a binary now has it, which is what "the person who can reproduce
-# the crash must not have to remember a flag" actually requires.
-#
-# What it costs: vk_log.log next to the executable, and the validation layer
-# requested by the renderer as well as by the loader. The local lanes ask the
-# loader for the same layer already; measured with this on, all 28 stages pass
-# and the lanes that report validation findings still report none.
-option(DF3_VK_TRACE "Compile the Vulkan renderer's operation trace into a release build" ON)
+# Vulkan operation trace (vk_log.log + validation layer in Release). Off by
+# default now that FND-71 makes VK_CHECK fatal in all builds and ENG-04 is
+# verified clean; opt in with -DDF3_VK_TRACE=ON when a diagnostic trace build
+# is specifically requested.
+option(DF3_VK_TRACE "Compile the Vulkan renderer's operation trace into a release build" OFF)
 if(DF3_VK_TRACE)
 	target_compile_definitions(${RDVulkanRenderer} PRIVATE DF3_VK_TRACE=1)
 endif()

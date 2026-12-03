@@ -173,14 +173,7 @@ jobs:
           -DBuildJAGame=ON
           -DBuildRdVulkan=ON
           -DBuildJOGame=ON
-          # PINNED ON, TEMPORARILY. The expression this replaces left the trace
-          # off for every push build, and a push build is what the one person
-          # who can reproduce the vid_restart crash actually installs - he does
-          # not build the project, so an input he has to tick is an input nobody
-          # ticks. Goes back to the expression, and the option in
-          # src/render/vulkan/CMakeLists.txt goes back to OFF, the day that log
-          # exists. Both are one line each and they revert together.
-          -DDF3_VK_TRACE=ON
+          -DDF3_VK_TRACE=${{ inputs.trace && 'ON' || 'OFF' }}
           -DCMAKE_C_COMPILER_LAUNCHER=sccache
           -DCMAKE_CXX_COMPILER_LAUNCHER=sccache
           -DCMAKE_POLICY_DEFAULT_CMP0141=NEW

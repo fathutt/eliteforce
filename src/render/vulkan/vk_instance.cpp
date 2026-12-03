@@ -543,7 +543,6 @@ qboolean vk_select_surface_format( VkPhysicalDevice physical_device, VkSurfaceKH
 static qboolean vk_create_device( VkPhysicalDevice physical_device, int device_index ) {
 
 #ifdef _DEBUG
-	VkPhysicalDeviceTimelineSemaphoreFeatures timeline_semaphore;
 	VkPhysicalDeviceVulkanMemoryModelFeatures memory_model;
 	VkPhysicalDeviceBufferDeviceAddressFeatures devaddr_features;
 	VkPhysicalDevice8BitStorageFeatures storage_8bit_features;
@@ -628,7 +627,6 @@ static qboolean vk_create_device( VkPhysicalDevice physical_device, int device_i
 		qboolean toolingInfo = qfalse;
 	qboolean pushDescriptor = qfalse;
 #ifdef _DEBUG
-		qboolean timelineSemaphore = qfalse;
 		qboolean memoryModel = qfalse;
 		qboolean devAddrFeat = qfalse;
 		qboolean storage8bit = qfalse;
@@ -665,8 +663,6 @@ static qboolean vk_create_device( VkPhysicalDevice physical_device, int device_i
 			else if ( strcmp( ext, VK_EXT_TOOLING_INFO_EXTENSION_NAME ) == 0 ) {
 				toolingInfo = qtrue;
 #ifdef _DEBUG
-			} else if ( strcmp( ext, VK_KHR_TIMELINE_SEMAPHORE_EXTENSION_NAME ) == 0 ) {
-				timelineSemaphore = qtrue;
 			} else if ( strcmp( ext, VK_KHR_VULKAN_MEMORY_MODEL_EXTENSION_NAME ) == 0 ) {
 				memoryModel = qtrue;
 			} else if ( strcmp( ext, VK_KHR_BUFFER_DEVICE_ADDRESS_EXTENSION_NAME ) == 0 ) {
@@ -735,10 +731,6 @@ static qboolean vk_create_device( VkPhysicalDevice physical_device, int device_i
 #endif
 
 #ifdef _DEBUG
-		if ( timelineSemaphore ) {
-			device_extension_list[ device_extension_count++ ] = VK_KHR_TIMELINE_SEMAPHORE_EXTENSION_NAME;
-		}
-
 		if ( memoryModel ) {
 			device_extension_list[ device_extension_count++ ] = VK_KHR_VULKAN_MEMORY_MODEL_EXTENSION_NAME;
 		}
@@ -852,6 +844,16 @@ static qboolean vk_create_device( VkPhysicalDevice physical_device, int device_i
 		features_multiview.pNext = (void *)device_desc.pNext;
 		device_desc.pNext = &features_multiview;
 
+		// Timeline semaphores are core since Vulkan 1.2 and used unconditionally
+		// by vk_frame.cpp (RG-07 / FND-121). Enabling them only under #ifdef _DEBUG
+		// caused VUID-VkSemaphoreTypeCreateInfo-timelineSemaphore-03252 in Release.
+		static VkPhysicalDeviceTimelineSemaphoreFeatures features_timeline;
+		Com_Memset( &features_timeline, 0, sizeof( features_timeline ) );
+		features_timeline.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_TIMELINE_SEMAPHORE_FEATURES;
+		features_timeline.timelineSemaphore = VK_TRUE;
+		features_timeline.pNext = (void *)device_desc.pNext;
+		device_desc.pNext = &features_timeline;
+
 #ifdef _DEBUG
 		// From features13's own pNext, not from the head of the chain: seeding
 		// it at the head makes the first assignment below overwrite features13
@@ -859,13 +861,6 @@ static qboolean vk_create_device( VkPhysicalDevice physical_device, int device_i
 		// recording synchronization2 barriers.
 		pNextPtr = (const void **)&features13.pNext;
 
-		if ( timelineSemaphore ) {
-			*pNextPtr = &timeline_semaphore;
-			timeline_semaphore.pNext = NULL;
-			timeline_semaphore.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_TIMELINE_SEMAPHORE_FEATURES;
-			timeline_semaphore.timelineSemaphore = VK_TRUE;
-			pNextPtr = (const void **)&timeline_semaphore.pNext;
-		}
 		if ( memoryModel ) {
 			*pNextPtr = &memory_model;
 			memory_model.pNext = NULL;
