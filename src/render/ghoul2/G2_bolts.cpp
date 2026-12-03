@@ -312,6 +312,7 @@ void G2_RemoveRedundantBolts(boltInfo_v &bltlist, surfaceInfo_v &slist, int *act
 						G2_Remove_Bolt(bltlist, i);
 					}
 				}
+				else
 				// no, it's an original, so look for it in the active surfaces list
 				{
 					if (!activeSurfaces[bltlist[i].surfaceNumber])

@@ -48,6 +48,9 @@ mbox. See claude-docs/LOST-PATCHES-31-08.md.
    so that the two refuse the same pictures. */
 #define DF3_PNG_MAX_PIXELS		0x1FFFFFFFull
 
+/* Maximum width or height accepted by libpng user limits (FND-122). */
+#define DF3_PNG_MAX_DIM			16384u
+
 /*
 Can len bytes be handed out from offset, in a buffer of length? Every term is
 size_t, and `offset + len` would wrap - so the question is asked as a
@@ -76,6 +79,13 @@ static int DF3_PngSizeFits( unsigned int width, unsigned int height )
 		return 0;
 	}
 	return 1;
+}
+
+/* After libpng transforms (strip_16 + RGB->RGBA), every decoded row must fit
+   exactly width * 4 bytes (FND-122). */
+static int DF3_PngRowMatches( size_t rowbytes, unsigned int width )
+{
+	return ( width > 0u && rowbytes == (size_t)width * 4u ) ? 1 : 0;
 }
 
 #endif

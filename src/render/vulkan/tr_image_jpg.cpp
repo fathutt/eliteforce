@@ -35,6 +35,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
  */
 
 #include <jpeglib.h>
+#include <jerror.h>
 #include <setjmp.h>
 
 #include "tr_image_jpg_error.h"
@@ -96,16 +97,14 @@ static void JPG_Decode( const char *name, byte *inputBuffer, size_t len,
 	unsigned int row_stride;  /* physical row width in output buffer */
 	unsigned int pixelcount, memcount;
 	unsigned int sindex, dindex;
-	byte *out;
+	byte * volatile out = NULL;
 	byte  *buf;
 
 	if ( inputBuffer == NULL || len == 0 ) {
 		return;
 	}
 
-	if ( name == NULL ) {
-		name = "an image already in memory";
-	}
+	const char * const label = ( name != NULL ) ? name : "an image already in memory";
 
 	/* Step 1: allocate and initialize JPEG decompression object */
 
@@ -124,7 +123,14 @@ static void JPG_Decode( const char *name, byte *inputBuffer, size_t len,
 	if (setjmp(jerr.jumpTo))
 	{
 		jpeg_destroy_decompress(&cinfo);
-		R_ImageDecodePrintf( PRINT_ALL, "%s was refused by the JPEG decoder\n", name );
+		if (out != NULL) {
+			R_ImageFreePixels(out);
+			out = NULL;
+		}
+		*pic = NULL;
+		*width = 0;
+		*height = 0;
+		R_ImageDecodePrintf( PRINT_ALL, "%s was refused by the JPEG decoder\n", label );
 		return;
 	}
 
@@ -173,7 +179,7 @@ static void JPG_Decode( const char *name, byte *inputBuffer, size_t len,
 		jpeg_destroy_decompress(&cinfo);
 
 		R_ImageDecodePrintf( PRINT_ALL, "%s has an invalid image format: %dx%d*4=%d, components: %d",
-				  name, cinfo.output_width, cinfo.output_height, pixelcount * 4, cinfo.output_components);
+				  label, cinfo.output_width, cinfo.output_height, pixelcount * 4, cinfo.output_components);
 		return;
 	}
 
@@ -185,7 +191,7 @@ static void JPG_Decode( const char *name, byte *inputBuffer, size_t len,
 	out = (byte *)R_ImageAllocPixels(memcount);
 	if (out == NULL) {
 		jpeg_destroy_decompress(&cinfo);
-		R_ImageDecodePrintf( PRINT_ALL, "out of memory decoding %s, %u bytes\n", name, memcount );
+		R_ImageDecodePrintf( PRINT_ALL, "out of memory decoding %s, %u bytes\n", label, memcount );
 		return;
 	}
 
@@ -332,13 +338,10 @@ static void init_destination (j_compress_ptr cinfo)
 
 static boolean empty_output_buffer (j_compress_ptr cinfo)
 {
-	my_dest_ptr dest = (my_dest_ptr) cinfo->dest;
-
-	jpeg_destroy_compress(cinfo);
-
-	// Make crash fatal or we would probably leak memory.
-	Com_Error(ERR_FATAL, "Output buffer for encoded JPEG image has insufficient size of %d bytes", dest->size);
-
+	// Route buffer exhaustion through libjpeg's error_exit -> setjmp in
+	// RE_SaveJPGToBuffer so encoding fails cleanly without killing the engine
+	// via ERR_FATAL (FND-122).
+	ERREXIT( cinfo, JERR_OUT_OF_MEMORY );
 	return FALSE;
 }
 
@@ -485,13 +488,22 @@ size_t RE_SaveJPGToBuffer(byte *buffer, size_t bufSize, int quality,
 void RE_SaveJPG(const char * filename, int quality, int image_width, int image_height, byte *image_buffer, int padding)
 {
 	byte *out;
-	size_t bufSize;
+	size_t bufSize, written;
 
-	bufSize = image_width * image_height * 3;
+	if ( !image_buffer || image_width <= 0 || image_height <= 0 ) {
+		return;
+	}
+
+	// Headroom covers JPEG headers and worst-case expansion on small images.
+	bufSize = (size_t)image_width * (size_t)image_height * 3u + 65536u;
 	out = (byte *) R_Malloc( bufSize, TAG_TEMP_WORKSPACE, qfalse );
 
-	bufSize = RE_SaveJPGToBuffer(out, bufSize, quality, image_width, image_height, image_buffer, padding, false);
-	FS_WriteFile(filename, out, bufSize);
+	written = RE_SaveJPGToBuffer(out, bufSize, quality, image_width, image_height, image_buffer, padding, false);
+	if ( written > 0 ) {
+		FS_WriteFile(filename, out, (int)written);
+	} else {
+		CL_RefPrintf( PRINT_WARNING, "RE_SaveJPG: failed to encode %s\n", filename );
+	}
 
 	R_Free(out);
 }

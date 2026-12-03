@@ -116,6 +116,12 @@ static void SizeChecks( void )
 		"the ceiling itself was refused" );
 	CHECK( !DF3_PngSizeFits( (unsigned int)DF3_PNG_MAX_PIXELS + 1, 1 ),
 		"one past the ceiling was accepted" );
+
+	/* FND-122 row stride verification (catches unstripped 16-bit 8 bpp rows) */
+	CHECK( DF3_PngRowMatches( 128, 32 ), "32px RGBA8 row stride (128 bytes) rejected" );
+	CHECK( !DF3_PngRowMatches( 256, 32 ), "32px 16-bit row stride (256 bytes) accepted as 8-bit" );
+	CHECK( !DF3_PngRowMatches( 96, 32 ), "32px RGB8 row stride (96 bytes) accepted as RGBA8" );
+	CHECK( !DF3_PngRowMatches( 0, 0 ), "zero width row accepted" );
 }
 
 /* ---------------- a real PNG, through a real libpng ---------------- */
@@ -179,6 +185,30 @@ static std::vector<unsigned char> MakePng( int w, int h )
 	return g_out;
 }
 
+static std::vector<unsigned char> MakePng16( int w, int h, int colorType )
+{
+	png_structp	png = png_create_write_struct( PNG_LIBPNG_VER_STRING, 0, 0, 0 );
+	png_infop	info = png_create_info_struct( png );
+	const int	channels = ( colorType == PNG_COLOR_TYPE_RGBA ) ? 4 : 3;
+	std::vector<unsigned char>	row( (size_t)w * (size_t)channels * 2 );
+
+	g_out.clear();
+	png_set_write_fn( png, 0, WriteFn, FlushFn );
+	png_set_IHDR( png, info, w, h, 16, colorType,
+		PNG_INTERLACE_NONE, PNG_COMPRESSION_TYPE_DEFAULT, PNG_FILTER_TYPE_DEFAULT );
+	png_write_info( png, info );
+	for ( int y = 0; y < h; y++ ) {
+		for ( int x = 0; x < w * channels; x++ ) {
+			row[(size_t)x * 2 + 0] = (unsigned char)( ( x + y ) & 0xff );
+			row[(size_t)x * 2 + 1] = (unsigned char)( ( x * 3 ) & 0xff );
+		}
+		png_write_row( png, row.data() );
+	}
+	png_write_end( png, info );
+	png_destroy_write_struct( &png, &info );
+	return g_out;
+}
+
 /* 1 when the picture came out; 0 when libpng refused it. Never anything else. */
 static int TryDecode( const unsigned char *data, size_t len, int *wOut, int *hOut )
 {
@@ -214,6 +244,9 @@ static int TryDecode( const unsigned char *data, size_t len, int *wOut, int *hOu
 	}
 
 	png_set_read_fn( png, (png_voidp)&r, ReadFn );
+#ifdef PNG_USER_LIMITS_SUPPORTED
+	png_set_user_limits( png, DF3_PNG_MAX_DIM, DF3_PNG_MAX_DIM );
+#endif
 	png_read_info( png, info );
 
 	{
@@ -233,6 +266,10 @@ static int TryDecode( const unsigned char *data, size_t len, int *wOut, int *hOu
 			png_set_strip_16( png );
 		}
 		png_read_update_info( png, info );
+
+		if ( !DF3_PngRowMatches( png_get_rowbytes( png, info ), (unsigned int)w ) ) {
+			png_error( png, "row stride mismatch" );
+		}
 
 		pixels = (unsigned char *)malloc( (size_t)w * (size_t)h * 4 );
 		rows = (png_bytep *)malloc( sizeof( png_bytep ) * (size_t)h );
@@ -301,6 +338,18 @@ int main( void )
 		int w = 0, h = 0;
 		CHECK( TryDecode( good.data(), good.size(), &w, &h ) == 1, "the fixture was refused" );
 		CHECK( w == 32 && h == 16, "the fixture came back %ix%i", w, h );
+	}
+
+	/* FND-122: 16-bit RGB and RGBA PNGs must strip to 8-bit without heap overflow */
+	{
+		std::vector<unsigned char> rgba16 = MakePng16( 16, 16, PNG_COLOR_TYPE_RGBA );
+		std::vector<unsigned char> rgb16 = MakePng16( 16, 16, PNG_COLOR_TYPE_RGB );
+		int w = 0, h = 0;
+		CHECK( TryDecode( rgba16.data(), rgba16.size(), &w, &h ) == 1 && w == 16 && h == 16,
+			"16-bit RGBA PNG failed to decode safely" );
+		w = h = 0;
+		CHECK( TryDecode( rgb16.data(), rgb16.size(), &w, &h ) == 1 && w == 16 && h == 16,
+			"16-bit RGB PNG failed to decode safely" );
 	}
 
 	/* ---- EVERY TRUNCATION, EACH IN A HEAP BLOCK OF EXACTLY ITS OWN LENGTH ----

@@ -462,9 +462,14 @@ void R_LoadHDRImage( const char* filename, byte** data, int* width, int* height 
 	// bytes that are not a picture: it returns NULL and writes none of the
 	// three. So every refused .hdr handed the caller two undefined values.
 	int x = 0, y = 0, n = 0;
+	*data = NULL;
 	int len = FS_ReadFile(filename, (void**)&buf);
 	if (len <= 0 || buf == NULL)
 	{
+		if (width)
+			*width = 0;
+		if (height)
+			*height = 0;
 		return;
 	}
 	stbi_set_flip_vertically_on_load(0);
@@ -481,14 +486,10 @@ void R_LoadHDRImage( const char* filename, byte** data, int* width, int* height 
 		CL_RefPrintf(PRINT_DEVELOPER, "R_LoadHDRImage(%s) failed: %s\n", filename, stbi_failure_reason());
 
 	if (width)
-		*width = x;
-	else
-		*width = 0;
+		*width = (*data) ? x : 0;
 
 	if (height)
-		*height = y;
-	else
-		*height = 0;
+		*height = (*data) ? y : 0;
 
 }
 

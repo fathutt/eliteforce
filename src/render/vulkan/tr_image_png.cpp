@@ -41,16 +41,17 @@ int RE_SavePNG( const char *filename, byte *buf, size_t width, size_t height, in
 	png_structp png_ptr = NULL;
 	png_infop info_ptr = NULL;
 	unsigned int x, y;
-	png_byte ** row_pointers = NULL;
+	png_byte ** volatile row_pointers = NULL;
 	/* "status" contains the return value of this function. At first
 	it is set to a value which means 'failure'. When the routine
 	has finished its work, it is set to a value which means
 	'success'. */
-	int status = -1;
-	/* The following number is set by trial and error only. I cannot
-	see where it it is documented in the libpng manual.
-	*/
+	volatile int status = -1;
 	int depth = 8;
+
+	if ( !buf || width == 0 || height == 0 || ( byteDepth != 3 && byteDepth != 4 ) ) {
+		return -1;
+	}
 
 	fp = FS_FOpenFileWrite( filename, qtrue );
 	if ( !fp ) {
@@ -85,14 +86,15 @@ int RE_SavePNG( const char *filename, byte *buf, size_t width, size_t height, in
 		PNG_COMPRESSION_TYPE_DEFAULT,
 		PNG_FILTER_TYPE_DEFAULT);
 
-	/* Initialize rows of PNG. */
+	/* Initialize rows of PNG (always 3 bytes/pixel for PNG_COLOR_TYPE_RGB). */
 
 	row_pointers = (png_byte **)png_malloc (png_ptr, height * sizeof (png_byte *));
+	Com_Memset ( (void *)row_pointers, 0, height * sizeof (png_byte *) );
 	for ( y=0; y<height; ++y ) {
-		png_byte *row = (png_byte *)png_malloc (png_ptr, sizeof (uint8_t) * width * byteDepth);
+		png_byte *row = (png_byte *)png_malloc (png_ptr, sizeof (uint8_t) * width * 3);
 		row_pointers[height-y-1] = row;
 		for (x = 0; x < width; ++x) {
-			byte *px = buf + (width * y + x)*3;
+			byte *px = buf + (width * y + x) * (size_t)byteDepth;
 			*row++ = px[0];
 			*row++ = px[1];
 			*row++ = px[2];
@@ -103,7 +105,7 @@ int RE_SavePNG( const char *filename, byte *buf, size_t width, size_t height, in
 
 //	png_init_io (png_ptr, fp);
 	png_set_write_fn( png_ptr, (png_voidp)&fp, user_write_data, user_flush_data );
-	png_set_rows (png_ptr, info_ptr, row_pointers);
+	png_set_rows (png_ptr, info_ptr, (png_bytepp)row_pointers);
 	png_write_png (png_ptr, info_ptr, PNG_TRANSFORM_IDENTITY, NULL);
 
 	/* The routine has successfully written the file, so we set
@@ -111,12 +113,15 @@ int RE_SavePNG( const char *filename, byte *buf, size_t width, size_t height, in
 
 	status = 0;
 
-	for (y = 0; y < height; y++) {
-		png_free (png_ptr, row_pointers[y]);
-	}
-	png_free (png_ptr, row_pointers);
-
 png_failure:
+	if ( row_pointers != NULL ) {
+		for (y = 0; y < height; y++) {
+			if ( row_pointers[y] != NULL ) {
+				png_free (png_ptr, row_pointers[y]);
+			}
+		}
+		png_free (png_ptr, (png_voidp)row_pointers);
+	}
 png_create_info_struct_failed:
 	png_destroy_write_struct (&png_ptr, &info_ptr);
 png_create_write_struct_failed:
@@ -215,6 +220,12 @@ struct PNGFileReader
 		}
 
 		info_ptr = png_create_info_struct (png_ptr);
+		if ( info_ptr == NULL )
+		{
+			R_ImageDecodePrintf (PRINT_ERROR, "Could not allocate PNG info struct.\n");
+			return 0;
+		}
+
 		if ( setjmp (png_jmpbuf (png_ptr)) )
 		{
 			return 0;
@@ -225,6 +236,9 @@ struct PNGFileReader
 
 		// Setup reading information, and read header
 		png_set_read_fn (png_ptr, (png_voidp)this, &user_read_data);
+#ifdef PNG_USER_LIMITS_SUPPORTED
+		png_set_user_limits (png_ptr, DF3_PNG_MAX_DIM, DF3_PNG_MAX_DIM);
+#endif
 #ifdef PNG_HANDLE_AS_UNKNOWN_SUPPORTED
 		// This generic "ignore all, except required chunks" requires 1.6.0 or newer"
 		png_set_keep_unknown_chunks (png_ptr, PNG_HANDLE_CHUNK_NEVER, NULL, -1);
@@ -257,6 +271,18 @@ struct PNGFileReader
 			return 0;
 		}
 
+		// Downsample 16-bit channels to 8-bit so png_read_image writes 4 bytes/pixel,
+		// never 8 bytes/pixel (prevents 2x heap buffer overflow, FND-122).
+		if ( depth == 16 )
+		{
+			png_set_strip_16 (png_ptr);
+		}
+		else if ( depth != 8 )
+		{
+			R_ImageDecodePrintf (PRINT_ERROR, "Unsupported PNG bit depth %i.\n", depth);
+			return 0;
+		}
+
 		// Read the png data
 		if ( colortype == PNG_COLOR_TYPE_RGB )
 		{
@@ -265,6 +291,13 @@ struct PNGFileReader
 		}
 
 		png_read_update_info (png_ptr, info_ptr);
+
+		if ( !DF3_PngRowMatches( png_get_rowbytes (png_ptr, info_ptr), (unsigned int)width_ ) )
+		{
+			R_ImageDecodePrintf (PRINT_ERROR, "Unexpected PNG row stride %zu for width %u.\n",
+				(size_t)png_get_rowbytes (png_ptr, info_ptr), (unsigned int)width_);
+			return 0;
+		}
 
 		// THE PRODUCT WAS COMPUTED IN THIRTY-TWO BITS AND OVERFLOWED. width_,
 		// height_ and the 4 are all png_uint_32. 65536 x 16384 are both powers
