@@ -97,6 +97,23 @@ void QDECL vk_debug( const char *msg, ... ) {
 	return;
 }
 
+// FND-71: Never swallow a negative VkResult in any build (Debug or Release,
+// with or without DF3_VK_TRACE). Expected non-fatal status codes such as
+// VK_SUBOPTIMAL_KHR / VK_ERROR_OUT_OF_DATE_KHR are handled explicitly at their
+// swapchain call sites instead of passing through VK_CHECK.
+void vk_check_result( VkResult result, const char *call, const char *file, int line ) {
+	if ( result >= 0 ) {
+		return;
+	}
+	const char *code = vk_result_string( result );
+	vk_debug( "Vulkan: error %s (%d) returned by %s at %s:%d\n",
+		code, (int)result, call, file, line );
+	CL_RefPrintf( PRINT_WARNING, "Vulkan: %s (%d) returned by %s (%s:%d)\n",
+		code, (int)result, call, file, line );
+	Com_Error( ERR_FATAL, "Vulkan: %s (%d) returned by %s (%s:%d)",
+		code, (int)result, call, file, line );
+}
+
 #ifdef USE_VK_VALIDATION
 /*
 ================
@@ -159,7 +176,10 @@ void vk_create_debug_callback(void)
 		desc.pfnCallback = &vk_debug_callback;
 		desc.pUserData = NULL;
 
-		VK_CHECK(vkCreateDebugReportCallbackEXT(vk.instance, &desc, NULL, &vk.debug_callback));
+		const VkResult cb_res = vkCreateDebugReportCallbackEXT(vk.instance, &desc, NULL, &vk.debug_callback);
+		if ( cb_res < 0 ) {
+			CL_RefPrintf( PRINT_WARNING, "Vulkan: vkCreateDebugReportCallbackEXT returned %s\n", vk_result_string( cb_res ) );
+		}
 	}
 #endif
 
@@ -169,7 +189,10 @@ void vk_create_debug_callback(void)
 		Com_Memset( &desc, 0, sizeof(VkDebugUtilsMessengerCreateInfoEXT) );
 		vk_create_debug_utils( desc );
 
-		VkResult result = vkCreateDebugUtilsMessengerEXT(vk.instance, &desc, nullptr, &vk.debug_utils_messenger);
+		const VkResult msg_res = vkCreateDebugUtilsMessengerEXT(vk.instance, &desc, nullptr, &vk.debug_utils_messenger);
+		if ( msg_res < 0 ) {
+			CL_RefPrintf( PRINT_WARNING, "Vulkan: vkCreateDebugUtilsMessengerEXT returned %s\n", vk_result_string( msg_res ) );
+		}
 	}
 #endif	
 

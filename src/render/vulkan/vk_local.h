@@ -2086,11 +2086,14 @@ void		GfxInfo_f( void );
 void		vk_set_object_name( uint64_t obj, const char *objName, VkDebugReportObjectTypeEXT objType );
 #define		VK_SET_OBJECT_NAME( obj, objName, objType) vk_set_object_name( (uint64_t)( obj ), ( objName ), ( objType ) );
 
-#define VK_CHECK( function_call ) { \
-	VkResult result = function_call; \
-	if ( result < 0 ) \
-		vk_debug( "Vulkan: error %s returned by %s \n", vk_result_string( result ), #function_call ); \
-}
+void		vk_check_result( VkResult result, const char *call, const char *file, int line );
+
+#define VK_CHECK( function_call ) do { \
+	const VkResult vk_check_res_ = ( function_call ); \
+	if ( vk_check_res_ < 0 ) { \
+		vk_check_result( vk_check_res_, #function_call, __FILE__, __LINE__ ); \
+	} \
+} while ( 0 )
 
 void		vk_debug( const char *msg, ... );
 void		R_DebugGraphics( void );

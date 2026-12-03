@@ -234,13 +234,12 @@ qboolean vk_timeline_wait( uint64_t value, const char *where, void ( *onFail )( 
 	if ( res == VK_SUCCESS ) {
 		return qtrue;
 	}
-	if ( res == VK_ERROR_DEVICE_LOST ) {
-		CL_RefPrintf( PRINT_WARNING, "Vulkan: vkWaitSemaphores returned %s at %s\n",
-			vk_result_string( res ), where );
-		return qfalse;
-	}
 	if ( onFail ) {
 		onFail();
+	}
+	if ( res == VK_ERROR_DEVICE_LOST ) {
+		Com_Error( ERR_FATAL, "Vulkan: vkWaitSemaphores returned %s at %s",
+			vk_result_string( res ), where );
 	}
 	Com_Error( ERR_FATAL, "Vulkan: vkWaitSemaphores returned %s after %i second(s) at %s",
 		vk_result_string( res ), waited * 10, where );
@@ -1919,8 +1918,7 @@ void vk_present_frame( void )
 			vk_restart_swapchain( __func__ );
 			break;
 		case VK_ERROR_DEVICE_LOST:
-			// we can ignore that
-			CL_RefPrintf( PRINT_DEVELOPER, "vkQueuePresentKHR: device lost\n" );
+			Com_Error( ERR_FATAL, "Vulkan: vkQueuePresentKHR returned %s", vk_result_string( res ) );
 			break;
 		default:
 			// or we don't
