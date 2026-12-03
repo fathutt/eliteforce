@@ -114,8 +114,8 @@ public:
 	void throw_error() override;
 
 
-	// Renames a saved game file.
-	static void rename(
+	// Renames a saved game file. Returns true on success.
+	static bool rename(
 		const std::string& old_base_file_name,
 		const std::string& new_base_file_name);
 

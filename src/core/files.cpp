@@ -31,6 +31,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "q_shared.h"
 #include "qcommon.h"
+#include "fs_atomic_rename.h"
 
 #ifndef FINAL_BUILD
 #include "../client/client.h"
@@ -1114,11 +1115,12 @@ qboolean FS_MoveUserGenFile( const char *filename_src, const char *filename_dst 
 
 	FS_CheckFilenameIsMutable( to_ospath, __func__ );
 
-	// The destination exists after this - LOAD-06.
-	FS_LooseRemember( filename_dst );
-
-	remove( to_ospath );
-	return (qboolean)!rename( from_ospath, to_ospath );
+	const qboolean ok = FS_AtomicRenameOSPath( from_ospath, to_ospath ) ? qtrue : qfalse;
+	if ( ok ) {
+		// The destination exists after this - LOAD-06.
+		FS_LooseRemember( filename_dst );
+	}
+	return ok;
 }
 
 /*
@@ -1387,7 +1389,7 @@ void FS_SV_Rename( const char *from, const char *to, qboolean safe ) {
 	// open and a name missing costs a file.
 	FS_LooseRemember( to );
 
-	if (rename( from_ospath, to_ospath )) {
+	if ( !FS_AtomicRenameOSPath( from_ospath, to_ospath ) ) {
 		// Failed, try copying it and deleting the original
 		FS_CopyFile ( from_ospath, to_ospath );
 		FS_Remove ( from_ospath );

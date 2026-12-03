@@ -790,7 +790,7 @@ int SavedGame::get_buffer_size() const
 	return static_cast<int>(io_buffer_.size());
 }
 
-void SavedGame::rename(
+bool SavedGame::rename(
 	const std::string& old_base_file_name,
 	const std::string& new_base_file_name)
 {
@@ -810,7 +810,10 @@ void SavedGame::rename(
 			S_COLOR_RED "Error during savegame-rename."
 				" Check \"%s\" for write-protect or disk full!\n",
 			new_path.c_str());
+		return false;
 	}
+
+	return true;
 }
 
 void SavedGame::remove(

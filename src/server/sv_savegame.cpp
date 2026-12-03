@@ -101,6 +101,10 @@ static const char *GetString_FailedToOpenSaveGame(const char *psFilename, qboole
 	const char *psReference = bOpen
 		? ( Com_IsOutcast() ? "MENUS3_FAILED_TO_OPEN_SAVEGAME" : "MENUS_FAILED_TO_OPEN_SAVEGAME" )
 		: "MENUS3_FAILED_TO_CREATE_SAVEGAME";
+	const char *psFmt = SE_GetString( psReference );
+	if ( !psFmt || !psFmt[0] ) {
+		psFmt = bOpen ? "Failed to open savegame \"%s\"" : "Failed to save game \"%s\"";
+	}
 	// sizeof(sTemp) MINUS WHAT IS ALREADY IN IT. Q_strncpyz copies n-1 bytes
 	// and then writes a nul at dest[n-1], so bounding a write that starts at
 	// strlen(sTemp) by the whole buffer runs two bytes past the end of it -
@@ -113,7 +117,7 @@ static const char *GetString_FailedToOpenSaveGame(const char *psFilename, qboole
 	// Not Q_strcat, which would be shorter: it REFUSES an append that does
 	// not fit and leaves the message at "^1". Truncating an error message
 	// is better than losing it, and truncating is what this line does.
-	Q_strncpyz(sTemp + strlen(sTemp), va( SE_GetString(psReference), psFilename),
+	Q_strncpyz(sTemp + strlen(sTemp), va( psFmt, psFilename),
 	           sizeof(sTemp) - strlen(sTemp));
 	Q_strcat(sTemp,"\n");
 	return sTemp;
@@ -382,8 +386,7 @@ void SV_SaveGame_f(void)
 	}
 	else
 	{
-		Com_Printf (S_COLOR_RED "%s.\n",
-			Com_IsOutcast() ? "Failed" : SE_GetString("MENUS_FAILED_TO_OPEN_SAVEGAME"));
+		Com_Printf ("%s", GetString_FailedToOpenSaveGame(filename, qfalse));
 	}
 }
 
@@ -1140,9 +1143,14 @@ qboolean SG_WriteSavegame(const char *psPathlessBaseName, qboolean qbAutosave)
 		return qfalse;
 	}
 
-	df3::SavedGame::rename(
+	if (!df3::SavedGame::rename(
 		"current",
-		psPathlessBaseName);
+		psPathlessBaseName))
+	{
+		SG_WipeSavegame( "current" );
+		sv_testsave->integer = iPrevTestSave;
+		return qfalse;
+	}
 
 	sv_testsave->integer = iPrevTestSave;
 	return qtrue;
