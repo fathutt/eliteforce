@@ -196,7 +196,11 @@ public:
 		return 1;
 	}
 
-	void ReleaseFontResources() override {}
+	void ReleaseFontResources() override
+	{
+		faces.clear();
+		fallbackFont = 0;
+	}
 
 private:
 	struct Face {
@@ -228,11 +232,21 @@ private:
 			return false;
 		}
 
-		Face face;
-		face.family = family;
-		face.font = font;
-		face.weight = weight;
-		faces.push_back( face );
+		bool updated = false;
+		for ( Face &existing : faces ) {
+			if ( existing.family == family && existing.weight == weight ) {
+				existing.font = font;
+				updated = true;
+				break;
+			}
+		}
+		if ( !updated ) {
+			Face face;
+			face.family = family;
+			face.font = font;
+			face.weight = weight;
+			faces.push_back( face );
+		}
 
 		if ( fallback ) {
 			fallbackFont = font;

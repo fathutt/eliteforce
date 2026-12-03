@@ -4709,23 +4709,27 @@ qboolean CL_RmlSetActiveMenu( const char *name )
 =================
 CL_RmlRendererLost
 
-Drop the context, because every handle in it belongs to a renderer that is being
-torn down.
+Drop the context, cached textures, and font handles, because every handle
+belongs to a renderer that is being torn down (CL_FlushMemory or vid_restart).
 
-Not a shutdown: RmlUi itself stays up, with its interfaces and its loaded font
-faces. What goes is the context and everything hanging off it - the documents,
-their compiled meshes and the texture handles inside them - because a texture
-handle here is a shader index, the shader table is about to be rebuilt, and an
-index that still points at something is worse than one that points at nothing.
+Not a shutdown: RmlUi itself stays up with its interfaces, while the context,
+documents, compiled meshes, TextureDatabase entries, and Df3RmlFontEngine faces
+are cleared so the next frame re-registers fresh shader and font handles against
+the rebuilt renderer tables (FND-89 / FND-90).
 =================
 */
 void CL_RmlRendererLost( void )
 {
-	if ( !rml_active || !rml_context ) {
+	if ( !rml_active ) {
 		return;
 	}
 
-	Rml::RemoveContext( rml_context->GetName() );
+	if ( rml_context ) {
+		Rml::RemoveContext( rml_context->GetName() );
+	}
+
+	Rml::ReleaseTextures();
+	Rml::ReleaseFontResources();
 
 	rml_context = NULL;
 	rml_inspector = NULL;

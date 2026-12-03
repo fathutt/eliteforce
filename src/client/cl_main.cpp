@@ -154,6 +154,10 @@ void CL_FlushMemory( void ) {
 
 	CL_ShutdownUI();
 
+	// FND-89: Drop RmlUi context, texture cache, and font handles before
+	// re.Shutdown() resets the renderer's shader and SDF font tables.
+	CL_RmlRendererLost();
+
 	if ( re.Shutdown ) {
 		re.Shutdown( qfalse, qfalse );		// don't destroy window or context
 	}
