@@ -210,8 +210,11 @@ void CL_GenericMenu_f(void)
 		// save key does - the binding has said so since 2002 - so the name that
 		// matters here is the argument and not the word "ingame" in front of
 		// it.
-		if ( arg && arg[0] && CL_RmlSetActiveMenu( arg ) ) {
-			return;
+		if ( arg && arg[0] ) {
+			CL_RmlClearFailedMenu();
+			if ( CL_RmlSetActiveMenu( arg ) ) {
+				return;
+			}
 		}
 
 		// A NAME NOBODY HAS A DOCUMENT FOR, said rather than swallowed. The old

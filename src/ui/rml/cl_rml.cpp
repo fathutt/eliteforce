@@ -241,6 +241,7 @@ static Rml::ElementDocument		*rml_menu_closing;
 static int						rml_menu_closing_at;
 static char						rml_menu_closing_name[MAX_QPATH];
 static char						rml_menu_name[MAX_QPATH];
+static char						rml_menu_failed[MAX_QPATH];
 static qboolean					rml_menu_options;
 
 // The rows of the screen that is up, in document order, and which one the
@@ -520,6 +521,7 @@ void CL_RmlShutdown( void )
 	rml_menu = NULL;
 	rml_menu_closing = NULL;
 	rml_menu_name[0] = '\0';
+	rml_menu_failed[0] = '\0';
 	CL_RmlForgetLaterDocuments();
 	Rml::Shutdown();
 
@@ -4579,11 +4581,17 @@ qboolean CL_RmlOpenMenu( qboolean inGame )
 	// Straight to the cvar rather than through CL_RmlGoto: this is the first
 	// screen, so there is nothing behind it, and a history entry naming the
 	// empty string would make the first escape take two presses.
+	rml_menu_failed[0] = '\0';
 	rml_menu_depth = 0;
 	rml_menu_navigating = qtrue;
 	Cvar_Set( "cl_rmlMenu", inGame ? "rml/ingame.rml" : "rml/main.rml" );
 
 	return qtrue;
+}
+
+void CL_RmlClearFailedMenu( void )
+{
+	rml_menu_failed[0] = '\0';
 }
 
 /*
@@ -4679,8 +4687,15 @@ qboolean CL_RmlSetActiveMenu( const char *name )
 	// somebody pressed, and pressing it while the pause menu is up is exactly
 	// when it is pressed - refusing there would make the save key work only
 	// from inside the game, which is the opposite of what it is for.
-	if ( cl_rmlMenu->string[0] && !Q_stricmp( name, "mainMenu" ) ) {
-		return qtrue;
+	if ( !Q_stricmp( name, "mainMenu" ) ) {
+		if ( cl_rmlMenu->string[0] ) {
+			return qtrue;
+		}
+		// UI-95: if mainMenu already failed to load, do not loop every frame
+		// from CL_Frame / SCR_DrawScreenField until explicitly retried.
+		if ( rml_menu_failed[0] && !strcmp( rml_menu_failed, document ) ) {
+			return qfalse;
+		}
 	}
 
 	rml_menu_depth = 0;
@@ -4719,6 +4734,7 @@ void CL_RmlRendererLost( void )
 	rml_menu = NULL;
 	rml_menu_closing = NULL;
 	rml_menu_name[0] = '\0';
+	rml_menu_failed[0] = '\0';
 	rml_menu_options = qfalse;
 	rml_menu_row = -1;
 	rml_menu_depth = 0;
@@ -5258,10 +5274,12 @@ static void CL_RmlMenu( void )
 
 	if ( !rml_menu ) {
 		Com_Printf( S_COLOR_RED "RmlUi: %s did not load\n", want );
+		Q_strncpyz( rml_menu_failed, want, sizeof( rml_menu_failed ) );
 		Cvar_Set( "cl_rmlMenu", "" );
 		rml_menu_name[0] = '\0';
 		return;
 	}
+	rml_menu_failed[0] = '\0';
 
 	// EVERY screen listens, whether or not it has settings on it.
 	//
@@ -6005,6 +6023,7 @@ qboolean CL_ConsoleWantsMouse( void ) { return qfalse; }
 qboolean CL_RmlWantsKeys( void ) { return qfalse; }
 qboolean CL_RmlOpenMenu( qboolean ) { return qfalse; }
 qboolean CL_RmlSetActiveMenu( const char * ) { return qfalse; }
+void CL_RmlClearFailedMenu( void ) {}
 qboolean CL_RmlKeyEvent( int, qboolean ) { return qfalse; }
 void CL_RmlMouseMove( int, int ) {}
 qboolean CL_RmlCursorPos( float *, float * ) { return qfalse; }
