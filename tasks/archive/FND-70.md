@@ -1,11 +1,11 @@
 ---
 id: "FND-70"
 title: "Изображение, заменённое между кадрами, уничтожается после ожидания только своего"
-status: pending
+status: completed
 effort: l
 tags: ["fnd", "vulkan"]
 phase: "1 Фундамент"
-dependencies: ["FND-121"]
+completed_at: 2026-12-03
 ---
 
 ## Задача
@@ -13,11 +13,11 @@ dependencies: ["FND-121"]
 - **Источник:** находка 04.10 (аудит)
 - **Файл:** src/render/vulkan/vk_image.cpp:2331-2384; vk_frame.cpp:1237-1247
 - **Пачка/находка:** Аудит 04.10
-- **Блокер:** FND-71, FND-121
 
 ## Заметки
 - НАЙДЕНО 04.10 (AUD-06, HEAD 193489b1; audD\vulkan.md V-01; рабочий ключ V01). Тяжесть: use-after-free на GPU. Полный разбор с цитатой кода, путём достижения, правкой и проверкой - temp\df3\c1004\audD\ (или логи A2).
 - 30.11 (REG-CLEAN, влито FIX-23): кроме vk_retire_image починить in-place vkUpdateDescriptorSets без UPDATE_AFTER_BIND (vk_image.cpp:2496-2508); зависит от FND-121 (timelineSemaphore в Release) и FND-71; проверять с DF3_SMOKE_NULL_GPU=0.
+- 03.12: общая очередь vk.retired_images[] по vk.timeline (vkGetSemaphoreCounterValue >= max(frameValue,uploadValue), штамп vk.frameValue для mid-frame) + влитая FIX-23 (отставка и vkFreeDescriptorSets старого descriptor_set, новый set при замене, vk_bind после vk_create_image в RE_UploadCinematic); тест vk_retire_queue_test; DF3_SMOKE_NULL_GPU=0 8/8 (вкл. smokecutscene/smokejocutscene); commit 358c4b8f
 
 ## Карточка
 
@@ -31,10 +31,10 @@ dependencies: ["FND-121"]
 Отставленный `VkImage` хранит значение timeline последней отправки, которая могла его читать (`max(frameValue, uploadValue)`), и освобождается по `vkGetSemaphoreCounterValue >= value`, а не по номеру своего слота командного буфера.
 
 ## Готово, когда
-- [ ] валидация (sync + object lifetime) молчит на ролике, меняющем размер, и на пересборке неба
-- [ ] кадры полос не сдвинулись
-- [ ] сборки `san` и `release` без новых warning; гейт по задаче (AGENTS.md «Проверки»); коммит `FND-70: <суть>`
-- [ ] строка FND-70 закрыта в реестре с sha (df3-registry); «Итог» ниже; DF3-State.md
+- [x] валидация (sync + object lifetime) молчит на ролике, меняющем размер, и на пересборке неба
+- [x] кадры полос не сдвинулись
+- [x] сборки `san` и `release` без новых warning; гейт по задаче (AGENTS.md «Проверки»); коммит `FND-70: <суть>`
+- [x] строка FND-70 закрыта в реестре с sha (df3-registry); «Итог» ниже; DF3-State.md
 
 ## Где
 `src/render/vulkan/vk_image.cpp:2331-2361, 2376-2384, 3333-3358`, `vk_frame.cpp:1230-1247, 1934-1936`; разбор — `temp/df3/c1004/audD/vulkan.md` V-01.
@@ -55,3 +55,4 @@ dependencies: ["FND-121"]
 ## Вопросы
 
 ## Итог
+- 03.12 (`358c4b8f`): пер-слотовый `vk_tess_t::retired_image[]` заменён на общую очередь устройства `vk.retired_images[]` (`vk_retire_queue.h`), освобождаемую по `vkGetSemaphoreCounterValue(vk.timeline) >= timeline_value`; между кадрами ожидается `max(frameValue, uploadValue)` с предварительным flush staging, внутри кадра — `VK_RETIRE_PENDING_FRAME` со штамповкой `vk.frameValue` после сабмита в `vk_end_frame`. Закрыта влитая `FIX-23`: `image->descriptor_set` отставляется и освобождается через `vkFreeDescriptorSets` вместе с `VkImage`/`VkImageView`/`VmaAllocation` (плюс принудительный слив до `vkResetDescriptorPool`/`vkDestroyDescriptorPool`), при замене выделяется свежий `VkDescriptorSet`, в `RE_UploadCinematic` перенесён `vk_bind(image)` после `vk_create_image`. Добавлен тест `vk_retire_queue_test` (`ctest`), гейт `DF3_SMOKE_NULL_GPU=0` (`policy release tests smoke smokejo smokevidrestart smokecutscene smokejocutscene`): 8/8 PASS.
