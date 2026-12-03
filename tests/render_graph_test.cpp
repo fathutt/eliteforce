@@ -358,6 +358,7 @@ struct Recorded
 {
     std::vector<std::string> events;
     std::vector<VkImageMemoryBarrier2> images;
+    std::vector<VkMemoryBarrier2> memory;
 };
 
 void recordBarrier(VkCommandBuffer, const VkDependencyInfo* dep, void* user)
@@ -367,6 +368,9 @@ void recordBarrier(VkCommandBuffer, const VkDependencyInfo* dep, void* user)
                         + std::to_string(dep->memoryBarrierCount));
     for (uint32_t i = 0; i < dep->imageMemoryBarrierCount; ++i) {
         r->images.push_back(dep->pImageMemoryBarriers[i]);
+    }
+    for (uint32_t i = 0; i < dep->memoryBarrierCount; ++i) {
+        r->memory.push_back(dep->pMemoryBarriers[i]);
     }
 }
 
@@ -754,6 +758,43 @@ void testMemoryAliasesByLifetime()
     check(someTypes.size() == 1 && someTypes[0].memoryTypeBits == 0x2u, "a common type is enough, and the block keeps only it");
 }
 
+void testExecutorAliasedUndefinedEmitsMemoryBarrier()
+{
+    std::printf("executor: aliased UNDEFINED import emits global memory barrier\n");
+    rg::Graph g;
+    const VkPipelineStageFlags2 islandStages =
+        kFragment | kColorOut | VK_PIPELINE_STAGE_2_TRANSFER_BIT;
+    const VkAccessFlags2 islandWrites =
+        kColorWrite | VK_ACCESS_2_TRANSFER_WRITE_BIT;
+
+    const auto target = g.importTexture("island target", colorTarget(), VK_IMAGE_LAYOUT_UNDEFINED,
+                                        islandStages, islandWrites);
+    const auto pass = g.addPass("draw");
+    g.write(pass, target, kColorOut, kColorWrite, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+    g.exportTexture(target, kFragment, kShaderRead, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+    check(g.compile(), "compiles");
+
+    Recorded rec;
+    PassTag t{&rec, "draw"};
+    rg::Executor ex;
+    ex.reset(g);
+    ex.bindImage(target, fakeImage(0xA11A), VK_IMAGE_ASPECT_COLOR_BIT);
+    ex.setPass(pass, recordPass, &t);
+    check(ex.execute(g, VK_NULL_HANDLE, recordBarrier, &rec), "executes");
+
+    check(rec.memory.size() == 1, "one global memory barrier for aliased UNDEFINED write handoff");
+    if (rec.memory.size() == 1) {
+        check((rec.memory[0].srcStageMask & islandStages) == islandStages,
+              "memory barrier waits on all prior island stages");
+        check((rec.memory[0].srcAccessMask & islandWrites) == islandWrites,
+              "memory barrier makes prior island writes available");
+        check((rec.memory[0].dstStageMask & kColorOut) != 0,
+              "memory barrier blocks new island colour output");
+        check((rec.memory[0].dstAccessMask & kColorWrite) != 0,
+              "memory barrier makes memory visible to new colour write");
+    }
+}
+
 }  // namespace
 
 int main()
@@ -780,6 +821,7 @@ int main()
     testExecutorOpenPass();
     testExecutorNamesOneLayer();
     testMemoryAliasesByLifetime();
+    testExecutorAliasedUndefinedEmitsMemoryBarrier();
 
     std::printf("\n%d check(s), %d failure(s)\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;

@@ -26,6 +26,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "tr_local.h"
 #include "render/common/tr_public.h"
+#include "vk_device_pick.h"
 
 unsigned char s_intensitytable[256];
 unsigned char s_gammatable_linear[256];
@@ -1005,33 +1006,31 @@ __initStart:
 	physical_devices = (VkPhysicalDevice*)malloc(device_count * sizeof(VkPhysicalDevice));
 	VK_CHECK(vkEnumeratePhysicalDevices(vk.instance, &device_count, physical_devices));
 
-	// initial physical device index
-	device_index = r_device->integer;
+	VkPhysicalDeviceType *device_types = (VkPhysicalDeviceType*)malloc(device_count * sizeof(VkPhysicalDeviceType));
+	uint32_t *device_order = (uint32_t*)malloc(device_count * sizeof(uint32_t));
 
 	CL_RefPrintf(PRINT_ALL, "\n\n----- Available physical devices -----\n");
 	for (i = 0; i < device_count; i++) {
 		vkGetPhysicalDeviceProperties(physical_devices[i], &props);
+		device_types[i] = props.deviceType;
 		CL_RefPrintf(PRINT_ALL, " %i: %s\n", i, renderer_name(&props));
-		if (device_index == -1 && props.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU) {
-			device_index = i;
-		}
-		else if (device_index == -2 && props.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU) {
-			device_index = i;
-		}
 	}
 
+	// Ranked order: DISCRETE > INTEGRATED > VIRTUAL > OTHER > CPU (FND-121).
+	// Avoids falling onto llvmpipe when an iGPU is present without a dGPU.
+	vk_order_physical_devices(device_types, device_count, r_device->integer, device_order);
 
 	vk.physical_device = VK_NULL_HANDLE;
-	for (i = 0; i < device_count; i++, device_index++) {
-		if (device_index >= device_count || device_index < 0) {
-			device_index = 0;
-		}
+	for (i = 0; i < device_count; i++) {
+		device_index = (int)device_order[i];
 		if (vk_create_device(physical_devices[device_index], device_index)) {
 			vk.physical_device = physical_devices[device_index];
 			break;
 		}
 	}
 
+	free(device_order);
+	free(device_types);
 	free(physical_devices);
 
 	if (vk.physical_device == VK_NULL_HANDLE) {

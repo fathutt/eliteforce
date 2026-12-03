@@ -1988,7 +1988,7 @@ byte *vk_resample_image_data( const int target_format, byte *data, const int dat
 {
 	byte		*buffer;
 	uint16_t	*p;
-	int			i, n;
+	int			i;
 
 	switch ( target_format ) {
 	case VK_FORMAT_B4G4R4A4_UNORM_PACK16:
@@ -2021,28 +2021,6 @@ byte *vk_resample_image_data( const int target_format, byte *data, const int dat
 		}
 		*bytes_per_pixel = 2;
 		return buffer; // must be freed after upload!
-
-	case VK_FORMAT_B8G8R8A8_UNORM:
-		buffer = R_ImageScratchAlloc(&s_imageScratch.convert, data_size / 2);
-		for ( i = 0; i < data_size; i += 4 ) {
-			buffer[i + 0] = data[i + 2];
-			buffer[i + 1] = data[i + 1];
-			buffer[i + 2] = data[i + 0];
-			buffer[i + 3] = data[i + 3];
-		}
-		*bytes_per_pixel = 4;
-		return buffer;
-
-	case VK_FORMAT_R8G8B8_UNORM: {
-		buffer = R_ImageScratchAlloc(&s_imageScratch.convert, data_size / 2);
-		for ( i = 0, n = 0; i < data_size; i += 4, n += 3 ) {
-			buffer[n + 0] = data[i + 0];
-			buffer[n + 1] = data[i + 1];
-			buffer[n + 2] = data[i + 2];
-		}
-		*bytes_per_pixel = 3;
-		return buffer;
-	}
 
 	case VK_FORMAT_R16G16B16A16_SFLOAT:
 		*bytes_per_pixel = 8;
@@ -2149,9 +2127,11 @@ void vk_upload_image_data( image_t *image, int x, int y, int width,
 			// wait for vkQueueSubmit() completion before new upload
 		}
 
-		if ( compressed ) {
-			vk.staging_buffer.offset = PAD(vk.staging_buffer.offset, 16);
-		}
+		// Align staging offset to 16 bytes for every image upload so
+		// VkBufferImageCopy::bufferOffset satisfies texel-block alignment
+		// for 8-byte FP16 (VUID-vkCmdCopyBufferToImage-dstImage-07975) and
+		// 16-byte block-compressed formats alike.
+		vk.staging_buffer.offset = PAD( vk.staging_buffer.offset, 16 );
 
 		if ( vk.staging_buffer.size - vk.staging_buffer.offset < buffer_size ) {
 			// try to flush staging buffer and reset offset

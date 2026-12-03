@@ -118,7 +118,15 @@ bool Executor::recordDependency(const Graph& graph, const std::vector<Barrier>& 
 {
     // BUFFERS BECOME ONE GLOBAL BARRIER: nothing binds a VkBuffer here yet, and
     // a global memory dependency is exactly as strong as the union of the
-    // per-buffer ones it replaces.
+    // per-buffer ones it replaces. Aliased image handoffs (RG-04) also fold
+    // into it: an image barrier on image B alone does not guarantee cache
+    // availability for writes performed through a different aliased image A on
+    // the same VkDeviceMemory.
+    constexpr VkAccessFlags2 kWriteAccess = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT
+                                            | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT
+                                            | VK_ACCESS_2_SHADER_WRITE_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT
+                                            | VK_ACCESS_2_TRANSFER_WRITE_BIT | VK_ACCESS_2_HOST_WRITE_BIT
+                                            | VK_ACCESS_2_MEMORY_WRITE_BIT;
     VkMemoryBarrier2 global{};
     global.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2;
     bool haveGlobal = false;
@@ -149,6 +157,14 @@ bool Executor::recordDependency(const Graph& graph, const std::vector<Barrier>& 
             m_error = (passName ? "pass '" + *passName + "'" : std::string("the exports")) + " needs a barrier on '"
                       + res.name + "', which has no image bound";
             return false;
+        }
+
+        if (b.oldLayout == VK_IMAGE_LAYOUT_UNDEFINED && (b.srcAccess & kWriteAccess) != 0) {
+            global.srcStageMask |= b.srcStage;
+            global.srcAccessMask |= b.srcAccess;
+            global.dstStageMask |= b.dstStage;
+            global.dstAccessMask |= b.dstAccess;
+            haveGlobal = true;
         }
 
         VkImageMemoryBarrier2 ib{};

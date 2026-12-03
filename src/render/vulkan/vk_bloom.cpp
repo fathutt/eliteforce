@@ -23,6 +23,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "tr_local.h"
 #include "vk_blur_graph.h"
+#include "vk_device_pick.h"
 #include "vk_screen_graph.h"
 
 /*
@@ -91,36 +92,6 @@ qboolean vk_bloom( void )
 }
 
 
-// Half a float, as a float.
-//
-// The colour buffer is RGBA16F, so the one pixel that comes back is four half
-// floats. Sixteen bits: a sign, five of exponent, ten of mantissa, and the two
-// special exponents at each end mean what they always mean.
-static float vk_half_to_float( uint16_t h )
-{
-	const uint32_t	sign = (uint32_t)( h & 0x8000 ) << 16;
-	const uint32_t	exp = ( h >> 10 ) & 0x1f;
-	const uint32_t	mant = h & 0x3ff;
-	union { uint32_t u; float f; } out;
-
-	if ( exp == 0 ) {
-		// Zero, or a subnormal. Subnormals here are smaller than anything
-		// exposure cares about, so they are read as the zero they nearly are.
-		out.u = sign;
-	}
-	else if ( exp == 31 ) {
-		// Infinity or not-a-number. Either would poison the average, and a
-		// frame that produced one has a bigger problem than its exposure.
-		out.u = sign | 0x7f800000;
-	}
-	else {
-		out.u = sign | ( ( exp + 112 ) << 23 ) | ( mant << 13 );
-	}
-
-	return out.f;
-}
-
-
 /*
 =================
 vk_tonemap_exposure
@@ -157,15 +128,8 @@ void vk_tonemap_exposure( void )
 
 	slot = vk.tonemap.readback_ptr + (size_t)vk.cmd_index * TONEMAP_READBACK_SLOT;
 
-	{
-		uint16_t h[3];
-
-		Com_Memcpy( h, slot, sizeof( h ) );
-
-		// Rec. 709 luminance, the same weights gamma.frag uses for greyscale.
-		lum = 0.2126f * vk_half_to_float( h[0] )
-			+ 0.7152f * vk_half_to_float( h[1] )
-			+ 0.0722f * vk_half_to_float( h[2] );
+	if ( !vk_decode_luminance_pixel( vk.color_format, slot, &lum ) ) {
+		lum = 0.0f;
 	}
 
 	if ( !( lum > 0.0f ) ) {
@@ -179,17 +143,21 @@ void vk_tonemap_exposure( void )
 
 	if ( !vk.tonemap.exposure_known ) {
 		vk.tonemap.exposure = target;
+		vk.tonemap.exposure_msec = Sys_Milliseconds2();
 		vk.tonemap.exposure_known = qtrue;
 		return;
 	}
 
 	// In milliseconds of real time, so the speed is a property of the eye and
 	// not of the frame rate.
-	msec = Sys_Milliseconds2() - vk.tonemap.exposure_msec;
-	if ( msec < 0 || msec > 1000 ) {
-		msec = 1000;
+	{
+		const int now = Sys_Milliseconds2();
+		msec = now - vk.tonemap.exposure_msec;
+		if ( msec < 0 || msec > 1000 ) {
+			msec = 1000;
+		}
+		vk.tonemap.exposure_msec = now;
 	}
-	vk.tonemap.exposure_msec += msec;
 
 	rate = 1.0f - expf( -(float)msec * 0.001f * r_autoExposureSpeed->value );
 	vk.tonemap.exposure += ( target - vk.tonemap.exposure ) * rate;
@@ -786,7 +754,8 @@ qboolean vk_tonemap( void )
 		// it shares memory with the other islands (vk_attachments.cpp, RG-04).
 		vkScreenImage_t curve = vk_screen_target( "tone map", vk.tonemap.image, vk.tonemap.image_view, vk.color_format, glConfig.vidWidth, glConfig.vidHeight );
 		curve.layout = VK_IMAGE_LAYOUT_UNDEFINED;
-		curve.lastAccess = VK_ACCESS_2_NONE;
+		curve.lastStage = VK_ISLAND_SRC_STAGES;
+		curve.lastAccess = VK_ISLAND_SRC_ACCESS;
 
 		const vkScreenImage_t images[] = {
 			vk_screen_written( "scene colour", vk.color_image, vk.color_format, glConfig.vidWidth, glConfig.vidHeight ),

@@ -356,6 +356,8 @@ typedef struct {
     const char  *depthName;
     VkImage      depth;
     VkImageView  depthView;
+
+    qboolean     aliased;       // RG-04 island memory shared with other islands
 } vkSceneImages_t;
 
 // The clear colour, by the pass being begun - the table the render passes'
@@ -402,8 +404,8 @@ static void vk_begin_open_scene( vkOpenPass &pass, const vkScenePass_t &ops, con
     scene.baseLayer = img.layered ? img.colorLayer : 0;
     scene.layerCount = img.layered ? 1 : 0;
     scene.layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-    scene.lastStage = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
-    scene.lastAccess = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT;
+    scene.lastStage = img.aliased ? VK_ISLAND_SRC_STAGES : VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
+    scene.lastAccess = img.aliased ? VK_ISLAND_SRC_ACCESS : VK_ACCESS_2_SHADER_SAMPLED_READ_BIT;
     scene.loadOp = ops.colorLoad;
     scene.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
     scene.clear = colorClear;
@@ -421,10 +423,11 @@ static void vk_begin_open_scene( vkOpenPass &pass, const vkScenePass_t &ops, con
         msaa.format = vk.color_format;
         msaa.aspect = VK_IMAGE_ASPECT_COLOR_BIT;
         msaa.layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-        // And the fragment stage: the glow's shares memory with the other
-        // islands (vk_attachments.cpp, RG-04), whose last touch was sampling.
-        msaa.lastStage = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
-        msaa.lastAccess = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT;
+        // And the fragment/transfer stages when the glow's attachment shares
+        // memory with the other RG-04 islands (vk_attachments.cpp).
+        msaa.lastStage = img.aliased ? VK_ISLAND_SRC_STAGES
+            : ( VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT );
+        msaa.lastAccess = img.aliased ? VK_ISLAND_SRC_ACCESS : VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT;
         msaa.loadOp = ops.msaaLoad;
         msaa.storeOp = ops.msaaStore;
         msaa.clear = colorClear;
@@ -487,6 +490,7 @@ static void vk_begin_scene_pass( vkScenePassId_t id, qboolean clearValues, uint3
     img.depthName = "depth";
     img.depth = vk.depth_image;
     img.depthView = vk.depth_image_view;
+    img.aliased = glow;
 
     vk_begin_open_scene( s_scenePass[id], ops, img, clearValues, width, height );
 }
@@ -814,13 +818,6 @@ void vk_create_brfdlut( void )
 }
 #endif
 
-// What the first use of an island image waits for (RG-04): the memory it
-// shares was last read by a fragment shader, written as a colour attachment
-// or blitted, and whichever it was has to be finished. Its contents are not
-// wanted - the barrier comes from UNDEFINED.
-static const uint32_t VK_ISLAND_SRC_STAGES = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT
-	| VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT;
-
 // THE EXTRACT, on the render graph (RG-10): one transfer step - the copy or
 // blit of the scene into level 0 and the mip chain after it. The barriers in
 // and out are the graph's; the ones between the levels stay the step's own.
@@ -926,8 +923,8 @@ void vk_refraction_extract( void )
 	vkScreenImage_t extract = vk_screen_written( "refraction extract", vk.refraction_extract_image, vk.capture_format,
 		gls.captureWidth / REFRACTION_EXTRACT_SCALE, gls.captureHeight / REFRACTION_EXTRACT_SCALE );
 	extract.layout = VK_IMAGE_LAYOUT_UNDEFINED;
-	extract.lastStage = (VkPipelineStageFlags2)VK_ISLAND_SRC_STAGES;
-	extract.lastAccess = VK_ACCESS_2_NONE;
+	extract.lastStage = VK_ISLAND_SRC_STAGES;
+	extract.lastAccess = VK_ISLAND_SRC_ACCESS;
 
 	const vkScreenImage_t images[] = {
 		vk_screen_source( "scene colour", vk.color_image, vk.color_format, glConfig.vidWidth, glConfig.vidHeight ),
@@ -1024,8 +1021,8 @@ void vk_depth_resolve( void )
 		vkScreenImage_t copy = vk_screen_written( "scene colour copy", vk.scene_color_image, vk.color_format,
 			glConfig.vidWidth, glConfig.vidHeight );
 		copy.layout = VK_IMAGE_LAYOUT_UNDEFINED;
-		copy.lastStage = (VkPipelineStageFlags2)VK_ISLAND_SRC_STAGES;
-		copy.lastAccess = VK_ACCESS_2_NONE;
+		copy.lastStage = VK_ISLAND_SRC_STAGES;
+		copy.lastAccess = VK_ISLAND_SRC_ACCESS;
 
 		const vkScreenImage_t images[] = {
 			vk_screen_source( "scene colour", vk.color_image, vk.color_format, glConfig.vidWidth, glConfig.vidHeight ),

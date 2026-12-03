@@ -250,6 +250,19 @@ typedef unsigned int uvec4_t[4];
 
 #define MAX_VK_SAMPLERS					32
 
+// Memory-aliasing handoff for RG-04 islands (bloom, dglow, tonemap, scene
+// copy, refraction): the shared VkDeviceMemory was last touched by another
+// island's fragment reads, colour-attachment writes, or transfer writes.
+// Availability of those writes (plus execution ordering after reads) must
+// happen before a new island acquires the memory from UNDEFINED.
+constexpr VkPipelineStageFlags2 VK_ISLAND_SRC_STAGES =
+	VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT
+	| VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT
+	| VK_PIPELINE_STAGE_2_TRANSFER_BIT;
+constexpr VkAccessFlags2 VK_ISLAND_SRC_ACCESS =
+	VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT
+	| VK_ACCESS_2_TRANSFER_WRITE_BIT;
+
 // How many replaced images one command buffer can be holding on to. See the
 // retired_image note in vk_tess_s.
 //

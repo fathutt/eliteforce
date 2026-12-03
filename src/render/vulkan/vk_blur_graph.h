@@ -64,6 +64,7 @@ public:
 	bool run( const vkBlurChain_t &chain, VkCommandBuffer cmd );
 
 private:
+	bool stale( const vkBlurChain_t &chain ) const;
 	bool build( const vkBlurChain_t &chain );
 
 	struct PassContext
@@ -83,7 +84,14 @@ private:
 	rg::Executor		m_exec;
 	vkBlurChain_t		m_chain {};
 	PassContext			m_contexts[kMaxImages] {};
-	VkImage				m_builtFor = VK_NULL_HANDLE;
+	VkImage				m_builtImages[kMaxImages] {};
+	VkImageView			m_builtViews[kMaxImages] {};
+	uint32_t			m_builtCount = 0;
+	uint32_t			m_builtWidth = 0;
+	uint32_t			m_builtHeight = 0;
+	VkFormat			m_builtFormat = VK_FORMAT_UNDEFINED;
+	bool				m_builtExtract = false;
+	bool				m_built = false;
 	VkImage				m_sourceFor = VK_NULL_HANDLE;
 	bool				m_ok = false;
 	bool				m_saidRun = false;

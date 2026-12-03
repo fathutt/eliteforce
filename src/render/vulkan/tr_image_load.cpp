@@ -24,6 +24,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "../../server/exe_headers.h"
 
+#include <atomic>
+
 #include "tr_common.h"
 #include "../common/image_header.h"
 
@@ -242,9 +244,9 @@ into a slower version of the old path with no sign that it had.
 // there are no workers to hand a read to.
 int	tr_imageDeferReads;
 
-int64_t	tr_imageFetchNs;		// summed across workers, so larger than wall clock
-int		tr_imageFetchFiles;
-int		tr_imageFetchBytes;
+std::atomic<int64_t>	tr_imageFetchNs{ 0 };	// summed across workers, so larger than wall clock
+std::atomic<int>		tr_imageFetchFiles{ 0 };
+std::atomic<int>		tr_imageFetchBytes{ 0 };
 int		tr_imagePrefixTried;
 int		tr_imagePrefixShort;	// the header would not come out of the prefix
 
@@ -278,9 +280,9 @@ qboolean R_ImageFetchDeferred( df3ImageFile_t *f )
 	f->file = buf;
 	f->ownMalloc = qtrue;
 
-	tr_imageFetchNs += Sys_Nanoseconds() - started;
-	tr_imageFetchFiles++;
-	tr_imageFetchBytes += (int)f->len;
+	tr_imageFetchNs.fetch_add( Sys_Nanoseconds() - started, std::memory_order_relaxed );
+	tr_imageFetchFiles.fetch_add( 1, std::memory_order_relaxed );
+	tr_imageFetchBytes.fetch_add( (int)f->len, std::memory_order_relaxed );
 
 	return qtrue;
 }
@@ -592,11 +594,16 @@ void R_ImageLoadReport( void )
 	// that will not come out of the first few kilobytes sends the whole file
 	// back to the main thread. A large number here means the prefix is the
 	// wrong size, not that the idea is wrong.
-	CL_RefPrintf( PRINT_ALL, "  %-5s %5i ms over %i file(s), %i.%01i MB on the workers; "
-		"%i located, %i prefix too short\n",
-		"fetch", (int)( tr_imageFetchNs / 1000000 ), tr_imageFetchFiles,
-		tr_imageFetchBytes / 1048576, ( ( tr_imageFetchBytes % 1048576 ) * 10 ) / 1048576,
-		tr_imagePrefixTried, tr_imagePrefixShort );
+	{
+		const int64_t fetchNs = tr_imageFetchNs.load( std::memory_order_relaxed );
+		const int fetchFiles = tr_imageFetchFiles.load( std::memory_order_relaxed );
+		const int fetchBytes = tr_imageFetchBytes.load( std::memory_order_relaxed );
+		CL_RefPrintf( PRINT_ALL, "  %-5s %5i ms over %i file(s), %i.%01i MB on the workers; "
+			"%i located, %i prefix too short\n",
+			"fetch", (int)( fetchNs / 1000000 ), fetchFiles,
+			fetchBytes / 1048576, ( ( fetchBytes % 1048576 ) * 10 ) / 1048576,
+			tr_imagePrefixTried, tr_imagePrefixShort );
+	}
 
 	// And how many searches never happened because the answer was already
 	// known - LOAD-06. A small number here means the missing names are all
@@ -619,9 +626,9 @@ void R_ImageLoadReport( void )
 	Com_Memset( tr_imageFormatCount, 0, sizeof( tr_imageFormatCount ) );
 	tr_imageReadNs = 0;
 	tr_imageReadFiles = 0;
-	tr_imageFetchNs = 0;
-	tr_imageFetchFiles = 0;
-	tr_imageFetchBytes = 0;
+	tr_imageFetchNs.store( 0, std::memory_order_relaxed );
+	tr_imageFetchFiles.store( 0, std::memory_order_relaxed );
+	tr_imageFetchBytes.store( 0, std::memory_order_relaxed );
 	tr_imagePrefixTried = 0;
 	tr_imagePrefixShort = 0;
 	tr_imageReadBytes = 0;

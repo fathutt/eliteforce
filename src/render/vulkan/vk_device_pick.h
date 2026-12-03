@@ -1,0 +1,200 @@
+/*
+===========================================================================
+Copyright (C) 2026 DF3 contributors
+
+This file is part of DF3.
+
+DF3 is free software; you can redistribute it and/or modify it under the terms
+of the GNU General Public License version 2 as published by the Free Software
+Foundation.
+===========================================================================
+*/
+
+// Pure helpers for Vulkan physical device ranking, blur-chain mip dimensions,
+// and tone-map readback pixel luminance decoding (FND-121). Kept free of
+// renderer globals so unit tests can exercise them without a GPU.
+
+#ifndef VK_DEVICE_PICK_H
+#define VK_DEVICE_PICK_H
+
+#include "volk.h"
+
+#include <cmath>
+#include <cstdint>
+#include <cstring>
+
+static inline int vk_physical_device_rank( VkPhysicalDeviceType type, int prefer_mode )
+{
+	if ( prefer_mode == -2 ) {
+		switch ( type ) {
+			case VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU: return 4;
+			case VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU:   return 3;
+			case VK_PHYSICAL_DEVICE_TYPE_VIRTUAL_GPU:    return 2;
+			case VK_PHYSICAL_DEVICE_TYPE_OTHER:          return 1;
+			case VK_PHYSICAL_DEVICE_TYPE_CPU:            return 0;
+			default:                                     return 0;
+		}
+	}
+
+	switch ( type ) {
+		case VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU:   return 4;
+		case VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU: return 3;
+		case VK_PHYSICAL_DEVICE_TYPE_VIRTUAL_GPU:    return 2;
+		case VK_PHYSICAL_DEVICE_TYPE_OTHER:          return 1;
+		case VK_PHYSICAL_DEVICE_TYPE_CPU:            return 0;
+		default:                                     return 0;
+	}
+}
+
+// Writes indices 0..count-1 into out_order in the order vk_create_device
+// should try them:
+// - requested_index >= 0 (in range): try requested_index first, then fall back
+//   to the remaining devices in DISCRETE > INTEGRATED > VIRTUAL > OTHER > CPU order.
+// - requested_index == -2: prefer INTEGRATED > DISCRETE > VIRTUAL > OTHER > CPU.
+// - otherwise (-1 / out of range): DISCRETE > INTEGRATED > VIRTUAL > OTHER > CPU.
+// Ties preserve enumeration order.
+static inline void vk_order_physical_devices( const VkPhysicalDeviceType *types, uint32_t count,
+	int requested_index, uint32_t *out_order )
+{
+	uint32_t i, j;
+	const bool has_explicit = ( requested_index >= 0 && (uint32_t)requested_index < count );
+	const int prefer_mode = ( requested_index == -2 ) ? -2 : -1;
+
+	for ( i = 0; i < count; i++ ) {
+		out_order[i] = i;
+	}
+
+	// Insertion sort keeps enumeration order on equal ranks and needs no heap.
+	for ( i = 1; i < count; i++ ) {
+		const uint32_t idx = out_order[i];
+		const int rank = vk_physical_device_rank( types[idx], prefer_mode );
+		j = i;
+		while ( j > 0 && vk_physical_device_rank( types[out_order[j - 1]], prefer_mode ) < rank ) {
+			out_order[j] = out_order[j - 1];
+			j--;
+		}
+		out_order[j] = idx;
+	}
+
+	if ( has_explicit ) {
+		const uint32_t wanted = (uint32_t)requested_index;
+		for ( i = 0; i < count; i++ ) {
+			if ( out_order[i] == wanted ) {
+				for ( j = i; j > 0; j-- ) {
+					out_order[j] = out_order[j - 1];
+				}
+				out_order[0] = wanted;
+				break;
+			}
+		}
+	}
+}
+
+// Extent for image `image_index` of a blur chain whose image 0 has size `base`
+// and where each horizontal/vertical pair halves the extent, clamped to >= 1.
+static inline uint32_t vk_blur_mip_extent( uint32_t base, uint32_t image_index )
+{
+	uint32_t extent = ( base > 1u ) ? base : 1u;
+	if ( image_index > 0u ) {
+		const uint32_t shift = ( ( image_index - 1u ) / 2u ) + 1u;
+		extent = ( shift >= 32u ) ? 1u : ( extent >> shift );
+		if ( extent < 1u ) {
+			extent = 1u;
+		}
+	}
+	return extent;
+}
+
+// IEEE-754 binary16 (half float) to binary32 (float).
+static inline float vk_half_to_float( uint16_t h )
+{
+	const uint32_t sign = (uint32_t)( h & 0x8000u ) << 16;
+	const uint32_t exp = ( h >> 10 ) & 0x1fu;
+	const uint32_t mant = h & 0x3ffu;
+	uint32_t bits;
+	float out;
+
+	if ( exp == 0 ) {
+		bits = sign;
+	} else if ( exp == 31 ) {
+		bits = sign | 0x7f800000u;
+	} else {
+		bits = sign | ( ( exp + 112u ) << 23 ) | ( mant << 13 );
+	}
+
+	std::memcpy( &out, &bits, sizeof( out ) );
+	return out;
+}
+
+// Decodes one colour-buffer readback pixel into Rec. 709 linear luminance.
+// Returns false for formats whose byte layout is not handled.
+static inline bool vk_decode_luminance_pixel( VkFormat format, const uint8_t *slot, float *out_lum )
+{
+	float r = 0.0f, g = 0.0f, b = 0.0f;
+
+	if ( !slot || !out_lum ) {
+		return false;
+	}
+
+	switch ( format ) {
+		case VK_FORMAT_R16G16B16A16_SFLOAT: {
+			uint16_t h[3];
+			std::memcpy( h, slot, sizeof( h ) );
+			r = vk_half_to_float( h[0] );
+			g = vk_half_to_float( h[1] );
+			b = vk_half_to_float( h[2] );
+			break;
+		}
+		case VK_FORMAT_R16G16B16A16_UNORM: {
+			uint16_t u[3];
+			std::memcpy( u, slot, sizeof( u ) );
+			r = (float)u[0] / 65535.0f;
+			g = (float)u[1] / 65535.0f;
+			b = (float)u[2] / 65535.0f;
+			break;
+		}
+		case VK_FORMAT_R8G8B8A8_UNORM:
+		case VK_FORMAT_R8G8B8A8_SRGB:
+			r = (float)slot[0] / 255.0f;
+			g = (float)slot[1] / 255.0f;
+			b = (float)slot[2] / 255.0f;
+			break;
+		case VK_FORMAT_B8G8R8A8_UNORM:
+		case VK_FORMAT_B8G8R8A8_SRGB:
+			b = (float)slot[0] / 255.0f;
+			g = (float)slot[1] / 255.0f;
+			r = (float)slot[2] / 255.0f;
+			break;
+		case VK_FORMAT_A2B10G10R10_UNORM_PACK32: {
+			uint32_t p;
+			std::memcpy( &p, slot, sizeof( p ) );
+			r = (float)( p & 0x3ffu ) / 1023.0f;
+			g = (float)( ( p >> 10 ) & 0x3ffu ) / 1023.0f;
+			b = (float)( ( p >> 20 ) & 0x3ffu ) / 1023.0f;
+			break;
+		}
+		case VK_FORMAT_A2R10G10B10_UNORM_PACK32: {
+			uint32_t p;
+			std::memcpy( &p, slot, sizeof( p ) );
+			b = (float)( p & 0x3ffu ) / 1023.0f;
+			g = (float)( ( p >> 10 ) & 0x3ffu ) / 1023.0f;
+			r = (float)( ( p >> 20 ) & 0x3ffu ) / 1023.0f;
+			break;
+		}
+		case VK_FORMAT_B4G4R4A4_UNORM_PACK16: {
+			uint16_t p;
+			std::memcpy( &p, slot, sizeof( p ) );
+			r = (float)( ( p >> 4 ) & 0xfu ) / 15.0f;
+			g = (float)( ( p >> 8 ) & 0xfu ) / 15.0f;
+			b = (float)( ( p >> 12 ) & 0xfu ) / 15.0f;
+			break;
+		}
+		default:
+			return false;
+	}
+
+	*out_lum = 0.2126f * r + 0.7152f * g + 0.0722f * b;
+	return true;
+}
+
+#endif // VK_DEVICE_PICK_H

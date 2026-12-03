@@ -2908,15 +2908,15 @@ static void vk_create_bloom_pipelines( void )
     if ( !vk.bloomActive )
         return;
 
-    uint32_t width = gls.captureWidth;
-    uint32_t height = gls.captureHeight;
+    uint32_t width = MAX( 1u, (uint32_t)gls.captureWidth );
+    uint32_t height = MAX( 1u, (uint32_t)gls.captureHeight );
     uint32_t i;
 
     vk_create_post_process_pipeline( 1, width, height ); // bloom extraction
 
     for ( i = 0; i < ARRAY_LEN( vk.bloom_blur_pipeline ); i += 2 ) {
-        width /= 2;
-        height /= 2;
+        width = MAX( 1u, width / 2 );
+        height = MAX( 1u, height / 2 );
         vk_create_blur_pipeline( "bloom", 1, i + 0, width, height, qtrue); // horizontal
         vk_create_blur_pipeline( "bloom", 1, i + 1, width, height, qfalse); // vertical
     } 
@@ -2929,13 +2929,13 @@ static void vk_create_dglow_pipelines( void )
     if ( !vk.dglowActive )
         return;
 
-    uint32_t width = gls.captureWidth;
-    uint32_t height = gls.captureHeight;
+    uint32_t width = MAX( 1u, (uint32_t)gls.captureWidth );
+    uint32_t height = MAX( 1u, (uint32_t)gls.captureHeight );
     uint32_t i;
 
     for ( i = 0; i < ARRAY_LEN( vk.dglow_blur_pipeline ); i += 2 ) {
-        width /= 2;
-        height /= 2;
+        width = MAX( 1u, width / 2 );
+        height = MAX( 1u, height / 2 );
         vk_create_blur_pipeline( "dglow", 2, i + 0, width, height, qtrue); // horizontal
         vk_create_blur_pipeline( "dglow", 2, i + 1, width, height, qfalse); // vertical
     }

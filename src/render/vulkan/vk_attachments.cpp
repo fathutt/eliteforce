@@ -477,8 +477,8 @@ void vk_create_attachments( void )
     VkImageUsageFlags usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
 
     if ( vk.bloomActive ) {
-        uint32_t width = gls.captureWidth;
-        uint32_t height = gls.captureHeight;
+        uint32_t width = MAX( 1u, (uint32_t)gls.captureWidth );
+        uint32_t height = MAX( 1u, (uint32_t)gls.captureHeight );
 
         s_island = VK_ISLAND_BLOOM;
 
@@ -486,8 +486,8 @@ void vk_create_attachments( void )
             usage, &vk.bloom_image[0], &vk.bloom_image_view[0], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, qfalse, 0 );
 
         for ( i = 1; i < ARRAY_LEN(vk.bloom_image); i += 2 ) {
-            width /= 2;
-            height /= 2;
+            width = MAX( 1u, width / 2 );
+            height = MAX( 1u, height / 2 );
             create_color_attachment( width, height, VK_SAMPLE_COUNT_1_BIT, vk.bloom_format,
                 usage, &vk.bloom_image[i + 0], &vk.bloom_image_view[i + 0], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, qfalse, 0 );
 
@@ -512,8 +512,8 @@ void vk_create_attachments( void )
     }
 
     if( vk.dglowActive ){
-        uint32_t width = gls.captureWidth;
-        uint32_t height = gls.captureHeight;
+        uint32_t width = MAX( 1u, (uint32_t)gls.captureWidth );
+        uint32_t height = MAX( 1u, (uint32_t)gls.captureHeight );
 
         s_island = VK_ISLAND_GLOW;
 
@@ -526,8 +526,8 @@ void vk_create_attachments( void )
         }
 
         for ( i = 1; i < ARRAY_LEN(vk.dglow_image); i += 2 ) {
-            width /= 2;
-            height /= 2;
+            width = MAX( 1u, width / 2 );
+            height = MAX( 1u, height / 2 );
             create_color_attachment( width, height, VK_SAMPLE_COUNT_1_BIT, vk.color_format,
                 usage, &vk.dglow_image[i + 0], &vk.dglow_image_view[i + 0], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, qfalse, 0 );
 

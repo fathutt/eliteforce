@@ -175,6 +175,13 @@ if(TARGET Vulkan::Headers)
 			"${CMAKE_SOURCE_DIR}/third_party/volk"
 		LIBS Vulkan::Headers
 	)
+	df3_add_cxx_test(vk_device_pick_test ASAN_NOWERROR CXX_STD 20
+		SOURCES
+			vk_device_pick_test.cpp
+		INCLUDES
+			"${CMAKE_SOURCE_DIR}/third_party/volk"
+		LIBS Vulkan::Headers
+	)
 endif()
 
 df3_add_cxx_test(shader_pak_test ASAN_NOWERROR CXX_STD 20

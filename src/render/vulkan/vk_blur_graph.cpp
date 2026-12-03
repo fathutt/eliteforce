@@ -12,6 +12,7 @@ Foundation.
 
 #include "tr_local.h"
 #include "vk_blur_graph.h"
+#include "vk_device_pick.h"
 
 static void vk_blur_graph_barrier( VkCommandBuffer cmd, const VkDependencyInfo *dependency, void * )
 {
@@ -20,15 +21,10 @@ static void vk_blur_graph_barrier( VkCommandBuffer cmd, const VkDependencyInfo *
 
 void vkBlurGraph::imageSize( uint32_t image, uint32_t *width, uint32_t *height ) const
 {
-	// Image 0 at the chain's size; each blur pair after it halves - the sizes
-	// vk_create_attachments made them and the blur pipelines were built for.
-	*width = m_chain.width;
-	*height = m_chain.height;
-	if ( image > 0 ) {
-		const uint32_t level = ( image - 1 ) / 2;
-		*width = m_chain.width / ( 2u << level );
-		*height = m_chain.height / ( 2u << level );
-	}
+	// Image 0 at the chain's size; each blur pair after it halves, clamped to
+	// at least 1x1 so tiny windows never create zero-sized render areas.
+	*width = vk_blur_mip_extent( m_chain.width, image );
+	*height = vk_blur_mip_extent( m_chain.height, image );
 }
 
 // One colour attachment, the whole image, nothing loaded: every pixel is
@@ -137,11 +133,10 @@ bool vkBlurGraph::build( const vkBlurChain_t &chain )
 			images[k] = g.importTexture( va( "%s %u", chain.name, k ), desc, read, colorOut, colorWrite );
 		} else {
 			// Written whole before anything reads it, so nothing in it is
-			// wanted: in from UNDEFINED, after whatever sampled this memory
-			// last - which, with the images sharing memory with other islands
-			// (vk_attachments.cpp, RG-04), need not have been this image.
+			// wanted: in from UNDEFINED, after whatever read or wrote this
+			// aliased memory last (vk_attachments.cpp, RG-04).
 			images[k] = g.importTexture( va( "%s %u", chain.name, k ), desc, VK_IMAGE_LAYOUT_UNDEFINED,
-				fragment, VK_ACCESS_2_NONE );
+				VK_ISLAND_SRC_STAGES, VK_ISLAND_SRC_ACCESS );
 		}
 	}
 
@@ -184,15 +179,44 @@ bool vkBlurGraph::build( const vkBlurChain_t &chain )
 	return true;
 }
 
+bool vkBlurGraph::stale( const vkBlurChain_t &chain ) const
+{
+	const bool extracts = chain.extract != NULL;
+	const VkImage source = extracts ? chain.source : VK_NULL_HANDLE;
+
+	if ( !m_built || m_builtCount != chain.images || m_builtWidth != chain.width
+		|| m_builtHeight != chain.height || m_builtFormat != chain.format
+		|| m_builtExtract != extracts || m_sourceFor != source ) {
+		return true;
+	}
+
+	for ( uint32_t k = 0; k < chain.images && k < kMaxImages; k++ ) {
+		if ( m_builtImages[k] != chain.image[k] || m_builtViews[k] != chain.view[k] ) {
+			return true;
+		}
+	}
+
+	return false;
+}
+
 bool vkBlurGraph::run( const vkBlurChain_t &chain, VkCommandBuffer cmd )
 {
-	// Compiled when the images it names are new - the first frame, and after
-	// every vid_restart or resize that recreated the attachments.
-	const VkImage source = chain.extract ? chain.source : VK_NULL_HANDLE;
-	if ( m_builtFor != chain.image[0] || m_sourceFor != source ) {
+	// Compiled when any image, view, format, or size changes - handles driver
+	// handle reuse across resize / vid_restart (FND-121).
+	if ( stale( chain ) ) {
+		const bool extracts = chain.extract != NULL;
 		m_ok = build( chain );
-		m_builtFor = chain.image[0];
-		m_sourceFor = source;
+		m_built = true;
+		m_builtCount = chain.images;
+		m_builtWidth = chain.width;
+		m_builtHeight = chain.height;
+		m_builtFormat = chain.format;
+		m_builtExtract = extracts;
+		m_sourceFor = extracts ? chain.source : VK_NULL_HANDLE;
+		for ( uint32_t k = 0; k < chain.images && k < kMaxImages; k++ ) {
+			m_builtImages[k] = chain.image[k];
+			m_builtViews[k] = chain.view[k];
+		}
 		m_saidRun = false;
 	}
 	if ( !m_ok )
