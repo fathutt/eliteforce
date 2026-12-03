@@ -342,6 +342,38 @@ void R_ImagePipeDrain( void )
 
 /*
 =================
+R_ImagePipeCancel
+
+Waits for every queued decode job and discards its result without touching
+p->image or Vulkan. Called from RE_Shutdown before vk_delete_textures() frees
+image_t entries so a late drain cannot write into freed memory (FND-75).
+=================
+*/
+void R_ImagePipeCancel( void )
+{
+	while ( tr_pipeHead != NULL ) {
+		imagePending_t *p = tr_pipeHead;
+
+		tr_pipeHead = p->next;
+		if ( tr_pipeHead == NULL ) {
+			tr_pipeTail = NULL;
+		}
+		tr_pipeCount--;
+
+		df3Jobs::Wait( &p->counter );
+
+		if ( p->pic != NULL ) {
+			R_ImageFreePixels( p->pic );
+			p->pic = NULL;
+		}
+
+		R_ImageAbandonLoad( &p->file );
+		R_Free( p );
+	}
+}
+
+/*
+=================
 R_ImagePipeInit
 
 The pool, started where the image system is.
@@ -359,6 +391,7 @@ the single-threaded pipeline, which is the control every number here needs.
 */
 void R_ImagePipeInit( void )
 {
+	R_ImagePipeCancel();
 	df3Jobs::Init( r_imageThreads->integer );
 
 	// LOAD-15: the loader asks this rather than the cvar - see the note beside

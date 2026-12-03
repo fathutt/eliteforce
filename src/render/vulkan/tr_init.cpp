@@ -2436,6 +2436,7 @@ void RE_Shutdown( qboolean destroyWindow, qboolean restarting ) {
 			Cmd_RemoveCommand( commands[i].cmd );
 
 		if ( tr.inited ) {
+			R_ImagePipeCancel();
 			R_ShutdownWorldEffects();
 			R_ShutdownFonts();
 			if ( destroyWindow && restarting ) {
@@ -2462,6 +2463,20 @@ void RE_Shutdown( qboolean destroyWindow, qboolean restarting ) {
 
 	for (size_t i = 0; i < numCommands; i++)
 		Cmd_RemoveCommand(commands[i].cmd);
+
+	// Drain or cancel any deferred image decodes BEFORE waiting idle or
+	// destroying textures / resetting the descriptor pool (FND-75).
+	// When keeping file-backed images across a map change, drain and flush
+	// them so surviving image_t handles have valid pixels and layouts; when
+	// destroying textures, cancel without touching image_t or Vulkan.
+	if ( destroyWindow || !r_keepImages->integer ) {
+		R_ImagePipeCancel();
+	} else {
+		R_ImagePipeDrain();
+		if ( vk.useUploadQueue ) {
+			vk_flush_staging_buffer( qfalse );
+		}
+	}
 
 	R_ShutdownWorldEffects();
 	R_ShutdownFonts();

@@ -3495,6 +3495,7 @@ void		R_ImageFillReport( int *prepared, int *rebuilt );
 // The deferred pixel pipeline - LOAD-01. See tr_image_pipe.cpp.
 image_t		*R_ImagePipeLoad( const char *name, imgFlags_t flags, uint32_t type );
 void		R_ImagePipeDrain( void );
+void		R_ImagePipeCancel( void );
 int			R_ImagePipePending( void );
 void		R_ImagePipeInit( void );
 void		R_ImagePipeReport( void );

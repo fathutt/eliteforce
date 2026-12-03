@@ -2857,6 +2857,9 @@ void R_RestoreKeptImages( void )
 void vk_delete_textures( void ) {
 	int i;
 
+	assert( R_ImagePipePending() == 0 );
+	R_ImagePipeCancel();
+
 	vk_wait_idle();
 	vk_release_retired_images_all();
 
@@ -2958,6 +2961,7 @@ void R_ReloadImages( void )
 	//
 	// followed by a segfault in the driver's worker thread. Flush first, then
 	// wait; after that nothing anywhere refers to any of these images.
+	R_ImagePipeDrain();
 	vk_flush_staging_buffer( qfalse );
 	vk_wait_idle();
 
