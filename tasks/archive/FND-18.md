@@ -1,10 +1,11 @@
 ---
 id: "FND-18"
 title: "G2_LoadGhoul2Model: счётчики из сейва без проверки перед resize"
-status: pending
+status: completed
 effort: s
 tags: ["fnd", "сохранения"]
 phase: "1 Фундамент"
+completed_at: 2026-12-04
 ---
 
 ## Задача
@@ -15,6 +16,7 @@ G2_LoadGhoul2Model: счётчики из сейва без проверки п�
 
 ## Заметки
 - НАЙДЕНО 04.10 (AUD-06, HEAD 193489b1; audD\saves.md S9; рабочий ключ S9). Тяжесть: падение/нехватка памяти. Полный разбор с цитатой кода, путём достижения, правкой и проверкой - temp\df3\c1004\audD\ (или логи A2).
+- 04.12: G2_LoadGhoul2Model проверяет счётчики model/surface/bone/bolt по остатку чанка GHL2 до resize, NUL на mFileName, границы boneNumber/bolt surfaceNumber, ensure_all_data_read() при model_count==0; ISavedGame::get_buffer_offset, g2_save_bounds.h + g2_save_bounds_test; DF3_SAVE_FORMAT_VERSION 27->28; commit 35225d1c
 
 ## Карточка
 
@@ -52,3 +54,4 @@ G2_LoadGhoul2Model: счётчики из сейва без проверки п�
 ## Вопросы
 
 ## Итог
+Закрыто 04.12 (`35225d1c`). В `G2_LoadGhoul2Model` добавлена проверка счётчиков `model_count`/`surface_count`/`bone_count`/`bolt_count` по оставшимся байтам чанка `GHL2` до `resize`, NUL-проверка `mFileName`, проверка границ `boneNumber`/`bolt.surfaceNumber` (подозрение из отчёта S9 закрыто в том же коммите), и `ensure_all_data_read()` при `model_count == 0`. `DF3_SAVE_FORMAT_VERSION` поднята `27 -> 28` (`check_saveformat.py` хэширует `G2_LoadGhoul2Model`). Мутации `model_count=-1` (было `Assertion num>=0`, `rc=2`) и `model_count=0` с хвостом 4 байта (было молча загружено) дают громкий `ERR_DROP` (`rc=0`); честный сейв грузится чисто. Тест `g2_save_bounds_test` + гейт 7/7 зелёный.

@@ -1,10 +1,11 @@
 ---
 id: "FND-19"
 title: "Строки из сейва используются как C-строки без проверки NUL"
-status: pending
+status: completed
 effort: s
 tags: ["fnd", "сохранения"]
 phase: "1 Фундамент"
+completed_at: 2026-12-04
 ---
 
 ## Задача
@@ -15,6 +16,7 @@ phase: "1 Фундамент"
 
 ## Заметки
 - НАЙДЕНО 04.10 (AUD-06, HEAD 193489b1; audD\saves.md S10; рабочий ключ S10). Тяжесть: чтение за границей. Полный разбор с цитатой кода, путём достижения, правкой и проверкой - temp\df3\c1004\audD\ (или логи A2).
+- 04.12: единый валидатор строковых чанков saved_game_cstring.h (DF3_SgValidateCString/CopyCString, sg_checked_cstring/sg_ensure_cstring/sg_try_copy_cstring) применён к CVAR/VALU/CSDA/CVSV/AMMO/IVTY/FPLV/COMM/MPCM/SG_GetSaveGameComment/FXFN/RSTR + отказ CS_SYSTEMINFO и проверка счётчиков; save_cstring_test; commit 7e7e9124
 
 ## Карточка
 
@@ -52,3 +54,4 @@ phase: "1 Фундамент"
 ## Вопросы
 
 ## Итог
+Закрыто 04.12 (`7e7e9124`). Создан единый валидатор `src/core/saved_game_cstring.h` (`DF3_SgValidateCString`, `DF3_SgCopyCString`, `df3::sg_checked_cstring`/`sg_ensure_cstring`/`sg_try_copy_cstring`), переведены все места из S10 (`CVAR`/`VALU`, `CSDA` + отказ `CS_SYSTEMINFO`, `CVSV`/`AMMO`/`IVTY`/`FPLV`, `COMM`/`MPCM` в `SG_ReadSavegame` и `SG_GetSaveGameComment`, `FXFN`, `RSTR` + `len >= 1` и проверка `ROFF`). Формат на диске не менялся (`DF3_SAVE_FORMAT_VERSION` осталась 28). Мутации `CVAR` без NUL, пустой `CVAR` (0 байт) и `COMM` без NUL до правки загружались молча, после — громкий `ERR_DROP` (`rc=0`). Тест `save_cstring_test` + гейт 7/7 зелёный.

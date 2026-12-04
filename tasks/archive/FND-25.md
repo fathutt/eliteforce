@@ -1,10 +1,11 @@
 ---
 id: "FND-25"
 title: "Меню сейвов: base[len-4] пишет за стековый буфер 64 байта при длинном имени"
-status: pending
+status: completed
 effort: m
 tags: ["fnd", "интерфейс"]
 phase: "1 Фундамент"
+completed_at: 2026-12-04
 ---
 
 ## Задача
@@ -16,6 +17,7 @@ phase: "1 Фундамент"
 ## Заметки
 - НАЙДЕНО 04.10 (AUD-06, HEAD 193489b1; audD\saves.md S16; рабочий ключ S16). Тяжесть: порча памяти. Полный разбор с цитатой кода, путём достижения, правкой и проверкой - temp\df3\c1004\audD\ (или логи A2).
 - 30.11 (REG-CLEAN): добавить второй base[len-4] OOB в CL_RmlBuildMissions (cl_rml.cpp:3196) и экранирование CL_RmlEscape во всех 11+ неэкранированных SetInnerRML (A2611-25).
+- 04.12: rml_text.h (rml_strip_ext_fits, rml_escape_append/rml_escape); закрыт base[len-4] stack OOB в CL_RmlBuildSaves и CL_RmlBuildMissions + экранирование RML (<,>,&,",') в CL_RmlSetText и всех 11+ SetInnerRML (Saves/Missions/Datapad/EntryRows/Connect/Binds/BindWaiting/Options/UpdateOptions/Moves/Failure/Error/FillColumn/ConsoleTabs); rml_text_test; commit d49b1e6e
 
 ## Карточка
 
@@ -55,3 +57,4 @@ phase: "1 Фундамент"
 ## Вопросы
 
 ## Итог
+Закрыто 04.12 (`d49b1e6e`). Вынесены чистые хелперы `src/ui/rml/rml_text.h` (`df3::rml_strip_ext_fits`, `df3::rml_escape_append`, `df3::rml_escape`). Закрыт stack OOB `base[len-4]` в `CL_RmlBuildSaves` и `CL_RmlBuildMissions` (имена с основой >= `MAX_QPATH` пропускаются). Экранирование (`<`, `>`, `&`, `"`, `'`) применено в `CL_RmlSetText` и во всех 11+ `SetInnerRML` (`A2611-25`). Проба с 74-символьным `.sav` до правки падала по UBSan `index 70 out of bounds for type char [64]` (`rc=1`), после — `rml/load.rml` открывается чисто (`rc=0`). Тест `rml_text_test` + гейт `DF3_SMOKE_NULL_GPU=0` 9/9 зелёный.
