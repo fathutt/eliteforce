@@ -1241,7 +1241,10 @@ static void ReadGEntities(qboolean qbAutosave)
 		//Load ICARUS information
 		Df3Game()->ClearEntityList();
 
-		IIcarusInterface::GetIcarus()->Load();
+		if ( !IIcarusInterface::GetIcarus()->Load() )
+		{
+			G_Error( "SG: failed to load ICARUS state from saved game" );
+		}
 
 		// check that Icarus has loaded everything it saved out by having a marker chunk after it...
 		//
