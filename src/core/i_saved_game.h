@@ -80,6 +80,9 @@ public:
 	// Returns a current size of the I/O buffer.
 	virtual int get_buffer_size() const = 0;
 
+	// Returns the current read/write offset within the I/O buffer.
+	virtual int get_buffer_offset() const = 0;
+
 
 	// Clears buffer and resets it's offset to the beginning.
 	virtual void reset_buffer() = 0;

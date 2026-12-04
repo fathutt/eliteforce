@@ -226,6 +226,7 @@ df3_add_cxx_test(force_side_test       ASAN CXX_STD 17 SOURCES force_side_test.c
 df3_add_cxx_test(decode_sink_test      ASAN CXX_STD 17 SOURCES decode_sink_test.cpp)
 df3_add_cxx_test(skin_parse_test       ASAN CXX_STD 17 SOURCES skin_parse_test.cpp)
 df3_add_cxx_test(saved_game_chunk_test ASAN CXX_STD 17 SOURCES saved_game_chunk_test.cpp)
+df3_add_cxx_test(g2_save_bounds_test   ASAN CXX_STD 17 SOURCES g2_save_bounds_test.cpp)
 df3_add_cxx_test(save_rename_test      ASAN CXX_STD 17 SOURCES save_rename_test.cpp)
 df3_add_cxx_test(terminate_handler_test ASAN CXX_STD 17 SOURCES terminate_handler_test.cpp)
 df3_add_cxx_test(snapshot_overflow_test ASAN CXX_STD 17 SOURCES snapshot_overflow_test.cpp)

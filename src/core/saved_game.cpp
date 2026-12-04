@@ -790,6 +790,11 @@ int SavedGame::get_buffer_size() const
 	return static_cast<int>(io_buffer_.size());
 }
 
+int SavedGame::get_buffer_offset() const
+{
+	return static_cast<int>(io_buffer_offset_);
+}
+
 bool SavedGame::rename(
 	const std::string& old_base_file_name,
 	const std::string& new_base_file_name)

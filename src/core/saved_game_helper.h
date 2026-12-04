@@ -74,6 +74,23 @@ inline int SavedGameHelper::get_buffer_size() const
 	return saved_game_->get_buffer_size();
 }
 
+inline int SavedGameHelper::get_buffer_offset() const
+{
+	return saved_game_->get_buffer_offset();
+}
+
+inline int SavedGameHelper::get_remaining_size() const
+{
+	const int size = saved_game_->get_buffer_size();
+	const int offset = saved_game_->get_buffer_offset();
+	return (offset >= 0 && offset <= size) ? (size - offset) : 0;
+}
+
+inline void SavedGameHelper::throw_error()
+{
+	saved_game_->throw_error();
+}
+
 inline void SavedGameHelper::reset_buffer()
 {
 	saved_game_->reset_buffer();

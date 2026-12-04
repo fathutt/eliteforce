@@ -43,6 +43,15 @@ public:
 	// Returns a current size of the I/O buffer.
 	int get_buffer_size() const;
 
+	// Returns the current read/write offset within the I/O buffer.
+	int get_buffer_offset() const;
+
+	// Returns how many unread bytes remain in the current chunk buffer.
+	int get_remaining_size() const;
+
+	// Calls Com_Error(ERR_DROP, ...) with the saved game error.
+	void throw_error();
+
 	// Clears buffer and resets it's offset to the beginning.
 	void reset_buffer();
 

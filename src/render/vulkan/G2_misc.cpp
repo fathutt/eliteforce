@@ -27,6 +27,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "core/MiniHeap.h"
 #include "server/server.h"
 #include "render/ghoul2/g2_local.h"
+#include "render/ghoul2/g2_save_bounds.h"
 #include "core/saved_game.h"
 #include "core/saved_game_helper.h"
 
@@ -1732,12 +1733,13 @@ void G2_LoadGhoul2Model( CGhoul2Info_v &ghoul2, char *buffer )
 	int model_count = 0;
 	saved_game.read<int32_t>( model_count );
 
-	ghoul2.resize( model_count );
-
-	if ( model_count == 0 )
+	if ( !DF3_G2CountFits( model_count, saved_game.get_remaining_size(), DF3_G2_MIN_MODEL_BYTES ) )
 	{
-		return;
+		Com_Error( ERR_DROP, "SG: G2_LoadGhoul2Model: invalid model count %d (%d bytes remaining)",
+			model_count, saved_game.get_remaining_size() );
 	}
+
+	ghoul2.resize( model_count );
 
 	for ( int i = 0; i < model_count; i++ )
 	{
@@ -1748,6 +1750,11 @@ void G2_LoadGhoul2Model( CGhoul2Info_v &ghoul2, char *buffer )
 
 		ghoul2[i].sg_import( saved_game );
 
+		if ( !DF3_G2StringHasNul( ghoul2[i].mFileName, sizeof( ghoul2[i].mFileName ) ) )
+		{
+			Com_Error( ERR_DROP, "SG: G2_LoadGhoul2Model: unterminated mFileName at model %d", i );
+		}
+
 		// The saved index names a slot in the entity's own list, and the list
 		// has just been rebuilt from zero, so the slot is i. Anything else is
 		// the index from the machine the save was written on.
@@ -1757,8 +1764,19 @@ void G2_LoadGhoul2Model( CGhoul2Info_v &ghoul2, char *buffer )
 			G2_SetupModelPointers( &ghoul2[i] );
 		}
 
+		const int numBones = ( ghoul2[i].aHeader != NULL )
+			? ghoul2[i].aHeader->numBones : -1;
+		const mdxmHeader_t *mdxm = ( ghoul2[i].currentModel != NULL )
+			? R_GetGhoul2MeshHeader( ghoul2[i].currentModel ) : NULL;
+		const int numSurfaces = ( mdxm != NULL ) ? mdxm->numSurfaces : -1;
+
 		int surface_count = 0;
 		saved_game.read<int32_t>( surface_count );
+		if ( !DF3_G2CountFits( surface_count, saved_game.get_remaining_size(), DF3_G2_MIN_SURFACE_BYTES ) )
+		{
+			Com_Error( ERR_DROP, "SG: G2_LoadGhoul2Model: invalid surface count %d (%d bytes remaining)",
+				surface_count, saved_game.get_remaining_size() );
+		}
 		ghoul2[i].mSlist.resize( surface_count );
 		for ( int x = 0; x < surface_count; x++ )
 		{
@@ -1767,18 +1785,47 @@ void G2_LoadGhoul2Model( CGhoul2Info_v &ghoul2, char *buffer )
 
 		int bone_count = 0;
 		saved_game.read<int32_t>( bone_count );
+		if ( !DF3_G2CountFits( bone_count, saved_game.get_remaining_size(), DF3_G2_MIN_BONE_BYTES ) )
+		{
+			Com_Error( ERR_DROP, "SG: G2_LoadGhoul2Model: invalid bone count %d (%d bytes remaining)",
+				bone_count, saved_game.get_remaining_size() );
+		}
 		ghoul2[i].mBlist.resize( bone_count );
 		for ( int x = 0; x < bone_count; x++ )
 		{
 			ghoul2[i].mBlist[x].sg_import( saved_game );
+			if ( !DF3_G2BoneIndexValid( ghoul2[i].mBlist[x].boneNumber, numBones ) )
+			{
+				Com_Error( ERR_DROP, "SG: G2_LoadGhoul2Model: invalid bone index %d (max %d)",
+					ghoul2[i].mBlist[x].boneNumber, numBones );
+			}
 		}
 
 		int bolt_count = 0;
 		saved_game.read<int32_t>( bolt_count );
+		if ( !DF3_G2CountFits( bolt_count, saved_game.get_remaining_size(), DF3_G2_MIN_BOLT_BYTES ) )
+		{
+			Com_Error( ERR_DROP, "SG: G2_LoadGhoul2Model: invalid bolt count %d (%d bytes remaining)",
+				bolt_count, saved_game.get_remaining_size() );
+		}
 		ghoul2[i].mBltlist.resize( bolt_count );
 		for ( int x = 0; x < bolt_count; x++ )
 		{
 			ghoul2[i].mBltlist[x].sg_import( saved_game );
+			if ( !DF3_G2BoneIndexValid( ghoul2[i].mBltlist[x].boneNumber, numBones ) )
+			{
+				Com_Error( ERR_DROP, "SG: G2_LoadGhoul2Model: invalid bolt bone index %d (max %d)",
+					ghoul2[i].mBltlist[x].boneNumber, numBones );
+			}
+			if ( !DF3_G2BoltSurfaceValid(
+				ghoul2[i].mBltlist[x].surfaceNumber,
+				ghoul2[i].mBltlist[x].surfaceType,
+				numSurfaces,
+				G2SURFACEFLAG_GENERATED ) )
+			{
+				Com_Error( ERR_DROP, "SG: G2_LoadGhoul2Model: invalid bolt surface index %d (max %d)",
+					ghoul2[i].mBltlist[x].surfaceNumber, numSurfaces );
+			}
 		}
 	}
 
