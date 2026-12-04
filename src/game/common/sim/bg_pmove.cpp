@@ -14226,6 +14226,10 @@ void PM_CheckForceUseButton( gentity_t *ent, usercmd_t *ucmd  )
 	{
 		return;
 	}
+	if ( cg.forcepowerSelect < 0 || cg.forcepowerSelect >= MAX_SHOWPOWERS )
+	{
+		return;
+	}
 	if ( ucmd->buttons & BUTTON_USE_FORCE )
 	{
 		if (!(ent->client->ps.pm_flags & PMF_USEFORCE_HELD))

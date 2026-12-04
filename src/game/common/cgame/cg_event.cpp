@@ -230,7 +230,7 @@ static void CG_UseItem( centity_t *cent )
 	es = &cent->currentState;
 
 	itemNum = cg.inventorySelect;
-	if ( itemNum < 0 || itemNum > INV_MAX )
+	if ( itemNum < INV_ELECTROBINOCULARS || itemNum >= INV_MAX )
 	{
 		itemNum = 0;
 	}

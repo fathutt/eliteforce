@@ -24,6 +24,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "cgame/cg_media.h"
 #include "cgame/FxScheduler.h"
 #include "cgame/cg_game_assets.h"
+#include "cgame/cg_select_bounds.h"
 
 #include "client/vmachine.h"
 #include "engine/api/datapad.h"
@@ -1989,6 +1990,25 @@ void CG_ReadTheEvilCGHackStuff()
 		INT_ID('I', 'V', 'S', 'L'),
 		::gi_cg_inventorySelect);
 
+	if ( !DF3_ForcePowerSelectValid( ::gi_cg_forcepowerSelect, MAX_SHOWPOWERS ) )
+	{
+		const int bad = ::gi_cg_forcepowerSelect;
+		::gi_cg_forcepowerSelect = 0;
+		::gi_cg_inventorySelect = 0;
+		::gbUseTheseValuesFromLoadSave = qfalse;
+		G_Error( "SG: invalid FPSL forcepowerSelect %d (valid 0..%d)", bad, MAX_SHOWPOWERS - 1 );
+	}
+
+	if ( !DF3_InventorySelectValid( ::gi_cg_inventorySelect, INV_ELECTROBINOCULARS, INV_MAX ) )
+	{
+		const int bad = ::gi_cg_inventorySelect;
+		::gi_cg_forcepowerSelect = 0;
+		::gi_cg_inventorySelect = 0;
+		::gbUseTheseValuesFromLoadSave = qfalse;
+		G_Error( "SG: invalid IVSL inventorySelect %d (valid %d..%d)",
+			bad, (int)INV_ELECTROBINOCULARS, (int)INV_MAX - 1 );
+	}
+
 	gbUseTheseValuesFromLoadSave = qtrue;
 }
 
@@ -2495,6 +2515,10 @@ CG_InventorySelectable
 */
 static inline qboolean CG_InventorySelectable( int index)
 {
+	if ( !DF3_InventorySelectValid( index, INV_ELECTROBINOCULARS, INV_MAX ) )
+	{
+		return qfalse;
+	}
 	if (cg.snap->ps.inventory[index])	// Is there any in the inventory?
 	{
 		return qtrue;
@@ -2760,7 +2784,10 @@ qboolean ForcePower_Valid(int index)
 	gentity_t	*player = &g_entities[0];
 
 	assert (MAX_SHOWPOWERS == ( sizeof(showPowers)/sizeof(showPowers[0]) ));
-	assert (index < MAX_SHOWPOWERS );	//is this a valid index?
+	if ( !DF3_ForcePowerSelectValid( index, MAX_SHOWPOWERS ) )
+	{
+		return qfalse;
+	}
 	if (player->client->ps.forcePowersKnown & (1 << showPowers[index]) &&
 		player->client->ps.forcePowerLevel[showPowers[index]])	// Does he have the force power?
 	{
