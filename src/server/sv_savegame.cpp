@@ -148,6 +148,7 @@ void SG_Shutdown()
 	//
 	extern qboolean gbAlreadyDoingLoad;
 	gbAlreadyDoingLoad = qfalse;
+	qbLoadTransition = qfalse;
 }
 
 void SV_WipeGame_f(void)

@@ -24,6 +24,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "../server/exe_headers.h"
 
 #include "server.h"
+#include "core/scope_guard.h"
 // weapons.h was here for AMMO_MAX alone. That is the number of entries in
 // playerState_t::ammo, which q_shared.h already sizes as MAX_AMMO and which
 // is the bound this loop actually wants - the array, not the weapon list.
@@ -301,6 +302,9 @@ void SV_LoadTransition_f(void)
 	}
 
 	qbLoadTransition = qtrue;
+	df3::ScopeGuard reset_transition(
+		[]() {},
+		[]() { qbLoadTransition = qfalse; } );
 
 	SV_Player_EndOfLevelSave();
 
@@ -322,7 +326,6 @@ void SV_LoadTransition_f(void)
 	{//couldn't load a savegame
 		SV_Map_( eForceReload_NOTHING );
 	}
-	qbLoadTransition = qfalse;
 }
 //===============================================================
 

@@ -1304,47 +1304,33 @@ void ReadLevel(qboolean qbAutosave, qboolean qbLoadTransition)
 	df3::SavedGameHelper saved_game(
 		::gi.saved_game);
 
+	if ( qbLoadTransition || !qbAutosave )
+	{
+		// Always load the client unless it's an autosave. In a load transition,
+		// client data and objectives come from session data (G_ReadSessionData),
+		// so read GCLI into a local copy without passing &level.clients[0] as
+		// pbOriginalRefData (which would free live strings owned by it), and
+		// discard it while still restoring the destination map's level locals.
+		assert(qbLoadTransition || level.maxclients == 1);
+
+		gclient_t GClient;
+		byte *pbRef = qbLoadTransition ? NULL : reinterpret_cast<byte *>(&level.clients[0]);
+		EvaluateFields(savefields_gClient, &GClient, pbRef, INT_ID('G','C','L','I'));
+		if ( !qbLoadTransition )
+		{
+			level.clients[0] = GClient;	// struct copy
+		}
+		ReadLevelLocals();	// level_locals_t level
+	}
+
 	if ( qbLoadTransition )
 	{
-		// I STRONGLY SUSPECT THAT THIS WILL JUST ERR_DROP BECAUSE OF THE LOAD SWAPPING OF THE CHUNK-ORDER
-		//	BELOW BETWEEN OBJECTIVES AND LEVEL_LOCALS, SO I'M GUESSING THIS IS SOME OLD EF1 JUNK?
-		// IN ANY CASE, LET'S MAKE SURE...   // -ste (no idea who wrote the comment stuff below, did it ever work?)
-		//
-		assert(0);
-		//
-		//loadtransitions do not need to read the objectives and client data from the level they're going to
-		//In a loadtransition, client data is carried over on the server and will be stomped later anyway.
-		//The objective info (in client->sess data), however, is read in from G_ReadSessionData which is called before this func,
-		//we do NOT want to stomp that session data when doing a load transition
-
-		//However, we should still save this info out because these savegames may need to be
-		//loaded normally later- perhaps if you die and need to respawn, perhaps as some kind
-		//of emergency savegame for resuming, etc.
-
-		//SO: We read it in, but throw it away.
-
-		//Read & throw away gclient info
-		gclient_t junkClient;
-		EvaluateFields(savefields_gClient, &junkClient, (byte *)&level.clients[0], INT_ID('G','C','L','I'));
-
-		ReadLevelLocals();	// level_locals_t level
-
-		//Read & throw away objective info
+		// Read & throw away objective info
 		saved_game.read_chunk(
 			INT_ID('O', 'B', 'J', 'T'));
 	}
 	else
 	{
-		if (!qbAutosave )//always load the client unless it's an autosave
-		{
-			assert(level.maxclients == 1);	// I'll need to know if this changes, otherwise I'll need to change the way things work
-
-			gclient_t GClient;
-			EvaluateFields(savefields_gClient, &GClient, (byte *)&level.clients[0], INT_ID('G','C','L','I'));
-			level.clients[0] = GClient;	// struct copy
-			ReadLevelLocals();	// level_locals_t level
-		}
-
 		OBJ_LoadObjectiveData();//loads mission objectives AND tactical info
 	}
 

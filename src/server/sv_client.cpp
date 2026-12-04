@@ -478,12 +478,9 @@ static void SV_UserMove( client_t *cl, msg_t *msg ) {
 					SG_WriteSavegame(savename,qtrue);//can't use va becuase it's nested
 				}
 			}
-			else if ( qbLoadTransition == qtrue )
-			{
-				Com_sprintf (savename, sizeof(savename), "hub/%s", sv_mapname->string );
-				SG_WriteSavegame( savename, qfalse );//save a full one
-				SG_WriteSavegame( "auto", qfalse );//need a copy for auto, too
-			}
+			// Note (FND-23): the former `else if (qbLoadTransition == qtrue)` branch here
+			// was unreachable because SV_LoadTransition_f clears qbLoadTransition synchronously
+			// before the client ever reaches CS_PRIMED.
 		}
 		eSavedGameJustLoaded = eNO;
 
