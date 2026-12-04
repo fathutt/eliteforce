@@ -43,6 +43,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "core/safe/string.h"
 #include <cmath>
 #include "core/saved_game_helper.h"
+#include "core/saved_game_cstring.h"
 
 CFxScheduler	theFxScheduler;
 
@@ -161,6 +162,7 @@ void CFxScheduler::LoadSave_Read()
 		saved_game.read_chunk(
 			INT_ID('F', 'X', 'F', 'N'),
 			sFX_Filename);
+		df3::sg_ensure_cstring(saved_game, sFX_Filename, static_cast<int>(sizeof(sFX_Filename)));
 
 		g_vstrEffectsNeededPerSlot.push_back( sFX_Filename );
 	}

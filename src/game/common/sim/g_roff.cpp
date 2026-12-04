@@ -71,6 +71,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "cgame/cg_local.h"
 #include "sim/g_functions.h"
 #include "core/saved_game_helper.h"
+#include "core/saved_game_cstring.h"
 #include "core/roff_check.h"
 
 
@@ -953,6 +954,11 @@ void G_LoadCachedRoffs()
 		INT_ID('R', 'O', 'F', 'F'),
 		count);
 
+	if (count < 0 || count > MAX_ROFFS)
+	{
+		::G_Error("invalid count for cached ROFFs in save game: %d\n", count);
+	}
+
 	// Now bring 'em back to life
 	for ( i = 0; i < count; i++ )
 	{
@@ -960,15 +966,18 @@ void G_LoadCachedRoffs()
 			INT_ID('S', 'L', 'E', 'N'),
 			len);
 
-		if (len < 0 || static_cast<size_t>(len) >= sizeof(buffer))
+		if (len < 1 || static_cast<size_t>(len) > sizeof(buffer))
 		{
 			::G_Error("invalid length for RSTR string in save game: %d bytes\n", len);
 		}
+
+		memset(buffer, 0, sizeof(buffer));
 
 		saved_game.read_chunk(
 			INT_ID('R', 'S', 'T', 'R'),
 			buffer,
 			len);
+		df3::sg_ensure_cstring(saved_game, buffer, len);
 
 		G_LoadRoff( buffer );
 	}

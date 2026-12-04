@@ -38,6 +38,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "core/saved_game.h"
 #include "core/saved_game_helper.h"
+#include "core/saved_game_cstring.h"
 
 
 static char	saveGameComment[iSG_COMMENT_SIZE];
@@ -471,6 +472,7 @@ static qboolean ReadGame (void)
 		saved_game.read_chunk(
 			INT_ID('C', 'V', 'S', 'V'),
 			s);
+		df3::sg_ensure_cstring(saved_game, s, static_cast<int>(sizeof(s)));
 
 		Cvar_Set( sCVARNAME_PLAYERSAVE, s );
 
@@ -481,6 +483,7 @@ static qboolean ReadGame (void)
 		saved_game.read_chunk(
 			INT_ID('A', 'M', 'M', 'O'),
 			s);
+		df3::sg_ensure_cstring(saved_game, s, static_cast<int>(sizeof(s)));
 
 		Cvar_Set( "playerammo", s);
 
@@ -491,6 +494,7 @@ static qboolean ReadGame (void)
 		saved_game.read_chunk(
 			INT_ID('I', 'V', 'T', 'Y'),
 			s);
+		df3::sg_ensure_cstring(saved_game, s, static_cast<int>(sizeof(s)));
 
 		Cvar_Set( "playerinv", s);
 
@@ -501,6 +505,7 @@ static qboolean ReadGame (void)
 		saved_game.read_chunk(
 			INT_ID('F', 'P', 'L', 'V'),
 			s);
+		df3::sg_ensure_cstring(saved_game, s, static_cast<int>(sizeof(s)));
 
 		Cvar_Set( "playerfplvl", s );
 	}
@@ -578,20 +583,23 @@ void SG_ReadCvars()
 		INT_ID('C', 'V', 'C', 'N'),
 		iCount);
 
+	if (iCount < 0)
+	{
+		Com_Error(ERR_DROP, "SG_ReadCvars: invalid cvar count %d", iCount);
+	}
+
 	for (int i = 0; i < iCount; ++i)
 	{
 		saved_game.read_chunk(
 			INT_ID('C', 'V', 'A', 'R'));
 
-		psName = reinterpret_cast<const char*>(
-			saved_game.get_buffer_data());
+		psName = df3::sg_checked_cstring(saved_game, MAX_STRING_CHARS);
 
 
 		saved_game.read_chunk(
 			INT_ID('V', 'A', 'L', 'U'));
 
-		psValue = reinterpret_cast<const char*>(
-			saved_game.get_buffer_data());
+		psValue = df3::sg_checked_cstring(saved_game, BIG_INFO_STRING);
 
 		::Cvar_Set(psName.c_str(), psValue);
 	}
@@ -670,6 +678,11 @@ void SG_ReadServerConfigStrings( void )
 		INT_ID('C', 'S', 'C', 'N'),
 		iCount);
 
+	if (iCount < 0 || iCount > MAX_CONFIGSTRINGS)
+	{
+		Com_Error(ERR_DROP, "SG_ReadServerConfigStrings: invalid count %d", iCount);
+	}
+
 	Com_DPrintf( "Reading %d configstrings...\n",iCount);
 
 	for (int i = 0; i<iCount; i++)
@@ -681,11 +694,15 @@ void SG_ReadServerConfigStrings( void )
 			INT_ID('C', 'S', 'I', 'N'),
 			iIndex);
 
+		if (iIndex == CS_SYSTEMINFO)
+		{
+			Com_Error(ERR_DROP, "SG_ReadServerConfigStrings: CS_SYSTEMINFO is not allowed in saved game");
+		}
+
 		saved_game.read_chunk(
 			INT_ID('C', 'S', 'D', 'A'));
 
-		psName = reinterpret_cast<const char*>(
-			saved_game.get_buffer_data());
+		psName = df3::sg_checked_cstring(saved_game, BIG_INFO_STRING);
 
 		Com_DPrintf( "Cfg str %d = %s\n",iIndex, psName);
 
@@ -928,6 +945,15 @@ int SG_GetSaveGameComment(
 		return 0;
 	}
 
+	if (sComment)
+	{
+		sComment[0] = '\0';
+	}
+	if (sMapName)
+	{
+		sMapName[0] = '\0';
+	}
+
 	bool is_succeed = true;
 
 	// Read description
@@ -937,20 +963,8 @@ int SG_GetSaveGameComment(
 
 	if (is_succeed)
 	{
-		if (sComment)
-		{
-			if (sgh.get_buffer_size() == iSG_COMMENT_SIZE)
-			{
-				std::uninitialized_copy_n(
-					static_cast<const char*>(sgh.get_buffer_data()),
-					iSG_COMMENT_SIZE,
-					sComment);
-			}
-			else
-			{
-				sComment[0] = '\0';
-			}
-		}
+		is_succeed = df3::sg_try_copy_cstring(
+			sgh, sComment, iSG_COMMENT_SIZE, iSG_COMMENT_SIZE);
 	}
 
 	// Read timestamp
@@ -981,24 +995,27 @@ int SG_GetSaveGameComment(
 
 		if (is_succeed)
 		{
-			if (sMapName)
-			{
-				if (sgh.get_buffer_size() == iSG_MAPCMD_SIZE)
-				{
-					std::uninitialized_copy_n(
-						static_cast<const char*>(sgh.get_buffer_data()),
-						iSG_MAPCMD_SIZE,
-						sMapName);
-				}
-				else
-				{
-					sMapName[0] = '\0';
-				}
-			}
+			is_succeed = df3::sg_try_copy_cstring(
+				sgh, sMapName, iSG_MAPCMD_SIZE, iSG_MAPCMD_SIZE);
 		}
 	}
 
-	ret = tFileTime;
+	if (!is_succeed)
+	{
+		if (sComment)
+		{
+			sComment[0] = '\0';
+		}
+		if (sMapName)
+		{
+			sMapName[0] = '\0';
+		}
+		ret = 0;
+	}
+	else
+	{
+		ret = tFileTime;
+	}
 
 	saved_game.close();
 
@@ -1226,6 +1243,7 @@ qboolean SG_ReadSavegame(
 	sgh.read_chunk(
 		INT_ID('C', 'O', 'M', 'M'),
 		sComment);
+	df3::sg_ensure_cstring(sgh, sComment, static_cast<int>(sizeof(sComment)));
 
 	::Com_DPrintf(
 		"Reading: %s\n",
@@ -1237,6 +1255,7 @@ qboolean SG_ReadSavegame(
 	sgh.read_chunk(
 		INT_ID('M', 'P', 'C', 'M'),
 		sMapCmd);
+	df3::sg_ensure_cstring(sgh, sMapCmd, static_cast<int>(sizeof(sMapCmd)));
 
 	::SG_ReadCvars();
 
