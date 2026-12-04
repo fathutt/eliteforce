@@ -37,6 +37,7 @@ Foundation.
 
 #include "client/client.h"
 #include "cl_rml.h"
+#include "rml_text.h"
 #include "client/vmachine.h"
 #include "engine/api/datapad.h"
 #include "client/cl_options.h"
@@ -573,12 +574,22 @@ static const char *rml_test_document =
 // wants to see, and "shadows on" is what somebody changing a setting wants.
 // One table, two presentations, and the difference is one call.
 
+static void CL_RmlEscape( const char *in, Rml::String &out )
+{
+	df3::rml_escape_append( in, out );
+}
+
+static Rml::String CL_RmlEsc( const char *in )
+{
+	return df3::rml_escape( in );
+}
+
 static void CL_RmlSetText( Rml::ElementDocument *doc, const char *id, const char *text )
 {
 	Rml::Element *element = doc->GetElementById( id );
 
 	if ( element ) {
-		element->SetInnerRML( text );
+		element->SetInnerRML( CL_RmlEsc( text ) );
 	}
 }
 
@@ -1627,14 +1638,14 @@ static void CL_RmlFillColumn( Rml::ElementDocument *doc, const char *host,
 		// the obvious next move is to strip it somewhere and that would be code
 		// nothing needs.
 		if ( icon[0] ) {
-			html += Rml::String( "<img src=\"/" ) + icon + "\"/>";
+			html += Rml::String( "<img src=\"/" ) + CL_RmlEsc( icon ) + "\"/>";
 		}
 
 		// The name has an id of its own, so that something can ask what a row
 		// SAYS. A row is a picture and a word now, and asking the row itself
 		// gets the markup of both.
-		html += Rml::String( "<span class=\"name\" id=\"" ) + rowPrefix +
-			va( "%i", i ) + "_name\">" + nameOf( i, part ) + "</span></div>";
+		html += Rml::String( "<span class=\"name\" id=\"" ) + CL_RmlEsc( rowPrefix ) +
+			va( "%i", i ) + "_name\">" + CL_RmlEsc( nameOf( i, part ) ) + "</span></div>";
 	}
 
 	element->SetInnerRML( html );
@@ -2519,7 +2530,7 @@ static void CL_RmlBuildOptions( Rml::ElementDocument *doc, const char *hostId,
 				( !group || strcmp( group, opt->group ) != 0 ) ) {
 			group = opt->group;
 			html += Rml::String( "<div class=\"group\">" ) +
-				UI_GroupLabel( group ) + "</div>";
+				CL_RmlEsc( UI_GroupLabel( group ) ) + "</div>";
 		}
 
 		// WHICH CONTROL, from the values rather than from a column. See the
@@ -2527,7 +2538,7 @@ static void CL_RmlBuildOptions( Rml::ElementDocument *doc, const char *hostId,
 		// stepper without anybody remembering to say so.
 		const uiControl_t control = UI_OptionControl( opt );
 		const Rml::String name = Rml::String( "<span class=\"name\">" ) +
-			UI_OptionLabel( opt ) + ( opt->latched ? "*" : "" ) + "</span>";
+			CL_RmlEsc( UI_OptionLabel( opt ) ) + ( opt->latched ? "*" : "" ) + "</span>";
 
 		if ( control == UI_CONTROL_RANGE ) {
 			// The debug view is a range of twenty-three, so it gets a pair of
@@ -2779,19 +2790,7 @@ static void CL_RmlBuildError( Rml::ElementDocument *doc )
 		return;
 	}
 
-	Rml::String safe;
-
-	for ( const char *c = message; *c; c++ ) {
-		if ( *c == '<' ) {
-			safe += "&lt;";
-		} else if ( *c == '&' ) {
-			safe += "&amp;";
-		} else {
-			safe += *c;
-		}
-	}
-
-	host->SetInnerRML( safe );
+	host->SetInnerRML( CL_RmlEsc( message ) );
 
 	// PRINTED BEFORE THE CVAR IS CLEARED, and that order is the whole of a
 	// use-after-free this had until the sanitizer said so.
@@ -2832,7 +2831,7 @@ static void CL_RmlBuildFailure( Rml::ElementDocument *doc )
 	// explains itself as "@SP_INGAME_MISSIONFAILED_PLAYER" - which the string
 	// reader does deliberately, so the screen would have LOOKED right enough to
 	// ship.
-	host->SetInnerRML( CL_RmlText( ( key[0] == '@' ) ? key + 1 : key ) );
+	host->SetInnerRML( CL_RmlEsc( CL_RmlText( ( key[0] == '@' ) ? key + 1 : key ) ) );
 }
 
 static void CL_RmlBuildBinds( Rml::ElementDocument *doc )
@@ -2852,7 +2851,7 @@ static void CL_RmlBuildBinds( Rml::ElementDocument *doc )
 		if ( bind->group && ( !group || strcmp( group, bind->group ) != 0 ) ) {
 			group = bind->group;
 			html += Rml::String( "<div class=\"group\">" ) +
-				UI_GroupLabel( group ) + "</div>";
+				CL_RmlEsc( UI_GroupLabel( group ) ) + "</div>";
 		}
 
 		char keys[128];
@@ -2863,9 +2862,9 @@ static void CL_RmlBuildBinds( Rml::ElementDocument *doc )
 		// reads as a row that failed to draw, and this screen is mostly rows
 		// with nothing after them on a fresh install.
 		html += Rml::String( "<div class=\"opt\" id=\"bind_" ) + va( "%i", i ) + "\">"
-			"<span class=\"name\">" + UI_BindLabel( bind ) + "</span>"
+			"<span class=\"name\">" + CL_RmlEsc( UI_BindLabel( bind ) ) + "</span>"
 			"<span class=\"value\" id=\"key_" + va( "%i", i ) + "\">" +
-			( keys[0] ? keys : "-" ) + "</span></div>";
+			( keys[0] ? CL_RmlEsc( keys ) : Rml::String( "-" ) ) + "</span></div>";
 	}
 
 	host->SetInnerRML( html );
@@ -2905,7 +2904,7 @@ static void CL_RmlBindWaiting( Rml::ElementDocument *doc, int row, qboolean wait
 
 	UI_BindKeys( bind, keys, sizeof( keys ) );
 
-	value->SetInnerRML( keys[0] ? keys : "-" );
+	value->SetInnerRML( keys[0] ? CL_RmlEsc( keys ) : Rml::String( "-" ) );
 	value->SetClass( "waiting", false );
 }
 
@@ -3193,20 +3192,16 @@ static void CL_RmlBuildMissions( Rml::ElementDocument *doc )
 
 	for ( int i = 0; i < count; i++ ) {
 		const int len = (int)strlen( name );
+		char base[MAX_QPATH];
 
-		if ( len > 4 ) {
-			char base[MAX_QPATH];
-
-			Q_strncpyz( base, name, sizeof( base ) );
-			base[len - 4] = '\0';	// the extension
-
+		if ( df3::rml_strip_ext_fits( name, 4, base, sizeof( base ) ) ) {
 			if ( DF3_TierOf( base ) == tier ) {
 				const qboolean finished = DF3_TierDone( completed, base ) ? qtrue : qfalse;
 
 				html += Rml::String( "<div class=\"opt" ) +
-					( finished ? " done" : "" ) + "\" id=\"map_" + base + "\">"
+					( finished ? " done" : "" ) + "\" id=\"map_" + CL_RmlEsc( base ) + "\">"
 					"<span class=\"name\">" +
-					CL_RmlText( DF3_CampaignName( CL_RmlCampaign(), base ) ) +
+					CL_RmlEsc( CL_RmlText( DF3_CampaignName( CL_RmlCampaign(), base ) ) ) +
 					"</span>"
 					"<span class=\"value\">" +
 					( finished ? "done" : "" ) + "</span></div>";
@@ -3258,7 +3253,7 @@ static void CL_RmlBuildMissions( Rml::ElementDocument *doc )
 			const char *title = DF3_CampaignName( CL_RmlCampaign(), next );
 
 			if ( strcmp( title, next ) != 0 ) {
-				onward->SetInnerRML( CL_RmlText( title ) );
+				onward->SetInnerRML( CL_RmlEsc( CL_RmlText( title ) ) );
 			}
 		}
 	}
@@ -3303,7 +3298,7 @@ static void CL_RmlBuildMoves( Rml::ElementDocument *doc )
 		html += Rml::String( "<div class=\"opt" ) +
 			( i == rml_moveGroup ? " current" : "" ) +
 			"\" id=\"movegroup_" + std::to_string( i ) + "\">" +
-			CL_RmlText( CL_MoveGroupTitle( i ) ) + "</div>";
+			CL_RmlEsc( CL_RmlText( CL_MoveGroupTitle( i ) ) ) + "</div>";
 	}
 
 	groups->SetInnerRML( html );
@@ -3320,7 +3315,7 @@ static void CL_RmlBuildMoves( Rml::ElementDocument *doc )
 			html += Rml::String( "<div class=\"opt" ) +
 				( i == rml_move ? " current" : "" ) +
 				"\" id=\"move_" + std::to_string( i ) + "\">" +
-				CL_RmlText( CL_MoveTitle( rml_moveGroup, i ) ) + "</div>";
+				CL_RmlEsc( CL_RmlText( CL_MoveTitle( rml_moveGroup, i ) ) ) + "</div>";
 		}
 
 		if ( !count ) {
@@ -3411,18 +3406,15 @@ static void CL_RmlBuildSaves( Rml::ElementDocument *doc )
 
 	for ( int i = 0; i < count; i++ ) {
 		const int len = (int)strlen( name );
+		char base[MAX_QPATH];
 
-		if ( len > 4 ) {
-			char base[MAX_QPATH];
-
-			Q_strncpyz( base, name, sizeof( base ) );
-			base[len - 4] = '\0';	// the extension
-
+		if ( df3::rml_strip_ext_fits( name, 4, base, sizeof( base ) ) ) {
 			if ( Q_stricmp( base, "current" ) != 0 &&
 					SG_GetSaveGameComment( base, comment, mapName ) != 0 ) {
-				html += Rml::String( "<div class=\"opt\" id=\"" ) + action + "_" + base + "\">"
-					"<span class=\"name\">" + comment + "</span>"
-					"<span class=\"value\">" + mapName + "</span></div>";
+				html += Rml::String( "<div class=\"opt\" id=\"" ) +
+					CL_RmlEsc( action.c_str() ) + "_" + CL_RmlEsc( base ) + "\">"
+					"<span class=\"name\">" + CL_RmlEsc( comment ) + "</span>"
+					"<span class=\"value\">" + CL_RmlEsc( mapName ) + "</span></div>";
 				shown++;
 			}
 		}
@@ -3526,10 +3518,10 @@ static Rml::String CL_RmlEntryRows( const char *prefix, const datapadEntry_t *en
 
 		if ( e->icon[0] ) {
 			html += Rml::String( "<div class=\"icon\" style=\"decorator: image(" ) +
-				e->icon + ");\"></div>";
+				CL_RmlEsc( e->icon ) + ");\"></div>";
 		}
 
-		html += Rml::String( "<span class=\"name\">" ) + CL_RmlText( e->key ) + "</span>";
+		html += Rml::String( "<span class=\"name\">" ) + CL_RmlEsc( CL_RmlText( e->key ) ) + "</span>";
 
 		if ( showLevel ) {
 			html += Rml::String( "<span class=\"value\">" ) + va( "%i", e->level ) + "</span>";
@@ -3540,7 +3532,7 @@ static Rml::String CL_RmlEntryRows( const char *prefix, const datapadEntry_t *en
 		}
 
 		if ( e->keyLevel[0] ) {
-			html += Rml::String( "<div class=\"desc\">" ) + CL_RmlText( e->keyLevel ) + "</div>";
+			html += Rml::String( "<div class=\"desc\">" ) + CL_RmlEsc( CL_RmlText( e->keyLevel ) ) + "</div>";
 		}
 
 		html += "</div>";
@@ -3598,7 +3590,7 @@ static void CL_RmlBuildDatapad( Rml::ElementDocument *doc )
 
 			html += Rml::String( "<div class=\"opt " ) + mark + "\" id=\"objective_" +
 				va( "%i", i ) + "\"><span class=\"name\">" +
-				state.objectives[i].text + "</span></div>";
+				CL_RmlEsc( state.objectives[i].text ) + "</span></div>";
 		}
 
 		// SAID, not dropped. A screen quietly missing the objective the player
@@ -3632,35 +3624,6 @@ static void CL_RmlBuildDatapad( Rml::ElementDocument *doc )
 	Com_Printf( "RmlUi: datapad %s, %i objective(s), %i weapon(s), %i power(s), %i item(s)\n",
 		page.c_str(), state.objectiveCount, state.weaponCount,
 		state.forceCount, state.inventoryCount );
-}
-
-/*
-=================
-CL_RmlEscape
-
-Text out of the engine into a document, with the four characters that would
-otherwise be markup turned back into text.
-
-A console prints whatever anybody passed to Com_Printf, and some of that is
-angle brackets - a filename in a warning, a chunk of shader text, an XML
-fragment from RmlUi's own parser complaining about a document. Put into the
-document unescaped, those either vanish or take the rest of the line with them,
-and the line that vanishes is a line somebody opened the console to read.
-=================
-*/
-static void CL_RmlEscape( const char *in, Rml::String &out )
-{
-	for ( ; *in; in++ )
-	{
-		switch ( *in )
-		{
-		case '<':	out += "&lt;";		break;
-		case '>':	out += "&gt;";		break;
-		case '&':	out += "&amp;";		break;
-		case '"':	out += "&quot;";	break;
-		default:	out += *in;			break;
-		}
-	}
 }
 
 /*
@@ -3817,7 +3780,7 @@ static void CL_RmlBuildTabs( Rml::ElementDocument *doc )
 
 		html += Rml::String( "<div class=\"tab" ) +
 			( i == rml_console_tab ? " current" : "" ) +
-			"\" id=\"tab_" + va( "%i", i ) + "\">" + UI_GroupLabel( group ) +
+			"\" id=\"tab_" + va( "%i", i ) + "\">" + CL_RmlEsc( UI_GroupLabel( group ) ) +
 			"</div>";
 	}
 
