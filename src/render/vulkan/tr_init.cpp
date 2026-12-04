@@ -2279,7 +2279,7 @@ void R_Init( void ) {
 	R_ModelInit();
 	R_InitDecals();
 	R_InitWorldEffects();
-	RestoreGhoul2InfoArray();
+	TheGhoul2InfoArray();
 
 	vk_debug("----- finished R_Init -----\n" );
 }
@@ -2439,9 +2439,6 @@ void RE_Shutdown( qboolean destroyWindow, qboolean restarting ) {
 			R_ImagePipeCancel();
 			R_ShutdownWorldEffects();
 			R_ShutdownFonts();
-			if ( destroyWindow && restarting ) {
-				SaveGhoul2InfoArray();
-			}
 			vk_delete_textures();
 			if ( destroyWindow && !restarting ) {
 				WIN_VK_DestroyWindow();
@@ -2506,12 +2503,8 @@ void RE_Shutdown( qboolean destroyWindow, qboolean restarting ) {
 	// contains vulkan resources/state, reinitialized on a map change.
 	//if (tr.registered) {
 
-		if (destroyWindow){
-			//vk_delete_textures();
-
-			if (restarting)
-				SaveGhoul2InfoArray();
-		}
+		// Note (FND-27): renderer is statically linked, so TheGhoul2InfoArray()
+		// stays alive across vid_restart without PD_Store/PD_Load persistence.
 
 		/*
 		THE MAP CHANGE KEEPS ITS PICTURES - LOAD-07.

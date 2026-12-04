@@ -46,9 +46,6 @@ class CRagDollUpdateParams;
 struct model_s;
 
 // API calls - G2_API.cpp
-void		RestoreGhoul2InfoArray();
-void		SaveGhoul2InfoArray();
-
 qhandle_t	G2API_PrecacheGhoul2Model(const char *fileName);
 
 int			G2API_InitGhoul2Model(CGhoul2Info_v &ghoul2, const char *fileName, int modelIndex, qhandle_t customSkin = NULL_HANDLE,
