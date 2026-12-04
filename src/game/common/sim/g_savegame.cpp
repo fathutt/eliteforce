@@ -26,6 +26,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "cgame/cg_local.h"
 #include "sim/Q3_Interface.h"
 #include "sim/g_local.h"
+#include "sim/g_save_ptrs.h"
 #include "sim/fields.h"
 #include "sim/objectives.h"
 #include "cgame/cg_camera.h"
@@ -291,8 +292,11 @@ static gentity_t *GetGEntityPtr(intptr_t iEntNum)
 	{
 		return NULL;
 	}
-	assert(iEntNum >= 0);
-	assert(iEntNum < MAX_GENTITIES);
+	if (!DF3_SavePtrIndexValid(iEntNum, MAX_GENTITIES))
+	{
+		G_Error("SG: invalid entity pointer index %lld (valid 0..%d)",
+			static_cast<long long>(iEntNum), MAX_GENTITIES - 1);
+	}
 	return (g_entities + iEntNum);
 }
 //
@@ -324,8 +328,12 @@ static AIGroupInfo_t *GetGroupPtr(intptr_t iGroupNum)
 	{
 		return NULL;
 	}
-	assert(iGroupNum >= 0);
-	assert(iGroupNum < (int)(sizeof(level.groups) / sizeof(level.groups[0])));
+	const int maxGroups = (int)(sizeof(level.groups) / sizeof(level.groups[0]));
+	if (!DF3_SavePtrIndexValid(iGroupNum, maxGroups))
+	{
+		G_Error("SG: invalid AI group pointer index %lld (valid 0..%d)",
+			static_cast<long long>(iGroupNum), maxGroups - 1);
+	}
 	return (level.groups + iGroupNum);
 }
 
@@ -367,8 +375,11 @@ static gclient_t *GetGClientPtr(intptr_t c)
 		return (gclient_t *) -2;	// preserve this value so that I know to load in one of Mike's private NPC clients later
 	}
 
-	assert(c >= 0);
-	assert(c < level.maxclients);
+	if (!DF3_SaveClientIndexValid(c, level.maxclients, 0))
+	{
+		G_Error("SG: invalid client pointer index %lld (valid 0..%d)",
+			static_cast<long long>(c), level.maxclients - 1);
+	}
 	return (level.clients + c);
 }
 //
@@ -398,8 +409,11 @@ static gitem_t *GetGItemPtr(int iItem)
 		return NULL;
 	}
 
-	assert(iItem >= 0);
-	assert(iItem < bg_numItems);
+	if (!DF3_SavePtrIndexValid(iItem, bg_numItems))
+	{
+		G_Error("SG: invalid item pointer index %d (valid 0..%d)",
+			iItem, bg_numItems - 1);
+	}
 	return &bg_itemlist[iItem];
 }
 //
@@ -429,8 +443,11 @@ static vehicleInfo_t *GetVehicleInfoPtr(int iVehicleIndex)
 		return NULL;
 	}
 
-	assert(iVehicleIndex > 0);
-	assert(iVehicleIndex < numVehicles);
+	if (!DF3_SavePtrIndexValid(iVehicleIndex, numVehicles))
+	{
+		G_Error("SG: invalid vehicleInfo pointer index %d (valid 0..%d)",
+			iVehicleIndex, numVehicles - 1);
+	}
 	return &g_vehicleInfo[iVehicleIndex];
 }
 //
@@ -1072,6 +1089,10 @@ static void ReadGEntities(qboolean qbAutosave)
 
 		if (pEnt->client == (gclient_t*) -2)	// one of Mike G's NPC clients?
 		{
+			if (iEntIndex < MAX_CLIENTS)
+			{
+				G_Error("SG: player entity %d cannot carry NPC client sentinel -2", iEntIndex);
+			}
 			gclient_t tempGClient;
 
 			EvaluateFields(savefields_gClient, &tempGClient, (byte *)pEntOriginal->client, INT_ID('G','C','L','I'));
