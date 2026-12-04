@@ -585,7 +585,7 @@ static void EnumerateField(const save_field_t *pField, const byte *pbBase)
 		break;
 
 	case F_BOOLPTR:
-		sg_store<qboolean>( pv, (qboolean)( sg_load<int>( pv ) != 0 ) );
+		DF3_SaveBoolPtrEncode( pv );
 		break;
 
 	// These are pointers that are always recreated
@@ -683,11 +683,12 @@ static void EvaluateField(const save_field_t *pField, byte *pbBase, byte *pbOrig
 
 	case F_BEHAVIORSET:
 		{
-			char **p = (char **) pv;
-			char **pO= (char **) pvOriginal;
-			for (int i=0; i<NUM_BSETS; i++, p++, pO++)
+			byte *p  = static_cast<byte *>( pv );
+			byte *pO = static_cast<byte *>( pvOriginal );
+			for (int i=0; i<NUM_BSETS; i++, p += sizeof(char *), pO += sizeof(char *))
 			{
-				*p = GetStringPtr(sg_load<int>(p), pbOriginalRefData?*(char **)pO:NULL);
+				sg_store<char *>( p, GetStringPtr( sg_load<int>( p ),
+					pbOriginalRefData ? sg_load<char *>( pO ) : NULL ) );
 			}
 		}
 		break;
@@ -994,6 +995,11 @@ static void ReadGEntities(qboolean qbAutosave)
 		INT_ID('N', 'M', 'E', 'D'),
 		iCount);
 
+	if ( iCount < 0 || iCount > MAX_GENTITIES )
+	{
+		G_Error( "SG: invalid NMED entity count %d (valid 0..%d)", iCount, MAX_GENTITIES );
+	}
+
 	int iPreviousEntRead = -1;
 	for (i=0; i<iCount; i++)
 	{
@@ -1086,6 +1092,10 @@ static void ReadGEntities(qboolean qbAutosave)
 			}
 			*/
 		}
+		else if ( pEntOriginal->NPC && gi.bIsFromZone( pEntOriginal->NPC, TAG_G_ALLOC ) )
+		{
+			gi.Free( pEntOriginal->NPC );
+		}
 
 		if (pEnt->client == (gclient_t*) -2)	// one of Mike G's NPC clients?
 		{
@@ -1121,6 +1131,11 @@ static void ReadGEntities(qboolean qbAutosave)
 				Game_SaveGamePostLoadNPCClient( pEnt );
 			}
 		}
+		else if ( iEntIndex >= MAX_CLIENTS && pEntOriginal->client &&
+			gi.bIsFromZone( pEntOriginal->client, TAG_G_ALLOC ) )
+		{
+			gi.Free( pEntOriginal->client );
+		}
 
 		// Some Icarus thing... (probably)
 		//
@@ -1151,6 +1166,10 @@ static void ReadGEntities(qboolean qbAutosave)
 			//
 			*pEnt->parms = tempParms;	// struct copy
 		}
+		else if ( pEntOriginal->parms && gi.bIsFromZone( pEntOriginal->parms, TAG_G_ALLOC ) )
+		{
+			gi.Free( pEntOriginal->parms );
+		}
 
 		if (pEnt->m_pVehicle)	// will be qtrue/qfalse
 		{
@@ -1176,6 +1195,10 @@ static void ReadGEntities(qboolean qbAutosave)
 			// copy over the one we've just loaded...
 			//
 			*pEnt->m_pVehicle = tempVehicle;	// struct copy
+		}
+		else if ( pEntOriginal->m_pVehicle && gi.bIsFromZone( pEntOriginal->m_pVehicle, TAG_G_ALLOC ) )
+		{
+			gi.Free( pEntOriginal->m_pVehicle );
 		}
 
 		// the scary ghoul2 stuff...  (fingers crossed)

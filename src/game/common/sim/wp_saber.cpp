@@ -4705,7 +4705,9 @@ void WP_SaberDamageTrace( gentity_t *ent, int saberNum, int bladeNum )
 						vec3_t hitDir;
 						VectorSubtract( trace.endpos, ent->currentOrigin, hitDir );
 						float totalDist = Distance( mp1, ent->currentOrigin );
-						float knockback = (totalDist-VectorNormalize( hitDir ))/totalDist * 200.0f;
+						float knockback = ( totalDist > 0.0f )
+							? ( ( totalDist - VectorNormalize( hitDir ) ) / totalDist * 200.0f )
+							: 0.0f;
 						hitDir[2] = 0;
 						//FIXME: do we need to call G_Throw?  Seems unfair to put actual knockback on them, stops the attack
 						//G_Throw( traceEnt, hitDir, knockback );
@@ -5289,9 +5291,9 @@ void WP_SaberDamageTrace( gentity_t *ent, int saberNum, int bladeNum )
 						hitOwner->client->ps.saberEventFlags |= SEF_BLOCKED;
 					}
 					//FIXME: base parry breaks on animation (saber attack level), not FP_SABER_OFFENSE
-					if ( hitOwnerPowerLevel > FORCE_LEVEL_2 || (!deflected && Q_irand( 0, PM_PowerLevelForSaberAnim( &hitOwner->client->ps ) - ent->client->ps.forcePowerLevel[FP_SABER_DEFENSE] ) > 0 ) )
+					if ( hitOwnerPowerLevel > FORCE_LEVEL_2 || (!deflected && Q_irand( 0, Q_max( 0, PM_PowerLevelForSaberAnim( &hitOwner->client->ps ) - ent->client->ps.forcePowerLevel[FP_SABER_DEFENSE] ) ) > 0 ) )
 					{//broke my parry altogether
-						if ( hitOwnerPowerLevel > FORCE_LEVEL_2 || Q_irand( 0, hitOwner->client->ps.forcePowerLevel[FP_SABER_OFFENSE] - ent->client->ps.forcePowerLevel[FP_SABER_DEFENSE] ) )
+						if ( hitOwnerPowerLevel > FORCE_LEVEL_2 || Q_irand( 0, Q_max( 0, hitOwner->client->ps.forcePowerLevel[FP_SABER_OFFENSE] - ent->client->ps.forcePowerLevel[FP_SABER_DEFENSE] ) ) )
 						{//chance of continuing with the attack (not bouncing back)
 							hitOwner->client->ps.saberEventFlags &= ~SEF_BLOCKED;
 							hitOwner->client->ps.saberBounceMove = LS_NONE;

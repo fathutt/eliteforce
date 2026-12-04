@@ -272,11 +272,22 @@ SetForceCmd SetForceTable[] = {
 	{ "saberThrow",			"setSaberThrow",		FORCE_LEVEL_3	},
 	{ "saberDefense",		"setSaberDefense",		FORCE_LEVEL_3	},
 	{ "saberOffense",		"setSaberOffense",		FORCE_LEVEL_5	},
+	{ "forceRage",			"setForceRage",			FORCE_LEVEL_3	},
+	{ "forceProtect",		"setForceProtect",		FORCE_LEVEL_3	},
+	{ "forceAbsorb",		"setForceAbsorb",		FORCE_LEVEL_3	},
+	{ "forceDrain",			"setForceDrain",		FORCE_LEVEL_3	},
+	{ "forceSight",			"setForceSight",		FORCE_LEVEL_3	},
 };
+static_assert( sizeof( SetForceTable ) / sizeof( SetForceTable[0] ) == NUM_FORCE_POWERS,
+	"SetForceTable must cover all NUM_FORCE_POWERS" );
 
 static void Svcmd_ForceSetLevel_f( int forcePower )
 {
-	if ( !&g_entities[0] || !g_entities[0].client )
+	if ( forcePower < 0 || forcePower >= NUM_FORCE_POWERS )
+	{
+		return;
+	}
+	if ( !g_entities[0].client )
 	{
 		return;
 	}
@@ -405,16 +416,16 @@ void Svcmd_SaberAttackCycle_f( void )
 			else
 			{//turn extra off
 				skipThisBlade = qfalse;
-				if ( WP_SaberBladeUseSecondBladeStyle( &self->client->ps.saber[1], bladeNum ) )
+				if ( WP_SaberBladeUseSecondBladeStyle( &self->client->ps.saber[0], bladeNum ) )
 				{//check to see if we should check the secondary style's flags
-					if ( (self->client->ps.saber[1].saberFlags2&SFL2_NO_MANUAL_DEACTIVATE2) )
+					if ( (self->client->ps.saber[0].saberFlags2&SFL2_NO_MANUAL_DEACTIVATE2) )
 					{
 						skipThisBlade = qtrue;
 					}
 				}
 				else
 				{//use the primary style's flags
-					if ( (self->client->ps.saber[1].saberFlags2&SFL2_NO_MANUAL_DEACTIVATE) )
+					if ( (self->client->ps.saber[0].saberFlags2&SFL2_NO_MANUAL_DEACTIVATE) )
 					{
 						skipThisBlade = qtrue;
 					}

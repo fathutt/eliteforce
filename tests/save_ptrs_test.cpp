@@ -48,6 +48,25 @@ int main()
 	check( "client_npc_sentinel_disallowed", !DF3_SaveClientIndexValid( -2, 1, 0 ) );
 	check( "client_neg3_rejected", !DF3_SaveClientIndexValid( -3, 1, 1 ) );
 
+	// 64-bit F_BOOLPTR encoding (FND-123): pointers with low 32 bits == 0 must encode as 1.
+	{
+		void *pNull = nullptr;
+		DF3_SaveBoolPtrEncode( &pNull );
+		check( "boolptr_null_is_0", reinterpret_cast<intptr_t>( pNull ) == 0 );
+
+		void *pLow = reinterpret_cast<void *>( static_cast<uintptr_t>( 0x1234 ) );
+		DF3_SaveBoolPtrEncode( &pLow );
+		check( "boolptr_low_is_1", reinterpret_cast<intptr_t>( pLow ) == 1 );
+
+		if ( sizeof( void * ) >= 8 ) {
+			void *pHigh4GB = reinterpret_cast<void *>( static_cast<uintptr_t>( 0x0000555500000000ULL ) );
+			DF3_SaveBoolPtrEncode( &pHigh4GB );
+			const intptr_t encoded = reinterpret_cast<intptr_t>( pHigh4GB );
+			check( "boolptr_4gb_aligned_is_1", encoded == 1 );
+			check( "boolptr_4gb_aligned_low32_is_1", static_cast<int32_t>( encoded ) == 1 );
+		}
+	}
+
 	if ( failures != 0 ) {
 		std::printf( "FAILED: %d check(s)\n", failures );
 		return 1;

@@ -4813,7 +4813,8 @@ static void PM_GroundTraceMissed( void ) {
 														float	dmg;
 
 														VectorCopy( pm->ps->velocity, vel );
-														time = Distance( trace.endpos, pm->ps->origin )/VectorLength( vel );
+														const float velLen = VectorLength( vel );
+														time = ( velLen > 0.0f ) ? ( Distance( trace.endpos, pm->ps->origin ) / velLen ) : 0.0f;
 														vel[2] -= 0.5 * time * pm->ps->gravity;
 
 														if ( trace.plane.normal[2] > 0.5 )
@@ -14026,7 +14027,7 @@ static void PM_Weapon( void )
 
 	if ( g_timescale != NULL )
 	{
-		if ( g_timescale->value < 1.0f )
+		if ( g_timescale->value > 0.0f && g_timescale->value < 1.0f )
 		{
 			if ( !MatrixMode )
 			{//Special test for Matrix Mode (tm)
@@ -14192,7 +14193,7 @@ static void PM_VehicleWeapon( void )
 
 	if ( g_timescale != NULL )
 	{
-		if ( g_timescale->value < 1.0f )
+		if ( g_timescale->value > 0.0f && g_timescale->value < 1.0f )
 		{
 			if ( !MatrixMode )
 			{//Special test for Matrix Mode (tm)
@@ -14395,7 +14396,7 @@ void PM_SetSpecialMoveValues (void )
 
 	if ( g_timescale != NULL )
 	{
-		if ( g_timescale->value < 1.0f )
+		if ( g_timescale->value > 0.0f && g_timescale->value < 1.0f )
 		{
 			if ( !MatrixMode )
 			{

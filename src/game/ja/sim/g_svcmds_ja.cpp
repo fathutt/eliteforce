@@ -120,7 +120,7 @@ void Svcmd_Saber_f( void )
 
 void Svcmd_SaberBlade_f( void )
 {
-	if ( gi.argc() < 2 )
+	if ( gi.argc() < 3 )
 	{
 		gi.Printf( "USAGE: saberblade <sabernum> <bladenum> [0 = off, 1 = on, no arg = toggle]\n" );
 		return;
@@ -145,7 +145,7 @@ void Svcmd_SaberBlade_f( void )
 		return;
 	}
 	qboolean turnOn;
-	if ( gi.argc() > 2 )
+	if ( gi.argc() > 3 )
 	{//explicit
 		turnOn = (qboolean)(atoi(gi.argv(3))!=0);
 	}

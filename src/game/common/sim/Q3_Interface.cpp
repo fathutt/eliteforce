@@ -3906,13 +3906,13 @@ static void Q3_SetForcePowerLevel ( int entID, int forcePower, int forceLevel )
 		return;
 	}
 
-	gentity_t	*self  = &g_entities[entID];
-
-	if ( !self )
+	if ( entID < 0 || entID >= MAX_GENTITIES )
 	{
 		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetForcePowerLevel: invalid entID %d\n", entID);
 		return;
 	}
+
+	gentity_t	*self  = &g_entities[entID];
 
 	if ( !self->client )
 	{
@@ -7062,14 +7062,15 @@ void	CDf3GameInterface::DebugPrint( e_DebugPrintLevel level, const char *format,
 				int		entNum;
 				char	*buffer;
 
-				sscanf( text, "%d", &entNum );
+				entNum = -1;
+				if ( sscanf( text, "%d", &entNum ) != 1 )
+					entNum = -1;
 
 				const int entFilter = GetEntFilter();
 				if ( ( entFilter >= 0 ) && ( entFilter != entNum ) )
 					return;
 
-				buffer = (char *) text;
-				buffer += 5;
+				buffer = ( strlen( text ) > 5 ) ? (char *)( text + 5 ) : (char *)"";
 
 				if ( ( entNum < 0 ) || ( entNum >= MAX_GENTITIES ) )
 					entNum = 0;
@@ -7403,12 +7404,13 @@ void	CDf3GameInterface::Set( int taskID, int entID, const char *type_name, const
 	gentity_t	*ent = &g_entities[entID];
 	float		float_data;
 	int			int_data, toSet;
-	vec3_t		vector_data;
+	vec3_t		vector_data = { 0.0f, 0.0f, 0.0f };
 
 	// eezstreet: Add support for cvars getting modified thru ICARUS script
 	if(strlen(type_name) > 5 && !Q_stricmpn(type_name, "cvar_", 5))
 	{
 		gi.cvar_set(type_name+5, data);
+		IIcarusInterface::GetIcarus()->Completed( ent->m_iIcarusID, taskID );
 		return;
 	}
 
@@ -9713,6 +9715,7 @@ int		CDf3GameInterface::GetVector( int entID, const char *name, vec3_t value )
 	case SET_PARM14:
 	case SET_PARM15:
 	case SET_PARM16:
+		VectorClear( value );
 		sscanf( ent->parms->parm[toGet - SET_PARM1], "%f %f %f", &value[0], &value[1], &value[2] );
 		break;
 
@@ -10034,7 +10037,7 @@ int		CDf3GameInterface::GetString( int entID, const char *name, char **value )
 int		CDf3GameInterface::Evaluate( int p1Type, const char *p1, int p2Type, const char *p2, int operatorType )
 {
 	float	f1=0, f2=0;
-	vec3_t	v1, v2;
+	vec3_t	v1 = { 0.0f, 0.0f, 0.0f }, v2 = { 0.0f, 0.0f, 0.0f };
 	char	*c1=0, *c2=0;
 	int		i1=0, i2=0;
 
