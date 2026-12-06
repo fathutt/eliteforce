@@ -736,6 +736,9 @@ extern	fileHandle_t	com_journalDataFile;
 extern	cvar_t			*com_journal;	// 0 off, 1 record, 2 play back; see Com_InitJournaling
 extern	cvar_t			*com_randomSeed;
 int		Com_JournalSeed( int seed );
+qboolean Com_JournalWorldHashActive( int *outStride );
+void	Com_JournalWorldHash( const char *mapName, int svTime, unsigned int tickIndex,
+			unsigned int crcPlayer, unsigned int crcEntities, unsigned int crcConfig );
 
 /*
 

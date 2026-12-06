@@ -234,6 +234,7 @@ df3_add_cxx_test(save_ptrs_test        ASAN CXX_STD 17 SOURCES save_ptrs_test.cp
 df3_add_cxx_test(save_rename_test      ASAN CXX_STD 17 SOURCES save_rename_test.cpp)
 df3_add_cxx_test(terminate_handler_test ASAN CXX_STD 17 SOURCES terminate_handler_test.cpp)
 df3_add_cxx_test(snapshot_overflow_test ASAN CXX_STD 17 SOURCES snapshot_overflow_test.cpp)
+df3_add_cxx_test(journal_tape_test     ASAN CXX_STD 17 SOURCES journal_tape_test.cpp)
 df3_add_cxx_test(core_platform_test    ASAN CXX_STD 17
 	SOURCES core_platform_test.cpp
 	INCLUDES "${CMAKE_SOURCE_DIR}/src/platform/sys"

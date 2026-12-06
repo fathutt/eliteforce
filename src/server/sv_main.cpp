@@ -24,6 +24,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "../server/exe_headers.h"
 
 #include "server.h"
+#include "core/journal_tape.h"
 #include "platform/sys/sys_util.h"
 /*
 Ghoul2 Insert Start
@@ -432,6 +433,145 @@ Player movement occurs as a result of packet events, which
 happen before SV_Frame is called
 ==================
 */
+static void SV_HashTrajectory( df3::Crc32 &crc, const trajectory_t &tr ) {
+	crc.updateI32( (int32_t)tr.trType );
+	crc.updateI32( tr.trTime );
+	crc.updateI32( tr.trDuration );
+	crc.updateVec3( tr.trBase );
+	crc.updateVec3( tr.trDelta );
+}
+
+// DET-10 / REPLAY-01: deterministic, pointer-free world fingerprint split by
+// subsystem (player, entities, configstrings) so a replay desync names both
+// the server tick and the world part that diverged.
+static void SV_ComputeWorldCrc( unsigned int &outPlayer, unsigned int &outEntities, unsigned int &outConfig ) {
+	df3::Crc32 playerCrc;
+	if ( svs.clients && svs.clients[0].state >= CS_CONNECTED && svs.clients[0].gentity && svs.clients[0].gentity->client ) {
+		const playerState_t *ps = svs.clients[0].gentity->client;
+		playerCrc.updateU8( 1 );
+		playerCrc.updateI32( ps->commandTime );
+		playerCrc.updateI32( ps->pm_type );
+		playerCrc.updateI32( ps->bobCycle );
+		playerCrc.updateI32( ps->pm_flags );
+		playerCrc.updateI32( ps->pm_time );
+		playerCrc.updateVec3( ps->origin );
+		playerCrc.updateVec3( ps->velocity );
+		playerCrc.updateI32( ps->weaponTime );
+		playerCrc.updateI32( ps->weaponChargeTime );
+		playerCrc.updateI32( ps->gravity );
+		playerCrc.updateI32( ps->leanofs );
+		playerCrc.updateI32( ps->friction );
+		playerCrc.updateI32( ps->speed );
+		for ( int i = 0; i < 3; ++i ) playerCrc.updateI32( ps->delta_angles[i] );
+		playerCrc.updateI32( ps->groundEntityNum );
+		playerCrc.updateI32( ps->legsAnim );
+		playerCrc.updateI32( ps->legsAnimTimer );
+		playerCrc.updateI32( ps->torsoAnim );
+		playerCrc.updateI32( ps->torsoAnimTimer );
+		playerCrc.updateI32( ps->movementDir );
+		playerCrc.updateI32( ps->eFlags );
+		playerCrc.updateI32( ps->eventSequence );
+		for ( int i = 0; i < MAX_PS_EVENTS; ++i ) {
+			playerCrc.updateI32( ps->events[i] );
+			playerCrc.updateI32( ps->eventParms[i] );
+		}
+		playerCrc.updateI32( ps->clientNum );
+		playerCrc.updateI32( ps->weapon );
+		playerCrc.updateI32( ps->weaponstate );
+		playerCrc.updateI32( ps->batteryCharge );
+		playerCrc.updateVec3( ps->viewangles );
+		playerCrc.updateFloat( ps->legsYaw );
+		playerCrc.updateI32( ps->viewheight );
+		for ( int i = 0; i < MAX_STATS; ++i ) playerCrc.updateI32( ps->stats[i] );
+		for ( int i = 0; i < MAX_PERSISTANT; ++i ) playerCrc.updateI32( ps->persistant[i] );
+		for ( int i = 0; i < MAX_POWERUPS; ++i ) playerCrc.updateI32( ps->powerups[i] );
+		for ( int i = 0; i < MAX_AMMO; ++i ) playerCrc.updateI32( ps->ammo[i] );
+		for ( int i = 0; i < MAX_INVENTORY; ++i ) playerCrc.updateI32( ps->inventory[i] );
+		playerCrc.updateI32( (int32_t)ps->saberInFlight );
+		playerCrc.updateI32( ps->viewEntity );
+		playerCrc.updateI32( ps->forcePowersActive );
+		playerCrc.updateI32( (int32_t)ps->dualSabers );
+		playerCrc.updateI32( ps->saber[0].numBlades );
+		playerCrc.updateI32( (int32_t)ps->saber[0].blade[0].active );
+		playerCrc.updateFloat( ps->saber[0].blade[0].length );
+	} else {
+		playerCrc.updateU8( 0 );
+	}
+
+	df3::Crc32 entCrc;
+	const int numEnts = ( ge && ge->num_entities > 0 ) ? ge->num_entities : 0;
+	entCrc.updateI32( numEnts );
+	int activeCount = 0;
+	for ( int i = 0; i < numEnts; ++i ) {
+		const gentity_t *ent = SV_GentityNum( i );
+		if ( !ent || !ent->inuse ) {
+			continue;
+		}
+		activeCount++;
+		entCrc.updateI32( i );
+		entCrc.updateI32( (int32_t)ent->linked );
+		entCrc.updateI32( ent->svFlags );
+		entCrc.updateI32( (int32_t)ent->bmodel );
+		entCrc.updateVec3( ent->mins );
+		entCrc.updateVec3( ent->maxs );
+		entCrc.updateI32( ent->contents );
+		entCrc.updateVec3( ent->absmin );
+		entCrc.updateVec3( ent->absmax );
+		entCrc.updateVec3( ent->currentOrigin );
+		entCrc.updateVec3( ent->currentAngles );
+		entCrc.updateI32( ent->owner ? ent->owner->s.number : -1 );
+
+		const entityState_t &s = ent->s;
+		entCrc.updateI32( s.number );
+		entCrc.updateI32( s.eType );
+		entCrc.updateI32( s.eFlags );
+		SV_HashTrajectory( entCrc, s.pos );
+		SV_HashTrajectory( entCrc, s.apos );
+		entCrc.updateI32( s.time );
+		entCrc.updateI32( s.time2 );
+		entCrc.updateVec3( s.origin );
+		entCrc.updateVec3( s.origin2 );
+		entCrc.updateVec3( s.angles );
+		entCrc.updateVec3( s.angles2 );
+		entCrc.updateI32( s.otherEntityNum );
+		entCrc.updateI32( s.otherEntityNum2 );
+		entCrc.updateI32( s.groundEntityNum );
+		entCrc.updateI32( s.constantLight );
+		entCrc.updateI32( s.loopSound );
+		entCrc.updateI32( s.modelindex );
+		entCrc.updateI32( s.modelindex2 );
+		entCrc.updateI32( s.modelindex3 );
+		entCrc.updateI32( s.clientNum );
+		entCrc.updateI32( s.frame );
+		entCrc.updateI32( s.solid );
+		entCrc.updateI32( s.event );
+		entCrc.updateI32( s.eventParm );
+		entCrc.updateI32( s.powerups );
+		entCrc.updateI32( s.weapon );
+		entCrc.updateI32( s.legsAnim );
+		entCrc.updateI32( s.legsAnimTimer );
+		entCrc.updateI32( s.torsoAnim );
+		entCrc.updateI32( s.torsoAnimTimer );
+		entCrc.updateI32( s.scale );
+		entCrc.updateI32( (int32_t)s.saberInFlight );
+		entCrc.updateI32( (int32_t)s.saberActive );
+	}
+	entCrc.updateI32( activeCount );
+
+	df3::Crc32 cfgCrc;
+	cfgCrc.updateString( sv_mapname ? sv_mapname->string : "" );
+	for ( int i = 0; i < MAX_CONFIGSTRINGS; ++i ) {
+		if ( sv.configstrings[i] && sv.configstrings[i][0] ) {
+			cfgCrc.updateI32( i );
+			cfgCrc.updateString( sv.configstrings[i] );
+		}
+	}
+
+	outPlayer = playerCrc.finish();
+	outEntities = entCrc.finish();
+	outConfig = cfgCrc.finish();
+}
+
 extern cvar_t	*cl_newClock;
 void SV_Frame( int msec,float fractionMsec ) {
 	int		frameMsec;
@@ -522,6 +662,17 @@ void SV_Frame( int msec,float fractionMsec ) {
 
 		// let everything in the world think and move
 		ge->RunFrame( sv.time );
+
+		sv.journalTick++;
+		int hashStride = 0;
+		if ( Com_JournalWorldHashActive( &hashStride )
+			&& hashStride > 0
+			&& ( sv.journalTick % static_cast<unsigned int>( hashStride ) ) == 0 ) {
+			unsigned int crcPlayer = 0, crcEntities = 0, crcConfig = 0;
+			SV_ComputeWorldCrc( crcPlayer, crcEntities, crcConfig );
+			Com_JournalWorldHash( sv_mapname ? sv_mapname->string : "",
+				sv.time, sv.journalTick, crcPlayer, crcEntities, crcConfig );
+		}
 	}
 
 	if ( com_speeds->integer ) {

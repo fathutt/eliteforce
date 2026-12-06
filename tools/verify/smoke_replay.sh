@@ -2,11 +2,12 @@
 # One tape, recorded and played back - DET-03.
 #
 # The smokesave run is recorded with journal 1: every event the engine was
-# given, the configs it read and its random seed go to journal.dat and
-# journaldata.dat. Then the same command line runs again in the same folder
-# with journal 2, which takes all of that from the tape instead of from the
-# machine, and the saved games the two runs wrote are compared chunk by chunk
-# (sav_compare.py, which leaves out only CMTM, the wall-clock time of the save).
+# given, the configs it read, its random seed and periodic world CRCs go to
+# journal.dfr and journaldata.dat. Then the same command line runs again in the
+# same folder with journal 2, which verifies the tape header (build hash, game)
+# and periodic world CRCs as it plays back, and the saved games the two runs
+# wrote are compared chunk by chunk (sav_compare.py, which leaves out only CMTM,
+# the wall-clock time of the save).
 #
 # What passing says: the world the game arrived at depends on the tape and on
 # nothing else the machine did - not the frame times the scheduler handed out,
@@ -66,14 +67,14 @@ DF3_SMOKE_WRAP="bash $WORK/capture.sh" \
 RUN="$(sed -n 's/.*run directory kept: //p' "$WORK/record.log" | head -1)"
 [ -d "$RUN" ] || { echo "FAIL: the recording kept no run folder"; exit 1; }
 trap 'cleanup; [ "${DF3_SMOKE_KEEP_RUN:-0}" = "1" ] || rm -rf "$RUN"' EXIT
-SAVES="$(dirname "$(find "$RUN/home" -name journal.dat | head -1)")/saves"
+SAVES="$(dirname "$(find "$RUN/home" -name journal.dfr | head -1)")/saves"
 [ -f "$RUN/replay_argv.txt" ] || { echo "FAIL: the recording's command line was not captured"; exit 1; }
 [ -d "$SAVES" ] || { echo "FAIL: the recording wrote no journal or no saves"; exit 1; }
 # Beside the run, not in $WORK: a kept run has to keep both sides of the
 # comparison, or a failure leaves only the half that did not explain itself.
 mkdir -p "$RUN/recorded"; cp "$SAVES"/*.sav "$RUN/recorded/"
 rm -f "$SAVES"/*.sav
-echo "recorded: $(stat -c %s "$(dirname "$SAVES")/journal.dat") bytes of events, $(ls "$RUN/recorded" | wc -l) save(s)"
+echo "recorded: $(stat -c %s "$(dirname "$SAVES")/journal.dfr") bytes of events, $(ls "$RUN/recorded" | wc -l) save(s)"
 
 echo "=== the playback: the same command line with journal $MODE"
 mapfile -t ARGS < "$RUN/replay_argv.txt"
@@ -132,6 +133,18 @@ if [ "$MODE" = 2 ] && [ "$REC_SEEDS" != "$REP_SEEDS" ]; then
     exit 1
 fi
 echo "game random seed(s): recorded=[$REC_SEEDS] playback=[$REP_SEEDS]"
+
+# DET-10: verify periodic world CRCs were recorded and verified on playback.
+REC_CRCS="$(sed -n 's/.*journal: \([0-9][0-9]*\) world CRC sample(s) recorded.*/\1/p' "$RUN/run.log" | tail -1)"
+[ -n "$REC_CRCS" ] && [ "$REC_CRCS" -ge 1 ] || { echo "FAIL: recording logged no world CRC samples (got '${REC_CRCS:-none}')"; exit 1; }
+if [ "$MODE" = 2 ]; then
+    REP_CRCS="$(sed -n 's/.*journal: \([0-9][0-9]*\) world CRC sample(s) verified.*/\1/p' "$RUN/replay.log" | tail -1)"
+    [ -n "$REP_CRCS" ] && [ "$REP_CRCS" = "$REC_CRCS" ] || {
+        echo "FAIL: world CRC count mismatch: recorded=${REC_CRCS} vs verified=${REP_CRCS:-none}"
+        exit 1
+    }
+    echo "world CRC samples: recorded=${REC_CRCS} verified=${REP_CRCS}"
+fi
 
 fail=0
 for f in "$RUN/recorded"/*.sav; do

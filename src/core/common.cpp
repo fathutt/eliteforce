@@ -27,6 +27,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include <stdexcept>
 #include <exception>
 #include "terminate_handler.h"
+#include "journal_tape.h"
 #include "q_shared.h"
 #include "client/cl_binds.h"
 #include "qcommon.h"
@@ -50,6 +51,10 @@ static fileHandle_t	camerafile;
 fileHandle_t	com_journalFile;
 fileHandle_t	com_journalDataFile;		// config files are written here
 cvar_t		*com_journal;
+static cvar_t	*com_journalHashStride;
+static unsigned int com_journalActiveHashStride = 0;
+static unsigned int com_journalWorldChecks = 0;
+static std::string com_startupCommandLine;
 
 cvar_t	*com_speeds;
 cvar_t	*com_developer;
@@ -898,24 +903,34 @@ sysEvent_t	com_pushedEvents[MAX_PUSHED_EVENTS];
 Com_GetRealEvent
 =================
 */
-// THE TAPE - DET-03.
+// THE TAPE - DET-03 / DET-10 (REPLAY-01).
 //
 // Everything the engine is told from outside arrives here: keys, mouse,
 // console lines, and - in the empty event that ends every batch - the time.
 // Frame length, sv.time, cls.realtime and the game's seed all grow from those
 // times (docs/DF3/DF3-DET-03-Clock-Census.md), so writing down every event this
 // returns, empty ones included, and handing the same ones back later replays
-// the run. That was Quake III's journal; the file handles and the shutdown
-// survived and the reading and writing did not. This is the reading and writing
-// again, and two things it never had: the engine's random seed, which is taken
-// before the first event (Com_JournalSeed), and a header that says what the
-// tape is, so a tape from another build is refused instead of replayed wrong.
+// the run.
 //
-// A record is five little-endian 32-bit numbers - time, type, value, value2,
-// length - and then length bytes. Written field by field, not as the struct,
-// because the struct has a pointer in it and padding that differs by compiler.
-static const char	JOURNAL_MAGIC[4] = { 'D', 'F', '3', 'J' };
-static const int	JOURNAL_VERSION = 1;
+// DET-10 upgrades the tape to journal.dfr (DF3R v2, see journal_tape.h): the
+// header carries the build hash (GIT_TAG), game id, startup argv and world-CRC
+// stride, so a tape from another build or game is refused loudly; and the
+// stream interleaves tagged event records with periodic world CRC records
+// (player, entities, config) verified on the matching server tick.
+
+static qboolean Com_JournalWriteBytes( const void *buf, size_t len ) {
+	if ( !len ) {
+		return qtrue;
+	}
+	return ( FS_Write( buf, (int)len, com_journalFile ) == (int)len ) ? qtrue : qfalse;
+}
+
+static qboolean Com_JournalReadBytes( void *buf, size_t len ) {
+	if ( !len ) {
+		return qtrue;
+	}
+	return ( FS_Read( buf, (int)len, com_journalFile ) == (int)len ) ? qtrue : qfalse;
+}
 
 static qboolean Com_JournalWriteInts( fileHandle_t f, const int *v, int n ) {
 	for ( int i = 0; i < n; i++ ) {
@@ -938,8 +953,20 @@ static qboolean Com_JournalReadInts( fileHandle_t f, int *v, int n ) {
 	return qtrue;
 }
 
+static void Com_JournalReportSummary( void ) {
+	if ( !com_journal || !com_journalFile ) {
+		return;
+	}
+	if ( com_journal->integer == 1 ) {
+		Com_Printf( "journal: %u world CRC sample(s) recorded\n", com_journalWorldChecks );
+	} else if ( com_journal->integer == 2 ) {
+		Com_Printf( "journal: %u world CRC sample(s) verified\n", com_journalWorldChecks );
+	}
+}
+
 // The end of a tape is the end of the run: there is nothing left that happened.
 static void NORETURN Com_JournalEnded( const char *what ) {
+	Com_JournalReportSummary();
 	Com_Printf( "journal: %s, the replay is over\n", what );
 	Com_Quit_f();
 }
@@ -948,6 +975,23 @@ sysEvent_t	Com_GetRealEvent( void ) {
 	sysEvent_t	ev;
 
 	if ( com_journal && com_journal->integer == 2 && com_journalFile ) {
+		uint8_t tag = 0;
+		if ( FS_Read( &tag, 1, com_journalFile ) != 1 ) {
+			Com_JournalEnded( "the tape ended" );
+		}
+		if ( tag == df3::DF3_JREC_WORLD_CRC ) {
+			df3::JournalWorldCrc rec;
+			auto reader = []( void *p, size_t n ) -> bool { return Com_JournalReadBytes( p, n ) != qfalse; };
+			if ( df3::ReadJournalWorldCrcPayload( reader, rec ) ) {
+				Com_Error( ERR_FATAL,
+					"journal: desync -- expected event record, found world CRC at tick %u (sv.time=%i)",
+					rec.tickIndex, rec.svTime );
+			}
+			Com_Error( ERR_FATAL, "journal: desync -- expected event record, found truncated world CRC" );
+		}
+		if ( tag != df3::DF3_JREC_EVENT ) {
+			Com_Error( ERR_FATAL, "journal: corrupt record tag %u", (unsigned)tag );
+		}
 		int v[5];
 		if ( !Com_JournalReadInts( com_journalFile, v, 5 ) ) {
 			Com_JournalEnded( "the tape ended" );
@@ -974,9 +1018,11 @@ sysEvent_t	Com_GetRealEvent( void ) {
 	ev = Sys_GetEvent();
 
 	if ( com_journal && com_journal->integer == 1 && com_journalFile ) {
+		const uint8_t tag = df3::DF3_JREC_EVENT;
 		const int v[5] = { ev.evTime, (int)ev.evType, ev.evValue, ev.evValue2,
 			ev.evPtr ? ev.evPtrLength : 0 };
-		if ( !Com_JournalWriteInts( com_journalFile, v, 5 )
+		if ( FS_Write( &tag, 1, com_journalFile ) != 1
+			|| !Com_JournalWriteInts( com_journalFile, v, 5 )
 			|| ( v[4] && FS_Write( ev.evPtr, v[4], com_journalFile ) != v[4] ) ) {
 			Com_Printf( S_COLOR_YELLOW "journal: could not write, recording stops here\n" );
 			FS_FCloseFile( com_journalFile );
@@ -985,6 +1031,72 @@ sysEvent_t	Com_GetRealEvent( void ) {
 	}
 
 	return ev;
+}
+
+qboolean Com_JournalWorldHashActive( int *outStride ) {
+	if ( !com_journal || !com_journalFile || com_journalActiveHashStride == 0 ) {
+		return qfalse;
+	}
+	if ( com_journal->integer != 1 && com_journal->integer != 2 ) {
+		return qfalse;
+	}
+	if ( outStride ) {
+		*outStride = (int)com_journalActiveHashStride;
+	}
+	return qtrue;
+}
+
+void Com_JournalWorldHash( const char *mapName, int svTime, unsigned int tickIndex,
+	unsigned int crcPlayer, unsigned int crcEntities, unsigned int crcConfig ) {
+	if ( !com_journal || !com_journalFile || com_journalActiveHashStride == 0 ) {
+		return;
+	}
+
+	df3::JournalWorldCrc actual;
+	actual.svTime = svTime;
+	actual.tickIndex = tickIndex;
+	actual.crcPlayer = crcPlayer;
+	actual.crcEntities = crcEntities;
+	actual.crcConfig = crcConfig;
+	actual.crcTotal = df3::CombineWorldCrc( svTime, crcPlayer, crcEntities, crcConfig );
+
+	if ( com_journal->integer == 1 ) {
+		auto writer = []( const void *p, size_t n ) -> bool { return Com_JournalWriteBytes( p, n ) != qfalse; };
+		if ( !df3::WriteJournalWorldCrcRecord( writer, actual ) ) {
+			Com_Printf( S_COLOR_YELLOW "journal: could not write world CRC, recording stops here\n" );
+			FS_FCloseFile( com_journalFile );
+			com_journalFile = 0;
+			return;
+		}
+		com_journalWorldChecks++;
+		return;
+	}
+
+	if ( com_journal->integer == 2 ) {
+		uint8_t tag = 0;
+		if ( FS_Read( &tag, 1, com_journalFile ) != 1 ) {
+			Com_Error( ERR_FATAL,
+				"journal: tape ended before world CRC on map \"%s\" at tick %u (sv.time=%i)",
+				( mapName && mapName[0] ) ? mapName : "<none>", tickIndex, svTime );
+		}
+		if ( tag != df3::DF3_JREC_WORLD_CRC ) {
+			Com_Error( ERR_FATAL,
+				"journal: desync -- expected world CRC on map \"%s\" at tick %u (sv.time=%i), found record tag %u",
+				( mapName && mapName[0] ) ? mapName : "<none>", tickIndex, svTime, (unsigned)tag );
+		}
+		df3::JournalWorldCrc expected;
+		auto reader = []( void *p, size_t n ) -> bool { return Com_JournalReadBytes( p, n ) != qfalse; };
+		if ( !df3::ReadJournalWorldCrcPayload( reader, expected ) ) {
+			Com_Error( ERR_FATAL,
+				"journal: truncated world CRC record on map \"%s\" at tick %u (sv.time=%i)",
+				( mapName && mapName[0] ) ? mapName : "<none>", tickIndex, svTime );
+		}
+		std::string diff;
+		if ( !df3::CompareJournalWorldCrc( expected, actual, mapName, diff ) ) {
+			Com_Error( ERR_FATAL, "journal: %s", diff.c_str() );
+		}
+		com_journalWorldChecks++;
+	}
 }
 
 /*
@@ -1016,42 +1128,67 @@ int Com_JournalSeed( int seed ) {
 =================
 Com_InitJournaling
 
-journal 1 writes journal.dat (events) and journaldata.dat (every .cfg read,
-see FS_ReadFile) in the home folder; journal 2 reads them back instead of the
-system and the disk. Before Com_ExecuteCfg, so the configs are on the tape.
+journal 1 writes journal.dfr (header, seed, events and periodic world CRCs) and
+journaldata.dat (every .cfg read, see FS_ReadFile) in the home folder; journal 2
+reads them back instead of the system and the disk. Before Com_ExecuteCfg, so
+the configs are on the tape.
 =================
 */
 static void Com_InitJournaling( void ) {
 	com_journal = Cvar_Get( "journal", "0", CVAR_INIT,
-		"1 records every input event and config read to journal.dat, 2 plays them back instead; command line only" );
+		"1 records events, config reads and world CRCs to journal.dfr, 2 plays them back instead; command line only" );
+	com_journalHashStride = Cvar_Get( "journal_hashStride", "20", CVAR_INIT,
+		"server ticks between world CRC checkpoints written into journal.dfr (0 disables); command line only" );
+	com_journalActiveHashStride = 0;
+	com_journalWorldChecks = 0;
 	if ( !com_journal->integer ) {
 		return;
 	}
 
+	const std::string runningBuild = GIT_TAG;
+	const std::string runningGame = ( com_game && com_game->string && com_game->string[0] )
+		? com_game->string : "academy";
+
 	if ( com_journal->integer == 1 ) {
-		com_journalFile = FS_FOpenFileWrite( "journal.dat", qtrue );
+		com_journalFile = FS_FOpenFileWrite( "journal.dfr", qtrue );
 		com_journalDataFile = FS_FOpenFileWrite( "journaldata.dat", qtrue );
 		if ( !com_journalFile || !com_journalDataFile ) {
-			Com_Error( ERR_FATAL, "journal: could not create journal.dat or journaldata.dat" );
+			Com_Error( ERR_FATAL, "journal: could not create journal.dfr or journaldata.dat" );
 		}
 		FS_ForceFlush( com_journalFile );
 		FS_ForceFlush( com_journalDataFile );
-		FS_Write( JOURNAL_MAGIC, 4, com_journalFile );
-		Com_JournalWriteInts( com_journalFile, &JOURNAL_VERSION, 1 );
-		Com_Printf( "journal: recording to journal.dat\n" );
+
+		df3::JournalHeader hdr;
+		hdr.version = df3::DF3_JOURNAL_VERSION;
+		hdr.hashStride = ( com_journalHashStride->integer > 0 )
+			? static_cast<uint32_t>( com_journalHashStride->integer ) : 0u;
+		hdr.buildHash = runningBuild;
+		hdr.gameId = runningGame;
+		hdr.argv = com_startupCommandLine;
+
+		auto writer = []( const void *p, size_t n ) -> bool { return Com_JournalWriteBytes( p, n ) != qfalse; };
+		if ( !df3::WriteJournalHeader( writer, hdr ) ) {
+			Com_Error( ERR_FATAL, "journal: failed to write journal.dfr header" );
+		}
+		com_journalActiveHashStride = hdr.hashStride;
+		Com_Printf( "journal: recording to journal.dfr (build=%s, game=%s, hashStride=%u)\n",
+			hdr.buildHash.c_str(), hdr.gameId.c_str(), hdr.hashStride );
 	} else if ( com_journal->integer == 2 ) {
-		FS_FOpenFileRead( "journal.dat", &com_journalFile, qtrue );
+		FS_FOpenFileRead( "journal.dfr", &com_journalFile, qtrue );
 		FS_FOpenFileRead( "journaldata.dat", &com_journalDataFile, qtrue );
 		if ( !com_journalFile || !com_journalDataFile ) {
-			Com_Error( ERR_FATAL, "journal: journal.dat or journaldata.dat is missing" );
+			Com_Error( ERR_FATAL, "journal: journal.dfr or journaldata.dat is missing" );
 		}
-		char magic[4];
-		int version = 0;
-		if ( FS_Read( magic, 4, com_journalFile ) != 4 || memcmp( magic, JOURNAL_MAGIC, 4 )
-			|| !Com_JournalReadInts( com_journalFile, &version, 1 ) || version != JOURNAL_VERSION ) {
-			Com_Error( ERR_FATAL, "journal: journal.dat is not a version %i tape", JOURNAL_VERSION );
+		df3::JournalHeader hdr;
+		std::string err;
+		auto reader = []( void *p, size_t n ) -> bool { return Com_JournalReadBytes( p, n ) != qfalse; };
+		if ( !df3::ReadJournalHeader( reader, hdr, err )
+			|| !df3::ValidateJournalHeader( hdr, runningBuild, runningGame, err ) ) {
+			Com_Error( ERR_FATAL, "journal: %s", err.c_str() );
 		}
-		Com_Printf( "journal: playing back journal.dat\n" );
+		com_journalActiveHashStride = hdr.hashStride;
+		Com_Printf( "journal: playing back journal.dfr (build=%s, game=%s, hashStride=%u, argv=%s)\n",
+			hdr.buildHash.c_str(), hdr.gameId.c_str(), hdr.hashStride, hdr.argv.c_str() );
 	} else {
 		Com_Printf( S_COLOR_YELLOW "journal: %i means nothing, left off\n", com_journal->integer );
 	}
@@ -1424,6 +1561,10 @@ void Com_Init( char *commandLine ) {
 	try {
 		Com_InitZoneMemory();
 		Cvar_Init ();
+
+		// Save the unmutated command line before Com_ParseCommandLine splits
+		// '+' delimiters with NUL bytes, so journal.dfr can record argv intact.
+		com_startupCommandLine = commandLine ? commandLine : "";
 
 		// prepare enough of the subsystems to handle
 		// cvar and command buffer management
@@ -2417,6 +2558,7 @@ void Com_Shutdown (void) {
 	}
 
 	if ( com_journalFile ) {
+		Com_JournalReportSummary();
 		FS_FCloseFile( com_journalFile );
 		com_journalFile = 0;
 	}
