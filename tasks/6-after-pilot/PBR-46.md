@@ -5,7 +5,6 @@ status: pending
 effort: m
 tags: ["pbr", "рендер"]
 phase: "4 Рендер"
-dependencies: ["PBR-45"]
 ---
 
 ## Задача
