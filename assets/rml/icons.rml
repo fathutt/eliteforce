@@ -71,13 +71,29 @@
 		   is transparent and this blue shows through it. */
 		div#shape_close   { left:   0dp; decorator: image(icon-close);         image-color: #00ff00; background-color: #0000ff; }
 		div#shape_check   { left:  80dp; decorator: image(icon-check);         image-color: #ff00ff; }
-		div#shape_left    { left: 160dp; decorator: image(icon-chevron-right); image-color: #ffff00; }
+		div#shape_left    { left: 160dp; decorator: image(icon-chevron-left);  image-color: #ffff00; }
 		div#shape_right   { left: 240dp; decorator: image(icon-chevron-right); image-color: #00ffff; }
 		div#shape_dot     { left: 320dp; decorator: image(icon-dot);           image-color: #ff8000; }
 
 		/* The colour sheet keeps its own palette, so these are not tinted. */
 		div#colour_health { left:   0dp; top: 180dp; decorator: image(icon-health); }
 		div#colour_shield { left:  80dp; top: 180dp; decorator: image(icon-shield); }
+
+		div.opt
+		{
+			padding: 1dp 4dp 1dp 4dp;
+			tab-index: auto;
+		}
+
+		div.opt:hover	{ background-color: #23303c; color: #ffffff; }
+		div.opt:focus	{ background-color: #1d3a52; color: #ffffff; }
+
+		div#back
+		{
+			position: absolute;
+			left: 0dp;
+			top: 300dp;
+		}
 	</style>
 </head>
 <body>

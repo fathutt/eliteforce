@@ -68,6 +68,7 @@ qboolean CL_RmlCursorPos( float *x, float *y );
 // pass it on. The inspector never takes the keyboard - see the note in the
 // source - so this is only ever true while cl_rmlMenu names a document.
 qboolean CL_RmlWantsKeys( void );
+qboolean CL_RmlIsBinding( void );
 qboolean CL_RmlKeyEvent( int key, qboolean down );
 
 // Escape pressed with no screen up. False means the interface is not built in

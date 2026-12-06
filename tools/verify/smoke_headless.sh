@@ -5744,6 +5744,11 @@ fi
 
 if [ "${DF3_SMOKE_FRONTMENU:-0}" = "1" ]; then
     {
+        # Measure the dialog transitions rather than the 120 ms fade (which
+        # smokermlsettings tests on its own): under cheap drawing 20 frames can
+        # run in under 120 ms, leaving the outgoing document mid-fade when the
+        # next inspector_text runs.
+        echo "set cl_rmlFade 0"
         echo "wait 40"
         echo "inspector_text title"
         echo "inspector_text map_yavin1"

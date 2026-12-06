@@ -95,7 +95,9 @@
 				     how every door on every screen here behaves. -->
 				<div class="opt" id="goto_force">Force powers</div>
 
-				<div class="opt" id="goto_character">Character</div>
+				<div class="opt" id="goto_appearance">Appearance</div>
+
+				<div class="opt" id="back">Back</div>
 			</div>
 		</div>
 </div>

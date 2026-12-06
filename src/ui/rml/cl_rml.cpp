@@ -33,6 +33,8 @@ Foundation.
 // next file in this directory to rediscover it.
 #ifdef DF3_RMLUI
 #include <RmlUi/Core.h>
+#include <string>
+#include <vector>
 #endif
 
 #include "client/client.h"
@@ -163,6 +165,7 @@ cvar_t							*cl_rmlMenu = NULL;
 // both interfaces exist, "which one does the escape key reach" has to be one
 // thing somebody can say. It goes away with the old menu, not before.
 static qboolean					rml_test_shown = qfalse;
+static Rml::ElementDocument		*rml_test_doc;
 
 // Declared here and defined further down, beside the code that owns them.
 // CL_RmlShutdown has to clear both and it is at the top of the file with the
@@ -245,17 +248,25 @@ static char						rml_menu_name[MAX_QPATH];
 static char						rml_menu_failed[MAX_QPATH];
 static qboolean					rml_menu_options;
 
+// Deferred DOM rebuild mask for clicks dispatched inside Df3OptionListener::ProcessEvent
+// so SetInnerRML never destroys the event target mid-dispatch (UI-98).
+enum {
+	RML_DIRTY_CHARACTER	= ( 1u << 0 ),
+	RML_DIRTY_FORCE		= ( 1u << 1 ),
+	RML_DIRTY_MOVES		= ( 1u << 2 ),
+	RML_DIRTY_DATAPAD	= ( 1u << 3 ),
+	RML_DIRTY_BINDS		= ( 1u << 4 ),
+};
+static qboolean					rml_inEvent;
+static unsigned					rml_menu_dirty;
+static char						rml_menu_focusAfter[MAX_QPATH];
+
 // The rows of the screen that is up, in document order, and which one the
 // keyboard is on.
 //
-// Taken from the DOCUMENT rather than from the settings table, because there is
-// more than one kind of screen now: a menu of two buttons and a list of saved
-// games have no table behind them at all, and a keyboard that only understood
-// the settings list would leave those two screens mouse-only for no reason a
-// person could see. Anything with the class "opt" and an id is a row.
-#define MAX_MENU_ROWS 64
-static char						rml_rows[MAX_MENU_ROWS][MAX_QPATH];
-static int						rml_rowCount;
+// Stored dynamically rather than capped at 64 so JA Controls (67 rows) and
+// large save lists never drop trailing rows or Back (UI-98).
+static std::vector<std::string>	rml_rows;
 static int						rml_menu_row = -1;
 
 // Where escape goes back to.
@@ -515,6 +526,8 @@ void CL_RmlShutdown( void )
 	rml_active = qfalse;
 	rml_context = NULL;
 	rml_inspector = NULL;
+	rml_test_doc = NULL;
+	rml_test_shown = qfalse;
 	rml_console = NULL;
 	rml_console_tried = qfalse;
 	rml_connect = NULL;
@@ -523,6 +536,10 @@ void CL_RmlShutdown( void )
 	rml_menu_closing = NULL;
 	rml_menu_name[0] = '\0';
 	rml_menu_failed[0] = '\0';
+	rml_menu_dirty = 0;
+	rml_menu_focusAfter[0] = '\0';
+	rml_rows.clear();
+	rml_menu_row = -1;
 	CL_RmlForgetLaterDocuments();
 	Rml::Shutdown();
 
@@ -600,26 +617,18 @@ static void CL_RmlSetText( Rml::ElementDocument *doc, const char *id, const char
 // doing one thing to the mouse and another to the keyboard.
 static qboolean CL_RmlActivate( const char *id );
 static void CL_RmlFocusById( const char *id );
+static void CL_RmlFlushDirty( void );
 
-// The rows of the document that is up, in the order they are drawn.
-//
-// Walked depth first, by hand, because RmlUi's GetElementsByClassName does not
-// answer in document order: measured on the settings screen, it returned "back"
-// FIRST - it is a direct child of the frame, while the settings rows are nested
-// one level deeper inside the scrolling list. A keyboard using that order walks
-// the screen in an order nobody can see, and the only symptom is that the arrow
-// keys feel wrong.
 static void CL_RmlCollectRow( Rml::Element *element )
 {
-	if ( !element || rml_rowCount >= MAX_MENU_ROWS ) {
+	if ( !element ) {
 		return;
 	}
 
 	const Rml::String id = element->GetId();
 
 	if ( !id.empty() && element->IsClassSet( "opt" ) ) {
-		Q_strncpyz( rml_rows[rml_rowCount], id.c_str(), sizeof( rml_rows[0] ) );
-		rml_rowCount++;
+		rml_rows.push_back( id );
 	}
 
 	for ( int i = 0; i < element->GetNumChildren(); i++ ) {
@@ -629,7 +638,7 @@ static void CL_RmlCollectRow( Rml::Element *element )
 
 static void CL_RmlCollectRows( Rml::ElementDocument *doc )
 {
-	rml_rowCount = 0;
+	rml_rows.clear();
 	rml_menu_row = -1;
 
 	CL_RmlCollectRow( doc );
@@ -842,7 +851,10 @@ public:
 				// it belongs to.
 				CL_RmlFocusById( id.c_str() );
 
-				if ( CL_RmlActivate( id.c_str() ) ) {
+				rml_inEvent = qtrue;
+				const qboolean handled = CL_RmlActivate( id.c_str() );
+				rml_inEvent = qfalse;
+				if ( handled ) {
 					return;
 				}
 			}
@@ -1943,6 +1955,68 @@ static void CL_RmlBuildCharacter( Rml::ElementDocument *doc )
 	preview->SetAttribute( "saber", Cvar_VariableString( "g_saber" ) );
 }
 
+static void CL_RmlBuildForce( Rml::ElementDocument *doc );
+static void CL_RmlBuildMoves( Rml::ElementDocument *doc );
+static void CL_RmlBuildDatapad( Rml::ElementDocument *doc );
+static void CL_RmlBuildBinds( Rml::ElementDocument *doc );
+static void CL_RmlBindWaiting( Rml::ElementDocument *doc, int row, qboolean waiting );
+
+static void CL_RmlScheduleRebuild( unsigned flag, const char *focusId = NULL )
+{
+	rml_menu_dirty |= flag;
+	if ( focusId && focusId[0] ) {
+		Q_strncpyz( rml_menu_focusAfter, focusId, sizeof( rml_menu_focusAfter ) );
+	}
+	if ( !rml_inEvent ) {
+		CL_RmlFlushDirty();
+	}
+}
+
+static void CL_RmlFlushDirty( void )
+{
+	if ( !rml_menu_dirty ) {
+		return;
+	}
+	const unsigned dirty = rml_menu_dirty;
+	rml_menu_dirty = 0;
+
+	char focusId[MAX_QPATH];
+	Q_strncpyz( focusId, rml_menu_focusAfter, sizeof( focusId ) );
+	rml_menu_focusAfter[0] = '\0';
+
+	if ( !rml_menu ) {
+		return;
+	}
+
+	if ( dirty & RML_DIRTY_CHARACTER ) {
+		CL_RmlBuildCharacter( rml_menu );
+	}
+	if ( dirty & RML_DIRTY_FORCE ) {
+		CL_RmlBuildForce( rml_menu );
+	}
+	if ( dirty & RML_DIRTY_MOVES ) {
+		CL_RmlBuildMoves( rml_menu );
+	}
+	if ( dirty & RML_DIRTY_DATAPAD ) {
+		Rml::Element *host = rml_menu->GetElementById( "datapad" );
+		if ( host ) {
+			host->RemoveAttribute( "page" );
+		}
+		CL_RmlBuildDatapad( rml_menu );
+	}
+	if ( dirty & RML_DIRTY_BINDS ) {
+		CL_RmlBuildBinds( rml_menu );
+		if ( rml_bindWait >= 0 ) {
+			CL_RmlBindWaiting( rml_menu, rml_bindWait, qtrue );
+		}
+	}
+
+	CL_RmlCollectRows( rml_menu );
+	if ( focusId[0] ) {
+		CL_RmlFocusById( focusId );
+	}
+}
+
 static qboolean CL_RmlActivate( const char *id )
 {
 	// A BLADE COLOUR, written as the word the cvar holds.
@@ -1974,8 +2048,7 @@ static qboolean CL_RmlActivate( const char *id )
 			// the full character screen, the pause one and Outcast's - because
 			// each column fills only if the document names a host for it.
 			// Three builders would be the same code with lines deleted.
-			CL_RmlBuildCharacter( rml_menu );
-			CL_RmlCollectRows( rml_menu );
+			CL_RmlScheduleRebuild( RML_DIRTY_CHARACTER, id );
 		}
 
 		return qtrue;
@@ -2035,8 +2108,7 @@ static qboolean CL_RmlActivate( const char *id )
 				loadout.powerLevel[power] );
 		}
 
-		CL_RmlBuildForce( rml_menu );
-		CL_RmlCollectRows( rml_menu );
+		CL_RmlScheduleRebuild( RML_DIRTY_FORCE, id );
 		return qtrue;
 	}
 
@@ -2070,8 +2142,7 @@ static qboolean CL_RmlActivate( const char *id )
 		Com_Printf( "force: power %i given back, level %i\n", power,
 			loadout.powerLevel[power] );
 
-		CL_RmlBuildForce( rml_menu );
-		CL_RmlCollectRows( rml_menu );
+		CL_RmlScheduleRebuild( RML_DIRTY_FORCE, id );
 		return qtrue;
 	}
 
@@ -2087,8 +2158,7 @@ static qboolean CL_RmlActivate( const char *id )
 			// left is not move three of this one.
 			rml_move = 0;
 
-			CL_RmlBuildMoves( rml_menu );
-			CL_RmlCollectRows( rml_menu );
+			CL_RmlScheduleRebuild( RML_DIRTY_MOVES, id );
 		}
 		return qtrue;
 	}
@@ -2099,8 +2169,7 @@ static qboolean CL_RmlActivate( const char *id )
 		if ( move >= 0 && move < CL_MoveCount( rml_moveGroup ) ) {
 			rml_move = move;
 
-			CL_RmlBuildMoves( rml_menu );
-			CL_RmlCollectRows( rml_menu );
+			CL_RmlScheduleRebuild( RML_DIRTY_MOVES, id );
 
 			// AND ITS SOUND (UI-52): the jump, the roll or one of the sabre's
 			// six, as the old screen played them - on the click, not on the
@@ -2157,8 +2226,7 @@ static qboolean CL_RmlActivate( const char *id )
 				Cvar_Set( rml_charCvars[part], "" );
 			}
 
-			CL_RmlBuildCharacter( rml_menu );
-			CL_RmlCollectRows( rml_menu );
+			CL_RmlScheduleRebuild( RML_DIRTY_CHARACTER, id );
 		}
 
 		return qtrue;
@@ -2173,8 +2241,7 @@ static qboolean CL_RmlActivate( const char *id )
 			Cvar_Set( rml_charCvars[UI_PART_HEAD], name );
 			Com_Printf( "character: head is %s\n", name );
 
-			CL_RmlBuildCharacter( rml_menu );
-			CL_RmlCollectRows( rml_menu );
+			CL_RmlScheduleRebuild( RML_DIRTY_CHARACTER, id );
 		}
 
 		return qtrue;
@@ -2195,8 +2262,7 @@ static qboolean CL_RmlActivate( const char *id )
 			Cvar_Set( rml_charCvars[UI_PART_LEGS], legs );
 			Com_Printf( "character: outfit is %s and %s\n", torso, legs );
 
-			CL_RmlBuildCharacter( rml_menu );
-			CL_RmlCollectRows( rml_menu );
+			CL_RmlScheduleRebuild( RML_DIRTY_CHARACTER, id );
 		}
 
 		return qtrue;
@@ -2218,8 +2284,7 @@ static qboolean CL_RmlActivate( const char *id )
 			Com_Printf( "character: colour is %i %i %i\n",
 				rgb[0], rgb[1], rgb[2] );
 
-			CL_RmlBuildCharacter( rml_menu );
-			CL_RmlCollectRows( rml_menu );
+			CL_RmlScheduleRebuild( RML_DIRTY_CHARACTER, id );
 		}
 
 		return qtrue;
@@ -2234,8 +2299,7 @@ static qboolean CL_RmlActivate( const char *id )
 			Cvar_Set( "g_saber", name );
 			Com_Printf( "character: hilt is %s\n", name );
 
-			CL_RmlBuildCharacter( rml_menu );
-			CL_RmlCollectRows( rml_menu );
+			CL_RmlScheduleRebuild( RML_DIRTY_CHARACTER, id );
 		}
 
 		return qtrue;
@@ -2259,8 +2323,7 @@ static qboolean CL_RmlActivate( const char *id )
 				// and a screen that is only half wired satisfies one of them.
 				Com_Printf( "character: %s is %s\n", parts[part], name );
 
-				CL_RmlBuildCharacter( rml_menu );
-				CL_RmlCollectRows( rml_menu );
+				CL_RmlScheduleRebuild( RML_DIRTY_CHARACTER, id );
 			}
 		}
 
@@ -2410,19 +2473,8 @@ static qboolean CL_RmlActivate( const char *id )
 		const int row = atoi( id + 5 );
 
 		if ( row >= 0 && row < UI_BindCount() ) {
-			// The one that WAS waiting goes back to showing its keys. Two rows
-			// waiting at once is not a state - the second key press would have
-			// two claims on it - and the first would sit there saying "press a
-			// key" until somebody pressed one somewhere else.
-			if ( rml_bindWait >= 0 && rml_bindWait != row && rml_menu ) {
-				CL_RmlBindWaiting( rml_menu, rml_bindWait, qfalse );
-			}
-
 			rml_bindWait = row;
-
-			if ( rml_menu ) {
-				CL_RmlBindWaiting( rml_menu, row, qtrue );
-			}
+			CL_RmlScheduleRebuild( RML_DIRTY_BINDS, id );
 
 			Com_Printf( "bind: waiting for a key for %s\n",
 				UI_BindAt( row )->command );
@@ -2947,11 +2999,16 @@ static qboolean CL_RmlBindKey( int key )
 	}
 
 	// The whole screen, because taking a key from one command changes the row
-	// that used to have it as well as the row that now does.
+	// that used to have it as well as the row that now does. Preserve focus
+	// across CL_RmlCollectRows (which resets rml_menu_row to -1) (UI-98).
 	if ( rml_menu ) {
+		const int prevRow = rml_menu_row;
 		CL_RmlBuildBinds( rml_menu );
 		CL_RmlCollectRows( rml_menu );
-		CL_RmlFocusRow( rml_menu_row );
+		CL_RmlFocusById( va( "bind_%i", row ) );
+		if ( rml_menu_row < 0 && prevRow >= 0 ) {
+			CL_RmlFocusRow( prevRow );
+		}
 	}
 
 	return qtrue;
@@ -3477,16 +3534,7 @@ static void CL_RmlSetDatapadPage( int page )
 	rml_datapadPage = page;
 
 	if ( rml_menu ) {
-		Rml::Element *host = rml_menu->GetElementById( "datapad" );
-
-		// The attribute wins over the page if a document set one; clearing it
-		// is how a tab takes control of a host that named its own page.
-		if ( host ) {
-			host->RemoveAttribute( "page" );
-		}
-
-		CL_RmlBuildDatapad( rml_menu );
-		CL_RmlCollectRows( rml_menu );
+		CL_RmlScheduleRebuild( RML_DIRTY_DATAPAD );
 	}
 }
 
@@ -4106,6 +4154,7 @@ static void CL_RmlClick_f( void )
 
 	rml_context->ProcessMouseButtonDown( 0, 0 );
 	rml_context->ProcessMouseButtonUp( 0, 0 );
+	CL_RmlFlushDirty();
 }
 
 /*
@@ -4171,6 +4220,7 @@ static void CL_RmlDrag_f( void )
 	}
 
 	rml_context->ProcessMouseButtonUp( 0, 0 );
+	CL_RmlFlushDirty();
 
 	Com_Printf( "inspector_drag: %s from %i,%i by %i\n", Cmd_Argv( 1 ), x, y, by );
 }
@@ -4482,10 +4532,12 @@ static void CL_RmlKey_f( void )
 		{ "space",		A_SPACE },
 		{ "f5",			A_F5 },
 		{ "backspace",	A_BACKSPACE },
+		{ "mouse1",		A_MOUSE1 },
+		{ "mouse2",		A_MOUSE2 },
 	};
 
 	if ( Cmd_Argc() != 2 ) {
-		Com_Printf( "usage: inspector_key escape | up | down | left | right | enter | space | f5 | backspace\n" );
+		Com_Printf( "usage: inspector_key escape | up | down | left | right | enter | space | f5 | backspace | mouse1 | mouse2\n" );
 		return;
 	}
 
@@ -4539,6 +4591,12 @@ qboolean CL_RmlOpenMenu( qboolean inGame )
 	// it still does: this returns false and cl_keys does what it did before.
 	if ( cls.state != CA_DISCONNECTED && !SG_GameAllowedToSaveHere( qtrue ) ) {
 		return qfalse;
+	}
+
+	// If a screen is already mid-fade to another screen, do not wipe the Back
+	// history stack (UI-98).
+	if ( rml_menu_closing && cl_rmlMenu && cl_rmlMenu->string[0] ) {
+		return qtrue;
 	}
 
 	// Straight to the cvar rather than through CL_RmlGoto: this is the first
@@ -4696,6 +4754,7 @@ void CL_RmlRendererLost( void )
 
 	rml_context = NULL;
 	rml_inspector = NULL;
+	rml_test_doc = NULL;
 	rml_console = NULL;
 	rml_console_tried = qfalse;
 	rml_menu = NULL;
@@ -4703,6 +4762,9 @@ void CL_RmlRendererLost( void )
 	rml_menu_name[0] = '\0';
 	rml_menu_failed[0] = '\0';
 	rml_menu_options = qfalse;
+	rml_menu_dirty = 0;
+	rml_menu_focusAfter[0] = '\0';
+	rml_rows.clear();
 	rml_menu_row = -1;
 	rml_menu_depth = 0;
 	rml_test_shown = qfalse;
@@ -4766,7 +4828,9 @@ qboolean CL_RmlWantsMouse( void )
 	// out of a dozen. Reported from a real build as "no mouse and no cursor in
 	// the new menu"; the lane that would have caught it asks mouseowner with the
 	// front screen up.
-	if ( rml_menu ) {
+	// Keep mouse ownership across the 120 ms screen-to-screen fade so the
+	// cursor does not vanish or leak into the camera mid-transition (UI-98).
+	if ( rml_menu || ( rml_menu_closing && cl_rmlMenu && cl_rmlMenu->string[0] ) ) {
 		return qtrue;
 	}
 
@@ -4876,22 +4940,24 @@ cl_inspector 2 asks.
 */
 qboolean CL_RmlWantsKeys( void )
 {
-	return ( rml_active && rml_context && rml_menu ) ? qtrue : qfalse;
+	return ( rml_active && rml_context
+		&& ( rml_menu || ( rml_menu_closing && cl_rmlMenu && cl_rmlMenu->string[0] ) ) )
+		? qtrue : qfalse;
 }
 
-// The row the keyboard is on, given focus and a class the style sheet can see.
-//
-// RmlUi's own focus is used rather than a selection of our own: it already
-// knows how to draw :focus, it will scroll a focused element into view when
-// there is scrolling to do, and a second idea of "which row is current" would
-// be a second thing that can disagree with the screen.
+qboolean CL_RmlIsBinding( void )
+{
+	return ( rml_active && rml_context && rml_menu && rml_bindWait >= 0 )
+		? qtrue : qfalse;
+}
+
 static void CL_RmlFocusRow( int row )
 {
-	if ( !rml_menu || row < 0 || row >= rml_rowCount ) {
+	if ( !rml_menu || row < 0 || row >= (int)rml_rows.size() ) {
 		return;
 	}
 
-	Rml::Element *element = rml_menu->GetElementById( rml_rows[row] );
+	Rml::Element *element = rml_menu->GetElementById( rml_rows[row].c_str() );
 
 	if ( !element ) {
 		return;
@@ -4910,28 +4976,22 @@ static void CL_RmlFocusRow( int row )
 // The row an id names, focused, or nothing when the id is not a row.
 static void CL_RmlFocusById( const char *id )
 {
-	for ( int i = 0; i < rml_rowCount; i++ ) {
-		if ( !strcmp( rml_rows[i], id ) ) {
+	for ( int i = 0; i < (int)rml_rows.size(); i++ ) {
+		if ( rml_rows[i] == id ) {
 			CL_RmlFocusRow( i );
 			return;
 		}
 	}
 }
 
-// The next row, wrapping.
-//
-// Every row a document offers is reachable, and what a row DOES is not this
-// function's business - the settings list used to be walked with its own table
-// and had to skip the debug view, which is a pair of arrows rather than a
-// cycle. Now that row is a row like any other: the keyboard lands on it and
-// Enter does nothing to it, which is honest and costs nothing.
 static int CL_RmlNextRow( int from, int step )
 {
-	if ( rml_rowCount <= 0 ) {
+	const int count = (int)rml_rows.size();
+	if ( count <= 0 ) {
 		return -1;
 	}
 
-	return ( ( from + step ) % rml_rowCount + rml_rowCount ) % rml_rowCount;
+	return ( ( from + step ) % count + count ) % count;
 }
 
 /*
@@ -4971,6 +5031,17 @@ qboolean CL_RmlKeyEvent( int key, qboolean down )
 		return qfalse;
 	}
 
+	// During the 120 ms transition fade (rml_menu == NULL, next screen pending),
+	// still honor Escape via CL_RmlBack() without falling through to
+	// CL_RmlOpenMenu (which would reset the Back stack) (UI-98).
+	if ( !rml_menu ) {
+		if ( key == A_ESCAPE ) {
+			CL_RmlBack();
+			return qtrue;
+		}
+		return qfalse;
+	}
+
 	switch ( key )
 	{
 	case A_ESCAPE:
@@ -4989,25 +5060,17 @@ qboolean CL_RmlKeyEvent( int key, qboolean down )
 		CL_RmlFocusRow( CL_RmlNextRow( rml_menu_row < 0 ? -1 : rml_menu_row, 1 ) );
 		return qtrue;
 
-	// LEFT AND RIGHT CHANGE THE VALUE, on every kind of row, and that is the
-	// rule that matters more than any of the shapes.
-	//
-	// An interface where a key does one thing on one row and something else on
-	// the next is an interface people stop trusting, whatever each row looks
-	// like. So: up and down move between rows, left and right move within one,
-	// and a row that has nothing to move says nothing rather than doing
-	// something else.
 	case A_CURSOR_LEFT:
 	case A_CURSOR_RIGHT:
-		if ( rml_menu_row >= 0 && rml_menu_row < rml_rowCount ) {
-			CL_RmlStepRow( rml_rows[rml_menu_row], ( key == A_CURSOR_RIGHT ) ? 1 : -1 );
+		if ( rml_menu_row >= 0 && rml_menu_row < (int)rml_rows.size() ) {
+			CL_RmlStepRow( rml_rows[rml_menu_row].c_str(), ( key == A_CURSOR_RIGHT ) ? 1 : -1 );
 		}
 		return qtrue;
 
 	case A_ENTER:
 	case A_KP_ENTER:
-		if ( rml_menu_row >= 0 && rml_menu_row < rml_rowCount ) {
-			CL_RmlActivate( rml_rows[rml_menu_row] );
+		if ( rml_menu_row >= 0 && rml_menu_row < (int)rml_rows.size() ) {
+			CL_RmlActivate( rml_rows[rml_menu_row].c_str() );
 		}
 		return qtrue;
 	}
@@ -5026,6 +5089,7 @@ void CL_RmlMouseButton( int button, qboolean down )
 	} else {
 		rml_context->ProcessMouseButtonUp( button, 0 );
 	}
+	CL_RmlFlushDirty();
 }
 
 // The pointer, drawn by us.
@@ -5199,6 +5263,9 @@ static void CL_RmlMenu( void )
 
 		rml_menu = NULL;
 		rml_menu_options = qfalse;
+		rml_menu_dirty = 0;
+		rml_menu_focusAfter[0] = '\0';
+		rml_rows.clear();
 		rml_menu_row = -1;
 		rml_bindWait = -1;
 
@@ -5325,7 +5392,7 @@ static void CL_RmlMenu( void )
 	// screen was assembled rather than merely loaded: a document whose list
 	// never got filled shows, draws its frame and its title, and reports one
 	// row where it should report fourteen.
-	Com_Printf( "RmlUi: showing %s, %i row(s)%s\n", want, rml_rowCount,
+	Com_Printf( "RmlUi: showing %s, %i row(s)%s\n", want, (int)rml_rows.size(),
 		rml_menu_options ? va( ", %i setting(s)", UI_OptionCount( UI_SET_SETTINGS ) ) : "" );
 }
 
@@ -5846,6 +5913,22 @@ void CL_RmlFrame( void )
 		rml_hud_tried = qfalse;
 		s_hudTraceSeen = qfalse;
 	}
+	if ( !wantHud && rml_select ) {
+		rml_select->Close();
+		rml_select = NULL;
+		rml_select_tried = qfalse;
+	}
+	if ( !wantInspector && rml_inspector ) {
+		rml_inspector->Close();
+		rml_inspector = NULL;
+	}
+	if ( !wantTest && rml_test_doc ) {
+		rml_test_doc->Close();
+		rml_test_doc = NULL;
+		rml_test_shown = qfalse;
+	}
+
+	CL_RmlFlushDirty();
 
 	if ( !rml_active ||
 		( !wantTest && !wantInspector && !wantMenu && !wantConsole && !wantHud ) ) {
@@ -5892,6 +5975,7 @@ void CL_RmlFrame( void )
 
 		doc->SetProperty( "z-index", RML_Z_TEST );
 		doc->Show();
+		rml_test_doc = doc;
 		rml_test_shown = qtrue;
 		Com_Printf( "RmlUi: test document shown\n" );
 	}
@@ -5988,6 +6072,7 @@ qboolean CL_RmlIsFullscreen( void ) { return qfalse; }
 qboolean CL_RmlConsoleShown( void ) { return qfalse; }
 qboolean CL_ConsoleWantsMouse( void ) { return qfalse; }
 qboolean CL_RmlWantsKeys( void ) { return qfalse; }
+qboolean CL_RmlIsBinding( void ) { return qfalse; }
 qboolean CL_RmlOpenMenu( qboolean ) { return qfalse; }
 qboolean CL_RmlSetActiveMenu( const char * ) { return qfalse; }
 void CL_RmlClearFailedMenu( void ) {}

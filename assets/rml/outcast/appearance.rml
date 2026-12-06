@@ -51,11 +51,27 @@
 			tab-index: auto;
 		}
 
+		div.opt div.swatch
+		{
+			display: inline-block;
+			width: 22dp;
+			height: 12dp;
+			vertical-align: middle;
+			border: 1dp #4a5560;
+		}
+
+		div#blades div.opt
+		{
+			display: inline-block;
+			padding: 2dp;
+		}
+
 		div.opt:hover	{ background-color: #23303c; color: #ffffff; }
 		div.opt:focus	{ background-color: #1d3a52; color: #ffffff; }
 
 		/* The one that is set, which is not the one the keyboard is on. */
-		div.opt.on		{ color: #66ccff; }
+		div.opt.on				{ color: #66ccff; }
+		div.opt.on div.swatch	{ border: 2dp #66ccff; }
 
 		/* NOT div#preview - <model> is our own tag, and a tag-less id selector
 		   is what reaches it. An element with no box renders nothing, in

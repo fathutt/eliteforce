@@ -1237,6 +1237,13 @@ void CL_KeyDownEvent( int key, unsigned time )
 		return;
 	}
 
+	// While an RmlUi menu screen is up (and the console is closed), block
+	// game bindings and disconnected console fallback so keys pressed over
+	// the pause or front menu do not leak behind it (UI-98).
+	if ( !( Key_GetCatcher() & KEYCATCH_CONSOLE ) && CL_RmlWantsKeys() ) {
+		return;
+	}
+
 	// send the bound action
 	CL_ParseBinding( key, qtrue, time );
 
@@ -1298,7 +1305,7 @@ void CL_KeyEvent (int key, qboolean down, unsigned time) {
 	// else. Everything a keyboard does still belongs to the game: a debug panel
 	// that swallowed the escape key would be a debug panel nobody could put
 	// away.
-	if ( CL_RmlWantsMouse() && ( key == A_MOUSE1 || key == A_MOUSE2 ) ) {
+	if ( !CL_RmlIsBinding() && CL_RmlWantsMouse() && ( key == A_MOUSE1 || key == A_MOUSE2 ) ) {
 		CL_RmlMouseButton( key == A_MOUSE1 ? 0 : 1, down );
 		return;
 	}
