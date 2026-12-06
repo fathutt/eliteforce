@@ -5,7 +5,7 @@ status: pending
 effort: s
 tags: ["pil", "пилот"]
 phase: "9 Уровни"
-dependencies: ["MAT-03", "PBR-58"]
+dependencies: ["PBR-58"]
 ---
 
 ## Задача

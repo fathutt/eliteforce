@@ -1,15 +1,15 @@
 ---
 id: "AST-18"
 title: "(1) Проверка установки на старте"
-status: pending
+status: completed
 effort: s
-tags: ["ast", "ассеты", "partial"]
+tags: ["ast", "ассеты"]
 phase: "3 Данные"
+completed_at: 2026-12-06
 ---
 
 ## Задача
 (1) Проверка установки на старте: нет патча — громкий отказ с названием недостающего; (2) вопрос владельцу: normalMap без physicalMap — требовать обе карты или подставлять белую (src/render/vulkan/tr_shader.cpp)
-- **Блокер:** FMT-10
 - **Источник:** решение 04.09
 - **Файл:** CLAUDE.md, code/qcommon/common.cpp, code/rd-vulkan/tr_shader.cpp
 - **Пачка/находка:** d28fc42f
@@ -24,3 +24,4 @@ phase: "3 Данные"
 - РЕШЕНИЕ ВЛАДЕЛЬЦА 24.09, дословно: «требовать» — карта нормалей без физической карты не принимается, требуются обе
 - 24.09, d28fc42f: пункт (2) сделан по решению владельца — стадия берёт обе карты или ни одной (RequireBothMaterialMaps в tr_shader.cpp); подстановка белой физической карты и specularScale снята; при половинке — строка разработчика с именем шейдера и предупреждение со счётом; «$whiteimage» от автора шейдера считается картой. Фикстура полосы smokesuffixmap получила df3_sfx_rmo.tga. Осталось: пункт (1) — проверка установки на старте (блокер AST-13)
 - 30.11 (REG-CLEAN, остаток AST-26): п.(2) закрыт d28fc42f; переписать/снять Com_CheckGameAssets (common.cpp:109-130).
+- 06.12, commit a4033491 (СЛОВО ВЛАДЕЛЬЦА 06.12; п.2 RequireBothMaterialMaps закрыт ранее в d28fc42f): снята ретейловая проверка ui/jk2hud.txt vs ui/jahud.txt в Com_CheckGameAssets (ратчет check_game_names 96 -> 92), на старте до инициализации рендера строго требуются assets/manifest.def со всеми перечисленными в нём файлами и валидный data/<id>/game.dfscript с совпадением dir == com_game — при отсутствии громкий ERR_FATAL с точным именем недостающего. Проверено полосами smokemanifest, smokenomanifest и красной пробой без game.dfscript (rc=3).
