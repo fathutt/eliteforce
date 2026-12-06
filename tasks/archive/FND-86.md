@@ -1,10 +1,11 @@
 ---
 id: "FND-86"
 title: "Ogg больше чем с 2 каналами переполняет окно потока window[50000] в соседнюю"
-status: pending
+status: completed
 effort: s
 tags: ["fnd", "звук"]
 phase: "1 Фундамент"
+completed_at: 2026-12-06
 ---
 
 ## Задача
@@ -15,3 +16,4 @@ Ogg больше чем с 2 каналами переполняет окно п
 
 ## Заметки
 - НАЙДЕНО 04.10 (AUD-06, HEAD 193489b1; audD\client.md 1; рабочий ключ K01). Тяжесть: порча памяти. Полный разбор с цитатой кода, путём достижения, правкой и проверкой - temp\df3\c1004\audD\ (или логи A2).
+- 06.12: закрыто в пачке FIX-AUDIT-2, commits eaffc743, 951ecb58 (отказ при channels <1/>16 и sampleRate==0, свёртка >2ch PCM в моно/стерео без переполнения soundStream_t::window[50000], безусловные границы чтения в Release и кламп seek; фикстура tone_6ch.ogg + RunMultiChannel canary в snd_codec_test).

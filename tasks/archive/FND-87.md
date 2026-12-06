@@ -1,10 +1,11 @@
 ---
 id: "FND-87"
 title: "Звук RoQ: моно-чанк > 16 КБ или стерео > 32 КБ пишет за sbuf[32768]; моно"
-status: pending
+status: completed
 effort: s
 tags: ["fnd", "кадр"]
 phase: "1 Фундамент"
+completed_at: 2026-12-06
 ---
 
 ## Задача
@@ -15,3 +16,4 @@ phase: "1 Фундамент"
 
 ## Заметки
 - НАЙДЕНО 04.10 (AUD-06, HEAD 193489b1; audD\client.md 2; рабочий ключ K02). Тяжесть: переполнение стека. Полный разбор с цитатой кода, путём достижения, правкой и проверкой - temp\df3\c1004\audD\ (или логи A2).
+- 06.12: закрыто в пачке FIX-AUDIT-2, commit fcb4f817 (DF3_RoqAudioFits для ZA_SOUND_MONO <=16384 и ZA_SOUND_STEREO <=32768, фикс 1-байтового OOB на нечётном размере в RllDecodeStereoToStereo, channels 1->2 для ZA_SOUND_MONO; roq_check_test 106905/106905 + красный синтетический RoQ на san).
