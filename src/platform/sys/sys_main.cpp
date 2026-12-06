@@ -31,6 +31,9 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "sys_loadlib.h"
 #include "sys_public.h"
 #include "con_local.h"
+#ifndef DEDICATED
+#include "platform/openal/al_sound.h"
+#endif
 
 static char binaryPath[ MAX_OSPATH ] = { 0 };
 static char installPath[ MAX_OSPATH ] = { 0 };
@@ -261,6 +264,12 @@ void Sys_Init( void ) {
 }
 
 static void NORETURN Sys_Exit( int ex ) {
+#ifndef DEDICATED
+	// Stop and join the OpenAL streaming thread before tearing down SDL,
+	// zone memory, or calling exit() so Sys_Error / recursive Com_Error
+	// cannot trigger std::terminate() or UAF on dma.buffer (FND-96/FND-97).
+	SNDDMA_Shutdown();
+#endif
 	IN_Shutdown();
 #ifndef DEDICATED
 	SDL_Quit();

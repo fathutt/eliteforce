@@ -114,7 +114,7 @@ namespace
 	std::atomic<int> al_underruns{ 0 };
 	std::atomic<int> al_errors{ 0 };
 
-	int dmapos = 0;		// mono samples into the ring
+	std::atomic<int> dmapos{ 0 };		// mono samples into the ring
 	std::vector<short> al_scratch;
 
 	cvar_t *s_alDevice;
@@ -141,18 +141,20 @@ namespace
 		const short *ring = reinterpret_cast<const short *>( dma.buffer );
 		short *out = al_scratch.data();
 
+		int pos = dmapos.load( std::memory_order_relaxed );
 		int done = 0;
 		while ( done < want )
 		{
-			int n = dma.samples - dmapos;
+			int n = dma.samples - pos;
 			if ( n > want - done )
 				n = want - done;
-			memcpy( out + done, ring + dmapos, n * sizeof( short ) );
+			memcpy( out + done, ring + pos, n * sizeof( short ) );
 			done += n;
-			dmapos += n;
-			if ( dmapos >= dma.samples )
-				dmapos = 0;
+			pos += n;
+			if ( pos >= dma.samples )
+				pos = 0;
 		}
+		dmapos.store( pos, std::memory_order_release );
 
 		alBufferData( buffer, al_format, out, want * (ALsizei)sizeof( short ), dma.speed );
 		return AL_CheckError( "alBufferData" );
@@ -306,7 +308,7 @@ qboolean SNDDMA_Init( int sampleFrequencyInKHz )
 		alSourcei( al_source, AL_DIRECT_CHANNELS_SOFT, AL_TRUE );
 	AL_CheckError( "alSource setup" );
 
-	dmapos = 0;
+	dmapos.store( 0, std::memory_order_release );
 	dma.samplebits = 16;
 	dma.channels = 2;
 	dma.samples = kRingSamples;
@@ -370,7 +372,7 @@ SNDDMA_GetDMAPos
 */
 int SNDDMA_GetDMAPos( void )
 {
-	return dmapos;
+	return dmapos.load( std::memory_order_acquire );
 }
 
 /*
@@ -380,10 +382,22 @@ SNDDMA_Shutdown
 */
 void SNDDMA_Shutdown( void )
 {
+	if ( !snd_inited && !al_device && !al_context && !al_source
+		&& !al_thread.joinable() && !dma.buffer )
+	{
+		return;
+	}
+
 	Com_Printf( "Closing OpenAL device...\n" );
 
 	Cmd_RemoveCommand( "s_alDevices" );
-	al_running.store( false );
+	al_running.store( false, std::memory_order_release );
+	if ( al_painting )
+	{
+		// If Sys_Exit called us mid-paint, release the lock before joining al_thread.
+		al_painting = false;
+		al_ringMutex.unlock();
+	}
 	if ( al_thread.joinable() )
 		al_thread.join();
 
@@ -425,7 +439,7 @@ void SNDDMA_Shutdown( void )
 
 	free( dma.buffer );
 	dma.buffer = nullptr;
-	dmapos = 0;
+	dmapos.store( 0, std::memory_order_release );
 	snd_inited = qfalse;
 	Com_Printf( "OpenAL device shut down.\n" );
 }
@@ -470,14 +484,18 @@ void SNDDMA_Activate( qboolean activate )
 	if ( activate )
 		S_ClearSoundBuffer();
 
+	// Hold al_ringMutex across al_paused and alSourcePlay/Pause so the streaming
+	// thread cannot race pause against its underrun restart (FND-96).
+	std::lock_guard<std::mutex> lock( al_ringMutex );
 	if ( !al_source )
 		return;
 
-	al_paused.store( !activate );
+	al_paused.store( !activate, std::memory_order_release );
 	if ( activate )
 		alSourcePlay( al_source );
 	else
 		alSourcePause( al_source );
+	AL_CheckError( activate ? "SNDDMA_Activate(play)" : "SNDDMA_Activate(pause)" );
 }
 
 /*
