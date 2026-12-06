@@ -47,13 +47,13 @@
 <div id="stage">
 <div id="page">
 		<div id="frame">
-			<div id="title">Quit to desktop?</div>
+			<div id="title" data-l10n="ENGINE_UI_QUIT_CONFIRM">ENGINE_UI_QUIT_CONFIRM</div>
 
 			<!-- "No" first and focused: a dialog that asks whether you meant
 			     it should not have the irreversible answer under the finger
 			     that opened it. Escape does the same thing, through back. -->
-			<div class="opt" id="back">No, keep playing</div>
-			<div class="opt" id="quit_now">Yes, quit</div>
+			<div class="opt" id="back" data-l10n="ENGINE_UI_QUIT_NO">ENGINE_UI_QUIT_NO</div>
+			<div class="opt" id="quit_now" data-l10n="ENGINE_UI_QUIT_YES">ENGINE_UI_QUIT_YES</div>
 		</div>
 </div>
 </div>

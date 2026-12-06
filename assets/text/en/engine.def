@@ -1,0 +1,72 @@
+# DF3 platform UI strings (assets/text/en/engine.def, FMT-11).
+# Key format: ENGINE_<REFERENCE> (strictly StringEd / DF-Shared-Formats section 6).
+
+# Common buttons and screen headings
+UI_TITLE_DF3 "DF3"
+UI_BACK "Back"
+UI_CLOSE "Close"
+UI_DONE "Done"
+UI_SETTINGS "Settings"
+UI_CONTROLS "Controls"
+UI_LOAD_GAME "Load game"
+UI_SAVE_GAME "Save game"
+UI_NEW_SAVE "New save"
+UI_NEW_GAME "New game"
+UI_RESUME "Resume"
+UI_PAUSED "Paused"
+UI_QUIT "Quit"
+UI_QUIT_TO_MENU "Quit to menu"
+UI_QUIT_TO_DESKTOP "Quit to desktop"
+UI_QUIT_CONFIRM "Quit to desktop?"
+UI_QUIT_NO "No, keep playing"
+UI_QUIT_YES "Yes, quit"
+UI_LOADING "Loading"
+UI_MISSION_FAILED "Mission failed"
+
+# Character & model screens
+UI_CHARACTER "Character"
+UI_MODEL "Model"
+UI_HEAD "Head"
+UI_CLOTHES "Clothes"
+UI_COLOUR "Colour"
+UI_HILT "Hilt"
+UI_BLADE "Blade"
+UI_APPEARANCE "Appearance"
+UI_MOVES "Moves"
+
+# Datapad
+UI_DATAPAD "Datapad"
+UI_OBJECTIVES "Objectives"
+UI_WEAPONS "Weapons"
+UI_FORCE "Force"
+UI_INVENTORY "Inventory"
+
+# Settings, Controls, Console, Inspector
+UI_NEEDS_VID_RESTART "* needs vid_restart"
+UI_CONSOLE_HINT "* needs vid_restart   grey needs cheats: devMode 1"
+UI_CONTROLS_HINT "Enter to change a key, backspace to clear it"
+UI_INSPECTOR_TITLE "DF3 inspector"
+UI_FPS "fps"
+
+# Icons debug screen
+UI_ICONS "Icons"
+UI_ICON_CLOSE "close"
+UI_ICON_CHECK "check"
+UI_ICON_LEFT "left"
+UI_ICON_RIGHT "right"
+UI_ICON_DOT "dot"
+
+# HUD labels
+HUD_HEALTH "HEALTH"
+HUD_ARMOR "ARMOR"
+HUD_GUN "GUN"
+HUD_ATST "ATST"
+HUD_TURRET "TURRET"
+HUD_AMMO "AMMO"
+HUD_STYLE "STYLE"
+HUD_FORCE "FORCE"
+HUD_HULL "HULL"
+HUD_SPEED "SPEED"
+HUD_TURBO "TURBO"
+HUD_GUNS "GUNS"
+HUD_STYLE_FAST "fast"

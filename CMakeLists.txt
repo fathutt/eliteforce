@@ -951,6 +951,9 @@ df3_add_materials(materials)
 include(textures)
 df3_add_textures(textures)
 
+include(text)
+df3_add_text(text)
+
 # Authored per-game and shared game-layer files -> <exe>/data/{shared,ja,jo}/
 include(game_data)
 df3_add_game_data(game_data)

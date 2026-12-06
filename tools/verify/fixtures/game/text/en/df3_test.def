@@ -1,0 +1,3 @@
+# Native .def text fixture for smokestrings (FMT-11).
+OVERRIDDEN "the def file says this"
+ONLY_IN_DEF "this line exists only in the def file"

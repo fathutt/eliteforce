@@ -54,14 +54,14 @@
 <div id="stage">
 <div id="page">
 		<div id="frame">
-			<div id="title">Mission failed</div>
+			<div id="title" data-l10n="ENGINE_UI_MISSION_FAILED">ENGINE_UI_MISSION_FAILED</div>
 
 			<!-- Filled by the client from ui_missionfailed_text, which is where
 			     the game module puts the reason. -->
 			<div id="reason"></div>
 
-			<div class="opt" id="goto_load">Load game</div>
-			<div class="opt" id="disconnect">Quit to menu</div>
+			<div class="opt" id="goto_load" data-l10n="ENGINE_UI_LOAD_GAME">ENGINE_UI_LOAD_GAME</div>
+			<div class="opt" id="disconnect" data-l10n="ENGINE_UI_QUIT_TO_MENU">ENGINE_UI_QUIT_TO_MENU</div>
 		</div>
 </div>
 </div>

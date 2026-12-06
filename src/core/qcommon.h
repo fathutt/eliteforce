@@ -467,6 +467,12 @@ char	**FS_ListFiles( const char *directory, const char *extension, int *numfiles
 void	FS_FreeFileList( char **filelist );
 //rwwRMG - changed to fileList to not conflict with list type
 
+// Walk every VFS search layer from lowest priority to highest (assets -> shared
+// -> game -> user -> mods), reading every file under relDir matching extension
+// (non-recursive). Used by layered text/<lang>/<pack>.def loading (FMT-11).
+typedef void (*fsLayerFileCallback_t)( const char *sourceLabel, const char *fileStem, const char *data, int len, void *ctx );
+void	FS_ForEachLayerFile( const char *relDir, const char *extension, fsLayerFileCallback_t callback, void *ctx );
+
 void FS_Remove( const char *osPath );
 void FS_HomeRemove( const char *homePath );
 

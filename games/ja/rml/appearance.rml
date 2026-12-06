@@ -113,7 +113,7 @@
 <div id="stage">
 <div id="page">
 		<div id="frame">
-			<div id="title">Appearance</div>
+			<div id="title" data-l10n="ENGINE_UI_APPEARANCE">ENGINE_UI_APPEARANCE</div>
 
 			<!-- THE HALF THAT IS NOT FIXED. Sex, race, head and hilt are who
 			     you are and a new game settles them; clothes, colour and the
@@ -122,16 +122,16 @@
 			     game starts - this one is the same lists with the fixed half
 			     taken out, and the note says so rather than leaving a person
 			     to wonder where the rest went. -->
-			<div id="note">What a new game fixed is not here.</div>
+			<div id="note" data-l10n="UI_APPEARANCE_NOTE">UI_APPEARANCE_NOTE</div>
 
-			<div class="column" id="outfits"><div class="heading">Clothes</div></div>
-			<div class="column" id="tints"><div class="heading">Colour</div></div>
+			<div class="column" id="outfits"><div class="heading" data-l10n="ENGINE_UI_CLOTHES">ENGINE_UI_CLOTHES</div></div>
+			<div class="column" id="tints"><div class="heading" data-l10n="ENGINE_UI_COLOUR">ENGINE_UI_COLOUR</div></div>
 
-			<div id="blades"><div class="heading">Blade</div></div>
+			<div id="blades"><div class="heading" data-l10n="ENGINE_UI_BLADE">ENGINE_UI_BLADE</div></div>
 
 			<model id="preview" bounds="-48 -48 -48 48 48 48"/>
 
-			<div class="opt" id="back">Back</div>
+			<div class="opt" id="back" data-l10n="ENGINE_UI_BACK">ENGINE_UI_BACK</div>
 		</div>
 </div>
 </div>

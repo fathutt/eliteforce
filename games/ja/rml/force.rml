@@ -91,12 +91,12 @@
 <div id="stage">
 <div id="page">
 		<div id="frame">
-			<div id="title">Force powers</div>
+			<div id="title" data-l10n="UI_FORCE_POWERS">UI_FORCE_POWERS</div>
 
 			<!-- The retail rule, said out loud. The screen spends one point and
 			     then stops being a screen that spends points; a player who does
 			     not know that reads it as broken. -->
-			<div id="lede">One point to spend. Choose a power to raise it.</div>
+			<div id="lede" data-l10n="UI_FORCE_HINT">UI_FORCE_HINT</div>
 
 			<!-- The client fills the level and the state of every row it finds
 			     under here, by number: force_&lt;n&gt; is the engine's own force
@@ -104,39 +104,39 @@
 			     offer it. See CL_RmlBuildForce. -->
 			<div id="force">
 				<div class="col">
-					<div class="head">Light</div>
-					<div class="opt" id="force_0"><span class="name">Heal</span><span class="value" id="force_0_level">0</span></div>
-					<div class="opt" id="force_5"><span class="name">Mind trick</span><span class="value" id="force_5_level">0</span></div>
-					<div class="opt" id="force_12"><span class="name">Protect</span><span class="value" id="force_12_level">0</span></div>
-					<div class="opt" id="force_13"><span class="name">Absorb</span><span class="value" id="force_13_level">0</span></div>
+					<div class="head" data-l10n="UI_FORCE_LIGHT">UI_FORCE_LIGHT</div>
+					<div class="opt" id="force_0"><span class="name" data-l10n="UI_FORCE_HEAL">UI_FORCE_HEAL</span><span class="value" id="force_0_level">0</span></div>
+					<div class="opt" id="force_5"><span class="name" data-l10n="UI_FORCE_MIND_TRICK">UI_FORCE_MIND_TRICK</span><span class="value" id="force_5_level">0</span></div>
+					<div class="opt" id="force_12"><span class="name" data-l10n="UI_FORCE_PROTECT">UI_FORCE_PROTECT</span><span class="value" id="force_12_level">0</span></div>
+					<div class="opt" id="force_13"><span class="name" data-l10n="UI_FORCE_ABSORB">UI_FORCE_ABSORB</span><span class="value" id="force_13_level">0</span></div>
 				</div>
 
 				<div class="col">
-					<div class="head">Core</div>
-					<div class="opt" id="force_1"><span class="name">Jump</span><span class="value" id="force_1_level">0</span></div>
-					<div class="opt" id="force_2"><span class="name">Speed</span><span class="value" id="force_2_level">0</span></div>
-					<div class="opt" id="force_3"><span class="name">Push</span><span class="value" id="force_3_level">0</span></div>
-					<div class="opt" id="force_4"><span class="name">Pull</span><span class="value" id="force_4_level">0</span></div>
-					<div class="opt" id="force_15"><span class="name">Sense</span><span class="value" id="force_15_level">0</span></div>
-					<div class="opt" id="force_8"><span class="name">Sabre throw</span><span class="value" id="force_8_level">0</span></div>
-					<div class="opt" id="force_9"><span class="name">Sabre defence</span><span class="value" id="force_9_level">0</span></div>
-					<div class="opt" id="force_10"><span class="name">Sabre offence</span><span class="value" id="force_10_level">0</span></div>
+					<div class="head" data-l10n="UI_FORCE_CORE">UI_FORCE_CORE</div>
+					<div class="opt" id="force_1"><span class="name" data-l10n="UI_FORCE_JUMP">UI_FORCE_JUMP</span><span class="value" id="force_1_level">0</span></div>
+					<div class="opt" id="force_2"><span class="name" data-l10n="UI_FORCE_SPEED">UI_FORCE_SPEED</span><span class="value" id="force_2_level">0</span></div>
+					<div class="opt" id="force_3"><span class="name" data-l10n="UI_FORCE_PUSH">UI_FORCE_PUSH</span><span class="value" id="force_3_level">0</span></div>
+					<div class="opt" id="force_4"><span class="name" data-l10n="UI_FORCE_PULL">UI_FORCE_PULL</span><span class="value" id="force_4_level">0</span></div>
+					<div class="opt" id="force_15"><span class="name" data-l10n="UI_FORCE_SENSE">UI_FORCE_SENSE</span><span class="value" id="force_15_level">0</span></div>
+					<div class="opt" id="force_8"><span class="name" data-l10n="UI_FORCE_SABRE_THROW">UI_FORCE_SABRE_THROW</span><span class="value" id="force_8_level">0</span></div>
+					<div class="opt" id="force_9"><span class="name" data-l10n="UI_FORCE_SABRE_DEFENCE">UI_FORCE_SABRE_DEFENCE</span><span class="value" id="force_9_level">0</span></div>
+					<div class="opt" id="force_10"><span class="name" data-l10n="UI_FORCE_SABRE_OFFENCE">UI_FORCE_SABRE_OFFENCE</span><span class="value" id="force_10_level">0</span></div>
 				</div>
 
 				<div class="col">
-					<div class="head">Dark</div>
-					<div class="opt" id="force_6"><span class="name">Grip</span><span class="value" id="force_6_level">0</span></div>
-					<div class="opt" id="force_7"><span class="name">Lightning</span><span class="value" id="force_7_level">0</span></div>
-					<div class="opt" id="force_14"><span class="name">Drain</span><span class="value" id="force_14_level">0</span></div>
-					<div class="opt" id="force_11"><span class="name">Rage</span><span class="value" id="force_11_level">0</span></div>
+					<div class="head" data-l10n="UI_FORCE_DARK">UI_FORCE_DARK</div>
+					<div class="opt" id="force_6"><span class="name" data-l10n="UI_FORCE_GRIP">UI_FORCE_GRIP</span><span class="value" id="force_6_level">0</span></div>
+					<div class="opt" id="force_7"><span class="name" data-l10n="UI_FORCE_LIGHTNING">UI_FORCE_LIGHTNING</span><span class="value" id="force_7_level">0</span></div>
+					<div class="opt" id="force_14"><span class="name" data-l10n="UI_FORCE_DRAIN">UI_FORCE_DRAIN</span><span class="value" id="force_14_level">0</span></div>
+					<div class="opt" id="force_11"><span class="name" data-l10n="UI_FORCE_RAGE">UI_FORCE_RAGE</span><span class="value" id="force_11_level">0</span></div>
 				</div>
 			</div>
 
 			<div id="tail">
 				<!-- Only there when there is something to give back. -->
-				<div class="opt empty" id="force_undo">Take the point back</div>
+				<div class="opt empty" id="force_undo" data-l10n="UI_FORCE_TAKE_BACK">UI_FORCE_TAKE_BACK</div>
 
-				<div class="opt" id="back">Done</div>
+				<div class="opt" id="back" data-l10n="ENGINE_UI_DONE">ENGINE_UI_DONE</div>
 			</div>
 		</div>
 </div>

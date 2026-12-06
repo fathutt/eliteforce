@@ -111,8 +111,8 @@
 </head>
 <body>
 	<div id="panel">
-		<div id="title">DF3 inspector</div>
-		<div class="row"><span class="name">fps </span><span class="value" id="fps">0</span></div>
+		<div id="title" data-l10n="ENGINE_UI_INSPECTOR_TITLE">ENGINE_UI_INSPECTOR_TITLE</div>
+		<div class="row"><span class="name" data-l10n="ENGINE_UI_FPS">ENGINE_UI_FPS</span> <span class="value" id="fps">0</span></div>
 
 		<!-- Filled by the client from one table in cl_rml.cpp. The list of
 		     settings is code because it is a list of cvars and their allowed
@@ -120,7 +120,7 @@
 		     what an asset is for. -->
 		<div id="options"></div>
 
-		<div id="footnote">* needs vid_restart &nbsp; grey needs cheats: devMode 1</div>
+		<div id="footnote" data-l10n="ENGINE_UI_CONSOLE_HINT">ENGINE_UI_CONSOLE_HINT</div>
 	</div>
 </body>
 </rml>

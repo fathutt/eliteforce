@@ -55,12 +55,12 @@
 <div id="stage">
 <div id="page">
 		<div id="frame">
-			<div id="title">Model</div>
+			<div id="title" data-l10n="ENGINE_UI_MODEL">ENGINE_UI_MODEL</div>
 
 			<!-- The one thing RmlUi cannot draw. The element is laid out like any
 			     other box; what happens inside it is a scene. -->
 
-			<div class="opt" id="back">Back</div>
+			<div class="opt" id="back" data-l10n="ENGINE_UI_BACK">ENGINE_UI_BACK</div>
 			<!-- Facing the camera. The default is a half turn because a model is
 			     authored looking down its own -X and the view here looks down +X;
 			     a model left facing away is drawn, culled and invisible. -->

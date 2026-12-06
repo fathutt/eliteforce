@@ -1,0 +1,197 @@
+# DF3 settings and debug option labels and value names (assets/text/en/df3_opt.def, FMT-11).
+# Key format: DF3_OPT_<CVAR> and DF3_OPT_<CVAR>_<INDEX> (matches src/client/cl_options.cpp).
+
+# Lighting
+R_SHADOWMAP "shadows"
+R_SHADOWMAP_0 "off"
+R_SHADOWMAP_1 "on"
+
+R_SHADOWMAPPCF "shadow filter"
+R_SHADOWMAPPCF_0 "hard"
+R_SHADOWMAPPCF_1 "1"
+R_SHADOWMAPPCF_2 "2"
+R_SHADOWMAPPCF_3 "4"
+
+R_TONEMAP "tone curve"
+R_TONEMAP_0 "off"
+R_TONEMAP_1 "filmic"
+R_TONEMAP_2 "aces"
+
+R_AUTOEXPOSURE "auto exposure"
+R_AUTOEXPOSURE_0 "off"
+R_AUTOEXPOSURE_1 "on"
+
+R_AMBIENTOCCLUSION "ambient occlusion"
+R_AMBIENTOCCLUSION_0 "off"
+R_AMBIENTOCCLUSION_1 "on"
+
+R_SHADOWMAPSIZE "shadow detail"
+
+# Effects
+R_SOFTPARTICLES "soft particles"
+R_SOFTPARTICLES_0 "off"
+R_SOFTPARTICLES_1 "on"
+
+R_BLOOM "bloom"
+R_BLOOM_0 "off"
+R_BLOOM_1 "on"
+
+R_DYNAMICGLOW "dynamic glow"
+R_DYNAMICGLOW_0 "off"
+R_DYNAMICGLOW_1 "on"
+
+R_LIQUIDSKYREFLECT "water sky"
+R_LIQUIDSKYREFLECT_0 "off"
+R_LIQUIDSKYREFLECT_1 "dim"
+R_LIQUIDSKYREFLECT_2 "normal"
+R_LIQUIDSKYREFLECT_3 "mirror"
+
+R_LIQUIDSSR "water reflections"
+R_LIQUIDSSR_0 "off"
+R_LIQUIDSSR_1 "half"
+R_LIQUIDSSR_2 "full"
+
+# Display
+R_EXT_MULTISAMPLE "msaa"
+R_EXT_MULTISAMPLE_0 "off"
+R_EXT_MULTISAMPLE_1 "2x"
+R_EXT_MULTISAMPLE_2 "4x"
+R_EXT_MULTISAMPLE_3 "8x"
+
+R_SWAPINTERVAL "vsync"
+R_SWAPINTERVAL_0 "off"
+R_SWAPINTERVAL_1 "on"
+R_SWAPINTERVAL_2 "adaptive"
+R_SWAPINTERVAL_3 "mailbox"
+
+R_SUBDIVISIONS "patch detail"
+
+R_RENDERSCALE "render scale"
+R_RENDERSCALE_0 "off"
+R_RENDERSCALE_1 "sharp"
+R_RENDERSCALE_2 "sharp-fit"
+R_RENDERSCALE_3 "smooth"
+R_RENDERSCALE_4 "smooth-fit"
+
+R_EXT_SUPERSAMPLE "supersampling"
+R_EXT_SUPERSAMPLE_0 "off"
+R_EXT_SUPERSAMPLE_1 "on"
+
+# Gameplay
+G_SABER_COLOR "sabre colour"
+G_SABER_COLOR_0 "red"
+G_SABER_COLOR_1 "orange"
+G_SABER_COLOR_2 "yellow"
+G_SABER_COLOR_3 "green"
+G_SABER_COLOR_4 "blue"
+G_SABER_COLOR_5 "purple"
+
+# Textures
+R_CUBEMAPPING "cubemaps"
+R_CUBEMAPPING_0 "off"
+R_CUBEMAPPING_1 "on"
+
+R_TEXTUREMODE "texture filter"
+R_TEXTUREMODE_0 "nearest"
+R_TEXTUREMODE_1 "bilinear"
+R_TEXTUREMODE_2 "trilinear"
+
+R_EXT_MAX_ANISOTROPY "anisotropic filter"
+R_EXT_MAX_ANISOTROPY_0 "off"
+R_EXT_MAX_ANISOTROPY_1 "2x"
+R_EXT_MAX_ANISOTROPY_2 "4x"
+R_EXT_MAX_ANISOTROPY_3 "8x"
+R_EXT_MAX_ANISOTROPY_4 "16x"
+
+# Developer
+DEVMODE "developer mode"
+DEVMODE_0 "off"
+DEVMODE_1 "on"
+
+# Interface (dynamic language option)
+S_LANGUAGE "language"
+
+# Debug panel options
+R_SHOWTRIS "wireframe"
+R_SHOWTRIS_0 "off"
+R_SHOWTRIS_1 "on"
+
+R_SHOWNORMALS "normals"
+R_SHOWNORMALS_0 "off"
+R_SHOWNORMALS_1 "on"
+
+R_LIGHTMAP "lightmaps"
+R_LIGHTMAP_0 "off"
+R_LIGHTMAP_1 "alone"
+R_LIGHTMAP_2 "by-brightness"
+
+R_CLEAR "clear colour"
+R_CLEAR_0 "off"
+R_CLEAR_1 "on"
+
+R_DEBUGVIEW "debug view"
+
+R_DRAWWORLD "world"
+R_DRAWWORLD_0 "off"
+R_DRAWWORLD_1 "on"
+
+R_DRAWENTITIES "entities"
+R_DRAWENTITIES_0 "off"
+R_DRAWENTITIES_1 "on"
+
+R_NOCURVES "patches"
+R_NOCURVES_0 "off"
+R_NOCURVES_1 "on"
+
+R_FASTSKY "sky"
+R_FASTSKY_0 "off"
+R_FASTSKY_1 "on"
+
+R_SHOWSKY "sky in front"
+R_SHOWSKY_0 "off"
+R_SHOWSKY_1 "on"
+
+R_NOPORTALS "portals"
+R_NOPORTALS_0 "off"
+R_NOPORTALS_1 "on"
+
+R_DRAWFOG "fog"
+R_DRAWFOG_0 "off"
+R_DRAWFOG_1 "on"
+R_DRAWFOG_2 "volumetric"
+
+R_DRAWSUN "sun"
+R_DRAWSUN_0 "off"
+R_DRAWSUN_1 "on"
+
+R_NOCULL "frustum culling"
+R_NOCULL_0 "off"
+R_NOCULL_1 "on"
+
+R_NOVIS "map visibility"
+R_NOVIS_0 "off"
+R_NOVIS_1 "on"
+
+R_LOCKPVS "freeze the pvs"
+R_LOCKPVS_0 "off"
+R_LOCKPVS_1 "on"
+
+R_SHOWCLUSTER "say the cluster"
+R_SHOWCLUSTER_0 "off"
+R_SHOWCLUSTER_1 "on"
+
+R_SPEEDS "frame counts"
+R_SPEEDS_0 "off"
+R_SPEEDS_1 "on"
+
+R_DEBUGLIGHT "light values"
+R_DEBUGLIGHT_0 "off"
+R_DEBUGLIGHT_1 "on"
+
+R_NOREFRESH "skip drawing"
+R_NOREFRESH_0 "off"
+R_NOREFRESH_1 "on"
+
+R_FINISH "wait for the gpu"
+R_FINISH_0 "off"
+R_FINISH_1 "on"

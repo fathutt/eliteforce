@@ -29,7 +29,7 @@ function(df3_add_manifest TARGET_NAME)
     set(MANIFEST "${DF3_ASSETS_DIR}/df3_manifest.txt")
 
     set(DATA_TARGETS "")
-    foreach(DEP fonts rml materials textures icons shaders)
+    foreach(DEP fonts rml materials textures icons text shaders)
         if(TARGET ${DEP})
             list(APPEND DATA_TARGETS ${DEP})
         endif()

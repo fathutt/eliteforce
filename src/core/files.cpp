@@ -34,9 +34,13 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "df_paths.h"
 #include "fs_atomic_rename.h"
 
+#include <algorithm>
 #include <atomic>
 #include <mutex>
+#include <set>
 #include <shared_mutex>
+#include <string>
+#include <vector>
 
 #ifndef FINAL_BUILD
 #include "../client/client.h"
@@ -3483,6 +3487,157 @@ FS_ListFiles
 */
 char **FS_ListFiles( const char *path, const char *extension, int *numfiles ) {
 	return FS_ListFilteredFiles( path, extension, NULL, numfiles );
+}
+
+/*
+=================
+FS_ForEachLayerFile
+
+Walk VFS search paths from lowest priority to highest, invoking callback for
+each file in relDir with matching extension (non-recursive). This allows
+key-level overlaying across assets/, data/shared/, data/<id>/, user/<id>/,
+and mods (FMT-11 text/<lang>/<pack>.def).
+=================
+*/
+void FS_ForEachLayerFile( const char *relDir, const char *extension, fsLayerFileCallback_t callback, void *ctx ) {
+	if ( !relDir || !extension || !callback || !fs_searchpaths ) {
+		return;
+	}
+
+	std::vector<searchpath_t *> layers;
+	for ( searchpath_t *s = fs_searchpaths; s; s = s->next ) {
+		layers.push_back( s );
+	}
+
+	const size_t extLen = strlen( extension );
+	const size_t dirLen = strlen( relDir );
+	std::set<std::string> seenDirs;
+
+	for ( auto it = layers.rbegin(); it != layers.rend(); ++it ) {
+		searchpath_t *search = *it;
+
+		if ( search->dir ) {
+			char *netpath = FS_BuildOSPath( search->dir->path, search->dir->gamedir, relDir );
+			const std::string dirKey( netpath );
+			if ( !seenDirs.insert( dirKey ).second ) {
+				continue;
+			}
+
+			int numSysFiles = 0;
+			char **sysFiles = Sys_ListFiles( netpath, extension, NULL, &numSysFiles, qfalse );
+			if ( numSysFiles > 1 ) {
+				FS_SortFileList( sysFiles, 0, numSysFiles );
+			}
+
+			for ( int i = 0; i < numSysFiles; i++ ) {
+				const char *fname = sysFiles[i];
+				if ( !fname || !fname[0] ) {
+					continue;
+				}
+				const size_t flen = strlen( fname );
+				if ( flen <= extLen || Q_stricmp( fname + flen - extLen, extension ) != 0 ) {
+					continue;
+				}
+
+				char fullPath[MAX_OSPATH];
+				Com_sprintf( fullPath, sizeof( fullPath ), "%s%c%s", netpath, PATH_SEP, fname );
+				FILE *fp = fopen( fullPath, "rb" );
+				if ( !fp ) {
+					continue;
+				}
+				fseek( fp, 0, SEEK_END );
+				const long fsize = ftell( fp );
+				fseek( fp, 0, SEEK_SET );
+				std::string content;
+				if ( fsize > 0 ) {
+					content.resize( (size_t)fsize );
+					const size_t nread = fread( &content[0], 1, (size_t)fsize, fp );
+					content.resize( nread );
+				}
+				fclose( fp );
+
+				std::string stem( fname, flen - extLen );
+				std::string label;
+				if ( search->dir->gamedir[0] ) {
+					label = std::string( search->dir->gamedir ) + "/" + relDir + "/" + fname;
+				} else {
+					label = std::string( relDir ) + "/" + fname;
+				}
+				callback( label.c_str(), stem.c_str(), content.data(), (int)content.size(), ctx );
+			}
+			Sys_FreeFileList( sysFiles );
+		} else if ( search->pack ) {
+			pack_t *pak = search->pack;
+			std::vector<fileInPack_t *> matched;
+			for ( int i = 0; i < pak->numfiles; i++ ) {
+				fileInPack_t *entry = &pak->buildBuffer[i];
+				const char *name = entry->name;
+				if ( !name ) {
+					continue;
+				}
+				const size_t nlen = strlen( name );
+				if ( dirLen > 0 ) {
+					if ( nlen <= dirLen + 1 + extLen ) {
+						continue;
+					}
+					if ( Q_stricmpn( name, relDir, (int)dirLen ) != 0 || name[dirLen] != '/' ) {
+						continue;
+					}
+					if ( strchr( name + dirLen + 1, '/' ) != NULL ) {
+						continue;
+					}
+				} else if ( strchr( name, '/' ) != NULL ) {
+					continue;
+				}
+				if ( nlen <= extLen || Q_stricmp( name + nlen - extLen, extension ) != 0 ) {
+					continue;
+				}
+				matched.push_back( entry );
+			}
+
+			if ( matched.empty() ) {
+				continue;
+			}
+			std::sort( matched.begin(), matched.end(), []( const fileInPack_t *a, const fileInPack_t *b ) {
+				return Q_stricmp( a->name, b->name ) < 0;
+			} );
+
+			unzFile uf = unzOpen( pak->pakFilename );
+			if ( !uf ) {
+				continue;
+			}
+			for ( fileInPack_t *entry : matched ) {
+				if ( unzSetOffset64( uf, entry->pos ) != UNZ_OK ) {
+					continue;
+				}
+				unz_file_info fileInfo;
+				if ( unzGetCurrentFileInfo( uf, &fileInfo, NULL, 0, NULL, 0, NULL, 0 ) != UNZ_OK ) {
+					continue;
+				}
+				if ( unzOpenCurrentFile( uf ) != UNZ_OK ) {
+					continue;
+				}
+				std::string content;
+				if ( fileInfo.uncompressed_size > 0 ) {
+					content.resize( (size_t)fileInfo.uncompressed_size );
+					const int nread = unzReadCurrentFile( uf, &content[0], (unsigned int)fileInfo.uncompressed_size );
+					if ( nread >= 0 ) {
+						content.resize( (size_t)nread );
+					} else {
+						content.clear();
+					}
+				}
+				unzCloseCurrentFile( uf );
+
+				const char *fname = dirLen > 0 ? ( entry->name + dirLen + 1 ) : entry->name;
+				const size_t flen = strlen( fname );
+				std::string stem( fname, flen - extLen );
+				std::string label = std::string( pak->pakBasename ) + ".pk3:" + entry->name;
+				callback( label.c_str(), stem.c_str(), content.data(), (int)content.size(), ctx );
+			}
+			unzClose( uf );
+		}
+	}
 }
 
 /*

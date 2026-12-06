@@ -99,7 +99,7 @@
 <div id="stage">
 <div id="page">
 		<div id="frame">
-			<div id="title">Moves</div>
+			<div id="title" data-l10n="ENGINE_UI_MOVES">ENGINE_UI_MOVES</div>
 
 			<!-- Both lists are filled by the client from the table in
 			     code/client/cl_moves.cpp. The document decides where they sit
@@ -115,7 +115,7 @@
 			<model id="preview" bounds="-48 -48 -48 48 48 48"/>
 
 			<div id="tail">
-				<div class="opt" id="back">Back</div>
+				<div class="opt" id="back" data-l10n="ENGINE_UI_BACK">ENGINE_UI_BACK</div>
 			</div>
 		</div>
 </div>

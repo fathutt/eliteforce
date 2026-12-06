@@ -76,7 +76,7 @@
 <div id="stage">
 <div id="page">
 		<div id="frame">
-			<div id="title"><span id="tier_name">Tier</span></div>
+			<div id="title"><span id="tier_name" data-l10n="UI_TIER">UI_TIER</span></div>
 			<div id="tier_progress"></div>
 
 			<!-- Filled by the client from the maps on the disk, by the same
@@ -88,16 +88,16 @@
 				<!-- The way onward, named by the campaign file and shown only
 				     when enough of the tier is behind you. The client gives it
 				     its map_ id when it opens. -->
-				<div class="opt empty" id="tier_next">Continue the story</div>
+				<div class="opt empty" id="tier_next" data-l10n="UI_CONTINUE_STORY">UI_CONTINUE_STORY</div>
 
 				<!-- Force allocation is its own screen and always has been. The
 				     row disappears where the document does not exist, which is
 				     how every door on every screen here behaves. -->
-				<div class="opt" id="goto_force">Force powers</div>
+				<div class="opt" id="goto_force" data-l10n="UI_FORCE_POWERS">UI_FORCE_POWERS</div>
 
-				<div class="opt" id="goto_appearance">Appearance</div>
+				<div class="opt" id="goto_appearance" data-l10n="ENGINE_UI_APPEARANCE">ENGINE_UI_APPEARANCE</div>
 
-				<div class="opt" id="back">Back</div>
+				<div class="opt" id="back" data-l10n="ENGINE_UI_BACK">ENGINE_UI_BACK</div>
 			</div>
 		</div>
 </div>

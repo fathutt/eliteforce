@@ -1225,7 +1225,7 @@ fi
 
 if [ "$SHIP_BUILD_DATA" = "1" ]; then
     if [ -d "$BUILD/assets" ]; then
-        for _ad in fonts icons rml shaders textures; do
+        for _ad in fonts icons rml shaders text textures; do
             if [ -d "$BUILD/assets/$_ad" ]; then
                 mkdir -p "$RUN_ASSETS/$_ad"
                 cp -r "$BUILD/assets/$_ad/." "$RUN_ASSETS/$_ad/" 2>/dev/null || true
@@ -8937,55 +8937,24 @@ if [ "${DF3_SMOKE_DATAPAD:-0}" = "1" ]; then
 fi
 
 if [ "${DF3_SMOKE_UILOC:-0}" = "1" ]; then
-    mkdir -p "$RUN_DATA/strings/english"
+    mkdir -p "$RUN_DATA/text/en"
 
-    # The package name is the FILE name, so these become DF3_OPT_<CVAR>, which
-    # is what UI_OptionLabel derives from the setting's own name.
+    # The package name is the FILE name (df3_opt.def -> DF3_OPT_<CVAR>), which
+    # overrides assets/text/en/df3_opt.def by layer order (FMT-11).
     {
-        echo 'VERSION "1"'
-        echo 'CONFIG "df3 test fixture"'
-        echo ''
-        echo 'REFERENCE	R_SWAPINTERVAL'
-        echo 'LANG_ENGLISH	"vsync from the string file"'
-        echo 'ENDMARKER'
-        echo ''
-        echo 'REFERENCE	R_SWAPINTERVAL_1'
-        echo 'LANG_ENGLISH	"on from the string file"'
-        echo 'ENDMARKER'
-        echo ''
-        # THREE LENGTHS, ON THREE ROWS OF THE SAME KIND, in one frame.
-        #
-        # This used to name the answer - sixteen fits, seventeen wraps - and a
-        # written-down answer is a thing to maintain: the row grew a switch, the
-        # label lost a trailing space, and the number moved twice in one day
-        # while the lane reported each move as a defect.
-        #
-        # So the lane MEASURES the margin instead of asserting it. Three labels
-        # of known length, all on toggles like the untouched row they are
-        # compared against, and what comes out is the longest that still fits.
-        # It fails only when that number gets SMALLER, which is the thing worth
-        # knowing: the screen has less room for a translator than it had.
-        echo 'REFERENCE	R_SHADOWMAP'
-        echo 'LANG_ENGLISH	"1234567890123456"'
-        echo 'ENDMARKER'
-        echo ''
-        echo 'REFERENCE	R_AUTOEXPOSURE'
-        echo 'LANG_ENGLISH	"1234567890123456789"'
-        echo 'ENDMARKER'
-        echo ''
-        echo 'REFERENCE	R_SOFTPARTICLES'
-        echo 'LANG_ENGLISH	"1234567890123456789012"'
-        echo 'ENDMARKER'
-    } > "$RUN_DATA/strings/english/df3_opt.str"
+        echo '# df3 test fixture (.def)'
+        echo 'R_SWAPINTERVAL "vsync from the string file"'
+        echo 'R_SWAPINTERVAL_1 "on from the string file"'
+        # Three lengths on three toggles in one frame to measure translator margin.
+        echo 'R_SHADOWMAP "1234567890123456"'
+        echo 'R_AUTOEXPOSURE "1234567890123456789"'
+        echo 'R_SOFTPARTICLES "1234567890123456789012"'
+    } > "$RUN_DATA/text/en/df3_opt.def"
 
     {
-        echo 'VERSION "1"'
-        echo 'CONFIG "df3 test fixture"'
-        echo ''
-        echo 'REFERENCE	DISPLAY'
-        echo 'LANG_ENGLISH	"display from the string file"'
-        echo 'ENDMARKER'
-    } > "$RUN_DATA/strings/english/df3_group.str"
+        echo '# df3 test fixture (.def)'
+        echo 'DISPLAY "display from the string file"'
+    } > "$RUN_DATA/text/en/df3_group.def"
 fi
 
 if [ "${DF3_SMOKE_STRINGS:-0}" = "1" ]; then
@@ -8994,6 +8963,8 @@ if [ "${DF3_SMOKE_STRINGS:-0}" = "1" ]; then
         echo "string DF3_TEST_FROM_SP"
         echo "string DF3_TEST_OVERRIDDEN"
         echo "string DF3_TEST_ONLY_IN_STR"
+        echo "string DF3_TEST_ONLY_IN_DEF"
+        echo "string ENGINE_UI_BACK"
         echo "string DF3_TEST_NOT_ANYWHERE"
         echo "wait 10"
     } > "$RUN_DATA/df3_strings.cfg"
@@ -16933,29 +16904,22 @@ label has SHRUNK, and every language that is not English is what pays for it"
     fi
 fi
 if [ "${DF3_SMOKE_STRINGS:-0}" = "1" ]; then
-    # Retail text, read from a .sp file and not replaced by anything.
-    #
-    # This is the half that a lane written around the override alone cannot see,
-    # and it is the half that matters most: it is the only copy of Outcast's
-    # English anyone owns.
-    require 'string DF3_TEST_FROM_SP: "this line comes from the sp file" from sp'
+    # 1. Lower retail .sp fallback (kept until D2).
+    require 'string DF3_TEST_FROM_SP: "this line comes from the sp file" from strip/DF3_TEST.sp'
 
-    # THE ORDER, which is the whole mechanism of translating a game whose own
-    # file format has no slot for the language.
-    #
-    # Both halves in one line: the text is the .str file's, AND the engine knows
-    # a .sp entry was there to be replaced. Loading the two in the other order
-    # gives the .sp text and fails on the words; deleting the .sp reader gives
-    # the same words and fails on the source, which would read as "stringed".
-    require 'string DF3_TEST_OVERRIDDEN: "the str file says this" from str'
+    # 2. Native text/en/*.def overriding lower retail .str/.sp layers, reporting both source and overridden file.
+    require 'string DF3_TEST_OVERRIDDEN: "the def file says this" from ja/text/en/df3_test.def (over strings/english/df3_test.str)'
 
-    # A .str entry with no .sp behind it. Present so that "from str" above is a
-    # statement about an override rather than about the file extension.
-    require 'string DF3_TEST_ONLY_IN_STR: "this line exists only in the str file" from stringed'
+    # 3. Lower retail .str fallback entry untouched by .def.
+    require 'string DF3_TEST_ONLY_IN_STR: "this line exists only in the str file" from strings/english/df3_test.str'
 
-    # And a key that is in neither, because SE_GetString answers a missing entry
-    # with the key itself - which prints as a perfectly good string and would
-    # make every check above satisfiable by a table that is completely empty.
+    # 4. Native .def entry with no retail backing.
+    require 'string DF3_TEST_ONLY_IN_DEF: "this line exists only in the def file" from ja/text/en/df3_test.def'
+
+    # 5. Shipped platform pack under assets/text/en/engine.def.
+    require 'string ENGINE_UI_BACK: "Back" from assets/text/en/engine.def'
+
+    # 6. Missing key reports not in the table.
     require 'string DF3_TEST_NOT_ANYWHERE: not in the table'
 fi
 

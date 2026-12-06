@@ -2679,6 +2679,9 @@ static void CL_RmlUpdateOptions( Rml::ElementDocument *doc, uiOptionSet_t set,
 	}
 }
 
+static void CL_RmlLocaliseTree( Rml::Element *el );
+static const char *CL_RmlText( const char *key );
+
 /*
 =================
 CL_RmlConnect
@@ -2720,6 +2723,7 @@ qboolean CL_RmlConnect( void )
 				"the connection screen is drawn the old way\n" );
 			return qfalse;
 		}
+		CL_RmlLocaliseTree( rml_connect );
 
 		rml_connect->Show();
 		Com_Printf( "RmlUi: showing rml/connect.rml\n" );
@@ -3510,13 +3514,24 @@ static const char *CL_RmlText( const char *key )
 		return "";
 	}
 
-	// THE KEY WHEN THERE IS NO TEXT, rather than nothing.
-	//
-	// An install with no string table for this language, or a key the table has
-	// never had, is a real thing to run into - and a row that comes back empty
-	// is indistinguishable from a row that was not built. The key is ugly and
-	// it is readable, and it says exactly which entry is missing.
-	return SE_HasString( key ) ? SE_GetString( key ) : key;
+	// Loud miss (logged once) + key shown on screen when absent (FMT-11).
+	return SE_GetStringOrKey( key );
+}
+
+static void CL_RmlLocaliseTree( Rml::Element *el )
+{
+	if ( !el ) {
+		return;
+	}
+	const Rml::String key = el->GetAttribute<Rml::String>( "data-l10n", "" );
+	if ( !key.empty() ) {
+		el->SetInnerRML( CL_RmlEsc( CL_RmlText( key.c_str() ) ) );
+		return;
+	}
+	const int numChildren = el->GetNumChildren();
+	for ( int i = 0; i < numChildren; i++ ) {
+		CL_RmlLocaliseTree( el->GetChild( i ) );
+	}
 }
 
 static Rml::String CL_RmlEntryRows( const char *prefix, const datapadEntry_t *entries,
@@ -3826,6 +3841,7 @@ static void CL_RmlConsole( void )
 				"console is drawn the old way\n" );
 			return;
 		}
+		CL_RmlLocaliseTree( rml_console );
 
 		CL_RmlBuildTabs( rml_console );
 		CL_RmlBuildOptions( rml_console, "options", UI_SET_DEBUG, qfalse, rml_console_tab );
@@ -3987,6 +4003,7 @@ static void CL_RmlInspector( void )
 			Cvar_Set( "cl_inspector", "0" );
 			return;
 		}
+		CL_RmlLocaliseTree( rml_inspector );
 
 		CL_RmlBuildOptions( rml_inspector, "options", UI_SET_DEBUG, qfalse, -1 );
 		rml_inspector->AddEventListener( "click", &rml_listener );
@@ -5279,6 +5296,7 @@ static void CL_RmlMenu( void )
 		rml_menu_name[0] = '\0';
 		return;
 	}
+	CL_RmlLocaliseTree( rml_menu );
 	rml_menu_failed[0] = '\0';
 
 	// EVERY screen listens, whether or not it has settings on it.
@@ -5580,6 +5598,7 @@ static void CL_RmlSelect( void )
 			Com_Printf( S_COLOR_YELLOW "RmlUi: no selection overlay at %s\n", path );
 			return;
 		}
+		CL_RmlLocaliseTree( rml_select );
 
 		rml_select->SetProperty( "z-index", RML_Z_SELECT );
 		rml_select->Show();
@@ -5679,6 +5698,7 @@ static void CL_RmlHud( void )
 			Com_Printf( S_COLOR_YELLOW "RmlUi: no head-up display at %s\n", path );
 			return;
 		}
+		CL_RmlLocaliseTree( rml_hud );
 
 		rml_hud->SetProperty( "z-index", RML_Z_HUD );
 		rml_hud->Show();
@@ -5826,8 +5846,26 @@ static void CL_RmlHud( void )
 	CL_RmlHudTrace();
 }
 
+static int rml_lastLangGen = -1;
+
+static void CL_RmlCheckLanguageReload( void )
+{
+	const int gen = SE_LanguageGeneration();
+	if ( gen == rml_lastLangGen ) {
+		return;
+	}
+	rml_lastLangGen = gen;
+	CL_RmlLocaliseTree( rml_connect );
+	CL_RmlLocaliseTree( rml_console );
+	CL_RmlLocaliseTree( rml_inspector );
+	CL_RmlLocaliseTree( rml_menu );
+	CL_RmlLocaliseTree( rml_select );
+	CL_RmlLocaliseTree( rml_hud );
+}
+
 void CL_RmlFrame( void )
 {
+	CL_RmlCheckLanguageReload();
 	const qboolean wantTest = ( cl_rmlTest && cl_rmlTest->integer ) ? qtrue : qfalse;
 	const qboolean wantInspector = ( cl_inspector && cl_inspector->integer ) ? qtrue : qfalse;
 	// rml_menu_closing is in here for a reason that is easy to lose: on the way

@@ -123,17 +123,17 @@
 <div id="stage">
 <div id="page">
 		<div id="frame">
-			<div id="title">Datapad</div>
+			<div id="title" data-l10n="ENGINE_UI_DATAPAD">ENGINE_UI_DATAPAD</div>
 
 			<div id="datapad_status"></div>
 
 			<!-- The tabs are ROWS like everything else here: the client reads
 			     the id, so adding a page is a row and a name, not code. -->
 			<div id="tabs">
-				<div class="tab" id="datapad_objectives">Objectives</div>
-				<div class="tab" id="datapad_weapons">Weapons</div>
-				<div class="tab" id="datapad_force">Force</div>
-				<div class="tab" id="datapad_inventory">Inventory</div>
+				<div class="tab" id="datapad_objectives" data-l10n="ENGINE_UI_OBJECTIVES">ENGINE_UI_OBJECTIVES</div>
+				<div class="tab" id="datapad_weapons" data-l10n="ENGINE_UI_WEAPONS">ENGINE_UI_WEAPONS</div>
+				<div class="tab" id="datapad_force" data-l10n="ENGINE_UI_FORCE">ENGINE_UI_FORCE</div>
+				<div class="tab" id="datapad_inventory" data-l10n="ENGINE_UI_INVENTORY">ENGINE_UI_INVENTORY</div>
 			</div>
 
 			<!-- One host. Which page it holds is an attribute the client reads
@@ -150,7 +150,7 @@
 			     The row is not in every game and nothing here says which: the
 			     client takes out any goto_ row whose document is not there, so
 			     adding rml/<game>/appearance.rml is what makes it appear. -->
-			<div class="opt" id="goto_appearance">Appearance</div>
+			<div class="opt" id="goto_appearance" data-l10n="ENGINE_UI_APPEARANCE">ENGINE_UI_APPEARANCE</div>
 
 			<!-- MOVES, which is a page of the datapad in the shipped game and a
 			     document of its own here. The retail arrangement is the same
@@ -161,9 +161,9 @@
 
 			     Outcast has no such page, and nothing here says so: the row
 			     goes away with every other goto_ whose document is missing. -->
-			<div class="opt" id="goto_moves">Moves</div>
+			<div class="opt" id="goto_moves" data-l10n="ENGINE_UI_MOVES">ENGINE_UI_MOVES</div>
 
-			<div class="opt" id="back">Close</div>
+			<div class="opt" id="back" data-l10n="ENGINE_UI_CLOSE">ENGINE_UI_CLOSE</div>
 		</div>
 </div>
 </div>

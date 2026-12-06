@@ -14,12 +14,14 @@ Free Software Foundation -- version 2 only, not "or any later version".
 // retail data is read here. AMG-01.
 
 #include "src/core/game_desc.h"
+#include "src/core/text_def.h"
 #include "tools/migrate/game_def.h"
 #include "tools/migrate/gltf.h"
 #include "tools/migrate/image.h"
 #include "tools/migrate/material.h"
 #include "tools/migrate/migrate.h"
 #include "tools/migrate/model.h"
+#include "tools/migrate/text_def.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -1525,6 +1527,57 @@ void TestGameDefs(const std::filesystem::path& sharedDir)
     }
 }
 
+void TestTextDefConverters()
+{
+    // Windows-1252 -> UTF-8 (0x92 right single quote U+2019, 0xE9 e-acute U+00E9).
+    const std::string cp1252 = "Kyle\x92s caf\xE9";
+    const std::string utf8 = RetailBytesToUtf8(cp1252);
+    CHECK(df3text::IsValidUtf8(utf8));
+    CHECK(utf8 == "Kyle\xE2\x80\x99s caf\xC3\xA9");
+
+    // .sp -> UTF-8 .def -> ParseDef round-trip.
+    const std::string sp =
+        "VERSION 1\n"
+        "ID 9\n"
+        "REFERENCE DF3_TEST\n"
+        "COUNT 2\n"
+        "INDEX 0\n"
+        "{\n"
+        "REFERENCE GREET\n"
+        "TEXT_LANGUAGE1 \"Kyle\x92s line\\nnext\"\n"
+        "}\n"
+        "INDEX 1\n"
+        "{\n"
+        "REFERENCE SECOND\n"
+        "TEXT_LANGUAGE1 \"quoted \\\"ok\\\"\"\n"
+        "}\n";
+    std::string packName, defOut, err;
+    CHECK(ConvertSpToDef(sp, 1, packName, defOut, err) && packName == "df3_test");
+    std::vector<df3text::DefEntry> entries;
+    std::vector<std::string> warnings;
+    CHECK(df3text::ParseDef(packName, defOut.data(), defOut.size(), "df3_test.def", entries, warnings) == 2);
+    CHECK(warnings.empty());
+    CHECK(entries[0].key == "DF3_TEST_GREET" && entries[0].text == "Kyle\xE2\x80\x99s line\nnext");
+    CHECK(entries[1].key == "DF3_TEST_SECOND" && entries[1].text == "quoted \"ok\"");
+
+    // .str -> UTF-8 .def -> ParseDef round-trip (including #same skipping in non-English).
+    const std::string str =
+        "VERSION \"1\"\n"
+        "CONFIG \"test\"\n"
+        "REFERENCE ONE\n"
+        "LANG_ENGLISH \"One\"\n"
+        "LANG_GERMAN \"Eins\"\n"
+        "REFERENCE TWO\n"
+        "LANG_ENGLISH \"Two\"\n"
+        "LANG_GERMAN \"#same\"\n"
+        "ENDMARKER\n";
+    CHECK(ConvertStrToDef(str, "german", defOut, err));
+    entries.clear();
+    warnings.clear();
+    CHECK(df3text::ParseDef("menus", defOut.data(), defOut.size(), "menus.def", entries, warnings) == 1);
+    CHECK(warnings.empty() && entries[0].key == "MENUS_ONE" && entries[0].text == "Eins");
+}
+
 } // namespace
 
 int main(int argc, char** argv)
@@ -1553,6 +1606,7 @@ int main(int argc, char** argv)
     TestSkins();
     TestRof();
     TestGameDefs(sharedDir);
+    TestTextDefConverters();
 
     fs::remove_all(root, ec);
     if (g_failures)

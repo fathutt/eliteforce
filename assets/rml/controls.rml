@@ -118,16 +118,16 @@
 <div id="stage">
 <div id="page">
 		<div id="frame">
-			<div id="title">Controls</div>
+			<div id="title" data-l10n="ENGINE_UI_CONTROLS">ENGINE_UI_CONTROLS</div>
 
 			<!-- Filled by the client from the table in cl_binds.cpp. The list of
 			     bindable commands is code because it is a list of console
 			     commands; the shape of a row is style. -->
 			<div id="binds"></div>
 
-			<div class="opt" id="back">Back</div>
+			<div class="opt" id="back" data-l10n="ENGINE_UI_BACK">ENGINE_UI_BACK</div>
 
-			<div id="footnote">Enter to change a key, backspace to clear it</div>
+			<div id="footnote" data-l10n="ENGINE_UI_CONTROLS_HINT">ENGINE_UI_CONTROLS_HINT</div>
 		</div>
 </div>
 </div>

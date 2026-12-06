@@ -43,7 +43,7 @@
 <div id="stage">
 <div id="page">
 		<div id="frame">
-			<div id="title">Loading<span id="connect_progress"></span></div>
+			<div id="title"><span data-l10n="ENGINE_UI_LOADING">ENGINE_UI_LOADING</span><span id="connect_progress"></span></div>
 
 			<!-- What the server said, which until now went nowhere. Usually
 			     empty; when it is not, it is the reason the connection is not

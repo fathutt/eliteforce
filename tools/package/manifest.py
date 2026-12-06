@@ -29,7 +29,7 @@ MANIFEST = "df3_manifest.txt"
 # happens to be sitting in the same build directory - a test fixture, a retail
 # archive, a map somebody dropped in - and listing it would turn the engine's
 # report into a complaint about files we never shipped.
-OURS = ("fonts", "icons", "rml", "shaders", "textures")
+OURS = ("fonts", "icons", "rml", "shaders", "text", "textures")
 OUR_FILES = ("shaders.pak",)
 
 

@@ -11,6 +11,8 @@ add_executable(df3migrate
 	"${CMAKE_CURRENT_SOURCE_DIR}/material.cpp"
 	"${CMAKE_CURRENT_SOURCE_DIR}/model.cpp"
 	"${CMAKE_CURRENT_SOURCE_DIR}/migrate.cpp"
+	"${CMAKE_CURRENT_SOURCE_DIR}/text_def.cpp"
+	"${CMAKE_SOURCE_DIR}/src/core/text_def.cpp"
 	)
 set_target_properties(df3migrate PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF)
 target_include_directories(df3migrate PRIVATE "${CMAKE_SOURCE_DIR}" ${ZLIB_INCLUDE_DIR})

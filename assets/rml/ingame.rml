@@ -55,20 +55,20 @@
 <div id="stage">
 <div id="page">
 		<div id="frame">
-			<div id="title">Paused</div>
+			<div id="title" data-l10n="ENGINE_UI_PAUSED">ENGINE_UI_PAUSED</div>
 
-			<div class="opt" id="back">Resume</div>
-			<div class="opt" id="goto_save">Save game</div>
-			<div class="opt" id="goto_load">Load game</div>
-			<div class="opt" id="goto_settings">Settings</div>
+			<div class="opt" id="back" data-l10n="ENGINE_UI_RESUME">ENGINE_UI_RESUME</div>
+			<div class="opt" id="goto_save" data-l10n="ENGINE_UI_SAVE_GAME">ENGINE_UI_SAVE_GAME</div>
+			<div class="opt" id="goto_load" data-l10n="ENGINE_UI_LOAD_GAME">ENGINE_UI_LOAD_GAME</div>
+			<div class="opt" id="goto_settings" data-l10n="ENGINE_UI_SETTINGS">ENGINE_UI_SETTINGS</div>
 
 			<!-- TWO WAYS OUT, and they are different things.
 			     One leaves the game and stays in the program; the other leaves
 			     the program. A menu with only the first makes a person alt-tab
 			     and close a window, which is how a game gets closed without
 			     writing its config. -->
-			<div class="opt" id="disconnect">Quit to menu</div>
-			<div class="opt" id="quit">Quit to desktop</div>
+			<div class="opt" id="disconnect" data-l10n="ENGINE_UI_QUIT_TO_MENU">ENGINE_UI_QUIT_TO_MENU</div>
+			<div class="opt" id="quit" data-l10n="ENGINE_UI_QUIT_TO_DESKTOP">ENGINE_UI_QUIT_TO_DESKTOP</div>
 		</div>
 </div>
 </div>

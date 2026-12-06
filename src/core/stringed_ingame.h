@@ -73,18 +73,26 @@ void	SE_NewLanguage		( void );
 // Jedi Outcast's .sp files, read into the same table. See stringed_sp.cpp.
 void	SE_LoadStripPackages( const char *psLanguage );
 void	SE_SetString		( const char *psPackageAndStringReference, const char *psText );
+void	SE_SetStringFrom	( const char *psPackageAndStringReference, const char *psText, const char *psSource );
 
 // A string by the number the old system filed it under. Three call sites, all
 // of them Outcast's mission objectives, which are asked for by index because
 // the index is what the game state holds.
 const char *SE_GetStringByID( int iID );
 
-// Which file a key's text is coming from: "sp", "str" or "stringed".
-// See SE_SP_WhereFrom.
+// Which file a key's text is coming from, including any lower layer it overrode.
+const char *SE_WhereFrom( const char *psKey );
 const char *SE_SP_WhereFrom( const char *psKey );
 
 // Whether the table has this key at all, which SE_GetString cannot say.
 qboolean SE_HasString( const char *psPackageAndStringReference );
+
+// Return the localised string, or log a loud miss once and return the key itself (FMT-11).
+const char *SE_GetStringOrKey( const char *psPackageAndStringReference );
+
+// Incremented each time SE_LoadLanguage reloads the string table (so UI documents
+// can re-localise on language change without core/ depending on ui/).
+int		SE_LanguageGeneration( void );
 
 // The number the retail data names this language by, for the one place that
 // needs a number rather than a name.

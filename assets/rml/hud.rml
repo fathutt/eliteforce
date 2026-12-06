@@ -150,8 +150,8 @@
 
 	<div id="hud-left">
 		<div id="mode-foot">
-			<div class="row" id="row-health"><span class="label">HEALTH </span><span class="value" id="hud-health">0</span></div>
-			<div class="row" id="row-armor"><span class="label">ARMOR </span><span class="value" id="hud-armor">0</span></div>
+			<div class="row" id="row-health"><span class="label" data-l10n="ENGINE_HUD_HEALTH">ENGINE_HUD_HEALTH</span> <span class="value" id="hud-health">0</span></div>
+			<div class="row" id="row-armor"><span class="label" data-l10n="ENGINE_HUD_ARMOR">ENGINE_HUD_ARMOR</span> <span class="value" id="hud-armor">0</span></div>
 		</div>
 
 		<!-- The three replacing modes. Each shows the health of the thing the
@@ -160,22 +160,22 @@
 		     armour. Those are decisions for whoever fills them in; the document
 		     only says there is one number and where it goes. -->
 		<div id="mode-emplaced">
-			<div class="row"><span class="label">GUN </span><span class="value" id="hud-emplaced">0</span><span class="label">%</span></div>
+			<div class="row"><span class="label" data-l10n="ENGINE_HUD_GUN">ENGINE_HUD_GUN</span> <span class="value" id="hud-emplaced">0</span><span class="label">%</span></div>
 		</div>
 
 		<div id="mode-atst">
-			<div class="row"><span class="label">ATST </span><span class="value" id="hud-atst">0</span><span class="label">%</span></div>
+			<div class="row"><span class="label" data-l10n="ENGINE_HUD_ATST">ENGINE_HUD_ATST</span> <span class="value" id="hud-atst">0</span><span class="label">%</span></div>
 		</div>
 
 		<div id="mode-turret">
-			<div class="row"><span class="label">TURRET </span><span class="value" id="hud-turret">0</span><span class="label">%</span></div>
+			<div class="row"><span class="label" data-l10n="ENGINE_HUD_TURRET">ENGINE_HUD_TURRET</span> <span class="value" id="hud-turret">0</span><span class="label">%</span></div>
 		</div>
 	</div>
 
 	<div id="hud-right">
-		<div class="row" id="row-ammo"><span class="value" id="hud-ammo">0</span><span class="label"> AMMO</span></div>
-		<div class="row" id="row-saber"><span class="value" id="hud-saber">fast</span><span class="label"> STYLE</span></div>
-		<div class="row" id="row-force"><span class="value" id="hud-force">0</span><span class="label"> FORCE</span></div>
+		<div class="row" id="row-ammo"><span class="value" id="hud-ammo">0</span> <span class="label" data-l10n="ENGINE_HUD_AMMO">ENGINE_HUD_AMMO</span></div>
+		<div class="row" id="row-saber"><span class="value" id="hud-saber" data-l10n="ENGINE_HUD_STYLE_FAST">ENGINE_HUD_STYLE_FAST</span> <span class="label" data-l10n="ENGINE_HUD_STYLE">ENGINE_HUD_STYLE</span></div>
+		<div class="row" id="row-force"><span class="value" id="hud-force">0</span> <span class="label" data-l10n="ENGINE_HUD_FORCE">ENGINE_HUD_FORCE</span></div>
 
 		<!-- Vehicles add rather than replace, so this sits beside the player's
 		     own numbers rather than instead of them.
@@ -187,10 +187,10 @@
 		     they are read together and a vehicle with one gun leaves the
 		     second half empty rather than showing a zero. -->
 		<div id="mode-vehicle">
-			<div class="row"><span class="value" id="hud-vehicle">0</span><span class="label">% HULL</span></div>
-			<div class="row"><span class="value" id="hud-speed">0</span><span class="label">% SPEED</span></div>
-			<div class="row"><span class="value" id="hud-turbo">0</span><span class="label">% TURBO</span></div>
-			<div class="row"><span class="value" id="hud-vguns">--</span><span class="label"> GUNS</span></div>
+			<div class="row"><span class="value" id="hud-vehicle">0</span><span class="label">% <span data-l10n="ENGINE_HUD_HULL">ENGINE_HUD_HULL</span></span></div>
+			<div class="row"><span class="value" id="hud-speed">0</span><span class="label">% <span data-l10n="ENGINE_HUD_SPEED">ENGINE_HUD_SPEED</span></span></div>
+			<div class="row"><span class="value" id="hud-turbo">0</span><span class="label">% <span data-l10n="ENGINE_HUD_TURBO">ENGINE_HUD_TURBO</span></span></div>
+			<div class="row"><span class="value" id="hud-vguns">--</span> <span class="label" data-l10n="ENGINE_HUD_GUNS">ENGINE_HUD_GUNS</span></div>
 		</div>
 	</div>
 

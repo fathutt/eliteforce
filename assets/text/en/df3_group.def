@@ -1,0 +1,25 @@
+# DF3 option and keybinding group headings (assets/text/en/df3_group.def, FMT-11).
+# Key format: DF3_GROUP_<GROUP> (matches src/client/cl_options.cpp and cl_binds.cpp).
+
+# Settings groups
+LIGHTING "Lighting"
+EFFECTS "Effects"
+DISPLAY "Display"
+GAMEPLAY "Gameplay"
+TEXTURES "Textures"
+DEVELOPER "Developer"
+INTERFACE "Interface"
+
+# Debug panel groups
+DRAW "Draw"
+WORLD "World"
+CULLING "Culling"
+FRAME "Frame"
+
+# Keybinding groups
+MOVEMENT "Movement"
+ATTACK "Attack"
+FORCE "Force"
+WEAPONS "Weapons"
+INVENTORY "Inventory"
+GAME "Game"

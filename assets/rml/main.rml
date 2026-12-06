@@ -55,14 +55,14 @@
 <div id="stage">
 <div id="page">
 		<div id="frame">
-			<div id="title">DF3</div>
+			<div id="title" data-l10n="ENGINE_UI_TITLE_DF3">ENGINE_UI_TITLE_DF3</div>
 
 			<!-- The id names the document. Nothing in the client knows these two
 			     screens exist: "goto_settings" is read as "rml/settings.rml", so
 			     adding a screen is adding a file and a row, and neither is code. -->
-			<div class="opt" id="goto_load">Load game</div>
-			<div class="opt" id="goto_settings">Settings</div>
-			<div class="opt" id="back">Close</div>
+			<div class="opt" id="goto_load" data-l10n="ENGINE_UI_LOAD_GAME">ENGINE_UI_LOAD_GAME</div>
+			<div class="opt" id="goto_settings" data-l10n="ENGINE_UI_SETTINGS">ENGINE_UI_SETTINGS</div>
+			<div class="opt" id="back" data-l10n="ENGINE_UI_CLOSE">ENGINE_UI_CLOSE</div>
 		</div>
 </div>
 </div>

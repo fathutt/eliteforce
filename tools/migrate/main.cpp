@@ -20,12 +20,14 @@ by the owner's decision of 24 September 2026 (AMG-01). Same licence.
 //
 // DIR is a game's base/ directory: the one holding its assets*.pk3.
 
+#include "src/core/text_def.h"
 #include "tools/migrate/game_def.h"
 #include "tools/migrate/gltf.h"
 #include "tools/migrate/image.h"
 #include "tools/migrate/material.h"
 #include "tools/migrate/migrate.h"
 #include "tools/migrate/model.h"
+#include "tools/migrate/text_def.h"
 
 #include <ctype.h>
 #include <math.h>
@@ -448,6 +450,39 @@ bool DestFor(const std::string& placed, const std::set<std::string>& all, std::s
         dest = SingularLayerPath(stem + ".dfscript");
         return true;
     }
+    if (ext == ".sp")
+    {
+        const size_t slash = placed.find('/');
+        const std::string layer = placed.substr(0, slash);
+        const size_t baseSlash = placed.rfind('/');
+        const std::string file = (baseSlash == std::string::npos) ? placed : placed.substr(baseSlash + 1);
+        std::string stem = file.substr(0, file.size() - ext.size());
+        for (char& c : stem)
+            c = (char)tolower((unsigned char)c);
+        dest = layer + "/text/en/" + stem + ".def";
+        return true;
+    }
+    if (ext == ".str")
+    {
+        const size_t slash = placed.find('/');
+        const std::string layer = placed.substr(0, slash);
+        const std::string rel = placed.substr(slash + 1);
+        std::string lang = "english";
+        if (rel.rfind("strings/", 0) == 0)
+        {
+            const size_t l0 = 8;
+            const size_t l1 = rel.find('/', l0);
+            if (l1 != std::string::npos)
+                lang = rel.substr(l0, l1 - l0);
+        }
+        const size_t baseSlash = placed.rfind('/');
+        const std::string file = (baseSlash == std::string::npos) ? placed : placed.substr(baseSlash + 1);
+        std::string stem = file.substr(0, file.size() - ext.size());
+        for (char& c : stem)
+            c = (char)tolower((unsigned char)c);
+        dest = layer + "/text/" + df3text::LangCodeFor(lang) + "/" + stem + ".def";
+        return true;
+    }
     err = placed + ": no conversion for " + (ext.empty() ? std::string("(no extension)") : ext) + " yet";
     return false;
 }
@@ -473,6 +508,38 @@ bool Convert(const std::string& path, const std::vector<uint8_t>& in, std::vecto
         else if (ext == ".npc")
             ok = ConvertActorsToDfscript(src, text, err);
         if (!ok)
+        {
+            err = path + ": " + err;
+            return false;
+        }
+        out.assign(text.begin(), text.end());
+        return true;
+    }
+    if (ext == ".sp")
+    {
+        const std::string src(in.begin(), in.end());
+        std::string packName, text;
+        if (!ConvertSpToDef(src, 1, packName, text, err))
+        {
+            err = path + ": " + err;
+            return false;
+        }
+        out.assign(text.begin(), text.end());
+        return true;
+    }
+    if (ext == ".str")
+    {
+        const std::string src(in.begin(), in.end());
+        std::string lang = "english";
+        if (path.rfind("strings/", 0) == 0)
+        {
+            const size_t l0 = 8;
+            const size_t l1 = path.find('/', l0);
+            if (l1 != std::string::npos)
+                lang = path.substr(l0, l1 - l0);
+        }
+        std::string text;
+        if (!ConvertStrToDef(src, lang, text, err))
         {
             err = path + ": " + err;
             return false;

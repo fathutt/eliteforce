@@ -100,7 +100,7 @@
 <div id="stage">
 <div id="page">
 		<div id="frame">
-			<div id="title">Icons</div>
+			<div id="title" data-l10n="ENGINE_UI_ICONS">ENGINE_UI_ICONS</div>
 
 			<div class="icon" id="shape_close"/>
 			<div class="icon" id="shape_check"/>
@@ -108,16 +108,16 @@
 			<div class="icon" id="shape_right"/>
 			<div class="icon" id="shape_dot"/>
 
-			<div class="label" style="left: 0dp;">close</div>
-			<div class="label" style="left: 80dp;">check</div>
-			<div class="label" style="left: 160dp;">left</div>
-			<div class="label" style="left: 240dp;">right</div>
-			<div class="label" style="left: 320dp;">dot</div>
+			<div class="label" style="left: 0dp;" data-l10n="ENGINE_UI_ICON_CLOSE">ENGINE_UI_ICON_CLOSE</div>
+			<div class="label" style="left: 80dp;" data-l10n="ENGINE_UI_ICON_CHECK">ENGINE_UI_ICON_CHECK</div>
+			<div class="label" style="left: 160dp;" data-l10n="ENGINE_UI_ICON_LEFT">ENGINE_UI_ICON_LEFT</div>
+			<div class="label" style="left: 240dp;" data-l10n="ENGINE_UI_ICON_RIGHT">ENGINE_UI_ICON_RIGHT</div>
+			<div class="label" style="left: 320dp;" data-l10n="ENGINE_UI_ICON_DOT">ENGINE_UI_ICON_DOT</div>
 
 			<div class="icon" id="colour_health"/>
 			<div class="icon" id="colour_shield"/>
 
-			<div class="opt" id="back">Close</div>
+			<div class="opt" id="back" data-l10n="ENGINE_UI_CLOSE">ENGINE_UI_CLOSE</div>
 		</div>
 </div>
 </div>

@@ -67,17 +67,17 @@
 <div id="stage">
 <div id="page">
 		<div id="frame">
-			<div id="title">Dark Forces III: Jedi Outcast</div>
+			<div id="title" data-l10n="UI_MAIN_TITLE">UI_MAIN_TITLE</div>
 
 			<!-- Empty unless something went wrong. The client fills it from
 			     com_errorMessage when the menu comes up after an error and
 			     clears the cvar, because it is a message and not a state. -->
 			<div id="error"></div>
 
-			<div class="opt" id="map_kejim_post">New game</div>
-			<div class="opt" id="goto_load">Load game</div>
-			<div class="opt" id="goto_settings">Settings</div>
-			<div class="opt" id="quit">Quit</div>
+			<div class="opt" id="map_kejim_post" data-l10n="ENGINE_UI_NEW_GAME">ENGINE_UI_NEW_GAME</div>
+			<div class="opt" id="goto_load" data-l10n="ENGINE_UI_LOAD_GAME">ENGINE_UI_LOAD_GAME</div>
+			<div class="opt" id="goto_settings" data-l10n="ENGINE_UI_SETTINGS">ENGINE_UI_SETTINGS</div>
+			<div class="opt" id="quit" data-l10n="ENGINE_UI_QUIT">ENGINE_UI_QUIT</div>
 		</div>
 </div>
 </div>

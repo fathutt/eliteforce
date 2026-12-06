@@ -104,7 +104,7 @@
 <div id="stage">
 <div id="page">
 		<div id="frame">
-			<div id="title">Load game</div>
+			<div id="title" data-l10n="ENGINE_UI_LOAD_GAME">ENGINE_UI_LOAD_GAME</div>
 
 			<!-- Filled by the client from the saves directory. One row per file
 			     that has a readable comment; a file that will not read is not
@@ -112,7 +112,7 @@
 			     than one that is not there. -->
 			<div id="saves"></div>
 
-			<div class="opt" id="back">Back</div>
+			<div class="opt" id="back" data-l10n="ENGINE_UI_BACK">ENGINE_UI_BACK</div>
 		</div>
 </div>
 </div>

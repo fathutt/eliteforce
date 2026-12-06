@@ -39,6 +39,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "stringed_ingame.h"
 #include "stringed_interface.h"
+#include "text_def.h"
 
 ///////////////////////////////////////////////
 //
@@ -67,6 +68,8 @@ typedef struct SE_Entry_s
 {
 	std::string		m_strString;
 	std::string		m_strDebug;	// english and/or "#same", used for debugging only. Also prefixed by "SE:" to show which strings go through StringEd (ie aren't hardwired)
+	std::string		m_strSource;	// file this entry came from (FMT-11)
+	std::string		m_strOver;		// lower layer file this entry replaced, if any
 	int			m_iFlags;
 
 	SE_Entry_s()
@@ -87,6 +90,7 @@ private:
 	std::string				m_strCurrentEntryRef_ParseOnly;
 	std::string				m_strCurrentEntryEnglish_ParseOnly;
 	std::string				m_strCurrentFileRef_ParseOnly;
+	std::string				m_strCurrentFileName_ParseOnly;
 	std::string				m_strLoadingLanguage_ParseOnly;	// eg "german"
 	SE_BOOL				m_bLoadingEnglish_ParseOnly;
 
@@ -103,6 +107,8 @@ public:
 	}
 
 	mapStringEntries_t	m_StringEntries;	// needs to be in public space now
+	std::map<std::string, std::vector<std::string>> m_PackageOrder;
+	std::set<std::string>	m_LoggedMissing;
 	SE_BOOL				m_bLoadDebug;		// ""
 	//
 	// flag stuff...
@@ -152,6 +158,8 @@ CStringEdPackage TheStringPackage;
 void CStringEdPackage::Clear( SE_BOOL bChangingLanguages )
 {
 	m_StringEntries.clear();
+	m_PackageOrder.clear();
+	m_LoggedMissing.clear();
 
 	if ( !bChangingLanguages )
 	{
@@ -266,6 +274,7 @@ void CStringEdPackage::SetupNewFileParse( const char *psFileName, SE_BOOL bLoadD
 	Q_strupr(sString);
 
 	m_strCurrentFileRef_ParseOnly = sString;	// eg "OBJECTIVES"
+	m_strCurrentFileName_ParseOnly = psFileName ? psFileName : "";
 	m_strLoadingLanguage_ParseOnly = ExtractLanguageFromPath( psFileName );
 	m_bLoadingEnglish_ParseOnly = (!Q_stricmp( m_strLoadingLanguage_ParseOnly.c_str(), "english" )) ? SE_TRUE : SE_FALSE;
 	m_bLoadDebug = bLoadDebug;
@@ -780,6 +789,14 @@ void CStringEdPackage::SetString( const char *psLocalReference, const char *psNe
 	if (itEntry != m_StringEntries.end())
 	{
 		SE_Entry_t &Entry = (*itEntry).second;
+		if ( !m_strCurrentFileName_ParseOnly.empty() )
+		{
+			if ( !Entry.m_strSource.empty() && Entry.m_strSource != m_strCurrentFileName_ParseOnly )
+			{
+				Entry.m_strOver = Entry.m_strSource;
+			}
+			Entry.m_strSource = m_strCurrentFileName_ParseOnly;
+		}
 
 		if ( bEnglishDebug || m_bLoadingEnglish_ParseOnly)
 		{
@@ -996,7 +1013,7 @@ reader instead of pretending to be a parse.
 Upper case, because that is what every lookup does to the key it is given.
 =================
 */
-void SE_SetString( const char *psPackageAndStringReference, const char *psText )
+void SE_SetStringFrom( const char *psPackageAndStringReference, const char *psText, const char *psSource )
 {
 	char sReference[256];
 
@@ -1009,8 +1026,65 @@ void SE_SetString( const char *psPackageAndStringReference, const char *psText )
 
 	SE_Entry_t &Entry = TheStringPackage.m_StringEntries[ sReference ];
 
+	if ( psSource && psSource[0] ) {
+		if ( !Entry.m_strSource.empty() && Entry.m_strSource != psSource ) {
+			Entry.m_strOver = Entry.m_strSource;
+		}
+		Entry.m_strSource = psSource;
+	}
 	Entry.m_strString = psText;
 	Entry.m_strDebug = psText;
+}
+
+void SE_SetString( const char *psPackageAndStringReference, const char *psText )
+{
+	SE_SetStringFrom( psPackageAndStringReference, psText, "unknown" );
+}
+
+const char *SE_WhereFrom( const char *psKey )
+{
+	static std::string s_where;
+	if ( !psKey || !psKey[0] ) {
+		return "unknown";
+	}
+	char sReference[256];
+	Q_strncpyz( sReference, psKey, sizeof( sReference ) );
+	Q_strupr( sReference );
+
+	mapStringEntries_t::const_iterator it = TheStringPackage.m_StringEntries.find( sReference );
+	if ( it == TheStringPackage.m_StringEntries.end() ) {
+		return "unknown";
+	}
+	const SE_Entry_t &e = it->second;
+	if ( e.m_strSource.empty() ) {
+		return SE_SP_WhereFrom( psKey );
+	}
+	if ( !e.m_strOver.empty() ) {
+		s_where = e.m_strSource + " (over " + e.m_strOver + ")";
+		return s_where.c_str();
+	}
+	return e.m_strSource.c_str();
+}
+
+const char *SE_GetStringOrKey( const char *psPackageAndStringReference )
+{
+	if ( !psPackageAndStringReference || !psPackageAndStringReference[0] ) {
+		return "";
+	}
+	if ( SE_HasString( psPackageAndStringReference ) ) {
+		return SE_GetString( psPackageAndStringReference );
+	}
+	if ( TheStringPackage.m_LoggedMissing.insert( psPackageAndStringReference ).second ) {
+		Com_Printf( S_COLOR_YELLOW "DF3 TEXT: missing key '%s'\n", psPackageAndStringReference );
+	}
+	return psPackageAndStringReference;
+}
+
+static int s_languageGeneration = 0;
+
+int SE_LanguageGeneration( void )
+{
+	return s_languageGeneration;
 }
 
 
@@ -1177,6 +1251,45 @@ int SE_GetNumLanguages(void)
 				}
 			}
 		}
+		// Also discover languages present under text/<lang>/ (.def, FMT-11).
+		int numTextDirs = 0;
+		char **textDirs = FS_ListFiles( "text", "/", &numTextDirs );
+		static const struct { const char *code; const char *name; } kCodeToName[] = {
+			{ "en", "english" },
+			{ "ru", "russian" },
+			{ "de", "german" },
+			{ "fr", "french" },
+			{ "it", "italian" },
+			{ "es", "spanish" },
+			{ "ja", "japanese" },
+			{ "ko", "korean" },
+			{ "zh", "taiwanese" },
+			{ "pl", "polish" },
+			{ "th", "thai" },
+			{ "en_gb", "british" },
+		};
+		for ( int i = 0; i < numTextDirs; i++ ) {
+			const char *dirName = textDirs[i];
+			if ( !dirName || !dirName[0] || dirName[0] == '.' ) {
+				continue;
+			}
+			const char *langName = dirName;
+			for ( size_t k = 0; k < ARRAY_LEN( kCodeToName ); k++ ) {
+				if ( !Q_stricmp( dirName, kCodeToName[k].code ) ) {
+					langName = kCodeToName[k].name;
+					break;
+				}
+			}
+			if ( !strUniqueStrings.count( langName ) ) {
+				strUniqueStrings.insert( langName );
+				if ( !Q_stricmp( langName, "english" ) ) {
+					gvLanguagesAvailable.insert( gvLanguagesAvailable.begin(), langName );
+				} else {
+					gvLanguagesAvailable.push_back( langName );
+				}
+			}
+		}
+		FS_FreeFileList( textDirs );
 	}
 
 	return gvLanguagesAvailable.size();
@@ -1254,7 +1367,7 @@ static void SE_String_f( void )
 	}
 
 	Com_Printf( "string %s: \"%s\" from %s\n", psKey, SE_GetString( psKey ),
-		SE_SP_WhereFrom( psKey ) );
+		SE_WhereFrom( psKey ) );
 }
 
 
@@ -1343,6 +1456,67 @@ void SE_ShutDown(void)
 //
 // Any errors that result from this should probably be treated as game-fatal, since an asset file is fuxored.
 //
+struct DefLoadCtx
+{
+	int files;
+	int entries;
+};
+
+static void SE_OnDefLayerFile( const char *sourceLabel, const char *fileStem, const char *data, int len, void *ctx )
+{
+	DefLoadCtx *st = (DefLoadCtx *)ctx;
+	std::vector<df3text::DefEntry> parsed;
+	std::vector<std::string> warnings;
+	const int n = df3text::ParseDef( fileStem, data, (size_t)( len > 0 ? len : 0 ), sourceLabel, parsed, warnings );
+
+	for ( const std::string &w : warnings ) {
+		Com_Printf( S_COLOR_YELLOW "DF3 TEXT: %s\n", w.c_str() );
+	}
+
+	const std::string pkg = df3text::UpperAscii( fileStem );
+	std::vector<std::string> &order = TheStringPackage.m_PackageOrder[pkg];
+	for ( const df3text::DefEntry &e : parsed ) {
+		if ( TheStringPackage.m_StringEntries.find( e.key ) == TheStringPackage.m_StringEntries.end() ) {
+			order.push_back( e.key );
+		}
+		SE_SetStringFrom( e.key.c_str(), e.text.c_str(), sourceLabel );
+	}
+
+	st->files++;
+	st->entries += n;
+}
+
+static void SE_LoadDefPackages( const char *psLanguage )
+{
+	DefLoadCtx ctx = { 0, 0 };
+
+	// Base English layer first (assets/text/en -> data/shared -> data/<id> -> user/<id> -> mods),
+	// so partial translations keep English for keys not yet translated (Formats section 6).
+	FS_ForEachLayerFile( "text/en", ".def", SE_OnDefLayerFile, &ctx );
+
+	const std::string langCode = df3text::LangCodeFor( psLanguage ? psLanguage : "" );
+	if ( !langCode.empty() && langCode != "en" ) {
+		const std::string dir = "text/" + langCode;
+		FS_ForEachLayerFile( dir.c_str(), ".def", SE_OnDefLayerFile, &ctx );
+
+		// Also accept full language folder name (e.g. text/russian/) if distinct from short code.
+		std::string lowLang;
+		if ( psLanguage ) {
+			for ( const char *p = psLanguage; *p; ++p ) {
+				lowLang += (char)tolower( (unsigned char)*p );
+			}
+		}
+		if ( !lowLang.empty() && lowLang != langCode && lowLang != "english" ) {
+			const std::string fullDir = "text/" + lowLang;
+			FS_ForEachLayerFile( fullDir.c_str(), ".def", SE_OnDefLayerFile, &ctx );
+		}
+	}
+
+	if ( ctx.files > 0 ) {
+		Com_Printf( "strings: %i .def file(s) read, %i entry(s)\n", ctx.files, ctx.entries );
+	}
+}
+
 const char *SE_LoadLanguage( const char *psLanguage, SE_BOOL bLoadDebug /* = SE_TRUE */ )
 {
 	const char *psErrorMessage = NULL;
@@ -1351,12 +1525,7 @@ const char *SE_LoadLanguage( const char *psLanguage, SE_BOOL bLoadDebug /* = SE_
 	{
 		SE_NewLanguage();
 
-		// FIRST, so that a .str file of the same language replaces what came
-		// out of them entry by entry. That order is the whole mechanism by
-		// which Outcast can be translated into a language its own file format
-		// has no slot for: the .sp files supply English, the .str files
-		// overwrite as far as the translator has got, and a line nobody has
-		// reached yet still reads in English rather than going blank.
+		// 1. Lower retail fallback (kept until D2 / PIL-03): .sp then .str.
 		SE_LoadStripPackages( psLanguage );
 
 		std::string strResults;
@@ -1379,6 +1548,14 @@ const char *SE_LoadLanguage( const char *psLanguage, SE_BOOL bLoadDebug /* = SE_
 				psErrorMessage = SE_Load( p, bLoadDebug );
 			}
 		}
+
+		// 2. Native text/<lang>/<pack>.def layered from assets -> data/shared -> data/<id> -> user/<id> -> mods.
+		if ( !psErrorMessage )
+		{
+			SE_LoadDefPackages( psLanguage );
+		}
+
+		s_languageGeneration++;
 	}
 	else
 	{

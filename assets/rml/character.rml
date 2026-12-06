@@ -138,19 +138,19 @@
 <div id="stage">
 <div id="page">
 		<div id="frame">
-			<div id="title">Character</div>
+			<div id="title" data-l10n="ENGINE_UI_CHARACTER">ENGINE_UI_CHARACTER</div>
 
 			<!-- Six empty hosts. The client fills them from what is on the
 			     disk, and a document that names one is a document that wants
 			     it filled - the same rule the settings and controls screens
 			     follow. -->
-			<div class="column" id="species"><div class="heading">Model</div></div>
-			<div class="column" id="heads"><div class="heading">Head</div></div>
-			<div class="column" id="outfits"><div class="heading">Clothes</div></div>
-			<div class="column" id="tints"><div class="heading">Colour</div></div>
+			<div class="column" id="species"><div class="heading" data-l10n="ENGINE_UI_MODEL">ENGINE_UI_MODEL</div></div>
+			<div class="column" id="heads"><div class="heading" data-l10n="ENGINE_UI_HEAD">ENGINE_UI_HEAD</div></div>
+			<div class="column" id="outfits"><div class="heading" data-l10n="ENGINE_UI_CLOTHES">ENGINE_UI_CLOTHES</div></div>
+			<div class="column" id="tints"><div class="heading" data-l10n="ENGINE_UI_COLOUR">ENGINE_UI_COLOUR</div></div>
 
-			<div id="hilts"><div class="heading">Hilt</div></div>
-			<div id="blades"><div class="heading">Blade</div></div>
+			<div id="hilts"><div class="heading" data-l10n="ENGINE_UI_HILT">ENGINE_UI_HILT</div></div>
+			<div id="blades"><div class="heading" data-l10n="ENGINE_UI_BLADE">ENGINE_UI_BLADE</div></div>
 
 			<!-- ONE preview, and every column on this screen writes into it:
 			     the model, its head, its clothes, its colour, the hilt in its
@@ -164,7 +164,7 @@
 			     blade leaves the element. -->
 			<model id="preview" bounds="-48 -48 -48 48 48 48"/>
 
-			<div class="opt" id="back">Back</div>
+			<div class="opt" id="back" data-l10n="ENGINE_UI_BACK">ENGINE_UI_BACK</div>
 		</div>
 </div>
 </div>

@@ -104,16 +104,16 @@
 <div id="stage">
 <div id="page">
 		<div id="frame">
-			<div id="title">Save game</div>
+			<div id="title" data-l10n="ENGINE_UI_SAVE_GAME">ENGINE_UI_SAVE_GAME</div>
 
 			<!-- The same list of files as the load screen, and the attribute is
 			     what makes it mean something else: a row here writes over that
 			     slot instead of reading it. -->
 			<div id="saves" action="save"></div>
 
-			<div class="opt" id="save_new">New save</div>
+			<div class="opt" id="save_new" data-l10n="ENGINE_UI_NEW_SAVE">ENGINE_UI_NEW_SAVE</div>
 
-			<div class="opt" id="back">Back</div>
+			<div class="opt" id="back" data-l10n="ENGINE_UI_BACK">ENGINE_UI_BACK</div>
 		</div>
 </div>
 </div>

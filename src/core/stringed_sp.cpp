@@ -248,7 +248,7 @@ static int SE_SP_LoadPackage( const char *psFile, int iLanguageToken )
 				if ( text[0] ) {
 					const char *key = va( "%s_%s", packageRef, entryRef );
 
-					SE_SetString( key, text );
+					SE_SetStringFrom( key, text, psFile );
 					sp_original[ SE_SP_UpperKey( key ) ] = text;
 					added++;
 
