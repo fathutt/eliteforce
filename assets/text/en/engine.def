@@ -43,6 +43,7 @@ UI_INVENTORY "Inventory"
 
 # Settings, Controls, Console, Inspector
 UI_NEEDS_VID_RESTART "* needs vid_restart"
+UI_APPLY "Apply"
 UI_CONSOLE_HINT "* needs vid_restart   grey needs cheats: devMode 1"
 UI_CONTROLS_HINT "Enter to change a key, backspace to clear it"
 UI_INSPECTOR_TITLE "DF3 inspector"

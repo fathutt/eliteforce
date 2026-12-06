@@ -2411,6 +2411,7 @@ extern	cvar_t	*r_markcount;
 extern	cvar_t	*r_textureMode;
 extern	cvar_t	*r_swapIntervalRenderer;
 extern	cvar_t	*r_modeRenderer;
+extern	cvar_t	*r_fullscreenRenderer;
 extern	cvar_t	*r_customwidthRenderer;
 extern	cvar_t	*r_customheightRenderer;
 extern	cvar_t	*r_offsetFactor;

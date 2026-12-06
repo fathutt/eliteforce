@@ -171,6 +171,7 @@ cvar_t	*r_swapIntervalRenderer;
 // the one above: the window layer owns them, the renderer has to notice them
 // move. They stopped being latched when the resize path was written.
 cvar_t	*r_modeRenderer;
+cvar_t	*r_fullscreenRenderer;
 cvar_t	*r_customwidthRenderer;
 cvar_t	*r_customheightRenderer;
 cvar_t	*r_offsetFactor;
@@ -1450,6 +1451,7 @@ void R_Register( void )
 		// Measured: "rebuilding the swapchain only" in every log, once, at startup.
 
 		{ &r_modeRenderer, "r_mode", "-2", CVAR_ARCHIVE, "window size: -2 the desktop, -1 r_customwidth by r_customheight, 0 and up a mode" },
+		{ &r_fullscreenRenderer, "r_fullscreen", "0", CVAR_ARCHIVE, "0 windowed, non-zero fullscreen" },
 		{ &r_customwidthRenderer, "r_customwidth", "1600", CVAR_ARCHIVE, "window width in pixels, used when r_mode is -1" },
 		{ &r_customheightRenderer, "r_customheight", "1024", CVAR_ARCHIVE, "window height in pixels, used when r_mode is -1" },
 		{ &r_markcount, "r_markcount", "100", CVAR_ARCHIVE_ND, "how many decals of one kind are kept, up to 500; 0 or less turns marks off" },
@@ -2040,6 +2042,7 @@ void R_Register( void )
 	r_DynamicGlow->modified = qfalse;
 	r_swapIntervalRenderer->modified = qfalse;
 	r_modeRenderer->modified = qfalse;
+	r_fullscreenRenderer->modified = qfalse;
 	r_customwidthRenderer->modified = qfalse;
 	r_customheightRenderer->modified = qfalse;
 	r_device->modified = qfalse;

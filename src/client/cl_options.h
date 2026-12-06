@@ -82,8 +82,8 @@ qboolean			UI_OptionLocked( const uiOption_t *opt );
 //
 //     no values          a range, and the control is a pair of steppers
 //     exactly 0 and 1    a toggle
-//     up to five         a stepper: an arrow, the value, an arrow
-//     more than five     a list that opens
+//     up to twelve       a stepper: an arrow, the value, an arrow
+//     more than twelve   a native <select> list that opens
 //
 // WRAPPING IS THE PART THAT MATTERS. A toggle flips, because with two values
 // there is no extent to hide. Everything else CLAMPS at the ends, and that is
@@ -104,11 +104,19 @@ uiControl_t			UI_OptionControl( const uiOption_t *opt );
 // console - and which a control has to survive rather than treat as zero.
 int					UI_OptionValueCount( const uiOption_t *opt );
 int					UI_OptionValueIndex( const uiOption_t *opt );
+qboolean			UI_OptionValueAt( const uiOption_t *opt, int index, char *out, int size );
+qboolean			UI_OptionValueMatches( const char *a, const char *b );
 
 // One step along the list, CLAMPED, in the direction given. Returns whether
 // anything moved, so a control can say it is at the end rather than looking
 // broken.
 qboolean			UI_OptionStep( const uiOption_t *opt, int direction );
+qboolean			UI_OptionSetIndex( const uiOption_t *opt, int index );
+
+// Pending latched changes made through the settings menu (needs vid_restart).
+qboolean			UI_OptionNeedsRestart( void );
+void				UI_OptionClearRestart( void );
+void				UI_OptionsResetDynamic( void );
 
 // THE SAME THREE THINGS, TRANSLATED.
 //
@@ -132,6 +140,7 @@ const char			*UI_GroupLabel( const char *group );
 // The name of a setting's current value, or the value itself when the setting
 // has no names for its values.
 const char			*UI_OptionValueLabel( const uiOption_t *opt );
+const char			*UI_OptionValueLabelAt( const uiOption_t *opt, int index );
 
 // The next value in the list, wrapping, applied and announced.
 void				UI_OptionCycle( const uiOption_t *opt );

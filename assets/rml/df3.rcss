@@ -225,3 +225,67 @@ span.step.dead:hover
 	color: #38414c;
 	background-color: transparent;
 }
+
+/* Native <select> dropdown for long option lists (UI-49 / UI-99). */
+select.list
+{
+	display: inline-block;
+	width: 150dp;
+	height: 16dp;
+	background-color: #101820;
+	border-width: 1dp;
+	border-color: #3c4650;
+	color: #ffffff;
+	padding: 0dp 4dp 0dp 4dp;
+}
+
+select.list:hover
+{
+	border-color: #66ccff;
+}
+
+select.list selectvalue
+{
+	display: inline-block;
+	width: 132dp;
+	height: 16dp;
+	color: #ffffff;
+}
+
+select.list selectarrow
+{
+	display: inline-block;
+	width: 10dp;
+	height: 16dp;
+	background-color: #2a3440;
+}
+
+select.list selectbox
+{
+	display: block;
+	background-color: #0e141c;
+	border-width: 1dp;
+	border-color: #3f8fc7;
+	max-height: 140dp;
+	overflow-y: auto;
+	z-index: 50;
+}
+
+select.list option
+{
+	display: block;
+	padding: 2dp 4dp 2dp 4dp;
+	color: #d8d8d8;
+}
+
+select.list option:hover
+{
+	background-color: #23303c;
+	color: #ffffff;
+}
+
+select.list option:checked
+{
+	background-color: #1d3a52;
+	color: #ffffff;
+}

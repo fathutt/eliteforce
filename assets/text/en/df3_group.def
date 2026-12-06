@@ -7,6 +7,8 @@ EFFECTS "Effects"
 DISPLAY "Display"
 GAMEPLAY "Gameplay"
 TEXTURES "Textures"
+AUDIO "Audio"
+MOUSE "Mouse"
 DEVELOPER "Developer"
 INTERFACE "Interface"
 

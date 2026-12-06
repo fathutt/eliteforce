@@ -13,11 +13,13 @@ Foundation.
 #include "client.h"
 #include "cl_options.h"
 #include "../core/stringed_ingame.h"
+#include <cmath>
+#include <cstdlib>
 
 // The list. Order is the order a screen shows them in, and the groups are
 // contiguous rather than sorted at display time - a table that reads top to
 // bottom the way the screen does is a table whose mistakes are visible in it.
-static const uiOption_t ui_options[] = {
+static uiOption_t ui_options[] = {
 	{ "r_shadowMap",		"shadows",			"0 1",			"off on",
 		"Lighting",		qfalse },
 	{ "r_shadowMapPCF",		"shadow filter",	"0 1 2 4",		"hard 1 2 4",
@@ -78,7 +80,7 @@ static const uiOption_t ui_options[] = {
 	{ "r_swapInterval",		"vsync",			"0 1 2 3",		"off on adaptive mailbox",
 		"Display",		qfalse },
 	{ "r_subdivisions",		"patch detail",		"1 2 4 8 16",	NULL,
-		"Display",		qtrue },
+		"Display",		qfalse },
 	// RENDER AT A DIFFERENT SIZE FROM THE WINDOW, in both directions: the two
 	// rows below are the same knob turned the two ways somebody wants it
 	// turned.
@@ -103,6 +105,13 @@ static const uiOption_t ui_options[] = {
 	// that nobody can run.
 	{ "r_ext_supersample",	"supersampling",	"0 1",			"off on",
 		"Display",		qfalse },
+	// Populated once from WIN_ModeCount() / WIN_ModeSize() in UI_EnsureModes().
+	{ "r_mode",				"resolution",		"-2",			"desktop",
+		"Display",		qfalse },
+	{ "r_fullscreen",		"fullscreen",		"0 1",			"off on",
+		"Display",		qfalse },
+	{ "r_gamma",			"gamma",			"0.5 0.6 0.7 0.8 0.9 1.0 1.2 1.4 1.6 1.8 2.0",	NULL,
+		"Display",		qfalse },
 	// r_debugView WAS HERE, under a heading called Diagnostics, and it has moved
 	// to the debug table below. It is not a setting: nobody chooses to play with
 	// the normal buffer on the screen, and a settings screen that offers it is a
@@ -125,6 +134,10 @@ static const uiOption_t ui_options[] = {
 	{ "g_saber_color",		"sabre colour",
 		"red orange yellow green blue purple",
 		"red orange yellow green blue purple",
+		"Gameplay",		qfalse },
+	{ "g_subtitles",		"subtitles",		"0 2 1",		"off cinematics all",
+		"Gameplay",		qfalse },
+	{ "g_spskill",			"difficulty",		"0 1 2",		"padawan jedi knight",
 		"Gameplay",		qfalse },
 	// NO ROW FOR NORMAL OR SPECULAR MAPS, and that is a decision rather than an
 	// omission. A modern game does not ask: they are what a material IS, not a
@@ -166,6 +179,22 @@ static const uiOption_t ui_options[] = {
 	// may allow fewer, and vk_texture_mode takes the smaller of the two.
 	{ "r_ext_max_anisotropy","anisotropic filter","1 2 4 8 16",	"off 2x 4x 8x 16x",
 		"Textures",		qfalse },
+	{ "s_volume",			"master volume",
+		"0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1",
+		"0% 10% 20% 30% 40% 50% 60% 70% 80% 90% 100%",
+		"Audio",		qfalse },
+	{ "s_musicvolume",		"music volume",
+		"0 0.1 0.2 0.25 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1",
+		"0% 10% 20% 25% 30% 40% 50% 60% 70% 80% 90% 100%",
+		"Audio",		qfalse },
+	{ "s_volumeVoice",		"voice volume",
+		"0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1",
+		"0% 10% 20% 30% 40% 50% 60% 70% 80% 90% 100%",
+		"Audio",		qfalse },
+	{ "sensitivity",		"mouse sensitivity",
+		"1 2 3 4 5 6 8 10 12 15 20",
+		NULL,
+		"Mouse",		qfalse },
 	// DEVELOPER MODE, and it is the engine's cheat switch under the name it
 	// actually deserves.
 	//
@@ -304,6 +333,71 @@ the thing to show.
 static uiOption_t	ui_language;
 static char			ui_languageValues[512];
 static qboolean		ui_languageLooked;
+
+static char			ui_modeValues[256];
+static char			ui_modeLabels[512];
+static qboolean		ui_modesBuilt;
+
+static qboolean		ui_latchedDirty;
+
+static void UI_EnsureModes( void )
+{
+	if ( ui_modesBuilt ) {
+		return;
+	}
+	ui_modesBuilt = qtrue;
+
+	Q_strncpyz( ui_modeValues, "-2", sizeof( ui_modeValues ) );
+	Q_strncpyz( ui_modeLabels, "desktop", sizeof( ui_modeLabels ) );
+
+	const int count = WIN_ModeCount();
+	for ( int i = 0; i < count; i++ ) {
+		int w = 0, h = 0;
+		if ( !WIN_ModeSize( i, &w, &h ) || w <= 0 || h <= 0 ) {
+			continue;
+		}
+		char valBuf[32];
+		char lblBuf[32];
+		Com_sprintf( valBuf, sizeof( valBuf ), " %i", i );
+		Com_sprintf( lblBuf, sizeof( lblBuf ), " %ix%i", w, h );
+		Q_strcat( ui_modeValues, sizeof( ui_modeValues ), valBuf );
+		Q_strcat( ui_modeLabels, sizeof( ui_modeLabels ), lblBuf );
+	}
+
+	for ( size_t i = 0; i < ARRAY_LEN( ui_options ); i++ ) {
+		if ( !strcmp( ui_options[i].cvar, "r_mode" ) ) {
+			ui_options[i].values = ui_modeValues;
+			ui_options[i].valueLabels = ui_modeLabels;
+			break;
+		}
+	}
+}
+
+void UI_OptionsResetDynamic( void )
+{
+	ui_languageLooked = qfalse;
+	ui_languageValues[0] = '\0';
+}
+
+qboolean UI_OptionNeedsRestart( void )
+{
+	return ui_latchedDirty;
+}
+
+void UI_OptionClearRestart( void )
+{
+	ui_latchedDirty = qfalse;
+}
+
+static void UI_MarkIfLatched( const uiOption_t *opt )
+{
+	if ( !opt ) {
+		return;
+	}
+	if ( opt->latched || ( Cvar_Flags( opt->cvar ) & CVAR_LATCH ) ) {
+		ui_latchedDirty = qtrue;
+	}
+}
 
 static const uiOption_t *UI_LanguageOption( void )
 {
@@ -512,6 +606,7 @@ const uiOption_t *UI_OptionAt( uiOptionSet_t set, int index )
 		return UI_LanguageOption();
 	}
 
+	UI_EnsureModes();
 	return &ui_options[index];
 }
 
@@ -612,6 +707,64 @@ const char *UI_GroupLabel( const char *group )
 }
 
 
+qboolean UI_OptionValueAt( const uiOption_t *opt, int index, char *out, int size )
+{
+	if ( !opt || !opt->values || index < 0 || !out || size <= 0 ) {
+		return qfalse;
+	}
+	return UI_ListWord( opt->values, index, out, size ) != NULL ? qtrue : qfalse;
+}
+
+static qboolean UI_ParseFiniteNumber( const char *s, double *out )
+{
+	if ( !s || !s[0] ) {
+		return qfalse;
+	}
+	char *end = NULL;
+	const double v = std::strtod( s, &end );
+	if ( end == s || !end || *end != '\0' || !std::isfinite( v ) ) {
+		return qfalse;
+	}
+	*out = v;
+	return qtrue;
+}
+
+qboolean UI_OptionValueMatches( const char *a, const char *b )
+{
+	if ( !a || !b ) {
+		return qfalse;
+	}
+	if ( strcmp( a, b ) == 0 ) {
+		return qtrue;
+	}
+	double va = 0.0, vb = 0.0;
+	if ( UI_ParseFiniteNumber( a, &va ) && UI_ParseFiniteNumber( b, &vb ) ) {
+		return std::fabs( va - vb ) <= 1e-5 ? qtrue : qfalse;
+	}
+	return qfalse;
+}
+
+const char *UI_OptionValueLabelAt( const uiOption_t *opt, int index )
+{
+	static char value[64];
+	static char label[64];
+
+	if ( !opt || !opt->values || index < 0 ) {
+		return "";
+	}
+
+	if ( !UI_ListWord( opt->values, index, value, sizeof( value ) ) ) {
+		return "";
+	}
+
+	if ( opt->valueLabels && UI_ListWord( opt->valueLabels, index, label, sizeof( label ) ) ) {
+		return UI_Text( va( "DF3_OPT_%s_%i",
+			Q_strupr( va( "%s", opt->cvar ) ), index ), label );
+	}
+
+	return value;
+}
+
 const char *UI_OptionValueLabel( const uiOption_t *opt )
 {
 	const char *current = Cvar_VariableString( opt->cvar );
@@ -620,23 +773,15 @@ const char *UI_OptionValueLabel( const uiOption_t *opt )
 		return current;
 	}
 
-	// Static, and therefore good until the next call - the same contract va()
-	// has, in the same engine, for the same reason. Two of these in one
-	// expression would return the same string twice; there is one caller per
-	// row and it uses the answer before it asks again.
 	static char	value[64];
 	static char	label[64];
 
 	for ( int i = 0; UI_ListWord( opt->values, i, value, sizeof( value ) ); i++ ) {
-		if ( strcmp( value, current ) != 0 ) {
+		if ( !UI_OptionValueMatches( value, current ) ) {
 			continue;
 		}
 
 		if ( UI_ListWord( opt->valueLabels, i, label, sizeof( label ) ) ) {
-			// By INDEX rather than by the English word, because the English
-			// word is what is being replaced: keying on it would mean a
-			// translation stops working the moment somebody rewords the table,
-			// and the two files would agree about nothing.
 			return UI_Text( va( "DF3_OPT_%s_%i",
 				Q_strupr( va( "%s", opt->cvar ) ), i ), label );
 		}
@@ -697,7 +842,7 @@ int UI_OptionValueIndex( const uiOption_t *opt )
 	}
 
 	for ( int i = 0; UI_ListWord( opt->values, i, word, sizeof( word ) ); i++ ) {
-		if ( !strcmp( word, current ) ) {
+		if ( UI_OptionValueMatches( word, current ) ) {
 			return i;
 		}
 	}
@@ -736,12 +881,10 @@ uiControl_t UI_OptionControl( const uiOption_t *opt )
 		}
 	}
 
-	// FIVE, and the number is where a row of arrows stops being readable rather
-	// than a limit of anything. The sabre colour has six and so is the first
-	// setting to answer LIST - which the screen draws as a stepper anyway, on
-	// purpose and with the reason written where it does it. So the kind is
-	// still a shape with no user of its own, and a six-colour row works today.
-	return ( count > 5 ) ? UI_CONTROL_LIST : UI_CONTROL_STEPPER;
+	// TWELVE, so 6 saber colours and 10-12 step volume/gamma/sensitivity scales
+	// stay steppers while 18+ resolutions (r_mode) open as a native <select>
+	// list (UI-49 / UI-99).
+	return ( count > 12 ) ? UI_CONTROL_LIST : UI_CONTROL_STEPPER;
 }
 
 /*
@@ -802,6 +945,33 @@ qboolean UI_OptionStep( const uiOption_t *opt, int direction )
 	Q_strncpyz( current, Cvar_VariableString( opt->cvar ), sizeof( current ) );
 
 	Cvar_Set( opt->cvar, word );
+	UI_MarkIfLatched( opt );
+
+	Com_Printf( "inspector: %s %s -> %s%s\n", opt->cvar, current, word,
+		opt->latched ? " (needs vid_restart)" : "" );
+
+	return qtrue;
+}
+
+qboolean UI_OptionSetIndex( const uiOption_t *opt, int index )
+{
+	if ( !opt || !opt->values || index < 0 ) {
+		return qfalse;
+	}
+
+	char word[64];
+	if ( !UI_ListWord( opt->values, index, word, sizeof( word ) ) ) {
+		return qfalse;
+	}
+
+	char current[MAX_CVAR_VALUE_STRING];
+	Q_strncpyz( current, Cvar_VariableString( opt->cvar ), sizeof( current ) );
+	if ( UI_OptionValueMatches( current, word ) ) {
+		return qfalse;
+	}
+
+	Cvar_Set( opt->cvar, word );
+	UI_MarkIfLatched( opt );
 
 	Com_Printf( "inspector: %s %s -> %s%s\n", opt->cvar, current, word,
 		opt->latched ? " (needs vid_restart)" : "" );
@@ -832,7 +1002,7 @@ void UI_OptionCycle( const uiOption_t *opt )
 	}
 
 	for ( int i = 0; UI_ListWord( opt->values, i, value, sizeof( value ) ); i++ ) {
-		if ( strcmp( value, current ) != 0 ) {
+		if ( !UI_OptionValueMatches( value, current ) ) {
 			continue;
 		}
 
@@ -844,6 +1014,7 @@ void UI_OptionCycle( const uiOption_t *opt )
 	}
 
 	Cvar_Set( opt->cvar, next );
+	UI_MarkIfLatched( opt );
 
 	Com_Printf( "inspector: %s %s -> %s%s\n", opt->cvar, current, next,
 		opt->latched ? " (needs vid_restart)" : "" );

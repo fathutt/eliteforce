@@ -142,6 +142,11 @@
 			color: #ffffff;
 		}
 
+		div.opt.dead
+		{
+			color: #4f5964;
+		}
+
 		div#footnote
 		{
 			margin-top: 10dp;
@@ -166,6 +171,8 @@
 			     screen somebody gets stuck on. -->
 			<!-- The controls screen, reached the way every other screen is: an id
 			     that names a document. -->
+			<div class="opt dead" id="apply" data-l10n="ENGINE_UI_APPLY">ENGINE_UI_APPLY</div>
+
 			<div class="opt" id="goto_controls" data-l10n="ENGINE_UI_CONTROLS">ENGINE_UI_CONTROLS</div>
 
 			<div class="opt" id="back" data-l10n="ENGINE_UI_BACK">ENGINE_UI_BACK</div>

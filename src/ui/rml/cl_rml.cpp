@@ -33,6 +33,7 @@ Foundation.
 // next file in this directory to rediscover it.
 #ifdef DF3_RMLUI
 #include <RmlUi/Core.h>
+#include <RmlUi/Core/Elements/ElementFormControlSelect.h>
 #include <string>
 #include <vector>
 #endif
@@ -789,12 +790,33 @@ static void CL_RmlBack( void )
 // element that was hit carries its own id, and a listener per row would be
 // fourteen objects whose lifetime has to match fourteen elements. One instance
 // serves every document for the same reason - it holds nothing.
+static const uiOption_t *CL_RmlOptionFor( const char *cvar );
+
 class Df3OptionListener : public Rml::EventListener
 {
 public:
 	void ProcessEvent( Rml::Event &event ) override
 	{
 		Rml::Element *element = event.GetTargetElement();
+
+		if ( event.GetId() == Rml::EventId::Change ) {
+			while ( element ) {
+				const Rml::String id = element->GetId();
+				if ( !strncmp( id.c_str(), "sel_", 4 ) ) {
+					auto *sel = dynamic_cast<Rml::ElementFormControlSelect *>( element );
+					const uiOption_t *opt = CL_RmlOptionFor( id.c_str() + 4 );
+					if ( sel && opt && !UI_OptionLocked( opt ) ) {
+						const int idx = sel->GetSelection();
+						if ( idx >= 0 && idx != UI_OptionValueIndex( opt ) ) {
+							UI_OptionSetIndex( opt, idx );
+						}
+					}
+					return;
+				}
+				element = element->GetParentNode();
+			}
+			return;
+		}
 
 		Rml::String	deepest;
 
@@ -2039,6 +2061,16 @@ static qboolean CL_RmlActivate( const char *id )
 		return qtrue;
 	}
 
+	if ( !strcmp( id, "apply" ) ) {
+		if ( UI_OptionNeedsRestart() ) {
+			UI_OptionClearRestart();
+			Cbuf_ExecuteText( EXEC_INSERT, "vid_restart\n" );
+		} else {
+			Com_Printf( "settings: no changes need vid_restart\n" );
+		}
+		return qtrue;
+	}
+
 	// A FORCE POWER, RAISED BY ONE - and only one per visit, which is the
 	// retail rule this screen is a port of. See CL_RmlBuildForce.
 	if ( !strncmp( id, "force_", 6 ) && isdigit( (unsigned char)id[6] ) ) {
@@ -2472,7 +2504,10 @@ static qboolean CL_RmlActivate( const char *id )
 		const char	*cvar = NULL;
 		int			direction = 0;
 
-		if ( !strncmp( id, "opt_", 4 ) ) {
+		if ( !strncmp( id, "sel_", 4 ) ) {
+			// Native <select> handles its own dropdown and dispatches "change".
+			return qtrue;
+		} else if ( !strncmp( id, "opt_", 4 ) ) {
 			cvar = id + 4;
 		} else if ( !strncmp( id, "sw_", 3 ) ) {
 			cvar = id + 3;
@@ -2602,16 +2637,27 @@ static void CL_RmlBuildOptions( Rml::ElementDocument *doc, const char *hostId,
 			continue;
 		}
 
+		if ( control == UI_CONTROL_LIST ) {
+			const int count = UI_OptionValueCount( opt );
+			const int cur = UI_OptionValueIndex( opt );
+
+			html += Rml::String( "<div class=\"opt list" ) + lock + "\" id=\"opt_" + opt->cvar +
+				"\">" + name + "<select class=\"list\" id=\"sel_" + opt->cvar + "\">";
+			for ( int j = 0; j < count; j++ ) {
+				char word[64];
+				if ( !UI_OptionValueAt( opt, j, word, sizeof( word ) ) ) {
+					continue;
+				}
+				const char *lbl = UI_OptionValueLabelAt( opt, j );
+				html += Rml::String( "<option value=\"" ) + CL_RmlEsc( word ) + "\"" +
+					( j == cur ? " selected" : "" ) + ">" + CL_RmlEsc( lbl ) + "</option>";
+			}
+			html += "</select></div>";
+			continue;
+		}
+
 		// A STEPPER, and both arrows carry the cvar so a click knows which row
 		// and which direction without the listener walking the tree.
-		//
-		// UI_CONTROL_LIST lands here too, deliberately, and it has a user now:
-		// the sabre colour is six values. A stepper shows one of them at a
-		// time, and for six things that each have a NAME that reads no worse
-		// than three - what a list would buy is seeing them all at once, which
-		// matters for twenty resolutions and not for six colours. So the kind
-		// still exists for the setting that will really need one, and building
-		// it now would be building it against no requirement.
 		html += Rml::String( "<div class=\"opt stepper" ) + lock + "\" id=\"opt_" + opt->cvar + "\">" +
 			name +
 			"<span class=\"step\" id=\"less_" + opt->cvar + "\">&lt;</span>"
@@ -2638,6 +2684,18 @@ static void CL_RmlUpdateOptions( Rml::ElementDocument *doc, uiOptionSet_t set,
 		if ( control == UI_CONTROL_RANGE ) {
 			CL_RmlSetText( doc, id,
 				va( " %s ", Cvar_VariableString( opt->cvar ) ) );
+			continue;
+		}
+
+		if ( control == UI_CONTROL_LIST ) {
+			Rml::Element *el = doc->GetElementById( va( "sel_%s", opt->cvar ) );
+			auto *sel = dynamic_cast<Rml::ElementFormControlSelect *>( el );
+			if ( sel ) {
+				const int index = UI_OptionValueIndex( opt );
+				if ( index >= 0 && sel->GetSelection() != index ) {
+					sel->SetSelection( index );
+				}
+			}
 			continue;
 		}
 
@@ -2676,6 +2734,11 @@ static void CL_RmlUpdateOptions( Rml::ElementDocument *doc, uiOptionSet_t set,
 				more->SetClass( "dead", count > 0 && index == count - 1 );
 			}
 		}
+	}
+
+	Rml::Element *apply = doc->GetElementById( "apply" );
+	if ( apply ) {
+		apply->SetClass( "dead", !UI_OptionNeedsRestart() );
 	}
 }
 
@@ -4766,6 +4829,7 @@ void CL_RmlRendererLost( void )
 	// rather than from the one the old device reported.
 	rml_spaceW = 0.0f;
 	rml_spaceH = 0.0f;
+	UI_OptionClearRestart();
 }
 
 /*
@@ -5307,6 +5371,7 @@ static void CL_RmlMenu( void )
 	// element, at the right place, and nothing happened. Clicking is a property
 	// of being a screen, not of having a list on it.
 	rml_menu->AddEventListener( "click", &rml_listener );
+	rml_menu->AddEventListener( "change", &rml_listener );
 
 	// A screen that declares a host for the settings list gets one. This is
 	// how the settings screen is filled and it is a property of the DOCUMENT

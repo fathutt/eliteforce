@@ -11813,7 +11813,7 @@ if [ "${DF3_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
     # And DOWN by one the day the settings screen and the console's debug panel
     # stopped being the same list: r_debugView left, because it is not a setting
     # - nobody chooses to play with the normal buffer on the screen.
-    require 'RmlUi: showing rml/settings.rml, 23 row(s), 21 setting(s)'
+    require 'RmlUi: showing rml/settings.rml, 33 row(s), 30 setting(s)'
     # THE ROW CLICKED THROUGH SDL, which is BEN-49 and the thing this bench
     # could not do until now.
     #

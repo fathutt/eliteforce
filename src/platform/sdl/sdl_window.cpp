@@ -152,6 +152,23 @@ qboolean R_GetModeInfo( int *width, int *height, int mode ) {
     return qtrue;
 }
 
+int WIN_ModeCount( void ) {
+	return s_numVidModes;
+}
+
+qboolean WIN_ModeSize( int mode, int *width, int *height ) {
+	if ( mode < 0 || mode >= s_numVidModes ) {
+		return qfalse;
+	}
+	if ( width ) {
+		*width = r_vidModes[mode].width;
+	}
+	if ( height ) {
+		*height = r_vidModes[mode].height;
+	}
+	return qtrue;
+}
+
 /*
 ** R_ModeList_f
 */
@@ -214,7 +231,19 @@ qboolean WIN_Resize( glconfig_t *glConfig )
 		return qfalse;
 	}
 
-	if ( !R_GetModeInfo( &width, &height, r_mode->integer ) ) {
+	if ( r_mode->integer == -2 ) {
+		SDL_DisplayID display = SDL_GetDisplayForWindow( screen );
+		if ( !display ) {
+			display = SDL_GetPrimaryDisplay();
+		}
+		const SDL_DisplayMode *dm = display ? SDL_GetDesktopDisplayMode( display ) : NULL;
+		if ( !dm || dm->w <= 0 || dm->h <= 0 ) {
+			Com_Printf( "r_mode -2 could not query desktop resolution\n" );
+			return qfalse;
+		}
+		width = dm->w;
+		height = dm->h;
+	} else if ( !R_GetModeInfo( &width, &height, r_mode->integer ) ) {
 		Com_Printf( "r_mode %i is not a mode this display has\n", r_mode->integer );
 		return qfalse;
 	}
@@ -230,6 +259,74 @@ qboolean WIN_Resize( glconfig_t *glConfig )
 	glConfig->vidWidth = width;
 	glConfig->vidHeight = height;
 
+	return qtrue;
+}
+
+qboolean WIN_SetFullscreen( glconfig_t *glConfig, qboolean fullscreen )
+{
+	if ( screen == NULL ) {
+		return qfalse;
+	}
+
+	if ( fullscreen && Cvar_VariableIntegerValue( "in_nograb" ) ) {
+		Com_Printf( "Fullscreen not allowed with in_nograb 1\n" );
+		Cvar_Set( "r_fullscreen", "0" );
+		if ( r_fullscreen ) {
+			r_fullscreen->modified = qfalse;
+		}
+		return qfalse;
+	}
+
+	const bool isFullscreen = ( SDL_GetWindowFlags( screen ) & SDL_WINDOW_FULLSCREEN ) != 0;
+	const bool wantFullscreen = ( fullscreen != qfalse );
+
+	if ( wantFullscreen == isFullscreen ) {
+		glConfig->isFullscreen = fullscreen;
+		return qfalse;
+	}
+
+	if ( wantFullscreen ) {
+		SDL_SetWindowFullscreenMode( screen, NULL );
+	}
+
+	if ( !SDL_SetWindowFullscreen( screen, wantFullscreen ) ) {
+		Com_Printf( "WIN_SetFullscreen(%i) failed: %s\n", (int)wantFullscreen, SDL_GetError() );
+		return qfalse;
+	}
+
+	glConfig->isFullscreen = fullscreen;
+
+	if ( !wantFullscreen ) {
+		int targetW = 0;
+		int targetH = 0;
+		if ( r_mode && r_mode->integer == -2 ) {
+			SDL_DisplayID display = SDL_GetDisplayForWindow( screen );
+			if ( !display ) {
+				display = SDL_GetPrimaryDisplay();
+			}
+			const SDL_DisplayMode *dm = display ? SDL_GetDesktopDisplayMode( display ) : NULL;
+			if ( dm && dm->w > 0 && dm->h > 0 ) {
+				targetW = dm->w;
+				targetH = dm->h;
+			}
+		} else if ( r_mode && R_GetModeInfo( &targetW, &targetH, r_mode->integer ) ) {
+			// resolved from r_vidModes or custom size
+		}
+		if ( targetW > 0 && targetH > 0 ) {
+			SDL_SetWindowSize( screen, targetW, targetH );
+		}
+	}
+
+	int actualW = 0;
+	int actualH = 0;
+	if ( SDL_GetWindowSizeInPixels( screen, &actualW, &actualH ) && actualW > 0 && actualH > 0 ) {
+		glConfig->vidWidth = actualW;
+		glConfig->vidHeight = actualH;
+	}
+
+	IN_Restart();
+	Com_Printf( "switching display to %s (%dx%d)\n",
+		wantFullscreen ? "fullscreen" : "windowed", glConfig->vidWidth, glConfig->vidHeight );
 	return qtrue;
 }
 
@@ -915,7 +1012,7 @@ window_t WIN_Init( const windowDesc_t *windowDesc, glconfig_t *glConfig )
 		"an OpenGL hint; the Vulkan window never takes that branch" );
 
 	// Window cvars
-	r_fullscreen		= Cvar_Get( "r_fullscreen",			"0",		CVAR_ARCHIVE|CVAR_LATCH ,
+	r_fullscreen		= Cvar_Get( "r_fullscreen",			"0",		CVAR_ARCHIVE ,
 		"0 windowed, non-zero fullscreen" );
 	r_noborder			= Cvar_Get( "r_noborder",			"0",		CVAR_ARCHIVE|CVAR_LATCH ,
 		"1 makes a windowed window borderless" );

@@ -595,6 +595,21 @@ void RE_BeginFrame( stereoFrame_t stereoFrame ) {
 	// user interface and the client game are not torn down and the level is not
 	// reloaded - which is the whole difference between a window that resizes and
 	// a black screen with a loading bar.
+	if ( r_fullscreenRenderer->modified ) {
+		r_fullscreenRenderer->modified = qfalse;
+
+		if ( WIN_SetFullscreen( &glConfig, (qboolean)( r_fullscreenRenderer->integer != 0 ) ) ) {
+			gls.windowWidth = glConfig.vidWidth;
+			gls.windowHeight = glConfig.vidHeight;
+
+			vk_set_render_size();
+			vk_set_blit();
+
+			vk_restart_swapchain( __func__ );
+			R_Set2DRatio();
+		}
+	}
+
 	if ( r_modeRenderer->modified || r_customwidthRenderer->modified
 		|| r_customheightRenderer->modified ) {
 		r_modeRenderer->modified = qfalse;

@@ -115,6 +115,8 @@ static void CL_CreateGameCvars( void )
 	Cvar_Register( NULL, "cg_drawCrosshair", "1", CVAR_ARCHIVE );
 	Cvar_Register( NULL, "cg_marks", "1", CVAR_ARCHIVE );
 	Cvar_Register( NULL, "s_language", "english", CVAR_ARCHIVE | CVAR_NORESTART );
+	Cvar_Register( NULL, "g_subtitles", "0", CVAR_ARCHIVE );
+	Cvar_Register( NULL, "g_spskill", "0", CVAR_ARCHIVE | CVAR_SAVEGAME | CVAR_NORESTART );
 
 	// Academy's own settings. Outcast creates none of them, and creating them
 	// there would put a dozen names in its config that nothing reads.
@@ -145,7 +147,6 @@ static void CL_CreateGameCvars( void )
 	Cvar_Register( NULL, "g_dismemberment", "3", CVAR_ARCHIVE );
 	Cvar_Register( NULL, "cg_gunAutoFirst", "1", CVAR_ARCHIVE );
 	Cvar_Register( NULL, "cg_crosshairIdentifyTarget", "1", CVAR_ARCHIVE );
-	Cvar_Register( NULL, "g_subtitles", "0", CVAR_ARCHIVE );
 	Cvar_Register( NULL, "d_slowmodeath", "3", CVAR_ARCHIVE );
 	Cvar_Register( NULL, "cg_shadows", "1", CVAR_ARCHIVE );
 

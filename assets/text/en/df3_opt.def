@@ -77,6 +77,15 @@ R_EXT_SUPERSAMPLE "supersampling"
 R_EXT_SUPERSAMPLE_0 "off"
 R_EXT_SUPERSAMPLE_1 "on"
 
+R_MODE "resolution"
+R_MODE_0 "desktop"
+
+R_FULLSCREEN "fullscreen"
+R_FULLSCREEN_0 "off"
+R_FULLSCREEN_1 "on"
+
+R_GAMMA "gamma"
+
 # Gameplay
 G_SABER_COLOR "sabre colour"
 G_SABER_COLOR_0 "red"
@@ -85,6 +94,16 @@ G_SABER_COLOR_2 "yellow"
 G_SABER_COLOR_3 "green"
 G_SABER_COLOR_4 "blue"
 G_SABER_COLOR_5 "purple"
+
+G_SUBTITLES "subtitles"
+G_SUBTITLES_0 "off"
+G_SUBTITLES_1 "cinematics"
+G_SUBTITLES_2 "all"
+
+G_SPSKILL "difficulty"
+G_SPSKILL_0 "padawan"
+G_SPSKILL_1 "jedi"
+G_SPSKILL_2 "knight"
 
 # Textures
 R_CUBEMAPPING "cubemaps"
@@ -102,6 +121,14 @@ R_EXT_MAX_ANISOTROPY_1 "2x"
 R_EXT_MAX_ANISOTROPY_2 "4x"
 R_EXT_MAX_ANISOTROPY_3 "8x"
 R_EXT_MAX_ANISOTROPY_4 "16x"
+
+# Audio
+S_VOLUME "master volume"
+S_MUSICVOLUME "music volume"
+S_VOLUMEVOICE "voice volume"
+
+# Mouse
+SENSITIVITY "mouse sensitivity"
 
 # Developer
 DEVMODE "developer mode"
