@@ -27,7 +27,7 @@
 141724 assets/fonts/src/libre_franklin_regular.ttf
 143020 assets/fonts/src/libre_franklin_semi_bold.ttf
 4402 assets/fonts/src/ofl.txt
-1028 assets/icons/colour.png
+1022 assets/icons/colour.png
 7500 assets/icons/shape.png
 2907 assets/materials/df3_backdrop.shader
 1475 assets/materials/df3_effects.shader
@@ -40,7 +40,6 @@
 76443 assets/textures/df3/stars_lf.png
 79605 assets/textures/df3/stars_rt.png
 76928 assets/textures/df3/stars_up.png
-275276 assets/textures/df3/water_chop.png
 275895 assets/textures/df3/water_ripple.png
 281835 assets/textures/df3/water_swell.png
 1450 cmake/modules/LICENSE_1_0.txt

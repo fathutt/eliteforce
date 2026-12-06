@@ -19,8 +19,8 @@ Neither was found by looking. This is the tool for looking.
     g2_lineage.py --report OUT.md        one section per function, three bodies
     g2_lineage.py --name G2API_AddBolt   just that one, to stdout
 
-It needs the two upstream trees; point DF3_OPENJK at a checkout of JACoders/OpenJK
-(default /home/claude/openjk). It reads them and never writes to them.
+It needs the two upstream trees; point DF3_OPENJK at a checkout of
+JACoders/OpenJK. It reads them and never writes to them.
 """
 
 import os
@@ -29,7 +29,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
-UPSTREAM = os.environ.get("DF3_OPENJK", "/home/claude/openjk")
+UPSTREAM = os.environ.get("DF3_OPENJK", "")
 
 # Where each tree keeps the Ghoul2 implementation.
 OURS = [
@@ -50,7 +50,7 @@ MP = [os.path.join(UPSTREAM, "codemp/rd-vanilla", f) for f in
 # Where the single-player gamecode asks for things.
 CALLERS = ["src/game/common/sim", "src/game/common/cgame",
            "src/game/ja/sim", "src/game/ja/cgame", "src/server",
-           "src/game/jo/sim", "src/game/jo/cgame"]
+           "src/game/jo/sim", "src/game/jo/cgame", "src/ui"]
 
 CALL = re.compile(r"\b(?:gi|cgi|ui|re)\.(G2API_[A-Za-z_0-9]+)")
 
@@ -169,6 +169,10 @@ def main(argv):
         for n in names:
             print(n)
         return 0
+
+    if not UPSTREAM or not os.path.isdir(UPSTREAM):
+        print("upstream tree missing: set DF3_OPENJK", file=sys.stderr)
+        return 2
 
     if "--name" in argv:
         names = [argv[argv.index("--name") + 1]]

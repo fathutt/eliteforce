@@ -519,10 +519,15 @@ void TestSounds()
     CHECK(!strcmp(Rule("sound/a.mp3", Verdict::Different, "sound: other length").pAction, "KEEP-BOTH"));
     CHECK(!strcmp(Rule("sound/a.mp3", Verdict::Different, "sound: unread").pAction, "OPEN"));
 
-    // Only English speech is taken (DF-Shared-Formats section 2).
+    // Only English speech is taken (DF-Shared-Formats section 2), and audio/video/desktop.ini
+    // are not migrated into data/ (owner 26.10-28.10 / MIG-17).
     CHECK(NotAnAsset("sound/chr_d/kyle/a.mp3") != nullptr);
     CHECK(NotAnAsset("sound/chr_f/kyle/a.mp3") != nullptr);
-    CHECK(NotAnAsset("sound/chars/kyle/a.mp3") == nullptr);
+    CHECK(NotAnAsset("sound/chars/kyle/a.mp3") != nullptr);
+    CHECK(NotAnAsset("sound/effects/beep.wav") != nullptr);
+    CHECK(NotAnAsset("video/ja01.roq") != nullptr);
+    CHECK(NotAnAsset("video/new/ja01.mov") != nullptr);
+    CHECK(NotAnAsset("video/new/foo/desktop.ini") != nullptr);
 }
 
 // ---------------------------------------------------------------------------
@@ -681,13 +686,25 @@ void TestModels()
     Put32(md3, s + 108, 0);
     Put32(md3, s + 112, 1);
     Put32(md3, s + 116, 2);
-    const int16_t xyz[12] = {64, 0, 0, 0, 0, 128, 0, 0, 0, 0, -64, 0};
+    // Axial packed normals use /256.0 (matching tr_surface.cpp), not /255.0 (MIG-17):
+    // vert 0: lat=0, lng=64 -> (+1, 0, 0)
+    // vert 1: lat=64, lng=64 -> (0, +1, 0)
+    // vert 2: lat=0, lng=128 -> (0, 0, -1)
+    const int16_t xyz[12] = {64, 0, 0, (int16_t)((0 << 8) | 64),
+                             0, 128, 0, (int16_t)((64 << 8) | 64),
+                             0, 0, -64, (int16_t)((0 << 8) | 128)};
     memcpy(&md3[s + 144], xyz, sizeof(xyz));
     Md3 out;
     CHECK(ReadMd3(md3.data(), md3.size(), out, err));
     CHECK(out.tags.size() == 1 && out.tags[0][0].name == "tag_weapon" && out.tags[0][0].origin[0] == 4.0f);
     CHECK(out.surfaces.size() == 1 && out.surfaces[0].tris.size() == 3 && out.surfaces[0].xyz[0] == 1.0f &&
           out.surfaces[0].xyz[4] == 2.0f && out.surfaces[0].xyz[8] == -1.0f);
+    CHECK(fabs(out.surfaces[0].normal[0] - 1.0f) < 1e-5f && fabs(out.surfaces[0].normal[1]) < 1e-5f &&
+          fabs(out.surfaces[0].normal[2]) < 1e-5f);
+    CHECK(fabs(out.surfaces[0].normal[3]) < 1e-5f && fabs(out.surfaces[0].normal[4] - 1.0f) < 1e-5f &&
+          fabs(out.surfaces[0].normal[5]) < 1e-5f);
+    CHECK(fabs(out.surfaces[0].normal[6]) < 1e-5f && fabs(out.surfaces[0].normal[7]) < 1e-5f &&
+          fabs(out.surfaces[0].normal[8] + 1.0f) < 1e-5f);
     // The same with a triangle index past the vertices.
     Put32(md3, s + 116, 3);
     CHECK(!ReadMd3(md3.data(), md3.size(), out, err) && err.find("triangle") != std::string::npos);
@@ -1175,6 +1192,25 @@ void TestForeignClips()
     bad[0].bind = nullptr;
     CHECK(!GlmSkinnedToGlb(nullptr, 0, to, "h", resolve, {}, "", fc.glaPath, glb, rep, err, &bad) &&
           Has(err, "no rest"));
+
+    // Foreign clip whose bones do not match any bone in target must not emit
+    // invalid empty channels/samplers or zero-length bufferViews (MIG-17).
+    Gla foreignNone = from;
+    for (GlaBone& b : foreignNone.bones)
+        b.name = "unmatched_" + b.name;
+    std::vector<ForeignClips> unmatched = sources;
+    unmatched[0].gla = &foreignNone;
+    CHECK(GlmSkinnedToGlb(nullptr, 0, to, "h", resolve, {}, "", fc.glaPath, glb, rep, err, &unmatched));
+    const std::string emptyJson = GlbJson(glb);
+    CHECK(!Has(emptyJson, "\"channels\":[]") && !Has(emptyJson, "\"samplers\":[]"));
+    CHECK(!Has(emptyJson, "\"byteLength\":0") && !Has(emptyJson, "\"count\":0"));
+
+    // Valid UTF-8 in names must survive Str() verbatim rather than \u00XX mojibake (MIG-17).
+    Md3 utf8Md3 = TriangleMd3(1);
+    std::vector<uint8_t> utf8Glb;
+    CHECK(Md3ToGlb(utf8Md3, "\xd0\xbc\xd0\xb5\xd1\x87", resolve, utf8Glb, rep, err));
+    const std::string utf8Json = GlbJson(utf8Glb);
+    CHECK(Has(utf8Json, "\"name\":\"\xd0\xbc\xd0\xb5\xd1\x87\"") && !Has(utf8Json, "\\u00d0"));
 }
 
 void TestOwnClipsOrder()

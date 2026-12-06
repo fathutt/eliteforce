@@ -675,7 +675,7 @@ Action Rule(const std::string& path, Verdict v, const std::string& category)
     // Pictures, models, animation and video that differ: a person looks at
     // both, as DF2's owner decided for DF2's binary art. Until then each game
     // keeps its own, so nothing is lost.
-    static const char* const kArt[] = {".jpg", ".tga", ".png", ".md3", ".glm", ".gla", ".roq"};
+    static const char* const kArt[] = {".jpg", ".tga", ".png", ".md3", ".glm", ".gla"};
     for (const char* p : kArt)
     {
         if (ext == p)
@@ -701,6 +701,15 @@ const char* NotAnAsset(const std::string& path)
     const std::string ext = Ext(path);
     if (ext == ".dll" || ext == ".qvm" || ext == ".so")
         return "a module of the retail executables, not an asset";
+    // Audio and video stay in retail / outside data/ (owner 26.10-28.10 / MIG-17).
+    if (ext == ".mp3" || ext == ".wav" || ext == ".roq" || ext == ".mov")
+        return "audio and video are not migrated into data/ (owner 26.10-28.10)";
+    {
+        const size_t slash = path.rfind('/');
+        const std::string base = path.substr(slash == std::string::npos ? 0 : slash + 1);
+        if (base == "desktop.ini")
+            return "Windows Explorer metadata, not an asset";
+    }
     // Multiplayer maps: multiplayer is removed from DF3. Academy keeps them
     // under maps/mp/; Outcast puts them beside the campaign's, named by mode.
     if (ext == ".bsp" || ext == ".aas")

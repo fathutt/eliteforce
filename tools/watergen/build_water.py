@@ -8,7 +8,6 @@ the ripple in the third - which is what makes them beat against each other at
 runtime instead of moving in step.
 
     swell    2048 units across   the shape of the surface
-    chop      768 units          what breaks the shape up
     ripple    256 units          the detail near the eye
 
 Two numbers per band, and both are constrained from both ends - see check_band in
@@ -56,7 +55,6 @@ import oceanfft                                          # noqa: E402
 # patch, rounded.
 BANDS = (
     ("water_swell",     512,   2048.0,  5.60,     24.0,      0.30,     11),
-    ("water_chop",      512,    768.0,  3.43,    137.0,      0.30,     12),
     ("water_ripple",    512,    256.0,  1.98,    291.0,      0.30,     13),
 )
 

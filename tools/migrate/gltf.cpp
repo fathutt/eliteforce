@@ -195,7 +195,7 @@ std::string Str(const std::string& s)
             o += '\\';
             o += (char)c;
         }
-        else if (c < 0x20 || c >= 0x7f)
+        else if (c < 0x20 || c == 0x7f)
         {
             char a[8];
             snprintf(a, sizeof(a), "\\u%04x", c);
@@ -247,6 +247,8 @@ struct Gltf
     // checks the bounds against the floats themselves.
     int Floats(const std::vector<float>& f, int comps, const char* pType, bool bMinMax, int target)
     {
+        if (f.empty() || comps <= 0 || f.size() < (size_t)comps)
+            return -1;
         const int view = View(f.data(), f.size() * sizeof(float), target);
         const size_t count = f.size() / (size_t)comps;
         std::string a = "{\"bufferView\":" + std::to_string(view) +
@@ -1359,6 +1361,17 @@ bool ForeignClipsToAnimations(Gltf& g, const Gla& to, const std::vector<ForeignC
                 return false;
             }
         }
+        bool bAnyDriven = false;
+        for (size_t b = 0; b < nb; b++)
+        {
+            if (drv[b] >= 0)
+            {
+                bAnyDriven = true;
+                break;
+            }
+        }
+        if (!bAnyDriven)
+            continue;
         std::vector<M34> fin(nr), W(nb);
         for (const GlaClip& c : s.clips)
         {
@@ -1452,6 +1465,8 @@ bool ForeignClipsToAnimations(Gltf& g, const Gla& to, const std::vector<ForeignC
                 if (bScale[b] || nodes[1 + b].bS)
                     channel((int)(1 + b), "scale", sc[b], 3, "VEC3");
             }
+            if (numSamplers == 0)
+                continue;
             g.animations.push_back("{\"name\":" + Str(s.prefix + c.name) + ",\"channels\":[" + channels +
                                    "],\"samplers\":[" + samplers + "],\"extras\":{\"df3_first\":" +
                                    std::to_string(c.first) + ",\"df3_count\":" + std::to_string(c.count) +

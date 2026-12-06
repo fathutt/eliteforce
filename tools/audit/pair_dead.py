@@ -266,66 +266,65 @@ def selfcheck():
     So the reference tree is extracted at the same commit as the pair. A check
     that reads history has to read all of it.
     """
-    import shutil
     import tarfile
     import tempfile
 
     found = set()
-    tmp = tempfile.mkdtemp(prefix="pair_dead_")
-    old = os.path.join(tmp, "tree")
-    os.makedirs(old)
+    with tempfile.TemporaryDirectory(prefix="pair_dead_") as tmp:
+        old = os.path.join(tmp, "tree")
+        os.makedirs(old)
 
-    archive = subprocess.run(
-        ["git", "archive", "%s^" % SELFCHECK_COMMIT] + HISTORY_OUTCAST_TREES
-        + [HISTORY_ACADEMY_TREE],   # ...and Academy, because the evidence set is read from it
-        cwd=ROOT, capture_output=True)
+        archive = subprocess.run(
+            ["git", "archive", "%s^" % SELFCHECK_COMMIT] + HISTORY_OUTCAST_TREES
+            + [HISTORY_ACADEMY_TREE],   # ...and Academy, because the evidence set is read from it
+            cwd=ROOT, capture_output=True)
 
-    if archive.returncode != 0:
-        print("pair_dead --selfcheck: cannot extract the tree at %s^ - the "
-              "history this check stands on is not here" % SELFCHECK_COMMIT)
-        return 1
+        if archive.returncode != 0:
+            print("pair_dead --selfcheck: cannot extract the tree at %s^ - the "
+                  "history this check stands on is not here" % SELFCHECK_COMMIT)
+            return 1
 
-    with open(os.path.join(tmp, "old.tar"), "wb") as f:
-        f.write(archive.stdout)
+        with open(os.path.join(tmp, "old.tar"), "wb") as f:
+            f.write(archive.stdout)
 
-    with tarfile.open(os.path.join(tmp, "old.tar")) as tar:
-        tar.extractall(old)
+        with tarfile.open(os.path.join(tmp, "old.tar")) as tar:
+            tar.extractall(old)
 
-    for name in SELFCHECK_FILES:
-        paths = {}
+        for name in SELFCHECK_FILES:
+            paths = {}
 
-        for game in ("jo", "ja"):
-            blob = subprocess.run(
-                ["git", "show", "%s^:games/%s/game/%s" % (SELFCHECK_COMMIT, game, name)],
-                cwd=ROOT, capture_output=True, text=True)
+            for game in ("jo", "ja"):
+                blob = subprocess.run(
+                    ["git", "show", "%s^:games/%s/game/%s" % (SELFCHECK_COMMIT, game, name)],
+                    cwd=ROOT, capture_output=True, text=True)
 
-            if blob.returncode != 0:
-                print("pair_dead --selfcheck: cannot read %s of %s from %s^ - "
-                      "the history this check stands on is not here"
-                      % (game, name, SELFCHECK_COMMIT))
-                return 1
+                if blob.returncode != 0:
+                    print("pair_dead --selfcheck: cannot read %s of %s from %s^ - "
+                          "the history this check stands on is not here"
+                          % (game, name, SELFCHECK_COMMIT))
+                    return 1
 
-            paths[game] = os.path.join(tmp, "%s_%s" % (game, name))
+                paths[game] = os.path.join(tmp, "%s_%s" % (game, name))
 
-            with io.open(paths[game], "w", encoding="utf-8") as f:
-                f.write(blob.stdout)
+                with io.open(paths[game], "w", encoding="utf-8") as f:
+                    f.write(blob.stdout)
 
-        jo_lines = read(paths["jo"])
-        ja_lines = read(paths["ja"])
-        blocks = academy_only_blocks(jo_lines, ja_lines)
+            jo_lines = read(paths["jo"])
+            ja_lines = read(paths["ja"])
+            blocks = academy_only_blocks(jo_lines, ja_lines)
 
-        here, globals()["ROOT"] = ROOT, old
-        try:
-            blob_text = tree_text(HISTORY_OUTCAST_TREES)
-            evidence = shared_names(HISTORY_ACADEMY_TREE, skip=None)
-        finally:
-            globals()["ROOT"] = here
+            here, globals()["ROOT"] = ROOT, old
+            try:
+                blob_text = tree_text(HISTORY_OUTCAST_TREES)
+                evidence = shared_names(HISTORY_ACADEMY_TREE, skip=None)
+            finally:
+                globals()["ROOT"] = here
 
-        present = set(IDENT.findall(blob_text)) | set(STRING.findall(blob_text))
+            present = set(IDENT.findall(blob_text)) | set(STRING.findall(blob_text))
 
-        for start, end, block in blocks:
-            names, strings = tokens_of(block)
-            found.update(((names & evidence) | strings) - present)
+            for start, end, block in blocks:
+                names, strings = tokens_of(block)
+                found.update(((names & evidence) | strings) - present)
 
     missing = SELFCHECK_EXPECT - found
 

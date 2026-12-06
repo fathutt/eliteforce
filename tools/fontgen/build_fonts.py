@@ -67,13 +67,22 @@ FONTS = [
     ("franklin_regular",    "libre_franklin_regular.ttf",    48,     12,      1024),
 ]
 
+# Retail .fontdat stems that each DF3 font replaced (tr_font_sdf.cpp / MIG-17).
+RETAIL_FONT_NAMES = {
+    "franklin_medium":   "ergoec",
+    "franklin_bold":     "arialnb",
+    "franklin_semibold": "anewhope",
+    "franklin_regular":  "ocr_a",
+}
+
 # Where the .fontdat header keeps mPointSize: 256 glyphs of 28 bytes, then it.
 FONTDAT_POINT_SIZE_OFFSET = 256 * 28
 
 
 def retail_point_size(assets: Path, name: str) -> int | None:
     """mPointSize out of the game's own .fontdat, if the game is here."""
-    path = assets / "fonts" / (name + ".fontdat")
+    retail_name = RETAIL_FONT_NAMES.get(name, name)
+    path = assets / "fonts" / (retail_name + ".fontdat")
     if not path.is_file():
         return None
     data = path.read_bytes()
@@ -90,19 +99,19 @@ def build_one(name, face, size, point_size, atlas, out_dir, quiet=False):
     # The JSON is the readable form of what went into the .dffont, and
     # preview.py reads it. It is derivable from the two files beside it, so it
     # goes somewhere temporary rather than into the repository.
-    scratch = tempfile.mkdtemp(prefix="fontgen-")
-    cmd = [
-        sys.executable, str(HERE / "msdf.py"),
-        "--font", str(face_path),
-        "--size", str(size),
-        "--point-size", str(point_size),
-        "--atlas", str(atlas),
-        "--charset", CHARSET,
-        "--out-image", str(out_dir / (name + ".png")),
-        "--out-meta", os.path.join(scratch, name + ".json"),
-        "--out-font", str(out_dir / (name + ".dffont")),
-    ]
-    result = subprocess.run(cmd, capture_output=True, text=True)
+    with tempfile.TemporaryDirectory(prefix="fontgen-") as scratch:
+        cmd = [
+            sys.executable, str(HERE / "msdf.py"),
+            "--font", str(face_path),
+            "--size", str(size),
+            "--point-size", str(point_size),
+            "--atlas", str(atlas),
+            "--charset", CHARSET,
+            "--out-image", str(out_dir / (name + ".png")),
+            "--out-meta", os.path.join(scratch, name + ".json"),
+            "--out-font", str(out_dir / (name + ".dffont")),
+        ]
+        result = subprocess.run(cmd, capture_output=True, text=True)
     if result.returncode != 0:
         sys.stderr.write(result.stdout + result.stderr)
         raise SystemExit("failed to build %s" % name)

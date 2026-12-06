@@ -185,7 +185,7 @@ def flatten(subpaths, tolerance):
                 _, c1x, c1y, c2x, c2y, ex, ey = seg
                 flat = msdf.flatten_cubic((px, py), (c1x, c1y), (c2x, c2y),
                                           (ex, ey), tolerance)
-                points.extend(flat[1:] if flat else [(ex, ey)])
+                points.extend(flat if flat else [(ex, ey)])
                 px, py = ex, ey
 
         if len(points) >= 3:
@@ -837,19 +837,18 @@ CROSS = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">'
          ' M76.34 12.34 L12.34 76.34 L23.66 87.66 L87.66 23.66 Z"/></svg>')
 
 
-def _icon(text):
+def _read_inline(text):
     import tempfile
 
-    handle = tempfile.NamedTemporaryFile("w", suffix=".svg", delete=False)
-    handle.write(text)
-    handle.close()
-
-    return handle.name
+    with tempfile.NamedTemporaryFile("w", suffix=".svg", delete=True) as handle:
+        handle.write(text)
+        handle.flush()
+        return read_icon(handle.name)
 
 
 def _refuses(text, wanted):
     try:
-        read_icon(_icon(text))
+        _read_inline(text)
     except IconError as err:
         if wanted in str(err):
             return True
@@ -861,8 +860,15 @@ def _refuses(text, wanted):
 def selftest():
     size = 64
 
+    # --- flatten keeps the first cubic sample (MIG-17) ----------------------
+    cubic = [(True, [("C", 86.0, 73.0, 70.0, 85.0, 50.0, 92.0), ("L", 14.0, 52.0)])]
+    expected_flat = msdf.flatten_cubic((14.0, 52.0), (86.0, 73.0), (70.0, 85.0),
+                                       (50.0, 92.0), 0.25)
+    got_pts = flatten(cubic, 0.25)[0]
+    assert got_pts[0] == expected_flat[0], "flatten dropped the first cubic sample"
+
     # --- the colour atlas draws what the fill says --------------------------
-    box, shapes = read_icon(_icon(SQUARE % "#ff8000"))
+    box, shapes = _read_inline(SQUARE % "#ff8000")
     rgba = icon_rgba(box, shapes, size, samples=4)
 
     height, width = rgba.shape[0], rgba.shape[1]
@@ -888,7 +894,7 @@ def selftest():
     # The donut's outer square fills its whole viewBox, so this is also the one
     # drawing that can tell a margin from an accident: with no margin the corner
     # of the sprite would be ink.
-    box, shapes = read_icon(_icon(DONUT))
+    box, shapes = _read_inline(DONUT)
     rgba = icon_rgba(box, shapes, size, samples=4)
 
     assert rgba[rgba.shape[0] // 2, rgba.shape[1] // 2, 3] < 0.01, "the donut has no hole"
@@ -898,7 +904,7 @@ def selftest():
     # hole. This is the check that says the rule is non-zero and not even-odd,
     # and it is the difference between a plus sign and a plus sign with its
     # middle missing.
-    box, shapes = read_icon(_icon(CROSS))
+    box, shapes = _read_inline(CROSS)
     crossed = icon_rgba(box, shapes, size, samples=4)
 
     assert crossed[crossed.shape[0] // 2, crossed.shape[1] // 2, 3] > 0.99, \
@@ -909,7 +915,7 @@ def selftest():
         "a drawing that fills its viewBox reaches the corner of the sprite"
 
     # --- the shape atlas puts the outline at one half -----------------------
-    box, shapes = read_icon(_icon(SQUARE % "#ffffff"))
+    box, shapes = _read_inline(SQUARE % "#ffffff")
     field = icon_msdf(box, shapes, size, PX_RANGE)
 
     def median_at(row, column):
@@ -963,7 +969,7 @@ def selftest():
     # once takes its median from the wrong contour, and what shows up is a dark
     # hairline through the middle of the X. One sample in the centre walks
     # straight past it.
-    crossed = icon_msdf(*read_icon(_icon(CROSS)), size, PX_RANGE)
+    crossed = icon_msdf(*_read_inline(CROSS), size, PX_RANGE)
     half = crossed.shape[0] // 2
     window = crossed[half - 3:half + 4, half - 3:half + 4]
     medians = np.median(window, axis=2)
@@ -974,7 +980,7 @@ def selftest():
     # And a hole is cut out of the field rather than added to it. Without this
     # the sheet would draw a solid disc where the picture has a ring, and the
     # colour sheet would draw the ring - the two disagreeing about one file.
-    ring = icon_msdf(*read_icon(_icon(DONUT)), size, PX_RANGE)
+    ring = icon_msdf(*_read_inline(DONUT), size, PX_RANGE)
     half = ring.shape[0] // 2
 
     assert np.median(ring[half, half]) < 0.1, "the field filled the donut's hole in"

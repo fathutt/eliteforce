@@ -1395,9 +1395,18 @@ int Models(const Args& a)
                     refuse("animation.cfg", kv.first, err);
                     continue;
                 }
-                const std::string dir = kv.first.substr(0, kv.first.rfind('/'));
-                const std::string gla = dir + dir.substr(dir.rfind('/'));
-                const auto s = glas.find(gla);
+                const size_t lastSlash = kv.first.rfind('/');
+                std::string gla;
+                if (lastSlash != std::string::npos)
+                {
+                    const std::string dir = kv.first.substr(0, lastSlash);
+                    const size_t prevSlash = dir.rfind('/');
+                    if (prevSlash != std::string::npos)
+                        gla = dir + dir.substr(prevSlash);
+                    else if (!dir.empty())
+                        gla = dir + "/" + dir;
+                }
+                const auto s = gla.empty() ? glas.end() : glas.find(gla);
                 int outside = 0;
                 if (s != glas.end())
                 {

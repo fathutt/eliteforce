@@ -41,12 +41,12 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 
-Q3E = os.environ.get("DF3_QUAKE3E", "/home/claude/quake3e")
-EJK = os.environ.get("DF3_EJK", "/home/claude/eternaljk")
+Q3E = os.environ.get("DF3_QUAKE3E", "")
+EJK = os.environ.get("DF3_EJK", "")
 
 OURS_DIR = os.path.join(ROOT, "src/render/vulkan")
-EJK_DIR = os.path.join(EJK, "codemp/rd-vulkan")
-Q3E_DIR = os.path.join(Q3E, "code/renderervk")
+EJK_DIR = os.path.join(EJK, "codemp/rd-vulkan") if EJK else ""
+Q3E_DIR = os.path.join(Q3E, "code/renderervk") if Q3E else ""
 
 # Ghoul2 lives in this directory in both JK trees and has its own audit already
 # (backlog section 20). Leaving it in would drown the renderer table in a

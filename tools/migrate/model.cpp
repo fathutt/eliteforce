@@ -500,7 +500,7 @@ bool ReadMd3(const uint8_t* pData, size_t size, Md3& out, std::string& err)
         }
         for (int i = 0; i < ms.numVerts * 2; i++)
             ms.st.push_back(b.F32((size_t)(at + ofsSt) + (size_t)i * 4));
-        const double kToRad = 2.0 * M_PI / 255.0;
+        const double kToRad = 2.0 * M_PI / 256.0;
         for (int i = 0; i < frames * ms.numVerts; i++)
         {
             const size_t p = (size_t)(at + ofsXyz) + (size_t)i * 8;
