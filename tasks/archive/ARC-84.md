@@ -1,10 +1,11 @@
 ---
 id: "ARC-84"
 title: "Храповик «имена и данные игры в коде платформы» по образцу DF2"
-status: pending
+status: completed
 effort: s
 tags: ["arc", "архитектура"]
 phase: "1 Фундамент"
+completed_at: 2026-12-06
 ---
 
 ## Задача
@@ -14,3 +15,4 @@ phase: "1 Фундамент"
 
 ## Заметки
 - Библия 13.10, правило 6: «Держится проверкой, а не памятью. У DF2 храповик tools/ci/check_game_names.py… DF1 и DF3 заводят свои по тому же образцу». Связано с предыдущей строкой ARC.
+- 06.12: добавлен храповик tools/ci/check_game_names.py + tools/ci/game_names_baseline.txt (124 попадания по 29 файлам платформы, валит и рост, и незафиксированное снижение) в local.sh stage_policy и ci.yml, commit b36f39bc
