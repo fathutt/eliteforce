@@ -351,6 +351,8 @@ vec3_t	cameraIdealTarget,			cameraIdealLoc;
 vec3_t	cameraCurTarget={0,0,0},	cameraCurLoc={0,0,0};
 vec3_t	cameraOldLoc={0,0,0},		cameraNewLoc={0,0,0};
 int		cameraLastFrame=0;
+static int	cameraLastTeleportBit = -1;
+static int	cameraLastAirDucked = 0;
 
 float	cameraLastYaw=0;
 float	cameraStiffFactor=0.0f;
@@ -858,8 +860,17 @@ static void CG_OffsetThirdPersonView( void )
 	}
 	// The next thing to do is to see if we need to calculate a new camera target location.
 
-	// If we went back in time for some reason, or if we just started, reset the sample.
-	if (cameraLastFrame == 0 || cameraLastFrame > cg.time)
+	const int curTeleportBit = ( cg.predicted_player_state.eFlags & EF_TELEPORT_BIT ) ? 1 : 0;
+	const int curAirDucked = ( cg.predicted_player_state.groundEntityNum == ENTITYNUM_NONE &&
+		( cg.predicted_player_state.pm_flags & PMF_DUCKED ) ) ? 1 : 0;
+	const qboolean midAirDuckToggle = ( curAirDucked != cameraLastAirDucked ) ? qtrue : qfalse;
+	const qboolean teleported = ( cameraLastTeleportBit >= 0 &&
+		curTeleportBit != cameraLastTeleportBit && !midAirDuckToggle ) ? qtrue : qfalse;
+	cameraLastTeleportBit = curTeleportBit;
+	cameraLastAirDucked = curAirDucked;
+
+	// If we went back in time for some reason, teleported, or if we just started, reset the sample.
+	if (cameraLastFrame == 0 || cameraLastFrame > cg.time || teleported)
 	{
 		CG_ResetThirdPersonViewDamp();
 	}
@@ -2325,6 +2336,8 @@ void CG_ResetViewState( void )
 	VectorClear( cameraOldLoc );
 	VectorClear( cameraNewLoc );
 	cameraLastFrame = 0;
+	cameraLastTeleportBit = -1;
+	cameraLastAirDucked = 0;
 	cameraLastYaw = 0.0f;
 	cameraStiffFactor = 0.0f;
 }
