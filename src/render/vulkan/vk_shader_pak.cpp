@@ -12,6 +12,7 @@ Foundation.
 
 #include "vk_shader_pak.h"
 
+#include <cstdio>
 #include <cstring>
 
 namespace
@@ -24,8 +25,17 @@ struct PakHeader
     uint32_t magic;
     uint32_t version;
     uint32_t count;
-    uint32_t reserved;
+    char     profile[4];
 };
+
+static_assert(sizeof(PakHeader) == 16, "PakHeader must be 16 bytes");
+
+void setErr(char* buf, size_t bufSize, const char* msg)
+{
+    if (buf != nullptr && bufSize > 0) {
+        std::snprintf(buf, bufSize, "%s", msg);
+    }
+}
 
 constexpr size_t kHeaderSize = sizeof(PakHeader);
 constexpr size_t kEntrySize = 16;  // uint64 + uint32 + uint32, no padding
@@ -46,20 +56,49 @@ uint64_t readU64(const uint8_t* p)
 
 }  // namespace
 
-bool ShaderPak::open(const void* data, size_t size)
+bool ShaderPak::open(const void* data, size_t size, char* errBuf, size_t errBufSize)
 {
     close();
+    if (errBuf != nullptr && errBufSize > 0) {
+        errBuf[0] = '\0';
+    }
 
     if (data == nullptr || size < kHeaderSize) {
+        setErr(errBuf, errBufSize, "shaders.pak is truncated (shorter than 16-byte header)");
         return false;
     }
 
     const uint8_t* base = static_cast<const uint8_t*>(data);
 
-    if (readU32(base + 0) != kShaderPakMagic) {
+    const uint32_t magic = readU32(base + 0);
+    if (magic != kShaderPakMagic) {
+        if (errBuf != nullptr && errBufSize > 0) {
+            std::snprintf(errBuf, errBufSize,
+                "shaders.pak has invalid magic 0x%08x (expected 'DFSP' 0x%08x)",
+                magic, kShaderPakMagic);
+        }
         return false;
     }
-    if (readU32(base + 4) != kShaderPakVersion) {
+
+    const uint32_t version = readU32(base + 4);
+    if (version != kShaderPakVersion) {
+        if (errBuf != nullptr && errBufSize > 0) {
+            std::snprintf(errBuf, errBufSize,
+                "shaders.pak version %u does not match expected version %u",
+                version, kShaderPakVersion);
+        }
+        return false;
+    }
+
+    if (std::memcmp(base + 12, kShaderPakProfile, 4) != 0) {
+        if (errBuf != nullptr && errBufSize > 0) {
+            auto printable = [](uint8_t c) -> char { return (c >= 32 && c < 127) ? static_cast<char>(c) : '?'; };
+            std::snprintf(errBuf, errBufSize,
+                "shaders.pak profile '%c%c%c' rev %u does not match expected 'DF3' rev %u",
+                printable(base[12]), printable(base[13]), printable(base[14]),
+                static_cast<unsigned>(base[15]),
+                static_cast<unsigned>(static_cast<uint8_t>(kShaderPakProfile[3])));
+        }
         return false;
     }
 
@@ -67,6 +106,7 @@ bool ShaderPak::open(const void* data, size_t size)
 
     // Table must fit, without the multiplication wrapping.
     if (count > (size - kHeaderSize) / kEntrySize) {
+        setErr(errBuf, errBufSize, "shaders.pak entry count overflows file size");
         return false;
     }
 
@@ -85,18 +125,22 @@ bool ShaderPak::open(const void* data, size_t size)
         // Sorted and unique: lookup depends on it, and a duplicate would mean
         // the packer let a hash collision through.
         if (i != 0 && hash <= previousHash) {
+            setErr(errBuf, errBufSize, "shaders.pak entry table is not strictly sorted");
             return false;
         }
         previousHash = hash;
 
         if (offset < blobsBegin || length == 0) {
+            setErr(errBuf, errBufSize, "shaders.pak entry has invalid offset or zero length");
             return false;
         }
         if (offset > size || length > size - offset) {
+            setErr(errBuf, errBufSize, "shaders.pak entry runs past end of file");
             return false;
         }
         // SPIR-V is a word stream; anything else means a corrupt pak.
         if ((offset % 4) != 0 || (length % 4) != 0) {
+            setErr(errBuf, errBufSize, "shaders.pak entry blob is not 4-byte aligned");
             return false;
         }
     }

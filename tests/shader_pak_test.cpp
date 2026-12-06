@@ -68,11 +68,10 @@ std::vector<uint8_t> buildPak(const std::vector<std::pair<std::string, std::vect
     std::vector<uint8_t> out(headerSize + tableSize);
     const uint32_t magic = kShaderPakMagic;
     const uint32_t version = kShaderPakVersion;
-    const uint32_t reserved = 0;
     std::memcpy(out.data() + 0, &magic, 4);
     std::memcpy(out.data() + 4, &version, 4);
     std::memcpy(out.data() + 8, &count, 4);
-    std::memcpy(out.data() + 12, &reserved, 4);
+    std::memcpy(out.data() + 12, kShaderPakProfile, 4);
 
     for (uint32_t i = 0; i < count; ++i) {
         const uint32_t offset = static_cast<uint32_t>(out.size());
@@ -125,13 +124,36 @@ void testRejectsMalformed()
     check(!pak.open(nullptr, 0), "rejects a null pointer");
     check(!pak.open(good.data(), 4), "rejects a truncated header");
 
+    char err[192] = {};
     std::vector<uint8_t> badMagic = good;
     badMagic[0] ^= 0xFF;
-    check(!pak.open(badMagic.data(), badMagic.size()), "rejects a bad magic");
+    check(!pak.open(badMagic.data(), badMagic.size(), err, sizeof(err)), "rejects a bad magic");
+    check(std::strstr(err, "DFSP") != nullptr, "bad magic error names expected DFSP");
+
+    // Legacy JKSP v1 pak must be rejected loudly.
+    std::vector<uint8_t> legacyJksp = good;
+    std::memcpy(legacyJksp.data(), "JKSP", 4);
+    check(!pak.open(legacyJksp.data(), legacyJksp.size(), err, sizeof(err)), "rejects legacy JKSP magic");
 
     std::vector<uint8_t> badVersion = good;
-    badVersion[4] = 0xFE;
-    check(!pak.open(badVersion.data(), badVersion.size()), "rejects an unknown version");
+    const uint32_t wrongVer = 99u;
+    std::memcpy(badVersion.data() + 4, &wrongVer, 4);
+    check(!pak.open(badVersion.data(), badVersion.size(), err, sizeof(err)), "rejects an unknown version");
+    check(std::strstr(err, "version 99") != nullptr && std::strstr(err, "version 2") != nullptr,
+          "bad version error names found and expected versions");
+
+    // Wrong profile id or revision (FMT-PROFILE).
+    std::vector<uint8_t> badProfile = good;
+    badProfile[14] = '2'; // DF2 instead of DF3
+    check(!pak.open(badProfile.data(), badProfile.size(), err, sizeof(err)), "rejects foreign profile");
+    check(std::strstr(err, "DF2") != nullptr && std::strstr(err, "DF3") != nullptr,
+          "bad profile error names found and expected profiles");
+
+    std::vector<uint8_t> badProfileRev = good;
+    badProfileRev[15] = 2;
+    check(!pak.open(badProfileRev.data(), badProfileRev.size(), err, sizeof(err)), "rejects wrong profile revision");
+    check(std::strstr(err, "rev 2") != nullptr && std::strstr(err, "rev 1") != nullptr,
+          "bad profile revision error names found and expected revisions");
 
     // Count large enough that the entry table cannot fit; this is the field an
     // attacker would inflate to walk off the end of the mapping.

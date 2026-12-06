@@ -48,10 +48,11 @@ static void vk_open_shader_pak( void )
 		return;
 	}
 
-	if ( !s_pak.open( s_pakData, (size_t)size ) ) {
+	char err[192];
+	if ( !s_pak.open( s_pakData, (size_t)size, err, sizeof( err ) ) ) {
 		FS_FreeFile( s_pakData );
 		s_pakData = NULL;
-		Com_Error( ERR_FATAL, "Vulkan: shaders.pak is corrupt or was built for another version" );
+		Com_Error( ERR_FATAL, "Vulkan: %s", err[0] ? err : "shaders.pak is corrupt" );
 	}
 }
 

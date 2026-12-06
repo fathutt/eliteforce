@@ -41,8 +41,9 @@ import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
-PAK_MAGIC = b"JKSP"
-PAK_VERSION = 1
+PAK_MAGIC = b"DFSP"
+PAK_VERSION = 2
+PAK_PROFILE = b"DF3\x01"
 
 STAGE_NAMES = {"vert": "vertex", "frag": "fragment", "geom": "geometry", "comp": "compute"}
 
@@ -514,7 +515,7 @@ def cmd_pack(args: argparse.Namespace) -> int:
                   file=sys.stderr)
             return 1
 
-    header = struct.calcsize("<4sIII")
+    header = struct.calcsize("<4sII4s")
     table = struct.calcsize("<QII") * len(entries)
     offset = header + table
 
@@ -528,7 +529,7 @@ def cmd_pack(args: argparse.Namespace) -> int:
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     with out.open("wb") as fh:
-        fh.write(struct.pack("<4sIII", PAK_MAGIC, PAK_VERSION, len(entries), 0))
+        fh.write(struct.pack("<4sII4s", PAK_MAGIC, PAK_VERSION, len(entries), PAK_PROFILE))
         fh.write(table_bytes)
         fh.write(blob_bytes)
 

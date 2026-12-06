@@ -34,56 +34,10 @@ Foundation.
 
 #include "tr_local.h"
 #include "tr_font.h"
+#include "dffont_format.h"
 #include "core/qfiles.h"
 
-// Texels of field either side of the outline. This is the generator's default
-// and the constant compiled into msdf.frag; a font whose header disagrees is
-// refused rather than drawn slightly wrong, because "slightly wrong" here
-// means edges that are hard or soft by an amount nobody would trace back to a
-// number in a header.
-static const float MSDF_PIXEL_RANGE = 4.0f;
-
-// The four bytes a .dffont begins with, little end first, so on disk they
-// read "DFXF". Spelled as characters rather than as a string because the
-// header field is an int - and that is why the rename did NOT reach this line
-// on its own: there is no "JKX" here to find, only 'J', 'K' and 'X' one at a
-// time. The generator's own copy in tools/fontgen/msdf.py IS a string literal
-// and did change, so for one commit the two disagreed and every font would
-// have failed to load with the engine saying only "not a version 1 .dffont".
-#define DFFONT_MAGIC		(('F'<<24)+('X'<<16)+('F'<<8)+'D')
-#define DFFONT_VERSION		1
-
 #define MAX_SDF_FONTS		16
-
-#pragma pack(push, 1)
-
-typedef struct {
-	int				magic;
-	unsigned int	version;
-	unsigned short	atlasWidth;
-	unsigned short	atlasHeight;
-	short			pointSize;
-	short			lineHeight;
-	short			ascender;
-	short			descender;
-	float			range;
-	unsigned int	glyphCount;
-} df3FontHeader_t;
-
-// The atlas rectangle is in texels and integral; the placement is in the units
-// the game lays out with and is not. The field can be generated at 48 texels
-// per em and reported at 16 point - that is what keeps atlas resolution a free
-// choice - and at that ratio a glyph 41 texels wide is 13.67 points, which does
-// not survive being an integer.
-typedef struct {
-	unsigned int	codePoint;
-	unsigned short	x, y, w, h;			// where in the atlas
-	float			xoff, baseline;		// where against the pen
-	float			gw, gh;				// and how big it is drawn
-	float			advance;
-} df3FontGlyph_t;
-
-#pragma pack(pop)
 
 typedef struct {
 	char			name[MAX_QPATH];
@@ -302,54 +256,34 @@ static qboolean SDF_Load( sdfFont_t *font, const char *name )
 	void *buffer = NULL;
 	const long length = FS_ReadFile( va( "fonts/%s.dffont", name ), &buffer );
 
-	if ( length < (long)sizeof( df3FontHeader_t ) || !buffer ) {
+	if ( length <= 0 || !buffer ) {
 		if ( buffer ) {
 			FS_FreeFile( buffer );
 		}
 		return qfalse;
 	}
 
-	const df3FontHeader_t *header = (const df3FontHeader_t *)buffer;
-
-	if ( header->magic != DFFONT_MAGIC || header->version != DFFONT_VERSION ) {
-		CL_RefPrintf( PRINT_WARNING, "font %s: not a version %d .dffont\n", name, DFFONT_VERSION );
-		FS_FreeFile( buffer );
-		return qfalse;
-	}
-
-	const long expected = (long)sizeof( df3FontHeader_t )
-		+ (long)header->glyphCount * (long)sizeof( df3FontGlyph_t );
-
-	if ( length != expected || header->glyphCount == 0 ) {
-		CL_RefPrintf( PRINT_WARNING, "font %s: %ld bytes for %u glyphs, expected %ld\n",
-			name, length, header->glyphCount, expected );
-		FS_FreeFile( buffer );
-		return qfalse;
-	}
-
-	// The one number that is in two places: here, and as a constant in
-	// msdf.frag. If they disagree the antialiasing comes out the wrong width,
-	// which is a soft failure nobody would trace back to a font header.
-	if ( fabsf( header->range - MSDF_PIXEL_RANGE ) > 0.01f ) {
-		CL_RefPrintf( PRINT_WARNING, "font %s: built with a range of %g, the shader is compiled "
-			"for %g. Regenerate it with --range %g.\n",
-			name, header->range, MSDF_PIXEL_RANGE, MSDF_PIXEL_RANGE );
+	df3FontHeader_t header;
+	const df3FontGlyph_t *glyphs = NULL;
+	char err[192];
+	if ( !DF3_ValidateDffont( buffer, (size_t)length, &header, &glyphs, err, sizeof( err ) ) ) {
+		CL_RefPrintf( PRINT_WARNING, "font %s: %s\n", name, err );
 		FS_FreeFile( buffer );
 		return qfalse;
 	}
 
 	Q_strncpyz( font->name, name, sizeof( font->name ) );
-	font->atlasWidth = header->atlasWidth;
-	font->atlasHeight = header->atlasHeight;
-	font->pointSize = header->pointSize;
-	font->lineHeight = header->lineHeight ? header->lineHeight : header->pointSize;
-	font->ascender = header->ascender;
-	font->descender = header->descender;
-	font->numGlyphs = (int)header->glyphCount;
+	font->atlasWidth = header.atlasWidth;
+	font->atlasHeight = header.atlasHeight;
+	font->pointSize = header.pointSize;
+	font->lineHeight = header.lineHeight ? header.lineHeight : header.pointSize;
+	font->ascender = header.ascender;
+	font->descender = header.descender;
+	font->numGlyphs = (int)header.glyphCount;
 
-	const size_t bytes = header->glyphCount * sizeof( df3FontGlyph_t );
+	const size_t bytes = header.glyphCount * sizeof( df3FontGlyph_t );
 	font->glyphs = (df3FontGlyph_t *)CL_Malloc( (int)bytes, TAG_HUNKALLOC, qfalse, 4 );
-	Com_Memcpy( font->glyphs, (const byte *)buffer + sizeof( df3FontHeader_t ), bytes );
+	Com_Memcpy( font->glyphs, glyphs, bytes );
 
 	FS_FreeFile( buffer );
 

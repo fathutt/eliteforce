@@ -20,13 +20,13 @@ Foundation.
 // Here the same blobs live in a single shaders.pak built by
 // tools/shadergen/shadergen.py, and modules are created on first use.
 //
-// Pak layout, little-endian throughout:
+// Pak layout, little-endian throughout (FMT-05 / FMT-PROFILE):
 //
 //   struct Header {
-//       char     magic[4];   // "JKSP"
-//       uint32_t version;    // kShaderPakVersion
+//       char     magic[4];   // "DFSP"
+//       uint32_t version;    // kShaderPakVersion (2)
 //       uint32_t count;
-//       uint32_t reserved;   // 0
+//       char     profile[4]; // "DF3\x01" (3-char profile id + u8 revision)
 //   };
 //   struct Entry {           // count entries, sorted ascending by hash
 //       uint64_t hash;       // FNV-1a of the variant name, 64 bit
@@ -45,8 +45,9 @@ Foundation.
 #include <cstddef>
 #include <cstdint>
 
-constexpr uint32_t kShaderPakMagic = 0x50534B4A;  // 'JKSP' little-endian
-constexpr uint32_t kShaderPakVersion = 1;
+constexpr uint32_t kShaderPakMagic = 0x50534644u;  // 'DFSP' little-endian
+constexpr uint32_t kShaderPakVersion = 2u;
+constexpr char kShaderPakProfile[4] = { 'D', 'F', '3', '\x01' };
 
 // FNV-1a, 64 bit. Must stay identical to name_hash() in shadergen.py.
 constexpr uint64_t ShaderPak_HashName(const char* name)
@@ -64,8 +65,9 @@ class ShaderPak
 public:
     // Takes a borrowed view of an already loaded pak; the caller keeps ownership
     // of the memory and must outlive this object. Returns false and leaves the
-    // object empty if the data is not a pak this build understands.
-    bool open(const void* data, size_t size);
+    // object empty if the data is not a pak this build understands. When errBuf
+    // is non-null, writes a diagnostic naming the bad magic/version/profile.
+    bool open(const void* data, size_t size, char* errBuf = nullptr, size_t errBufSize = 0);
 
     void close();
 
