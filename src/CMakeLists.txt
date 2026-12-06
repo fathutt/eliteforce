@@ -164,6 +164,8 @@ set(EngineLibraries ${EngineLibraries} Threads::Threads)
 	# qcommon files
 	set(EngineCommonFiles
 		"${SrcDir}/core/cm_load.cpp"
+		"${SrcDir}/core/cm_dfw.cpp"
+		"${SrcDir}/core/cm_dfw.h"
 		"${SrcDir}/core/cm_bsp_check.cpp"
 		"${SrcDir}/core/cm_bsp_check.h"
 		"${SrcDir}/core/cm_patch.cpp"
@@ -227,6 +229,10 @@ set(EngineLibraries ${EngineLibraries} Threads::Threads)
 		"${SrcDir}/core/game_desc.cpp"
 		"${SrcDir}/core/text_def.h"
 		"${SrcDir}/core/text_def.cpp"
+		"${SrcDir}/asset/dfw.h"
+		"${SrcDir}/asset/dfw.cpp"
+		"${SrcDir}/asset/dfl.h"
+		"${SrcDir}/asset/dfl.cpp"
 		"${SrcDir}/core/saved_game_helper.h"
 		"${SrcDir}/core/saved_game_helper_fwd.h"
 		"${SrcDir}/core/scope_guard.h"

@@ -24,6 +24,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // tr_init.c -- functions that are not called every frame
 
 #include "tr_local.h"
+#include "tr_dfw.h"
 
 #include <algorithm>
 #include "tr_common.h"
@@ -2425,6 +2426,9 @@ void RE_HunkClear( void )
 
 void RE_Shutdown( qboolean destroyWindow, qboolean restarting ) {
 	vk_debug("RE_Shutdown( %i, %i )\n", destroyWindow, restarting);
+	if ( tr.world ) {
+		R_FreeDfwWorldData( *tr.world );
+	}
 
 	// The engine calls this on its way out of Com_Error, and one of the errors
 	// it can be carrying is "this machine has no Vulkan driver" - raised from

@@ -24,6 +24,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // tr_marks.c -- polygon projection on the world polygons
 
 #include "tr_local.h"
+#include "tr_dfw.h"
 
 #define MAX_VERTS_ON_POLY		64
 
@@ -310,7 +311,11 @@ int R_MarkFragments( int numPoints, const vec3_t *points, const vec3_t projectio
 	numPlanes = numPoints + 2;
 
 	numsurfaces = 0;
-	R_BoxSurfaces_r(tr.world->nodes, mins, maxs, surfaces, 64, &numsurfaces, projectionDir);
+	if ( tr.world && tr.world->dfw ) {
+		R_DfwBoxSurfaces( tr.world, mins, maxs, surfaces, 64, &numsurfaces, projectionDir );
+	} else {
+		R_BoxSurfaces_r(tr.world->nodes, mins, maxs, surfaces, 64, &numsurfaces, projectionDir);
+	}
 	//assert(numsurfaces <= 64);
 	//assert(numsurfaces != 64);
 

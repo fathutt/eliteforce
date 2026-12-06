@@ -145,6 +145,7 @@ typedef struct {
 
 	int			floodvalid;
 	int			checkcount;					// incremented on each trace
+	struct dfwClipData_s *dfw;				// non-null when loaded from .dfw (FMT-03)
 } clipMap_t;
 
 // keep 1/8 unit away to keep the position valid before network snapping

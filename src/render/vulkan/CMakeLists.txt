@@ -71,6 +71,8 @@ set(RDVulkanFiles
 	"${SrcDir}/render/vulkan/tr_allocator.cpp"
 	"${SrcDir}/render/vulkan/tr_backend.cpp"
 	"${SrcDir}/render/vulkan/tr_bsp.cpp"
+	"${SrcDir}/render/vulkan/tr_dfw.h"
+	"${SrcDir}/render/vulkan/tr_dfw.cpp"
 	"${SrcDir}/render/vulkan/tr_cache.h"
 	"${SrcDir}/render/vulkan/tr_cache.cpp"
 	"${SrcDir}/render/vulkan/tr_cmds.cpp"

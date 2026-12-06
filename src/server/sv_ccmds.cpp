@@ -63,16 +63,18 @@ static bool SV_Map_( ForceReload_e eForceReload )
 		return false;
 	}
 
-	Com_sprintf (expanded, sizeof(expanded), "maps/%s.bsp", map);
-
+	Com_sprintf (expanded, sizeof(expanded), "level/%s.dfw", map);
 	if ( FS_ReadFile (expanded, NULL) == -1 ) {
-		Com_Printf ("Can't find map %s\n", expanded);
-		extern	cvar_t	*com_buildScript;
-		if (com_buildScript && com_buildScript->integer)
-		{//yes, it's happened, someone deleted a map during my build...
-			Com_Error( ERR_FATAL, "Can't find map %s\n", expanded );
+		Com_sprintf (expanded, sizeof(expanded), "maps/%s.bsp", map);
+		if ( FS_ReadFile (expanded, NULL) == -1 ) {
+			Com_Printf ("Can't find map %s (or level/%s.dfw)\n", expanded, map);
+			extern	cvar_t	*com_buildScript;
+			if (com_buildScript && com_buildScript->integer)
+			{//yes, it's happened, someone deleted a map during my build...
+				Com_Error( ERR_FATAL, "Can't find map %s\n", expanded );
+			}
+			return false;
 		}
-		return false;
 	}
 
 	if (map[0]!='_')

@@ -55,6 +55,7 @@ def in_build_tree(path, root) -> bool:
 # Layer name -> path prefixes that belong to it. Order matters only for output.
 LAYERS: dict[str, tuple[str, ...]] = {
     "platform": ("src/platform/sys", "src/platform/sdl"),
+    "asset": ("src/asset",),
     # REPO-01: code/client split into src/client, src/audio (snd_*) and
     # src/ui (cl_rml*). All three were "engine" as one directory and are
     # "engine" still - leaving the two new ones out would have made their
@@ -68,10 +69,11 @@ LAYERS: dict[str, tuple[str, ...]] = {
 # What each layer is allowed to include from (itself always allowed).
 ALLOWED: dict[str, set[str]] = {
     "platform": set(),
-    "engine": {"platform", "api"},
-    "api": {"engine", "platform"},
-    "render": {"engine", "platform", "api"},
-    "game": {"render", "engine", "platform", "api"},
+    "asset": set(),
+    "engine": {"platform", "api", "asset"},
+    "api": {"engine", "platform", "asset"},
+    "render": {"engine", "platform", "api", "asset"},
+    "game": {"render", "engine", "platform", "api", "asset"},
 }
 
 # Known violations we inherit and are paying down. Every entry must name the

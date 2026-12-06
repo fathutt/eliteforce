@@ -1,0 +1,845 @@
+/*
+===========================================================================
+Copyright (C) 2026 DF3 Engine contributors
+
+DF3 Engine is free software; you can redistribute it and/or modify it under
+the terms of the GNU General Public License version 2 as published by the
+Free Software Foundation -- version 2 only, not "or any later version".
+===========================================================================
+*/
+
+#include "tr_dfw.h"
+#include "asset/dfl.h"
+#include "asset/dfw.h"
+#include "tr_cache.h"
+
+#include <algorithm>
+#include <cctype>
+#include <cmath>
+#include <cstring>
+#include <limits>
+#include <string>
+#include <utility>
+#include <vector>
+
+// Defined in tr_bsp.cpp
+extern void R_CreateLightGridImage( world_t &worldData );
+
+struct dfwRenderData_s
+{
+	uint64_t geometryHash = 0;
+	bool hasSky = false;
+	dfw::SkyData sky;
+
+	// Cluster BVH (world model 0)
+	std::vector<dfw::BvhNode> clusterBvh;
+	std::vector<uint32_t> clusterOrder;
+	// Maps dfw cluster index -> [firstSurface, surfaceCount) in worldData.surfaces
+	std::vector<std::pair<int, int>> clusterSurfRange;
+
+	// Area/cluster lookup BVH (replaces R_PointInLeaf for PVS)
+	std::vector<dfw::AreaCell> areaCells;
+	std::vector<dfw::BvhNode> areaBvh;
+	std::vector<uint32_t> areaOrder;
+};
+
+namespace
+{
+
+constexpr int kMaxSliceVerts   = SHADER_MAX_VERTEXES - 4;
+constexpr int kMaxSliceIndexes = SHADER_MAX_INDEXES - 6;
+
+bool ResolveBaseName( const char *mapName, std::string &outBase )
+{
+	if ( !mapName || !mapName[0] )
+		return false;
+	std::string s( mapName );
+	for ( char &c : s )
+		c = ( c == '\\' ) ? '/' : (char)std::tolower( (unsigned char)c );
+	if ( s.rfind( "maps/", 0 ) == 0 )
+		s.erase( 0, 5 );
+	else if ( s.rfind( "level/", 0 ) == 0 )
+		s.erase( 0, 6 );
+	if ( s.size() > 4 && ( s.compare( s.size() - 4, 4, ".bsp" ) == 0 ||
+						   s.compare( s.size() - 4, 4, ".dfw" ) == 0 ) )
+	{
+		s.resize( s.size() - 4 );
+	}
+	if ( s.empty() )
+		return false;
+	outBase = std::move( s );
+	return true;
+}
+
+inline bool PointInBox( const vec3_t p, const float mins[3], const float maxs[3] )
+{
+	return p[0] >= mins[0] && p[0] <= maxs[0] &&
+		   p[1] >= mins[1] && p[1] <= maxs[1] &&
+		   p[2] >= mins[2] && p[2] <= maxs[2];
+}
+
+inline bool BoxesOverlap( const float aMin[3], const float aMax[3], const float bMin[3], const float bMax[3] )
+{
+	return aMin[0] <= bMax[0] && aMax[0] >= bMin[0] &&
+		   aMin[1] <= bMax[1] && aMax[1] >= bMin[1] &&
+		   aMin[2] <= bMax[2] && aMax[2] >= bMin[2];
+}
+
+void UploadDflLighting( const std::string &dflPath, uint64_t geometryHash, world_t &worldData )
+{
+	void *rawBuf = nullptr;
+	const int fileLen = FS_ReadFile( dflPath.c_str(), &rawBuf );
+	if ( fileLen <= 0 || !rawBuf )
+		return;
+
+	dfl::LightFile lf;
+	std::string err;
+	std::vector<std::string> warnings;
+	const bool ok = dfl::ReadBytes( static_cast<const uint8_t *>( rawBuf ), (size_t)fileLen, geometryHash, lf, err,
+									&warnings );
+	FS_FreeFile( rawBuf );
+
+	for ( const auto &w : warnings )
+		CL_RefPrintf( PRINT_WARNING, "WARNING: %s: %s\n", dflPath.c_str(), w.c_str() );
+
+	if ( !ok )
+	{
+		CL_RefPrintf( PRINT_WARNING, S_COLOR_RED "R_LoadWorldMap: %s: %s -- ignoring stale baked light\n",
+					  dflPath.c_str(), err.c_str() );
+		return;
+	}
+
+	// 1. Lightmap pages (+ optional deluxe)
+	tr.worldInternalLightmapping = qfalse;
+	tr.worldDeluxeMapping = lf.hasDeluxe ? qtrue : qfalse;
+	tr.hdrLighting = ( lf.lightmapFormat == dfl::LightmapFormat::Rgba16fLinear ) ? qtrue : qfalse;
+
+	const int numPages = std::min<int>( (int)lf.pages.size(), MAX_LIGHTMAPS );
+	tr.numLightmaps = numPages;
+	tr.lightmaps = ( numPages > 0 ) ? (image_t **)R_Hunk_Alloc( (size_t)numPages * sizeof( image_t * ), h_low ) : nullptr;
+	tr.deluxemaps = ( numPages > 0 && lf.hasDeluxe )
+						? (image_t **)R_Hunk_Alloc( (size_t)numPages * sizeof( image_t * ), h_low )
+						: nullptr;
+	const imgFlags_t lmFlags = IMGFLAG_NOLIGHTSCALE | IMGFLAG_NO_COMPRESSION | IMGFLAG_CLAMPTOEDGE;
+
+	for ( int i = 0; i < numPages; ++i )
+	{
+		const auto &page = lf.pages[(size_t)i];
+		if ( lf.lightmapFormat == dfl::LightmapFormat::Rgba16fLinear )
+		{
+			// Decode f16 RGBA -> rgba8 fallback or upload RGBA16F directly via R_CreateImage.
+			const size_t texels = (size_t)page.width * page.height;
+			std::vector<byte> rgba( texels * 4 );
+			for ( size_t t = 0; t < texels; ++t )
+			{
+				for ( int c = 0; c < 4; ++c )
+				{
+					const size_t off = ( t * 4 + (size_t)c ) * 2;
+					const uint16_t h = (uint16_t)page.pixels[off] | ( (uint16_t)page.pixels[off + 1] << 8 );
+					const float f = dfl::HalfToFloat( h );
+					const float clamped = std::clamp( f, 0.0f, 1.0f );
+					rgba[t * 4 + (size_t)c] = (byte)( clamped * 255.0f + 0.5f );
+				}
+			}
+			tr.lightmaps[i] = R_CreateImage( va( "*lightmap%d", i ), rgba.data(), (int)page.width, (int)page.height,
+											 lmFlags, GL_RGBA8, 0 );
+		}
+		else
+		{
+			const size_t texels = (size_t)page.width * page.height;
+			std::vector<byte> shifted( texels * 4 );
+			for ( size_t t = 0; t < texels; ++t )
+			{
+				R_ColorShiftLightingBytes( &page.pixels[t * 4], &shifted[t * 4], qfalse );
+				shifted[t * 4 + 3] = 255;
+			}
+			tr.lightmaps[i] = R_CreateImage( va( "*lightmap%d", i ), shifted.data(), (int)page.width, (int)page.height,
+											 lmFlags, GL_RGBA8, 0 );
+		}
+
+		if ( lf.hasDeluxe && !page.deluxe.empty() )
+		{
+			const size_t texels = (size_t)page.width * page.height;
+			std::vector<byte> del( texels * 4 );
+			for ( size_t t = 0; t < texels; ++t )
+			{
+				if ( lf.lightmapFormat == dfl::LightmapFormat::Rgba16fLinear )
+				{
+					for ( int c = 0; c < 4; ++c )
+					{
+						const size_t off = ( t * 4 + (size_t)c ) * 2;
+						const uint16_t h = (uint16_t)page.deluxe[off] | ( (uint16_t)page.deluxe[off + 1] << 8 );
+						del[t * 4 + (size_t)c] = (byte)( std::clamp( dfl::HalfToFloat( h ), 0.0f, 1.0f ) * 255.0f + 0.5f );
+					}
+				}
+				else
+				{
+					del[t * 4 + 0] = page.deluxe[t * 4 + 0];
+					del[t * 4 + 1] = page.deluxe[t * 4 + 1];
+					del[t * 4 + 2] = page.deluxe[t * 4 + 2];
+					del[t * 4 + 3] = 255;
+				}
+				if ( del[t * 4 + 0] == 0 && del[t * 4 + 1] == 0 && del[t * 4 + 2] == 0 )
+				{
+					del[t * 4 + 0] = del[t * 4 + 1] = del[t * 4 + 2] = 127;
+				}
+			}
+			tr.deluxemaps[i] = R_CreateImage( va( "*deluxemap%d", i ), del.data(), (int)page.width, (int)page.height,
+											  lmFlags, GL_RGBA8, 0 );
+		}
+	}
+
+	// 2. 4-style LightGrid (PBR-48 will later promote runtime storage to float16 HDR + uint32 array)
+	if ( lf.hasGrid && !lf.grid.palette.empty() && !lf.grid.indices.empty() )
+	{
+		VectorCopy( lf.grid.origin, worldData.lightGridOrigin );
+		VectorCopy( lf.grid.cellSize, worldData.lightGridSize );
+		for ( int a = 0; a < 3; ++a )
+		{
+			worldData.lightGridInverseSize[a] = ( worldData.lightGridSize[a] > 0.0f )
+													? ( 1.0f / worldData.lightGridSize[a] )
+													: 0.0f;
+			worldData.lightGridBounds[a] = (int)lf.grid.bounds[a];
+		}
+
+		const int numPal = std::min<int>( (int)lf.grid.palette.size(), 65535 );
+		worldData.numGridDataElements = numPal;
+		worldData.lightGridData = (mgrid_t *)R_Hunk_Alloc( (size_t)numPal * sizeof( mgrid_t ), h_low );
+		for ( int i = 0; i < numPal; ++i )
+		{
+			const auto &srcCell = lf.grid.palette[(size_t)i];
+			mgrid_t &dstCell = worldData.lightGridData[i];
+			std::memcpy( dstCell.styles, srcCell.styles, 4 );
+			std::memcpy( dstCell.latLong, srcCell.latLong, 2 );
+			for ( int s = 0; s < MAXLIGHTMAPS; ++s )
+			{
+				byte amb[4] = { 0, 0, 0, 255 };
+				byte dir[4] = { 0, 0, 0, 255 };
+				const float scale = ( lf.grid.format == dfl::LightGridFormat::F16Hdr ) ? 255.0f : 1.0f;
+				for ( int c = 0; c < 3; ++c )
+				{
+					amb[c] = (byte)std::clamp( srcCell.ambient[s][c] * scale, 0.0f, 255.0f );
+					dir[c] = (byte)std::clamp( srcCell.direct[s][c] * scale, 0.0f, 255.0f );
+				}
+				R_ColorShiftLightingBytes( amb, dstCell.ambientLight[s], qfalse );
+				R_ColorShiftLightingBytes( dir, dstCell.directLight[s], qfalse );
+			}
+		}
+
+		const int numArr = (int)lf.grid.indices.size();
+		worldData.numGridArrayElements = numArr;
+		worldData.lightGridArray = (word *)R_Hunk_Alloc( (size_t)numArr * sizeof( word ), h_low );
+		for ( int i = 0; i < numArr; ++i )
+		{
+			const uint32_t idx = lf.grid.indices[(size_t)i];
+			worldData.lightGridArray[i] = ( idx < (uint32_t)numPal ) ? (word)idx : 0;
+		}
+		R_CreateLightGridImage( worldData );
+	}
+
+	CL_RefPrintf( PRINT_ALL, "R_LoadWorldMap: loaded %s (baker=%u pages=%i deluxe=%i grid=%i)\n", dflPath.c_str(),
+				  lf.bakerVersion, numPages, lf.hasDeluxe ? 1 : 0, worldData.numGridArrayElements );
+}
+
+// Slice one dfw::Cluster (which can have arbitrary NO-95 vertex/index counts)
+// into one or more srfTriangles_t draw slices <= SHADER_MAX_VERTEXES / SHADER_MAX_INDEXES.
+void AppendClusterSlices( const dfw::Cluster &cl,
+						  shader_t *shader,
+						  int fogIndex,
+						  std::vector<msurface_t> &outSurfs )
+{
+	if ( cl.lods.empty() || cl.lods[0].indices.empty() || cl.VertexCount() == 0 )
+		return;
+
+	const auto &srcIndices = cl.lods[0].indices;
+	const uint32_t srcVCount = cl.VertexCount();
+	const bool hasUv1 = ( cl.attrBits & dfw::kAttrUv1 ) != 0;
+	const bool hasUv2 = ( cl.attrBits & dfw::kAttrUv2 ) != 0;
+	const bool hasColor = ( cl.attrBits & dfw::kAttrColor ) != 0;
+	const bool hasTan = ( cl.attrBits & dfw::kAttrTangent ) != 0;
+	const bool hasLmExtra = ( cl.attrBits & dfw::kAttrLmStyles ) != 0;
+
+	std::vector<int> remap( srcVCount, -1 );
+	std::vector<uint32_t> localVerts;
+	std::vector<int> localIndices;
+	localVerts.reserve( kMaxSliceVerts );
+	localIndices.reserve( kMaxSliceIndexes );
+
+	auto flushSlice = [&]() {
+		if ( localIndices.empty() )
+			return;
+		const int nv = (int)localVerts.size();
+		const int ni = (int)localIndices.size();
+
+		auto *tri = (srfTriangles_t *)R_Hunk_Alloc( sizeof( srfTriangles_t ), h_low );
+		tri->surfaceType = SF_TRIANGLES;
+		tri->numVerts = nv;
+		tri->numIndexes = ni;
+		tri->verts = (srfVert_t *)R_Hunk_Alloc( (size_t)nv * sizeof( srfVert_t ), h_low );
+		tri->indexes = (int *)R_Hunk_Alloc( (size_t)ni * sizeof( int ), h_low );
+		std::memcpy( tri->indexes, localIndices.data(), (size_t)ni * sizeof( int ) );
+
+		ClearBounds( tri->bounds[0], tri->bounds[1] );
+		for ( int i = 0; i < nv; ++i )
+		{
+			const uint32_t sv = localVerts[(size_t)i];
+			srfVert_t &dv = tri->verts[i];
+			std::memset( &dv, 0, sizeof( dv ) );
+
+			dv.xyz[0] = cl.positions[(size_t)sv * 3 + 0];
+			dv.xyz[1] = cl.positions[(size_t)sv * 3 + 1];
+			dv.xyz[2] = cl.positions[(size_t)sv * 3 + 2];
+			AddPointToBounds( dv.xyz, tri->bounds[0], tri->bounds[1] );
+
+			dv.normal[0] = cl.normals[(size_t)sv * 3 + 0];
+			dv.normal[1] = cl.normals[(size_t)sv * 3 + 1];
+			dv.normal[2] = cl.normals[(size_t)sv * 3 + 2];
+
+			dv.st[0] = cl.uv0[(size_t)sv * 2 + 0];
+			dv.st[1] = cl.uv0[(size_t)sv * 2 + 1];
+
+			if ( hasUv1 )
+			{
+				dv.lightmap[0][0] = cl.uv1[(size_t)sv * 2 + 0];
+				dv.lightmap[0][1] = cl.uv1[(size_t)sv * 2 + 1];
+			}
+			if ( hasLmExtra )
+			{
+				for ( int k = 0; k < 3; ++k )
+				{
+					dv.lightmap[k + 1][0] = cl.uv1Extra[(size_t)sv * 6 + (size_t)k * 2 + 0];
+					dv.lightmap[k + 1][1] = cl.uv1Extra[(size_t)sv * 6 + (size_t)k * 2 + 1];
+				}
+			}
+			// FMT-06: populate UV2 directly, falling back to UV1 (or UV0) when bit is unset.
+			if ( hasUv2 )
+			{
+				dv.uv2[0] = cl.uv2[(size_t)sv * 2 + 0];
+				dv.uv2[1] = cl.uv2[(size_t)sv * 2 + 1];
+			}
+			else if ( hasUv1 )
+			{
+				dv.uv2[0] = dv.lightmap[0][0];
+				dv.uv2[1] = dv.lightmap[0][1];
+			}
+			else
+			{
+				dv.uv2[0] = dv.st[0];
+				dv.uv2[1] = dv.st[1];
+			}
+
+#ifdef USE_VK_PBR
+			if ( hasTan )
+			{
+				dv.qtangent[0] = cl.tangents[(size_t)sv * 4 + 0];
+				dv.qtangent[1] = cl.tangents[(size_t)sv * 4 + 1];
+				dv.qtangent[2] = cl.tangents[(size_t)sv * 4 + 2];
+				dv.qtangent[3] = cl.tangents[(size_t)sv * 4 + 3];
+			}
+			else
+			{
+				dv.qtangent[0] = 1.0f;
+				dv.qtangent[3] = 1.0f;
+			}
+			VectorCopy( dv.normal, dv.lightdir );
+			dv.lightdir[3] = 0.0f;
+#endif
+			if ( hasColor )
+			{
+				byte c[4];
+				std::memcpy( c, &cl.colors[(size_t)sv * 4], 4 );
+				R_ColorShiftLightingBytes( c, dv.color[0], qtrue );
+				for ( int k = 1; k < MAXLIGHTMAPS; ++k )
+					std::memcpy( dv.color[k], dv.color[0], 4 );
+			}
+			else
+			{
+				for ( int k = 0; k < MAXLIGHTMAPS; ++k )
+					dv.color[k][0] = dv.color[k][1] = dv.color[k][2] = dv.color[k][3] = 255;
+			}
+
+			remap[sv] = -1;
+		}
+
+		msurface_t ms{};
+		ms.shader = shader;
+		ms.fogIndex = fogIndex;
+		ms.cubemapIndex = 0;
+		ms.cullinfo.type = CULLINFO_BOX;
+		VectorCopy( tri->bounds[0], ms.cullinfo.bounds[0] );
+		VectorCopy( tri->bounds[1], ms.cullinfo.bounds[1] );
+		ms.data = &tri->surfaceType;
+		outSurfs.push_back( ms );
+
+		localVerts.clear();
+		localIndices.clear();
+	};
+
+	for ( size_t i = 0; i + 2 < srcIndices.size(); i += 3 )
+	{
+		const uint32_t triIdx[3] = { srcIndices[i], srcIndices[i + 1], srcIndices[i + 2] };
+		int neededVerts = 0;
+		for ( int k = 0; k < 3; ++k )
+		{
+			if ( remap[triIdx[k]] < 0 )
+				++neededVerts;
+		}
+		if ( (int)localVerts.size() + neededVerts > kMaxSliceVerts ||
+			 (int)localIndices.size() + 3 > kMaxSliceIndexes )
+		{
+			flushSlice();
+		}
+		for ( int k = 0; k < 3; ++k )
+		{
+			int lv = remap[triIdx[k]];
+			if ( lv < 0 )
+			{
+				lv = (int)localVerts.size();
+				remap[triIdx[k]] = lv;
+				localVerts.push_back( triIdx[k] );
+			}
+			localIndices.push_back( lv );
+		}
+	}
+	flushSlice();
+}
+
+} // namespace
+
+void R_FreeDfwWorldData( world_t &worldData )
+{
+	if ( worldData.dfw )
+	{
+		delete worldData.dfw;
+		worldData.dfw = nullptr;
+	}
+}
+
+qboolean R_TryLoadDfwWorldMap( const char *name, world_t &worldData, int index )
+{
+	std::string baseName;
+	if ( !ResolveBaseName( name, baseName ) )
+		return qfalse;
+
+	const std::string dfwPath = "level/" + baseName + ".dfw";
+	void *rawBuf = nullptr;
+	const int fileLen = FS_ReadFile( dfwPath.c_str(), &rawBuf );
+	if ( fileLen <= 0 || !rawBuf )
+		return qfalse;
+
+	dfw::World w;
+	std::string err;
+	std::vector<std::string> warnings;
+	const bool ok = dfw::ReadBytes( static_cast<const uint8_t *>( rawBuf ), (size_t)fileLen, w, err, &warnings );
+	FS_FreeFile( rawBuf );
+
+	for ( const auto &warn : warnings )
+		CL_RefPrintf( PRINT_WARNING, "WARNING: %s: %s\n", dfwPath.c_str(), warn.c_str() );
+
+	if ( !ok )
+	{
+		Com_Error( ERR_DROP, "RE_LoadWorldMap: %s: %s", dfwPath.c_str(), err.c_str() );
+		return qfalse;
+	}
+
+	R_FreeDfwWorldData( worldData );
+	std::memset( &worldData, 0, sizeof( worldData ) );
+	Q_strncpyz( worldData.name, dfwPath.c_str(), sizeof( worldData.name ) );
+	Q_strncpyz( worldData.baseName, baseName.c_str(), sizeof( worldData.baseName ) );
+	Q_strncpyz( tr.worldDir, ("maps/" + baseName).c_str(), sizeof( tr.worldDir ) );
+
+	byte *startMarker = (byte *)R_Hunk_Alloc( 0, h_low );
+
+	// 1. Shaders metadata
+	worldData.numShaders = (int)w.materials.size();
+	worldData.shaders = (dshader_t *)R_Hunk_Alloc( std::max( 1, worldData.numShaders ) * sizeof( dshader_t ), h_low );
+	for ( int i = 0; i < worldData.numShaders; ++i )
+	{
+		Q_strncpyz( worldData.shaders[i].shader, w.materials[(size_t)i].name.c_str(),
+					sizeof( worldData.shaders[i].shader ) );
+		worldData.shaders[i].surfaceFlags = (int)w.materials[(size_t)i].surfaceFlags;
+		worldData.shaders[i].contentFlags = (int)w.materials[(size_t)i].contentFlags;
+	}
+
+	// 2. External baked lighting (.dfl) - lightmaps, deluxe, and 4-style lightgrid.
+	if ( !index )
+	{
+		tr.numLightmaps = 0;
+		const std::string dflPath = "light/" + baseName + ".dfl";
+		UploadDflLighting( dflPath, w.info.geometryHash, worldData );
+	}
+
+	// 3. Fogs (+1 slot for fog 0 = "no fog", matches R_LoadFogs convention)
+	worldData.numfogs = (int)w.fogs.size() + 1;
+	worldData.fogs = (fog_t *)R_Hunk_Alloc( (size_t)( worldData.numfogs + 1 ) * sizeof( fog_t ), h_low );
+	worldData.globalFog = ( w.globalFog >= 0 && w.globalFog < (int)w.fogs.size() ) ? ( w.globalFog + 1 ) : -1;
+	for ( size_t i = 0; i < w.fogs.size(); ++i )
+	{
+		const auto &sf = w.fogs[i];
+		fog_t &df = worldData.fogs[i + 1];
+		shader_t *fsh = R_FindShader( sf.material.c_str(), lightmapsNone, stylesDefault, qtrue );
+		df.parms = fsh->fogParms;
+		df.colorInt = ColorBytes4( df.parms.color[0] * tr.identityLight, df.parms.color[1] * tr.identityLight,
+								   df.parms.color[2] * tr.identityLight, 1.0f );
+		df.tcScale = ( df.parms.depthForOpaque > 0.0f ) ? ( 1.0f / ( df.parms.depthForOpaque * 8.0f ) ) : 0.0f;
+		VectorCopy( sf.mins, df.bounds[0] );
+		VectorCopy( sf.maxs, df.bounds[1] );
+		df.hasSurface = sf.hasSurface ? qtrue : qfalse;
+		if ( sf.hasSurface )
+		{
+			df.surface[0] = sf.surfacePlane[0];
+			df.surface[1] = sf.surfacePlane[1];
+			df.surface[2] = sf.surfacePlane[2];
+			df.surface[3] = sf.surfacePlane[3];
+		}
+	}
+
+	// 4. Surfaces from DFW clusters (grouped per model so bmodels[m].firstSurface is contiguous!)
+	auto *dfwData = new dfwRenderData_s();
+	dfwData->geometryHash = w.info.geometryHash;
+	dfwData->hasSky = w.hasSky;
+	dfwData->sky = w.sky;
+	dfwData->clusterSurfRange.assign( w.clusters.size(), { 0, 0 } );
+
+	std::vector<msurface_t> builtSurfs;
+	builtSurfs.reserve( w.clusters.size() * 2 + w.flares.size() );
+	std::vector<std::pair<int, int>> modelSurfRange( std::max<size_t>( 1, w.models.size() ), { 0, 0 } );
+
+	for ( size_t mi = 0; mi < w.models.size(); ++mi )
+	{
+		const auto &mod = w.models[mi];
+		const int mFirst = (int)builtSurfs.size();
+		for ( uint32_t ci = 0; ci < mod.clusterCount; ++ci )
+		{
+			const uint32_t clIdx = mod.firstCluster + ci;
+			const auto &cl = w.clusters[clIdx];
+			const char *matName = ( cl.materialIdx < w.materials.size() )
+									  ? w.materials[cl.materialIdx].name.c_str()
+									  : "default";
+
+			int lmIdx[MAXLIGHTMAPS];
+			byte lmStyles[MAXLIGHTMAPS];
+			byte vStyles[MAXLIGHTMAPS];
+			for ( int k = 0; k < MAXLIGHTMAPS; ++k )
+			{
+				int ln = (int)cl.lightmapNum[k];
+				if ( ln >= tr.numLightmaps )
+					ln = LIGHTMAP_BY_VERTEX;
+				lmIdx[k] = ln;
+				lmStyles[k] = cl.lightmapStyles[k];
+				vStyles[k] = cl.vertexStyles[k];
+			}
+			const int *useLm = lmIdx;
+			const byte *useStyles = lmStyles;
+			if ( lmIdx[0] == LIGHTMAP_BY_VERTEX || r_vertexLight->integer || tr.numLightmaps == 0 )
+			{
+				if ( r_vertexLight->integer || tr.numLightmaps == 0 )
+					useLm = lightmapsVertex;
+				useStyles = vStyles;
+			}
+			shader_t *sh = R_FindShader( matName, useLm, useStyles, qtrue );
+			if ( r_liquids->integer && !sh->liquidOverridden && sh->liquidType == LIQUID_NONE &&
+				 cl.materialIdx < w.materials.size() )
+			{
+				const uint32_t cf = w.materials[cl.materialIdx].contentFlags;
+				if ( cf & CONTENTS_LAVA )
+					sh->liquidType = LIQUID_LAVA;
+				else if ( cf & CONTENTS_SLIME )
+					sh->liquidType = LIQUID_SLIME;
+				else if ( cf & CONTENTS_WATER )
+					sh->liquidType = LIQUID_WATER;
+			}
+			if ( sh->defaultShader )
+				sh = tr.defaultShader;
+			const int fogIdx = ( cl.fogNum >= 0 && cl.fogNum < (int)w.fogs.size() ) ? ( cl.fogNum + 1 ) : 0;
+
+			const int cFirst = (int)builtSurfs.size();
+			AppendClusterSlices( cl, sh, fogIdx, builtSurfs );
+			dfwData->clusterSurfRange[clIdx] = { cFirst, (int)builtSurfs.size() - cFirst };
+		}
+		if ( mi == 0 )
+		{
+			// Append flares to world model 0
+			for ( const auto &fl : w.flares )
+			{
+				auto *sf = (srfFlare_t *)R_Hunk_Alloc( sizeof( srfFlare_t ), h_low );
+				sf->surfaceType = SF_FLARE;
+				VectorCopy( fl.origin, sf->origin );
+				VectorCopy( fl.normal, sf->normal );
+				VectorCopy( fl.color, sf->color );
+				const char *matName = ( fl.materialIdx < w.materials.size() )
+										  ? w.materials[fl.materialIdx].name.c_str()
+										  : "default";
+				msurface_t ms{};
+				ms.shader = R_FindShader( matName, lightmapsNone, stylesDefault, qtrue );
+				ms.fogIndex = ( fl.fogNum >= 0 && fl.fogNum < (int)w.fogs.size() ) ? ( fl.fogNum + 1 ) : 0;
+				ms.data = &sf->surfaceType;
+				builtSurfs.push_back( ms );
+			}
+		}
+		modelSurfRange[mi] = { mFirst, (int)builtSurfs.size() - mFirst };
+	}
+
+	worldData.numsurfaces = (int)builtSurfs.size();
+	worldData.surfaces = (msurface_t *)R_Hunk_Alloc( std::max( 1, worldData.numsurfaces ) * sizeof( msurface_t ), h_low );
+	if ( !builtSurfs.empty() )
+		std::memcpy( worldData.surfaces, builtSurfs.data(), builtSurfs.size() * sizeof( msurface_t ) );
+
+	// 5. Submodels (*0..*N)
+	const int numModels = std::max( 1, (int)w.models.size() );
+	worldData.bmodels = (bmodel_t *)R_Hunk_Alloc( (size_t)numModels * sizeof( bmodel_t ), h_low );
+	for ( int i = 0; i < numModels; ++i )
+	{
+		model_t *model = R_AllocModel();
+		if ( !model )
+		{
+			R_FreeDfwWorldData( worldData );
+			Com_Error( ERR_DROP, "R_TryLoadDfwWorldMap: R_AllocModel() failed" );
+			return qfalse;
+		}
+		bmodel_t *bm = &worldData.bmodels[i];
+		model->type = MOD_BRUSH;
+		model->data.bmodel = bm;
+		if ( index )
+			Com_sprintf( model->name, sizeof( model->name ), "*%d-%d", index, i );
+		else
+			Com_sprintf( model->name, sizeof( model->name ), "*%d", i );
+
+		if ( i < (int)w.models.size() )
+		{
+			VectorCopy( w.models[(size_t)i].mins, bm->bounds[0] );
+			VectorCopy( w.models[(size_t)i].maxs, bm->bounds[1] );
+		}
+		CModelCache->InsertModelHandle( model->name, model->index );
+		bm->firstSurface = worldData.surfaces + modelSurfRange[(size_t)i].first;
+		bm->numSurfaces = modelSurfRange[(size_t)i].second;
+	}
+
+	// 6. Visibility
+	if ( w.vis.numClusters > 0 && w.vis.rowBytes > 0 && !w.vis.bits.empty() )
+	{
+		worldData.numClusters = (int)w.vis.numClusters;
+		worldData.clusterBytes = (int)w.vis.rowBytes;
+		byte *visCopy = (byte *)R_Hunk_Alloc( w.vis.bits.size(), h_low );
+		std::memcpy( visCopy, w.vis.bits.data(), w.vis.bits.size() );
+		worldData.vis = visCopy;
+	}
+	else
+	{
+		worldData.numClusters = 1;
+		worldData.clusterBytes = 4;
+		worldData.vis = nullptr;
+	}
+	worldData.novis = (byte *)R_Hunk_Alloc( std::max( 1, worldData.clusterBytes ), h_low );
+	std::memset( worldData.novis, 0xFF, (size_t)std::max( 1, worldData.clusterBytes ) );
+
+	// 7. Entities & worldspawn distanceCull/ambient
+	if ( !index )
+	{
+		worldData.entityString = (char *)R_Hunk_Alloc( w.entities.size() + 1, h_low );
+		if ( !w.entities.empty() )
+			std::memcpy( worldData.entityString, w.entities.data(), w.entities.size() );
+		worldData.entityString[w.entities.size()] = '\0';
+		worldData.entityParsePoint = worldData.entityString;
+
+		tr.distanceCull = ( w.info.distanceCull > 0.0f ) ? w.info.distanceCull : 6000.0f;
+	}
+
+	// 8. Save BVHs into worldData.dfw
+	dfwData->clusterBvh = std::move( w.clusterBvh );
+	dfwData->clusterOrder = std::move( w.clusterOrder );
+	dfwData->areaCells = std::move( w.areas.cells );
+	dfwData->areaBvh = std::move( w.areas.bvh );
+	dfwData->areaOrder = std::move( w.areas.cellOrder );
+	worldData.dfw = dfwData;
+
+	worldData.dataSize = (int)( (byte *)R_Hunk_Alloc( 0, h_low ) - startMarker );
+
+	CL_RefPrintf( PRINT_ALL, "R_LoadWorldMap: loaded %s (clusters=%u surfs=%i models=%i, 0 runtime patch tess)\n",
+				  dfwPath.c_str(), (unsigned)w.clusters.size(), worldData.numsurfaces, numModels );
+	return qtrue;
+}
+
+int R_DfwPointCluster( const world_t *world, const vec3_t p )
+{
+	if ( !world || !world->dfw || world->dfw->areaBvh.empty() )
+		return 0;
+	const auto &d = *world->dfw;
+	uint32_t stack[128];
+	uint32_t sp = 0;
+	stack[sp++] = 0;
+	int bestCluster = -1;
+	float bestVol = 1e30f;
+
+	while ( sp > 0 )
+	{
+		const dfw::BvhNode &node = d.areaBvh[stack[--sp]];
+		if ( !PointInBox( p, node.mins, node.maxs ) )
+			continue;
+		if ( node.left < 0 )
+		{
+			const uint32_t first = (uint32_t)( ~node.left );
+			const uint32_t count = (uint32_t)node.right;
+			for ( uint32_t i = 0; i < count; ++i )
+			{
+				const auto &cell = d.areaCells[d.areaOrder[first + i]];
+				if ( PointInBox( p, cell.mins, cell.maxs ) )
+				{
+					const float vol = ( cell.maxs[0] - cell.mins[0] ) * ( cell.maxs[1] - cell.mins[1] ) *
+									  ( cell.maxs[2] - cell.mins[2] );
+					if ( vol < bestVol )
+					{
+						bestVol = vol;
+						bestCluster = cell.cluster;
+					}
+				}
+			}
+		}
+		else if ( sp + 2 <= 128 )
+		{
+			stack[sp++] = (uint32_t)node.right;
+			stack[sp++] = (uint32_t)node.left;
+		}
+	}
+	return bestCluster;
+}
+
+void R_DfwAddWorldSurfaces( world_t *world, void (*addSurfFn)( msurface_t *surf ) )
+{
+	if ( !world || !world->dfw )
+		return;
+	const auto &d = *world->dfw;
+	if ( d.clusterBvh.empty() )
+	{
+		// Fallback: iterate model 0 surfaces directly.
+		const bmodel_t &m0 = world->bmodels[0];
+		for ( int i = 0; i < m0.numSurfaces; ++i )
+			addSurfFn( &m0.firstSurface[i] );
+		return;
+	}
+
+	uint32_t stack[128];
+	uint32_t sp = 0;
+	stack[sp++] = 0;
+	while ( sp > 0 )
+	{
+		const dfw::BvhNode &node = d.clusterBvh[stack[--sp]];
+		vec3_t bounds[2];
+		VectorCopy( node.mins, bounds[0] );
+		VectorCopy( node.maxs, bounds[1] );
+		if ( R_CullLocalBox( bounds ) == CULL_OUT )
+			continue;
+
+		if ( node.left < 0 )
+		{
+			const uint32_t first = (uint32_t)( ~node.left );
+			const uint32_t count = (uint32_t)node.right;
+			for ( uint32_t i = 0; i < count; ++i )
+			{
+				const uint32_t clIdx = d.clusterOrder[first + i];
+				if ( clIdx >= d.clusterSurfRange.size() )
+					continue;
+				const auto range = d.clusterSurfRange[clIdx];
+				for ( int s = 0; s < range.second; ++s )
+				{
+					msurface_t *ms = &world->surfaces[range.first + s];
+					AddPointToBounds( ms->cullinfo.bounds[0], tr.viewParms.visBounds[0], tr.viewParms.visBounds[1] );
+					AddPointToBounds( ms->cullinfo.bounds[1], tr.viewParms.visBounds[0], tr.viewParms.visBounds[1] );
+					addSurfFn( ms );
+				}
+			}
+		}
+		else if ( sp + 2 <= 128 )
+		{
+			stack[sp++] = (uint32_t)node.right;
+			stack[sp++] = (uint32_t)node.left;
+		}
+	}
+}
+
+void R_DfwCollectLightSurfaces( world_t *world, const dlight_t *dl, void (*addLitFn)( msurface_t *surf ) )
+{
+	if ( !world || !world->dfw || !dl || world->dfw->clusterBvh.empty() )
+		return;
+	const auto &d = *world->dfw;
+	uint32_t stack[128];
+	uint32_t sp = 0;
+	stack[sp++] = 0;
+	while ( sp > 0 )
+	{
+		const dfw::BvhNode &node = d.clusterBvh[stack[--sp]];
+		if ( R_LightCullBounds( dl, node.mins, node.maxs ) )
+			continue;
+		if ( node.left < 0 )
+		{
+			const uint32_t first = (uint32_t)( ~node.left );
+			const uint32_t count = (uint32_t)node.right;
+			for ( uint32_t i = 0; i < count; ++i )
+			{
+				const uint32_t clIdx = d.clusterOrder[first + i];
+				if ( clIdx >= d.clusterSurfRange.size() )
+					continue;
+				const auto range = d.clusterSurfRange[clIdx];
+				for ( int s = 0; s < range.second; ++s )
+					addLitFn( &world->surfaces[range.first + s] );
+			}
+		}
+		else if ( sp + 2 <= 128 )
+		{
+			stack[sp++] = (uint32_t)node.right;
+			stack[sp++] = (uint32_t)node.left;
+		}
+	}
+}
+
+void R_DfwBoxSurfaces( world_t *world,
+					   const vec3_t mins,
+					   const vec3_t maxs,
+					   surfaceType_t **list,
+					   int listSize,
+					   int *numSurfaces,
+					   const vec3_t dir )
+{
+	(void)dir;
+	if ( !world || !world->dfw || world->dfw->clusterBvh.empty() )
+		return;
+	const auto &d = *world->dfw;
+	uint32_t stack[128];
+	uint32_t sp = 0;
+	stack[sp++] = 0;
+	while ( sp > 0 )
+	{
+		const dfw::BvhNode &node = d.clusterBvh[stack[--sp]];
+		if ( !BoxesOverlap( mins, maxs, node.mins, node.maxs ) )
+			continue;
+		if ( node.left < 0 )
+		{
+			const uint32_t first = (uint32_t)( ~node.left );
+			const uint32_t count = (uint32_t)node.right;
+			for ( uint32_t i = 0; i < count; ++i )
+			{
+				const uint32_t clIdx = d.clusterOrder[first + i];
+				if ( clIdx >= d.clusterSurfRange.size() )
+					continue;
+				const auto range = d.clusterSurfRange[clIdx];
+				for ( int s = 0; s < range.second; ++s )
+				{
+					msurface_t *ms = &world->surfaces[range.first + s];
+					if ( ms->viewCount == tr.viewCount )
+						continue;
+					ms->viewCount = tr.viewCount;
+					if ( ms->shader->surfaceFlags & ( SURF_NOIMPACT | SURF_NOMARKS ) )
+						continue;
+					if ( *numSurfaces >= listSize )
+						return;
+					list[(*numSurfaces)++] = ms->data;
+				}
+			}
+		}
+		else if ( sp + 2 <= 128 )
+		{
+			stack[sp++] = (uint32_t)node.right;
+			stack[sp++] = (uint32_t)node.left;
+		}
+	}
+}

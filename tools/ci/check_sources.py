@@ -128,6 +128,7 @@ WATCHED = [
              "src/game/ja/CMakeLists.txt", "src/game/jo/CMakeLists.txt",
              "CMakeLists.txt"],
             "src/core", "${SrcDir}"),
+    Watched("src/CMakeLists.txt", "src/asset", "${SrcDir}"),
 ]
 
 

@@ -21,6 +21,8 @@ by the owner's decision of 24 September 2026 (AMG-01). Same licence.
 // DIR is a game's base/ directory: the one holding its assets*.pk3.
 
 #include "src/core/text_def.h"
+#include "tools/convert/level_compile.h"
+#include "tools/migrate/bsp_level.h"
 #include "tools/migrate/game_def.h"
 #include "tools/migrate/gltf.h"
 #include "tools/migrate/image.h"
@@ -1551,12 +1553,170 @@ int Models(const Args& a)
     return why.empty() ? 0 : 1;
 }
 
+int BspCmd(int argc, char** argv)
+{
+    std::string bspFile, retailDir, mapName, outSrcDir, outDfw, outDfl;
+    df3convert::CompileOptions copt;
+    for (int i = 2; i < argc; ++i)
+    {
+        if (!strcmp(argv[i], "--bsp") && i + 1 < argc)
+            bspFile = argv[++i];
+        else if (!strcmp(argv[i], "--retail") && i + 1 < argc)
+            retailDir = argv[++i];
+        else if (!strcmp(argv[i], "--map") && i + 1 < argc)
+            mapName = argv[++i];
+        else if (!strcmp(argv[i], "--out-src") && i + 1 < argc)
+            outSrcDir = argv[++i];
+        else if (!strcmp(argv[i], "--out-dfw") && i + 1 < argc)
+            outDfw = argv[++i];
+        else if (!strcmp(argv[i], "--out-dfl") && i + 1 < argc)
+            outDfl = argv[++i];
+        else if (!strcmp(argv[i], "--patch-mode") && i + 1 < argc)
+        {
+            const char* m = argv[++i];
+            if (!strcmp(m, "compat"))
+                copt.tess.mode = df3convert::PatchMode::Compat;
+            else if (!strcmp(m, "adaptive"))
+                copt.tess.mode = df3convert::PatchMode::Adaptive;
+            else
+            {
+                fprintf(stderr, "df3migrate bsp: unknown --patch-mode '%s'\n", m);
+                return 2;
+            }
+        }
+        else if (!strcmp(argv[i], "--lods") && i + 1 < argc)
+        {
+            copt.tess.lodLevels = (uint32_t)strtoul(argv[++i], nullptr, 10);
+            if (copt.tess.lodLevels == 0)
+                copt.tess.lodLevels = 1;
+        }
+        else
+        {
+            fprintf(stderr, "df3migrate bsp: unknown argument '%s'\n", argv[i]);
+            return 2;
+        }
+    }
+
+    if ((bspFile.empty() && (retailDir.empty() || mapName.empty())) || (outSrcDir.empty() && outDfw.empty()))
+    {
+        fprintf(stderr,
+                "usage: df3migrate bsp (--bsp FILE | --retail BASE_DIR --map NAME) "
+                "[--out-src DIR] [--out-dfw FILE] [--out-dfl FILE] [--patch-mode compat|adaptive] [--lods N]\n");
+        return 2;
+    }
+
+    std::vector<uint8_t> bspBytes;
+    std::string err;
+    if (!bspFile.empty())
+    {
+        std::string raw;
+        if (!ReadFile(bspFile, raw))
+        {
+            fprintf(stderr, "df3migrate bsp: cannot read '%s'\n", bspFile.c_str());
+            return 1;
+        }
+        bspBytes.assign(raw.begin(), raw.end());
+    }
+    else
+    {
+        Game g;
+        if (!OpenGame(retailDir, g, err))
+        {
+            fprintf(stderr, "df3migrate bsp: %s\n", err.c_str());
+            return 1;
+        }
+        std::string key = "maps/" + mapName;
+        if (key.size() < 4 || key.compare(key.size() - 4, 4, ".bsp") != 0)
+            key += ".bsp";
+        for (char& c : key)
+            c = (char)tolower((unsigned char)c);
+        auto it = g.entries.find(key);
+        if (it == g.entries.end())
+        {
+            fprintf(stderr, "df3migrate bsp: '%s' not found in %s\n", key.c_str(), retailDir.c_str());
+            CloseGame(g);
+            return 1;
+        }
+        if (!ReadEntry(g, it->second, bspBytes, err))
+        {
+            fprintf(stderr, "df3migrate bsp: %s\n", err.c_str());
+            CloseGame(g);
+            return 1;
+        }
+        CloseGame(g);
+    }
+
+    df3convert::LevelSource src;
+    dfl::LightFile light;
+    BspExtractStats estats;
+    if (!ExtractBspToLevelSource(bspBytes.data(), bspBytes.size(), src, &light, &estats, err))
+    {
+        fprintf(stderr, "df3migrate bsp: extract failed: %s\n", err.c_str());
+        return 1;
+    }
+
+    uint64_t srcHash = 0;
+    if (!outSrcDir.empty())
+    {
+        if (!df3convert::WriteLevelSourceDir(outSrcDir, src, err))
+        {
+            fprintf(stderr, "df3migrate bsp: write source failed: %s\n", err.c_str());
+            return 1;
+        }
+        // Reload to compute exact canonical sourceHash from written files.
+        df3convert::LevelSource reloaded;
+        if (!df3convert::ReadLevelSourceDir(outSrcDir, reloaded, err, &srcHash))
+        {
+            fprintf(stderr, "df3migrate bsp: verify source failed: %s\n", err.c_str());
+            return 1;
+        }
+        src = std::move(reloaded);
+    }
+
+    dfw::World world;
+    df3convert::CompileStats cstats;
+    if (!outDfw.empty() || !outDfl.empty())
+    {
+        if (!df3convert::CompileLevel(src, srcHash, copt, world, &cstats, err))
+        {
+            fprintf(stderr, "df3migrate bsp: compile failed: %s\n", err.c_str());
+            return 1;
+        }
+        if (!outDfw.empty() && !dfw::WriteFile(outDfw, world, err))
+        {
+            fprintf(stderr, "df3migrate bsp: write .dfw failed: %s\n", err.c_str());
+            return 1;
+        }
+        if (!outDfl.empty())
+        {
+            light.geometryHash = world.info.geometryHash;
+            if (!dfl::WriteFile(outDfl, light, err))
+            {
+                fprintf(stderr, "df3migrate bsp: write .dfl failed: %s\n", err.c_str());
+                return 1;
+            }
+        }
+    }
+
+    printf("df3migrate bsp: mats=%u models=%u meshes=%u patches=%u brushes=%u portals=%u fogs=%u lmaps=%u grid=%u\n",
+           estats.materials, estats.models, estats.planarMeshes, estats.patches, estats.brushes, estats.portals,
+           estats.fogs, estats.lightmapPages, estats.lightGridCells);
+    if (!outDfw.empty())
+    {
+        printf("  compiled %s: clusters=%u verts=%u tris=%u colMeshes=%u hash=%016llx\n", outDfw.c_str(),
+               cstats.outputClusters, cstats.outputVertices, cstats.outputTriangles, cstats.outputColMeshes,
+               (unsigned long long)world.info.geometryHash);
+    }
+    return 0;
+}
+
 int Usage()
 {
     fprintf(stderr, "usage: df3migrate inventory --jo DIR --ja DIR [--report FILE] [--manifest FILE]\n"
                     "       df3migrate plan      --jo DIR --ja DIR --manifest FILE [--out FILE]\n"
                     "       df3migrate models    --jo DIR --ja DIR\n"
                     "       df3migrate run       --jo DIR --ja DIR --manifest FILE --to DATA --only EXT[,EXT] [--force]\n"
+                    "       df3migrate bsp       (--bsp FILE | --retail DIR --map NAME) [--out-src DIR] [--out-dfw FILE] [--out-dfl FILE]\n"
                     "EXT: .tga .png .jpg (pictures), .shader (materials), .md3 .glm (models, to glTF).\n"
                     "DIR is a game's base/ directory, the one holding its pk3 files.\n");
     return 2;
@@ -1568,6 +1728,8 @@ int main(int argc, char** argv)
 {
     if (argc < 2)
         return Usage();
+    if (!strcmp(argv[1], "bsp"))
+        return BspCmd(argc, argv);
     Args a;
     if (!ParseArgs(argc, argv, a))
         return Usage();

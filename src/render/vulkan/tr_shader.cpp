@@ -1978,6 +1978,10 @@ static qboolean ParseStage(shaderStage_t *stage, const char **text)
 			{
 				stage->bundle[0].tcGen = TCGEN_TEXTURE;
 			}
+			else if (!Q_stricmp(token, "uv2"))
+			{
+				stage->bundle[0].tcGen = TCGEN_UV2;
+			}
 			else if (!Q_stricmp(token, "vector"))
 			{
 				stage->bundle[0].tcGenVectors = (vec3_t*)R_Hunk_Alloc(2 * sizeof(vec3_t), h_low);

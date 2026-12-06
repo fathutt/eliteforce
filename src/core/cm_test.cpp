@@ -22,6 +22,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "cm_local.h"
+#include "cm_dfw.h"
 
 class CPoint
 {
@@ -111,6 +112,9 @@ int CM_PointLeafnum_r( const vec3_t p, int num, clipMap_t *local ) {
 }
 
 int CM_PointLeafnum( const vec3_t p ) {
+	if ( cmg.dfw ) {
+		return CM_DfwPointLeafnum( cmg, p );
+	}
 	if ( !cmg.numNodes ) {	// map not loaded
 		return 0;
 	}
@@ -232,6 +236,12 @@ int	CM_BoxLeafnums( const vec3_t mins, const vec3_t maxs, int *boxList, int list
 	ll.lastLeaf = 0;
 	ll.overflowed = qfalse;
 
+	if ( cmg.dfw ) {
+		CM_DfwBoxLeafnums( cmg, &ll );
+		*lastLeaf = ll.lastLeaf;
+		return ll.count;
+	}
+
 	CM_BoxLeafnums_r( &ll, 0 );
 
 	*lastLeaf = ll.lastLeaf;
@@ -251,7 +261,7 @@ CM_PointContents
 
 #if 1
 
-int CM_PointContents( const vec3_t p, clipHandle_t model ) {
+int	CM_PointContents( const vec3_t p, clipHandle_t model ) {
 	int			leafnum=0;
 	int			i, k;
 	int			brushnum;
@@ -261,6 +271,10 @@ int CM_PointContents( const vec3_t p, clipHandle_t model ) {
 	float		d;
 	cmodel_t	*clipm;
 	clipMap_t	*local;
+
+	if ( cmg.dfw ) {
+		return CM_DfwPointContents( cmg, p, model );
+	}
 
 	if (!cmg.numNodes) {	// map not loaded
 		return 0;
@@ -366,7 +380,7 @@ int CM_PointContents( const vec3_t p, clipHandle_t model ) {
 
 #else
 
-int CM_PointContents( const vec3_t p, clipHandle_t model ) {
+int	CM_PointContents( const vec3_t p, clipHandle_t model ) {
 	int			leafnum=0;
 	int			i, k;
 	int			brushnum;
@@ -375,6 +389,10 @@ int CM_PointContents( const vec3_t p, clipHandle_t model ) {
 	int			contents;
 	float		d;
 	cmodel_t	*clipm;
+
+	if ( cmg.dfw ) {
+		return CM_DfwPointContents( cmg, p, model );
+	}
 
 	if (!cmg.numNodes) {	// map not loaded
 		return 0;

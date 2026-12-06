@@ -127,6 +127,7 @@ static qboolean isStaticTCgen(const shaderStage_t *stage, int bundle)
 	case TCGEN_IDENTITY:	// clear to 0,0
 	case TCGEN_LIGHTMAP:
 	case TCGEN_TEXTURE:
+	case TCGEN_UV2:
 		//case TCGEN_ENVIRONMENT_MAPPED:
 		//case TCGEN_ENVIRONMENT_MAPPED_FP:
 		//case TCGEN_FOG:

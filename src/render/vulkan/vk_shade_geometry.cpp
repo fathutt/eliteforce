@@ -2413,6 +2413,9 @@ void ComputeTexCoords( const int b, const textureBundle_t *bundle ) {
 	case TCGEN_TEXTURE:
 		src = tess.texCoords[0];
 		break;
+	case TCGEN_UV2:
+		src = tess.texCoords[5];
+		break;
 	case TCGEN_LIGHTMAP:
 		src = tess.texCoords[1];
 		break;

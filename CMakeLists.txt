@@ -1237,6 +1237,12 @@ if(BuildSymbolServer)
 	add_subdirectory("tools/winsymbol")
 endif()
 
+# df3convert, the permanent source -> runtime asset compiler (FMT-03/04/06).
+option(BuildConvert "Build df3convert, the permanent level/asset compiler" ON)
+if(BuildConvert)
+	add_subdirectory("tools/convert")
+endif()
+
 # df3migrate, the one-time retail migration (AMG-01). Linux only: it runs once,
 # on the machine that holds both installs, and never ships.
 option(BuildMigrate "Build df3migrate, the one-time migration of retail data into data/" ON)

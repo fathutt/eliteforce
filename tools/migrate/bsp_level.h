@@ -1,0 +1,54 @@
+/*
+===========================================================================
+Copyright (C) 2026 DF3 Engine contributors
+
+DF3 Engine is free software; you can redistribute it and/or modify it under
+the terms of the GNU General Public License version 2 as published by the
+Free Software Foundation -- version 2 only, not "or any later version".
+===========================================================================
+*/
+
+#ifndef DF3_TOOLS_MIGRATE_BSP_LEVEL_H
+#define DF3_TOOLS_MIGRATE_BSP_LEVEL_H
+
+// One-time retail RBSP -> DF3 level source (level/src/<map>/) + transitional
+// light file (light/<map>.dfl) exporter (FMT-03/04/06).
+// Lives strictly inside throwaway tools/migrate/, never in df3convert or engine.
+
+#include "src/asset/dfl.h"
+#include "tools/convert/level_src.h"
+
+#include <cstddef>
+#include <cstdint>
+#include <string>
+
+namespace df3migrate
+{
+
+struct BspExtractStats
+{
+	uint32_t materials = 0;
+	uint32_t models = 0;
+	uint32_t planarMeshes = 0;
+	uint32_t patches = 0;
+	uint32_t flares = 0;
+	uint32_t brushes = 0;
+	uint32_t portals = 0;
+	uint32_t fogs = 0;
+	uint32_t lightmapPages = 0;
+	uint32_t lightGridCells = 0;
+};
+
+// Parse a retail RBSP buffer into a DF3 LevelSource (ready for WriteLevelSourceDir
+// or df3convert::CompileLevel) and an optional transitional dfl::LightFile
+// (caller sets outLight->geometryHash after compiling the .dfw).
+bool ExtractBspToLevelSource(const uint8_t* data,
+							 size_t size,
+							 df3convert::LevelSource& outSrc,
+							 dfl::LightFile* outLight,
+							 BspExtractStats* stats,
+							 std::string& err);
+
+} // namespace df3migrate
+
+#endif // DF3_TOOLS_MIGRATE_BSP_LEVEL_H

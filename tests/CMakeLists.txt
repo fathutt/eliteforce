@@ -359,6 +359,21 @@ df3_add_cxx_test(snd_codec_test        OPT CXX_STD 20
 	DEFINES ${_df3_test_arch_def} DF3_ENGINE
 	ARGS "${CMAKE_SOURCE_DIR}/tools/verify/fixtures"
 )
+df3_add_cxx_test(dfw_test              ASAN CXX_STD 20
+	SOURCES
+		dfw_test.cpp
+		"${CMAKE_SOURCE_DIR}/src/asset/dfw.cpp"
+		"${CMAKE_SOURCE_DIR}/src/asset/dfl.cpp"
+	INCLUDES "${CMAKE_SOURCE_DIR}"
+)
+if(BuildConvert)
+	df3_add_cxx_test(patch_tess_test       ASAN CXX_STD 20
+		SOURCES patch_tess_test.cpp
+		INCLUDES "${CMAKE_SOURCE_DIR}"
+		LIBS df3_convert_lib
+		ARGS "${CMAKE_CURRENT_BINARY_DIR}/patch_tess_tmp"
+	)
+endif()
 
 add_custom_target(df3_unit_tests DEPENDS ${DF3_UNIT_TEST_TARGETS})
 

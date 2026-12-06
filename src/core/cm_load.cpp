@@ -28,6 +28,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // PRIdPTR, for the two bounds messages that print a ptrdiff_t.
 #include <cinttypes>
 #include "cm_bsp_check.h"
+#include "cm_dfw.h"
 #include "core/saved_game.h"
 #include "core/saved_game_helper.h"
 
@@ -979,6 +980,7 @@ static void CM_LoadMap_Actual( const char *name, qboolean clientload, int *check
 			assert(!clientload);	// logic check. I'm assuming that a client load doesn't get this far?
 
 			// free old stuff
+			CM_FreeDfwData( cm );
 			memset( &cm, 0, sizeof( cm ) );
 			CM_ClearLevelPatches();
 			Z_TagFree(TAG_BSP);
@@ -991,6 +993,39 @@ static void CM_LoadMap_Actual( const char *name, qboolean clientload, int *check
 				*checksum = 0;
 				return;
 			}
+		}
+
+		// Try DF3 native .dfw map (level/<map>.dfw) before legacy retail .bsp (FMT-03).
+		if ( CM_TryLoadDfwMap( name, cm, &last_checksum ) )
+		{
+			for ( int bi = 0; bi < cm.numBrushes; ++bi )
+				CM_OrOfAllContentsFlagsInMap |= cm.brushes[bi].contents;
+			{
+				const int before = CM_InlineModelsBefore( cm );
+				if ( before + cm.numSubModels > BOX_MODEL_HANDLE ) {
+					Com_Error( ERR_DROP, "CM_LoadMap: %s brings %d inline models and %d are numbered already; "
+						"a map and its misc_bsp instances share %d", name, cm.numSubModels, before, BOX_MODEL_HANDLE );
+				}
+			}
+			TotalSubModels += cm.numSubModels;
+			if ( &cm == &cmg )
+			{
+				if ( gpvCachedMapDiskImage )
+				{
+					Z_Free( gpvCachedMapDiskImage );
+					gpvCachedMapDiskImage = NULL;
+					giCachedMapDiskImageSize = 0;
+					gsCachedMapDiskImage[0] = '\0';
+				}
+				CM_InitBoxHull();
+			}
+			*checksum = last_checksum;
+			CM_FloodAreaConnections( cm );
+			if ( !clientload ) {
+				Q_strncpyz( cm.name, name, sizeof( cm.name ) );
+			}
+			CM_CleanLeafCache();
+			return;
 		}
 
 		// load the file into a buffer that we either discard as usual at the bottom, or if we've got enough memory
@@ -1221,11 +1256,13 @@ void CM_ClearMap( void )
 
 	CM_OrOfAllContentsFlagsInMap = CONTENTS_BODY;
 
+	CM_FreeDfwData( cmg );
 	memset( &cmg, 0, sizeof( cmg ) );
 	CM_ClearLevelPatches();
 
 	for(i = 0; i < NumSubBSP; i++)
 	{
+		CM_FreeDfwData( SubBSP[i] );
 		memset(&SubBSP[i], 0, sizeof(SubBSP[0]));
 	}
 	NumSubBSP = 0;

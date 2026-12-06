@@ -385,7 +385,7 @@ RB_SurfaceTriangles
 void RB_SurfaceTriangles( const srfTriangles_t *srf ) {
 	int					i;
 	const srfVert_t	*dv;
-	float				*xyz, *normal, *texCoords0, *texCoords1, *texCoords2, *texCoords3, *texCoords4;
+	float				*xyz, *normal, *texCoords0, *texCoords1, *texCoords2, *texCoords3, *texCoords4, *texCoords5;
 #ifdef USE_VK_PBR
 	float				*qtangent;
 	float				*lightdir;
@@ -440,6 +440,7 @@ void RB_SurfaceTriangles( const srfTriangles_t *srf ) {
 	texCoords2 = tess.texCoords[2][tess.numVertexes];
 	texCoords3 = tess.texCoords[3][tess.numVertexes];
 	texCoords4 = tess.texCoords[4][tess.numVertexes];
+	texCoords5 = tess.texCoords[5][tess.numVertexes];
 	color = tess.vertexColors[ tess.numVertexes ];
 
 	for ( i = 0 ; i < srf->numVerts ; i++, dv++/*, texCoords0 += 2*//* *NUM_TEX_COORDS*/)
@@ -493,6 +494,9 @@ void RB_SurfaceTriangles( const srfTriangles_t *srf ) {
 			texCoords4[1] = dv->lightmap[3][1];
 			texCoords4 += 2;
 		}
+		texCoords5[0] = dv->uv2[0];
+		texCoords5[1] = dv->uv2[1];
+		texCoords5 += 2;
 
 		*(unsigned *)color = ComputeFinalVertexColor((byte *)dv->color);
 		color += 4;

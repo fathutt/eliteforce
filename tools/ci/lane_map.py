@@ -68,7 +68,7 @@ LANE_INPUT_MAP = (
 NO_LANE_PREFIXES = ("docs/", "tests/", "tasks/", ".taskmd.yaml",
                     "tools/ci/check_", "tools/ci/bench_lock.sh",
                     "tools/ci/margins.py", "tools/ci/seed_deps.py",
-                    "tools/migrate/", "tools/registry/",
+                    "tools/migrate/", "tools/convert/", "tools/registry/",
                     "tools/package/", "tools/fontgen/", "tools/texgen/",
                     "tools/watergen/", "tools/iconsgen/", "tools/ui/", "tools/audit/", "tools/winsymbol/",
                     ".github/", "README", "CREDITS",

@@ -531,6 +531,7 @@ typedef enum {
 	TCGEN_LIGHTMAP2,
 	TCGEN_LIGHTMAP3,
 	TCGEN_TEXTURE,
+	TCGEN_UV2,				// FMT-06 unique per-surface UV (TILE-01)
 	TCGEN_ENVIRONMENT_MAPPED,
 	TCGEN_FOG,
 	TCGEN_VECTOR			// S and T from world coordinates
@@ -1311,6 +1312,7 @@ typedef struct srfVert_s {
 	vec3_t		xyz;
 	float		st[2];
 	float		lightmap[MAXLIGHTMAPS][2];
+	float		uv2[2];
 	vec3_t		normal;
 #ifdef USE_VK_PBR
 	vec4_t		qtangent;
@@ -1587,6 +1589,7 @@ typedef struct world_s {
 		int			height;
 		srfVert_t	*points;		// width * height of them
 	}			*patches;
+	struct dfwRenderData_s *dfw;	// non-null when loaded from .dfw (FMT-03)
 } world_t;
 
 //======================================================================
@@ -2749,7 +2752,7 @@ typedef struct stageVars
     vec2_t      *texcoordPtr[NUM_TEXTURE_BUNDLES];
 } stageVars_t;
 
-#define	NUM_TEX_COORDS		( MAXLIGHTMAPS + 1 )
+#define	NUM_TEX_COORDS		( MAXLIGHTMAPS + 2 )
 
 #define MAX_MULTIDRAW_PRIMITIVES	16384
 

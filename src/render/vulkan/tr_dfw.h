@@ -1,0 +1,41 @@
+/*
+===========================================================================
+Copyright (C) 2026 DF3 Engine contributors
+
+DF3 Engine is free software; you can redistribute it and/or modify it under
+the terms of the GNU General Public License version 2 as published by the
+Free Software Foundation -- version 2 only, not "or any later version".
+===========================================================================
+*/
+
+#ifndef DF3_RENDER_VULKAN_TR_DFW_H
+#define DF3_RENDER_VULKAN_TR_DFW_H
+
+// Runtime .dfw + external .dfl world loader and BVH culling/decal walkers for
+// the Vulkan renderer (FMT-03, FMT-04, FMT-06).
+// Zero runtime tr_curve.cpp calls: patches arrive as pre-tessellated, stitched,
+// meshoptimizer-optimized triangle clusters.
+
+#include "tr_local.h"
+
+// Attempt to load level/<base>.dfw (and optional light/<base>.dfl) into worldData.
+// Returns qtrue if .dfw existed and was loaded; qfalse if no .dfw exists (fallback .bsp).
+// Malformed .dfw files raise Com_Error( ERR_DROP, ... ) loudly.
+qboolean R_TryLoadDfwWorldMap( const char *name, world_t &worldData, int index );
+
+// Free heap-owned DFW render structures (called on world reload and RE_Shutdown).
+void R_FreeDfwWorldData( world_t &worldData );
+
+// BVH-backed replacements for BSP node/leaf walkers when worldData.dfw != nullptr.
+int R_DfwPointCluster( const world_t *world, const vec3_t p );
+void R_DfwAddWorldSurfaces( world_t *world, void (*addSurfFn)( msurface_t *surf ) );
+void R_DfwCollectLightSurfaces( world_t *world, const dlight_t *dl, void (*addLitFn)( msurface_t *surf ) );
+void R_DfwBoxSurfaces( world_t *world,
+					   const vec3_t mins,
+					   const vec3_t maxs,
+					   surfaceType_t **list,
+					   int listSize,
+					   int *numSurfaces,
+					   const vec3_t dir );
+
+#endif // DF3_RENDER_VULKAN_TR_DFW_H

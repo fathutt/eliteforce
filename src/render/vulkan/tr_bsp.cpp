@@ -23,6 +23,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // tr_map.c
 
 #include "tr_local.h"
+#include "tr_dfw.h"
 #include "tr_cache.h"
 
 #define JSON_IMPLEMENTATION
@@ -3649,7 +3650,7 @@ barely shows. Named here rather than hidden: if a map makes it matter, the fix
 is a pass that touches only the cells whose style changed.
 ================
 */
-static void R_CreateLightGridImage( world_t &worldData )
+void R_CreateLightGridImage( world_t &worldData )
 {
 	world_t	*w = &worldData;
 	byte	*pic;
@@ -4367,6 +4368,28 @@ void RE_LoadWorldMap_Actual( const char *name, world_t &worldData, int index )
 		tr.mapLoading = qtrue;
 	}
 
+	// Try DF3 native .dfw map (level/<map>.dfw + light/<map>.dfl) before legacy .bsp (FMT-03).
+	if ( R_TryLoadDfwWorldMap( name, worldData, index ) )
+	{
+		if ( !index )
+		{
+			tr.world = &worldData;
+			tr.mapLoading = qfalse;
+		}
+#ifdef USE_VBO
+		DF3_BSP_TIME( "world VBO", R_BuildWorldVBO( s_worldData.surfaces, s_worldData.numsurfaces ) );
+#endif
+#ifdef USE_VBO_SS
+		DF3_BSP_TIME( "surface sprite VBO", R_BuildSurfaceSpritesVBO( worldData, index ) );
+#endif
+		if ( R_CachedMapImage() )
+		{
+			R_ReleaseCachedMapImage();
+		}
+		tr_bspWholeNs += Sys_Nanoseconds() - df3Whole;
+		return;
+	}
+
 	// check for cached disk file from the server first...
 	//
 	int bufferLen;
@@ -4386,6 +4409,7 @@ void RE_LoadWorldMap_Actual( const char *name, world_t &worldData, int index )
 		}
 	}
 
+	R_FreeDfwWorldData( worldData );
 	memset( &worldData, 0, sizeof( worldData ) );
 	Q_strncpyz( worldData.name, name, sizeof( worldData.name ) );
 	Q_strncpyz( tr.worldDir, name, sizeof( tr.worldDir ) );
@@ -4567,7 +4591,7 @@ void R_ReTessellateWorld( void )
 	int		i;
 	int		before = 0, after = 0;
 
-	if ( !world || !world->numPatches || !world->patches ) {
+	if ( !world || world->dfw || !world->numPatches || !world->patches ) {
 		return;
 	}
 

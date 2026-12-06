@@ -4,6 +4,7 @@
 # and it is deleted, with every retail reader in it, once the migration has run.
 
 add_executable(df3migrate
+	"${CMAKE_CURRENT_SOURCE_DIR}/bsp_level.cpp"
 	"${CMAKE_CURRENT_SOURCE_DIR}/game_def.cpp"
 	"${CMAKE_CURRENT_SOURCE_DIR}/gltf.cpp"
 	"${CMAKE_CURRENT_SOURCE_DIR}/image.cpp"
@@ -16,4 +17,4 @@ add_executable(df3migrate
 	)
 set_target_properties(df3migrate PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF)
 target_include_directories(df3migrate PRIVATE "${CMAKE_SOURCE_DIR}" ${ZLIB_INCLUDE_DIR})
-target_link_libraries(df3migrate PRIVATE ${ZLIB_LIBRARIES})
+target_link_libraries(df3migrate PRIVATE ${ZLIB_LIBRARIES} df3_convert_lib)

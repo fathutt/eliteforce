@@ -22,6 +22,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "tr_local.h"
+#include "tr_dfw.h"
 #include "../../core/profile.h"
 #include "tr_sun_shadow.h"
 
@@ -708,8 +709,20 @@ static void R_SetupSunCascades( void )
 }
 
 
+static void R_AddDfwWorldSurfCb( msurface_t *surf ) {
+	R_AddWorldSurface( surf, nullptr, REFENTITYNUM_WORLD );
+}
+
+static void R_AddDfwLitSurfCb( msurface_t *surf ) {
+	R_AddLitSurface( surf, tr.light, REFENTITYNUM_WORLD );
+}
+
 static void R_RecursiveLightNode( const mnode_t *node )
 {
+	if ( tr.world && tr.world->dfw ) {
+		R_DfwCollectLightSurfaces( tr.world, tr.light, R_AddDfwLitSurfCb );
+		return;
+	}
 	qboolean	children[2];
 	msurface_t	**mark;
 	msurface_t	*surf;
@@ -1591,6 +1604,19 @@ qboolean R_inPVS( const vec3_t p1, const vec3_t p2, byte *mask ) {
 	// here said before overwriting it.
 	(void)mask;
 
+	if ( tr.world && tr.world->dfw ) {
+		int c1 = R_DfwPointCluster( tr.world, p1 );
+		if ( c1 < 0 )
+			return qfalse;
+		mask = CM_ClusterPVS( c1 );
+		int c2 = R_DfwPointCluster( tr.world, p2 );
+		if ( c2 < 0 )
+			return qfalse;
+		if ( mask && !( mask[c2 >> 3] & ( 1 << ( c2 & 7 ) ) ) )
+			return qfalse;
+		return qtrue;
+	}
+
 	// A point inside a solid leaf has cluster -1, and -1 >> 3 is -1 in C: the
 	// row would be read one byte BEFORE its start. Both points need the guard,
 	// not just one - the answer is supposed to be the same whichever way round
@@ -1624,6 +1650,10 @@ static void R_MarkLeaves ( void ) {
 	mnode_t	*leaf, *parent;
 	int		i;
 	int		cluster;
+
+	if ( tr.world && tr.world->dfw ) {
+		return;
+	}
 
 	// lockpvs lets designers walk around to determine the
 	// extent of the current pvs
@@ -1731,7 +1761,11 @@ void R_AddWorldSurfaces ( viewParms_t *viewParms, trRefdef_t *refdef ) {
 		tr.refdef.num_dlights = MAX_DLIGHTS;
 	}
 
-	R_RecursiveWorldNode( tr.world->nodes, 15 );
+	if ( tr.world->dfw ) {
+		R_DfwAddWorldSurfaces( tr.world, R_AddDfwWorldSurfCb );
+	} else {
+		R_RecursiveWorldNode( tr.world->nodes, 15 );
+	}
 
 #ifdef USE_PMLIGHT
 	// "transform" all the dlights so that dl->transformed is actually populated

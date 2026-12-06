@@ -1,0 +1,870 @@
+/*
+===========================================================================
+Copyright (C) 2026 DF3 Engine contributors
+
+DF3 Engine is free software; you can redistribute it and/or modify it under
+the terms of the GNU General Public License version 2 as published by the
+Free Software Foundation -- version 2 only, not "or any later version".
+===========================================================================
+*/
+
+#include "tools/migrate/bsp_level.h"
+
+#include <algorithm>
+#include <cctype>
+#include <cmath>
+#include <cstdlib>
+#include <cstring>
+#include <limits>
+#include <map>
+#include <set>
+#include <string>
+#include <vector>
+
+namespace df3migrate
+{
+
+namespace
+{
+
+constexpr uint32_t kRbspIdent = 0x50534252u; // "RBSP"
+constexpr uint32_t kRbspVersion = 1u;
+constexpr int kHeaderLumps = 18;
+constexpr int kLumpEntities = 0;
+constexpr int kLumpShaders = 1;
+constexpr int kLumpPlanes = 2;
+constexpr int kLumpLeafs = 4;
+constexpr int kLumpModels = 7;
+constexpr int kLumpBrushes = 8;
+constexpr int kLumpBrushSides = 9;
+constexpr int kLumpDrawVerts = 10;
+constexpr int kLumpDrawIndexes = 11;
+constexpr int kLumpFogs = 12;
+constexpr int kLumpSurfaces = 13;
+constexpr int kLumpLightmaps = 14;
+constexpr int kLumpLightGrid = 15;
+constexpr int kLumpVisibility = 16;
+constexpr int kLumpLightArray = 17;
+
+constexpr int kMstPlanar = 1;
+constexpr int kMstPatch = 2;
+constexpr int kMstTriSoup = 3;
+constexpr int kMstFlare = 4;
+
+constexpr uint32_t kContentsAreaPortal = 0x8000u;
+
+struct LumpSpan
+{
+	const uint8_t* ptr = nullptr;
+	uint32_t len = 0;
+};
+
+uint16_t RdU16(const uint8_t* p)
+{
+	return (uint16_t)p[0] | ((uint16_t)p[1] << 8);
+}
+
+uint32_t RdU32(const uint8_t* p)
+{
+	return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+}
+
+int32_t RdI32(const uint8_t* p) { return (int32_t)RdU32(p); }
+
+float RdF32(const uint8_t* p)
+{
+	const uint32_t b = RdU32(p);
+	float f = 0.0f;
+	std::memcpy(&f, &b, sizeof(f));
+	return f;
+}
+
+std::string CleanShaderStem(const uint8_t* raw, size_t maxLen)
+{
+	size_t n = 0;
+	while (n < maxLen && raw[n] != '\0')
+		++n;
+	std::string s(reinterpret_cast<const char*>(raw), n);
+	for (char& c : s)
+		c = (c == '\\') ? '/' : (char)std::tolower((unsigned char)c);
+	// Strip common image extension if present.
+	for (const char* ext : { ".tga", ".jpg", ".jpeg", ".png" })
+	{
+		const size_t el = std::strlen(ext);
+		if (s.size() > el && s.compare(s.size() - el, el, ext) == 0)
+		{
+			s.resize(s.size() - el);
+			break;
+		}
+	}
+	return s;
+}
+
+// Parse worldspawn key-values (and misc_skyportal) from Q3 entity string.
+void ParseEntityMetadata(const std::string& ents, df3convert::LevelSource& dst)
+{
+	size_t p = 0;
+	const size_t n = ents.size();
+	auto skipWs = [&]() {
+		while (p < n && (ents[p] == ' ' || ents[p] == '\t' || ents[p] == '\r' || ents[p] == '\n'))
+			++p;
+	};
+	auto readTok = [&](std::string& out) -> bool {
+		skipWs();
+		if (p >= n)
+			return false;
+		if (ents[p] == '"')
+		{
+			++p;
+			const size_t s = p;
+			while (p < n && ents[p] != '"')
+				++p;
+			out.assign(ents.data() + s, p - s);
+			if (p < n)
+				++p;
+			return true;
+		}
+		const size_t s = p;
+		while (p < n && ents[p] != ' ' && ents[p] != '\t' && ents[p] != '\r' && ents[p] != '\n')
+			++p;
+		out.assign(ents.data() + s, p - s);
+		return true;
+	};
+
+	std::string tok;
+	while (readTok(tok))
+	{
+		if (tok != "{")
+			continue;
+		std::map<std::string, std::string> kv;
+		while (readTok(tok) && tok != "}")
+		{
+			std::string val;
+			if (!readTok(val))
+				break;
+			std::string lk = tok;
+			for (char& c : lk)
+				c = (char)std::tolower((unsigned char)c);
+			kv[lk] = val;
+		}
+		const std::string cn = kv.count("classname") ? kv["classname"] : "";
+		if (cn == "worldspawn")
+		{
+			if (kv.count("distancecull"))
+				dst.info.distanceCull = std::strtof(kv["distancecull"].c_str(), nullptr);
+			if (kv.count("gridsize"))
+			{
+				float g[3] = { 64, 64, 128 };
+				if (std::sscanf(kv["gridsize"].c_str(), "%f %f %f", &g[0], &g[1], &g[2]) == 3)
+					std::memcpy(dst.info.gridSize, g, sizeof(g));
+			}
+			if (kv.count("_color"))
+			{
+				float c[3] = { 0, 0, 0 };
+				if (std::sscanf(kv["_color"].c_str(), "%f %f %f", &c[0], &c[1], &c[2]) == 3)
+					std::memcpy(dst.info.ambientColor, c, sizeof(c));
+			}
+			if (kv.count("ambient"))
+				dst.info.ambientScale = std::strtof(kv["ambient"].c_str(), nullptr);
+		}
+		else if (cn == "misc_skyportal")
+		{
+			dst.hasSky = true;
+			if (kv.count("origin"))
+			{
+				float o[3] = { 0, 0, 0 };
+				if (std::sscanf(kv["origin"].c_str(), "%f %f %f", &o[0], &o[1], &o[2]) == 3)
+					std::memcpy(dst.sky.skyPortalOrigin, o, sizeof(o));
+			}
+			if (kv.count("medscale"))
+				dst.sky.skyPortalScale = std::strtof(kv["medscale"].c_str(), nullptr);
+		}
+	}
+}
+
+inline bool BoxesOverlapExpanded(const float aMin[3], const float aMax[3], const float bMin[3], const float bMax[3])
+{
+	constexpr float eps = 2.0f;
+	return aMin[0] - eps <= bMax[0] && aMax[0] + eps >= bMin[0] && aMin[1] - eps <= bMax[1] &&
+		   aMax[1] + eps >= bMin[1] && aMin[2] - eps <= bMax[2] && aMax[2] + eps >= bMin[2];
+}
+
+// Q3/OpenJK Com_BlockChecksum (MD4 XOR 4 words) so D1 retail .navNEW matches!
+uint32_t Q3BlockChecksum(const uint8_t* data, size_t len)
+{
+	// Minimal RFC 1320 MD4 matching src/core/md4.cpp::Com_BlockChecksum.
+	auto rotl = [](uint32_t x, int n) -> uint32_t { return (x << n) | (x >> (32 - n)); };
+	uint32_t A = 0x67452301u, B = 0xefcdab89u, C = 0x98badcfeu, D = 0x10325476u;
+
+	const uint64_t bitLen = (uint64_t)len * 8ull;
+	const size_t padLen = ((len % 64) < 56) ? (56 - (len % 64)) : (120 - (len % 64));
+	std::vector<uint8_t> msg;
+	msg.reserve(len + padLen + 8);
+	msg.insert(msg.end(), data, data + len);
+	msg.push_back(0x80u);
+	msg.insert(msg.end(), padLen - 1, 0u);
+	for (int i = 0; i < 8; ++i)
+		msg.push_back((uint8_t)((bitLen >> (i * 8)) & 0xFFu));
+
+	for (size_t off = 0; off < msg.size(); off += 64)
+	{
+		uint32_t X[16];
+		for (int i = 0; i < 16; ++i)
+			X[i] = RdU32(msg.data() + off + i * 4);
+		uint32_t a = A, b = B, c = C, d = D;
+
+		// Round 1
+		auto R1 = [&](uint32_t& aa, uint32_t bb, uint32_t cc, uint32_t dd, int k, int s) {
+			aa = rotl(aa + ((bb & cc) | ((~bb) & dd)) + X[k], s);
+		};
+		R1(a, b, c, d, 0, 3);  R1(d, a, b, c, 1, 7);  R1(c, d, a, b, 2, 11);  R1(b, c, d, a, 3, 19);
+		R1(a, b, c, d, 4, 3);  R1(d, a, b, c, 5, 7);  R1(c, d, a, b, 6, 11);  R1(b, c, d, a, 7, 19);
+		R1(a, b, c, d, 8, 3);  R1(d, a, b, c, 9, 7);  R1(c, d, a, b, 10, 11); R1(b, c, d, a, 11, 19);
+		R1(a, b, c, d, 12, 3); R1(d, a, b, c, 13, 7); R1(c, d, a, b, 14, 11); R1(b, c, d, a, 15, 19);
+
+		// Round 2
+		auto R2 = [&](uint32_t& aa, uint32_t bb, uint32_t cc, uint32_t dd, int k, int s) {
+			aa = rotl(aa + ((bb & cc) | (bb & dd) | (cc & dd)) + X[k] + 0x5A827999u, s);
+		};
+		R2(a, b, c, d, 0, 3); R2(d, a, b, c, 4, 5); R2(c, d, a, b, 8, 9);  R2(b, c, d, a, 12, 13);
+		R2(a, b, c, d, 1, 3); R2(d, a, b, c, 5, 5); R2(c, d, a, b, 9, 9);  R2(b, c, d, a, 13, 13);
+		R2(a, b, c, d, 2, 3); R2(d, a, b, c, 6, 5); R2(c, d, a, b, 10, 9); R2(b, c, d, a, 14, 13);
+		R2(a, b, c, d, 3, 3); R2(d, a, b, c, 7, 5); R2(c, d, a, b, 11, 9); R2(b, c, d, a, 15, 13);
+
+		// Round 3
+		auto R3 = [&](uint32_t& aa, uint32_t bb, uint32_t cc, uint32_t dd, int k, int s) {
+			aa = rotl(aa + (bb ^ cc ^ dd) + X[k] + 0x6ED9EBA1u, s);
+		};
+		R3(a, b, c, d, 0, 3); R3(d, a, b, c, 8, 9);  R3(c, d, a, b, 4, 11); R3(b, c, d, a, 12, 15);
+		R3(a, b, c, d, 2, 3); R3(d, a, b, c, 10, 9); R3(c, d, a, b, 6, 11); R3(b, c, d, a, 14, 15);
+		R3(a, b, c, d, 1, 3); R3(d, a, b, c, 9, 9);  R3(c, d, a, b, 5, 11); R3(b, c, d, a, 13, 15);
+		R3(a, b, c, d, 3, 3); R3(d, a, b, c, 11, 9); R3(c, d, a, b, 7, 11); R3(b, c, d, a, 15, 15);
+
+		A += a;
+		B += b;
+		C += c;
+		D += d;
+	}
+	return A ^ B ^ C ^ D;
+}
+
+} // namespace
+
+bool ExtractBspToLevelSource(const uint8_t* data,
+							 size_t size,
+							 df3convert::LevelSource& outSrc,
+							 dfl::LightFile* outLight,
+							 BspExtractStats* stats,
+							 std::string& err)
+{
+	outSrc = df3convert::LevelSource{};
+	if (outLight)
+		*outLight = dfl::LightFile{};
+	err.clear();
+
+	const size_t headerBytes = 8 + (size_t)kHeaderLumps * 8;
+	if (!data || size < headerBytes)
+	{
+		err = "BSP too small for RBSP header";
+		return false;
+	}
+	if (RdU32(data) != kRbspIdent || RdU32(data + 4) != kRbspVersion)
+	{
+		err = "BSP header is not RBSP version 1";
+		return false;
+	}
+
+	LumpSpan lumps[kHeaderLumps];
+	for (int i = 0; i < kHeaderLumps; ++i)
+	{
+		const uint32_t ofs = RdU32(data + 8 + i * 8);
+		const uint32_t len = RdU32(data + 8 + i * 8 + 4);
+		if (ofs > size || len > size - ofs)
+		{
+			err = "BSP lump " + std::to_string(i) + " out of bounds";
+			return false;
+		}
+		lumps[i] = { data + ofs, len };
+	}
+
+	outSrc.info.navChecksum = Q3BlockChecksum(data, size);
+
+	// 1. Shaders / Materials (72B each)
+	if ((lumps[kLumpShaders].len % 72) != 0)
+	{
+		err = "BSP LUMP_SHADERS size invalid";
+		return false;
+	}
+	const uint32_t numShaders = lumps[kLumpShaders].len / 72;
+	outSrc.materials.resize(numShaders);
+	for (uint32_t i = 0; i < numShaders; ++i)
+	{
+		const uint8_t* p = lumps[kLumpShaders].ptr + (size_t)i * 72;
+		outSrc.materials[i].name = CleanShaderStem(p, 64);
+		outSrc.materials[i].surfaceFlags = RdU32(p + 64);
+		outSrc.materials[i].contentFlags = RdU32(p + 68);
+		// Detect first sky shader for SKY_ block.
+		if (!outSrc.hasSky && (outSrc.materials[i].surfaceFlags & 0x4u) != 0) // SURF_SKY
+		{
+			outSrc.hasSky = true;
+			outSrc.sky.skyMaterial = outSrc.materials[i].name;
+		}
+	}
+
+	// 2. Entities
+	if (lumps[kLumpEntities].len > 0)
+	{
+		size_t elen = lumps[kLumpEntities].len;
+		while (elen > 0 && lumps[kLumpEntities].ptr[elen - 1] == '\0')
+			--elen;
+		outSrc.entities.assign(reinterpret_cast<const char*>(lumps[kLumpEntities].ptr), elen);
+		ParseEntityMetadata(outSrc.entities, outSrc);
+	}
+
+	// 3. Planes (16B each)
+	if ((lumps[kLumpPlanes].len % 16) != 0)
+	{
+		err = "BSP LUMP_PLANES size invalid";
+		return false;
+	}
+	const uint32_t numPlanes = lumps[kLumpPlanes].len / 16;
+	outSrc.planes.resize(numPlanes);
+	for (uint32_t i = 0; i < numPlanes; ++i)
+	{
+		const uint8_t* p = lumps[kLumpPlanes].ptr + (size_t)i * 16;
+		outSrc.planes[i].normal[0] = RdF32(p + 0);
+		outSrc.planes[i].normal[1] = RdF32(p + 4);
+		outSrc.planes[i].normal[2] = RdF32(p + 8);
+		outSrc.planes[i].dist = RdF32(p + 12);
+	}
+
+	// 4. Brushsides (12B each: planeNum, shaderNum, drawSurfNum)
+	if ((lumps[kLumpBrushSides].len % 12) != 0)
+	{
+		err = "BSP LUMP_BRUSHSIDES size invalid";
+		return false;
+	}
+	const uint32_t numBrushSides = lumps[kLumpBrushSides].len / 12;
+	outSrc.brushSides.resize(numBrushSides);
+	for (uint32_t i = 0; i < numBrushSides; ++i)
+	{
+		const uint8_t* p = lumps[kLumpBrushSides].ptr + (size_t)i * 12;
+		const uint32_t planeNum = RdU32(p + 0);
+		const uint32_t shaderNum = RdU32(p + 4);
+		if (planeNum >= numPlanes || shaderNum >= numShaders)
+		{
+			err = "BSP brushside references invalid plane or shader";
+			return false;
+		}
+		outSrc.brushSides[i].planeNum = planeNum;
+		outSrc.brushSides[i].materialIdx = shaderNum;
+		outSrc.brushSides[i].surfaceFlags = outSrc.materials[shaderNum].surfaceFlags;
+	}
+
+	// 5. Brushes (12B each: firstSide, numSides, shaderNum)
+	if ((lumps[kLumpBrushes].len % 12) != 0)
+	{
+		err = "BSP LUMP_BRUSHES size invalid";
+		return false;
+	}
+	const uint32_t numBrushes = lumps[kLumpBrushes].len / 12;
+	outSrc.brushes.resize(numBrushes);
+	for (uint32_t i = 0; i < numBrushes; ++i)
+	{
+		const uint8_t* p = lumps[kLumpBrushes].ptr + (size_t)i * 12;
+		const uint32_t firstSide = RdU32(p + 0);
+		const uint32_t sideCount = RdU32(p + 4);
+		const uint32_t shaderNum = RdU32(p + 8);
+		if (firstSide > numBrushSides || sideCount > numBrushSides - firstSide || shaderNum >= numShaders)
+		{
+			err = "BSP brush invalid";
+			return false;
+		}
+		auto& b = outSrc.brushes[i];
+		b.firstSide = firstSide;
+		b.sideCount = sideCount;
+		b.contentFlags = outSrc.materials[shaderNum].contentFlags;
+		if (sideCount >= 6)
+		{
+			// Exact Q3 CM_BoundBrush axial bounds from first 6 sides.
+			b.mins[0] = -outSrc.planes[outSrc.brushSides[firstSide + 0].planeNum].dist;
+			b.maxs[0] = outSrc.planes[outSrc.brushSides[firstSide + 1].planeNum].dist;
+			b.mins[1] = -outSrc.planes[outSrc.brushSides[firstSide + 2].planeNum].dist;
+			b.maxs[1] = outSrc.planes[outSrc.brushSides[firstSide + 3].planeNum].dist;
+			b.mins[2] = -outSrc.planes[outSrc.brushSides[firstSide + 4].planeNum].dist;
+			b.maxs[2] = outSrc.planes[outSrc.brushSides[firstSide + 5].planeNum].dist;
+		}
+	}
+
+	// 6. Models (40B each: mins[3], maxs[3], firstSurface, numSurfaces, firstBrush, numBrushes)
+	if ((lumps[kLumpModels].len % 40) != 0)
+	{
+		err = "BSP LUMP_MODELS size invalid";
+		return false;
+	}
+	const uint32_t numModels = lumps[kLumpModels].len / 40;
+	if (numModels == 0)
+	{
+		err = "BSP has 0 models";
+		return false;
+	}
+	const uint32_t numSurfaces = lumps[kLumpSurfaces].len / 148;
+	if ((lumps[kLumpSurfaces].len % 148) != 0)
+	{
+		err = "BSP LUMP_SURFACES size invalid";
+		return false;
+	}
+	std::vector<uint32_t> surfToModel(numSurfaces, 0u);
+	outSrc.models.resize(numModels);
+	for (uint32_t i = 0; i < numModels; ++i)
+	{
+		const uint8_t* p = lumps[kLumpModels].ptr + (size_t)i * 40;
+		auto& m = outSrc.models[i];
+		for (int a = 0; a < 3; ++a)
+			m.mins[a] = RdF32(p + a * 4);
+		for (int a = 0; a < 3; ++a)
+			m.maxs[a] = RdF32(p + 12 + a * 4);
+		const uint32_t firstSurf = RdU32(p + 24);
+		const uint32_t surfCount = RdU32(p + 28);
+		m.firstBrush = RdU32(p + 32);
+		m.brushCount = RdU32(p + 36);
+		if (firstSurf > numSurfaces || surfCount > numSurfaces - firstSurf)
+		{
+			err = "BSP model surface range out of bounds";
+			return false;
+		}
+		for (uint32_t s = 0; s < surfCount; ++s)
+			surfToModel[firstSurf + s] = i;
+		uint32_t contents = 0;
+		for (uint32_t b = 0; b < m.brushCount && (m.firstBrush + b) < numBrushes; ++b)
+			contents |= outSrc.brushes[m.firstBrush + b].contentFlags;
+		m.contents = contents;
+	}
+
+	// 7. Leafs -> AreaCells + AreaPortals (48B each)
+	if ((lumps[kLumpLeafs].len % 48) != 0)
+	{
+		err = "BSP LUMP_LEAFS size invalid";
+		return false;
+	}
+	const uint32_t numLeafs = lumps[kLumpLeafs].len / 48;
+	int32_t maxArea = 0;
+	for (uint32_t i = 0; i < numLeafs; ++i)
+	{
+		const uint8_t* p = lumps[kLumpLeafs].ptr + (size_t)i * 48;
+		const int32_t cluster = RdI32(p + 0);
+		const int32_t area = RdI32(p + 4);
+		if (area < 0 && cluster < 0)
+			continue;
+		dfw::AreaCell c;
+		c.mins[0] = (float)RdI32(p + 8);
+		c.mins[1] = (float)RdI32(p + 12);
+		c.mins[2] = (float)RdI32(p + 16);
+		c.maxs[0] = (float)RdI32(p + 20);
+		c.maxs[1] = (float)RdI32(p + 24);
+		c.maxs[2] = (float)RdI32(p + 28);
+		c.area = area;
+		c.cluster = cluster;
+		if (area > maxArea)
+			maxArea = area;
+		outSrc.areaCells.push_back(c);
+	}
+	outSrc.areaCount = (uint32_t)(maxArea + 1);
+
+	// Detect area portal brushes (CONTENTS_AREAPORTAL touching two distinct areas).
+	for (const auto& b : outSrc.brushes)
+	{
+		if ((b.contentFlags & kContentsAreaPortal) == 0)
+			continue;
+		int32_t a1 = -1, a2 = -1;
+		for (const auto& cell : outSrc.areaCells)
+		{
+			if (cell.area < 0)
+				continue;
+			if (!BoxesOverlapExpanded(b.mins, b.maxs, cell.mins, cell.maxs))
+				continue;
+			if (a1 < 0)
+				a1 = cell.area;
+			else if (cell.area != a1)
+			{
+				a2 = cell.area;
+				break;
+			}
+		}
+		if (a1 >= 0 && a2 >= 0)
+		{
+			dfw::Portal pt;
+			pt.areaA = a1;
+			pt.areaB = a2;
+			std::memcpy(pt.mins, b.mins, sizeof(pt.mins));
+			std::memcpy(pt.maxs, b.maxs, sizeof(pt.maxs));
+			outSrc.portals.push_back(pt);
+		}
+	}
+
+	// 8. Visibility (8B header + bitset)
+	if (lumps[kLumpVisibility].len >= 8)
+	{
+		const uint32_t nc = RdU32(lumps[kLumpVisibility].ptr + 0);
+		const uint32_t rb = RdU32(lumps[kLumpVisibility].ptr + 4);
+		const size_t need = (size_t)nc * (size_t)rb;
+		if (lumps[kLumpVisibility].len >= 8 + need && need <= dfw::kMaxVisBytes)
+		{
+			outSrc.vis.numClusters = nc;
+			outSrc.vis.rowBytes = rb;
+			outSrc.vis.bits.assign(lumps[kLumpVisibility].ptr + 8, lumps[kLumpVisibility].ptr + 8 + need);
+		}
+	}
+
+	// 9. Fogs (72B each: shader[64], brushNum, visibleSide)
+	if ((lumps[kLumpFogs].len % 72) != 0)
+	{
+		err = "BSP LUMP_FOGS size invalid";
+		return false;
+	}
+	const uint32_t numFogs = lumps[kLumpFogs].len / 72;
+	outSrc.fogs.resize(numFogs);
+	for (uint32_t i = 0; i < numFogs; ++i)
+	{
+		const uint8_t* p = lumps[kLumpFogs].ptr + (size_t)i * 72;
+		auto& f = outSrc.fogs[i];
+		f.material = CleanShaderStem(p, 64);
+		const int32_t brushNum = RdI32(p + 64);
+		const int32_t visSide = RdI32(p + 68);
+		if (brushNum == -1)
+		{
+			outSrc.globalFog = (int32_t)i;
+			std::memcpy(f.mins, outSrc.models[0].mins, sizeof(f.mins));
+			std::memcpy(f.maxs, outSrc.models[0].maxs, sizeof(f.maxs));
+		}
+		else if (brushNum >= 0 && (uint32_t)brushNum < numBrushes)
+		{
+			const auto& b = outSrc.brushes[(size_t)brushNum];
+			std::memcpy(f.mins, b.mins, sizeof(f.mins));
+			std::memcpy(f.maxs, b.maxs, sizeof(f.maxs));
+			if (visSide >= 0 && (uint32_t)visSide < b.sideCount)
+			{
+				const auto& pl = outSrc.planes[outSrc.brushSides[b.firstSide + (uint32_t)visSide].planeNum];
+				f.hasSurface = true;
+				f.surfacePlane[0] = -pl.normal[0];
+				f.surfacePlane[1] = -pl.normal[1];
+				f.surfacePlane[2] = -pl.normal[2];
+				f.surfacePlane[3] = -pl.dist;
+			}
+		}
+	}
+
+	// 10. Surfaces (148B) + DrawVerts (80B) + DrawIndexes (4B)
+	if ((lumps[kLumpDrawVerts].len % 80) != 0 || (lumps[kLumpDrawIndexes].len % 4) != 0)
+	{
+		err = "BSP drawverts or drawindexes lump size invalid";
+		return false;
+	}
+	const uint32_t numVerts = lumps[kLumpDrawVerts].len / 80;
+	const uint32_t numIndexes = lumps[kLumpDrawIndexes].len / 4;
+
+	bool anyOddLightmap = false;
+	int32_t maxLmNum = -1;
+
+	// Group planar/trisoup faces by (model, material, fog, lightmap, styles, attrBits)
+	// before emitting SceneMesh so scene.glb stays compact and clean in Blender!
+	struct SurfGroupKey
+	{
+		uint32_t modelIdx;
+		uint32_t shaderNum;
+		uint32_t attrBits;
+		int32_t fogNum;
+		int16_t lm[4];
+		uint8_t lmStyles[4];
+		uint8_t vStyles[4];
+		bool operator<(const SurfGroupKey& o) const { return std::memcmp(this, &o, sizeof(*this)) < 0; }
+	};
+	std::map<SurfGroupKey, df3convert::SceneMesh> surfGroups;
+
+	for (uint32_t si = 0; si < numSurfaces; ++si)
+	{
+		const uint8_t* sp = lumps[kLumpSurfaces].ptr + (size_t)si * 148;
+		const uint32_t shaderNum = RdU32(sp + 0);
+		const int32_t fogNum = RdI32(sp + 4);
+		const int32_t surfType = RdI32(sp + 8);
+		const uint32_t firstVert = RdU32(sp + 12);
+		const uint32_t nVerts = RdU32(sp + 16);
+		const uint32_t firstIdx = RdU32(sp + 20);
+		const uint32_t nIdx = RdU32(sp + 24);
+
+		if (shaderNum >= numShaders)
+			continue;
+
+		uint8_t lmStyles[4], vStyles[4];
+		int16_t lmNum[4];
+		std::memcpy(lmStyles, sp + 28, 4);
+		std::memcpy(vStyles, sp + 32, 4);
+		for (int k = 0; k < 4; ++k)
+		{
+			const int32_t ln = RdI32(sp + 36 + k * 4);
+			lmNum[k] = (int16_t)ln;
+			if (ln >= 0)
+			{
+				if ((ln & 1) != 0)
+					anyOddLightmap = true;
+				if (ln > maxLmNum)
+					maxLmNum = ln;
+			}
+		}
+
+		if (surfType == kMstFlare)
+		{
+			dfw::Flare fl;
+			fl.materialIdx = shaderNum;
+			fl.origin[0] = RdF32(sp + 92);
+			fl.origin[1] = RdF32(sp + 96);
+			fl.origin[2] = RdF32(sp + 100);
+			fl.color[0] = RdF32(sp + 104);
+			fl.color[1] = RdF32(sp + 108);
+			fl.color[2] = RdF32(sp + 112);
+			fl.normal[0] = RdF32(sp + 128);
+			fl.normal[1] = RdF32(sp + 132);
+			fl.normal[2] = RdF32(sp + 136);
+			fl.fogNum = fogNum;
+			outSrc.flares.push_back(fl);
+			continue;
+		}
+
+		if (firstVert > numVerts || nVerts > numVerts - firstVert || nVerts == 0)
+			continue;
+
+		uint32_t attrBits = dfw::kAttrColor;
+		if (lmNum[0] >= 0)
+			attrBits |= dfw::kAttrUv1;
+		if (lmNum[1] >= 0 || lmNum[2] >= 0 || lmNum[3] >= 0)
+			attrBits |= dfw::kAttrUv1 | dfw::kAttrLmStyles;
+
+		if (surfType == kMstPatch)
+		{
+			const uint32_t pw = RdU32(sp + 140);
+			const uint32_t ph = RdU32(sp + 144);
+			if (pw < 3 || ph < 3 || (pw & 1u) == 0 || (ph & 1u) == 0 || pw * ph != nVerts)
+				continue;
+			df3convert::PatchInput patch;
+			patch.width = pw;
+			patch.height = ph;
+			patch.regionIdx = 0;
+			patch.modelIdx = surfToModel[si];
+			patch.materialIdx = shaderNum;
+			patch.attrBits = attrBits;
+			patch.surfaceFlags = outSrc.materials[shaderNum].surfaceFlags;
+			patch.contentFlags = outSrc.materials[shaderNum].contentFlags;
+			patch.fogNum = fogNum;
+			std::memcpy(patch.lightmapNum, lmNum, sizeof(lmNum));
+			std::memcpy(patch.lightmapStyles, lmStyles, sizeof(lmStyles));
+			std::memcpy(patch.vertexStyles, vStyles, sizeof(vStyles));
+			patch.ctrl.resize(nVerts);
+			for (uint32_t v = 0; v < nVerts; ++v)
+			{
+				const uint8_t* vp = lumps[kLumpDrawVerts].ptr + (size_t)(firstVert + v) * 80;
+				auto& cv = patch.ctrl[v];
+				cv.pos[0] = RdF32(vp + 0);
+				cv.pos[1] = RdF32(vp + 4);
+				cv.pos[2] = RdF32(vp + 8);
+				cv.uv0[0] = RdF32(vp + 12);
+				cv.uv0[1] = RdF32(vp + 16);
+				cv.uv1[0] = RdF32(vp + 20);
+				cv.uv1[1] = RdF32(vp + 24);
+				for (int k = 0; k < 6; ++k)
+					cv.uv1Extra[k] = RdF32(vp + 28 + k * 4);
+				cv.normal[0] = RdF32(vp + 52);
+				cv.normal[1] = RdF32(vp + 56);
+				cv.normal[2] = RdF32(vp + 60);
+				std::memcpy(cv.color, vp + 64, 4);
+			}
+			outSrc.patches.push_back(std::move(patch));
+		}
+		else if (surfType == kMstPlanar || surfType == kMstTriSoup)
+		{
+			if (firstIdx > numIndexes || nIdx > numIndexes - firstIdx || nIdx == 0 || (nIdx % 3) != 0)
+				continue;
+			SurfGroupKey key{};
+			key.modelIdx = surfToModel[si];
+			key.shaderNum = shaderNum;
+			key.attrBits = attrBits;
+			key.fogNum = fogNum;
+			std::memcpy(key.lm, lmNum, sizeof(lmNum));
+			std::memcpy(key.lmStyles, lmStyles, sizeof(lmStyles));
+			std::memcpy(key.vStyles, vStyles, sizeof(vStyles));
+
+			auto it = surfGroups.find(key);
+			if (it == surfGroups.end())
+			{
+				df3convert::SceneMesh sm;
+				sm.name = "m" + std::to_string(key.modelIdx) + "_" + std::to_string(surfGroups.size());
+				sm.material = outSrc.materials[shaderNum].name;
+				sm.modelIdx = key.modelIdx;
+				sm.regionIdx = 0;
+				sm.attrBits = attrBits;
+				sm.surfaceFlags = outSrc.materials[shaderNum].surfaceFlags;
+				sm.fogNum = fogNum;
+				std::memcpy(sm.lightmapNum, lmNum, sizeof(lmNum));
+				std::memcpy(sm.lightmapStyles, lmStyles, sizeof(lmStyles));
+				std::memcpy(sm.vertexStyles, vStyles, sizeof(vStyles));
+				it = surfGroups.emplace(key, std::move(sm)).first;
+			}
+			df3convert::SceneMesh& sm = it->second;
+			const uint32_t baseV = (uint32_t)(sm.positions.size() / 3);
+			for (uint32_t v = 0; v < nVerts; ++v)
+			{
+				const uint8_t* vp = lumps[kLumpDrawVerts].ptr + (size_t)(firstVert + v) * 80;
+				sm.positions.push_back(RdF32(vp + 0));
+				sm.positions.push_back(RdF32(vp + 4));
+				sm.positions.push_back(RdF32(vp + 8));
+				sm.uv0.push_back(RdF32(vp + 12));
+				sm.uv0.push_back(RdF32(vp + 16));
+				if (attrBits & dfw::kAttrUv1)
+				{
+					sm.uv1.push_back(RdF32(vp + 20));
+					sm.uv1.push_back(RdF32(vp + 24));
+				}
+				if (attrBits & dfw::kAttrLmStyles)
+				{
+					for (int k = 0; k < 6; ++k)
+						sm.uv1Extra.push_back(RdF32(vp + 28 + k * 4));
+				}
+				sm.normals.push_back(RdF32(vp + 52));
+				sm.normals.push_back(RdF32(vp + 56));
+				sm.normals.push_back(RdF32(vp + 60));
+				sm.colors.insert(sm.colors.end(), vp + 64, vp + 68);
+			}
+			for (uint32_t k = 0; k < nIdx; ++k)
+			{
+				const uint32_t rel = RdU32(lumps[kLumpDrawIndexes].ptr + (size_t)(firstIdx + k) * 4);
+				if (rel >= nVerts)
+				{
+					err = "BSP draw index exceeds surface vertex count";
+					return false;
+				}
+				sm.indices.push_back(baseV + rel);
+			}
+		}
+	}
+
+	outSrc.meshes.reserve(surfGroups.size());
+	for (auto& kv : surfGroups)
+		outSrc.meshes.push_back(std::move(kv.second));
+
+	// 11. Transitional retail lightmaps + 4-style lightgrid -> dfl::LightFile
+	if (outLight)
+	{
+		outLight->bakerVersion = dfl::kBakerRetailTransitional;
+		outLight->lightmapFormat = dfl::LightmapFormat::Rgba8Srgb;
+
+		const size_t lmPageBytes = 128 * 128 * 3;
+		const uint32_t rawPages = lumps[kLumpLightmaps].len / (uint32_t)lmPageBytes;
+		const bool hasDeluxe = (!anyOddLightmap && rawPages >= 2 && (rawPages % 2) == 0 && maxLmNum >= 0);
+		outLight->hasDeluxe = hasDeluxe;
+
+		if (rawPages > 0)
+		{
+			const uint32_t step = hasDeluxe ? 2u : 1u;
+			for (uint32_t pi = 0; pi < rawPages; pi += step)
+			{
+				dfl::LightmapPage page;
+				page.width = 128;
+				page.height = 128;
+				page.pixels.resize(128 * 128 * 4);
+				const uint8_t* rgb = lumps[kLumpLightmaps].ptr + (size_t)pi * lmPageBytes;
+				for (size_t t = 0; t < 128 * 128; ++t)
+				{
+					page.pixels[t * 4 + 0] = rgb[t * 3 + 0];
+					page.pixels[t * 4 + 1] = rgb[t * 3 + 1];
+					page.pixels[t * 4 + 2] = rgb[t * 3 + 2];
+					page.pixels[t * 4 + 3] = 255u;
+				}
+				if (hasDeluxe)
+				{
+					page.deluxe.resize(128 * 128 * 4);
+					const uint8_t* drgb = lumps[kLumpLightmaps].ptr + (size_t)(pi + 1) * lmPageBytes;
+					for (size_t t = 0; t < 128 * 128; ++t)
+					{
+						page.deluxe[t * 4 + 0] = drgb[t * 3 + 0];
+						page.deluxe[t * 4 + 1] = drgb[t * 3 + 1];
+						page.deluxe[t * 4 + 2] = drgb[t * 3 + 2];
+						page.deluxe[t * 4 + 3] = 255u;
+					}
+				}
+				outLight->pages.push_back(std::move(page));
+			}
+			// Remap even-only lightmap indices if deluxe paired them!
+			if (hasDeluxe)
+			{
+				for (auto& sm : outSrc.meshes)
+					for (int k = 0; k < 4; ++k)
+						if (sm.lightmapNum[k] >= 0)
+							sm.lightmapNum[k] /= 2;
+				for (auto& pt : outSrc.patches)
+					for (int k = 0; k < 4; ++k)
+						if (pt.lightmapNum[k] >= 0)
+							pt.lightmapNum[k] /= 2;
+			}
+		}
+
+		// Lightgrid (30B dgrid_t + 2B LUMP_LIGHTARRAY indices)
+		const uint32_t paletteCount = lumps[kLumpLightGrid].len / 30u;
+		const uint32_t arrayCount = lumps[kLumpLightArray].len / 2u;
+		if (paletteCount > 0 && arrayCount > 0)
+		{
+			auto& gr = outLight->grid;
+			gr.format = dfl::LightGridFormat::U8Retail;
+			std::memcpy(gr.cellSize, outSrc.info.gridSize, sizeof(gr.cellSize));
+			for (int a = 0; a < 3; ++a)
+			{
+				if (gr.cellSize[a] <= 0.0f)
+					gr.cellSize[a] = (a == 2) ? 128.0f : 64.0f;
+				gr.origin[a] = gr.cellSize[a] * std::ceil(outSrc.models[0].mins[a] / gr.cellSize[a]);
+				const float maxAligned = gr.cellSize[a] * std::floor(outSrc.models[0].maxs[a] / gr.cellSize[a]);
+				const int b = (int)((maxAligned - gr.origin[a]) / gr.cellSize[a]) + 1;
+				gr.bounds[a] = (b > 0) ? (uint32_t)b : 1u;
+			}
+			const uint64_t expected = (uint64_t)gr.bounds[0] * (uint64_t)gr.bounds[1] * (uint64_t)gr.bounds[2];
+			if (expected == arrayCount)
+			{
+				gr.indices.resize(arrayCount);
+				for (uint32_t i = 0; i < arrayCount; ++i)
+				{
+					const uint16_t raw = RdU16(lumps[kLumpLightArray].ptr + (size_t)i * 2);
+					gr.indices[i] = (raw < paletteCount) ? (uint32_t)raw : 0u;
+				}
+				gr.palette.resize(paletteCount);
+				for (uint32_t i = 0; i < paletteCount; ++i)
+				{
+					const uint8_t* gp = lumps[kLumpLightGrid].ptr + (size_t)i * 30;
+					auto& cell = gr.palette[i];
+					for (int s = 0; s < 4; ++s)
+						for (int c = 0; c < 3; ++c)
+							cell.ambient[s][c] = (float)gp[s * 3 + c];
+					for (int s = 0; s < 4; ++s)
+						for (int c = 0; c < 3; ++c)
+							cell.direct[s][c] = (float)gp[12 + s * 3 + c];
+					std::memcpy(cell.styles, gp + 24, 4);
+					std::memcpy(cell.latLong, gp + 28, 2);
+				}
+				outLight->hasGrid = true;
+			}
+		}
+	}
+
+	if (stats)
+	{
+		stats->materials = (uint32_t)outSrc.materials.size();
+		stats->models = (uint32_t)outSrc.models.size();
+		stats->planarMeshes = (uint32_t)outSrc.meshes.size();
+		stats->patches = (uint32_t)outSrc.patches.size();
+		stats->flares = (uint32_t)outSrc.flares.size();
+		stats->brushes = (uint32_t)outSrc.brushes.size();
+		stats->portals = (uint32_t)outSrc.portals.size();
+		stats->fogs = (uint32_t)outSrc.fogs.size();
+		stats->lightmapPages = outLight ? (uint32_t)outLight->pages.size() : 0u;
+		stats->lightGridCells = (outLight && outLight->hasGrid) ? (uint32_t)outLight->grid.indices.size() : 0u;
+	}
+	return true;
+}
+
+} // namespace df3migrate

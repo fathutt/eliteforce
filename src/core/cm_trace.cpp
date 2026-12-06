@@ -22,6 +22,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "cm_local.h"
+#include "cm_dfw.h"
 
 /*
 ===============================================================================
@@ -757,7 +758,7 @@ void CM_BoxTrace( trace_t *results, const vec3_t start, const vec3_t end,
 	memset( &tw, 0, sizeof(tw) - sizeof(tw.trace.G2CollisionMap));
 	tw.trace.fraction = 1;	// assume it goes the entire distance until shown otherwise
 
-	if (!local->numNodes) {
+	if (!local->numNodes && !local->dfw) {
 		*results = tw.trace;
 		return;	// map not loaded, shouldn't happen
 	}
@@ -836,7 +837,22 @@ void CM_BoxTrace( trace_t *results, const vec3_t start, const vec3_t end,
 	//
 	// check for position test special case
 	//
-	if (start[0] == end[0] && start[1] == end[1] && start[2] == end[2]) {
+	if ( local->dfw && model != BOX_MODEL_HANDLE ) {
+		if ( start[0] == end[0] && start[1] == end[1] && start[2] == end[2] ) {
+			CM_DfwPositionTest( local, &tw, model );
+		} else {
+			if ( tw.size[0][0] == 0 && tw.size[0][1] == 0 && tw.size[0][2] == 0 ) {
+				tw.isPoint = qtrue;
+				VectorClear( tw.extents );
+			} else {
+				tw.isPoint = qfalse;
+				tw.extents[0] = tw.size[1][0];
+				tw.extents[1] = tw.size[1][1];
+				tw.extents[2] = tw.size[1][2];
+			}
+			CM_DfwTrace( local, &tw, model );
+		}
+	} else if (start[0] == end[0] && start[1] == end[1] && start[2] == end[2]) {
 		if ( model ) {
 			CM_TestInLeaf( &tw, &cmod->leaf, local );
 		} else {
