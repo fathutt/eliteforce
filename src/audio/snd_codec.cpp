@@ -26,6 +26,10 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "snd_local.h"
 #include "snd_codec.h"
 
+#include <cmath>
+#include <limits.h>
+#include <vector>
+
 #define DR_MP3_IMPLEMENTATION
 // We do our own file access through the filesystem, so the decoder must not
 // reach for stdio, and float output is not wanted - the mixer is 16-bit.
@@ -171,6 +175,47 @@ Whole-file decoding
 ===============================================================================
 */
 
+static const int kMaxCodecChannels = 16;
+
+// Fold multi-channel PCM into mono (mean across all channels) or stereo
+// (front L/R pair). Keeping the 2->1 branch identical to S_Codec_DownmixInPlace
+// preserves bit-exact parity with existing stereo tests.
+static void S_Codec_FoldSamples( const short *psSrc, short *psDst, int iFrames,
+								 int iSrcChannels, int iDstChannels )
+{
+	if ( iDstChannels == iSrcChannels ) {
+		if ( psDst != psSrc ) {
+			memcpy( psDst, psSrc, (size_t)iFrames * (size_t)iSrcChannels * sizeof( short ) );
+		}
+		return;
+	}
+
+	if ( iDstChannels == 1 ) {
+		if ( iSrcChannels == 2 ) {
+			for ( int i = 0; i < iFrames; i++ ) {
+				psDst[i] = (short)( ( (int)psSrc[i * 2] + (int)psSrc[i * 2 + 1] ) / 2 );
+			}
+		} else {
+			for ( int i = 0; i < iFrames; i++ ) {
+				int iSum = 0;
+				const short *pFrame = psSrc + i * iSrcChannels;
+				for ( int c = 0; c < iSrcChannels; c++ ) {
+					iSum += (int)pFrame[c];
+				}
+				psDst[i] = (short)( iSum / iSrcChannels );
+			}
+		}
+		return;
+	}
+
+	// iDstChannels == 2 && iSrcChannels > 2: keep front L/R channels.
+	for ( int i = 0; i < iFrames; i++ ) {
+		const short *pFrame = psSrc + i * iSrcChannels;
+		psDst[i * 2 + 0] = pFrame[0];
+		psDst[i * 2 + 1] = pFrame[1];
+	}
+}
+
 static qboolean S_Codec_DecodeAllVorbis( const void *pvData, int iDataLen, qboolean bWantStereo,
 										short **ppPcm, int *piFrames, int *piRate, int *piChannels )
 {
@@ -181,25 +226,22 @@ static qboolean S_Codec_DecodeAllVorbis( const void *pvData, int iDataLen, qbool
 	// is copied into the zone and released again rather than handed upwards.
 	const int iFrames = stb_vorbis_decode_memory( (const unsigned char *)pvData, iDataLen,
 												  &iChannels, &iRate, &psRaw );
-	if ( iFrames <= 0 || !psRaw ) {
+	if ( iFrames <= 0 || !psRaw || iChannels < 1 || iChannels > kMaxCodecChannels || iRate <= 0 ) {
 		if ( psRaw ) {
 			free( psRaw );
 		}
 		return qfalse;
 	}
 
-	const qboolean bDownmix = (qboolean)( iChannels == 2 && !bWantStereo );
-	const int iOutChannels = bDownmix ? 1 : iChannels;
-	const int iBytes = iFrames * iOutChannels * (int)sizeof( short );
-
-	short *psPcm = (short *)Z_Malloc( iBytes, TAG_SND_RAWDATA, qfalse );
-	if ( bDownmix ) {
-		for ( int i = 0; i < iFrames; i++ ) {
-			psPcm[i] = (short)( ( (int)psRaw[i * 2] + (int)psRaw[i * 2 + 1] ) / 2 );
-		}
-	} else {
-		memcpy( psPcm, psRaw, iBytes );
+	const int iOutChannels = ( bWantStereo && iChannels >= 2 ) ? 2 : 1;
+	const int64_t iTotalBytes = (int64_t)iFrames * (int64_t)iOutChannels * (int64_t)sizeof( short );
+	if ( iTotalBytes <= 0 || iTotalBytes > INT_MAX ) {
+		free( psRaw );
+		return qfalse;
 	}
+
+	short *psPcm = (short *)Z_Malloc( (int)iTotalBytes, TAG_SND_RAWDATA, qfalse );
+	S_Codec_FoldSamples( psRaw, psPcm, iFrames, iChannels, iOutChannels );
 	free( psRaw );
 
 	*ppPcm		= psPcm;
@@ -235,9 +277,14 @@ qboolean S_CodecDecodeAll( const void *pvData, int iDataLen, qboolean bWantStere
 	}
 
 	int iChannels = (int)config.channels;
-	if ( iChannels == 2 && !bWantStereo ) {
-		S_Codec_DownmixInPlace( psPcm, iFrames );
-		iChannels = 1;
+	if ( iChannels < 1 || iChannels > kMaxCodecChannels || config.sampleRate == 0 || iFrames > (drmp3_uint64)INT_MAX ) {
+		Z_Free( psPcm );
+		return qfalse;
+	}
+	const int iOutChannels = ( bWantStereo && iChannels >= 2 ) ? 2 : 1;
+	if ( iOutChannels != iChannels ) {
+		S_Codec_FoldSamples( psPcm, psPcm, (int)iFrames, iChannels, iOutChannels );
+		iChannels = iOutChannels;
 	}
 
 	*ppPcm		= psPcm;
@@ -378,6 +425,11 @@ qboolean S_CodecStreamOpen( soundStream_t *pStream, const void *pvData, int iDat
 		}
 
 		const stb_vorbis_info info = stb_vorbis_get_info( pStream->vorbis );
+		if ( info.channels < 1 || info.channels > kMaxCodecChannels || info.sample_rate == 0 ) {
+			stb_vorbis_close( pStream->vorbis );
+			pStream->vorbis = NULL;
+			return qfalse;
+		}
 		pStream->codec		= CODEC_VORBIS;
 		pStream->open		= qtrue;
 		pStream->wantStereo	= bWantStereo;
@@ -395,6 +447,10 @@ qboolean S_CodecStreamOpen( soundStream_t *pStream, const void *pvData, int iDat
 	}
 
 	if ( !drmp3_init_memory( &pStream->mp3, pvData, (size_t)iDataLen, &s_codecAlloc ) ) {
+		return qfalse;
+	}
+	if ( pStream->mp3.channels < 1 || pStream->mp3.channels > kMaxCodecChannels || pStream->mp3.sampleRate == 0 ) {
+		drmp3_uninit( &pStream->mp3 );
 		return qfalse;
 	}
 
@@ -487,6 +543,10 @@ qboolean S_CodecStreamOpenFile( soundStream_t *pStream, fileHandle_t f, qboolean
 					  NULL, (void *)(intptr_t)f, &s_codecAlloc ) ) {
 		return qfalse;
 	}
+	if ( pStream->mp3.channels < 1 || pStream->mp3.channels > kMaxCodecChannels || pStream->mp3.sampleRate == 0 ) {
+		drmp3_uninit( &pStream->mp3 );
+		return qfalse;
+	}
 
 	// The same two ways of not knowing a length as in S_CodecStreamOpen, and
 	// this path never asked at all. Non-dynamic music streams off the disk
@@ -532,10 +592,14 @@ void S_CodecStreamClose( soundStream_t *pStream )
 // How wide one frame of this stream's OUTPUT is. The source's channel count and
 // the caller's request are different questions and this is the answer to both
 // of them together, which is the number every offset in the window is in.
+static int S_Codec_OutChannels( const soundStream_t *pStream )
+{
+	return ( pStream->wantStereo && pStream->channels >= 2 ) ? 2 : 1;
+}
+
 static int S_Codec_OutBytesPerFrame( const soundStream_t *pStream )
 {
-	const qboolean bStereoOut = (qboolean)( pStream->wantStereo && pStream->channels == 2 );
-	return (int)sizeof( short ) * ( bStereoOut ? 2 : 1 );
+	return (int)sizeof( short ) * S_Codec_OutChannels( pStream );
 }
 
 
@@ -592,15 +656,36 @@ qboolean S_CodecStreamClone( soundStream_t *pDest, const soundStream_t *pSrc )
 }
 
 // One packet forward into the window. Returns bytes written, 0 at end of
-// stream. Output is always the number of channels the caller asked for.
+// stream. Output is always the number of channels the caller asked for (1 or 2).
 static int S_Codec_DecodePacket( soundStream_t *pStream, short *psOut, int iMaxFrames )
 {
-	if ( !pStream->open ) {
+	if ( !pStream->open || pStream->channels < 1 || pStream->channels > kMaxCodecChannels ) {
 		return 0;
 	}
 
-	const qboolean bDownmix = (qboolean)( pStream->channels == 2 && !pStream->wantStereo );
-	const int iOutChannels = bDownmix ? 1 : pStream->channels;
+	const int iOutChannels = S_Codec_OutChannels( pStream );
+
+	if ( pStream->channels > 2 ) {
+		// Decode multi-channel (>2ch) streams into a scratch buffer so we never
+		// write channels*sizeof(short) per frame directly into window[50000] (FND-86).
+		std::vector<short> scratch( (size_t)iMaxFrames * (size_t)pStream->channels );
+		drmp3_uint64 iFrames;
+		if ( pStream->codec == CODEC_VORBIS ) {
+			iFrames = (drmp3_uint64)stb_vorbis_get_samples_short_interleaved(
+							pStream->vorbis, pStream->channels, scratch.data(),
+							iMaxFrames * pStream->channels );
+		} else {
+			iFrames = drmp3_read_pcm_frames_s16( &pStream->mp3,
+												 (drmp3_uint64)iMaxFrames, scratch.data() );
+		}
+		if ( iFrames == 0 ) {
+			return 0;
+		}
+		S_Codec_FoldSamples( scratch.data(), psOut, (int)iFrames, pStream->channels, iOutChannels );
+		return (int)iFrames * iOutChannels * (int)sizeof( short );
+	}
+
+	const qboolean bDownmix = (qboolean)( pStream->channels == 2 && iOutChannels == 1 );
 
 	drmp3_uint64 iFrames;
 	if ( pStream->codec == CODEC_VORBIS ) {
@@ -628,21 +713,36 @@ static int S_Codec_DecodePacket( soundStream_t *pStream, short *psOut, int iMaxF
 
 qboolean S_CodecStreamRead( soundStream_t *pStream, int iFirstFrame, int iFrames, short *psOut )
 {
+	if ( !pStream || !psOut || iFrames <= 0 ) {
+		return qfalse;
+	}
+
 	const int iQuarter		=  (int)sizeof( pStream->window ) / 4;
 	const int iThreeQuarters= ( (int)sizeof( pStream->window ) * 3 ) / 4;
 
 	const int iBytesPerFrame = S_Codec_OutBytesPerFrame( pStream );
+	const int iCount = iFrames * iBytesPerFrame;
 
-	int iCount = iFrames * iBytesPerFrame;
-	int iStart = iFirstFrame * iBytesPerFrame;
+	if ( !pStream->open || iFirstFrame < 0 ) {
+		memset( psOut, 0, (size_t)iCount );
+		return qfalse;
+	}
+
+	const int iStart = iFirstFrame * iBytesPerFrame;
 
 	if ( iStart < pStream->windowPos ) {
 		// A request from before the window has already been scrolled past. The
 		// old code called this time travel and gave up; so do we, but silently,
 		// because it happens at the seam of a seek and is not an error.
-		memset( psOut, 0, iCount );
+		memset( psOut, 0, (size_t)iCount );
 		return qfalse;
 	}
+
+	// Stereo-to-mono decodes 2ch in-place into window before folding to 1ch,
+	// so reserve 4 bytes/frame of headroom in window for that decode step.
+	const int iDecodeBytesPerFrame = ( pStream->channels == 2 && !pStream->wantStereo )
+		? (int)( 2 * sizeof( short ) )
+		: iBytesPerFrame;
 
 	qboolean bStillGoing = qtrue;
 
@@ -660,7 +760,7 @@ qboolean S_CodecStreamRead( soundStream_t *pStream, int iFirstFrame, int iFrames
 		// around that; keeping the same step keeps the same invariant.
 		const int iPacketFrames = 1152;
 		const int iRoom = (int)sizeof( pStream->window ) - pStream->writePos;
-		if ( iRoom < iPacketFrames * iBytesPerFrame ) {
+		if ( iRoom < iPacketFrames * iDecodeBytesPerFrame ) {
 			break;
 		}
 
@@ -685,8 +785,21 @@ qboolean S_CodecStreamRead( soundStream_t *pStream, int iFirstFrame, int iFrames
 		}
 	}
 
-	assert( iStart >= pStream->windowPos );
-	memcpy( psOut, pStream->window + ( iStart - pStream->windowPos ), iCount );
+	// Enforce window bounds in both Debug and Release builds (FND-86).
+	const int iRel = iStart - pStream->windowPos;
+	if ( iRel < 0 || iRel >= (int)sizeof( pStream->window ) ) {
+		memset( psOut, 0, (size_t)iCount );
+		return qfalse;
+	}
+
+	const int iMaxCopy = (int)sizeof( pStream->window ) - iRel;
+	if ( iCount <= iMaxCopy ) {
+		memcpy( psOut, pStream->window + iRel, (size_t)iCount );
+	} else {
+		memcpy( psOut, pStream->window + iRel, (size_t)iMaxCopy );
+		memset( (byte *)psOut + iMaxCopy, 0, (size_t)( iCount - iMaxCopy ) );
+		bStillGoing = qfalse;
+	}
 
 	return bStillGoing;
 }
@@ -717,6 +830,9 @@ qboolean S_CodecStreamSeekSeconds( soundStream_t *pStream, float fSeconds )
 	// in fast-forward mode until it was within three seconds of the target and
 	// then decoded normally, which is what you write when the format cannot
 	// tell you where anything is.
+	if ( !std::isfinite( fSeconds ) || fSeconds < 0.0f ) {
+		fSeconds = 0.0f;
+	}
 	const drmp3_uint64 iFrame = (drmp3_uint64)( fSeconds * (float)pStream->rate );
 
 	qboolean bSought;

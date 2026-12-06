@@ -577,6 +577,96 @@ static void RunStereo( const char *psFixture )
 	free( pStream );
 }
 
+// FND-86: 6-channel Ogg Vorbis must never overflow soundStream_t::window[50000]
+// into adjacent fields or memory, must fold cleanly to mono or stereo for both
+// streaming and whole-file decode, and must survive negative seek / huge read.
+static void RunMultiChannel( const char *psPath )
+{
+	FILE *f = fopen( psPath, "rb" );
+	if ( !f ) {
+		CHECK( false, "could not read 6ch fixture %s", psPath );
+		return;
+	}
+	fseek( f, 0, SEEK_END );
+	const long lLen = ftell( f );
+	fseek( f, 0, SEEK_SET );
+	std::vector<unsigned char> data( (size_t)lLen );
+	if ( lLen <= 0 || fread( data.data(), 1, (size_t)lLen, f ) != (size_t)lLen ) {
+		fclose( f );
+		CHECK( false, "short read on 6ch fixture %s", psPath );
+		return;
+	}
+	fclose( f );
+	const int iLen = (int)lLen;
+
+	// 1) Whole-file decode: mono and stereo requests must return 1 or 2 channels
+	short *psMono = NULL;
+	int iMonoFrames = 0, iMonoRate = 0, iMonoCh = 0;
+	CHECK( S_CodecDecodeAll( data.data(), iLen, qfalse, &psMono, &iMonoFrames, &iMonoRate, &iMonoCh ) == qtrue,
+		   "6ch Ogg whole-file mono decode failed" );
+	CHECK( iMonoCh == 1 && iMonoFrames > 44100 && iMonoRate == 44100,
+		   "6ch Ogg mono decode returned ch=%d frames=%d rate=%d", iMonoCh, iMonoFrames, iMonoRate );
+	if ( psMono ) {
+		Z_Free( psMono );
+	}
+
+	short *psStereo = NULL;
+	int iStereoFrames = 0, iStereoRate = 0, iStereoCh = 0;
+	CHECK( S_CodecDecodeAll( data.data(), iLen, qtrue, &psStereo, &iStereoFrames, &iStereoRate, &iStereoCh ) == qtrue,
+		   "6ch Ogg whole-file stereo decode failed" );
+	CHECK( iStereoCh == 2 && iStereoFrames == iMonoFrames && iStereoRate == 44100,
+		   "6ch Ogg stereo decode returned ch=%d frames=%d rate=%d", iStereoCh, iStereoFrames, iStereoRate );
+	if ( psStereo ) {
+		Z_Free( psStereo );
+	}
+
+	// 2) Streaming across multiple window scrolls with a sentinel canary right
+	//    after soundStream_t to catch any write past window[50000].
+	struct GuardedStream {
+		soundStream_t	stream;
+		uint64_t		canary;
+	};
+	static const uint64_t kCanary = 0xDEADBEEFCAFEBABEULL;
+
+	for ( int wantStereo = 0; wantStereo <= 1; wantStereo++ ) {
+		GuardedStream *gs = (GuardedStream *)calloc( 1, sizeof( GuardedStream ) );
+		gs->canary = kCanary;
+
+		CHECK( S_CodecStreamOpen( &gs->stream, data.data(), iLen, wantStereo ? qtrue : qfalse ) == qtrue,
+			   "6ch Ogg stream open failed (wantStereo=%d)", wantStereo );
+		CHECK( S_CodecStreamChannels( &gs->stream ) == 6,
+			   "6ch Ogg reported %d channels", S_CodecStreamChannels( &gs->stream ) );
+
+		// Negative seek must clamp safely instead of casting negative float to uint64
+		S_CodecStreamSeekSeconds( &gs->stream, -2.5f );
+
+		const int iOutCh = wantStereo ? 2 : 1;
+		const int iStep = 512;
+		std::vector<short> buf( (size_t)( iStep * iOutCh ) );
+		int iPos = 0;
+		while ( iPos < iMonoFrames ) {
+			const int iChunk = ( iPos + iStep <= iMonoFrames ) ? iStep : ( iMonoFrames - iPos );
+			S_CodecStreamRead( &gs->stream, iPos, iChunk, buf.data() );
+			CHECK( gs->canary == kCanary, "6ch Ogg overflowed soundStream_t canary at frame %d (wantStereo=%d)", iPos, wantStereo );
+			CHECK( gs->stream.writePos >= 0 && gs->stream.writePos <= (int)sizeof( gs->stream.window ),
+				   "6ch Ogg corrupted writePos=%d at frame %d", gs->stream.writePos, iPos );
+			if ( gs->canary != kCanary ) {
+				break;
+			}
+			iPos += iChunk;
+		}
+
+		// Requesting more bytes than the whole window must not OOB-read in Release
+		std::vector<short> huge( 40000 );
+		S_CodecStreamRewind( &gs->stream );
+		S_CodecStreamRead( &gs->stream, 0, 20000, huge.data() );
+		CHECK( gs->canary == kCanary, "6ch Ogg huge read corrupted canary" );
+
+		S_CodecStreamClose( &gs->stream );
+		free( gs );
+	}
+}
+
 int main( int argc, char **argv )
 {
 	const char *psDir = ( argc > 1 ) ? argv[1] : "tools/verify/fixtures";
@@ -625,6 +715,9 @@ int main( int argc, char **argv )
 	// below discriminate rather than describe.
 	snprintf( sPath, sizeof( sPath ), "%s/tone_stereo.ogg", psDir );
 	RunStereo( sPath );
+
+	snprintf( sPath, sizeof( sPath ), "%s/tone_6ch.ogg", psDir );
+	RunMultiChannel( sPath );
 
 	if ( s_failures ) {
 		printf( "%d check(s) failed\n", s_failures );
