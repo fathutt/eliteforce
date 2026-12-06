@@ -112,13 +112,30 @@ namespace
 	// reads: a device that opened is not a device that was fed.
 	std::atomic<int> al_refills{ 0 };
 	std::atomic<int> al_underruns{ 0 };
+	std::atomic<int> al_errors{ 0 };
 
 	int dmapos = 0;		// mono samples into the ring
 	std::vector<short> al_scratch;
 
 	cvar_t *s_alDevice;
 
-	void AL_FillBuffer( ALuint buffer )
+	// Log OpenAL errors unconditionally (including Release), rate-limited so
+	// a disconnected device cannot flood the console on every 4 ms wake.
+	bool AL_CheckError( const char *where )
+	{
+		const ALenum err = alGetError();
+		if ( err == AL_NO_ERROR )
+			return true;
+
+		const int n = al_errors.fetch_add( 1, std::memory_order_relaxed );
+		if ( n < 8 )
+		{
+			Com_Printf( S_COLOR_YELLOW "OpenAL: error 0x%x in %s\n", (unsigned)err, where );
+		}
+		return false;
+	}
+
+	bool AL_FillBuffer( ALuint buffer )
 	{
 		const int want = kBufferFrames * dma.channels;
 		const short *ring = reinterpret_cast<const short *>( dma.buffer );
@@ -138,6 +155,7 @@ namespace
 		}
 
 		alBufferData( buffer, al_format, out, want * (ALsizei)sizeof( short ), dma.speed );
+		return AL_CheckError( "alBufferData" );
 	}
 
 	void AL_ThreadFunc()
@@ -149,23 +167,32 @@ namespace
 
 				ALint processed = 0;
 				alGetSourcei( al_source, AL_BUFFERS_PROCESSED, &processed );
-				while ( processed-- > 0 )
+				if ( AL_CheckError( "alGetSourcei(AL_BUFFERS_PROCESSED)" ) )
 				{
-					ALuint buffer = 0;
-					alSourceUnqueueBuffers( al_source, 1, &buffer );
-					AL_FillBuffer( buffer );
-					alSourceQueueBuffers( al_source, 1, &buffer );
-					al_refills++;
+					while ( processed-- > 0 )
+					{
+						ALuint buffer = 0;
+						alSourceUnqueueBuffers( al_source, 1, &buffer );
+						if ( !AL_CheckError( "alSourceUnqueueBuffers" ) || buffer == 0 )
+							break;
+						if ( !AL_FillBuffer( buffer ) )
+							break;
+						alSourceQueueBuffers( al_source, 1, &buffer );
+						if ( !AL_CheckError( "alSourceQueueBuffers" ) )
+							break;
+						al_refills++;
+					}
 				}
 
 				if ( !al_paused.load() )
 				{
 					ALint state = AL_PLAYING;
 					alGetSourcei( al_source, AL_SOURCE_STATE, &state );
-					if ( state != AL_PLAYING )
+					if ( AL_CheckError( "alGetSourcei(AL_SOURCE_STATE)" ) && state != AL_PLAYING )
 					{
 						alSourcePlay( al_source );
-						al_underruns++;
+						if ( AL_CheckError( "alSourcePlay" ) )
+							al_underruns++;
 					}
 				}
 			}
@@ -254,12 +281,16 @@ qboolean SNDDMA_Init( int sampleFrequencyInKHz )
 		return qfalse;
 	}
 
+	// Clear any prior OpenAL error state before creating objects (FND-125).
+	alGetError();
+	al_errors.store( 0, std::memory_order_relaxed );
+
 	// No Doppler: the source is the whole mix and stands still (AV spec 3.4).
 	alDopplerFactor( 0.0f );
 
 	alGenSources( 1, &al_source );
 	alGenBuffers( kBuffers, al_buffers );
-	if ( alGetError() != AL_NO_ERROR )
+	if ( !AL_CheckError( "alGenSources/alGenBuffers" ) || !al_source || !al_buffers[0] )
 	{
 		Com_Printf( "OpenAL: could not create the output source\n" );
 		SNDDMA_Shutdown();
@@ -273,6 +304,7 @@ qboolean SNDDMA_Init( int sampleFrequencyInKHz )
 	const bool direct = alIsExtensionPresent( "AL_SOFT_direct_channels" ) == AL_TRUE;
 	if ( direct )
 		alSourcei( al_source, AL_DIRECT_CHANNELS_SOFT, AL_TRUE );
+	AL_CheckError( "alSource setup" );
 
 	dmapos = 0;
 	dma.samplebits = 16;
@@ -281,14 +313,33 @@ qboolean SNDDMA_Init( int sampleFrequencyInKHz )
 	dma.submission_chunk = 1;
 	dma.speed = speed;
 	dma.buffer = (byte *)calloc( 1, dma.samples * ( dma.samplebits / 8 ) );
+	if ( !dma.buffer )
+	{
+		Com_Printf( "OpenAL: failed to allocate DMA ring buffer\n" );
+		SNDDMA_Shutdown();
+		return qfalse;
+	}
 	al_format = AL_FORMAT_STEREO16;
 	al_scratch.assign( kBufferFrames * dma.channels, 0 );
 
 	// Primed with the ring, which is silence: the source starts on something.
 	for ( ALuint buffer : al_buffers )
-		AL_FillBuffer( buffer );
+	{
+		if ( !AL_FillBuffer( buffer ) )
+		{
+			Com_Printf( "OpenAL: failed to prime output buffers\n" );
+			SNDDMA_Shutdown();
+			return qfalse;
+		}
+	}
 	alSourceQueueBuffers( al_source, kBuffers, al_buffers );
 	alSourcePlay( al_source );
+	if ( !AL_CheckError( "alSourceQueueBuffers/alSourcePlay" ) )
+	{
+		Com_Printf( "OpenAL: failed to start playback on output source\n" );
+		SNDDMA_Shutdown();
+		return qfalse;
+	}
 
 	ALCint deviceRate = 0;
 	alcGetIntegerv( al_device, ALC_FREQUENCY, 1, &deviceRate );

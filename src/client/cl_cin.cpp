@@ -116,10 +116,10 @@ typedef struct {
 	unsigned int		roq_id;
 	long				screenDelta;
 
-	void ( *VQ0)(byte *status, void *qdata );
-	void ( *VQ1)(byte *status, void *qdata );
-	void ( *VQNormal)(byte *status, void *qdata );
-	void ( *VQBuffer)(byte *status, void *qdata );
+	void ( *VQ0)(byte *status, void *qdata, unsigned int dataLen );
+	void ( *VQ1)(byte *status, void *qdata, unsigned int dataLen );
+	void ( *VQNormal)(byte *status, void *qdata, unsigned int dataLen );
+	void ( *VQBuffer)(byte *status, void *qdata, unsigned int dataLen );
 
 	long        samplesPerPixel;        // defaults to 2
 	byte*				gray;
@@ -436,11 +436,28 @@ static void blit2_32( byte *src, byte *dst, int spl  )
 *
 ******************************************************************************/
 
-static void blitVQQuad32fs( byte **status, unsigned char *data )
+static qboolean DF3_RoqMotionInLinbuf( const byte *src, int spl, int blockW, int blockH )
+{
+	const byte * const base = cin.linbuf;
+	const byte * const end = cin.linbuf + sizeof( cin.linbuf );
+	if ( src < base || src >= end || spl < 0 ) {
+		return qfalse;
+	}
+	const size_t span = (size_t)( blockH - 1 ) * (size_t)spl + (size_t)blockW * 4u;
+	return ( (size_t)( end - src ) >= span ) ? qtrue : qfalse;
+}
+
+static void blitVQQuad32fs( byte **status, unsigned char *data, unsigned int dataLen )
 {
 unsigned short	newd, celdata, code;
 unsigned int	index, i;
 int		spl;
+const unsigned char * const dataEnd = data + dataLen;
+
+	if ( !status || !status[0] ) {
+		cinTable[currentHandle].status = FMV_EOF;
+		return;
+	}
 
 	newd	= 0;
 	celdata = 0;
@@ -450,6 +467,10 @@ int		spl;
 
 	do {
 		if (!newd) {
+			if ( data + 2 > dataEnd ) {
+				cinTable[currentHandle].status = FMV_EOF;
+				return;
+			}
 			newd = 7;
 			celdata = data[0] + data[1]*256;
 			data += 2;
@@ -462,6 +483,10 @@ int		spl;
 
 		switch (code) {
 			case	0x8000:													// vq code
+				if ( data + 1 > dataEnd ) {
+					cinTable[currentHandle].status = FMV_EOF;
+					return;
+				}
 				blit8_32( (byte *)&vq8[(*data)*128], status[index], spl );
 				data++;
 				index += 5;
@@ -469,7 +494,15 @@ int		spl;
 			case	0xc000:													// drop
 				index++;													// skip 8x8
 				for(i=0;i<4;i++) {
+					if ( !status[index] ) {
+						cinTable[currentHandle].status = FMV_EOF;
+						return;
+					}
 					if (!newd) {
+						if ( data + 2 > dataEnd ) {
+							cinTable[currentHandle].status = FMV_EOF;
+							return;
+						}
 						newd = 7;
 						celdata = data[0] + data[1]*256;
 						data += 2;
@@ -481,10 +514,18 @@ int		spl;
 
 					switch (code) {											// code in top two bits of code
 						case	0x8000:										// 4x4 vq code
+							if ( data + 1 > dataEnd ) {
+								cinTable[currentHandle].status = FMV_EOF;
+								return;
+							}
 							blit4_32( (byte *)&vq4[(*data)*32], status[index], spl );
 							data++;
 							break;
 						case	0xc000:										// 2x2 vq code
+							if ( data + 4 > dataEnd ) {
+								cinTable[currentHandle].status = FMV_EOF;
+								return;
+							}
 							blit2_32( (byte *)&vq2[(*data)*8], status[index], spl );
 							data++;
 							blit2_32( (byte *)&vq2[(*data)*8], status[index]+8, spl );
@@ -495,7 +536,16 @@ int		spl;
 							data++;
 							break;
 						case	0x4000:										// motion compensation
-							move4_32( status[index] + cin.mcomp[(*data)], status[index], spl );
+							if ( data + 1 > dataEnd ) {
+								cinTable[currentHandle].status = FMV_EOF;
+								return;
+							}
+							{
+								byte *src = status[index] + cin.mcomp[(*data)];
+								if ( DF3_RoqMotionInLinbuf( src, spl, 4, 4 ) ) {
+									move4_32( src, status[index], spl );
+								}
+							}
 							data++;
 							break;
 					}
@@ -503,7 +553,16 @@ int		spl;
 				}
 				break;
 			case	0x4000:													// motion compensation
-				move8_32( status[index] + cin.mcomp[(*data)], status[index], spl );
+				if ( data + 1 > dataEnd ) {
+					cinTable[currentHandle].status = FMV_EOF;
+					return;
+				}
+				{
+					byte *src = status[index] + cin.mcomp[(*data)];
+					if ( DF3_RoqMotionInLinbuf( src, spl, 8, 8 ) ) {
+						move8_32( src, status[index], spl );
+					}
+				}
 				data++;
 				index += 5;
 				break;
@@ -650,7 +709,7 @@ static unsigned int yuv_to_rgb24( long y, long u, long v )
 *
 ******************************************************************************/
 
-static void decodeCodeBook( byte *input, unsigned short roq_flags )
+static void decodeCodeBook( byte *input, unsigned int inputLen, unsigned short roq_flags )
 {
 	long	i, j, two, four;
 	unsigned short	*aptr, *bptr, *cptr, *dptr;
@@ -660,6 +719,13 @@ static void decodeCodeBook( byte *input, unsigned short roq_flags )
 		unsigned int *i;
 		unsigned short *s;
 	} iaptr, ibptr, icptr, idptr;
+
+	if ( !DF3_RoqCodebookFits( roq_flags, inputLen ) ) {
+		Com_Printf( S_COLOR_YELLOW "cinematic %s: truncated ROQ_CODEBOOK (%u bytes for flags 0x%04x)\n",
+			cinTable[currentHandle].fileName, inputLen, (unsigned int)roq_flags );
+		cinTable[currentHandle].status = FMV_EOF;
+		return;
+	}
 
 	if (!roq_flags) {
 		two = four = 256;
@@ -900,7 +966,7 @@ static void decodeCodeBook( byte *input, unsigned short roq_flags )
 			for(i=0;i<four;i++) {
 				iaptr.s = vq2;
 				iaptr.i += (*input++)*2;
-				ibptr.s = vq2 + (*input++)*2;
+				ibptr.s = vq2;
 				ibptr.i += (*input++)*2;
 				for(j=0;j<2;j++) {
 					VQ2TO2(iaptr.i,ibptr.i,icptr.i,idptr.i);
@@ -1108,8 +1174,8 @@ static void initRoQ( void )
 {
 	if (currentHandle < 0) return;
 
-	cinTable[currentHandle].VQNormal = (void (*)(byte *, void *))blitVQQuad32fs;
-	cinTable[currentHandle].VQBuffer = (void (*)(byte *, void *))blitVQQuad32fs;
+	cinTable[currentHandle].VQNormal = (void (*)(byte *, void *, unsigned int))blitVQQuad32fs;
+	cinTable[currentHandle].VQBuffer = (void (*)(byte *, void *, unsigned int))blitVQQuad32fs;
 	cinTable[currentHandle].samplesPerPixel = 4;
 	ROQ_GenYUVTables();
 	RllSetupTable();
@@ -1202,7 +1268,7 @@ static void RoQInterrupt(void)
 		return;
 	}
 
-	FS_Read( cin.file, cinTable[currentHandle].RoQFrameSize+8, cinTable[currentHandle].iFile );
+	const int readBytes = FS_Read( cin.file, cinTable[currentHandle].RoQFrameSize+8, cinTable[currentHandle].iFile );
 	if ( cinTable[currentHandle].RoQPlayed >= cinTable[currentHandle].ROQSize ) {
 		if (cinTable[currentHandle].holdAtEnd==qfalse) {
 			if (cinTable[currentHandle].looping) {
@@ -1216,23 +1282,40 @@ static void RoQInterrupt(void)
 		return;
 	}
 
+	const byte * const chunkEnd = cin.file + ( ( readBytes > 0 && (size_t)readBytes <= sizeof( cin.file ) ) ? (size_t)readBytes : 0 );
 	framedata = cin.file;
 //
 // new frame is ready
 //
 redump:
+	{
+		const unsigned int availBytes = ( framedata >= cin.file && framedata <= chunkEnd )
+			? (unsigned int)( chunkEnd - framedata ) : 0u;
+		const unsigned int payloadLen = ( cinTable[currentHandle].RoQFrameSize < availBytes )
+			? cinTable[currentHandle].RoQFrameSize : availBytes;
+
 	switch(cinTable[currentHandle].roq_id)
 	{
 		case	ROQ_QUAD_VQ:
+			if ( cinTable[currentHandle].numQuads < 0
+				|| !cinTable[currentHandle].VQ0
+				|| !cinTable[currentHandle].VQ1
+				|| !cin.qStatus[0][0]
+				|| !cin.qStatus[1][0] ) {
+				Com_Printf( S_COLOR_YELLOW "cinematic %s: ROQ_QUAD_VQ before ROQ_QUAD_INFO, stopping\n",
+					cinTable[currentHandle].fileName );
+				cinTable[currentHandle].status = FMV_EOF;
+				return;
+			}
 			if ((cinTable[currentHandle].numQuads&1)) {
 				cinTable[currentHandle].normalBuffer0 = cinTable[currentHandle].t[1];
 				RoQPrepMcomp( cinTable[currentHandle].roqF0, cinTable[currentHandle].roqF1 );
-				cinTable[currentHandle].VQ1( (byte *)cin.qStatus[1], framedata);
+				cinTable[currentHandle].VQ1( (byte *)cin.qStatus[1], framedata, payloadLen );
 				cinTable[currentHandle].buf = 	cin.linbuf + cinTable[currentHandle].screenDelta;
 			} else {
 				cinTable[currentHandle].normalBuffer0 = cinTable[currentHandle].t[0];
 				RoQPrepMcomp( cinTable[currentHandle].roqF0, cinTable[currentHandle].roqF1 );
-				cinTable[currentHandle].VQ0( (byte *)cin.qStatus[0], framedata );
+				cinTable[currentHandle].VQ0( (byte *)cin.qStatus[0], framedata, payloadLen );
 				cinTable[currentHandle].buf = 	cin.linbuf;
 			}
 			if (cinTable[currentHandle].numQuads == 0) {		// first frame
@@ -1242,37 +1325,37 @@ redump:
 			cinTable[currentHandle].dirty = qtrue;
 			break;
 		case	ROQ_CODEBOOK:
-			decodeCodeBook( framedata, (unsigned short)cinTable[currentHandle].roq_flags );
+			decodeCodeBook( framedata, payloadLen, (unsigned short)cinTable[currentHandle].roq_flags );
 			break;
 		case	ZA_SOUND_MONO:
 			if (!cinTable[currentHandle].silent) {
-				if ( !DF3_RoqAudioFits( cinTable[currentHandle].RoQFrameSize, 0, sizeof( sbuf ) / sizeof( sbuf[0] ) ) ) {
+				if ( !DF3_RoqAudioFits( payloadLen, 0, sizeof( sbuf ) / sizeof( sbuf[0] ) ) ) {
 					Com_Printf( S_COLOR_YELLOW "cinematic %s: mono audio chunk (%u bytes) exceeds sbuf, skipping\n",
-						cinTable[currentHandle].fileName, (unsigned int)cinTable[currentHandle].RoQFrameSize );
+						cinTable[currentHandle].fileName, payloadLen );
 					break;
 				}
-				ssize = RllDecodeMonoToStereo( framedata, sbuf, cinTable[currentHandle].RoQFrameSize, 0, (unsigned short)cinTable[currentHandle].roq_flags);
+				ssize = RllDecodeMonoToStereo( framedata, sbuf, payloadLen, 0, (unsigned short)cinTable[currentHandle].roq_flags);
 				S_RawSamples( ssize, 22050, 2, 2, (byte *)sbuf, s_volume->value, qtrue );
 			}
 			break;
 		case	ZA_SOUND_STEREO:
 			if (!cinTable[currentHandle].silent) {
-				if ( !DF3_RoqAudioFits( cinTable[currentHandle].RoQFrameSize, 1, sizeof( sbuf ) / sizeof( sbuf[0] ) ) ) {
+				if ( !DF3_RoqAudioFits( payloadLen, 1, sizeof( sbuf ) / sizeof( sbuf[0] ) ) ) {
 					Com_Printf( S_COLOR_YELLOW "cinematic %s: stereo audio chunk (%u bytes) exceeds sbuf, skipping\n",
-						cinTable[currentHandle].fileName, (unsigned int)cinTable[currentHandle].RoQFrameSize );
+						cinTable[currentHandle].fileName, payloadLen );
 					break;
 				}
 				if (cinTable[currentHandle].numQuads == -1) {
 					S_Update();
 					s_rawend = s_soundtime;
 				}
-				ssize = RllDecodeStereoToStereo( framedata, sbuf, cinTable[currentHandle].RoQFrameSize, 0, (unsigned short)cinTable[currentHandle].roq_flags);
+				ssize = RllDecodeStereoToStereo( framedata, sbuf, payloadLen, 0, (unsigned short)cinTable[currentHandle].roq_flags);
 				S_RawSamples( ssize, 22050, 2, 2, (byte *)sbuf, s_volume->value, qtrue );
 			}
 			break;
 		case	ROQ_QUAD_INFO:
 			if (cinTable[currentHandle].numQuads == -1) {
-				if ( !readQuadInfo( framedata ) ) {
+				if ( payloadLen < 8 || !readQuadInfo( framedata ) ) {
 					cinTable[currentHandle].status = FMV_EOF;
 					return;
 				}
@@ -1294,6 +1377,7 @@ redump:
 			cinTable[currentHandle].status = FMV_EOF;
 			break;
 	}
+	}
 //
 // read in next frame data
 //
@@ -1310,6 +1394,11 @@ redump:
 		return;
 	}
 
+	if ( framedata < cin.file || framedata > chunkEnd
+		|| (size_t)( chunkEnd - framedata ) < (size_t)cinTable[currentHandle].RoQFrameSize + 8u ) {
+		cinTable[currentHandle].status = FMV_EOF;
+		return;
+	}
 	framedata		 += cinTable[currentHandle].RoQFrameSize;
 	cinTable[currentHandle].roq_id		 = framedata[0] + framedata[1]*256;
 	cinTable[currentHandle].RoQFrameSize = framedata[2] + framedata[3]*256 + framedata[4]*65536;
@@ -1330,6 +1419,10 @@ redump:
 	{
 		cinTable[currentHandle].inMemory = (qboolean)(((int)cinTable[currentHandle].inMemory)-1);
 		framedata += 8;
+		if ( framedata > chunkEnd || (size_t)( chunkEnd - framedata ) < (size_t)cinTable[currentHandle].RoQFrameSize ) {
+			cinTable[currentHandle].status = FMV_EOF;
+			return;
+		}
 		goto redump;
 	}
 //
@@ -1533,7 +1626,8 @@ e_status CIN_RunCinematic (int handle)
 	cinTable[currentHandle].tfps = ((((CIN_Now()) - cinTable[currentHandle].startTime)*cinTable[currentHandle].roqFPS)/1000);
 
 	start = cinTable[currentHandle].startTime;
-	while(  (cinTable[currentHandle].tfps != cinTable[currentHandle].numQuads)
+	while( ( cinTable[currentHandle].tfps > cinTable[currentHandle].numQuads
+			 || cinTable[currentHandle].buf == NULL )
 		&& (cinTable[currentHandle].status == FMV_PLAY) )
 	{
 		RoQInterrupt();
@@ -1555,10 +1649,11 @@ e_status CIN_RunCinematic (int handle)
 		RoQReset();
 	  } else {
 		RoQShutdown();
+		return FMV_EOF;
 	  }
 	}
 
-	return cinTable[currentHandle].status;
+	return cinTable[handle].status;
 }
 
 // These two used to be declared here by hand, because the header that had
@@ -1595,7 +1690,18 @@ int CIN_PlayCinematic( const char *arg, int x, int y, int w, int h, int systemBi
 
 	Com_DPrintf("CIN_PlayCinematic( %s )\n", arg);
 
-	memset(&cin, 0, sizeof(cinematics_t) );
+	{
+		qboolean hasOtherActive = qfalse;
+		for ( i = 0; i < MAX_VIDEO_HANDLES; i++ ) {
+			if ( cinTable[i].fileName[0] ) {
+				hasOtherActive = qtrue;
+				break;
+			}
+		}
+		if ( !hasOtherActive ) {
+			memset( &cin, 0, sizeof( cinematics_t ) );
+		}
+	}
 	currentHandle = CIN_HandleForVideo();
 
 	cin.currentHandle = currentHandle;
@@ -1607,6 +1713,10 @@ int CIN_PlayCinematic( const char *arg, int x, int y, int w, int h, int systemBi
 
 	if (cinTable[currentHandle].ROQSize<=0) {
 		Com_Printf(S_COLOR_RED"ERROR: playCinematic: %s not found!\n", arg);
+		if ( cinTable[currentHandle].iFile ) {
+			FS_FCloseFile( cinTable[currentHandle].iFile );
+			cinTable[currentHandle].iFile = 0;
+		}
 		cinTable[currentHandle].fileName[0] = 0;
 		return -1;
 	}
@@ -1850,9 +1960,11 @@ static void CIN_AddTextCrawl()
 	//time's up
 	if (cls.realtime-CL_iPlaybackStartTime >= TC_STOPTIME)
 	{
-//		cinTable[currentHandle].holdAtEnd = qfalse;
-		cinTable[CL_handle].status = FMV_EOF;
-		RoQShutdown();
+		if ( CL_handle >= 0 ) {
+			currentHandle = CL_handle;
+			cinTable[CL_handle].status = FMV_EOF;
+			RoQShutdown();
+		}
 		SCR_StopCinematic();	// change ROQ from FMV_IDLE to FMV_EOF, and clear some other vars
 	}
 }
@@ -2128,7 +2240,7 @@ static void PlayCinematic(const char *arg, const char *s, qboolean qbInGame)
 			{
 				SCR_RunCinematic();
 			}
-			while (cinTable[currentHandle].buf == NULL && cinTable[currentHandle].status == FMV_PLAY);		// wait for first frame (load codebook and sound)
+			while (CL_handle >= 0 && cinTable[CL_handle].buf == NULL && cinTable[CL_handle].status == FMV_PLAY);		// wait for first frame (load codebook and sound)
 
 			if (qbInGame)
 			{

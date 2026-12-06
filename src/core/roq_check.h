@@ -144,4 +144,28 @@ static int DF3_RoqAudioFits( unsigned int frameSize, int isStereo, unsigned long
 	return needed <= sbufShorts;
 }
 
+/*
+Does a ROQ_CODEBOOK chunk have enough bytes for the 2x2 and 4x4 entries its
+roq_flags header declares? (FND-125)
+*/
+static int DF3_RoqCodebookFits( unsigned short roq_flags, unsigned int inputLen )
+{
+	unsigned long long two, four, needed;
+
+	if ( !roq_flags ) {
+		two = 256ULL;
+		four = 256ULL;
+	} else {
+		two = (unsigned long long)( roq_flags >> 8 );
+		if ( !two ) {
+			two = 256ULL;
+		}
+		four = (unsigned long long)( roq_flags & 0xffU );
+	}
+
+	/* Each 2x2 entry consumes 6 bytes; each 4x4 entry consumes 4 bytes (2 * 2). */
+	needed = two * 6ULL + four * 4ULL;
+	return needed <= (unsigned long long)inputLen;
+}
+
 #endif

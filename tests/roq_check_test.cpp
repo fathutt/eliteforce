@@ -240,6 +240,20 @@ int main( void )
 		CHECK( !DF3_RoqAudioFits( 0xffffffffu, 1, sbufShorts ), "0xffffffff stereo audio accepted" );
 	}
 
+	/* ---- codebook chunk bounds (FND-125) ---- */
+	{
+		/* flags == 0 -> 256 * 6 + 256 * 4 = 2560 bytes */
+		CHECK( DF3_RoqCodebookFits( 0, 2560 ), "full codebook exact size refused" );
+		CHECK( !DF3_RoqCodebookFits( 0, 2559 ), "truncated full codebook accepted" );
+		CHECK( !DF3_RoqCodebookFits( 0, 0 ), "empty codebook accepted" );
+		/* flags == 0x0203 -> 2 * 6 + 3 * 4 = 24 bytes */
+		CHECK( DF3_RoqCodebookFits( 0x0203, 24 ), "small codebook exact size refused" );
+		CHECK( !DF3_RoqCodebookFits( 0x0203, 23 ), "truncated small codebook accepted" );
+		/* high byte == 0 with low byte != 0 -> two=256, four=1 -> 1540 bytes */
+		CHECK( DF3_RoqCodebookFits( 0x0001, 1540 ), "two=256 four=1 exact size refused" );
+		CHECK( !DF3_RoqCodebookFits( 0x0001, 1539 ), "two=256 four=1 truncated accepted" );
+	}
+
 	printf( "%i check(s), %i failure(s)\n", checks, failures );
 	return failures ? 1 : 0;
 }

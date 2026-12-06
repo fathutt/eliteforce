@@ -250,8 +250,6 @@ loopSound_t	loopSounds[MAX_LOOP_SOUNDS];
 int			s_rawend;
 portable_samplepair_t	s_rawsamples[MAX_RAW_SAMPLES];
 vec3_t		s_entityPosition[MAX_GENTITIES];
-int			s_entityWavVol[MAX_GENTITIES];
-int			s_entityWavVol_back[MAX_GENTITIES];
 
 // WHEN A VOICE STARTS, AND HOW LONG IT IS - for the game, not for the mouth.
 //
@@ -469,10 +467,20 @@ void S_Init( void ) {
 
 // only called from snd_restart. QA request...
 //
+static int SND_FreeSFXMem(sfx_t *sfx);
+#ifdef _DEBUG
+static void S_DefaultSound( sfx_t *sfx );
+#endif
+
 void S_ReloadAllUsedSounds(void)
 {
 	if (s_soundStarted && !s_soundMuted )
 	{
+#ifdef _DEBUG
+		if ( s_numSfx > 0 && !s_knownSfx[0].pSoundData && s_knownSfx[0].bDefaultSound ) {
+			S_DefaultSound( &s_knownSfx[0] );
+		}
+#endif
 		// new bit, reload all soundsthat are used on the current level...
 		//
 		for (int i=1 ; i < s_numSfx ; i++)	// start @ 1 to skip freeing default sound
@@ -493,13 +501,22 @@ void S_ReloadAllUsedSounds(void)
 void S_Shutdown( void )
 {
 	if ( !s_soundStarted ) {
+		// AS_Init() runs even with s_initsound 0 or when OpenAL fails to open,
+		// and s_knownSfx[0] may hold the debug default buffer (FND-125).
+		if ( s_numSfx > 0 ) {
+			SND_FreeSFXMem( &s_knownSfx[0] );
+		}
+		AS_Free();
 		return;
 	}
 
 	S_FreeAllSFXMem();
+	if ( s_numSfx > 0 ) {
+		SND_FreeSFXMem( &s_knownSfx[0] );
+	}
 	S_UnCacheDynamicMusic();
 
-		SNDDMA_Shutdown();
+	SNDDMA_Shutdown();
 
 	s_soundStarted = 0;
 
@@ -1168,10 +1185,6 @@ void S_StartSound(const vec3_t origin, int entityNum, soundChannel_t entchannel,
 	if (entchannel < CHAN_AMBIENT && entityNum == listener_number) {	//only do it for body sounds not local sounds
 		ch->master_vol = SOUND_MAXVOL * SOUND_FMAXVOL;	//this won't be attenuated so let it scale down
 	}
-	if ( entchannel == CHAN_VOICE || entchannel == CHAN_VOICE_ATTEN || entchannel == CHAN_VOICE_GLOBAL )
-	{
-		s_entityWavVol[ ch->entnum ] = -1;	//we've started the sound but it's silent for now
-	}
 
 	if (sfx->eSoundCompressionMethod == ct_MP3)
 	{
@@ -1316,8 +1329,6 @@ void S_StopSounds(void)
 		memset(s_channels, 0, sizeof(s_channels));
 		S_WireChannelStreams();
 
-	// clear out the lip synching override array
-	memset(s_entityWavVol, 0,sizeof(s_entityWavVol));
 	memset(s_entityVoiceStartMs, 0, sizeof(s_entityVoiceStartMs));
 	memset(s_entityVoiceSfx, 0, sizeof(s_entityVoiceSfx));
 
@@ -1616,6 +1627,10 @@ void S_RawSamples( int samples, int rate, int width, int channels, const byte *d
 	if ( !s_soundStarted || s_soundMuted ) {
 		return;
 	}
+	if ( samples <= 0 || rate <= 0 || dma.speed <= 0 || !data
+		|| ( width != 1 && width != 2 ) || ( channels != 1 && channels != 2 ) ) {
+		return;
+	}
 
 	intVolume = 256 * volume;
 
@@ -1842,149 +1857,8 @@ void S_UpdateEntityPosition( int entityNum, const vec3_t origin )
 	VectorCopy( origin, s_entityPosition[entityNum] );
 }
 
-// Given a current wav we are playing, and our position within it, lets figure out its volume...
-//
-// (this is mostly Jake's code from EF1, which explains a lot...:-)
-//
-// When the mouth is allowed to move next.
-//
-// This was every 800 milliseconds, and that single number is most of why
-// characters talk like ventriloquists' dummies. A syllable is 150 to 250
-// milliseconds; sampling how open the mouth should be once every 800 means one
-// pose held across three to five of them, so the jaw is not late, it is
-// unrelated. Everything downstream - the five FACE_TALK animations, the
-// script tests on VoiceVolume - was working from a number that changed a bit
-// over once a second.
-//
-// s_lipSyncRate is that interval and defaults to 50 ms, which is the rate the
-// talk animations themselves were authored at (five frames per second in
-// animation.cfg). Set it to 800 to get the old mouth back.
-static int next_amplitude = 0;
-static int S_CheckAmplitude(channel_t	*ch, const int s_oldpaintedtime )
-{
-	// now, is this a cycle - or have we just started a new sample - where we should update the backup table, and write this value
-	// into the new table? or should we just take the value FROM the back up table and feed it out.
-	assert( ch->startSample != START_SAMPLE_IMMEDIATE );
-	if ( ch->startSample == s_oldpaintedtime || (next_amplitude < s_soundtime) )//(ch->startSample == START_SAMPLE_IMMEDIATE)//!s_entityWavVol_back[ch->entnum]
-	{
-		int	sample;
-		int	sample_total = 0;
-		int	count = 0;
-		short *current_pos_s;
-//		char *current_pos_c;
-		int	offset = 0;
-
-		// if we haven't started the sample yet, we must be at the beginning
-		current_pos_s = ((short*)ch->thesfx->pSoundData);
-//		current_pos_c = ((char*)ch->thesfx->data);
-
-		//if (ch->startSample != START_SAMPLE_IMMEDIATE)
-		//{
-			// figure out where we are in the sample right now.
-			offset = s_oldpaintedtime - ch->startSample;//s_paintedtime
-			current_pos_s += offset;
-//			current_pos_c += offset;
-		//}
-
-		// scan through 10 samples 100( at 11hz or 200 at 22hz) samples apart.
-		//
-		for (int i=0; i<10; i++)
-		{
-			//
-			// have we run off the end?
-			if ((offset + (i*100)) > ch->thesfx->iSoundLengthInSamples)
-			{
-				break;
-			}
-//			if (ch->thesfx->width == 1)
-//			{
-//				sample = current_pos_c[i*100];
-//			}
-//			else
-			{
-				switch (ch->thesfx->eSoundCompressionMethod)
-				{
-					case ct_16:
-					{
-						sample = current_pos_s[i*100];
-					}
-					break;
-
-					case ct_MP3:
-					{
-						const int iIndex = (i*100) + ((offset * /*ch->thesfx->width*/2) - ch->stream->windowPos);
-						const short* pwSamples = (short*) (ch->stream->window + iIndex);
-
-						sample = *pwSamples;
-					}
-					break;
-
-					default:
-					{
-						assert(0);
-						sample = 0;
-					}
-					break;
-				}
-
-//				if (sample < 0)
-//					sample = -sample;
-				sample = sample>>8;
-			}
-			// square it for better accuracy
-			sample_total += (sample * sample);
-			count++;
-		}
-
-		// if we are already done with this sample, then its silence
-		if (!count)
-		{
-			return(0);
-		}
-		sample_total /= count;
-
-		// I hate doing this, but its the simplest way
-		if (sample_total < ch->thesfx->fVolRange * s_lip_threshold_1->value)
-		{
-		// tell the scripts that are relying on this that we are still going, but actually silent right now.
-			sample = -1;
-		}
-		else
-		if (sample_total < ch->thesfx->fVolRange * s_lip_threshold_2->value)
-		{
-			sample = 1;
-		}
-		else
-		if (sample_total < ch->thesfx->fVolRange * s_lip_threshold_3->value)
-		{
-			sample = 2;
-		}
-		else
-		if (sample_total < ch->thesfx->fVolRange * s_lip_threshold_4->value)
-		{
-			sample = 3;
-		}
-		else
-		{
-			sample = 4;
-		}
-
-#ifdef _MSC_VER
-//		OutputDebugString(va("Returning sample %d\n",sample));
-#endif
-
-		// store away the value we got into the back up table
-		s_entityWavVol_back[ ch->entnum ] = sample;
-		return (sample);
-	}
-	// no, just get last value calculated from backup table
-	//
-	// No assert on the cached value. Zero is what this function answers for a
-	// sample that has run out - the !count path above returns it without
-	// writing the table - so the assert was on ordinary data, and a debug build
-	// stopped on a character finishing a line.
-	return (s_entityWavVol_back[ ch->entnum]);
-}
+// Dead mixer-side lip sync (S_CheckAmplitude / S_DoLipSynchs / s_entityWavVol)
+// removed in FND-125: replaced by deterministic S_VoiceEnvelope / S_VoiceRung (DET-04).
 
 /*
 ============
@@ -2087,53 +1961,6 @@ qboolean S_ScanChannelStarts( void ) {
 	}
 
 	return newSamples;
-}
-
-// this is now called AFTER the DMA painting, since it's only the painter calls that cause the MP3s to be unpacked,
-//	and therefore to have data readable by the lip-sync volume calc code.
-//
-void S_DoLipSynchs( const int s_oldpaintedtime )
-{
-	channel_t		*ch;
-	int				i;
-
-	// clear out the lip synching override array for this frame
-	memset(s_entityWavVol, 0,(MAX_GENTITIES * 4));
-
-	ch = s_channels;
-	for (i=0; i<MAX_CHANNELS ; i++, ch++) {
-		if ( !ch->thesfx ) {
-			continue;
-		}
-		if ( ch->loopSound ) {
-			continue;
-		}
-
-		// if we are playing a sample that should override the lip texture on its owning model, lets figure out
-		// what the amplitude is, stick it in a table, then return it
-		if ( ch->entchannel == CHAN_VOICE || ch->entchannel == CHAN_VOICE_ATTEN || ch->entchannel == CHAN_VOICE_GLOBAL )
-		{
-			// go away and work out amplitude for this sound we are playing right now.
-			s_entityWavVol[ ch->entnum ] = S_CheckAmplitude( ch, s_oldpaintedtime );
-			if ( s_show->integer == 3 ) {
-				Com_Printf( "(%i)%i %s vol = %i\n", ch->entnum, i, ch->thesfx->sSoundName, s_entityWavVol[ ch->entnum ] );
-			}
-		}
-	}
-
-	if (next_amplitude < s_soundtime)	{
-		int rate = s_lipSyncRate ? s_lipSyncRate->integer : 50;
-
-		if ( rate < 1 ) {
-			rate = 1;
-		}
-
-		// s_soundtime counts samples, not milliseconds, so the interval has to
-		// be scaled by the mixer's rate. The old constant did not, which meant
-		// the mouth moved twice as often at 44 kHz as at 22 - and the number
-		// that was tuned was tuned at one of them.
-		next_amplitude = s_soundtime + ( rate * dma.speed ) / 1000;
-	}
 }
 
 /*
@@ -2245,8 +2072,6 @@ void S_Update_(void) {
 		// Updates s_soundtime
 		S_GetSoundtime();
 
-		const int s_oldpaintedtime = s_paintedtime;
-
 		// clear any sound effects that end before the current time,
 		// and start any new sounds
 		S_ScanChannelStarts();
@@ -2269,8 +2094,6 @@ void S_Update_(void) {
 		S_PaintChannels (endtime);
 
 		SNDDMA_Submit ();
-
-		S_DoLipSynchs( s_oldpaintedtime );
 }
 
 
@@ -2623,6 +2446,8 @@ qboolean S_FileExists( const char *psFilename )
 //
 static void S_StopBackgroundTrack_Actual( MusicInfo_t *pMusicInfo )
 {
+	S_CodecStreamClose( &pMusicInfo->streamState_Bgrnd );
+
 	if ( pMusicInfo->s_backgroundFile )
 	{
 		if ( pMusicInfo->s_backgroundFile != -1)
@@ -2635,6 +2460,7 @@ static void S_StopBackgroundTrack_Actual( MusicInfo_t *pMusicInfo )
 
 static void FreeMusic( MusicInfo_t *pMusicInfo )
 {
+	S_CodecStreamClose( &pMusicInfo->streamState_Bgrnd );
 	if (pMusicInfo->pLoadedData)
 	{
 		Z_Free(pMusicInfo->pLoadedData);
@@ -2648,6 +2474,10 @@ static void FreeMusic( MusicInfo_t *pMusicInfo )
 //
 void S_UnCacheDynamicMusic( void )
 {
+	for (int i = 0; i < eBGRNDTRACK_NUMBEROF; i++)
+	{
+		S_StopBackgroundTrack_Actual( &tMusic_Info[i] );
+	}
 	for (int i = eBGRNDTRACK_DATABEGIN; i != eBGRNDTRACK_DATAEND; i++)
 	{
 		FreeMusic( &tMusic_Info[i]);
@@ -2693,7 +2523,7 @@ static qboolean S_StartBackgroundTrack_Actual( MusicInfo_t *pMusicInfo, qboolean
 	//
 	// COM_CompareExtension has been in q_shared.cpp the whole time and is used
 	// in five other places.
-	if (COM_CompareExtension(name, ".mp3"))
+	if ( COM_CompareExtension( name, ".mp3" ) || COM_CompareExtension( name, ".ogg" ) )
 	{
 		if (pMusicInfo->pLoadedData)
 		{
@@ -2748,10 +2578,11 @@ static qboolean S_StartBackgroundTrack_Actual( MusicInfo_t *pMusicInfo, qboolean
 							pMusicInfo->sfxMP3_Bgrnd.eSoundCompressionMethod	= ct_MP3;
 				Q_strncpyz( pMusicInfo->sfxMP3_Bgrnd.sSoundName, name, sizeof(pMusicInfo->sfxMP3_Bgrnd.sSoundName) );
 
+				const int iStreamChannels = S_CodecStreamChannels( pMusicInfo->chMP3_Bgrnd.stream );
 				pMusicInfo->s_backgroundInfo.format		= WAV_FORMAT_MP3;	// not actually used this way, but just ensures we don't match one of the legit formats
-				pMusicInfo->s_backgroundInfo.channels	= 2;		// always, for our MP3s when used for music (else 1 for FX)
+				pMusicInfo->s_backgroundInfo.channels	= ( iStreamChannels >= 2 ) ? 2 : 1;
 				pMusicInfo->s_backgroundInfo.rate		= dma.speed;
-				pMusicInfo->s_backgroundInfo.width		= 2;		// always, for our MP3s
+				pMusicInfo->s_backgroundInfo.width		= 2;		// always 16-bit PCM out of S_CodecStreamRead
 				pMusicInfo->s_backgroundInfo.samples	= pMusicInfo->sfxMP3_Bgrnd.iSoundLengthInSamples;
 				pMusicInfo->s_backgroundSamples			= pMusicInfo->sfxMP3_Bgrnd.iSoundLengthInSamples;
 
@@ -2830,6 +2661,13 @@ static qboolean S_StartBackgroundTrack_Actual( MusicInfo_t *pMusicInfo, qboolean
 			return qfalse;
 		}
 
+		if ( pMusicInfo->s_backgroundInfo.width <= 0 || pMusicInfo->s_backgroundInfo.channels <= 0 ) {
+			FS_FCloseFile( pMusicInfo->s_backgroundFile );
+			pMusicInfo->s_backgroundFile = 0;
+			Com_Printf( S_COLOR_YELLOW "WARNING: Invalid wav format in %s\n", name );
+			return qfalse;
+		}
+
 		pMusicInfo->s_backgroundInfo.samples = len / (pMusicInfo->s_backgroundInfo.width * pMusicInfo->s_backgroundInfo.channels);
 
 		pMusicInfo->s_backgroundSamples = pMusicInfo->s_backgroundInfo.samples;
@@ -2857,6 +2695,9 @@ static void S_Music_CopyToFader( MusicInfo_t *pFade, const MusicInfo_t *pSrc )
 	if ( pFade == pSrc ) {
 		return;
 	}
+
+	// Close any existing fader decoder before overwriting the struct (FND-125).
+	S_CodecStreamClose( &pFade->streamState_Bgrnd );
 
 	// Everything by bytes, then the parts that are wrong afterwards. Assignment
 	// is deleted on this type precisely so that this is the only place that has
@@ -3346,10 +3187,10 @@ static qboolean S_UpdateBackgroundTrack_Actual( MusicInfo_t *pMusicInfo, qboolea
 
 
 			// In memory or off the disk: the decoder was told which when it was
-			// opened, and from here they are the same thing. fileBytes is a
-			// request in bytes of stereo output, so it is half that in frames.
+			// opened, and from here they are the same thing. fileSamples is already
+			// computed from width * channels (1 or 2).
 			qbForceFinish = S_CodecStreamRead( pMusicInfo->chMP3_Bgrnd.stream, iStartingSampleNum,
-											   fileBytes/4, (short*) raw ) ? qfalse : qtrue;
+											   fileSamples, (short*) raw ) ? qfalse : qtrue;
 
 			// A track that produces nothing on its very first request has not
 			// ended - it never started. Everything around here is silent about
@@ -3759,6 +3600,11 @@ static int SND_FreeSFXMem(sfx_t *sfx)
 		iBytesFreed +=	Z_Free(	sfx->pSoundData );
 								sfx->pSoundData = NULL;
 	}
+	if (						sfx->pVoiceEnvelope) {
+		iBytesFreed +=	Z_Free(	sfx->pVoiceEnvelope );
+								sfx->pVoiceEnvelope = NULL;
+								sfx->iVoiceEnvelopeBins = 0;
+	}
 
 	sfx->bInMemory = false;
 
@@ -3907,7 +3753,8 @@ qboolean SND_RegisterAudio_LevelLoadEnd(qboolean bDeleteEverythingNotUsedThisLev
 	else
 	{
 		int iLoadedAudioBytes	 = Z_MemSize ( TAG_SND_RAWDATA ) + Z_MemSize( TAG_SND_MP3STREAMHDR );
-		const int iMaxAudioBytes = s_soundpoolmegs->integer * 1024 * 1024;
+		const int iPoolMegs		 = s_soundpoolmegs ? s_soundpoolmegs->integer : 25;
+		const int iMaxAudioBytes = iPoolMegs * 1024 * 1024;
 
 		for (int i=1; i<s_numSfx && ( iLoadedAudioBytes > iMaxAudioBytes || bDeleteEverythingNotUsedThisLevel) ; i++) // i=1 so we never page out default sound
 		{

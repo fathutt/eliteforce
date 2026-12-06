@@ -635,6 +635,10 @@ static qboolean Music_ParseLeveldata( gsl::czstring psLevelName )
 //
 static MusicFile_t *Music_GetBaseMusicFile( const char *psMusicState )	// where psMusicState is (eg) "explore", "action" or "boss"
 {
+	if ( !MusicData || !psMusicState )
+	{
+		return NULL;
+	}
 	MusicData_t::iterator it = MusicData->find( psMusicState );
 	if (it != MusicData->end())
 	{
@@ -961,7 +965,12 @@ qboolean Music_AllowedToTransition( float			fPlayingTimeElapsed,
 //
 float Music_GetRandomEntryTime( MusicState_e eMusicState )
 {
-	MusicData_t::iterator itMusicData = MusicData->find( Music_BaseStateToString( eMusicState ) );
+	const char *psState = Music_BaseStateToString( eMusicState );
+	if ( !MusicData || !psState )
+	{
+		return 0.0f;
+	}
+	MusicData_t::iterator itMusicData = MusicData->find( psState );
 	if (itMusicData != MusicData->end())
 	{
 		MusicFile_t &MusicFile = (*itMusicData).second;

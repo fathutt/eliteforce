@@ -580,7 +580,14 @@ static void AS_PlayLocalSet( vec3_t listener_origin, vec3_t origin, const ambien
 	float dist = VectorLength( dir );
 
 	//Determine the volume based on distance (NOTE: This sits on top of what SpatializeOrigin does)
-	float distScale = ( dist < ( set->radius * 0.5f ) ) ? 1 : ( set->radius - dist ) / ( set->radius * 0.5f );
+	float distScale;
+	if ( set->radius < 0 ) {
+		distScale = 1.0f;
+	} else if ( set->radius == 0 ) {
+		distScale = 0.0f;
+	} else {
+		distScale = ( dist < ( set->radius * 0.5f ) ) ? 1.0f : ( set->radius - dist ) / ( set->radius * 0.5f );
+	}
 	unsigned char volume = ( distScale > 1.0f || distScale < 0.0f ) ? 0 : (unsigned char) ( set->masterVolume * distScale );
 
 	//Add the looping sound
