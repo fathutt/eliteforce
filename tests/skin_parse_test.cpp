@@ -31,7 +31,7 @@ mbox. See claude-docs/LOST-PATCHES-31-08.md.
 #include <string>
 
 #include "../src/render/vulkan/tr_skin_parse.h"
-#include "../src/render/ghoul2/G2_skin_resolve.h"
+#include "../src/render/ghoul2/g2_skin_resolve.h"
 
 #define MAX_QPATH 64
 

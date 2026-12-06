@@ -29,7 +29,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "core/qcommon.h"
 #include "render/ghoul2/G2.h"
 #include "render/ghoul2/g2_local.h"
-#include "render/ghoul2/G2_skin_resolve.h"
+#include "render/ghoul2/g2_skin_resolve.h"
 #ifdef _G2_GORE
 #include "render/ghoul2/ghoul2_gore.h"
 #include "G2_gore_r2.h"

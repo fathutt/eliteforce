@@ -30,7 +30,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "render/ghoul2/G2.h"
 #include "render/ghoul2/g2_local.h"
 #include "render/ghoul2/ghoul2_gore.h"
-#include "render/ghoul2/G2_skin_resolve.h"
+#include "render/ghoul2/g2_skin_resolve.h"
 
 #include "core/MiniHeap.h"
 
