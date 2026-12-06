@@ -29,6 +29,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "core/qcommon.h"
 #include "render/ghoul2/G2.h"
 #include "render/ghoul2/g2_local.h"
+#include "render/ghoul2/G2_skin_resolve.h"
 #ifdef _G2_GORE
 #include "render/ghoul2/ghoul2_gore.h"
 #include "G2_gore_r2.h"
@@ -3469,17 +3470,15 @@ void R_AddGhoulSurfaces( trRefEntity_t *ent, int entityNum ) {
 				// "models with no textures", and the model's own materials are a
 				// better answer than painting the whole thing with the default
 				// shader.
-				if ( ghoul2[i].mCustomSkin > 0 && ghoul2[i].mCustomSkin < tr.numSkins )
+				// UI-58: mCustomSkin is a CS_CHARSKINS configstring index (or -1 to
+				// disable), never a tr.skins[] handle. Game entities resolve it into
+				// mSkin via G2API_SetGhoul2ModelIndexes(..., cgs.skins); direct UI
+				// callers pass a renderer handle via mSkin or ent->e.customSkin.
+				const int resolvedSkin = DF3_SelectGhoul2RenderSkin(
+					ghoul2[i].mCustomSkin, ghoul2[i].mSkin, ent->e.customSkin, tr.numSkins );
+				if ( resolvedSkin > 0 )
 				{
-					skin = R_GetSkinByHandle( ghoul2[i].mCustomSkin );
-				}
-				else if ( ent->e.customSkin > 0 && ent->e.customSkin < tr.numSkins )
-				{
-					skin = R_GetSkinByHandle( ent->e.customSkin );
-				}
-				else if ( ghoul2[i].mSkin > 0 && ghoul2[i].mSkin < tr.numSkins )
-				{
-					skin = R_GetSkinByHandle( ghoul2[i].mSkin );
+					skin = R_GetSkinByHandle( resolvedSkin );
 				}
 			}
 

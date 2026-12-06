@@ -58,7 +58,7 @@ along with this program; if not, see <https://www.gnu.org/licenses/>.
 //      (strList), cg_camera (in_camera, client_camera), cg_draw (tempLock,
 //      oldDif, sent*, zoom flip, FPS history, crosshair aim, rage/absorb/
 //      protect timers, healthBarEnts), cg_ents (MatrixMode), cg_info
-//      (obj_graphics), cg_main (NPCsPrecached, cg_skinHandlesAreLive,
+//      (obj_graphics), cg_main (NPCsPrecached,
 //      gbUseTheseValuesFromLoadSave, iCGResetCount, qbVidRestartOccured,
 //      NumMiscEnts, cg_numpermanents, fontsRegistered), cg_players (calcedMp,
 //      saberOnSoundTime, said/said2, face/eye state, dummyGhoul2,

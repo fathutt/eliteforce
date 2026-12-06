@@ -39,7 +39,6 @@ extern cvar_t *g_saber_color;
 extern cvar_t *g_saber2_color;
 extern cvar_t *g_saberDarkSideSaberColor;
 
-extern int G_SkinNumberFor( const char *skinName, int handle );
 extern void G_SetG2PlayerModel( gentity_t * const ent, const char *modelName, const char *customSkin, const char *surfOff, const char *surfOn );
 extern void G_CreateG2AttachedWeaponModel( gentity_t *ent, const char *weaponModel, int boltNum, int weaponNum );
 extern void G_LoadAnimFileSet( gentity_t *ent, const char *modelName );
@@ -268,7 +267,7 @@ void G_SetSkin( gentity_t *ent )
 	}
 	if ( skin )
 	{
-		gi.G2API_SetSkin( &ent->ghoul2[ent->playerModel], G_SkinNumberFor( skinName, skin ), skin );
+		gi.G2API_SetSkin( &ent->ghoul2[ent->playerModel], G_SkinIndex( skinName ), skin );
 	}
 
 	if ( g_char_color_red->integer

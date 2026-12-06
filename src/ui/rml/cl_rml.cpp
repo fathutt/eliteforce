@@ -1210,7 +1210,10 @@ public:
 
 		if ( g2valid ) {
 			ent.ghoul2 = &ghoul2;
-			ent.customSkin = skinHandle;
+			// UI-58: ghoul2[0].mSkin (and ghoul2[saberModel].mSkin when present)
+			// already holds the per-instance renderer skin handle from G2API_SetSkin.
+			// Leaving ent.customSkin at 0 avoids bleeding the character's skin onto
+			// an attached saber hilt that has no custom skin of its own.
 
 			// A radius the renderer cannot work out for itself, for the same
 			// reason as the bounds. Zero means culled.

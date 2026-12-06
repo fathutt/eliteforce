@@ -31,6 +31,7 @@ mbox. See claude-docs/LOST-PATCHES-31-08.md.
 #include <string>
 
 #include "../src/render/vulkan/tr_skin_parse.h"
+#include "../src/render/ghoul2/G2_skin_resolve.h"
 
 #define MAX_QPATH 64
 
@@ -243,6 +244,56 @@ int main( void )
 		CHECK( one[0] == 0, "a one-byte split left something behind" );
 		CHECK( DF3_SplitSkins( 0, one, one, one, 1 ) == 0, "a null name was split" );
 		CHECK( DF3_SkinHasSuffix( 0, "_off" ) == 0, "a null name has a suffix" );
+	}
+
+	/* ---- UI-58: CS_CHARSKINS index vs renderer tr.skins[] handle ---- */
+	{
+		int skinTable[16];
+		memset( skinTable, 0, sizeof( skinTable ) );
+		/* Shifted mapping: configstring index 6 -> renderer handle 11 (hoth2 winter gear shape). */
+		skinTable[1] = 5;
+		skinTable[6] = 11;
+
+		/* 1. Entity spawned before R_Init: mCustomSkin = 6, mSkin = 0 -> resolves to handle 11. */
+		int resolved = DF3_ResolveGhoul2SkinIndex( 6, 0, skinTable, 16 );
+		CHECK( resolved == 11,
+			"configstring index 6 should resolve to renderer handle 11, got %i", resolved );
+
+		/* 2. Renderer selects mSkin (11), NEVER mCustomSkin (6), even though 6 < numSkins (16). */
+		int chosen = DF3_SelectGhoul2RenderSkin( 6, resolved, 0, 16 );
+		CHECK( chosen == 11,
+			"renderer chose %i instead of resolved handle 11 (conflated mCustomSkin=6?)", chosen );
+
+		/* 3. Unresolved mCustomSkin (e.g. missing skin) must NOT fall back to mCustomSkin as handle. */
+		int unresolved = DF3_ResolveGhoul2SkinIndex( 3, 0, skinTable, 16 );
+		CHECK( unresolved == 0, "missing skin slot 3 should stay 0, got %i", unresolved );
+		CHECK( DF3_SelectGhoul2RenderSkin( 3, unresolved, 0, 16 ) == 0,
+			"renderer must not treat mCustomSkin=3 as tr.skins[3]" );
+
+		/* 4. Explicit disable (-1, e.g. default saber hilt) clears mSkin and blocks entCustomSkin. */
+		int disabled = DF3_ResolveGhoul2SkinIndex( -1, 7, skinTable, 16 );
+		CHECK( disabled == 0, "mCustomSkin=-1 should clear mSkin, got %i", disabled );
+		CHECK( DF3_SelectGhoul2RenderSkin( -1, 7, 9, 16 ) == 0,
+			"mCustomSkin=-1 must disable skinning completely" );
+
+		/* 5. Single-frame grace window: server just set mCustomSkin=7, mSkin=12 before snapshot updates skinTable[7]. */
+		int inFlight = DF3_ResolveGhoul2SkinIndex( 7, 12, skinTable, 16 );
+		CHECK( inFlight == 12, "in-flight mSkin=12 should survive until skinTable[7] arrives, got %i", inFlight );
+
+		/* 6. vid_restart: skinTable[6] gets a new handle (e.g. 4); old mSkin=11 is replaced. */
+		skinTable[6] = 4;
+		int afterRestart = DF3_ResolveGhoul2SkinIndex( 6, 11, skinTable, 16 );
+		CHECK( afterRestart == 4, "vid_restart should update mSkin from 11 to 4, got %i", afterRestart );
+
+		/* 7. Menu / direct renderer caller: mCustomSkin=0, mSkin=8 -> selects 8 over entCustomSkin. */
+		CHECK( DF3_SelectGhoul2RenderSkin( 0, 8, 5, 16 ) == 8,
+			"direct mSkin=8 should take priority over entCustomSkin=5" );
+		/* Fallback to entCustomSkin when mCustomSkin==0 and mSkin==0. */
+		CHECK( DF3_SelectGhoul2RenderSkin( 0, 0, 5, 16 ) == 5,
+			"entCustomSkin=5 should apply when mCustomSkin==0 and mSkin==0" );
+		/* Out-of-range handles are rejected. */
+		CHECK( DF3_SelectGhoul2RenderSkin( 0, 16, 0, 16 ) == 0,
+			"out-of-range mSkin must be rejected" );
 	}
 
 	printf( "%i check(s), %i failure(s)\n", checks, failures );

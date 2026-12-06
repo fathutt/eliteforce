@@ -30,6 +30,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "render/ghoul2/G2.h"
 #include "render/ghoul2/g2_local.h"
 #include "render/ghoul2/ghoul2_gore.h"
+#include "render/ghoul2/G2_skin_resolve.h"
 
 #include "core/MiniHeap.h"
 
@@ -631,6 +632,7 @@ int G2API_InitGhoul2Model(CGhoul2Info_v &ghoul2, const char *fileName, int model
 		G2_Init_Bolt_List(ghoul2[model].mBltlist);
 		ghoul2[model].mCustomShader = customShader;
 		ghoul2[model].mCustomSkin = customSkin;
+		ghoul2[model].mSkin = 0;
 		ghoul2[model].mLodBias = lodBias;
 		ghoul2[model].mAnimFrameDefault = 0;
 		ghoul2[model].mFlags = 0;
@@ -683,6 +685,7 @@ qboolean G2API_SetSkin(CGhoul2Info *ghlInfo, qhandle_t customSkin, qhandle_t ren
 	}
 
 	ghlInfo->mCustomSkin = customSkin;
+	ghlInfo->mSkin = ( customSkin < 0 ) ? 0 : renderSkin;
 
 	// Jedi Outcast remembers the skin and leaves the surfaces alone. Its skins
 	// were not authored to say which parts of a model are on, so deriving that
@@ -1655,10 +1658,25 @@ qboolean G2API_HaveWeGhoul2Models(CGhoul2Info_v &ghoul2)
 	return qfalse;
 }
 
-// run through the Ghoul2 models and set each of the mModel values to the correct one from the cgs.gameModel offset lsit
+// UI-58: map each Ghoul2 instance's CS_CHARSKINS configstring index (mCustomSkin)
+// into its current renderer handle (mSkin) from cgs.skins[].
 void G2API_SetGhoul2ModelIndexes(CGhoul2Info_v &ghoul2, qhandle_t *modelList, qhandle_t *skinList)
 {
-	return;
+	(void)modelList;
+	if ( !skinList )
+	{
+		return;
+	}
+
+	for ( int i = 0; i < ghoul2.size(); i++ )
+	{
+		if ( ghoul2[i].mModelindex == -1 )
+		{
+			continue;
+		}
+		ghoul2[i].mSkin = DF3_ResolveGhoul2SkinIndex(
+			ghoul2[i].mCustomSkin, ghoul2[i].mSkin, skinList, MAX_CHARSKINS );
+	}
 }
 
 

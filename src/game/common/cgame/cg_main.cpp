@@ -1246,66 +1246,6 @@ void CG_RegisterClientModels (int entityNum)
 */
 extern void CG_NPC_Precache ( gentity_t *spawner );
 qboolean NPCsPrecached = qfalse;
-// One entity's worth of translation, and the reason it is a whole function.
-//
-// A model carries mCustomSkin, which the renderer resolves as a handle and the
-// gamecode filled with a configstring index. cgs.skins turns one into the other.
-// Doing it in place means it must happen exactly once - a second pass would
-// treat a handle as an index and translate it again - so this runs from one
-// place, at the one moment the map is loaded and the client has just built the
-// table.
-// Whether a renderer skin handle taken right now is worth keeping.
-//
-// False while a map loads, because the server builds its entities inside the
-// window where tr has been wiped, and any handle it takes then is into a list
-// about to be thrown away. Those are repaired by the pass below instead.
-//
-// True once this client has registered the map's skins, which is also the
-// moment the renderer is up. From then on the gamecode stores the handle
-// directly, so anything spawned during play - a script's NPC, a cutscene's
-// cast, an animal - gets the right number when it is made. Without that half,
-// the pass below fixes the map's own entities and nothing else, which is
-// exactly what a person reported: most characters right, the ones a script
-// brings in still wrong.
-qboolean	cg_skinHandlesAreLive = qfalse;
-
-static void CG_TranslateSkinHandles( void )
-{
-	int	translated = 0;
-
-	for ( int i = 0; i < MAX_GENTITIES; i++ )
-	{
-		gentity_t *ent = cg_entities[i].gent;
-
-		if ( !ent || !ent->ghoul2.IsValid() )
-		{
-			continue;
-		}
-
-		for ( int m = 0; m < ent->ghoul2.size(); m++ )
-		{
-			const qhandle_t stored = ent->ghoul2[m].mCustomSkin;
-
-			// Zero means no custom skin and is not an index into anything.
-			if ( stored <= 0 || stored >= MAX_CHARSKINS )
-			{
-				continue;
-			}
-
-			if ( cgs.skins[stored] && cgs.skins[stored] != stored )
-			{
-				ent->ghoul2[m].mCustomSkin = cgs.skins[stored];
-				translated++;
-			}
-		}
-	}
-
-	if ( translated )
-	{
-		CG_Printf( "%i model skin(s) renumbered from configstring indexes to "
-			"renderer handles\n", translated );
-	}
-}
 
 /*
 =================
@@ -1587,8 +1527,9 @@ static void CG_RegisterGraphics( void ) {
 Ghoul2 Insert Start
 */
 	CG_LoadingString("skins");
-	// register all the server specified models
-	qboolean reported = qfalse;
+	// UI-58: register every CS_CHARSKINS entry into cgs.skins[]; each Ghoul2
+	// instance stores the configstring index in mCustomSkin and receives the
+	// resolved renderer handle in mSkin via G2API_SetGhoul2ModelIndexes.
 	for (i=1 ; i<MAX_CHARSKINS ; i++) {
 		const char		*modelName;
 
@@ -1597,75 +1538,7 @@ Ghoul2 Insert Start
 			break;
 		}
 		cgs.skins[i] = cgi_R_RegisterSkin( modelName );
-
-	// Do the two numbering spaces still agree?
-	//
-	// This is the whole of the character-skin problem in one line per skin, and
-	// it is measured here because here is the only place both numbers exist at
-	// once. The gamecode puts the CONFIGSTRING INDEX in mCustomSkin, and the
-	// renderer resolves mCustomSkin as a HANDLE. Those are different spaces, and
-	// characters have textures for as long as they happen to agree: the server
-	// creates configstring i for a skin, the client registers the same names in
-	// the same order, and handle i lands on the same skin.
-	//
-	// They stop agreeing when a registration fails, because RE_RegisterSkin
-	// allocates a handle and increments tr.numSkins BEFORE it parses the file -
-	// so a skin that did not load still takes a number, and from there every
-	// later skin is off by one and every character wearing one is drawn with
-	// somebody else's skin or with none.
-	//
-	// Nothing prints when they agree, so a healthy machine says nothing at all.
-		if ( cgs.skins[i] != (qhandle_t)i ) {
-			CG_Printf( S_COLOR_YELLOW "skin %i is handle %i: \"%s\". The gamecode "
-				"stores the index and the renderer reads a handle, so a character "
-				"wearing this one is drawn with the wrong skin or with none.\n",
-				i, (int)cgs.skins[i], modelName );
-
-			// And what took the earlier handles, once, because that is the
-			// question the numbers above raise and cannot answer.
-			//
-			// A log from a real installation reported handle = index + 4 for
-			// every one of twelve skins - a constant offset, not a drift, which
-			// says four skins were registered before this loop reached the
-			// first configstring. Which four is the whole of the remaining
-			// question, and the renderer has had a command that answers it
-			// since before any of this: skinlist.
-			if ( !reported ) {
-				reported = qtrue;
-				cgi_SendConsoleCommand( "skinlist\n" );
-			}
-		}
 	}
-
-	// Put the right number into every model that already has the wrong one.
-	//
-	// The two spaces do not line up and now it is known why. From a log on a
-	// real installation, with skinlist beside it:
-	//
-	//     0: <default skin>
-	//     1: models/players/luke/model_menu.skin
-	//     2: models/players/kyle/model_menu.skin
-	//     3: models/players/protocol/model_menu.skin
-	//     4: models/players/rebel_pilot/model_default.skin
-	//     5: models/players/alora/model_default.skin   <- configstring 1
-	//
-	// The loading screen shows a character, and registering him takes four
-	// handles before this loop asks for its first. From there every configstring
-	// index is four short of the handle for the same skin, and a character wears
-	// whatever belongs to the skin four places earlier.
-	//
-	// The gamecode cannot store the handle instead: it builds these models on
-	// the SERVER while the map spawns, which is inside the window where tr has
-	// been wiped, so any handle it takes is into a list about to be thrown away.
-	// That was tried and it broke Outcast. See G_SetG2PlayerModel.
-	//
-	// The client can, and this is the first moment anyone can: the map's
-	// entities exist, the renderer is up, and cgs.skins is exactly the map from
-	// one space to the other. So every model built during the load gets its
-	// number translated once, here. Models built afterwards are made while the
-	// renderer is alive and take the handle directly - see G_SkinHandleFor.
-	CG_TranslateSkinHandles();
-	cg_skinHandlesAreLive = qtrue;
 
 /*
 Ghoul2 Insert End
@@ -3034,7 +2907,6 @@ void CG_ResetLevelState( void )
 	statusTextIndex = -1;
 
 	NPCsPrecached = qfalse;
-	cg_skinHandlesAreLive = qfalse;
 	iCGResetCount = 0;
 	qbVidRestartOccured = qfalse;
 	gbUseTheseValuesFromLoadSave = qfalse;
