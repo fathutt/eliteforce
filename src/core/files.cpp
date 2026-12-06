@@ -3255,13 +3255,20 @@ DIRECTORY SCANNING FUNCTIONS
 
 #define	MAX_FOUND_FILES	0x1000
 
-static int FS_ReturnPath( const char *zname, char *zpath, int *depth ) {
+static int FS_ReturnPath( const char *zname, char *zpath, size_t zpathSize, int *depth ) {
 	int len, at, newdep;
 
 	newdep = 0;
-	zpath[0] = 0;
+	if ( zpath && zpathSize > 0 ) {
+		zpath[0] = 0;
+	}
 	len = 0;
 	at = 0;
+
+	if ( !zname || !zpath || zpathSize == 0 ) {
+		*depth = 0;
+		return 0;
+	}
 
 	while(zname[at] != 0)
 	{
@@ -3271,8 +3278,9 @@ static int FS_ReturnPath( const char *zname, char *zpath, int *depth ) {
 		}
 		at++;
 	}
-	Q_strncpyz(zpath, zname, len + 1);
-	zpath[len] = 0;
+	const size_t copyLen = ( (size_t)len < zpathSize ) ? (size_t)len : ( zpathSize - 1 );
+	Q_strncpyz(zpath, zname, copyLen + 1);
+	zpath[copyLen] = 0;
 	*depth = newdep;
 
 	return len;
@@ -3381,13 +3389,18 @@ char **FS_ListFilteredFiles( const char *path, const char *extension, char *filt
 		extension = "";
 	}
 
-	pathLength = strlen( path );
-	if ( path[pathLength-1] == '\\' || path[pathLength-1] == '/' ) {
+	pathLength = (int)strlen( path );
+	if ( pathLength >= MAX_ZPATH ) {
+		Com_Printf( S_COLOR_YELLOW "FS_ListFilteredFiles: path too long (%d >= %d)\n", pathLength, MAX_ZPATH );
+		*numfiles = 0;
+		return NULL;
+	}
+	if ( pathLength > 0 && ( path[pathLength-1] == '\\' || path[pathLength-1] == '/' ) ) {
 		pathLength--;
 	}
-	extensionLength = strlen( extension );
+	extensionLength = (int)strlen( extension );
 	nfiles = 0;
-	FS_ReturnPath(path, zpath, &pathDepth);
+	FS_ReturnPath(path, zpath, sizeof(zpath), &pathDepth);
 
 	//
 	// search through the path, one element at a time, adding to list
@@ -3421,7 +3434,7 @@ char **FS_ListFilteredFiles( const char *path, const char *extension, char *filt
 				}
 				else {
 
-					zpathLen = FS_ReturnPath(name, zpath, &depth);
+					zpathLen = FS_ReturnPath(name, zpath, sizeof(zpath), &depth);
 
 					if ( (depth-pathDepth)>2 || pathLength > zpathLen || Q_stricmpn( name, path, pathLength ) ) {
 						continue;
