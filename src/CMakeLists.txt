@@ -219,6 +219,8 @@ set(EngineLibraries ${EngineLibraries} Threads::Threads)
 		"${SrcDir}/core/rle.cpp"
 		"${SrcDir}/core/campaign.h"
 		"${SrcDir}/core/campaign.cpp"
+		"${SrcDir}/core/df_paths.h"
+		"${SrcDir}/core/df_paths.cpp"
 		"${SrcDir}/core/saved_game_helper.h"
 		"${SrcDir}/core/saved_game_helper_fwd.h"
 		"${SrcDir}/core/scope_guard.h"

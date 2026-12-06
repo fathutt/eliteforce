@@ -1148,6 +1148,8 @@ about Academy, rather than wrong about both.
 */
 
 static qboolean q_isOutcast = qfalse;
+static char q_gameId[64] = "ja";
+static qboolean q_gameChosen = qfalse;
 
 void Com_SetOutcast( qboolean isOutcast )
 {
@@ -1157,6 +1159,24 @@ void Com_SetOutcast( qboolean isOutcast )
 qboolean Com_IsOutcast( void )
 {
 	return q_isOutcast;
+}
+
+void Com_SetGameId( const char *id )
+{
+	if ( id && id[0] ) {
+		Q_strncpyz( q_gameId, id, sizeof( q_gameId ) );
+		q_gameChosen = qtrue;
+	}
+}
+
+const char *Com_GameId( void )
+{
+	return q_gameId;
+}
+
+qboolean Com_GameChosen( void )
+{
+	return q_gameChosen;
 }
 
 /*
@@ -1185,18 +1205,9 @@ const char *Com_WindowTitle( void )
 
 const char *Com_HomepathName( void )
 {
-	// The name of the game, spelled for a person, because this is now a
-	// directory a person opens.
-	//
-	// It used to be DF3_JA and DF3_JO, and that spelling belonged to where it
-	// used to live: buried in the documents folder among two dozen other games'
-	// directories, where a short token is what everything else does. Beside the
-	// engine, in a directory called games, next to one other, a token is just
-	// harder to read. See Sys_DefaultHomePath.
-	//
-	// The same string on every platform. The old code spelled it three ways for
-	// three platforms and the three were identical on two of them.
-	return q_isOutcast ? "jedi outcast" : "jedi academy";
+	// FMT-10 (DF-Shared-Formats section 6): portable layout uses <exe>/user/<id>/
+	// matching <exe>/data/<id>/ ("ja", "jo", or any discovered game directory id).
+	return Com_GameId();
 }
 
 /*

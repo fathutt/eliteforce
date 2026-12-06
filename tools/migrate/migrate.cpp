@@ -139,6 +139,50 @@ std::string NormalisePath(const std::string& name)
     return s;
 }
 
+std::string SingularDataPath(const std::string& relPath)
+{
+    const size_t slash = relPath.find('/');
+    if (slash == std::string::npos)
+        return relPath;
+    const std::string top = relPath.substr(0, slash);
+    const std::string rest = relPath.substr(slash);
+    static const struct
+    {
+        const char* pPlural;
+        const char* pSingular;
+    } kMap[] = {
+        {"models", "model"},
+        {"textures", "texture"},
+        {"effects", "effect"},
+        {"scripts", "script"},
+        {"levelshots", "levelshot"},
+        {"powerups", "powerup"},
+        {"sprites", "sprite"},
+        {"maps", "level"},
+        {"shaders", "material"},
+        {"strings", "text"},
+        {"strip", "text"},
+        {"ext_data", "template"},
+        {"sounds", "sound"},
+        {"fonts", "font"},
+        {"icons", "icon"},
+    };
+    for (const auto& entry : kMap)
+    {
+        if (top == entry.pPlural)
+            return std::string(entry.pSingular) + rest;
+    }
+    return relPath;
+}
+
+std::string SingularLayerPath(const std::string& layeredPath)
+{
+    const size_t slash = layeredPath.find('/');
+    if (slash == std::string::npos)
+        return layeredPath;
+    return layeredPath.substr(0, slash + 1) + SingularDataPath(layeredPath.substr(slash + 1));
+}
+
 std::string Ext(const std::string& path)
 {
     const size_t slash = path.rfind('/');

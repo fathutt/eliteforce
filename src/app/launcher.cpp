@@ -432,14 +432,14 @@ static const char *EngineNames( int which )
 		: "df3" DF3_EXE_SUFFIX;
 }
 
-// The value com_game takes for each kind of installation.
+// The value com_game takes for each kind of installation (FMT-10: directory id under data/ and user/).
 static const char *GameArgument( installKind_t kind )
 {
 	if ( kind == INSTALL_ACADEMY ) {
-		return "academy";
+		return "ja";
 	}
 	if ( kind == INSTALL_OUTCAST ) {
-		return "outcast";
+		return "jo";
 	}
 	return NULL;
 }

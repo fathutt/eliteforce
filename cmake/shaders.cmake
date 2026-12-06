@@ -69,7 +69,7 @@ function(df3_add_shaders TARGET_NAME)
     set(GLSL_DIR     "${SHADER_DIR}/glsl")
     set(SHADERGEN    "${CMAKE_SOURCE_DIR}/tools/shadergen/shadergen.py")
     set(SPV_DIR      "${CMAKE_CURRENT_BINARY_DIR}/spirv")
-    set(PAK_FILE     "${DF3_GAME_DATA_DIR}/shaders.pak")
+    set(PAK_FILE     "${DF3_ASSETS_DIR}/shaders.pak")
     set(PLAN_FILE    "${CMAKE_CURRENT_BINARY_DIR}/shader_variants.cmake")
 
     if(NOT GLSLC_EXECUTABLE AND DF3_BUILD_SHADERS)
@@ -167,7 +167,7 @@ function(df3_add_shaders TARGET_NAME)
 
     add_custom_command(
         OUTPUT  "${PAK_FILE}"
-        COMMAND "${CMAKE_COMMAND}" -E make_directory "${DF3_GAME_DATA_DIR}"
+        COMMAND "${CMAKE_COMMAND}" -E make_directory "${DF3_ASSETS_DIR}"
         COMMAND "${Python3_EXECUTABLE}" "${SHADERGEN}"
                 --manifest "${MANIFEST}" pack --spv-dir "${SPV_DIR}" --out "${PAK_FILE}"
         DEPENDS ${SPV_OUTPUTS} "${SHADERGEN}" "${MANIFEST}"

@@ -823,7 +823,7 @@ jobs:
       # which is one step away from the failure this whole block exists for.
       - name: A folder somebody can run the game from
         run: |
-          python3 tools/package/manifest.py --check build/base
+          python3 tools/package/manifest.py --check build/assets
           python3 tools/package/assemble.py --build build --out dist --quiet
           python3 tools/package/manifest.py --check dist/base
           test -f dist/df3.x86_64
@@ -867,7 +867,7 @@ jobs:
             -DDF3_BUILD_SHADERS=OFF
           cmake --build build-assert --parallel
           mkdir -p build-assert/base
-          cp build/base/shaders.pak build-assert/base/shaders.pak
+          cp build/assets/shaders.pak build-assert/assets/shaders.pak
           bash tools/verify/smoke_headless.sh build-assert
 
       # The frame the run ended on, so a change of appearance can be looked at
@@ -2003,10 +2003,10 @@ jobs:
           DF3_SMOKE_LEVELRESET: '1'
           ASAN_OPTIONS: detect_leaks=0
           UBSAN_OPTIONS: print_stacktrace=1
-        run: bash tools/verify/smoke_headless.sh build-san build/base/shaders.pak
+        run: bash tools/verify/smoke_headless.sh build-san build/assets/shaders.pak
 
       - name: ERR_DROP recovery under ASan (--null-gpu)
         env:
           ASAN_OPTIONS: detect_leaks=0
           UBSAN_OPTIONS: print_stacktrace=1
-        run: bash tools/verify/smoke_errdrop.sh build-san build/base/shaders.pak
+        run: bash tools/verify/smoke_errdrop.sh build-san build/assets/shaders.pak

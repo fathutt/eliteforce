@@ -9,6 +9,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 */
 
 #include "tools/migrate/material.h"
+#include "tools/migrate/migrate.h"
 
 #include <ctype.h>
 #include <string.h>
@@ -368,7 +369,7 @@ std::string DfmPath(const std::string& materialName)
         if (!(isalnum((unsigned char)c) || c == '_' || c == '-' || c == '/' || c == '.' || c == '+'))
             return std::string();
     }
-    return s + ".dfm";
+    return SingularDataPath(s + ".dfm");
 }
 
 } // namespace df3migrate

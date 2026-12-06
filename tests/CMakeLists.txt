@@ -300,6 +300,10 @@ df3_add_cxx_test(mdx_deep_test         ASAN CXX_STD 17
 df3_add_cxx_test(campaign_test         ASAN CXX_STD 17
 	SOURCES campaign_test.cpp "${CMAKE_SOURCE_DIR}/src/core/campaign.cpp"
 )
+df3_add_cxx_test(paths_test            ASAN CXX_STD 20
+	SOURCES paths_test.cpp "${CMAKE_SOURCE_DIR}/src/core/df_paths.cpp"
+	ARGS "${CMAKE_SOURCE_DIR}/games"
+)
 df3_add_cxx_test(rle_test              ASAN CXX_STD 17
 	SOURCES rle_test.cpp "${CMAKE_SOURCE_DIR}/src/core/rle.cpp"
 )

@@ -18,7 +18,7 @@
 
 function(df3_add_textures TARGET_NAME)
     set(TEX_SRC "${CMAKE_SOURCE_DIR}/assets/textures")
-    set(TEX_DST "${DF3_GAME_DATA_DIR}/textures")
+    set(TEX_DST "${DF3_ASSETS_DIR}/textures")
 
     file(GLOB_RECURSE TEX_FILES RELATIVE "${TEX_SRC}"
          "${TEX_SRC}/*.png" "${TEX_SRC}/*.tga" "${TEX_SRC}/*.jpg")

@@ -92,8 +92,8 @@ ARCH="$(uname -m)"
 GAME_ID="${DF3_SMOKE_GAME:-ja}"
 ENGINE="$BUILD/df3.$ARCH"
 case "$GAME_ID" in
-    ja) COM_GAME="academy"; GAME="$BUILD/src/game/ja/jagame$ARCH.so" ;;
-    jo) COM_GAME="outcast"; GAME="$BUILD/src/game/jo/jogame$ARCH.so" ;;
+    ja) COM_GAME="ja"; GAME="$BUILD/src/game/ja/jagame$ARCH.so" ;;
+    jo) COM_GAME="jo"; GAME="$BUILD/src/game/jo/jogame$ARCH.so" ;;
     *)  echo "DF3_SMOKE_GAME must be ja or jo, not $GAME_ID" >&2; exit 2 ;;
 esac
 
@@ -115,30 +115,22 @@ RUN_ROOT="${DF3_SMOKE_RUN_ROOT:-${TMPDIR:-/tmp}}"
 mkdir -p "$RUN_ROOT" 2>/dev/null || true
 RUN="$(mktemp -d "$RUN_ROOT/df3-run-XXXXXX")"
 
-# WHERE THE ENGINE WRITES, which is no longer <homepath>/base.
-#
-# The home path's game directory is the game's own name now, not "base": under
-# the home path there is no retail data, only what the engine wrote, and a
-# "base" level there was nesting nobody could see a reason for. So screenshots,
-# saves and the config live at <homepath>/jedi academy - and the name has a
-# space in it, which is why every use of this variable below is quoted.
-case "${DF3_SMOKE_GAME:-ja}" in
-    jo) HOME_DATA_NAME="jedi outcast" ;;
-    *)  HOME_DATA_NAME="jedi academy" ;;
-esac
+# FMT-10 install layout inside $RUN:
+#   $RUN/assets/          platform payload (shaders.pak, fonts, icons, shared rml/shaders/textures, df3_manifest.txt)
+#   $RUN/data/shared/     shared game-layer files
+#   $RUN/data/<id>/       per-game data & generated test fixtures ($RUN_DATA)
+#   $RUN/user/<id>/       portable player writes ($RUN_USER/$HOME_DATA_NAME)
+HOME_DATA_NAME="$GAME_ID"
+RUN_ASSETS="$RUN/assets"
+RUN_DATA="$RUN/data/$GAME_ID"
+RUN_USER="$RUN/user"
 DISPLAY_NUM="${DF3_SMOKE_DISPLAY:-:99}"
 XVFB_PID=""
-# DF3_SMOKE_KEEP_RUN leaves the whole run directory behind - engine, fixtures,
-# log, saves, screenshots. Debugging a failure by re-deriving the command line by
-# hand is how an afternoon goes missing.
 cleanup() {
     [ -n "$XVFB_PID" ] && kill "$XVFB_PID" 2>/dev/null || true
-    # DF3_SMOKE_SHOT_DIR keeps the screenshots and nothing else, which is what a
-    # comparison between two runs wants: the run directory is a hundred megabytes
-    # of engine and fixtures, and the frames are the only part worth keeping.
-    if [ -n "${DF3_SMOKE_SHOT_DIR:-}" ] && [ -d "$RUN/home/$HOME_DATA_NAME/screenshots" ]; then
+    if [ -n "${DF3_SMOKE_SHOT_DIR:-}" ] && [ -d "$RUN_USER/$HOME_DATA_NAME/screenshots" ]; then
         mkdir -p "$DF3_SMOKE_SHOT_DIR"
-        cp "$RUN/home/$HOME_DATA_NAME/screenshots"/*.tga "$DF3_SMOKE_SHOT_DIR/" 2>/dev/null || true
+        cp "$RUN_USER/$HOME_DATA_NAME/screenshots"/*.tga "$DF3_SMOKE_SHOT_DIR/" 2>/dev/null || true
     fi
     if [ -n "${DF3_SMOKE_KEEP_RUN:-}" ]; then
         echo "  run directory kept: $RUN"
@@ -148,36 +140,28 @@ cleanup() {
 }
 trap cleanup EXIT
 
-mkdir -p "$RUN/home" "$RUN/xdg"
-cp -r "$HERE/fixtures/base" "$RUN/base"
+mkdir -p "$RUN_ASSETS/fonts" "$RUN_DATA" "$RUN/data/shared" "$RUN_USER" "$RUN/xdg"
+cp -r "$HERE/fixtures/game/." "$RUN_DATA/"
+cp "$HERE/fixtures/game/fonts/"* "$RUN_ASSETS/fonts/"
 
-# The item and weapon tables, written for THIS game rather than shipped as one
-# file for both.
-#
-# They used to be checked in under fixtures/base, one copy shared by jka and
-# jk2, hand written, and covering the weapons the fixture map happened to need.
-# That was fine until a real map asked for one it did not have and the level
-# died on "Couldn't find item for weapon 27" - see the long note in
-# make_item_tables.py. The two games also have different WP_ enums, so a shared
-# file was wrong for one of them by construction.
-python3 "$HERE/make_item_tables.py" --game "$GAME_ID" --out "$RUN/base/ext_data" \
+python3 "$HERE/make_item_tables.py" --game "$GAME_ID" --out "$RUN_DATA/ext_data" \
     >/dev/null
 
 if [ "${DF3_SMOKE_LEVELRESET:-0}" = "1" ]; then
     # Synthetic vehicle + NPC entries for atst_drivable using the fixture's own
     # df3 player model so drive_atst exercises BG_VehicleLoadParms() and
     # g_vehicleInfo[] (TAG_G_ALLOC strings, FND-104) with zero retail assets.
-    mkdir -p "$RUN/base/ext_data/vehicles/weapons" "$RUN/base/ext_data/npcs"
-    cp "$HERE/../../assets/ext_data/vehicles/weapons"/*.vwp \
-        "$RUN/base/ext_data/vehicles/weapons/"
+    mkdir -p "$RUN_DATA/ext_data/vehicles/weapons" "$RUN_DATA/ext_data/npcs"
+    cp "$HERE/../../games/shared/ext_data/vehicles/weapons"/*.vwp \
+        "$RUN_DATA/ext_data/vehicles/weapons/"
     sed 's/^model[[:space:]]\+atst$/model\t\t\tdf3/' \
-        "$HERE/../../assets/ext_data/vehicles/atst_drivable.veh" \
-        > "$RUN/base/ext_data/vehicles/atst_drivable.veh"
+        "$HERE/../../games/shared/ext_data/vehicles/atst_drivable.veh" \
+        > "$RUN_DATA/ext_data/vehicles/atst_drivable.veh"
     sed 's/playerModel[[:space:]]\+atst/playerModel\tdf3/' \
-        "$HERE/../../assets/ext_data/npcs/atst_drivable.npc" \
-        > "$RUN/base/ext_data/npcs/atst_drivable.npc"
-    if [ -f "$RUN/base/ext_data/NPCs.cfg" ]; then
-        cat >> "$RUN/base/ext_data/NPCs.cfg" <<'VEHEOF'
+        "$HERE/../../games/shared/ext_data/npcs/atst_drivable.npc" \
+        > "$RUN_DATA/ext_data/npcs/atst_drivable.npc"
+    if [ -f "$RUN_DATA/ext_data/NPCs.cfg" ]; then
+        cat >> "$RUN_DATA/ext_data/NPCs.cfg" <<'VEHEOF'
 
 atst_drivable
 {
@@ -262,7 +246,7 @@ esac
 script_part() { [ "$SCRIPT_PART" = all ] || [ "$SCRIPT_PART" = "$1" ]; }
 
 if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
-    mkdir -p "$RUN/base/scripts"
+    mkdir -p "$RUN_DATA/scripts"
 
     # The bang is the engine's own escape and it is load-bearing here.
     #
@@ -321,7 +305,7 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
     # existing checks say a statement was reached and its text reached the screen;
     # this one says a value travelled from the compiled script into the code that
     # acts on it, which is the half that Q3_Interface.cpp is.
-    python3 "$HERE/make_test_ibi.py" "$RUN/base/scripts/df3_script.ibi" \
+    python3 "$HERE/make_test_ibi.py" "$RUN_DATA/scripts/df3_script.ibi" \
         --wait 2000 --set DF3_ALIGN=xy --set SET_CENTERTEXTCOLOR=MAGENTA \
         --print "!DF3 SCRIPT RAN" >/dev/null
 
@@ -330,7 +314,7 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
     # NOTHING - TaskManager.cpp returns TASK_FAILED under a //TODO: Emit
     # warning. A scripted sequence that quietly stops is the worst kind of
     # defect a level can have, so the lane makes one on purpose.
-    python3 "$HERE/make_test_ibi.py" "$RUN/base/scripts/df3_lost.ibi" \
+    python3 "$HERE/make_test_ibi.py" "$RUN_DATA/scripts/df3_lost.ibi" \
         --bad-group df3_no_such_group >/dev/null
 
     # ARC-13 step two: camera(), the second-most-used command in the retail
@@ -347,9 +331,9 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
     # frames whose length the machine decides - that is the same lesson written
     # up over the centre-print config, and it cost this lane a day when it was
     # learnt there.
-    python3 "$HERE/make_test_ibi.py" "$RUN/base/scripts/df3_camera.ibi" \
+    python3 "$HERE/make_test_ibi.py" "$RUN_DATA/scripts/df3_camera.ibi" \
         --wait 3000 --camera-enable >/dev/null
-    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_camera.bsp" \
+    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_camera.bsp" \
         --script df3_camera >/dev/null
 
     # ARC-13 step two, second half: use(), 1360 uses in the retail scripts and
@@ -365,9 +349,9 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
     # The prop is the target because what use() does to a misc_model_breakable is
     # visible: its use function ends in misc_model_breakable_die, and the prop is
     # cyan and nothing else in this fixture is.
-    python3 "$HERE/make_test_ibi.py" "$RUN/base/scripts/df3_use.ibi" \
+    python3 "$HERE/make_test_ibi.py" "$RUN_DATA/scripts/df3_use.ibi" \
         --wait 3000 --use df3_target >/dev/null
-    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_use.bsp" \
+    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_use.bsp" \
         --prop models/df3/anim.md3:::df3_target \
         --script df3_use >/dev/null
 
@@ -403,11 +387,11 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
     # it. Writing that down is the point: an untestable half named is a hole
     # somebody can decide to fill, and an untestable half left unmentioned is a
     # lane that looks complete.
-    python3 "$HERE/make_test_ibi.py" "$RUN/base/scripts/df3_affect.ibi" \
+    python3 "$HERE/make_test_ibi.py" "$RUN_DATA/scripts/df3_affect.ibi" \
         --wait 3000 --sound CHAN_AUTO:sound/df3/df3_beep.wav \
         --affect df3_target --print "!DF3 AFFECT RAN" \
         --end-affect >/dev/null
-    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_affect.bsp" \
+    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_affect.bsp" \
         --prop models/df3/anim.md3:::df3_target \
         --script df3_affect >/dev/null
 
@@ -424,7 +408,7 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
     # The print is INSIDE the group, which is what makes the pair checkable with
     # one assertion: it cannot be reached by declaring the group and it cannot be
     # reached by running a group that has no body. Both commands have to work.
-    python3 "$HERE/make_test_ibi.py" "$RUN/base/scripts/df3_task.ibi" \
+    python3 "$HERE/make_test_ibi.py" "$RUN_DATA/scripts/df3_task.ibi" \
         --wait 2000 --task df3_group --print "!DF3 TASK RAN" --end-task \
         --do df3_group --declare TK_FLOAT:df3_var \
         --if a:TK_EQUALS:b --print "!DF3 IF TRUE" --end-if \
@@ -433,7 +417,7 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
         --print "!DF3 SIGNAL RAN" \
         --loop 3 --print "!DF3 LOOP TICK" --end-loop \
         --print-get TK_FLOAT:SET_SKILL >/dev/null
-    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_task.bsp" \
+    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_task.bsp" \
         --script df3_task >/dev/null
 
     # ARC-13 step four: if / else, 205 and 78 uses, and the first thing this
@@ -499,13 +483,13 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
     #
     # Both props stand where every other prop in this file stands, so the numbers
     # are the use() lane's numbers and nothing has to be reasoned about geometry.
-    python3 "$HERE/make_test_ibi.py" "$RUN/base/scripts/df3_remove.ibi" \
+    python3 "$HERE/make_test_ibi.py" "$RUN_DATA/scripts/df3_remove.ibi" \
         --wait 3000 --remove df3_gone >/dev/null
-    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_remove.bsp" \
+    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_remove.bsp" \
         --prop models/df3/anim.md3:::df3_gone \
         --script df3_remove >/dev/null
 
-    python3 "$HERE/make_test_ibi.py" "$RUN/base/scripts/df3_kill.ibi" \
+    python3 "$HERE/make_test_ibi.py" "$RUN_DATA/scripts/df3_kill.ibi" \
         --wait 3000 --kill df3_dead >/dev/null
     # AND THE KILLED PROP HAS HEALTH, which is the second thing the split run
     # found and which is not a defect in the game.
@@ -520,7 +504,7 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
     # Only THIS prop gets health. Every other prop here is deliberately inert,
     # and health would make them shootable, give them CONTENTS_SHOTCLIP and a
     # pain function, and move lanes that have nothing to do with dying.
-    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_kill.bsp" \
+    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_kill.bsp" \
         --prop models/df3/anim.md3:::df3_dead:100 \
         --script df3_kill >/dev/null
 
@@ -551,10 +535,10 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
     # log line prints exactly as before, and the worldspawn goes to <0 160 32>
     # while the prop stands still. That is the failure the screen half is written
     # against, and it is the one the report text names.
-    python3 "$HERE/make_test_ibi.py" "$RUN/base/scripts/df3_move.ibi" \
+    python3 "$HERE/make_test_ibi.py" "$RUN_DATA/scripts/df3_move.ibi" \
         --wait 3000 --affect df3_target --move 0,160,32:1000 \
         --end-affect >/dev/null
-    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_move.bsp" \
+    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_move.bsp" \
         --prop models/df3/anim.md3:::df3_target \
         --script df3_move >/dev/null
 
@@ -593,12 +577,12 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
     # cleared with trDelta before it is integrated - and the picture is taken
     # long after the motion has stopped, because any earlier picture measures
     # the clock instead.
-    python3 "$HERE/make_test_roff.py" "$RUN/base/scripts/df3_up.rof" \
+    python3 "$HERE/make_test_roff.py" "$RUN_DATA/scripts/df3_up.rof" \
         --frames 20 --move 0,0,4 >/dev/null
-    python3 "$HERE/make_test_ibi.py" "$RUN/base/scripts/df3_play.ibi" \
+    python3 "$HERE/make_test_ibi.py" "$RUN_DATA/scripts/df3_play.ibi" \
         --wait 3000 --affect df3_target --play PLAY_ROFF:df3_up \
         --end-affect >/dev/null
-    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_play.bsp" \
+    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_play.bsp" \
         --prop models/df3/anim.md3:::df3_target \
         --script df3_play >/dev/null
 
@@ -626,10 +610,10 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
     # looked wrong for two rounds looked wrong because it was read through a
     # calibration taken mid-flight. The wait is long for the same reason - 600
     # units is 7500 ms against a script that turns for one second after three.
-    python3 "$HERE/make_test_ibi.py" "$RUN/base/scripts/df3_rotate.ibi" \
+    python3 "$HERE/make_test_ibi.py" "$RUN_DATA/scripts/df3_rotate.ibi" \
         --wait 3000 --affect df3_target --rotate 0,45,0:1000 \
         --end-affect >/dev/null
-    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_rotate.bsp" \
+    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_rotate.bsp" \
         --prop models/df3/anim.md3:::df3_target \
         --script df3_rotate >/dev/null
 
@@ -661,10 +645,10 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
     # this round PRINTS them. The interpreter already writes the resolved
     # number - "wait( N );" - on the frame the statement starts and on no other,
     # so N is visible without adding anything.
-    python3 "$HERE/make_test_ibi.py" "$RUN/base/scripts/df3_wrand.ibi" \
+    python3 "$HERE/make_test_ibi.py" "$RUN_DATA/scripts/df3_wrand.ibi" \
         --print "!DF3 RANDOM BEFORE" --wait-random 500:1500 \
         --print "!DF3 RANDOM AFTER" >/dev/null
-    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_wrand.bsp" \
+    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_wrand.bsp" \
         --script df3_wrand >/dev/null
 
     # ARC-13: flush, 115 uses, and the only fixture here whose claim is about
@@ -691,13 +675,13 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
     # arrive, and the print that did the flushing must. An absence on its own
     # proves nothing - a script that died would also produce it - so the second
     # half is what makes the first readable.
-    python3 "$HERE/make_test_ibi.py" "$RUN/base/scripts/df3_flush.ibi" \
+    python3 "$HERE/make_test_ibi.py" "$RUN_DATA/scripts/df3_flush.ibi" \
         --wait 2000 \
         --affect df3_target:TYPE_INSERT --wait 1000 \
         --print "!DF3 STILL QUEUED" --end-affect \
         --affect df3_target:TYPE_FLUSH --print "!DF3 AFTER FLUSH" \
         --end-affect >/dev/null
-    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_flush.bsp" \
+    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_flush.bsp" \
         --prop models/df3/anim.md3:::df3_target \
         --script df3_flush >/dev/null
 
@@ -714,16 +698,16 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
     # the way it was meant to rather than by some other path - ParseRun is loud
     # about a name it cannot open, and that message is the failure this fixture
     # exists to keep out.
-    python3 "$HERE/make_test_ibi.py" "$RUN/base/scripts/df3_runee.ibi" \
+    python3 "$HERE/make_test_ibi.py" "$RUN_DATA/scripts/df3_runee.ibi" \
         --print "!DF3 RUN RAN" >/dev/null
-    python3 "$HERE/make_test_ibi.py" "$RUN/base/scripts/df3_run.ibi" \
+    python3 "$HERE/make_test_ibi.py" "$RUN_DATA/scripts/df3_run.ibi" \
         --wait 2000 --run df3_runee >/dev/null
-    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_run.bsp" \
+    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_run.bsp" \
         --script df3_run >/dev/null
 
-    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_script.bsp" \
+    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_script.bsp" \
         --script df3_script >/dev/null
-    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_lost.bsp" \
+    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_lost.bsp" \
         --script df3_lost >/dev/null
 fi
 
@@ -756,7 +740,7 @@ fi
 # put in the entity grid, the navigator's trace cannot find him, and he has no
 # node. He would stand still and it would look exactly like a pathing failure.
 if [ "${DF3_SMOKE_NAV:-0}" = "1" ]; then
-    python3 "$HERE/make_test_ibi.py" "$RUN/base/scripts/df3_nav.ibi" \
+    python3 "$HERE/make_test_ibi.py" "$RUN_DATA/scripts/df3_nav.ibi" \
         --wait 1000 \
         --print "!DF3 NAV START" \
         --set SET_NAVGOAL=df3_navgoal \
@@ -780,7 +764,7 @@ if [ "${DF3_SMOKE_NAV:-0}" = "1" ]; then
     # reads ext_data/NPCs.cfg with them spelled prisoner. df3walk is also the
     # only one of them with a walkSpeed: every other fixture character has zero
     # on purpose, so that he cannot wander into somebody else's measurement.
-    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_nav.bsp" \
+    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_nav.bsp" \
         --navpath "-150,-80,-10,60,130,200:df3_navgoal" \
         --npc "df3walk:-180::df3_nav:0" >/dev/null
 fi
@@ -799,7 +783,7 @@ fi
 # clean of the game's data. The cloud layer is ours and does draw, which is the
 # half being measured.
 if [ "${DF3_SMOKE_SHIPSKY:-0}" = "1" ]; then
-    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_shipsky.bsp" \
+    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_shipsky.bsp" \
         --shader textures/df3/wide --sky textures/skies/kejim >/dev/null
 fi
 
@@ -817,9 +801,9 @@ fi
 # sky checks in this file. So the backdrop can be asked the same question and
 # its answer compared with an answer this bench already trusts.
 if [ "${DF3_SMOKE_BACKDROP:-0}" = "1" ]; then
-    mkdir -p "$RUN/base/shaders" "$RUN/base/maps"
+    mkdir -p "$RUN_DATA/shaders" "$RUN_DATA/maps"
 
-    cat > "$RUN/base/shaders/df3_backdroptest.shader" <<'SHADER'
+    cat > "$RUN_DATA/shaders/df3_backdroptest.shader" <<'SHADER'
 textures/df3/backdrop
 {
 	qer_editorimage	textures/df3/sky_rt
@@ -843,7 +827,7 @@ textures/df3/backdrop
 }
 SHADER
 
-    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_backdrop.bsp" \
+    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_backdrop.bsp" \
         --shader textures/df3/wide --sky textures/df3/backdrop >/dev/null
 fi
 
@@ -862,13 +846,13 @@ fi
 # It has to be a sky and the map has to use it: shaders are parsed on demand, so
 # a definition nothing references is a definition nobody reads.
 if [ "${DF3_SMOKE_SUN:-0}" = "1" ]; then
-    mkdir -p "$RUN/base/shaders" "$RUN/base/maps" "$RUN/base/models/df3"
+    mkdir -p "$RUN_DATA/shaders" "$RUN_DATA/maps" "$RUN_DATA/models/df3"
 
     # 1 0.8 0.6 at intensity 100 from due east, 40 degrees up. Warm, off-axis and
     # not too bright: a white sun straight overhead would light both halves of a
     # model equally and the check below would not be able to tell a direction
     # from a brightness.
-    cat > "$RUN/base/shaders/df3_sun.shader" <<'SHADER'
+    cat > "$RUN_DATA/shaders/df3_sun.shader" <<'SHADER'
 // A sky that carries a sun the renderer can parse - and that is A REAL SKY.
 //
 // It was surfaceparm sky and a flat stage, which is not a sky: that keyword is
@@ -898,7 +882,7 @@ SHADER
     # added. The first version of this lane used the shared floor and reported
     # that a sun fifty times too bright changed nothing - correctly, because
     # nothing it lit was in the picture.
-    python3 "$HERE/make_test_material.py" --beam "$RUN/base/textures/df3" >/dev/null
+    python3 "$HERE/make_test_material.py" --beam "$RUN_DATA/textures/df3" >/dev/null
 
     # AND A CANOPY, because a shadow needs something between the light and the
     # floor and this map had nothing at all: a room open to the sky, where the
@@ -906,10 +890,10 @@ SHADER
     # is not one. It hangs at 96 and off centre in x - see the note over
     # CANOPY_Z for why a fixture symmetric about the axis being tested cannot
     # test it.
-    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_sunroom.bsp" \
+    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_sunroom.bsp" \
         --shader df3/lit_floor --sky textures/df3/sunsky --canopy df3/canopy >/dev/null
 
-    python3 "$HERE/make_test_seam.py" "$RUN/base/models/df3/sunlit.md3" \
+    python3 "$HERE/make_test_seam.py" "$RUN_DATA/models/df3/sunlit.md3" \
         --no-seam --frames 1 >/dev/null
 fi
 
@@ -937,7 +921,7 @@ fi
 # fixture in this file has its own: the grid is the thing that lights MODELS,
 # and changing the shared map's grid moves every model in every other lane.
 if [ "${DF3_SMOKE_GRIDHOT:-0}" = "1" ]; then
-    mkdir -p "$RUN/base/models/df3"
+    mkdir -p "$RUN_DATA/models/df3"
 
     # THE FIXTURE IS A VARIABLE, and that is the mutation this lane is judged
     # by. --gridsplit is the same room with the same two halves BELOW the
@@ -947,10 +931,10 @@ if [ "${DF3_SMOKE_GRIDHOT:-0}" = "1" ]; then
     # The shared material, deliberately: the floor is not what this lane
     # measures and giving it one of its own would be one more thing that could
     # differ between the two runs it compares.
-    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_gridroom.bsp" \
+    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_gridroom.bsp" \
         "--${DF3_SMOKE_GRIDHOT_FIXTURE:-gridhot}" >/dev/null
 
-    python3 "$HERE/make_test_seam.py" "$RUN/base/models/df3/gridlit.md3" \
+    python3 "$HERE/make_test_seam.py" "$RUN_DATA/models/df3/gridlit.md3" \
         --no-seam --frames 1 >/dev/null
 fi
 
@@ -1007,7 +991,7 @@ fi
 # directory, a pk3 and a loose file wins is still the order of the search paths
 # and is not touched by any of this.
 if [ -n "${DF3_SMOKE_OVERRIDE:-}" ]; then
-    mkdir -p "$RUN/pk3src/shaders" "$RUN/base/shaders"
+    mkdir -p "$RUN/pk3src/shaders" "$RUN_DATA/shaders"
 
     # The first definition: red. In the archive, or loose, depending on the case.
     cat > "$RUN/pk3src/shaders/mm_inpak.shader" <<'EOS'
@@ -1020,15 +1004,15 @@ textures/df3/override
 }
 EOS
     if [ "$DF3_SMOKE_OVERRIDE" = "loose" ]; then
-        mv "$RUN/pk3src/shaders/mm_inpak.shader" "$RUN/base/shaders/mm_first.shader"
+        mv "$RUN/pk3src/shaders/mm_inpak.shader" "$RUN_DATA/shaders/mm_first.shader"
     elif [ "$DF3_SMOKE_OVERRIDE" = "swapped" ]; then
         # The control for the case above: the same two files, the names
         # exchanged. Without it "the later name wins" is indistinguishable from
         # "whichever one I happened to write first wins".
-        mv "$RUN/pk3src/shaders/mm_inpak.shader" "$RUN/base/shaders/zz_first.shader"
+        mv "$RUN/pk3src/shaders/mm_inpak.shader" "$RUN_DATA/shaders/zz_first.shader"
     else
         python3 "$HERE/make_pk3.py" "$RUN/pk3src" "$RUN/pk3src/df3_override.pk3" >/dev/null
-        mv "$RUN/pk3src/df3_override.pk3" "$RUN/base/df3_override.pk3"
+        mv "$RUN/pk3src/df3_override.pk3" "$RUN_DATA/df3_override.pk3"
     fi
 
     # The second definition: blue. Its name is the variable being tested.
@@ -1036,7 +1020,7 @@ EOS
         early|swapped) OVERRIDE_LOOSE=aa_override ;;
         *)             OVERRIDE_LOOSE=zz_override ;;
     esac
-    cat > "$RUN/base/shaders/$OVERRIDE_LOOSE.shader" <<'EOS'
+    cat > "$RUN_DATA/shaders/$OVERRIDE_LOOSE.shader" <<'EOS'
 textures/df3/override
 {
 	{
@@ -1046,7 +1030,7 @@ textures/df3/override
 }
 EOS
 
-    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_override.bsp" \
+    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_override.bsp" \
         --shader textures/df3/override >/dev/null
 fi
 
@@ -1064,7 +1048,7 @@ fi
 # half covering all six with a moving layer would answer those differently for
 # no reason connected to what they ask.
 if [ "${DF3_SMOKE_SKYCLOUDS:-0}" = "1" ]; then
-    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_clouds.bsp" \
+    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_clouds.bsp" \
         --shader textures/df3/wide --sky textures/df3/skyclouds >/dev/null
 fi
 
@@ -1077,7 +1061,7 @@ fi
 # of - and it is why nobody noticed that r_subdivisions does nothing: there was
 # nothing on the bench for it to do anything to.
 if [ "${DF3_SMOKE_PATCH:-0}" = "1" ]; then
-    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_patch.bsp" \
+    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_patch.bsp" \
         --shader textures/df3/wide --patch >/dev/null
 fi
 
@@ -1095,7 +1079,7 @@ fi
 # same LoD group, an edge the two agree on to within a tenth of a unit, and a
 # different subdivision along it.
 if [ "${DF3_SMOKE_PATCHSTITCH:-0}" = "1" ]; then
-    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_patchstitch.bsp" \
+    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_patchstitch.bsp" \
         --shader textures/df3/wide --patch2 >/dev/null
 fi
 
@@ -1113,7 +1097,7 @@ fi
 # Sixty-five is one past the old cap on purpose. A number far above it would
 # pass this lane while a face of exactly sixty-five failed.
 if [ "${DF3_SMOKE_BIGFACE:-0}" = "1" ]; then
-    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_bigface.bsp" \
+    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_bigface.bsp" \
         --bigface 65 >/dev/null
 fi
 
@@ -1142,22 +1126,22 @@ fi
 # the same for five different reasons. The engine is asked instead, through a
 # cheat that reports the rule.
 if [ "${DF3_SMOKE_LIMBS:-0}" = "1" ]; then
-    mkdir -p "$RUN/base/scripts"
+    mkdir -p "$RUN_DATA/scripts"
 
-    python3 "$HERE/make_test_ibi.py" "$RUN/base/scripts/df3_nolimbs.ibi" \
+    python3 "$HERE/make_test_ibi.py" "$RUN_DATA/scripts/df3_nolimbs.ibi" \
         --set SET_DISMEMBERABLE=false >/dev/null
 
     # The script is hung on the CHARACTER, not on the world. Every set() in an
     # ICARUS script addresses the entity that owns it, so this said on
     # worldspawn is said about the world - which has no client and prints an
     # error rather than doing anything.
-    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_limbs.bsp" \
+    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_limbs.bsp" \
         --npc df3 --npc df3story --npc roshtest \
         --npc df3scripted:::df3_nolimbs >/dev/null
 fi
 
 if [ "${DF3_SMOKE_SKINSHIFT:-0}" = "1" ]; then
-    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_skin.bsp" \
+    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_skin.bsp" \
         --npc df3 --npc df32 >/dev/null
     DF3_SMOKE_MAP=df3_skin
     export DF3_SMOKE_MAP
@@ -1239,28 +1223,26 @@ if [ "${DF3_SMOKE_MANIFEST:-0}" = "1" ]; then
     SHIP_BUILD_DATA=0
 fi
 
-if [ "$SHIP_BUILD_DATA" = "1" ] && [ -d "$BUILD/base/shaders" ]; then
-    cp "$BUILD/base/shaders"/*.shader "$RUN/base/shaders/" 2>/dev/null || true
+if [ "$SHIP_BUILD_DATA" = "1" ]; then
+    if [ -d "$BUILD/assets" ]; then
+        for _ad in fonts icons rml shaders textures; do
+            if [ -d "$BUILD/assets/$_ad" ]; then
+                mkdir -p "$RUN_ASSETS/$_ad"
+                cp -r "$BUILD/assets/$_ad/." "$RUN_ASSETS/$_ad/" 2>/dev/null || true
+            fi
+        done
+    fi
+    if [ -d "$BUILD/data/shared" ]; then
+        cp -rn "$BUILD/data/shared/." "$RUN/data/shared/" 2>/dev/null || true
+    fi
+    if [ -d "$BUILD/data/$GAME_ID" ]; then
+        cp -rn "$BUILD/data/$GAME_ID/." "$RUN_DATA/" 2>/dev/null || true
+    fi
 fi
 
-# And the pictures those materials name, from the same place and for the same
-# reason. A material that reaches the lane without its texture is a material
-# that silently draws the default one, which looks like a material that was
-# never found.
-if [ "$SHIP_BUILD_DATA" = "1" ] && [ -d "$BUILD/base/textures" ]; then
-    cp -r "$BUILD/base/textures/." "$RUN/base/textures/" 2>/dev/null || true
-fi
-
-# DF3_SMOKE_NO_SHADERS removes the material definitions, which used to be a
-# fatal error three words long. An installation whose game data is in the wrong
-# place hits exactly this, so the interesting question is whether the engine
-# still starts and says something useful rather than whether it draws correctly.
+# DF3_SMOKE_NO_SHADERS removes the material definitions across every layer.
 if [ "${DF3_SMOKE_NO_SHADERS:-0}" = "1" ]; then
-    rm -f "$RUN"/base/shaders/*.shader
-    # Without materials there is no picture to assert, so the picture checks
-    # step aside the same way they do for DF3_SMOKE_PLAIN. What is being tested
-    # is that the engine starts, says what is missing and quits on its own -
-    # which it could not do at all until now, because this was fatal.
+    rm -f "$RUN_ASSETS"/shaders/*.shader "$RUN"/data/shared/shaders/*.shader "$RUN_DATA"/shaders/*.shader
     DF3_SMOKE_PLAIN=1
     export DF3_SMOKE_PLAIN
 fi
@@ -1340,78 +1322,17 @@ fi
 
 cp "$ENGINE" "$RUN/"
 [ -n "$RENDERER" ] && cp "$RENDERER" "$RUN/"
-
-# THE GAME LIBRARY GOES UNDER base/, which is where an install puts it and
-# where the engine looks for it FIRST.
-#
-# The note that used to be here said base/ was "what a mod is". It is not:
-# Sys_LoadDllFromPaths makes three passes - the mod directory, then BASEGAME,
-# then the root - and BASEGAME is base/. A module at the root is found on the
-# third pass, after two misses that get printed whenever anything else goes
-# wrong and read as a broken install.
-#
-# It matters here rather than only in the packaging because this is the only
-# place that proves it: every lane that loads a map loads this module, so if
-# base/ were the wrong place the whole bench would say so at once.
-mkdir -p "$RUN/base"
-[ -f "$GAME" ] && cp "$GAME" "$RUN/base/"
+[ -f "$GAME" ] && cp "$GAME" "$RUN/"
 
 if [ -n "$PAK" ]; then
     [ -f "$PAK" ] || { echo "no such shader pak: $PAK" >&2; exit 2; }
-    cp "$PAK" "$RUN/base/shaders.pak"
+    cp "$PAK" "$RUN_ASSETS/shaders.pak"
 else
-    # THE COMPILED SHADERS ARE CACHED OUTSIDE THE RUN DIRECTORY, and that is
-    # worth forty-five seconds of every lane.
-    #
-    # This compiles 614 variants. Measured on the bench machine: 45 s, every
-    # time, and the run directory is thrown away afterwards - so a full check
-    # run of fifty lanes spent thirty-eight minutes compiling the same shaders
-    # from the same unchanged sources fifty times. That was two thirds of what
-    # the lanes cost that were not the engine itself.
-    #
-    # shadergen build now skips the work when a hash of every GLSL file, the
-    # manifest, the script and the compiler's version matches the stamp it left
-    # last time, which turns the repeat from 45 s into 0.1 s. The cache lives
-    # beside the BUILD rather than in the run directory, because the run
-    # directory is deleted and the build is not; DF3_SMOKE_SPV moves it.
-    #
-    # It is a cache of a pure function of the sources, and the stamp is written
-    # only after every variant has succeeded - but if it is ever suspected of
-    # handing back something stale, delete the directory or add --force.
     SPV_DIR="${DF3_SMOKE_SPV:-$(dirname "$ENGINE")/shadergen-spv}"
     mkdir -p "$SPV_DIR"
     python3 "$HERE/../shadergen/shadergen.py" build --out "$SPV_DIR" >/dev/null
     python3 "$HERE/../shadergen/shadergen.py" pack --spv-dir "$SPV_DIR" \
-        --out "$RUN/base/shaders.pak" >/dev/null
-fi
-
-# The interface documents, out of the BUILD's base rather than out of the
-# fixture.
-#
-# The fixture carries what is made for tests; these are shipped assets, and a
-# second copy under fixtures/base would drift from the first the day either is
-# edited. Copying them means the lane loads the same file the game does, through
-# the same file interface, out of the same search path.
-if [ "$SHIP_BUILD_DATA" = "1" ] && [ -d "$BUILD/base/rml" ]; then
-    cp -r "$BUILD/base/rml" "$RUN/base/rml"
-fi
-
-# And the data those documents are filled from - the campaign the tier hub
-# reads - for the same reason again. It goes BESIDE the item tables this bench
-# generates rather than over them: base/ext_data already holds a weapons.dat and
-# an items.dat made a few lines above, and a directory copy would take them out.
-if [ "$SHIP_BUILD_DATA" = "1" ] && [ -d "$BUILD/base/ext_data" ]; then
-    mkdir -p "$RUN/base/ext_data"
-    cp "$BUILD/base/ext_data"/*.txt "$RUN/base/ext_data/" 2>/dev/null || true
-fi
-
-# And the icon sheets the documents name, for the same reason. A style sheet
-# that cannot open its image lays the page out perfectly and draws a plain
-# rectangle into it - the texture handle is nought, the interface falls back to
-# the renderer's white image, and every box comes out a solid tinted square.
-# That is what this lane saw first, and it looks like a working screen.
-if [ "$SHIP_BUILD_DATA" = "1" ] && [ -d "$BUILD/base/icons" ]; then
-    cp -r "$BUILD/base/icons" "$RUN/base/icons"
+        --out "$RUN_ASSETS/shaders.pak" >/dev/null
 fi
 
 # The validation layer, if this machine has one. Enabled through the loader
@@ -1667,7 +1588,7 @@ if [ "${DF3_SMOKE_GOGGLES:-0}" = "1" ]; then
         echo "wait 20"
         echo "la_zoom"
         echo "wait 20"
-    } > "$RUN/base/df3_goggles.cfg"
+    } > "$RUN_DATA/df3_goggles.cfg"
 
     INMAP_STEP+=( +exec df3_goggles.cfg +wait 140 )
 fi
@@ -1708,7 +1629,7 @@ if [ "${DF3_SMOKE_VSYNC:-0}" = "1" ]; then
         echo "wait 12"
         echo "screenshot_tga df3_vsync_off"
         echo "wait 5"
-    } > "$RUN/base/df3_vsync.cfg"
+    } > "$RUN_DATA/df3_vsync.cfg"
 
     INMAP_STEP+=( +exec df3_vsync.cfg +wait 45 )
 fi
@@ -1770,13 +1691,13 @@ if [ "${DF3_SMOKE_CONFIG:-0}" = "1" ]; then
         *)  LEGACY_CONFIG="df3_ja.cfg" ;;
     esac
 
-    mkdir -p "$RUN/home/$HOME_DATA_NAME"
+    mkdir -p "$RUN_USER/$HOME_DATA_NAME"
     {
         echo "// A settings file written by a build that spelled the name differently."
         echo "seta cl_yawspeed \"137\""
         echo "bind F9 \"echo df3-config-binding-survived\""
         echo "echo df3-config-was-executed"
-    } > "$RUN/home/$HOME_DATA_NAME/$LEGACY_CONFIG"
+    } > "$RUN_USER/$HOME_DATA_NAME/$LEGACY_CONFIG"
 
     # Something archived has to change during the run, or Com_WriteConfiguration
     # decides there is nothing to write and the disk checks below would be
@@ -1793,7 +1714,7 @@ if [ "${DF3_SMOKE_CONFIG:-0}" = "1" ]; then
     {
         echo "seta cl_pitchspeed \"133\""
         echo "wait 10"
-    } > "$RUN/base/df3_config.cfg"
+    } > "$RUN_DATA/df3_config.cfg"
 
     INMAP_STEP+=( +exec df3_config.cfg +wait 30 )
 fi
@@ -1814,7 +1735,7 @@ if [ "${DF3_SMOKE_SDLKEY:-0}" = "1" ]; then
         echo "wait 10"
         echo "in_pushkey F1"
         echo "wait 10"
-    } > "$RUN/base/df3_sdlkey.cfg"
+    } > "$RUN_DATA/df3_sdlkey.cfg"
 
     INMAP_STEP+=( +exec df3_sdlkey.cfg +wait 60 )
 fi
@@ -1896,7 +1817,7 @@ if [ "${DF3_SMOKE_RESIZE:-0}" = "1" ]; then
         echo "set r_ext_supersample 0"
         echo "wait 60"
         echo "wait 10"
-    } > "$RUN/base/df3_resize.cfg"
+    } > "$RUN_DATA/df3_resize.cfg"
 
     INMAP_STEP+=( +exec df3_resize.cfg +wait 90 )
 fi
@@ -2003,7 +1924,7 @@ if [ "${DF3_SMOKE_SKINSHIFT:-0}" = "1" ]; then
         echo "wait 5"
         echo "entitylist"
         echo "wait 10"
-    } > "$RUN/base/df3_ents.cfg"
+    } > "$RUN_DATA/df3_ents.cfg"
 
     # PREPENDED, not appended, and the first attempt got this wrong. INMAP_STEP
     # begins by loading df3_room; the skin map is the one the main command line
@@ -2163,7 +2084,7 @@ if [ "${DF3_SMOKE_PICMIP:-0}" = "1" ]; then
         echo "wait 20"
         echo "screenshot_tga df3_aniso_restored"
         echo "wait 10"
-    } > "$RUN/base/df3_picmip.cfg"
+    } > "$RUN_DATA/df3_picmip.cfg"
 
     # The append is NOT here. textures/df3/wide belongs to the second room, and
     # the second room is loaded further down this file - so a step added at this
@@ -2198,7 +2119,7 @@ if [ "${DF3_SMOKE_DGLOW:-0}" = "1" ]; then
         echo "wait 20"
         echo "screenshot_tga df3_dglow_off"
         echo "wait 5"
-    } > "$RUN/base/df3_dglow.cfg"
+    } > "$RUN_DATA/df3_dglow.cfg"
 
     INMAP_STEP+=( +exec df3_dglow.cfg +wait 70 )
 fi
@@ -2274,7 +2195,7 @@ if [ "${DF3_SMOKE_BLOOM:-0}" = "1" ]; then
         echo "set r_bloom 0"
         echo "wait 20"
         echo "wait 5"
-    } > "$RUN/base/df3_bloom.cfg"
+    } > "$RUN_DATA/df3_bloom.cfg"
 
     INMAP_STEP+=( +exec df3_bloom.cfg +wait 90 )
 fi
@@ -2325,7 +2246,7 @@ if [ "${DF3_SMOKE_SCENE:-0}" = "1" ]; then
         echo "wait 25"
         echo "screenshot_tga df3_scene_back"
         echo "wait 5"
-    } > "$RUN/base/df3_scene.cfg"
+    } > "$RUN_DATA/df3_scene.cfg"
 
     INMAP_STEP+=( +exec df3_scene.cfg +wait 140 )
 fi
@@ -2360,7 +2281,7 @@ if [ "${DF3_SMOKE_SOFTPARTICLES:-0}" = "1" ]; then
         echo "wait 10"
         echo "set r_softParticleNear 24"
         echo "wait 10"
-    } > "$RUN/base/df3_soft.cfg"
+    } > "$RUN_DATA/df3_soft.cfg"
 
     INMAP_STEP+=( +exec df3_soft.cfg +wait 110 )
 fi
@@ -2396,7 +2317,7 @@ if [ "${DF3_SMOKE_CLUSTER:-0}" = "1" ]; then
         echo "wait 10"
         echo "set r_headlight 1"
         echo "wait 10"
-    } > "$RUN/base/df3_cluster.cfg"
+    } > "$RUN_DATA/df3_cluster.cfg"
 
     INMAP_STEP+=( +exec df3_cluster.cfg +wait 120 )
 fi
@@ -2431,7 +2352,7 @@ if [ "${DF3_SMOKE_PROFILE:-0}" = "1" ]; then
         echo "wait 10"
         echo "set com_profile 0"
         echo "wait 10"
-    } > "$RUN/base/df3_profile.cfg"
+    } > "$RUN_DATA/df3_profile.cfg"
 
     INMAP_STEP+=( +exec df3_profile.cfg +wait 260 )
 fi
@@ -2602,7 +2523,7 @@ if [ "${DF3_SMOKE_TONEMAP:-0}" = "1" ]; then
         #                        frame
         echo "screenshot_tga df3_tone_restored"
         echo "wait 10"
-    } > "$RUN/base/df3_tone.cfg"
+    } > "$RUN_DATA/df3_tone.cfg"
     INMAP_STEP+=( +exec df3_tone.cfg +wait 100 )
 
 fi
@@ -2820,7 +2741,7 @@ if [ "${DF3_SMOKE_SHADOWMAP:-0}" = "1" ]; then
 
         echo "set cg_draw2d 1"
         echo "wait 10"
-    } > "$RUN/base/df3_shadowmap.cfg"
+    } > "$RUN_DATA/df3_shadowmap.cfg"
 
     INMAP_STEP+=( +exec df3_shadowmap.cfg +wait 300 )
 fi
@@ -2839,7 +2760,7 @@ if [ "${DF3_SMOKE_LIGHTVOLUME:-0}" = "1" ]; then
         echo "wait 10"
         echo "screenshot_tga df3_beam_off"
         echo "wait 10"
-    } > "$RUN/base/df3_beam.cfg"
+    } > "$RUN_DATA/df3_beam.cfg"
 
     # The +wait after the exec is the engine's, not the config's: the console
     # commands queue and the run has to stay alive long enough for them to
@@ -2904,7 +2825,7 @@ if [ "${DF3_SMOKE_WATERFALL:-0}" = "1" ]; then
         # frames of a scene this surface is in.
         echo "set r_liquidWaveSpeed 0"
         echo "wait 10"
-    } > "$RUN/base/df3_fall.cfg"
+    } > "$RUN_DATA/df3_fall.cfg"
 
     INMAP_STEP+=( +exec df3_fall.cfg +wait 200 )
 fi
@@ -2937,7 +2858,7 @@ if [ "${DF3_SMOKE_WATERSTAGES:-0}" = "1" ]; then
         # frames of a scene this surface is in, and a moving surface is a
         # difference in all of them.
         echo "wait 10"
-    } > "$RUN/base/df3_layers.cfg"
+    } > "$RUN_DATA/df3_layers.cfg"
 
     INMAP_STEP+=( +exec df3_layers.cfg +wait 120 )
 fi
@@ -3004,7 +2925,7 @@ if [ "${DF3_SMOKE_WATER:-0}" = "1" ]; then
         # and said so. This is the same note, learnt twice.
         echo "set r_liquidWaveSpeed 0"
         echo "wait 10"
-    } > "$RUN/base/df3_liquid.cfg"
+    } > "$RUN_DATA/df3_liquid.cfg"
 
     INMAP_STEP+=( +exec df3_liquid.cfg +wait 230 )
 fi
@@ -3037,7 +2958,7 @@ if [ "${DF3_SMOKE_WATERSKY:-0}" = "1" ]; then
         echo "wait 10"
         echo "set r_liquidSkyReflect 0.7"
         echo "wait 10"
-    } > "$RUN/base/df3_liquid_sky.cfg"
+    } > "$RUN_DATA/df3_liquid_sky.cfg"
 
     INMAP_STEP+=( +exec df3_liquid_sky.cfg +wait 120 )
 fi
@@ -3059,7 +2980,7 @@ if [ "${DF3_SMOKE_WATERMIRROR:-0}" = "1" ]; then
         echo "wait 10"
         echo "set r_liquidSsr 0"
         echo "wait 10"
-    } > "$RUN/base/df3_liquid_mirror.cfg"
+    } > "$RUN_DATA/df3_liquid_mirror.cfg"
 
     INMAP_STEP+=( +exec df3_liquid_mirror.cfg +wait 120 )
 fi
@@ -3077,7 +2998,7 @@ fi
 # cannot tell "nothing spawned" from "spawned and drawn with no texture" from
 # "spawned behind the camera", and those are three different defects.
 if [ "${DF3_SMOKE_WEATHER:-0}" = "1" ]; then
-    python3 "$HERE/make_test_material.py" --rain "$RUN/base/gfx/world" >/dev/null
+    python3 "$HERE/make_test_material.py" --rain "$RUN_DATA/gfx/world" >/dev/null
 
     {
         echo "wait 5"
@@ -3099,7 +3020,7 @@ if [ "${DF3_SMOKE_WEATHER:-0}" = "1" ]; then
         echo "screenshot_tga df3_weather_stopped"
         echo "r_we stats"
         echo "wait 10"
-    } > "$RUN/base/df3_weather.cfg"
+    } > "$RUN_DATA/df3_weather.cfg"
 
     INMAP_STEP+=( +exec df3_weather.cfg +wait 160 )
 fi
@@ -3185,7 +3106,7 @@ if [ "${DF3_SMOKE_AO:-0}" = "1" ] && [ -n "${DF3_SMOKE_CDPATH:-}" ]; then
         echo "wait 40"
         echo "set cg_draw2d 1"
         echo "wait 20"
-    } > "$RUN/base/df3_ao.cfg"
+    } > "$RUN_DATA/df3_ao.cfg"
 
     INMAP_STEP+=( +exec df3_ao.cfg +wait 400 )
 elif [ "${DF3_SMOKE_AO:-0}" = "1" ]; then
@@ -3301,7 +3222,7 @@ elif [ "${DF3_SMOKE_AO:-0}" = "1" ]; then
         echo "setviewpos 0 0 -15 90"
         echo "set cg_draw2d 1"
         echo "wait 20"
-    } > "$RUN/base/df3_ao.cfg"
+    } > "$RUN_DATA/df3_ao.cfg"
 
     INMAP_STEP+=( +exec df3_ao.cfg +wait 320 )
 fi
@@ -3344,7 +3265,7 @@ if [ "${DF3_SMOKE_MSAA:-0}" = "1" ]; then
         echo "wait 40"
         echo "screenshot_tga df3_msaa_a2c_back"
         echo "wait 5"
-    } > "$RUN/base/df3_msaa.cfg"
+    } > "$RUN_DATA/df3_msaa.cfg"
 
     INMAP_STEP+=( +exec df3_msaa.cfg +wait 70 )
 fi
@@ -3416,7 +3337,7 @@ fi
 # are 51,102,204 and 204,51,51, the sky faces are their own six, and a colour
 # that collides with one of those is a check that passes for the wrong reason.
 if [ "${DF3_SMOKE_SHADOW:-0}" = "1" ]; then
-    cat > "$RUN/base/shaders/df3_shadow.shader" <<'SHADEREOF'
+    cat > "$RUN_DATA/shaders/df3_shadow.shader" <<'SHADEREOF'
 // The name is not ours to choose: cg_main.cpp asks for "markShadow" by that
 // exact string, and a shadow shader under any other name is a shadow shader
 // nothing looks for.
@@ -3446,8 +3367,8 @@ fi
 # installed" and "knows what is done" are two claims and a single row cannot
 # carry both.
 if [ "${DF3_SMOKE_GAMECMD:-0}" = "1" ]; then
-    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/t1_smokea.bsp" >/dev/null
-    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/t1_smokeb.bsp" >/dev/null
+    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/t1_smokea.bsp" >/dev/null
+    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/t1_smokeb.bsp" >/dev/null
 
     {
         echo "wait 5"
@@ -3513,7 +3434,7 @@ if [ "${DF3_SMOKE_GAMECMD:-0}" = "1" ]; then
         echo "inspector_style tier_next display"
         echo "set cl_rmlMenu \"\""
         echo "wait 20"
-    } > "$RUN/base/df3_gamecmd.cfg"
+    } > "$RUN_DATA/df3_gamecmd.cfg"
 
     INMAP_STEP+=( +exec df3_gamecmd.cfg +wait 40 )
 fi
@@ -3745,7 +3666,7 @@ fi
     echo "wait 10"
     echo "debugview off"
     echo "wait 5"
-} > "$RUN/base/df3_common.cfg"
+} > "$RUN_DATA/df3_common.cfg"
 
 INMAP_STEP+=( +exec df3_common.cfg )
 
@@ -3797,7 +3718,7 @@ if [ "${DF3_SMOKE_GAMECMD:-0}" = "1" ]; then
         echo "wait 10"
         echo "give item_goodie_key"
         echo "wait 10"
-    } > "$RUN/base/df3_itemname.cfg"
+    } > "$RUN_DATA/df3_itemname.cfg"
 
     INMAP_STEP+=( +exec df3_itemname.cfg +wait 40 )
 fi
@@ -3861,7 +3782,7 @@ if [ "${DF3_SMOKE_DEBUGVIEWS:-0}" = "1" ]; then
         # this lane borrows their fixture and their assertions run after it.
         echo "debugview ${DF3_SMOKE_PHYS_VIEW_NAME:-roughness}"
         echo "wait 5"
-    } > "$RUN/base/df3_debugviews.cfg"
+    } > "$RUN_DATA/df3_debugviews.cfg"
 
     # Appended LAST, after every other in-map step. Put in the middle it pushed
     # three hundred and sixty frames between the seam model's two photographs
@@ -3938,7 +3859,7 @@ if base_block; then
         # model was already being taken away here.
         echo "screenshot_tga df3_md3_none"
         echo "wait 10"
-    } > "$RUN/base/df3_md3.cfg"
+    } > "$RUN_DATA/df3_md3.cfg"
 
 INMAP_STEP+=( +exec df3_md3.cfg +wait 110 )
 
@@ -3981,7 +3902,7 @@ INMAP_STEP+=( +exec df3_md3.cfg +wait 110 )
     echo "wait 10"
     echo "testmodel"
     echo "r_entityMinLight 0"
-} > "$RUN/base/df3_seam.cfg"
+} > "$RUN_DATA/df3_seam.cfg"
 INMAP_STEP+=( +exec df3_seam.cfg +wait 120 )
 fi
 
@@ -4061,12 +3982,12 @@ fi
 #
 # No retail data, so this one can live in CI.
 if [ "${DF3_SMOKE_SKINFALL:-0}" = "1" ]; then
-    mkdir -p "$RUN/base/models/players/df3bare"
+    mkdir -p "$RUN_DATA/models/players/df3bare"
     python3 "$HERE/glm_strip_shaders.py" \
-        "$RUN/base/models/players/df3/model.glm" \
-        "$RUN/base/models/players/df3bare/model.glm" >/dev/null
+        "$RUN_DATA/models/players/df3/model.glm" \
+        "$RUN_DATA/models/players/df3bare/model.glm" >/dev/null
     printf '// The only place this model has any textures at all.\nbody,df3/skin_body\n' \
-        > "$RUN/base/models/players/df3bare/model_default.skin"
+        > "$RUN_DATA/models/players/df3bare/model_default.skin"
     DF3_SMOKE_CHAR=df3bare
     DF3_SMOKE_CHAR_SKIN=a1
     DF3_SMOKE_CHARSHOT=1
@@ -4086,16 +4007,16 @@ fi
 # make_test_material.py and the df3/pbr_body material that names them, on the
 # fixture's own character.
 if [ "${DF3_SMOKE_PBRCHAR:-0}" = "1" ]; then
-    mkdir -p "$RUN/base/models/players/df3pbr" "$RUN/base/textures/df3"
-    python3 "$HERE/make_test_material.py" "$RUN/base/textures/df3" >/dev/null
+    mkdir -p "$RUN_DATA/models/players/df3pbr" "$RUN_DATA/textures/df3"
+    python3 "$HERE/make_test_material.py" "$RUN_DATA/textures/df3" >/dev/null
 
     # The committed model with its shader names taken out, so the only material
     # it can get is the one the skin file names. Same tool the skin lane uses.
     python3 "$HERE/glm_strip_shaders.py" \
-        "$RUN/base/models/players/df3/model.glm" \
-        "$RUN/base/models/players/df3pbr/model.glm" >/dev/null
+        "$RUN_DATA/models/players/df3/model.glm" \
+        "$RUN_DATA/models/players/df3pbr/model.glm" >/dev/null
     printf '// The material with the normal map, and nothing else.\nbody,df3/pbr_body\n' \
-        > "$RUN/base/models/players/df3pbr/model_default.skin"
+        > "$RUN_DATA/models/players/df3pbr/model_default.skin"
 
     DF3_SMOKE_CHAR=df3pbr
     DF3_SMOKE_CHARSHOT=1
@@ -4130,20 +4051,20 @@ fi
 # DF3_SMOKE_SUFFIX_NONE leaves the _n file out. That is the mutation, and it is
 # the only one that separates "the search found it" from "the search ran".
 if [ "${DF3_SMOKE_SUFFIXMAP:-0}" = "1" ]; then
-    mkdir -p "$RUN/base/models/players/df3sfx" "$RUN/base/textures/df3"
+    mkdir -p "$RUN_DATA/models/players/df3sfx" "$RUN_DATA/textures/df3"
 
     SUFFIX_ARGS=( --suffix )
     if [ "${DF3_SMOKE_SUFFIX_NONE:-0}" = "1" ]; then
         SUFFIX_ARGS+=( --no-normal )
     fi
     python3 "$HERE/make_test_material.py" "${SUFFIX_ARGS[@]}" \
-        "$RUN/base/textures/df3" >/dev/null
+        "$RUN_DATA/textures/df3" >/dev/null
 
     python3 "$HERE/glm_strip_shaders.py" \
-        "$RUN/base/models/players/df3/model.glm" \
-        "$RUN/base/models/players/df3sfx/model.glm" >/dev/null
+        "$RUN_DATA/models/players/df3/model.glm" \
+        "$RUN_DATA/models/players/df3sfx/model.glm" >/dev/null
     printf '// An albedo and no normal map named, so the search runs.\nbody,df3/suffix\n' \
-        > "$RUN/base/models/players/df3sfx/model_default.skin"
+        > "$RUN_DATA/models/players/df3sfx/model_default.skin"
 
     DF3_SMOKE_CHAR=df3sfx
     DF3_SMOKE_PBR=1
@@ -4164,7 +4085,7 @@ fi
 # nothing else in this fixture draws, so "the model kept its own materials" is a
 # colour rather than an impression.
 if [ "${DF3_SMOKE_MENUMODEL:-0}" = "1" ] || [ "${DF3_SMOKE_MENULIGHT:-0}" = "1" ]; then
-    mkdir -p "$RUN/base/models/players/df3menu"
+    mkdir -p "$RUN_DATA/models/players/df3menu"
 
     # df3/glm_baked is flat blue and answers "did the model keep its own
     # materials". df3/menu_lit is white and lit, and answers a different
@@ -4186,7 +4107,7 @@ if [ "${DF3_SMOKE_MENUMODEL:-0}" = "1" ] || [ "${DF3_SMOKE_MENULIGHT:-0}" = "1" 
     # 41850 pixels standing up and 774 lying down. The old menu file this lane
     # used to load carried its own angles; a document does not.
     python3 "$HERE/make_test_glm.py" \
-        "$RUN/base/models/players/df3menu/model.glm" \
+        "$RUN_DATA/models/players/df3menu/model.glm" \
         --upright \
         --shader "$MENU_SHADER" \
         --model-name models/players/df3menu/model.glm >/dev/null
@@ -4205,8 +4126,8 @@ if [ "${DF3_SMOKE_MENUMODEL:-0}" = "1" ] || [ "${DF3_SMOKE_MENULIGHT:-0}" = "1" 
     # The document is written HERE rather than shipped because the model it
     # names is generated here. It is deliberately bare - no rows, no title -
     # so that the only thing in the frame worth counting is the model.
-    mkdir -p "$RUN/base/rml"
-    cat > "$RUN/base/rml/df3_menumodel.rml" <<'EOD'
+    mkdir -p "$RUN_DATA/rml"
+    cat > "$RUN_DATA/rml/df3_menumodel.rml" <<'EOD'
 <rml>
 <head>
 	<title>DF3 menu model</title>
@@ -4244,7 +4165,7 @@ EOD
         echo "wait 20"
         echo "set cl_rmlMenu \"\""
         echo "wait 20"
-    } > "$RUN/base/df3_menumodel.cfg"
+    } > "$RUN_DATA/df3_menumodel.cfg"
 fi
 
 if [ "${DF3_SMOKE_CHARSHOT:-0}" = "1" ]; then
@@ -4287,7 +4208,7 @@ if [ "${DF3_SMOKE_CHARSHOT:-0}" = "1" ]; then
         echo "cg_thirdPersonAngle 0"
         echo "cg_thirdPersonRange 50"
         echo "cg_thirdPersonVertOffset 16"
-    } > "$RUN/base/df3_char.cfg"
+    } > "$RUN_DATA/df3_char.cfg"
     INMAP_STEP+=( +exec df3_char.cfg +wait 200 )
 fi
 
@@ -4344,12 +4265,12 @@ if [ "${DF3_SMOKE_TURN:-0}" = "1" ]; then
     # than by stripping the shared model, because the shared model is
     # photographed by half a dozen other lanes and its shape is in their
     # numbers.
-    mkdir -p "$RUN/base/models/players/df3turn"
+    mkdir -p "$RUN_DATA/models/players/df3turn"
     python3 "$HERE/make_test_glm.py" \
-        "$RUN/base/models/players/df3turn/model.glm" \
+        "$RUN_DATA/models/players/df3turn/model.glm" \
         --cross --shader df3/skin_body >/dev/null
     printf '// The only place this model has any textures at all.\nbody,df3/skin_body\n' \
-        > "$RUN/base/models/players/df3turn/model_default.skin"
+        > "$RUN_DATA/models/players/df3turn/model_default.skin"
     DF3_SMOKE_CHAR=df3turn
 
     {
@@ -4417,7 +4338,7 @@ if [ "${DF3_SMOKE_TURN:-0}" = "1" ]; then
         echo "cg_thirdPersonRange 50"
         echo "set r_fastsky 0"
         echo "wait 20"
-    } > "$RUN/base/df3_turn.cfg"
+    } > "$RUN_DATA/df3_turn.cfg"
 
     INMAP_STEP+=( +exec df3_turn.cfg +wait 400 )
 fi
@@ -4454,8 +4375,8 @@ fi
 # puts it in front of the camera and takes it away again, touching nothing else
 # in the run.
 if [ "${DF3_SMOKE_MINLIGHT:-0}" = "1" ]; then
-    mkdir -p "$RUN/base/models/df3"
-    python3 "$HERE/make_test_seam.py" "$RUN/base/models/df3/minlight.md3" \
+    mkdir -p "$RUN_DATA/models/df3"
+    python3 "$HERE/make_test_seam.py" "$RUN_DATA/models/df3/minlight.md3" \
         --no-seam --frames 1 >/dev/null
 
     {
@@ -4491,7 +4412,7 @@ if [ "${DF3_SMOKE_MINLIGHT:-0}" = "1" ]; then
         echo "r_dynamiclight 1"
         echo "set r_fastsky 0"
         echo "wait 20"
-    } > "$RUN/base/df3_minlight.cfg"
+    } > "$RUN_DATA/df3_minlight.cfg"
 
     INMAP_STEP+=( +exec df3_minlight.cfg +wait 220 )
 fi
@@ -4539,7 +4460,7 @@ if [ "${DF3_SMOKE_GRIDHOT:-0}" = "1" ]; then
         echo "r_dynamiclight 1"
         echo "set r_fastsky 0"
         echo "wait 20"
-    } > "$RUN/base/df3_gridhot.cfg"
+    } > "$RUN_DATA/df3_gridhot.cfg"
 
     # A WAIT BETWEEN THE MAP AND THE EXEC, and it is not padding - see the note
     # in the sun lane's config and tools/ci/check_console_vocab.py. setviewpos
@@ -4574,9 +4495,9 @@ if [ "${DF3_SMOKE_SAVELOAD:-0}" = "1" ]; then
     # from a restored sequencer; two counts can. Nothing is asserted this round
     # for exactly that reason: which of the two happens is not known, and
     # guessing it into a check is how the last three fixtures went wrong.
-    python3 "$HERE/make_test_ibi.py" "$RUN/base/scripts/df3_saved.ibi" \
+    python3 "$HERE/make_test_ibi.py" "$RUN_DATA/scripts/df3_saved.ibi" \
         --print "!DF3 SAVE BEFORE" --wait 10000 --print "!DF3 SAVE AFTER" >/dev/null
-    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_saved.bsp" \
+    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_saved.bsp" \
         --script df3_saved >/dev/null
 
     # And then stop. The second map below is there to move the media level
@@ -4842,7 +4763,7 @@ else
             done
             echo "screenshot_tga df3_vidrestart_device"
             echo "wait 20"
-        } > "$RUN/base/df3_vidrestart.cfg"
+        } > "$RUN_DATA/df3_vidrestart.cfg"
         INMAP_STEP+=( +exec df3_vidrestart.cfg +wait 480 )
     fi
 
@@ -4912,7 +4833,7 @@ else
             echo "r_volumetricFog 0"
             echo "r_drawfog 0"
             echo "wait 10"
-        } > "$RUN/base/df3_fog.cfg"
+        } > "$RUN_DATA/df3_fog.cfg"
 
         INMAP_STEP+=( +exec df3_fog.cfg +wait $(( SETTLE + 110 )) )
     fi
@@ -4938,14 +4859,14 @@ fi
 # Looking along +Y shows "bk", not "lf": DrawSkyBox indexes the images through
 # sky_texorder = { 0, 2, 1, 3, 4, 5 }, which swaps the second and third. That is
 # measured, not assumed - the first guess was "lf" and the screenshot said green.
-python3 "$HERE/make_test_sky.py" "$RUN/base/textures/df3" sky >/dev/null
+python3 "$HERE/make_test_sky.py" "$RUN_DATA/textures/df3" sky >/dev/null
 
 # A model with two frames in it, and the only one in this fixture that has more
 # than one. That is not a detail: the vertex buffer built for an MD3 holds a
 # single frame, so every animated model was drawn frozen at its first - and
 # nothing here had a second frame to be frozen at. See make_test_md3.py.
-mkdir -p "$RUN/base/models/df3"
-python3 "$HERE/make_test_md3.py" "$RUN/base/models/df3/anim.md3" >/dev/null
+mkdir -p "$RUN_DATA/models/df3"
+python3 "$HERE/make_test_md3.py" "$RUN_DATA/models/df3/anim.md3" >/dev/null
 
 # And a model whose shading can be measured: still, lit, and seamed.
 #
@@ -4954,13 +4875,13 @@ python3 "$HERE/make_test_md3.py" "$RUN/base/models/df3/anim.md3" >/dev/null
 # weld of model normals was landed and reported with a number that turned out to
 # be the noise floor of an animated character, precisely because there was no
 # still, lit model to look at instead. See make_test_seam.py.
-python3 "$HERE/make_test_seam.py" "$RUN/base/models/df3/seam.md3" >/dev/null
+python3 "$HERE/make_test_seam.py" "$RUN_DATA/models/df3/seam.md3" >/dev/null
 
 # The same model with ONE frame, which is what sends it through the vertex buffer
 # instead of the batch - two different draw paths, and until this fixture existed
 # only one of them had ever been looked at. Every prop, every weapon on the
 # ground and every piece of debris in the game is a single-frame MD3.
-python3 "$HERE/make_test_seam.py" "$RUN/base/models/df3/seam1.md3" --frames 1 >/dev/null
+python3 "$HERE/make_test_seam.py" "$RUN_DATA/models/df3/seam1.md3" --frames 1 >/dev/null
 
 # The screen wipe used to need a mask picture here, and without it the engine
 # printed "no screen wipe" and skipped the whole dissolve path - which is how a
@@ -4977,12 +4898,12 @@ python3 "$HERE/make_test_seam.py" "$RUN/base/models/df3/seam1.md3" --frames 1 >/
 # remembered to write a fixture.
 # The sky room's floor carries a texture wider than the renderer used to keep.
 # See the shader, and the require below.
-python3 "$HERE/make_test_sky.py" --wide "$RUN/base/textures/df3/wide.tga" >/dev/null
+python3 "$HERE/make_test_sky.py" --wide "$RUN_DATA/textures/df3/wide.tga" >/dev/null
 
 # The cloud layer, written for every run because it is one small file and a lane
 # that has to remember to generate its own textures is a lane that one day does
 # not.
-python3 "$HERE/make_test_sky.py" --clouds "$RUN/base/textures/df3/clouds.tga" >/dev/null
+python3 "$HERE/make_test_sky.py" --clouds "$RUN_DATA/textures/df3/clouds.tga" >/dev/null
 # Both rooms are generated. df3_room.bsp used to be a committed copy of this
 # generator's output, and the two drifted the moment the generator learned to
 # write a light grid: the run kept loading a map without one and the check for it
@@ -5005,7 +4926,7 @@ if [ "${DF3_SMOKE_LIGHTMAP:-0}" = "1" ]; then
     # exactly where a question about overbright bits ran aground. The lightmap is
     # a flat 32, and the floor's shader draws the lightmap and nothing else, so
     # what comes out is the engine's scaling and nothing else.
-    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_room.bsp" \
+    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_room.bsp" \
         --shader df3/lightmapped --lightmap >/dev/null
 elif [ "${DF3_SMOKE_HDRLIGHTMAP:-0}" = "1" ]; then
     # The same room again, lit by an EXTERNAL HDR lightmap: an empty lightmap
@@ -5031,7 +4952,7 @@ elif [ "${DF3_SMOKE_HDRLIGHTMAP:-0}" = "1" ]; then
     # second four megabytes of the copy are off the end of it. At 128 square the
     # overrun would land in heap slack, corrupt something quietly, and the lane
     # would pass while the defect was still there.
-    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_room.bsp" \
+    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_room.bsp" \
         --shader df3/lightmapped --lightmap-hdr >/dev/null
 elif [ "${DF3_SMOKE_CLOUD:-0}" = "1" ]; then
     # An entity whose refEntity type this renderer has no surface function for.
@@ -5046,7 +4967,7 @@ elif [ "${DF3_SMOKE_CLOUD:-0}" = "1" ]; then
     # entity existed, which is why the cross could only be reported from a real
     # map. RT_LATHE reaches the same branch and is live in Jedi Outcast's cgame
     # for the Galak Mech shield, so this covers two.
-    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_room.bsp" --cloud >/dev/null
+    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_room.bsp" --cloud >/dev/null
 elif [ "${DF3_SMOKE_PHYS:-0}" = "1" ]; then
     # Seven squares in a column: six packings of the same three physical values
     # and one control with a different roughness.
@@ -5058,20 +4979,20 @@ elif [ "${DF3_SMOKE_PHYS:-0}" = "1" ]; then
     # highest reaches 0.47 of the view against a vertical field of 0.56. The
     # first arrangement put the bottom square through the floor and it came
     # back at 881 pixels of the 1936 it should have.
-    python3 "$HERE/make_test_material.py" "$RUN/base/textures/df3" >/dev/null
-    python3 "$HERE/make_test_material.py" --phys "$RUN/base/textures/df3" >/dev/null
+    python3 "$HERE/make_test_material.py" "$RUN_DATA/textures/df3" >/dev/null
+    python3 "$HERE/make_test_material.py" --phys "$RUN_DATA/textures/df3" >/dev/null
 
     PHYS_PROPS=()
     PHYS_Z=70
     for name in rmo rmos moxr mosr orm orms; do
         python3 "$HERE/make_test_md3.py" \
-            "$RUN/base/models/df3/ph_$name.md3" \
+            "$RUN_DATA/models/df3/ph_$name.md3" \
             --flat --size 11 --shader "df3/ph_$name" >/dev/null
         PHYS_PROPS+=( --prop "models/df3/ph_$name.md3:200:$PHYS_Z" )
         PHYS_Z=$(( PHYS_Z - 24 ))
     done
 
-    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_room.bsp" \
+    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_room.bsp" \
         "${PHYS_PROPS[@]}" >/dev/null
 elif [ "${DF3_SMOKE_DEFORM:-0}" != "0" ]; then
     # Four squares, one deformVertexes each, in flat colours because what moves
@@ -5094,18 +5015,18 @@ elif [ "${DF3_SMOKE_DEFORM:-0}" != "0" ]; then
     for name in ref wave move bulge; do
         if [ "$DEFORM_EXT" = "glm" ]; then
             python3 "$HERE/make_test_glm.py" \
-                "$RUN/base/models/df3/df_$name.glm" \
+                "$RUN_DATA/models/df3/df_$name.glm" \
                 --shader "df3/df_$name" \
                 --model-name "models/df3/df_$name.glm" >/dev/null
         else
             python3 "$HERE/make_test_md3.py" \
-                "$RUN/base/models/df3/df_$name.md3" \
+                "$RUN_DATA/models/df3/df_$name.md3" \
                 --flat --frames "${DF3_SMOKE_DEFORM_FRAMES:-1}" \
                 --size 14 --shader "df3/df_$name" >/dev/null
         fi
     done
 
-    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_room.bsp" \
+    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_room.bsp" \
         --prop "models/df3/df_ref.$DEFORM_EXT:200:60" \
         --prop "models/df3/df_wave.$DEFORM_EXT:200:20" \
         --prop "models/df3/df_move.$DEFORM_EXT:200:-20" \
@@ -5119,15 +5040,15 @@ elif [ "${DF3_SMOKE_TCMOD:-0}" = "1" ]; then
     # at a half-side of 14, thirty apart, reach 0.44 of the view from its centre
     # at y 200, which is inside the vertical field.
     python3 "$HERE/make_test_material.py" --tc \
-        "$RUN/base/textures/df3" >/dev/null
+        "$RUN_DATA/textures/df3" >/dev/null
 
     for name in ref scroll rotate stretch scale; do
         python3 "$HERE/make_test_md3.py" \
-            "$RUN/base/models/df3/tc_$name.md3" \
+            "$RUN_DATA/models/df3/tc_$name.md3" \
             --flat --size 14 --shader "df3/tc_$name" >/dev/null
     done
 
-    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_room.bsp" \
+    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_room.bsp" \
         --prop models/df3/tc_ref.md3:200:60 \
         --prop models/df3/tc_scroll.md3:200:30 \
         --prop models/df3/tc_rotate.md3:200:0 \
@@ -5162,11 +5083,11 @@ elif [ "${DF3_SMOKE_VERTCOLOR:-0}" = "1" ]; then
         name="${pair%%:*}"
         half="${pair##*:}"
         python3 "$HERE/make_test_md3.py" \
-            "$RUN/base/models/df3/vc_$name.md3" \
+            "$RUN_DATA/models/df3/vc_$name.md3" \
             --flat --size "$half" --shader "df3/vc_$name" >/dev/null
     done
 
-    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_room.bsp" \
+    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_room.bsp" \
         --prop models/df3/vc_back.md3:240:0 \
         --prop models/df3/vc_ident.md3:180:-33 \
         --prop models/df3/vc_vertex.md3:180:-7 \
@@ -5196,11 +5117,11 @@ elif [ "${DF3_SMOKE_TRANSPARENCY:-0}" = "1" ]; then
         name="${pair%%:*}"
         half="${pair##*:}"
         python3 "$HERE/make_test_md3.py" \
-            "$RUN/base/models/df3/trans_$name.md3" \
+            "$RUN_DATA/models/df3/trans_$name.md3" \
             --flat --size "$half" --shader "df3/trans_$name" >/dev/null
     done
 
-    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_room.bsp" \
+    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_room.bsp" \
         --prop models/df3/trans_backdrop.md3:240:0 \
         --prop models/df3/trans_add.md3:180:30 \
         --prop models/df3/trans_blend.md3:180:0 \
@@ -5241,18 +5162,18 @@ elif [ "${DF3_SMOKE_SOFTPARTICLES:-0}" = "1" ]; then
     # what was worked out on paper twice put two of the squares on top of each
     # other, and the overlap blended to a fourth level that belonged to neither.
     python3 "$HERE/make_test_md3.py" \
-        "$RUN/base/models/df3/trans_backdrop.md3" \
+        "$RUN_DATA/models/df3/trans_backdrop.md3" \
         --flat --size 90 --shader "df3/trans_backdrop" >/dev/null
 
     for triple in "far:11" "mid:13" "near:14"; do
         name="${triple%%:*}"
         half="${triple##*:}"
         python3 "$HERE/make_test_md3.py" \
-            "$RUN/base/models/df3/soft_$name.md3" \
+            "$RUN_DATA/models/df3/soft_$name.md3" \
             --flat --size "$half" --shader "df3/trans_blend" >/dev/null
     done
 
-    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_room.bsp" \
+    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_room.bsp" \
         --prop models/df3/trans_backdrop.md3:280:0 \
         --prop models/df3/soft_far.md3:184:38 \
         --prop models/df3/soft_mid.md3:232:4 \
@@ -5261,9 +5182,9 @@ elif [ "${DF3_SMOKE_WATERFALL:-0}" = "1" ]; then
     # The pool stood on its end, leaning back, and low enough that the floor's
     # bands show through it. See the note over FALL_Y_BOTTOM in make_test_bsp.py
     # for why each of those three is load-bearing.
-    python3 "$HERE/make_test_material.py" --pool "$RUN/base/textures/df3" >/dev/null
+    python3 "$HERE/make_test_material.py" --pool "$RUN_DATA/textures/df3" >/dev/null
 
-    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_room.bsp" \
+    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_room.bsp" \
         --shader df3/pool_floor \
         --fall "${DF3_SMOKE_FALL_SHADER:-df3/waterfall}" >/dev/null
 
@@ -5282,7 +5203,7 @@ elif [ "$LANE_HAS_POOL" = "1" ]; then
     # what the old path draws - one flat blue at half alpha over a white floor -
     # and that is the point: it is the A side, and a lane written after the
     # feature has nothing to compare against but itself.
-    python3 "$HERE/make_test_material.py" --pool "$RUN/base/textures/df3" >/dev/null
+    python3 "$HERE/make_test_material.py" --pool "$RUN_DATA/textures/df3" >/dev/null
 
     # A SKY OVER THE POOL, AND ONLY FOR THE LANE THAT ASKS FOR ONE.
     #
@@ -5329,11 +5250,11 @@ elif [ "$LANE_HAS_POOL" = "1" ]; then
     # a reflection of one flat colour is one flat colour whatever the ray does,
     # and a check on it cannot tell a working march from a broken one.
     if [ "${DF3_SMOKE_WATERMIRROR:-0}" = "1" ]; then
-        python3 "$HERE/make_test_material.py" --wall "$RUN/base/textures/df3" >/dev/null
+        python3 "$HERE/make_test_material.py" --wall "$RUN_DATA/textures/df3" >/dev/null
         SKY_ARGS+=( --sky df3/wall )
     fi
 
-    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_room.bsp" \
+    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_room.bsp" \
         --shader df3/pool_floor \
         --water "${DF3_SMOKE_WATER_SHADER:-df3/water}" "${SKY_ARGS[@]}" >/dev/null
 
@@ -5345,9 +5266,9 @@ elif [ "${DF3_SMOKE_SHADOWMAP:-0}" = "1" ]; then
     # The beam itself is deliberately NOT here. It is additive and nonsolid and
     # would be one more thing in the shadow map with no business there; what
     # this lane wants is one caster whose shadow has a shape it can name.
-    python3 "$HERE/make_test_material.py" --beam "$RUN/base/textures/df3" >/dev/null
+    python3 "$HERE/make_test_material.py" --beam "$RUN_DATA/textures/df3" >/dev/null
 
-    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_room.bsp" \
+    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_room.bsp" \
         --shader df3/lit_floor --canopy df3/canopy >/dev/null
 
 elif [ "${DF3_SMOKE_CLUSTER:-0}" = "1" ] || [ "${DF3_SMOKE_PROFILE:-0}" = "1" ]; then
@@ -5366,9 +5287,9 @@ elif [ "${DF3_SMOKE_CLUSTER:-0}" = "1" ] || [ "${DF3_SMOKE_PROFILE:-0}" = "1" ];
     # surface at a different distance, so the frame has fragments in more than
     # one depth slice of the grid. A scene entirely at one depth would exercise
     # one row of clusters and call it a grid.
-    python3 "$HERE/make_test_material.py" --beam "$RUN/base/textures/df3" >/dev/null
+    python3 "$HERE/make_test_material.py" --beam "$RUN_DATA/textures/df3" >/dev/null
 
-    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_room.bsp" \
+    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_room.bsp" \
         --shader df3/lit_floor --canopy df3/canopy >/dev/null
 
 elif [ "${DF3_SMOKE_LIGHTVOLUME:-0}" = "1" ] || [ "${DF3_SMOKE_TONEMAP:-0}" = "1" ]; then
@@ -5392,9 +5313,9 @@ elif [ "${DF3_SMOKE_LIGHTVOLUME:-0}" = "1" ] || [ "${DF3_SMOKE_TONEMAP:-0}" = "1
     # lightingStage -1 on every surface, no surface ever enters a dynamic light's
     # list, and the per-pixel light path had executed zero draws in every
     # automated run this project had ever made.
-    python3 "$HERE/make_test_material.py" --beam "$RUN/base/textures/df3" >/dev/null
+    python3 "$HERE/make_test_material.py" --beam "$RUN_DATA/textures/df3" >/dev/null
 
-    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_room.bsp" \
+    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_room.bsp" \
         --shader df3/beam_floor --lightvolume df3/beam >/dev/null
 
 elif [ "${DF3_SMOKE_MSAA:-0}" = "1" ]; then
@@ -5421,9 +5342,9 @@ elif [ "${DF3_SMOKE_MSAA:-0}" = "1" ]; then
     # room already has plenty, and a lane that changed its floor as well would
     # be re-measuring the sample-count check against a scene it had never been
     # measured against.
-    python3 "$HERE/make_test_material.py" --alphacut "$RUN/base/textures/df3" >/dev/null
+    python3 "$HERE/make_test_material.py" --alphacut "$RUN_DATA/textures/df3" >/dev/null
 
-    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_room.bsp" \
+    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_room.bsp" \
         --fall df3/alphacut >/dev/null
 
 elif [ "${DF3_SMOKE_AO:-0}" = "1" ]; then
@@ -5451,19 +5372,19 @@ elif [ "${DF3_SMOKE_AO:-0}" = "1" ]; then
     # and whether they are SKY is decided by the material's surfaceparm. So the
     # same geometry wearing df3/wall is four walls, a real floor-to-wall
     # junction all the way round, and a surface the camera can stand square to.
-    python3 "$HERE/make_test_material.py" --wall "$RUN/base/textures/df3" >/dev/null
+    python3 "$HERE/make_test_material.py" --wall "$RUN_DATA/textures/df3" >/dev/null
 
-    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_room.bsp" \
+    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_room.bsp" \
         --sky df3/wall >/dev/null
 
 elif [ "${DF3_SMOKE_MAPENT:-0}" = "1" ]; then
     # The same room with one piece of furniture in it. See the note above
     # INMAP_STEP for what the two shots of it are for; the model is the
     # fixture's own animated square, which is cyan and nothing else here is.
-    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_room.bsp" \
+    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_room.bsp" \
         --prop models/df3/anim.md3 >/dev/null
 else
-    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_room.bsp" >/dev/null
+    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_room.bsp" >/dev/null
 fi
 # The fog is opt-in, and that is not shyness. A global fog repaints the clear
 # colour for the whole map - RB_BeginDrawingView clears to it once there is a
@@ -5480,7 +5401,7 @@ if [ "${DF3_SMOKE_FOG:-0}" = "1" ]; then
     # something to be volumetric about.
     FOG_ARGS=( --fog textures/df3/fog --gridsplit )
 fi
-python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_room2.bsp" \
+python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_room2.bsp" \
     --shader textures/df3/wide --sky textures/df3/sky \
     "${FOG_ARGS[@]}" >/dev/null
 
@@ -5573,7 +5494,7 @@ if [ "${DF3_SMOKE_MOVE:-0}" = "1" ]; then
         echo "wait 60"
         echo "g_moveTrace 0"
         echo "fixedtime 0"
-    } > "$RUN/base/df3_move.cfg"
+    } > "$RUN_DATA/df3_move.cfg"
     INMAP_STEP+=( +exec df3_move.cfg +wait 260 )
 fi
 
@@ -5646,7 +5567,7 @@ if [ -n "${DF3_SMOKE_EXTRA_BASE:-}" ]; then
             echo "DF3_SMOKE_EXTRA_BASE names $extra, which is not a directory" >&2
             exit 2
         fi
-        cp -r "$extra"/. "$RUN/base/"
+        cp -r "$extra"/. "$RUN_DATA/"
         echo "extra base data: $extra"
     done
 fi
@@ -5672,10 +5593,7 @@ fi
 # until the sweep of 23.09 found them. Written here, it describes the payload
 # and is itself read through the archive, which is what a packed install is.
 if [ "${DF3_SMOKE_PK3:-0}" = "1" ]; then
-    if [ "${DF3_SMOKE_MANIFEST:-0}" = "0" ]; then
-        python3 "$HERE/../package/manifest.py" "$RUN/base"
-    fi
-    python3 "$HERE/make_pk3.py" "$RUN/base" "$RUN/base/df3_fixture.pk3" >/dev/null
+    python3 "$HERE/make_pk3.py" "$RUN_DATA" "$RUN_DATA/df3_fixture.pk3" >/dev/null
 fi
 
 # Extra cvars, as "name=value name=value". This exists for A/B runs: two passes
@@ -5739,7 +5657,7 @@ if [ "${DF3_SMOKE_SAVELOAD:-0}" = "1" ]; then
         echo "wait 10"
         echo "set cl_rmlMenu \"\""
         echo "wait 20"
-    } > "$RUN/base/df3_thumb.cfg"
+    } > "$RUN_DATA/df3_thumb.cfg"
 fi
 
 if [ "${DF3_SMOKE_FRONTMENU:-0}" = "1" ]; then
@@ -5784,7 +5702,7 @@ if [ "${DF3_SMOKE_FRONTMENU:-0}" = "1" ]; then
         # is in anyway.
         echo "set cl_rmlMenu \"\""
         echo "wait 20"
-    } > "$RUN/base/df3_front.cfg"
+    } > "$RUN_DATA/df3_front.cfg"
 
     MENU_RESTART_STEP+=( +exec df3_front.cfg +wait 60 )
 fi
@@ -5846,11 +5764,11 @@ fi
 # in the place the menu file put it. A converter that produced an empty document
 # passes none of that.
 if [ "${DF3_SMOKE_RMLMENU:-0}" = "1" ]; then
-    mkdir -p "$RUN/base/rml"
-    python3 "$HERE/../ui/menu2rml.py" "$RUN/base/ui/df3_smoke.menu" \
+    mkdir -p "$RUN_DATA/rml"
+    python3 "$HERE/../ui/menu2rml.py" "$RUN_DATA/ui/df3_smoke.menu" \
         --strict \
-        --out-rml "$RUN/base/rml/mainMenu.rml" \
-        --out-rcss "$RUN/base/rml/mainMenu.rcss" || {
+        --out-rml "$RUN_DATA/rml/mainMenu.rml" \
+        --out-rcss "$RUN_DATA/rml/mainMenu.rcss" || {
             echo "the converter would not convert the fixture's own menu" >&2
             exit 1
         }
@@ -5865,7 +5783,7 @@ if [ "${DF3_SMOKE_RMLMENU:-0}" = "1" ]; then
         # a screen with no menu over it.
         echo "set cl_rmlMenu \"\""
         echo "wait 20"
-    } > "$RUN/base/df3_rmlmenu.cfg"
+    } > "$RUN_DATA/df3_rmlmenu.cfg"
 
     INSPECTOR_STEP=( +exec df3_rmlmenu.cfg +wait 120 )
 fi
@@ -5901,7 +5819,7 @@ if [ "${DF3_SMOKE_ICONS:-0}" = "1" ]; then
 
         echo "set cl_rmlMenu \"\""
         echo "wait 20"
-    } > "$RUN/base/df3_icons.cfg"
+    } > "$RUN_DATA/df3_icons.cfg"
 
     INSPECTOR_STEP=( +exec df3_icons.cfg +wait 120 )
 fi
@@ -6722,7 +6640,7 @@ if [ "${DF3_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
         echo "reset r_toneMap"
         echo "set cl_rmlMenu \"\""
         echo "wait 20"
-    } > "$RUN/base/df3_rmlsettings.cfg"
+    } > "$RUN_DATA/df3_rmlsettings.cfg"
 
     # THREE DIRECTORIES THAT LOOK LIKE CHARACTERS, and only one of them is.
     #
@@ -6736,7 +6654,7 @@ if [ "${DF3_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
     # different ways, and the check is as much about what is ABSENT from the
     # answer as about what is in it.
     for CHAR_DIR in df3char df3noicon df3nochoice; do
-        mkdir -p "$RUN/base/models/players/$CHAR_DIR"
+        mkdir -p "$RUN_DATA/models/players/$CHAR_DIR"
 
         for CHAR_SKIN in head_a1 head_b1 torso_a1 torso_b1 torso_z1 lower_a1 lower_b1; do
             # A SECOND TORSO WITH NO TROUSERS, and only in the one directory
@@ -6763,7 +6681,7 @@ if [ "${DF3_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
                 head_a1) printf 'body,df3/skin_body\n' ;;
                 head_b1) printf 'body,df3/skin_body_alt\n' ;;
                 *)       printf '%s,df3/skin_body\n' "$CHAR_SKIN" ;;
-            esac > "$RUN/base/models/players/$CHAR_DIR/$CHAR_SKIN.skin"
+            esac > "$RUN_DATA/models/players/$CHAR_DIR/$CHAR_SKIN.skin"
 
             # No icon for the torso in one of them. Everything else about that
             # directory is a character.
@@ -6771,7 +6689,7 @@ if [ "${DF3_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
                 continue
             fi
 
-            python3 - "$RUN/base/models/players/$CHAR_DIR/icon_$CHAR_SKIN.tga" <<'ICONEOF'
+            python3 - "$RUN_DATA/models/players/$CHAR_DIR/icon_$CHAR_SKIN.tga" <<'ICONEOF'
 import struct
 import sys
 
@@ -6788,7 +6706,7 @@ ICONEOF
         # the committed fixture model lies flat. Blue in its own surface, so a
         # preview with no skin at all is a third answer rather than a shrug.
         python3 "$HERE/make_test_glm.py" \
-            "$RUN/base/models/players/$CHAR_DIR/model.glm" \
+            "$RUN_DATA/models/players/$CHAR_DIR/model.glm" \
             --upright --shader df3/glm_baked >/dev/null
 
         # And one of them has no PlayerChoice.txt, which is what the old reader
@@ -6811,7 +6729,7 @@ ICONEOF
         # setcvar for something else, because a reader that assumed every token
         # in the block was one of its three would take the wrong values.
         if [ "$CHAR_DIR" != "df3nochoice" ]; then
-            cat > "$RUN/base/models/players/$CHAR_DIR/PlayerChoice.txt" <<'CHOICEEOF'
+            cat > "$RUN_DATA/models/players/$CHAR_DIR/PlayerChoice.txt" <<'CHOICEEOF'
 *white
 {
 	setcvar ui_char_color_red 255 ;
@@ -6860,9 +6778,9 @@ CHOICEEOF
     # And a fourth name in the same file as the third, because the format joins
     # every .sab into one text: a reader that stopped at the first hilt in a
     # file would find three and the count would still look plausible.
-    mkdir -p "$RUN/base/ext_data/sabers"
+    mkdir -p "$RUN_DATA/ext_data/sabers"
 
-    cat > "$RUN/base/ext_data/sabers/df3_a.sab" <<'SABEOF'
+    cat > "$RUN_DATA/ext_data/sabers/df3_a.sab" <<'SABEOF'
 df3_plain
 {
 	name			"@DF3_PLAIN"
@@ -6881,7 +6799,7 @@ df3_staff
 }
 SABEOF
 
-    cat > "$RUN/base/ext_data/sabers/df3_b.sab" <<'SABEOF'
+    cat > "$RUN_DATA/ext_data/sabers/df3_b.sab" <<'SABEOF'
 df3_hidden
 {
 	name			"@DF3_HIDDEN"
@@ -6912,8 +6830,8 @@ SABEOF
     # muzzle tag, saying so once. A hilt with no emitter at all is a third case
     # and it is not this one - there the blade cannot be placed and is not
     # drawn.
-    mkdir -p "$RUN/base/models/df3hilt"
-    python3 "$HERE/make_test_glm.py" "$RUN/base/models/df3hilt/hilt.glm" \
+    mkdir -p "$RUN_DATA/models/df3hilt"
+    python3 "$HERE/make_test_glm.py" "$RUN_DATA/models/df3hilt/hilt.glm" \
         --upright --shader df3/glm_baked --tag "*flash" >/dev/null
 
     # A MODEL THAT STANDS UP, made here rather than committed.
@@ -6928,13 +6846,13 @@ SABEOF
     # So this one is upright and faces its own -X, which is where a character's
     # front is. Generated rather than committed because changing the shared
     # model would move every colour every other lane expects from it.
-    mkdir -p "$RUN/base/models/players/df3up"
-    python3 "$HERE/make_test_glm.py" "$RUN/base/models/players/df3up/model.glm" \
+    mkdir -p "$RUN_DATA/models/players/df3up"
+    python3 "$HERE/make_test_glm.py" "$RUN_DATA/models/players/df3up/model.glm" \
         --upright --shader df3/glm_baked >/dev/null
     printf 'body,df3/skin_body\n' \
-        > "$RUN/base/models/players/df3up/model_default.skin"
+        > "$RUN_DATA/models/players/df3up/model_default.skin"
     printf 'body,df3/skin_body_alt\n' \
-        > "$RUN/base/models/players/df3up/model_alt.skin"
+        > "$RUN_DATA/models/players/df3up/model_alt.skin"
 
     # The document the block above asks for. It lives here rather than in
     # assets/rml because it names a model only the fixture has: a shipped
@@ -6944,7 +6862,7 @@ SABEOF
     # The style is inline for the same reason it is inline in model.rml: <model>
     # is our own tag, RmlUi has no default display for it, and an element that
     # is not positioned has no box to render into.
-    cat > "$RUN/base/rml/df3_g2.rml" <<'RMLEOF'
+    cat > "$RUN_DATA/rml/df3_g2.rml" <<'RMLEOF'
 <rml>
 <head>
 	<link type="text/rcss" href="df3.rcss"/>
@@ -6994,7 +6912,7 @@ RMLEOF
     # the colour, so two hilts side by side in different colours is the only way
     # to see that the document's word reached the choice rather than a constant
     # doing the same thing twice.
-    cat > "$RUN/base/rml/df3_saber.rml" <<'RMLEOF'
+    cat > "$RUN_DATA/rml/df3_saber.rml" <<'RMLEOF'
 <rml>
 <head>
 	<link type="text/rcss" href="df3.rcss"/>
@@ -7061,7 +6979,7 @@ RMLEOF
     # one game and not the other - and the moment both games got the screen the
     # check became a check of nothing. A fixture that is one live door and one
     # dead one cannot stop being that.
-    cat > "$RUN/base/rml/df3_doors.rml" <<'RMLEOF'
+    cat > "$RUN_DATA/rml/df3_doors.rml" <<'RMLEOF'
 <rml>
 <head>
 	<link type="text/rcss" href="df3.rcss"/>
@@ -7290,7 +7208,7 @@ RMLEOF
         # closed is a mouse whose owner never came back to this.
         echo "mouseowner"
         echo "wait 5"
-    } > "$RUN/base/df3_rmlload.cfg"
+    } > "$RUN_DATA/df3_rmlload.cfg"
 
     INMAP_STEP+=( +give health +wait 20
                   +save df3_save +wait 60
@@ -7365,7 +7283,7 @@ if [ "${DF3_SMOKE_SELECT:-0}" = "1" ]; then
         echo "screenshot_tga df3_select"
         echo "wait 4"
         echo "fixedtime 0"
-    } > "$RUN/base/df3_select.cfg"
+    } > "$RUN_DATA/df3_select.cfg"
 
     INMAP_STEP+=( +exec df3_select.cfg +wait 80 )
 fi
@@ -7449,7 +7367,7 @@ if [ "${DF3_SMOKE_SHIPSKY:-0}" = "1" ]; then
         echo "wait 20"
         echo "imagelist"
         echo "wait 20"
-    } > "$RUN/base/df3_shipsky.cfg"
+    } > "$RUN_DATA/df3_shipsky.cfg"
 
     INMAP_STEP+=( +wait 20 +map df3_shipsky +exec df3_shipsky.cfg +wait 260
                   +wait 20 +map df3_room2 +wait $SETTLE )
@@ -7487,7 +7405,7 @@ if [ "${DF3_SMOKE_BACKDROP:-0}" = "1" ]; then
         # the image list answers the first one outright.
         echo "imagelist"
         echo "wait 20"
-    } > "$RUN/base/df3_backdrop.cfg"
+    } > "$RUN_DATA/df3_backdrop.cfg"
 
     INMAP_STEP+=( +wait 20 +map df3_backdrop +exec df3_backdrop.cfg +wait 300
                   +wait 20 +map df3_room2 +wait $SETTLE )
@@ -7720,7 +7638,7 @@ if [ "${DF3_SMOKE_SUN:-0}" = "1" ]; then
         echo "r_dynamiclight 1"
         echo "set r_fastsky 0"
         echo "wait 20"
-    } > "$RUN/base/df3_sun.cfg"
+    } > "$RUN_DATA/df3_sun.cfg"
 
     INMAP_STEP+=( +wait 20 +map df3_sunroom +exec df3_sun.cfg +wait 320
                   +wait 20 +map df3_room2 +wait $SETTLE )
@@ -7731,7 +7649,7 @@ if [ -n "${DF3_SMOKE_OVERRIDE:-}" ]; then
         echo "wait 60"
         echo "screenshot_tga df3_override"
         echo "wait 20"
-    } > "$RUN/base/df3_override.cfg"
+    } > "$RUN_DATA/df3_override.cfg"
 
     INMAP_STEP+=( +wait 20 +map df3_override +exec df3_override.cfg +wait 200
                   +wait 20 +map df3_room2 +wait $SETTLE )
@@ -7780,7 +7698,7 @@ if [ "${DF3_SMOKE_PATCH:-0}" = "1" ]; then
         echo "wait 40"
         echo "map df3_room2"
         echo "wait 60"
-    } > "$RUN/base/df3_patch.cfg"
+    } > "$RUN_DATA/df3_patch.cfg"
 
     INMAP_STEP+=( +exec df3_patch.cfg +wait 900 )
 fi
@@ -7802,7 +7720,7 @@ if [ "${DF3_SMOKE_PATCHSTITCH:-0}" = "1" ]; then
         echo "wait 20"
         echo "map df3_room2"
         echo "wait 60"
-    } > "$RUN/base/df3_patchstitch.cfg"
+    } > "$RUN_DATA/df3_patchstitch.cfg"
 
     INMAP_STEP+=( +exec df3_patchstitch.cfg +wait 900 )
 fi
@@ -7822,7 +7740,7 @@ if [ "${DF3_SMOKE_BIGFACE:-0}" = "1" ]; then
         echo "wait 20"
         echo "map df3_room2"
         echo "wait 60"
-    } > "$RUN/base/df3_bigface.cfg"
+    } > "$RUN_DATA/df3_bigface.cfg"
 
     INMAP_STEP+=( +exec df3_bigface.cfg +wait 900 )
 fi
@@ -7844,7 +7762,7 @@ if [ "${DF3_SMOKE_SKYCLOUDS:-0}" = "1" ]; then
         echo "wait 60"
         echo "screenshot_tga df3_clouds_b"
         echo "wait 20"
-    } > "$RUN/base/df3_clouds.cfg"
+    } > "$RUN_DATA/df3_clouds.cfg"
 
     INMAP_STEP+=( +wait 20 +map df3_clouds +exec df3_clouds.cfg +wait 260
                   +wait 20 +map df3_room2 +wait $SETTLE )
@@ -7946,7 +7864,7 @@ if [ "${DF3_SMOKE_CUTSCENE:-0}" = "1" ]; then
         echo "inspector_key escape"
         echo "wait 40"
         echo "wait 20"
-    } > "$RUN/base/df3_cutscene.cfg"
+    } > "$RUN_DATA/df3_cutscene.cfg"
 
     INMAP_STEP+=( +wait 20 +exec df3_cutscene.cfg +wait 400 )
 fi
@@ -7982,7 +7900,7 @@ if [ "${DF3_SMOKE_LIMBS:-0}" = "1" ]; then
         echo "wait 60"
         echo "set g_dismemberStoryNPCs 0"
         echo "set g_saberRealisticCombat 0"
-    } > "$RUN/base/df3_limbs.cfg"
+    } > "$RUN_DATA/df3_limbs.cfg"
 
     INMAP_STEP+=( +wait 20 +map df3_limbs +exec df3_limbs.cfg +wait 560
                   +wait 20 +map df3_room2 +wait $SETTLE )
@@ -8041,7 +7959,7 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
         echo "echo DF3_ZONE_AFTER_SCRIPT"
         echo "zone_details"
         echo "wait 10"
-    } > "$RUN/base/df3_script.cfg"
+    } > "$RUN_DATA/df3_script.cfg"
 
 
     # LAST, like the shield lane and for the same reason: this loads a second
@@ -8285,7 +8203,7 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
 
         echo "map df3_room2"
         echo "wait $SETTLE"
-    } > "$RUN/base/df3_scriptrun.cfg"
+    } > "$RUN_DATA/df3_scriptrun.cfg"
 
     INMAP_STEP+=( +exec df3_scriptrun.cfg )
 fi
@@ -8344,7 +8262,7 @@ if [ "${DF3_SMOKE_NAV:-0}" = "1" ]; then
         echo "wait 20"
         echo "map df3_room2"
         echo "wait $SETTLE"
-    } > "$RUN/base/df3_nav.cfg"
+    } > "$RUN_DATA/df3_nav.cfg"
 
     INMAP_STEP+=( +exec df3_nav.cfg )
 fi
@@ -8480,7 +8398,7 @@ if [ "${DF3_SMOKE_SHIELD:-0}" = "1" ]; then
         echo "set r_refraction 1"
         echo "cg_thirdPerson 0"
         echo "wait 20"
-    } > "$RUN/base/df3_shield.cfg"
+    } > "$RUN_DATA/df3_shield.cfg"
 
     INMAP_STEP+=( +exec df3_shield.cfg +wait 2600 )
 fi
@@ -8557,7 +8475,7 @@ if [ "${DF3_SMOKE_RML:-0}" = "1" ]; then
         echo "wait 5"
         echo "inspector_click opt_r_nocull"
         echo "wait 10"
-    } > "$RUN/base/df3_inspector.cfg"
+    } > "$RUN_DATA/df3_inspector.cfg"
 
     INSPECTOR_STEP=( +exec df3_inspector.cfg +wait 60 )
 fi
@@ -8573,7 +8491,7 @@ done
 # the waits in it hold the rest of the command line back, as a cfg's waits do.
 MAP_STEP=()
 if [ -n "${DF3_SMOKE_MAPSTEPS:-}" ]; then
-    printf '%s\n' "$DF3_SMOKE_MAPSTEPS" | tr ';' '\n' > "$RUN/base/df3_mapsteps.cfg"
+    printf '%s\n' "$DF3_SMOKE_MAPSTEPS" | tr ';' '\n' > "$RUN_DATA/df3_mapsteps.cfg"
     MAP_STEP=( +exec df3_mapsteps.cfg )
 fi
 
@@ -8813,7 +8731,7 @@ fi
     echo "inspector_rect input"
     echo "set devMode 1"
     echo "wait 10"
-} > "$RUN/base/df3_console.cfg"
+} > "$RUN_DATA/df3_console.cfg"
 
 CONSOLE_STEP=( +exec df3_console.cfg +wait 90 )
 if ! base_block; then
@@ -9013,13 +8931,13 @@ if [ "${DF3_SMOKE_DATAPAD:-0}" = "1" ]; then
         echo "wait 30"
         echo "set cl_rmlMenu \"\""
         echo "wait 20"
-    } > "$RUN/base/df3_datapad.cfg"
+    } > "$RUN_DATA/df3_datapad.cfg"
 
     INMAP_STEP+=( +exec df3_datapad.cfg +wait 240 )
 fi
 
 if [ "${DF3_SMOKE_UILOC:-0}" = "1" ]; then
-    mkdir -p "$RUN/base/strings/english"
+    mkdir -p "$RUN_DATA/strings/english"
 
     # The package name is the FILE name, so these become DF3_OPT_<CVAR>, which
     # is what UI_OptionLabel derives from the setting's own name.
@@ -9058,7 +8976,7 @@ if [ "${DF3_SMOKE_UILOC:-0}" = "1" ]; then
         echo 'REFERENCE	R_SOFTPARTICLES'
         echo 'LANG_ENGLISH	"1234567890123456789012"'
         echo 'ENDMARKER'
-    } > "$RUN/base/strings/english/df3_opt.str"
+    } > "$RUN_DATA/strings/english/df3_opt.str"
 
     {
         echo 'VERSION "1"'
@@ -9067,7 +8985,7 @@ if [ "${DF3_SMOKE_UILOC:-0}" = "1" ]; then
         echo 'REFERENCE	DISPLAY'
         echo 'LANG_ENGLISH	"display from the string file"'
         echo 'ENDMARKER'
-    } > "$RUN/base/strings/english/df3_group.str"
+    } > "$RUN_DATA/strings/english/df3_group.str"
 fi
 
 if [ "${DF3_SMOKE_STRINGS:-0}" = "1" ]; then
@@ -9078,7 +8996,7 @@ if [ "${DF3_SMOKE_STRINGS:-0}" = "1" ]; then
         echo "string DF3_TEST_ONLY_IN_STR"
         echo "string DF3_TEST_NOT_ANYWHERE"
         echo "wait 10"
-    } > "$RUN/base/df3_strings.cfg"
+    } > "$RUN_DATA/df3_strings.cfg"
 
     SET_STEP+=( +exec df3_strings.cfg +wait 40 )
 fi
@@ -9211,7 +9129,7 @@ fi
 # because the generation is spread over a dozen lanes and one directory removed
 # here cannot be forgotten in one of them.
 if [ -n "${DF3_SMOKE_CDPATH:-}" ]; then
-    rm -rf "$RUN/base/models/players"
+    rm -rf "$RUN_DATA/models/players"
 
     # AND THE ITEM AND WEAPON TABLES, for the same reason and with the same
     # symptom one step further on.
@@ -9230,7 +9148,7 @@ if [ -n "${DF3_SMOKE_CDPATH:-}" ]; then
     # front of them only because fs_basepath is searched first. These two files
     # are the only part of the fixture that is a SUBSTITUTE for retail data
     # rather than an addition to it, so they are the only two that go.
-    rm -f "$RUN/base/ext_data/items.dat" "$RUN/base/ext_data/weapons.dat"
+    rm -f "$RUN_DATA/ext_data/items.dat" "$RUN_DATA/ext_data/weapons.dat"
 fi
 
 CHAR_STEP=( +set g_char_model "${DF3_SMOKE_CHAR:-df3}" )
@@ -9297,18 +9215,15 @@ fi
 # from further back - no manifest, so nothing of ours arrived at all.
 case "${DF3_SMOKE_MANIFEST:-0}" in
     1)
-        [ -f "$BUILD/base/df3_manifest.txt" ] || {
-            echo "no manifest in the build: $BUILD/base/df3_manifest.txt" >&2; exit 2; }
-        cp "$BUILD/base/df3_manifest.txt" "$RUN/base/df3_manifest.txt"
+        [ -f "$BUILD/assets/df3_manifest.txt" ] || {
+            echo "no manifest in the build: $BUILD/assets/df3_manifest.txt" >&2; exit 2; }
+        cp "$BUILD/assets/df3_manifest.txt" "$RUN_ASSETS/df3_manifest.txt"
         ;;
     none)
-        rm -f "$RUN/base/df3_manifest.txt"
+        rm -f "$RUN_ASSETS/df3_manifest.txt"
         ;;
     *)
-        # A packed run wrote its manifest before packing (see DF3_SMOKE_PK3).
-        if [ "${DF3_SMOKE_PK3:-0}" != "1" ]; then
-            python3 "$HERE/../package/manifest.py" "$RUN/base"
-        fi
+        python3 "$HERE/../package/manifest.py" "$RUN_ASSETS"
         ;;
 esac
 
@@ -9423,7 +9338,7 @@ elif [ "${DF3_SMOKE_CHEAP:-0}" = "1" ]; then
         CHEAP_ON=1
         printf '%s\n' "set r_ext_multisample 0" "set r_ambientOcclusion 0" \
             "set r_shadowMap 0" "set r_softParticles 0" "set r_refraction 0" \
-            > "$RUN/base/autoexec_sp.cfg"
+            > "$RUN_DATA/autoexec_sp.cfg"
         echo "  cheap drawing: on (no MSAA, AO, shadow maps, soft particles, refraction)"
     fi
 fi
@@ -9447,7 +9362,7 @@ fi
 ENGINE_ARGS=(
       "${NULL_GPU_ARGS[@]}"
       "${IMAGE_THREADS_STEP[@]}"
-      +set fs_basepath "$RUN" +set fs_homepath "$RUN/home"
+      +set fs_basepath "$RUN" +set fs_homepath "$RUN_USER"
       "${RETAIL_STEP[@]}"
       "${SOUND_STEP[@]}" +set com_errorDialog 0 +set con_notifytime 0
       "${CHAR_STEP[@]}"
@@ -9505,7 +9420,7 @@ ENGINE_ARGS=(
       +wait $SETTLE +screenshot_tga df3_wiped
       "${MAP_STEP[@]}"
       "${INMAP_STEP[@]}"
-      +which ext_data/DF3_Tiers.txt +path
+      +which ext_data/Items.dat +path
       +imagelist +wait 20 +quit )
 
 # THE COMMAND LINE HAS A CEILING, AND THIS BENCH HAS REACHED IT FOUR TIMES.
@@ -9616,8 +9531,8 @@ report() {
 # because everything below this block is about an engine that is running.
 if [ "${DF3_SMOKE_MANIFEST:-0}" = "none" ]; then
     grep -q "No game data found" "$RUN/run.log" \
-        || report "the engine did not refuse to start without base/df3_manifest.txt"
-    grep -q "Looked for base/df3_manifest.txt under:" "$RUN/run.log" \
+        || report "the engine did not refuse to start without assets/df3_manifest.txt"
+    grep -q "Looked for assets/df3_manifest.txt under:" "$RUN/run.log" \
         || report "the refusal does not say which file it looked for or where"
     if [ "$status" -eq 0 ] || [ "$status" -ge 124 ]; then
         report "the engine exited with $status: wanted the error exit of a refusal, not a clean quit, a timeout or a signal"
@@ -9790,8 +9705,8 @@ not rebuild them changes nothing"
     # Measured on this fixture: 1650 pixels differ at all, and 408 of them
     # differ by more than forty. A check at the default would have been reading
     # the loudest quarter of the answer and calling it the answer.
-    local a="$RUN/home/$HOME_DATA_NAME/screenshots/df3_msaa_off.tga"
-    local b="$RUN/home/$HOME_DATA_NAME/screenshots/df3_msaa_on.tga"
+    local a="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_msaa_off.tga"
+    local b="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_msaa_on.tga"
 
     if [ -f "$a" ] && [ -f "$b" ]; then
         if ! python3 "$HERE/tga_diff_where.py" "$a" "$b" 0,0,1,1 1000 --threshold 1; then
@@ -9820,9 +9735,9 @@ reach the picture"
     require 'alpha to coverage: off - it needs more than one sample per pixel'
 
     local a2coff c d
-    a2coff="$RUN/home/$HOME_DATA_NAME/screenshots/df3_msaa_a2c_off.tga"
-    c="$RUN/home/$HOME_DATA_NAME/screenshots/df3_msaa_a2c.tga"
-    d="$RUN/home/$HOME_DATA_NAME/screenshots/df3_msaa_a2c_back.tga"
+    a2coff="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_msaa_a2c_off.tga"
+    c="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_msaa_a2c.tga"
+    d="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_msaa_a2c_back.tga"
 
     # THE ALPHA-TESTED SHEET IS IN THE PICTURE, said before anything is
     # measured about it. Teal is its colour and nothing else in this fixture
@@ -9873,7 +9788,7 @@ resize_checks() {
     local w h
 
     read -r w h <<< "$( python3 "$HERE/tga_size.py" \
-        "$RUN/home/$HOME_DATA_NAME/screenshots/df3_resized.tga" 2>/dev/null )"
+        "$RUN_USER/$HOME_DATA_NAME/screenshots/df3_resized.tga" 2>/dev/null )"
 
     if [ "$w" != "800" ] || [ "$h" != "600" ]; then
         report "the window did not resize: the frame is ${w}x${h} and should be \
@@ -9882,7 +9797,7 @@ either WIN_Resize refused the mode or the swapchain was not rebuilt against it"
     fi
 
     read -r w h <<< "$( python3 "$HERE/tga_size.py" \
-        "$RUN/home/$HOME_DATA_NAME/screenshots/df3_resized_back.tga" 2>/dev/null )"
+        "$RUN_USER/$HOME_DATA_NAME/screenshots/df3_resized_back.tga" 2>/dev/null )"
 
     if [ "$w" != "1280" ] || [ "$h" != "720" ]; then
         report "the window did not resize back: the frame is ${w}x${h} and should \
@@ -9898,10 +9813,10 @@ be 1280x720"
     require 'render size: window 1280x720, target 2560x1440, capture 1280x720'
 
     local off half back ss
-    off="$RUN/home/$HOME_DATA_NAME/screenshots/df3_rendersize_off.tga"
-    half="$RUN/home/$HOME_DATA_NAME/screenshots/df3_rendersize_half.tga"
-    back="$RUN/home/$HOME_DATA_NAME/screenshots/df3_rendersize_back.tga"
-    ss="$RUN/home/$HOME_DATA_NAME/screenshots/df3_rendersize_ss.tga"
+    off="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_rendersize_off.tga"
+    half="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_rendersize_half.tga"
+    back="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_rendersize_back.tga"
+    ss="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_rendersize_ss.tga"
 
     # THE FRAME IS THE SIZE THE LINE SAID IT WOULD BE, which is the clause the
     # log cannot give: a setter that prints the right numbers and hands the
@@ -10130,8 +10045,8 @@ fi
 #
 # Testing for the file says both of those in one line and stays true for the
 # next lane that rearranges the install, which a list of lane names would not.
-if [ -f "$RUN/base/ext_data/df3_tiers.txt" ]; then
-    require 'File "ext_data/DF3_Tiers.txt" found at'
+if [ -f "$RUN_DATA/ext_data/items.dat" ]; then
+    require 'File "ext_data/Items.dat" found at'
     require 'was only found in lower case'
     require 'loose file(s) were only found in lower case'
 fi
@@ -10261,8 +10176,8 @@ already had"
     # It came back. The excursion ends where it started - trilinear, sixteen
     # samples - and the frame has to say so, which is the one picture clause
     # this rung can honestly make.
-    aniso_on="$RUN/home/$HOME_DATA_NAME/screenshots/df3_aniso_on.tga"
-    aniso_restored="$RUN/home/$HOME_DATA_NAME/screenshots/df3_aniso_restored.tga"
+    aniso_on="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_aniso_on.tga"
+    aniso_restored="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_aniso_restored.tga"
 
     if [ ! -f "$aniso_on" ] || [ ! -f "$aniso_restored" ]; then
         report "the room was not photographed before and after the sampler \
@@ -10303,8 +10218,8 @@ setting on the TEXTURES rung that does not reload has not been applied"
     # so a floor running away from the camera through several of them comes back
     # a different picture - which is the first setting on this rung that this
     # bench can photograph at all.
-    mipcolour="$RUN/home/$HOME_DATA_NAME/screenshots/df3_mipcolour.tga"
-    mipplain="$RUN/home/$HOME_DATA_NAME/screenshots/df3_mipplain.tga"
+    mipcolour="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_mipcolour.tga"
+    mipplain="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_mipplain.tga"
 
     if [ ! -f "$mipcolour" ] || [ ! -f "$mipplain" ]; then
         report "the room was not photographed with and without mip level tinting"
@@ -10410,7 +10325,7 @@ twice - once at startup and once on the way back"
     # from the frame without it. No restart happened between the two - if one
     # had, this lane would have gone through vid_restart and measured nothing
     # about the rung it exists for.
-    bloomshots="$RUN/home/$HOME_DATA_NAME/screenshots"
+    bloomshots="$RUN_USER/$HOME_DATA_NAME/screenshots"
 
     if [ -f "$bloomshots/df3_bloom_off.tga" ] && [ -f "$bloomshots/df3_bloom_on.tga" ]; then
         # THE BOX HAS TO BE A MEASUREMENT AND NOT A CEILING, and it was a
@@ -10464,7 +10379,7 @@ if [ "${DF3_SMOKE_SCENE:-0}" = "1" ]; then
     require 'scene: refraction on, soft particles off, scene copy off'
     require 'scene: refraction off, soft particles off, scene copy off'
 
-    scene="$RUN/home/$HOME_DATA_NAME/screenshots"
+    scene="$RUN_USER/$HOME_DATA_NAME/screenshots"
 
     # The picture, on the fixture's pool. Liquids off cannot look like liquids
     # on: the surface loses its body, its refraction and its shore foam.
@@ -10498,7 +10413,7 @@ if [ "${DF3_SMOKE_AO:-0}" = "1" ] && [ -n "${DF3_SMOKE_CDPATH:-}" ]; then
     # everywhere is a term that did not run - and it did not find EVERYTHING,
     # which is what a march with its horizons upside down produces. Neither is a
     # measurement of quality; the frames are for that.
-    AO_SHOTS="$RUN/home/$HOME_DATA_NAME/screenshots"
+    AO_SHOTS="$RUN_USER/$HOME_DATA_NAME/screenshots"
 
     require 'Wrote screenshots/df3_ao_map_term.tga'
 
@@ -10529,7 +10444,7 @@ than the frame with it off: the term is computed and never applied"
 
     echo "the term, for looking at: $AO_SHOTS/df3_ao_map_term.tga"
 elif [ "${DF3_SMOKE_AO:-0}" = "1" ]; then
-    AO_SHOTS="$RUN/home/$HOME_DATA_NAME/screenshots"
+    AO_SHOTS="$RUN_USER/$HOME_DATA_NAME/screenshots"
 
     # The renderer said what it was doing, in both states. The second line is
     # the rung: r_ambientOcclusion decides whether an attachment, a render pass
@@ -10855,7 +10770,7 @@ if [ "${DF3_SMOKE_RETAILITEMS:-0}" = "1" ]; then
     forbid 'BG_CanItemBeGrabbed'
     require 'Wrote screenshots/df3_items_none.tga'
     require 'Wrote screenshots/df3_items.tga'
-    ITEM_SHOTS="$RUN/home/$HOME_DATA_NAME/screenshots"
+    ITEM_SHOTS="$RUN_USER/$HOME_DATA_NAME/screenshots"
     if [ -f "$ITEM_SHOTS/df3_items_none.tga" ] && [ -f "$ITEM_SHOTS/df3_items.tga" ]; then
         # 24.09, cheap drawing: 1615 pixels changed, centred at 0.50,0.83 of
         # the frame - the two pickups on the floor 96 units ahead. Without
@@ -11000,7 +10915,7 @@ if [ "${DF3_SMOKE_CONFIG:-0}" = "1" ]; then
 
     # THE DISK, AFTER THE RUN. The log cannot answer these: the config is
     # written on the way out, after the last line anybody greps.
-    CFG_DIR="$RUN/home/$HOME_DATA_NAME"
+    CFG_DIR="$RUN_USER/$HOME_DATA_NAME"
 
     if [ ! -f "$CFG_DIR/config.cfg" ]; then
         report "no config.cfg in the home directory after the run: the settings \
@@ -11358,7 +11273,7 @@ if base_block && [ "$SHIP_BUILD_DATA" = "1" ]; then
     # wide lane the day the encode reached a screenshot. Neither the panel nor
     # the pointer changed.
     if ! python3 "$HERE/tga_box_delta.py" \
-            "$RUN/home/$HOME_DATA_NAME/screenshots/df3_console.tga" \
+            "$RUN_USER/$HOME_DATA_NAME/screenshots/df3_console.tga" \
             0.453125,0.50417,0.4734375,0.54167 \
             0.5,0.50417,0.5203125,0.54167 l --light-ui --min 20.0 --max 120.0; then
         report "the pointer is not on the console panel, or it is drawn in the \
@@ -11525,7 +11440,7 @@ if [ "${DF3_SMOKE_DEBUGVIEWS:-0}" = "1" ]; then
 
     DV_SHOTS=()
     for view in $DF3_DEBUG_VIEWS; do
-        DV_SHOT="$RUN/home/$HOME_DATA_NAME/screenshots/df3_dv_$view.tga"
+        DV_SHOT="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_dv_$view.tga"
         if [ -f "$DV_SHOT" ]; then
             DV_SHOTS+=( "$DV_SHOT" )
             if ! python3 "$HERE/tga_is_a_picture.py" "$DV_SHOT" 2 >/dev/null; then
@@ -11588,7 +11503,7 @@ fi
 if [ "${DF3_SMOKE_RML:-0}" = "1" ]; then
     require 'RmlUi: test document shown'
 
-    RMLSHOT="$RUN/home/$HOME_DATA_NAME/screenshots/df3_smoke.tga"
+    RMLSHOT="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_smoke.tga"
     if [ ! -f "$RMLSHOT" ]; then
         report "no frame to look for the RmlUi document in"
     else
@@ -11753,7 +11668,7 @@ fi
 if [ "${DF3_SMOKE_RMLMENU:-0}" = "1" ]; then
     require 'RmlUi: showing rml/mainMenu.rml'
 
-    MENU_NEW="$RUN/home/$HOME_DATA_NAME/screenshots/df3_menu_new.tga"
+    MENU_NEW="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_menu_new.tga"
 
     if [ ! -f "$MENU_NEW" ]; then
         report "the converted menu was not photographed"
@@ -11779,7 +11694,7 @@ if [ "${DF3_SMOKE_ICONS:-0}" = "1" ]; then
     # in the right places. The colour checks below would pass on the tinted ones.
     forbid 'RmlUi: Could not load texture'
 
-    SHOT="$RUN/home/$HOME_DATA_NAME/screenshots/df3_icons.tga"
+    SHOT="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_icons.tga"
 
     if [ ! -f "$SHOT" ]; then
         report "the icons screen took no screenshot"
@@ -11978,9 +11893,9 @@ shrink-wrapped around its own text rather than a row - the document is laying ou
 inline, and the base style sheet is what says otherwise"
     fi
 
-    MENU_BEFORE="$RUN/home/$HOME_DATA_NAME/screenshots/df3_set_before.tga"
-    SET_A="$RUN/home/$HOME_DATA_NAME/screenshots/df3_set_a.tga"
-    SET_B="$RUN/home/$HOME_DATA_NAME/screenshots/df3_set_b.tga"
+    MENU_BEFORE="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_set_before.tga"
+    SET_A="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_set_a.tga"
+    SET_B="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_set_b.tga"
 
     # ONE ROW CHANGED, AND ONLY ONE.
     #
@@ -12041,8 +11956,8 @@ again while it was still fading out, it never came back - which is the state a \
 player reaches by leaving a game, and what they see then is the bare console"
     fi
 
-    SET_MAIN="$RUN/home/$HOME_DATA_NAME/screenshots/df3_set_main.tga"
-    SET_BACK="$RUN/home/$HOME_DATA_NAME/screenshots/df3_set_back.tga"
+    SET_MAIN="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_set_main.tga"
+    SET_BACK="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_set_back.tga"
 
     # BACK IS BACK, not out.
     #
@@ -12082,7 +11997,7 @@ opened from, or it landed there with more than the pointer's own row changed"
     # on the tone curve.
     require 'inspector: r_toneMap 0 -> 1'
 
-    SET_C="$RUN/home/$HOME_DATA_NAME/screenshots/df3_set_c.tga"
+    SET_C="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_set_c.tga"
 
     # And it moved DOWN ONE ROW, in the picture as well as in the log.
     #
@@ -12109,7 +12024,7 @@ opened from, or it landed there with more than the pointer's own row changed"
         report "the keyboard did not move to the next row and change that row alone"
     fi
 
-    SET_SCROLL="$RUN/home/$HOME_DATA_NAME/screenshots/df3_set_scroll.tga"
+    SET_SCROLL="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_set_scroll.tga"
 
     # THE LIST CLIPS TO ITS BOX.
     #
@@ -12192,8 +12107,8 @@ rectangle is not reaching the renderer, or it is the wrong rectangle"
         # preview" is false on a screen that works, and was, and cost a run to
         # notice. What is wanted is "the preview changed", which is a count
         # inside a crop.
-        APP_BEFORE="$RUN/home/$HOME_DATA_NAME/screenshots/df3_app_before.tga"
-        APP_AFTER="$RUN/home/$HOME_DATA_NAME/screenshots/df3_app_after.tga"
+        APP_BEFORE="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_app_before.tga"
+        APP_AFTER="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_app_after.tga"
 
         if [ ! -f "$APP_BEFORE" ] || [ ! -f "$APP_AFTER" ]; then
             report "the appearance screen was not photographed"
@@ -12287,9 +12202,9 @@ screen that is opaque is a cut with extra steps"
     # lights.
     SW_TRACK="$( tone_ui 29,92,138 )"
     SW_A=$(python3 "$HERE/tga_count_colour.py" \
-        "$RUN/home/$HOME_DATA_NAME/screenshots/df3_set_a.tga" "$SW_TRACK")
+        "$RUN_USER/$HOME_DATA_NAME/screenshots/df3_set_a.tga" "$SW_TRACK")
     SW_B=$(python3 "$HERE/tga_count_colour.py" \
-        "$RUN/home/$HOME_DATA_NAME/screenshots/df3_set_b.tga" "$SW_TRACK")
+        "$RUN_USER/$HOME_DATA_NAME/screenshots/df3_set_b.tga" "$SW_TRACK")
 
     if [ -z "$SW_A" ] || [ -z "$SW_B" ]; then
         report "the switches could not be counted, so nothing was measured about \
@@ -12325,7 +12240,7 @@ not a switch either"
 measured about the one at the end of the list being drawn dead"
     else
         if ! python3 "$HERE/tga_box_delta.py" \
-                "$RUN/home/$HOME_DATA_NAME/screenshots/df3_set_ends.tga" \
+                "$RUN_USER/$HOME_DATA_NAME/screenshots/df3_set_ends.tga" \
                 "$( doc_box $ENDS_R 0 )" "$( doc_box $ENDS_L 0 )" l --peak --min 30.0 --max 200.0; then
             report "at the first value the stepper's two arrows are drawn the \
 same - the one with nowhere to go is not dead, so a control that has stopped \
@@ -12539,7 +12454,7 @@ it is permanently dimmer than it was drawn to be"
     require 'inspector_rect: save_df3_save at'
 
     for SLOT in df301 df302; do
-        NEWSAVE="$RUN/home/$HOME_DATA_NAME/saves/$SLOT.sav"
+        NEWSAVE="$RUN_USER/$HOME_DATA_NAME/saves/$SLOT.sav"
 
         if [ ! -s "$NEWSAVE" ]; then
             report "the save screen did not write $NEWSAVE - the second New save \
@@ -12550,7 +12465,7 @@ too small to hold a level"
         fi
     done
 
-    SET_D="$RUN/home/$HOME_DATA_NAME/screenshots/df3_set_d.tga"
+    SET_D="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_set_d.tga"
 
     # The menu was left by keyboard. The frame after it has to be the frame from
     # before any screen was ever shown, but for ONE THING - see below.
@@ -12590,7 +12505,7 @@ as it was, but for the row the keyboard was left on"
     # of - a failure that names pixels instead of the missing element.
     require 'inspector_rect: hilt at'
 
-    SET_MODEL="$RUN/home/$HOME_DATA_NAME/screenshots/df3_set_model.tga"
+    SET_MODEL="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_set_model.tga"
 
     # A SCENE INSIDE THE DOCUMENT'S OWN BOX.
     #
@@ -12698,8 +12613,8 @@ facing away from the view, or it is being clipped to almost nothing"
     # running here - this screen is reachable from the front menu.
     require 'character: blade is green'
 
-    CHAR_A="$RUN/home/$HOME_DATA_NAME/screenshots/df3_char_a.tga"
-    CHAR_B="$RUN/home/$HOME_DATA_NAME/screenshots/df3_char_b.tga"
+    CHAR_A="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_char_a.tga"
+    CHAR_B="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_char_b.tga"
 
     if [ ! -f "$CHAR_A" ] || [ ! -f "$CHAR_B" ]; then
         report "the character screen was not photographed"
@@ -12863,7 +12778,7 @@ man - the preview is drawn from something other than what the list writes"
     require 'inspector_rect: g2_skin at'
     require 'inspector_rect: g2_alt at'
 
-    G2_SHOT="$RUN/home/$HOME_DATA_NAME/screenshots/df3_g2.tga"
+    G2_SHOT="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_g2.tga"
 
     if [ ! -f "$G2_SHOT" ]; then
         report "the Ghoul2 document was not photographed"
@@ -12920,7 +12835,7 @@ different sized model"
     # same document and they are NOT draggable, so a drag that turned the
     # camera, the scene or every preview at once would move them too. Measured
     # at 41850 each, before and after, to the pixel.
-    G2_TURN="$RUN/home/$HOME_DATA_NAME/screenshots/df3_g2turn.tga"
+    G2_TURN="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_g2turn.tga"
 
     if [ ! -f "$G2_TURN" ]; then
         report "the turned Ghoul2 document was not photographed"
@@ -12981,7 +12896,7 @@ angle is being kept somewhere shared instead of on the element"
     # element whatever model it belonged to.
     forbid 'so this hilt has no blade'
 
-    SAB_SHOT="$RUN/home/$HOME_DATA_NAME/screenshots/df3_saber.tga"
+    SAB_SHOT="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_saber.tga"
 
     if [ ! -f "$SAB_SHOT" ]; then
         report "the sabre document was not photographed"
@@ -13080,7 +12995,7 @@ fi
 # nothing to bend and nothing to show. What the lane sees is the other half,
 # that the feet stopped following, and that is exactly what it claims.
 if [ "${DF3_SMOKE_TURN:-0}" = "1" ]; then
-    TURN_DIR="$RUN/home/$HOME_DATA_NAME/screenshots"
+    TURN_DIR="$RUN_USER/$HOME_DATA_NAME/screenshots"
 
     # FOUR THOUSAND, and the number is measured rather than chosen.
     #
@@ -13251,7 +13166,7 @@ fi
 if [ "${DF3_SMOKE_SHIPSKY:-0}" = "1" ]; then
     require 'textures/df3/clouds_kejim'
 
-    SHOT_DIR="$RUN/home/$HOME_DATA_NAME/screenshots"
+    SHOT_DIR="$RUN_USER/$HOME_DATA_NAME/screenshots"
     if [ ! -f "$SHOT_DIR/df3_shipsky_a.tga" ] || [ ! -f "$SHOT_DIR/df3_shipsky_b.tga" ] \
             || [ ! -f "$SHOT_DIR/df3_shipsky_c.tga" ]; then
         report "the shipped sky was not photographed three times, so nothing here was checked"
@@ -13301,7 +13216,7 @@ fi
 # two levels is exactly what a slow scroll looks like, and the default of eight
 # would let it through.
 if [ "${DF3_SMOKE_BACKDROP:-0}" = "1" ]; then
-    SHOT_DIR="$RUN/home/$HOME_DATA_NAME/screenshots"
+    SHOT_DIR="$RUN_USER/$HOME_DATA_NAME/screenshots"
 
     # First, and before any picture: was there a cube at all. R_CreateImage
     # names it *skycube_<base>, so the image list says yes or no with no
@@ -13383,7 +13298,7 @@ fi
 # the two definitions ended up on different surfaces, which would make every
 # other number here meaningless.
 if [ -n "${DF3_SMOKE_OVERRIDE:-}" ]; then
-    OSHOT="$RUN/home/$HOME_DATA_NAME/screenshots/df3_override.tga"
+    OSHOT="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_override.tga"
     if [ ! -f "$OSHOT" ]; then
         report "the contested material was never photographed"
     else
@@ -13476,7 +13391,7 @@ fi
 # The change is measured over the sky wall and nowhere else - the room's floor
 # and walls are in frame too and they are not supposed to move.
 if [ "${DF3_SMOKE_SKYCLOUDS:-0}" = "1" ]; then
-    SHOT_DIR="$RUN/home/$HOME_DATA_NAME/screenshots"
+    SHOT_DIR="$RUN_USER/$HOME_DATA_NAME/screenshots"
 
     if [ ! -f "$SHOT_DIR/df3_clouds_a.tga" ] || [ ! -f "$SHOT_DIR/df3_clouds_b.tga" ]; then
         report "the sky was not photographed twice, so nothing here was checked"
@@ -13554,8 +13469,8 @@ fi
 # picture - and an install can perfectly well have one and not the other.
 if [ "${DF3_SMOKE_MANIFEST:-0}" = "1" ]; then
     require "missing  rml/main.rml"
-    require "missing  shaders/df3_skies.shader"
-    require "missing  textures/df3/clouds_kejim.png"
+    require "missing  shaders/df3_effects.shader"
+    require "missing  textures/df3/water_ripple.png"
     require "file(s) we ship are not here"
 
     # And the counting is right. Eleven missing out of twenty is a number the
@@ -13631,9 +13546,9 @@ if [ "${DF3_SMOKE_PATCH:-0}" = "1" ]; then
     # And it reached the screen. A count that rises while nothing is drawn is a
     # count of geometry nobody sees.
     for SHOT in df3_patch_coarse df3_patch_fine; do
-        if [ -f "$RUN/home/$HOME_DATA_NAME/screenshots/$SHOT.tga" ]; then
+        if [ -f "$RUN_USER/$HOME_DATA_NAME/screenshots/$SHOT.tga" ]; then
             python3 "$HERE/tga_is_a_picture.py" \
-                "$RUN/home/$HOME_DATA_NAME/screenshots/$SHOT.tga" 2 \
+                "$RUN_USER/$HOME_DATA_NAME/screenshots/$SHOT.tga" 2 \
                 || report "$SHOT is one flat colour, so the curved surface is not in the frame"
         else
             report "$SHOT was not taken"
@@ -13720,9 +13635,9 @@ if [ "${DF3_SMOKE_PATCHSTITCH:-0}" = "1" ]; then
         grep -h 'MAX_GRID_SIZE' "$RUN/run.log" | head -2 || true
     fi
 
-    if [ -f "$RUN/home/$HOME_DATA_NAME/screenshots/df3_patchstitch.tga" ]; then
+    if [ -f "$RUN_USER/$HOME_DATA_NAME/screenshots/df3_patchstitch.tga" ]; then
         python3 "$HERE/tga_is_a_picture.py" \
-            "$RUN/home/$HOME_DATA_NAME/screenshots/df3_patchstitch.tga" 2 \
+            "$RUN_USER/$HOME_DATA_NAME/screenshots/df3_patchstitch.tga" 2 \
             || report "df3_patchstitch is one flat colour, so neither patch is in the frame"
     else
         report "df3_patchstitch was not taken"
@@ -13795,7 +13710,7 @@ if [ "${DF3_SMOKE_CUTSCENE:-0}" = "1" ]; then
     # answer the shield lane arrived at for the same reason, and it is written
     # up there: sixteen frames evenly spaced rather than three placed where the
     # effect was expected to be.
-    SHOT_DIR="$RUN/home/$HOME_DATA_NAME/screenshots"
+    SHOT_DIR="$RUN_USER/$HOME_DATA_NAME/screenshots"
     CUT_BAR=0
     for cut_shot in df3_cut_holding df3_cut_holding_1 df3_cut_holding_2 \
                     df3_cut_holding_3 df3_cut_holding_4; do
@@ -13873,13 +13788,13 @@ if [ "${DF3_SMOKE_LIMBS:-0}" = "1" ]; then
 fi
 
 if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
-    SHOT_DIR="$RUN/home/$HOME_DATA_NAME/screenshots"
+    SHOT_DIR="$RUN_USER/$HOME_DATA_NAME/screenshots"
 
     # Half a: script, lost, camera, affect, task, use, remove, kill, move.
     if script_part a; then
     require 'print("!DF3 SCRIPT RAN")'
 
-    SHOT_DIR="$RUN/home/$HOME_DATA_NAME/screenshots"
+    SHOT_DIR="$RUN_USER/$HOME_DATA_NAME/screenshots"
 
     SCRIPT_SHOTS=()
     for shot in 0 1 2 3 4 5 6 7 8 9; do
@@ -14819,7 +14734,7 @@ fi
 SHIELD_BOX=0.25,0.35,0.75,1.0
 
 if [ "${DF3_SMOKE_SHIELD:-0}" = "1" ]; then
-    SHOT_DIR="$RUN/home/$HOME_DATA_NAME/screenshots"
+    SHOT_DIR="$RUN_USER/$HOME_DATA_NAME/screenshots"
     SHIELD_OFF="$SHOT_DIR/df3_shield_off.tga"
 
     SHIELD_SHOTS=()
@@ -14881,8 +14796,8 @@ RF_DISTORTION is still being held back for a refraction pass that does not run"
 fi
 
 if [ "${DF3_SMOKE_GOGGLES:-0}" = "1" ]; then
-    OFF="$RUN/home/$HOME_DATA_NAME/screenshots/df3_goggles_off.tga"
-    ON="$RUN/home/$HOME_DATA_NAME/screenshots/df3_goggles_on.tga"
+    OFF="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_goggles_off.tga"
+    ON="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_goggles_on.tga"
 
     # THE RENDERER HALF RAN, and the line comes from where the flag is READ.
     #
@@ -15237,7 +15152,7 @@ SHOTS+=( "df3_debugview 2" )
 # A drawn floor is a quarter of a million pixels. A hundred thousand is well
 # under that and far above anything else white in the frame, so the check can no
 # longer be answered by something standing in the right place.
-if [ "${DF3_SMOKE_PLAIN:-0}" != "1" ] && [ -f "$RUN/home/$HOME_DATA_NAME/screenshots/df3_inmap.tga" ]; then
+if [ "${DF3_SMOKE_PLAIN:-0}" != "1" ] && [ -f "$RUN_USER/$HOME_DATA_NAME/screenshots/df3_inmap.tga" ]; then
     # Both lightmap lanes are excluded, not just the one. The floor in either of
     # them is lit by a page rather than painted white, so the white checks below
     # are asking about a fixture that is not the one running - and the first
@@ -15268,13 +15183,13 @@ if [ "${DF3_SMOKE_PLAIN:-0}" != "1" ] && [ -f "$RUN/home/$HOME_DATA_NAME/screens
         # which moves the floor by a hundred levels or takes it away entirely.
         SHADOW_FLOOR="$( tone 0.12,0.12,0.12 )"
         if ! python3 "$HERE/tga_has_colour.py" \
-            "$RUN/home/$HOME_DATA_NAME/screenshots/df3_inmap.tga" \
+            "$RUN_USER/$HOME_DATA_NAME/screenshots/df3_inmap.tga" \
             "$SHADOW_FLOOR:15000" --tol 2; then
             report "the shadowed floor is not in df3_inmap.tga at the colour its base \
 pass alone would give, so either the floor is not drawn or nothing is shadowing it"
         fi
         if ! python3 "$HERE/tga_colour_where.py" \
-            "$RUN/home/$HOME_DATA_NAME/screenshots/df3_inmap.tga" \
+            "$RUN_USER/$HOME_DATA_NAME/screenshots/df3_inmap.tga" \
             "$SHADOW_FLOOR@0.2,0.6,0.8,1.0" --tol 2; then
             report "the shadow in df3_inmap.tga is not on the floor in front of the camera"
         fi
@@ -15304,7 +15219,7 @@ pass alone would give, so either the floor is not drawn or nothing is shadowing 
         # texture is written with. The plain lanes keep the fine bucket, where
         # precision costs nothing.
         if ! python3 "$HERE/tga_dominant.py" \
-            "$RUN/home/$HOME_DATA_NAME/screenshots/df3_inmap.tga" \
+            "$RUN_USER/$HOME_DATA_NAME/screenshots/df3_inmap.tga" \
             --box 0.3,0.75,0.7,1.0 --min-share 0.6 --centre 0.3,0.75,0.7,1.0 \
             --quantise "$FLOOR_QUANTISE"; then
             report "the map's floor is not drawn, or not where it should be in df3_inmap.tga"
@@ -15328,13 +15243,13 @@ pass alone would give, so either the floor is not drawn or nothing is shadowing 
         # light and full light, which no tolerance worth having would swallow.
         LM_FLOOR="$( tone 0.50196,0.50196,0.50196 )"
         if ! python3 "$HERE/tga_has_colour.py" \
-            "$RUN/home/$HOME_DATA_NAME/screenshots/df3_inmap.tga" \
+            "$RUN_USER/$HOME_DATA_NAME/screenshots/df3_inmap.tga" \
             "$LM_FLOOR:100000" --tol 2; then
             report "the lightmapped floor is not at the brightness its page and \
 r_mapOverBrightBits say it should be"
         fi
         if ! python3 "$HERE/tga_colour_where.py" \
-            "$RUN/home/$HOME_DATA_NAME/screenshots/df3_inmap.tga" \
+            "$RUN_USER/$HOME_DATA_NAME/screenshots/df3_inmap.tga" \
             "$LM_FLOOR@0.3,0.75,0.7,1.0" --tol 2; then
             report "the lightmapped floor is not where the floor should be"
         fi
@@ -15354,7 +15269,7 @@ fi
 # Predicted 81 before the lane was first run, and 81 is what came back.
 if [ "${DF3_SMOKE_HDRLIGHTMAP:-0}" = "1" ]; then
     if ! python3 "$HERE/tga_has_colour.py" \
-        "$RUN/home/$HOME_DATA_NAME/screenshots/df3_inmap.tga" \
+        "$RUN_USER/$HOME_DATA_NAME/screenshots/df3_inmap.tga" \
         "$HDR_FLOOR_LEVEL:100000" --tol 2; then
         report "the floor lit by the external HDR lightmap is not at $HDR_FLOOR_LEVEL; \
 the file is a flat 1.0 and the only scale on that path is the 1/pi the loader \
@@ -15363,7 +15278,7 @@ upload changed what the file said"
     fi
 
     if ! python3 "$HERE/tga_colour_where.py" \
-        "$RUN/home/$HOME_DATA_NAME/screenshots/df3_inmap.tga" \
+        "$RUN_USER/$HOME_DATA_NAME/screenshots/df3_inmap.tga" \
         "$HDR_FLOOR_LEVEL@0.3,0.75,0.7,1.0" --tol 2; then
         report "the floor lit by the external HDR lightmap is not where the floor \
 should be"
@@ -15394,7 +15309,7 @@ if [ "${DF3_SMOKE_MENUMODEL:-0}" = "1" ]; then
     require 'inspector_rect: figure at'
 
     if ! python3 "$HERE/tga_has_colour.py" \
-        "$RUN/home/$HOME_DATA_NAME/screenshots/df3_menumodel.tga" \
+        "$RUN_USER/$HOME_DATA_NAME/screenshots/df3_menumodel.tga" \
         "$( tone 0,0,1 ):2000"; then
         report "the screen's model is not wearing its own materials; a model with \
 no custom skin is being given the default shader instead"
@@ -15489,10 +15404,10 @@ if [ "${DF3_SMOKE_MENULIGHT:-0}" = "1" ]; then
     require 'RmlUi: showing rml/df3_menumodel.rml'
 
     python3 "$HERE/tga_grey_levels.py" \
-        "$RUN/home/$HOME_DATA_NAME/screenshots/df3_menumodel.tga" || true
+        "$RUN_USER/$HOME_DATA_NAME/screenshots/df3_menumodel.tga" || true
 
     if ! python3 "$HERE/tga_has_colour.py" \
-        "$RUN/home/$HOME_DATA_NAME/screenshots/df3_menumodel.tga" \
+        "$RUN_USER/$HOME_DATA_NAME/screenshots/df3_menumodel.tga" \
         "$( tone_light 1.58,1.58,1.58 ):2000"; then
         report "the menu model is not at the lighting value it should be; see \
 the three numbers above this check in smoke_headless.sh for which defect each \
@@ -15552,9 +15467,9 @@ fi
 # nearly invariant on a straight-split texture; its texture is split on the
 # diagonal for that reason and it still moves least.
 if [ "${DF3_SMOKE_TCMOD:-0}" = "1" ]; then
-    first="$RUN/home/$HOME_DATA_NAME/screenshots/df3_inmap.tga"
-    later="$RUN/home/$HOME_DATA_NAME/screenshots/df3_tc_later.tga"
-    later2="$RUN/home/$HOME_DATA_NAME/screenshots/df3_tc_later2.tga"
+    first="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_inmap.tga"
+    later="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_tc_later.tga"
+    later2="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_tc_later2.tga"
 
     if [ ! -f "$first" ] || [ ! -f "$later" ] || [ ! -f "$later2" ]; then
         report "the texture-coordinate squares were not photographed three \
@@ -15580,9 +15495,9 @@ fi
 # Counting it says nothing. Where its centre is says everything, which is what
 # --move measures.
 if [ "${DF3_SMOKE_DEFORM:-0}" != "0" ]; then
-    first="$RUN/home/$HOME_DATA_NAME/screenshots/df3_inmap.tga"
-    later="$RUN/home/$HOME_DATA_NAME/screenshots/df3_tc_later.tga"
-    later2="$RUN/home/$HOME_DATA_NAME/screenshots/df3_tc_later2.tga"
+    first="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_inmap.tga"
+    later="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_tc_later.tga"
+    later2="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_tc_later2.tga"
 
     if [ ! -f "$first" ] || [ ! -f "$later" ] || [ ! -f "$later2" ]; then
         report "the deform squares were not photographed three times, so \
@@ -15683,14 +15598,14 @@ if [ "${DF3_SMOKE_PHYS:-0}" = "1" ] && [ "${DF3_SMOKE_PHYS_VIEW:-3}" = "0" ]; th
     # --light because --light converts what is IN the frame and not what the
     # check expects of it; the two have to be in the same units and were not.
     if ! python3 "$HERE/tga_grey_levels.py" \
-        "$RUN/home/$HOME_DATA_NAME/screenshots/df3_inmap.tga" --any --light |
+        "$RUN_USER/$HOME_DATA_NAME/screenshots/df3_inmap.tga" --any --light |
         grep -q 'rgb(19, 5, 5) x[0-9]\{4,\}'; then
         report "the shaded physical surfaces are not ambient times albedo; \
 black here means the NaN in the specular term is back - see the note above"
     fi
 elif [ "${DF3_SMOKE_PHYS:-0}" = "1" ]; then
     if ! python3 "$HERE/tga_grey_levels.py" \
-        "$RUN/home/$HOME_DATA_NAME/screenshots/df3_inmap.tga" \
+        "$RUN_USER/$HOME_DATA_NAME/screenshots/df3_inmap.tga" \
         --light --expect 22:1200 --expect 62:1200 --expect 102:1200 \
         --expect 141:1200 --expect 181:1200 --expect 220:1200; then
         report "a physical map packing does not unpack to the value it carries; \
@@ -15787,7 +15702,7 @@ fi
 # The transparency lane, whose squares are in the same place, keeps its floor at
 # about a sixth for the same reason.
 if [ "${DF3_SMOKE_VERTCOLOR:-0}" = "1" ]; then
-    vc_shot="$RUN/home/$HOME_DATA_NAME/screenshots/df3_inmap.tga"
+    vc_shot="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_inmap.tga"
 
     if [ ! -f "$vc_shot" ]; then
         report "the vertex-colour scene was never photographed, so nothing here \
@@ -15805,7 +15720,7 @@ fi
 
 if [ "${DF3_SMOKE_TRANSPARENCY:-0}" = "1" ]; then
     if ! python3 "$HERE/tga_grey_levels.py" \
-        "$RUN/home/$HOME_DATA_NAME/screenshots/df3_inmap.tga" \
+        "$RUN_USER/$HOME_DATA_NAME/screenshots/df3_inmap.tga" \
         --light --expect 102:40000 --expect 165:3000 \
         --expect 140:3000 --expect 51:3000; then
         report "a blended surface is not the colour the blend arithmetic says \
@@ -15831,8 +15746,8 @@ fi
 # not to be connected to anything. If the off shot does not show three squares
 # at one level, the fixture is wrong and the on shot means nothing.
 if [ "${DF3_SMOKE_SOFTPARTICLES:-0}" = "1" ]; then
-    off="$RUN/home/$HOME_DATA_NAME/screenshots/df3_soft_off.tga"
-    on="$RUN/home/$HOME_DATA_NAME/screenshots/df3_soft_on.tga"
+    off="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_soft_off.tga"
+    on="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_soft_on.tga"
 
     if [ ! -f "$off" ] || [ ! -f "$on" ]; then
         report "the soft-particle scene was never photographed, so nothing here was checked"
@@ -15877,7 +15792,7 @@ turned into the wrong distance"
         # in the order the distances are in, and none of them 140. The near fade
         # not running leaves all three at 140, and reading the wrong quantity
         # does not land on three separated numbers by accident.
-        near="$RUN/home/$HOME_DATA_NAME/screenshots/df3_soft_near.tga"
+        near="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_soft_near.tga"
 
         if [ ! -f "$near" ]; then
             report "the near-camera fade was never photographed, so half of \
@@ -15909,7 +15824,7 @@ fi
 # either way its colour moves - so one differing pixel is the defect, and a
 # tolerance is a way of not seeing it.
 if [ "${DF3_SMOKE_CLUSTER:-0}" = "1" ]; then
-    CL_SHOTS="$RUN/home/$HOME_DATA_NAME/screenshots"
+    CL_SHOTS="$RUN_USER/$HOME_DATA_NAME/screenshots"
     cl_off="$CL_SHOTS/df3_cluster_off.tga"
     cl_on="$CL_SHOTS/df3_cluster_on.tga"
     cl_dark="$CL_SHOTS/df3_cluster_dark.tga"
@@ -16058,9 +15973,9 @@ fi
 # only that the frame changed between two moments of an animated scene; with it,
 # the frame has to come BACK to something close to the dry one.
 if [ "${DF3_SMOKE_WEATHER:-0}" = "1" ]; then
-    dry="$RUN/home/$HOME_DATA_NAME/screenshots/df3_weather_dry.tga"
-    rain="$RUN/home/$HOME_DATA_NAME/screenshots/df3_weather_rain.tga"
-    stopped="$RUN/home/$HOME_DATA_NAME/screenshots/df3_weather_stopped.tga"
+    dry="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_weather_dry.tga"
+    rain="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_weather_rain.tga"
+    stopped="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_weather_stopped.tga"
 
     missing=""
     for f in "$dry" "$rain" "$stopped"; do
@@ -16113,11 +16028,11 @@ fi
 # unless something in the frame is over one, a curve has nothing to do and every
 # number below would pass for the wrong reason.
 if [ "${DF3_SMOKE_TONEMAP:-0}" = "1" ]; then
-    toff="$RUN/home/$HOME_DATA_NAME/screenshots/df3_tone_off.tga"
-    thable="$RUN/home/$HOME_DATA_NAME/screenshots/df3_tone_hable.tga"
-    taces="$RUN/home/$HOME_DATA_NAME/screenshots/df3_tone_aces.tga"
-    tauto="$RUN/home/$HOME_DATA_NAME/screenshots/df3_tone_auto.tga"
-    tautohigh="$RUN/home/$HOME_DATA_NAME/screenshots/df3_tone_autohigh.tga"
+    toff="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_tone_off.tga"
+    thable="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_tone_hable.tga"
+    taces="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_tone_aces.tga"
+    tauto="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_tone_auto.tga"
+    tautohigh="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_tone_autohigh.tga"
 
     missing=""
     for f in "$toff" "$thable" "$taces"; do
@@ -16197,9 +16112,9 @@ fi
 # view then shows a stale picture, which is correct behaviour for a debug view
 # and useless as an A side.
 if [ "${DF3_SMOKE_SHADOWMAP:-0}" = "1" ]; then
-    smplain="$RUN/home/$HOME_DATA_NAME/screenshots/df3_shadowmap_plain.tga"
-    smnear="$RUN/home/$HOME_DATA_NAME/screenshots/df3_shadowmap_near.tga"
-    smfar="$RUN/home/$HOME_DATA_NAME/screenshots/df3_shadowmap_far.tga"
+    smplain="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_shadowmap_plain.tga"
+    smnear="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_shadowmap_near.tga"
+    smfar="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_shadowmap_far.tga"
     # ONE TILE of the atlas, and specifically the last one.
     #
     # The corner shows six faces now, three across and two down, and this light
@@ -16294,9 +16209,9 @@ view is showing does not depend on the light it was rendered from"
     #   and it came back - 1024 again has to be the picture 1024 was. A restart
     #                      that leaves the renderer somewhere else is not a
     #                      restart, and nothing else in this lane would notice.
-    sz1024="$RUN/home/$HOME_DATA_NAME/screenshots/df3_shadowsize_1024.tga"
-    sz512="$RUN/home/$HOME_DATA_NAME/screenshots/df3_shadowsize_512.tga"
-    szback="$RUN/home/$HOME_DATA_NAME/screenshots/df3_shadowsize_back.tga"
+    sz1024="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_shadowsize_1024.tga"
+    sz512="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_shadowsize_512.tga"
+    szback="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_shadowsize_back.tga"
 
     require 'Vulkan: shadow map 1536x3072 (18 tiles of 512 for 2 light(s) and 1 sun block(s))'
 
@@ -16325,7 +16240,7 @@ view is showing does not depend on the light it was rendered from"
     # Delete the clamp and this line goes with it.
     require 'this device allows tiles from 64 to'
 
-    szstill="$RUN/home/$HOME_DATA_NAME/screenshots/df3_shadowsize_still.tga"
+    szstill="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_shadowsize_still.tga"
 
     if [ ! -f "$sz1024" ] || [ ! -f "$sz512" ] || [ ! -f "$szback" ] \
             || [ ! -f "$szstill" ]; then
@@ -16377,10 +16292,10 @@ size rung leaves the renderer somewhere else than it found it"
     # The atlas held one light and was refilled for the next; it holds
     # r_shadowMapLights of them and is filled once. Two claims follow and both
     # are about a slot nobody wrote.
-    slotnone="$RUN/home/$HOME_DATA_NAME/screenshots/df3_shadowslot_none.tga"
-    slotempty="$RUN/home/$HOME_DATA_NAME/screenshots/df3_shadowslot_empty.tga"
-    lightsone="$RUN/home/$HOME_DATA_NAME/screenshots/df3_shadowlights_one.tga"
-    lightstwo="$RUN/home/$HOME_DATA_NAME/screenshots/df3_shadowlights_two.tga"
+    slotnone="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_shadowslot_none.tga"
+    slotempty="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_shadowslot_empty.tga"
+    lightsone="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_shadowlights_one.tga"
+    lightstwo="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_shadowlights_two.tga"
 
     if [ ! -f "$slotnone" ] || [ ! -f "$slotempty" ] || [ ! -f "$lightsone" ] \
             || [ ! -f "$lightstwo" ]; then
@@ -16437,7 +16352,7 @@ than its own slot"
     # the picture AT ALL, zero pixels against thirteen thousand. Which is also
     # the proof that the canopy really is off screen - the canopy wears the same
     # rgbGen const 0.12 and would have shown up in both frames otherwise.
-    smoff="$RUN/home/$HOME_DATA_NAME/screenshots/df3_shadow_offscreen.tga"
+    smoff="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_shadow_offscreen.tga"
     if [ ! -f "$smoff" ]; then
         report "the frame with the caster off screen was not taken"
     else
@@ -16470,7 +16385,7 @@ list is still built from the camera rather than from the light"
     # The boxes are fractions of a frame that is 1280x720; this lane does not run
     # at any other size. Written out one per tile rather than computed, because a
     # loop over six of them would need the grid in two places.
-    smlow="$RUN/home/$HOME_DATA_NAME/screenshots/df3_shadowmap_low.tga"
+    smlow="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_shadowmap_low.tga"
     tile0="0.0040,0.0060,0.0523,0.0940"
     tile1="0.0602,0.0060,0.1085,0.0940"
     tile3="0.0040,0.1060,0.0523,0.1940"
@@ -16523,8 +16438,8 @@ every tile check above is comparing two blanks"
     # between the frames with sampling off and on, and the CONTROL one is the
     # strongest check here: switching shadows on has to leave the lit floor
     # exactly where it was.
-    smoff="$RUN/home/$HOME_DATA_NAME/screenshots/df3_shadow_off.tga"
-    smon="$RUN/home/$HOME_DATA_NAME/screenshots/df3_shadowmap_plain.tga"
+    smoff="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_shadow_off.tga"
+    smon="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_shadowmap_plain.tga"
 
     # Under the canopy, and beside it at the same depth down the room. Both are
     # on the floor and both are inside the light's reach; what differs is whether
@@ -16599,8 +16514,8 @@ term is dimming the scene rather than shadowing it"
     # A floor rather than a ceiling on the difference, because what is being
     # asked is that the mode reaches the shader at all. How much darker it
     # SHOULD be is a matter for the eye and for a retail map - see PBR-23.
-    fline="$RUN/home/$HOME_DATA_NAME/screenshots/df3_falloff_line.tga"
-    fsquare="$RUN/home/$HOME_DATA_NAME/screenshots/df3_falloff_square.tga"
+    fline="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_falloff_line.tga"
+    fsquare="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_falloff_square.tga"
 
     if [ ! -f "$fline" ] || [ ! -f "$fsquare" ]; then
         report "the two falloff curves were not photographed, so nothing here \
@@ -16636,8 +16551,8 @@ straight line did, so r_dlightFalloff is not reaching the shader"
     #
     # The shape is what the ladder asserts and the shape is unchanged: nothing
     # at all with the filter off, and each rung several times the one below it.
-    smhard="$RUN/home/$HOME_DATA_NAME/screenshots/df3_shadow_hard.tga"
-    smsoft="$RUN/home/$HOME_DATA_NAME/screenshots/df3_shadow_soft.tga"
+    smhard="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_shadow_hard.tga"
+    smsoft="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_shadow_soft.tga"
     edgebox="0.35,0.70,0.85,0.95"
 
     if [ ! -f "$smhard" ] || [ ! -f "$smsoft" ]; then
@@ -16680,8 +16595,8 @@ reaching the shader"
     # every texel of the map is a step, and a surface compared against its own
     # depth loses half the argument. That frame is the fixture check - without it
     # the next line is measuring air.
-    smacne="$RUN/home/$HOME_DATA_NAME/screenshots/df3_shadow_acne.tga"
-    smoffset="$RUN/home/$HOME_DATA_NAME/screenshots/df3_shadow_offset.tga"
+    smacne="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_shadow_acne.tga"
+    smoffset="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_shadow_offset.tga"
 
     if [ ! -f "$smacne" ] || [ ! -f "$smoffset" ]; then
         report "the self-shadowing pair was not photographed"
@@ -16726,8 +16641,8 @@ fi
 # actually drawn and drawn additively. The difference between the two frames
 # says the cvar dropped it and dropped nothing else.
 if [ "${DF3_SMOKE_LIGHTVOLUME:-0}" = "1" ]; then
-    on="$RUN/home/$HOME_DATA_NAME/screenshots/df3_beam_on.tga"
-    off="$RUN/home/$HOME_DATA_NAME/screenshots/df3_beam_off.tga"
+    on="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_beam_on.tga"
+    off="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_beam_off.tga"
 
     if [ ! -f "$on" ] || [ ! -f "$off" ]; then
         report "the beam was not photographed twice, so nothing here was checked"
@@ -16827,7 +16742,7 @@ if [ "${DF3_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
     # differently - which is what smokejo does for everything else. Here the
     # expectations swap places, so the check is written once and reads the game
     # out of the same variable the run was started with.
-    if [ "$COM_GAME" = "outcast" ]; then
+    if [ "$GAME_ID" = "jo" ]; then
         require 'inspector_text: title says "Dark Forces III: Jedi Outcast"'
         require 'inspector_text: map_kejim_post says "New game"'
         require 'inspector_text: no element "map_yavin1"'
@@ -16940,16 +16855,16 @@ items did not arrive or the page that shows them is not being built"
     # and not the screen - a builder writing into an element nobody draws -
     # fails here and nowhere else.
     if ! python3 "$HERE/tga_diff_where.py" \
-            "$RUN/home/$HOME_DATA_NAME/screenshots/df3_datapad.tga" \
-            "$RUN/home/$HOME_DATA_NAME/screenshots/df3_datapad_weapons.tga" \
+            "$RUN_USER/$HOME_DATA_NAME/screenshots/df3_datapad.tga" \
+            "$RUN_USER/$HOME_DATA_NAME/screenshots/df3_datapad_weapons.tga" \
             0.0,0.0,1.0,1.0 400 0; then
         report "the weapons page draws the same picture as the objectives page, \
 so the tab changed what the client thinks it is showing and not what is on screen"
     fi
 
     if ! python3 "$HERE/tga_diff_where.py" \
-            "$RUN/home/$HOME_DATA_NAME/screenshots/df3_datapad_weapons.tga" \
-            "$RUN/home/$HOME_DATA_NAME/screenshots/df3_datapad_inv.tga" \
+            "$RUN_USER/$HOME_DATA_NAME/screenshots/df3_datapad_weapons.tga" \
+            "$RUN_USER/$HOME_DATA_NAME/screenshots/df3_datapad_inv.tga" \
             0.0,0.0,1.0,1.0 400 0; then
         report "the inventory page draws the same picture as the weapons page"
     fi
@@ -17045,12 +16960,12 @@ if [ "${DF3_SMOKE_STRINGS:-0}" = "1" ]; then
 fi
 
 if [ "${DF3_SMOKE_WATERFALL:-0}" = "1" ]; then
-    foff="$RUN/home/$HOME_DATA_NAME/screenshots/df3_fall_off.tga"
-    fsa="$RUN/home/$HOME_DATA_NAME/screenshots/df3_fall_still_a.tga"
-    fsb="$RUN/home/$HOME_DATA_NAME/screenshots/df3_fall_still_b.tga"
-    fra="$RUN/home/$HOME_DATA_NAME/screenshots/df3_fall_run_a.tga"
-    frb="$RUN/home/$HOME_DATA_NAME/screenshots/df3_fall_run_b.tga"
-    ffo="$RUN/home/$HOME_DATA_NAME/screenshots/df3_fall_foam.tga"
+    foff="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_fall_off.tga"
+    fsa="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_fall_still_a.tga"
+    fsb="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_fall_still_b.tga"
+    fra="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_fall_run_a.tga"
+    frb="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_fall_run_b.tga"
+    ffo="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_fall_foam.tga"
 
     # The map's own account first. A falling surface carries no water contents -
     # that is the whole reason it needed a word - so if the word stopped being
@@ -17156,8 +17071,8 @@ if [ "${DF3_SMOKE_WATERFALL:-0}" = "1" ]; then
 fi
 
 if [ "${DF3_SMOKE_WATERSTAGES:-0}" = "1" ]; then
-    loff="$RUN/home/$HOME_DATA_NAME/screenshots/df3_layers_off.tga"
-    lon="$RUN/home/$HOME_DATA_NAME/screenshots/df3_layers_on.tga"
+    loff="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_layers_off.tga"
+    lon="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_layers_on.tga"
 
     # The map's own account of the material, before any picture.
     #
@@ -17214,8 +17129,8 @@ if [ "${DF3_SMOKE_WATERSTAGES:-0}" = "1" ]; then
 fi
 
 if [ "${DF3_SMOKE_WATERMIRROR:-0}" = "1" ]; then
-    flatsky="$RUN/home/$HOME_DATA_NAME/screenshots/df3_liquid_flatsky.tga"
-    mirror="$RUN/home/$HOME_DATA_NAME/screenshots/df3_liquid_mirror.tga"
+    flatsky="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_liquid_flatsky.tga"
+    mirror="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_liquid_mirror.tga"
 
     # This room's walls are walls, not sky, so the liquid keeps the constant and
     # the only thing r_liquidSsr can change is what the march finds.
@@ -17347,8 +17262,8 @@ what a decoder with its colour components in the other order gives"
 fi
 
 if [ "${DF3_SMOKE_WATERSKY:-0}" = "1" ]; then
-    sky="$RUN/home/$HOME_DATA_NAME/screenshots/df3_liquid_sky.tga"
-    nosky="$RUN/home/$HOME_DATA_NAME/screenshots/df3_liquid_nosky.tga"
+    sky="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_liquid_sky.tga"
+    nosky="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_liquid_nosky.tga"
 
     # WHAT THE MAP FOUND, before any picture is looked at.
     #
@@ -17433,12 +17348,12 @@ patches already differ, so the check above proves nothing about the reflection"
 fi
 
 if [ "${DF3_SMOKE_WATER:-0}" = "1" ]; then
-    off="$RUN/home/$HOME_DATA_NAME/screenshots/df3_liquid_off.tga"
-    flat="$RUN/home/$HOME_DATA_NAME/screenshots/df3_liquid_flat.tga"
-    wave="$RUN/home/$HOME_DATA_NAME/screenshots/df3_liquid_wave.tga"
-    foam="$RUN/home/$HOME_DATA_NAME/screenshots/df3_liquid_foam.tga"
-    straight="$RUN/home/$HOME_DATA_NAME/screenshots/df3_liquid_straight.tga"
-    dark="$RUN/home/$HOME_DATA_NAME/screenshots/df3_liquid_dark.tga"
+    off="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_liquid_off.tga"
+    flat="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_liquid_flat.tga"
+    wave="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_liquid_wave.tga"
+    foam="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_liquid_foam.tga"
+    straight="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_liquid_straight.tga"
+    dark="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_liquid_dark.tga"
 
     # HOW ROUGH THE SURFACE IS, PER PIXEL.
     #
@@ -17632,8 +17547,8 @@ fi
 # anywhere else: a prop drawn at the wrong LOD, or drawn and then re-registered
 # under a different handle, changes the count without ever being absent.
 if [ "${DF3_SMOKE_MAPENT:-0}" = "1" ]; then
-    early="$RUN/home/$HOME_DATA_NAME/screenshots/df3_prop_early.tga"
-    late="$RUN/home/$HOME_DATA_NAME/screenshots/df3_inmap.tga"
+    early="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_prop_early.tga"
+    late="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_inmap.tga"
 
     if [ ! -f "$early" ] || [ ! -f "$late" ]; then
         report "the map's prop was never photographed, so nothing here was checked"
@@ -17680,10 +17595,10 @@ fi
 # a man stands in it depends on the third-person camera, and this check is about
 # what he is wearing.
 if [ "${DF3_SMOKE_SKINFALL:-0}" = "1" ]; then
-    if [ ! -f "$RUN/home/$HOME_DATA_NAME/screenshots/df3_char_front.tga" ]; then
+    if [ ! -f "$RUN_USER/$HOME_DATA_NAME/screenshots/df3_char_front.tga" ]; then
         report "the character was never photographed, so nothing here was checked"
     elif ! python3 "$HERE/tga_colour_where.py" \
-        "$RUN/home/$HOME_DATA_NAME/screenshots/df3_char_front.tga" \
+        "$RUN_USER/$HOME_DATA_NAME/screenshots/df3_char_front.tga" \
         "$( tone 0,1,0 )@0.25,0.0,0.75,1.0"; then
         report "a skin that would not register left the model with no textures - the fallback to model_default.skin is missing"
     fi
@@ -17761,9 +17676,9 @@ fi
 
 if [ "${DF3_SMOKE_PLAIN:-0}" != "1" ] && [ "${DF3_SMOKE_FOG:-0}" != "1" ] \
    && [ "$SEAM_CHECKS" = "1" ] \
-   && [ -f "$RUN/home/$HOME_DATA_NAME/screenshots/df3_seam.tga" ]; then
+   && [ -f "$RUN_USER/$HOME_DATA_NAME/screenshots/df3_seam.tga" ]; then
     if ! python3 "$HERE/tga_max_step.py" \
-        "$RUN/home/$HOME_DATA_NAME/screenshots/df3_seam.tga" \
+        "$RUN_USER/$HOME_DATA_NAME/screenshots/df3_seam.tga" \
         --dominant r --min 40 --max-step "$SEAM_MAX_STEP"; then
         report "the model's shading has a hard step across a seam its normals should have closed"
     fi
@@ -17794,9 +17709,9 @@ fi
 # tone.py.
 if [ "${DF3_SMOKE_PLAIN:-0}" != "1" ] && [ "${DF3_SMOKE_FOG:-0}" != "1" ] \
    && [ "$SEAM_CHECKS" = "1" ] \
-   && [ -f "$RUN/home/$HOME_DATA_NAME/screenshots/df3_seam1.tga" ]; then
+   && [ -f "$RUN_USER/$HOME_DATA_NAME/screenshots/df3_seam1.tga" ]; then
     if ! python3 "$HERE/tga_max_step.py" \
-        "$RUN/home/$HOME_DATA_NAME/screenshots/df3_seam1.tga" \
+        "$RUN_USER/$HOME_DATA_NAME/screenshots/df3_seam1.tga" \
         --dominant r --min 40 --min-range-light 30; then
         report "a model drawn through the vertex buffer is not lit by its normals"
     fi
@@ -17811,7 +17726,7 @@ fi
 # the file rather than by repeating the condition that produced it, so that a
 # change to the run order cannot leave this checking a stale frame from the run
 # before it: the run directory is new every time.
-if [ "${DF3_SMOKE_PLAIN:-0}" != "1" ] && [ -f "$RUN/home/$HOME_DATA_NAME/screenshots/df3_wipe.tga" ]; then
+if [ "${DF3_SMOKE_PLAIN:-0}" != "1" ] && [ -f "$RUN_USER/$HOME_DATA_NAME/screenshots/df3_wipe.tga" ]; then
     # --light-ui, because a blend is linear in what it blends and the encode is
     # not linear at all. The wipe is drawn at the two-dimensional stage, so what
     # sits between its ramp and the file is the sRGB encode alone - and an
@@ -17827,7 +17742,7 @@ if [ "${DF3_SMOKE_PLAIN:-0}" != "1" ] && [ -f "$RUN/home/$HOME_DATA_NAME/screens
     # give 57 to 73, and the same wipe quantised to two levels gives 9. A
     # hundred sits between those groups instead of inside one.
     if ! python3 "$HERE/tga_soft_edge.py" 100 --light-ui \
-        "$RUN/home/$HOME_DATA_NAME/screenshots/df3_wipe.tga"; then
+        "$RUN_USER/$HOME_DATA_NAME/screenshots/df3_wipe.tga"; then
         report "the screen wipe's edge is a step, not a ramp"
     fi
 fi
@@ -17881,27 +17796,27 @@ fi
 #                                                report is the only one; both
 #                                                presence claims stand.
 if [ "${DF3_SMOKE_PLAIN:-0}" != "1" ] \
-   && [ -f "$RUN/home/$HOME_DATA_NAME/screenshots/df3_md3_a.tga" ] \
-   && [ -f "$RUN/home/$HOME_DATA_NAME/screenshots/df3_md3_b.tga" ] \
-   && [ -f "$RUN/home/$HOME_DATA_NAME/screenshots/df3_md3_none.tga" ]; then
+   && [ -f "$RUN_USER/$HOME_DATA_NAME/screenshots/df3_md3_a.tga" ] \
+   && [ -f "$RUN_USER/$HOME_DATA_NAME/screenshots/df3_md3_b.tga" ] \
+   && [ -f "$RUN_USER/$HOME_DATA_NAME/screenshots/df3_md3_none.tga" ]; then
     if ! python3 "$HERE/tga_diff_where.py" \
-        "$RUN/home/$HOME_DATA_NAME/screenshots/df3_md3_a.tga" \
-        "$RUN/home/$HOME_DATA_NAME/screenshots/df3_md3_none.tga" \
+        "$RUN_USER/$HOME_DATA_NAME/screenshots/df3_md3_a.tga" \
+        "$RUN_USER/$HOME_DATA_NAME/screenshots/df3_md3_none.tga" \
         "0.0,0.0,1.0,1.0" 1600; then
         report "the animated model is not in its first frame at all - so the \
 pair below would be comparing two pictures of an empty room"
     fi
 
     if ! python3 "$HERE/tga_diff_where.py" \
-        "$RUN/home/$HOME_DATA_NAME/screenshots/df3_md3_b.tga" \
-        "$RUN/home/$HOME_DATA_NAME/screenshots/df3_md3_none.tga" \
+        "$RUN_USER/$HOME_DATA_NAME/screenshots/df3_md3_b.tga" \
+        "$RUN_USER/$HOME_DATA_NAME/screenshots/df3_md3_none.tga" \
         "0.0,0.0,1.0,1.0" 1600; then
         report "the animated model is not in its second frame at all"
     fi
 
     if ! python3 "$HERE/tga_diff_where.py" \
-        "$RUN/home/$HOME_DATA_NAME/screenshots/df3_md3_a.tga" \
-        "$RUN/home/$HOME_DATA_NAME/screenshots/df3_md3_b.tga" \
+        "$RUN_USER/$HOME_DATA_NAME/screenshots/df3_md3_a.tga" \
+        "$RUN_USER/$HOME_DATA_NAME/screenshots/df3_md3_b.tga" \
         "0.0,0.0,1.0,1.0" 1600; then
         report "vertex animation does not move the model between its two frames"
     fi
@@ -17984,11 +17899,11 @@ fi
 # is for.
 if [ "${DF3_SMOKE_PLAIN:-0}" != "1" ] \
    && [ "${DF3_SMOKE_DEFORM:-0}" != "1" ] \
-   && [ -f "$RUN/home/$HOME_DATA_NAME/screenshots/df3_cross.tga" ] \
-   && [ -f "$RUN/home/$HOME_DATA_NAME/screenshots/df3_nocross.tga" ]; then
+   && [ -f "$RUN_USER/$HOME_DATA_NAME/screenshots/df3_cross.tga" ] \
+   && [ -f "$RUN_USER/$HOME_DATA_NAME/screenshots/df3_nocross.tga" ]; then
     if ! python3 "$HERE/tga_diff_where.py" \
-        "$RUN/home/$HOME_DATA_NAME/screenshots/df3_nocross.tga" \
-        "$RUN/home/$HOME_DATA_NAME/screenshots/df3_cross.tga" \
+        "$RUN_USER/$HOME_DATA_NAME/screenshots/df3_nocross.tga" \
+        "$RUN_USER/$HOME_DATA_NAME/screenshots/df3_cross.tga" \
         "0.47,0.47,0.53,0.53" 2800 5600 \
         --light --crop 0.35,0.30,0.65,0.70; then
         report "the crosshair is not a centred disc"
@@ -18014,13 +17929,13 @@ fi
 # and green is 0.098 * 0.38 + 0.62 = 0.66. Asserting the white rather than the
 # blend keeps the check independent of where exactly the camera stands, which is
 # the one thing about this bench that has repeatedly turned out not to be fixed.
-if [ "${DF3_SMOKE_FOG:-0}" = "1" ] && [ -f "$RUN/home/$HOME_DATA_NAME/screenshots/df3_fog.tga" ]; then
+if [ "${DF3_SMOKE_FOG:-0}" = "1" ] && [ -f "$RUN_USER/$HOME_DATA_NAME/screenshots/df3_fog.tga" ]; then
     if ! python3 "$HERE/tga_has_colour.py" \
-        "$RUN/home/$HOME_DATA_NAME/screenshots/df3_nofog.tga" "$( tone 255,255,255 ):2000" >/dev/null; then
+        "$RUN_USER/$HOME_DATA_NAME/screenshots/df3_nofog.tga" "$( tone 255,255,255 ):2000" >/dev/null; then
         report "the floor is not unfogged white in df3_nofog.tga - nothing to compare against"
     fi
     if python3 "$HERE/tga_has_colour.py" \
-        "$RUN/home/$HOME_DATA_NAME/screenshots/df3_fog.tga" "$( tone 255,255,255 ):2000" >/dev/null 2>&1; then
+        "$RUN_USER/$HOME_DATA_NAME/screenshots/df3_fog.tga" "$( tone 255,255,255 ):2000" >/dev/null 2>&1; then
         report "the floor is still unfogged white in df3_fog.tga - the fog pass did nothing"
     fi
 
@@ -18062,7 +17977,7 @@ if [ "${DF3_SMOKE_FOG:-0}" = "1" ] && [ -f "$RUN/home/$HOME_DATA_NAME/screenshot
     #
     # Measured by the session of 28.08 22:52, which had no bridge and could not
     # run the lane on the fast machine; re-run here before it was believed.
-    vol="$RUN/home/$HOME_DATA_NAME/screenshots/df3_fogvol.tga"
+    vol="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_fogvol.tga"
     left="0.02,0.60,0.16,0.98"
     right="0.84,0.60,0.98,0.98"
 
@@ -18070,7 +17985,7 @@ if [ "${DF3_SMOKE_FOG:-0}" = "1" ] && [ -f "$RUN/home/$HOME_DATA_NAME/screenshot
         report "the fog was not photographed with the light volume on"
     else
         if ! python3 "$HERE/tga_diff_where.py" \
-                "$RUN/home/$HOME_DATA_NAME/screenshots/df3_fog.tga" "$vol" \
+                "$RUN_USER/$HOME_DATA_NAME/screenshots/df3_fog.tga" "$vol" \
                 "0.0,0.0,1.0,1.0" 20000 600000 --light; then
             report "volumetric fog changed nothing at all"
         fi
@@ -18084,7 +17999,7 @@ or the sampler bound to something that is not the volume"
         fi
 
         if ! python3 "$HERE/tga_box_delta.py" \
-                "$RUN/home/$HOME_DATA_NAME/screenshots/df3_fog.tga" "$left" "$right" b --light --max 31; then
+                "$RUN_USER/$HOME_DATA_NAME/screenshots/df3_fog.tga" "$left" "$right" b --light --max 31; then
             report "the two sides of the frame already disagree with the light \
 volume switched OFF, so the check above is measuring the fixture rather than \
 the effect"
@@ -18113,7 +18028,7 @@ fi
 # not name is worse than no check. It anchors on the width and the name now,
 # which is the whole of the question it asks.
 if [ "$NULL_GPU" != "1" ] &&
-   [ -f "$RUN/home/$HOME_DATA_NAME/screenshots/df3_sky.tga" ] &&
+   [ -f "$RUN_USER/$HOME_DATA_NAME/screenshots/df3_sky.tga" ] &&
    grep -q 'total images' "$RUN/run.log" &&
    ! grep -qE "4096 +64 +[A-Za-z0-9]+ .*textures/df3/wide" "$RUN/run.log"; then
     report "the 4096-wide floor texture was not kept at 4096 - the texture ceiling is back"
@@ -18137,14 +18052,14 @@ fi
 #
 # The stripe keeps its exact black: nought is nought through any curve, and it
 # is what says which way up the face is.
-if [ "${DF3_SMOKE_PLAIN:-0}" != "1" ] && [ -f "$RUN/home/$HOME_DATA_NAME/screenshots/df3_sky.tga" ]; then
+if [ "${DF3_SMOKE_PLAIN:-0}" != "1" ] && [ -f "$RUN_USER/$HOME_DATA_NAME/screenshots/df3_sky.tga" ]; then
     if ! python3 "$HERE/tga_dominant.py" \
-        "$RUN/home/$HOME_DATA_NAME/screenshots/df3_sky.tga" \
+        "$RUN_USER/$HOME_DATA_NAME/screenshots/df3_sky.tga" \
         --box 0.3,0.2,0.7,0.8 --min-share 0.6 --centre 0.3,0.2,0.7,0.8; then
         report "the sky face is not drawn, or not where it should be"
     fi
     if ! python3 "$HERE/tga_colour_where.py" \
-        "$RUN/home/$HOME_DATA_NAME/screenshots/df3_sky.tga" \
+        "$RUN_USER/$HOME_DATA_NAME/screenshots/df3_sky.tga" \
         "0,0,0@0.0,0.3,1.0,0.7"; then
         report "the sky is not the way up it should be"
     fi
@@ -18168,7 +18083,7 @@ fi
 # a half turn swaps them. tests/sky_projection_test.cpp checks the corners
 # against the specification by hand and does catch it.
 sky_view() {
-    local shot="$RUN/home/$HOME_DATA_NAME/screenshots/$1.tga"; shift
+    local shot="$RUN_USER/$HOME_DATA_NAME/screenshots/$1.tga"; shift
     local what="$1"; shift
     if [ ! -f "$shot" ]; then
         report "no $what screenshot: the camera was not turned"
@@ -18183,7 +18098,7 @@ sky_view() {
     fi
 }
 
-if base_block && [ -f "$RUN/home/$HOME_DATA_NAME/screenshots/df3_sky.tga" ]; then
+if base_block && [ -f "$RUN_USER/$HOME_DATA_NAME/screenshots/df3_sky.tga" ]; then
     sky_view df3_sky_rt "+X (rt)"
     sky_view df3_sky_lf "-X (lf)"
     sky_view df3_sky_ft "-Y (ft)"
@@ -18198,7 +18113,7 @@ if base_block && [ -f "$RUN/home/$HOME_DATA_NAME/screenshots/df3_sky.tga" ]; the
     # this survives a tone curve, a colour space, and the next one.
     sky_faces=""
     for face in df3_sky df3_sky_rt df3_sky_lf df3_sky_ft; do
-        shot="$RUN/home/$HOME_DATA_NAME/screenshots/$face.tga"
+        shot="$RUN_USER/$HOME_DATA_NAME/screenshots/$face.tga"
         [ -f "$shot" ] || continue
         sky_faces="$sky_faces
 $(python3 "$HERE/tga_dominant.py" "$shot" --box 0.3,0.2,0.7,0.8 \
@@ -18237,7 +18152,7 @@ fi
 # enough, including a term that has stopped being directional and started being
 # a flat add.
 if [ "${DF3_SMOKE_SUN:-0}" = "1" ]; then
-    SUNSHOT="$RUN/home/$HOME_DATA_NAME/screenshots"
+    SUNSHOT="$RUN_USER/$HOME_DATA_NAME/screenshots"
     SUNBOX=0.42,0.34,0.57,0.66
 
     for yaw in 90 270; do
@@ -18547,7 +18462,7 @@ fi
 # below is measuring that. It does not - the two fixed shots agree - and that is
 # what makes the second pair a measurement of the eye.
 if [ "${DF3_SMOKE_TONEMAP:-0}" = "1" ]; then
-    TSHOT="$RUN/home/$HOME_DATA_NAME/screenshots"
+    TSHOT="$RUN_USER/$HOME_DATA_NAME/screenshots"
     TBOX=0.10,0.85,0.90,0.99
 
     if [ ! -f "$TSHOT/df3_tone_scene_lit.tga" ] || [ ! -f "$TSHOT/df3_tone_scene_dark.tga" ] \
@@ -18626,7 +18541,7 @@ fi
 # So it measures a testmodel, which is in the frame for four shots and gone
 # again.
 if [ "${DF3_SMOKE_MINLIGHT:-0}" = "1" ]; then
-    MINSHOT="$RUN/home/$HOME_DATA_NAME/screenshots"
+    MINSHOT="$RUN_USER/$HOME_DATA_NAME/screenshots"
     MINBOX=0.42,0.34,0.57,0.66
 
     if [ ! -f "$MINSHOT/df3_minlight_32.tga" ] || [ ! -f "$MINSHOT/df3_minlight_0.tga" ] \
@@ -18729,7 +18644,7 @@ fi
 # path, or the shader - the two halves will separate and this will fail. The
 # right response then is to swap the bound, not to widen it.
 if [ "${DF3_SMOKE_GRIDHOT:-0}" = "1" ]; then
-    GRIDSHOT="$RUN/home/$HOME_DATA_NAME/screenshots"
+    GRIDSHOT="$RUN_USER/$HOME_DATA_NAME/screenshots"
     GRIDBOX=0.42,0.34,0.57,0.66
 
     if [ ! -f "$GRIDSHOT/df3_gridhot_low.tga" ] \
@@ -18877,7 +18792,7 @@ cause. ZERO of both means g_ICARUSDebug is off and this lane is measuring \
 nothing"
     fi
 
-    SAVE="$RUN/home/$HOME_DATA_NAME/saves/df3_save.sav"
+    SAVE="$RUN_USER/$HOME_DATA_NAME/saves/df3_save.sav"
     if [ ! -s "$SAVE" ]; then
         report "no savegame was written to $SAVE"
     elif [ "$(stat -c %s "$SAVE")" -lt 4096 ]; then
@@ -19212,7 +19127,7 @@ fi
 # overlay lives. The first without the second passed once in this bench's
 # history with a box at the wrong scale, which is why they are two checks.
 if [ "${DF3_SMOKE_SELECT:-0}" = "1" ]; then
-    SELSHOT="$RUN/home/$HOME_DATA_NAME/screenshots/df3_select.tga"
+    SELSHOT="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_select.tga"
 
     # WHICH HALF FAILED, and this is here because the first version could not
     # say. A missing highlight has two causes with nothing in common: the cgame
@@ -19496,7 +19411,7 @@ for pair in "${SHOTS[@]}"; do
     set -- $pair
     name="$1"
     want="$2"
-    SHOT="$RUN/home/$HOME_DATA_NAME/screenshots/$name.tga"
+    SHOT="$RUN_USER/$HOME_DATA_NAME/screenshots/$name.tga"
     if [ -f "$SHOT" ]; then
         # A frame that drew nothing presents and writes a file just the same.
         # What separates it from a working one is what is in the picture.
@@ -19527,7 +19442,7 @@ done
 # two is all this claims to check.
 if [ "${DF3_SMOKE_PLAIN:-0}" = "1" ] && [ "$NULL_GPU" != "1" ]; then
     for name in df3_smoke df3_wiped df3_inmap; do
-        SHOT="$RUN/home/$HOME_DATA_NAME/screenshots/$name.tga"
+        SHOT="$RUN_USER/$HOME_DATA_NAME/screenshots/$name.tga"
         [ -f "$SHOT" ] || continue
         if ! python3 "$HERE/tga_is_a_picture.py" "$SHOT" 2 >/dev/null; then
             report "$name.tga is one flat colour - the scene never drew"

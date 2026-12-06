@@ -67,7 +67,7 @@ DF3_SMOKE_WRAP="bash $WORK/capture.sh" \
 RUN="$(sed -n 's/.*run directory kept: //p' "$WORK/record.log" | head -1)"
 [ -d "$RUN" ] || { echo "FAIL: the recording kept no run folder"; exit 1; }
 trap 'cleanup; [ "${DF3_SMOKE_KEEP_RUN:-0}" = "1" ] || rm -rf "$RUN"' EXIT
-SAVES="$(dirname "$(find "$RUN/home" -name journal.dfr | head -1)")/saves"
+SAVES="$(dirname "$(find "$RUN/user" -name journal.dfr | head -1)")/saves"
 [ -f "$RUN/replay_argv.txt" ] || { echo "FAIL: the recording's command line was not captured"; exit 1; }
 [ -d "$SAVES" ] || { echo "FAIL: the recording wrote no journal or no saves"; exit 1; }
 # Beside the run, not in $WORK: a kept run has to keep both sides of the

@@ -29,7 +29,7 @@ MANIFEST = "df3_manifest.txt"
 # happens to be sitting in the same build directory - a test fixture, a retail
 # archive, a map somebody dropped in - and listing it would turn the engine's
 # report into a complaint about files we never shipped.
-OURS = ("ext_data", "fonts", "icons", "rml", "shaders", "textures")
+OURS = ("fonts", "icons", "rml", "shaders", "textures")
 OUR_FILES = ("shaders.pak",)
 
 
@@ -55,7 +55,7 @@ def collect(base):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("base", help="the build's base directory")
+    parser.add_argument("base", help="the build's assets directory")
     parser.add_argument("--check", action="store_true",
                         help="verify an existing manifest instead of writing one")
     parser.add_argument("--require-all", action="store_true",

@@ -28,19 +28,18 @@ project(${ProjectName})
 
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
 
-# Where the generated game data - base/shaders.pak, base/fonts - has to land so
-# that it is beside the executable and not merely near it.
+# Install layout beside the executable (FMT-10, DF-Shared-Formats section 6):
+#   <exe>/assets/   platform payload (shaders.pak, fonts, icons, shared rml/shaders/textures, df3_manifest.txt)
+#   <exe>/data/     game trees (shared/, ja/, jo/, each game with game.dfscript)
 #
-# Visual Studio is a multi-config generator: it puts binaries in a per-config
-# subdirectory and CMAKE_RUNTIME_OUTPUT_DIRECTORY names the parent. A custom
-# command writing to ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/base therefore puts the
-# data one directory above the exe, where the engine does not look. On Ninja and
-# Makefiles there is no subdirectory and the two are the same, which is why this
-# has never been noticed: nothing has run the Windows build.
+# Visual Studio is a multi-config generator: binaries sit in <out>/<Config>/,
+# so assets/ and data/ must sit inside <out>/$<CONFIG>/ beside the binary.
 if(CMAKE_CONFIGURATION_TYPES)
-    set(DF3_GAME_DATA_DIR "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/$<CONFIG>/base")
+    set(DF3_ASSETS_DIR "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/$<CONFIG>/assets")
+    set(DF3_DATA_DIR   "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/$<CONFIG>/data")
 else()
-    set(DF3_GAME_DATA_DIR "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/base")
+    set(DF3_ASSETS_DIR "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/assets")
+    set(DF3_DATA_DIR   "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/data")
 endif()
 
 #=============================================================================
@@ -928,46 +927,35 @@ if(DF3_BUILD_SHADERS)
 else()
     message(STATUS
         "Shaders: skipped, glslc not found. The engine builds without it; install "
-        "the shaderc package (or the Vulkan SDK) to build base/shaders.pak.")
+        "the shaderc package (or the Vulkan SDK) to build assets/shaders.pak.")
 endif()
 
 # Deleting what the build no longer produces, and noticing that it no longer
-# produces it. Included before the six data targets because each of them calls
+# produces it. Included before the asset/data targets because each of them calls
 # into it. See cmake/prune.cmake.
 include(prune)
 
-# The generated font atlases, copied into base/fonts. See cmake/fonts.cmake for
-# why they are checked in rather than built here.
+# Platform assets -> <exe>/assets/
 include(fonts)
 df3_add_fonts(fonts)
 
-# The interface documents, beside the fonts and for the same reasons.
 include(rml)
 df3_add_rml(rml)
 
-# The generated icon sheets, into base/icons. Checked in rather than built here
-# for the same reason the fonts are. See cmake/icons.cmake.
 include(icons)
 df3_add_icons(icons)
 
-# Our own materials, into base/shaders. See cmake/materials.cmake for why the
-# directory is not called shaders on our side.
 include(materials)
 df3_add_materials(materials)
 
-# Our own pictures, into base/textures. A material we ship may name one of
-# these; it may not contain one of theirs. See cmake/textures.cmake.
 include(textures)
 df3_add_textures(textures)
 
-# The campaign the tier hub reads, into base/ext_data. It names retail maps and
-# retail string keys and contains none of either. See cmake/ext_data.cmake.
-include(ext_data)
-df3_add_ext_data(ext_data)
+# Authored per-game and shared game-layer files -> <exe>/data/{shared,ja,jo}/
+include(game_data)
+df3_add_game_data(game_data)
 
-# And a list of everything the blocks above just produced, so that an install
-# missing some of them says so instead of quietly drawing nothing.
-# See cmake/manifest.cmake.
+# Manifest of platform payload under <exe>/assets/
 include(manifest)
 df3_add_manifest(manifest)
 

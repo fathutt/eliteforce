@@ -120,38 +120,27 @@ cleanup() {
 }
 trap cleanup EXIT
 
-mkdir -p "$RUN/home" "$RUN/xdg"
-cp -r "$HERE/fixtures/base" "$RUN/base"
-python3 "$HERE/make_item_tables.py" --game ja --out "$RUN/base/ext_data" >/dev/null
+mkdir -p "$RUN/assets/fonts" "$RUN/data/ja" "$RUN/user" "$RUN/xdg"
+cp -r "$HERE/fixtures/game/." "$RUN/data/ja/"
+cp "$HERE/fixtures/game/fonts/"* "$RUN/assets/fonts/"
+python3 "$HERE/make_item_tables.py" --game ja --out "$RUN/data/ja/ext_data" >/dev/null
 cp "$ENGINE" "$RUN/"
 [ -n "$RENDERER" ] && cp "$RENDERER" "$RUN/"
 [ -f "$GAME" ] && cp "$GAME" "$RUN/"
 
-# The shader pak, once for every run rather than once per run. Building it is
-# the most expensive thing here by a wide margin - six hundred glslc
-# invocations, most of a minute - and none of these runs is about shaders.
-#
-# The build tree already has one, and using it is not a shortcut: it is the pak
-# that build produced, so a run here is the same renderer the smoke lanes get.
-# Building a second copy would take longer than the twenty-two engine runs put
-# together.
-PAK="${DF3_BADBSP_PAK:-$BUILD/base/shaders.pak}"
+PAK="${DF3_BADBSP_PAK:-$BUILD/assets/shaders.pak}"
 if [ -f "$PAK" ]; then
-    cp "$PAK" "$RUN/base/shaders.pak"
+    cp "$PAK" "$RUN/assets/shaders.pak"
 else
     python3 "$ROOT/tools/shadergen/shadergen.py" build --out "$RUN/spv" >/dev/null &&
     python3 "$ROOT/tools/shadergen/shadergen.py" pack --spv-dir "$RUN/spv" \
-        --out "$RUN/base/shaders.pak" >/dev/null || {
+        --out "$RUN/assets/shaders.pak" >/dev/null || {
         echo "could not build the shader pak" >&2
         exit 2
     }
 fi
 
-# The manifest, as every build writes it: since AST-27 (21.09) the engine will
-# not start without one, and this base/ is assembled here rather than copied
-# from a build. The control map "crashed" in no seconds from that day on - the
-# engine had refused before it reached a map.
-python3 "$HERE/../package/manifest.py" "$RUN/base" >/dev/null || {
+python3 "$HERE/../package/manifest.py" "$RUN/assets" >/dev/null || {
     echo "could not write the manifest" >&2
     exit 2
 }
@@ -221,7 +210,7 @@ engine_run() {
       XDG_RUNTIME_DIR="$RUN/xdg" \
       VK_ICD_FILENAMES="${VK_ICD_FILENAMES:-/usr/share/vulkan/icd.d/lvp_icd.json}" \
       timeout -k 5 "$TIMEOUT" "./$(basename "$ENGINE")" \
-          +set fs_basepath "$RUN" +set fs_homepath "$RUN/home" \
+          +set fs_basepath "$RUN" +set fs_homepath "$RUN/user" \
           +set s_initsound 0 +set com_errorDialog 0 +set con_notifytime 0 \
           +set g_char_model df3 \
           +set devMode 1 +set r_drawfog 0 +set r_ext_multisample 0 \
@@ -299,7 +288,7 @@ classify() {
 # nothing below it means anything and the script says so rather than reporting
 # twenty-two refusals as a triumph.
 TIMEOUT="${DF3_BADBSP_TIMEOUT:-120}"
-python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_bad.bsp" >/dev/null || exit 2
+python3 "$HERE/make_test_bsp.py" "$RUN/data/ja/maps/df3_bad.bsp" >/dev/null || exit 2
 
 control_started=$( date +%s )
 engine_run "$RUN/control.log"
@@ -384,7 +373,7 @@ printf '%-24s %-8s %s\n' "------------------------" "--------" \
        "----------------------------------------"
 
 for kind in "${KINDS[@]}"; do
-    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_bad.bsp" \
+    python3 "$HERE/make_test_bsp.py" "$RUN/data/ja/maps/df3_bad.bsp" \
         --corrupt "$kind" >/dev/null || { echo "cannot generate: $kind"; exit 2; }
 
     log="$RUN/log-$kind.txt"

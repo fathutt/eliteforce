@@ -72,7 +72,7 @@ SOURCE_SUFFIXES = {
     ".c", ".cpp", ".cc", ".h", ".hpp", ".inl",
     ".glsl", ".vert", ".frag", ".comp", ".geom", ".tesc", ".tese", ".tmpl",
     ".cmake", ".py", ".sh", ".bat", ".ps1", ".yml", ".yaml", ".json",
-    ".md", ".rst", ".in", ".am", ".ac", ".m4", ".pl", ".rc", ".def", ".manifest",
+    ".md", ".rst", ".in", ".am", ".ac", ".m4", ".pl", ".rc", ".def", ".dfscript", ".manifest",
     ".rml", ".rcss", ".css", ".html", ".svg", ".xml",
     ".gitignore", ".gitattributes",
 }

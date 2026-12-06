@@ -31,6 +31,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "q_shared.h"
 #include "client/cl_binds.h"
 #include "qcommon.h"
+#include "df_paths.h"
 #include "sstring.h"	// to get Gil's string class, because MS's doesn't compile properly in here
 #include "stringed_ingame.h"
 #include "game_version.h"
@@ -288,26 +289,11 @@ void QDECL Com_Printf( const char *fmt, ... ) {
 
 			if ( !logfile && FS_Initialized() && !opening ) {
 				opening = qtrue;
-				// In "logs" under the home path, beside the other two, and
-				// through the SV opener rather than the ordinary one - which is
-				// the whole difference between one folder and two.
-				//
-				// FS_FOpenFileWrite writes relative to the GAME directory, so
-				// this landed in homepath/base/logs while the crash report and
-				// the error log, which build their path from fs_homepath
-				// directly, landed in homepath/logs. Two folders called logs,
-				// one level apart, and which one a file was in depended on
-				// which layer wrote it. The intent was one folder and the
-				// comment here said so while the code did the other thing.
-				//
-				// The home path root is also where it belongs: base/ is a game
-				// directory, holding what the engine reads back as game data -
-				// saves, configs, downloaded paks. A log is not game data and a
-				// mod does not have its own.
-				//
-				// FS_SV_FOpenFileWrite is the same write without the game
-				// directory in front of it.
-				logfile = FS_SV_FOpenFileWrite( "logs/qconsole.log" );
+				// FMT-10: once com_game is selected, logs go under <user>/<id>/logs/;
+				// pre-game logs go under <user>/logs/.
+				logfile = Com_GameChosen()
+					? FS_FOpenFileWrite( "logs/qconsole.log" )
+					: FS_SV_FOpenFileWrite( "logs/qconsole.log" );
 				if ( com_logfile->integer > 1 ) {
 					// force it to not buffer so we get valid
 					// data even if we are crashing
@@ -1583,31 +1569,38 @@ void Com_Init( char *commandLine ) {
 		CL_InitKeyCommands();
 
 		com_homepath = Cvar_Get("com_homepath", "", CVAR_INIT,
-		"the folder name under the engine that saves, config and logs go in; empty means the game's own name" );
+		"the folder name under user/ that saves, config and logs go in; empty means the game id" );
 
-		// The one place that decides which game this is. There is no define
-		// left to ask: the same binary runs both, and the answer arrives on the
-		// command line - from the player, or from the launcher, which knows
-		// because it looked at the assets.
-		//
-		// Academy is the default because a bare df3 with retail Academy assets
-		// beside it should just start, and because Com_CheckGameAssets() below
-		// catches the case where the assets say otherwise.
-		com_game = Cvar_Get( "com_game", "academy",
-			CVAR_INIT, "Which game this is: academy or outcast. Command line only." );
+		// FMT-10: game directory id under data/<id>/ and user/<id>/ ("ja" or "jo",
+		// or any discovered game directory). Legacy "academy"/"outcast" aliases are
+		// accepted until UI-20 and normalised to the canonical directory id.
+		com_game = Cvar_Get( "com_game", "ja",
+			CVAR_INIT, "Which game directory id to run (e.g. ja, jo). Command line only." );
 
-		Com_SetOutcast( (qboolean)( Q_stricmp( com_game->string, "outcast" ) == 0 ) );
+		{
+			char canonId[DF3_GAME_ID_MAX];
+			const char *rawGame = com_game->string;
+			if ( Q_stricmp( rawGame, "academy" ) == 0 ) {
+				Q_strncpyz( canonId, "ja", sizeof( canonId ) );
+			} else if ( Q_stricmp( rawGame, "outcast" ) == 0 ) {
+				Q_strncpyz( canonId, "jo", sizeof( canonId ) );
+			} else if ( !DF3_CanonicalGameId( rawGame, canonId, sizeof( canonId ) ) ) {
+				Com_Printf( S_COLOR_YELLOW "com_game is \"%s\", which is not a valid "
+					"game directory id; going with ja\n", rawGame );
+				Q_strncpyz( canonId, "ja", sizeof( canonId ) );
+			}
 
-		if ( !com_outcast && Q_stricmp( com_game->string, "academy" ) != 0 ) {
-			Com_Printf( S_COLOR_YELLOW "com_game is \"%s\", which is neither "
-				"academy nor outcast; going with academy\n", com_game->string );
-			Cvar_Set( "com_game", "academy" );
+			if ( strcmp( com_game->string, canonId ) != 0 ) {
+				Cvar_Set2( "com_game", canonId, qtrue );
+			}
+			Com_SetGameId( canonId );
+			Com_SetOutcast( (qboolean)( Q_stricmp( canonId, "jo" ) == 0 ) );
 		}
 
 		// Said out loud, every run. A report from a machine that cannot be
 		// asked questions has to name the game it was: this is the line that
 		// makes "it does not do that in the other one" answerable from a log.
-		Com_Printf( "game: %s\n", com_outcast ? DF3_TITLE_OUTCAST : DF3_TITLE_ACADEMY );
+		Com_Printf( "game: %s (%s)\n", com_outcast ? DF3_TITLE_OUTCAST : DF3_TITLE_ACADEMY, Com_GameId() );
 
 		// Init network before filesystem
 		NET_Init();
@@ -2188,9 +2181,9 @@ void Com_ReportShippedData( void )
 
 	size = FS_ReadFile( "df3_manifest.txt", &manifest.v );
 	if ( manifest.c == NULL || size <= 0 ) {
-		Com_Printf( S_COLOR_YELLOW "base/df3_manifest.txt is missing, so none of the "
+		Com_Printf( S_COLOR_YELLOW "assets/df3_manifest.txt is missing, so none of the "
 			"data this build produces reached this install.\n" );
-		Com_Printf( S_COLOR_YELLOW "  Copy the whole of build/base beside the "
+		Com_Printf( S_COLOR_YELLOW "  Copy the whole of build/assets beside the "
 			"executable, not parts of it - see tools/package/assemble.py.\n" );
 		return;
 	}
@@ -2238,11 +2231,11 @@ void Com_ReportShippedData( void )
 
 	if ( missing ) {
 		Com_Printf( S_COLOR_YELLOW "%i of %i file(s) we ship are not here. Copy the "
-			"whole of build/base beside the executable\n", missing, found + missing );
+			"whole of build/assets beside the executable\n", missing, found + missing );
 		Com_Printf( S_COLOR_YELLOW "  - see tools/package/assemble.py, which does "
 			"exactly that in one command.\n" );
 	} else {
-		Com_Printf( "all %i file(s) this build ships under base are in place\n", found );
+		Com_Printf( "all %i file(s) this build ships under assets are in place\n", found );
 	}
 }
 

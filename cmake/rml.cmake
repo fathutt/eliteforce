@@ -15,7 +15,7 @@
 
 function(df3_add_rml TARGET_NAME)
     set(RML_SRC "${CMAKE_SOURCE_DIR}/assets/rml")
-    set(RML_DST "${DF3_GAME_DATA_DIR}/rml")
+    set(RML_DST "${DF3_ASSETS_DIR}/rml")
 
     # RECURSIVE, and the relative path is kept.
     #

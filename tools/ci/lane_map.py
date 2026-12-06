@@ -147,16 +147,24 @@ def _repo_rel(path, repo, build):
     path = os.path.normpath(path)
     if path.startswith(repo + os.sep):
         return os.path.relpath(path, repo)
-    marker = os.sep + "base" + os.sep
-    if marker in path:
-        rest = path.rsplit(marker, 1)[1]
-        if os.path.isfile(os.path.join(repo, "assets", rest)):
-            return "assets/" + rest
-        # cmake/materials.cmake copies assets/materials/*.shader into base/shaders/.
-        if rest.startswith("shaders" + os.sep):
-            mat_rel = rest.split(os.sep, 1)[1]
-            if os.path.isfile(os.path.join(repo, "assets", "materials", mat_rel)):
-                return "assets/materials/" + mat_rel.replace(os.sep, "/")
+    for marker, root_dir in (
+        (os.sep + "assets" + os.sep, "assets"),
+        (os.sep + "data" + os.sep, "games"),
+    ):
+        if marker in path:
+            rest = path.rsplit(marker, 1)[1]
+            if os.path.isfile(os.path.join(repo, root_dir, rest)):
+                return root_dir + "/" + rest.replace(os.sep, "/")
+            if root_dir == "assets" and rest.startswith("shaders" + os.sep):
+                mat_rel = rest.split(os.sep, 1)[1]
+                if os.path.isfile(os.path.join(repo, "assets", "materials", mat_rel)):
+                    return "assets/materials/" + mat_rel.replace(os.sep, "/")
+            if root_dir == "games":
+                parts = rest.split(os.sep)
+                if len(parts) >= 3 and parts[1] == "shaders":
+                    cand = os.path.join(repo, "games", parts[0], "materials", *parts[2:])
+                    if os.path.isfile(cand):
+                        return "games/" + parts[0] + "/materials/" + "/".join(parts[2:])
     return None
 
 

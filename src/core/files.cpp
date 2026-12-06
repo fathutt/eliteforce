@@ -31,6 +31,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "q_shared.h"
 #include "qcommon.h"
+#include "df_paths.h"
 #include "fs_atomic_rename.h"
 
 #include <atomic>
@@ -287,6 +288,7 @@ static cvar_t          *fs_apppath;
 #endif
 
 static cvar_t		*fs_basepath;
+static cvar_t		*fs_datapath;
 static cvar_t		*fs_basegame;
 static cvar_t		*fs_cdpath;
 static cvar_t		*fs_copyfiles;
@@ -485,25 +487,6 @@ FS_BuildOSPath
 Qpath may have either forward or backwards slashes
 ===================
 */
-char *FS_BuildOSPath( const char *qpath ) {
-	char	temp[MAX_OSPATH];
-	static char ospath[4][MAX_OSPATH];
-	static int toggle;
-
-	int nextToggle = (toggle + 1)&3;	// allows four returns without clash (increased from 2 during fs_copyfiles 2 enhancement)
-	toggle = nextToggle;
-
-	// Fix for filenames that are given to FS with a leading "/" (/botfiles/Foo)
-	if (qpath[0] == '\\' || qpath[0] == '/')
-		qpath++;
-
-	Com_sprintf( temp, sizeof(temp), "/base/%s", qpath ); // FIXME SP used fs_gamedir here as well (not sure if this func is even used)
-	FS_ReplaceSeparators( temp );
-	Com_sprintf( ospath[toggle], sizeof( ospath[0] ), "%s%s", fs_basepath->string, temp );
-
-	return ospath[toggle];
-}
-
 char *FS_BuildOSPath( const char *base, const char *game, const char *qpath ) {
 	char	temp[MAX_OSPATH];
 	static char ospath[4][MAX_OSPATH];
@@ -3712,7 +3695,7 @@ int	FS_GetModList( char *listbuf, int bufsize ) {
 			}
 
 			if (nPaks > 0) {
-				bool isBase = !Q_stricmp( name, BASEGAME );
+				bool isBase = !Q_stricmp( name, Com_GameId() );
 				nLen = isBase ? 1 : strlen(name) + 1;
 				// nLen is the length of the mod path
 				// we need to see if there is a description available
@@ -4253,8 +4236,10 @@ void FS_Shutdown( qboolean keepModuleFiles ) {
 FS_Startup
 ================
 */
-void FS_Startup( const char *gameName ) {
+void FS_Startup( const char *gameId ) {
 	const char *homePath;
+	char dataRoot[MAX_OSPATH];
+	char writeErr[512];
 
 	Com_Printf( "----- FS_Startup -----\n" );
 
@@ -4265,17 +4250,19 @@ void FS_Startup( const char *gameName ) {
 	fs_copyfiles = Cvar_Get( "fs_copyfiles", "0", CVAR_INIT,
 		"copy every file read from the cd path into the base path as it is read" );
 	fs_cdpath = Cvar_Get ("fs_cdpath", "", CVAR_INIT|CVAR_PROTECTED,
-		"an extra read-only path searched after the base one; a leftover from installing from a disc" );
+		"explicit lowest-priority retail archive layer (-retail) for dev/bench until D2" );
 	fs_basepath = Cvar_Get ("fs_basepath", Sys_DefaultInstallPath(), CVAR_INIT|CVAR_PROTECTED );
+	fs_datapath = Cvar_Get ("fs_datapath", "", CVAR_INIT|CVAR_PROTECTED,
+		"override root of game data tree (-data / DF3_DATA / <basepath>/data)" );
 	fs_basegame = Cvar_Get ("fs_basegame", "", CVAR_INIT,
-		"an extra game folder searched under the base path" );
+		"an extra mod folder searched under the base path" );
 	homePath = Sys_DefaultHomePath();
 	if (!homePath || !homePath[0]) {
 		homePath = fs_basepath->string;
 	}
 	fs_homepath = Cvar_Get ("fs_homepath", homePath, CVAR_INIT|CVAR_PROTECTED );
 	fs_gamedirvar = Cvar_Get ("fs_game", "", CVAR_INIT|CVAR_SYSTEMINFO,
-		"which mod folder to load instead of base" );
+		"which mod folder to load on top of the game data" );
 
 	// LOAD-06. CVAR_INIT because it decides what happens at FS_AddGameDirectory
 	// and a directory already walked cannot be un-walked from the console.
@@ -4285,112 +4272,111 @@ void FS_Startup( const char *gameName ) {
 	fs_dirbeforepak = Cvar_Get("fs_dirbeforepak", "0", CVAR_INIT|CVAR_PROTECTED,
 		"search loose files before archives, so a file on disk wins over the same name in a pk3" );
 
-	// add search path elements in reverse priority order
-	if (fs_cdpath->string[0]) {
-		FS_AddGameDirectory( fs_cdpath->string, gameName );
+	// FMT-10 (DF-Shared-Formats section 6): portable user root must be writable at startup.
+	if ( fs_homepath->string[0] ) {
+		FS_CreatePath( va( "%s%c", fs_homepath->string, PATH_SEP ) );
+		if ( !DF3_CheckWritable( fs_homepath->string, writeErr, sizeof( writeErr ) ) ) {
+			Com_Error( ERR_FATAL, "%s", writeErr );
+		}
 	}
-	if (fs_basepath->string[0]) {
-		FS_AddGameDirectory( fs_basepath->string, gameName );
+
+	// Resolve <data> root: fs_datapath (-data) > DF3_DATA > <fs_basepath>/data.
+	if ( !DF3_DataRootFor( fs_datapath->string, getenv( "DF3_DATA" ),
+						   fs_basepath->string, dataRoot, sizeof( dataRoot ) ) ) {
+		Com_Error( ERR_FATAL, "DF3: the path of the data directory does not fit" );
+	}
+
+	// Discover games under <data>/*/game.dfscript and log non-game subdirs once.
+	{
+		df3GameEntry_t discovered[DF3_GAMES_MAX];
+		char skipped[1024];
+		const int numDiscovered = DF3_DiscoverGames( dataRoot, discovered, DF3_GAMES_MAX,
+													 skipped, sizeof( skipped ) );
+		if ( skipped[0] ) {
+			Com_Printf( "%s", skipped );
+		}
+		if ( numDiscovered > 0 ) {
+			Com_Printf( "DF3: discovered %d game(s) under %s:", numDiscovered, dataRoot );
+			for ( int i = 0; i < numDiscovered; ++i ) {
+				Com_Printf( " %s", discovered[i].id );
+			}
+			Com_Printf( "\n" );
+		}
+	}
+
+	// Add search path elements in reverse priority order (last added wins):
+	//   1. Explicit retail layer (fs_cdpath / -retail) -- lowest priority dev/bench bridge
+	//   2. Platform assets (<fs_basepath>/assets)
+	//   3. Shared game data (<dataRoot>/shared)
+	//   4. Selected game data (<dataRoot>/<id>)
+	//   5. Portable player writes (<fs_homepath>/<id>)
+	//   6. Optional mod layers (fs_basegame, fs_game)
+	if ( fs_cdpath->string[0] ) {
+		char retailBase[MAX_OSPATH];
+		Com_sprintf( retailBase, sizeof( retailBase ), "%s%cbase", fs_cdpath->string, PATH_SEP );
+		if ( DF3_DirExists( retailBase ) ) {
+			FS_AddGameDirectory( fs_cdpath->string, "base" );
+		} else {
+			FS_AddGameDirectory( fs_cdpath->string, "." );
+		}
+	}
+
+	if ( fs_basepath->string[0] ) {
+		FS_AddGameDirectory( fs_basepath->string, "assets" );
 	}
 
 #ifdef MACOS_X
 	fs_apppath = Cvar_Get ("fs_apppath", Sys_DefaultAppPath(), CVAR_INIT|CVAR_PROTECTED );
-	// Make MacOSX also include the base path included with the .app bundle
-	if (fs_apppath->string[0]) {
-		FS_AddGameDirectory( fs_apppath->string, gameName );
+	if ( fs_apppath->string[0] ) {
+		FS_AddGameDirectory( fs_apppath->string, "assets" );
 	}
 #endif
 
-	// THE GAME'S OWN LAYER, ABOVE THE SHARED ONE - AST-24.
-	//
-	// One installation now holds the assets of BOTH games, merged: what the two
-	// have in common lives once, under base/. Most of it can, because most of
-	// Academy's art is Outcast's art unchanged.
-	//
-	// What cannot be shared is not a matter of taste, and the measurement says
-	// where the line is. models/players/_humanoid/_humanoid.gla - the skeleton
-	// every humanoid is animated by - is 72 bones in Outcast and 53 in Academy.
-	// A .glm refers to its bones by INDEX into that file, so a model built
-	// against one skeleton cannot be posed by the other, and the frame ranges
-	// in animation.cfg move with it. The same holds for the tables in
-	// ext_data: a weapon is addressed by its position in weapons.dat, which has
-	// 33 entries in one game and 39 in the other.
-	//
-	// And two directories are read WHOLE rather than by name - shaders/ by
-	// FS_ListFiles in the renderer, ext_data/ by FS_GetFileList in the game -
-	// so for those it is not enough that the colliding files be separated: the
-	// whole directory has to be, or each game parses the other's.
-	//
-	// Hence one more search path, "base_jo" or "base_ja", added AFTER base so
-	// that it wins - the list is built in reverse priority order, and the
-	// comment above the first block says so. It is added before the home path,
-	// which therefore still owns writes.
-	//
-	// This is a layer, not a fork: the aim is to keep shrinking it. Bringing
-	// the two skeletons to one is the work that would empty most of it.
-	{
-		const char *gameLayer = Com_IsOutcast() ? BASEGAME "_jo" : BASEGAME "_ja";
-
-		if ( fs_cdpath->string[0] ) {
-			FS_AddGameDirectory( fs_cdpath->string, gameLayer );
+	if ( dataRoot[0] ) {
+		char sharedDir[MAX_OSPATH];
+		char gameDataDir[MAX_OSPATH];
+		Com_sprintf( sharedDir, sizeof( sharedDir ), "%s%cshared", dataRoot, PATH_SEP );
+		if ( DF3_DirExists( sharedDir ) ) {
+			FS_AddGameDirectory( dataRoot, "shared" );
 		}
-		if ( fs_basepath->string[0] ) {
-			FS_AddGameDirectory( fs_basepath->string, gameLayer );
+		Com_sprintf( gameDataDir, sizeof( gameDataDir ), "%s%c%s", dataRoot, PATH_SEP, gameId );
+		if ( DF3_DirExists( gameDataDir ) ) {
+			FS_AddGameDirectory( dataRoot, gameId );
 		}
 	}
 
-	// fs_homepath is somewhat particular to *nix systems, only add if relevant
-	// NOTE: same filtering below for mods and basegame
-	// TODO Sys_PathCmp see previous comment for why
-	// !Sys_PathCmp(fs_homepath->string, fs_basepath->string)
-	// THE HOME PATH'S DIRECTORY IS THE GAME'S NAME, not "base".
-	//
-	// Everywhere else the game directory is base, because that is where the
-	// retail data is and we do not get to choose. Under the home path there is
-	// no retail data - only what this engine wrote - and "base" there was a
-	// level of nesting that existed for no reason a person could see:
-	//
-	//   games/jedi academy/base/saves/     what it was
-	//   games/jedi academy/saves/          what it is
-	//
-	// It also sets fs_gamedir, which is what every write goes through, so the
-	// config and the saves follow without any of them being told.
-	//
-	// Mods are what this costs. A mod's own directory is chosen the same way
-	// and would now sit beside the game's rather than beside base; that is a
-	// decision taken knowingly and deferred - see the note in Backlog. It is
-	// not silent breakage, it is breakage we have already agreed to.
-	if (fs_homepath->string[0] && Q_stricmp(fs_homepath->string, fs_basepath->string)) {
+	// Player write root: <fs_homepath>/<id> (or com_homepath override).
+	// Subdirectories (saves/, screenshots/, logs/) are created lazily on first write;
+	// replay output is never created unless recording is enabled.
+	if ( fs_homepath->string[0] ) {
 		const char *homeDir = ( com_homepath && com_homepath->string[0] )
 			? com_homepath->string : Com_HomepathName();
 
-		FS_CreatePath ( fs_homepath->string );
-		FS_AddGameDirectory ( fs_homepath->string, homeDir );
+		FS_AddGameDirectory( fs_homepath->string, homeDir );
 	}
 
-	// check for additional base game so mods can be based upon other mods
-	if ( fs_basegame->string[0] && Q_stricmp( fs_basegame->string, gameName ) ) {
-		if (fs_cdpath->string[0]) {
-			FS_AddGameDirectory(fs_cdpath->string, fs_basegame->string);
+	// Optional mod layers on top of the game.
+	if ( fs_basegame->string[0] && Q_stricmp( fs_basegame->string, gameId ) ) {
+		if ( fs_cdpath->string[0] ) {
+			FS_AddGameDirectory( fs_cdpath->string, fs_basegame->string );
 		}
-		if (fs_basepath->string[0]) {
-			FS_AddGameDirectory(fs_basepath->string, fs_basegame->string);
+		if ( fs_basepath->string[0] ) {
+			FS_AddGameDirectory( fs_basepath->string, fs_basegame->string );
 		}
-		if (fs_homepath->string[0] && Q_stricmp(fs_homepath->string, fs_basepath->string)) {
-			FS_AddGameDirectory(fs_homepath->string, fs_basegame->string);
+		if ( fs_homepath->string[0] ) {
+			FS_AddGameDirectory( fs_homepath->string, fs_basegame->string );
 		}
 	}
 
-	// check for additional game folder for mods
-	if ( fs_gamedirvar->string[0] && Q_stricmp( fs_gamedirvar->string, gameName ) ) {
-		if (fs_cdpath->string[0]) {
-			FS_AddGameDirectory(fs_cdpath->string, fs_gamedirvar->string);
+	if ( fs_gamedirvar->string[0] && Q_stricmp( fs_gamedirvar->string, gameId ) ) {
+		if ( fs_cdpath->string[0] ) {
+			FS_AddGameDirectory( fs_cdpath->string, fs_gamedirvar->string );
 		}
-		if (fs_basepath->string[0]) {
-			FS_AddGameDirectory(fs_basepath->string, fs_gamedirvar->string);
+		if ( fs_basepath->string[0] ) {
+			FS_AddGameDirectory( fs_basepath->string, fs_gamedirvar->string );
 		}
-		if (fs_homepath->string[0] && Q_stricmp(fs_homepath->string, fs_basepath->string)) {
-			FS_AddGameDirectory(fs_homepath->string, fs_gamedirvar->string);
+		if ( fs_homepath->string[0] ) {
+			FS_AddGameDirectory( fs_homepath->string, fs_gamedirvar->string );
 		}
 	}
 
@@ -4432,6 +4418,7 @@ void FS_InitFilesystem( void ) {
 	// has already been initialized
 	Com_StartupVariable( "fs_cdpath" );
 	Com_StartupVariable( "fs_basepath" );
+	Com_StartupVariable( "fs_datapath" );
 	Com_StartupVariable( "fs_homepath" );
 	Com_StartupVariable( "fs_game" );
 	Com_StartupVariable( "fs_copyfiles" );
@@ -4441,53 +4428,29 @@ void FS_InitFilesystem( void ) {
 #endif
 
 	const char *gamedir = Cvar_VariableString("fs_game");
-	bool requestbase = false;
-	if ( !FS_FilenameCompare( gamedir, BASEGAME ) )
-		requestbase = true;
-
-	if ( requestbase )
+	if ( !FS_FilenameCompare( gamedir, Com_GameId() ) ) {
 		Cvar_Set2( "fs_game", "", qtrue );
+	}
 
 	// try to start up normally
-	FS_Startup( BASEGAME );
+	FS_Startup( Com_GameId() );
 
-	// The paths are checked by looking for a file the game data is known to
-	// contain. Nothing reads it here - it is a probe, not a config - and the
-	// message says so, because "Couldn't load default.cfg" told a player
-	// neither what the file is nor where it was looked for, and the answer is
-	// almost always that fs_basepath points somewhere else.
-	//
-	// THE PROBE IS OUR FILE NOW, NOT RETAIL'S - AST-27. It used to be
-	// default.cfg, which is a retail file: it lives in the root of assets0.pk3
-	// for Outcast and assets2.pk3 for Academy, it is 147 lines of key bindings
-	// and not one cvar, and nothing in this engine reads it here. Probing for
-	// it meant the engine refused to start at all without an installation of a
-	// 2002 game unpacked in the right place, which is a dependency we are
-	// removing rather than a check we wanted.
-	//
-	// df3_manifest.txt is written by every build into base/ and is described by
-	// cmake/manifest.cmake as part of the payload, for exactly this reason: if
-	// the manifest did not arrive then none of our data did. That makes it the
-	// honest probe. Com_ReportShippedData reads the same file a moment later
-	// and says which of the seven things under base/ are missing; this only
-	// asks whether any of it is there.
+	// Probe for the platform manifest under assets/.
 	if ( FS_ReadFile( "df3_manifest.txt", NULL ) <= 0 ) {
 		Com_Error( ERR_FATAL,
 				   "No game data found.\n\n"
-				   "Looked for base/df3_manifest.txt under:\n"
+				   "Looked for assets/df3_manifest.txt under:\n"
 				   "  fs_basepath  %s\n"
 				   "  fs_homepath  %s\n\n"
-				   "That file ships with this engine, in base/, beside "
+				   "That file ships with this engine, in assets/, beside "
 				   "shaders.pak and fonts/. If you have it installed "
 				   "elsewhere, start with\n  +set fs_basepath <path to the "
-				   "folder containing base/>",
+				   "folder containing assets/>",
 				   fs_basepath->string, fs_homepath->string );
 	}
 
 	Q_strncpyz(lastValidBase, fs_basepath->string, sizeof(lastValidBase));
 	Q_strncpyz(lastValidGame, fs_gamedirvar->string, sizeof(lastValidGame));
-
-  // bk001208 - SafeMode see below, FIXME?
 }
 
 /*
@@ -4542,7 +4505,7 @@ void FS_Restart( qboolean inPlace ) {
 	FS_Shutdown( inPlace );
 
 	// try to start up normally
-	FS_Startup( BASEGAME );
+	FS_Startup( Com_GameId() );
 
 	// if we can't find our own data, assume that the paths are
 	// busted and error out now, rather than getting an unreadable
@@ -4552,8 +4515,6 @@ void FS_Restart( qboolean inPlace ) {
 	// fires on a game folder change, so it is the one that catches a player
 	// pointing fs_game at a directory that has nothing in it.
 	if ( FS_ReadFile( "df3_manifest.txt", NULL ) <= 0 ) {
-		// this might happen when connecting to a pure server not using BASEGAME/pak0.pk3
-		// (for instance a TA demo server)
 		if (lastValidBase[0]) {
 			Cvar_Set("fs_basepath", lastValidBase);
 			Cvar_Set("fs_game", lastValidGame);
@@ -4563,7 +4524,7 @@ void FS_Restart( qboolean inPlace ) {
 			Com_Error( ERR_DROP, "Invalid game folder" );
 			return;
 		}
-		Com_Error( ERR_FATAL, "No game data found: base/df3_manifest.txt is missing" );
+		Com_Error( ERR_FATAL, "No game data found: assets/df3_manifest.txt is missing" );
 	}
 
 	if ( Q_stricmp(fs_gamedirvar->string, lastValidGame) ) {
@@ -4684,7 +4645,7 @@ const char *FS_GetCurrentGameDir(bool emptybase)
 	if(fs_gamedirvar->string[0])
 		return fs_gamedirvar->string;
 
-	return emptybase ? "" : BASEGAME;
+	return emptybase ? "" : Com_GameId();
 }
 
 qboolean FS_WriteToTemporaryFile( const void *data, size_t dataLength, char **tempFilePath )

@@ -26,25 +26,19 @@
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 
 function(df3_add_manifest TARGET_NAME)
-    set(MANIFEST "${DF3_GAME_DATA_DIR}/df3_manifest.txt")
+    set(MANIFEST "${DF3_ASSETS_DIR}/df3_manifest.txt")
 
     set(DATA_TARGETS "")
-    foreach(DEP fonts rml materials textures icons ext_data shaders)
+    foreach(DEP fonts rml materials textures icons shaders)
         if(TARGET ${DEP})
             list(APPEND DATA_TARGETS ${DEP})
         endif()
     endforeach()
 
-    # ALL, and always out of date on purpose. This target does not produce a
-    # file cmake tracks - it takes a picture of a directory - so there is no
-    # honest dependency that would make it rebuild when a file is deleted from
-    # base/ rather than added to it. The script itself refuses to rewrite an
-    # unchanged manifest, so the cost of running every time is one directory
-    # walk over twenty files.
     add_custom_target(${TARGET_NAME} ALL
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/package/manifest.py"
-                --require-all "${DF3_GAME_DATA_DIR}"
-        COMMENT "manifest of what this build ships under base/"
+                --require-all "${DF3_ASSETS_DIR}"
+        COMMENT "manifest of what this build ships under assets/"
         VERBATIM)
 
     if(DATA_TARGETS)

@@ -390,7 +390,7 @@ bool DestFor(const std::string& placed, const std::set<std::string>& all, std::s
         // A skeleton's clips, beside the models (gltf.h); ".anim" keeps it off
         // a model of the same name (models/items/psgun.glm and psgun.gla). A
         // .rof is a clip too, of one node (gltf.h), beside its scripts.
-        dest = placed.substr(0, placed.size() - ext.size()) + ".anim.glb";
+        dest = SingularLayerPath(placed.substr(0, placed.size() - ext.size()) + ".anim.glb");
         return true;
     }
     if (ext == ".md3" || ext == ".glm")
@@ -401,7 +401,7 @@ bool DestFor(const std::string& placed, const std::set<std::string>& all, std::s
             (stem.back() == '1' || stem.back() == '2') &&
             all.count(game.substr(0, game.size() - 6) + ".md3"))
         {
-            dest = stem.substr(0, stem.size() - 2) + ".lod" + stem.back() + ".glb";
+            dest = SingularLayerPath(stem.substr(0, stem.size() - 2) + ".lod" + stem.back() + ".glb");
             return true;
         }
         // A .glm with an .md3 of the same name (datapad, welder, noweap,
@@ -409,20 +409,20 @@ bool DestFor(const std::string& placed, const std::set<std::string>& all, std::s
         // .glb; the .md3 keeps the plain name, the .glm says what it was.
         if (ext == ".glm" && all.count(game.substr(0, game.size() - 4) + ".md3"))
         {
-            dest = stem + "_glm.glb";
+            dest = SingularLayerPath(stem + "_glm.glb");
             return true;
         }
-        dest = stem + ".glb";
+        dest = SingularLayerPath(stem + ".glb");
         return true;
     }
     if (ext == ".tga")
     {
-        dest = placed.substr(0, placed.size() - ext.size()) + ".png";
+        dest = SingularLayerPath(placed.substr(0, placed.size() - ext.size()) + ".png");
         return true;
     }
     if (ext == ".png" || ext == ".jpg")
     {
-        dest = placed;
+        dest = SingularLayerPath(placed);
         return true;
     }
     err = placed + ": no conversion for " + (ext.empty() ? std::string("(no extension)") : ext) + " yet";

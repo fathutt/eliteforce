@@ -604,8 +604,15 @@ void TestMaterials()
     CHECK(ParseShaderFile("#define x\na\n{\n{\n}\n}\n", defs, err) && defs.size() == 1);
     CHECK(defs.size() == 1 && ToDfm(defs[0], stats) == "dfm 1\nstage\nend\n");
 
-    CHECK(DfmPath("Textures/Kejim/Floor1") == "textures/kejim/floor1.dfm");
-    CHECK(DfmPath("models/x/skin.tga") == "models/x/skin.dfm");
+    CHECK(DfmPath("Textures/Kejim/Floor1") == "texture/kejim/floor1.dfm");
+    CHECK(DfmPath("models/x/skin.tga") == "model/x/skin.dfm");
+    CHECK(SingularDataPath("textures/a/b.png") == "texture/a/b.png");
+    CHECK(SingularDataPath("models/players/kyle/model.glb") == "model/players/kyle/model.glb");
+    CHECK(SingularDataPath("effects/bolt.efx") == "effect/bolt.efx");
+    CHECK(SingularDataPath("scripts/foo.anim.glb") == "script/foo.anim.glb");
+    CHECK(SingularDataPath("maps/kejim_post.bsp") == "level/kejim_post.bsp");
+    CHECK(SingularLayerPath("shared/textures/a.png") == "shared/texture/a.png");
+    CHECK(SingularLayerPath("ja/levelshots/yavin1.jpg") == "ja/levelshot/yavin1.jpg");
     CHECK(DfmPath("../evil").empty());
     CHECK(DfmPath("a b").empty());
 }

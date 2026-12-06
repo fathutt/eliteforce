@@ -676,30 +676,9 @@ to get wrong.
 */
 static const char *CL_RmlDocumentFor( const char *document )
 {
-	static char	path[MAX_QPATH];
-
-	if ( strncmp( document, "rml/", 4 ) != 0 ) {
-		return document;
-	}
-
-	Com_sprintf( path, sizeof( path ), "rml/%s/%s",
-		Com_IsOutcast() ? "outcast" : "academy", document + 4 );
-
-	// FS_ReadFile and not FS_FileExists, and the name is why this took a run.
-	//
-	// FS_FileExists asks one directory - the write path - and answers no for a
-	// file that is plainly there in base/. Every document this engine ships is
-	// there and not in the home path, so the per-game menus existed, were
-	// copied, were listed by ls, and were invisible to the only question the
-	// client asked about them.
-	//
-	// A name that reads as a general question and answers a narrow one is worth
-	// a note rather than a wrapper: the narrow question is the right one for
-	// savegames, which is what it was written for.
-	if ( FS_ReadFile( path, NULL ) > 0 ) {
-		return path;
-	}
-
+	// FMT-10: per-game RML documents live in data/<id>/rml/<name>.rml and
+	// shadow platform defaults in assets/rml/<name>.rml by VFS layer order.
+	// No game-name branching is needed here.
 	return document;
 }
 

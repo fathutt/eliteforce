@@ -1,0 +1,10 @@
+# Star Wars Jedi Knight: Jedi Academy -- game description (FMT-10 bootstrap;
+# full keys added in FMT-14 / ARC-89).
+@version 1
+@kind data
+
+game {
+    id 0
+    dir "ja"
+    title "Star Wars Jedi Knight: Jedi Academy"
+}

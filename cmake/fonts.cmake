@@ -15,7 +15,7 @@
 
 function(df3_add_fonts TARGET_NAME)
     set(FONT_SRC "${CMAKE_SOURCE_DIR}/assets/fonts")
-    set(FONT_DST "${DF3_GAME_DATA_DIR}/fonts")
+    set(FONT_DST "${DF3_ASSETS_DIR}/fonts")
 
     file(GLOB FONT_FILES "${FONT_SRC}/*.dffont" "${FONT_SRC}/*.png")
 

@@ -59,6 +59,16 @@ std::string Sha1Hex(const void* pData, size_t size);
 // leading "./" or "/". The engine's own lookup is case-insensitive.
 std::string NormalisePath(const std::string& name);
 
+// Rewrite a relative data path's top-level directory to singular form per
+// DF-Shared-Formats section 6 (FMT-10): models/ -> model/, textures/ -> texture/,
+// effects/ -> effect/, scripts/ -> script/, levelshots/ -> levelshot/,
+// powerups/ -> powerup/, sprites/ -> sprite/, maps/ -> level/,
+// shaders/ -> material/, strings/|strip/ -> text/, ext_data/ -> template/.
+std::string SingularDataPath(const std::string& relPath);
+
+// Same rewrite on a layered path ("<layer>/<relPath>", e.g. "shared/models/...").
+std::string SingularLayerPath(const std::string& layeredPath);
+
 // The extension of a normalised path, with its dot, or "" when there is none.
 std::string Ext(const std::string& path);
 

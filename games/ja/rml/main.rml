@@ -1,7 +1,7 @@
 <!-- Jedi Academy's main menu. See the note in rml/outcast/main.rml. -->
 <rml>
 <head>
-	<link type="text/rcss" href="../df3.rcss"/>
+	<link type="text/rcss" href="df3.rcss"/>
 	<title>DF3 menu</title>
 	<style>
 		/* The size of the context, explicitly - see the note in df3.rcss about

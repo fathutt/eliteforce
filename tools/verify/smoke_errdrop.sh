@@ -53,19 +53,19 @@ RUN="$(sed -n 's/.*run directory kept: //p' "$WORK/setup.log" | head -1)"
 [ -d "$RUN" ] || { echo "FAIL: fixture setup kept no run directory"; exit 1; }
 [ -f "$RUN/errdrop_argv.txt" ] || { echo "FAIL: engine argv was not captured"; exit 1; }
 
-SAV_PATH="$(find "$RUN/home" -name df3_save.sav | head -1)"
+SAV_PATH="$(find "$RUN/user" -name df3_save.sav | head -1)"
 [ -f "$SAV_PATH" ] || { tail -n 30 "$RUN/run.log"; echo "FAIL: df3_save.sav was not created"; exit 1; }
 SAV_DIR="$(dirname "$SAV_PATH")"
 cp "$SAV_PATH" "$SAV_DIR/ben109_good.sav"
 
 echo "=== step 2: synthesize corrupt BSP and mid-ReadGEntities corrupt saves"
-python3 - "$RUN" "$SAV_DIR" <<'PY'
+python3 - "$RUN" "$SAV_DIR" "$GAME" <<'PY'
 import os, struct, sys
 
-run_dir, sav_dir = sys.argv[1], sys.argv[2]
+run_dir, sav_dir, game_id = sys.argv[1], sys.argv[2], sys.argv[3]
 
 # Corrupt BSP shorter than header (152 bytes) -> CM_LoadMap ERR_DROP
-bad_bsp = os.path.join(run_dir, "base", "maps", "ben109_bad.bsp")
+bad_bsp = os.path.join(run_dir, "data", game_id, "maps", "ben109_bad.bsp")
 os.makedirs(os.path.dirname(bad_bsp), exist_ok=True)
 with open(bad_bsp, "wb") as f:
     f.write(b"NOTABSP\x00" * 4)
@@ -94,7 +94,7 @@ with open(os.path.join(sav_dir, "ben109_corrupt_bad_ghl2.sav"), "wb") as f:
     f.write(good_data[:ghl2_pos + 4])
 PY
 
-cat > "$RUN/base/ben109_run.cfg" <<'CFG'
+cat > "$RUN/data/$GAME/ben109_run.cfg" <<'CFG'
 devmap df3_room
 wait 15
 set g_debugDropTick 1

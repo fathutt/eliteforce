@@ -1106,53 +1106,35 @@ stage_package() {
     local out="$BUILD_ROOT/dist"
 
     rm -rf "$out" || return 1
-    python3 "$ROOT/tools/package/manifest.py" --check "$BUILD_ROOT/release/base" || return 1
+    python3 "$ROOT/tools/package/manifest.py" --check "$BUILD_ROOT/release/assets" || return 1
     python3 "$ROOT/tools/package/assemble.py" \
         --build "$BUILD_ROOT/release" --out "$out" --quiet || return 1
 
     # And what came out is a complete install by the manifest's own reckoning.
-    # Checking the source directory alone would pass on a tool that copied
-    # nothing at all.
-    python3 "$ROOT/tools/package/manifest.py" --check "$out/base" || return 1
+    python3 "$ROOT/tools/package/manifest.py" --check "$out/assets" || return 1
 
-    # The engine and one game module. The manifest says nothing about these -
-    # it describes base/ - so without this the check is silent about exactly
-    # the half a person cannot run the game without.
+    # The engine and game modules sit at the install root; per-game descriptions
+    # live under data/<id>/game.dfscript.
     [ -f "$out/df3.$(uname -m)" ] || {
         echo "assemble: no engine in $out" >&2; return 1; }
-    # UNDER base/, which is where the engine looks for it first: the loader
-    # tries the mod directory, then BASEGAME, then the root, so a module at the
-    # root is found on the third pass after two misses that get printed and
-    # read as a broken install.
-    ls "$out"/base/*game*.so >/dev/null 2>&1 || {
-        echo "assemble: no game module in $out/base" >&2; return 1; }
-
-    ls "$out"/*game*.so >/dev/null 2>&1 && {
-        echo "assemble: a game module is still at the root of $out" >&2
-        return 1; }
+    ls "$out"/*game*.so >/dev/null 2>&1 || {
+        echo "assemble: no game module in $out" >&2; return 1; }
+    [ -f "$out/data/ja/game.dfscript" ] && [ -f "$out/data/jo/game.dfscript" ] || {
+        echo "assemble: missing data/{ja,jo}/game.dfscript in $out" >&2; return 1; }
 
     # AND A BUILD WITH NO SHADERS IS REFUSED.
-    #
-    # Every Vulkan shader is compiled into base/shaders.pak by the build and
-    # none is compiled at runtime, so a folder assembled without it does not
-    # start at all - the renderer calls Com_Error on the first frame. The
-    # Windows cross-build turns the shader toolchain off, because MinGW has no
-    # glslc, and six weeks of Windows packages were assembled, zipped and
-    # delivered without one. Nothing said so: the manifest is read by the
-    # engine, and the engine never got far enough to read it.
-    #
-    # So the refusal is checked here, on a copy of the release build with that
-    # one file taken out - which is the state the cross-build is always in.
     local bare="$BUILD_ROOT/dist-noshaders"
 
     rm -rf "$bare" "$BUILD_ROOT/dist-bare" || return 1
-    mkdir -p "$bare/base" || return 1
-    # Populate only what assemble.py actually reads (base/ minus shaders.pak,
-    # root binaries/symlinks + build.ninja, and game/renderer shared modules),
-    # avoiding a full copy of hundreds of MB of .o files, CMakeFiles and _deps/.
-    cp -al "$BUILD_ROOT/release/base/." "$bare/base/" 2>/dev/null \
-        || cp -a "$BUILD_ROOT/release/base/." "$bare/base/" || return 1
-    rm -f "$bare/base/shaders.pak" || return 1
+    mkdir -p "$bare/assets" || return 1
+    cp -al "$BUILD_ROOT/release/assets/." "$bare/assets/" 2>/dev/null \
+        || cp -a "$BUILD_ROOT/release/assets/." "$bare/assets/" || return 1
+    rm -f "$bare/assets/shaders.pak" || return 1
+    if [ -d "$BUILD_ROOT/release/data" ]; then
+        mkdir -p "$bare/data" || return 1
+        cp -al "$BUILD_ROOT/release/data/." "$bare/data/" 2>/dev/null \
+            || cp -a "$BUILD_ROOT/release/data/." "$bare/data/" || return 1
+    fi
     local _f _rel _sub
     for _f in "$BUILD_ROOT/release"/*; do
         [ -L "$_f" ] && { cp -a "$_f" "$bare/$(basename "$_f")" || return 1; continue; }
@@ -1178,18 +1160,12 @@ stage_package() {
         return 1
     fi
 
-    # And it is TAKEN when one is offered, because refusing outright would make
-    # an honest cross-build impossible to package. SPIR-V is the same on every
-    # platform.
     rm -rf "$BUILD_ROOT/dist-bare" || return 1
     python3 "$ROOT/tools/package/assemble.py" \
         --build "$bare" --out "$BUILD_ROOT/dist-bare" --quiet \
-        --shaders "$BUILD_ROOT/release/base/shaders.pak" || return 1
+        --shaders "$BUILD_ROOT/release/assets/shaders.pak" || return 1
 
-    # The manifest was written by a build that did not have the file, so it has
-    # to have been written again - otherwise the thing the engine trusts to say
-    # what should have arrived does not mention what did.
-    python3 "$ROOT/tools/package/manifest.py" --check "$BUILD_ROOT/dist-bare/base" \
+    python3 "$ROOT/tools/package/manifest.py" --check "$BUILD_ROOT/dist-bare/assets" \
         || return 1
 
     rm -rf "$bare" "$BUILD_ROOT/dist-bare" || return 1
@@ -1284,14 +1260,14 @@ stage_smoke() {
 # binary would be running whatever the last person left there, which is the
 # stale-object trap BEN-85 is about, with nobody watching.
 stage_smokedebug() {
-    if [ ! -f "$BUILD_ROOT/release/base/shaders.pak" ]; then
+    if [ ! -f "$BUILD_ROOT/release/assets/shaders.pak" ]; then
         echo "  no shaders.pak in the release tree - the release stage builds it"
         return 1
     fi
 
     stage_debug &&
-    mkdir -p "$BUILD_ROOT/debug/base" &&
-    cp "$BUILD_ROOT/release/base/shaders.pak" "$BUILD_ROOT/debug/base/shaders.pak" &&
+    mkdir -p "$BUILD_ROOT/debug/assets" &&
+    cp "$BUILD_ROOT/release/assets/shaders.pak" "$BUILD_ROOT/debug/assets/shaders.pak" &&
     DF3_SMOKE_LEAN=0 bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/debug"
 }
 
@@ -3081,6 +3057,7 @@ stage_smokebigface() {
 }
 
 stage_smokeshipsky() {
+    DF3_SMOKE_GAME=jo \
     DF3_SMOKE_SHIPSKY=1 \
     DF3_SMOKE_DISPLAY="${DF3_SMOKE_SHIPSKY_DISPLAY:-:68}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"

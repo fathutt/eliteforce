@@ -345,38 +345,30 @@ def main():
     build = args.build
     out = args.out
 
-    base = os.path.join(build, "base")
-    if not os.path.isdir(base):
-        print("assemble: %s has no base directory." % build, file=sys.stderr)
+    assets = os.path.join(build, "assets")
+    if not os.path.isdir(assets):
+        print("assemble: %s has no assets directory." % build, file=sys.stderr)
         print("  On Visual Studio the build output is one level down: "
               "build/Release, not build.", file=sys.stderr)
         return 1
 
     copied = []
 
-    # base/, whole. Walking it rather than naming the five things inside is the
-    # entire point of the tool: a sixth thing added to the build next month is
-    # copied by this without anybody remembering to come back here.
-    #
-    # Except archives. A build directory that has been used for a local run has
-    # the retail pk3s and a test fixture sitting in it, and copying those into a
-    # distribution would put somebody else's data in it.
-    for dirpath, _dirnames, filenames in os.walk(base):
-        for filename in sorted(filenames):
-            if filename.lower().endswith(".pk3"):
-                continue
-            full = os.path.join(dirpath, filename)
-            rel = os.path.relpath(full, build).replace(os.sep, "/")
-            copied.append(copy_file(full, out, rel))
+    # assets/ and data/, whole (excluding any stray .pk3 retail/fixture archives).
+    for top in ("assets", "data"):
+        src_top = os.path.join(build, top)
+        if not os.path.isdir(src_top):
+            continue
+        for dirpath, _dirnames, filenames in os.walk(src_top):
+            for filename in sorted(filenames):
+                if filename.lower().endswith(".pk3"):
+                    continue
+                full = os.path.join(dirpath, filename)
+                rel = os.path.relpath(full, build).replace(os.sep, "/")
+                copied.append(copy_file(full, out, rel))
 
     seen = set()
 
-    # A game module can be AT the build root as well as under its own source
-    # directory - the cross-build puts them there - so the rule about where
-    # they belong has to be applied in both places. It was applied in one, and
-    # the Windows package came out with them at the root while the Linux one
-    # had them under base/: two layouts from one tool, which is worse than
-    # either.
     produced = build_outputs(build)
     if produced is None and not args.quiet:
         print("assemble: no build.ninja here, so the binaries are whatever lies "
@@ -389,11 +381,8 @@ def main():
             if produced is not None and name not in produced:
                 strangers.append(name)
                 continue
-            if name.lower().endswith(MODULE_SUFFIXES) and "game" in name.lower():
-                seen.add(name)
-                copied.append(copy_file(full, out, "base/" + name))
-            else:
-                copied.append(copy_file(full, out, name))
+            seen.add(name)
+            copied.append(copy_file(full, out, name))
 
     for subdir in MODULE_DIRS:
         for full, name in iter_module_files(build, subdir):
@@ -403,22 +392,10 @@ def main():
                 continue
             seen.add(name)
 
-            # THE GAME MODULES GO UNDER base/, and that is where the engine
-            # looks for them FIRST.
-            #
-            # Sys_LoadDllFromPaths makes three passes - the mod directory,
-            # then BASEGAME, then the root - so a module at the root is
-            # found on the third, after two misses that are printed when
-            # anything else goes wrong and read as a broken install. Under
-            # base/ it is found on the pass meant for it.
-            #
-            # Only the game modules. The renderer is loaded by a different
-            # search and SDL3.dll by the operating system's own, which looks
-            # beside the executable and nowhere else - moving that one would
-            # mean the engine did not start at all.
-            where = ( "base/" + name ) if "game" in name.lower() else name
-
-            copied.append(copy_file(full, out, where))
+            # FMT-10: game modules, renderer and runtime libraries sit beside the
+            # executable at the install root; Sys_LoadDllFromPaths searches
+            # SEARCH_PATH_ROOT directly without a legacy base/ folder.
+            copied.append(copy_file(full, out, name))
 
     if not args.quiet:
         for rel in copied:
@@ -429,10 +406,11 @@ def main():
               % (len(strangers), ", ".join(strangers)))
 
     binaries = [c for c in copied if "/" not in c]
-    data = [c for c in copied if c.startswith("base/")]
+    asset_files = [c for c in copied if c.startswith("assets/")]
+    data_files = [c for c in copied if c.startswith("data/")]
 
-    print("assembled %d file(s) into %s: %d binary, %d under base"
-          % (len(copied), out, len(binaries), len(data)))
+    print("assembled %d file(s) into %s: %d binary, %d under assets, %d under data"
+          % (len(copied), out, len(binaries), len(asset_files), len(data_files)))
 
     if not binaries:
         print("assemble: no executable in %s - is this the right directory?" % build,
@@ -459,49 +437,27 @@ def main():
         print("symbols: no separate file in this build - a Linux .so and a "
               "MinGW .exe both carry their debug information inside")
 
-    if "base/df3_manifest.txt" not in data:
-        print("assemble: base/df3_manifest.txt is not in the build, so the engine "
+    if "assets/df3_manifest.txt" not in asset_files:
+        print("assemble: assets/df3_manifest.txt is not in the build, so the engine "
               "will not be able to check this install. Build the manifest target.",
               file=sys.stderr)
         return 1
 
-    # SHADERS.PAK, OR NOTHING AT ALL.
-    #
-    # Every Vulkan shader is compiled to SPIR-V by the build and packed into
-    # this one file; there is no compiling at runtime. Without it the renderer
-    # calls Com_Error on the first frame - so a folder assembled without it is
-    # not a folder that runs badly, it is a folder that does not start.
-    #
-    # This is not hypothetical. The Windows cross-build turns the shader
-    # toolchain off because MinGW has no glslc, and every Windows package built
-    # from it was assembled, zipped and delivered without a word. The manifest
-    # was supposed to catch exactly this and could not: the only thing that
-    # reads a manifest is the engine, and the engine never got far enough to
-    # read one.
-    #
-    # SPIR-V does not depend on the platform. So the answer to a build with no
-    # shaders is to take the file from a build that has one, and --shaders is
-    # how - refusing outright would make an honest cross-build impossible to
-    # package at all.
-    if "base/shaders.pak" not in data:
+    if "assets/shaders.pak" not in asset_files:
         if args.shaders and os.path.isfile(args.shaders):
-            copied.append(copy_file(args.shaders, out, "base/shaders.pak"))
-            print("  base/shaders.pak (from %s)" % args.shaders)
+            copied.append(copy_file(args.shaders, out, "assets/shaders.pak"))
+            print("  assets/shaders.pak (from %s)" % args.shaders)
 
-            # AND THE MANIFEST IS WRITTEN AGAIN, because it was written by a
-            # build that did not have this file. A manifest that does not
-            # describe what is beside it is worse than none: it is the thing
-            # the engine trusts to tell it what should have arrived.
             here = os.path.dirname(os.path.abspath(__file__))
-            base = os.path.join(out, "base")
+            out_assets = os.path.join(out, "assets")
 
             if subprocess.call([sys.executable,
-                    os.path.join(here, "manifest.py"), "--require-all", base]) != 0:
+                    os.path.join(here, "manifest.py"), "--require-all", out_assets]) != 0:
                 print("assemble: could not write the manifest again after "
                       "adding shaders.pak", file=sys.stderr)
                 return 1
         else:
-            print("assemble: base/shaders.pak is not in %s, and nothing was "
+            print("assemble: assets/shaders.pak is not in %s, and nothing was "
                   "given with --shaders." % build, file=sys.stderr)
             print("Every Vulkan shader is compiled into that file at build "
                   "time and none is compiled at runtime, so this folder would "

@@ -131,45 +131,12 @@ char *Sys_DefaultHomePath( void )
 
 	decided = 1;
 
-	// This is the "games" directory and NOT the game's own directory inside it.
-	// The game's name is the file system's game directory here - see FS_Startup
-	// - which is what puts saves at games/jedi academy/saves rather than at
-	// games/jedi academy/base/saves.
-	Com_sprintf( path, sizeof( path ), "%s%cgames", Sys_BinaryPath(), PATH_SEP );
-
-	// Made, and then written to. Sys_Mkdir succeeding says the directory is
-	// there, which is not the same as it being ours to write in: a directory
-	// that already exists succeeds whoever owns it. The probe is one file
-	// created and removed, and it is the only thing that answers the question
-	// actually being asked.
-	Sys_Mkdir( path );
-
-	{
-		const char	*probe = va( "%s%c.writable", path, PATH_SEP );
-		FILE		*f = fopen( probe, "wb" );
-
-		if ( f ) {
-			fclose( f );
-			remove( probe );
-			return path;
-		}
-	}
-
-	Com_Printf( S_COLOR_YELLOW "cannot write to %s, so saves and the log go to "
-		"the system location instead\n", path );
-
-	{
-		char *fallback = Sys_UserHomePath();
-
-		if ( !fallback || !fallback[0] ) {
-			path[0] = '\0';
-			return NULL;
-		}
-
-		Q_strncpyz( path, fallback, sizeof( path ) );
-		Com_Printf( S_COLOR_YELLOW "  which is %s\n", path );
-	}
-
+	// FMT-10 (DF-Shared-Formats section 6): portable layout places all player writes
+	// under <exe>/user/<id>/ (and pre-game logs under <exe>/user/logs/).
+	// Do not create the directory or silently fall back to the OS home folder
+	// here: FS_Startup verifies writability of the active fs_homepath and
+	// refuses loudly if it cannot write there.
+	Com_sprintf( path, sizeof( path ), "%s%cuser", Sys_BinaryPath(), PATH_SEP );
 	return path;
 }
 
@@ -317,27 +284,27 @@ static void Sys_ErrorDialog( const char *error )
 
 	time( &rawtime );
 	strftime( timeStr, sizeof( timeStr ), "%Y-%m-%d_%H-%M-%S", localtime( &rawtime ) ); // or gmtime
-	// Beside the game's own logs, which is where every log this project writes
-	// goes - the console log, the renderer's crash report and this one. They
-	// used to be spread across the home path and the game directory, so which
-	// folder held the answer depended on which layer noticed the fault.
-	//
-	// The game's name is spelled here rather than taken from the file system,
-	// and it has to be: this runs when the engine is dying, which includes
-	// dying before the file system exists. Com_HomepathName reads one boolean
-	// that is set from the command line before anything else, so the worst it
-	// can be wrong about is a crash so early that the game was not chosen yet -
-	// and then the default is the right guess anyway.
-	Com_sprintf( crashLogPath, sizeof( crashLogPath ),
-					"%s%c%s%clogs%ccrashlog-%s.txt",
-					Sys_DefaultHomePath(), PATH_SEP, Com_HomepathName(),
-					PATH_SEP, PATH_SEP, timeStr );
+	// FMT-10 (06.12): logs before a game is chosen go under <user>/logs/;
+	// once com_game is selected they go under <user>/<id>/logs/.
+	{
+		const char *homeVal = Cvar_VariableString( "fs_homepath" );
+		const char *userRoot = ( homeVal && homeVal[0] ) ? homeVal : Sys_DefaultHomePath();
 
-	Sys_Mkdir( Sys_DefaultHomePath() );
-	Sys_Mkdir( va( "%s%c%s", Sys_DefaultHomePath(), PATH_SEP,
-					Com_HomepathName() ) );
-	Sys_Mkdir( va( "%s%c%s%clogs", Sys_DefaultHomePath(), PATH_SEP,
-					Com_HomepathName(), PATH_SEP ) );
+		Sys_Mkdir( userRoot );
+		if ( Com_GameChosen() ) {
+			Sys_Mkdir( va( "%s%c%s", userRoot, PATH_SEP, Com_HomepathName() ) );
+			Sys_Mkdir( va( "%s%c%s%clogs", userRoot, PATH_SEP, Com_HomepathName(), PATH_SEP ) );
+			Com_sprintf( crashLogPath, sizeof( crashLogPath ),
+							"%s%c%s%clogs%ccrashlog-%s.txt",
+							userRoot, PATH_SEP, Com_HomepathName(),
+							PATH_SEP, PATH_SEP, timeStr );
+		} else {
+			Sys_Mkdir( va( "%s%clogs", userRoot, PATH_SEP ) );
+			Com_sprintf( crashLogPath, sizeof( crashLogPath ),
+							"%s%clogs%ccrashlog-%s.txt",
+							userRoot, PATH_SEP, PATH_SEP, timeStr );
+		}
+	}
 
 	FILE *fp = fopen( crashLogPath, "w" );
 	if ( fp )
@@ -525,8 +492,7 @@ void *Sys_LoadMachOBundle( const char *name )
 enum SearchPathFlag
 {
 	SEARCH_PATH_MOD		= 1 << 0,
-	SEARCH_PATH_BASE	= 1 << 1,
-	SEARCH_PATH_ROOT	= 1 << 2
+	SEARCH_PATH_ROOT	= 1 << 1
 };
 
 // Looking for the game library, quietly until there is something to say.
@@ -569,17 +535,14 @@ static void *Sys_LoadDllFromPaths( const char *filename, const char *gamedir, co
 	char		*fn;
 	void		*libHandle;
 
-	// A mod is a directory that is not the base game. Anything else means there
-	// is no mod, and the pass would repeat the one below it exactly.
-	const bool	haveMod = gamedir && gamedir[0] && Q_stricmp( gamedir, BASEGAME ) != 0;
+	// A mod is a directory that is not the active game id.
+	const bool	haveMod = gamedir && gamedir[0] && Q_stricmp( gamedir, Com_GameId() ) != 0;
 
-	for ( int pass = 0; pass < 3; pass++ )
+	for ( int pass = 0; pass < 2; pass++ )
 	{
 		if ( pass == 0 && ( !( searchFlags & SEARCH_PATH_MOD ) || !haveMod ) )
 			continue;
-		if ( pass == 1 && !( searchFlags & SEARCH_PATH_BASE ) )
-			continue;
-		if ( pass == 2 && !( searchFlags & SEARCH_PATH_ROOT ) )
+		if ( pass == 1 && !( searchFlags & SEARCH_PATH_ROOT ) )
 			continue;
 
 		for ( size_t i = 0; i < numPaths; i++ )
@@ -590,8 +553,6 @@ static void *Sys_LoadDllFromPaths( const char *filename, const char *gamedir, co
 
 			if ( pass == 0 )
 				fn = FS_BuildOSPath( libDir, gamedir, filename );
-			else if ( pass == 1 )
-				fn = FS_BuildOSPath( libDir, BASEGAME, filename );
 			else
 				fn = va( "%s%c%s", libDir, PATH_SEP, filename );
 
@@ -682,7 +643,7 @@ void *Sys_LoadLegacyGameDll( const char *name, VMMainProc **vmMain, SystemCallPr
 				};
 				size_t numPaths = ARRAY_LEN( searchPaths );
 
-				libHandle = Sys_LoadDllFromPaths( filename, gamedir, searchPaths, numPaths, SEARCH_PATH_BASE | SEARCH_PATH_MOD, __FUNCTION__ );
+				libHandle = Sys_LoadDllFromPaths( filename, gamedir, searchPaths, numPaths, SEARCH_PATH_MOD | SEARCH_PATH_ROOT, __FUNCTION__ );
 				if ( !libHandle )
 					return NULL;
 			}
@@ -741,7 +702,7 @@ void *Sys_LoadSPGameDll( const char *name, GetGameAPIProc **GetGameAPI )
 		size_t numPaths = ARRAY_LEN( searchPaths );
 
 		libHandle = Sys_LoadDllFromPaths( filename, gamedir, searchPaths, numPaths,
-											SEARCH_PATH_BASE | SEARCH_PATH_MOD | SEARCH_PATH_ROOT,
+											SEARCH_PATH_MOD | SEARCH_PATH_ROOT,
 											__FUNCTION__ );
 		if ( !libHandle )
 			return NULL;
@@ -815,7 +776,7 @@ void *Sys_LoadGameDll( const char *name, GetModuleAPIProc **moduleAPI )
 				};
 				size_t numPaths = ARRAY_LEN( searchPaths );
 
-				libHandle = Sys_LoadDllFromPaths( filename, gamedir, searchPaths, numPaths, SEARCH_PATH_BASE | SEARCH_PATH_MOD, __FUNCTION__ );
+				libHandle = Sys_LoadDllFromPaths( filename, gamedir, searchPaths, numPaths, SEARCH_PATH_MOD | SEARCH_PATH_ROOT, __FUNCTION__ );
 				if ( !libHandle )
 					return NULL;
 			}
@@ -963,6 +924,24 @@ int main ( int argc, char* argv[] )
 	{
 		if ( !strcmp( argv[i], "--null-gpu" ) ) {
 			Q_strcat( commandLine, sizeof( commandLine ), "+set r_nullGpu 1 " );
+			continue;
+		}
+		if ( ( !strcmp( argv[i], "-data" ) || !strcmp( argv[i], "--data" ) ) && i + 1 < argc ) {
+			Q_strcat( commandLine, sizeof( commandLine ), "+set fs_datapath \"" );
+			Q_strcat( commandLine, sizeof( commandLine ), argv[++i] );
+			Q_strcat( commandLine, sizeof( commandLine ), "\" " );
+			continue;
+		}
+		if ( ( !strcmp( argv[i], "-retail" ) || !strcmp( argv[i], "--retail" ) ) && i + 1 < argc ) {
+			Q_strcat( commandLine, sizeof( commandLine ), "+set fs_cdpath \"" );
+			Q_strcat( commandLine, sizeof( commandLine ), argv[++i] );
+			Q_strcat( commandLine, sizeof( commandLine ), "\" " );
+			continue;
+		}
+		if ( ( !strcmp( argv[i], "-game" ) || !strcmp( argv[i], "--game" ) ) && i + 1 < argc ) {
+			Q_strcat( commandLine, sizeof( commandLine ), "+set com_game \"" );
+			Q_strcat( commandLine, sizeof( commandLine ), argv[++i] );
+			Q_strcat( commandLine, sizeof( commandLine ), "\" " );
 			continue;
 		}
 		const bool containsSpaces = (strchr(argv[i], ' ') != NULL);
