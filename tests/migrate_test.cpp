@@ -229,7 +229,7 @@ void TestCompareAndRules()
     CHECK(NotAnAsset("gfx/hud/mpi_jlight.jpg") != nullptr);
     CHECK(NotAnAsset("gfx/hud/health.tga") == nullptr);
     CHECK(NotAnAsset("maps/kejim_post.bsp") == nullptr);
-    CHECK(NotAnAsset("levelshots/ffa_bespin.jpg") == nullptr);
+    CHECK(NotAnAsset("levelshots/ffa_bespin.jpg") != nullptr);
     // Multiplayer's models and skins, thrown out by the owner on 25.09.
     CHECK(NotAnAsset("models/map_objects/mp/force_boon.md3") != nullptr);
     CHECK(NotAnAsset("models/map_objects/mp/force_push.jpg") == nullptr); // Outcast's holocron draws it
@@ -249,7 +249,7 @@ void TestCompareAndRules()
     // The retail fonts, and what only multiplayer names (the owner, 25.09).
     CHECK(NotAnAsset("fonts/ergoec.png") != nullptr);
     CHECK(NotAnAsset("levelshots/mp/ffa1.jpg") != nullptr);
-    CHECK(NotAnAsset("levelshots/kejim_post.jpg") == nullptr);
+    CHECK(NotAnAsset("levelshots/kejim_post.jpg") != nullptr);
     CHECK(NotAnAsset("textures/bounty/wall1.jpg") != nullptr);
     CHECK(NotAnAsset("textures/bounty/wall1.tga") != nullptr);
     CHECK(NotAnAsset("gfx/menus/menu_blendbox_extended") != nullptr);
@@ -578,7 +578,8 @@ void TestMaterials()
 
     DfmStats stats;
     const std::string dfm = defs.empty() ? std::string() : ToDfm(defs[0], stats);
-    CHECK(dfm == "dfm 1\n"
+    CHECK(dfm == "@version 1\n"
+                 "@kind dfm\n"
                  "surface metalsteps\n"
                  "bake surfacelight 2000\n"
                  "cull none\n"
@@ -599,7 +600,7 @@ void TestMaterials()
                  "end\n"
                  "sort additive\n");
     CHECK(stats.dropped["qer_editorimage"] == 1 && stats.kept["stage frobnicate"] == 1);
-    CHECK(defs.size() == 2 && ToDfm(defs[1], stats) == "dfm 1\nsky textures/skies/bespin 512 -\n");
+    CHECK(defs.size() == 2 && ToDfm(defs[1], stats) == "@version 1\n@kind dfm\nsky textures/skies/bespin 512 -\n");
 
     // Refused: a brace with no name, a stage in a stage, a file that ends
     // inside a material, a closing brace with nothing open.
@@ -609,7 +610,7 @@ void TestMaterials()
     CHECK(!ParseShaderFile("a { } }", defs, err));
     // An empty stage is a stage, and a # line at the top is skipped.
     CHECK(ParseShaderFile("#define x\na\n{\n{\n}\n}\n", defs, err) && defs.size() == 1);
-    CHECK(defs.size() == 1 && ToDfm(defs[0], stats) == "dfm 1\nstage\nend\n");
+    CHECK(defs.size() == 1 && ToDfm(defs[0], stats) == "@version 1\n@kind dfm\nstage\nend\n");
 
     CHECK(DfmPath("Textures/Kejim/Floor1") == "texture/kejim/floor1.dfm");
     CHECK(DfmPath("models/x/skin.tga") == "model/x/skin.dfm");
@@ -619,7 +620,7 @@ void TestMaterials()
     CHECK(SingularDataPath("scripts/foo.anim.glb") == "script/foo.anim.glb");
     CHECK(SingularDataPath("maps/kejim_post.bsp") == "level/kejim_post.bsp");
     CHECK(SingularLayerPath("shared/textures/a.png") == "shared/texture/a.png");
-    CHECK(SingularLayerPath("ja/levelshots/yavin1.jpg") == "ja/levelshot/yavin1.jpg");
+    CHECK(SingularLayerPath("ja/levelshots/yavin1.jpg") == "ja/levelshots/yavin1.jpg");
     CHECK(DfmPath("../evil").empty());
     CHECK(DfmPath("a b").empty());
 }
@@ -1507,23 +1508,58 @@ void TestGameDefs(const std::filesystem::path& sharedDir)
     CHECK(ConvertSabersToDfscript(saberSrc, out, err));
     CHECK(validateSection(out, desc) && desc.counts.sabers == 1);
 
-    // 4. Real repo files: vehicles (.veh), vehicle weapons (.vwp), NPCs (.npc).
-    if (!sharedDir.empty())
+    // 4. Vehicle weapons (.vwp), vehicles (.veh), and NPCs (.npc) converters,
+    // plus validation of the migrated games/shared/template/**/*.dfscript files.
     {
-        const std::string vwpText = ReadWholeFile(sharedDir / "ext_data/vehicles/weapons/atst_drivable_main.vwp");
-        CHECK(!vwpText.empty());
+        const std::string vwpText =
+            "atst_drivable_main {\n"
+            "  name atst_drivable_main\n"
+            "  projectile 1\n"
+            "  shotFX \"atst/shot\"\n"
+            "  speed 4000\n"
+            "  damage 25\n"
+            "}\n";
         CHECK(ConvertVehicleWeaponsToDfscript(vwpText, out, err));
         CHECK(validateSection(out, desc) && desc.counts.vehicleWeapons == 1);
 
-        const std::string vehText = ReadWholeFile(sharedDir / "ext_data/vehicles/atst_drivable.veh");
-        CHECK(!vehText.empty());
+        const std::string vehText =
+            "atst_drivable {\n"
+            "  name atst_drivable\n"
+            "  type VH_WALKER\n"
+            "  model atst\n"
+            "  speedMax 200\n"
+            "  armor 800\n"
+            "  weap1 atst_drivable_main\n"
+            "}\n";
         CHECK(ConvertVehiclesToDfscript(vehText, out, err));
         CHECK(validateSection(out, desc) && desc.counts.vehicles == 1);
 
-        const std::string npcText = ReadWholeFile(sharedDir / "ext_data/npcs/atst_drivable.npc");
-        CHECK(!npcText.empty());
+        const std::string npcText =
+            "atst_drivable {\n"
+            "  playerModel atst\n"
+            "  class CLASS_VEHICLE\n"
+            "  weapon WP_ATST_MAIN\n"
+            "  health 800\n"
+            "}\n";
         CHECK(ConvertActorsToDfscript(npcText, out, err));
         CHECK(validateSection(out, desc) && desc.counts.templates == 1);
+    }
+    if (!sharedDir.empty())
+    {
+        const char* kSharedScripts[] = {
+            "template/npcs/atst_drivable.dfscript",
+            "template/vehicles/atst_drivable.dfscript",
+            "template/vehicles/weapons/atst_drivable_main.dfscript",
+            "template/vehicles/weapons/atst_drivable_side.dfscript",
+        };
+        for (const char* rel : kSharedScripts)
+        {
+            const std::string text = ReadWholeFile(sharedDir / rel);
+            CHECK(!text.empty());
+            dfscript::File parsed;
+            CHECK(dfscript::Parse(text.c_str(), text.size(), rel, parsed, err));
+            CHECK(parsed.kind == dfscript::Kind::Data);
+        }
     }
 }
 

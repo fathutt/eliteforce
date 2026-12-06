@@ -3785,13 +3785,13 @@ void R_LoadWaterImages( void )
 		| IMGFLAG_NO_COMPRESSION | IMGFLAG_NOSCALE );
 
 	// Both are height and slope fields sampled as numbers, not colour.
-	tr.waterSwellImage = R_FindImageFile( "textures/df3/water_swell", flags | IMGFLAG_LINEAR, 0 );
-	tr.waterRippleImage = R_FindImageFile( "textures/df3/water_ripple", flags | IMGFLAG_LINEAR, 0 );
+	tr.waterSwellImage = R_FindImageFile( "texture/water_swell", flags | IMGFLAG_LINEAR, 0 );
+	tr.waterRippleImage = R_FindImageFile( "texture/water_ripple", flags | IMGFLAG_LINEAR, 0 );
 
 	if ( !tr.waterSwellImage || !tr.waterRippleImage ) {
 		CL_RefPrintf( PRINT_WARNING, "WARNING: the water normal maps are missing "
-			"from textures/df3. Liquids will be drawn flat. They are built by "
-			"tools/watergen/build_water.py and shipped in base/textures.\n" );
+			"from texture/. Liquids will be drawn flat. They are built by "
+			"tools/watergen/build_water.py and shipped in assets/texture.\n" );
 
 		if ( !tr.waterSwellImage )
 			tr.waterSwellImage = tr.whiteImage;

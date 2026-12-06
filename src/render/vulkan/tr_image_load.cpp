@@ -28,6 +28,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "tr_common.h"
 #include "../common/image_header.h"
+#include "asset/dfm.h"
 
 const int MAX_IMAGE_LOADERS = 10;
 struct ImageLoaderMap
@@ -810,27 +811,70 @@ improvement to trust it - a .jpg misnamed .tga would load instead of failing -
 but it would be a silent change to which files the game accepts, and this commit
 is meant to change nothing at all.
 */
-// Where a search starts. Anything below zero means "the name as it was given",
-// which is a candidate only when its extension names a loader we have.
-#define DF3_IMGPROBE_FIRST	(-1)
+// Where a search starts:
+//   -2 (DF3_IMGPROBE_DATA): canonical singular data/ PNG path (AMG-03), e.g.
+//      "textures/yavin/wall" -> "texture/yavin/wall.png", winning ahead of
+//      legacy plural paths and retail .pk3 files.
+//   -1 (DF3_IMGPROBE_VERBATIM): the caller's exact name when it already carries
+//      an extension we have a loader for.
+//   0..numImageLoaders-1: legacy plural/original stem with each loader extension
+//      (fallback for retail .pk3 and test fixtures until D2).
+#define DF3_IMGPROBE_FIRST	(-2)
+#define DF3_IMGPROBE_VERBATIM	(-1)
+
+static std::atomic<int> tr_imageFromData{ 0 };
+
+int R_ImageDataLoadCount( void )
+{
+	return tr_imageFromData.load( std::memory_order_relaxed );
+}
 
 static qboolean R_ImageFindAndRead( const char *shortname, int *probe, df3ImageFile_t *f )
 {
 	const char				*extension = COM_GetExtension( shortname );
 	const ImageLoaderMap	*imageLoader = FindImageLoader( extension );
+	const ImageLoaderMap	*pngLoader = FindImageLoader( "png" );
 	char					extensionlessName[MAX_QPATH];
+	char					singularPngPath[MAX_QPATH];
+	const std::string		singularStem = df3::dfm::SingularDataPath(
+		df3::dfm::NormalizeStem( shortname ) );
+	const qboolean			haveSingularPng = ( pngLoader != NULL && !singularStem.empty() &&
+		singularStem.size() + 4 < sizeof( singularPngPath ) ) ? qtrue : qfalse;
 
 	COM_StripExtension( shortname, extensionlessName, sizeof( extensionlessName ) );
+	if ( haveSingularPng )
+	{
+		Com_sprintf( singularPngPath, sizeof( singularPngPath ), "%s.png", singularStem.c_str() );
+	}
+	else
+	{
+		singularPngPath[0] = '\0';
+	}
 
 	for ( ; *probe < numImageLoaders; (*probe)++ )
 	{
 		const ImageLoaderMap	*tryLoader;
 		const char				*name;
+		const qboolean			isDataProbe = ( *probe == DF3_IMGPROBE_FIRST ) ? qtrue : qfalse;
 
-		if ( *probe < 0 )
+		if ( isDataProbe )
+		{
+			if ( !haveSingularPng )
+			{
+				continue;
+			}
+			tryLoader = pngLoader;
+			name = singularPngPath;
+		}
+		else if ( *probe == DF3_IMGPROBE_VERBATIM )
 		{
 			if ( imageLoader == NULL )
 			{
+				continue;
+			}
+			if ( haveSingularPng && Q_stricmp( shortname, singularPngPath ) == 0 )
+			{
+				// Already tried as the canonical singular PNG path.
 				continue;
 			}
 
@@ -848,6 +892,11 @@ static qboolean R_ImageFindAndRead( const char *shortname, int *probe, df3ImageF
 			}
 
 			name = va( "%s.%s", extensionlessName, tryLoader->extension );
+			if ( haveSingularPng && Q_stricmp( name, singularPngPath ) == 0 )
+			{
+				// Already tried as the canonical singular PNG path.
+				continue;
+			}
 		}
 
 		// PER-CANDIDATE FIELDS ONLY, and this is not a tidiness point.
@@ -908,6 +957,9 @@ static qboolean R_ImageFindAndRead( const char *shortname, int *probe, df3ImageF
 					f->len = f->loc.len;
 					f->headerFormat = hdr;
 					f->headerWidth = w;
+					if ( isDataProbe ) {
+						tr_imageFromData.fetch_add( 1, std::memory_order_relaxed );
+					}
 					f->headerHeight = h;
 					f->deferredRead = qtrue;
 
@@ -938,6 +990,9 @@ static qboolean R_ImageFindAndRead( const char *shortname, int *probe, df3ImageF
 		f->headerFormat = tr_imageHeaderFormat;
 		f->headerWidth = tr_imageHeaderWidth;
 		f->headerHeight = tr_imageHeaderHeight;
+		if ( isDataProbe ) {
+			tr_imageFromData.fetch_add( 1, std::memory_order_relaxed );
+		}
 
 		(*probe)++;
 		return qtrue;

@@ -4550,7 +4550,7 @@ void RE_LoadWorldMap_Actual( const char *name, world_t &worldData, int index )
 }
 
 void R_ReportFakeLightVolumes( void );
-void R_ReportSuffixedMaps( void );
+void R_ReportMaterialMaps( void );
 /*
 =================
 R_ReTessellateWorld
@@ -4749,7 +4749,7 @@ void RE_LoadWorldMap( const char *name )
 	// arriving after the world is loaded - a character's skin is parsed when the
 	// character is spawned - and one line after the world would report a number
 	// that is still going up.
-	R_ReportSuffixedMaps();
+	R_ReportMaterialMaps();
 
 	R_ReportPatches();
 

@@ -437,8 +437,8 @@ def main():
         print("symbols: no separate file in this build - a Linux .so and a "
               "MinGW .exe both carry their debug information inside")
 
-    if "assets/df3_manifest.txt" not in asset_files:
-        print("assemble: assets/df3_manifest.txt is not in the build, so the engine "
+    if "assets/manifest.def" not in asset_files:
+        print("assemble: assets/manifest.def is not in the build, so the engine "
               "will not be able to check this install. Build the manifest target.",
               file=sys.stderr)
         return 1

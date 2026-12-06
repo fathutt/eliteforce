@@ -1,0 +1,18 @@
+@version 1
+@kind data
+
+# atst_drivable chin guns (ATST_MAIN_*).
+vehicle_weapons {
+  atst_drivable_main {
+    name:          atst_drivable_main
+    projectile:    1
+    shot_fx:       atst/shot
+    impact_fx:     atst/wall_impact
+    speed:         4000
+    damage:        25
+    ammo_per_shot: 1
+    width:         6
+    height:        6
+    lifetime:      10000
+  }
+}

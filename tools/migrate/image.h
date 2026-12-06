@@ -62,10 +62,11 @@ std::vector<uint8_t> EncodePng(const Image& img);
 // copied as they are; this is the check that they are what they say.
 bool LooksLikePng(const uint8_t* pData, size_t size, uint32_t* pWidth, uint32_t* pHeight);
 
-// Is this a JPEG: the start-of-image marker and a marker after it. JPEG stays
-// JPEG in data/ (owner, 24.09: "leave it as it is for now") -- it is already
-// compressed with loss, and as PNG it would only freeze that at x3.55 the size.
+// Is this a JPEG: the start-of-image marker and a marker after it.
 bool LooksLikeJpeg(const uint8_t* pData, size_t size);
+
+// Decodes a retail JPEG into an 8-bit RGB image for lossless PNG output in data/.
+bool DecodeJpeg(const uint8_t* pData, size_t size, Image& out, std::string& err);
 
 } // namespace df3migrate
 

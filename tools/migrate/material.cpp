@@ -319,7 +319,7 @@ bool ParseShaderFile(const std::string& text, std::vector<ShaderDef>& out, std::
 
 std::string ToDfm(const ShaderDef& def, DfmStats& stats)
 {
-    std::string out = "dfm 1\n";
+    std::string out = "@version 1\n@kind dfm\n";
     size_t nextStage = 0;
     bool bInStage = false;
     for (size_t i = 0; i < def.lines.size(); i++)

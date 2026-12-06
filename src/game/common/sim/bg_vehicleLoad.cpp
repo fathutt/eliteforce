@@ -30,6 +30,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "core/ratl/string_vs.h"
 #include "core/ext_data.h"
+#include "sim/dfscript_parms.h"
 
 #ifdef QAGAME
 extern void G_SetSharedVehicleFunctions( vehicleInfo_t *pVehInfo );
@@ -1299,6 +1300,44 @@ void BG_ResetVehicleState( void )
 	VehWeaponParms[0] = '\0';
 }
 
+static void BG_LoadDfscriptParmsDir( df3ExtData_t *parms, const char *dir, const char *sectionName, const char *errLabel )
+{
+	char		listBuf[2048];
+	const int	fileCnt = gi.FS_GetFileList( dir, ".dfscript", listBuf, sizeof( listBuf ) );
+	char		*holdChar = listBuf;
+	int			nameLen = 0;
+
+	for ( int i = 0; i < fileCnt; i++, holdChar += nameLen + 1 )
+	{
+		char *buffer = NULL;
+		nameLen = strlen( holdChar );
+		const char *path = va( "%s/%s", dir, holdChar );
+		const int len = gi.FS_ReadFile( path, (void **)&buffer );
+		if ( len < 0 || !buffer )
+		{
+			Com_Printf( "error reading file %s\n", path );
+			continue;
+		}
+		std::string q3Text;
+		std::string err;
+		const bool ok = DF3_DfscriptToQ3Parms( buffer, (size_t)len, path, sectionName, q3Text, err );
+		gi.FS_FreeFile( buffer );
+		if ( !ok )
+		{
+			Com_Error( ERR_DROP, "Invalid .dfscript %s: %s", path, err.c_str() );
+		}
+		if ( q3Text.empty() )
+		{
+			continue;
+		}
+		if ( (int)q3Text.size() > DF3_ExtDataRoom( parms ) )
+		{
+			Com_Error( ERR_DROP, "%s are too large", errLabel );
+		}
+		DF3_ExtDataAppend( parms, q3Text.data(), (int)q3Text.size() );
+	}
+}
+
 void BG_VehWeaponLoadParms( void )
 {
 	int			len, vehExtFNLen, fileCnt, i;
@@ -1361,6 +1400,8 @@ void BG_VehWeaponLoadParms( void )
 	}
 
 	gi.Free(tempReadBuffer);	tempReadBuffer = NULL;
+
+	BG_LoadDfscriptParmsDir( &parms, "template/vehicles/weapons", "vehicle_weapons", "Vehicle Weapon extensions (*.dfscript)" );
 }
 
 void BG_VehicleLoadParms( void )
@@ -1415,6 +1456,8 @@ void BG_VehicleLoadParms( void )
 	}
 
 	gi.Free(tempReadBuffer);	tempReadBuffer = NULL;
+
+	BG_LoadDfscriptParmsDir( &parms, "template/vehicles", "vehicles", "Vehicle extensions (*.dfscript)" );
 
 	numVehicles = 1;//first one is null/default
 	//set the first vehicle to default data

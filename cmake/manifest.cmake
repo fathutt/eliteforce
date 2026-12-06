@@ -26,7 +26,7 @@
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 
 function(df3_add_manifest TARGET_NAME)
-    set(MANIFEST "${DF3_ASSETS_DIR}/df3_manifest.txt")
+    set(MANIFEST "${DF3_ASSETS_DIR}/manifest.def")
 
     set(DATA_TARGETS "")
     foreach(DEP fonts rml materials textures icons text shaders)

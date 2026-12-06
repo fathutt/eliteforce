@@ -10,8 +10,11 @@ Free Software Foundation -- version 2 only, not "or any later version".
 
 #include "tools/migrate/image.h"
 
+#include <setjmp.h>
+#include <stdio.h>
 #include <string.h>
 
+#include <jpeglib.h>
 #include <zlib.h>
 
 namespace df3migrate
@@ -226,6 +229,86 @@ bool LooksLikePng(const uint8_t* p, size_t size, uint32_t* pWidth, uint32_t* pHe
 bool LooksLikeJpeg(const uint8_t* p, size_t size)
 {
     return size >= 4 && p[0] == 0xff && p[1] == 0xd8 && p[2] == 0xff;
+}
+
+namespace
+{
+
+struct JpegErrMgr
+{
+    jpeg_error_mgr pub;
+    jmp_buf env;
+    char msg[JMSG_LENGTH_MAX];
+};
+
+void JpegErrorExit(j_common_ptr cinfo)
+{
+    JpegErrMgr* err = reinterpret_cast<JpegErrMgr*>(cinfo->err);
+    (*cinfo->err->format_message)(cinfo, err->msg);
+    longjmp(err->env, 1);
+}
+
+void JpegOutputMessage(j_common_ptr)
+{
+    // Suppress stderr chatter on corrupt inputs; errors go through err.
+}
+
+} // namespace
+
+bool DecodeJpeg(const uint8_t* p, size_t size, Image& out, std::string& err)
+{
+    out = Image();
+    if (!LooksLikeJpeg(p, size))
+    {
+        err = "JPEG: missing SOI marker";
+        return false;
+    }
+
+    jpeg_decompress_struct cinfo;
+    JpegErrMgr jerr;
+    cinfo.err = jpeg_std_error(&jerr.pub);
+    jerr.pub.error_exit = JpegErrorExit;
+    jerr.pub.output_message = JpegOutputMessage;
+    jerr.msg[0] = '\0';
+
+    if (setjmp(jerr.env))
+    {
+        jpeg_destroy_decompress(&cinfo);
+        err = std::string("JPEG: ") + (jerr.msg[0] ? jerr.msg : "decode failed");
+        return false;
+    }
+
+    jpeg_create_decompress(&cinfo);
+    jpeg_mem_src(&cinfo, p, static_cast<unsigned long>(size));
+    jpeg_read_header(&cinfo, TRUE);
+    cinfo.out_color_space = JCS_RGB;
+    jpeg_start_decompress(&cinfo);
+
+    const uint32_t w = static_cast<uint32_t>(cinfo.output_width);
+    const uint32_t h = static_cast<uint32_t>(cinfo.output_height);
+    const int comps = cinfo.output_components;
+    if (w == 0 || h == 0 || comps != 3)
+    {
+        jpeg_destroy_decompress(&cinfo);
+        err = "JPEG: unsupported dimensions or channel count";
+        return false;
+    }
+
+    out.width = w;
+    out.height = h;
+    out.channels = 3;
+    out.pixels.resize(static_cast<size_t>(w) * h * 3u);
+
+    const size_t stride = static_cast<size_t>(w) * 3u;
+    while (cinfo.output_scanline < cinfo.output_height)
+    {
+        JSAMPROW row = out.pixels.data() + static_cast<size_t>(cinfo.output_scanline) * stride;
+        jpeg_read_scanlines(&cinfo, &row, 1);
+    }
+
+    jpeg_finish_decompress(&cinfo);
+    jpeg_destroy_decompress(&cinfo);
+    return true;
 }
 
 } // namespace df3migrate

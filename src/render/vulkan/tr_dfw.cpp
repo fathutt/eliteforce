@@ -22,8 +22,11 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #include <utility>
 #include <vector>
 
-// Defined in tr_bsp.cpp
+// Defined in tr_bsp.cpp / tr_shader.cpp
 extern void R_CreateLightGridImage( world_t &worldData );
+#ifdef USE_VK_PBR
+extern void R_ReportMaterialMaps( void );
+#endif
 
 struct dfwRenderData_s
 {
@@ -657,6 +660,9 @@ qboolean R_TryLoadDfwWorldMap( const char *name, world_t &worldData, int index )
 
 	CL_RefPrintf( PRINT_ALL, "R_LoadWorldMap: loaded %s (clusters=%u surfs=%i models=%i, 0 runtime patch tess)\n",
 				  dfwPath.c_str(), (unsigned)w.clusters.size(), worldData.numsurfaces, numModels );
+#ifdef USE_VK_PBR
+	R_ReportMaterialMaps();
+#endif
 	return qtrue;
 }
 

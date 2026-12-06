@@ -22,6 +22,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 //NPC_stats.cpp
 #include "core/ext_data.h"
+#include "sim/dfscript_parms.h"
 #include "sim/b_local.h"
 #include "sim/b_public.h"
 #include "sim/anims.h"
@@ -4151,6 +4152,46 @@ static void NPC_LoadParmsDir( df3ExtData_t *parms, const char *dir )
 	}
 }
 
+static void NPC_LoadDfscriptDir( df3ExtData_t *parms, const char *dir )
+{
+	char		listBuf[2048];
+	const int	fileCnt = gi.FS_GetFileList( dir, ".dfscript", listBuf, sizeof( listBuf ) );
+	char		*holdChar = listBuf;
+	int			nameLen = 0;
+
+	for ( int i = 0; i < fileCnt; i++, holdChar += nameLen + 1 )
+	{
+		char *buffer = NULL;
+		nameLen = strlen( holdChar );
+		const char *path = va( "%s/%s", dir, holdChar );
+		const int len = gi.FS_ReadFile( path, (void **)&buffer );
+		if ( len < 0 || !buffer )
+		{
+			gi.Printf( "NPC_LoadParms: error reading file %s\n", path );
+			continue;
+		}
+		std::string q3Text;
+		std::string err;
+		const bool ok = DF3_DfscriptToQ3Parms( buffer, (size_t)len, path, "templates", q3Text, err );
+		gi.FS_FreeFile( buffer );
+		if ( !ok )
+		{
+			G_Error( "NPC_LoadParms: invalid .dfscript %s: %s", path, err.c_str() );
+		}
+		if ( q3Text.empty() )
+		{
+			continue;
+		}
+		std::string mutableText = q3Text;
+		const int compLen = COM_Compress( mutableText.data() );
+		if ( compLen > DF3_ExtDataRoom( parms ) )
+		{
+			G_Error( "NPC_LoadParms: ran out of space before reading %s", path );
+		}
+		DF3_ExtDataAppend( parms, mutableText.data(), compLen );
+	}
+}
+
 void NPC_LoadParms( void )
 {
 	df3ExtData_t	parms;
@@ -4160,7 +4201,7 @@ void NPC_LoadParms( void )
 	DF3_ExtDataInit( &parms, NPCParms, sizeof( NPCParms ) );
 
 	// Optional Outcast single-file roster (ext_data/NPCs.cfg), followed by
-	// ext_data/*.npc and Academy's ext_data/npcs/*.npc.
+	// ext_data/*.npc, ext_data/npcs/*.npc, and DF3 template/npcs/*.dfscript.
 	int len = gi.FS_ReadFile( "ext_data/NPCs.cfg", (void **)&buffer );
 	if ( len >= 0 )
 	{
@@ -4175,4 +4216,5 @@ void NPC_LoadParms( void )
 
 	NPC_LoadParmsDir( &parms, "ext_data" );
 	NPC_LoadParmsDir( &parms, "ext_data/npcs" );
+	NPC_LoadDfscriptDir( &parms, "template/npcs" );
 }

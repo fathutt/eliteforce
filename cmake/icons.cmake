@@ -22,7 +22,7 @@ function(df3_add_icons TARGET_NAME)
     set(ICON_SRC "${CMAKE_SOURCE_DIR}/assets/icons")
     set(ICON_DST "${DF3_ASSETS_DIR}/icons")
 
-    file(GLOB ICON_FILES "${ICON_SRC}/*.png")
+    file(GLOB ICON_FILES "${ICON_SRC}/*.png" "${ICON_SRC}/*.dfm")
 
     if(NOT ICON_FILES)
         message(WARNING

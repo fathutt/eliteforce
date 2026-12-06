@@ -1,0 +1,91 @@
+/*
+===========================================================================
+Copyright (C) 2026 DF3 Engine contributors
+
+DF3 Engine is free software; you can redistribute it and/or modify it under
+the terms of the GNU General Public License version 2 as published by the
+Free Software Foundation -- version 2 only, not "or any later version".
+===========================================================================
+*/
+
+#pragma once
+
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace df3::dfm
+{
+
+// Material file header contract shared with DF2 (FMT-155 / MAT-03):
+//   line 1: @version 1
+//   line 2: @kind dfm
+inline constexpr const char* kHeaderVersionLine = "@version 1";
+inline constexpr const char* kHeaderKindLine = "@kind dfm";
+
+struct Directive
+{
+	int line = 0;
+	std::vector<std::string> tokens;
+};
+
+struct Stage
+{
+	int startLine = 0;
+	std::vector<Directive> directives;
+};
+
+struct Document
+{
+	std::vector<Directive> body;
+	std::vector<Stage> stages;
+};
+
+// Default lighting context when a single-stage PBR/DF1/DF2 .dfm omits explicit
+// `stage ... end` blocks and relies on the renderer's standard lighting pass.
+enum class DefaultLighting
+{
+	Diffuse,     // LIGHTMAP_NONE (models/entities: rgbGen lightingDiffuse)
+	Vertex,      // LIGHTMAP_BY_VERTEX (rgbGen exactVertex)
+	Ui2D,        // LIGHTMAP_2D (UI quad: alpha blend + vertex color/alpha)
+	WhiteImage,  // LIGHTMAP_WHITEIMAGE (fullbright world)
+	Lightmap     // lightmapIndex >= 0 (world lightmap + albedo modulate)
+};
+
+// Maps a legacy plural top-level data folder (textures/, models/, effects/, ...)
+// to its canonical singular DF3 folder (texture/, model/, effect/, ...).
+// Paths already singular or without a mapped prefix are returned normalized
+// (lowercase, forward slashes). Note: levelshots/ is intentionally NOT mapped.
+std::string SingularDataPath(std::string_view relPath);
+
+// Normalizes a material or image stem: lowercase, backslashes -> '/', and
+// strips known image/material extensions (.tga, .jpg, .jpeg, .png, .roq, .dfm).
+std::string NormalizeStem(std::string_view path);
+
+// Returns the VFS path of the .dfm file for a material name, e.g.
+// "textures/yavin/wall" -> "texture/yavin/wall.dfm".
+// Returns an empty string if the name is empty, absolute, contains "..", or
+// uses disallowed characters.
+std::string MaterialPath(std::string_view materialName);
+
+// Parses a .dfm text document with strict 2-line header validation:
+//   line 1 MUST be "@version 1"
+//   line 2 MUST be "@kind dfm"
+// Returns false with a diagnostic in `err` on invalid header or malformed
+// stage/end nesting.
+bool Parse(std::string_view text, Document& out, std::string& err);
+
+// Lowers a parsed .dfm document into canonical renderer shader body text
+// (everything inside `{ ... }` for ParseShader in tr_shader.cpp).
+// Unknown directives are skipped with warnings (FMT-MIDDLE / EVO-02).
+// `sourceLabel` is used in warning messages (typically the VFS path).
+bool ToShaderBody(
+	const Document& doc,
+	std::string_view materialName,
+	std::string_view sourceLabel,
+	DefaultLighting lighting,
+	std::string& outBody,
+	std::vector<std::string>& warnings,
+	std::string& err);
+
+} // namespace df3::dfm

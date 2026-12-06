@@ -17,13 +17,9 @@ function(df3_add_game_data TARGET_NAME)
     file(GLOB_RECURSE GAME_FILES RELATIVE "${GAME_SRC}"
         "${GAME_SRC}/*.dfscript"
         "${GAME_SRC}/*.def"
+        "${GAME_SRC}/*.dfm"
         "${GAME_SRC}/*.rml"
         "${GAME_SRC}/*.rcss"
-        "${GAME_SRC}/*.txt"
-        "${GAME_SRC}/*.veh"
-        "${GAME_SRC}/*.vwp"
-        "${GAME_SRC}/*.npc"
-        "${GAME_SRC}/*.shader"
         "${GAME_SRC}/*.png")
 
     if(NOT GAME_FILES)
@@ -34,14 +30,12 @@ function(df3_add_game_data TARGET_NAME)
     set(COPIED "")
     foreach(REL ${GAME_FILES})
         set(SRC "${GAME_SRC}/${REL}")
-        # Map <game>/materials/<name>.shader -> <game>/shaders/<name>.shader
-        string(REGEX REPLACE "^([^/]+)/materials/" "\\1/shaders/" DST_REL "${REL}")
-        set(DST "${GAME_DST}/${DST_REL}")
+        set(DST "${GAME_DST}/${REL}")
         add_custom_command(
             OUTPUT "${DST}"
             COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${SRC}" "${DST}"
             DEPENDS "${SRC}"
-            COMMENT "game_data ${DST_REL}"
+            COMMENT "game_data ${REL}"
             VERBATIM)
         list(APPEND COPIED "${DST}")
     endforeach()

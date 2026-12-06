@@ -100,43 +100,34 @@ cvar_t  *com_game;
 
 /*
 =================
-Com_CheckGameAssets
+Com_FormatDiscoveredGames
 
-Started as one game on the other's assets, said so, and stopped.
-
-The test is for a CONTRADICTION and not for absence, and the difference is the
-whole design. Each game's assets carry a file the other's do not - the launcher
-already names them for the same reason - so "the other game's marker is here and
-ours is not" is a definite statement. "Neither is here" is not: it is what a
-fixture map looks like, and what a fresh checkout looks like, and there is a
-bench lane whose whole point is that the engine starts in that state and
-explains itself rather than dying.
-
-Erring on absence would have killed that lane and every headless run with it,
-which is how a check written to be strict ends up being deleted.
+Helper for startup installation refusal messages (AST-18): lists every game
+found under <data>/<id>/game.dfscript so a missing or misspelled game id tells
+the player what IS installed.
 =================
 */
-static void Com_CheckGameAssets( void )
+static std::string Com_FormatDiscoveredGames( void )
 {
-	const char	*ours = com_outcast ? "ui/jk2hud.txt" : "ui/jahud.txt";
-	const char	*theirs = com_outcast ? "ui/jahud.txt" : "ui/jk2hud.txt";
-
-	if ( FS_ReadFile( ours, NULL ) > 0 ) {
-		return;		// our own assets are here; nothing to say
+	char dataRoot[MAX_OSPATH];
+	const char *basePath = Cvar_VariableString( "fs_basepath" );
+	const char *dataArg = Cvar_VariableString( "fs_datapath" );
+	if ( !DF3_DataRootFor( dataArg, std::getenv( "DF3_DATA" ), basePath, dataRoot, sizeof( dataRoot ) ) ) {
+		return "(data root not resolved)";
 	}
-
-	if ( FS_ReadFile( theirs, NULL ) <= 0 ) {
-		return;		// neither is here - see the note above
+	df3GameEntry_t games[16];
+	const int n = DF3_DiscoverGames( dataRoot, games, 16, NULL, 0 );
+	if ( n <= 0 ) {
+		return std::string( "(none found under " ) + dataRoot + ")";
 	}
-
-	Com_Error( ERR_FATAL,
-		"com_game says %s, and the assets found are %s.\n\n"
-		"%s is present and %s is not, so this is the other game's "
-		"installation. Set com_game on the command line, or point the engine "
-		"at the right directory.",
-		com_outcast ? "outcast" : "academy",
-		com_outcast ? "Jedi Academy's" : "Jedi Outcast's",
-		theirs, ours );
+	std::string out;
+	for ( int i = 0; i < n; ++i ) {
+		if ( !out.empty() ) {
+			out += ", ";
+		}
+		out += games[i].id;
+	}
+	return out;
 }
 #ifndef _WIN32
 cvar_t	*com_ansiColor = NULL;
@@ -1608,45 +1599,54 @@ void Com_Init( char *commandLine ) {
 
 		FS_InitFilesystem ();	//uses z_malloc
 
-		// Load and strictly validate data/<id>/game.dfscript (FMT-14, ARC-89).
-		// A malformed file is a fatal load refusal; a minimal test fixture without
-		// game.dfscript continues with an empty description and logs a warning.
+		// Load and strictly validate data/<id>/game.dfscript (FMT-14, ARC-89, AST-18).
+		// Missing or malformed game data is a loud startup refusal naming what is missing.
 		{
 			DF3_GameDesc_Reset();
-			if ( FS_ReadFile( "game.dfscript", NULL ) > 0 ) {
-				const auto readFromVfs = []( const std::string& path, std::string& text, std::string& err ) -> bool {
-					void *buf = NULL;
-					long len = FS_ReadFile( path.c_str(), &buf );
-					if ( len <= 0 || !buf ) {
-						// Also allow data-root-prefixed includes like "shared/..." or "<id>/..."
-						const size_t slash = path.find( '/' );
-						if ( slash != std::string::npos ) {
-							const std::string tail = path.substr( slash + 1 );
-							len = FS_ReadFile( tail.c_str(), &buf );
-						}
-					}
-					if ( len <= 0 || !buf ) {
-						err = "cannot read `" + path + "` from VFS";
-						return false;
-					}
-					text.assign( static_cast<const char*>( buf ), static_cast<size_t>( len ) );
-					FS_FreeFile( buf );
-					return true;
-				};
-				df3GameDesc_t desc;
-				std::string err;
-				if ( !DF3_GameDesc_LoadFromReader( "game.dfscript", readFromVfs, desc, err ) ) {
-					Com_Error( ERR_FATAL, "game.dfscript refused: %s", err.c_str() );
-				}
-				DF3_GameDesc_SetActive( desc );
-				Com_Printf( "game description: %s (%s, %d difficulties, %d movies)\n",
-					desc.title, desc.dir, desc.difficultyCount, desc.movieCount );
-			} else {
-				Com_Printf( S_COLOR_YELLOW "game.dfscript not found; running with empty game description\n" );
+			if ( FS_ReadFile( "game.dfscript", NULL ) <= 0 ) {
+				const std::string avail = Com_FormatDiscoveredGames();
+				Com_Error( ERR_FATAL,
+					"Missing game data: data/%s/game.dfscript was not found.\n\n"
+					"Selected game: %s (discovered under data/: %s).\n"
+					"Install the game data folder under data/%s/ or pass +set com_game <id>.",
+					Com_GameId(), Com_GameId(), avail.c_str(), Com_GameId() );
 			}
+			const auto readFromVfs = []( const std::string& path, std::string& text, std::string& err ) -> bool {
+				void *buf = NULL;
+				long len = FS_ReadFile( path.c_str(), &buf );
+				if ( len <= 0 || !buf ) {
+					// Also allow data-root-prefixed includes like "shared/..." or "<id>/..."
+					const size_t slash = path.find( '/' );
+					if ( slash != std::string::npos ) {
+						const std::string tail = path.substr( slash + 1 );
+						len = FS_ReadFile( tail.c_str(), &buf );
+					}
+				}
+				if ( len <= 0 || !buf ) {
+					err = "cannot read `" + path + "` from VFS";
+					return false;
+				}
+				text.assign( static_cast<const char*>( buf ), static_cast<size_t>( len ) );
+				FS_FreeFile( buf );
+				return true;
+			};
+			df3GameDesc_t desc;
+			std::string err;
+			if ( !DF3_GameDesc_LoadFromReader( "game.dfscript", readFromVfs, desc, err ) ) {
+				Com_Error( ERR_FATAL, "game.dfscript refused: %s", err.c_str() );
+			}
+			if ( desc.dir[0] && Q_stricmp( desc.dir, Com_GameId() ) != 0 ) {
+				Com_Error( ERR_FATAL,
+					"Game data mismatch: com_game is '%s', but data/%s/game.dfscript declares dir '%s'.",
+					Com_GameId(), Com_GameId(), desc.dir );
+			}
+			DF3_GameDesc_SetActive( desc );
+			Com_Printf( "game description: %s (%s, %d difficulties, %d movies)\n",
+				desc.title, desc.dir, desc.difficultyCount, desc.movieCount );
 		}
 
-		Com_CheckGameAssets();
+		// Verify every file listed in assets/manifest.def is present (AST-18).
+		Com_ReportShippedData();
 
 		Com_InitJournaling();
 
@@ -1817,7 +1817,7 @@ void Com_Init( char *commandLine ) {
 		// Last, and where a person looks. Everything above this line can fail
 		// in ways that a missing file explains, so the list of missing files
 		// belongs under them rather than scrolled off above.
-		Com_ReportShippedData();
+		// Shipped assets were already verified in Com_Init before CL_Init (AST-18).
 
 		Com_Printf ("--- Common Initialization Complete ---\n");
 
@@ -2217,9 +2217,9 @@ void Com_ReportShippedData( void )
 	int			found = 0, missing = 0;
 	int			i;
 
-	size = FS_ReadFile( "df3_manifest.txt", &manifest.v );
+	size = FS_ReadFile( "manifest.def", &manifest.v );
 	if ( manifest.c == NULL || size <= 0 ) {
-		Com_Printf( S_COLOR_YELLOW "assets/df3_manifest.txt is missing, so none of the "
+		Com_Printf( S_COLOR_YELLOW "assets/manifest.def is missing, so none of the "
 			"data this build produces reached this install.\n" );
 		Com_Printf( S_COLOR_YELLOW "  Copy the whole of build/assets beside the "
 			"executable, not parts of it - see tools/package/assemble.py.\n" );
@@ -2272,6 +2272,10 @@ void Com_ReportShippedData( void )
 			"whole of build/assets beside the executable\n", missing, found + missing );
 		Com_Printf( S_COLOR_YELLOW "  - see tools/package/assemble.py, which does "
 			"exactly that in one command.\n" );
+		Com_Error( ERR_FATAL,
+			"Incomplete installation: %i of %i required engine asset file(s) listed in "
+			"assets/manifest.def are missing (see the 'missing' list above).",
+			missing, found + missing );
 	} else {
 		Com_Printf( "all %i file(s) this build ships under assets are in place\n", found );
 	}

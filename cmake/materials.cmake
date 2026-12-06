@@ -17,25 +17,25 @@
 #============================================================================
 
 function(df3_add_materials TARGET_NAME)
-    set(MAT_SRC "${CMAKE_SOURCE_DIR}/assets/materials")
-    set(MAT_DST "${DF3_ASSETS_DIR}/shaders")
+    set(MAT_SRC "${CMAKE_SOURCE_DIR}/assets/gfx")
+    set(MAT_DST "${DF3_ASSETS_DIR}/gfx")
 
-    file(GLOB MAT_FILES "${MAT_SRC}/*.shader")
+    file(GLOB_RECURSE MAT_FILES RELATIVE "${MAT_SRC}" "${MAT_SRC}/*.dfm")
 
     if(NOT MAT_FILES)
-        message(STATUS "materials: nothing in assets/materials")
+        message(STATUS "materials: nothing in assets/gfx")
         return()
     endif()
 
     set(COPIED "")
-    foreach(SRC ${MAT_FILES})
-        get_filename_component(NAME "${SRC}" NAME)
-        set(DST "${MAT_DST}/${NAME}")
+    foreach(REL ${MAT_FILES})
+        set(SRC "${MAT_SRC}/${REL}")
+        set(DST "${MAT_DST}/${REL}")
         add_custom_command(
             OUTPUT "${DST}"
             COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${SRC}" "${DST}"
             DEPENDS "${SRC}"
-            COMMENT "material ${NAME}"
+            COMMENT "material ${REL}"
             VERBATIM)
         list(APPEND COPIED "${DST}")
     endforeach()

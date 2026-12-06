@@ -155,7 +155,6 @@ std::string SingularDataPath(const std::string& relPath)
         {"textures", "texture"},
         {"effects", "effect"},
         {"scripts", "script"},
-        {"levelshots", "levelshot"},
         {"powerups", "powerup"},
         {"sprites", "sprite"},
         {"maps", "level"},
@@ -732,6 +731,8 @@ const char* NotAnAsset(const std::string& path)
 {
     if (path.compare(0, 6, "saves/") == 0)
         return "a player's saved games";
+    if (path.compare(0, 11, "levelshots/") == 0)
+        return "retail level screenshots are not used in DF3 (owner 06.12)";
     // sound/chars/ is the English speech; chr_d, chr_e and chr_f are German,
     // Spanish and French.
     if (path.compare(0, 10, "sound/chr_") == 0)

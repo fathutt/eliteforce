@@ -21,6 +21,9 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 */
 
 #include "tr_local.h"
+#include "asset/dfm.h"
+#include <string>
+#include <vector>
 
 // tr_shader.c -- this file deals with the parsing and definition of shaders
 
@@ -1323,14 +1326,16 @@ static qboolean ParseStage(shaderStage_t *stage, const char **text)
 #ifdef USE_VK_PBR 
 		else if ( (!Q_stricmp(token, "normalMap") || !Q_stricmp(token, "normalHeightMap")) )
 		{
+			const qboolean isNormalHeight = !Q_stricmp(token, "normalHeightMap") ? qtrue : qfalse;
 			token = COM_ParseExt(text, qfalse);
 			if ( !token[0] )
 			{
-				CL_RefPrintf(PRINT_WARNING, "WARNING: missing parameter for 'normalMap' keyword in shader '%s'\n", shader.name);
+				CL_RefPrintf(PRINT_WARNING, "WARNING: missing parameter for '%s' keyword in shader '%s'\n",
+					isNormalHeight ? "normalHeightMap" : "normalMap", shader.name);
 				return qfalse;
 			}
 
-			stage->normalMapType = !Q_stricmp(token, "normalHeightMap") ? PHYS_NORMALHEIGHT : PHYS_NORMAL;
+			stage->normalMapType = isNormalHeight ? PHYS_NORMALHEIGHT : PHYS_NORMAL;
 
 			Q_strncpyz( bufferNormalTextureName, token, sizeof(bufferNormalTextureName) );
 
@@ -1359,13 +1364,15 @@ static qboolean ParseStage(shaderStage_t *stage, const char **text)
 		}
 		else if ( (!Q_stricmp(token, "rmoMap") || !Q_stricmp(token, "rmosMap")) )
 		{
+			const qboolean isRmos = !Q_stricmp(token, "rmosMap") ? qtrue : qfalse;
 			token = COM_ParseExt(text, qfalse);
 			if ( !token[0] )
 			{
-				CL_RefPrintf(PRINT_WARNING, "WARNING: missing parameter for 'rmoMap' keyword in shader '%s'\n", shader.name);
+				CL_RefPrintf(PRINT_WARNING, "WARNING: missing parameter for '%s' keyword in shader '%s'\n",
+					isRmos ? "rmosMap" : "rmoMap", shader.name);
 				return qfalse;
 			}
-			stage->physicalMapType = !Q_stricmp(token, "rmosMap") ? PHYS_RMOS : PHYS_RMO;
+			stage->physicalMapType = isRmos ? PHYS_RMOS : PHYS_RMO;
 			if ( !Q_stricmp( token, "$whiteimage" ) )
 			{
 				stage->physicalMap = tr.whiteImage;
@@ -1375,13 +1382,15 @@ static qboolean ParseStage(shaderStage_t *stage, const char **text)
 		}
 		else if ( (!Q_stricmp(token, "moxrMap") || !Q_stricmp(token, "mosrMap")) )
 		{
+			const qboolean isMosr = !Q_stricmp(token, "mosrMap") ? qtrue : qfalse;
 			token = COM_ParseExt(text, qfalse);
 			if ( !token[0] )
 			{
-				CL_RefPrintf(PRINT_WARNING, "WARNING: missing parameter for 'moxrMap' keyword in shader '%s'\n", shader.name);
+				CL_RefPrintf(PRINT_WARNING, "WARNING: missing parameter for '%s' keyword in shader '%s'\n",
+					isMosr ? "mosrMap" : "moxrMap", shader.name);
 				return qfalse;
 			}
-			stage->physicalMapType = !Q_stricmp(token, "mosrMap") ? PHYS_MOSR : PHYS_MOXR;
+			stage->physicalMapType = isMosr ? PHYS_MOSR : PHYS_MOXR;
 			if ( !Q_stricmp( token, "$whiteimage" ) )
 			{
 				stage->physicalMap = tr.whiteImage;
@@ -1391,13 +1400,15 @@ static qboolean ParseStage(shaderStage_t *stage, const char **text)
 		}
 		else if ( (!Q_stricmp(token, "ormMap") || !Q_stricmp(token, "ormsMap")) )
 		{
+			const qboolean isOrms = !Q_stricmp(token, "ormsMap") ? qtrue : qfalse;
 			token = COM_ParseExt(text, qfalse);
 			if ( !token[0] )
 			{
-				CL_RefPrintf(PRINT_WARNING, "WARNING: missing parameter for 'ormMap' keyword in shader '%s'\n", shader.name);
+				CL_RefPrintf(PRINT_WARNING, "WARNING: missing parameter for '%s' keyword in shader '%s'\n",
+					isOrms ? "ormsMap" : "ormMap", shader.name);
 				return qfalse;
 			}
-			stage->physicalMapType = !Q_stricmp(token, "ormsMap") ? PHYS_ORMS : PHYS_ORM;
+			stage->physicalMapType = isOrms ? PHYS_ORMS : PHYS_ORM;
 			if ( !Q_stricmp( token, "$whiteimage" ) )
 			{
 				stage->physicalMap = tr.whiteImage;
@@ -3819,6 +3830,7 @@ static int64_t	tr_shPicturesNs;
 static int		tr_shCalls;
 static int		tr_shCacheHits;
 static int		tr_shFromText;
+static int		tr_shFromDfm;
 static int		tr_shFromImage;
 
 // And inside "finishing", which is the largest of the three - 876 ms over about
@@ -3950,6 +3962,7 @@ void R_ShaderCostReport( void )
 	tr_shCalls = 0;
 	tr_shCacheHits = 0;
 	tr_shFromText = 0;
+	tr_shFromDfm = 0;
 	tr_shFromImage = 0;
 	tr_shSetupNs = 0;
 	tr_shPipelineNs = 0;
@@ -4040,6 +4053,79 @@ static shader_t *R_FindShaderInner( const char *name, const int *lightmapIndexes
 
 	// clear the global shader
 	InitShader(strippedName, lightmapIndexes, styles);
+
+	//
+	// attempt to define shader from a .dfm material file (AMG-03 / MAT-03)
+	// mounted in VFS ahead of legacy .shader definitions.
+	//
+	{
+		const std::string dfmPath = df3::dfm::MaterialPath( strippedName );
+		if ( !dfmPath.empty() ) {
+			void *dfmBuf = NULL;
+			const long dfmLen = FS_ReadFile( dfmPath.c_str(), &dfmBuf );
+			if ( dfmLen > 0 && dfmBuf != NULL ) {
+				const std::string dfmText( static_cast<const char *>( dfmBuf ), static_cast<size_t>( dfmLen ) );
+				FS_FreeFile( dfmBuf );
+
+				df3::dfm::Document doc;
+				std::string err;
+				if ( !df3::dfm::Parse( dfmText, doc, err ) ) {
+					CL_RefPrintf( PRINT_WARNING, "WARNING: refusing invalid .dfm '%s': %s\n",
+						dfmPath.c_str(), err.c_str() );
+					setDefaultShader();
+					return FinishShader();
+				}
+
+				df3::dfm::DefaultLighting lighting = df3::dfm::DefaultLighting::Lightmap;
+				if ( shader.lightmapIndex[0] == LIGHTMAP_NONE ) {
+					lighting = df3::dfm::DefaultLighting::Diffuse;
+				} else if ( shader.lightmapIndex[0] == LIGHTMAP_BY_VERTEX ) {
+					lighting = df3::dfm::DefaultLighting::Vertex;
+				} else if ( shader.lightmapIndex[0] == LIGHTMAP_2D ) {
+					lighting = df3::dfm::DefaultLighting::Ui2D;
+				} else if ( shader.lightmapIndex[0] == LIGHTMAP_WHITEIMAGE ) {
+					lighting = df3::dfm::DefaultLighting::WhiteImage;
+				}
+
+				std::string body;
+				std::vector<std::string> warnings;
+				if ( !df3::dfm::ToShaderBody( doc, strippedName, dfmPath, lighting, body, warnings, err ) ) {
+					CL_RefPrintf( PRINT_WARNING, "WARNING: refusing .dfm '%s': %s\n",
+						dfmPath.c_str(), err.c_str() );
+					setDefaultShader();
+					return FinishShader();
+				}
+				for ( const std::string &w : warnings ) {
+					CL_RefPrintf( PRINT_WARNING, "%s\n", w.c_str() );
+				}
+
+				tr_shFromDfm++;
+				tr_shFromText++;
+				if ( r_printShaders->integer ) {
+					CL_RefPrintf( PRINT_ALL, "*DFM* %s (%s)\n", name, dfmPath.c_str() );
+				}
+
+				{
+					const int64_t t = Sys_Nanoseconds();
+					const char *bodyPtr = body.c_str();
+					if ( !ParseShader( &bodyPtr ) ) {
+						setDefaultShader();
+					}
+					tr_shParseNs += Sys_Nanoseconds() - t;
+				}
+
+				{
+					const int64_t t = Sys_Nanoseconds();
+					sh = FinishShader();
+					tr_shFinishNs += Sys_Nanoseconds() - t;
+				}
+				return sh;
+			}
+			if ( dfmBuf != NULL ) {
+				FS_FreeFile( dfmBuf );
+			}
+		}
+	}
 
 	//
 	// attempt to define shader from an explicit parameter file
@@ -5691,41 +5777,25 @@ static void ApplyEnvironmentMapping( shaderStage_t *pStage, Vk_Pipeline_Def *def
 }
 
 #ifdef USE_VK_PBR
-// Look beside the albedo for the maps that make it physical.
+// Explicit PBR material telemetry (MAT-03 / AST-18).
 //
-// By suffix, one after another, because the material almost never names them:
-// the convention is that textures/x/y_n.tga sits next to textures/x/y.tga. The
-// first suffix that resolves to an image wins, and the type recorded with it is
-// what the shader is told to expect in the channels.
-// How many maps this level found lying beside an albedo, and of which kind.
-//
-// The renderer looks for <albedo>_n, <albedo>_rmo and six other suffixes next to
-// every stage's own image, and takes the first one that exists. That is the only
-// way to give a material a normal map without owning its shader - which is
-// exactly what putting detail on a retail map has to do - and there was no way
-// to find out whether it had happened. A file named half a letter wrong, in the
-// wrong directory, or with the wrong extension, all produce the same picture as
-// no file at all.
-//
-// Counted rather than named, one line per level, because a real map has
-// thousands of stages in it and the question is "did any of them find one" long
-// before it is "which".
-static int	suffixNormalMaps = 0;
-static int	suffixPhysicalMaps = 0;
+// Texture suffix probing (_n, _rmo, _orm, ...) has been removed: PBR maps are
+// declared explicitly in .dfm (or legacy .shader) definitions. Both maps are
+// still required together (AST-18); half-declared stages are dropped and counted.
+static int	explicitPbrStages = 0;
 static int	halfMaterials = 0;
 
-void R_ReportSuffixedMaps( void )
+extern int R_ImageDataLoadCount( void );
+
+void R_ReportMaterialMaps( void )
 {
-	CL_RefPrintf( PRINT_ALL, "material maps found beside an albedo: %d normal, "
-		"%d physical\n", suffixNormalMaps, suffixPhysicalMaps );
-	// A line of its own rather than a third number in the one above, which
-	// the bench reads as it is.
+	CL_RefPrintf( PRINT_ALL, "materials: %d .dfm loaded, %d explicit PBR stage(s), %d data/ PNG(s)\n",
+		tr_shFromDfm, explicitPbrStages, R_ImageDataLoadCount() );
 	if ( halfMaterials ) {
 		CL_RefPrintf( PRINT_WARNING, "%d stage(s) had only one of the two material "
 			"maps and use neither: both are required (AST-18)\n", halfMaterials );
 	}
-	suffixNormalMaps = 0;
-	suffixPhysicalMaps = 0;
+	explicitPbrStages = 0;
 	halfMaterials = 0;
 }
 
@@ -5733,20 +5803,22 @@ void R_ReportSuffixedMaps( void )
 //
 // A normal map says how the surface is shaped and the physical map says what
 // it is made of; the lighting needs both, and with only one of them something
-// has to be made up for the other. This used to be done for a normal map
-// without a physical one: a white map and a specularScale out of nowhere. That
-// is inventing the missing data, which is the crutch PBR-52 already took out
-// once (r_genNormalMaps). Absence is handled honestly instead: the stage is
-// lit as a stage without material maps, and the count above says it happened.
+// has to be made up for the other. Absence is handled honestly instead: the
+// stage is lit as a stage without material maps, and the count above says it
+// happened.
 //
-// "$whiteimage" written into a shader by its author is data, not absence, and
-// counts as a map.
+// "$whiteimage" written into a material by its author is data, not absence,
+// and counts as a map.
 static void RequireBothMaterialMaps( shaderStage_t *pStage )
 {
 	const qboolean hasNormal = pStage->normalMap ? qtrue : qfalse;
 	const qboolean hasPhysical = pStage->physicalMap ? qtrue : qfalse;
 
-	if ( hasNormal == hasPhysical ) {
+	if ( hasNormal && hasPhysical ) {
+		explicitPbrStages++;
+		return;
+	}
+	if ( !hasNormal && !hasPhysical ) {
 		return;
 	}
 
@@ -5760,56 +5832,6 @@ static void RequireBothMaterialMaps( shaderStage_t *pStage )
 	pStage->physicalMapType = PHYS_NONE;
 	pStage->vk_pbr_flags &= ~( PBR_HAS_NORMALMAP | PBR_HAS_PHYSICALMAP | PBR_HAS_SPECULARMAP );
 	halfMaterials++;
-}
-
-static void FindStagePhysicalMaps( shaderStage_t *pStage )
-{
-	image_t *albedo = pStage->bundle[0].image[0];
-	uint32_t j;
-	char imageName[MAX_QPATH];
-	imgFlags_t flags = IMGFLAG_NOLIGHTSCALE;
-
-
-	if ( !shader.noMipMaps )	flags |= IMGFLAG_MIPMAP;
-	if ( !shader.noPicMip )		flags |= IMGFLAG_PICMIP;
-	if ( shader.noTC )			flags |= IMGFLAG_NO_COMPRESSION;
-
-	// Neither the packed material map nor the normal map is colour art, and
-	// neither survives a format built for one - see the note beside the other
-	// call site above. This used to sit between the two, so the physical map
-	// was compressed and the normal map was not.
-	flags |= IMGFLAG_NO_COMPRESSION;
-
-	if ( !pStage->physicalMap ) 
-	{
-		for ( j = 0; j < ARRAY_LEN( textureMapTypes ); j++ ) 
-		{
-			COM_StripExtension( albedo->imgName, imageName, MAX_QPATH );
-			Q_strcat( imageName, MAX_QPATH, textureMapTypes[j].suffix );
-			pStage->physicalMapType = textureMapTypes[j].type;
-
-			if ( vk_create_phyisical_texture( pStage, imageName, flags ) ) {
-				suffixPhysicalMaps++;
-				break;
-			}
-		}
-	}
-
-	if ( !pStage->normalMap ) 
-	{
-		for ( j = 0; j < ARRAY_LEN( textureMapTypes ); j++ ) 
-		{
-			COM_StripExtension( albedo->imgName, imageName, MAX_QPATH );
-			Q_strcat( imageName, MAX_QPATH, textureMapTypes[j].suffix );
-			pStage->normalMapType = textureMapTypes[j].type;
-
-			if ( vk_create_normal_texture( pStage, imageName, flags ) ) {
-				suffixNormalMaps++;
-				break;
-			}
-		}
-	}
-
 }
 #endif
 
@@ -5829,12 +5851,6 @@ static void SelectStageLighting( shaderStage_t *pStage, Vk_Pipeline_Def *def )
 			  pStage->bundle[0].rgbGen == CGEN_EXACT_VERTEX )
 		def->vk_light_flags |= LIGHTDEF_USE_LIGHT_VERTEX;
 #ifdef USE_VK_PBR
-	if ( !pStage->bundle[0].isLightmap && pStage->bundle[0].image[0] != NULL &&
-		def->vk_light_flags )
-	{
-		FindStagePhysicalMaps( pStage );
-	}
-
 	RequireBothMaterialMaps( pStage );
 	def->vk_pbr_flags = pStage->vk_pbr_flags;
 #endif

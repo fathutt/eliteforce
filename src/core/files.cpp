@@ -4591,10 +4591,10 @@ void FS_InitFilesystem( void ) {
 	FS_Startup( Com_GameId() );
 
 	// Probe for the platform manifest under assets/.
-	if ( FS_ReadFile( "df3_manifest.txt", NULL ) <= 0 ) {
+	if ( FS_ReadFile( "manifest.def", NULL ) <= 0 ) {
 		Com_Error( ERR_FATAL,
 				   "No game data found.\n\n"
-				   "Looked for assets/df3_manifest.txt under:\n"
+				   "Looked for assets/manifest.def under:\n"
 				   "  fs_basepath  %s\n"
 				   "  fs_homepath  %s\n\n"
 				   "That file ships with this engine, in assets/, beside "
@@ -4669,7 +4669,7 @@ void FS_Restart( qboolean inPlace ) {
 	// Same probe as FS_Startup's, and for the same reason - AST-27. This one
 	// fires on a game folder change, so it is the one that catches a player
 	// pointing fs_game at a directory that has nothing in it.
-	if ( FS_ReadFile( "df3_manifest.txt", NULL ) <= 0 ) {
+	if ( FS_ReadFile( "manifest.def", NULL ) <= 0 ) {
 		if (lastValidBase[0]) {
 			Cvar_Set("fs_basepath", lastValidBase);
 			Cvar_Set("fs_game", lastValidGame);
@@ -4679,7 +4679,7 @@ void FS_Restart( qboolean inPlace ) {
 			Com_Error( ERR_DROP, "Invalid game folder" );
 			return;
 		}
-		Com_Error( ERR_FATAL, "No game data found: assets/df3_manifest.txt is missing" );
+		Com_Error( ERR_FATAL, "No game data found: assets/manifest.def is missing" );
 	}
 
 	if ( Q_stricmp(fs_gamedirvar->string, lastValidGame) ) {

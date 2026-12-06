@@ -336,8 +336,8 @@ if(NOT WIN32)
 			"${CMAKE_SOURCE_DIR}/src/core/game_desc.cpp"
 			"${CMAKE_SOURCE_DIR}/src/core/campaign.cpp"
 			"${CMAKE_SOURCE_DIR}/src/core/text_def.cpp"
-		INCLUDES "${CMAKE_SOURCE_DIR}" ${ZLIB_INCLUDE_DIR}
-		LIBS ${ZLIB_LIBRARIES}
+		INCLUDES "${CMAKE_SOURCE_DIR}" ${ZLIB_INCLUDE_DIR} ${JPEG_INCLUDE_DIR}
+		LIBS ${ZLIB_LIBRARIES} ${JPEG_LIBRARIES}
 		ARGS "${CMAKE_CURRENT_BINARY_DIR}/migrate_test_tmp" "${CMAKE_SOURCE_DIR}/games/shared"
 	)
 endif()
@@ -364,6 +364,12 @@ df3_add_cxx_test(dfw_test              ASAN CXX_STD 20
 		dfw_test.cpp
 		"${CMAKE_SOURCE_DIR}/src/asset/dfw.cpp"
 		"${CMAKE_SOURCE_DIR}/src/asset/dfl.cpp"
+	INCLUDES "${CMAKE_SOURCE_DIR}"
+)
+df3_add_cxx_test(dfm_test              ASAN CXX_STD 20
+	SOURCES
+		dfm_test.cpp
+		"${CMAKE_SOURCE_DIR}/src/asset/dfm.cpp"
 	INCLUDES "${CMAKE_SOURCE_DIR}"
 )
 if(BuildConvert)

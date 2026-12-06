@@ -1415,7 +1415,7 @@ static void CG_RegisterGraphics( void ) {
 
 	//on players
 	cgs.media.personalShieldShader		= cgi_R_RegisterShader( "gfx/misc/personalshield" );
-	cgs.media.shieldRefractShader		= cgi_R_RegisterShader( "gfx/df3/shield" );
+	cgs.media.shieldRefractShader		= cgi_R_RegisterShader( "gfx/shield" );
 	cgs.media.refractShader				= cgi_R_RegisterShader( "effects/refraction" );
 	if ( !cgs.media.refractShader )
 	{

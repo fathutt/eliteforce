@@ -425,6 +425,10 @@ set(GameSharedCGameHeaders
 set(GameSharedGameFiles
 	"${GameCommonDir}/sim/AnimalNPC.cpp"
 	"${GameCommonDir}/sim/bg_vehicleLoad.cpp"
+	"${GameCommonDir}/sim/dfscript_parms.h"
+	"${GameCommonDir}/sim/dfscript_parms.cpp"
+	"${SrcDir}/core/dfscript.h"
+	"${SrcDir}/core/dfscript.cpp"
 	"${GameCommonDir}/sim/FighterNPC.cpp"
 	"${GameCommonDir}/sim/g_vehicles.cpp"
 	"${GameCommonDir}/sim/g_vehicle_weapons.cpp"

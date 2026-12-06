@@ -123,6 +123,7 @@ trap cleanup EXIT
 mkdir -p "$RUN/assets/fonts" "$RUN/data/ja" "$RUN/user" "$RUN/xdg"
 cp -r "$HERE/fixtures/game/." "$RUN/data/ja/"
 cp "$HERE/fixtures/game/fonts/"* "$RUN/assets/fonts/"
+cp "$HERE/../../games/ja"/*.dfscript "$RUN/data/ja/"
 python3 "$HERE/make_item_tables.py" --game ja --out "$RUN/data/ja/ext_data" >/dev/null
 cp "$ENGINE" "$RUN/"
 [ -n "$RENDERER" ] && cp "$RENDERER" "$RUN/"

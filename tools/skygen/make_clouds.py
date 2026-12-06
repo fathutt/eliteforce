@@ -254,7 +254,7 @@ def main(argv):
             rest.append(args[i]); i += 1
 
     here = os.path.dirname(os.path.abspath(__file__))
-    default = os.path.join(here, "..", "..", "games", "jo", "textures", "df3",
+    default = os.path.join(here, "..", "..", "games", "jo", "texture", "skies",
                            "clouds_kejim.png")
 
     if "--check" in rest:

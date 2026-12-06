@@ -16,5 +16,5 @@ add_executable(df3migrate
 	"${CMAKE_SOURCE_DIR}/src/core/text_def.cpp"
 	)
 set_target_properties(df3migrate PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF)
-target_include_directories(df3migrate PRIVATE "${CMAKE_SOURCE_DIR}" ${ZLIB_INCLUDE_DIR})
-target_link_libraries(df3migrate PRIVATE ${ZLIB_LIBRARIES} df3_convert_lib)
+target_include_directories(df3migrate PRIVATE "${CMAKE_SOURCE_DIR}" ${ZLIB_INCLUDE_DIR} ${JPEG_INCLUDE_DIR})
+target_link_libraries(df3migrate PRIVATE ${ZLIB_LIBRARIES} ${JPEG_LIBRARIES} df3_convert_lib)

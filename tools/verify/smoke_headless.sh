@@ -116,7 +116,7 @@ mkdir -p "$RUN_ROOT" 2>/dev/null || true
 RUN="$(mktemp -d "$RUN_ROOT/df3-run-XXXXXX")"
 
 # FMT-10 install layout inside $RUN:
-#   $RUN/assets/          platform payload (shaders.pak, fonts, icons, shared rml/shaders/textures, df3_manifest.txt)
+#   $RUN/assets/          platform payload (shaders.pak, fonts, gfx, icons, rml, text, texture, manifest.def)
 #   $RUN/data/shared/     shared game-layer files
 #   $RUN/data/<id>/       per-game data & generated test fixtures ($RUN_DATA)
 #   $RUN/user/<id>/       portable player writes ($RUN_USER/$HOME_DATA_NAME)
@@ -143,6 +143,7 @@ trap cleanup EXIT
 mkdir -p "$RUN_ASSETS/fonts" "$RUN_DATA" "$RUN/data/shared" "$RUN_USER" "$RUN/xdg"
 cp -r "$HERE/fixtures/game/." "$RUN_DATA/"
 cp "$HERE/fixtures/game/fonts/"* "$RUN_ASSETS/fonts/"
+cp "$HERE/../../games/$GAME_ID"/*.dfscript "$RUN_DATA/"
 
 python3 "$HERE/make_item_tables.py" --game "$GAME_ID" --out "$RUN_DATA/ext_data" \
     >/dev/null
@@ -151,15 +152,15 @@ if [ "${DF3_SMOKE_LEVELRESET:-0}" = "1" ]; then
     # Synthetic vehicle + NPC entries for atst_drivable using the fixture's own
     # df3 player model so drive_atst exercises BG_VehicleLoadParms() and
     # g_vehicleInfo[] (TAG_G_ALLOC strings, FND-104) with zero retail assets.
-    mkdir -p "$RUN_DATA/ext_data/vehicles/weapons" "$RUN_DATA/ext_data/npcs"
-    cp "$HERE/../../games/shared/ext_data/vehicles/weapons"/*.vwp \
-        "$RUN_DATA/ext_data/vehicles/weapons/"
-    sed 's/^model[[:space:]]\+atst$/model\t\t\tdf3/' \
-        "$HERE/../../games/shared/ext_data/vehicles/atst_drivable.veh" \
-        > "$RUN_DATA/ext_data/vehicles/atst_drivable.veh"
-    sed 's/playerModel[[:space:]]\+atst/playerModel\tdf3/' \
-        "$HERE/../../games/shared/ext_data/npcs/atst_drivable.npc" \
-        > "$RUN_DATA/ext_data/npcs/atst_drivable.npc"
+    mkdir -p "$RUN_DATA/template/vehicles/weapons" "$RUN_DATA/template/npcs"
+    cp "$HERE/../../games/shared/template/vehicles/weapons"/*.dfscript \
+        "$RUN_DATA/template/vehicles/weapons/"
+    sed 's/model:[[:space:]]\+atst$/model:                   df3/' \
+        "$HERE/../../games/shared/template/vehicles/atst_drivable.dfscript" \
+        > "$RUN_DATA/template/vehicles/atst_drivable.dfscript"
+    sed 's/model:[[:space:]]\+atst$/model:       df3/' \
+        "$HERE/../../games/shared/template/npcs/atst_drivable.dfscript" \
+        > "$RUN_DATA/template/npcs/atst_drivable.dfscript"
     if [ -f "$RUN_DATA/ext_data/NPCs.cfg" ]; then
         cat >> "$RUN_DATA/ext_data/NPCs.cfg" <<'VEHEOF'
 
@@ -1225,7 +1226,7 @@ fi
 
 if [ "$SHIP_BUILD_DATA" = "1" ]; then
     if [ -d "$BUILD/assets" ]; then
-        for _ad in fonts icons rml shaders text textures; do
+        for _ad in fonts gfx icons rml shaders text texture; do
             if [ -d "$BUILD/assets/$_ad" ]; then
                 mkdir -p "$RUN_ASSETS/$_ad"
                 cp -r "$BUILD/assets/$_ad/." "$RUN_ASSETS/$_ad/" 2>/dev/null || true
@@ -4037,33 +4038,35 @@ fi
 #
 # The character wears df3/genn - an albedo and nothing else - and the albedo is
 # a hard-edged checkerboard, because what the generator reads is the brightness
-# SLOPE and a flat colour would produce a flat normal and an unchanged frame.
-# A NORMAL MAP THE RENDERER HAS TO GO LOOKING FOR.
+# EXPLICIT PBR IN .dfm (MAT-03) - AND NO SUFFIX GUESSING.
 #
-# FindStagePhysicalMaps strips the extension off a stage's own image name,
-# appends _n, _rmo and six other suffixes in turn, and takes the first that
-# loads. That is the only way to give a surface a normal map without owning its
-# shader - which is the whole of what putting detail on a retail map means, and
-# the reason this exists at all - and it had never run on this bench, because
-# every material here names its normal map outright and the search is skipped
-# when one is already set.
+# MAT-03 removed FindStagePhysicalMaps: placing _n and _rmo beside an albedo
+# MUST NOT bind PBR maps on its own. Instead, explicit PBR maps live in .dfm.
 #
-# DF3_SMOKE_SUFFIX_NONE leaves the _n file out. That is the mutation, and it is
-# the only one that separates "the search found it" from "the search ran".
+#   DF3_SMOKE_SUFFIXMAP=1 (default): writes df3/suffix.dfm with explicit
+#     normal + rmo fields and asserts >=1 .dfm and >=1 explicit PBR stage.
+#   DF3_SMOKE_SUFFIX_NONE=1: leaves df3_sfx_n and df3_sfx_rmo sitting next to
+#     df3_sfx WITHOUT a .dfm, proving suffix probing is gone (0 explicit PBR).
 if [ "${DF3_SMOKE_SUFFIXMAP:-0}" = "1" ]; then
-    mkdir -p "$RUN_DATA/models/players/df3sfx" "$RUN_DATA/textures/df3"
+    mkdir -p "$RUN_DATA/models/players/df3sfx" "$RUN_DATA/textures/df3" "$RUN_DATA/df3"
 
-    SUFFIX_ARGS=( --suffix )
-    if [ "${DF3_SMOKE_SUFFIX_NONE:-0}" = "1" ]; then
-        SUFFIX_ARGS+=( --no-normal )
-    fi
-    python3 "$HERE/make_test_material.py" "${SUFFIX_ARGS[@]}" \
+    python3 "$HERE/make_test_material.py" --suffix \
         "$RUN_DATA/textures/df3" >/dev/null
+
+    if [ "${DF3_SMOKE_SUFFIX_NONE:-0}" != "1" ]; then
+        cat > "$RUN_DATA/df3/suffix.dfm" <<'EODFM'
+@version 1
+@kind dfm
+albedo textures/df3/df3_sfx
+normal textures/df3/df3_sfx_n
+rmo textures/df3/df3_sfx_rmo
+EODFM
+    fi
 
     python3 "$HERE/glm_strip_shaders.py" \
         "$RUN_DATA/models/players/df3/model.glm" \
         "$RUN_DATA/models/players/df3sfx/model.glm" >/dev/null
-    printf '// An albedo and no normal map named, so the search runs.\nbody,df3/suffix\n' \
+    printf '// Model using df3/suffix (explicit .dfm vs bare suffix files).\nbody,df3/suffix\n' \
         > "$RUN_DATA/models/players/df3sfx/model_default.skin"
 
     DF3_SMOKE_CHAR=df3sfx
@@ -9186,12 +9189,12 @@ fi
 # from further back - no manifest, so nothing of ours arrived at all.
 case "${DF3_SMOKE_MANIFEST:-0}" in
     1)
-        [ -f "$BUILD/assets/df3_manifest.txt" ] || {
-            echo "no manifest in the build: $BUILD/assets/df3_manifest.txt" >&2; exit 2; }
-        cp "$BUILD/assets/df3_manifest.txt" "$RUN_ASSETS/df3_manifest.txt"
+        [ -f "$BUILD/assets/manifest.def" ] || {
+            echo "no manifest in the build: $BUILD/assets/manifest.def" >&2; exit 2; }
+        cp "$BUILD/assets/manifest.def" "$RUN_ASSETS/manifest.def"
         ;;
     none)
-        rm -f "$RUN_ASSETS/df3_manifest.txt"
+        rm -f "$RUN_ASSETS/manifest.def"
         ;;
     *)
         python3 "$HERE/../package/manifest.py" "$RUN_ASSETS"
@@ -9500,10 +9503,45 @@ report() {
 # the refusal: the message that says what was looked for and where, an error
 # exit - not a clean quit, not a timeout, not a signal - and nothing else,
 # because everything below this block is about an engine that is running.
+if [ "${DF3_SMOKE_MANIFEST:-0}" = "1" ]; then
+    grep -q "missing  rml/main.rml" "$RUN/run.log" \
+        || report "the refusal did not name missing rml/main.rml"
+    grep -q "missing  rml/hud.rml" "$RUN/run.log" \
+        || report "the refusal did not name missing rml/hud.rml"
+    grep -q "missing  gfx/shield.dfm" "$RUN/run.log" \
+        || report "the refusal did not name missing gfx/shield.dfm"
+    grep -q "missing  texture/water_ripple.png" "$RUN/run.log" \
+        || report "the refusal did not name missing texture/water_ripple.png"
+    grep -q "file(s) we ship are not here" "$RUN/run.log" \
+        || report "the refusal did not report the missing file count"
+    if grep -q " 0 of " "$RUN/run.log"; then
+        report "the report named missing files and then counted none of them"
+    fi
+    if grep -q "missing  shaders.pak" "$RUN/run.log"; then
+        report "shaders.pak is in this run and the report says it is missing"
+    fi
+    if grep -q "missing  fonts/franklin_regular" "$RUN/run.log"; then
+        report "franklin_regular is in this run and the report says it is missing"
+    fi
+    if [ "$status" -eq 0 ] || [ "$status" -ge 124 ]; then
+        report "the engine exited with $status: wanted the error exit of a refusal (AST-18), not a clean quit, a timeout or a signal"
+    fi
+    if grep -q "VK_RENDERER:" "$RUN/run.log"; then
+        report "the renderer came up, so the incomplete-install refusal came too late"
+    fi
+    if [ "$fail" -ne 0 ]; then
+        echo "--- last 30 lines ---"
+        tail -30 "$RUN/run.log"
+        exit 1
+    fi
+    echo "OK: with missing shipped assets the engine refused to start and named every missing file (AST-18)"
+    exit 0
+fi
+
 if [ "${DF3_SMOKE_MANIFEST:-0}" = "none" ]; then
     grep -q "No game data found" "$RUN/run.log" \
-        || report "the engine did not refuse to start without assets/df3_manifest.txt"
-    grep -q "Looked for assets/df3_manifest.txt under:" "$RUN/run.log" \
+        || report "the engine did not refuse to start without assets/manifest.def"
+    grep -q "Looked for assets/manifest.def under:" "$RUN/run.log" \
         || report "the refusal does not say which file it looked for or where"
     if [ "$status" -eq 0 ] || [ "$status" -ge 124 ]; then
         report "the engine exited with $status: wanted the error exit of a refusal, not a clean quit, a timeout or a signal"
@@ -13115,12 +13153,15 @@ fi
 # quietly implies.
 if [ "${DF3_SMOKE_SUFFIXMAP:-0}" = "1" ]; then
     if [ "${DF3_SMOKE_SUFFIX_NONE:-0}" = "1" ]; then
-        require 'material maps found beside an albedo: 0 normal'
+        require 'materials: [0-9][0-9]* \.dfm loaded, 0 explicit PBR stage(s)'
+        if grep -q 'textures/df3/df3_sfx_n' "$RUN/run.log"; then
+            report "suffix probing is still alive: df3_sfx_n was loaded without an explicit .dfm"
+        fi
     else
-        FOUND=$( grep -o 'material maps found beside an albedo: [0-9]* normal' \
-                 "$RUN/run.log" | grep -o '[0-9]*' | sort -rn | head -1 )
+        FOUND=$( grep -o 'materials: [0-9][0-9]* \.dfm loaded, [0-9][0-9]* explicit PBR stage(s)' \
+                 "$RUN/run.log" | sed -n 's/.*loaded, \([0-9][0-9]*\) explicit.*/\1/p' | sort -rn | head -1 )
         if [ -z "$FOUND" ] || [ "$FOUND" -lt 1 ]; then
-            report "the renderer found no normal map beside any albedo, and one is sitting next to df3_sfx.tga"
+            report "explicit PBR .dfm df3/suffix.dfm did not bind any PBR stage"
         fi
     fi
 fi
@@ -13135,7 +13176,7 @@ fi
 # The retail box the material names is not here, so the box does not draw and
 # everything in the frame that is not the room is the layer.
 if [ "${DF3_SMOKE_SHIPSKY:-0}" = "1" ]; then
-    require 'textures/df3/clouds_kejim'
+    require 'texture/skies/clouds_kejim'
 
     SHOT_DIR="$RUN_USER/$HOME_DATA_NAME/screenshots"
     if [ ! -f "$SHOT_DIR/df3_shipsky_a.tga" ] || [ ! -f "$SHOT_DIR/df3_shipsky_b.tga" ] \
@@ -13440,8 +13481,8 @@ fi
 # picture - and an install can perfectly well have one and not the other.
 if [ "${DF3_SMOKE_MANIFEST:-0}" = "1" ]; then
     require "missing  rml/main.rml"
-    require "missing  shaders/df3_effects.shader"
-    require "missing  textures/df3/water_ripple.png"
+    require "missing  gfx/shield.dfm"
+    require "missing  texture/water_ripple.png"
     require "file(s) we ship are not here"
 
     # And the counting is right. Eleven missing out of twenty is a number the

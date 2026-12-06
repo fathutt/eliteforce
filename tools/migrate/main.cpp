@@ -420,12 +420,12 @@ bool DestFor(const std::string& placed, const std::set<std::string>& all, std::s
         dest = SingularLayerPath(stem + ".glb");
         return true;
     }
-    if (ext == ".tga")
+    if (ext == ".tga" || ext == ".jpg" || ext == ".jpeg")
     {
         dest = SingularLayerPath(placed.substr(0, placed.size() - ext.size()) + ".png");
         return true;
     }
-    if (ext == ".png" || ext == ".jpg")
+    if (ext == ".png")
     {
         dest = SingularLayerPath(placed);
         return true;
@@ -571,14 +571,15 @@ bool Convert(const std::string& path, const std::vector<uint8_t>& in, std::vecto
         out = in;
         return true;
     }
-    if (ext == ".jpg")
+    if (ext == ".jpg" || ext == ".jpeg")
     {
-        if (!LooksLikeJpeg(in.data(), in.size()))
+        Image img;
+        if (!DecodeJpeg(in.data(), in.size(), img, err))
         {
-            err = path + ": not a JPEG";
+            err = path + ": " + err;
             return false;
         }
-        out = in;
+        out = EncodePng(img);
         return true;
     }
     err = path + ": no conversion for this kind";

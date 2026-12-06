@@ -23,13 +23,13 @@ import argparse
 import os
 import sys
 
-MANIFEST = "df3_manifest.txt"
+MANIFEST = "manifest.def"
 
 # Ours, and only ours. A directory not named here is somebody else's data that
 # happens to be sitting in the same build directory - a test fixture, a retail
 # archive, a map somebody dropped in - and listing it would turn the engine's
 # report into a complaint about files we never shipped.
-OURS = ("fonts", "icons", "rml", "shaders", "text", "textures")
+OURS = ("fonts", "gfx", "icons", "rml", "text", "texture")
 OUR_FILES = ("shaders.pak",)
 
 

@@ -1,0 +1,20 @@
+@version 1
+@kind data
+
+# atst_drivable side gun (ATST_SIDE_MAIN_*).
+vehicle_weapons {
+  atst_drivable_side {
+    name:          atst_drivable_side
+    projectile:    1
+    shot_fx:       atst/side_main_shot
+    impact_fx:     atst/side_main_impact
+    speed:         1300
+    damage:        75
+    splash_damage: 10
+    splash_radius: 16
+    ammo_per_shot: 1
+    width:         8
+    height:        8
+    lifetime:      10000
+  }
+}

@@ -17,8 +17,8 @@ away the box and no seam to hide.
     make_stars.py <outdir>/<base> [--size N] [--seed N] [--stars N] [--hand F] [--check]
 
 WHAT IS IN THE TREE was made by this file with its defaults and --size 2048:
-seven thousand holes, seed 20260901, hand 0.35. assets/textures/df3/stars_*.png,
-which a material reaches as textures/df3/stars. Regenerating with the same
+seven thousand holes, seed 20260901, hand 0.35. assets/texture/stars_*.png,
+which a material reaches as texture/stars. Regenerating with the same
 arguments gives the same six files, byte for byte - the catalogue is seeded and
 nothing else in here is random.
 

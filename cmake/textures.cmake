@@ -17,14 +17,14 @@
 #============================================================================
 
 function(df3_add_textures TARGET_NAME)
-    set(TEX_SRC "${CMAKE_SOURCE_DIR}/assets/textures")
-    set(TEX_DST "${DF3_ASSETS_DIR}/textures")
+    set(TEX_SRC "${CMAKE_SOURCE_DIR}/assets/texture")
+    set(TEX_DST "${DF3_ASSETS_DIR}/texture")
 
     file(GLOB_RECURSE TEX_FILES RELATIVE "${TEX_SRC}"
-         "${TEX_SRC}/*.png" "${TEX_SRC}/*.tga" "${TEX_SRC}/*.jpg")
+         "${TEX_SRC}/*.png" "${TEX_SRC}/*.dfm")
 
     if(NOT TEX_FILES)
-        message(STATUS "textures: nothing in assets/textures")
+        message(STATUS "textures: nothing in assets/texture")
         return()
     endif()
 
@@ -49,5 +49,5 @@ function(df3_add_textures TARGET_NAME)
     df3_prune_stale(${TARGET_NAME} "${TEX_DST}" "${COPIED}")
 
     list(LENGTH TEX_FILES TEX_COUNT)
-    message(STATUS "Textures: ${TEX_COUNT} file(s) from assets/textures")
+    message(STATUS "Textures: ${TEX_COUNT} file(s) from assets/texture")
 endfunction()

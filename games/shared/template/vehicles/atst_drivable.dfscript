@@ -1,0 +1,55 @@
+@version 1
+@kind data
+
+# The walker misc_atst_drivable spawns, in both games (ARC-10).
+vehicles {
+  atst_drivable {
+    name:                    atst_drivable
+    type:                    VH_WALKER
+    model:                   atst
+    hide_rider:              1
+    kill_rider_on_death:     1
+    num_hands:               2
+    length:                  80
+    width:                   80
+    height:                  272
+    speed_max:               200
+    speed_min:               -90
+    acceleration:            10
+    decel_idle:              10
+    braking:                 10
+    strafe_perc:             0
+    banking_speed:           0
+    roll_limit:              0
+    pitch_limit:             0
+    turning_speed:           4
+    turn_when_stopped:       1
+    traction:                8
+    friction:                6
+    max_slope:               0.7
+    mass:                    200
+    armor:                   800
+    toughness:               2.5
+    explosion_radius:        400
+    explosion_damage:        1000
+    explode_fx:              explosions/droidexplosion1
+    explosion_delay:         1500
+    sound_on:                sound/chars/atst/atst_hatch_close
+    sound_off:               sound/chars/atst/atst_hatch_open
+    weap_1:                  atst_drivable_main
+    weap_1_delay:            200
+    weap_1_ammo_max:         100
+    weap_1_ammo_recharge_ms: 400
+    weap_muzzle_1:           atst_drivable_main
+    weap_muzzle_2:           atst_drivable_main
+    weap_2:                  atst_drivable_side
+    weap_2_delay:            800
+    weap_2_ammo_max:         20
+    weap_2_ammo_recharge_ms: 2000
+    weap_muzzle_3:           atst_drivable_side
+    camera_override:         1
+    camera_range:            240
+    camera_vert_offset:      160
+    camera_fov:              80
+  }
+}
