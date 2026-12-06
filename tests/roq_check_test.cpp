@@ -222,6 +222,24 @@ int main( void )
 		CHECK( accepted > 0, "nothing fits at one sample per pixel" );
 	}
 
+	/* ---- audio chunk bounds against sbuf[32768] (FND-87) ---- */
+	{
+		const unsigned long long sbufShorts = 32768ULL;
+
+		CHECK( DF3_RoqAudioFits( 0, 0, sbufShorts ), "0-byte mono audio refused" );
+		CHECK( DF3_RoqAudioFits( 16384, 0, sbufShorts ), "16384-byte mono audio (exact sbuf) refused" );
+		CHECK( !DF3_RoqAudioFits( 16385, 0, sbufShorts ), "16385-byte mono audio overflows sbuf" );
+		CHECK( !DF3_RoqAudioFits( 20000, 0, sbufShorts ), "20000-byte mono audio overflows sbuf" );
+		CHECK( !DF3_RoqAudioFits( 0xffffffffu, 0, sbufShorts ), "0xffffffff mono audio accepted" );
+
+		CHECK( DF3_RoqAudioFits( 0, 1, sbufShorts ), "0-byte stereo audio refused" );
+		CHECK( DF3_RoqAudioFits( 32768, 1, sbufShorts ), "32768-byte stereo audio (exact sbuf) refused" );
+		CHECK( DF3_RoqAudioFits( 32769, 1, sbufShorts ), "32769-byte odd stereo audio decodes 32768 shorts" );
+		CHECK( !DF3_RoqAudioFits( 32770, 1, sbufShorts ), "32770-byte stereo audio overflows sbuf" );
+		CHECK( !DF3_RoqAudioFits( 65528, 1, sbufShorts ), "65528-byte stereo audio overflows sbuf" );
+		CHECK( !DF3_RoqAudioFits( 0xffffffffu, 1, sbufShorts ), "0xffffffff stereo audio accepted" );
+	}
+
 	printf( "%i check(s), %i failure(s)\n", checks, failures );
 	return failures ? 1 : 0;
 }

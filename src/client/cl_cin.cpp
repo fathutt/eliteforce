@@ -287,14 +287,15 @@ static long RllDecodeStereoToStereo(unsigned char *from,short *to,unsigned int s
 		prevR = (flag & 0x00ff) << 8;
 	}
 
-	for (z=0;z<size;z+=2) {
+	const unsigned int pairs = size & ~1u;
+	for (z = 0; z < pairs; z += 2) {
                 prevL = (short)(prevL + cin.sqrTable[*zz++]);
                 prevR = (short)(prevR + cin.sqrTable[*zz++]);
                 to[z+0] = (short)(prevL);
                 to[z+1] = (short)(prevR);
 	}
 
-	return (size>>1);	//*sizeof(short));
+	return (pairs >> 1);	//*sizeof(short));
 }
 
 
@@ -1245,18 +1246,28 @@ redump:
 			break;
 		case	ZA_SOUND_MONO:
 			if (!cinTable[currentHandle].silent) {
+				if ( !DF3_RoqAudioFits( cinTable[currentHandle].RoQFrameSize, 0, sizeof( sbuf ) / sizeof( sbuf[0] ) ) ) {
+					Com_Printf( S_COLOR_YELLOW "cinematic %s: mono audio chunk (%u bytes) exceeds sbuf, skipping\n",
+						cinTable[currentHandle].fileName, (unsigned int)cinTable[currentHandle].RoQFrameSize );
+					break;
+				}
 				ssize = RllDecodeMonoToStereo( framedata, sbuf, cinTable[currentHandle].RoQFrameSize, 0, (unsigned short)cinTable[currentHandle].roq_flags);
-                S_RawSamples( ssize, 22050, 2, 1, (byte *)sbuf, s_volume->value, qtrue );
+				S_RawSamples( ssize, 22050, 2, 2, (byte *)sbuf, s_volume->value, qtrue );
 			}
 			break;
 		case	ZA_SOUND_STEREO:
 			if (!cinTable[currentHandle].silent) {
+				if ( !DF3_RoqAudioFits( cinTable[currentHandle].RoQFrameSize, 1, sizeof( sbuf ) / sizeof( sbuf[0] ) ) ) {
+					Com_Printf( S_COLOR_YELLOW "cinematic %s: stereo audio chunk (%u bytes) exceeds sbuf, skipping\n",
+						cinTable[currentHandle].fileName, (unsigned int)cinTable[currentHandle].RoQFrameSize );
+					break;
+				}
 				if (cinTable[currentHandle].numQuads == -1) {
 					S_Update();
 					s_rawend = s_soundtime;
 				}
 				ssize = RllDecodeStereoToStereo( framedata, sbuf, cinTable[currentHandle].RoQFrameSize, 0, (unsigned short)cinTable[currentHandle].roq_flags);
-                S_RawSamples( ssize, 22050, 2, 2, (byte *)sbuf, s_volume->value, qtrue );
+				S_RawSamples( ssize, 22050, 2, 2, (byte *)sbuf, s_volume->value, qtrue );
 			}
 			break;
 		case	ROQ_QUAD_INFO:

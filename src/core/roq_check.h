@@ -127,4 +127,21 @@ static int DF3_RoqQuadFits( unsigned int xsize, unsigned int ysize,
 	return 1;
 }
 
+/*
+Does a RoQ audio chunk fit into sbuf[sbufShorts]?
+
+ZA_SOUND_MONO decodes each input byte into 2 shorts (stereo L+R), so it needs
+2 * frameSize shorts (max 16384 input bytes for sbuf[32768]).
+ZA_SOUND_STEREO decodes pairs of input bytes into pairs of shorts, so it needs
+(frameSize & ~1u) shorts (max 32768 input bytes for sbuf[32768]).
+*/
+static int DF3_RoqAudioFits( unsigned int frameSize, int isStereo, unsigned long long sbufShorts )
+{
+	unsigned long long needed = isStereo
+		? (unsigned long long)( frameSize & ~1u )
+		: (unsigned long long)frameSize * 2ULL;
+
+	return needed <= sbufShorts;
+}
+
 #endif
