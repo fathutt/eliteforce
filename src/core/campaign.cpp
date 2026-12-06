@@ -147,6 +147,66 @@ int DF3_TierFromStory( int story )
 	return 0;
 }
 
+int DF3_CampaignTierOf( const df3Campaign_t *campaign, const char *map )
+{
+	if ( !map || !map[0] ) {
+		return 0;
+	}
+	if ( campaign && campaign->nameCount > 0 ) {
+		for ( int i = 0; i < campaign->nameCount; i++ ) {
+			size_t j = 0;
+			for ( j = 0; campaign->names[i].map[j] && map[j]; j++ ) {
+				if ( tolower( (unsigned char)campaign->names[i].map[j] ) !=
+						tolower( (unsigned char)map[j] ) ) {
+					break;
+				}
+			}
+			if ( !campaign->names[i].map[j] && !map[j] && campaign->names[i].tier > 0 ) {
+				return campaign->names[i].tier;
+			}
+		}
+	}
+	return DF3_TierOf( map );
+}
+
+int DF3_CampaignTierFromStory( const df3Campaign_t *campaign, int story )
+{
+	if ( campaign && campaign->tierCount > 0 ) {
+		int hasRanges = 0;
+		for ( int t = 1; t < DF3_CAMPAIGN_TIERS; t++ ) {
+			if ( campaign->storyMin[t] > 0 && campaign->storyMax[t] >= campaign->storyMin[t] ) {
+				hasRanges = 1;
+				if ( story >= campaign->storyMin[t] && story <= campaign->storyMax[t] ) {
+					return t;
+				}
+			}
+		}
+		if ( hasRanges ) {
+			return 0;
+		}
+	}
+	return DF3_TierFromStory( story );
+}
+
+int DF3_CampaignHighestTier( const df3Campaign_t *campaign, const char *completed )
+{
+	char	word[DF3_CAMPAIGN_MAP_LEN];
+	int		highest = 0;
+
+	if ( !completed ) {
+		return 0;
+	}
+
+	for ( const char *p = completed; ( p = DF3_NextWord( p, word, sizeof( word ) ) ) != NULL; ) {
+		const int tier = DF3_CampaignTierOf( campaign, word );
+		if ( tier > highest ) {
+			highest = tier;
+		}
+	}
+
+	return highest;
+}
+
 // A token: a bare word, or a quoted string with the quotes taken off. Comments
 // run from // to the end of the line. Deliberately smaller than the engine's
 // own parser, because this file does not include the engine - and because the
@@ -320,6 +380,7 @@ int DF3_ParseCampaign( const char *text, df3Campaign_t *out )
 		}
 	}
 
+	out->tierCount = tiers;
 	return tiers;
 }
 

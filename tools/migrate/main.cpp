@@ -20,6 +20,7 @@ by the owner's decision of 24 September 2026 (AMG-01). Same licence.
 //
 // DIR is a game's base/ directory: the one holding its assets*.pk3.
 
+#include "tools/migrate/game_def.h"
 #include "tools/migrate/gltf.h"
 #include "tools/migrate/image.h"
 #include "tools/migrate/material.h"
@@ -425,6 +426,28 @@ bool DestFor(const std::string& placed, const std::set<std::string>& all, std::s
         dest = SingularLayerPath(placed);
         return true;
     }
+    if (ext == ".dat")
+    {
+        const size_t slash = placed.find('/');
+        const std::string layer = placed.substr(0, slash);
+        const std::string rel = placed.substr(slash + 1);
+        if (rel == "ext_data/weapons.dat")
+        {
+            dest = layer + "/weapons.dfscript";
+            return true;
+        }
+        if (rel == "ext_data/items.dat")
+        {
+            dest = layer + "/items.dfscript";
+            return true;
+        }
+    }
+    if (ext == ".sab" || ext == ".veh" || ext == ".vwp" || ext == ".npc")
+    {
+        const std::string stem = placed.substr(0, placed.size() - ext.size());
+        dest = SingularLayerPath(stem + ".dfscript");
+        return true;
+    }
     err = placed + ": no conversion for " + (ext.empty() ? std::string("(no extension)") : ext) + " yet";
     return false;
 }
@@ -432,6 +455,31 @@ bool DestFor(const std::string& placed, const std::set<std::string>& all, std::s
 bool Convert(const std::string& path, const std::vector<uint8_t>& in, std::vector<uint8_t>& out, std::string& err)
 {
     const std::string ext = Ext(path);
+    if (ext == ".dat" || ext == ".sab" || ext == ".veh" || ext == ".vwp" || ext == ".npc")
+    {
+        const std::string src(in.begin(), in.end());
+        std::string text;
+        bool ok = false;
+        if (path == "ext_data/weapons.dat")
+            ok = ConvertWeaponsDatToDfscript(src, text, err);
+        else if (path == "ext_data/items.dat")
+            ok = ConvertItemsDatToDfscript(src, text, err);
+        else if (ext == ".sab")
+            ok = ConvertSabersToDfscript(src, text, err);
+        else if (ext == ".veh")
+            ok = ConvertVehiclesToDfscript(src, text, err);
+        else if (ext == ".vwp")
+            ok = ConvertVehicleWeaponsToDfscript(src, text, err);
+        else if (ext == ".npc")
+            ok = ConvertActorsToDfscript(src, text, err);
+        if (!ok)
+        {
+            err = path + ": " + err;
+            return false;
+        }
+        out.assign(text.begin(), text.end());
+        return true;
+    }
     if (ext == ".tga")
     {
         Image img;

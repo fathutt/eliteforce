@@ -35,7 +35,6 @@
 275895 assets/textures/df3/water_ripple.png
 281835 assets/textures/df3/water_swell.png
 1450 cmake/modules/LICENSE_1_0.txt
-2778 games/ja/ext_data/df3_tiers.txt
 2585 games/jo/materials/df3_skies.shader
 54915 games/jo/textures/df3/clouds_kejim.png
 301 games/shared/ext_data/npcs/atst_drivable.npc

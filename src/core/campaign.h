@@ -40,6 +40,7 @@ Foundation.
 typedef struct {
 	char	map[DF3_CAMPAIGN_MAP_LEN];
 	char	title[DF3_CAMPAIGN_TITLE_LEN];
+	int		tier;
 } df3CampaignName_t;
 
 typedef struct {
@@ -50,6 +51,9 @@ typedef struct {
 	// mission was played would let somebody walk past a whole tier.
 	char	next[DF3_CAMPAIGN_TIERS][DF3_CAMPAIGN_MAP_LEN];
 	int		required[DF3_CAMPAIGN_TIERS];
+	int		storyMin[DF3_CAMPAIGN_TIERS];
+	int		storyMax[DF3_CAMPAIGN_TIERS];
+	int		tierCount;
 
 	int					nameCount;
 	df3CampaignName_t	names[DF3_CAMPAIGN_MAX_NAMES];
@@ -81,6 +85,12 @@ int		DF3_HighestTier( const char *completed );
 // missions. A number in one of them is "you are not in a tier right now", which
 // is a real state and not an error.
 int		DF3_TierFromStory( int story );
+
+// Campaign-data-driven tier lookup (FMT-14): consults campaign.dfscript data first,
+// falling back to DF3_TierOf / DF3_TierFromStory when no campaign data was loaded.
+int		DF3_CampaignTierOf( const df3Campaign_t *campaign, const char *map );
+int		DF3_CampaignTierFromStory( const df3Campaign_t *campaign, int story );
+int		DF3_CampaignHighestTier( const df3Campaign_t *campaign, const char *completed );
 
 // The campaign file, parsed. Returns the number of tier blocks understood.
 //

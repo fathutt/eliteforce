@@ -13,6 +13,8 @@ Free Software Foundation -- version 2 only, not "or any later version".
 // builds, loose files beside them and the things that are not assets. No
 // retail data is read here. AMG-01.
 
+#include "src/core/game_desc.h"
+#include "tools/migrate/game_def.h"
 #include "tools/migrate/gltf.h"
 #include "tools/migrate/image.h"
 #include "tools/migrate/material.h"
@@ -26,6 +28,9 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #include <algorithm>
 
 #include <filesystem>
+#include <fstream>
+#include <map>
+#include <sstream>
 #include <string>
 #include <system_error>
 #include <vector>
@@ -1399,6 +1404,127 @@ void TestRof()
     CHECK(ReadRof(v1.data(), v1.size(), rof, err) && rof.frameMs == 100 && rof.frames.size() == 1);
 }
 
+std::string ReadWholeFile(const std::filesystem::path& p)
+{
+    std::ifstream f(p, std::ios::binary);
+    if (!f)
+        return "";
+    std::ostringstream ss;
+    ss << f.rdbuf();
+    return ss.str();
+}
+
+void TestGameDefs(const std::filesystem::path& sharedDir)
+{
+    const std::string gameHeader =
+        "@version 1\n"
+        "@kind data\n"
+        "@include payload.dfscript\n"
+        "game {\n"
+        "  id: 0\n"
+        "  dir: test\n"
+        "  title: Test\n"
+        "  difficulty: easy, normal, hard\n"
+        "}\n";
+
+    auto validateSection = [&](const std::string& payload, df3GameDesc_t& desc) -> bool {
+        std::map<std::string, std::string> files = {
+            {"game.dfscript", gameHeader},
+            {"payload.dfscript", payload},
+        };
+        std::string err;
+        const bool ok = DF3_GameDesc_LoadFromReader(
+            "game.dfscript",
+            [&files](const std::string& p, std::string& out, std::string& readErr) -> bool {
+                auto it = files.find(p);
+                if (it == files.end())
+                {
+                    readErr = "not found: " + p;
+                    return false;
+                }
+                out = it->second;
+                return true;
+            },
+            desc, err);
+        if (!ok)
+            fprintf(stderr, "TestGameDefs validate err: %s\n%s\n", err.c_str(), payload.c_str());
+        return ok;
+    };
+
+    std::string out, err;
+    df3GameDesc_t desc;
+
+    // 1. weapons.dat -> weapons section -> strict AST-02 validation.
+    const std::string weaponsDat =
+        "// sample weapons.dat\n"
+        "{\n"
+        "  weaponclass WP_BLASTER\n"
+        "  classname weapon_blaster\n"
+        "  ammoIndex AMMO_BLASTER\n"
+        "  ammoLow 10\n"
+        "  energyPerShot 2\n"
+        "  fireTime 350\n"
+        "  range 8192\n"
+        "  damage 18\n"
+        "  missileLight 150\n"
+        "  missileLightColor 1.0 0.5 0.0\n"
+        "  fireSound sound/weapons/blaster/fire.wav\n"
+        "}\n";
+    CHECK(ConvertWeaponsDatToDfscript(weaponsDat, out, err));
+    CHECK(validateSection(out, desc) && desc.counts.weapons == 1);
+
+    // 2. items.dat -> items section -> strict AST-02 validation.
+    const std::string itemsDat =
+        "{\n"
+        "  itemname item_bacta\n"
+        "  classname item_medpak_instant\n"
+        "  type IT_HEALTH\n"
+        "  tag INV_BACTA_CANISTER\n"
+        "  count 25\n"
+        "  min -16 -16 -2\n"
+        "  max 16 16 16\n"
+        "  pickupSound sound/items/bacta.wav\n"
+        "}\n";
+    CHECK(ConvertItemsDatToDfscript(itemsDat, out, err));
+    CHECK(validateSection(out, desc) && desc.counts.items == 1);
+
+    // 3. .sab -> sabers section -> strict AST-02 validation.
+    const std::string saberSrc =
+        "single_1\n"
+        "{\n"
+        "  name \"Kyle's Saber\"\n"
+        "  saberType SABER_SINGLE\n"
+        "  saberModel models/weapons2/saber/saber_w.glm\n"
+        "  numBlades 1\n"
+        "  saberLength 40\n"
+        "  saberRadius 2.5\n"
+        "  saberColor blue\n"
+        "  throwable 1\n"
+        "  twoHanded 0\n"
+        "}\n";
+    CHECK(ConvertSabersToDfscript(saberSrc, out, err));
+    CHECK(validateSection(out, desc) && desc.counts.sabers == 1);
+
+    // 4. Real repo files: vehicles (.veh), vehicle weapons (.vwp), NPCs (.npc).
+    if (!sharedDir.empty())
+    {
+        const std::string vwpText = ReadWholeFile(sharedDir / "ext_data/vehicles/weapons/atst_drivable_main.vwp");
+        CHECK(!vwpText.empty());
+        CHECK(ConvertVehicleWeaponsToDfscript(vwpText, out, err));
+        CHECK(validateSection(out, desc) && desc.counts.vehicleWeapons == 1);
+
+        const std::string vehText = ReadWholeFile(sharedDir / "ext_data/vehicles/atst_drivable.veh");
+        CHECK(!vehText.empty());
+        CHECK(ConvertVehiclesToDfscript(vehText, out, err));
+        CHECK(validateSection(out, desc) && desc.counts.vehicles == 1);
+
+        const std::string npcText = ReadWholeFile(sharedDir / "ext_data/npcs/atst_drivable.npc");
+        CHECK(!npcText.empty());
+        CHECK(ConvertActorsToDfscript(npcText, out, err));
+        CHECK(validateSection(out, desc) && desc.counts.templates == 1);
+    }
+}
+
 } // namespace
 
 int main(int argc, char** argv)
@@ -1406,6 +1532,7 @@ int main(int argc, char** argv)
     namespace fs = std::filesystem;
     std::error_code ec;
     const fs::path root = (argc > 1) ? fs::path(argv[1]) : fs::temp_directory_path(ec) / "df3_migrate_test";
+    const fs::path sharedDir = (argc > 2) ? fs::path(argv[2]) : fs::path();
     fs::remove_all(root, ec);
     fs::create_directories(root, ec);
 
@@ -1425,6 +1552,7 @@ int main(int argc, char** argv)
     TestOwnClipsOrder();
     TestSkins();
     TestRof();
+    TestGameDefs(sharedDir);
 
     fs::remove_all(root, ec);
     if (g_failures)

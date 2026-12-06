@@ -32,6 +32,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include <string>
 #include <sstream>
 
+#include "../core/game_desc.h"
 #include "snd_local.h"
 #include "snd_codec.h"
 
@@ -164,10 +165,10 @@ static const char *Music_BuildFileName(const char *psFileNameBase, MusicState_e 
 {
 	static sstring_t sFileName;
 
-	//HACK!
 	if (eMusicState == eBGRNDTRACK_DEATH)
 	{
-		return "music/death_music.mp3";
+		sFileName = va("music/%s.mp3", psFileNameBase);
+		return sFileName.c_str();
 	}
 
 	const char *psDirName = (eMusicState == eBGRNDTRACK_BOSS) ? gsLevelNameForBossLoad.c_str() : gsLevelNameForLoad.c_str();
@@ -544,13 +545,15 @@ static qboolean Music_ParseLeveldata( gsl::czstring psLevelName )
 					{
 						bReturn = Music_ParseMusic( filename, Parser, MusicData, *pgMusicFiles, psName_Boss, sKEY_BOSS, eBGRNDTRACK_BOSS );
 					}
-					if( bReturn /*&& psName_Death*/ )	// LAST MINUTE HACK!!, always force in some death music!!!!
+					if( bReturn )
 					{
-						//bReturn = Music_ParseMusic(Parser, MusicData, pgMusicFiles, psName_Death,	sKEY_DEATH,   eBGRNDTRACK_DEATH);
-
-						MusicFile_t m;
-						m.sFileNameBase = "death_music";
-						( *MusicData )[ sKEY_DEATH ] = m;
+						const char *psDeathTrack = DF3_GameDesc()->deathMusic;
+						if ( psDeathTrack && psDeathTrack[0] )
+						{
+							MusicFile_t m;
+							m.sFileNameBase = psDeathTrack;
+							( *MusicData )[ sKEY_DEATH ] = m;
+						}
 					}
 				}
 			}

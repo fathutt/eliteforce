@@ -1,0 +1,33 @@
+@version 1
+@kind data
+
+# Jedi Academy campaign tiers and mission titles (FMT-14, replaces ext_data/df3_tiers.txt).
+# Keys reference: docs/DF3/DF3-Game-Description-Keys.md.
+
+campaign {
+	tiers {
+		tier_1 { index: 1; next: hoth2; required: 4; story_min: 1; story_max: 4 }
+		tier_2 { index: 2; next: vjun1; required: 3; story_min: 7; story_max: 9 }
+		tier_3 { index: 3; next: taspir1; required: 3; story_min: 12; story_max: 14 }
+	}
+
+	missions {
+		t1_sour     { tier: 1; title: @MENUS_T1_SOUR_TITLE }
+		t1_surprise { tier: 1; title: @MENUS_T1_SURPRISE_TITLE }
+		t1_fatal    { tier: 1; title: @MENUS_T1_FATAL_TITLE }
+		t1_danger   { tier: 1; title: @MENUS_T1_DANGER_TITLE }
+		t1_rail     { tier: 1; title: @MENUS_T1_RAIL_TITLE }
+
+		t2_rancor   { tier: 2; title: @MENUS_T2_RANCOR_TITLE }
+		t2_trip     { tier: 2; title: @MENUS_T2_TRIP_TITLE }
+		t2_wedge    { tier: 2; title: @MENUS_T2_WEDGE_TITLE }
+		t2_rogue    { tier: 2; title: @MENUS_T2_ROGUE_TITLE }
+		t2_dpred    { tier: 2; title: @MENUS_T2_DPRED_TITLE }
+
+		t3_byss     { tier: 3; title: @MENUS_T3_BYSS_TITLE }
+		t3_bounty   { tier: 3; title: @MENUS_T3_BOUNTY_TITLE }
+		t3_hevil    { tier: 3; title: @MENUS_T3_HEVIL_TITLE }
+		t3_rift     { tier: 3; title: @MENUS_T3_RIFT_TITLE }
+		t3_stamp    { tier: 3; title: @MENUS_T3_STAMPEDE_TITLE }
+	}
+}

@@ -53,6 +53,7 @@ Foundation.
 // the same reason). Without it the display was reading numbered slots.
 #include "core/statindex.h"
 #include "core/campaign.h"
+#include "core/game_desc.h"
 #include "client/cl_moves.h"
 
 // The camera question, from the save system: is the player watching rather than
@@ -3140,51 +3141,37 @@ block. Everything this screen asks of the campaign is a decision about strings,
 and every one of them has a way of being wrong that looks like a working screen.
 =================
 */
-static df3Campaign_t	rml_campaign;
-static qboolean			rml_campaign_read;
+static qboolean			rml_campaign_logged;
 
 static const df3Campaign_t *CL_RmlCampaign( void )
 {
-	if ( !rml_campaign_read ) {
-		rml_campaign_read = qtrue;
+	const df3Campaign_t *campaign = &DF3_GameDesc()->campaign;
 
-		char		*text = NULL;
-		const int	len = FS_ReadFile( "ext_data/df3_tiers.txt", (void **)&text );
-
-		if ( len > 0 && text ) {
-			const int tiers = DF3_ParseCampaign( text, &rml_campaign );
-
-			FS_FreeFile( text );
-
+	if ( !rml_campaign_logged ) {
+		rml_campaign_logged = qtrue;
+		if ( campaign->tierCount > 0 || campaign->nameCount > 0 ) {
 			Com_Printf( "missions: campaign file read, %i tier(s), %i name(s)\n",
-				tiers, rml_campaign.nameCount );
+				campaign->tierCount, campaign->nameCount );
 		} else {
-			Com_Printf( "missions: no ext_data/df3_tiers.txt, so the hub shows "
+			Com_Printf( "missions: no campaign section in game.dfscript, so the hub shows "
 				"map names and no way onward\n" );
 		}
 	}
 
-	return &rml_campaign;
+	return campaign;
 }
 
-// Which tier the player is in.
-//
-// tier_storyinfo first, because that is the number the level sets and the one
-// the old screen used. Its ranges have gaps and the gaps are the story missions
-// between tiers, so a number in one means "not in a tier right now" - and then
-// the highest tier named in tiers_complete is the closest true answer. Failing
-// both, the first: a save from before this screen existed still opens on
-// something.
 static int CL_RmlCurrentTier( void )
 {
-	int tier = DF3_TierFromStory(
-		Cvar_VariableIntegerValue( "tier_storyinfo" ) );
+	const df3Campaign_t *campaign = CL_RmlCampaign();
+	int tier = DF3_CampaignTierFromStory(
+		campaign, Cvar_VariableIntegerValue( "tier_storyinfo" ) );
 
 	if ( !tier ) {
 		char done[2048];
 
 		Cvar_VariableStringBuffer( "tiers_complete", done, sizeof( done ) );
-		tier = DF3_HighestTier( done );
+		tier = DF3_CampaignHighestTier( campaign, done );
 	}
 
 	return tier ? tier : 1;
@@ -3231,7 +3218,7 @@ static void CL_RmlBuildMissions( Rml::ElementDocument *doc )
 		char base[MAX_QPATH];
 
 		if ( df3::rml_strip_ext_fits( name, 4, base, sizeof( base ) ) ) {
-			if ( DF3_TierOf( base ) == tier ) {
+			if ( DF3_CampaignTierOf( CL_RmlCampaign(), base ) == tier ) {
 				const qboolean finished = DF3_TierDone( completed, base ) ? qtrue : qfalse;
 
 				html += Rml::String( "<div class=\"opt" ) +

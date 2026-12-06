@@ -143,6 +143,9 @@ jobs:
       - name: Game names and game data in platform code (ARC-84 ratchet)
         run: python3 tools/ci/check_game_names.py .
 
+      - name: Game description keys match code and reference (FMT-14)
+        run: python3 tools/ci/check_game_keys.py
+
       # An object still alive when vkDestroyDevice runs is a defect the
       # compiler cannot see and lavapipe does not complain about. The hardware
       # does, and it took a crash report and an evening to get there.

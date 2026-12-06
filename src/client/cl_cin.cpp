@@ -40,6 +40,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
  *****************************************************************************/
 
 #include "client.h"
+#include "../core/game_desc.h"
 #include "client_ui.h"	// CHC
 #include "audio/snd_local.h"
 #include "core/stringed_ingame.h"
@@ -2166,7 +2167,9 @@ static void PlayCinematic(const char *arg, const char *s, qboolean qbInGame)
 		char	sBaseName[ MAX_QPATH ];
 		COM_StripExtension( arg, sBaseName, sizeof( sBaseName ) );
 
-		if ((s && s[0] == '1') || Q_stricmp(sBaseName,"video/end")==0) {
+		const df3MovieDesc_t *movie = DF3_FindMovieDesc( DF3_GameDesc(), sBaseName );
+
+		if ( ( s && s[0] == '1' ) || ( movie && movie->hold ) ) {
 			bits |= CIN_hold;
 		}
 		if (s && s[0] == '2') {
@@ -2178,55 +2181,43 @@ static void PlayCinematic(const char *arg, const char *s, qboolean qbInGame)
 
 		////////////////////////////////////////////////////////////////////
 		//
-		// work out associated audio-overlay file, if any...
+		// work out associated audio-overlay and opening-crawl shader from
+		// game.dfscript (ARC-89 / FMT-14).
 		//
 		extern cvar_t *s_language;
 		qboolean	bIsForeign	= (qboolean)(s_language && Q_stricmp(s_language->string,"english") && Q_stricmp(s_language->string,""));
 		const char *psAudioFile	= NULL;
 		qhandle_t	hCrawl = 0;
-		if (!Q_stricmp(sBaseName,"video/jk0101_sw"))
+		if ( movie )
 		{
-			psAudioFile = "music/cinematic_1";
-			// The opening crawl is a shader per language, and the two games
-			// name theirs differently - Outcast by the language's number,
-			// Academy by its name.
-			if ( Com_IsOutcast() )
+			if ( movie->audio[0] )
 			{
-				// By NUMBER, because that is how the retail data is named:
-				// menu/video/tc_0 through tc_8. The number is no longer a cvar
-				// - there is one language cvar now and it holds a name - so it
-				// is worked out from the name here. See SE_LanguageNumber.
-				hCrawl = re.RegisterShaderNoMip(
-					va( "menu/video/tc_%d", SE_LanguageNumber( se_language->string ) ) );
-				if(!hCrawl)
+				psAudioFile = movie->audio;
+			}
+			if ( movie->crawlPrefix[0] )
+			{
+				if ( movie->crawlKey == DF3_CRAWL_KEY_NUMBER )
 				{
-					// failed, so go back to english
-					hCrawl = re.RegisterShaderNoMip( "menu/video/tc_0" );
+					hCrawl = re.RegisterShaderNoMip(
+						va( "%s%d", movie->crawlPrefix, SE_LanguageNumber( se_language->string ) ) );
+				}
+				else if ( movie->crawlKey == DF3_CRAWL_KEY_NAME )
+				{
+					hCrawl = re.RegisterShaderNoMip(
+						va( "%s%s", movie->crawlPrefix, se_language->string ) );
+				}
+				if ( !hCrawl && movie->crawlFallback[0] )
+				{
+					hCrawl = re.RegisterShaderNoMip( movie->crawlFallback );
 				}
 			}
-			else
+			if ( bIsForeign && movie->foreignAudio[0] )
 			{
-				hCrawl = re.RegisterShaderNoMip( va("menu/video/tc_%s",se_language->string) );
-				if (!hCrawl)
+				psAudioFile = movie->foreignAudio;
+				if ( movie->foreignSilent )
 				{
-					hCrawl = re.RegisterShaderNoMip( "menu/video/tc_english" );//failed, so go back to english
+					bits |= CIN_silent;
 				}
-			}
-			bits |= CIN_hold;
-		}
-		else
-		if (bIsForeign)
-		{
-			if (!Q_stricmp(sBaseName,"video/jk05"))
-			{
-				psAudioFile = "sound/chars/video/cinematic_5";
-				bits |= CIN_silent;	// knock out existing english track
-			}
-			else
-			if (!Q_stricmp(sBaseName,"video/jk06"))
-			{
-				psAudioFile = "sound/chars/video/cinematic_6";
-				bits |= CIN_silent;	// knock out existing english track
 			}
 		}
 		//

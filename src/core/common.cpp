@@ -32,6 +32,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "client/cl_binds.h"
 #include "qcommon.h"
 #include "df_paths.h"
+#include "game_desc.h"
 #include "sstring.h"	// to get Gil's string class, because MS's doesn't compile properly in here
 #include "stringed_ingame.h"
 #include "game_version.h"
@@ -1606,7 +1607,44 @@ void Com_Init( char *commandLine ) {
 		NET_Init();
 
 		FS_InitFilesystem ();	//uses z_malloc
-		//re.R_InitWorldEffects();   // this doesn't do much but I want to be sure certain variables are intialized.
+
+		// Load and strictly validate data/<id>/game.dfscript (FMT-14, ARC-89).
+		// A malformed file is a fatal load refusal; a minimal test fixture without
+		// game.dfscript continues with an empty description and logs a warning.
+		{
+			DF3_GameDesc_Reset();
+			if ( FS_ReadFile( "game.dfscript", NULL ) > 0 ) {
+				const auto readFromVfs = []( const std::string& path, std::string& text, std::string& err ) -> bool {
+					void *buf = NULL;
+					long len = FS_ReadFile( path.c_str(), &buf );
+					if ( len <= 0 || !buf ) {
+						// Also allow data-root-prefixed includes like "shared/..." or "<id>/..."
+						const size_t slash = path.find( '/' );
+						if ( slash != std::string::npos ) {
+							const std::string tail = path.substr( slash + 1 );
+							len = FS_ReadFile( tail.c_str(), &buf );
+						}
+					}
+					if ( len <= 0 || !buf ) {
+						err = "cannot read `" + path + "` from VFS";
+						return false;
+					}
+					text.assign( static_cast<const char*>( buf ), static_cast<size_t>( len ) );
+					FS_FreeFile( buf );
+					return true;
+				};
+				df3GameDesc_t desc;
+				std::string err;
+				if ( !DF3_GameDesc_LoadFromReader( "game.dfscript", readFromVfs, desc, err ) ) {
+					Com_Error( ERR_FATAL, "game.dfscript refused: %s", err.c_str() );
+				}
+				DF3_GameDesc_SetActive( desc );
+				Com_Printf( "game description: %s (%s, %d difficulties, %d movies)\n",
+					desc.title, desc.dir, desc.difficultyCount, desc.movieCount );
+			} else {
+				Com_Printf( S_COLOR_YELLOW "game.dfscript not found; running with empty game description\n" );
+			}
+		}
 
 		Com_CheckGameAssets();
 

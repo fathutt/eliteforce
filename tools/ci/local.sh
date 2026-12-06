@@ -848,6 +848,7 @@ stage_policy() {
     python3 "$ROOT/tools/ci/check_vk_objects.py" "$ROOT" || return 1
     python3 "$ROOT/tools/ci/check_jk2mode.py" "$ROOT" &&
     python3 "$ROOT/tools/ci/check_game_names.py" "$ROOT" &&
+    python3 "$ROOT/tools/ci/check_game_keys.py" &&
     python3 "$ROOT/tools/ci/check_msvc.py" "$ROOT" &&
     python3 "$ROOT/tools/ci/check_commits.py" &&
     python3 "$ROOT/tools/registry/taskops.py" --check &&

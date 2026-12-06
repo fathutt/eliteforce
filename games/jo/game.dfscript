@@ -1,10 +1,39 @@
-# Star Wars Jedi Knight II: Jedi Outcast -- game description (FMT-10 bootstrap;
-# full keys added in FMT-14 / ARC-89).
 @version 1
 @kind data
 
+# Dark Forces III: Jedi Outcast -- game description (FMT-14, ARC-89).
+# Keys reference: docs/DF3/DF3-Game-Description-Keys.md.
+
 game {
-    id 1
-    dir "jo"
-    title "Star Wars Jedi Knight II: Jedi Outcast"
+	id: 1
+	dir: jo
+	title: Dark Forces III: Jedi Outcast
+	difficulty: easy, normal, hard
+	death_music: death_music
+	default_map: kejim_post
+
+	movies {
+		ending {
+			path: video/end
+			hold: yes
+		}
+		intro_crawl {
+			path: video/jk0101_sw
+			hold: yes
+			audio: music/cinematic_1
+			crawl_prefix: menu/video/tc_
+			crawl_key: number
+			crawl_fallback: menu/video/tc_0
+		}
+		cinematic_5 {
+			path: video/jk05
+			foreign_audio: sound/chars/video/cinematic_5
+			foreign_silent: yes
+		}
+		cinematic_6 {
+			path: video/jk06
+			foreign_audio: sound/chars/video/cinematic_6
+			foreign_silent: yes
+		}
+	}
 }

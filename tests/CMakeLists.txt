@@ -304,6 +304,14 @@ df3_add_cxx_test(paths_test            ASAN CXX_STD 20
 	SOURCES paths_test.cpp "${CMAKE_SOURCE_DIR}/src/core/df_paths.cpp"
 	ARGS "${CMAKE_SOURCE_DIR}/games"
 )
+df3_add_cxx_test(game_desc_test        ASAN CXX_STD 20
+	SOURCES
+		game_desc_test.cpp
+		"${CMAKE_SOURCE_DIR}/src/core/dfscript.cpp"
+		"${CMAKE_SOURCE_DIR}/src/core/game_desc.cpp"
+		"${CMAKE_SOURCE_DIR}/src/core/campaign.cpp"
+	ARGS "${CMAKE_SOURCE_DIR}/games"
+)
 df3_add_cxx_test(rle_test              ASAN CXX_STD 17
 	SOURCES rle_test.cpp "${CMAKE_SOURCE_DIR}/src/core/rle.cpp"
 )
@@ -316,9 +324,13 @@ if(NOT WIN32)
 			"${CMAKE_SOURCE_DIR}/tools/migrate/material.cpp"
 			"${CMAKE_SOURCE_DIR}/tools/migrate/model.cpp"
 			"${CMAKE_SOURCE_DIR}/tools/migrate/gltf.cpp"
+			"${CMAKE_SOURCE_DIR}/tools/migrate/game_def.cpp"
+			"${CMAKE_SOURCE_DIR}/src/core/dfscript.cpp"
+			"${CMAKE_SOURCE_DIR}/src/core/game_desc.cpp"
+			"${CMAKE_SOURCE_DIR}/src/core/campaign.cpp"
 		INCLUDES "${CMAKE_SOURCE_DIR}" ${ZLIB_INCLUDE_DIR}
 		LIBS ${ZLIB_LIBRARIES}
-		ARGS "${CMAKE_CURRENT_BINARY_DIR}/migrate_test_tmp"
+		ARGS "${CMAKE_CURRENT_BINARY_DIR}/migrate_test_tmp" "${CMAKE_SOURCE_DIR}/games/shared"
 	)
 endif()
 df3_add_cxx_test(pk3_share_test        PLAIN CXX_STD 17

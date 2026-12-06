@@ -1,0 +1,913 @@
+/*
+===========================================================================
+Copyright (C) 2026 DF3 Engine contributors
+
+DF3 Engine is free software; you can redistribute it and/or modify it under
+the terms of the GNU General Public License version 2 as published by the
+Free Software Foundation -- version 2 only, not "or any later version".
+===========================================================================
+*/
+
+#include "game_desc.h"
+
+#include <ctype.h>
+#include <stdio.h>
+#include <string.h>
+
+#include <set>
+#include <string>
+#include <vector>
+
+namespace
+{
+using Keys = std::vector<std::string>;
+
+// ---------------------------------------------------------------------------
+// Key tables checked 1:1 against docs/DF3/DF3-Game-Description-Keys.md by
+// tools/ci/check_game_keys.py. Every `// KEYS(<block>)` block below is parsed
+// by that script.
+
+// KEYS(game)
+const Keys kGameKeys = {
+	"id",
+	"dir",
+	"title",
+	"difficulty",
+	"death_music",
+	"default_map",
+	"movies",
+};
+
+// KEYS(movies.*)
+const Keys kMovieKeys = {
+	"path",
+	"hold",
+	"audio",
+	"foreign_audio",
+	"foreign_silent",
+	"crawl_prefix",
+	"crawl_key",
+	"crawl_fallback",
+};
+
+// KEYS(campaign)
+const Keys kCampaignKeys = {
+	"tiers",
+	"missions",
+};
+
+// KEYS(campaign.tier)
+const Keys kCampaignTierKeys = {
+	"index",
+	"next",
+	"required",
+	"story_min",
+	"story_max",
+};
+
+// KEYS(campaign.mission)
+const Keys kCampaignMissionKeys = {
+	"tier",
+	"title",
+};
+
+// KEYS(weapons.*)
+const Keys kWeaponKeys = {
+	"slot",
+	"classname",
+	"model",
+	"icon",
+	"ammo",
+	"ammo_low",
+	"ammo_max",
+	"ammo_icon",
+	"energy_per_shot",
+	"fire_time",
+	"range",
+	"damage",
+	"splash_damage",
+	"splash_radius",
+	"alt_energy_per_shot",
+	"alt_fire_time",
+	"alt_range",
+	"alt_damage",
+	"alt_splash_damage",
+	"alt_splash_radius",
+	"barrels",
+	"select_sound",
+	"fire_sound",
+	"alt_fire_sound",
+	"stop_sound",
+	"charge_sound",
+	"alt_charge_sound",
+	"missile_model",
+	"alt_missile_model",
+	"missile_sound",
+	"alt_missile_sound",
+	"missile_hit_sound",
+	"alt_missile_hit_sound",
+	"missile_light",
+	"alt_missile_light",
+	"missile_light_color",
+	"alt_missile_light_color",
+	"muzzle_effect",
+	"alt_muzzle_effect",
+	"func",
+	"alt_func",
+	"hud_name",
+	"flags",
+};
+
+// KEYS(items.*)
+const Keys kItemKeys = {
+	"slot",
+	"classname",
+	"kind",
+	"tag",
+	"count",
+	"min",
+	"max",
+	"icon",
+	"pickup_sound",
+	"world_model",
+	"hud_name",
+	"flags",
+};
+
+// KEYS(force.*)
+const Keys kForceKeys = {
+	"slot",
+	"side",
+	"cost",
+	"rank_costs",
+	"cooldown",
+	"duration",
+	"icon",
+	"name",
+	"description",
+	"flags",
+};
+
+// KEYS(sabers.*)
+const Keys kSaberKeys = {
+	"name",
+	"type",
+	"model",
+	"sound_on",
+	"sound_loop",
+	"sound_off",
+	"blades",
+	"blade_length",
+	"blade_radius",
+	"blade_color",
+	"styles_allowed",
+	"styles_forbidden",
+	"damage_scale",
+	"knockback_scale",
+	"throwable",
+	"two_handed",
+	"disarmable",
+	"flags",
+};
+
+// KEYS(vehicles.*)
+const Keys kVehicleKeys = {
+	"name",
+	"type",
+	"model",
+	"skin",
+	"npc",
+	"speed_max",
+	"speed_min",
+	"acceleration",
+	"deceleration",
+	"strafe_perc",
+	"turning_speed",
+	"hover_height",
+	"hover_strength",
+	"mass",
+	"health",
+	"shields",
+	"width",
+	"height",
+	"camera_range",
+	"camera_pitch",
+	"weapon_1",
+	"weapon_2",
+	"sound_on",
+	"sound_off",
+	"sound_loop",
+	"flags",
+};
+
+// KEYS(vehicle_weapons.*)
+const Keys kVehicleWeaponKeys = {
+	"name",
+	"is_projectile",
+	"has_gravity",
+	"damage",
+	"splash_damage",
+	"splash_radius",
+	"speed",
+	"ammo_per_shot",
+	"delay",
+	"muzzle_fx",
+	"shot_fx",
+	"impact_fx",
+	"flags",
+};
+
+// KEYS(templates.*)
+const Keys kTemplateKeys = {
+	"class",
+	"model",
+	"skin",
+	"weapon",
+	"saber",
+	"saber_2",
+	"saber_color",
+	"saber_style",
+	"player_team",
+	"enemy_team",
+	"health",
+	"armor",
+	"scale",
+	"width",
+	"height",
+	"speed",
+	"walk_speed",
+	"run_speed",
+	"yaw_speed",
+	"reactions",
+	"aim",
+	"aggression",
+	"evasion",
+	"intelligence",
+	"vigilance",
+	"visrange",
+	"earshot",
+	"rank",
+	"force_powers",
+	"sound_set",
+	"flags",
+};
+
+const Keys kTopSections = {
+	"game",
+	"campaign",
+	"weapons",
+	"items",
+	"force",
+	"sabers",
+	"vehicles",
+	"vehicle_weapons",
+	"templates",
+};
+
+void CopyStr( char* dst, size_t dstSize, const std::string& src )
+{
+	if ( !dst || dstSize == 0 ) {
+		return;
+	}
+	snprintf( dst, dstSize, "%s", src.c_str() );
+}
+
+bool EqualsNoCase( const char* a, const char* b )
+{
+	if ( !a || !b ) {
+		return false;
+	}
+	while ( *a && *b ) {
+		if ( tolower( (unsigned char)*a ) != tolower( (unsigned char)*b ) ) {
+			return false;
+		}
+		++a;
+		++b;
+	}
+	return *a == '\0' && *b == '\0';
+}
+
+bool ReadTextValue( const dfscript::Node& node, std::string& out, std::string& err )
+{
+	if ( node.bBlock || node.items.size() != 1 || node.items[0].bVector ) {
+		err = node.Where() + ": `" + node.name + "` takes one value";
+		return false;
+	}
+	out = node.items[0].text;
+	return true;
+}
+
+bool RequireKeys( const dfscript::Node& block, const std::vector<std::string>& required, std::string& err )
+{
+	for ( const std::string& req : required ) {
+		if ( !block.Kid( req ) ) {
+			err = block.Where() + ": `" + block.name + "` is missing required key `" + req + "`";
+			return false;
+		}
+	}
+	return true;
+}
+
+bool ValidateDifficultyNumbers( const dfscript::Node& obj,
+								const std::vector<std::string>& intKeys,
+								const std::vector<std::string>& floatKeys,
+								const std::vector<std::string>& difficulties,
+								int diffIdx,
+								std::string& err )
+{
+	for ( const std::string& k : intKeys ) {
+		if ( const dfscript::Node* p = obj.Kid( k ) ) {
+			const dfscript::Node* picked = dfscript::Pick( *p, difficulties, diffIdx, err );
+			if ( !picked ) {
+				return false;
+			}
+			int val = 0;
+			if ( !dfscript::Int( *picked, val, err ) ) {
+				return false;
+			}
+		}
+	}
+	for ( const std::string& k : floatKeys ) {
+		if ( const dfscript::Node* p = obj.Kid( k ) ) {
+			const dfscript::Node* picked = dfscript::Pick( *p, difficulties, diffIdx, err );
+			if ( !picked ) {
+				return false;
+			}
+			double val = 0.0;
+			if ( !dfscript::Float( *picked, val, err ) ) {
+				return false;
+			}
+		}
+	}
+	return true;
+}
+
+bool ValidateBoolKeys( const dfscript::Node& obj, const std::vector<std::string>& boolKeys, std::string& err )
+{
+	for ( const std::string& k : boolKeys ) {
+		if ( const dfscript::Node* p = obj.Kid( k ) ) {
+			bool val = false;
+			if ( !dfscript::Bool( *p, val, err ) ) {
+				return false;
+			}
+		}
+	}
+	return true;
+}
+
+bool ValidateVector3Keys( const dfscript::Node& obj, const std::vector<std::string>& vecKeys, std::string& err )
+{
+	for ( const std::string& k : vecKeys ) {
+		if ( const dfscript::Node* p = obj.Kid( k ) ) {
+			double v[3];
+			if ( !dfscript::Vector3( *p, v, err ) ) {
+				return false;
+			}
+		}
+	}
+	return true;
+}
+
+bool ParseMovies( const dfscript::Node& moviesNode, df3GameDesc_t& out, std::string& err )
+{
+	if ( !moviesNode.bBlock ) {
+		err = moviesNode.Where() + ": `movies` must be a block";
+		return false;
+	}
+	for ( const dfscript::Node& m : moviesNode.kids ) {
+		if ( !m.bBlock ) {
+			err = m.Where() + ": `" + m.name + "` inside `movies` must be a block";
+			return false;
+		}
+		if ( m.IsBase() ) {
+			continue;
+		}
+		if ( !dfscript::CheckKeys( m, kMovieKeys, err ) ) {
+			return false;
+		}
+		if ( !RequireKeys( m, {"path"}, err ) ) {
+			return false;
+		}
+		if ( out.movieCount >= DF3_GAME_MAX_MOVIES ) {
+			err = m.Where() + ": too many movies (max " + std::to_string( DF3_GAME_MAX_MOVIES ) + ")";
+			return false;
+		}
+		df3MovieDesc_t& dst = out.movies[out.movieCount++];
+		memset( &dst, 0, sizeof( dst ) );
+		CopyStr( dst.id, sizeof( dst.id ), m.name );
+
+		std::string s;
+		if ( !dfscript::Word( *m.Kid( "path" ), s, err ) ) {
+			return false;
+		}
+		CopyStr( dst.path, sizeof( dst.path ), s );
+
+		if ( const dfscript::Node* p = m.Kid( "hold" ) ) {
+			if ( !dfscript::Bool( *p, dst.hold, err ) ) {
+				return false;
+			}
+		}
+		if ( const dfscript::Node* p = m.Kid( "audio" ) ) {
+			if ( !dfscript::Word( *p, s, err ) ) {
+				return false;
+			}
+			CopyStr( dst.audio, sizeof( dst.audio ), s );
+		}
+		if ( const dfscript::Node* p = m.Kid( "foreign_audio" ) ) {
+			if ( !dfscript::Word( *p, s, err ) ) {
+				return false;
+			}
+			CopyStr( dst.foreignAudio, sizeof( dst.foreignAudio ), s );
+		}
+		if ( const dfscript::Node* p = m.Kid( "foreign_silent" ) ) {
+			if ( !dfscript::Bool( *p, dst.foreignSilent, err ) ) {
+				return false;
+			}
+		}
+		if ( const dfscript::Node* p = m.Kid( "crawl_prefix" ) ) {
+			if ( !dfscript::Word( *p, s, err ) ) {
+				return false;
+			}
+			CopyStr( dst.crawlPrefix, sizeof( dst.crawlPrefix ), s );
+		}
+		if ( const dfscript::Node* p = m.Kid( "crawl_fallback" ) ) {
+			if ( !dfscript::Word( *p, s, err ) ) {
+				return false;
+			}
+			CopyStr( dst.crawlFallback, sizeof( dst.crawlFallback ), s );
+		}
+		if ( const dfscript::Node* p = m.Kid( "crawl_key" ) ) {
+			if ( !dfscript::Word( *p, s, err ) ) {
+				return false;
+			}
+			if ( s == "name" ) {
+				dst.crawlKey = DF3_CRAWL_KEY_NAME;
+			} else if ( s == "number" ) {
+				dst.crawlKey = DF3_CRAWL_KEY_NUMBER;
+			} else {
+				err = p->Where() + ": `crawl_key` must be `name` or `number`, not `" + s + "`";
+				return false;
+			}
+		}
+	}
+	return true;
+}
+
+bool ParseCampaign( const dfscript::Node& campNode, df3Campaign_t& out, std::string& err )
+{
+	if ( !dfscript::CheckKeys( campNode, kCampaignKeys, err ) ) {
+		return false;
+	}
+	memset( &out, 0, sizeof( out ) );
+
+	if ( const dfscript::Node* pTiers = campNode.Kid( "tiers" ) ) {
+		if ( !pTiers->bBlock ) {
+			err = pTiers->Where() + ": `tiers` must be a block";
+			return false;
+		}
+		for ( const dfscript::Node& t : pTiers->kids ) {
+			if ( !t.bBlock ) {
+				err = t.Where() + ": `" + t.name + "` inside `tiers` must be a block";
+				return false;
+			}
+			if ( t.IsBase() ) {
+				continue;
+			}
+			if ( !dfscript::CheckKeys( t, kCampaignTierKeys, err ) ) {
+				return false;
+			}
+			if ( !RequireKeys( t, {"index", "next", "required"}, err ) ) {
+				return false;
+			}
+			int idx = 0, req = 0, smin = 0, smax = 0;
+			std::string nextMap;
+			if ( !dfscript::Int( *t.Kid( "index" ), idx, err ) ||
+				 !dfscript::Word( *t.Kid( "next" ), nextMap, err ) ||
+				 !dfscript::Int( *t.Kid( "required" ), req, err ) ) {
+				return false;
+			}
+			if ( idx <= 0 || idx >= DF3_CAMPAIGN_TIERS ) {
+				err = t.Where() + ": tier `index` out of range 1.." + std::to_string( DF3_CAMPAIGN_TIERS - 1 );
+				return false;
+			}
+			if ( req <= 0 ) {
+				err = t.Where() + ": tier `required` must be > 0";
+				return false;
+			}
+			if ( const dfscript::Node* p = t.Kid( "story_min" ) ) {
+				if ( !dfscript::Int( *p, smin, err ) ) {
+					return false;
+				}
+			}
+			if ( const dfscript::Node* p = t.Kid( "story_max" ) ) {
+				if ( !dfscript::Int( *p, smax, err ) ) {
+					return false;
+				}
+			}
+			if ( ( smin > 0 || smax > 0 ) && smax < smin ) {
+				err = t.Where() + ": tier `story_max` must be >= `story_min`";
+				return false;
+			}
+			CopyStr( out.next[idx], sizeof( out.next[0] ), nextMap );
+			out.required[idx] = req;
+			out.storyMin[idx] = smin;
+			out.storyMax[idx] = smax;
+			out.tierCount++;
+		}
+	}
+
+	if ( const dfscript::Node* pMissions = campNode.Kid( "missions" ) ) {
+		if ( !pMissions->bBlock ) {
+			err = pMissions->Where() + ": `missions` must be a block";
+			return false;
+		}
+		for ( const dfscript::Node& m : pMissions->kids ) {
+			if ( !m.bBlock ) {
+				err = m.Where() + ": `" + m.name + "` inside `missions` must be a block";
+				return false;
+			}
+			if ( m.IsBase() ) {
+				continue;
+			}
+			if ( !dfscript::CheckKeys( m, kCampaignMissionKeys, err ) ) {
+				return false;
+			}
+			if ( !RequireKeys( m, {"tier", "title"}, err ) ) {
+				return false;
+			}
+			int tier = 0;
+			std::string title;
+			if ( !dfscript::Int( *m.Kid( "tier" ), tier, err ) ||
+				 !ReadTextValue( *m.Kid( "title" ), title, err ) ) {
+				return false;
+			}
+			if ( tier <= 0 || tier >= DF3_CAMPAIGN_TIERS ) {
+				err = m.Where() + ": mission `tier` out of range 1.." + std::to_string( DF3_CAMPAIGN_TIERS - 1 );
+				return false;
+			}
+			if ( out.nameCount >= DF3_CAMPAIGN_MAX_NAMES ) {
+				err = m.Where() + ": too many campaign missions (max " + std::to_string( DF3_CAMPAIGN_MAX_NAMES ) + ")";
+				return false;
+			}
+			df3CampaignName_t& entry = out.names[out.nameCount++];
+			CopyStr( entry.map, sizeof( entry.map ), m.name );
+			CopyStr( entry.title, sizeof( entry.title ), title );
+			entry.tier = tier;
+		}
+	}
+
+	return true;
+}
+
+df3GameDesc_t g_activeGameDesc = {};
+} // namespace
+
+bool DF3_GameDesc_LoadFromReader( const std::string& entryPath,
+								  const dfscript::ReadFn& read,
+								  df3GameDesc_t& out,
+								  std::string& err,
+								  int difficultyIdx )
+{
+	memset( &out, 0, sizeof( out ) );
+
+	dfscript::Doc doc;
+	if ( !dfscript::Load( {entryPath}, read, doc, err ) ) {
+		return false;
+	}
+
+	// Refuse unknown top-level sections.
+	for ( const dfscript::Node& sec : doc.sections ) {
+		bool known = false;
+		for ( const std::string& allowed : kTopSections ) {
+			if ( sec.name == allowed ) {
+				known = true;
+				break;
+			}
+		}
+		if ( !known ) {
+			err = sec.Where() + ": unknown top-level section `" + sec.name + "`";
+			return false;
+		}
+	}
+
+	// 1. Required `game` section.
+	const dfscript::Node* pGame = doc.Section( "game" );
+	if ( !pGame ) {
+		err = entryPath + ": missing required `game` section";
+		return false;
+	}
+	if ( !dfscript::CheckKeys( *pGame, kGameKeys, err ) ) {
+		return false;
+	}
+	if ( !RequireKeys( *pGame, {"id", "dir", "title", "difficulty"}, err ) ) {
+		return false;
+	}
+
+	if ( !dfscript::Int( *pGame->Kid( "id" ), out.id, err ) ) {
+		return false;
+	}
+	if ( out.id < 0 ) {
+		err = pGame->Kid( "id" )->Where() + ": `id` must be >= 0";
+		return false;
+	}
+
+	std::string s;
+	if ( !dfscript::Word( *pGame->Kid( "dir" ), s, err ) ) {
+		return false;
+	}
+	CopyStr( out.dir, sizeof( out.dir ), s );
+
+	if ( !ReadTextValue( *pGame->Kid( "title" ), s, err ) ) {
+		return false;
+	}
+	CopyStr( out.title, sizeof( out.title ), s );
+
+	std::vector<std::string> difficulties;
+	if ( !dfscript::Difficulties( doc, difficulties, err ) ) {
+		return false;
+	}
+	if ( (int)difficulties.size() != DF3_GAME_MAX_DIFFICULTIES ) {
+		err = pGame->Kid( "difficulty" )->Where() +
+			  ": DF3 expects exactly 3 difficulties (easy, normal, hard), got " +
+			  std::to_string( difficulties.size() );
+		return false;
+	}
+	out.difficultyCount = (int)difficulties.size();
+	for ( int i = 0; i < out.difficultyCount; ++i ) {
+		CopyStr( out.difficulties[i], sizeof( out.difficulties[0] ), difficulties[(size_t)i] );
+	}
+
+	if ( const dfscript::Node* p = pGame->Kid( "death_music" ) ) {
+		if ( !dfscript::Word( *p, s, err ) ) {
+			return false;
+		}
+		CopyStr( out.deathMusic, sizeof( out.deathMusic ), s );
+	}
+	if ( const dfscript::Node* p = pGame->Kid( "default_map" ) ) {
+		if ( !dfscript::Word( *p, s, err ) ) {
+			return false;
+		}
+		CopyStr( out.defaultMap, sizeof( out.defaultMap ), s );
+	}
+	if ( const dfscript::Node* p = pGame->Kid( "movies" ) ) {
+		if ( !ParseMovies( *p, out, err ) ) {
+			return false;
+		}
+	}
+
+	// 2. Optional `campaign` section.
+	if ( const dfscript::Node* pCamp = doc.Section( "campaign" ) ) {
+		if ( !ParseCampaign( *pCamp, out.campaign, err ) ) {
+			return false;
+		}
+	}
+
+	// 3. Optional `items` section (strict AST-02).
+	std::set<std::string> itemNames;
+	if ( const dfscript::Node* pItems = doc.Section( "items" ) ) {
+		for ( const dfscript::Node& obj : pItems->kids ) {
+			if ( !obj.bBlock ) {
+				err = obj.Where() + ": `" + obj.name + "` in `items` must be a block";
+				return false;
+			}
+			if ( !dfscript::CheckKeys( obj, kItemKeys, err ) ) {
+				return false;
+			}
+			if ( obj.IsBase() ) {
+				continue;
+			}
+			if ( !RequireKeys( obj, {"classname", "kind", "tag"}, err ) ) {
+				return false;
+			}
+			if ( !ValidateDifficultyNumbers( obj, {"count"}, {}, difficulties, difficultyIdx, err ) ) {
+				return false;
+			}
+			if ( !ValidateVector3Keys( obj, {"min", "max"}, err ) ) {
+				return false;
+			}
+			itemNames.insert( obj.name );
+			out.counts.items++;
+		}
+	}
+
+	// 4. Optional `weapons` section (strict AST-02).
+	if ( const dfscript::Node* pWeapons = doc.Section( "weapons" ) ) {
+		for ( const dfscript::Node& obj : pWeapons->kids ) {
+			if ( !obj.bBlock ) {
+				err = obj.Where() + ": `" + obj.name + "` in `weapons` must be a block";
+				return false;
+			}
+			if ( !dfscript::CheckKeys( obj, kWeaponKeys, err ) ) {
+				return false;
+			}
+			if ( obj.IsBase() ) {
+				continue;
+			}
+			if ( !RequireKeys( obj, {"slot", "ammo", "fire_time", "damage"}, err ) ) {
+				return false;
+			}
+			if ( !ValidateDifficultyNumbers(
+					 obj,
+					 {"ammo_low", "ammo_max", "energy_per_shot", "fire_time", "range", "damage",
+					  "splash_damage", "splash_radius", "alt_energy_per_shot", "alt_fire_time",
+					  "alt_range", "alt_damage", "alt_splash_damage", "alt_splash_radius",
+					  "barrels", "missile_light", "alt_missile_light"},
+					 {}, difficulties, difficultyIdx, err ) ) {
+				return false;
+			}
+			if ( !ValidateVector3Keys( obj, {"missile_light_color", "alt_missile_light_color"}, err ) ) {
+				return false;
+			}
+			out.counts.weapons++;
+		}
+	}
+
+	// 5. Optional `force` section (strict AST-02).
+	if ( const dfscript::Node* pForce = doc.Section( "force" ) ) {
+		for ( const dfscript::Node& obj : pForce->kids ) {
+			if ( !obj.bBlock ) {
+				err = obj.Where() + ": `" + obj.name + "` in `force` must be a block";
+				return false;
+			}
+			if ( !dfscript::CheckKeys( obj, kForceKeys, err ) ) {
+				return false;
+			}
+			if ( obj.IsBase() ) {
+				continue;
+			}
+			if ( !RequireKeys( obj, {"slot", "side", "cost"}, err ) ) {
+				return false;
+			}
+			std::string side;
+			if ( !dfscript::Word( *obj.Kid( "side" ), side, err ) ) {
+				return false;
+			}
+			if ( side != "neutral" && side != "light" && side != "dark" ) {
+				err = obj.Kid( "side" )->Where() + ": `side` must be neutral, light, or dark";
+				return false;
+			}
+			if ( !ValidateDifficultyNumbers( obj, {"cost", "cooldown", "duration"}, {},
+											 difficulties, difficultyIdx, err ) ) {
+				return false;
+			}
+			out.counts.force++;
+		}
+	}
+
+	// 6. Optional `sabers` section (strict AST-02).
+	if ( const dfscript::Node* pSabers = doc.Section( "sabers" ) ) {
+		for ( const dfscript::Node& obj : pSabers->kids ) {
+			if ( !obj.bBlock ) {
+				err = obj.Where() + ": `" + obj.name + "` in `sabers` must be a block";
+				return false;
+			}
+			if ( !dfscript::CheckKeys( obj, kSaberKeys, err ) ) {
+				return false;
+			}
+			if ( obj.IsBase() ) {
+				continue;
+			}
+			if ( !RequireKeys( obj, {"model", "blades"}, err ) ) {
+				return false;
+			}
+			if ( !ValidateDifficultyNumbers( obj, {"blades"},
+											 {"blade_length", "blade_radius", "damage_scale", "knockback_scale"},
+											 difficulties, difficultyIdx, err ) ) {
+				return false;
+			}
+			if ( !ValidateBoolKeys( obj, {"throwable", "two_handed", "disarmable"}, err ) ) {
+				return false;
+			}
+			out.counts.sabers++;
+		}
+	}
+
+	// 7. Optional `vehicle_weapons` section (strict AST-02).
+	std::set<std::string> vehWeaponNames;
+	if ( const dfscript::Node* pVW = doc.Section( "vehicle_weapons" ) ) {
+		for ( const dfscript::Node& obj : pVW->kids ) {
+			if ( !obj.bBlock ) {
+				err = obj.Where() + ": `" + obj.name + "` in `vehicle_weapons` must be a block";
+				return false;
+			}
+			if ( !dfscript::CheckKeys( obj, kVehicleWeaponKeys, err ) ) {
+				return false;
+			}
+			if ( obj.IsBase() ) {
+				continue;
+			}
+			if ( !RequireKeys( obj, {"name", "damage", "speed"}, err ) ) {
+				return false;
+			}
+			if ( !ValidateDifficultyNumbers( obj, {"damage", "splash_damage", "splash_radius", "ammo_per_shot", "delay"},
+											 {"speed"}, difficulties, difficultyIdx, err ) ) {
+				return false;
+			}
+			if ( !ValidateBoolKeys( obj, {"is_projectile", "has_gravity"}, err ) ) {
+				return false;
+			}
+			vehWeaponNames.insert( obj.name );
+			out.counts.vehicleWeapons++;
+		}
+	}
+
+	// 8. Optional `vehicles` section (strict AST-02).
+	if ( const dfscript::Node* pVeh = doc.Section( "vehicles" ) ) {
+		for ( const dfscript::Node& obj : pVeh->kids ) {
+			if ( !obj.bBlock ) {
+				err = obj.Where() + ": `" + obj.name + "` in `vehicles` must be a block";
+				return false;
+			}
+			if ( !dfscript::CheckKeys( obj, kVehicleKeys, err ) ) {
+				return false;
+			}
+			if ( obj.IsBase() ) {
+				continue;
+			}
+			if ( !RequireKeys( obj, {"type", "model", "speed_max"}, err ) ) {
+				return false;
+			}
+			if ( !ValidateDifficultyNumbers(
+					 obj, {"health", "shields", "width", "height", "mass"},
+					 {"speed_max", "speed_min", "acceleration", "deceleration", "strafe_perc",
+					  "turning_speed", "hover_height", "hover_strength", "camera_range", "camera_pitch"},
+					 difficulties, difficultyIdx, err ) ) {
+				return false;
+			}
+			if ( !vehWeaponNames.empty() ) {
+				for ( const char* wk : {"weapon_1", "weapon_2"} ) {
+					if ( const dfscript::Node* pw = obj.Kid( wk ) ) {
+						std::string wname;
+						if ( !dfscript::Word( *pw, wname, err ) ) {
+							return false;
+						}
+						if ( wname != "none" && !vehWeaponNames.count( wname ) ) {
+							err = pw->Where() + ": `" + wk + "` references unknown vehicle_weapon `" + wname + "`";
+							return false;
+						}
+					}
+				}
+			}
+			out.counts.vehicles++;
+		}
+	}
+
+	// 9. Optional `templates` section (actor/NPC templates, strict AST-02).
+	if ( const dfscript::Node* pTpl = doc.Section( "templates" ) ) {
+		for ( const dfscript::Node& obj : pTpl->kids ) {
+			if ( !obj.bBlock ) {
+				err = obj.Where() + ": `" + obj.name + "` in `templates` must be a block";
+				return false;
+			}
+			if ( !dfscript::CheckKeys( obj, kTemplateKeys, err ) ) {
+				return false;
+			}
+			if ( obj.IsBase() ) {
+				continue;
+			}
+			if ( !RequireKeys( obj, {"class", "model", "health"}, err ) ) {
+				return false;
+			}
+			if ( !ValidateDifficultyNumbers(
+					 obj,
+					 {"health", "armor", "scale", "width", "height", "reactions", "aim",
+					  "aggression", "evasion", "intelligence", "vigilance", "visrange", "earshot"},
+					 {"speed", "walk_speed", "run_speed", "yaw_speed"},
+					 difficulties, difficultyIdx, err ) ) {
+				return false;
+			}
+			out.counts.templates++;
+		}
+	}
+
+	out.loaded = true;
+	return true;
+}
+
+const df3GameDesc_t* DF3_GameDesc( void )
+{
+	return &g_activeGameDesc;
+}
+
+void DF3_GameDesc_SetActive( const df3GameDesc_t& desc )
+{
+	g_activeGameDesc = desc;
+}
+
+void DF3_GameDesc_Reset( void )
+{
+	memset( &g_activeGameDesc, 0, sizeof( g_activeGameDesc ) );
+}
+
+const df3MovieDesc_t* DF3_FindMovieDesc( const df3GameDesc_t* desc, const char* basePath )
+{
+	if ( !desc || !basePath || !basePath[0] ) {
+		return nullptr;
+	}
+	for ( int i = 0; i < desc->movieCount; ++i ) {
+		if ( EqualsNoCase( desc->movies[i].path, basePath ) ) {
+			return &desc->movies[i];
+		}
+	}
+	return nullptr;
+}
