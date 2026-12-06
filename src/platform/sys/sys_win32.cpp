@@ -20,6 +20,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "core/game_version.h"
+#include "sys_util.h"
 #include "sys_local.h"
 #include <direct.h>
 #include <io.h>
@@ -41,35 +42,7 @@ Sys_Basename
 const char *Sys_Basename( const char *path )
 {
 	static char base[ MAX_OSPATH ] = { 0 };
-	int length;
-
-	// AN EMPTY PATH GIVES MINUS ONE, AND NOTHING BELOW CORRECTS IT: both loops
-	// begin with `length > 0`, so the index goes straight into the read.
-	// Measured under asan: heap-buffer-overflow READ here, and in Sys_Dirname
-	// below the same shape is a WRITE - "index -1 out of bounds for type
-	// 'char [256]'".
-	length = (int)strlen( path ) - 1;
-	if ( length < 0 )
-	{
-		base[0] = '\0';
-		return base;
-	}
-
-	// Skip trailing slashes
-	while( length > 0 && path[ length ] == '\\' )
-		length--;
-
-	while( length > 0 && path[ length - 1 ] != '\\' )
-		length--;
-
-	Q_strncpyz( base, &path[ length ], sizeof( base ) );
-
-	length = (int)strlen( base ) - 1;
-
-	// Strip trailing slashes
-	while( length > 0 && base[ length ] == '\\' )
-    base[ length-- ] = '\0';
-
+	DF3_WinBasename( path, base, sizeof( base ) );
 	return base;
 }
 
@@ -81,21 +54,7 @@ Sys_Dirname
 const char *Sys_Dirname( const char *path )
 {
 	static char dir[ MAX_OSPATH ] = { 0 };
-	int length;
-
-	Q_strncpyz( dir, path, sizeof( dir ) );
-	length = (int)strlen( dir ) - 1;
-	if ( length < 0 )
-	{
-		dir[0] = '\0';
-		return dir;
-	}
-
-	while( length > 0 && dir[ length ] != '\\' )
-		length--;
-
-	dir[ length ] = '\0';
-
+	DF3_WinDirname( path, dir, sizeof( dir ) );
 	return dir;
 }
 
@@ -260,7 +219,7 @@ static const char *GetErrorString( DWORD error ) {
 			NULL, error, MAKELANGID( LANG_NEUTRAL, SUBLANG_DEFAULT ), (LPTSTR)&lpMsgBuf, 0, NULL );
 		if ( bufLen ) {
 			LPCSTR lpMsgStr = (LPCSTR)lpMsgBuf;
-			Q_strncpyz( buf, lpMsgStr, Q_min( (size_t)(lpMsgStr + bufLen), sizeof(buf) ) );
+			Q_strncpyz( buf, lpMsgStr, Q_min( (size_t)bufLen + 1, sizeof(buf) ) );
 			LocalFree( lpMsgBuf );
 		}
 	}
@@ -268,14 +227,13 @@ static const char *GetErrorString( DWORD error ) {
 }
 
 void Sys_SetProcessorAffinity( void ) {
-	DWORD_PTR processMask, processAffinityMask, systemAffinityMask;
+	DWORD_PTR processMask = 0, processAffinityMask = 0, systemAffinityMask = 0;
 	HANDLE handle = GetCurrentProcess();
 
 	if ( !GetProcessAffinityMask( handle, &processAffinityMask, &systemAffinityMask ) )
 		return;
 
-	if ( sscanf( com_affinity->string, "%X", &processMask ) != 1 )
-		processMask = 1; // set to first core only
+	processMask = (DWORD_PTR)DF3_ParseAffinityMask( com_affinity->string );
 
 	if ( !processMask )
 		processMask = systemAffinityMask; // use all the cores available to the system

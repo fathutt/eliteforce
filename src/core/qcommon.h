@@ -795,6 +795,8 @@ void Com_TouchMemory( void );
 void Com_SetOrgAngles(vec3_t org,vec3_t angles);
 void Com_Init( char *commandLine );
 void Com_Frame( void );
+void Com_ResetFrameTiming( void );
+void Com_CloseLogfiles( void );
 void Com_Shutdown( void );
 void Com_ShutdownZoneMemory(void);
 void Com_ShutdownHunkMemory(void);

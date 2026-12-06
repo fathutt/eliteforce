@@ -39,6 +39,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "core/q_version.h"
 #include "core/qcommon.h"
 #include "core/q_shared.h"
+#include "sys_util.h"
 #include "sys_local.h"
 
 qboolean stdinIsATTY = qfalse;
@@ -561,19 +562,18 @@ char *Sys_UserHomePath(void)
 
 void Sys_SetProcessorAffinity( void ) {
 #if defined(__linux__)
-	uint32_t cores;
-
-	if ( sscanf( com_affinity->string, "%X", &cores ) != 1 )
-		cores = 1; // set to first core only
+	const uint64_t cores = DF3_ParseAffinityMask( com_affinity->string );
 
 	const long numCores = sysconf( _SC_NPROCESSORS_ONLN );
-	if ( !cores )
-		cores = (1 << numCores) - 1; // use all cores
+	if ( numCores <= 0 ) {
+		return;
+	}
+	const int maxCpus = ( numCores < (long)CPU_SETSIZE ) ? (int)numCores : (int)CPU_SETSIZE;
 
 	cpu_set_t set;
 	CPU_ZERO( &set );
-	for ( int i = 0; i < numCores; i++ ) {
-		if ( cores & (1<<i) ) {
+	for ( int i = 0; i < maxCpus; i++ ) {
+		if ( DF3_AffinityIncludesCpu( cores, i ) ) {
 			CPU_SET( i, &set );
 		}
 	}

@@ -56,6 +56,12 @@ END
 // remains consistent on all systems.
 IDI_ICON1               ICON                    DF3_ENGINE_ICON
 
+#if defined(__MINGW32__)
+// MSVC embeds win_manifest.manifest automatically from CMake target sources;
+// MinGW needs an explicit RT_MANIFEST resource entry (FND-124).
+1                       24                      "win_manifest.manifest"
+#endif
+
 /////////////////////////////////////////////////////////////////////////////
 //
 // Version

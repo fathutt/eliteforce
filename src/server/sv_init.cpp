@@ -384,6 +384,8 @@ void SV_SpawnServer( const char *server, ForceReload_e eForceReload, qboolean bA
 	Z_Validate();
 	Z_Validate();
 
+	Com_ResetFrameTiming();
+
 	Com_Printf ("-----------------------------------\n");
 }
 
@@ -413,6 +415,7 @@ void SV_Init (void) {
 
 	// server vars
 	sv_fps = Cvar_Get ("sv_fps", "20", CVAR_TEMP );
+	Cvar_CheckRange( sv_fps, 1, 1000, qtrue );
 	sv_timeout = Cvar_Get ("sv_timeout", "120", CVAR_TEMP,
 		"how many seconds without a packet before the server drops a client" );
 	sv_zombietime = Cvar_Get ("sv_zombietime", "2", CVAR_TEMP,

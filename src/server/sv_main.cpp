@@ -24,6 +24,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "../server/exe_headers.h"
 
 #include "server.h"
+#include "platform/sys/sys_util.h"
 /*
 Ghoul2 Insert Start
 */
@@ -462,10 +463,16 @@ void SV_Frame( int msec,float fractionMsec ) {
 	}
 
 	// if it isn't time for the next frame, do nothing
-	if ( sv_fps->integer < 1 ) {
-		Cvar_Set( "sv_fps", "10" );
+	{
+		const int clampedFps = DF3_ClampSvFps( sv_fps->integer );
+		if ( clampedFps != sv_fps->integer ) {
+			Cvar_Set( "sv_fps", va( "%i", clampedFps ) );
+		}
+		frameMsec = 1000 / clampedFps;
+		if ( frameMsec < 1 ) {
+			frameMsec = 1;
+		}
 	}
-	frameMsec = 1000 / sv_fps->integer ;
 
 	sv.timeResidual += msec;
 	sv.timeResidualFraction+=fractionMsec;

@@ -1868,6 +1868,22 @@ Com_Frame
 */
 static vec3_t corg;
 static vec3_t cangles;
+static bool com_resetFrameTiming = false;
+
+void Com_ResetFrameTiming( void ) {
+	com_resetFrameTiming = true;
+}
+
+void Com_CloseLogfiles( void ) {
+	if ( logfile ) {
+		FS_FCloseFile( logfile );
+		logfile = 0;
+	}
+	if ( speedslog ) {
+		FS_FCloseFile( speedslog );
+		speedslog = 0;
+	}
+}
 static bool bComma;
 void Com_SetOrgAngles(vec3_t org,vec3_t angles)
 {
@@ -2116,6 +2132,9 @@ void Com_Frame( void ) {
 		if ( benchNoSleep ) {
 			bias = 0;
 		} else {
+			if ( com_resetFrameTiming ) {
+				bias = 0;
+			}
 			// Figure out how much time we have
 			if(com_minimized->integer && com_maxfpsMinimized->integer > 0)
 				minMsec = 1000 / com_maxfpsMinimized->integer;
@@ -2170,6 +2189,14 @@ void Com_Frame( void ) {
 
 		lastTime = com_frameTime;
 		com_frameTime = Com_EventLoop();
+
+		if ( com_resetFrameTiming ) {
+			// Drop accumulated wall time across a map load or ERR_DROP so the
+			// first simulated frame does not surge 4 server ticks (200 ms) at once.
+			lastTime = com_frameTime;
+			bias = 0;
+			com_resetFrameTiming = false;
+		}
 
 		msec = com_frameTime - lastTime;
 
@@ -2334,6 +2361,7 @@ void Com_Frame( void ) {
 		// ends at an error message, which is a real number for something that
 		// did not happen and lands squarely in the tail everybody reads.
 		Prof_Reset();
+		Com_ResetFrameTiming();
 
 		Com_CatchError (code);
 		Com_Printf ("%s\n", Com_ErrorString (code));
@@ -2342,12 +2370,14 @@ void Com_Frame( void ) {
 	catch ( const std::exception &e )
 	{
 		Prof_Reset();
+		Com_ResetFrameTiming();
 		Com_HandleFrameException( e.what() );
 		return;
 	}
 	catch ( ... )
 	{
 		Prof_Reset();
+		Com_ResetFrameTiming();
 		Com_HandleFrameException( "unknown non-std exception" );
 		return;
 	}

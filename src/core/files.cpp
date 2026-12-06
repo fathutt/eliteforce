@@ -33,6 +33,10 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "qcommon.h"
 #include "fs_atomic_rename.h"
 
+#include <atomic>
+#include <mutex>
+#include <shared_mutex>
+
 #ifndef FINAL_BUILD
 #include "../client/client.h"
 #endif
@@ -1322,14 +1326,9 @@ int FS_SV_FOpenFileRead( const char *filename, fileHandle_t *fp ) {
 			fsh[f].handleFiles.file.o = fopen( ospath, "rb" );
 			fsh[f].handleSync = qfalse;
 		}
-
-		if ( !fsh[f].handleFiles.file.o )
-		{
-			f = 0;
-		}
 	}
 
-	if (!fsh[f].handleFiles.file.o)
+	if (!fsh[f].handleFiles.file.o && fs_cdpath->string[0])
 	{
 		// search cd path
 		ospath = FS_BuildOSPath( fs_cdpath->string, filename, "" );
@@ -1342,11 +1341,12 @@ int FS_SV_FOpenFileRead( const char *filename, fileHandle_t *fp ) {
 
 		fsh[f].handleFiles.file.o = fopen( ospath, "rb" );
 		fsh[f].handleSync = qfalse;
+	}
 
-		if ( !fsh[f].handleFiles.file.o )
-		{
-			f = 0;
-		}
+	if ( !fsh[f].handleFiles.file.o )
+	{
+		Com_Memset( &fsh[f], 0, sizeof( fsh[f] ) );
+		f = 0;
 	}
 
 	*fp = f;
@@ -2705,11 +2705,17 @@ A FILE READ SPLIT IN TWO - see the note above FS_LocateFile in qcommon.h.
 // Bumped whenever fs_searchpaths changes. A location from an older set names a
 // pack_t that may no longer exist, and a worker holding a zip handle on a pack
 // that has been freed is the same fault one step further along.
-static int	fs_locateGeneration = 1;
+//
+// fs_locateMutex pairs with the counter (FND-124): workers take a shared lock
+// across generation check + pack read (zero contention between workers), while
+// FS_Shutdown takes an exclusive lock and bumps the counter BEFORE freeing any
+// pack_t so no worker can dereference a freed pack in a TOCTOU window.
+static std::atomic<int>	fs_locateGeneration{ 1 };
+static std::shared_mutex	fs_locateMutex;
 
 static void FS_LocateInvalidate( void )
 {
-	fs_locateGeneration++;
+	fs_locateGeneration.fetch_add( 1, std::memory_order_release );
 }
 
 // Whether locating is on at all, as opposed to whether one particular name was
@@ -2780,7 +2786,7 @@ qboolean FS_LocateFile( const char *qpath, df3FileLoc_t *loc )
 					loc->pack = pak;
 					loc->pos = pakFile->pos;
 					loc->len = (int)pakFile->len;
-					loc->generation = fs_locateGeneration;
+					loc->generation = fs_locateGeneration.load( std::memory_order_relaxed );
 					return qtrue;
 				}
 			}
@@ -2808,7 +2814,7 @@ qboolean FS_LocateFile( const char *qpath, df3FileLoc_t *loc )
 
 			Q_strncpyz( loc->osPath, netpath, sizeof( loc->osPath ) );
 			loc->pack = NULL;
-			loc->generation = fs_locateGeneration;
+			loc->generation = fs_locateGeneration.load( std::memory_order_relaxed );
 			return qtrue;
 		}
 	}
@@ -2898,9 +2904,11 @@ int FS_FetchLocated( const df3FileLoc_t *loc, void *dst, int len )
 		return -1;
 	}
 
+	std::shared_lock<std::shared_mutex> locateLock( fs_locateMutex );
+
 	// A location from a previous set of search paths names a pack_t that may
 	// have been freed. Refusing is the whole point of the counter.
-	if ( loc->generation != fs_locateGeneration ) {
+	if ( loc->generation != fs_locateGeneration.load( std::memory_order_acquire ) ) {
 		return -1;
 	}
 
@@ -4021,11 +4029,17 @@ void FS_Which_f( void ) {
 FS_Restart_f
 ============
 */
+static qboolean FS_HandleIsOpen( const fileHandleData_t &handle ) {
+	return (qboolean)( handle.zipFile
+		? ( handle.handleFiles.file.z != NULL )
+		: ( handle.handleFiles.file.o != NULL ) );
+}
+
 static qboolean FS_CanRestartInPlace( void ) {
 	int i;
 	for ( i = 1; i < MAX_FILE_HANDLES; i++ ) {
 		// If we have an active filehandle for a module that references a zip file we cannot restart.
-		if ( fsh[i].fileSize ) {
+		if ( FS_HandleIsOpen( fsh[i] ) ) {
 			if ( fsh[i].zipFile ) return qfalse;
 		}
 	}
@@ -4174,33 +4188,44 @@ void FS_Shutdown( qboolean keepModuleFiles ) {
 	searchpath_t	*p, *next;
 	int	i;
 
-	for(i = 0; i < MAX_FILE_HANDLES; i++) {
-		if (fsh[i].fileSize) {
+	if ( !keepModuleFiles ) {
+		// Clear engine-owned log handles before closing all open slots so
+		// Com_Printf during an in-process FS_Restart does not write to a
+		// closed or recycled handle.
+		Com_CloseLogfiles();
+	}
+
+	for(i = 1; i < MAX_FILE_HANDLES; i++) {
+		if ( FS_HandleIsOpen( fsh[i] ) ) {
 			if ( !keepModuleFiles ) FS_FCloseFile(i);
 			else if ( fsh[i].zipFile ) Com_Error(ERR_FATAL, "FS_Shutdown: tried to keep module files when at least one module file is inside of a pak");
 		}
 	}
 
-	// free everything
-	for ( p = fs_searchpaths ; p ; p = next ) {
-		next = p->next;
+	// Wait for any worker threads inside FS_FetchLocated and invalidate old
+	// locations BEFORE freeing pack_t objects (FND-124).
+	{
+		std::unique_lock<std::shared_mutex> locateLock( fs_locateMutex );
+		FS_LocateInvalidate();
 
-		if ( p->pack ) {
-			FS_FreePak( p->pack );
+		// free everything
+		for ( p = fs_searchpaths ; p ; p = next ) {
+			next = p->next;
+
+			if ( p->pack ) {
+				FS_FreePak( p->pack );
+			}
+			if ( p->dir ) {
+				FS_FreeLooseIndex( p->dir );
+				Z_Free( p->dir );
+			}
+			Z_Free( p );
 		}
-		if ( p->dir ) {
-			FS_FreeLooseIndex( p->dir );
-			Z_Free( p->dir );
-		}
-		Z_Free( p );
+
+		// any FS_ calls will now be an error until reinitialized
+		fs_searchpaths = NULL;
 	}
-
-	// any FS_ calls will now be an error until reinitialized
-	fs_searchpaths = NULL;
-
-	// Every pack_t just stopped existing, and a located file names one. See
-	// FS_LocateFile.
-	FS_LocateInvalidate();
+	FS_FetchThreadRelease();
 
 	Cmd_RemoveCommand( "path" );
 	Cmd_RemoveCommand( "dir" );
