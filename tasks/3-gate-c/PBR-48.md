@@ -4,7 +4,6 @@ title: "Внешней HDR-светосетки в дереве нет"
 status: pending
 effort: l
 tags: ["pbr", "свет"]
-dependencies: ["FMT-03"]
 phase: "4 Рендер"
 ---
 

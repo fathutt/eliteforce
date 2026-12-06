@@ -4,7 +4,7 @@ title: "Слияние поверхностей в кластеры"
 status: pending
 effort: l
 tags: ["wld", "мир"]
-dependencies: ["FMT-03", "WLD-01"]
+dependencies: ["WLD-01"]
 phase: "4 Рендер"
 ---
 

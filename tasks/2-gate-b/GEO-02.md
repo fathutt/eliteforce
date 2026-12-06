@@ -5,7 +5,6 @@ status: pending
 effort: m
 tags: ["geo", "геометрия", "partial"]
 phase: "3 Данные"
-dependencies: ["FMT-03"]
 ---
 
 ## Задача

@@ -5,7 +5,7 @@ status: pending
 effort: l
 tags: ["sky", "рендер"]
 phase: "4 Рендер"
-dependencies: ["FMT-03", "SKY-08", "SKY-09"]
+dependencies: ["SKY-08", "SKY-09"]
 ---
 
 ## Задача

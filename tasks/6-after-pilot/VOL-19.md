@@ -5,7 +5,6 @@ status: pending
 effort: m
 tags: ["vol", "туман"]
 phase: "4 Рендер"
-dependencies: ["FMT-03"]
 ---
 
 ## Задача

@@ -5,7 +5,6 @@ status: pending
 effort: l
 tags: ["load", "загрузка"]
 phase: "9 Уровни"
-dependencies: ["FMT-03"]
 ---
 
 ## Задача

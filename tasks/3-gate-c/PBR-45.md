@@ -4,7 +4,6 @@ title: "Свой бейкер света по готовому BSP"
 status: pending
 effort: l
 tags: ["pbr", "рендер"]
-dependencies: ["FMT-03"]
 phase: "4 Рендер"
 ---
 

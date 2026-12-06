@@ -4,7 +4,7 @@ title: "Определение неба в формате карты вмест�
 status: pending
 effort: m
 tags: ["sky", "формат"]
-dependencies: ["FMT-03", "SKY-01"]
+dependencies: ["SKY-01"]
 phase: "3 Данные"
 ---
 
