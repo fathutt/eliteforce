@@ -996,8 +996,8 @@ def selftest():
     for source, pattern in (
             (os.path.join("assets", "shaders", "glsl", "msdf.frag"),
              r"const\s+float\s+msdf_range\s*=\s*([0-9.]+)"),
-            (os.path.join("src", "render", "vulkan", "tr_font_sdf.cpp"),
-             r"MSDF_PIXEL_RANGE\s*=\s*([0-9.]+)f")):
+            (os.path.join("src", "render", "vulkan", "dffont_format.h"),
+             r"kDf3DffontMsdfRange\s*=\s*([0-9.]+)f")):
         with open(os.path.join(ROOT, source)) as handle:
             found = re.search(pattern, handle.read())
 
