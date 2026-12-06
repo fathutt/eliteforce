@@ -62,6 +62,48 @@ std::string SingularDataPath(std::string_view relPath);
 // strips known image/material extensions (.tga, .jpg, .jpeg, .png, .roq, .dfm).
 std::string NormalizeStem(std::string_view path);
 
+// Matches a loaded renderer image name (e.g. "textures/yavin/wall.tga",
+// "textures/yavin/wall_ORMS", "textures/yavin/wall_SDR") against a watched
+// VFS image path (e.g. "texture/yavin/wall.png") for hot reload (ENG-14).
+enum class ImageAliasKind
+{
+	None = 0,
+	Direct,
+	PackedOrms,
+	SdrSpecGloss,
+};
+
+inline ImageAliasKind MatchImageAlias(std::string_view imageName, std::string_view vfsPath)
+{
+	if (imageName.empty() || vfsPath.empty())
+	{
+		return ImageAliasKind::None;
+	}
+	const std::string targetStem = SingularDataPath(NormalizeStem(vfsPath));
+	if (targetStem.empty())
+	{
+		return ImageAliasKind::None;
+	}
+	const std::string imgStem = SingularDataPath(NormalizeStem(imageName));
+	if (imgStem == targetStem)
+	{
+		return ImageAliasKind::Direct;
+	}
+	if (imgStem.size() == targetStem.size() + 5 &&
+		imgStem.compare(0, targetStem.size(), targetStem) == 0 &&
+		imgStem.compare(targetStem.size(), 5, "_orms") == 0)
+	{
+		return ImageAliasKind::PackedOrms;
+	}
+	if (imgStem.size() == targetStem.size() + 4 &&
+		imgStem.compare(0, targetStem.size(), targetStem) == 0 &&
+		imgStem.compare(targetStem.size(), 4, "_sdr") == 0)
+	{
+		return ImageAliasKind::SdrSpecGloss;
+	}
+	return ImageAliasKind::None;
+}
+
 // Returns the VFS path of the .dfm file for a material name, e.g.
 // "textures/yavin/wall" -> "texture/yavin/wall.dfm".
 // Returns an empty string if the name is empty, absolute, contains "..", or

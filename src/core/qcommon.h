@@ -622,6 +622,10 @@ void FS_Rename( const char *from, const char *to );
 
 qboolean FS_WriteToTemporaryFile( const void *data, size_t dataLength, char **tempFileName );
 
+// Hot-reload filesystem hooks (ENG-14).
+int		FS_GetWatchDirs( char outDirs[][MAX_OSPATH], int maxDirs );
+void	FS_NotifyExternalFile( const char *ospath, const char *qpath );
+
 /*
 ==============================================================
 
@@ -883,6 +887,10 @@ qboolean	Com_SelectGame( const char *gameId );
 // dump all memory on an error
 
 void CL_StartHunkUsers( void );
+void CL_HotReloadInit( void );
+void CL_HotReloadSyncWatches( void );
+void CL_HotReloadFrame( void );
+void CL_HotReloadShutdown( void );
 
 void Key_KeynameCompletion ( callbackFunc_t callback );
 // for keyname autocompletion
@@ -904,6 +912,7 @@ void SV_Shutdown( const char *finalmsg);
 void SV_Frame( int msec,float fractionMsec);
 void SV_PacketEvent( netadr_t from, msg_t *msg );
 qboolean SV_GameCommand( void );
+qboolean SV_GetHotReloadViewpos( char *mapName, int mapNameSize, int *serverId, vec3_t origin, vec3_t angles );
 
 
 //

@@ -837,11 +837,141 @@ static void FS_LooseRememberOSPath( const char *ospath )
 			continue;
 
 		tail = ospath + len;
+		if ( *tail != '/' && *tail != '\\' )
+			continue;
 		while ( *tail == '/' || *tail == '\\' )
 			tail++;
 
-		if ( *tail )
+		if ( *tail && !FS_LooseMightHave( sp->dir, tail ) )
 			FS_LooseInsert( sp->dir, tail );
+	}
+}
+
+/*
+================
+FS_GetWatchDirs
+
+Returns OS directories that dev hot reload (ENG-14) should watch:
+platform assets/, data/shared, data/<active_game>, and optional mod dirs under
+fs_basepath. Strictly excludes fs_homepath (user/ saves/logs/config) and
+fs_cdpath (read-only retail layer).
+================
+*/
+int FS_GetWatchDirs( char outDirs[][MAX_OSPATH], int maxDirs )
+{
+	int count = 0;
+
+	if ( !outDirs || maxDirs <= 0 ) {
+		return 0;
+	}
+
+	auto addIfDir = [&]( const char *dir ) {
+		if ( !dir || !dir[0] || count >= maxDirs ) {
+			return;
+		}
+		if ( !DF3_DirExists( dir ) ) {
+			return;
+		}
+		for ( int i = 0; i < count; ++i ) {
+			if ( !Q_stricmp( outDirs[i], dir ) ) {
+				return;
+			}
+		}
+		Q_strncpyz( outDirs[count], dir, MAX_OSPATH );
+		++count;
+	};
+
+	if ( fs_basepath && fs_basepath->string[0] ) {
+		char assetsDir[MAX_OSPATH];
+		Com_sprintf( assetsDir, sizeof( assetsDir ), "%s%cassets", fs_basepath->string, PATH_SEP );
+		addIfDir( assetsDir );
+	}
+
+	char dataRoot[MAX_OSPATH];
+	if ( fs_datapath && fs_basepath &&
+		 DF3_DataRootFor( fs_datapath->string, getenv( "DF3_DATA" ),
+						  fs_basepath->string, dataRoot, sizeof( dataRoot ) ) &&
+		 dataRoot[0] ) {
+		char sharedDir[MAX_OSPATH];
+		Com_sprintf( sharedDir, sizeof( sharedDir ), "%s%cshared", dataRoot, PATH_SEP );
+		addIfDir( sharedDir );
+
+		const char *gameId = Com_GameId();
+		if ( Com_GameChosen() && gameId && gameId[0] ) {
+			char gameDir[MAX_OSPATH];
+			Com_sprintf( gameDir, sizeof( gameDir ), "%s%c%s", dataRoot, PATH_SEP, gameId );
+			addIfDir( gameDir );
+		}
+	}
+
+	if ( fs_basepath && fs_basepath->string[0] ) {
+		const char *gameId = Com_GameId();
+		if ( fs_basegame && fs_basegame->string[0] &&
+			 ( !gameId || Q_stricmp( fs_basegame->string, gameId ) ) ) {
+			char modDir[MAX_OSPATH];
+			Com_sprintf( modDir, sizeof( modDir ), "%s%c%s",
+						 fs_basepath->string, PATH_SEP, fs_basegame->string );
+			addIfDir( modDir );
+		}
+		if ( fs_gamedirvar && fs_gamedirvar->string[0] &&
+			 ( !gameId || Q_stricmp( fs_gamedirvar->string, gameId ) ) ) {
+			char modDir[MAX_OSPATH];
+			Com_sprintf( modDir, sizeof( modDir ), "%s%c%s",
+						 fs_basepath->string, PATH_SEP, fs_gamedirvar->string );
+			addIfDir( modDir );
+		}
+	}
+
+	return count;
+}
+
+/*
+================
+FS_NotifyExternalFile
+
+Updates the loose-file index on the main thread when an external tool creates
+or replaces a file inside a watched directory, so newly created assets become
+visible to FS_ReadFile / FS_LocateFile without a restart (ENG-14).
+Deduplicates before inserting so repeated edits never leak zone memory.
+================
+*/
+void FS_NotifyExternalFile( const char *ospath, const char *qpath )
+{
+	qboolean matched = qfalse;
+
+	if ( ospath && ospath[0] ) {
+		for ( searchpath_t *sp = fs_searchpaths; sp; sp = sp->next ) {
+			if ( !sp->dir || !sp->dir->loose ) {
+				continue;
+			}
+			const size_t len = strlen( sp->dir->fullpath );
+			if ( len == 0 || Q_stricmpn( ospath, sp->dir->fullpath, (int)len ) ) {
+				continue;
+			}
+			const char *tail = ospath + len;
+			if ( *tail != '/' && *tail != '\\' ) {
+				continue;
+			}
+			while ( *tail == '/' || *tail == '\\' ) {
+				tail++;
+			}
+			if ( *tail ) {
+				if ( !FS_LooseMightHave( sp->dir, tail ) ) {
+					FS_LooseInsert( sp->dir, tail );
+				}
+				matched = qtrue;
+			}
+		}
+	}
+
+	// Fallback for symlinked watch roots (e.g. data/ -> external mount) where
+	// canonical ospath may differ from sp->dir->fullpath.
+	if ( !matched && qpath && qpath[0] ) {
+		for ( searchpath_t *sp = fs_searchpaths; sp; sp = sp->next ) {
+			if ( sp->dir && sp->dir->loose && !FS_LooseMightHave( sp->dir, qpath ) ) {
+				FS_LooseInsert( sp->dir, qpath );
+			}
+		}
 	}
 }
 

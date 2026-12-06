@@ -2092,6 +2092,7 @@ void		vk_print_memory_usage( void );
 void		vk_create_pipeline_cache( void );
 void		vk_save_pipeline_cache( void );
 void		vk_destroy_pipeline_cache( void );
+void		vk_reset_pipeline_cache( void );
 const char	*vk_shadertype_string( Vk_Shader_Type code );
 const char	*renderer_name( const VkPhysicalDeviceProperties *props );
 void		vk_get_vulkan_properties( VkPhysicalDeviceProperties *props );

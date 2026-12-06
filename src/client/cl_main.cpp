@@ -225,6 +225,7 @@ void CL_FinishGameSwitch( void ) {
 	WIN_UpdateWindowIdentity( Com_WindowTitle() );
 	CL_InitGameUserCvars();
 	CL_InitGameCvars();
+	CL_HotReloadSyncWatches();
 }
 
 void CL_ShowMainMenuAfterSwitch( void ) {
@@ -1347,6 +1348,8 @@ void CL_Init( void ) {
 
 	SCR_Init ();
 
+	CL_HotReloadInit();
+
 	Cbuf_Execute ();
 
 	Cvar_Set( "cl_running", "1" );
@@ -1376,6 +1379,7 @@ void CL_Shutdown( void ) {
 	}
 	recursive = qtrue;
 
+	CL_HotReloadShutdown();
 	CL_ShutdownUI();
 	CL_RmlShutdown();
 	CL_Disconnect();

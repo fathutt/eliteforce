@@ -55,6 +55,14 @@ typedef struct {
 	// without tearing down the SDL window or Vulkan device (UI-20 game switch).
 	void	(*PurgeGameAssets)( void );
 
+	// Dev hot reload contours (ENG-14), called strictly on main thread outside frame.
+	qboolean (*ReloadImageByPath)( const char *vfsPath );
+	qboolean (*ReloadMaterialByPath)( const char *vfsPath );
+	// Returns 1 = reloaded in-place, 0 = ignored/failed (last-known-good kept),
+	// -1 = structural change (page count or hasDeluxe changed; caller should reload map).
+	int      (*ReloadDflLighting)( const char *vfsPath );
+	qboolean (*ReloadShaderPak)( void );
+
 	// All data that will be used in a level should be
 	// registered before rendering any frames to prevent disk hits,
 	// but they can still be registered at a later time

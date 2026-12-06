@@ -379,6 +379,30 @@ df3_add_cxx_test(thirdperson_orbit_test ASAN CXX_STD 20
 		"${CMAKE_SOURCE_DIR}/src/game/common/sim/bg_thirdperson_orbit.cpp"
 	INCLUDES "${CMAKE_SOURCE_DIR}/src/game/common"
 )
+df3_add_cxx_test(file_watcher_test     ASAN CXX_STD 20
+	SOURCES
+		file_watcher_test.cpp
+		"${CMAKE_SOURCE_DIR}/src/core/file_watcher.cpp"
+	INCLUDES "${CMAKE_SOURCE_DIR}"
+	LIBS efsw Threads::Threads
+	ARGS "${CMAKE_CURRENT_BINARY_DIR}/file_watcher_tmp"
+)
+set(_hot_reload_libs "")
+set(_hot_reload_defs "")
+if(BuildRmlUi AND TARGET RmlUi::Core)
+	list(APPEND _hot_reload_libs RmlUi::Core)
+	list(APPEND _hot_reload_defs DF3_RMLUI RMLUI_STATIC_LIB)
+endif()
+df3_add_cxx_test(hot_reload_test       ASAN CXX_STD 20
+	SOURCES
+		hot_reload_test.cpp
+		"${CMAKE_SOURCE_DIR}/src/asset/dfm.cpp"
+		"${CMAKE_SOURCE_DIR}/src/asset/dfl.cpp"
+	INCLUDES "${CMAKE_SOURCE_DIR}"
+	DEFINES ${_hot_reload_defs}
+	LIBS ${_hot_reload_libs}
+	ARGS "${CMAKE_CURRENT_BINARY_DIR}/hot_reload_tmp"
+)
 if(BuildConvert)
 	df3_add_cxx_test(patch_tess_test       ASAN CXX_STD 20
 		SOURCES patch_tess_test.cpp

@@ -2817,6 +2817,10 @@ Q_EXPORT refexport_t* QDECL GetRefAPI( int apiVersion ) {
 	// which will keep the screen from flashing to the desktop.
 	re.Shutdown                               = RE_Shutdown;
 	re.PurgeGameAssets                        = RE_PurgeGameAssets;
+	re.ReloadImageByPath                      = RE_ReloadImageByPath;
+	re.ReloadMaterialByPath                   = RE_ReloadMaterialByPath;
+	re.ReloadDflLighting                      = RE_ReloadDflLighting;
+	re.ReloadShaderPak                        = RE_ReloadShaderPak;
 
 	// All data that will be used in a level should be
 	// registered before rendering any frames to prevent disk hits,

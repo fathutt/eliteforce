@@ -89,6 +89,11 @@ void CL_RmlMouseButton( int button, qboolean down );
 // whatever shader ended up at that index.
 void CL_RmlRendererLost( void );
 
+// Dev hot reload hooks (ENG-14), called strictly on main thread outside frame.
+qboolean CL_RmlHotReloadStyle( const char *vfsPath );
+qboolean CL_RmlHotReloadDocument( const char *vfsPath );
+void     CL_RmlReleaseTextures( void );
+
 // The connection screen. True means a document drew it and the caller has
 // nothing to do; false means the old interface still has this one.
 qboolean CL_RmlConnect( void );

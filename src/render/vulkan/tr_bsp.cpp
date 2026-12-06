@@ -3650,14 +3650,16 @@ barely shows. Named here rather than hidden: if a map makes it matter, the fix
 is a pass that touches only the cells whose style changed.
 ================
 */
-void R_CreateLightGridImage( world_t &worldData )
+static void R_BuildLightGridImageInternal( world_t &worldData, qboolean reuseExisting )
 {
 	world_t	*w = &worldData;
 	byte	*pic;
 	int		gw, gh, gd, n, j, c;
 	size_t	bytes;
 
-	tr.lightGridImage = NULL;
+	if ( !reuseExisting ) {
+		tr.lightGridImage = NULL;
+	}
 	VectorClear( tr.lightGridImageOrigin );
 	VectorClear( tr.lightGridImageScale );
 
@@ -3726,7 +3728,11 @@ void R_CreateLightGridImage( world_t &worldData )
 		}
 	}
 
-	tr.lightGridImage = R_CreateImage3D( "*lightgrid", pic, gw, gh, gd );
+	if ( reuseExisting && tr.lightGridImage != NULL ) {
+		R_UpdateImage3DInPlace( tr.lightGridImage, pic, gw, gh, gd );
+	} else {
+		tr.lightGridImage = R_CreateImage3D( "*lightgrid", pic, gw, gh, gd );
+	}
 
 	R_Z_Free( pic );
 
@@ -3741,6 +3747,16 @@ void R_CreateLightGridImage( world_t &worldData )
 
 	CL_RefPrintf( PRINT_DEVELOPER, "light grid volume: %ix%ix%i cell(s), %i KiB\n",
 		gw, gh, gd, (int)( bytes / 1024 ) );
+}
+
+void R_CreateLightGridImage( world_t &worldData )
+{
+	R_BuildLightGridImageInternal( worldData, qfalse );
+}
+
+void R_UpdateLightGridImage( world_t &worldData )
+{
+	R_BuildLightGridImageInternal( worldData, qtrue );
 }
 
 /*

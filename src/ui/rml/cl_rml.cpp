@@ -97,6 +97,9 @@ extern int SG_GetSaveGameComment( const char *psPathlessBaseName, char *sComment
 class Df3RmlSystemInterface : public Rml::SystemInterface
 {
 public:
+	bool	countingParseErrors = false;
+	int		parseErrorCount = 0;
+
 	// SECONDS, and the engine's own clock rather than the platform's.
 	//
 	// RmlUi animates and times transitions off this. Taking it from the
@@ -115,6 +118,9 @@ public:
 		case Rml::Log::LT_ALWAYS:
 		case Rml::Log::LT_ERROR:
 		case Rml::Log::LT_ASSERT:
+			if ( countingParseErrors && ( type == Rml::Log::LT_ERROR || type == Rml::Log::LT_ASSERT ) ) {
+				++parseErrorCount;
+			}
 			Com_Printf( S_COLOR_RED "RmlUi: %s\n", message.c_str() );
 			break;
 		case Rml::Log::LT_WARNING:
@@ -5316,6 +5322,61 @@ static void CL_RmlDrawCursor( void )
 // it empties. One at a time: this is a screen standing in for the old one, and
 // two screens standing in for one screen is not a thing to make possible by
 // accident.
+static void CL_RmlAssembleMenu( Rml::ElementDocument *doc, qboolean resetForceSpent )
+{
+	CL_RmlLocaliseTree( doc );
+	rml_menu_failed[0] = '\0';
+
+	// EVERY screen listens, whether or not it has settings on it.
+	//
+	// This used to be done by the function that builds the settings rows, which
+	// meant a screen without settings had no listener and its rows did nothing
+	// at all - measured on the first main menu: the click landed on the right
+	// element, at the right place, and nothing happened. Clicking is a property
+	// of being a screen, not of having a list on it.
+	doc->AddEventListener( "click", &rml_listener );
+	doc->AddEventListener( "change", &rml_listener );
+
+	// A screen that declares a host for the settings list gets one. This is
+	// how the settings screen is filled and it is a property of the DOCUMENT
+	// rather than of a flag here: a screen that wants the list says so by
+	// having somewhere to put it, and a screen that does not is untouched.
+	//
+	// Named values here, unlike the inspector. The person reading this one is
+	// changing a setting, not diagnosing one.
+	// Before anything is built into the rows, because a row that is going to
+	// be taken out should not be filled first.
+	CL_RmlPruneDoors( doc );
+
+	CL_RmlBuildSaves( doc );
+	CL_RmlBuildDatapad( doc );
+	CL_RmlBuildBinds( doc );
+	CL_RmlBuildCharacter( doc );
+	CL_RmlBuildFailure( doc );
+	CL_RmlBuildError( doc );
+	CL_RmlBuildGames( doc );
+
+	// A VISIT STARTS HERE. The point is one point per opening of the screen,
+	// so the memory of where it went is cleared when the screen opens and not
+	// when the engine starts - otherwise walking out and back in would be a
+	// screen that refuses to spend anything for the rest of the run.
+	if ( resetForceSpent ) {
+		rml_force_spent = -1;
+	}
+	CL_RmlBuildForce( doc );
+	CL_RmlBuildMissions( doc );
+	CL_RmlBuildMoves( doc );
+
+	if ( doc->GetElementById( "groups" ) ) {
+		CL_RmlBuildOptions( doc, "groups", UI_SET_SETTINGS, qtrue, -1 );
+		rml_menu_options = qtrue;
+	} else {
+		rml_menu_options = qfalse;
+	}
+
+	CL_RmlCollectRows( doc );
+}
+
 static void CL_RmlMenu( void )
 {
 	const char *want = cl_rmlMenu->string;
@@ -5419,55 +5480,7 @@ static void CL_RmlMenu( void )
 		rml_menu_name[0] = '\0';
 		return;
 	}
-	CL_RmlLocaliseTree( rml_menu );
-	rml_menu_failed[0] = '\0';
-
-	// EVERY screen listens, whether or not it has settings on it.
-	//
-	// This used to be done by the function that builds the settings rows, which
-	// meant a screen without settings had no listener and its rows did nothing
-	// at all - measured on the first main menu: the click landed on the right
-	// element, at the right place, and nothing happened. Clicking is a property
-	// of being a screen, not of having a list on it.
-	rml_menu->AddEventListener( "click", &rml_listener );
-	rml_menu->AddEventListener( "change", &rml_listener );
-
-	// A screen that declares a host for the settings list gets one. This is
-	// how the settings screen is filled and it is a property of the DOCUMENT
-	// rather than of a flag here: a screen that wants the list says so by
-	// having somewhere to put it, and a screen that does not is untouched.
-	//
-	// Named values here, unlike the inspector. The person reading this one is
-	// changing a setting, not diagnosing one.
-	// Before anything is built into the rows, because a row that is going to
-	// be taken out should not be filled first.
-	CL_RmlPruneDoors( rml_menu );
-
-	CL_RmlBuildSaves( rml_menu );
-	CL_RmlBuildDatapad( rml_menu );
-	CL_RmlBuildBinds( rml_menu );
-	CL_RmlBuildCharacter( rml_menu );
-	CL_RmlBuildFailure( rml_menu );
-	CL_RmlBuildError( rml_menu );
-	CL_RmlBuildGames( rml_menu );
-
-	// A VISIT STARTS HERE. The point is one point per opening of the screen,
-	// so the memory of where it went is cleared when the screen opens and not
-	// when the engine starts - otherwise walking out and back in would be a
-	// screen that refuses to spend anything for the rest of the run.
-	rml_force_spent = -1;
-	CL_RmlBuildForce( rml_menu );
-	CL_RmlBuildMissions( rml_menu );
-	CL_RmlBuildMoves( rml_menu );
-
-	if ( rml_menu->GetElementById( "groups" ) ) {
-		CL_RmlBuildOptions( rml_menu, "groups", UI_SET_SETTINGS, qtrue, -1 );
-		rml_menu_options = qtrue;
-	} else {
-		rml_menu_options = qfalse;
-	}
-
-	CL_RmlCollectRows( rml_menu );
+	CL_RmlAssembleMenu( rml_menu, qtrue );
 
 	// The fade, set on the document rather than declared in the style sheet.
 	//
@@ -6193,6 +6206,206 @@ void CL_RmlFrame( void )
 	re.Set2DSpace( 0, 0.0f );
 }
 
+static Rml::ElementDocument *CL_RmlLoadCandidateDoc( const char *vfsPath )
+{
+	if ( !rml_context || !vfsPath || !vfsPath[0] ) {
+		return NULL;
+	}
+
+	Rml::Factory::ClearStyleSheetCache();
+	Rml::Factory::ClearTemplateCache();
+
+	rml_system.countingParseErrors = true;
+	rml_system.parseErrorCount = 0;
+	Rml::ElementDocument *candidate = rml_context->LoadDocument( vfsPath );
+	rml_system.countingParseErrors = false;
+
+	// RmlUi's XMLParser returns a non-null document even on broken markup,
+	// reporting syntax issues via LT_ERROR. Reject any errored or empty doc
+	// before closing the live document so last-known-good stays on screen.
+	if ( !candidate || rml_system.parseErrorCount > 0 || candidate->GetNumChildren() == 0 ) {
+		if ( candidate ) {
+			candidate->Close();
+			rml_context->Update();
+		}
+		Com_Printf( S_COLOR_YELLOW "HotReload: refusing malformed RmlUi '%s' (%d error(s)) - keeping last-known-good\n",
+			vfsPath, rml_system.parseErrorCount );
+		return NULL;
+	}
+
+	return candidate;
+}
+
+qboolean CL_RmlHotReloadStyle( const char *vfsPath )
+{
+	if ( !rml_active || !rml_context || rml_inEvent ) {
+		return qfalse;
+	}
+
+	Rml::Factory::ClearStyleSheetCache();
+	Rml::Factory::ClearTemplateCache();
+
+	// Reload style sheets on all open file-backed documents (skip in-memory
+	// rml_test_doc and fading-out rml_menu_closing).
+	Rml::ElementDocument *docs[] = {
+		rml_hud,
+		rml_select,
+		rml_menu,
+		rml_inspector,
+		rml_console,
+		rml_connect,
+	};
+
+	int reloaded = 0;
+	for ( Rml::ElementDocument *doc : docs ) {
+		if ( doc ) {
+			doc->ReloadStyleSheet();
+			++reloaded;
+		}
+	}
+
+	if ( reloaded > 0 ) {
+		rml_context->Update();
+		Com_Printf( "HotReload: reloaded RmlUi stylesheet '%s' (%d document%s)\n",
+			( vfsPath && vfsPath[0] ) ? vfsPath : "*.rcss",
+			reloaded, reloaded == 1 ? "" : "s" );
+		return qtrue;
+	}
+	return qfalse;
+}
+
+qboolean CL_RmlHotReloadDocument( const char *vfsPath )
+{
+	if ( !rml_active || !rml_context || !vfsPath || !vfsPath[0] || rml_inEvent ) {
+		return qfalse;
+	}
+
+	// Clear negative-load guards so previously missing or broken files can load.
+	if ( rml_menu_failed[0] && !Q_stricmp( rml_menu_failed, vfsPath ) ) {
+		rml_menu_failed[0] = '\0';
+	}
+	if ( !Q_stricmp( vfsPath, "rml/console.rml" ) ) {
+		rml_console_tried = qfalse;
+	}
+	if ( !Q_stricmp( vfsPath, "rml/connect.rml" ) ) {
+		rml_connect_tried = qfalse;
+	}
+	if ( !Q_stricmp( vfsPath, "rml/hud.rml" ) ) {
+		rml_hud_tried = qfalse;
+	}
+	if ( !Q_stricmp( vfsPath, "rml/select.rml" ) ) {
+		rml_select_tried = qfalse;
+	}
+
+	int reloaded = 0;
+
+	if ( rml_menu && !Q_stricmp( rml_menu->GetSourceURL().c_str(), vfsPath ) ) {
+		Rml::ElementDocument *next = CL_RmlLoadCandidateDoc( vfsPath );
+		if ( !next ) {
+			return qfalse;
+		}
+		const int prevRow = rml_menu_row;
+		rml_menu->Close();
+		rml_menu = next;
+		CL_RmlAssembleMenu( rml_menu, qfalse );
+		if ( prevRow >= 0 && !rml_rows.empty() ) {
+			const int clamped = ( prevRow < (int)rml_rows.size() ) ? prevRow : ( (int)rml_rows.size() - 1 );
+			CL_RmlFocusRow( clamped );
+		}
+		rml_menu->SetProperty( "animation", "none" );
+		rml_menu->SetProperty( "transition", "none" );
+		rml_menu->SetProperty( "z-index", RML_Z_MENU );
+		rml_menu->Show();
+		++reloaded;
+	}
+
+	if ( rml_console && !Q_stricmp( rml_console->GetSourceURL().c_str(), vfsPath ) ) {
+		Rml::ElementDocument *next = CL_RmlLoadCandidateDoc( vfsPath );
+		if ( !next ) {
+			return qfalse;
+		}
+		rml_console->Close();
+		rml_console = next;
+		CL_RmlLocaliseTree( rml_console );
+		CL_RmlBuildTabs( rml_console );
+		CL_RmlBuildOptions( rml_console, "options", UI_SET_DEBUG, qfalse, rml_console_tab );
+		rml_console->AddEventListener( "click", &rml_listener );
+		rml_console->SetProperty( "z-index", RML_Z_CONSOLE );
+		rml_console->Show();
+		++reloaded;
+	}
+
+	if ( rml_inspector && !Q_stricmp( rml_inspector->GetSourceURL().c_str(), vfsPath ) ) {
+		Rml::ElementDocument *next = CL_RmlLoadCandidateDoc( vfsPath );
+		if ( !next ) {
+			return qfalse;
+		}
+		rml_inspector->Close();
+		rml_inspector = next;
+		CL_RmlLocaliseTree( rml_inspector );
+		CL_RmlBuildOptions( rml_inspector, "options", UI_SET_DEBUG, qfalse, -1 );
+		rml_inspector->AddEventListener( "click", &rml_listener );
+		rml_inspector->SetProperty( "z-index", RML_Z_INSPECTOR );
+		rml_inspector->Show();
+		++reloaded;
+	}
+
+	if ( rml_hud && !Q_stricmp( rml_hud->GetSourceURL().c_str(), vfsPath ) ) {
+		Rml::ElementDocument *next = CL_RmlLoadCandidateDoc( vfsPath );
+		if ( !next ) {
+			return qfalse;
+		}
+		rml_hud->Close();
+		rml_hud = next;
+		CL_RmlLocaliseTree( rml_hud );
+		rml_hud->SetProperty( "z-index", RML_Z_HUD );
+		rml_hud->Show();
+		++reloaded;
+	}
+
+	if ( rml_select && !Q_stricmp( rml_select->GetSourceURL().c_str(), vfsPath ) ) {
+		Rml::ElementDocument *next = CL_RmlLoadCandidateDoc( vfsPath );
+		if ( !next ) {
+			return qfalse;
+		}
+		rml_select->Close();
+		rml_select = next;
+		CL_RmlLocaliseTree( rml_select );
+		rml_select->SetProperty( "z-index", RML_Z_SELECT );
+		rml_select->Show();
+		++reloaded;
+	}
+
+	if ( rml_connect && !Q_stricmp( rml_connect->GetSourceURL().c_str(), vfsPath ) ) {
+		Rml::ElementDocument *next = CL_RmlLoadCandidateDoc( vfsPath );
+		if ( !next ) {
+			return qfalse;
+		}
+		rml_connect->Close();
+		rml_connect = next;
+		CL_RmlLocaliseTree( rml_connect );
+		rml_connect->Show();
+		++reloaded;
+	}
+
+	if ( reloaded > 0 ) {
+		rml_context->Update();
+		Com_Printf( "HotReload: reloaded RmlUi document '%s'\n", vfsPath );
+		return qtrue;
+	}
+	return qfalse;
+}
+
+void CL_RmlReleaseTextures( void )
+{
+	if ( !rml_active || !rml_context ) {
+		return;
+	}
+	// Release RmlUi's texture database only (NOT ReleaseFontResources, which
+	// would drop loaded font faces) so sprite/icon dimensions re-query from the renderer.
+	Rml::ReleaseTextures();
+}
+
 #else // DF3_RMLUI
 
 void CL_RmlFrame( void ) {}
@@ -6210,6 +6423,9 @@ void CL_RmlMouseMove( int, int ) {}
 qboolean CL_RmlCursorPos( float *, float * ) { return qfalse; }
 void CL_RmlMouseButton( int, qboolean ) {}
 void CL_RmlRendererLost( void ) {}
+qboolean CL_RmlHotReloadStyle( const char * ) { return qfalse; }
+qboolean CL_RmlHotReloadDocument( const char * ) { return qfalse; }
+void CL_RmlReleaseTextures( void ) {}
 qboolean CL_RmlConnect( void ) { return qfalse; }
 void CL_RmlConnectDone( void ) {}
 

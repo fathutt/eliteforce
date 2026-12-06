@@ -127,6 +127,8 @@ set(EngineLibraries ${EngineLibraries} Threads::Threads)
 		"${SrcDir}/client/cl_input.cpp"
 		"${SrcDir}/client/cl_keys.cpp"
 		"${SrcDir}/client/cl_main.cpp"
+		"${SrcDir}/client/cl_hotreload.cpp"
+		"${SrcDir}/client/cl_hotreload.h"
 		"${SrcDir}/client/cl_options.cpp"
 		"${SrcDir}/client/cl_options.h"
 		"${SrcDir}/ui/rml/cl_rml.cpp"
@@ -182,6 +184,8 @@ set(EngineLibraries ${EngineLibraries} Threads::Threads)
 		"${SrcDir}/core/cvar.cpp"
 
 		"${SrcDir}/core/files.cpp"
+		"${SrcDir}/core/file_watcher.h"
+		"${SrcDir}/core/file_watcher.cpp"
 
 		"${SrcDir}/core/md4.cpp"
 		"${SrcDir}/core/msg.cpp"
@@ -504,6 +508,7 @@ set(EngineLibraries ${EngineLibraries} Threads::Threads)
 	endfunction(add_engine_project)
 	if(BuildEngine)
 		add_engine_project(${Engine} "SP Client" ${SrcDir} ${JAInstallDir} ${JAClientComponent})
+		target_link_libraries(${Engine} efsw)
 
 		# The renderer is part of the engine, not a module beside it. GetRefAPI
 		# is then an ordinary function call and the client says so at compile

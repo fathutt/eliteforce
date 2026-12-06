@@ -217,3 +217,18 @@ void vk_destroy_pipeline_cache(void)
     vkDestroyPipelineCache(vk.device, vk.pipelineCache, nullptr);
     vk.pipelineCache = VK_NULL_HANDLE;
 }
+
+void vk_reset_pipeline_cache(void)
+{
+    if (vk.device == VK_NULL_HANDLE) {
+        return;
+    }
+    if (vk.pipelineCache != VK_NULL_HANDLE) {
+        vkDestroyPipelineCache(vk.device, vk.pipelineCache, nullptr);
+        vk.pipelineCache = VK_NULL_HANDLE;
+    }
+    VkPipelineCacheCreateInfo desc;
+    Com_Memset(&desc, 0, sizeof(desc));
+    desc.sType = VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO;
+    VK_CHECK(vkCreatePipelineCache(vk.device, &desc, VK_NULL_HANDLE, &vk.pipelineCache));
+}

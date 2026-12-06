@@ -688,5 +688,28 @@ void SV_Frame( int msec,float fractionMsec ) {
 	SV_SendClientMessages ();
 }
 
+qboolean SV_GetHotReloadViewpos( char *mapName, int mapNameSize, int *serverId, vec3_t origin, vec3_t angles ) {
+	if ( sv.state != SS_GAME || !svs.clients ) {
+		return qfalse;
+	}
+	client_t *cl0 = &svs.clients[0];
+	if ( cl0->state != CS_ACTIVE || !cl0->gentity || !cl0->gentity->client ) {
+		return qfalse;
+	}
+	if ( mapName && mapNameSize > 0 ) {
+		Q_strncpyz( mapName, ( sv_mapname && sv_mapname->string ) ? sv_mapname->string : "", mapNameSize );
+	}
+	if ( serverId ) {
+		*serverId = sv.serverId;
+	}
+	if ( origin ) {
+		VectorCopy( cl0->gentity->client->origin, origin );
+	}
+	if ( angles ) {
+		VectorCopy( cl0->gentity->client->viewangles, angles );
+	}
+	return qtrue;
+}
+
 //============================================================================
 

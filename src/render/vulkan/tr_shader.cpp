@@ -22,6 +22,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "tr_local.h"
 #include "asset/dfm.h"
+#include <algorithm>
 #include <string>
 #include <vector>
 
@@ -6096,7 +6097,7 @@ static void UseDistanceFieldPipeline( int stage )
 	stages[0].vk_2d_pipeline = 0;
 }
 
-shader_t *FinishShader( void )
+static void FinalizeShaderScratch( void )
 {
 	qboolean	hasLightmapStage;
 	int			stage, i;
@@ -6174,6 +6175,11 @@ shader_t *FinishShader( void )
 
 	// determine which stage iterator function is appropriate
 	ComputeStageIteratorFunc();
+}
+
+shader_t *FinishShader( void )
+{
+	FinalizeShaderScratch();
 
 	{
 		const int64_t	t = Sys_Nanoseconds();
@@ -6399,6 +6405,195 @@ shader_t *GeneratePermanentShader( void )
 	hashTable[hash] = newShader;
 
 	return newShader;
+}
+
+static df3::dfm::DefaultLighting DefaultLightingForIndex( int lmIndex )
+{
+	if ( lmIndex == LIGHTMAP_NONE ) {
+		return df3::dfm::DefaultLighting::Diffuse;
+	}
+	if ( lmIndex == LIGHTMAP_BY_VERTEX ) {
+		return df3::dfm::DefaultLighting::Vertex;
+	}
+	if ( lmIndex == LIGHTMAP_2D ) {
+		return df3::dfm::DefaultLighting::Ui2D;
+	}
+	if ( lmIndex == LIGHTMAP_WHITEIMAGE ) {
+		return df3::dfm::DefaultLighting::WhiteImage;
+	}
+	return df3::dfm::DefaultLighting::Lightmap;
+}
+
+qboolean RE_ReloadMaterialByPath( const char *vfsPath )
+{
+	if ( !vfsPath || !vfsPath[0] || !tr.inited ) {
+		return qfalse;
+	}
+
+	const std::string canonicalPath = df3::dfm::MaterialPath( vfsPath );
+	if ( canonicalPath.empty() ) {
+		return qfalse;
+	}
+
+	// Reset missing-image cache in case the updated .dfm references a newly added texture.
+	R_ForgetMissingImages();
+
+	void *dfmBuf = NULL;
+	const long dfmLen = FS_ReadFile( canonicalPath.c_str(), &dfmBuf );
+	if ( dfmLen <= 0 || !dfmBuf ) {
+		if ( dfmBuf ) {
+			FS_FreeFile( dfmBuf );
+		}
+		CL_RefPrintf( PRINT_WARNING, "HotReload: failed to read .dfm '%s' - keeping last-known-good\n",
+			canonicalPath.c_str() );
+		return qfalse;
+	}
+	const std::string dfmText( static_cast<const char *>( dfmBuf ), static_cast<size_t>( dfmLen ) );
+	FS_FreeFile( dfmBuf );
+
+	df3::dfm::Document doc;
+	std::string err;
+	if ( !df3::dfm::Parse( dfmText, doc, err ) ) {
+		CL_RefPrintf( PRINT_WARNING, "HotReload: invalid .dfm '%s' (%s) - keeping last-known-good\n",
+			canonicalPath.c_str(), err.c_str() );
+		return qfalse;
+	}
+
+	std::vector<shader_t *> targets;
+	for ( int i = 1; i < tr.numShaders; ++i ) {
+		shader_t *sh = tr.shaders[i];
+		if ( !sh || !sh->name[0] ) {
+			continue;
+		}
+		if ( df3::dfm::MaterialPath( sh->name ) == canonicalPath ) {
+			targets.push_back( sh );
+		}
+	}
+	if ( targets.empty() ) {
+		return qfalse;
+	}
+
+	bool needResort = false;
+	int reloaded = 0;
+
+	for ( shader_t *target : targets ) {
+		// Guard ExpandLightmapStyles precondition so hot reload never triggers ERR_DROP.
+		bool styleMismatch = false;
+		for ( int s = 1; s < MAXLIGHTMAPS; ++s ) {
+			if ( target->styles[s] != LS_NONE &&
+				 target->lightmapSearchIndex[s] < 0 &&
+				 target->lightmapSearchIndex[s] != LIGHTMAP_BY_VERTEX ) {
+				styleMismatch = true;
+				break;
+			}
+		}
+		if ( styleMismatch ) {
+			CL_RefPrintf( PRINT_WARNING,
+				"HotReload: skipping shader '%s' with incompatible lightmap style layout\n",
+				target->name );
+			continue;
+		}
+
+		std::string body;
+		std::vector<std::string> warnings;
+		std::string lowerErr;
+		const df3::dfm::DefaultLighting lighting = DefaultLightingForIndex( target->lightmapSearchIndex[0] );
+		if ( !df3::dfm::ToShaderBody( doc, target->name, canonicalPath, lighting, body, warnings, lowerErr ) ) {
+			CL_RefPrintf( PRINT_WARNING, "HotReload: failed lowering '%s' (%s) - keeping last-known-good\n",
+				canonicalPath.c_str(), lowerErr.c_str() );
+			continue;
+		}
+		for ( const std::string &w : warnings ) {
+			CL_RefPrintf( PRINT_WARNING, "%s\n", w.c_str() );
+		}
+
+		InitShader( target->name, target->lightmapSearchIndex, target->styles );
+		const char *bodyPtr = body.c_str();
+		if ( !ParseShader( &bodyPtr ) ) {
+			CL_RefPrintf( PRINT_WARNING, "HotReload: ParseShader rejected '%s' - keeping last-known-good\n",
+				canonicalPath.c_str() );
+			continue;
+		}
+
+		FinalizeShaderScratch();
+
+		// Preserve identity, hash-chain, remap, and BSP-promoted liquid type.
+		const int savedIndex = target->index;
+		const int savedSortedIndex = target->sortedIndex;
+		shader_t *savedNext = target->next;
+		shader_t *savedRemapped = target->remappedShader;
+		const float oldSort = target->sort;
+		const liquidType_t oldLiquidType = target->liquidType;
+		const qboolean oldLiquidOverridden = target->liquidOverridden;
+		shaderStage_t *oldStages[MAX_SHADER_STAGES];
+		for ( int s = 0; s < MAX_SHADER_STAGES; ++s ) {
+			oldStages[s] = target->stages[s];
+		}
+
+		*target = shader;
+		target->index = savedIndex;
+		target->sortedIndex = savedSortedIndex;
+		target->next = savedNext;
+		target->remappedShader = savedRemapped;
+		if ( !target->liquidOverridden && target->liquidType == LIQUID_NONE &&
+			 !oldLiquidOverridden && oldLiquidType != LIQUID_NONE ) {
+			target->liquidType = oldLiquidType;
+		}
+
+		// Force dynamic CPU tessellation for edited world shaders so baked world VBO
+		// stage offsets (which may no longer match the new stage layout) are never used.
+		target->isStaticShader = qfalse;
+		target->vboOffset = -1;
+		target->iboOffset = -1;
+
+		for ( int s = 0; s < MAX_SHADER_STAGES; ++s ) {
+			target->stages[s] = NULL;
+		}
+		for ( int s = 0; s < target->numUnfoggedPasses; ++s ) {
+			if ( !stages[s].active ) {
+				break;
+			}
+			target->stages[s] = oldStages[s]
+				? oldStages[s]
+				: (shaderStage_t *)R_Hunk_Alloc( sizeof( stages[s] ), h_low );
+			*target->stages[s] = stages[s];
+			for ( int b = 0; b < NUM_TEXTURE_BUNDLES; ++b ) {
+				if ( target->stages[s]->bundle[b].numTexMods ) {
+					const int sz = target->stages[s]->bundle[b].numTexMods * (int)sizeof( texModInfo_t );
+					if ( sz > 0 ) {
+						target->stages[s]->bundle[b].texMods = (texModInfo_t *)R_Hunk_Alloc( sz, h_low );
+						Com_Memcpy( target->stages[s]->bundle[b].texMods, stages[s].bundle[b].texMods, sz );
+					}
+				} else {
+					target->stages[s]->bundle[b].texMods = NULL;
+				}
+			}
+		}
+
+		if ( target->sort != oldSort ) {
+			needResort = true;
+		}
+		++reloaded;
+	}
+
+	R_ImagePipeDrain();
+
+	if ( needResort && tr.numShaders > 1 ) {
+		std::stable_sort( tr.sortedShaders, tr.sortedShaders + tr.numShaders,
+			[]( const shader_t *a, const shader_t *b ) {
+				return a->sort < b->sort;
+			} );
+		for ( int i = 0; i < tr.numShaders; ++i ) {
+			tr.sortedShaders[i]->sortedIndex = i;
+		}
+	}
+
+	if ( reloaded > 0 ) {
+		CL_RefPrintf( PRINT_ALL, "HotReload: reloaded material '%s' (%d shader variant%s)\n",
+			canonicalPath.c_str(), reloaded, reloaded == 1 ? "" : "s" );
+		return qtrue;
+	}
+	return qfalse;
 }
 
 void R_CreateDefaultShadingCmds( image_t *image )

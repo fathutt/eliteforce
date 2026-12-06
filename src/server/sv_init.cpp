@@ -224,6 +224,11 @@ void SV_SpawnServer( const char *server, ForceReload_e eForceReload, qboolean bA
 	// don't let sound stutter and dump all stuff on the hunk
 	CL_MapLoading();
 
+	if ( eForceReload == eForceReload_BSP || eForceReload == eForceReload_ALL )
+	{
+		CM_DeleteCachedMap( qtrue );
+	}
+
 	if (!CM_SameMap(server))
 	{ //rww - only clear if not loading the same map
 		CM_ClearMap();

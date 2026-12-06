@@ -22,6 +22,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "tr_local.h"
+#include "asset/dfm.h"
+#include <vector>
 
 // stb_image allocates the picture it returns, and R_LoadHDRImage hands that
 // straight to the caller - so it has to come from the same place as every other
@@ -3203,6 +3205,122 @@ image_t *R_CreateImage3D( const char *name, byte *pic, int width, int height, in
 		width * height * depth * 4, qfalse, 0 );
 
 	return image;
+}
+
+void R_UpdateImage3DInPlace( image_t *image, byte *pic, int width, int height, int depth )
+{
+	if ( !image || !pic || width < 1 || height < 1 || depth < 1 ) {
+		return;
+	}
+	image->width = image->uploadWidth = width;
+	image->height = image->uploadHeight = height;
+	image->depth = depth;
+	image->layers = 1;
+	image->mipLevels = 1;
+	image->internalFormat = VK_FORMAT_R8G8B8A8_UNORM;
+
+	vk_create_image( image, width, height, 1 );
+	vk_upload_image_data( image, 0, 0, width, height, 1, pic,
+		width * height * depth * 4, qfalse, 0 );
+}
+
+qboolean RE_ReloadImageByPath( const char *vfsPath )
+{
+	if ( !vfsPath || !vfsPath[0] || !tr.inited ) {
+		return qfalse;
+	}
+
+	// Always clear the negative image cache so newly created files on disk
+	// are immediately discoverable by future R_FindImageFile calls.
+	R_ForgetMissingImages();
+
+	struct MatchedImage {
+		image_t *image;
+		df3::dfm::ImageAliasKind kind;
+	};
+	std::vector<MatchedImage> matches;
+	for ( int i = 0; i < tr.images.count; ++i ) {
+		image_t *img = tr.images.items[i];
+		if ( !img || !img->imgName ) {
+			continue;
+		}
+		if ( img->imgName[0] == '*' || img->imgName[0] == '_' ) {
+			continue;
+		}
+		if ( img->flags & IMGFLAG_CUBEMAP ) {
+			continue;
+		}
+		const df3::dfm::ImageAliasKind kind = df3::dfm::MatchImageAlias( img->imgName, vfsPath );
+		if ( kind != df3::dfm::ImageAliasKind::None ) {
+			matches.push_back( { img, kind } );
+		}
+	}
+
+	if ( matches.empty() ) {
+		return qfalse;
+	}
+
+	R_ImagePipeDrain();
+
+	byte *pic = NULL;
+	int width = 0;
+	int height = 0;
+	R_LoadImage( vfsPath, &pic, &width, &height );
+	if ( !pic ) {
+		// Fallback to the first matched image's original name if needed.
+		R_LoadImage( matches[0].image->imgName, &pic, &width, &height );
+	}
+	if ( !pic ) {
+		CL_RefPrintf( PRINT_WARNING, "HotReload: failed to decode '%s' - keeping last-known-good image\n", vfsPath );
+		return qfalse;
+	}
+
+	if ( width <= 0 || height <= 0 || ( width & ( width - 1 ) ) != 0 || ( height & ( height - 1 ) ) != 0 ) {
+		CL_RefPrintf( PRINT_WARNING,
+			"HotReload: refusing non-power-of-two (%dx%d) image '%s' - keeping last-known-good\n",
+			width, height, vfsPath );
+		R_ImageFreePixels( pic );
+		return qfalse;
+	}
+
+	std::vector<byte> sdrBuf;
+	int reloaded = 0;
+	for ( const MatchedImage &m : matches ) {
+		image_t *img = m.image;
+		byte *uploadSrc = pic;
+
+		if ( m.kind == df3::dfm::ImageAliasKind::SdrSpecGloss ) {
+			const size_t byteCount = (size_t)width * (size_t)height * 4;
+			if ( sdrBuf.size() != byteCount ) {
+				sdrBuf.resize( byteCount );
+				for ( size_t idx = 0; idx < byteCount; idx += 4 ) {
+					const float r = ByteToFloat( pic[idx + 0] );
+					const float g = ByteToFloat( pic[idx + 1] );
+					const float b = ByteToFloat( pic[idx + 2] );
+					const float denom = r + g + b;
+					const float ratio = ( denom > 0.0f )
+						? ( ( sRGBtoRGB( r ) + sRGBtoRGB( g ) + sRGBtoRGB( b ) ) / denom )
+						: 0.0f;
+					sdrBuf[idx + 0] = FloatToByte( r * ratio );
+					sdrBuf[idx + 1] = FloatToByte( g * ratio );
+					sdrBuf[idx + 2] = FloatToByte( b * ratio );
+					sdrBuf[idx + 3] = pic[idx + 3];
+				}
+			}
+			uploadSrc = sdrBuf.data();
+		}
+
+		img->width = width;
+		img->height = height;
+		vk_upload_image( img, uploadSrc );
+		++reloaded;
+	}
+
+	R_ImageFreePixels( pic );
+
+	CL_RefPrintf( PRINT_ALL, "HotReload: reloaded image '%s' (%dx%d, %d slot%s)\n",
+		vfsPath, width, height, reloaded, reloaded == 1 ? "" : "s" );
+	return qtrue;
 }
 
 image_t *R_FindImageFile( const char *name, imgFlags_t flags, uint32_t type ){

@@ -3594,4 +3594,11 @@ extern void VBO_Flush( void );
 IBO_t *R_CreateIBO( const char *name, const byte *vbo_data, int vbo_size );
 VBO_t *R_CreateVBO( const char *name, const byte *vbo_data, int vbo_size );
 #endif
+
+// Dev hot reload contours (ENG-14)
+void     R_UpdateImage3DInPlace( image_t *image, byte *pic, int width, int height, int depth );
+qboolean RE_ReloadImageByPath( const char *vfsPath );
+qboolean RE_ReloadMaterialByPath( const char *vfsPath );
+int      RE_ReloadDflLighting( const char *vfsPath );
+qboolean RE_ReloadShaderPak( void );
 #endif

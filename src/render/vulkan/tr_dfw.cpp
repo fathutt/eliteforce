@@ -24,6 +24,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 
 // Defined in tr_bsp.cpp / tr_shader.cpp
 extern void R_CreateLightGridImage( world_t &worldData );
+extern void R_UpdateLightGridImage( world_t &worldData );
 #ifdef USE_VK_PBR
 extern void R_ReportMaterialMaps( void );
 #endif
@@ -33,6 +34,10 @@ struct dfwRenderData_s
 	uint64_t geometryHash = 0;
 	bool hasSky = false;
 	dfw::SkyData sky;
+
+	// Heap-owned LightGrid arrays so repeated .dfl hot reloads never leak hunk memory.
+	std::vector<mgrid_t> lightGridData;
+	std::vector<word> lightGridArray;
 
 	// Cluster BVH (world model 0)
 	std::vector<dfw::BvhNode> clusterBvh;
@@ -88,6 +93,119 @@ inline bool BoxesOverlap( const float aMin[3], const float aMax[3], const float 
 		   aMin[2] <= bMax[2] && aMax[2] >= bMin[2];
 }
 
+void DecodeLightmapPageRgba( const dfl::LightFile &lf, const dfl::LightmapPage &page, std::vector<byte> &outRgba )
+{
+	const size_t texels = (size_t)page.width * page.height;
+	outRgba.resize( texels * 4 );
+	if ( lf.lightmapFormat == dfl::LightmapFormat::Rgba16fLinear )
+	{
+		for ( size_t t = 0; t < texels; ++t )
+		{
+			for ( int c = 0; c < 4; ++c )
+			{
+				const size_t off = ( t * 4 + (size_t)c ) * 2;
+				const uint16_t h = (uint16_t)page.pixels[off] | ( (uint16_t)page.pixels[off + 1] << 8 );
+				const float clamped = std::clamp( dfl::HalfToFloat( h ), 0.0f, 1.0f );
+				outRgba[t * 4 + (size_t)c] = (byte)( clamped * 255.0f + 0.5f );
+			}
+		}
+	}
+	else
+	{
+		for ( size_t t = 0; t < texels; ++t )
+		{
+			R_ColorShiftLightingBytes( &page.pixels[t * 4], &outRgba[t * 4], qfalse );
+			outRgba[t * 4 + 3] = 255;
+		}
+	}
+}
+
+void DecodeDeluxemapPageRgba( const dfl::LightFile &lf, const dfl::LightmapPage &page, std::vector<byte> &outRgba )
+{
+	const size_t texels = (size_t)page.width * page.height;
+	outRgba.resize( texels * 4 );
+	for ( size_t t = 0; t < texels; ++t )
+	{
+		if ( lf.lightmapFormat == dfl::LightmapFormat::Rgba16fLinear )
+		{
+			for ( int c = 0; c < 4; ++c )
+			{
+				const size_t off = ( t * 4 + (size_t)c ) * 2;
+				const uint16_t h = (uint16_t)page.deluxe[off] | ( (uint16_t)page.deluxe[off + 1] << 8 );
+				outRgba[t * 4 + (size_t)c] = (byte)( std::clamp( dfl::HalfToFloat( h ), 0.0f, 1.0f ) * 255.0f + 0.5f );
+			}
+		}
+		else
+		{
+			outRgba[t * 4 + 0] = page.deluxe[t * 4 + 0];
+			outRgba[t * 4 + 1] = page.deluxe[t * 4 + 1];
+			outRgba[t * 4 + 2] = page.deluxe[t * 4 + 2];
+			outRgba[t * 4 + 3] = 255;
+		}
+		if ( outRgba[t * 4 + 0] == 0 && outRgba[t * 4 + 1] == 0 && outRgba[t * 4 + 2] == 0 )
+		{
+			outRgba[t * 4 + 0] = outRgba[t * 4 + 1] = outRgba[t * 4 + 2] = 127;
+		}
+	}
+}
+
+void ApplyDflLightGrid( const dfl::LightFile &lf, world_t &worldData, qboolean reuseGridImage )
+{
+	if ( !lf.hasGrid || lf.grid.palette.empty() || lf.grid.indices.empty() || !worldData.dfw )
+		return;
+
+	VectorCopy( lf.grid.origin, worldData.lightGridOrigin );
+	VectorCopy( lf.grid.cellSize, worldData.lightGridSize );
+	for ( int a = 0; a < 3; ++a )
+	{
+		worldData.lightGridInverseSize[a] = ( worldData.lightGridSize[a] > 0.0f )
+												? ( 1.0f / worldData.lightGridSize[a] )
+												: 0.0f;
+		worldData.lightGridBounds[a] = (int)lf.grid.bounds[a];
+	}
+
+	const int numPal = std::min<int>( (int)lf.grid.palette.size(), 65535 );
+	worldData.dfw->lightGridData.resize( (size_t)numPal );
+	for ( int i = 0; i < numPal; ++i )
+	{
+		const auto &srcCell = lf.grid.palette[(size_t)i];
+		mgrid_t &dstCell = worldData.dfw->lightGridData[(size_t)i];
+		std::memcpy( dstCell.styles, srcCell.styles, 4 );
+		std::memcpy( dstCell.latLong, srcCell.latLong, 2 );
+		for ( int s = 0; s < MAXLIGHTMAPS; ++s )
+		{
+			byte amb[4] = { 0, 0, 0, 255 };
+			byte dir[4] = { 0, 0, 0, 255 };
+			const float scale = ( lf.grid.format == dfl::LightGridFormat::F16Hdr ) ? 255.0f : 1.0f;
+			for ( int c = 0; c < 3; ++c )
+			{
+				amb[c] = (byte)std::clamp( srcCell.ambient[s][c] * scale, 0.0f, 255.0f );
+				dir[c] = (byte)std::clamp( srcCell.direct[s][c] * scale, 0.0f, 255.0f );
+			}
+			R_ColorShiftLightingBytes( amb, dstCell.ambientLight[s], qfalse );
+			R_ColorShiftLightingBytes( dir, dstCell.directLight[s], qfalse );
+		}
+	}
+
+	const int numArr = (int)lf.grid.indices.size();
+	worldData.dfw->lightGridArray.resize( (size_t)numArr );
+	for ( int i = 0; i < numArr; ++i )
+	{
+		const uint32_t idx = lf.grid.indices[(size_t)i];
+		worldData.dfw->lightGridArray[(size_t)i] = ( idx < (uint32_t)numPal ) ? (word)idx : 0;
+	}
+
+	worldData.numGridDataElements = numPal;
+	worldData.lightGridData = worldData.dfw->lightGridData.data();
+	worldData.numGridArrayElements = numArr;
+	worldData.lightGridArray = worldData.dfw->lightGridArray.data();
+
+	if ( reuseGridImage )
+		R_UpdateLightGridImage( worldData );
+	else
+		R_CreateLightGridImage( worldData );
+}
+
 void UploadDflLighting( const std::string &dflPath, uint64_t geometryHash, world_t &worldData )
 {
 	void *rawBuf = nullptr;
@@ -125,120 +243,25 @@ void UploadDflLighting( const std::string &dflPath, uint64_t geometryHash, world
 						: nullptr;
 	const imgFlags_t lmFlags = IMGFLAG_NOLIGHTSCALE | IMGFLAG_NO_COMPRESSION | IMGFLAG_CLAMPTOEDGE;
 
+	std::vector<byte> rgba;
+	std::vector<byte> del;
 	for ( int i = 0; i < numPages; ++i )
 	{
 		const auto &page = lf.pages[(size_t)i];
-		if ( lf.lightmapFormat == dfl::LightmapFormat::Rgba16fLinear )
-		{
-			// Decode f16 RGBA -> rgba8 fallback or upload RGBA16F directly via R_CreateImage.
-			const size_t texels = (size_t)page.width * page.height;
-			std::vector<byte> rgba( texels * 4 );
-			for ( size_t t = 0; t < texels; ++t )
-			{
-				for ( int c = 0; c < 4; ++c )
-				{
-					const size_t off = ( t * 4 + (size_t)c ) * 2;
-					const uint16_t h = (uint16_t)page.pixels[off] | ( (uint16_t)page.pixels[off + 1] << 8 );
-					const float f = dfl::HalfToFloat( h );
-					const float clamped = std::clamp( f, 0.0f, 1.0f );
-					rgba[t * 4 + (size_t)c] = (byte)( clamped * 255.0f + 0.5f );
-				}
-			}
-			tr.lightmaps[i] = R_CreateImage( va( "*lightmap%d", i ), rgba.data(), (int)page.width, (int)page.height,
-											 lmFlags, GL_RGBA8, 0 );
-		}
-		else
-		{
-			const size_t texels = (size_t)page.width * page.height;
-			std::vector<byte> shifted( texels * 4 );
-			for ( size_t t = 0; t < texels; ++t )
-			{
-				R_ColorShiftLightingBytes( &page.pixels[t * 4], &shifted[t * 4], qfalse );
-				shifted[t * 4 + 3] = 255;
-			}
-			tr.lightmaps[i] = R_CreateImage( va( "*lightmap%d", i ), shifted.data(), (int)page.width, (int)page.height,
-											 lmFlags, GL_RGBA8, 0 );
-		}
+		DecodeLightmapPageRgba( lf, page, rgba );
+		tr.lightmaps[i] = R_CreateImage( va( "*lightmap%d", i ), rgba.data(), (int)page.width, (int)page.height,
+										 lmFlags, GL_RGBA8, 0 );
 
 		if ( lf.hasDeluxe && !page.deluxe.empty() )
 		{
-			const size_t texels = (size_t)page.width * page.height;
-			std::vector<byte> del( texels * 4 );
-			for ( size_t t = 0; t < texels; ++t )
-			{
-				if ( lf.lightmapFormat == dfl::LightmapFormat::Rgba16fLinear )
-				{
-					for ( int c = 0; c < 4; ++c )
-					{
-						const size_t off = ( t * 4 + (size_t)c ) * 2;
-						const uint16_t h = (uint16_t)page.deluxe[off] | ( (uint16_t)page.deluxe[off + 1] << 8 );
-						del[t * 4 + (size_t)c] = (byte)( std::clamp( dfl::HalfToFloat( h ), 0.0f, 1.0f ) * 255.0f + 0.5f );
-					}
-				}
-				else
-				{
-					del[t * 4 + 0] = page.deluxe[t * 4 + 0];
-					del[t * 4 + 1] = page.deluxe[t * 4 + 1];
-					del[t * 4 + 2] = page.deluxe[t * 4 + 2];
-					del[t * 4 + 3] = 255;
-				}
-				if ( del[t * 4 + 0] == 0 && del[t * 4 + 1] == 0 && del[t * 4 + 2] == 0 )
-				{
-					del[t * 4 + 0] = del[t * 4 + 1] = del[t * 4 + 2] = 127;
-				}
-			}
+			DecodeDeluxemapPageRgba( lf, page, del );
 			tr.deluxemaps[i] = R_CreateImage( va( "*deluxemap%d", i ), del.data(), (int)page.width, (int)page.height,
 											  lmFlags, GL_RGBA8, 0 );
 		}
 	}
 
 	// 2. 4-style LightGrid (PBR-48 will later promote runtime storage to float16 HDR + uint32 array)
-	if ( lf.hasGrid && !lf.grid.palette.empty() && !lf.grid.indices.empty() )
-	{
-		VectorCopy( lf.grid.origin, worldData.lightGridOrigin );
-		VectorCopy( lf.grid.cellSize, worldData.lightGridSize );
-		for ( int a = 0; a < 3; ++a )
-		{
-			worldData.lightGridInverseSize[a] = ( worldData.lightGridSize[a] > 0.0f )
-													? ( 1.0f / worldData.lightGridSize[a] )
-													: 0.0f;
-			worldData.lightGridBounds[a] = (int)lf.grid.bounds[a];
-		}
-
-		const int numPal = std::min<int>( (int)lf.grid.palette.size(), 65535 );
-		worldData.numGridDataElements = numPal;
-		worldData.lightGridData = (mgrid_t *)R_Hunk_Alloc( (size_t)numPal * sizeof( mgrid_t ), h_low );
-		for ( int i = 0; i < numPal; ++i )
-		{
-			const auto &srcCell = lf.grid.palette[(size_t)i];
-			mgrid_t &dstCell = worldData.lightGridData[i];
-			std::memcpy( dstCell.styles, srcCell.styles, 4 );
-			std::memcpy( dstCell.latLong, srcCell.latLong, 2 );
-			for ( int s = 0; s < MAXLIGHTMAPS; ++s )
-			{
-				byte amb[4] = { 0, 0, 0, 255 };
-				byte dir[4] = { 0, 0, 0, 255 };
-				const float scale = ( lf.grid.format == dfl::LightGridFormat::F16Hdr ) ? 255.0f : 1.0f;
-				for ( int c = 0; c < 3; ++c )
-				{
-					amb[c] = (byte)std::clamp( srcCell.ambient[s][c] * scale, 0.0f, 255.0f );
-					dir[c] = (byte)std::clamp( srcCell.direct[s][c] * scale, 0.0f, 255.0f );
-				}
-				R_ColorShiftLightingBytes( amb, dstCell.ambientLight[s], qfalse );
-				R_ColorShiftLightingBytes( dir, dstCell.directLight[s], qfalse );
-			}
-		}
-
-		const int numArr = (int)lf.grid.indices.size();
-		worldData.numGridArrayElements = numArr;
-		worldData.lightGridArray = (word *)R_Hunk_Alloc( (size_t)numArr * sizeof( word ), h_low );
-		for ( int i = 0; i < numArr; ++i )
-		{
-			const uint32_t idx = lf.grid.indices[(size_t)i];
-			worldData.lightGridArray[i] = ( idx < (uint32_t)numPal ) ? (word)idx : 0;
-		}
-		R_CreateLightGridImage( worldData );
-	}
+	ApplyDflLightGrid( lf, worldData, qfalse );
 
 	CL_RefPrintf( PRINT_ALL, "R_LoadWorldMap: loaded %s (baker=%u pages=%i deluxe=%i grid=%i)\n", dflPath.c_str(),
 				  lf.bakerVersion, numPages, lf.hasDeluxe ? 1 : 0, worldData.numGridArrayElements );
@@ -464,6 +487,14 @@ qboolean R_TryLoadDfwWorldMap( const char *name, world_t &worldData, int index )
 		worldData.shaders[i].contentFlags = (int)w.materials[(size_t)i].contentFlags;
 	}
 
+	// Allocate heap-owned DFW render data before lighting so lightGrid arrays live here.
+	auto *dfwData = new dfwRenderData_s();
+	dfwData->geometryHash = w.info.geometryHash;
+	dfwData->hasSky = w.hasSky;
+	dfwData->sky = w.sky;
+	dfwData->clusterSurfRange.assign( w.clusters.size(), { 0, 0 } );
+	worldData.dfw = dfwData;
+
 	// 2. External baked lighting (.dfl) - lightmaps, deluxe, and 4-style lightgrid.
 	if ( !index )
 	{
@@ -498,12 +529,6 @@ qboolean R_TryLoadDfwWorldMap( const char *name, world_t &worldData, int index )
 	}
 
 	// 4. Surfaces from DFW clusters (grouped per model so bmodels[m].firstSurface is contiguous!)
-	auto *dfwData = new dfwRenderData_s();
-	dfwData->geometryHash = w.info.geometryHash;
-	dfwData->hasSky = w.hasSky;
-	dfwData->sky = w.sky;
-	dfwData->clusterSurfRange.assign( w.clusters.size(), { 0, 0 } );
-
 	std::vector<msurface_t> builtSurfs;
 	builtSurfs.reserve( w.clusters.size() * 2 + w.flares.size() );
 	std::vector<std::pair<int, int>> modelSurfRange( std::max<size_t>( 1, w.models.size() ), { 0, 0 } );
@@ -654,7 +679,6 @@ qboolean R_TryLoadDfwWorldMap( const char *name, world_t &worldData, int index )
 	dfwData->areaCells = std::move( w.areas.cells );
 	dfwData->areaBvh = std::move( w.areas.bvh );
 	dfwData->areaOrder = std::move( w.areas.cellOrder );
-	worldData.dfw = dfwData;
 
 	worldData.dataSize = (int)( (byte *)R_Hunk_Alloc( 0, h_low ) - startMarker );
 
@@ -664,6 +688,107 @@ qboolean R_TryLoadDfwWorldMap( const char *name, world_t &worldData, int index )
 	R_ReportMaterialMaps();
 #endif
 	return qtrue;
+}
+
+int RE_ReloadDflLighting( const char *vfsPath )
+{
+	if ( !tr.inited || !tr.worldMapLoaded || !tr.world || !tr.world->dfw || !vfsPath || !vfsPath[0] )
+		return 0;
+
+	// Extract bare map base name from "light/<map>.dfl" (or "<map>.dfl")
+	std::string base( vfsPath );
+	for ( char &c : base )
+		c = ( c == '\\' ) ? '/' : (char)std::tolower( (unsigned char)c );
+	if ( base.rfind( "light/", 0 ) == 0 )
+		base.erase( 0, 6 );
+	if ( base.size() > 4 && base.compare( base.size() - 4, 4, ".dfl" ) == 0 )
+		base.resize( base.size() - 4 );
+	if ( base.empty() || Q_stricmp( base.c_str(), tr.world->baseName ) != 0 )
+		return 0;
+
+	void *rawBuf = nullptr;
+	const int fileLen = FS_ReadFile( vfsPath, &rawBuf );
+	if ( fileLen <= 0 || !rawBuf )
+	{
+		if ( rawBuf )
+			FS_FreeFile( rawBuf );
+		CL_RefPrintf( PRINT_WARNING, "HotReload: failed to read '%s' - keeping existing lighting\n", vfsPath );
+		return 0;
+	}
+
+	dfl::LightFile lf;
+	std::string err;
+	std::vector<std::string> warnings;
+	const bool ok = dfl::ReadBytes( static_cast<const uint8_t *>( rawBuf ), (size_t)fileLen,
+									tr.world->dfw->geometryHash, lf, err, &warnings );
+	FS_FreeFile( rawBuf );
+
+	for ( const auto &w : warnings )
+		CL_RefPrintf( PRINT_WARNING, "HotReload: %s: %s\n", vfsPath, w.c_str() );
+
+	if ( !ok )
+	{
+		CL_RefPrintf( PRINT_WARNING, "HotReload: ignoring invalid/stale '%s' (%s) - keeping existing lighting\n",
+					  vfsPath, err.c_str() );
+		return 0;
+	}
+
+	const int numPages = std::min<int>( (int)lf.pages.size(), MAX_LIGHTMAPS );
+	const bool wantDeluxe = lf.hasDeluxe;
+	const bool hadDeluxe = ( tr.worldDeluxeMapping != qfalse && tr.deluxemaps != nullptr );
+
+	// Structural change (page count or deluxe toggle) cannot be bound in-place
+	// without rebuilding shader stages; ask the client to perform a clean map reload.
+	if ( numPages != tr.numLightmaps || wantDeluxe != hadDeluxe )
+	{
+		CL_RefPrintf( PRINT_ALL,
+					  "HotReload: '%s' changed layout (pages %d->%d, deluxe %d->%d) - requesting level reload\n",
+					  vfsPath, tr.numLightmaps, numPages, hadDeluxe ? 1 : 0, wantDeluxe ? 1 : 0 );
+		return -1;
+	}
+
+	R_ImagePipeDrain();
+	vk_flush_staging_buffer( qfalse );
+	vk_wait_idle();
+
+	tr.hdrLighting = ( lf.lightmapFormat == dfl::LightmapFormat::Rgba16fLinear ) ? qtrue : qfalse;
+
+	std::vector<byte> rgba;
+	std::vector<byte> del;
+	for ( int i = 0; i < numPages; ++i )
+	{
+		const auto &page = lf.pages[(size_t)i];
+		if ( tr.lightmaps && tr.lightmaps[i] )
+		{
+			DecodeLightmapPageRgba( lf, page, rgba );
+			tr.lightmaps[i]->width = (int)page.width;
+			tr.lightmaps[i]->height = (int)page.height;
+			vk_upload_image( tr.lightmaps[i], rgba.data() );
+		}
+		if ( wantDeluxe && !page.deluxe.empty() && tr.deluxemaps && tr.deluxemaps[i] )
+		{
+			DecodeDeluxemapPageRgba( lf, page, del );
+			tr.deluxemaps[i]->width = (int)page.width;
+			tr.deluxemaps[i]->height = (int)page.height;
+			vk_upload_image( tr.deluxemaps[i], del.data() );
+		}
+	}
+
+	if ( lf.hasGrid && !lf.grid.palette.empty() && !lf.grid.indices.empty() )
+	{
+		ApplyDflLightGrid( lf, *tr.world, qtrue );
+	}
+
+	vk_release_retired_images_all();
+	if ( vk.device != VK_NULL_HANDLE )
+	{
+		vk_flush_staging_buffer( qfalse );
+		vk_wait_idle();
+	}
+
+	CL_RefPrintf( PRINT_ALL, "HotReload: reloaded lighting '%s' in-place (pages=%d deluxe=%d grid=%d)\n",
+				  vfsPath, numPages, wantDeluxe ? 1 : 0, tr.world->numGridArrayElements );
+	return 1;
 }
 
 int R_DfwPointCluster( const world_t *world, const vec3_t p )

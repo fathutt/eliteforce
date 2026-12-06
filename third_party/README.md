@@ -26,6 +26,7 @@ vendoring, not after.
 | Directory | Version | Licence | Used by |
 |---|---|---|---|
 | `dr_libs/` | dr_mp3 0.7.4 | Unlicense **or** MIT-0, at our choice | MP3 decoding, `code/client/snd_codec.cpp` |
+| `efsw/` | 1.4.1 | MIT | filesystem watcher for dev hot reload, `src/core/file_watcher.cpp` (`ENG-14`) |
 | `stb/` | stb_vorbis 1.22 | MIT **or** public domain, at our choice | Ogg Vorbis decoding, same |
 | `gsl-lite/` | 0.41.0 | MIT | `shared/qcommon/safe/`, engine and both games |
 | `libjpeg-turbo/` | 2.1.5 | IJG + BSD-3 + zlib | texture loading |

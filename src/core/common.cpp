@@ -2566,6 +2566,10 @@ void Com_Frame( void ) {
 
 		Cbuf_Execute ();
 
+		// Dev hot reload (ENG-14): drain settled filesystem events strictly
+		// on the main thread and outside SCR_UpdateScreen / Vulkan frame.
+		CL_HotReloadFrame();
+
 		// mess with msec if needed
 		float fractionMsec=0.0f;
 		msec = Com_ModifyMsec( msec, fractionMsec);
@@ -2762,6 +2766,7 @@ Com_Shutdown
 =================
 */
 void Com_Shutdown (void) {
+	CL_HotReloadShutdown();
 	CM_ClearMap();
 
 	if (logfile) {

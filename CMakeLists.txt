@@ -1229,6 +1229,9 @@ set_directory_properties(PROPERTIES COMPILE_OPTIONS "${DF3_SAVED_COMPILE_OPTIONS
 # Always use bundled minizip (sets MINIZIP_{LIBRARIES,INCLUDE_DIR})
 add_subdirectory(third_party/minizip)
 
+# Always use bundled efsw (static target `efsw`, MIT, ENG-14)
+add_subdirectory(third_party/efsw)
+
 # Add projects
 add_subdirectory(${SrcDir})
 if(BuildJAGame)
