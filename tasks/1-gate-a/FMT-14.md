@@ -5,7 +5,6 @@ status: pending
 effort: xl
 tags: ["fmt", "данные"]
 phase: "3 Данные"
-dependencies: ["FMT-10"]
 ---
 
 ## Задача

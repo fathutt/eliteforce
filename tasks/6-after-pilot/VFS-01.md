@@ -5,7 +5,6 @@ status: pending
 effort: xl
 tags: ["vfs", "ядро"]
 phase: "1 Фундамент"
-dependencies: ["FMT-10"]
 ---
 
 ## Задача

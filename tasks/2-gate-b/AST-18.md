@@ -5,7 +5,6 @@ status: pending
 effort: s
 tags: ["ast", "ассеты", "partial"]
 phase: "3 Данные"
-dependencies: ["FMT-10"]
 ---
 
 ## Задача

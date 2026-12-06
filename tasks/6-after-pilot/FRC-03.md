@@ -4,7 +4,6 @@ title: "Экран Силы Изгоя: один force.rml на обе игры 
 status: pending
 effort: s
 tags: ["frc", "ui"]
-dependencies: ["FMT-10"]
 phase: "6 Подача"
 ---
 

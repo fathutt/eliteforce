@@ -5,7 +5,6 @@ status: pending
 effort: l
 tags: ["amg", "данные"]
 phase: "3 Данные"
-dependencies: ["FMT-10"]
 ---
 
 ## Задача

@@ -5,7 +5,6 @@ status: pending
 effort: m
 tags: ["fmt", "данные"]
 phase: "6 Подача"
-dependencies: ["FMT-10"]
 ---
 
 ## Задача
