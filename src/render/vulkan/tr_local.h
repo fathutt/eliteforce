@@ -1513,6 +1513,8 @@ typedef struct
 	byte		latLong[2];
 } mgrid_t;
 
+namespace df3 { namespace dfl_runtime { struct HdrGridCell; } }
+
 
 typedef struct world_s {
 	char		name[MAX_QPATH];		// ie: maps/tim_dm2.bsp
@@ -1554,6 +1556,9 @@ typedef struct world_s {
 
 	mgrid_t		*lightGridData;
 	word		*lightGridArray;
+	df3::dfl_runtime::HdrGridCell *lightGridDataHdr;
+	uint32_t	*lightGridArray32;
+	uint32_t	dflBakerVersion;		// 0 = retail transitional / BSP, >= 1 = DF3 HDR baker
 	int			numGridDataElements;	// how many cells lightGridArray may name
 	int			numGridArrayElements;
 

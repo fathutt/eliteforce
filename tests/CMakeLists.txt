@@ -360,6 +360,13 @@ df3_add_cxx_test(dfw_test              ASAN CXX_STD 20
 		"${CMAKE_SOURCE_DIR}/src/asset/dfl.cpp"
 	INCLUDES "${CMAKE_SOURCE_DIR}"
 )
+df3_add_cxx_test(dfl_runtime_test      ASAN CXX_STD 20
+	SOURCES
+		dfl_runtime_test.cpp
+		"${CMAKE_SOURCE_DIR}/src/asset/dfl.cpp"
+		"${CMAKE_SOURCE_DIR}/tools/bake/bake_core.cpp"
+	INCLUDES "${CMAKE_SOURCE_DIR}"
+)
 df3_add_cxx_test(dfm_test              ASAN CXX_STD 20
 	SOURCES
 		dfm_test.cpp
@@ -423,6 +430,13 @@ if(BuildConvert)
 		INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/src/core"
 		DEFINES ${_df3_test_arch_def} DF3_ENGINE
 		LIBS df3_convert_lib
+	)
+endif()
+if(BuildBake)
+	df3_add_cxx_test(bake_test             ASAN CXX_STD 20
+		SOURCES bake_test.cpp
+		INCLUDES "${CMAKE_SOURCE_DIR}"
+		LIBS df3_bake_lib
 	)
 endif()
 

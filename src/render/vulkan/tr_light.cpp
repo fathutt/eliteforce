@@ -23,6 +23,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // tr_light.c
 
 #include "tr_local.h"
+#include "tr_dfl_decode.h"
 
 #define	DLIGHT_AT_RADIUS		16
 // at the edge of a dlight's influence, this amount of light will be added
@@ -111,6 +112,17 @@ static void R_SetupEntityLightingGrid( trRefEntity_t *ent, world_t *world ) {
 		VectorCopy( ent->e.lightingOrigin, lightOrigin );
 	} else {
 		VectorCopy( ent->e.origin, lightOrigin );
+	}
+
+	// PBR-48: unclipped 4-style HDR lightgrid path (F16Hdr + uint32 indices from .dfl).
+	if ( world->lightGridDataHdr && world->lightGridArray32 ) {
+		df3::dfl_runtime::SampleHdrLightGrid(
+			world->lightGridOrigin, world->lightGridInverseSize, world->lightGridBounds,
+			world->lightGridDataHdr, static_cast<uint32_t>( world->numGridDataElements ),
+			world->lightGridArray32, static_cast<uint32_t>( world->numGridArrayElements ),
+			lightOrigin, styleColors, r_ambientScale->value, r_directedScale->value,
+			ent->ambientLight, ent->directedLight, ent->lightDir );
+		return;
 	}
 
 	VectorSubtract( lightOrigin, world->lightGridOrigin, lightOrigin );
@@ -290,7 +302,7 @@ void R_SetupEntityLighting( const trRefdef_t *refdef, trRefEntity_t *ent ) {
 
 	// if NOWORLDMODEL, only use dynamic lights (menu system, etc)
 	if (!(refdef->rdflags & RDF_NOWORLDMODEL)
-		&& tr.world->lightGridData) {
+		&& (tr.world->lightGridData || tr.world->lightGridDataHdr)) {
 		R_SetupEntityLightingGrid( ent, tr.world );
 	}
 	else {
@@ -451,7 +463,14 @@ void R_SetupEntityLighting( const trRefdef_t *refdef, trRefEntity_t *ent ) {
 	// Not in the menu. fixedLight means there is no world and the light is a
 	// constant this renderer chose; a sun from a map that is not loaded would be
 	// a sun from the last map that was.
-	if ( !fixedLight && r_sunLight->value > 0.0f && tr.world != NULL ) {
+	// PBR-48: skip the retail clipped-grid sun workaround when an unclipped
+	// DF3 HDR baked lightgrid (bakerVersion >= 1) already carries the sun.
+	const qboolean hasHdrGrid = ( !fixedLight && tr.world != NULL &&
+								  tr.world->lightGridDataHdr != NULL &&
+								  tr.world->lightGridArray32 != NULL ) ? qtrue : qfalse;
+
+	if ( !fixedLight && r_sunLight->value > 0.0f && tr.world != NULL &&
+		 !( hasHdrGrid && tr.world->dflBakerVersion >= 1u ) ) {
 		vec3_t	sunAdd;
 
 		VectorScale( tr.sunLight, r_sunLight->value * tr.identityLight, sunAdd );
@@ -463,10 +482,12 @@ void R_SetupEntityLighting( const trRefdef_t *refdef, trRefEntity_t *ent ) {
 		}
 	}
 
-	// clamp ambient
-	for ( i = 0 ; i < 3 ; i++ ) {
-		if ( ent->ambientLight[i] > tr.identityLightByte ) {
-			ent->ambientLight[i] = tr.identityLightByte;
+	// clamp ambient (legacy 8-bit grid / fixedLight only; HDR grid stays unclipped)
+	if ( !hasHdrGrid ) {
+		for ( i = 0 ; i < 3 ; i++ ) {
+			if ( ent->ambientLight[i] > tr.identityLightByte ) {
+				ent->ambientLight[i] = tr.identityLightByte;
+			}
 		}
 	}
 
@@ -522,10 +543,10 @@ void R_SetupEntityLighting( const trRefdef_t *refdef, trRefEntity_t *ent ) {
 		LogLight( ent );
 	}
 
-	// save out the byte packet version
-	((byte *)&ent->ambientLightInt)[0] = Q_ftol( ent->ambientLight[0] );
-	((byte *)&ent->ambientLightInt)[1] = Q_ftol( ent->ambientLight[1] );
-	((byte *)&ent->ambientLightInt)[2] = Q_ftol( ent->ambientLight[2] );
+	// save out the byte packet version (clamped so unclipped HDR values never wrap uint8)
+	((byte *)&ent->ambientLightInt)[0] = (byte)Q_ftol( Com_Clamp( 0.0f, 255.0f, ent->ambientLight[0] ) );
+	((byte *)&ent->ambientLightInt)[1] = (byte)Q_ftol( Com_Clamp( 0.0f, 255.0f, ent->ambientLight[1] ) );
+	((byte *)&ent->ambientLightInt)[2] = (byte)Q_ftol( Com_Clamp( 0.0f, 255.0f, ent->ambientLight[2] ) );
 	((byte *)&ent->ambientLightInt)[3] = 0xff;
 
 	// transform the direction to local space
@@ -547,7 +568,7 @@ int R_LightForPoint( vec3_t point, vec3_t ambientLight, vec3_t directedLight, ve
 {
 	trRefEntity_t ent;
 
-	if ( tr.world->lightGridData == NULL )
+	if ( tr.world->lightGridData == NULL && tr.world->lightGridDataHdr == NULL )
 		return qfalse;
 
 	memset(&ent, 0, sizeof(ent));
@@ -569,7 +590,7 @@ int R_LightDirForPoint( vec3_t point, vec3_t lightDir, vec3_t normal, world_t &w
 {
 	trRefEntity_t ent;
 	
-	if ( world.lightGridData == NULL )
+	if ( world.lightGridData == NULL && world.lightGridDataHdr == NULL )
 	  return qfalse;
 
 	Com_Memset(&ent, 0, sizeof(ent));
@@ -628,7 +649,7 @@ qboolean RE_GetLighting( const vec3_t origin, vec3_t ambientLight, vec3_t direct
 	// No grid - no map loaded, or a map built without one. Full white rather
 	// than black: an unlit answer that makes things invisible is worse than one
 	// that makes them flat.
-	if ( !tr.world || !tr.world->lightGridData ) {
+	if ( !tr.world || ( !tr.world->lightGridData && !tr.world->lightGridDataHdr ) ) {
 		ambientLight[0] = ambientLight[1] = ambientLight[2] = 255.0f;
 		directedLight[0] = directedLight[1] = directedLight[2] = 255.0f;
 		VectorCopy( tr.sunDirection, lightDir );

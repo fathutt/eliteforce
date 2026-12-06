@@ -1,0 +1,454 @@
+/*
+===========================================================================
+Copyright (C) 2026 DF3 Engine contributors
+
+DF3 Engine is free software; you can redistribute it and/or modify it under
+the terms of the GNU General Public License version 2 as published by the
+Free Software Foundation -- version 2 only, not "or any later version".
+===========================================================================
+*/
+
+// PBR-45 / PBR-57 / PBR-48 unit tests for df3bake:
+//   1. SAH-BVH exactness vs brute-force oracle + pruning ratio + sky-shadow rule
+//   2. Direct point light + hard shadow + deluxe direction + HDR > 1.0
+//   3. Multi-bounce GI energy & sky counted once (bounce == 0 only, no double-count)
+//   4. 4-style HDR lightgrid baking + runtime trilinear sampling
+//   5. Edge-chart dilation + A-Trous denoise under ASan (DF2 FND-174 guard)
+//   6. DF3 adapter: worldspawn _minlight ignored by default, spot lights, .bake.cfg
+
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <limits>
+#include <string>
+#include <vector>
+
+#include "src/asset/dfl.h"
+#include "src/asset/dfw.h"
+#include "src/render/vulkan/tr_dfl_decode.h"
+#include "tools/bake/bake_bvh.h"
+#include "tools/bake/bake_core.h"
+#include "tools/bake/df3_adapter.h"
+
+namespace {
+
+int gChecks = 0;
+int gFails = 0;
+
+void Check( bool cond, const char *msg )
+{
+	++gChecks;
+	if ( !cond )
+	{
+		++gFails;
+		std::printf( "FAIL: %s\n", msg );
+	}
+}
+
+float ReadHalfLe( const uint8_t *p )
+{
+	const uint16_t h = static_cast<uint16_t>( p[0] ) | ( static_cast<uint16_t>( p[1] ) << 8 );
+	return dfl::HalfToFloat( h );
+}
+
+void AddQuad( df3::bake::BakeScene &scene, const float p0[3], const float p1[3], const float p2[3], const float p3[3],
+			  const float n[3], const float uvMin[2], const float uvMax[2], int32_t lmPage, uint32_t matIdx,
+			  uint32_t chartId )
+{
+	auto makeTri = [&]( const float a[3], const float b[3], const float c[3],
+						const float ua[2], const float ub[2], const float uc[2] ) {
+		df3::bake::BakeTriangle t{};
+		std::memcpy( t.p[0], a, 12 );
+		std::memcpy( t.p[1], b, 12 );
+		std::memcpy( t.p[2], c, 12 );
+		for ( int i = 0; i < 3; ++i )
+			std::memcpy( t.n[i], n, 12 );
+		std::memcpy( t.uv1[0], ua, 8 );
+		std::memcpy( t.uv1[1], ub, 8 );
+		std::memcpy( t.uv1[2], uc, 8 );
+		t.lmPage = lmPage;
+		t.materialIdx = matIdx;
+		t.chartId = chartId;
+		scene.triangles.push_back( t );
+	};
+
+	const float uv00[2] = { uvMin[0], uvMin[1] };
+	const float uv10[2] = { uvMax[0], uvMin[1] };
+	const float uv11[2] = { uvMax[0], uvMax[1] };
+	const float uv01[2] = { uvMin[0], uvMax[1] };
+	makeTri( p0, p1, p2, uv00, uv10, uv11 );
+	makeTri( p0, p2, p3, uv00, uv11, uv01 );
+}
+
+bool BruteForceTrace( const df3::bake::BakeScene &scene, const float orig[3], const float dir[3], float tMax,
+					  float &outT, uint32_t &outTri )
+{
+	bool hit = false;
+	float bestT = tMax;
+	for ( size_t i = 0; i < scene.triangles.size(); ++i )
+	{
+		const auto &tr = scene.triangles[i];
+		const float e1[3] = { tr.p[1][0] - tr.p[0][0], tr.p[1][1] - tr.p[0][1], tr.p[1][2] - tr.p[0][2] };
+		const float e2[3] = { tr.p[2][0] - tr.p[0][0], tr.p[2][1] - tr.p[0][1], tr.p[2][2] - tr.p[0][2] };
+		const float px = dir[1] * e2[2] - dir[2] * e2[1];
+		const float py = dir[2] * e2[0] - dir[0] * e2[2];
+		const float pz = dir[0] * e2[1] - dir[1] * e2[0];
+		const float det = e1[0] * px + e1[1] * py + e1[2] * pz;
+		if ( std::fabs( det ) < 1e-8f )
+			continue;
+		const float invDet = 1.0f / det;
+		const float tx = orig[0] - tr.p[0][0];
+		const float ty = orig[1] - tr.p[0][1];
+		const float tz = orig[2] - tr.p[0][2];
+		const float u = ( tx * px + ty * py + tz * pz ) * invDet;
+		if ( u < 0.0f || u > 1.0f )
+			continue;
+		const float qx = ty * e1[2] - tz * e1[1];
+		const float qy = tz * e1[0] - tx * e1[2];
+		const float qz = tx * e1[1] - ty * e1[0];
+		const float v = ( dir[0] * qx + dir[1] * qy + dir[2] * qz ) * invDet;
+		if ( v < 0.0f || u + v > 1.0f )
+			continue;
+		const float t = ( e2[0] * qx + e2[1] * qy + e2[2] * qz ) * invDet;
+		if ( t > 0.0f && t < bestT )
+		{
+			bestT = t;
+			outT = t;
+			outTri = static_cast<uint32_t>( i );
+			hit = true;
+		}
+	}
+	return hit;
+}
+
+void TestBvhAgainstOracle()
+{
+	df3::bake::BakeScene scene{};
+	df3::bake::BakeMaterial solid{};
+	solid.name = "solid";
+	df3::bake::BakeMaterial sky{};
+	sky.name = "sky";
+	sky.isSky = true;
+	sky.castsShadow = false;
+	scene.materials = { solid, sky };
+
+	// Create 200 small quads distributed in a 10x10x2 grid + 1 sky ceiling.
+	uint32_t seed = 1234567u;
+	auto rnd = [&]() -> float {
+		seed = seed * 1664525u + 1013904223u;
+		return static_cast<float>( seed & 0xFFFFu ) / 65535.0f;
+	};
+	const float uv0[2] = { 0.0f, 0.0f }, uv1[2] = { 1.0f, 1.0f };
+	const float up[3] = { 0.0f, 0.0f, 1.0f };
+	for ( int gx = 0; gx < 10; ++gx )
+	{
+		for ( int gy = 0; gy < 10; ++gy )
+		{
+			const float cx = static_cast<float>( gx ) * 40.0f - 180.0f;
+			const float cy = static_cast<float>( gy ) * 40.0f - 180.0f;
+			const float cz = ( ( gx + gy ) & 1 ) ? 20.0f : -20.0f;
+			const float p0[3] = { cx - 8, cy - 8, cz };
+			const float p1[3] = { cx + 8, cy - 8, cz };
+			const float p2[3] = { cx + 8, cy + 8, cz };
+			const float p3[3] = { cx - 8, cy + 8, cz };
+			AddQuad( scene, p0, p1, p2, p3, up, uv0, uv1, -1, 0, 0 );
+		}
+	}
+	// Sky lid at z = 200.
+	{
+		const float p0[3] = { -500, -500, 200 }, p1[3] = { 500, -500, 200 };
+		const float p2[3] = { 500, 500, 200 }, p3[3] = { -500, 500, 200 };
+		const float dn[3] = { 0, 0, -1 };
+		AddQuad( scene, p0, p1, p2, p3, dn, uv0, uv1, -1, 1, 1 );
+	}
+
+	df3::bake::BakeBvh bvh;
+	bvh.Build( scene );
+	Check( bvh.TriCount() == scene.triangles.size(), "BVH indexed all 202 triangles" );
+
+	uint64_t totalTests = 0;
+	bool allExact = true;
+	for ( int r = 0; r < 500; ++r )
+	{
+		const float orig[3] = { ( rnd() - 0.5f ) * 300.0f, ( rnd() - 0.5f ) * 300.0f, -100.0f };
+		float dx = rnd() - 0.5f, dy = rnd() - 0.5f, dz = 0.2f + rnd();
+		const float inv = 1.0f / std::sqrt( dx * dx + dy * dy + dz * dz );
+		const float dir[3] = { dx * inv, dy * inv, dz * inv };
+
+		uint32_t tests = 0;
+		const auto h = bvh.Trace( orig, dir, 0.0f, 1000.0f, -1, &tests );
+		totalTests += tests;
+
+		float bfT = 0.0f;
+		uint32_t bfTri = 0;
+		const bool bfHit = BruteForceTrace( scene, orig, dir, 1000.0f, bfT, bfTri );
+		if ( h.hit != bfHit || ( bfHit && ( std::fabs( h.t - bfT ) > 1e-3f || h.triIdx != bfTri ) ) )
+			allExact = false;
+	}
+	Check( allExact, "SAH-BVH Trace matches brute-force oracle on 500 rays" );
+	const double avgTests = static_cast<double>( totalTests ) / 500.0;
+	Check( avgTests < static_cast<double>( scene.triangles.size() ) * 0.20,
+		   "SAH-BVH prunes > 80% of triangle tests" );
+
+	// Sky lid must be hit by Trace() with isSky=true, but IGNORED by Shadow().
+	const float upOrig[3] = { 0.0f, 0.0f, 100.0f };
+	const float upDir[3] = { 0.0f, 0.0f, 1.0f };
+	const auto skyHit = bvh.Trace( upOrig, upDir, 0.0f, 500.0f );
+	Check( skyHit.hit && skyHit.isSky, "BVH Trace detects sky hit" );
+	Check( !bvh.Shadow( upOrig, upDir, 0.0f, 500.0f ), "BVH Shadow ignores sky surfaces" );
+}
+
+void TestDirectShadowDeluxeAndGrid()
+{
+	df3::bake::BakeScene scene{};
+	scene.geometryHash = 0xAABBCCDDEEFF0011ull;
+	df3::bake::BakeMaterial floorMat{};
+	floorMat.name = "floor";
+	floorMat.albedoLinear[0] = floorMat.albedoLinear[1] = floorMat.albedoLinear[2] = 0.6f;
+	scene.materials = { floorMat };
+	scene.pages = { { 32, 32 } };
+
+	// Floor at z = 0 spanning [-128..128]^2 mapped to full UV [0..1] (touches page border -> ASan dilation check).
+	const float f0[3] = { -128, -128, 0 }, f1[3] = { 128, -128, 0 };
+	const float f2[3] = { 128, 128, 0 }, f3[3] = { -128, 128, 0 };
+	const float up[3] = { 0, 0, 1 };
+	const float uv0[2] = { 0.0f, 0.0f }, uv1[2] = { 1.0f, 1.0f };
+	AddQuad( scene, f0, f1, f2, f3, up, uv0, uv1, 0, 0, 1 );
+
+	// Blocker slab at z = 32 covering +X half [16..128, -128..128] so ray (96,0,0)->(-64,0,110) hits at x=+49.5.
+	const float b0[3] = { 16, -128, 32 }, b1[3] = { 128, -128, 32 };
+	const float b2[3] = { 128, 128, 32 }, b3[3] = { 16, 128, 32 };
+	const float dn[3] = { 0, 0, -1 };
+	AddQuad( scene, b0, b1, b2, b3, dn, uv0, uv1, -1, 0, 2 );
+
+	// Bright HDR point light above the left half (-64, 0, 110), style 0.
+	df3::bake::BakePointLight L0{};
+	L0.pos[0] = -64.0f;
+	L0.pos[1] = 0.0f;
+	L0.pos[2] = 110.0f;
+	L0.colorLinear[0] = 1.0f;
+	L0.colorLinear[1] = 0.9f;
+	L0.colorLinear[2] = 0.8f;
+	L0.intensity = 600.0f;
+	L0.style = 0;
+	scene.pointLights.push_back( L0 );
+
+	// Second point light on style 1 to verify 4-style HDR lightgrid.
+	df3::bake::BakePointLight L1 = L0;
+	L1.pos[0] = -32.0f;
+	L1.colorLinear[0] = 0.2f;
+	L1.colorLinear[1] = 0.4f;
+	L1.colorLinear[2] = 1.0f;
+	L1.intensity = 400.0f;
+	L1.style = 1;
+	scene.pointLights.push_back( L1 );
+
+	scene.grid.enabled = true;
+	scene.grid.origin[0] = -64.0f;
+	scene.grid.origin[1] = -64.0f;
+	scene.grid.origin[2] = 32.0f;
+	scene.grid.cellSize[0] = 64.0f;
+	scene.grid.cellSize[1] = 64.0f;
+	scene.grid.cellSize[2] = 64.0f;
+	scene.grid.bounds[0] = 3;
+	scene.grid.bounds[1] = 3;
+	scene.grid.bounds[2] = 2;
+
+	df3::bake::BakeOptions opts{};
+	opts.mode = df3::bake::BakeMode::Full;
+	opts.bounces = 0;
+	opts.giSamples = 8;
+	opts.gridSamples = 16;
+	opts.threads = 4;
+	opts.denoise = true;
+	opts.bakeDeluxe = true;
+	opts.bakeGrid = true;
+
+	dfl::LightFile lf{};
+	df3::bake::BakeStats stats{};
+	std::string err;
+	Check( df3::bake::BakeFull( scene, opts, lf, stats, err ), "BakeFull direct+shadow+grid succeeded" );
+	Check( lf.pages.size() == 1 && lf.pages[0].width == 32 && lf.pages[0].height == 32,
+		   "BakeFull produced 32x32 lightmap page" );
+
+	// Sample lit left texel (x=8, y=16 -> world x=-64, y=0) vs shadowed right texel (x=28, y=16 -> world x=+96, y=0).
+	const auto &pix = lf.pages[0].pixels;
+	const auto &del = lf.pages[0].deluxe;
+	const size_t litOff = ( 16u * 32u + 8u ) * 8u;
+	const size_t shdOff = ( 16u * 32u + 28u ) * 8u;
+	const float litR = ReadHalfLe( &pix[litOff + 0] );
+	const float shdR = ReadHalfLe( &pix[shdOff + 0] );
+	Check( litR > 1.5f, "Lit floor under bright lamp preserves HDR radiance > 1.5" );
+	Check( shdR < 0.05f, "Floor under occluder slab is in shadow (< 0.05 with 0 bounces)" );
+
+	// Deluxe at (-64, 0, 0) should point almost straight up (+Z) toward (-64, 0, 110).
+	const float delZ = ReadHalfLe( &del[litOff + 4] ) * 2.0f - 1.0f;
+	Check( delZ > 0.9f, "Linear deluxe direction points toward overhead light (+Z > 0.9)" );
+
+	// Verify HDR lightgrid carries both style 0 and style 1 with HDR > 255 in runtime sampling.
+	Check( lf.hasGrid && lf.grid.format == dfl::LightGridFormat::F16Hdr, "BakeFull emitted F16Hdr lightgrid" );
+	std::vector<df3::dfl_runtime::HdrGridCell> pal;
+	std::vector<uint32_t> idx32;
+	df3::dfl_runtime::BuildHdrLightGrid( lf.grid, pal, idx32 );
+
+	uint8_t styleColors[64][4];
+	std::memset( styleColors, 0, sizeof( styleColors ) );
+	styleColors[0][0] = styleColors[0][1] = styleColors[0][2] = styleColors[0][3] = 255;
+	styleColors[1][0] = styleColors[1][1] = styleColors[1][2] = styleColors[1][3] = 255;
+
+	const float invSize[3] = { 1.0f / 64.0f, 1.0f / 64.0f, 1.0f / 64.0f };
+	const int bounds[3] = { 3, 3, 2 };
+	const float pt[3] = { -64.0f, 0.0f, 96.0f }; // directly below L0 at (-64, 0, 110)
+	float amb255[3] = {}, dir255[3] = {}, ldir[3] = {};
+	df3::dfl_runtime::SampleHdrLightGrid( lf.grid.origin, invSize, bounds, pal.data(),
+										  static_cast<uint32_t>( pal.size() ), idx32.data(),
+										  static_cast<uint32_t>( idx32.size() ), pt, styleColors, 1.0f, 1.0f,
+										  amb255, dir255, ldir );
+	Check( dir255[0] > 300.0f && dir255[2] > 300.0f, "Baked HDR lightgrid exceeds legacy 255 clamp under bright lamp" );
+
+	// Turning off style 1 must noticeably drop blue channel.
+	styleColors[1][0] = styleColors[1][1] = styleColors[1][2] = 0;
+	float ambS0[3] = {}, dirS0[3] = {}, ldirS0[3] = {};
+	df3::dfl_runtime::SampleHdrLightGrid( lf.grid.origin, invSize, bounds, pal.data(),
+										  static_cast<uint32_t>( pal.size() ), idx32.data(),
+										  static_cast<uint32_t>( idx32.size() ), pt, styleColors, 1.0f, 1.0f,
+										  ambS0, dirS0, ldirS0 );
+	Check( dir255[2] > dirS0[2] + 50.0f, "Style 1 light contributes independently in 4-style HDR lightgrid" );
+}
+
+void TestSkyNotDoubleCountedAndBouncesAddEnergy()
+{
+	// Open floor under uniform sky (intensity=1.0, white):
+	// Expected radiance on open flat floor with 0 occluders is ~1.0 regardless of bounce count!
+	df3::bake::BakeScene openScene{};
+	df3::bake::BakeMaterial mat{};
+	mat.name = "ground";
+	mat.albedoLinear[0] = mat.albedoLinear[1] = mat.albedoLinear[2] = 0.5f;
+	openScene.materials = { mat };
+	openScene.pages = { { 16, 16 } };
+	openScene.sky.enabled = true;
+	openScene.sky.zenithLinear[0] = openScene.sky.zenithLinear[1] = openScene.sky.zenithLinear[2] = 1.0f;
+	openScene.sky.horizonLinear[0] = openScene.sky.horizonLinear[1] = openScene.sky.horizonLinear[2] = 1.0f;
+	openScene.sky.intensity = 1.0f;
+	openScene.grid.enabled = false;
+
+	const float p0[3] = { -64, -64, 0 }, p1[3] = { 64, -64, 0 }, p2[3] = { 64, 64, 0 }, p3[3] = { -64, 64, 0 };
+	const float up[3] = { 0, 0, 1 };
+	const float uv0[2] = { 0.1f, 0.1f }, uv1[2] = { 0.9f, 0.9f };
+	AddQuad( openScene, p0, p1, p2, p3, up, uv0, uv1, 0, 0, 1 );
+
+	df3::bake::BakeOptions opts{};
+	opts.bounces = 3;
+	opts.giSamples = 32;
+	opts.threads = 2;
+	opts.denoise = false;
+	opts.bakeGrid = false;
+
+	dfl::LightFile lf{};
+	df3::bake::BakeStats stats{};
+	std::string err;
+	Check( df3::bake::BakeFull( openScene, opts, lf, stats, err ), "Open sky multi-bounce bake succeeded" );
+	const float centerR = ReadHalfLe( &lf.pages[0].pixels[( 8u * 16u + 8u ) * 8u] );
+	Check( centerR > 0.85f && centerR < 1.15f, "Sky emission is counted on bounce 0 only (not 3x double-counted)" );
+
+	// Now add a wall facing the lit floor + bright point light: bounce > 0 must lift indirect bounce on opposite face.
+	df3::bake::BakeScene roomScene = openScene;
+	roomScene.sky.enabled = false;
+	// Ceiling at z=128 facing down; point light at z=32 illuminating floor, ceiling sees bounced floor light.
+	const float c0[3] = { -64, -64, 128 }, c1[3] = { 64, -64, 128 }, c2[3] = { 64, 64, 128 }, c3[3] = { -64, 64, 128 };
+	const float dn[3] = { 0, 0, -1 };
+	const float uvC0[2] = { 0.05f, 0.05f }, uvC1[2] = { 0.45f, 0.45f };
+	const float uvF0[2] = { 0.55f, 0.55f }, uvF1[2] = { 0.95f, 0.95f };
+	roomScene.triangles.clear();
+	AddQuad( roomScene, p0, p1, p2, p3, up, uvF0, uvF1, 0, 0, 1 );
+	AddQuad( roomScene, c0, c1, c2, c3, dn, uvC0, uvC1, 0, 0, 2 );
+	// Downward spotlight so ceiling gets ZERO direct light and ONLY bounce light from floor!
+	df3::bake::BakePointLight spot{};
+	spot.pos[0] = 0.0f;
+	spot.pos[1] = 0.0f;
+	spot.pos[2] = 96.0f;
+	spot.isSpot = true;
+	spot.spotDir[0] = 0.0f;
+	spot.spotDir[1] = 0.0f;
+	spot.spotDir[2] = -1.0f;
+	spot.cosInner = 0.7f;
+	spot.cosOuter = 0.5f;
+	spot.intensity = 800.0f;
+	roomScene.pointLights.push_back( spot );
+
+	opts.bounces = 0;
+	dfl::LightFile lf0{};
+	Check( df3::bake::BakeFull( roomScene, opts, lf0, stats, err ), "Room bounce=0 bake succeeded" );
+	const float ceilB0 = ReadHalfLe( &lf0.pages[0].pixels[( 4u * 16u + 4u ) * 8u] );
+
+	opts.bounces = 2;
+	dfl::LightFile lf2{};
+	Check( df3::bake::BakeFull( roomScene, opts, lf2, stats, err ), "Room bounce=2 bake succeeded" );
+	const float ceilB2 = ReadHalfLe( &lf2.pages[0].pixels[( 4u * 16u + 4u ) * 8u] );
+
+	Check( ceilB0 < 0.01f, "Ceiling receives zero direct light from downward spotlight" );
+	Check( ceilB2 > 0.15f && ceilB2 < 5.0f, "Multi-bounce GI bounces floor light onto ceiling without runaway" );
+}
+
+void TestDf3AdapterPolicyAndConfig()
+{
+	dfw::World world{};
+	world.info.geometryHash = 0xCAFEBABE12345678ull;
+	world.info.boundsMin[0] = world.info.boundsMin[1] = world.info.boundsMin[2] = -256.0f;
+	world.info.boundsMax[0] = world.info.boundsMax[1] = world.info.boundsMax[2] = 256.0f;
+	world.entities =
+		"{\n\"classname\" \"worldspawn\"\n\"_minlight\" \"75\"\n\"gridsize\" \"64 64 128\"\n}\n"
+		"{\n\"classname\" \"info_null\"\n\"targetname\" \"spot_t\"\n\"origin\" \"0 0 0\"\n}\n"
+		"{\n\"classname\" \"light\"\n\"origin\" \"0 0 128\"\n\"target\" \"spot_t\"\n\"light\" \"400\"\n\"_color\" \"1 0.8 0.5\"\n}\n";
+
+	dfw::Material m{};
+	m.name = "textures/test/stone";
+	world.materials.push_back( m );
+
+	dfw::Cluster cl{};
+	cl.modelIdx = 0;
+	cl.materialIdx = 0;
+	cl.attrBits = dfw::kAttrUv1;
+	cl.lightmapNum[0] = 0;
+	cl.positions = { -64, -64, 0, 64, -64, 0, 64, 64, 0 };
+	cl.normals = { 0, 0, 1, 0, 0, 1, 0, 0, 1 };
+	cl.uv0 = { 0, 0, 1, 0, 1, 1 };
+	cl.uv1 = { 0.1f, 0.1f, 0.9f, 0.1f, 0.9f, 0.9f };
+	cl.lods.push_back( { 0.0f, { 0, 1, 2 } } );
+	world.clusters.push_back( cl );
+
+	df3::bake::Df3AdapterOptions aopts{};
+	df3::bake::BakeOptions bopts{};
+	df3::bake::BakeScene scene{};
+	df3::bake::Df3AdapterReport rep{};
+	std::string err;
+	Check( df3::bake::BuildSceneFromDfw( world, aopts, scene, bopts, rep, err ), "BuildSceneFromDfw succeeded" );
+	Check( rep.ignoredWorldspawnMinlight, "DF3 adapter ignores retail _minlight by default (C-LOOK)" );
+	Check( scene.ambientLinear[0] == 0.0f, "Ambient stays zero when _minlight is ignored" );
+	Check( rep.entityLights == 1 && rep.entitySpotLights == 1 && scene.pointLights[0].isSpot,
+		   "DF3 adapter resolved light -> info_null spotlight" );
+
+	// Apply .bake.cfg override.
+	std::vector<std::string> warnings;
+	const std::string cfg =
+		"# pilot lighting override\n"
+		"sun_angles 120 42 1.0 0.95 0.85 3.2 1.5\n"
+		"sky 0.2 0.35 0.6 0.5 0.55 0.65 0.55\n"
+		"point 10 20 30 1.0 0.5 0.2 250 1\n"
+		"scale 2\n";
+	Check( df3::bake::ApplyBakeConfigText( cfg, scene, bopts, warnings, err ), "ApplyBakeConfigText succeeded" );
+	Check( scene.sun.enabled && scene.sky.enabled && scene.pointLights.size() == 2 && bopts.pageScale == 2,
+		   "bake.cfg overrides applied to BakeScene and BakeOptions" );
+}
+
+} // namespace
+
+int main()
+{
+	TestBvhAgainstOracle();
+	TestDirectShadowDeluxeAndGrid();
+	TestSkyNotDoubleCountedAndBouncesAddEnergy();
+	TestDf3AdapterPolicyAndConfig();
+	std::printf( "bake_test: %d check(s), %d failure(s)\n", gChecks, gFails );
+	return gFails ? 1 : 0;
+}

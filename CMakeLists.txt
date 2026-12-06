@@ -1252,6 +1252,12 @@ if(BuildConvert)
 	add_subdirectory("tools/convert")
 endif()
 
+# df3bake, the standalone multithreaded HDR light baker (PBR-57/45/48).
+option(BuildBake "Build df3bake, the standalone HDR light baker" ON)
+if(BuildBake)
+	add_subdirectory("tools/bake")
+endif()
+
 # df3migrate, the one-time retail migration (AMG-01). Linux only: it runs once,
 # on the machine that holds both installs, and never ships.
 option(BuildMigrate "Build df3migrate, the one-time migration of retail data into data/" ON)

@@ -23,6 +23,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // tr_map.c
 
 #include "tr_local.h"
+#include "tr_dfl_decode.h"
 #include "tr_dfw.h"
 #include "tr_cache.h"
 
@@ -3663,7 +3664,8 @@ static void R_BuildLightGridImageInternal( world_t &worldData, qboolean reuseExi
 	VectorClear( tr.lightGridImageOrigin );
 	VectorClear( tr.lightGridImageScale );
 
-	if ( !w->lightGridData || !w->lightGridArray || !w->numGridArrayElements ) {
+	const qboolean useHdrGrid = ( w->lightGridDataHdr && w->lightGridArray32 ) ? qtrue : qfalse;
+	if ( ( !useHdrGrid && ( !w->lightGridData || !w->lightGridArray ) ) || !w->numGridArrayElements ) {
 		return;
 	}
 
@@ -3689,37 +3691,61 @@ static void R_BuildLightGridImageInternal( world_t &worldData, qboolean reuseExi
 	pic = (byte *)R_Z_Malloc( (int)bytes, TAG_BSP, qfalse );
 
 	for ( n = 0; n < w->numGridArrayElements; n++ ) {
-		const mgrid_t	*data = w->lightGridData + w->lightGridArray[n];
 		byte			*out = pic + (size_t)n * 4;
 		float			rgb[3] = { 0.0f, 0.0f, 0.0f };
 
 		out[3] = 255;
 
-		// A cell inside solid geometry. The entity path calls these "samples in
-		// walls" and skips them; here they become black, which is the same
-		// answer - fog inside a wall is not looked at, and a bright cell there
-		// would bleed into its neighbours through the filter.
-		if ( data->styles[0] == LS_NONE ) {
-			out[0] = out[1] = out[2] = 0;
-			continue;
-		}
+		if ( useHdrGrid ) {
+			const uint32_t palIdx = w->lightGridArray32[n];
+			if ( palIdx >= (uint32_t)w->numGridDataElements ) {
+				out[0] = out[1] = out[2] = 0;
+				continue;
+			}
+			const df3::dfl_runtime::HdrGridCell &cell = w->lightGridDataHdr[palIdx];
+			if ( cell.styles[0] == LS_NONE ) {
+				out[0] = out[1] = out[2] = 0;
+				continue;
+			}
+			for ( j = 0; j < MAXLIGHTMAPS; j++ ) {
+				const byte style = cell.styles[j];
+				if ( style == LS_NONE ) {
+					break;
+				}
+				for ( c = 0; c < 3; c++ ) {
+					const float scale = (float)styleColors[style][c];
+					rgb[c] += scale * Q_max( cell.ambientLight[j][c], cell.directLight[j][c] );
+				}
+			}
+		} else {
+			const mgrid_t	*data = w->lightGridData + w->lightGridArray[n];
 
-		for ( j = 0; j < MAXLIGHTMAPS; j++ ) {
-			const byte style = data->styles[j];
-
-			if ( style == LS_NONE ) {
-				break;
+			// A cell inside solid geometry. The entity path calls these "samples in
+			// walls" and skips them; here they become black, which is the same
+			// answer - fog inside a wall is not looked at, and a bright cell there
+			// would bleed into its neighbours through the filter.
+			if ( data->styles[0] == LS_NONE ) {
+				out[0] = out[1] = out[2] = 0;
+				continue;
 			}
 
-			for ( c = 0; c < 3; c++ ) {
-				const float scale = styleColors[style][c] / 255.0f;
+			for ( j = 0; j < MAXLIGHTMAPS; j++ ) {
+				const byte style = data->styles[j];
 
-				// The larger of the two rather than their sum. Ambient plus
-				// direct is what a SURFACE receives; a point in the air is not
-				// a surface, and adding them doubles the light in every lit
-				// cell of every map.
-				rgb[c] += scale * (float)Q_max( data->ambientLight[j][c],
-					data->directLight[j][c] );
+				if ( style == LS_NONE ) {
+					break;
+				}
+
+				for ( c = 0; c < 3; c++ ) {
+					const float scale = styleColors[style][c] / 255.0f;
+
+					// The larger of the two rather than their sum. Ambient plus
+					// direct is what a SURFACE receives; a point in the air is not
+					// a surface, and adding them doubles the light in every lit
+					// cell of every map.
+					rgb[c] += scale * (float)Q_max( data->ambientLight[j][c],
+						data->directLight[j][c] );
+				}
 			}
 		}
 
