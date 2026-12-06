@@ -22,6 +22,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "sim/g_local.h"
+#include "sim/bg_local.h"
+#include "sim/bg_thirdperson_orbit.h"
 #include "sim/g_functions.h"
 #include "sim/g_game_hooks.h"
 #include "cgame/cg_local.h"
@@ -5512,6 +5514,8 @@ extern cvar_t	*g_skippingcin;
 		TryUse( ent );
 	}
 
+	BG_ThirdPersonOrbit_FinishThink( ent, ucmd );
+
 	// link entity now, after any personal teleporters have been used
 	gi.linkentity( ent );
 	ent->client->hiddenDist = 0;
@@ -5675,6 +5679,8 @@ void ClientThink( int clientNum, usercmd_t *ucmd ) {
 		}
 
 
+		BG_ThirdPersonOrbit_PreAction( ent, ucmd );
+
 		PM_CheckForceUseButton( ent, ucmd );
 	}
 
@@ -5684,6 +5690,7 @@ void ClientThink( int clientNum, usercmd_t *ucmd ) {
 	// NOTE: Maybe this should be extracted into a RiderUpdate() within the vehicle.
 	if ( ( pVeh = G_IsRidingVehicle( ent ) ) != 0  )
 	{
+		BG_ThirdPersonOrbit_UpdateVehicleInput( ent, pVeh, ucmd );
 		// If we're still in the vehicle...
 		if ( pVeh->m_pVehicleInfo->UpdateRider( pVeh, ent, ucmd ) )
 		{

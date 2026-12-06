@@ -29,6 +29,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "sim/g_functions.h"
 #include "sim/g_game_hooks.h"
 #include "sim/bg_local.h"
+#include "sim/bg_thirdperson_orbit.h"
 #include "sim/anims.h"
 #include "sim/wp_saber.h"
 #include "sim/g_vehicles.h"
@@ -51,8 +52,203 @@ extern qboolean G_ControlledByPlayer( gentity_t *self );
 
 extern qboolean cg_usingInFrontOf;
 extern qboolean		player_locked;
+extern qboolean		MatrixMode;
 extern pmove_t		*pm;
 extern pml_t		pml;
+extern int			showPowers[MAX_SHOWPOWERS];
+qboolean G_OkayToLean( playerState_t *ps, usercmd_t *cmd, qboolean interruptOkay );
+
+static qboolean BG_IsTargetedForcePower( int power )
+{
+	switch ( power ) {
+	case FP_PUSH:
+	case FP_PULL:
+	case FP_TELEPATHY:
+	case FP_GRIP:
+	case FP_LIGHTNING:
+	case FP_DRAIN:
+	case FP_SABERTHROW:
+		return qtrue;
+	default:
+		return qfalse;
+	}
+}
+
+static qboolean BG_IsTargetedGenericForceCmd( int genericCmd )
+{
+	switch ( genericCmd ) {
+	case GENCMD_FORCE_THROW:
+	case GENCMD_FORCE_PULL:
+	case GENCMD_FORCE_DISTRACT:
+	case GENCMD_FORCE_GRIP:
+	case GENCMD_FORCE_LIGHTNING:
+	case GENCMD_FORCE_DRAIN:
+		return qtrue;
+	default:
+		return qfalse;
+	}
+}
+
+qboolean BG_ThirdPersonOrbit_IsActive( const playerState_t *ps, const gentity_t *gent )
+{
+	if ( !ps || ps->clientNum != 0 ) {
+		return qfalse;
+	}
+	if ( !cg_thirdPerson.integer ) {
+		return qfalse;
+	}
+	if ( ps->pm_type != PM_NORMAL || ps->stats[STAT_HEALTH] <= 0 ) {
+		return qfalse;
+	}
+	if ( in_camera || cg.zoomMode || player_locked || MatrixMode ) {
+		return qfalse;
+	}
+	if ( ps->viewEntity > 0 && ps->viewEntity < ENTITYNUM_WORLD ) {
+		return qfalse;
+	}
+	if ( ps->eFlags & ( EF_LOCKED_TO_WEAPON | EF_HELD_BY_RANCOR | EF_HELD_BY_WAMPA |
+			EF_HELD_BY_SAND_CREATURE | EF_FORCE_GRIPPED | EF_FORCE_DRAINED ) ) {
+		return qfalse;
+	}
+	if ( ps->saberLockTime > level.time ) {
+		return qfalse;
+	}
+	if ( cg.overrides.active & ( CG_OVERRIDE_3RD_PERSON_ANG | CG_OVERRIDE_3RD_PERSON_ENT ) ) {
+		return qfalse;
+	}
+	if ( gent && gent->client && gent->client->NPC_class == CLASS_VEHICLE ) {
+		return qfalse;
+	}
+	return qtrue;
+}
+
+void BG_ThirdPersonOrbit_ComputeCameraFromCmd( playerState_t *ps, const usercmd_t *cmd, vec3_t outCam, qboolean updateDelta )
+{
+	const short pitchMin = ANGLE2SHORT( -75.0f );
+	const short pitchMax = ANGLE2SHORT( 75.0f );
+	short pitch = (short)( cmd->angles[PITCH] + ps->delta_angles[PITCH] );
+	if ( pitch > pitchMax ) {
+		if ( updateDelta ) {
+			ps->delta_angles[PITCH] = ( pitchMax - cmd->angles[PITCH] ) & 0xffff;
+		}
+		pitch = pitchMax;
+	} else if ( pitch < pitchMin ) {
+		if ( updateDelta ) {
+			ps->delta_angles[PITCH] = ( pitchMin - cmd->angles[PITCH] ) & 0xffff;
+		}
+		pitch = pitchMin;
+	}
+	const short yaw = (short)( cmd->angles[YAW] + ps->delta_angles[YAW] );
+	outCam[PITCH] = SHORT2ANGLE( pitch );
+	outCam[YAW] = SHORT2ANGLE( yaw );
+	outCam[ROLL] = 0.0f;
+}
+
+static ThirdPersonActionInput BG_BuildOrbitActionInput( playerState_t *ps, const usercmd_t *cmd, qboolean checkLean )
+{
+	ThirdPersonActionInput act{};
+	act.attackOrAlt = ( cmd->buttons & ( BUTTON_ATTACK | BUTTON_ALT_ATTACK ) ) != 0;
+	int selectedForce = -1;
+	if ( cg.forcepowerSelect >= 0 && cg.forcepowerSelect < MAX_SHOWPOWERS ) {
+		selectedForce = showPowers[cg.forcepowerSelect];
+	}
+	act.targetedForce =
+		( ( cmd->buttons & ( BUTTON_FORCEGRIP | BUTTON_FORCE_LIGHTNING | BUTTON_FORCE_DRAIN ) ) != 0 ) ||
+		( ( cmd->buttons & BUTTON_USE_FORCE ) && BG_IsTargetedForcePower( selectedForce ) ) ||
+		( BG_IsTargetedGenericForceCmd( cmd->generic_cmd ) != qfalse );
+	act.useDown = ( cmd->buttons & BUTTON_USE ) != 0;
+	if ( act.useDown && checkLean ) {
+		usercmd_t cmdCopy = *cmd;
+		act.okayToLean = ( G_OkayToLean( ps, &cmdCopy, qtrue ) &&
+			( cmd->rightmove || ( cmd->forwardmove && g_debugMelee && g_debugMelee->integer ) ) );
+	}
+	return act;
+}
+
+void BG_ThirdPersonOrbit_PreAction( gentity_t *ent, const usercmd_t *ucmd )
+{
+	if ( !ent || !ent->client || ent->s.number != 0 || !ucmd ) {
+		return;
+	}
+	if ( G_IsRidingVehicle( ent ) ) {
+		return;
+	}
+	playerState_t *ps = &ent->client->ps;
+	if ( !BG_ThirdPersonOrbit_IsActive( ps, ent ) ) {
+		BG_ThirdPersonOrbit_SyncToBody( ps->viewangles );
+		return;
+	}
+
+	vec3_t camAngles;
+	BG_ThirdPersonOrbit_ComputeCameraFromCmd( ps, ucmd, camAngles, qtrue );
+	ThirdPersonOrbitState &st = BG_ThirdPersonOrbit_State();
+	st.cameraAngles[0] = camAngles[0];
+	st.cameraAngles[1] = BG_ThirdPersonOrbit_Normalize180( camAngles[1] );
+	st.cameraAngles[2] = 0.0f;
+	st.valid = true;
+
+	const ThirdPersonActionInput act = BG_BuildOrbitActionInput( ps, ucmd, qtrue );
+	const bool prevUseDown = ( st.prevButtons & BUTTON_USE ) != 0;
+	if ( BG_ThirdPersonOrbit_ShouldSnapAction( act, prevUseDown ) ) {
+		VectorCopy( st.cameraAngles, ps->viewangles );
+		VectorCopy( st.cameraAngles, ent->currentAngles );
+		ent->client->renderInfo.mPCalcTime = 0;
+	}
+}
+
+void BG_ThirdPersonOrbit_FinishThink( gentity_t *ent, const usercmd_t *ucmd )
+{
+	if ( !ent || !ent->client || ent->s.number != 0 || !ucmd ) {
+		return;
+	}
+	BG_ThirdPersonOrbit_State().prevButtons = ucmd->buttons;
+}
+
+void BG_ThirdPersonOrbit_UpdateVehicleInput( gentity_t *rider, Vehicle_t *pVeh, const usercmd_t *ucmd )
+{
+	if ( !rider || !rider->client || rider->s.number != 0 || !pVeh || !pVeh->m_pParentEntity || !pVeh->m_pParentEntity->client || !ucmd ) {
+		return;
+	}
+	playerState_t *riderPS = &rider->client->ps;
+	playerState_t *parentPS = &pVeh->m_pParentEntity->client->ps;
+	ThirdPersonOrbitState &st = BG_ThirdPersonOrbit_State();
+
+	if ( !BG_ThirdPersonOrbit_IsActive( riderPS, rider ) ) {
+		st.vehicleOrbiting = false;
+		st.vehicleSteerSync = false;
+		return;
+	}
+
+	vec3_t camAngles;
+	BG_ThirdPersonOrbit_ComputeCameraFromCmd( riderPS, ucmd, camAngles, qtrue );
+	st.cameraAngles[0] = camAngles[0];
+	st.cameraAngles[1] = BG_ThirdPersonOrbit_Normalize180( camAngles[1] );
+	st.cameraAngles[2] = 0.0f;
+	st.valid = true;
+
+	const bool dynamicMotion = ( pVeh->m_iBoarding != 0 ) ||
+		( ( pVeh->m_ulFlags & ( VEH_FLYING | VEH_CRASHING | VEH_OUTOFCONTROL | VEH_SLIDEBREAKING | VEH_BUCKING | VEH_STRAFERAM ) ) != 0 );
+	const bool stationary = BG_ThirdPersonOrbit_IsVehicleStationary(
+		parentPS->speed, parentPS->velocity,
+		ucmd->forwardmove, ucmd->rightmove, ucmd->upmove, dynamicMotion );
+	const bool firing = ( ucmd->buttons & ( BUTTON_ATTACK | BUTTON_ALT_ATTACK ) ) != 0;
+
+	if ( stationary && !firing ) {
+		st.vehicleOrbiting = true;
+		st.vehicleSteerSync = false;
+	} else if ( stationary && firing ) {
+		st.vehicleOrbiting = false;
+		st.vehicleSteerSync = false;
+		pVeh->m_vOrientation[YAW] = st.cameraAngles[1];
+		pVeh->m_vOrientation[PITCH] = st.cameraAngles[0];
+		VectorCopy( st.cameraAngles, riderPS->viewangles );
+	} else {
+		if ( st.vehicleOrbiting ) {
+			st.vehicleOrbiting = false;
+			st.vehicleSteerSync = true;
+		}
+	}
+}
 
 extern cvar_t	*g_debugMelee;
 
@@ -1485,6 +1681,53 @@ void PM_UpdateViewAngles( playerState_t *ps, usercmd_t *cmd, gentity_t *gent )
 	const short yawClampMin = ANGLE2SHORT(lockedYawValue+yawMin);
 	const short yawClampMax = ANGLE2SHORT(lockedYawValue+yawMax);
 
+	// CAM-02: decoupled third-person camera orbit for player 0.
+	if ( ps->clientNum == 0 ) {
+		const gentity_t *playerEnt = gent ? gent : &g_entities[0];
+		const qboolean riding = ( playerEnt && playerEnt->inuse && G_IsRidingVehicle( (gentity_t *)playerEnt ) != NULL ) ? qtrue : qfalse;
+
+		if ( gent == NULL ) {
+			// Client-side angle prediction (CG_InterpolatePlayerState): update
+			// camera angles with zero latency while leaving body viewangles intact.
+			if ( BG_ThirdPersonOrbit_IsActive( ps, playerEnt ) &&
+					( !riding || BG_ThirdPersonOrbit_IsVehicleOrbiting() || BG_ThirdPersonOrbit_IsVehicleSteerSync() ) ) {
+				vec3_t camAngles;
+				BG_ThirdPersonOrbit_ComputeCameraFromCmd( ps, cmd, camAngles, qfalse );
+				ThirdPersonOrbitState &st = BG_ThirdPersonOrbit_State();
+				st.predictedCameraAngles[0] = camAngles[0];
+				st.predictedCameraAngles[1] = BG_ThirdPersonOrbit_Normalize180( camAngles[1] );
+				st.predictedCameraAngles[2] = 0.0f;
+				st.predictedValid = true;
+				return;
+			}
+		} else if ( !riding && BG_ThirdPersonOrbit_IsActive( ps, gent ) ) {
+			vec3_t camAngles;
+			BG_ThirdPersonOrbit_ComputeCameraFromCmd( ps, cmd, camAngles, qtrue );
+			ThirdPersonOrbitState &st = BG_ThirdPersonOrbit_State();
+			const ThirdPersonActionInput act = BG_BuildOrbitActionInput( ps, cmd, qtrue );
+			const bool prevUseDown = ( st.prevButtons & BUTTON_USE ) != 0;
+			bool snapped = false;
+			bool moving = false;
+			BG_ThirdPersonOrbit_UpdateOnFoot(
+				st, ps->viewangles, camAngles,
+				cmd->forwardmove, cmd->rightmove,
+				act, prevUseDown, pml.frametime,
+				snapped, moving );
+			st.predictedCameraAngles[0] = st.cameraAngles[0];
+			st.predictedCameraAngles[1] = st.cameraAngles[1];
+			st.predictedCameraAngles[2] = 0.0f;
+			st.predictedValid = true;
+
+			// Keep third-person lean/dodge working when holding Use + strafe.
+			if ( ( cmd->buttons & BUTTON_USE ) && G_OkayToLean( ps, cmd, qtrue ) &&
+					( cmd->rightmove || ( cmd->forwardmove && g_debugMelee && g_debugMelee->integer ) ) ) {
+				// Fall through to the lean block below without overwriting viewangles.
+				goto thirdperson_lean_check;
+			}
+			return;
+		}
+	}
+
 	// circularly clamp the angles with deltas
 	for (i=0 ; i<3 ; i++)
 	{
@@ -1580,6 +1823,11 @@ void PM_UpdateViewAngles( playerState_t *ps, usercmd_t *cmd, gentity_t *gent )
 		}
 	}
 
+	if ( ps->clientNum == 0 && gent != NULL ) {
+		BG_ThirdPersonOrbit_SyncToBody( ps->viewangles );
+	}
+
+thirdperson_lean_check:
 	if ( gent )
 	{	//only in the real pmove
 		if ( (cmd->buttons & BUTTON_USE) )

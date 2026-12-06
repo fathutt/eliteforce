@@ -473,6 +473,8 @@ set(GameSharedGameFiles
 	"${GameCommonDir}/sim/g_functions.cpp"
 	"${GameCommonDir}/sim/bg_misc.cpp"
 	"${GameCommonDir}/sim/bg_pangles.cpp"
+	"${GameCommonDir}/sim/bg_thirdperson_orbit.cpp"
+	"${GameCommonDir}/sim/bg_thirdperson_orbit.h"
 	"${GameCommonDir}/sim/bg_panimate.cpp"
 	"${GameCommonDir}/sim/bg_slidemove.cpp"
 	"${GameCommonDir}/sim/g_utils.cpp"

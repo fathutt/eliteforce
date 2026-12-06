@@ -31,6 +31,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "cgame/FxScheduler.h"
 #include "sim/wp_saber.h"
 #include "sim/g_vehicles.h"
+#include "sim/bg_local.h"
+#include "sim/bg_thirdperson_orbit.h"
 
 #define MASK_CAMERACLIP (MASK_SOLID)
 #define CAMERA_SIZE	4
@@ -785,7 +787,15 @@ static void CG_OffsetThirdPersonView( void )
 	}
 	else if ( G_IsRidingVehicle( &g_entities[0] ) )
 	{
-		cameraFocusAngles[YAW] = cg_entities[g_entities[0].owner->s.number].lerpAngles[YAW];
+		if ( ( BG_ThirdPersonOrbit_IsVehicleOrbiting() || BG_ThirdPersonOrbit_IsVehicleSteerSync() ) &&
+				BG_ThirdPersonOrbit_HasCamera() )
+		{
+			BG_ThirdPersonOrbit_GetCamera( cameraFocusAngles );
+		}
+		else
+		{
+			cameraFocusAngles[YAW] = cg_entities[g_entities[0].owner->s.number].lerpAngles[YAW];
+		}
 		if ( cg.overrides.active & CG_OVERRIDE_3RD_PERSON_ANG )
 		{
 			cameraFocusAngles[YAW] += cg.overrides.thirdPersonAngle;
@@ -1633,11 +1643,19 @@ static qboolean CG_CalcViewValues( void ) {
 	if ( G_IsRidingVehicle( &g_entities[0] ) )
 	{
 		VectorCopy( ps->origin, cg.refdef.vieworg );
-		VectorCopy( cg_entities[g_entities[0].owner->s.number].lerpAngles, cg.refdefViewAngles );
-		if ( !(ps->eFlags&EF_NODRAW) )
-		{//riding it, not *inside* it
-			//let us look up & down
-			cg.refdefViewAngles[PITCH] = cg_entities[ps->clientNum].lerpAngles[PITCH] * 0.2f;
+		if ( ( BG_ThirdPersonOrbit_IsVehicleOrbiting() || BG_ThirdPersonOrbit_IsVehicleSteerSync() ) &&
+				BG_ThirdPersonOrbit_HasCamera() )
+		{
+			BG_ThirdPersonOrbit_GetCamera( cg.refdefViewAngles );
+		}
+		else
+		{
+			VectorCopy( cg_entities[g_entities[0].owner->s.number].lerpAngles, cg.refdefViewAngles );
+			if ( !(ps->eFlags&EF_NODRAW) )
+			{//riding it, not *inside* it
+				//let us look up & down
+				cg.refdefViewAngles[PITCH] = cg_entities[ps->clientNum].lerpAngles[PITCH] * 0.2f;
+			}
 		}
 	}
 	else if ( cg.snap->ps.viewEntity > 0 && cg.snap->ps.viewEntity < ENTITYNUM_WORLD )
@@ -1666,7 +1684,14 @@ static qboolean CG_CalcViewValues( void ) {
 	else
 	{//player's center and angles
 		VectorCopy( ps->origin, cg.refdef.vieworg );
-		VectorCopy( ps->viewangles, cg.refdefViewAngles );
+		if ( BG_ThirdPersonOrbit_IsActive( ps, &g_entities[0] ) && BG_ThirdPersonOrbit_HasCamera() )
+		{
+			BG_ThirdPersonOrbit_GetCamera( cg.refdefViewAngles );
+		}
+		else
+		{
+			VectorCopy( ps->viewangles, cg.refdefViewAngles );
+		}
 	}
 
 	// add error decay
@@ -2079,8 +2104,8 @@ void CG_DrawActiveFrame( int serverTime, stereoFrame_t stereoView ) {
 		}
 		Vehicle_t *pVeh = NULL;
 
-		// Mouse turns slower.
-		if ( ( pVeh = G_IsRidingVehicle( &g_entities[0] ) ) != NULL )
+		// Mouse turns slower while steering a moving vehicle (keep full orbit speed at rest).
+		if ( ( pVeh = G_IsRidingVehicle( &g_entities[0] ) ) != NULL && !BG_ThirdPersonOrbit_IsVehicleOrbiting() )
 		{
 			if ( pVeh->m_pVehicleInfo->mousePitch )
 			{

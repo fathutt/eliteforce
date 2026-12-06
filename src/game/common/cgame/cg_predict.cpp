@@ -30,6 +30,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "cgame/cg_media.h"
 
 #include "sim/g_vehicles.h"
+#include "sim/bg_local.h"
+#include "sim/bg_thirdperson_orbit.h"
 
 static	pmove_t		cg_pmove;
 
@@ -279,7 +281,9 @@ qboolean CG_CheckModifyUCmd( usercmd_t *cmd, vec3_t viewangles )
 	}
 	else if ( G_IsRidingVehicle( &g_entities[0] ) )
 	{
-		overridAngles = qtrue;
+		if ( !BG_ThirdPersonOrbit_IsVehicleOrbiting() && !BG_ThirdPersonOrbit_IsVehicleSteerSync() ) {
+			overridAngles = qtrue;
+		}
 		/*
 		int vehIndex = g_entities[0].owner->client->ps.vehicleIndex;
 		if ( vehIndex != VEHICLE_NONE
@@ -419,10 +423,12 @@ void CG_InterpolatePlayerState( qboolean grabAngles ) {
 		}
 		out->bobCycle = prev->ps.bobCycle + f * ( i - prev->ps.bobCycle );
 
+		const qboolean orbitBodyLerp = ( out->clientNum == 0 &&
+			BG_ThirdPersonOrbit_IsActive( out, &g_entities[0] ) ) ? qtrue : qfalse;
 		for ( i = 0 ; i < 3 ; i++ )
 		{
 			out->origin[i] = prev->ps.origin[i] + f * (next->ps.origin[i] - prev->ps.origin[i] );
-			if ( !grabAngles )
+			if ( !grabAngles || orbitBodyLerp )
 			{
 				out->viewangles[i] = LerpAngle(
 					prev->ps.viewangles[i], next->ps.viewangles[i], f );

@@ -78,6 +78,14 @@ void PM_AddEvent( int newEvent );
 qboolean	PM_SlideMove( float gravity );
 void		PM_StepSlideMove( float gravity );
 
+// Third-person camera orbit hooks (CAM-02, implemented in bg_pangles.cpp).
+struct Vehicle_t;
+qboolean	BG_ThirdPersonOrbit_IsActive( const playerState_t *ps, const gentity_t *gent );
+void		BG_ThirdPersonOrbit_ComputeCameraFromCmd( playerState_t *ps, const usercmd_t *cmd, vec3_t outCam, qboolean updateDelta );
+void		BG_ThirdPersonOrbit_PreAction( gentity_t *ent, const usercmd_t *ucmd );
+void		BG_ThirdPersonOrbit_FinishThink( gentity_t *ent, const usercmd_t *ucmd );
+void		BG_ThirdPersonOrbit_UpdateVehicleInput( gentity_t *rider, struct Vehicle_t *pVeh, const usercmd_t *ucmd );
+
 #endif
 
 

@@ -35,6 +35,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "sim/g_functions.h"
 #include "sim/g_vehicles.h"
+#include "sim/bg_thirdperson_orbit.h"
 #include "sim/wp_saber.h"
 #include "cgame/cg_local.h"
 
@@ -463,6 +464,14 @@ void ProcessOrientCommands( Vehicle_t *pVeh )
 	}
 	else
 	{
+		if ( rider && rider->s.number == 0 && BG_ThirdPersonOrbit_IsVehicleOrbiting() ) {
+			return;
+		}
+		if ( rider && rider->s.number == 0 && BG_ThirdPersonOrbit_IsVehicleSteerSync() ) {
+			const float dt = ( pVeh->m_fTimeModifier > 0.0f ) ? ( pVeh->m_fTimeModifier / 60.0f ) : 0.05f;
+			BG_ThirdPersonOrbit_UpdateVehicleSync( BG_ThirdPersonOrbit_State(), pVeh->m_vOrientation[YAW], dt );
+			return;
+		}
 		pVeh->m_vOrientation[YAW] = riderPS->viewangles[YAW];
 	}
 

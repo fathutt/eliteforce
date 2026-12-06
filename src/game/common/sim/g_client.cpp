@@ -25,6 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "cgame/cg_local.h"
 #include "sim/Q3_Interface.h"
 #include "sim/g_local.h"
+#include "sim/bg_thirdperson_orbit.h"
 #include "sim/g_functions.h"
 #include "sim/anims.h"
 #include "sim/wp_saber.h"
@@ -342,6 +343,9 @@ void SetClientViewAngle( gentity_t *ent, vec3_t angle ) {
 	}
 	VectorCopy( angle, ent->s.angles );
 	VectorCopy (ent->s.angles, ent->client->ps.viewangles);
+	if ( ent->s.number == 0 ) {
+		BG_ThirdPersonOrbit_SyncToBody( angle );
+	}
 }
 
 /*

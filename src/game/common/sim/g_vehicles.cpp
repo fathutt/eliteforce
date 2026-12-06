@@ -26,6 +26,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "sim/g_functions.h"
 #include "sim/g_vehicles.h"
+#include "sim/bg_thirdperson_orbit.h"
 #include "cgame/cg_local.h"
 
 
@@ -1375,7 +1376,9 @@ static bool Update( Vehicle_t *pVeh, const usercmd_t *pUmcd )
 	SetClientViewAngle( parent, pVeh->m_vOrientation );
 	if ( pVeh->m_pPilot )
 	{
-		if ( !BG_UnrestrainedPitchRoll( &pVeh->m_pPilot->client->ps, pVeh ) )
+		const qboolean pilotOrbiting = ( pVeh->m_pPilot->s.number == 0 &&
+			( BG_ThirdPersonOrbit_IsVehicleOrbiting() || BG_ThirdPersonOrbit_IsVehicleSteerSync() ) ) ? qtrue : qfalse;
+		if ( !pilotOrbiting && !BG_UnrestrainedPitchRoll( &pVeh->m_pPilot->client->ps, pVeh ) )
 		{
 			SetClientViewAngle( (gentity_t *)pVeh->m_pPilot, pVeh->m_vOrientation );
 		}

@@ -97,6 +97,7 @@ along with this program; if not, see <https://www.gnu.org/licenses/>.
 //      Write/ReadGEntities iBlah/iDONE markers.
 
 #include "sim/g_level_reset.h"
+#include "sim/bg_thirdperson_orbit.h"
 
 extern void COM_ParseInit( void );
 
@@ -137,6 +138,7 @@ void Game_ResetCommonLevelState( void )
 	COM_ParseInit();
 
 	BG_ResetAnimState();
+	BG_ThirdPersonOrbit_Reset();
 	BG_ResetVehicleState();
 	G_ResetRoffs();
 	IT_ResetItemParms();

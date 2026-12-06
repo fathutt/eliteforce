@@ -373,6 +373,12 @@ df3_add_cxx_test(cl_options_test       ASAN_NOWERROR CXX_STD 20
 	INCLUDES "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/src/core"
 	DEFINES ${_df3_test_arch_def} DF3_ENGINE
 )
+df3_add_cxx_test(thirdperson_orbit_test ASAN CXX_STD 20
+	SOURCES
+		thirdperson_orbit_test.cpp
+		"${CMAKE_SOURCE_DIR}/src/game/common/sim/bg_thirdperson_orbit.cpp"
+	INCLUDES "${CMAKE_SOURCE_DIR}/src/game/common"
+)
 if(BuildConvert)
 	df3_add_cxx_test(patch_tess_test       ASAN CXX_STD 20
 		SOURCES patch_tess_test.cpp

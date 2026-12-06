@@ -4326,12 +4326,14 @@ if [ "${DF3_SMOKE_TURN:-0}" = "1" ]; then
             echo "wait 60"
             echo "screenshot_tga df3_turn_${mode}_0"
             echo "wait 10"
+            echo "+attack"
             echo "+right"
             for shot in 1 2 3 4 5; do
                 echo "wait 20"
                 echo "screenshot_tga df3_turn_${mode}_$shot"
             done
             echo "-right"
+            echo "-attack"
             echo "wait 30"
         done
 

@@ -25,6 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "core/q_shared.h"
 #include "sim/g_shared.h"
 #include "sim/bg_local.h"
+#include "sim/bg_thirdperson_orbit.h"
 #include "sim/g_local.h"
 #include "sim/b_local.h"
 #include "sim/g_functions.h"
@@ -14796,7 +14797,16 @@ static void PmoveSingle( pmove_t *pmove )
 	// update the viewangles
 	PM_UpdateViewAngles( pm->ps, &pm->cmd, pm->gent);
 
-	AngleVectors ( pm->ps->viewangles, pml.forward, pml.right, pml.up );
+	const qboolean orbitMove = ( pm->gent && pm->gent->s.number == 0 &&
+		!PM_RidingVehicle() &&
+		BG_ThirdPersonOrbit_IsActive( pm->ps, pm->gent ) &&
+		BG_ThirdPersonOrbit_HasCamera() ) ? qtrue : qfalse;
+	if ( orbitMove ) {
+		vec3_t moveAngles = { 0.0f, BG_ThirdPersonOrbit_State().cameraAngles[YAW], 0.0f };
+		AngleVectors( moveAngles, pml.forward, pml.right, pml.up );
+	} else {
+		AngleVectors( pm->ps->viewangles, pml.forward, pml.right, pml.up );
+	}
 
 	if ( pm->cmd.upmove < 10 ) {
 		// not holding jump
@@ -14804,7 +14814,10 @@ static void PmoveSingle( pmove_t *pmove )
 	}
 
 	// decide if backpedaling animations should be used
-	if ( pm->cmd.forwardmove < 0 ) {
+	if ( orbitMove && !( pm->cmd.buttons & ( BUTTON_ATTACK | BUTTON_ALT_ATTACK ) ) ) {
+		// In third-person orbit mode, pressing S turns the hero to run toward the camera.
+		pm->ps->pm_flags &= ~PMF_BACKWARDS_RUN;
+	} else if ( pm->cmd.forwardmove < 0 ) {
 		pm->ps->pm_flags |= PMF_BACKWARDS_RUN;
 	} else if ( pm->cmd.forwardmove > 0 || ( pm->cmd.forwardmove == 0 && pm->cmd.rightmove ) ) {
 		pm->ps->pm_flags &= ~PMF_BACKWARDS_RUN;
