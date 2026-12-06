@@ -3,6 +3,9 @@
 
 # Common buttons and screen headings
 UI_TITLE_DF3 "DF3"
+UI_SELECT_GAME "Select game"
+UI_SWITCH_GAME "Switch game"
+UI_NO_GAMES "No games found. Place data/<id>/game.dfscript beside the engine."
 UI_BACK "Back"
 UI_CLOSE "Close"
 UI_DONE "Done"

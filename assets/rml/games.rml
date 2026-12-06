@@ -1,0 +1,89 @@
+<!-- Game picker screen (UI-20).
+     Populated dynamically from data/<id>/game.dfscript by CL_RmlBuildGames. -->
+<rml>
+<head>
+	<link type="text/rcss" href="df3.rcss"/>
+	<title>DF3</title>
+	<style>
+		body
+		{
+			width: 100%;
+			height: 100%;
+
+			font-family: franklin_medium;
+			font-size: 14dp;
+			color: #d8d8d8;
+			background-color: #060a10;
+		}
+
+		div#frame
+		{
+			position: absolute;
+			left: 80dp;
+			top: 40dp;
+			width: 480dp;
+			height: 400dp;
+		}
+
+		div#title
+		{
+			font-size: 20dp;
+			color: #66ccff;
+			margin-bottom: 10dp;
+		}
+
+		div#error
+		{
+			color: #cc6666;
+			margin-bottom: 8dp;
+		}
+
+		div#games
+		{
+			margin-bottom: 12dp;
+		}
+
+		div#nogames
+		{
+			color: #a8b2bc;
+			margin-bottom: 8dp;
+		}
+
+		div.opt
+		{
+			padding: 2dp 4dp 2dp 4dp;
+			tab-index: auto;
+		}
+
+		div.opt:hover
+		{
+			background-color: #23303c;
+			color: #ffffff;
+		}
+
+		div.opt:focus
+		{
+			background-color: #1d3a52;
+			color: #ffffff;
+		}
+
+		div.opt.active
+		{
+			color: #66ccff;
+		}
+	</style>
+</head>
+<body fullscreen="1">
+<div id="stage">
+<div id="page">
+		<div id="frame">
+			<div id="title" data-l10n="ENGINE_UI_SELECT_GAME">ENGINE_UI_SELECT_GAME</div>
+			<div id="error"></div>
+			<div id="games"></div>
+			<div class="opt" id="back" data-l10n="ENGINE_UI_BACK">ENGINE_UI_BACK</div>
+			<div class="opt" id="quit" data-l10n="ENGINE_UI_QUIT">ENGINE_UI_QUIT</div>
+		</div>
+</div>
+</div>
+</body>
+</rml>

@@ -129,6 +129,220 @@ static std::string Com_FormatDiscoveredGames( void )
 	}
 	return out;
 }
+
+static bool Com_ReadOsFileText( const std::string &path, std::string &text )
+{
+	std::FILE *f = std::fopen( path.c_str(), "rb" );
+	if ( !f ) {
+		return false;
+	}
+	if ( std::fseek( f, 0, SEEK_END ) != 0 ) {
+		std::fclose( f );
+		return false;
+	}
+	const long sz = std::ftell( f );
+	if ( sz <= 0 || sz > ( 4L * 1024 * 1024 ) || std::fseek( f, 0, SEEK_SET ) != 0 ) {
+		std::fclose( f );
+		return false;
+	}
+	text.resize( static_cast<size_t>( sz ) );
+	const bool ok = ( std::fread( &text[0], 1, text.size(), f ) == text.size() );
+	std::fclose( f );
+	return ok;
+}
+
+int Com_ListDiscoveredGames( df3DiscoveredGame_t *out, int maxGames )
+{
+	if ( !out || maxGames <= 0 ) {
+		return 0;
+	}
+	char dataRoot[MAX_OSPATH];
+	const char *basePath = Cvar_VariableString( "fs_basepath" );
+	const char *dataArg = Cvar_VariableString( "fs_datapath" );
+	if ( !DF3_DataRootFor( dataArg, std::getenv( "DF3_DATA" ), basePath, dataRoot, sizeof( dataRoot ) ) ) {
+		return 0;
+	}
+	df3GameEntry_t entries[16];
+	const int cap = ( maxGames < 16 ) ? maxGames : 16;
+	const int n = DF3_DiscoverGames( dataRoot, entries, cap, NULL, 0 );
+	for ( int i = 0; i < n; ++i ) {
+		Q_strncpyz( out[i].id, entries[i].id, sizeof( out[i].id ) );
+		Q_strncpyz( out[i].title, entries[i].id, sizeof( out[i].title ) );
+		out[i].gameNum = 0;
+
+		const std::string gameDir = std::string( dataRoot ) + "/" + entries[i].id;
+		const auto diskReader = [&]( const std::string &rel, std::string &text, std::string &err ) -> bool {
+			if ( Com_ReadOsFileText( gameDir + "/" + rel, text ) ) return true;
+			if ( Com_ReadOsFileText( std::string( dataRoot ) + "/" + rel, text ) ) return true;
+			if ( basePath && basePath[0] && Com_ReadOsFileText( std::string( basePath ) + "/assets/" + rel, text ) ) return true;
+			err = "cannot read `" + rel + "`";
+			return false;
+		};
+		df3GameDesc_t desc;
+		std::string err;
+		if ( DF3_GameDesc_LoadFromReader( "game.dfscript", diskReader, desc, err ) ) {
+			if ( desc.title[0] ) {
+				Q_strncpyz( out[i].title, desc.title, sizeof( out[i].title ) );
+			}
+			out[i].gameNum = desc.id;
+		}
+	}
+	return n;
+}
+
+static qboolean Com_NormalizeGameId( const char *rawGame, char *canonId, size_t canonSize )
+{
+	if ( !rawGame || !rawGame[0] ) {
+		return qfalse;
+	}
+	if ( Q_stricmp( rawGame, "academy" ) == 0 ) {
+		Q_strncpyz( canonId, "ja", (int)canonSize );
+		return qtrue;
+	}
+	if ( Q_stricmp( rawGame, "outcast" ) == 0 ) {
+		Q_strncpyz( canonId, "jo", (int)canonSize );
+		return qtrue;
+	}
+	return DF3_CanonicalGameId( rawGame, canonId, canonSize ) ? qtrue : qfalse;
+}
+
+static qboolean Com_LoadActiveGameDesc( const char *expectedId, std::string &errOut )
+{
+	DF3_GameDesc_Reset();
+	if ( FS_ReadFile( "game.dfscript", NULL ) <= 0 ) {
+		const std::string avail = Com_FormatDiscoveredGames();
+		errOut = std::string( "Missing game data: data/" ) + expectedId + "/game.dfscript was not found.\n\n"
+			+ "Selected game: " + expectedId + " (discovered under data/: " + avail + ").\n"
+			+ "Install the game data folder under data/" + expectedId + "/ or pass +set com_game <id>.";
+		return qfalse;
+	}
+	const auto readFromVfs = []( const std::string &path, std::string &text, std::string &err ) -> bool {
+		void *buf = NULL;
+		long len = FS_ReadFile( path.c_str(), &buf );
+		if ( len <= 0 || !buf ) {
+			const size_t slash = path.find( '/' );
+			if ( slash != std::string::npos ) {
+				const std::string tail = path.substr( slash + 1 );
+				len = FS_ReadFile( tail.c_str(), &buf );
+			}
+		}
+		if ( len <= 0 || !buf ) {
+			err = "cannot read `" + path + "` from VFS";
+			return false;
+		}
+		text.assign( static_cast<const char *>( buf ), static_cast<size_t>( len ) );
+		FS_FreeFile( buf );
+		return true;
+	};
+	df3GameDesc_t desc;
+	std::string parseErr;
+	if ( !DF3_GameDesc_LoadFromReader( "game.dfscript", readFromVfs, desc, parseErr ) ) {
+		errOut = std::string( "game.dfscript refused: " ) + parseErr;
+		return qfalse;
+	}
+	if ( desc.dir[0] && Q_stricmp( desc.dir, expectedId ) != 0 ) {
+		errOut = std::string( "Game data mismatch: com_game is '" ) + expectedId
+			+ "', but data/" + expectedId + "/game.dfscript declares dir '" + desc.dir + "'.";
+		return qfalse;
+	}
+	DF3_GameDesc_SetActive( desc );
+	Com_SetOutcast( (qboolean)( desc.id == 1 ) );
+	Com_SetWindowTitle( desc.title );
+	Com_Printf( "game description: %s (%s, %d difficulties, %d movies)\n",
+		desc.title, desc.dir, desc.difficultyCount, desc.movieCount );
+	return qtrue;
+}
+
+static qboolean Com_HasMapStartupCommand( void );
+void Com_WriteConfiguration( void );
+void Com_ExecuteCfg( void );
+extern int com_numConsoleLines;
+extern char *com_consoleLines[];
+
+static qboolean Com_HasMapStartupCommand( void )
+{
+	for ( int i = 0; i < com_numConsoleLines; ++i ) {
+		const char *line = com_consoleLines[i];
+		if ( !line ) {
+			continue;
+		}
+		while ( *line == ' ' || *line == '\t' ) {
+			line++;
+		}
+		if ( !Q_stricmpn( line, "map ", 4 ) || !Q_stricmpn( line, "devmap ", 7 ) ||
+			!Q_stricmpn( line, "spmap ", 6 ) || !Q_stricmpn( line, "spdevmap ", 9 ) ) {
+			return qtrue;
+		}
+	}
+	return qfalse;
+}
+
+qboolean Com_SelectGame( const char *gameId )
+{
+	char canonId[DF3_GAME_ID_MAX];
+	if ( !Com_NormalizeGameId( gameId, canonId, sizeof( canonId ) ) ) {
+		Com_Printf( S_COLOR_RED "game: \"%s\" is not a valid game directory id\n",
+			gameId ? gameId : "" );
+		return qfalse;
+	}
+
+	if ( Com_GameChosen() && Q_stricmp( Com_GameId(), canonId ) == 0 ) {
+		CL_ShowMainMenuAfterSwitch();
+		return qtrue;
+	}
+
+	const qboolean hadGame = Com_GameChosen();
+	if ( hadGame ) {
+		Com_WriteConfiguration();
+		SV_Shutdown( "Switching game" );
+	}
+
+	CL_PrepareGameSwitch( hadGame );
+	CM_ClearMap();
+	if ( hadGame ) {
+		Hunk_Clear();
+	}
+
+	Cvar_Set2( "com_game", canonId, qtrue );
+	Com_SetGameId( canonId );
+	FS_Restart( qfalse );
+
+	std::string err;
+	if ( !Com_LoadActiveGameDesc( canonId, err ) ) {
+		Com_Printf( S_COLOR_RED "game: failed to switch to '%s': %s\n", canonId, err.c_str() );
+		Com_ClearGameId();
+		Cvar_Set2( "com_game", "", qtrue );
+		DF3_GameDesc_Reset();
+		FS_Restart( qfalse );
+		Cvar_Set( "com_errorMessage", err.c_str() );
+		SE_LoadLanguage( Cvar_VariableString( "s_language" ) );
+		CL_FinishGameSwitch();
+		CL_StartHunkUsers();
+		CL_ShowMainMenuAfterSwitch();
+		return qfalse;
+	}
+
+	CL_FinishGameSwitch();
+	Com_ExecuteCfg();
+	cvar_modifiedFlags &= ~CVAR_ARCHIVE;
+	SE_LoadLanguage( Cvar_VariableString( "s_language" ) );
+	CL_StartHunkUsers();
+	CL_ShowMainMenuAfterSwitch();
+
+	Com_Printf( "game: switched to %s (%s)\n", Com_WindowTitle(), Com_GameId() );
+	return qtrue;
+}
+
+static void Com_Game_f( void )
+{
+	if ( Cmd_Argc() < 2 ) {
+		Com_Printf( "usage: game <id> (active: %s, discovered: %s)\n",
+			Com_GameChosen() ? Com_GameId() : "(none)",
+			Com_FormatDiscoveredGames().c_str() );
+		return;
+	}
+	Com_SelectGame( Cmd_Argv( 1 ) );
+}
 #ifndef _WIN32
 cvar_t	*com_ansiColor = NULL;
 #endif
@@ -1124,8 +1338,7 @@ static void Com_InitJournaling( void ) {
 	}
 
 	const std::string runningBuild = GIT_TAG;
-	const std::string runningGame = ( com_game && com_game->string && com_game->string[0] )
-		? com_game->string : "academy";
+	const std::string runningGame = Com_GameChosen() ? Com_GameId() : "";
 
 	if ( com_journal->integer == 1 ) {
 		com_journalFile = FS_FOpenFileWrite( "journal.dfr", qtrue );
@@ -1563,86 +1776,58 @@ void Com_Init( char *commandLine ) {
 		com_homepath = Cvar_Get("com_homepath", "", CVAR_INIT,
 		"the folder name under user/ that saves, config and logs go in; empty means the game id" );
 
-		// FMT-10: game directory id under data/<id>/ and user/<id>/ ("ja" or "jo",
-		// or any discovered game directory). Legacy "academy"/"outcast" aliases are
-		// accepted until UI-20 and normalised to the canonical directory id.
-		com_game = Cvar_Get( "com_game", "ja",
-			CVAR_INIT, "Which game directory id to run (e.g. ja, jo). Command line only." );
+		// FMT-10 / UI-20: game directory id under data/<id>/ and user/<id>/.
+		// Empty when not specified on the command line so the engine can
+		// auto-enter a sole discovered game or open the in-engine game picker.
+		com_game = Cvar_Get( "com_game", "",
+			CVAR_INIT, "Active game directory id under data/<id>/ (set via +set com_game <id> or game picker)." );
 
-		{
+		const qboolean explicitGame = ( com_game->string && com_game->string[0] ) ? qtrue : qfalse;
+		if ( explicitGame ) {
 			char canonId[DF3_GAME_ID_MAX];
-			const char *rawGame = com_game->string;
-			if ( Q_stricmp( rawGame, "academy" ) == 0 ) {
-				Q_strncpyz( canonId, "ja", sizeof( canonId ) );
-			} else if ( Q_stricmp( rawGame, "outcast" ) == 0 ) {
-				Q_strncpyz( canonId, "jo", sizeof( canonId ) );
-			} else if ( !DF3_CanonicalGameId( rawGame, canonId, sizeof( canonId ) ) ) {
-				Com_Printf( S_COLOR_YELLOW "com_game is \"%s\", which is not a valid "
-					"game directory id; going with ja\n", rawGame );
-				Q_strncpyz( canonId, "ja", sizeof( canonId ) );
+			if ( !Com_NormalizeGameId( com_game->string, canonId, sizeof( canonId ) ) ) {
+				Com_Error( ERR_FATAL, "com_game \"%s\" is not a valid game directory id.", com_game->string );
 			}
-
 			if ( strcmp( com_game->string, canonId ) != 0 ) {
 				Cvar_Set2( "com_game", canonId, qtrue );
 			}
 			Com_SetGameId( canonId );
-			Com_SetOutcast( (qboolean)( Q_stricmp( canonId, "jo" ) == 0 ) );
+		} else {
+			Com_ClearGameId();
 		}
-
-		// Said out loud, every run. A report from a machine that cannot be
-		// asked questions has to name the game it was: this is the line that
-		// makes "it does not do that in the other one" answerable from a log.
-		Com_Printf( "game: %s (%s)\n", com_outcast ? DF3_TITLE_OUTCAST : DF3_TITLE_ACADEMY, Com_GameId() );
 
 		// Init network before filesystem
 		NET_Init();
 
 		FS_InitFilesystem ();	//uses z_malloc
 
-		// Load and strictly validate data/<id>/game.dfscript (FMT-14, ARC-89, AST-18).
-		// Missing or malformed game data is a loud startup refusal naming what is missing.
-		{
-			DF3_GameDesc_Reset();
-			if ( FS_ReadFile( "game.dfscript", NULL ) <= 0 ) {
+		if ( !Com_GameChosen() ) {
+			df3DiscoveredGame_t discovered[16];
+			const int found = Com_ListDiscoveredGames( discovered, 16 );
+			if ( found == 1 ) {
+				Cvar_Set2( "com_game", discovered[0].id, qtrue );
+				Com_SetGameId( discovered[0].id );
+				FS_Restart( qfalse );
+			} else if ( Com_HasMapStartupCommand() ) {
 				const std::string avail = Com_FormatDiscoveredGames();
 				Com_Error( ERR_FATAL,
-					"Missing game data: data/%s/game.dfscript was not found.\n\n"
-					"Selected game: %s (discovered under data/: %s).\n"
-					"Install the game data folder under data/%s/ or pass +set com_game <id>.",
-					Com_GameId(), Com_GameId(), avail.c_str(), Com_GameId() );
+					"Cannot load a map without a selected game (%d game(s) discovered under data/: %s).\n"
+					"Pass +set com_game <id> on the command line.",
+					found, avail.c_str() );
+			} else {
+				DF3_GameDesc_Reset();
+				Com_SetWindowTitle( "DF3" );
+				Com_Printf( "game: picker mode (%d game(s) discovered under data/: %s)\n",
+					found, Com_FormatDiscoveredGames().c_str() );
 			}
-			const auto readFromVfs = []( const std::string& path, std::string& text, std::string& err ) -> bool {
-				void *buf = NULL;
-				long len = FS_ReadFile( path.c_str(), &buf );
-				if ( len <= 0 || !buf ) {
-					// Also allow data-root-prefixed includes like "shared/..." or "<id>/..."
-					const size_t slash = path.find( '/' );
-					if ( slash != std::string::npos ) {
-						const std::string tail = path.substr( slash + 1 );
-						len = FS_ReadFile( tail.c_str(), &buf );
-					}
-				}
-				if ( len <= 0 || !buf ) {
-					err = "cannot read `" + path + "` from VFS";
-					return false;
-				}
-				text.assign( static_cast<const char*>( buf ), static_cast<size_t>( len ) );
-				FS_FreeFile( buf );
-				return true;
-			};
-			df3GameDesc_t desc;
+		}
+
+		if ( Com_GameChosen() ) {
 			std::string err;
-			if ( !DF3_GameDesc_LoadFromReader( "game.dfscript", readFromVfs, desc, err ) ) {
-				Com_Error( ERR_FATAL, "game.dfscript refused: %s", err.c_str() );
+			if ( !Com_LoadActiveGameDesc( Com_GameId(), err ) ) {
+				Com_Error( ERR_FATAL, "%s", err.c_str() );
 			}
-			if ( desc.dir[0] && Q_stricmp( desc.dir, Com_GameId() ) != 0 ) {
-				Com_Error( ERR_FATAL,
-					"Game data mismatch: com_game is '%s', but data/%s/game.dfscript declares dir '%s'.",
-					Com_GameId(), Com_GameId(), desc.dir );
-			}
-			DF3_GameDesc_SetActive( desc );
-			Com_Printf( "game description: %s (%s, %d difficulties, %d movies)\n",
-				desc.title, desc.dir, desc.difficultyCount, desc.movieCount );
+			Com_Printf( "game: %s (%s)\n", Com_WindowTitle(), Com_GameId() );
 		}
 
 		// Verify every file listed in assets/manifest.def is present (AST-18).
@@ -1650,7 +1835,9 @@ void Com_Init( char *commandLine ) {
 
 		Com_InitJournaling();
 
-		Com_ExecuteCfg();
+		if ( Com_GameChosen() ) {
+			Com_ExecuteCfg();
+		}
 
 		// override anything from the config files with command line args
 		Com_StartupVariable( NULL );
@@ -1667,6 +1854,7 @@ void Com_Init( char *commandLine ) {
 		//
 		Cmd_AddCommand ("quit", Com_Quit_f);
 		Cmd_AddCommand ("writeconfig", Com_WriteConfig_f );
+		Cmd_AddCommand ("game", Com_Game_f );
 
 		// The frame profile: com_profile, profiledump, profileclear.
 		//
@@ -1806,7 +1994,7 @@ void Com_Init( char *commandLine ) {
 		// add + commands from command line
 		if ( !Com_AddStartupCommands() ) {
 			// if the user didn't give any commands, run default action
-			if ( com_bootlogo->integer )
+			if ( Com_GameChosen() && com_bootlogo->integer )
 			{
 				Cbuf_AddText ("cinematic openinglogos\n");
 			}
@@ -1901,9 +2089,9 @@ Writes key bindings and archived cvars to config file if modified
 ===============
 */
 void Com_WriteConfiguration( void ) {
-	// if we are quiting without fully initializing, make sure
-	// we don't write out anything
-	if ( !com_fullyInitialized ) {
+	// if we are quiting without fully initializing or before picking a game,
+	// make sure we don't write out anything
+	if ( !com_fullyInitialized || !Com_GameChosen() ) {
 		return;
 	}
 

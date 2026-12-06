@@ -74,5 +74,6 @@ void S_BeginRegistration( void );
 sfxHandle_t	S_RegisterSound( const char *sample );
 
 void S_FreeAllSFXMem(void);
+void S_ResetCache(void);
 
 #endif

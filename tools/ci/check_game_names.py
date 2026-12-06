@@ -32,7 +32,6 @@ PLATFORM_DIRS = (
     "src/audio",
     "src/ui",
     "src/engine",
-    "src/app",
     "src/platform",
 )
 

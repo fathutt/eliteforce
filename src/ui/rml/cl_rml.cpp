@@ -721,6 +721,18 @@ static void CL_RmlPruneDoors( Rml::Element *element )
 
 	const Rml::String id = element->GetId();
 
+	if ( id == "goto_games" ) {
+		df3DiscoveredGame_t probe[2];
+		if ( Com_ListDiscoveredGames( probe, 2 ) > 1 ) {
+			return;
+		}
+		Rml::Element *parent = element->GetParentNode();
+		if ( parent ) {
+			parent->RemoveChild( element );
+		}
+		return;
+	}
+
 	if ( id.compare( 0, 5, "goto_" ) != 0 ) {
 		return;
 	}
@@ -2056,6 +2068,12 @@ static qboolean CL_RmlActivate( const char *id )
 		return qtrue;
 	}
 
+	if ( !strncmp( id, "game_", 5 ) && id[5] ) {
+		// Defer game switch out of RmlUi's click event stack (avoids UAF on RemoveContext).
+		Cbuf_ExecuteText( EXEC_INSERT, va( "game %s\n", id + 5 ) );
+		return qtrue;
+	}
+
 	if ( !strcmp( id, "back" ) ) {
 		CL_RmlBack();
 		return qtrue;
@@ -3258,6 +3276,41 @@ static int CL_RmlTierRequired( int tier )
 	}
 
 	return campaign->required[tier];
+}
+
+static void CL_RmlBuildGames( Rml::ElementDocument *doc )
+{
+	Rml::Element *host = doc->GetElementById( "games" );
+	if ( !host ) {
+		return;
+	}
+
+	df3DiscoveredGame_t games[16];
+	const int count = Com_ListDiscoveredGames( games, 16 );
+	Rml::String html;
+
+	if ( count <= 0 ) {
+		html = Rml::String( "<div id=\"nogames\">" ) +
+			CL_RmlEsc( CL_RmlText( "ENGINE_UI_NO_GAMES" ) ) + "</div>";
+	} else {
+		for ( int i = 0; i < count; i++ ) {
+			const bool active = Com_GameChosen() && Q_stricmp( Com_GameId(), games[i].id ) == 0;
+			html += Rml::String( "<div class=\"opt" ) + ( active ? " active" : "" ) +
+				"\" id=\"game_" + CL_RmlEsc( games[i].id ) + "\">" +
+				CL_RmlEsc( games[i].title ) + "</div>";
+		}
+	}
+
+	host->SetInnerRML( html );
+
+	if ( !Com_GameChosen() ) {
+		Rml::Element *back = doc->GetElementById( "back" );
+		if ( back && back->GetParentNode() ) {
+			back->GetParentNode()->RemoveChild( back );
+		}
+	}
+
+	Com_Printf( "games: %i game(s) listed\n", count );
 }
 
 static void CL_RmlBuildMissions( Rml::ElementDocument *doc )
@@ -4651,7 +4704,9 @@ qboolean CL_RmlOpenMenu( qboolean inGame )
 	rml_menu_failed[0] = '\0';
 	rml_menu_depth = 0;
 	rml_menu_navigating = qtrue;
-	Cvar_Set( "cl_rmlMenu", inGame ? "rml/ingame.rml" : "rml/main.rml" );
+	const char *firstDoc = inGame ? "rml/ingame.rml"
+		: ( Com_GameChosen() ? "rml/main.rml" : "rml/games.rml" );
+	Cvar_Set( "cl_rmlMenu", firstDoc );
 
 	return qtrue;
 }
@@ -4734,6 +4789,10 @@ qboolean CL_RmlSetActiveMenu( const char *name )
 
 	if ( !document ) {
 		return qfalse;
+	}
+
+	if ( !Q_stricmp( name, "mainMenu" ) && !Com_GameChosen() ) {
+		document = "rml/games.rml";
 	}
 
 	// ALREADY THE ONE ASKED FOR. Nothing to do, and saying so is what stops the
@@ -5390,6 +5449,7 @@ static void CL_RmlMenu( void )
 	CL_RmlBuildCharacter( rml_menu );
 	CL_RmlBuildFailure( rml_menu );
 	CL_RmlBuildError( rml_menu );
+	CL_RmlBuildGames( rml_menu );
 
 	// A VISIT STARTS HERE. The point is one point per opening of the screen,
 	// so the memory of where it went is cleared when the screen opens and not

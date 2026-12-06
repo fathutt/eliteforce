@@ -30,6 +30,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "cl_players.h"
 #include "cl_loadout.h"
 #include "cl_saber.h"
+#include "cl_options.h"
 #include "client_ui.h"
 #include "ui/rml/cl_rml.h"
 #include <limits.h>
@@ -157,6 +158,7 @@ void CL_FlushMemory( void ) {
 	// FND-89: Drop RmlUi context, texture cache, and font handles before
 	// re.Shutdown() resets the renderer's shader and SDF font tables.
 	CL_RmlRendererLost();
+	CL_SaberRendererLost();
 
 	if ( re.Shutdown ) {
 		re.Shutdown( qfalse, qfalse );		// don't destroy window or context
@@ -169,6 +171,65 @@ void CL_FlushMemory( void ) {
 
 	cls.soundRegistered = qfalse;
 	cls.rendererStarted = qfalse;
+}
+
+void CL_PrepareGameSwitch( qboolean hadGame ) {
+	if ( hadGame ) {
+		CL_Disconnect();
+		CL_FlushMemory();
+	} else {
+		S_DisableSounds();
+		CL_RmlRendererLost();
+		CL_SaberRendererLost();
+		if ( re.Shutdown ) {
+			re.Shutdown( qfalse, qfalse );
+		}
+		cls.soundRegistered = qfalse;
+		cls.rendererStarted = qfalse;
+	}
+
+	if ( re.PurgeGameAssets ) {
+		re.PurgeGameAssets();
+	}
+	S_ResetCache();
+	UI_SpeciesForget();
+	CL_SaberForget();
+	UI_OptionsResetDynamic();
+}
+
+void CL_InitGameUserCvars( void ) {
+	if ( !Com_GameChosen() ) {
+		return;
+	}
+
+	// userinfo
+	Cvar_Get ("name", Com_IsOutcast() ? "Kyle" : "Jaden", CVAR_USERINFO | CVAR_ARCHIVE_ND );
+
+	if ( Com_IsOutcast() ) {
+		// this is required for savegame compatibility - not ever actually used
+		Cvar_Get ("snaps", "20", CVAR_USERINFO,
+		"how many snapshots a second the client asks the server for" );
+		Cvar_Get ("sex", "male", CVAR_USERINFO | CVAR_ARCHIVE ,
+		"f gives the female player voice and the female sound paths" );
+		Cvar_Get ("handicap", "100", CVAR_USERINFO | CVAR_SAVEGAME ,
+		"health the player starts and tops out at, 1 to 100" );
+	} else {
+		Cvar_Get ("sex", "f", CVAR_USERINFO | CVAR_ARCHIVE | CVAR_SAVEGAME | CVAR_NORESTART );
+		Cvar_Get ("snd", "jaden_fmle", CVAR_USERINFO | CVAR_ARCHIVE | CVAR_SAVEGAME | CVAR_NORESTART ,
+		"which folder under sound/chars the player's own grunts and pain come from" );//UI_SetSexandSoundForModel changes to match sounds.cfg for model
+		Cvar_Get ("handicap", "100", CVAR_USERINFO | CVAR_SAVEGAME | CVAR_NORESTART);
+	}
+}
+
+void CL_FinishGameSwitch( void ) {
+	WIN_UpdateWindowIdentity( Com_WindowTitle() );
+	CL_InitGameUserCvars();
+	CL_InitGameCvars();
+}
+
+void CL_ShowMainMenuAfterSwitch( void ) {
+	CL_RmlClearFailedMenu();
+	CL_RmlOpenMenu( qfalse );
 }
 
 /*
@@ -1243,23 +1304,7 @@ void CL_Init( void ) {
 	cl_consoleShiftRequirement = Cvar_Get( "cl_consoleShiftRequirement", "0", CVAR_ARCHIVE ,
 		"1 requires shift with the console key, for keyboard layouts where that key is needed for typing" );
 
-	// userinfo
-	Cvar_Get ("name", Com_IsOutcast() ? "Kyle" : "Jaden", CVAR_USERINFO | CVAR_ARCHIVE_ND );
-
-	if ( Com_IsOutcast() ) {
-		// this is required for savegame compatibility - not ever actually used
-		Cvar_Get ("snaps", "20", CVAR_USERINFO,
-		"how many snapshots a second the client asks the server for" );
-		Cvar_Get ("sex", "male", CVAR_USERINFO | CVAR_ARCHIVE ,
-		"f gives the female player voice and the female sound paths" );
-		Cvar_Get ("handicap", "100", CVAR_USERINFO | CVAR_SAVEGAME ,
-		"health the player starts and tops out at, 1 to 100" );
-	} else {
-		Cvar_Get ("sex", "f", CVAR_USERINFO | CVAR_ARCHIVE | CVAR_SAVEGAME | CVAR_NORESTART );
-		Cvar_Get ("snd", "jaden_fmle", CVAR_USERINFO | CVAR_ARCHIVE | CVAR_SAVEGAME | CVAR_NORESTART ,
-		"which folder under sound/chars the player's own grunts and pain come from" );//UI_SetSexandSoundForModel changes to match sounds.cfg for model
-		Cvar_Get ("handicap", "100", CVAR_USERINFO | CVAR_SAVEGAME | CVAR_NORESTART);
-	}
+	CL_InitGameUserCvars();
 
 	//
 	// register our commands

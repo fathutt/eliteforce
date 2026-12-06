@@ -231,6 +231,7 @@ window_t	WIN_Init( const windowDesc_t *desc, glconfig_t *glConfig );
 void		WIN_Present( window_t *window );
 qboolean	WIN_Resize( glconfig_t *glConfig );
 qboolean	WIN_SetFullscreen( glconfig_t *glConfig, qboolean fullscreen );
+void		WIN_UpdateWindowIdentity( const char *title );
 int			WIN_ModeCount( void );
 qboolean	WIN_ModeSize( int mode, int *width, int *height );
 void		WIN_SetGamma( glconfig_t *glConfig, byte red[256], byte green[256], byte blue[256] );

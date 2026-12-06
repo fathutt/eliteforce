@@ -531,6 +531,24 @@ void S_Shutdown( void )
 	AS_Free();
 }
 
+void S_ResetCache( void )
+{
+	extern void Music_Free( void );
+	if ( s_soundStarted ) {
+		S_StopAllSounds();
+		S_FreeAllSFXMem();
+	}
+	if ( s_numSfx > 0 ) {
+		SND_FreeSFXMem( &s_knownSfx[0] );
+	}
+	s_numSfx = 0;
+	memset( s_knownSfx, 0, sizeof( s_knownSfx ) );
+	memset( sfxHash, 0, sizeof( sfxHash ) );
+	S_UnCacheDynamicMusic();
+	Music_Free();
+	AS_Free();
+}
+
 /*
 	Mutes / Unmutes all OpenAL sound
 */

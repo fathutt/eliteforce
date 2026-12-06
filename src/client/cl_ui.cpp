@@ -110,7 +110,7 @@ void CL_ShutdownUI( void ) {
 // Created at start-up, which is where UI_Init created them. Cvar_Register on a
 // name that already exists keeps the value and adds the flags, so a config read
 // before this runs is not overwritten by it.
-static void CL_CreateGameCvars( void )
+void CL_InitGameCvars( void )
 {
 	Cvar_Register( NULL, "cg_drawCrosshair", "1", CVAR_ARCHIVE );
 	Cvar_Register( NULL, "cg_marks", "1", CVAR_ARCHIVE );
@@ -118,9 +118,7 @@ static void CL_CreateGameCvars( void )
 	Cvar_Register( NULL, "g_subtitles", "0", CVAR_ARCHIVE );
 	Cvar_Register( NULL, "g_spskill", "0", CVAR_ARCHIVE | CVAR_SAVEGAME | CVAR_NORESTART );
 
-	// Academy's own settings. Outcast creates none of them, and creating them
-	// there would put a dozen names in its config that nothing reads.
-	if ( Com_IsOutcast() ) {
+	if ( !Com_GameChosen() || Com_IsOutcast() ) {
 		return;
 	}
 
@@ -177,7 +175,7 @@ CL_CreateGameCvars.
 ====================
 */
 void CL_InitUI( void ) {
-	CL_CreateGameCvars();
+	CL_InitGameCvars();
 }
 
 

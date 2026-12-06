@@ -510,6 +510,8 @@ void CL_FirstSnapshot( void );
 // cl_ui.c
 //
 void CL_InitUI( void );
+void CL_InitGameCvars( void );
+void CL_InitGameUserCvars( void );
 void CL_ShutdownUI( void );
 void CL_GenericMenu_f(void);
 

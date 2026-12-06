@@ -77,6 +77,7 @@
 			<div class="opt" id="map_kejim_post" data-l10n="ENGINE_UI_NEW_GAME">ENGINE_UI_NEW_GAME</div>
 			<div class="opt" id="goto_load" data-l10n="ENGINE_UI_LOAD_GAME">ENGINE_UI_LOAD_GAME</div>
 			<div class="opt" id="goto_settings" data-l10n="ENGINE_UI_SETTINGS">ENGINE_UI_SETTINGS</div>
+			<div class="opt" id="goto_games" data-l10n="ENGINE_UI_SWITCH_GAME">ENGINE_UI_SWITCH_GAME</div>
 			<div class="opt" id="quit" data-l10n="ENGINE_UI_QUIT">ENGINE_UI_QUIT</div>
 		</div>
 </div>

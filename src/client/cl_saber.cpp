@@ -80,6 +80,18 @@ static void CL_SaberIndexAll( void )
 	COM_EndParseSession();
 }
 
+void CL_SaberForget( void )
+{
+	if ( cl_saberData ) {
+		Z_Free( cl_saberData );
+		cl_saberData = NULL;
+	}
+	cl_saberDataLen = 0;
+	cl_saberCount = 0;
+	cl_sabersRead = qfalse;
+	CL_SaberRendererLost();
+}
+
 /*
 =================
 CL_SaberEnsure

@@ -75,3 +75,4 @@ void		CL_SaberDrawBlades( CGhoul2Info_v &ghoul2, int saberModel,
 
 // Thrown away with the renderer: the blade shaders are handles.
 void		CL_SaberRendererLost( void );
+void		CL_SaberForget( void );

@@ -438,17 +438,6 @@ jobs:
                  third_party/stb/stb_vorbis.c
           ./snd_codec_test tools/verify/fixtures
 
-      - name: launcher install discovery
-        run: |
-          c++ -O1 -std=c++17 -Wall -Wextra -Werror -fsanitize=address,undefined \
-              -o install_find_test tests/install_find_test.cpp \
-                 src/app/install_find.cpp
-          ./install_find_test
-          c++ -O1 -std=c++17 -Wall -Wextra -Werror -fsanitize=address,undefined \
-              -o install_scan_test tests/install_scan_test.cpp \
-                 src/app/install_scan.cpp
-          ./install_scan_test
-
       # The sun's shadow volume. Under the sanitizers because it is float
       # arithmetic over arrays and an index off the end of a basis would be
       # silent here and a wrong matrix in a frame.
@@ -624,13 +613,6 @@ jobs:
       # and CI never builds one. CI-16.
       - name: symbols the build made and a package left behind
         run: python3 tools/package/assemble.py --selftest
-      - name: launcher command line
-        run: |
-          c++ -O1 -g -std=c++17 -Wall -Wextra -Werror \
-            -fsanitize=address,undefined -fno-sanitize-recover=all \
-            -o launcher_args_test tests/launcher_args_test.cpp \
-            src/app/launcher_args.cpp
-          ./launcher_args_test
       - name: model normal welding
         run: |
           c++ -O1 -g -std=c++17 -Wall -Wextra -Werror \

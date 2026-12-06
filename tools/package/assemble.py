@@ -13,15 +13,9 @@ anything it cannot find.
 
     python3 tools/package/assemble.py --build build --out dist/df3
 
-What it does NOT do is copy the game's own data, and it should not: the launcher
-finds that. df3_launcher looks for the installations - Steam's registry key and
-its library list, GOG's, the places installers used before either existed -
-works out which game each directory holds by looking inside its assets, and
-starts the engine with the retail folder in fs_cdpath and THIS folder in
-fs_basepath. So one assembled folder serves both games, nothing is copied
-anywhere, and the two never end up in one directory - which they must not,
-since Academy and Outcast each ship a file called assets0.pk3 and they are not
-the same file.
+What it does NOT do is copy the game's own data, and it should not: migrated
+game directories live under data/<id>/ beside the binary (each with its own
+game.dfscript), and the engine discovers and selects them in-process.
 """
 
 import argparse
@@ -39,9 +33,9 @@ import sys
 # an arm machine. A list of names is a list of the platforms somebody remembered.
 #
 # So: a regular file at the build root that is either executable or carries a
-# shared-library or symbol extension. That takes the engines, the launcher, the
-# game modules, SDL2.dll and the .pdb, and leaves the static libraries and
-# cmake's own bookkeeping behind.
+# shared-library or symbol extension. That takes the engine, the game modules,
+# SDL3.dll and the .pdb, and leaves the static libraries and cmake's own
+# bookkeeping behind.
 WANTED_SUFFIXES = (".dll", ".pdb", ".so")
 
 # Not these, whatever their permissions say. Static libraries are executable on
@@ -467,8 +461,8 @@ def main():
             return 1
 
     print()
-    print("Run df3_launcher from %s. It finds the retail installations itself" % out)
-    print("and starts the right game against the right one; nothing needs copying.")
+    print("Run df3 from %s. Place migrated games under data/<id>/ (with game.dfscript)" % out)
+    print("and pick the game inside the engine (or pass +set com_game <id>).")
 
     return 0
 

@@ -27,12 +27,25 @@ Foundation.
 #include "tr_local.h"
 
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
+#include <filesystem>
+#include <string>
+#include <vector>
 
 namespace
 {
 
 constexpr const char* kCacheFile = "vkpipelines.bin";
+
+std::string pipelineCachePath()
+{
+    cvar_t* home = Cvar_Get("fs_homepath", "", 0);
+    if (!home || !home->string || !home->string[0]) {
+        return {};
+    }
+    return std::string(home->string) + "/" + kCacheFile;
+}
 
 // VkPipelineCacheHeaderVersionOne, as laid down by the specification. Read
 // field by field rather than by struct overlay: the file comes off disk and is
@@ -87,21 +100,36 @@ void vk_create_pipeline_cache(void)
     VkPhysicalDeviceProperties props;
     vkGetPhysicalDeviceProperties(vk.physical_device, &props);
 
-    void* fileData = nullptr;
-    const long fileSize = FS_ReadFile(kCacheFile, &fileData);
+    std::vector<uint8_t> fileBuf;
+    const std::string cachePath = pipelineCachePath();
+    if (!cachePath.empty()) {
+        std::FILE* f = std::fopen(cachePath.c_str(), "rb");
+        if (f) {
+            if (std::fseek(f, 0, SEEK_END) == 0) {
+                const long sz = std::ftell(f);
+                if (sz > 0 && sz < (64L * 1024 * 1024) && std::fseek(f, 0, SEEK_SET) == 0) {
+                    fileBuf.resize(static_cast<size_t>(sz));
+                    if (std::fread(fileBuf.data(), 1, fileBuf.size(), f) != fileBuf.size()) {
+                        fileBuf.clear();
+                    }
+                }
+            }
+            std::fclose(f);
+        }
+    }
 
     VkPipelineCacheCreateInfo desc;
     Com_Memset(&desc, 0, sizeof(desc));
     desc.sType = VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO;
 
     bool reused = false;
-    if (fileData != nullptr && fileSize > 0) {
-        const uint8_t* bytes = static_cast<const uint8_t*>(fileData);
-        if (headerMatchesDevice(bytes, static_cast<size_t>(fileSize), props)) {
-            desc.initialDataSize = static_cast<size_t>(fileSize);
-            desc.pInitialData = fileData;
+    if (!fileBuf.empty()) {
+        const long fileSize = static_cast<long>(fileBuf.size());
+        if (headerMatchesDevice(fileBuf.data(), fileBuf.size(), props)) {
+            desc.initialDataSize = fileBuf.size();
+            desc.pInitialData = fileBuf.data();
             reused = true;
-        } else if (isHeaderOnly(static_cast<size_t>(fileSize))) {
+        } else if (isHeaderOnly(fileBuf.size())) {
             // Not a mismatch. The driver that wrote it kept nothing, so there
             // is nothing to reuse and nothing wrong.
             CL_RefPrintf(PRINT_ALL, "Vulkan: the last run's driver stored nothing in the "
@@ -116,9 +144,8 @@ void vk_create_pipeline_cache(void)
 
     const VkResult result = vkCreatePipelineCache(vk.device, &desc, VK_NULL_HANDLE, &vk.pipelineCache);
 
-    if (fileData != nullptr) {
-        FS_FreeFile(fileData);
-    }
+    const long reusedSize = static_cast<long>(fileBuf.size());
+    fileBuf.clear();
 
     if (result != VK_SUCCESS) {
         // A rejected blob is recoverable: retry empty rather than take the
@@ -131,7 +158,7 @@ void vk_create_pipeline_cache(void)
     }
 
     if (reused) {
-        CL_RefPrintf(PRINT_ALL, "Vulkan: reusing pipeline cache (%li KiB)\n", fileSize / 1024);
+        CL_RefPrintf(PRINT_ALL, "Vulkan: reusing pipeline cache (%li KiB)\n", reusedSize / 1024);
     }
 }
 
@@ -155,7 +182,16 @@ void vk_save_pipeline_cache(void)
     // call reports rather than the first.
     size_t written = size;
     if (vkGetPipelineCacheData(vk.device, vk.pipelineCache, &written, data) == VK_SUCCESS && written > 0) {
-        FS_WriteFile(kCacheFile, data, static_cast<int>(written));
+        const std::string cachePath = pipelineCachePath();
+        if (!cachePath.empty()) {
+            std::error_code ec;
+            std::filesystem::create_directories(std::filesystem::path(cachePath).parent_path(), ec);
+            std::FILE* f = std::fopen(cachePath.c_str(), "wb");
+            if (f) {
+                std::fwrite(data, 1, written, f);
+                std::fclose(f);
+            }
+        }
 
         // IN BYTES WHEN IT IS SMALL, and it said "0 KiB" before. A cache that
         // is only its own header is what a driver with no pipeline caching

@@ -868,6 +868,18 @@ void	CL_ForwardCommandToServer( void );
 // so when they are typed in at the console, they will need to be forwarded.
 
 void CL_FlushMemory( void );
+void CL_PrepareGameSwitch( qboolean hadGame );
+void CL_FinishGameSwitch( void );
+void CL_ShowMainMenuAfterSwitch( void );
+
+typedef struct {
+	char	id[64];
+	char	title[128];
+	int		gameNum;
+} df3DiscoveredGame_t;
+
+int			Com_ListDiscoveredGames( df3DiscoveredGame_t *out, int maxGames );
+qboolean	Com_SelectGame( const char *gameId );
 // dump all memory on an error
 
 void CL_StartHunkUsers( void );

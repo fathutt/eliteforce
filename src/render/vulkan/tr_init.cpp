@@ -2566,6 +2566,18 @@ void RE_Shutdown( qboolean destroyWindow, qboolean restarting ) {
 	tr.inited = qfalse;
 }
 
+static void RE_PurgeGameAssets( void )
+{
+	if ( ( !r_nullGpu || !r_nullGpu->integer ) && vk.device != VK_NULL_HANDLE ) {
+		R_ImagePipeCancel();
+		vk_wait_idle();
+		vk_delete_textures();
+	}
+	if ( CModelCache ) {
+		CModelCache->DeleteAll();
+	}
+}
+
 /*
 =============
 RE_EndRegistration
@@ -2804,6 +2816,7 @@ Q_EXPORT refexport_t* QDECL GetRefAPI( int apiVersion ) {
 	// if the system is just reconfiguring, pass destroyWindow = qfalse,
 	// which will keep the screen from flashing to the desktop.
 	re.Shutdown                               = RE_Shutdown;
+	re.PurgeGameAssets                        = RE_PurgeGameAssets;
 
 	// All data that will be used in a level should be
 	// registered before rendering any frames to prevent disk hits,

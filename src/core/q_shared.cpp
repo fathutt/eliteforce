@@ -1148,7 +1148,8 @@ about Academy, rather than wrong about both.
 */
 
 static qboolean q_isOutcast = qfalse;
-static char q_gameId[64] = "ja";
+static char q_gameId[64] = "";
+static char q_windowTitle[128] = "DF3";
 static qboolean q_gameChosen = qfalse;
 
 void Com_SetOutcast( qboolean isOutcast )
@@ -1167,6 +1168,14 @@ void Com_SetGameId( const char *id )
 		Q_strncpyz( q_gameId, id, sizeof( q_gameId ) );
 		q_gameChosen = qtrue;
 	}
+}
+
+void Com_ClearGameId( void )
+{
+	q_gameId[0] = '\0';
+	q_gameChosen = qfalse;
+	q_isOutcast = qfalse;
+	Q_strncpyz( q_windowTitle, "DF3", sizeof( q_windowTitle ) );
 }
 
 const char *Com_GameId( void )
@@ -1199,7 +1208,16 @@ const char *Com_ProductName( void )
 
 const char *Com_WindowTitle( void )
 {
-	return q_isOutcast ? DF3_TITLE_OUTCAST : DF3_TITLE_ACADEMY;
+	return q_windowTitle[0] ? q_windowTitle : "DF3";
+}
+
+void Com_SetWindowTitle( const char *title )
+{
+	if ( title && title[0] ) {
+		Q_strncpyz( q_windowTitle, title, sizeof( q_windowTitle ) );
+	} else {
+		Q_strncpyz( q_windowTitle, "DF3", sizeof( q_windowTitle ) );
+	}
 }
 
 

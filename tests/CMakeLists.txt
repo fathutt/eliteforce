@@ -276,15 +276,6 @@ df3_add_cxx_test(mdx_weld_test         ASAN CXX_STD 17
 df3_add_cxx_test(image_header_test     ASAN CXX_STD 17
 	SOURCES image_header_test.cpp "${CMAKE_SOURCE_DIR}/src/render/common/image_header.cpp"
 )
-df3_add_cxx_test(install_scan_test     ASAN CXX_STD 17
-	SOURCES install_scan_test.cpp "${CMAKE_SOURCE_DIR}/src/app/install_scan.cpp"
-)
-df3_add_cxx_test(launcher_args_test    ASAN CXX_STD 17
-	SOURCES launcher_args_test.cpp "${CMAKE_SOURCE_DIR}/src/app/launcher_args.cpp"
-)
-df3_add_cxx_test(install_find_test     ASAN CXX_STD 17
-	SOURCES install_find_test.cpp "${CMAKE_SOURCE_DIR}/src/app/install_find.cpp"
-)
 # On WIN32 and APPLE, src/core/q_platform.h defines ARCH_STRING unconditionally;
 # redefining it on the command line triggers MSVC warning/error C4005.
 set(_df3_test_arch_def "")

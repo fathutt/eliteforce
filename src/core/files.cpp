@@ -4494,20 +4494,24 @@ void FS_Startup( const char *gameId ) {
 		if ( DF3_DirExists( sharedDir ) ) {
 			FS_AddGameDirectory( dataRoot, "shared" );
 		}
-		Com_sprintf( gameDataDir, sizeof( gameDataDir ), "%s%c%s", dataRoot, PATH_SEP, gameId );
-		if ( DF3_DirExists( gameDataDir ) ) {
-			FS_AddGameDirectory( dataRoot, gameId );
+		if ( gameId && gameId[0] ) {
+			Com_sprintf( gameDataDir, sizeof( gameDataDir ), "%s%c%s", dataRoot, PATH_SEP, gameId );
+			if ( DF3_DirExists( gameDataDir ) ) {
+				FS_AddGameDirectory( dataRoot, gameId );
+			}
 		}
 	}
 
 	// Player write root: <fs_homepath>/<id> (or com_homepath override).
-	// Subdirectories (saves/, screenshots/, logs/) are created lazily on first write;
-	// replay output is never created unless recording is enabled.
+	// When no game has been selected yet (picker mode, UI-20), skip mounting
+	// a game write dir so nothing writes config/saves directly into user/.
 	if ( fs_homepath->string[0] ) {
 		const char *homeDir = ( com_homepath && com_homepath->string[0] )
 			? com_homepath->string : Com_HomepathName();
 
-		FS_AddGameDirectory( fs_homepath->string, homeDir );
+		if ( homeDir && homeDir[0] ) {
+			FS_AddGameDirectory( fs_homepath->string, homeDir );
+		}
 	}
 
 	// Optional mod layers on top of the game.
@@ -4539,7 +4543,9 @@ void FS_Startup( const char *gameId ) {
 	// Done here rather than at either exec site: there are two of those and the
 	// answer has to be the same for both, and this is the first moment the home
 	// directory is known and readable.
-	FS_MigrateLegacyConfig();
+	if ( Com_GameChosen() ) {
+		FS_MigrateLegacyConfig();
+	}
 
 	// add our commands
 	Cmd_AddCommand ("path", FS_Path_f);

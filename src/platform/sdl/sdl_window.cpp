@@ -330,6 +330,29 @@ qboolean WIN_SetFullscreen( glconfig_t *glConfig, qboolean fullscreen )
 	return qtrue;
 }
 
+void WIN_UpdateWindowIdentity( const char *title )
+{
+	if ( screen == NULL ) {
+		return;
+	}
+	if ( title && title[0] ) {
+		SDL_SetWindowTitle( screen, title );
+	}
+	const clientWindowIcon_t *windowIcon = Sys_ClientWindowIcon();
+	if ( windowIcon ) {
+		SDL_Surface *icon = SDL_CreateSurfaceFrom(
+			windowIcon->width,
+			windowIcon->height,
+			SDL_PIXELFORMAT_RGBA32,
+			(void *)windowIcon->pixel_data,
+			windowIcon->bytes_per_pixel * windowIcon->width );
+		if ( icon ) {
+			SDL_SetWindowIcon( screen, icon );
+			SDL_DestroySurface( icon );
+		}
+	}
+}
+
 void WIN_Present( window_t *window )
 {
 	if ( window->api == GRAPHICS_API_OPENGL )

@@ -107,8 +107,10 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // renaming the folder by hand is the whole migration.
 const char *Com_ProductName( void );	// "df3_jo" / "df3_ja"
 const char *Com_WindowTitle( void );
+void		Com_SetWindowTitle( const char *title );
 const char *Com_GameId( void );			// directory id under data/ and user/ ("ja", "jo", ...)
 void		Com_SetGameId( const char *id );
+void		Com_ClearGameId( void );
 qboolean	Com_GameChosen( void );		// qtrue once com_game has been selected
 const char *Com_HomepathName( void );	// directory name under user/ (same as Com_GameId)
 const char *Com_ConfigName( void );		// "config.cfg" - see CFG-01

@@ -23,14 +23,13 @@ You need the original game files. This is an engine, not a game.
 | Under test | both games reach a loaded map, draw a frame with a head-up display and quit, on every commit - with no GPU and no retail assets. See `tools/verify` |
 | Not yet checked on real hardware | the PBR lighting path. The software rasteriser CI runs on reports a Vulkan limit that switches it off, so it has never executed there |
 
-One engine binary runs both games. Which one it is is `com_game`, a command-line-only
-cvar read once at startup; the gamecode is still two modules, loaded by name.
+One engine binary runs both games. Migrated games live under `data/<id>/` (each with
+`game.dfscript`), and the engine discovers and lets you select or switch games in-process
+without a separate launcher:
 
-    df3.x86_64  +set com_game academy  +  jagamex86_64      Jedi Academy
-    df3.x86_64  +set com_game outcast  +  jogamex86_64      Jedi Outcast
-
-`df3_launcher` finds the retail installations, works out which game each one is from
-its assets, and passes the answer through, so nobody has to type it.
+    df3.x86_64                     # auto-enters if 1 game, opens game picker if 2+
+    df3.x86_64  +set com_game ja   # Jedi Academy (jagamex86_64)
+    df3.x86_64  +set com_game jo   # Jedi Outcast (jogamex86_64)
 
 ---
 

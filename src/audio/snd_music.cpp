@@ -109,6 +109,9 @@ void Music_Free(void)
 		MusicData->clear();
 	}
 	MusicData = NULL;
+	gsLevelNameForLoad = "";
+	gsLevelNameForCompare = "";
+	gsLevelNameForBossLoad = "";
 }
 
 namespace detail
