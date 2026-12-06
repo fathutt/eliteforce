@@ -990,6 +990,10 @@ void Com_ShutdownZoneMemory(void)
 	{
 		Com_Printf("Automatically freeing %d blocks making up %d bytes\n", TheZone.Stats.iCount, TheZone.Stats.iCurrent);
 		Z_TagFree(TAG_ALL);
+		// Z_TagFree(TAG_ALL) releases all S_Malloc'd command nodes; clear the
+		// command list head so any late teardown call to Cmd_RemoveCommand
+		// cannot walk freed zone memory (BEN-109).
+		Cmd_Shutdown();
 
 		//assert(!TheZone.Stats.iCount);	// These aren't really problematic per se, it's just warning us that we're freeing extra
 		//assert(!TheZone.Stats.iCurrent);  // memory that is in the zone manager (but not actively tracked..) so if anything, zone_*

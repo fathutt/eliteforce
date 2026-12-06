@@ -161,6 +161,7 @@ cvar_t	*g_gravity;
 cvar_t	*g_spskill;
 cvar_t	*g_cheats;
 cvar_t	*g_developer;
+static cvar_t *g_debugDropTick;
 cvar_t	*g_timescale;
 cvar_t	*g_knockback;
 cvar_t	*g_dismemberment;
@@ -612,6 +613,8 @@ void G_InitCvars( void ) {
 	g_cheats = gi.cvar ("devMode", "", 0,
 		"1 lets cheat cvars and cheat commands work at all" );
 	g_developer = gi.cvar ("developer", "", 0, NULL );
+	g_debugDropTick = gi.cvar( "g_debugDropTick", "0", CVAR_TEMP,
+		"developer only: trigger ERR_DROP mid-G_RunFrame on next tick (auto-resets to 0)" );
 
 	// noset vars
 	gi.cvar( "gamename", JK_VERSION , CVAR_SERVERINFO | CVAR_ROM, NULL );
@@ -2084,6 +2087,13 @@ void G_RunFrame( int levelTime ) {
 			continue;
 		ents_inuse++;
 		ent = &g_entities[i];
+
+		// BEN-109: developer-only hook to test ERR_DROP thrown mid-entity-loop
+		// inside G_RunFrame and clean SV_Shutdown/recovery back to a live map.
+		if ( g_developer && g_developer->integer && g_debugDropTick && g_debugDropTick->integer ) {
+			gi.cvar_set( "g_debugDropTick", "0" );
+			G_Error( "g_debugDropTick: simulated mid-tick ERR_DROP (ent %i, time %i)", i, level.time );
+		}
 
 		// clear events that are too old
 		if ( level.time - ent->eventTime > EVENT_VALID_MSEC ) {

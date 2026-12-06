@@ -102,6 +102,8 @@ PAIRS = {
     "smokesaveleak":        "One save loaded three times, and the zone after each",
     "smokelevelreset":      "Two maps back-to-back without unloading the game library",
     "smokejolevelreset":    "Two maps back-to-back without unloading the game library, in Outcast",
+    "smokeerrdrop":         "ERR_DROP recovery mid-tick, on map load, and on corrupt save load",
+    "smokejoerrdrop":       "ERR_DROP recovery mid-tick, on map load, and on corrupt save load, in Outcast",
     "smokeselect":          "The weapon picker, opened and photographed",
     "smokebigface":         "A planar face with more corners than the engine used to accept",
     "smokevertcolor":       "A model stage coloured by the vertex colour it has not got",

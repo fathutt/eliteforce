@@ -295,6 +295,7 @@ typedef void (*xcommand_t) (void);
 typedef void ( *callbackFunc_t )( const char *s );
 
 void	Cmd_Init (void);
+void	Cmd_Shutdown (void);
 
 void	Cmd_AddCommand( const char *cmd_name, xcommand_t function );
 // called by the init functions of other parts of the program to

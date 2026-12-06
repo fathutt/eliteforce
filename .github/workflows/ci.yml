@@ -1356,6 +1356,14 @@ jobs:
           DF3_SMOKE_LEVELRESET: '1'
         run: bash tools/verify/smoke_headless.sh build
 
+      - name: ERR_DROP recovery mid-tick, on map load, and on corrupt save load
+        run: bash tools/verify/smoke_errdrop.sh build
+
+      - name: ERR_DROP recovery mid-tick, on map load, and on corrupt save load, in Outcast
+        env:
+          DF3_SMOKE_GAME: jo
+        run: bash tools/verify/smoke_errdrop.sh build
+
       # The three selection overlays, which before UI-89 were drawn by no path
       # at all: the cgame asked the retail HUD.MENU layout where to put them,
       # that layout is not in the tree, and the ask returning false made
@@ -1993,3 +2001,9 @@ jobs:
           ASAN_OPTIONS: detect_leaks=0
           UBSAN_OPTIONS: print_stacktrace=1
         run: bash tools/verify/smoke_headless.sh build-san build/base/shaders.pak
+
+      - name: ERR_DROP recovery under ASan (--null-gpu)
+        env:
+          ASAN_OPTIONS: detect_leaks=0
+          UBSAN_OPTIONS: print_stacktrace=1
+        run: bash tools/verify/smoke_errdrop.sh build-san build/base/shaders.pak

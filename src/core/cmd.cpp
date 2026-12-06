@@ -660,6 +660,10 @@ void Cmd_SetCommandCompletionFunc( const char *command, completionFunc_t complet
 Cmd_RemoveCommand
 ============
 */
+void	Cmd_Shutdown( void ) {
+	cmd_functions = NULL;
+}
+
 void	Cmd_RemoveCommand( const char *cmd_name ) {
 	cmd_function_t	*cmd, **back;
 

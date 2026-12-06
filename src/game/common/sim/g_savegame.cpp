@@ -32,6 +32,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "cgame/cg_camera.h"
 #include "core/sstring.h"
 #include "core/saved_game_helper.h"
+#include "core/scope_guard.h"
 #include "sim/g_game_hooks.h"
 
 #include <string>
@@ -914,6 +915,11 @@ static void WriteGEntities(qboolean qbAutosave)
 			qboolean qbLinked = ent->linked;
 			gi.unlinkentity( ent );
 			gentity_t tempEnt = *ent;	// make local copy
+			// Shallow copy shares ent->ghoul2's handle; ensure an exception mid-write
+			// never frees the live entity's Ghoul2 slot from ~gentity_t() (BEN-109).
+			df3::ScopeGuard tempEntGhoul2Guard( [&tempEnt]() {
+				tempEnt.ghoul2.kill();
+			} );
 			tempEnt.linked = qbLinked;
 
 			if (qbLinked)
@@ -1052,6 +1058,25 @@ static void ReadGEntities(qboolean qbAutosave)
 		//
 		gi.G2API_LoadSaveCodeDestructGhoul2Info(pEnt->ghoul2);
 		pEnt->ghoul2.kill();
+
+		// BEN-109: EvaluateFields(GENT) overwrites *pEnt with raw save bytes
+		// (including a stale Ghoul2 handle and sentinel pointers 1 / -2 for
+		// NPC/parms/vehicle/client) before reading sub-chunks. If any sub-chunk
+		// throws ERR_DROP before G2API_LoadGhoul2Models completes, clear the
+		// partially loaded entity so SV_Shutdown -> ShutdownGame unwinds cleanly
+		// without tripping CGhoul2Info_v::Free()'s IsValid(mItem) assert.
+		bool entLoadCommitted = false;
+		df3::ScopeGuard entLoadRollback( [pEnt, &entLoadCommitted]() {
+			if ( !entLoadCommitted ) {
+				pEnt->ghoul2.kill();
+				pEnt->NPC = nullptr;
+				pEnt->parms = nullptr;
+				pEnt->m_pVehicle = nullptr;
+				pEnt->client = nullptr;
+				pEnt->inuse = qfalse;
+			}
+		} );
+
 		EvaluateFields(savefields_gEntity, pEnt, (byte *)pEntOriginal, INT_ID('G','E','N','T'));
 		pEnt->ghoul2.kill();
 
@@ -1208,6 +1233,7 @@ static void ReadGEntities(qboolean qbAutosave)
 				INT_ID('G', 'H', 'L', '2'));
 
 			gi.G2API_LoadGhoul2Models(pEnt->ghoul2, nullptr);
+			entLoadCommitted = true;
 		}
 
 //		gi.unlinkentity (pEntOriginal);
