@@ -15,7 +15,9 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #include <cctype>
 #include <cmath>
 #include <cstring>
+#include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 struct dfwClipData_s
@@ -31,9 +33,6 @@ struct dfwClipData_s
 	std::vector<dfw::ColMesh> colMeshes;
 	std::vector<dfw::BvhNode> meshBvh;
 	std::vector<uint32_t> meshOrder;
-
-	std::vector<uint32_t> modelColMeshFirst;
-	std::vector<uint32_t> modelColMeshCount;
 };
 
 // Defined in cm_trace.cpp
@@ -364,6 +363,19 @@ void CM_FreeDfwData( clipMap_t &cm )
 	}
 }
 
+int CM_DfwOrContents( const clipMap_t &cm )
+{
+	int mask = 0;
+	for ( int bi = 0; bi < cm.numBrushes; ++bi )
+		mask |= cm.brushes[bi].contents;
+	if ( cm.dfw )
+	{
+		for ( const auto &mesh : cm.dfw->colMeshes )
+			mask |= (int)mesh.contentFlags;
+	}
+	return mask;
+}
+
 qboolean CM_TryLoadDfwMap( const char *name, clipMap_t &cm, unsigned int *checksum )
 {
 	char dfwPath[MAX_QPATH];
@@ -390,14 +402,75 @@ qboolean CM_TryLoadDfwMap( const char *name, clipMap_t &cm, unsigned int *checks
 		return qfalse;
 	}
 
-	// 1. Shaders
-	cm.numShaders = (int)w.materials.size();
+	// 1. Shaders (plus deduplicated per-side surfaceFlags overrides when a brushSide
+	//    specifies surfaceFlags differing from its base material, GEO-09).
+	struct ShaderRec
+	{
+		std::string name;
+		int surfaceFlags;
+		int contentFlags;
+	};
+	std::vector<ShaderRec> shaderList;
+	shaderList.reserve( w.materials.size() );
+	for ( const auto &mat : w.materials )
+		shaderList.push_back( { mat.name, (int)mat.surfaceFlags, (int)mat.contentFlags } );
+
+	std::vector<int> sideShaderNum( w.collision.brushSides.size(), 0 );
+	std::map<std::pair<uint32_t, uint32_t>, int> sideOverrideMap;
+	for ( size_t i = 0; i < w.collision.brushSides.size(); ++i )
+	{
+		const auto &bs = w.collision.brushSides[i];
+		const uint32_t baseIdx = ( bs.materialIdx < (uint32_t)w.materials.size() ) ? bs.materialIdx : 0u;
+		if ( w.materials.empty() )
+		{
+			if ( bs.surfaceFlags != 0 )
+			{
+				const auto key = std::make_pair( 0u, bs.surfaceFlags );
+				auto it = sideOverrideMap.find( key );
+				if ( it == sideOverrideMap.end() )
+				{
+					const int idx = (int)shaderList.size();
+					shaderList.push_back( { "default", (int)bs.surfaceFlags, 0 } );
+					sideOverrideMap.emplace( key, idx );
+					sideShaderNum[i] = idx;
+				}
+				else
+				{
+					sideShaderNum[i] = it->second;
+				}
+			}
+			continue;
+		}
+		if ( bs.surfaceFlags != w.materials[baseIdx].surfaceFlags )
+		{
+			const auto key = std::make_pair( baseIdx, bs.surfaceFlags );
+			auto it = sideOverrideMap.find( key );
+			if ( it == sideOverrideMap.end() )
+			{
+				const int idx = (int)shaderList.size();
+				shaderList.push_back(
+					{ w.materials[baseIdx].name, (int)bs.surfaceFlags, (int)w.materials[baseIdx].contentFlags } );
+				sideOverrideMap.emplace( key, idx );
+				sideShaderNum[i] = idx;
+			}
+			else
+			{
+				sideShaderNum[i] = it->second;
+			}
+		}
+		else
+		{
+			sideShaderNum[i] = (int)baseIdx;
+		}
+	}
+
+	cm.numShaders = (int)shaderList.size();
 	cm.shaders = (CCMShader *)Z_Malloc( std::max( 1, cm.numShaders ) * sizeof( CCMShader ), TAG_BSP, qtrue );
 	for ( int i = 0; i < cm.numShaders; ++i )
 	{
-		Q_strncpyz( cm.shaders[i].shader, w.materials[(size_t)i].name.c_str(), sizeof( cm.shaders[i].shader ) );
-		cm.shaders[i].surfaceFlags = (int)w.materials[(size_t)i].surfaceFlags;
-		cm.shaders[i].contentFlags = (int)w.materials[(size_t)i].contentFlags;
+		Q_strncpyz( cm.shaders[i].shader, shaderList[(size_t)i].name.c_str(), sizeof( cm.shaders[i].shader ) );
+		cm.shaders[i].surfaceFlags = shaderList[(size_t)i].surfaceFlags;
+		cm.shaders[i].contentFlags = shaderList[(size_t)i].contentFlags;
 	}
 
 	// 2. Planes (plus BOX_PLANES headroom for CM_InitBoxHull)
@@ -420,7 +493,7 @@ qboolean CM_TryLoadDfwMap( const char *name, clipMap_t &cm, unsigned int *checks
 	{
 		const auto& bs = w.collision.brushSides[(size_t)i];
 		cm.brushsides[i].plane = &cm.planes[bs.planeNum];
-		cm.brushsides[i].shaderNum = ( bs.materialIdx < (uint32_t)cm.numShaders ) ? (int)bs.materialIdx : 0;
+		cm.brushsides[i].shaderNum = sideShaderNum[(size_t)i];
 	}
 
 	// 4. Brushes (plus BOX_BRUSHES headroom)
@@ -527,13 +600,6 @@ qboolean CM_TryLoadDfwMap( const char *name, clipMap_t &cm, unsigned int *checks
 	dfwData->colMeshes = std::move( w.collision.meshes );
 	dfwData->meshBvh = std::move( w.collision.meshBvh );
 	dfwData->meshOrder = std::move( w.collision.meshOrder );
-	dfwData->modelColMeshFirst.resize( (size_t)cm.numSubModels, 0 );
-	dfwData->modelColMeshCount.resize( (size_t)cm.numSubModels, 0 );
-	for ( size_t i = 0; i < w.models.size(); ++i )
-	{
-		dfwData->modelColMeshFirst[i] = w.models[i].firstColMesh;
-		dfwData->modelColMeshCount[i] = w.models[i].colMeshCount;
-	}
 	cm.dfw = dfwData;
 
 	// Checksum: preserve retail navChecksum if present (for D1 .navNEW transition),

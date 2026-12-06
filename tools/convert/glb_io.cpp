@@ -672,7 +672,10 @@ bool WriteSceneGlbBytes(const std::vector<SceneMesh>& meshes, std::vector<uint8_
 
 		jsNodes << "{\"name\":" << JsonEscape(meshName) << ",\"mesh\":" << mi << ",\"extras\":{"
 				<< "\"df3_model\":" << m.modelIdx << ",\"df3_region\":" << m.regionIdx
-				<< ",\"df3_fog\":" << m.fogNum << ",\"df3_sflags\":" << m.surfaceFlags << ",\"df3_lm\":["
+				<< ",\"df3_fog\":" << m.fogNum << ",\"df3_sflags\":" << m.surfaceFlags;
+		if (m.contentFlags != 0)
+			jsNodes << ",\"df3_cflags\":" << m.contentFlags;
+		jsNodes << ",\"df3_lm\":["
 				<< m.lightmapNum[0] << "," << m.lightmapNum[1] << "," << m.lightmapNum[2] << "," << m.lightmapNum[3]
 				<< "],\"df3_lmstyles\":[" << (unsigned)m.lightmapStyles[0] << "," << (unsigned)m.lightmapStyles[1]
 				<< "," << (unsigned)m.lightmapStyles[2] << "," << (unsigned)m.lightmapStyles[3]
@@ -918,6 +921,8 @@ bool ReadSceneGlbBytes(const uint8_t* data, size_t size, std::vector<SceneMesh>&
 					sm.fogNum = (int32_t)v->AsInt(-1);
 				if (const JsonVal* v = extras->Get("df3_sflags"))
 					sm.surfaceFlags = (uint32_t)std::max<int64_t>(0, v->AsInt(0));
+				if (const JsonVal* v = extras->Get("df3_cflags"))
+					sm.contentFlags = (uint32_t)std::max<int64_t>(0, v->AsInt(0));
 				if (const JsonVal* v = extras->Get("df3_lm"); v && v->AsArr() && v->AsArr()->size() == 4)
 				{
 					for (int k = 0; k < 4; ++k)

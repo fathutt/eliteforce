@@ -30,6 +30,9 @@ qboolean CM_TryLoadDfwMap( const char *name, clipMap_t &cm, unsigned int *checks
 // Release heap memory owned by cm.dfw (called from CM_ClearMap / CM_FreeSubBSP).
 void CM_FreeDfwData( clipMap_t &cm );
 
+// Return bitwise OR of contentFlags across all brushes and collision meshes (GEO-09).
+int CM_DfwOrContents( const clipMap_t &cm );
+
 // BVH-backed replacements for BSP node/leaf queries when cm.dfw != nullptr.
 int CM_DfwPointLeafnum( const clipMap_t &cm, const vec3_t p );
 void CM_DfwBoxLeafnums( const clipMap_t &cm, leafList_t *ll );

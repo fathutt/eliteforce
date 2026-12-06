@@ -268,7 +268,10 @@ df3_add_cxx_test(mdx_header_test       ASAN CXX_STD 17
 	SOURCES mdx_header_test.cpp "${CMAKE_SOURCE_DIR}/src/render/common/mdx_check.cpp"
 )
 df3_add_cxx_test(mdx_weld_test         ASAN CXX_STD 17
-	SOURCES mdx_weld_test.cpp "${CMAKE_SOURCE_DIR}/src/render/common/mdx_weld.cpp"
+	SOURCES
+		mdx_weld_test.cpp
+		"${CMAKE_SOURCE_DIR}/src/render/common/mdx_weld.cpp"
+		"${CMAKE_SOURCE_DIR}/src/asset/normal_weld.cpp"
 )
 df3_add_cxx_test(image_header_test     ASAN CXX_STD 17
 	SOURCES image_header_test.cpp "${CMAKE_SOURCE_DIR}/src/render/common/image_header.cpp"
@@ -378,6 +381,20 @@ if(BuildConvert)
 		INCLUDES "${CMAKE_SOURCE_DIR}"
 		LIBS df3_convert_lib
 		ARGS "${CMAKE_CURRENT_BINARY_DIR}/patch_tess_tmp"
+	)
+	df3_add_cxx_test(convert_test          ASAN CXX_STD 20
+		SOURCES convert_test.cpp
+		INCLUDES "${CMAKE_SOURCE_DIR}"
+		LIBS df3_convert_lib
+		ARGS "${CMAKE_CURRENT_BINARY_DIR}/convert_test_tmp"
+	)
+	df3_add_cxx_test(cm_dfw_test           ASAN_NOWERROR CXX_STD 20
+		SOURCES
+			cm_dfw_test.cpp
+			"${CMAKE_SOURCE_DIR}/src/core/cm_dfw.cpp"
+		INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/src/core"
+		DEFINES ${_df3_test_arch_def} DF3_ENGINE
+		LIBS df3_convert_lib
 	)
 endif()
 

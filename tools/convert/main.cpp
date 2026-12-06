@@ -12,7 +12,8 @@ Free Software Foundation -- version 2 only, not "or any later version".
 // Zero retail BSP code: reads data/<id>/level/src/<map>/ and writes <map>.dfw.
 //
 // Usage:
-//   df3convert level --in <src_dir> --out <out.dfw> [--patch-mode compat|adaptive] [--lods 1..4]
+//   df3convert level --in <src_dir> --out <out.dfw> [--patch-mode compat|adaptive]
+//                    [--col-patch-mode compat|adaptive] [--lods 1..4] [--weld-angle <deg>]
 
 #include "tools/convert/level_compile.h"
 
@@ -27,7 +28,8 @@ int main(int argc, char** argv)
 	{
 		std::fprintf(stderr,
 					 "usage: df3convert level --in <level/src/map> --out <map.dfw> "
-					 "[--patch-mode compat|adaptive] [--lods 1..4]\n");
+					 "[--patch-mode compat|adaptive] [--col-patch-mode compat|adaptive] "
+					 "[--lods 1..4] [--weld-angle <deg>]\n");
 		return 2;
 	}
 
@@ -51,6 +53,30 @@ int main(int argc, char** argv)
 				std::fprintf(stderr, "df3convert: unknown --patch-mode '%s'\n", m);
 				return 2;
 			}
+		}
+		else if (std::strcmp(argv[i], "--col-patch-mode") == 0 && i + 1 < argc)
+		{
+			const char* m = argv[++i];
+			if (std::strcmp(m, "compat") == 0)
+				opt.colPatchMode = df3convert::PatchMode::Compat;
+			else if (std::strcmp(m, "adaptive") == 0)
+				opt.colPatchMode = df3convert::PatchMode::Adaptive;
+			else
+			{
+				std::fprintf(stderr, "df3convert: unknown --col-patch-mode '%s'\n", m);
+				return 2;
+			}
+		}
+		else if (std::strcmp(argv[i], "--weld-angle") == 0 && i + 1 < argc)
+		{
+			char* end = nullptr;
+			const float deg = std::strtof(argv[++i], &end);
+			if (!end || *end != '\0' || deg < 0.0f || deg >= 180.0f)
+			{
+				std::fprintf(stderr, "df3convert: --weld-angle must be 0 (off) or in (0, 180)\n");
+				return 2;
+			}
+			opt.normalWeldAngle = deg;
 		}
 		else if (std::strcmp(argv[i], "--lods") == 0 && i + 1 < argc)
 		{
@@ -94,9 +120,9 @@ int main(int argc, char** argv)
 		return 1;
 	}
 
-	std::printf("df3convert: wrote %s (clusters=%u verts=%u tris=%u patches=%u brushes=%u colMeshes=%u hash=%016llx)\n",
+	std::printf("df3convert: wrote %s (clusters=%u verts=%u tris=%u patches=%u brushes=%u colMeshes=%u welded=%u hash=%016llx)\n",
 				outPath.c_str(), stats.outputClusters, stats.outputVertices, stats.outputTriangles,
-				stats.inputPatches, stats.outputColBrushes, stats.outputColMeshes,
+				stats.inputPatches, stats.outputColBrushes, stats.outputColMeshes, stats.weldedNormals,
 				(unsigned long long)world.info.geometryHash);
 	return 0;
 }

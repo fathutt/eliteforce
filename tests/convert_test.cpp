@@ -1,0 +1,372 @@
+/*
+===========================================================================
+Copyright (C) 2026 DF3 Engine contributors
+
+DF3 Engine is free software; you can redistribute it and/or modify it under
+the terms of the GNU General Public License version 2 as published by the
+Free Software Foundation -- version 2 only, not "or any later version".
+===========================================================================
+*/
+
+#include "src/asset/dfw.h"
+#include "src/asset/normal_weld.h"
+#include "tools/convert/glb_io.h"
+#include "tools/convert/level_compile.h"
+#include "tools/convert/level_src.h"
+
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <filesystem>
+#include <string>
+#include <vector>
+
+namespace
+{
+
+int gFailures = 0;
+
+void Check(bool cond, const char* msg)
+{
+	if (!cond)
+	{
+		std::fprintf(stderr, "FAIL: %s\n", msg);
+		++gFailures;
+	}
+}
+
+float Dot3(const float* a, const float* b)
+{
+	return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+}
+
+df3convert::SceneMesh MakeQuadMesh(const std::string& name,
+								   const std::string& mat,
+								   const float p0[3],
+								   const float p1[3],
+								   const float p2[3],
+								   const float p3[3],
+								   const float n[3],
+								   uint32_t modelIdx = 0)
+{
+	df3convert::SceneMesh m;
+	m.name = name;
+	m.material = mat;
+	m.modelIdx = modelIdx;
+	const float* pts[4] = { p0, p1, p2, p3 };
+	const float uvs[4][2] = { { 0.0f, 0.0f }, { 1.0f, 0.0f }, { 1.0f, 1.0f }, { 0.0f, 1.0f } };
+	for (int i = 0; i < 4; ++i)
+	{
+		m.positions.insert(m.positions.end(), { pts[i][0], pts[i][1], pts[i][2] });
+		m.normals.insert(m.normals.end(), { n[0], n[1], n[2] });
+		m.uv0.insert(m.uv0.end(), { uvs[i][0], uvs[i][1] });
+	}
+	m.indices = { 0, 1, 2, 0, 2, 3 };
+	return m;
+}
+
+df3convert::PatchInput MakeTestPatch()
+{
+	df3convert::PatchInput p;
+	p.width = 3;
+	p.height = 3;
+	p.regionIdx = 0;
+	p.modelIdx = 0;
+	p.materialIdx = 0;
+	p.contentFlags = 1u;
+	p.ctrl.resize(9);
+	const float xs[3] = { 0.0f, 64.0f, 128.0f };
+	const float ys[3] = { 0.0f, 64.0f, 128.0f };
+	for (uint32_t y = 0; y < 3; ++y)
+	{
+		for (uint32_t x = 0; x < 3; ++x)
+		{
+			auto& v = p.ctrl[y * 3 + x];
+			v.pos[0] = xs[x];
+			v.pos[1] = ys[y];
+			v.pos[2] = (x == 1 ? 40.0f : 0.0f) + (y == 1 ? 24.0f : 0.0f);
+			v.uv0[0] = (float)x;
+			v.uv0[1] = (float)y;
+		}
+	}
+	return p;
+}
+
+void TestNormalWeldSpatialAndAngles()
+{
+	// Invalid angles refused loudly.
+	float p0[3] = { 0, 0, 0 };
+	float n0[3] = { 0, 0, 1 };
+	df3asset::WeldVertex one{ p0, n0 };
+	Check(df3asset::WeldVertexNormals(&one, 1, 0.0f, 0.01f) == -1, "weld rejects 0 deg");
+	Check(df3asset::WeldVertexNormals(&one, 1, -10.0f, 0.01f) == -1, "weld rejects negative deg");
+	Check(df3asset::WeldVertexNormals(&one, 1, 180.0f, 0.01f) == -1, "weld rejects 180 deg");
+
+	// Pair separated by 0.005u (within eps=0.01u) with 30 deg normal angle -> must weld at 45 deg.
+	// Third vertex at same point with 90 deg normal -> must stay sharp at 45 deg.
+	// Fourth vertex 0.05u away (> eps) with 30 deg normal -> must NOT weld.
+	const float rad30 = 30.0f * 3.14159265358979323846f / 180.0f;
+	float pos[4][3] = {
+		{ 10.0f, 20.0f, 30.0f },
+		{ 10.005f, 20.0f, 30.0f },
+		{ 10.0f, 20.003f, 30.0f },
+		{ 10.05f, 20.0f, 30.0f },
+	};
+	float nrm[4][3] = {
+		{ 0.0f, 0.0f, 1.0f },
+		{ std::sin(rad30), 0.0f, std::cos(rad30) },
+		{ 1.0f, 0.0f, 0.0f },
+		{ std::sin(rad30), 0.0f, std::cos(rad30) },
+	};
+	df3asset::WeldVertex verts[4] = {
+		{ pos[0], nrm[0] },
+		{ pos[1], nrm[1] },
+		{ pos[2], nrm[2] },
+		{ pos[3], nrm[3] },
+	};
+
+	const int changed = df3asset::WeldVertexNormals(verts, 4, 45.0f, 0.01f);
+	Check(changed == 2, "spatial weld changes exactly the 30-deg pair within epsilon");
+	Check(Dot3(nrm[0], nrm[1]) > 0.9999f, "30-deg pair within epsilon welded to same normal");
+	Check(std::fabs(nrm[2][0] - 1.0f) < 1e-5f && std::fabs(nrm[2][2]) < 1e-5f,
+		  "90-deg corner preserved sharp at 45-deg threshold");
+	Check(std::fabs(nrm[3][0] - std::sin(rad30)) < 1e-5f && std::fabs(nrm[3][2] - std::cos(rad30)) < 1e-5f,
+		  "vertex outside epsilon untouched");
+
+	// Order independence: reverse order produces identical normals.
+	float nrmRev[4][3] = {
+		{ std::sin(rad30), 0.0f, std::cos(rad30) },
+		{ 1.0f, 0.0f, 0.0f },
+		{ std::sin(rad30), 0.0f, std::cos(rad30) },
+		{ 0.0f, 0.0f, 1.0f },
+	};
+	df3asset::WeldVertex rev[4] = {
+		{ pos[3], nrmRev[0] },
+		{ pos[2], nrmRev[1] },
+		{ pos[1], nrmRev[2] },
+		{ pos[0], nrmRev[3] },
+	};
+	Check(df3asset::WeldVertexNormals(rev, 4, 45.0f, 0.01f) == 2, "reverse order changes 2");
+	Check(Dot3(nrmRev[3], nrm[0]) > 0.99999f, "spatial weld is order-independent");
+}
+
+void TestConvertWorldNormalWeldAndTangents()
+{
+	// Two quads with DIFFERENT materials (so they land in separate clusters of model 0)
+	// meeting along x=0 with a 30-deg bevel angle, plus a 3rd quad meeting at 90 deg.
+	// Pre-populate stale tangents to verify tangent recomputation after normal welding.
+	const float rad30 = 30.0f * 3.14159265358979323846f / 180.0f;
+	const float a0[3] = { -64.0f, 0.0f, 0.0f };
+	const float a1[3] = { 0.0f, 0.0f, 0.0f };
+	const float a2[3] = { 0.0f, 64.0f, 0.0f };
+	const float a3[3] = { -64.0f, 64.0f, 0.0f };
+	const float na[3] = { 0.0f, 0.0f, 1.0f };
+
+	const float b0[3] = { 0.002f, 0.0f, 0.0f }; // slight 0.002u seam offset
+	const float b1[3] = { 64.0f * std::cos(rad30), 0.0f, -64.0f * std::sin(rad30) };
+	const float b2[3] = { 64.0f * std::cos(rad30), 64.0f, -64.0f * std::sin(rad30) };
+	const float b3[3] = { 0.002f, 64.0f, 0.0f };
+	const float nb[3] = { std::sin(rad30), 0.0f, std::cos(rad30) };
+
+	const float c0[3] = { -64.0f, 0.0f, 0.0f };
+	const float c1[3] = { -64.0f, 64.0f, 0.0f };
+	const float c2[3] = { -64.0f, 64.0f, -64.0f };
+	const float c3[3] = { -64.0f, 0.0f, -64.0f };
+	const float nc[3] = { -1.0f, 0.0f, 0.0f };
+
+	df3convert::LevelSource src;
+	src.materials.push_back({ "texture/mat_a", 0u, 1u });
+	src.materials.push_back({ "texture/mat_b", 0u, 1u });
+	src.materials.push_back({ "texture/mat_c", 0u, 1u });
+	auto ma = MakeQuadMesh("bevel_a", "texture/mat_a", a0, a1, a2, a3, na);
+	auto mb = MakeQuadMesh("bevel_b", "texture/mat_b", b0, b1, b2, b3, nb);
+	auto mc = MakeQuadMesh("wall_c", "texture/mat_c", c0, c1, c2, c3, nc);
+	// Bogus tangents parallel to normal on ma/mb to verify invalidation & recompute.
+	ma.attrBits |= dfw::kAttrTangent;
+	mb.attrBits |= dfw::kAttrTangent;
+	for (int i = 0; i < 4; ++i)
+	{
+		ma.tangents.insert(ma.tangents.end(), { 0.0f, 0.0f, 1.0f, 1.0f });
+		mb.tangents.insert(mb.tangents.end(), { 0.0f, 0.0f, 1.0f, 1.0f });
+	}
+	src.meshes = { ma, mb, mc };
+
+	dfw::World weldedWorld;
+	df3convert::CompileOptions opt;
+	opt.normalWeldAngle = 45.0f;
+	df3convert::CompileStats stats;
+	std::string err;
+	Check(df3convert::CompileLevel(src, 1u, opt, weldedWorld, &stats, err), "CompileLevel welded succeeds");
+	Check(stats.weldedNormals == 4, "exact 4 seam vertices welded across two clusters");
+
+	// Find seam vertices at (0, 0, 0) in cluster mat_a and cluster mat_b.
+	float normA[3] = { 0, 0, 0 }, normB[3] = { 0, 0, 0 }, normC[3] = { 0, 0, 0 };
+	bool foundA = false, foundB = false, foundC = false;
+	for (const auto& cl : weldedWorld.clusters)
+	{
+		const std::string& mname = weldedWorld.materials[cl.materialIdx].name;
+		for (uint32_t i = 0; i < cl.VertexCount(); ++i)
+		{
+			const float* p = &cl.positions[(size_t)i * 3];
+			const float* n = &cl.normals[(size_t)i * 3];
+			if (mname == "texture/mat_a" && std::fabs(p[0]) < 0.01f && std::fabs(p[1]) < 0.01f)
+			{
+				std::memcpy(normA, n, sizeof(normA));
+				foundA = true;
+				Check((cl.attrBits & dfw::kAttrTangent) != 0 && cl.tangents.size() == (size_t)cl.VertexCount() * 4,
+					  "welded cluster recomputed tangents");
+				if (cl.tangents.size() == (size_t)cl.VertexCount() * 4)
+				{
+					const float* t = &cl.tangents[(size_t)i * 4];
+					Check(std::fabs(Dot3(n, t)) < 1e-3f, "recomputed tangent is orthogonal to welded normal");
+				}
+			}
+			if (mname == "texture/mat_b" && std::fabs(p[0]) < 0.01f && std::fabs(p[1]) < 0.01f)
+			{
+				std::memcpy(normB, n, sizeof(normB));
+				foundB = true;
+			}
+			if (mname == "texture/mat_c" && std::fabs(p[0] + 64.0f) < 0.01f && std::fabs(p[1]) < 0.01f &&
+				std::fabs(p[2]) < 0.01f)
+			{
+				std::memcpy(normC, n, sizeof(normC));
+				foundC = true;
+			}
+		}
+	}
+	Check(foundA && foundB && foundC, "located all seam vertices after optimization");
+	Check(Dot3(normA, normB) > 0.9999f, "cross-cluster 30-deg bevel seam welded smoothly");
+	Check(std::fabs(normC[0] + 1.0f) < 1e-4f && std::fabs(normC[2]) < 1e-4f, "90-deg wall corner stayed sharp");
+
+	// Opt-out with --weld-angle 0 leaves normals untouched.
+	dfw::World unweldedWorld;
+	opt.normalWeldAngle = 0.0f;
+	df3convert::CompileStats statsOff;
+	Check(df3convert::CompileLevel(src, 1u, opt, unweldedWorld, &statsOff, err), "CompileLevel unwelded succeeds");
+	Check(statsOff.weldedNormals == 0, "weld-angle 0 disables normal welding");
+}
+
+void TestCollisionGlbAndRenderDecoupling(const std::string& tmpDir)
+{
+	std::filesystem::remove_all(tmpDir);
+
+	df3convert::LevelSource src;
+	src.materials.push_back({ "texture/floor", 0x10u, 1u });
+	src.materials.push_back({ "texture/door", 0x20u, 1u });
+	src.entities = "{ \"classname\" \"worldspawn\" }\n";
+
+	// Render floor mesh (model 0).
+	const float f0[3] = { -128, -128, 0 };
+	const float f1[3] = { 128, -128, 0 };
+	const float f2[3] = { 128, 128, 0 };
+	const float f3[3] = { -128, 128, 0 };
+	const float up[3] = { 0, 0, 1 };
+	src.meshes.push_back(MakeQuadMesh("floor_vis", "texture/floor", f0, f1, f2, f3, up, 0));
+
+	// Patch with solid collision.
+	src.patches.push_back(MakeTestPatch());
+
+	// Blender-authored collision.glb meshes:
+	//   1. world (model 0) default contentFlags=0 -> falls back to material/CONTENTS_SOLID
+	//   2. submodel *1 (model 1) with explicit custom contentFlags/surfaceFlags
+	auto colWorld = MakeQuadMesh("col_floor", "texture/floor", f0, f1, f2, f3, up, 0);
+	colWorld.contentFlags = 0u;
+	auto colDoor = MakeQuadMesh("col_door", "texture/door", f0, f1, f2, f3, up, 1);
+	colDoor.contentFlags = 0x10001u; // CONTENTS_SOLID | CONTENTS_PLAYERCLIP
+	colDoor.surfaceFlags = 0x400u;
+	src.collisionMeshes = { colWorld, colDoor };
+
+	// Also an authored text colmesh attached to model 1 via collision.src.
+	df3convert::AuthoredColMesh textCol;
+	textCol.modelIdx = 1;
+	textCol.contentFlags = 1u;
+	textCol.surfaceFlags = 0x800u;
+	textCol.materialIdx = 1;
+	textCol.vertices = { 0, 0, 16, 32, 0, 16, 32, 32, 16 };
+	textCol.indices = { 0, 1, 2 };
+	src.extraColMeshes.push_back(textCol);
+
+	std::string err;
+	Check(df3convert::WriteLevelSourceDir(tmpDir, src, err), "WriteLevelSourceDir with collision.glb");
+	Check(std::filesystem::exists(tmpDir + "/collision.glb"), "collision.glb written on disk");
+
+	df3convert::LevelSource loaded;
+	uint64_t hashA = 0;
+	Check(df3convert::ReadLevelSourceDir(tmpDir, loaded, err, &hashA), "ReadLevelSourceDir loads collision.glb");
+	Check(loaded.collisionMeshes.size() == 2, "round-tripped 2 collision.glb meshes");
+	Check(loaded.collisionMeshes[1].modelIdx == 1 && loaded.collisionMeshes[1].contentFlags == 0x10001u &&
+			  loaded.collisionMeshes[1].surfaceFlags == 0x400u,
+		  "collision.glb preserves df3_model, df3_cflags, df3_sflags");
+	Check(loaded.extraColMeshes.size() == 1 && loaded.extraColMeshes[0].modelIdx == 1,
+		  "collision.src colmesh preserves modelIdx");
+
+	// Compile variant A: compat render patches, weld off.
+	dfw::World worldA;
+	df3convert::CompileOptions optA;
+	optA.tess.mode = df3convert::PatchMode::Compat;
+	optA.colPatchMode = df3convert::PatchMode::Compat;
+	optA.normalWeldAngle = 0.0f;
+	Check(df3convert::CompileLevel(loaded, hashA, optA, worldA, nullptr, err), "CompileLevel variant A");
+	Check(worldA.models.size() == 2, "world has model 0 + submodel 1");
+	Check(worldA.models[0].colMeshCount == 2, "model 0 has 1 patch colMesh + 1 collision.glb colMesh");
+	Check(worldA.models[1].colMeshCount == 2, "model 1 has 1 collision.glb + 1 collision.src colMesh");
+	Check(worldA.models[1].maxs[0] >= 127.0f && worldA.models[1].mins[0] <= -127.0f,
+		  "model 1 bounds include colMeshes even with 0 render clusters");
+
+	// Compile variant B: radically modified scene.glb (add huge visual wall across corridor)
+	// + Adaptive render patches + 45-deg normal welding, while COLL source is UNTOUCHED.
+	df3convert::LevelSource modified = loaded;
+	const float w0[3] = { 32, -128, 0 };
+	const float w1[3] = { 32, 128, 0 };
+	const float w2[3] = { 32, 128, 128 };
+	const float w3[3] = { 32, -128, 128 };
+	const float wn[3] = { -1, 0, 0 };
+	modified.meshes.push_back(MakeQuadMesh("visual_blocker", "texture/floor", w0, w1, w2, w3, wn, 0));
+
+	dfw::World worldB;
+	df3convert::CompileOptions optB;
+	optB.tess.mode = df3convert::PatchMode::Adaptive;
+	optB.colPatchMode = df3convert::PatchMode::Compat; // default: decoupled from render patch mode!
+	optB.normalWeldAngle = 45.0f;
+	Check(df3convert::CompileLevel(modified, hashA ^ 0x55AAu, optB, worldB, nullptr, err), "CompileLevel variant B");
+
+	// Render geometry MUST differ, while COLL chunk MUST be 100% identical!
+	Check(worldA.info.geometryHash != worldB.info.geometryHash, "render edit changes geometryHash");
+	Check(worldA.clusters[0].VertexCount() != worldB.clusters[0].VertexCount(),
+		  "render edit + adaptive patches changed render cluster vertex count");
+
+	Check(worldA.collision.planes.size() == worldB.collision.planes.size(), "COLL planes count invariant");
+	Check(worldA.collision.brushes.size() == worldB.collision.brushes.size(), "COLL brushes count invariant");
+	Check(worldA.collision.meshes.size() == worldB.collision.meshes.size(), "COLL colMeshes count invariant");
+	Check(worldA.collision.meshBvh.size() == worldB.collision.meshBvh.size(), "COLL meshBvh invariant");
+	Check(worldA.collision.meshOrder == worldB.collision.meshOrder, "COLL meshOrder invariant");
+	for (size_t i = 0; i < worldA.collision.meshes.size(); ++i)
+	{
+		const auto& a = worldA.collision.meshes[i];
+		const auto& b = worldB.collision.meshes[i];
+		Check(a.contentFlags == b.contentFlags && a.surfaceFlags == b.surfaceFlags &&
+				  a.materialIdx == b.materialIdx && a.vertices == b.vertices && a.indices == b.indices &&
+				  a.triOrder == b.triOrder && a.triBvh.size() == b.triBvh.size(),
+			  "every ColMesh in COLL is bit-identical across render/patch-mode edits");
+	}
+
+	std::filesystem::remove_all(tmpDir);
+}
+
+} // namespace
+
+int main(int argc, char** argv)
+{
+	const std::string tmpDir = (argc > 1 && argv[1][0]) ? std::string(argv[1]) : std::string("convert_test_tmp");
+	TestNormalWeldSpatialAndAngles();
+	TestConvertWorldNormalWeldAndTangents();
+	TestCollisionGlbAndRenderDecoupling(tmpDir);
+
+	if (gFailures != 0)
+	{
+		std::fprintf(stderr, "convert_test: %d failure(s)\n", gFailures);
+		return 1;
+	}
+	std::printf("convert_test: ok\n");
+	return 0;
+}

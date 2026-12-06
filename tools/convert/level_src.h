@@ -16,7 +16,8 @@ Free Software Foundation -- version 2 only, not "or any later version".
 //   entities.src   raw UTF-8 entity list
 //   scene.glb      render geometry (glTF 2.0, editable in Blender out of the box)
 //   patches.src    Bezier patch control grids (tessellated offline by df3convert, FMT-04)
-//   collision.src  separate convex brush hulls + collision meshes (GEO-09)
+//   collision.src  separate convex brush hulls + legacy text colmeshes (GEO-09)
+//   collision.glb  optional Blender-authored collision meshes (glTF 2.0, GEO-09)
 
 #include "src/asset/dfw.h"
 #include "tools/convert/glb_io.h"
@@ -36,6 +37,16 @@ struct ModelBrushRange
 	uint32_t firstBrush = 0;
 	uint32_t brushCount = 0;
 	uint32_t contents = 0;
+};
+
+struct AuthoredColMesh
+{
+	uint32_t modelIdx = 0;
+	uint32_t contentFlags = 0;
+	uint32_t surfaceFlags = 0;
+	uint32_t materialIdx = 0;
+	std::vector<float> vertices;
+	std::vector<uint32_t> indices;
 };
 
 struct LevelSource
@@ -61,7 +72,8 @@ struct LevelSource
 	std::vector<dfw::ColPlane> planes;
 	std::vector<dfw::ColBrushSide> brushSides;
 	std::vector<dfw::ColBrush> brushes;
-	std::vector<dfw::ColMesh> extraColMeshes;
+	std::vector<AuthoredColMesh> extraColMeshes;
+	std::vector<SceneMesh> collisionMeshes; // optional collision.glb (GEO-09)
 };
 
 bool WriteLevelSourceDir(const std::string& dir, const LevelSource& src, std::string& err);

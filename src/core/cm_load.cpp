@@ -998,8 +998,7 @@ static void CM_LoadMap_Actual( const char *name, qboolean clientload, int *check
 		// Try DF3 native .dfw map (level/<map>.dfw) before legacy retail .bsp (FMT-03).
 		if ( CM_TryLoadDfwMap( name, cm, &last_checksum ) )
 		{
-			for ( int bi = 0; bi < cm.numBrushes; ++bi )
-				CM_OrOfAllContentsFlagsInMap |= cm.brushes[bi].contents;
+			CM_OrOfAllContentsFlagsInMap |= CM_DfwOrContents( cm );
 			{
 				const int before = CM_InlineModelsBefore( cm );
 				if ( before + cm.numSubModels > BOX_MODEL_HANDLE ) {

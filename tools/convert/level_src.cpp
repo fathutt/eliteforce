@@ -478,7 +478,7 @@ bool ParseCollisionSrc(const std::string& text, LevelSource& out, std::string& e
 	std::vector<std::string> t;
 	bool sawHeader = false;
 	bool inMesh = false;
-	dfw::ColMesh curMesh;
+	AuthoredColMesh curMesh;
 
 	while (std::getline(ss, line))
 	{
@@ -519,10 +519,11 @@ bool ParseCollisionSrc(const std::string& text, LevelSource& out, std::string& e
 		}
 		else if (t[0] == "colmesh" && t.size() >= 4)
 		{
-			curMesh = dfw::ColMesh{};
+			curMesh = AuthoredColMesh{};
 			curMesh.contentFlags = ParseU32(t[1]);
 			curMesh.surfaceFlags = ParseU32(t[2]);
 			curMesh.materialIdx = ParseU32(t[3]);
+			curMesh.modelIdx = (t.size() >= 5) ? ParseU32(t[4]) : 0u;
 			inMesh = true;
 		}
 		else if (t[0] == "cv" && inMesh && t.size() >= 4)
@@ -712,7 +713,10 @@ bool WriteLevelSourceDir(const std::string& dir, const LevelSource& src, std::st
 		}
 		for (const auto& cm : src.extraColMeshes)
 		{
-			s << "colmesh " << cm.contentFlags << " " << cm.surfaceFlags << " " << cm.materialIdx << "\n";
+			s << "colmesh " << cm.contentFlags << " " << cm.surfaceFlags << " " << cm.materialIdx;
+			if (cm.modelIdx != 0)
+				s << " " << cm.modelIdx;
+			s << "\n";
 			for (size_t i = 0; i + 2 < cm.vertices.size(); i += 3)
 				s << "cv " << FmtF(cm.vertices[i]) << " " << FmtF(cm.vertices[i + 1]) << " "
 				  << FmtF(cm.vertices[i + 2]) << "\n";
@@ -721,6 +725,13 @@ bool WriteLevelSourceDir(const std::string& dir, const LevelSource& src, std::st
 			s << "end\n";
 		}
 		if (!WriteTextFile(dir + "/collision.src", s.str(), err))
+			return false;
+	}
+
+	// 6. collision.glb (optional Blender-authored collision meshes, GEO-09)
+	if (!src.collisionMeshes.empty())
+	{
+		if (!WriteSceneGlb(dir + "/collision.glb", src.collisionMeshes, err))
 			return false;
 	}
 
@@ -769,6 +780,17 @@ bool ReadLevelSourceDir(const std::string& dir, LevelSource& out, std::string& e
 	{
 		HashAppend(h, text.data(), text.size());
 		if (!ParseCollisionSrc(text, out, err))
+			return false;
+	}
+
+	std::string colGlbBytes;
+	if (!ReadFileBytes(dir + "/collision.glb", colGlbBytes, false, err))
+		return false;
+	if (!colGlbBytes.empty())
+	{
+		HashAppend(h, colGlbBytes.data(), colGlbBytes.size());
+		if (!ReadSceneGlbBytes(reinterpret_cast<const uint8_t*>(colGlbBytes.data()), colGlbBytes.size(),
+							   out.collisionMeshes, err))
 			return false;
 	}
 

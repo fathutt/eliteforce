@@ -27,6 +27,14 @@ namespace df3convert
 struct CompileOptions
 {
 	TessOptions tess;
+	// Collision tessellation mode for Bezier patches (GEO-09): decoupled from
+	// render tess.mode so switching render patches to Adaptive never alters COLL.
+	PatchMode colPatchMode = PatchMode::Compat;
+	// Angle-threshold normal welding for world/submodel geometry (GEO-02).
+	// Default 45 deg smooths faceted columns/bevels while keeping 90-deg corners sharp.
+	// <= 0 disables normal welding.
+	float normalWeldAngle = 45.0f;
+	float normalWeldEpsilon = 0.01f; // DF3 units (~0.25 mm)
 };
 
 struct CompileStats
@@ -38,6 +46,7 @@ struct CompileStats
 	uint32_t outputTriangles = 0;
 	uint32_t outputColBrushes = 0;
 	uint32_t outputColMeshes = 0;
+	uint32_t weldedNormals = 0;
 };
 
 bool CompileLevel(const LevelSource& src,

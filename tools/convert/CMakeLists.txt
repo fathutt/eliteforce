@@ -37,6 +37,7 @@ add_library(df3_convert_lib STATIC
 	"${CMAKE_CURRENT_SOURCE_DIR}/patch_tess.cpp"
 	"${CMAKE_SOURCE_DIR}/src/asset/dfw.cpp"
 	"${CMAKE_SOURCE_DIR}/src/asset/dfl.cpp"
+	"${CMAKE_SOURCE_DIR}/src/asset/normal_weld.cpp"
 	"${CMAKE_SOURCE_DIR}/src/render/vulkan/utils/mikktspace/mikktspace.c"
 	)
 set_target_properties(df3_convert_lib PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF)

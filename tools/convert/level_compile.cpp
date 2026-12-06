@@ -10,6 +10,8 @@ Free Software Foundation -- version 2 only, not "or any later version".
 
 #include "tools/convert/level_compile.h"
 
+#include "src/asset/normal_weld.h"
+
 #include <algorithm>
 #include <array>
 #include <cctype>
@@ -166,6 +168,10 @@ bool CompileLevel(const LevelSource& src,
 		modelCount = std::max(modelCount, m.modelIdx + 1);
 	for (const auto& p : src.patches)
 		modelCount = std::max(modelCount, p.modelIdx + 1);
+	for (const auto& ecm : src.extraColMeshes)
+		modelCount = std::max(modelCount, ecm.modelIdx + 1);
+	for (const auto& cm : src.collisionMeshes)
+		modelCount = std::max(modelCount, cm.modelIdx + 1);
 
 	outWorld.models.resize(modelCount);
 	for (size_t i = 0; i < src.models.size(); ++i)
@@ -183,11 +189,24 @@ bool CompileLevel(const LevelSource& src,
 	outWorld.collision.brushes = src.brushes;
 
 	// 1. Offline Bezier patch tessellation (FMT-04).
+	// Collision patches use opt.colPatchMode independently from render opt.tess.mode (GEO-09).
 	std::vector<TessMesh> tessPatches;
+	std::vector<TessMesh> colTessPatches;
+	const std::vector<TessMesh>* colTessPtr = &tessPatches;
 	if (!src.patches.empty())
 	{
 		if (!TessellatePatches(src.patches, opt.tess, tessPatches, err))
 			return false;
+		if (opt.colPatchMode != opt.tess.mode)
+		{
+			TessOptions colOpt = opt.tess;
+			colOpt.mode = opt.colPatchMode;
+			colOpt.computeTangents = false;
+			colOpt.lodLevels = 1;
+			if (!TessellatePatches(src.patches, colOpt, colTessPatches, err))
+				return false;
+			colTessPtr = &colTessPatches;
+		}
 	}
 
 	// 2. Group & merge surfaces into material-merged clusters per (model, region, material, fog, lightmap, styles).
@@ -268,11 +287,13 @@ bool CompileLevel(const LevelSource& src,
 		// Add collision triangle mesh for solid/clip patches (replaces CM_GeneratePatchCollide).
 		if (cflags != 0)
 		{
-			perModelColMeshes[p.modelIdx].push_back(BuildColMeshFromTess(tm, cflags, sflags, matIdx));
+			const TessMesh& colTm = (*colTessPtr)[i];
+			if (!colTm.positions.empty() && !colTm.indices.empty())
+				perModelColMeshes[p.modelIdx].push_back(BuildColMeshFromTess(colTm, cflags, sflags, matIdx));
 		}
 	}
 
-	// Extra authored collision meshes from collision.src attach to model 0.
+	// Extra authored collision meshes from collision.src attach to their declared modelIdx.
 	for (const auto& ecm : src.extraColMeshes)
 	{
 		if (ecm.vertices.empty() || ecm.indices.empty())
@@ -280,16 +301,82 @@ bool CompileLevel(const LevelSource& src,
 		TessMesh tm;
 		tm.positions = ecm.vertices;
 		tm.indices = ecm.indices;
-		perModelColMeshes[0].push_back(BuildColMeshFromTess(tm, ecm.contentFlags, ecm.surfaceFlags, ecm.materialIdx));
+		perModelColMeshes[ecm.modelIdx].push_back(
+			BuildColMeshFromTess(tm, ecm.contentFlags, ecm.surfaceFlags, ecm.materialIdx));
+	}
+
+	// Blender-authored collision meshes from optional collision.glb (GEO-09).
+	for (const auto& cm : src.collisionMeshes)
+	{
+		if (cm.positions.empty() || cm.indices.empty())
+			continue;
+		const uint32_t matIdx = ensureMaterial(cm.material);
+		const uint32_t matContent = outWorld.materials[matIdx].contentFlags;
+		const uint32_t cflags = cm.contentFlags != 0 ? cm.contentFlags
+													 : (matContent != 0 ? matContent : kContentsSolid);
+		const uint32_t sflags = cm.surfaceFlags | outWorld.materials[matIdx].surfaceFlags;
+		TessMesh tm;
+		tm.positions = cm.positions;
+		tm.indices = cm.indices;
+		perModelColMeshes[cm.modelIdx].push_back(BuildColMeshFromTess(tm, cflags, sflags, matIdx));
 	}
 
 	// Flatten clusters ordered by modelIdx so each Model holds a contiguous slice!
 	std::vector<std::vector<dfw::Cluster>> perModelClusters(modelCount);
 	for (auto& kv : merged)
+		perModelClusters[kv.second.modelIdx].push_back(std::move(kv.second));
+
+	// 3. Offline angle-threshold normal welding across all clusters per model (GEO-02).
+	// Runs before tangent calculation and vertex deduplication; invalidates pre-authored
+	// tangents on clusters whose normals changed so MikkTSpace recomputes them cleanly.
+	uint32_t totalWeldedNormals = 0;
+	if (opt.normalWeldAngle > 0.0f && opt.normalWeldAngle < 180.0f)
 	{
-		dfw::Cluster& c = kv.second;
-		OptimizeCluster(c, opt.tess.lodLevels, opt.tess.computeTangents);
-		perModelClusters[c.modelIdx].push_back(std::move(c));
+		for (uint32_t mi = 0; mi < modelCount; ++mi)
+		{
+			auto& clusters = perModelClusters[mi];
+			size_t totalVerts = 0;
+			for (const auto& c : clusters)
+				totalVerts += c.VertexCount();
+			if (totalVerts < 2)
+				continue;
+
+			std::vector<df3asset::WeldVertex> weldList;
+			weldList.reserve(totalVerts);
+			std::vector<std::vector<float>> origNormals;
+			origNormals.reserve(clusters.size());
+			for (auto& c : clusters)
+			{
+				origNormals.push_back(c.normals);
+				const uint32_t vc = c.VertexCount();
+				for (uint32_t vi = 0; vi < vc; ++vi)
+				{
+					weldList.push_back({ &c.positions[(size_t)vi * 3], &c.normals[(size_t)vi * 3] });
+				}
+			}
+
+			const int welded = df3asset::WeldVertexNormals(
+				weldList.data(), (int)weldList.size(), opt.normalWeldAngle, opt.normalWeldEpsilon);
+			if (welded > 0)
+			{
+				totalWeldedNormals += (uint32_t)welded;
+				for (size_t ci = 0; ci < clusters.size(); ++ci)
+				{
+					if (clusters[ci].normals != origNormals[ci])
+					{
+						clusters[ci].attrBits &= ~dfw::kAttrTangent;
+						clusters[ci].tangents.clear();
+					}
+				}
+			}
+		}
+	}
+
+	// 4. Tangent generation, meshoptimizer deduplication/cache/overdraw/fetch, and discrete LODs.
+	for (uint32_t mi = 0; mi < modelCount; ++mi)
+	{
+		for (auto& c : perModelClusters[mi])
+			OptimizeCluster(c, opt.tess.lodLevels, opt.tess.computeTangents);
 	}
 
 	for (uint32_t mi = 0; mi < modelCount; ++mi)
@@ -329,6 +416,16 @@ bool CompileLevel(const LevelSource& src,
 				{
 					mod.mins[a] = std::min(mod.mins[a], b.mins[a]);
 					mod.maxs[a] = std::max(mod.maxs[a], b.maxs[a]);
+				}
+			}
+			for (uint32_t cmi = 0;
+				 cmi < mod.colMeshCount && (mod.firstColMesh + cmi) < outWorld.collision.meshes.size(); ++cmi)
+			{
+				const auto& cm = outWorld.collision.meshes[mod.firstColMesh + cmi];
+				for (int a = 0; a < 3; ++a)
+				{
+					mod.mins[a] = std::min(mod.mins[a], cm.mins[a]);
+					mod.maxs[a] = std::max(mod.maxs[a], cm.maxs[a]);
 				}
 			}
 		}
@@ -448,6 +545,7 @@ bool CompileLevel(const LevelSource& src,
 		}
 		stats->outputColBrushes = (uint32_t)outWorld.collision.brushes.size();
 		stats->outputColMeshes = (uint32_t)outWorld.collision.meshes.size();
+		stats->weldedNormals = totalWeldedNormals;
 	}
 
 	return true;

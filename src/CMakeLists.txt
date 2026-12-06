@@ -235,6 +235,8 @@ set(EngineLibraries ${EngineLibraries} Threads::Threads)
 		"${SrcDir}/asset/dfl.cpp"
 		"${SrcDir}/asset/dfm.h"
 		"${SrcDir}/asset/dfm.cpp"
+		"${SrcDir}/asset/normal_weld.h"
+		"${SrcDir}/asset/normal_weld.cpp"
 		"${SrcDir}/core/saved_game_helper.h"
 		"${SrcDir}/core/saved_game_helper_fwd.h"
 		"${SrcDir}/core/scope_guard.h"

@@ -42,6 +42,7 @@ struct SceneMesh
 	uint32_t regionIdx = 0;
 	uint32_t attrBits = 0;
 	uint32_t surfaceFlags = 0;
+	uint32_t contentFlags = 0; // optional df3_cflags (used by collision.glb, GEO-09)
 	int32_t fogNum = -1;
 	int16_t lightmapNum[4] = { -3, -3, -3, -3 };
 	uint8_t lightmapStyles[4] = { dfw::kLightStyleNone, dfw::kLightStyleNone, dfw::kLightStyleNone,
