@@ -5,7 +5,7 @@ status: pending
 effort: m
 tags: ["pil", "пилот", "owner"]
 phase: "9 Уровни"
-dependencies: ["BEN-110", "CAM-02", "IBL-01", "PBR-45", "PBR-48", "PIL-01", "SKY-09", "UI-20", "UI-99", "VOL-06"]
+dependencies: ["BEN-110", "IBL-01", "PBR-45", "PBR-48", "PIL-01", "SKY-09", "VOL-06"]
 ---
 
 ## Задача
