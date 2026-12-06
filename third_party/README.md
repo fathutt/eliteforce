@@ -30,6 +30,7 @@ vendoring, not after.
 | `gsl-lite/` | 0.41.0 | MIT | `shared/qcommon/safe/`, engine and both games |
 | `libjpeg-turbo/` | 2.1.5 | IJG + BSD-3 + zlib | texture loading |
 | `libpng/` | 1.6.58 | libpng (BSD-like) | texture loading |
+| `meshoptimizer/` | v0.25 (`6daea469`) | MIT | offline mesh optimization & LOD generation in `tools/convert/` (`FMT-04`) |
 | `minizip/` | from zlib 1.3, 18 Aug 2023 | zlib | `.pk3` reading |
 | `vma/` | 3.4.0 | MIT | Vulkan memory allocation |
 | `volk/` | header 359 | MIT | Vulkan entry point loading |
