@@ -505,11 +505,14 @@ static void Cmd_TokenizeString2( const char *text_in, qboolean ignoreQuotes ) {
 
 	Q_strncpyz( cmd_cmd, text_in, sizeof(cmd_cmd) );
 
-	text = text_in;
+	// Tokenize the already-bounded cmd_cmd copy and keep textOut inside
+	// cmd_tokenized so long startup command lines cannot overflow .bss (FND-58).
+	text = cmd_cmd;
 	textOut = cmd_tokenized;
+	char * const textOutEnd = cmd_tokenized + sizeof( cmd_tokenized ) - 1;
 
 	while ( 1 ) {
-		if ( cmd_argc == MAX_STRING_TOKENS ) {
+		if ( cmd_argc == MAX_STRING_TOKENS || textOut >= textOutEnd ) {
 			return;			// this is usually something malicious
 		}
 
@@ -548,7 +551,10 @@ static void Cmd_TokenizeString2( const char *text_in, qboolean ignoreQuotes ) {
 			cmd_argc++;
 			text++;
 			while ( *text && *text != '"' ) {
-				*textOut++ = *text++;
+				if ( textOut < textOutEnd ) {
+					*textOut++ = *text;
+				}
+				text++;
 			}
 			*textOut++ = 0;
 			if ( !*text ) {
@@ -577,7 +583,10 @@ static void Cmd_TokenizeString2( const char *text_in, qboolean ignoreQuotes ) {
 				break;
 			}
 
-			*textOut++ = *text++;
+			if ( textOut < textOutEnd ) {
+				*textOut++ = *text;
+			}
+			text++;
 		}
 
 		*textOut++ = 0;
