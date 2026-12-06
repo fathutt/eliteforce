@@ -99,6 +99,7 @@
 42 tools/verify/fixtures/base/ui/menus.txt
 4284 tools/verify/fixtures/tone.mp3
 4784 tools/verify/fixtures/tone.ogg
+12197 tools/verify/fixtures/tone_6ch.ogg
 32391 tools/verify/fixtures/tone_stereo.mp3
 15223 tools/verify/fixtures/tone_stereo.ogg
 4511 tools/verify/fixtures/tone_zerocount.mp3
