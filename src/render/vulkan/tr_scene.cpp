@@ -640,13 +640,6 @@ void RE_BeginScene( const refdef_t *fd ) {
 	tr.refdef.num_dlights = r_numdlights - r_firstSceneDlight;
 	tr.refdef.dlights = &backEndData->dlights[r_firstSceneDlight];
 
-	// Add the decals here because decals add polys and we need to ensure
-	// that the polys are added before the the renderer is prepared
-	if (!(tr.refdef.rdflags & RDF_NOWORLDMODEL))
-	{
-		R_AddDecals();
-	}
-
 	tr.refdef.numPolys = r_numpolys - r_firstScenePoly;
 	tr.refdef.polys = &backEndData->polys[r_firstScenePoly];
 

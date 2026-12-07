@@ -853,7 +853,6 @@ static consoleCommand_t	commands[] = {
 	//{ "imagecacheinfo",		RE_RegisterImages_Info_f },
 	{ "modellist",			R_Modellist_f },
 	//{ "modelcacheinfo",		RE_RegisterModels_Info_f },
-	{ "r_cleardecals",		RE_ClearDecals },
 	{ "remapSky",			R_RemapSkyShader_f },
 	{ "clearRemaps",		R_ClearRemaps_f },
 	{ "vkinfo",				vk_info_f },
@@ -1768,7 +1767,7 @@ void R_Register( void )
 		{ &r_shadows, "cg_shadows", "1", CVAR_NONE,
 			"the blob shadow under characters; the renderer reads nothing here - the shadow map is what casts now - and this entry stands to bound the value the gamecode reads",
 			0, 1, qtrue },
-		{ &r_marksOnTriangleMeshes, "r_marksOnTriangleMeshes", "0", CVAR_ARCHIVE_ND, "1 also puts decals on triangle mesh surfaces" },
+		{ &r_marksOnTriangleMeshes, "r_marksOnTriangleMeshes", "1", CVAR_ARCHIVE_ND, "1 puts decals on triangle mesh surfaces (required for .dfw maps)" },
 		{ &cl_ratioFix, "cl_ratioFix", "1", CVAR_ARCHIVE, "" },
 		{ &r_patchStitching, "r_patchStitching", "1", CVAR_ARCHIVE,
 			"Enable stitching of neighbouring patch surfaces" },
@@ -2287,7 +2286,6 @@ void R_Init( void ) {
 	R_InitSkins();
 	R_InitFonts();
 	R_ModelInit();
-	R_InitDecals();
 	R_InitWorldEffects();
 	TheGhoul2InfoArray();
 

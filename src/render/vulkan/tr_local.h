@@ -3473,12 +3473,6 @@ void			ResetGhoul2RenderableSurfaceHeap( void );
 Ghoul2 Insert End
 */
 
-void R_InitDecals( void );
-void RE_ClearDecals( void );
-void RE_AddDecalToScene( qhandle_t shader, const vec3_t origin, const vec3_t dir, float orientation, 
-	float r, float g, float b, float a, qboolean alphaFade, float radius, qboolean temporary );
-void R_AddDecals( void );
-
 void R_BindAnimatedImage(const textureBundle_t *bundle);
 
 qboolean ShaderHashTableExists(void);

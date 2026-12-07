@@ -77,7 +77,6 @@ set(RDVulkanFiles
 	"${SrcDir}/render/vulkan/tr_cache.cpp"
 	"${SrcDir}/render/vulkan/tr_cmds.cpp"
 	"${SrcDir}/render/vulkan/tr_curve.cpp"
-	"${SrcDir}/render/vulkan/tr_decals.cpp"
 	"${SrcDir}/render/vulkan/tr_dissolve.cpp"
 	"${SrcDir}/render/vulkan/tr_ghoul2.cpp"
 	"${SrcDir}/render/vulkan/tr_image.cpp"

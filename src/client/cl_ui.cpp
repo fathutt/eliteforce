@@ -179,27 +179,6 @@ void CL_InitUI( void ) {
 }
 
 
-/*
-====================
-UI_GameCommand
-
-A console command the INTERFACE claims, before the game gets it.
-
-The old interface had a table of thirty and this asked it. RmlUi has none: the
-commands that used to be in that table are either engine commands now or gone
-with the screens that needed them, and a name nobody claims falls through to
-where it always fell through.
-
-Kept as a function rather than deleted at the call site, because Cmd_ExecuteString
-asks this question in the middle of a chain of them and the chain is what the
-order of the whole command system is written in.
-====================
-*/
-qboolean UI_GameCommand( void ) {
-	return qfalse;
-}
-
-
 void CL_GenericMenu_f(void)
 {
 	const char *arg = Cmd_Argv( 1 );

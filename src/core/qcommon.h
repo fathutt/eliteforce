@@ -907,11 +907,6 @@ qboolean SV_GameCommand( void );
 qboolean SV_GetHotReloadViewpos( char *mapName, int mapNameSize, int *serverId, vec3_t origin, vec3_t angles );
 
 
-//
-// UI interface
-//
-qboolean UI_GameCommand( void );
-
 // Which game this is, settled once at startup from com_game. See the note at
 // the definition in common.cpp before reading the cvar directly instead.
 qboolean Com_IsOutcast( void );
