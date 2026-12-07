@@ -5,7 +5,7 @@ status: pending
 effort: m
 tags: ["ast", "ассеты"]
 phase: "9 Уровни"
-dependencies: ["IBL-01", "IBL-02"]
+dependencies: ["IBL-02"]
 ---
 
 ## Задача

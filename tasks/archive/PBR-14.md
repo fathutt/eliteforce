@@ -1,10 +1,11 @@
 ---
 id: "PBR-14"
 title: "Менюшный свет: модель стоит на 1.67 полного света, отсюда «выжжено» с железа"
-status: in-progress
+status: completed
 effort: s
-tags: ["pbr", "рендер", "partial"]
+tags: ["pbr", "рендер"]
 phase: "4 Рендер"
+completed_at: 2026-12-07
 ---
 
 ## Задача
@@ -21,3 +22,4 @@ phase: "4 Рендер"
 - СВЕРКА 27.08 по дереву cd9d076: ЖИВА. ДОКАЗАТЕЛЬСТВО: code/rd-vulkan/tr_bsp.cpp:129 `void R_ColorShiftLightingBytes( const byte in[4], byte out[4], qboolean hasAlpha ) {`; :131 `shift = Q_max( 0, r_mapOverBrightBits->integer - tr.overbrightBits );`; :140-147 `if ( (r|g|b) > 255 ) { ... r = r * 255 / max; g = g * 255 / max; b = b * 255 / max; }`; модели отдельно: code/rd-vulkan/tr_backend.cpp:561 `R_SetupEntityLighting( refdef, ent );`. Стенд умеет: tools/verify/make_test_bsp.py:512 `LIGHTMAP_GREY = 32` ("At 32 the three settings that matter give 32, 64 and 128") и :904 `GRID_DIM_AMBIENT = (24, 24, 24)` - разрезаемая светосетка на месте.
 - РЕВЬЮ 23.09, ПРИНЯТО ВЛАДЕЛЬЦЕМ 24.09: вердикт «переформулировать», уверенность низкая. ОСНОВАНИЕ: Смешаны две задачи: системная часть («цветовой тракт сломан») закрыта планом PBR-27/PBR-28 (сделаны), менюшная модель правлена коммитом 2483b528 (30.08, «the menu model lost the eighth of full light…») уже после сверки 27.08 — сколько осталось от 1.67, не замерено; заметка предлагает смотреть кадры пруда (BENCH-PIC-01). Проверить. ПРАВКА: частично: «Менюшная модель: замерить, сколько полного света она получает после 2483b528 (итог R_SetupEntityLighting числом, не кадром; см. BEN-76 про rgbGen const на фикстуре), и если больше 1.0 — найти источник»; ФАЙЛ → src/render/vulkan/tr_bsp.cpp, tr_backend.cpp.
 - ФАЙЛ 24.09 по ревью 23.09: было «code/rd-vulkan/tr_bsp.cpp:129»
+- 07.12: 3aeebe6b: найден источник 1.58 (фронтальный AddLightToScene(1,1,1) поверх 90+150 в cl_rml.cpp:1370 + баг *pi в dlight); снижен fill-light до 0.50, итоговый свет менюшной модели 0.56 (уровень 211 вместо выжженного 242), smokemenulight обновлена и зелена.

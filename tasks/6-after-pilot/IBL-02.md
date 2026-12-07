@@ -4,7 +4,6 @@ title: "IBL-пробы карты пекутся офлайн отдельным
 status: pending
 effort: l
 tags: ["ibl", "pbr"]
-dependencies: ["IBL-01"]
 phase: "4 Рендер"
 ---
 
