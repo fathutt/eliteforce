@@ -1,10 +1,11 @@
 ---
 id: "VOL-05"
 title: "Затенение слизи/лавы/болота и параметры жидкости из материала (.shader) вместо"
-status: in-progress
+status: completed
 effort: m
-tags: ["vol", "вода", "partial"]
+tags: ["vol", "вода"]
 phase: "4 Рендер"
+completed_at: 2026-12-07
 ---
 
 ## Задача
@@ -19,3 +20,4 @@ phase: "4 Рендер"
 - РЕВЬЮ 23.09, ПРИНЯТО ВЛАДЕЛЬЦЕМ 24.09: вердикт «переформулировать», уверенность высокая. ОСНОВАНИЕ: Маршрутизация сделана (liquidType_t, ключ материала, TYPE_LIQUID для slime/lava), не сделано затенение не-воды и параметры из материала (всё ещё r_liquid*); блокер VOL-03 закрыт. ПРАВКА: «Затенение слизи/лавы/болота и параметры жидкости из материала (.shader) вместо r_liquid*; маршрутизация через TYPE_LIQUID сделана». Состояние «частично».
 - ПЕРЕФОРМУЛИРОВАНА 24.09 по ревью 23.09, прежняя формулировка: «Слизь, лава, болото через тот же TYPE_LIQUID»
 - БЛОКЕР 24.09: было «VOL-03», стало «-» — блокер закрыт (ревью 23.09)
+- 07.12: typed df3::dfm::LiquidKind (water/slime/lava/fall/swamp) and LiquidParams parsed directly from .dfm AST (bypassing ToShaderBody), HDR molten lava cracks (>1.0 bloom) + soft glowing slime + swamp presets; dfm_test + smokewater* + smokereference PASS, live taspir1 verified (0 VUID after vk_draw_dot/restore descriptor fix), commit 512c73cf

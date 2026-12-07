@@ -4,7 +4,6 @@ title: "Валы Герстнера"
 status: pending
 effort: m
 tags: ["vol", "вода"]
-dependencies: ["VOL-06"]
 phase: "4 Рендер"
 ---
 

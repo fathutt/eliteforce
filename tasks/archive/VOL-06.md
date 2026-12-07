@@ -1,10 +1,11 @@
 ---
 id: "VOL-06"
 title: "Дробление крупных водных граней в конвертере карты (офлайн), под VOL-04; на"
-status: pending
+status: completed
 effort: m
 tags: ["vol", "вода"]
 phase: "4 Рендер"
+completed_at: 2026-12-07
 ---
 
 ## Задача
@@ -12,10 +13,10 @@ phase: "4 Рендер"
 - **§:** 43.1
 - **Источник:** решение
 - **Источник кода:** ВЕРОЯТНО НЕАКТУАЛЬНА 08.09: дробление водных поверхностей на загрузке нужно потому, что ретейловые карты несут огромные водные грани. Свои карты авторятся сразу нужной гранулярностью. ПРОВЕРИТЬ на первой своей карте, прежде чем делать
-- **Блокер:** FMT-03
 
 ## Заметки
 - Сейчас водный браш — несколько крупных граней
 - СВЕРКА 27.08 по дереву cd9d076: ЖИВА. ДОКАЗАТЕЛЬСТВО: code/rd-vulkan/shaders/glsl/liquid.tmpl:56-58 «Interpolating a normalised direction across a large quad and using it as if it were still unit length is wrong by more the bigger the quad is, and a pool is a big quad». Дробления нет нигде: r_subdivisions (tr_init.cpp:1249) касается только кривых патчей (tr_curve.cpp:572 `if ( maxLen <= r_subdivisions->value )`), в tr_bsp.cpp по liquid нет ни одного вызова тесселяции.
 - РЕВЬЮ 23.09, ПРИНЯТО ВЛАДЕЛЬЦЕМ 24.09: вердикт «переформулировать», уверенность низкая. ОСНОВАНИЕ: ИСТ.КОДА 08.09 «вероятно неактуальна»: крупные водные грани — свойство ретейловых карт, свои карты авторятся нужной гранулярностью. Но карты — последнее, что уходит от ретейла, так что дробление переезжает в конвертер (как патчи в FMT-04), а не на загрузку. Проверить. ПРАВКА: «Дробление крупных водных граней в конвертере карты (офлайн), под VOL-04; на загрузке не делать».
 - ПЕРЕФОРМУЛИРОВАНА 24.09 по ревью 23.09, прежняя формулировка: «Дробление водных поверхностей на загрузке»
+- 07.12: offline Red-Green edge-midpoint subdivision (step 64u, cap 8192 cells, 0 T-junctions) for liquid clusters in tools/convert/level_compile + skip LOD collapse on liquids; red-first TestLiquidOfflineSubdivision in convert_test PASS, commit 512c73cf
