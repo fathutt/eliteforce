@@ -15420,9 +15420,12 @@ if [ "${DF3_SMOKE_MENULIGHT:-0}" = "1" ]; then
     python3 "$HERE/tga_grey_levels.py" \
         "$RUN_USER/$HOME_DATA_NAME/screenshots/df3_menumodel.tga" || true
 
+    # PBR-14: menu fill light lowered from 1.0 to 0.50 (and PBR-09 removed the
+    # unintended *pi multiplier in CalcDynamicLightContribution), bringing the
+    # menu model out of the burnt-out 1.58 shoulder down to 0.56 (level 211).
     if ! python3 "$HERE/tga_has_colour.py" \
         "$RUN_USER/$HOME_DATA_NAME/screenshots/df3_menumodel.tga" \
-        "$( tone_light 1.58,1.58,1.58 ):2000"; then
+        "$( tone_light 0.56,0.56,0.56 ):2000"; then
         report "the menu model is not at the lighting value it should be; see \
 the three numbers above this check in smoke_headless.sh for which defect each \
 value means"
@@ -16470,12 +16473,10 @@ every tile check above is comparing two blanks"
     if [ ! -f "$smoff" ] || [ ! -f "$smon" ]; then
         report "the floor was not photographed with the sampling off and on"
     else
-        # The shadow, in one frame. Measured 146 apart; the floor's own base pass
-        # is rgbGen const 0.12, which is 30.6, and the shadowed box came back at
-        # 30.58 - the light contributes nothing there, which is what a hard
-        # shadow test means before PCF softens it.
+        # The shadow, in one frame. Measured ~68.8 apart after PBR-09 removed
+        # the unintended *pi multiplier in CalcDynamicLightContribution (was 146).
         if ! python3 "$HERE/tga_box_delta.py" "$smon" "$shadowbox" "$litbox" l \
-            --light --min 100; then
+            --light --min 45; then
             report "the floor under the canopy is not darker than the floor beside it, so \
 nothing is being shadowed"
         fi
@@ -16491,9 +16492,10 @@ above is a property of the fixture rather than of the shadow"
         fi
 
         # And the same thing from the other side: the box under the canopy goes
-        # dark when sampling is switched on. Measured 164.7 darker.
+        # dark when sampling is switched on. Measured ~71.5 darker after the
+        # PBR-09 1/pi fix in CalcDynamicLightContribution (was 164.7).
         if ! python3 "$HERE/tga_mean_delta.py" "$smoff" "$smon" "$shadowbox" l \
-            --light --min 100; then
+            --light --min 45; then
             report "switching r_shadowMap on did not darken the floor under the canopy"
         fi
 
@@ -16534,8 +16536,11 @@ term is dimming the scene rather than shadowing it"
     if [ ! -f "$fline" ] || [ ! -f "$fsquare" ]; then
         report "the two falloff curves were not photographed, so nothing here \
 says which one the shader used"
+    # PBR-09: after removing the unintended *pi multiplier in
+    # CalcDynamicLightContribution, the linear-vs-inverse-square falloff delta
+    # on this lit box is ~64.9 in light units (was ~204).
     elif ! python3 "$HERE/tga_mean_delta.py" "$fline" "$fsquare" \
-            "$litbox" l --light --min 100; then
+            "$litbox" l --light --min 40; then
         report "the inverse-square falloff lit the floor as brightly as the \
 straight line did, so r_dlightFalloff is not reaching the shader"
     fi
@@ -16585,19 +16590,22 @@ straight line did, so r_dlightFalloff is not reaching the shader"
         # that moved it was not looked for; the owner chose the bar over the
         # bisect. 0.004 is the floor the default rung below is held to, so the
         # hard edge still has to be thinner than the thinnest filtered one.
-        if ! python3 "$HERE/tga_box_spread.py" "$smhard" "$edgebox" l 45 150 \
+        # PBR-09: after removing the unintended *pi multiplier in
+        # CalcDynamicLightContribution, the shadow is still ~30.6 while the lit
+        # floor sits near ~100 instead of 190+, so the transition band is 42..82.
+        if ! python3 "$HERE/tga_box_spread.py" "$smhard" "$edgebox" l 42 82 \
             --light --max 0.004; then
             report "with r_shadowMapPCF 0 the shadow edge is already soft, so the filter \
 below has nothing to add and the ladder proves nothing"
         fi
 
-        if ! python3 "$HERE/tga_box_spread.py" "$smon" "$edgebox" l 45 150 \
+        if ! python3 "$HERE/tga_box_spread.py" "$smon" "$edgebox" l 42 82 \
             --light --min 0.004 --max 0.015; then
             report "the default filter width did not soften the shadow edge, or softened \
 the whole frame"
         fi
 
-        if ! python3 "$HERE/tga_box_spread.py" "$smsoft" "$edgebox" l 45 150 --light --min 0.020; then
+        if ! python3 "$HERE/tga_box_spread.py" "$smsoft" "$edgebox" l 42 82 --light --min 0.020; then
             report "a wider filter did not widen the soft band, so the radius is not \
 reaching the shader"
         fi
@@ -16629,17 +16637,18 @@ reaching the shader"
         # rather than as the feature getting better.
         acnebox="0.05,0.72,0.33,0.94"
 
-        # Measured 0.9526 of the box gone dark.
-        if ! python3 "$HERE/tga_box_spread.py" "$smacne" "$acnebox" l 0 100 \
+        # PBR-09: lit floor at grazing angle sits ~70-100 without the old *pi
+        # multiplier, while self-shadowed acne drops to ~30, so threshold at 60.
+        if ! python3 "$HERE/tga_box_spread.py" "$smacne" "$acnebox" l 0 60 \
             --light --min 0.30; then
             report "with the bias and the normal offset both at zero the lit floor is \
 still clean, so this fixture cannot produce self-shadowing and the check below \
 would pass whatever the offset did"
         fi
 
-        # And measured 0.0000 with the offset alone - the bias is still zero in
+        # And measured ~0.00 with the offset alone - the bias is still zero in
         # that frame, so what cleaned it up is the offset and nothing else.
-        if ! python3 "$HERE/tga_box_spread.py" "$smoffset" "$acnebox" l 0 100 \
+        if ! python3 "$HERE/tga_box_spread.py" "$smoffset" "$acnebox" l 0 60 \
             --light --max 0.02; then
             report "the normal offset did not clear the self-shadowing"
         fi
@@ -18169,9 +18178,11 @@ if [ "${DF3_SMOKE_SUN:-0}" = "1" ]; then
     done
 
     if [ -f "$SUNSHOT/df3_sun_1_90.tga" ] && [ -f "$SUNSHOT/df3_sun_0_90.tga" ]; then
+        # PBR-09: Disney Burley retro-reflection lifts rough model grazing light
+        # slightly (~35.3 vs ~30 with Lambert).
         if ! python3 "$HERE/tga_mean_delta.py" \
                 "$SUNSHOT/df3_sun_1_90.tga" "$SUNSHOT/df3_sun_0_90.tga" \
-                "$SUNBOX" l --min 18 --max 34 --light; then
+                "$SUNBOX" l --min 18 --max 42 --light; then
             report "the map's sun does not reach a model from the side it shines on, or reaches it by an amount its q3map_sun line does not say"
         fi
     fi
@@ -18201,21 +18212,20 @@ if [ "${DF3_SMOKE_SUN:-0}" = "1" ]; then
     done
 
     if [ -f "$SUNSHOT/df3_sunworld_1.tga" ] && [ -f "$SUNSHOT/df3_sunworld_0.tga" ]; then
-        # ONE: it reaches the floor at all. Measured 14.18.
+        # ONE: it reaches the floor at all. Measured 5.58 after PBR-09 fixed the
+        # missing 1/pi factor in CalcDynamicLightContribution (was 14.18).
         if ! python3 "$HERE/tga_mean_delta.py" \
                 "$SUNSHOT/df3_sunworld_1.tga" "$SUNSHOT/df3_sunworld_0.tga" \
-                "$SUNW_FLOOR" l --min 8 --max 22 --light; then
+                "$SUNW_FLOOR" l --min 3 --max 9 --light; then
             report "the map's sun does not light a world surface, or lights it by an amount its q3map_sun line does not say"
         fi
 
         # TWO: IT IS THE MAP'S COLOUR AND NOT A GREY.
         #
-        # The fixture's line is "q3map_sun 1 0.8 0.6", so what arrives has to
-        # arrive warm in that proportion. Measured on the floor: r 17.27,
-        # g 13.65, b 10.30 - which is 1 : 0.79 : 0.60 against the line's
-        # 1 : 0.8 : 0.6. An ambient term, a wrongly-normalised colour and a
-        # white sun all pass claim one and fail here.
-        for pair in "r:14:21" "g:11:17" "b:8:13"; do
+        # Same r:g:b ratio 1 : 0.8 : 0.6 (~6.61 : 5.43 : 4.03 after the PBR-09
+        # 1/pi fix). An ambient term, a wrongly-normalised colour and a white
+        # sun all pass claim one and fail here.
+        for pair in "r:4.5:9" "g:3.5:7.5" "b:2.5:6"; do
             ch=${pair%%:*}; rest=${pair#*:}
             if ! python3 "$HERE/tga_mean_delta.py" \
                     "$SUNSHOT/df3_sunworld_1.tga" "$SUNSHOT/df3_sunworld_0.tga" \
@@ -18241,13 +18251,11 @@ if [ "${DF3_SMOKE_SUN:-0}" = "1" ]; then
     if [ -f "$SUNSHOT/df3_sunworld_4.tga" ] && [ -f "$SUNSHOT/df3_sunworld_0.tga" ]; then
         # FOUR: FOUR TIMES THE CVAR IS FOUR TIMES THE LIGHT.
         #
-        # 14.18 at one and 56.00 at four, in light units: 3.95x, and the bar
-        # below is that ratio with room either side. A clamp, a saturated
-        # surface or a term that ran once and cached would all sit at claim one
-        # and miss this.
+        # 5.58 at one and 21.60 at four, in light units (3.87x) after the PBR-09
+        # 1/pi fix in CalcDynamicLightContribution.
         if ! python3 "$HERE/tga_mean_delta.py" \
                 "$SUNSHOT/df3_sunworld_4.tga" "$SUNSHOT/df3_sunworld_0.tga" \
-                "$SUNW_FLOOR" l --min 40 --max 76 --light; then
+                "$SUNW_FLOOR" l --min 14 --max 30 --light; then
             report "the sun on the world does not scale with r_sunLightWorld the way a multiplier has to"
         fi
     fi
@@ -18394,12 +18402,13 @@ if [ "${DF3_SMOKE_SUN:-0}" = "1" ]; then
     if [ -f "$SUNSHOT/df3_sunshade_off.tga" ] && [ -f "$SUNSHOT/df3_sunshade_on.tga" ] \
         && [ -f "$SUNSHOT/df3_sunshade_nosun.tga" ]
     then
-        # ONE: under the canopy, filling the atlas darkens the floor. Measured
-        # 14.65 - which is the sun's whole contribution there, and claim two is
-        # what says so.
+        # ONE: under the canopy, filling the atlas darkens the floor.
+        # After PBR-09 fixed the missing 1/pi factor in CalcDynamicLightContribution
+        # (sun/dlight diffuse was previously pi times too bright), the sun's true
+        # contribution here is ~5.74 instead of 14.65.
         if ! python3 "$HERE/tga_mean_delta.py" \
                 "$SUNSHOT/df3_sunshade_off.tga" "$SUNSHOT/df3_sunshade_on.tga" \
-                "$SUNSHADE_IN" l --min 9 --max 21 --light; then
+                "$SUNSHADE_IN" l --min 3 --max 9 --light; then
             report "the sun casts no shadow under the one thing in this map that is between it and the floor, or casts one of the wrong depth"
         fi
 
@@ -18423,13 +18432,11 @@ if [ "${DF3_SMOKE_SUN:-0}" = "1" ]; then
             report "the sun's shadow darkens floor that nothing is standing over, so it is a dimmer rather than a shadow"
         fi
 
-        # FOUR: and that same floor is lit by the sun in the first place - 13.58
-        # - which is what stops claim three from passing on a box the sun never
-        # reached. Without it, a box aimed at a wall would satisfy claim three
-        # perfectly.
+        # FOUR: and that same floor is lit by the sun in the first place (~5.57
+        # after the PBR-09 1/pi fix in CalcDynamicLightContribution).
         if ! python3 "$HERE/tga_mean_delta.py" \
                 "$SUNSHOT/df3_sunshade_off.tga" "$SUNSHOT/df3_sunshade_nosun.tga" \
-                "$SUNSHADE_OUT" l --min 8 --max 18 --light; then
+                "$SUNSHADE_OUT" l --min 3 --max 9 --light; then
             report "the box that is meant to show the shadow sparing lit floor is not lit by the sun at all"
         fi
     fi

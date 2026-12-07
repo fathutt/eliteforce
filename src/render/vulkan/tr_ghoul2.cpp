@@ -3729,7 +3729,10 @@ void RB_TransformBones( const trRefEntity_t *ent, const trRefdef_t *refdef )
 
 uint32_t RB_GetBoneUboOffset( CRenderableSurface *surf )
 {
-	return surf->boneCache ? surf->boneCache->uboOffset : ~0U;
+	if ( !surf || !surf->boneCache || surf->boneCache->uboOffset == ~0U ) {
+		return 0U;
+	}
+	return surf->boneCache->uboOffset;
 }
 
 //This is a slightly mangled version of the same function from the sof2sp base.

@@ -126,13 +126,35 @@ static inline float vk_half_to_float( uint16_t h )
 	return out;
 }
 
-// Decodes one colour-buffer readback pixel into Rec. 709 linear luminance.
+// Bytes per pixel for formats handled by vk_decode_rgb_pixel; 0 if unknown.
+static inline uint32_t vk_format_bytes_per_pixel( VkFormat format )
+{
+	switch ( format ) {
+		case VK_FORMAT_R16G16B16A16_SFLOAT:
+		case VK_FORMAT_R16G16B16A16_UNORM:
+			return 8u;
+		case VK_FORMAT_R8G8B8A8_UNORM:
+		case VK_FORMAT_R8G8B8A8_SRGB:
+		case VK_FORMAT_B8G8R8A8_UNORM:
+		case VK_FORMAT_B8G8R8A8_SRGB:
+		case VK_FORMAT_A2B10G10R10_UNORM_PACK32:
+		case VK_FORMAT_A2R10G10B10_UNORM_PACK32:
+			return 4u;
+		case VK_FORMAT_B4G4R4A4_UNORM_PACK16:
+			return 2u;
+		default:
+			return 0u;
+	}
+}
+
+// Decodes one colour-buffer readback pixel into linear RGB components.
 // Returns false for formats whose byte layout is not handled.
-static inline bool vk_decode_luminance_pixel( VkFormat format, const uint8_t *slot, float *out_lum )
+static inline bool vk_decode_rgb_pixel( VkFormat format, const uint8_t *slot,
+	float *out_r, float *out_g, float *out_b )
 {
 	float r = 0.0f, g = 0.0f, b = 0.0f;
 
-	if ( !slot || !out_lum ) {
+	if ( !slot || !out_r || !out_g || !out_b ) {
 		return false;
 	}
 
@@ -193,6 +215,20 @@ static inline bool vk_decode_luminance_pixel( VkFormat format, const uint8_t *sl
 			return false;
 	}
 
+	*out_r = r;
+	*out_g = g;
+	*out_b = b;
+	return true;
+}
+
+// Decodes one colour-buffer readback pixel into Rec. 709 linear luminance.
+// Returns false for formats whose byte layout is not handled.
+static inline bool vk_decode_luminance_pixel( VkFormat format, const uint8_t *slot, float *out_lum )
+{
+	float r = 0.0f, g = 0.0f, b = 0.0f;
+	if ( !out_lum || !vk_decode_rgb_pixel( format, slot, &r, &g, &b ) ) {
+		return false;
+	}
 	*out_lum = 0.2126f * r + 0.7152f * g + 0.0722f * b;
 	return true;
 }

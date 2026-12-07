@@ -17,76 +17,34 @@ layout(constant_id = 6) const int base_modulate = 0;
 //const vec3 sRGB = { 0.2126, 0.7152, 0.0722 };
 
 void main() {
-	vec3 base = texture(texture0, frag_tex_coord).rgb;
+	vec3 base = max( texture(texture0, frag_tex_coord).rgb, vec3(0.0) );
+	const vec3 luma = vec3( 0.2126, 0.7152, 0.0722 );
 
-	if ( extract_mode == 1 ) // (r+g+b)/3 >= threshold
-	{
-		if ( (base.r + base.g + base.b) * 0.33333333 >= threshold)
-		{
-			if ( base_modulate != 0 )
-			{
-				if ( base_modulate == 1 )
-				{
-					base *= base;
-				}
-				else
-				{
-					const vec3 luma = { 0.2126, 0.7152, 0.0722 };
-					base *= dot( luma, base.rgb );
-				}
-			}
-			out_color = vec4( base, 1.0 );
-		}
-		else
-		{
-			out_color = vec4( 0.0 );
-		}
+	float br;
+	if ( extract_mode == 1 ) {
+		br = ( base.r + base.g + base.b ) * 0.33333333;
+	} else if ( extract_mode == 2 ) {
+		br = dot( luma, base );
+	} else {
+		br = max( base.r, max( base.g, base.b ) );
 	}
-	else if ( extract_mode == 2 ) // luma(r,g,b) >= threshold
-	{
-		const vec3 luma = { 0.2126, 0.7152, 0.0722 };
-		const float v = dot( luma, base.rgb );
-		if ( v >= threshold )
-		{
-			if ( base_modulate != 0 )
-			{
-				if ( base_modulate == 1 )
-				{
-					base *= base;
-				}
-				else
-				{
-					base *= v;
-				}
-			}
-			out_color = vec4( base, 1.0 );
+
+	// PBR-31: threshold subtraction with quadratic soft-knee so only linear
+	// HDR energy above threshold blooms cleanly without a hard cutoff step.
+	float knee = threshold * 0.5;
+	float soft = clamp( br - threshold + knee, 0.0, 2.0 * knee );
+	soft = ( soft * soft ) / max( 4.0 * knee, 1e-5 );
+	float contrib = max( soft, br - threshold ) / max( br, 1e-5 );
+
+	if ( contrib > 0.0 ) {
+		vec3 extracted = base * contrib;
+		if ( base_modulate == 1 ) {
+			extracted *= extracted;
+		} else if ( base_modulate != 0 ) {
+			extracted *= dot( luma, extracted );
 		}
-		else
-		{
-			out_color = vec4( 0.0 );
-		}
-	}
-	else // default case
-	{
-		if ( base.r >= threshold || base.g >= threshold || base.b >= threshold ) // (r|g|b) >= threshold
-		{
-			if ( base_modulate != 0 )
-			{
-				if ( base_modulate == 1 )
-				{
-					base *= base;
-				}
-				else
-				{
-					const vec3 luma = { 0.2126, 0.7152, 0.0722 };
-					base *= dot( luma, base.rgb );
-				}
-			}
-			out_color = vec4( base, 1.0 );
-		}
-		else
-		{
-			out_color = vec4( 0.0 );
-		}
+		out_color = vec4( extracted, 1.0 );
+	} else {
+		out_color = vec4( 0.0 );
 	}
 }

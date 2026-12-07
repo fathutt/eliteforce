@@ -24,6 +24,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "tr_local.h"
 #include "vk_blur_graph.h"
 #include "vk_device_pick.h"
+#include "vk_draw_state.h"
+#include "vk_hdr_analysis.h"
 #include "vk_screen_graph.h"
 
 /*
@@ -114,11 +116,139 @@ thirty frames a second and a machine running at two hundred have to adapt at the
 same speed, or the lane measures the frame rate.
 =================
 */
+static void vk_hdr_stats_consume_slot( uint32_t slot )
+{
+	if ( slot >= NUM_COMMAND_BUFFERS || !vk.tonemap.stats_pending[slot] || vk.tonemap.stats_ptr == NULL ) {
+		return;
+	}
+	vk.tonemap.stats_pending[slot] = qfalse;
+
+	const uint32_t w = vk.tonemap.stats_width;
+	const uint32_t h = vk.tonemap.stats_height;
+	const uint32_t bpp = vk_format_bytes_per_pixel( vk.color_format );
+	if ( w == 0u || h == 0u || bpp == 0u ) {
+		return;
+	}
+
+	const byte *data = vk.tonemap.stats_ptr + (size_t)slot * (size_t)vk.tonemap.stats_slot_bytes;
+	df3_hdr_stats_t st;
+	if ( !DF3_ComputeHdrStats( vk.color_format, data, w * h, r_bloom_threshold->value, &st ) ) {
+		return;
+	}
+
+	CL_RefPrintf( PRINT_ALL,
+		"HDR stats (%ux%u, fmt=%d): >1.0=%.2f%% lum>1.0=%.2f%% >bloom(%.2f)=%.2f%% "
+		"lum[p50=%.4f p90=%.4f p99=%.4f mean=%.4f logAvg=%.4f max=%.3f] nan=%u\n",
+		w, h, (int)vk.color_format,
+		st.frac_gt_1 * 100.0f, st.frac_lum_gt_1 * 100.0f,
+		r_bloom_threshold->value, st.frac_gt_threshold * 100.0f,
+		st.p50_lum, st.p90_lum, st.p99_lum, st.mean_lum, st.log_avg_lum, st.max_channel,
+		st.nan_inf_pixels );
+}
+
+void vk_hdr_stats_request_f( void )
+{
+	vk.tonemap.stats_requested = qtrue;
+}
+
+void vk_hdr_stats_shutdown( void )
+{
+	for ( uint32_t i = 0; i < NUM_COMMAND_BUFFERS; ++i ) {
+		vk_hdr_stats_consume_slot( i );
+	}
+	if ( vk.tonemap.stats_buffer != VK_NULL_HANDLE ) {
+		vk_destroy_buffer_memory( &vk.tonemap.stats_buffer, &vk.tonemap.stats_allocation );
+		vk.tonemap.stats_ptr = NULL;
+		vk.tonemap.stats_slot_bytes = 0;
+		vk.tonemap.stats_width = 0;
+		vk.tonemap.stats_height = 0;
+	}
+}
+
+void vk_hdr_stats_sample( void )
+{
+	if ( !vk.tonemap.stats_requested && ( !r_hdrStats || r_hdrStats->integer == 0 ) ) {
+		return;
+	}
+	if ( vk.renderPassIndex == RENDER_PASS_SCREENMAP || !backEnd.doneSurfaces || backEnd.doneTonemap || backEnd.doneHdrStats ) {
+		return;
+	}
+	if ( vk.color_image == VK_NULL_HANDLE ) {
+		return;
+	}
+
+	const uint32_t bpp = vk_format_bytes_per_pixel( vk.color_format );
+	const uint32_t w = (uint32_t)glConfig.vidWidth;
+	const uint32_t h = (uint32_t)glConfig.vidHeight;
+	if ( bpp == 0u || w == 0u || h == 0u ) {
+		return;
+	}
+
+	const VkDeviceSize slot_bytes = (VkDeviceSize)w * (VkDeviceSize)h * (VkDeviceSize)bpp;
+	if ( vk.tonemap.stats_buffer == VK_NULL_HANDLE || vk.tonemap.stats_slot_bytes < slot_bytes ) {
+		vk_wait_idle();
+		vk_hdr_stats_shutdown();
+
+		VkBufferCreateInfo desc;
+		void *mapped = NULL;
+		Com_Memset( &desc, 0, sizeof( desc ) );
+		desc.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+		desc.size = slot_bytes * (VkDeviceSize)NUM_COMMAND_BUFFERS;
+		desc.usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+		desc.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+
+		if ( !vk_create_buffer_memory( &desc, VK_BUFFER_MEMORY_HOST_READ,
+				&vk.tonemap.stats_buffer, &vk.tonemap.stats_allocation, &mapped, "HDR stats readback" ) ) {
+			CL_RefPrintf( PRINT_WARNING, "Vulkan: cannot allocate host-readable HDR stats buffer\n" );
+			vk.tonemap.stats_requested = qfalse;
+			return;
+		}
+		vk.tonemap.stats_ptr = (byte *)mapped;
+		vk.tonemap.stats_slot_bytes = slot_bytes;
+	}
+
+	vk.tonemap.stats_width = w;
+	vk.tonemap.stats_height = h;
+	vk.tonemap.stats_requested = qfalse;
+	backEnd.doneHdrStats = qtrue;
+
+	vk_end_render_pass();
+
+	vk_record_image_layout_transition( vk.cmd->command_buffer, vk.color_image, VK_IMAGE_ASPECT_COLOR_BIT,
+		VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, 0, 0 );
+
+	VkBufferImageCopy copy;
+	Com_Memset( &copy, 0, sizeof( copy ) );
+	copy.bufferOffset = (VkDeviceSize)vk.cmd_index * vk.tonemap.stats_slot_bytes;
+	copy.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+	copy.imageSubresource.mipLevel = 0;
+	copy.imageSubresource.baseArrayLayer = 0;
+	copy.imageSubresource.layerCount = 1;
+	copy.imageExtent.width = w;
+	copy.imageExtent.height = h;
+	copy.imageExtent.depth = 1;
+
+	vkCmdCopyImageToBuffer( vk.cmd->command_buffer, vk.color_image,
+		VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, vk.tonemap.stats_buffer, 1, &copy );
+
+	vk_record_image_layout_transition( vk.cmd->command_buffer, vk.color_image, VK_IMAGE_ASPECT_COLOR_BIT,
+		VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, 0, 0 );
+
+	vk.tonemap.stats_pending[vk.cmd_index] = qtrue;
+
+	// Reopen the post-blend pass so callers expecting an open pass (2D HUD or
+	// vk_end_frame when r_toneMap == 0) continue seamlessly.
+	vk_begin_post_blend_render_pass( SCENE_PASS_POST_DEPTH, qfalse );
+	vk_restore_state_after_post_process();
+}
+
 void vk_tonemap_exposure( void )
 {
 	const byte	*slot;
-	float		lum, target, rate;
+	float		target, rate;
 	int			msec;
+
+	vk_hdr_stats_consume_slot( vk.cmd_index );
 
 	if ( !vk.tonemapActive || vk.tonemap.readback_ptr == NULL || !r_autoExposure->integer ) {
 		vk.tonemap.exposure = r_toneMapExposure->value;
@@ -128,18 +258,17 @@ void vk_tonemap_exposure( void )
 
 	slot = vk.tonemap.readback_ptr + (size_t)vk.cmd_index * TONEMAP_READBACK_SLOT;
 
-	if ( !vk_decode_luminance_pixel( vk.color_format, slot, &lum ) ) {
-		lum = 0.0f;
-	}
+	const df3_exposure_params_t params = DF3_DefaultExposureParams(
+		r_autoExposureKey->value, r_autoExposureMin->value, r_autoExposureMax->value );
+	const df3_exposure_result_t res = DF3_ComputeLogHistogramExposure(
+		vk.color_format, slot, TONEMAP_HIST_PIXELS, params );
 
-	if ( !( lum > 0.0f ) ) {
-		// Zero on the first frames, before anything has been written, and NaN
-		// if something upstream produced one. Neither is a brightness.
-		lum = r_autoExposureKey->value;
+	if ( res.valid ) {
+		target = res.target_exposure;
+	} else {
+		// Unwritten buffer on the first frames: stay neutral until valid data arrives.
+		target = MAX( r_autoExposureMin->value, MIN( r_autoExposureMax->value, 1.0f ) );
 	}
-
-	target = r_autoExposureKey->value / lum;
-	target = MAX( r_autoExposureMin->value, MIN( r_autoExposureMax->value, target ) );
 
 	if ( !vk.tonemap.exposure_known ) {
 		vk.tonemap.exposure = target;
@@ -218,7 +347,9 @@ static void vk_tonemap_measure_blits( VkCommandBuffer cmd )
 		vk.tonemap.lum_image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
 		1, &blit, VK_FILTER_LINEAR );
 
-	for ( level = 1; level < vk.tonemap.lum_mips; level++ )
+	const uint32_t target_mip = MIN( (uint32_t)TONEMAP_HIST_MIP, vk.tonemap.lum_mips - 1u );
+
+	for ( level = 1; level <= target_mip; level++ )
 	{
 		const int32_t	nw = MAX( w >> 1, 1 );
 		const int32_t	nh = MAX( h >> 1, 1 );
@@ -250,24 +381,24 @@ static void vk_tonemap_measure_blits( VkCommandBuffer cmd )
 		h = nh;
 	}
 
-	// The last level, out to the CPU.
-	vk_record_mip_layout_transition( cmd, vk.tonemap.lum_image, vk.tonemap.lum_mips - 1,
+	// Copy the 64x64 mip out to the CPU for trimmed log2-luminance histogram (PBR-32).
+	vk_record_mip_layout_transition( cmd, vk.tonemap.lum_image, target_mip,
 		VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL );
 
 	Com_Memset( &copy, 0, sizeof( copy ) );
 	copy.bufferOffset = (VkDeviceSize)vk.cmd_index * TONEMAP_READBACK_SLOT;
 	copy.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-	copy.imageSubresource.mipLevel = vk.tonemap.lum_mips - 1;
+	copy.imageSubresource.mipLevel = target_mip;
 	copy.imageSubresource.baseArrayLayer = 0;
 	copy.imageSubresource.layerCount = 1;
-	copy.imageExtent.width = 1;
-	copy.imageExtent.height = 1;
+	copy.imageExtent.width = (uint32_t)w;
+	copy.imageExtent.height = (uint32_t)h;
 	copy.imageExtent.depth = 1;
 
 	vkCmdCopyImageToBuffer( cmd, vk.tonemap.lum_image,
 		VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, vk.tonemap.readback, 1, &copy );
 
-	vk_record_mip_layout_transition( cmd, vk.tonemap.lum_image, vk.tonemap.lum_mips - 1,
+	vk_record_mip_layout_transition( cmd, vk.tonemap.lum_image, target_mip,
 		VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL );
 }
 
@@ -312,7 +443,13 @@ void vk_restore_state_after_post_process( void )
 {
 	uint32_t i;
 
+	// Post-process passes bind their own pipeline layouts, invalidating all
+	// main-layout descriptor sets on the GPU command buffer (FIX-22).
+	vk.cmd->bound_layout = VK_NULL_HANDLE;
+	Com_Memset( vk.cmd->bound_descriptor_sets, 0, sizeof( vk.cmd->bound_descriptor_sets ) );
+
 	if ( vk.cmd->last_pipeline == VK_NULL_HANDLE ) {
+		vk_clear_descriptor_cache();
 		return;
 	}
 
@@ -324,6 +461,7 @@ void vk_restore_state_after_post_process( void )
 
 	// As many sets as the main layout has - VK_DESC_COUNT, or four on a
 	// device that binds no more (vk_init.cpp). Binding past the layout is invalid.
+	vk.cmd->bound_layout = vk.pipeline_layout;
 	for ( i = 0; i < vk.descriptorSetCount; i++ ) {
 		if ( vk.cmd->descriptor_set.current[i] == VK_NULL_HANDLE ) {
 			continue;
@@ -331,14 +469,15 @@ void vk_restore_state_after_post_process( void )
 
 		if ( i == VK_DESC_UNIFORM ) {
 			uint32_t offsets[VK_DESC_UNIFORM_COUNT], offset_count = 0;
+			const uint32_t cap = (uint32_t)vk.geometry_buffer_size;
 
-			offsets[offset_count++] = vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_MAIN_BINDING];
-			offsets[offset_count++] = vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_CAMERA_BINDING];
-			offsets[offset_count++] = vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_LIGHT_BINDING];
-			offsets[offset_count++] = vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_ENTITY_BINDING];
-			offsets[offset_count++] = vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_BONES_BINDING];
-			offsets[offset_count++] = vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_FOGS_BINDING];
-			offsets[offset_count++] = vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_GLOBAL_BINDING];
+			offsets[offset_count++] = DF3_SanitizeDynamicOffset( vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_MAIN_BINDING], cap );
+			offsets[offset_count++] = DF3_SanitizeDynamicOffset( vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_CAMERA_BINDING], cap );
+			offsets[offset_count++] = DF3_SanitizeDynamicOffset( vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_LIGHT_BINDING], cap );
+			offsets[offset_count++] = DF3_SanitizeDynamicOffset( vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_ENTITY_BINDING], cap );
+			offsets[offset_count++] = DF3_SanitizeDynamicOffset( vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_BONES_BINDING], cap );
+			offsets[offset_count++] = DF3_SanitizeDynamicOffset( vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_FOGS_BINDING], cap );
+			offsets[offset_count++] = DF3_SanitizeDynamicOffset( vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_GLOBAL_BINDING], cap );
 
 			vkCmdBindDescriptorSets( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
 				vk.pipeline_layout, i, 1, &vk.cmd->descriptor_set.current[i], offset_count, offsets );
@@ -347,6 +486,7 @@ void vk_restore_state_after_post_process( void )
 			vkCmdBindDescriptorSets( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
 				vk.pipeline_layout, i, 1, &vk.cmd->descriptor_set.current[i], 0, NULL );
 		}
+		vk.cmd->bound_descriptor_sets[i] = vk.cmd->descriptor_set.current[i];
 	}
 }
 
@@ -473,42 +613,15 @@ void vk_ao( void )
 		s_aoGraph.run( desc, vk.cmd->command_buffer );
 	}
 
-	// And back to the scene, through the pass that loads what is already there
-	// and keeps the depth - the same one the tone map and the bloom come back
-	// through, and for the same reason: the transparent surfaces have not been
-	// drawn yet and they need the depth this frame wrote.
-	vk_begin_post_blend_render_pass( SCENE_PASS_POST_DEPTH, qfalse );
-
-	// AND MULTIPLIED INTO THE FRAME, here, before anything transparent is drawn
-	// over it.
-	//
-	// Two things follow from the position and both are the point: a pane of
-	// glass is not darkened by the corner behind it, because it has not been
-	// drawn yet; and the head-up display is not darkened at all, because it is
-	// drawn later still and in another pass.
-	//
-	// Not when the term is being shown INSTEAD of the frame - vk_ao_debug
-	// paints the whole screen with it at the end, and multiplying it in as well
-	// would square it.
-	if ( vk.ao_apply_pipeline != VK_NULL_HANDLE && !r_aoDebug->integer
-		&& r_aoAmount->value > 0.0f ) {
-		// The mix, and the ratio the term has to be stretched by on its way
-		// into a frame that may have four times as many pixels as it does.
-		const float apply[2] = { r_aoAmount->value, vk.aoScale };
-
-		vkCmdBindPipeline( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.ao_apply_pipeline );
-		vkCmdBindDescriptorSets( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
-			vk.pipeline_layout_post_process, 0, 1, &vk.aoBlur.descriptor, 0, NULL );
-		vkCmdPushConstants( vk.cmd->command_buffer, vk.pipeline_layout_post_process,
-			VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( apply ), apply );
-		vkCmdDraw( vk.cmd->command_buffer, 4, 1, 0, 0 );
-
-		// The surface loop resumes after this and expects the pipeline and the
-		// descriptors it left. Same list and same reason as vk_tonemap and the
-		// debug view: what follows is DRAWING, not a post-process, and it does
-		// not re-bind what it never unbound.
-		vk_restore_state_after_post_process();
-	}
+	// Back to the scene pass, keeping RENDER_PASS_MAIN and loading depth laid
+	// down by RB_DepthPrepass. Must use vk_begin_post_depth_extract_render_pass
+	// (not vk_begin_post_blend_render_pass, which sets RENDER_PASS_POST_BLEND
+	// and would prevent RB_EndOpaqueSurfaces / soft particles from running).
+	// FX-12: aoapply.frag (DST_COLOR * ZERO over the whole HDR frame) is no
+	// longer run here; gen_frag.tmpl samples vk.aoBlur via VK_DESC_UNIFORM_AO_BINDING
+	// and applies it only to ambient/IBL terms without touching direct light.
+	vk_begin_post_depth_extract_render_pass();
+	vk_clear_descriptor_cache();
 }
 
 // The term on its own, over the whole frame, when r_aoDebug says so.

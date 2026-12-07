@@ -5047,7 +5047,9 @@ static void ComputeDepthPrepass( void )
 	// wrote, and the sky before it is at the far plane by construction. Asked
 	// here rather than in the back end so that one place decides and the sweep
 	// only has to ask.
-	if ( shader.sort != SS_OPAQUE ) {
+	// Include SS_OPAQUE and alpha-tested opaque surfaces placed at SS_OPAQUE + 0.01f
+	// (FX-12: foliage/grates write depth in pre-pass so GTAO sees them).
+	if ( shader.sort < SS_OPAQUE || shader.sort > SS_OPAQUE + 0.02f ) {
 		shader.depthPrepass = DEPTHPREPASS_SKIP;
 		return;
 	}

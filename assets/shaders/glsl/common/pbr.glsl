@@ -12,6 +12,25 @@
 		return DiffuseColor * (1.0 / M_PI);
 	}
 
+	float Pow5( in float x )
+	{
+		float x2 = x * x;
+		return x2 * x2 * x;
+	}
+
+	// Disney 2012 Burley diffuse BRDF (PBR-09).
+	// Energy-conserving retro-reflection on rough grazing surfaces; reduces to
+	// Lambert at normal incidence. LH == VH for half-vector H = normalize(L + E).
+	// Uses Pow5(max(1 - x, 0)) rather than pow() because NE = abs(dot(N,E)) + 1e-5
+	// exceeds 1.0 when facing the camera directly, making pow(negative, 5.0) = NaN.
+	vec3 Diffuse_Burley( in vec3 DiffuseColor, in float Roughness, in float NoV, in float NoL, in float VoH )
+	{
+		float FD90 = 0.5 + 2.0 * VoH * VoH * Roughness;
+		float FdV = 1.0 + (FD90 - 1.0) * Pow5( max( 1.0 - NoV, 0.0 ) );
+		float FdL = 1.0 + (FD90 - 1.0) * Pow5( max( 1.0 - NoL, 0.0 ) );
+		return DiffuseColor * ( (1.0 / M_PI) * FdV * FdL );
+	}
+
 	vec3 CalcNormal( in vec3 vertexNormal, in vec4 vertexTangent, in vec2 frag_tex_coord )
 	{
 		if ( normal_texture_set > -1 ) {
@@ -32,12 +51,13 @@
 	vec3 CalcDiffuse( in vec3 diffuse, in float NE, in float NL,
 		in float LH, in float roughness )
 	{
-		return Diffuse_Lambert(diffuse);
+		// Hook for future PBR-56 wrap diffuse sits here; default uses Disney Burley (PBR-09).
+		return Diffuse_Burley( diffuse, roughness, NE, NL, LH );
 	}
 
 	vec3 F_Schlick( in vec3 SpecularColor, in float VH )
 	{
-		float Fc = pow(1 - VH, 5);
+		float Fc = Pow5( max( 1.0 - VH, 0.0 ) );
 		return clamp(50.0 * SpecularColor.g, 0.0, 1.0) * Fc + (1 - Fc) * SpecularColor; //hacky way to decide if reflectivity is too low (< 2%)
 	}
 
@@ -88,26 +108,60 @@
 		return 0.5 / max( Vis_SmithV + Vis_SmithL, 1e-5 );
 	}
 
+	// Direct specular GGX with Fdez-Aguera (2019) / Turquin multiscatter
+	// energy compensation (PBR-08), matching brdflut.frag (alpha = roughness^2).
 	vec3 CalcSpecular( in vec3 specular, in float NH, in float NL,
-		in float NE, float LH, in float VH, in float roughness )
+		in float NE, float LH, in float VH, in float roughness, in float Ess )
 	{
+		float a = max( roughness * roughness, 0.001 );
 		vec3  F = F_Schlick(specular, VH);
-		float D = D_GGX(NH, roughness);
-		float V = V_SmithJointApprox(roughness, NE, NL);
+		float D = D_GGX(NH, a);
+		float V = V_SmithJointApprox(a, NE, NL);
+		vec3  energyComp = vec3(1.0) + specular * ( 1.0 / max( Ess, 1e-4 ) - 1.0 );
 
-		return D * F * V;
+		return D * F * V * energyComp;
 	}
 
-	vec3 CalcIBLContribution( in float roughness, in vec3 N, in vec3 E,
-		in float NE, in vec3 specular )
+	// Specular + multiscatter IBL (Fdez-Aguera 2019, PBR-08) and diffuse
+	// irradiance sampling (IBL-01). When irradiance is non-zero and requested
+	// (dynamic USE_LIGHT_VECTOR entities), modulates directional irradiance by
+	// local lightgrid luminance so characters in shadows stay dark without
+	// double-counting baked ambient GI.
+	void CalcIBLContribution(
+		in float roughness, in vec3 N, in vec3 E, in float NE,
+		in vec3 diffuse, in vec3 specular, in vec2 dfg, in float AO,
+		in bool useDiffuseIBL, in vec3 gridAmbient,
+		out vec3 outSpecIBL, out vec3 outDiffAmbient )
 	{
 		vec3 R = reflect(-E, N);
 		R.y *= -1.0f;
-	
-		vec3 cubeLightColor = textureLod(env_texture, R, roughness * 6).rgb * 1.0;
-		vec2 EnvBRDF = texture(brdflut_texture, vec2(NE, 1.0 - roughness)).rg;
+		vec3 N_cube = vec3( N.x, -N.y, N.z );
 
-		return cubeLightColor * (specular.rgb * EnvBRDF.x + EnvBRDF.y);
+		vec3 prefilteredColor = textureLod( env_texture, R, roughness * 6.0 ).rgb;
+		vec3 irradianceColor  = texture( irradiance_texture, N_cube ).rgb;
+
+		vec3  FssEss = specular * dfg.x + dfg.y;
+		float Ess    = dfg.x + dfg.y;
+		float Ems    = max( 1.0 - Ess, 0.0 );
+		vec3  Favg   = specular + ( vec3(1.0) - specular ) / 21.0;
+		vec3  Fms    = FssEss * Favg / max( vec3(1.0) - Ems * Favg, vec3(1e-4) );
+		vec3  FmsEms = Fms * Ems;
+
+		float irradLuma = dot( irradianceColor, vec3( 0.2126, 0.7152, 0.0722 ) );
+		vec3 msEnv = ( irradLuma > 1e-5 )
+			? irradianceColor
+			: textureLod( env_texture, N_cube, 6.0 ).rgb;
+
+		outSpecIBL = ( prefilteredColor * FssEss + msEnv * FmsEms ) * AO;
+
+		if ( useDiffuseIBL && irradLuma > 1e-5 ) {
+			vec3 kD = diffuse * max( vec3(1.0) - FssEss - FmsEms, vec3(0.0) );
+			float gridLuma = dot( gridAmbient, vec3( 0.2126, 0.7152, 0.0722 ) );
+			float scale = ( gridLuma > 1e-5 ) ? clamp( gridLuma / irradLuma, 0.0, 2.0 ) : 1.0;
+			outDiffAmbient = kD * irradianceColor * scale * AO;
+		} else {
+			outDiffAmbient = gridAmbient * diffuse * AO;
+		}
 	}
 
 	#ifdef VK_DLIGHT_GPU
@@ -121,7 +175,8 @@
 			in float NE,
 			in vec3 diffuse,
 			in vec3 specular,
-			in vec3 vertexNormal )
+			in vec3 vertexNormal,
+			in float Ess )
 		{
 			vec3 outColor = vec3(0.0);
 			vec3 position = viewOrigin - viewDir;
@@ -184,8 +239,8 @@
 				float NH = clamp( dot( N, H ), 0.0, 1.0 );
 				float VH = clamp( dot( E, H ), 0.0, 1.0 );
 
-				vec3 reflectance = diffuse
-					+ CalcSpecular( specular, NH, NL, NE, LH, VH, roughness );
+				vec3 reflectance = CalcDiffuse( diffuse, NE, NL, LH, roughness )
+					+ CalcSpecular( specular, NH, NL, NE, LH, VH, roughness, Ess );
 
 				// AND WHETHER ANYTHING IS BETWEEN HERE AND THE SUN.
 				//
@@ -263,7 +318,8 @@
 				float NH = clamp(dot(N, H), 0.0, 1.0);
 				float VH = clamp(dot(E, H), 0.0, 1.0);
 
-				vec3 reflectance = diffuse + CalcSpecular(specular, NH, NL, NE, LH, VH, roughness);
+				vec3 reflectance = CalcDiffuse( diffuse, NE, NL, LH, roughness )
+					+ CalcSpecular( specular, NH, NL, NE, LH, VH, roughness, Ess );
 
 				// AND WHETHER ANYTHING IS IN THE WAY.
 				//

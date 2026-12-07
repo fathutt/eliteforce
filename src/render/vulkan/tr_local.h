@@ -1986,6 +1986,7 @@ typedef struct backEndState_s {
 	qboolean screenMapDone;
 	qboolean doneBloom;
 	qboolean doneTonemap;
+	qboolean doneHdrStats;
 
 	// Whether the tone curve already applied the overbright multiply this
 	// frame. gamma.frag does it otherwise; exactly one of the two must, and
@@ -2009,6 +2010,7 @@ typedef struct backEndState_s {
 	// can be asked about, and the fade has to stay off - a stale buffer would
 	// fade this frame's smoke against last frame's walls.
 	qboolean softParticlesReady;
+	qboolean aoReady;
 
 	// Set before the resolve when something still to be drawn in this view is
 	// going to read the colour of the scene - a liquid surface refracting what
@@ -2550,6 +2552,7 @@ extern cvar_t	*r_headlightRadius;
 extern cvar_t	*r_headlightOffset;
 extern cvar_t	*r_toneMap;				// the curve between scene and interface; see tonemap.frag
 extern cvar_t	*r_toneMapExposure;
+extern cvar_t	*r_hdrStats;
 extern cvar_t	*r_autoExposure;
 extern cvar_t	*r_autoExposureKey;
 extern cvar_t	*r_autoExposureSpeed;

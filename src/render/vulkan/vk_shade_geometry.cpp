@@ -22,6 +22,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "tr_local.h"
+#include "vk_draw_state.h"
 
 static VkBuffer shade_bufs[12];	// +4 qtangents, lightdir, bones, weight
 
@@ -521,13 +522,17 @@ void vk_bind_geometry( uint32_t flags )
 }
 
 void vk_bind_geometry_buffer( void ) {
-
-	if ( tess.vbo_world_index ) {
-		vkCmdBindVertexBuffers(vk.cmd->command_buffer, bind_base, bind_count, shade_bufs, vk.cmd->vbo_offset + bind_base);
+	uint32_t first = 0u, count = 0u;
+	if ( !DF3_VertexBindSlice( bind_base, bind_count, (int)ARRAY_LEN( shade_bufs ), &first, &count ) ) {
 		return;
 	}
 
-	vkCmdBindVertexBuffers(vk.cmd->command_buffer, bind_base, bind_count, shade_bufs, vk.cmd->buf_offset + bind_base);
+	if ( tess.vbo_world_index ) {
+		vkCmdBindVertexBuffers( vk.cmd->command_buffer, first, count, shade_bufs + first, vk.cmd->vbo_offset + first );
+		return;
+	}
+
+	vkCmdBindVertexBuffers( vk.cmd->command_buffer, first, count, shade_bufs + first, vk.cmd->buf_offset + first );
 }
 
 
@@ -804,7 +809,7 @@ void vk_update_attachment_descriptors( void ) {
 			info.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
 			info.sampler = vk_find_sampler( &sd );
 		}
-		else
+		else if ( tr.whiteImage != NULL )
 		{
 			// NO ATLAS, AND THE BINDING IS STILL WRITTEN.
 			//
@@ -878,10 +883,43 @@ void vk_update_attachment_descriptors( void ) {
 			desc.dstSet = vk.aoBlur.descriptor;
 			vkUpdateDescriptorSets( vk.device, 1, &desc, 0, NULL );
 
+			// FX-12: bind the blurred AO image on set 0 so forward shaders can
+			// apply screen-space occlusion strictly to ambient/IBL terms.
+			{
+				VkWriteDescriptorSet	uni = desc;
+				uint32_t				n;
+
+				uni.dstBinding = VK_DESC_UNIFORM_AO_BINDING;
+
+				for ( n = 0; n < NUM_COMMAND_BUFFERS; n++ ) {
+					if ( vk.tess[n].uniform_descriptor == VK_NULL_HANDLE )
+						continue;
+
+					uni.dstSet = vk.tess[n].uniform_descriptor;
+					vkUpdateDescriptorSets( vk.device, 1, &uni, 0, NULL );
+				}
+			}
+
 			// And back to the blit sampler for everything after this, which is
 			// read by texelFetch and does not care - but leaving a different
 			// one in the local would be a trap for the next reader.
 			info.sampler = vk_find_sampler( &sd );
+		}
+		else if ( tr.whiteImage != NULL )
+		{
+			VkWriteDescriptorSet	uni = desc;
+			uint32_t				n;
+
+			uni.dstBinding = VK_DESC_UNIFORM_AO_BINDING;
+			uni.pImageInfo = &tr.whiteImage->descriptor_info;
+
+			for ( n = 0; n < NUM_COMMAND_BUFFERS; n++ ) {
+				if ( vk.tess[n].uniform_descriptor == VK_NULL_HANDLE )
+					continue;
+
+				uni.dstSet = vk.tess[n].uniform_descriptor;
+				vkUpdateDescriptorSets( vk.device, 1, &uni, 0, NULL );
+			}
 		}
 
 		// tone map. The blit sampler, because this is a full-screen quad landing
@@ -1245,6 +1283,15 @@ void vk_reset_descriptor( int index )
 	vk.cmd->descriptor_set.current[index] = VK_NULL_HANDLE;
 }
 
+void vk_clear_descriptor_cache( void )
+{
+	Com_Memset( &vk.cmd->descriptor_set, 0, sizeof( vk.cmd->descriptor_set ) );
+	vk.cmd->descriptor_set.start = ~0U;
+	vk.cmd->descriptor_set.end = 0;
+	vk.cmd->bound_layout = VK_NULL_HANDLE;
+	Com_Memset( vk.cmd->bound_descriptor_sets, 0, sizeof( vk.cmd->bound_descriptor_sets ) );
+}
+
 void vk_update_descriptor( int tmu, VkDescriptorSet curDesSet )
 {
 	// A set the pipeline layout does not have cannot be bound. On a device that
@@ -1339,13 +1386,14 @@ void vk_bind_descriptor_sets( void )
 
 	offset_count = 0;
 	if ( /*start == VK_DESC_STORAGE ||*/ start == VK_DESC_UNIFORM ) { // uniform offset or storage offset
-		offsets[offset_count++] = vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_MAIN_BINDING];
-		offsets[offset_count++] = vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_CAMERA_BINDING];
-		offsets[offset_count++] = vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_LIGHT_BINDING];	
-		offsets[offset_count++] = vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_ENTITY_BINDING];
-		offsets[offset_count++] = vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_BONES_BINDING];	
-		offsets[offset_count++] = vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_FOGS_BINDING];	
-		offsets[offset_count++] = vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_GLOBAL_BINDING];
+		const uint32_t cap = (uint32_t)vk.geometry_buffer_size;
+		offsets[offset_count++] = DF3_SanitizeDynamicOffset( vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_MAIN_BINDING], cap );
+		offsets[offset_count++] = DF3_SanitizeDynamicOffset( vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_CAMERA_BINDING], cap );
+		offsets[offset_count++] = DF3_SanitizeDynamicOffset( vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_LIGHT_BINDING], cap );
+		offsets[offset_count++] = DF3_SanitizeDynamicOffset( vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_ENTITY_BINDING], cap );
+		offsets[offset_count++] = DF3_SanitizeDynamicOffset( vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_BONES_BINDING], cap );
+		offsets[offset_count++] = DF3_SanitizeDynamicOffset( vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_FOGS_BINDING], cap );
+		offsets[offset_count++] = DF3_SanitizeDynamicOffset( vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_GLOBAL_BINDING], cap );
 	}
 
 	count = end - start + 1;
@@ -1396,6 +1444,14 @@ void vk_bind_descriptor_sets( void )
 
 	vkCmdBindDescriptorSets(vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
 		vk.pipeline_layout, start, count, vk.cmd->descriptor_set.current + start, offset_count, offsets);
+
+	if ( vk.cmd->bound_layout != vk.pipeline_layout ) {
+		vk.cmd->bound_layout = vk.pipeline_layout;
+		Com_Memset( vk.cmd->bound_descriptor_sets, 0, sizeof( vk.cmd->bound_descriptor_sets ) );
+	}
+	for ( i = start; i <= end && i < VK_DESC_COUNT; i++ ) {
+		vk.cmd->bound_descriptor_sets[i] = vk.cmd->descriptor_set.current[i];
+	}
 
 	vk.cmd->descriptor_set.end = 0;
 	vk.cmd->descriptor_set.start = ~0U;
@@ -1496,7 +1552,7 @@ void vk_push_pbr_descriptor( VkPipelineLayout layout,
 			// Nothing was ever checking it because nothing ever pushed this set
 			// outside the immediate path, where the images always came from a
 			// material that had finished loading.
-			const image_t *fallback = ( i == VK_DESC_PBR_CUBEMAP_BINDING )
+			const image_t *fallback = ( i == VK_DESC_PBR_CUBEMAP_BINDING || i == VK_DESC_PBR_IRRADIANCE_BINDING )
 				? tr.emptyCubemap : tr.whiteImage;
 
 			if ( sources[i] != NULL && sources[i]->view != VK_NULL_HANDLE
@@ -1970,31 +2026,46 @@ avoidGen:
 }
 
 void *vk_reserve_uniform( size_t size, uint32_t *offset ) {
-	*offset = PAD(vk.cmd->vertex_buffer_offset, (VkDeviceSize)vk.uniform_alignment);
+	uint32_t ring = (uint32_t)vk.cmd->vertex_buffer_offset;
+	uint32_t new_size = (uint32_t)vk.geometry_buffer_size_new;
+	uint32_t out_off = 0u;
 
-	if (*offset + size > vk.geometry_buffer_size)
+	if ( !DF3_UniformRingReserve( &ring, (uint32_t)vk.uniform_alignment, (uint32_t)size,
+			(uint32_t)vk.geometry_buffer_size, &out_off, &new_size ) ) {
+		vk.geometry_buffer_size_new = new_size;
+		if ( offset ) {
+			*offset = 0u;
+		}
 		return NULL;
+	}
 
-	vk.cmd->vertex_buffer_offset = *offset + size;
-
-	return (void *)(vk.cmd->vertex_buffer_ptr + *offset);
+	vk.cmd->vertex_buffer_offset = ring;
+	if ( offset ) {
+		*offset = out_off;
+	}
+	return (void *)(vk.cmd->vertex_buffer_ptr + out_off);
 }
 
 uint32_t vk_append_uniform( const void *uniform, size_t size, uint32_t min_offset ) {
-	const uint32_t offset = PAD(vk.cmd->vertex_buffer_offset, (VkDeviceSize)vk.uniform_alignment);
+	uint32_t ring = (uint32_t)vk.cmd->vertex_buffer_offset;
+	uint32_t new_size = (uint32_t)vk.geometry_buffer_size_new;
+	uint32_t out_off = 0u;
 
-	if ( offset + min_offset > vk.geometry_buffer_size )
-		return ~0U;
+	if ( !DF3_UniformRingReserve( &ring, (uint32_t)vk.uniform_alignment, min_offset,
+			(uint32_t)vk.geometry_buffer_size, &out_off, &new_size ) ) {
+		vk.geometry_buffer_size_new = new_size;
+		return 0u;
+	}
 
-	Com_Memcpy( vk.cmd->vertex_buffer_ptr + offset, uniform, size );
-	vk.cmd->vertex_buffer_offset = offset + min_offset;
+	Com_Memcpy( vk.cmd->vertex_buffer_ptr + out_off, uniform, size );
+	vk.cmd->vertex_buffer_offset = ring;
 
-	return offset;
+	return out_off;
 }
 
 static uint32_t vk_push_uniform( const vkUniform_t *uniform ) 
 {
-	const uint32_t offset = vk_append_uniform( uniform, sizeof(*uniform), (VkDeviceSize)vk.uniform_item_size );
+	const uint32_t offset = vk_append_uniform( uniform, sizeof(*uniform), (uint32_t)vk.uniform_item_size );
 
 	vk_reset_descriptor( VK_DESC_UNIFORM );
 	vk_update_descriptor( VK_DESC_UNIFORM, vk.cmd->uniform_descriptor );
@@ -2003,21 +2074,24 @@ static uint32_t vk_push_uniform( const vkUniform_t *uniform )
 	return offset;
 }
 
-static uint32_t vk_push_uniform_global( const vkUniformGlobal_t *uniform ) {	
-	const uint32_t offset = PAD(vk.cmd->vertex_buffer_offset, (VkDeviceSize)vk.uniform_alignment);
+static uint32_t vk_push_uniform_global( const vkUniformGlobal_t *uniform ) {
+	uint32_t ring = (uint32_t)vk.cmd->vertex_buffer_offset;
+	uint32_t new_size = (uint32_t)vk.geometry_buffer_size_new;
+	uint32_t out_off = 0u;
 
-	if ( offset + vk.uniform_global_item_size > vk.geometry_buffer_size )
-		return ~0U;
+	if ( !DF3_UniformRingReserve( &ring, (uint32_t)vk.uniform_alignment, (uint32_t)vk.uniform_global_item_size,
+			(uint32_t)vk.geometry_buffer_size, &out_off, &new_size ) ) {
+		vk.geometry_buffer_size_new = new_size;
+		vk_update_descriptor_offset( VK_DESC_UNIFORM_GLOBAL_BINDING, 0u );
+		return 0u;
+	}
 
-	Com_Memcpy( vk.cmd->vertex_buffer_ptr + offset, uniform, sizeof(*uniform) );
-	vk.cmd->vertex_buffer_offset = offset + vk.uniform_global_item_size;
+	Com_Memcpy( vk.cmd->vertex_buffer_ptr + out_off, uniform, sizeof(*uniform) );
+	vk.cmd->vertex_buffer_offset = ring;
 
-	//vk_reset_descriptor( VK_DESC_UNIFORM );
-	//vk_update_descriptor( VK_DESC_UNIFORM, vk.cmd->uniform_descriptor );
-	//vk_update_descriptor_offset( VK_DESC_UNIFORM, 0 );
-	vk_update_descriptor_offset( VK_DESC_UNIFORM_GLOBAL_BINDING, offset );
+	vk_update_descriptor_offset( VK_DESC_UNIFORM_GLOBAL_BINDING, out_off );
 
-	return 0;
+	return out_off;
 }
 
 VkDrawIndexedIndirectCommand *vk_reserve_draw_indexed_indirect( uint32_t count, uint32_t *offset )
@@ -3179,12 +3253,7 @@ void RB_SurfaceSpritesVBO( srfSprites_t *surf )
 	tess.vbo_model = nullptr;
 	tess.ibo_model = nullptr;
 
-	for ( uint32_t i = 0; i < VK_DESC_COUNT; i++ ) {
-		vk_reset_descriptor( i );
-	}
-
-	vk.cmd->descriptor_set.end = 0;
-	vk.cmd->descriptor_set.start = ~0U;
+	vk_clear_descriptor_cache();
 
 	if ( backEnd.viewParms.portalView == PV_NONE )
 		tr.ss.groups_count = 0;
@@ -3203,38 +3272,55 @@ void RB_AddDrawItemUniformBinding( DrawItem &item, const trRefEntity_t *refEntit
 		vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM] = 0;
 	}
 
-	vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_CAMERA_BINDING] = vk.cmd->camera_ubo_offset;
-	vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_LIGHT_BINDING] = vk.cmd->light_ubo_offset;
-	vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_FOGS_BINDING] = vk.cmd->fogs_ubo_offset;
+	const uint32_t cap = (uint32_t)vk.geometry_buffer_size;
+	vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_MAIN_BINDING] = DF3_SanitizeDynamicOffset( vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_MAIN_BINDING], cap );
+	vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_CAMERA_BINDING] = DF3_SanitizeDynamicOffset( vk.cmd->camera_ubo_offset, cap );
+	vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_LIGHT_BINDING] = DF3_SanitizeDynamicOffset( vk.cmd->light_ubo_offset, cap );
+	vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_FOGS_BINDING] = DF3_SanitizeDynamicOffset( vk.cmd->fogs_ubo_offset, cap );
+	vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_GLOBAL_BINDING] = DF3_SanitizeDynamicOffset( vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_GLOBAL_BINDING], cap );
 
 	if ( backEnd.currentEntity ) 
 	{
 		if ( backEnd.currentEntity == &backEnd.entity2D ) 
 		{
-			vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_ENTITY_BINDING] = vk.cmd->entity_ubo_offset[REFENTITYNUM_WORLD];
+			vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_ENTITY_BINDING] = DF3_SanitizeDynamicOffset( vk.cmd->entity_ubo_offset[REFENTITYNUM_WORLD], cap );
 			vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_BONES_BINDING] = 0;
 		}
 		else if ( backEnd.currentEntity == &tr.worldEntity ) 
 		{
-			vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_ENTITY_BINDING] = vk.cmd->entity_ubo_offset[REFENTITYNUM_WORLD];
+			vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_ENTITY_BINDING] = DF3_SanitizeDynamicOffset( vk.cmd->entity_ubo_offset[REFENTITYNUM_WORLD], cap );
 			vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_BONES_BINDING] = 0;
 		}
 		else 
 		{
 			const int refEntityNum = backEnd.currentEntity - backEnd.refdef.entities;
 
-			vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_ENTITY_BINDING] = vk.cmd->entity_ubo_offset[refEntityNum];
-			vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_BONES_BINDING] = vk.cmd->bones_ubo_offset;
+			vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_ENTITY_BINDING] = DF3_SanitizeDynamicOffset( vk.cmd->entity_ubo_offset[refEntityNum], cap );
+			vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_BONES_BINDING] = DF3_SanitizeDynamicOffset( vk.cmd->bones_ubo_offset, cap );
 		}
+	}
+
+	// Ensure set 0 and set 1 (VK_DESC_TEXTURE0) always hold valid handles on
+	// every recorded item so no pipeline statically using set 1 can ever draw
+	// against an unbound or null slot (FIX-22).
+	if ( vk.cmd->descriptor_set.current[VK_DESC_UNIFORM] == VK_NULL_HANDLE ) {
+		vk_update_descriptor( VK_DESC_UNIFORM, vk.cmd->uniform_descriptor );
+	}
+	if ( VK_DESC_TEXTURE0 < (int)vk.descriptorSetCount &&
+			vk.cmd->descriptor_set.current[VK_DESC_TEXTURE0] == VK_NULL_HANDLE &&
+			tr.whiteImage != NULL ) {
+		vk_update_descriptor( VK_DESC_TEXTURE0, tr.whiteImage->descriptor_set );
 	}
 		
 	{
-		// fill NULL descriptor gaps
+		// fill NULL descriptor gaps inclusively
 		if ( vk.cmd->descriptor_set.start != ~0U )
 		{
-			for ( i = vk.cmd->descriptor_set.start + 1; i < vk.cmd->descriptor_set.end; i++ ) {
+			for ( i = vk.cmd->descriptor_set.start; i <= vk.cmd->descriptor_set.end && i < vk.descriptorSetCount; i++ ) {
 				if ( vk.cmd->descriptor_set.current[i] == VK_NULL_HANDLE ) {
-					vk.cmd->descriptor_set.current[i] = tr.whiteImage->descriptor_set;
+					vk.cmd->descriptor_set.current[i] = ( i == VK_DESC_UNIFORM )
+						? vk.cmd->uniform_descriptor
+						: tr.whiteImage->descriptor_set;
 				}
 			}
 		}
@@ -3893,7 +3979,18 @@ void RB_StageIteratorGeneric( void )
 			// Whether the texture holds this view yet. A surface drawn before
 			// the resolve would be reading the previous frame.
 			uniform_global.viewDepth[2] = ( backEnd.softParticlesReady && !backEnd.isGlowPass ) ? 1.0f : 0.0f;
-			uniform_global.viewDepth[3] = 0.0f;
+
+			// FX-12: screen-space AO weight for opaque world surfaces (0 for 2D,
+			// sky, transparents, glow, depth pre-pass, or when r_aoDebug is on).
+			{
+				const qboolean applyAo = (qboolean)(
+					backEnd.aoReady && !backEnd.isGlowPass && !backEnd.projection2D
+					&& !backEnd.depthPrepass && !r_aoDebug->integer
+					&& r_aoAmount->value > 0.0f
+					&& ( pStage->stateBits & GLS_BLEND_BITS ) == 0 );
+				uniform_global.viewDepth[3] = applyAo ? r_aoAmount->value : 0.0f;
+				uniform_global.softParticleNear[1] = ( vk.aoScale > 0.0f ) ? vk.aoScale : 1.0f;
+			}
 		}
 
 		// Not on the interface, and the crosshair check is what said so.
@@ -3966,10 +4063,15 @@ void RB_StageIteratorGeneric( void )
 				uniform_global.specularScale[1] = 0.5f;
 			}
 
-			if ( !has_cubemap || backEnd.viewParms.targetCube != nullptr )
+			if ( !has_cubemap || backEnd.viewParms.targetCube != nullptr ) {
 				vk_update_pbr_descriptor( VK_DESC_PBR_CUBEMAP_BINDING, tr.emptyCubemap );
-			else 	
-				vk_update_pbr_descriptor( VK_DESC_PBR_CUBEMAP_BINDING, tr.cubemaps[tess.cubemapIndex-1].prefiltered_image );
+				vk_update_pbr_descriptor( VK_DESC_PBR_IRRADIANCE_BINDING, tr.emptyCubemap );
+			} else {
+				const cubemap_t *cm = &tr.cubemaps[tess.cubemapIndex - 1];
+				vk_update_pbr_descriptor( VK_DESC_PBR_CUBEMAP_BINDING, cm->prefiltered_image );
+				vk_update_pbr_descriptor( VK_DESC_PBR_IRRADIANCE_BINDING,
+					cm->irradiance_image ? cm->irradiance_image : tr.emptyCubemap );
+			}
 		
 			if ( def.vk_light_flags & LIGHTDEF_USE_LIGHTMAP && def.vk_pbr_flags & PBR_HAS_DELUXEMAP )
 				vk_update_pbr_descriptor( VK_DESC_PBR_DELUXE_BINDING, pStage->bundle[1].deluxeMap );

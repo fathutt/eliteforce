@@ -189,7 +189,22 @@ if(TARGET Vulkan::Headers)
 			"${CMAKE_SOURCE_DIR}/third_party/volk"
 		LIBS Vulkan::Headers
 	)
+	df3_add_cxx_test(vk_hdr_analysis_test ASAN_NOWERROR CXX_STD 20
+		SOURCES
+			vk_hdr_analysis_test.cpp
+		INCLUDES
+			"${CMAKE_SOURCE_DIR}/src"
+			"${CMAKE_SOURCE_DIR}/third_party/volk"
+		LIBS Vulkan::Headers
+	)
 endif()
+
+df3_add_cxx_test(vk_draw_state_test ASAN CXX_STD 20
+	SOURCES
+		vk_draw_state_test.cpp
+	INCLUDES
+		"${CMAKE_SOURCE_DIR}/src"
+)
 
 df3_add_cxx_test(shader_pak_test ASAN_NOWERROR CXX_STD 20
 	SOURCES

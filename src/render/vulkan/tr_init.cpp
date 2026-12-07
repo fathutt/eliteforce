@@ -283,6 +283,7 @@ cvar_t	*r_headlightOffset;
 cvar_t	*r_headlightColor;
 cvar_t	*r_toneMap;
 cvar_t	*r_toneMapExposure;
+cvar_t	*r_hdrStats;
 cvar_t	*r_autoExposure;
 cvar_t	*r_autoExposureKey;
 cvar_t	*r_autoExposureSpeed;
@@ -857,7 +858,8 @@ static consoleCommand_t	commands[] = {
 	{ "clearRemaps",		R_ClearRemaps_f },
 	{ "vkinfo",				vk_info_f },
 	{ "debugview",			R_DebugView_f },
-	{ "tris_count",			R_TrisCount_f }
+	{ "tris_count",			R_TrisCount_f },
+	{ "hdrstats",			vk_hdr_stats_request_f }
 };
 
 static const size_t numCommands = ARRAY_LEN( commands );
@@ -1023,6 +1025,9 @@ void R_Register( void )
 		{ &r_toneMapExposure, "r_toneMapExposure", "1", CVAR_ARCHIVE_ND,
 			"multiplier on light before the tone curve",
 			0.05f, 16, qfalse },
+		{ &r_hdrStats, "r_hdrStats", "0", 0,
+			"measure pre-tonemap HDR scene buffer (>1.0 fraction and percentiles): 0 off, 1 every frame",
+			0, 1, qtrue },
 
 		// Automatic exposure: the multiplier above, worked out from how bright the
 		// frame actually was rather than typed in. Off by default while the curve
@@ -1827,9 +1832,10 @@ void R_Register( void )
 		// every texture re-uploaded, the interface and the client game torn
 		// down and the level reloaded, to turn on a blur.
 		{ &r_bloom, "r_bloom", "0", CVAR_ARCHIVE_ND, "Enable bloom effect", 0, 1, qtrue },
-		{ &r_bloom_threshold, "r_bloom_threshold", "0.05", CVAR_ARCHIVE_ND,
-			"Color level to extract to bloom texture, default is 0.05",
-			0.01f, 1, qfalse },
+		// PBR-31: linear HDR threshold (~1.0 per C-LOOK), previously 0.05 for clipped 8-bit buffers.
+		{ &r_bloom_threshold, "r_bloom_threshold", "1.0", CVAR_ARCHIVE_ND,
+			"Linear HDR brightness threshold to extract to bloom texture, default is 1.0",
+			0.01f, 16.0f, qfalse },
 		{ &r_bloom_threshold_mode, "r_bloom_threshold_mode", "0", CVAR_ARCHIVE_ND,
 			"Color extraction mode:\n 0: (r|g|b) >= threshold\n 1: (r + g + b ) / 3 >= threshold\n 2: luma(r, g, b) >= threshold" },
 		{ &r_bloom_intensity, "r_bloom_intensity", "0.15", CVAR_ARCHIVE_ND,

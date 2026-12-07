@@ -14,7 +14,7 @@ const float deltaPhi = (2.0f * float(PI)) / 180.0f;
 const float deltaTheta = (0.5f * float(PI)) / 64.0f;
 
 vec3 irradiance( vec3 N ) {
-	vec3 up = vec3(0.0, 1.0, 0.0);
+	vec3 up = abs(N.y) < 0.999 ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0);
 	vec3 right = normalize(cross(up, N));
 	up = cross(N, right);
 

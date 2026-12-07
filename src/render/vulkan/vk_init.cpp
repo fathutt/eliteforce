@@ -1712,6 +1712,8 @@ void vk_shutdown( vk_shutdown_t how )
 
 	vk_clean_staging_buffer();
 
+	vk_hdr_stats_shutdown();
+
 	if ( vk.tonemap.readback != VK_NULL_HANDLE ) {
 		vk_destroy_buffer_memory( &vk.tonemap.readback, &vk.tonemap.readback_allocation );
 		vk.tonemap.readback_ptr = NULL;

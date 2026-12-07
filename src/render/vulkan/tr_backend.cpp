@@ -26,6 +26,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "tr_allocator.h"
 #include "tr_WorldEffects.h"
 #include "tr_cluster.h"
+#include "vk_draw_state.h"
 #include <algorithm>
 
 backEndData_t	*backEndData;
@@ -205,6 +206,7 @@ static void RB_BeginDrawingView( void ) {
 	// The depth of this view has not been resolved yet, and the texture still
 	// holds the previous one.
 	backEnd.softParticlesReady = qfalse;
+	backEnd.aoReady = qfalse;
 	backEnd.needSceneColor = qfalse;
 	backEnd.sceneColorReady = qfalse;
 }
@@ -308,36 +310,9 @@ static void RB_EndOpaqueSurfaces( void )
 
 	vk_depth_resolve();
 
-	// AND THE OCCLUSION, in the same gap and for the same reason.
-	//
-	// Occlusion at a fragment is a statement about its NEIGHBOURS, and nothing
-	// can read them while the depth buffer is still being written. This is the
-	// moment: the opaque surfaces are down, the depth has just been made
-	// readable, and the transparent ones have not started. A pane of glass does
-	// not occlude what is behind it, so it belongs on this side of the break.
-	//
-	// FOR THE VIEW THAT OWNS THE PICTURE, AND NOT FOR THE SKY BEHIND IT.
-	//
-	// The depth resolve above happens per view and should: a portal has its own
-	// transparent surfaces and they need its depth. The occlusion target is one
-	// image for the frame, so the LAST view to write it is the one the frame
-	// gets - and on a map with a portal sky that is the sky.
-	//
-	// What that looks like is not a subtle error. On yavin1 the term came back
-	// as a range of mountains: the same picture at every camera angle, in every
-	// room, at every radius, because it was the occlusion of Yavin's distant
-	// landscape sitting in the target while the corridor in front of the player
-	// was never computed at all. Six runs and four radii were spent reading it
-	// as a weak effect before the shader was made to output the DEPTH it reads
-	// and the depth came back as hills.
-	//
-	// A mirror is the same argument and is left alone for now: its view really
-	// does want occlusion inside it, and giving it one needs a target per view
-	// rather than a flag here.
-	if ( !( backEnd.refdef.rdflags & RDF_SKYBOXPORTAL )
-		&& backEnd.viewParms.portalView == PV_NONE ) {
-		vk_ao();
-	}
+	// FX-12: AO now runs in RB_DepthPrepass before the main opaque pass so
+	// gen_frag.tmpl can apply it to ambient/IBL only rather than multiplying
+	// the entire HDR frame via aoapply.frag.
 
 	backEnd.softParticlesReady = qtrue;
 }
@@ -1034,7 +1009,7 @@ static void RB_UpdateUniformConstants( const trRefdef_t *refdef, const viewParms
 void RB_BindDescriptorSets( const DrawItem& drawItem ) 
 {
 	uint32_t offsets[VK_DESC_UNIFORM_COUNT + 1], offset_count;
-	uint32_t start, end, count;
+	uint32_t start, count;
 
 	// An item that marked no descriptor sets binds none, and that is worth
 	// saying out loud rather than returning from quietly.
@@ -1062,68 +1037,87 @@ void RB_BindDescriptorSets( const DrawItem& drawItem )
 	// has paid for that lesson twice. It fires zero times today: the fog item
 	// is the only other one that does not reset its uniform set and it always
 	// marks its own texture. If it ever fires, the identifier names the caller.
-	start = drawItem.descriptor_set.start;
-	if (start == ~0U) {
-		static qboolean said = qfalse;
+	const VkPipelineLayout bind_layout = vk_pipeline_layout( drawItem.pipeline );
+	const uint32_t desc_count = ( bind_layout == vk.pipeline_layout_surface_sprite )
+		? 4u
+		: (uint32_t)vk.descriptorSetCount;
+	const bool layout_changed = ( vk.cmd->bound_layout != bind_layout );
 
-		if ( !said ) {
-			said = qtrue;
-			CL_RefPrintf( PRINT_WARNING, "WARNING: draw item %d bound no descriptor "
-				"sets; it will run against whatever was bound last, or against "
-				"nothing after a renderer restart\n", drawItem.identifier );
+	uint64_t item_handles[DF3_DRAW_DESC_MAX_SETS] = {};
+	uint64_t bound_handles[DF3_DRAW_DESC_MAX_SETS] = {};
+	for ( uint32_t s = 0; s < desc_count && s < VK_DESC_COUNT && s < DF3_DRAW_DESC_MAX_SETS; ++s ) {
+		item_handles[s] = (uint64_t)drawItem.descriptor_set.current[s];
+		bound_handles[s] = (uint64_t)vk.cmd->bound_descriptor_sets[s];
+	}
+
+	const df3_desc_bind_plan_t plan = DF3_PlanDescriptorBind(
+		drawItem.descriptor_set.start,
+		drawItem.descriptor_set.end,
+		desc_count,
+		layout_changed,
+		item_handles,
+		bound_handles,
+		true,
+		true );
+
+	if ( !plan.should_bind ) {
+		if ( drawItem.descriptor_set.start == ~0U && vk.cmd->bound_layout == VK_NULL_HANDLE ) {
+			static qboolean said = qfalse;
+			if ( !said ) {
+				said = qtrue;
+				CL_RefPrintf( PRINT_WARNING, "WARNING: draw item %d bound no descriptor "
+					"sets; it will run against whatever was bound last, or against "
+					"nothing after a renderer restart\n", drawItem.identifier );
+			}
 		}
 		return;
 	}
 
-	end = drawItem.descriptor_set.end;
+	start = plan.start;
+	count = plan.count;
+
+	VkDescriptorSet bind_sets[DF3_DRAW_DESC_MAX_SETS];
+	for ( uint32_t s = 0; s < count; ++s ) {
+		const uint32_t slot = start + s;
+		VkDescriptorSet ds = drawItem.descriptor_set.current[slot];
+		if ( ds == VK_NULL_HANDLE ) {
+			ds = ( slot == VK_DESC_UNIFORM )
+				? vk.cmd->uniform_descriptor
+				: ( tr.whiteImage ? tr.whiteImage->descriptor_set : VK_NULL_HANDLE );
+		}
+		bind_sets[s] = ds;
+	}
 
 	offset_count = 0;
-	if (start == VK_DESC_UNIFORM) { // uniform offset or storage offset
-		offsets[offset_count++] = drawItem.descriptor_set.offset[start];
-		offsets[offset_count++] = drawItem.descriptor_set.offset[VK_DESC_UNIFORM_CAMERA_BINDING];
-		offsets[offset_count++] = drawItem.descriptor_set.offset[VK_DESC_UNIFORM_LIGHT_BINDING];
-		offsets[offset_count++] = drawItem.descriptor_set.offset[VK_DESC_UNIFORM_ENTITY_BINDING];
-		offsets[offset_count++] = drawItem.descriptor_set.offset[VK_DESC_UNIFORM_BONES_BINDING];
-		offsets[offset_count++] = drawItem.descriptor_set.offset[VK_DESC_UNIFORM_FOGS_BINDING];
-		offsets[offset_count++] = drawItem.descriptor_set.offset[VK_DESC_UNIFORM_GLOBAL_BINDING];
-		
-		// ~sunny, bit of a hack
-		if ( drawItem.pipeline_layout == vk.pipeline_layout_surface_sprite )
-		{
+	if ( start == VK_DESC_UNIFORM ) { // uniform offset or storage offset
+		const uint32_t cap = (uint32_t)vk.geometry_buffer_size;
+		offsets[offset_count++] = DF3_SanitizeDynamicOffset( drawItem.descriptor_set.offset[VK_DESC_UNIFORM_MAIN_BINDING], cap );
+		offsets[offset_count++] = DF3_SanitizeDynamicOffset( drawItem.descriptor_set.offset[VK_DESC_UNIFORM_CAMERA_BINDING], cap );
+		offsets[offset_count++] = DF3_SanitizeDynamicOffset( drawItem.descriptor_set.offset[VK_DESC_UNIFORM_LIGHT_BINDING], cap );
+		offsets[offset_count++] = DF3_SanitizeDynamicOffset( drawItem.descriptor_set.offset[VK_DESC_UNIFORM_ENTITY_BINDING], cap );
+		offsets[offset_count++] = DF3_SanitizeDynamicOffset( drawItem.descriptor_set.offset[VK_DESC_UNIFORM_BONES_BINDING], cap );
+		offsets[offset_count++] = DF3_SanitizeDynamicOffset( drawItem.descriptor_set.offset[VK_DESC_UNIFORM_FOGS_BINDING], cap );
+		offsets[offset_count++] = DF3_SanitizeDynamicOffset( drawItem.descriptor_set.offset[VK_DESC_UNIFORM_GLOBAL_BINDING], cap );
+
+		if ( bind_layout == vk.pipeline_layout_surface_sprite ) {
 			offsets[offset_count] = drawItem.descriptor_set.offset[offset_count];
 			offset_count++;
 		}
 	}
 
-	count = end - start + 1;
+	vkCmdBindDescriptorSets( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
+		bind_layout, start, count, bind_sets, offset_count, offsets );
 
-	// The layout the PIPELINE was built with, not the one the item was given.
-	//
-	// They were allowed to disagree and they did. A surface-sprite item names
-	// vk.pipeline_layout_surface_sprite unconditionally while taking
-	// firstStage->vk_pipeline[fog_stage], and only some of those indices are
-	// rebuilt with surface_sprite_flags - so an ordinary pipeline, built against
-	// the ordinary layout, had its descriptor sets bound through the sprite one.
-	// From a trace build on a retail map, ten times in a frame:
-	//
-	//   vkCmdDrawIndexedIndirect(): The VkPipeline 0xc13 (created with
-	//   VkPipelineLayout 0x11) statically uses descriptor set 5, but all sets 0
-	//   to 5 are not compatible with the VkPipelineLayout 0x12 bound with
-	//   vkCmdBindDescriptorSets
-	//
-	// Binding through an incompatible layout is undefined behaviour, and this
-	// project has twice now chased a fault that appeared somewhere else entirely
-	// because a driver was carrying damage from one.
-	//
-	// vk_pipeline_layout derives it from the pipeline's own definition, using
-	// the same function the creation site uses, so the two cannot come apart.
-	// drawItem.pipeline_layout is still what decides the sprite-specific extras
-	// below and in RB_DrawItems - the dynamic offset and the 16-bit index buffer
-	// - because those follow the DRAW, not the layout.
-	const VkPipelineLayout bind_layout = vk_pipeline_layout( drawItem.pipeline );
-
-	vkCmdBindDescriptorSets(vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
-		bind_layout, start, count, drawItem.descriptor_set.current + start, offset_count, offsets);
+	if ( layout_changed ) {
+		vk.cmd->bound_layout = bind_layout;
+		Com_Memset( vk.cmd->bound_descriptor_sets, 0, sizeof( vk.cmd->bound_descriptor_sets ) );
+	}
+	for ( uint32_t s = 0; s < count; ++s ) {
+		const uint32_t slot = start + s;
+		if ( slot < VK_DESC_COUNT ) {
+			vk.cmd->bound_descriptor_sets[slot] = bind_sets[s];
+		}
+	}
 
 #ifdef USE_VK_PBR
 	// And set five, which is pushed rather than bound and which this function
@@ -1163,7 +1157,14 @@ static void RB_DrawItems( int numDrawItems, const DrawItem *drawItems )
 	VkViewport viewport;
 	VkRect2D scissor_rect;
 
-	for ( i = 0; i < numDrawItems; ++i )
+	// FND-74: if the per-frame uniform/geometry ring overflowed and requested
+	// growth, skip issuing draws against truncated data until vk_end_frame
+	// reallocates the buffer (matches vk_draw_geometry).
+	if ( vk.geometry_buffer_size_new != 0 ) {
+		return;
+	}
+
+	for ( i = 0; i < (uint32_t)numDrawItems; ++i )
 	{
 		const DrawItem& drawItem = drawItems[i];
 
@@ -1178,10 +1179,13 @@ static void RB_DrawItems( int numDrawItems, const DrawItem *drawItems )
 			continue;
 		}
 
-		if( drawItem.bind_count )
-			vkCmdBindVertexBuffers( vk.cmd->command_buffer, 
-			drawItem.bind_base, drawItem.bind_count, 
-			drawItem.shade_buffers, drawItem.shade_offset + drawItem.bind_base );
+		uint32_t vtx_first = 0u, vtx_count = 0u;
+		if ( DF3_VertexBindSlice( drawItem.bind_base, drawItem.bind_count, (int)ARRAY_LEN( drawItem.shade_buffers ), &vtx_first, &vtx_count ) ) {
+			vkCmdBindVertexBuffers( vk.cmd->command_buffer,
+				vtx_first, vtx_count,
+				drawItem.shade_buffers + vtx_first,
+				drawItem.shade_offset + vtx_first );
+		}
 
 		// THE SCISSOR IS ITS OWN STATE, and it used to be checked inside the
 		// depth-range check - which meant a clipping rectangle set between two
@@ -1341,15 +1345,26 @@ static void RB_DepthPrepass( drawSurf_t *drawSurfs, int numDrawSurfs, float orig
 {
 	void *allocMark;
 
-	if ( !r_depthPrepass->integer ) {
-		return;
-	}
-
 	// A glow pass draws a filtered subset into its own attachment, and a
 	// refraction fill deliberately leaves the refracted surfaces out. Neither is
 	// the pass whose depth the scene is built on, and laying depth down in front
 	// of either would only remove surfaces from it.
 	if ( backEnd.isGlowPass || backEnd.refractionFill ) {
+		return;
+	}
+
+	// FX-12: when screen-space AO is enabled for the primary world view, run
+	// the depth pre-pass automatically so GTAO+blur can be computed BEFORE
+	// opaque shading and sampled on ambient/IBL terms only.
+	const qboolean wantAoPrepass = (qboolean)(
+		vk.aoActive && r_ambientOcclusion->integer != 0
+		&& vk.sceneDepthActive
+		&& vk.renderPassIndex == RENDER_PASS_MAIN
+		&& !( backEnd.refdef.rdflags & RDF_SKYBOXPORTAL )
+		&& !( backEnd.refdef.rdflags & RDF_NOWORLDMODEL )
+		&& backEnd.viewParms.portalView == PV_NONE );
+
+	if ( !r_depthPrepass->integer && !wantAoPrepass ) {
 		return;
 	}
 
@@ -1375,6 +1390,12 @@ static void RB_DepthPrepass( drawSurf_t *drawSurfs, int numDrawSurfs, float orig
 	// compares against what it thinks is current before doing so.
 	Com_Memcpy( vk_world.modelview_transform, backEnd.viewParms.world.modelViewMatrix, 64 );
 	vk_set_depthrange( DEPTH_RANGE_NORMAL );
+
+	if ( wantAoPrepass ) {
+		vk_depth_resolve();
+		vk_ao();
+		backEnd.aoReady = qtrue;
+	}
 }
 
 static void RB_RenderDrawSurfList( drawSurf_t *drawSurfs, int numDrawSurfs )
@@ -1637,6 +1658,7 @@ const void *RB_StretchPic ( const void *data ) {
 		vk_bloom();
 	}
 
+	vk_hdr_stats_sample();
 	vk_tonemap();
 	vk_shadowmap_debug();
 
@@ -2274,7 +2296,7 @@ void RB_ShadowMapFill( void )
 	// out against nothing.
 	vk.cmd->last_pipeline = VK_NULL_HANDLE;
 	vk.cmd->depth_range = DEPTH_RANGE_COUNT;
-	Com_Memset( &vk.cmd->descriptor_set, 0, sizeof( vk.cmd->descriptor_set ) );
+	vk_clear_descriptor_cache();
 
 	vk_update_mvp( NULL );
 }
@@ -2624,6 +2646,7 @@ const void	*RB_SwapBuffers( const void *data ) {
 	backEnd.doneSurfaces = qfalse;
 	backEnd.doneBloom = qfalse;
 	backEnd.doneTonemap = qfalse;
+	backEnd.doneHdrStats = qfalse;
 	backEnd.doneOverbright = qfalse;
 	//backEnd.drawConsole = qfalse;
 

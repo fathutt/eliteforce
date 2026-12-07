@@ -3863,6 +3863,10 @@ static void R_CreateBuiltinImages( void ) {
 	tr.skyCubeImage = tr.emptyCubemap;
 	tr.skyCubeIsMap = qfalse;
 	vk_update_sky_cube_descriptor();
+	// Re-run attachment descriptor writes now that tr.whiteImage exists so
+	// fallback bindings (VK_DESC_UNIFORM_SHADOW_BINDING, VK_DESC_UNIFORM_AO_BINDING)
+	// are always populated even when shadow maps or AO are off at startup (FX-12).
+	vk_update_attachment_descriptors();
 
 	R_CreateDlightImage();
 	R_CreateCrosshairImage();

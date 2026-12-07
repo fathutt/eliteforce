@@ -1366,8 +1366,12 @@ public:
 		// which is what makes the hilt visible; the same treatment on a
 		// character is what the old interface never did, and it lights one from
 		// the view the way that interface does.
+		// PBR-14: R_SetupEntityLighting already provides ambient (~0.35) +
+		// directed (~0.59) for RDF_NOWORLDMODEL. Keep the camera fill light
+		// moderate (0.50 instead of 1.0) so total lighting stays <= 1.0 instead
+		// of blowing out menu characters at 1.58+.
 		if ( g2valid ) {
-			re.AddLightToScene( refdef.vieworg, 500.0f, 1.0f, 1.0f, 1.0f );
+			re.AddLightToScene( refdef.vieworg, 500.0f, 0.50f, 0.50f, 0.50f );
 		}
 
 		re.AddRefEntityToScene( &ent );

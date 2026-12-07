@@ -64,7 +64,8 @@
 #define VK_DESC_PBR_PHYSICAL_BINDING	2
 #define VK_DESC_PBR_CUBEMAP_BINDING		3
 #define VK_DESC_PBR_DELUXE_BINDING		4
-#define VK_DESC_PBR_BINDING_COUNT		5
+#define VK_DESC_PBR_IRRADIANCE_BINDING	5
+#define VK_DESC_PBR_BINDING_COUNT		6
 #define VK_DESC_COUNT					6
 #else
 #define VK_DESC_COUNT					5
@@ -196,7 +197,10 @@
 // and a set a pipeline names and nobody binds is a validation error and, on
 // lavapipe, a segfault in a rasteriser worker.
 #define VK_DESC_UNIFORM_SHADOW_BINDING		10
-#define VK_DESC_UNIFORM_BINDING_COUNT		11
+// Blurred screen-space GTAO texture (FX-12): computed from the depth pre-pass
+// before the main opaque pass and sampled on ambient/IBL terms only.
+#define VK_DESC_UNIFORM_AO_BINDING			11
+#define VK_DESC_UNIFORM_BINDING_COUNT		12
 
 #ifdef GLSL
     #ifdef USE_TX2

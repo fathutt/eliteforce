@@ -89,6 +89,8 @@ static void vk_create_layout_binding( int binding, VkDescriptorType type,
             VK_DESC_UNIFORM_SKY_CUBE_BINDING, VK_SHADER_STAGE_FRAGMENT_BIT );
         vk_push_layout_binding( bind, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
             VK_DESC_UNIFORM_SHADOW_BINDING, VK_SHADER_STAGE_FRAGMENT_BIT );
+        vk_push_layout_binding( bind, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
+            VK_DESC_UNIFORM_AO_BINDING, VK_SHADER_STAGE_FRAGMENT_BIT );
 
         count = VK_DESC_UNIFORM_BINDING_COUNT;
     }

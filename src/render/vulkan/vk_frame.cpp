@@ -1094,8 +1094,9 @@ void vk_depth_resolve( void )
 	// defect the sky items had; the note in RB_BindDescriptorSets describes it
 	// at length and this is the second way into it.
 	//
-	// Clearing the cache makes the next item mark and bind all of them.
-	Com_Memset( &vk.cmd->descriptor_set, 0, sizeof( vk.cmd->descriptor_set ) );
+	// Clearing the cache makes the next item mark and bind all of them,
+	// including resetting start to ~0U and GPU-bound layout tracking (FIX-22).
+	vk_clear_descriptor_cache();
 
 	vk_begin_post_depth_extract_render_pass();
 }
@@ -1446,9 +1447,7 @@ _retry:
     vk.cmd->curr_index_offset = 0;
     vk.cmd->num_indexes = 0;
 
-    Com_Memset(&vk.cmd->descriptor_set, 0, sizeof(vk.cmd->descriptor_set));
-    vk.cmd->descriptor_set.start = ~0U;
-    //vk.cmd->descriptor_set.end = 0;
+    vk_clear_descriptor_cache();
 
 #ifdef USE_VK_PBR
     // The physically-based set, forgotten with the rest of the frame's state.
@@ -1749,6 +1748,7 @@ void vk_end_frame( void )
         if ( vk.bloomActive )
             vk_bloom();
 
+        vk_hdr_stats_sample();
         vk_tonemap();
         vk_ao_debug();
         vk_shadowmap_debug();

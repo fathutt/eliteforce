@@ -236,10 +236,13 @@ typedef unsigned int uvec4_t[4];
 #define	TONEMAP_LUM_SIZE				256
 #define	TONEMAP_LUM_MIPS				9
 
-// One pixel of the colour format, padded to something a buffer copy is happy
-// to be offset by. Sixteen covers RGBA16F with room to spare and keeps every
-// slot aligned.
-#define	TONEMAP_READBACK_SLOT			16
+// PBR-32: read back the 64x64 mip (level 2: 256 -> 128 -> 64) so the CPU can
+// build a trimmed log2-luminance histogram (4096 pixels, 32 KiB per slot at
+// 8 B/px RGBA16F) instead of collapsing the frame to a single linear mean.
+#define	TONEMAP_HIST_MIP				2
+#define	TONEMAP_HIST_SIZE				64
+#define	TONEMAP_HIST_PIXELS				( TONEMAP_HIST_SIZE * TONEMAP_HIST_SIZE )
+#define	TONEMAP_READBACK_SLOT			( TONEMAP_HIST_PIXELS * 8 )
 #define NUM_COMMAND_BUFFERS				2
 #define VK_NUM_BLUR_PASSES				4
 
@@ -905,6 +908,12 @@ typedef struct vk_tess_s {
 		VkDescriptorSet	current[VK_DESC_COUNT];			// 0:uniform, 1:color0, 2:color1, 3:color2, 4:fog, 5:brdf lut, 6:normal, 7:physical, 8:prefilterd envmap, !9:irradiance envmap
 		uint32_t		offset[VK_DESC_UNIFORM_COUNT];	// 0:data, 1: camera, 2:light 3: entity, 4:ghoul2, 5:global
 	} descriptor_set;
+
+	// Actual GPU-bound pipeline layout and descriptor sets in this command buffer
+	// (FIX-22): tracks what is really live on the command buffer across layout
+	// switches and post-process/depth-resolve breaks.
+	VkPipelineLayout	bound_layout;
+	VkDescriptorSet		bound_descriptor_sets[VK_DESC_COUNT];
 	
 	uint32_t			num_indexes; // value from most recent vk_bind_index() call
 	VkPipeline			last_pipeline;
@@ -1215,6 +1224,16 @@ typedef struct {
 		float			exposure;
 		qboolean		exposure_known;
 		int				exposure_msec;
+
+		// PBR-07: lazy pre-tonemap HDR scene readback buffer for >1.0 stats.
+		VkBuffer		stats_buffer;
+		VmaAllocation	stats_allocation;
+		byte			*stats_ptr;
+		VkDeviceSize	stats_slot_bytes;
+		uint32_t		stats_width;
+		uint32_t		stats_height;
+		qboolean		stats_pending[NUM_COMMAND_BUFFERS];
+		qboolean		stats_requested;
 	} tonemap;
 
 	// AMBIENT OCCLUSION, computed from the depth buffer between the opaque
@@ -1923,6 +1942,7 @@ void		vk_bind_geometry( uint32_t flags );
 void		vk_bind_geometry_buffer( void );
 void		vk_bind_lighting( int stage, int bundle );
 void		vk_reset_descriptor( int index);
+void		vk_clear_descriptor_cache( void );
 void		vk_update_uniform_descriptor( VkDescriptorSet descriptor, VkBuffer buffer );
 void		vk_create_storage_buffer( vk_storage_buffer_t *out, uint32_t size, const char *name );
 void		vk_update_descriptor_offset( int index, uint32_t offset );
@@ -2041,6 +2061,9 @@ void		vk_shadowmap_debug( void );
 uint32_t	vk_shadow_debug_side( void );
 uint32_t	vk_shadow_debug_width( void );
 void		vk_tonemap_exposure( void );
+void		vk_hdr_stats_request_f( void );
+void		vk_hdr_stats_sample( void );
+void		vk_hdr_stats_shutdown( void );
 
 // refraction
 void		vk_refraction_extract( void );
