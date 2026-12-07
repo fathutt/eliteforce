@@ -35,6 +35,11 @@ struct CompileOptions
 	// <= 0 disables normal welding.
 	float normalWeldAngle = 45.0f;
 	float normalWeldEpsilon = 0.01f; // DF3 units (~0.25 mm)
+	// Offline subdivision of large planar liquid surfaces for future Gerstner waves
+	// (VOL-06). Longest-edge bisection splits edges longer than liquidSubdivideStep
+	// (0 disables); adaptive step clamp prevents vertex blow-up on giant lakes.
+	float liquidSubdivideStep = 64.0f;
+	uint32_t liquidMaxCellsPerMesh = 8192u;
 };
 
 struct CompileStats
@@ -47,6 +52,7 @@ struct CompileStats
 	uint32_t outputColBrushes = 0;
 	uint32_t outputColMeshes = 0;
 	uint32_t weldedNormals = 0;
+	uint32_t subdividedLiquidTris = 0;
 };
 
 bool CompileLevel(const LevelSource& src,

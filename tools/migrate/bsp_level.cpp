@@ -867,4 +867,195 @@ bool ExtractBspToLevelSource(const uint8_t* data,
 	return true;
 }
 
+bool PopulateSkyFromShaderText(const std::string& shaderText, dfw::SkyData& sky)
+{
+	if (sky.skyMaterial.empty() || shaderText.empty())
+		return false;
+
+	auto normLower = [](std::string s) {
+		for (char& c : s)
+		{
+			if (c == '\\')
+				c = '/';
+			else
+				c = (char)std::tolower((unsigned char)c);
+		}
+		return s;
+	};
+
+	const std::string target = normLower(sky.skyMaterial);
+
+	// Tokenize Q3 shader text respecting // line comments, /* */ block comments, and braces.
+	size_t i = 0;
+	const size_t n = shaderText.size();
+	auto skipWsAndComments = [&]() {
+		while (i < n)
+		{
+			if (std::isspace((unsigned char)shaderText[i]))
+			{
+				++i;
+			}
+			else if (i + 1 < n && shaderText[i] == '/' && shaderText[i + 1] == '/')
+			{
+				i += 2;
+				while (i < n && shaderText[i] != '\n')
+					++i;
+			}
+			else if (i + 1 < n && shaderText[i] == '/' && shaderText[i + 1] == '*')
+			{
+				i += 2;
+				while (i + 1 < n && !(shaderText[i] == '*' && shaderText[i + 1] == '/'))
+					++i;
+				if (i + 1 < n)
+					i += 2;
+			}
+			else
+			{
+				break;
+			}
+		}
+	};
+
+	auto nextToken = [&](bool& crossedNewline) -> std::string {
+		crossedNewline = false;
+		while (i < n)
+		{
+			if (shaderText[i] == '\n')
+			{
+				crossedNewline = true;
+				++i;
+			}
+			else if (std::isspace((unsigned char)shaderText[i]))
+			{
+				++i;
+			}
+			else if (i + 1 < n && shaderText[i] == '/' && shaderText[i + 1] == '/')
+			{
+				i += 2;
+				while (i < n && shaderText[i] != '\n')
+					++i;
+			}
+			else if (i + 1 < n && shaderText[i] == '/' && shaderText[i + 1] == '*')
+			{
+				i += 2;
+				while (i + 1 < n && !(shaderText[i] == '*' && shaderText[i + 1] == '/'))
+					++i;
+				if (i + 1 < n)
+					i += 2;
+			}
+			else
+			{
+				break;
+			}
+		}
+		if (i >= n)
+			return {};
+		if (shaderText[i] == '{' || shaderText[i] == '}')
+			return std::string(1, shaderText[i++]);
+		if (shaderText[i] == '"')
+		{
+			++i;
+			const size_t start = i;
+			while (i < n && shaderText[i] != '"')
+				++i;
+			std::string tok = shaderText.substr(start, i - start);
+			if (i < n && shaderText[i] == '"')
+				++i;
+			return tok;
+		}
+		const size_t start = i;
+		while (i < n && !std::isspace((unsigned char)shaderText[i]) && shaderText[i] != '{' && shaderText[i] != '}')
+			++i;
+		return shaderText.substr(start, i - start);
+	};
+
+	(void)skipWsAndComments;
+
+	while (i < n)
+	{
+		bool nl = false;
+		std::string name = nextToken(nl);
+		if (name.empty())
+			break;
+		if (name == "{" || name == "}")
+			continue;
+		std::string brace = nextToken(nl);
+		if (brace != "{")
+			continue;
+
+		const bool matched = (normLower(name) == target);
+		int depth = 1;
+		while (depth > 0 && i < n)
+		{
+			std::string tok = nextToken(nl);
+			if (tok.empty())
+				break;
+			if (tok == "{")
+			{
+				++depth;
+				continue;
+			}
+			if (tok == "}")
+			{
+				--depth;
+				continue;
+			}
+			if (!matched || depth != 1)
+				continue;
+
+			const std::string key = normLower(tok);
+			if (key == "skyparms")
+			{
+				bool nl1 = false, nl2 = false, nl3 = false;
+				const std::string outer = nextToken(nl1);
+				const std::string cloudH = nextToken(nl2);
+				const std::string inner = nextToken(nl3);
+				(void)inner;
+				if (!outer.empty() && outer != "-")
+				{
+					std::string normOuter = normLower(outer);
+					// Remap legacy incomplete single-face JO starfield to DF3's 6-face starfield cubemap.
+					if (normOuter == "textures/skies/stars" || normOuter == "texture/skies/stars")
+						sky.cubemap = "texture/stars";
+					else
+						sky.cubemap = normOuter;
+				}
+				const float ch = std::strtof(cloudH.c_str(), nullptr);
+				if (ch > 0.0f)
+					sky.cloudHeight = ch;
+			}
+			else if (key == "q3map_sun" || key == "q3map_sunext")
+			{
+				bool nls[6] = {};
+				const float r = std::strtof(nextToken(nls[0]).c_str(), nullptr);
+				const float g = std::strtof(nextToken(nls[1]).c_str(), nullptr);
+				const float b = std::strtof(nextToken(nls[2]).c_str(), nullptr);
+				const float intensity = std::strtof(nextToken(nls[3]).c_str(), nullptr);
+				const float degrees = std::strtof(nextToken(nls[4]).c_str(), nullptr);
+				const float elevation = std::strtof(nextToken(nls[5]).c_str(), nullptr);
+
+				constexpr float kDeg2Rad = 3.14159265358979323846f / 180.0f;
+				const float yaw = degrees * kDeg2Rad;
+				const float pitch = elevation * kDeg2Rad;
+				sky.sunDir[0] = std::cos(yaw) * std::cos(pitch);
+				sky.sunDir[1] = std::sin(yaw) * std::cos(pitch);
+				sky.sunDir[2] = std::sin(pitch);
+
+				const float maxC = std::max(r, std::max(g, b));
+				const float scale = std::clamp(intensity / 100.0f, 0.1f, 8.0f);
+				if (maxC > 1e-4f)
+				{
+					sky.sunColor[0] = (r / maxC) * scale;
+					sky.sunColor[1] = (g / maxC) * scale;
+					sky.sunColor[2] = (b / maxC) * scale;
+				}
+			}
+		}
+
+		if (matched)
+			return true;
+	}
+	return false;
+}
+
 } // namespace df3migrate

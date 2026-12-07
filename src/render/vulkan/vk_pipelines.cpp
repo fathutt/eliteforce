@@ -421,6 +421,10 @@ static void vk_push_vertex_input_binding_attribute( const Vk_Pipeline_Def *def )
             vk_push_attr( 5, 5, VK_FORMAT_R32G32B32A32_SFLOAT );
             break;
 
+        case TYPE_SKY_FULLSCREEN:
+            // Fullscreen triangle generated from gl_VertexIndex: no vertex buffers.
+            break;
+
         case TYPE_SINGLE_TEXTURE_IDENTITY:
             vk_push_bind( 0, sizeof( vec4_t ) );					// xyz array
             vk_push_bind( 2, sizeof( vec2_t ) );					// st0 array
@@ -1144,6 +1148,11 @@ VkPipeline vk_create_pipeline( const Vk_Pipeline_Def *def, renderPass_t renderPa
             fs_module = &vk.shaders.skycube_fs;
             break;
 
+        case TYPE_SKY_FULLSCREEN:
+            vs_module = &vk.shaders.skyfullscreen_vs;
+            fs_module = &vk.shaders.skycube_fs;
+            break;
+
         case TYPE_SINGLE_TEXTURE:
             vs_module = &vk.shaders.vert.gen[vbo][light][0][0][0][0];
             fs_module = &vk.shaders.frag.gen[light][0][0][0];
@@ -1264,6 +1273,7 @@ VkPipeline vk_create_pipeline( const Vk_Pipeline_Def *def, renderPass_t renderPa
             case TYPE_SINGLE_TEXTURE_IDENTITY:
             case TYPE_SINGLE_TEXTURE_MSDF:
             case TYPE_SKYCUBE:
+            case TYPE_SKY_FULLSCREEN:
             case TYPE_COLOR_WHITE:
             case TYPE_COLOR_GREEN:
             case TYPE_COLOR_RED:

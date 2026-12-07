@@ -1378,14 +1378,43 @@ void vk_bind_descriptor_sets( void )
 	uint32_t offsets[VK_DESC_UNIFORM_COUNT], offset_count;
 	uint32_t start, end, count, i;
 
-	start = vk.cmd->descriptor_set.start;
-	if (start == ~0U)
-		return;
+	const uint32_t desc_count = (uint32_t)vk.descriptorSetCount;
+	const bool layout_changed = ( vk.cmd->bound_layout != vk.pipeline_layout );
 
-	end = vk.cmd->descriptor_set.end;
+	uint64_t item_handles[DF3_DRAW_DESC_MAX_SETS] = {};
+	uint64_t bound_handles[DF3_DRAW_DESC_MAX_SETS] = {};
+	for ( uint32_t s = 0; s < desc_count && s < VK_DESC_COUNT && s < DF3_DRAW_DESC_MAX_SETS; ++s ) {
+		item_handles[s] = (uint64_t)vk.cmd->descriptor_set.current[s];
+		bound_handles[s] = (uint64_t)vk.cmd->bound_descriptor_sets[s];
+	}
+
+	const df3_desc_bind_plan_t plan = DF3_PlanDescriptorBind(
+		vk.cmd->descriptor_set.start,
+		vk.cmd->descriptor_set.end,
+		desc_count,
+		layout_changed,
+		item_handles,
+		bound_handles,
+		true,
+		true );
+
+	if ( !plan.should_bind ) {
+#ifdef USE_VK_PBR
+		if ( vk.cmd->pbr_dirty ) {
+			vk_push_pbr_descriptor( vk.pipeline_layout,
+				vk.cmd->pbr_source, vk.cmd->pbr_raw, vk.cmd->pbr_raw_set );
+			vk.cmd->pbr_dirty = qfalse;
+		}
+#endif
+		return;
+	}
+
+	start = plan.start;
+	count = plan.count;
+	end = start + count - 1u;
 
 	offset_count = 0;
-	if ( /*start == VK_DESC_STORAGE ||*/ start == VK_DESC_UNIFORM ) { // uniform offset or storage offset
+	if ( start == VK_DESC_UNIFORM ) { // uniform offset or storage offset
 		const uint32_t cap = (uint32_t)vk.geometry_buffer_size;
 		offsets[offset_count++] = DF3_SanitizeDynamicOffset( vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_MAIN_BINDING], cap );
 		offsets[offset_count++] = DF3_SanitizeDynamicOffset( vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_CAMERA_BINDING], cap );
@@ -1396,45 +1425,9 @@ void vk_bind_descriptor_sets( void )
 		offsets[offset_count++] = DF3_SanitizeDynamicOffset( vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_GLOBAL_BINDING], cap );
 	}
 
-	count = end - start + 1;
-
-	// FILL NULL DESCRIPTOR GAPS, and the range is INCLUSIVE.
-	//
-	// It used to start at start + 1 and stop before end, so the two slots at
-	// the ends of the range - the only two the caller is guaranteed to have
-	// touched - were the two it did not check. A null one at either end went
-	// straight to the driver:
-	//
-	//   vkCmdBindDescriptorSets(): pDescriptorSets[0] (VkDescriptorSet 0x0[])
-	//   that does not exist
-	//   Attempting to bind 2 descriptorSets with 0 dynamic descriptors, but
-	//   dynamicOffsetCount is 7
-	//
-	// and the draw that followed read through it. On a desktop driver that is
-	// a silently wrong draw. On the software rasteriser this bench runs
-	// headless it is a segmentation fault inside the compiled fragment shader,
-	// with a stack made of a JIT's register spills and nothing in it to read.
-	//
-	// THE UNIFORM SLOT GETS THE UNIFORM DESCRIPTOR and not the white image.
-	// They are not interchangeable: one is a buffer with seven dynamic
-	// bindings and the other is a texture with none, which is the whole of the
-	// second message above - a layout expecting seven offsets handed a set
-	// that has none.
-	//
-	// And it SAYS SO, once per slot per renderer. This is a guard against a
-	// caller that left a slot empty, not a cure for one; filling it silently is
-	// how a wrong draw becomes a permanent feature of a picture nobody can
-	// explain.
 	for ( i = start; i <= end; i++ ) {
 		if ( vk.cmd->descriptor_set.current[i] != VK_NULL_HANDLE ) {
 			continue;
-		}
-
-		if ( !vk.descriptorGapReported[i] ) {
-			vk.descriptorGapReported[i] = qtrue;
-			CL_RefPrintf( PRINT_ALL,
-				"descriptor set %i was empty when a draw asked for sets %i..%i\n",
-				(int)i, (int)start, (int)end );
 		}
 
 		vk.cmd->descriptor_set.current[i] = ( i == VK_DESC_UNIFORM )
@@ -1445,7 +1438,7 @@ void vk_bind_descriptor_sets( void )
 	vkCmdBindDescriptorSets(vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
 		vk.pipeline_layout, start, count, vk.cmd->descriptor_set.current + start, offset_count, offsets);
 
-	if ( vk.cmd->bound_layout != vk.pipeline_layout ) {
+	if ( layout_changed ) {
 		vk.cmd->bound_layout = vk.pipeline_layout;
 		Com_Memset( vk.cmd->bound_descriptor_sets, 0, sizeof( vk.cmd->bound_descriptor_sets ) );
 	}
@@ -1457,8 +1450,6 @@ void vk_bind_descriptor_sets( void )
 	vk.cmd->descriptor_set.start = ~0U;
 
 #ifdef USE_VK_PBR
-	// And the physically-based set, which is not bound but written straight
-	// into the command buffer.
 	if ( vk.cmd->pbr_dirty ) {
 		vk_push_pbr_descriptor( vk.pipeline_layout,
 			vk.cmd->pbr_source, vk.cmd->pbr_raw, vk.cmd->pbr_raw_set );
@@ -1731,6 +1722,11 @@ void vk_draw_dot( uint32_t storage_offset )
 		return;
 
 	vkCmdBindDescriptorSets( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.pipeline_layout_storage, VK_DESC_STORAGE, 1, &vk.storage.descriptor, 1, &storage_offset );
+	// Binding pipeline_layout_storage disturbs main-layout descriptor sets on
+	// the command buffer; invalidate the bound-layout tracker so the next draw
+	// rebinds set #0 cleanly (avoids VUID-vkCmdDrawIndexed-None-08600).
+	vk.cmd->bound_layout = VK_NULL_HANDLE;
+	Com_Memset( vk.cmd->bound_descriptor_sets, 0, sizeof( vk.cmd->bound_descriptor_sets ) );
 
 	// configure pipeline's dynamic state
 	vk_update_depth_range( DEPTH_RANGE_NORMAL );
@@ -3726,10 +3722,15 @@ void RB_StageIteratorGeneric( void )
 					( pStage->mtEnv3 ? TYPE_MULTI_TEXTURE_ADD3 : TYPE_MULTI_TEXTURE_ADD2);
 			}
 
-			// liquid
+			// liquid (VOL-23: force alpha-composite blend because liquid_frag.tmpl
+			// already samples scene_color_texture and composites behind + reflection;
+			// inheriting legacy Q3 `blend one src_alpha` / `one one` caused double-add
+			// "glowing hologram" water).
 			if ( is_liquid )
 			{
 				def.shader_type = TYPE_LIQUID;
+				def.state_bits = ( def.state_bits & ~( GLS_SRCBLEND_BITS | GLS_DSTBLEND_BITS | GLS_DEPTHMASK_TRUE ) )
+					| GLS_SRCBLEND_SRC_ALPHA | GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA;
 				tess_flags |= TESS_NNN;
 			}
 
@@ -3818,137 +3819,93 @@ void RB_StageIteratorGeneric( void )
 		VectorCopy4( pStage->normalScale, uniform_global.normalScale );
 		VectorCopy4( pStage->specularScale, uniform_global.specularScale );
 
-		// Liquid parameters. Filled only for the surfaces that take that path,
-		// because everything here is read by exactly one shader.
+		// Liquid parameters (VOL-05 + VOL-23). Driven by material LiquidParams
+		// (preset by kind + direct .dfm overrides); graphics cvars r_liquidSsr and
+		// r_liquidSkyReflect control quality, while 0 on r_liquidWaveSpeed /
+		// r_liquidNormalScale / r_liquidFoam / r_liquidRefract acts as a debug off switch.
 		if ( is_liquid )
 		{
-			// Seconds, from the same clock the deforms use, so that a liquid
-			// surface and a deform on the same map agree about what time it is.
-			uniform_global.liquid[0] = backEnd.refdef.floatTime;
-			uniform_global.liquid[1] = r_liquidWaveScale->value;
-			uniform_global.liquid[2] = r_liquidWaveSpeed->value;
-			uniform_global.liquid[3] = r_liquidNormalScale->value;
+			const df3::dfm::LiquidParams lp = tess.shader->hasLiquidParams
+				? tess.shader->liquidParams
+				: df3::dfm::DefaultLiquidParams( R_ToDfmLiquidKind( tess.shader->liquidType ) );
+			const qboolean isLava = ( tess.shader->liquidType == LIQUID_LAVA ) ? qtrue : qfalse;
 
-			// Where the light comes from. The map's own sun when it has one -
-			// which is what a liquid outdoors is lit by - and straight down
-			// otherwise, because a highlight from nowhere is still better than a
-			// highlight from the wrong place and a map without a sun is indoors.
-			if ( tr.sunShader != NULL && VectorLength( tr.sunDirection ) > 0.5f ) {
+			const float waveSpeed   = ( r_liquidWaveSpeed->value <= 0.0f )   ? 0.0f : lp.waveSpeed;
+			const float normalScale = ( r_liquidNormalScale->value <= 0.0f ) ? 0.0f : lp.normalScale;
+			const float foamWidth   = ( r_liquidFoam->value <= 0.0f )        ? 0.0f : lp.foam;
+			const float refractBend = ( r_liquidRefract->value <= 0.0f )     ? 0.0f : lp.refract;
+			const float fresnel     = ( r_liquidFresnel->value <= 0.0f )     ? 0.0f : lp.fresnel;
+
+			uniform_global.liquid[0] = backEnd.refdef.floatTime;
+			uniform_global.liquid[1] = MAX( lp.waveScale, 1.0f );
+			uniform_global.liquid[2] = waveSpeed;
+			uniform_global.liquid[3] = normalScale;
+
+			const qboolean hasMapSun = ( ( tr.sunLight[0] > 0.0f || tr.sunLight[1] > 0.0f || tr.sunLight[2] > 0.0f )
+				&& VectorLength( tr.sunDirection ) > 0.5f ) ? qtrue : qfalse;
+			if ( ( hasMapSun || tr.sunShader != NULL ) && VectorLength( tr.sunDirection ) > 0.5f ) {
 				VectorCopy( tr.sunDirection, uniform_global.liquidLight );
 			} else {
 				VectorSet( uniform_global.liquidLight, 0.0f, 0.0f, 1.0f );
 			}
+			uniform_global.liquidLight[3] = MAX( lp.specExp, 1.0f );
 
-			// Tight rather than broad. A wide highlight on water reads as
-			// plastic; the sharpness is most of what says "liquid".
-			//
-			// NARROW, and the first attempt went the wrong way. It was widened
-			// from 128 to 48 to stop the new field glittering on the bench's
-			// pool - and on a retail river that turned the whole surface white,
-			// because a wide lobe means a LARGE AREA is bright and a rough
-			// normal puts a great deal of area inside it.
-			//
-			// The light here is the sun. A sun's reflection in water is a small
-			// hard glint, not a sheen, so the exponent belongs in the hundreds;
-			// what looked like glitter on the pool was the pool being three
-			// metres across and every pixel of it near the highlight at once.
-			uniform_global.liquidLight[3] = 320.0f;
-
-			// What the surface turns into at a grazing angle when there is
-			// nothing better - a map with no sky faces, or the cubemap switched
-			// off with r_skyCubemap. It is a poor answer and it was for a while
-			// the only one: along a river the angle is grazing almost
-			// everywhere, so Fresnel is near one, mix( body, sky, fresnel )
-			// resolves to this constant, and the water came out a flat sheet of
-			// it. What replaces it is the binding below.
+			// Fallback grazing sky colour when the map has no sky cubemap.
 			VectorSet( uniform_global.liquidSky, 0.55f, 0.68f, 0.85f );
-			uniform_global.liquidSky[3] = r_liquidFresnel->value;
+			uniform_global.liquidSky[3] = fresnel;
 
-			// The map's own sky, when the load found one. w is the switch and
-			// not a brightness: a map without a sky has the one-texel empty cube
-			// bound, which samples black, and black is not a dimmer sky.
-			VectorSet( uniform_global.liquidSkyTint,
-				r_liquidSkyReflect->value,
-				r_liquidSkyReflect->value,
-				r_liquidSkyReflect->value );
+			// Quality toggles from graphics settings (disabled for opaque lava).
+			const float skyRefl = isLava ? 0.0f : r_liquidSkyReflect->value;
+			VectorSet( uniform_global.liquidSkyTint, skyRefl, skyRefl, skyRefl );
 			uniform_global.liquidSkyTint[3] = tr.skyCubeIsMap ? 1.0f : 0.0f;
 
-			// And the scene over the top of it, where the march finds any.
-			uniform_global.liquidSsr[0] = r_liquidSsr->value;
+			uniform_global.liquidSsr[0] = isLava ? 0.0f : r_liquidSsr->value;
 			uniform_global.liquidSsr[1] = 0.0f;
 			uniform_global.liquidSsr[2] = 0.0f;
 			uniform_global.liquidSsr[3] = 0.0f;
 
-			// How fast the body swallows each channel, per unit of distance.
-			// Red first, which is what makes deep water blue; the numbers are
-			// clear water scaled to the units a map is built in rather than to
-			// metres, and r_liquidClarity is how far light gets before the
-			// scale below has taken most of it.
 			{
-				const float clarity = MAX( r_liquidClarity->value, 1.0f );
-
-				uniform_global.liquidBody[0] = 3.0f / clarity;
-				uniform_global.liquidBody[1] = 1.2f / clarity;
-				uniform_global.liquidBody[2] = 0.7f / clarity;
-				uniform_global.liquidBody[3] = r_liquidFoam->value;
+				const float clarity = MAX( lp.clarity, 1.0f );
+				uniform_global.liquidBody[0] = lp.absorb[0] / clarity;
+				uniform_global.liquidBody[1] = lp.absorb[1] / clarity;
+				uniform_global.liquidBody[2] = lp.absorb[2] / clarity;
+				uniform_global.liquidBody[3] = foamWidth;
 			}
 
-			// What the body adds on its own account. A placeholder in the same
-			// sense the sky colour is: the honest answer comes from the map's
-			// own fog volume, which is what a mapper already uses to say what
-			// being under this water looks like, and reading it here is a job
-			// for the pass that also does refraction.
-			VectorSet( uniform_global.liquidDeep, 0.02f, 0.09f, 0.14f );
+			VectorCopy( lp.deepColor, uniform_global.liquidDeep );
 			uniform_global.liquidDeep[3] = 0.0f;
 
-			VectorSet( uniform_global.liquidFoam, 1.0f, 1.0f, 1.0f );
-			uniform_global.liquidFoam[3] = ( r_liquidFoam->value > 0.0f ) ? 1.0f : 0.0f;
+			VectorCopy( lp.foamColor, uniform_global.liquidFoam );
+			uniform_global.liquidFoam[3] = ( foamWidth > 0.0f ) ? 1.0f : 0.0f;
 
-			uniform_global.liquidCaustic[0] = r_liquidCaustic->value;
-			// Turns curvature times a distance into a multiplier around one. The
-			// wave field's amplitude is nominal, so this is a scale and not a
-			// measurement; it is here rather than in the shader because the day it
-			// becomes a material property it will be read from the material.
-			//
-			// It was 0.02, and at 0.02 the effect did not exist: the brightest
-			// part of the web moved a pixel by less than one level in two
-			// hundred and fifty-five. Nobody could have noticed by looking,
-			// which is the point - and the lane that was supposed to notice
-			// measured the waves travelling between its two screenshots
-			// instead, and passed with the web switched off in both of them.
-			//
-			// This number was chosen by measuring, not by deriving: with the
-			// waves frozen so that the two frames differ by the web alone,
-			// 0.02 gives nought pixels changed, 0.5 gives twenty-three
-			// thousand, 2.0 gives forty-one thousand and starts to look like
-			// tinfoil. The derivation is available and is the real fix - the
-			// focusing factor of a thin lens is 1 - d*k with no free scale at
-			// all - but it needs the wave amplitudes to be in world units
-			// rather than nominal, which is the same change that would let a
-			// mapper author them.
-			uniform_global.liquidCaustic[1] = 0.5f;
-
-			// Which liquid this is, for the one branch in the fragment shader.
-			//
-			// In a spare slot of a block that is already here rather than as a
-			// new member, and that is not laziness: a member added to the MIDDLE
-			// of a shared uniform block is not an error anywhere - every shader
-			// that reads the block still compiles, and every one of them reads
-			// the wrong offset from then on.
+			uniform_global.liquidCaustic[0] = 0.0f;
+			uniform_global.liquidCaustic[1] = 0.0f;
 			uniform_global.liquidCaustic[2] =
 				( tess.shader->liquidType == LIQUID_FALL ) ? 1.0f : 0.0f;
 			uniform_global.liquidCaustic[3] = 0.0f;
 
-			uniform_global.liquidRefract[0] = r_liquidRefract->value;
-
-			// And how far it is blurred at full murk, which is a different
-			// thing in the same units: the bend is refraction at the surface
-			// and is sharp, this is the medium in between.
-			uniform_global.liquidRefract[1] = r_liquidBlur->value;
-
-			// And how quickly it fades in where it meets the shore.
-			uniform_global.liquidRefract[2] = r_liquidEdge->value;
+			uniform_global.liquidRefract[0] = refractBend;
+			uniform_global.liquidRefract[1] = ( r_liquidBlur->value <= 0.0f ) ? 0.0f : lp.blur;
+			uniform_global.liquidRefract[2] = ( r_liquidEdge->value <= 0.0f ) ? 0.0f : lp.edgeFade;
 			uniform_global.liquidRefract[3] = 0.0f;
+
+			// VOL-05: self-emission for slime/lava.
+			VectorCopy( lp.emissive, uniform_global.liquidEmissive );
+			uniform_global.liquidEmissive[3] = lp.emissiveContrast;
+
+			// VOL-23: sun highlight colour applied under Fresnel (normalized from
+			// map sunLight so it stays consistent across Q3 0..255 and DFW HDR,
+			// or muted indoor fallback when no sun is present).
+			if ( hasMapSun ) {
+				const float maxC = MAX( tr.sunLight[0], MAX( tr.sunLight[1], tr.sunLight[2] ) );
+				const float inv = ( maxC > 1e-4f ) ? ( 1.5f / maxC ) : 0.0f;
+				uniform_global.liquidSunColor[0] = tr.sunLight[0] * inv;
+				uniform_global.liquidSunColor[1] = tr.sunLight[1] * inv;
+				uniform_global.liquidSunColor[2] = tr.sunLight[2] * inv;
+			} else {
+				VectorSet( uniform_global.liquidSunColor, 0.35f, 0.42f, 0.50f );
+			}
+			uniform_global.liquidSunColor[3] = isLava ? 1.0f : 0.0f;
 		}
 
 		// Soft particles. Off unless the scene depth for this view has actually

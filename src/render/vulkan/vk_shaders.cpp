@@ -153,6 +153,7 @@ static bool vk_load_all_shader_modules( const ShaderPak &pak, bool fatalOnError 
 
 	LOAD_NAMED( vk.shaders.skycube_vs, skycube_vert_spv, "sky cubemap vertex module" );
 	LOAD_NAMED( vk.shaders.skycube_fs, skycube_frag_spv, "sky cubemap fragment module" );
+	LOAD_NAMED( vk.shaders.skyfullscreen_vs, skyfullscreen_vert_spv, "fullscreen sky vertex module" );
 
 	LOAD_NAMED( vk.shaders.dot_vs, dot_vert_spv, "dot vertex module" );
 	LOAD_NAMED( vk.shaders.dot_fs, dot_frag_spv, "dot fragment module" );
@@ -240,6 +241,7 @@ static void vk_destroy_shader_module_set( VkShaderSet &set )
 	destroy_if_valid( set.msdf_fs );
 	destroy_if_valid( set.skycube_vs );
 	destroy_if_valid( set.skycube_fs );
+	destroy_if_valid( set.skyfullscreen_vs );
 	destroy_if_valid( set.color_fs );
 	destroy_if_valid( set.color_vs );
 

@@ -458,6 +458,13 @@ STRUCT (
 		//            sky where the march finds one - zero turns the march off
 		//            and leaves the sky. y z w unused.
 		VEC4				( liquidSsr )
+		// liquidEmissive (VOL-05): rgb HDR self-emission for slime/lava,
+		// w emissiveContrast (0 uniform glow, 1 hot cracks between cooled crust).
+		VEC4				( liquidEmissive )
+		// liquidSunColor (VOL-23/VOL-05): rgb sun highlight colour applied
+		// under Fresnel (never brighter than the reflection), w > 0.5 marks
+		// opaque molten crust (lava, alpha = 1.0).
+		VEC4				( liquidSunColor )
     , vkUniformGlobal_t )
 
     #undef TCMOD_T

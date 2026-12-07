@@ -202,6 +202,7 @@ static void RB_BeginDrawingView( void ) {
 
 	// we will only draw a sun if there was sky rendered in this view
 	backEnd.skyRenderedThisView = qfalse;
+	backEnd.skyDrawCount = 0;
 
 	// The depth of this view has not been resolved yet, and the texture still
 	// holds the previous one.
@@ -1454,6 +1455,7 @@ static void RB_BeginDrawingLitSurfs( void )
 
 	// we will only draw a sun if there was sky rendered in this view
 	backEnd.skyRenderedThisView = qfalse;
+	backEnd.skyDrawCount = 0;
 
 	// force depth range and viewport/scissor updates
 	vk.cmd->depth_range = DEPTH_RANGE_COUNT;

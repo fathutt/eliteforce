@@ -98,3 +98,10 @@
 32391 tools/verify/fixtures/tone_stereo.mp3
 15223 tools/verify/fixtures/tone_stereo.ogg
 4511 tools/verify/fixtures/tone_zerocount.mp3
+31706 tools/verify/goldens/ref_character.png
+115578 tools/verify/goldens/ref_lava.png
+5363 tools/verify/goldens/ref_menu.png
+31573 tools/verify/goldens/ref_sky.png
+101283 tools/verify/goldens/ref_slime.png
+92093 tools/verify/goldens/ref_water.png
+19969 tools/verify/goldens/ref_world.png

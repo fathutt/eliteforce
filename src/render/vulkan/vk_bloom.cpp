@@ -463,8 +463,13 @@ void vk_restore_state_after_post_process( void )
 	// device that binds no more (vk_init.cpp). Binding past the layout is invalid.
 	vk.cmd->bound_layout = vk.pipeline_layout;
 	for ( i = 0; i < vk.descriptorSetCount; i++ ) {
-		if ( vk.cmd->descriptor_set.current[i] == VK_NULL_HANDLE ) {
-			continue;
+		VkDescriptorSet ds = vk.cmd->descriptor_set.current[i];
+		if ( ds == VK_NULL_HANDLE ) {
+			if ( i == VK_DESC_UNIFORM && vk.cmd->uniform_descriptor != VK_NULL_HANDLE ) {
+				ds = vk.cmd->uniform_descriptor;
+			} else {
+				continue;
+			}
 		}
 
 		if ( i == VK_DESC_UNIFORM ) {
@@ -480,13 +485,13 @@ void vk_restore_state_after_post_process( void )
 			offsets[offset_count++] = DF3_SanitizeDynamicOffset( vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_GLOBAL_BINDING], cap );
 
 			vkCmdBindDescriptorSets( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
-				vk.pipeline_layout, i, 1, &vk.cmd->descriptor_set.current[i], offset_count, offsets );
+				vk.pipeline_layout, i, 1, &ds, offset_count, offsets );
 		}
 		else {
 			vkCmdBindDescriptorSets( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
-				vk.pipeline_layout, i, 1, &vk.cmd->descriptor_set.current[i], 0, NULL );
+				vk.pipeline_layout, i, 1, &ds, 0, NULL );
 		}
-		vk.cmd->bound_descriptor_sets[i] = vk.cmd->descriptor_set.current[i];
+		vk.cmd->bound_descriptor_sets[i] = ds;
 	}
 }
 

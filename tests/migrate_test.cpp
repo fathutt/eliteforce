@@ -15,6 +15,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 
 #include "src/core/game_desc.h"
 #include "src/core/text_def.h"
+#include "tools/migrate/bsp_level.h"
 #include "tools/migrate/game_def.h"
 #include "tools/migrate/gltf.h"
 #include "tools/migrate/image.h"
@@ -1614,6 +1615,41 @@ void TestTextDefConverters()
     CHECK(warnings.empty() && entries[0].key == "MENUS_ONE" && entries[0].text == "Eins");
 }
 
+void TestSkyFromShaderText()
+{
+    const std::string shaders =
+        "// sky shader fixture for SKY-09\n"
+        "textures/skies/yavin_test\n"
+        "{\n"
+        "    q3map_sun 1.0 0.9 0.7 200 45 30\n"
+        "    skyParms textures/skies/yavin_day 512 -\n"
+        "}\n"
+        "textures/skies/space_legacy\n"
+        "{\n"
+        "    skyParms textures/skies/stars - -\n"
+        "}\n";
+
+    dfw::SkyData yavin;
+    yavin.skyMaterial = "textures/skies/yavin_test";
+    CHECK(df3migrate::PopulateSkyFromShaderText(shaders, yavin));
+    CHECK(yavin.cubemap == "textures/skies/yavin_day");
+    CHECK(fabsf(yavin.cloudHeight - 512.0f) < 1e-3f);
+    CHECK(yavin.sunDir[2] > 0.4f && fabsf(yavin.sunColor[0] - 2.0f) < 1e-3f &&
+          yavin.sunColor[0] > yavin.sunColor[1] && yavin.sunColor[1] > yavin.sunColor[2]);
+
+    // SKY-01/SKY-09: legacy single-face retail starfield remaps to DF3 6-face cubemap.
+    dfw::SkyData space;
+    space.skyMaterial = "textures/skies/space_legacy";
+    CHECK(df3migrate::PopulateSkyFromShaderText(shaders, space));
+    CHECK(space.cubemap == "texture/stars");
+
+    // Unknown sky material returns false without mutating cubemap.
+    dfw::SkyData missing;
+    missing.skyMaterial = "textures/skies/does_not_exist";
+    CHECK(!df3migrate::PopulateSkyFromShaderText(shaders, missing));
+    CHECK(missing.cubemap.empty());
+}
+
 } // namespace
 
 int main(int argc, char** argv)
@@ -1643,6 +1679,7 @@ int main(int argc, char** argv)
     TestRof();
     TestGameDefs(sharedDir);
     TestTextDefConverters();
+    TestSkyFromShaderText();
 
     fs::remove_all(root, ec);
     if (g_failures)

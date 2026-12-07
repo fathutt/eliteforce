@@ -26,6 +26,10 @@ qboolean R_TryLoadDfwWorldMap( const char *name, world_t &worldData, int index )
 // Free heap-owned DFW render structures (called on world reload and RE_Shutdown).
 void R_FreeDfwWorldData( world_t &worldData );
 
+// SKY-09: return the FMT-03 sky cubemap (either loaded from sky.cubemap or
+// synthesized from sky gradient/sun parameters), or NULL if none.
+image_t *R_DfwGetSkyCube( const world_t *world );
+
 // BVH-backed replacements for BSP node/leaf walkers when worldData.dfw != nullptr.
 int R_DfwPointCluster( const world_t *world, const vec3_t p );
 void R_DfwAddWorldSurfaces( world_t *world, void (*addSurfFn)( msurface_t *surf ) );

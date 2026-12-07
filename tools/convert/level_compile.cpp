@@ -15,10 +15,12 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <cmath>
 #include <cstring>
 #include <limits>
 #include <map>
 #include <tuple>
+#include <unordered_map>
 
 namespace df3convert
 {
@@ -26,8 +28,12 @@ namespace df3convert
 namespace
 {
 
-constexpr uint32_t kSurfNoDraw = 0x80u;      // SURF_NODRAW
-constexpr uint32_t kContentsSolid = 0x01u;   // CONTENTS_SOLID
+constexpr uint32_t kSurfNoDraw = 0x80u;       // SURF_NODRAW
+constexpr uint32_t kContentsSolid = 0x01u;    // CONTENTS_SOLID
+constexpr uint32_t kContentsLava = 0x02u;     // CONTENTS_LAVA
+constexpr uint32_t kContentsWater = 0x04u;    // CONTENTS_WATER
+constexpr uint32_t kContentsSlime = 0x20000u; // CONTENTS_SLIME
+constexpr uint32_t kContentsLiquidMask = kContentsLava | kContentsWater | kContentsSlime;
 
 std::string LowerStem(const std::string& s)
 {
@@ -125,6 +131,191 @@ void AppendMeshToCluster(dfw::Cluster& dst,
 	dstIdx.reserve(dstIdx.size() + idx.size());
 	for (uint32_t i : idx)
 		dstIdx.push_back(baseV + i);
+}
+
+// VOL-06: Offline Red-Green edge-midpoint subdivision for large planar liquid meshes.
+// Every edge longer than effectiveStep is split identically across adjacent triangles
+// via a shared edge-midpoint map, guaranteeing 0 T-junctions on arbitrary shapes.
+uint32_t SubdivideLiquidMesh(const SceneMesh& src,
+							 float step,
+							 uint32_t maxCells,
+							 SceneMesh& out)
+{
+	out = src;
+	if (step <= 0.0f || out.positions.size() < 9 || out.indices.size() < 3)
+		return 0;
+
+	const auto edgeLenSq = [&](uint32_t a, uint32_t b) -> float {
+		const float dx = out.positions[(size_t)a * 3 + 0] - out.positions[(size_t)b * 3 + 0];
+		const float dy = out.positions[(size_t)a * 3 + 1] - out.positions[(size_t)b * 3 + 1];
+		const float dz = out.positions[(size_t)a * 3 + 2] - out.positions[(size_t)b * 3 + 2];
+		return dx * dx + dy * dy + dz * dz;
+	};
+
+	double totalArea = 0.0;
+	for (size_t i = 0; i + 2 < out.indices.size(); i += 3)
+	{
+		const uint32_t i0 = out.indices[i + 0];
+		const uint32_t i1 = out.indices[i + 1];
+		const uint32_t i2 = out.indices[i + 2];
+		const float ax = out.positions[(size_t)i1 * 3 + 0] - out.positions[(size_t)i0 * 3 + 0];
+		const float ay = out.positions[(size_t)i1 * 3 + 1] - out.positions[(size_t)i0 * 3 + 1];
+		const float az = out.positions[(size_t)i1 * 3 + 2] - out.positions[(size_t)i0 * 3 + 2];
+		const float bx = out.positions[(size_t)i2 * 3 + 0] - out.positions[(size_t)i0 * 3 + 0];
+		const float by = out.positions[(size_t)i2 * 3 + 1] - out.positions[(size_t)i0 * 3 + 1];
+		const float bz = out.positions[(size_t)i2 * 3 + 2] - out.positions[(size_t)i0 * 3 + 2];
+		const float cx = ay * bz - az * by;
+		const float cy = az * bx - ax * bz;
+		const float cz = ax * by - ay * bx;
+		totalArea += 0.5 * std::sqrt((double)cx * cx + (double)cy * cy + (double)cz * cz);
+	}
+
+	float effectiveStep = step;
+	if (maxCells > 0 && totalArea > 0.0)
+	{
+		const float minStepForBudget = (float)std::sqrt(totalArea / (double)maxCells);
+		if (minStepForBudget > effectiveStep)
+			effectiveStep = minStepForBudget;
+	}
+	const float maxEdgeSq = effectiveStep * effectiveStep * 1.32f;
+
+	const bool hasNorm = out.normals.size() == out.positions.size();
+	const bool hasUv0 = out.uv0.size() == (out.positions.size() / 3) * 2;
+	const bool hasUv1 = out.uv1.size() == (out.positions.size() / 3) * 2;
+	const bool hasUv2 = out.uv2.size() == (out.positions.size() / 3) * 2;
+	const bool hasCol = out.colors.size() == (out.positions.size() / 3) * 4;
+	const bool hasTan = out.tangents.size() == (out.positions.size() / 3) * 4;
+	const bool hasUv1Ex = out.uv1Extra.size() == (out.positions.size() / 3) * 6;
+
+	auto addMidpoint = [&](uint32_t a, uint32_t b, std::unordered_map<uint64_t, uint32_t>& edgeMid) -> uint32_t {
+		const uint32_t lo = std::min(a, b);
+		const uint32_t hi = std::max(a, b);
+		const uint64_t key = ((uint64_t)lo << 32) | (uint64_t)hi;
+		auto it = edgeMid.find(key);
+		if (it != edgeMid.end())
+			return it->second;
+
+		const uint32_t idx = (uint32_t)(out.positions.size() / 3);
+		for (int c = 0; c < 3; ++c)
+			out.positions.push_back(0.5f * (out.positions[(size_t)a * 3 + c] + out.positions[(size_t)b * 3 + c]));
+
+		if (hasNorm)
+		{
+			float nx = out.normals[(size_t)a * 3 + 0] + out.normals[(size_t)b * 3 + 0];
+			float ny = out.normals[(size_t)a * 3 + 1] + out.normals[(size_t)b * 3 + 1];
+			float nz = out.normals[(size_t)a * 3 + 2] + out.normals[(size_t)b * 3 + 2];
+			const float len = std::sqrt(nx * nx + ny * ny + nz * nz);
+			if (len > 1e-6f) { nx /= len; ny /= len; nz /= len; }
+			out.normals.push_back(nx); out.normals.push_back(ny); out.normals.push_back(nz);
+		}
+		if (hasUv0)
+		{
+			out.uv0.push_back(0.5f * (out.uv0[(size_t)a * 2 + 0] + out.uv0[(size_t)b * 2 + 0]));
+			out.uv0.push_back(0.5f * (out.uv0[(size_t)a * 2 + 1] + out.uv0[(size_t)b * 2 + 1]));
+		}
+		if (hasUv1)
+		{
+			out.uv1.push_back(0.5f * (out.uv1[(size_t)a * 2 + 0] + out.uv1[(size_t)b * 2 + 0]));
+			out.uv1.push_back(0.5f * (out.uv1[(size_t)a * 2 + 1] + out.uv1[(size_t)b * 2 + 1]));
+		}
+		if (hasUv2)
+		{
+			out.uv2.push_back(0.5f * (out.uv2[(size_t)a * 2 + 0] + out.uv2[(size_t)b * 2 + 0]));
+			out.uv2.push_back(0.5f * (out.uv2[(size_t)a * 2 + 1] + out.uv2[(size_t)b * 2 + 1]));
+		}
+		if (hasCol)
+		{
+			for (int c = 0; c < 4; ++c)
+				out.colors.push_back((uint8_t)(((int)out.colors[(size_t)a * 4 + c] + (int)out.colors[(size_t)b * 4 + c] + 1) / 2));
+		}
+		if (hasTan)
+		{
+			float tx = out.tangents[(size_t)a * 4 + 0] + out.tangents[(size_t)b * 4 + 0];
+			float ty = out.tangents[(size_t)a * 4 + 1] + out.tangents[(size_t)b * 4 + 1];
+			float tz = out.tangents[(size_t)a * 4 + 2] + out.tangents[(size_t)b * 4 + 2];
+			const float len = std::sqrt(tx * tx + ty * ty + tz * tz);
+			if (len > 1e-6f) { tx /= len; ty /= len; tz /= len; }
+			out.tangents.push_back(tx); out.tangents.push_back(ty); out.tangents.push_back(tz);
+			out.tangents.push_back(out.tangents[(size_t)a * 4 + 3]);
+		}
+		if (hasUv1Ex)
+		{
+			for (int c = 0; c < 6; ++c)
+				out.uv1Extra.push_back(0.5f * (out.uv1Extra[(size_t)a * 6 + c] + out.uv1Extra[(size_t)b * 6 + c]));
+		}
+
+		edgeMid.emplace(key, idx);
+		return idx;
+	};
+
+	const uint32_t origTris = (uint32_t)(out.indices.size() / 3);
+	const uint32_t maxTris = (maxCells > 0) ? (maxCells * 4u) : 65536u;
+
+	for (int pass = 0; pass < 10; ++pass)
+	{
+		if (out.indices.size() / 3 >= maxTris)
+			break;
+
+		std::unordered_map<uint64_t, uint32_t> edgeMid;
+		std::vector<uint32_t> nextIndices;
+		nextIndices.reserve(out.indices.size() * 2);
+		bool anySplit = false;
+
+		for (size_t i = 0; i + 2 < out.indices.size(); i += 3)
+		{
+			const uint32_t v0 = out.indices[i + 0];
+			const uint32_t v1 = out.indices[i + 1];
+			const uint32_t v2 = out.indices[i + 2];
+
+			const bool s0 = edgeLenSq(v0, v1) > maxEdgeSq;
+			const bool s1 = edgeLenSq(v1, v2) > maxEdgeSq;
+			const bool s2 = edgeLenSq(v2, v0) > maxEdgeSq;
+			const int mask = (s0 ? 1 : 0) | (s1 ? 2 : 0) | (s2 ? 4 : 0);
+
+			if (mask == 0)
+			{
+				nextIndices.push_back(v0); nextIndices.push_back(v1); nextIndices.push_back(v2);
+				continue;
+			}
+			anySplit = true;
+
+			if (mask == 7)
+			{
+				const uint32_t m0 = addMidpoint(v0, v1, edgeMid);
+				const uint32_t m1 = addMidpoint(v1, v2, edgeMid);
+				const uint32_t m2 = addMidpoint(v2, v0, edgeMid);
+				nextIndices.insert(nextIndices.end(), { v0, m0, m2,  m0, v1, m1,  m2, m1, v2,  m0, m1, m2 });
+			}
+			else if (mask == 1 || mask == 2 || mask == 4)
+			{
+				uint32_t a = v0, b = v1, c = v2;
+				if (mask == 2)      { a = v1; b = v2; c = v0; }
+				else if (mask == 4) { a = v2; b = v0; c = v1; }
+				const uint32_t m = addMidpoint(a, b, edgeMid);
+				nextIndices.insert(nextIndices.end(), { a, m, c,  m, b, c });
+			}
+			else
+			{
+				uint32_t a = v0, b = v1, c = v2;
+				if (mask == 6)      { a = v1; b = v2; c = v0; }
+				else if (mask == 5) { a = v2; b = v0; c = v1; }
+				const uint32_t mab = addMidpoint(a, b, edgeMid);
+				const uint32_t mbc = addMidpoint(b, c, edgeMid);
+				nextIndices.insert(nextIndices.end(), { mab, b, mbc });
+				if (edgeLenSq(a, mbc) <= edgeLenSq(mab, c))
+					nextIndices.insert(nextIndices.end(), { a, mab, mbc,  a, mbc, c });
+				else
+					nextIndices.insert(nextIndices.end(), { a, mab, c,  mab, mbc, c });
+			}
+		}
+
+		out.indices = std::move(nextIndices);
+		if (!anySplit)
+			break;
+	}
+
+	const uint32_t newTris = (uint32_t)(out.indices.size() / 3);
+	return (newTris > origTris) ? (newTris - origTris) : 0u;
 }
 
 } // namespace
@@ -232,12 +423,14 @@ bool CompileLevel(const LevelSource& src,
 		return merged.emplace(key, std::move(c)).first->second;
 	};
 
+	uint32_t totalSubdividedLiquidTris = 0;
 	for (const auto& sm : src.meshes)
 	{
 		if (sm.positions.empty() || sm.indices.empty())
 			continue;
 		const uint32_t matIdx = ensureMaterial(sm.material);
 		const uint32_t sflags = sm.surfaceFlags | outWorld.materials[matIdx].surfaceFlags;
+		const uint32_t cflags = outWorld.materials[matIdx].contentFlags;
 		ClusterKey key{ sm.modelIdx,
 						sm.regionIdx,
 						matIdx,
@@ -250,8 +443,18 @@ bool CompileLevel(const LevelSource& src,
 		if (sm.attrBits & dfw::kAttrTangent)
 			key.attrBits |= dfw::kAttrTangent;
 		dfw::Cluster& dst = addCluster(key);
-		AppendMeshToCluster(dst, sm.positions, sm.normals, sm.uv0, sm.uv1, sm.uv2, sm.colors, sm.tangents,
-							sm.uv1Extra, sm.indices);
+		if (opt.liquidSubdivideStep > 0.0f && (cflags & kContentsLiquidMask) != 0)
+		{
+			SceneMesh sub;
+			totalSubdividedLiquidTris += SubdivideLiquidMesh(sm, opt.liquidSubdivideStep, opt.liquidMaxCellsPerMesh, sub);
+			AppendMeshToCluster(dst, sub.positions, sub.normals, sub.uv0, sub.uv1, sub.uv2, sub.colors, sub.tangents,
+								sub.uv1Extra, sub.indices);
+		}
+		else
+		{
+			AppendMeshToCluster(dst, sm.positions, sm.normals, sm.uv0, sm.uv1, sm.uv2, sm.colors, sm.tangents,
+								sm.uv1Extra, sm.indices);
+		}
 	}
 
 	// Per-model patch collision meshes (replaces runtime cm_patch.cpp!).
@@ -373,10 +576,16 @@ bool CompileLevel(const LevelSource& src,
 	}
 
 	// 4. Tangent generation, meshoptimizer deduplication/cache/overdraw/fetch, and discrete LODs.
+	// VOL-06: keep subdivided liquid clusters at 1 LOD (skip meshopt_simplify collapse).
 	for (uint32_t mi = 0; mi < modelCount; ++mi)
 	{
 		for (auto& c : perModelClusters[mi])
-			OptimizeCluster(c, opt.tess.lodLevels, opt.tess.computeTangents);
+		{
+			const bool isLiquid = (c.materialIdx < outWorld.materials.size()) &&
+								  ((outWorld.materials[c.materialIdx].contentFlags & kContentsLiquidMask) != 0);
+			const uint32_t lods = isLiquid ? 1u : opt.tess.lodLevels;
+			OptimizeCluster(c, lods, opt.tess.computeTangents);
+		}
 	}
 
 	for (uint32_t mi = 0; mi < modelCount; ++mi)
@@ -546,6 +755,7 @@ bool CompileLevel(const LevelSource& src,
 		stats->outputColBrushes = (uint32_t)outWorld.collision.brushes.size();
 		stats->outputColMeshes = (uint32_t)outWorld.collision.meshes.size();
 		stats->weldedNormals = totalWeldedNormals;
+		stats->subdividedLiquidTris = totalSubdividedLiquidTris;
 	}
 
 	return true;

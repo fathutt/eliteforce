@@ -749,6 +749,11 @@ bool ToShaderBody(
 			outBody += "\n";
 			continue;
 		}
+		// Typed liquid_* parameters are read directly from Document via ExtractLiquidParams (VOL-05).
+		if (kw.rfind("liquid_", 0) == 0)
+		{
+			continue;
+		}
 		if (kw == "light_volume" || kw == "df3lightvolume")
 		{
 			outBody += "df3LightVolume";
@@ -878,6 +883,240 @@ bool ToShaderBody(
 
 	outBody += "}\n";
 	return true;
+}
+
+LiquidParams DefaultLiquidParams(LiquidKind kind)
+{
+	LiquidParams p = {};
+	p.kind = kind;
+	p.waveScale = 96.0f;
+	p.waveSpeed = 1.0f;
+	p.normalScale = 1.0f;
+	p.fresnel = 1.0f;
+	p.clarity = 192.0f;
+	p.foam = 24.0f;
+	p.refract = 24.0f;
+	p.blur = 40.0f;
+	p.edgeFade = 12.0f;
+	p.specExp = 320.0f;
+	p.deepColor[0] = 0.02f; p.deepColor[1] = 0.09f; p.deepColor[2] = 0.14f;
+	p.absorb[0] = 3.0f;     p.absorb[1] = 1.2f;     p.absorb[2] = 0.7f;
+	p.foamColor[0] = 0.92f; p.foamColor[1] = 0.95f; p.foamColor[2] = 0.98f;
+	switch (kind)
+	{
+		case LiquidKind::Water:
+			p.waveScale = 96.0f;
+			p.waveSpeed = 1.0f;
+			p.normalScale = 1.0f;
+			p.fresnel = 1.0f;
+			p.clarity = 192.0f;
+			p.foam = 24.0f;
+			p.refract = 24.0f;
+			p.blur = 40.0f;
+			p.edgeFade = 12.0f;
+			p.specExp = 320.0f;
+			p.deepColor[0] = 0.02f; p.deepColor[1] = 0.09f; p.deepColor[2] = 0.14f;
+			p.absorb[0] = 3.0f;     p.absorb[1] = 1.2f;     p.absorb[2] = 0.7f;
+			p.foamColor[0] = 0.92f; p.foamColor[1] = 0.95f; p.foamColor[2] = 0.98f;
+			p.emissive[0] = 0.0f;   p.emissive[1] = 0.0f;   p.emissive[2] = 0.0f;
+			p.emissiveContrast = 0.0f;
+			break;
+		case LiquidKind::Swamp:
+			p.waveScale = 88.0f;
+			p.waveSpeed = 0.45f;
+			p.normalScale = 0.65f;
+			p.fresnel = 0.70f;
+			p.clarity = 36.0f;
+			p.foam = 10.0f;
+			p.refract = 10.0f;
+			p.blur = 20.0f;
+			p.edgeFade = 10.0f;
+			p.specExp = 120.0f;
+			p.deepColor[0] = 0.035f; p.deepColor[1] = 0.055f; p.deepColor[2] = 0.022f;
+			p.absorb[0] = 2.6f;      p.absorb[1] = 1.5f;      p.absorb[2] = 4.2f;
+			p.foamColor[0] = 0.42f;  p.foamColor[1] = 0.48f;  p.foamColor[2] = 0.30f;
+			p.emissive[0] = 0.0f;    p.emissive[1] = 0.0f;    p.emissive[2] = 0.0f;
+			p.emissiveContrast = 0.0f;
+			break;
+		case LiquidKind::Slime:
+			p.waveScale = 76.0f;
+			p.waveSpeed = 0.35f;
+			p.normalScale = 0.75f;
+			p.fresnel = 0.55f;
+			p.clarity = 22.0f;
+			p.foam = 6.0f;
+			p.refract = 6.0f;
+			p.blur = 24.0f;
+			p.edgeFade = 6.0f;
+			p.specExp = 96.0f;
+			p.deepColor[0] = 0.03f; p.deepColor[1] = 0.14f; p.deepColor[2] = 0.02f;
+			p.absorb[0] = 4.5f;     p.absorb[1] = 1.0f;     p.absorb[2] = 5.0f;
+			p.foamColor[0] = 0.35f; p.foamColor[1] = 0.80f; p.foamColor[2] = 0.20f;
+			p.emissive[0] = 0.08f;  p.emissive[1] = 0.48f;  p.emissive[2] = 0.05f;
+			p.emissiveContrast = 0.35f;
+			break;
+		case LiquidKind::Lava:
+			p.waveScale = 96.0f;
+			p.waveSpeed = 0.25f;
+			p.normalScale = 1.15f;
+			p.fresnel = 0.20f;
+			p.clarity = 8.0f;
+			p.foam = 0.0f;
+			p.refract = 0.0f;
+			p.blur = 0.0f;
+			p.edgeFade = 0.0f;
+			p.specExp = 48.0f;
+			p.deepColor[0] = 0.05f; p.deepColor[1] = 0.015f; p.deepColor[2] = 0.008f;
+			p.absorb[0] = 6.0f;     p.absorb[1] = 8.0f;      p.absorb[2] = 10.0f;
+			p.foamColor[0] = 0.0f;  p.foamColor[1] = 0.0f;   p.foamColor[2] = 0.0f;
+			p.emissive[0] = 2.8f;   p.emissive[1] = 0.68f;   p.emissive[2] = 0.08f;
+			p.emissiveContrast = 1.0f;
+			break;
+		case LiquidKind::Fall:
+			p.waveScale = 64.0f;
+			p.waveSpeed = 1.0f;
+			p.normalScale = 1.0f;
+			p.fresnel = 0.90f;
+			p.clarity = 120.0f;
+			p.foam = 0.0f;
+			p.refract = 18.0f;
+			p.blur = 14.0f;
+			p.edgeFade = 0.0f;
+			p.specExp = 256.0f;
+			p.deepColor[0] = 0.04f; p.deepColor[1] = 0.12f; p.deepColor[2] = 0.18f;
+			p.absorb[0] = 2.5f;     p.absorb[1] = 1.1f;     p.absorb[2] = 0.7f;
+			p.foamColor[0] = 0.92f; p.foamColor[1] = 0.95f; p.foamColor[2] = 0.98f;
+			p.emissive[0] = 0.0f;   p.emissive[1] = 0.0f;   p.emissive[2] = 0.0f;
+			p.emissiveContrast = 0.0f;
+			break;
+		case LiquidKind::None:
+		default:
+			break;
+	}
+	return p;
+}
+
+bool ParseLiquidKind(std::string_view token, LiquidKind& out)
+{
+	const std::string k = ToLower(token);
+	if (k == "none")       { out = LiquidKind::None;  return true; }
+	if (k == "water")      { out = LiquidKind::Water; return true; }
+	if (k == "slime")      { out = LiquidKind::Slime; return true; }
+	if (k == "lava")       { out = LiquidKind::Lava;  return true; }
+	if (k == "fall")       { out = LiquidKind::Fall;  return true; }
+	if (k == "swamp")      { out = LiquidKind::Swamp; return true; }
+	return false;
+}
+
+bool ExtractLiquidParams(const Document& doc, LiquidParams& out, std::vector<std::string>& warnings)
+{
+	// Pass 1: determine kind (explicit `liquid` wins over `surface water|slime|lava`).
+	LiquidKind inferredKind = LiquidKind::None;
+	LiquidKind explicitKind = LiquidKind::None;
+	bool hasExplicit = false;
+
+	for (const Directive& d : doc.body)
+	{
+		if (d.tokens.empty())
+			continue;
+		const std::string kw = ToLower(d.tokens[0]);
+		if ((kw == "liquid" || kw == "df3liquid") && d.tokens.size() >= 2)
+		{
+			LiquidKind k = LiquidKind::None;
+			if (ParseLiquidKind(d.tokens[1], k))
+			{
+				explicitKind = k;
+				hasExplicit = true;
+			}
+			else
+			{
+				warnings.push_back("DF3: line " + std::to_string(d.line) +
+					", unknown liquid kind '" + d.tokens[1] + "'");
+			}
+		}
+		else if ((kw == "surface" || kw == "surfaceparm") && d.tokens.size() >= 2)
+		{
+			const std::string sp = ToLower(d.tokens[1]);
+			if (sp == "lava")
+				inferredKind = LiquidKind::Lava;
+			else if (sp == "slime" && inferredKind != LiquidKind::Lava)
+				inferredKind = LiquidKind::Slime;
+			else if (sp == "water" && inferredKind == LiquidKind::None)
+				inferredKind = LiquidKind::Water;
+		}
+	}
+
+	const LiquidKind baseKind = hasExplicit ? explicitKind : inferredKind;
+	out = DefaultLiquidParams(baseKind);
+	out.kindExplicit = hasExplicit;
+
+	auto parseFloat = [](const std::string& s, float& val) -> bool {
+		char* end = nullptr;
+		val = std::strtof(s.c_str(), &end);
+		return end != s.c_str();
+	};
+	auto parseVec3 = [&](const std::vector<std::string>& tok, float dst[3]) -> bool {
+		if (tok.size() < 4)
+			return false;
+		float v[3];
+		if (!parseFloat(tok[1], v[0]) || !parseFloat(tok[2], v[1]) || !parseFloat(tok[3], v[2]))
+			return false;
+		dst[0] = v[0]; dst[1] = v[1]; dst[2] = v[2];
+		return true;
+	};
+
+	// Pass 2: apply explicit typed liquid_* overrides directly from .dfm AST.
+	for (const Directive& d : doc.body)
+	{
+		if (d.tokens.empty())
+			continue;
+		const std::string kw = ToLower(d.tokens[0]);
+		if (kw.rfind("liquid_", 0) != 0)
+			continue;
+
+		float f = 0.0f;
+		bool matched = true;
+		if (kw == "liquid_wave_scale" && d.tokens.size() >= 2 && parseFloat(d.tokens[1], f))
+			out.waveScale = f;
+		else if (kw == "liquid_wave_speed" && d.tokens.size() >= 2 && parseFloat(d.tokens[1], f))
+			out.waveSpeed = f;
+		else if (kw == "liquid_normal_scale" && d.tokens.size() >= 2 && parseFloat(d.tokens[1], f))
+			out.normalScale = f;
+		else if (kw == "liquid_fresnel" && d.tokens.size() >= 2 && parseFloat(d.tokens[1], f))
+			out.fresnel = f;
+		else if (kw == "liquid_clarity" && d.tokens.size() >= 2 && parseFloat(d.tokens[1], f))
+			out.clarity = f;
+		else if (kw == "liquid_foam" && d.tokens.size() >= 2 && parseFloat(d.tokens[1], f))
+			out.foam = f;
+		else if (kw == "liquid_refract" && d.tokens.size() >= 2 && parseFloat(d.tokens[1], f))
+			out.refract = f;
+		else if (kw == "liquid_blur" && d.tokens.size() >= 2 && parseFloat(d.tokens[1], f))
+			out.blur = f;
+		else if (kw == "liquid_edge_fade" && d.tokens.size() >= 2 && parseFloat(d.tokens[1], f))
+			out.edgeFade = f;
+		else if (kw == "liquid_spec_exp" && d.tokens.size() >= 2 && parseFloat(d.tokens[1], f))
+			out.specExp = f;
+		else if (kw == "liquid_deep_color" && parseVec3(d.tokens, out.deepColor))
+			;
+		else if (kw == "liquid_absorb" && parseVec3(d.tokens, out.absorb))
+			;
+		else if (kw == "liquid_foam_color" && parseVec3(d.tokens, out.foamColor))
+			;
+		else if (kw == "liquid_emissive" && parseVec3(d.tokens, out.emissive))
+			;
+		else if (kw == "liquid_emissive_contrast" && d.tokens.size() >= 2 && parseFloat(d.tokens[1], f))
+			out.emissiveContrast = f;
+		else
+		{
+			matched = false;
+			warnings.push_back("DF3: line " + std::to_string(d.line) +
+				", invalid or unknown liquid parameter '" + d.tokens[0] + "'");
+		}
+		if (matched)
+			out.hasOverrides = true;
+	}
+
+	return hasExplicit || inferredKind != LiquidKind::None || out.hasOverrides;
 }
 
 } // namespace df3::dfm

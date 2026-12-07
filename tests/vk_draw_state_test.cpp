@@ -120,6 +120,14 @@ static void TestDescriptorBindPlan_FIX22()
 	p = DF3_PlanDescriptorBind( 0u, 4u, 5u, false, item_sets, bound_empty, true, true );
 	EXPECT( p.should_bind, "case 5 binds" );
 	EXPECT( p.start == 0u && p.count == 2u, "case 5 trims trailing nulls past set 1" );
+
+	// Case 6: after vk_clear_descriptor_cache() zeroed current[0] and bound_layout,
+	// a 2D/UI draw binds only set 1 (texture). force_set0 must still bind set 0..1
+	// so the caller fills slot 0 with uniform_descriptor (prevents VUID-08600).
+	uint64_t item_tex_only[8] = { 0u, 0x200u, 0u, 0u, 0u, 0u, 0u, 0u };
+	p = DF3_PlanDescriptorBind( 1u, 1u, 5u, true, item_tex_only, bound_empty, true, true );
+	EXPECT( p.should_bind && p.start == 0u && p.count == 2u,
+		"case 6 forces set 0 bind when layout changed and current[0] is null" );
 }
 
 int main()

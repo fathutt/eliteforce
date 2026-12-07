@@ -49,6 +49,12 @@ bool ExtractBspToLevelSource(const uint8_t* data,
 							 BspExtractStats* stats,
 							 std::string& err);
 
+// SKY-09: populate dfw::SkyData (cubemap, cloudHeight, sunDir, sunColor) from
+// concatenated retail .shader text matching sky.skyMaterial. Remaps legacy
+// incomplete single-face starfields (textures/skies/stars) to DF3's 6-face
+// starfield cubemap (texture/stars). Returns true if the sky block was found.
+bool PopulateSkyFromShaderText(const std::string& shaderText, dfw::SkyData& sky);
+
 } // namespace df3migrate
 
 #endif // DF3_TOOLS_MIGRATE_BSP_LEVEL_H

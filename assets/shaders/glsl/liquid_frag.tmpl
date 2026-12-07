@@ -637,12 +637,13 @@ void main()
 	// and the light that survives the trip is what is left. It is computed
 	// further up, because the blur needs it.
 
-	// Transmitted plus inscattered. What survives the trip is `deep` - the
-	// refracted image of what is behind the surface, tinted by the material -
-	// and what the body adds on its own account is the colour it tends to with
-	// depth. This is the shape the answer had before refraction landed, which is
-	// why landing it changed one line and not the model.
-	vec3 body = deep * absorb + u_global.liquidDeep.rgb * ( 1.0 - absorb );
+	// Transmitted plus inscattered. Modulate deep colour and foam by scene
+	// lighting (frag_color.rgb) so water never glows in unlit rooms (VOL-23),
+	// while lava/slime get explicit HDR self-emission via liquidEmissive (VOL-05).
+	bool isOpaqueLava = ( u_global.liquidSunColor.w > 0.5 );
+	vec3 body = isOpaqueLava
+		? u_global.liquidDeep.rgb
+		: ( deep * absorb + u_global.liquidDeep.rgb * ( 1.0 - absorb ) );
 
 	// Foam at the shore. Where the body is thin, the surface meets something
 	// solid, and that edge is the single most recognisable thing about the
@@ -650,65 +651,49 @@ void main()
 	// the depth test, which is the same defect soft particles fixed for smoke.
 	float foam = 0.0;
 
-	// Not on a fall, and this is a gap rather than a decision: a waterfall DOES
-	// have froth, at the lip where it leaves the rock and at the foot where it
-	// lands, and neither of those is "where the body is thin". Both want the
-	// geometry to say where the surface begins and ends, which nothing here
-	// knows yet. Left off rather than approximated, because thickness under a
-	// fall is the distance to the wall behind it and would foam the whole face.
-	if ( u_global.liquidBody.w > 0.0 && u_global.viewDepth.z > 0.5 && !isFall ) {
+	if ( !isOpaqueLava && u_global.liquidBody.w > 0.0 && u_global.viewDepth.z > 0.5 && !isFall ) {
 		foam = 1.0 - clamp( thickness / u_global.liquidBody.w, 0.0, 1.0 );
-
-		// Squared, so the band hugs the edge instead of washing half the pool
-		// out, and modulated by the waves so the line is not a clean offset
-		// curve. The same slope that makes the highlight makes the froth ragged.
-		// Against the surface's own normal rather than against world Z. Every
-		// water face anyone has built is horizontal, and code that relies on
-		// that stops working the first time somebody tilts one.
 		foam = foam * foam * ( 0.75 + clamp( 1.0 - dot( Nw, N ), 0.0, 1.0 ) );
 		foam = clamp( foam, 0.0, 1.0 );
 	}
 
-	out_color.rgb = mix( body, sky, fresnel ) + sky * spec;
+	// VOL-23: specular highlight tinted by directional sky/sun outdoors or
+	// scene-lit fallback indoors (never unlit additive hologram).
+	vec3 specTint = ( u_global.liquidSkyTint.w > 0.5 )
+		? ( sky + u_global.liquidSunColor.rgb * 0.25 )
+		: sky;
+	out_color.rgb = mix( body, sky, fresnel ) + ( isOpaqueLava ? vec3( 0.0 ) : specTint * spec );
+
+	// VOL-05: self-emission for slime (soft glow) and lava (dark cooled crust
+	// with HDR incandescent cracks > 1.0 that naturally engage PBR-31 bloom).
+	if ( max( u_global.liquidEmissive.r, max( u_global.liquidEmissive.g, u_global.liquidEmissive.b ) ) > 0.0 ) {
+		float contrast = clamp( u_global.liquidEmissive.w, 0.0, 1.0 );
+		float crack = smoothstep( 0.12, 0.85, clamp( length( slope ) * 2.4, 0.0, 1.0 ) );
+		float heat = mix( 1.0, mix( 0.18, 1.35, crack ), contrast );
+		out_color.rgb += u_global.liquidEmissive.rgb * heat;
+	}
+
 	out_color.rgb = mix( out_color.rgb, u_global.liquidFoam.rgb, foam * u_global.liquidFoam.w );
 
-	// More opaque where it reflects. A surface showing you the sky is not one
-	// you can see the bottom through.
-	// Opacity: what the material asked for, plus what the body absorbs, plus
-	// what the reflection hides. Thin water at the shore is nearly clear, deep
-	// water is not, and a surface showing you the sky is not one you can see the
-	// bottom through.
-	float alpha = base.a * frag_color.a;
+	// Opacity: opaque crust for lava, or material + absorption + Fresnel for
+	// translucent liquids with soft shore fade.
+	float alpha = 1.0;
+	if ( !isOpaqueLava ) {
+		alpha = base.a * frag_color.a;
 
-	if ( u_global.viewDepth.z > 0.5 ) {
-		float opaque = 1.0 - dot( absorb, vec3( 0.3333 ) );
-		alpha = alpha + ( 1.0 - alpha ) * opaque;
+		if ( u_global.viewDepth.z > 0.5 ) {
+			float opaque = 1.0 - dot( absorb, vec3( 0.3333 ) );
+			alpha = alpha + ( 1.0 - alpha ) * opaque;
+		}
+
+		alpha = alpha + ( 1.0 - alpha ) * fresnel;
+
+		if ( haveScene && !isFall && u_global.liquidRefract.z > 0.0 ) {
+			alpha *= smoothstep( 0.0, u_global.liquidRefract.z, thickness );
+		}
+
+		alpha = max( alpha, foam * u_global.liquidFoam.w );
 	}
-
-	alpha = alpha + ( 1.0 - alpha ) * fresnel;
-
-	// AND THE EDGE GOES SOFT.
-	//
-	// Where the water meets the bank it is cut off by the depth test, and a hard
-	// line is the one thing everybody sees: a river does not end, it runs out.
-	// This is the soft-particle fade applied to a liquid - the same idea and the
-	// same resolved depth - and it costs nothing here because the number it
-	// needs is the thickness the body was already measured with.
-	//
-	// BEFORE THE FOAM'S FLOOR, and the first version had it after. That reads
-	// better and is wrong: the froth at the shore sits exactly where the water
-	// is thinnest, so a fade applied over it erases it. Measured - the fixture's
-	// pool is two units deep at its near edge, the fade took the whole shore
-	// with it, and the lane came back with nought pixels of foam and nought of
-	// refraction where it wants thousands of each.
-	//
-	// Not on a fall. Thickness under one is the distance to the wall behind it
-	// and means nothing, so fading by it would thin the whole face.
-	if ( haveScene && !isFall && u_global.liquidRefract.z > 0.0 ) {
-		alpha *= smoothstep( 0.0, u_global.liquidRefract.z, thickness );
-	}
-
-	alpha = max( alpha, foam * u_global.liquidFoam.w );
 
 	out_color.a = clamp( alpha, 0.0, 1.0 );
 }

@@ -415,6 +415,133 @@ void testCubeDrawsTheSameSky()
 	}
 }
 
+void mulMat4Vec4( const float m[16], const float v[4], float out[4] )
+{
+	for ( int r = 0; r < 4; r++ ) {
+		out[r] = m[0 + r] * v[0] + m[4 + r] * v[1] + m[8 + r] * v[2] + m[12 + r] * v[3];
+	}
+}
+
+void testFullscreenRayMatrix()
+{
+	// Verify standard Vulkan Reverse-Z Y-flipped camera, oblique frustum, and mirrored view.
+	const float fovX = 1.15f;
+	const float fovY = 0.85f;
+	const float fx = 1.0f / tanf( fovX * 0.5f );
+	const float fy = 1.0f / tanf( fovY * 0.5f );
+
+	float projs[2][16] = {};
+	// Standard Vulkan Y-flipped Reverse-Z perspective
+	projs[0][0] = fx;
+	projs[0][5] = -fy;
+	projs[0][10] = 0.0f;
+	projs[0][11] = -1.0f;
+	projs[0][14] = 4.0f;
+	// Asymmetric frustum (portal/stereo)
+	projs[1][0] = fx * 0.9f;
+	projs[1][5] = -fy * 1.1f;
+	projs[1][8] = 0.17f;
+	projs[1][9] = -0.11f;
+	projs[1][10] = 0.0f;
+	projs[1][11] = -1.0f;
+	projs[1][14] = 4.0f;
+
+	// Build two modelView matrices: rotated orthonormal and mirrored (det = -1).
+	const float c = cosf( 0.63f ), s = sinf( 0.63f );
+	const float cp = cosf( -0.37f ), sp = sinf( -0.37f );
+	// R = Rx(pitch) * Rz(yaw)
+	float mvs[2][16] = {};
+	mvs[0][0] = c;       mvs[0][4] = -s;      mvs[0][8]  = 0.0f; mvs[0][12] = 123.0f;
+	mvs[0][1] = cp * s;  mvs[0][5] = cp * c;  mvs[0][9]  = -sp;  mvs[0][13] = -45.0f;
+	mvs[0][2] = sp * s;  mvs[0][6] = sp * c;  mvs[0][10] = cp;   mvs[0][14] = 77.0f;
+	mvs[0][15] = 1.0f;
+
+	for ( int i = 0; i < 16; i++ ) mvs[1][i] = mvs[0][i];
+	// Mirror X row -> det = -1
+	mvs[1][0] = -mvs[1][0]; mvs[1][4] = -mvs[1][4]; mvs[1][8] = -mvs[1][8];
+
+	const float samples[5] = { -1.0f, -0.5f, 0.0f, 0.5f, 1.0f };
+	for ( int p = 0; p < 2; p++ ) {
+		for ( int m = 0; m < 2; m++ ) {
+			float rayMat[16];
+			SkyBuildFullscreenRayMatrix( mvs[m], projs[p], rayMat );
+
+			for ( int yi = 0; yi < 5; yi++ ) {
+				for ( int xi = 0; xi < 5; xi++ ) {
+					const float nx = samples[xi];
+					const float ny = samples[yi];
+					const float dir[4] = {
+						rayMat[0] + nx * rayMat[4] + ny * rayMat[8],
+						rayMat[1] + nx * rayMat[5] + ny * rayMat[9],
+						rayMat[2] + nx * rayMat[6] + ny * rayMat[10],
+						0.0f
+					};
+					// Project pure direction through rotation-only modelView then proj.
+					float mvRot[16];
+					for ( int k = 0; k < 16; k++ ) mvRot[k] = mvs[m][k];
+					mvRot[12] = mvRot[13] = mvRot[14] = 0.0f;
+					float viewPos[4], clipPos[4];
+					mulMat4Vec4( mvRot, dir, viewPos );
+					viewPos[3] = 1.0f;
+					mulMat4Vec4( projs[p], viewPos, clipPos );
+					const float gotX = clipPos[0] / clipPos[3];
+					const float gotY = clipPos[1] / clipPos[3];
+					check( fabsf( gotX - nx ) < 1e-4f && fabsf( gotY - ny ) < 1e-4f,
+						"fullscreen ray reprojects to exact NDC" );
+				}
+			}
+		}
+	}
+}
+
+void testCubemapValidation()
+{
+	const int okW[6] = { 256, 256, 256, 256, 256, 256 };
+	const int okH[6] = { 256, 256, 256, 256, 256, 256 };
+	const int okP[6] = { 1, 1, 1, 1, 1, 1 };
+	int size = 0;
+	char err[128] = {};
+	check( SkyValidateCubemapFaces( okW, okH, okP, &size, err, sizeof( err ) ) == 1 && size == 256,
+		"valid 6-face cubemap passes validation" );
+
+	// Incomplete 1-face cubemap (e.g. legacy single-face stars) must fail loudly.
+	const int oneP[6] = { 1, 0, 0, 0, 0, 0 };
+	check( SkyValidateCubemapFaces( okW, okH, oneP, &size, err, sizeof( err ) ) == 0 && err[0] != '\0',
+		"missing cubemap faces rejected with error message" );
+
+	// Non-square face must fail.
+	int badH[6] = { 256, 256, 128, 256, 256, 256 };
+	check( SkyValidateCubemapFaces( okW, badH, okP, &size, err, sizeof( err ) ) == 0 && err[0] != '\0',
+		"non-square cubemap face rejected" );
+
+	// Mismatched face sizes must fail.
+	int misW[6] = { 256, 256, 256, 512, 256, 256 };
+	int misH[6] = { 256, 256, 256, 512, 256, 256 };
+	check( SkyValidateCubemapFaces( misW, misH, okP, &size, err, sizeof( err ) ) == 0 && err[0] != '\0',
+		"mismatched cubemap face sizes rejected" );
+}
+
+void testGradientSkyEval()
+{
+	const float zenith[3]  = { 0.1f, 0.25f, 0.6f };
+	const float horizon[3] = { 0.7f, 0.75f, 0.85f };
+	const float sunDir[3]  = { 0.0f, 0.70710678f, 0.70710678f };
+	const float sunCol[3]  = { 1.0f, 0.9f, 0.7f };
+
+	float up[3] = { 0, 0, 1 }, horiz[3] = { 1, 0, 0 }, down[3] = { 0, 0, -1 };
+	float cUp[3], cHor[3], cDown[3], cSun[3];
+
+	SkyEvalGradientColor( up, zenith, horizon, sunDir, sunCol, cUp );
+	SkyEvalGradientColor( horiz, zenith, horizon, sunDir, sunCol, cHor );
+	SkyEvalGradientColor( down, zenith, horizon, sunDir, sunCol, cDown );
+	SkyEvalGradientColor( sunDir, zenith, horizon, sunDir, sunCol, cSun );
+
+	check( cUp[2] > cUp[0], "zenith sky is bluer than red" );
+	check( fabsf( cHor[0] - horizon[0] ) < 0.02f, "horizon matches horizonColor" );
+	check( cDown[0] < cHor[0] && cDown[2] < cHor[2], "below-horizon hemisphere darkens" );
+	check( cSun[0] > 3.0f && cSun[1] > 2.5f, "sun disc produces HDR radiance > 1.0" );
+}
+
 } // namespace
 
 int main( void )
@@ -426,6 +553,9 @@ int main( void )
 	testTheTwoRulesDiffer();
 	testCubeDrawsTheSameSky();
 	testTexCoord();
+	testFullscreenRayMatrix();
+	testCubemapValidation();
+	testGradientSkyEval();
 
 	if ( g_failures > g_printed ) {
 		printf( "... and %d more\n", g_failures - g_printed );

@@ -10,12 +10,60 @@ Free Software Foundation -- version 2 only, not "or any later version".
 
 #pragma once
 
+#include <cstdint>
 #include <string>
 #include <string_view>
 #include <vector>
 
 namespace df3::dfm
 {
+
+// Typed liquid surface classification and physical parameters (VOL-05).
+// Parsed directly from .dfm AST without lowering through legacy Q3 .shader text.
+enum class LiquidKind : uint8_t
+{
+	None = 0,
+	Water,
+	Slime,
+	Lava,
+	Fall,
+	Swamp,
+};
+
+struct LiquidParams
+{
+	LiquidKind kind;
+	bool kindExplicit;
+	bool hasOverrides;
+
+	float waveScale;
+	float waveSpeed;
+	float normalScale;
+	float fresnel;
+	float clarity;
+	float foam;
+	float refract;
+	float blur;
+	float edgeFade;
+	float specExp;
+	float deepColor[3];
+	float absorb[3];
+	float foamColor[3];
+	float emissive[3];
+	float emissiveContrast;
+};
+
+// Returns calibrated HDR physical defaults for a liquid kind (VOL-05).
+LiquidParams DefaultLiquidParams(LiquidKind kind);
+
+// Parses "none|water|slime|lava|fall|swamp" (case-insensitive).
+bool ParseLiquidKind(std::string_view token, LiquidKind& out);
+
+struct Document;
+
+// Extracts typed LiquidParams directly from a parsed .dfm Document (bypasses ToShaderBody).
+// Returns true if the material specified a liquid kind or any liquid_* override.
+bool ExtractLiquidParams(const Document& doc, LiquidParams& out, std::vector<std::string>& warnings);
 
 // Material file header contract shared with DF2 (FMT-155 / MAT-03):
 //   line 1: @version 1

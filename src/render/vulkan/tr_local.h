@@ -88,6 +88,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // eleven thousand errors, all of them "vec3_t does not name a type".
 #include "core/q_shared.h"
 #include "core/qfiles.h"
+#include "asset/dfm.h"
 #include "render/common/tr_public.h"
 #include "tr_common.h"
 // After tr_types.h has been pulled in, because every entry tests what that
@@ -819,7 +820,31 @@ typedef enum {
 	// the material saying so - df3Liquid fall - and the materials retail ships
 	// are named in a shader file of ours that adds nothing but the word.
 	LIQUID_FALL,
+	LIQUID_SWAMP,
+	LIQUID_NUM_TYPES
 } liquidType_t;
+
+static inline df3::dfm::LiquidKind R_ToDfmLiquidKind( liquidType_t t ) {
+	switch ( t ) {
+	case LIQUID_WATER: return df3::dfm::LiquidKind::Water;
+	case LIQUID_SLIME: return df3::dfm::LiquidKind::Slime;
+	case LIQUID_LAVA:  return df3::dfm::LiquidKind::Lava;
+	case LIQUID_FALL:  return df3::dfm::LiquidKind::Fall;
+	case LIQUID_SWAMP: return df3::dfm::LiquidKind::Swamp;
+	default:           return df3::dfm::LiquidKind::None;
+	}
+}
+
+static inline liquidType_t R_FromDfmLiquidKind( df3::dfm::LiquidKind k ) {
+	switch ( k ) {
+	case df3::dfm::LiquidKind::Water: return LIQUID_WATER;
+	case df3::dfm::LiquidKind::Slime: return LIQUID_SLIME;
+	case df3::dfm::LiquidKind::Lava:  return LIQUID_LAVA;
+	case df3::dfm::LiquidKind::Fall:  return LIQUID_FALL;
+	case df3::dfm::LiquidKind::Swamp: return LIQUID_SWAMP;
+	default:                          return LIQUID_NONE;
+	}
+}
 
 typedef struct shader_s {
 	char		name[MAX_QPATH];					// game path, including extension
@@ -924,6 +949,11 @@ typedef struct shader_s {
 	// how a map turns the path off for one surface.
 	liquidType_t	liquidOverride;
 	qboolean		liquidOverridden;
+
+	// Typed physical parameters for TYPE_LIQUID surfaces (VOL-05), populated
+	// directly from .dfm AST (bypassing ToShaderBody) or preset by liquidType.
+	df3::dfm::LiquidParams liquidParams;
+	qboolean		hasLiquidParams;
 
 	// df3DistanceField: this material's image is a field, not a picture, and
 	// the first stage is drawn with the shader that resolves one.
@@ -1965,6 +1995,7 @@ typedef struct backEndState_s {
 	qboolean			isHyperspace;
 	trRefEntity_t		*currentEntity;
 	qboolean			skyRenderedThisView;	// flag for drawing sun
+	int					skyDrawCount;			// SKY-01: fullscreen sky draws this view (must be <= 1)
 	qboolean			projection2D;			// if qtrue, drawstretchpic doesn't need to change modes
 	int					space2D;				// space2D_t: which rectangle 640x480 maps onto
 	float				space2DOffsetX;			// virtual units, for anchoring a block to an edge
@@ -2148,6 +2179,7 @@ typedef struct trGlobals_s {
 	shader_t				*whiteShader;
 	shader_t				*cinematicShader;
 	shader_t				*markerShader;	// carried by draw surfs that draw themselves
+	shader_t				*dfwSkyShader;	// SKY-09: internal sky surface shader for FMT-03 worlds without skyParms
 	shader_t				*distortionShader;
 	shader_t				*projectionShadowShader;
 
@@ -2916,6 +2948,9 @@ SKIES
 ============================================================
 */
 void R_InitSkyTexCoords( float heightCloud );
+image_t		*R_BuildSkyCubemap( const char *baseName );
+image_t		*R_BuildGradientSkyCubemap( const char *name, const float zenith[3],
+				const float horizon[3], const float sunDir[3], const float sunColor[3] );
 void		R_SkyBuildCubemap( struct shader_s *sh, const char *baseName );
 image_t		*R_BuildBackdropCubemap( const char *baseName );
 void RB_DrawSun( float scale, shader_t* shader );

@@ -62,6 +62,9 @@ EVERY_LANE_PREFIXES = (
 )
 LANE_INPUT_PREFIXES = ("tools/ci/badbsp_", "tools/ci/win_cross.sh")
 LANE_INPUT_MAP = (
+    ("tools/verify/goldens/", ["smokereference"]),
+    ("tools/verify/smoke_reference.sh", ["smokereference"]),
+    ("tools/verify/png_compare.py", ["smokereference"]),
     ("tools/ci/badbsp_", ["badbsp"]),
     ("tools/ci/win_cross.sh", ["windows"]),
 )
@@ -297,15 +300,15 @@ def affected(doc, repo, all_lanes, base=None):
             reasons.append((path + " (its changed lines)", sorted(named)))
             chosen |= named
             continue
-        if path.startswith(EVERY_LANE_PREFIXES):
-            reasons.append((path + " (the bench or the build)", ["EVERY LANE"]))
-            chosen |= lanes_all
-            continue
         mapped_input = next((ls for pfx, ls in LANE_INPUT_MAP if path.startswith(pfx)), None)
         if mapped_input is not None:
             hit = set(l for l in mapped_input if l in lanes_all)
             reasons.append((path + " (lane input)", sorted(hit)))
             chosen |= hit
+            continue
+        if path.startswith(EVERY_LANE_PREFIXES):
+            reasons.append((path + " (the bench or the build)", ["EVERY LANE"]))
+            chosen |= lanes_all
             continue
         if (path.startswith(NO_LANE_PREFIXES)
                 or (path.startswith("tools/ci/") and path.endswith("_baseline.txt"))) \

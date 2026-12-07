@@ -551,8 +551,12 @@ typedef enum {
 
 	// The sky, sampled by direction out of one cubemap rather than by texture
 	// coordinate out of six separate faces. The vertex carries the direction in
-	// the normal slot; see skycube.vert.
+	// the normal slot; see skycube.vert (used by backdrop surfaces).
 	TYPE_SKYCUBE,
+
+	// SKY-01: full-screen single-triangle sky pass (no vertex buffers, ray
+	// direction reconstructed from push-constant basis in skyfullscreen.vert).
+	TYPE_SKY_FULLSCREEN,
 
 	TYPE_GENERIC_BEGIN,
 	TYPE_SINGLE_TEXTURE = TYPE_GENERIC_BEGIN,
@@ -1521,6 +1525,7 @@ typedef struct {
 		VkShaderModule msdf_fs;
 	VkShaderModule		skycube_vs;
 	VkShaderModule		skycube_fs;
+	VkShaderModule		skyfullscreen_vs;
 
 		VkShaderModule bloom_fs;
 		VkShaderModule blur_fs;

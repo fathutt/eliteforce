@@ -35,6 +35,7 @@ struct dfwRenderData_s
 	uint64_t geometryHash = 0;
 	bool hasSky = false;
 	dfw::SkyData sky;
+	image_t *skyCube = nullptr;
 
 	// Heap-owned LightGrid arrays so repeated .dfl hot reloads never leak hunk memory.
 	std::vector<mgrid_t> lightGridData;
@@ -486,6 +487,41 @@ qboolean R_TryLoadDfwWorldMap( const char *name, world_t &worldData, int index )
 	dfwData->clusterSurfRange.assign( w.clusters.size(), { 0, 0 } );
 	worldData.dfw = dfwData;
 
+	// SKY-09: build FMT-03 sky cubemap (explicit 6-face cubemap or HDR gradient
+	// + sun from SkyData) and apply map sun parameters directly from the .dfw.
+	if ( !index && dfwData->hasSky )
+	{
+		if ( !dfwData->sky.cubemap.empty() )
+		{
+			dfwData->skyCube = R_BuildSkyCubemap( dfwData->sky.cubemap.c_str() );
+			if ( dfwData->skyCube == nullptr )
+			{
+				R_FreeDfwWorldData( worldData );
+				Com_Error( ERR_DROP, "SKY-09: failed to build DFW sky cubemap '%s' for %s",
+						   w.sky.cubemap.c_str(), dfwPath.c_str() );
+				return qfalse;
+			}
+		}
+		else
+		{
+			dfwData->skyCube = R_BuildGradientSkyCubemap(
+				va( "*dfwsky_%s", baseName.c_str() ),
+				dfwData->sky.zenithColor,
+				dfwData->sky.horizonColor,
+				dfwData->sky.sunDir,
+				dfwData->sky.sunColor );
+		}
+
+		const float sLen = VectorLength( dfwData->sky.sunDir );
+		if ( sLen > 0.5f &&
+			 ( dfwData->sky.sunColor[0] > 0.0f || dfwData->sky.sunColor[1] > 0.0f || dfwData->sky.sunColor[2] > 0.0f ) )
+		{
+			VectorScale( dfwData->sky.sunDir, 1.0f / sLen, tr.sunDirection );
+			// tr_backend.cpp scales tr.sunLight by (1/255) when uploading uniform.sunColor.
+			VectorScale( dfwData->sky.sunColor, 255.0f, tr.sunLight );
+		}
+	}
+
 	// 2. External baked lighting (.dfl) - lightmaps, deluxe, and 4-style lightgrid.
 	if ( !index )
 	{
@@ -557,6 +593,13 @@ qboolean R_TryLoadDfwWorldMap( const char *name, world_t &worldData, int index )
 				useStyles = vStyles;
 			}
 			shader_t *sh = R_FindShader( matName, useLm, useStyles, qtrue );
+			const bool isSkyMat = ( cl.materialIdx < w.materials.size() ) &&
+								  ( ( w.materials[cl.materialIdx].surfaceFlags & SURF_SKY ) != 0 );
+			if ( isSkyMat && dfwData->hasSky && !sh->isSky && tr.dfwSkyShader != nullptr )
+			{
+				// SKY-09: FMT-03 map defines sky in SKY_ chunk without legacy skyParms.
+				sh = tr.dfwSkyShader;
+			}
 			if ( r_liquids->integer && !sh->liquidOverridden && sh->liquidType == LIQUID_NONE &&
 				 cl.materialIdx < w.materials.size() )
 			{
@@ -567,6 +610,10 @@ qboolean R_TryLoadDfwWorldMap( const char *name, world_t &worldData, int index )
 					sh->liquidType = LIQUID_SLIME;
 				else if ( cf & CONTENTS_WATER )
 					sh->liquidType = LIQUID_WATER;
+				if ( sh->liquidType != LIQUID_NONE && ( !sh->hasLiquidParams || !sh->liquidParams.hasOverrides ) ) {
+					sh->liquidParams = df3::dfm::DefaultLiquidParams( R_ToDfmLiquidKind( sh->liquidType ) );
+					sh->hasLiquidParams = qtrue;
+				}
 			}
 			if ( sh->defaultShader )
 				sh = tr.defaultShader;
@@ -978,4 +1025,11 @@ void R_DfwBoxSurfaces( world_t *world,
 			stack[sp++] = (uint32_t)node.left;
 		}
 	}
+}
+
+image_t *R_DfwGetSkyCube( const world_t *world )
+{
+	if ( !world || !world->dfw || !world->dfw->hasSky )
+		return nullptr;
+	return world->dfw->skyCube;
 }

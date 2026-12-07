@@ -23,238 +23,33 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 
 #include "tr_local.h"
+#include "tr_dfw.h"
 #include "tr_sky_projection.h"
+#include "asset/dfl.h"
 
-#define	myftol(x) ((int)(x))
-#define SKY_SUBDIVISIONS		8
-#define HALF_SKY_SUBDIVISIONS	(SKY_SUBDIVISIONS/2)
+#define CLOUD_SUBDIVISIONS		8
+#define HALF_CLOUD_SUBDIVISIONS	(CLOUD_SUBDIVISIONS/2)
 
-static float s_cloudTexCoords[6][SKY_SUBDIVISIONS + 1][SKY_SUBDIVISIONS + 1][2];
+static float s_cloudTexCoords[6][CLOUD_SUBDIVISIONS + 1][CLOUD_SUBDIVISIONS + 1][2];
 static const int sky_texorder[6] = { 0, 2, 1, 3, 4, 5 };
-static vec3_t	s_skyPoints[SKY_SUBDIVISIONS + 1][SKY_SUBDIVISIONS + 1];
-static float	s_skyTexCoords[SKY_SUBDIVISIONS + 1][SKY_SUBDIVISIONS + 1][2];
-static float	sky_mins[2][6], sky_maxs[2][6];
-static float	sky_min, sky_max;
-static float	sky_min_depth;
-
-// polygon to box side projection
-static const vec3_t sky_clip[6] =
-{
-	{ 1, 1, 0},
-	{ 1,-1, 0},
-	{ 0,-1, 1},
-	{ 0, 1, 1},
-	{ 1, 0, 1},
-	{-1, 0, 1}
-};
-
-/*
-================
-AddSkyPolygon
-================
-*/
-static void AddSkyPolygon( int nump, vec3_t vecs )
-{
-	int		i;
-	vec3_t	v;
-	float	s, t;
-	int		axis;
-	float	*vp;
-
-	// The table this used to carry is now in tr_sky_projection.h, next to its
-	// inverse and next to a test that round-trips the two against each other.
-	// They were a pair all along - one here, one in MakeSkyVec - and nothing
-	// said so.
-
-	// decide which face it maps to
-	VectorCopy(vec3_origin, v);
-	for (i = 0, vp = vecs; i < nump; i++, vp += 3)
-	{
-		VectorAdd(vp, v, v);
-	}
-
-	axis = SkyAxisForVec( v );
-
-	// project new texture coords
-	for (i = 0; i < nump; i++, vecs += 3)
-	{
-		if ( !SkySTForVec( axis, vecs, &s, &t ) )
-			continue;	// edge-on to the face: don't divide by zero
-
-		if (s < sky_mins[0][axis])
-			sky_mins[0][axis] = s;
-		if (t < sky_mins[1][axis])
-			sky_mins[1][axis] = t;
-		if (s > sky_maxs[0][axis])
-			sky_maxs[0][axis] = s;
-		if (t > sky_maxs[1][axis])
-			sky_maxs[1][axis] = t;
-	}
-}
-
-#define	ON_EPSILON		0.1f			// point on plane side epsilon
-#define	MAX_CLIP_VERTS	64
-/*
-================
-ClipSkyPolygon
-================
-*/
-static void ClipSkyPolygon( int nump, vec3_t vecs, int stage )
-{
-	const float	*norm;
-	float		*v;
-	qboolean	front, back;
-	float		d, e;
-	float		dists[MAX_CLIP_VERTS];
-	int			sides[MAX_CLIP_VERTS];
-	vec3_t		newv[2][MAX_CLIP_VERTS];
-	int			newc[2];
-	int			i, j;
-
-	if (nump > MAX_CLIP_VERTS - 2)
-		Com_Error(ERR_DROP, "ClipSkyPolygon: MAX_CLIP_VERTS");
-	if (stage == 6)
-	{	// fully clipped, so draw it
-		AddSkyPolygon(nump, vecs);
-		return;
-	}
-
-	front = back = qfalse;
-	norm = sky_clip[stage];
-	for (i = 0, v = vecs; i < nump; i++, v += 3)
-	{
-		d = DotProduct(v, norm);
-		if (d > ON_EPSILON)
-		{
-			front = qtrue;
-			sides[i] = SIDE_FRONT;
-		}
-		else if (d < -ON_EPSILON)
-		{
-			back = qtrue;
-			sides[i] = SIDE_BACK;
-		}
-		else
-			sides[i] = SIDE_ON;
-		dists[i] = d;
-	}
-
-	if (!front || !back)
-	{	// not clipped
-		ClipSkyPolygon(nump, vecs, stage + 1);
-		return;
-	}
-
-	// clip it
-	sides[i] = sides[0];
-	dists[i] = dists[0];
-	VectorCopy(vecs, (vecs + (i * 3)));
-	newc[0] = newc[1] = 0;
-
-	for (i = 0, v = vecs; i < nump; i++, v += 3)
-	{
-		switch (sides[i])
-		{
-		case SIDE_FRONT:
-			VectorCopy(v, newv[0][newc[0]]);
-			newc[0]++;
-			break;
-		case SIDE_BACK:
-			VectorCopy(v, newv[1][newc[1]]);
-			newc[1]++;
-			break;
-		case SIDE_ON:
-			VectorCopy(v, newv[0][newc[0]]);
-			newc[0]++;
-			VectorCopy(v, newv[1][newc[1]]);
-			newc[1]++;
-			break;
-		}
-
-		if (sides[i] == SIDE_ON || sides[i + 1] == SIDE_ON || sides[i + 1] == sides[i])
-			continue;
-
-		d = dists[i] / (dists[i] - dists[i + 1]);
-		for (j = 0; j < 3; j++)
-		{
-			e = v[j] + d * (v[j + 3] - v[j]);
-			newv[0][newc[0]][j] = e;
-			newv[1][newc[1]][j] = e;
-		}
-		newc[0]++;
-		newc[1]++;
-	}
-
-	// continue
-	ClipSkyPolygon(newc[0], newv[0][0], stage + 1);
-	ClipSkyPolygon(newc[1], newv[1][0], stage + 1);
-}
-
-/*
-==============
-ClearSkyBox
-==============
-*/
-static void ClearSkyBox( void ) {
-	int		i;
-
-	for (i = 0; i < 6; i++) {
-		sky_mins[0][i] = sky_mins[1][i] = 9999;
-		sky_maxs[0][i] = sky_maxs[1][i] = -9999;
-	}
-}
-
-/*
-================
-RB_ClipSkyPolygons
-================
-*/
-static void RB_ClipSkyPolygons( const shaderCommands_t *input )
-{
-	vec3_t		p[5];	// need one extra point for clipping
-	int			i, j;
-
-	ClearSkyBox();
-
-	for (i = 0; i < input->numIndexes; i += 3)
-	{
-		for (j = 0; j < 3; j++)
-		{
-			VectorSubtract(input->xyz[input->indexes[i + j]],
-				backEnd.viewParms. ori .origin,
-				p[j]);
-		}
-		ClipSkyPolygon(3, p[0], 0);
-	}
-}
+static vec3_t	s_cloudPoints[CLOUD_SUBDIVISIONS + 1][CLOUD_SUBDIVISIONS + 1];
 
 /*
 ===================================================================================
 
-CLOUD VERTEX GENERATION
+CLOUD DOME VERTEX GENERATION (sky box itself uses a 1-draw fullscreen triangle)
 
 ===================================================================================
 */
 
-/*
-** MakeSkyVec
-**
-** Parms: s, t range from -1 to 1
-*/
-static void MakeSkyVec( float s, float t, int axis, vec3_t outXYZ )
+static void MakeCloudVec( float s, float t, int axis, vec3_t outXYZ )
 {
-	// The table is in tr_sky_projection.h now, with its inverse and a test.
 	const float boxSize = backEnd.viewParms.zFar / 1.75f;		// div sqrt(3)
 
 	SkyVecForST( axis, s, t, outXYZ );
 	VectorScale( outXYZ, boxSize, outXYZ );
 }
 
-/*
-=================
-CullPoints
-=================
-*/
 static qboolean CullPoints( vec4_t v[], const int count )
 {
 	const cplane_t	*frust;
@@ -269,7 +64,6 @@ static qboolean CullPoints( vec4_t v[], const int count )
 				break;
 			}
 		}
-		// all points is completely behind at least of one frustum plane
 		if (j == count) {
 			return qtrue;
 		}
@@ -278,7 +72,7 @@ static qboolean CullPoints( vec4_t v[], const int count )
 	return qfalse;
 }
 
-static qboolean CullSkySide( const int mins[2], const int maxs[2] )
+static qboolean CullCloudSide( const int mins[2], const int maxs[2] )
 {
 	int s, t;
 	vec4_t v[4];
@@ -286,53 +80,46 @@ static qboolean CullSkySide( const int mins[2], const int maxs[2] )
 	if (r_nocull->integer)
 		return qfalse;
 
-	s = mins[0] + HALF_SKY_SUBDIVISIONS;
-	t = mins[1] + HALF_SKY_SUBDIVISIONS;
-	VectorAdd(s_skyPoints[t][s], backEnd.viewParms.ori.origin, v[0]);
+	s = mins[0] + HALF_CLOUD_SUBDIVISIONS;
+	t = mins[1] + HALF_CLOUD_SUBDIVISIONS;
+	VectorAdd(s_cloudPoints[t][s], backEnd.viewParms.ori.origin, v[0]);
 
-	s = mins[0] + HALF_SKY_SUBDIVISIONS;
-	t = maxs[1] + HALF_SKY_SUBDIVISIONS;
-	VectorAdd(s_skyPoints[t][s], backEnd.viewParms.ori.origin, v[1]);
+	s = mins[0] + HALF_CLOUD_SUBDIVISIONS;
+	t = maxs[1] + HALF_CLOUD_SUBDIVISIONS;
+	VectorAdd(s_cloudPoints[t][s], backEnd.viewParms.ori.origin, v[1]);
 
-	s = maxs[0] + HALF_SKY_SUBDIVISIONS;
-	t = mins[1] + HALF_SKY_SUBDIVISIONS;
-	VectorAdd(s_skyPoints[t][s], backEnd.viewParms.ori.origin, v[2]);
+	s = maxs[0] + HALF_CLOUD_SUBDIVISIONS;
+	t = mins[1] + HALF_CLOUD_SUBDIVISIONS;
+	VectorAdd(s_cloudPoints[t][s], backEnd.viewParms.ori.origin, v[2]);
 
-	s = maxs[0] + HALF_SKY_SUBDIVISIONS;
-	t = maxs[1] + HALF_SKY_SUBDIVISIONS;
-	VectorAdd(s_skyPoints[t][s], backEnd.viewParms.ori.origin, v[3]);
+	s = maxs[0] + HALF_CLOUD_SUBDIVISIONS;
+	t = maxs[1] + HALF_CLOUD_SUBDIVISIONS;
+	VectorAdd(s_cloudPoints[t][s], backEnd.viewParms.ori.origin, v[3]);
 
-	if (CullPoints(v, 4))
-		return qtrue;
-
-	return qfalse;
+	return CullPoints(v, 4);
 }
 
-static void FillSkySide( const int mins[2], const int maxs[2], float skyTexCoords[SKY_SUBDIVISIONS + 1][SKY_SUBDIVISIONS + 1][2] )
+static void FillCloudSide( const int mins[2], const int maxs[2], float skyTexCoords[CLOUD_SUBDIVISIONS + 1][CLOUD_SUBDIVISIONS + 1][2] )
 {
 	const int vertexStart = tess.numVertexes;
 	const int tHeight = maxs[1] - mins[1] + 1;
 	const int sWidth = maxs[0] - mins[0] + 1;
 	int s, t;
 
-	if (CullSkySide(mins, maxs))
+	if (CullCloudSide(mins, maxs))
 		return;
 
-#if ( (SKY_SUBDIVISIONS+1) * (SKY_SUBDIVISIONS+1) * 6 > SHADER_MAX_VERTEXES )
 	if (tess.numVertexes + tHeight * sWidth > SHADER_MAX_VERTEXES)
 		Com_Error(ERR_DROP, "SHADER_MAX_VERTEXES hit in %s()", __func__);
-#endif
 
-#if ( SKY_SUBDIVISIONS * SKY_SUBDIVISIONS * 6 * 6 > SHADER_MAX_INDEXES )
 	if (tess.numIndexes + (tHeight - 1) * (sWidth - 1) * 6 > SHADER_MAX_INDEXES)
 		Com_Error(ERR_DROP, "SHADER_MAX_INDEXES hit in %s()", __func__);
-#endif
 
-	for (t = mins[1] + HALF_SKY_SUBDIVISIONS; t <= maxs[1] + HALF_SKY_SUBDIVISIONS; t++)
+	for (t = mins[1] + HALF_CLOUD_SUBDIVISIONS; t <= maxs[1] + HALF_CLOUD_SUBDIVISIONS; t++)
 	{
-		for (s = mins[0] + HALF_SKY_SUBDIVISIONS; s <= maxs[0] + HALF_SKY_SUBDIVISIONS; s++)
+		for (s = mins[0] + HALF_CLOUD_SUBDIVISIONS; s <= maxs[0] + HALF_CLOUD_SUBDIVISIONS; s++)
 		{
-			VectorAdd(s_skyPoints[t][s], backEnd.viewParms.ori.origin, tess.xyz[tess.numVertexes]);
+			VectorAdd(s_cloudPoints[t][s], backEnd.viewParms.ori.origin, tess.xyz[tess.numVertexes]);
 			tess.texCoords[0][tess.numVertexes][0] = skyTexCoords[t][s][0];
 			tess.texCoords[0][tess.numVertexes][1] = skyTexCoords[t][s][1];
 			tess.numVertexes++;
@@ -343,387 +130,114 @@ static void FillSkySide( const int mins[2], const int maxs[2], float skyTexCoord
 	{
 		for (s = 0; s < sWidth - 1; s++)
 		{
-			tess.indexes[tess.numIndexes] = vertexStart + s + t * (sWidth);
-			tess.numIndexes++;
-			tess.indexes[tess.numIndexes] = vertexStart + s + (t + 1) * (sWidth);
-			tess.numIndexes++;
-			tess.indexes[tess.numIndexes] = vertexStart + s + 1 + t * (sWidth);
-			tess.numIndexes++;
+			tess.indexes[tess.numIndexes++] = vertexStart + s + t * sWidth;
+			tess.indexes[tess.numIndexes++] = vertexStart + s + (t + 1) * sWidth;
+			tess.indexes[tess.numIndexes++] = vertexStart + s + 1 + t * sWidth;
 
-			tess.indexes[tess.numIndexes] = vertexStart + s + (t + 1) * (sWidth);
-			tess.numIndexes++;
-			tess.indexes[tess.numIndexes] = vertexStart + s + 1 + (t + 1) * (sWidth);
-			tess.numIndexes++;
-			tess.indexes[tess.numIndexes] = vertexStart + s + 1 + t * (sWidth);
-			tess.numIndexes++;
+			tess.indexes[tess.numIndexes++] = vertexStart + s + (t + 1) * sWidth;
+			tess.indexes[tess.numIndexes++] = vertexStart + s + 1 + (t + 1) * sWidth;
+			tess.indexes[tess.numIndexes++] = vertexStart + s + 1 + t * sWidth;
 		}
 	}
 }
 
-static uint32_t	sky_cube_pipeline;
-static qboolean	sky_cube_pipeline_built;
+static uint32_t	sky_fullscreen_pipeline;
+static qboolean	sky_fullscreen_pipeline_built;
 
-// The cubemap sky's pipeline, and the index is CHECKED rather than remembered.
-//
-// It used to be remembered, and that is why the sky vanished after a
-// vid_restart. These two are file statics, so they survive RE_Shutdown and
-// R_Init; the pipeline table does not. vk_destroy_pipelines( qtrue ) throws
-// every pipeline away and resets the counter, and the rebuilt renderer hands
-// out the same indices again in whatever order it happens to build things. So
-// after a restart the remembered number was still there, still looked valid,
-// and pointed at whatever pipeline had landed in that slot the second time
-// round.
-//
-// What that produces is not a blank sky, it is the WRONG pipeline drawn with
-// the sky's data, and the validation layer described it exactly:
-//
-//   15300 x VUID-vkCmdDrawIndexed-None-04007      a vertex binding the bound
-//                                                 pipeline needs and the sky
-//                                                 never binds - a skeletal
-//                                                 pipeline's bone stream
-//   15300 x VUID-vkCmdDrawIndexed-None-02721
-//    1530 x VUID-vkCmdDrawIndexed-viewType-07752  a CUBE image view handed to
-//                                                 a shader that declares 2D
-//
-// Three faces then came back "the wrong one, or the wrong way up", which is
-// the fixture saying the same thing in pixels.
-//
-// The fix is not to reset the flag somewhere, because that is one more piece of
-// renderer lifetime to keep in step and this file has just paid for one of
-// those. vk_get_pipeline_def returns a zeroed def for an index past the end and
-// the real one otherwise, so asking whether the remembered index still
-// describes the pipeline we want costs one memcmp and cannot rot. A rebuilt
-// table fails that test on the first frame and the pipeline is found again.
-//
-// vk_find_pipeline_ext already scans for an identical definition before
-// allocating, so the cache saves a linear walk over a couple of thousand
-// definitions six times a frame - which is worth keeping, and worth keeping
-// honest.
-static uint32_t R_SkyCubePipeline( void )
+// SKY-01: fullscreen single-triangle pipeline sampling the sky cubemap by
+// reconstructed world-space ray direction. Checked with memcmp so vid_restart
+// cannot leave a stale pipeline index behind.
+static uint32_t R_SkyFullscreenPipeline( void )
 {
 	Vk_Pipeline_Def def;
 
 	Com_Memset( &def, 0, sizeof( def ) );
-	def.shader_type = TYPE_SKYCUBE;
-	def.face_culling = CT_FRONT_SIDED;
+	def.shader_type = TYPE_SKY_FULLSCREEN;
+	def.face_culling = CT_TWO_SIDED;
 
-	if ( sky_cube_pipeline_built ) {
+	if ( sky_fullscreen_pipeline_built ) {
 		Vk_Pipeline_Def current;
 
-		vk_get_pipeline_def( sky_cube_pipeline, &current );
+		vk_get_pipeline_def( sky_fullscreen_pipeline, &current );
 
 		if ( memcmp( &current, &def, sizeof( def ) ) == 0 ) {
-			return sky_cube_pipeline;
+			return sky_fullscreen_pipeline;
 		}
 	}
 
-	sky_cube_pipeline = vk_find_pipeline_ext( 0, &def, qtrue );
-	sky_cube_pipeline_built = qtrue;
+	sky_fullscreen_pipeline = vk_find_pipeline_ext( 0, &def, qtrue );
+	sky_fullscreen_pipeline_built = qtrue;
 
-	return sky_cube_pipeline;
+	return sky_fullscreen_pipeline;
 }
 
 /*
 ================
-DrawSkySideCube
+DrawSkyFullscreen
 
-The same grid of quads as DrawSkySide, sampled out of one cubemap by direction
-instead of out of one face by texture coordinate.
-
-The direction rides in the normal attribute. s_skyPoints holds exactly that
-already - the box points are generated relative to the camera and only have the
-view origin added on their way into tess.xyz - so this is the same number
-written twice rather than a second calculation that could disagree with the
-first.
+SKY-01: one fullscreen triangle (3 vertices generated from gl_VertexIndex, no
+vertex/index buffers, 0 ClipSkyPolygon calls, 1 draw call per view).
 ================
 */
-static void DrawSkySideCube( image_t *cube, const int mins[2], const int maxs[2] )
+static void DrawSkyFullscreen( image_t *cube )
 {
-	int s, t;
-	int vertexStart = 0;
-	int tHeight, sWidth;
-
-	tHeight = maxs[1] - mins[1] + 1;
-	sWidth = maxs[0] - mins[0] + 1;
-
-	tess.numVertexes = 0;
-	tess.numIndexes = 0;
-
-	for ( t = mins[1] + HALF_SKY_SUBDIVISIONS; t <= maxs[1] + HALF_SKY_SUBDIVISIONS; t++ ) {
-		for ( s = mins[0] + HALF_SKY_SUBDIVISIONS; s <= maxs[0] + HALF_SKY_SUBDIVISIONS; s++ ) {
-			VectorAdd( s_skyPoints[t][s], backEnd.viewParms.ori.origin,
-				tess.xyz[tess.numVertexes] );
-
-			VectorCopy( s_skyPoints[t][s], tess.normal[tess.numVertexes] );
-			tess.normal[tess.numVertexes][3] = 0.0f;
-
-			tess.numVertexes++;
-		}
-	}
-
-	for ( t = 0; t < tHeight - 1; t++ ) {
-		for ( s = 0; s < sWidth - 1; s++ ) {
-			tess.indexes[tess.numIndexes++] = vertexStart + s + t * sWidth;
-			tess.indexes[tess.numIndexes++] = vertexStart + s + ( t + 1 ) * sWidth;
-			tess.indexes[tess.numIndexes++] = vertexStart + s + 1 + t * sWidth;
-
-			tess.indexes[tess.numIndexes++] = vertexStart + s + ( t + 1 ) * sWidth;
-			tess.indexes[tess.numIndexes++] = vertexStart + s + 1 + ( t + 1 ) * sWidth;
-			tess.indexes[tess.numIndexes++] = vertexStart + s + 1 + t * sWidth;
-		}
-	}
-
-	if ( !tess.numIndexes ) {
+	if ( cube == NULL ) {
 		return;
 	}
 
 	vk_select_texture( 0 );
 	vk_bind( cube );
 
-	vk_bind_index();
-	vk_bind_geometry( TESS_XYZ | TESS_NNN );
-
 	{
 		DrawItem item = {};
-		item.pipeline = R_SkyCubePipeline();
+		item.pipeline = R_SkyFullscreenPipeline();
 		item.pipeline_layout = vk.pipeline_layout;
 		item.depthRange = r_showsky->integer ? DEPTH_RANGE_ZERO : DEPTH_RANGE_ONE;
 		item.polygonOffset = qfalse;
 		item.identifier = 7;
-
-		// The uniform set, asked for explicitly, which the two sky items were
-		// the only ones in the renderer not to do.
-		//
-		// A DrawItem records the descriptor sets that were MARKED since the
-		// last item, not the ones that are current: RB_AddDrawItemUniformBinding
-		// copies the range and then resets it to empty. vk_update_descriptor
-		// only widens that range when the set actually CHANGES. So an item
-		// whose textures happen to be the same ones the previous item used
-		// marks nothing, records an empty range, and RB_BindDescriptorSets
-		// binds nothing at all for it.
-		//
-		// In a command buffer that is written straight through, nothing binds
-		// nothing and the previously bound sets stay bound, which is why this
-		// was survivable. Items are recorded and replayed, and after a
-		// vid_restart the sets from before are not there to inherit. The
-		// validation layer says it plainly, fifteen times:
-		//
-		//     VUID-vkCmdDrawIndexed-None-08600: uses set #0 but that set is
-		//     not bound
-		//
-		// Measured before the fix: twenty draws per run with no sets at all,
-		// every one of them this item, and in ORDINARY runs as well as after a
-		// restart. They survived because R_SkyCubePipeline() has no pipeline
-		// in the ordinary case, so vk_bind_pipeline skips the draw and nothing
-		// reads the empty state. A rebuilt renderer has the pipeline.
+		item.indexed = qfalse;
+		item.draw.params.arrays.num_vertexes = 3;
 		item.reset_uniform = qtrue;
 
-		RB_AddDrawItemIndexBinding( item );
-		RB_AddDrawItemVertexBinding( item );
 		RB_AddDrawItemUniformBinding( item, backEnd.currentEntity );
+		SkyBuildFullscreenRayMatrix(
+			backEnd.viewParms.world.modelViewMatrix,
+			backEnd.viewParms.projectionMatrix,
+			item.mvp );
 
 		RB_AddDrawItem( backEndData->currentPass, item );
 	}
 
+	backEnd.skyDrawCount++;
 	tess.numVertexes = 0;
 	tess.numIndexes = 0;
-}
-
-static void DrawSkySide( image_t *image, const int mins[2], const int maxs[2] )
-{
-	tess.numVertexes = 0;
-	tess.numIndexes = 0;
-
-	FillSkySide(mins, maxs, s_skyTexCoords);
-
-	if (tess.numIndexes)
-	{
-		vk_bind(image);
-
-		tess.svars.texcoordPtr[0] = tess.texCoords[0];
-
-		vk_bind_index();
-		vk_bind_geometry(TESS_XYZ | TESS_ST0);
-
-		// create draw item
-		{
-			DrawItem item = {};
-			item.pipeline = vk.std_pipeline.skybox_pipeline;
-			item.pipeline_layout = vk.pipeline_layout;
-			item.depthRange = r_showsky->integer ? DEPTH_RANGE_ZERO : DEPTH_RANGE_ONE;
-			item.polygonOffset = tess.shader->polygonOffset;
-			item.identifier = 6;
-
-			// See the note on the cubemap item above: an item that marks no
-			// descriptor sets binds none, and a sky face is drawn at the start
-			// of a view with nothing before it to inherit from.
-			item.reset_uniform = qtrue;
-		
-			RB_AddDrawItemIndexBinding( item );
-			RB_AddDrawItemVertexBinding( item );
-			RB_AddDrawItemUniformBinding( item, backEnd.currentEntity );
-			
-			RB_AddDrawItem( backEndData->currentPass, item );
-		}
-
-		tess.numVertexes = 0;
-		tess.numIndexes = 0;
-	}
-}
-
-static void DrawSkyBox( const shader_t *shader )
-{
-	int	i;
-	sky_min = 0;
-	sky_max = 1;
-
-	for (i = 0; i < 6; i++)
-	{
-		int sky_mins_subd[2], sky_maxs_subd[2];
-		int s, t;
-
-		sky_mins[0][i] = floor(sky_mins[0][i] * HALF_SKY_SUBDIVISIONS) / HALF_SKY_SUBDIVISIONS;
-		sky_mins[1][i] = floor(sky_mins[1][i] * HALF_SKY_SUBDIVISIONS) / HALF_SKY_SUBDIVISIONS;
-		sky_maxs[0][i] = ceil(sky_maxs[0][i] * HALF_SKY_SUBDIVISIONS) / HALF_SKY_SUBDIVISIONS;
-		sky_maxs[1][i] = ceil(sky_maxs[1][i] * HALF_SKY_SUBDIVISIONS) / HALF_SKY_SUBDIVISIONS;
-
-		if ((sky_mins[0][i] >= sky_maxs[0][i]) || (sky_mins[1][i] >= sky_maxs[1][i]))
-		{
-			continue;
-		}
-
-		sky_mins_subd[0] = sky_mins[0][i] * HALF_SKY_SUBDIVISIONS;
-		sky_mins_subd[1] = sky_mins[1][i] * HALF_SKY_SUBDIVISIONS;
-		sky_maxs_subd[0] = sky_maxs[0][i] * HALF_SKY_SUBDIVISIONS;
-		sky_maxs_subd[1] = sky_maxs[1][i] * HALF_SKY_SUBDIVISIONS;
-
-		if (sky_mins_subd[0] < -HALF_SKY_SUBDIVISIONS)
-			sky_mins_subd[0] = -HALF_SKY_SUBDIVISIONS;
-		else if (sky_mins_subd[0] > HALF_SKY_SUBDIVISIONS)
-			sky_mins_subd[0] = HALF_SKY_SUBDIVISIONS;
-		if (sky_mins_subd[1] < -HALF_SKY_SUBDIVISIONS)
-			sky_mins_subd[1] = -HALF_SKY_SUBDIVISIONS;
-		else if (sky_mins_subd[1] > HALF_SKY_SUBDIVISIONS)
-			sky_mins_subd[1] = HALF_SKY_SUBDIVISIONS;
-
-		if (sky_maxs_subd[0] < -HALF_SKY_SUBDIVISIONS)
-			sky_maxs_subd[0] = -HALF_SKY_SUBDIVISIONS;
-		else if (sky_maxs_subd[0] > HALF_SKY_SUBDIVISIONS)
-			sky_maxs_subd[0] = HALF_SKY_SUBDIVISIONS;
-		if (sky_maxs_subd[1] < -HALF_SKY_SUBDIVISIONS)
-			sky_maxs_subd[1] = -HALF_SKY_SUBDIVISIONS;
-		else if (sky_maxs_subd[1] > HALF_SKY_SUBDIVISIONS)
-			sky_maxs_subd[1] = HALF_SKY_SUBDIVISIONS;
-
-		//
-		// iterate through the subdivisions
-		//
-		for (t = sky_mins_subd[1] + HALF_SKY_SUBDIVISIONS; t <= sky_maxs_subd[1] + HALF_SKY_SUBDIVISIONS; t++)
-		{
-			for (s = sky_mins_subd[0] + HALF_SKY_SUBDIVISIONS; s <= sky_maxs_subd[0] + HALF_SKY_SUBDIVISIONS; s++)
-			{
-				MakeSkyVec((s - HALF_SKY_SUBDIVISIONS) / (float)HALF_SKY_SUBDIVISIONS,
-					(t - HALF_SKY_SUBDIVISIONS) / (float)HALF_SKY_SUBDIVISIONS,
-					i,
-					s_skyPoints[t][s]);
-			}
-		}
-
-		if ( shader->sky->cube != NULL ) {
-			DrawSkySideCube( shader->sky->cube, sky_mins_subd, sky_maxs_subd );
-		} else {
-			DrawSkySide(shader->sky->outerbox[sky_texorder[i]], sky_mins_subd, sky_maxs_subd);
-		}
-	}
 }
 
 static void FillCloudBox( void )
 {
+	const int mins[2] = { -HALF_CLOUD_SUBDIVISIONS, -HALF_CLOUD_SUBDIVISIONS };
+	const int maxs[2] = {  HALF_CLOUD_SUBDIVISIONS,  HALF_CLOUD_SUBDIVISIONS };
 	int i;
 
-	for (i = 0; i < 6; i++)
-	{
-		int sky_mins_subd[2], sky_maxs_subd[2];
+	for ( i = 0; i < 6; i++ ) {
 		int s, t;
-		float MIN_T;
 
-		if (1) // FIXME? shader->sky.fullClouds )
-		{
-			MIN_T = -HALF_SKY_SUBDIVISIONS;
-
-			// still don't want to draw the bottom, even if fullClouds
-			if (i == 5)
-				continue;
-		}
-		else
-		{
-			switch (i)
-			{
-			case 0:
-			case 1:
-			case 2:
-			case 3:
-				MIN_T = -1;
-				break;
-			case 5:
-				// don't draw clouds beneath you
-				continue;
-			case 4:		// top
-			default:
-				MIN_T = -HALF_SKY_SUBDIVISIONS;
-				break;
-			}
-		}
-
-		sky_mins[0][i] = floor(sky_mins[0][i] * HALF_SKY_SUBDIVISIONS) / HALF_SKY_SUBDIVISIONS; // double(sky_mi..)?
-		sky_mins[1][i] = floor(sky_mins[1][i] * HALF_SKY_SUBDIVISIONS) / HALF_SKY_SUBDIVISIONS;
-		sky_maxs[0][i] = ceil(sky_maxs[0][i] * HALF_SKY_SUBDIVISIONS) / HALF_SKY_SUBDIVISIONS;
-		sky_maxs[1][i] = ceil(sky_maxs[1][i] * HALF_SKY_SUBDIVISIONS) / HALF_SKY_SUBDIVISIONS;
-
-		if ((sky_mins[0][i] >= sky_maxs[0][i]) ||
-			(sky_mins[1][i] >= sky_maxs[1][i]))
-		{
+		// Do not draw clouds beneath the viewer.
+		if ( i == 5 ) {
 			continue;
 		}
 
-		sky_mins_subd[0] = myftol(sky_mins[0][i] * HALF_SKY_SUBDIVISIONS);
-		sky_mins_subd[1] = myftol(sky_mins[1][i] * HALF_SKY_SUBDIVISIONS);
-		sky_maxs_subd[0] = myftol(sky_maxs[0][i] * HALF_SKY_SUBDIVISIONS);
-		sky_maxs_subd[1] = myftol(sky_maxs[1][i] * HALF_SKY_SUBDIVISIONS);
-
-		if (sky_mins_subd[0] < -HALF_SKY_SUBDIVISIONS)
-			sky_mins_subd[0] = -HALF_SKY_SUBDIVISIONS;
-		else if (sky_mins_subd[0] > HALF_SKY_SUBDIVISIONS)
-			sky_mins_subd[0] = HALF_SKY_SUBDIVISIONS;
-		if (sky_mins_subd[1] < MIN_T)
-			sky_mins_subd[1] = MIN_T;
-		else if (sky_mins_subd[1] > HALF_SKY_SUBDIVISIONS)
-			sky_mins_subd[1] = HALF_SKY_SUBDIVISIONS;
-
-		if (sky_maxs_subd[0] < -HALF_SKY_SUBDIVISIONS)
-			sky_maxs_subd[0] = -HALF_SKY_SUBDIVISIONS;
-		else if (sky_maxs_subd[0] > HALF_SKY_SUBDIVISIONS)
-			sky_maxs_subd[0] = HALF_SKY_SUBDIVISIONS;
-		if (sky_maxs_subd[1] < MIN_T)
-			sky_maxs_subd[1] = MIN_T;
-		else if (sky_maxs_subd[1] > HALF_SKY_SUBDIVISIONS)
-			sky_maxs_subd[1] = HALF_SKY_SUBDIVISIONS;
-
-		//
-		// iterate through the subdivisions
-		//
-		for (t = sky_mins_subd[1] + HALF_SKY_SUBDIVISIONS; t <= sky_maxs_subd[1] + HALF_SKY_SUBDIVISIONS; t++)
-		{
-			for (s = sky_mins_subd[0] + HALF_SKY_SUBDIVISIONS; s <= sky_maxs_subd[0] + HALF_SKY_SUBDIVISIONS; s++)
-			{
-				MakeSkyVec((s - HALF_SKY_SUBDIVISIONS) / (float)HALF_SKY_SUBDIVISIONS,
-					(t - HALF_SKY_SUBDIVISIONS) / (float)HALF_SKY_SUBDIVISIONS,
+		for ( t = 0; t <= CLOUD_SUBDIVISIONS; t++ ) {
+			for ( s = 0; s <= CLOUD_SUBDIVISIONS; s++ ) {
+				MakeCloudVec(
+					( s - HALF_CLOUD_SUBDIVISIONS ) / (float)HALF_CLOUD_SUBDIVISIONS,
+					( t - HALF_CLOUD_SUBDIVISIONS ) / (float)HALF_CLOUD_SUBDIVISIONS,
 					i,
-					s_skyPoints[t][s]);
+					s_cloudPoints[t][s] );
 			}
 		}
 
-		FillSkySide(sky_mins_subd, sky_maxs_subd, s_cloudTexCoords[i]);
+		FillCloudSide( mins, maxs, s_cloudTexCoords[i] );
 	}
 }
 
@@ -732,49 +246,13 @@ static void FillCloudBox( void )
 */
 static void R_BuildCloudData( const shaderCommands_t *input )
 {
-	const shader_t *shader;
+	const shader_t *shader = input->shader;
 
-	shader = input->shader;
-
-	sky_min = 1.0 / 256.0f;		// FIXME: not correct?
-	sky_max = 255.0 / 256.0f;
-
-	// set up for drawing
 	tess.numIndexes = 0;
 	tess.numVertexes = 0;
 
-	if (shader->sky->cloudHeight)
-	{
-		if (tess.xstages[0])
-		{
-			FillCloudBox();
-		}
-	}
-}
-
-static void BuildSkyTexCoords( void )
-{
-	float s, t;
-	int i, j;
-
-	for (i = 0; i <= SKY_SUBDIVISIONS; i++) {
-		for (j = 0; j <= SKY_SUBDIVISIONS; j++) {
-			s = (j - HALF_SKY_SUBDIVISIONS) / (float)HALF_SKY_SUBDIVISIONS;
-			t = (i - HALF_SKY_SUBDIVISIONS) / (float)HALF_SKY_SUBDIVISIONS;
-
-			float u, v;
-
-			SkyTexCoordForST( s, t, &u, &v );
-
-			// The clamp is the "avoid bilerp seam" one. It does nothing for the
-			// sky box, whose s and t are already inside [-1,1]; it is the cloud
-			// layer, which runs past the edges, that needs it.
-			if ( u < 0.0f ) u = 0.0f; else if ( u > 1.0f ) u = 1.0f;
-			if ( v < 0.0f ) v = 0.0f; else if ( v > 1.0f ) v = 1.0f;
-
-			s_skyTexCoords[i][j][0] = u;
-			s_skyTexCoords[i][j][1] = v;
-		}
+	if ( shader->sky && shader->sky->cloudHeight && tess.xstages[0] ) {
+		FillCloudBox();
 	}
 }
 
@@ -791,27 +269,18 @@ void R_InitSkyTexCoords( float heightCloud )
 	vec3_t skyVec;
 	vec3_t v;
 
-	if (!Q_stricmp(glConfig.renderer_string, "GDI Generic") && !Q_stricmp(glConfig.version_string, "1.1.0")) {
-		// fix skybox rendering on MS software GL implementation
-		sky_min_depth = 0.999f;
-	}
-	else {
-		sky_min_depth = 1.0;
-	}
-
-	// init zfar so MakeSkyVec works even though
+	// init zfar so MakeCloudVec works even though
 	// a world hasn't been bounded
 	backEnd.viewParms.zFar = 1024;
 
 	for (i = 0; i < 6; i++)
 	{
-		for (t = 0; t <= SKY_SUBDIVISIONS; t++)
+		for (t = 0; t <= CLOUD_SUBDIVISIONS; t++)
 		{
-			for (s = 0; s <= SKY_SUBDIVISIONS; s++)
+			for (s = 0; s <= CLOUD_SUBDIVISIONS; s++)
 			{
-				// compute vector from view origin to sky side integral point
-				MakeSkyVec((s - HALF_SKY_SUBDIVISIONS) / (float)HALF_SKY_SUBDIVISIONS,
-					(t - HALF_SKY_SUBDIVISIONS) / (float)HALF_SKY_SUBDIVISIONS,
+				MakeCloudVec((s - HALF_CLOUD_SUBDIVISIONS) / (float)HALF_CLOUD_SUBDIVISIONS,
+					(t - HALF_CLOUD_SUBDIVISIONS) / (float)HALF_CLOUD_SUBDIVISIONS,
 					i,
 					skyVec);
 
@@ -841,8 +310,6 @@ void R_InitSkyTexCoords( float heightCloud )
 			}
 		}
 	}
-
-	BuildSkyTexCoords();
 }
 
 /*
@@ -915,37 +382,44 @@ path is still there and still correct, and a map whose sky images are missing
 should look the way it looked before.
 ================
 */
-static image_t *R_BuildSkyCubemap( const char *baseName )
+image_t *R_BuildSkyCubemap( const char *baseName )
 {
 	static const char *suf[6] = { "rt", "bk", "lf", "ft", "up", "dn" };
 
 	byte	*pics[6] = { NULL };
-	int		widths[6], heights[6];
+	int		widths[6] = { 0 }, heights[6] = { 0 }, present[6] = { 0 };
 	char	pathname[MAX_QPATH];
-	int		i, size, face, x, y;
+	char	err[128] = "";
+	int		i, size = 0, face, x, y;
 	byte	*faceData;
 	image_t	*cube = NULL;
 
-	// Read the six, and give up quietly if any of them is missing or is not
-	// square: the cube's faces have to agree on one size, and picking one for
-	// them is a decision this has no business making.
-	if ( !r_skyCubemap->integer ) {
+	if ( baseName == NULL || baseName[0] == '\0' ) {
+		CL_RefPrintf( PRINT_WARNING, "SKY-01: R_BuildSkyCubemap called with empty baseName\n" );
 		return NULL;
 	}
 
-	size = 0;
+	int numPresent = 0;
 	for ( i = 0; i < 6; i++ ) {
 		Com_sprintf( pathname, sizeof( pathname ), "%s_%s", baseName, suf[i] );
 		R_LoadImage( pathname, &pics[i], &widths[i], &heights[i] );
+		present[i] = ( pics[i] != NULL ) ? 1 : 0;
+		numPresent += present[i];
+	}
 
-		if ( pics[i] == NULL || widths[i] != heights[i] || widths[i] < 1 ) {
-			goto done;
+	if ( numPresent == 0 ) {
+		CL_RefPrintf( PRINT_WARNING, "SKY-01: sky cubemap '%s' missing all 6 faces; skybox disabled\n", baseName );
+		goto done;
+	}
+
+	if ( !SkyValidateCubemapFaces( widths, heights, present, &size, err, sizeof( err ) ) ) {
+		for ( i = 0; i < 6; i++ ) {
+			if ( pics[i] != NULL ) {
+				R_ImageFreePixels( pics[i] );
+				pics[i] = NULL;
+			}
 		}
-		if ( size == 0 ) {
-			size = widths[i];
-		} else if ( widths[i] != size ) {
-			goto done;
-		}
+		Com_Error( ERR_DROP, "SKY-01: sky cubemap '%s' invalid: %s", baseName, err );
 	}
 
 	// One mip. The sky is drawn at roughly one texel per pixel and never gets
@@ -1061,6 +535,59 @@ void R_SkyBuildCubemap( struct shader_s *sh, const char *baseName )
 	}
 
 	sh->sky->cube = R_BuildSkyCubemap( baseName );
+}
+
+/*
+================
+R_BuildGradientSkyCubemap
+
+SKY-09: fills an HDR RGBA16F cubemap from FMT-03 SkyData gradient + sun
+parameters so fullscreen sky, water reflections, and IBL all share one cube.
+================
+*/
+image_t *R_BuildGradientSkyCubemap( const char *name, const float zenith[3],
+	const float horizon[3], const float sunDir[3], const float sunColor[3] )
+{
+	constexpr int kSize = 128;
+	image_t *cube = R_CreateImage( name, NULL, kSize, kSize,
+		IMGFLAG_CUBEMAP | IMGFLAG_CLAMPTOEDGE | IMGFLAG_NO_COMPRESSION,
+		VK_FORMAT_R16G16B16A16_SFLOAT, 0 );
+	if ( cube == NULL ) {
+		CL_RefPrintf( PRINT_WARNING, "SKY-09: failed to allocate gradient sky cubemap '%s'\n", name );
+		return NULL;
+	}
+
+	cube->width = cube->uploadWidth = kSize;
+	cube->height = cube->uploadHeight = kSize;
+	cube->layers = 6;
+	vk_create_image( cube, kSize, kSize, 1 );
+
+	uint16_t *faceData = (uint16_t *)R_Malloc( kSize * kSize * 4 * sizeof( uint16_t ), TAG_TEMP_WORKSPACE, qfalse );
+	const uint16_t oneHalf = dfl::FloatToHalf( 1.0f );
+
+	for ( int face = 0; face < 6; face++ ) {
+		for ( int y = 0; y < kSize; y++ ) {
+			const float ct = ( ( y + 0.5f ) / (float)kSize ) * 2.0f - 1.0f;
+			for ( int x = 0; x < kSize; x++ ) {
+				const float cs = ( ( x + 0.5f ) / (float)kSize ) * 2.0f - 1.0f;
+				float dir[3], rgb[3];
+				SkyCubeVecForST( face, cs, ct, dir );
+				SkyEvalGradientColor( dir, zenith, horizon, sunDir, sunColor, rgb );
+
+				uint16_t *dst = faceData + ( y * kSize + x ) * 4;
+				dst[0] = dfl::FloatToHalf( rgb[0] );
+				dst[1] = dfl::FloatToHalf( rgb[1] );
+				dst[2] = dfl::FloatToHalf( rgb[2] );
+				dst[3] = oneHalf;
+			}
+		}
+		vk_upload_image_data( cube, 0, 0, kSize, kSize, 1, (byte *)faceData,
+			kSize * kSize * 8, ( face != 0 ) ? qtrue : qfalse, face );
+	}
+
+	R_Free( faceData );
+	CL_RefPrintf( PRINT_DEVELOPER, "SKY-09: built %dx%d HDR gradient sky cubemap '%s'\n", kSize, kSize, name );
+	return cube;
 }
 
 /*
@@ -1313,14 +840,8 @@ void RB_StageIteratorSky( void )
 	VBO_UnBind();
 #endif
 
-	// go through all the polygons and project them onto
-	// the sky box to see which blocks on each side need
-	// to be drawn
-	RB_ClipSkyPolygons( &tess );
-
-	// r_showsky will let all the sky blocks be drawn in
-	// front of everything to allow developers to see how
-	// much sky is getting sucked in
+	// SKY-01: fullscreen single-triangle sky pass (no RB_ClipSkyPolygons, no
+	// SKY_SUBDIVISIONS). Prefer FMT-03 DFW sky cubemap (SKY-09) when present.
 	if ( r_showsky->integer ) {
 		vk_set_depthrange( DEPTH_RANGE_ZERO );
 	}
@@ -1328,16 +849,21 @@ void RB_StageIteratorSky( void )
 		vk_set_depthrange( DEPTH_RANGE_ONE );
 	}
 
-	// draw the outer skybox
-	if ( tess.shader->sky->outerbox[0] && tess.shader->sky->outerbox[0] != tr.defaultImage ) {
-		DrawSkyBox( tess.shader );
+	{
+		image_t *skyCube = R_DfwGetSkyCube( tr.world );
+		if ( skyCube == NULL && tess.shader->sky != NULL ) {
+			skyCube = tess.shader->sky->cube;
+		}
+		if ( skyCube != NULL && !backEnd.skyRenderedThisView ) {
+			DrawSkyFullscreen( skyCube );
+		}
 	}
 
 	// generate the vertexes for all the clouds, which will be drawn
 	// by the generic shader routine
 	R_BuildCloudData( &tess );
 
-	// draw the inner skybox
+	// draw the inner skybox / clouds
 	if ( tess.numVertexes ) {
 		RB_StageIteratorGeneric();
 	}

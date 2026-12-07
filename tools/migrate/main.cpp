@@ -1607,6 +1607,7 @@ int BspCmd(int argc, char** argv)
     }
 
     std::vector<uint8_t> bspBytes;
+    std::string retailShaderCorpus;
     std::string err;
     if (!bspFile.empty())
     {
@@ -1644,6 +1645,21 @@ int BspCmd(int argc, char** argv)
             CloseGame(g);
             return 1;
         }
+        // SKY-09: collect retail shaders/*.shader so skyParms / q3map_sun populate SKY_ chunk.
+        for (const auto& kv : g.entries)
+        {
+            if (kv.first.rfind("shaders/", 0) == 0 && kv.first.size() > 7 &&
+                kv.first.compare(kv.first.size() - 7, 7, ".shader") == 0)
+            {
+                std::vector<uint8_t> sbytes;
+                std::string serr;
+                if (ReadEntry(g, kv.second, sbytes, serr) && !sbytes.empty())
+                {
+                    retailShaderCorpus.append(reinterpret_cast<const char*>(sbytes.data()), sbytes.size());
+                    retailShaderCorpus.push_back('\n');
+                }
+            }
+        }
         CloseGame(g);
     }
 
@@ -1654,6 +1670,10 @@ int BspCmd(int argc, char** argv)
     {
         fprintf(stderr, "df3migrate bsp: extract failed: %s\n", err.c_str());
         return 1;
+    }
+    if (src.hasSky && !retailShaderCorpus.empty())
+    {
+        PopulateSkyFromShaderText(retailShaderCorpus, src.sky);
     }
 
     uint64_t srcHash = 0;

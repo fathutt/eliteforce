@@ -291,3 +291,190 @@ static inline int SkyCubeSourceForTexel( int face, float cs, float ct,
 
 	return 1;
 }
+
+/*
+================
+SkyValidateCubemapFaces
+
+Strict 6-face sky cubemap check (SKY-01): every face (rt, bk, lf, ft, up, dn)
+must be present, square, positive-sized, and match the same resolution.
+Returns 1 on success and writes *outSize; returns 0 with a diagnostic message
+in errBuf on any failure (no silent fallback to incomplete 1-face boxes).
+================
+*/
+static inline int SkyValidateCubemapFaces( const int widths[6], const int heights[6],
+	const int present[6], int *outSize, char *errBuf, int errSize )
+{
+	static const char *suf[6] = { "rt", "bk", "lf", "ft", "up", "dn" };
+	int i;
+	int size = 0;
+
+	if ( errBuf != NULL && errSize > 0 ) {
+		errBuf[0] = '\0';
+	}
+
+	for ( i = 0; i < 6; i++ ) {
+		if ( !present[i] ) {
+			if ( errBuf != NULL && errSize > 0 ) {
+				int n = 0;
+				const char *p = "missing face _";
+				while ( *p && n + 1 < errSize ) errBuf[n++] = *p++;
+				p = suf[i];
+				while ( *p && n + 1 < errSize ) errBuf[n++] = *p++;
+				errBuf[n] = '\0';
+			}
+			return 0;
+		}
+		if ( widths[i] < 1 || heights[i] < 1 || widths[i] != heights[i] ) {
+			if ( errBuf != NULL && errSize > 0 ) {
+				int n = 0;
+				const char *p = "non-square or empty face _";
+				while ( *p && n + 1 < errSize ) errBuf[n++] = *p++;
+				p = suf[i];
+				while ( *p && n + 1 < errSize ) errBuf[n++] = *p++;
+				errBuf[n] = '\0';
+			}
+			return 0;
+		}
+		if ( size == 0 ) {
+			size = widths[i];
+		} else if ( widths[i] != size ) {
+			if ( errBuf != NULL && errSize > 0 ) {
+				int n = 0;
+				const char *p = "mismatched face size at _";
+				while ( *p && n + 1 < errSize ) errBuf[n++] = *p++;
+				p = suf[i];
+				while ( *p && n + 1 < errSize ) errBuf[n++] = *p++;
+				errBuf[n] = '\0';
+			}
+			return 0;
+		}
+	}
+
+	if ( outSize != NULL ) {
+		*outSize = size;
+	}
+	return 1;
+}
+
+/*
+================
+SkyBuildFullscreenRayMatrix
+
+Builds a column-major 4x4 matrix packed into the sky push constant (mvp) so
+that for any NDC coordinate (ndc.x, ndc.y), the world-space ray direction is:
+    rayDir = col0.xyz + ndc.x * col1.xyz + ndc.y * col2.xyz
+
+Uses the analytical inverse of the upper-left 3x3 of modelView (handles both
+orthonormal cameras and reflected mirrors/portals) and the perspective terms of
+proj directly, avoiding any Reverse-Z / infinite-far singularity.
+================
+*/
+static inline void SkyBuildFullscreenRayMatrix( const float modelView[16],
+	const float proj[16], float outMat[16] )
+{
+	// Upper 3x3 of column-major modelView: M[row][col] = modelView[col*4 + row].
+	const float m00 = modelView[0],  m01 = modelView[4],  m02 = modelView[8];
+	const float m10 = modelView[1],  m11 = modelView[5],  m12 = modelView[9];
+	const float m20 = modelView[2],  m21 = modelView[6],  m22 = modelView[10];
+
+	const float c00 =  ( m11 * m22 - m12 * m21 );
+	const float c01 = -( m10 * m22 - m12 * m20 );
+	const float c02 =  ( m10 * m21 - m11 * m20 );
+	const float c10 = -( m01 * m22 - m02 * m21 );
+	const float c11 =  ( m00 * m22 - m02 * m20 );
+	const float c12 = -( m00 * m21 - m01 * m20 );
+	const float c20 =  ( m01 * m12 - m02 * m11 );
+	const float c21 = -( m00 * m12 - m02 * m10 );
+	const float c22 =  ( m00 * m11 - m01 * m10 );
+
+	const float det = m00 * c00 + m01 * c01 + m02 * c02;
+	float inv[3][3];
+
+	if ( fabs( det ) > 1e-8 ) {
+		const float invDet = (float)( 1.0 / det );
+		// adjugate = transpose of cofactor matrix
+		inv[0][0] = c00 * invDet; inv[0][1] = c10 * invDet; inv[0][2] = c20 * invDet;
+		inv[1][0] = c01 * invDet; inv[1][1] = c11 * invDet; inv[1][2] = c21 * invDet;
+		inv[2][0] = c02 * invDet; inv[2][1] = c12 * invDet; inv[2][2] = c22 * invDet;
+	} else {
+		inv[0][0] = 1.0f; inv[0][1] = 0.0f; inv[0][2] = 0.0f;
+		inv[1][0] = 0.0f; inv[1][1] = 1.0f; inv[1][2] = 0.0f;
+		inv[2][0] = 0.0f; inv[2][1] = 0.0f; inv[2][2] = 1.0f;
+	}
+
+	const float invPx = ( fabs( proj[0] ) > 1e-8 ) ? ( 1.0f / proj[0] ) : 1.0f;
+	const float invPy = ( fabs( proj[5] ) > 1e-8 ) ? ( 1.0f / proj[5] ) : 1.0f;
+	const float wSign = ( proj[11] > 0.0f ) ? 1.0f : -1.0f;
+
+	// View-space basis for z_view = wSign (so clip.w = +1).
+	const float v0[3] = { -proj[8] * wSign * invPx, -proj[9] * wSign * invPy, wSign };
+	const float vx[3] = { invPx, 0.0f, 0.0f };
+	const float vy[3] = { 0.0f, invPy, 0.0f };
+
+	int r;
+	for ( r = 0; r < 3; r++ ) {
+		outMat[0 + r] = inv[r][0] * v0[0] + inv[r][1] * v0[1] + inv[r][2] * v0[2];
+		outMat[4 + r] = inv[r][0] * vx[0] + inv[r][1] * vx[1] + inv[r][2] * vx[2];
+		outMat[8 + r] = inv[r][0] * vy[0] + inv[r][1] * vy[1] + inv[r][2] * vy[2];
+		outMat[12 + r] = 0.0f;
+	}
+	outMat[3] = 0.0f;
+	outMat[7] = 0.0f;
+	outMat[11] = 0.0f;
+	outMat[15] = 1.0f;
+}
+
+/*
+================
+SkyEvalGradientColor
+
+Evaluates linear HDR sky radiance for a direction from FMT-03 SkyData
+(SKY-09) when no cubemap texture is supplied: Z-up horizon-to-zenith gradient,
+subtle ground hemisphere darkening below the horizon, plus atmospheric Mie
+glow and an HDR sun disc along sunDir.
+================
+*/
+static inline void SkyEvalGradientColor( const float dir[3],
+	const float zenith[3], const float horizon[3],
+	const float sunDir[3], const float sunColor[3], float outRgb[3] )
+{
+	const float len = sqrtf( dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2] );
+	const float invLen = ( len > 1e-6f ) ? ( 1.0f / len ) : 1.0f;
+	const float dx = dir[0] * invLen;
+	const float dy = dir[1] * invLen;
+	const float dz = dir[2] * invLen;
+	int c;
+
+	if ( dz >= 0.0f ) {
+		const float t = powf( dz > 1.0f ? 1.0f : dz, 0.55f );
+		for ( c = 0; c < 3; c++ ) {
+			outRgb[c] = horizon[c] * ( 1.0f - t ) + zenith[c] * t;
+		}
+	} else {
+		const float below = ( -dz > 1.0f ) ? 1.0f : -dz;
+		const float dim = 1.0f - 0.65f * below;
+		for ( c = 0; c < 3; c++ ) {
+			outRgb[c] = horizon[c] * dim;
+		}
+	}
+
+	const float sLen = sqrtf( sunDir[0] * sunDir[0] + sunDir[1] * sunDir[1] + sunDir[2] * sunDir[2] );
+	if ( sLen > 0.5f && ( sunColor[0] > 0.0f || sunColor[1] > 0.0f || sunColor[2] > 0.0f ) ) {
+		const float invS = 1.0f / sLen;
+		const float cosA = dx * ( sunDir[0] * invS ) + dy * ( sunDir[1] * invS ) + dz * ( sunDir[2] * invS );
+		if ( cosA > 0.0f ) {
+			const float glow = powf( cosA, 32.0f ) * 0.25f;
+			float disc = 0.0f;
+			if ( cosA > 0.9990f ) {
+				float u = ( cosA - 0.9990f ) / ( 0.9996f - 0.9990f );
+				if ( u > 1.0f ) u = 1.0f;
+				disc = u * u * ( 3.0f - 2.0f * u ) * 4.0f;
+			}
+			const float sunWeight = glow + disc;
+			for ( c = 0; c < 3; c++ ) {
+				outRgb[c] += sunColor[c] * sunWeight;
+			}
+		}
+	}
+}

@@ -290,7 +290,6 @@ set(EngineLibraries ${EngineLibraries} Threads::Threads)
 	# headers are the whole of the engine-to-game interface.
 	set(EngineGameFiles
 		"${SrcDir}/core/GenericParser2.cpp"
-		"${SrcDir}/core/pc_parse.cpp"
 		"${SrcDir}/core/GenericParser2.h"
 		"${SrcDir}/engine/api/g_public.h"
 		"${SrcDir}/engine/api/cg_public.h"

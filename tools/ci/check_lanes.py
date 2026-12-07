@@ -139,6 +139,7 @@ PAIRS = {
     "smokephysshaded":      "Physical maps, shaded",
     "smokepak":             "The same frames, out of an archive",
     "smokedfwgeo":          "Native .dfw collision.glb, normal welding, and EVO-01 walk invariance",
+    "smokereference":       "Reference frames on lavapipe with tolerance (BEN-110)",
     "cmake4":               "Configured by a current CMake",
     "internallibs":         "Our own copies of the libraries, compiled",
     "internalpak":          "The same archive, on our own copies of the libraries",

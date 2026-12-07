@@ -353,6 +353,79 @@ void TestCollisionGlbAndRenderDecoupling(const std::string& tmpDir)
 	std::filesystem::remove_all(tmpDir);
 }
 
+void TestLiquidOfflineSubdivision()
+{
+	df3convert::LevelSource src;
+	dfw::Material solidMat;
+	solidMat.name = "texture/stone";
+	solidMat.contentFlags = 0x01u; // CONTENTS_SOLID
+	dfw::Material waterMat;
+	waterMat.name = "texture/water";
+	waterMat.contentFlags = 0x04u; // CONTENTS_WATER
+	src.materials.push_back(solidMat);
+	src.materials.push_back(waterMat);
+	df3convert::ModelBrushRange m0;
+	src.models.push_back(m0);
+
+	// Giant 1024x512 planar water quad and identical-size solid floor quad.
+	const float p0[3] = { 0, 0, 0 };
+	const float p1[3] = { 1024, 0, 0 };
+	const float p2[3] = { 1024, 512, 0 };
+	const float p3[3] = { 0, 512, 0 };
+	const float up[3] = { 0, 0, 1 };
+	src.meshes.push_back(MakeQuadMesh("floor", "texture/stone", p0, p1, p2, p3, up, 0));
+	src.meshes.push_back(MakeQuadMesh("lake", "texture/water", p0, p1, p2, p3, up, 0));
+
+	df3convert::CompileOptions opt;
+	opt.liquidSubdivideStep = 64.0f;
+	opt.liquidMaxCellsPerMesh = 8192u;
+	opt.tess.lodLevels = 3u;
+
+	dfw::World world;
+	df3convert::CompileStats stats;
+	std::string err;
+	Check(df3convert::CompileLevel(src, 123u, opt, world, &stats, err), "VOL-06 CompileLevel succeeds");
+	Check(stats.subdividedLiquidTris > 100u, "VOL-06 subdivided large liquid quad");
+
+	// Verify solid cluster stayed 2 triangles while water cluster got dense & kept 1 LOD (uncollapsed).
+	uint32_t solidTris = 0, waterTris = 0, waterLods = 0;
+	float maxWaterEdge = 0.0f;
+	for (const auto& c : world.clusters)
+	{
+		const std::string& mname = world.materials[c.materialIdx].name;
+		const uint32_t tris = c.lods.empty() ? 0u : (uint32_t)(c.lods[0].indices.size() / 3);
+		if (mname == "texture/stone")
+		{
+			solidTris = tris;
+		}
+		else if (mname == "texture/water")
+		{
+			waterTris = tris;
+			waterLods = (uint32_t)c.lods.size();
+			const auto& idx = c.lods[0].indices;
+			for (size_t i = 0; i + 2 < idx.size(); i += 3)
+			{
+				const uint32_t v[3] = { idx[i], idx[i + 1], idx[i + 2] };
+				for (int e = 0; e < 3; ++e)
+				{
+					const uint32_t a = v[e], b = v[(e + 1) % 3];
+					const float dx = c.positions[(size_t)a * 3 + 0] - c.positions[(size_t)b * 3 + 0];
+					const float dy = c.positions[(size_t)a * 3 + 1] - c.positions[(size_t)b * 3 + 1];
+					const float dz = c.positions[(size_t)a * 3 + 2] - c.positions[(size_t)b * 3 + 2];
+					const float len = std::sqrt(dx * dx + dy * dy + dz * dz);
+					if (len > maxWaterEdge)
+						maxWaterEdge = len;
+				}
+			}
+		}
+	}
+
+	Check(solidTris == 2u, "VOL-06 non-liquid quad stays 2 triangles");
+	Check(waterTris >= 256u, "VOL-06 1024x512 water quad subdivided into >=256 triangles");
+	Check(waterLods == 1u, "VOL-06 liquid cluster skips LOD simplification");
+	Check(maxWaterEdge <= 64.0f * 1.25f, "VOL-06 every water triangle edge <= 1.25 * step");
+}
+
 } // namespace
 
 int main(int argc, char** argv)
@@ -361,6 +434,7 @@ int main(int argc, char** argv)
 	TestNormalWeldSpatialAndAngles();
 	TestConvertWorldNormalWeldAndTangents();
 	TestCollisionGlbAndRenderDecoupling(tmpDir);
+	TestLiquidOfflineSubdivision();
 
 	if (gFailures != 0)
 	{

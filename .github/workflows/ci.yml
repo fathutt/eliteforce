@@ -1901,6 +1901,9 @@ jobs:
       - name: Native .dfw collision.glb, normal welding, and EVO-01 walk invariance
         run: bash tools/verify/smoke_dfw_geo.sh build
 
+      - name: Reference frames on lavapipe with tolerance (BEN-110)
+        run: bash tools/verify/smoke_reference.sh build
+
       # AND THE SAME ARCHIVE ON OUR OWN COPIES OF zlib, libpng AND libjpeg.
       #
       # Every step above builds against the system libraries, which is the right

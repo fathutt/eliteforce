@@ -1387,6 +1387,11 @@ static shader_t *ShaderForShaderNumInner( int shaderNum, const int *lightmapNum,
 			shader->liquidType = LIQUID_SLIME;
 		else if ( dsh->contentFlags & CONTENTS_WATER )
 			shader->liquidType = LIQUID_WATER;
+
+		if ( shader->liquidType != LIQUID_NONE && ( !shader->hasLiquidParams || !shader->liquidParams.hasOverrides ) ) {
+			shader->liquidParams = df3::dfm::DefaultLiquidParams( R_ToDfmLiquidKind( shader->liquidType ) );
+			shader->hasLiquidParams = qtrue;
+		}
 	}
 
 	// if the shader had errors, just use default shader
@@ -4415,6 +4420,36 @@ void RE_LoadWorldMap_Actual( const char *name, world_t &worldData, int index )
 	{
 		if ( !index )
 		{
+#ifdef USE_VK_PBR
+	#ifdef VK_CUBEMAP
+			if ( r_cubeMapping->integer )
+			{
+				DF3_BSP_TIME( "environment json", R_LoadEnvironmentJson( worldData.baseName ) );
+
+				const int numCubemapEntities = 5;
+				const char *cubemapEntities[numCubemapEntities] =
+				{
+					"misc_cubemap",
+					"info_player_deathmatch",
+					"info_player_start",
+					"info_player_duel",
+					"info_player_intermission",
+				};
+
+				if ( !tr.numCubemaps ) {
+					for ( int i = 0; i < numCubemapEntities; i++ )
+					{
+						R_LoadCubemapEntities( cubemapEntities[i] );
+						if ( tr.numCubemaps )
+							break;
+					}
+				}
+
+				if ( tr.numCubemaps )
+					DF3_BSP_TIME( "cubemaps", R_AssignCubemapsToWorldSurfaces( worldData ) );
+			}
+	#endif
+#endif
 			tr.world = &worldData;
 			tr.mapLoading = qfalse;
 		}
@@ -4742,17 +4777,24 @@ static void R_SetSkyCubeForWorld( const world_t &world )
 	tr.skyCubeImage = tr.emptyCubemap;
 	tr.skyCubeIsMap = qfalse;
 
-	for ( i = 0; i < world.numsurfaces; i++ ) {
-		const shader_t *sh = world.surfaces[i].shader;
-
-		if ( sh == NULL || !sh->isSky || sh->sky == NULL || sh->sky->cube == NULL ) {
-			continue;
-		}
-
-		tr.skyCubeImage = sh->sky->cube;
+	// SKY-09: prefer FMT-03 DFW sky cubemap when present.
+	if ( image_t *dfwCube = R_DfwGetSkyCube( &world ) ) {
+		tr.skyCubeImage = dfwCube;
 		tr.skyCubeIsMap = qtrue;
-		CL_RefPrintf( PRINT_ALL, "sky cubemap for reflections: %s\n", sh->name );
-		break;
+		CL_RefPrintf( PRINT_ALL, "sky cubemap for reflections: %s (dfw)\n", dfwCube->imgName );
+	} else {
+		for ( i = 0; i < world.numsurfaces; i++ ) {
+			const shader_t *sh = world.surfaces[i].shader;
+
+			if ( sh == NULL || !sh->isSky || sh->sky == NULL || sh->sky->cube == NULL ) {
+				continue;
+			}
+
+			tr.skyCubeImage = sh->sky->cube;
+			tr.skyCubeIsMap = qtrue;
+			CL_RefPrintf( PRINT_ALL, "sky cubemap for reflections: %s\n", sh->name );
+			break;
+		}
 	}
 
 	// Out loud, and both halves of it, for the reason every other report in this
@@ -4887,7 +4929,7 @@ agreeing with itself.
 */
 void R_ReportLiquids( void )
 {
-	int	counts[5] = { 0, 0, 0, 0, 0 };
+	int	counts[LIQUID_NUM_TYPES] = { 0 };
 	int	multiStage = 0;
 	int	notFirst = 0;
 	int	total = 0;
@@ -4906,22 +4948,14 @@ void R_ReportLiquids( void )
 
 		total++;
 
-		if ( shader->liquidType >= 0 && shader->liquidType < 5 ) {
+		if ( shader->liquidType >= 0 && shader->liquidType < LIQUID_NUM_TYPES ) {
 			counts[shader->liquidType]++;
 		}
 
-		// The surface, not the material, and deliberately: a material used on
-		// twenty brushes is twenty surfaces the same thing happens to, and the
-		// question here is how much of the screen this affects.
 		if ( shader->numUnfoggedPasses > 1 ) {
 			multiStage++;
 		}
 
-		// And how often the stage the water actually comes from is not the
-		// first one. On textures/common/water2_water the first stage is a fake
-		// caustic multiplied over the scene and the water is the second, so a
-		// path pinned to stage zero took over the wrong pass as well as leaving
-		// the others to draw. This number is that case, counted.
 		if ( shader->liquidStage != 0 ) {
 			notFirst++;
 		}
@@ -4932,10 +4966,17 @@ void R_ReportLiquids( void )
 		return;
 	}
 
-	Com_Printf( "liquid surfaces: %i water, %i slime, %i lava, %i falling; "
-		"%i multi-stage, %i taking a stage other than the first\n",
-		counts[LIQUID_WATER], counts[LIQUID_SLIME], counts[LIQUID_LAVA],
-		counts[LIQUID_FALL], multiStage, notFirst );
+	if ( counts[LIQUID_SWAMP] > 0 ) {
+		Com_Printf( "liquid surfaces: %i water, %i slime, %i lava, %i falling, %i swamp; "
+			"%i multi-stage, %i taking a stage other than the first\n",
+			counts[LIQUID_WATER], counts[LIQUID_SLIME], counts[LIQUID_LAVA],
+			counts[LIQUID_FALL], counts[LIQUID_SWAMP], multiStage, notFirst );
+	} else {
+		Com_Printf( "liquid surfaces: %i water, %i slime, %i lava, %i falling; "
+			"%i multi-stage, %i taking a stage other than the first\n",
+			counts[LIQUID_WATER], counts[LIQUID_SLIME], counts[LIQUID_LAVA],
+			counts[LIQUID_FALL], multiStage, notFirst );
+	}
 }
 
 /*

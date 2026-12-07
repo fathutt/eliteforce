@@ -2434,19 +2434,6 @@ static void ParseSkyParms( const char **text ) {
 	}
 	if (strcmp(token, "-")) {
 		Q_strncpyz( outerboxName, token, sizeof( outerboxName ) );
-
-		for (i = 0; i < 6; i++) {
-			Com_sprintf(pathname, sizeof(pathname), "%s_%s", token, suf[i]);
-			shader.sky->outerbox[i] = R_FindImageFile((char*)pathname, imgFlags | IMGFLAG_CLAMPTOEDGE, 0);
-			if (!shader.sky->outerbox[i]) {
-				if (i) {
-					shader.sky->outerbox[i] = shader.sky->outerbox[i - 1];//not found, so let's use the previous image
-				}
-				else {
-					shader.sky->outerbox[i] = tr.defaultImage;
-				}
-			}
-		}
 	}
 
 	// cloudheight
@@ -3014,6 +3001,8 @@ static qboolean ParseShader( const char **text )
 				shader.liquidOverride = LIQUID_LAVA;
 			else if (!Q_stricmp(token, "fall"))
 				shader.liquidOverride = LIQUID_FALL;
+			else if (!Q_stricmp(token, "swamp"))
+				shader.liquidOverride = LIQUID_SWAMP;
 			else {
 				CL_RefPrintf( PRINT_WARNING, "WARNING: unknown liquid '%s' in shader '%s'\n", token, shader.name);
 				continue;
@@ -4113,6 +4102,24 @@ static shader_t *R_FindShaderInner( const char *name, const int *lightmapIndexes
 						setDefaultShader();
 					}
 					tr_shParseNs += Sys_Nanoseconds() - t;
+				}
+
+				// VOL-05: extract typed liquid parameters directly from .dfm AST
+				// (bypasses ToShaderBody Q3 shader text lowering).
+				{
+					df3::dfm::LiquidParams lp;
+					std::vector<std::string> lpWarn;
+					if ( df3::dfm::ExtractLiquidParams( doc, lp, lpWarn ) ) {
+						shader.liquidParams = lp;
+						shader.hasLiquidParams = qtrue;
+						if ( lp.kindExplicit ) {
+							shader.liquidOverride = R_FromDfmLiquidKind( lp.kind );
+							shader.liquidOverridden = qtrue;
+						}
+					}
+					for ( const std::string &w : lpWarn ) {
+						CL_RefPrintf( PRINT_WARNING, "%s\n", w.c_str() );
+					}
 				}
 
 				{
@@ -5301,6 +5308,15 @@ static void SetShaderSurfaceClass( void )
 		shader.liquidType = LIQUID_WATER;
 	else
 		shader.liquidType = LIQUID_NONE;
+
+	// VOL-05: populate typed liquid defaults when no explicit .dfm overrides exist.
+	if ( shader.liquidType != LIQUID_NONE ) {
+		if ( !shader.hasLiquidParams ||
+			 ( !shader.liquidParams.hasOverrides && shader.liquidParams.kind != R_ToDfmLiquidKind( shader.liquidType ) ) ) {
+			shader.liquidParams = df3::dfm::DefaultLiquidParams( R_ToDfmLiquidKind( shader.liquidType ) );
+			shader.hasLiquidParams = qtrue;
+		}
+	}
 
 	shader.fakeLightVolume = R_IsFakeLightVolume();
 
@@ -6769,6 +6785,15 @@ static void CreateInternalShaders( void )
 	stages[0].stateBits = GLS_DEFAULT;
 	shader.sort = SS_BANNER;
 	tr.markerShader = FinishShader();
+
+	// SKY-09: internal sky surface shader for FMT-03 (.dfw) worlds whose sky is
+	// defined in the map's SKY_ chunk instead of a legacy skyParms .shader.
+	InitShader("<dfw_sky>", lightmapsNone, stylesDefault);
+	shader.isSky = qtrue;
+	shader.sort = SS_ENVIRONMENT;
+	shader.sky = (skyParms_t *)R_Hunk_Alloc( sizeof( skyParms_t ), h_low );
+	shader.sky->cloudHeight = 512.0f;
+	tr.dfwSkyShader = FinishShader();
 
 	// distortion shader is just a marker
 	InitShader("internal_distortion", lightmapsNone, stylesDefault);

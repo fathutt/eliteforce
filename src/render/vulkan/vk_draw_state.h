@@ -172,8 +172,13 @@ inline df3_desc_bind_plan_t DF3_PlanDescriptorBind(
 				if ( i > end ) end = i;
 			}
 		}
+		// Even when vk_clear_descriptor_cache() zeroed current[0], set 0 is
+		// required on every layout bind (caller supplies uniform_descriptor).
+		if ( force_set0 ) {
+			start = 0u;
+		}
 	} else {
-		if ( force_set0 && item_sets[0] != 0u && bound_sets[0] != item_sets[0] ) {
+		if ( force_set0 && ( bound_sets[0] == 0u || ( item_sets[0] != 0u && bound_sets[0] != item_sets[0] ) ) ) {
 			start = 0u;
 		}
 		if ( force_set1 && desc_count > 1u && item_sets[1] != 0u && bound_sets[1] != item_sets[1] ) {
@@ -199,7 +204,7 @@ inline df3_desc_bind_plan_t DF3_PlanDescriptorBind(
 	while ( end > start && item_sets[end] == 0u ) {
 		--end;
 	}
-	if ( item_sets[start] == 0u && start == end ) {
+	if ( item_sets[start] == 0u && start == end && !( force_set0 && start == 0u ) ) {
 		return plan;
 	}
 

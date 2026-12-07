@@ -221,6 +221,62 @@ void TestForwardCompatibilityWarnings()
 	EXPECT(body.find("blendFunc GL_SRC_ALPHA GL_ONE_MINUS_SRC_ALPHA") != std::string::npos);
 }
 
+void TestTypedLiquidParamsDirectFromDfm()
+{
+	// Verify all 5 presets differ meaningfully.
+	const auto water = df3::dfm::DefaultLiquidParams(df3::dfm::LiquidKind::Water);
+	const auto swamp = df3::dfm::DefaultLiquidParams(df3::dfm::LiquidKind::Swamp);
+	const auto slime = df3::dfm::DefaultLiquidParams(df3::dfm::LiquidKind::Slime);
+	const auto lava  = df3::dfm::DefaultLiquidParams(df3::dfm::LiquidKind::Lava);
+	const auto fall  = df3::dfm::DefaultLiquidParams(df3::dfm::LiquidKind::Fall);
+	EXPECT(water.clarity > swamp.clarity);
+	EXPECT(swamp.clarity > slime.clarity);
+	EXPECT(lava.emissive[0] > 1.0f && lava.refract == 0.0f && lava.foam == 0.0f);
+	EXPECT(slime.emissive[1] > slime.emissive[0] && slime.emissive[1] < 1.0f);
+	EXPECT(fall.foam == 0.0f && fall.edgeFade == 0.0f);
+
+	// Verify .dfm typed overrides are extracted directly without emitting unknown warnings in ToShaderBody.
+	const char* src =
+		"@version 1\n"
+		"@kind dfm\n"
+		"liquid swamp\n"
+		"liquid_clarity 48\n"
+		"liquid_wave_scale 96\n"
+		"liquid_wave_speed 0.6\n"
+		"liquid_deep_color 0.04 0.07 0.02\n"
+		"liquid_emissive 0.0 0.25 0.05\n"
+		"liquid_emissive_contrast 0.4\n"
+		"stage\n"
+		"  map texture/yavin/swamp.png\n"
+		"end\n";
+
+	df3::dfm::Document doc;
+	std::string err;
+	EXPECT(df3::dfm::Parse(src, doc, err));
+
+	df3::dfm::LiquidParams lp;
+	std::vector<std::string> warnings;
+	EXPECT(df3::dfm::ExtractLiquidParams(doc, lp, warnings));
+	EXPECT(warnings.empty());
+	EXPECT(lp.kind == df3::dfm::LiquidKind::Swamp);
+	EXPECT(lp.kindExplicit);
+	EXPECT(lp.hasOverrides);
+	EXPECT(lp.clarity == 48.0f);
+	EXPECT(lp.waveScale == 96.0f);
+	EXPECT(lp.deepColor[1] > lp.deepColor[0]);
+	EXPECT(lp.emissive[1] > 0.2f);
+	EXPECT(lp.emissiveContrast > 0.35f);
+
+	// ToShaderBody must NOT complain about liquid_* keys and must NOT emit fake Q3 directives for them.
+	std::string body;
+	std::vector<std::string> bodyWarnings;
+	EXPECT(df3::dfm::ToShaderBody(
+		doc, "textures/yavin/swamp", "texture/yavin/swamp.dfm",
+		df3::dfm::DefaultLighting::Diffuse, body, bodyWarnings, err));
+	EXPECT(bodyWarnings.empty());
+	EXPECT(body.find("liquid_clarity") == std::string::npos);
+}
+
 } // namespace
 
 int main()
@@ -231,6 +287,7 @@ int main()
 	TestMultiStageAndDf3Keywords();
 	TestStagelessSkyPreservesZeroStages();
 	TestForwardCompatibilityWarnings();
+	TestTypedLiquidParamsDirectFromDfm();
 
 	if (g_failures != 0)
 	{

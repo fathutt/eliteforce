@@ -334,6 +334,7 @@ if(NOT WIN32)
 	df3_add_cxx_test(migrate_test          ASAN CXX_STD 20
 		SOURCES
 			migrate_test.cpp
+			"${CMAKE_SOURCE_DIR}/tools/migrate/bsp_level.cpp"
 			"${CMAKE_SOURCE_DIR}/tools/migrate/migrate.cpp"
 			"${CMAKE_SOURCE_DIR}/tools/migrate/image.cpp"
 			"${CMAKE_SOURCE_DIR}/tools/migrate/material.cpp"
@@ -346,7 +347,7 @@ if(NOT WIN32)
 			"${CMAKE_SOURCE_DIR}/src/core/campaign.cpp"
 			"${CMAKE_SOURCE_DIR}/src/core/text_def.cpp"
 		INCLUDES "${CMAKE_SOURCE_DIR}" ${ZLIB_INCLUDE_DIR} ${JPEG_INCLUDE_DIR}
-		LIBS ${ZLIB_LIBRARIES} ${JPEG_LIBRARIES}
+		LIBS ${ZLIB_LIBRARIES} ${JPEG_LIBRARIES} df3_convert_lib
 		ARGS "${CMAKE_CURRENT_BINARY_DIR}/migrate_test_tmp" "${CMAKE_SOURCE_DIR}/games/shared"
 	)
 endif()
