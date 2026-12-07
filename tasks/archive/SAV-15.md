@@ -1,10 +1,11 @@
 ---
 id: "SAV-15"
 title: "Повторить мутацию R (MAX_ANIM_FILES 16/64) после 7078bbaf и сравнить сейвы по"
-status: pending
+status: cancelled
 effort: s
 tags: ["sav", "сохранения"]
 phase: "1 Фундамент"
+cancelled_at: 2026-12-07
 ---
 
 ## Задача
@@ -23,3 +24,4 @@ phase: "1 Фундамент"
 - РЕВЬЮ 23.09, ПРИНЯТО ВЛАДЕЛЬЦЕМ 24.09, сквозной пункт: перемерить через sav_compare.py — 7078bbaf (стек в COMM, половинки указателей в GCLI) может быть ответом
 - ФАЙЛ 24.09 по ревью 23.09: было «code/server/sv_savegame.cpp, games/ja/game/g_savegame.cpp»
 - 30.11 (REG-CLEAN): в jo/game/g_savegame.cpp:826,1139 отсутствует SG_ForgetSaberPointers (утечка адресов кучи в сейв JO) + конфликт saber[0].model в JA.
+- 07.12 (СЛОВО ВЛАДЕЛЬЦА 07.12, аудит костылей проход 2): мутация MAX_ANIM_FILES для animation.cfg неактуальна — уходит с MDL-05/ARC-54.

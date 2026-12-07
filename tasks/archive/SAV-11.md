@@ -1,10 +1,11 @@
 ---
 id: "SAV-11"
 title: "knownAnimFileSets не пишется в сейв, а выводится из animation.cfg при загрузке"
-status: pending
+status: cancelled
 effort: m
-tags: ["sav", "сохранения", "partial"]
+tags: ["sav", "сохранения"]
 phase: "1 Фундамент"
+cancelled_at: 2026-12-07
 ---
 
 ## Задача
@@ -30,3 +31,4 @@ knownAnimFileSets не пишется в сейв, а выводится из an
 - РЕВЬЮ 23.09, ПРИНЯТО ВЛАДЕЛЬЦЕМ 24.09: вердикт «переформулировать», уверенность средняя. ОСНОВАНИЕ: Основание #470 (моды анимаций плюс старые сейвы) снято AST-15; доли 93–98% устарели (LIM-15, SAV-17, сверка 13.09); сама 08.09 пометила «снять основание». Живой остаток — производные данные knownAnimFileSets в сейве; они засоряют и отпечаток мира. ПРАВКА: Новая формулировка: «knownAnimFileSets не пишется в сейв, а выводится из animation.cfg при загрузке (производные данные); порядок SV_SpawnServer/ReadLevel не трогать ради #470 — AST-15». Если откладывается до MDL-06 — снять как поглощённую MDL-06. ФАЙЛ → src/game/{ja,jo}/game/g_local.h, src/game/ja/game/g_savegame.cpp, src/game/ja/game/NPC_stats.cpp, src/server/sv_savegame.cpp.
 - ПЕРЕФОРМУЛИРОВАНА 24.09 по ревью 23.09, прежняя формулировка: «⚠ Таблица анимаций едет В САМОМ СОХРАНЕНИИ — это 93-98% файла, и это же причина открытой с 2014 года issue #470»
 - ФАЙЛ 24.09 по ревью 23.09: было «games/ja/game/g_local.h, games/jo/game/g_local.h, games/ja/game/g_savegame.cpp, games/ja/game/NPC_stats.cpp, code/server/sv_savegame.cpp»
+- 07.12 (СЛОВО ВЛАДЕЛЬЦА 07.12, аудит костылей проход 2): knownAnimFileSets/animation.cfg уходят с переходом на .dfo в MDL-05/ARC-54.

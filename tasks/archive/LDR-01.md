@@ -1,10 +1,11 @@
 ---
 id: "LDR-01"
 title: "Проверки индексов в CMod_LoadLeafs, CMod_LoadLeafBrushes, CMod_LoadLeafSurfaces"
-status: pending
+status: cancelled
 effort: m
-tags: ["ldr", "загрузчики", "partial"]
+tags: ["ldr", "загрузчики"]
 phase: "1 Фундамент"
+cancelled_at: 2026-12-07
 ---
 
 ## Задача
@@ -21,3 +22,4 @@ phase: "1 Фундамент"
 - РЕВЬЮ 23.09, ПРИНЯТО ВЛАДЕЛЬЦЕМ 24.09: вердикт «переформулировать», уверенность высокая. ОСНОВАНИЕ: «10 мест» устарело: СВЕРКА 27.08 — заголовок и таблица лампов проверяются (cm_bsp_check, tests/bsp_header_test.cpp, полоса badbsp), tr_bsp почти везде; без проверок остались CMod_LoadLeafs/LeafBrushes/LeafSurfaces. ПРАВКА: «Проверки индексов в CMod_LoadLeafs, CMod_LoadLeafBrushes, CMod_LoadLeafSurfaces (src/core/cm_load.cpp) + случай в полосе badbsp; остальные проверки сделаны».
 - ПЕРЕФОРМУЛИРОВАНА 24.09 по ревью 23.09, прежняя формулировка: «Проверки целостности BSP: 10 мест»
 - 30.11 (REG-CLEAN, P0): расширить на всю пачку A2611-15 в коллизии — cm_patch.cpp:895-998,352-375 (borderPlanes[26], cGrid_t), cm_load.cpp:219-698, cm_trace.cpp:236 (cmg.shaders на sub-BSP), cm_polylib.cpp:178.
+- 07.12 (СЛОВО ВЛАДЕЛЬЦА 07.12, аудит костылей проход 2): латание загрузчика BSP cm_load.cpp/cm_patch.cpp не нужно — BSP и clipMap_t уходят под снос в WLD-07.
