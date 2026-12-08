@@ -70,9 +70,12 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "sim/Q3_Interface.h"
 #include "cgame/cg_local.h"
 #include "sim/g_functions.h"
-#include "core/saved_game_helper.h"
-#include "core/saved_game_cstring.h"
-#include "core/roff_check.h"
+#include "asset/dfo_anim.h"
+
+#include <algorithm>
+#include <cmath>
+#include <string>
+#include <vector>
 
 
 // The list of precached ROFFs
@@ -527,217 +530,226 @@ static void G_FreeRoff(int index)
 }
 
 
-//-------------------------------------------------------
-// G_InitRoff
-//
-// Initializes the .ROF file
-//-------------------------------------------------------
-
-static qboolean G_InitRoff( char *file, unsigned char *data, const df3RoffInfo_t *info )
+// Extract Quake Euler angles (pitch, yaw, roll in degrees) from a unit quaternion
+// representing Rz(yaw) * Ry(pitch) * Rx(roll) (matches AnglesToAxis / RofToGlb).
+static void QuatToQuakeEulerDeg( const float q[4], vec3_t outDeg )
 {
-	roff_hdr_t *header = (roff_hdr_t *)data;
-	int	count;
-	int i;
+	const float x = q[0], y = q[1], z = q[2], w = q[3];
+	const float r00 = 1.0f - 2.0f * ( y * y + z * z );
+	const float r01 = 2.0f * ( x * y - w * z );
+	const float r10 = 2.0f * ( x * y + w * z );
+	const float r11 = 1.0f - 2.0f * ( x * x + z * z );
+	const float r20 = 2.0f * ( x * z - w * y );
+	const float r21 = 2.0f * ( y * z + w * x );
+	const float r22 = 1.0f - 2.0f * ( x * x + y * y );
 
-	roffs[num_roffs].fileName = G_NewString( file );
-
-	if ( info->version == ROFF_VERSION )
+	constexpr float kRadToDeg = 180.0f / 3.14159265358979323846f;
+	const float sp = std::clamp( -r20, -1.0f, 1.0f );
+	const float pitch = std::asin( sp );
+	if ( std::fabs( std::cos( pitch ) ) > 1e-5f )
 	{
-		count = info->count;		// range checked in the float domain by DF3_RoffParse
-
-		// We are Old School(tm)
-		roffs[num_roffs].type = 1;
-
-		roffs[num_roffs].data = (void *) G_Alloc( count * sizeof( move_rotate_t ) );
-		move_rotate_t *mem	= (move_rotate_t *)roffs[num_roffs].data;
-
-		roffs[num_roffs].mFrameTime = 100; // old school ones have a hard-coded frame time
-		roffs[num_roffs].mLerp = 10.0f;
-		roffs[num_roffs].mNumNoteTracks = 0;
-		roffs[num_roffs].mNoteTrackIndexes = NULL;
-
-		if ( mem )
-		{
-			// The allocation worked, so stash this stuff off so we can reference the data later if needed
-			roffs[num_roffs].frames		= count;
-
-			// Step past the header to get to the goods
-			move_rotate_t *roff_data = ( move_rotate_t *)&header[1];
-
-			// Copy all of the goods into our ROFF cache
-			for ( i = 0; i < count; i++, roff_data++, mem++ )
-			{
-				// Copy just the delta position and orientation which can be applied to anything at a later point
-#ifdef Q3_BIG_ENDIAN
-				mem->origin_delta[0] = LittleFloat(roff_data->origin_delta[0]);
-				mem->origin_delta[1] = LittleFloat(roff_data->origin_delta[1]);
-				mem->origin_delta[2] = LittleFloat(roff_data->origin_delta[2]);
-				mem->rotate_delta[0] = LittleFloat(roff_data->rotate_delta[0]);
-				mem->rotate_delta[1] = LittleFloat(roff_data->rotate_delta[1]);
-				mem->rotate_delta[2] = LittleFloat(roff_data->rotate_delta[2]);
-#else
-				VectorCopy( roff_data->origin_delta, mem->origin_delta );
-				VectorCopy( roff_data->rotate_delta, mem->rotate_delta );
-#endif
-			}
-			return qtrue;
-		}
+		outDeg[PITCH] = pitch * kRadToDeg;
+		outDeg[YAW]   = std::atan2( r10, r00 ) * kRadToDeg;
+		outDeg[ROLL]  = std::atan2( r21, r22 ) * kRadToDeg;
 	}
-	else if ( info->version == ROFF_VERSION2 )
+	else
 	{
-		// Version 2.0, heck yeah!
-		roff_hdr2_t *hdr = (roff_hdr2_t *)data;
-		count = info->count;
-
-		roffs[num_roffs].frames	= count;
-		roffs[num_roffs].data	= (void *) G_Alloc( count * sizeof( move_rotate2_t ));
-		move_rotate2_t *mem		= (move_rotate2_t *)roffs[num_roffs].data;
-
-		if ( mem )
-		{
-			roffs[num_roffs].mFrameTime			= LittleLong(hdr->mFrameRate);
-			roffs[num_roffs].mLerp				= 1000.0f / (float)LittleLong(hdr->mFrameRate);
-			roffs[num_roffs].mNumNoteTracks		= info->numNotes;
-
-			if (roffs[num_roffs].mFrameTime < 50)
-			{
-				Com_Printf(S_COLOR_RED"Error: \"%s\" has an invalid ROFF framerate (%d < 50)\n", file, roffs[num_roffs].mFrameTime);
-			}
-			assert( roffs[num_roffs].mFrameTime >= 50 );//HAS to be at least 50 to be reliable
-
-			 // Step past the header to get to the goods
-			move_rotate2_t *roff_data = ( move_rotate2_t *)&hdr[1];
-
-			roffs[num_roffs].type = 2; //rww - any reason this wasn't being set already?
-
-			// Copy all of the goods into our ROFF cache
-			for ( i = 0; i < count; i++ )
-			{
-#ifdef Q3_BIG_ENDIAN
-				mem[i].origin_delta[0] = LittleFloat(roff_data[i].origin_delta[0]);
-				mem[i].origin_delta[1] = LittleFloat(roff_data[i].origin_delta[1]);
-				mem[i].origin_delta[2] = LittleFloat(roff_data[i].origin_delta[2]);
-				mem[i].rotate_delta[0] = LittleFloat(roff_data[i].rotate_delta[0]);
-				mem[i].rotate_delta[1] = LittleFloat(roff_data[i].rotate_delta[1]);
-				mem[i].rotate_delta[2] = LittleFloat(roff_data[i].rotate_delta[2]);
-#else
-				VectorCopy( roff_data[i].origin_delta, mem[i].origin_delta );
-				VectorCopy( roff_data[i].rotate_delta, mem[i].rotate_delta );
-#endif
-
-				mem[i].mStartNote = LittleLong(roff_data[i].mStartNote);
-				mem[i].mNumNotes = LittleLong(roff_data[i].mNumNotes);
-			}
-
-			if ( info->numNotes )
-			{
-				int		size;
-				char	*ptr, *start;
-
-				// THE SIZE IS THE ONE DF3_RoffParse WALKED INSIDE THE FILE.
-				//
-				// What was here counted strlen as many times as the header
-				// asked for, with no boundary of any kind: version 2 with one
-				// frame and a hundred note tracks and nothing behind them read
-				// past the end of a 52-byte file, measured.
-				ptr = start = (char *)&roff_data[i];
-				size = info->notesBytes;
-
-				// ? Get rid of dynamic memory ?
-				roffs[num_roffs].mNoteTrackIndexes = new char *[info->numNotes];
-				ptr = roffs[num_roffs].mNoteTrackIndexes[0] = new char[size];
-				memcpy(roffs[num_roffs].mNoteTrackIndexes[0], start, size);
-
-				for( i = 1; i < info->numNotes; i++ )
-				{
-					ptr += strlen(ptr) + 1;
-					roffs[num_roffs].mNoteTrackIndexes[i] = ptr;
-				}
-			}
-
-			return qtrue;
-		}
+		outDeg[PITCH] = pitch * kRadToDeg;
+		outDeg[YAW]   = std::atan2( -r01, r11 ) * kRadToDeg;
+		outDeg[ROLL]  = 0.0f;
 	}
-
-	return qfalse;
 }
 
+static qboolean G_InitRoffFromDfoClip( const char *keyName, const dfo_anim::Clip &clip )
+{
+	if ( clip.tracks.empty() )
+		return qfalse;
+	const Df2DfoTrack &tr = clip.tracks[0];
+	const size_t nKeys = tr.times.size();
+	if ( nKeys < 2 )
+		return qfalse;
+
+	const int count = (int)std::min<size_t>(
+		clip.frames > 0 ? (size_t)clip.frames : ( nKeys - 1 ),
+		nKeys - 1 );
+	if ( count <= 0 )
+		return qfalse;
+
+	const bool hasT = ( tr.t.size() >= nKeys * 3 );
+	const bool hasQ = ( tr.q.size() >= nKeys * 4 );
+
+	const float fps = ( clip.fps > 0.0f ) ? clip.fps : 20.0f;
+	const int frameTimeMs = std::max( 1, (int)std::lround( 1000.0f / fps ) );
+
+	move_rotate2_t *mem = (move_rotate2_t *)G_Alloc( count * sizeof( move_rotate2_t ) );
+	if ( !mem )
+		return qfalse;
+
+	roffs[num_roffs].fileName = G_NewString( keyName );
+	roffs[num_roffs].type = 2;
+	roffs[num_roffs].frames = count;
+	roffs[num_roffs].data = mem;
+	roffs[num_roffs].mFrameTime = frameTimeMs;
+	roffs[num_roffs].mLerp = fps;
+	roffs[num_roffs].mNumNoteTracks = 0;
+	roffs[num_roffs].mNoteTrackIndexes = NULL;
+
+	static const float kIdQuat[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
+	vec3_t prevEuler;
+	QuatToQuakeEulerDeg( hasQ ? &tr.q[0] : kIdQuat, prevEuler );
+	for ( int i = 0; i < count; i++ )
+	{
+		const size_t i0 = (size_t)i;
+		const size_t i1 = i0 + 1;
+		vec3_t curEuler;
+		QuatToQuakeEulerDeg( hasQ ? &tr.q[i1 * 4] : kIdQuat, curEuler );
+
+		if ( hasT )
+		{
+			mem[i].origin_delta[0] = tr.t[i1 * 3 + 0] - tr.t[i0 * 3 + 0];
+			mem[i].origin_delta[1] = tr.t[i1 * 3 + 1] - tr.t[i0 * 3 + 1];
+			mem[i].origin_delta[2] = tr.t[i1 * 3 + 2] - tr.t[i0 * 3 + 2];
+		}
+		else
+		{
+			VectorClear( mem[i].origin_delta );
+		}
+
+		mem[i].rotate_delta[0] = AngleSubtract( curEuler[0], prevEuler[0] );
+		mem[i].rotate_delta[1] = AngleSubtract( curEuler[1], prevEuler[1] );
+		mem[i].rotate_delta[2] = AngleSubtract( curEuler[2], prevEuler[2] );
+
+		mem[i].mStartNote = -1;
+		mem[i].mNumNotes = 0;
+		VectorCopy( curEuler, prevEuler );
+	}
+
+	if ( !clip.notes.empty() )
+	{
+		std::vector<std::vector<std::string>> notesByFrame( (size_t)count );
+		int totalNotes = 0;
+		size_t totalBytes = 0;
+		for ( const auto &ev : clip.notes )
+		{
+			if ( ev.text.empty() )
+				continue;
+			const int fIdx = std::clamp( (int)std::lround( ev.time * fps ), 0, count - 1 );
+			notesByFrame[(size_t)fIdx].push_back( ev.text );
+			totalNotes++;
+			totalBytes += ev.text.size() + 1;
+		}
+		if ( totalNotes > 0 )
+		{
+			roffs[num_roffs].mNumNoteTracks = totalNotes;
+			roffs[num_roffs].mNoteTrackIndexes = new char *[totalNotes];
+			char *buf = new char[totalBytes];
+			char *dst = buf;
+			int idx = 0;
+			for ( int f = 0; f < count; f++ )
+			{
+				const auto &fn = notesByFrame[(size_t)f];
+				if ( fn.empty() )
+					continue;
+				mem[f].mStartNote = idx;
+				mem[f].mNumNotes = (int)fn.size();
+				for ( const std::string &txt : fn )
+				{
+					memcpy( dst, txt.c_str(), txt.size() + 1 );
+					roffs[num_roffs].mNoteTrackIndexes[idx++] = dst;
+					dst += txt.size() + 1;
+				}
+			}
+		}
+	}
+
+	return qtrue;
+}
 
 //-------------------------------------------------------
 // G_LoadRoff
 //
-// Does the fun work of loading and caching a roff file
-//	If the file is already cached, it just returns an
-//	ID to the cached file.
+// Loads and caches a .dfo ROFF animation clip (kClipRoff).
 //-------------------------------------------------------
 
 int G_LoadRoff( const char *fileName )
 {
-	char	file[MAX_QPATH];
-	byte	*data;
-	int		len, i, roff_id = 0;
+	char	key[MAX_QPATH];
+	byte	*data = NULL;
+	int		len = -1, i, roff_id = 0;
 
-	// Before even bothering with all of this, make sure we have a place to store it.
+	if ( !fileName || !fileName[0] )
+		return 0;
+
 	if ( num_roffs >= MAX_ROFFS )
 	{
-		Com_Printf( S_COLOR_RED"MAX_ROFFS count exceeded.  Skipping load of .ROF '%s'\n", fileName );
+		Com_Printf( S_COLOR_RED"MAX_ROFFS count exceeded.  Skipping load of ROFF '%s'\n", fileName );
 		return roff_id;
 	}
 
-	// The actual path
-	Com_sprintf( file, "%s/%s.rof", Q3_SCRIPT_DIR, fileName );
+	// Normalize cache key (strip optional .rof / .dfo extension).
+	std::string stem( fileName );
+	for ( char &c : stem )
+		if ( c == '\\' ) c = '/';
+	if ( stem.size() > 4 && Q_stricmp( stem.c_str() + stem.size() - 4, ".rof" ) == 0 )
+		stem.resize( stem.size() - 4 );
+	else if ( stem.size() > 4 && Q_stricmp( stem.c_str() + stem.size() - 4, ".dfo" ) == 0 )
+		stem.resize( stem.size() - 4 );
 
-	// See if I'm already precached
+	Com_sprintf( key, "script/%s.dfo", stem.c_str() );
+
+	// See if already precached
 	for ( i = 0; i < num_roffs; i++ )
 	{
-		if ( Q_stricmp( file, roffs[i].fileName ) == 0 )
-		{
-			// Good, just return me...avoid zero index
+		if ( Q_stricmp( key, roffs[i].fileName ) == 0 )
 			return i + 1;
+	}
+
+	// Try DF3 data/ layout ("script/<name>.dfo"), then fallback ("scripts/<name>.dfo").
+	const char *candidates[2];
+	char altPath[MAX_QPATH];
+	Com_sprintf( altPath, "%s/%s.dfo", Q3_SCRIPT_DIR, stem.c_str() );
+	candidates[0] = key;
+	candidates[1] = altPath;
+
+	const char *openedPath = key;
+	for ( int c = 0; c < 2; c++ )
+	{
+		len = gi.FS_ReadFile( candidates[c], (void **)&data );
+		if ( len > 0 && data )
+		{
+			openedPath = candidates[c];
+			break;
+		}
+		if ( data )
+		{
+			gi.FS_FreeFile( data );
+			data = NULL;
 		}
 	}
 
-#ifdef _DEBUG
-//	Com_Printf( S_COLOR_GREEN"Caching ROF: '%s'\n", file );
-#endif
-
-	// Read the file in one fell swoop
-	len = gi.FS_ReadFile( file, (void**) &data);
-
-	if ( len <= 0 )
+	if ( len <= 0 || !data )
 	{
-		Com_Printf( S_COLOR_RED"Could not open .ROF file '%s'\n", fileName );
+		Com_Printf( S_COLOR_RED"Could not open ROFF .dfo '%s'\n", fileName );
 		return roff_id;
 	}
 
-	// EVERY NUMBER IN THE HEADER AGAINST THE LENGTH OF THE FILE.
-	//
-	// G_ValidRoff used to do this and asked three questions - the magic, the
-	// version, and the sign of the frame count - while reading twenty bytes out
-	// of a file whose only check was `len <= 0`. A four-byte "ROFF" read past
-	// the end INSIDE the function whose job was to say whether the file was
-	// valid. The three questions are in DF3_RoffParse with the four that were
-	// missing. See src/core/roff_check.h.
-	df3RoffInfo_t	roffInfo;
-	df3RoffResult_t	roffResult = DF3_RoffParse( (const unsigned char *)data, len, &roffInfo );
-
-	if ( roffResult != DF3_ROFF_OK )
+	dfo_anim::Clip clip;
+	std::vector<std::string> warnings;
+	std::string err;
+	if ( !dfo_anim::Clip::FromBytes( data, (size_t)len, clip, warnings, err, openedPath ) )
 	{
-		// %%s printed a literal "%s" and threw both arguments away, so this
-		// error has never named the file or the reason. One doubled per cent.
-		Com_Printf( S_COLOR_RED"Invalid .ROF file '%s': %s\n",
-			fileName, DF3_RoffReason( roffResult ) );
+		Com_Printf( S_COLOR_RED"Invalid ROFF .dfo '%s': %s\n", openedPath, err.c_str() );
+	}
+	else if ( G_InitRoffFromDfoClip( key, clip ) )
+	{
+		roff_id = ++num_roffs;
 	}
 	else
 	{
-		G_InitRoff( file, data, &roffInfo );
-
-		// Done loading this roff, so save off an id to it..increment first to avoid zero index
-		roff_id = ++num_roffs;
+		Com_Printf( S_COLOR_RED"Invalid ROFF clip tracks in '%s'\n", openedPath );
 	}
 
 	gi.FS_FreeFile( data );
-
 	return roff_id;
 }
 
@@ -780,25 +792,16 @@ void G_Roff( gentity_t *ent )
 	const roff_list_t *  roff	= &roffs[ roff_id - 1 ];
 	vec3_t	org, ang;
 
-	if ( roff->type == 2 )
-	{
-		move_rotate2_t	*data	= &((move_rotate2_t *)roff->data)[ ent->roff_ctr ];
-		VectorCopy( data->origin_delta, org );
-		VectorCopy( data->rotate_delta, ang );
+	move_rotate2_t	*data	= &((move_rotate2_t *)roff->data)[ ent->roff_ctr ];
+	VectorCopy( data->origin_delta, org );
+	VectorCopy( data->rotate_delta, ang );
 
-		if ( data->mStartNote != -1 )
-		{
-			for ( int n = 0; n < data->mNumNotes; n++ )
-			{
-				G_RoffNotetrackCallback(ent, roffs[roff_id - 1].mNoteTrackIndexes[data->mStartNote + n]);
-			}
-		}
-	}
-	else
+	if ( data->mStartNote != -1 )
 	{
-		move_rotate_t	*data	= &((move_rotate_t *)roff->data)[ ent->roff_ctr ];
-		VectorCopy( data->origin_delta, org );
-		VectorCopy( data->rotate_delta, ang );
+		for ( int n = 0; n < data->mNumNotes; n++ )
+		{
+			G_RoffNotetrackCallback(ent, roffs[roff_id - 1].mNoteTrackIndexes[data->mStartNote + n]);
+		}
 	}
 
 #ifdef _DEBUG
@@ -896,89 +899,4 @@ void G_Roff( gentity_t *ent )
 	}
 
 	ent->next_roff_time = level.time + roff->mFrameTime;
-}
-
-
-//-------------------------------------------------------
-// G_SaveCachedRoffs
-//
-// Really fun savegame stuff
-//-------------------------------------------------------
-
-void G_SaveCachedRoffs()
-{
-	int i, len = 0;
-
-	df3::SavedGameHelper saved_game(
-		::gi.saved_game);
-
-	// Write out the number of cached ROFFs
-	saved_game.write_chunk<int32_t>(
-		INT_ID('R', 'O', 'F', 'F'),
-		::num_roffs);
-
-	// Now dump out the cached ROFF file names in order so they can be loaded on the other end
-	for ( i = 0; i < num_roffs; i++ )
-	{
-		// Dump out the string length to make things a bit easier on the other end...heh heh.
-		len = strlen( roffs[i].fileName ) + 1;
-
-		saved_game.write_chunk<int32_t>(
-			INT_ID('S', 'L', 'E', 'N'),
-			len);
-
-		saved_game.write_chunk(
-			INT_ID('R', 'S', 'T', 'R'),
-			roffs[i].fileName,
-			len);
-	}
-}
-
-
-//-------------------------------------------------------
-// G_LoadCachedRoffs
-//
-// Really fun loadgame stuff
-//-------------------------------------------------------
-
-void G_LoadCachedRoffs()
-{
-	int		i, count = 0, len = 0;
-	char	buffer[MAX_QPATH];
-
-	df3::SavedGameHelper saved_game(
-		::gi.saved_game);
-
-	// Get the count of goodies we need to revive
-	saved_game.read_chunk<int32_t>(
-		INT_ID('R', 'O', 'F', 'F'),
-		count);
-
-	if (count < 0 || count > MAX_ROFFS)
-	{
-		::G_Error("invalid count for cached ROFFs in save game: %d\n", count);
-	}
-
-	// Now bring 'em back to life
-	for ( i = 0; i < count; i++ )
-	{
-		saved_game.read_chunk<int32_t>(
-			INT_ID('S', 'L', 'E', 'N'),
-			len);
-
-		if (len < 1 || static_cast<size_t>(len) > sizeof(buffer))
-		{
-			::G_Error("invalid length for RSTR string in save game: %d bytes\n", len);
-		}
-
-		memset(buffer, 0, sizeof(buffer));
-
-		saved_game.read_chunk(
-			INT_ID('R', 'S', 'T', 'R'),
-			buffer,
-			len);
-		df3::sg_ensure_cstring(saved_game, buffer, len);
-
-		G_LoadRoff( buffer );
-	}
 }

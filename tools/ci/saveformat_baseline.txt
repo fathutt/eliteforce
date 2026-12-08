@@ -4,12 +4,13 @@
 # the recipe that computes the digest changed and --algorithm-change
 # says so. See ALGORITHM in that file.
 #
-version 28
-digest 1f7c6a9147ab70133f4bf95dead217d02464cf09bcd9dec6c9a9713a20ccac78
+version 29
+digest c3c69d309f8bb6978009a8d518dc9bdbf81eb8f193d2420d830eb887e427d624
 algorithm per-game-v5
 #
 # Per file, so that a failure can say WHAT moved.
 file src/core/cm_load.cpp 9a3d0f66e5fc8662501babb0848b56028bcb80c80eff45e7720ebed802fb6a2a
+file src/core/dfo_g2_types.h 9f16d8e8763dabe81362a738d90609eb0ba4c7860262305e0cb56128372cdbe6
 file src/core/i_saved_game.h 087057c8848919937a9666b0316497f697c01f030c8abccf1236056eb77fe0f2
 file src/core/q_shared.h 0881c709389e3c29a618d9f42af84f2d8639b4941bba6040e0a0960571e21cfb
 file src/core/saved_game.cpp ceb169585a2a981eb45aa40d0e190c5de21e05408ab460a92d4b5d4115e4b036
@@ -27,10 +28,9 @@ file src/game/common/sim/anim_numbers.h 6ace3c5025f870be54bbb48a6d2c9506eb6857e2
 file src/game/common/sim/b_public.h 4dd8a7fc8c7413885a5a50f78b0f010560152f5473fc24f8d585eeb32275ab31
 file src/game/common/sim/bg_public.h 801b9eff30f907ba90680a3e59182bc3f15e56e2091bf339a15a392a2ec0f177
 file src/game/common/sim/g_functions.h 68f720608c9aa49baddc6a2bb7597a5c71a49ff23a53d848292c859870dafe0a
-file src/game/common/sim/g_local.h 21c60995f8d40cefd9baf28f0537781630799132ba8ac06a6430fc60f99b5a33
+file src/game/common/sim/g_local.h eac4c7dba7523691f5ed1e53f71a174ed704bf7c4b36a4b1f75f0a23426a56df
 file src/game/common/sim/g_main.cpp 504711098431f885d8f40cc85fb565658765395fbf3d80ab9fce18fae72de90b
 file src/game/common/sim/g_objectives.cpp 555123114ab222ffd5ea940dd0416d1b149eabfa025e5c8d3a042d242b470f74
-file src/game/common/sim/g_roff.cpp 7306150770df3bb51f33efe1d7b0190b60bb24a4994383ac380a81a786e88087
 file src/game/common/sim/g_savegame.cpp 3507028117ddcca2cc1b861b5fecc4490fef8558a455352719cb1feaadfb2c39
 file src/game/common/sim/g_shared.h d80417a48e1a8e629f91ed3e45871ff81af144d5dee9d4be67d1cc60674ac280
 file src/game/common/sim/g_vehicles.h 44235fed8dc9682bef06b2352756725c44c1c935ae884e24cdd1e8b9dda22c63
@@ -38,8 +38,5 @@ file src/game/ja/icarus/IcarusImplementation.cpp 931079e35bd646a2f2ecdc7e593b1ac
 file src/game/ja/sim/q3_icarus_ja.cpp 6719f4d7635fbc7e9308c60c0e4ae871c0c777683b2fc5526fd9b50dfa9eec51
 file src/game/jo/icarus/IcarusImplementation.cpp 89bc3c575d8aa93ed0cbe2aa39019591a953ce186d7f1c30d9ebb3a746cc8c79
 file src/game/jo/sim/Q3_Registers.cpp 6719f4d7635fbc7e9308c60c0e4ae871c0c777683b2fc5526fd9b50dfa9eec51
-file src/render/common/mdx_format.h 99ea2b69b9e3f9b264a496a19ca4631853debea7bdb0645dcaef165976085068
-file src/render/ghoul2/ghoul2_shared.h 3ed2184e08bc222f31f92c374cea0d6c4707999d7e66abb45262b26d2a93774f
-file src/render/vulkan/G2_misc.cpp 17177d55ee5f66e1cfe7be4e1192dcffa1fb33c50b0c4f4c0db3c0054bc4d1cf
 file src/server/sv_game.cpp d78f11ba00641ac1a65220f51b66079d7db3f58e6c7162094817ef21a24380eb
 file src/server/sv_savegame.cpp 8296f93a1136639ffd4a44b6ec3ed057d9bebbb68665fe94413e74d3c863f4e4

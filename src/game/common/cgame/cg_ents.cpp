@@ -27,7 +27,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "cgame/cg_media.h"
 #include "sim/g_functions.h"
-#include "render/ghoul2/G2.h"
+#include "core/dfo_g2_types.h"
 #include "cgame/FxScheduler.h"
 #include "sim/wp_saber.h"
 #include "sim/g_vehicles.h"

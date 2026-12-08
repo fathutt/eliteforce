@@ -32,7 +32,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #ifndef DF3_ANIM_EVENTS_H
 #define DF3_ANIM_EVENTS_H
 
-#define MAX_ANIM_EVENTS 300
+#define MAX_ANIM_EVENTS 2048
 
 //size of Anim eventData array...
 #define MAX_RANDOM_ANIM_SOUNDS		8

@@ -87,10 +87,8 @@ static inline qboolean CG_PlayFirstPersonAnimEvents( void )
 	return qfalse;
 }
 
-extern void CG_ClearAnimSndCache( void );
 static inline void CG_ClearGameAnimCache( void )
 {
-	CG_ClearAnimSndCache();
 }
 
 static inline saberTrail_t *CG_GetBladeTrail( gclient_t *client, int saberNum, int bladeNum )

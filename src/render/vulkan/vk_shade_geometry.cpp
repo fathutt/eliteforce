@@ -318,60 +318,6 @@ void vk_bind_index_ext( const int numIndexes, const uint32_t *indexes )
 	}
 }
 
-static void vk_vbo_bind_geometry_mdv( int32_t flags )
-{
-	VBO_t *vbo = tess.vbo_model;
-
-	shade_bufs[0] = shade_bufs[1] = shade_bufs[2] = shade_bufs[3] = shade_bufs[4] = shade_bufs[5] = shade_bufs[6] = shade_bufs[7] = shade_bufs[8] = shade_bufs[9] = shade_bufs[10] = shade_bufs[11] = vbo->buffer;
-	
-	Com_Memset( vk.cmd->vbo_offset, 0, sizeof(vk.cmd->vbo_offset) );
-
-	vk.cmd->vbo_offset[0] = vbo->offsets[0];	// xyz
-	vk.cmd->vbo_offset[2] = vbo->offsets[2];	// texture coords
-	vk.cmd->vbo_offset[5] = vbo->offsets[5];	// normals
-
-	if (flags & TESS_ST1)
-		vk.cmd->vbo_offset[3] = vbo->offsets[2];
-
-	if (flags & TESS_ST2)
-		vk.cmd->vbo_offset[4] = vbo->offsets[2];
-
-	if (flags & TESS_TANGENT)
-		vk.cmd->vbo_offset[8] = vbo->offsets[8];
-
-	bind_base = 0;
-	bind_count = 12;	// shouldn't 9 suffice for mdv
-}
-
-static void vk_vbo_bind_geometry_ghoul2( uint32_t flags )
-{
-	VBO_t *vbo = tess.vbo_model;
-
-	shade_bufs[0] = shade_bufs[1] = shade_bufs[2] = shade_bufs[3] = shade_bufs[4] = shade_bufs[5] = shade_bufs[6] = shade_bufs[7] = shade_bufs[8] = shade_bufs[9] = shade_bufs[10] = shade_bufs[11] = vbo->buffer;
-
-	Com_Memset( vk.cmd->vbo_offset, 0, sizeof(vk.cmd->vbo_offset) );
-
-	vk.cmd->vbo_offset[0] = vbo->offsets[0];	// xyz
-	vk.cmd->vbo_offset[2] = vbo->offsets[2];	// texture coords
-	vk.cmd->vbo_offset[5] = vbo->offsets[5];	// normals
-
-	// use flag for this?
-	vk.cmd->vbo_offset[10] = vbo->offsets[10];	// bones
-	vk.cmd->vbo_offset[11] = vbo->offsets[11];	// weight
-	
-	if (flags & TESS_ST1)
-		vk.cmd->vbo_offset[3] = vbo->offsets[2];
-
-	if (flags & TESS_ST2)
-		vk.cmd->vbo_offset[4] = vbo->offsets[2];
-
-	if (flags & TESS_TANGENT)
-		vk.cmd->vbo_offset[8] = vbo->offsets[8];
-
-	bind_base = 0;
-	bind_count = 12;
-}
-
 #ifdef USE_VBO_SS
 static void vk_vbo_bind_geometry_surface_sprites ( uint32_t flags )
 {
@@ -411,8 +357,6 @@ void vk_bind_geometry( uint32_t flags )
 		Com_Memset( vk.cmd->vbo_offset, 0, sizeof(vk.cmd->vbo_offset) );
 
 		switch (tess.surfType) {
-			case SF_MDX:		return vk_vbo_bind_geometry_ghoul2( flags );
-			case SF_VBO_MDVMESH:return vk_vbo_bind_geometry_mdv( flags );
 			case SF_SPRITES:	return vk_vbo_bind_geometry_surface_sprites( flags );
 			default:			break;
 		}
@@ -1826,9 +1770,36 @@ void ComputeColors( const int b, color4ub_t *dest, const shaderStage_t *pStage, 
 		Com_Memset(dest, tr.identityLightByte, tess.numVertexes * 4);
 		break;
 	case CGEN_LIGHTING_DIFFUSE:
+#ifdef USE_VK_PBR
+		// When this stage's pipeline uses LIGHTDEF_USE_LIGHT_VECTOR (per-pixel
+		// lighting in gen_frag.tmpl), lighting is computed in the fragment
+		// shader from u_entity + u_lights; baking RB_CalcDiffuseColor into
+		// in_color0 would double-multiply lighting on .dfo models.
+		if ( tess.surfType == SF_DFO && b == 0 && ( pStage->tessFlags & TESS_NNN ) && !( pStage->tessFlags & TESS_LIGHTDIR ) )
+		{
+			Com_Memset( dest, 0xff, tess.numVertexes * 4 );
+			break;
+		}
+#endif
 		RB_CalcDiffuseColor( (unsigned char*) dest );
 		break;
 	case CGEN_LIGHTING_DIFFUSE_ENTITY:
+#ifdef USE_VK_PBR
+		if ( tess.surfType == SF_DFO && b == 0 && ( pStage->tessFlags & TESS_NNN ) && !( pStage->tessFlags & TESS_LIGHTDIR ) )
+		{
+			const uint32_t rgba = *(const uint32_t *)backEnd.currentEntity->e.shaderRGBA;
+			for ( i = 0; i < tess.numVertexes; i++ )
+			{
+				*(uint32_t *)dest[i] = rgba;
+			}
+			if ( forceAlphaGen == AGEN_IDENTITY &&
+				 backEnd.currentEntity->e.shaderRGBA[3] == 0xff )
+			{
+				forceAlphaGen = AGEN_SKIP;
+			}
+			break;
+		}
+#endif
 		RB_CalcDiffuseEntityColor( (unsigned char*) dest );
 		if (forceAlphaGen == AGEN_IDENTITY &&
 			backEnd.currentEntity->e.shaderRGBA[3] == 0xff
@@ -2320,7 +2291,7 @@ static vkUniformGlobal_t	uniform_global;
 
 static void RB_FogPass( void ) 
 {
-	const int sh = ( tess.vbo_model ) ? ( tess.surfType == SF_MDX ? 1 : 2 ) : 0;
+	const int sh = 0;
 
 	// The volumetric variant only exists when the exponential fog path is the
 	// one built, and only when the map handed us a light volume to march. Both
@@ -3459,8 +3430,8 @@ void RB_StageIteratorGeneric( void )
 	}
 
 	if ( tess.vbo_model ) {
-		is_ghoul2_vbo = (qboolean)( tess.surfType == SF_MDX );
-		is_mdv_vbo = (qboolean)( tess.surfType == SF_VBO_MDVMESH );
+		is_ghoul2_vbo = qfalse;
+		is_mdv_vbo = qfalse;
 	}
 
 #ifdef USE_VBO
@@ -3763,8 +3734,10 @@ void RB_StageIteratorGeneric( void )
 			def.vbo_ghoul2 = is_ghoul2_vbo;
 			def.vbo_mdv = is_mdv_vbo;
 
-			// sunny forgot why this is here.. @!&!%!
-			if ( backEnd.currentEntity != &tr.worldEntity && !tess.vbo_model )
+			// Keep per-pixel lighting flags (LIGHTDEF_USE_LIGHT_VECTOR / PBR /
+			// GPU dlights) active on unified SF_DFO models, which supply
+			// tess.normal + tess.qtangent and skip vertex-baked lighting.
+			if ( backEnd.currentEntity != &tr.worldEntity && !tess.vbo_model && tess.surfType != SF_DFO )
 				def.vk_light_flags = 0;
 		
 			pipeline = vk_find_pipeline_ext( 0, &def, qfalse );

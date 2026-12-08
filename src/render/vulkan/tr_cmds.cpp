@@ -22,6 +22,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "tr_local.h"
+#include "tr_dfo.h"
 
 /*
 =====================
@@ -514,7 +515,7 @@ void RE_BeginFrame( stereoFrame_t stereoFrame ) {
 	
 	glState.finishCalled = qfalse;
 
-	ResetGhoul2RenderableSurfaceHeap();
+	R_DfoBeginFrame();
 
 	backEnd.doneBloom = qfalse;
 

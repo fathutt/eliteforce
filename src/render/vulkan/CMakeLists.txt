@@ -54,9 +54,6 @@ set(RDVulkanIncludeDirectories
 set(RDVulkanDefines ${SharedDefines} "RENDERER" "DF3_ENGINE" "VK_NO_PROTOTYPES")
 
 set(RDVulkanFiles
-	"${SrcDir}/render/vulkan/G2_gore_r2.cpp"
-	"${SrcDir}/render/vulkan/G2_gore_r2.h"
-	"${SrcDir}/render/vulkan/G2_misc.cpp"
 	"${SrcDir}/render/vulkan/rg_graph.cpp"
 	"${SrcDir}/render/vulkan/rg_graph.h"
 	"${SrcDir}/render/vulkan/rg_execute.cpp"
@@ -73,12 +70,13 @@ set(RDVulkanFiles
 	"${SrcDir}/render/vulkan/tr_bsp.cpp"
 	"${SrcDir}/render/vulkan/tr_dfw.h"
 	"${SrcDir}/render/vulkan/tr_dfw.cpp"
+	"${SrcDir}/render/vulkan/tr_dfo.h"
+	"${SrcDir}/render/vulkan/tr_dfo.cpp"
 	"${SrcDir}/render/vulkan/tr_cache.h"
 	"${SrcDir}/render/vulkan/tr_cache.cpp"
 	"${SrcDir}/render/vulkan/tr_cmds.cpp"
 	"${SrcDir}/render/vulkan/tr_curve.cpp"
 	"${SrcDir}/render/vulkan/tr_dissolve.cpp"
-	"${SrcDir}/render/vulkan/tr_ghoul2.cpp"
 	"${SrcDir}/render/vulkan/tr_image.cpp"
 	"${SrcDir}/render/vulkan/tr_init.cpp"
 	"${SrcDir}/render/vulkan/tr_light.cpp"
@@ -87,8 +85,6 @@ set(RDVulkanFiles
 	"${SrcDir}/render/vulkan/tr_main.cpp"
 	"${SrcDir}/render/vulkan/tr_mesh2d.cpp"
 	"${SrcDir}/render/vulkan/tr_marks.cpp"
-	"${SrcDir}/render/vulkan/tr_mesh.cpp"
-	"${SrcDir}/render/vulkan/tr_model.cpp"
 	"${SrcDir}/render/vulkan/tr_quicksprite.cpp"
 	"${SrcDir}/render/vulkan/tr_quicksprite.h"
 	"${SrcDir}/render/vulkan/tr_scene.cpp"
@@ -96,7 +92,6 @@ set(RDVulkanFiles
 	"${SrcDir}/render/vulkan/tr_shader.cpp"
 	"${SrcDir}/render/vulkan/tr_shade_calc.cpp"
 	"${SrcDir}/render/vulkan/tr_shadows.cpp"
-	"${SrcDir}/render/vulkan/tr_skin.cpp"
 	"${SrcDir}/render/vulkan/tr_sky.cpp"
 	"${SrcDir}/render/vulkan/tr_sp_exports.cpp"
 	"${SrcDir}/render/vulkan/tr_sp_exports.h"
@@ -148,23 +143,8 @@ list(APPEND RDVulkanFiles ${RDVulkanUtils})
 # volk owns every entry point, so it is compiled in rather than linked against.
 list(APPEND RDVulkanFiles "${CMAKE_SOURCE_DIR}/third_party/volk/volk.c")
 
-set(RDVulkanGhoul2Files
-	"${SrcDir}/render/ghoul2/G2.h"
-	"${SrcDir}/render/ghoul2/ghoul2_gore.h")
-source_group("ghoul2" FILES ${RDVulkanGhoul2Files})
-list(APPEND RDVulkanFiles ${RDVulkanGhoul2Files})
-
-# rd-common was the code two renderers shared. There is one renderer, so the
-# image loaders, the noise table and the font declarations have moved in here
-# where they are read. What is left in rd-common is the pair of headers the
-# engine itself includes - the interface between the two - plus the model
-# format, which the gamecode also reads.
 set(RDVulkanRdCommonFiles
-	"${SrcDir}/render/common/mdx_format.h"
-	"${SrcDir}/render/common/mdx_check.h"
-	"${SrcDir}/render/common/mdx_check.cpp"
-	"${SrcDir}/render/common/mdx_weld.h"
-	"${SrcDir}/render/common/mdx_weld.cpp"
+	"${SrcDir}/core/dfo_g2_types.h"
 	"${SrcDir}/render/common/image_header.h"
 	"${SrcDir}/render/common/image_header.cpp"
 	"${SrcDir}/render/common/tr_public.h"

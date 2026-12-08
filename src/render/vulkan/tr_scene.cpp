@@ -24,8 +24,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "tr_local.h"
 #include "../../core/profile.h"
 
-#include "render/ghoul2/G2.h"
-#include "render/ghoul2/g2_local.h"
+#include "tr_dfo.h"
 #include "core/matcomp.h"
 
 static	int			r_firstSceneDrawSurf;

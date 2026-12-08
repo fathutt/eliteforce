@@ -26,13 +26,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 	#include "cgame/FxScheduler.h"
 #endif
 
-#if !defined(GHOUL2_SHARED_H_INC)
-	#include "render/ghoul2/ghoul2_shared.h"	//for CGhoul2Info_v
-#endif
-
-#if !defined(G2_H_INC)
-	#include "render/ghoul2/G2.h"
-#endif
+#include "core/dfo_g2_types.h"
 
 #if !defined(__Q_SHARED_H)
 	#include "core/q_shared.h"

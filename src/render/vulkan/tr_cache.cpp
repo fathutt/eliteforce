@@ -1,7 +1,6 @@
 // tr_cache.cpp - Cache models, images, and more..
 
 #include "tr_local.h"
-#include "../common/mdx_check.h"
 #include "tr_cache.h"
 #include <algorithm>
 
@@ -128,18 +127,6 @@ qboolean CModelCacheManager::LoadFile( const char *pFileName, void **ppFileBuffe
 
 	*pbAlreadyCached = qfalse;
 
-	// special case intercept first...
-	if (!strcmp (sDEFAULT_GLA_NAME ".gla", path))
-	{
-		// return fake params as though it was found on disk...
-		void *pvFakeGLAFile = R_Z_Malloc(sizeof (FakeGLAFile), TAG_FILESYS, qfalse);
-
-		memcpy(pvFakeGLAFile, &FakeGLAFile[0], sizeof (FakeGLAFile));
-		*ppFileBuffer = pvFakeGLAFile;
-
-		return qtrue;
-	}
-
 	const int64_t	readStarted = Sys_Nanoseconds();
 	int len = FS_ReadFile(path, ppFileBuffer);
 
@@ -153,51 +140,6 @@ qboolean CModelCacheManager::LoadFile( const char *pFileName, void **ppFileBuffe
 	if ( len == -1 || *ppFileBuffer == NULL )
 	{
 		return qfalse;
-	}
-
-	// Every model goes through here, and this is the only place that knows how
-	// long the file actually is: the loaders are handed a pointer and nothing
-	// else, which is why not one of them ever compared an offset against the
-	// end of the file. R_LoadMDXM takes ofsEnd straight out of the file and
-	// allocates and copies that many bytes out of this buffer. See
-	// rd-common/mdx_check.h.
-	//
-	// A malformed model is treated as a missing one, which every caller already
-	// handles - that is what a file that is not there gives them.
-	//
-	// The record sizes the checker counts in are spelled out there so that it
-	// depends on nothing and can be handed malformed files by a test. Spelled
-	// out is not the same as right, so they are tied to the real structures
-	// here, where mdx_format.h is in scope. Two of the BSP element sizes were
-	// guessed wrong when the same thing was done for cm_load.cpp, and only the
-	// measurement caught it.
-	static_assert( sizeof( mdxmSurface_t ) == 4 * 10, "mdxmSurface_t" );
-	static_assert( sizeof( mdxmVertex_t ) == 32, "mdxmVertex_t" );
-	static_assert( sizeof( mdxmVertexTexCoord_t ) == 8, "mdxmVertexTexCoord_t" );
-	static_assert( sizeof( mdxmTriangle_t ) == 12, "mdxmTriangle_t" );
-	static_assert( sizeof( mdxmLOD_t ) == 4, "mdxmLOD_t" );
-	static_assert( sizeof( mdxmLODSurfOffset_t ) == 4, "mdxmLODSurfOffset_t" );
-	static_assert( offsetof( mdxmSurfHierarchy_t, childIndexes ) == 144,
-		"mdxmSurfHierarchy_t up to childIndexes" );
-	static_assert( offsetof( mdxaSkel_t, children ) == 172,
-		"mdxaSkel_t up to children" );
-	static_assert( sizeof( mdxaCompQuatBone_t ) == 14, "mdxaCompQuatBone_t" );
-	static_assert( sizeof( md3Surface_t ) == 108, "md3Surface_t" );
-	static_assert( sizeof( md3Shader_t ) == 68, "md3Shader_t" );
-	static_assert( sizeof( md3Triangle_t ) == 12, "md3Triangle_t" );
-	static_assert( sizeof( md3St_t ) == 8, "md3St_t" );
-	static_assert( sizeof( md3XyzNormal_t ) == 8, "md3XyzNormal_t" );
-	static_assert( sizeof( md3Tag_t ) == 112, "md3Tag_t" );
-
-	{
-		const char *bad = MDX_CheckModel( (const unsigned char *)*ppFileBuffer, (size_t)len );
-
-		if ( bad ) {
-			CL_RefPrintf( PRINT_ALL, S_COLOR_YELLOW "%s: %s\n", path, bad );
-			FS_FreeFile( *ppFileBuffer );
-			*ppFileBuffer = NULL;
-			return qfalse;
-		}
 	}
 
 	CL_RefPrintf( PRINT_DEVELOPER, "C_LoadFile(): Loaded %s from disk\n", pFileName );
@@ -353,58 +295,11 @@ CModelCacheManager::AssetCache::iterator CModelCacheManager::FindAsset( const ch
 	return it;
 }
 
-// The loader half of the same split, kept where the loaders are.
-extern int64_t	tr_modelLoadMD3Ns;
-extern int		tr_modelLoadMD3Calls;
-extern int64_t	tr_modelLoadMDXMNs;
-extern int		tr_modelLoadMDXMCalls;
-extern int64_t	tr_modelLoadMDXANs;
-extern int		tr_modelLoadMDXACalls;
-extern int		tr_modelLodProbes;
-extern int		tr_modelLodFound;
-extern int64_t	tr_modelRegisterNs;
-extern int		tr_modelRegisterCalls;
-extern int		tr_modelRegisterCached;
-extern int64_t	tr_md3WeldNs;
-extern int		tr_md3WeldFrames;
-extern int		tr_md3WeldVerts;
-extern int64_t	tr_md3ShaderNs;
-extern int		tr_md3ShaderCalls;
-extern int		tr_md3ShaderCacheHits;
-extern int		tr_md3ShaderFromText;
-extern int		tr_md3ShaderFromImage;
-extern int64_t	tr_md3ShaderLookupNs;
-extern int64_t	tr_md3ShaderParseNs;
-extern int64_t	tr_md3ShaderFinishNs;
-extern int64_t	tr_md3ShaderPicturesNs;
-extern int64_t	tr_md3VboNs;
-extern int		tr_md3VboCalls;
-extern int64_t	tr_glmCacheNs;
-extern int64_t	tr_glmAnimNs;
-extern int64_t	tr_glmSurfNs;
-extern int64_t	tr_glmShaderNs;
-extern int		tr_glmShaderCalls;
-extern int64_t	tr_glmLodNs;
-extern int		tr_glmLodSurfs;
-extern int64_t	tr_glmWeldNs;
-extern int64_t	tr_glmVboNs;
-extern int		tr_glmVboCalls;
-extern int64_t	tr_vboMikktNs;
-extern int		tr_vboMikktTris;
-extern int64_t	tr_vboCreateNs;
-extern int		tr_vboCreateCalls;
-extern int		tr_vboCreateKB;
-
 void R_ModelCostReport( void )
 {
 	if ( tr_modelFindAssetCalls == 0 && tr_modelFindFileCalls == 0 ) {
 		return;
 	}
-
-	CL_RefPrintf( PRINT_ALL,
-		"register model: %i call(s), %i ms; %i answered by the cache outright\n",
-		tr_modelRegisterCalls, (int)( tr_modelRegisterNs / 1000000 ),
-		tr_modelRegisterCached );
 
 	CL_RefPrintf( PRINT_ALL,
 		"model cache: %i asset lookup(s) over %i.%01i k step(s), %i ms; "
@@ -424,87 +319,6 @@ void R_ModelCostReport( void )
 		tr_modelReadBytes / 1048576,
 		( ( tr_modelReadBytes % 1048576 ) * 10 ) / 1048576 );
 
-	// A model names a shader per surface, and the list is REPLAYED out of the
-	// cache every time a model that is already loaded is registered again.
-	CL_RefPrintf( PRINT_ALL,
-		"  %-10s %5i ms over %i call(s) in %i replay(s)\n", "shaders",
-		(int)( tr_modelShaderNs / 1000000 ), tr_modelShaderCalls,
-		tr_modelShaderReplays );
-
-	// A name without an extension is tried by three loaders, and each of those
-	// walks up to MD3_MAX_LODS filenames. This is how many of those attempts
-	// there were and how many found anything.
-	CL_RefPrintf( PRINT_ALL,
-		"  %-10s %i probe(s), %i found\n", "lods",
-		tr_modelLodProbes, tr_modelLodFound );
-
-	CL_RefPrintf( PRINT_ALL,
-		"  %-10s %5i ms over %i call(s)\n", "md3",
-		(int)( tr_modelLoadMD3Ns / 1000000 ), tr_modelLoadMD3Calls );
-	CL_RefPrintf( PRINT_ALL,
-		"  %-10s %5i ms over %i call(s)\n", "glm",
-		(int)( tr_modelLoadMDXMNs / 1000000 ), tr_modelLoadMDXMCalls );
-	CL_RefPrintf( PRINT_ALL,
-		"  %-10s %5i ms over %i call(s)\n", "gla",
-		(int)( tr_modelLoadMDXANs / 1000000 ), tr_modelLoadMDXACalls );
-
-	// And what is inside the md3 loader. Parsing is what is left over: this
-	// prints the three parts that can be pointed at, and the difference from
-	// the md3 line above is the byte swapping and the unpacking.
-	CL_RefPrintf( PRINT_ALL,
-		"    %-8s %5i ms over %i call(s)\n", "shaders",
-		(int)( tr_md3ShaderNs / 1000000 ), tr_md3ShaderCalls );
-	CL_RefPrintf( PRINT_ALL,
-		"      %i cache, %i text, %i picture; lookup %i ms, parse %i ms, "
-		"finish %i ms, of which pictures %i ms\n",
-		tr_md3ShaderCacheHits, tr_md3ShaderFromText, tr_md3ShaderFromImage,
-		(int)( tr_md3ShaderLookupNs / 1000000 ),
-		(int)( tr_md3ShaderParseNs / 1000000 ),
-		(int)( tr_md3ShaderFinishNs / 1000000 ),
-		(int)( tr_md3ShaderPicturesNs / 1000000 ) );
-	CL_RefPrintf( PRINT_ALL,
-		"    %-8s %5i ms over %i frame(s), %i vertex gather(s)\n", "welding",
-		(int)( tr_md3WeldNs / 1000000 ), tr_md3WeldFrames, tr_md3WeldVerts );
-	CL_RefPrintf( PRINT_ALL,
-		"    %-8s %5i ms over %i call(s)\n", "vbo",
-		(int)( tr_md3VboNs / 1000000 ), tr_md3VboCalls );
-
-	// And what is inside the .glm loader, on the same terms. "gla" here is the
-	// skeleton registration this loader does by recursion, so it is a part of
-	// the glm line above and it also appears in the gla line - the two are the
-	// same work seen from two sides, not two costs.
-	CL_RefPrintf( PRINT_ALL,
-		"    %-8s %5i ms\n", "cache", (int)( tr_glmCacheNs / 1000000 ) );
-	CL_RefPrintf( PRINT_ALL,
-		"    %-8s %5i ms\n", "gla", (int)( tr_glmAnimNs / 1000000 ) );
-	CL_RefPrintf( PRINT_ALL,
-		"    %-8s %5i ms, of which shaders %i ms over %i call(s)\n", "surfaces",
-		(int)( tr_glmSurfNs / 1000000 ),
-		(int)( tr_glmShaderNs / 1000000 ), tr_glmShaderCalls );
-	CL_RefPrintf( PRINT_ALL,
-		"    %-8s %5i ms over %i surface(s)\n", "lods",
-		(int)( tr_glmLodNs / 1000000 ), tr_glmLodSurfs );
-	CL_RefPrintf( PRINT_ALL,
-		"    %-8s %5i ms\n", "welding", (int)( tr_glmWeldNs / 1000000 ) );
-	CL_RefPrintf( PRINT_ALL,
-		"    %-8s %5i ms over %i call(s)\n", "glmvbo",
-		(int)( tr_glmVboNs / 1000000 ), tr_glmVboCalls );
-
-	// Both builders together, because the question - where does the vertex
-	// buffer time go - is the same one for md3 and for glm and the two answers
-	// would only ever be added up.
-	CL_RefPrintf( PRINT_ALL,
-		"  %-10s emptied %i time(s), %i entr(ies) dropped, %i.%01i MB\n", "cache drop",
-		tr_modelCacheDrops, tr_modelCacheDropped,
-		(int)( tr_modelCacheDroppedBytes / 1048576 ),
-		(int)( ( ( tr_modelCacheDroppedBytes % 1048576 ) * 10 ) / 1048576 ) );
-
-	CL_RefPrintf( PRINT_ALL,
-		"  %-10s %i ms tangents over %i triangle(s), %i ms creating %i buffer(s), %i KB\n",
-		"buffers",
-		(int)( tr_vboMikktNs / 1000000 ), tr_vboMikktTris,
-		(int)( tr_vboCreateNs / 1000000 ), tr_vboCreateCalls, tr_vboCreateKB );
-
 	tr_modelFindAssetNs = 0;
 	tr_modelFindAssetCalls = 0;
 	tr_modelFindAssetSteps = 0;
@@ -517,46 +331,6 @@ void R_ModelCostReport( void )
 	tr_modelShaderNs = 0;
 	tr_modelShaderCalls = 0;
 	tr_modelShaderReplays = 0;
-	tr_modelLoadMD3Ns = 0;
-	tr_modelLoadMD3Calls = 0;
-	tr_modelLoadMDXMNs = 0;
-	tr_modelLoadMDXMCalls = 0;
-	tr_modelLoadMDXANs = 0;
-	tr_modelLoadMDXACalls = 0;
-	tr_modelLodProbes = 0;
-	tr_modelLodFound = 0;
-	tr_modelRegisterNs = 0;
-	tr_modelRegisterCalls = 0;
-	tr_modelRegisterCached = 0;
-	tr_md3WeldNs = 0;
-	tr_md3WeldFrames = 0;
-	tr_md3WeldVerts = 0;
-	tr_md3ShaderNs = 0;
-	tr_md3ShaderCalls = 0;
-	tr_md3ShaderCacheHits = 0;
-	tr_md3ShaderFromText = 0;
-	tr_md3ShaderFromImage = 0;
-	tr_md3ShaderLookupNs = 0;
-	tr_md3ShaderParseNs = 0;
-	tr_md3ShaderFinishNs = 0;
-	tr_md3ShaderPicturesNs = 0;
-	tr_md3VboNs = 0;
-	tr_md3VboCalls = 0;
-	tr_glmCacheNs = 0;
-	tr_glmAnimNs = 0;
-	tr_glmSurfNs = 0;
-	tr_glmShaderNs = 0;
-	tr_glmShaderCalls = 0;
-	tr_glmLodNs = 0;
-	tr_glmLodSurfs = 0;
-	tr_glmWeldNs = 0;
-	tr_glmVboNs = 0;
-	tr_glmVboCalls = 0;
-	tr_vboMikktNs = 0;
-	tr_vboMikktTris = 0;
-	tr_vboCreateNs = 0;
-	tr_vboCreateCalls = 0;
-	tr_vboCreateKB = 0;
 	tr_modelCacheDrops = 0;
 	tr_modelCacheDropped = 0;
 	tr_modelCacheDroppedBytes = 0;

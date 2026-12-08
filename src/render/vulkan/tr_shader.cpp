@@ -6221,10 +6221,7 @@ to be rendered with bad shaders. To fix this, need to go through all render comm
 sortedIndex.
 ==============
 */
-extern bool gServerSkinHack;
 static void FixRenderCommandList( int newShader ) {
-	if ( gServerSkinHack )
-		return;
 
 	// Between Hunk_Clear and R_Init there is no back end: its data block lives
 	// in the hunk and RE_HunkClear nulls the pointer. Shaders are registered in

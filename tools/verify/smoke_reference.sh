@@ -73,11 +73,10 @@ python3 "$ROOT/tools/package/manifest.py" "$RUN/assets" >/dev/null
 python3 "$HERE/make_test_sky.py" "$RUN/data/ja/textures/df3" sky >/dev/null
 python3 "$HERE/make_test_material.py" "$RUN/data/ja/textures/df3" >/dev/null
 
-# Strip default shader from df3/model.glm so df3pbr uses our PBR skin.
-python3 "$HERE/glm_strip_shaders.py" \
-    "$RUN/data/ja/models/players/df3/model.glm" \
-    "$RUN/data/ja/models/players/df3pbr/model.glm" >/dev/null
-printf 'body,df3/pbr_body\n' > "$RUN/data/ja/models/players/df3pbr/model_default.skin"
+# Character model with stripped base shader so df3pbr uses our PBR VARS variant.
+python3 "$HERE/make_test_dfo.py" character \
+    "$RUN/data/ja/models/players/df3pbr/model.dfo" \
+    --strip-base --variant "default=df3/pbr_body" >/dev/null
 
 # Generate procedural checkered stone albedo + flat liquid base PNG via stdlib.
 python3 -c '

@@ -29,6 +29,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "../core/sstring.h"
 #include <algorithm>
+#include <map>
 #include <string>
 #include <sstream>
 

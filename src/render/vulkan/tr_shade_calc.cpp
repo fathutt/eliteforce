@@ -593,90 +593,10 @@ static void Autosprite2Deform( void ) {
 	}
 }
 
-#ifdef USE_VBO_GHOUL2
 qboolean ShaderRequiresCPUDeforms( const shader_t *shader ) {
-
-	// Which surfaces the vertex shader will deform, and it is BOTH of the ones
-	// drawn from a vertex buffer rather than only Ghoul2.
-	//
-	// It used to say Ghoul2 alone, and the effect of that was not "the CPU does
-	// it instead" - it was nothing at all. RB_DeformTessGeometry writes into
-	// tess.xyz; a surface drawn from a vertex buffer is drawn from the buffer,
-	// and tess.xyz is never read. So every deformVertexes on every single-frame
-	// MD3 in the game silently did nothing, which is most map props and most
-	// static models - and a deform is what makes a flag flap, a plant sway and
-	// a force effect bulge.
-	//
-	// Measured, same materials, same lane, the only difference being the number
-	// of frames in the model - two frames go down the batch path and one goes
-	// down the vertex buffer:
-	//
-	//              vertex buffer       batch
-	//   wave       spread 23           spread 481
-	//   bulge      spread 0            spread 1353
-	//   move       centre unmoved      centre moved 95 thousandths
-	//   control    0                   0
-	//
-	// The GLSL was ready for it: gen_vert.tmpl calls DeformPosition under
-	// USE_VBO_MDV exactly as it does under USE_VBO_GHOUL2, and
-	// common/deform.glsl implements wave, move, bulge, normals and the
-	// projection shadow. The only thing missing was the answer to this question.
-	if ( tess.vbo_model &&
-		( tess.surfType == SF_MDX || tess.surfType == SF_VBO_MDVMESH ) ) {
-
-		if ( shader->numDeforms > 1 )
-			return qtrue;
-
-		if ( shader->numDeforms == 1 ) {
-			// only support the first one
-			deformStage_t *ds = tess.shader->deforms[ 0 ];
-
-			switch ( ds->deformation ) {
-				case DEFORM_BULGE:
-					// Bulge is the one deform that reads a texture coordinate:
-					// its phase is st.x, which is what makes the wave travel
-					// across the surface rather than lift all of it at once.
-					//
-					// An environment-mapped stage has no incoming texture
-					// coordinate to read. TYPE_SINGLE_TEXTURE_ENV and its
-					// relatives do not bind the st0 attribute at all - see
-					// vk_push_vertex_input_binding_attribute, where the two
-					// lines that would are commented out - because the
-					// coordinate is computed from the reflection vector in the
-					// vertex shader. So the GLSL cannot even declare
-					// in_tex_coord0 there, let alone read it.
-					//
-					// The CPU path can: RB_DeformTessGeometry runs before
-					// texture coordinates are generated, so tess.texCoords[0]
-					// still holds the coordinate the vertex arrived with, which
-					// is exactly what the deform wants. Send this combination
-					// there rather than letting the vertex shader bulge every
-					// vertex by the same amount and call it done.
-					if ( shader->numUnfoggedPasses > 0 &&
-						shader->stages[0]->bundle[0].tcGen == TCGEN_ENVIRONMENT_MAPPED ) {
-						return qtrue;
-					}
-					return qfalse;
-
-				case DEFORM_NONE:
-				case DEFORM_NORMALS:
-				case DEFORM_WAVE:
-				case DEFORM_MOVE:
-				case DEFORM_PROJECTION_SHADOW:
-					return qfalse;
-				default:
-					return qtrue;
-			}
-		}
-
-		assert( shader->numDeforms == 0 );
-
-		return qfalse;
-	}
-
+	(void)shader;
 	return qtrue;
 }
-#endif
 
 /*
 =====================

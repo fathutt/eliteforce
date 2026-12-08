@@ -1072,10 +1072,7 @@ stage_tests() {
     python3 "$ROOT/tools/iconsgen/icons.py" --check &&
     python3 "$ROOT/tools/verify/make_test_bsp.py" --check &&
     python3 "$ROOT/tools/verify/make_test_material.py" --check &&
-    python3 "$ROOT/tools/verify/make_test_glm.py" --check &&
-    python3 "$ROOT/tools/verify/make_test_gla.py" --check &&
-    python3 "$ROOT/tools/verify/make_test_seam.py" --check &&
-    python3 "$ROOT/tools/verify/glm_strip_shaders.py" --check &&
+    python3 "$ROOT/tools/verify/make_test_dfo.py" --check &&
     python3 "$ROOT/tools/ui/menu2rml.py" --selftest &&
     python3 "$ROOT/tools/verify/tga_colour_where.py" --selftest &&
     python3 "$ROOT/tools/verify/tga_roughness.py" --selftest &&
@@ -1184,17 +1181,6 @@ stage_tests_cxx() {
 
     deps_read cmake --build "$BUILD_ROOT/release" --target df3_unit_tests --parallel "$JOBS" || return 1
     ctest --test-dir "$BUILD_ROOT/release/tests" --output-on-failure --parallel "$JOBS" || return 1
-
-    # AND THE TWO DEBUG BLOCKS THAT WERE NOT SWITCHED OFF BUT UNCOMPILABLE.
-    #
-    # DEBUG_G2_TIMING guards a block in src/render/vulkan/tr_ghoul2.cpp and
-    # another in src/render/ghoul2/G2_bones.cpp. Both call Com_OPrintf, which is
-    # defined in tr_subs.cpp and was declared nowhere, so neither had been
-    # compiled since the renderer stopped being a separate binary - and nobody
-    # could tell "off" from "broken" by looking. Two front-end runs, taking the
-    # real command line out of compile_commands.json rather than inventing
-    # flags. Last, because it needs the release build to have configured.
-    python3 "$ROOT/tools/ci/check_g2timing.py" "$BUILD_ROOT/release" || return 1
 }
 
 # Every smoke lane below this line runs under the Vulkan validation layer, and

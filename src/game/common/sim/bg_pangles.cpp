@@ -33,7 +33,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "sim/anims.h"
 #include "sim/wp_saber.h"
 #include "sim/g_vehicles.h"
-#include "render/ghoul2/ghoul2_gore.h"
+#include "core/dfo_g2_types.h"
 
 extern qboolean PM_HasAnimation( gentity_t *ent, int animation );
 extern qboolean PM_InAnimForSaberMove( int anim, int saberMove );

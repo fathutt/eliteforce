@@ -109,8 +109,6 @@ extern void SP_NPC_spawner( gentity_t *self );
 extern void WP_InitForcePowers( gentity_t *ent );
 extern void Jedi_ClearTimers( gentity_t *ent );
 extern void G_CreateG2AttachedWeaponModel( gentity_t *ent, const char *weaponModel, int boltNum, int weaponNum );
-extern void CG_ParseAnimationSndFile( const char *as_filename, int animFileIndex );
-extern void CG_ClearAnimSndCache( void );
 extern void NPC_BehaviorSet_Default( int bState );
 
 static inline void Game_NavStartSearchBehavior( gentity_t *self, bState_t bSID )
@@ -263,24 +261,6 @@ static inline void Game_NpcInitRetailDefaults( gentity_t *ent )
 			NPC_GalakMech_Init( ent );
 		}
 	}
-}
-
-// TODO(MIG-*/AMG-03): JO retail ships per-model animsounds.cfg (1506 total events
-// across 37 humanoid models, which would overflow MAX_ANIM_EVENTS=300 / uchar on
-// _humanoid). Keep per-model keying until migrated to unified DF3 data format.
-static inline qboolean Game_AnimSetKeyByModel( void )
-{
-	return qtrue;
-}
-
-static inline void Game_LoadAnimSounds( const char *modelDir, int animFileIndex )
-{
-	CG_ParseAnimationSndFile( modelDir, animFileIndex );
-}
-
-static inline void Game_ResetAnimSoundsCache( void )
-{
-	CG_ClearAnimSndCache();
 }
 
 static inline void Game_InitPlayerFromCvars( gentity_t *ent )

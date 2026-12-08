@@ -27,7 +27,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "tr_common.h"
 #include "tr_WorldEffects.h"
 #include "core/MiniHeap.h"
-#include "render/ghoul2/g2_local.h"
 
 int vkSamples = VK_SAMPLE_COUNT_1_BIT;
 int vkMaxSamples = VK_SAMPLE_COUNT_1_BIT;
@@ -1422,7 +1421,7 @@ void vk_initialize( void )
 	// Latched, and one cvar for all three: they are the same lever, and a
 	// bisect that has to remember which of three names to try is a worse lever.
 	vk.vboWorldActive = r_vbo->integer ? qtrue : qfalse;
-	vk.vboGhoul2Active = vk.vboWorldActive;
+	vk.vboGhoul2Active = qfalse;
 	vk.vboMdvActive = vk.vboWorldActive;
 	
 	// ALWAYS, AND THERE IS NO SETTING FOR EITHER ANY MORE.

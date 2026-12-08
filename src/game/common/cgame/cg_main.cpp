@@ -60,11 +60,7 @@ const char *CG_DisplayBoxedText(int iBoxX, int iBoxY, int iBoxWidth, int iBoxHei
 Ghoul2 Insert Start
 */
 
-void CG_ResizeG2Bolt(boltInfo_v *bolt, int newCount);
-void CG_ResizeG2Surface(surfaceInfo_v *surface, int newCount);
-void CG_ResizeG2Bone(boneInfo_v *bone, int newCount);
 void CG_ResizeG2(CGhoul2Info_v *ghoul2, int newCount);
-void CG_ResizeG2TempBone(mdxaBone_v *tempBone, int newCount);
 /*
 Ghoul2 Insert End
 */
@@ -177,16 +173,9 @@ Ghoul2 Insert Start
 		CG_ResizeG2((CGhoul2Info_v *)arg0, arg1);
 		return 0;
 	case CG_RESIZE_G2_BOLT:
-		CG_ResizeG2Bolt((boltInfo_v *)arg0, arg1);
-		return 0;
 	case CG_RESIZE_G2_BONE:
-		CG_ResizeG2Bone((boneInfo_v *)arg0, arg1);
-		return 0;
 	case CG_RESIZE_G2_SURFACE:
-		CG_ResizeG2Surface((surfaceInfo_v *)arg0, arg1);
-		return 0;
 	case CG_RESIZE_G2_TEMPBONE:
-		CG_ResizeG2TempBone((mdxaBone_v *)arg0, arg1);
 		return 0;
 
 /*
@@ -225,29 +214,9 @@ Ghoul2 Insert End
 Ghoul2 Insert Start
 */
 
-void CG_ResizeG2Bolt(boltInfo_v *bolt, int newCount)
-{
-	bolt->resize(newCount);
-}
-
-void CG_ResizeG2Surface(surfaceInfo_v *surface, int newCount)
-{
-	surface->resize(newCount);
-}
-
-void CG_ResizeG2Bone(boneInfo_v *bone, int newCount)
-{
-	bone->resize(newCount);
-}
-
 void CG_ResizeG2(CGhoul2Info_v *ghoul2, int newCount)
 {
 	ghoul2->resize(newCount);
-}
-
-void CG_ResizeG2TempBone(mdxaBone_v *tempBone, int newCount)
-{
-	tempBone->resize(newCount);
 }
 /*
 Ghoul2 Insert End

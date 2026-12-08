@@ -59,7 +59,6 @@ set(JOGameGameFiles
 	"${JODir}/sim/g_target_jo.cpp"
 	"${JODir}/sim/g_weaponLoad_table.h"
 	"${SrcDir}/core/GenericParser2.cpp"
-	"${JODir}/sim/jo_animsounds.cpp"
 	"${JODir}/sim/Q3_Registers.h"
 	"${JODir}/sim/g_game_hooks.h"
 	"${JODir}/sim/g_headers.h"

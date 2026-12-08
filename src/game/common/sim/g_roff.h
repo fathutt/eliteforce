@@ -27,89 +27,38 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "core/q_shared.h"
 
 
-// ROFF Defines
+// ROFF Defines (loaded from .dfo kClipRoff animation clips, MDL-05)
 //-------------------
-#define ROFF_VERSION		1	// ver # for the (R)otation (O)bject (F)ile (F)ormat
-#define ROFF_VERSION2		2	// ver # for the (R)otation (O)bject (F)ile (F)ormat
-#define MAX_ROFFS			128	// hard coded number of max roffs per level, sigh..
-#define ROFF_SAMPLE_RATE	20	// 10hz
-
-
-// ROFF Header file definition
-//-------------------------------
-typedef struct roff_hdr_s
-{
-	char	mHeader[4];		// should be "ROFF" (Rotation, Origin File Format)
-	int		mVersion;
-	float	mCount;			// There isn't any reason for this to be anything other than an int, sigh...
-		//
-		//		Move - Rotate data follows....vec3_t delta_origin, vec3_t delta_rotation
-		//
-} roff_hdr_t;
-
-
-// ROFF move rotate data element
-//--------------------------------
-typedef struct move_rotate_s
-{
-	vec3_t	origin_delta;
-	vec3_t	rotate_delta;
-
-} move_rotate_t;
-
-typedef struct roff_hdr2_s
-//-------------------------------
-{
-	char	mHeader[4];				// should match roff_string defined above
-	int		mVersion;				// version num, supported version defined above
-	int		mCount;					// I think this is a float because of a limitation of the roff exporter
-	int		mFrameRate;				// Frame rate the roff should be played at
-	int		mNumNotes;				// number of notes (null terminated strings) after the roff data
-
-} roff_hdr2_t;
-
+#define MAX_ROFFS			128
+#define ROFF_SAMPLE_RATE	20
 
 typedef struct move_rotate2_s
-//-------------------------------
 {
 	vec3_t	origin_delta;
 	vec3_t	rotate_delta;
 	int		mStartNote, mNumNotes;		// note track info
-
 } move_rotate2_t;
-
 
 // a precached ROFF list
 //-------------------------
 typedef struct roff_list_s
 {
-	int		type;			// roff type number, 1-old, 2-new
-	char	*fileName;		// roff filename
+	int		type;			// always 2 (.dfo kClipRoff)
+	char	*fileName;		// roff key
 	int		frames;			// number of roff entries
-	void	*data;			// delta move and rotate vector list
-	int		mFrameTime;		// frame rate
-	// Frames per second, and the reason it is not an int: it is a rate, it
-	// multiplies a per-frame delta into a per-second velocity, and 1000/60 as
-	// an integer is 16 where the answer is 16.67 - a ROFF whose frame time does
-	// not divide 1000 played about four percent slow and clicked at every
-	// snapshot as the interpolation caught up.
+	void	*data;			// move_rotate2_t list
+	int		mFrameTime;		// frame time in ms
 	float	mLerp;			// Lerp rate (FPS)
 	int		mNumNoteTracks;
 	char	**mNoteTrackIndexes;
-
 } roff_list_t;
-
-
 
 extern roff_list_t roffs[];
 extern int num_roffs;
-
 
 // Function prototypes
 //-------------------------
 int		G_LoadRoff( const char *fileName );
 void	G_Roff( gentity_t *ent );
-void	G_SaveCachedRoffs();
-void	G_LoadCachedRoffs();
 
 #endif

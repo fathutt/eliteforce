@@ -607,7 +607,7 @@ Ghoul2 Insert Start
 */
 
 #if !defined(GHOUL2_SHARED_H_INC)
-	#include "../render/ghoul2/ghoul2_shared.h"	//for CGhoul2Info_v
+	#include "dfo_g2_types.h"	//for CGhoul2Info_v
 #endif
 
 /*
@@ -2633,5 +2633,8 @@ typedef int( *cmpFunc_t )(const void *a, const void *b);
 
 void *Q_LinearSearch( const void *key, const void *ptr, size_t count,
 	size_t size, cmpFunc_t cmp );
+
+#define DF3_Q_SHARED_COMPLETE 1
+#include "dfo_g2_types.h"
 
 #endif	// __Q_SHARED_H

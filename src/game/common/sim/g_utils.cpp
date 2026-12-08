@@ -1986,9 +1986,8 @@ void removeBoltSurface( gentity_t *ent)
 	// check first to be sure the bolt is still there on the model
 	if ((hitEnt->ghoul2.size() > ent->damage) &&
 		(hitEnt->ghoul2[ent->damage].mModelindex != -1) &&
-		(hitEnt->ghoul2[ent->damage].mSlist.size() > (unsigned int)ent->aimDebounceTime) &&
-		(hitEnt->ghoul2[ent->damage].mSlist[ent->aimDebounceTime].surface != -1) &&
-		(hitEnt->ghoul2[ent->damage].mSlist[ent->aimDebounceTime].offFlags == G2SURFACEFLAG_GENERATED))
+		(ent->aimDebounceTime >= 0) &&
+		(hitEnt->ghoul2[ent->damage].mGenSurfCount > ent->aimDebounceTime))
 	{
 		// remove the bolt
 		gi.G2API_RemoveBolt(&hitEnt->ghoul2[ent->damage], ent->attackDebounceTime);

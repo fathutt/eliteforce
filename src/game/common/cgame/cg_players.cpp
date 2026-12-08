@@ -26,7 +26,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #define	CG_PLAYERS_CPP
 #include "cgame/cg_media.h"
 #include "cgame/FxScheduler.h"
-#include "render/ghoul2/ghoul2_shared.h"
+#include "core/dfo_g2_types.h"
 #include "sim/anims.h"
 #include "sim/wp_saber.h"
 #include "sim/g_vehicles.h"
@@ -6346,7 +6346,7 @@ void CG_CheckSaberInWater( centity_t *cent, centity_t *scent, int saberNum, int 
 	if ( !scent ||
 		modelIndex == -1 ||
 		scent->gent->ghoul2.size() <= modelIndex ||
-		scent->gent->ghoul2[modelIndex].mBltlist.size() <= 0 ||	//using a camera puts away your saber so you have no bolts
+		scent->gent->ghoul2[modelIndex].mBoltCount <= 0 ||	//using a camera puts away your saber so you have no bolts
 		scent->gent->ghoul2[modelIndex].mModelindex == -1 )
 	{
 		return;

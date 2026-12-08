@@ -573,11 +573,15 @@ static void EnumerateField(const save_field_t *pField, const byte *pbBase)
 			animFileSet_t* p = (animFileSet_t *) pv;
 
 			for ( int i = 0; i < numSets; i++ ) {
-				for ( int j = 0; j < MAX_ANIM_EVENTS; j++ ) {
-					byteAlias_t *baTorso = (byteAlias_t *)&p[i].torsoAnimEvents[j].stringData,
-						*baLegs = (byteAlias_t *)&p[i].legsAnimEvents[j].stringData;
+				const int torsoCount = p[i].torsoAnimEventCount;
+				const int legsCount = p[i].legsAnimEventCount;
+				for ( int j = 0; j < torsoCount; j++ ) {
+					byteAlias_t *baTorso = (byteAlias_t *)&p[i].torsoAnimEvents[j].stringData;
 					const char *ptAnimEventStringData = p[i].torsoAnimEvents[j].stringData;
 					baTorso->i = GetStringNum( ptAnimEventStringData );
+				}
+				for ( int j = 0; j < legsCount; j++ ) {
+					byteAlias_t *baLegs = (byteAlias_t *)&p[i].legsAnimEvents[j].stringData;
 					const char *plAnimEventStringData = p[i].legsAnimEvents[j].stringData;
 					baLegs->i = GetStringNum( plAnimEventStringData );
 				}
@@ -744,10 +748,15 @@ static void EvaluateField(const save_field_t *pField, byte *pbBase, byte *pbOrig
 			char *pO;
 			for (int i=0; i<numSets; i++)
 			{
-				for ( int j=0; j<MAX_ANIM_EVENTS; j++ )
+				const int torsoCount = p[i].torsoAnimEventCount;
+				const int legsCount = p[i].legsAnimEventCount;
+				for ( int j = 0; j < torsoCount; j++ )
 				{
 					pO = pbOriginalRefData ? level.knownAnimFileSets[i].torsoAnimEvents[j].stringData : NULL;
 					p[i].torsoAnimEvents[j].stringData = GetStringPtr((intptr_t)p[i].torsoAnimEvents[j].stringData, pO);
+				}
+				for ( int j = 0; j < legsCount; j++ )
+				{
 					pO = pbOriginalRefData ? level.knownAnimFileSets[i].legsAnimEvents[j].stringData : NULL;
 					p[i].legsAnimEvents[j].stringData = GetStringPtr((intptr_t)p[i].legsAnimEvents[j].stringData, pO);
 				}

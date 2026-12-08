@@ -25,12 +25,12 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "tr_local.h"
 #include "tr_dfw.h"
+#include "tr_dfo.h"
 
 #include <algorithm>
 #include "tr_common.h"
 #include "tr_WorldEffects.h"
 #include "core/MiniHeap.h"
-#include "render/ghoul2/g2_local.h"
 #include "tr_cache.h"
 
 glconfig_t	glConfig;
@@ -2271,9 +2271,6 @@ void R_Init( void ) {
 	R_RestoreKeptImages();
 
 
-#ifdef _G2_GORE
-	R_CreateGoreVBO();
-#endif
 	vk_create_pipelines();	// Vulkan
 
 #ifdef VK_PBR_BRDFLUT
@@ -2283,6 +2280,7 @@ void R_Init( void ) {
 	vk_set_clearcolor();
 
 	R_InitShaders(qfalse);
+	R_DfoInit();
 	R_InitSkins();
 	R_InitFonts();
 	R_ModelInit();
@@ -2419,6 +2417,7 @@ void RE_HunkClear( void )
 	// order - clearing one only moved the fault along to the next.
 	R_InitShaders( qtrue );
 	KillTheShaderHashTable();
+	R_DfoClearForHunk();
 
 	// backEndData is R_Hunk_Alloc'd in R_Init and is a plain global, so it has
 	// just become a pointer into freed memory. It is not idle in this window
@@ -2561,6 +2560,7 @@ void RE_Shutdown( qboolean destroyWindow, qboolean restarting ) {
 		Com_Memset(&glState, 0, sizeof(glState));
 
 		if (destroyWindow && !restarting) {
+			R_DfoShutdown();
 			WIN_VK_DestroyWindow();
 			Com_Memset(&glConfig, 0, sizeof(glConfig));
 		}
@@ -2580,6 +2580,7 @@ static void RE_PurgeGameAssets( void )
 	if ( CModelCache ) {
 		CModelCache->DeleteAll();
 	}
+	R_DfoClearForHunk();
 }
 
 /*
@@ -2754,30 +2755,6 @@ void C_LevelLoadEnd( void )
 	S_RestartMusic();
 }
 
-
-// Declarations for the single-player export table below. These are not in any
-// header: single-player's Ghoul2 API header does not declare the ragdoll and IK
-// entries, and rd-vanilla declares them here too, for the same reason.
-//
-// Every signature is transcribed from the definition in our own sources, not
-// from rd-vanilla. A declaration that disagrees with its definition compiles
-// and then misbehaves, which is the most expensive way to be wrong in this
-// port - see the project's phase 2 Ghoul2 notes.
-extern qboolean	G2API_GetRagBonePos( CGhoul2Info_v &ghoul2, const char *boneName, vec3_t pos, vec3_t entAngles, vec3_t entPos, vec3_t entScale );
-extern qboolean	G2API_RagEffectorGoal( CGhoul2Info_v &ghoul2, const char *boneName, vec3_t pos );
-extern qboolean	G2API_RagEffectorKick( CGhoul2Info_v &ghoul2, const char *boneName, vec3_t velocity );
-extern qboolean	G2API_RagForceSolve( CGhoul2Info_v &ghoul2, qboolean force );
-extern qboolean	G2API_RagPCJConstraint( CGhoul2Info_v &ghoul2, const char *boneName, vec3_t min, vec3_t max );
-extern qboolean	G2API_RagPCJGradientSpeed( CGhoul2Info_v &ghoul2, const char *boneName, const float speed );
-extern qboolean	G2API_SetBoneIKState( CGhoul2Info_v &ghoul2, int time, const char *boneName, int ikState, sharedSetBoneIKStateParams_t *params );
-extern qboolean	G2API_IKMove( CGhoul2Info_v &ghoul2, int time, sharedIKMoveParams_t *params );
-extern void		G2API_SetRagDoll( CGhoul2Info_v &ghoul2, CRagDollParams *parms );
-extern IGhoul2InfoArray &TheGhoul2InfoArray( void );
-
-#ifdef G2_PERFORMANCE_ANALYSIS
-extern void		G2Time_ResetTimers( void );
-extern void		G2Time_ReportTimers( void );
-#endif
 
 // The weather system. Single-player reaches it through the export table; the
 // renderer's own header declares only part of it.
@@ -2961,23 +2938,16 @@ Q_EXPORT refexport_t* QDECL GetRefAPI( int apiVersion ) {
 	re.G2API_CollisionDetect                  = G2API_CollisionDetect;
 	re.G2API_CleanGhoul2Models                = G2API_CleanGhoul2Models;
 	re.G2API_CopyGhoul2Instance               = G2API_CopyGhoul2Instance;
-	re.G2API_DetachEnt                        = G2API_DetachEnt;
 	re.G2API_DetachG2Model                    = G2API_DetachG2Model;
-	re.G2API_GetAnimFileName                  = G2API_GetAnimFileName;
 	re.G2API_GetAnimFileNameIndex             = G2API_GetAnimFileNameIndex;
 	re.G2API_GetAnimFileInternalNameIndex     = G2API_GetAnimFileInternalNameIndex;
 	re.G2API_GetAnimIndex                     = G2API_GetAnimIndex;
-	re.G2API_GetAnimRange                     = G2API_GetAnimRange;
 	re.G2API_GetAnimRangeIndex                = G2API_GetAnimRangeIndex;
 	re.G2API_GetBoneAnim                      = G2API_GetBoneAnim;
 	re.G2API_GetBoneAnimIndex                 = G2API_GetBoneAnimIndex;
 	re.G2API_GetBoneIndex                     = G2API_GetBoneIndex;
 	re.G2API_GetBoltMatrix                    = G2API_GetBoltMatrix;
-	re.G2API_GetGhoul2ModelFlags              = G2API_GetGhoul2ModelFlags;
 	re.G2API_GetGLAName                       = G2API_GetGLAName;
-	re.G2API_GetParentSurface                 = G2API_GetParentSurface;
-	re.G2API_GetRagBonePos                    = G2API_GetRagBonePos;
-	re.G2API_GetSurfaceIndex                  = G2API_GetSurfaceIndex;
 	re.G2API_GetSurfaceName                   = G2API_GetSurfaceName;
 	re.G2API_GetSurfaceRenderStatus           = G2API_GetSurfaceRenderStatus;
 	re.G2API_GetTime                          = G2API_GetTime;
@@ -2985,7 +2955,6 @@ Q_EXPORT refexport_t* QDECL GetRefAPI( int apiVersion ) {
 	re.G2API_HaveWeGhoul2Models               = G2API_HaveWeGhoul2Models;
 	re.G2API_IKMove                           = G2API_IKMove;
 	re.G2API_InitGhoul2Model                  = G2API_InitGhoul2Model;
-	re.G2API_IsPaused                         = G2API_IsPaused;
 	re.G2API_ListBones                        = G2API_ListBones;
 	re.G2API_ListSurfaces                     = G2API_ListSurfaces;
 	re.G2API_LoadGhoul2Models                 = G2API_LoadGhoul2Models;
@@ -2999,7 +2968,6 @@ Q_EXPORT refexport_t* QDECL GetRefAPI( int apiVersion ) {
 	re.G2API_RagPCJConstraint                 = G2API_RagPCJConstraint;
 	re.G2API_RagPCJGradientSpeed              = G2API_RagPCJGradientSpeed;
 	re.G2API_RemoveBolt                       = G2API_RemoveBolt;
-	re.G2API_RemoveBone                       = G2API_RemoveBone;
 	re.G2API_RemoveGhoul2Model                = G2API_RemoveGhoul2Model;
 	re.G2API_RemoveSurface                    = G2API_RemoveSurface;
 	re.G2API_SaveGhoul2Models                 = G2API_SaveGhoul2Models;
@@ -3008,23 +2976,17 @@ Q_EXPORT refexport_t* QDECL GetRefAPI( int apiVersion ) {
 	re.G2API_SetBoneAnimIndex                 = G2API_SetBoneAnimIndex;
 	re.G2API_SetBoneAngles                    = G2API_SetBoneAngles;
 	re.G2API_SetBoneAnglesIndex               = G2API_SetBoneAnglesIndex;
-	re.G2API_SetBoneAnglesMatrix              = G2API_SetBoneAnglesMatrix;
-	re.G2API_SetBoneAnglesMatrixIndex         = G2API_SetBoneAnglesMatrixIndex;
 	re.G2API_SetBoneIKState                   = G2API_SetBoneIKState;
-	re.G2API_SetGhoul2ModelFlags              = G2API_SetGhoul2ModelFlags;
 	re.G2API_SetGhoul2ModelIndexes            = G2API_SetGhoul2ModelIndexes;
 	re.G2API_SetLodBias                       = G2API_SetLodBias;
 	re.G2API_SetNewOrigin                     = G2API_SetNewOrigin;
 	re.G2API_SetRagDoll                       = G2API_SetRagDoll;
 	re.G2API_SetRootSurface                   = G2API_SetRootSurface;
-	re.G2API_SetShader                        = G2API_SetShader;
 	re.G2API_SetSkin                          = G2API_SetSkin;
 	re.G2API_SetSurfaceOnOff                  = G2API_SetSurfaceOnOff;
 	re.G2API_SetTime                          = G2API_SetTime;
 	re.G2API_StopBoneAnim                     = G2API_StopBoneAnim;
 	re.G2API_StopBoneAnimIndex                = G2API_StopBoneAnimIndex;
-	re.G2API_StopBoneAngles                   = G2API_StopBoneAngles;
-	re.G2API_StopBoneAnglesIndex              = G2API_StopBoneAnglesIndex;
 
 #ifdef _G2_GORE
 	re.G2API_AddSkinGore                      = G2API_AddSkinGore;

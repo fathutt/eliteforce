@@ -34,7 +34,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "sim/g_game_hooks.h"
 
 //rww - RAGDOLL_BEGIN
-#include "render/ghoul2/ghoul2_gore.h"
+#include "core/dfo_g2_types.h"
 //rww - RAGDOLL_END
 
 #include "core/saved_game_helper.h"

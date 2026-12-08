@@ -13,6 +13,13 @@ Foundation.
 #include "client.h"
 #include "cl_players.h"
 
+#include "asset/dfo.h"
+#include "asset/dfo_df3.h"
+
+#include <algorithm>
+#include <string>
+#include <vector>
+
 // The caps are the old interface's own, turned from a growing allocation into a
 // fixed one. It doubled a malloc every eight species and every eight skins, and
 // what that bought is the ability to list a thousand of something a person picks
@@ -355,15 +362,37 @@ static qboolean UI_ReadSpecies( const char *dir, uiSpecies_t *out )
 	memset( out, 0, sizeof( *out ) );
 	Q_strncpyz( out->name, dir, sizeof( out->name ) );
 
-	char	list[4096];
-	const int count = FS_GetFileList( va( "models/players/%s", dir ), ".skin",
-		list, sizeof( list ) );
-	const char *entry = list;
+	// MDL-05: discover part skins from the VARS chunk of model.dfo
+	// (model/players/<dir>/model.dfo or models/players/<dir>/model.dfo).
+	std::vector<std::string> variantNames;
+	const char *dfoCandidates[2] = {
+		va( "model/players/%s/model.dfo", dir ),
+		va( "models/players/%s/model.dfo", dir ),
+	};
+	for ( int c = 0; c < 2; c++ ) {
+		void *buf = NULL;
+		const long len = FS_ReadFile( dfoCandidates[c], &buf );
+		if ( len <= 0 || !buf ) {
+			continue;
+		}
+		Df2Dfo dfo;
+		dfo_df3::Extension ext;
+		std::vector<std::string> warnings;
+		std::string err;
+		if ( dfo_df3::Read( static_cast<const uint8_t *>( buf ), static_cast<size_t>( len ), dfo, ext, warnings, err, dfoCandidates[c] ) ) {
+			for ( const dfo_df3::VariantDef &vd : ext.variants.variants ) {
+				variantNames.push_back( vd.name );
+			}
+		}
+		FS_FreeFile( buf );
+		break;
+	}
+	std::sort( variantNames.begin(), variantNames.end() );
 
-	for ( int i = 0; i < count; i++, entry += strlen( entry ) + 1 ) {
+	for ( const std::string &vname : variantNames ) {
 		char skin[UI_SKIN_LEN];
 
-		COM_StripExtension( entry, skin, sizeof( skin ) );
+		Q_strncpyz( skin, vname.c_str(), sizeof( skin ) );
 
 		const int part = UI_SkinPart( skin );
 

@@ -190,21 +190,6 @@ static inline void Game_NpcInitRetailDefaults( gentity_t *ent )
 	(void)ent;
 }
 
-static inline qboolean Game_AnimSetKeyByModel( void )
-{
-	return qfalse;
-}
-
-static inline void Game_LoadAnimSounds( const char *modelDir, int animFileIndex )
-{
-	(void)modelDir;
-	(void)animFileIndex;
-}
-
-static inline void Game_ResetAnimSoundsCache( void )
-{
-}
-
 static inline void Game_InitPlayerFromCvars( gentity_t *ent )
 {
 	G_InitPlayerFromCvars( ent );

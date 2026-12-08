@@ -173,15 +173,8 @@ set(JAGameRaglFiles
 source_group("ragl" FILES ${JAGameRaglFiles})
 set(JAGameFiles ${JAGameFiles} ${JAGameRaglFiles})
 
-set(JAGameG2Files
-	"${SrcDir}/render/ghoul2/G2.h"
-	"${SrcDir}/render/ghoul2/ghoul2_gore.h"
-	)
-source_group("ghoul2" FILES ${JAGameG2Files})
-set(JAGameFiles ${JAGameFiles} ${JAGameG2Files})
-
 set(JAGameRendererFiles
-	"${SrcDir}/render/common/mdx_format.h"
+	"${SrcDir}/core/dfo_g2_types.h"
 	"${SrcDir}/render/common/tr_types.h"
 	)
 source_group("renderer" FILES ${JAGameRendererFiles})

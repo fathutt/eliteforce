@@ -25,7 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "tr_local.h"
 #include "../../core/profile.h"
-#include "render/ghoul2/g2_local.h"
+#include "tr_dfo.h"
 
 trGlobals_t		tr;
 
@@ -1799,17 +1799,14 @@ static void R_AddEntitySurface( const trRefdef_t *refdef, trRefEntity_t *ent, in
 		}
 		else {
 			switch (tr.currentModel->type) {
-			case MOD_MESH:
-				R_AddMD3Surfaces( ent, entityNum );
+			case MOD_DFO:
+				if (ent->e.ghoul2 && G2API_HaveWeGhoul2Models(*((CGhoul2Info_v*)ent->e.ghoul2)))
+					R_AddDfoGhoulSurfaces( ent, entityNum );
+				else
+					R_AddDfoSurfaces( ent, entityNum );
 				break;
 			case MOD_BRUSH:
 				R_AddBrushModelSurfaces( ent, entityNum );
-				break;
-			case MOD_MDXM:
-				//g2r
-				if (ent->e.ghoul2)
-					R_AddGhoulSurfaces( ent, entityNum );
-
 				break;
 			case MOD_BAD:		// null model axis
 				if ((ent->e.renderfx & RF_THIRD_PERSON) && (tr.viewParms.portalView == PV_NONE)) {
@@ -1823,7 +1820,7 @@ static void R_AddEntitySurface( const trRefdef_t *refdef, trRefEntity_t *ent, in
 
 				if (ent->e.ghoul2 && G2API_HaveWeGhoul2Models(*((CGhoul2Info_v*)ent->e.ghoul2)))
 				{
-					R_AddGhoulSurfaces( ent, entityNum );
+					R_AddDfoGhoulSurfaces( ent, entityNum );
 					break;
 				}
 

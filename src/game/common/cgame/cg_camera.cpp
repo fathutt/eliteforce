@@ -1960,28 +1960,19 @@ static void CGCam_Roff( void )
 	const roff_list_t	*roff	= &roffs[ roff_id - 1 ];
 	vec3_t org, ang;
 
-	if ( roff->type == 2 )
-	{
-		move_rotate2_t	*data	= &((move_rotate2_t *)roff->data)[ client_camera.roff_frame ];
-		VectorCopy( data->origin_delta, org );
-		VectorCopy( data->rotate_delta, ang );
+	move_rotate2_t	*data	= &((move_rotate2_t *)roff->data)[ client_camera.roff_frame ];
+	VectorCopy( data->origin_delta, org );
+	VectorCopy( data->rotate_delta, ang );
 
-		// since we just hit a new frame, clear our CUT flag
-		client_camera.info_state &= ~CAMERA_CUT;
+	// since we just hit a new frame, clear our CUT flag
+	client_camera.info_state &= ~CAMERA_CUT;
 
-		// && and not ||: with no note track mStartNote is -1, and a frame that
-		// has notes recorded but no start index would index [-1]. The server
-		// side of the same file gets this right.
-		if ( data->mStartNote != -1 && data->mNumNotes )
-		{
-			CG_RoffNotetrackCallback(roffs[roff_id - 1].mNoteTrackIndexes[data->mStartNote]);
-		}
-	}
-	else
+	// && and not ||: with no note track mStartNote is -1, and a frame that
+	// has notes recorded but no start index would index [-1]. The server
+	// side of the same file gets this right.
+	if ( data->mStartNote != -1 && data->mNumNotes )
 	{
-		move_rotate_t	*data	= &((move_rotate_t *)roff->data)[ client_camera.roff_frame ];
-		VectorCopy( data->origin_delta, org );
-		VectorCopy( data->rotate_delta, ang );
+		CG_RoffNotetrackCallback(roffs[roff_id - 1].mNoteTrackIndexes[data->mStartNote]);
 	}
 
 	// Yeah, um, I guess this just has to be negated?

@@ -40,7 +40,7 @@ Ghoul2 Insert Start
 */
 
 #if !defined(G2_H_INC)
-	#include "../render/ghoul2/G2.h"
+	#include "../core/dfo_g2_types.h"
 #endif
 
 /*

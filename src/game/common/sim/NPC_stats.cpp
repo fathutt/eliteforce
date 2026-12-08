@@ -56,7 +56,6 @@ void NPC_ResetStatsState( void )
 		modelsAlreadyDone[i] = hstring();
 	}
 	s_npcPrecacheLastSaid[0] = '\0';
-	Game_ResetAnimSoundsCache();
 }
 
 
@@ -323,7 +322,7 @@ int CG_CheckAnimFrameForEventType( animevent_t *animEvents, int keyFrame, animEv
 ParseAnimationEvtBlock
 ======================
 */
-static void ParseAnimationEvtBlock(int glaIndex, unsigned short modelIndex, const char* aeb_filename, animevent_t *animEvents, animation_t *animations, unsigned char &lastAnimEvent, const char **text_p, bool bIsFrameSkipped)
+static void ParseAnimationEvtBlock(int glaIndex, unsigned short modelIndex, const char* aeb_filename, animevent_t *animEvents, animation_t *animations, int &lastAnimEvent, const char **text_p, bool bIsFrameSkipped)
 {
 	const char		*token;
 	int				num, n, animNum, keyFrame, lowestVal, highestVal, curAnimEvent = 0;
@@ -419,6 +418,10 @@ static void ParseAnimationEvtBlock(int glaIndex, unsigned short modelIndex, cons
 		curAnimEvent = CG_CheckAnimFrameForEventType( animEvents, keyFrame, eventType, modelIndex );
 		if ( curAnimEvent == -1 )
 		{//this anim frame doesn't already have an event of this type on it
+			if ( lastAnimEvent >= MAX_ANIM_EVENTS )
+			{
+				G_Error( "ParseAnimationEvtBlock: more than %d anim events in %s", MAX_ANIM_EVENTS, aeb_filename );
+			}
 			curAnimEvent = lastAnimEvent;
 		}
 
@@ -682,12 +685,116 @@ static void ParseAnimationEvtBlock(int glaIndex, unsigned short modelIndex, cons
 
 
 
+// Parse Outcast animsounds.cfg UPPERSOUNDS/LOWERSOUNDS block directly into
+// the unified animevent_t table (ARC-54).
+static void ParseAnimationSndBlock(int glaIndex, unsigned short modelIndex, const char* asb_filename, animevent_t *animEvents, animation_t *animations, int &lastAnimEvent, const char **text_p)
+{
+	const char	*token;
+	char		soundString[MAX_QPATH];
+	int			lowestVal, highestVal, animNum, keyFrame, num, n, curAnimEvent;
+
+	while ( 1 )
+	{
+		token = COM_Parse( text_p );
+		if ( !token || !token[0] )
+			return;
+		if ( !Q_stricmp( token, "{" ) )
+			break;
+	}
+
+	while ( 1 )
+	{
+		token = COM_Parse( text_p );
+		if ( !token || !token[0] || !Q_stricmp( token, "}" ) )
+			break;
+
+		animNum = GetIDForString( DF3_ANIM_TABLE, token );
+		if ( animNum == -1 )
+		{
+			Com_Printf( S_COLOR_YELLOW "WARNING: Unknown ANIM %s in file %s\n", token, asb_filename );
+			SkipRestOfLine( text_p );
+			continue;
+		}
+
+		if ( animations[animNum].numFrames == 0 )
+		{
+			SkipRestOfLine( text_p );
+			continue;
+		}
+
+		token = COM_Parse( text_p );
+		if ( !token || !token[0] )
+			break;
+		keyFrame = atoi( token );
+		if ( keyFrame >= animations[animNum].numFrames )
+			keyFrame = animations[animNum].numFrames - 1;
+		keyFrame += animations[animNum].firstFrame;
+
+		token = COM_Parse( text_p );
+		if ( !token || !token[0] )
+			break;
+		Q_strncpyz( soundString, token, sizeof( soundString ) );
+
+		token = COM_Parse( text_p );
+		if ( !token || !token[0] )
+			break;
+		lowestVal = atoi( token );
+
+		token = COM_Parse( text_p );
+		if ( !token || !token[0] )
+			break;
+		highestVal = atoi( token );
+
+		token = COM_Parse( text_p );
+		if ( !token || !token[0] )
+			break;
+		const int probability = atoi( token );
+
+		curAnimEvent = CG_CheckAnimFrameForEventType( animEvents, keyFrame, AEV_SOUND, modelIndex );
+		if ( curAnimEvent == -1 )
+		{
+			if ( lastAnimEvent >= MAX_ANIM_EVENTS )
+			{
+				G_Error( "ParseAnimationSndBlock: more than %d anim events in %s", MAX_ANIM_EVENTS, asb_filename );
+			}
+			curAnimEvent = lastAnimEvent;
+		}
+
+		animevent_t &ev = animEvents[curAnimEvent];
+		ev.eventType = AEV_SOUND;
+		ev.keyFrame = (unsigned short)keyFrame;
+		ev.glaIndex = (unsigned short)glaIndex;
+		ev.modelOnly = modelIndex;
+		ev.stringData = NULL;
+		for ( int j = 0; j < AED_ARRAY_SIZE; j++ )
+			ev.eventData[j] = -1;
+
+		if ( lowestVal && highestVal )
+		{
+			for ( n = lowestVal, num = AED_SOUNDINDEX_START; n <= highestVal && num <= AED_SOUNDINDEX_END; n++, num++ )
+			{
+				ev.eventData[num] = G_SoundIndex( va( soundString, n ) );
+			}
+			ev.eventData[AED_SOUND_NUMRANDOMSNDS] = num - 1;
+		}
+		else
+		{
+			ev.eventData[AED_SOUNDINDEX_START] = G_SoundIndex( soundString );
+			ev.eventData[AED_SOUND_NUMRANDOMSNDS] = 0;
+		}
+		ev.eventData[AED_SOUND_PROBABILITY] = probability;
+
+		if ( curAnimEvent == lastAnimEvent )
+			lastAnimEvent++;
+	}
+}
+
 /*
 ======================
 G_ParseAnimationEvtFile
 
 Read a configuration file containing animation events
-models/players/kyle/animevents.cfg, etc
+models/players/kyle/animevents.cfg (or Outcast animsounds.cfg), etc
 
 This file's presence is not required
 
@@ -703,6 +810,7 @@ void G_ParseAnimationEvtFile(int glaIndex, const char* eventsDirectory, int file
 	fileHandle_t	f;
 	char			eventsPath[MAX_QPATH];
 	int				modelIndex = 0;
+	bool			isAnimSounds = false;
 
 	if ( fileIndex < 0 || fileIndex >= MAX_ANIM_FILES )
 	{
@@ -715,13 +823,19 @@ void G_ParseAnimationEvtFile(int glaIndex, const char* eventsDirectory, int file
 	const size_t animNameLen = psAnimFileInternalName ? strlen( psAnimFileInternalName ) : 0;
 	bool bIsFrameSkipped = ( animNameLen > 5 && !Q_stricmp( psAnimFileInternalName + ( animNameLen - 5 ), "_skip" ) );
 
-	// Open The File, Make Sure It Is Safe
-	//-------------------------------------
+	// Open The File (animevents.cfg first, fallback to Outcast animsounds.cfg)
+	//------------------------------------------------------------------------
 	Com_sprintf(eventsPath, MAX_QPATH, "models/players/%s/animevents.cfg", eventsDirectory);
 	len = cgi_FS_FOpenFile(eventsPath, &f, FS_READ);
 	if ( len <= 0 )
-	{//no file
-		return;
+	{
+		Com_sprintf(eventsPath, MAX_QPATH, "models/players/%s/animsounds.cfg", eventsDirectory);
+		len = cgi_FS_FOpenFile(eventsPath, &f, FS_READ);
+		if ( len <= 0 )
+		{//no file
+			return;
+		}
+		isAnimSounds = true;
 	}
 	if ( len >= (int)(sizeof( text ) - 1) )
 	{
@@ -752,7 +866,7 @@ void G_ParseAnimationEvtFile(int glaIndex, const char* eventsDirectory, int file
 	}
 
 
-	// read information for batches of sounds (UPPER or LOWER)
+	// read information for batches of events (UPPER or LOWER)
 	COM_BeginParseSession();
 	while ( 1 )
 	{
@@ -768,10 +882,17 @@ void G_ParseAnimationEvtFile(int glaIndex, const char* eventsDirectory, int file
 		{
 			ParseAnimationEvtBlock(glaIndex, modelIndex, eventsPath, torsoAnimEvents, animations, afileset.torsoAnimEventCount, &text_p, bIsFrameSkipped);
 		}
-
 		else if ( !Q_stricmp(token,"LOWEREVENTS") )	// A batch of lower events
 		{
 			ParseAnimationEvtBlock(glaIndex, modelIndex, eventsPath, legsAnimEvents, animations, afileset.legsAnimEventCount, &text_p, bIsFrameSkipped);
+		}
+		else if ( isAnimSounds && !Q_stricmp(token,"UPPERSOUNDS") )
+		{
+			ParseAnimationSndBlock(glaIndex, modelIndex, eventsPath, torsoAnimEvents, animations, afileset.torsoAnimEventCount, &text_p);
+		}
+		else if ( isAnimSounds && !Q_stricmp(token,"LOWERSOUNDS") )
+		{
+			ParseAnimationSndBlock(glaIndex, modelIndex, eventsPath, legsAnimEvents, animations, afileset.legsAnimEventCount, &text_p);
 		}
 	}
 	COM_EndParseSession();
@@ -961,61 +1082,8 @@ int		G_ParseAnimFileSet(const char *skeletonName, const char *modelName)
 {
 	int			fileIndex=0;
 
-	if ( Game_AnimSetKeyByModel() )
-	{
-		char strippedName[MAX_QPATH];
-		const char *keySource = ( modelName && modelName[0] ) ? modelName : skeletonName;
-		Q_strncpyz( strippedName, keySource, sizeof( strippedName ) );
-		char *slash = strchr( strippedName, '/' );
-		if ( slash )
-		{
-			*slash = 0;
-		}
-
-		for ( fileIndex = 0; fileIndex < level.numKnownAnimFileSets; fileIndex++ )
-		{
-			if ( Q_stricmp( level.knownAnimFileSets[fileIndex].filename, strippedName ) == 0 )
-			{
-				Game_LoadAnimSounds( strippedName, fileIndex );
-				return fileIndex;
-			}
-		}
-
-		if ( level.numKnownAnimFileSets == MAX_ANIM_FILES )
-		{
-			G_Error( "G_ParseAnimFileSet: %s needs animation set %d, and MAX_ANIM_FILES is %d",
-				strippedName, level.numKnownAnimFileSets + 1, MAX_ANIM_FILES );
-			return -1;
-		}
-
-		fileIndex = level.numKnownAnimFileSets;
-		Q_strncpyz( level.knownAnimFileSets[fileIndex].filename, strippedName, sizeof( level.knownAnimFileSets[fileIndex].filename ) );
-		level.knownAnimFileSets[fileIndex].torsoAnimEventCount = 0;
-		level.knownAnimFileSets[fileIndex].legsAnimEventCount = 0;
-
-		animation_t *animations = level.knownAnimFileSets[fileIndex].animations;
-		for ( int i = 0; i < MAX_ANIMATIONS; i++ )
-		{
-			animations[i].firstFrame = 0;
-			animations[i].numFrames = 0;
-			animations[i].loopFrames = -1;
-			animations[i].frameLerp = 100;
-			animations[i].glaIndex = 0;
-		}
-
-		if ( !G_ParseAnimationFile( 0, skeletonName, fileIndex ) )
-		{
-			return -1;
-		}
-
-		level.numKnownAnimFileSets++;
-		Game_LoadAnimSounds( strippedName, fileIndex );
-		return fileIndex;
-	}
-
-
-	// Try To Find An Existing Skeleton File For This Animation Set
-	//--------------------------------------------------------------
+	// Try To Find An Existing Skeleton File For This Animation Set (unified JA+JO, ARC-54)
+	//-------------------------------------------------------------------------------------
 	for (fileIndex=0; fileIndex<level.numKnownAnimFileSets; fileIndex++)
 	{
 		if (Q_stricmp(level.knownAnimFileSets[fileIndex].filename, skeletonName)==0)
@@ -1133,12 +1201,18 @@ int		G_ParseAnimFileSet(const char *skeletonName, const char *modelName)
 
 	// Tack Any Additional Per Model Events
 	//--------------------------------------
-	if (modelName)
+	if (modelName && modelName[0])
 	{
+		char modelDir[MAX_QPATH];
+		Q_strncpyz( modelDir, modelName, sizeof( modelDir ) );
+		char *slash = strchr( modelDir, '/' );
+		if ( slash )
+			*slash = '\0';
+
 		// Quick Search To See If We've Already Loaded This Model
 		//--------------------------------------------------------
 		int			curModel=0;
-		hstring		curModelName(modelName);
+		hstring		curModelName(modelDir);
 		while (curModel<MAX_MODELS_PER_LEVEL && !modelsAlreadyDone[curModel].empty())
 		{
 			if (modelsAlreadyDone[curModel]==curModelName)
@@ -1153,17 +1227,17 @@ int		G_ParseAnimFileSet(const char *skeletonName, const char *modelName)
 			Com_Error(ERR_DROP, "About to overflow modelsAlreadyDone, increase MAX_MODELS_PER_LEVEL\n");
 		}
 
-		// Nope, Ok, Record The Model As Found And Parse It's Event File
+		// Nope, Ok, Record The Model As Found And Parse Its Event File
 		//---------------------------------------------------------------
 		modelsAlreadyDone[curModel]=curModelName;
 
 		// Only Do The Event File If The Model Is Not The Same As The Skeleton
 		//---------------------------------------------------------------------
-		if (Q_stricmp(skeletonName, modelName)!=0)
+		if (Q_stricmp(skeletonName, modelDir)!=0)
 		{
 			const int iGLAIndexToCheckForSkip = (Q_stricmp(skeletonName, "_humanoid")?-1:gi.G2API_PrecacheGhoul2Model("models/players/_humanoid/_humanoid.gla")); // ;-)
 
-			G_ParseAnimationEvtFile(0, modelName, fileIndex, iGLAIndexToCheckForSkip, true);
+			G_ParseAnimationEvtFile(0, modelDir, fileIndex, iGLAIndexToCheckForSkip, true);
 		}
 	}
 

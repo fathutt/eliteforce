@@ -337,7 +337,7 @@ STRUCT (
     INT	    ( type )
 , vktcGen_t )
 
-#if defined(PER_PIXEL_LIGHTING) || defined(USE_LIGHT_VECTOR) || defined(USE_VBO_MODEL) || defined(IS_REFRACTION_GLSL) || defined(IS_GEN_FRAG_GLSL) || defined(IS_LIQUID_GLSL)
+#if defined(GLOBAL_SHADER_C) || defined(PER_PIXEL_LIGHTING) || defined(USE_LIGHT_VECTOR) || defined(USE_VBO_MODEL) || defined(IS_REFRACTION_GLSL) || defined(IS_GEN_FRAG_GLSL) || defined(IS_LIQUID_GLSL)
     #define TCMOD_T(n)          vktcMod_t n;
     #define TCGEN_T(n)          vktcGen_t n;
     #define BUMDLE_T(n)         vkBundle_t n;

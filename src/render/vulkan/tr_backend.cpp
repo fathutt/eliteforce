@@ -22,6 +22,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "tr_local.h"
+#include "tr_dfo.h"
 #include "../../core/profile.h"
 #include "tr_allocator.h"
 #include "tr_WorldEffects.h"
@@ -344,7 +345,6 @@ static void RB_SubmitDrawSurfs( drawSurf_t *drawSurfs, int numDrawSurfs, float o
 	int			oldFogNum = -1;
 	int			oldReType = -1;
 	int			oldCubemapIndex = -1;
-	CBoneCache *oldBoneCache = nullptr;
 
 	qboolean	push_constant;
 
@@ -363,17 +363,6 @@ static void RB_SubmitDrawSurfs( drawSurf_t *drawSurfs, int numDrawSurfs, float o
 		// if we're rendering glowing objects, but this shader has no stages with glow, skip it!
 		if ( backEnd.isGlowPass && !shader->hasGlow )
 			continue;
-
-		if ( *drawSurf->surface == SF_MDX )
-		{
-			if ( ((CRenderableSurface*)drawSurf->surface)->boneCache != oldBoneCache )
-			{
-				RB_EndSurface();
-				RB_BeginSurface(shader, fogNum, cubemapIndex);
-				oldBoneCache = ((CRenderableSurface*)drawSurf->surface)->boneCache;
-				vk.cmd->bones_ubo_offset = RB_GetBoneUboOffset((CRenderableSurface*)drawSurf->surface);
-			}
-		}
 
 		if (shader == oldShader &&
 			fogNum == oldFogNum &&
@@ -926,35 +915,6 @@ static void vk_update_entity_constants( const trRefdef_t *refdef ) {
 	vk.cmd->entity_ubo_offset[REFENTITYNUM_WORLD] = vk_append_uniform( &uniform, sizeof(uniform), vk.uniform_entity_item_size );
 }
 
-static void vk_update_ghoul2_constants( const trRefdef_t *refdef ) {
-	uint32_t i;
-
-	for ( i = 0; i < refdef->num_entities; i++ )
-	{
-		const trRefEntity_t *ent = &refdef->entities[i];
-		if (ent->e.reType != RT_MODEL)
-			continue;
-
-		model_t *model = R_GetModelByHandle(ent->e.hModel);
-		if (!model)
-			continue;
-
-		switch (model->type)
-		{
-		case MOD_MDXM:
-		case MOD_BAD:
-		{
-			// Transform Bones and upload them
-			RB_TransformBones( ent, refdef );
-		}
-		break;
-
-		default:
-			break;
-		}
-	}
-}
-
 static void vk_update_fog_constants(const trRefdef_t* refdef)
 {
 	uint32_t i;
@@ -1003,7 +963,6 @@ static void RB_UpdateUniformConstants( const trRefdef_t *refdef, const viewParms
 	// after the shadow atlas is filled, copies it.
 	vk_update_light_constants( refdef, viewParms, qtrue );
 	vk_update_entity_constants( refdef );
-	vk_update_ghoul2_constants( refdef );
 	vk_update_fog_constants( refdef );
 }
 
@@ -2593,7 +2552,7 @@ const void	*RB_SwapBuffers( const void *data ) {
 	// finish any 2D drawing if needed
 	RB_EndSurface();
 
-	ResetGhoul2RenderableSurfaceHeap();
+	R_DfoBeginFrame();
 
 	// texture swapping test
 	if ( r_showImages->integer ) {
@@ -2744,7 +2703,7 @@ RB_ExecuteRenderCommands
 extern const void *R_DrawWireframeAutomap( const void *data ); //tr_world.cpp
 void RB_ExecuteRenderCommands( const void *data ) {
 	if ( vk.device == VK_NULL_HANDLE ) {
-		ResetGhoul2RenderableSurfaceHeap();
+		R_DfoBeginFrame();
 		backEnd.doneSurfaces = qfalse;
 		backEnd.pc.msec = 0;
 		return;

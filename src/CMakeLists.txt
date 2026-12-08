@@ -309,40 +309,12 @@ set(EngineLibraries ${EngineLibraries} Threads::Threads)
 
 
 	set(EngineRendererFiles
-		"${SrcDir}/render/common/mdx_format.h"
+		"${SrcDir}/core/dfo_g2_types.h"
 		"${SrcDir}/render/common/tr_public.h"
 		"${SrcDir}/render/common/tr_types.h"
 		)
 	source_group("renderer" FILES ${EngineRendererFiles})
 	set(EngineFiles ${EngineFiles} ${EngineRendererFiles})
-
-
-
-	# Ghoul2 files
-	set(EngineGhoul2Files
-		"${SrcDir}/render/ghoul2/G2.h"
-		"${SrcDir}/render/ghoul2/g2_local.h"
-		"${SrcDir}/render/ghoul2/ghoul2_gore.h"
-		)
-
-	# Phase 2.3: the skeleton, bolt, bone and surface halves of Ghoul2 live in
-	# the engine rather than inside the renderer. They are animation and
-	# collision logic; the only reason they were ever in a renderer is that
-	# Ghoul2 arrived as one piece. G2_misc.cpp is still over there, held by gore,
-	# which genuinely is drawing.
-	#
-	# Attached to the target below rather than to EngineFiles, because they ask
-	# the model registry four questions and the answers come from the renderer
-	# linked in beside them. The JK2 engine still loads its renderer at runtime
-	# and gets its Ghoul2 from there, exactly as it did.
-	set(EngineGhoul2Sources
-		"${SrcDir}/render/ghoul2/G2_API.cpp"
-		"${SrcDir}/render/ghoul2/G2_bolts.cpp"
-		"${SrcDir}/render/ghoul2/G2_bones.cpp"
-		"${SrcDir}/render/ghoul2/G2_surfaces.cpp"
-		)
-	source_group("ghoul2" FILES ${EngineGhoul2Files})
-	set(EngineFiles ${EngineFiles} ${EngineGhoul2Files})
 
 
 	# The animation name table. Which game's is decided per engine, inside
@@ -531,8 +503,6 @@ set(EngineLibraries ${EngineLibraries} Threads::Threads)
 
 		if(BuildRdVulkan)
 			target_link_libraries(${Engine} ${RDVulkanRenderer})
-			target_sources(${Engine} PRIVATE ${EngineGhoul2Sources})
-			source_group("ghoul2" FILES ${EngineGhoul2Sources})
 		endif()
 	endif(BuildEngine)
 

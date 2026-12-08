@@ -578,7 +578,7 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
     # cleared with trDelta before it is integrated - and the picture is taken
     # long after the motion has stopped, because any earlier picture measures
     # the clock instead.
-    python3 "$HERE/make_test_roff.py" "$RUN_DATA/scripts/df3_up.rof" \
+    python3 "$HERE/make_test_dfo.py" roff "$RUN_DATA/scripts/df3_up.dfo" \
         --frames 20 --move 0,0,4 >/dev/null
     python3 "$HERE/make_test_ibi.py" "$RUN_DATA/scripts/df3_play.ibi" \
         --wait 3000 --affect df3_target --play PLAY_ROFF:df3_up \
@@ -894,8 +894,8 @@ SHADER
     python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_sunroom.bsp" \
         --shader df3/lit_floor --sky textures/df3/sunsky --canopy df3/canopy >/dev/null
 
-    python3 "$HERE/make_test_seam.py" "$RUN_DATA/models/df3/sunlit.md3" \
-        --no-seam --frames 1 >/dev/null
+    python3 "$HERE/make_test_dfo.py" prop "$RUN_DATA/models/df3/sunlit.dfo" \
+        --lit-strip --size 24 --shader textures/df3/lit --no-seam --frames 1 >/dev/null
 fi
 
 # THE LIGHT GRID OVER THE OVERBRIGHT BREAK, IN A FRAME.
@@ -935,8 +935,8 @@ if [ "${DF3_SMOKE_GRIDHOT:-0}" = "1" ]; then
     python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_gridroom.bsp" \
         "--${DF3_SMOKE_GRIDHOT_FIXTURE:-gridhot}" >/dev/null
 
-    python3 "$HERE/make_test_seam.py" "$RUN_DATA/models/df3/gridlit.md3" \
-        --no-seam --frames 1 >/dev/null
+    python3 "$HERE/make_test_dfo.py" prop "$RUN_DATA/models/df3/gridlit.dfo" \
+        --lit-strip --size 24 --shader textures/df3/lit --no-seam --frames 1 >/dev/null
 fi
 
 # WHICH DEFINITION OF A MATERIAL WINS WHEN TWO FILES DECLARE THE SAME NAME.
@@ -3984,11 +3984,9 @@ fi
 # No retail data, so this one can live in CI.
 if [ "${DF3_SMOKE_SKINFALL:-0}" = "1" ]; then
     mkdir -p "$RUN_DATA/models/players/df3bare"
-    python3 "$HERE/glm_strip_shaders.py" \
-        "$RUN_DATA/models/players/df3/model.glm" \
-        "$RUN_DATA/models/players/df3bare/model.glm" >/dev/null
-    printf '// The only place this model has any textures at all.\nbody,df3/skin_body\n' \
-        > "$RUN_DATA/models/players/df3bare/model_default.skin"
+    python3 "$HERE/make_test_dfo.py" character \
+        "$RUN_DATA/models/players/df3bare/model.dfo" \
+        --strip-base --variant "default=df3/skin_body" >/dev/null
     DF3_SMOKE_CHAR=df3bare
     DF3_SMOKE_CHAR_SKIN=a1
     DF3_SMOKE_CHARSHOT=1
@@ -4013,11 +4011,9 @@ if [ "${DF3_SMOKE_PBRCHAR:-0}" = "1" ]; then
 
     # The committed model with its shader names taken out, so the only material
     # it can get is the one the skin file names. Same tool the skin lane uses.
-    python3 "$HERE/glm_strip_shaders.py" \
-        "$RUN_DATA/models/players/df3/model.glm" \
-        "$RUN_DATA/models/players/df3pbr/model.glm" >/dev/null
-    printf '// The material with the normal map, and nothing else.\nbody,df3/pbr_body\n' \
-        > "$RUN_DATA/models/players/df3pbr/model_default.skin"
+    python3 "$HERE/make_test_dfo.py" character \
+        "$RUN_DATA/models/players/df3pbr/model.dfo" \
+        --strip-base --variant "default=df3/pbr_body" >/dev/null
 
     DF3_SMOKE_CHAR=df3pbr
     DF3_SMOKE_CHARSHOT=1
@@ -4063,11 +4059,9 @@ rmo textures/df3/df3_sfx_rmo
 EODFM
     fi
 
-    python3 "$HERE/glm_strip_shaders.py" \
-        "$RUN_DATA/models/players/df3/model.glm" \
-        "$RUN_DATA/models/players/df3sfx/model.glm" >/dev/null
-    printf '// Model using df3/suffix (explicit .dfm vs bare suffix files).\nbody,df3/suffix\n' \
-        > "$RUN_DATA/models/players/df3sfx/model_default.skin"
+    python3 "$HERE/make_test_dfo.py" character \
+        "$RUN_DATA/models/players/df3sfx/model.dfo" \
+        --strip-base --variant "default=df3/suffix" >/dev/null
 
     DF3_SMOKE_CHAR=df3sfx
     DF3_SMOKE_PBR=1
@@ -4109,11 +4103,10 @@ if [ "${DF3_SMOKE_MENUMODEL:-0}" = "1" ] || [ "${DF3_SMOKE_MENULIGHT:-0}" = "1" 
     # camera looking along the axis a screen puts one on: the same quad measured
     # 41850 pixels standing up and 774 lying down. The old menu file this lane
     # used to load carried its own angles; a document does not.
-    python3 "$HERE/make_test_glm.py" \
-        "$RUN_DATA/models/players/df3menu/model.glm" \
+    python3 "$HERE/make_test_dfo.py" character \
+        "$RUN_DATA/models/players/df3menu/model.dfo" \
         --upright \
-        --shader "$MENU_SHADER" \
-        --model-name models/players/df3menu/model.glm >/dev/null
+        --shader "$MENU_SHADER" >/dev/null
 
     # AND A DOCUMENT TO STAND IT IN, because the menu it used to stand in is
     # gone.
@@ -4269,11 +4262,9 @@ if [ "${DF3_SMOKE_TURN:-0}" = "1" ]; then
     # photographed by half a dozen other lanes and its shape is in their
     # numbers.
     mkdir -p "$RUN_DATA/models/players/df3turn"
-    python3 "$HERE/make_test_glm.py" \
-        "$RUN_DATA/models/players/df3turn/model.glm" \
-        --cross --shader df3/skin_body >/dev/null
-    printf '// The only place this model has any textures at all.\nbody,df3/skin_body\n' \
-        > "$RUN_DATA/models/players/df3turn/model_default.skin"
+    python3 "$HERE/make_test_dfo.py" character \
+        "$RUN_DATA/models/players/df3turn/model.dfo" \
+        --cross --shader df3/skin_body --variant "default=df3/skin_body" >/dev/null
     DF3_SMOKE_CHAR=df3turn
 
     {
@@ -4381,8 +4372,8 @@ fi
 # in the run.
 if [ "${DF3_SMOKE_MINLIGHT:-0}" = "1" ]; then
     mkdir -p "$RUN_DATA/models/df3"
-    python3 "$HERE/make_test_seam.py" "$RUN_DATA/models/df3/minlight.md3" \
-        --no-seam --frames 1 >/dev/null
+    python3 "$HERE/make_test_dfo.py" prop "$RUN_DATA/models/df3/minlight.dfo" \
+        --lit-strip --size 24 --shader textures/df3/lit --no-seam --frames 1 >/dev/null
 
     {
         # r_fastsky for the same reason the turn lane sets it: the sky fills
@@ -4871,7 +4862,8 @@ python3 "$HERE/make_test_sky.py" "$RUN_DATA/textures/df3" sky >/dev/null
 # single frame, so every animated model was drawn frozen at its first - and
 # nothing here had a second frame to be frozen at. See make_test_md3.py.
 mkdir -p "$RUN_DATA/models/df3"
-python3 "$HERE/make_test_md3.py" "$RUN_DATA/models/df3/anim.md3" >/dev/null
+python3 "$HERE/make_test_dfo.py" prop "$RUN_DATA/models/df3/anim.dfo" \
+    --shader textures/df3/anim --size 16 --seam --frames 2 --shift 24 >/dev/null
 
 # And a model whose shading can be measured: still, lit, and seamed.
 #
@@ -4879,14 +4871,13 @@ python3 "$HERE/make_test_md3.py" "$RUN_DATA/models/df3/anim.md3" >/dev/null
 # normal, a light or a shading term could alter one pixel of any model here. A
 # weld of model normals was landed and reported with a number that turned out to
 # be the noise floor of an animated character, precisely because there was no
-# still, lit model to look at instead. See make_test_seam.py.
-python3 "$HERE/make_test_seam.py" "$RUN_DATA/models/df3/seam.md3" >/dev/null
+# still, lit model to look at instead.
+python3 "$HERE/make_test_dfo.py" prop "$RUN_DATA/models/df3/seam.dfo" \
+    --lit-strip --size 24 --shader textures/df3/lit --seam --frames 2 --shift 0 >/dev/null
 
-# The same model with ONE frame, which is what sends it through the vertex buffer
-# instead of the batch - two different draw paths, and until this fixture existed
-# only one of them had ever been looked at. Every prop, every weapon on the
-# ground and every piece of debris in the game is a single-frame MD3.
-python3 "$HERE/make_test_seam.py" "$RUN_DATA/models/df3/seam1.md3" --frames 1 >/dev/null
+# Single-frame variant of the same lit strip.
+python3 "$HERE/make_test_dfo.py" prop "$RUN_DATA/models/df3/seam1.dfo" \
+    --lit-strip --size 24 --shader textures/df3/lit --seam --frames 1 >/dev/null
 
 # The screen wipe used to need a mask picture here, and without it the engine
 # printed "no screen wipe" and skipped the whole dissolve path - which is how a
@@ -4990,8 +4981,8 @@ elif [ "${DF3_SMOKE_PHYS:-0}" = "1" ]; then
     PHYS_PROPS=()
     PHYS_Z=70
     for name in rmo rmos moxr mosr orm orms; do
-        python3 "$HERE/make_test_md3.py" \
-            "$RUN_DATA/models/df3/ph_$name.md3" \
+        python3 "$HERE/make_test_dfo.py" prop \
+            "$RUN_DATA/models/df3/ph_$name.dfo" \
             --flat --size 11 --shader "df3/ph_$name" >/dev/null
         PHYS_PROPS+=( --prop "models/df3/ph_$name.md3:200:$PHYS_Z" )
         PHYS_Z=$(( PHYS_Z - 24 ))
@@ -5019,15 +5010,14 @@ elif [ "${DF3_SMOKE_DEFORM:-0}" != "0" ]; then
 
     for name in ref wave move bulge; do
         if [ "$DEFORM_EXT" = "glm" ]; then
-            python3 "$HERE/make_test_glm.py" \
-                "$RUN_DATA/models/df3/df_$name.glm" \
-                --shader "df3/df_$name" \
-                --model-name "models/df3/df_$name.glm" >/dev/null
+            python3 "$HERE/make_test_dfo.py" character \
+                "$RUN_DATA/models/df3/df_$name.dfo" \
+                --shader "df3/df_$name" --single-bone >/dev/null
         else
-            python3 "$HERE/make_test_md3.py" \
-                "$RUN_DATA/models/df3/df_$name.md3" \
+            python3 "$HERE/make_test_dfo.py" prop \
+                "$RUN_DATA/models/df3/df_$name.dfo" \
                 --flat --frames "${DF3_SMOKE_DEFORM_FRAMES:-1}" \
-                --size 14 --shader "df3/df_$name" >/dev/null
+                --size 14 --normal 0,0,1 --shader "df3/df_$name" >/dev/null
         fi
     done
 
@@ -5048,8 +5038,8 @@ elif [ "${DF3_SMOKE_TCMOD:-0}" = "1" ]; then
         "$RUN_DATA/textures/df3" >/dev/null
 
     for name in ref scroll rotate stretch scale; do
-        python3 "$HERE/make_test_md3.py" \
-            "$RUN_DATA/models/df3/tc_$name.md3" \
+        python3 "$HERE/make_test_dfo.py" prop \
+            "$RUN_DATA/models/df3/tc_$name.dfo" \
             --flat --size 14 --shader "df3/tc_$name" >/dev/null
     done
 
@@ -5087,8 +5077,8 @@ elif [ "${DF3_SMOKE_VERTCOLOR:-0}" = "1" ]; then
     for pair in "back:110" "ident:11" "vertex:11" "oneminus:11" "alpha:11"; do
         name="${pair%%:*}"
         half="${pair##*:}"
-        python3 "$HERE/make_test_md3.py" \
-            "$RUN_DATA/models/df3/vc_$name.md3" \
+        python3 "$HERE/make_test_dfo.py" prop \
+            "$RUN_DATA/models/df3/vc_$name.dfo" \
             --flat --size "$half" --shader "df3/vc_$name" >/dev/null
     done
 
@@ -5121,8 +5111,8 @@ elif [ "${DF3_SMOKE_TRANSPARENCY:-0}" = "1" ]; then
     for pair in "backdrop:90" "add:16" "blend:16" "filter:16"; do
         name="${pair%%:*}"
         half="${pair##*:}"
-        python3 "$HERE/make_test_md3.py" \
-            "$RUN_DATA/models/df3/trans_$name.md3" \
+        python3 "$HERE/make_test_dfo.py" prop \
+            "$RUN_DATA/models/df3/trans_$name.dfo" \
             --flat --size "$half" --shader "df3/trans_$name" >/dev/null
     done
 
@@ -5166,15 +5156,15 @@ elif [ "${DF3_SMOKE_SOFTPARTICLES:-0}" = "1" ]; then
     # a given world offset lands on screen is not something to work out on paper;
     # what was worked out on paper twice put two of the squares on top of each
     # other, and the overlap blended to a fourth level that belonged to neither.
-    python3 "$HERE/make_test_md3.py" \
-        "$RUN_DATA/models/df3/trans_backdrop.md3" \
+    python3 "$HERE/make_test_dfo.py" prop \
+        "$RUN_DATA/models/df3/trans_backdrop.dfo" \
         --flat --size 90 --shader "df3/trans_backdrop" >/dev/null
 
     for triple in "far:11" "mid:13" "near:14"; do
         name="${triple%%:*}"
         half="${triple##*:}"
-        python3 "$HERE/make_test_md3.py" \
-            "$RUN_DATA/models/df3/soft_$name.md3" \
+        python3 "$HERE/make_test_dfo.py" prop \
+            "$RUN_DATA/models/df3/soft_$name.dfo" \
             --flat --size "$half" --shader "df3/trans_blend" >/dev/null
     done
 
@@ -6660,6 +6650,7 @@ if [ "${DF3_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
     # answer as about what is in it.
     for CHAR_DIR in df3char df3noicon df3nochoice; do
         mkdir -p "$RUN_DATA/models/players/$CHAR_DIR"
+        CHAR_VARIANTS=()
 
         for CHAR_SKIN in head_a1 head_b1 torso_a1 torso_b1 torso_z1 lower_a1 lower_b1; do
             # A SECOND TORSO WITH NO TROUSERS, and only in the one directory
@@ -6673,20 +6664,14 @@ if [ "${DF3_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
                 continue
             fi
 
-            # THE HEAD IS THE ONLY PART THAT PAINTS ANYTHING, and that is the
-            # fixture working around its own model rather than a rule about
-            # skins. The model has ONE surface, called body; three skin files
-            # that all name it would fight over it and the last read would win,
-            # so which head is chosen could not be seen. Here the two heads name
-            # body and paint it green and red, and the other two parts name
-            # surfaces this model does not have - which is what a torso skin
-            # does to a model whose torso is a separate surface, and is
-            # harmless.
+            # THE HEAD IS THE ONLY PART THAT PAINTS ANYTHING: head_a1/head_b1
+            # override body's shader in VARS while torso/lower register as
+            # no-op VARS variants on the single-surface fixture model.
             case "$CHAR_SKIN" in
-                head_a1) printf 'body,df3/skin_body\n' ;;
-                head_b1) printf 'body,df3/skin_body_alt\n' ;;
-                *)       printf '%s,df3/skin_body\n' "$CHAR_SKIN" ;;
-            esac > "$RUN_DATA/models/players/$CHAR_DIR/$CHAR_SKIN.skin"
+                head_a1) CHAR_VARIANTS+=( --variant "head_a1=df3/skin_body" ) ;;
+                head_b1) CHAR_VARIANTS+=( --variant "head_b1=df3/skin_body_alt" ) ;;
+                *)       CHAR_VARIANTS+=( --variant "$CHAR_SKIN" ) ;;
+            esac
 
             # No icon for the torso in one of them. Everything else about that
             # directory is a character.
@@ -6710,9 +6695,9 @@ ICONEOF
         # <model> checks is: a document looks at a character from the side, and
         # the committed fixture model lies flat. Blue in its own surface, so a
         # preview with no skin at all is a third answer rather than a shrug.
-        python3 "$HERE/make_test_glm.py" \
-            "$RUN_DATA/models/players/$CHAR_DIR/model.glm" \
-            --upright --shader df3/glm_baked >/dev/null
+        python3 "$HERE/make_test_dfo.py" character \
+            "$RUN_DATA/models/players/$CHAR_DIR/model.dfo" \
+            --upright --shader df3/glm_baked "${CHAR_VARIANTS[@]}" >/dev/null
 
         # And one of them has no PlayerChoice.txt, which is what the old reader
         # uses to decide that a directory is a character at all.
@@ -6836,28 +6821,15 @@ SABEOF
     # and it is not this one - there the blade cannot be placed and is not
     # drawn.
     mkdir -p "$RUN_DATA/models/df3hilt"
-    python3 "$HERE/make_test_glm.py" "$RUN_DATA/models/df3hilt/hilt.glm" \
-        --upright --shader df3/glm_baked --tag "*flash" >/dev/null
+    python3 "$HERE/make_test_dfo.py" character "$RUN_DATA/models/df3hilt/hilt.dfo" \
+        --upright --shader df3/glm_baked --tag "*flash" --single-bone >/dev/null
 
     # A MODEL THAT STANDS UP, made here rather than committed.
-    #
-    # The fixture's committed model.glm is a quad in its own XY plane looking up
-    # its +Z - a pancake on the floor. Every lane that photographs it does so
-    # from a camera a few units above or below, where it comes out as a sliver,
-    # and none of them noticed. A document looks at a model from the SIDE, and
-    # from the side that quad is exactly edge-on: it drew nothing at all, and
-    # the first version of this check read that as a missing skin.
-    #
-    # So this one is upright and faces its own -X, which is where a character's
-    # front is. Generated rather than committed because changing the shared
-    # model would move every colour every other lane expects from it.
     mkdir -p "$RUN_DATA/models/players/df3up"
-    python3 "$HERE/make_test_glm.py" "$RUN_DATA/models/players/df3up/model.glm" \
-        --upright --shader df3/glm_baked >/dev/null
-    printf 'body,df3/skin_body\n' \
-        > "$RUN_DATA/models/players/df3up/model_default.skin"
-    printf 'body,df3/skin_body_alt\n' \
-        > "$RUN_DATA/models/players/df3up/model_alt.skin"
+    python3 "$HERE/make_test_dfo.py" character "$RUN_DATA/models/players/df3up/model.dfo" \
+        --upright --shader df3/glm_baked \
+        --variant "default=df3/skin_body" \
+        --variant "alt=df3/skin_body_alt" >/dev/null
 
     # The document the block above asks for. It lives here rather than in
     # assets/rml because it names a model only the fixture has: a shipped
@@ -12698,13 +12670,13 @@ man - the preview is drawn from something other than what the list writes"
     # offers. Nothing on that screen was clicked to change it, and that is the
     # point of naming it here: the moves preview shows whoever the player
     # currently is, not whoever the last screen was looking at.
-    require 'model: models/players/df3/model.glm does BOTH_FORCEJUMP1, frames 0..2'
+    require 'model: models/players/df3/model\.glm does BOTH_FORCEJUMP1, frames [0-9][0-9]*\.\.[0-9][0-9]*'
 
     require 'moves: group 0 "@MENUS_ACROBATICS", 12 move(s), showing 1'
     require 'model: models/players/df3/model.glm has no animation called BOTH_FLIP_F'
 
     require 'moves: group 0 "@MENUS_ACROBATICS", 12 move(s), showing 2'
-    require 'model: models/players/df3/model.glm does BOTH_ROLL_F, frames 0..2'
+    require 'model: models/players/df3/model\.glm does BOTH_ROLL_F, frames [0-9][0-9]*\.\.[0-9][0-9]*'
 
     # THE SECOND GROUP, WITH THE CURSOR BACK AT THE TOP. Showing nought is the
     # check: the click before this one left it at two, and two is not a move

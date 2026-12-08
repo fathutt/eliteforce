@@ -136,8 +136,8 @@ public:
 	animation_t		animations[MAX_ANIMATIONS];
 	animevent_t		torsoAnimEvents[MAX_ANIM_EVENTS];
 	animevent_t		legsAnimEvents[MAX_ANIM_EVENTS];
-	unsigned char	torsoAnimEventCount;
-	unsigned char	legsAnimEventCount;
+	int				torsoAnimEventCount;
+	int				legsAnimEventCount;
 
 
 	void sg_export(
@@ -150,11 +150,16 @@ public:
 		// the reader knows how many follow.
 		saved_game.write<int32_t>(numAnimations);
 		saved_game.write<>(animations, numAnimations);
-		saved_game.write<>(torsoAnimEvents);
-		saved_game.write<>(legsAnimEvents);
-		saved_game.write<uint8_t>(torsoAnimEventCount);
-		saved_game.write<uint8_t>(legsAnimEventCount);
-		saved_game.skip(2);
+		saved_game.write<int32_t>(torsoAnimEventCount);
+		if ( torsoAnimEventCount > 0 )
+		{
+			saved_game.write<>(torsoAnimEvents, torsoAnimEventCount);
+		}
+		saved_game.write<int32_t>(legsAnimEventCount);
+		if ( legsAnimEventCount > 0 )
+		{
+			saved_game.write<>(legsAnimEvents, legsAnimEventCount);
+		}
 	}
 
 	void sg_import(
@@ -175,20 +180,6 @@ public:
 
 		saved_game.read<>(animations, numAnimations);
 
-		// AND THE REST TO WHAT A FRESH TABLE HOLDS. A loaded game has to behave
-		// as though the .cfg had just been read; without this the tail would be
-		// whatever the previous level left in the slot.
-		//
-		// One animation_t in both games since save format 18 - eight bytes,
-		// glaIndex, and the initial lerp is abs(frameLerp) - so this block
-		// is the same in both, and the fields below are exactly what the
-		// table initialisers write.
-		//
-		// loopFrames and glaIndex are NOT written by NPC_InitAnimTable, which
-		// means a freshly initialised table leaves them at whatever was in the
-		// memory - a gap that predates this change. They are set here because
-		// leaving them from a previous level would be worse, not because the
-		// initialiser does it.
 		for ( int i = numAnimations; i < MAX_ANIMATIONS; i++ )
 		{
 			animations[i].firstFrame = 0;
@@ -198,11 +189,47 @@ public:
 			animations[i].glaIndex = 0;
 		}
 
-		saved_game.read<>(torsoAnimEvents);
-		saved_game.read<>(legsAnimEvents);
-		saved_game.read<uint8_t>(torsoAnimEventCount);
-		saved_game.read<uint8_t>(legsAnimEventCount);
-		saved_game.skip(2);
+		saved_game.read<int32_t>(torsoAnimEventCount);
+		if ( torsoAnimEventCount < 0 || torsoAnimEventCount > MAX_ANIM_EVENTS )
+		{
+			G_Error( "animFileSet_t: torsoAnimEventCount is %d, which is outside 0..%d",
+				torsoAnimEventCount, MAX_ANIM_EVENTS );
+		}
+		if ( torsoAnimEventCount > 0 )
+		{
+			saved_game.read<>(torsoAnimEvents, torsoAnimEventCount);
+		}
+		for ( int i = torsoAnimEventCount; i < MAX_ANIM_EVENTS; i++ )
+		{
+			torsoAnimEvents[i].eventType = AEV_NONE;
+			torsoAnimEvents[i].keyFrame = (unsigned short)-1;
+			torsoAnimEvents[i].stringData = NULL;
+			torsoAnimEvents[i].modelOnly = 0;
+			torsoAnimEvents[i].glaIndex = 0;
+			for ( int j = 0; j < AED_ARRAY_SIZE; j++ )
+				torsoAnimEvents[i].eventData[j] = -1;
+		}
+
+		saved_game.read<int32_t>(legsAnimEventCount);
+		if ( legsAnimEventCount < 0 || legsAnimEventCount > MAX_ANIM_EVENTS )
+		{
+			G_Error( "animFileSet_t: legsAnimEventCount is %d, which is outside 0..%d",
+				legsAnimEventCount, MAX_ANIM_EVENTS );
+		}
+		if ( legsAnimEventCount > 0 )
+		{
+			saved_game.read<>(legsAnimEvents, legsAnimEventCount);
+		}
+		for ( int i = legsAnimEventCount; i < MAX_ANIM_EVENTS; i++ )
+		{
+			legsAnimEvents[i].eventType = AEV_NONE;
+			legsAnimEvents[i].keyFrame = (unsigned short)-1;
+			legsAnimEvents[i].stringData = NULL;
+			legsAnimEvents[i].modelOnly = 0;
+			legsAnimEvents[i].glaIndex = 0;
+			for ( int j = 0; j < AED_ARRAY_SIZE; j++ )
+				legsAnimEvents[i].eventData[j] = -1;
+		}
 	}
 }; // animFileSet_t
 

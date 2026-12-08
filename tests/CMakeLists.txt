@@ -217,7 +217,6 @@ df3_add_cxx_test(ext_data_test         ASAN CXX_STD 17 SOURCES ext_data_test.cpp
 df3_add_cxx_test(wav_parse_test        ASAN CXX_STD 17 SOURCES wav_parse_test.cpp)
 df3_add_cxx_test(snd_dsp_test          ASAN CXX_STD 17 SOURCES snd_dsp_test.cpp)
 df3_add_cxx_test(roq_check_test        ASAN CXX_STD 17 SOURCES roq_check_test.cpp)
-df3_add_cxx_test(roff_check_test       ASAN CXX_STD 17 SOURCES roff_check_test.cpp)
 df3_add_cxx_test(strip_ext_test        ASAN CXX_STD 17 SOURCES strip_ext_test.cpp)
 df3_add_cxx_test(inside_quotes_test    ASAN CXX_STD 17 SOURCES inside_quotes_test.cpp)
 df3_add_cxx_test(amb_parse_test        ASAN CXX_STD 17 SOURCES amb_parse_test.cpp)
@@ -239,9 +238,7 @@ endif()
 df3_add_cxx_test(force_floor_test      ASAN CXX_STD 17 SOURCES force_floor_test.cpp)
 df3_add_cxx_test(force_side_test       ASAN CXX_STD 17 SOURCES force_side_test.cpp)
 df3_add_cxx_test(decode_sink_test      ASAN CXX_STD 17 SOURCES decode_sink_test.cpp)
-df3_add_cxx_test(skin_parse_test       ASAN CXX_STD 17 SOURCES skin_parse_test.cpp)
 df3_add_cxx_test(saved_game_chunk_test ASAN CXX_STD 17 SOURCES saved_game_chunk_test.cpp)
-df3_add_cxx_test(g2_save_bounds_test   ASAN CXX_STD 17 SOURCES g2_save_bounds_test.cpp)
 df3_add_cxx_test(save_cstring_test     ASAN CXX_STD 17 SOURCES save_cstring_test.cpp)
 df3_add_cxx_test(cg_select_bounds_test ASAN CXX_STD 17 SOURCES cg_select_bounds_test.cpp)
 df3_add_cxx_test(rml_text_test         ASAN CXX_STD 17 SOURCES rml_text_test.cpp)
@@ -272,21 +269,11 @@ df3_add_cxx_test(png_bounds_test ASAN CXX_STD 17
 )
 
 df3_add_cxx_test(sp_parse_test         ASAN CXX_STD 17 SOURCES sp_parse_test.cpp)
-df3_add_cxx_test(ghoul2_bonemap_test   OPT  SOURCES ghoul2_bonemap_test.cpp)
 df3_add_cxx_test(image_tga_test        ASAN CXX_STD 17
 	SOURCES image_tga_test.cpp "${CMAKE_SOURCE_DIR}/src/render/vulkan/tr_image_tga_decode.cpp"
 )
 df3_add_cxx_test(bsp_header_test       ASAN CXX_STD 17
 	SOURCES bsp_header_test.cpp "${CMAKE_SOURCE_DIR}/src/core/cm_bsp_check.cpp"
-)
-df3_add_cxx_test(mdx_header_test       ASAN CXX_STD 17
-	SOURCES mdx_header_test.cpp "${CMAKE_SOURCE_DIR}/src/render/common/mdx_check.cpp"
-)
-df3_add_cxx_test(mdx_weld_test         ASAN CXX_STD 17
-	SOURCES
-		mdx_weld_test.cpp
-		"${CMAKE_SOURCE_DIR}/src/render/common/mdx_weld.cpp"
-		"${CMAKE_SOURCE_DIR}/src/asset/normal_weld.cpp"
 )
 df3_add_cxx_test(image_header_test     ASAN CXX_STD 17
 	SOURCES image_header_test.cpp "${CMAKE_SOURCE_DIR}/src/render/common/image_header.cpp"
@@ -303,9 +290,6 @@ df3_add_cxx_test(qstring_test          ASAN CXX_STD 17
 	DEFINES ${_df3_test_arch_def}
 )
 df3_add_cxx_test(vec3_test             OPT_EXTRA CXX_STD 17 SOURCES vec3_test.cpp)
-df3_add_cxx_test(mdx_deep_test         ASAN CXX_STD 17
-	SOURCES mdx_deep_test.cpp "${CMAKE_SOURCE_DIR}/src/render/common/mdx_check.cpp"
-)
 df3_add_cxx_test(campaign_test         ASAN CXX_STD 17
 	SOURCES campaign_test.cpp "${CMAKE_SOURCE_DIR}/src/core/campaign.cpp"
 )
