@@ -1,0 +1,270 @@
+/*
+===========================================================================
+Copyright (C) 2026 DF3 Engine contributors
+
+DF3 Engine is free software; you can redistribute it and/or modify it under
+the terms of the GNU General Public License version 2 as published by the
+Free Software Foundation -- version 2 only, not "or any later version".
+===========================================================================
+*/
+
+// ASan/UBSan unit tests for MDL-05 core runtime (src/asset/dfo_runtime.{h,cpp}):
+//   - G2-03: Engine-side bone cache (no redundant recomputation when stationary)
+//   - G2-04: Cached skinned collision trace (zero vertex re-skinning across
+//            repeated traces while skeleton is unchanged; rebuilds on move)
+//   - G2-01: Skin gore decal clipping against 6 planes (uaxis basis + depth
+//            clipping + non-zero trace radius + UV in [0,1] + expiry pruning)
+//   - G2-02: DfoInstanceList::AddModel refuses null/invalid model without
+//            growing or leaving an empty slot
+//   - SUBT visibility (default-off, no-descendants), VARS material overrides,
+//     PNTS attachment socket evaluation, and strict state serialization.
+
+#include "src/asset/dfo.h"
+#include "src/asset/dfo_anim.h"
+#include "src/asset/dfo_df3.h"
+#include "src/asset/dfo_runtime.h"
+
+#include <cmath>
+#include <cstdio>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace
+{
+
+int gFailures = 0;
+
+void Check(bool cond, const char* msg)
+{
+	if (!cond)
+	{
+		std::fprintf(stderr, "FAIL: %s\n", msg);
+		++gFailures;
+	}
+}
+
+bool Near(float a, float b, float eps = 1e-3f)
+{
+	return std::fabs(a - b) <= eps;
+}
+
+std::shared_ptr<const dfo_rt::DfoModel> BuildQuadModel()
+{
+	// 2-bone model with a 20x20 quad on plane X=0 facing +X (CW in DF3:
+	// (0,-10,-10), (0,-10,10), (0,10,10), (0,10,-10)).
+	Df2Dfo dfo;
+	dfo_df3::InitModelDefaults(dfo);
+	dfo.materials = { "models/players/kyle/torso", "models/players/kyle/torso_blue" };
+	dfo.nodes = {
+		{ "Hips", -1, 0, 0, { 0, 0, 0 }, { 0, 0, 0, 1 } },
+		{ "Spine", 0, 0, 0, { 0, 0, 10 }, { 0, 0, 0, 1 } },
+	};
+	dfo.points = {
+		{ "*r_hand", 1, { 5, 0, 2 }, { 0, 0, 0, 1 } },
+	};
+
+	Df2DfoMesh m0;
+	m0.name = "torso";
+	m0.node = 0;
+	m0.positions = {
+		0, -10, -10,
+		0, -10,  10,
+		0,  10,  10,
+		0,  10, -10,
+	};
+	m0.normals = {
+		1, 0, 0,
+		1, 0, 0,
+		1, 0, 0,
+		1, 0, 0,
+	};
+	m0.uvs = { 0, 0, 0, 1, 1, 1, 1, 0 };
+	Df2DfoSurface s0;
+	s0.material = 0;
+	s0.indices = { 0, 1, 2, 0, 2, 3 };
+	m0.surfaces.push_back(s0);
+
+	Df2DfoMesh m1 = m0;
+	m1.name = "l_arm";
+	dfo.geosets = { { m0, m1 } };
+
+	dfo_df3::Extension ext;
+	// IBMs for rest pose: Hips=I, Spine=T(0,0,-10)
+	ext.skin.inverseBindMatrices = {
+		1, 0, 0, 0,  0, 1, 0, 0,  0, 0, 1, 0,  0, 0,   0, 1,
+		1, 0, 0, 0,  0, 1, 0, 0,  0, 0, 1, 0,  0, 0, -10, 1,
+	};
+	dfo_df3::MeshSkin ms;
+	ms.weightCount = 1;
+	ms.joints = { 1, 1, 1, 1 };
+	ms.weights = { 1, 1, 1, 1 };
+	ext.skin.geosets = { { ms, ms } };
+	ext.subtree.nodes = {
+		{ "torso", -1, 0, 1 },
+		{ "l_arm", 0, 0, 1 },
+	};
+	dfo_df3::VariantDef vdef;
+	vdef.name = "blue";
+	vdef.materials.push_back({ 0, 0, 1 });
+	vdef.hiddenSubtrees.push_back(1);
+	ext.variants.variants.push_back(vdef);
+
+	std::vector<uint8_t> bytes;
+	std::string err;
+	Check(dfo_df3::Write(dfo, ext, bytes, err), "test model writes");
+
+	auto model = std::make_shared<dfo_rt::DfoModel>();
+	std::vector<std::string> warnings;
+	Check(dfo_rt::DfoModel::LoadFromBytes(bytes.data(), bytes.size(), *model, warnings, err, "quad.dfo"),
+		  "DfoModel::LoadFromBytes succeeds");
+	return model;
+}
+
+void TestG202FailedCreationNoEmptySlot()
+{
+	dfo_rt::DfoInstanceList list;
+	Check(list.AddModel(nullptr) == -1 && list.Size() == 0, "G2-02: failed AddModel leaves list size 0");
+
+	auto model = BuildQuadModel();
+	const int slot = list.AddModel(model);
+	Check(slot == 0 && list.Size() == 1 && list.IsValid(0), "valid model added at slot 0");
+	Check(list.AddModel(nullptr) == -1 && list.Size() == 1, "G2-02: failed second AddModel does not grow list");
+	Check(list.RemoveModel(0) && list.Size() == 0, "RemoveModel shrinks trailing empty slots");
+}
+
+void TestG203AndG204CachesAndSubtreeVariants()
+{
+	auto model = BuildQuadModel();
+	dfo_rt::DfoModelInstance inst;
+	Check(inst.Init(model), "instance initializes");
+	const uint64_t initBoneEvals = inst.boneEvalCount;
+
+	// G2-03: Repeated UpdatePose with same time and no active clip does NOT recompute bones.
+	inst.UpdatePose(0.0f, 0.0f);
+	inst.UpdatePose(0.0f, 0.0f);
+	Check(inst.boneEvalCount == initBoneEvals, "G2-03: stationary model skips redundant bone eval");
+
+	// Socket evaluation on Spine (0,0,10) + local (5,0,2) = (5,0,12).
+	dfo_anim::Mat3x4 sock;
+	Check(inst.EvaluateSocket("*r_hand", sock) && Near(sock.m[3], 5.0f) && Near(sock.m[11], 12.0f),
+		  "PNTS socket evaluates to exact model-space position");
+
+	// G2-04: Repeated traces do NOT rebuild collision cache while skeleton hasn't moved.
+	const float start[3] = { 10.0f, 0.0f, 0.0f };
+	const float end[3] = { -10.0f, 0.0f, 0.0f };
+	dfo_rt::TraceHit hit;
+	Check(inst.TraceRay(start, end, 0.0f, hit) && hit.hit && Near(hit.fraction, 0.5f) && Near(hit.point[0], 0.0f),
+		  "ray hits quad at X=0 (fraction 0.5)");
+	Check(inst.collisionRebuildCount == 1, "first trace builds collision cache once");
+
+	Check(inst.TraceRay(start, end, 0.0f, hit) && hit.hit, "second trace hits");
+	Check(inst.TraceRay(start, end, 0.5f, hit) && hit.hit, "third non-zero-radius trace hits");
+	Check(inst.collisionRebuildCount == 1, "G2-04: repeated traces reuse cached vertices without re-skinning");
+
+	// Move skeleton via clip -> bone cache and collision cache both update.
+	Df2Dfo clipDfo;
+	dfo_df3::InitClipDefaults(clipDfo);
+	clipDfo.nodes = model->dfo.nodes;
+	clipDfo.clip.name = "shift_x";
+	clipDfo.clip.fps = 20.0f;
+	clipDfo.clip.frames = 2;
+	Df2DfoTrack tr;
+	tr.node = 1; // Spine shifts +4 in X
+	tr.times = { 0.0f, 0.1f };
+	tr.t = { 4, 0, 10, 4, 0, 10 };
+	tr.q = { 0, 0, 0, 1, 0, 0, 0, 1 };
+	clipDfo.clip.tracks.push_back(tr);
+	dfo_anim::Clip clip;
+	std::string err;
+	Check(dfo_anim::Clip::FromDfo(clipDfo, dfo_df3::Extension{}, clip, err), "shift clip builds");
+
+	inst.SetLayerClip(0, std::make_shared<dfo_anim::Clip>(clip), -1, 1.0f, false, 0.0f);
+	inst.UpdatePose(0.05f, 0.0f); // snap to shifted pose
+	Check(inst.boneEvalCount == initBoneEvals + 1, "UpdatePose recomputes bones after clip change");
+
+	// Now quad sits at X=+4 -> ray from +10 to -10 hits at fraction = (10-4)/20 = 0.3!
+	Check(inst.TraceRay(start, end, 0.0f, hit) && hit.hit && Near(hit.point[0], 4.0f) && Near(hit.fraction, 0.3f),
+		  "trace after skeleton move hits shifted quad at X=4");
+	Check(inst.collisionRebuildCount == 2, "G2-04: collision cache rebuilds exactly once after skeleton moves");
+
+	// SUBT + VARS checks.
+	Check(inst.IsSubtreeVisible(0) && inst.IsSubtreeVisible(1), "both subtrees visible initially");
+	Check(inst.SetVariant("blue"), "SetVariant(\"blue\") succeeds");
+	Check(inst.ResolveMaterial(0, 0, 0) == 1, "VARS overrides torso material 0 -> 1");
+	Check(inst.IsSubtreeVisible(0) && !inst.IsSubtreeVisible(1), "VARS hides l_arm");
+	Check(inst.SetVariant(""), "clearing variant restores defaults");
+	Check(inst.IsSubtreeVisible(1), "l_arm visible again");
+
+	Check(inst.SetSubtreeFlags("torso", dfo_df3::kSubtNoDescendants), "set NODESCENDANTS on torso");
+	Check(inst.IsSubtreeVisible(0) && !inst.IsSubtreeVisible(1), "SUBT NODESCENDANTS hides child l_arm");
+
+	// Strict state serialization round-trip.
+	std::vector<uint8_t> state;
+	inst.SerializeState(state);
+	dfo_rt::DfoModelInstance restored;
+	Check(restored.Init(model) && restored.DeserializeState(state.data(), state.size(), err),
+		  "instance state serializes and deserializes cleanly");
+	Check(!restored.IsSubtreeVisible(1), "deserialized state preserves NODESCENDANTS flag");
+	// Corrupt trailing byte refused.
+	state.push_back(0xAA);
+	Check(!restored.DeserializeState(state.data(), state.size(), err), "state with trailing bytes refused");
+}
+
+void TestG201SkinGoreClipping()
+{
+	auto model = BuildQuadModel();
+	dfo_rt::DfoModelInstance inst;
+	Check(inst.Init(model), "gore test instance initializes");
+	// Hide duplicate overlapping l_arm so only torso quad is tested.
+	inst.SetSubtreeFlags("l_arm", dfo_df3::kSubtDefaultOff);
+
+	// Incoming ray along -X hitting (0, 0, 0) on the 20x20 quad; decal size 6x6, depth 4.
+	const float hitLoc[3] = { 0.0f, 0.0f, 0.0f };
+	const float rayDir[3] = { -1.0f, 0.0f, 0.0f };
+	const float uaxis[3] = { 0.0f, 1.0f, 0.0f };
+	Check(inst.AddSkinGore(hitLoc, rayDir, uaxis, 6.0f, 4.0f, 0.5f, 42, 1.0f, 2.0f, 5.0f),
+		  "G2-01: AddSkinGore produces clipped triangles on front-facing quad");
+	Check(inst.goreDecals.size() == 1 && !inst.goreDecals[0].triangles.empty(), "gore decal carries clipped geometry");
+
+	// Every clipped vertex must lie strictly within [-3, +3] in Y and Z (6-plane clip!) and UV in [0, 1].
+	bool allInside = true;
+	for (const auto& tri : inst.goreDecals[0].triangles)
+	{
+		for (int v = 0; v < 3; ++v)
+		{
+			if (std::fabs(tri.pos[v][0]) > 2.01f || std::fabs(tri.pos[v][1]) > 3.01f || std::fabs(tri.pos[v][2]) > 3.01f)
+				allInside = false;
+			if (tri.uv[v][0] < -0.01f || tri.uv[v][0] > 1.01f || tri.uv[v][1] < -0.01f || tri.uv[v][1] > 1.01f)
+				allInside = false;
+		}
+	}
+	Check(allInside, "G2-01: all clipped gore vertices fit inside 6 clip planes with valid [0,1] UVs");
+
+	// Depth clipping: hit far away (X = 100) with depth 4 must produce zero triangles.
+	const float farHit[3] = { 100.0f, 0.0f, 0.0f };
+	Check(!inst.AddSkinGore(farHit, rayDir, uaxis, 6.0f, 4.0f, 0.5f, 42, 1.0f, 2.0f, 5.0f),
+		  "G2-01: depth clip rejects geometry outside +/-depth/2");
+
+	// Expiry pruning.
+	inst.PruneExpiredGore(4.0f);
+	Check(inst.goreDecals.size() == 1, "gore decal persists before deleteTime");
+	inst.PruneExpiredGore(5.5f);
+	Check(inst.goreDecals.empty(), "gore decal pruned after deleteTime");
+}
+
+} // namespace
+
+int main()
+{
+	TestG202FailedCreationNoEmptySlot();
+	TestG203AndG204CachesAndSubtreeVariants();
+	TestG201SkinGoreClipping();
+	if (gFailures == 0)
+	{
+		std::printf("dfo_runtime_test: all checks passed\n");
+		return 0;
+	}
+	std::fprintf(stderr, "dfo_runtime_test: %d failure(s)\n", gFailures);
+	return 1;
+}
