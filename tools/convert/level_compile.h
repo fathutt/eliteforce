@@ -41,7 +41,7 @@ struct CompileOptions
 	// Automatic lightmap UV1 atlas generation & page packing for static meshes
 	// without pre-assigned lightmapNum >= 0 (Blender workflow, 08.12).
 	bool autoPackLightmapUv1 = true;
-	float lightmapUnitsPerTexel = 32.0f; // world units per base 128-page texel (at bake --scale 4 -> 8 units/texel)
+	float lightmapUnitsPerTexel = 18.0f; // world units per base 128-page texel (at bake --scale 2 -> 9 units/texel)
 	uint32_t lightmapPagePixels = 128u;  // logical base page size matching df3bake
 	float lightmapChartPadding = 2.0f;   // padding in base page texels between charts
 };

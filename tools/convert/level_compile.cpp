@@ -741,9 +741,11 @@ bool CompileLevel(const LevelSource& src,
 		{
 			// Preserve Blender-authored UV1 layout, placing it into a non-overlapping
 			// slot (or dedicated page for large meshes) based on world surface area.
+			// Account for ~55% UV packing efficiency after Smart UV Project + margin
+			// so compact architectural meshes (e.g. shuttle hull parts) keep crisp shadows.
 			SceneMesh packed = sm;
 			const double area = ComputeMeshSurfaceArea(sm);
-			const float sidePx = (float)std::sqrt(std::max(1.0, area)) / std::max(0.5f, opt.lightmapUnitsPerTexel);
+			const float sidePx = (float)std::sqrt(std::max(1.0, area / 0.55)) / std::max(0.5f, opt.lightmapUnitsPerTexel);
 			const float usable = lmAtlas.pageSize - 2.0f * lmAtlas.pad;
 			const float invP = 1.0f / lmAtlas.pageSize;
 
@@ -767,7 +769,7 @@ bool CompileLevel(const LevelSource& src,
 			}
 			else
 			{
-				const float sz = std::clamp(sidePx, 8.0f, usable);
+				const float sz = std::clamp(sidePx, 28.0f, usable);
 				w = sz;
 				h = sz;
 				lmAtlas.AllocRect(w, h, page, ox, oy);
