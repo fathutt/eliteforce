@@ -24,3 +24,4 @@ dependencies: ["MAT-04"]
 - ПЕРЕФОРМУЛИРОВАНА 24.09 по ревью 23.09, прежняя формулировка: «Subsurface scattering для нового контента»
 - РЕВЬЮ 23.09, ПРИНЯТО ВЛАДЕЛЬЦЕМ 24.09, сквозной пункт, БИБЛИЯ ПРОТИВ РЕЕСТРА: держится на «классическом/PBR-режиме» — противоречит ONE-MODE
 - 08.12 (СЛОВО ВЛАДЕЛЬЦА 08.12: «5. хватает»): вместо Godot screen-space separable SSS делаем компактный per-pixel SSS по thickness-карте.
+- 08.12 (СЛОВО ВЛАДЕЛЬЦА 08.12 (ревью S/XS-задач)): влита PBR-56 — при реализации per-pixel wrap-diffuse использовать или удалить мёртвую WrapLambert() в assets/shaders/glsl/common/pbr.glsl:5-8 (CalcDiffuse уже на Diffuse_Burley).

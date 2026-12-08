@@ -1,15 +1,16 @@
 ---
 id: "CIN-09"
-title: "Убирать курсор мыши на время катсцен и роликов"
+title: "Скрывать курсор RmlUi на время проигрывания видеороликов"
 status: pending
-effort: s
+effort: xs
 tags: ["cin", "кадр"]
 phase: "6 Подача"
 ---
 
 ## Задача
-Убирать курсор мыши на время катсцен и роликов
+Добавить проверку видеоролика (cls.state==CA_CINEMATIC || CL_IsRunningInGameCinematic() || CL_InGameCinematicOnStandBy()) в CL_RmlDrawCursor() (src/ui/rml/cl_rml.cpp:5254) — ~3 строки
 - **Источник:** просьба пользователя 23.08
+- **Файл:** src/ui/rml/cl_rml.cpp
 
 ## Заметки
 - ВНИМАНИЕ 27.08: ссылки на ui_main.cpp и cgi_UI_Cursor_Show протухли вместе с code/ui, курсор в движке остался один — RmlUi. Открытым остаётся узкий случай: ролик или катсцена внутри уровня при открытом документе.
@@ -18,3 +19,4 @@ phase: "6 Подача"
 Перенесено 25.08 из docs/backlog/tasks.tsv, который был вторым реестром и удалён; там эта строка была CIN-09.
 - СВЕРКА 27.08 по дереву cd9d076: ПРОТУХЛА. Развилка «какой из двух курсоров» отпала: курсор в движке остался один, RmlUi, а вся часть про ui_main.cpp:538, check_layering и новую запись cgi_UI_Cursor_Show в syscall-таблице ссылается на удалённый код. Полноэкранный ролик теперь сам закрывает документ (и вместе с ним курсор), так что открытым остаётся только случай ролика/катсцены внутри уровня при открытом документе. ДОКАЗАТЕЛЬСТВО: файла code/ui/ui_main.cpp нет — каталог code/ui удалён (f7feb46), то есть курсора №1 из заметки не существует; code/client/cl_cin.cpp:1543-1548 "// A video that replaces the game replaces whatever screen was up. The document is named by a cvar, so putting it away is clearing the name. if (cls.uiStarted) { Cvar_Set( \"cl_rmlMenu\", \"\" ); }"; :1557-1564 "Two lines stood here and hid the OLD interface's cursor ... The cursor belongs to the document now and is drawn only while there is one."; CL_RmlDrawCursor (cl_rml.cpp:4971) по-прежнему рисует только при CL_RmlWantsMouse() и катсцену не проверяет.
 - РЕВЬЮ 23.09, ПРИНЯТО ВЛАДЕЛЬЦЕМ 24.09: вердикт «актуальна», уверенность средняя. ОСНОВАНИЕ: Разведка 23.08 и сверка 27.08 сузили задачу до одного случая (ролик/катсцена внутри уровня при открытом документе RmlUi), CL_RmlDrawCursor катсцену не проверяет; коммит 9023af7a — только разведка.
+- 08.12 (СЛОВО ВЛАДЕЛЬЦА 08.12 (ревью S/XS-задач): «фиксим»): сжато до XS.

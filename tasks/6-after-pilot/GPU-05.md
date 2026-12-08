@@ -1,17 +1,18 @@
 ---
 id: "GPU-05"
-title: "r_maxpolys зажат DEFAULT_MAX_POLYS 600 и переполнение молча дропается"
+title: "Починить Q_min для r_maxpolys/polyverts и сделать громкими дропы polys/refEnts/dlights"
 status: pending
-effort: s
+effort: xs
 tags: ["gpu", "частицы"]
 phase: "1 Фундамент"
 ---
 
 ## Задача
-r_maxpolys зажат DEFAULT_MAX_POLYS 600 и переполнение молча дропается: снять зажим и сделать счётчик дропов громким (src/render/vulkan/tr_init.cpp, tr_scene.cpp)
+Исправить Q_min -> Q_max в tr_init.cpp:2221-2222 и добавить громкие троттлируемые предупреждения при переполнении polys, refEntities и dlights в tr_scene.cpp:172,241,419
 - **§:** ф7
 - **Источник:** роадмап §5.3
 - **Эпик: разбор:** переполнение молча дропается - громкий отказ
+- **Файл:** src/render/vulkan/tr_init.cpp; src/render/vulkan/tr_scene.cpp
 
 ## Заметки
 - Комментарий в коде: happens a lot with high fighting scenes and particles
@@ -20,3 +21,4 @@ r_maxpolys зажат DEFAULT_MAX_POLYS 600 и переполнение молч
 - РЕВЬЮ 23.09, ПРИНЯТО ВЛАДЕЛЬЦЕМ 24.09: вердикт «переформулировать», уверенность высокая. ОСНОВАНИЕ: Числа в заголовке неверны: MAX_POLYS 2048 мёртв, лимит — r_maxpolys, зажатый Q_min до DEFAULT_MAX_POLYS 600; молчаливый дроп на месте (tr_scene.cpp, только PRINT_DEVELOPER). ПРАВКА: «r_maxpolys зажат DEFAULT_MAX_POLYS 600 и переполнение молча дропается: снять зажим и сделать счётчик дропов громким (src/render/vulkan/tr_init.cpp, tr_scene.cpp)».
 - ПЕРЕФОРМУЛИРОВАНА 24.09 по ревью 23.09, прежняя формулировка: «MAX_POLYS 2048: при переполнении молча дропает»
 - АУДИТ 04.10 (audD\vulkan.md): так же молча отбрасываются динамические источники света и refEntities (tr_scene.cpp:242, 419).
+- 08.12 (СЛОВО ВЛАДЕЛЬЦА 08.12 (ревью S/XS-задач): «да»): сжато до XS (~20 строк, громкий отказ по всем 3 лимитам сцены).

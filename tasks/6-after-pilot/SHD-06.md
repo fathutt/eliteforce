@@ -21,3 +21,4 @@ phase: "4 Рендер"
 - БЛОКЕР 24.09: было «SHD-04», стало «SHD-12» — ревью 23.09
 - 08.12: разблокирована снятием SHD-12 (Q3 lightgrid shadow hack).
 - 08.12 (СЛОВО ВЛАДЕЛЬЦА 08.12 (ревью M-задач)): влита MIG-09 — вместе с CG_PlayerShadow убрать 4-строчный баг if (!cg_shadows.integer) в CG_PlayerSplash (cg_players.cpp:4087) и сам cvar cg_shadows из cgame.
+- 08.12 (СЛОВО ВЛАДЕЛЬЦА 08.12 (ревью S/XS-задач): «да»): подтверждён полный снос CG_PlayerShadow, cg_ents.cpp:449 (турели), cl_ui.cpp:149 (cg_shadows), tr_shadows.cpp, GPU-ветки DEFORM_PROJECTION_SHADOW (deform.glsl:88, vk_shade_geometry.cpp:2914, 0 использований) и устаревшего лейна smokeshadow.

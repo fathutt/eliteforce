@@ -2,7 +2,7 @@
 id: "FND-64"
 title: "Com_Error из задачи jobs: в рабочем потоке - terminate, на главном Wait"
 status: pending
-effort: s
+effort: xs
 tags: ["fnd", "ядро"]
 phase: "1 Фундамент"
 ---
@@ -15,3 +15,4 @@ Com_Error из задачи jobs: в рабочем потоке - terminate, н
 
 ## Заметки
 - НАЙДЕНО 04.10 (AUD-06, HEAD 193489b1; audD\core.md C-15; рабочий ключ C15). Тяжесть: скрытое (latent). Полный разбор с цитатой кода, путём достижения, правкой и проверкой - temp\df3\c1004\audD\ (или логи A2).
+- 08.12 (СЛОВО ВЛАДЕЛЬЦА 08.12 (ревью S/XS-задач)): сжато до XS (JobFn noexcept + debug-assert главного потока в Com_Error до VFS-01).
