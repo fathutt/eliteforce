@@ -1,17 +1,18 @@
 ---
 id: "FRC-05"
-title: "Пять академических Сил в Outcast"
+title: "Открыть 3 Силы Академии (Protect/Absorb/See) в таблицах и датападе JO"
 status: pending
-effort: l
+effort: s
 tags: ["frc", "игра"]
 phase: "7 Геймплей"
+dependencies: ["FRC-09"]
 ---
 
 ## Задача
-Пять академических Сил в Outcast: RAGE, PROTECT, ABSORB, DRAIN, SEE
-- **Блокер:** ARC-03
+Дописать недостающие записи для 3 Сил (PROTECT, ABSORB, SEE по FRC-09) в таблицах/читах JO (cg_main_tables.h, g_svcmds_table.h) и открыть их в датападе JO без сюжетной выдачи; механика уже в common/
+- **Блокер:** FRC-09
 - **Источник:** предложение пользователя 01.09
-- **Файл:** src/core/q_shared.h, src/game/jo/game/*, src/game/jo/game/Q3_Interface.cpp
+- **Файл:** src/game/jo/cgame/cg_main_tables.h, src/game/jo/sim/g_svcmds_table.h
 - **Источник кода:** ИСТОЧНИК — МЫ САМИ 08.09: замерено грепом: FP_ABSORB, FP_DRAIN, FP_RAGE, FP_PROTECT, FP_SEE встречаются в games/ja от 11 до 17 раз каждая и РОВНО НОЛЬ раз в games/jo. Все пять Сил уже реализованы в нашем же репозитории. Это порт внутри дерева, а не новая работа
 
 ## Заметки
@@ -21,3 +22,4 @@ phase: "7 Геймплей"
 - РЕВЬЮ 23.09, ПРИНЯТО ВЛАДЕЛЬЦЕМ 24.09: вердикт «переформулировать», уверенность средняя. ОСНОВАНИЕ: Суть жива (сверка 13.09: пять Сил в jo 0 упоминаний), но колонка ФАЙЛ на старых путях после REPO-01 (d4def06b). Смежно с ARC-03: сведение wp_saber/bg_pmove может перенести часть кода само. ПРАВКА: ФАЙЛ → src/core/q_shared.h, src/game/jo/game/*, src/game/jo/game/Q3_Interface.cpp. В заметку: перепись завязок на сущности Академии делать вместе с/до сведения wp_saber и bg_pmove (ARC-03), чтобы не портировать дважды.
 - ФАЙЛ 24.09 по ревью 23.09: было «code/qcommon/q_shared.h, games/jo/game/*, games/jo/game/Q3_Interface.cpp»
 - 30.11 (REG-CLEAN): СЛОВО ВЛАДЕЛЬЦА 30.11: «1 да, 2 сносим в ui-20, 3 да и да, 4 да и да, 5 перецеливаем сразу, 6 да и да, 7 да, не принципиально, 8 да». Решено: после FRC-09 в JO для игрока переносятся только 3 академические Силы (PROTECT, ABSORB, SEE); RAGE/DRAIN — в платформе для JA/NPC. Связь с FND-123 (SetForceTable[11] и Q3_SetForcePowerLevel OOB).
+- 08.12 (СЛОВО ВЛАДЕЛЬЦА 08.12: «6. ...просто открываем»): после ARC-03f вся механика уже в common/; урезано до S.

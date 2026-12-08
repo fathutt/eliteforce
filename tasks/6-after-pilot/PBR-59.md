@@ -1,17 +1,20 @@
 ---
 id: "PBR-59"
-title: "GPU-кластерный свет (SSBO + compute), снять MAX_DLIGHTS=32 и USE_PMLIGHT"
+title: "Перевести свет на SSBO (128–256 огней) + быстрый CPU AABB-кластер"
 status: pending
-effort: l
+effort: m
 tags: ["pbr"]
 phase: "4 Рендер"
+dependencies: ["MAT-04"]
 ---
 
 ## Задача
-GPU-кластерный свет (SSBO + compute), снять MAX_DLIGHTS=32 и USE_PMLIGHT
+Снять потолок MAX_DLIGHTS=32 и 16 KiB UBO переводом списка огней и битовых масок в SSBO (128–256 огней под детализацию), заменить полный обход 2304 кластеров на быструю проекцию AABB (<0.1 мс, без compute) и снести USE_PMLIGHT
 - **Источник:** СЛОВО ВЛАДЕЛЬЦА 07.12: аудит костылей ретейла (проход 2) — «берем оба шага»
-- **Файл:** src/render/vulkan/{tr_backend,tr_cluster,vk_shade_geometry}.cpp, src/render/common/tr_types.h
+- **Файл:** src/render/vulkan/tr_cluster.h, src/render/vulkan/tr_backend.cpp, assets/shaders/glsl/global.h
 - **Источник кода:** ours
+- **Блокер:** MAT-04
 
 ## Заметки
 - 07.12 (аудит проход 2): кластерная маска uint32 считается на CPU (~2 мс) в 16 KiB UBO с потолком Q3 MAX_DLIGHTS=32, vk_update_light_constants зовётся дважды через s_clusterMaskCache, жива старая ветка USE_PMLIGHT. Перевести кластеризацию на GPU compute + SSBO и снести USE_PMLIGHT.
+- 08.12 (СЛОВО ВЛАДЕЛЬЦА 08.12: ревью L-задач): убран compute, сохранен запас 128–256 огней на детализацию контента; урезано до M.

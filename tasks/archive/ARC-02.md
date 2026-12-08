@@ -1,11 +1,11 @@
 ---
 id: "ARC-02"
 title: "Аудит размещения логики по системам REPO-LAYOUT"
-status: pending
+status: cancelled
 effort: l
 tags: ["arc", "архитектура"]
 phase: "1 Фундамент"
-dependencies: ["CI-45"]
+cancelled_at: 2026-12-08
 ---
 
 ## Задача
@@ -14,7 +14,6 @@ dependencies: ["CI-45"]
 - **Файл:** tools/ci/check_layering.py, tools/ci/layering_baseline.txt, src/
 - **Источник кода:** ИСТОЧНИК ВНЕ ИГР 08.09: то же, что ARC-01: аудит слоёв делается один раз, а проверка слоёв — каждый прогон. Инструмент — include-what-you-use плюс правила зависимостей в CI
 - **Эпик: разбор:** слои
-- **Блокер:** CI-45
 
 ## Заметки
 - ЗАПРОС 04.09. Проверить по ВСЕМУ коду размещение логики по слоям и поставить на всё храповик. ЧТО УЖЕ ЕСТЬ: tools/ci/check_layering.py сторожит НАПРАВЛЕНИЕ ВКЛЮЧЕНИЙ (game -> render -> engine -> platform, code/api поперёк линии движок/игра), база tools/ci/layering-baseline.txt на 27 строк. ЧЕГО ОН НЕ ВИДИТ: размещения самой логики - включения это только прокси. Нужен второй проход: рендерерное знание внутри cl_*, игровая логика на стороне движка, движковые обязанности внутри games/*. Результат - расширенная база, которая может только уменьшаться. ИЗВЕСТНЫЙ ПРИМЕР АСИММЕТРИИ уже найден разведкой: сохранения - движковая половина переписана целиком (sv_savegame.cpp, jkx_saved_game*, новый формат, свои валидаторы), а игровая (games/*/game/g_savegame.cpp, 1394 и 1100 строк) осталась апстримовым архиватором. То же помельче: наши валидаторы jkx_roff_check.h и jkx_roq_check.h лежат рядом с нетронутыми потребителями g_roff.cpp и cg_camera.cpp. См. JKX-Untouched-Code.md
@@ -23,3 +22,4 @@ dependencies: ["CI-45"]
 - РЕВЬЮ 23.09, ПРИНЯТО ВЛАДЕЛЬЦЕМ 24.09: вердикт «переформулировать», уверенность высокая. ОСНОВАНИЕ: Предмет жив (СВЕРКА 13.09), но ФАЙЛ и слои названы по старой раскладке: code/, games/, tools/ci/layering-baseline.txt → после REPO-01 (d4def06b/0d5c58e5) src/{core,render,client,server,game/{ja,jo,common}}, tools/ci/layering_baseline.txt; JKX-Untouched-Code.md в дереве нет (DOCS-ON-DISK). ПРАВКА: открыто; ФАЙЛ: tools/ci/check_layering.py, tools/ci/layering_baseline.txt, src/; задача: «Аудит размещения логики по системам REPO-LAYOUT (src/core, src/render, src/client, src/server, src/game) — второй проход поверх check_layering: рендерерное в client, игровое в core/server, движковое в src/game; итог — правила и базовая линия, которая только убывает».
 - ПЕРЕФОРМУЛИРОВАНА 24.09 по ревью 23.09, прежняя формулировка: «Аудит слоёв: что сидит в движке вместо рендерера и наоборот, в игре вместо движка и наоборот»
 - ФАЙЛ 24.09 по ревью 23.09: было «tools/ci/check_layering.py, tools/ci/layering-baseline.txt, code/, games/»
+- 08.12 (СЛОВО ВЛАДЕЛЬЦА 08.12: ревью L-задач): check_layering.py уже проверяет 621 файл / 20 строк baseline (чистится в CI-45), а логика по слоям уже разложена по ARC-83/88/93, ENG-10/16 и SAV-21.
