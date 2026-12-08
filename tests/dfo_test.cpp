@@ -567,6 +567,62 @@ void TestClipsAndDf3ClipMeta()
 	dfo_df3::Extension badNote = ext;
 	badNote.clipMeta.notes[0].time = -0.1f;
 	Check(!dfo_df3::Write(clip, badNote, dummy, err), "DF3C negative note time refused");
+
+	// SKEL nodeScales + VARS round-trip & validation.
+	{
+		Df2Dfo model = MakeSampleModel();
+		model.materials.push_back("models/players/kyle/torso_alt");
+		dfo_df3::Extension mext;
+		mext.skeleton.name = "players/_humanoid/_humanoid";
+		mext.skeleton.scale = 1.0f;
+		mext.skeleton.nodeScales.assign(model.nodes.size(), 1.0f);
+		mext.skeleton.nodeScales[0] = 0.64f;
+		mext.subtree.nodes = { { "body", -1, 0, 0 } };
+		dfo_df3::VariantDef vdef;
+		vdef.name = "blue";
+		vdef.materials.push_back({ 0, 0, 1 });
+		vdef.hiddenSubtrees.push_back(0);
+		mext.variants.variants.push_back(vdef);
+
+		std::vector<uint8_t> mb;
+		Check(dfo_df3::Write(model, mext, mb, err), "model with SKEL nodeScales + VARS writes");
+		Df2Dfo mback;
+		dfo_df3::Extension mbackExt;
+		Check(dfo_df3::Read(mb.data(), mb.size(), mback, mbackExt, warnings, err, "model_vars.dfo"),
+			  "model with SKEL nodeScales + VARS reads");
+		Check(warnings.empty(), "no warnings on VARS + nodeScales");
+		Check(mbackExt.skeleton.nodeScales.size() == model.nodes.size() &&
+				  std::fabs(mbackExt.skeleton.nodeScales[0] - 0.64f) < 1e-6f &&
+				  std::fabs(mbackExt.skeleton.nodeScales[1] - 1.0f) < 1e-6f,
+			  "SKEL nodeScales preserved");
+		Check(mbackExt.variants.variants.size() == 1 && mbackExt.variants.variants[0].name == "blue" &&
+				  mbackExt.variants.variants[0].materials.size() == 1 &&
+				  mbackExt.variants.variants[0].materials[0].material == 1 &&
+				  mbackExt.variants.variants[0].hiddenSubtrees.size() == 1 &&
+				  mbackExt.variants.variants[0].hiddenSubtrees[0] == 0,
+			  "VARS variant material overrides and hidden subtrees preserved");
+
+		// Negative checks: wrong nodeScales count, zero scale, duplicate variant name, OOB subtree, VARS in clip.
+		dfo_df3::Extension badNs = mext;
+		badNs.skeleton.nodeScales.push_back(1.0f);
+		Check(!dfo_df3::Write(model, badNs, dummy, err), "mismatched SKEL nodeScales count refused");
+
+		dfo_df3::Extension zeroNs = mext;
+		zeroNs.skeleton.nodeScales[0] = 0.0f;
+		Check(!dfo_df3::Write(model, zeroNs, dummy, err), "zero SKEL nodeScale refused");
+
+		dfo_df3::Extension dupVar = mext;
+		dupVar.variants.variants.push_back(vdef);
+		Check(!dfo_df3::Write(model, dupVar, dummy, err), "duplicate VARS variant name refused");
+
+		dfo_df3::Extension oobSub = mext;
+		oobSub.variants.variants[0].hiddenSubtrees[0] = 9;
+		Check(!dfo_df3::Write(model, oobSub, dummy, err), "OOB VARS hiddenSubtree refused");
+
+		dfo_df3::Extension varsInClip;
+		varsInClip.variants.variants.push_back({ "blue", {}, {} });
+		Check(!dfo_df3::Write(clip, varsInClip, dummy, err), "VARS in clip refused");
+	}
 }
 
 } // namespace

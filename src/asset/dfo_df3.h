@@ -25,10 +25,15 @@ Free Software Foundation -- version 2 only, not "or any later version".
 //             per mesh.
 //   SUBT  v1: submesh hierarchy & visibility/dismemberment tree (name, parent,
 //             flags: default-off / no-descendants, dominant skeleton node).
-//   SKEL  v1: external named skeleton reference + uniform scale (separates
-//             shared skeletons like the 75-bone humanoid from mesh files).
+//   SKEL  v1: external named skeleton reference, uniform scale, and optional
+//             per-node rest uniform scales (separates shared skeletons like the
+//             75-bone humanoid from mesh files and preserves non-unit bone rest
+//             scales such as model_root=0.64).
 //   DF3C  v1: DF3 clip metadata (loopFrame, clip flags, timed text notes for
 //             ROFF/script/FX/sound events that carry arguments beyond [a-z0-9_]).
+//   VARS  v1: skin/material & visibility variants (from KHR_materials_variants
+//             and df3_off_variants: per-variant material overrides and hidden
+//             SUBT submeshes).
 //
 // All chunk payloads are little-endian and begin with u32 version (1).
 // Unknown versions, unknown flag bits, duplicate DF3 chunks, or cross-chunk
@@ -56,16 +61,20 @@ constexpr uint32_t kChunkTang = DF2DFO_ID('T', 'A', 'N', 'G');
 constexpr uint32_t kChunkSubt = DF2DFO_ID('S', 'U', 'B', 'T');
 constexpr uint32_t kChunkSkel = DF2DFO_ID('S', 'K', 'E', 'L');
 constexpr uint32_t kChunkClip = DF2DFO_ID('D', 'F', '3', 'C');
+constexpr uint32_t kChunkVars = DF2DFO_ID('V', 'A', 'R', 'S');
 
 constexpr uint32_t kSkinVersion = 1;
 constexpr uint32_t kTangVersion = 1;
 constexpr uint32_t kSubtVersion = 1;
 constexpr uint32_t kSkelVersion = 1;
 constexpr uint32_t kClipVersion = 1;
+constexpr uint32_t kVarsVersion = 1;
 
 // Modern ceilings (NO-95) bounding malformed inputs against OOM.
 constexpr uint32_t kMaxSubtreeNodes = 512;
 constexpr uint32_t kMaxClipNotes = 1024;
+constexpr uint32_t kMaxVariants = 256;
+constexpr uint32_t kMaxVariantOverrides = 4096;
 constexpr uint32_t kMaxStringBytes = 4096;
 
 // SUBT flags (surface visibility / dismemberment).
@@ -122,14 +131,38 @@ struct SubtreeData
 	bool Empty() const { return nodes.empty(); }
 };
 
-// External named skeleton reference (separates shared skeletons from meshes).
+// External named skeleton reference (separates shared skeletons from meshes)
+// and optional per-node rest uniform scales (empty => all 1.0f, or nodes.size()).
 struct SkeletonRef
 {
 	std::string name;
 	float scale = 1.0f;
 	uint32_t flags = 0;
+	std::vector<float> nodeScales;
 
-	bool Empty() const { return name.empty() && scale == 1.0f && flags == 0; }
+	bool Empty() const { return name.empty() && scale == 1.0f && flags == 0 && nodeScales.empty(); }
+};
+
+// Material & visibility variant (from KHR_materials_variants + df3_off_variants).
+struct VariantMaterialOverride
+{
+	uint32_t mesh = 0;     // mesh slot index in geoset[g]
+	uint32_t surface = 0;  // surface index in geoset[g][mesh]
+	int32_t material = -1; // index into Df2Dfo::materials (-1 = none)
+};
+
+struct VariantDef
+{
+	std::string name;
+	std::vector<VariantMaterialOverride> materials;
+	std::vector<uint32_t> hiddenSubtrees; // indices into SubtreeData::nodes
+};
+
+struct VariantData
+{
+	std::vector<VariantDef> variants;
+
+	bool Empty() const { return variants.empty(); }
 };
 
 // Timed text note in a DF3 clip (ROFF v2 sound/effect/USE notes, etc.).
@@ -155,6 +188,7 @@ struct Extension
 	SubtreeData subtree;
 	SkeletonRef skeleton;
 	ClipMeta clipMeta;
+	VariantData variants;
 };
 
 // Initialise DF3 profile ("DF3"\x01) and coordinate frame defaults on a Df2Dfo.

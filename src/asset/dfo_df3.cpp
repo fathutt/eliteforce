@@ -339,6 +339,9 @@ std::vector<uint8_t> EncodeSkeletonRef(const SkeletonRef& skel)
 	w.Str(skel.name);
 	w.F32(skel.scale);
 	w.U32(skel.flags);
+	w.U32((uint32_t)skel.nodeScales.size());
+	for (float s : skel.nodeScales)
+		w.F32(s);
 	return w.b;
 }
 
@@ -355,8 +358,79 @@ bool DecodeSkeletonRef(const uint8_t* data, size_t size, SkeletonRef& out, std::
 	out.name = r.Str(kMaxStringBytes);
 	out.scale = r.F32();
 	out.flags = r.U32();
+	if (!r.bad && !r.AtEnd())
+	{
+		const uint32_t numScales = r.Count(4, DF2DFO_MAX_NODES);
+		if (r.bad)
+			return err = "SKEL nodeScales count invalid", false;
+		out.nodeScales.resize(numScales);
+		for (float& s : out.nodeScales)
+			s = r.F32();
+	}
 	if (r.bad || !r.AtEnd())
 		return err = "SKEL chunk truncated or has trailing bytes", false;
+	return true;
+}
+
+std::vector<uint8_t> EncodeVariants(const VariantData& vars)
+{
+	Writer w;
+	w.U32(kVarsVersion);
+	w.U32((uint32_t)vars.variants.size());
+	for (const VariantDef& v : vars.variants)
+	{
+		w.Str(v.name);
+		w.U32((uint32_t)v.materials.size());
+		for (const VariantMaterialOverride& m : v.materials)
+		{
+			w.U32(m.mesh);
+			w.U32(m.surface);
+			w.I32(m.material);
+		}
+		w.U32((uint32_t)v.hiddenSubtrees.size());
+		for (uint32_t sub : v.hiddenSubtrees)
+			w.U32(sub);
+	}
+	return w.b;
+}
+
+bool DecodeVariants(const uint8_t* data, size_t size, VariantData& out, std::string& err)
+{
+	out = VariantData();
+	Reader r(data, size);
+	const uint32_t version = r.U32();
+	if (r.bad)
+		return err = "VARS chunk truncated", false;
+	if (version != kVarsVersion)
+		return err = "VARS chunk version " + std::to_string(version) + " is not supported", false;
+
+	const uint32_t numVars = r.Count(12, kMaxVariants);
+	if (r.bad)
+		return err = "VARS variant count invalid", false;
+	out.variants.resize(numVars);
+	for (uint32_t i = 0; i < numVars && !r.bad; ++i)
+	{
+		VariantDef& v = out.variants[i];
+		v.name = r.Str(kMaxStringBytes);
+		const uint32_t numMats = r.Count(12, kMaxVariantOverrides);
+		if (r.bad)
+			return err = "VARS material override count invalid", false;
+		v.materials.resize(numMats);
+		for (uint32_t k = 0; k < numMats && !r.bad; ++k)
+		{
+			v.materials[k].mesh = r.U32();
+			v.materials[k].surface = r.U32();
+			v.materials[k].material = r.I32();
+		}
+		const uint32_t numHidden = r.Count(4, kMaxSubtreeNodes);
+		if (r.bad)
+			return err = "VARS hidden subtree count invalid", false;
+		v.hiddenSubtrees.resize(numHidden);
+		for (uint32_t k = 0; k < numHidden && !r.bad; ++k)
+			v.hiddenSubtrees[k] = r.U32();
+	}
+	if (r.bad || !r.AtEnd())
+		return err = "VARS chunk truncated or has trailing bytes", false;
 	return true;
 }
 
@@ -423,7 +497,8 @@ void InitClipDefaults(Df2Dfo& dfo)
 
 bool IsDf3Chunk(uint32_t id)
 {
-	return id == kChunkSkin || id == kChunkTang || id == kChunkSubt || id == kChunkSkel || id == kChunkClip;
+	return id == kChunkSkin || id == kChunkTang || id == kChunkSubt || id == kChunkSkel || id == kChunkClip ||
+		   id == kChunkVars;
 }
 
 bool ValidateExtension(const Df2Dfo& dfo, const Extension& ext, std::string& err)
@@ -571,6 +646,16 @@ bool ValidateExtension(const Df2Dfo& dfo, const Extension& ext, std::string& err
 			std::snprintf(msg, sizeof(msg), "SKEL carries unknown flag bits 0x%X", ext.skeleton.flags);
 			return err = msg, false;
 		}
+		if (!ext.skeleton.nodeScales.empty())
+		{
+			if (ext.skeleton.nodeScales.size() != dfo.nodes.size())
+				return err = "SKEL nodeScales count does not match NODE count", false;
+			for (float s : ext.skeleton.nodeScales)
+			{
+				if (!std::isfinite(s) || s <= 0.0f)
+					return err = "SKEL nodeScale must be finite and > 0", false;
+			}
+		}
 	}
 
 	// 5. DF3C
@@ -598,6 +683,43 @@ bool ValidateExtension(const Df2Dfo& dfo, const Extension& ext, std::string& err
 		}
 	}
 
+	// 6. VARS
+	if (!ext.variants.Empty())
+	{
+		if (dfo.bClip)
+			return err = "VARS chunk is not valid in a clip .dfo", false;
+		if (ext.variants.variants.size() > kMaxVariants)
+			return err = "VARS exceeds kMaxVariants", false;
+		const size_t meshSlots = dfo.geosets.empty() ? 0 : dfo.geosets[0].size();
+		const size_t subCount = ext.subtree.nodes.size();
+		const int32_t matCount = (int32_t)dfo.materials.size();
+		for (size_t i = 0; i < ext.variants.variants.size(); ++i)
+		{
+			const VariantDef& v = ext.variants.variants[i];
+			if (v.name.empty() || v.name.size() > kMaxStringBytes)
+				return err = "VARS variant has empty or oversized name", false;
+			if (v.materials.size() > kMaxVariantOverrides)
+				return err = "VARS material override count exceeds ceiling", false;
+			for (size_t j = 0; j < i; ++j)
+			{
+				if (v.name == ext.variants.variants[j].name)
+					return err = "VARS contains duplicate variant name", false;
+			}
+			for (const VariantMaterialOverride& m : v.materials)
+			{
+				if (m.mesh >= meshSlots)
+					return err = "VARS material override mesh index out of range", false;
+				if (m.material < -1 || m.material >= matCount)
+					return err = "VARS material override material index out of range", false;
+			}
+			for (uint32_t sub : v.hiddenSubtrees)
+			{
+				if (sub >= subCount)
+					return err = "VARS hidden subtree index out of SUBT range", false;
+			}
+		}
+	}
+
 	return true;
 }
 
@@ -612,7 +734,7 @@ bool Write(const Df2Dfo& dfo, const Extension& ext, std::vector<uint8_t>& out, s
 	// Strip any stale DF3 chunks before appending fresh encodings; keep all other
 	// unknown chunks (e.g. DF1/DF2 cross-project chunks) verbatim.
 	std::vector<std::pair<uint32_t, std::vector<uint8_t>>> preserved;
-	preserved.reserve(copy.unknown.size() + 5);
+	preserved.reserve(copy.unknown.size() + 6);
 	for (auto& u : copy.unknown)
 	{
 		if (!IsDf3Chunk(u.first))
@@ -628,6 +750,8 @@ bool Write(const Df2Dfo& dfo, const Extension& ext, std::vector<uint8_t>& out, s
 		preserved.emplace_back(kChunkSkel, EncodeSkeletonRef(ext.skeleton));
 	if (!ext.clipMeta.Empty())
 		preserved.emplace_back(kChunkClip, EncodeClipMeta(ext.clipMeta));
+	if (!ext.variants.Empty())
+		preserved.emplace_back(kChunkVars, EncodeVariants(ext.variants));
 	copy.unknown.swap(preserved);
 
 	return df2Dfo_Write(copy, out, err);
@@ -646,6 +770,7 @@ bool Read(const uint8_t* pData, size_t size, Df2Dfo& dfo, Extension& ext, std::v
 	bool seenSubt = false;
 	bool seenSkel = false;
 	bool seenClip = false;
+	bool seenVars = false;
 
 	std::vector<std::pair<uint32_t, std::vector<uint8_t>>> remaining;
 	for (auto& u : dfo.unknown)
@@ -690,6 +815,14 @@ bool Read(const uint8_t* pData, size_t size, Df2Dfo& dfo, Extension& ext, std::v
 				return err = "duplicate DF3C chunk", false;
 			seenClip = true;
 			if (!DecodeClipMeta(payload.data(), payload.size(), ext.clipMeta, err))
+				return false;
+		}
+		else if (id == kChunkVars)
+		{
+			if (seenVars)
+				return err = "duplicate VARS chunk", false;
+			seenVars = true;
+			if (!DecodeVariants(payload.data(), payload.size(), ext.variants, err))
 				return false;
 		}
 		else

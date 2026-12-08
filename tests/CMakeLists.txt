@@ -449,6 +449,11 @@ if(BuildConvert)
 		LIBS df3_convert_lib
 		ARGS "${CMAKE_CURRENT_BINARY_DIR}/convert_test_tmp"
 	)
+	df3_add_cxx_test(model_convert_test    ASAN CXX_STD 20
+		SOURCES model_convert_test.cpp
+		INCLUDES "${CMAKE_SOURCE_DIR}"
+		LIBS df3_convert_lib
+	)
 	df3_add_cxx_test(cm_dfw_test           ASAN_NOWERROR CXX_STD 20
 		SOURCES
 			cm_dfw_test.cpp

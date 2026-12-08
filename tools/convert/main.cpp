@@ -9,26 +9,94 @@ Free Software Foundation -- version 2 only, not "or any later version".
 */
 
 // df3convert: permanent source -> runtime asset compiler for DF3.
-// Zero retail BSP code: reads data/<id>/level/src/<map>/ and writes <map>.dfw.
+// Zero retail BSP/model code: compiles level sources -> .dfw and model/clip/ROFF
+// .glb sources -> .dfo 2.0 ("DF3"\x01).
 //
 // Usage:
-//   df3convert level --in <src_dir> --out <out.dfw> [--lods 1..4]
-//                    [--weld-angle <deg>] [--lm-density <units_per_texel>] [--no-auto-uv1]
+//   df3convert level --in <level/src/map> --out <map.dfw>
+//                    [--lods 1..4] [--weld-angle <deg>] [--lm-density <units_per_texel>] [--no-auto-uv1]
+//   df3convert model --in <model.glb> --out <model.dfo>
+//                    [--lod1 <p>] [--lod2 <p>] [--lod3 <p>] [--no-auto-lods] [--clip-out-dir <dir>]
+//   df3convert clip  --in <file.anim.glb> --out <clip.dfo | out_dir>
+//   df3convert models --in <data_dir> [--out <out_dir>] [--force] [--quiet]
 //   df3convert dfo-inspect <file.dfo> [--profile DF3|DF2|DF1|any]
 
 #include "src/asset/dfo.h"
 #include "src/asset/dfo_df3.h"
 #include "tools/convert/level_compile.h"
+#include "tools/convert/model_compile.h"
 
+#include <algorithm>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
+#include <map>
 #include <string>
 #include <vector>
 
+namespace fs = std::filesystem;
+
 namespace
 {
+
+bool ReadFileBytes(const fs::path& path, std::vector<uint8_t>& out, std::string& err)
+{
+	std::ifstream f(path, std::ios::binary | std::ios::ate);
+	if (!f)
+		return err = "cannot open " + path.string(), false;
+	const std::streamoff sz = f.tellg();
+	if (sz < 0)
+		return err = "cannot stat " + path.string(), false;
+	out.resize((size_t)sz);
+	f.seekg(0, std::ios::beg);
+	if (sz > 0 && !f.read((char*)out.data(), sz))
+		return err = "read error on " + path.string(), false;
+	return true;
+}
+
+bool WriteFileBytes(const fs::path& path, const std::vector<uint8_t>& bytes, std::string& err)
+{
+	std::error_code ec;
+	if (path.has_parent_path())
+		fs::create_directories(path.parent_path(), ec);
+	std::ofstream f(path, std::ios::binary | std::ios::trunc);
+	if (!f)
+		return err = "cannot create " + path.string(), false;
+	if (!bytes.empty() && !f.write((const char*)bytes.data(), (std::streamsize)bytes.size()))
+		return err = "write error on " + path.string(), false;
+	return true;
+}
+
+bool IsUpToDateDfo(const fs::path& path, uint32_t expectedCompilerVer, uint64_t expectedHash)
+{
+	std::vector<uint8_t> bytes;
+	std::string err;
+	if (!ReadFileBytes(path, bytes, err))
+		return false;
+	uint32_t ver = 0;
+	uint64_t hash = 0;
+	if (!dfo_df3::ReadInfo(bytes.data(), bytes.size(), ver, hash))
+		return false;
+	return ver == expectedCompilerVer && hash == expectedHash;
+}
+
+bool EndsWith(const std::string& s, const std::string& suffix)
+{
+	return s.size() >= suffix.size() && s.compare(s.size() - suffix.size(), suffix.size(), suffix) == 0;
+}
+
+bool IsLodFilename(const std::string& filename)
+{
+	for (int k = 1; k <= 9; ++k)
+	{
+		if (EndsWith(filename, ".lod" + std::to_string(k) + ".glb"))
+			return true;
+	}
+	return false;
+}
 
 int RunDfoInspect(int argc, char** argv)
 {
@@ -52,30 +120,17 @@ int RunDfoInspect(int argc, char** argv)
 		return 2;
 	}
 
-	std::ifstream f(path, std::ios::binary | std::ios::ate);
-	if (!f)
+	std::vector<uint8_t> bytes;
+	std::string err;
+	if (!ReadFileBytes(path, bytes, err) || bytes.empty())
 	{
-		std::fprintf(stderr, "df3convert: cannot open %s\n", path.c_str());
-		return 1;
-	}
-	const std::streamoff sz = f.tellg();
-	if (sz <= 0)
-	{
-		std::fprintf(stderr, "df3convert: empty file %s\n", path.c_str());
-		return 1;
-	}
-	std::vector<uint8_t> bytes((size_t)sz);
-	f.seekg(0, std::ios::beg);
-	if (!f.read((char*)bytes.data(), sz))
-	{
-		std::fprintf(stderr, "df3convert: read error on %s\n", path.c_str());
+		std::fprintf(stderr, "df3convert: %s\n", err.empty() ? "empty file" : err.c_str());
 		return 1;
 	}
 
 	Df2Dfo dfo;
 	dfo_df3::Extension ext;
 	std::vector<std::string> warnings;
-	std::string err;
 	bool ok = false;
 	if (expectedProfile == "DF3")
 	{
@@ -108,16 +163,454 @@ int RunDfoInspect(int argc, char** argv)
 		}
 	}
 	std::printf("dfo %s: v%u.%u profile=%s/%u kind=%s mpu=%.4f nodes=%zu mats=%zu geosets=%zu meshes=%zu verts=%zu "
-				"tris=%zu points=%zu tracks=%zu markers=%zu skin=%d tang=%d subt=%zu skel='%s' notes=%zu unknown=%zu\n",
+				"tris=%zu points=%zu tracks=%zu markers=%zu skin=%d tang=%d subt=%zu skel='%s' vars=%zu notes=%zu "
+				"unknown=%zu\n",
 				path.c_str(), (unsigned)DF2DFO_MAJOR, (unsigned)dfo.minor, dfo.profile.c_str(),
 				(unsigned)dfo.profileRev, dfo.bClip ? "clip" : "model", (double)dfo.metresPerUnit, dfo.nodes.size(),
 				dfo.materials.size(), dfo.geosets.size(), totalMeshes, totalVerts, totalTris, dfo.points.size(),
 				dfo.clip.tracks.size(), dfo.clip.markers.size(), ext.skin.Empty() ? 0 : 1,
 				ext.tangents.Empty() ? 0 : 1, ext.subtree.nodes.size(), ext.skeleton.name.c_str(),
-				ext.clipMeta.notes.size(), dfo.unknown.size());
+				ext.variants.variants.size(), ext.clipMeta.notes.size(), dfo.unknown.size());
 	for (const std::string& w : warnings)
 		std::fprintf(stderr, "warning: %s\n", w.c_str());
 	return 0;
+}
+
+int RunModel(int argc, char** argv)
+{
+	std::string inPath, outPath, clipOutDir;
+	std::string lodPaths[3];
+	bool autoLods = true;
+
+	for (int i = 2; i < argc; ++i)
+	{
+		if (std::strcmp(argv[i], "--in") == 0 && i + 1 < argc)
+			inPath = argv[++i];
+		else if (std::strcmp(argv[i], "--out") == 0 && i + 1 < argc)
+			outPath = argv[++i];
+		else if (std::strcmp(argv[i], "--lod1") == 0 && i + 1 < argc)
+			lodPaths[0] = argv[++i];
+		else if (std::strcmp(argv[i], "--lod2") == 0 && i + 1 < argc)
+			lodPaths[1] = argv[++i];
+		else if (std::strcmp(argv[i], "--lod3") == 0 && i + 1 < argc)
+			lodPaths[2] = argv[++i];
+		else if (std::strcmp(argv[i], "--clip-out-dir") == 0 && i + 1 < argc)
+			clipOutDir = argv[++i];
+		else if (std::strcmp(argv[i], "--no-auto-lods") == 0)
+			autoLods = false;
+		else
+		{
+			std::fprintf(stderr, "df3convert model: unknown argument '%s'\n", argv[i]);
+			return 2;
+		}
+	}
+	if (inPath.empty() || outPath.empty())
+	{
+		std::fprintf(stderr,
+					 "usage: df3convert model --in <model.glb> --out <model.dfo> [--lod1..3 <p>] [--no-auto-lods] "
+					 "[--clip-out-dir <dir>]\n");
+		return 2;
+	}
+
+	std::vector<fs::path> inputs;
+	inputs.push_back(inPath);
+	const fs::path inP(inPath);
+	const std::string stem = inP.stem().string();
+	const fs::path dir = inP.parent_path();
+	for (int k = 1; k <= 3; ++k)
+	{
+		if (!lodPaths[k - 1].empty())
+		{
+			inputs.push_back(lodPaths[k - 1]);
+		}
+		else if (autoLods)
+		{
+			const fs::path cand = dir / (stem + ".lod" + std::to_string(k) + ".glb");
+			if (fs::exists(cand))
+				inputs.push_back(cand);
+		}
+	}
+
+	std::vector<std::vector<uint8_t>> glbs(inputs.size());
+	std::string err;
+	for (size_t i = 0; i < inputs.size(); ++i)
+	{
+		if (!ReadFileBytes(inputs[i], glbs[i], err))
+		{
+			std::fprintf(stderr, "df3convert model: %s\n", err.c_str());
+			return 1;
+		}
+	}
+
+	Df2Dfo dfo;
+	dfo_df3::Extension ext;
+	std::vector<df3convert::CompiledClip> embeddedClips;
+	std::vector<std::string> notes;
+	if (!df3convert::CompileModelGlbs(glbs, dfo, ext, embeddedClips, notes, err))
+	{
+		std::fprintf(stderr, "df3convert model: compile failed on %s: %s\n", inPath.c_str(), err.c_str());
+		return 1;
+	}
+
+	std::vector<uint8_t> outBytes;
+	if (!dfo_df3::Write(dfo, ext, outBytes, err) || !WriteFileBytes(outPath, outBytes, err))
+	{
+		std::fprintf(stderr, "df3convert model: write failed: %s\n", err.c_str());
+		return 1;
+	}
+
+	// Write any embedded clips (e.g. animated MD3).
+	const fs::path outP(outPath);
+	const fs::path clipDir = clipOutDir.empty() ? outP.parent_path() : fs::path(clipOutDir);
+	const std::string outStem = outP.stem().string();
+	for (size_t ci = 0; ci < embeddedClips.size(); ++ci)
+	{
+		const auto& cc = embeddedClips[ci];
+		const fs::path cp = (embeddedClips.size() == 1)
+								? (clipDir / (outStem + ".clip.dfo"))
+								: (clipDir / (outStem + "__" + cc.fileStem + ".dfo"));
+		std::vector<uint8_t> cb;
+		if (!dfo_df3::Write(cc.dfo, cc.ext, cb, err) || !WriteFileBytes(cp, cb, err))
+		{
+			std::fprintf(stderr, "df3convert model: embedded clip write failed: %s\n", err.c_str());
+			return 1;
+		}
+	}
+
+	std::printf("df3convert model: wrote %s (lods=%zu nodes=%zu mats=%zu points=%zu subt=%zu vars=%zu clips=%zu)\n",
+				outPath.c_str(), dfo.geosets.size(), dfo.nodes.size(), dfo.materials.size(), dfo.points.size(),
+				ext.subtree.nodes.size(), ext.variants.variants.size(), embeddedClips.size());
+	for (const std::string& n : notes)
+		std::fprintf(stderr, "note: %s\n", n.c_str());
+	return 0;
+}
+
+int RunClip(int argc, char** argv)
+{
+	std::string inPath, outPath;
+	for (int i = 2; i < argc; ++i)
+	{
+		if (std::strcmp(argv[i], "--in") == 0 && i + 1 < argc)
+			inPath = argv[++i];
+		else if (std::strcmp(argv[i], "--out") == 0 && i + 1 < argc)
+			outPath = argv[++i];
+		else
+		{
+			std::fprintf(stderr, "df3convert clip: unknown argument '%s'\n", argv[i]);
+			return 2;
+		}
+	}
+	if (inPath.empty() || outPath.empty())
+	{
+		std::fprintf(stderr, "usage: df3convert clip --in <file.anim.glb> --out <clip.dfo | out_dir>\n");
+		return 2;
+	}
+
+	std::vector<uint8_t> glb;
+	std::string err;
+	if (!ReadFileBytes(inPath, glb, err))
+	{
+		std::fprintf(stderr, "df3convert clip: %s\n", err.c_str());
+		return 1;
+	}
+
+	std::vector<df3convert::CompiledClip> clips;
+	std::vector<std::string> notes;
+	if (!df3convert::CompileClipGlb(glb, clips, notes, err))
+	{
+		std::fprintf(stderr, "df3convert clip: compile failed on %s: %s\n", inPath.c_str(), err.c_str());
+		return 1;
+	}
+
+	const bool singleFileOut = EndsWith(outPath, ".dfo");
+	if (singleFileOut && clips.size() > 1)
+	{
+		std::fprintf(stderr, "df3convert clip: %s contains %zu clips; --out must be a directory\n", inPath.c_str(),
+					 clips.size());
+		return 1;
+	}
+
+	for (const auto& cc : clips)
+	{
+		const fs::path dst = singleFileOut ? fs::path(outPath) : (fs::path(outPath) / (cc.fileStem + ".dfo"));
+		std::vector<uint8_t> bytes;
+		if (!dfo_df3::Write(cc.dfo, cc.ext, bytes, err) || !WriteFileBytes(dst, bytes, err))
+		{
+			std::fprintf(stderr, "df3convert clip: write failed on %s: %s\n", dst.c_str(), err.c_str());
+			return 1;
+		}
+	}
+
+	std::printf("df3convert clip: wrote %zu clip(s) from %s -> %s\n", clips.size(), inPath.c_str(), outPath.c_str());
+	for (const std::string& n : notes)
+		std::fprintf(stderr, "note: %s\n", n.c_str());
+	return 0;
+}
+
+int RunModelsBatch(int argc, char** argv)
+{
+	std::string inRoot, outRoot;
+	bool force = false;
+	bool quiet = false;
+
+	for (int i = 2; i < argc; ++i)
+	{
+		if (std::strcmp(argv[i], "--in") == 0 && i + 1 < argc)
+			inRoot = argv[++i];
+		else if (std::strcmp(argv[i], "--out") == 0 && i + 1 < argc)
+			outRoot = argv[++i];
+		else if (std::strcmp(argv[i], "--force") == 0)
+			force = true;
+		else if (std::strcmp(argv[i], "--quiet") == 0)
+			quiet = true;
+		else
+		{
+			std::fprintf(stderr, "df3convert models: unknown argument '%s'\n", argv[i]);
+			return 2;
+		}
+	}
+	if (inRoot.empty())
+	{
+		std::fprintf(stderr, "usage: df3convert models --in <data_dir> [--out <out_dir>] [--force] [--quiet]\n");
+		return 2;
+	}
+	if (outRoot.empty())
+		outRoot = inRoot;
+
+	const auto t0 = std::chrono::steady_clock::now();
+	const fs::path inBase(inRoot);
+	const fs::path outBase(outRoot);
+
+	std::vector<fs::path> modelGlbs;
+	std::vector<fs::path> animGlbs;
+
+	std::error_code ec;
+	for (auto it = fs::recursive_directory_iterator(inBase, ec); !ec && it != fs::recursive_directory_iterator();
+		 it.increment(ec))
+	{
+		if (!it->is_regular_file())
+			continue;
+		const fs::path p = it->path();
+		if (p.extension() != ".glb")
+			continue;
+		// Skip level geometry sources (level/src/<map>/*.glb).
+		const fs::path rel = fs::relative(p, inBase, ec);
+		bool isLevel = false;
+		for (const auto& part : rel)
+		{
+			if (part == "level")
+			{
+				isLevel = true;
+				break;
+			}
+		}
+		if (isLevel)
+			continue;
+
+		const std::string fname = p.filename().string();
+		if (EndsWith(fname, ".anim.glb"))
+			animGlbs.push_back(p);
+		else if (!IsLodFilename(fname))
+			modelGlbs.push_back(p);
+	}
+	std::sort(modelGlbs.begin(), modelGlbs.end());
+	std::sort(animGlbs.begin(), animGlbs.end());
+
+	size_t modelsOk = 0, modelsSkipped = 0, embeddedClipCount = 0;
+	size_t clipsOk = 0, clipsSkipped = 0, roffsOk = 0, roffsSkipped = 0;
+	size_t failed = 0;
+	size_t totalNotes = 0;
+
+	// 1. Compile all models (+ auto-discovered .lod1..3.glb).
+	for (const fs::path& src : modelGlbs)
+	{
+		const fs::path rel = fs::relative(src, inBase);
+		fs::path dst = outBase / rel;
+		dst.replace_extension(".dfo");
+
+		std::vector<fs::path> inputs;
+		inputs.push_back(src);
+		const std::string stem = src.stem().string();
+		for (int k = 1; k <= 3; ++k)
+		{
+			const fs::path lod = src.parent_path() / (stem + ".lod" + std::to_string(k) + ".glb");
+			if (fs::exists(lod))
+				inputs.push_back(lod);
+		}
+
+		std::vector<std::vector<uint8_t>> glbs(inputs.size());
+		std::string err;
+		uint64_t hash = df2Dfo_HashStart();
+		bool readOk = true;
+		for (size_t i = 0; i < inputs.size(); ++i)
+		{
+			if (!ReadFileBytes(inputs[i], glbs[i], err))
+			{
+				readOk = false;
+				break;
+			}
+			hash = df2Dfo_Hash(hash, glbs[i].data(), glbs[i].size());
+		}
+		if (!readOk)
+		{
+			std::fprintf(stderr, "FAIL model %s: %s\n", rel.c_str(), err.c_str());
+			++failed;
+			continue;
+		}
+
+		if (!force && IsUpToDateDfo(dst, df3convert::kModelCompilerVersion, hash))
+		{
+			++modelsSkipped;
+			continue;
+		}
+
+		Df2Dfo dfo;
+		dfo_df3::Extension ext;
+		std::vector<df3convert::CompiledClip> embedded;
+		std::vector<std::string> notes;
+		if (!df3convert::CompileModelGlbs(glbs, dfo, ext, embedded, notes, err))
+		{
+			std::fprintf(stderr, "FAIL model %s: %s\n", rel.c_str(), err.c_str());
+			++failed;
+			continue;
+		}
+		totalNotes += notes.size();
+
+		std::vector<uint8_t> bytes;
+		if (!dfo_df3::Write(dfo, ext, bytes, err) || !WriteFileBytes(dst, bytes, err))
+		{
+			std::fprintf(stderr, "FAIL write %s: %s\n", dst.c_str(), err.c_str());
+			++failed;
+			continue;
+		}
+
+		bool embOk = true;
+		for (const auto& cc : embedded)
+		{
+			const fs::path cp = (embedded.size() == 1)
+									? (dst.parent_path() / (stem + ".clip.dfo"))
+									: (dst.parent_path() / (stem + "__" + cc.fileStem + ".dfo"));
+			std::vector<uint8_t> cb;
+			if (!dfo_df3::Write(cc.dfo, cc.ext, cb, err) || !WriteFileBytes(cp, cb, err))
+			{
+				std::fprintf(stderr, "FAIL write embedded clip %s: %s\n", cp.c_str(), err.c_str());
+				embOk = false;
+				break;
+			}
+			++embeddedClipCount;
+		}
+		if (!embOk)
+		{
+			++failed;
+			continue;
+		}
+		++modelsOk;
+	}
+
+	// 2. Compile all clip libraries (.anim.glb in model/) and ROFFs (.anim.glb in script/).
+	for (const fs::path& src : animGlbs)
+	{
+		const fs::path rel = fs::relative(src, inBase);
+		std::vector<uint8_t> glb;
+		std::string err;
+		if (!ReadFileBytes(src, glb, err))
+		{
+			std::fprintf(stderr, "FAIL clip %s: %s\n", rel.c_str(), err.c_str());
+			++failed;
+			continue;
+		}
+
+		const uint64_t hash = df2Dfo_Hash(df2Dfo_HashStart(), glb.data(), glb.size());
+		const bool isRoff = df3convert::IsRoffGlb(glb);
+		const std::string fname = src.filename().string();
+		const std::string baseStem = fname.substr(0, fname.size() - std::strlen(".anim.glb"));
+
+		if (isRoff)
+		{
+			const fs::path dst = (outBase / rel).parent_path() / (baseStem + ".dfo");
+			if (!force && IsUpToDateDfo(dst, df3convert::kClipCompilerVersion, hash))
+			{
+				++roffsSkipped;
+				continue;
+			}
+			std::vector<df3convert::CompiledClip> clips;
+			std::vector<std::string> notes;
+			if (!df3convert::CompileClipGlb(glb, clips, notes, err) || clips.size() != 1)
+			{
+				std::fprintf(stderr, "FAIL roff %s: %s\n", rel.c_str(), err.c_str());
+				++failed;
+				continue;
+			}
+			totalNotes += notes.size();
+			std::vector<uint8_t> bytes;
+			if (!dfo_df3::Write(clips[0].dfo, clips[0].ext, bytes, err) || !WriteFileBytes(dst, bytes, err))
+			{
+				std::fprintf(stderr, "FAIL write roff %s: %s\n", dst.c_str(), err.c_str());
+				++failed;
+				continue;
+			}
+			++roffsOk;
+			continue;
+		}
+
+		// Skeleton clip library -> <parent>/<baseStem>.clips/<clip_stem>.dfo
+		const fs::path clipDir = (outBase / rel).parent_path() / (baseStem + ".clips");
+		// Fast incremental check: if clips/ exists and its first .dfo matches compilerVersion + sourceHash, skip.
+		if (!force && fs::is_directory(clipDir))
+		{
+			bool foundMatch = false;
+			for (const auto& entry : fs::directory_iterator(clipDir))
+			{
+				if (entry.is_regular_file() && entry.path().extension() == ".dfo")
+				{
+					foundMatch = IsUpToDateDfo(entry.path(), df3convert::kClipCompilerVersion, hash);
+					break;
+				}
+			}
+			if (foundMatch)
+			{
+				++clipsSkipped;
+				continue;
+			}
+		}
+
+		std::vector<df3convert::CompiledClip> clips;
+		std::vector<std::string> notes;
+		if (!df3convert::CompileClipGlb(glb, clips, notes, err))
+		{
+			std::fprintf(stderr, "FAIL anim %s: %s\n", rel.c_str(), err.c_str());
+			++failed;
+			continue;
+		}
+		totalNotes += notes.size();
+
+		bool allWrote = true;
+		for (const auto& cc : clips)
+		{
+			const fs::path dst = clipDir / (cc.fileStem + ".dfo");
+			std::vector<uint8_t> bytes;
+			if (!dfo_df3::Write(cc.dfo, cc.ext, bytes, err) || !WriteFileBytes(dst, bytes, err))
+			{
+				std::fprintf(stderr, "FAIL write clip %s: %s\n", dst.c_str(), err.c_str());
+				allWrote = false;
+				break;
+			}
+			++clipsOk;
+		}
+		if (!allWrote)
+			++failed;
+	}
+
+	const double elapsed =
+		std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+	if (!quiet || failed > 0)
+	{
+		std::printf("df3convert models: models=%zu (skip=%zu, embClips=%zu) clips=%zu (libSkip=%zu) roffs=%zu "
+					"(skip=%zu) notes=%zu failed=%zu time=%.2fs\n",
+					modelsOk, modelsSkipped, embeddedClipCount, clipsOk, clipsSkipped, roffsOk, roffsSkipped,
+					totalNotes, failed, elapsed);
+	}
+	return failed == 0 ? 0 : 1;
 }
 
 } // namespace
@@ -126,12 +619,22 @@ int main(int argc, char** argv)
 {
 	if (argc >= 2 && std::strcmp(argv[1], "dfo-inspect") == 0)
 		return RunDfoInspect(argc, argv);
+	if (argc >= 2 && std::strcmp(argv[1], "model") == 0)
+		return RunModel(argc, argv);
+	if (argc >= 2 && std::strcmp(argv[1], "clip") == 0)
+		return RunClip(argc, argv);
+	if (argc >= 2 && std::strcmp(argv[1], "models") == 0)
+		return RunModelsBatch(argc, argv);
 
 	if (argc < 2 || std::strcmp(argv[1], "level") != 0)
 	{
 		std::fprintf(stderr,
-					 "usage: df3convert level --in <level/src/map> --out <map.dfw> "
+					 "usage: df3convert level  --in <level/src/map> --out <map.dfw> "
 					 "[--lods 1..4] [--weld-angle <deg>] [--lm-density <units_per_texel>] [--no-auto-uv1]\n"
+					 "       df3convert model  --in <model.glb> --out <model.dfo> [--lod1..3 <p>] [--no-auto-lods] "
+					 "[--clip-out-dir <dir>]\n"
+					 "       df3convert clip   --in <file.anim.glb> --out <clip.dfo | out_dir>\n"
+					 "       df3convert models --in <data_dir> [--out <out_dir>] [--force] [--quiet]\n"
 					 "       df3convert dfo-inspect <file.dfo> [--profile DF3|DF2|DF1|any]\n");
 		return 2;
 	}
@@ -212,10 +715,10 @@ int main(int argc, char** argv)
 		return 1;
 	}
 
-	std::printf("df3convert: wrote %s (clusters=%u verts=%u tris=%u brushes=%u colMeshes=%u welded=%u lmPages=%u lights=%u hash=%016llx)\n",
+	std::printf("df3convert: wrote %s (clusters=%u verts=%u tris=%u brushes=%u colMeshes=%u welded=%u lmPages=%u "
+				"lights=%u hash=%016llx)\n",
 				outPath.c_str(), stats.outputClusters, stats.outputVertices, stats.outputTriangles,
-				stats.outputColBrushes, stats.outputColMeshes, stats.weldedNormals,
-				stats.autoPackedPages, stats.lightsCount,
-				(unsigned long long)world.info.geometryHash);
+				stats.outputColBrushes, stats.outputColMeshes, stats.weldedNormals, stats.autoPackedPages,
+				stats.lightsCount, (unsigned long long)world.info.geometryHash);
 	return 0;
 }
