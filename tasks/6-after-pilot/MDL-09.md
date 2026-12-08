@@ -4,7 +4,7 @@ title: "Виземы предрассчитать в данные (Rhubarb оф�
 status: pending
 effort: l
 tags: ["mdl", "модели", "partial"]
-dependencies: ["MDL-04", "MDL-05", "MDL-13"]
+dependencies: ["MDL-04", "MDL-05"]
 phase: "3 Данные"
 ---
 

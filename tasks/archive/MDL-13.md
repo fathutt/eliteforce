@@ -1,10 +1,11 @@
 ---
 id: "MDL-13"
 title: ".dfo: перенести писатель/читатель из DF2 (решено владельцем 26.10) и подключить"
-status: pending
+status: completed
 effort: l
 tags: ["mdl", "данные"]
 phase: "3 Данные"
+completed_at: 2026-12-08
 ---
 
 ## Задача
@@ -17,3 +18,4 @@ phase: "3 Данные"
 - СЛОВО ВЛАДЕЛЬЦА 26.10 (развилка 5, .dfo): «переносим» — читатель/писатель из DF2 (dfo.{h,cpp}, исходник у DF2).
 - 27.10: DF2 сделал .dfo 1.2 (коммит 13ab7dc4, src/asset/dfo.h/.cpp, брать копией): маркер CLIP = f32 time + string name (1–31, [a-z0-9_]), смысл события — у игры (таблица имён отдельно, у DF2 dfo_events.h); INFO + AABB (writer считает, ридер сверяет); ридер 1.2 отказывает minor < 2. MDL-11/12 (флаг относительности клипа, крепление к треугольнику) — наши, при начале — записка DF2 согласовать номер minor. Блокер снят: можно брать.
 - 01.12: записка DF2 from-df2-30-11.md — брать src/asset/dfo.{h,cpp} уже .dfo 2.0 из коммита DF2 b5c7cb5a (профиль "DF3"\x01, u32-индексы, пределы NO-95, сохранение unknown чанков).
+- 08.12: перенесён общий контейнер .dfo 2.0 из DF2 b5c7cb5a (src/asset/dfo.{h,cpp}) + DF3-чанки профиля DF3 rev 1 (SKIN, TANG, SUBT, SKEL, DF3C в src/asset/dfo_df3.{h,cpp}), подключён в df3, df3convert (dfo-inspect) и tests/dfo_test.cpp; кросс-проверка 200/200 живых .dfo 2.0 DF2 ok + громкий отказ под DF3; san 75/75 + гейт 6/6 PASS (76/76 release tests), commit 51ad3f29.

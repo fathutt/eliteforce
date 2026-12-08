@@ -5,7 +5,6 @@ status: pending
 effort: l
 tags: ["mdl", "модели"]
 phase: "3 Данные"
-dependencies: ["MDL-13"]
 ---
 
 ## Задача

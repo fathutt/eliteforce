@@ -4,7 +4,7 @@ title: "Один загрузчик .dfo вместо трёх путей; из�
 status: pending
 effort: xl
 tags: ["mdl", "модели"]
-dependencies: ["MDL-04", "MDL-06", "MDL-13"]
+dependencies: ["MDL-04", "MDL-06"]
 phase: "3 Данные"
 ---
 
