@@ -572,7 +572,9 @@ void main() {
 			{
 				NH = clamp( dot( N, H ), 0.0, 1.0 );
 				VH = clamp( dot( E, H ), 0.0, 1.0 );
-				Fs = CalcSpecular( specular.rgb, NH, NL, NE, LH, VH, roughness, Ess ) * deluxe_specular_scale;
+				// lightColor was multiplied by M_PI above to cancel the 1/M_PI in
+				// Diffuse_Burley; divide Fs by M_PI so specular is not boosted 3.14x.
+				Fs = CalcSpecular( specular.rgb, NH, NL, NE, LH, VH, roughness, Ess ) * ( deluxe_specular_scale / M_PI );
 			}
 		#endif
 #else

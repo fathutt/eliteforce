@@ -200,10 +200,18 @@ static void DrawSkyFullscreen( image_t *cube )
 		item.reset_uniform = qtrue;
 
 		RB_AddDrawItemUniformBinding( item, backEnd.currentEntity );
-		SkyBuildFullscreenRayMatrix(
-			backEnd.viewParms.world.modelViewMatrix,
-			backEnd.viewParms.projectionMatrix,
-			item.mvp );
+		// Vulkan clip space has +Y downward, matching get_mvp_transform and
+		// vk_update_camera_constants (proj[5] = -p[5]). Without this flip the
+		// fullscreen ray matrix samples the sky cubemap upside down.
+		{
+			float proj[16];
+			Com_Memcpy( proj, backEnd.viewParms.projectionMatrix, sizeof( proj ) );
+			proj[5] = -proj[5];
+			SkyBuildFullscreenRayMatrix(
+				backEnd.viewParms.world.modelViewMatrix,
+				proj,
+				item.mvp );
+		}
 
 		RB_AddDrawItem( backEndData->currentPass, item );
 	}

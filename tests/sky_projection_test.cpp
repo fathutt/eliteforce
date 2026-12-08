@@ -492,6 +492,35 @@ void testFullscreenRayMatrix()
 			}
 		}
 	}
+
+	// Verify Vulkan NDC orientation: looking horizontally along +X (+Z up) with
+	// Vulkan Y-flipped projection (proj[5] < 0), top of screen (ndc.y = -1) must
+	// cast a ray upward (+Z) and bottom of screen (ndc.y = +1) downward (-Z).
+	{
+		float mvLookX[16] = {};
+		mvLookX[4] = -1.0f; // col 1 (Y_world) -> -view_x
+		mvLookX[9] =  1.0f; // col 2 (Z_world) -> +view_y
+		mvLookX[2] = -1.0f; // col 0 (X_world) -> -view_z
+		mvLookX[15] = 1.0f;
+
+		float vkProj[16] = {};
+		vkProj[0]  =  fx;
+		vkProj[5]  = -fy; // Vulkan Y-flip
+		vkProj[11] = -1.0f;
+		vkProj[14] =  4.0f;
+
+		float rayMat[16];
+		SkyBuildFullscreenRayMatrix( mvLookX, vkProj, rayMat );
+
+		const float topZ = rayMat[2] + ( -1.0f ) * rayMat[10];
+		const float botZ = rayMat[2] + (  1.0f ) * rayMat[10];
+		const float fwdX = rayMat[0];
+		const float halfTanY = tanf( fovY * 0.5f );
+		check( fabsf( fwdX - 1.0f ) < 1e-4f
+			&& fabsf( topZ - halfTanY ) < 1e-4f
+			&& fabsf( botZ + halfTanY ) < 1e-4f,
+			"Vulkan Y-flipped projection maps top of screen (ndc.y=-1) to +Z sky" );
+	}
 }
 
 void testCubemapValidation()

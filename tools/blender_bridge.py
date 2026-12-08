@@ -364,9 +364,84 @@ weld_dist = float(cfg.get("weld_distance_m", 0.001))
 angle_limit = math.radians(float(cfg.get("uv_angle_deg", 66.0)))
 island_margin = float(cfg.get("uv_margin", 0.02))
 unwrap_uv1 = bool(cfg.get("unwrap_uv1", True))
+chunk_m = float(cfg.get("lm_chunk_m", 55.0))
 
 cleaned = 0
 unwrapped = 0
+split_chunks = 0
+
+# Split huge static world meshes (e.g. 250m terrain) into spatial XY cells before UV1 unwrap
+# so each cell gets its own lightmap page instead of stretching one 256x256 map over 300m.
+if unwrap_uv1 and chunk_m > 0.0:
+    orig_objs = [o for o in bpy.context.scene.objects if o.type == "MESH" and o.data is not None]
+    for obj in orig_objs:
+        me = obj.data
+        if len(me.polygons) < 8:
+            continue
+        mat_names = [m.name.lower() for m in me.materials if m is not None]
+        if any(any(sm in mn for sm in skip_mats) for mn in mat_names):
+            continue
+        # Skip brush submodels (df3_model > 0)
+        if obj.get("df3_model", 0) not in (0, None):
+            continue
+        xs = [v.co.x for v in me.vertices]
+        ys = [v.co.y for v in me.vertices]
+        span_x = max(xs) - min(xs)
+        span_y = max(ys) - min(ys)
+        if span_x <= chunk_m and span_y <= chunk_m:
+            continue
+
+        min_x, min_y = min(xs), min(ys)
+        buckets = {}
+        for poly in me.polygons:
+            c = poly.center
+            gx = int(math.floor((c.x - min_x) / chunk_m))
+            gy = int(math.floor((c.y - min_y) / chunk_m))
+            buckets.setdefault((gx, gy), []).append(poly.index)
+        if len(buckets) <= 1:
+            continue
+
+        # Build one clean mesh object per spatial cell, preserving materials and df3_* extras.
+        uv0_src = me.uv_layers[0].data if len(me.uv_layers) > 0 else None
+        for (gx, gy), poly_indices in sorted(buckets.items()):
+            bm = bmesh.new()
+            uv_layer = bm.loops.layers.uv.new("UVMap") if uv0_src is not None else None
+            vmap = {}
+            for pi in poly_indices:
+                poly = me.polygons[pi]
+                fverts = []
+                for vi in poly.vertices:
+                    bv = vmap.get(vi)
+                    if bv is None:
+                        bv = bm.verts.new(me.vertices[vi].co)
+                        vmap[vi] = bv
+                    fverts.append(bv)
+                try:
+                    f = bm.faces.new(fverts)
+                    f.material_index = poly.material_index
+                    if uv_layer is not None:
+                        for loop, li in zip(f.loops, poly.loop_indices):
+                            loop[uv_layer].uv = uv0_src[li].uv
+                except ValueError:
+                    pass
+            if len(bm.faces) == 0:
+                bm.free()
+                continue
+            cname = f"{obj.name}_c{gx}_{gy}"
+            cme = bpy.data.meshes.new(cname)
+            for m in me.materials:
+                cme.materials.append(m)
+            bm.to_mesh(cme)
+            bm.free()
+            cme.update()
+            cobj = bpy.data.objects.new(cname, cme)
+            cobj.matrix_world = obj.matrix_world.copy()
+            for k in list(obj.keys()):
+                if k.startswith("df3_"):
+                    cobj[k] = obj[k]
+            bpy.context.collection.objects.link(cobj)
+            split_chunks += 1
+        bpy.data.objects.remove(obj, do_unlink=True)
 
 for obj in list(bpy.context.scene.objects):
     if obj.type != "MESH" or obj.data is None:
@@ -473,7 +548,7 @@ bpy.ops.export_scene.gltf(
     export_import_convert_lighting_mode="RAW",
     export_yup=True,
 )
-print(f"blender clean-uv: cleaned={cleaned} unwrapped_uv1={unwrapped} lights={lights_added}")
+print(f"blender clean-uv: cleaned={cleaned} unwrapped_uv1={unwrapped} split_chunks={split_chunks} lights={lights_added}")
 '''
 
 
@@ -510,6 +585,7 @@ def cmd_clean_uv(args):
             "uv_angle_deg": args.uv_angle,
             "uv_margin": args.uv_margin,
             "unwrap_uv1": not args.no_uv1,
+            "lm_chunk_m": args.lm_chunk_m,
             "skip_uv_mats": skip_mats,
             "lights": lights,
         }
@@ -573,6 +649,7 @@ def main():
     p_cuv.add_argument("--weld-distance", type=float, default=0.001, help="Weld distance in metres (default 1mm)")
     p_cuv.add_argument("--uv-angle", type=float, default=66.0, help="Smart UV Project angle limit in degrees")
     p_cuv.add_argument("--uv-margin", type=float, default=0.02, help="Smart UV Project island margin")
+    p_cuv.add_argument("--lm-chunk-m", type=float, default=55.0, help="Split static meshes wider than this (metres) before UV1 unwrap (0 disables)")
     p_cuv.add_argument("--no-uv1", action="store_true")
     p_cuv.add_argument("--skip-uv-mats", default="skies/,water_,lakewater,wfall,caulk_water")
     p_cuv.add_argument("--lights-json", default="")
