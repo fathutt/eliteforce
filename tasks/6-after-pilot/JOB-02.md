@@ -5,7 +5,6 @@ status: pending
 effort: m
 tags: ["job", "ghoul2"]
 phase: "4 Рендер"
-dependencies: ["MDL-05"]
 ---
 
 ## Задача

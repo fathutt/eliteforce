@@ -4,7 +4,6 @@ title: "Jolt: рэгдолл на нашем скелете (.dfo, MDL-05/06) ч
 status: pending
 effort: xl
 tags: ["phy", "физика"]
-dependencies: ["MDL-05"]
 phase: "7 Геймплей"
 ---
 

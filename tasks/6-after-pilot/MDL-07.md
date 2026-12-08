@@ -4,7 +4,6 @@ title: "ROFF (.rof) — клип одного узла, а не второй ф�
 status: pending
 effort: m
 tags: ["mdl", "модели"]
-dependencies: ["MDL-06"]
 phase: "3 Данные"
 ---
 

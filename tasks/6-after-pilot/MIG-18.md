@@ -5,7 +5,6 @@ status: pending
 effort: m
 tags: ["mig"]
 phase: "3 Данные"
-dependencies: ["MDL-05"]
 ---
 
 ## Задача
