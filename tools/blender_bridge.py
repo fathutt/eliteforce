@@ -432,13 +432,9 @@ for lt in cfg.get("lights", []):
     col = lt.get("color", [1.0, 1.0, 1.0])
     ldata.color = (float(col[0]), float(col[1]), float(col[2]))
     intensity = float(lt.get("intensity", 1.0))
-    # Blender glTF exporter converts:
-    #   SUN:   glTF.intensity = blender.energy (in W/m^2 == lux-like linear factor)
-    #   POINT/SPOT: glTF.intensity (cd) = blender.energy (W) / (4*pi)
-    if btype == "SUN":
-        ldata.energy = intensity
-    else:
-        ldata.energy = intensity * (4.0 * math.pi)
+    # With export_import_convert_lighting_mode="RAW", Blender exports
+    # ldata.energy verbatim as glTF KHR_lights_punctual intensity (no 683 lm/W scaling).
+    ldata.energy = intensity
     if btype in ("POINT", "SPOT") and float(lt.get("range", 0.0)) > 0.0:
         ldata.use_custom_distance = True
         ldata.cutoff_distance = float(lt["range"]) * s
@@ -474,6 +470,7 @@ bpy.ops.export_scene.gltf(
     export_image_format="NONE",
     export_extras=True,
     export_lights=True,
+    export_import_convert_lighting_mode="RAW",
     export_yup=True,
 )
 print(f"blender clean-uv: cleaned={cleaned} unwrapped_uv1={unwrapped} lights={lights_added}")

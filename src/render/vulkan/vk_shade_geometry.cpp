@@ -3779,6 +3779,12 @@ void RB_StageIteratorGeneric( void )
 		if ( backEnd.depthPrepass ) {
 			vk_get_pipeline_def( pipeline, &def );
 			def.depth_only = qtrue;
+			// Depth and shadow passes never output colour and must not bind
+			// the lit/PBR fragment variant (which statically references
+			// shadow_atlas while RENDER_PASS_SHADOW is writing to it --
+			// VUID-VkDescriptorImageInfo-imageLayout-00344 on alpha-tested casters).
+			def.vk_light_flags = 0;
+			def.vk_pbr_flags = 0;
 			pipeline = vk_find_pipeline_ext( 0, &def, qfalse );
 		}
 
