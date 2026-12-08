@@ -390,6 +390,13 @@ df3_add_cxx_test(dfm_test              ASAN CXX_STD 20
 		"${CMAKE_SOURCE_DIR}/src/asset/dfm.cpp"
 	INCLUDES "${CMAKE_SOURCE_DIR}"
 )
+df3_add_cxx_test(dfo_test              ASAN CXX_STD 20
+	SOURCES
+		dfo_test.cpp
+		"${CMAKE_SOURCE_DIR}/src/asset/dfo.cpp"
+		"${CMAKE_SOURCE_DIR}/src/asset/dfo_df3.cpp"
+	INCLUDES "${CMAKE_SOURCE_DIR}"
+)
 df3_add_cxx_test(cl_options_test       ASAN_NOWERROR CXX_STD 20
 	SOURCES
 		cl_options_test.cpp

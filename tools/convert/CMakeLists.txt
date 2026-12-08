@@ -37,6 +37,8 @@ add_library(df3_convert_lib STATIC
 	"${CMAKE_CURRENT_SOURCE_DIR}/mesh_opt.cpp"
 	"${CMAKE_SOURCE_DIR}/src/asset/dfw.cpp"
 	"${CMAKE_SOURCE_DIR}/src/asset/dfl.cpp"
+	"${CMAKE_SOURCE_DIR}/src/asset/dfo.cpp"
+	"${CMAKE_SOURCE_DIR}/src/asset/dfo_df3.cpp"
 	"${CMAKE_SOURCE_DIR}/src/asset/normal_weld.cpp"
 	"${CMAKE_SOURCE_DIR}/src/render/vulkan/utils/mikktspace/mikktspace.c"
 	)
