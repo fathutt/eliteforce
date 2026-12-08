@@ -12,16 +12,14 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #define DF3_TOOLS_CONVERT_LEVEL_SRC_H
 
 // Multi-file single-owner level source layout (data/<id>/level/src/<map>/):
-//   level.src      metadata, materials, models, regions, areas, portals, vis, sky, fogs, flares
+//   level.src      metadata, materials, models, regions, areas, vis, sky, fogs, flares
 //   entities.src   raw UTF-8 entity list
-//   scene.glb      render geometry (glTF 2.0, editable in Blender out of the box)
-//   patches.src    Bezier patch control grids (tessellated offline by df3convert, FMT-04)
-//   collision.src  separate convex brush hulls + legacy text colmeshes (GEO-09)
-//   collision.glb  optional Blender-authored collision meshes (glTF 2.0, GEO-09)
+//   scene.glb      render geometry + KHR_lights_punctual (glTF 2.0, editable in Blender)
+//   collision.src  transitional convex brush hulls + legacy text colmeshes (retiring after D1)
+//   collision.glb  Blender-authored collision meshes (glTF 2.0, GEO-09)
 
 #include "src/asset/dfw.h"
 #include "tools/convert/glb_io.h"
-#include "tools/convert/patch_tess.h"
 
 #include <cstdint>
 #include <string>
@@ -57,7 +55,6 @@ struct LevelSource
 	std::vector<dfw::Region> regions;
 	uint32_t areaCount = 0;
 	std::vector<dfw::AreaCell> areaCells;
-	std::vector<dfw::Portal> portals;
 	dfw::VisData vis;
 	bool hasSky = false;
 	dfw::SkyData sky;
@@ -67,7 +64,7 @@ struct LevelSource
 
 	std::string entities;
 	std::vector<SceneMesh> meshes;
-	std::vector<PatchInput> patches;
+	std::vector<dfw::Light> lights; // KHR_lights_punctual from scene.glb
 
 	std::vector<dfw::ColPlane> planes;
 	std::vector<dfw::ColBrushSide> brushSides;

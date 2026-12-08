@@ -519,8 +519,8 @@ bool WriteBytes(const World& world, std::vector<uint8_t>& out, std::string& err)
 
 	if (world.materials.size() > kMaxMaterials || world.models.size() > kMaxModels ||
 		world.regions.size() > kMaxRegions || world.clusters.size() > kMaxClusters ||
-		world.portals.size() > kMaxPortals || world.fogs.size() > kMaxFogs ||
-		world.flares.size() > kMaxFlares || world.entities.size() > kMaxEntitiesBytes)
+		world.fogs.size() > kMaxFogs || world.flares.size() > kMaxFlares ||
+		world.lights.size() > kMaxLights || world.entities.size() > kMaxEntitiesBytes)
 	{
 		err = "DFW world exceeds container ceilings";
 		return false;
@@ -544,8 +544,6 @@ bool WriteBytes(const World& world, std::vector<uint8_t>& out, std::string& err)
 		w.F32Array(world.info.boundsMax, 3);
 		w.F32(world.info.distanceCull);
 		w.F32Array(world.info.gridSize, 3);
-		w.F32Array(world.info.ambientColor, 3);
-		w.F32(world.info.ambientScale);
 		chunks.push_back({ kChunkInfo, std::move(w.buf) });
 	}
 
@@ -619,22 +617,6 @@ bool WriteBytes(const World& world, std::vector<uint8_t>& out, std::string& err)
 		chunks.push_back({ kChunkArea, std::move(w.buf) });
 	}
 
-	// PORT
-	if (!world.portals.empty())
-	{
-		Writer w;
-		w.U32((uint32_t)world.portals.size());
-		for (const auto& p : world.portals)
-		{
-			w.I32(p.areaA);
-			w.I32(p.areaB);
-			w.F32Array(p.mins, 3);
-			w.F32Array(p.maxs, 3);
-			w.U32(p.flags);
-		}
-		chunks.push_back({ kChunkPort, std::move(w.buf) });
-	}
-
 	// VIS_
 	if (world.vis.numClusters > 0 && world.vis.rowBytes > 0)
 	{
@@ -694,11 +676,6 @@ bool WriteBytes(const World& world, std::vector<uint8_t>& out, std::string& err)
 				err = "DFW cluster tangents size mismatch";
 				return false;
 			}
-			if (((c.attrBits & kAttrLmStyles) != 0) && c.uv1Extra.size() != (size_t)vcount * 6)
-			{
-				err = "DFW cluster uv1Extra size mismatch";
-				return false;
-			}
 			if (c.lods.empty() || c.lods.size() > kMaxLods)
 			{
 				err = "DFW cluster LOD count invalid";
@@ -711,12 +688,8 @@ bool WriteBytes(const World& world, std::vector<uint8_t>& out, std::string& err)
 			wClst.U32(c.attrBits);
 			wClst.U32(c.surfaceFlags);
 			wClst.I32(c.fogNum);
-			for (int k = 0; k < 4; ++k)
-				wClst.I16(c.lightmapNum[k]);
-			for (int k = 0; k < 4; ++k)
-				wClst.U8(c.lightmapStyles[k]);
-			for (int k = 0; k < 4; ++k)
-				wClst.U8(c.vertexStyles[k]);
+			wClst.I16(c.lightmapNum);
+			wClst.U16(0); // pad4
 			wClst.F32Array(c.mins, 3);
 			wClst.F32Array(c.maxs, 3);
 			wClst.U32(vcount);
@@ -744,8 +717,6 @@ bool WriteBytes(const World& world, std::vector<uint8_t>& out, std::string& err)
 				wGeom.Bytes(c.colors.data(), c.colors.size());
 			if (c.attrBits & kAttrTangent)
 				wGeom.F32Array(c.tangents.data(), c.tangents.size());
-			if (c.attrBits & kAttrLmStyles)
-				wGeom.F32Array(c.uv1Extra.data(), c.uv1Extra.size());
 			for (const auto& lod : c.lods)
 			{
 				for (uint32_t idx : lod.indices)
@@ -842,8 +813,6 @@ bool WriteBytes(const World& world, std::vector<uint8_t>& out, std::string& err)
 		w.F32Array(world.sky.zenithColor, 3);
 		w.F32Array(world.sky.horizonColor, 3);
 		w.F32(world.sky.cloudHeight);
-		w.F32Array(world.sky.skyPortalOrigin, 3);
-		w.F32(world.sky.skyPortalScale);
 		w.U32(world.sky.skirtType);
 		w.F32(world.sky.skirtBaseZ);
 		w.F32(world.sky.skirtInnerRadius);
@@ -907,6 +876,30 @@ bool WriteBytes(const World& world, std::vector<uint8_t>& out, std::string& err)
 			w.I32(fl.fogNum);
 		}
 		chunks.push_back({ kChunkFlar, std::move(w.buf) });
+	}
+
+	// LITS
+	if (!world.lights.empty())
+	{
+		Writer w;
+		w.U32((uint32_t)world.lights.size());
+		for (const auto& lt : world.lights)
+		{
+			if (!w.String(lt.name, err))
+				return false;
+			w.U8((uint8_t)lt.type);
+			w.U8(0);
+			w.U8(0);
+			w.U8(0);
+			w.F32Array(lt.position, 3);
+			w.F32Array(lt.direction, 3);
+			w.F32Array(lt.color, 3);
+			w.F32(lt.intensity);
+			w.F32(lt.range);
+			w.F32(lt.innerConeCos);
+			w.F32(lt.outerConeCos);
+		}
+		chunks.push_back({ kChunkLits, std::move(w.buf) });
 	}
 
 	// Unknown chunks preserved verbatim on round-trip.
@@ -1106,8 +1099,7 @@ bool ReadBytes(const uint8_t* data,
 			!r.U8(out.info.rightAxis) || !r.U8(out.info.flags) || !r.U32(out.info.compilerVersion) ||
 			!r.U32(out.info.navChecksum) || !r.U64(out.info.sourceHash) || !r.U64(out.info.geometryHash) ||
 			!r.F32Array(out.info.boundsMin, 3) || !r.F32Array(out.info.boundsMax, 3) ||
-			!r.F32(out.info.distanceCull) || !r.F32Array(out.info.gridSize, 3) ||
-			!r.F32Array(out.info.ambientColor, 3) || !r.F32(out.info.ambientScale))
+			!r.F32(out.info.distanceCull) || !r.F32Array(out.info.gridSize, 3))
 		{
 			err = "DFW INFO chunk truncated";
 			return false;
@@ -1212,29 +1204,6 @@ bool ReadBytes(const uint8_t* data,
 			return false;
 	}
 
-	// PORT
-	if (const TableRec* rec = findChunk(kChunkPort))
-	{
-		Reader r(data + rec->offset, rec->size);
-		uint32_t count = 0;
-		if (!r.U32(count) || count > kMaxPortals)
-		{
-			err = "DFW PORT count out of bounds";
-			return false;
-		}
-		out.portals.resize(count);
-		for (uint32_t i = 0; i < count; ++i)
-		{
-			auto& p = out.portals[i];
-			if (!r.I32(p.areaA) || !r.I32(p.areaB) || !r.F32Array(p.mins, 3) || !r.F32Array(p.maxs, 3) ||
-				!r.U32(p.flags))
-			{
-				err = "DFW PORT entry truncated";
-				return false;
-			}
-		}
-	}
-
 	// VIS_
 	if (const TableRec* rec = findChunk(kChunkVis))
 	{
@@ -1290,29 +1259,11 @@ bool ReadBytes(const uint8_t* data,
 				err = "DFW CLST header truncated";
 				return false;
 			}
-			for (int k = 0; k < 4; ++k)
+			uint16_t lmPad = 0;
+			if (!rc.I16(c.lightmapNum) || !rc.U16(lmPad))
 			{
-				if (!rc.I16(c.lightmapNum[k]))
-				{
-					err = "DFW CLST lightmapNum truncated";
-					return false;
-				}
-			}
-			for (int k = 0; k < 4; ++k)
-			{
-				if (!rc.U8(c.lightmapStyles[k]))
-				{
-					err = "DFW CLST lightmapStyles truncated";
-					return false;
-				}
-			}
-			for (int k = 0; k < 4; ++k)
-			{
-				if (!rc.U8(c.vertexStyles[k]))
-				{
-					err = "DFW CLST vertexStyles truncated";
-					return false;
-				}
+				err = "DFW CLST lightmapNum truncated";
+				return false;
 			}
 			if (!rc.F32Array(c.mins, 3) || !rc.F32Array(c.maxs, 3) || !rc.U32(vcount) || !rc.U32(lodCount))
 			{
@@ -1390,15 +1341,6 @@ bool ReadBytes(const uint8_t* data,
 				if (!rg.F32Array(c.tangents.data(), c.tangents.size()))
 				{
 					err = "DFW GEOM tangents truncated";
-					return false;
-				}
-			}
-			if (c.attrBits & kAttrLmStyles)
-			{
-				c.uv1Extra.resize((size_t)vcount * 6);
-				if (!rg.F32Array(c.uv1Extra.data(), c.uv1Extra.size()))
-				{
-					err = "DFW GEOM uv1Extra truncated";
 					return false;
 				}
 			}
@@ -1548,8 +1490,7 @@ bool ReadBytes(const uint8_t* data,
 		if (!r.U32(out.sky.flags) || !r.String(out.sky.skyMaterial) || !r.String(out.sky.cubemap) ||
 			!r.F32Array(out.sky.sunDir, 3) || !r.F32Array(out.sky.sunColor, 3) ||
 			!r.F32Array(out.sky.zenithColor, 3) || !r.F32Array(out.sky.horizonColor, 3) ||
-			!r.F32(out.sky.cloudHeight) || !r.F32Array(out.sky.skyPortalOrigin, 3) ||
-			!r.F32(out.sky.skyPortalScale) || !r.U32(out.sky.skirtType) || !r.F32(out.sky.skirtBaseZ) ||
+			!r.F32(out.sky.cloudHeight) || !r.U32(out.sky.skirtType) || !r.F32(out.sky.skirtBaseZ) ||
 			!r.F32(out.sky.skirtInnerRadius) || !r.F32(out.sky.skirtOuterRadius) || !r.U32(hlCount) ||
 			hlCount > kMaxHorizonLayers)
 		{
@@ -1632,6 +1573,37 @@ bool ReadBytes(const uint8_t* data,
 		}
 	}
 
+	// LITS
+	if (const TableRec* rec = findChunk(kChunkLits))
+	{
+		Reader r(data + rec->offset, rec->size);
+		uint32_t count = 0;
+		if (!r.U32(count) || count > kMaxLights)
+		{
+			err = "DFW LITS count out of bounds";
+			return false;
+		}
+		out.lights.resize(count);
+		for (uint32_t i = 0; i < count; ++i)
+		{
+			auto& lt = out.lights[i];
+			uint8_t typeByte = 0, p0 = 0, p1 = 0, p2 = 0;
+			if (!r.String(lt.name) || !r.U8(typeByte) || !r.U8(p0) || !r.U8(p1) || !r.U8(p2) ||
+				!r.F32Array(lt.position, 3) || !r.F32Array(lt.direction, 3) || !r.F32Array(lt.color, 3) ||
+				!r.F32(lt.intensity) || !r.F32(lt.range) || !r.F32(lt.innerConeCos) || !r.F32(lt.outerConeCos))
+			{
+				err = "DFW LITS entry truncated";
+				return false;
+			}
+			if (typeByte > (uint8_t)LightType::Spot)
+			{
+				err = "DFW LITS unknown light type";
+				return false;
+			}
+			lt.type = (LightType)typeByte;
+		}
+	}
+
 	// Preserve unknown chunks verbatim and emit warnings (FMT-PROFILE).
 	for (const auto& t : table)
 	{
@@ -1642,7 +1614,6 @@ bool ReadBytes(const uint8_t* data,
 		case kChunkModl:
 		case kChunkRegn:
 		case kChunkArea:
-		case kChunkPort:
 		case kChunkVis:
 		case kChunkClst:
 		case kChunkGeom:
@@ -1651,6 +1622,7 @@ bool ReadBytes(const uint8_t* data,
 		case kChunkFogs:
 		case kChunkEnts:
 		case kChunkFlar:
+		case kChunkLits:
 			break;
 		default:
 		{

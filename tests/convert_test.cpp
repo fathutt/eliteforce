@@ -65,33 +65,6 @@ df3convert::SceneMesh MakeQuadMesh(const std::string& name,
 	return m;
 }
 
-df3convert::PatchInput MakeTestPatch()
-{
-	df3convert::PatchInput p;
-	p.width = 3;
-	p.height = 3;
-	p.regionIdx = 0;
-	p.modelIdx = 0;
-	p.materialIdx = 0;
-	p.contentFlags = 1u;
-	p.ctrl.resize(9);
-	const float xs[3] = { 0.0f, 64.0f, 128.0f };
-	const float ys[3] = { 0.0f, 64.0f, 128.0f };
-	for (uint32_t y = 0; y < 3; ++y)
-	{
-		for (uint32_t x = 0; x < 3; ++x)
-		{
-			auto& v = p.ctrl[y * 3 + x];
-			v.pos[0] = xs[x];
-			v.pos[1] = ys[y];
-			v.pos[2] = (x == 1 ? 40.0f : 0.0f) + (y == 1 ? 24.0f : 0.0f);
-			v.uv0[0] = (float)x;
-			v.uv0[1] = (float)y;
-		}
-	}
-	return p;
-}
-
 void TestNormalWeldSpatialAndAngles()
 {
 	// Invalid angles refused loudly.
@@ -263,9 +236,6 @@ void TestCollisionGlbAndRenderDecoupling(const std::string& tmpDir)
 	const float up[3] = { 0, 0, 1 };
 	src.meshes.push_back(MakeQuadMesh("floor_vis", "texture/floor", f0, f1, f2, f3, up, 0));
 
-	// Patch with solid collision.
-	src.patches.push_back(MakeTestPatch());
-
 	// Blender-authored collision.glb meshes:
 	//   1. world (model 0) default contentFlags=0 -> falls back to material/CONTENTS_SOLID
 	//   2. submodel *1 (model 1) with explicit custom contentFlags/surfaceFlags
@@ -300,21 +270,19 @@ void TestCollisionGlbAndRenderDecoupling(const std::string& tmpDir)
 	Check(loaded.extraColMeshes.size() == 1 && loaded.extraColMeshes[0].modelIdx == 1,
 		  "collision.src colmesh preserves modelIdx");
 
-	// Compile variant A: compat render patches, weld off.
+	// Compile variant A: weld off.
 	dfw::World worldA;
 	df3convert::CompileOptions optA;
-	optA.tess.mode = df3convert::PatchMode::Compat;
-	optA.colPatchMode = df3convert::PatchMode::Compat;
 	optA.normalWeldAngle = 0.0f;
 	Check(df3convert::CompileLevel(loaded, hashA, optA, worldA, nullptr, err), "CompileLevel variant A");
 	Check(worldA.models.size() == 2, "world has model 0 + submodel 1");
-	Check(worldA.models[0].colMeshCount == 2, "model 0 has 1 patch colMesh + 1 collision.glb colMesh");
+	Check(worldA.models[0].colMeshCount == 1, "model 0 has 1 collision.glb colMesh");
 	Check(worldA.models[1].colMeshCount == 2, "model 1 has 1 collision.glb + 1 collision.src colMesh");
 	Check(worldA.models[1].maxs[0] >= 127.0f && worldA.models[1].mins[0] <= -127.0f,
 		  "model 1 bounds include colMeshes even with 0 render clusters");
 
 	// Compile variant B: radically modified scene.glb (add huge visual wall across corridor)
-	// + Adaptive render patches + 45-deg normal welding, while COLL source is UNTOUCHED.
+	// + 45-deg normal welding, while COLL source is UNTOUCHED.
 	df3convert::LevelSource modified = loaded;
 	const float w0[3] = { 32, -128, 0 };
 	const float w1[3] = { 32, 128, 0 };
@@ -325,15 +293,13 @@ void TestCollisionGlbAndRenderDecoupling(const std::string& tmpDir)
 
 	dfw::World worldB;
 	df3convert::CompileOptions optB;
-	optB.tess.mode = df3convert::PatchMode::Adaptive;
-	optB.colPatchMode = df3convert::PatchMode::Compat; // default: decoupled from render patch mode!
 	optB.normalWeldAngle = 45.0f;
 	Check(df3convert::CompileLevel(modified, hashA ^ 0x55AAu, optB, worldB, nullptr, err), "CompileLevel variant B");
 
 	// Render geometry MUST differ, while COLL chunk MUST be 100% identical!
 	Check(worldA.info.geometryHash != worldB.info.geometryHash, "render edit changes geometryHash");
 	Check(worldA.clusters[0].VertexCount() != worldB.clusters[0].VertexCount(),
-		  "render edit + adaptive patches changed render cluster vertex count");
+		  "render edit changed render cluster vertex count");
 
 	Check(worldA.collision.planes.size() == worldB.collision.planes.size(), "COLL planes count invariant");
 	Check(worldA.collision.brushes.size() == worldB.collision.brushes.size(), "COLL brushes count invariant");
@@ -379,7 +345,7 @@ void TestLiquidOfflineSubdivision()
 	df3convert::CompileOptions opt;
 	opt.liquidSubdivideStep = 64.0f;
 	opt.liquidMaxCellsPerMesh = 8192u;
-	opt.tess.lodLevels = 3u;
+	opt.lodLevels = 3u;
 
 	dfw::World world;
 	df3convert::CompileStats stats;

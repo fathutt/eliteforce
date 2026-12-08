@@ -22,6 +22,8 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #include <sstream>
 #include <unordered_map>
 
+#include "src/core/surfaceflags.h"
+
 // Standalone PNG/TGA albedo reader (MIT/PD stb_image, zero engine deps).
 #define STBI_NO_STDIO
 #define STBI_ONLY_PNG
@@ -34,8 +36,8 @@ namespace df3::bake {
 
 namespace {
 
-constexpr uint32_t kSurfSky = 0x4u;
-constexpr uint32_t kSurfNodraw = 0x80u;
+constexpr uint32_t kSurfSky = SURF_SKY;
+constexpr uint32_t kSurfNodraw = SURF_NODRAW;
 constexpr float kPi = 3.14159265358979323846f;
 
 std::string ToLower( std::string s )
@@ -558,6 +560,47 @@ bool BuildSceneFromDfw( const dfw::World &world, const Df3AdapterOptions &opts, 
 		outReport.entityLights++;
 	}
 
+	// 1b. Import scene lights authored in Blender / glTF KHR_lights_punctual (DFW LITS chunk).
+	for ( const auto &lt : world.lights )
+	{
+		if ( lt.type == dfw::LightType::Directional )
+		{
+			if ( !noShaderSun )
+			{
+				outScene.sun.enabled = true;
+				outScene.sun.dirToSun[0] = -lt.direction[0];
+				outScene.sun.dirToSun[1] = -lt.direction[1];
+				outScene.sun.dirToSun[2] = -lt.direction[2];
+				outScene.sun.colorLinear[0] = lt.color[0];
+				outScene.sun.colorLinear[1] = lt.color[1];
+				outScene.sun.colorLinear[2] = lt.color[2];
+				outScene.sun.intensity = std::max( 0.0f, lt.intensity );
+			}
+		}
+		else
+		{
+			BakePointLight L{};
+			std::memcpy( L.pos, lt.position, sizeof( L.pos ) );
+			std::memcpy( L.colorLinear, lt.color, sizeof( L.colorLinear ) );
+			L.intensity = std::max( 0.0f, lt.intensity );
+			L.radius = std::max( 0.0f, lt.range );
+			L.style = 0;
+			if ( lt.type == dfw::LightType::Spot )
+			{
+				L.isSpot = true;
+				std::memcpy( L.spotDir, lt.direction, sizeof( L.spotDir ) );
+				L.cosInner = lt.innerConeCos;
+				L.cosOuter = lt.outerConeCos;
+				outReport.entitySpotLights++;
+			}
+			if ( L.intensity > 0.0f )
+			{
+				outScene.pointLights.push_back( L );
+				outReport.entityLights++;
+			}
+		}
+	}
+
 	// 2. Load materials + .dfm bake directives (surfacelight, sun, sky, albedo).
 	outScene.materials.resize( world.materials.size() );
 	std::unordered_map<std::string, std::array<float, 3>> albedoCache;
@@ -824,7 +867,7 @@ bool BuildSceneFromDfw( const dfw::World &world, const Df3AdapterOptions &opts, 
 			outReport.worldClusters++;
 
 		const bool hasUv1 = ( ( cl.attrBits & dfw::kAttrUv1 ) != 0u ) && cl.uv1.size() >= cl.VertexCount() * 2u;
-		const int32_t lmPage = ( hasUv1 && cl.lightmapNum[0] >= 0 ) ? cl.lightmapNum[0] : -1;
+		const int32_t lmPage = ( hasUv1 && cl.lightmapNum >= 0 ) ? cl.lightmapNum : -1;
 		if ( isBmodel && lmPage < 0 )
 			continue; // unlightmapped bmodels neither occlude nor receive lightmaps
 		if ( lmPage > maxLmPage )
@@ -863,7 +906,8 @@ bool BuildSceneFromDfw( const dfw::World &world, const Df3AdapterOptions &opts, 
 			tri.lmPage = lmPage;
 			tri.materialIdx = matIdx;
 			tri.chartId = static_cast<uint32_t>( ci );
-			std::memcpy( tri.styles, cl.lightmapStyles, 4 );
+			tri.styles[0] = ( lmPage >= 0 ) ? 0u : 255u;
+			tri.styles[1] = tri.styles[2] = tri.styles[3] = 255u;
 			outScene.triangles.push_back( tri );
 		}
 	}

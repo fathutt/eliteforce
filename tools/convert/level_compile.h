@@ -12,8 +12,8 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #define DF3_TOOLS_CONVERT_LEVEL_COMPILE_H
 
 // Permanent source -> runtime level compiler (level/src/<map>/ -> <map>.dfw).
-// Zero retail BSP code: reads only LevelSource (level.src, entities.src,
-// scene.glb, patches.src, collision.src).
+// Zero retail BSP or Bezier patch code: reads only LevelSource (level.src,
+// entities.src, scene.glb, optional collision.src / collision.glb).
 
 #include "src/asset/dfw.h"
 #include "tools/convert/level_src.h"
@@ -26,10 +26,8 @@ namespace df3convert
 
 struct CompileOptions
 {
-	TessOptions tess;
-	// Collision tessellation mode for Bezier patches (GEO-09): decoupled from
-	// render tess.mode so switching render patches to Adaptive never alters COLL.
-	PatchMode colPatchMode = PatchMode::Compat;
+	uint32_t lodLevels = 1; // 1 = LOD 0 only; 2..4 = discrete meshopt_simplify LODs
+	bool computeTangents = true;
 	// Angle-threshold normal welding for world/submodel geometry (GEO-02).
 	// Default 45 deg smooths faceted columns/bevels while keeping 90-deg corners sharp.
 	// <= 0 disables normal welding.
@@ -40,12 +38,17 @@ struct CompileOptions
 	// (0 disables); adaptive step clamp prevents vertex blow-up on giant lakes.
 	float liquidSubdivideStep = 64.0f;
 	uint32_t liquidMaxCellsPerMesh = 8192u;
+	// Automatic lightmap UV1 atlas generation & page packing for static meshes
+	// without pre-assigned lightmapNum >= 0 (Blender workflow, 08.12).
+	bool autoPackLightmapUv1 = true;
+	float lightmapUnitsPerTexel = 32.0f; // world units per base 128-page texel (at bake --scale 4 -> 8 units/texel)
+	uint32_t lightmapPagePixels = 128u;  // logical base page size matching df3bake
+	float lightmapChartPadding = 2.0f;   // padding in base page texels between charts
 };
 
 struct CompileStats
 {
 	uint32_t inputMeshes = 0;
-	uint32_t inputPatches = 0;
 	uint32_t outputClusters = 0;
 	uint32_t outputVertices = 0;
 	uint32_t outputTriangles = 0;
@@ -53,6 +56,8 @@ struct CompileStats
 	uint32_t outputColMeshes = 0;
 	uint32_t weldedNormals = 0;
 	uint32_t subdividedLiquidTris = 0;
+	uint32_t autoPackedPages = 0;
+	uint32_t lightsCount = 0;
 };
 
 bool CompileLevel(const LevelSource& src,

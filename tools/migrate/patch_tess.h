@@ -8,14 +8,11 @@ Free Software Foundation -- version 2 only, not "or any later version".
 ===========================================================================
 */
 
-#ifndef DF3_TOOLS_CONVERT_PATCH_TESS_H
-#define DF3_TOOLS_CONVERT_PATCH_TESS_H
+#ifndef DF3_TOOLS_MIGRATE_PATCH_TESS_H
+#define DF3_TOOLS_MIGRATE_PATCH_TESS_H
 
-// Offline Bezier patch tessellation, seam stitching, MikkTSpace tangents, and
-// meshoptimizer vertex/overdraw/fetch optimization + discrete LOD generation
-// (FMT-04, FMT-06, WLD-05).
-//
-// Zero runtime/engine dependencies; links only dfw + meshoptimizer + mikktspace.
+// One-time offline Bezier patch tessellation & seam stitching for retail BSP
+// migration into scene.glb (df3migrate only; df3convert accepts triangle meshes).
 
 #include "src/asset/dfw.h"
 
@@ -44,7 +41,6 @@ struct PatchCtrlVert
 	float uv1[2] = { 0.0f, 0.0f };
 	float uv2[2] = { 0.0f, 0.0f };
 	uint8_t color[4] = { 255, 255, 255, 255 };
-	float uv1Extra[6] = { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f };
 };
 
 struct PatchInput
@@ -58,11 +54,7 @@ struct PatchInput
 	uint32_t surfaceFlags = 0;
 	uint32_t contentFlags = 0;
 	int32_t fogNum = -1;
-	int16_t lightmapNum[4] = { -3, -3, -3, -3 };
-	uint8_t lightmapStyles[4] = { dfw::kLightStyleNone, dfw::kLightStyleNone, dfw::kLightStyleNone,
-								  dfw::kLightStyleNone };
-	uint8_t vertexStyles[4] = { dfw::kLightStyleNone, dfw::kLightStyleNone, dfw::kLightStyleNone,
-								dfw::kLightStyleNone };
+	int16_t lightmapNum = dfw::kLightmapNone;
 	std::vector<PatchCtrlVert> ctrl; // width * height
 };
 
@@ -85,30 +77,16 @@ struct TessMesh
 	std::vector<float> uv2;       // 2 * V (if kAttrUv2)
 	std::vector<uint8_t> colors;  // 4 * V (if kAttrColor)
 	std::vector<float> tangents;  // 4 * V (if kAttrTangent)
-	std::vector<float> uv1Extra;  // 6 * V (if kAttrLmStyles)
 	std::vector<uint32_t> indices;
 };
 
 // Tessellate a batch of Bezier patches, weld shared boundaries across patches
-// in the same model, compute smooth normals & MikkTSpace tangents, and output
-// one TessMesh per input patch (same index order).
+// in the same model, compute smooth normals, and output one TessMesh per patch.
 bool TessellatePatches(const std::vector<PatchInput>& patches,
 					   const TessOptions& opt,
 					   std::vector<TessMesh>& outMeshes,
 					   std::string& err);
 
-// Optimize a Cluster in-place: compute MikkTSpace tangents (if missing &
-// requested), deduplicate/remap vertices, run meshopt_optimizeVertexCache +
-// meshopt_optimizeOverdraw + meshopt_optimizeVertexFetch, and build optional
-// discrete LODs via meshopt_simplify (border-locked).
-void OptimizeCluster(dfw::Cluster& cluster, uint32_t lodLevels, bool computeTangents);
-
-// Build a dfw::ColMesh + triangle BVH from a tessellated patch mesh.
-dfw::ColMesh BuildColMeshFromTess(const TessMesh& mesh,
-								  uint32_t contentFlags,
-								  uint32_t surfaceFlags,
-								  uint32_t materialIdx);
-
 } // namespace df3convert
 
-#endif // DF3_TOOLS_CONVERT_PATCH_TESS_H
+#endif // DF3_TOOLS_MIGRATE_PATCH_TESS_H

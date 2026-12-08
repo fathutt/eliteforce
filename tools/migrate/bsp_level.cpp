@@ -10,6 +10,9 @@ Free Software Foundation -- version 2 only, not "or any later version".
 
 #include "tools/migrate/bsp_level.h"
 
+#include "src/core/surfaceflags.h"
+#include "tools/migrate/patch_tess.h"
+
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -50,8 +53,6 @@ constexpr int kMstPlanar = 1;
 constexpr int kMstPatch = 2;
 constexpr int kMstTriSoup = 3;
 constexpr int kMstFlare = 4;
-
-constexpr uint32_t kContentsAreaPortal = 0x8000u;
 
 struct LumpSpan
 {
@@ -158,35 +159,8 @@ void ParseEntityMetadata(const std::string& ents, df3convert::LevelSource& dst)
 				if (std::sscanf(kv["gridsize"].c_str(), "%f %f %f", &g[0], &g[1], &g[2]) == 3)
 					std::memcpy(dst.info.gridSize, g, sizeof(g));
 			}
-			if (kv.count("_color"))
-			{
-				float c[3] = { 0, 0, 0 };
-				if (std::sscanf(kv["_color"].c_str(), "%f %f %f", &c[0], &c[1], &c[2]) == 3)
-					std::memcpy(dst.info.ambientColor, c, sizeof(c));
-			}
-			if (kv.count("ambient"))
-				dst.info.ambientScale = std::strtof(kv["ambient"].c_str(), nullptr);
-		}
-		else if (cn == "misc_skyportal")
-		{
-			dst.hasSky = true;
-			if (kv.count("origin"))
-			{
-				float o[3] = { 0, 0, 0 };
-				if (std::sscanf(kv["origin"].c_str(), "%f %f %f", &o[0], &o[1], &o[2]) == 3)
-					std::memcpy(dst.sky.skyPortalOrigin, o, sizeof(o));
-			}
-			if (kv.count("medscale"))
-				dst.sky.skyPortalScale = std::strtof(kv["medscale"].c_str(), nullptr);
 		}
 	}
-}
-
-inline bool BoxesOverlapExpanded(const float aMin[3], const float aMax[3], const float bMin[3], const float bMax[3])
-{
-	constexpr float eps = 2.0f;
-	return aMin[0] - eps <= bMax[0] && aMax[0] + eps >= bMin[0] && aMin[1] - eps <= bMax[1] &&
-		   aMax[1] + eps >= bMin[1] && aMin[2] - eps <= bMax[2] && aMax[2] + eps >= bMin[2];
 }
 
 // Q3/OpenJK Com_BlockChecksum (MD4 XOR 4 words) so D1 retail .navNEW matches!
@@ -255,7 +229,8 @@ bool ExtractBspToLevelSource(const uint8_t* data,
 							 df3convert::LevelSource& outSrc,
 							 dfl::LightFile* outLight,
 							 BspExtractStats* stats,
-							 std::string& err)
+							 std::string& err,
+							 bool discardRetailLight)
 {
 	outSrc = df3convert::LevelSource{};
 	if (outLight)
@@ -303,8 +278,8 @@ bool ExtractBspToLevelSource(const uint8_t* data,
 		outSrc.materials[i].name = CleanShaderStem(p, 64);
 		outSrc.materials[i].surfaceFlags = RdU32(p + 64);
 		outSrc.materials[i].contentFlags = RdU32(p + 68);
-		// Detect first sky shader for SKY_ block.
-		if (!outSrc.hasSky && (outSrc.materials[i].surfaceFlags & 0x4u) != 0) // SURF_SKY
+		// Detect first sky shader for SKY_ block (JKA SURF_SKY = 0x2000, NOT Q3 0x4!).
+		if (!outSrc.hasSky && (outSrc.materials[i].surfaceFlags & SURF_SKY) != 0)
 		{
 			outSrc.hasSky = true;
 			outSrc.sky.skyMaterial = outSrc.materials[i].name;
@@ -471,37 +446,6 @@ bool ExtractBspToLevelSource(const uint8_t* data,
 	}
 	outSrc.areaCount = (uint32_t)(maxArea + 1);
 
-	// Detect area portal brushes (CONTENTS_AREAPORTAL touching two distinct areas).
-	for (const auto& b : outSrc.brushes)
-	{
-		if ((b.contentFlags & kContentsAreaPortal) == 0)
-			continue;
-		int32_t a1 = -1, a2 = -1;
-		for (const auto& cell : outSrc.areaCells)
-		{
-			if (cell.area < 0)
-				continue;
-			if (!BoxesOverlapExpanded(b.mins, b.maxs, cell.mins, cell.maxs))
-				continue;
-			if (a1 < 0)
-				a1 = cell.area;
-			else if (cell.area != a1)
-			{
-				a2 = cell.area;
-				break;
-			}
-		}
-		if (a1 >= 0 && a2 >= 0)
-		{
-			dfw::Portal pt;
-			pt.areaA = a1;
-			pt.areaB = a2;
-			std::memcpy(pt.mins, b.mins, sizeof(pt.mins));
-			std::memcpy(pt.maxs, b.maxs, sizeof(pt.maxs));
-			outSrc.portals.push_back(pt);
-		}
-	}
-
 	// 8. Visibility (8B header + bitset)
 	if (lumps[kLumpVisibility].len >= 8)
 	{
@@ -566,20 +510,45 @@ bool ExtractBspToLevelSource(const uint8_t* data,
 	bool anyOddLightmap = false;
 	int32_t maxLmNum = -1;
 
-	// Group planar/trisoup faces by (model, material, fog, lightmap, styles, attrBits)
-	// before emitting SceneMesh so scene.glb stays compact and clean in Blender!
+	// Group surfaces by (model, material, fog, lightmap, attrBits) before emitting
+	// SceneMesh so scene.glb stays compact and clean in Blender (1 mesh per material).
 	struct SurfGroupKey
 	{
 		uint32_t modelIdx;
 		uint32_t shaderNum;
 		uint32_t attrBits;
 		int32_t fogNum;
-		int16_t lm[4];
-		uint8_t lmStyles[4];
-		uint8_t vStyles[4];
-		bool operator<(const SurfGroupKey& o) const { return std::memcmp(this, &o, sizeof(*this)) < 0; }
+		int16_t lm;
+		bool operator<(const SurfGroupKey& o) const
+		{
+			return std::tie(modelIdx, shaderNum, attrBits, fogNum, lm) <
+				   std::tie(o.modelIdx, o.shaderNum, o.attrBits, o.fogNum, o.lm);
+		}
 	};
 	std::map<SurfGroupKey, df3convert::SceneMesh> surfGroups;
+	std::vector<df3convert::PatchInput> rawPatches;
+	uint32_t skippedNotex = 0;
+
+	auto getOrCreateGroup = [&](const SurfGroupKey& key) -> df3convert::SceneMesh& {
+		auto it = surfGroups.find(key);
+		if (it != surfGroups.end())
+			return it->second;
+		df3convert::SceneMesh sm;
+		const std::string& matName = outSrc.materials[key.shaderNum].name;
+		std::string shortName = matName;
+		if (size_t slash = shortName.rfind('/'); slash != std::string::npos)
+			shortName = shortName.substr(slash + 1);
+		sm.name = (key.modelIdx == 0 ? "" : ("sub" + std::to_string(key.modelIdx) + "_")) + shortName + "_" +
+				  std::to_string(surfGroups.size());
+		sm.material = matName;
+		sm.modelIdx = key.modelIdx;
+		sm.regionIdx = 0;
+		sm.attrBits = key.attrBits;
+		sm.surfaceFlags = outSrc.materials[key.shaderNum].surfaceFlags;
+		sm.fogNum = key.fogNum;
+		sm.lightmapNum = key.lm;
+		return surfGroups.emplace(key, std::move(sm)).first->second;
+	};
 
 	for (uint32_t si = 0; si < numSurfaces; ++si)
 	{
@@ -595,21 +564,21 @@ bool ExtractBspToLevelSource(const uint8_t* data,
 		if (shaderNum >= numShaders)
 			continue;
 
-		uint8_t lmStyles[4], vStyles[4];
-		int16_t lmNum[4];
-		std::memcpy(lmStyles, sp + 28, 4);
-		std::memcpy(vStyles, sp + 32, 4);
-		for (int k = 0; k < 4; ++k)
+		// Strip editor fallback notex faces in clean mode.
+		if (discardRetailLight && outSrc.materials[shaderNum].name == "textures/radiant/notex")
 		{
-			const int32_t ln = RdI32(sp + 36 + k * 4);
-			lmNum[k] = (int16_t)ln;
-			if (ln >= 0)
-			{
-				if ((ln & 1) != 0)
-					anyOddLightmap = true;
-				if (ln > maxLmNum)
-					maxLmNum = ln;
-			}
+			skippedNotex++;
+			continue;
+		}
+
+		const int32_t ln0 = RdI32(sp + 36);
+		int16_t lm0 = discardRetailLight ? dfw::kLightmapNone : (int16_t)ln0;
+		if (!discardRetailLight && ln0 >= 0)
+		{
+			if ((ln0 & 1) != 0)
+				anyOddLightmap = true;
+			if (ln0 > maxLmNum)
+				maxLmNum = ln0;
 		}
 
 		if (surfType == kMstFlare)
@@ -633,11 +602,9 @@ bool ExtractBspToLevelSource(const uint8_t* data,
 		if (firstVert > numVerts || nVerts > numVerts - firstVert || nVerts == 0)
 			continue;
 
-		uint32_t attrBits = dfw::kAttrColor;
-		if (lmNum[0] >= 0)
+		uint32_t attrBits = discardRetailLight ? 0u : dfw::kAttrColor;
+		if (!discardRetailLight && lm0 >= 0)
 			attrBits |= dfw::kAttrUv1;
-		if (lmNum[1] >= 0 || lmNum[2] >= 0 || lmNum[3] >= 0)
-			attrBits |= dfw::kAttrUv1 | dfw::kAttrLmStyles;
 
 		if (surfType == kMstPatch)
 		{
@@ -655,9 +622,7 @@ bool ExtractBspToLevelSource(const uint8_t* data,
 			patch.surfaceFlags = outSrc.materials[shaderNum].surfaceFlags;
 			patch.contentFlags = outSrc.materials[shaderNum].contentFlags;
 			patch.fogNum = fogNum;
-			std::memcpy(patch.lightmapNum, lmNum, sizeof(lmNum));
-			std::memcpy(patch.lightmapStyles, lmStyles, sizeof(lmStyles));
-			std::memcpy(patch.vertexStyles, vStyles, sizeof(vStyles));
+			patch.lightmapNum = lm0;
 			patch.ctrl.resize(nVerts);
 			for (uint32_t v = 0; v < nVerts; ++v)
 			{
@@ -670,45 +635,19 @@ bool ExtractBspToLevelSource(const uint8_t* data,
 				cv.uv0[1] = RdF32(vp + 16);
 				cv.uv1[0] = RdF32(vp + 20);
 				cv.uv1[1] = RdF32(vp + 24);
-				for (int k = 0; k < 6; ++k)
-					cv.uv1Extra[k] = RdF32(vp + 28 + k * 4);
 				cv.normal[0] = RdF32(vp + 52);
 				cv.normal[1] = RdF32(vp + 56);
 				cv.normal[2] = RdF32(vp + 60);
 				std::memcpy(cv.color, vp + 64, 4);
 			}
-			outSrc.patches.push_back(std::move(patch));
+			rawPatches.push_back(std::move(patch));
 		}
 		else if (surfType == kMstPlanar || surfType == kMstTriSoup)
 		{
 			if (firstIdx > numIndexes || nIdx > numIndexes - firstIdx || nIdx == 0 || (nIdx % 3) != 0)
 				continue;
-			SurfGroupKey key{};
-			key.modelIdx = surfToModel[si];
-			key.shaderNum = shaderNum;
-			key.attrBits = attrBits;
-			key.fogNum = fogNum;
-			std::memcpy(key.lm, lmNum, sizeof(lmNum));
-			std::memcpy(key.lmStyles, lmStyles, sizeof(lmStyles));
-			std::memcpy(key.vStyles, vStyles, sizeof(vStyles));
-
-			auto it = surfGroups.find(key);
-			if (it == surfGroups.end())
-			{
-				df3convert::SceneMesh sm;
-				sm.name = "m" + std::to_string(key.modelIdx) + "_" + std::to_string(surfGroups.size());
-				sm.material = outSrc.materials[shaderNum].name;
-				sm.modelIdx = key.modelIdx;
-				sm.regionIdx = 0;
-				sm.attrBits = attrBits;
-				sm.surfaceFlags = outSrc.materials[shaderNum].surfaceFlags;
-				sm.fogNum = fogNum;
-				std::memcpy(sm.lightmapNum, lmNum, sizeof(lmNum));
-				std::memcpy(sm.lightmapStyles, lmStyles, sizeof(lmStyles));
-				std::memcpy(sm.vertexStyles, vStyles, sizeof(vStyles));
-				it = surfGroups.emplace(key, std::move(sm)).first;
-			}
-			df3convert::SceneMesh& sm = it->second;
+			SurfGroupKey key{ surfToModel[si], shaderNum, attrBits, fogNum, lm0 };
+			df3convert::SceneMesh& sm = getOrCreateGroup(key);
 			const uint32_t baseV = (uint32_t)(sm.positions.size() / 3);
 			for (uint32_t v = 0; v < nVerts; ++v)
 			{
@@ -723,15 +662,11 @@ bool ExtractBspToLevelSource(const uint8_t* data,
 					sm.uv1.push_back(RdF32(vp + 20));
 					sm.uv1.push_back(RdF32(vp + 24));
 				}
-				if (attrBits & dfw::kAttrLmStyles)
-				{
-					for (int k = 0; k < 6; ++k)
-						sm.uv1Extra.push_back(RdF32(vp + 28 + k * 4));
-				}
 				sm.normals.push_back(RdF32(vp + 52));
 				sm.normals.push_back(RdF32(vp + 56));
 				sm.normals.push_back(RdF32(vp + 60));
-				sm.colors.insert(sm.colors.end(), vp + 64, vp + 68);
+				if (attrBits & dfw::kAttrColor)
+					sm.colors.insert(sm.colors.end(), vp + 64, vp + 68);
 			}
 			for (uint32_t k = 0; k < nIdx; ++k)
 			{
@@ -746,12 +681,55 @@ bool ExtractBspToLevelSource(const uint8_t* data,
 		}
 	}
 
+	// Bake Bezier patches once into regular triangle meshes in scene.glb (+ collision colmeshes).
+	if (!rawPatches.empty())
+	{
+		df3convert::TessOptions topt;
+		topt.mode = df3convert::PatchMode::Adaptive;
+		std::vector<df3convert::TessMesh> tessMeshes;
+		if (!df3convert::TessellatePatches(rawPatches, topt, tessMeshes, err))
+			return false;
+		for (size_t i = 0; i < rawPatches.size(); ++i)
+		{
+			const auto& p = rawPatches[i];
+			const auto& tm = tessMeshes[i];
+			if (tm.positions.empty() || tm.indices.empty())
+				continue;
+			if ((p.surfaceFlags & SURF_NODRAW) == 0)
+			{
+				SurfGroupKey key{ p.modelIdx, p.materialIdx, p.attrBits, p.fogNum, p.lightmapNum };
+				df3convert::SceneMesh& sm = getOrCreateGroup(key);
+				const uint32_t baseV = (uint32_t)(sm.positions.size() / 3);
+				sm.positions.insert(sm.positions.end(), tm.positions.begin(), tm.positions.end());
+				sm.normals.insert(sm.normals.end(), tm.normals.begin(), tm.normals.end());
+				sm.uv0.insert(sm.uv0.end(), tm.uv0.begin(), tm.uv0.end());
+				if (p.attrBits & dfw::kAttrUv1)
+					sm.uv1.insert(sm.uv1.end(), tm.uv1.begin(), tm.uv1.end());
+				if (p.attrBits & dfw::kAttrColor)
+					sm.colors.insert(sm.colors.end(), tm.colors.begin(), tm.colors.end());
+				for (uint32_t idx : tm.indices)
+					sm.indices.push_back(baseV + idx);
+			}
+			if (p.contentFlags != 0)
+			{
+				df3convert::AuthoredColMesh cm;
+				cm.modelIdx = p.modelIdx;
+				cm.contentFlags = p.contentFlags;
+				cm.surfaceFlags = p.surfaceFlags;
+				cm.materialIdx = p.materialIdx;
+				cm.vertices = tm.positions;
+				cm.indices = tm.indices;
+				outSrc.extraColMeshes.push_back(std::move(cm));
+			}
+		}
+	}
+
 	outSrc.meshes.reserve(surfGroups.size());
 	for (auto& kv : surfGroups)
 		outSrc.meshes.push_back(std::move(kv.second));
 
-	// 11. Transitional retail lightmaps + 4-style lightgrid -> dfl::LightFile
-	if (outLight)
+	// 11. Optional transitional retail lightmaps + 4-style lightgrid -> dfl::LightFile
+	if (outLight && !discardRetailLight)
 	{
 		outLight->bakerVersion = dfl::kBakerRetailTransitional;
 		outLight->lightmapFormat = dfl::LightmapFormat::Rgba8Srgb;
@@ -796,13 +774,8 @@ bool ExtractBspToLevelSource(const uint8_t* data,
 			if (hasDeluxe)
 			{
 				for (auto& sm : outSrc.meshes)
-					for (int k = 0; k < 4; ++k)
-						if (sm.lightmapNum[k] >= 0)
-							sm.lightmapNum[k] /= 2;
-				for (auto& pt : outSrc.patches)
-					for (int k = 0; k < 4; ++k)
-						if (pt.lightmapNum[k] >= 0)
-							pt.lightmapNum[k] /= 2;
+					if (sm.lightmapNum >= 0)
+						sm.lightmapNum /= 2;
 			}
 		}
 
@@ -856,10 +829,10 @@ bool ExtractBspToLevelSource(const uint8_t* data,
 		stats->materials = (uint32_t)outSrc.materials.size();
 		stats->models = (uint32_t)outSrc.models.size();
 		stats->planarMeshes = (uint32_t)outSrc.meshes.size();
-		stats->patches = (uint32_t)outSrc.patches.size();
+		stats->patches = (uint32_t)rawPatches.size();
 		stats->flares = (uint32_t)outSrc.flares.size();
 		stats->brushes = (uint32_t)outSrc.brushes.size();
-		stats->portals = (uint32_t)outSrc.portals.size();
+		stats->skippedNotex = skippedNotex;
 		stats->fogs = (uint32_t)outSrc.fogs.size();
 		stats->lightmapPages = outLight ? (uint32_t)outLight->pages.size() : 0u;
 		stats->lightGridCells = (outLight && outLight->hasGrid) ? (uint32_t)outLight->grid.indices.size() : 0u;
@@ -1024,7 +997,7 @@ bool PopulateSkyFromShaderText(const std::string& shaderText, dfw::SkyData& sky)
 				if (ch > 0.0f)
 					sky.cloudHeight = ch;
 			}
-			else if (key == "q3map_sun" || key == "q3map_sunext")
+			else if (key == "q3map_sun" || key == "q3map_sunext" || key == "sun")
 			{
 				bool nls[6] = {};
 				const float r = std::strtof(nextToken(nls[0]).c_str(), nullptr);

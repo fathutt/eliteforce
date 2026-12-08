@@ -12,8 +12,8 @@ Free Software Foundation -- version 2 only, not "or any later version".
 // Zero retail BSP code: reads data/<id>/level/src/<map>/ and writes <map>.dfw.
 //
 // Usage:
-//   df3convert level --in <src_dir> --out <out.dfw> [--patch-mode compat|adaptive]
-//                    [--col-patch-mode compat|adaptive] [--lods 1..4] [--weld-angle <deg>]
+//   df3convert level --in <src_dir> --out <out.dfw> [--lods 1..4]
+//                    [--weld-angle <deg>] [--lm-density <units_per_texel>] [--no-auto-uv1]
 
 #include "tools/convert/level_compile.h"
 
@@ -28,8 +28,7 @@ int main(int argc, char** argv)
 	{
 		std::fprintf(stderr,
 					 "usage: df3convert level --in <level/src/map> --out <map.dfw> "
-					 "[--patch-mode compat|adaptive] [--col-patch-mode compat|adaptive] "
-					 "[--lods 1..4] [--weld-angle <deg>]\n");
+					 "[--lods 1..4] [--weld-angle <deg>] [--lm-density <units_per_texel>] [--no-auto-uv1]\n");
 		return 2;
 	}
 
@@ -41,32 +40,6 @@ int main(int argc, char** argv)
 			inDir = argv[++i];
 		else if (std::strcmp(argv[i], "--out") == 0 && i + 1 < argc)
 			outPath = argv[++i];
-		else if (std::strcmp(argv[i], "--patch-mode") == 0 && i + 1 < argc)
-		{
-			const char* m = argv[++i];
-			if (std::strcmp(m, "compat") == 0)
-				opt.tess.mode = df3convert::PatchMode::Compat;
-			else if (std::strcmp(m, "adaptive") == 0)
-				opt.tess.mode = df3convert::PatchMode::Adaptive;
-			else
-			{
-				std::fprintf(stderr, "df3convert: unknown --patch-mode '%s'\n", m);
-				return 2;
-			}
-		}
-		else if (std::strcmp(argv[i], "--col-patch-mode") == 0 && i + 1 < argc)
-		{
-			const char* m = argv[++i];
-			if (std::strcmp(m, "compat") == 0)
-				opt.colPatchMode = df3convert::PatchMode::Compat;
-			else if (std::strcmp(m, "adaptive") == 0)
-				opt.colPatchMode = df3convert::PatchMode::Adaptive;
-			else
-			{
-				std::fprintf(stderr, "df3convert: unknown --col-patch-mode '%s'\n", m);
-				return 2;
-			}
-		}
 		else if (std::strcmp(argv[i], "--weld-angle") == 0 && i + 1 < argc)
 		{
 			char* end = nullptr;
@@ -80,9 +53,24 @@ int main(int argc, char** argv)
 		}
 		else if (std::strcmp(argv[i], "--lods") == 0 && i + 1 < argc)
 		{
-			opt.tess.lodLevels = (uint32_t)std::strtoul(argv[++i], nullptr, 10);
-			if (opt.tess.lodLevels == 0)
-				opt.tess.lodLevels = 1;
+			opt.lodLevels = (uint32_t)std::strtoul(argv[++i], nullptr, 10);
+			if (opt.lodLevels == 0)
+				opt.lodLevels = 1;
+		}
+		else if (std::strcmp(argv[i], "--lm-density") == 0 && i + 1 < argc)
+		{
+			char* end = nullptr;
+			const float d = std::strtof(argv[++i], &end);
+			if (!end || *end != '\0' || d <= 0.0f)
+			{
+				std::fprintf(stderr, "df3convert: --lm-density must be > 0\n");
+				return 2;
+			}
+			opt.lightmapUnitsPerTexel = d;
+		}
+		else if (std::strcmp(argv[i], "--no-auto-uv1") == 0)
+		{
+			opt.autoPackLightmapUv1 = false;
 		}
 		else
 		{
@@ -120,9 +108,10 @@ int main(int argc, char** argv)
 		return 1;
 	}
 
-	std::printf("df3convert: wrote %s (clusters=%u verts=%u tris=%u patches=%u brushes=%u colMeshes=%u welded=%u hash=%016llx)\n",
+	std::printf("df3convert: wrote %s (clusters=%u verts=%u tris=%u brushes=%u colMeshes=%u welded=%u lmPages=%u lights=%u hash=%016llx)\n",
 				outPath.c_str(), stats.outputClusters, stats.outputVertices, stats.outputTriangles,
-				stats.inputPatches, stats.outputColBrushes, stats.outputColMeshes, stats.weldedNormals,
+				stats.outputColBrushes, stats.outputColMeshes, stats.weldedNormals,
+				stats.autoPackedPages, stats.lightsCount,
 				(unsigned long long)world.info.geometryHash);
 	return 0;
 }

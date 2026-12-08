@@ -335,6 +335,7 @@ if(NOT WIN32)
 		SOURCES
 			migrate_test.cpp
 			"${CMAKE_SOURCE_DIR}/tools/migrate/bsp_level.cpp"
+			"${CMAKE_SOURCE_DIR}/tools/migrate/patch_tess.cpp"
 			"${CMAKE_SOURCE_DIR}/tools/migrate/migrate.cpp"
 			"${CMAKE_SOURCE_DIR}/tools/migrate/image.cpp"
 			"${CMAKE_SOURCE_DIR}/tools/migrate/material.cpp"
@@ -428,7 +429,9 @@ df3_add_cxx_test(hot_reload_test       ASAN CXX_STD 20
 )
 if(BuildConvert)
 	df3_add_cxx_test(patch_tess_test       ASAN CXX_STD 20
-		SOURCES patch_tess_test.cpp
+		SOURCES
+			patch_tess_test.cpp
+			"${CMAKE_SOURCE_DIR}/tools/migrate/patch_tess.cpp"
 		INCLUDES "${CMAKE_SOURCE_DIR}"
 		LIBS df3_convert_lib
 		ARGS "${CMAKE_CURRENT_BINARY_DIR}/patch_tess_tmp"

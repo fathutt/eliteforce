@@ -488,8 +488,6 @@ void TestPerSideBrushSurfaceFlagsAndTraceInvariance()
 
 	dfw::World worldB;
 	df3convert::CompileOptions optB;
-	optB.tess.mode = df3convert::PatchMode::Adaptive;
-	optB.colPatchMode = df3convert::PatchMode::Compat;
 	optB.normalWeldAngle = 45.0f;
 	Check(df3convert::CompileLevel(srcB, 2u, optB, worldB, nullptr, err), "CompileLevel brush variant B");
 

@@ -11,7 +11,8 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #include "tools/convert/glb_io.h"
 #include "tools/convert/level_compile.h"
 #include "tools/convert/level_src.h"
-#include "tools/convert/patch_tess.h"
+#include "tools/convert/mesh_opt.h"
+#include "tools/migrate/patch_tess.h"
 
 #include <cmath>
 #include <cstdio>
@@ -43,8 +44,7 @@ df3convert::PatchInput MakeArchPatch(float xOffset)
 	p.materialIdx = 0;
 	p.attrBits = dfw::kAttrUv1 | dfw::kAttrUv2 | dfw::kAttrColor;
 	p.contentFlags = 1u; // solid
-	p.lightmapNum[0] = 0;
-	p.lightmapStyles[0] = 0;
+	p.lightmapNum = 0;
 	p.ctrl.resize(9);
 
 	// 3x3 curved quadratic Bezier dome (128x128 units, arch height 48 units).
@@ -178,8 +178,7 @@ void TestGlbAndLevelCompileRoundTrip(const std::string& tmpDir)
 	floor.name = "floor_0";
 	floor.material = "textures/yavin/floor";
 	floor.attrBits = dfw::kAttrUv1 | dfw::kAttrUv2 | dfw::kAttrColor;
-	floor.lightmapNum[0] = 0;
-	floor.lightmapStyles[0] = 0;
+	floor.lightmapNum = 0;
 	floor.positions = { -128, -128, 0, 128, -128, 0, 128, 128, 0, -128, 128, 0 };
 	floor.normals = { 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1 };
 	floor.uv0 = { 0, 0, 8, 0, 8, 8, 0, 8 };
@@ -189,8 +188,45 @@ void TestGlbAndLevelCompileRoundTrip(const std::string& tmpDir)
 	floor.indices = { 0, 1, 2, 0, 2, 3 };
 	src.meshes.push_back(std::move(floor));
 
-	// Add a Bezier patch + a collision box brush.
-	src.patches.push_back(MakeArchPatch(0.0f));
+	// Second Blender-style mesh WITHOUT UV1 or df3_lm (tests auto UV1 packing!).
+	df3convert::SceneMesh wall;
+	wall.name = "blender_wall";
+	wall.material = "textures/yavin/floor";
+	wall.attrBits = 0;
+	wall.lightmapNum = dfw::kLightmapNone;
+	wall.positions = { -64, 128, 0, 64, 128, 0, 64, 128, 96, -64, 128, 96 };
+	wall.normals = { 0, -1, 0, 0, -1, 0, 0, -1, 0, 0, -1, 0 };
+	wall.uv0 = { 0, 0, 2, 0, 2, 2, 0, 2 };
+	wall.indices = { 0, 1, 2, 0, 2, 3 };
+	src.meshes.push_back(std::move(wall));
+
+	// Blender KHR_lights_punctual sun + point light in scene.glb!
+	dfw::Light sun;
+	sun.name = "Sun";
+	sun.type = dfw::LightType::Directional;
+	sun.direction[0] = -0.3f;
+	sun.direction[1] = -0.4f;
+	sun.direction[2] = -0.8660254f;
+	sun.color[0] = 1.0f;
+	sun.color[1] = 0.94f;
+	sun.color[2] = 0.80f;
+	sun.intensity = 3.5f;
+	src.lights.push_back(sun);
+
+	dfw::Light lamp;
+	lamp.name = "Torch";
+	lamp.type = dfw::LightType::Point;
+	lamp.position[0] = 32.0f;
+	lamp.position[1] = -16.0f;
+	lamp.position[2] = 64.0f;
+	lamp.color[0] = 1.0f;
+	lamp.color[1] = 0.6f;
+	lamp.color[2] = 0.2f;
+	lamp.intensity = 250.0f;
+	lamp.range = 256.0f;
+	src.lights.push_back(lamp);
+
+	// Add a collision box brush.
 	src.planes = {
 		{ { 1, 0, 0 }, 128.0f },  { { -1, 0, 0 }, 128.0f },
 		{ { 0, 1, 0 }, 128.0f },  { { 0, -1, 0 }, 128.0f },
@@ -207,24 +243,42 @@ void TestGlbAndLevelCompileRoundTrip(const std::string& tmpDir)
 	uint64_t srcHash = 0;
 	Check(df3convert::ReadLevelSourceDir(tmpDir, reloaded, err, &srcHash), "ReadLevelSourceDir reloads scene.glb + .src");
 	Check(srcHash != 0, "Source hash is non-zero");
-	Check(reloaded.meshes.size() == 1 && (reloaded.meshes[0].attrBits & dfw::kAttrUv2) != 0,
+	Check(reloaded.meshes.size() == 2 && (reloaded.meshes[0].attrBits & dfw::kAttrUv2) != 0,
 		  "scene.glb preserves TEXCOORD_2 (UV2, FMT-06)");
 	Check(std::fabs(reloaded.meshes[0].positions[0] - (-128.0f)) < 1e-2f,
 		  "scene.glb metres <-> DF3 units coordinate round-trip");
+	Check(reloaded.lights.size() == 2 && reloaded.lights[0].type == dfw::LightType::Directional &&
+			  std::fabs(reloaded.lights[0].direction[2] - (-0.8660254f)) < 1e-3f &&
+			  reloaded.lights[1].type == dfw::LightType::Point &&
+			  std::fabs(reloaded.lights[1].position[0] - 32.0f) < 1e-2f &&
+			  std::fabs(reloaded.lights[1].range - 256.0f) < 1e-1f,
+		  "scene.glb KHR_lights_punctual round-trip preserves sun & point light");
 
 	df3convert::CompileOptions opt;
-	opt.tess.mode = df3convert::PatchMode::Adaptive;
-	opt.tess.lodLevels = 2;
+	opt.lodLevels = 2;
 	dfw::World world;
 	df3convert::CompileStats stats;
 	Check(df3convert::CompileLevel(reloaded, srcHash, opt, world, &stats, err), "CompileLevel succeeds");
-	Check(stats.outputClusters == 1, "Floor mesh + patch on same material/lightmap merged into 1 cluster");
-	Check(stats.outputColBrushes == 1 && stats.outputColMeshes == 1,
-		  "Collision chunk carries separate brush hull + tessellated patch colMesh");
-	Check((world.clusters[0].attrBits & dfw::kAttrUv2) != 0 && !world.clusters[0].uv2.empty(),
+	Check(stats.outputClusters == 2, "Explicit lm=0 mesh + auto-packed lm=1 mesh produce 2 clusters");
+	Check(stats.autoPackedPages >= 1, "Unmapped Blender mesh auto-packed onto a lightmap page");
+	const dfw::Cluster* floorCl = nullptr;
+	const dfw::Cluster* wallCl = nullptr;
+	for (const auto& c : world.clusters)
+	{
+		if (c.lightmapNum == 0)
+			floorCl = &c;
+		else if (c.lightmapNum >= 1)
+			wallCl = &c;
+	}
+	Check(wallCl != nullptr && (wallCl->attrBits & dfw::kAttrUv1) != 0 && !wallCl->uv1.empty(),
+		  "Auto-packed cluster carries valid UV1 and page index");
+	Check(world.lights.size() == 2 && std::fabs(world.sky.sunDir[2] - 0.8660254f) < 1e-3f,
+		  "Compiled .dfw carries KHR lights and syncs sky sunDir");
+	Check(stats.outputColBrushes == 1, "Collision chunk carries brush hull");
+	Check(floorCl != nullptr && (floorCl->attrBits & dfw::kAttrUv2) != 0 && !floorCl->uv2.empty(),
 		  "Compiled .dfw cluster carries UV2");
-	Check(!world.clusterBvh.empty() && !world.collision.brushBvh.empty() && !world.collision.meshBvh.empty(),
-		  "Compiled .dfw builds all spatial BVHs");
+	Check(!world.clusterBvh.empty() && !world.collision.brushBvh.empty(),
+		  "Compiled .dfw builds spatial BVHs");
 
 	// Write & read back .dfw file.
 	const std::string dfwPath = tmpDir + "/out.dfw";

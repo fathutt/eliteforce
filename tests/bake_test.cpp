@@ -403,13 +403,36 @@ void TestDf3AdapterPolicyAndConfig()
 
 	dfw::Material m{};
 	m.name = "textures/test/stone";
+	m.surfaceFlags = 0x5u; // JKA MATERIAL_SHORTGRASS (must NOT match SURF_SKY = 0x2000!)
 	world.materials.push_back( m );
+
+	dfw::Material mSky{};
+	mSky.name = "textures/skies/yavin";
+	mSky.surfaceFlags = 0x2000u; // JKA SURF_SKY
+	world.materials.push_back( mSky );
+
+	dfw::Material mNoDraw{};
+	mNoDraw.name = "textures/system/caulk";
+	mNoDraw.surfaceFlags = 0x200000u; // JKA SURF_NODRAW
+	world.materials.push_back( mNoDraw );
+
+	dfw::Light gltfSun{};
+	gltfSun.name = "BlenderSun";
+	gltfSun.type = dfw::LightType::Directional;
+	gltfSun.direction[0] = -0.35f;
+	gltfSun.direction[1] = -0.25f;
+	gltfSun.direction[2] = -0.90f;
+	gltfSun.color[0] = 1.0f;
+	gltfSun.color[1] = 0.92f;
+	gltfSun.color[2] = 0.78f;
+	gltfSun.intensity = 2.8f;
+	world.lights.push_back( gltfSun );
 
 	dfw::Cluster cl{};
 	cl.modelIdx = 0;
 	cl.materialIdx = 0;
 	cl.attrBits = dfw::kAttrUv1;
-	cl.lightmapNum[0] = 0;
+	cl.lightmapNum = 0;
 	cl.positions = { -64, -64, 0, 64, -64, 0, 64, 64, 0 };
 	cl.normals = { 0, 0, 1, 0, 0, 1, 0, 0, 1 };
 	cl.uv0 = { 0, 0, 1, 0, 1, 1 };
@@ -425,6 +448,14 @@ void TestDf3AdapterPolicyAndConfig()
 	Check( df3::bake::BuildSceneFromDfw( world, aopts, scene, bopts, rep, err ), "BuildSceneFromDfw succeeded" );
 	Check( rep.ignoredWorldspawnMinlight, "DF3 adapter ignores retail _minlight by default (C-LOOK)" );
 	Check( scene.ambientLinear[0] == 0.0f, "Ambient stays zero when _minlight is ignored" );
+	Check( !scene.materials[0].isSky && scene.materials[0].castsShadow && scene.materials[0].receivesLight,
+		   "JKA MATERIAL_SHORTGRASS (0x5) is NOT misclassified as SURF_SKY" );
+	Check( scene.materials[1].isSky && !scene.materials[1].castsShadow,
+		   "JKA SURF_SKY (0x2000) classified as sky" );
+	Check( !scene.materials[2].isOpaque && !scene.materials[2].castsShadow && !scene.materials[2].receivesLight,
+		   "JKA SURF_NODRAW (0x200000) classified as nodraw" );
+	Check( scene.sun.enabled && std::fabs( scene.sun.intensity - 2.8f ) < 1e-4f && scene.sun.dirToSun[2] > 0.85f,
+		   "DF3 adapter imports Directional light from DFW LITS chunk (KHR_lights_punctual)" );
 	Check( rep.entityLights == 1 && rep.entitySpotLights == 1 && scene.pointLights[0].isSpot,
 		   "DF3 adapter resolved light -> info_null spotlight" );
 

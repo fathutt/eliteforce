@@ -45,10 +45,6 @@ dfw::World MakeSampleWorld()
 	w.info.boundsMax[1] = 256.0f;
 	w.info.boundsMax[2] = 256.0f;
 	w.info.distanceCull = 6000.0f;
-	w.info.ambientColor[0] = 0.2f;
-	w.info.ambientColor[1] = 0.25f;
-	w.info.ambientColor[2] = 0.3f;
-	w.info.ambientScale = 1.0f;
 
 	w.materials.push_back({ "textures/yavin/stone", 0x10u, 0x01u });
 	w.materials.push_back({ "textures/yavin/door", 0x20u, 0x01u });
@@ -107,24 +103,20 @@ dfw::World MakeSampleWorld()
 	}
 	dfw::BuildBvh(areaItems, w.areas.bvh, w.areas.cellOrder, 1);
 
-	w.portals.push_back({ 0, 1, { -4.0f, -32.0f, 0.0f }, { 4.0f, 32.0f, 96.0f }, 0u });
-
 	w.vis.numClusters = 2;
 	w.vis.rowBytes = 1;
 	w.vis.bits = { 0x03u, 0x03u };
 
-	// Cluster 0: world quad with UV0, UV1, UV2, color, tangent, uv1Extra, and 2 LODs.
+	// Cluster 0: world quad with UV0, UV1, UV2, color, tangent, and 2 LODs.
 	{
 		dfw::Cluster c;
 		c.regionIdx = 0;
 		c.modelIdx = 0;
 		c.materialIdx = 0;
-		c.attrBits = dfw::kAttrUv1 | dfw::kAttrUv2 | dfw::kAttrColor | dfw::kAttrTangent | dfw::kAttrLmStyles;
+		c.attrBits = dfw::kAttrUv1 | dfw::kAttrUv2 | dfw::kAttrColor | dfw::kAttrTangent;
 		c.surfaceFlags = 0x10u;
 		c.fogNum = 0;
-		c.lightmapNum[0] = 0;
-		c.lightmapStyles[0] = dfw::kLightStyleNormal;
-		c.vertexStyles[0] = dfw::kLightStyleNormal;
+		c.lightmapNum = 0;
 		c.mins[0] = -100.0f;
 		c.mins[1] = -100.0f;
 		c.mins[2] = 0.0f;
@@ -138,7 +130,6 @@ dfw::World MakeSampleWorld()
 		c.uv2 = { 0.0f, 0.0f, 1.0f, 0.0f, 1.0f, 1.0f, 0.0f, 1.0f };
 		c.colors = { 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255 };
 		c.tangents = { 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1 };
-		c.uv1Extra.assign(4 * 6, 0.25f);
 		c.lods.push_back({ 0.0f, { 0, 1, 2, 0, 2, 3 } });
 		c.lods.push_back({ 2.5f, { 0, 1, 2 } });
 		w.clusters.push_back(std::move(c));
@@ -215,6 +206,18 @@ dfw::World MakeSampleWorld()
 	w.entities = "{\n\"classname\" \"worldspawn\"\n\"message\" \"Test\"\n}\n";
 	w.flares.push_back({ 0u, { 0, 0, 64 }, { 0, 0, -1 }, { 1, 0.9f, 0.8f }, -1 });
 
+	dfw::Light sun;
+	sun.name = "yavin_sun";
+	sun.type = dfw::LightType::Directional;
+	sun.direction[0] = -0.4f;
+	sun.direction[1] = -0.3f;
+	sun.direction[2] = -0.866f;
+	sun.color[0] = 1.0f;
+	sun.color[1] = 0.94f;
+	sun.color[2] = 0.82f;
+	sun.intensity = 3.2f;
+	w.lights.push_back(sun);
+
 	w.unknown.push_back({ dfw::FourCC('T', 'S', 'T', 'X'), { 0xDE, 0xAD, 0xBE, 0xEF, 0x42 } });
 
 	w.info.geometryHash = dfw::ComputeGeometryHash(w);
@@ -242,7 +245,6 @@ void TestDfwRoundTripAndUnknownPreservation()
 	Check(dst.models.size() == 2 && dst.models[1].clusterCount == 1, "DFW MODL round-trip");
 	Check(dst.regions.size() == 1 && dst.regions[0].name == "main", "DFW REGN round-trip");
 	Check(dst.areas.areaCount == 2 && dst.areas.cells.size() == 2 && !dst.areas.bvh.empty(), "DFW AREA round-trip");
-	Check(dst.portals.size() == 1 && dst.portals[0].areaA == 0 && dst.portals[0].areaB == 1, "DFW PORT round-trip");
 	Check(dst.vis.numClusters == 2 && dst.vis.bits[0] == 0x03u, "DFW VIS_ round-trip");
 	Check(dst.clusters.size() == 2, "DFW cluster count round-trip");
 	Check((dst.clusters[0].attrBits & dfw::kAttrUv2) != 0 && dst.clusters[0].uv2.size() == 8 &&
@@ -258,6 +260,10 @@ void TestDfwRoundTripAndUnknownPreservation()
 	Check(dst.fogs.size() == 1 && dst.fogs[0].hasSurface, "DFW FOGS round-trip");
 	Check(dst.entities == src.entities, "DFW ENTS round-trip");
 	Check(dst.flares.size() == 1, "DFW FLAR round-trip");
+	Check(dst.lights.size() == 1 && dst.lights[0].name == "yavin_sun" &&
+			  dst.lights[0].type == dfw::LightType::Directional &&
+			  std::fabs(dst.lights[0].intensity - 3.2f) < 1e-5f,
+		  "DFW LITS round-trip");
 
 	// Re-write and confirm byte-identical round-trip (including unknown chunk!).
 	std::vector<uint8_t> bytes2;

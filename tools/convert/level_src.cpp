@@ -220,13 +220,6 @@ bool ParseLevelSrc(const std::string& text, LevelSource& out, std::string& err)
 			out.info.gridSize[1] = ParseF(t[2]);
 			out.info.gridSize[2] = ParseF(t[3]);
 		}
-		else if (kw == "ambient" && t.size() >= 5)
-		{
-			out.info.ambientColor[0] = ParseF(t[1]);
-			out.info.ambientColor[1] = ParseF(t[2]);
-			out.info.ambientColor[2] = ParseF(t[3]);
-			out.info.ambientScale = ParseF(t[4]);
-		}
 		else if (kw == "global_fog" && t.size() >= 2)
 			out.globalFog = ParseI32(t[1]);
 		else if (kw == "area_count" && t.size() >= 2)
@@ -273,20 +266,6 @@ bool ParseLevelSrc(const std::string& text, LevelSource& out, std::string& err)
 			c.cluster = ParseI32(t[8]);
 			out.areaCells.push_back(c);
 		}
-		else if (kw == "portal" && t.size() >= 10)
-		{
-			dfw::Portal p;
-			p.areaA = ParseI32(t[1]);
-			p.areaB = ParseI32(t[2]);
-			p.mins[0] = ParseF(t[3]);
-			p.mins[1] = ParseF(t[4]);
-			p.mins[2] = ParseF(t[5]);
-			p.maxs[0] = ParseF(t[6]);
-			p.maxs[1] = ParseF(t[7]);
-			p.maxs[2] = ParseF(t[8]);
-			p.flags = ParseU32(t[9]);
-			out.portals.push_back(p);
-		}
 		else if (kw == "vis_header" && t.size() >= 3)
 		{
 			out.vis.numClusters = ParseU32(t[1]);
@@ -301,7 +280,7 @@ bool ParseLevelSrc(const std::string& text, LevelSource& out, std::string& err)
 				return false;
 			}
 		}
-		else if (kw == "sky" && t.size() >= 18)
+		else if (kw == "sky" && t.size() >= 17)
 		{
 			out.hasSky = true;
 			out.sky.flags = ParseU32(t[1]);
@@ -320,19 +299,12 @@ bool ParseLevelSrc(const std::string& text, LevelSource& out, std::string& err)
 			out.sky.horizonColor[1] = ParseF(t[14]);
 			out.sky.horizonColor[2] = ParseF(t[15]);
 			out.sky.cloudHeight = ParseF(t[16]);
-			out.sky.skyPortalScale = ParseF(t[17]);
 			if (t.size() >= 21)
 			{
-				out.sky.skyPortalOrigin[0] = ParseF(t[18]);
-				out.sky.skyPortalOrigin[1] = ParseF(t[19]);
-				out.sky.skyPortalOrigin[2] = ParseF(t[20]);
-			}
-			if (t.size() >= 25)
-			{
-				out.sky.skirtType = ParseU32(t[21]);
-				out.sky.skirtBaseZ = ParseF(t[22]);
-				out.sky.skirtInnerRadius = ParseF(t[23]);
-				out.sky.skirtOuterRadius = ParseF(t[24]);
+				out.sky.skirtType = ParseU32(t[17]);
+				out.sky.skirtBaseZ = ParseF(t[18]);
+				out.sky.skirtInnerRadius = ParseF(t[19]);
+				out.sky.skirtOuterRadius = ParseF(t[20]);
 			}
 		}
 		else if (kw == "horizon" && t.size() >= 7)
@@ -383,88 +355,6 @@ bool ParseLevelSrc(const std::string& text, LevelSource& out, std::string& err)
 	{
 		err = "level.src empty or missing header";
 		return false;
-	}
-	return true;
-}
-
-bool ParsePatchesSrc(const std::string& text, LevelSource& out, std::string& err)
-{
-	if (text.empty())
-		return true;
-	std::istringstream ss(text);
-	std::string line;
-	std::vector<std::string> t;
-	bool sawHeader = false;
-	bool inPatch = false;
-	PatchInput cur;
-
-	while (std::getline(ss, line))
-	{
-		TokenizeLine(line, t);
-		if (t.empty())
-			continue;
-		if (!sawHeader)
-		{
-			if (t.size() < 2 || t[0] != "df3_patches" || t[1] != "1")
-			{
-				err = "patches.src must start with 'df3_patches 1'";
-				return false;
-			}
-			sawHeader = true;
-			continue;
-		}
-		if (t[0] == "patch" && t.size() >= 21)
-		{
-			cur = PatchInput{};
-			cur.width = ParseU32(t[1]);
-			cur.height = ParseU32(t[2]);
-			cur.regionIdx = ParseU32(t[3]);
-			cur.modelIdx = ParseU32(t[4]);
-			cur.materialIdx = ParseU32(t[5]);
-			cur.attrBits = ParseU32(t[6]);
-			cur.surfaceFlags = ParseU32(t[7]);
-			cur.contentFlags = ParseU32(t[8]);
-			cur.fogNum = ParseI32(t[9]);
-			for (int k = 0; k < 4; ++k)
-				cur.lightmapNum[k] = (int16_t)ParseI32(t[10 + k]);
-			for (int k = 0; k < 4; ++k)
-				cur.lightmapStyles[k] = (uint8_t)ParseU32(t[14 + k]);
-			for (int k = 0; k < 4 && (18 + k) < (int)t.size(); ++k)
-				cur.vertexStyles[k] = (uint8_t)ParseU32(t[18 + k]);
-			cur.ctrl.reserve((size_t)cur.width * cur.height);
-			inPatch = true;
-		}
-		else if (t[0] == "v" && inPatch && t.size() >= 17)
-		{
-			PatchCtrlVert v;
-			v.pos[0] = ParseF(t[1]);
-			v.pos[1] = ParseF(t[2]);
-			v.pos[2] = ParseF(t[3]);
-			v.normal[0] = ParseF(t[4]);
-			v.normal[1] = ParseF(t[5]);
-			v.normal[2] = ParseF(t[6]);
-			v.uv0[0] = ParseF(t[7]);
-			v.uv0[1] = ParseF(t[8]);
-			v.uv1[0] = ParseF(t[9]);
-			v.uv1[1] = ParseF(t[10]);
-			v.uv2[0] = ParseF(t[11]);
-			v.uv2[1] = ParseF(t[12]);
-			v.color[0] = (uint8_t)ParseU32(t[13]);
-			v.color[1] = (uint8_t)ParseU32(t[14]);
-			v.color[2] = (uint8_t)ParseU32(t[15]);
-			v.color[3] = (uint8_t)ParseU32(t[16]);
-			if (t.size() >= 23)
-			{
-				for (int k = 0; k < 6; ++k)
-					v.uv1Extra[k] = ParseF(t[17 + k]);
-			}
-			cur.ctrl.push_back(v);
-		}
-		else if (t[0] == "end" && inPatch)
-		{
-			out.patches.push_back(std::move(cur));
-			inPatch = false;
-		}
 	}
 	return true;
 }
@@ -569,8 +459,6 @@ bool WriteLevelSourceDir(const std::string& dir, const LevelSource& src, std::st
 			s << "distance_cull " << FmtF(src.info.distanceCull) << "\n";
 		s << "grid_size " << FmtF(src.info.gridSize[0]) << " " << FmtF(src.info.gridSize[1]) << " "
 		  << FmtF(src.info.gridSize[2]) << "\n";
-		s << "ambient " << FmtF(src.info.ambientColor[0]) << " " << FmtF(src.info.ambientColor[1]) << " "
-		  << FmtF(src.info.ambientColor[2]) << " " << FmtF(src.info.ambientScale) << "\n";
 		s << "global_fog " << src.globalFog << "\n";
 		s << "area_count " << src.areaCount << "\n";
 
@@ -594,12 +482,6 @@ bool WriteLevelSourceDir(const std::string& dir, const LevelSource& src, std::st
 			  << FmtF(c.maxs[0]) << " " << FmtF(c.maxs[1]) << " " << FmtF(c.maxs[2]) << " " << c.area << " "
 			  << c.cluster << "\n";
 		}
-		for (const auto& p : src.portals)
-		{
-			s << "portal " << p.areaA << " " << p.areaB << " " << FmtF(p.mins[0]) << " " << FmtF(p.mins[1]) << " "
-			  << FmtF(p.mins[2]) << " " << FmtF(p.maxs[0]) << " " << FmtF(p.maxs[1]) << " " << FmtF(p.maxs[2]) << " "
-			  << p.flags << "\n";
-		}
 		if (src.vis.numClusters > 0 && src.vis.rowBytes > 0)
 		{
 			s << "vis_header " << src.vis.numClusters << " " << src.vis.rowBytes << "\n";
@@ -620,8 +502,7 @@ bool WriteLevelSourceDir(const std::string& dir, const LevelSource& src, std::st
 			  << FmtF(sk.sunColor[0]) << " " << FmtF(sk.sunColor[1]) << " " << FmtF(sk.sunColor[2]) << " "
 			  << FmtF(sk.zenithColor[0]) << " " << FmtF(sk.zenithColor[1]) << " " << FmtF(sk.zenithColor[2]) << " "
 			  << FmtF(sk.horizonColor[0]) << " " << FmtF(sk.horizonColor[1]) << " " << FmtF(sk.horizonColor[2]) << " "
-			  << FmtF(sk.cloudHeight) << " " << FmtF(sk.skyPortalScale) << " " << FmtF(sk.skyPortalOrigin[0]) << " "
-			  << FmtF(sk.skyPortalOrigin[1]) << " " << FmtF(sk.skyPortalOrigin[2]) << " " << sk.skirtType << " "
+			  << FmtF(sk.cloudHeight) << " " << sk.skirtType << " "
 			  << FmtF(sk.skirtBaseZ) << " " << FmtF(sk.skirtInnerRadius) << " " << FmtF(sk.skirtOuterRadius) << "\n";
 			for (const auto& hl : sk.horizonLayers)
 			{
@@ -652,48 +533,14 @@ bool WriteLevelSourceDir(const std::string& dir, const LevelSource& src, std::st
 	if (!WriteTextFile(dir + "/entities.src", src.entities, err))
 		return false;
 
-	// 3. scene.glb
-	if (!src.meshes.empty())
+	// 3. scene.glb (meshes + optional KHR_lights_punctual)
+	if (!src.meshes.empty() || !src.lights.empty())
 	{
-		if (!WriteSceneGlb(dir + "/scene.glb", src.meshes, err))
+		if (!WriteSceneGlb(dir + "/scene.glb", src.meshes, err, &src.lights))
 			return false;
 	}
 
-	// 4. patches.src
-	if (!src.patches.empty())
-	{
-		std::ostringstream s;
-		s << "df3_patches 1\n";
-		for (const auto& p : src.patches)
-		{
-			s << "patch " << p.width << " " << p.height << " " << p.regionIdx << " " << p.modelIdx << " "
-			  << p.materialIdx << " " << p.attrBits << " " << p.surfaceFlags << " " << p.contentFlags << " "
-			  << p.fogNum << " " << p.lightmapNum[0] << " " << p.lightmapNum[1] << " " << p.lightmapNum[2] << " "
-			  << p.lightmapNum[3] << " " << (unsigned)p.lightmapStyles[0] << " " << (unsigned)p.lightmapStyles[1]
-			  << " " << (unsigned)p.lightmapStyles[2] << " " << (unsigned)p.lightmapStyles[3] << " "
-			  << (unsigned)p.vertexStyles[0] << " " << (unsigned)p.vertexStyles[1] << " "
-			  << (unsigned)p.vertexStyles[2] << " " << (unsigned)p.vertexStyles[3] << "\n";
-			for (const auto& v : p.ctrl)
-			{
-				s << "v " << FmtF(v.pos[0]) << " " << FmtF(v.pos[1]) << " " << FmtF(v.pos[2]) << " "
-				  << FmtF(v.normal[0]) << " " << FmtF(v.normal[1]) << " " << FmtF(v.normal[2]) << " " << FmtF(v.uv0[0])
-				  << " " << FmtF(v.uv0[1]) << " " << FmtF(v.uv1[0]) << " " << FmtF(v.uv1[1]) << " " << FmtF(v.uv2[0])
-				  << " " << FmtF(v.uv2[1]) << " " << (unsigned)v.color[0] << " " << (unsigned)v.color[1] << " "
-				  << (unsigned)v.color[2] << " " << (unsigned)v.color[3];
-				if (p.attrBits & dfw::kAttrLmStyles)
-				{
-					for (int k = 0; k < 6; ++k)
-						s << " " << FmtF(v.uv1Extra[k]);
-				}
-				s << "\n";
-			}
-			s << "end\n";
-		}
-		if (!WriteTextFile(dir + "/patches.src", s.str(), err))
-			return false;
-	}
-
-	// 5. collision.src
+	// 4. collision.src (transitional; retiring after D1)
 	if (!src.planes.empty() || !src.brushes.empty() || !src.extraColMeshes.empty())
 	{
 		std::ostringstream s;
@@ -761,16 +608,8 @@ bool ReadLevelSourceDir(const std::string& dir, LevelSource& out, std::string& e
 	if (!glbBytes.empty())
 	{
 		HashAppend(h, glbBytes.data(), glbBytes.size());
-		if (!ReadSceneGlbBytes(reinterpret_cast<const uint8_t*>(glbBytes.data()), glbBytes.size(), out.meshes, err))
-			return false;
-	}
-
-	if (!ReadFileBytes(dir + "/patches.src", text, false, err))
-		return false;
-	if (!text.empty())
-	{
-		HashAppend(h, text.data(), text.size());
-		if (!ParsePatchesSrc(text, out, err))
+		if (!ReadSceneGlbBytes(reinterpret_cast<const uint8_t*>(glbBytes.data()), glbBytes.size(), out.meshes, err,
+							   &out.lights))
 			return false;
 	}
 

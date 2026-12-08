@@ -173,16 +173,6 @@ def make_level(src_dir, add_visual_wall, add_col_wall):
         f.write('{\n"classname" "worldspawn"\n}\n')
         f.write('{\n"classname" "info_player_start"\n"origin" "0 0 32"\n"angle" "0"\n}\n')
 
-    # Side curved patch outside the walk corridor (tests patch mode decoupling).
-    with open(os.path.join(src_dir, "patches.src"), "w") as f:
-        f.write("df3_patches 1\n")
-        f.write("patch 3 3 0 0 0 0 0 1 -1 -3 -3 -3 -3 255 255 255 255 255 255 255 255\n")
-        for iy, y in enumerate([160.0, 200.0, 240.0]):
-            for ix, x in enumerate([0.0, 64.0, 128.0]):
-                z = (32.0 if ix == 1 else 0.0) + (16.0 if iy == 1 else 0.0)
-                f.write(f"v {x} {y} {z} 0 0 1 {ix} {iy} 0 0 0 0 255 255 255 255\n")
-        f.write("end\n")
-
     # Render scene.glb: floor + 30-deg bevel seam (so --weld-angle 45 welds normals).
     rad30 = math.radians(30.0)
     f_p, f_n, f_i = quad((-256, -256, 0), (512, -256, 0), (512, 256, 0), (-256, 256, 0), (0, 0, 1))
@@ -283,9 +273,9 @@ last_x() {
     tail -n 1 "$WORK/trace_${1}.txt" | awk '{ sub(/^org=/, "", $1); print $1 }'
 }
 
-# --- Run A: baseline (compat patches, weld off, no visual blocker; record EVO-01 tape) ---
+# --- Run A: baseline (weld off, no visual blocker; record EVO-01 tape) ---
 python3 "$WORK/gen_level.py" "$SRC" 0 0
-OUT_A="$("$CONVERT" level --in "$SRC" --out "$RUN/data/ja/level/dfwgeo.dfw" --patch-mode compat --weld-angle 0)"
+OUT_A="$("$CONVERT" level --in "$SRC" --out "$RUN/data/ja/level/dfwgeo.dfw" --weld-angle 0)"
 echo "A: $OUT_A"
 HASH_A="$(printf '%s\n' "$OUT_A" | sed -n 's/.*hash=\([0-9a-f][0-9a-f]*\).*/\1/p')"
 run_walk A 1
@@ -296,9 +286,9 @@ awk -v x="$X_A" 'BEGIN { exit !(x > 135 && x < 150) }' || {
     exit 1
 }
 
-# --- Run B: render-only edit (visual wall at x=64 + adaptive patches + 45-deg weld; replay A's tape) ---
+# --- Run B: render-only edit (visual wall at x=64 + 45-deg weld; replay A's tape) ---
 python3 "$WORK/gen_level.py" "$SRC" 1 0
-OUT_B="$("$CONVERT" level --in "$SRC" --out "$RUN/data/ja/level/dfwgeo.dfw" --patch-mode adaptive --weld-angle 45)"
+OUT_B="$("$CONVERT" level --in "$SRC" --out "$RUN/data/ja/level/dfwgeo.dfw" --weld-angle 45)"
 echo "B: $OUT_B"
 HASH_B="$(printf '%s\n' "$OUT_B" | sed -n 's/.*hash=\([0-9a-f][0-9a-f]*\).*/\1/p')"
 WELDED_B="$(printf '%s\n' "$OUT_B" | sed -n 's/.*welded=\([0-9][0-9]*\).*/\1/p')"
@@ -321,7 +311,7 @@ echo "B: EVO-01 journal replay + movetrace bit-identical to A across visual bloc
 
 # --- Run C: control (add x=64 wall to collision.glb; player MUST stop before x=64) ---
 python3 "$WORK/gen_level.py" "$SRC" 1 1
-OUT_C="$("$CONVERT" level --in "$SRC" --out "$RUN/data/ja/level/dfwgeo.dfw" --patch-mode adaptive --weld-angle 45)"
+OUT_C="$("$CONVERT" level --in "$SRC" --out "$RUN/data/ja/level/dfwgeo.dfw" --weld-angle 45)"
 echo "C: $OUT_C"
 run_walk C 0
 X_C="$(last_x C)"

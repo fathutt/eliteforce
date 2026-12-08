@@ -58,7 +58,6 @@ constexpr uint32_t kChunkMats = FourCC('M', 'A', 'T', 'S');
 constexpr uint32_t kChunkModl = FourCC('M', 'O', 'D', 'L');
 constexpr uint32_t kChunkRegn = FourCC('R', 'E', 'G', 'N');
 constexpr uint32_t kChunkArea = FourCC('A', 'R', 'E', 'A');
-constexpr uint32_t kChunkPort = FourCC('P', 'O', 'R', 'T');
 constexpr uint32_t kChunkVis  = FourCC('V', 'I', 'S', '_');
 constexpr uint32_t kChunkClst = FourCC('C', 'L', 'S', 'T');
 constexpr uint32_t kChunkGeom = FourCC('G', 'E', 'O', 'M');
@@ -67,20 +66,18 @@ constexpr uint32_t kChunkSky  = FourCC('S', 'K', 'Y', '_');
 constexpr uint32_t kChunkFogs = FourCC('F', 'O', 'G', 'S');
 constexpr uint32_t kChunkEnts = FourCC('E', 'N', 'T', 'S');
 constexpr uint32_t kChunkFlar = FourCC('F', 'L', 'A', 'R');
+constexpr uint32_t kChunkLits = FourCC('L', 'I', 'T', 'S');
 
 // Vertex attribute bits on Cluster::attrBits
 constexpr uint32_t kAttrUv1      = 1u << 0; // lightmap atlas UV (f32[2])
 constexpr uint32_t kAttrUv2      = 1u << 1; // unique TILE-01 layer UV (f32[2], FMT-06)
 constexpr uint32_t kAttrColor    = 1u << 2; // RGBA8 vertex colour (u8[4])
 constexpr uint32_t kAttrTangent  = 1u << 3; // MikkTSpace tangent + sign (f32[4])
-constexpr uint32_t kAttrLmStyles = 1u << 4; // extra 3 lightmap UV sets for styles 1..3 (f32[6])
 constexpr uint32_t kAttrKnownMask =
-	kAttrUv1 | kAttrUv2 | kAttrColor | kAttrTangent | kAttrLmStyles;
+	kAttrUv1 | kAttrUv2 | kAttrColor | kAttrTangent;
 
-// Lightmap style sentinels (matches Q3/JKA LS_NORMAL / LS_UNUSED / LS_NONE)
-constexpr uint8_t kLightStyleNormal = 0x00;
-constexpr uint8_t kLightStyleUnused = 0xFE;
-constexpr uint8_t kLightStyleNone   = 0xFF;
+// Lightmap page sentinel (matches Q3/JKA LIGHTMAP_NONE)
+constexpr int16_t kLightmapNone = -3;
 
 // Generous modern ceilings (NO-95) to guard against malformed inputs / OOM.
 constexpr uint32_t kMaxChunks         = 256;
@@ -89,7 +86,6 @@ constexpr uint32_t kMaxModels         = 65536;
 constexpr uint32_t kMaxRegions        = 4096;
 constexpr uint32_t kMaxAreas          = 4096;
 constexpr uint32_t kMaxCells          = 1u << 20;
-constexpr uint32_t kMaxPortals        = 65536;
 constexpr uint32_t kMaxVisClusters    = 65536;
 constexpr uint32_t kMaxVisBytes       = 64u << 20;
 constexpr uint32_t kMaxClusters       = 262144;
@@ -103,6 +99,7 @@ constexpr uint32_t kMaxBrushSides     = 1u << 22;
 constexpr uint32_t kMaxColMeshes      = 262144;
 constexpr uint32_t kMaxFogs           = 4096;
 constexpr uint32_t kMaxFlares         = 65536;
+constexpr uint32_t kMaxLights         = 65536;
 constexpr uint32_t kMaxHorizonLayers  = 32;
 constexpr uint32_t kMaxEntitiesBytes  = 32u << 20;
 constexpr uint32_t kMaxStringBytes    = 4096;
@@ -122,8 +119,6 @@ struct Info
 	float boundsMax[3] = { 0.0f, 0.0f, 0.0f };
 	float distanceCull = 0.0f;
 	float gridSize[3] = { 64.0f, 64.0f, 128.0f };
-	float ambientColor[3] = { 0.0f, 0.0f, 0.0f };
-	float ambientScale = 0.0f;
 };
 
 struct Material
@@ -185,15 +180,6 @@ struct AreaData
 	std::vector<uint32_t> cellOrder; // indices into cells, indexed by bvh leaves
 };
 
-struct Portal
-{
-	int32_t areaA = -1;
-	int32_t areaB = -1;
-	float mins[3] = { 0.0f, 0.0f, 0.0f };
-	float maxs[3] = { 0.0f, 0.0f, 0.0f };
-	uint32_t flags = 0;
-};
-
 struct VisData
 {
 	uint32_t numClusters = 0;
@@ -215,9 +201,7 @@ struct Cluster
 	uint32_t attrBits = 0;
 	uint32_t surfaceFlags = 0;
 	int32_t fogNum = -1;
-	int16_t lightmapNum[4] = { -3, -3, -3, -3 }; // -3 = LIGHTMAP_NONE
-	uint8_t lightmapStyles[4] = { kLightStyleNone, kLightStyleNone, kLightStyleNone, kLightStyleNone };
-	uint8_t vertexStyles[4] = { kLightStyleNone, kLightStyleNone, kLightStyleNone, kLightStyleNone };
+	int16_t lightmapNum = kLightmapNone; // -3 = LIGHTMAP_NONE, >= 0 = lightmap page index
 	float mins[3] = { 0.0f, 0.0f, 0.0f };
 	float maxs[3] = { 0.0f, 0.0f, 0.0f };
 
@@ -231,7 +215,6 @@ struct Cluster
 	std::vector<float> uv2;       // 2 * V (kAttrUv2, TILE-01 / FMT-06)
 	std::vector<uint8_t> colors;  // 4 * V (kAttrColor)
 	std::vector<float> tangents;  // 4 * V (kAttrTangent)
-	std::vector<float> uv1Extra;  // 6 * V (kAttrLmStyles: styles 1, 2, 3)
 
 	// Discrete LOD levels (LOD 0 = base optimized mesh; LOD 1+ = simplified).
 	std::vector<Lod> lods;
@@ -308,8 +291,6 @@ struct SkyData
 	float zenithColor[3] = { 0.1f, 0.25f, 0.55f };
 	float horizonColor[3] = { 0.6f, 0.7f, 0.85f };
 	float cloudHeight = 512.0f;
-	float skyPortalOrigin[3] = { 0.0f, 0.0f, 0.0f };
-	float skyPortalScale = 0.0f;
 
 	// SKY-10 3D skirt & 2.5D horizon rings (optional/empty on D1).
 	uint32_t skirtType = 0;
@@ -339,6 +320,27 @@ struct Flare
 	int32_t fogNum = -1;
 };
 
+enum class LightType : uint8_t
+{
+	Point = 0,
+	Directional = 1,
+	Spot = 2
+};
+
+// Scene light source (imported from Blender / glTF KHR_lights_punctual).
+struct Light
+{
+	std::string name;
+	LightType type = LightType::Point;
+	float position[3] = { 0.0f, 0.0f, 0.0f };    // DF3 units
+	float direction[3] = { 0.0f, 0.0f, -1.0f };  // unit vector (direction light travels)
+	float color[3] = { 1.0f, 1.0f, 1.0f };       // linear RGB
+	float intensity = 1.0f;
+	float range = 0.0f;                          // DF3 units (0 = unbounded)
+	float innerConeCos = 1.0f;                   // cos(innerConeAngle) for Spot
+	float outerConeCos = 0.70710678f;            // cos(outerConeAngle) for Spot
+};
+
 struct UnknownChunk
 {
 	uint32_t id = 0;
@@ -352,7 +354,6 @@ struct World
 	std::vector<Model> models;
 	std::vector<Region> regions;
 	AreaData areas;
-	std::vector<Portal> portals;
 	VisData vis;
 	std::vector<Cluster> clusters;
 	std::vector<BvhNode> clusterBvh;
@@ -364,6 +365,7 @@ struct World
 	int32_t globalFog = -1;
 	std::string entities;
 	std::vector<Flare> flares;
+	std::vector<Light> lights;
 	std::vector<UnknownChunk> unknown;
 };
 

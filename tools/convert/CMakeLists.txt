@@ -34,7 +34,7 @@ add_library(df3_convert_lib STATIC
 	"${CMAKE_CURRENT_SOURCE_DIR}/glb_io.cpp"
 	"${CMAKE_CURRENT_SOURCE_DIR}/level_compile.cpp"
 	"${CMAKE_CURRENT_SOURCE_DIR}/level_src.cpp"
-	"${CMAKE_CURRENT_SOURCE_DIR}/patch_tess.cpp"
+	"${CMAKE_CURRENT_SOURCE_DIR}/mesh_opt.cpp"
 	"${CMAKE_SOURCE_DIR}/src/asset/dfw.cpp"
 	"${CMAKE_SOURCE_DIR}/src/asset/dfl.cpp"
 	"${CMAKE_SOURCE_DIR}/src/asset/normal_weld.cpp"

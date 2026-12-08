@@ -1558,6 +1558,7 @@ int BspCmd(int argc, char** argv)
 {
     std::string bspFile, retailDir, mapName, outSrcDir, outDfw, outDfl;
     df3convert::CompileOptions copt;
+    bool discardRetailLight = true;
     for (int i = 2; i < argc; ++i)
     {
         if (!strcmp(argv[i], "--bsp") && i + 1 < argc)
@@ -1572,24 +1573,15 @@ int BspCmd(int argc, char** argv)
             outDfw = argv[++i];
         else if (!strcmp(argv[i], "--out-dfl") && i + 1 < argc)
             outDfl = argv[++i];
-        else if (!strcmp(argv[i], "--patch-mode") && i + 1 < argc)
-        {
-            const char* m = argv[++i];
-            if (!strcmp(m, "compat"))
-                copt.tess.mode = df3convert::PatchMode::Compat;
-            else if (!strcmp(m, "adaptive"))
-                copt.tess.mode = df3convert::PatchMode::Adaptive;
-            else
-            {
-                fprintf(stderr, "df3migrate bsp: unknown --patch-mode '%s'\n", m);
-                return 2;
-            }
-        }
         else if (!strcmp(argv[i], "--lods") && i + 1 < argc)
         {
-            copt.tess.lodLevels = (uint32_t)strtoul(argv[++i], nullptr, 10);
-            if (copt.tess.lodLevels == 0)
-                copt.tess.lodLevels = 1;
+            copt.lodLevels = (uint32_t)strtoul(argv[++i], nullptr, 10);
+            if (copt.lodLevels == 0)
+                copt.lodLevels = 1;
+        }
+        else if (!strcmp(argv[i], "--keep-retail-light"))
+        {
+            discardRetailLight = false;
         }
         else
         {
@@ -1602,7 +1594,7 @@ int BspCmd(int argc, char** argv)
     {
         fprintf(stderr,
                 "usage: df3migrate bsp (--bsp FILE | --retail BASE_DIR --map NAME) "
-                "[--out-src DIR] [--out-dfw FILE] [--out-dfl FILE] [--patch-mode compat|adaptive] [--lods N]\n");
+                "[--out-src DIR] [--out-dfw FILE] [--out-dfl FILE] [--lods N] [--keep-retail-light]\n");
         return 2;
     }
 
@@ -1666,7 +1658,7 @@ int BspCmd(int argc, char** argv)
     df3convert::LevelSource src;
     dfl::LightFile light;
     BspExtractStats estats;
-    if (!ExtractBspToLevelSource(bspBytes.data(), bspBytes.size(), src, &light, &estats, err))
+    if (!ExtractBspToLevelSource(bspBytes.data(), bspBytes.size(), src, &light, &estats, err, discardRetailLight))
     {
         fprintf(stderr, "df3migrate bsp: extract failed: %s\n", err.c_str());
         return 1;
@@ -1719,8 +1711,8 @@ int BspCmd(int argc, char** argv)
         }
     }
 
-    printf("df3migrate bsp: mats=%u models=%u meshes=%u patches=%u brushes=%u portals=%u fogs=%u lmaps=%u grid=%u\n",
-           estats.materials, estats.models, estats.planarMeshes, estats.patches, estats.brushes, estats.portals,
+    printf("df3migrate bsp: mats=%u models=%u meshes=%u patchesBaked=%u skippedNotex=%u brushes=%u fogs=%u lmaps=%u grid=%u\n",
+           estats.materials, estats.models, estats.planarMeshes, estats.patches, estats.skippedNotex, estats.brushes,
            estats.fogs, estats.lightmapPages, estats.lightGridCells);
     if (!outDfw.empty())
     {

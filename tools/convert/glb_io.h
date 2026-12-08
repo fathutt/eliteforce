@@ -19,9 +19,9 @@ Free Software Foundation -- version 2 only, not "or any later version".
 //   - DF3 (x fwd, y left, z up) <-> glTF (y, z, x) cyclic rotation (no mirror).
 //   - Triangles reverse winding (swap idx 1 & 2) between DF3 CW and glTF CCW.
 //   - Supports POSITION, NORMAL, TANGENT, TEXCOORD_0 (UV0), TEXCOORD_1 (UV1),
-//     TEXCOORD_2 (UV2, FMT-06), COLOR_0 (RGBA8), and custom _DF3_LM1..3.
+//     TEXCOORD_2 (UV2, FMT-06), COLOR_0 (RGBA8), and KHR_lights_punctual.
 //   - Blender-edited meshes without DF3 extras default cleanly to model 0,
-//     region 0, fog -1, lightmap none.
+//     region 0, fog -1, lightmap none (auto-packed into UV1 by df3convert).
 
 #include "src/asset/dfw.h"
 
@@ -44,11 +44,7 @@ struct SceneMesh
 	uint32_t surfaceFlags = 0;
 	uint32_t contentFlags = 0; // optional df3_cflags (used by collision.glb, GEO-09)
 	int32_t fogNum = -1;
-	int16_t lightmapNum[4] = { -3, -3, -3, -3 };
-	uint8_t lightmapStyles[4] = { dfw::kLightStyleNone, dfw::kLightStyleNone, dfw::kLightStyleNone,
-								  dfw::kLightStyleNone };
-	uint8_t vertexStyles[4] = { dfw::kLightStyleNone, dfw::kLightStyleNone, dfw::kLightStyleNone,
-								dfw::kLightStyleNone };
+	int16_t lightmapNum = dfw::kLightmapNone;
 
 	// Stored in DF3 engine frame (units, Z up, CW winding) in memory; converted
 	// to/from glTF metres (+Y up, CCW) automatically on Write/Read.
@@ -59,15 +55,27 @@ struct SceneMesh
 	std::vector<float> uv2;       // 2 * V (kAttrUv2, FMT-06)
 	std::vector<uint8_t> colors;  // 4 * V (kAttrColor)
 	std::vector<float> tangents;  // 4 * V (kAttrTangent)
-	std::vector<float> uv1Extra;  // 6 * V (kAttrLmStyles)
 	std::vector<uint32_t> indices;
 };
 
-bool WriteSceneGlb(const std::string& path, const std::vector<SceneMesh>& meshes, std::string& err);
-bool WriteSceneGlbBytes(const std::vector<SceneMesh>& meshes, std::vector<uint8_t>& out, std::string& err);
+bool WriteSceneGlb(const std::string& path,
+				   const std::vector<SceneMesh>& meshes,
+				   std::string& err,
+				   const std::vector<dfw::Light>* lights = nullptr);
+bool WriteSceneGlbBytes(const std::vector<SceneMesh>& meshes,
+						std::vector<uint8_t>& out,
+						std::string& err,
+						const std::vector<dfw::Light>* lights = nullptr);
 
-bool ReadSceneGlb(const std::string& path, std::vector<SceneMesh>& outMeshes, std::string& err);
-bool ReadSceneGlbBytes(const uint8_t* data, size_t size, std::vector<SceneMesh>& outMeshes, std::string& err);
+bool ReadSceneGlb(const std::string& path,
+				  std::vector<SceneMesh>& outMeshes,
+				  std::string& err,
+				  std::vector<dfw::Light>* outLights = nullptr);
+bool ReadSceneGlbBytes(const uint8_t* data,
+					   size_t size,
+					   std::vector<SceneMesh>& outMeshes,
+					   std::string& err,
+					   std::vector<dfw::Light>* outLights = nullptr);
 
 } // namespace df3convert
 

@@ -33,7 +33,7 @@ struct BspExtractStats
 	uint32_t patches = 0;
 	uint32_t flares = 0;
 	uint32_t brushes = 0;
-	uint32_t portals = 0;
+	uint32_t skippedNotex = 0;
 	uint32_t fogs = 0;
 	uint32_t lightmapPages = 0;
 	uint32_t lightGridCells = 0;
@@ -42,12 +42,17 @@ struct BspExtractStats
 // Parse a retail RBSP buffer into a DF3 LevelSource (ready for WriteLevelSourceDir
 // or df3convert::CompileLevel) and an optional transitional dfl::LightFile
 // (caller sets outLight->geometryHash after compiling the .dfw).
+// By default (discardRetailLight=true, owner decision 08.12): Bezier patches are
+// baked once into scene.glb meshes, textures/radiant/notex faces are stripped,
+// and legacy Q3 lightmap UV1 / _minlight vertex colors are discarded for clean
+// Blender UV1 + HDR baking.
 bool ExtractBspToLevelSource(const uint8_t* data,
 							 size_t size,
 							 df3convert::LevelSource& outSrc,
 							 dfl::LightFile* outLight,
 							 BspExtractStats* stats,
-							 std::string& err);
+							 std::string& err,
+							 bool discardRetailLight = true);
 
 // SKY-09: populate dfw::SkyData (cubemap, cloudHeight, sunDir, sunColor) from
 // concatenated retail .shader text matching sky.skyMaterial. Remaps legacy

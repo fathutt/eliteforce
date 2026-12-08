@@ -11,6 +11,8 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #include "tools/convert/level_compile.h"
 
 #include "src/asset/normal_weld.h"
+#include "src/core/surfaceflags.h"
+#include "tools/convert/mesh_opt.h"
 
 #include <algorithm>
 #include <array>
@@ -28,11 +30,12 @@ namespace df3convert
 namespace
 {
 
-constexpr uint32_t kSurfNoDraw = 0x80u;       // SURF_NODRAW
-constexpr uint32_t kContentsSolid = 0x01u;    // CONTENTS_SOLID
-constexpr uint32_t kContentsLava = 0x02u;     // CONTENTS_LAVA
-constexpr uint32_t kContentsWater = 0x04u;    // CONTENTS_WATER
-constexpr uint32_t kContentsSlime = 0x20000u; // CONTENTS_SLIME
+constexpr uint32_t kSurfSky = SURF_SKY;
+constexpr uint32_t kSurfNoDraw = SURF_NODRAW;
+constexpr uint32_t kContentsSolid = CONTENTS_SOLID;
+constexpr uint32_t kContentsLava = CONTENTS_LAVA;
+constexpr uint32_t kContentsWater = CONTENTS_WATER;
+constexpr uint32_t kContentsSlime = CONTENTS_SLIME;
 constexpr uint32_t kContentsLiquidMask = kContentsLava | kContentsWater | kContentsSlime;
 
 std::string LowerStem(const std::string& s)
@@ -52,15 +55,12 @@ struct ClusterKey
 	uint32_t attrBits;
 	uint32_t surfaceFlags;
 	int32_t fogNum;
-	std::array<int16_t, 4> lmNum;
-	std::array<uint8_t, 4> lmStyles;
-	std::array<uint8_t, 4> vStyles;
+	int16_t lmNum;
 
 	bool operator<(const ClusterKey& o) const
 	{
-		return std::tie(modelIdx, regionIdx, materialIdx, attrBits, surfaceFlags, fogNum, lmNum, lmStyles, vStyles) <
-			   std::tie(o.modelIdx, o.regionIdx, o.materialIdx, o.attrBits, o.surfaceFlags, o.fogNum, o.lmNum,
-						o.lmStyles, o.vStyles);
+		return std::tie(modelIdx, regionIdx, materialIdx, attrBits, surfaceFlags, fogNum, lmNum) <
+			   std::tie(o.modelIdx, o.regionIdx, o.materialIdx, o.attrBits, o.surfaceFlags, o.fogNum, o.lmNum);
 	}
 };
 
@@ -72,7 +72,6 @@ void AppendMeshToCluster(dfw::Cluster& dst,
 						 const std::vector<float>& uv2,
 						 const std::vector<uint8_t>& col,
 						 const std::vector<float>& tan,
-						 const std::vector<float>& uv1Extra,
 						 const std::vector<uint32_t>& idx)
 {
 	const uint32_t baseV = dst.VertexCount();
@@ -116,13 +115,6 @@ void AppendMeshToCluster(dfw::Cluster& dst,
 				dst.tangents.push_back(1.0f);
 			}
 		}
-	}
-	if (dst.attrBits & dfw::kAttrLmStyles)
-	{
-		if (uv1Extra.size() == (size_t)addV * 6)
-			dst.uv1Extra.insert(dst.uv1Extra.end(), uv1Extra.begin(), uv1Extra.end());
-		else
-			dst.uv1Extra.insert(dst.uv1Extra.end(), (size_t)addV * 6, 0.0f);
 	}
 
 	if (dst.lods.empty())
@@ -185,7 +177,6 @@ uint32_t SubdivideLiquidMesh(const SceneMesh& src,
 	const bool hasUv2 = out.uv2.size() == (out.positions.size() / 3) * 2;
 	const bool hasCol = out.colors.size() == (out.positions.size() / 3) * 4;
 	const bool hasTan = out.tangents.size() == (out.positions.size() / 3) * 4;
-	const bool hasUv1Ex = out.uv1Extra.size() == (out.positions.size() / 3) * 6;
 
 	auto addMidpoint = [&](uint32_t a, uint32_t b, std::unordered_map<uint64_t, uint32_t>& edgeMid) -> uint32_t {
 		const uint32_t lo = std::min(a, b);
@@ -237,11 +228,6 @@ uint32_t SubdivideLiquidMesh(const SceneMesh& src,
 			if (len > 1e-6f) { tx /= len; ty /= len; tz /= len; }
 			out.tangents.push_back(tx); out.tangents.push_back(ty); out.tangents.push_back(tz);
 			out.tangents.push_back(out.tangents[(size_t)a * 4 + 3]);
-		}
-		if (hasUv1Ex)
-		{
-			for (int c = 0; c < 6; ++c)
-				out.uv1Extra.push_back(0.5f * (out.uv1Extra[(size_t)a * 6 + c] + out.uv1Extra[(size_t)b * 6 + c]));
 		}
 
 		edgeMid.emplace(key, idx);
@@ -318,6 +304,347 @@ uint32_t SubdivideLiquidMesh(const SceneMesh& src,
 	return (newTris > origTris) ? (newTris - origTris) : 0u;
 }
 
+// Shelf packer for automatic lightmap UV1 atlas generation (Blender workflow, 08.12).
+// Handles both:
+//   1. Meshes with Blender-authored UV1 (remapped by world surface area onto non-overlapping pages).
+//   2. Meshes without UV1 (isometric per-triangle chart projection packed onto pages).
+struct ShelfAtlas
+{
+	float pageSize = 128.0f;
+	float pad = 2.0f;
+	int16_t curPage = 0;
+	float cursorX = 2.0f;
+	float cursorY = 2.0f;
+	float rowH = 0.0f;
+	uint32_t pagesUsed = 0;
+
+	void Init(int16_t startPage, uint32_t pagePixels, float padding)
+	{
+		pageSize = (float)std::max<uint32_t>(32u, pagePixels);
+		pad = std::clamp(padding, 1.0f, pageSize * 0.1f);
+		curPage = startPage;
+		cursorX = pad;
+		cursorY = pad;
+		rowH = 0.0f;
+		pagesUsed = 0;
+	}
+
+	int16_t AllocDedicatedPage()
+	{
+		if (rowH > 0.0f || cursorY > pad || cursorX > pad)
+		{
+			curPage++;
+			cursorX = pad;
+			cursorY = pad;
+			rowH = 0.0f;
+		}
+		const int16_t p = curPage++;
+		pagesUsed++;
+		return p;
+	}
+
+	void AllocRect(float w, float h, int16_t& outPage, float& outX, float& outY)
+	{
+		const float usable = pageSize - 2.0f * pad;
+		w = std::clamp(w, 1.0f, usable);
+		h = std::clamp(h, 1.0f, usable);
+		if (cursorX + w + pad > pageSize)
+		{
+			cursorX = pad;
+			cursorY += rowH + pad;
+			rowH = 0.0f;
+		}
+		if (cursorY + h + pad > pageSize)
+		{
+			curPage++;
+			cursorX = pad;
+			cursorY = pad;
+			rowH = 0.0f;
+		}
+		if (pagesUsed == 0 || (uint32_t)(curPage + 1) > pagesUsed)
+			pagesUsed = (uint32_t)(curPage + 1);
+		outPage = curPage;
+		outX = cursorX;
+		outY = cursorY;
+		cursorX += w + pad;
+		if (h > rowH)
+			rowH = h;
+	}
+};
+
+double ComputeMeshSurfaceArea(const SceneMesh& sm)
+{
+	double area = 0.0;
+	for (size_t i = 0; i + 2 < sm.indices.size(); i += 3)
+	{
+		const uint32_t i0 = sm.indices[i + 0];
+		const uint32_t i1 = sm.indices[i + 1];
+		const uint32_t i2 = sm.indices[i + 2];
+		const float ax = sm.positions[(size_t)i1 * 3 + 0] - sm.positions[(size_t)i0 * 3 + 0];
+		const float ay = sm.positions[(size_t)i1 * 3 + 1] - sm.positions[(size_t)i0 * 3 + 1];
+		const float az = sm.positions[(size_t)i1 * 3 + 2] - sm.positions[(size_t)i0 * 3 + 2];
+		const float bx = sm.positions[(size_t)i2 * 3 + 0] - sm.positions[(size_t)i0 * 3 + 0];
+		const float by = sm.positions[(size_t)i2 * 3 + 1] - sm.positions[(size_t)i0 * 3 + 1];
+		const float bz = sm.positions[(size_t)i2 * 3 + 2] - sm.positions[(size_t)i0 * 3 + 2];
+		const float cx = ay * bz - az * by;
+		const float cy = az * bx - ax * bz;
+		const float cz = ax * by - ay * bx;
+		area += 0.5 * std::sqrt((double)cx * cx + (double)cy * cy + (double)cz * cz);
+	}
+	return area;
+}
+
+void PackUnmappedTriangles(const SceneMesh& sm,
+						   const CompileOptions& opt,
+						   ShelfAtlas& atlas,
+						   std::vector<SceneMesh>& outSplit)
+{
+	const size_t triCount = sm.indices.size() / 3;
+	const size_t vc = sm.positions.size() / 3;
+	if (triCount == 0 || vc < 3)
+		return;
+
+	const float usable = atlas.pageSize - 2.0f * atlas.pad;
+	const float invScale = 1.0f / std::max(0.5f, opt.lightmapUnitsPerTexel);
+	const float invPage = 1.0f / atlas.pageSize;
+
+	// Fast path: if all vertices lie in a single plane with consistent normal (e.g. a planar wall/floor),
+	// project the mesh as one continuous planar chart without duplicating shared vertices.
+	if (sm.normals.size() == vc * 3)
+	{
+		float n0[3] = { sm.normals[0], sm.normals[1], sm.normals[2] };
+		const float nlen = std::sqrt(n0[0] * n0[0] + n0[1] * n0[1] + n0[2] * n0[2]);
+		if (nlen > 1e-5f)
+		{
+			n0[0] /= nlen;
+			n0[1] /= nlen;
+			n0[2] /= nlen;
+			const float p0[3] = { sm.positions[0], sm.positions[1], sm.positions[2] };
+			bool coplanar = true;
+			for (size_t i = 1; i < vc; ++i)
+			{
+				const float* pi = &sm.positions[i * 3];
+				const float* ni = &sm.normals[i * 3];
+				const float dist = std::fabs((pi[0] - p0[0]) * n0[0] + (pi[1] - p0[1]) * n0[1] + (pi[2] - p0[2]) * n0[2]);
+				const float dot = ni[0] * n0[0] + ni[1] * n0[1] + ni[2] * n0[2];
+				if (dist > 0.25f || dot < 0.999f)
+				{
+					coplanar = false;
+					break;
+				}
+			}
+			if (coplanar)
+			{
+				float up[3] = { 0.0f, 0.0f, 1.0f };
+				if (std::fabs(n0[2]) > 0.9f)
+				{
+					up[0] = 1.0f;
+					up[2] = 0.0f;
+				}
+				float tx[3] = { up[1] * n0[2] - up[2] * n0[1], up[2] * n0[0] - up[0] * n0[2],
+								up[0] * n0[1] - up[1] * n0[0] };
+				const float tlen = std::sqrt(tx[0] * tx[0] + tx[1] * tx[1] + tx[2] * tx[2]);
+				tx[0] /= tlen;
+				tx[1] /= tlen;
+				tx[2] /= tlen;
+				float ty[3] = { n0[1] * tx[2] - n0[2] * tx[1], n0[2] * tx[0] - n0[0] * tx[2],
+								n0[0] * tx[1] - n0[1] * tx[0] };
+
+				std::vector<float> lu(vc), lv(vc);
+				float minU = std::numeric_limits<float>::max(), maxU = -std::numeric_limits<float>::max();
+				float minV = std::numeric_limits<float>::max(), maxV = -std::numeric_limits<float>::max();
+				for (size_t i = 0; i < vc; ++i)
+				{
+					const float dx = sm.positions[i * 3 + 0] - p0[0];
+					const float dy = sm.positions[i * 3 + 1] - p0[1];
+					const float dz = sm.positions[i * 3 + 2] - p0[2];
+					lu[i] = (dx * tx[0] + dy * tx[1] + dz * tx[2]) * invScale;
+					lv[i] = (dx * ty[0] + dy * ty[1] + dz * ty[2]) * invScale;
+					minU = std::min(minU, lu[i]);
+					maxU = std::max(maxU, lu[i]);
+					minV = std::min(minV, lv[i]);
+					maxV = std::max(maxV, lv[i]);
+				}
+				float cw = std::max(2.0f, maxU - minU);
+				float ch = std::max(2.0f, maxV - minV);
+				float fit = 1.0f;
+				if (cw > usable || ch > usable)
+				{
+					fit = std::min(usable / cw, usable / ch);
+					cw *= fit;
+					ch *= fit;
+				}
+				int16_t page = 0;
+				float ox = 0.0f, oy = 0.0f;
+				atlas.AllocRect(cw, ch, page, ox, oy);
+
+				SceneMesh dst = sm;
+				dst.attrBits = (dst.attrBits & ~dfw::kAttrTangent) | dfw::kAttrUv1;
+				dst.tangents.clear();
+				dst.lightmapNum = page;
+				dst.uv1.resize(vc * 2);
+				for (size_t i = 0; i < vc; ++i)
+				{
+					dst.uv1[i * 2 + 0] = (ox + (lu[i] - minU) * fit) * invPage;
+					dst.uv1[i * 2 + 1] = (oy + (lv[i] - minV) * fit) * invPage;
+				}
+				outSplit.push_back(std::move(dst));
+				return;
+			}
+		}
+	}
+
+	struct TriChart
+	{
+		size_t triIdx = 0;
+		uint32_t v0 = 0, v1 = 0, v2 = 0;
+		float localU[3] = {};
+		float localV[3] = {};
+		float w = 2.0f;
+		float h = 2.0f;
+	};
+
+	std::vector<TriChart> charts;
+	charts.reserve(triCount);
+
+	for (size_t t = 0; t < triCount; ++t)
+	{
+		uint32_t v[3] = { sm.indices[t * 3 + 0], sm.indices[t * 3 + 1], sm.indices[t * 3 + 2] };
+		const float* p0 = &sm.positions[(size_t)v[0] * 3];
+		const float* p1 = &sm.positions[(size_t)v[1] * 3];
+		const float* p2 = &sm.positions[(size_t)v[2] * 3];
+
+		auto distSq = [](const float* a, const float* b) {
+			const float dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2];
+			return dx * dx + dy * dy + dz * dz;
+		};
+		const float d01 = distSq(p0, p1);
+		const float d12 = distSq(p1, p2);
+		const float d20 = distSq(p2, p0);
+		// Rotate vertex order so edge (0->1) is the longest edge (minimizes bounding box height).
+		if (d12 >= d01 && d12 >= d20)
+		{
+			uint32_t tmp = v[0];
+			v[0] = v[1];
+			v[1] = v[2];
+			v[2] = tmp;
+		}
+		else if (d20 >= d01 && d20 >= d12)
+		{
+			uint32_t tmp = v[2];
+			v[2] = v[1];
+			v[1] = v[0];
+			v[0] = tmp;
+		}
+
+		p0 = &sm.positions[(size_t)v[0] * 3];
+		p1 = &sm.positions[(size_t)v[1] * 3];
+		p2 = &sm.positions[(size_t)v[2] * 3];
+
+		float e0[3] = { p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2] };
+		float e1[3] = { p2[0] - p0[0], p2[1] - p0[1], p2[2] - p0[2] };
+		const float len0 = std::sqrt(e0[0] * e0[0] + e0[1] * e0[1] + e0[2] * e0[2]);
+
+		TriChart c;
+		c.triIdx = t;
+		c.v0 = v[0];
+		c.v1 = v[1];
+		c.v2 = v[2];
+
+		if (len0 > 1e-5f)
+		{
+			const float ux = e0[0] / len0, uy = e0[1] / len0, uz = e0[2] / len0;
+			const float proj = e1[0] * ux + e1[1] * uy + e1[2] * uz;
+			const float px = e1[0] - proj * ux;
+			const float py = e1[1] - proj * uy;
+			const float pz = e1[2] - proj * uz;
+			const float height = std::sqrt(px * px + py * py + pz * pz);
+
+			float u0 = 0.0f, u1 = len0 * invScale, u2 = proj * invScale;
+			float v0 = 0.0f, v1 = 0.0f, v2 = height * invScale;
+			const float minU = std::min({ u0, u1, u2 });
+			const float maxU = std::max({ u0, u1, u2 });
+			u0 -= minU;
+			u1 -= minU;
+			u2 -= minU;
+			float cw = std::max(2.0f, maxU - minU);
+			float ch = std::max(2.0f, v2);
+			if (cw > usable || ch > usable)
+			{
+				const float fit = std::min(usable / cw, usable / ch);
+				u0 *= fit; u1 *= fit; u2 *= fit;
+				v2 *= fit;
+				cw *= fit; ch *= fit;
+			}
+			c.localU[0] = u0; c.localU[1] = u1; c.localU[2] = u2;
+			c.localV[0] = v0; c.localV[1] = v1; c.localV[2] = v2;
+			c.w = std::max(2.0f, cw);
+			c.h = std::max(2.0f, ch);
+		}
+		else
+		{
+			c.localU[0] = 0.0f; c.localU[1] = 2.0f; c.localU[2] = 0.0f;
+			c.localV[0] = 0.0f; c.localV[1] = 0.0f; c.localV[2] = 2.0f;
+			c.w = 2.0f;
+			c.h = 2.0f;
+		}
+		charts.push_back(c);
+	}
+
+	std::sort(charts.begin(), charts.end(), [](const TriChart& a, const TriChart& b) {
+		if (a.h != b.h)
+			return a.h > b.h;
+		return a.w > b.w;
+	});
+
+	const bool hasUv2 = (sm.attrBits & dfw::kAttrUv2) && sm.uv2.size() == (sm.positions.size() / 3) * 2;
+	const bool hasCol = (sm.attrBits & dfw::kAttrColor) && sm.colors.size() == (sm.positions.size() / 3) * 4;
+
+	std::map<int16_t, SceneMesh> byPage;
+	for (const auto& c : charts)
+	{
+		int16_t page = 0;
+		float ox = 0.0f, oy = 0.0f;
+		atlas.AllocRect(c.w, c.h, page, ox, oy);
+
+		auto it = byPage.find(page);
+		if (it == byPage.end())
+		{
+			SceneMesh dst;
+			dst.name = sm.name;
+			dst.material = sm.material;
+			dst.modelIdx = sm.modelIdx;
+			dst.regionIdx = sm.regionIdx;
+			dst.attrBits = (sm.attrBits & ~dfw::kAttrTangent) | dfw::kAttrUv1;
+			dst.surfaceFlags = sm.surfaceFlags;
+			dst.contentFlags = sm.contentFlags;
+			dst.fogNum = sm.fogNum;
+			dst.lightmapNum = page;
+			it = byPage.emplace(page, std::move(dst)).first;
+		}
+		SceneMesh& dst = it->second;
+		const uint32_t base = (uint32_t)(dst.positions.size() / 3);
+		const uint32_t vs[3] = { c.v0, c.v1, c.v2 };
+		for (int k = 0; k < 3; ++k)
+		{
+			const uint32_t sv = vs[k];
+			dst.positions.insert(dst.positions.end(), &sm.positions[(size_t)sv * 3], &sm.positions[(size_t)sv * 3 + 3]);
+			dst.normals.insert(dst.normals.end(), &sm.normals[(size_t)sv * 3], &sm.normals[(size_t)sv * 3 + 3]);
+			dst.uv0.insert(dst.uv0.end(), &sm.uv0[(size_t)sv * 2], &sm.uv0[(size_t)sv * 2 + 2]);
+			dst.uv1.push_back((ox + c.localU[k]) * invPage);
+			dst.uv1.push_back((oy + c.localV[k]) * invPage);
+			if (hasUv2)
+				dst.uv2.insert(dst.uv2.end(), &sm.uv2[(size_t)sv * 2], &sm.uv2[(size_t)sv * 2 + 2]);
+			if (hasCol)
+				dst.colors.insert(dst.colors.end(), &sm.colors[(size_t)sv * 4], &sm.colors[(size_t)sv * 4 + 4]);
+			dst.indices.push_back(base + (uint32_t)k);
+		}
+	}
+
+	for (auto& kv : byPage)
+		outSplit.push_back(std::move(kv.second));
+}
+
 } // namespace
 
 bool CompileLevel(const LevelSource& src,
@@ -357,8 +684,6 @@ bool CompileLevel(const LevelSource& src,
 	uint32_t modelCount = std::max<uint32_t>(1u, (uint32_t)src.models.size());
 	for (const auto& m : src.meshes)
 		modelCount = std::max(modelCount, m.modelIdx + 1);
-	for (const auto& p : src.patches)
-		modelCount = std::max(modelCount, p.modelIdx + 1);
 	for (const auto& ecm : src.extraColMeshes)
 		modelCount = std::max(modelCount, ecm.modelIdx + 1);
 	for (const auto& cm : src.collisionMeshes)
@@ -379,28 +704,92 @@ bool CompileLevel(const LevelSource& src,
 	outWorld.collision.brushSides = src.brushSides;
 	outWorld.collision.brushes = src.brushes;
 
-	// 1. Offline Bezier patch tessellation (FMT-04).
-	// Collision patches use opt.colPatchMode independently from render opt.tess.mode (GEO-09).
-	std::vector<TessMesh> tessPatches;
-	std::vector<TessMesh> colTessPatches;
-	const std::vector<TessMesh>* colTessPtr = &tessPatches;
-	if (!src.patches.empty())
+	// 1. Auto-pack lightmap UV1 for static world meshes without explicit lightmapNum >= 0.
+	int16_t maxExplicitLmPage = -1;
+	for (const auto& sm : src.meshes)
 	{
-		if (!TessellatePatches(src.patches, opt.tess, tessPatches, err))
-			return false;
-		if (opt.colPatchMode != opt.tess.mode)
+		if (sm.lightmapNum > maxExplicitLmPage)
+			maxExplicitLmPage = sm.lightmapNum;
+	}
+
+	std::vector<SceneMesh> workingMeshes;
+	workingMeshes.reserve(src.meshes.size());
+	ShelfAtlas lmAtlas;
+	lmAtlas.Init((int16_t)(maxExplicitLmPage + 1), opt.lightmapPagePixels, opt.lightmapChartPadding);
+
+	for (const auto& sm : src.meshes)
+	{
+		if (sm.positions.empty() || sm.indices.empty())
+			continue;
+		const uint32_t matIdx = ensureMaterial(sm.material);
+		const uint32_t sflags = sm.surfaceFlags | outWorld.materials[matIdx].surfaceFlags;
+		const uint32_t cflags = outWorld.materials[matIdx].contentFlags;
+		if ((sflags & kSurfNoDraw) != 0)
+			continue;
+
+		const bool needsAutoLm = opt.autoPackLightmapUv1 && sm.lightmapNum < 0 && sm.modelIdx == 0 &&
+								 (sflags & kSurfSky) == 0 && (cflags & kContentsLiquidMask) == 0;
+		if (!needsAutoLm)
 		{
-			TessOptions colOpt = opt.tess;
-			colOpt.mode = opt.colPatchMode;
-			colOpt.computeTangents = false;
-			colOpt.lodLevels = 1;
-			if (!TessellatePatches(src.patches, colOpt, colTessPatches, err))
-				return false;
-			colTessPtr = &colTessPatches;
+			workingMeshes.push_back(sm);
+			continue;
+		}
+
+		const bool hasBlenderUv1 = (sm.attrBits & dfw::kAttrUv1) != 0 &&
+								   sm.uv1.size() == (sm.positions.size() / 3) * 2;
+		if (hasBlenderUv1)
+		{
+			// Preserve Blender-authored UV1 layout, placing it into a non-overlapping
+			// slot (or dedicated page for large meshes) based on world surface area.
+			SceneMesh packed = sm;
+			const double area = ComputeMeshSurfaceArea(sm);
+			const float sidePx = (float)std::sqrt(std::max(1.0, area)) / std::max(0.5f, opt.lightmapUnitsPerTexel);
+			const float usable = lmAtlas.pageSize - 2.0f * lmAtlas.pad;
+			const float invP = 1.0f / lmAtlas.pageSize;
+
+			float minU = std::numeric_limits<float>::max(), maxU = -std::numeric_limits<float>::max();
+			float minV = std::numeric_limits<float>::max(), maxV = -std::numeric_limits<float>::max();
+			for (size_t i = 0; i + 1 < packed.uv1.size(); i += 2)
+			{
+				minU = std::min(minU, packed.uv1[i]);
+				maxU = std::max(maxU, packed.uv1[i]);
+				minV = std::min(minV, packed.uv1[i + 1]);
+				maxV = std::max(maxV, packed.uv1[i + 1]);
+			}
+			const float spanU = std::max(1e-5f, maxU - minU);
+			const float spanV = std::max(1e-5f, maxV - minV);
+
+			int16_t page = 0;
+			float ox = lmAtlas.pad, oy = lmAtlas.pad, w = usable, h = usable;
+			if (sidePx >= usable * 0.65f)
+			{
+				page = lmAtlas.AllocDedicatedPage();
+			}
+			else
+			{
+				const float sz = std::clamp(sidePx, 8.0f, usable);
+				w = sz;
+				h = sz;
+				lmAtlas.AllocRect(w, h, page, ox, oy);
+			}
+			for (size_t i = 0; i + 1 < packed.uv1.size(); i += 2)
+			{
+				const float nu = (packed.uv1[i] - minU) / spanU;
+				const float nv = (packed.uv1[i + 1] - minV) / spanV;
+				packed.uv1[i] = (ox + nu * w) * invP;
+				packed.uv1[i + 1] = (oy + nv * h) * invP;
+			}
+			packed.lightmapNum = page;
+			workingMeshes.push_back(std::move(packed));
+		}
+		else
+		{
+			// Fallback: mesh arrived without UV1; generate isometric per-triangle UV1 charts.
+			PackUnmappedTriangles(sm, opt, lmAtlas, workingMeshes);
 		}
 	}
 
-	// 2. Group & merge surfaces into material-merged clusters per (model, region, material, fog, lightmap, styles).
+	// 2. Group & merge surfaces into material-merged clusters per (model, region, material, fog, lightmap).
 	std::map<ClusterKey, dfw::Cluster> merged;
 
 	auto addCluster = [&](const ClusterKey& key) -> dfw::Cluster& {
@@ -414,17 +803,12 @@ bool CompileLevel(const LevelSource& src,
 		c.attrBits = key.attrBits;
 		c.surfaceFlags = key.surfaceFlags;
 		c.fogNum = key.fogNum;
-		for (int k = 0; k < 4; ++k)
-		{
-			c.lightmapNum[k] = key.lmNum[k];
-			c.lightmapStyles[k] = key.lmStyles[k];
-			c.vertexStyles[k] = key.vStyles[k];
-		}
+		c.lightmapNum = key.lmNum;
 		return merged.emplace(key, std::move(c)).first->second;
 	};
 
 	uint32_t totalSubdividedLiquidTris = 0;
-	for (const auto& sm : src.meshes)
+	for (const auto& sm : workingMeshes)
 	{
 		if (sm.positions.empty() || sm.indices.empty())
 			continue;
@@ -437,9 +821,7 @@ bool CompileLevel(const LevelSource& src,
 						sm.attrBits & ~dfw::kAttrTangent, // tangents recomputed uniformly below if needed
 						sflags,
 						sm.fogNum,
-						{ sm.lightmapNum[0], sm.lightmapNum[1], sm.lightmapNum[2], sm.lightmapNum[3] },
-						{ sm.lightmapStyles[0], sm.lightmapStyles[1], sm.lightmapStyles[2], sm.lightmapStyles[3] },
-						{ sm.vertexStyles[0], sm.vertexStyles[1], sm.vertexStyles[2], sm.vertexStyles[3] } };
+						sm.lightmapNum };
 		if (sm.attrBits & dfw::kAttrTangent)
 			key.attrBits |= dfw::kAttrTangent;
 		dfw::Cluster& dst = addCluster(key);
@@ -448,64 +830,25 @@ bool CompileLevel(const LevelSource& src,
 			SceneMesh sub;
 			totalSubdividedLiquidTris += SubdivideLiquidMesh(sm, opt.liquidSubdivideStep, opt.liquidMaxCellsPerMesh, sub);
 			AppendMeshToCluster(dst, sub.positions, sub.normals, sub.uv0, sub.uv1, sub.uv2, sub.colors, sub.tangents,
-								sub.uv1Extra, sub.indices);
+								sub.indices);
 		}
 		else
 		{
 			AppendMeshToCluster(dst, sm.positions, sm.normals, sm.uv0, sm.uv1, sm.uv2, sm.colors, sm.tangents,
-								sm.uv1Extra, sm.indices);
+								sm.indices);
 		}
 	}
 
-	// Per-model patch collision meshes (replaces runtime cm_patch.cpp!).
+	// Collision meshes per model (from collision.src extraColMeshes + collision.glb).
 	std::vector<std::vector<dfw::ColMesh>> perModelColMeshes(modelCount);
-	for (size_t i = 0; i < src.patches.size(); ++i)
-	{
-		const PatchInput& p = src.patches[i];
-		const TessMesh& tm = tessPatches[i];
-		if (tm.positions.empty() || tm.indices.empty())
-			continue;
-
-		const uint32_t matIdx = (p.materialIdx < outWorld.materials.size()) ? p.materialIdx : ensureMaterial("default");
-		const uint32_t sflags = p.surfaceFlags | outWorld.materials[matIdx].surfaceFlags;
-		const uint32_t cflags = p.contentFlags | outWorld.materials[matIdx].contentFlags;
-
-		// Add render cluster (unless NODRAW-only).
-		if ((sflags & kSurfNoDraw) == 0)
-		{
-			ClusterKey key{ p.modelIdx,
-							p.regionIdx,
-							matIdx,
-							p.attrBits & ~dfw::kAttrTangent,
-							sflags,
-							p.fogNum,
-							{ p.lightmapNum[0], p.lightmapNum[1], p.lightmapNum[2], p.lightmapNum[3] },
-							{ p.lightmapStyles[0], p.lightmapStyles[1], p.lightmapStyles[2], p.lightmapStyles[3] },
-							{ p.vertexStyles[0], p.vertexStyles[1], p.vertexStyles[2], p.vertexStyles[3] } };
-			dfw::Cluster& dst = addCluster(key);
-			AppendMeshToCluster(dst, tm.positions, tm.normals, tm.uv0, tm.uv1, tm.uv2, tm.colors, tm.tangents,
-								tm.uv1Extra, tm.indices);
-		}
-
-		// Add collision triangle mesh for solid/clip patches (replaces CM_GeneratePatchCollide).
-		if (cflags != 0)
-		{
-			const TessMesh& colTm = (*colTessPtr)[i];
-			if (!colTm.positions.empty() && !colTm.indices.empty())
-				perModelColMeshes[p.modelIdx].push_back(BuildColMeshFromTess(colTm, cflags, sflags, matIdx));
-		}
-	}
 
 	// Extra authored collision meshes from collision.src attach to their declared modelIdx.
 	for (const auto& ecm : src.extraColMeshes)
 	{
 		if (ecm.vertices.empty() || ecm.indices.empty())
 			continue;
-		TessMesh tm;
-		tm.positions = ecm.vertices;
-		tm.indices = ecm.indices;
 		perModelColMeshes[ecm.modelIdx].push_back(
-			BuildColMeshFromTess(tm, ecm.contentFlags, ecm.surfaceFlags, ecm.materialIdx));
+			BuildColMeshFromTris(ecm.vertices, ecm.indices, ecm.contentFlags, ecm.surfaceFlags, ecm.materialIdx));
 	}
 
 	// Blender-authored collision meshes from optional collision.glb (GEO-09).
@@ -518,10 +861,8 @@ bool CompileLevel(const LevelSource& src,
 		const uint32_t cflags = cm.contentFlags != 0 ? cm.contentFlags
 													 : (matContent != 0 ? matContent : kContentsSolid);
 		const uint32_t sflags = cm.surfaceFlags | outWorld.materials[matIdx].surfaceFlags;
-		TessMesh tm;
-		tm.positions = cm.positions;
-		tm.indices = cm.indices;
-		perModelColMeshes[cm.modelIdx].push_back(BuildColMeshFromTess(tm, cflags, sflags, matIdx));
+		perModelColMeshes[cm.modelIdx].push_back(
+			BuildColMeshFromTris(cm.positions, cm.indices, cflags, sflags, matIdx));
 	}
 
 	// Flatten clusters ordered by modelIdx so each Model holds a contiguous slice!
@@ -583,8 +924,8 @@ bool CompileLevel(const LevelSource& src,
 		{
 			const bool isLiquid = (c.materialIdx < outWorld.materials.size()) &&
 								  ((outWorld.materials[c.materialIdx].contentFlags & kContentsLiquidMask) != 0);
-			const uint32_t lods = isLiquid ? 1u : opt.tess.lodLevels;
-			OptimizeCluster(c, lods, opt.tess.computeTangents);
+			const uint32_t lods = isLiquid ? 1u : opt.lodLevels;
+			OptimizeCluster(c, lods, opt.computeTangents);
 		}
 	}
 
@@ -680,7 +1021,6 @@ bool CompileLevel(const LevelSource& src,
 		dfw::BuildBvh(items, outWorld.areas.bvh, outWorld.areas.cellOrder, 4);
 	}
 
-	outWorld.portals = src.portals;
 	outWorld.vis = src.vis;
 	outWorld.hasSky = src.hasSky;
 	outWorld.sky = src.sky;
@@ -688,6 +1028,23 @@ bool CompileLevel(const LevelSource& src,
 	outWorld.globalFog = src.globalFog;
 	outWorld.entities = src.entities;
 	outWorld.flares = src.flares;
+	outWorld.lights = src.lights;
+
+	// If scene.glb defines a Directional sun light (KHR_lights_punctual), sync sky sunDir/sunColor
+	// so runtime CSM shadows and water reflections automatically match Blender's sun.
+	for (const auto& lt : outWorld.lights)
+	{
+		if (lt.type == dfw::LightType::Directional)
+		{
+			outWorld.sky.sunDir[0] = -lt.direction[0];
+			outWorld.sky.sunDir[1] = -lt.direction[1];
+			outWorld.sky.sunDir[2] = -lt.direction[2];
+			outWorld.sky.sunColor[0] = lt.color[0];
+			outWorld.sky.sunColor[1] = lt.color[1];
+			outWorld.sky.sunColor[2] = lt.color[2];
+			break;
+		}
+	}
 
 	// Build world-model (model 0) cluster BVH for frustum culling & R_MarkFragments.
 	{
@@ -742,7 +1099,6 @@ bool CompileLevel(const LevelSource& src,
 	if (stats)
 	{
 		stats->inputMeshes = (uint32_t)src.meshes.size();
-		stats->inputPatches = (uint32_t)src.patches.size();
 		stats->outputClusters = (uint32_t)outWorld.clusters.size();
 		stats->outputVertices = 0;
 		stats->outputTriangles = 0;
@@ -756,6 +1112,8 @@ bool CompileLevel(const LevelSource& src,
 		stats->outputColMeshes = (uint32_t)outWorld.collision.meshes.size();
 		stats->weldedNormals = totalWeldedNormals;
 		stats->subdividedLiquidTris = totalSubdividedLiquidTris;
+		stats->autoPackedPages = lmAtlas.pagesUsed;
+		stats->lightsCount = (uint32_t)outWorld.lights.size();
 	}
 
 	return true;

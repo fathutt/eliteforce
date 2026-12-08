@@ -60,6 +60,123 @@ inline void GltfDirToQ3(const float g[3], float out[3])
 	out[2] = g[1];
 }
 
+// Strip Blender duplicate suffix ".001" .. ".999" from material names.
+std::string StripBlenderNumericSuffix(const std::string& s)
+{
+	if (s.size() > 4 && s[s.size() - 4] == '.' &&
+		std::isdigit((unsigned char)s[s.size() - 3]) &&
+		std::isdigit((unsigned char)s[s.size() - 2]) &&
+		std::isdigit((unsigned char)s[s.size() - 1]))
+	{
+		return s.substr(0, s.size() - 4);
+	}
+	return s;
+}
+
+struct Mat4
+{
+	// Column-major 4x4 (glTF convention: m[col*4 + row]).
+	float m[16] = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 };
+};
+
+Mat4 MulMat4(const Mat4& a, const Mat4& b)
+{
+	Mat4 r;
+	for (int c = 0; c < 4; ++c)
+	{
+		for (int row = 0; row < 4; ++row)
+		{
+			float s = 0.0f;
+			for (int k = 0; k < 4; ++k)
+				s += a.m[k * 4 + row] * b.m[c * 4 + k];
+			r.m[c * 4 + row] = s;
+		}
+	}
+	return r;
+}
+
+void MulPoint(const Mat4& m, const float p[3], float out[3])
+{
+	out[0] = m.m[0] * p[0] + m.m[4] * p[1] + m.m[8] * p[2] + m.m[12];
+	out[1] = m.m[1] * p[0] + m.m[5] * p[1] + m.m[9] * p[2] + m.m[13];
+	out[2] = m.m[2] * p[0] + m.m[6] * p[1] + m.m[10] * p[2] + m.m[14];
+}
+
+void MulDir(const Mat4& m, const float d[3], float out[3])
+{
+	out[0] = m.m[0] * d[0] + m.m[4] * d[1] + m.m[8] * d[2];
+	out[1] = m.m[1] * d[0] + m.m[5] * d[1] + m.m[9] * d[2];
+	out[2] = m.m[2] * d[0] + m.m[6] * d[1] + m.m[10] * d[2];
+	const float len = std::sqrt(out[0] * out[0] + out[1] * out[1] + out[2] * out[2]);
+	if (len > 1e-8f)
+	{
+		out[0] /= len;
+		out[1] /= len;
+		out[2] /= len;
+	}
+}
+
+float Mat3Det(const Mat4& m)
+{
+	return m.m[0] * (m.m[5] * m.m[10] - m.m[9] * m.m[6]) -
+		   m.m[4] * (m.m[1] * m.m[10] - m.m[9] * m.m[2]) +
+		   m.m[8] * (m.m[1] * m.m[6] - m.m[5] * m.m[2]);
+}
+
+bool IsIdentityMat4(const Mat4& m)
+{
+	static constexpr float kId[16] = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 };
+	for (int i = 0; i < 16; ++i)
+	{
+		if (std::fabs(m.m[i] - kId[i]) > 1e-5f)
+			return false;
+	}
+	return true;
+}
+
+// Compute quaternion [x, y, z, w] rotating (0, 0, -1) to unit vector dir.
+void QuatFromNegZToDir(const float dir[3], float outQ[4])
+{
+	float d[3] = { dir[0], dir[1], dir[2] };
+	const float len = std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+	if (len > 1e-8f)
+	{
+		d[0] /= len;
+		d[1] /= len;
+		d[2] /= len;
+	}
+	else
+	{
+		d[0] = 0.0f;
+		d[1] = 0.0f;
+		d[2] = -1.0f;
+	}
+	// dot((0,0,-1), d) = -d[2], cross((0,0,-1), d) = (d[1], -d[0], 0)
+	const float dot = -d[2];
+	if (dot > 0.99999f)
+	{
+		outQ[0] = 0.0f;
+		outQ[1] = 0.0f;
+		outQ[2] = 0.0f;
+		outQ[3] = 1.0f;
+		return;
+	}
+	if (dot < -0.99999f)
+	{
+		outQ[0] = 0.0f;
+		outQ[1] = 1.0f;
+		outQ[2] = 0.0f;
+		outQ[3] = 0.0f;
+		return;
+	}
+	const float s = std::sqrt((1.0f + dot) * 2.0f);
+	const float invS = 1.0f / s;
+	outQ[0] = d[1] * invS;
+	outQ[1] = -d[0] * invS;
+	outQ[2] = 0.0f;
+	outQ[3] = s * 0.5f;
+}
+
 std::string JsonEscape(const std::string& s)
 {
 	std::string r;
@@ -471,7 +588,10 @@ bool ResolveAccessor(const JsonArr& accessors,
 
 } // namespace
 
-bool WriteSceneGlbBytes(const std::vector<SceneMesh>& meshes, std::vector<uint8_t>& out, std::string& err)
+bool WriteSceneGlbBytes(const std::vector<SceneMesh>& meshes,
+						std::vector<uint8_t>& out,
+						std::string& err,
+						const std::vector<dfw::Light>* lights)
 {
 	out.clear();
 	err.clear();
@@ -611,7 +731,6 @@ bool WriteSceneGlbBytes(const std::vector<SceneMesh>& meshes, std::vector<uint8_
 		const int accNorm = addFloats(gNorm, vc, "VEC3", false);
 		const int accUv0 = addFloats(m.uv0, vc, "VEC2", false);
 		int accUv1 = -1, accUv2 = -1, accCol = -1, accTan = -1;
-		int accLm1 = -1, accLm2 = -1, accLm3 = -1;
 
 		if ((m.attrBits & dfw::kAttrUv1) && m.uv1.size() == vc * 2)
 			accUv1 = addFloats(m.uv1, vc, "VEC2", false);
@@ -628,22 +747,6 @@ bool WriteSceneGlbBytes(const std::vector<SceneMesh>& meshes, std::vector<uint8_
 				gTan[i * 4 + 3] = m.tangents[i * 4 + 3];
 			}
 			accTan = addFloats(gTan, vc, "VEC4", false);
-		}
-		if ((m.attrBits & dfw::kAttrLmStyles) && m.uv1Extra.size() == vc * 6)
-		{
-			std::vector<float> l1(vc * 2), l2(vc * 2), l3(vc * 2);
-			for (size_t i = 0; i < vc; ++i)
-			{
-				l1[i * 2 + 0] = m.uv1Extra[i * 6 + 0];
-				l1[i * 2 + 1] = m.uv1Extra[i * 6 + 1];
-				l2[i * 2 + 0] = m.uv1Extra[i * 6 + 2];
-				l2[i * 2 + 1] = m.uv1Extra[i * 6 + 3];
-				l3[i * 2 + 0] = m.uv1Extra[i * 6 + 4];
-				l3[i * 2 + 1] = m.uv1Extra[i * 6 + 5];
-			}
-			accLm1 = addFloats(l1, vc, "VEC2", false);
-			accLm2 = addFloats(l2, vc, "VEC2", false);
-			accLm3 = addFloats(l3, vc, "VEC2", false);
 		}
 		const int accInd = addIndices(gIdx);
 
@@ -666,8 +769,6 @@ bool WriteSceneGlbBytes(const std::vector<SceneMesh>& meshes, std::vector<uint8_
 			jsMeshes << ",\"COLOR_0\":" << accCol;
 		if (accTan >= 0)
 			jsMeshes << ",\"TANGENT\":" << accTan;
-		if (accLm1 >= 0)
-			jsMeshes << ",\"_DF3_LM1\":" << accLm1 << ",\"_DF3_LM2\":" << accLm2 << ",\"_DF3_LM3\":" << accLm3;
 		jsMeshes << "},\"indices\":" << accInd << ",\"material\":" << matIdx << "}]}";
 
 		jsNodes << "{\"name\":" << JsonEscape(meshName) << ",\"mesh\":" << mi << ",\"extras\":{"
@@ -675,20 +776,73 @@ bool WriteSceneGlbBytes(const std::vector<SceneMesh>& meshes, std::vector<uint8_
 				<< ",\"df3_fog\":" << m.fogNum << ",\"df3_sflags\":" << m.surfaceFlags;
 		if (m.contentFlags != 0)
 			jsNodes << ",\"df3_cflags\":" << m.contentFlags;
-		jsNodes << ",\"df3_lm\":["
-				<< m.lightmapNum[0] << "," << m.lightmapNum[1] << "," << m.lightmapNum[2] << "," << m.lightmapNum[3]
-				<< "],\"df3_lmstyles\":[" << (unsigned)m.lightmapStyles[0] << "," << (unsigned)m.lightmapStyles[1]
-				<< "," << (unsigned)m.lightmapStyles[2] << "," << (unsigned)m.lightmapStyles[3]
-				<< "],\"df3_vstyles\":[" << (unsigned)m.vertexStyles[0] << "," << (unsigned)m.vertexStyles[1] << ","
-				<< (unsigned)m.vertexStyles[2] << "," << (unsigned)m.vertexStyles[3] << "]}}";
+		jsNodes << ",\"df3_lm\":" << m.lightmapNum << "}}";
+	}
+
+	const bool hasLights = (lights != nullptr && !lights->empty());
+	std::ostringstream jsLights;
+	size_t totalNodes = meshes.size();
+	if (hasLights)
+	{
+		for (size_t li = 0; li < lights->size(); ++li)
+		{
+			const auto& lt = (*lights)[li];
+			if (li > 0)
+				jsLights << ",";
+			const char* typeStr = "point";
+			if (lt.type == dfw::LightType::Directional)
+				typeStr = "directional";
+			else if (lt.type == dfw::LightType::Spot)
+				typeStr = "spot";
+
+			char buf[256];
+			jsLights << "{\"name\":" << JsonEscape(lt.name.empty() ? ("light_" + std::to_string(li)) : lt.name)
+					 << ",\"type\":" << JsonEscape(typeStr);
+			std::snprintf(buf, sizeof(buf), ",\"color\":[%.7g,%.7g,%.7g],\"intensity\":%.7g",
+						  lt.color[0], lt.color[1], lt.color[2], lt.intensity);
+			jsLights << buf;
+			if (lt.type != dfw::LightType::Directional && lt.range > 0.0f)
+			{
+				std::snprintf(buf, sizeof(buf), ",\"range\":%.7g", lt.range * kMetresPerUnit);
+				jsLights << buf;
+			}
+			if (lt.type == dfw::LightType::Spot)
+			{
+				const float innerA = std::acos(std::clamp(lt.innerConeCos, -1.0f, 1.0f));
+				const float outerA = std::acos(std::clamp(lt.outerConeCos, -1.0f, 1.0f));
+				std::snprintf(buf, sizeof(buf), ",\"spot\":{\"innerConeAngle\":%.7g,\"outerConeAngle\":%.7g}",
+							  innerA, outerA);
+				jsLights << buf;
+			}
+			jsLights << "}";
+
+			if (totalNodes > 0)
+				jsNodes << ",";
+			float gPos[3], gDir[3], gQuat[4];
+			Q3PosToGltf(lt.position, gPos);
+			Q3DirToGltf(lt.direction, gDir);
+			QuatFromNegZToDir(gDir, gQuat);
+			std::snprintf(buf, sizeof(buf),
+						  "\"translation\":[%.7g,%.7g,%.7g],\"rotation\":[%.7g,%.7g,%.7g,%.7g]",
+						  gPos[0], gPos[1], gPos[2], gQuat[0], gQuat[1], gQuat[2], gQuat[3]);
+			jsNodes << "{\"name\":" << JsonEscape(lt.name.empty() ? ("light_" + std::to_string(li)) : lt.name)
+					<< "," << buf << ",\"extensions\":{\"KHR_lights_punctual\":{\"light\":" << li << "}}}";
+			totalNodes++;
+		}
 	}
 
 	while ((bin.size() & 3u) != 0)
 		bin.push_back(0);
 
 	std::ostringstream json;
-	json << "{\"asset\":{\"version\":\"2.0\",\"generator\":\"df3convert\"},\"scene\":0,\"scenes\":[{\"nodes\":[";
-	for (size_t i = 0; i < meshes.size(); ++i)
+	json << "{\"asset\":{\"version\":\"2.0\",\"generator\":\"df3convert\"}";
+	if (hasLights)
+	{
+		json << ",\"extensionsUsed\":[\"KHR_lights_punctual\"]"
+			 << ",\"extensions\":{\"KHR_lights_punctual\":{\"lights\":[" << jsLights.str() << "]}}";
+	}
+	json << ",\"scene\":0,\"scenes\":[{\"nodes\":[";
+	for (size_t i = 0; i < totalNodes; ++i)
 	{
 		if (i > 0)
 			json << ",";
@@ -752,10 +906,13 @@ bool WriteSceneGlbBytes(const std::vector<SceneMesh>& meshes, std::vector<uint8_
 	return true;
 }
 
-bool WriteSceneGlb(const std::string& path, const std::vector<SceneMesh>& meshes, std::string& err)
+bool WriteSceneGlb(const std::string& path,
+				   const std::vector<SceneMesh>& meshes,
+				   std::string& err,
+				   const std::vector<dfw::Light>* lights)
 {
 	std::vector<uint8_t> bytes;
-	if (!WriteSceneGlbBytes(meshes, bytes, err))
+	if (!WriteSceneGlbBytes(meshes, bytes, err, lights))
 		return false;
 	FILE* f = std::fopen(path.c_str(), "wb");
 	if (!f)
@@ -772,9 +929,15 @@ bool WriteSceneGlb(const std::string& path, const std::vector<SceneMesh>& meshes
 	return true;
 }
 
-bool ReadSceneGlbBytes(const uint8_t* data, size_t size, std::vector<SceneMesh>& outMeshes, std::string& err)
+bool ReadSceneGlbBytes(const uint8_t* data,
+					   size_t size,
+					   std::vector<SceneMesh>& outMeshes,
+					   std::string& err,
+					   std::vector<dfw::Light>* outLights)
 {
 	outMeshes.clear();
+	if (outLights)
+		outLights->clear();
 	err.clear();
 
 	if (!data || size < 20)
@@ -837,9 +1000,177 @@ bool ReadSceneGlbBytes(const uint8_t* data, size_t size, std::vector<SceneMesh>&
 		return false;
 	}
 
+	const JsonArr* matArr = root.Get("materials") ? root.Get("materials")->AsArr() : nullptr;
+	const JsonArr* nodeArr = root.Get("nodes") ? root.Get("nodes")->AsArr() : nullptr;
+
+	// Compute world matrices for all glTF nodes (supports Blender TRS / matrix / hierarchy).
+	std::vector<Mat4> nodeWorld;
+	if (nodeArr && !nodeArr->empty())
+	{
+		const size_t nNodes = nodeArr->size();
+		std::vector<Mat4> localM(nNodes);
+		std::vector<int> parentIdx(nNodes, -1);
+		for (size_t ni = 0; ni < nNodes; ++ni)
+		{
+			const JsonVal& nd = (*nodeArr)[ni];
+			if (const JsonVal* jMat = nd.Get("matrix"); jMat && jMat->AsArr() && jMat->AsArr()->size() == 16)
+			{
+				for (int k = 0; k < 16; ++k)
+					localM[ni].m[k] = (float)(*jMat->AsArr())[k].AsNum(k % 5 == 0 ? 1.0 : 0.0);
+			}
+			else
+			{
+				float tx = 0.0f, ty = 0.0f, tz = 0.0f;
+				float qx = 0.0f, qy = 0.0f, qz = 0.0f, qw = 1.0f;
+				float sx = 1.0f, sy = 1.0f, sz = 1.0f;
+				if (const JsonVal* jT = nd.Get("translation"); jT && jT->AsArr() && jT->AsArr()->size() == 3)
+				{
+					tx = (float)(*jT->AsArr())[0].AsNum(0.0);
+					ty = (float)(*jT->AsArr())[1].AsNum(0.0);
+					tz = (float)(*jT->AsArr())[2].AsNum(0.0);
+				}
+				if (const JsonVal* jR = nd.Get("rotation"); jR && jR->AsArr() && jR->AsArr()->size() == 4)
+				{
+					qx = (float)(*jR->AsArr())[0].AsNum(0.0);
+					qy = (float)(*jR->AsArr())[1].AsNum(0.0);
+					qz = (float)(*jR->AsArr())[2].AsNum(0.0);
+					qw = (float)(*jR->AsArr())[3].AsNum(1.0);
+				}
+				if (const JsonVal* jS = nd.Get("scale"); jS && jS->AsArr() && jS->AsArr()->size() == 3)
+				{
+					sx = (float)(*jS->AsArr())[0].AsNum(1.0);
+					sy = (float)(*jS->AsArr())[1].AsNum(1.0);
+					sz = (float)(*jS->AsArr())[2].AsNum(1.0);
+				}
+				const float xx = qx * qx, yy = qy * qy, zz = qz * qz;
+				const float xy = qx * qy, xz = qx * qz, yz = qy * qz;
+				const float wx = qw * qx, wy = qw * qy, wz = qw * qz;
+				Mat4& M = localM[ni];
+				M.m[0] = (1.0f - 2.0f * (yy + zz)) * sx;
+				M.m[1] = (2.0f * (xy + wz)) * sx;
+				M.m[2] = (2.0f * (xz - wy)) * sx;
+				M.m[3] = 0.0f;
+				M.m[4] = (2.0f * (xy - wz)) * sy;
+				M.m[5] = (1.0f - 2.0f * (xx + zz)) * sy;
+				M.m[6] = (2.0f * (yz + wx)) * sy;
+				M.m[7] = 0.0f;
+				M.m[8] = (2.0f * (xz + wy)) * sz;
+				M.m[9] = (2.0f * (yz - wx)) * sz;
+				M.m[10] = (1.0f - 2.0f * (xx + yy)) * sz;
+				M.m[11] = 0.0f;
+				M.m[12] = tx;
+				M.m[13] = ty;
+				M.m[14] = tz;
+				M.m[15] = 1.0f;
+			}
+			if (const JsonVal* jCh = nd.Get("children"); jCh && jCh->AsArr())
+			{
+				for (const auto& c : *jCh->AsArr())
+				{
+					const int64_t ci = c.AsInt(-1);
+					if (ci >= 0 && (size_t)ci < nNodes)
+						parentIdx[(size_t)ci] = (int)ni;
+				}
+			}
+		}
+		nodeWorld.resize(nNodes);
+		std::vector<uint8_t> computed(nNodes, 0);
+		for (size_t ni = 0; ni < nNodes; ++ni)
+		{
+			std::vector<size_t> chain;
+			size_t cur = ni;
+			for (size_t guard = 0; guard < nNodes; ++guard)
+			{
+				if (computed[cur])
+					break;
+				chain.push_back(cur);
+				if (parentIdx[cur] < 0)
+					break;
+				cur = (size_t)parentIdx[cur];
+			}
+			for (auto it = chain.rbegin(); it != chain.rend(); ++it)
+			{
+				const size_t idx = *it;
+				if (parentIdx[idx] >= 0)
+					nodeWorld[idx] = MulMat4(nodeWorld[(size_t)parentIdx[idx]], localM[idx]);
+				else
+					nodeWorld[idx] = localM[idx];
+				computed[idx] = 1;
+			}
+		}
+	}
+
+	// Parse KHR_lights_punctual (Blender / glTF 2.0 lights).
+	if (outLights && nodeArr)
+	{
+		const JsonVal* exts = root.Get("extensions");
+		const JsonVal* khr = exts ? exts->Get("KHR_lights_punctual") : nullptr;
+		const JsonArr* lightsArr = (khr && khr->Get("lights")) ? khr->Get("lights")->AsArr() : nullptr;
+		if (lightsArr && !lightsArr->empty())
+		{
+			for (size_t ni = 0; ni < nodeArr->size(); ++ni)
+			{
+				const JsonVal& nd = (*nodeArr)[ni];
+				const JsonVal* nExt = nd.Get("extensions");
+				const JsonVal* nKhr = nExt ? nExt->Get("KHR_lights_punctual") : nullptr;
+				const JsonVal* jLi = nKhr ? nKhr->Get("light") : nullptr;
+				if (!jLi)
+					continue;
+				const int64_t li = jLi->AsInt(-1);
+				if (li < 0 || (size_t)li >= lightsArr->size())
+					continue;
+				const JsonVal& jl = (*lightsArr)[(size_t)li];
+				dfw::Light lt;
+				if (const JsonVal* jn = nd.Get("name"); jn && jn->AsStr() && !jn->AsStr()->empty())
+					lt.name = *jn->AsStr();
+				else if (const JsonVal* jln = jl.Get("name"); jln && jln->AsStr())
+					lt.name = *jln->AsStr();
+
+				const std::string tStr = (jl.Get("type") && jl.Get("type")->AsStr()) ? *jl.Get("type")->AsStr() : "point";
+				if (tStr == "directional")
+					lt.type = dfw::LightType::Directional;
+				else if (tStr == "spot")
+					lt.type = dfw::LightType::Spot;
+				else
+					lt.type = dfw::LightType::Point;
+
+				if (const JsonVal* jCol = jl.Get("color"); jCol && jCol->AsArr() && jCol->AsArr()->size() >= 3)
+				{
+					lt.color[0] = (float)(*jCol->AsArr())[0].AsNum(1.0);
+					lt.color[1] = (float)(*jCol->AsArr())[1].AsNum(1.0);
+					lt.color[2] = (float)(*jCol->AsArr())[2].AsNum(1.0);
+				}
+				if (const JsonVal* jInt = jl.Get("intensity"))
+					lt.intensity = (float)jInt->AsNum(1.0);
+				if (const JsonVal* jRng = jl.Get("range"))
+					lt.range = (float)jRng->AsNum(0.0) / kMetresPerUnit;
+				if (lt.type == dfw::LightType::Spot)
+				{
+					if (const JsonVal* jSpot = jl.Get("spot"))
+					{
+						const float innerA = jSpot->Get("innerConeAngle") ? (float)jSpot->Get("innerConeAngle")->AsNum(0.0) : 0.0f;
+						const float outerA = jSpot->Get("outerConeAngle") ? (float)jSpot->Get("outerConeAngle")->AsNum(0.785398f) : 0.785398f;
+						lt.innerConeCos = std::cos(innerA);
+						lt.outerConeCos = std::cos(outerA);
+					}
+				}
+
+				const Mat4& wm = nodeWorld[ni];
+				const float zero[3] = { 0.0f, 0.0f, 0.0f };
+				const float negZ[3] = { 0.0f, 0.0f, -1.0f };
+				float gPos[3], gDir[3];
+				MulPoint(wm, zero, gPos);
+				MulDir(wm, negZ, gDir);
+				GltfPosToQ3(gPos, lt.position);
+				GltfDirToQ3(gDir, lt.direction);
+				outLights->push_back(std::move(lt));
+			}
+		}
+	}
+
 	const JsonArr* meshesArr = root.Get("meshes") ? root.Get("meshes")->AsArr() : nullptr;
 	if (!meshesArr || meshesArr->empty())
-		return true; // valid empty scene
+		return true; // valid lights-only or empty scene
 
 	const JsonArr* accArr = root.Get("accessors") ? root.Get("accessors")->AsArr() : nullptr;
 	const JsonArr* bvArr = root.Get("bufferViews") ? root.Get("bufferViews")->AsArr() : nullptr;
@@ -848,20 +1179,18 @@ bool ReadSceneGlbBytes(const uint8_t* data, size_t size, std::vector<SceneMesh>&
 		err = "GLB missing accessors, bufferViews, or BIN chunk";
 		return false;
 	}
-	const JsonArr* matArr = root.Get("materials") ? root.Get("materials")->AsArr() : nullptr;
-	const JsonArr* nodeArr = root.Get("nodes") ? root.Get("nodes")->AsArr() : nullptr;
 
-	// Build meshIndex -> node extras map (if nodes exist).
-	std::map<size_t, const JsonVal*> meshToNode;
+	// Build meshIndex -> node index map (if nodes exist).
+	std::map<size_t, size_t> meshToNodeIdx;
 	if (nodeArr)
 	{
-		for (const auto& nd : *nodeArr)
+		for (size_t ni = 0; ni < nodeArr->size(); ++ni)
 		{
-			if (const JsonVal* mi = nd.Get("mesh"))
+			if (const JsonVal* mi = (*nodeArr)[ni].Get("mesh"))
 			{
 				const int64_t idx = mi->AsInt(-1);
 				if (idx >= 0)
-					meshToNode[(size_t)idx] = &nd;
+					meshToNodeIdx[(size_t)idx] = ni;
 			}
 		}
 	}
@@ -873,8 +1202,13 @@ bool ReadSceneGlbBytes(const uint8_t* data, size_t size, std::vector<SceneMesh>&
 		if (!prims)
 			continue;
 
-		const JsonVal* node = meshToNode.count(mi) ? meshToNode[mi] : nullptr;
+		const bool hasNode = meshToNodeIdx.count(mi) > 0;
+		const size_t nodeIdx = hasNode ? meshToNodeIdx[mi] : 0;
+		const JsonVal* node = hasNode ? &(*nodeArr)[nodeIdx] : nullptr;
 		const JsonVal* extras = node ? node->Get("extras") : nullptr;
+		const bool applyXform = hasNode && !IsIdentityMat4(nodeWorld[nodeIdx]);
+		const Mat4 xform = hasNode ? nodeWorld[nodeIdx] : Mat4{};
+		const bool flipWinding = applyXform && (Mat3Det(xform) < 0.0f);
 
 		for (size_t pi = 0; pi < prims->size(); ++pi)
 		{
@@ -904,7 +1238,7 @@ bool ReadSceneGlbBytes(const uint8_t* data, size_t size, std::vector<SceneMesh>&
 				{
 					const JsonVal* mn = (*matArr)[(size_t)mIdx].Get("name");
 					if (mn && mn->AsStr())
-						sm.material = LowerStem(*mn->AsStr());
+						sm.material = LowerStem(StripBlenderNumericSuffix(*mn->AsStr()));
 				}
 			}
 			if (sm.material.empty())
@@ -923,20 +1257,12 @@ bool ReadSceneGlbBytes(const uint8_t* data, size_t size, std::vector<SceneMesh>&
 					sm.surfaceFlags = (uint32_t)std::max<int64_t>(0, v->AsInt(0));
 				if (const JsonVal* v = extras->Get("df3_cflags"))
 					sm.contentFlags = (uint32_t)std::max<int64_t>(0, v->AsInt(0));
-				if (const JsonVal* v = extras->Get("df3_lm"); v && v->AsArr() && v->AsArr()->size() == 4)
+				if (const JsonVal* v = extras->Get("df3_lm"))
 				{
-					for (int k = 0; k < 4; ++k)
-						sm.lightmapNum[k] = (int16_t)(*v->AsArr())[k].AsInt(-3);
-				}
-				if (const JsonVal* v = extras->Get("df3_lmstyles"); v && v->AsArr() && v->AsArr()->size() == 4)
-				{
-					for (int k = 0; k < 4; ++k)
-						sm.lightmapStyles[k] = (uint8_t)(*v->AsArr())[k].AsInt(dfw::kLightStyleNone);
-				}
-				if (const JsonVal* v = extras->Get("df3_vstyles"); v && v->AsArr() && v->AsArr()->size() == 4)
-				{
-					for (int k = 0; k < 4; ++k)
-						sm.vertexStyles[k] = (uint8_t)(*v->AsArr())[k].AsInt(dfw::kLightStyleNone);
+					if (v->AsArr() && !v->AsArr()->empty())
+						sm.lightmapNum = (int16_t)(*v->AsArr())[0].AsInt(dfw::kLightmapNone);
+					else
+						sm.lightmapNum = (int16_t)v->AsInt(dfw::kLightmapNone);
 				}
 			}
 
@@ -946,7 +1272,16 @@ bool ReadSceneGlbBytes(const uint8_t* data, size_t size, std::vector<SceneMesh>&
 			{
 				const uint8_t* ptr = aPos.base + (size_t)i * aPos.stride;
 				float gp[3] = { ReadF32(ptr), ReadF32(ptr + 4), ReadF32(ptr + 8) };
-				GltfPosToQ3(gp, &sm.positions[(size_t)i * 3]);
+				if (applyXform)
+				{
+					float wp[3];
+					MulPoint(xform, gp, wp);
+					GltfPosToQ3(wp, &sm.positions[(size_t)i * 3]);
+				}
+				else
+				{
+					GltfPosToQ3(gp, &sm.positions[(size_t)i * 3]);
+				}
 			}
 
 			sm.normals.assign((size_t)vc * 3, 0.0f);
@@ -963,7 +1298,16 @@ bool ReadSceneGlbBytes(const uint8_t* data, size_t size, std::vector<SceneMesh>&
 				{
 					const uint8_t* ptr = aNorm.base + (size_t)i * aNorm.stride;
 					float gn[3] = { ReadF32(ptr), ReadF32(ptr + 4), ReadF32(ptr + 8) };
-					GltfDirToQ3(gn, &sm.normals[(size_t)i * 3]);
+					if (applyXform)
+					{
+						float wn[3];
+						MulDir(xform, gn, wn);
+						GltfDirToQ3(wn, &sm.normals[(size_t)i * 3]);
+					}
+					else
+					{
+						GltfDirToQ3(gn, &sm.normals[(size_t)i * 3]);
+					}
 				}
 			}
 			else
@@ -1042,22 +1386,6 @@ bool ReadSceneGlbBytes(const uint8_t* data, size_t size, std::vector<SceneMesh>&
 				}
 			}
 
-			std::vector<float> lm1, lm2, lm3;
-			if (readVec2("_DF3_LM1", lm1) && readVec2("_DF3_LM2", lm2) && readVec2("_DF3_LM3", lm3))
-			{
-				sm.uv1Extra.resize((size_t)vc * 6);
-				for (uint32_t i = 0; i < vc; ++i)
-				{
-					sm.uv1Extra[(size_t)i * 6 + 0] = lm1[(size_t)i * 2 + 0];
-					sm.uv1Extra[(size_t)i * 6 + 1] = lm1[(size_t)i * 2 + 1];
-					sm.uv1Extra[(size_t)i * 6 + 2] = lm2[(size_t)i * 2 + 0];
-					sm.uv1Extra[(size_t)i * 6 + 3] = lm2[(size_t)i * 2 + 1];
-					sm.uv1Extra[(size_t)i * 6 + 4] = lm3[(size_t)i * 2 + 0];
-					sm.uv1Extra[(size_t)i * 6 + 5] = lm3[(size_t)i * 2 + 1];
-				}
-				sm.attrBits |= dfw::kAttrLmStyles;
-			}
-
 			if (const JsonVal* jInd = jp.Get("indices"))
 			{
 				AccessorInfo aInd;
@@ -1103,9 +1431,12 @@ bool ReadSceneGlbBytes(const uint8_t* data, size_t size, std::vector<SceneMesh>&
 					sm.indices[i] = i;
 			}
 
-			// Reverse glTF CCW -> DF3 CW winding.
-			for (size_t i = 0; i < sm.indices.size(); i += 3)
-				std::swap(sm.indices[i + 1], sm.indices[i + 2]);
+			// Reverse glTF CCW -> DF3 CW winding (unless negative-det transform already flipped it).
+			if (!flipWinding)
+			{
+				for (size_t i = 0; i < sm.indices.size(); i += 3)
+					std::swap(sm.indices[i + 1], sm.indices[i + 2]);
+			}
 
 			outMeshes.push_back(std::move(sm));
 		}
@@ -1114,7 +1445,10 @@ bool ReadSceneGlbBytes(const uint8_t* data, size_t size, std::vector<SceneMesh>&
 	return true;
 }
 
-bool ReadSceneGlb(const std::string& path, std::vector<SceneMesh>& outMeshes, std::string& err)
+bool ReadSceneGlb(const std::string& path,
+				  std::vector<SceneMesh>& outMeshes,
+				  std::string& err,
+				  std::vector<dfw::Light>* outLights)
 {
 	FILE* f = std::fopen(path.c_str(), "rb");
 	if (!f)
@@ -1143,7 +1477,7 @@ bool ReadSceneGlb(const std::string& path, std::vector<SceneMesh>& outMeshes, st
 		return false;
 	}
 	std::fclose(f);
-	return ReadSceneGlbBytes(buf.data(), buf.size(), outMeshes, err);
+	return ReadSceneGlbBytes(buf.data(), buf.size(), outMeshes, err, outLights);
 }
 
 } // namespace df3convert

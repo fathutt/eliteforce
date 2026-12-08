@@ -12,6 +12,7 @@ add_executable(df3migrate
 	"${CMAKE_CURRENT_SOURCE_DIR}/material.cpp"
 	"${CMAKE_CURRENT_SOURCE_DIR}/model.cpp"
 	"${CMAKE_CURRENT_SOURCE_DIR}/migrate.cpp"
+	"${CMAKE_CURRENT_SOURCE_DIR}/patch_tess.cpp"
 	"${CMAKE_CURRENT_SOURCE_DIR}/text_def.cpp"
 	"${CMAKE_SOURCE_DIR}/src/core/text_def.cpp"
 	)

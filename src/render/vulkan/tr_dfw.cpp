@@ -275,7 +275,6 @@ void AppendClusterSlices( const dfw::Cluster &cl,
 	const bool hasUv2 = ( cl.attrBits & dfw::kAttrUv2 ) != 0;
 	const bool hasColor = ( cl.attrBits & dfw::kAttrColor ) != 0;
 	const bool hasTan = ( cl.attrBits & dfw::kAttrTangent ) != 0;
-	const bool hasLmExtra = ( cl.attrBits & dfw::kAttrLmStyles ) != 0;
 
 	std::vector<int> remap( srcVCount, -1 );
 	std::vector<uint32_t> localVerts;
@@ -320,14 +319,6 @@ void AppendClusterSlices( const dfw::Cluster &cl,
 			{
 				dv.lightmap[0][0] = cl.uv1[(size_t)sv * 2 + 0];
 				dv.lightmap[0][1] = cl.uv1[(size_t)sv * 2 + 1];
-			}
-			if ( hasLmExtra )
-			{
-				for ( int k = 0; k < 3; ++k )
-				{
-					dv.lightmap[k + 1][0] = cl.uv1Extra[(size_t)sv * 6 + (size_t)k * 2 + 0];
-					dv.lightmap[k + 1][1] = cl.uv1Extra[(size_t)sv * 6 + (size_t)k * 2 + 1];
-				}
 			}
 			// FMT-06: populate UV2 directly, falling back to UV1 (or UV0) when bit is unset.
 			if ( hasUv2 )
@@ -572,21 +563,19 @@ qboolean R_TryLoadDfwWorldMap( const char *name, world_t &worldData, int index )
 									  ? w.materials[cl.materialIdx].name.c_str()
 									  : "default";
 
-			int lmIdx[MAXLIGHTMAPS];
-			byte lmStyles[MAXLIGHTMAPS];
-			byte vStyles[MAXLIGHTMAPS];
-			for ( int k = 0; k < MAXLIGHTMAPS; ++k )
-			{
-				int ln = (int)cl.lightmapNum[k];
-				if ( ln >= tr.numLightmaps )
-					ln = LIGHTMAP_BY_VERTEX;
-				lmIdx[k] = ln;
-				lmStyles[k] = cl.lightmapStyles[k];
-				vStyles[k] = cl.vertexStyles[k];
-			}
+			int lmIdx[MAXLIGHTMAPS] = { LIGHTMAP_NONE, LIGHTMAP_NONE, LIGHTMAP_NONE, LIGHTMAP_NONE };
+			byte lmStyles[MAXLIGHTMAPS] = { LS_NONE, LS_NONE, LS_NONE, LS_NONE };
+			byte vStyles[MAXLIGHTMAPS] = { LS_NORMAL, LS_NONE, LS_NONE, LS_NONE };
+			int ln = (int)cl.lightmapNum;
+			if ( ln >= tr.numLightmaps )
+				ln = LIGHTMAP_BY_VERTEX;
+			lmIdx[0] = ln;
+			if ( ln >= 0 )
+				lmStyles[0] = LS_NORMAL;
 			const int *useLm = lmIdx;
 			const byte *useStyles = lmStyles;
-			if ( lmIdx[0] == LIGHTMAP_BY_VERTEX || r_vertexLight->integer || tr.numLightmaps == 0 )
+			if ( lmIdx[0] == LIGHTMAP_BY_VERTEX || lmIdx[0] == LIGHTMAP_NONE || r_vertexLight->integer ||
+				 tr.numLightmaps == 0 )
 			{
 				if ( r_vertexLight->integer || tr.numLightmaps == 0 )
 					useLm = lightmapsVertex;
