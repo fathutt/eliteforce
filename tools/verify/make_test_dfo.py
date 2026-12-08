@@ -789,7 +789,7 @@ def main(argv: list[str]) -> int:
                 turn_deg=(turn_deg if is_turn else 0.0),
                 loop_frame=loop_frame,
             )
-            (out_dir / f"{clip_name}.dfo").write_bytes(blob)
+            (out_dir / f"{clip_name.lower()}.dfo").write_bytes(blob)
         return 0
 
     if cmd == "roff":
