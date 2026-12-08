@@ -5,7 +5,7 @@ status: pending
 effort: l
 tags: ["pil", "пилот"]
 phase: "9 Уровни"
-dependencies: ["AI-02", "ARC-54", "ENG-13", "ICA-09", "MDL-05", "NAV-01", "PIL-02", "SND-11"]
+dependencies: ["AI-02", "ARC-54", "ENG-13", "ICA-09", "MDL-05", "NAV-01", "SND-11"]
 ---
 
 ## Задача
