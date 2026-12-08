@@ -20,3 +20,4 @@ phase: "4 Рендер"
 - РЕВЬЮ 23.09, ПРИНЯТО ВЛАДЕЛЬЦЕМ 24.09: вердикт «переформулировать», уверенность средняя. ОСНОВАНИЕ: Две из трёх техник удалены (b9cb9fac, 21.08), расхождение с документом закрыто DOC-04; остаток — блоб cg_shadows 1, который по tr_shadows.cpp ждёт SHD-12, и RB_ProjectionShadowDeform; блокер SHD-04 закрыт и ничего не держит. ПРАВКА: частично, блокер SHD-12: «Убрать блоб cg_shadows 1 (src/game/ja/cgame/cg_players.cpp), когда его заменит тень по светосетке (SHD-12); судьбу deformVertexes projectionShadow и src/render/vulkan/tr_shadows.cpp решать по CUT-CONTENT».
 - БЛОКЕР 24.09: было «SHD-04», стало «SHD-12» — ревью 23.09
 - 08.12: разблокирована снятием SHD-12 (Q3 lightgrid shadow hack).
+- 08.12 (СЛОВО ВЛАДЕЛЬЦА 08.12 (ревью M-задач)): влита MIG-09 — вместе с CG_PlayerShadow убрать 4-строчный баг if (!cg_shadows.integer) в CG_PlayerSplash (cg_players.cpp:4087) и сам cvar cg_shadows из cgame.

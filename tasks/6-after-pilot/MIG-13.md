@@ -1,16 +1,16 @@
 ---
 id: "MIG-13"
-title: "Цветовое пространство вывода"
+title: "Удалить мёртвый код WIN_SetGamma и deviceSupportsGamma (SDR sRGB уже готов)"
 status: pending
-effort: m
+effort: xs
 tags: ["mig", "миграция"]
 phase: "4 Рендер"
 ---
 
 ## Задача
-Цветовое пространство вывода: выбирать imageColorSpace через VK_EXT_swapchain_colorspace (sRGB, дальше HDR10) вместо неявного surface_format.colorSpace; r_gamma уже в кадре
+Удалить неиспользуемый legacy-код аппаратной гаммы (WIN_SetGamma, glConfig.deviceSupportsGamma в sdl_window.cpp и vk_image_process.cpp); вывод sRGB (SRGB_NONLINEAR + gamma.frag) уже работает, HDR10 и OpenColorIO не нужны
 - **Источник:** потеря DEP-09
-- **Файл:** src/render/vulkan/vk_swapchain.cpp, src/platform/sdl/sdl_window.cpp
+- **Файл:** src/platform/sdl/sdl_window.cpp; src/render/vulkan/vk_image_process.cpp
 - **Источник кода:** ИСТОЧНИК ИЗ КИНО 08.09: OpenColorIO (BSD-3) + VK_EXT_swapchain_colorspace: цветовое пространство вывода перестаёт быть гаммой и становится объявленным преобразованием
 
 ## Заметки
@@ -19,3 +19,4 @@ phase: "4 Рендер"
 - РЕВЬЮ 23.09, ПРИНЯТО ВЛАДЕЛЬЦЕМ 24.09: вердикт «переформулировать», уверенность средняя. ОСНОВАНИЕ: Посылка заголовка («гаммы нет») неверна: сама заметка говорит, что r_gamma применяется в кадре (RE_SetColorMappings, проход gamma) и это «не регрессия»; живая работа — объявленное цветовое пространство вывода. ФАЙЛ со старым путём (shared/sdl). ПРАВКА: «Цветовое пространство вывода: выбирать imageColorSpace через VK_EXT_swapchain_colorspace (sRGB, дальше HDR10) вместо неявного surface_format.colorSpace; r_gamma уже в кадре». ФАЙЛ: src/render/vulkan/vk_swapchain.cpp, src/platform/sdl/sdl_window.cpp.
 - ПЕРЕФОРМУЛИРОВАНА 24.09 по ревью 23.09, прежняя формулировка: «Аппаратной гаммы больше нет: доделать через цветовое пространство swapchain»
 - ФАЙЛ 24.09 по ревью 23.09: было «shared/sdl/sdl_window.cpp»
+- 08.12 (СЛОВО ВЛАДЕЛЬЦА 08.12 (ревью M-задач): «достаточно sdr»): сжато до XS (sRGB уже реализован в vk_instance.cpp + gamma.frag; отказались от HDR10 и OpenColorIO).

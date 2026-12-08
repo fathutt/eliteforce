@@ -1,6 +1,6 @@
 ---
 id: "ITM-02"
-title: "Бинокль и очки ночного видения"
+title: "Единое устройство бинокль/ночь с самозарядкой по числам DF2 (без батарей)"
 status: pending
 effort: m
 tags: ["itm", "игра"]
@@ -8,10 +8,9 @@ phase: "7 Геймплей"
 ---
 
 ## Задача
-Бинокль и очки ночного видения — одно устройство с переключением день/ночь, одинаково в обеих играх
-- **Блокер:** ARC-03
+Объединить бинокль и очки ночного видения в одно устройство со старта в обеих играх (алиас use_lightamp_goggles сохранить), перевести заряд на фиксированную самозарядку DF2 (30с работа / 4с пауза / 20с зарядка / 20% порог, ночь 2x расход), убрать батареи/Gonk/дропы, бамп сейва + тесты
 - **Источник:** решение владельца 21.09
-- **Файл:** src/game/common/cgame/cg_consolecmds.cpp, src/game/{jo,ja}/game/g_cmds.cpp, g_main.cpp, bg_public.h, g_client.cpp, src/game/common/game/g_itemLoad.cpp
+- **Файл:** src/game/common/sim/g_main.cpp; src/game/common/sim/g_items.cpp; src/game/common/cgame/cg_consolecmds.cpp; src/game/jo/sim/g_client_jo.cpp; src/game/ja/sim/g_client_ja.cpp
 - **Пачка/находка:** замер 21.09 по дереву 9fd13872; лампа сущностей 102 карт
 - **Источник кода:** ПРОВЕРЕНО: нет. Наша работа
 
@@ -29,3 +28,4 @@ phase: "7 Геймплей"
 - ПОПУТНО, ЗАПАХ СЛОЁВ: расход решается в g_main.cpp, то есть ИГРОВОЙ код читает cg.zoomMode - состояние cgame. check_layering у нас есть. Объединение - естественный момент перенести решение туда, где живёт состояние, или хотя бы назвать это в коммите.
 - РЕВЬЮ 23.09, ПРИНЯТО ВЛАДЕЛЬЦЕМ 24.09: вердикт «переформулировать», уверенность высокая. ОСНОВАНИЕ: Решение владельца 21.09, суть верна, дублей нет (ITM-01 — отдельная самозарядка). Но колонка ФАЙЛ снята по дереву 9fd13872, ДО REPO-01, и вся на старых путях games/... ПРАВКА: Только пути в ФАЙЛ: src/game/common/cgame/cg_consolecmds.cpp, src/game/{jo,ja}/game/g_cmds.cpp, g_main.cpp, bg_public.h, g_client.cpp, src/game/common/game/g_itemLoad.cpp. Формулировку не менять.
 - ФАЙЛ 24.09 по ревью 23.09: было «games/shared/cgame/cg_consolecmds.cpp, games/jo/game/g_cmds.cpp, games/ja/game/g_cmds.cpp, games/jo/game/g_main.cpp, games/ja/game/g_main.cpp, games/jo/game/bg_public.h, games/ja/game/bg_public.h, games/jo/game/g_client.cpp, games/ja/game/g_client.cpp, games/shared/game/g_itemLoad.cpp»
+- 08.12 (СЛОВО ВЛАДЕЛЬЦА 08.12 (ревью M-задач)): влита ITM-01 (единый M и один бамп сейва), сняты закрытые блокеры ARC-03/DET-09, обновлены пути.

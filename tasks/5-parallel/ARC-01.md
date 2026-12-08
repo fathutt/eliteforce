@@ -1,19 +1,18 @@
 ---
 id: "ARC-01"
-title: "Два нарушения слоёв под check_layering"
+title: "Вынести render-поля saberTrail_t из q_shared.h и удалить мёртвый gclient_t::saberTrail"
 status: pending
-effort: m
+effort: s
 tags: ["arc", "архитектура", "partial"]
 phase: "1 Фундамент"
-dependencies: ["CI-45"]
 ---
 
 ## Задача
-Два нарушения слоёв под check_layering: src/render/ghoul2/G2_bones.cpp зовёт серверный SV_Trace; saberTrail_t (данные отрисовки) внутри playerState_t в src/core/q_shared.h — вынести или записать в layering_baseline.txt с причиной
+Разделить render-состояние следа сабли (lastTime/base/tip/oldPos/oldNormal/haveOldPos) из src/core/q_shared.h / playerState_t в cgame, удалить неиспользуемый дубль gclient_t::saberTrail (DF3_SAVE_FORMAT_VERSION +1); Ghoul2 уже удалён в MDL-05
 - **Источник:** роадмап §2
 - **Источник кода:** ИСТОЧНИК ВНЕ ИГР 08.09: границу слоёв держат ПРОВЕРКОЙ, а не аудитом: тест архитектуры, падающий при нарушении зависимости. Приём из корпоративной разработки (ArchUnit и родственные), у нас ложится в CI. По нашему же правилу: проверка, которую не видели падающей, — не проверка
 - **Эпик: разбор:** слои
-- **Блокер:** CI-45
+- **Файл:** src/core/q_shared.h; src/game/common/sim/g_shared.h; src/game/common/cgame/cg_players.cpp
 
 ## Заметки
 - ghoul2_shared.h (811 строк) лежит внутри code/game; G2_bones.cpp зовёт ri.SV_Trace; cgame хранит saberTrail_t внутри playerState_t
@@ -21,3 +20,4 @@ dependencies: ["CI-45"]
 - РЕВЬЮ 23.09, ПРИНЯТО ВЛАДЕЛЬЦЕМ 24.09: вердикт «переформулировать», уверенность средняя. ОСНОВАНИЕ: Предмет жив, но формулировка размыта и дублирует ARC-02: механизм «проверка, а не аудит» уже есть — tools/ci/check_layering.py (см. ARC-02); посылка «после снятия DLL-границы» не подтверждена (игровые библиотеки по-прежнему две). Из трёх улик 27.08 живы две: G2_bones зовёт SV_Trace напрямую, saberTrail_t внутри playerState_t; пути старые (REPO-01). ПРАВКА: частично; задача: «Два нарушения слоёв под check_layering: src/render/ghoul2/G2_bones.cpp зовёт серверный SV_Trace; saberTrail_t (данные отрисовки) внутри playerState_t в src/core/q_shared.h — вынести или записать в layering_baseline.txt с причиной»; общий аудит — в ARC-02.
 - ПЕРЕФОРМУЛИРОВАНА 24.09 по ревью 23.09, прежняя формулировка: «Держать границу render/ и game/ после снятия DLL-границы»
 - 08.12 (СЛОВО ВЛАДЕЛЬЦА 08.12: «список ок, со всем согласен»): исключить ghoul2 (сносится в MDL-05), оставить только saberTrail_t.
+- 08.12 (СЛОВО ВЛАДЕЛЬЦА 08.12 (ревью M-задач)): сжато до S, снят фейковый блокер CI-45 (check_layering проверяет только #include и не ловит saberTrail_t).

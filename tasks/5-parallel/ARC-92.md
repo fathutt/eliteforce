@@ -1,17 +1,18 @@
 ---
 id: "ARC-92"
-title: "Вынести хардкоды карт, JO-данных (PM_HasAnimation) и G_Spawn алиасов в данные"
+title: "Вынести в данные хардкоды карт, боссов и 7 путей GLA (hoth2/3, t2_wedge, DKothos)"
 status: pending
-effort: m
+effort: s
 tags: ["arc"]
 phase: "7 Геймплей"
 ---
 
 ## Задача
-Вынести хардкоды карт, JO-данных (PM_HasAnimation) и G_Spawn алиасов в данные
+Заменить флагами данных хардкоды имён карт (hoth2/hoth3 в g_client_ja.cpp, t2_wedge в bg_panimate/g_turret/wp_saber), босса DKothos (NPC_spawn/AI_Jedi) и 7 проверок GLA-путей в G_StandardHumanoid() (g_client.cpp:667-705)
 - **Источник:** СЛОВО ВЛАДЕЛЬЦА 07.12 (ревью ретейл-якорей, вариант 1)
-- **Файл:** src/game/common/sim/g_spawn.cpp, src/game/jo/sim/g_game_hooks.h, src/game/common/sim/
+- **Файл:** src/game/ja/sim/g_client_ja.cpp; src/game/common/sim/g_client.cpp; src/game/common/sim/NPC_spawn.cpp; src/game/common/sim/AI_Jedi.cpp
 - **Источник кода:** ours
 
 ## Заметки
 - 07.12: ревью ретейл-якорей (#4). Перенести в df3migrate и данные игры/карты: 70 гардов PM_HasAnimation, jo_animsounds.cpp, дефолты Сил/мечей/пистолетов JO, хардкоды mapname/боссов (hoth2/hoth3, t2_wedge, DKothos, 7 путей GLA), алиасинг BSP-полей в G_Spawn и 50-полевой cvar playersave (заменить на CampaignState).
+- 08.12 (СЛОВО ВЛАДЕЛЬЦА 08.12 (ревью M-задач)): сжато до S после тройного дедупа — playersave в ARC-87, JO defaults/PM_HasAnimation/animsounds в MIG-18, G_Spawn алиасы в FMT-15.

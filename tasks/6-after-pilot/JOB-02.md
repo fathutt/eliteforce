@@ -2,7 +2,7 @@
 id: "JOB-02"
 title: "Стадия костей по сущностям в jobs (src/core/jobs.h)"
 status: pending
-effort: m
+effort: s
 tags: ["job", "ghoul2"]
 phase: "4 Рендер"
 ---
@@ -10,10 +10,10 @@ phase: "4 Рендер"
 ## Задача
 Стадия костей по сущностям в jobs (src/core/jobs.h) — только для скелета .dfo после MDL-05; G2_TransformGhoulBones не трогать
 - **§:** ф3
-- **Блокер:** MDL-05
 - **Источник:** роадмап §4
 - **Источник кода:** ПОГЛОЩАЕТСЯ ДРУГОЙ ЗАДАЧЕЙ: поглощается JOB-01: с планировщиком (enkiTS, zlib) распараллеливание bone-стадии — это ПРИМЕНЕНИЕ планировщика, а не отдельная подсистема. Отдельного источника не требует
 - **Эпик: разбор:** кости в jobs, после MDL-05
+- **Файл:** src/render/vulkan/tr_dfo.cpp; src/render/vulkan/tr_main.cpp; src/core/jobs.h
 
 ## Заметки
 - G2_TransformGhoulBones по энтити независимы, 0.3-0.6 мс на 8-10 NPC
@@ -24,3 +24,4 @@ phase: "4 Рендер"
 - ПРЕДЛОЖЕНИЕ 24.09 (ПРИНЯТО владельцем 24.09), разбор в docs/DF3/DF3-Optimization-vs-Migration.md: СЖАТЬ — только скелет .dfo, не G2_TransformGhoulBones.
 - ПЕРЕФОРМУЛИРОВАНА 24.09 по решению владельца о миграции форматов, прежняя формулировка: «Стадия костей по сущностям в jobs (src/core/jobs.h): G2_TransformGhoulBones сейчас, скелет .dfo после MDL-05»
 - РЕШЕНИЕ ВЛАДЕЛЬЦА 24.09 («все предложения принимаются»), разбор docs/DF3/DF3-Optimization-vs-Migration.md: сжата до .dfo.
+- 08.12 (СЛОВО ВЛАДЕЛЬЦА 08.12 (ревью M-задач)): сжато до S, снят закрытый блокер MDL-05 (df3Jobs уже поднят в tr_image_pipe.cpp, ~120 LOC на параллельный UpdatePose). GPU-скиннинг RB_SurfaceDfo вынесен в MDL-14.

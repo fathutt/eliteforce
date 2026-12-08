@@ -2,7 +2,7 @@
 id: "ARC-14"
 title: "SET_CENTERTEXTCOLOR исполняется и до текста не доходит"
 status: pending
-effort: m
+effort: s
 tags: ["arc", "игровая-логика"]
 phase: "1 Фундамент"
 ---
@@ -10,7 +10,7 @@ phase: "1 Фундамент"
 ## Задача
 SET_CENTERTEXTCOLOR исполняется и до текста не доходит
 - **Источник:** находка 04.09
-- **Файл:** src/game/ja/game/Q3_Interface.cpp, src/game/common/cgame/cg_text.cpp, src/render/vulkan/tr_font_sdf.cpp
+- **Файл:** src/game/common/sim/Q3_Interface.cpp; src/game/common/cgame/cg_text.cpp; src/render/vulkan/tr_font_sdf.cpp
 - **Источник кода:** ПРОВЕРЕНО: нет. Наш дефект — источника не существует
 - **Эпик: разбор:** сломанное существующее
 
@@ -19,3 +19,4 @@ SET_CENTERTEXTCOLOR исполняется и до текста не доход�
 - СВЕРКА 13.09 по дереву 0c8fbe0: ЖИВА, ничего не чинили: Q3_Interface.cpp:9041-9042 case SET_CENTERTEXTCOLOR: → Q3_SetCenterTextColor( (char *)data ); git log --grep centertext — 0 коммитов. Поправка: файла games/ja/cgame/cg_text.cpp из списка в дереве нет.
 - РЕВЬЮ 23.09, ПРИНЯТО ВЛАДЕЛЬЦЕМ 24.09: вердикт «переформулировать», уверенность высокая. ОСНОВАНИЕ: Дефект жив (сверка 13.09), но экранная половина проверки — счёт пурпурных пикселей в рамке текста. BENCH-PIC-01 это запрещает. ФАЙЛ на старых путях; cg_text.cpp теперь есть — src/game/common/cgame/cg_text.cpp. ПРАВКА: Проверку заменить утверждением о состоянии: cgame печатает в журнал/трассу цвет, с которым рисует центральный текст, после set(SET_CENTERTEXTCOLOR) — ожидается MAGENTA; пиксели не сравнивать. ФАЙЛ → src/game/ja/game/Q3_Interface.cpp, src/game/common/cgame/cg_text.cpp, src/render/vulkan/tr_font_sdf.cpp.
 - ФАЙЛ 24.09 по ревью 23.09: было «games/ja/game/Q3_Interface.cpp, games/ja/cgame/cg_text.cpp, code/rd-vulkan/tr_font_sdf.cpp»
+- 08.12 (СЛОВО ВЛАДЕЛЬЦА 08.12 (ревью M-задач)): сжато до S (одиночный баг + state-ассерт под --null-gpu), обновлены пути после ARC-03.

@@ -2,7 +2,7 @@
 id: "RATL-02"
 title: "RATL (src/core/ratl): pool_vs::alloc_low/full, stack_vs push, ratl_common"
 status: pending
-effort: m
+effort: s
 tags: ["ratl", "библиотеки"]
 phase: "1 Фундамент"
 ---
@@ -10,7 +10,7 @@ phase: "1 Фундамент"
 ## Задача
 RATL (src/core/ratl): pool_vs::alloc_low/full, stack_vs push, ratl_common set_bit/clear_bit — громкий отказ вместо assert в релизе; незащищённые вызывающие после RATL-09: src/core/ragl/graph_vs.h:688, src/game/ja/game/AI_HazardTrooper.cpp:280 (номера перемерить)
 - **Источник:** чтение кода 13.09
-- **Файл:** code/ratl/pool_vs.h, code/ratl/stack_vs.h, code/ratl/ratl_common.h, code/ragl/graph_triangulate.h
+- **Файл:** src/core/ratl/pool_vs.h; src/core/ratl/stack_vs.h; src/core/ratl/ratl_common.h; src/game/common/sim/AI_HazardTrooper.cpp
 - **Пачка/находка:** чтение RATL 13.09
 - **Источник кода:** ПРОВЕРЕНО: нет. Либо ставить громкий отказ вместо assert, либо снимать вопрос вместе с NAV-01.
 - **Эпик: разбор:** падения: assert в релизе
@@ -20,3 +20,4 @@ RATL (src/core/ratl): pool_vs::alloc_low/full, stack_vs push, ratl_common set_bi
 - РЕВЬЮ 23.09, ПРИНЯТО ВЛАДЕЛЬЦЕМ 24.09: вердикт «переформулировать», уверенность средняя. ОСНОВАНИЕ: Три из четырёх незащищённых вызывающих — в graph_triangulate.h, а он удалён (RATL-09, дерево: [удалён]); контейнеры переехали в src/core/ratl. Предмет (голый assert в релизе) жив. ПРАВКА: Новая формулировка: «RATL (src/core/ratl): pool_vs::alloc_low/full, stack_vs push, ratl_common set_bit/clear_bit — громкий отказ вместо assert в релизе; незащищённые вызывающие после RATL-09: src/core/ragl/graph_vs.h:688, src/game/ja/game/AI_HazardTrooper.cpp:280 (номера перемерить)».
 - ПЕРЕФОРМУЛИРОВАНА 24.09 по ревью 23.09, прежняя формулировка: «RATL: все проверки границ — голый assert, и в релизе переполнение контейнера портит память молча»
 - 30.11 (REG-CLEAN): добавить src/core/ratl/grid_vs.h:192-199 (деление на 0.0f -> mData[INT_MIN], корень падения smokenav BEN-107).
+- 08.12 (СЛОВО ВЛАДЕЛЬЦА 08.12 (ревью M-задач)): сжато до S — grid_vs.h / BEN-107 уже починены (91675c17); остались loud-fail проверки в 3 хедерах RATL + AI_HazardTrooper.cpp:280 + ctest.
