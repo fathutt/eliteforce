@@ -20,27 +20,29 @@ are escaped as \\uXXXX: check_ascii keeps .py files ASCII-only.
 import json
 import re
 
-# Folders from the approved DF3 gates plan (01.12.2026, DF3-Gates-Plan-2026-12-01.md).
-# Both canonical gate folder names and Russian labels map to the folder name.
+# Milestone folders approved 08.12.2026 (M1..M10, synced with .taskmd.yaml phases).
+# Both canonical milestone folder IDs and short M1..M10 aliases map to the folder name.
 GROUP = {
-    "0-opora": "0-opora",
-    "1-gate-a": "1-gate-a",
-    "2-gate-b": "2-gate-b",
-    "3-gate-c": "3-gate-c",
-    "4-pilot": "4-pilot",
-    "5-parallel": "5-parallel",
-    "6-after-pilot": "6-after-pilot",
-    "\u041e\u043f\u043e\u0440\u0430": "0-opora",
-    "\u0412\u043e\u0440\u043e\u0442\u0430 A": "1-gate-a",
-    "\u0424\u043e\u0440\u043c\u0430\u0442\u044b": "1-gate-a",
-    "\u0412\u043e\u0440\u043e\u0442\u0430 B": "2-gate-b",
-    "\u041a\u043e\u043d\u0432\u0435\u0439\u0435\u0440": "2-gate-b",
-    "\u041f\u0430\u0439\u043f\u043b\u0430\u0439\u043d": "2-gate-b",
-    "\u0412\u043e\u0440\u043e\u0442\u0430 C": "3-gate-c",
-    "\u0420\u0435\u043d\u0434\u0435\u0440": "3-gate-c",
-    "\u041f\u0438\u043b\u043e\u0442": "4-pilot",
-    "\u041f\u0430\u0440\u0430\u043b\u043b\u0435\u043b\u044c\u043d\u043e": "5-parallel",
-    "\u041f\u043e\u0441\u043b\u0435 \u043f\u0438\u043b\u043e\u0442\u0430": "6-after-pilot",
+    "m01-slice-d2": "m01-slice-d2",
+    "m02-world-maps": "m02-world-maps",
+    "m03-fnd-ci": "m03-fnd-ci",
+    "m04-core-clean": "m04-core-clean",
+    "m05-render-core": "m05-render-core",
+    "m06-fx-atmo": "m06-fx-atmo",
+    "m07-physics-play": "m07-physics-play",
+    "m08-ui-video": "m08-ui-video",
+    "m09-dist-release": "m09-dist-release",
+    "m10-remaster-ja": "m10-remaster-ja",
+    "M1": "m01-slice-d2",
+    "M2": "m02-world-maps",
+    "M3": "m03-fnd-ci",
+    "M4": "m04-core-clean",
+    "M5": "m05-render-core",
+    "M6": "m06-fx-atmo",
+    "M7": "m07-physics-play",
+    "M8": "m08-ui-video",
+    "M9": "m09-dist-release",
+    "M10": "m10-remaster-ja",
 }
 FOLDERS = set(GROUP.values()) | {"no-group"}
 ARCHIVE = "archive"

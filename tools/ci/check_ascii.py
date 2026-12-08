@@ -48,7 +48,8 @@ SKIP_PREFIXES = ("build", "cmake-build")
 
 # Individual files exempted with a reason. Keep this list short and justified.
 EXEMPT = {
-    # none yet
+    # taskmd registry config (Russian milestone titles beside tasks/)
+    ".taskmd.yaml",
 }
 
 
@@ -102,7 +103,7 @@ def main(argv: list[str]) -> int:
                 continue
             if any(part.startswith(SKIP_PREFIXES) for part in path.parts[:-1]):
                 continue
-            if str(path) in EXEMPT:
+            if path.relative_to(root).as_posix() in EXEMPT:
                 continue
             if is_code_file(path):
                 files.append(path)
