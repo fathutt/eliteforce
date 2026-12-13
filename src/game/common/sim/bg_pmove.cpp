@@ -183,11 +183,11 @@ const float pm_airDecelRate = 1.35f;	//Used for air decelleration away from curr
 
 int	c_pmove = 0;
 
-extern void PM_SetTorsoAnimTimer( gentity_t *ent, int *torsoAnimTimer, int time );
-extern void PM_SetLegsAnimTimer( gentity_t *ent, int *legsAnimTimer, int time );
+extern void PM_SetTorsoAnimTimer( gentity_t *ent, int64_t *torsoAnimTimer, int64_t time );
+extern void PM_SetLegsAnimTimer( gentity_t *ent, int64_t *legsAnimTimer, int64_t time );
 extern void PM_TorsoAnimation( void );
 extern int PM_TorsoAnimForFrame( gentity_t *ent, int torsoFrame );
-extern int PM_AnimLength( int index, animNumber_t anim );
+extern int64_t PM_AnimLength( int index, animNumber_t anim );
 extern qboolean PM_InDeathAnim ( void );
 extern qboolean PM_InOnGroundAnim ( playerState_t *ps );
 extern	weaponInfo_t	cg_weapons[MAX_WEAPONS];
@@ -439,7 +439,7 @@ qboolean PM_ClientImpact( trace_t *trace, qboolean damageSelf )
 		}
 	}
 
-	if( (VectorLength( pm->ps->velocity )*(pm->gent->mass/10)) >= 100 && (pm->gent->client->NPC_class == CLASS_VEHICLE || pm->ps->lastOnGround+100<level.time) )//was 300 ||(other->material>=MAT_GLASS&&pm->gent->lastImpact+100<=level.time))
+	if( (VectorLength( pm->ps->velocity )*(pm->gent->mass/10)) >= 100 && (pm->gent->client->NPC_class == CLASS_VEHICLE || pm->ps->lastOnGround+DF3_MsToUs( 100 )<level.time) )//was 300 ||(other->material>=MAT_GLASS&&pm->gent->lastImpact+100<=level.time))
 	{
 		DoImpact( pm->gent, &g_entities[otherEntityNum], damageSelf, trace );
 	}
@@ -1023,7 +1023,7 @@ static void PM_JumpForDir( void )
 	}
 	if(!PM_InDeathAnim())
 	{
-		PM_SetAnim(pm,SETANIM_LEGS,anim,SETANIM_FLAG_OVERRIDE, 100);		// Only blend over 100ms
+		PM_SetAnim(pm,SETANIM_LEGS,anim,SETANIM_FLAG_OVERRIDE, DF3_MsToUs( 100 ));		// Only blend over 100ms
 	}
 }
 
@@ -1123,7 +1123,7 @@ static qboolean PM_CheckJump( void )
 					VectorSet( jFwdAngs, 0, pm->ps->viewangles[YAW], 0 );
 					AngleVectors( jFwdAngs, jFwdVec, NULL, NULL );
 					float oldZVel = pm->ps->velocity[2];
-					if ( pm->ps->legsAnimTimer > 150 && oldZVel < 0 )
+					if ( pm->ps->legsAnimTimer > DF3_MsToUs( 150 ) && oldZVel < 0 )
 					{
 						oldZVel = 0;
 					}
@@ -1173,7 +1173,7 @@ static qboolean PM_CheckJump( void )
 				&& pm->ps->groundEntityNum != ENTITYNUM_NONE//not in mid-air
 				&& !(pm->ps->pm_flags&PMF_JUMP_HELD)
 				//&& (float)(level.time-pm->ps->lastStationary) >= (3000.0f*g_timescale->value)//have to have a 3 second running start - relative to force speed slowdown
-				&& (level.time-pm->ps->forcePowerDebounce[FP_SPEED]) <= 250//have to have just started the force speed within the last half second
+				&& (level.time-pm->ps->forcePowerDebounce[FP_SPEED]) <= DF3_MsToUs( 250 )//have to have just started the force speed within the last half second
 				&& pm->gent
 				&& PM_HasAnimation( pm->gent, BOTH_FORCELONGLEAP_START ) )
 			{//start a force long-jump!
@@ -1204,7 +1204,7 @@ static qboolean PM_CheckJump( void )
 				G_SoundOnEnt( pm->gent, CHAN_BODY, "sound/weapons/force/jump.wav" );
 				WP_ForcePowerStop( pm->gent, FP_SPEED );
 				WP_ForcePowerDrain( pm->gent, FP_LEVITATION, FORCE_LONGJUMP_POWER );//drain the required force power
-				G_StartMatrixEffect( pm->gent, 0, pm->ps->legsAnimTimer+500 );
+				G_StartMatrixEffect( pm->gent, 0, DF3_UsToMs( pm->ps->legsAnimTimer ) + 500 );
 				return qtrue;
 			}
 			else if ( PM_InCartwheel( pm->ps->legsAnim )
@@ -2005,7 +2005,7 @@ static qboolean PM_CheckJump( void )
 								parts = SETANIM_BOTH;
 								pm->cmd.buttons&=~BUTTON_ATTACK;
 								pm->ps->saberMove = LS_NONE;
-								pm->gent->client->ps.SaberActivateTrail( 300 );
+								pm->gent->client->ps.SaberActivateTrail( DF3_MsToUs( 300 ) );
 							}
 							else if ( !pm->ps->weaponTime )
 							{
@@ -2050,10 +2050,10 @@ static qboolean PM_CheckJump( void )
 
 				if ( legsAnim == BOTH_WALL_RUN_LEFT )
 				{
-					if ( pm->ps->legsAnimTimer > 400 )
+					if ( pm->ps->legsAnimTimer > DF3_MsToUs( 400 ) )
 					{//not at the end of the anim
-						float animLen = PM_AnimLength( pm->gent->client->clientInfo.animFileIndex, BOTH_WALL_RUN_LEFT );
-						if ( pm->ps->legsAnimTimer < animLen - 400 )
+						int64_t animLen = PM_AnimLength( pm->gent->client->clientInfo.animFileIndex, BOTH_WALL_RUN_LEFT );
+						if ( pm->ps->legsAnimTimer < animLen - DF3_MsToUs( 400 ) )
 						{//not at start of anim
 							VectorMA( pm->ps->origin, -16, right, traceto );
 							anim = BOTH_WALL_RUN_LEFT_FLIP;
@@ -2062,10 +2062,10 @@ static qboolean PM_CheckJump( void )
 				}
 				else if ( legsAnim == BOTH_WALL_RUN_RIGHT )
 				{
-					if ( pm->ps->legsAnimTimer > 400 )
+					if ( pm->ps->legsAnimTimer > DF3_MsToUs( 400 ) )
 					{//not at the end of the anim
-						float animLen = PM_AnimLength( pm->gent->client->clientInfo.animFileIndex, BOTH_WALL_RUN_RIGHT );
-						if ( pm->ps->legsAnimTimer < animLen - 400 )
+						int64_t animLen = PM_AnimLength( pm->gent->client->clientInfo.animFileIndex, BOTH_WALL_RUN_RIGHT );
+						if ( pm->ps->legsAnimTimer < animLen - DF3_MsToUs( 400 ) )
 						{//not at start of anim
 							VectorMA( pm->ps->origin, 16, right, traceto );
 							anim = BOTH_WALL_RUN_RIGHT_FLIP;
@@ -2107,8 +2107,8 @@ static qboolean PM_CheckJump( void )
 
 				AngleVectors( fwdAngles, fwd, NULL, NULL );
 
-				float animLen = PM_AnimLength( pm->gent->client->clientInfo.animFileIndex, BOTH_FORCEWALLRUNFLIP_START );
-				if ( pm->ps->legsAnimTimer < animLen - 250 )//was 400
+				int64_t animLen = PM_AnimLength( pm->gent->client->clientInfo.animFileIndex, BOTH_FORCEWALLRUNFLIP_START );
+				if ( pm->ps->legsAnimTimer < animLen - DF3_MsToUs( 250 ) )//was 400
 				{//not at start of anim
 					VectorMA( pm->ps->origin, 16, fwd, traceto );
 					anim = BOTH_FORCEWALLRUNFLIP_END;
@@ -2143,7 +2143,7 @@ static qboolean PM_CheckJump( void )
 			else if ( pm->cmd.forwardmove < 0
 				&& pm->ps->forcePowerLevel[FP_LEVITATION] > FORCE_LEVEL_1
 				&& !(pm->ps->pm_flags&PMF_JUMP_HELD) //not holding jump
-				&& (level.time - pm->ps->lastOnGround) <= 250 //just jumped
+				&& (level.time - pm->ps->lastOnGround) <= DF3_MsToUs( 250 ) //just jumped
 				)//&& !(pm->cmd.buttons&BUTTON_ATTACK) )
 			{//double-tap back-jump does backflip
 				vec3_t fwd, fwdAngles = {0, pm->ps->viewangles[YAW], 0};
@@ -2169,7 +2169,7 @@ static qboolean PM_CheckJump( void )
 			else if ( pm->cmd.forwardmove > 0 //pushing forward
 				&& pm->ps->forceRageRecoveryTime < pm->cmd.serverTime	//not in a force Rage recovery period
 				&& pm->ps->forcePowerLevel[FP_LEVITATION] > FORCE_LEVEL_1 //have force jump 2 or higher
-				&& (level.time - pm->ps->lastOnGround) <= 250//just jumped
+				&& (level.time - pm->ps->lastOnGround) <= DF3_MsToUs( 250 )//just jumped
 				&& (pm->ps->legsAnim == BOTH_JUMP1 || pm->ps->legsAnim == BOTH_INAIR1 )//not in a flip or spin or anything
 			{//run up wall, flip backwards
 				//FIXME: have to be moving... make sure it's opposite the wall... or at least forward?
@@ -2259,7 +2259,7 @@ static qboolean PM_CheckJump( void )
 				}
 			}
 			*/
-			else if ( (pm->ps->legsAnimTimer<=100
+			else if ( (pm->ps->legsAnimTimer<=DF3_MsToUs( 100 )
 						||!PM_InSpecialJump( legsAnim )//not in a special jump anim
 						||PM_InReboundJump( legsAnim )//we're already in a rebound
 						||PM_InBackFlip( legsAnim ) )//a backflip (needed so you can jump off a wall behind you)
@@ -2270,9 +2270,9 @@ static qboolean PM_CheckJump( void )
 					//&& pm->ps->forceRageRecoveryTime < pm->cmd.serverTime	//not in a force Rage recovery period
 					&& pm->ps->forcePowerLevel[FP_LEVITATION] > FORCE_LEVEL_2//level 3 jump or better
 					&& pm->ps->forcePower > 10 //have enough force power to do another one
-					&& (level.time-pm->ps->lastOnGround) > 250 //haven't been on the ground in the last 1/4 of a second
+					&& (level.time-pm->ps->lastOnGround) > DF3_MsToUs( 250 ) //haven't been on the ground in the last 1/4 of a second
 					&& (!(pm->ps->pm_flags&PMF_JUMPING)//not jumping
-						|| ( (level.time-pm->ps->lastOnGround) > 250 //we are jumping, but have been in the air for at least half a second
+						|| ( (level.time-pm->ps->lastOnGround) > DF3_MsToUs( 250 ) //we are jumping, but have been in the air for at least half a second
 							 &&( g_debugMelee->integer//if you know kung fu, no height cap on wall-grab-jumps
 								|| ((pm->ps->origin[2]-pm->ps->forceJumpZStart) < (forceJumpHeightMax[FORCE_LEVEL_3]-(G_ForceWallJumpStrength()/2.0f))) )//can fit at least one more wall jump in (yes, using "magic numbers"... for now)
 							)
@@ -2383,7 +2383,7 @@ static qboolean PM_CheckJump( void )
 			{//not in an anim we shouldn't interrupt
 				//see if it's not too late to start a special jump-attack
 				float animLength = PM_AnimLength( g_entities[pm->ps->clientNum].client->clientInfo.animFileIndex, (animNumber_t)pm->ps->torsoAnim );
-				if ( animLength - pm->ps->torsoAnimTimer < 500 )
+				if ( animLength - pm->ps->torsoAnimTimer < DF3_MsToUs( 500 ) )
 				{//just started the saberMove
 					//check for special-case jump attacks
 					if ( PM_CheckFlipOverAttackMove( qtrue ) )
@@ -2504,7 +2504,7 @@ static qboolean	PM_CheckWaterJump( void ) {
 	pm->ps->velocity[2] = 350+((pm->ps->waterheight-pm->ps->origin[2])*2);
 
 	pm->ps->pm_flags |= PMF_TIME_WATERJUMP;
-	pm->ps->pm_time = 2000;
+	pm->ps->pm_time = DF3_MsToUs( 2000 );
 
 	return qtrue;
 }
@@ -3486,7 +3486,7 @@ static void PM_CrashLandDamage( int damage )
 
 		if ( damage )
 		{
-			pm->gent->painDebounceTime = level.time + 200;	// no normal pain sound
+			pm->gent->painDebounceTime = level.time + DF3_MsToUs( 200 );	// no normal pain sound
 			G_Damage( pm->gent, NULL, player, NULL, NULL, damage, dflags, MOD_FALLING );
 		}
 	}
@@ -3728,7 +3728,7 @@ int PM_GetLandingAnim( void )
 		break;
 	case BOTH_WALL_RUN_LEFT://#
 	case BOTH_WALL_RUN_RIGHT://#
-		if ( pm->ps->legsAnimTimer > 500 )
+		if ( pm->ps->legsAnimTimer > DF3_MsToUs( 500 ) )
 		{//only land at end of anim
 			return -1;
 		}
@@ -3755,7 +3755,7 @@ int PM_GetLandingAnim( void )
 void G_StartRoll( gentity_t *ent, int anim )
 {
 	NPC_SetAnim(ent,SETANIM_BOTH,anim,SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD|SETANIM_FLAG_HOLDLESS);
-	ent->client->ps.weaponTime = ent->client->ps.torsoAnimTimer - 200;//just to make sure it's cleared when roll is done
+	ent->client->ps.weaponTime = ent->client->ps.torsoAnimTimer - DF3_MsToUs( 200 );//just to make sure it's cleared when roll is done
 	G_AddEvent( ent, EV_ROLL, 0 );
 	ent->client->ps.saberMove = LS_NONE;
 }
@@ -4048,7 +4048,7 @@ static void PM_CrashLand( void )
 
 	PM_CrashLandEffect();
 
-	if ( (pm->ps->pm_flags&PMF_DUCKED) && (level.time-pm->ps->lastOnGround)>500 )
+	if ( (pm->ps->pm_flags&PMF_DUCKED) && (level.time-pm->ps->lastOnGround)>DF3_MsToUs( 500 ) )
 	{//must be crouched and have been inthe air for half a second minimum
 		if( !PM_InOnGroundAnim( pm->ps ) && !PM_InKnockDown( pm->ps ) )
 		{//roll!
@@ -4080,7 +4080,7 @@ static void PM_CrashLand( void )
 			int anim = PM_GetLandingAnim();
 			if ( anim != -1 )
 			{//interrupting a kick clears everything
-				PM_SetAnim( pm, SETANIM_BOTH, anim, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD, 100 );	// Only blend over 100ms
+				PM_SetAnim( pm, SETANIM_BOTH, anim, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD, DF3_MsToUs( 100 ) );	// Only blend over 100ms
 				pm->ps->saberMove = LS_READY;
 				pm->ps->weaponTime = 0;
 				if ( !g_allowBunnyhopping->integer ) {
@@ -4100,11 +4100,11 @@ static void PM_CrashLand( void )
 				if ( pm->gent->NPC
 					&& pm->gent->NPC->rank < RANK_LT )
 				{//special case: ground-based rocket troopers *always* play land anim on whole body
-					PM_SetAnim( pm, SETANIM_BOTH, anim, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD, 100 );	// Only blend over 100ms
+					PM_SetAnim( pm, SETANIM_BOTH, anim, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD, DF3_MsToUs( 100 ) );	// Only blend over 100ms
 				}
 				else
 				{
-					PM_SetAnim( pm, SETANIM_LEGS, anim, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD, 100 );	// Only blend over 100ms
+					PM_SetAnim( pm, SETANIM_LEGS, anim, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD, DF3_MsToUs( 100 ) );	// Only blend over 100ms
 				}
 			}
 		}
@@ -4137,28 +4137,28 @@ static void PM_CrashLand( void )
 							{
 								G_SoundOnEnt( pm->gent, CHAN_AUTO, "sound/player/slide.wav" );
 							}
-							PM_SetAnim( pm, SETANIM_BOTH, anim, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD, 100 );	// Only blend over 100ms
+							PM_SetAnim( pm, SETANIM_BOTH, anim, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD, DF3_MsToUs( 100 ) );	// Only blend over 100ms
 						}
 						else if ( anim == BOTH_FLIP_LAND
 							|| (pm->ps->torsoAnim == BOTH_FLIP_LAND) )
 						{
-							PM_SetAnim( pm, SETANIM_BOTH, anim, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD, 100 );	// Only blend over 100ms
+							PM_SetAnim( pm, SETANIM_BOTH, anim, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD, DF3_MsToUs( 100 ) );	// Only blend over 100ms
 						}
 						else if ( PM_InAirKickingAnim( pm->ps->legsAnim )
 							&& pm->ps->torsoAnim == pm->ps->legsAnim )
 						{//interrupting a kick clears everything
-							PM_SetAnim( pm, SETANIM_BOTH, anim, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD, 100 );	// Only blend over 100ms
+							PM_SetAnim( pm, SETANIM_BOTH, anim, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD, DF3_MsToUs( 100 ) );	// Only blend over 100ms
 							pm->ps->saberMove = LS_READY;
 							pm->ps->weaponTime = 0;
 						}
 						else if ( PM_ForceJumpingAnim( pm->ps->legsAnim )
 							&& pm->ps->torsoAnim == pm->ps->legsAnim )
 						{//special case: if land during one of these, set the torso, too, if it's not doing something else
-							PM_SetAnim( pm, SETANIM_BOTH, anim, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD, 100 );	// Only blend over 100ms
+							PM_SetAnim( pm, SETANIM_BOTH, anim, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD, DF3_MsToUs( 100 ) );	// Only blend over 100ms
 						}
 						else
 						{
-							PM_SetAnim( pm, SETANIM_LEGS, anim, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD, 100 );	// Only blend over 100ms
+							PM_SetAnim( pm, SETANIM_LEGS, anim, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD, DF3_MsToUs( 100 ) );	// Only blend over 100ms
 						}
 					}
 				}
@@ -4219,7 +4219,7 @@ static void PM_CrashLand( void )
 
 	// create a local entity event to play the sound
 
-	if ( pm->gent && pm->gent->client && pm->gent->client->respawnTime >= level.time - 500 )
+	if ( pm->gent && pm->gent->client && pm->gent->client->respawnTime >= level.time - DF3_MsToUs( 500 ) )
 	{//just spawned in, don't make a noise
 		return;
 	}
@@ -4390,13 +4390,13 @@ qboolean PM_RocketeersAvoidDangerousFalls( void )
 		{
 			if ( pm->gent->client->NPC_class == CLASS_BOBAFETT )
 			{
-				pm->gent->client->jetPackTime = level.time + 2000;
+				pm->gent->client->jetPackTime = level.time + DF3_MsToUs( 2000 );
 				//Wait, what if the effect is already playing, how do we know???
 				//G_PlayEffect( G_EffectIndex( "boba/jetsp" ), pm->gent->playerModel, pm->gent->genericBolt1, pm->gent->s.number, pm->gent->currentOrigin, pm->gent->client->jetPackTime-level.time );
 			}
 			else
 			{
-				pm->gent->client->jetPackTime = Q3_INFINITE;
+				pm->gent->client->jetPackTime = TIME_INFINITE;
 			}
 		}
 		else
@@ -4443,7 +4443,7 @@ static void PM_FallToDeath( void )
 	if ( pm->gent->NPC )
 	{
 		pm->gent->NPC->aiFlags |= NPCAI_DIE_ON_IMPACT;
-		pm->gent->NPC->nextBStateThink = Q3_INFINITE;
+		pm->gent->NPC->nextBStateThink = TIME_INFINITE;
 	}
 	pm->ps->friction = 1;
 }
@@ -4748,8 +4748,8 @@ static void PM_GroundTraceMissed( void ) {
 						&& !(pm->gent->NPC->scriptFlags&SCF_NO_FALLTODEATH)
 						&& pm->gent->NPC->behaviorState != BS_JUMP )//not being scripted to jump
 					{
-						if ( (level.time - pm->gent->client->respawnTime > 2000)//been in the world for at least 2 seconds
-							&& (!pm->gent->NPC->timeOfDeath || level.time - pm->gent->NPC->timeOfDeath < 1000) && pm->gent->e_ThinkFunc != thinkF_NPC_RemoveBody //Have to do this now because timeOfDeath is used by thinkF_NPC_RemoveBody to debounce removal checks
+						if ( (level.time - pm->gent->client->respawnTime > DF3_MsToUs( 2000 ))//been in the world for at least 2 seconds
+							&& (!pm->gent->NPC->timeOfDeath || level.time - pm->gent->NPC->timeOfDeath < DF3_MsToUs( 1000 )) && pm->gent->e_ThinkFunc != thinkF_NPC_RemoveBody //Have to do this now because timeOfDeath is used by thinkF_NPC_RemoveBody to debounce removal checks
 							&& !(pm->gent->client->ps.forcePowersActive&(1<<FP_LEVITATION)) )
 						{
 							if ( !FlyingCreature( pm->gent )
@@ -4920,7 +4920,7 @@ static void PM_GroundTraceMissed( void ) {
 					|| pm->ps->legsAnim == BOTH_CEILING_DROP )
 					&& !pm->ps->legsAnimTimer )
 				{//if flip anim is done, okay to use inair
-					PM_SetAnim( pm, SETANIM_LEGS, BOTH_FORCEINAIR1, SETANIM_FLAG_OVERRIDE, 350 );	// Only blend over 100ms
+					PM_SetAnim( pm, SETANIM_LEGS, BOTH_FORCEINAIR1, SETANIM_FLAG_OVERRIDE, DF3_MsToUs( 350 ) );	// Only blend over 100ms
 				}
 				else if ( pm->ps->legsAnim == BOTH_FLIP_ATTACK7
 					|| pm->ps->legsAnim == BOTH_FLIP_HOLD7  )
@@ -4928,7 +4928,7 @@ static void PM_GroundTraceMissed( void ) {
 					if ( !pm->ps->legsAnimTimer )
 					{//done?
 						int holdAnim = PM_HasAnimation( pm->gent, BOTH_FLIP_HOLD7 ) ? BOTH_FLIP_HOLD7 : BOTH_FORCEINAIR1;
-						PM_SetAnim( pm, SETANIM_BOTH, holdAnim, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD, 350 );	// Only blend over 100ms
+						PM_SetAnim( pm, SETANIM_BOTH, holdAnim, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD, DF3_MsToUs( 350 ) );	// Only blend over 100ms
 					}
 				}
 				else if ( PM_InCartwheel( pm->ps->legsAnim ) )
@@ -4938,7 +4938,7 @@ static void PM_GroundTraceMissed( void ) {
 					}
 					else
 					{
-						PM_SetAnim( pm, SETANIM_BOTH, BOTH_INAIR1, SETANIM_FLAG_NORMAL, 350  );
+						PM_SetAnim( pm, SETANIM_BOTH, BOTH_INAIR1, SETANIM_FLAG_NORMAL, DF3_MsToUs( 350 )  );
 					}
 				}
 				else if ( PM_InAirKickingAnim( pm->ps->legsAnim ) )
@@ -4948,7 +4948,7 @@ static void PM_GroundTraceMissed( void ) {
 					}
 					else
 					{
-						PM_SetAnim( pm, SETANIM_BOTH, BOTH_INAIR1, SETANIM_FLAG_NORMAL, 350  );
+						PM_SetAnim( pm, SETANIM_BOTH, BOTH_INAIR1, SETANIM_FLAG_NORMAL, DF3_MsToUs( 350 )  );
 						pm->ps->saberMove = LS_READY;
 						pm->ps->weaponTime = 0;
 					}
@@ -5029,7 +5029,7 @@ static void PM_GroundTraceMissed( void ) {
 										{
 											anim = PM_ForceJumpAnimForJumpAnim( anim );
 										}
-										PM_SetAnim( pm, SETANIM_LEGS, anim, SETANIM_FLAG_OVERRIDE, 100 );	// Only blend over 100ms
+										PM_SetAnim( pm, SETANIM_LEGS, anim, SETANIM_FLAG_OVERRIDE, DF3_MsToUs( 100 ) );	// Only blend over 100ms
 									}
 								}
 								pm->ps->pm_flags &= ~PMF_BACKWARDS_JUMP;
@@ -5040,7 +5040,7 @@ static void PM_GroundTraceMissed( void ) {
 								{
 									if(!PM_InDeathAnim())
 									{
-										PM_SetAnim(pm,SETANIM_LEGS,BOTH_JUMP1,SETANIM_FLAG_OVERRIDE, 100);	// Only blend over 100ms
+										PM_SetAnim(pm,SETANIM_LEGS,BOTH_JUMP1,SETANIM_FLAG_OVERRIDE, DF3_MsToUs( 100 ));	// Only blend over 100ms
 									}
 									pm->ps->pm_flags &= ~PMF_BACKWARDS_JUMP;
 								}
@@ -5048,7 +5048,7 @@ static void PM_GroundTraceMissed( void ) {
 								{
 									if(!PM_InDeathAnim())
 									{
-										PM_SetAnim(pm,SETANIM_LEGS,BOTH_JUMPBACK1,SETANIM_FLAG_OVERRIDE, 100);	// Only blend over 100ms
+										PM_SetAnim(pm,SETANIM_LEGS,BOTH_JUMPBACK1,SETANIM_FLAG_OVERRIDE, DF3_MsToUs( 100 ));	// Only blend over 100ms
 									}
 									pm->ps->pm_flags |= PMF_BACKWARDS_JUMP;
 								}
@@ -5118,7 +5118,7 @@ static void PM_GroundTrace( void ) {
 		*/
 		return;
 	}
-	else if ( pm->ps->legsAnimTimer > 300
+	else if ( pm->ps->legsAnimTimer > DF3_MsToUs( 300 )
 		&& (pm->ps->legsAnim == BOTH_WALL_RUN_RIGHT
 			|| pm->ps->legsAnim == BOTH_WALL_RUN_LEFT
 			|| pm->ps->legsAnim == BOTH_FORCEWALLRUNFLIP_START) )
@@ -5254,7 +5254,7 @@ static void PM_GroundTrace( void ) {
 			if ( pml.previous_velocity[2] < -200 ) {
 				// don't allow another jump for a little while
 				pm->ps->pm_flags |= PMF_TIME_LAND;
-				pm->ps->pm_time = 250;
+				pm->ps->pm_time = DF3_MsToUs( 250 );
 			}
 			if (!pm->cmd.forwardmove && !pm->cmd.rightmove) {
 				if ( Flying != FLY_HOVER )
@@ -5278,7 +5278,7 @@ static void PM_GroundTrace( void ) {
 	PM_AddTouchEnt( trace.entityNum );
 }
 
-int		LastMatrixJumpTime = 0;
+int64_t	LastMatrixJumpTime = 0;
 #define	DEBUGMATRIXJUMP		0
 
 void PM_HoverTrace( void )
@@ -5435,7 +5435,7 @@ void PM_HoverTrace( void )
 				pm->gent->owner &&
 				(pm->gent->owner->s.number<MAX_CLIENTS||G_ControlledByPlayer(pm->gent->owner)) &&
 				pVeh->m_pVehicleInfo->type==VH_SPEEDER &&
-				level.time>(LastMatrixJumpTime+5000) && VectorLength(pm->ps->velocity)>30.0f)
+				level.time>(LastMatrixJumpTime+DF3_MsToUs( 5000 )) && VectorLength(pm->ps->velocity)>30.0f)
 			{
  				LastMatrixJumpTime = level.time;
 	 			vec3_t	predictedApx;
@@ -5455,7 +5455,7 @@ void PM_HoverTrace( void )
  				gi.trace( &trace2, predictedApx, pm->mins, pm->maxs, predictedLandPosition, pm->ps->clientNum, traceContents, (EG2_Collision)0, 0);
  				if (!trace2.startsolid && !trace2.allsolid && trace2.fraction>0.75 && Q_irand(0, 3)==0)
 				{
-					LastMatrixJumpTime += 20000;
+					LastMatrixJumpTime += DF3_MsToUs( 20000 );
  				 	G_StartMatrixEffect(pm->gent, MEF_HIT_GROUND_STOP);
 //					CG_DrawEdge(pm->ps->origin, predictedApx,			EDGE_WHITE_TWOSECOND);
 //					CG_DrawEdge(predictedApx, predictedLandPosition,	EDGE_WHITE_TWOSECOND);
@@ -5984,19 +5984,19 @@ qboolean PM_InKnockDown( playerState_t *ps )
 		return qtrue;
 		break;
 	case BOTH_LK_DL_ST_T_SB_1_L:
-		if ( ps->legsAnimTimer < 550 )
+		if ( ps->legsAnimTimer < DF3_MsToUs( 550 ) )
 		{
 			return qtrue;
 		}
 		break;
 	case BOTH_PLAYER_PA_3_FLY:
-		if ( ps->legsAnimTimer < 300 )
+		if ( ps->legsAnimTimer < DF3_MsToUs( 300 ) )
 		{
 			return qtrue;
 		}
 		/*
 		else if ( ps->clientNum < MAX_CLIENTS
-			&& ps->legsAnimTimer < 300 + PLAYER_KNOCKDOWN_HOLD_EXTRA_TIME )
+			&& ps->legsAnimTimer < DF3_MsToUs( 300 ) + PLAYER_KNOCKDOWN_HOLD_EXTRA_TIME )
 		{
 			return qtrue;
 		}
@@ -6023,19 +6023,19 @@ qboolean PM_InKnockDownNoGetup( playerState_t *ps )
 		return qtrue;
 		break;
 	case BOTH_LK_DL_ST_T_SB_1_L:
-		if ( ps->legsAnimTimer < 550 )
+		if ( ps->legsAnimTimer < DF3_MsToUs( 550 ) )
 		{
 			return qtrue;
 		}
 		break;
 	case BOTH_PLAYER_PA_3_FLY:
-		if ( ps->legsAnimTimer < 300 )
+		if ( ps->legsAnimTimer < DF3_MsToUs( 300 ) )
 		{
 			return qtrue;
 		}
 		/*
 		else if ( ps->clientNum < MAX_CLIENTS
-			&& ps->legsAnimTimer < 300 + PLAYER_KNOCKDOWN_HOLD_EXTRA_TIME )
+			&& ps->legsAnimTimer < DF3_MsToUs( 300 ) + PLAYER_KNOCKDOWN_HOLD_EXTRA_TIME )
 		{
 			return qtrue;
 		}
@@ -6075,7 +6075,7 @@ qboolean PM_InKnockDownOnGround( playerState_t *ps )
 	case BOTH_FORCE_GETUP_B4:
 	case BOTH_FORCE_GETUP_B5:
 	case BOTH_FORCE_GETUP_B6:
-		if ( PM_AnimLength( g_entities[ps->clientNum].client->clientInfo.animFileIndex, (animNumber_t)ps->legsAnim ) - ps->legsAnimTimer < 500 )
+		if ( PM_AnimLength( g_entities[ps->clientNum].client->clientInfo.animFileIndex, (animNumber_t)ps->legsAnim ) - ps->legsAnimTimer < DF3_MsToUs( 500 ) )
 		{//at beginning of getup anim
 			return qtrue;
 		}
@@ -6088,25 +6088,25 @@ qboolean PM_InKnockDownOnGround( playerState_t *ps )
 	case BOTH_GETUP_FROLL_F:
 	case BOTH_GETUP_FROLL_L:
 	case BOTH_GETUP_FROLL_R:
-		if ( PM_AnimLength( g_entities[ps->clientNum].client->clientInfo.animFileIndex, (animNumber_t)ps->legsAnim ) - ps->legsAnimTimer < 500 )
+		if ( PM_AnimLength( g_entities[ps->clientNum].client->clientInfo.animFileIndex, (animNumber_t)ps->legsAnim ) - ps->legsAnimTimer < DF3_MsToUs( 500 ) )
 		{//at beginning of getup anim
 			return qtrue;
 		}
 		break;
 	case BOTH_LK_DL_ST_T_SB_1_L:
-		if ( ps->legsAnimTimer < 1000 )
+		if ( ps->legsAnimTimer < DF3_MsToUs( 1000 ) )
 		{
 			return qtrue;
 		}
 		break;
 	case BOTH_PLAYER_PA_3_FLY:
-		if ( ps->legsAnimTimer < 300 )
+		if ( ps->legsAnimTimer < DF3_MsToUs( 300 ) )
 		{
 			return qtrue;
 		}
 		/*
 		else if ( ps->clientNum < MAX_CLIENTS
-			&& ps->legsAnimTimer < 300 + PLAYER_KNOCKDOWN_HOLD_EXTRA_TIME )
+			&& ps->legsAnimTimer < DF3_MsToUs( 300 ) + PLAYER_KNOCKDOWN_HOLD_EXTRA_TIME )
 		{
 			return qtrue;
 		}
@@ -6138,7 +6138,7 @@ qboolean PM_CrouchGetup( float crouchheight )
 	}
 	if ( anim == -1 )
 	{//WTF? stay down?
-		pm->ps->legsAnimTimer = 100;//hold this anim for another 10th of a second
+		pm->ps->legsAnimTimer = DF3_MsToUs( 100 );//hold this anim for another 10th of a second
 		return qfalse;
 	}
 	else
@@ -6317,7 +6317,7 @@ qboolean PM_CheckRollGetup( void )
 				pm->ps->legsAnimTimer = 0;
 			}
 			PM_SetAnim( pm, SETANIM_BOTH, anim, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD|SETANIM_FLAG_HOLDLESS );
-			pm->ps->weaponTime = pm->ps->torsoAnimTimer - 300;//don't attack until near end of this anim
+			pm->ps->weaponTime = pm->ps->torsoAnimTimer - DF3_MsToUs( 300 );//don't attack until near end of this anim
 			pm->ps->saberMove = pm->ps->saberBounceMove = LS_READY;//don't finish whatever saber anim you may have been in
 			pm->ps->saberBlocked = BLOCKED_NONE;
 			if ( forceGetUp )
@@ -6327,11 +6327,11 @@ qboolean PM_CheckRollGetup( void )
 					&& !Q_irand( 0, 1 ) )
 				{
 					PM_AddEvent( Q_irand( EV_COMBAT1, EV_COMBAT3 ) );
-					pm->gent->NPC->blockedSpeechDebounceTime = level.time + 1000;
+					pm->gent->NPC->blockedSpeechDebounceTime = level.time + DF3_MsToUs( 1000 );
 				}
 				G_SoundOnEnt( pm->gent, CHAN_BODY, "sound/weapons/force/jump.wav" );
 				//launch off ground?
-				pm->ps->weaponTime = 300;//just to make sure it's cleared
+				pm->ps->weaponTime = DF3_MsToUs( 300 );//just to make sure it's cleared
 			}
 			return qtrue;
 		}
@@ -6339,7 +6339,7 @@ qboolean PM_CheckRollGetup( void )
 	return qfalse;
 }
 
-extern int G_MinGetUpTime( gentity_t *ent );
+extern int64_t G_MinGetUpTime( gentity_t *ent );
 qboolean PM_GettingUpFromKnockDown( float standheight, float crouchheight )
 {
 	int legsAnim = pm->ps->legsAnim;
@@ -6352,7 +6352,7 @@ qboolean PM_GettingUpFromKnockDown( float standheight, float crouchheight )
 		||legsAnim == BOTH_LK_DL_ST_T_SB_1_L
 		||legsAnim == BOTH_RELEASED )
 	{//in a knockdown
-		int minTimeLeft = G_MinGetUpTime( pm->gent );
+		int64_t minTimeLeft = G_MinGetUpTime( pm->gent );
 		if ( pm->ps->legsAnimTimer <= minTimeLeft )
 		{//if only a quarter of a second left, allow roll-aways
 			if ( PM_CheckRollGetup() )
@@ -6367,7 +6367,7 @@ qboolean PM_GettingUpFromKnockDown( float standheight, float crouchheight )
 			{//not allowed to do straight get-ups for another few seconds
 				if ( pm->ps->legsAnimTimer <= minTimeLeft )
 				{//hold it for a bit
-					pm->ps->legsAnimTimer = minTimeLeft+1;
+					pm->ps->legsAnimTimer = minTimeLeft + DF3_MsToUs( 1 );
 				}
 			}
 		}
@@ -6460,11 +6460,11 @@ qboolean PM_GettingUpFromKnockDown( float standheight, float crouchheight )
 							&& !Q_irand( 0, 1 ) )
 						{
 							PM_AddEvent( Q_irand( EV_COMBAT1, EV_COMBAT3 ) );
-							pm->gent->NPC->blockedSpeechDebounceTime = level.time + 1000;
+							pm->gent->NPC->blockedSpeechDebounceTime = level.time + DF3_MsToUs( 1000 );
 						}
 						G_SoundOnEnt( pm->gent, CHAN_BODY, "sound/weapons/force/jump.wav" );
 						//launch off ground?
-						pm->ps->weaponTime = 300;//just to make sure it's cleared
+						pm->ps->weaponTime = DF3_MsToUs( 300 );//just to make sure it's cleared
 					}
 					if ( PM_LockedAnim( pm->ps->torsoAnim ) )
 					{//need to be able to override this anim
@@ -6528,7 +6528,7 @@ void PM_CmdForRoll( playerState_t *ps, usercmd_t *pCmd )
 		break;
 
 	case BOTH_GETUP_FROLL_R:
-		if ( ps->legsAnimTimer <= 250 )
+		if ( ps->legsAnimTimer <= DF3_MsToUs( 250 ) )
 		{//end of anim
 			pCmd->forwardmove = pCmd->rightmove = 0;
 		}
@@ -6547,7 +6547,7 @@ void PM_CmdForRoll( playerState_t *ps, usercmd_t *pCmd )
 		break;
 
 	case BOTH_GETUP_FROLL_L:
-		if ( ps->legsAnimTimer <= 250 )
+		if ( ps->legsAnimTimer <= DF3_MsToUs( 250 ) )
 		{//end of anim
 			pCmd->forwardmove = pCmd->rightmove = 0;
 		}
@@ -6560,11 +6560,11 @@ void PM_CmdForRoll( playerState_t *ps, usercmd_t *pCmd )
 		break;
 
 	case BOTH_GETUP_BROLL_B:
-		if ( ps->torsoAnimTimer <= 250 )
+		if ( ps->torsoAnimTimer <= DF3_MsToUs( 250 ) )
 		{//end of anim
 			pCmd->forwardmove = pCmd->rightmove = 0;
 		}
-		else if ( PM_AnimLength( g_entities[ps->clientNum].client->clientInfo.animFileIndex, (animNumber_t)ps->legsAnim ) - ps->torsoAnimTimer < 350 )
+		else if ( PM_AnimLength( g_entities[ps->clientNum].client->clientInfo.animFileIndex, (animNumber_t)ps->legsAnim ) - ps->torsoAnimTimer < DF3_MsToUs( 350 ) )
 		{//beginning of anim
 			pCmd->forwardmove = pCmd->rightmove = 0;
 		}
@@ -6578,11 +6578,11 @@ void PM_CmdForRoll( playerState_t *ps, usercmd_t *pCmd )
 		break;
 
 	case BOTH_GETUP_FROLL_B:
-		if ( ps->torsoAnimTimer <= 100 )
+		if ( ps->torsoAnimTimer <= DF3_MsToUs( 100 ) )
 		{//end of anim
 			pCmd->forwardmove = pCmd->rightmove = 0;
 		}
-		else if ( PM_AnimLength( g_entities[ps->clientNum].client->clientInfo.animFileIndex, (animNumber_t)ps->legsAnim ) - ps->torsoAnimTimer < 200 )
+		else if ( PM_AnimLength( g_entities[ps->clientNum].client->clientInfo.animFileIndex, (animNumber_t)ps->legsAnim ) - ps->torsoAnimTimer < DF3_MsToUs( 200 ) )
 		{//beginning of anim
 			pCmd->forwardmove = pCmd->rightmove = 0;
 		}
@@ -6596,11 +6596,11 @@ void PM_CmdForRoll( playerState_t *ps, usercmd_t *pCmd )
 		break;
 
 	case BOTH_GETUP_BROLL_F:
-		if ( ps->torsoAnimTimer <= 550 )
+		if ( ps->torsoAnimTimer <= DF3_MsToUs( 550 ) )
 		{//end of anim
 			pCmd->forwardmove = pCmd->rightmove = 0;
 		}
-		else if ( PM_AnimLength( g_entities[ps->clientNum].client->clientInfo.animFileIndex, (animNumber_t)ps->legsAnim ) - ps->torsoAnimTimer < 150 )
+		else if ( PM_AnimLength( g_entities[ps->clientNum].client->clientInfo.animFileIndex, (animNumber_t)ps->legsAnim ) - ps->torsoAnimTimer < DF3_MsToUs( 150 ) )
 		{//beginning of anim
 			pCmd->forwardmove = pCmd->rightmove = 0;
 		}
@@ -6613,7 +6613,7 @@ void PM_CmdForRoll( playerState_t *ps, usercmd_t *pCmd )
 		break;
 
 	case BOTH_GETUP_FROLL_F:
-		if ( ps->torsoAnimTimer <= 100 )
+		if ( ps->torsoAnimTimer <= DF3_MsToUs( 100 ) )
 		{//end of anim
 			pCmd->forwardmove = pCmd->rightmove = 0;
 		}
@@ -6627,8 +6627,8 @@ void PM_CmdForRoll( playerState_t *ps, usercmd_t *pCmd )
 		break;
 	case BOTH_LK_DL_ST_T_SB_1_L:
 		//kicked backwards
-		if ( ps->legsAnimTimer < 3050//at least 10 frames in
-			&& ps->legsAnimTimer > 550 )//at least 6 frames from end
+		if ( ps->legsAnimTimer < DF3_MsToUs( 3050 )//at least 10 frames in
+			&& ps->legsAnimTimer > DF3_MsToUs( 550 ) )//at least 6 frames from end
 		{//move backwards
 			pCmd->forwardmove = -64;
 			pCmd->rightmove = 0;
@@ -7402,7 +7402,7 @@ qboolean PM_SaberDrawPutawayAnim( int anim )
 	return qfalse;
 }
 
-#define	SLOPE_RECALC_INT 100
+#define	SLOPE_RECALC_INT DF3_MsToUs( 100 )
 extern qboolean G_StandardHumanoid( gentity_t *self );
 qboolean PM_AdjustStandAnimForSlope( void )
 {
@@ -7909,13 +7909,13 @@ static void PM_Footsteps( void )
 		PM_SetAnim( pm, SETANIM_BOTH, BOTH_HANG_IDLE, SETANIM_FLAG_NORMAL );
 		if ( pm->ps->legsAnim == BOTH_HANG_IDLE )
 		{
-			if ( pm->ps->torsoAnimTimer < 100 )
+			if ( pm->ps->torsoAnimTimer < DF3_MsToUs( 100 ) )
 			{
-				pm->ps->torsoAnimTimer = 100;
+				pm->ps->torsoAnimTimer = DF3_MsToUs( 100 );
 			}
-			if ( pm->ps->legsAnimTimer < 100 )
+			if ( pm->ps->legsAnimTimer < DF3_MsToUs( 100 ) )
 			{
-				pm->ps->legsAnimTimer = 100;
+				pm->ps->legsAnimTimer = DF3_MsToUs( 100 );
 			}
 		}
 		return;
@@ -8007,11 +8007,11 @@ static void PM_Footsteps( void )
 				else
 				{
 					PM_SetAnim( pm, SETANIM_LEGS, BOTH_LADDER_IDLE, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD|SETANIM_FLAG_RESTART );
-					pm->ps->legsAnimTimer += 300;
+					pm->ps->legsAnimTimer += DF3_MsToUs( 300 );
 					if ( pm->waterlevel >= 2 )	//arms on ladder
 					{
 						PM_SetAnim( pm, SETANIM_TORSO, BOTH_LADDER_IDLE, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD|SETANIM_FLAG_RESTART );
-						pm->ps->torsoAnimTimer += 300;
+						pm->ps->torsoAnimTimer += DF3_MsToUs( 300 );
 					}
 				}
 				return;
@@ -8049,7 +8049,7 @@ static void PM_Footsteps( void )
 					{//moving
 						old = pm->ps->bobCycle;
 						bobmove = 0.15f;	// swim is a slow cycle
-						pm->ps->bobCycle = (int)( old + bobmove * pml.msec ) & 255;
+						pm->ps->bobCycle = (int)( old + bobmove * DF3_UsToMsF( pml.usec ) ) & 255;
 
 						// if we just crossed a cycle boundary, play an apropriate footstep event
 						if ( ( ( old + 64 ) ^ ( pm->ps->bobCycle + 64 ) ) & 128 )
@@ -8588,7 +8588,7 @@ DoFootSteps:
 
 	// check for footstep / splash sounds
 	old = pm->ps->bobCycle;
-	pm->ps->bobCycle = (int)( old + bobmove * pml.msec ) & 255;
+	pm->ps->bobCycle = (int)( old + bobmove * DF3_UsToMsF( pml.usec ) ) & 255;
 
 	// if we just crossed a cycle boundary, play an apropriate footstep event
 	if ( ( ( old + 64 ) ^ ( pm->ps->bobCycle + 64 ) ) & 128 )
@@ -8812,7 +8812,7 @@ static void PM_WaterEvents( void ) {		// FIXME?
 	// check for head just coming out of water
 	//
 	if (pml.previous_waterlevel == 3 && pm->waterlevel != 3) {
-		if ( !pm->gent || !pm->gent->client || pm->gent->client->airOutTime < level.time + 2000 )
+		if ( !pm->gent || !pm->gent->client || pm->gent->client->airOutTime < level.time + DF3_MsToUs( 2000 ) )
 		{//only do this if we were drowning or about to start drowning
 			PM_AddEvent( EV_WATER_CLEAR );
 		}
@@ -8843,7 +8843,7 @@ PM_BeginWeaponChange
 */
 static void PM_BeginWeaponChange( int weapon ) {
 
-	if ( pm->gent && pm->gent->client && pm->gent->client->pers.enterTime >= level.time - 500 )
+	if ( pm->gent && pm->gent->client && pm->gent->client->pers.enterTime >= level.time - DF3_MsToUs( 500 ) )
 	{//just entered map
 		if ( weapon == WP_NONE && pm->ps->weapon != weapon )
 		{//don't switch to weapon none if just entered map
@@ -8869,7 +8869,7 @@ static void PM_BeginWeaponChange( int weapon ) {
 	}
 
 	pm->ps->weaponstate = WEAPON_DROPPING;
-	pm->ps->weaponTime += 200;
+	pm->ps->weaponTime += DF3_MsToUs( 200 );
 	if ( !(pm->ps->eFlags&EF_HELD_BY_WAMPA) && !G_IsRidingVehicle(pm->gent))
 	{
 		if ( pm->gent && pm->gent->client && pm->gent->client->NPC_class == CLASS_GALAKMECH )
@@ -8934,7 +8934,7 @@ static void PM_FinishWeaponChange( void ) {
 	int		weapon;
 	qboolean	trueSwitch = qtrue;
 
-	if ( pm->gent && pm->gent->client && pm->gent->client->pers.enterTime >= level.time - 500 )
+	if ( pm->gent && pm->gent->client && pm->gent->client->pers.enterTime >= level.time - DF3_MsToUs( 500 ) )
 	{//just entered map
 		if ( pm->cmd.weapon == WP_NONE && pm->ps->weapon != pm->cmd.weapon )
 		{//don't switch to weapon none if just entered map
@@ -8957,7 +8957,7 @@ static void PM_FinishWeaponChange( void ) {
 	int oldWeap = pm->ps->weapon;
 	pm->ps->weapon = weapon;
 	pm->ps->weaponstate = WEAPON_RAISING;
-	pm->ps->weaponTime += 250;
+	pm->ps->weaponTime += DF3_MsToUs( 250 );
 
 	if ( pm->gent && pm->gent->client && pm->gent->client->NPC_class == CLASS_ATST )
 	{//do nothing
@@ -9496,7 +9496,7 @@ void PM_SetSaberMove(saberMoveName_t newMove)
 	}
 	if (anim!=-1)
 	{
-		PM_SetAnim( pm, parts, anim, setflags, saberMoveData[newMove].blendTime );
+		PM_SetAnim( pm, parts, anim, setflags, DF3_MsToUs( saberMoveData[newMove].blendTime ) );
 	}
 
 	if ( pm->ps->torsoAnim == anim )
@@ -9548,7 +9548,7 @@ void PM_SetSaberMove(saberMoveName_t newMove)
 			{
 				//if ( g_saberRealisticCombat->integer < 1 )
 				{//don't damage on the first few frames of a start anim because it may pop from one position to some drastically different one, killing the enemy without hitting them.
-					int damageDelay = 150;
+					int64_t damageDelay = DF3_MsToUs( 150 );
 					if ( pm->ps->torsoAnimTimer < damageDelay )
 					{
 						damageDelay = pm->ps->torsoAnimTimer;
@@ -9631,7 +9631,7 @@ void PM_SetSaberMove(saberMoveName_t newMove)
 		{
 			if ( saberMoveData[newMove].trailLength > 0 )
 			{
-				pm->gent->client->ps.SaberActivateTrail( saberMoveData[newMove].trailLength ); // saber trail lasts for 75ms...feel free to change this if you want it longer or shorter
+				pm->gent->client->ps.SaberActivateTrail( DF3_MsToUs( saberMoveData[newMove].trailLength ) ); // saber trail lasts for 75ms...feel free to change this if you want it longer or shorter
 			}
 			else
 			{
@@ -9649,13 +9649,13 @@ PM_Use
 Generates a use event
 ==============
 */
-#define USE_DELAY 250
+#define USE_DELAY DF3_MsToUs( 250 )
 
 void PM_Use( void )
 {
 	if ( pm->ps->useTime > 0 )
 	{
-		pm->ps->useTime -= pml.msec;
+		pm->ps->useTime -= pml.usec;
 		if ( pm->ps->useTime < 0 )
 		{
 			pm->ps->useTime = 0;
@@ -9865,21 +9865,21 @@ void PM_SetAnimFrame( gentity_t *gent, int frame, qboolean torso, qboolean legs 
 	{
 		return;
 	}
-	int	actualTime = (cg.time?cg.time:level.time);
+	int64_t	actualTime = (cg.time?cg.time:level.time);
 	if ( torso && gent->lowerLumbarBone != -1 )//gent->upperLumbarBone
 	{
 		gi.G2API_SetBoneAnimIndex(&gent->ghoul2[gent->playerModel], gent->lowerLumbarBone, //gent->upperLumbarBone
-			frame, frame+1, BONE_ANIM_OVERRIDE_FREEZE|BONE_ANIM_BLEND, 1, actualTime, frame, 150 );
+			frame, frame+1, BONE_ANIM_OVERRIDE_FREEZE|BONE_ANIM_BLEND, 1, actualTime, frame, DF3_MsToUs( 150 ) );
 		if ( gent->motionBone != -1 )
 		{
 			gi.G2API_SetBoneAnimIndex(&gent->ghoul2[gent->playerModel], gent->motionBone, //gent->upperLumbarBone
-				frame, frame+1, BONE_ANIM_OVERRIDE_FREEZE|BONE_ANIM_BLEND, 1, actualTime, frame, 150 );
+				frame, frame+1, BONE_ANIM_OVERRIDE_FREEZE|BONE_ANIM_BLEND, 1, actualTime, frame, DF3_MsToUs( 150 ) );
 		}
 	}
 	if ( legs && gent->rootBone != -1 )
 	{
 		gi.G2API_SetBoneAnimIndex(&gent->ghoul2[gent->playerModel], gent->rootBone,
-			frame, frame+1, BONE_ANIM_OVERRIDE_FREEZE|BONE_ANIM_BLEND, 1, actualTime, frame, 150 );
+			frame, frame+1, BONE_ANIM_OVERRIDE_FREEZE|BONE_ANIM_BLEND, 1, actualTime, frame, DF3_MsToUs( 150 ) );
 	}
 }
 
@@ -9969,7 +9969,7 @@ int PM_SaberLockWinAnim( saberLockResult_t result, int breakType )
 		if ( breakType == SABERLOCK_SUPERBREAK
 			&& winAnim != BOTH_LK_ST_DL_T_SB_1_W )
 		{//going to attack with saber, do a saber trail
-			pm->ps->SaberActivateTrail( 200 );
+			pm->ps->SaberActivateTrail( DF3_MsToUs( 200 ) );
 		}
 	}
 	return winAnim;
@@ -10160,7 +10160,7 @@ int PM_SaberLockResultAnim( gentity_t *duelist, int lockOrBreakOrSuperBreak, int
 		//set sabermove to none
 		duelist->client->ps.saberMove = LS_NONE;
 		//Hold the anim a little longer than it is
-		duelist->client->ps.torsoAnimTimer += 250;;
+		duelist->client->ps.torsoAnimTimer += DF3_MsToUs( 250 );;
 	}
 
 	//no attacking during this anim
@@ -10170,7 +10170,7 @@ int PM_SaberLockResultAnim( gentity_t *duelist, int lockOrBreakOrSuperBreak, int
 		&& winOrLose == SABERLOCK_WIN
 		&& baseAnim != BOTH_LK_ST_DL_T_SB_1_W )
 	{//going to attack with saber, do a saber trail
-		duelist->client->ps.SaberActivateTrail( 200 );
+		duelist->client->ps.SaberActivateTrail( DF3_MsToUs( 200 ) );
 	}
 	return baseAnim;
 }
@@ -10261,7 +10261,7 @@ void PM_SaberLockBreak( gentity_t *gent, gentity_t *genemy, saberLockResult_t re
 			pm->ps->saberEventFlags |= SEF_LOCK_WON;//tell the winner to press the advantage
 		}
 		//painDebounceTime will stop them from doing anything
-		genemy->painDebounceTime = level.time + genemy->client->ps.torsoAnimTimer + 500;
+		genemy->painDebounceTime = level.time + genemy->client->ps.torsoAnimTimer + DF3_MsToUs( 500 );
 		if ( Q_irand( 0, 1 ) )
 		{
 			G_AddEvent( genemy, EV_PAIN, Q_irand( 0, 75 ) );
@@ -10327,7 +10327,7 @@ void PM_SaberLockBreak( gentity_t *gent, gentity_t *genemy, saberLockResult_t re
 								G_Damage( genemy, gent, gent, throwDir, genemy->client->renderInfo.handRPoint, genemy->health+10, DAMAGE_NO_PROTECTION|DAMAGE_NO_ARMOR|DAMAGE_NO_KNOCKBACK|DAMAGE_NO_HIT_LOC, MOD_SABER, HL_NONE );
 
 								PM_SetAnim( pm, SETANIM_BOTH, winAnim, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
-								pm->ps->weaponTime = pm->ps->torsoAnimTimer + 500;
+								pm->ps->weaponTime = pm->ps->torsoAnimTimer + DF3_MsToUs( 500 );
 								pm->ps->saberMove = winMove;
 								pm->ps->saberBlocked = BLOCKED_NONE;
 								pm->ps->weaponstate = WEAPON_FIRING;
@@ -10506,7 +10506,7 @@ qboolean PM_SaberLocked( void )
 	}
 	if ( PM_InSaberLock( pm->ps->torsoAnim ) && PM_InSaberLock( genemy->client->ps.torsoAnim ) )
 	{
-		if ( pm->ps->saberLockTime <= level.time + 500
+		if ( pm->ps->saberLockTime <= level.time + DF3_MsToUs( 500 )
 			&& pm->ps->saberLockEnemy != ENTITYNUM_NONE )
 		{//lock just ended
 			int strength = G_SaberLockStrength( gent );
@@ -10662,15 +10662,15 @@ qboolean PM_SaberLocked( void )
 									break;
 								case 1:
 									PM_AddEvent( Q_irand( EV_ANGER1, EV_ANGER3 ) );
-									gent->NPC->blockedSpeechDebounceTime = level.time + 3000;
+									gent->NPC->blockedSpeechDebounceTime = level.time + DF3_MsToUs( 3000 );
 									break;
 								case 2:
 									PM_AddEvent( Q_irand( EV_TAUNT1, EV_TAUNT3 ) );
-									gent->NPC->blockedSpeechDebounceTime = level.time + 3000;
+									gent->NPC->blockedSpeechDebounceTime = level.time + DF3_MsToUs( 3000 );
 									break;
 								case 3:
 									PM_AddEvent( Q_irand( EV_GLOAT1, EV_GLOAT3 ) );
-									gent->NPC->blockedSpeechDebounceTime = level.time + 3000;
+									gent->NPC->blockedSpeechDebounceTime = level.time + DF3_MsToUs( 3000 );
 									break;
 								}
 							}
@@ -11114,7 +11114,7 @@ qboolean PM_CheckAltKickAttack( void )
 {
 	if ( (pm->cmd.buttons&BUTTON_ALT_ATTACK)
 		&& (!(pm->ps->pm_flags&PMF_ALT_ATTACK_HELD) ||PM_SaberInReturn(pm->ps->saberMove))
-		&& (!PM_FlippingAnim(pm->ps->legsAnim)||pm->ps->legsAnimTimer<=250)
+		&& (!PM_FlippingAnim(pm->ps->legsAnim)||pm->ps->legsAnimTimer<=DF3_MsToUs( 250 ))
 		&& (!PM_SaberThrowable())
 		&& pm->ps->SaberActive()
 		&& !(pm->ps->saber[0].saberFlags&SFL_NO_KICKS)//okay to do kicks with this saber
@@ -11166,8 +11166,9 @@ qboolean PM_CheckUpsideDownAttack( void )
 	//JKA
 	case BOTH_FORCEWALLRUNFLIP_END:
 		{
-			float animLength = PM_AnimLength( pm->gent->client->clientInfo.animFileIndex, (animNumber_t)pm->ps->legsAnim );
-			float elapsedTime = (float)(animLength-pm->ps->legsAnimTimer);
+			int64_t animLengthUs = PM_AnimLength( pm->gent->client->clientInfo.animFileIndex, (animNumber_t)pm->ps->legsAnim );
+			float animLength = DF3_UsToMsF( animLengthUs );
+			float elapsedTime = DF3_UsToMsF( animLengthUs - pm->ps->legsAnimTimer );
 			float midPoint = animLength/2.0f;
 			if ( elapsedTime < midPoint-100.0f
 				|| elapsedTime > midPoint+100.0f )
@@ -11256,7 +11257,7 @@ void PM_SaberDroidWeapon( void )
 {
 	// make weapon function
 	if ( pm->ps->weaponTime > 0 ) {
-		pm->ps->weaponTime -= pml.msec;
+		pm->ps->weaponTime -= pml.usec;
 		if ( pm->ps->weaponTime <= 0 )
 		{
 			pm->ps->weaponTime = 0;
@@ -11281,7 +11282,7 @@ void PM_SaberDroidWeapon( void )
 			case BLOCKED_LOWER_RIGHT:
 			case BLOCKED_LOWER_RIGHT_PROJ:
 				PM_SetAnim( pm, SETANIM_BOTH, BOTH_P1_S1_TR, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
-				pm->ps->legsAnimTimer += Q_irand( 200, 1000 );
+				pm->ps->legsAnimTimer += DF3_MsToUs( Q_irand( 200, 1000 ) );
 				pm->ps->weaponTime = pm->ps->legsAnimTimer;
 				break;
 			case BLOCKED_UPPER_LEFT:
@@ -11289,13 +11290,13 @@ void PM_SaberDroidWeapon( void )
 			case BLOCKED_LOWER_LEFT:
 			case BLOCKED_LOWER_LEFT_PROJ:
 				PM_SetAnim( pm, SETANIM_BOTH, BOTH_P1_S1_TL, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
-				pm->ps->legsAnimTimer += Q_irand( 200, 1000 );
+				pm->ps->legsAnimTimer += DF3_MsToUs( Q_irand( 200, 1000 ) );
 				pm->ps->weaponTime = pm->ps->legsAnimTimer;
 				break;
 			case BLOCKED_TOP:
 			case BLOCKED_TOP_PROJ:
 				PM_SetAnim( pm, SETANIM_BOTH, BOTH_P1_S1_T_, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
-				pm->ps->legsAnimTimer += Q_irand( 200, 1000 );
+				pm->ps->legsAnimTimer += DF3_MsToUs( Q_irand( 200, 1000 ) );
 				pm->ps->weaponTime = pm->ps->legsAnimTimer;
 				break;
 			default:
@@ -11320,7 +11321,7 @@ void PM_TryGrab( void )
 		&& PM_HasAnimation( pm->gent, BOTH_KYLE_GRAB ) )//< 200 )
 	{
 		PM_SetAnim( pm, SETANIM_BOTH, BOTH_KYLE_GRAB, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
-		pm->ps->torsoAnimTimer += 200;
+		pm->ps->torsoAnimTimer += DF3_MsToUs( 200 );
 		pm->ps->weaponTime = pm->ps->torsoAnimTimer;
 		pm->ps->saberMove = pm->ps->saberMoveNext = LS_READY;
 		VectorClear( pm->ps->velocity );
@@ -11472,14 +11473,14 @@ void PM_CheckKick( void )
 				{//just pull back
 					if ( d_slowmodeath->integer > 3 )
 					{
-						G_StartMatrixEffect( pm->gent, MEF_NO_SPIN, pm->ps->legsAnimTimer+500 );
+						G_StartMatrixEffect( pm->gent, MEF_NO_SPIN, DF3_UsToMs( pm->ps->legsAnimTimer ) + 500 );
 					}
 				}
 				else
 				{//normal spin
 					if ( d_slowmodeath->integer > 3 )
 					{
-	                    G_StartMatrixEffect( pm->gent, 0, pm->ps->legsAnimTimer+500 );
+	                    G_StartMatrixEffect( pm->gent, 0, DF3_UsToMs( pm->ps->legsAnimTimer ) + 500 );
 					}
 				}
 				if ( pm->ps->groundEntityNum == ENTITYNUM_NONE
@@ -11514,7 +11515,7 @@ void PM_CheckKick( void )
 					}
 					if ( d_slowmodeath->integer > 3 )
 					{
-						G_StartMatrixEffect( pm->gent, meFlags, pm->ps->legsAnimTimer+500 );
+						G_StartMatrixEffect( pm->gent, meFlags, DF3_UsToMs( pm->ps->legsAnimTimer ) + 500 );
 					}
 				}
 			}
@@ -11540,7 +11541,7 @@ void PM_CheckKick( void )
 				}
 				if ( d_slowmodeath->integer > 3 )
 				{
-					G_StartMatrixEffect( pm->gent, meFlags, pm->ps->legsAnimTimer+500 );
+					G_StartMatrixEffect( pm->gent, meFlags, DF3_UsToMs( pm->ps->legsAnimTimer ) + 500 );
 				}
 				if ( pm->ps->groundEntityNum == ENTITYNUM_NONE
 					&&( pm->ps->saberMove == LS_KICK_S
@@ -11639,7 +11640,7 @@ qboolean PM_SaberBlocking( void )
 			{//player
 				if ( pm->ps->forcePowerLevel[FP_SABER_DEFENSE] <= FORCE_LEVEL_1 )
 				{
-					pm->ps->weaponTime = parryDebounce[pm->ps->forcePowerLevel[FP_SABER_DEFENSE]];
+					pm->ps->weaponTime = DF3_MsToUs( parryDebounce[pm->ps->forcePowerLevel[FP_SABER_DEFENSE]] );
 				}
 			}
 			else
@@ -11647,11 +11648,11 @@ qboolean PM_SaberBlocking( void )
 				//pm->ps->weaponTime = parryDebounce[pm->ps->forcePowerLevel[FP_SABER_DEFENSE]] * 2;
 				if ( pm->gent )
 				{
-					pm->ps->weaponTime = Jedi_ReCalcParryTime( pm->gent, EVASION_PARRY );
+					pm->ps->weaponTime = DF3_MsToUs( Jedi_ReCalcParryTime( pm->gent, EVASION_PARRY ) );
 				}
 				else
 				{//WTF???
-					pm->ps->weaponTime = parryDebounce[pm->ps->forcePowerLevel[FP_SABER_DEFENSE]] * 2;
+					pm->ps->weaponTime = DF3_MsToUs( parryDebounce[pm->ps->forcePowerLevel[FP_SABER_DEFENSE]] * 2 );
 				}
 			}
 		}
@@ -11954,7 +11955,7 @@ void PM_WeaponLightsaber(void)
 
 	// make weapon function
 	if ( pm->ps->weaponTime > 0 ) {
-		pm->ps->weaponTime -= pml.msec;
+		pm->ps->weaponTime -= pml.usec;
 		if ( pm->ps->weaponTime <= 0 )
 		{
 			pm->ps->weaponTime = 0;
@@ -12057,11 +12058,11 @@ void PM_WeaponLightsaber(void)
 	/*
 	if ( PM_InForceGetUp( pm->ps ) )
 	{//if mostly up, can start attack
-		if ( pm->ps->torsoAnimTimer > 800 )
+		if ( pm->ps->torsoAnimTimer > DF3_MsToUs( 800 ) )
 		{//not up enough yet
 			// make weapon function
 			if ( pm->ps->weaponTime > 0 ) {
-				pm->ps->weaponTime -= pml.msec;
+				pm->ps->weaponTime -= pml.usec;
 				if ( pm->ps->weaponTime <= 0 )
 				{
 					pm->ps->weaponTime = 0;
@@ -12082,7 +12083,7 @@ void PM_WeaponLightsaber(void)
 	if ( PM_InKnockDown( pm->ps ) || PM_InRoll( pm->ps ))
 	{//in knockdown
 		if ( pm->ps->legsAnim == BOTH_ROLL_F
-			&& pm->ps->legsAnimTimer <= 250 )
+			&& pm->ps->legsAnimTimer <= DF3_MsToUs( 250 ) )
 		{
 			if ( (pm->cmd.buttons&BUTTON_ATTACK)
 				|| PM_NPCCheckAttackRoll() )
@@ -12175,7 +12176,7 @@ void PM_WeaponLightsaber(void)
 			{//guiding saber
 				if ( saberInAir )
 				{
-					if ( !PM_ForceAnim( pm->ps->torsoAnim ) || pm->ps->torsoAnimTimer < 300 )
+					if ( !PM_ForceAnim( pm->ps->torsoAnim ) || pm->ps->torsoAnimTimer < DF3_MsToUs( 300 ) )
 					{//don't interrupt a force power anim
 						if ( pm->ps->torsoAnim != BOTH_LOSE_SABER
 							|| !pm->ps->torsoAnimTimer )
@@ -12191,7 +12192,7 @@ void PM_WeaponLightsaber(void)
 
 	if ( pm->gent && pm->gent->client && pm->gent->client->fireDelay > 0 )
 	{//FIXME: this is going to fire off one frame before you expect, actually
-		pm->gent->client->fireDelay -= pml.msec;
+		pm->gent->client->fireDelay -= pml.usec;
 		if ( pm->gent->client->fireDelay <= 0 )
 		{//just finished delay timer
 			pm->gent->client->fireDelay = 0;
@@ -12353,7 +12354,7 @@ void PM_WeaponLightsaber(void)
 				&& saberInAir
 				&& (!pm->ps->dualSabers || !pm->ps->saber[1].Active()))
 			{//guiding saber
-				if ( !PM_ForceAnim( pm->ps->torsoAnim ) || pm->ps->torsoAnimTimer < 300 )
+				if ( !PM_ForceAnim( pm->ps->torsoAnim ) || pm->ps->torsoAnimTimer < DF3_MsToUs( 300 ) )
 				{//don't interrupt a force power anim
 					if ( pm->ps->torsoAnim != BOTH_LOSE_SABER
 						|| !pm->ps->torsoAnimTimer )
@@ -12581,7 +12582,7 @@ void PM_WeaponLightsaber(void)
 			&& saberInAir
 			&& (!pm->ps->dualSabers || !pm->ps->saber[1].Active()))
 		{//guiding saber
-			if ( !PM_ForceAnim( pm->ps->torsoAnim ) || pm->ps->torsoAnimTimer < 300 )
+			if ( !PM_ForceAnim( pm->ps->torsoAnim ) || pm->ps->torsoAnimTimer < DF3_MsToUs( 300 ) )
 			{//don't interrupt a force power anim
 				if ( pm->ps->torsoAnim != BOTH_LOSE_SABER
 					|| !pm->ps->torsoAnimTimer )
@@ -12605,7 +12606,7 @@ void PM_WeaponLightsaber(void)
 			}
 			else if ( pm->ps->torsoAnim == BOTH_FORCELONGLEAP_START )
 			{//only 1 attack you can do from this anim
-				if ( pm->ps->torsoAnimTimer >= 200 )
+				if ( pm->ps->torsoAnimTimer >= DF3_MsToUs( 200 ) )
 				{//hit it early enough to do the attack
 					PM_SetSaberMove( LS_LEAP_ATTACK );
 				}
@@ -12703,7 +12704,7 @@ void PM_WeaponLightsaber(void)
 				if ( !G_TryingSpecial(pm->gent,&pm->cmd)/*(pm->cmd.buttons&BUTTON_FORCE_FOCUS)*/ )
 				{//but only if not trying one of the special attacks!
 					if ( PM_InCartwheel( pm->ps->legsAnim )
-						&& pm->ps->legsAnimTimer > 100 )
+						&& pm->ps->legsAnimTimer > DF3_MsToUs( 100 ) )
 					{//if in the middle of a cartwheel, the chain attack is just a normal attack
 						//NOTE: this should match the switch in PM_InCartwheel!
 						switch( pm->ps->legsAnim )
@@ -12802,7 +12803,7 @@ void PM_WeaponLightsaber(void)
 			//FIXME: this may be making it so sometimes you can't swing again right away...
 			if ( newmove == LS_READY )
 			{
-				pm->ps->weaponTime = 500;
+				pm->ps->weaponTime = DF3_MsToUs( 500 );
 			}
 			*/
 		}
@@ -12822,7 +12823,7 @@ void PM_WeaponLightsaber(void)
 		return;
 	}
 
-	addTime = pm->ps->weaponTime;
+	addTime = DF3_UsToMs( pm->ps->weaponTime );
 	/*if ( pm->cmd.buttons & BUTTON_ALT_ATTACK ) 	{
 		PM_AddEvent( EV_ALT_FIRE );
 		if ( !addTime )
@@ -12894,7 +12895,7 @@ void PM_WeaponLightsaber(void)
 
 	if ( !PM_InCartwheel( pm->ps->torsoAnim ) )
 	{//can still attack during a cartwheel/arial
-		pm->ps->weaponTime = addTime;
+		pm->ps->weaponTime = DF3_MsToUs( addTime );
 	}
 }
 
@@ -13014,7 +13015,7 @@ static bool PM_DoChargedWeapons( void )
 				if ( pm->ps->ammo[weaponData[pm->ps->weapon].ammoIndex] <= 0)
 				{
 					PM_AddEvent( EV_NOAMMO );
-					pm->ps->weaponTime += 500;
+					pm->ps->weaponTime += DF3_MsToUs( 500 );
 					return true;
 				}
 
@@ -13036,7 +13037,7 @@ static bool PM_DoChargedWeapons( void )
 				if ( pm->ps->ammo[weaponData[pm->ps->weapon].ammoIndex] <= 0)
 				{
 					PM_AddEvent( EV_NOAMMO );
-					pm->ps->weaponTime += 500;
+					pm->ps->weaponTime += DF3_MsToUs( 500 );
 					return true;
 				}
 
@@ -13091,7 +13092,7 @@ static int PM_DoChargingAmmoUsage( int *amount )
 	if ( pm->ps->weapon == WP_BOWCASTER && !( pm->cmd.buttons & BUTTON_ALT_ATTACK ))
 	{
 		// this code is duplicated ( I know, I know ) in G_weapon.cpp for the bowcaster alt-fire
-		count = ( level.time - pm->ps->weaponChargeTime ) / BOWCASTER_CHARGE_UNIT;
+		count = (int)( ( level.time - pm->ps->weaponChargeTime ) / DF3_MsFToUs( BOWCASTER_CHARGE_UNIT ) );
 
 		if ( count < 1 )
 		{
@@ -13125,7 +13126,7 @@ static int PM_DoChargingAmmoUsage( int *amount )
 				}
 
 				// now get a real chargeTime so the duplicated code in g_weapon doesn't get freaked
-				pm->ps->weaponChargeTime = level.time - ( count * BOWCASTER_CHARGE_UNIT );
+				pm->ps->weaponChargeTime = level.time - DF3_MsFToUs( count * BOWCASTER_CHARGE_UNIT );
 			}
 		}
 
@@ -13136,7 +13137,7 @@ static int PM_DoChargingAmmoUsage( int *amount )
 			  || ( pm->ps->weapon == WP_BLASTER_PISTOL && pm->cmd.buttons & BUTTON_ALT_ATTACK ) )
 	{
 		// this code is duplicated ( I know, I know ) in G_weapon.cpp for the bryar alt-fire
-		count = ( level.time - pm->ps->weaponChargeTime ) / BRYAR_CHARGE_UNIT;
+		count = (int)( ( level.time - pm->ps->weaponChargeTime ) / DF3_MsFToUs( BRYAR_CHARGE_UNIT ) );
 
 		if ( count < 1 )
 		{
@@ -13164,7 +13165,7 @@ static int PM_DoChargingAmmoUsage( int *amount )
 				}
 
 				// now get a real chargeTime so the duplicated code in g_weapon doesn't get freaked
-				pm->ps->weaponChargeTime = level.time - ( count * BRYAR_CHARGE_UNIT );
+				pm->ps->weaponChargeTime = level.time - DF3_MsFToUs( count * BRYAR_CHARGE_UNIT );
 			}
 		}
 
@@ -13174,7 +13175,7 @@ static int PM_DoChargingAmmoUsage( int *amount )
 	else if ( pm->ps->weapon == WP_DEMP2 && pm->cmd.buttons & BUTTON_ALT_ATTACK )
 	{
 		// this code is duplicated ( I know, I know ) in G_weapon.cpp for the demp2 alt-fire
-		count = ( level.time - pm->ps->weaponChargeTime ) / DEMP2_CHARGE_UNIT;
+		count = (int)( ( level.time - pm->ps->weaponChargeTime ) / DF3_MsFToUs( DEMP2_CHARGE_UNIT ) );
 
 		if ( count < 1 )
 		{
@@ -13202,7 +13203,7 @@ static int PM_DoChargingAmmoUsage( int *amount )
 				}
 
 				// now get a real chargeTime so the duplicated code in g_weapon doesn't get freaked
-				pm->ps->weaponChargeTime = level.time - ( count * DEMP2_CHARGE_UNIT );
+				pm->ps->weaponChargeTime = level.time - DF3_MsFToUs( count * DEMP2_CHARGE_UNIT );
 			}
 		}
 
@@ -13218,7 +13219,7 @@ static int PM_DoChargingAmmoUsage( int *amount )
 	else if ( pm->ps->weapon == WP_DISRUPTOR && pm->cmd.buttons & BUTTON_ALT_ATTACK ) // BUTTON_ATTACK will have been mapped to BUTTON_ALT_ATTACK if we are zoomed
 	{
 		// this code is duplicated ( I know, I know ) in G_weapon.cpp for the disruptor alt-fire
-		count = ( level.time - pm->ps->weaponChargeTime ) / DISRUPTOR_CHARGE_UNIT;
+		count = (int)( ( level.time - pm->ps->weaponChargeTime ) / DF3_MsFToUs( DISRUPTOR_CHARGE_UNIT ) );
 
 		if ( count < 1 )
 		{
@@ -13246,7 +13247,7 @@ static int PM_DoChargingAmmoUsage( int *amount )
 				}
 
 				// now get a real chargeTime so the duplicated code in g_weapon doesn't get freaked
-				pm->ps->weaponChargeTime = level.time - ( count * DISRUPTOR_CHARGE_UNIT );
+				pm->ps->weaponChargeTime = level.time - DF3_MsFToUs( count * DISRUPTOR_CHARGE_UNIT );
 			}
 		}
 
@@ -13280,7 +13281,7 @@ void PM_WeaponWampa( void )
 {
 	// make weapon function
 	if ( pm->ps->weaponTime > 0 ) {
-		pm->ps->weaponTime -= pml.msec;
+		pm->ps->weaponTime -= pml.usec;
 		if ( pm->ps->weaponTime <= 0 )
 		{
 			pm->ps->weaponTime = 0;
@@ -13311,7 +13312,7 @@ void PM_WeaponWampa( void )
 		&& pm->ps->torsoAnim == BOTH_HANG_IDLE )
 	{
 		pm->ps->SaberActivate();
-		pm->ps->SaberActivateTrail( 150 );
+		pm->ps->SaberActivateTrail( DF3_MsToUs( 150 ) );
 		PM_SetAnim( pm, SETANIM_BOTH, BOTH_HANG_ATTACK, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
 		pm->ps->weaponstate = WEAPON_FIRING;
 		pm->ps->saberBlocked = BLOCKED_NONE;
@@ -13359,11 +13360,11 @@ static void PM_Weapon( void )
 		{//FIXME: put saberTrail in playerState
 			if ( pm->gent->client->ps.saberEntityState == SES_RETURNING )
 			{//turn off the saber trail
-				pm->gent->client->ps.SaberDeactivateTrail( 75 );
+				pm->gent->client->ps.SaberDeactivateTrail( DF3_MsToUs( 75 ) );
 			}
 			else
 			{//turn on the saber trail
-				pm->gent->client->ps.SaberActivateTrail( 150 );
+				pm->gent->client->ps.SaberActivateTrail( DF3_MsToUs( 150 ) );
 			}
 		}
 		return;
@@ -13372,7 +13373,7 @@ static void PM_Weapon( void )
 	if ( PM_InKnockDown( pm->ps ) || PM_InRoll( pm->ps ))
 	{//in knockdown
 		if ( pm->ps->weaponTime > 0 ) {
-			pm->ps->weaponTime -= pml.msec;
+			pm->ps->weaponTime -= pml.usec;
 			if ( pm->ps->weaponTime <= 0 )
 			{
 				pm->ps->weaponTime = 0;
@@ -13385,7 +13386,7 @@ static void PM_Weapon( void )
 	{
 		if ( pm->gent->client->fireDelay > 0 )
 		{//FIXME: this is going to fire off one frame before you expect, actually
-			pm->gent->client->fireDelay -= pml.msec;
+			pm->gent->client->fireDelay -= pml.usec;
 			if(pm->gent->client->fireDelay <= 0)
 			{//just finished delay timer
 				if ( pm->ps->clientNum && pm->ps->weapon == WP_ROCKET_LAUNCHER )
@@ -13434,7 +13435,7 @@ static void PM_Weapon( void )
 
 	// make weapon function
 	if ( pm->ps->weaponTime > 0 ) {
-		pm->ps->weaponTime -= pml.msec;
+		pm->ps->weaponTime -= pml.usec;
 		if ( pm->ps->weaponTime <= 0 )
 		{
 			pm->ps->weaponTime = 0;
@@ -13539,7 +13540,7 @@ static void PM_Weapon( void )
 					PM_SetAnim( pm, SETANIM_LEGS, BOTH_THERMAL_THROW, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
 				}
 				PM_SetAnim(pm,SETANIM_TORSO,BOTH_THERMAL_THROW,SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_RESTART|SETANIM_FLAG_HOLD);
-				pm->gent->client->fireDelay = 300;
+				pm->gent->client->fireDelay = DF3_MsToUs( 300 );
 				pm->ps->weaponstate = WEAPON_FIRING;
 				pm->gent->alt_fire = (qboolean)(pm->cmd.buttons&BUTTON_ALT_ATTACK);
 				return;
@@ -13931,7 +13932,7 @@ static void PM_Weapon( void )
 			{
 				// Switch weapons
 				PM_AddEvent( EV_NOAMMO );
-				pm->ps->weaponTime += 500;
+				pm->ps->weaponTime += DF3_MsToUs( 500 );
 			}
 			return;
 		}
@@ -13965,7 +13966,7 @@ static void PM_Weapon( void )
 		|| (pm->ps->weapon == WP_TUSKEN_RIFLE&&!(pm->cmd.buttons&BUTTON_ALT_ATTACK))  )
 	{
 		PM_AddEvent( EV_FIRE_WEAPON );
-		addTime = pm->ps->torsoAnimTimer;
+		addTime = DF3_UsToMs( pm->ps->torsoAnimTimer );
 	}
 	else if ( pm->cmd.buttons & BUTTON_ALT_ATTACK )
 	{
@@ -13978,7 +13979,7 @@ static void PM_Weapon( void )
 				G_RemoveWeaponModels( pm->gent );
 				if ( (pm->ps->clientNum >= MAX_CLIENTS&&!PM_ControlledByPlayer()) )
 				{//NPCs need to know when to put the thermal back in their hand
-					pm->ps->weaponTime = pm->ps->torsoAnimTimer-500;
+					pm->ps->weaponTime = pm->ps->torsoAnimTimer - DF3_MsToUs( 500 );
 				}
 			}
 		}
@@ -14010,7 +14011,7 @@ static void PM_Weapon( void )
 				G_RemoveWeaponModels( pm->gent );
 				if ( (pm->ps->clientNum >= MAX_CLIENTS&&!PM_ControlledByPlayer()) )
 				{//NPCs need to know when to put the thermal back in their hand
-					pm->ps->weaponTime = pm->ps->torsoAnimTimer-500;
+					pm->ps->weaponTime = pm->ps->torsoAnimTimer - DF3_MsToUs( 500 );
 				}
 			}
 			break;
@@ -14045,7 +14046,7 @@ static void PM_Weapon( void )
 		}
 	}
 
-	pm->ps->weaponTime += addTime;
+	pm->ps->weaponTime += DF3_MsToUs( addTime );
 	pm->ps->lastShotTime = level.time;//so we know when the last time we fired our gun is
 
 	// HACK!!!!!
@@ -14057,7 +14058,7 @@ static void PM_Weapon( void )
 			//	NOTE: could also switch to an empty had version, but was told we aren't getting any new models at this point
 			CG_OutOfAmmoChange();
 			PM_SetAnim(pm,SETANIM_TORSO,TORSO_DROPWEAP1 + 2,SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD); // hack weapon down!
-			pm->ps->weaponTime = 50;
+			pm->ps->weaponTime = DF3_MsToUs( 50 );
 		}
 	}
 }
@@ -14081,7 +14082,7 @@ static void PM_VehicleWeapon( void )
 
 	if(pm->gent && pm->gent->client && pm->gent->client->fireDelay > 0)
 	{//FIXME: this is going to fire off one frame before you expect, actually
-		pm->gent->client->fireDelay -= pml.msec;
+		pm->gent->client->fireDelay -= pml.usec;
 		if(pm->gent->client->fireDelay <= 0)
 		{//just finished delay timer
 			if ( pm->ps->clientNum && pm->ps->weapon == WP_ROCKET_LAUNCHER )
@@ -14118,7 +14119,7 @@ static void PM_VehicleWeapon( void )
 
 	// make weapon function
 	if ( pm->ps->weaponTime > 0 ) {
-		pm->ps->weaponTime -= pml.msec;
+		pm->ps->weaponTime -= pml.usec;
 		if ( pm->ps->weaponTime <= 0 )
 		{
 			pm->ps->weaponTime = 0;
@@ -14211,7 +14212,7 @@ static void PM_VehicleWeapon( void )
 		}
 	}
 
-	pm->ps->weaponTime += addTime;
+	pm->ps->weaponTime += DF3_MsToUs( addTime );
 	pm->ps->lastShotTime = level.time;//so we know when the last time we fired our gun is
 }
 
@@ -14335,21 +14336,21 @@ static void PM_DropTimers( void )
 	// drop misc timing counter
 	if ( pm->ps->pm_time )
 	{
-		if ( pml.msec >= pm->ps->pm_time )
+		if ( pml.usec >= pm->ps->pm_time )
 		{
 			pm->ps->pm_flags &= ~PMF_ALL_TIMES;
 			pm->ps->pm_time = 0;
 		}
 		else
 		{
-			pm->ps->pm_time -= pml.msec;
+			pm->ps->pm_time -= pml.usec;
 		}
 	}
 
 	// drop legs animation counter
 	if ( pm->ps->legsAnimTimer > 0 )
 	{
-		int newTime = pm->ps->legsAnimTimer - pml.msec;
+		int64_t newTime = pm->ps->legsAnimTimer - pml.usec;
 
 		if ( newTime < 0 )
 		{
@@ -14362,7 +14363,7 @@ static void PM_DropTimers( void )
 	// drop torso animation counter
 	if ( pm->ps->torsoAnimTimer > 0 )
 	{
-		int newTime = pm->ps->torsoAnimTimer - pml.msec;
+		int64_t newTime = pm->ps->torsoAnimTimer - pml.usec;
 
 		if ( newTime < 0 )
 		{
@@ -14427,7 +14428,7 @@ void PM_AdjustAttackStates( pmove_t *pm )
 		&& !g_saberNewControlScheme->integer
 		&& (pm->cmd.buttons&BUTTON_FORCE_FOCUS) )
 	{
-		pm->ps->saberBlockingTime = pm->cmd.serverTime + 100;
+		pm->ps->saberBlockingTime = pm->cmd.serverTime + DF3_MsToUs( 100 );
 		pm->cmd.buttons &= ~BUTTON_ATTACK;
 		pm->cmd.buttons &= ~BUTTON_ALT_ATTACK;
 	}
@@ -14619,7 +14620,7 @@ void PM_CheckInVehicleSaberAttackAnim( void )
 {//A bit of a hack, but makes the vehicle saber attacks act like any other saber attack...
 	// make weapon function
 	if ( pm->ps->weaponTime > 0 ) {
-		pm->ps->weaponTime -= pml.msec;
+		pm->ps->weaponTime -= pml.usec;
 		if ( pm->ps->weaponTime <= 0 )
 		{
 			pm->ps->weaponTime = 0;
@@ -14754,11 +14755,12 @@ static void PmoveSingle( pmove_t *pmove )
 	memset (&pml, 0, sizeof(pml));
 
 	// determine the time
-	pml.msec = pmove->cmd.serverTime - pm->ps->commandTime;
-	if ( pml.msec < 1 ) {
-		pml.msec = 1;
-	} else if ( pml.msec > 200 ) {
-		pml.msec = 200;
+	pml.usec = pmove->cmd.serverTime - pm->ps->commandTime;
+	if ( pml.usec < 1 ) {
+		// Non-positive dt fallback: 1 ms avoids resultspeed spikes and keeps spawn fall parity (ENG-13).
+		pml.usec = DF3_MsToUs( 1 );
+	} else if ( pml.usec > DF3_MsToUs( 200 ) ) {
+		pml.usec = DF3_MsToUs( 200 );
 	}
 
 	pm->ps->commandTime = pmove->cmd.serverTime;
@@ -14769,7 +14771,7 @@ static void PmoveSingle( pmove_t *pmove )
 	// save old velocity for crashlanding
 	VectorCopy (pm->ps->velocity, pml.previous_velocity);
 
-	pml.frametime = pml.msec * 0.001;
+	pml.frametime = DF3_UsToSecF( pml.usec );
 
 	if ( pm->ps->clientNum >= MAX_CLIENTS &&
 		pm->gent &&
@@ -15081,7 +15083,7 @@ static void PmoveSingle( pmove_t *pmove )
 	//-------------------------------------------------
 	if ( pm->gent )
 	{
-		pm->gent->resultspeed = ((Distance(pm->ps->origin, pm->gent->currentOrigin) / pml.msec) * 1000);
+		pm->gent->resultspeed = (Distance(pm->ps->origin, pm->gent->currentOrigin) / DF3_UsToSecF( pml.usec ));
 		if (pm->gent->resultspeed>5.0f)
 		{
 			pm->gent->lastMoveTime = level.time;
@@ -15089,7 +15091,7 @@ static void PmoveSingle( pmove_t *pmove )
 
 		// If Have Not Been Moving For A While, Stop
 		//-------------------------------------------
-		if (pml.walking && (level.time - pm->gent->lastMoveTime)>1000)
+		if (pml.walking && (level.time - pm->gent->lastMoveTime)>DF3_MsToUs( 1000 ))
 		{
 			pm->cmd.forwardmove = pm->cmd.rightmove = 0;
 		}
@@ -15169,7 +15171,7 @@ static void PmoveSingle( pmove_t *pmove )
 	if ( g_moveTrace && g_moveTrace->integer && pm->ps->clientNum == 0 )
 	{
 		Com_Printf( "movetrace t=%i msec=%i org=%.4f %.4f %.4f vel=%.4f %.4f %.4f ground=%i mins=%.2f maxs=%.2f vh=%i\n",
-			pm->ps->commandTime, pml.msec,
+			DF3_UsToMs( pm->ps->commandTime ), DF3_UsToMs( pml.usec ),
 			pm->ps->origin[0], pm->ps->origin[1], pm->ps->origin[2],
 			pm->ps->velocity[0], pm->ps->velocity[1], pm->ps->velocity[2],
 			pm->ps->groundEntityNum, pm->mins[2], pm->maxs[2],
@@ -15222,7 +15224,7 @@ measured in real time whatever the step size is.
 */
 void Pmove( pmove_t *pmove )
 {
-	int	finalTime;
+	int64_t	finalTime;
 
 	pmove->numtouch = 0;
 	pmove->ps->pm_flags &= ~PMF_BUMPED;
@@ -15249,26 +15251,26 @@ void Pmove( pmove_t *pmove )
 		return;
 	}
 
-	if ( finalTime > pmove->ps->commandTime + 200 )
+	if ( finalTime > pmove->ps->commandTime + DF3_MsToUs( 200 ) )
 	{
 		// A hitch, a level load, or the first command after a spawn. The
 		// single-step path clamps the interval to 200 ms and this keeps that
 		// number rather than inventing another: with eight millisecond steps a
 		// second of arrears is a hundred and twenty-five runs of the mover for
 		// one command, which is worse for a frame than the gap it closes.
-		pmove->ps->commandTime = finalTime - 200;
+		pmove->ps->commandTime = finalTime - DF3_MsToUs( 200 );
 	}
 
 	while ( pmove->ps->commandTime != finalTime )
 	{
-		int	msec = finalTime - pmove->ps->commandTime;
+		int64_t	usec = finalTime - pmove->ps->commandTime;
 
-		if ( msec > pmove->pmove_msec )
+		if ( usec > pmove->pmove_usec )
 		{
-			msec = pmove->pmove_msec;
+			usec = pmove->pmove_usec;
 		}
 
-		pmove->cmd.serverTime = pmove->ps->commandTime + msec;
+		pmove->cmd.serverTime = pmove->ps->commandTime + usec;
 		PmoveSingle( pmove );
 	}
 

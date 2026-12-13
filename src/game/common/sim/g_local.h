@@ -54,13 +54,14 @@ extern Vehicle_t *G_IsRidingVehicle( gentity_t *pEnt );
 #define BODY_QUEUE_SIZE		8
 
 #define Q3_INFINITE			16777216
+#define TIME_INFINITE		DF3_MsToUs( Q3_INFINITE )
 
 
-#define	FRAMETIME			100					// msec
-#define	EVENT_VALID_MSEC	300
-#define	CARNAGE_REWARD_TIME	3000
+#define	FRAMETIME			DF3_MsToUs( 100 )
+#define	EVENT_VALID_MSEC	DF3_MsToUs( 300 )
+#define	CARNAGE_REWARD_TIME	DF3_MsToUs( 3000 )
 
-#define	INTERMISSION_DELAY_TIME	1000
+#define	INTERMISSION_DELAY_TIME	DF3_MsToUs( 1000 )
 
 #define	START_TIME_LINK_ENTS		FRAMETIME*1 // time-delay after map start at which all ents have been spawned, so can link them
 #define	START_TIME_FIND_LINKS		FRAMETIME*2 // time-delay after map start at which you can find linked entities
@@ -184,7 +185,7 @@ public:
 		{
 			animations[i].firstFrame = 0;
 			animations[i].numFrames = 0;
-			animations[i].frameLerp = 100;
+			animations[i].frameLerp = DF3_MsToUs( 100 );
 			animations[i].loopFrames = -1;
 			animations[i].glaIndex = 0;
 		}
@@ -257,7 +258,7 @@ typedef struct
 //	team_t		team;
 	qboolean	occupied;
 	int			waypoint;
-	int			dangerTime;
+	int64_t	dangerTime;
 } combatPoint_t;
 
 // Alert events
@@ -291,7 +292,7 @@ public:
 	float				light;		//ambient light level at point
 	float				addLight;	//additional light- makes it more noticable, even in darkness
 	int					ID;			//unique... if get a ridiculous number, this will repeat, but should not be a problem as it's just comparing it to your lastAlertID
-	int					timestamp;	//when it was created
+	int64_t			timestamp;	//when it was created
 	qboolean			onGround;	//alert is on the ground (only used for sounds)
 
 
@@ -306,7 +307,7 @@ public:
 		saved_game.write<float>(light);
 		saved_game.write<float>(addLight);
 		saved_game.write<int32_t>(ID);
-		saved_game.write<int32_t>(timestamp);
+		saved_game.write<int64_t>(timestamp);
 		saved_game.write<int32_t>(onGround);
 	}
 
@@ -321,7 +322,7 @@ public:
 		saved_game.read<float>(light);
 		saved_game.read<float>(addLight);
 		saved_game.read<int32_t>(ID);
-		saved_game.read<int32_t>(timestamp);
+		saved_game.read<int64_t>(timestamp);
 		saved_game.read<int32_t>(onGround);
 	}
 }; // alertEvent_t
@@ -362,10 +363,10 @@ public:
 	int			maxclients;
 
 	int			framenum;
-	int			time;					// in msec
-	int			previousTime;			// so movers can back up when blocked
+	int64_t	time;					// in usec
+	int64_t	previousTime;			// so movers can back up when blocked
 
-	int			globalTime;				// global time at level initialization
+	int64_t	globalTime;				// global time at level initialization
 
 	char		mapname[MAX_QPATH];		// the server name (base1, etc)
 
@@ -404,8 +405,8 @@ public:
 	int			numCombatPoints;
 	char		spawntarget[MAX_QPATH];		// the targetname of the spawnpoint you want the player to start at
 
-	int			dmDebounceTime;
-	int			dmBeatTime;
+	int64_t	dmDebounceTime;
+	int64_t	dmBeatTime;
 
 	int			mNumBSPInstances;
 	int			mBSPInstanceDepth;
@@ -421,9 +422,9 @@ public:
 		saved_game.write<int32_t>(clients);
 		saved_game.write<int32_t>(maxclients);
 		saved_game.write<int32_t>(framenum);
-		saved_game.write<int32_t>(time);
-		saved_game.write<int32_t>(previousTime);
-		saved_game.write<int32_t>(globalTime);
+		saved_game.write<int64_t>(time);
+		saved_game.write<int64_t>(previousTime);
+		saved_game.write<int64_t>(globalTime);
 		saved_game.write<int8_t>(mapname);
 		saved_game.write<int32_t>(locationLinked);
 		saved_game.write<int32_t>(locationHead);
@@ -486,9 +487,9 @@ public:
 		saved_game.read<int32_t>(clients);
 		saved_game.read<int32_t>(maxclients);
 		saved_game.read<int32_t>(framenum);
-		saved_game.read<int32_t>(time);
-		saved_game.read<int32_t>(previousTime);
-		saved_game.read<int32_t>(globalTime);
+		saved_game.read<int64_t>(time);
+		saved_game.read<int64_t>(previousTime);
+		saved_game.read<int64_t>(globalTime);
 		saved_game.read<int8_t>(mapname);
 		saved_game.read<int32_t>(locationLinked);
 		saved_game.read<int32_t>(locationHead);
@@ -544,12 +545,13 @@ static inline void G_ConfigurePmoveFixed( pmove_t *pm )
 {
 	const qboolean isPlayer = ( pm->ps && pm->ps->clientNum < MAX_CLIENTS ) ? qtrue : qfalse;
 	pm->pmove_fixed = ( isPlayer && pmove_fixed && pmove_fixed->integer ) ? qtrue : qfalse;
-	pm->pmove_msec = ( pmove_msec ) ? pmove_msec->integer : 8;
-	if ( pm->pmove_msec < 1 ) {
-		pm->pmove_msec = 1;
-	} else if ( pm->pmove_msec > 33 ) {
-		pm->pmove_msec = 33;
+	int stepMsec = ( pmove_msec ) ? pmove_msec->integer : 8;
+	if ( stepMsec < 1 ) {
+		stepMsec = 1;
+	} else if ( stepMsec > 33 ) {
+		stepMsec = 33;
 	}
+	pm->pmove_usec = DF3_MsToUs( stepMsec );
 }
 extern	cvar_t	*g_subtitles;
 extern	cvar_t	*g_removeDoors;
@@ -608,7 +610,7 @@ int	G_SoundIndex( const char *name );
 Ghoul2 Insert Start
 */
 int G_SkinIndex( const char *name );
-void	G_SetBoltSurfaceRemoval( const int entNum, const int modelIndex, const int boltIndex, const int surfaceIndex = -1, float duration = 5000 );
+void	G_SetBoltSurfaceRemoval( const int entNum, const int modelIndex, const int boltIndex, const int surfaceIndex = -1, int64_t duration = DF3_MsToUs( 5000 ) );
 /*
 Ghoul2 Insert End
 */
@@ -622,7 +624,7 @@ void G_PlayEffect( const char *name, const int modelIndex, const int boltIndex, 
 void G_PlayEffect( int fxID, const vec3_t origin );
 void G_PlayEffect( int fxID, const vec3_t origin, const vec3_t fwd );
 void G_PlayEffect( int fxID, const vec3_t origin, const vec3_t axis[3] );
-void G_PlayEffect( int fxID, const int modelIndex, const int boltIndex, const int entNum, const vec3_t origin, int iLoopTime = 0, qboolean isRelative = qfalse );//iLoopTime 0 = not looping, 1 for infinite, else duration
+void G_PlayEffect( int fxID, const int modelIndex, const int boltIndex, const int entNum, const vec3_t origin, int64_t iLoopTime = 0, qboolean isRelative = qfalse );//iLoopTime 0 = not looping, 1 for infinite, else duration
 void G_PlayEffect( int fxID, int entNum, const vec3_t fwd );
 void G_StopEffect( int fxID, const int modelIndex, const int boltIndex, const int entNum );
 void G_StopEffect(const char *name, const int modelIndex, const int boltIndex, const int entNum );
@@ -657,7 +659,7 @@ void G_AddEvent( gentity_t *ent, int event, int eventParm );
 void G_SetOrigin( gentity_t *ent, const vec3_t origin );
 void G_SetAngles( gentity_t *ent, const vec3_t angles );
 
-void	G_DebugLine(vec3_t A, vec3_t B, int duration, int color, qboolean deleteornot);
+void	G_DebugLine(vec3_t A, vec3_t B, int64_t duration, int color, qboolean deleteornot);
 
 //
 // g_combat.c
@@ -920,10 +922,10 @@ void		TIMER_Clear( int idx );
 void		TIMER_Clear( gentity_t *ent );
 void		TIMER_Save( void );
 void		TIMER_Load( void );
-void		TIMER_Set( gentity_t *ent, const char *identifier, int duration );
-int			TIMER_Get( gentity_t *ent, const char *identifier );
+void		TIMER_Set( gentity_t *ent, const char *identifier, int64_t duration );
+int64_t	TIMER_Get( gentity_t *ent, const char *identifier );
 qboolean	TIMER_Done( gentity_t *ent, const char *identifier );
-qboolean	TIMER_Start( gentity_t *self, const char *identifier, int duration );
+qboolean	TIMER_Start( gentity_t *self, const char *identifier, int64_t duration );
 qboolean	TIMER_Done2( gentity_t *ent, const char *identifier, qboolean remove = qfalse );
 qboolean	TIMER_Exists( gentity_t *ent, const char *identifier );
 void		TIMER_Remove( gentity_t *ent, const char *identifier );
@@ -959,7 +961,7 @@ extern void RT_FlyStart( gentity_t *self );
 extern void RT_FlyStop( gentity_t *self );
 extern void RT_Precache( void );
 extern void RT_FireDecide( void );
-extern void RT_JetPackEffect( int duration );
+extern void RT_JetPackEffect( int64_t duration );
 extern void Howler_ClearTimers( gentity_t *self );
 extern void SandCreature_ClearTimers( gentity_t *ent );
 extern void SandCreature_Precache( void );
@@ -1000,6 +1002,6 @@ extern void WP_StopForceHealEffects( gentity_t *self );
 extern void WP_SetSaberOrigin( gentity_t *self, vec3_t newOrg );
 extern void G_StartRoll( gentity_t *ent, int anim );
 extern void PM_CmdForRoll( playerState_t *ps, usercmd_t *pCmd );
-extern int LastMatrixJumpTime;
+extern int64_t LastMatrixJumpTime;
 
 #endif//#ifndef __G_LOCAL_H__

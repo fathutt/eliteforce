@@ -63,8 +63,8 @@ extern qboolean G_HasKnockdownAnims( gentity_t *ent );
 extern gentity_t *ent_list[MAX_GENTITIES];
 
 extern int g_rocketLockEntNum;
-extern int g_rocketLockTime;
-extern int	g_rocketSlackTime;
+extern int64_t g_rocketLockTime;
+extern int64_t	g_rocketSlackTime;
 
 int G_GetHitLocFromTrace( trace_t *trace, int mod );
 

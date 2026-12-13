@@ -119,7 +119,7 @@ void WP_RocketLock( gentity_t *ent, float lockDist )
 
 			if (ent->client->rocketLockIndex == tr.entityNum)
 			{
-				ent->client->rocketTargetTime = level.time + 500;
+				ent->client->rocketTargetTime = level.time + DF3_MsToUs( 500 );
 			}
 		}
 	}
@@ -258,7 +258,7 @@ void WP_FireVehicleWeapon( gentity_t *ent, vec3_t start, vec3_t dir, vehWeaponIn
 			{//just remove yourself
 				missile->e_ThinkFunc = thinkF_G_FreeEntity;//FIXME: custom func?
 			}
-			missile->nextthink = level.time + vehWeapon->iLifeTime;
+			missile->nextthink = level.time + DF3_MsToUs( vehWeapon->iLifeTime );
 		}
 		if ( vehWeapon->fHoming )
 		{//homing missile
@@ -267,7 +267,7 @@ void WP_FireVehicleWeapon( gentity_t *ent, vec3_t start, vec3_t dir, vehWeaponIn
 			if ( ent->client && ent->client->rocketLockIndex != ENTITYNUM_NONE )
 			{
 				int dif = 0;
-				float rTime;
+				int64_t rTime;
 				rTime = ent->client->rocketLockTime;
 
 				if (rTime == -1)
@@ -282,7 +282,7 @@ void WP_FireVehicleWeapon( gentity_t *ent, vec3_t start, vec3_t dir, vehWeaponIn
 				else
 				{
 					float lockTimeInterval = vehWeapon->iLockOnTime/16.0f;
-					dif = ( level.time - rTime ) / lockTimeInterval;
+					dif = (int)( DF3_UsToMsD( level.time - rTime ) / lockTimeInterval );
 				}
 
 				if (dif < 0)
@@ -302,11 +302,11 @@ void WP_FireVehicleWeapon( gentity_t *ent, vec3_t start, vec3_t dir, vehWeaponIn
 						missile->angle = vehWeapon->fHoming;
 						if ( vehWeapon->iLifeTime )
 						{//expire after a time
-							missile->disconnectDebounceTime = level.time + vehWeapon->iLifeTime;
+							missile->disconnectDebounceTime = level.time + DF3_MsToUs( vehWeapon->iLifeTime );
 							missile->lockCount = (int)(vehWeapon->bExplodeOnExpire);
 						}
 						missile->e_ThinkFunc = thinkF_rocketThink;
-						missile->nextthink = level.time + VEH_HOMING_MISSILE_THINK_TIME;
+						missile->nextthink = level.time + DF3_MsToUs( VEH_HOMING_MISSILE_THINK_TIME );
 						//FIXME: implement radar in SP?
 						//missile->s.eFlags |= EF_RADAROBJECT;
 					}
@@ -577,7 +577,7 @@ void FireVehicleWeapon( gentity_t *ent, qboolean alt_fire )
 						}
 					}//else, just stay on the one we just fired
 					//set the delay on the next muzzle
-					pVeh->m_Muzzles[pVeh->weaponStatus[weaponNum].nextMuzzle].m_iMuzzleWait = level.time + delay;
+					pVeh->m_Muzzles[pVeh->weaponStatus[weaponNum].nextMuzzle].m_iMuzzleWait = level.time + DF3_MsToUs( delay );
 					//take away the ammo
 					pVeh->weaponStatus[weaponNum].ammo -= vehWeapon->iAmmoPerShot;
 					//NOTE: in order to send the vehicle's ammo info to the client, we copy the ammo into the first 2 ammo slots on the vehicle NPC's client->ps.ammo array
@@ -611,7 +611,7 @@ void FireVehicleWeapon( gentity_t *ent, qboolean alt_fire )
 						continue;
 					}
 					//apply the cumulative delay
-					pVeh->m_Muzzles[i].m_iMuzzleWait = level.time + cumulativeDelay;
+					pVeh->m_Muzzles[i].m_iMuzzleWait = level.time + DF3_MsToUs( cumulativeDelay );
 				}
 			}
 		}

@@ -143,7 +143,7 @@ public:
 		mVelocity					= mDirection;
 		mVelocity					*= (mSpeedGridCellsPerSecond * mGridCellSize);
 
-		mNextUpdateDelay			= 1000.0f / (float)(mSpeedGridCellsPerSecond);
+		mNextUpdateDelay			= DF3_MsFToUs( 1000.0f / (float)(mSpeedGridCellsPerSecond) );
 
 
 		// Calculate Bottom Left Corner
@@ -241,9 +241,9 @@ public:
 	int			mRow;
 	int			mNumMoversPerRow;
 
-	int			mNextUpdateTime;
-	int			mNextUpdateDelay;
-	int			mStartTime;
+	int64_t	mNextUpdateTime;
+	int64_t	mNextUpdateDelay;
+	int64_t	mStartTime;
 
 	int			mRows;
 	int			mCols;
@@ -289,7 +289,9 @@ A rail track determines what location and direction rail_mover entities go.  Don
 void SP_rail_track(gentity_t *ent)
 {
 	gi.SetBrushModel(ent, ent->model);
-	G_SpawnInt("delay", "0", &ent->delay);
+	int delayMs = 0;
+	G_SpawnInt("delay", "0", &delayMs);
+	ent->delay = DF3_MsToUs( delayMs );
 	mRailTracks.push_back().Setup(ent);
 	G_FreeEntity(ent);
 	mRailSystemActive = true;
@@ -324,7 +326,7 @@ public:
 	hstring		mNameTrack;
 	CVec3		mMins;
 	CVec3		mMaxs;
-	int			mStartTime;
+	int64_t	mStartTime;
 
 public:
 	////////////////////////////////////////////////////////////////////////////////////
@@ -382,7 +384,9 @@ Use rail lanes to split up tracks.  Just target it to a track that you want to b
 void SP_rail_lane(gentity_t *ent)
 {
  	gi.SetBrushModel(ent, ent->model);
-	G_SpawnInt("delay", "0", &ent->delay);
+	int delayMs = 0;
+	G_SpawnInt("delay", "0", &delayMs);
+	ent->delay = DF3_MsToUs( delayMs );
 	mRailLanes.push_back().Setup(ent);
 	G_FreeEntity(ent);
 }
@@ -896,7 +900,7 @@ void	CRailTrack::Update()
 				VectorCopy(StartPos.v, mover->mEnt->s.pos.trBase);
 				VectorCopy(mVelocity.v, mover->mEnt->s.pos.trDelta);
 				mover->mEnt->s.pos.trTime		= level.time;
-				mover->mEnt->s.pos.trDuration	= mTravelTimeMilliseconds + (mNextUpdateDelay*mover->mRows);
+				mover->mEnt->s.pos.trDuration	= DF3_MsToUs( mTravelTimeMilliseconds ) + (mNextUpdateDelay*mover->mRows);
 				mover->mEnt->s.pos.trType		= TR_LINEAR_STOP;
 				mover->mEnt->s.eFlags			&= ~EF_NODRAW;
 

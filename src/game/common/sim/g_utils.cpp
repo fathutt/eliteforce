@@ -195,14 +195,14 @@ void G_PlayEffect( int fxID, const vec3_t origin, const vec3_t axis[3] )
 
 // Effect playing utilities	- bolt an effect to a ghoul2 models bolton point
 //-----------------------------
-void G_PlayEffect( int fxID, const int modelIndex, const int boltIndex, const int entNum, const vec3_t origin, int iLoopTime, qboolean isRelative )//iLoopTime 0 = not looping, 1 for infinite, else duration
+void G_PlayEffect( int fxID, const int modelIndex, const int boltIndex, const int entNum, const vec3_t origin, int64_t iLoopTime, qboolean isRelative )//iLoopTime 0 = not looping, 1 for infinite, else duration
 {
 	gentity_t	*tent;
 
 	tent = G_TempEntity( origin, EV_PLAY_EFFECT );
 	tent->s.eventParm = fxID;
 
-	tent->s.loopSound = iLoopTime;
+	tent->s.loopSound = ( iLoopTime == 1 ) ? 1 : DF3_UsToMs( iLoopTime );
 	tent->s.weapon = isRelative;
 
 	tent->svFlags |=SVF_BROADCAST;
@@ -823,7 +823,7 @@ gentity_t *G_Spawn( void )
 
 			// the first couple seconds of server time can involve a lot of
 			// freeing and allocating, so relax the replacement policy
-			if ( !force && e->freetime > 2000 && level.time - e->freetime < 1000 ) {
+			if ( !force && e->freetime > DF3_MsToUs( 2000 ) && level.time - e->freetime < DF3_MsToUs( 1000 ) ) {
 				continue;
 			}
 
@@ -1817,7 +1817,7 @@ void TryUse( gentity_t *ent )
 	*/
 }
 
-extern int killPlayerTimer;
+extern int64_t killPlayerTimer;
 void G_ChangeMap (const char *mapname, const char *spawntarget, qboolean hub)
 {
 //	gi.Printf("Loading...");
@@ -1919,8 +1919,8 @@ qboolean G_ClearTrace( const vec3_t start, const vec3_t mins, const vec3_t maxs,
 	return qtrue;
 }
 
-extern void CG_TestLine( vec3_t start, vec3_t end, int time, unsigned int color, int radius);
-void	G_DebugLine(vec3_t A, vec3_t B, int duration, int color, qboolean deleteornot)
+extern void CG_TestLine( vec3_t start, vec3_t end, int64_t time, unsigned int color, int radius);
+void	G_DebugLine(vec3_t A, vec3_t B, int64_t duration, int color, qboolean deleteornot)
 {
 	/*
 	gentity_t *tent = G_TempEntity( A, EV_DEBUG_LINE );
@@ -1982,26 +1982,28 @@ Ghoul2 Insert Start
 void removeBoltSurface( gentity_t *ent)
 {
 	gentity_t	*hitEnt = &g_entities[ent->cantHitEnemyCounter];
+	const int	boltIndex = (int)ent->attackDebounceTime;
+	const int	surfaceIndex = (int)ent->aimDebounceTime;
 
 	// check first to be sure the bolt is still there on the model
 	if ((hitEnt->ghoul2.size() > ent->damage) &&
 		(hitEnt->ghoul2[ent->damage].mModelindex != -1) &&
-		(ent->aimDebounceTime >= 0) &&
-		(hitEnt->ghoul2[ent->damage].mGenSurfCount > ent->aimDebounceTime))
+		(surfaceIndex >= 0) &&
+		(hitEnt->ghoul2[ent->damage].mGenSurfCount > surfaceIndex))
 	{
 		// remove the bolt
-		gi.G2API_RemoveBolt(&hitEnt->ghoul2[ent->damage], ent->attackDebounceTime);
+		gi.G2API_RemoveBolt(&hitEnt->ghoul2[ent->damage], boltIndex);
 		// now remove a surface if there is one
-		if (ent->aimDebounceTime != -1)
+		if (surfaceIndex != -1)
 		{
-			gi.G2API_RemoveSurface(&hitEnt->ghoul2[ent->damage], ent->aimDebounceTime);
+			gi.G2API_RemoveSurface(&hitEnt->ghoul2[ent->damage], surfaceIndex);
 		}
 	}
 	// we are done with this entity.
 	G_FreeEntity(ent);
 }
 
-void G_SetBoltSurfaceRemoval( const int entNum, const int modelIndex, const int boltIndex, const int surfaceIndex , float duration ) {
+void G_SetBoltSurfaceRemoval( const int entNum, const int modelIndex, const int boltIndex, const int surfaceIndex , int64_t duration ) {
 	gentity_t		*e;
 	vec3_t		snapped = {0,0,0};
 

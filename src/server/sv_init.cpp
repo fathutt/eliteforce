@@ -293,8 +293,8 @@ void SV_SpawnServer( const char *server, ForceReload_e eForceReload, qboolean bA
 		sv.configstrings[i] = CopyString("");
 	}
 
-	sv.time = DF3_MsToUs( 1000 );
-	re.G2API_SetTime( DF3_UsToMs( sv.time ), G2T_SV_TIME );
+	sv.time = ( DF3_MsToUs( 1000 ) );
+	re.G2API_SetTime( sv.time, G2T_SV_TIME );
 
 	Com_LoadPhase( "reading the collision tree" );
 	CM_LoadMap( va("maps/%s.bsp", server), qfalse, &checksum, qfalse );
@@ -327,9 +327,9 @@ void SV_SpawnServer( const char *server, ForceReload_e eForceReload, qboolean bA
 	Com_LoadPhase( "settling the first frames" );
 	// run a few frames to allow everything to settle
 	for ( i = 0 ;i < 4 ; i++ ) {
-		ge->RunFrame( DF3_UsToMs( sv.time ) );
-		sv.time += DF3_MsToUs( 100 );
-		re.G2API_SetTime( DF3_UsToMs( sv.time ), G2T_SV_TIME );
+		ge->RunFrame( sv.time );
+		sv.time += ( DF3_MsToUs( 100 ) );
+		re.G2API_SetTime( sv.time, G2T_SV_TIME );
 	}
 	// Academy's gamecode has a navigation mesh to connect; Outcast's export
 	// table has no such entry, so the pointer is null there.
@@ -365,9 +365,9 @@ void SV_SpawnServer( const char *server, ForceReload_e eForceReload, qboolean bA
 	}
 
 	// run another frame to allow things to look at all connected clients
-	ge->RunFrame( DF3_UsToMs( sv.time ) );
-	sv.time += DF3_MsToUs( 100 );
-	re.G2API_SetTime( DF3_UsToMs( sv.time ), G2T_SV_TIME );
+	ge->RunFrame( sv.time );
+	sv.time += ( DF3_MsToUs( 100 ) );
+	re.G2API_SetTime( sv.time, G2T_SV_TIME );
 
 
 	// save systeminfo and serverinfo strings

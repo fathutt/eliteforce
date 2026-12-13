@@ -80,14 +80,14 @@ void multi_trigger_run( gentity_t *ent )
 	if ( ent->target2 && ent->target2[0] && ent->wait >= 0 )
 	{
 		ent->e_ThinkFunc = thinkF_trigger_cleared_fire;
-		ent->nextthink = level.time + ent->speed;
+		ent->nextthink = level.time + DF3_MsFToUs( ent->speed );
 	}
 	else if ( ent->wait > 0 )
 	{
 		if ( ent->painDebounceTime != level.time )
 		{//first ent to touch it this frame
 			//ent->e_ThinkFunc = thinkF_multi_wait;
-			ent->nextthink = level.time + ( ent->wait + ent->random * Q_flrand(-1.0f, 1.0f) ) * 1000;
+			ent->nextthink = level.time + DF3_MsFToUs( ( ent->wait + ent->random * Q_flrand(-1.0f, 1.0f) ) * 1000.0f );
 			ent->painDebounceTime = level.time;
 		}
 	}
@@ -334,13 +334,13 @@ void Touch_Multi( gentity_t *self, gentity_t *other, trace_t *trace )
 
 	if ( self->e_ThinkFunc == thinkF_trigger_cleared_fire )
 	{//We're waiting to fire our target2 first
-		self->nextthink = level.time + self->speed;
+		self->nextthink = level.time + DF3_MsFToUs( self->speed );
 		return;
 	}
 
 	if ( self->spawnflags & 32)
 	{
-		if (Pilot_ActivePilotCount()>=self->lastInAirTime)
+		if (Pilot_ActivePilotCount() >= self->lastInAirTime)
 		{
 			return;
 		}
@@ -356,7 +356,7 @@ void trigger_cleared_fire (gentity_t *self)
 	// should start the wait timer now, because the trigger's just been cleared, so we must "wait" from this point
 	if ( self->wait > 0 )
 	{
-		self->nextthink = level.time + ( self->wait + self->random * Q_flrand(-1.0f, 1.0f) ) * 1000;
+		self->nextthink = level.time + DF3_MsFToUs( ( self->wait + self->random * Q_flrand(-1.0f, 1.0f) ) * 1000.0f );
 	}
 }
 
@@ -443,15 +443,17 @@ void SP_trigger_multiple( gentity_t *ent )
 
 	G_SpawnFloat( "wait", "0", &ent->wait );//was 0.5 ... but that means wait can never be zero... we should probably put it back to 0.5, though...
 	G_SpawnFloat( "random", "0", &ent->random );
-	G_SpawnInt( "max_pilots", "2", &ent->lastInAirTime );
+	int maxPilots = 2;
+	G_SpawnInt( "max_pilots", "2", &maxPilots );
+	ent->lastInAirTime = maxPilots;
 
 
 	if ( (ent->wait > 0) && (ent->random >= ent->wait) ) {
-		ent->random = ent->wait - FRAMETIME;
+		ent->random = ent->wait - DF3_UsToMsF( FRAMETIME );
 		gi.Printf(S_COLOR_YELLOW"trigger_multiple has random >= wait\n");
 	}
 
-	ent->delay *= 1000;//1 = 1 msec, 1000 = 1 sec
+	ent->delay = DF3_MsToUs( ent->delay * 1000 );//1 = 1 msec, 1000 = 1 sec
 	if ( !ent->speed && ent->target2 && ent->target2[0] )
 	{
 		ent->speed = 1000;
@@ -520,7 +522,7 @@ void SP_trigger_once( gentity_t *ent )
 		ent->team = NULL;
 	}
 
-	ent->delay *= 1000;//1 = 1 msec, 1000 = 1 sec
+	ent->delay = DF3_MsToUs( ent->delay * 1000 );//1 = 1 msec, 1000 = 1 sec
 
 	InitTrigger( ent );
 	gi.linkentity (ent);
@@ -617,7 +619,7 @@ This trigger will always fire.  It is activated by the world.
 */
 void SP_trigger_always (gentity_t *ent) {
 	// we must have some delay to make sure our use targets are present
-	ent->nextthink = level.time + 300;
+	ent->nextthink = level.time + DF3_MsToUs( 300 );
 	ent->e_ThinkFunc = thinkF_trigger_always_think;
 }
 
@@ -636,7 +638,7 @@ void trigger_push_touch (gentity_t *self, gentity_t *other, trace_t *trace ) {
 		return;
 	}
 
-	if( level.time < self->painDebounceTime + self->wait  ) // normal 'wait' check
+	if( level.time < self->painDebounceTime + DF3_MsFToUs( self->wait ) ) // normal 'wait' check
 	{
 		if( self->spawnflags & 2048 ) // MULTIPLE - allow multiple entities to touch this trigger in one frame
 		{
@@ -826,7 +828,7 @@ void trigger_push_checkclear( gentity_t *self )
 	trace_t	trace;
 	vec3_t	center;
 
-	self->nextthink = level.time + 500;
+	self->nextthink = level.time + DF3_MsToUs( 500 );
 
 	VectorAdd( self->absmin, self->absmax, center );
 	VectorScale( center, 0.5, center );
@@ -912,7 +914,7 @@ void Use_target_push( gentity_t *self, gentity_t *other, gentity_t *activator ) 
 
 	// play fly sound every 1.5 seconds
 	if ( self->noise_index && activator->fly_sound_debounce_time < level.time ) {
-		activator->fly_sound_debounce_time = level.time + 1500;
+		activator->fly_sound_debounce_time = level.time + DF3_MsToUs( 1500 );
 		G_Sound( activator, self->noise_index );
 	}
 }
@@ -1135,7 +1137,7 @@ void hurt_touch( gentity_t *self, gentity_t *other, trace_t *trace )
 		return;
 	}
 
-	if( level.time < self->painDebounceTime + self->wait  ) // normal 'wait' check
+	if( level.time < self->painDebounceTime + DF3_MsFToUs( self->wait ) ) // normal 'wait' check
 	{
 		if( self->spawnflags & 2048 ) // MULTIPLE - allow multiple entities to touch this trigger in one frame
 		{
@@ -1213,7 +1215,7 @@ void hurt_touch( gentity_t *self, gentity_t *other, trace_t *trace )
 		{
 			// zap effect
 			other->s.powerups |= ( 1 << PW_SHOCKED );
-			other->client->ps.powerups[PW_SHOCKED] = level.time + 1000;
+			other->client->ps.powerups[PW_SHOCKED] = level.time + DF3_MsToUs( 1000 );
 		}
 
 		if ( self->spawnflags & 32 )
@@ -1232,9 +1234,9 @@ void hurt_touch( gentity_t *self, gentity_t *other, trace_t *trace )
 				{
 					if ( self->count )
 					{
-						extern void CGCam_Fade( vec4_t source, vec4_t dest, float duration );
+						extern void CGCam_Fade( vec4_t source, vec4_t dest, int64_t duration );
 						float	src[4] = {0,0,0,0},dst[4]={0,0,0,1};
-						CGCam_Fade( src, dst, self->count );
+						CGCam_Fade( src, dst, DF3_MsToUs( self->count ) );
 					}
 					if ( self->spawnflags & 16 )
 					{//lock cam
@@ -1259,7 +1261,7 @@ void hurt_touch( gentity_t *self, gentity_t *other, trace_t *trace )
 		}
 		if (( self->spawnflags & 64 ) && other->client && other->health <= 0 )//electrical damage
 		{//just killed them, make the effect last longer since dead clients don't touch triggers
-			other->client->ps.powerups[PW_SHOCKED] = level.time + 10000;
+			other->client->ps.powerups[PW_SHOCKED] = level.time + DF3_MsToUs( 10000 );
 		}
 		self->painDebounceTime = level.time;
 	}
@@ -1291,7 +1293,7 @@ void SP_trigger_hurt( gentity_t *self )
 		self->damage = 5;
 	}
 
-	self->delay *= 1000;
+	self->delay = DF3_MsToUs( self->delay * 1000 );
 	self->wait *= 1000;
 
 	self->contents = CONTENTS_TRIGGER;
@@ -1341,7 +1343,7 @@ void space_touch( gentity_t *self, gentity_t *other, trace_t *trace )
 	if (!other->client->inSpaceIndex ||
 		other->client->inSpaceIndex == ENTITYNUM_NONE)
 	{ //freshly entering space
-		other->client->inSpaceSuffocation = level.time + INITIAL_SUFFOCATION_DELAY;
+		other->client->inSpaceSuffocation = DF3_UsToMs( level.time + DF3_MsToUs( INITIAL_SUFFOCATION_DELAY ) );
 	}
 
 	other->client->inSpaceIndex = self->s.number;
@@ -1387,7 +1389,7 @@ void shipboundary_touch( gentity_t *self, gentity_t *other, trace_t *trace )
 	}
 
 	other->client->ps.vehTurnaroundIndex = ent->s.number;
-	other->client->ps.vehTurnaroundTime = level.time + self->count;
+	other->client->ps.vehTurnaroundTime = level.time + DF3_MsToUs( self->count );
 }
 
 /*QUAKED trigger_shipboundary (.5 .5 .5) ?
@@ -1441,7 +1443,7 @@ so, the basic time between firing is a random time between
 void func_timer_think( gentity_t *self ) {
 	G_UseTargets (self, self->activator);
 	// set time before next firing
-	self->nextthink = level.time + 1000 * ( self->wait + Q_flrand(-1.0f, 1.0f) * self->random );
+	self->nextthink = level.time + DF3_MsFToUs( 1000.0f * ( self->wait + Q_flrand(-1.0f, 1.0f) * self->random ) );
 }
 
 void func_timer_use( gentity_t *self, gentity_t *other, gentity_t *activator ) {

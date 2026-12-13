@@ -295,7 +295,7 @@ void CG_CaptionText( const char *str, int sound )
 	{
 		iLengthInChars = 1;
 	}
-	cg.captionLetterTime = iPlayingTimeMS / iLengthInChars;
+	cg.captionLetterTime = DF3_MsToUs( iPlayingTimeMS ) / iLengthInChars;
 
 	const char *psBestLineBreakSrcPos = s;
 	const char *psLastGood_s;	// needed if we get a full screen of chars with no punctuation or space (see usage notes)
@@ -621,7 +621,7 @@ void CG_DrawScrollText(void)
 
 	cgi_R_SetColor( textcolor_scroll );
 
-	y = cg.printTextY - (cg.time - cg.scrollTextTime) * SCROLL_LPM;
+	y = cg.printTextY - (int)(DF3_UsToMsD( cg.time - cg.scrollTextTime ) * SCROLL_LPM);
 
 //	cgi_R_Font_DrawString(320, 200, va("Scrolltext printing @ %d",y), colorTable[CT_LTGOLD1], cgs.media.qhFontMedium, -1, 1.0f);
 
@@ -736,7 +736,7 @@ void CG_DrawCenterString( void )
 		return;
 	}
 
-	color = CG_FadeColor( cg.centerPrintTime, 1000 * cg_centertime.value );
+	color = CG_FadeColor( cg.centerPrintTime, DF3_SecToUs( cg_centertime.value ) );
 	if ( !color ) {
 		return;
 	}

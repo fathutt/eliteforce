@@ -801,7 +801,7 @@ void CL_FinishMove( usercmd_t *cmd ) {
 
 	// send the current server time so the amount of movement
 	// can be determined without allowing cheating
-	cmd->serverTime = DF3_UsToMs( cl.serverTime );
+	cmd->serverTime = cl.serverTime;
 
 	for (i=0 ; i<3 ; i++) {
 		cmd->angles[i] = ANGLE2SHORT(cl.viewangles[i]);
@@ -889,8 +889,8 @@ void CL_CreateNewCommands( void ) {
 
 	// if running less than 5fps, truncate the extra time to prevent
 	// unexpected moves after a hitch
-	if ( frame_usec > DF3_MsToUs( 200 ) )
-		frame_usec = DF3_MsToUs( 200 );
+	if ( frame_usec > 200 * DF3_USEC_PER_MSEC )
+		frame_usec = 200 * DF3_USEC_PER_MSEC;
 
 	old_com_frameTime = com_frameTime;
 

@@ -173,11 +173,11 @@ typedef struct {
 	int			debugLevel;			// if set, diagnostic output will be printed
 	qboolean	noFootsteps;		// if the game is setup for no footsteps by the server
 
-	// Cut the command's interval into steps of pmove_msec milliseconds instead
+	// Cut the command's interval into steps of pmove_usec microseconds instead
 	// of integrating it in one. Zero keeps the single step, which is what this
 	// game has always done. See the note above Pmove.
 	qboolean	pmove_fixed;
-	int			pmove_msec;
+	int64_t	pmove_usec;
 
 	// results (out)
 	int			numtouch;
@@ -215,10 +215,10 @@ void Pmove( pmove_t *pmove );
 #define SETANIM_FLAG_RESTART	4//Allow restarting the anim if playing the same one (weapon fires)
 #define SETANIM_FLAG_HOLDLESS	8//Set the new timer
 
-#define SETANIM_BLEND_DEFAULT	100
+#define SETANIM_BLEND_DEFAULT	DF3_MsToUs( 100 )
 
-void PM_SetAnim(pmove_t	*pm,int setAnimParts,int anim,int setAnimFlags, int blendTime=SETANIM_BLEND_DEFAULT);
-void PM_SetAnimFinal(int *torsoAnim,int *legsAnim,int type,int anim,int priority,int *torsoAnimTimer,int *legsAnimTimer,gentity_t *gent,int blendTime=SETANIM_BLEND_DEFAULT);
+void PM_SetAnim(pmove_t	*pm,int setAnimParts,int anim,int setAnimFlags, int64_t blendTime=SETANIM_BLEND_DEFAULT);
+void PM_SetAnimFinal(int *torsoAnim,int *legsAnim,int type,int anim,int priority,int64_t *torsoAnimTimer,int64_t *legsAnimTimer,gentity_t *gent,int64_t blendTime=SETANIM_BLEND_DEFAULT);
 
 //===================================================================================
 
@@ -497,7 +497,7 @@ class animation_t
 public:
 	unsigned short		firstFrame;
 	unsigned short		numFrames;
-	short			frameLerp;			// msec between frames
+	int64_t		frameLerp;			// usec between frames
 	//initial lerp is abs(frameLerp)
 	signed char		loopFrames;			// 0 to numFrames, -1 = no loop
 	unsigned char	glaIndex;
@@ -508,7 +508,7 @@ public:
 	{
 		saved_game.write<uint16_t>(firstFrame);
 		saved_game.write<uint16_t>(numFrames);
-		saved_game.write<int16_t>(frameLerp);
+		saved_game.write<int64_t>(frameLerp);
 		saved_game.write<int8_t>(loopFrames);
 		saved_game.write<uint8_t>(glaIndex);
 	}
@@ -518,7 +518,7 @@ public:
 	{
 		saved_game.read<uint16_t>(firstFrame);
 		saved_game.read<uint16_t>(numFrames);
-		saved_game.read<int16_t>(frameLerp);
+		saved_game.read<int64_t>(frameLerp);
 		saved_game.read<int8_t>(loopFrames);
 		saved_game.read<uint8_t>(glaIndex);
 	}
@@ -724,14 +724,14 @@ typedef enum {
 
 
 
-void	EvaluateTrajectory( const trajectory_t *tr, int atTime, vec3_t result );
-void	EvaluateTrajectoryDelta( const trajectory_t *tr, int atTime, vec3_t result );
+void	EvaluateTrajectory( const trajectory_t *tr, int64_t atTime, vec3_t result );
+void	EvaluateTrajectoryDelta( const trajectory_t *tr, int64_t atTime, vec3_t result );
 
 void AddEventToPlayerstate( int newEvent, int eventParm, playerState_t *ps );
 int	CurrentPlayerstateEvent( playerState_t *ps );
 
 void PlayerStateToEntityState( playerState_t *ps, entityState_t *s );
 
-qboolean	BG_PlayerTouchesItem( playerState_t *ps, entityState_t *item, int atTime );
+qboolean	BG_PlayerTouchesItem( playerState_t *ps, entityState_t *item, int64_t atTime );
 
 #endif//#ifndef __BG_PUBLIC_H__

@@ -215,12 +215,12 @@ class gNPC_t
 {
 public:
 	//FIXME: Put in playerInfo or something
-	int			timeOfDeath;			//FIXME do we really need both of these
+	int64_t	timeOfDeath;			//FIXME do we really need both of these
 	gentity_t	*touchedByPlayer;
 
 	visibility_t	enemyLastVisibility;
 
-	int			aimTime;
+	int64_t	aimTime;
 	float		desiredYaw;
 	float		desiredPitch;
 	float		lockedDesiredYaw;
@@ -228,23 +228,23 @@ public:
 	gentity_t	*aimingBeam;		// debugging aid
 
 	vec3_t		enemyLastSeenLocation;
-	int			enemyLastSeenTime;
+	int64_t	enemyLastSeenTime;
 	vec3_t		enemyLastHeardLocation;
-	int			enemyLastHeardTime;
+	int64_t	enemyLastHeardTime;
 	int			lastAlertID;		//unique ID
 
 	int			eFlags;
 	int			aiFlags;
 
 	int			currentAmmo;		// this sucks, need to find a better way
-	int			shotTime;
+	int64_t	shotTime;
 	int			burstCount;
 	int			burstMin;
 	int			burstMean;
 	int			burstMax;
-	int			burstSpacing;
-	int			attackHold;
-	int			attackHoldTime;
+	int64_t	burstSpacing;
+	int64_t	attackHold;
+	int64_t	attackHoldTime;
 	vec3_t		shootAngles;		//Angles to where bot is shooting - fixme: make he torso turn to reflect these
 
 	//extra character info
@@ -257,14 +257,14 @@ public:
 
 	qboolean	ignorePain;		//only play pain scripts when take pain
 
-	int			duckDebounceTime;//Keeps them ducked for a certain time
-	int			walkDebounceTime;
-	int			enemyCheckDebounceTime;
-	int			investigateDebounceTime;
+	int64_t	duckDebounceTime;//Keeps them ducked for a certain time
+	int64_t	walkDebounceTime;
+	int64_t	enemyCheckDebounceTime;
+	int64_t	investigateDebounceTime;
 	int			investigateCount;
 	vec3_t		investigateGoal;
-	int			investigateSoundDebounceTime;
-	int			greetingDebounceTime;//when we can greet someone next
+	int64_t	investigateSoundDebounceTime;
+	int64_t	greetingDebounceTime;//when we can greet someone next
 	gentity_t	*eventOwner;
 
 	//bState-specific fields
@@ -280,20 +280,20 @@ public:
 	gentity_t	*captureGoal;		//Where we should try to capture
 	gentity_t	*defendEnt;			//Who we're trying to protect
 	gentity_t	*greetEnt;			//Who we're greeting
-	int			goalTime;	//FIXME: This is never actually used
+	int64_t	goalTime;	//FIXME: This is never actually used
 	qboolean	straightToGoal;	//move straight at navgoals
 	float		distToGoal;
-	int			navTime;
+	int64_t	navTime;
 	int			blockingEntNum;
-	int			blockedSpeechDebounceTime;
+	int64_t	blockedSpeechDebounceTime;
 	int			lastSideStepSide;
-	int			sideStepHoldTime;
+	int64_t	sideStepHoldTime;
 
 	int			homeWp;
 	int			avoidSide;
 	int			leaderAvoidSide;
 	int			lastAvoidSteerSide;
-	int			lastAvoidSteerSideDebouncer;
+	int64_t	lastAvoidSteerSideDebouncer;
 	AIGroupInfo_t	*group;
 	int			troop;
 
@@ -301,7 +301,7 @@ public:
 
 	//stats
 	gNPCstats_t	stats;
-	int			aimErrorDebounceTime;
+	int64_t	aimErrorDebounceTime;
 	float		lastAimErrorYaw;
 	float		lastAimErrorPitch;
 	vec3_t		aimOfs;
@@ -320,7 +320,7 @@ public:
 	int			consecutiveBlockedMoves;
 	int			shoveCount;
 
-	int			blockedDebounceTime;
+	int64_t	blockedDebounceTime;
 	gentity_t*	blockedEntity;				// The entity That Causes The Current Blockage
 
 	vec3_t		blockedTargetPosition;		// Where the actor was trying to get TO before blocked
@@ -333,9 +333,9 @@ public:
 	float		jumpMaxXYDist;				// The Minimal Delta On The XY Plane Allowed To Jump To The Dest
 	float		jumpMazZDist;
 	int			jumpSide;					// Which Side The Last Jump Occured On
-	int			jumpTime;					// When The Last Jump Started
-	int			jumpBackupTime;				// If Active, Then The Guy Should Backup Before Jumping
-	int			jumpNextCheckTime;			// The Minimal Next Time To Check For A Jump
+	int64_t	jumpTime;					// When The Last Jump Started
+	int64_t	jumpBackupTime;				// If Active, Then The Guy Should Backup Before Jumping
+	int64_t	jumpNextCheckTime;			// The Minimal Next Time To Check For A Jump
 	vec3_t		blockedDest;
 
 	//
@@ -345,7 +345,7 @@ public:
 	float		movementSpeechChance;//how likely you are to say it
 
 	//Testing physics at 20fps
-	int			nextBStateThink;
+	int64_t	nextBStateThink;
 	usercmd_t	last_ucmd;
 
 	//
@@ -360,8 +360,8 @@ public:
 	int			weaponTime;		//Time until refire is valid
 	int			jumpTime;
 	*/
-	int			pauseTime;		//Time to stand still
-	int			standTime;
+	int64_t	pauseTime;		//Time to stand still
+	int64_t	standTime;
 
 	int			localState;		//Tracking information local to entity
 	int			squadState;		//Tracking information for team level interaction
@@ -369,11 +369,11 @@ public:
 	//JWEIER ADDITIONS END
 	//
 
-	int			confusionTime;	//Doesn't respond to alerts or pick up enemies (unless shot) until this time is up
-	int			charmedTime;	//charmed to enemy team
-	int			controlledTime;	//controlled by player
-	int			surrenderTime;	//Hands up
-	int			kneelTime;		//kneeling (for troopers)
+	int64_t	confusionTime;	//Doesn't respond to alerts or pick up enemies (unless shot) until this time is up
+	int64_t	charmedTime;	//charmed to enemy team
+	int64_t	controlledTime;	//controlled by player
+	int64_t	surrenderTime;	//Hands up
+	int64_t	kneelTime;		//kneeling (for troopers)
 
 	//Lagging enemy position - FIXME: seems awful wasteful...
 	vec3_t		enemyLaggedPos[ENEMY_POS_LAG_STEPS];
@@ -381,52 +381,52 @@ public:
 	gentity_t	*watchTarget;	//for BS_CINEMATIC, keeps facing this ent
 
 	int			ffireCount;		//sigh... you'd think I'd be able to find a way to do this without having to use 3 int fields, but...
-	int			ffireDebounce;
-	int			ffireFadeDebounce;
+	int64_t	ffireDebounce;
+	int64_t	ffireFadeDebounce;
 
 
 	void sg_export(
 		df3::SavedGameHelper& saved_game) const
 	{
-		saved_game.write<int32_t>(timeOfDeath);
+		saved_game.write<int64_t>(timeOfDeath);
 		saved_game.write<int32_t>(touchedByPlayer);
 		saved_game.write<int32_t>(enemyLastVisibility);
-		saved_game.write<int32_t>(aimTime);
+		saved_game.write<int64_t>(aimTime);
 		saved_game.write<float>(desiredYaw);
 		saved_game.write<float>(desiredPitch);
 		saved_game.write<float>(lockedDesiredYaw);
 		saved_game.write<float>(lockedDesiredPitch);
 		saved_game.write<int32_t>(aimingBeam);
 		saved_game.write<float>(enemyLastSeenLocation);
-		saved_game.write<int32_t>(enemyLastSeenTime);
+		saved_game.write<int64_t>(enemyLastSeenTime);
 		saved_game.write<float>(enemyLastHeardLocation);
-		saved_game.write<int32_t>(enemyLastHeardTime);
+		saved_game.write<int64_t>(enemyLastHeardTime);
 		saved_game.write<int32_t>(lastAlertID);
 		saved_game.write<int32_t>(eFlags);
 		saved_game.write<int32_t>(aiFlags);
 		saved_game.write<int32_t>(currentAmmo);
-		saved_game.write<int32_t>(shotTime);
+		saved_game.write<int64_t>(shotTime);
 		saved_game.write<int32_t>(burstCount);
 		saved_game.write<int32_t>(burstMin);
 		saved_game.write<int32_t>(burstMean);
 		saved_game.write<int32_t>(burstMax);
-		saved_game.write<int32_t>(burstSpacing);
-		saved_game.write<int32_t>(attackHold);
-		saved_game.write<int32_t>(attackHoldTime);
+		saved_game.write<int64_t>(burstSpacing);
+		saved_game.write<int64_t>(attackHold);
+		saved_game.write<int64_t>(attackHoldTime);
 		saved_game.write<float>(shootAngles);
 		saved_game.write<int32_t>(rank);
 		saved_game.write<int32_t>(behaviorState);
 		saved_game.write<int32_t>(defaultBehavior);
 		saved_game.write<int32_t>(tempBehavior);
 		saved_game.write<int32_t>(ignorePain);
-		saved_game.write<int32_t>(duckDebounceTime);
-		saved_game.write<int32_t>(walkDebounceTime);
-		saved_game.write<int32_t>(enemyCheckDebounceTime);
-		saved_game.write<int32_t>(investigateDebounceTime);
+		saved_game.write<int64_t>(duckDebounceTime);
+		saved_game.write<int64_t>(walkDebounceTime);
+		saved_game.write<int64_t>(enemyCheckDebounceTime);
+		saved_game.write<int64_t>(investigateDebounceTime);
 		saved_game.write<int32_t>(investigateCount);
 		saved_game.write<float>(investigateGoal);
-		saved_game.write<int32_t>(investigateSoundDebounceTime);
-		saved_game.write<int32_t>(greetingDebounceTime);
+		saved_game.write<int64_t>(investigateSoundDebounceTime);
+		saved_game.write<int64_t>(greetingDebounceTime);
 		saved_game.write<int32_t>(eventOwner);
 		saved_game.write<int32_t>(coverTarg);
 		saved_game.write<int32_t>(jumpState);
@@ -438,24 +438,24 @@ public:
 		saved_game.write<int32_t>(captureGoal);
 		saved_game.write<int32_t>(defendEnt);
 		saved_game.write<int32_t>(greetEnt);
-		saved_game.write<int32_t>(goalTime);
+		saved_game.write<int64_t>(goalTime);
 		saved_game.write<int32_t>(straightToGoal);
 		saved_game.write<float>(distToGoal);
-		saved_game.write<int32_t>(navTime);
+		saved_game.write<int64_t>(navTime);
 		saved_game.write<int32_t>(blockingEntNum);
-		saved_game.write<int32_t>(blockedSpeechDebounceTime);
+		saved_game.write<int64_t>(blockedSpeechDebounceTime);
 		saved_game.write<int32_t>(lastSideStepSide);
-		saved_game.write<int32_t>(sideStepHoldTime);
+		saved_game.write<int64_t>(sideStepHoldTime);
 		saved_game.write<int32_t>(homeWp);
 		saved_game.write<int32_t>(avoidSide);
 		saved_game.write<int32_t>(leaderAvoidSide);
 		saved_game.write<int32_t>(lastAvoidSteerSide);
-		saved_game.write<int32_t>(lastAvoidSteerSideDebouncer);
+		saved_game.write<int64_t>(lastAvoidSteerSideDebouncer);
 		saved_game.write<int32_t>(group);
 		saved_game.write<int32_t>(troop);
 		saved_game.write<float>(lastPathAngles);
 		saved_game.write<>(stats);
-		saved_game.write<int32_t>(aimErrorDebounceTime);
+		saved_game.write<int64_t>(aimErrorDebounceTime);
 		saved_game.write<float>(lastAimErrorYaw);
 		saved_game.write<float>(lastAimErrorPitch);
 		saved_game.write<float>(aimOfs);
@@ -469,7 +469,7 @@ public:
 		saved_game.skip(2);
 		saved_game.write<float>(lastClearOrigin);
 		saved_game.write<int32_t>(consecutiveBlockedMoves);
-		saved_game.write<int32_t>(blockedDebounceTime);
+		saved_game.write<int64_t>(blockedDebounceTime);
 		saved_game.write<int32_t>(shoveCount);
 		saved_game.write<int32_t>(blockedEntity);
 		saved_game.write<float>(blockedTargetPosition);
@@ -479,76 +479,76 @@ public:
 		saved_game.write<float>(jumpMaxXYDist);
 		saved_game.write<float>(jumpMazZDist);
 		saved_game.write<int32_t>(jumpSide);
-		saved_game.write<int32_t>(jumpTime);
-		saved_game.write<int32_t>(jumpBackupTime);
-		saved_game.write<int32_t>(jumpNextCheckTime);
+		saved_game.write<int64_t>(jumpTime);
+		saved_game.write<int64_t>(jumpBackupTime);
+		saved_game.write<int64_t>(jumpNextCheckTime);
 		saved_game.write<float>(blockedDest);
 		saved_game.write<int32_t>(combatPoint);
 		saved_game.write<int32_t>(lastFailedCombatPoint);
 		saved_game.write<int32_t>(movementSpeech);
 		saved_game.write<float>(movementSpeechChance);
-		saved_game.write<int32_t>(nextBStateThink);
+		saved_game.write<int64_t>(nextBStateThink);
 		saved_game.write<>(last_ucmd);
 		saved_game.write<int32_t>(combatMove);
 		saved_game.write<int32_t>(goalRadius);
-		saved_game.write<int32_t>(pauseTime);
-		saved_game.write<int32_t>(standTime);
+		saved_game.write<int64_t>(pauseTime);
+		saved_game.write<int64_t>(standTime);
 		saved_game.write<int32_t>(localState);
 		saved_game.write<int32_t>(squadState);
-		saved_game.write<int32_t>(confusionTime);
-		saved_game.write<int32_t>(charmedTime);
-		saved_game.write<int32_t>(controlledTime);
-		saved_game.write<int32_t>(surrenderTime);
-		saved_game.write<int32_t>(kneelTime);
+		saved_game.write<int64_t>(confusionTime);
+		saved_game.write<int64_t>(charmedTime);
+		saved_game.write<int64_t>(controlledTime);
+		saved_game.write<int64_t>(surrenderTime);
+		saved_game.write<int64_t>(kneelTime);
 		saved_game.write<float>(enemyLaggedPos);
 		saved_game.write<int32_t>(watchTarget);
 		saved_game.write<int32_t>(ffireCount);
-		saved_game.write<int32_t>(ffireDebounce);
-		saved_game.write<int32_t>(ffireFadeDebounce);
+		saved_game.write<int64_t>(ffireDebounce);
+		saved_game.write<int64_t>(ffireFadeDebounce);
 	}
 
 	void sg_import(
 		df3::SavedGameHelper& saved_game)
 	{
-		saved_game.read<int32_t>(timeOfDeath);
+		saved_game.read<int64_t>(timeOfDeath);
 		saved_game.read<int32_t>(touchedByPlayer);
 		saved_game.read<int32_t>(enemyLastVisibility);
-		saved_game.read<int32_t>(aimTime);
+		saved_game.read<int64_t>(aimTime);
 		saved_game.read<float>(desiredYaw);
 		saved_game.read<float>(desiredPitch);
 		saved_game.read<float>(lockedDesiredYaw);
 		saved_game.read<float>(lockedDesiredPitch);
 		saved_game.read<int32_t>(aimingBeam);
 		saved_game.read<float>(enemyLastSeenLocation);
-		saved_game.read<int32_t>(enemyLastSeenTime);
+		saved_game.read<int64_t>(enemyLastSeenTime);
 		saved_game.read<float>(enemyLastHeardLocation);
-		saved_game.read<int32_t>(enemyLastHeardTime);
+		saved_game.read<int64_t>(enemyLastHeardTime);
 		saved_game.read<int32_t>(lastAlertID);
 		saved_game.read<int32_t>(eFlags);
 		saved_game.read<int32_t>(aiFlags);
 		saved_game.read<int32_t>(currentAmmo);
-		saved_game.read<int32_t>(shotTime);
+		saved_game.read<int64_t>(shotTime);
 		saved_game.read<int32_t>(burstCount);
 		saved_game.read<int32_t>(burstMin);
 		saved_game.read<int32_t>(burstMean);
 		saved_game.read<int32_t>(burstMax);
-		saved_game.read<int32_t>(burstSpacing);
-		saved_game.read<int32_t>(attackHold);
-		saved_game.read<int32_t>(attackHoldTime);
+		saved_game.read<int64_t>(burstSpacing);
+		saved_game.read<int64_t>(attackHold);
+		saved_game.read<int64_t>(attackHoldTime);
 		saved_game.read<float>(shootAngles);
 		saved_game.read<int32_t>(rank);
 		saved_game.read<int32_t>(behaviorState);
 		saved_game.read<int32_t>(defaultBehavior);
 		saved_game.read<int32_t>(tempBehavior);
 		saved_game.read<int32_t>(ignorePain);
-		saved_game.read<int32_t>(duckDebounceTime);
-		saved_game.read<int32_t>(walkDebounceTime);
-		saved_game.read<int32_t>(enemyCheckDebounceTime);
-		saved_game.read<int32_t>(investigateDebounceTime);
+		saved_game.read<int64_t>(duckDebounceTime);
+		saved_game.read<int64_t>(walkDebounceTime);
+		saved_game.read<int64_t>(enemyCheckDebounceTime);
+		saved_game.read<int64_t>(investigateDebounceTime);
 		saved_game.read<int32_t>(investigateCount);
 		saved_game.read<float>(investigateGoal);
-		saved_game.read<int32_t>(investigateSoundDebounceTime);
-		saved_game.read<int32_t>(greetingDebounceTime);
+		saved_game.read<int64_t>(investigateSoundDebounceTime);
+		saved_game.read<int64_t>(greetingDebounceTime);
 		saved_game.read<int32_t>(eventOwner);
 		saved_game.read<int32_t>(coverTarg);
 		saved_game.read<int32_t>(jumpState);
@@ -560,24 +560,24 @@ public:
 		saved_game.read<int32_t>(captureGoal);
 		saved_game.read<int32_t>(defendEnt);
 		saved_game.read<int32_t>(greetEnt);
-		saved_game.read<int32_t>(goalTime);
+		saved_game.read<int64_t>(goalTime);
 		saved_game.read<int32_t>(straightToGoal);
 		saved_game.read<float>(distToGoal);
-		saved_game.read<int32_t>(navTime);
+		saved_game.read<int64_t>(navTime);
 		saved_game.read<int32_t>(blockingEntNum);
-		saved_game.read<int32_t>(blockedSpeechDebounceTime);
+		saved_game.read<int64_t>(blockedSpeechDebounceTime);
 		saved_game.read<int32_t>(lastSideStepSide);
-		saved_game.read<int32_t>(sideStepHoldTime);
+		saved_game.read<int64_t>(sideStepHoldTime);
 		saved_game.read<int32_t>(homeWp);
 		saved_game.read<int32_t>(avoidSide);
 		saved_game.read<int32_t>(leaderAvoidSide);
 		saved_game.read<int32_t>(lastAvoidSteerSide);
-		saved_game.read<int32_t>(lastAvoidSteerSideDebouncer);
+		saved_game.read<int64_t>(lastAvoidSteerSideDebouncer);
 		saved_game.read<int32_t>(group);
 		saved_game.read<int32_t>(troop);
 		saved_game.read<float>(lastPathAngles);
 		saved_game.read<>(stats);
-		saved_game.read<int32_t>(aimErrorDebounceTime);
+		saved_game.read<int64_t>(aimErrorDebounceTime);
 		saved_game.read<float>(lastAimErrorYaw);
 		saved_game.read<float>(lastAimErrorPitch);
 		saved_game.read<float>(aimOfs);
@@ -591,7 +591,7 @@ public:
 		saved_game.skip(2);
 		saved_game.read<float>(lastClearOrigin);
 		saved_game.read<int32_t>(consecutiveBlockedMoves);
-		saved_game.read<int32_t>(blockedDebounceTime);
+		saved_game.read<int64_t>(blockedDebounceTime);
 		saved_game.read<int32_t>(shoveCount);
 		saved_game.read<int32_t>(blockedEntity);
 		saved_game.read<float>(blockedTargetPosition);
@@ -601,32 +601,32 @@ public:
 		saved_game.read<float>(jumpMaxXYDist);
 		saved_game.read<float>(jumpMazZDist);
 		saved_game.read<int32_t>(jumpSide);
-		saved_game.read<int32_t>(jumpTime);
-		saved_game.read<int32_t>(jumpBackupTime);
-		saved_game.read<int32_t>(jumpNextCheckTime);
+		saved_game.read<int64_t>(jumpTime);
+		saved_game.read<int64_t>(jumpBackupTime);
+		saved_game.read<int64_t>(jumpNextCheckTime);
 		saved_game.read<float>(blockedDest);
 		saved_game.read<int32_t>(combatPoint);
 		saved_game.read<int32_t>(lastFailedCombatPoint);
 		saved_game.read<int32_t>(movementSpeech);
 		saved_game.read<float>(movementSpeechChance);
-		saved_game.read<int32_t>(nextBStateThink);
+		saved_game.read<int64_t>(nextBStateThink);
 		saved_game.read<>(last_ucmd);
 		saved_game.read<int32_t>(combatMove);
 		saved_game.read<int32_t>(goalRadius);
-		saved_game.read<int32_t>(pauseTime);
-		saved_game.read<int32_t>(standTime);
+		saved_game.read<int64_t>(pauseTime);
+		saved_game.read<int64_t>(standTime);
 		saved_game.read<int32_t>(localState);
 		saved_game.read<int32_t>(squadState);
-		saved_game.read<int32_t>(confusionTime);
-		saved_game.read<int32_t>(charmedTime);
-		saved_game.read<int32_t>(controlledTime);
-		saved_game.read<int32_t>(surrenderTime);
-		saved_game.read<int32_t>(kneelTime);
+		saved_game.read<int64_t>(confusionTime);
+		saved_game.read<int64_t>(charmedTime);
+		saved_game.read<int64_t>(controlledTime);
+		saved_game.read<int64_t>(surrenderTime);
+		saved_game.read<int64_t>(kneelTime);
 		saved_game.read<float>(enemyLaggedPos);
 		saved_game.read<int32_t>(watchTarget);
 		saved_game.read<int32_t>(ffireCount);
-		saved_game.read<int32_t>(ffireDebounce);
-		saved_game.read<int32_t>(ffireFadeDebounce);
+		saved_game.read<int64_t>(ffireDebounce);
+		saved_game.read<int64_t>(ffireFadeDebounce);
 	}
 }; // gNPC_t
 

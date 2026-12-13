@@ -106,7 +106,7 @@ static qboolean NPC_Jump( vec3_t dest, int goalEntNum )
 				{//cap it
 					elapsedTime = floor( travelTime );
 				}
-				EvaluateTrajectory( &tr, level.time + elapsedTime, testPos );
+				EvaluateTrajectory( &tr, level.time + DF3_MsToUs( elapsedTime ), testPos );
 				//FUCK IT, always check for do not enter...
 				gi.trace( &trace, lastPos, NPC->mins, NPC->maxs, testPos, NPC->s.number, NPC->clipmask|CONTENTS_BOTCLIP, (EG2_Collision)0, 0 );
 				/*
@@ -286,7 +286,7 @@ qboolean NPC_TryJump(const vec3_t& pos,	float max_xy_dist, float max_z_diff)
 {
 	if (NPC_CanTryJump())
 	{
-		NPCInfo->jumpNextCheckTime	= level.time + Q_irand(1000, 2000);
+		NPCInfo->jumpNextCheckTime	= level.time + DF3_MsToUs( Q_irand(1000, 2000) );
 
 		VectorCopy(pos, NPCInfo->jumpDest);
 
@@ -316,7 +316,7 @@ qboolean NPC_TryJump(gentity_t *goal,	float max_xy_dist, float max_z_diff)
 {
 	if (NPC_CanTryJump())
 	{
-		NPCInfo->jumpNextCheckTime	= level.time + Q_irand(1000, 3000);
+		NPCInfo->jumpNextCheckTime	= level.time + DF3_MsToUs( Q_irand(1000, 3000) );
 
 		// Can't Jump At Targets In The Air
 		//---------------------------------
@@ -417,8 +417,8 @@ qboolean NPC_TryJump()
 			}
 
 			// TODO: We may want to test to see if it is safe to back up here?
-			NPCInfo->jumpBackupTime = level.time + 1000;
-			TIMER_Set(NPC, "jumpBackupDebounce", 5000);
+			NPCInfo->jumpBackupTime = level.time + DF3_MsToUs( 1000 );
+			TIMER_Set(NPC, "jumpBackupDebounce", DF3_MsToUs( 5000 ));
 			return qtrue;
 		}
 	}
@@ -555,7 +555,7 @@ qboolean NPC_TryJump()
 		NPC->client->ps.weaponTime			 = NPC->client->ps.torsoAnimTimer;
 		NPC->client->ps.forcePowersActive	|= ( 1 << FP_LEVITATION );
 		ucmd.forwardmove					 = 0;
-		NPCInfo->jumpTime					 = 1;
+		NPCInfo->jumpTime					 = DF3_MsToUs( 1 );
 
 		VectorClear(NPC->client->ps.moveDir);
 		TIMER_Set(NPC, "duck", -level.time);

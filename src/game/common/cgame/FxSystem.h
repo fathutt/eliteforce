@@ -41,12 +41,12 @@ extern void	CG_CalcEntityLerpPositions( centity_t * );
 
 struct SFxHelper
 {
-	int		mTime;
-	int		mFrameTime;
-	float	mFloatFrameTime;
+	int64_t	mTime;
+	int64_t	mFrameTime;
+	float		mFloatFrameTime;
 
 	void	Init();
-	void	AdjustTime( int time );
+	void	AdjustTime( int64_t time );
 
 	// These functions are wrapped and used by the fx system in case it makes things a bit more portable
 	void	Print( const char *msg, ... );
@@ -76,7 +76,7 @@ struct SFxHelper
 
 	void	AddPolyToScene( int shader, int count, polyVert_t *verts );
 
-	void	CameraShake( vec3_t origin, float intensity, int radius, int time );
+	void	CameraShake( vec3_t origin, float intensity, int radius, int64_t time );
 };
 
 extern SFxHelper	theFxHelper;

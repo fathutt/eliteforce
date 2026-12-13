@@ -435,8 +435,8 @@ happen before SV_Frame is called
 */
 static void SV_HashTrajectory( df3::Crc32 &crc, const trajectory_t &tr ) {
 	crc.updateI32( (int32_t)tr.trType );
-	crc.updateI32( tr.trTime );
-	crc.updateI32( tr.trDuration );
+	crc.updateI64( tr.trTime );
+	crc.updateI64( tr.trDuration );
 	crc.updateVec3( tr.trBase );
 	crc.updateVec3( tr.trDelta );
 }
@@ -449,15 +449,15 @@ static void SV_ComputeWorldCrc( unsigned int &outPlayer, unsigned int &outEntiti
 	if ( svs.clients && svs.clients[0].state >= CS_CONNECTED && svs.clients[0].gentity && svs.clients[0].gentity->client ) {
 		const playerState_t *ps = svs.clients[0].gentity->client;
 		playerCrc.updateU8( 1 );
-		playerCrc.updateI32( ps->commandTime );
+		playerCrc.updateI64( ps->commandTime );
 		playerCrc.updateI32( ps->pm_type );
 		playerCrc.updateI32( ps->bobCycle );
 		playerCrc.updateI32( ps->pm_flags );
-		playerCrc.updateI32( ps->pm_time );
+		playerCrc.updateI64( ps->pm_time );
 		playerCrc.updateVec3( ps->origin );
 		playerCrc.updateVec3( ps->velocity );
-		playerCrc.updateI32( ps->weaponTime );
-		playerCrc.updateI32( ps->weaponChargeTime );
+		playerCrc.updateI64( ps->weaponTime );
+		playerCrc.updateI64( ps->weaponChargeTime );
 		playerCrc.updateI32( ps->gravity );
 		playerCrc.updateI32( ps->leanofs );
 		playerCrc.updateI32( ps->friction );
@@ -465,9 +465,9 @@ static void SV_ComputeWorldCrc( unsigned int &outPlayer, unsigned int &outEntiti
 		for ( int i = 0; i < 3; ++i ) playerCrc.updateI32( ps->delta_angles[i] );
 		playerCrc.updateI32( ps->groundEntityNum );
 		playerCrc.updateI32( ps->legsAnim );
-		playerCrc.updateI32( ps->legsAnimTimer );
+		playerCrc.updateI64( ps->legsAnimTimer );
 		playerCrc.updateI32( ps->torsoAnim );
-		playerCrc.updateI32( ps->torsoAnimTimer );
+		playerCrc.updateI64( ps->torsoAnimTimer );
 		playerCrc.updateI32( ps->movementDir );
 		playerCrc.updateI32( ps->eFlags );
 		playerCrc.updateI32( ps->eventSequence );
@@ -484,7 +484,7 @@ static void SV_ComputeWorldCrc( unsigned int &outPlayer, unsigned int &outEntiti
 		playerCrc.updateI32( ps->viewheight );
 		for ( int i = 0; i < MAX_STATS; ++i ) playerCrc.updateI32( ps->stats[i] );
 		for ( int i = 0; i < MAX_PERSISTANT; ++i ) playerCrc.updateI32( ps->persistant[i] );
-		for ( int i = 0; i < MAX_POWERUPS; ++i ) playerCrc.updateI32( ps->powerups[i] );
+		for ( int i = 0; i < MAX_POWERUPS; ++i ) playerCrc.updateI64( ps->powerups[i] );
 		for ( int i = 0; i < MAX_AMMO; ++i ) playerCrc.updateI32( ps->ammo[i] );
 		for ( int i = 0; i < MAX_INVENTORY; ++i ) playerCrc.updateI32( ps->inventory[i] );
 		playerCrc.updateI32( (int32_t)ps->saberInFlight );
@@ -527,8 +527,8 @@ static void SV_ComputeWorldCrc( unsigned int &outPlayer, unsigned int &outEntiti
 		entCrc.updateI32( s.eFlags );
 		SV_HashTrajectory( entCrc, s.pos );
 		SV_HashTrajectory( entCrc, s.apos );
-		entCrc.updateI32( s.time );
-		entCrc.updateI32( s.time2 );
+		entCrc.updateI64( s.time );
+		entCrc.updateI64( s.time2 );
 		entCrc.updateVec3( s.origin );
 		entCrc.updateVec3( s.origin2 );
 		entCrc.updateVec3( s.angles );
@@ -549,9 +549,9 @@ static void SV_ComputeWorldCrc( unsigned int &outPlayer, unsigned int &outEntiti
 		entCrc.updateI32( s.powerups );
 		entCrc.updateI32( s.weapon );
 		entCrc.updateI32( s.legsAnim );
-		entCrc.updateI32( s.legsAnimTimer );
+		entCrc.updateI64( s.legsAnimTimer );
 		entCrc.updateI32( s.torsoAnim );
-		entCrc.updateI32( s.torsoAnimTimer );
+		entCrc.updateI64( s.torsoAnimTimer );
 		entCrc.updateI32( s.scale );
 		entCrc.updateI32( (int32_t)s.saberInFlight );
 		entCrc.updateI32( (int32_t)s.saberActive );
@@ -611,19 +611,11 @@ void SV_Frame( int64_t usec ) {
 		if ( frameMsec < 1 ) {
 			frameMsec = 1;
 		}
-		frameUsec = DF3_MsToUs( frameMsec );
+		frameUsec = (int64_t)frameMsec * DF3_USEC_PER_MSEC;
 	}
 
 	sv.timeResidual += usec;
 	if ( sv.timeResidual < frameUsec ) {
-		return;
-	}
-
-	// Temporary ENG-17 guard while gamecode boundary is still 32-bit msec;
-	// removed in ENG-13 once game simulation uses int64_t usec natively.
-	if ( DF3_UsToMs( sv.time ) > 0x70000000 ) {
-		SV_Shutdown( "Restarting server due to time wrapping" );
-		Com_Printf("You win.  if you can play this long and not die, you deserve to win.\n");
 		return;
 	}
 
@@ -647,10 +639,10 @@ void SV_Frame( int64_t usec ) {
 	while ( sv.timeResidual >= frameUsec ) {
 		sv.timeResidual -= frameUsec;
 		sv.time += frameUsec;
-		re.G2API_SetTime( DF3_UsToMs( sv.time ), G2T_SV_TIME );
+		re.G2API_SetTime( sv.time, G2T_SV_TIME );
 
 		// let everything in the world think and move
-		ge->RunFrame( DF3_UsToMs( sv.time ) );
+		ge->RunFrame( sv.time );
 
 		sv.journalTick++;
 		int hashStride = 0;

@@ -93,7 +93,7 @@ void WP_FireTurboLaserMissile( gentity_t *ent, vec3_t start, vec3_t dir )
 
 	//don't let them last forever
 	missile->e_ThinkFunc = thinkF_G_FreeEntity;
-	missile->nextthink = level.time + 10000;//at 20000 speed, that should be more than enough
+	missile->nextthink = level.time + DF3_MsToUs( 10000 );//at 20000 speed, that should be more than enough
 }
 
 // Emplaced Gun

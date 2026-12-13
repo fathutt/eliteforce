@@ -53,7 +53,7 @@ void BubbleShield_TurnOn()
 	if (!BubbleShield_IsOn())
 	{
 		NPC->flags |= FL_SHIELDED;
-		NPC->client->ps.powerups[PW_GALAK_SHIELD] = Q3_INFINITE;
+		NPC->client->ps.powerups[PW_GALAK_SHIELD] = TIME_INFINITE;
 		gi.G2API_SetSurfaceOnOff( &NPC->ghoul2[NPC->playerModel], "force_shield", TURN_ON );
 	}
 }
@@ -85,7 +85,7 @@ void BubbleShield_PushEnt(gentity_t* pushed, vec3_t smackDir)
  	pushed->s.powerups |= (1 << PW_SHOCKED);
 	if (pushed->client)
 	{
-		pushed->client->ps.powerups[PW_SHOCKED] = level.time + 1000;
+		pushed->client->ps.powerups[PW_SHOCKED] = level.time + DF3_MsToUs( 1000 );
 	}
 }
 
@@ -176,10 +176,10 @@ void BubbleShield_Update()
 	{
 		// Check On Timers To Raise And Lower Shields
 		//--------------------------------------------
-		if ((level.time - NPCInfo->enemyLastSeenTime)<1000 && TIMER_Done(NPC, "ShieldsUp"))
+		if ((level.time - NPCInfo->enemyLastSeenTime)<DF3_MsToUs( 1000 ) && TIMER_Done(NPC, "ShieldsUp"))
 		{
-			TIMER_Set(NPC, "ShieldsDown", 2000);		// Drop Shields
-			TIMER_Set(NPC, "ShieldsUp", Q_irand(4000, 5000));	// Then Bring Them Back Up For At Least 3 sec
+			TIMER_Set(NPC, "ShieldsDown", DF3_MsToUs( 2000 ));		// Drop Shields
+			TIMER_Set(NPC, "ShieldsUp", DF3_MsToUs( Q_irand(4000, 5000) ));	// Then Bring Them Back Up For At Least 3 sec
 		}
 
 		BubbleShield_TurnOn();

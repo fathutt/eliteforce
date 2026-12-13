@@ -176,12 +176,12 @@ CG_ReflectVelocity
 */
 void CG_ReflectVelocity( localEntity_t *le, trace_t *trace )
 {
-	vec3_t	velocity;
-	float	dot;
-	int		hitTime;
+	vec3_t		velocity;
+	float		dot;
+	int64_t	hitTime;
 
 	// reflect the velocity on the trace plane
-	hitTime = cg.time - cg.frametime + cg.frametime * trace->fraction;
+	hitTime = cg.time - cg.frametime + ( static_cast<int64_t>( static_cast<double>( cg.frametime ) * trace->fraction ) );
 	EvaluateTrajectoryDelta( &le->pos, hitTime, velocity );
 	dot = DotProduct( velocity, trace->plane.normal );
 	VectorMA( velocity, -2*dot, trace->plane.normal, le->pos.trDelta );
@@ -194,7 +194,7 @@ void CG_ReflectVelocity( localEntity_t *le, trace_t *trace )
 	// check for stop, making sure that even on low FPS systems it doesn't bobble
 	if ( trace->allsolid ||
 		( trace->plane.normal[2] > 0 &&
-		( le->pos.trDelta[2] < 40 || le->pos.trDelta[2] < -cg.frametime * le->pos.trDelta[2] ) ) )
+		( le->pos.trDelta[2] < 40 || le->pos.trDelta[2] < -DF3_UsToMsF( cg.frametime ) * le->pos.trDelta[2] ) ) )
 	{
 		le->pos.trType = TR_STATIONARY;
 	}
@@ -210,7 +210,7 @@ void CG_AddFragment( localEntity_t *le )
 	vec3_t	newOrigin;
 	trace_t	trace;
 	// used to sink into the ground, but it looks better to maybe just fade them out
-	int		t;
+	int64_t	t;
 
 	t = le->endTime - cg.time;
 
@@ -218,7 +218,7 @@ void CG_AddFragment( localEntity_t *le )
 	{
 		le->refEntity.renderfx |= RF_ALPHA_FADE;
 		le->refEntity.shaderRGBA[0] = le->refEntity.shaderRGBA[1] = le->refEntity.shaderRGBA[2] = 255;
-		le->refEntity.shaderRGBA[3] = ((float)t / FRAG_FADE_TIME) * 255.0f;
+		le->refEntity.shaderRGBA[3] = DF3_UsRatio( t, FRAG_FADE_TIME ) * 255.0f;
 	}
 
 	if ( le->pos.trType == TR_STATIONARY )
@@ -303,7 +303,7 @@ void CG_AddTeleporterEffect( localEntity_t *le ) {
 
 	re = &le->refEntity;
 
-	c = ( le->endTime - cg.time ) / ( float ) ( le->endTime - le->startTime );
+	c = DF3_UsRatio( le->endTime - cg.time, le->endTime - le->startTime );
 
 	re->shaderRGBA[0] =
 	re->shaderRGBA[1] =
@@ -322,7 +322,7 @@ void CG_AddFadeRGB( localEntity_t *le ) {
 
 	re = &le->refEntity;
 
-	c = ( le->endTime - cg.time ) * le->lifeRate;
+	c = DF3_UsToMsF( le->endTime - cg.time ) * le->lifeRate;
 	c *= 0xff;
 
 	re->shaderRGBA[0] = le->color[0] * c;
@@ -347,7 +347,7 @@ static void CG_AddPuff( localEntity_t *le ) {
 	re = &le->refEntity;
 
 	// fade / grow time
-	c = ( le->endTime - cg.time ) / (float)( le->endTime - le->startTime );
+	c = DF3_UsRatio( le->endTime - cg.time, le->endTime - le->startTime );
 
 	re->shaderRGBA[0] = le->color[0] * c;
 	re->shaderRGBA[1] = le->color[1] * c;
@@ -383,7 +383,7 @@ static void CG_AddLocalLight( localEntity_t *le )
 	{
 		float		light;
 
-		light = (float)( cg.time - le->startTime ) / ( le->endTime - le->startTime );
+		light = DF3_UsRatio( cg.time - le->startTime, le->endTime - le->startTime );
 
 		if ( light < 0.5 )
 		{
@@ -411,7 +411,7 @@ static void CG_AddFadeModel( localEntity_t *le )
 		return;
 	}
 
-	float frac = 1.0f - ((float)( cg.time - le->startTime )/(float)( le->endTime - le->startTime ));
+	float frac = 1.0f - DF3_UsRatio( cg.time - le->startTime, le->endTime - le->startTime );
 
 	ent->shaderRGBA[0] = le->color[0] * frac;
 	ent->shaderRGBA[1] = le->color[1] * frac;
@@ -430,7 +430,7 @@ static void CG_AddFadeScaleModel( localEntity_t *le )
 {
 	refEntity_t	*ent = &le->refEntity;
 
-	float frac = ( cg.time - le->startTime )/((float)( le->endTime - le->startTime ));
+	float frac = DF3_UsRatio( cg.time - le->startTime, le->endTime - le->startTime );
 
 	frac *= frac * frac; // yes, this is completely ridiculous...but it causes the shell to grow slowly then "explode" at the end
 

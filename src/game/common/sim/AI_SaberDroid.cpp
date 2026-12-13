@@ -26,7 +26,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "sim/wp_saber.h"
 
 extern void WP_DeactivateSaber( gentity_t *self, qboolean clearLength = qfalse );
-extern int PM_AnimLength( int index, animNumber_t anim );
+extern int64_t PM_AnimLength( int index, animNumber_t anim );
 
 qboolean NPC_CheckPlayerTeamStealth( void );
 
@@ -140,17 +140,17 @@ void NPC_BSSaberDroid_Patrol( void )
 					{//an enemy
 						G_SetEnemy( NPC, level.alertEvents[alertEvent].owner );
 						//NPCInfo->enemyLastSeenTime = level.time;
-						TIMER_Set( NPC, "attackDelay", Q_irand( 500, 2500 ) );
+						TIMER_Set( NPC, "attackDelay", DF3_MsToUs( Q_irand( 500, 2500 ) ) );
 					}
 				}
 				else
 				{//FIXME: get more suspicious over time?
 					//Save the position for movement (if necessary)
 					VectorCopy( level.alertEvents[alertEvent].position, NPCInfo->investigateGoal );
-					NPCInfo->investigateDebounceTime = level.time + Q_irand( 500, 1000 );
+					NPCInfo->investigateDebounceTime = level.time + DF3_MsToUs( Q_irand( 500, 1000 ) );
 					if ( level.alertEvents[alertEvent].level == AEL_SUSPICIOUS )
 					{//suspicious looks longer
-						NPCInfo->investigateDebounceTime += Q_irand( 500, 2500 );
+						NPCInfo->investigateDebounceTime += DF3_MsToUs( Q_irand( 500, 2500 ) );
 					}
 				}
 			}
@@ -203,44 +203,44 @@ int SaberDroid_PowerLevelForSaberAnim( gentity_t *self )
 	switch ( self->client->ps.legsAnim )
 	{
 	case BOTH_A2_TR_BL:
-		if ( self->client->ps.torsoAnimTimer <= 200 )
+		if ( self->client->ps.torsoAnimTimer <= DF3_MsToUs( 200 ) )
 		{//end of anim
 			return FORCE_LEVEL_0;
 		}
-		else if ( PM_AnimLength( self->client->clientInfo.animFileIndex, (animNumber_t)self->client->ps.legsAnim ) - self->client->ps.torsoAnimTimer < 200 )
+		else if ( PM_AnimLength( self->client->clientInfo.animFileIndex, (animNumber_t)self->client->ps.legsAnim ) - self->client->ps.torsoAnimTimer < DF3_MsToUs( 200 ) )
 		{//beginning of anim
 			return FORCE_LEVEL_0;
 		}
 		return FORCE_LEVEL_2;
 		break;
 	case BOTH_A1_BL_TR:
-		if ( self->client->ps.torsoAnimTimer <= 300 )
+		if ( self->client->ps.torsoAnimTimer <= DF3_MsToUs( 300 ) )
 		{//end of anim
 			return FORCE_LEVEL_0;
 		}
-		else if ( PM_AnimLength( self->client->clientInfo.animFileIndex, (animNumber_t)self->client->ps.legsAnim ) - self->client->ps.torsoAnimTimer < 200 )
+		else if ( PM_AnimLength( self->client->clientInfo.animFileIndex, (animNumber_t)self->client->ps.legsAnim ) - self->client->ps.torsoAnimTimer < DF3_MsToUs( 200 ) )
 		{//beginning of anim
 			return FORCE_LEVEL_0;
 		}
 		return FORCE_LEVEL_1;
 		break;
 	case BOTH_A1__L__R:
-		if ( self->client->ps.torsoAnimTimer <= 250 )
+		if ( self->client->ps.torsoAnimTimer <= DF3_MsToUs( 250 ) )
 		{//end of anim
 			return FORCE_LEVEL_0;
 		}
-		else if ( PM_AnimLength( self->client->clientInfo.animFileIndex, (animNumber_t)self->client->ps.legsAnim ) - self->client->ps.torsoAnimTimer < 150 )
+		else if ( PM_AnimLength( self->client->clientInfo.animFileIndex, (animNumber_t)self->client->ps.legsAnim ) - self->client->ps.torsoAnimTimer < DF3_MsToUs( 150 ) )
 		{//beginning of anim
 			return FORCE_LEVEL_0;
 		}
 		return FORCE_LEVEL_1;
 		break;
 	case BOTH_A3__L__R:
-		if ( self->client->ps.torsoAnimTimer <= 200 )
+		if ( self->client->ps.torsoAnimTimer <= DF3_MsToUs( 200 ) )
 		{//end of anim
 			return FORCE_LEVEL_0;
 		}
-		else if ( PM_AnimLength( self->client->clientInfo.animFileIndex, (animNumber_t)self->client->ps.legsAnim ) - self->client->ps.torsoAnimTimer < 300 )
+		else if ( PM_AnimLength( self->client->clientInfo.animFileIndex, (animNumber_t)self->client->ps.legsAnim ) - self->client->ps.torsoAnimTimer < DF3_MsToUs( 300 ) )
 		{//beginning of anim
 			return FORCE_LEVEL_0;
 		}
@@ -286,7 +286,7 @@ void NPC_SaberDroid_PickAttack( void )
 	NPC->client->ps.saberBlocking = saberMoveData[NPC->client->ps.saberMove].blocking;
 	if ( saberMoveData[NPC->client->ps.saberMove].trailLength > 0 )
 	{
-		NPC->client->ps.SaberActivateTrail( saberMoveData[NPC->client->ps.saberMove].trailLength ); // saber trail lasts for 75ms...feel free to change this if you want it longer or shorter
+		NPC->client->ps.SaberActivateTrail( DF3_MsToUs( saberMoveData[NPC->client->ps.saberMove].trailLength ) ); // saber trail lasts for 75ms...feel free to change this if you want it longer or shorter
 	}
 	else
 	{
@@ -413,11 +413,11 @@ void NPC_BSSaberDroid_Attack( void )
 				NPC_SaberDroid_PickAttack();
 				if ( NPCInfo->rank > RANK_CREWMAN )
 				{
-					TIMER_Set( NPC, "attackDelay", NPC->client->ps.weaponTime+Q_irand(0, 1000) );
+					TIMER_Set( NPC, "attackDelay", NPC->client->ps.weaponTime + DF3_MsToUs( Q_irand(0, 1000) ) );
 				}
 				else
 				{
-					TIMER_Set( NPC, "attackDelay", NPC->client->ps.weaponTime+Q_irand( 0, 1000 )+(Q_irand( 0, (3-g_spskill->integer)*2 )*500) );
+					TIMER_Set( NPC, "attackDelay", NPC->client->ps.weaponTime + DF3_MsToUs( Q_irand( 0, 1000 ) + (Q_irand( 0, (3-g_spskill->integer)*2 )*500) ) );
 				}
 			}
 		}
@@ -443,7 +443,7 @@ void NPC_BSSD_Default( void )
 		}
 
 		NPC_BSSaberDroid_Attack();
-		TIMER_Set( NPC, "inactiveDelay", Q_irand( 2000, 4000 ) );
+		TIMER_Set( NPC, "inactiveDelay", DF3_MsToUs( Q_irand( 2000, 4000 ) ) );
 	}
 	if ( !NPC->client->ps.weaponTime )
 	{

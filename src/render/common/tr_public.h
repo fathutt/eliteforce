@@ -251,11 +251,11 @@ typedef struct {
 	int			(*G2API_AddBoltSurfNum)(CGhoul2Info *ghlInfo, const int surfIndex);
 	int			(*G2API_AddSurface)(CGhoul2Info *ghlInfo, int surfaceNumber, int polyNumber,
 					float BarycentricI, float BarycentricJ, int lod);
-	void		(*G2API_AnimateG2Models)(CGhoul2Info_v &ghoul2, int AcurrentTime, CRagDollUpdateParams *params);
+	void		(*G2API_AnimateG2Models)(CGhoul2Info_v &ghoul2, int64_t AcurrentTime, CRagDollUpdateParams *params);
 	qboolean	(*G2API_AttachEnt)(int *boltInfo, CGhoul2Info *ghlInfoTo, int toBoltIndex, int entNum, int toModelNum);
 	qboolean	(*G2API_AttachG2Model)(CGhoul2Info *ghlInfo, CGhoul2Info *ghlInfoTo, int toBoltIndex, int toModel);
 	void		(*G2API_CollisionDetect)(CCollisionRecord *collRecMap, CGhoul2Info_v &ghoul2, const vec3_t angles,
-					const vec3_t position, int AframeNumber, int entNum, vec3_t rayStart, vec3_t rayEnd, vec3_t scale,
+					const vec3_t position, int64_t AframeNumber, int entNum, vec3_t rayStart, vec3_t rayEnd, vec3_t scale,
 					CMiniHeap *, EG2_Collision eG2TraceType, int useLod, float fRadius);
 	void		(*G2API_CleanGhoul2Models)(CGhoul2Info_v &ghoul2);
 	void		(*G2API_CopyGhoul2Instance)(CGhoul2Info_v &ghoul2From, CGhoul2Info_v &ghoul2To, int modelIndex);
@@ -264,28 +264,28 @@ typedef struct {
 	char*		(*G2API_GetAnimFileInternalNameIndex)(qhandle_t modelIndex);
 	int			(*G2API_GetAnimIndex)(CGhoul2Info *ghlInfo);
 	qboolean	(*G2API_GetAnimRangeIndex)(CGhoul2Info *ghlInfo, const int boneIndex, int *startFrame, int *endFrame);
-	qboolean	(*G2API_GetBoneAnim)(CGhoul2Info *ghlInfo, const char *boneName, const int AcurrentTime,
+	qboolean	(*G2API_GetBoneAnim)(CGhoul2Info *ghlInfo, const char *boneName, const int64_t AcurrentTime,
 					float *currentFrame, int *startFrame, int *endFrame, int *flags, float *animSpeed, int *);
-	qboolean	(*G2API_GetBoneAnimIndex)(CGhoul2Info *ghlInfo, const int iBoneIndex, const int AcurrentTime,
+	qboolean	(*G2API_GetBoneAnimIndex)(CGhoul2Info *ghlInfo, const int iBoneIndex, const int64_t AcurrentTime,
 					float *currentFrame, int *startFrame, int *endFrame, int *flags, float *animSpeed, int *);
 	int			(*G2API_GetBoneIndex)(CGhoul2Info *ghlInfo, const char *boneName, qboolean bAddIfNotFound);
 	qboolean	(*G2API_GetBoltMatrix)(CGhoul2Info_v &ghoul2, const int modelIndex,  const int boltIndex, mdxaBone_t *matrix,
-					const vec3_t angles, const vec3_t position, const int AframeNum, qhandle_t *modelList, const vec3_t scale);
+					const vec3_t angles, const vec3_t position, const int64_t AframeNum, qhandle_t *modelList, const vec3_t scale);
 	char*		(*G2API_GetGLAName)(CGhoul2Info *ghlInfo);
 	char*		(*G2API_GetSurfaceName)(CGhoul2Info *ghlInfo, int surfNumber);
 	int			(*G2API_GetSurfaceRenderStatus)(CGhoul2Info *ghlInfo, const char *surfaceName);
-	int			(*G2API_GetTime)(int argTime);
+	int64_t	(*G2API_GetTime)(int64_t argTime);
 	void		(*G2API_GiveMeVectorFromMatrix)(mdxaBone_t &boltMatrix, Eorientations flags, vec3_t &vec);
 	qboolean	(*G2API_HaveWeGhoul2Models)(CGhoul2Info_v &ghoul2);
-	qboolean	(*G2API_IKMove)(CGhoul2Info_v &ghoul2, int time, sharedIKMoveParams_t *params);
+	qboolean	(*G2API_IKMove)(CGhoul2Info_v &ghoul2, int64_t time, sharedIKMoveParams_t *params);
 	int			(*G2API_InitGhoul2Model)(CGhoul2Info_v &ghoul2, const char *fileName, int modelIndex,
 					qhandle_t customSkin, qhandle_t customShader, int modelFlags, int lodBias);
 	void		(*G2API_ListBones)(CGhoul2Info *ghlInfo, int frame);
 	void		(*G2API_ListSurfaces)(CGhoul2Info *ghlInfo);
 	void		(*G2API_LoadGhoul2Models)(CGhoul2Info_v &ghoul2, char *buffer);
 	void		(*G2API_LoadSaveCodeDestructGhoul2Info)(CGhoul2Info_v &ghoul2);
-	qboolean	(*G2API_PauseBoneAnim)(CGhoul2Info *ghlInfo, const char *boneName, const int AcurrentTime);
-	qboolean	(*G2API_PauseBoneAnimIndex)(CGhoul2Info *ghlInfo, const int boneIndex, const int AcurrentTime);
+	qboolean	(*G2API_PauseBoneAnim)(CGhoul2Info *ghlInfo, const char *boneName, const int64_t AcurrentTime);
+	qboolean	(*G2API_PauseBoneAnimIndex)(CGhoul2Info *ghlInfo, const int boneIndex, const int64_t AcurrentTime);
 	qhandle_t	(*G2API_PrecacheGhoul2Model)(const char *fileName);
 	qboolean	(*G2API_RagEffectorGoal)(CGhoul2Info_v &ghoul2, const char *boneName, vec3_t pos);
 	qboolean	(*G2API_RagEffectorKick)(CGhoul2Info_v &ghoul2, const char *boneName, vec3_t velocity);
@@ -298,16 +298,16 @@ typedef struct {
 	void		(*G2API_SaveGhoul2Models)(CGhoul2Info_v &ghoul2);
 	qboolean	(*G2API_SetAnimIndex)(CGhoul2Info *ghlInfo, const int index);
 	qboolean	(*G2API_SetBoneAnim)(CGhoul2Info *ghlInfo, const char *boneName, const int startFrame, const int endFrame,
-					const int flags, const float animSpeed, const int AcurrentTime, const float setFrame, const int blendTime);
+					const int flags, const float animSpeed, const int64_t AcurrentTime, const float setFrame, const int64_t blendTime);
 	qboolean	(*G2API_SetBoneAnimIndex)(CGhoul2Info *ghlInfo, const int index, const int startFrame, const int endFrame,
-					const int flags, const float animSpeed, const int AcurrentTime, const float setFrame, const int blendTime);
+					const int flags, const float animSpeed, const int64_t AcurrentTime, const float setFrame, const int64_t blendTime);
 	qboolean	(*G2API_SetBoneAngles)(CGhoul2Info *ghlInfo, const char *boneName, const vec3_t angles, const int flags,
 					const Eorientations up, const Eorientations left, const Eorientations forward, qhandle_t *modelList,
-					int blendTime, int AcurrentTime);
+					int64_t blendTime, int64_t AcurrentTime);
 	qboolean	(*G2API_SetBoneAnglesIndex)(CGhoul2Info *ghlInfo, const int index, const vec3_t angles, const int flags,
 					const Eorientations yaw, const Eorientations pitch, const Eorientations roll, qhandle_t *modelList,
-					int blendTime, int AcurrentTime);
-	qboolean	(*G2API_SetBoneIKState)(CGhoul2Info_v &ghoul2, int time, const char *boneName, int ikState,
+					int64_t blendTime, int64_t AcurrentTime);
+	qboolean	(*G2API_SetBoneIKState)(CGhoul2Info_v &ghoul2, int64_t time, const char *boneName, int ikState,
 					sharedSetBoneIKStateParams_t *params);
 	void		(*G2API_SetGhoul2ModelIndexes)(CGhoul2Info_v &ghoul2, qhandle_t *modelList, qhandle_t *skinList);
 	qboolean	(*G2API_SetLodBias)(CGhoul2Info *ghlInfo, int lodBias);
@@ -316,7 +316,7 @@ typedef struct {
 	qboolean	(*G2API_SetRootSurface)(CGhoul2Info_v &ghlInfo, const int modelIndex, const char *surfaceName);
 	qboolean	(*G2API_SetSkin)(CGhoul2Info *ghlInfo, qhandle_t customSkin, qhandle_t renderSkin);
 	qboolean	(*G2API_SetSurfaceOnOff)(CGhoul2Info *ghlInfo, const char *surfaceName, const int flags);
-	void		(*G2API_SetTime)(int currentTime, int clock);
+	void		(*G2API_SetTime)(int64_t currentTime, int clock);
 	qboolean	(*G2API_StopBoneAnim)(CGhoul2Info *ghlInfo, const char *boneName);
 	qboolean	(*G2API_StopBoneAnimIndex)(CGhoul2Info *ghlInfo, const int index);
 

@@ -222,11 +222,11 @@ void Mark2_BlasterAttack(qboolean advance)
 	{
 		if (NPCInfo->localState == LSTATE_NONE)	// He's up so shoot less often.
 		{
-			TIMER_Set( NPC, "attackDelay", Q_irand( 500, 2000) );
+			TIMER_Set( NPC, "attackDelay", DF3_MsToUs( Q_irand( 500, 2000) ) );
 		}
 		else
 		{
-			TIMER_Set( NPC, "attackDelay", Q_irand( 100, 500) );
+			TIMER_Set( NPC, "attackDelay", DF3_MsToUs( Q_irand( 100, 500) ) );
 		}
 		Mark2_FireBlaster(advance);
 		return;
@@ -273,7 +273,7 @@ void Mark2_AttackDecision( void )
 			{
 				NPCInfo->localState = LSTATE_RISINGUP;
 				NPC_SetAnim( NPC, SETANIM_BOTH, BOTH_RUN1STOP, SETANIM_FLAG_HOLD|SETANIM_FLAG_OVERRIDE );
-				TIMER_Set( NPC, "runTime", Q_irand( 3000, 8000) );	// So he runs for a while before testing to see if he should drop down.
+				TIMER_Set( NPC, "runTime", DF3_MsToUs( Q_irand( 3000, 8000) ) );	// So he runs for a while before testing to see if he should drop down.
 			}
 		}
 		else
@@ -288,7 +288,7 @@ void Mark2_AttackDecision( void )
 	{
 		NPCInfo->localState = LSTATE_RISINGUP;
 		NPC_SetAnim( NPC, SETANIM_BOTH, BOTH_RUN1STOP, SETANIM_FLAG_HOLD|SETANIM_FLAG_OVERRIDE );
-		TIMER_Set( NPC, "runTime", Q_irand( 3000, 8000) );	// So he runs for a while before testing to see if he should drop down.
+		TIMER_Set( NPC, "runTime", DF3_MsToUs( Q_irand( 3000, 8000) ) );	// So he runs for a while before testing to see if he should drop down.
 	}
 
 	NPC_FaceEnemy( qtrue );
@@ -297,7 +297,7 @@ void Mark2_AttackDecision( void )
 	if (NPCInfo->localState == LSTATE_DROPPINGDOWN)
 	{
 		NPC_SetAnim( NPC, SETANIM_BOTH, BOTH_RUN1STOP, SETANIM_FLAG_HOLD|SETANIM_FLAG_OVERRIDE );
-		TIMER_Set( NPC, "downTime", Q_irand( 3000, 9000) );
+		TIMER_Set( NPC, "downTime", DF3_MsToUs( Q_irand( 3000, 9000) ) );
 
 		if ((NPC->client->ps.legsAnimTimer==0) && NPC->client->ps.torsoAnim == BOTH_RUN1STOP )
 		{
@@ -353,7 +353,7 @@ void Mark2_Patrol( void )
 		{
 //			G_Sound( NPC, G_SoundIndex(va("sound/chars/mark1/misc/talk%d.wav",	Q_irand(1, 4))));
 
-			TIMER_Set( NPC, "patrolNoise", Q_irand( 2000, 4000 ) );
+			TIMER_Set( NPC, "patrolNoise", DF3_MsToUs( Q_irand( 2000, 4000 ) ) );
 		}
 	}
 }

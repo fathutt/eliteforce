@@ -63,21 +63,21 @@ typedef struct camera_s
 	vec3_t	angles2;
 
 	//Movement information
-	float	move_duration;
-	float	move_time;
-	int		move_type;	//CMOVE_LINEAR, CMOVE_BEZIER
+	int64_t	move_duration;
+	int64_t	move_time;
+	int			move_type;	//CMOVE_LINEAR, CMOVE_BEZIER
 
 	//FOV information
-	float	FOV;
-	float	FOV2;
-	float	FOV_duration;
-	float	FOV_time;
-	float	FOV_vel;
-	float	FOV_acc;
+	float		FOV;
+	float		FOV2;
+	int64_t	FOV_duration;
+	int64_t	FOV_time;
+	float		FOV_vel;
+	float		FOV_acc;
 
 	//Pan information
-	float	pan_time;
-	float	pan_duration;
+	int64_t	pan_time;
+	int64_t	pan_duration;
 
 	//Following information
 	char	cameraGroup[MAX_QPATH];
@@ -98,13 +98,13 @@ typedef struct camera_s
 	float	speed;
 	float	initSpeed;
 	float	trackInitLerp;
-	int		nextTrackEntUpdateTime;
+	int64_t	nextTrackEntUpdateTime;
 
 	//Cine-bar information
 	float	bar_alpha;
 	float	bar_alpha_source;
 	float	bar_alpha_dest;
-	float	bar_time;
+	int64_t	bar_time;
 
 	float	bar_height_source;
 	float	bar_height_dest;
@@ -113,29 +113,29 @@ typedef struct camera_s
 	vec4_t	fade_color;
 	vec4_t	fade_source;
 	vec4_t	fade_dest;
-	float	fade_time;
-	float	fade_duration;
+	int64_t	fade_time;
+	int64_t	fade_duration;
 
 	//State information
 	int		info_state;
 
 	//Shake information
-	float	shake_intensity;
-	int		shake_duration;
-	int		shake_start;
+	float		shake_intensity;
+	int64_t	shake_duration;
+	int64_t	shake_start;
 
 	//Smooth information
-	float	smooth_intensity;
-	int		smooth_duration;
-	int		smooth_start;
+	float		smooth_intensity;
+	int64_t	smooth_duration;
+	int64_t	smooth_start;
 	vec3_t	smooth_origin;
 	bool	smooth_active; // means smooth_origin and angles are valid
 
 
 	// ROFF information
-	char	sRoff[MAX_QPATH];	// name of a cached roff
-	int		roff_frame;		// current frame in the roff data
-	int		next_roff_time;	// time when it's ok to apply the next roff frame
+	char		sRoff[MAX_QPATH];	// name of a cached roff
+	int			roff_frame;		// current frame in the roff data
+	int64_t	next_roff_time;	// time when it's ok to apply the next roff frame
 
 } camera_t;
 
@@ -151,10 +151,10 @@ void CGCam_SetPosition( vec3_t org );
 void CGCam_SetAngles( vec3_t ang );
 void CGCam_SetFOV( float FOV );
 
-void CGCam_Zoom( float FOV, float duration );
-void CGCam_Pan( vec3_t dest, vec3_t panDirection, float duration );
-void CGCam_Move( vec3_t dest, float duration );
-void CGCam_Fade( vec4_t source, vec4_t dest, float duration );
+void CGCam_Zoom( float FOV, int64_t duration );
+void CGCam_Pan( vec3_t dest, vec3_t panDirection, int64_t duration );
+void CGCam_Move( vec3_t dest, int64_t duration );
+void CGCam_Fade( vec4_t source, vec4_t dest, int64_t duration );
 
 void CGCam_UpdateFade( void );
 
@@ -162,15 +162,15 @@ void CGCam_Update( void );
 void CGCam_RenderScene( void );
 void CGCam_DrawWideScreen( void );
 
-void CGCam_Shake( float intensity, int duration );
+void CGCam_Shake( float intensity, int64_t duration );
 void CGCam_UpdateShake( vec3_t origin, vec3_t angles );
 
 void CGCam_Follow( const char *cameraGroup, float speed, float initLerp );
 void CGCam_Track( const char *trackName, float speed, float initLerp );
 void CGCam_Distance( float distance, float initLerp );
-void CGCam_Roll( float	dest, float duration );
+void CGCam_Roll( float	dest, int64_t duration );
 
 void CGCam_StartRoff( char *roff );
 
-void CGCam_Smooth( float intensity, int duration );
+void CGCam_Smooth( float intensity, int64_t duration );
 void CGCam_UpdateSmooth( vec3_t origin, vec3_t angles );

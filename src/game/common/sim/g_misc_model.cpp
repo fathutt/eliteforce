@@ -192,22 +192,22 @@ void set_MiscAnim( gentity_t *ent)
 	if (ent->playerModel & 1)
 	{
 		int anim = BOTH_STAND3;
-		float animSpeed = 50.0f / animations[anim].frameLerp;
+		float animSpeed = DF3_UsRatio( DF3_MsToUs( 50 ), animations[anim].frameLerp );
 
 		// yes, its the same animation, so work out where we are in the leg anim, and blend us
 		gi.G2API_SetBoneAnim(&ent->ghoul2[0], "model_root", animations[anim].firstFrame,
 							(animations[anim].numFrames -1 )+ animations[anim].firstFrame,
-							BONE_ANIM_OVERRIDE_FREEZE | BONE_ANIM_BLEND , animSpeed, (cg.time?cg.time:level.time), -1, 350);
+							BONE_ANIM_OVERRIDE_FREEZE | BONE_ANIM_BLEND , animSpeed, (cg.time?cg.time:level.time), -1, DF3_MsToUs( 350 ));
 	}
 	else
 	{
 		int anim = BOTH_PAIN3;
-		float animSpeed = 50.0f / animations[anim].frameLerp;
+		float animSpeed = DF3_UsRatio( DF3_MsToUs( 50 ), animations[anim].frameLerp );
 		gi.G2API_SetBoneAnim(&ent->ghoul2[0], "model_root", animations[anim].firstFrame,
 						(animations[anim].numFrames -1 )+ animations[anim].firstFrame,
-						BONE_ANIM_OVERRIDE_FREEZE | BONE_ANIM_BLEND, animSpeed, (cg.time?cg.time:level.time), -1, 350);
+						BONE_ANIM_OVERRIDE_FREEZE | BONE_ANIM_BLEND, animSpeed, (cg.time?cg.time:level.time), -1, DF3_MsToUs( 350 ));
 	}
-	ent->nextthink = level.time + 900;
+	ent->nextthink = level.time + DF3_MsToUs( 900 );
 	ent->playerModel++;
 
 }
@@ -308,7 +308,7 @@ void SP_misc_model_ghoul( gentity_t *ent )
 //	ent->s.apos.trType = TR_LINEAR;
 
 
-	ent->nextthink = level.time + 1000;
+	ent->nextthink = level.time + DF3_MsToUs( 1000 );
 	ent->e_ThinkFunc = thinkF_set_MiscAnim;
 #endif
 }
@@ -580,7 +580,7 @@ void SP_misc_model_ammo_rack( gentity_t *ent )
 	}
 
 	ent->e_ThinkFunc = thinkF_spawn_rack_goods;
-	ent->nextthink = level.time + 100;
+	ent->nextthink = level.time + DF3_MsToUs( 100 );
 
 	G_SetOrigin( ent, ent->s.origin );
 	G_SetAngles( ent, ent->s.angles );

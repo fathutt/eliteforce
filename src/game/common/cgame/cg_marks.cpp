@@ -106,7 +106,7 @@ Will allways succeed, even if it requires freeing an old active mark
 */
 markPoly_t	*CG_AllocMark( void ) {
 	markPoly_t	*le;
-	int time;
+	int64_t	time;
 
 	if ( !cg_freeMarkPolys ) {
 		// no free entities, so free the one at the end of the chain
@@ -245,13 +245,13 @@ void CG_ImpactMark( qhandle_t markShader, const vec3_t origin, const vec3_t dir,
 CG_AddMarks
 ===============
 */
-#define	MARK_TOTAL_TIME		10000
-#define	MARK_FADE_TIME		1000
+#define	MARK_TOTAL_TIME		DF3_MsToUs( 10000 )
+#define	MARK_FADE_TIME		DF3_MsToUs( 1000 )
 
 void CG_AddMarks( void ) {
 	int			j;
 	markPoly_t	*mp, *next;
-	int			t;
+	int64_t	t;
 	int			fade;
 
 	if ( !cg_addMarks.integer ) {
@@ -273,7 +273,7 @@ void CG_AddMarks( void ) {
 		// fade all marks out with time
 		t = mp->time + MARK_TOTAL_TIME - cg.time;
 		if ( t < MARK_FADE_TIME ) {
-			fade = 255 * t / MARK_FADE_TIME;
+			fade = (int)(255.0f * DF3_UsRatio( t, MARK_FADE_TIME ));
 			if ( mp->alphaFade ) {
 				for ( j = 0 ; j < mp->poly.numVerts ; j++ ) {
 					mp->verts[j].modulate[3] = fade;
@@ -281,7 +281,7 @@ void CG_AddMarks( void ) {
 			}
 			else
 			{
-				float f = (float)t / MARK_FADE_TIME;
+				float f = DF3_UsRatio( t, MARK_FADE_TIME );
 				for ( j = 0 ; j < mp->poly.numVerts ; j++ ) {
 					mp->verts[j].modulate[0] = mp->color[0] * f;
 					mp->verts[j].modulate[1] = mp->color[1] * f;

@@ -128,7 +128,7 @@ void Use_Target_Delay( gentity_t *ent, gentity_t *other, gentity_t *activator )
 {
 	G_ActivateBehavior(ent,BSET_USE);
 
-	ent->nextthink = level.time + ( ent->wait + ent->random * Q_flrand(-1.0f, 1.0f) ) * 1000;
+	ent->nextthink = level.time + DF3_MsFToUs( ( ent->wait + ent->random * Q_flrand(-1.0f, 1.0f) ) * 1000.0f );
 	ent->e_ThinkFunc = thinkF_Think_Target_Delay;
 	ent->activator = activator;
 }
@@ -248,7 +248,7 @@ void Use_Target_Speaker (gentity_t *ent, gentity_t *other, gentity_t *activator)
 	}
 	else
 	{
-		ent->painDebounceTime = level.time + ent->wait;
+		ent->painDebounceTime = level.time + DF3_MsFToUs( ent->wait );
 	}
 }
 
@@ -510,7 +510,7 @@ void target_relay_use (gentity_t *self, gentity_t *other, gentity_t *activator)
 	}
 	else
 	{
-		self->painDebounceTime = level.time + self->wait;
+		self->painDebounceTime = level.time + DF3_MsFToUs( self->wait );
 	}
 }
 
@@ -518,7 +518,7 @@ void SP_target_relay (gentity_t *self)
 {
 	self->e_UseFunc = useF_target_relay_use;
 	self->wait *= 1000;
-	self->delay *= 1000;
+	self->delay = DF3_MsToUs( self->delay * 1000 );
 	if ( self->spawnflags&128 )
 	{
 		self->svFlags |= SVF_INACTIVE;
@@ -540,9 +540,9 @@ void target_kill_use( gentity_t *self, gentity_t *other, gentity_t *activator ) 
 		G_Damage ( activator, NULL, NULL, NULL, NULL, 100000, DAMAGE_NO_PROTECTION, MOD_FALLING );
 		if ( !activator->s.number && activator->health <= 0 && 1 )
 		{
-			extern void CGCam_Fade( vec4_t source, vec4_t dest, float duration );
+			extern void CGCam_Fade( vec4_t source, vec4_t dest, int64_t duration );
 			float	src[4] = {0,0,0,0},dst[4]={0,0,0,1};
-			CGCam_Fade( src, dst, 10000 );
+			CGCam_Fade( src, dst, DF3_MsToUs( 10000 ) );
 		}
 	}
 	else if ( self->spawnflags & 2 ) // electrical
@@ -552,7 +552,7 @@ void target_kill_use( gentity_t *self, gentity_t *other, gentity_t *activator ) 
 		if ( activator->client )
 		{
 			activator->s.powerups |= ( 1 << PW_SHOCKED );
-			activator->client->ps.powerups[PW_SHOCKED] = level.time + 4000;
+			activator->client->ps.powerups[PW_SHOCKED] = level.time + DF3_MsToUs( 4000 );
 		}
 	}
 	else
@@ -606,7 +606,7 @@ in site, closest in distance
 */
 void SP_target_location( gentity_t *self ){
 	self->e_ThinkFunc = thinkF_target_location_linkup;
-	self->nextthink = level.time + 1000;  // Let them all spawn first
+	self->nextthink = level.time + DF3_MsToUs( 1000 );  // Let them all spawn first
 
 	G_SetOrigin( self, self->s.origin );
 }
@@ -845,7 +845,7 @@ void scriptrunner_run (gentity_t *self)
 
 	if ( self->wait )
 	{
-		self->nextthink = level.time + self->wait;
+		self->nextthink = level.time + DF3_MsFToUs( self->wait );
 	}
 }
 
@@ -906,7 +906,7 @@ void SP_target_scriptrunner( gentity_t *self )
 	// no one should be setting a radius on a scriptrunner, if they are this would be bad, take this out for the next project
 	self->radius = 0.0f;
 	G_SpawnFloat( "delay", "0", &self->radius );
-	self->delay = self->radius * 1000;//sec to ms
+	self->delay = DF3_MsFToUs( self->radius * 1000.0f );//sec to ms
 	self->wait *= 1000;//sec to ms
 
 	G_SetOrigin( self, self->s.origin );

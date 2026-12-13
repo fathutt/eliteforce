@@ -113,7 +113,7 @@ void SV_Player_EndOfLevelSave(void)
 		const char	*s2;
 		const char *s;
 		if ( Com_IsOutcast() ) {
-			s = va("%i %i %i %i %i %i %i %f %f %f %i %i %i %i %i %i",
+			s = va("%i %i %i %i %i %i %i %f %f %f %i %i %i %i %i %lld",
 							pState->stats[STAT_HEALTH],
 							pState->stats[STAT_ARMOR],
 							pState->stats[STAT_WEAPONS],
@@ -129,11 +129,11 @@ void SV_Player_EndOfLevelSave(void)
 							pState->SaberActive(),
 							pState->saberAnimLevel,
 							pState->saberLockEnemy,
-							pState->saberLockTime
+							(long long)pState->saberLockTime
 							);
 		} else {
 					//				|general info				  |-force powers |-saber 1		|-saber 2										  |-general saber
-					s = va("%i %i %i %i %i %i %i %f %f %f %i %i %i %i %i %s %i %i %i %i %i %i %i %i %i %i %i %i %i %i %i %i %s %i %i %i %i %i %i %i %i %i %i %i %i %i %i %i %i %i %i %i %i",
+					s = va("%i %i %i %i %i %i %i %f %f %f %i %i %i %lld %i %s %i %i %i %i %i %i %i %i %i %i %i %i %i %i %i %i %s %i %i %i %i %i %i %i %i %i %i %i %i %i %i %i %i %i %i %i %lld",
 							pState->stats[STAT_HEALTH],
 							pState->stats[STAT_ARMOR],
 							pState->stats[STAT_WEAPONS],
@@ -148,7 +148,7 @@ void SV_Player_EndOfLevelSave(void)
 							pState->forcePowersKnown,
 							pState->forcePower,
 							pState->forcePowerMax,
-							pState->forcePowerRegenRate,
+							(long long)pState->forcePowerRegenRate,
 							pState->forcePowerRegenAmount,
 							//saber 1 data
 							pState->saber[0].name,
@@ -190,7 +190,7 @@ void SV_Player_EndOfLevelSave(void)
 							pState->saberStylesKnown,
 							pState->saberAnimLevel,
 							pState->saberLockEnemy,
-							pState->saberLockTime
+							(long long)pState->saberLockTime
 							);
 		}
 		Cvar_Set( sCVARNAME_PLAYERSAVE, s );

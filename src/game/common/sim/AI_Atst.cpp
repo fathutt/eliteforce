@@ -174,7 +174,7 @@ void ATST_Ranged( qboolean visible, qboolean advance, qboolean altAttack )
 
 	if ( TIMER_Done( NPC, "atkDelay" ) && visible )	// Attack?
 	{
-		TIMER_Set( NPC, "atkDelay", Q_irand( 500, 3000 ) );
+		TIMER_Set( NPC, "atkDelay", DF3_MsToUs( Q_irand( 500, 3000 ) ) );
 
 		if (altAttack)
 		{

@@ -84,7 +84,7 @@ void Seeker_MaintainHeight( void )
 	{
 		if (TIMER_Done( NPC, "heightChange" ))
 		{
-			TIMER_Set( NPC,"heightChange",Q_irand( 1000, 3000 ));
+			TIMER_Set( NPC,"heightChange",DF3_MsToUs( Q_irand( 1000, 3000 ) ));
 
 			// Find the height difference
 			dif = (NPC->enemy->currentOrigin[2] +  Q_flrand( NPC->enemy->maxs[2]/2, NPC->enemy->maxs[2]+8 )) - NPC->currentOrigin[2];
@@ -208,7 +208,7 @@ void Seeker_Strafe( void )
 			// Add a slight upward push
 			NPC->client->ps.velocity[2] += upPush;
 
-			NPCInfo->standTime = level.time + 1000 + Q_flrand(0.0f, 1.0f) * 500;
+			NPCInfo->standTime = level.time + DF3_MsToUs( 1000 ) + DF3_MsFToUs( Q_flrand(0.0f, 1.0f) * 500 );
 		}
 	}
 	else
@@ -253,7 +253,7 @@ void Seeker_Strafe( void )
 			// Add a slight upward push
 			NPC->client->ps.velocity[2] += upPush;
 
-			NPCInfo->standTime = level.time + 2500 + Q_flrand(0.0f, 1.0f) * 500;
+			NPCInfo->standTime = level.time + DF3_MsToUs( 2500 ) + DF3_MsFToUs( Q_flrand(0.0f, 1.0f) * 500 );
 		}
 	}
 }
@@ -339,7 +339,7 @@ void Seeker_Ranged( qboolean visible, qboolean advance )
 		{
 			if ( TIMER_Done( NPC, "attackDelay" ))	// Attack?
 			{
-				TIMER_Set( NPC, "attackDelay", Q_irand( 250, 2500 ));
+				TIMER_Set( NPC, "attackDelay", DF3_MsToUs( Q_irand( 250, 2500 ) ));
 				Seeker_Fire();
 				NPC->count--;
 			}
@@ -463,8 +463,8 @@ void Seeker_FollowPlayer( void )
 		// generally circle the player closely till we take an enemy..this is our target point
 		if ( NPC->client->NPC_class == CLASS_BOBAFETT )
 		{
-			pt[0] = g_entities[0].currentOrigin[0] + cos( level.time * 0.001f + NPC->random ) * 250;
-			pt[1] = g_entities[0].currentOrigin[1] + sin( level.time * 0.001f + NPC->random ) * 250;
+			pt[0] = g_entities[0].currentOrigin[0] + cos( DF3_UsToSecF( level.time ) + NPC->random ) * 250;
+			pt[1] = g_entities[0].currentOrigin[1] + sin( DF3_UsToSecF( level.time ) + NPC->random ) * 250;
 			if ( NPC->client->jetPackTime < level.time )
 			{
 				pt[2] = NPC->currentOrigin[2] - 64;
@@ -476,8 +476,8 @@ void Seeker_FollowPlayer( void )
 		}
 		else
 		{
-			pt[0] = g_entities[0].currentOrigin[0] + cos( level.time * 0.001f + NPC->random ) * 56;
-			pt[1] = g_entities[0].currentOrigin[1] + sin( level.time * 0.001f + NPC->random ) * 56;
+			pt[0] = g_entities[0].currentOrigin[0] + cos( DF3_UsToSecF( level.time ) + NPC->random ) * 56;
+			pt[1] = g_entities[0].currentOrigin[1] + sin( DF3_UsToSecF( level.time ) + NPC->random ) * 56;
 			pt[2] = g_entities[0].currentOrigin[2] + 40;
 		}
 
@@ -490,7 +490,7 @@ void Seeker_FollowPlayer( void )
 		{
 			if ( TIMER_Done( NPC, "seekerhiss" ))
 			{
-				TIMER_Set( NPC, "seekerhiss", 1000 + Q_flrand(0.0f, 1.0f) * 1000 );
+				TIMER_Set( NPC, "seekerhiss", DF3_MsFToUs( 1000 + Q_flrand(0.0f, 1.0f) * 1000 ) );
 				G_Sound( NPC, G_SoundIndex( "sound/chars/seeker/misc/hiss" ));
 			}
 		}
@@ -506,7 +506,7 @@ void Seeker_FollowPlayer( void )
 	{
 		// check twice a second to find a new enemy
 		Seeker_FindEnemy();
-		NPCInfo->enemyCheckDebounceTime = level.time + 500;
+		NPCInfo->enemyCheckDebounceTime = level.time + DF3_MsToUs( 500 );
 	}
 
 	NPC_UpdateAngles( qtrue, qtrue );

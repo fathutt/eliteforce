@@ -1163,11 +1163,6 @@ static void NORETURN Com_JournalEnded( const char *what ) {
 	Com_Quit_f();
 }
 
-qboolean Com_VerifyMsCompatEnabled( void ) {
-	const char *env = std::getenv( "DF3_VERIFY_MS_COMPAT" );
-	return ( env && env[0] == '1' && env[1] == '\0' ) ? qtrue : qfalse;
-}
-
 sysEvent_t	Com_GetRealEvent( void ) {
 	sysEvent_t	ev;
 
@@ -1260,15 +1255,7 @@ void Com_JournalWorldHash( const char *mapName, int64_t svTime, unsigned int tic
 	actual.crcPlayer = crcPlayer;
 	actual.crcEntities = crcEntities;
 	actual.crcConfig = crcConfig;
-	if ( Com_VerifyMsCompatEnabled() ) {
-		if ( !df3::CombineWorldCrcMsCompat( svTime, crcPlayer, crcEntities, crcConfig, actual.crcTotal ) ) {
-			Com_Error( ERR_FATAL,
-				"journal: DF3_VERIFY_MS_COMPAT failed on map \"%s\" at tick %u: sv.time=%lld is not a multiple of 1000 us",
-				( mapName && mapName[0] ) ? mapName : "<none>", tickIndex, (long long)svTime );
-		}
-	} else {
-		actual.crcTotal = df3::CombineWorldCrc( svTime, crcPlayer, crcEntities, crcConfig );
-	}
+	actual.crcTotal = df3::CombineWorldCrc( svTime, crcPlayer, crcEntities, crcConfig );
 
 	if ( com_journal->integer == 1 ) {
 		auto writer = []( const void *p, size_t n ) -> bool { return Com_JournalWriteBytes( p, n ) != qfalse; };
@@ -2176,7 +2163,7 @@ int64_t Com_ModifyUsec( int64_t usec )
 	//
 	if ( com_fixedtime->integer )
 	{
-		usec = DF3_MsToUs( com_fixedtime->integer );
+		usec = static_cast<int64_t>( com_fixedtime->integer ) * DF3_USEC_PER_MSEC;
 	}
 	else
 	{
@@ -2185,7 +2172,7 @@ int64_t Com_ModifyUsec( int64_t usec )
 			// Bench no-sleep mode (com_maxfps < 0) runs frames back-to-back in
 			// sub-millisecond wall time; advance a standard 30 Hz game tick when
 			// fixedtime is not explicitly pinning the step.
-			usec = DF3_MsToUs( 33 );
+			usec = 33LL * DF3_USEC_PER_MSEC;
 		}
 		if ( com_timescale->value )
 		{
@@ -2194,21 +2181,20 @@ int64_t Com_ModifyUsec( int64_t usec )
 		}
 	}
 
-	// don't let it scale below 1 usec (or 1 msec when ms-compat is active)
-	const int64_t minStep = Com_VerifyMsCompatEnabled() ? DF3_USEC_PER_MSEC : 1LL;
-	if ( usec < minStep )
+	// don't let it scale below 1 usec
+	if ( usec < 1 )
 	{
-		usec = minStep;
+		usec = 1;
 	}
 
 	if ( com_skippingcin->integer ) {
 		// we're skipping ahead so let it go a bit faster
-		clampTime = DF3_MsToUs( 500 );
+		clampTime = 500LL * DF3_USEC_PER_MSEC;
 	} else {
 		// for local single player gaming
 		// we may want to clamp the time to prevent players from
 		// flying off edges when something hitches.
-		clampTime = DF3_MsToUs( 200 );
+		clampTime = 200LL * DF3_USEC_PER_MSEC;
 	}
 
 	if ( usec > clampTime ) {

@@ -181,19 +181,11 @@ void TestWorldCrcRecordAndDesyncReport() {
 	CHECK( diff.find( "yavin1b" ) != std::string::npos, "desync report must name map" );
 	CHECK( diff.find( "[entities]" ) != std::string::npos, "desync report must name differing world part" );
 
-	// ENG-17 MS_COMPAT: exact ms multiples hash identically to pre-ENG-17 32-bit svTime;
-	// non-multiples of 1000 us must be rejected.
-	uint32_t compatCrc = 0;
-	CHECK( df3::CombineWorldCrcMsCompat( 4200000LL, rec.crcPlayer, rec.crcEntities, rec.crcConfig, compatCrc ),
-		"CombineWorldCrcMsCompat must accept exact multiple of 1000 us" );
-	df3::Crc32 ref32;
-	ref32.updateI32( 4200 );
-	ref32.updateU32( rec.crcPlayer );
-	ref32.updateU32( rec.crcEntities );
-	ref32.updateU32( rec.crcConfig );
-	CHECK( compatCrc == ref32.finish(), "CombineWorldCrcMsCompat must match pre-ENG-17 32-bit CRC" );
-	CHECK( !df3::CombineWorldCrcMsCompat( 4200500LL, rec.crcPlayer, rec.crcEntities, rec.crcConfig, compatCrc ),
-		"CombineWorldCrcMsCompat must reject non-multiple of 1000 us" );
+	// ENG-13: CombineWorldCrc hashes full int64_t microseconds, so sub-millisecond
+	// timestamps must produce distinct digests.
+	const uint32_t crcMs = df3::CombineWorldCrc( 4200000LL, rec.crcPlayer, rec.crcEntities, rec.crcConfig );
+	const uint32_t crcSubMs = df3::CombineWorldCrc( 4200500LL, rec.crcPlayer, rec.crcEntities, rec.crcConfig );
+	CHECK( crcMs != crcSubMs, "CombineWorldCrc must distinguish sub-millisecond svTime" );
 }
 
 } // namespace

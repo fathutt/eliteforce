@@ -105,7 +105,8 @@ void Player_RestoreFromPrevLevel( gentity_t *ent )
 
 		if ( strlen( s ) )
 		{
-			sscanf( s, "%i %i %i %i %i %i %i %f %f %f %i %i %i %i %i %i",
+			long long saberLockTimeLL = 0;
+			sscanf( s, "%i %i %i %i %i %i %i %f %f %f %i %i %i %i %i %lld",
 				&client->ps.stats[STAT_HEALTH],
 				&client->ps.stats[STAT_ARMOR],
 				&client->ps.stats[STAT_WEAPONS],
@@ -121,7 +122,8 @@ void Player_RestoreFromPrevLevel( gentity_t *ent )
 				&saberActive,
 				&client->ps.saberAnimLevel,
 				&client->ps.saberLockEnemy,
-				&client->ps.saberLockTime );
+				&saberLockTimeLL );
+			client->ps.saberLockTime = (int64_t)saberLockTimeLL;
 			client->ps.SaberSetActive( saberActive ? qtrue : qfalse );
 			ent->health = client->ps.stats[STAT_HEALTH];
 

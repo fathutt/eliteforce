@@ -55,7 +55,7 @@ extern qboolean		G_CheckInSolidTeleport (const vec3_t& teleportPos, gentity_t *s
 extern cvar_t*		g_nav1;
 extern cvar_t*		g_nav2;
 extern cvar_t*		g_developer;
-extern int			delayedShutDown;
+extern int64_t		delayedShutDown;
 extern vec3_t		playerMinsStep;
 extern vec3_t		playerMaxs;
 
@@ -383,7 +383,7 @@ struct	SPathPoint
 	float				mSlowingRadius;
 	float				mReachedRadius;
 	float				mDist;
-	float				mETA;
+	int64_t			mETA;
 	NAV::TNodeHandle	mNode;
 };
 typedef		ratl::vector_vs		<SPathPoint, NAV::MAX_PATH_SIZE>															TPath;
@@ -398,8 +398,8 @@ struct	SPathUser
 {
 	int			mEnd;
 	bool		mSuccess;
-	int			mLastUseTime;
-	int			mLastAStarTime;
+	int64_t	mLastUseTime;
+	int64_t	mLastAStarTime;
 	TPath		mPath;
 };
 typedef		ratl::pool_vs<SPathUser, NAV::MAX_PATH_USERS>																	TPathUsers;
@@ -2000,7 +2000,7 @@ bool			NAV::LoadFromEntitiesAndSaveToFile(const char *filename, int checksum)
 			gi.Printf( S_COLOR_RED "ERROR: Nav connect failed: %s@%s <-> %s@%s\n", aHstr.c_str(), mLocStringA,
 				bHstr.c_str(), mLocStringB );
 #endif // _DEBUG
-			delayedShutDown = level.time + 100;
+			delayedShutDown = level.time + DF3_MsToUs( 100 );
 		}
 		mGraph.remove_edge(at.mNodeA, at.mNodeB);
 	}
@@ -2024,7 +2024,7 @@ bool			NAV::LoadFromEntitiesAndSaveToFile(const char *filename, int checksum)
 			{
 #ifndef FINAL_BUILD
 				gi.Printf( S_COLOR_RED"ERROR: Combat Point %s@%s Is Not Connected To Anything\n", at->mName.c_str(), mLocStringA);
-				delayedShutDown = level.time + 100;
+				delayedShutDown = level.time + DF3_MsToUs( 100 );
 #endif
 			}
 			if (at->mType==NAV::PT_GOALNODE)
@@ -2037,7 +2037,7 @@ bool			NAV::LoadFromEntitiesAndSaveToFile(const char *filename, int checksum)
 				{
 #ifndef FINAL_BUILD
 					gi.Printf( S_COLOR_RED"ERROR: Nav Goal %s@%s Is Not Connected To Anything\n", at->mName.c_str(), mLocStringA);
-					delayedShutDown = level.time + 100;
+					delayedShutDown = level.time + DF3_MsToUs( 100 );
 #endif
 				}
 			}
@@ -2068,14 +2068,14 @@ bool			NAV::LoadFromEntitiesAndSaveToFile(const char *filename, int checksum)
 	{
 #ifndef FINAL_BUILD
 		gi.Printf( S_COLOR_RED"ERROR: Too Many Regions!\n");
-		delayedShutDown = level.time + 100;
+		delayedShutDown = level.time + DF3_MsToUs( 100 );
 #endif
 	}
 	if (!mRegion.find_region_edges())
 	{
 #ifndef FINAL_BUILD
 		gi.Printf( S_COLOR_RED"ERROR: Too Many Region Edges!\n");
-		delayedShutDown = level.time + 100;
+		delayedShutDown = level.time + DF3_MsToUs( 100 );
 #endif
 	}
 
@@ -2120,7 +2120,7 @@ bool			NAV::LoadFromEntitiesAndSaveToFile(const char *filename, int checksum)
 			//--------------------------------------
 			else if (NPCs.get_bit(curEnt))
 			{
-				ent->contents = ent->lastMoveTime;
+				ent->contents = (int)ent->lastMoveTime;
 				ent->lastMoveTime = 0;
 				gi.linkentity(ent);
 			}
@@ -2331,7 +2331,7 @@ void			NAV::SpawnedPoint(gentity_t* ent, NAV::EPointType type)
 		{
 			assert("ERROR: Nav in solid!"==0);
 			gi.Printf( S_COLOR_RED"ERROR: Nav(%d) in solid: %s@%s\n", type, pointName, mLocStringA);
-			delayedShutDown = level.time + 100;
+			delayedShutDown = level.time + DF3_MsToUs( 100 );
 			return;
 		}
 	}
@@ -2428,7 +2428,7 @@ NAV::TNodeHandle		NAV::GetNearestNode(gentity_t* ent, bool forceRecalcNow, NAV::
 			goal,
 			ent->s.number,
 			(ent->client && ent->client->moveType==MT_FLYSWIM));
-		ent->noWaypointTime = level.time + 1000;	// Don't Erase This Result For 5 Seconds
+		ent->noWaypointTime = level.time + DF3_MsToUs( 1000 );	// Don't Erase This Result For 5 Seconds
 	}
 
 	return ent->waypoint;
@@ -2893,7 +2893,7 @@ bool	NAV::FindPath(gentity_t* actor, NAV::TNodeHandle target, float MaxDangerLev
 	mGraph.astar(mSearch, mUser);
 	mUser.ClearDangerSpot();
 
-	puser.mLastAStarTime = level.time + Q_irand(3000, 6000);
+	puser.mLastAStarTime = level.time + DF3_MsToUs( Q_irand(3000, 6000) );
 	puser.mSuccess = mSearch.success();
 	if (!puser.mSuccess)
 	{
@@ -2904,7 +2904,7 @@ bool	NAV::FindPath(gentity_t* actor, NAV::TNodeHandle target, float MaxDangerLev
 	// Grab A Couple "Current Conditions"
 	//------------------------------------
 	CVec3	At(actor->currentOrigin);
-	float	AtTime	= level.time;
+	int64_t	AtTime	= level.time;
 	float	AtSpeed = actor->NPC->stats.runSpeed;
 	if (!(actor->NPC->scriptFlags&SCF_RUNNING) &&
 		((actor->NPC->scriptFlags&SCF_WALKING) ||
@@ -2959,7 +2959,7 @@ bool	NAV::FindPath(gentity_t* actor, NAV::TNodeHandle target, float MaxDangerLev
 			}
 			PPoint.mReachedRadius		*= PPoint.mReachedRadius;	// squared, for faster checks later
 			PPoint.mDist				= 0.0f;
-			PPoint.mETA					= 0.0f;
+			PPoint.mETA					= 0;
 
 			puser.mPath.push_back(PPoint);
 		}
@@ -3018,8 +3018,7 @@ bool	NAV::FindPath(gentity_t* actor, NAV::TNodeHandle target, float MaxDangerLev
 		}
 
 		PPoint.mDist	=  AtToNext.Norm();					// Get The Distance And Norm The Direction
-		PPoint.mETA		=  (PPoint.mDist / PPoint.mSpeed);	// Estimate Our Eta By Distance/Speed
-		PPoint.mETA		+= AtTime;
+		PPoint.mETA		=  AtTime + DF3_MsFToUs( PPoint.mDist / PPoint.mSpeed );	// Estimate Our Eta By Distance/Speed
 
 
 		// Check To See If This Is The Apex Of A Sharp Turn
@@ -3135,7 +3134,7 @@ bool			NAV::SafePathExists(const CVec3& startVec, const CVec3& stopVec, const CV
 	mGraph.astar(mSearch, mUser);
 //	mUser.ClearDangerSpot();
 
-	puser.mLastAStarTime = level.time + Q_irand(3000, 6000);;
+	puser.mLastAStarTime = level.time + DF3_MsToUs( Q_irand(3000, 6000) );;
 	puser.mSuccess = mSearch.success();
 	if (!puser.mSuccess)
 	{
@@ -4047,8 +4046,8 @@ void			NAV::ShowStats()
 
 	mGraph.ProfilePrint("Connect Stats: Milliseconds(%d) Traces(%d)", mConnectTime, mConnectTraceCount);
 	mGraph.ProfilePrint("");
-	mGraph.ProfilePrint("Move Trace: Count(%d) PerFrame(%f)", mMoveTraceCount, (float)(mMoveTraceCount)/(float)(level.time));
-	mGraph.ProfilePrint("View Trace: Count(%d) PerFrame(%f)", mViewTraceCount, (float)(mViewTraceCount)/(float)(level.time));
+	mGraph.ProfilePrint("Move Trace: Count(%d) PerFrame(%f)", mMoveTraceCount, (float)(mMoveTraceCount)/DF3_UsToMsF( level.time ));
+	mGraph.ProfilePrint("View Trace: Count(%d) PerFrame(%f)", mViewTraceCount, (float)(mViewTraceCount)/DF3_UsToMsF( level.time ));
 
 #endif
 }
@@ -4372,7 +4371,7 @@ void			STEER::DeActivate(gentity_t* actor, usercmd_t* ucmd)
 
 		// If We've Been Blocked For More Than 2 Seconds, May Want To Take Corrective Action
 		//-----------------------------------------------------------------------------------
-		if (STEER::HasBeenBlockedFor(actor, 2000))
+		if (STEER::HasBeenBlockedFor(actor, DF3_MsToUs( 2000 )))
 		{
 			if (NAVDEBUG_showEnemyPath)
 			{
@@ -4392,12 +4391,12 @@ void			STEER::DeActivate(gentity_t* actor, usercmd_t* ucmd)
 			{
 				// Ok, Well, How About Jumping To The Last Waypoint We Had That Was Valid
 				//------------------------------------------------------------------------
-				if ((STEER::HasBeenBlockedFor(actor, 8000)) &&
+				if ((STEER::HasBeenBlockedFor(actor, DF3_MsToUs( 8000 ))) &&
 					(!actor->waypoint || Distance(NAV::GetNodePosition(actor->waypoint), actor->currentOrigin)>150.0f) &&
 					(actor->lastWaypoint))
 				{
 					if (player &&
-						(STEER::HasBeenBlockedFor(actor, 15000)) &&
+						(STEER::HasBeenBlockedFor(actor, DF3_MsToUs( 15000 ))) &&
 						!gi.inPVS(player->currentOrigin, NAV::GetNodePosition(actor->lastWaypoint)) &&
 						!gi.inPVS(player->currentOrigin, actor->currentOrigin) &&
 						!G_CheckInSolidTeleport(NAV::GetNodePosition(actor->lastWaypoint), actor)
@@ -4493,10 +4492,10 @@ bool			STEER::SafeToGoTo(gentity_t* actor, const vec3_t& targetPosition, int tar
 
 			if (TIMER_Done(actor, "SafeToGoToCHECK"))
 			{
-				TIMER_Set( actor, "SafeToGoToCHECK", 1500);			// Check Every 1.5 Seconds
+				TIMER_Set( actor, "SafeToGoToCHECK", DF3_MsToUs( 1500 ));			// Check Every 1.5 Seconds
 				if (MoveTrace(actor, targetPosition, true))
 				{
-					TIMER_Set(actor, "SafeToGoToDURATION", 2000);	// Safe For 2 Seconds
+					TIMER_Set(actor, "SafeToGoToDURATION", DF3_MsToUs( 2000 ));	// Safe For 2 Seconds
 
 					if (NAVDEBUG_showCollision)
 					{
@@ -4641,7 +4640,7 @@ void			STEER::Blocked(gentity_t* actor, const vec3_t& target)
 ////////////////////////////////////////////////////////////////////////////////////
 // Blocked Recorder
 ////////////////////////////////////////////////////////////////////////////////////
-bool			STEER::HasBeenBlockedFor(gentity_t* actor, int duration)
+bool			STEER::HasBeenBlockedFor(gentity_t* actor, int64_t duration)
 {
 	return (
 		(actor->NPC->aiFlags&NPCAI_BLOCKED) &&
@@ -5099,9 +5098,9 @@ float			STEER::FollowLeader(gentity_t* actor, gentity_t* leader, float dist)
 
 
 	float	LeaderSpeed		= leader->resultspeed;
-	int		TimeRemaining	= (leader->followPosRecalcTime - level.time);
+	int64_t TimeRemaining	= (leader->followPosRecalcTime - level.time);
 
-	if (TimeRemaining<0 || (LeaderSpeed>0.0f && TimeRemaining>1000))
+	if (TimeRemaining < 0 || (LeaderSpeed>0.0f && TimeRemaining > DF3_MsToUs( 1000 )))
 	{
 		CVec3	LeaderPosition(leader->currentOrigin);
 		CVec3	LeaderDirection(leader->currentAngles);
@@ -5137,9 +5136,9 @@ float			STEER::FollowLeader(gentity_t* actor, gentity_t* leader, float dist)
 
 		leader->followPosRecalcTime =
 			(level.time) +
-			(Q_irand(50, 500)) +
-			(SpeedScale * Q_irand(3000, 8000)) +
-			((!actor->enemy && !leader->enemy)?(Q_irand(8000, 15000)):(0));
+			DF3_MsToUs( Q_irand(50, 500) ) +
+			DF3_MsFToUs( SpeedScale * Q_irand(3000, 8000) ) +
+			DF3_MsToUs( (!actor->enemy && !leader->enemy)?(Q_irand(8000, 15000)):(0) );
 	}
 
 	if (NAVDEBUG_showEnemyPath)
@@ -5296,7 +5295,7 @@ bool		TestCollision(gentity_t* actor, SSteerUser& suser, const CVec3& ProjectVel
 			if (actor->NPC->lastAvoidSteerSide!=Side_None && actor->NPC->lastAvoidSteerSideDebouncer<level.time)
 			{
 				actor->NPC->lastAvoidSteerSide				= Side_None;
-				actor->NPC->lastAvoidSteerSideDebouncer		= level.time + Q_irand(500, STEER::SIDE_LOCKED_TIMER);
+				actor->NPC->lastAvoidSteerSideDebouncer		= level.time + DF3_MsToUs( Q_irand(500, STEER::SIDE_LOCKED_TIMER) );
 			}
 
 			// Make Sure The Normal Is Going The Same Way As The Velocity

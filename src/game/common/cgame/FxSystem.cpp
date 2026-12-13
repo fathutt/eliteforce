@@ -31,7 +31,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 extern vmCvar_t	fx_debug;
 extern vmCvar_t	fx_freeze;
 
-extern void CG_ExplosionEffects( vec3_t origin, float intensity, int radius, int time );
+extern void CG_ExplosionEffects( vec3_t origin, float intensity, int radius, int64_t time );
 
 // Stuff for the FxHelper
 //------------------------------------------------------
@@ -58,7 +58,7 @@ void SFxHelper::Print( const char *msg, ... )
 }
 
 //------------------------------------------------------
-void SFxHelper::AdjustTime( int frameTime )
+void SFxHelper::AdjustTime( int64_t frameTime )
 {
 	if ( fx_freeze.integer || ( frameTime <= 0 ))
 	{
@@ -70,13 +70,13 @@ void SFxHelper::AdjustTime( int frameTime )
 	{
 		if ( !cg_paused.integer )
 		{
-			if ( frameTime > 300 ) // hack for returning from paused and time bursts
+			if ( frameTime > DF3_MsToUs( 300 ) ) // hack for returning from paused and time bursts
 			{
-				frameTime = 300;
+				frameTime = DF3_MsToUs( 300 );
 			}
 
 			mFrameTime = frameTime;
-			mFloatFrameTime = mFrameTime * 0.001f;
+			mFloatFrameTime = DF3_UsToSecF( mFrameTime );
 			mTime += mFrameTime;
 		}
 	}
@@ -168,7 +168,7 @@ void SFxHelper::AddPolyToScene( int shader, int count, polyVert_t *verts )
 }
 
 //------------------------------------------------------
-void SFxHelper::CameraShake( vec3_t origin, float intensity, int radius, int time )
+void SFxHelper::CameraShake( vec3_t origin, float intensity, int radius, int64_t time )
 {
 	CG_ExplosionEffects( origin, intensity, radius, time );
 }
@@ -176,7 +176,7 @@ void SFxHelper::CameraShake( vec3_t origin, float intensity, int radius, int tim
 //------------------------------------------------------
 int SFxHelper::GetOriginAxisFromBolt(const centity_t &cent, int modelNum, int boltNum, vec3_t /*out*/origin, vec3_t /*out*/axis[3])
 {
-	if ((cg.time-cent.snapShotTime) > 200)
+	if ((cg.time-cent.snapShotTime) > DF3_MsToUs( 200 ))
 	{ //you were added more than 200ms ago, so I say you are no longer valid/in our snapshot.
 		return 0;
 	}

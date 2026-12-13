@@ -414,7 +414,7 @@ void CG_InterpolatePlayerState( qboolean grabAngles ) {
 	if (!( !next || next->serverTime <= prev->serverTime ) )
 	{
 
-		f = (float)( cg.time - prev->serverTime ) / ( next->serverTime - prev->serverTime );
+		f = DF3_UsRatio( cg.time - prev->serverTime, next->serverTime - prev->serverTime );
 
 		i = next->ps.bobCycle;
 		if ( i < prev->ps.bobCycle )
@@ -468,23 +468,23 @@ void CG_InterpolatePlayerState( qboolean grabAngles ) {
 //		if (cg.frametime<150)
 //		{
 		assert(pent);
-		vec3_t	p1,p2,vel;
-		float lerpTime;
+		vec3_t		p1,p2,vel;
+		int64_t	lerpTime;
 
 
 		EvaluateTrajectory( &pent->currentState.pos,cg.snap->serverTime, p1 );
 		if ( cg.nextSnap &&cg.nextSnap->serverTime > cg.snap->serverTime && pent->nextState)
 		{
 			EvaluateTrajectory( &pent->nextState->pos,cg.nextSnap->serverTime, p2 );
-			lerpTime=float(cg.nextSnap->serverTime - cg.snap->serverTime);
+			lerpTime=cg.nextSnap->serverTime - cg.snap->serverTime;
 		}
 		else
 		{
-			EvaluateTrajectory( &pent->currentState.pos,cg.snap->serverTime+50, p2 );
-			lerpTime=50.0f;
+			EvaluateTrajectory( &pent->currentState.pos,cg.snap->serverTime+DF3_MsToUs( 50 ), p2 );
+			lerpTime=DF3_MsToUs( 50 );
 		}
 
-		float accel=cg_smoothPlayerPlatAccel.value*cg.frametime/lerpTime;
+		float accel=cg_smoothPlayerPlatAccel.value*DF3_UsRatio( cg.frametime, lerpTime );
 
 		if (accel>20.0f)
 		{
@@ -732,11 +732,11 @@ void CG_PredictPlayerState( void ) {
 				len = VectorLength( delta );
 				if ( len > 0.1 ) {
 					if ( cg_errorDecay.integer ) {
-						int		t;
-						float	f;
+						int64_t	t;
+						float		f;
 
 						t = cg.time - cg.predictedErrorTime;
-						f = ( cg_errorDecay.value - t ) / cg_errorDecay.value;
+						f = ( cg_errorDecay.value - DF3_UsToMsF( t ) ) / cg_errorDecay.value;
 						if ( f < 0 ) {
 							f = 0;
 						}

@@ -88,7 +88,7 @@ void NPC_Blocked( gentity_t *self, gentity_t *blocker )
 		//G_AddVoiceEvent( self, Q_irand(EV_BLOCKED1, EV_BLOCKED3), 0 );
 	}
 
-	self->NPC->blockedSpeechDebounceTime = level.time + MIN_BLOCKED_SPEECH_TIME + ( Q_flrand(0.0f, 1.0f) * 4000 );
+	self->NPC->blockedSpeechDebounceTime = level.time + DF3_MsToUs( MIN_BLOCKED_SPEECH_TIME ) + DF3_MsFToUs( Q_flrand(0.0f, 1.0f) * 4000 );
 	self->NPC->blockingEntNum = blocker->s.number;
 }
 
@@ -290,7 +290,7 @@ qboolean NAV_ClearPathToPoint( gentity_t *self, vec3_t pmins, vec3_t pmaxs, vec3
 					CG_DrawEdge( point, trace.endpos, EDGE_PATH );
 					VectorAdd(g_entities[trace.entityNum].mins, g_entities[trace.entityNum].currentOrigin, p1);
 					VectorAdd(g_entities[trace.entityNum].maxs, g_entities[trace.entityNum].currentOrigin, p2);
-					CG_CubeOutline( p1, p2, FRAMETIME, 0x0000ff, 0.5 );
+					CG_CubeOutline( p1, p2, DF3_UsToMs( FRAMETIME ), 0x0000ff, 0.5 );
 				}
 				//FIXME: if it is a bmodel, light up the surf?
 			}
@@ -323,7 +323,7 @@ qboolean NAV_ClearPathToPoint( gentity_t *self, vec3_t pmins, vec3_t pmaxs, vec3
 				CG_DrawEdge( self->currentOrigin, trace.endpos, EDGE_PATH );
 				VectorAdd(g_entities[trace.entityNum].mins, g_entities[trace.entityNum].currentOrigin, p1);
 				VectorAdd(g_entities[trace.entityNum].maxs, g_entities[trace.entityNum].currentOrigin, p2);
-				CG_CubeOutline( p1, p2, FRAMETIME, 0x0000ff, 0.5 );
+				CG_CubeOutline( p1, p2, DF3_UsToMs( FRAMETIME ), 0x0000ff, 0.5 );
 			}
 			//FIXME: if it is a bmodel, light up the surf?
 		}
@@ -716,7 +716,7 @@ qboolean NAV_TrueCollision( gentity_t *self, gentity_t *blocker, vec3_t movedir,
 	vec3_t	testPos;
 	vec3_t	ptmins, ptmaxs, tmins, tmaxs;
 
-	VectorMA( self->currentOrigin, speed*FRAMETIME, velocityDir, testPos );
+	VectorMA( self->currentOrigin, speed * DF3_UsToMsF( FRAMETIME ), velocityDir, testPos );
 
 	VectorAdd( blocker->currentOrigin, blocker->mins, tmins );
 	VectorAdd( blocker->currentOrigin, blocker->maxs, tmaxs );

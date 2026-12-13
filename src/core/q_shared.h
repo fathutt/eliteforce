@@ -36,12 +36,19 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "core/game_limits.h"
 #include <cstdint>
 
-// TIME-01 / ENG-17: internal engine clocks use signed int64_t microseconds.
+// TIME-01 / ENG-13: internal engine & game clocks use signed int64_t microseconds.
 constexpr int64_t DF3_USEC_PER_MSEC = 1000LL;
 constexpr int64_t DF3_USEC_PER_SEC  = 1000000LL;
 
 inline constexpr int64_t DF3_MsToUs( int64_t ms ) { return ms * DF3_USEC_PER_MSEC; }
+inline constexpr int64_t DF3_MsFToUs( double ms ) { return static_cast<int64_t>( ms * 1000.0 ); }
+inline constexpr int64_t DF3_SecToUs( double sec ) { return static_cast<int64_t>( sec * 1000000.0 ); }
 inline constexpr int DF3_UsToMs( int64_t us ) { return static_cast<int>( us / DF3_USEC_PER_MSEC ); }
+inline constexpr double DF3_UsToSec( int64_t us ) { return static_cast<double>( us ) * 1e-6; }
+inline constexpr float DF3_UsToSecF( int64_t us ) { return static_cast<float>( static_cast<double>( us ) * 1e-6 ); }
+inline constexpr double DF3_UsToMsD( int64_t us ) { return static_cast<double>( us ) * 0.001; }
+inline constexpr float DF3_UsToMsF( int64_t us ) { return static_cast<float>( static_cast<double>( us ) * 0.001 ); }
+inline constexpr float DF3_UsRatio( int64_t num, int64_t den ) { return static_cast<float>( static_cast<double>( num ) / static_cast<double>( den ) ); }
 
 #ifdef _MSC_VER
 
@@ -899,9 +906,9 @@ typedef enum
 typedef struct saberTrail_s
 {
 	// Actual trail stuff
-	int		inAction;	// controls whether should we even consider starting one
-	int		duration;	// how long each trail seg stays in existence
-	int		lastTime;	// time a saber segement was last stored
+	int			inAction;	// controls whether should we even consider starting one
+	int64_t	duration;	// how long each trail seg stays in existence (usec)
+	int64_t	lastTime;	// time a saber segment was last stored (usec)
 	vec3_t	base;
 	vec3_t	tip;
 
@@ -916,8 +923,8 @@ typedef struct saberTrail_s
 		df3::SavedGameHelper& saved_game) const
 	{
 		saved_game.write<int32_t>(inAction);
-		saved_game.write<int32_t>(duration);
-		saved_game.write<int32_t>(lastTime);
+		saved_game.write<int64_t>(duration);
+		saved_game.write<int64_t>(lastTime);
 		saved_game.write<float>(base);
 		saved_game.write<float>(tip);
 		saved_game.write<int32_t>(haveOldPos);
@@ -929,8 +936,8 @@ typedef struct saberTrail_s
 		df3::SavedGameHelper& saved_game)
 	{
 		saved_game.read<int32_t>(inAction);
-		saved_game.read<int32_t>(duration);
-		saved_game.read<int32_t>(lastTime);
+		saved_game.read<int64_t>(duration);
+		saved_game.read<int64_t>(lastTime);
 		saved_game.read<float>(base);
 		saved_game.read<float>(tip);
 		saved_game.read<int32_t>(haveOldPos);
@@ -955,12 +962,12 @@ typedef struct bladeInfo_s
 	vec3_t		muzzleDir;
 	vec3_t		muzzleDirOld;
 	saberTrail_t	trail;
-	void		ActivateTrail ( float duration )
+	void		ActivateTrail ( int64_t duration )
 				{
 					trail.inAction = qtrue;
 					trail.duration = duration;
 				};
-	void		DeactivateTrail ( float duration )
+	void		DeactivateTrail ( int64_t duration )
 				{
 					trail.inAction = qfalse;
 					trail.duration = duration;
@@ -1342,14 +1349,14 @@ typedef struct saberInfo_s
 					}
 					return len1;
 				};
-	void		ActivateTrail ( float duration )
+	void		ActivateTrail ( int64_t duration )
 				{
 					for ( int i = 0; i < numBlades; i++ )
 					{
 						blade[i].ActivateTrail( duration );
 					}
 				};
-	void		DeactivateTrail ( float duration )
+	void		DeactivateTrail ( int64_t duration )
 				{
 					for ( int i = 0; i < numBlades; i++ )
 					{
@@ -1538,17 +1545,17 @@ template<typename TSaberInfo>
 class PlayerStateBase
 {
 public:
-	int			commandTime;		// cmd->serverTime of last executed command
+	int64_t	commandTime;		// cmd->serverTime of last executed command (usec)
 	int			pm_type;
 	int			bobCycle;			// for view bobbing and footstep generation
 	int			pm_flags;			// ducked, jump_held, etc
-	int			pm_time;
+	int64_t	pm_time;
 
 	vec3_t		origin;
 	vec3_t		velocity;
-	int			weaponTime;
-	int			weaponChargeTime;
-	int			rechargeTime;		// for the phaser
+	int64_t	weaponTime;
+	int64_t	weaponChargeTime;
+	int64_t	rechargeTime;		// for the phaser
 	int			gravity;
 	int			leanofs;
 	int			friction;
@@ -1558,9 +1565,9 @@ public:
 
 	int			groundEntityNum;// ENTITYNUM_NONE = in air
 	int			legsAnim;		//
-	int			legsAnimTimer;	// don't change low priority animations on legs until this runs out
+	int64_t	legsAnimTimer;	// don't change low priority animations on legs until this runs out
 	int			torsoAnim;		//
-	int			torsoAnimTimer;	// don't change low priority animations on torso until this runs out
+	int64_t	torsoAnimTimer;	// don't change low priority animations on torso until this runs out
 	int			movementDir;	// a number 0 to 7 that represents the relative angle
 								// of movement to the view angle (axial and diagonals)
 								// when at rest, the value will remain unchanged
@@ -1574,7 +1581,7 @@ public:
 
 	int			externalEvent;	// events set on player from another source
 	int			externalEventParm;
-	int			externalEventTime;
+	int64_t	externalEventTime;
 
 	int			clientNum;		// ranges from 0 to MAX_CLIENTS-1
 	int			weapon;			// copied to entityState_t->weapon
@@ -1594,7 +1601,7 @@ public:
 
 	int			stats[MAX_STATS];
 	int			persistant[MAX_PERSISTANT];				// stats that aren't cleared on death
-	int			powerups[MAX_POWERUPS];					// level.time that the powerup runs out
+	int64_t	powerups[MAX_POWERUPS];					// level.time that the powerup runs out (usec)
 	int			ammo[MAX_AMMO];
 	int			inventory[MAX_INVENTORY];							// Count of each inventory item.
 	char  		security_key_message[MAX_SECURITY_KEYS][MAX_SECURITY_KEY_MESSSAGE];	// Security key types
@@ -1623,11 +1630,11 @@ public:
 	//int			vehicleLastFXTime;				//timer for all cgame-FX...?
 	//int			vehicleExplodeTime;				//when it will go BOOM!
 
-	int			useTime;	//not sent
-	int			lastShotTime;//last time you shot your weapon
+	int64_t	useTime;	//not sent
+	int64_t	lastShotTime;//last time you shot your weapon
 	int			ping;			// server to game info for scoreboard
-	int			lastOnGround;	//last time you were on the ground
-	int			lastStationary;	//last time you were on the ground
+	int64_t	lastOnGround;	//last time you were on the ground
+	int64_t	lastStationary;	//last time you were on the ground
 	int			weaponShotCount;
 
 	// The sabre, for both games (ARC-08). Outcast fills saber[0] with one blade
@@ -1714,7 +1721,7 @@ public:
 					saber[0].Deactivate();
 					saber[1].Deactivate();
 				};
-	void		SaberActivateTrail ( float duration )
+	void		SaberActivateTrail ( int64_t duration )
 				{
 					saber[0].ActivateTrail( duration );
 					if ( dualSabers )
@@ -1722,7 +1729,7 @@ public:
 						saber[1].ActivateTrail( duration );
 					}
 				};
-	void		SaberDeactivateTrail ( float duration )
+	void		SaberDeactivateTrail ( int64_t duration )
 				{
 					saber[0].DeactivateTrail( duration );
 					if ( dualSabers )
@@ -1785,27 +1792,27 @@ public:
 
 	int			saberEntityNum;
 	float		saberEntityDist;
-	int			saberThrowTime;
+	int64_t	saberThrowTime;
 	int			saberEntityState;
-	int			saberDamageDebounceTime;
-	int			saberHitWallSoundDebounceTime;
+	int64_t	saberDamageDebounceTime;
+	int64_t	saberHitWallSoundDebounceTime;
 	int			saberEventFlags;
-	int			saberBlockingTime;
+	int64_t	saberBlockingTime;
 	int			saberAnimLevel;
 	int			saberAttackChainCount;
-	int			saberLockTime;
+	int64_t	saberLockTime;
 	int			saberLockEnemy;
 
 	int			saberStylesKnown;	// -- Academy --
 
 	int			forcePowersKnown;
-	int			forcePowerDuration[NUM_FORCE_POWERS];	//for effects that have a duration
-	int			forcePowerDebounce[NUM_FORCE_POWERS];	//for effects that must have an interval
+	int64_t	forcePowerDuration[NUM_FORCE_POWERS];	//for effects that have a duration
+	int64_t	forcePowerDebounce[NUM_FORCE_POWERS];	//for effects that must have an interval
 	int			forcePower;
 	int			forcePowerMax;
-	int			forcePowerRegenDebounceTime;
+	int64_t	forcePowerRegenDebounceTime;
 
-	int			forcePowerRegenRate;				//default is 100ms -- Academy --
+	int64_t	forcePowerRegenRate;				//default is 100ms -- Academy --
 	int			forcePowerRegenAmount;				//default is 1 -- Academy --
 
 	int			forcePowerLevel[NUM_FORCE_POWERS];		//so we know the max forceJump power you have
@@ -1820,14 +1827,14 @@ public:
 	int			forceHealCount;						//how many points of force heal have been applied so far
 
 	//new Jedi Academy force powers
-	int			forceAllowDeactivateTime;
-	int			forceRageDrainTime;
-	int			forceRageRecoveryTime;
+	int64_t	forceAllowDeactivateTime;
+	int64_t	forceRageDrainTime;
+	int64_t	forceRageRecoveryTime;
 	int			forceDrainEntNum;
-	float		forceDrainTime;
+	int64_t	forceDrainTime;
 	int			forcePowersForced;					//client is being forced to use these powers (FIXME: and only these?)
 	int			pullAttackEntNum;
-	int			pullAttackTime;
+	int64_t	pullAttackTime;
 	int			lastKickedEntNum;
 
 	int			taunting;							//replaced BUTTON_GESTURE
@@ -1847,26 +1854,26 @@ public:
 
 	//vehicle turn-around stuff... FIXME: only vehicles need this in SP...
 	int			vehTurnaroundIndex;
-	int			vehTurnaroundTime;
+	int64_t	vehTurnaroundTime;
 
 	//NOTE: not really used in SP, just for Fighter Vehicle damage stuff
 	int			brokenLimbs;
-	int			electrifyTime;
+	int64_t	electrifyTime;
 
 
 	void sg_export(
 		df3::SavedGameHelper& saved_game) const
 	{
-		saved_game.write<int32_t>(commandTime);
+		saved_game.write<int64_t>(commandTime);
 		saved_game.write<int32_t>(pm_type);
 		saved_game.write<int32_t>(bobCycle);
 		saved_game.write<int32_t>(pm_flags);
-		saved_game.write<int32_t>(pm_time);
+		saved_game.write<int64_t>(pm_time);
 		saved_game.write<float>(origin);
 		saved_game.write<float>(velocity);
-		saved_game.write<int32_t>(weaponTime);
-		saved_game.write<int32_t>(weaponChargeTime);
-		saved_game.write<int32_t>(rechargeTime);
+		saved_game.write<int64_t>(weaponTime);
+		saved_game.write<int64_t>(weaponChargeTime);
+		saved_game.write<int64_t>(rechargeTime);
 		saved_game.write<int32_t>(gravity);
 		saved_game.write<int32_t>(leanofs);
 		saved_game.write<int32_t>(friction);
@@ -1874,9 +1881,9 @@ public:
 		saved_game.write<int32_t>(delta_angles);
 		saved_game.write<int32_t>(groundEntityNum);
 		saved_game.write<int32_t>(legsAnim);
-		saved_game.write<int32_t>(legsAnimTimer);
+		saved_game.write<int64_t>(legsAnimTimer);
 		saved_game.write<int32_t>(torsoAnim);
-		saved_game.write<int32_t>(torsoAnimTimer);
+		saved_game.write<int64_t>(torsoAnimTimer);
 		saved_game.write<int32_t>(movementDir);
 		saved_game.write<int32_t>(eFlags);
 		saved_game.write<int32_t>(eventSequence);
@@ -1884,7 +1891,7 @@ public:
 		saved_game.write<int32_t>(eventParms);
 		saved_game.write<int32_t>(externalEvent);
 		saved_game.write<int32_t>(externalEventParm);
-		saved_game.write<int32_t>(externalEventTime);
+		saved_game.write<int64_t>(externalEventTime);
 		saved_game.write<int32_t>(clientNum);
 		saved_game.write<int32_t>(weapon);
 		saved_game.write<int32_t>(weaponstate);
@@ -1898,7 +1905,7 @@ public:
 		saved_game.write<int32_t>(damageCount);
 		saved_game.write<int32_t>(stats);
 		saved_game.write<int32_t>(persistant);
-		saved_game.write<int32_t>(powerups);
+		saved_game.write<int64_t>(powerups);
 		saved_game.write<int32_t>(ammo);
 		saved_game.write<int32_t>(inventory);
 		saved_game.write<int8_t>(security_key_message);
@@ -1908,11 +1915,11 @@ public:
 		saved_game.write<int32_t>(viewEntity);
 		saved_game.write<int32_t>(forcePowersActive);
 
-		saved_game.write<int32_t>(useTime);
-		saved_game.write<int32_t>(lastShotTime);
+		saved_game.write<int64_t>(useTime);
+		saved_game.write<int64_t>(lastShotTime);
 		saved_game.write<int32_t>(ping);
-		saved_game.write<int32_t>(lastOnGround);
-		saved_game.write<int32_t>(lastStationary);
+		saved_game.write<int64_t>(lastOnGround);
+		saved_game.write<int64_t>(lastStationary);
 		saved_game.write<int32_t>(weaponShotCount);
 
 		// ARC-08: both games keep the sabre here now, so both save it.
@@ -1930,27 +1937,27 @@ public:
 
 		saved_game.write<int32_t>(saberEntityNum);
 		saved_game.write<float>(saberEntityDist);
-		saved_game.write<int32_t>(saberThrowTime);
+		saved_game.write<int64_t>(saberThrowTime);
 		saved_game.write<int32_t>(saberEntityState);
-		saved_game.write<int32_t>(saberDamageDebounceTime);
-		saved_game.write<int32_t>(saberHitWallSoundDebounceTime);
+		saved_game.write<int64_t>(saberDamageDebounceTime);
+		saved_game.write<int64_t>(saberHitWallSoundDebounceTime);
 		saved_game.write<int32_t>(saberEventFlags);
-		saved_game.write<int32_t>(saberBlockingTime);
+		saved_game.write<int64_t>(saberBlockingTime);
 		saved_game.write<int32_t>(saberAnimLevel);
 		saved_game.write<int32_t>(saberAttackChainCount);
-		saved_game.write<int32_t>(saberLockTime);
+		saved_game.write<int64_t>(saberLockTime);
 		saved_game.write<int32_t>(saberLockEnemy);
 
 		saved_game.write<int32_t>(saberStylesKnown);
 
 		saved_game.write<int32_t>(forcePowersKnown);
-		saved_game.write<int32_t>(forcePowerDuration);
-		saved_game.write<int32_t>(forcePowerDebounce);
+		saved_game.write<int64_t>(forcePowerDuration);
+		saved_game.write<int64_t>(forcePowerDebounce);
 		saved_game.write<int32_t>(forcePower);
 		saved_game.write<int32_t>(forcePowerMax);
-		saved_game.write<int32_t>(forcePowerRegenDebounceTime);
+		saved_game.write<int64_t>(forcePowerRegenDebounceTime);
 
-		saved_game.write<int32_t>(forcePowerRegenRate);
+		saved_game.write<int64_t>(forcePowerRegenRate);
 		saved_game.write<int32_t>(forcePowerRegenAmount);
 
 		saved_game.write<int32_t>(forcePowerLevel);
@@ -1964,14 +1971,14 @@ public:
 
 		saved_game.write<int32_t>(forceHealCount);
 
-		saved_game.write<int32_t>(forceAllowDeactivateTime);
-		saved_game.write<int32_t>(forceRageDrainTime);
-		saved_game.write<int32_t>(forceRageRecoveryTime);
+		saved_game.write<int64_t>(forceAllowDeactivateTime);
+		saved_game.write<int64_t>(forceRageDrainTime);
+		saved_game.write<int64_t>(forceRageRecoveryTime);
 		saved_game.write<int32_t>(forceDrainEntNum);
-		saved_game.write<float>(forceDrainTime);
+		saved_game.write<int64_t>(forceDrainTime);
 		saved_game.write<int32_t>(forcePowersForced);
 		saved_game.write<int32_t>(pullAttackEntNum);
-		saved_game.write<int32_t>(pullAttackTime);
+		saved_game.write<int64_t>(pullAttackTime);
 		saved_game.write<int32_t>(lastKickedEntNum);
 
 		saved_game.write<int32_t>(taunting);
@@ -1986,24 +1993,24 @@ public:
 		saved_game.write<int32_t>(heldByBolt);
 		saved_game.write<int32_t>(heldByBone);
 		saved_game.write<int32_t>(vehTurnaroundIndex);
-		saved_game.write<int32_t>(vehTurnaroundTime);
+		saved_game.write<int64_t>(vehTurnaroundTime);
 		saved_game.write<int32_t>(brokenLimbs);
-		saved_game.write<int32_t>(electrifyTime);
+		saved_game.write<int64_t>(electrifyTime);
 	}
 
 	void sg_import(
 		df3::SavedGameHelper& saved_game)
 	{
-		saved_game.read<int32_t>(commandTime);
+		saved_game.read<int64_t>(commandTime);
 		saved_game.read<int32_t>(pm_type);
 		saved_game.read<int32_t>(bobCycle);
 		saved_game.read<int32_t>(pm_flags);
-		saved_game.read<int32_t>(pm_time);
+		saved_game.read<int64_t>(pm_time);
 		saved_game.read<float>(origin);
 		saved_game.read<float>(velocity);
-		saved_game.read<int32_t>(weaponTime);
-		saved_game.read<int32_t>(weaponChargeTime);
-		saved_game.read<int32_t>(rechargeTime);
+		saved_game.read<int64_t>(weaponTime);
+		saved_game.read<int64_t>(weaponChargeTime);
+		saved_game.read<int64_t>(rechargeTime);
 		saved_game.read<int32_t>(gravity);
 		saved_game.read<int32_t>(leanofs);
 		saved_game.read<int32_t>(friction);
@@ -2011,9 +2018,9 @@ public:
 		saved_game.read<int32_t>(delta_angles);
 		saved_game.read<int32_t>(groundEntityNum);
 		saved_game.read<int32_t>(legsAnim);
-		saved_game.read<int32_t>(legsAnimTimer);
+		saved_game.read<int64_t>(legsAnimTimer);
 		saved_game.read<int32_t>(torsoAnim);
-		saved_game.read<int32_t>(torsoAnimTimer);
+		saved_game.read<int64_t>(torsoAnimTimer);
 		saved_game.read<int32_t>(movementDir);
 		saved_game.read<int32_t>(eFlags);
 		saved_game.read<int32_t>(eventSequence);
@@ -2021,7 +2028,7 @@ public:
 		saved_game.read<int32_t>(eventParms);
 		saved_game.read<int32_t>(externalEvent);
 		saved_game.read<int32_t>(externalEventParm);
-		saved_game.read<int32_t>(externalEventTime);
+		saved_game.read<int64_t>(externalEventTime);
 		saved_game.read<int32_t>(clientNum);
 		saved_game.read<int32_t>(weapon);
 		saved_game.read<int32_t>(weaponstate);
@@ -2035,7 +2042,7 @@ public:
 		saved_game.read<int32_t>(damageCount);
 		saved_game.read<int32_t>(stats);
 		saved_game.read<int32_t>(persistant);
-		saved_game.read<int32_t>(powerups);
+		saved_game.read<int64_t>(powerups);
 		saved_game.read<int32_t>(ammo);
 		saved_game.read<int32_t>(inventory);
 		saved_game.read<int8_t>(security_key_message);
@@ -2045,11 +2052,11 @@ public:
 		saved_game.read<int32_t>(viewEntity);
 		saved_game.read<int32_t>(forcePowersActive);
 
-		saved_game.read<int32_t>(useTime);
-		saved_game.read<int32_t>(lastShotTime);
+		saved_game.read<int64_t>(useTime);
+		saved_game.read<int64_t>(lastShotTime);
 		saved_game.read<int32_t>(ping);
-		saved_game.read<int32_t>(lastOnGround);
-		saved_game.read<int32_t>(lastStationary);
+		saved_game.read<int64_t>(lastOnGround);
+		saved_game.read<int64_t>(lastStationary);
 		saved_game.read<int32_t>(weaponShotCount);
 
 		// ARC-08: both games keep the sabre here now, so both read it.
@@ -2067,27 +2074,27 @@ public:
 
 		saved_game.read<int32_t>(saberEntityNum);
 		saved_game.read<float>(saberEntityDist);
-		saved_game.read<int32_t>(saberThrowTime);
+		saved_game.read<int64_t>(saberThrowTime);
 		saved_game.read<int32_t>(saberEntityState);
-		saved_game.read<int32_t>(saberDamageDebounceTime);
-		saved_game.read<int32_t>(saberHitWallSoundDebounceTime);
+		saved_game.read<int64_t>(saberDamageDebounceTime);
+		saved_game.read<int64_t>(saberHitWallSoundDebounceTime);
 		saved_game.read<int32_t>(saberEventFlags);
-		saved_game.read<int32_t>(saberBlockingTime);
+		saved_game.read<int64_t>(saberBlockingTime);
 		saved_game.read<int32_t>(saberAnimLevel);
 		saved_game.read<int32_t>(saberAttackChainCount);
-		saved_game.read<int32_t>(saberLockTime);
+		saved_game.read<int64_t>(saberLockTime);
 		saved_game.read<int32_t>(saberLockEnemy);
 
 		saved_game.read<int32_t>(saberStylesKnown);
 
 		saved_game.read<int32_t>(forcePowersKnown);
-		saved_game.read<int32_t>(forcePowerDuration);
-		saved_game.read<int32_t>(forcePowerDebounce);
+		saved_game.read<int64_t>(forcePowerDuration);
+		saved_game.read<int64_t>(forcePowerDebounce);
 		saved_game.read<int32_t>(forcePower);
 		saved_game.read<int32_t>(forcePowerMax);
-		saved_game.read<int32_t>(forcePowerRegenDebounceTime);
+		saved_game.read<int64_t>(forcePowerRegenDebounceTime);
 
-		saved_game.read<int32_t>(forcePowerRegenRate);
+		saved_game.read<int64_t>(forcePowerRegenRate);
 		saved_game.read<int32_t>(forcePowerRegenAmount);
 
 		saved_game.read<int32_t>(forcePowerLevel);
@@ -2101,14 +2108,14 @@ public:
 
 		saved_game.read<int32_t>(forceHealCount);
 
-		saved_game.read<int32_t>(forceAllowDeactivateTime);
-		saved_game.read<int32_t>(forceRageDrainTime);
-		saved_game.read<int32_t>(forceRageRecoveryTime);
+		saved_game.read<int64_t>(forceAllowDeactivateTime);
+		saved_game.read<int64_t>(forceRageDrainTime);
+		saved_game.read<int64_t>(forceRageRecoveryTime);
 		saved_game.read<int32_t>(forceDrainEntNum);
-		saved_game.read<float>(forceDrainTime);
+		saved_game.read<int64_t>(forceDrainTime);
 		saved_game.read<int32_t>(forcePowersForced);
 		saved_game.read<int32_t>(pullAttackEntNum);
-		saved_game.read<int32_t>(pullAttackTime);
+		saved_game.read<int64_t>(pullAttackTime);
 		saved_game.read<int32_t>(lastKickedEntNum);
 
 		saved_game.read<int32_t>(taunting);
@@ -2123,9 +2130,9 @@ public:
 		saved_game.read<int32_t>(heldByBolt);
 		saved_game.read<int32_t>(heldByBone);
 		saved_game.read<int32_t>(vehTurnaroundIndex);
-		saved_game.read<int32_t>(vehTurnaroundTime);
+		saved_game.read<int64_t>(vehTurnaroundTime);
 		saved_game.read<int32_t>(brokenLimbs);
-		saved_game.read<int32_t>(electrifyTime);
+		saved_game.read<int64_t>(electrifyTime);
 	}
 }; // PlayerStateBase
 
@@ -2177,7 +2184,7 @@ typedef enum
 // usercmd_t is sent to the server each client frame
 // !!!!!!!!!! LOADSAVE-affecting structure !!!!!!!!!!
 typedef struct usercmd_s {
-	int		serverTime;
+	int64_t	serverTime;
 	int		buttons;
 	byte	weapon;
 	int		angles[3];
@@ -2188,7 +2195,7 @@ typedef struct usercmd_s {
 	void sg_export(
 		df3::SavedGameHelper& saved_game) const
 	{
-		saved_game.write<int32_t>(serverTime);
+		saved_game.write<int64_t>(serverTime);
 		saved_game.write<int32_t>(buttons);
 		saved_game.write<uint8_t>(weapon);
 		saved_game.skip(3);
@@ -2202,7 +2209,7 @@ typedef struct usercmd_s {
 	void sg_import(
 		df3::SavedGameHelper& saved_game)
 	{
-		saved_game.read<int32_t>(serverTime);
+		saved_game.read<int64_t>(serverTime);
 		saved_game.read<int32_t>(buttons);
 		saved_game.read<uint8_t>(weapon);
 		saved_game.skip(3);
@@ -2231,8 +2238,8 @@ typedef enum {// !!!!!!!!!!! LOADSAVE-affecting struct !!!!!!!!!!
 
 typedef struct trajectory_s {// !!!!!!!!!!! LOADSAVE-affecting struct !!!!!!!!!!
 	trType_t	trType;
-	int		trTime;
-	int		trDuration;			// if non 0, trTime + trDuration = stop time
+	int64_t	trTime;
+	int64_t	trDuration;			// if non 0, trTime + trDuration = stop time (usec)
 	vec3_t	trBase;
 	vec3_t	trDelta;			// velocity, etc
 
@@ -2241,8 +2248,8 @@ typedef struct trajectory_s {// !!!!!!!!!!! LOADSAVE-affecting struct !!!!!!!!!!
 		df3::SavedGameHelper& saved_game) const
 	{
 		saved_game.write<int32_t>(trType);
-		saved_game.write<int32_t>(trTime);
-		saved_game.write<int32_t>(trDuration);
+		saved_game.write<int64_t>(trTime);
+		saved_game.write<int64_t>(trDuration);
 		saved_game.write<float>(trBase);
 		saved_game.write<float>(trDelta);
 	}
@@ -2251,8 +2258,8 @@ typedef struct trajectory_s {// !!!!!!!!!!! LOADSAVE-affecting struct !!!!!!!!!!
 		df3::SavedGameHelper& saved_game)
 	{
 		saved_game.read<int32_t>(trType);
-		saved_game.read<int32_t>(trTime);
-		saved_game.read<int32_t>(trDuration);
+		saved_game.read<int64_t>(trTime);
+		saved_game.read<int64_t>(trDuration);
 		saved_game.read<float>(trBase);
 		saved_game.read<float>(trDelta);
 	}
@@ -2274,8 +2281,8 @@ typedef struct entityState_s {// !!!!!!!!!!! LOADSAVE-affecting struct !!!!!!!!!
 	trajectory_t	pos;	// for calculating position
 	trajectory_t	apos;	// for calculating angles
 
-	int		time;
-	int		time2;
+	int64_t	time;
+	int64_t	time2;
 
 	vec3_t	origin;
 	vec3_t	origin2;
@@ -2306,9 +2313,9 @@ typedef struct entityState_s {// !!!!!!!!!!! LOADSAVE-affecting struct !!!!!!!!!
 	int		powerups;		// bit flags
 	int		weapon;			// determines weapon and flash model, etc
 	int		legsAnim;		//
-	int		legsAnimTimer;	// don't change low priority animations on legs until this runs out
+	int64_t	legsAnimTimer;	// don't change low priority animations on legs until this runs out
 	int		torsoAnim;		//
-	int		torsoAnimTimer;	// don't change low priority animations on torso until this runs out
+	int64_t	torsoAnimTimer;	// don't change low priority animations on torso until this runs out
 
 	int		scale;			//Scale players
 
@@ -2345,8 +2352,8 @@ Ghoul2 Insert End
 		saved_game.write<int32_t>(eFlags);
 		saved_game.write<>(pos);
 		saved_game.write<>(apos);
-		saved_game.write<int32_t>(time);
-		saved_game.write<int32_t>(time2);
+		saved_game.write<int64_t>(time);
+		saved_game.write<int64_t>(time2);
 		saved_game.write<float>(origin);
 		saved_game.write<float>(origin2);
 		saved_game.write<float>(angles);
@@ -2367,9 +2374,9 @@ Ghoul2 Insert End
 		saved_game.write<int32_t>(powerups);
 		saved_game.write<int32_t>(weapon);
 		saved_game.write<int32_t>(legsAnim);
-		saved_game.write<int32_t>(legsAnimTimer);
+		saved_game.write<int64_t>(legsAnimTimer);
 		saved_game.write<int32_t>(torsoAnim);
-		saved_game.write<int32_t>(torsoAnimTimer);
+		saved_game.write<int64_t>(torsoAnimTimer);
 		saved_game.write<int32_t>(scale);
 		saved_game.write<int32_t>(saberInFlight);
 		saved_game.write<int32_t>(saberActive);
@@ -2393,8 +2400,8 @@ Ghoul2 Insert End
 		saved_game.read<int32_t>(eFlags);
 		saved_game.read<>(pos);
 		saved_game.read<>(apos);
-		saved_game.read<int32_t>(time);
-		saved_game.read<int32_t>(time2);
+		saved_game.read<int64_t>(time);
+		saved_game.read<int64_t>(time2);
 		saved_game.read<float>(origin);
 		saved_game.read<float>(origin2);
 		saved_game.read<float>(angles);
@@ -2415,9 +2422,9 @@ Ghoul2 Insert End
 		saved_game.read<int32_t>(powerups);
 		saved_game.read<int32_t>(weapon);
 		saved_game.read<int32_t>(legsAnim);
-		saved_game.read<int32_t>(legsAnimTimer);
+		saved_game.read<int64_t>(legsAnimTimer);
 		saved_game.read<int32_t>(torsoAnim);
-		saved_game.read<int32_t>(torsoAnimTimer);
+		saved_game.read<int64_t>(torsoAnimTimer);
 		saved_game.read<int32_t>(scale);
 		saved_game.read<int32_t>(saberInFlight);
 		saved_game.read<int32_t>(saberActive);
@@ -2451,7 +2458,7 @@ typedef struct SSkinGoreData_s
 {
 	vec3_t			angles;
 	vec3_t			position;
-	int				currentTime;
+	int64_t		currentTime;
 	int				entNum;
 	vec3_t			rayDirection;	// in world space
 	vec3_t			hitLocation;	// in world space
@@ -2469,13 +2476,13 @@ typedef struct SSkinGoreData_s
 	bool			fadeRGB; //specify fade method to modify RGB (by default, the alpha is set instead)
 
 	// growing stuff
-	int				growDuration;			// time over which we want this to scale up, set to -1 for no scaling
+	int64_t		growDuration;			// time over which we want this to scale up, set to -1 for no scaling
 	float			goreScaleStartFraction; // fraction of the final size at which we want the gore to initially appear
 
 	//qboolean		baseModelOnly;
-	int				lifeTime;				// effect expires after this amount of time
+	int64_t		lifeTime;				// effect expires after this amount of time
 	int				firstModel;				// which model to start the gore on (can skip the first)
-	int				fadeOutTime;			//specify the duration of fading, from the lifeTime (e.g. 3000 will start fading 3 seconds before removal and be faded entirely by removal)
+	int64_t		fadeOutTime;			//specify the duration of fading, from the lifeTime (e.g. 3000 will start fading 3 seconds before removal and be faded entirely by removal)
 	//int				shrinkOutTime;			// unimplemented
 	//float			alphaModulate;			// unimplemented
 	//vec3_t			tint;					// unimplemented
@@ -2515,7 +2522,7 @@ typedef struct
 	vec3_t angles; //angles of caller
 	vec3_t scale; //scale of caller
 	float radius; //bone rad
-	int blendTime; //bone blend time
+	int64_t blendTime; //bone blend time
 	int pcjOverrides; //override ik bone flags
 	int startFrame; //base pose start
 	int endFrame; //base pose end

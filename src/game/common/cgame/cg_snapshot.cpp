@@ -405,7 +405,7 @@ void CG_ProcessSnapshots( void ) {
 	}
 	if ( cg.nextSnap != NULL && cg.nextSnap->serverTime <= cg.time )
 	{
-		cg.time=cg.nextSnap->serverTime-1;
+		cg.time=cg.nextSnap->serverTime - 1;
 #if _DEBUG
 		Com_Printf("CG_ProcessSnapshots: cg.nextSnap->serverTime <= cg.time");
 #endif

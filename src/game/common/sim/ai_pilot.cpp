@@ -55,7 +55,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #define			FUTURE_SIDE_DIST		60.0f
 #define			ATTACK_FLANK_SLOWING	1000.0f
 #define			RAM_DIST				150.0f
-#define			MIN_STAY_VIEWABLE_TIME	20000
+#define			MIN_STAY_VIEWABLE_TIME	DF3_MsToUs( 20000 )
 
 
 
@@ -129,7 +129,7 @@ void	Pilot_Update(void)
 		player->inuse &&
 		TIMER_Done(player, "FlybySoundArchitectureDebounce"))
 	{
-    	TIMER_Set(player, "FlybySoundArchitectureDebounce", 300);
+    	TIMER_Set(player, "FlybySoundArchitectureDebounce", DF3_MsToUs( 300 ));
 
 		Vehicle_t*	pVeh = G_IsRidingVehicle(player);
 
@@ -166,7 +166,7 @@ void	Pilot_Update(void)
 				)
 			{
  			//	CG_DrawEdge(player->currentOrigin, mPilotViewTrace.endpos, EDGE_IMPACT_POSSIBLE);
- 		  		TIMER_Set(player, "FlybySoundArchitectureDebounce", Q_irand(1000, 2000));
+ 		  		TIMER_Set(player, "FlybySoundArchitectureDebounce", DF3_MsToUs( Q_irand(1000, 2000) ));
 
 				int soundFlyBy = pVeh->m_pVehicleInfo->soundFlyBy;
 				if (pVeh->m_pVehicleInfo->soundFlyBy2 && (!soundFlyBy || !Q_irand(0,1)))
@@ -280,7 +280,7 @@ bool	Pilot_MasterUpdate()
 		 		{
 					gentity_t*	parent	= pVeh->m_pParentEntity;
 					float		CurSpeed = VectorLength(parent->client->ps.velocity);
-					pVeh->m_pVehicleInfo->StartDeathDelay(pVeh, 10000);
+					pVeh->m_pVehicleInfo->StartDeathDelay(pVeh, DF3_MsToUs( 10000 ));
 					pVeh->m_ulFlags |= (VEH_OUTOFCONTROL);
 					VectorScale(parent->client->ps.velocity, 1.25f, parent->pos3);
 					if (CurSpeed<pVeh->m_pVehicleInfo->speedMax)
@@ -376,7 +376,7 @@ void	Pilot_Update_Enemy()
 
 	if (TIMER_Done(NPC, "NextPilotCheckEnemyTime"))
 	{
-		TIMER_Set(NPC, "NextPilotCheckEnemyTime", Q_irand(1000,2000));
+		TIMER_Set(NPC, "NextPilotCheckEnemyTime", DF3_MsToUs( Q_irand(1000,2000) ));
 		if (NPC->enemy && Distance(NPC->currentOrigin, NPC->enemy->currentOrigin)>1000.0f)
 		{
 			mPilotViewTraceCount ++;
@@ -530,10 +530,10 @@ void	Pilot_Steer_Vehicle()
 
 	if (!ActorFlank && TIMER_Done(NPC, "FlankAttackCheck"))
 	{
-		TIMER_Set(NPC, "FlankAttackCheck", Q_irand(1000, 3000));
+		TIMER_Set(NPC, "FlankAttackCheck", DF3_MsToUs( Q_irand(1000, 3000) ));
 		if (MoveDistance<4000 && Q_irand(0, 1)==0)
 		{
-			NPCInfo->lastAvoidSteerSideDebouncer	= level.time + Q_irand(8000, 14000);
+			NPCInfo->lastAvoidSteerSideDebouncer	= level.time + DF3_MsToUs( Q_irand(8000, 14000) );
 		}
 	}
 
@@ -550,7 +550,7 @@ void	Pilot_Steer_Vehicle()
 	{
 		if (EnemySpeed<100.0f || (ActorDirection.Dot(EnemyDirection)*(MoveDistance/800.0f))<-0.5f)
 		{
-			TIMER_Set(NPC, "FlybySoundDebouncer", 2000);
+			TIMER_Set(NPC, "FlybySoundDebouncer", DF3_MsToUs( 2000 ));
 			int soundFlyBy = ActorVeh->m_pVehicleInfo->soundFlyBy;
 			if (ActorVeh->m_pVehicleInfo->soundFlyBy2 && (!soundFlyBy || !Q_irand(0,1)))
 			{
@@ -568,7 +568,7 @@ void	Pilot_Steer_Vehicle()
 	{
 		if (TIMER_Done(NPC, "MinHoldDirectionTime"))
 		{
-			TIMER_Set(NPC, "MinHoldDirectionTime", 500);	// Hold For At Least 500 ms
+			TIMER_Set(NPC, "MinHoldDirectionTime", DF3_MsToUs( 500 ));	// Hold For At Least 500 ms
 		}
 		ActorAccelerate		= true;							// Go
 		ActorAimAtTarget	= false;						// Don't Alter Our Aim Direction
@@ -618,7 +618,7 @@ void	Pilot_Steer_Vehicle()
 
 			if (TIMER_Done(NPC, "RamCheck"))
 			{
-				TIMER_Set(NPC, "RamCheck", Q_irand(1000, 3000));
+				TIMER_Set(NPC, "RamCheck", DF3_MsToUs( Q_irand(1000, 3000) ));
 				if (MoveDistance<RAM_DIST && Q_irand(0, 2)==0)
 				{
 					VEH_StartStrafeRam(ActorVeh, (EnemySide==Side_Left));
@@ -710,10 +710,10 @@ void	Pilot_Steer_Vehicle()
 
 			/*		if (TIMER_Done(NPC, "RiderAltAttackCheck"))
 					{
-						TIMER_Set(NPC, "RiderAltAttackCheck", Q_irand(1000, 3000));
+						TIMER_Set(NPC, "RiderAltAttackCheck", DF3_MsToUs( Q_irand(1000, 3000) ));
 						if (Q_irand(0, 2)==0)
 						{
-							TIMER_Set(NPC, "RiderAltAttack", 300);
+							TIMER_Set(NPC, "RiderAltAttack", DF3_MsToUs( 300 ));
 						}
 					}*/
 				//}

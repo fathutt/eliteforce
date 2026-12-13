@@ -141,7 +141,7 @@ void rocketThink( gentity_t *ent )
 			}
 			if ( !TIMER_Done( ent->enemy, "flee" ) )
 			{
-				TIMER_Set( ent->enemy, "rocketChasing", 500 );
+				TIMER_Set( ent->enemy, "rocketChasing", DF3_MsToUs( 500 ) );
 			}
 		}
 
@@ -217,7 +217,7 @@ void rocketThink( gentity_t *ent )
 		ent->s.pos.trTime = level.time;
 	}
 
-	ent->nextthink = level.time + ROCKET_ALT_THINK_TIME;	// Nothing at all spectacular happened, continue.
+	ent->nextthink = level.time + DF3_MsToUs( ROCKET_ALT_THINK_TIME );	// Nothing at all spectacular happened, continue.
 	return;
 }
 
@@ -266,11 +266,12 @@ void WP_FireRocket( gentity_t *ent, qboolean alt_fire )
 
 	if ( alt_fire )
 	{
-		int	lockEntNum, lockTime;
+		int	lockEntNum;
+		int64_t lockTime;
 		if ( ent->NPC && ent->enemy )
 		{
 			lockEntNum = ent->enemy->s.number;
-			lockTime = Q_irand( 600, 1200 );
+			lockTime = DF3_MsToUs( Q_irand( 600, 1200 ) );
 		}
 		else
 		{
@@ -281,7 +282,7 @@ void WP_FireRocket( gentity_t *ent, qboolean alt_fire )
 		if ( (lockEntNum > 0 || (ent->NPC && lockEntNum >= 0)) && lockEntNum < ENTITYNUM_WORLD && lockTime > 0 )
 		{
 			// take our current lock time and divide that by 8 wedge slices to get the current lock amount
-			int dif = ( level.time - lockTime ) / ( 1200.0f / 8.0f );
+			int dif = (int)( DF3_UsToMsF( level.time - lockTime ) / ( 1200.0f / 8.0f ) );
 
 			if ( dif < 0 )
 			{
@@ -316,10 +317,10 @@ void WP_FireRocket( gentity_t *ent, qboolean alt_fire )
 
 						if ( DotProduct( dir, dir2 ) < 0.0f )
 						{
-							G_StartFlee( missile->enemy, ent, missile->enemy->currentOrigin, AEL_DANGER_GREAT, 3000, 5000 );
+							G_StartFlee( missile->enemy, ent, missile->enemy->currentOrigin, AEL_DANGER_GREAT, DF3_MsToUs( 3000 ), DF3_MsToUs( 5000 ) );
 							if ( !TIMER_Done( missile->enemy, "flee" ) )
 							{
-								TIMER_Set( missile->enemy, "rocketChasing", 500 );
+								TIMER_Set( missile->enemy, "rocketChasing", DF3_MsToUs( 500 ) );
 							}
 						}
 					}
@@ -331,7 +332,7 @@ void WP_FireRocket( gentity_t *ent, qboolean alt_fire )
 
 		missile->e_ThinkFunc = thinkF_rocketThink;
 		missile->random = 1.0f;
-		missile->nextthink = level.time + ROCKET_ALT_THINK_TIME;
+		missile->nextthink = level.time + DF3_MsToUs( ROCKET_ALT_THINK_TIME );
 	}
 
 	// Make it easier to hit things

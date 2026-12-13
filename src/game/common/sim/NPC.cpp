@@ -35,8 +35,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 extern vec3_t playerMins;
 extern vec3_t playerMaxs;
-extern void PM_SetTorsoAnimTimer( gentity_t *ent, int *torsoAnimTimer, int time );
-extern void PM_SetLegsAnimTimer( gentity_t *ent, int *legsAnimTimer, int time );
+extern void PM_SetTorsoAnimTimer( gentity_t *ent, int64_t *torsoAnimTimer, int64_t time );
+extern void PM_SetLegsAnimTimer( gentity_t *ent, int64_t *legsAnimTimer, int64_t time );
 extern qboolean PM_LockedAnim( int anim );
 extern void NPC_BSNoClip ( void );
 extern void G_AddVoiceEvent( gentity_t *self, int event, int speakDebounceTime );
@@ -46,7 +46,7 @@ extern void NPC_CheckPlayerAim ( void );
 extern void NPC_CheckAllClear ( void );
 extern void G_AddVoiceEvent( gentity_t *self, int event, int speakDebounceTime );
 extern qboolean NPC_CheckLookTarget( gentity_t *self );
-extern void NPC_SetLookTarget( gentity_t *self, int entNum, int clearTime );
+extern void NPC_SetLookTarget( gentity_t *self, int entNum, int64_t clearTime );
 extern void Mark1_dying( gentity_t *self );
 extern void NPC_BSCinematic( void );
 extern int GetTime ( int lastTime );
@@ -76,10 +76,10 @@ gclient_t		*client;
 usercmd_t		ucmd;
 visibility_t	enemyVisibility;
 
-void NPC_SetAnim(gentity_t	*ent,int setAnimParts,int anim,int setAnimFlags, int iBlend);
+void NPC_SetAnim(gentity_t	*ent,int setAnimParts,int anim,int setAnimFlags, int64_t iBlend);
 static bState_t G_CurrentBState( gNPC_t *gNPC );
 
-extern int eventClearTime;
+extern int64_t eventClearTime;
 
 void CorpsePhysics( gentity_t *self )
 {
@@ -100,7 +100,7 @@ void CorpsePhysics( gentity_t *self )
 		pitch_roll_for_slope( self );
 	}
 
-	if ( eventClearTime == level.time + ALERT_CLEAR_TIME )
+	if ( eventClearTime == level.time + DF3_MsToUs( ALERT_CLEAR_TIME ) )
 	{//events were just cleared out so add me again
 		if ( !(self->client->ps.eFlags&EF_NODRAW) )
 		{
@@ -108,7 +108,7 @@ void CorpsePhysics( gentity_t *self )
 		}
 	}
 
-	if ( level.time - self->s.time > 3000 )
+	if ( level.time - self->s.time > DF3_MsToUs( 3000 ) )
 	{//been dead for 3 seconds
 		if ( !debug_subdivision->integer && !g_saberRealisticCombat->integer )
 		{//can't be dismembered once dead
@@ -119,7 +119,7 @@ void CorpsePhysics( gentity_t *self )
 		}
 	}
 
-	if ( level.time - self->s.time > 500 )
+	if ( level.time - self->s.time > DF3_MsToUs( 500 ) )
 	{//don't turn "nonsolid" until about 1 second after actual death
 
 		if ((self->client->NPC_class != CLASS_MARK1) && (self->client->NPC_class != CLASS_INTERROGATOR))	// The Mark1 & Interrogator stays solid.
@@ -260,7 +260,7 @@ void NPC_RemoveBody( gentity_t *self )
 
 		if ( self->NPC && self->NPC->timeOfDeath <= level.time )
 		{
-			self->NPC->timeOfDeath = level.time + 1000;
+			self->NPC->timeOfDeath = level.time + DF3_MsToUs( 1000 );
 			// Only do all of this nonsense for Scav boys ( and girls )
 		///	if ( self->client->playerTeam == TEAM_SCAVENGERS || self->client->playerTeam == TEAM_KLINGON
 		//		|| self->client->playerTeam == TEAM_HIROGEN || self->client->playerTeam == TEAM_MALON )
@@ -313,9 +313,9 @@ Determines when it's ok to ditch the corpse
 ----------------------------------------
 */
 
-int BodyRemovalPadTime( gentity_t *ent )
+int64_t BodyRemovalPadTime( gentity_t *ent )
 {
-	int	time;
+	int64_t	time;
 
 	if ( !ent || !ent->client )
 		return 0;
@@ -341,11 +341,11 @@ int BodyRemovalPadTime( gentity_t *ent )
 		// never go away
 		if ( g_corpseRemovalTime->integer <= 0 )
 		{
-			time = Q3_INFINITE;
+			time = TIME_INFINITE;
 		}
 		else
 		{
-			time = g_corpseRemovalTime->integer*1000;
+			time = DF3_MsToUs( g_corpseRemovalTime->integer*1000 );
 		}
 		break;
 
@@ -1088,7 +1088,7 @@ void NPC_HandleAIFlags (void)
 
 			// Auto Turn Off Jet Pack After 1 Second On The Ground
 			//-----------------------------------------------------
-			else if (!ShouldFly && (level.time - NPC->lastInAirTime)>3000)
+			else if (!ShouldFly && (level.time - NPC->lastInAirTime)>DF3_MsToUs( 3000 ))
 			{
 				NPCInfo->aiFlags &= ~NPCAI_FLY;
 			}
@@ -1143,7 +1143,7 @@ void NPC_HandleAIFlags (void)
 		{
 			NPCInfo->ffireCount--;
 			//Com_Printf( "drop: %d < %d\n", NPCInfo->ffireCount, 3+((2-g_spskill->integer)*2) );
-			NPCInfo->ffireFadeDebounce = level.time + 3000;
+			NPCInfo->ffireFadeDebounce = level.time + DF3_MsToUs( 3000 );
 		}
 	}
 
@@ -2045,7 +2045,7 @@ void NPC_RunBehavior( int team, int bState )
 			{//if in battle and have no weapon, run away, fixme: when in BS_HUNT_AND_KILL, they just stand there
 				if ( bState != BS_FLEE )
 				{
-					NPC_StartFlee( NPC->enemy, NPC->enemy->currentOrigin, AEL_DANGER_GREAT, 5000, 10000 );
+					NPC_StartFlee( NPC->enemy, NPC->enemy->currentOrigin, AEL_DANGER_GREAT, DF3_MsToUs( 5000 ), DF3_MsToUs( 10000 ) );
 				}
 				else
 				{
@@ -2210,7 +2210,7 @@ void NPC_ExecuteBState ( gentity_t *self)//, int msec )
 
 	if ( NPC->client->ps.saberLockTime && NPC->client->ps.saberLockEnemy != ENTITYNUM_NONE )
 	{
-		NPC_SetLookTarget( NPC, NPC->client->ps.saberLockEnemy, level.time+1000 );
+		NPC_SetLookTarget( NPC, NPC->client->ps.saberLockEnemy, level.time+DF3_MsToUs( 1000 ) );
 	}
 	else if ( !NPC_CheckLookTarget( NPC ) )
 	{
@@ -2275,7 +2275,7 @@ void NPC_ExecuteBState ( gentity_t *self)//, int msec )
 
 	// run the bot through the server like it was a real client
 //=== Save the ucmd for the second no-think Pmove ============================
-	ucmd.serverTime = level.time - 50;
+	ucmd.serverTime = level.time - DF3_MsToUs( 50 );
 	memcpy( &NPCInfo->last_ucmd, &ucmd, sizeof( usercmd_t ) );
 	if ( !NPCInfo->attackHoldTime )
 	{
@@ -2456,13 +2456,13 @@ void NPC_Think ( gentity_t *self)//, int msec )
 				default:
 					break;
 				}
-				TIMER_Set( self, "patrolNoise", Q_irand( 2000, 4000 ) );
+				TIMER_Set( self, "patrolNoise", DF3_MsToUs( Q_irand( 2000, 4000 ) ) );
 			}
 		}
 		//FIXME: might want to at least make sounds or something?
 		//NPC_UpdateAngles(qtrue, qtrue);
 		//Which ucmd should we send?  Does it matter, since it gets overridden anyway?
-		NPCInfo->last_ucmd.serverTime = level.time - 50;
+		NPCInfo->last_ucmd.serverTime = level.time - DF3_MsToUs( 50 );
 		ClientThink( NPC->s.number, &ucmd );
 		VectorCopy(self->s.origin, self->s.origin2 );
 		return;
@@ -2511,7 +2511,7 @@ void NPC_Think ( gentity_t *self)//, int msec )
 		}
 		VectorCopy( oldMoveDir, self->client->ps.moveDir );
 		//or use client->pers.lastCommand?
-		NPCInfo->last_ucmd.serverTime = level.time - 50;
+		NPCInfo->last_ucmd.serverTime = level.time - DF3_MsToUs( 50 );
 		if ( !NPC->next_roff_time || NPC->next_roff_time < level.time )
 		{//If we were following a roff, we don't do normal pmoves.
 			//FIXME: firing angles (no aim offset) or regular angles?
@@ -2584,7 +2584,7 @@ void NPC_InitAnimTable( void )
 		for ( int j = 0; j < MAX_ANIMATIONS; j++ )
 		{
 			level.knownAnimFileSets[i].animations[j].firstFrame = 0;
-			level.knownAnimFileSets[i].animations[j].frameLerp = 100;
+			level.knownAnimFileSets[i].animations[j].frameLerp = DF3_MsToUs( 100 );
 //			level.knownAnimFileSets[i].animations[j].initialLerp = 100;
 			level.knownAnimFileSets[i].animations[j].numFrames = 0;
 		}
@@ -2609,7 +2609,7 @@ void NPC_InitGame( void )
 	*/
 }
 
-void NPC_SetAnim(gentity_t	*ent,int setAnimParts,int anim,int setAnimFlags, int iBlend)
+void NPC_SetAnim(gentity_t	*ent,int setAnimParts,int anim,int setAnimFlags, int64_t iBlend)
 {	// FIXME : once torsoAnim and legsAnim are in the same structure for NCP and Players
 	// rename PM_SETAnimFinal to PM_SetAnim and have both NCP and Players call PM_SetAnim
 

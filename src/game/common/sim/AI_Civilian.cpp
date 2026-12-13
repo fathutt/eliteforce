@@ -46,7 +46,7 @@ void NPC_BSCivilian_Default( int bState )
 				&& DistanceSquared( NPC->currentOrigin, NPC->enemy->currentOrigin ) < 16384 )//enemy within 128
 			)
 		{//run away!
-			NPC_StartFlee( NPC->enemy, NPC->enemy->currentOrigin, AEL_DANGER_GREAT, 5000, 10000 );
+			NPC_StartFlee( NPC->enemy, NPC->enemy->currentOrigin, AEL_DANGER_GREAT, DF3_MsToUs( 5000 ), DF3_MsToUs( 10000 ) );
 		}
 	}
 	else

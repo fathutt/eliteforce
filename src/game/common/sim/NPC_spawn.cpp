@@ -42,8 +42,8 @@ extern void Jedi_Cloak( gentity_t *self );
 extern void G_MatchPlayerWeapon( gentity_t *ent );
 extern void Q3_SetParm (int entID, int parmNum, const char *parmValue);
 
-extern void PM_SetTorsoAnimTimer( gentity_t *ent, int *torsoAnimTimer, int time );
-extern void PM_SetLegsAnimTimer( gentity_t *ent, int *legsAnimTimer, int time );
+extern void PM_SetTorsoAnimTimer( gentity_t *ent, int64_t *torsoAnimTimer, int64_t time );
+extern void PM_SetLegsAnimTimer( gentity_t *ent, int64_t *legsAnimTimer, int64_t time );
 
 extern int WP_SaberInitBladeData( gentity_t *ent );
 extern void ST_ClearTimers( gentity_t *ent );
@@ -671,7 +671,7 @@ void NPC_SetMiscDefaultData( gentity_t *ent )
 	if ( ent->client->ps.saber[0].type == SABER_SITH_SWORD )
 	{
 		ent->genericBolt1 = gi.G2API_AddBolt(&ent->ghoul2[ent->weaponModel[0]], "*flash");
-		G_PlayEffect( G_EffectIndex( "scepter/sword.efx" ), ent->weaponModel[0], ent->genericBolt1, ent->s.number, ent->currentOrigin, qtrue, qtrue );
+		G_PlayEffect( G_EffectIndex( "scepter/sword.efx" ), ent->weaponModel[0], ent->genericBolt1, ent->s.number, ent->currentOrigin, DF3_MsToUs( 1 ), qtrue );
 		//how many times can she recharge?
 		ent->count = g_spskill->integer*2;
 		//To make sure she can do it at least once
@@ -1008,14 +1008,14 @@ void NPC_Begin (gentity_t *ent)
 
 				//Kill us
 				ent->e_ThinkFunc = thinkF_G_FreeEntity;
-				ent->nextthink = level.time + 100;
+				ent->nextthink = level.time + DF3_MsToUs( 100 );
 			}
 			else
 			{
 				Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "NPC %s at (%5.0f %5.0f %5.0f) couldn't spawn, waiting %4.2f secs to try again\n",
 					ent->targetname, ent->s.origin[0], ent->s.origin[1], ent->s.origin[2], ent->wait/1000.0f );
 				ent->e_ThinkFunc = thinkF_NPC_Begin;
-				ent->nextthink = level.time + ent->wait;//try again in half a second
+				ent->nextthink = level.time + DF3_MsFToUs( ent->wait );//try again in half a second
 			}
 			return;
 		}
@@ -1032,7 +1032,7 @@ void NPC_Begin (gentity_t *ent)
 	// increment the spawncount so the client will detect the respawn
 	client->ps.persistant[PERS_SPAWN_COUNT]++;
 
-	client->airOutTime = level.time + 12000;
+	client->airOutTime = level.time + DF3_MsToUs( 12000 );
 
 	client->ps.clientNum = ent->s.number;
 	// clear entity values
@@ -1224,7 +1224,7 @@ void NPC_Begin (gentity_t *ent)
 
 	// don't allow full run speed for a bit
 	client->ps.pm_flags |= PMF_TIME_KNOCKBACK;
-	client->ps.pm_time = 100;
+	client->ps.pm_time = DF3_MsToUs( 100 );
 
 	client->respawnTime = level.time;
 	client->latched_buttons = 0;
@@ -1268,7 +1268,7 @@ void NPC_Begin (gentity_t *ent)
 
 	ent->e_UseFunc   = useF_NPC_Use;
 	ent->e_ThinkFunc = thinkF_NPC_Think;
-	ent->nextthink = level.time + FRAMETIME + Q_irand(0, 100);
+	ent->nextthink = level.time + FRAMETIME + DF3_MsToUs( Q_irand(0, 100) );
 
 	NPC_SetMiscDefaultData( ent );
 	if ( ent->health <= 0 )
@@ -1349,13 +1349,13 @@ qboolean NPC_StasisSpawn_Go( gentity_t *ent )
 
 				//Kill us
 				ent->e_ThinkFunc = thinkF_G_FreeEntity;
-				ent->nextthink = level.time + 100;
+				ent->nextthink = level.time + DF3_MsToUs( 100 );
 			}
 			else
 			{
 				//Try to spawn again in one second
 				ent->e_ThinkFunc = thinkF_NPC_Spawn_Go;
-				ent->nextthink = level.time + 1000;
+				ent->nextthink = level.time + DF3_MsToUs( 1000 );
 			}
 			return qfalse;
 		}
@@ -1368,7 +1368,7 @@ qboolean NPC_StasisSpawn_Go( gentity_t *ent )
 	//Can't have anything in the way
 	if ( tr.allsolid || tr.startsolid )
 	{
-		ent->nextthink = level.time + 1000;
+		ent->nextthink = level.time + DF3_MsToUs( 1000 );
 		return qfalse;
 	}
 
@@ -1836,7 +1836,7 @@ NPC_ShySpawn
 -------------------------
 */
 
-#define SHY_THINK_TIME			1000
+#define SHY_THINK_TIME			DF3_MsToUs( 1000 )
 #define SHY_SPAWN_DISTANCE		128
 #define SHY_SPAWN_DISTANCE_SQR	( SHY_SPAWN_DISTANCE * SHY_SPAWN_DISTANCE )
 
@@ -2025,7 +2025,7 @@ void SP_NPC_spawner( gentity_t *self)
 	G_SpawnFloat( "delay", "0", &fDelay );
 	if ( fDelay )
 	{
-        self->delay = ceil(1000.0f*fDelay);//1 = 1 msec, 1000 = 1 sec
+        self->delay = DF3_MsToUs( (int)ceil(1000.0f*fDelay) );//1 = 1 msec, 1000 = 1 sec
 	}
 
 	if ( self->delay > 0 )
@@ -2048,7 +2048,7 @@ void SP_NPC_spawner( gentity_t *self)
 		if ( spawning )
 		{//in entity spawn stage - map starting up
 			self->e_ThinkFunc = thinkF_NPC_Spawn_Go;
-			self->nextthink = level.time + START_TIME_REMOVE_ENTS + 50;
+			self->nextthink = level.time + START_TIME_REMOVE_ENTS + DF3_MsToUs( 50 );
 		}
 		else
 		{//else spawn right now

@@ -30,10 +30,10 @@ vec3_t	WHITE = {1.0f, 1.0f, 1.0f};
 
 struct SEffectList
 {
-	CEffect *mEffect;
-	int		mKillTime;
-	bool	mPortal;
-	int		mFxId;		// which effect, for fx_census (0: not known)
+	CEffect		*mEffect;
+	int64_t	mKillTime;
+	bool		mPortal;
+	int			mFxId;		// which effect, for fx_census (0: not known)
 };
 
 #define PI		3.14159f
@@ -44,7 +44,7 @@ SFxHelper		theFxHelper;
 
 int				activeFx = 0;
 int				mMax = 0;
-int				mMaxTime = 0;
+int64_t		mMaxTime = 0;
 int				drawnFx;
 int				mParticles;
 int				mOParticles;
@@ -280,9 +280,9 @@ void FX_Add( bool portal )
 		// A frame that is much longer or much shorter than usual makes every
 		// other number in this report a lie, so level 2 shows the frame time
 		// and nothing else.
-		if ( theFxHelper.mFrameTime > 100 || theFxHelper.mFrameTime < 5 )
+		if ( theFxHelper.mFrameTime > DF3_MsToUs( 100 ) || theFxHelper.mFrameTime < DF3_MsToUs( 5 ) )
 		{
-			theFxHelper.Print( "theFxHelper.mFrameTime = %i\n", theFxHelper.mFrameTime );
+			theFxHelper.Print( "theFxHelper.mFrameTime = %i\n", DF3_UsToMs( theFxHelper.mFrameTime ) );
 		}
 	}
 
@@ -292,13 +292,13 @@ void FX_Add( bool portal )
 		{
 			// decay pretty harshly when we do it
 			mMax *= 0.9f;
-			mMaxTime = theFxHelper.mTime + 200; // decay 5 times a second if we haven't set a new max
+			mMaxTime = theFxHelper.mTime + DF3_MsToUs( 200 ); // decay 5 times a second if we haven't set a new max
 		}
 		if ( activeFx > mMax )
 		{
 			// but we can never be less that the current activeFx count
 			mMax = activeFx;
-			mMaxTime = theFxHelper.mTime + 4000; // since we just increased the max, hold it for at least 4 seconds
+			mMaxTime = theFxHelper.mTime + DF3_MsToUs( 4000 ); // since we just increased the max, hold it for at least 4 seconds
 		}
 
 		// Particles
@@ -425,7 +425,7 @@ void FX_Add( bool portal )
 extern bool gEffectsInPortal;	//from FxScheduler.cpp so i don't have to pass it in on EVERY FX_ADD*
 extern int gFxCurrentId;	// FxScheduler.cpp
 
-void FX_AddPrimitive( CEffect *pEffect, int killTime )
+void FX_AddPrimitive( CEffect *pEffect, int64_t killTime )
 {
 	SEffectList *item = FX_GetValidEffect();
 
@@ -449,15 +449,15 @@ void FX_AddPrimitive( CEffect *pEffect, int killTime )
 //  FX_AddParticle
 //-------------------------
 CParticle *FX_AddParticle( int clientID, const vec3_t org, const vec3_t vel, const vec3_t accel, float gravity,
-							float size1, float size2, float sizeParm,
-							float alpha1, float alpha2, float alphaParm,
-							const vec3_t rgb1, const vec3_t rgb2, float rgbParm,
+							float size1, float size2, double sizeParm,
+							float alpha1, float alpha2, double alphaParm,
+							const vec3_t rgb1, const vec3_t rgb2, double rgbParm,
 							float rotation, float rotationDelta,
 							const vec3_t min, const vec3_t max, float elasticity,
 							int deathID, int impactID,
-							int killTime, qhandle_t shader, int flags, int modelNum, int boltNum )
+							int64_t killTime, qhandle_t shader, int flags, int modelNum, int boltNum )
 {
-	if ( theFxHelper.mFrameTime < 1 )
+	if ( theFxHelper.mFrameTime <= 0 )
 	{ // disallow adding effects when the system is paused
 		return 0;
 	}
@@ -506,7 +506,7 @@ CParticle *FX_AddParticle( int clientID, const vec3_t org, const vec3_t vel, con
 		else if ( flags & FX_RGB_PARM_MASK )
 		{
 			// rgbParm should be a value from 0-100..
-			fx->SetRGBParm( rgbParm * 0.01f * killTime + theFxHelper.mTime );
+			fx->SetRGBParm( rgbParm * 0.01 * (double)killTime + (double)theFxHelper.mTime );
 		}
 
 		// Alpha----------------
@@ -519,7 +519,7 @@ CParticle *FX_AddParticle( int clientID, const vec3_t org, const vec3_t vel, con
 		}
 		else if ( flags & FX_ALPHA_PARM_MASK )
 		{
-			fx->SetAlphaParm( alphaParm * 0.01f * killTime + theFxHelper.mTime );
+			fx->SetAlphaParm( alphaParm * 0.01 * (double)killTime + (double)theFxHelper.mTime );
 		}
 
 		// Size----------------
@@ -532,7 +532,7 @@ CParticle *FX_AddParticle( int clientID, const vec3_t org, const vec3_t vel, con
 		}
 		else if ( flags & FX_SIZE_PARM_MASK )
 		{
-			fx->SetSizeParm( sizeParm * 0.01f * killTime + theFxHelper.mTime );
+			fx->SetSizeParm( sizeParm * 0.01 * (double)killTime + (double)theFxHelper.mTime );
 		}
 
 		fx->SetFlags( flags );
@@ -569,12 +569,12 @@ CParticle *FX_AddParticle( int clientID, const vec3_t org, const vec3_t vel, con
 // 0, which is exactly what the function did before: clientID of -1 fails the
 // FX_RELATIVE test and falls into the absolute branch, and an impact id of 0 is
 // the same nothing CLine starts with.
-CLine *FX_AddLine( int clientID, vec3_t start, vec3_t end, float size1, float size2, float sizeParm,
-									float alpha1, float alpha2, float alphaParm,
-									vec3_t sRGB, vec3_t eRGB, float rgbParm,
-									int killTime, qhandle_t shader, int impactFX_id, int flags, int modelNum, int boltNum )
+CLine *FX_AddLine( int clientID, vec3_t start, vec3_t end, float size1, float size2, double sizeParm,
+									float alpha1, float alpha2, double alphaParm,
+									vec3_t sRGB, vec3_t eRGB, double rgbParm,
+									int64_t killTime, qhandle_t shader, int impactFX_id, int flags, int modelNum, int boltNum )
 {
-	if ( theFxHelper.mFrameTime < 1 )
+	if ( theFxHelper.mFrameTime <= 0 )
 	{ // disallow adding new effects when the system is paused
 		return 0;
 	}
@@ -621,7 +621,7 @@ CLine *FX_AddLine( int clientID, vec3_t start, vec3_t end, float size1, float si
 		else if ( flags & FX_RGB_PARM_MASK )
 		{
 			// rgbParm should be a value from 0-100..
-			fx->SetRGBParm( rgbParm * 0.01f * killTime + theFxHelper.mTime );
+			fx->SetRGBParm( rgbParm * 0.01 * (double)killTime + (double)theFxHelper.mTime );
 		}
 
 		// Alpha----------------
@@ -634,7 +634,7 @@ CLine *FX_AddLine( int clientID, vec3_t start, vec3_t end, float size1, float si
 		}
 		else if ( flags & FX_ALPHA_PARM_MASK )
 		{
-			fx->SetAlphaParm( alphaParm * 0.01f * killTime + theFxHelper.mTime );
+			fx->SetAlphaParm( alphaParm * 0.01 * (double)killTime + (double)theFxHelper.mTime );
 		}
 
 		// Size----------------
@@ -647,7 +647,7 @@ CLine *FX_AddLine( int clientID, vec3_t start, vec3_t end, float size1, float si
 		}
 		else if ( flags & FX_SIZE_PARM_MASK )
 		{
-			fx->SetSizeParm( sizeParm * 0.01f * killTime + theFxHelper.mTime );
+			fx->SetSizeParm( sizeParm * 0.01 * (double)killTime + (double)theFxHelper.mTime );
 		}
 
 		fx->SetShader( shader );
@@ -668,12 +668,12 @@ CLine *FX_AddLine( int clientID, vec3_t start, vec3_t end, float size1, float si
 //-------------------------
 //  FX_AddElectricity
 //-------------------------
-CElectricity *FX_AddElectricity( int clientID, vec3_t start, vec3_t end, float size1, float size2, float sizeParm,
-									float alpha1, float alpha2, float alphaParm,
-									vec3_t sRGB, vec3_t eRGB, float rgbParm,
-									float chaos, int killTime, qhandle_t shader, int flags, int modelNum, int boltNum )
+CElectricity *FX_AddElectricity( int clientID, vec3_t start, vec3_t end, float size1, float size2, double sizeParm,
+									float alpha1, float alpha2, double alphaParm,
+									vec3_t sRGB, vec3_t eRGB, double rgbParm,
+									float chaos, int64_t killTime, qhandle_t shader, int flags, int modelNum, int boltNum )
 {
-	if ( theFxHelper.mFrameTime < 1 )
+	if ( theFxHelper.mFrameTime <= 0 )
 	{ // disallow adding new effects when the system is paused
 		return 0;
 	}
@@ -707,7 +707,7 @@ CElectricity *FX_AddElectricity( int clientID, vec3_t start, vec3_t end, float s
 		else if ( flags & FX_RGB_PARM_MASK )
 		{
 			// rgbParm should be a value from 0-100..
-			fx->SetRGBParm( rgbParm * 0.01f * killTime + theFxHelper.mTime );
+			fx->SetRGBParm( rgbParm * 0.01 * (double)killTime + (double)theFxHelper.mTime );
 		}
 
 		// Alpha----------------
@@ -720,7 +720,7 @@ CElectricity *FX_AddElectricity( int clientID, vec3_t start, vec3_t end, float s
 		}
 		else if ( flags & FX_ALPHA_PARM_MASK )
 		{
-			fx->SetAlphaParm( alphaParm * 0.01f * killTime + theFxHelper.mTime );
+			fx->SetAlphaParm( alphaParm * 0.01 * (double)killTime + (double)theFxHelper.mTime );
 		}
 
 		// Size----------------
@@ -733,7 +733,7 @@ CElectricity *FX_AddElectricity( int clientID, vec3_t start, vec3_t end, float s
 		}
 		else if ( flags & FX_SIZE_PARM_MASK )
 		{
-			fx->SetSizeParm( sizeParm * 0.01f * killTime + theFxHelper.mTime );
+			fx->SetSizeParm( sizeParm * 0.01 * (double)killTime + (double)theFxHelper.mTime );
 		}
 
 		fx->SetShader( shader );
@@ -761,15 +761,15 @@ CElectricity *FX_AddElectricity( int clientID, vec3_t start, vec3_t end, float s
 //  FX_AddTail
 //-------------------------
 CTail *FX_AddTail( int clientID, vec3_t org, vec3_t vel, vec3_t accel,
-							float size1, float size2, float sizeParm,
-							float length1, float length2, float lengthParm,
-							float alpha1, float alpha2, float alphaParm,
-							vec3_t sRGB, vec3_t eRGB, float rgbParm,
+							float size1, float size2, double sizeParm,
+							float length1, float length2, double lengthParm,
+							float alpha1, float alpha2, double alphaParm,
+							vec3_t sRGB, vec3_t eRGB, double rgbParm,
 							vec3_t min, vec3_t max, float elasticity,
 							int deathID, int impactID,
-							int killTime, qhandle_t shader, int flags, int modelNum, int boltNum )
+							int64_t killTime, qhandle_t shader, int flags, int modelNum, int boltNum )
 {
-	if ( theFxHelper.mFrameTime < 1 )
+	if ( theFxHelper.mFrameTime <= 0 )
 	{ // disallow adding effects when the system is paused
 		return 0;
 	}
@@ -816,7 +816,7 @@ CTail *FX_AddTail( int clientID, vec3_t org, vec3_t vel, vec3_t accel,
 		else if ( flags & FX_RGB_PARM_MASK )
 		{
 			// rgbParm should be a value from 0-100..
-			fx->SetRGBParm( rgbParm * 0.01f * killTime + theFxHelper.mTime );
+			fx->SetRGBParm( rgbParm * 0.01 * (double)killTime + (double)theFxHelper.mTime );
 		}
 
 		// Alpha----------------
@@ -829,7 +829,7 @@ CTail *FX_AddTail( int clientID, vec3_t org, vec3_t vel, vec3_t accel,
 		}
 		else if ( flags & FX_ALPHA_PARM_MASK )
 		{
-			fx->SetAlphaParm( alphaParm * 0.01f * killTime + theFxHelper.mTime );
+			fx->SetAlphaParm( alphaParm * 0.01 * (double)killTime + (double)theFxHelper.mTime );
 		}
 
 		// Size----------------
@@ -842,7 +842,7 @@ CTail *FX_AddTail( int clientID, vec3_t org, vec3_t vel, vec3_t accel,
 		}
 		else if ( flags & FX_SIZE_PARM_MASK )
 		{
-			fx->SetSizeParm( sizeParm * 0.01f * killTime + theFxHelper.mTime );
+			fx->SetSizeParm( sizeParm * 0.01 * (double)killTime + (double)theFxHelper.mTime );
 		}
 
 		// Length----------------
@@ -855,7 +855,7 @@ CTail *FX_AddTail( int clientID, vec3_t org, vec3_t vel, vec3_t accel,
 		}
 		else if ( flags & FX_LENGTH_PARM_MASK )
 		{
-			fx->SetLengthParm( lengthParm * 0.01f * killTime + theFxHelper.mTime );
+			fx->SetLengthParm( lengthParm * 0.01 * (double)killTime + (double)theFxHelper.mTime );
 		}
 
 		fx->SetFlags( flags );
@@ -878,14 +878,14 @@ CTail *FX_AddTail( int clientID, vec3_t org, vec3_t vel, vec3_t accel,
 //  FX_AddCylinder
 //-------------------------
 CCylinder *FX_AddCylinder( int clientID, vec3_t start, vec3_t normal,
-							float size1s, float size1e, float sizeParm,
-							float size2s, float size2e, float size2Parm,
-							float length1, float length2, float lengthParm,
-							float alpha1, float alpha2, float alphaParm,
-							vec3_t rgb1, vec3_t rgb2, float rgbParm,
-							int killTime, qhandle_t shader, int flags, int modelNum, int boltNum )
+							float size1s, float size1e, double sizeParm,
+							float size2s, float size2e, double size2Parm,
+							float length1, float length2, double lengthParm,
+							float alpha1, float alpha2, double alphaParm,
+							vec3_t rgb1, vec3_t rgb2, double rgbParm,
+							int64_t killTime, qhandle_t shader, int flags, int modelNum, int boltNum )
 {
-	if ( theFxHelper.mFrameTime < 1 )
+	if ( theFxHelper.mFrameTime <= 0 )
 	{ // disallow adding new effects when the system is paused
 		return 0;
 	}
@@ -921,7 +921,7 @@ CCylinder *FX_AddCylinder( int clientID, vec3_t start, vec3_t normal,
 		else if ( flags & FX_RGB_PARM_MASK )
 		{
 			// rgbParm should be a value from 0-100..
-			fx->SetRGBParm( rgbParm * 0.01f * killTime + theFxHelper.mTime );
+			fx->SetRGBParm( rgbParm * 0.01 * (double)killTime + (double)theFxHelper.mTime );
 		}
 
 		// Size1----------------
@@ -934,7 +934,7 @@ CCylinder *FX_AddCylinder( int clientID, vec3_t start, vec3_t normal,
 		}
 		else if ( flags & FX_SIZE_PARM_MASK )
 		{
-			fx->SetSizeParm( sizeParm * 0.01f * killTime + theFxHelper.mTime );
+			fx->SetSizeParm( sizeParm * 0.01 * (double)killTime + (double)theFxHelper.mTime );
 		}
 
 		// Size2----------------
@@ -947,7 +947,7 @@ CCylinder *FX_AddCylinder( int clientID, vec3_t start, vec3_t normal,
 		}
 		else if ( flags & FX_SIZE2_PARM_MASK )
 		{
-			fx->SetSize2Parm( size2Parm * 0.01f * killTime + theFxHelper.mTime );
+			fx->SetSize2Parm( size2Parm * 0.01 * (double)killTime + (double)theFxHelper.mTime );
 		}
 
 		// Length1---------------
@@ -960,7 +960,7 @@ CCylinder *FX_AddCylinder( int clientID, vec3_t start, vec3_t normal,
 		}
 		else if ( flags & FX_LENGTH_PARM_MASK )
 		{
-			fx->SetLengthParm( lengthParm * 0.01f * killTime + theFxHelper.mTime );
+			fx->SetLengthParm( lengthParm * 0.01 * (double)killTime + (double)theFxHelper.mTime );
 		}
 
 		// Alpha----------------
@@ -973,7 +973,7 @@ CCylinder *FX_AddCylinder( int clientID, vec3_t start, vec3_t normal,
 		}
 		else if ( flags & FX_ALPHA_PARM_MASK )
 		{
-			fx->SetAlphaParm( alphaParm * 0.01f * killTime + theFxHelper.mTime );
+			fx->SetAlphaParm( alphaParm * 0.01 * (double)killTime + (double)theFxHelper.mTime );
 		}
 
 		fx->SetShader( shader );
@@ -989,16 +989,16 @@ CCylinder *FX_AddCylinder( int clientID, vec3_t start, vec3_t normal,
 //  FX_AddEmitter
 //-------------------------
 CEmitter *FX_AddEmitter( vec3_t org, vec3_t vel, vec3_t accel,
-								float size1, float size2, float sizeParm,
-								float alpha1, float alpha2, float alphaParm,
-								vec3_t rgb1, vec3_t rgb2, float rgbParm,
+								float size1, float size2, double sizeParm,
+								float alpha1, float alpha2, double alphaParm,
+								vec3_t rgb1, vec3_t rgb2, double rgbParm,
 								vec3_t angs, vec3_t deltaAngs,
 								vec3_t min, vec3_t max, float elasticity,
 								int deathID, int impactID, int emitterID,
 								float density, float variance,
-								int killTime, qhandle_t model, int flags = 0 )
+								int64_t killTime, qhandle_t model, int flags = 0 )
 {
-	if ( theFxHelper.mFrameTime < 1 )
+	if ( theFxHelper.mFrameTime <= 0 )
 	{ // disallow adding effects when the system is paused
 		return 0;
 	}
@@ -1022,7 +1022,7 @@ CEmitter *FX_AddEmitter( vec3_t org, vec3_t vel, vec3_t accel,
 		else if ( flags & FX_RGB_PARM_MASK )
 		{
 			// rgbParm should be a value from 0-100..
-			fx->SetRGBParm( rgbParm * 0.01f * killTime + theFxHelper.mTime );
+			fx->SetRGBParm( rgbParm * 0.01 * (double)killTime + (double)theFxHelper.mTime );
 		}
 
 		// Size----------------
@@ -1035,7 +1035,7 @@ CEmitter *FX_AddEmitter( vec3_t org, vec3_t vel, vec3_t accel,
 		}
 		else if ( flags & FX_SIZE_PARM_MASK )
 		{
-			fx->SetSizeParm( sizeParm * 0.01f * killTime + theFxHelper.mTime );
+			fx->SetSizeParm( sizeParm * 0.01 * (double)killTime + (double)theFxHelper.mTime );
 		}
 
 		// Alpha----------------
@@ -1048,7 +1048,7 @@ CEmitter *FX_AddEmitter( vec3_t org, vec3_t vel, vec3_t accel,
 		}
 		else if ( flags & FX_ALPHA_PARM_MASK )
 		{
-			fx->SetAlphaParm( alphaParm * 0.01f * killTime + theFxHelper.mTime );
+			fx->SetAlphaParm( alphaParm * 0.01 * (double)killTime + (double)theFxHelper.mTime );
 		}
 
 		fx->SetAngles( angs );
@@ -1078,11 +1078,11 @@ CEmitter *FX_AddEmitter( vec3_t org, vec3_t vel, vec3_t accel,
 //-------------------------
 //  FX_AddLight
 //-------------------------
-CLight *FX_AddLight( vec3_t org, float size1, float size2, float sizeParm,
-							vec3_t rgb1, vec3_t rgb2, float rgbParm,
-							int killTime, int flags = 0 )
+CLight *FX_AddLight( vec3_t org, float size1, float size2, double sizeParm,
+							vec3_t rgb1, vec3_t rgb2, double rgbParm,
+							int64_t killTime, int flags = 0 )
 {
-	if ( theFxHelper.mFrameTime < 1 )
+	if ( theFxHelper.mFrameTime <= 0 )
 	{ // disallow adding effects when the system is paused
 		return 0;
 	}
@@ -1104,7 +1104,7 @@ CLight *FX_AddLight( vec3_t org, float size1, float size2, float sizeParm,
 		else if ( flags & FX_RGB_PARM_MASK )
 		{
 			// rgbParm should be a value from 0-100..
-			fx->SetRGBParm( rgbParm * 0.01f * killTime + theFxHelper.mTime );
+			fx->SetRGBParm( rgbParm * 0.01 * (double)killTime + (double)theFxHelper.mTime );
 		}
 
 		// Size----------------
@@ -1117,7 +1117,7 @@ CLight *FX_AddLight( vec3_t org, float size1, float size2, float sizeParm,
 		}
 		else if ( flags & FX_SIZE_PARM_MASK )
 		{
-			fx->SetSizeParm( sizeParm * 0.01f * killTime + theFxHelper.mTime );
+			fx->SetSizeParm( sizeParm * 0.01 * (double)killTime + (double)theFxHelper.mTime );
 		}
 
 		fx->SetFlags( flags );
@@ -1135,15 +1135,15 @@ CLight *FX_AddLight( vec3_t org, float size1, float size2, float sizeParm,
 //  FX_AddOrientedParticle
 //-------------------------
 COrientedParticle *FX_AddOrientedParticle( int clientID, vec3_t org, vec3_t norm, vec3_t vel, vec3_t accel,
-						float size1, float size2, float sizeParm,
-						float alpha1, float alpha2, float alphaParm,
-						vec3_t rgb1, vec3_t rgb2, float rgbParm,
+						float size1, float size2, double sizeParm,
+						float alpha1, float alpha2, double alphaParm,
+						vec3_t rgb1, vec3_t rgb2, double rgbParm,
 						float rotation, float rotationDelta,
 						vec3_t min, vec3_t max, float bounce,
 						int deathID, int impactID,
-						int killTime, qhandle_t shader, int flags, int modelNum, int boltNum )
+						int64_t killTime, qhandle_t shader, int flags, int modelNum, int boltNum )
 {
-	if ( theFxHelper.mFrameTime < 1 )
+	if ( theFxHelper.mFrameTime <= 0 )
 	{ // disallow adding effects when the system is paused
 		return 0;
 	}
@@ -1179,7 +1179,7 @@ COrientedParticle *FX_AddOrientedParticle( int clientID, vec3_t org, vec3_t norm
 		else if ( flags & FX_RGB_PARM_MASK )
 		{
 			// rgbParm should be a value from 0-100..
-			fx->SetRGBParm( rgbParm * 0.01f * killTime + theFxHelper.mTime );
+			fx->SetRGBParm( rgbParm * 0.01 * (double)killTime + (double)theFxHelper.mTime );
 		}
 
 		// Alpha----------------
@@ -1192,7 +1192,7 @@ COrientedParticle *FX_AddOrientedParticle( int clientID, vec3_t org, vec3_t norm
 		}
 		else if ( flags & FX_ALPHA_PARM_MASK )
 		{
-			fx->SetAlphaParm( alphaParm * 0.01f * killTime + theFxHelper.mTime );
+			fx->SetAlphaParm( alphaParm * 0.01 * (double)killTime + (double)theFxHelper.mTime );
 		}
 
 		// Size----------------
@@ -1205,7 +1205,7 @@ COrientedParticle *FX_AddOrientedParticle( int clientID, vec3_t org, vec3_t norm
 		}
 		else if ( flags & FX_SIZE_PARM_MASK )
 		{
-			fx->SetSizeParm( sizeParm * 0.01f * killTime + theFxHelper.mTime );
+			fx->SetSizeParm( sizeParm * 0.01 * (double)killTime + (double)theFxHelper.mTime );
 		}
 
 		fx->SetFlags( flags );
@@ -1231,12 +1231,12 @@ COrientedParticle *FX_AddOrientedParticle( int clientID, vec3_t org, vec3_t norm
 //-------------------------
 CPoly *FX_AddPoly( vec3_t *verts, vec2_t *st, int numVerts,
 							vec3_t vel, vec3_t accel,
-							float alpha1, float alpha2, float alphaParm,
-							vec3_t rgb1, vec3_t rgb2, float rgbParm,
-							vec3_t rotationDelta, float bounce, int motionDelay,
-							int killTime, qhandle_t shader, int flags )
+							float alpha1, float alpha2, double alphaParm,
+							vec3_t rgb1, vec3_t rgb2, double rgbParm,
+							vec3_t rotationDelta, float bounce, int64_t motionDelay,
+							int64_t killTime, qhandle_t shader, int flags )
 {
-	if ( theFxHelper.mFrameTime < 1 || !verts )
+	if ( theFxHelper.mFrameTime <= 0 || !verts )
 	{ // disallow adding effects when the system is paused or the user doesn't pass in a vert array
 		return 0;
 	}
@@ -1266,7 +1266,7 @@ CPoly *FX_AddPoly( vec3_t *verts, vec2_t *st, int numVerts,
 		else if ( flags & FX_RGB_PARM_MASK )
 		{
 			// rgbParm should be a value from 0-100..
-			fx->SetRGBParm( rgbParm * 0.01f * killTime + theFxHelper.mTime );
+			fx->SetRGBParm( rgbParm * 0.01 * (double)killTime + (double)theFxHelper.mTime );
 		}
 
 		// Alpha----------------
@@ -1279,7 +1279,7 @@ CPoly *FX_AddPoly( vec3_t *verts, vec2_t *st, int numVerts,
 		}
 		else if ( flags & FX_ALPHA_PARM_MASK )
 		{
-			fx->SetAlphaParm( alphaParm * 0.01f * killTime + theFxHelper.mTime );
+			fx->SetAlphaParm( alphaParm * 0.01 * (double)killTime + (double)theFxHelper.mTime );
 		}
 
 		fx->SetFlags( flags );
@@ -1306,12 +1306,12 @@ CPoly *FX_AddPoly( vec3_t *verts, vec2_t *st, int numVerts,
 CBezier *FX_AddBezier( const vec3_t start, const vec3_t end,
 						const vec3_t control1, const vec3_t control1Vel,
 						const vec3_t control2, const vec3_t control2Vel,
-						float size1, float size2, float sizeParm,
-						float alpha1, float alpha2, float alphaParm,
-						const vec3_t sRGB, const vec3_t eRGB, const float rgbParm,
-						int killTime, qhandle_t shader, int flags )
+						float size1, float size2, double sizeParm,
+						float alpha1, float alpha2, double alphaParm,
+						const vec3_t sRGB, const vec3_t eRGB, const double rgbParm,
+						int64_t killTime, qhandle_t shader, int flags )
 {
-	if ( theFxHelper.mFrameTime < 1 )
+	if ( theFxHelper.mFrameTime <= 0 )
 	{ // disallow adding new effects when the system is paused
 		return 0;
 	}
@@ -1337,7 +1337,7 @@ CBezier *FX_AddBezier( const vec3_t start, const vec3_t end,
 		else if ( flags & FX_RGB_PARM_MASK )
 		{
 			// rgbParm should be a value from 0-100..
-			fx->SetRGBParm( rgbParm * 0.01f * killTime + theFxHelper.mTime );
+			fx->SetRGBParm( rgbParm * 0.01 * (double)killTime + (double)theFxHelper.mTime );
 		}
 
 		// Alpha----------------
@@ -1350,7 +1350,7 @@ CBezier *FX_AddBezier( const vec3_t start, const vec3_t end,
 		}
 		else if ( flags & FX_ALPHA_PARM_MASK )
 		{
-			fx->SetAlphaParm( alphaParm * 0.01f * killTime + theFxHelper.mTime );
+			fx->SetAlphaParm( alphaParm * 0.01 * (double)killTime + (double)theFxHelper.mTime );
 		}
 
 		// Size----------------
@@ -1363,7 +1363,7 @@ CBezier *FX_AddBezier( const vec3_t start, const vec3_t end,
 		}
 		else if ( flags & FX_SIZE_PARM_MASK )
 		{
-			fx->SetSizeParm( sizeParm * 0.01f * killTime + theFxHelper.mTime );
+			fx->SetSizeParm( sizeParm * 0.01 * (double)killTime + (double)theFxHelper.mTime );
 		}
 
 		fx->SetShader( shader );
@@ -1380,10 +1380,10 @@ CBezier *FX_AddBezier( const vec3_t start, const vec3_t end,
 //-------------------------
 //  FX_AddFlash
 //-------------------------
-CFlash *FX_AddFlash( vec3_t origin, vec3_t sRGB, vec3_t eRGB, float rgbParm,
-						int killTime, qhandle_t shader, int flags = 0 )
+CFlash *FX_AddFlash( vec3_t origin, vec3_t sRGB, vec3_t eRGB, double rgbParm,
+						int64_t killTime, qhandle_t shader, int flags = 0 )
 {
-	if ( theFxHelper.mFrameTime < 1 )
+	if ( theFxHelper.mFrameTime <= 0 )
 	{ // disallow adding new effects when the system is paused
 		return 0;
 	}
@@ -1405,7 +1405,7 @@ CFlash *FX_AddFlash( vec3_t origin, vec3_t sRGB, vec3_t eRGB, float rgbParm,
 		else if ( flags & FX_RGB_PARM_MASK )
 		{
 			// rgbParm should be a value from 0-100..
-			fx->SetRGBParm( rgbParm * 0.01f * killTime + theFxHelper.mTime );
+			fx->SetRGBParm( rgbParm * 0.01 * (double)killTime + (double)theFxHelper.mTime );
 		}
 
 /*		// Alpha----------------
@@ -1418,7 +1418,7 @@ CFlash *FX_AddFlash( vec3_t origin, vec3_t sRGB, vec3_t eRGB, float rgbParm,
 		}
 		else if ( flags & FX_ALPHA_PARM_MASK )
 		{
-			fx->SetAlphaParm( alphaParm * 0.01f * killTime + theFxHelper.mTime );
+			fx->SetAlphaParm( alphaParm * 0.01 * (double)killTime + (double)theFxHelper.mTime );
 		}
 
 		// Size----------------
@@ -1431,7 +1431,7 @@ CFlash *FX_AddFlash( vec3_t origin, vec3_t sRGB, vec3_t eRGB, float rgbParm,
 		}
 		else if ( flags & FX_SIZE_PARM_MASK )
 		{
-			fx->SetSizeParm( sizeParm * 0.01f * killTime + theFxHelper.mTime );
+			fx->SetSizeParm( sizeParm * 0.01 * (double)killTime + (double)theFxHelper.mTime );
 		}
 */
 		fx->SetShader( shader );
@@ -1461,7 +1461,7 @@ void FX_AddSprite( vec3_t origin, vec3_t vel, vec3_t accel,
 							float scale, float dscale,
 							float sAlpha, float eAlpha,
 							float rotation, float bounce,
-							int life, qhandle_t shader, int flags )
+							int64_t life, qhandle_t shader, int flags )
 {
 	FX_AddParticle( -1, origin, vel, accel, 0, scale, scale, 0,
 							sAlpha, eAlpha, FX_ALPHA_LINEAR,
@@ -1478,7 +1478,7 @@ void FX_AddSprite( vec3_t origin, vec3_t vel, vec3_t accel,
 							float sAlpha, float eAlpha,
 							vec3_t sRGB, vec3_t eRGB,
 							float rotation, float bounce,
-							int life, qhandle_t shader, int flags )
+							int64_t life, qhandle_t shader, int flags )
 {
 	FX_AddParticle( -1, origin, vel, accel, 0, scale, scale, 0,
 							sAlpha, eAlpha, FX_ALPHA_LINEAR,
@@ -1493,7 +1493,7 @@ void FX_AddSprite( vec3_t origin, vec3_t vel, vec3_t accel,
 void FX_AddLine( vec3_t start, vec3_t end, float stScale,
 							float width, float dwidth,
 							float sAlpha, float eAlpha,
-							int life, qhandle_t shader, int flags )
+							int64_t life, qhandle_t shader, int flags )
 {
 	FX_AddLine( -1, start, end, width, width, 0,
 							sAlpha, eAlpha, FX_ALPHA_LINEAR,
@@ -1506,7 +1506,7 @@ void FX_AddLine( vec3_t start, vec3_t end, float stScale,
 							float width, float dwidth,
 							float sAlpha, float eAlpha,
 							vec3_t sRGB, vec3_t eRGB,
-							int life, qhandle_t shader, int flags )
+							int64_t life, qhandle_t shader, int flags )
 {
 	FX_AddLine( -1, start, end, width, width, 0,
 							sAlpha, eAlpha, FX_ALPHA_LINEAR,
@@ -1520,7 +1520,7 @@ void FX_AddQuad( vec3_t origin, vec3_t normal,
 							float sradius, float eradius,
 							float salpha, float ealpha,
 							vec3_t sRGB, vec3_t eRGB,
-							float rotation, int life, qhandle_t shader, int flags )
+							float rotation, int64_t life, qhandle_t shader, int flags )
 {
 	FX_AddOrientedParticle( -1, origin, normal, vel, accel,
 							sradius, eradius, 0.0f,

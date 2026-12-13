@@ -56,7 +56,7 @@ void TurretPain( gentity_t *self, gentity_t *inflictor, gentity_t *attacker, con
 	if ( mod == MOD_DEMP2 || mod == MOD_DEMP2_ALT )
 	{
 		// DEMP2 makes the turret stop shooting for a bit..and does extra feedback
-		self->attackDebounceTime = level.time + 800 + Q_flrand(0.0f, 1.0f) * 500;
+		self->attackDebounceTime = level.time + DF3_MsToUs( 800 ) + DF3_MsFToUs( Q_flrand(0.0f, 1.0f) * 500.0f );
 		G_PlayEffect( "sparks/spark_exp_nosnd", point, dir );
 	}
 
@@ -155,7 +155,7 @@ void TurboLaser_SetBoneAnim(gentity_t *eweb, int startFrame, int endFrame)
 	//now set the animation on the server ghoul2 instance.
 	assert(&eweb->ghoul2[0]);
 	gi.G2API_SetBoneAnim(&eweb->ghoul2[0], "model_root", startFrame, endFrame,
-		(BONE_ANIM_OVERRIDE_FREEZE|BONE_ANIM_BLEND), 1.0f, level.time, -1, 100);
+		(BONE_ANIM_OVERRIDE_FREEZE|BONE_ANIM_BLEND), 1.0f, level.time, -1, DF3_MsToUs( 100 ));
 }
 
 #define START_DIS 15
@@ -209,7 +209,7 @@ static void turret_fire ( gentity_t *ent, vec3_t start, vec3_t dir )
 		bolt = G_Spawn();
 
 		bolt->classname = "turret_proj";
-		bolt->nextthink = level.time + 10000;
+		bolt->nextthink = level.time + DF3_MsToUs( 10000 );
 		bolt->e_ThinkFunc = thinkF_G_FreeEntity;
 		bolt->s.eType = ET_MISSILE;
 		bolt->s.weapon = WP_BLASTER;
@@ -241,7 +241,7 @@ void turret_head_think( gentity_t *self )
 	if ( self->enemy && self->pushDebounceTime < level.time && self->attackDebounceTime < level.time )
 	{
 		// set up our next fire time
-		self->pushDebounceTime = level.time + self->wait;
+		self->pushDebounceTime = level.time + DF3_MsFToUs( self->wait );
 
 		vec3_t		fwd, org;
 		mdxaBone_t	boltMatrix;
@@ -396,7 +396,7 @@ static void turret_aim( gentity_t *self )
 				VectorSet( desiredAngles, -self->speed, 0.0f, 0.0f );
 			}
 			gi.G2API_SetBoneAngles( &self->ghoul2[0], "Bone_body", desiredAngles,
-							BONE_ANGLES_POSTMULT, POSITIVE_Y, POSITIVE_Z, POSITIVE_X, NULL, 100, cg.time );
+							BONE_ANGLES_POSTMULT, POSITIVE_Y, POSITIVE_Z, POSITIVE_X, NULL, DF3_MsToUs( 100 ), cg.time );
 		}
 	}
 
@@ -429,7 +429,7 @@ static void turret_turnoff( gentity_t *self )
 	G_Sound( self, G_SoundIndex( "sound/chars/turret/shutdown.wav" ));
 
 	// make turret play ping sound for 5 seconds
-	self->aimDebounceTime = level.time + 5000;
+	self->aimDebounceTime = level.time + DF3_MsToUs( 5000 );
 
 	// Clear enemy
 	self->enemy = NULL;
@@ -456,7 +456,7 @@ static qboolean turret_find_enemies( gentity_t *self )
 		if ( self->painDebounceTime < level.time )
 		{
 			G_Sound(self, G_SoundIndex( "sound/chars/turret/ping.wav" ));
-			self->painDebounceTime = level.time + 1000;
+			self->painDebounceTime = level.time + DF3_MsToUs( 1000 );
 		}
 	}
 
@@ -523,7 +523,7 @@ static qboolean turret_find_enemies( gentity_t *self )
 					G_Sound( self, G_SoundIndex( "sound/chars/turret/startup.wav" ));
 
 					// Wind up turrets for a bit
-					self->attackDebounceTime = level.time + 1400;
+					self->attackDebounceTime = level.time + DF3_MsToUs( 1400 );
 				}
 
 				bestTarget = target;
@@ -631,7 +631,7 @@ void turret_base_think( gentity_t *self )
 
 	if ( turnOff )
 	{
-		if ( self->bounceCount < level.time ) // bounceCount is used to keep the thing from ping-ponging from on to off
+		if ( DF3_MsToUs( self->bounceCount ) < level.time ) // bounceCount is used to keep the thing from ping-ponging from on to off
 		{
 			turret_turnoff( self );
 		}
@@ -639,7 +639,7 @@ void turret_base_think( gentity_t *self )
 	else
 	{
 		// keep our enemy for a minimum of 2 seconds from now
-		self->bounceCount = level.time + 2000 + Q_flrand(0.0f, 1.0f) * 150;
+		self->bounceCount = DF3_UsToMs( level.time + DF3_MsToUs( 2000 ) + DF3_MsFToUs( Q_flrand(0.0f, 1.0f) * 150.0f ) );
 	}
 
 	turret_aim( self );
@@ -750,7 +750,7 @@ void turret_SetBoneAngles(gentity_t *ent, const char *bone, const vec3_t angles)
 	//ent->s.boneOrient = ((forward)|(right<<3)|(up<<6));
 
 	gi.G2API_SetBoneAngles( &ent->ghoul2[0], bone, angles, flags, up,
-							right, forward, NULL, 100, level.time );
+							right, forward, NULL, DF3_MsToUs( 100 ), level.time );
 }
 
 void turret_set_models( gentity_t *self, qboolean dying )
@@ -1194,7 +1194,7 @@ void laser_arm_use (gentity_t *self, gentity_t *other, gentity_t *activator)
 //		self->lastEnemy->lastEnemy->nextthink = level.time + FRAMETIME;
 		//For 3 seconds
 		self->lastEnemy->lastEnemy->alt_fire = qtrue; // Let 'er rip!
-		self->lastEnemy->lastEnemy->attackDebounceTime = level.time + self->lastEnemy->lastEnemy->wait;
+		self->lastEnemy->lastEnemy->attackDebounceTime = level.time + DF3_MsFToUs( self->lastEnemy->lastEnemy->wait );
 		G_Sound(self->lastEnemy->lastEnemy, G_SoundIndex("sound/chars/l_arm/fire.wav"));
 		break;
 	case 1:
@@ -1310,7 +1310,7 @@ void laser_arm_start (gentity_t *base)
 	}
 	else
 	{
-		base->speed *= FRAMETIME/1000.0f;
+		base->speed *= DF3_UsToSecF( FRAMETIME );
 	}
 	base->e_UseFunc = useF_laser_arm_use;
 	base->nextthink = level.time + FRAMETIME;
@@ -1407,7 +1407,7 @@ void pas_use( gentity_t *self, gentity_t *other, gentity_t *activator )
 	}
 	else
 	{
-		self->nextthink = level.time + 50;
+		self->nextthink = level.time + DF3_MsToUs( 50 );
 		self->e_ThinkFunc = thinkF_pas_think;
 	}
 }
@@ -1435,7 +1435,7 @@ void pas_fire( gentity_t *ent )
 	bolt = G_Spawn();
 
 	bolt->classname = "turret_proj";
-	bolt->nextthink = level.time + 10000;
+	bolt->nextthink = level.time + DF3_MsToUs( 10000 );
 	bolt->e_ThinkFunc = thinkF_G_FreeEntity;
 	bolt->s.eType = ET_MISSILE;
 	bolt->s.weapon = WP_TURRET;
@@ -1475,7 +1475,7 @@ static qboolean pas_find_enemies( gentity_t *self )
 		if ( self->painDebounceTime < level.time )
 		{
 			G_Sound(self, G_SoundIndex( "sound/chars/turret/ping.wav" ));
-			self->painDebounceTime = level.time + 1000;
+			self->painDebounceTime = level.time + DF3_MsToUs( 1000 );
 		}
 	}
 
@@ -1534,18 +1534,18 @@ static qboolean pas_find_enemies( gentity_t *self )
 
 			if ( target->s.number ) // don't do this for the player
 			{
-				G_StartFlee( target, self, self->currentOrigin, AEL_DANGER, 3000, 5000 );
+				G_StartFlee( target, self, self->currentOrigin, AEL_DANGER, DF3_MsToUs( 3000 ), DF3_MsToUs( 5000 ) );
 			}
 
 			if ( enemyDist < bestDist )// all things equal, keep current
 			{
-				if ( self->attackDebounceTime + 2000 < level.time )
+				if ( self->attackDebounceTime + DF3_MsToUs( 2000 ) < level.time )
 				{
 					// We haven't fired or acquired an enemy in the last 2 seconds-start-up sound
 					G_Sound( self, G_SoundIndex( "sound/chars/turret/startup.wav" ));
 
 					// Wind up turrets for a bit
-					self->attackDebounceTime = level.time + 900 + Q_flrand(0.0f, 1.0f) * 200;
+					self->attackDebounceTime = level.time + DF3_MsToUs( 900 ) + DF3_MsFToUs( Q_flrand(0.0f, 1.0f) * 200.0f );
 				}
 
 				G_SetEnemy( self, target );
@@ -1609,16 +1609,16 @@ void pas_adjust_enemy( gentity_t *ent )
 
 	if ( keep )
 	{
-		ent->bounceCount = level.time + 500 + Q_flrand(0.0f, 1.0f) * 150;
+		ent->bounceCount = DF3_UsToMs( level.time + DF3_MsToUs( 500 ) + DF3_MsFToUs( Q_flrand(0.0f, 1.0f) * 150.0f ) );
 	}
-	else if ( ent->bounceCount < level.time ) // don't ping pong on and off
+	else if ( DF3_MsToUs( ent->bounceCount ) < level.time ) // don't ping pong on and off
 	{
 		ent->enemy = NULL;
 		// shut-down sound
 		G_Sound( ent, G_SoundIndex( "sound/chars/turret/shutdown.wav" ));
 
 		// make turret play ping sound for 5 seconds
-		ent->aimDebounceTime = level.time + 5000;
+		ent->aimDebounceTime = level.time + DF3_MsToUs( 5000 );
 	}
 }
 
@@ -1631,7 +1631,7 @@ void pas_think( gentity_t *ent )
 		// let us do our animation, then we are good to go in terms of pounding the crap out of enemies.
 		ent->damage = 1;
 		gi.G2API_SetBoneAnimIndex( &ent->ghoul2[ent->playerModel], ent->rootBone, 0, 11, BONE_ANIM_OVERRIDE_FREEZE, 0.8f, cg.time, -1, -1 );
-		ent->nextthink = level.time + 1200;
+		ent->nextthink = level.time + DF3_MsToUs( 1200 );
 		return;
 	}
 
@@ -1686,7 +1686,7 @@ void pas_think( gentity_t *ent )
 	else
 	{
 		// no enemy, so make us slowly sweep back and forth as if searching for a new one
-		diffYaw = sin( level.time * 0.0001f + ent->count ) * 2.0f;
+		diffYaw = sin( DF3_UsToMsD( level.time ) * 0.0001f + ent->count ) * 2.0f;
 	}
 
 	if ( fabs(diffYaw) > 0.25f )
@@ -1727,11 +1727,11 @@ void pas_think( gentity_t *ent )
 	VectorSet( backAngles, 0.0f, 0.0f, ent->speed - ent->s.angles[YAW] );
 
 	gi.G2API_SetBoneAngles( &ent->ghoul2[ent->playerModel], "bone_barrel", frontAngles,
-						BONE_ANGLES_POSTMULT, POSITIVE_Y, POSITIVE_Z, NEGATIVE_X, NULL,100,cg.time);
+						BONE_ANGLES_POSTMULT, POSITIVE_Y, POSITIVE_Z, NEGATIVE_X, NULL, DF3_MsToUs( 100 ), cg.time);
 	gi.G2API_SetBoneAngles( &ent->ghoul2[ent->playerModel], "bone_gback", frontAngles,
-						BONE_ANGLES_POSTMULT, POSITIVE_Y, POSITIVE_Z, NEGATIVE_X, NULL,100,cg.time);
+						BONE_ANGLES_POSTMULT, POSITIVE_Y, POSITIVE_Z, NEGATIVE_X, NULL, DF3_MsToUs( 100 ), cg.time);
 	gi.G2API_SetBoneAngles( &ent->ghoul2[ent->playerModel], "bone_hinge", backAngles,
-						BONE_ANGLES_POSTMULT, POSITIVE_Y, POSITIVE_Z, POSITIVE_X, NULL,100,cg.time);
+						BONE_ANGLES_POSTMULT, POSITIVE_Y, POSITIVE_Z, POSITIVE_X, NULL, DF3_MsToUs( 100 ), cg.time);
 
 	if ( moved )
 	{
@@ -1827,7 +1827,7 @@ void SP_PAS( gentity_t *base )
 
 	if ( !(base->spawnflags & 1 )) // START_OFF
 	{
-		base->nextthink = level.time + 1000; // we aren't starting off, so start working right away
+		base->nextthink = level.time + DF3_MsToUs( 1000 ); // we aren't starting off, so start working right away
 		base->e_ThinkFunc = thinkF_pas_think;
 	}
 
@@ -1942,7 +1942,7 @@ void ion_cannon_think( gentity_t *self )
 		else
 		{
 			// done with burst, so wait delay amount, plus a random bit
-			self->nextthink = level.time + ( self->delay + Q_flrand(-1.0f, 1.0f) * self->random );
+			self->nextthink = level.time + self->delay + DF3_MsFToUs( Q_flrand(-1.0f, 1.0f) * self->random );
 			self->count = Q_irand(0,5); // 0-5 bursts
 
 			// Not firing this time
@@ -1974,7 +1974,7 @@ void ion_cannon_think( gentity_t *self )
 	}
 
 	gi.G2API_SetBoneAnimIndex( &self->ghoul2[self->playerModel], self->rootBone, 0, 8, BONE_ANIM_OVERRIDE_FREEZE, 0.6f, cg.time, -1, -1 );
-	self->nextthink = level.time + self->wait + Q_flrand(-1.0f, 1.0f) * self->random;
+	self->nextthink = level.time + DF3_MsFToUs( self->wait + Q_flrand(-1.0f, 1.0f) * self->random );
 }
 
 //----------------------------------------------------------------------------------------------
@@ -2098,14 +2098,16 @@ void SP_misc_ion_cannon( gentity_t *base )
 		base->random = 400.0f;
 	}
 
-	if ( base->delay == 0 )
+	int delayMs = (int)base->delay;
+	if ( delayMs == 0 )
 	{
-		base->delay = 6000;
+		delayMs = 6000;
 	}
-	else if ( base->delay < 1000 )
+	else if ( delayMs < 1000 )
 	{
-		base->delay = 1000;
+		delayMs = 1000;
 	}
+	base->delay = DF3_MsToUs( delayMs );
 
 	// we only take damage from a heavy weapon class missile
 	base->flags |= FL_DMG_BY_HEAVY_WEAP_ONLY;
@@ -2128,7 +2130,7 @@ void SP_misc_ion_cannon( gentity_t *base )
 	{
 		// start thinking now, otherwise, we'll wait until we are used
 		base->e_ThinkFunc = thinkF_ion_cannon_think;
-		base->nextthink = level.time + base->wait + Q_flrand(-1.0f, 1.0f) * base->random;
+		base->nextthink = level.time + DF3_MsFToUs( base->wait + Q_flrand(-1.0f, 1.0f) * base->random );
 	}
 
 	// Bursts?
@@ -2197,13 +2199,13 @@ void spotlight_think( gentity_t *ent )
 #ifndef FINAL_BUILD
 			if ( g_developer->integer == PRINT_DEVELOPER )
 			{
-				Com_Printf( S_COLOR_MAGENTA "Spotlight hit player at time: %d!!!\n", level.time );
+				Com_Printf( S_COLOR_MAGENTA "Spotlight hit player at time: %d!!!\n", DF3_UsToMs( level.time ) );
 			}
 #endif
 		}
 	}
 
-	ent->nextthink = level.time + 50;
+	ent->nextthink = level.time + DF3_MsToUs( 50 );
 }
 
 //-----------------------------------------------------
@@ -2274,7 +2276,7 @@ void SP_misc_spotlight( gentity_t *base )
 
 	// the thing we need to target may not have spawned yet, so try back in a bit
 	base->e_ThinkFunc = thinkF_spotlight_link;
-	base->nextthink = level.time + 100;
+	base->nextthink = level.time + DF3_MsToUs( 100 );
 
 	gi.linkentity( base );
 }
@@ -2397,7 +2399,7 @@ void panel_turret_think( gentity_t *self )
 		// Check for backing out of turret
 		if ( ( self->useDebounceTime < level.time ) && ((ucmd->buttons & (BUTTON_USE | BUTTON_BLOCKING)) || ucmd->forwardmove || ucmd->rightmove || ucmd->upmove) )
 		{
-			self->useDebounceTime = level.time + 200;
+			self->useDebounceTime = level.time + DF3_MsToUs( 200 );
 
 			G_UseTargets2( self, player, self->target2 );
 			G_ClearViewEntity( player );
@@ -2407,7 +2409,7 @@ void panel_turret_think( gentity_t *self )
 			cg.overrides.fov = 0;
 			if ( ucmd->upmove > 0 )
 			{//stop player from doing anything for a half second after
-				player->aimDebounceTime = level.time + 500;
+				player->aimDebounceTime = level.time + DF3_MsToUs( 500 );
 			}
 
 			// can be drawn
@@ -2420,7 +2422,7 @@ void panel_turret_think( gentity_t *self )
 //			self->s.modelindex = 0;
 
 			// we only need to think when we are being used
-			self->nextthink = level.time + 50;
+			self->nextthink = level.time + DF3_MsToUs( 50 );
 
 			cg.overrides.active |= CG_OVERRIDE_FOV;
 			cg.overrides.fov = DF3_PANEL_TURRET_FOV;
@@ -2464,7 +2466,7 @@ void panel_turret_use( gentity_t *self, gentity_t *other, gentity_t *activator )
 		G_Sound( self, G_SoundIndex( "sound/movers/objects/ladygun_on" ));
 	}
 
-	self->useDebounceTime = level.time + 200;
+	self->useDebounceTime = level.time + DF3_MsToUs( 200 );
 
 	// Compensating for the difference between the players view at the time of use and the start angles that the gun object has
 	self->pos3[PITCH]	= -activator->client->usercmd.angles[PITCH];
@@ -2479,7 +2481,7 @@ void panel_turret_use( gentity_t *self, gentity_t *other, gentity_t *activator )
 
 	self->e_ThinkFunc = thinkF_panel_turret_think;
 //	panel_turret_think( self );
-	self->nextthink = level.time + 150;
+	self->nextthink = level.time + DF3_MsToUs( 150 );
 }
 
 //-----------------------------------------
@@ -2488,7 +2490,9 @@ void SP_misc_panel_turret( gentity_t *self )
 	G_SpawnFloat( "radius", "90", &self->radius );	// yaw
 	G_SpawnFloat( "random", "60", &self->random );	// pitch
 	G_SpawnFloat( "speed" , "3000", &self->speed );
-	G_SpawnInt( "delay", "200", &self->delay );
+	int delayMs = 200;
+	G_SpawnInt( "delay", "200", &delayMs );
+	self->delay = DF3_MsToUs( delayMs );
 	G_SpawnInt( "damage", "50", &self->damage );
 
 	VectorSet( self->pos3, 0.0f, 0.0f, 0.0f );

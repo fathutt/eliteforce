@@ -505,7 +505,7 @@ EvaluateTrajectory
 
 ================
 */
-void EvaluateTrajectory( const trajectory_t *tr, int atTime, vec3_t result ) {
+void EvaluateTrajectory( const trajectory_t *tr, int64_t atTime, vec3_t result ) {
 	float		deltaTime;
 	float		phase;
 
@@ -515,11 +515,11 @@ void EvaluateTrajectory( const trajectory_t *tr, int atTime, vec3_t result ) {
 		VectorCopy( tr->trBase, result );
 		break;
 	case TR_LINEAR:
-		deltaTime = ( atTime - tr->trTime ) * 0.001F;	// milliseconds to seconds
+		deltaTime = DF3_UsToSecF( atTime - tr->trTime );	// microseconds to seconds
 		VectorMA( tr->trBase, deltaTime, tr->trDelta, result );
 		break;
 	case TR_SINE:
-		deltaTime = ( atTime - tr->trTime ) / (float) tr->trDuration;
+		deltaTime = DF3_UsRatio( atTime - tr->trTime, tr->trDuration );
 		phase = (float)sin( deltaTime * M_PI * 2 );
 		VectorMA( tr->trBase, phase, tr->trDelta, result );
 		break;
@@ -529,7 +529,7 @@ void EvaluateTrajectory( const trajectory_t *tr, int atTime, vec3_t result ) {
 			atTime = tr->trTime + tr->trDuration;
 		}
 		//old totally linear
-		deltaTime = ( atTime - tr->trTime ) * 0.001F;	// milliseconds to seconds
+		deltaTime = DF3_UsToSecF( atTime - tr->trTime );	// microseconds to seconds
 		if ( deltaTime < 0 )
 		{//going past the total duration
 			deltaTime = 0;
@@ -548,17 +548,17 @@ void EvaluateTrajectory( const trajectory_t *tr, int atTime, vec3_t result ) {
 		}
 		else
 		{//FIXME: maybe scale this somehow?  So that it starts out faster and stops faster?
-			deltaTime = tr->trDuration*0.001f*((float)cos( DEG2RAD(90.0f - (90.0f*((float)atTime-tr->trTime)/(float)tr->trDuration)) ));
+			deltaTime = DF3_UsToSecF( tr->trDuration ) * ((float)cos( DEG2RAD(90.0f - (90.0f * DF3_UsRatio( atTime - tr->trTime, tr->trDuration ))) ));
 		}
 		VectorMA( tr->trBase, deltaTime, tr->trDelta, result );
 		break;
 	case TR_GRAVITY:
-		deltaTime = ( atTime - tr->trTime ) * 0.001F;	// milliseconds to seconds
+		deltaTime = DF3_UsToSecF( atTime - tr->trTime );	// microseconds to seconds
 		VectorMA( tr->trBase, deltaTime, tr->trDelta, result );
 		result[2] -= 0.5F * g_gravity->value * deltaTime * deltaTime;//DEFAULT_GRAVITY
 		break;
 	default:
-		Com_Error( ERR_DROP, "EvaluateTrajectory: unknown trType: %i", tr->trTime );
+		Com_Error( ERR_DROP, "EvaluateTrajectory: unknown trType: %i", (int)tr->trType );
 		break;
 	}
 }
@@ -570,7 +570,7 @@ EvaluateTrajectoryDelta
 Returns current speed at given time
 ================
 */
-void EvaluateTrajectoryDelta( const trajectory_t *tr, int atTime, vec3_t result ) {
+void EvaluateTrajectoryDelta( const trajectory_t *tr, int64_t atTime, vec3_t result ) {
 	float	deltaTime;
 	float	phase;
 
@@ -583,7 +583,7 @@ void EvaluateTrajectoryDelta( const trajectory_t *tr, int atTime, vec3_t result 
 		VectorCopy( tr->trDelta, result );
 		break;
 	case TR_SINE:
-		deltaTime = ( atTime - tr->trTime ) / (float) tr->trDuration;
+		deltaTime = DF3_UsRatio( atTime - tr->trTime, tr->trDuration );
 		phase = (float)cos( deltaTime * M_PI * 2 );	// derivative of sin = cos
 		phase *= 0.5;
 		VectorScale( tr->trDelta, phase, result );
@@ -602,16 +602,16 @@ void EvaluateTrajectoryDelta( const trajectory_t *tr, int atTime, vec3_t result 
 			VectorClear( result );
 			return;
 		}
-		deltaTime = tr->trDuration*0.001f*((float)cos( DEG2RAD(90.0f - (90.0f*((float)atTime-tr->trTime)/(float)tr->trDuration)) ));
+		deltaTime = DF3_UsToSecF( tr->trDuration ) * ((float)cos( DEG2RAD(90.0f - (90.0f * DF3_UsRatio( atTime - tr->trTime, tr->trDuration ))) ));
 		VectorScale( tr->trDelta, deltaTime, result );
 		break;
 	case TR_GRAVITY:
-		deltaTime = ( atTime - tr->trTime ) * 0.001F;	// milliseconds to seconds
+		deltaTime = DF3_UsToSecF( atTime - tr->trTime );	// microseconds to seconds
 		VectorCopy( tr->trDelta, result );
 		result[2] -= g_gravity->value * deltaTime;		// DEFAULT_GRAVITY
 		break;
 	default:
-		Com_Error( ERR_DROP, "EvaluateTrajectoryDelta: unknown trType: %i", tr->trTime );
+		Com_Error( ERR_DROP, "EvaluateTrajectoryDelta: unknown trType: %i", (int)tr->trType );
 		break;
 	}
 }
@@ -715,7 +715,7 @@ BG_PlayerTouchesItem
 Items can be picked up without actually touching their physical bounds
 ============
 */
-qboolean	BG_PlayerTouchesItem( playerState_t *ps, entityState_t *item, int atTime ) {
+qboolean	BG_PlayerTouchesItem( playerState_t *ps, entityState_t *item, int64_t atTime ) {
 	vec3_t origin = { 0.0f };
 
 	EvaluateTrajectory( &item->pos, atTime, origin );

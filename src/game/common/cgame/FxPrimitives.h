@@ -120,8 +120,8 @@ protected:
 
 	vec3_t		mOrigin1;
 
-	int			mTimeStart;
-	int			mTimeEnd;
+	int64_t	mTimeStart;
+	int64_t	mTimeEnd;
 
 	unsigned int	mFlags;
 
@@ -157,8 +157,8 @@ public:
 	inline void AddFlags( int flags )		{ mFlags |= flags;				}
 	inline void ClearFlags( int flags )		{ mFlags &= ~flags;				}
 	inline void SetOrigin1( const vec3_t org )	{ if(org){VectorCopy(org,mOrigin1);}else{VectorClear(mOrigin1);}	}
-	inline void SetTimeStart( int time )	{ mTimeStart = time; if (mFlags&FX_SET_SHADER_TIME) { mRefEnt.shaderTime = cg.time * 0.001f; }}
-	inline void	SetTimeEnd( int time )		{ mTimeEnd = time;				}
+	inline void SetTimeStart( int64_t time )	{ mTimeStart = time; if (mFlags&FX_SET_SHADER_TIME) { mRefEnt.shaderTime = DF3_UsToSecF( cg.time ); }}
+	inline void	SetTimeEnd( int64_t time )		{ mTimeEnd = time;				}
 	inline void SetImpactFxID( int id )		{ mImpactFxID = id;				}
 	inline void SetDeathFxID( int id )		{ mDeathFxID = id;				}
 };
@@ -217,11 +217,11 @@ protected:
 
 	float		mSizeStart;
 	float		mSizeEnd;
-	float		mSizeParm;
+	double		mSizeParm;
 
 	vec3_t		mRGBStart;
 	vec3_t		mRGBEnd;
-	float		mRGBParm;
+	double		mRGBParm;
 
 
 	void		UpdateSize();
@@ -241,11 +241,11 @@ public:
 
 	inline void SetSizeStart( float sz )	{ mSizeStart = sz;			}
 	inline void SetSizeEnd( float sz )		{ mSizeEnd = sz;			}
-	inline void SetSizeParm( float parm )	{ mSizeParm = parm;			}
+	inline void SetSizeParm( double parm )	{ mSizeParm = parm;			}
 
 	inline void SetRGBStart( vec3_t rgb )	{ if(rgb){VectorCopy(rgb,mRGBStart);}else{VectorClear(mRGBStart);}	}
 	inline void SetRGBEnd( vec3_t rgb )		{ if(rgb){VectorCopy(rgb,mRGBEnd);}else{VectorClear(mRGBEnd);}		}
-	inline void SetRGBParm( float parm )	{ mRGBParm = parm;			}
+	inline void SetRGBParm( double parm )	{ mRGBParm = parm;			}
 };
 
 //------------------------------
@@ -282,15 +282,15 @@ protected:
 
 	float		mSizeStart;
 	float		mSizeEnd;
-	float		mSizeParm;
+	double		mSizeParm;
 
 	vec3_t		mRGBStart;
 	vec3_t		mRGBEnd;
-	float		mRGBParm;
+	double		mRGBParm;
 
 	float		mAlphaStart;
 	float		mAlphaEnd;
-	float		mAlphaParm;
+	double		mAlphaParm;
 
 	float		mRotationDelta;
 	float		mElasticity;
@@ -320,7 +320,7 @@ protected:
 	void		UpdateSize();
 	void		UpdateRGB();
 	void		UpdateAlpha();
-	void		UpdateRotation() { mRefEnt.rotation += theFxHelper.mFrameTime * 0.01f * mRotationDelta; }
+	void		UpdateRotation() { mRefEnt.rotation += DF3_UsToMsF( theFxHelper.mFrameTime ) * 0.01f * mRotationDelta; }
 
 	bool Cull();
 	void Draw();
@@ -342,15 +342,15 @@ public:
 
 	inline void SetSizeStart( float sz )		{ mSizeStart = sz;			}
 	inline void SetSizeEnd( float sz )			{ mSizeEnd = sz;			}
-	inline void SetSizeParm( float parm )		{ mSizeParm = parm;			}
+	inline void SetSizeParm( double parm )		{ mSizeParm = parm;			}
 
 	inline void SetRGBStart( const vec3_t rgb )	{ if(rgb){VectorCopy(rgb,mRGBStart);}else{VectorClear(mRGBStart);}	}
 	inline void SetRGBEnd( const vec3_t rgb )	{ if(rgb){VectorCopy(rgb,mRGBEnd);}else{VectorClear(mRGBEnd);}		}
-	inline void SetRGBParm( float parm )		{ mRGBParm = parm;			}
+	inline void SetRGBParm( double parm )		{ mRGBParm = parm;			}
 
 	inline void SetAlphaStart( float al )		{ mAlphaStart = al;			}
 	inline void SetAlphaEnd( float al )			{ mAlphaEnd = al;			}
-	inline void SetAlphaParm( float parm )		{ mAlphaParm = parm;		}
+	inline void SetAlphaParm( double parm )		{ mAlphaParm = parm;		}
 
 	inline void SetRotation( float rot )		{ mRefEnt.rotation = rot;	}
 	inline void SetRotationDelta( float rot )	{ mRotationDelta = rot;		}
@@ -477,7 +477,7 @@ protected:
 
 	float	mLengthStart;
 	float	mLengthEnd;
-	float	mLengthParm;
+	double	mLengthParm;
 
 	float	mLength;
 
@@ -496,7 +496,7 @@ public:
 
 	inline void SetLengthStart( float len )	{ mLengthStart = len;	}
 	inline void SetLengthEnd( float len )	{ mLengthEnd = len;	}
-	inline void SetLengthParm( float len )	{ mLengthParm = len;	}
+	inline void SetLengthParm( double len )	{ mLengthParm = len;	}
 };
 
 
@@ -507,7 +507,7 @@ protected:
 
 	float		mSize2Start;
 	float		mSize2End;
-	float		mSize2Parm;
+	double		mSize2Parm;
 
 	void	UpdateSize2();
 
@@ -522,7 +522,7 @@ public:
 
 	inline void SetSize2Start( float sz )	{ mSize2Start = sz;			}
 	inline void SetSize2End( float sz )		{ mSize2End = sz;			}
-	inline void SetSize2Parm( float parm )	{ mSize2Parm = parm;		}
+	inline void SetSize2Parm( double parm )	{ mSize2Parm = parm;		}
 
 	inline void SetNormal( const vec3_t norm )	{ VectorCopy( norm, mRefEnt.axis[0] ); }
 };
@@ -538,7 +538,7 @@ protected:
 	vec3_t		mOldOrigin;		// we use these to do some nice
 	vec3_t		mLastOrigin;	//	tricks...
 	vec3_t		mOldVelocity;	//
-	int			mOldTime;
+	int64_t	mOldTime;
 
 	vec3_t		mAngles;		// for a rotating thing, using a delta
 	vec3_t		mAngleDelta;	//	as opposed to an end angle is probably much easier
@@ -569,7 +569,7 @@ public:
 	inline void SetEmitterFxID( int id )		{ mEmitterFxID = id;		}
 	inline void SetDensity( float density )		{ mDensity = density;		}
 	inline void SetVariance( float var )		{ mVariance = var;			}
-	inline void SetOldTime( int time )			{ mOldTime = time;			}
+	inline void SetOldTime( int64_t time )		{ mOldTime = time;			}
 	inline void SetLastOrg( const vec3_t org )	{ if(org){VectorCopy(org,mLastOrigin);}else{VectorClear(mLastOrigin);}	}
 	inline void SetLastVel( const vec3_t vel )	{ if(vel){VectorCopy(vel,mOldVelocity);}else{VectorClear(mOldVelocity);}}
 
@@ -587,7 +587,7 @@ protected:
 
 	int		mCount;
 	vec3_t	mRotDelta;
-	int		mTimeStamp;
+	int64_t	mTimeStamp;
 
 	bool Cull();
 	void Draw();
@@ -597,8 +597,8 @@ public:
 	vec3_t	mOrg[MAX_CPOLY_VERTS];
 	vec2_t	mST[MAX_CPOLY_VERTS];
 
-	float	mRot[3][3];
-	int		mLastFrameTime;
+	float		mRot[3][3];
+	int64_t	mLastFrameTime;
 
 
 	CPoly()				{}
@@ -612,8 +612,8 @@ public:
 
 	inline void SetNumVerts( int c )					{ mCount = c;			}
 	inline void SetRot( vec3_t r )						{ if(r){VectorCopy(r,mRotDelta);}else{VectorClear(mRotDelta);}}
-	inline void SetMotionTimeStamp( int t )				{ mTimeStamp = theFxHelper.mTime + t; }
-	inline int	GetMotionTimeStamp()					{ return mTimeStamp; }
+	inline void SetMotionTimeStamp( int64_t t )		{ mTimeStamp = theFxHelper.mTime + t; }
+	inline int64_t	GetMotionTimeStamp()				{ return mTimeStamp; }
 };
 
 

@@ -35,7 +35,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 float enemyDist = 0;
 extern qboolean NAV_CheckAhead( gentity_t *self, vec3_t end, trace_t &trace, int clipmask );
-extern int PM_AnimLength( int index, animNumber_t anim );
+extern int64_t PM_AnimLength( int index, animNumber_t anim );
 extern cvar_t	*g_dismemberment;
 /*
 -------------------------
@@ -79,9 +79,9 @@ void Wampa_Idle( void )
 
 qboolean Wampa_CheckRoar( gentity_t *self )
 {
-	if ( self->wait < level.time )
+	if ( self->wait < DF3_UsToMsF( level.time ) )
 	{
-		self->wait = level.time + Q_irand( 5000, 20000 );
+		self->wait = DF3_UsToMsF( level.time + DF3_MsToUs( Q_irand( 5000, 20000 ) ) );
 		NPC_SetAnim( self, SETANIM_BOTH, Q_irand(BOTH_GESTURE1,BOTH_GESTURE2), (SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD) );
 		TIMER_Set( self, "rageTime", self->client->ps.legsAnimTimer );
 		return qtrue;
@@ -110,7 +110,7 @@ void Wampa_Patrol( void )
 		return;
 	}
 	Wampa_CheckRoar( NPC );
-	TIMER_Set( NPC, "lookForNewEnemy", Q_irand( 5000, 15000 ) );
+	TIMER_Set( NPC, "lookForNewEnemy", DF3_MsToUs( Q_irand( 5000, 15000 ) ) );
 }
 
 /*
@@ -150,7 +150,7 @@ void Wampa_Move( qboolean visible )
 			{//fast run, all fours
 				//BOTH_RUN1
 				NPCInfo->stats.runSpeed = 300;
-				TIMER_Set( NPC, "runfar", Q_irand( 4000, 8000 ) );
+				TIMER_Set( NPC, "runfar", DF3_MsToUs( Q_irand( 4000, 8000 ) ) );
 				if ( NPC->client->ps.legsAnim == BOTH_RUN2 )
 				{
 					NPC_SetAnim( NPC, SETANIM_BOTH, BOTH_RUN2TORUN1, SETANIM_FLAG_HOLD );
@@ -160,7 +160,7 @@ void Wampa_Move( qboolean visible )
 			{//slow run, upright
 				//BOTH_RUN2
 				NPCInfo->stats.runSpeed = 200;//180;
-				TIMER_Set( NPC, "runclose", Q_irand( 5000, 10000 ) );
+				TIMER_Set( NPC, "runclose", DF3_MsToUs( Q_irand( 5000, 10000 ) ) );
 				if ( NPC->client->ps.legsAnim == BOTH_RUN1 )
 				{
 					NPC_SetAnim( NPC, SETANIM_BOTH, BOTH_RUN1TORUN2, SETANIM_FLAG_HOLD );
@@ -170,7 +170,7 @@ void Wampa_Move( qboolean visible )
 			{//walk
 				NPCInfo->stats.runSpeed = 200;//180;
 				ucmd.buttons |= BUTTON_WALKING;
-				TIMER_Set( NPC, "walk", Q_irand( 6000, 12000 ) );
+				TIMER_Set( NPC, "walk", DF3_MsToUs( Q_irand( 6000, 12000 ) ) );
 			}
 		}
 	}
@@ -284,12 +284,12 @@ void Wampa_Attack( float distance, qboolean doCharge )
 		if ( !Q_irand(0, 3) && !doCharge )
 		{//double slash
 			NPC_SetAnim( NPC, SETANIM_BOTH, BOTH_ATTACK1, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD );
-			TIMER_Set( NPC, "attack_dmg", 750 );
+			TIMER_Set( NPC, "attack_dmg", DF3_MsToUs( 750 ) );
 		}
 		else if ( doCharge || (distance > 270 && distance < 430 && !Q_irand(0, 1)) )
 		{//leap
 			NPC_SetAnim( NPC, SETANIM_BOTH, BOTH_ATTACK2, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD );
-			TIMER_Set( NPC, "attack_dmg", 500 );
+			TIMER_Set( NPC, "attack_dmg", DF3_MsToUs( 500 ) );
 			vec3_t	fwd, yawAng ={0, NPC->client->ps.viewangles[YAW], 0};
 			AngleVectors( yawAng, fwd, NULL, NULL );
 			VectorScale( fwd, distance*1.5f, NPC->client->ps.velocity );
@@ -299,20 +299,20 @@ void Wampa_Attack( float distance, qboolean doCharge )
 		else if ( distance < 100 )//&& !Q_irand( 0, 4 ) )
 		{//grab
 			NPC_SetAnim( NPC, SETANIM_BOTH, BOTH_HOLD_START, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD );
-			NPC->client->ps.legsAnimTimer += 200;
-			TIMER_Set( NPC, "attack_dmg", 250 );
+			NPC->client->ps.legsAnimTimer += DF3_MsToUs( 200 );
+			TIMER_Set( NPC, "attack_dmg", DF3_MsToUs( 250 ) );
 		}
 		else
 		{//backhand
 			NPC_SetAnim( NPC, SETANIM_BOTH, BOTH_ATTACK3, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD );
-			TIMER_Set( NPC, "attack_dmg", 250 );
+			TIMER_Set( NPC, "attack_dmg", DF3_MsToUs( 250 ) );
 		}
 
-		TIMER_Set( NPC, "attacking", NPC->client->ps.legsAnimTimer + Q_flrand(0.0f, 1.0f) * 200 );
+		TIMER_Set( NPC, "attacking", NPC->client->ps.legsAnimTimer + DF3_MsFToUs( Q_flrand(0.0f, 1.0f) * 200 ) );
 		//allow us to re-evaluate our running speed/anim
-		TIMER_Set( NPC, "runfar", -1 );
-		TIMER_Set( NPC, "runclose", -1 );
-		TIMER_Set( NPC, "walk", -1 );
+		TIMER_Set( NPC, "runfar", DF3_MsToUs( -1 ) );
+		TIMER_Set( NPC, "runclose", DF3_MsToUs( -1 ) );
+		TIMER_Set( NPC, "walk", DF3_MsToUs( -1 ) );
 	}
 
 	// Need to do delayed damage since the attack animations encapsulate multiple mini-attacks
@@ -324,11 +324,11 @@ void Wampa_Attack( float distance, qboolean doCharge )
 		case BOTH_ATTACK1:
 			Wampa_Slash( NPC->handRBolt, qfalse );
 			//do second hit
-			TIMER_Set( NPC, "attack_dmg2", 100 );
+			TIMER_Set( NPC, "attack_dmg2", DF3_MsToUs( 100 ) );
 			break;
 		case BOTH_ATTACK2:
 			Wampa_Slash( NPC->handRBolt, qfalse );
-			TIMER_Set( NPC, "attack_dmg2", 100 );
+			TIMER_Set( NPC, "attack_dmg2", DF3_MsToUs( 100 ) );
 			break;
 		case BOTH_ATTACK3:
 			Wampa_Slash( NPC->handLBolt, qtrue );
@@ -474,10 +474,10 @@ void NPC_Wampa_Pain( gentity_t *self, gentity_t *inflictor, gentity_t *other, co
 			{//clear this so that we only sniff the player the first time we pick them up
 				self->useDebounceTime = 0;
 			}
-			TIMER_Set( self, "lookForNewEnemy", Q_irand( 5000, 15000 ) );
+			TIMER_Set( self, "lookForNewEnemy", DF3_MsToUs( Q_irand( 5000, 15000 ) ) );
 			if ( hitByWampa )
 			{//stay mad at this Wampa for 2-5 secs before looking for other enemies
-				TIMER_Set( self, "wampaInfight", Q_irand( 2000, 5000 ) );
+				TIMER_Set( self, "wampaInfight", DF3_MsToUs( Q_irand( 2000, 5000 ) ) );
 			}
 		}
 	}
@@ -506,12 +506,12 @@ void NPC_Wampa_Pain( gentity_t *self, gentity_t *inflictor, gentity_t *other, co
 					{
 						NPC_SetAnim( self, SETANIM_BOTH, BOTH_PAIN1, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD );
 					}
-					TIMER_Set( self, "takingPain", self->client->ps.legsAnimTimer+Q_irand(0, 500*(2-g_spskill->integer)) );
+					TIMER_Set( self, "takingPain", self->client->ps.legsAnimTimer + DF3_MsToUs( Q_irand(0, 500*(2-g_spskill->integer)) ) );
 					TIMER_Set(self,"attacking",-level.time);
 					//allow us to re-evaluate our running speed/anim
-					TIMER_Set( self, "runfar", -1 );
-					TIMER_Set( self, "runclose", -1 );
-					TIMER_Set( self, "walk", -1 );
+					TIMER_Set( self, "runfar", DF3_MsToUs( -1 ) );
+					TIMER_Set( self, "runclose", DF3_MsToUs( -1 ) );
+					TIMER_Set( self, "walk", DF3_MsToUs( -1 ) );
 
 					if ( self->NPC )
 					{
@@ -541,7 +541,7 @@ void Wampa_DropVictim( gentity_t *self )
 		}
 		self->activator->activator = NULL;
 		NPC_SetAnim( self->activator, SETANIM_BOTH, BOTH_RELEASED, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
-		self->activator->client->ps.legsAnimTimer += 500;
+		self->activator->client->ps.legsAnimTimer += DF3_MsToUs( 500 );
 		self->activator->client->ps.weaponTime = self->activator->client->ps.torsoAnimTimer = self->activator->client->ps.legsAnimTimer;
 		if ( self->activator->health > 0 )
 		{
@@ -643,7 +643,7 @@ qboolean Wampa_TryGrab( void )
 		NPC->activator = NPC->enemy;//remember him
 		NPC->count = 1;//in my hand
 		//wait to attack
-		TIMER_Set( NPC, "attacking", NPC->client->ps.legsAnimTimer + Q_irand(500, 2500) );
+		TIMER_Set( NPC, "attacking", NPC->client->ps.legsAnimTimer + DF3_MsToUs( Q_irand(500, 2500) ) );
 		NPC_SetAnim( NPC->enemy, SETANIM_BOTH, BOTH_GRABBED, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
 		NPC_SetAnim( NPC, SETANIM_BOTH, BOTH_HOLD_END, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
 		TIMER_Set( NPC, "takingPain", -level.time );
@@ -695,7 +695,7 @@ void NPC_BSWampa_Default( void )
 	if ( NPC->client->ps.legsAnim == BOTH_HOLD_START )
 	{
 		NPC_FaceEnemy( qtrue );
-		if ( NPC->client->ps.legsAnimTimer < 200 )
+		if ( NPC->client->ps.legsAnimTimer < DF3_MsToUs( 200 ) )
 		{//see if he's there to grab
 			if ( !Wampa_TryGrab() )
 			{
@@ -718,11 +718,11 @@ void NPC_BSWampa_Default( void )
 		{
 			if ( NPC->client->ps.legsAnim == BOTH_HOLD_DROP )
 			{
-				if ( NPC->client->ps.legsAnimTimer < PM_AnimLength(NPC->client->clientInfo.animFileIndex, (animNumber_t)NPC->client->ps.legsAnim)-500 )
+				if ( NPC->client->ps.legsAnimTimer < PM_AnimLength(NPC->client->clientInfo.animFileIndex, (animNumber_t)NPC->client->ps.legsAnim) - DF3_MsToUs( 500 ) )
 				{//at least half a second into the anim
 					if ( Wampa_CheckDropVictim( NPC, qfalse ) )
 					{
-						TIMER_Set( NPC, "attacking", 1000+(Q_irand(500,1000)*(3-g_spskill->integer)) );
+						TIMER_Set( NPC, "attacking", DF3_MsToUs( 1000+(Q_irand(500,1000)*(3-g_spskill->integer)) ) );
 					}
 				}
 			}
@@ -740,11 +740,11 @@ void NPC_BSWampa_Default( void )
 			else if ( NPC->useDebounceTime >= level.time
 				&& NPC->activator )
 			{//just sniffing the guy
-				if ( NPC->useDebounceTime <= level.time + 100
+				if ( NPC->useDebounceTime <= level.time + DF3_MsToUs( 100 )
 					&& NPC->client->ps.legsAnim != BOTH_HOLD_DROP)
 				{//just about done, drop him
 					NPC_SetAnim( NPC, SETANIM_BOTH, BOTH_HOLD_DROP, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
-					TIMER_Set( NPC, "attacking", NPC->client->ps.legsAnimTimer+500 );
+					TIMER_Set( NPC, "attacking", NPC->client->ps.legsAnimTimer + DF3_MsToUs( 500 ) );
 				}
 			}
 			else
@@ -756,7 +756,7 @@ void NPC_BSWampa_Default( void )
 					if ( TIMER_Done(NPC,"attacking") )
 					{//ready to attack
 						NPC_SetAnim( NPC, SETANIM_BOTH, BOTH_HOLD_SNIFF, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
-						NPC->useDebounceTime = level.time + NPC->client->ps.legsAnimTimer + Q_irand( 500, 2000 );
+						NPC->useDebounceTime = level.time + NPC->client->ps.legsAnimTimer + DF3_MsToUs( Q_irand( 500, 2000 ) );
 					}
 				}
 				else
@@ -764,8 +764,8 @@ void NPC_BSWampa_Default( void )
 					if ( TIMER_Done(NPC,"attacking") )
 					{//ready to attack
 						NPC_SetAnim( NPC, SETANIM_BOTH, BOTH_HOLD_ATTACK/*BOTH_ATTACK4*/, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
-						TIMER_Set(NPC,"grabAttackDamage",1400);
-						TIMER_Set(NPC,"attacking",NPC->client->ps.legsAnimTimer+Q_irand(3000,10000));
+						TIMER_Set(NPC,"grabAttackDamage",DF3_MsToUs( 1400 ));
+						TIMER_Set(NPC,"attacking",NPC->client->ps.legsAnimTimer + DF3_MsToUs( Q_irand(3000,10000) ));
 					}
 
 					if ( NPC->client->ps.legsAnim == BOTH_HOLD_ATTACK )
@@ -790,7 +790,7 @@ void NPC_BSWampa_Default( void )
 									NPC->activator->client->dismembered = false;
 									//FIXME: the limb should just disappear, cuz I ate it
 									G_DoDismemberment( NPC->activator, NPC->activator->currentOrigin, MOD_SABER, 1000, hitLoc, qtrue );
-									TIMER_Set( NPC, "sniffCorpse", Q_irand( 2000, 5000 ) );
+									TIMER_Set( NPC, "sniffCorpse", DF3_MsToUs( Q_irand( 2000, 5000 ) ) );
 								}
 								NPC_SetAnim( NPC->activator, SETANIM_BOTH, BOTH_HANG_PAIN, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
 							}
@@ -848,7 +848,7 @@ void NPC_BSWampa_Default( void )
 			{
 				G_SoundOnEnt( NPC, CHAN_AUTO, va("sound/chars/wampa/misc/anger%d.wav", Q_irand(1, 2)) );
 
-				TIMER_Set( NPC, "angrynoise", Q_irand( 5000, 10000 ) );
+				TIMER_Set( NPC, "angrynoise", DF3_MsToUs( Q_irand( 5000, 10000 ) ) );
 			}
 			//else, if he's in our hand, we eat, else if he's on the ground, we keep attacking his dead body for a while
 			if( NPC->enemy->client && NPC->enemy->client->NPC_class == CLASS_WAMPA )
@@ -863,7 +863,7 @@ void NPC_BSWampa_Default( void )
 				if ( NPC_ValidEnemy( NPC->enemy ) == qfalse )
 				{
 					TIMER_Remove( NPC, "lookForNewEnemy" );//make them look again right now
-					if ( !NPC->enemy->inuse || level.time - NPC->enemy->s.time > Q_irand( 10000, 15000 ) )
+					if ( !NPC->enemy->inuse || level.time - NPC->enemy->s.time > DF3_MsToUs( Q_irand( 10000, 15000 ) ) )
 					{//it's been a while since the enemy died, or enemy is completely gone, get bored with him
 						NPC->enemy = NULL;
 						Wampa_Patrol();
@@ -886,11 +886,11 @@ void NPC_BSWampa_Default( void )
 							NPC->useDebounceTime = 0;
 						}
 						//hold this one for at least 5-15 seconds
-						TIMER_Set( NPC, "lookForNewEnemy", Q_irand( 5000, 15000 ) );
+						TIMER_Set( NPC, "lookForNewEnemy", DF3_MsToUs( Q_irand( 5000, 15000 ) ) );
 					}
 					else
 					{//look again in 2-5 secs
-						TIMER_Set( NPC, "lookForNewEnemy", Q_irand( 2000, 5000 ) );
+						TIMER_Set( NPC, "lookForNewEnemy", DF3_MsToUs( Q_irand( 2000, 5000 ) ) );
 					}
 				}
 			}
@@ -904,7 +904,7 @@ void NPC_BSWampa_Default( void )
 		{
 			G_SoundOnEnt( NPC, CHAN_AUTO, "sound/chars/wampa/misc/anger3.wav" );
 
-			TIMER_Set( NPC, "idlenoise", Q_irand( 2000, 4000 ) );
+			TIMER_Set( NPC, "idlenoise", DF3_MsToUs( Q_irand( 2000, 4000 ) ) );
 		}
 		if ( NPCInfo->scriptFlags & SCF_LOOK_FOR_ENEMIES )
 		{

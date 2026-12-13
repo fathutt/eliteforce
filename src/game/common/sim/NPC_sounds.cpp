@@ -62,7 +62,7 @@ void NPC_AngerSound (void)
 	if(NPCInfo->investigateSoundDebounceTime)
 		return;
 
-	NPCInfo->investigateSoundDebounceTime = 1;
+	NPCInfo->investigateSoundDebounceTime = DF3_MsToUs( 1 );
 
 //	switch((int)NPC->client->race)
 //	{
@@ -101,7 +101,7 @@ void G_VoiceTaken( gentity_t *ent )
 	{
 		return;
 	}
-	ent->voiceEndTime = level.time + gi.VoiceStarted[n];
+	ent->voiceEndTime = level.time + DF3_MsToUs( gi.VoiceStarted[n] );
 	gi.VoiceStarted[n] = 0;
 }
 
@@ -169,7 +169,7 @@ void G_AddVoiceEvent( gentity_t *self, int event, int speakDebounceTime )
 	G_SpeechEvent( self, event );
 
 	//won't speak again for 5 seconds (unless otherwise specified)
-	self->NPC->blockedSpeechDebounceTime = level.time + ((speakDebounceTime==0) ? 5000 : speakDebounceTime);
+	self->NPC->blockedSpeechDebounceTime = level.time + DF3_MsToUs( (speakDebounceTime==0) ? 5000 : speakDebounceTime );
 }
 
 void NPC_PlayConfusionSound( gentity_t *self )

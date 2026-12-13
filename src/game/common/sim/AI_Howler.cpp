@@ -41,7 +41,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 extern void G_UcmdMoveForDir( gentity_t *self, usercmd_t *cmd, vec3_t dir );
 extern void G_GetBoltPosition( gentity_t *self, int boltIndex, vec3_t pos, int modelIndex = 0 );
-extern int PM_AnimLength( int index, animNumber_t anim );
+extern int64_t PM_AnimLength( int index, animNumber_t anim );
 extern qboolean NAV_DirSafe( gentity_t *self, vec3_t dir, float dist );
 extern void G_Knockdown( gentity_t *self, gentity_t *attacker, const vec3_t pushDir, float strength, qboolean breakSaberLock );
 extern float NPC_EntRangeFromBolt( gentity_t *targEnt, int boltIndex );
@@ -230,7 +230,7 @@ static void Howler_TryDamage( int damage, qboolean tongue, qboolean knockdown )
 #ifndef FINAL_BUILD
 	if ( d_saberCombat->integer > 1 )
 	{
-		G_DebugLine(start, end, 1000, 0x000000ff, qtrue);
+		G_DebugLine(start, end, DF3_MsToUs( 1000 ), 0x000000ff, qtrue);
 	}
 #endif
 	// Should probably trace from the mouth, but, ah well.
@@ -320,14 +320,14 @@ static void Howler_Howl( void )
 					{
 						NPC_SetAnim( radiusEnts[i], SETANIM_LEGS, BOTH_SONICPAIN_START, SETANIM_FLAG_NORMAL );
 						NPC_SetAnim( radiusEnts[i], SETANIM_TORSO, BOTH_SONICPAIN_START, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
-						radiusEnts[i]->client->ps.torsoAnimTimer += 100;
+						radiusEnts[i]->client->ps.torsoAnimTimer += DF3_MsToUs( 100 );
 						radiusEnts[i]->client->ps.weaponTime = radiusEnts[i]->client->ps.torsoAnimTimer;
 					}
-					else if ( radiusEnts[i]->client->ps.torsoAnimTimer <= 100 )
+					else if ( radiusEnts[i]->client->ps.torsoAnimTimer <= DF3_MsToUs( 100 ) )
 					{//at the end of the sonic pain start or hold anim
 						NPC_SetAnim( radiusEnts[i], SETANIM_LEGS, BOTH_SONICPAIN_HOLD, SETANIM_FLAG_NORMAL );
 						NPC_SetAnim( radiusEnts[i], SETANIM_TORSO, BOTH_SONICPAIN_HOLD, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
-						radiusEnts[i]->client->ps.torsoAnimTimer += 100;
+						radiusEnts[i]->client->ps.torsoAnimTimer += DF3_MsToUs( 100 );
 						radiusEnts[i]->client->ps.weaponTime = radiusEnts[i]->client->ps.torsoAnimTimer;
 					}
 				}
@@ -346,7 +346,7 @@ static void Howler_Howl( void )
 	float playerDist = NPC_EntRangeFromBolt( player, NPC->genericBolt1 );
 	if ( playerDist < 256.0f )
 	{
-		CGCam_Shake( 1.0f*playerDist/128.0f, 200 );
+		CGCam_Shake( 1.0f*playerDist/128.0f, DF3_MsToUs( 200 ) );
 	}
 }
 
@@ -391,13 +391,13 @@ static void Howler_Attack( float enemyDist, qboolean howl )
 		}
 		else
 		{
-			TIMER_Set( NPC, "attacking", NPC->client->ps.legsAnimTimer + Q_irand( 0, 1500 ) );//FIXME: base on skill
+			TIMER_Set( NPC, "attacking", NPC->client->ps.legsAnimTimer + DF3_MsToUs( Q_irand( 0, 1500 ) ) );//FIXME: base on skill
 			TIMER_Set( NPC, "standing", -level.time );
 			TIMER_Set( NPC, "walking", -level.time );
-			TIMER_Set( NPC, "running", NPC->client->ps.legsAnimTimer + 5000 );
+			TIMER_Set( NPC, "running", NPC->client->ps.legsAnimTimer + DF3_MsToUs( 5000 ) );
 		}
 
-		TIMER_Set( NPC, "attack_dmg", 200 ); // level two damage
+		TIMER_Set( NPC, "attack_dmg", DF3_MsToUs( 200 ) ); // level two damage
 	}
 
 	// Need to do delayed damage since the attack animations encapsulate multiple mini-attacks
@@ -405,29 +405,29 @@ static void Howler_Attack( float enemyDist, qboolean howl )
 	{
 	case BOTH_ATTACK1:
 	case BOTH_MELEE1:
-		if ( NPC->client->ps.legsAnimTimer > 650//more than 13 frames left
-			&& PM_AnimLength( NPC->client->clientInfo.animFileIndex, (animNumber_t)NPC->client->ps.legsAnim ) - NPC->client->ps.legsAnimTimer >= 800 )//at least 16 frames into anim
+		if ( NPC->client->ps.legsAnimTimer > DF3_MsToUs( 650 )//more than 13 frames left
+			&& PM_AnimLength( NPC->client->clientInfo.animFileIndex, (animNumber_t)NPC->client->ps.legsAnim ) - NPC->client->ps.legsAnimTimer >= DF3_MsToUs( 800 ) )//at least 16 frames into anim
 		{
 			Howler_TryDamage( dmg, qfalse, qfalse );
 		}
 		break;
 	case BOTH_ATTACK2:
 	case BOTH_MELEE2:
-		if ( NPC->client->ps.legsAnimTimer > 350//more than 7 frames left
-			&& PM_AnimLength( NPC->client->clientInfo.animFileIndex, (animNumber_t)NPC->client->ps.legsAnim ) - NPC->client->ps.legsAnimTimer >= 550 )//at least 11 frames into anim
+		if ( NPC->client->ps.legsAnimTimer > DF3_MsToUs( 350 )//more than 7 frames left
+			&& PM_AnimLength( NPC->client->clientInfo.animFileIndex, (animNumber_t)NPC->client->ps.legsAnim ) - NPC->client->ps.legsAnimTimer >= DF3_MsToUs( 550 ) )//at least 11 frames into anim
 		{
 			Howler_TryDamage( dmg, qtrue, qfalse );
 		}
 		break;
 	case BOTH_GESTURE1:
 		{
-			if ( NPC->client->ps.legsAnimTimer > 1800//more than 36 frames left
-				&& PM_AnimLength( NPC->client->clientInfo.animFileIndex, (animNumber_t)NPC->client->ps.legsAnim ) - NPC->client->ps.legsAnimTimer >= 950 )//at least 19 frames into anim
+			if ( NPC->client->ps.legsAnimTimer > DF3_MsToUs( 1800 )//more than 36 frames left
+				&& PM_AnimLength( NPC->client->clientInfo.animFileIndex, (animNumber_t)NPC->client->ps.legsAnim ) - NPC->client->ps.legsAnimTimer >= DF3_MsToUs( 950 ) )//at least 19 frames into anim
 			{
 				Howler_Howl();
 				if ( !NPC->count )
 				{
-					G_PlayEffect( G_EffectIndex( "howler/sonic" ), NPC->playerModel, NPC->genericBolt1, NPC->s.number, NPC->currentOrigin, 4750, qtrue );
+					G_PlayEffect( G_EffectIndex( "howler/sonic" ), NPC->playerModel, NPC->genericBolt1, NPC->s.number, NPC->currentOrigin, DF3_MsToUs( 4750 ), qtrue );
 					G_SoundOnEnt( NPC, CHAN_VOICE, "sound/chars/howler/howl.mp3" );
 					NPC->count = 1;
 				}
@@ -558,12 +558,12 @@ void NPC_Howler_Pain( gentity_t *self, gentity_t *inflictor, gentity_t *other, c
 				TIMER_Set( self, "standing", -level.time );
 				TIMER_Set( self, "running", -level.time );
 				TIMER_Set( self, "walking", -level.time );
-				TIMER_Set( self, "retreating", Q_irand( 1000, 5000 ) );
+				TIMER_Set( self, "retreating", DF3_MsToUs( Q_irand( 1000, 5000 ) ) );
 			}
 			else
 			{//go after him!
 				TIMER_Set( self, "standing", -level.time );
-				TIMER_Set( self, "running", self->client->ps.legsAnimTimer+Q_irand(3000,6000) );
+				TIMER_Set( self, "running", self->client->ps.legsAnimTimer + DF3_MsToUs( Q_irand(3000,6000) ) );
 				TIMER_Set( self, "walking", -level.time );
 				TIMER_Set( self, "retreating", -level.time );
 			}
@@ -577,7 +577,7 @@ void NPC_Howler_Pain( gentity_t *self, gentity_t *inflictor, gentity_t *other, c
 			else
 			{//flee
 				self->NPC->localState = LSTATE_FLEE;
-				TIMER_Set( self, "flee", Q_irand( 10000, 30000 ) );
+				TIMER_Set( self, "flee", DF3_MsToUs( Q_irand( 10000, 30000 ) ) );
 			}
 		}
 	}
@@ -619,7 +619,7 @@ void NPC_BSHowler_Default( void )
 			if ( TIMER_Done( NPC, "aggressionDecay" ) )
 			{
 				NPCInfo->stats.aggression--;
-				TIMER_Set( NPC, "aggressionDecay", 500 );
+				TIMER_Set( NPC, "aggressionDecay", DF3_MsToUs( 500 ) );
 			}
 		}
 		if ( !TIMER_Done( NPC, "flee" )
@@ -641,7 +641,7 @@ void NPC_BSHowler_Default( void )
 			else
 			{//otherwise, lick our wounds?
 				NPCInfo->localState = LSTATE_CLEAR;
-				TIMER_Set( NPC, "standing", Q_irand( 3000, 10000 ) );
+				TIMER_Set( NPC, "standing", DF3_MsToUs( Q_irand( 3000, 10000 ) ) );
 			}
 		}
 		else if ( NPCInfo->localState == LSTATE_BERZERK )
@@ -687,11 +687,11 @@ void NPC_BSHowler_Default( void )
 				{//not walking or running
 					if ( Q_irand( 0, 2 ) )
 					{//run for a while
-						TIMER_Set( NPC, "walking", Q_irand( 4000, 8000 ) );
+						TIMER_Set( NPC, "walking", DF3_MsToUs( Q_irand( 4000, 8000 ) ) );
 					}
 					else
 					{//walk for a bit
-						TIMER_Set( NPC, "running", Q_irand( 2500, 5000 ) );
+						TIMER_Set( NPC, "running", DF3_MsToUs( Q_irand( 2500, 5000 ) ) );
 					}
 				}
 			}
@@ -701,11 +701,11 @@ void NPC_BSHowler_Default( void )
 				{//just finished walking
 					if ( Q_irand( 0, 5 ) || DistanceSquared( NPC->enemy->currentOrigin, NPC->currentOrigin ) < MAX_DISTANCE_SQR )
 					{//run for a while
-						TIMER_Set( NPC, "running", Q_irand( 4000, 20000 ) );
+						TIMER_Set( NPC, "running", DF3_MsToUs( Q_irand( 4000, 20000 ) ) );
 					}
 					else
 					{//stand for a bit
-						TIMER_Set( NPC, "standing", Q_irand( 2000, 6000 ) );
+						TIMER_Set( NPC, "standing", DF3_MsToUs( Q_irand( 2000, 6000 ) ) );
 					}
 				}
 			}
@@ -715,11 +715,11 @@ void NPC_BSHowler_Default( void )
 				{//just finished running
 					if ( Q_irand( 0, 8 ) || DistanceSquared( NPC->enemy->currentOrigin, NPC->currentOrigin ) < MAX_DISTANCE_SQR )
 					{//walk for a while
-						TIMER_Set( NPC, "walking", Q_irand( 3000, 10000 ) );
+						TIMER_Set( NPC, "walking", DF3_MsToUs( Q_irand( 3000, 10000 ) ) );
 					}
 					else
 					{//stand for a bit
-						TIMER_Set( NPC, "standing", Q_irand( 2000, 6000 ) );
+						TIMER_Set( NPC, "standing", DF3_MsToUs( Q_irand( 2000, 6000 ) ) );
 					}
 				}
 			}
@@ -727,7 +727,7 @@ void NPC_BSHowler_Default( void )
 		if ( NPC_ValidEnemy( NPC->enemy ) == qfalse )
 		{
 			TIMER_Remove( NPC, "lookForNewEnemy" );//make them look again right now
-			if ( !NPC->enemy->inuse || level.time - NPC->enemy->s.time > Q_irand( 10000, 15000 ) )
+			if ( !NPC->enemy->inuse || level.time - NPC->enemy->s.time > DF3_MsToUs( Q_irand( 10000, 15000 ) ) )
 			{//it's been a while since the enemy died, or enemy is completely gone, get bored with him
 				NPC->enemy = NULL;
 				Howler_Patrol();
@@ -750,11 +750,11 @@ void NPC_BSHowler_Default( void )
 					NPC->useDebounceTime = 0;
 				}
 				//hold this one for at least 5-15 seconds
-				TIMER_Set( NPC, "lookForNewEnemy", Q_irand( 5000, 15000 ) );
+				TIMER_Set( NPC, "lookForNewEnemy", DF3_MsToUs( Q_irand( 5000, 15000 ) ) );
 			}
 			else
 			{//look again in 2-5 secs
-				TIMER_Set( NPC, "lookForNewEnemy", Q_irand( 2000, 5000 ) );
+				TIMER_Set( NPC, "lookForNewEnemy", DF3_MsToUs( Q_irand( 2000, 5000 ) ) );
 			}
 		}
 		Howler_Combat();
@@ -777,11 +777,11 @@ void NPC_BSHowler_Default( void )
 			if ( NPCInfo->localState == LSTATE_BERZERK
 				|| NPCInfo->localState == LSTATE_FLEE )
 			{
-				TIMER_Set( NPC, "speaking", Q_irand( 1000, 4000 ) );
+				TIMER_Set( NPC, "speaking", DF3_MsToUs( Q_irand( 1000, 4000 ) ) );
 			}
 			else
 			{
-				TIMER_Set( NPC, "speaking", Q_irand( 3000, 8000 ) );
+				TIMER_Set( NPC, "speaking", DF3_MsToUs( Q_irand( 3000, 8000 ) ) );
 			}
 		}
 		return;
@@ -798,14 +798,14 @@ void NPC_BSHowler_Default( void )
 			{
 				G_SoundOnEnt( NPC, CHAN_VOICE, va( "sound/chars/howler/howl_talk%d.mp3", Q_irand( 1, 5 ) ) );
 			}
-			TIMER_Set( NPC, "speaking", Q_irand( 4000, 12000 ) );
+			TIMER_Set( NPC, "speaking", DF3_MsToUs( Q_irand( 4000, 12000 ) ) );
 		}
 		if ( NPCInfo->stats.aggression > 0 )
 		{
 			if ( TIMER_Done( NPC, "aggressionDecay" ) )
 			{
 				NPCInfo->stats.aggression--;
-				TIMER_Set( NPC, "aggressionDecay", 200 );
+				TIMER_Set( NPC, "aggressionDecay", DF3_MsToUs( 200 ) );
 			}
 		}
 		if ( TIMER_Done( NPC, "standing" ) )
@@ -820,11 +820,11 @@ void NPC_BSHowler_Default( void )
 					{//have somewhere to go
 						if ( Q_irand( 0, 2 ) )
 						{//walk for a while
-							TIMER_Set( NPC, "walking", Q_irand( 3000, 10000 ) );
+							TIMER_Set( NPC, "walking", DF3_MsToUs( Q_irand( 3000, 10000 ) ) );
 						}
 						else
 						{//run for a bit
-							TIMER_Set( NPC, "running", Q_irand( 2500, 5000 ) );
+							TIMER_Set( NPC, "running", DF3_MsToUs( Q_irand( 2500, 5000 ) ) );
 						}
 					}
 				}
@@ -835,11 +835,11 @@ void NPC_BSHowler_Default( void )
 				{//just finished walking
 					if ( Q_irand( 0, 3 ) )
 					{//run for a while
-						TIMER_Set( NPC, "running", Q_irand( 3000, 6000 ) );
+						TIMER_Set( NPC, "running", DF3_MsToUs( Q_irand( 3000, 6000 ) ) );
 					}
 					else
 					{//stand for a bit
-						TIMER_Set( NPC, "standing", Q_irand( 2500, 5000 ) );
+						TIMER_Set( NPC, "standing", DF3_MsToUs( Q_irand( 2500, 5000 ) ) );
 					}
 				}
 			}
@@ -849,11 +849,11 @@ void NPC_BSHowler_Default( void )
 				{//just finished running
 					if ( Q_irand( 0, 2 ) )
 					{//walk for a while
-						TIMER_Set( NPC, "walking", Q_irand( 6000, 15000 ) );
+						TIMER_Set( NPC, "walking", DF3_MsToUs( Q_irand( 6000, 15000 ) ) );
 					}
 					else
 					{//stand for a bit
-						TIMER_Set( NPC, "standing", Q_irand( 4000, 6000 ) );
+						TIMER_Set( NPC, "standing", DF3_MsToUs( Q_irand( 4000, 6000 ) ) );
 					}
 				}
 			}

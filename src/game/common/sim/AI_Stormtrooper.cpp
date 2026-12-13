@@ -78,7 +78,7 @@ static qboolean shoot;
 static float	enemyDist;
 static vec3_t	impactPos;
 
-int groupSpeechDebounceTime[TEAM_NUM_TEAMS];//used to stop several group AI from speaking all at once
+int64_t groupSpeechDebounceTime[TEAM_NUM_TEAMS];//used to stop several group AI from speaking all at once
 
 void NPC_Saboteur_Precache( void )
 {
@@ -86,14 +86,14 @@ void NPC_Saboteur_Precache( void )
 	G_SoundIndex( "sound/chars/shadowtrooper/decloak.wav" );
 }
 
-void Saboteur_Decloak( gentity_t *self, int uncloakTime )
+void Saboteur_Decloak( gentity_t *self, int64_t uncloakTime )
 {
 	if ( self && self->client )
 	{
 		if ( self->client->ps.powerups[PW_CLOAKED] && TIMER_Done(self, "decloakwait"))
 		{//Uncloak
 			self->client->ps.powerups[PW_CLOAKED] = 0;
-			self->client->ps.powerups[PW_UNCLOAKING] = level.time + 2000;
+			self->client->ps.powerups[PW_UNCLOAKING] = level.time + DF3_MsToUs( 2000 );
 			//FIXME: temp sound
 			G_SoundOnEnt( self, CHAN_ITEM, "sound/chars/shadowtrooper/decloak.wav" );
 			TIMER_Set( self, "nocloak", uncloakTime );
@@ -116,8 +116,8 @@ void Saboteur_Cloak( gentity_t *self )
 			}
 			else if ( !self->client->ps.powerups[PW_CLOAKED] )
 			{//cloak
-				self->client->ps.powerups[PW_CLOAKED] = Q3_INFINITE;
-				self->client->ps.powerups[PW_UNCLOAKING] = level.time + 2000;
+				self->client->ps.powerups[PW_CLOAKED] = TIME_INFINITE;
+				self->client->ps.powerups[PW_UNCLOAKING] = level.time + DF3_MsToUs( 2000 );
 				//FIXME: debounce attacks?
 				//FIXME: temp sound
 				G_SoundOnEnt( self, CHAN_ITEM, "sound/chars/shadowtrooper/cloak.wav" );
@@ -241,13 +241,13 @@ static void ST_Speech( gentity_t *self, int speechType, float failChance )
 	if ( self->NPC->group )
 	{//So they don't all speak at once...
 		//FIXME: if they're not yet mad, they have no group, so distracting a group of them makes them all speak!
-		self->NPC->group->speechDebounceTime = level.time + Q_irand( 2000, 4000 );
+		self->NPC->group->speechDebounceTime = level.time + DF3_MsToUs( Q_irand( 2000, 4000 ) );
 	}
 	else
 	{
-		TIMER_Set( self, "chatter", Q_irand( 2000, 4000 ) );
+		TIMER_Set( self, "chatter", DF3_MsToUs( Q_irand( 2000, 4000 ) ) );
 	}
-	groupSpeechDebounceTime[self->client->playerTeam] = level.time + Q_irand( 2000, 4000 );
+	groupSpeechDebounceTime[self->client->playerTeam] = level.time + DF3_MsToUs( Q_irand( 2000, 4000 ) );
 
 	if ( self->NPC->blockedSpeechDebounceTime > level.time )
 	{
@@ -302,7 +302,7 @@ static void ST_Speech( gentity_t *self, int speechType, float failChance )
 		break;
 	}
 
-	self->NPC->blockedSpeechDebounceTime = level.time + 2000;
+	self->NPC->blockedSpeechDebounceTime = level.time + DF3_MsToUs( 2000 );
 }
 
 void ST_MarkToCover( gentity_t *self )
@@ -312,7 +312,7 @@ void ST_MarkToCover( gentity_t *self )
 		return;
 	}
 	self->NPC->localState = LSTATE_UNDERFIRE;
-	TIMER_Set( self, "attackDelay", Q_irand( 500, 2500 ) );
+	TIMER_Set( self, "attackDelay", DF3_MsToUs( Q_irand( 500, 2500 ) ) );
 	ST_AggressionAdjust( self, -3 );
 	if ( self->NPC->group && self->NPC->group->numGroup > 1 )
 	{
@@ -326,7 +326,7 @@ void ST_StartFlee( gentity_t *self, gentity_t *enemy, vec3_t dangerPoint, int da
 	{
 		return;
 	}
-	G_StartFlee( self, enemy, dangerPoint, dangerLevel, minTime, maxTime );
+	G_StartFlee( self, enemy, dangerPoint, dangerLevel, DF3_MsToUs( minTime ), DF3_MsToUs( maxTime ) );
 	if ( self->NPC->group && self->NPC->group->numGroup > 1 )
 	{
 		ST_Speech( self, SPEECH_COVER, 0 );//FIXME: flee sound?
@@ -342,9 +342,9 @@ void NPC_ST_Pain( gentity_t *self, gentity_t *inflictor, gentity_t *other, const
 {
 	self->NPC->localState = LSTATE_UNDERFIRE;
 
-	TIMER_Set( self, "duck", -1 );
-	TIMER_Set( self, "hideTime", -1 );
-	TIMER_Set( self, "stand", 2000 );
+	TIMER_Set( self, "duck", DF3_MsToUs( -1 ) );
+	TIMER_Set( self, "hideTime", DF3_MsToUs( -1 ) );
+	TIMER_Set( self, "stand", DF3_MsToUs( 2000 ) );
 
 	NPC_Pain( self, inflictor, other, point, damage, mod, hitLoc );
 
@@ -366,7 +366,7 @@ static void ST_HoldPosition( void )
 	{
 		TIMER_Set( NPC, "flee", -level.time );
 	}
-	TIMER_Set( NPC, "verifyCP", Q_irand( 1000, 3000 ) );//don't look for another one for a few seconds
+	TIMER_Set( NPC, "verifyCP", DF3_MsToUs( Q_irand( 1000, 3000 ) ) );//don't look for another one for a few seconds
 	NPC_FreeCombatPoint( NPCInfo->combatPoint, qtrue );
 	//NPCInfo->combatPoint = -1;//???
 	if ( !Q3_TaskIDPending( NPC, TID_MOVE_NAV ) )
@@ -462,8 +462,8 @@ static void NPC_ST_SleepShuffle( void )
 		}
 		*/
 
-		TIMER_Set( NPC, "shuffleTime", 4000 );
-		TIMER_Set( NPC, "sleepTime", 2000 );
+		TIMER_Set( NPC, "shuffleTime", DF3_MsToUs( 4000 ) );
+		TIMER_Set( NPC, "sleepTime", DF3_MsToUs( 2000 ) );
 		return;
 	}
 
@@ -471,7 +471,7 @@ static void NPC_ST_SleepShuffle( void )
 	if ( TIMER_Done( NPC, "sleepTime" ) )
 	{
 		NPC_CheckPlayerTeamStealth();
-		TIMER_Set( NPC, "sleepTime", 2000 );
+		TIMER_Set( NPC, "sleepTime", DF3_MsToUs( 2000 ) );
 	}
 }
 
@@ -540,7 +540,7 @@ qboolean NPC_CheckEnemyStealth( gentity_t *target )
 	{
 		G_SetEnemy( NPC, target );
 		NPCInfo->enemyLastSeenTime = level.time;
-		TIMER_Set( NPC, "attackDelay", Q_irand( 500, 2500 ) );
+		TIMER_Set( NPC, "attackDelay", DF3_MsToUs( Q_irand( 500, 2500 ) ) );
 		return qtrue;
 	}
 
@@ -568,7 +568,7 @@ qboolean NPC_CheckEnemyStealth( gentity_t *target )
 		if ( target->client->NPC_class == CLASS_ATST )
 		{//can't miss 'em!
 			G_SetEnemy( NPC, target );
-			TIMER_Set( NPC, "attackDelay", Q_irand( 500, 2500 ) );
+			TIMER_Set( NPC, "attackDelay", DF3_MsToUs( Q_irand( 500, 2500 ) ) );
 			return qtrue;
 		}
 		vec3_t	targ_org			= {target->currentOrigin[0],target->currentOrigin[1],target->currentOrigin[2]+target->maxs[2]-4};
@@ -603,7 +603,7 @@ qboolean NPC_CheckEnemyStealth( gentity_t *target )
 		if ( dist_rating < DISTANCE_THRESHOLD )
 		{
 			G_SetEnemy( NPC, target );
-			TIMER_Set( NPC, "attackDelay", Q_irand( 500, 2500 ) );
+			TIMER_Set( NPC, "attackDelay", DF3_MsToUs( Q_irand( 500, 2500 ) ) );
 			return qtrue;
 		}
 
@@ -693,7 +693,7 @@ qboolean NPC_CheckEnemyStealth( gentity_t *target )
 		{
 			G_SetEnemy( NPC, target );
 			NPCInfo->enemyLastSeenTime = level.time;
-			TIMER_Set( NPC, "attackDelay", Q_irand( 500, 2500 ) );
+			TIMER_Set( NPC, "attackDelay", DF3_MsToUs( Q_irand( 500, 2500 ) ) );
 			return qtrue;
 		}
 
@@ -704,17 +704,17 @@ qboolean NPC_CheckEnemyStealth( gentity_t *target )
 			{//If we haven't already, start the counter
 				int	lookTime = Q_irand( 4500, 8500 );
 				//NPCInfo->timeEnemyLastVisible = level.time + 2000;
-				TIMER_Set( NPC, "enemyLastVisible", lookTime );
+				TIMER_Set( NPC, "enemyLastVisible", DF3_MsToUs( lookTime ) );
 				//TODO: Play a sound along the lines of, "Huh?  What was that?"
 				ST_Speech( NPC, SPEECH_SIGHT, 0 );
 				NPC_TempLookTarget( NPC, target->s.number, lookTime, lookTime );
 				//FIXME: set desired yaw and pitch towards this guy?
 			}
-			else if ( TIMER_Get( NPC, "enemyLastVisible" ) <= level.time + 500 && (NPCInfo->scriptFlags&SCF_LOOK_FOR_ENEMIES) )	//FIXME: Is this reliable?
+			else if ( TIMER_Get( NPC, "enemyLastVisible" ) <= level.time + DF3_MsToUs( 500 ) && (NPCInfo->scriptFlags&SCF_LOOK_FOR_ENEMIES) )	//FIXME: Is this reliable?
 			{
 				if ( NPCInfo->rank < RANK_LT && !Q_irand( 0, 2 ) )
 				{
-					int	interrogateTime = Q_irand( 2000, 4000 );
+					int64_t	interrogateTime = DF3_MsToUs( Q_irand( 2000, 4000 ) );
 					ST_Speech( NPC, SPEECH_SUSPICIOUS, 0 );
 					TIMER_Set( NPC, "interrogating", interrogateTime );
 					G_SetEnemy( NPC, target );
@@ -727,8 +727,8 @@ qboolean NPC_CheckEnemyStealth( gentity_t *target )
 					G_SetEnemy( NPC, target );
 					NPCInfo->enemyLastSeenTime = level.time;
 					//FIXME: ambush guys (like those popping out of water) shouldn't delay...
-					TIMER_Set( NPC, "attackDelay", Q_irand( 500, 2500 ) );
-					TIMER_Set( NPC, "stand", Q_irand( 500, 2500 ) );
+					TIMER_Set( NPC, "attackDelay", DF3_MsToUs( Q_irand( 500, 2500 ) ) );
+					TIMER_Set( NPC, "stand", DF3_MsToUs( Q_irand( 500, 2500 ) ) );
 				}
 				return qtrue;
 			}
@@ -809,7 +809,7 @@ qboolean NPC_CheckEnemiesInSpotlight( void )
 						//FIXME: pick closest one?
 						//FIXME: have the graduated noticing like other NPCs? (based on distance, FOV dot, etc...)
 						G_SetEnemy( NPC, enemy );
-						TIMER_Set( NPC, "attackDelay", Q_irand( 500, 2500 ) );
+						TIMER_Set( NPC, "attackDelay", DF3_MsToUs( Q_irand( 500, 2500 ) ) );
 						return qtrue;
 					}
 				}
@@ -830,7 +830,7 @@ qboolean NPC_CheckEnemiesInSpotlight( void )
 	{//hey!  who's that?
 		if ( TIMER_Done( NPC, "enemyLastVisible" ) )
 		{//If we haven't already, start the counter
-			int	lookTime = Q_irand( 4500, 8500 );
+			int64_t	lookTime = DF3_MsToUs( Q_irand( 4500, 8500 ) );
 			//NPCInfo->timeEnemyLastVisible = level.time + 2000;
 			TIMER_Set( NPC, "enemyLastVisible", lookTime );
 			//TODO: Play a sound along the lines of, "Huh?  What was that?"
@@ -841,12 +841,12 @@ qboolean NPC_CheckEnemiesInSpotlight( void )
 			//FIXME: they still need some sort of eye/head tag/bone that can turn?
 			//NPC_TempLookTarget( NPC, suspect->s.number, lookTime, lookTime );
 		}
-		else if ( TIMER_Get( NPC, "enemyLastVisible" ) <= level.time + 500
+		else if ( TIMER_Get( NPC, "enemyLastVisible" ) <= level.time + DF3_MsToUs( 500 )
 			&& (NPCInfo->scriptFlags&SCF_LOOK_FOR_ENEMIES) )	//FIXME: Is this reliable?
 		{
 			if ( !Q_irand( 0, 2 ) )
 			{
-				int	interrogateTime = Q_irand( 2000, 4000 );
+				int64_t	interrogateTime = DF3_MsToUs( Q_irand( 2000, 4000 ) );
 				ST_Speech( NPC, SPEECH_SUSPICIOUS, 0 );
 				TIMER_Set( NPC, "interrogating", interrogateTime );
 				//G_SetEnemy( NPC, target );
@@ -890,10 +890,10 @@ static qboolean NPC_ST_InvestigateEvent( int eventID, bool extraSuspicious )
 			//ST_Speech( NPC, SPEECH_CHARGE, 0 );
 			G_SetEnemy( NPC, level.alertEvents[eventID].owner );
 			NPCInfo->enemyLastSeenTime = level.time;
-			TIMER_Set( NPC, "attackDelay", Q_irand( 500, 2500 ) );
+			TIMER_Set( NPC, "attackDelay", DF3_MsToUs( Q_irand( 500, 2500 ) ) );
 			if ( level.alertEvents[eventID].type == AET_SOUND )
 			{//heard him, didn't see him, stick for a bit
-				TIMER_Set( NPC, "roamTime", Q_irand( 500, 2500 ) );
+				TIMER_Set( NPC, "roamTime", DF3_MsToUs( Q_irand( 500, 2500 ) ) );
 			}
 			return qtrue;
 		}
@@ -996,8 +996,8 @@ static qboolean NPC_ST_InvestigateEvent( int eventID, bool extraSuspicious )
 			}
 		}
 		//Setup the debounce info
-		NPCInfo->investigateDebounceTime		= NPCInfo->investigateCount * 5000;
-		NPCInfo->investigateSoundDebounceTime	= level.time + 2000;
+		NPCInfo->investigateDebounceTime		= DF3_MsToUs( NPCInfo->investigateCount * 5000 );
+		NPCInfo->investigateSoundDebounceTime	= level.time + DF3_MsToUs( 2000 );
 		NPCInfo->pauseTime						= level.time;
 	}
 	else
@@ -1012,8 +1012,8 @@ static qboolean NPC_ST_InvestigateEvent( int eventID, bool extraSuspicious )
 			ST_Speech( NPC, SPEECH_SOUND, 0 );
 		}
 		//Setup the debounce info
-		NPCInfo->investigateDebounceTime		= NPCInfo->investigateCount * 1000;
-		NPCInfo->investigateSoundDebounceTime	= level.time + 1000;
+		NPCInfo->investigateDebounceTime		= DF3_MsToUs( NPCInfo->investigateCount * 1000 );
+		NPCInfo->investigateSoundDebounceTime	= level.time + DF3_MsToUs( 1000 );
 		NPCInfo->pauseTime						= level.time;
 		VectorCopy( level.alertEvents[eventID].position, NPCInfo->investigateGoal );
 		if ( NPC->client->NPC_class == CLASS_ROCKETTROOPER
@@ -1028,7 +1028,7 @@ static qboolean NPC_ST_InvestigateEvent( int eventID, bool extraSuspicious )
 
 	if ( level.alertEvents[eventID].level >= AEL_DANGER )
 	{
-		NPCInfo->investigateDebounceTime = Q_irand( 500, 2500 );
+		NPCInfo->investigateDebounceTime = DF3_MsToUs( Q_irand( 500, 2500 ) );
 	}
 
 	//Start investigating
@@ -1064,7 +1064,7 @@ ST_LookAround
 static void ST_LookAround( void )
 {
 	vec3_t	lookPos;
-	float	perc = (float) ( level.time - NPCInfo->pauseTime ) / (float) NPCInfo->investigateDebounceTime;
+	float	perc = DF3_UsRatio( level.time - NPCInfo->pauseTime, NPCInfo->investigateDebounceTime );
 
 	//Keep looking at the spot
 	if ( perc < 0.25 )
@@ -1168,7 +1168,7 @@ void NPC_BSST_Investigate( void )
 			if ( NPC_MoveToGoal( qtrue )  )
 			{
 				//Bump our times
-				NPCInfo->investigateDebounceTime	= NPCInfo->investigateCount * 5000;
+				NPCInfo->investigateDebounceTime	= DF3_MsToUs( NPCInfo->investigateCount * 5000 );
 				NPCInfo->pauseTime					= level.time;
 
 				NPC_UpdateAngles( qtrue, qtrue );
@@ -1215,7 +1215,7 @@ void NPC_BSST_Patrol( void )
 				if ( enemy && enemy->client && NPC_ValidEnemy( enemy ) && enemy->client->playerTeam == NPC->client->enemyTeam )
 				{
 					G_SetEnemy( NPC, enemy );
-					TIMER_Set( NPC, "attackDelay", Q_irand( 500, 2500 ) );
+					TIMER_Set( NPC, "attackDelay", DF3_MsToUs( Q_irand( 500, 2500 ) ) );
 					//NPCInfo->behaviorState = BS_HUNT_AND_KILL;//should be auto now
 					//NPC_AngerSound();
 					NPC_UpdateAngles( qtrue, qtrue );
@@ -1280,7 +1280,7 @@ void NPC_BSST_Patrol( void )
 				//ST_Speech( NPC, SPEECH_CHARGE, 0 );
 				G_SetEnemy( NPC, level.alertEvents[alertEvent].owner );
 				NPCInfo->enemyLastSeenTime = level.time;
-				TIMER_Set( NPC, "attackDelay", Q_irand( 500, 2500 ) );
+				TIMER_Set( NPC, "attackDelay", DF3_MsToUs( Q_irand( 500, 2500 ) ) );
 				return;
 			}
 			else if ( NPC_ST_InvestigateEvent( alertEvent, qfalse ) )
@@ -1332,7 +1332,7 @@ void NPC_BSST_Patrol( void )
 					{//not running, only set upper anim
 						//  No longer overrides scripted anims
 						NPC_SetAnim( NPC, SETANIM_TORSO, BOTH_STAND4, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
-						NPC->client->ps.torsoAnimTimer = 200;
+						NPC->client->ps.torsoAnimTimer = DF3_MsToUs( 200 );
 					}
 				}
 			}
@@ -1343,7 +1343,7 @@ void NPC_BSST_Patrol( void )
 					( !NPC->client->ps.legsAnimTimer  || (NPC->client->ps.legsAnim == BOTH_STAND4) ) )
 				{
 					NPC_SetAnim( NPC, SETANIM_BOTH, BOTH_STAND4, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
-					NPC->client->ps.torsoAnimTimer = NPC->client->ps.legsAnimTimer = 200;
+					NPC->client->ps.torsoAnimTimer = NPC->client->ps.legsAnimTimer = DF3_MsToUs( 200 );
 				}
 			}
 			//FIXME: this is a disgusting hack that is supposed to make the Imperials start with their weapon holstered- need a better way
@@ -1418,13 +1418,13 @@ static void ST_CheckMoveState( void )
 			{
 			case SQUAD_RETREAT://was running away
 				//done fleeing, obviously
-				TIMER_Set( NPC, "duck", (NPC->max_health - NPC->health) * 100 );
-				TIMER_Set( NPC, "hideTime", Q_irand( 3000, 7000 ) );
+				TIMER_Set( NPC, "duck", DF3_MsToUs( (NPC->max_health - NPC->health) * 100 ) );
+				TIMER_Set( NPC, "hideTime", DF3_MsToUs( Q_irand( 3000, 7000 ) ) );
 				TIMER_Set( NPC, "flee", -level.time );
 				newSquadState = SQUAD_COVER;
 				break;
 			case SQUAD_TRANSITION://was heading for a combat point
-				TIMER_Set( NPC, "hideTime", Q_irand( 2000, 4000 ) );
+				TIMER_Set( NPC, "hideTime", DF3_MsToUs( Q_irand( 2000, 4000 ) ) );
 				break;
 			case SQUAD_SCOUT://was running after player
 				break;
@@ -1434,26 +1434,26 @@ static void ST_CheckMoveState( void )
 			AI_GroupUpdateSquadstates( NPCInfo->group, NPC, newSquadState );
 			NPC_ReachedGoal();
 			//don't attack right away
-			TIMER_Set( NPC, "attackDelay", Q_irand( 250, 500 ) );	//FIXME: Slant for difficulty levels
+			TIMER_Set( NPC, "attackDelay", DF3_MsToUs( Q_irand( 250, 500 ) ) );	//FIXME: Slant for difficulty levels
 			//don't do something else just yet
 
 			// THIS IS THE ONE TRUE PLACE WHERE ROAM TIME IS SET
-			TIMER_Set( NPC, "roamTime", Q_irand( 8000, 15000 ) );//Q_irand( 1000, 4000 ) );
+			TIMER_Set( NPC, "roamTime", DF3_MsToUs( Q_irand( 8000, 15000 ) ) );//Q_irand( 1000, 4000 ) );
 			if (Q_irand(0, 3)==0)
 			{
-				TIMER_Set( NPC, "duck", Q_irand(5000, 10000) );		// just reached our goal, chance of ducking now
+				TIMER_Set( NPC, "duck", DF3_MsToUs( Q_irand(5000, 10000) ) );		// just reached our goal, chance of ducking now
 			}
 			return;
 		}
 
 		//keep going, hold of roamTimer until we get there
-		TIMER_Set( NPC, "roamTime", Q_irand( 8000, 9000 ) );
+		TIMER_Set( NPC, "roamTime", DF3_MsToUs( Q_irand( 8000, 9000 ) ) );
 	}
 }
 
 void ST_ResolveBlockedShot( int hit )
 {
-	int	stuckTime;
+	int64_t	stuckTime;
 	//figure out how long we intend to stand here, max
 	if ( TIMER_Get( NPC, "roamTime" ) > TIMER_Get( NPC, "stick" ) )
 	{
@@ -1490,10 +1490,10 @@ void ST_ResolveBlockedShot( int hit )
 	}
 	//Hmm, can't resolve this by telling them to duck or telling me to stand
 	//We need to doMove!
-	TIMER_Set( NPC, "roamTime", -1 );
-	TIMER_Set( NPC, "stick", -1 );
-	TIMER_Set( NPC, "duck", -1 );
-	TIMER_Set( NPC, "attakDelay", Q_irand( 1000, 3000 ) );
+	TIMER_Set( NPC, "roamTime", DF3_MsToUs( -1 ) );
+	TIMER_Set( NPC, "stick", DF3_MsToUs( -1 ) );
+	TIMER_Set( NPC, "duck", DF3_MsToUs( -1 ) );
+	TIMER_Set( NPC, "attakDelay", DF3_MsToUs( Q_irand( 1000, 3000 ) ) );
 }
 
 /*
@@ -1527,8 +1527,8 @@ static void ST_CheckFireState( void )
 		&& NPCInfo->group //have a group
 		&& (NPCInfo->group->numState[SQUAD_RETREAT]>0||NPCInfo->group->numState[SQUAD_TRANSITION]>0||NPCInfo->group->numState[SQUAD_SCOUT]>0) )//laying down covering fire
 	{
-		if ( level.time - NPCInfo->enemyLastSeenTime < 10000 &&//we have seem the enemy in the last 10 seconds
-			(!NPCInfo->group || level.time - NPCInfo->group->lastSeenEnemyTime < 10000 ))//we are not in a group or the group has seen the enemy in the last 10 seconds
+		if ( level.time - NPCInfo->enemyLastSeenTime < DF3_MsToUs( 10000 ) &&//we have seem the enemy in the last 10 seconds
+			(!NPCInfo->group || level.time - NPCInfo->group->lastSeenEnemyTime < DF3_MsToUs( 10000 ) ))//we are not in a group or the group has seen the enemy in the last 10 seconds
 		{
 			if ( !Q_irand( 0, 10 ) )
 			{
@@ -1582,8 +1582,8 @@ static void ST_CheckFireState( void )
 				{//impact would be too close to me
 					tooClose = qtrue;
 				}
-				else if ( level.time - NPCInfo->enemyLastSeenTime > 5000 ||
-					(NPCInfo->group && level.time - NPCInfo->group->lastSeenEnemyTime > 5000 ))
+				else if ( level.time - NPCInfo->enemyLastSeenTime > DF3_MsToUs( 5000 ) ||
+					(NPCInfo->group && level.time - NPCInfo->group->lastSeenEnemyTime > DF3_MsToUs( 5000 ) ))
 				{//we've haven't seen them in the last 5 seconds
 					//see if it's too far from where he is
 					distThreshold = 65536/*256*256*/;//default
@@ -1640,11 +1640,11 @@ static void ST_CheckFireState( void )
 void ST_TrackEnemy( gentity_t *self, vec3_t enemyPos )
 {
 	//clear timers
-	TIMER_Set( self, "attackDelay", Q_irand( 1000, 2000 ) );
+	TIMER_Set( self, "attackDelay", DF3_MsToUs( Q_irand( 1000, 2000 ) ) );
 	//TIMER_Set( self, "duck", -1 );
-	TIMER_Set( self, "stick", Q_irand( 500, 1500 ) );
-	TIMER_Set( self, "stand", -1 );
-	TIMER_Set( self, "scoutTime", TIMER_Get( self, "stick" )-level.time+Q_irand(5000, 10000) );
+	TIMER_Set( self, "stick", DF3_MsToUs( Q_irand( 500, 1500 ) ) );
+	TIMER_Set( self, "stand", DF3_MsToUs( -1 ) );
+	TIMER_Set( self, "scoutTime", TIMER_Get( self, "stick" )-level.time+DF3_MsToUs( Q_irand(5000, 10000) ) );
 	//leave my combat point
 	NPC_FreeCombatPoint( self->NPC->combatPoint );
 	//go after his last seen pos
@@ -1657,11 +1657,11 @@ void ST_TrackEnemy( gentity_t *self, vec3_t enemyPos )
 
 int ST_ApproachEnemy( gentity_t *self )
 {
-	TIMER_Set( self, "attackDelay", Q_irand( 250, 500 ) );
+	TIMER_Set( self, "attackDelay", DF3_MsToUs( Q_irand( 250, 500 ) ) );
 	//TIMER_Set( self, "duck", -1 );
-	TIMER_Set( self, "stick", Q_irand( 1000, 2000 ) );
-	TIMER_Set( self, "stand", -1 );
-	TIMER_Set( self, "scoutTime", TIMER_Get( self, "stick" )-level.time+Q_irand(5000, 10000) );
+	TIMER_Set( self, "stick", DF3_MsToUs( Q_irand( 1000, 2000 ) ) );
+	TIMER_Set( self, "stand", DF3_MsToUs( -1 ) );
+	TIMER_Set( self, "scoutTime", TIMER_Get( self, "stick" )-level.time+DF3_MsToUs( Q_irand(5000, 10000) ) );
 	//leave my combat point
 	NPC_FreeCombatPoint( self->NPC->combatPoint );
 	//return the relevant combat point flags
@@ -1672,9 +1672,9 @@ void ST_HuntEnemy( gentity_t *self )
 {
 	//TIMER_Set( NPC, "attackDelay", Q_irand( 250, 500 ) );//Disabled this for now, guys who couldn't hunt would never attack
 	//TIMER_Set( NPC, "duck", -1 );
-	TIMER_Set( NPC, "stick", Q_irand( 250, 1000 ) );
-	TIMER_Set( NPC, "stand", -1 );
-	TIMER_Set( NPC, "scoutTime", TIMER_Get( NPC, "stick" )-level.time+Q_irand(5000, 10000) );
+	TIMER_Set( NPC, "stick", DF3_MsToUs( Q_irand( 250, 1000 ) ) );
+	TIMER_Set( NPC, "stand", DF3_MsToUs( -1 ) );
+	TIMER_Set( NPC, "scoutTime", TIMER_Get( NPC, "stick" )-level.time+DF3_MsToUs( Q_irand(5000, 10000) ) );
 	//leave my combat point
 	NPC_FreeCombatPoint( NPCInfo->combatPoint );
 	//go directly after the enemy
@@ -1692,12 +1692,12 @@ void ST_TransferTimers( gentity_t *self, gentity_t *other )
 	TIMER_Set( other, "scoutTime", TIMER_Get( self, "scoutTime" )-level.time );
 	TIMER_Set( other, "roamTime", TIMER_Get( self, "roamTime" )-level.time );
 	TIMER_Set( other, "stand", TIMER_Get( self, "stand" )-level.time );
-	TIMER_Set( self, "attackDelay", -1 );
-	TIMER_Set( self, "duck", -1 );
-	TIMER_Set( self, "stick", -1 );
-	TIMER_Set( self, "scoutTime", -1 );
-	TIMER_Set( self, "roamTime", -1 );
-	TIMER_Set( self, "stand", -1 );
+	TIMER_Set( self, "attackDelay", DF3_MsToUs( -1 ) );
+	TIMER_Set( self, "duck", DF3_MsToUs( -1 ) );
+	TIMER_Set( self, "stick", DF3_MsToUs( -1 ) );
+	TIMER_Set( self, "scoutTime", DF3_MsToUs( -1 ) );
+	TIMER_Set( self, "roamTime", DF3_MsToUs( -1 ) );
+	TIMER_Set( self, "stand", DF3_MsToUs( -1 ) );
 }
 
 void ST_TransferMoveGoal( gentity_t *self, gentity_t *other )
@@ -1730,7 +1730,7 @@ void ST_TransferMoveGoal( gentity_t *self, gentity_t *other )
 
 	//now make me stand around for a second or two at least
 	AI_GroupUpdateSquadstates( self->NPC->group, self, SQUAD_STAND_AND_SHOOT );
-	TIMER_Set( self, "stand", Q_irand( 1000, 3000 ) );
+	TIMER_Set( self, "stand", DF3_MsToUs( Q_irand( 1000, 3000 ) ) );
 }
 
 int ST_GetCPFlags( void )
@@ -1873,7 +1873,7 @@ void ST_Commander( void )
 
 	SaveNPCGlobals();
 
-	if ( group->lastSeenEnemyTime < level.time - 180000 )
+	if ( group->lastSeenEnemyTime < level.time - DF3_MsToUs( 180000 ) )
 	{//dissolve the group
 		ST_Speech( NPC, SPEECH_LOST, 0.0f );
 		group->enemy->waypoint = Game_NavNearestWaypoint( group->enemy );
@@ -1910,7 +1910,7 @@ void ST_Commander( void )
 		return;
 	}
 
-	if ( /*!runner &&*/ group->lastSeenEnemyTime > level.time - 32000 && group->lastSeenEnemyTime < level.time - 30000 )
+	if ( /*!runner &&*/ group->lastSeenEnemyTime > level.time - DF3_MsToUs( 32000 ) && group->lastSeenEnemyTime < level.time - DF3_MsToUs( 30000 ) )
 	{//no-one has seen the enemy for 30 seconds// and no-one is running after him
 		if ( group->commander && !Q_irand( 0, 1 ) )
 		{
@@ -1921,10 +1921,10 @@ void ST_Commander( void )
 			ST_Speech( NPC, SPEECH_ESCAPING, 0.0f );
 		}
 		//don't say this again
-		NPCInfo->blockedSpeechDebounceTime = level.time + 3000;
+		NPCInfo->blockedSpeechDebounceTime = level.time + DF3_MsToUs( 3000 );
 	}
 
-	if ( group->lastSeenEnemyTime < level.time - 7000 )
+	if ( group->lastSeenEnemyTime < level.time - DF3_MsToUs( 7000 ) )
 	{//no-one has seen the enemy for at least 10 seconds!  Should send a scout
 		enemyLost = qtrue;
 	}
@@ -1996,7 +1996,7 @@ void ST_Commander( void )
 				if ( TIMER_Done( NPC, "hideTime" ) || (DistanceSquared( group->enemy->currentOrigin, NPC->currentOrigin ) < 65536 && NPC_ClearLOS( NPC->enemy )) )
 				{//done hiding or enemy near and can see us
 					//er, start another flee I guess?
-					NPC_StartFlee( NPC->enemy, NPC->enemy->currentOrigin, AEL_DANGER_GREAT, 5000, 10000 );
+					NPC_StartFlee( NPC->enemy, NPC->enemy->currentOrigin, AEL_DANGER_GREAT, DF3_MsToUs( 5000 ), DF3_MsToUs( 10000 ) );
 				}//else, just hang here
 			}
 			continue;
@@ -2018,7 +2018,7 @@ void ST_Commander( void )
 		//---------------------------------------------------------------------
 		if (TIMER_Done( NPC, "checkGrenadeTooCloseDebouncer" ))
 		{
-			TIMER_Set (NPC, "checkGrenadeTooCloseDebouncer", Q_irand(300, 600));
+			TIMER_Set (NPC, "checkGrenadeTooCloseDebouncer", DF3_MsToUs( Q_irand(300, 600) ));
 
 			vec3_t		mins;
 			vec3_t		maxs;
@@ -2052,10 +2052,10 @@ void ST_Commander( void )
 						if ( ent->has_bounced && (!ent->owner || !OnSameTeam(ent->owner, NPC)))
 						{//bounced and an enemy thermal
 							ST_Speech( NPC, SPEECH_COVER, 0 );//FIXME: flee sound?
-							NPC_StartFlee(NPC->enemy, ent->currentOrigin, AEL_DANGER_GREAT, 1000, 2000);
+							NPC_StartFlee(NPC->enemy, ent->currentOrigin, AEL_DANGER_GREAT, DF3_MsToUs( 1000 ), DF3_MsToUs( 2000 ));
 							fled = true;
 //							cpFlags |= (CP_CLEAR|CP_COVER);	// NOPE, Can't See The Enemy, So Find A New Combat Point
-							TIMER_Set (NPC, "checkGrenadeTooCloseDebouncer", Q_irand(2000, 4000));
+							TIMER_Set (NPC, "checkGrenadeTooCloseDebouncer", DF3_MsToUs( Q_irand(2000, 4000) ));
 							break;
 						}
 					}
@@ -2072,7 +2072,7 @@ void ST_Commander( void )
 		//---------------------------------------------------------------------
 		if (TIMER_Done( NPC, "checkEnemyVisDebouncer" ))
 		{
-			TIMER_Set (NPC, "checkEnemyVisDebouncer", Q_irand(3000, 7000));
+			TIMER_Set (NPC, "checkEnemyVisDebouncer", DF3_MsToUs( Q_irand(3000, 7000) ));
 			if (!NPC_ClearLOS(NPC->enemy))
 			{
 				cpFlags |= (CP_CLEAR|CP_COVER);	// NOPE, Can't See The Enemy, So Find A New Combat Point
@@ -2085,7 +2085,7 @@ void ST_Commander( void )
 		{
 			if (TIMER_Done(NPC, "checkEnemyTooCloseDebouncer"))
 			{
-				TIMER_Set (NPC, "checkEnemyTooCloseDebouncer", Q_irand(1000, 6000));
+				TIMER_Set (NPC, "checkEnemyTooCloseDebouncer", DF3_MsToUs( Q_irand(1000, 6000) ));
 
 				float distThreshold = 16384/*128*128*/;//default
 				switch ( NPC->s.weapon )
@@ -2143,7 +2143,7 @@ void ST_Commander( void )
 			{//found a combat point
 				//let others know that someone is now running
 				//don't change course again until we get to where we're going
-				TIMER_Set( NPC, "roamTime", Q3_INFINITE );
+				TIMER_Set( NPC, "roamTime", TIME_INFINITE );
 
 
 				NPC_SetCombatPoint( cp );
@@ -2204,10 +2204,10 @@ void Noghri_StickTrace( void )
 	int			boltIndex = gi.G2API_AddBolt(&NPC->ghoul2[NPC->weaponModel[0]], "*weapon");
 	if ( boltIndex != -1 )
 	{
-		int curTime = (cg.time?cg.time:level.time);
+		int64_t curTime = (cg.time?cg.time:level.time);
 		qboolean hit = qfalse;
 		int	lastHit = ENTITYNUM_NONE;
-		for ( int time = curTime-25; time <= curTime+25&&!hit; time += 25 )
+		for ( int64_t time = curTime - DF3_MsToUs( 25 ); time <= curTime + DF3_MsToUs( 25 ) && !hit; time += DF3_MsToUs( 25 ) )
 		{
 			mdxaBone_t	boltMatrix;
 			vec3_t		tip, dir, base, angles={0,NPC->currentAngles[YAW],0};
@@ -2544,11 +2544,11 @@ void NPC_BSST_Attack( void )
 					{//not already waiting for next run backwards
 						if ( !TIMER_Exists( NPC, "runningBackwards" ) )
 						{//start running backwards
-							TIMER_Set( NPC, "runningBackwards", Q_irand( 500, 1000 ) );//Q_irand( 2000, 3500 ) );
+							TIMER_Set( NPC, "runningBackwards", DF3_MsToUs( Q_irand( 500, 1000 ) ) );//Q_irand( 2000, 3500 ) );
 						}
 						else if ( TIMER_Done2( NPC, "runningBackwards", qtrue ) )
 						{//done running backwards
-							TIMER_Set( NPC, "runBackwardsDebounce", Q_irand( 3000, 5000 ) );
+							TIMER_Set( NPC, "runBackwardsDebounce", DF3_MsToUs( Q_irand( 3000, 5000 ) ) );
 						}
 					}
 				}
@@ -2577,7 +2577,7 @@ void NPC_BSST_Attack( void )
 	}
 	else
 	{//stop ducking!
-		TIMER_Set( NPC, "duck", -1 );
+		TIMER_Set( NPC, "duck", DF3_MsToUs( -1 ) );
 	}
 
 	if ( NPC->client->NPC_class == CLASS_REBORN//cultist using a gun
@@ -2639,7 +2639,7 @@ void NPC_BSST_Attack( void )
 			}
 			else
 			{//delay our next attempt
-				TIMER_Set( NPC, "attackDelay", Q_irand( 3000, 5000 ) );
+				TIMER_Set( NPC, "attackDelay", DF3_MsToUs( Q_irand( 3000, 5000 ) ) );
 			}
 		}
 	}
@@ -2665,7 +2665,7 @@ void NPC_BSST_Attack( void )
 				{//every now and then, shoot a homing rocket
 					ucmd.buttons &= ~BUTTON_ATTACK;
 					ucmd.buttons |= BUTTON_ALT_ATTACK;
-					NPC->client->fireDelay = Q_irand( 1000, 2500 );
+					NPC->client->fireDelay = DF3_MsToUs( Q_irand( 1000, 2500 ) );
 				}
 			}
 			else if ( NPC->s.weapon == WP_NOGHRI_STICK
@@ -2673,7 +2673,7 @@ void NPC_BSST_Attack( void )
 			{
 				ucmd.buttons &= ~BUTTON_ATTACK;
 				ucmd.buttons |= BUTTON_ALT_ATTACK;
-				NPC->client->fireDelay = Q_irand( 1500, 2000 );
+				NPC->client->fireDelay = DF3_MsToUs( Q_irand( 1500, 2000 ) );
 			}
 		}
 	}

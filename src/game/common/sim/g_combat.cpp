@@ -54,7 +54,7 @@ extern cvar_t	*g_dismemberStoryTypes;
 
 gentity_t *g_lastClientDamaged;
 
-extern int killPlayerTimer;
+extern int64_t killPlayerTimer;
 
 extern void NPC_TempLookTarget ( gentity_t *self, int lookEntNum, int minLookTime, int maxLookTime );
 extern void G_AddVoiceEvent( gentity_t *self, int event, int speakDebounceTime );
@@ -64,8 +64,8 @@ extern void CG_ChangeWeapon( int num );
 extern void ChangeWeapon( gentity_t *ent, int newWeapon );
 
 extern void G_SetEnemy( gentity_t *self, gentity_t *enemy );
-extern void PM_SetLegsAnimTimer( gentity_t *ent, int *legsAnimTimer, int time );
-extern void PM_SetTorsoAnimTimer( gentity_t *ent, int *torsoAnimTimer, int time );
+extern void PM_SetLegsAnimTimer( gentity_t *ent, int64_t *legsAnimTimer, int64_t time );
+extern void PM_SetTorsoAnimTimer( gentity_t *ent, int64_t *torsoAnimTimer, int64_t time );
 extern int PM_PickAnim( gentity_t *self, int minAnim, int maxAnim );
 extern qboolean PM_InOnGroundAnim ( playerState_t *ps );
 extern void G_ATSTCheckPain( gentity_t *self, gentity_t *other, const vec3_t point, int damage, int mod,int hitLoc );
@@ -85,7 +85,7 @@ extern qboolean PM_RollingAnim( int anim );
 extern qboolean PM_InAnimForSaberMove( int anim, int saberMove );
 extern qboolean PM_SaberInStart( int move );
 extern qboolean PM_SaberInReturn( int move );
-extern int PM_AnimLength( int index, animNumber_t anim );
+extern int64_t PM_AnimLength( int index, animNumber_t anim );
 extern qboolean PM_LockedAnim( int anim );
 extern qboolean PM_KnockDownAnim( int anim );
 extern void G_SpeechEvent( gentity_t *self, int event );
@@ -205,7 +205,7 @@ gentity_t *TossClientItems( gentity_t *self )
 			dropped = Drop_Item( self, item, 0, qtrue );
 			//TEST: dropped items never go away
 			dropped->e_ThinkFunc = thinkF_NULL;
-			dropped->nextthink = -1;
+			dropped->nextthink = DF3_MsToUs( -1 );
 
 			if ( !self->s.number )
 			{//player's dropped items never go away
@@ -382,7 +382,7 @@ void ExplodeDeath( gentity_t *self )
 void ExplodeDeath_Wait( gentity_t *self, gentity_t *inflictor, gentity_t *attacker, int damage, int meansOfDeath,int dFlags,int hitLoc )
 {
 	self->e_DieFunc = dieF_NULL;
-	self->nextthink = level.time + Q_irand(100, 500);
+	self->nextthink = level.time + DF3_MsToUs( Q_irand(100, 500) );
 	self->e_ThinkFunc = thinkF_ExplodeDeath;
 }
 
@@ -414,19 +414,19 @@ void G_CheckVictoryScript(gentity_t *self)
 		if ( self->client && self->client->NPC_class == CLASS_GALAKMECH )
 		{
 			self->wait = 1;
-			TIMER_Set( self, "gloatTime", Q_irand( 5000, 8000 ) );
+			TIMER_Set( self, "gloatTime", DF3_MsToUs( Q_irand( 5000, 8000 ) ) );
 			self->NPC->blockedSpeechDebounceTime = 0;//get him ready to taunt
 			return;
 		}
 		//FIXME: any way to not say this *right away*?  Wait for victim's death anim/scream to finish?
 		if ( self->NPC && self->NPC->group && self->NPC->group->commander && self->NPC->group->commander->NPC && self->NPC->group->commander->NPC->rank > self->NPC->rank && !Q_irand( 0, 2 ) )
 		{//sometimes have the group commander speak instead
-			self->NPC->group->commander->NPC->greetingDebounceTime = level.time + Q_irand( 2000, 5000 );
+			self->NPC->group->commander->NPC->greetingDebounceTime = level.time + DF3_MsToUs( Q_irand( 2000, 5000 ) );
 			//G_AddVoiceEvent( self->NPC->group->commander, Q_irand(EV_VICTORY1, EV_VICTORY3), 2000 );
 		}
 		else if ( self->NPC )
 		{
-			self->NPC->greetingDebounceTime = level.time + Q_irand( 2000, 5000 );
+			self->NPC->greetingDebounceTime = level.time + DF3_MsToUs( Q_irand( 2000, 5000 ) );
 			//G_AddVoiceEvent( self, Q_irand(EV_VICTORY1, EV_VICTORY3), 2000 );
 		}
 	}
@@ -826,7 +826,7 @@ void G_StartMatrixEffect( gentity_t *ent, int meFlags = 0, int length = 1000, fl
 		//matrix->e_ThinkFunc = thinkF_G_FreeEntity;
 		//matrix->nextthink = level.time + length + 500;
 		matrix->s.boltInfo = meFlags;
-		matrix->s.time2 = spinTime;
+		matrix->s.time2 = DF3_MsToUs( spinTime );
 		matrix->s.angles2[0] = timeScale;
 	}
 }
@@ -995,7 +995,7 @@ qboolean G_GetHitLocFromSurfName( gentity_t *ent, const char *surfName, int *hit
 	//where the split will be- if the hit dir is roughly perpendicular to
 	//the direction of the cap, then the split is allowed, otherwise we
 	//hit it at the wrong angle and should not dismember...
-	int	actualTime = (cg.time?cg.time:level.time);
+	int64_t	actualTime = (cg.time?cg.time:level.time);
 	if ( !Q_stricmpn( "hips", surfName, 4 ) )
 	{//FIXME: test properly for legs
 		*hitLoc = HL_WAIST;
@@ -1630,11 +1630,11 @@ void LimbThink( gentity_t *ent )
 		{
 			if (ent->owner && ent->owner->m_pVehicle)
 			{
-				ent->nextthink = level.time + Q_irand( 10000, 15000 );
+				ent->nextthink = level.time + DF3_MsToUs( Q_irand( 10000, 15000 ) );
 			}
 			else
 			{
-				ent->nextthink = level.time + Q_irand( 5000, 15000 );
+				ent->nextthink = level.time + DF3_MsToUs( Q_irand( 5000, 15000 ) );
 			}
 
 			ent->e_ThinkFunc = thinkF_G_FreeEntity;
@@ -1731,7 +1731,7 @@ void LimbThink( gentity_t *ent )
 				ent->s.apos.trDelta[i] = AngleNormalize180( ent->s.apos.trDelta[i] );
 			}
 			ent->s.apos.trTime = level.time;
-			ent->s.apos.trDuration = 1000;
+			ent->s.apos.trDuration = DF3_MsToUs( 1000 );
 			ent->s.apos.trType = TR_LINEAR_STOP;
 			//VectorClear( ent->s.apos.trDelta );
 		}
@@ -2061,7 +2061,7 @@ static qboolean G_Dismember( gentity_t *ent, vec3_t point,
 		int newBolt = gi.G2API_AddBolt( &ent->ghoul2[0], rotateBone );
 		if ( newBolt != -1 )
 		{
-			int	actualTime = (cg.time?cg.time:level.time);
+			int64_t	actualTime = (cg.time?cg.time:level.time);
 			mdxaBone_t	boltMatrix;
 			vec3_t	angles;
 
@@ -2629,24 +2629,24 @@ static int G_CheckSpecialDeathAnim( gentity_t *self, vec3_t point, int damage, i
 		deathAnim = BOTH_DEATH_LYING_DN;
 	}
 	else if ( self->client->ps.legsAnim == BOTH_GETUP_BROLL_F
-		&& self->client->ps.legsAnimTimer > 350 )
+		&& self->client->ps.legsAnimTimer > DF3_MsToUs( 350 ) )
 	{//kicking up
 		deathAnim = BOTH_DEATH_FALLING_UP;
 	}
 	else if ( self->client->ps.legsAnim == BOTH_GETUP_BROLL_B
-		&& self->client->ps.legsAnimTimer > 950 )
+		&& self->client->ps.legsAnimTimer > DF3_MsToUs( 950 ) )
 	{//on back, rolling back to get up
 		deathAnim = BOTH_DEATH_LYING_UP;
 	}
 	else if ( self->client->ps.legsAnim == BOTH_GETUP_BROLL_B
-		&& self->client->ps.legsAnimTimer <= 950
-		&& self->client->ps.legsAnimTimer > 250 )
+		&& self->client->ps.legsAnimTimer <= DF3_MsToUs( 950 )
+		&& self->client->ps.legsAnimTimer > DF3_MsToUs( 250 ) )
 	{//flipping over backwards
 		deathAnim = BOTH_FALLDEATH1LAND;
 	}
 	else if ( self->client->ps.legsAnim == BOTH_GETUP_FROLL_B
-		&& self->client->ps.legsAnimTimer <= 1100
-		&& self->client->ps.legsAnimTimer > 250 )
+		&& self->client->ps.legsAnimTimer <= DF3_MsToUs( 1100 )
+		&& self->client->ps.legsAnimTimer > DF3_MsToUs( 250 ) )
 	{//flipping over backwards
 		deathAnim = BOTH_FALLDEATH1LAND;
 	}
@@ -2676,7 +2676,7 @@ static int G_CheckSpecialDeathAnim( gentity_t *self, vec3_t point, int damage, i
 	}
 	else if ( PM_InKnockDown( &self->client->ps ) )
 	{//since these happen a lot, let's handle them case by case
-		int animLength = PM_AnimLength( self->client->clientInfo.animFileIndex, (animNumber_t)self->client->ps.legsAnim );
+		int64_t animLength = PM_AnimLength( self->client->clientInfo.animFileIndex, (animNumber_t)self->client->ps.legsAnim );
 		if ( self->s.number < MAX_CLIENTS )
 		{
 			switch ( self->client->ps.legsAnim )
@@ -2687,16 +2687,16 @@ static int G_CheckSpecialDeathAnim( gentity_t *self, vec3_t point, int damage, i
 			case BOTH_KNOCKDOWN4:
 			case BOTH_KNOCKDOWN5:
 			//case BOTH_PLAYER_PA_3_FLY:
-				animLength += PLAYER_KNOCKDOWN_HOLD_EXTRA_TIME;
+				animLength += DF3_MsToUs( PLAYER_KNOCKDOWN_HOLD_EXTRA_TIME );
 				break;
 			}
 		}
 		switch ( self->client->ps.legsAnim )
 		{
 		case BOTH_KNOCKDOWN1:
-			if ( animLength - self->client->ps.legsAnimTimer > 100 )
+			if ( animLength - self->client->ps.legsAnimTimer > DF3_MsToUs( 100 ) )
 			{//on our way down
-				if ( self->client->ps.legsAnimTimer > 600 )
+				if ( self->client->ps.legsAnimTimer > DF3_MsToUs( 600 ) )
 				{//still partially up
 					deathAnim = BOTH_DEATH_FALLING_UP;
 				}
@@ -2708,9 +2708,9 @@ static int G_CheckSpecialDeathAnim( gentity_t *self, vec3_t point, int damage, i
 			break;
 		case BOTH_PLAYER_PA_3_FLY:
 		case BOTH_KNOCKDOWN2:
-			if ( animLength - self->client->ps.legsAnimTimer > 700 )
+			if ( animLength - self->client->ps.legsAnimTimer > DF3_MsToUs( 700 ) )
 			{//on our way down
-				if ( self->client->ps.legsAnimTimer > 600 )
+				if ( self->client->ps.legsAnimTimer > DF3_MsToUs( 600 ) )
 				{//still partially up
 					deathAnim = BOTH_DEATH_FALLING_UP;
 				}
@@ -2721,9 +2721,9 @@ static int G_CheckSpecialDeathAnim( gentity_t *self, vec3_t point, int damage, i
 			}
 			break;
 		case BOTH_KNOCKDOWN3:
-			if ( animLength - self->client->ps.legsAnimTimer > 100 )
+			if ( animLength - self->client->ps.legsAnimTimer > DF3_MsToUs( 100 ) )
 			{//on our way down
-				if ( self->client->ps.legsAnimTimer > 1300 )
+				if ( self->client->ps.legsAnimTimer > DF3_MsToUs( 1300 ) )
 				{//still partially up
 					deathAnim = BOTH_DEATH_FALLING_DN;
 				}
@@ -2735,9 +2735,9 @@ static int G_CheckSpecialDeathAnim( gentity_t *self, vec3_t point, int damage, i
 			break;
 		case BOTH_KNOCKDOWN4:
 		case BOTH_RELEASED:
-			if ( animLength - self->client->ps.legsAnimTimer > 300 )
+			if ( animLength - self->client->ps.legsAnimTimer > DF3_MsToUs( 300 ) )
 			{//on our way down
-				if ( self->client->ps.legsAnimTimer > 350 )
+				if ( self->client->ps.legsAnimTimer > DF3_MsToUs( 350 ) )
 				{//still partially up
 					deathAnim = BOTH_DEATH_FALLING_UP;
 				}
@@ -2763,16 +2763,16 @@ static int G_CheckSpecialDeathAnim( gentity_t *self, vec3_t point, int damage, i
 			break;
 		case BOTH_KNOCKDOWN5:
 		case BOTH_LK_DL_ST_T_SB_1_L:
-			if ( self->client->ps.legsAnimTimer < 750 )
+			if ( self->client->ps.legsAnimTimer < DF3_MsToUs( 750 ) )
 			{//flat
 				deathAnim = BOTH_DEATH_LYING_DN;
 			}
 			break;
 		case BOTH_GETUP1:
-			if ( self->client->ps.legsAnimTimer < 350 )
+			if ( self->client->ps.legsAnimTimer < DF3_MsToUs( 350 ) )
 			{//standing up
 			}
-			else if ( self->client->ps.legsAnimTimer < 800 )
+			else if ( self->client->ps.legsAnimTimer < DF3_MsToUs( 800 ) )
 			{//crouching
 				vec3_t fwd;
 				AngleVectors( self->currentAngles, fwd, NULL, NULL );
@@ -2788,7 +2788,7 @@ static int G_CheckSpecialDeathAnim( gentity_t *self, vec3_t point, int damage, i
 			}
 			else
 			{//lying down
-				if ( animLength - self->client->ps.legsAnimTimer > 450 )
+				if ( animLength - self->client->ps.legsAnimTimer > DF3_MsToUs( 450 ) )
 				{//partially up
 					deathAnim = BOTH_DEATH_FALLING_UP;
 				}
@@ -2799,10 +2799,10 @@ static int G_CheckSpecialDeathAnim( gentity_t *self, vec3_t point, int damage, i
 			}
 			break;
 		case BOTH_GETUP2:
-			if ( self->client->ps.legsAnimTimer < 150 )
+			if ( self->client->ps.legsAnimTimer < DF3_MsToUs( 150 ) )
 			{//standing up
 			}
-			else if ( self->client->ps.legsAnimTimer < 850 )
+			else if ( self->client->ps.legsAnimTimer < DF3_MsToUs( 850 ) )
 			{//crouching
 				vec3_t fwd;
 				AngleVectors( self->currentAngles, fwd, NULL, NULL );
@@ -2818,7 +2818,7 @@ static int G_CheckSpecialDeathAnim( gentity_t *self, vec3_t point, int damage, i
 			}
 			else
 			{//lying down
-				if ( animLength - self->client->ps.legsAnimTimer > 500 )
+				if ( animLength - self->client->ps.legsAnimTimer > DF3_MsToUs( 500 ) )
 				{//partially up
 					deathAnim = BOTH_DEATH_FALLING_UP;
 				}
@@ -2829,10 +2829,10 @@ static int G_CheckSpecialDeathAnim( gentity_t *self, vec3_t point, int damage, i
 			}
 			break;
 		case BOTH_GETUP3:
-			if ( self->client->ps.legsAnimTimer < 250 )
+			if ( self->client->ps.legsAnimTimer < DF3_MsToUs( 250 ) )
 			{//standing up
 			}
-			else if ( self->client->ps.legsAnimTimer < 600 )
+			else if ( self->client->ps.legsAnimTimer < DF3_MsToUs( 600 ) )
 			{//crouching
 				vec3_t fwd;
 				AngleVectors( self->currentAngles, fwd, NULL, NULL );
@@ -2848,7 +2848,7 @@ static int G_CheckSpecialDeathAnim( gentity_t *self, vec3_t point, int damage, i
 			}
 			else
 			{//lying down
-				if ( animLength - self->client->ps.legsAnimTimer > 150 )
+				if ( animLength - self->client->ps.legsAnimTimer > DF3_MsToUs( 150 ) )
 				{//partially up
 					deathAnim = BOTH_DEATH_FALLING_DN;
 				}
@@ -2859,10 +2859,10 @@ static int G_CheckSpecialDeathAnim( gentity_t *self, vec3_t point, int damage, i
 			}
 			break;
 		case BOTH_GETUP4:
-			if ( self->client->ps.legsAnimTimer < 250 )
+			if ( self->client->ps.legsAnimTimer < DF3_MsToUs( 250 ) )
 			{//standing up
 			}
-			else if ( self->client->ps.legsAnimTimer < 600 )
+			else if ( self->client->ps.legsAnimTimer < DF3_MsToUs( 600 ) )
 			{//crouching
 				vec3_t fwd;
 				AngleVectors( self->currentAngles, fwd, NULL, NULL );
@@ -2878,7 +2878,7 @@ static int G_CheckSpecialDeathAnim( gentity_t *self, vec3_t point, int damage, i
 			}
 			else
 			{//lying down
-				if ( animLength - self->client->ps.legsAnimTimer > 850 )
+				if ( animLength - self->client->ps.legsAnimTimer > DF3_MsToUs( 850 ) )
 				{//partially up
 					deathAnim = BOTH_DEATH_FALLING_DN;
 				}
@@ -2889,9 +2889,9 @@ static int G_CheckSpecialDeathAnim( gentity_t *self, vec3_t point, int damage, i
 			}
 			break;
 		case BOTH_GETUP5:
-			if ( self->client->ps.legsAnimTimer > 850 )
+			if ( self->client->ps.legsAnimTimer > DF3_MsToUs( 850 ) )
 			{//lying down
-				if ( animLength - self->client->ps.legsAnimTimer > 1500 )
+				if ( animLength - self->client->ps.legsAnimTimer > DF3_MsToUs( 1500 ) )
 				{//partially up
 					deathAnim = BOTH_DEATH_FALLING_DN;
 				}
@@ -2902,7 +2902,7 @@ static int G_CheckSpecialDeathAnim( gentity_t *self, vec3_t point, int damage, i
 			}
 			break;
 		case BOTH_GETUP_CROUCH_B1:
-			if ( self->client->ps.legsAnimTimer < 800 )
+			if ( self->client->ps.legsAnimTimer < DF3_MsToUs( 800 ) )
 			{//crouching
 				vec3_t fwd;
 				AngleVectors( self->currentAngles, fwd, NULL, NULL );
@@ -2918,7 +2918,7 @@ static int G_CheckSpecialDeathAnim( gentity_t *self, vec3_t point, int damage, i
 			}
 			else
 			{//lying down
-				if ( animLength - self->client->ps.legsAnimTimer > 400 )
+				if ( animLength - self->client->ps.legsAnimTimer > DF3_MsToUs( 400 ) )
 				{//partially up
 					deathAnim = BOTH_DEATH_FALLING_UP;
 				}
@@ -2929,7 +2929,7 @@ static int G_CheckSpecialDeathAnim( gentity_t *self, vec3_t point, int damage, i
 			}
 			break;
 		case BOTH_GETUP_CROUCH_F1:
-			if ( self->client->ps.legsAnimTimer < 800 )
+			if ( self->client->ps.legsAnimTimer < DF3_MsToUs( 800 ) )
 			{//crouching
 				vec3_t fwd;
 				AngleVectors( self->currentAngles, fwd, NULL, NULL );
@@ -2945,7 +2945,7 @@ static int G_CheckSpecialDeathAnim( gentity_t *self, vec3_t point, int damage, i
 			}
 			else
 			{//lying down
-				if ( animLength - self->client->ps.legsAnimTimer > 150 )
+				if ( animLength - self->client->ps.legsAnimTimer > DF3_MsToUs( 150 ) )
 				{//partially up
 					deathAnim = BOTH_DEATH_FALLING_DN;
 				}
@@ -2956,14 +2956,14 @@ static int G_CheckSpecialDeathAnim( gentity_t *self, vec3_t point, int damage, i
 			}
 			break;
 		case BOTH_FORCE_GETUP_B1:
-			if ( self->client->ps.legsAnimTimer < 325 )
+			if ( self->client->ps.legsAnimTimer < DF3_MsToUs( 325 ) )
 			{//standing up
 			}
-			else if ( self->client->ps.legsAnimTimer < 725 )
+			else if ( self->client->ps.legsAnimTimer < DF3_MsToUs( 725 ) )
 			{//spinning up
 				deathAnim = BOTH_DEATH_SPIN_180;	//# Death anim when facing backwards
 			}
-			else if ( self->client->ps.legsAnimTimer < 900 )
+			else if ( self->client->ps.legsAnimTimer < DF3_MsToUs( 900 ) )
 			{//crouching
 				vec3_t fwd;
 				AngleVectors( self->currentAngles, fwd, NULL, NULL );
@@ -2979,7 +2979,7 @@ static int G_CheckSpecialDeathAnim( gentity_t *self, vec3_t point, int damage, i
 			}
 			else
 			{//lying down
-				if ( animLength - self->client->ps.legsAnimTimer > 50 )
+				if ( animLength - self->client->ps.legsAnimTimer > DF3_MsToUs( 50 ) )
 				{//partially up
 					deathAnim = BOTH_DEATH_FALLING_UP;
 				}
@@ -2990,14 +2990,14 @@ static int G_CheckSpecialDeathAnim( gentity_t *self, vec3_t point, int damage, i
 			}
 			break;
 		case BOTH_FORCE_GETUP_B2:
-			if ( self->client->ps.legsAnimTimer < 575 )
+			if ( self->client->ps.legsAnimTimer < DF3_MsToUs( 575 ) )
 			{//standing up
 			}
-			else if ( self->client->ps.legsAnimTimer < 875 )
+			else if ( self->client->ps.legsAnimTimer < DF3_MsToUs( 875 ) )
 			{//spinning up
 				deathAnim = BOTH_DEATH_SPIN_180;	//# Death anim when facing backwards
 			}
-			else if ( self->client->ps.legsAnimTimer < 900 )
+			else if ( self->client->ps.legsAnimTimer < DF3_MsToUs( 900 ) )
 			{//crouching
 				vec3_t fwd;
 				AngleVectors( self->currentAngles, fwd, NULL, NULL );
@@ -3018,10 +3018,10 @@ static int G_CheckSpecialDeathAnim( gentity_t *self, vec3_t point, int damage, i
 			}
 			break;
 		case BOTH_FORCE_GETUP_B3:
-			if ( self->client->ps.legsAnimTimer < 150 )
+			if ( self->client->ps.legsAnimTimer < DF3_MsToUs( 150 ) )
 			{//standing up
 			}
-			else if ( self->client->ps.legsAnimTimer < 775 )
+			else if ( self->client->ps.legsAnimTimer < DF3_MsToUs( 775 ) )
 			{//flipping
 				deathAnim = BOTH_DEATHBACKWARD2; //backflip
 			}
@@ -3032,12 +3032,12 @@ static int G_CheckSpecialDeathAnim( gentity_t *self, vec3_t point, int damage, i
 			}
 			break;
 		case BOTH_FORCE_GETUP_B4:
-			if ( self->client->ps.legsAnimTimer < 325 )
+			if ( self->client->ps.legsAnimTimer < DF3_MsToUs( 325 ) )
 			{//standing up
 			}
 			else
 			{//lying down
-				if ( animLength - self->client->ps.legsAnimTimer > 150 )
+				if ( animLength - self->client->ps.legsAnimTimer > DF3_MsToUs( 150 ) )
 				{//partially up
 					deathAnim = BOTH_DEATH_FALLING_UP;
 				}
@@ -3048,16 +3048,16 @@ static int G_CheckSpecialDeathAnim( gentity_t *self, vec3_t point, int damage, i
 			}
 			break;
 		case BOTH_FORCE_GETUP_B5:
-			if ( self->client->ps.legsAnimTimer < 550 )
+			if ( self->client->ps.legsAnimTimer < DF3_MsToUs( 550 ) )
 			{//standing up
 			}
-			else if ( self->client->ps.legsAnimTimer < 1025 )
+			else if ( self->client->ps.legsAnimTimer < DF3_MsToUs( 1025 ) )
 			{//kicking up
 				deathAnim = BOTH_DEATHBACKWARD2; //backflip
 			}
 			else
 			{//lying down
-				if ( animLength - self->client->ps.legsAnimTimer > 50 )
+				if ( animLength - self->client->ps.legsAnimTimer > DF3_MsToUs( 50 ) )
 				{//partially up
 					deathAnim = BOTH_DEATH_FALLING_UP;
 				}
@@ -3068,10 +3068,10 @@ static int G_CheckSpecialDeathAnim( gentity_t *self, vec3_t point, int damage, i
 			}
 			break;
 		case BOTH_FORCE_GETUP_B6:
-			if ( self->client->ps.legsAnimTimer < 225 )
+			if ( self->client->ps.legsAnimTimer < DF3_MsToUs( 225 ) )
 			{//standing up
 			}
-			else if ( self->client->ps.legsAnimTimer < 425 )
+			else if ( self->client->ps.legsAnimTimer < DF3_MsToUs( 425 ) )
 			{//crouching up
 				vec3_t fwd;
 				AngleVectors( self->currentAngles, fwd, NULL, NULL );
@@ -3085,13 +3085,13 @@ static int G_CheckSpecialDeathAnim( gentity_t *self, vec3_t point, int damage, i
 					deathAnim = BOTH_DEATH_CROUCHED;	//# Death anim when crouched
 				}
 			}
-			else if ( self->client->ps.legsAnimTimer < 825 )
+			else if ( self->client->ps.legsAnimTimer < DF3_MsToUs( 825 ) )
 			{//flipping up
 				deathAnim = BOTH_DEATHFORWARD3; //backflip
 			}
 			else
 			{//lying down
-				if ( animLength - self->client->ps.legsAnimTimer > 225 )
+				if ( animLength - self->client->ps.legsAnimTimer > DF3_MsToUs( 225 ) )
 				{//partially up
 					deathAnim = BOTH_DEATH_FALLING_UP;
 				}
@@ -3102,16 +3102,16 @@ static int G_CheckSpecialDeathAnim( gentity_t *self, vec3_t point, int damage, i
 			}
 			break;
 		case BOTH_FORCE_GETUP_F1:
-			if ( self->client->ps.legsAnimTimer < 275 )
+			if ( self->client->ps.legsAnimTimer < DF3_MsToUs( 275 ) )
 			{//standing up
 			}
-			else if ( self->client->ps.legsAnimTimer < 750 )
+			else if ( self->client->ps.legsAnimTimer < DF3_MsToUs( 750 ) )
 			{//flipping
 				deathAnim = BOTH_DEATH14;
 			}
 			else
 			{//lying down
-				if ( animLength - self->client->ps.legsAnimTimer > 100 )
+				if ( animLength - self->client->ps.legsAnimTimer > DF3_MsToUs( 100 ) )
 				{//partially up
 					deathAnim = BOTH_DEATH_FALLING_DN;
 				}
@@ -3122,12 +3122,12 @@ static int G_CheckSpecialDeathAnim( gentity_t *self, vec3_t point, int damage, i
 			}
 			break;
 		case BOTH_FORCE_GETUP_F2:
-			if ( self->client->ps.legsAnimTimer < 1200 )
+			if ( self->client->ps.legsAnimTimer < DF3_MsToUs( 1200 ) )
 			{//standing
 			}
 			else
 			{//lying down
-				if ( animLength - self->client->ps.legsAnimTimer > 225 )
+				if ( animLength - self->client->ps.legsAnimTimer > DF3_MsToUs( 225 ) )
 				{//partially up
 					deathAnim = BOTH_DEATH_FALLING_DN;
 				}
@@ -3769,7 +3769,7 @@ void player_die( gentity_t *self, gentity_t *inflictor, gentity_t *attacker, int
 					{
 						// Send The Bike Out Of Control
 						//------------------------------
-						pVeh->m_pVehicleInfo->StartDeathDelay(pVeh, 10000);
+						pVeh->m_pVehicleInfo->StartDeathDelay(pVeh, DF3_MsToUs( 10000 ));
 						pVeh->m_ulFlags		|= (VEH_OUTOFCONTROL);
 						VectorScale(parent->client->ps.velocity, 1.25f, parent->pos3);
 
@@ -3799,7 +3799,7 @@ void player_die( gentity_t *self, gentity_t *inflictor, gentity_t *attacker, int
 							VectorNormalize(throwDir);
 							throwDir[2] += 0.3f;	// up a little
 
-							self->client->noRagTime = -1;	// no ragdoll for you
+							self->client->noRagTime = DF3_MsToUs( -1 );	// no ragdoll for you
 							CurSpeed /= 10.0f;
 							if (CurSpeed<50.0)
 							{
@@ -4135,7 +4135,7 @@ extern void RunEmplacedWeapon( gentity_t *ent, usercmd_t **ucmd );
 		}
 		else	// Player died, fire off scoreboard soon
 		{
-			cg.missionStatusDeadTime = level.time + 1000;	// Too long?? Too short??
+			cg.missionStatusDeadTime = level.time + DF3_MsToUs( 1000 );	// Too long?? Too short??
 			cg.zoomMode = 0; // turn off zooming when we die
 		}
 	}
@@ -4585,7 +4585,7 @@ extern void RunEmplacedWeapon( gentity_t *ent, usercmd_t **ucmd );
 			G_AlertTeam( self, attacker, 512, 32 );
 			if ( self->NPC )
 			{//stick around for a while
-				self->NPC->timeOfDeath = level.time + 10000;
+				self->NPC->timeOfDeath = level.time + DF3_MsToUs( 10000 );
 			}
 		}
 		else if ( meansOfDeath == MOD_GAS || meansOfDeath == MOD_FORCE_DRAIN )
@@ -4594,7 +4594,7 @@ extern void RunEmplacedWeapon( gentity_t *ent, usercmd_t **ucmd );
 			G_AlertTeam( self, attacker, 512, 32 );
 			if ( self->NPC )
 			{//stick around for a while
-				self->NPC->timeOfDeath = level.time + 10000;
+				self->NPC->timeOfDeath = level.time + DF3_MsToUs( 10000 );
 			}
 		}
 		else if ( meansOfDeath == MOD_SNIPER )
@@ -4629,7 +4629,7 @@ extern void RunEmplacedWeapon( gentity_t *ent, usercmd_t **ucmd );
 			if ( self->NPC )
 			{
 				//need to pad deathtime some to stick around long enough for death effect to play
-				self->NPC->timeOfDeath = level.time + 2000;
+				self->NPC->timeOfDeath = level.time + DF3_MsToUs( 2000 );
 			}
 		}
 		else
@@ -4709,23 +4709,23 @@ extern void RunEmplacedWeapon( gentity_t *ent, usercmd_t **ucmd );
 	}
 
 	// don't allow player to respawn for a few seconds
-	self->client->respawnTime = level.time + 2000;//self->client->ps.legsAnimTimer;
+	self->client->respawnTime = level.time + DF3_MsToUs( 2000 );//self->client->ps.legsAnimTimer;
 
 //rww - RAGDOLL_BEGIN
 	if (gi.Cvar_VariableIntegerValue("broadsword"))
 	{
 		if ( self->client && (!self->NPC || !G_StandardHumanoid( self ) ) )
 		{
-			PM_SetLegsAnimTimer( self, &self->client->ps.legsAnimTimer, -1 );
-			PM_SetTorsoAnimTimer( self, &self->client->ps.torsoAnimTimer, -1 );
+			PM_SetLegsAnimTimer( self, &self->client->ps.legsAnimTimer, DF3_MsToUs( -1 ) );
+			PM_SetTorsoAnimTimer( self, &self->client->ps.torsoAnimTimer, DF3_MsToUs( -1 ) );
 		}
 	}
 	else
 	{
 		if ( self->client )
 		{
-			PM_SetLegsAnimTimer( self, &self->client->ps.legsAnimTimer, -1 );
-			PM_SetTorsoAnimTimer( self, &self->client->ps.torsoAnimTimer, -1 );
+			PM_SetLegsAnimTimer( self, &self->client->ps.legsAnimTimer, DF3_MsToUs( -1 ) );
+			PM_SetTorsoAnimTimer( self, &self->client->ps.torsoAnimTimer, DF3_MsToUs( -1 ) );
 		}
 	}
 //rww - RAGDOLL_END
@@ -4792,15 +4792,15 @@ qboolean G_CheckForStrongAttackMomentum( gentity_t *self )
 		{//our saberMove was not already interupted by some other anim (like pain)
 			if ( PM_SaberInStart( self->client->ps.saberMove ) )
 			{
-				float animLength = PM_AnimLength( self->client->clientInfo.animFileIndex, (animNumber_t)self->client->ps.torsoAnim );
-				if ( animLength - self->client->ps.torsoAnimTimer > 750 )
+				int64_t animLength = PM_AnimLength( self->client->clientInfo.animFileIndex, (animNumber_t)self->client->ps.torsoAnim );
+				if ( animLength - self->client->ps.torsoAnimTimer > DF3_MsToUs( 750 ) )
 				{//start anim is already 3/4 of a second into it, can't interrupt it now
 					return qtrue;
 				}
 			}
 			else if ( PM_SaberInReturn( self->client->ps.saberMove ) )
 			{
-				if ( self->client->ps.torsoAnimTimer > 750 )
+				if ( self->client->ps.torsoAnimTimer > DF3_MsToUs( 750 ) )
 				{//still have a good amount of time left in the return anim, can't interrupt it
 					return qtrue;
 				}
@@ -4847,12 +4847,12 @@ void PlayerPain( gentity_t *self, gentity_t *inflictor, gentity_t *other, const 
 						//SIGH... because our choke sounds are inappropriately long, I have to debounce them in code!
 						if ( TIMER_Done( self, "gasChokeSound" ) )
 						{
-							TIMER_Set( self, "gasChokeSound", Q_irand( 1000, 2000 ) );
+							TIMER_Set( self, "gasChokeSound", DF3_MsToUs( Q_irand( 1000, 2000 ) ) );
 							G_SpeechEvent( self, Q_irand(EV_CHOKE1, EV_CHOKE3) );
 						}
 						if ( self->painDebounceTime <= level.time )
 						{
-							self->painDebounceTime = level.time + 50;
+							self->painDebounceTime = level.time + DF3_MsToUs( 50 );
 						}
 					}
 					else
@@ -4911,7 +4911,7 @@ void PlayerPain( gentity_t *self, gentity_t *inflictor, gentity_t *other, const 
 	}
 	if ( mod != MOD_GAS && self->painDebounceTime <= level.time )
 	{
-		self->painDebounceTime = level.time + 700;
+		self->painDebounceTime = level.time + DF3_MsToUs( 700 );
 	}
 }
 /*
@@ -5155,7 +5155,7 @@ void G_Knockdown( gentity_t *self, gentity_t *attacker, const vec3_t pushDir, fl
 			NPC_SetAnim( self, SETANIM_BOTH, knockAnim, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
 			if ( self->s.number >= MAX_CLIENTS )
 			{//randomize getup times
-				int addTime = Q_irand( -200, 200 );
+				int64_t addTime = DF3_MsToUs( Q_irand( -200, 200 ) );
 				self->client->ps.legsAnimTimer += addTime;
 				self->client->ps.torsoAnimTimer += addTime;
 			}
@@ -5163,8 +5163,8 @@ void G_Knockdown( gentity_t *self, gentity_t *attacker, const vec3_t pushDir, fl
 			{//player holds extra long so you have more time to decide to do the quick getup
 				if ( PM_KnockDownAnim( self->client->ps.legsAnim ) )
 				{
-					self->client->ps.legsAnimTimer += PLAYER_KNOCKDOWN_HOLD_EXTRA_TIME;
-					self->client->ps.torsoAnimTimer += PLAYER_KNOCKDOWN_HOLD_EXTRA_TIME;
+					self->client->ps.legsAnimTimer += DF3_MsToUs( PLAYER_KNOCKDOWN_HOLD_EXTRA_TIME );
+					self->client->ps.torsoAnimTimer += DF3_MsToUs( PLAYER_KNOCKDOWN_HOLD_EXTRA_TIME );
 				}
 			}
 		}
@@ -5309,7 +5309,7 @@ void G_ApplyKnockback( gentity_t *targ, vec3_t newDir, float knockback )
 		if ( t > 200 ) {
 			t = 200;
 		}
-		targ->client->ps.pm_time = t;
+		targ->client->ps.pm_time = DF3_MsToUs( t );
 		targ->client->ps.pm_flags |= PMF_TIME_KNOCKBACK;
 	}
 }
@@ -5362,7 +5362,7 @@ static void G_FriendlyFireReaction( gentity_t *self, gentity_t *other, int dflag
 						//FIXME: way something?  NEED DIALOGUE
 						self->NPC->ffireCount++;
 						//Com_Printf( "incr: %d < %d\n", self->NPC->ffireCount, 3+((2-g_spskill->integer)*2) );
-						self->NPC->ffireDebounce = level.time + 500;
+						self->NPC->ffireDebounce = level.time + DF3_MsToUs( 500 );
 					}
 				}
 			}
@@ -5762,7 +5762,7 @@ void G_Damage( gentity_t *targ, gentity_t *inflictor, gentity_t *attacker, const
 
 	if (targ->client &&  (mod == MOD_DEMP2 || mod == MOD_DEMP2_ALT) )
 	{
-		TIMER_Set(targ, "DEMP2_StunTime", Q_irand(1000, 2000));
+		TIMER_Set(targ, "DEMP2_StunTime", DF3_MsToUs( Q_irand(1000, 2000) ));
 	}
 
 	if ((client) &&
@@ -6228,7 +6228,7 @@ void G_Damage( gentity_t *targ, gentity_t *inflictor, gentity_t *attacker, const
 		}
 		else if ( targ->client->NPC_class != CLASS_VEHICLE )
 		{//vehicles don't have personal shields
-			targ->client->ps.powerups[PW_BATTLESUIT] = level.time + ARMOR_EFFECT_TIME;
+			targ->client->ps.powerups[PW_BATTLESUIT] = level.time + DF3_MsToUs( ARMOR_EFFECT_TIME );
 			if ( targ->client->ps.stats[STAT_ARMOR] <= 0 )
 			{//all out of armor
 				//remove Galak's shield
@@ -6275,7 +6275,7 @@ void G_Damage( gentity_t *targ, gentity_t *inflictor, gentity_t *attacker, const
 					}
 //					CG_DrawEdge(testStartPos,	testEndPos,	EDGE_IMPACT_POSSIBLE);
 					float chanceOfFizz = gi.WE_GetChanceOfSaberFizz();
-					TIMER_Set(targ, "AcidPainDebounce", 200 + (10000.0f * Q_flrand(0.0f, 1.0f) * chanceOfFizz));
+					TIMER_Set(targ, "AcidPainDebounce", DF3_MsFToUs( 200.0 + (10000.0 * Q_flrand(0.0f, 1.0f) * chanceOfFizz) ));
 					hitLoc = HL_CHEST;
 				}
 			}
@@ -6327,7 +6327,7 @@ void G_Damage( gentity_t *targ, gentity_t *inflictor, gentity_t *attacker, const
 				gentity_t*	parent = pVeh->m_pParentEntity;
 				float		CurSpeed = VectorLength(parent->client->ps.velocity);
 				pVeh->m_iArmor	= 0;	// Remove all remaining Armor
-				pVeh->m_pVehicleInfo->StartDeathDelay(pVeh, 10000);
+				pVeh->m_pVehicleInfo->StartDeathDelay(pVeh, DF3_MsToUs( 10000 ));
 				pVeh->m_ulFlags |= (VEH_OUTOFCONTROL|VEH_SPINNING);
 				VectorScale(parent->client->ps.velocity, 1.25f, parent->pos3);
 				if (CurSpeed<pVeh->m_pVehicleInfo->speedMax)
@@ -6480,13 +6480,13 @@ void G_Damage( gentity_t *targ, gentity_t *inflictor, gentity_t *attacker, const
 				if (dflags&DAMAGE_IMPACT_DIE)
 				{
 					// kill it now
-					pVeh->m_pVehicleInfo->StartDeathDelay( pVeh, -1/* -1 causes instant death */ );
+					pVeh->m_pVehicleInfo->StartDeathDelay( pVeh, DF3_MsToUs( -1 )/* -1 causes instant death */ );
 				}
 				else
 				{
 					if ( pVeh->m_iDieTime == 0 )
 					{//just start the flaming effect and explosion delay, if it's not going already...
-						pVeh->m_pVehicleInfo->StartDeathDelay( pVeh, Q_irand( 4000, 5500 ) );
+						pVeh->m_pVehicleInfo->StartDeathDelay( pVeh, DF3_MsToUs( Q_irand( 4000, 5500 ) ) );
 					}
 				}
 			}
@@ -6766,7 +6766,7 @@ void G_Damage( gentity_t *targ, gentity_t *inflictor, gentity_t *attacker, const
 				{//don't set player's enemy to teammates that hit him by accident
 					targ->enemy = attacker;
 				}
-				NPC_SetLookTarget( targ, attacker->s.number, level.time+1000 );
+				NPC_SetLookTarget( targ, attacker->s.number, level.time+DF3_MsToUs( 1000 ) );
 			}
 		}
 		else if ( attacker->s.number == 0 && (!targ->NPC || !targ->NPC->timeOfDeath) && (mod == MOD_SABER || attacker->s.weapon != WP_SABER || !attacker->enemy || attacker->enemy->s.weapon != WP_SABER) )//keep enemy jedi over shooters
@@ -6775,7 +6775,7 @@ void G_Damage( gentity_t *targ, gentity_t *inflictor, gentity_t *attacker, const
 			{//don't set player's enemy to teammates that he hits by accident
 				attacker->enemy = targ;
 			}
-			NPC_SetLookTarget( attacker, targ->s.number, level.time+1000 );
+			NPC_SetLookTarget( attacker, targ->s.number, level.time+DF3_MsToUs( 1000 ) );
 		}
 		//TEMP HACK FOR PLAYER LOOK AT ENEMY CODE
 

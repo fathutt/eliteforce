@@ -116,8 +116,8 @@ void NPC_Sniper_Pain( gentity_t *self, gentity_t *inflictor, gentity_t *other, v
 	{
 		Saboteur_Decloak( self );
 	}
-	TIMER_Set( self, "duck", -1 );
-	TIMER_Set( self, "stand", 2000 );
+	TIMER_Set( self, "duck", DF3_MsToUs( -1 ) );
+	TIMER_Set( self, "stand", DF3_MsToUs( 2000 ) );
 
 	NPC_Pain( self, inflictor, other, point, damage, mod );
 
@@ -140,7 +140,7 @@ static void Sniper_HoldPosition( void )
 
 	/*if ( TIMER_Done( NPC, "stand" ) )
 	{//FIXME: what if can't shoot from this pos?
-		TIMER_Set( NPC, "duck", Q_irand( 2000, 4000 ) );
+		TIMER_Set( NPC, "duck", DF3_MsToUs( Q_irand( 2000, 4000 ) ) );
 	}
 	*/
 }
@@ -251,7 +251,7 @@ void NPC_BSSniper_Patrol( void )
 						{//an enemy
 							G_SetEnemy( NPC, level.alertEvents[alertEvent].owner );
 							//NPCInfo->enemyLastSeenTime = level.time;
-							TIMER_Set( NPC, "attackDelay", Q_irand( (6-NPCInfo->stats.aim)*100, (6-NPCInfo->stats.aim)*500 ) );
+							TIMER_Set( NPC, "attackDelay", DF3_MsToUs( Q_irand( (6-NPCInfo->stats.aim)*100, (6-NPCInfo->stats.aim)*500 ) ) );
 						}
 					}
 					else
@@ -259,10 +259,10 @@ void NPC_BSSniper_Patrol( void )
 						//Save the position for movement (if necessary)
 						//FIXME: sound?
 						VectorCopy( level.alertEvents[alertEvent].position, NPCInfo->investigateGoal );
-						NPCInfo->investigateDebounceTime = level.time + Q_irand( 500, 1000 );
+						NPCInfo->investigateDebounceTime = level.time + DF3_MsToUs( Q_irand( 500, 1000 ) );
 						if ( level.alertEvents[alertEvent].level == AEL_SUSPICIOUS )
 						{//suspicious looks longer
-							NPCInfo->investigateDebounceTime += Q_irand( 500, 2500 );
+							NPCInfo->investigateDebounceTime += DF3_MsToUs( Q_irand( 500, 2500 ) );
 						}
 					}
 				}
@@ -386,12 +386,12 @@ static void Sniper_CheckMoveState( void )
 				{
 					Saboteur_Cloak( NPC );
 				}
-				TIMER_Set( NPC, "duck", (NPC->max_health - NPC->health) * 100 );
-				TIMER_Set( NPC, "hideTime", Q_irand( 3000, 7000 ) );
+				TIMER_Set( NPC, "duck", DF3_MsToUs( (NPC->max_health - NPC->health) * 100 ) );
+				TIMER_Set( NPC, "hideTime", DF3_MsToUs( Q_irand( 3000, 7000 ) ) );
 				//newSquadState = SQUAD_COVER;
 				break;
 			case SQUAD_TRANSITION://was heading for a combat point
-				TIMER_Set( NPC, "hideTime", Q_irand( 2000, 4000 ) );
+				TIMER_Set( NPC, "hideTime", DF3_MsToUs( Q_irand( 2000, 4000 ) ) );
 				break;
 			case SQUAD_SCOUT://was running after player
 				break;
@@ -400,9 +400,9 @@ static void Sniper_CheckMoveState( void )
 			}
 			NPC_ReachedGoal();
 			//don't attack right away
-			TIMER_Set( NPC, "attackDelay", Q_irand( (6-NPCInfo->stats.aim)*50, (6-NPCInfo->stats.aim)*100 ) );	//FIXME: Slant for difficulty levels, too?
+			TIMER_Set( NPC, "attackDelay", DF3_MsToUs( Q_irand( (6-NPCInfo->stats.aim)*50, (6-NPCInfo->stats.aim)*100 ) ) );	//FIXME: Slant for difficulty levels, too?
 			//don't do something else just yet
-			TIMER_Set( NPC, "roamTime", Q_irand( 1000, 4000 ) );
+			TIMER_Set( NPC, "roamTime", DF3_MsToUs( Q_irand( 1000, 4000 ) ) );
 			//stop fleeing
 			if ( NPCInfo->squadState == SQUAD_RETREAT )
 			{
@@ -413,7 +413,7 @@ static void Sniper_CheckMoveState( void )
 		}
 
 		//keep going, hold of roamTimer until we get there
-		TIMER_Set( NPC, "roamTime", Q_irand( 4000, 8000 ) );
+		TIMER_Set( NPC, "roamTime", DF3_MsToUs( Q_irand( 4000, 8000 ) ) );
 	}
 }
 
@@ -443,12 +443,12 @@ static void Sniper_ResolveBlockedShot( void )
 				{//found a combat point that has a clear shot to enemy
 					NPC_SetCombatPoint( cp );
 					NPC_SetMoveGoal( NPC, level.combatPoints[cp].origin, 8, qtrue, cp );
-					TIMER_Set( NPC, "duck", -1 );
+					TIMER_Set( NPC, "duck", DF3_MsToUs( -1 ) );
 					if ( NPC->client->NPC_class == CLASS_SABOTEUR )
 					{
 						Saboteur_Decloak( NPC );
 					}
-					TIMER_Set( NPC, "attackDelay", Q_irand( 1000, 3000 ) );
+					TIMER_Set( NPC, "attackDelay", DF3_MsToUs( Q_irand( 1000, 3000 ) ) );
 					return;
 				}
 			}
@@ -459,16 +459,16 @@ static void Sniper_ResolveBlockedShot( void )
 	{//maybe we should stand
 		if ( TIMER_Done( NPC, "stand" ) )
 		{//stand for as long as we'll be here
-			TIMER_Set( NPC, "stand", Q_irand( 500, 2000 ) );
+			TIMER_Set( NPC, "stand", DF3_MsToUs( Q_irand( 500, 2000 ) ) );
 			return;
 		}
 	}
 	//Hmm, can't resolve this by telling them to duck or telling me to stand
 	//We need to doMove!
-	TIMER_Set( NPC, "roamTime", -1 );
-	TIMER_Set( NPC, "stick", -1 );
-	TIMER_Set( NPC, "duck", -1 );
-	TIMER_Set( NPC, "attackDelay", Q_irand( 1000, 3000 ) );
+	TIMER_Set( NPC, "roamTime", DF3_MsToUs( -1 ) );
+	TIMER_Set( NPC, "stick", DF3_MsToUs( -1 ) );
+	TIMER_Set( NPC, "duck", DF3_MsToUs( -1 ) );
+	TIMER_Set( NPC, "attackDelay", DF3_MsToUs( Q_irand( 1000, 3000 ) ) );
 	*/
 }
 
@@ -503,7 +503,7 @@ static void Sniper_CheckFireState( void )
 	//continue to fire on their last position
 	if ( !Q_irand( 0, 1 )
 		&& NPCInfo->enemyLastSeenTime
-		&& level.time - NPCInfo->enemyLastSeenTime < ((5-NPCInfo->stats.aim)*1000) )//FIXME: incorporate skill too?
+		&& level.time - NPCInfo->enemyLastSeenTime < DF3_MsToUs( (5-NPCInfo->stats.aim)*1000 ) )//FIXME: incorporate skill too?
 	{
 		if ( !VectorCompare( vec3_origin, NPCInfo->enemyLastSeenLocation ) )
 		{
@@ -525,7 +525,7 @@ static void Sniper_CheckFireState( void )
 		}
 		return;
 	}
-	else if ( level.time - NPCInfo->enemyLastSeenTime > 10000 )
+	else if ( level.time - NPCInfo->enemyLastSeenTime > DF3_MsToUs( 10000 ) )
 	{//next time we see him, we'll miss few times first
 		NPC->count = 0;
 	}
@@ -672,15 +672,15 @@ NPC_BSSniper_Attack
 
 void Sniper_StartHide( void )
 {
-	int duckTime = Q_irand( 2000, 5000 );
+	int64_t duckTime = DF3_MsToUs( Q_irand( 2000, 5000 ) );
 
 	TIMER_Set( NPC, "duck", duckTime );
 	if ( NPC->client->NPC_class == CLASS_SABOTEUR )
 	{
 		Saboteur_Cloak( NPC );
 	}
-	TIMER_Set( NPC, "watch", 500 );
-	TIMER_Set( NPC, "attackDelay", duckTime + Q_irand( 500, 2000 ) );
+	TIMER_Set( NPC, "watch", DF3_MsToUs( 500 ) );
+	TIMER_Set( NPC, "attackDelay", duckTime + DF3_MsToUs( Q_irand( 500, 2000 ) ) );
 }
 
 void NPC_BSSniper_Attack( void )
@@ -801,14 +801,14 @@ void NPC_BSSniper_Attack( void )
 	{
 		shoot = qtrue;
 	}
-	else if ( level.time - NPCInfo->enemyLastSeenTime > 3000 )
+	else if ( level.time - NPCInfo->enemyLastSeenTime > DF3_MsToUs( 3000 ) )
 	{//Hmm, have to get around this bastard... FIXME: this NPCInfo->enemyLastSeenTime builds up when ducked seems to make them want to run when they uncrouch
 		Sniper_ResolveBlockedShot();
 	}
 	else if ( NPC->client->ps.weapon == WP_TUSKEN_RIFLE && !Q_irand( 0, 100 ) )
 	{//start a taunt
 		NPC_Tusken_Taunt();
-		TIMER_Set( NPC, "duck", -1 );
+		TIMER_Set( NPC, "duck", DF3_MsToUs( -1 ) );
 		doMove = qfalse;
 	}
 
@@ -848,7 +848,7 @@ void NPC_BSSniper_Attack( void )
 	}
 	else
 	{//stop ducking!
-		TIMER_Set( NPC, "duck", -1 );
+		TIMER_Set( NPC, "duck", DF3_MsToUs( -1 ) );
 		if ( NPC->client->NPC_class == CLASS_SABOTEUR )
 		{
 			Saboteur_Decloak( NPC );
@@ -857,14 +857,14 @@ void NPC_BSSniper_Attack( void )
 
 	if ( TIMER_Done( NPC, "duck" )
 		&& TIMER_Done( NPC, "watch" )
-		&& (TIMER_Get( NPC, "attackDelay" )-level.time) > 1000
+		&& (TIMER_Get( NPC, "attackDelay" )-level.time) > DF3_MsToUs( 1000 )
 		&& NPC->attackDebounceTime < level.time )
 	{
 		if ( enemyLOS && (NPCInfo->scriptFlags&SCF_ALT_FIRE) )
 		{
 			if ( NPC->fly_sound_debounce_time < level.time )
 			{
-				NPC->fly_sound_debounce_time = level.time + 2000;
+				NPC->fly_sound_debounce_time = level.time + DF3_MsToUs( 2000 );
 			}
 		}
 	}

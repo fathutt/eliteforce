@@ -27,7 +27,7 @@ void CG_DrawNode( vec3_t origin, int type )
 
 	ex->leType = LE_SPRITE;
 	ex->startTime = cg.time;
-	ex->endTime = ex->startTime + 51;
+	ex->endTime = ex->startTime + DF3_MsToUs( 51 );
 	VectorCopy( origin, ex->refEntity.origin );
 
 	ex->refEntity.customShader = cgi_R_RegisterShader( "gfx/misc/nav_node" );
@@ -81,7 +81,7 @@ void CG_DrawRadius( vec3_t origin, unsigned int radius, int type )
 	ex->leType = LE_QUAD;
 	ex->radius = radius;
 	ex->startTime = cg.time;
-	ex->endTime = ex->startTime + 51;
+	ex->endTime = ex->startTime + DF3_MsToUs( 51 );
 	VectorCopy( origin, ex->refEntity.origin );
 
 	ex->refEntity.customShader = cgi_R_RegisterShader( "gfx/misc/nav_radius" );
@@ -128,30 +128,30 @@ void CG_DrawEdge( vec3_t start, vec3_t end, int type )
 		//=====================================
 	case EDGE_NORMAL:
 		{
-			FX_AddLine( start, end, 8.0f, 4.0f, 0.0f, 0.5f, 0.5f, 51, cgi_R_RegisterShader( "gfx/misc/nav_line" ), 0 );
+			FX_AddLine( start, end, 8.0f, 4.0f, 0.0f, 0.5f, 0.5f, DF3_MsToUs( 51 ), cgi_R_RegisterShader( "gfx/misc/nav_line" ), 0 );
 		}
 		break;
 	case EDGE_LARGE:
 		{
-			FX_AddLine( start, end, 8.0f, 15.0f, 0.0f, 0.5f, 0.5f, 51, cgi_R_RegisterShader( "gfx/misc/nav_line" ), 0 );
+			FX_AddLine( start, end, 8.0f, 15.0f, 0.0f, 0.5f, 0.5f, DF3_MsToUs( 51 ), cgi_R_RegisterShader( "gfx/misc/nav_line" ), 0 );
 		}
 		break;
 	case EDGE_BLOCKED:
 		{
 			vec3_t	color = { 255, 0, 0 };	// RED
-			FX_AddLine( start, end, 8.0f, 4.0f, 0.0f, 0.5f, 0.5f, color, color, 51, cgi_R_RegisterShader( "gfx/misc/nav_line" ), 0 );
+			FX_AddLine( start, end, 8.0f, 4.0f, 0.0f, 0.5f, 0.5f, color, color, DF3_MsToUs( 51 ), cgi_R_RegisterShader( "gfx/misc/nav_line" ), 0 );
 		}
 		break;
 	case EDGE_FLY:
 		{
 			vec3_t	color = { 0, 255, 255 };// GREEN
-			FX_AddLine( start, end, 8.0f, 4.0f, 0.0f, 0.5f, 0.5f, color, color, 51, cgi_R_RegisterShader( "gfx/misc/nav_line" ), 0 );
+			FX_AddLine( start, end, 8.0f, 4.0f, 0.0f, 0.5f, 0.5f, color, color, DF3_MsToUs( 51 ), cgi_R_RegisterShader( "gfx/misc/nav_line" ), 0 );
 		}
 		break;
 	case EDGE_JUMP:
 		{
 			vec3_t	color = { 0, 0, 255 };	// BLUE
-			FX_AddLine( start, end, 8.0f, 4.0f, 0.0f, 0.5f, 0.5f, color, color, 51, cgi_R_RegisterShader( "gfx/misc/nav_line" ), 0 );
+			FX_AddLine( start, end, 8.0f, 4.0f, 0.0f, 0.5f, 0.5f, color, color, DF3_MsToUs( 51 ), cgi_R_RegisterShader( "gfx/misc/nav_line" ), 0 );
 		}
 		break;
 
@@ -162,25 +162,25 @@ void CG_DrawEdge( vec3_t start, vec3_t end, int type )
 	case EDGE_NODE_NORMAL:
 		{
 			vec3_t	color = { 155, 155, 155 };
-			FX_AddLine( start, end, 2.0f, 1.0f, 0.0f, 1.0f, 1.0f, color, color, 151, cgi_R_RegisterShader( "gfx/misc/whiteline2" ), 0 );
+			FX_AddLine( start, end, 2.0f, 1.0f, 0.0f, 1.0f, 1.0f, color, color, DF3_MsToUs( 151 ), cgi_R_RegisterShader( "gfx/misc/whiteline2" ), 0 );
 		}
 		break;
 	case EDGE_NODE_FLOATING:
 		{
 			vec3_t	color = { 155, 155, 0 };
-			FX_AddLine( start, end, 2.0f, 1.0f, 0.0f, 1.0f, 1.0f, color, color, 151, cgi_R_RegisterShader( "gfx/misc/whiteline2" ), 0 );
+			FX_AddLine( start, end, 2.0f, 1.0f, 0.0f, 1.0f, 1.0f, color, color, DF3_MsToUs( 151 ), cgi_R_RegisterShader( "gfx/misc/whiteline2" ), 0 );
 		}
 		break;
 	case EDGE_NODE_GOAL:
 		{
 			vec3_t	color = { 0, 0, 155 };
-			FX_AddLine( start, end, 2.0f, 1.0f, 0.0f, 1.0f, 1.0f, color, color, 151, cgi_R_RegisterShader( "gfx/misc/whiteline2" ), 0 );
+			FX_AddLine( start, end, 2.0f, 1.0f, 0.0f, 1.0f, 1.0f, color, color, DF3_MsToUs( 151 ), cgi_R_RegisterShader( "gfx/misc/whiteline2" ), 0 );
 		}
 		break;
 	case EDGE_NODE_COMBAT:
 		{
 			vec3_t	color = { 155, 0, 0 };
-			FX_AddLine( start, end, 2.0f, 1.0f, 0.0f, 1.0f, 1.0f, color, color, 151, cgi_R_RegisterShader( "gfx/misc/whiteline2" ), 0 );
+			FX_AddLine( start, end, 2.0f, 1.0f, 0.0f, 1.0f, 1.0f, color, color, DF3_MsToUs( 151 ), cgi_R_RegisterShader( "gfx/misc/whiteline2" ), 0 );
 		}
 		break;
 
@@ -192,14 +192,14 @@ void CG_DrawEdge( vec3_t start, vec3_t end, int type )
 	case EDGE_NEARESTVALID:
 		{
 			vec3_t	color = { 155, 155, 155 };	// WHITE
-			FX_AddLine( -1, start, end, 1.0f, 1.0f, 0, 1.0f, 1.0f, FX_ALPHA_LINEAR, color, color, 0, 51, cgi_R_RegisterShader( "gfx/misc/whiteline2" ), 0, 0 );
+			FX_AddLine( -1, start, end, 1.0f, 1.0f, 0, 1.0f, 1.0f, FX_ALPHA_LINEAR, color, color, 0, DF3_MsToUs( 51 ), cgi_R_RegisterShader( "gfx/misc/whiteline2" ), 0, 0 );
 		}
 		break;
 
 	case EDGE_NEARESTINVALID:
 		{
 			vec3_t	color = { 155, 0, 0 };	// WHITE
-			FX_AddLine( -1, start, end, 1.0f, 1.0f, 0, 1.0f, 1.0f, FX_ALPHA_LINEAR, color, color, 0, 51, cgi_R_RegisterShader( "gfx/misc/whiteline2" ), 0, 0 );
+			FX_AddLine( -1, start, end, 1.0f, 1.0f, 0, 1.0f, 1.0f, FX_ALPHA_LINEAR, color, color, 0, DF3_MsToUs( 51 ), cgi_R_RegisterShader( "gfx/misc/whiteline2" ), 0, 0 );
 		}
 		break;
 
@@ -209,13 +209,13 @@ void CG_DrawEdge( vec3_t start, vec3_t end, int type )
 	case EDGE_CELL:
 		{
 			vec3_t	color = { 155, 155, 155 };	// WHITE
-			FX_AddLine( -1, start, end, 1.0f, 1.0f, 0, 1.0f, 1.0f, FX_ALPHA_LINEAR, color, color, 0, 51, cgi_R_RegisterShader( "gfx/misc/whiteline2" ), 0, 0 );
+			FX_AddLine( -1, start, end, 1.0f, 1.0f, 0, 1.0f, 1.0f, FX_ALPHA_LINEAR, color, color, 0, DF3_MsToUs( 51 ), cgi_R_RegisterShader( "gfx/misc/whiteline2" ), 0, 0 );
 		}
 		break;
 	case EDGE_CELL_EMPTY:
 		{
 			vec3_t	color = { 255, 0, 0 };		// RED
-			FX_AddLine( -1, start, end, 1.0f, 1.0f, 0, 1.0f, 1.0f, FX_ALPHA_LINEAR, color, color, 0, 51, cgi_R_RegisterShader( "gfx/misc/whiteline2" ), 0, 0 );
+			FX_AddLine( -1, start, end, 1.0f, 1.0f, 0, 1.0f, 1.0f, FX_ALPHA_LINEAR, color, color, 0, DF3_MsToUs( 51 ), cgi_R_RegisterShader( "gfx/misc/whiteline2" ), 0, 0 );
 		}
 		break;
 
@@ -225,21 +225,21 @@ void CG_DrawEdge( vec3_t start, vec3_t end, int type )
 	case EDGE_PATH:
 		{
   			vec3_t	color = { 0, 0, 155 };		// WHITE
- 			FX_AddLine( start, end, 5.0f, 5.0f, 0.0f, 0.5f, 0.5f, color, color, 151, cgi_R_RegisterShader( "gfx/misc/nav_arrow_new" ), 0 );
+ 			FX_AddLine( start, end, 5.0f, 5.0f, 0.0f, 0.5f, 0.5f, color, color, DF3_MsToUs( 151 ), cgi_R_RegisterShader( "gfx/misc/nav_arrow_new" ), 0 );
 		}
 		break;
 
 	case EDGE_PATHBLOCKED:
 		{
  			vec3_t	color = { 255, 0, 0 };		// RED
-			FX_AddLine( start, end, 5.0f, 5.0f, 0.0f, 0.5f, 0.5f, color, color, 151, cgi_R_RegisterShader( "gfx/misc/nav_arrow_new" ), 0 );
+			FX_AddLine( start, end, 5.0f, 5.0f, 0.0f, 0.5f, 0.5f, color, color, DF3_MsToUs( 151 ), cgi_R_RegisterShader( "gfx/misc/nav_arrow_new" ), 0 );
 			break;
 		}
 
 	case EDGE_FOLLOWPOS:
 		{
 			vec3_t	color = { 0, 255, 0 };		// GREEN
-			FX_AddLine( start, end, 5.0f, 5.0f, 0.0f, 0.5f, 0.5f, color, color, 151, cgi_R_RegisterShader( "gfx/misc/nav_arrow_new" ), 0 );
+			FX_AddLine( start, end, 5.0f, 5.0f, 0.0f, 0.5f, 0.5f, color, color, DF3_MsToUs( 151 ), cgi_R_RegisterShader( "gfx/misc/nav_arrow_new" ), 0 );
 			break;
 		}
 
@@ -249,25 +249,25 @@ void CG_DrawEdge( vec3_t start, vec3_t end, int type )
 	case EDGE_IMPACT_SAFE:
 		{
 			vec3_t	color = { 155, 155, 155 };	// WHITE
-			FX_AddLine( start, end, 2.0f, 1.0f, 0.0f, 1.0f, 1.0f, color, color, 151, cgi_R_RegisterShader( "gfx/misc/whiteline2" ), 0 );
+			FX_AddLine( start, end, 2.0f, 1.0f, 0.0f, 1.0f, 1.0f, color, color, DF3_MsToUs( 151 ), cgi_R_RegisterShader( "gfx/misc/whiteline2" ), 0 );
 		}
 		break;
 	case EDGE_IMPACT_POSSIBLE:
 		{
 			vec3_t	color = { 255, 0, 0 };		// RED
-			FX_AddLine( start, end, 2.0f, 1.0f, 0.0f, 1.0f, 1.0f, color, color, 151, cgi_R_RegisterShader( "gfx/misc/whiteline2" ), 0 );
+			FX_AddLine( start, end, 2.0f, 1.0f, 0.0f, 1.0f, 1.0f, color, color, DF3_MsToUs( 151 ), cgi_R_RegisterShader( "gfx/misc/whiteline2" ), 0 );
 		}
 		break;
 	case EDGE_VELOCITY:
 		{
 			vec3_t	color = { 0, 255, 0 };		// GREEN
-			FX_AddLine( start, end, 4.0f, 1.0f, 0.0f, 1.0f, 1.0f, color, color, 151, cgi_R_RegisterShader( "gfx/misc/whiteline2" ), 0 );
+			FX_AddLine( start, end, 4.0f, 1.0f, 0.0f, 1.0f, 1.0f, color, color, DF3_MsToUs( 151 ), cgi_R_RegisterShader( "gfx/misc/whiteline2" ), 0 );
 		}
 		break;
 	case EDGE_THRUST:
 		{
 			vec3_t	color = { 0, 0, 255 };		// BLUE
-			FX_AddLine( start, end, 3.0f, 1.0f, 0.0f, 1.0f, 1.0f, color, color, 151, cgi_R_RegisterShader( "gfx/misc/whiteline2" ), 0 );
+			FX_AddLine( start, end, 3.0f, 1.0f, 0.0f, 1.0f, 1.0f, color, color, DF3_MsToUs( 151 ), cgi_R_RegisterShader( "gfx/misc/whiteline2" ), 0 );
 		}
 		break;
 
@@ -277,25 +277,25 @@ void CG_DrawEdge( vec3_t start, vec3_t end, int type )
 	case EDGE_WHITE_ONESECOND:
 		{
 			vec3_t	color = { 155, 155, 155 };	// WHITE
-			FX_AddLine( start, end, 3.0f, 1.0f, 0.0f, 1.0f, 1.0f, color, color, 1051, cgi_R_RegisterShader( "gfx/misc/whiteline2" ), 0 );
+			FX_AddLine( start, end, 3.0f, 1.0f, 0.0f, 1.0f, 1.0f, color, color, DF3_MsToUs( 1051 ), cgi_R_RegisterShader( "gfx/misc/whiteline2" ), 0 );
 		}
 		break;
 	case EDGE_WHITE_TWOSECOND:
 		{
 			vec3_t	color = { 155, 155, 155 };	// WHITE
-			FX_AddLine( start, end, 3.0f, 1.0f, 0.0f, 1.0f, 1.0f, color, color, 1051, cgi_R_RegisterShader( "gfx/misc/whiteline2" ), 0 );
+			FX_AddLine( start, end, 3.0f, 1.0f, 0.0f, 1.0f, 1.0f, color, color, DF3_MsToUs( 1051 ), cgi_R_RegisterShader( "gfx/misc/whiteline2" ), 0 );
 		}
 		break;
 	case EDGE_RED_ONESECOND:
 		{
 			vec3_t	color = { 255, 0, 0 };		// RED
-			FX_AddLine( start, end, 3.0f, 1.0f, 0.0f, 1.0f, 1.0f, color, color, 2051, cgi_R_RegisterShader( "gfx/misc/whiteline2" ), 0 );
+			FX_AddLine( start, end, 3.0f, 1.0f, 0.0f, 1.0f, 1.0f, color, color, DF3_MsToUs( 2051 ), cgi_R_RegisterShader( "gfx/misc/whiteline2" ), 0 );
 		}
 		break;
 	case EDGE_RED_TWOSECOND:
 		{
 			vec3_t	color = { 255, 0, 0 };		// RED
-			FX_AddLine( start, end, 3.0f, 1.0f, 0.0f, 1.0f, 1.0f, color, color, 2051, cgi_R_RegisterShader( "gfx/misc/whiteline2" ), 0 );
+			FX_AddLine( start, end, 3.0f, 1.0f, 0.0f, 1.0f, 1.0f, color, color, DF3_MsToUs( 2051 ), cgi_R_RegisterShader( "gfx/misc/whiteline2" ), 0 );
 		}
 		break;
 
@@ -319,7 +319,7 @@ void CG_DrawCombatPoint( vec3_t origin, int type )
 	ex->leType = LE_SPRITE;
 	ex->startTime = cg.time;
 	ex->radius = 8;
-	ex->endTime = ex->startTime + 51;
+	ex->endTime = ex->startTime + DF3_MsToUs( 51 );
 	VectorCopy( origin, ex->refEntity.origin );
 
 	ex->refEntity.customShader = cgi_R_RegisterShader( "gfx/misc/nav_cpoint" );
@@ -333,7 +333,7 @@ void CG_DrawCombatPoint( vec3_t origin, int type )
 	{
 	case 0:	//FIXME: To shut up the compiler warning (more will be added here later of course)
 	default:
-		FX_AddSprite( origin, NULL, NULL, 8.0f, 0.0f, 1.0f, 1.0f, color, color, 0.0f, 0.0f, 51, cgi_R_RegisterShader( "gfx/misc/nav_cpoint" ) );
+		FX_AddSprite( origin, NULL, NULL, 8.0f, 0.0f, 1.0f, 1.0f, color, color, 0.0f, 0.0f, DF3_MsToUs( 51 ), cgi_R_RegisterShader( "gfx/misc/nav_cpoint" ) );
 		break;
 	}
 */

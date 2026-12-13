@@ -48,7 +48,7 @@ struct snapshot_s
 {
 	int				snapFlags;			// SNAPFLAG_RATE_DELAYED, SNAPFLAG_DROPPED_COMMANDS
 
-	int				serverTime;		// server time the message is valid for (in msec)
+	int64_t		serverTime;		// server time the message is valid for (in usec)
 
 	byte			areamask[MAX_MAP_AREA_BYTES];		// portalarea visibility bits
 

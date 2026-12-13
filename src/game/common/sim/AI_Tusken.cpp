@@ -33,7 +33,7 @@ extern void NPC_TempLookTarget( gentity_t *self, int lookEntNum, int minLookTime
 extern qboolean G_ExpandPointToBBox( vec3_t point, const vec3_t mins, const vec3_t maxs, int ignore, int clipmask );
 extern void NPC_AimAdjust( int change );
 extern qboolean FlyingCreature( gentity_t *ent );
-extern int PM_AnimLength( int index, animNumber_t anim );
+extern int64_t PM_AnimLength( int index, animNumber_t anim );
 
 
 #define	MAX_VIEW_DIST		1024
@@ -122,8 +122,8 @@ void NPC_Tusken_Pain( gentity_t *self, gentity_t *inflictor, gentity_t *other, v
 {
 	self->NPC->localState = LSTATE_UNDERFIRE;
 
-	TIMER_Set( self, "duck", -1 );
-	TIMER_Set( self, "stand", 2000 );
+	TIMER_Set( self, "duck", DF3_MsToUs( -1 ) );
+	TIMER_Set( self, "stand", DF3_MsToUs( 2000 ) );
 
 	NPC_Pain( self, inflictor, other, point, damage, mod );
 
@@ -212,17 +212,17 @@ void NPC_BSTusken_Patrol( void )
 						{//an enemy
 							G_SetEnemy( NPC, level.alertEvents[alertEvent].owner );
 							//NPCInfo->enemyLastSeenTime = level.time;
-							TIMER_Set( NPC, "attackDelay", Q_irand( 500, 2500 ) );
+							TIMER_Set( NPC, "attackDelay", DF3_MsToUs( Q_irand( 500, 2500 ) ) );
 						}
 					}
 					else
 					{//FIXME: get more suspicious over time?
 						//Save the position for movement (if necessary)
 						VectorCopy( level.alertEvents[alertEvent].position, NPCInfo->investigateGoal );
-						NPCInfo->investigateDebounceTime = level.time + Q_irand( 500, 1000 );
+						NPCInfo->investigateDebounceTime = level.time + DF3_MsToUs( Q_irand( 500, 1000 ) );
 						if ( level.alertEvents[alertEvent].level == AEL_SUSPICIOUS )
 						{//suspicious looks longer
-							NPCInfo->investigateDebounceTime += Q_irand( 500, 2500 );
+							NPCInfo->investigateDebounceTime += DF3_MsToUs( Q_irand( 500, 2500 ) );
 						}
 					}
 				}
@@ -266,7 +266,7 @@ void NPC_Tusken_Taunt( void )
 {
 	NPC_SetAnim( NPC, SETANIM_BOTH, BOTH_TUSKENTAUNT1, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
 	TIMER_Set( NPC, "taunting", NPC->client->ps.torsoAnimTimer );
-	TIMER_Set( NPC, "duck", -1 );
+	TIMER_Set( NPC, "duck", DF3_MsToUs( -1 ) );
 }
 
 /*
@@ -343,13 +343,13 @@ void NPC_BSTusken_Attack( void )
 	float	strikeRange = (boundsMin + 40.0f);
 	bool	meleeRange	= (enemyDist<lungeRange);
 	bool	meleeWeapon	= (NPC->client->ps.weapon!=WP_TUSKEN_RIFLE);
-	bool	canSeeEnemy = ((level.time - NPCInfo->enemyLastSeenTime)<3000);
+	bool	canSeeEnemy = ((level.time - NPCInfo->enemyLastSeenTime)<DF3_MsToUs( 3000 ));
 
 	// Check To Start Taunting
 	//-------------------------
  	if (canSeeEnemy && !meleeRange && TIMER_Done(NPC, "tuskenTauntCheck"))
 	{
-		TIMER_Set(NPC, "tuskenTauntCheck", Q_irand(2000, 6000));
+		TIMER_Set(NPC, "tuskenTauntCheck", DF3_MsToUs( Q_irand(2000, 6000) ));
 		if (!Q_irand(0,3))
 		{
 			NPC_Tusken_Taunt();
@@ -419,10 +419,10 @@ void Tusken_StaffTrace( void )
 	int			boltIndex = gi.G2API_AddBolt(&NPC->ghoul2[NPC->weaponModel[0]], "*weapon");
 	if ( boltIndex != -1 )
 	{
-		int curTime = (cg.time?cg.time:level.time);
+		int64_t curTime = (cg.time?cg.time:level.time);
 		qboolean hit = qfalse;
 		int	lastHit = ENTITYNUM_NONE;
-		for ( int time = curTime-25; time <= curTime+25&&!hit; time += 25 )
+		for ( int64_t time = curTime - DF3_MsToUs( 25 ); time <= curTime + DF3_MsToUs( 25 ) && !hit; time += DF3_MsToUs( 25 ) )
 		{
 			mdxaBone_t	boltMatrix;
 			vec3_t		tip, dir, base, angles={0,NPC->currentAngles[YAW],0};
@@ -440,7 +440,7 @@ void Tusken_StaffTrace( void )
 	#ifndef FINAL_BUILD
 			if ( d_saberCombat->integer > 1 )
 			{
-				G_DebugLine(base, tip, 1000, 0x000000ff, qtrue);
+				G_DebugLine(base, tip, DF3_MsToUs( 1000 ), 0x000000ff, qtrue);
 			}
 	#endif
 			gi.trace( &trace, base, mins, maxs, tip, NPC->s.number, MASK_SHOT, G2_RETURNONHIT, 10 );

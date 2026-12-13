@@ -88,7 +88,7 @@ void touchLaserTrap( gentity_t *ent, gentity_t *other, trace_t *trace )
 		ent->e_ThinkFunc = thinkF_WP_prox_mine_think;
 	}
 
-	ent->nextthink = level.time + LT_ACTIVATION_DELAY;
+	ent->nextthink = level.time + DF3_MsToUs( LT_ACTIVATION_DELAY );
 }
 
 // copied from flechette prox above...which will not be used if this gets approved
@@ -132,12 +132,12 @@ void WP_prox_mine_think( gentity_t *ent )
 	{
 //		G_Sound( ent, G_SoundIndex( "sound/weapons/flechette/warning.wav" ));
 		ent->e_ThinkFunc = thinkF_WP_Explode;
-		ent->nextthink = level.time + 200;
+		ent->nextthink = level.time + DF3_MsToUs( 200 );
 	}
 	else
 	{
 		// we probably don't need to do this thinking logic very often...maybe this is fast enough?
-		ent->nextthink = level.time + 500;
+		ent->nextthink = level.time + DF3_MsToUs( 500 );
 	}
 }
 
@@ -235,7 +235,8 @@ static void WP_RemoveOldTraps( gentity_t *ent )
 	gentity_t	*found = NULL;
 	int			trapcount = 0, i;
 	int			foundLaserTraps[MAX_GENTITIES] = {ENTITYNUM_NONE};
-	int			trapcount_org, lowestTimeStamp;
+	int			trapcount_org;
+	int64_t	lowestTimeStamp;
 	int			removeMe;
 
 	// see how many there are now
@@ -318,7 +319,7 @@ void WP_PlaceLaserTrap( gentity_t *ent, qboolean alt_fire )
 		if ( alt_fire )
 		{
 			laserTrap->count = PROXIMITY_STYLE;
-			laserTrap->delay = level.time + 40000; // will auto-blow in 40 seconds.
+			laserTrap->delay = level.time + DF3_MsToUs( 40000 ); // will auto-blow in 40 seconds.
 			laserTrap->methodOfDeath = MOD_LASERTRIP_ALT;
 			laserTrap->splashMethodOfDeath = MOD_LASERTRIP_ALT;//? SPLASH;
 		}

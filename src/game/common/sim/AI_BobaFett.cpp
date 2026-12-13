@@ -141,7 +141,7 @@ void	Boba_Printf(const char * format, ...)
 
 	// Tack On The Standard Format Around The Given Format
 	//-----------------------------------------------------
-	Com_sprintf(nFormat, sizeof(nFormat), "[BOBA %8d] %s\n", level.time, format);
+	Com_sprintf(nFormat, sizeof(nFormat), "[BOBA %8d] %s\n", DF3_UsToMs( level.time ), format);
 
 
 	// Resolve Remaining Elipsis Parameters Into Newly Formated String
@@ -168,7 +168,7 @@ void	Boba_Printf(const char * format, ...)
 ////////////////////////////////////////////////////////////////////////////////////////
 // Defines
 ////////////////////////////////////////////////////////////////////////////////////////
-#define		BOBA_FLAMEDURATION			3000
+#define		BOBA_FLAMEDURATION			DF3_MsToUs( 3000 )
 #define		BOBA_FLAMETHROWRANGE		128
 #define		BOBA_FLAMETHROWSIZE			40
 #define		BOBA_FLAMETHROWDAMAGEMIN	1//10
@@ -318,7 +318,7 @@ qboolean Boba_StopKnockdown( gentity_t *self, gentity_t *pusher, const vec3_t pu
 
 	vec3_t	pDir, fwd, right, ang = {0, self->currentAngles[YAW], 0};
 	float	fDot, rDot;
-	int		strafeTime = Q_irand( 1000, 2000 );
+	int64_t	strafeTime = DF3_MsToUs( Q_irand( 1000, 2000 ) );
 
 	AngleVectors( ang, fwd, right, NULL );
 	VectorNormalize2( pushDir, pDir );
@@ -342,13 +342,13 @@ qboolean Boba_StopKnockdown( gentity_t *self, gentity_t *pusher, const vec3_t pu
 		{
 			tempCmd.rightmove = 127;
 			TIMER_Set( self, "strafeRight", strafeTime );
-			TIMER_Set( self, "strafeLeft", -1 );
+			TIMER_Set( self, "strafeLeft", DF3_MsToUs( -1 ) );
 		}
 		else
 		{
 			tempCmd.rightmove = -127;
 			TIMER_Set( self, "strafeLeft", strafeTime );
-			TIMER_Set( self, "strafeRight", -1 );
+			TIMER_Set( self, "strafeRight", DF3_MsToUs( -1 ) );
 		}
 		G_AddEvent( self, EV_JUMP, 0 );
 		if ( !Q_irand( 0, 1 ) )
@@ -389,7 +389,7 @@ qboolean Boba_Flying( gentity_t *self )
 bool	Boba_CanSeeEnemy( gentity_t *self )
 {
 	assert(self && self->NPC && self->client && self->client->NPC_class==CLASS_BOBAFETT);
- 	return ((level.time - self->NPC->enemyLastSeenTime)<1000);
+ 	return ((level.time - self->NPC->enemyLastSeenTime)<DF3_MsToUs( 1000 ));
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////
@@ -420,14 +420,14 @@ void Boba_FlyStart( gentity_t *self )
 		self->svFlags |= SVF_CUSTOM_GRAVITY;
 		self->client->moveType = MT_FLYSWIM;
 		//start jet effect
-		self->client->jetPackTime = level.time + Q_irand( 3000, 10000 );
+		self->client->jetPackTime = level.time + DF3_MsToUs( Q_irand( 3000, 10000 ) );
 		if ( self->genericBolt1 != -1 )
 		{
-			G_PlayEffect( G_EffectIndex( "boba/jetsp" ), self->playerModel, self->genericBolt1, self->s.number, self->currentOrigin, qtrue, qtrue );
+			G_PlayEffect( G_EffectIndex( "boba/jetsp" ), self->playerModel, self->genericBolt1, self->s.number, self->currentOrigin, DF3_MsToUs( 1 ), qtrue );
 		}
 		if ( self->genericBolt2 != -1 )
 		{
-			G_PlayEffect( G_EffectIndex( "boba/jetsp" ), self->playerModel, self->genericBolt2, self->s.number, self->currentOrigin, qtrue, qtrue );
+			G_PlayEffect( G_EffectIndex( "boba/jetsp" ), self->playerModel, self->genericBolt2, self->s.number, self->currentOrigin, DF3_MsToUs( 1 ), qtrue );
 		}
 
 		//take-off sound
@@ -467,8 +467,8 @@ void Boba_FlyStop( gentity_t *self )
 	if ( self->NPC )
 	{
 		self->count = 0; // SEEKER shot ammo count
-		TIMER_Set( self, "jetRecharge", Q_irand( 1000, 5000 ) );
-		TIMER_Set( self, "jumpChaseDebounce", Q_irand( 500, 2000 ) );
+		TIMER_Set( self, "jetRecharge", DF3_MsToUs( Q_irand( 1000, 5000 ) ) );
+		TIMER_Set( self, "jumpChaseDebounce", DF3_MsToUs( Q_irand( 500, 2000 ) ) );
 	}
 }
 
@@ -556,7 +556,7 @@ void Boba_StartFlameThrower( gentity_t *self )
 		TIMER_Set( self, "Boba_TacticsSelect",	BOBA_FLAMEDURATION);
 
 		G_SoundOnEnt( self, CHAN_WEAPON, "sound/weapons/boba/bf_flame.mp3" );
-		G_PlayEffect( G_EffectIndex("boba/fthrw"), self->playerModel, self->genericBolt3, self->s.number, self->s.origin, 1 );
+		G_PlayEffect( G_EffectIndex("boba/fthrw"), self->playerModel, self->genericBolt3, self->s.number, self->s.origin, DF3_MsToUs( 1 ) );
 
 		Boba_Printf("FlameThrower ON");
 	}
@@ -576,8 +576,8 @@ void Boba_DoFlameThrower( gentity_t *self )
 				NPC_SetAnim( self, SETANIM_TORSO, BOTH_FORCELIGHTNING_HOLD, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
 	 			self->client->ps.torsoAnimTimer  =	BOBA_FLAMEDURATION;
 				G_SoundOnEnt( self, CHAN_WEAPON, "sound/weapons/boba/bf_flame.mp3" );
-				G_PlayEffect( G_EffectIndex("boba/fthrw"), self->playerModel, self->genericBolt3, self->s.number, self->s.origin, 1 );
-				self->client->ps.forcePowerDuration[FP_LIGHTNING] = 1;
+				G_PlayEffect( G_EffectIndex("boba/fthrw"), self->playerModel, self->genericBolt3, self->s.number, self->s.origin, DF3_MsToUs( 1 ) );
+				self->client->ps.forcePowerDuration[FP_LIGHTNING] = DF3_MsToUs( 1 );
 			}
 			Boba_FireFlameThrower( self );
 		}
@@ -608,7 +608,7 @@ void		Boba_DoSniper( gentity_t *self)
 {
 	if (TIMER_Done(NPC, "PickNewSniperPoint"))
 	{
-		TIMER_Set(NPC, "PickNewSniperPoint", Q_irand(15000, 25000));
+		TIMER_Set(NPC, "PickNewSniperPoint", DF3_MsToUs( Q_irand(15000, 25000) ));
  		int		SniperPoint = NPC_FindCombatPoint(NPC->currentOrigin, 0, NPC->currentOrigin, CP_SNIPE|CP_CLEAR|CP_HAS_ROUTE|CP_TRYFAR|CP_HORZ_DIST_COLL, 0, -1);
 		if (SniperPoint!=-1)
 		{
@@ -629,7 +629,7 @@ void		Boba_DoSniper( gentity_t *self)
 	//--------------------------
 	if (NPCInfo->aiFlags&NPCAI_BLOCKED &&
 		NPC->client->moveType!=MT_FLYSWIM &&
-		((level.time - NPCInfo->blockedDebounceTime)>3000)
+		((level.time - NPCInfo->blockedDebounceTime)>DF3_MsToUs( 3000 ))
 		)
 	{
 		Boba_Printf("BLOCKED: Attempting Jump");
@@ -661,7 +661,7 @@ void	Boba_Fire()
 		switch (NPC->s.weapon)
 		{
 		case WP_ROCKET_LAUNCHER:
-			TIMER_Set( NPC, "nextAttackDelay", Q_irand(1000, 2000));
+			TIMER_Set( NPC, "nextAttackDelay", DF3_MsToUs( Q_irand(1000, 2000) ));
 
 			// Occasionally Shoot A Homing Missile
 			//-------------------------------------
@@ -669,12 +669,12 @@ void	Boba_Fire()
 			{
 				ucmd.buttons &= ~BUTTON_ATTACK;
 				ucmd.buttons |=  BUTTON_ALT_ATTACK;
-				NPC->client->fireDelay = Q_irand( 1000, 3000 );
+				NPC->client->fireDelay = DF3_MsToUs( Q_irand( 1000, 3000 ) );
 			}
 			break;
 
 		case WP_DISRUPTOR:
-			TIMER_Set(NPC, "nextAttackDelay", Q_irand(1000, 4000));
+			TIMER_Set(NPC, "nextAttackDelay", DF3_MsToUs( Q_irand(1000, 4000) ));
 
 			// Occasionally Alt-Fire
 			//-----------------------
@@ -682,7 +682,7 @@ void	Boba_Fire()
 			{
 				ucmd.buttons &= ~BUTTON_ATTACK;
 				ucmd.buttons |=  BUTTON_ALT_ATTACK;
-				NPC->client->fireDelay = Q_irand( 1000, 3000 );
+				NPC->client->fireDelay = DF3_MsToUs( Q_irand( 1000, 3000 ) );
 			}
 			break;
 
@@ -692,7 +692,7 @@ void	Boba_Fire()
 			{
  			 	if (Q_irand(0, (NPC->count*2)+3)>2)
 				{
-			 		TIMER_Set(NPC, "nextBlasterAltFireDecide", Q_irand(3000, 8000));
+			 		TIMER_Set(NPC, "nextBlasterAltFireDecide", DF3_MsToUs( Q_irand(3000, 8000) ));
 					if (!(NPCInfo->scriptFlags&SCF_ALT_FIRE))
 					{
 						Boba_Printf("ALT FIRE On");
@@ -702,7 +702,7 @@ void	Boba_Fire()
 				}
 				else
 				{
-					TIMER_Set(NPC, "nextBlasterAltFireDecide", Q_irand(2000, 5000));
+					TIMER_Set(NPC, "nextBlasterAltFireDecide", DF3_MsToUs( Q_irand(2000, 5000) ));
 					if ( (NPCInfo->scriptFlags&SCF_ALT_FIRE))
 					{
 						Boba_Printf("ALT FIRE Off");
@@ -791,7 +791,7 @@ void	Boba_TacticsSelect()
 {
 	// Don't Change Tactics For A Little While
 	//------------------------------------------
-	TIMER_Set(NPC, "Boba_TacticsSelect", Q_irand(8000, 15000));
+	TIMER_Set(NPC, "Boba_TacticsSelect", DF3_MsToUs( Q_irand(8000, 15000) ));
 	int		nextState = NPCInfo->localState;
 
 
@@ -851,7 +851,7 @@ void	Boba_TacticsSelect()
 			{
 				NPC_SetCombatPoint(SniperPoint);
 				NPC_SetMoveGoal( NPC, level.combatPoints[SniperPoint].origin, 20, qtrue, SniperPoint );
-				TIMER_Set(NPC, "PickNewSniperPoint", Q_irand(15000, 25000));
+				TIMER_Set(NPC, "PickNewSniperPoint", DF3_MsToUs( Q_irand(15000, 25000) ));
 				SnipePointsNear = true;
 			}
 		}
@@ -859,13 +859,13 @@ void	Boba_TacticsSelect()
 
  		if (SnipePointsNear && TIMER_Done(NPC, "Boba_NoSniperTime"))
 		{
-			TIMER_Set(NPC, "Boba_NoSniperTime", 120000);				// Don't snipe again for a while
-			TIMER_Set(NPC, "Boba_TacticsSelect", Q_irand(35000, 45000));// More patience here
+			TIMER_Set(NPC, "Boba_NoSniperTime", DF3_MsToUs( 120000 ));				// Don't snipe again for a while
+			TIMER_Set(NPC, "Boba_TacticsSelect", DF3_MsToUs( Q_irand(35000, 45000) ));// More patience here
 			nextState = BTS_SNIPER;
 		}
 		else if (AmbushPointNear)
 		{
-			TIMER_Set(NPC, "Boba_TacticsSelect", Q_irand(15000, 25000));// More patience here
+			TIMER_Set(NPC, "Boba_TacticsSelect", DF3_MsToUs( Q_irand(15000, 25000) ));// More patience here
 			nextState = BTS_AMBUSHWAIT;
 		}
 		else
@@ -1079,9 +1079,9 @@ void	Boba_Update()
 
 		if (!NPCInfo->surrenderTime)
 		{
-			if ((level.time - NPCInfo->enemyLastSeenTime)>20000 && TIMER_Done(NPC, "TooLongGoneRespawn"))
+			if ((level.time - NPCInfo->enemyLastSeenTime)>DF3_MsToUs( 20000 ) && TIMER_Done(NPC, "TooLongGoneRespawn"))
 			{
-				TIMER_Set(NPC, "TooLongGoneRespawn", 30000);	// Give him some time to get to you before trying again
+				TIMER_Set(NPC, "TooLongGoneRespawn", DF3_MsToUs( 30000 ));	// Give him some time to get to you before trying again
 				Boba_Printf("Gone Too Long, Attempting Respawn Even Though Not Hiding");
 				Boba_Respawn();
 			}
@@ -1143,11 +1143,11 @@ void	Boba_Update()
 			NPC_SetMoveGoal( NPC, level.combatPoints[cp].origin, 8, qtrue, cp );
 			if (NPC->count<6)
 			{
- 	 		 	NPCInfo->surrenderTime = level.time + Q_irand(5000, 10000) + 1000*(6-NPC->count);
+ 	 		 	NPCInfo->surrenderTime = level.time + DF3_MsToUs( Q_irand(5000, 10000) + 1000*(6-NPC->count) );
 			}
 			else
 			{
- 	 			NPCInfo->surrenderTime = level.time + Q_irand(5000, 10000);
+ 	 			NPCInfo->surrenderTime = level.time + DF3_MsToUs( Q_irand(5000, 10000) );
 			}
 		}
 		else
@@ -1164,9 +1164,9 @@ void	Boba_Update()
 ////////////////////////////////////////////////////////////////////////////////////////
 bool	Boba_Flee()
 {
-	bool	EnemyRecentlySeen	= ((level.time - NPCInfo->enemyLastSeenTime)<10000);
+	bool	EnemyRecentlySeen	= ((level.time - NPCInfo->enemyLastSeenTime)<DF3_MsToUs( 10000 ));
 	bool	ReachedEscapePoint	= (Distance(level.combatPoints[NPCInfo->combatPoint].origin, NPC->currentOrigin)<50.0f);
-	bool	HasBeenGoneEnough	= (level.time>NPCInfo->surrenderTime || (level.time - NPCInfo->enemyLastSeenTime)>400000);
+	bool	HasBeenGoneEnough	= (level.time>NPCInfo->surrenderTime || (level.time - NPCInfo->enemyLastSeenTime)>DF3_MsToUs( 400000 ));
 
 
 	// Is It Time To Come Back For Some More?
@@ -1176,7 +1176,7 @@ bool	Boba_Flee()
 		NPC->svFlags |= SVF_NOCLIENT;
 		if (HasBeenGoneEnough)
 		{
-			if ((level.time - NPCInfo->enemyLastSeenTime)>400000)
+			if ((level.time - NPCInfo->enemyLastSeenTime)>DF3_MsToUs( 400000 ))
 			{
 				Boba_Printf("  Gone Too Long, Attempting Respawn");
 			}
@@ -1186,12 +1186,12 @@ bool	Boba_Flee()
 				return true;
 			}
 		}
-	  	else if (ReachedEscapePoint && (NPCInfo->surrenderTime - level.time)>3000)
+	  	else if (ReachedEscapePoint && (NPCInfo->surrenderTime - level.time) > DF3_MsToUs( 3000 ))
 		{
  			if (TIMER_Done(NPC, "SpookPlayerTimer"))
 			{
 				vec3_t		testDirection;
-				TIMER_Set(NPC, "SpookPlayerTimer", Q_irand(2000, 10000));
+				TIMER_Set(NPC, "SpookPlayerTimer", DF3_MsToUs( Q_irand(2000, 10000) ));
 				switch(Q_irand(0, 1))
 				{
 				case 0:
@@ -1215,14 +1215,14 @@ bool	Boba_Flee()
 
 			if (BobaFootStepCount && TIMER_Done(NPC, "BobaFootStepFakeTimer"))
 			{
-				TIMER_Set(NPC, "BobaFootStepFakeTimer", Q_irand(300, 800));
+				TIMER_Set(NPC, "BobaFootStepFakeTimer", DF3_MsToUs( Q_irand(300, 800) ));
 				BobaFootStepCount --;
 				G_SoundAtSpot(BobaFootStepLoc, G_SoundIndex(va("sound/player/footsteps/boot%d", Q_irand(1,4))), qtrue);
 			}
 
 		 	if (TIMER_Done(NPC, "ResampleEnemyDirection") && NPC->enemy->resultspeed>10.0f)
 			{
-				TIMER_Set(NPC, "ResampleEnemyDirection", Q_irand(500, 1000));
+				TIMER_Set(NPC, "ResampleEnemyDirection", DF3_MsToUs( Q_irand(500, 1000) ));
 				AverageEnemyDirectionSamples ++;
 
 				vec3_t	moveDir;
@@ -1242,7 +1242,7 @@ bool	Boba_Flee()
 	}
 	else
 	{
-		NPCInfo->surrenderTime += 100;
+		NPCInfo->surrenderTime += DF3_MsToUs( 100 );
 	}
 
 	// Finish The Flame Thrower First...
@@ -1259,7 +1259,7 @@ bool	Boba_Flee()
 	if (!ReachedEscapePoint &&
 		NPCInfo->aiFlags&NPCAI_BLOCKED &&
 		NPC->client->moveType!=MT_FLYSWIM &&
-		((level.time - NPCInfo->blockedDebounceTime)>1000)
+		((level.time - NPCInfo->blockedDebounceTime)>DF3_MsToUs( 1000 ))
 		)
 	{
 		if (!Boba_CanSeeEnemy(NPC) && Distance(NPC->currentOrigin, level.combatPoints[NPCInfo->combatPoint].origin)<200)

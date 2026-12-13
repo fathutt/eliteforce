@@ -137,7 +137,7 @@ bool GameScriptHost::LoadScriptText(const std::string& name, std::string& outPat
 
 int64_t GameScriptHost::GetTimeUs()
 {
-	return static_cast<int64_t>(level.time) * 1000LL;
+	return level.time;
 }
 
 void GameScriptHost::Log(LogLevel level, int entityId, const std::string& msg)
@@ -765,7 +765,7 @@ void CDf3GameInterface::RunScript( const gentity_t *pEntity, const char *strScri
 		DebugPrint( WL_ERROR, "RunScript: Script was not found and could not be loaded!!! %s\n", strScriptName );
 		return;
 	}
-	DebugPrint( WL_VERBOSE, "%d Script %s executed by %s %s\n", level.time, strScriptName, pEntity->classname, pEntity->targetname );
+	DebugPrint( WL_VERBOSE, "%d Script %s executed by %s %s\n", DF3_UsToMs( level.time ), strScriptName, pEntity->classname, pEntity->targetname );
 }
 
 void CDf3GameInterface::Svcmd( void )

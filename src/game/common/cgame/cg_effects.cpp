@@ -123,12 +123,12 @@ localEntity_t *CG_MakeExplosion( vec3_t origin, vec3_t dir,
 CG_AddTempLight
 ====================
 */
-localEntity_t *CG_AddTempLight( vec3_t origin, float scale, vec3_t color, int msec )
+localEntity_t *CG_AddTempLight( vec3_t origin, float scale, vec3_t color, int64_t duration )
 {
 	localEntity_t	*ex;
 
-	if ( msec <= 0 ) {
-		CG_Error( "CG_AddTempLight: msec = %i", msec );
+	if ( duration <= 0 ) {
+		CG_Error( "CG_AddTempLight: duration = %i", DF3_UsToMs( duration ) );
 	}
 
 	ex = CG_AllocLocalEntity();
@@ -136,7 +136,7 @@ localEntity_t *CG_AddTempLight( vec3_t origin, float scale, vec3_t color, int ms
 	ex->leType = LE_LIGHT;
 
 	ex->startTime = cg.time;
-	ex->endTime = ex->startTime + msec;
+	ex->endTime = ex->startTime + duration;
 
 	// set origin
 	VectorCopy ( origin, ex->refEntity.origin);
@@ -157,7 +157,7 @@ intensity ranges from 1 (minor tremble) to 16 (major quake)
 -------------------------
 */
 
-void CG_ExplosionEffects( vec3_t origin, float intensity, int radius, int time )
+void CG_ExplosionEffects( vec3_t origin, float intensity, int radius, int64_t time )
 {
 	//FIXME: When exactly is the vieworg calculated in relation to the rest of the frame?s
 
@@ -591,7 +591,7 @@ void CG_Chunks( int owner, vec3_t origin, const vec3_t normal, const vec3_t mins
 
 			re->hModel = chunkModel;
 			le->leType = LE_FRAGMENT;
-			le->endTime = cg.time + 1300 + Q_flrand(0.0f, 1.0f) * 900;
+			le->endTime = cg.time + DF3_MsToUs( 1300 ) + DF3_MsFToUs( Q_flrand(0.0f, 1.0f) * 900.0f );
 
 			// spawn chunk roughly in the bbox of the thing...bias towards center in case thing blowing up doesn't complete fill its bbox.
 			for( j = 0; j < 3; j++ )
@@ -635,7 +635,7 @@ void CG_Chunks( int owner, vec3_t origin, const vec3_t normal, const vec3_t mins
 	}
 }
 
-void CG_TestLine( vec3_t start, vec3_t end, int time, unsigned int color, int radius )
+void CG_TestLine( vec3_t start, vec3_t end, int64_t time, unsigned int color, int radius )
 {
 	localEntity_t	*le;
 	refEntity_t		*re;
@@ -644,12 +644,12 @@ void CG_TestLine( vec3_t start, vec3_t end, int time, unsigned int color, int ra
 	le->leType = LE_LINE;
 	le->startTime = cg.time;
 	le->endTime = cg.time + time;
-	le->lifeRate = 1.0 / ( le->endTime - le->startTime );
+	le->lifeRate = 1.0f / DF3_UsToMsF( le->endTime - le->startTime );
 
 	re = &le->refEntity;
 	VectorCopy( start, re->origin );
 	VectorCopy( end, re->oldorigin);
-	re->shaderTime = cg.time / 1000.0f;
+	re->shaderTime = DF3_UsToSecF( cg.time );
 
 	re->reType = RT_LINE;
 	re->radius = 0.5*radius;
@@ -724,8 +724,8 @@ static void CG_DoGlassQuad( vec3_t p[4], vec2_t uv[4], bool stick, int time, vec
 			vel, accel,				// motion
 			0.15f, 0.0f, 85.0f,		// alpha start, alpha end, alpha parm ( begin alpha fade when 85% of life is complete )
 			rgb1, rgb1, 0.0f,		// rgb start, rgb end, rgb parm ( not used )
-			rotDelta, bounce, time,	// rotation amount, bounce, and time to delay motion for ( zero if no delay );
-			3500 + Q_flrand(0.0f, 1.0f) * 1000,	// life
+			rotDelta, bounce, DF3_MsToUs( time ),	// rotation amount, bounce, and time to delay motion for ( zero if no delay );
+			DF3_MsFToUs( 3500.0f + Q_flrand(0.0f, 1.0f) * 1000.0f ),	// life
 			cgi_R_RegisterShader( "gfx/misc/test_crackle" ),
 			FX_APPLY_PHYSICS | FX_ALPHA_NONLINEAR | FX_USE_ALPHA );
 
@@ -1076,7 +1076,7 @@ void CG_DrawTargetBeam( vec3_t start, vec3_t end, vec3_t norm, const char *beamF
 	}
 }
 
-void CG_PlayEffectBolted( const char *fxName, const int modelIndex, const int boltIndex, const int entNum, vec3_t origin, int iLoopTime, const bool isRelative )
+void CG_PlayEffectBolted( const char *fxName, const int modelIndex, const int boltIndex, const int entNum, vec3_t origin, int64_t iLoopTime, const bool isRelative )
 {
 	vec3_t	axis[3];//FIXME: shouldn't this be initialized to something?  It isn't in the EV_PLAY_EFFECT call... irrelevant?
 	int		boltInfo;
@@ -1098,7 +1098,7 @@ void CG_PlayEffectBolted( const char *fxName, const int modelIndex, const int bo
 								isRelative );	//iLoopTime 0 = not looping, 1 for infinite, else duration
 }
 
-void CG_PlayEffectIDBolted( const int fxID, const int modelIndex, const int boltIndex, const int entNum, vec3_t origin, int iLoopTime, const bool isRelative )
+void CG_PlayEffectIDBolted( const int fxID, const int modelIndex, const int boltIndex, const int entNum, vec3_t origin, int64_t iLoopTime, const bool isRelative )
 {
 	const char *fxName = CG_ConfigString( CS_EFFECTS + fxID );
 	CG_PlayEffectBolted( fxName, modelIndex, boltIndex, entNum, origin, iLoopTime, isRelative );

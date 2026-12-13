@@ -41,8 +41,8 @@ gentity_t *ent_list[MAX_GENTITIES];
 
 // some naughty little things that are used cg side
 int g_rocketLockEntNum = ENTITYNUM_NONE;
-int g_rocketLockTime = 0;
-int	g_rocketSlackTime = 0;
+int64_t g_rocketLockTime = 0;
+int64_t g_rocketSlackTime = 0;
 
 void G_ResetWeaponState( void )
 {
@@ -137,7 +137,7 @@ gentity_t *CreateMissile( vec3_t org, vec3_t dir, float vel, int life, gentity_t
 
 	missile = G_Spawn();
 
-	missile->nextthink = level.time + life;
+	missile->nextthink = level.time + DF3_MsToUs( life );
 	missile->e_ThinkFunc = thinkF_G_FreeEntity;
 	missile->s.eType = ET_MISSILE;
 	missile->owner = owner;
@@ -232,7 +232,7 @@ void WP_Explode( gentity_t *self )
 
 	G_SetOrigin( self, self->currentOrigin );
 
-	self->nextthink = level.time + 50;
+	self->nextthink = level.time + DF3_MsToUs( 50 );
 	self->e_ThinkFunc = thinkF_G_FreeEntity;
 }
 
@@ -1087,11 +1087,11 @@ void misc_weapon_shooter_fire( gentity_t *self )
 		self->e_ThinkFunc = thinkF_misc_weapon_shooter_fire;
 		if (self->random)
 		{
-			self->nextthink = level.time + self->wait + (int)(Q_flrand(0.0f, 1.0f)*self->random);
+			self->nextthink = level.time + DF3_MsFToUs( self->wait ) + DF3_MsToUs( (int)(Q_flrand(0.0f, 1.0f)*self->random) );
 		}
 		else
 		{
-			self->nextthink = level.time + self->wait;
+			self->nextthink = level.time + DF3_MsFToUs( self->wait );
 		}
 	}
 }
@@ -1101,7 +1101,7 @@ void misc_weapon_shooter_use ( gentity_t *self, gentity_t *other, gentity_t *act
 	if ( self->e_ThinkFunc == thinkF_misc_weapon_shooter_fire )
 	{//repeating fire, stop
 		self->e_ThinkFunc = thinkF_NULL;
-		self->nextthink = -1;
+		self->nextthink = DF3_MsToUs( -1 );
 		return;
 	}
 	//otherwise, fire
@@ -1147,7 +1147,7 @@ void SP_misc_weapon_shooter( gentity_t *self )
 	//set where our muzzle is
 	VectorCopy( self->s.origin, self->client->renderInfo.muzzlePoint );
 	//permanently updated
-	self->client->renderInfo.mPCalcTime = Q3_INFINITE;
+	self->client->renderInfo.mPCalcTime = TIME_INFINITE;
 
 	//set up to link
 	if ( self->target )

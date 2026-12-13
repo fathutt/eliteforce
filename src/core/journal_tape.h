@@ -176,21 +176,6 @@ inline uint32_t CombineWorldCrc( int64_t svTime, uint32_t crcPlayer, uint32_t cr
 	return total.finish();
 }
 
-// Temporary ENG-17 verification shim (removed in ENG-13): verifies svTime is an
-// exact multiple of 1000 us and hashes svTime / 1000 at pre-ENG-17 32-bit width.
-inline bool CombineWorldCrcMsCompat( int64_t svTime, uint32_t crcPlayer, uint32_t crcEntities, uint32_t crcConfig, uint32_t &outTotal ) {
-	if ( ( svTime % 1000LL ) != 0 ) {
-		return false;
-	}
-	Crc32 total;
-	total.updateI32( static_cast<int32_t>( svTime / 1000LL ) );
-	total.updateU32( crcPlayer );
-	total.updateU32( crcEntities );
-	total.updateU32( crcConfig );
-	outTotal = total.finish();
-	return true;
-}
-
 namespace detail {
 
 template <typename WriteFn>

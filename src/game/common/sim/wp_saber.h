@@ -60,8 +60,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // definition in shared wp_saberLoad.cpp carries no default of its own.
 extern void WP_SaberSetDefaults( saberInfo_t *saber, qboolean setColors = qtrue );
 
-#define	SABER_LOCK_TIME			10000
-#define	SABER_LOCK_DELAYED_TIME 9500
+#define	SABER_LOCK_TIME			DF3_MsToUs( 10000 )
+#define	SABER_LOCK_DELAYED_TIME DF3_MsToUs( 9500 )
 typedef enum
 {
 	LOCK_VICTORY = 0,//one side won
@@ -171,7 +171,7 @@ extern float forceJumpHeightMax[];
 
 extern float forcePushPullRadius[];
 
-extern void ForceSpeed( gentity_t *self, int duration = 0 );
+extern void ForceSpeed( gentity_t *self, int64_t duration = 0 );
 extern float forceSpeedValue[];
 extern float forceSpeedRangeMod[];
 extern float forceSpeedFOVMod[];

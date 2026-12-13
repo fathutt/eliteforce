@@ -36,7 +36,7 @@ extern qboolean InFront( vec3_t spot, vec3_t from, vec3_t fromAngles, float thre
 extern void G_StartMatrixEffect( gentity_t *ent, int meFlags = 0, int length = 1000, float timeScale = 0.0f, int spinTime = 0 );
 extern void ForceJump( gentity_t *self, usercmd_t *ucmd );
 extern void NPC_ClearLookTarget( gentity_t *self );
-extern void NPC_SetLookTarget( gentity_t *self, int entNum, int clearTime );
+extern void NPC_SetLookTarget( gentity_t *self, int entNum, int64_t clearTime );
 extern void NPC_TempLookTarget( gentity_t *self, int lookEntNum, int minLookTime, int maxLookTime );
 extern qboolean G_ExpandPointToBBox( vec3_t point, const vec3_t mins, const vec3_t maxs, int ignore, int clipmask );
 extern qboolean NPC_CheckEnemyStealth( void );
@@ -53,7 +53,7 @@ extern qboolean WP_ForcePowerAvailable( gentity_t *self, forcePowers_t forcePowe
 extern void WP_ForcePowerStop( gentity_t *self, forcePowers_t forcePower );
 extern void WP_KnockdownTurret( gentity_t *self, gentity_t *pas );
 extern void WP_DeactivateSaber( gentity_t *self, qboolean clearLength = qfalse );
-extern int PM_AnimLength( int index, animNumber_t anim );
+extern int64_t PM_AnimLength( int index, animNumber_t anim );
 extern qboolean PM_SaberInStart( int move );
 extern qboolean PM_SaberInSpecialAttack( int anim );
 extern qboolean PM_SaberInAttack( int move );
@@ -102,7 +102,7 @@ void Tavion_SithSwordRecharge( void );
 qboolean Rosh_BeingHealed( gentity_t *self );
 
 static qboolean enemy_in_striking_range = qfalse;
-static int	jediSpeechDebounceTime[TEAM_NUM_TEAMS];//used to stop several jedi from speaking all at once
+static int64_t	jediSpeechDebounceTime[TEAM_NUM_TEAMS];//used to stop several jedi from speaking all at once
 
 void AI_ResetJediState( void )
 {
@@ -182,7 +182,7 @@ void Jedi_PlayBlockedPushSound( gentity_t *self )
 	else if ( self->health > 0 && self->NPC && self->NPC->blockedSpeechDebounceTime < level.time )
 	{
 		G_AddVoiceEvent( self, EV_PUSHFAIL, 3000 );
-		self->NPC->blockedSpeechDebounceTime = level.time + 3000;
+		self->NPC->blockedSpeechDebounceTime = level.time + DF3_MsToUs( 3000 );
 	}
 }
 
@@ -195,7 +195,7 @@ void Jedi_PlayDeflectSound( gentity_t *self )
 	else if ( self->health > 0 && self->NPC && self->NPC->blockedSpeechDebounceTime < level.time )
 	{
 		G_AddVoiceEvent( self, Q_irand( EV_DEFLECT1, EV_DEFLECT3 ), 3000 );
-		self->NPC->blockedSpeechDebounceTime = level.time + 3000;
+		self->NPC->blockedSpeechDebounceTime = level.time + DF3_MsToUs( 3000 );
 	}
 }
 
@@ -248,7 +248,7 @@ qboolean Jedi_StopKnockdown( gentity_t *self, gentity_t *pusher, const vec3_t pu
 
 	vec3_t	pDir, fwd, right, ang = {0, self->currentAngles[YAW], 0};
 	float	fDot, rDot;
-	int		strafeTime = Q_irand( 1000, 2000 );
+	int64_t	strafeTime = DF3_MsToUs( Q_irand( 1000, 2000 ) );
 
 	AngleVectors( ang, fwd, right, NULL );
 	VectorNormalize2( pushDir, pDir );
@@ -271,13 +271,13 @@ qboolean Jedi_StopKnockdown( gentity_t *self, gentity_t *pusher, const vec3_t pu
 	{
 		tempCmd.rightmove = 127;
 		TIMER_Set( self, "strafeRight", strafeTime );
-		TIMER_Set( self, "strafeLeft", -1 );
+		TIMER_Set( self, "strafeLeft", DF3_MsToUs( -1 ) );
 	}
 	else
 	{
 		tempCmd.rightmove = -127;
 		TIMER_Set( self, "strafeLeft", strafeTime );
-		TIMER_Set( self, "strafeRight", -1 );
+		TIMER_Set( self, "strafeRight", DF3_MsToUs( -1 ) );
 	}
 	G_AddEvent( self, EV_JUMP, 0 );
 	if ( !Q_irand( 0, 1 ) )
@@ -331,10 +331,10 @@ void Tavion_ScepterDamage( void )
 
 	if ( NPC->genericBolt1 != -1 )
 	{
-		int curTime = (cg.time?cg.time:level.time);
+		int64_t curTime = (cg.time?cg.time:level.time);
 		qboolean hit = qfalse;
 		int	lastHit = ENTITYNUM_NONE;
-		for ( int time = curTime-25; time <= curTime+25&&!hit; time += 25 )
+		for ( int64_t time = curTime - DF3_MsToUs( 25 ); time <= curTime + DF3_MsToUs( 25 ) && !hit; time += DF3_MsToUs( 25 ) )
 		{
 			mdxaBone_t	boltMatrix;
 			vec3_t		tip, dir, base, angles={0,NPC->currentAngles[YAW],0};
@@ -350,7 +350,7 @@ void Tavion_ScepterDamage( void )
 	#ifndef FINAL_BUILD
 			if ( d_saberCombat->integer > 1 )
 			{
-				G_DebugLine(base, tip, 1000, 0x000000ff, qtrue);
+				G_DebugLine(base, tip, DF3_MsToUs( 1000 ), 0x000000ff, qtrue);
 			}
 	#endif
 			gi.trace( &trace, base, vec3_origin, vec3_origin, tip, NPC->s.number, MASK_SHOT, G2_RETURNONHIT, 10 );
@@ -523,7 +523,7 @@ void Tavion_StartScepterBeam( void )
 	G_SoundOnEnt( NPC, CHAN_ITEM, "sound/weapons/scepter/beam_warmup.wav" );
 	NPC->client->ps.legsAnimTimer = NPC->client->ps.torsoAnimTimer = 0;
 	NPC_SetAnim( NPC, SETANIM_BOTH, BOTH_SCEPTER_START, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
-	NPC->client->ps.torsoAnimTimer += 200;
+	NPC->client->ps.torsoAnimTimer += DF3_MsToUs( 200 );
 	NPC->painDebounceTime = level.time + NPC->client->ps.torsoAnimTimer;
 	NPC->client->ps.pm_time = NPC->client->ps.torsoAnimTimer;
 	NPC->client->ps.pm_flags |= PMF_TIME_KNOCKBACK;
@@ -562,9 +562,9 @@ void Tavion_SithSwordRecharge( void )
 		NPC->client->ps.pm_flags |= PMF_TIME_KNOCKBACK;
 		VectorClear( NPC->client->ps.velocity );
 		VectorClear( NPC->client->ps.moveDir );
-		NPC->client->ps.powerups[PW_INVINCIBLE] = level.time + NPC->client->ps.torsoAnimTimer + 10000;
-		G_PlayEffect( G_EffectIndex( "scepter/invincibility.efx" ), NPC->playerModel, 0, NPC->s.number, NPC->currentOrigin, NPC->client->ps.torsoAnimTimer + 10000, qfalse );
-		TIMER_Set( NPC, "rechargeDebounce", NPC->client->ps.torsoAnimTimer + 10000 + Q_irand(10000,20000) );
+		NPC->client->ps.powerups[PW_INVINCIBLE] = level.time + NPC->client->ps.torsoAnimTimer + DF3_MsToUs( 10000 );
+		G_PlayEffect( G_EffectIndex( "scepter/invincibility.efx" ), NPC->playerModel, 0, NPC->s.number, NPC->currentOrigin, NPC->client->ps.torsoAnimTimer + DF3_MsToUs( 10000 ), qfalse );
+		TIMER_Set( NPC, "rechargeDebounce", NPC->client->ps.torsoAnimTimer + DF3_MsToUs( 10000 + Q_irand(10000,20000) ) );
 		NPC->count--;
 		//now you have a chance of killing her
 		NPC->flags &= ~FL_UNDYING;
@@ -585,8 +585,8 @@ void Jedi_Cloak( gentity_t *self )
 		}
 		if ( !self->client->ps.powerups[PW_CLOAKED] )
 		{//cloak
-			self->client->ps.powerups[PW_CLOAKED] = Q3_INFINITE;
-			self->client->ps.powerups[PW_UNCLOAKING] = level.time + 2000;
+			self->client->ps.powerups[PW_CLOAKED] = TIME_INFINITE;
+			self->client->ps.powerups[PW_UNCLOAKING] = level.time + DF3_MsToUs( 2000 );
 			//FIXME: debounce attacks?
 			//FIXME: temp sound
 			G_SoundOnEnt( self, CHAN_ITEM, "sound/chars/shadowtrooper/cloak.wav" );
@@ -601,7 +601,7 @@ void Jedi_Decloak( gentity_t *self )
 		if ( self->client->ps.powerups[PW_CLOAKED] )
 		{//Uncloak
 			self->client->ps.powerups[PW_CLOAKED] = 0;
-			self->client->ps.powerups[PW_UNCLOAKING] = level.time + 2000;
+			self->client->ps.powerups[PW_UNCLOAKING] = level.time + DF3_MsToUs( 2000 );
 			//FIXME: temp sound
 			G_SoundOnEnt( self, CHAN_ITEM, "sound/chars/shadowtrooper/decloak.wav" );
 		}
@@ -680,7 +680,7 @@ static void Jedi_AggressionErosion( int amt )
 {
 	if ( TIMER_Done( NPC, "roamTime" ) )
 	{//the longer we're not alerted and have no enemy, the more our aggression goes down
-		TIMER_Set( NPC, "roamTime", Q_irand( 2000, 5000 ) );
+		TIMER_Set( NPC, "roamTime", DF3_MsToUs( Q_irand( 2000, 5000 ) ) );
 		Jedi_Aggression( NPC, amt );
 	}
 
@@ -724,7 +724,7 @@ void NPC_Jedi_RateNewEnemy( gentity_t *self, gentity_t *enemy )
 	Jedi_Aggression( self, newAggression - self->NPC->stats.aggression );
 
 	//don't taunt right away
-	TIMER_Set( self, "chatter", Q_irand( 4000, 7000 ) );
+	TIMER_Set( self, "chatter", DF3_MsToUs( Q_irand( 4000, 7000 ) ) );
 }
 
 static void Jedi_Rage( void )
@@ -788,14 +788,14 @@ static qboolean Jedi_BattleTaunt( void )
 			if ( event != -1 )
 			{
 				G_AddVoiceEvent( NPC, event, 3000 );
-				jediSpeechDebounceTime[NPC->client->playerTeam] = NPCInfo->blockedSpeechDebounceTime = level.time + 6000;
+				jediSpeechDebounceTime[NPC->client->playerTeam] = NPCInfo->blockedSpeechDebounceTime = level.time + DF3_MsToUs( 6000 );
 				if ( (NPCInfo->aiFlags&NPCAI_ROSH) )
 				{
-					TIMER_Set( NPC, "chatter", Q_irand( 8000, 20000 ) );
+					TIMER_Set( NPC, "chatter", DF3_MsToUs( Q_irand( 8000, 20000 ) ) );
 				}
 				else
 				{
-					TIMER_Set( NPC, "chatter", Q_irand( 5000, 10000 ) );
+					TIMER_Set( NPC, "chatter", DF3_MsToUs( Q_irand( 5000, 10000 ) ) );
 				}
 
 				if ( NPC->enemy && NPC->enemy->NPC && NPC->enemy->s.weapon == WP_SABER && NPC->enemy->client && NPC->enemy->client->NPC_class == CLASS_JEDI )
@@ -1000,7 +1000,7 @@ static void Jedi_HoldPosition( void )
 	/*
 	if ( TIMER_Done( NPC, "stand" ) )
 	{
-		TIMER_Set( NPC, "duck", Q_irand( 2000, 4000 ) );
+		TIMER_Set( NPC, "duck", DF3_MsToUs( Q_irand( 2000, 4000 ) ) );
 	}
 	*/
 }
@@ -1101,7 +1101,7 @@ static void Jedi_StartBackOff( void )
 	TIMER_Set( NPC, "moveright", -level.time );
 	TIMER_Set( NPC, "moveleft", -level.time );
 	TIMER_Set( NPC, "movecenter", -level.time );
-	TIMER_Set( NPC, "moveback", 1000 );
+	TIMER_Set( NPC, "moveback", DF3_MsToUs( 1000 ) );
 	ucmd.forwardmove = -127;
 	ucmd.rightmove = 0;
 	ucmd.upmove = 0;
@@ -1109,7 +1109,7 @@ static void Jedi_StartBackOff( void )
 	{
 		Com_Printf( "%s backing off from spin attack!\n", NPC->NPC_type );
 	}
-	TIMER_Set( NPC, "specialEvasion", 1000 );
+	TIMER_Set( NPC, "specialEvasion", DF3_MsToUs( 1000 ) );
 	TIMER_Set( NPC, "noRetreat", -level.time );
 	if ( PM_PainAnim(NPC->client->ps.legsAnim) )
 	{
@@ -1252,12 +1252,12 @@ static void Jedi_CheckDecreaseSaberAnimLevel( void )
 		{
 			//Jedi_AdjustSaberAnimLevel( NPC, (NPC->client->ps.saberAnimLevel-1) );//drop
 			Jedi_AdjustSaberAnimLevel( NPC, Q_irand( SS_FAST, SS_STRONG ));//random
-			TIMER_Set( NPC, "saberLevelDebounce", Q_irand( 3000, 10000 ) );
+			TIMER_Set( NPC, "saberLevelDebounce", DF3_MsToUs( Q_irand( 3000, 10000 ) ) );
 		}
 	}
 	else
 	{
-		TIMER_Set( NPC, "saberLevelDebounce", Q_irand( 1000, 5000 ) );
+		TIMER_Set( NPC, "saberLevelDebounce", DF3_MsToUs( Q_irand( 1000, 5000 ) ) );
 	}
 }
 
@@ -1317,13 +1317,13 @@ static qboolean Jedi_DecideKick( void )
 void Kyle_GrabEnemy( void )
 {
 	WP_SabersCheckLock2( NPC, NPC->enemy, (sabersLockMode_t)Q_irand(LOCK_KYLE_GRAB1,LOCK_KYLE_GRAB2) );//LOCK_KYLE_GRAB3
-	TIMER_Set( NPC, "grabEnemyDebounce", NPC->client->ps.torsoAnimTimer + Q_irand( 4000, 20000 ) );
+	TIMER_Set( NPC, "grabEnemyDebounce", NPC->client->ps.torsoAnimTimer + DF3_MsToUs( Q_irand( 4000, 20000 ) ) );
 }
 
 void Kyle_TryGrab( void )
 {
 	NPC_SetAnim( NPC, SETANIM_BOTH, BOTH_KYLE_GRAB, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
-	NPC->client->ps.torsoAnimTimer += 200;
+	NPC->client->ps.torsoAnimTimer += DF3_MsToUs( 200 );
 	NPC->client->ps.weaponTime = NPC->client->ps.torsoAnimTimer;
 	NPC->client->ps.saberMove = NPC->client->ps.saberMoveNext = LS_READY;
 	VectorClear( NPC->client->ps.velocity );
@@ -1347,7 +1347,7 @@ qboolean Kyle_CanDoGrab( void )
 				{//me and enemy are on ground
 					if ( !PM_InOnGroundAnim( &NPC->enemy->client->ps ) )
 					{
-						if ( (NPC->client->ps.weaponTime <= 200||NPC->client->ps.torsoAnim==BOTH_KYLE_GRAB)
+						if ( (NPC->client->ps.weaponTime <= DF3_MsToUs( 200 )||NPC->client->ps.torsoAnim==BOTH_KYLE_GRAB)
 							&& !NPC->client->ps.saberInFlight )
 						{
 							if ( fabs(NPC->enemy->currentOrigin[2]-NPC->currentOrigin[2])<=8.0f )
@@ -1396,7 +1396,7 @@ static void Jedi_CombatDistance( int enemy_dist )
 	else if ( !TIMER_Done( NPC, "gripping" ) )
 	{//stopped gripping, clear timers just in case
 		TIMER_Set( NPC, "gripping", -level.time );
-		TIMER_Set( NPC, "attackDelay", Q_irand( 0, 1000 ) );
+		TIMER_Set( NPC, "attackDelay", DF3_MsToUs( Q_irand( 0, 1000 ) ) );
 	}
 
 	if ( NPC->client->ps.forcePowersActive&(1<<FP_DRAIN) &&
@@ -1407,7 +1407,7 @@ static void Jedi_CombatDistance( int enemy_dist )
 	else if ( !TIMER_Done( NPC, "draining" ) )
 	{//stopped draining, clear timers just in case
 		TIMER_Set( NPC, "draining", -level.time );
-		TIMER_Set( NPC, "attackDelay", Q_irand( 0, 1000 ) );
+		TIMER_Set( NPC, "attackDelay", DF3_MsToUs( Q_irand( 0, 1000 ) ) );
 	}
 
 	if ( NPC->client->NPC_class == CLASS_BOBAFETT )
@@ -1438,7 +1438,7 @@ static void Jedi_CombatDistance( int enemy_dist )
 	}
 	else if ( NPC->client->ps.torsoAnim == BOTH_KYLE_GRAB )
 	{//see if we grabbed enemy
-		if ( NPC->client->ps.torsoAnimTimer <= 200 )
+		if ( NPC->client->ps.torsoAnimTimer <= DF3_MsToUs( 200 ) )
 		{
 			if ( Kyle_CanDoGrab()
 				&& NPC_EnemyRangeFromBolt( NPC->handRBolt ) <= 72.0f )
@@ -1489,7 +1489,7 @@ static void Jedi_CombatDistance( int enemy_dist )
 			}
 			TIMER_Set( NPC, "taunting", -level.time );
 		}
-		else if ( NPC->client->ps.torsoAnim == BOTH_GESTURE1 && NPC->client->ps.torsoAnimTimer < 2000 )
+		else if ( NPC->client->ps.torsoAnim == BOTH_GESTURE1 && NPC->client->ps.torsoAnimTimer < DF3_MsToUs( 2000 ) )
 		{//we're almost done with our special taunt
 			//FIXME: this doesn't always work, for some reason
 			if ( !NPC->client->ps.saberInFlight )
@@ -1508,13 +1508,13 @@ static void Jedi_CombatDistance( int enemy_dist )
 		{//lost 'em
 			NPC->client->ps.saberEventFlags &= ~SEF_LOCK_WON;
 		}
-		if ( NPC->enemy->painDebounceTime + 2000 < level.time )
+		if ( NPC->enemy->painDebounceTime + DF3_MsToUs( 2000 ) < level.time )
 		{//the window of opportunity is gone
 			NPC->client->ps.saberEventFlags &= ~SEF_LOCK_WON;
 		}
 		//don't strafe?
-		TIMER_Set( NPC, "strafeLeft", -1 );
-		TIMER_Set( NPC, "strafeRight", -1 );
+		TIMER_Set( NPC, "strafeLeft", DF3_MsToUs( -1 ) );
+		TIMER_Set( NPC, "strafeRight", DF3_MsToUs( -1 ) );
 	}
 	else if ( NPC->enemy->client
 		&& NPC->enemy->s.weapon == WP_SABER
@@ -1562,8 +1562,8 @@ static void Jedi_CombatDistance( int enemy_dist )
 				&& WP_ForcePowerUsable( NPC, FP_DRAIN, 20 )//know how to drain and have enough power
 				&& !Q_irand( 0, 2 ) )
 			{//drain
-				TIMER_Set( NPC, "draining", 3000 );
-				TIMER_Set( NPC, "attackDelay", 3000 );
+				TIMER_Set( NPC, "draining", DF3_MsToUs( 3000 ) );
+				TIMER_Set( NPC, "attackDelay", DF3_MsToUs( 3000 ) );
 				Jedi_Advance();
 				return;
 			}
@@ -1574,7 +1574,7 @@ static void Jedi_CombatDistance( int enemy_dist )
 					if ( G_PickAutoMultiKick( NPC, qfalse, qtrue ) != LS_NONE
 						|| (G_CanKickEntity(NPC, NPC->enemy ) && G_PickAutoKick( NPC, NPC->enemy, qtrue ) != LS_NONE ) )
 					{//kicked!
-						TIMER_Set( NPC, "kickDebounce", Q_irand( 3000, 10000 ) );
+						TIMER_Set( NPC, "kickDebounce", DF3_MsToUs( Q_irand( 3000, 10000 ) ) );
 						return;
 					}
 				}
@@ -1590,8 +1590,8 @@ static void Jedi_CombatDistance( int enemy_dist )
 		&& !Q_irand( 0, 10 )
 		&& InFront( NPC->enemy->currentOrigin, NPC->currentOrigin, NPC->client->ps.viewangles, 0.2f ) )
 	{
-		TIMER_Set( NPC, "draining", 3000 );
-		TIMER_Set( NPC, "attackDelay", 3000 );
+		TIMER_Set( NPC, "draining", DF3_MsToUs( 3000 ) );
+		TIMER_Set( NPC, "attackDelay", DF3_MsToUs( 3000 ) );
 		Jedi_Advance();
 		return;
 	}
@@ -1614,7 +1614,7 @@ static void Jedi_CombatDistance( int enemy_dist )
 			if ( G_PickAutoMultiKick( NPC, qfalse, qtrue ) != LS_NONE
 				|| (G_CanKickEntity(NPC, NPC->enemy ) && G_PickAutoKick( NPC, NPC->enemy, qtrue ) != LS_NONE ) )
 			{//kicked!
-				TIMER_Set( NPC, "kickDebounce", Q_irand( 3000, 10000 ) );
+				TIMER_Set( NPC, "kickDebounce", DF3_MsToUs( Q_irand( 3000, 10000 ) ) );
 				return;
 			}
 		}
@@ -1642,7 +1642,7 @@ static void Jedi_CombatDistance( int enemy_dist )
 				if ( G_PickAutoMultiKick( NPC, qfalse, qtrue ) != LS_NONE
 					|| (G_CanKickEntity(NPC, NPC->enemy ) && G_PickAutoKick( NPC, NPC->enemy, qtrue ) != LS_NONE ) )
 				{//kicked!
-					TIMER_Set( NPC, "kickDebounce", Q_irand( 3000, 10000 ) );
+					TIMER_Set( NPC, "kickDebounce", DF3_MsToUs( Q_irand( 3000, 10000 ) ) );
 					return;
 				}
 			}
@@ -1709,7 +1709,7 @@ static void Jedi_CombatDistance( int enemy_dist )
 				{
 					G_AddVoiceEvent( NPC, Q_irand( EV_JCHASE1, EV_JCHASE3 ), 3000 );
 				}
-				jediSpeechDebounceTime[NPC->client->playerTeam] = NPCInfo->blockedSpeechDebounceTime = level.time + 3000;
+				jediSpeechDebounceTime[NPC->client->playerTeam] = NPCInfo->blockedSpeechDebounceTime = level.time + DF3_MsToUs( 3000 );
 			}
 		}
 		//Unless we're totally hiding, go after him
@@ -1773,20 +1773,20 @@ static void Jedi_CombatDistance( int enemy_dist )
 			if ( TIMER_Done( NPC, "chatter" ) && jediSpeechDebounceTime[NPC->client->playerTeam] < level.time && NPCInfo->blockedSpeechDebounceTime < level.time )
 			{
 				G_AddVoiceEvent( NPC, Q_irand( EV_TAUNT1, EV_TAUNT3 ), 3000 );
-				jediSpeechDebounceTime[NPC->client->playerTeam] = NPCInfo->blockedSpeechDebounceTime = level.time + 3000;
+				jediSpeechDebounceTime[NPC->client->playerTeam] = NPCInfo->blockedSpeechDebounceTime = level.time + DF3_MsToUs( 3000 );
 				if ( (NPCInfo->aiFlags&NPCAI_ROSH) )
 				{
-					TIMER_Set( NPC, "chatter", 6000 );
+					TIMER_Set( NPC, "chatter", DF3_MsToUs( 6000 ) );
 				}
 				else
 				{
-					TIMER_Set( NPC, "chatter", 3000 );
+					TIMER_Set( NPC, "chatter", DF3_MsToUs( 3000 ) );
 				}
 			}
 
 			//grip
-			TIMER_Set( NPC, "gripping", 3000 );
-			TIMER_Set( NPC, "attackDelay", 3000 );
+			TIMER_Set( NPC, "gripping", DF3_MsToUs( 3000 ) );
+			TIMER_Set( NPC, "attackDelay", DF3_MsToUs( 3000 ) );
 		}
 		else
 		{
@@ -1870,7 +1870,7 @@ static void Jedi_CombatDistance( int enemy_dist )
 							//FIXME: check forcePushRadius[NPC->client->ps.forcePowerLevel[FP_PUSH]]
 							ForceThrow( NPC, qtrue );
 							//maybe strafe too?
-							TIMER_Set( NPC, "duck", enemy_dist*3 );
+							TIMER_Set( NPC, "duck", DF3_MsToUs( enemy_dist*3 ) );
 							if ( Q_irand( 0, 1 ) )
 							{
 								ucmd.buttons |= BUTTON_ATTACK;
@@ -1882,7 +1882,7 @@ static void Jedi_CombatDistance( int enemy_dist )
 							ForceLightning( NPC );
 							if ( NPC->client->ps.forcePowerLevel[FP_LIGHTNING] > FORCE_LEVEL_1 )
 							{
-								NPC->client->ps.weaponTime = Q_irand( 1000, 3000+(g_spskill->integer*500) );
+								NPC->client->ps.weaponTime = DF3_MsToUs( Q_irand( 1000, 3000+(g_spskill->integer*500) ) );
 								TIMER_Set( NPC, "holdLightning", NPC->client->ps.weaponTime );
 							}
 							TIMER_Set( NPC, "attackDelay", NPC->client->ps.weaponTime );
@@ -1893,7 +1893,7 @@ static void Jedi_CombatDistance( int enemy_dist )
 							&& (((NPCInfo->scriptFlags&SCF_DONT_FIRE)&&Q_stricmp("cultist_drain",NPC->NPC_type)) || Q_irand( 0, 1 )) )
 						{
 							ForceDrain2( NPC );
-							NPC->client->ps.weaponTime = Q_irand( 1000, 3000+(g_spskill->integer*500) );
+							NPC->client->ps.weaponTime = DF3_MsToUs( Q_irand( 1000, 3000+(g_spskill->integer*500) ) );
 							TIMER_Set( NPC, "draining", NPC->client->ps.weaponTime );
 							TIMER_Set( NPC, "attackDelay", NPC->client->ps.weaponTime );
 						}
@@ -1904,20 +1904,20 @@ static void Jedi_CombatDistance( int enemy_dist )
 							if ( TIMER_Done( NPC, "chatter" ) && jediSpeechDebounceTime[NPC->client->playerTeam] < level.time && NPCInfo->blockedSpeechDebounceTime < level.time )
 							{
 								G_AddVoiceEvent( NPC, Q_irand( EV_TAUNT1, EV_TAUNT3 ), 3000 );
-								jediSpeechDebounceTime[NPC->client->playerTeam] = NPCInfo->blockedSpeechDebounceTime = level.time + 3000;
+								jediSpeechDebounceTime[NPC->client->playerTeam] = NPCInfo->blockedSpeechDebounceTime = level.time + DF3_MsToUs( 3000 );
 								if ( (NPCInfo->aiFlags&NPCAI_ROSH) )
 								{
-									TIMER_Set( NPC, "chatter", 6000 );
+									TIMER_Set( NPC, "chatter", DF3_MsToUs( 6000 ) );
 								}
 								else
 								{
-									TIMER_Set( NPC, "chatter", 3000 );
+									TIMER_Set( NPC, "chatter", DF3_MsToUs( 3000 ) );
 								}
 							}
 
 							//grip
-							TIMER_Set( NPC, "gripping", 3000 );
-							TIMER_Set( NPC, "attackDelay", 3000 );
+							TIMER_Set( NPC, "gripping", DF3_MsToUs( 3000 ) );
+							TIMER_Set( NPC, "attackDelay", DF3_MsToUs( 3000 ) );
 						}
 						else
 						{
@@ -1975,7 +1975,7 @@ static void Jedi_CombatDistance( int enemy_dist )
 				if ( G_PickAutoMultiKick( NPC, qfalse, qtrue ) != LS_NONE
 					|| (G_CanKickEntity(NPC, NPC->enemy ) && G_PickAutoKick( NPC, NPC->enemy, qtrue ) != LS_NONE ) )
 				{//kicked!
-					TIMER_Set( NPC, "kickDebounce", Q_irand( 3000, 10000 ) );
+					TIMER_Set( NPC, "kickDebounce", DF3_MsToUs( Q_irand( 3000, 10000 ) ) );
 					return;
 				}
 			}
@@ -2030,7 +2030,7 @@ static qboolean Jedi_Strafe( int strafeTimeMin, int strafeTimeMax, int nextStraf
 		//		try to keep own back away from walls and ledges,
 		//		try to keep enemy's back to a ledge or wall
 		//		Maybe try to strafe toward designer-placed "safe spots" or "goals"?
-		int	strafeTime = Q_irand( strafeTimeMin, strafeTimeMax );
+		int64_t strafeTime = DF3_MsToUs( Q_irand( strafeTimeMin, strafeTimeMax ) );
 
 		if ( Q_irand( 0, 1 ) )
 		{
@@ -2061,7 +2061,7 @@ static qboolean Jedi_Strafe( int strafeTimeMin, int strafeTimeMax, int nextStraf
 
 		if ( strafed )
 		{
-			TIMER_Set( NPC, "noStrafe", strafeTime + Q_irand( nextStrafeTimeMin, nextStrafeTimeMax ) );
+			TIMER_Set( NPC, "noStrafe", strafeTime + DF3_MsToUs( Q_irand( nextStrafeTimeMin, nextStrafeTimeMax ) ) );
 			if ( walking )
 			{//should be a slow strafe
 				TIMER_Set( NPC, "walking", strafeTime );
@@ -2265,7 +2265,7 @@ qboolean Jedi_DodgeEvasion( gentity_t *self, gentity_t *shooter, trace_t *tr, in
 
 	if ( dodgeAnim != -1 )
 	{
-		int extraHoldTime = 0;//Q_irand( 5, 40 ) * 50;
+		int64_t extraHoldTime = 0;//DF3_MsToUs( Q_irand( 5, 40 ) * 50 );
 		/*
 		int type = SETANIM_TORSO;
 		if ( VectorCompare( self->client->ps.velocity, vec3_origin ) )
@@ -2282,7 +2282,7 @@ qboolean Jedi_DodgeEvasion( gentity_t *self, gentity_t *shooter, trace_t *tr, in
 				{//already in a dodge
 					//use the hold pose, don't start it all over again
 					dodgeAnim = BOTH_DODGE_HOLD_FL+(dodgeAnim-BOTH_DODGE_FL);
-					extraHoldTime = 200;
+					extraHoldTime = DF3_MsToUs( 200 );
 				}
 			}
 		}
@@ -2301,7 +2301,7 @@ qboolean Jedi_DodgeEvasion( gentity_t *self, gentity_t *shooter, trace_t *tr, in
 		if ( self->s.number )
 		{//NPC
 			//maybe force them to stop moving in this case?
-			self->client->ps.pm_time = self->client->ps.torsoAnimTimer + Q_irand( 100, 1000 );
+			self->client->ps.pm_time = self->client->ps.torsoAnimTimer + DF3_MsToUs( Q_irand( 100, 1000 ) );
 			self->client->ps.pm_flags |= PMF_TIME_KNOCKBACK;
 			//do force speed effect
 			self->client->ps.forcePowersActive |= (1 << FP_SPEED);
@@ -2311,7 +2311,7 @@ qboolean Jedi_DodgeEvasion( gentity_t *self, gentity_t *shooter, trace_t *tr, in
 		}
 		else
 		{//player
-			ForceSpeed( self, 500 );
+			ForceSpeed( self, DF3_MsToUs( 500 ) );
 		}
 
 		WP_ForcePowerStop( self, FP_GRIP );
@@ -2367,19 +2367,19 @@ evasionType_t Jedi_CheckFlipEvasions( gentity_t *self, float rightdot, float zdi
 
 		AngleVectors( fwdAngles, NULL, right, NULL );
 
-		float animLength = PM_AnimLength( self->client->clientInfo.animFileIndex, (animNumber_t)self->client->ps.legsAnim );
+		int64_t animLength = PM_AnimLength( self->client->clientInfo.animFileIndex, (animNumber_t)self->client->ps.legsAnim );
 		if ( self->client->ps.legsAnim == BOTH_WALL_RUN_LEFT && rightdot < 0 )
 		{//I'm running on a wall to my left and the attack is on the left
-			if ( animLength - self->client->ps.legsAnimTimer > 400
-				&& self->client->ps.legsAnimTimer > 400 )
+			if ( animLength - self->client->ps.legsAnimTimer > DF3_MsToUs( 400 )
+				&& self->client->ps.legsAnimTimer > DF3_MsToUs( 400 ) )
 			{//not at the beginning or end of the anim
 				anim = BOTH_WALL_RUN_LEFT_FLIP;
 			}
 		}
 		else if ( self->client->ps.legsAnim == BOTH_WALL_RUN_RIGHT && rightdot > 0 )
 		{//I'm running on a wall to my right and the attack is on the right
-			if ( animLength - self->client->ps.legsAnimTimer > 400
-				&& self->client->ps.legsAnimTimer > 400 )
+			if ( animLength - self->client->ps.legsAnimTimer > DF3_MsToUs( 400 )
+				&& self->client->ps.legsAnimTimer > DF3_MsToUs( 400 ) )
 			{//not at the beginning or end of the anim
 				anim = BOTH_WALL_RUN_RIGHT_FLIP;
 			}
@@ -2691,11 +2691,11 @@ int Jedi_ReCalcParryTime( gentity_t *self, evasionType_t evasionType )
 			int	baseTime;
 			if ( evasionType == EVASION_DODGE )
 			{
-				baseTime = self->client->ps.torsoAnimTimer;
+				baseTime = DF3_UsToMs( self->client->ps.torsoAnimTimer );
 			}
 			else if ( evasionType == EVASION_CARTWHEEL )
 			{
-				baseTime = self->client->ps.torsoAnimTimer;
+				baseTime = DF3_UsToMs( self->client->ps.torsoAnimTimer );
 			}
 			else if ( self->client->ps.saberInFlight )
 			{
@@ -2829,7 +2829,7 @@ qboolean Jedi_QuickReactions( gentity_t *self )
 
 qboolean Jedi_SaberBusy( gentity_t *self )
 {
-	if ( self->client->ps.torsoAnimTimer > 300
+	if ( self->client->ps.torsoAnimTimer > DF3_MsToUs( 300 )
 	&& ( (PM_SaberInAttack( self->client->ps.saberMove )&&self->client->ps.saberAnimLevel==SS_STRONG)
 		|| PM_SpinningSaberAnim( self->client->ps.torsoAnim )
 		|| PM_SaberInSpecialAttack( self->client->ps.torsoAnim )
@@ -3113,8 +3113,8 @@ evasionType_t Jedi_SaberBlockGo( gentity_t *self, usercmd_t *cmd, vec3_t pHitloc
 				{
 					if ( doRoll )
 					{//roll!
-						TIMER_Start( self, "duck", Q_irand( 500, 1500 ) );
-						TIMER_Start( self, "strafeLeft", Q_irand( 500, 1500 ) );
+						TIMER_Start( self, "duck", DF3_MsToUs( Q_irand( 500, 1500 ) ) );
+						TIMER_Start( self, "strafeLeft", DF3_MsToUs( Q_irand( 500, 1500 ) ) );
 						TIMER_Set( self, "strafeRight", 0 );
 						evasionType = EVASION_DUCK;
 					}
@@ -3135,7 +3135,7 @@ evasionType_t Jedi_SaberBlockGo( gentity_t *self, usercmd_t *cmd, vec3_t pHitloc
 					{
 						if ( zdiff > 5 )
 						{
-							TIMER_Start( self, "duck", Q_irand( 500, 1500 ) );
+							TIMER_Start( self, "duck", DF3_MsToUs( Q_irand( 500, 1500 ) ) );
 							evasionType = EVASION_DUCK_PARRY;
 							if ( d_JediAI->integer )
 							{
@@ -3161,8 +3161,8 @@ evasionType_t Jedi_SaberBlockGo( gentity_t *self, usercmd_t *cmd, vec3_t pHitloc
 				{
 					if ( doRoll )
 					{
-						TIMER_Start( self, "duck", Q_irand( 500, 1500 ) );
-						TIMER_Start( self, "strafeRight", Q_irand( 500, 1500 ) );
+						TIMER_Start( self, "duck", DF3_MsToUs( Q_irand( 500, 1500 ) ) );
+						TIMER_Start( self, "strafeRight", DF3_MsToUs( Q_irand( 500, 1500 ) ) );
 						TIMER_Set( self, "strafeLeft", 0 );
 						evasionType = EVASION_DUCK;
 					}
@@ -3183,7 +3183,7 @@ evasionType_t Jedi_SaberBlockGo( gentity_t *self, usercmd_t *cmd, vec3_t pHitloc
 					{
 						if ( zdiff > 5 )
 						{
-							TIMER_Start( self, "duck", Q_irand( 500, 1500 ) );
+							TIMER_Start( self, "duck", DF3_MsToUs( Q_irand( 500, 1500 ) ) );
 							evasionType = EVASION_DUCK_PARRY;
 							if ( d_JediAI->integer )
 							{
@@ -3220,7 +3220,7 @@ evasionType_t Jedi_SaberBlockGo( gentity_t *self, usercmd_t *cmd, vec3_t pHitloc
 			if ( self->client->ps.groundEntityNum != ENTITYNUM_NONE )
 			{
 				//duckChance = 2;
-				TIMER_Start( self, "duck", Q_irand( 500, 1500 ) );
+				TIMER_Start( self, "duck", DF3_MsToUs( Q_irand( 500, 1500 ) ) );
 				evasionType = EVASION_DUCK;
 				if ( d_JediAI->integer )
 				{
@@ -3238,7 +3238,7 @@ evasionType_t Jedi_SaberBlockGo( gentity_t *self, usercmd_t *cmd, vec3_t pHitloc
 			if ( self->client->ps.groundEntityNum != ENTITYNUM_NONE )
 			{
 				//duckChance = 2;
-				TIMER_Start( self, "duck", Q_irand( 500, 1500 ) );
+				TIMER_Start( self, "duck", DF3_MsToUs( Q_irand( 500, 1500 ) ) );
 				evasionType = EVASION_DUCK;
 				if ( d_JediAI->integer )
 				{
@@ -3257,7 +3257,7 @@ evasionType_t Jedi_SaberBlockGo( gentity_t *self, usercmd_t *cmd, vec3_t pHitloc
 				{
 					if ( doRoll )
 					{//roll!
-						TIMER_Start( self, "strafeLeft", Q_irand( 500, 1500 ) );
+						TIMER_Start( self, "strafeLeft", DF3_MsToUs( Q_irand( 500, 1500 ) ) );
 						TIMER_Set( self, "strafeRight", 0 );
 					}
 					else
@@ -3288,7 +3288,7 @@ evasionType_t Jedi_SaberBlockGo( gentity_t *self, usercmd_t *cmd, vec3_t pHitloc
 				{
 					if ( doRoll )
 					{//roll!
-						TIMER_Start( self, "strafeLeft", Q_irand( 500, 1500 ) );
+						TIMER_Start( self, "strafeLeft", DF3_MsToUs( Q_irand( 500, 1500 ) ) );
 						TIMER_Set( self, "strafeRight", 0 );
 					}
 					else
@@ -3337,7 +3337,7 @@ evasionType_t Jedi_SaberBlockGo( gentity_t *self, usercmd_t *cmd, vec3_t pHitloc
 		{//jump!
 			if ( self->client->ps.groundEntityNum == ENTITYNUM_NONE )
 			{//already in air, duck to pull up legs
-				TIMER_Start( self, "duck", Q_irand( 500, 1500 ) );
+				TIMER_Start( self, "duck", DF3_MsToUs( Q_irand( 500, 1500 ) ) );
 				evasionType = EVASION_DUCK;
 				if ( d_JediAI->integer )
 				{
@@ -3401,13 +3401,13 @@ evasionType_t Jedi_SaberBlockGo( gentity_t *self, usercmd_t *cmd, vec3_t pHitloc
 						{//flip!
 							if ( rightdot > 0 )
 							{
-								TIMER_Start( self, "strafeLeft", Q_irand( 500, 1500 ) );
+								TIMER_Start( self, "strafeLeft", DF3_MsToUs( Q_irand( 500, 1500 ) ) );
 								TIMER_Set( self, "strafeRight", 0 );
 								TIMER_Set( self, "walking", 0 );
 							}
 							else
 							{
-								TIMER_Start( self, "strafeRight", Q_irand( 500, 1500 ) );
+								TIMER_Start( self, "strafeRight", DF3_MsToUs( Q_irand( 500, 1500 ) ) );
 								TIMER_Set( self, "strafeLeft", 0 );
 								TIMER_Set( self, "walking", 0 );
 							}
@@ -3462,7 +3462,7 @@ evasionType_t Jedi_SaberBlockGo( gentity_t *self, usercmd_t *cmd, vec3_t pHitloc
 								self->client->ps.velocity[2] = 225;
 								self->client->ps.forceJumpZStart = self->currentOrigin[2];//so we don't take damage if we land at same height
 								self->client->ps.pm_flags |= PMF_JUMPING|PMF_SLOW_MO_FALL;
-								self->client->ps.SaberActivateTrail( 300 );//FIXME: reset this when done!
+								self->client->ps.SaberActivateTrail( DF3_MsToUs( 300 ) );//FIXME: reset this when done!
 								/*
 								if ( self->client->NPC_class == CLASS_BOBAFETT
 									|| (self->client->NPC_class == CLASS_REBORN && self->s.weapon != WP_SABER) )
@@ -3633,7 +3633,7 @@ evasionType_t Jedi_SaberBlockGo( gentity_t *self, usercmd_t *cmd, vec3_t pHitloc
 		{
 			if ( !Q_irand( 0, duckChance ) )
 			{
-				TIMER_Start( self, "duck", Q_irand( 500, 1500 ) );
+				TIMER_Start( self, "duck", DF3_MsToUs( Q_irand( 500, 1500 ) ) );
 				if ( evasionType == EVASION_PARRY )
 				{
 					evasionType = EVASION_DUCK_PARRY;
@@ -3660,9 +3660,9 @@ evasionType_t Jedi_SaberBlockGo( gentity_t *self, usercmd_t *cmd, vec3_t pHitloc
 	//if ( self->client->ps.saberBlocked != BLOCKED_NONE )
 	{
 		int parryReCalcTime = Jedi_ReCalcParryTime( self, evasionType );
-		if ( self->client->ps.forcePowerDebounce[FP_SABER_DEFENSE] < level.time + parryReCalcTime )
+		if ( self->client->ps.forcePowerDebounce[FP_SABER_DEFENSE] < level.time + DF3_MsToUs( parryReCalcTime ) )
 		{
-			self->client->ps.forcePowerDebounce[FP_SABER_DEFENSE] = level.time + parryReCalcTime;
+			self->client->ps.forcePowerDebounce[FP_SABER_DEFENSE] = level.time + DF3_MsToUs( parryReCalcTime );
 		}
 	}
 	return evasionType;
@@ -3744,7 +3744,7 @@ static evasionType_t Jedi_CheckEvadeSpecialAttacks( void )
 							float dot = DotProduct( enemyRight, dir2Me );
 
 							ucmd.forwardmove = 0;
-							TIMER_Start( NPC, "duck", Q_irand( 500, 1500 ) );
+							TIMER_Start( NPC, "duck", DF3_MsToUs( Q_irand( 500, 1500 ) ) );
 							ucmd.upmove = -127;
 							//NOTE: this *assumes* I'm facing him!
 							if ( dot > 0 )
@@ -3755,7 +3755,7 @@ static evasionType_t Jedi_CheckEvadeSpecialAttacks( void )
 								}
 								else
 								{
-									TIMER_Start( NPC, "strafeLeft", Q_irand( 500, 1500 ) );
+									TIMER_Start( NPC, "strafeLeft", DF3_MsToUs( Q_irand( 500, 1500 ) ) );
 									TIMER_Set( NPC, "strafeRight", 0 );
 									ucmd.rightmove = -127;
 									if ( d_JediAI->integer )
@@ -3778,7 +3778,7 @@ static evasionType_t Jedi_CheckEvadeSpecialAttacks( void )
 								}
 								else
 								{
-									TIMER_Start( NPC, "strafeRight", Q_irand( 500, 1500 ) );
+									TIMER_Start( NPC, "strafeRight", DF3_MsToUs( Q_irand( 500, 1500 ) ) );
 									TIMER_Set( NPC, "strafeLeft", 0 );
 									ucmd.rightmove = 127;
 									if ( d_JediAI->integer )
@@ -3795,7 +3795,7 @@ static evasionType_t Jedi_CheckEvadeSpecialAttacks( void )
 							}
 							if ( !doJump )
 							{
-								TIMER_Set( NPC, "specialEvasion", 3000 );
+								TIMER_Set( NPC, "specialEvasion", DF3_MsToUs( 3000 ) );
 								return EVASION_DUCK;
 							}
 						}
@@ -3819,7 +3819,7 @@ static evasionType_t Jedi_CheckEvadeSpecialAttacks( void )
 								TIMER_Set( NPC, "moveright", -level.time );
 								TIMER_Set( NPC, "moveleft", -level.time );
 								TIMER_Set( NPC, "movecenter", -level.time );
-								TIMER_Set( NPC, "moveback", Q_irand( 500, 1000 ) );
+								TIMER_Set( NPC, "moveback", DF3_MsToUs( Q_irand( 500, 1000 ) ) );
 								if ( d_JediAI->integer )
 								{
 									Com_Printf( "%s backflipping from roll-stab!\n", NPC->NPC_type );
@@ -3832,7 +3832,7 @@ static evasionType_t Jedi_CheckEvadeSpecialAttacks( void )
 									Com_Printf( "%s force-jumping over roll-stab!\n", NPC->NPC_type );
 								}
 							}
-							TIMER_Set( NPC, "specialEvasion", 3000 );
+							TIMER_Set( NPC, "specialEvasion", DF3_MsToUs( 3000 ) );
 							return EVASION_FJUMP;
 						}
 						else
@@ -3842,7 +3842,7 @@ static evasionType_t Jedi_CheckEvadeSpecialAttacks( void )
 							{
 								Com_Printf( "%s jumping over roll-stab!\n", NPC->NPC_type );
 							}
-							TIMER_Set( NPC, "specialEvasion", 2000 );
+							TIMER_Set( NPC, "specialEvasion", DF3_MsToUs( 2000 ) );
 							return EVASION_JUMP;
 						}
 					}
@@ -3885,7 +3885,7 @@ static qboolean Jedi_SaberBlock( void )
 	/*
 	if ( NPCInfo->rank < RANK_LT_JG && Q_irand( 0, (2 - g_spskill->integer) ) )
 	{//lower rank reborn have a random chance of not doing it at all
-		NPC->client->ps.forcePowerDebounce[FP_SABER_DEFENSE] = level.time + 300;
+		NPC->client->ps.forcePowerDebounce[FP_SABER_DEFENSE] = level.time + DF3_MsToUs( 300 );
 		return qfalse;
 	}
 	*/
@@ -3918,7 +3918,7 @@ static qboolean Jedi_SaberBlock( void )
 		{
 			gi.Printf( "enemy saber dist: %4.2f\n", dist );
 		}
-		TIMER_Set( NPC, "parryTime", -1 );
+		TIMER_Set( NPC, "parryTime", DF3_MsToUs( -1 ) );
 		return qfalse;
 	}
 
@@ -3976,12 +3976,12 @@ static qboolean Jedi_SaberBlock( void )
 			&& !Jedi_QuickReactions( NPC )//quick reaction people can interrupt themselves
 			&& (PM_SaberInStart( NPC->enemy->client->ps.saberMove ) || BG_SaberInAttack( NPC->enemy->client->ps.saberMove )) )//enemy is swinging at me
 		{//he's swinging at me and close enough to be a threat, don't start an attack right now
-			TIMER_Set( NPC, "parryTime", 100 );
+			TIMER_Set( NPC, "parryTime", DF3_MsToUs( 100 ) );
 		}
 		else
 		*/
 		{
-			TIMER_Set( NPC, "parryTime", -1 );
+			TIMER_Set( NPC, "parryTime", DF3_MsToUs( -1 ) );
 		}
 		return qfalse;
 	}
@@ -4035,12 +4035,12 @@ static qboolean Jedi_SaberBlock( void )
 				&& !Jedi_QuickReactions( NPC )//quick reaction people can interrupt themselves
 				&& (PM_SaberInStart( NPC->enemy->client->ps.saberMove ) || PM_SaberInAttack( NPC->enemy->client->ps.saberMove )) )//enemy is swinging at me
 			{//he's swinging at me and close enough to be a threat, don't start an attack right now
-				TIMER_Set( NPC, "parryTime", 100 );
+				TIMER_Set( NPC, "parryTime", DF3_MsToUs( 100 ) );
 			}
 			else
 			*/
 			{
-				TIMER_Set( NPC, "parryTime", -1 );
+				TIMER_Set( NPC, "parryTime", DF3_MsToUs( -1 ) );
 			}
 			return qfalse;
 		}
@@ -4075,10 +4075,10 @@ static qboolean Jedi_SaberBlock( void )
 
 			//debounce our parry recalc time
 			int parryReCalcTime = Jedi_ReCalcParryTime( NPC, evasionType );
-			TIMER_Set( NPC, "parryReCalcTime", Q_irand( 0, parryReCalcTime ) );
+			TIMER_Set( NPC, "parryReCalcTime", DF3_MsToUs( Q_irand( 0, parryReCalcTime ) ) );
 			if ( d_JediAI->integer )
 			{
-				gi.Printf( "Keep parry choice until: %d\n", level.time + parryReCalcTime );
+				gi.Printf( "Keep parry choice until: %d\n", DF3_UsToMs( level.time + DF3_MsToUs( parryReCalcTime ) ) );
 			}
 
 			//determine how long to hold this anim
@@ -4088,24 +4088,24 @@ static qboolean Jedi_SaberBlock( void )
 					|| NPC->client->NPC_class == CLASS_SHADOWTROOPER
 					|| NPC->client->NPC_class == CLASS_ALORA )
 				{
-					TIMER_Set( NPC, "parryTime", Q_irand( parryReCalcTime/2, parryReCalcTime*1.5 ) );
+					TIMER_Set( NPC, "parryTime", DF3_MsToUs( Q_irand( parryReCalcTime/2, parryReCalcTime*1.5 ) ) );
 				}
 				else if ( NPCInfo->rank >= RANK_LT_JG )
 				{//fencers and higher hold a parry less
-					TIMER_Set( NPC, "parryTime", parryReCalcTime );
+					TIMER_Set( NPC, "parryTime", DF3_MsToUs( parryReCalcTime ) );
 				}
 				else
 				{//others hold it longer
-					TIMER_Set( NPC, "parryTime", Q_irand( 1, 2 )*parryReCalcTime );
+					TIMER_Set( NPC, "parryTime", DF3_MsToUs( Q_irand( 1, 2 )*parryReCalcTime ) );
 				}
 			}
 		}
 		else
 		{//dodged
-			int dodgeTime = NPC->client->ps.torsoAnimTimer;
+			int64_t dodgeTime = NPC->client->ps.torsoAnimTimer;
 			if ( NPCInfo->rank > RANK_LT_COMM && NPC->client->NPC_class != CLASS_DESANN )
 			{//higher-level guys can dodge faster
-				dodgeTime -= 200;
+				dodgeTime -= DF3_MsToUs( 200 );
 			}
 			TIMER_Set( NPC, "parryReCalcTime", dodgeTime );
 			TIMER_Set( NPC, "parryTime", dodgeTime );
@@ -4353,7 +4353,7 @@ static void Jedi_EvasionSaber( vec3_t enemy_movedir, float enemy_dist, vec3_t en
 						)
 					)
 				{//kicked
-					TIMER_Set( NPC, "kickDebounce", Q_irand( 3000, 10000 ) );
+					TIMER_Set( NPC, "kickDebounce", DF3_MsToUs( Q_irand( 3000, 10000 ) ) );
 				}
 				else if ( (NPCInfo->rank == RANK_ENSIGN || NPCInfo->rank > RANK_LT_JG) && TIMER_Done( NPC, "parryTime" ) )
 				{//FIXME: check forcePushRadius[NPC->client->ps.forcePowerLevel[FP_PUSH]]
@@ -4381,7 +4381,7 @@ static void Jedi_EvasionSaber( vec3_t enemy_movedir, float enemy_dist, vec3_t en
 					//if couldn't strafe, try a different kind of evasion...
 					if ( Jedi_DecideKick() && G_CanKickEntity(NPC, NPC->enemy ) && G_PickAutoKick( NPC, NPC->enemy, qtrue ) != LS_NONE )
 					{//kicked!
-						TIMER_Set( NPC, "kickDebounce", Q_irand( 3000, 10000 ) );
+						TIMER_Set( NPC, "kickDebounce", DF3_MsToUs( Q_irand( 3000, 10000 ) ) );
 					}
 					else if ( shooting_lightning || throwing_saber || enemy_dist < 80 )
 					{
@@ -4401,7 +4401,7 @@ static void Jedi_EvasionSaber( vec3_t enemy_movedir, float enemy_dist, vec3_t en
 								//FIXME: check for clearance, safety of landing spot?
 								NPC->client->ps.forceJumpCharge = 480;
 								//Don't jump again for another 2 to 5 seconds
-								TIMER_Set( NPC, "jumpChaseDebounce", Q_irand( 2000, 5000 ) );
+								TIMER_Set( NPC, "jumpChaseDebounce", DF3_MsToUs( Q_irand( 2000, 5000 ) ) );
 								if ( Q_irand( 0, 2 ) )
 								{
 									ucmd.forwardmove = 127;
@@ -4454,7 +4454,7 @@ static void Jedi_EvasionSaber( vec3_t enemy_movedir, float enemy_dist, vec3_t en
 							NPC->client->ps.forceJumpCharge = 320;
 						}
 						//Don't jump again for another 2 to 5 seconds
-						TIMER_Set( NPC, "jumpChaseDebounce", Q_irand( 2000, 5000 ) );
+						TIMER_Set( NPC, "jumpChaseDebounce", DF3_MsToUs( Q_irand( 2000, 5000 ) ) );
 					}
 				}
 				break;
@@ -4765,17 +4765,17 @@ static void Jedi_DebounceDirectionChanges( void )
 			TIMER_Set( NPC, "moveback", -level.time );
 			if ( TIMER_Done( NPC, "movenone" ) )
 			{
-				TIMER_Set( NPC, "movenone", Q_irand( 1000, 2000 ) );
+				TIMER_Set( NPC, "movenone", DF3_MsToUs( Q_irand( 1000, 2000 ) ) );
 			}
 		}
 		else if ( TIMER_Done( NPC, "moveforward" ) )
 		{//FIXME: should be if it's zero?
 			if ( TIMER_Done( NPC, "lastmoveforward" ) )
 			{
-				int holdDirTime = Q_irand( 500, 2000 );
+				int64_t holdDirTime = DF3_MsToUs( Q_irand( 500, 2000 ) );
 				TIMER_Set( NPC, "moveforward", holdDirTime );
 				//so we don't keep doing this over and over again - new nav stuff makes them coast to a stop, so they could be just slowing down from the last "moveback" timer's ending...
-				TIMER_Set( NPC, "lastmoveforward", holdDirTime + Q_irand(1000,2000) );
+				TIMER_Set( NPC, "lastmoveforward", holdDirTime + DF3_MsToUs( Q_irand(1000,2000) ) );
 			}
 		}
 		else
@@ -4803,17 +4803,17 @@ static void Jedi_DebounceDirectionChanges( void )
 			TIMER_Set( NPC, "moveforward", -level.time );
 			if ( TIMER_Done( NPC, "movenone" ) )
 			{
-				TIMER_Set( NPC, "movenone", Q_irand( 1000, 2000 ) );
+				TIMER_Set( NPC, "movenone", DF3_MsToUs( Q_irand( 1000, 2000 ) ) );
 			}
 		}
 		else if ( TIMER_Done( NPC, "moveback" ) )
 		{//FIXME: should be if it's zero?
 			if ( TIMER_Done( NPC, "lastmoveback" ) )
 			{
-				int holdDirTime = Q_irand( 500, 2000 );
+				int64_t holdDirTime = DF3_MsToUs( Q_irand( 500, 2000 ) );
 				TIMER_Set( NPC, "moveback", holdDirTime );
 				//so we don't keep doing this over and over again - new nav stuff makes them coast to a stop, so they could be just slowing down from the last "moveback" timer's ending...
-				TIMER_Set( NPC, "lastmoveback", holdDirTime + Q_irand(1000,2000) );
+				TIMER_Set( NPC, "lastmoveback", holdDirTime + DF3_MsToUs( Q_irand(1000,2000) ) );
 			}
 		}
 		else
@@ -4852,17 +4852,17 @@ static void Jedi_DebounceDirectionChanges( void )
 			TIMER_Set( NPC, "moveleft", -level.time );
 			if ( TIMER_Done( NPC, "movecenter" ) )
 			{
-				TIMER_Set( NPC, "movecenter", Q_irand( 1000, 2000 ) );
+				TIMER_Set( NPC, "movecenter", DF3_MsToUs( Q_irand( 1000, 2000 ) ) );
 			}
 		}
 		else if ( TIMER_Done( NPC, "moveright" ) )
 		{//FIXME: should be if it's zero?
 			if ( TIMER_Done( NPC, "lastmoveright" ) )
 			{
-				int holdDirTime = Q_irand( 250, 1500 );
+				int64_t holdDirTime = DF3_MsToUs( Q_irand( 250, 1500 ) );
 				TIMER_Set( NPC, "moveright", holdDirTime );
 				//so we don't keep doing this over and over again - new nav stuff makes them coast to a stop, so they could be just slowing down from the last "moveback" timer's ending...
-				TIMER_Set( NPC, "lastmoveright", holdDirTime + Q_irand(1000,2000) );
+				TIMER_Set( NPC, "lastmoveright", holdDirTime + DF3_MsToUs( Q_irand(1000,2000) ) );
 			}
 		}
 		else
@@ -4890,17 +4890,17 @@ static void Jedi_DebounceDirectionChanges( void )
 			TIMER_Set( NPC, "moveright", -level.time );
 			if ( TIMER_Done( NPC, "movecenter" ) )
 			{
-				TIMER_Set( NPC, "movecenter", Q_irand( 1000, 2000 ) );
+				TIMER_Set( NPC, "movecenter", DF3_MsToUs( Q_irand( 1000, 2000 ) ) );
 			}
 		}
 		else if ( TIMER_Done( NPC, "moveleft" ) )
 		{//FIXME: should be if it's zero?
 			if ( TIMER_Done( NPC, "lastmoveleft" ) )
 			{
-				int holdDirTime = Q_irand( 250, 1500 );
+				int64_t holdDirTime = DF3_MsToUs( Q_irand( 250, 1500 ) );
 				TIMER_Set( NPC, "moveleft", holdDirTime );
 				//so we don't keep doing this over and over again - new nav stuff makes them coast to a stop, so they could be just slowing down from the last "moveback" timer's ending...
-				TIMER_Set( NPC, "lastmoveleft", holdDirTime + Q_irand(1000,2000) );
+				TIMER_Set( NPC, "lastmoveleft", holdDirTime + DF3_MsToUs( Q_irand(1000,2000) ) );
 			}
 		}
 		else
@@ -4992,7 +4992,7 @@ static void Jedi_CombatTimersUpdate( int enemy_dist )
 //===START MISSING CODE=================================================================
 	if ( TIMER_Done( NPC, "roamTime" ) )
 	{
-		TIMER_Set( NPC, "roamTime", Q_irand( 2000, 5000 ) );
+		TIMER_Set( NPC, "roamTime", DF3_MsToUs( Q_irand( 2000, 5000 ) ) );
 		//okay, now mess with agression
 		if ( NPC->enemy && NPC->enemy->client )
 		{
@@ -5057,7 +5057,7 @@ static void Jedi_CombatTimersUpdate( int enemy_dist )
 		}
 		else
 		{//postpone any strafing for a while
-			TIMER_Set( NPC, "noStrafe", Q_irand( 1000, 3000 ) );
+			TIMER_Set( NPC, "noStrafe", DF3_MsToUs( Q_irand( 1000, 3000 ) ) );
 		}
 	}
 //===END MISSING CODE=================================================================
@@ -5066,15 +5066,15 @@ static void Jedi_CombatTimersUpdate( int enemy_dist )
 		int newFlags = NPC->client->ps.saberEventFlags;
 		if ( NPC->client->ps.saberEventFlags&SEF_PARRIED )
 		{//parried
-			TIMER_Set( NPC, "parryTime", -1 );
+			TIMER_Set( NPC, "parryTime", DF3_MsToUs( -1 ) );
 			/*
 			if ( NPCInfo->rank >= RANK_LT_JG )
 			{
-				NPC->client->ps.forcePowerDebounce[FP_SABER_DEFENSE] = level.time + 100;
+				NPC->client->ps.forcePowerDebounce[FP_SABER_DEFENSE] = level.time + DF3_MsToUs( 100 );
 			}
 			else
 			{
-				NPC->client->ps.forcePowerDebounce[FP_SABER_DEFENSE] = level.time + 500;
+				NPC->client->ps.forcePowerDebounce[FP_SABER_DEFENSE] = level.time + DF3_MsToUs( 500 );
 			}
 			*/
 			if ( NPC->enemy && (!NPC->enemy->client||PM_SaberInKnockaway( NPC->enemy->client->ps.saberMove )) )
@@ -5096,7 +5096,7 @@ static void Jedi_CombatTimersUpdate( int enemy_dist )
 			}
 			if ( d_JediAI->integer )
 			{
-				gi.Printf( "(%d) PARRY: agg %d, no parry until %d\n", level.time, NPCInfo->stats.aggression, level.time + 100 );
+				gi.Printf( "(%d) PARRY: agg %d, no parry until %d\n", level.time, NPCInfo->stats.aggression, level.time + DF3_MsToUs( 100 ) );
 			}
 			newFlags &= ~SEF_PARRIED;
 		}
@@ -5113,10 +5113,10 @@ static void Jedi_CombatTimersUpdate( int enemy_dist )
 				if ( !Q_irand( 0, 3 )
 					&& NPCInfo->blockedSpeechDebounceTime < level.time
 					&& jediSpeechDebounceTime[NPC->client->playerTeam] < level.time
-					&& NPC->painDebounceTime < level.time - 1000 )
+					&& NPC->painDebounceTime < level.time - DF3_MsToUs( 1000 ) )
 				{
 					G_AddVoiceEvent( NPC, Q_irand( EV_GLOAT1, EV_GLOAT3 ), 3000 );
-					jediSpeechDebounceTime[NPC->client->playerTeam] = NPCInfo->blockedSpeechDebounceTime = level.time + 3000;
+					jediSpeechDebounceTime[NPC->client->playerTeam] = NPCInfo->blockedSpeechDebounceTime = level.time + DF3_MsToUs( 3000 );
 				}
 			}
 			if ( !Q_irand( 0, 2 ) )
@@ -5248,14 +5248,14 @@ static void Jedi_CombatIdle( int enemy_dist )
 					//debounce this
 					if ( NPC->client->playerTeam != TEAM_PLAYER && !Q_irand( 0, 1 ))
 					{
-						NPC->client->ps.taunting = level.time + 100;
-						TIMER_Set( NPC, "chatter", Q_irand( 5000, 10000 ) );
-						TIMER_Set( NPC, "taunting", 5500 );
+						NPC->client->ps.taunting = DF3_UsToMs( level.time + DF3_MsToUs( 100 ) );
+						TIMER_Set( NPC, "chatter", DF3_MsToUs( Q_irand( 5000, 10000 ) ) );
+						TIMER_Set( NPC, "taunting", DF3_MsToUs( 5500 ) );
 					}
 					else
 					{
 						Jedi_BattleTaunt();
-						TIMER_Set( NPC, "taunting", Q_irand( 5000, 10000 ) );
+						TIMER_Set( NPC, "taunting", DF3_MsToUs( Q_irand( 5000, 10000 ) ) );
 					}
 				}
 				else if ( Jedi_BattleTaunt() )
@@ -5329,7 +5329,7 @@ static qboolean Jedi_AttackDecide( int enemy_dist )
 		if ( Q_irand( 0, 30 ) < chance )
 		{//based on skill with some randomness
 			NPC->client->ps.saberEventFlags &= ~SEF_LOCK_WON;//clear this now that we are using the opportunity
-			TIMER_Set( NPC, "noRetreat", Q_irand( 500, 2000 ) );
+			TIMER_Set( NPC, "noRetreat", DF3_MsToUs( Q_irand( 500, 2000 ) ) );
 			//FIXME: check enemy_dist?
 			NPC->client->ps.weaponTime = NPCInfo->shotTime = NPC->attackDebounceTime = 0;
 			//NPC->client->ps.forcePowerDebounce[FP_SABER_DEFENSE] = level.time + 500;
@@ -5484,11 +5484,11 @@ static void Jedi_CheckEnemyMovement( float enemy_dist )
 					ucmd.forwardmove = ucmd.rightmove = ucmd.upmove = 0;
 					VectorClear( NPC->client->ps.moveDir );
 					NPC->client->ps.forceJumpCharge = 0;
-					TIMER_Set( NPC, "strafeLeft", -1 );
-					TIMER_Set( NPC, "strafeRight", -1 );
-					TIMER_Set( NPC, "noStrafe", Q_irand( 500, 1000 ) );
-					TIMER_Set( NPC, "movenone", Q_irand( 500, 1000 ) );
-					TIMER_Set( NPC, "movecenter", Q_irand( 500, 1000 ) );
+					TIMER_Set( NPC, "strafeLeft", DF3_MsToUs( -1 ) );
+					TIMER_Set( NPC, "strafeRight", DF3_MsToUs( -1 ) );
+					TIMER_Set( NPC, "noStrafe", DF3_MsToUs( Q_irand( 500, 1000 ) ) );
+					TIMER_Set( NPC, "movenone", DF3_MsToUs( Q_irand( 500, 1000 ) ) );
+					TIMER_Set( NPC, "movecenter", DF3_MsToUs( Q_irand( 500, 1000 ) ) );
 				}
 			}
 			else if ( NPC->enemy->client->ps.legsAnim == BOTH_WALL_FLIP_BACK1
@@ -5507,21 +5507,21 @@ static void Jedi_CheckEnemyMovement( float enemy_dist )
 							ucmd.forwardmove = ucmd.rightmove = ucmd.upmove = 0;
 							VectorClear( NPC->client->ps.moveDir );
 							NPC->client->ps.forceJumpCharge = 0;
-							TIMER_Set( NPC, "strafeLeft", -1 );
-							TIMER_Set( NPC, "strafeRight", -1 );
-							TIMER_Set( NPC, "noStrafe", Q_irand( 500, 1000 ) );
-							TIMER_Set( NPC, "movenone", Q_irand( 500, 1000 ) );
-							TIMER_Set( NPC, "movecenter", Q_irand( 500, 1000 ) );
-							TIMER_Set( NPC, "noturn", Q_irand( 200, 500 ) );
+							TIMER_Set( NPC, "strafeLeft", DF3_MsToUs( -1 ) );
+							TIMER_Set( NPC, "strafeRight", DF3_MsToUs( -1 ) );
+							TIMER_Set( NPC, "noStrafe", DF3_MsToUs( Q_irand( 500, 1000 ) ) );
+							TIMER_Set( NPC, "movenone", DF3_MsToUs( Q_irand( 500, 1000 ) ) );
+							TIMER_Set( NPC, "movecenter", DF3_MsToUs( Q_irand( 500, 1000 ) ) );
+							TIMER_Set( NPC, "noturn", DF3_MsToUs( Q_irand( 200, 500 ) ) );
 							*/
 							//stop current movement
 							ucmd.forwardmove = ucmd.rightmove = ucmd.upmove = 0;
 							VectorClear( NPC->client->ps.moveDir );
 							NPC->client->ps.forceJumpCharge = 0;
-							TIMER_Set( NPC, "strafeLeft", -1 );
-							TIMER_Set( NPC, "strafeRight", -1 );
-							TIMER_Set( NPC, "noStrafe", Q_irand( 500, 1000 ) );
-							TIMER_Set( NPC, "noturn", Q_irand( 250, 500 )*(3-g_spskill->integer) );
+							TIMER_Set( NPC, "strafeLeft", DF3_MsToUs( -1 ) );
+							TIMER_Set( NPC, "strafeRight", DF3_MsToUs( -1 ) );
+							TIMER_Set( NPC, "noStrafe", DF3_MsToUs( Q_irand( 500, 1000 ) ) );
+							TIMER_Set( NPC, "noturn", DF3_MsToUs( Q_irand( 250, 500 )*(3-g_spskill->integer) ) );
 
 							vec3_t enemyFwd, dest, dir;
 
@@ -5535,8 +5535,8 @@ static void Jedi_CheckEnemyMovement( float enemy_dist )
 							}
 							else
 							{
-								TIMER_Set( NPC, "movenone", Q_irand( 500, 1000 ) );
-								TIMER_Set( NPC, "movecenter", Q_irand( 500, 1000 ) );
+								TIMER_Set( NPC, "movenone", DF3_MsToUs( Q_irand( 500, 1000 ) ) );
+								TIMER_Set( NPC, "movecenter", DF3_MsToUs( Q_irand( 500, 1000 ) ) );
 							}
 						}
 					}
@@ -5554,9 +5554,9 @@ static void Jedi_CheckEnemyMovement( float enemy_dist )
 							ucmd.forwardmove = ucmd.rightmove = ucmd.upmove = 0;
 							VectorClear( NPC->client->ps.moveDir );
 							NPC->client->ps.forceJumpCharge = 0;
-							TIMER_Set( NPC, "strafeLeft", -1 );
-							TIMER_Set( NPC, "strafeRight", -1 );
-							TIMER_Set( NPC, "noStrafe", Q_irand( 500, 1000 ) );
+							TIMER_Set( NPC, "strafeLeft", DF3_MsToUs( -1 ) );
+							TIMER_Set( NPC, "strafeRight", DF3_MsToUs( -1 ) );
+							TIMER_Set( NPC, "noStrafe", DF3_MsToUs( Q_irand( 500, 1000 ) ) );
 
 							vec3_t enemyFwd, dest, dir;
 
@@ -5569,8 +5569,8 @@ static void Jedi_CheckEnemyMovement( float enemy_dist )
 							}
 							else
 							{
-								TIMER_Set( NPC, "movenone", Q_irand( 500, 1000 ) );
-								TIMER_Set( NPC, "movecenter", Q_irand( 500, 1000 ) );
+								TIMER_Set( NPC, "movenone", DF3_MsToUs( Q_irand( 500, 1000 ) ) );
+								TIMER_Set( NPC, "movecenter", DF3_MsToUs( Q_irand( 500, 1000 ) ) );
 							}
 						}
 					}
@@ -5633,7 +5633,7 @@ static void Jedi_CheckJumps( void )
 	//This may be kind of wasteful, especially on long throws... use larger steps?  Divide the travelTime into a certain hard number of slices?  Trace just to apex and down?
 	for ( elapsedTime = 500; elapsedTime <= 4000; elapsedTime += 500 )
 	{
-		EvaluateTrajectory( &tr, level.time + elapsedTime, testPos );
+		EvaluateTrajectory( &tr, level.time + DF3_MsToUs( elapsedTime ), testPos );
 		//FIXME: account for PM_AirMove if ucmd.forwardmove and/or ucmd.rightmove is non-zero...
 		if ( testPos[2] < lastPos[2] )
 		{//going down, don't check for BOTCLIP
@@ -5749,7 +5749,7 @@ void RT_CheckJump( void )
 					VectorCopy( NPC->enemy->currentOrigin, jumpPos );
 					//return;
 				}
-				TIMER_Set( NPC, "roamTime", Q_irand( 3000, 12000 ) );
+				TIMER_Set( NPC, "roamTime", DF3_MsToUs( Q_irand( 3000, 12000 ) ) );
 			}
 			else
 			{//FIXME: okay to do this if have good close-range weapon...
@@ -5783,12 +5783,12 @@ void RT_CheckJump( void )
 	//If we can't get straight at him
 	if ( !Jedi_ClearPathToSpot( jumpPos, jumpEntNum ) )
 	{//hunt him down
-		if ( (NPC_ClearLOS( NPC->enemy )||NPCInfo->enemyLastSeenTime>level.time-500)
+		if ( (NPC_ClearLOS( NPC->enemy )||NPCInfo->enemyLastSeenTime>level.time-DF3_MsToUs( 500 ))
 			&& InFOV( jumpPos, NPC->currentOrigin, NPC->client->ps.viewangles, 20, 60 ) )
 		{
 			if ( NPC_TryJump( jumpPos ) )	// Rocket Trooper
 			{//just do the jetpack effect for a litte bit
-				RT_JetPackEffect( Q_irand( 800, 1500) );
+				RT_JetPackEffect( DF3_MsToUs( Q_irand( 800, 1500) ) );
 				return;
 			}
 		}
@@ -5799,11 +5799,11 @@ void RT_CheckJump( void )
 		}
 		else
 		{//FIXME: try to find a waypoint that can see enemy, jump from there
-			if ( Game_NavHasBeenBlockedFor( NPC, 2000 ) )
+			if ( Game_NavHasBeenBlockedFor( NPC, DF3_MsToUs( 2000 ) ) )
 			{//try to jump to the blockedTargetPosition
 				if ( NPC_TryJump(NPCInfo->blockedTargetPosition) )	// Rocket Trooper
 				{//just do the jetpack effect for a litte bit
-					RT_JetPackEffect( Q_irand( 800, 1500) );
+					RT_JetPackEffect( DF3_MsToUs( Q_irand( 800, 1500) ) );
 				}
 			}
 		}
@@ -5835,7 +5835,7 @@ static void Jedi_Combat( void )
 			if ( !Jedi_ClearPathToSpot( enemy_dest, NPC->enemy->s.number ) )
 			{//hunt him down
 				//gi.Printf( "No Clear Path\n" );
-				if ( (NPC_ClearLOS( NPC->enemy )||NPCInfo->enemyLastSeenTime>level.time-500) && NPC_FaceEnemy( qtrue ) )//( NPCInfo->rank == RANK_CREWMAN || NPCInfo->rank > RANK_LT_JG ) &&
+				if ( (NPC_ClearLOS( NPC->enemy )||NPCInfo->enemyLastSeenTime>level.time-DF3_MsToUs( 500 )) && NPC_FaceEnemy( qtrue ) )//( NPCInfo->rank == RANK_CREWMAN || NPCInfo->rank > RANK_LT_JG ) &&
 				{
 					//try to jump to him?
 					/*
@@ -5891,7 +5891,7 @@ static void Jedi_Combat( void )
 					if ( enemy_dist < 384 && !Q_irand( 0, 10 ) && NPCInfo->blockedSpeechDebounceTime < level.time && jediSpeechDebounceTime[NPC->client->playerTeam] < level.time && !NPC_ClearLOS( NPC->enemy ) )
 					{
 						G_AddVoiceEvent( NPC, Q_irand( EV_JLOST1, EV_JLOST3 ), 3000 );
-						jediSpeechDebounceTime[NPC->client->playerTeam] = NPCInfo->blockedSpeechDebounceTime = level.time + 3000;
+						jediSpeechDebounceTime[NPC->client->playerTeam] = NPCInfo->blockedSpeechDebounceTime = level.time + DF3_MsToUs( 3000 );
 					}
 					if (NPC->client && NPC->client->NPC_class==CLASS_BOBAFETT)
 					{
@@ -6037,18 +6037,18 @@ void NPC_Jedi_Pain( gentity_t *self, gentity_t *inflictor, gentity_t *other, con
 	//FIXME: when take pain, stop force gripping....?
 	if ( other->s.weapon == WP_SABER )
 	{//back off
-		TIMER_Set( self, "parryTime", -1 );
+		TIMER_Set( self, "parryTime", DF3_MsToUs( -1 ) );
 		if ( self->client->NPC_class == CLASS_DESANN || !Q_stricmp("Yoda",self->NPC_type) )
 		{//less for Desann
-			self->client->ps.forcePowerDebounce[FP_SABER_DEFENSE] = level.time + (3-g_spskill->integer)*50;
+			self->client->ps.forcePowerDebounce[FP_SABER_DEFENSE] = level.time + DF3_MsToUs( (3-g_spskill->integer)*50 );
 		}
 		else if ( self->NPC->rank >= RANK_LT_JG )
 		{
-			self->client->ps.forcePowerDebounce[FP_SABER_DEFENSE] = level.time + (3-g_spskill->integer)*100;//300
+			self->client->ps.forcePowerDebounce[FP_SABER_DEFENSE] = level.time + DF3_MsToUs( (3-g_spskill->integer)*100 );//300
 		}
 		else
 		{
-			self->client->ps.forcePowerDebounce[FP_SABER_DEFENSE] = level.time + (3-g_spskill->integer)*200;//500
+			self->client->ps.forcePowerDebounce[FP_SABER_DEFENSE] = level.time + DF3_MsToUs( (3-g_spskill->integer)*200 );//500
 		}
 		if ( !Q_irand( 0, 3 ) )
 		{//ouch... maybe switch up which saber power level we're using
@@ -6061,7 +6061,7 @@ void NPC_Jedi_Pain( gentity_t *self, gentity_t *inflictor, gentity_t *other, con
 		}
 		if ( d_JediAI->integer )
 		{
-			gi.Printf( "(%d) PAIN: agg %d, no parry until %d\n", level.time, self->NPC->stats.aggression, level.time+500 );
+			gi.Printf( "(%d) PAIN: agg %d, no parry until %d\n", level.time, self->NPC->stats.aggression, level.time+DF3_MsToUs( 500 ) );
 		}
 		//for testing only
 		// Figure out what quadrant the hit was in.
@@ -6180,7 +6180,7 @@ qboolean Jedi_CheckDanger( void )
 		}
 		G_SetEnemy( NPC, level.alertEvents[alertEvent].owner );
 		NPCInfo->enemyLastSeenTime = level.time;
-		TIMER_Set( NPC, "attackDelay", Q_irand( 500, 2500 ) );
+		TIMER_Set( NPC, "attackDelay", DF3_MsToUs( Q_irand( 500, 2500 ) ) );
 		return qtrue;
 	}
 	return qfalse;
@@ -6250,7 +6250,7 @@ qboolean Jedi_CheckAmbushPlayer( void )
 
 	G_SetEnemy( NPC, player );
 	NPCInfo->enemyLastSeenTime = level.time;
-	TIMER_Set( NPC, "attackDelay", Q_irand( 500, 2500 ) );
+	TIMER_Set( NPC, "attackDelay", DF3_MsToUs( Q_irand( 500, 2500 ) ) );
 	return qtrue;
 }
 
@@ -6382,9 +6382,9 @@ static void Jedi_Patrol( void )
 						//get progressively more interested over time
 						if ( TIMER_Done( NPC, "watchTime" ) )
 						{//we want to pick him up in stages
-							if ( TIMER_Get( NPC, "watchTime" ) == -1 )
+							if ( TIMER_Get( NPC, "watchTime" ) == DF3_MsToUs( -1 ) )
 							{//this is the first time, we'll ignore him for a couple seconds
-								TIMER_Set( NPC, "watchTime", Q_irand( 3000, 5000 ) );
+								TIMER_Set( NPC, "watchTime", DF3_MsToUs( Q_irand( 3000, 5000 ) ) );
 								goto finish;
 							}
 							else
@@ -6394,7 +6394,7 @@ static void Jedi_Patrol( void )
 									G_AddVoiceEvent( NPC, Q_irand( EV_JDETECTED1, EV_JDETECTED3 ), 3000 );
 								}
 								NPCInfo->investigateCount++;
-								TIMER_Set( NPC, "watchTime", Q_irand( 4000, 10000 ) );
+								TIMER_Set( NPC, "watchTime", DF3_MsToUs( Q_irand( 4000, 10000 ) ) );
 							}
 						}
 						//while we're waiting, do what we need to do
@@ -6442,7 +6442,7 @@ finish:
 
 	if ( NPC->enemy )
 	{//just picked one up
-		NPCInfo->enemyCheckDebounceTime = level.time + Q_irand( 3000, 10000 );
+		NPCInfo->enemyCheckDebounceTime = level.time + DF3_MsToUs( Q_irand( 3000, 10000 ) );
 	}
 }
 
@@ -6529,12 +6529,12 @@ void NPC_BSJedi_FollowLeader( void )
 	{
 		if (Q_irand(0,3)==0)
 		{
-			TIMER_Set(NPC, "FollowHealDebouncer", Q_irand(12000, 18000));
+			TIMER_Set(NPC, "FollowHealDebouncer", DF3_MsToUs( Q_irand(12000, 18000) ));
 			ForceHeal( NPC );
 		}
 		else
 		{
-			TIMER_Set(NPC, "FollowHealDebouncer", Q_irand(1000, 2000));
+			TIMER_Set(NPC, "FollowHealDebouncer", DF3_MsToUs( Q_irand(1000, 2000) ));
 		}
 	}
 
@@ -6611,7 +6611,7 @@ static void Jedi_Attack( void )
 		NPC_UpdateAngles( qtrue, qtrue );
 		if ( NPC->client->ps.torsoAnim == BOTH_KYLE_GRAB )
 		{//see if we grabbed enemy
-			if ( NPC->client->ps.torsoAnimTimer <= 200 )
+			if ( NPC->client->ps.torsoAnimTimer <= DF3_MsToUs( 200 ) )
 			{
 				if ( Kyle_CanDoGrab()
 					&& NPC_EnemyRangeFromBolt( NPC->handRBolt ) < 88.0f )
@@ -6636,7 +6636,7 @@ static void Jedi_Attack( void )
 		//FIXME: maybe kick out of saberlock?
 		//maybe if I'm losing I should try to force-push out of it?  Very rarely, though...
 		if ( NPC->client->ps.forcePowerLevel[FP_PUSH] > FORCE_LEVEL_2
-			&& NPC->client->ps.saberLockTime < level.time + 5000
+			&& NPC->client->ps.saberLockTime < level.time + DF3_MsToUs( 5000 )
 			&& !Q_irand( 0, 10 ))
 		{
 			ForceThrow( NPC, qfalse );
@@ -6741,8 +6741,8 @@ static void Jedi_Attack( void )
 			{
 				if ( NPCInfo->walkDebounceTime < level.time && NPCInfo->walkDebounceTime >= 0 )
 				{
-					TIMER_Set( NPC, "gloatTime", 10000 );
-					NPCInfo->walkDebounceTime = -1;
+					TIMER_Set( NPC, "gloatTime", DF3_MsToUs( 10000 ) );
+					NPCInfo->walkDebounceTime = DF3_MsToUs( -1 );
 				}
 				if ( !TIMER_Done( NPC, "gloatTime" ) )
 				{
@@ -6757,11 +6757,11 @@ static void Jedi_Attack( void )
 						TIMER_Set( NPC, "gloatTime", 0 );
 					}
 				}
-				else if ( NPCInfo->walkDebounceTime == -1 )
+				else if ( NPCInfo->walkDebounceTime == DF3_MsToUs( -1 ) )
 				{
-					NPCInfo->walkDebounceTime = -2;
+					NPCInfo->walkDebounceTime = DF3_MsToUs( -2 );
 					G_AddVoiceEvent( NPC, Q_irand( EV_VICTORY1, EV_VICTORY3 ), 3000 );
-					jediSpeechDebounceTime[NPC->client->playerTeam] = level.time + 3000;
+					jediSpeechDebounceTime[NPC->client->playerTeam] = level.time + DF3_MsToUs( 3000 );
 					NPCInfo->desiredPitch = 0;
 					NPCInfo->goalEntity = NULL;
 				}
@@ -6773,8 +6773,8 @@ static void Jedi_Attack( void )
 			{
 				if ( !TIMER_Done( NPC, "parryTime" ) )
 				{
-					TIMER_Set( NPC, "parryTime", -1 );
-					NPC->client->ps.forcePowerDebounce[FP_SABER_DEFENSE] = level.time + 500;
+					TIMER_Set( NPC, "parryTime", DF3_MsToUs( -1 ) );
+					NPC->client->ps.forcePowerDebounce[FP_SABER_DEFENSE] = level.time + DF3_MsToUs( 500 );
 				}
 				NPC->client->ps.saberBlocked = BLOCKED_NONE;
 				if ( NPC->client->ps.SaberActive() || NPC->client->ps.saberInFlight )
@@ -6786,11 +6786,11 @@ static void Jedi_Attack( void )
 					if ( !NPC->client->ps.SaberActive() && !NPC->client->ps.saberInFlight )
 					{//turned off saber (in hand), gloat
 						G_AddVoiceEvent( NPC, Q_irand( EV_VICTORY1, EV_VICTORY3 ), 3000 );
-						jediSpeechDebounceTime[NPC->client->playerTeam] = level.time + 3000;
+						jediSpeechDebounceTime[NPC->client->playerTeam] = level.time + DF3_MsToUs( 3000 );
 						NPCInfo->desiredPitch = 0;
 						NPCInfo->goalEntity = NULL;
 					}
-					TIMER_Set( NPC, "gloatTime", 10000 );
+					TIMER_Set( NPC, "gloatTime", DF3_MsToUs( 10000 ) );
 				}
 				if ( NPC->client->ps.SaberActive() || NPC->client->ps.saberInFlight || !TIMER_Done( NPC, "gloatTime" ) )
 				{//keep walking
@@ -7025,7 +7025,7 @@ static void Jedi_Attack( void )
 						|| NPC->client->ps.legsAnim == BOTH_ALORA_FLIP_2
 						|| NPC->client->ps.legsAnim == BOTH_ALORA_FLIP_3 )
 					{
-						if ( NPC->client->ps.legsAnimTimer <= 200 && Q_irand( 0, 2 ) )
+						if ( NPC->client->ps.legsAnimTimer <= DF3_MsToUs( 200 ) && Q_irand( 0, 2 ) )
 						{//go ahead and start anotther
 							NPC_SetAnim( NPC, SETANIM_BOTH, Q_irand(BOTH_ALORA_FLIP_1,BOTH_ALORA_FLIP_3), SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD, 0 );
 						}
@@ -7104,7 +7104,7 @@ qboolean Rosh_TwinNearBy( gentity_t *self )
 			&& G_ClearLineOfSight( self->client->renderInfo.eyePoint, foundTwin->client->renderInfo.eyePoint, foundTwin->s.number, MASK_OPAQUE ) )
 		{
 			//make them look charge me for a bit while I do this
-			TIMER_Set( self, "chargeMeUp", Q_irand( 2000, 4000 ) );
+			TIMER_Set( self, "chargeMeUp", DF3_MsToUs( Q_irand( 2000, 4000 ) ) );
 			return qtrue;
 		}
 	}
@@ -7122,7 +7122,7 @@ qboolean Kothos_HealRosh( void )
 		{
 			//NPC_FaceEntity( NPC->client->leader, qtrue );
 			NPC_SetAnim( NPC, SETANIM_TORSO, BOTH_FORCE_2HANDEDLIGHTNING_HOLD, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
-			NPC->client->ps.torsoAnimTimer = 1000;
+			NPC->client->ps.torsoAnimTimer = DF3_MsToUs( 1000 );
 
 			//FIXME: unique effect and sound
 			//NPC->client->ps.eFlags |= EF_POWERING_ROSH;
@@ -7163,22 +7163,22 @@ qboolean Kothos_HealRosh( void )
 				}
 				else
 				{
-					G_PlayEffect( G_EffectIndex( "force/kothos_recharge.efx" ), NPC->client->leader->playerModel, 0, NPC->client->leader->s.number, NPC->client->leader->currentOrigin, 500, qfalse );
-					NPC->client->leader->client->ps.powerups[PW_INVINCIBLE] = level.time + 500;
+					G_PlayEffect( G_EffectIndex( "force/kothos_recharge.efx" ), NPC->client->leader->playerModel, 0, NPC->client->leader->s.number, NPC->client->leader->currentOrigin, DF3_MsToUs( 500 ), qfalse );
+					NPC->client->leader->client->ps.powerups[PW_INVINCIBLE] = level.time + DF3_MsToUs( 500 );
 				}
 			}
 			//decrement
 			NPC->count--;
 			if ( !NPC->count )
 			{
-				TIMER_Set( NPC, "healRoshDebounce", Q_irand( 5000, 10000 ) );
+				TIMER_Set( NPC, "healRoshDebounce", DF3_MsToUs( Q_irand( 5000, 10000 ) ) );
 				NPC->count = 100;
 			}
 			//now protect me, too
 			if ( g_spskill->integer )
 			{//not on easy
-				G_PlayEffect( G_EffectIndex( "force/kothos_recharge.efx" ), NPC->playerModel, 0, NPC->s.number, NPC->currentOrigin, 500, qfalse );
-				NPC->client->ps.powerups[PW_INVINCIBLE] = level.time + 500;
+				G_PlayEffect( G_EffectIndex( "force/kothos_recharge.efx" ), NPC->playerModel, 0, NPC->s.number, NPC->currentOrigin, DF3_MsToUs( 500 ), qfalse );
+				NPC->client->ps.powerups[PW_INVINCIBLE] = level.time + DF3_MsToUs( 500 );
 			}
 			return qtrue;
 		}
@@ -7196,10 +7196,10 @@ void Kothos_PowerRosh( void )
 		{
 			NPC_FaceEntity( NPC->client->leader, qtrue );
 			NPC_SetAnim( NPC, SETANIM_TORSO, BOTH_FORCELIGHTNING_HOLD, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
-			NPC->client->ps.torsoAnimTimer = 500;
+			NPC->client->ps.torsoAnimTimer = DF3_MsToUs( 500 );
 			//FIXME: unique effect and sound
 			//NPC->client->ps.eFlags |= EF_POWERING_ROSH;
-			G_PlayEffect( G_EffectIndex( "force/kothos_beam.efx" ), NPC->playerModel, NPC->handLBolt, NPC->s.number, NPC->currentOrigin, 500, qfalse );
+			G_PlayEffect( G_EffectIndex( "force/kothos_beam.efx" ), NPC->playerModel, NPC->handLBolt, NPC->s.number, NPC->currentOrigin, DF3_MsToUs( 500 ), qfalse );
 			if ( NPC->client->leader->client )
 			{//hmm, give him some force?
 				NPC->client->leader->client->ps.forcePower++;
@@ -7213,7 +7213,7 @@ qboolean Kothos_Retreat( void )
 	Game_NavSteerEvadeWithLeader( NPC, NPC->enemy, NPC->client->leader, &ucmd );
 	if ( (NPCInfo->aiFlags&NPCAI_BLOCKED) )
 	{
-		if ( level.time - NPCInfo->blockedDebounceTime > 1000 )
+		if ( level.time - NPCInfo->blockedDebounceTime > DF3_MsToUs( 1000 ) )
 		{
 			return qfalse;
 		}
@@ -7303,13 +7303,13 @@ qboolean Jedi_InSpecialMove( void )
 
 	if ( NPC->client->ps.torsoAnim == BOTH_SCEPTER_START )
 	{
-		if ( NPC->client->ps.torsoAnimTimer <= 100 )
+		if ( NPC->client->ps.torsoAnimTimer <= DF3_MsToUs( 100 ) )
 		{//go into the hold
 			NPC->s.loopSound = G_SoundIndex( "sound/weapons/scepter/loop.wav" );
-			G_PlayEffect( G_EffectIndex( "scepter/beam.efx" ), NPC->weaponModel[1], NPC->genericBolt1, NPC->s.number, NPC->currentOrigin, 10000, qtrue );
+			G_PlayEffect( G_EffectIndex( "scepter/beam.efx" ), NPC->weaponModel[1], NPC->genericBolt1, NPC->s.number, NPC->currentOrigin, DF3_MsToUs( 10000 ), qtrue );
 			NPC->client->ps.legsAnimTimer = NPC->client->ps.torsoAnimTimer = 0;
 			NPC_SetAnim( NPC, SETANIM_BOTH, BOTH_SCEPTER_HOLD, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
-			NPC->client->ps.torsoAnimTimer += 200;
+			NPC->client->ps.torsoAnimTimer += DF3_MsToUs( 200 );
 			NPC->painDebounceTime = level.time + NPC->client->ps.torsoAnimTimer;
 			NPC->client->ps.pm_time = NPC->client->ps.torsoAnimTimer;
 			NPC->client->ps.pm_flags |= PMF_TIME_KNOCKBACK;
@@ -7328,7 +7328,7 @@ qboolean Jedi_InSpecialMove( void )
 	}
 	else if ( NPC->client->ps.torsoAnim == BOTH_SCEPTER_HOLD )
 	{
-		if ( NPC->client->ps.torsoAnimTimer <= 100 )
+		if ( NPC->client->ps.torsoAnimTimer <= DF3_MsToUs( 100 ) )
 		{
 			NPC->s.loopSound = 0;
 			G_StopEffect( G_EffectIndex( "scepter/beam.efx" ), NPC->weaponModel[1], NPC->genericBolt1, NPC->s.number );
@@ -7368,7 +7368,7 @@ qboolean Jedi_InSpecialMove( void )
 	}
 	else if ( NPC->client->ps.torsoAnim == BOTH_TAVION_SCEPTERGROUND )
 	{
-		if ( NPC->client->ps.torsoAnimTimer <= 1200
+		if ( NPC->client->ps.torsoAnimTimer <= DF3_MsToUs( 1200 )
 			&& !NPC->count )
 		{
 			Tavion_ScepterSlam();
@@ -7468,7 +7468,7 @@ qboolean Jedi_InSpecialMove( void )
 								case 2:
 								case 3:
 									ForceThrow( NPC, qfalse, qfalse );
-									NPC->client->ps.weaponTime = Q_irand( 1000, 3000 )+(2-g_spskill->integer)*1000;
+									NPC->client->ps.weaponTime = DF3_MsToUs( Q_irand( 1000, 3000 ) + (2-g_spskill->integer)*1000 );
 									if ( NPC->painDebounceTime <= level.time
 										&& NPC->health >= 100 )
 									{
@@ -7478,7 +7478,7 @@ qboolean Jedi_InSpecialMove( void )
 								case 4:
 								case 5:
 									ForceDrain2( NPC );
-									NPC->client->ps.weaponTime = Q_irand( 3000, 6000 )+(2-g_spskill->integer)*2000;
+									NPC->client->ps.weaponTime = DF3_MsToUs( Q_irand( 3000, 6000 ) + (2-g_spskill->integer)*2000 );
 									TIMER_Set( NPC, "draining", NPC->client->ps.weaponTime );
 									if ( NPC->painDebounceTime <= level.time
 										&& NPC->health >= 100 )
@@ -7490,8 +7490,8 @@ qboolean Jedi_InSpecialMove( void )
 								case 7:
 									if ( NPC->enemy && InFOV( NPC->enemy->currentOrigin, NPC->currentOrigin, NPC->client->ps.viewangles, 20, 30 ) )
 									{
-										NPC->client->ps.weaponTime = Q_irand( 3000, 6000 )+(2-g_spskill->integer)*2000;
-										TIMER_Set( NPC, "gripping", 3000 );
+										NPC->client->ps.weaponTime = DF3_MsToUs( Q_irand( 3000, 6000 ) + (2-g_spskill->integer)*2000 );
+										TIMER_Set( NPC, "gripping", DF3_MsToUs( 3000 ) );
 										if ( NPC->painDebounceTime <= level.time
 											&& NPC->health >= 100 )
 										{
@@ -7505,7 +7505,7 @@ qboolean Jedi_InSpecialMove( void )
 									ForceLightning( NPC );
 									if ( NPC->client->ps.forcePowerLevel[FP_LIGHTNING] > FORCE_LEVEL_1 )
 									{
-										NPC->client->ps.weaponTime = Q_irand( 3000, 6000 )+(2-g_spskill->integer)*2000;
+										NPC->client->ps.weaponTime = DF3_MsToUs( Q_irand( 3000, 6000 ) + (2-g_spskill->integer)*2000 );
 										TIMER_Set( NPC, "holdLightning", NPC->client->ps.weaponTime );
 									}
 									if ( NPC->painDebounceTime <= level.time
@@ -7574,15 +7574,15 @@ qboolean Jedi_InSpecialMove( void )
 								//FIXME: sound?
 								NPC->client->ps.legsAnimTimer = NPC->client->ps.torsoAnimTimer = 0;
 								NPC_SetAnim( NPC, SETANIM_BOTH, BOTH_FORCEHEAL_START, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
-								NPC->client->ps.torsoAnimTimer = NPC->client->ps.legsAnimTimer = -1;
+								NPC->client->ps.torsoAnimTimer = NPC->client->ps.legsAnimTimer = DF3_MsToUs( -1 );
 								NPC->client->ps.SaberDeactivate();
 								NPCInfo->ignorePain = qtrue;
 							}
 						}
 						NPC->client->ps.saberBlocked = BLOCKED_NONE;
 						NPC->client->ps.saberMove = NPC->client->ps.saberMoveNext = LS_NONE;
-						NPC->painDebounceTime = level.time + 500;
-						NPC->client->ps.pm_time = 500;
+						NPC->painDebounceTime = level.time + DF3_MsToUs( 500 );
+						NPC->client->ps.pm_time = DF3_MsToUs( 500 );
 						NPC->client->ps.pm_flags |= PMF_TIME_KNOCKBACK;
 						VectorClear( NPC->client->ps.velocity );
 						VectorClear( NPC->client->ps.moveDir );
@@ -7644,9 +7644,9 @@ void NPC_BSJedi_Default( void )
 			&& !NPCInfo->charmedTime )
 		{//destroyer
 			//permanent effect
-			NPCInfo->charmedTime = Q3_INFINITE;
+			NPCInfo->charmedTime = TIME_INFINITE;
 			NPC->client->ps.forcePowersActive |= ( 1 << FP_RAGE );
-			NPC->client->ps.forcePowerDuration[FP_RAGE] = Q3_INFINITE;
+			NPC->client->ps.forcePowerDuration[FP_RAGE] = TIME_INFINITE;
 			//NPC->client->ps.eFlags |= EF_FORCE_DRAINED;
 			//FIXME: precache me!
 			NPC->s.loopSound = G_SoundIndex( "sound/movers/objects/green_beam_lp2.wav" );//test/charm.wav" );
@@ -7666,7 +7666,7 @@ void NPC_BSJedi_Default( void )
 				NPC->lastEnemy = NPC->enemy;
 				G_SetEnemy( NPC, newEnemy );
 			}
-			NPCInfo->enemyCheckDebounceTime = level.time + Q_irand( 1000, 3000 );
+			NPCInfo->enemyCheckDebounceTime = level.time + DF3_MsToUs( Q_irand( 1000, 3000 ) );
 		}
 	}
 	if ( NPC->client->ps.saber[0].type == SABER_SITH_SWORD

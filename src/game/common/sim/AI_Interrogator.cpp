@@ -118,7 +118,7 @@ void Interrogator_PartsMove(void)
 		}
 
 		gi.G2API_SetBoneAnglesIndex( &NPC->ghoul2[NPC->playerModel], NPC->genericBone1, NPC->pos1, BONE_ANGLES_POSTMULT, POSITIVE_X, NEGATIVE_Y, NEGATIVE_Z, NULL, 0, 0 );
-		TIMER_Set( NPC, "syringeDelay", Q_irand( 100, 1000 ) );
+		TIMER_Set( NPC, "syringeDelay", DF3_MsToUs( Q_irand( 100, 1000 ) ) );
 	}
 
 	// Scalpel
@@ -141,7 +141,7 @@ void Interrogator_PartsMove(void)
 			{
 				NPC->pos2[0] = 360;
 				NPCInfo->localState = LSTATE_BLADEDOWN;	// Make it move down
-				TIMER_Set( NPC, "scalpelDelay", Q_irand( 100, 1000 ) );
+				TIMER_Set( NPC, "scalpelDelay", DF3_MsToUs( Q_irand( 100, 1000 ) ) );
 			}
 		}
 
@@ -304,7 +304,7 @@ void Interrogator_Strafe( void )
 
 		// Set the strafe start time
 		NPC->fx_time = level.time;
-		NPCInfo->standTime = level.time + 3000 + Q_flrand(0.0f, 1.0f) * 500;
+		NPCInfo->standTime = level.time + DF3_MsToUs( 3000 ) + DF3_MsFToUs( Q_flrand(0.0f, 1.0f) * 500 );
 	}
 }
 
@@ -392,11 +392,11 @@ void Interrogator_Melee( qboolean visible, qboolean advance )
 		// Make sure that we are within the height range before we allow any damage to happen
 		if ( NPC->currentOrigin[2] >= NPC->enemy->currentOrigin[2]+NPC->enemy->mins[2] && NPC->currentOrigin[2]+NPC->mins[2]+8 < NPC->enemy->currentOrigin[2]+NPC->enemy->maxs[2] )
 		{
-			TIMER_Set( NPC, "attackDelay", Q_irand( 500, 3000 ) );
+			TIMER_Set( NPC, "attackDelay", DF3_MsToUs( Q_irand( 500, 3000 ) ) );
 			G_Damage( NPC->enemy, NPC, NPC, 0, 0, 2, DAMAGE_NO_KNOCKBACK, MOD_MELEE );
 
 			NPC->enemy->client->poisonDamage = 18;
-			NPC->enemy->client->poisonTime = level.time + 1000;
+			NPC->enemy->client->poisonTime = level.time + DF3_MsToUs( 1000 );
 
 			// Drug our enemy up and do the wonky vision thing
 			gentity_t *tent = G_TempEntity( NPC->enemy->currentOrigin, EV_DRUGGED );
@@ -441,7 +441,7 @@ void Interrogator_Attack( void )
 			// retail.
 			G_SoundOnEnt( NPC, CHAN_AUTO, "sound/chars/probe/misc/talk.wav" );
 
-			TIMER_Set( NPC, "patrolNoise", Q_irand( 4000, 10000 ) );
+			TIMER_Set( NPC, "patrolNoise", DF3_MsToUs( Q_irand( 4000, 10000 ) ) );
 		}
 	}
 

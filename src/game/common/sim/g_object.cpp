@@ -57,10 +57,10 @@ void G_BounceObject( gentity_t *ent, trace_t *trace )
 {
 	vec3_t	velocity;
 	float	dot;
-	int		hitTime;
+	int64_t	hitTime;
 
 	// reflect the velocity on the trace plane
-	hitTime = level.previousTime + ( level.time - level.previousTime ) * trace->fraction;
+	hitTime = level.previousTime + ( (int64_t)( (double)( level.time - level.previousTime ) * trace->fraction ) );
 	EvaluateTrajectoryDelta( &ent->s.pos, hitTime, velocity );
 	dot = DotProduct( velocity, trace->plane.normal );
 	float bounceFactor = 60/ent->mass;

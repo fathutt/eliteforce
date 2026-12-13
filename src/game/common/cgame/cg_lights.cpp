@@ -69,7 +69,7 @@ void CG_RunLightStyles (void)
 	int		i;
 	clightstyle_t	*ls;
 
-	ofs = cg.time / 50;
+	ofs = static_cast<int>( cg.time / DF3_MsToUs( 50 ) );
 //	if (ofs == lastofs)
 //		return;
 	lastofs = ofs;

@@ -68,7 +68,7 @@ void NPC_SetBlocked( gentity_t *self, gentity_t *blocker )
 		return;
 
 	//self->NPC->aiFlags |= NPCAI_BLOCKED;
-	self->NPC->blockedSpeechDebounceTime = level.time + MIN_BLOCKED_SPEECH_TIME + ( Q_flrand(0.0f, 1.0f) * 4000 );
+	self->NPC->blockedSpeechDebounceTime = level.time + DF3_MsToUs( MIN_BLOCKED_SPEECH_TIME ) + DF3_MsFToUs( Q_flrand(0.0f, 1.0f) * 4000 );
 	self->NPC->blockingEntNum = blocker->s.number;
 }
 
@@ -143,7 +143,7 @@ void NAVNEW_PushBlocker( gentity_t *self, gentity_t *blocker, vec3_t right, qboo
 	if ( leftSucc >= 1.0f )
 	{//it's clear, shove him that way
 		VectorScale( right, -moveamt, blocker->client->pushVec );
-		blocker->client->pushVecTime = level.time + 2000;
+		blocker->client->pushVecTime = level.time + DF3_MsToUs( 2000 );
 	}
 	else
 	{
@@ -170,18 +170,18 @@ void NAVNEW_PushBlocker( gentity_t *self, gentity_t *blocker, vec3_t right, qboo
 		if ( rightSucc >= 1.0f )
 		{//it's clear, shove him that way
 			VectorScale( right, moveamt, blocker->client->pushVec );
-			blocker->client->pushVecTime = level.time + 2000;
+			blocker->client->pushVecTime = level.time + DF3_MsToUs( 2000 );
 		}
 		//if neither are enough, we probably can't get around him, but keep trying
 		else if ( leftSucc >= rightSucc )
 		{//favor the left, all things being equal
 			VectorScale( right, -moveamt, blocker->client->pushVec );
-			blocker->client->pushVecTime = level.time + 2000;
+			blocker->client->pushVecTime = level.time + DF3_MsToUs( 2000 );
 		}
 		else
 		{
 			VectorScale( right, moveamt, blocker->client->pushVec );
-			blocker->client->pushVecTime = level.time + 2000;
+			blocker->client->pushVecTime = level.time + DF3_MsToUs( 2000 );
 		}
 	}
 
@@ -298,7 +298,7 @@ qboolean NAVNEW_SidestepBlocker( gentity_t *self, gentity_t *blocker, vec3_t blo
 		{//all clear, go for it (favor the right if both are equal)
 			VectorCopy( avoidRight_dir, movedir );
 			self->NPC->lastSideStepSide = 1;
-			self->NPC->sideStepHoldTime = level.time + 2000;
+			self->NPC->sideStepHoldTime = level.time + DF3_MsToUs( 2000 );
 			return qtrue;
 		}
 		rightSucc = tr.fraction;
@@ -324,7 +324,7 @@ qboolean NAVNEW_SidestepBlocker( gentity_t *self, gentity_t *blocker, vec3_t blo
 		{//all clear, go for it (right side would have already succeeded if as good as this)
 			VectorCopy( avoidLeft_dir, movedir );
 			self->NPC->lastSideStepSide = -1;
-			self->NPC->sideStepHoldTime = level.time + 2000;
+			self->NPC->sideStepHoldTime = level.time + DF3_MsToUs( 2000 );
 			return qtrue;
 		}
 		leftSucc = tr.fraction;
@@ -345,13 +345,13 @@ qboolean NAVNEW_SidestepBlocker( gentity_t *self, gentity_t *blocker, vec3_t blo
 		{//favor the right, all things being equal
 			VectorCopy( avoidRight_dir, movedir );
 			self->NPC->lastSideStepSide = 1;
-			self->NPC->sideStepHoldTime = level.time + 2000;
+			self->NPC->sideStepHoldTime = level.time + DF3_MsToUs( 2000 );
 		}
 		else
 		{
 			VectorCopy( avoidLeft_dir, movedir );
 			self->NPC->lastSideStepSide = -1;
-			self->NPC->sideStepHoldTime = level.time + 2000;
+			self->NPC->sideStepHoldTime = level.time + DF3_MsToUs( 2000 );
 		}
 		return qtrue;
 	}
@@ -625,11 +625,11 @@ int	NAVNEW_MoveToGoal( gentity_t *self, navInfo_t &info )
 	{//one of us didn't have a valid waypoint!
 		if ( self->waypoint == NODE_NONE )
 		{//don't even try to find one again for a bit
-			self->noWaypointTime = level.time + Q_irand( 500, 1500 );
+			self->noWaypointTime = level.time + DF3_MsToUs( Q_irand( 500, 1500 ) );
 		}
 		if ( self->NPC->goalEntity->waypoint == NODE_NONE )
 		{//don't even try to find one again for a bit
-			self->NPC->goalEntity->noWaypointTime = level.time + Q_irand( 500, 1500 );
+			self->NPC->goalEntity->noWaypointTime = level.time + DF3_MsToUs( Q_irand( 500, 1500 ) );
 		}
 		return WAYPOINT_NONE;
 	}
@@ -637,7 +637,7 @@ int	NAVNEW_MoveToGoal( gentity_t *self, navInfo_t &info )
 	{
 		if ( self->NPC->goalEntity->noWaypointTime < level.time )
 		{
-			self->NPC->goalEntity->noWaypointTime = level.time + Q_irand( 500, 1500 );
+			self->NPC->goalEntity->noWaypointTime = level.time + DF3_MsToUs( Q_irand( 500, 1500 ) );
 		}
 	}
 
@@ -848,7 +848,7 @@ int	NAVNEW_MoveToGoal( gentity_t *self, navInfo_t &info )
 	//let me keep this waypoint for a while
 	if ( self->noWaypointTime < level.time )
 	{
-		self->noWaypointTime = level.time + Q_irand( 500, 1500 );
+		self->noWaypointTime = level.time + DF3_MsToUs( Q_irand( 500, 1500 ) );
 	}
 	return bestNode;
 
@@ -1263,7 +1263,7 @@ void JO_NavWander( void )
 			{
 				NPC_SetAnim( NPC, SETANIM_BOTH, BOTH_GUARD_IDLE1, SETANIM_FLAG_NORMAL );
 			}
-			NPCInfo->investigateDebounceTime = level.time + Q_irand( 3000, 10000 );
+			NPCInfo->investigateDebounceTime = level.time + DF3_MsToUs( Q_irand( 3000, 10000 ) );
 		}
 		else
 		{
@@ -1430,7 +1430,7 @@ qboolean JO_NavJediFollowLeaderJump( void )
 	{
 		if ( fabs( NPCInfo->blockedDest[2] - NPC->currentOrigin[2] ) > 64.0f )
 		{
-			TIMER_Set( NPC, "jumpChaseDebounce", -1 );
+			TIMER_Set( NPC, "jumpChaseDebounce", DF3_MsToUs( -1 ) );
 			if ( NPC_TryJump( NPCInfo->blockedDest ) )
 			{
 				return qtrue;

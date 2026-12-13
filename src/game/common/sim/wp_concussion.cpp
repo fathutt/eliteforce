@@ -52,11 +52,11 @@ static void WP_FireConcussionAlt( gentity_t *ent )
 	ent->client->ps.groundEntityNum = ENTITYNUM_NONE;
 	if ( (ent->client->ps.pm_flags&PMF_DUCKED) )
 	{//hunkered down
-		ent->client->ps.pm_time = 100;
+		ent->client->ps.pm_time = DF3_MsToUs( 100 );
 	}
 	else
 	{
-		ent->client->ps.pm_time = 250;
+		ent->client->ps.pm_time = DF3_MsToUs( 250 );
 	}
 	ent->client->ps.pm_flags |= PMF_TIME_KNOCKBACK|PMF_TIME_NOFRICTION;
 	//FIXME: only if on ground?  So no "rocket jump"?  Or: (see next FIXME)
@@ -186,7 +186,7 @@ static void WP_FireConcussionAlt( gentity_t *ent )
 								G_Throw( traceEnt, pushDir, 200 );
 								if ( traceEnt->client->NPC_class == CLASS_ROCKETTROOPER )
 								{
-									traceEnt->client->ps.pm_time = Q_irand( 1500, 3000 );
+									traceEnt->client->ps.pm_time = DF3_MsToUs( Q_irand( 1500, 3000 ) );
 								}
 							}
 							if ( traceEnt->health > 0 )
@@ -266,7 +266,7 @@ static void WP_FireConcussion( gentity_t *ent )
 	}
 
 	//hold us still for a bit
-	ent->client->ps.pm_time = 300;
+	ent->client->ps.pm_time = DF3_MsToUs( 300 );
 	ent->client->ps.pm_flags |= PMF_TIME_KNOCKBACK;
 	//add viewkick
 	if ( ent->s.number < MAX_CLIENTS//player only

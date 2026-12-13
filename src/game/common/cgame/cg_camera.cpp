@@ -184,7 +184,7 @@ CGCam_Move
 -------------------------
 */
 
-void CGCam_Move( vec3_t dest, float duration )
+void CGCam_Move( vec3_t dest, int64_t duration )
 {
 	if ( client_camera.info_state & CAMERA_ROFFING )
 	{
@@ -227,7 +227,7 @@ CGCam_Pan
 -------------------------
 */
 
-void CGCam_Pan( vec3_t dest, vec3_t panDirection, float duration )
+void CGCam_Pan( vec3_t dest, vec3_t panDirection, int64_t duration )
 {
 	//vec3_t	panDirection = {0, 0, 0};
 	int		i;
@@ -326,7 +326,7 @@ CGCam_Roll
 -------------------------
 */
 
-void CGCam_Roll( float	dest, float duration )
+void CGCam_Roll( float	dest, int64_t duration )
 {
 	if ( !duration )
 	{
@@ -361,7 +361,7 @@ CGCam_Zoom
 -------------------------
 */
 
-void CGCam_Zoom( float FOV, float duration )
+void CGCam_Zoom( float FOV, int64_t duration )
 {
 	if ( !duration )
 	{
@@ -376,7 +376,7 @@ void CGCam_Zoom( float FOV, float duration )
 	client_camera.FOV_duration = duration;
 }
 
-void CGCam_Zoom2( float FOV, float FOV2, float duration )
+void CGCam_Zoom2( float FOV, float FOV2, int64_t duration )
 {
 	if ( !duration )
 	{
@@ -392,7 +392,7 @@ void CGCam_Zoom2( float FOV, float FOV2, float duration )
 	client_camera.FOV_duration = duration;
 }
 
-void CGCam_ZoomAccel( float initialFOV, float fovVelocity, float fovAccel, float duration)
+void CGCam_ZoomAccel( float initialFOV, float fovVelocity, float fovAccel, int64_t duration)
 {
 	if ( !duration )
 	{
@@ -428,7 +428,7 @@ CGCam_Fade
 -------------------------
 */
 
-void CGCam_Fade( vec4_t source, vec4_t dest, float duration )
+void CGCam_Fade( vec4_t source, vec4_t dest, int64_t duration )
 {
 	if ( !duration )
 	{
@@ -795,7 +795,7 @@ void CGCam_FollowUpdate ( void )
 	//the subject- fixme: only do this if have a distance
 	//set
 	VectorSubtract( client_camera.subjectPos, center, vec );
-	client_camera.subjectSpeed = VectorLengthSquared( vec ) * 100.0f / cg.frametime;
+	client_camera.subjectSpeed = VectorLengthSquared( vec ) * 100.0f / DF3_UsToMsF( cg.frametime );
 
 	/*
 	if ( !cg_skippingcin.integer )
@@ -812,7 +812,7 @@ void CGCam_FollowUpdate ( void )
 
 	if ( client_camera.followInitLerp )
 	{//Lerping
-		float frac = cg.frametime/100.0f * client_camera.followSpeed/100.f;
+		float frac = DF3_UsToMsF( cg.frametime )/100.0f * client_camera.followSpeed/100.f;
 		for( i = 0; i < 3; i++ )
 		{
 			cameraAngles[i] = AngleNormalize180( cameraAngles[i] );
@@ -904,7 +904,7 @@ void CGCam_TrackEntUpdate ( void )
 		VectorCopy( newTrackEnt->currentOrigin, client_camera.trackToOrg );
 	}
 
-	client_camera.nextTrackEntUpdateTime = cg.time + 100;
+	client_camera.nextTrackEntUpdateTime = cg.time + DF3_MsToUs( 100 );
 }
 
 void CGCam_TrackUpdate ( void )
@@ -980,7 +980,7 @@ void CGCam_TrackUpdate ( void )
 			//self->moveInfo.speed = desiredSpeed;
 
 			//Don't change speeds faster than 10 every 10th of a second
-			float	max_allowed_accel = MAX_ACCEL_PER_FRAME * (cg.frametime/100.0f);
+			float	max_allowed_accel = MAX_ACCEL_PER_FRAME * (DF3_UsToMsF( cg.frametime )/100.0f);
 
 			if ( !client_camera.subjectSpeed )
 			{//full stop
@@ -1009,8 +1009,8 @@ void CGCam_TrackUpdate ( void )
 
 
 	//FIXME: this probably isn't right, round it out more
-	VectorScale( goalVec, cg.frametime/100.0f, goalVec );
-	VectorScale( client_camera.moveDir, (100.0f - cg.frametime)/100.0f, curVec );
+	VectorScale( goalVec, DF3_UsToMsF( cg.frametime )/100.0f, goalVec );
+	VectorScale( client_camera.moveDir, (100.0f - DF3_UsToMsF( cg.frametime ))/100.0f, curVec );
 	VectorAdd( goalVec, curVec, client_camera.moveDir );
 	VectorNormalize( client_camera.moveDir );
 	/*if(slowDown)
@@ -1019,7 +1019,7 @@ void CGCam_TrackUpdate ( void )
 	}
 	else*/
 	{
-		VectorMA( client_camera.origin, client_camera.speed * cg.frametime/100.0f , client_camera.moveDir, trackPos );
+		VectorMA( client_camera.origin, client_camera.speed * DF3_UsToMsF( cg.frametime )/100.0f , client_camera.moveDir, trackPos );
 	}
 
 	//FIXME: Implement
@@ -1047,10 +1047,10 @@ void CGCam_UpdateBarFade( void )
 	// A setting rather than a deletion because which of the two looks right is
 	// a question about how it looks, and that is answered by looking at it -
 	// live, both ways, without a rebuild between them.
-	const float fBarTime = ( cg_cinematicBarTime.value > 0.0f )
-						 ? cg_cinematicBarTime.value : 0.0f;
+	const int64_t barTime = ( cg_cinematicBarTime.value > 0.0f )
+						   ? DF3_MsFToUs( cg_cinematicBarTime.value ) : 0;
 
-	if ( fBarTime <= 0.0f || client_camera.bar_time + fBarTime < cg.time )
+	if ( barTime <= 0 || client_camera.bar_time + barTime < cg.time )
 	{
 		client_camera.bar_alpha = client_camera.bar_alpha_dest;
 		client_camera.info_state &= ~CAMERA_BAR_FADING;
@@ -1058,8 +1058,9 @@ void CGCam_UpdateBarFade( void )
 	}
 	else
 	{
-		client_camera.bar_alpha  = client_camera.bar_alpha_source + ( ( client_camera.bar_alpha_dest - client_camera.bar_alpha_source ) / fBarTime ) * ( cg.time - client_camera.bar_time );
-		client_camera.bar_height = client_camera.bar_height_source + ( ( client_camera.bar_height_dest - client_camera.bar_height_source ) / fBarTime ) * ( cg.time - client_camera.bar_time );
+		const float frac = DF3_UsRatio( cg.time - client_camera.bar_time, barTime );
+		client_camera.bar_alpha  = client_camera.bar_alpha_source + ( client_camera.bar_alpha_dest - client_camera.bar_alpha_source ) * frac;
+		client_camera.bar_height = client_camera.bar_height_source + ( client_camera.bar_height_dest - client_camera.bar_height_source ) * frac;
 	}
 }
 
@@ -1080,9 +1081,10 @@ void CGCam_UpdateFade( void )
 		}
 		else
 		{
+			const float frac = DF3_UsRatio( cg.time - client_camera.fade_time, client_camera.fade_duration );
 			for ( int i = 0; i < 4; i++ )
 			{
-				client_camera.fade_color[i] = client_camera.fade_source[i] + (( ( client_camera.fade_dest[i] - client_camera.fade_source[i] ) ) / client_camera.fade_duration ) * ( cg.time - client_camera.fade_time );
+				client_camera.fade_color[i] = client_camera.fade_source[i] + ( client_camera.fade_dest[i] - client_camera.fade_source[i] ) * frac;
 			}
 		}
 	}
@@ -1112,13 +1114,13 @@ void CGCam_Update( void )
 		// x = x0 + vt + 0.5*a*t*t
 		float	actualFOV_X = client_camera.FOV;
 		float	sanityMin = 1, sanityMax = 180;
-		float	t = (cg.time - client_camera.FOV_time)*0.001; // mult by 0.001 cuz otherwise t is too darned big
-		float	fovDuration = client_camera.FOV_duration;
+		float		t = DF3_UsToSecF( cg.time - client_camera.FOV_time ); // mult by 0.001 cuz otherwise t is too darned big
+		int64_t	fovDuration = client_camera.FOV_duration;
 
 #ifndef FINAL_BUILD
 		if (cg_roffval4.integer)
 		{
-			fovDuration = cg_roffval4.integer;
+			fovDuration = DF3_MsToUs( cg_roffval4.integer );
 		}
 #endif
 		if ( client_camera.FOV_time + fovDuration < cg.time )
@@ -1156,7 +1158,7 @@ void CGCam_Update( void )
 			if (cg_roffdebug.integer)
 			{
 				Com_Printf("%d: fovaccel from %2.1f using vel = %2.4f, acc = %2.4f (current fov calc = %5.6f)\n",
-					cg.time, initialPosVal, velVal, accVal, actualFOV_X);
+					DF3_UsToMs( cg.time ), initialPosVal, velVal, accVal, actualFOV_X);
 			}
 
 			if (actualFOV_X < sanityMin)
@@ -1182,7 +1184,7 @@ void CGCam_Update( void )
 		}
 		else
 		{
-			actualFOV_X = client_camera.FOV + (( ( client_camera.FOV2 - client_camera.FOV ) ) / client_camera.FOV_duration ) * ( cg.time - client_camera.FOV_time );
+			actualFOV_X = client_camera.FOV + ( client_camera.FOV2 - client_camera.FOV ) * DF3_UsRatio( cg.time - client_camera.FOV_time, client_camera.FOV_duration );
 		}
 		CG_CalcFOVFromX( actualFOV_X );
 	}
@@ -1206,7 +1208,7 @@ void CGCam_Update( void )
 		{
 			for ( i = 0; i < 3; i++ )
 			{
-				cg.refdefViewAngles[i] =  client_camera.angles[i] + ( client_camera.angles2[i] / client_camera.pan_duration ) * ( cg.time - client_camera.pan_time );
+				cg.refdefViewAngles[i] = client_camera.angles[i] + client_camera.angles2[i] * DF3_UsRatio( cg.time - client_camera.pan_time, client_camera.pan_duration );
 			}
 		}
 	}
@@ -1238,7 +1240,7 @@ void CGCam_Update( void )
 				for ( i = 0; i < 3; i++ )
 				{
 					//NOTE: does not store the resultant angle in client_camera.angles until pan is done
-					cg.refdefViewAngles[i] = client_camera.angles[i] + ( client_camera.angles2[i] / client_camera.pan_duration ) * ( cg.time - client_camera.pan_time );
+					cg.refdefViewAngles[i] = client_camera.angles[i] + client_camera.angles2[i] * DF3_UsRatio( cg.time - client_camera.pan_time, client_camera.pan_duration );
 				}
 			}
 		}
@@ -1272,7 +1274,7 @@ void CGCam_Update( void )
 			{
 				for ( i = 0; i < 3; i++ )
 				{
-					cg.refdef.vieworg[i] = client_camera.origin[i] + (( ( client_camera.origin2[i] - client_camera.origin[i] ) ) / client_camera.move_duration ) * ( cg.time - client_camera.move_time );
+					cg.refdef.vieworg[i] = client_camera.origin[i] + ( client_camera.origin2[i] - client_camera.origin[i] ) * DF3_UsRatio( cg.time - client_camera.move_time, client_camera.move_duration );
 				}
 			}
 		}
@@ -1436,7 +1438,7 @@ CGCam_Shake
 -------------------------
 */
 
-void CGCam_Shake( float intensity, int duration )
+void CGCam_Shake( float intensity, int64_t duration )
 {
 	if ( intensity > MAX_SHAKE_INTENSITY )
 		intensity = MAX_SHAKE_INTENSITY;
@@ -1471,7 +1473,7 @@ void CGCam_UpdateShake( vec3_t origin, vec3_t angles )
 	}
 
 	//intensity_scale now also takes into account FOV with 90.0 as normal
-	intensity_scale = 1.0f - ( (float) ( cg.time - client_camera.shake_start ) / (float) client_camera.shake_duration ) * (((client_camera.FOV+client_camera.FOV2)/2.0f)/90.0f);
+	intensity_scale = 1.0f - DF3_UsRatio( cg.time - client_camera.shake_start, client_camera.shake_duration ) * (((client_camera.FOV+client_camera.FOV2)/2.0f)/90.0f);
 
 	intensity = client_camera.shake_intensity * intensity_scale;
 
@@ -1494,10 +1496,10 @@ void CGCam_UpdateShake( vec3_t origin, vec3_t angles )
 	VectorAdd( angles, moveDir, angles );
 }
 
-void CGCam_Smooth( float intensity, int duration )
+void CGCam_Smooth( float intensity, int64_t duration )
 {
 	client_camera.smooth_active=false; // means smooth_origin and angles are valid
-	if ( intensity>1.0f||intensity==0.0f||duration<1)
+	if ( intensity>1.0f||intensity==0.0f||duration<=0)
 	{
 		client_camera.info_state &= ~CAMERA_SMOOTHING;
 		return;
@@ -1522,10 +1524,10 @@ void CGCam_UpdateSmooth( vec3_t origin, vec3_t angles )
 		return;
 	}
 	float factor=client_camera.smooth_intensity;
-	if (client_camera.smooth_duration>200&&cg.time > ( client_camera.smooth_start + client_camera.smooth_duration-100 ))
+	if (client_camera.smooth_duration>DF3_MsToUs( 200 )&&cg.time > ( client_camera.smooth_start + client_camera.smooth_duration-DF3_MsToUs( 100 ) ))
 	{
 		factor+=(1.0f-client_camera.smooth_intensity)*
-			(100.0f-(client_camera.smooth_start + client_camera.smooth_duration-cg.time))/100.0f;
+			DF3_UsRatio( DF3_MsToUs( 100 )-(client_camera.smooth_start + client_camera.smooth_duration-cg.time), DF3_MsToUs( 100 ) );
 	}
 	int i;
 	for (i=0;i<3;i++)
@@ -1665,7 +1667,7 @@ void CGCam_NotetrackProcessFovZoom(const char *addlArg)
 		{
 			Com_Printf("notetrack: 'fovzoom %2.2f %2.2f %5.1f' on frame %d\n", beginFOV, endFOV, fovTime, client_camera.roff_frame);
 		}
-		CGCam_Zoom2(beginFOV, endFOV, fovTime);
+		CGCam_Zoom2(beginFOV, endFOV, DF3_MsFToUs( fovTime ));
 	}
 	else
 	{
@@ -1764,7 +1766,7 @@ void CGCam_NotetrackProcessFovAccel(const char *addlArg)
 			{
 				Com_Printf("notetrack: 'fovaccel %2.2f %3.5f %3.5f %5.1f' on frame %d\n", beginFOV, fovDelta, fovDelta2, fovTime, client_camera.roff_frame);
 			}
-			CGCam_ZoomAccel(beginFOV, fovDelta, fovDelta2, fovTime);
+			CGCam_ZoomAccel(beginFOV, fovDelta, fovDelta2, DF3_MsFToUs( fovTime ));
 		}
 		else
 		{

@@ -73,7 +73,7 @@ void thermalDetonatorExplode( gentity_t *ent )
 	{
 		G_Sound( ent, G_SoundIndex( "sound/weapons/thermal/warning.wav" ) );
 		ent->count = 1;
-		ent->nextthink = level.time + 800;
+		ent->nextthink = level.time + DF3_MsToUs( 800 );
 		ent->svFlags |= SVF_BROADCAST;//so everyone hears/sees the explosion?
 	}
 	else
@@ -168,7 +168,7 @@ qboolean WP_LobFire( gentity_t *self, vec3_t start, vec3_t target, vec3_t mins, 
 				{//cap it
 					elapsedTime = floor( travelTime );
 				}
-				EvaluateTrajectory( &tr, level.time + elapsedTime, testPos );
+				EvaluateTrajectory( &tr, level.time + DF3_MsToUs( elapsedTime ), testPos );
 				gi.trace( &trace, lastPos, mins, maxs, testPos, ignoreEntNum, clipmask, G2_NOCOLLIDE, 0 );
 
 				if ( trace.allsolid || trace.startsolid )
@@ -268,11 +268,11 @@ void WP_ThermalThink( gentity_t *ent )
 		{//either something happened to the sand creature or it's done with it's attack anim
 			//blow!
 			ent->e_ThinkFunc = thinkF_thermalDetonatorExplode;
-			ent->nextthink = level.time + Q_irand( 50, 2000 );
+			ent->nextthink = level.time + DF3_MsToUs( Q_irand( 50, 2000 ) );
 		}
 		else
 		{//keep checking
-			ent->nextthink = level.time + TD_THINK_TIME;
+			ent->nextthink = level.time + DF3_MsToUs( TD_THINK_TIME );
 		}
 		return;
 	}
@@ -311,12 +311,12 @@ void WP_ThermalThink( gentity_t *ent )
 	if ( blow )
 	{
 		ent->e_ThinkFunc = thinkF_thermalDetonatorExplode;
-		ent->nextthink = level.time + 50;
+		ent->nextthink = level.time + DF3_MsToUs( 50 );
 	}
 	else
 	{
 		// we probably don't need to do this thinking logic very often...maybe this is fast enough?
-		ent->nextthink = level.time + TD_THINK_TIME;
+		ent->nextthink = level.time + DF3_MsToUs( TD_THINK_TIME );
 	}
 }
 
@@ -345,13 +345,13 @@ gentity_t *WP_FireThermalDetonator( gentity_t *ent, qboolean alt_fire )
 	{
 		// Main fires for the players do a little bit of extra thinking
 		bolt->e_ThinkFunc = thinkF_WP_ThermalThink;
-		bolt->nextthink = level.time + TD_THINK_TIME;
-		bolt->delay = level.time + TD_TIME; // How long 'til she blows
+		bolt->nextthink = level.time + DF3_MsToUs( TD_THINK_TIME );
+		bolt->delay = level.time + DF3_MsToUs( TD_TIME ); // How long 'til she blows
 	}
 	else
 	{
 		bolt->e_ThinkFunc = thinkF_thermalDetonatorExplode;
-		bolt->nextthink = level.time + TD_TIME; // How long 'til she blows
+		bolt->nextthink = level.time + DF3_MsToUs( TD_TIME ); // How long 'til she blows
 	}
 
 	bolt->mass = 10;
@@ -372,7 +372,7 @@ gentity_t *WP_FireThermalDetonator( gentity_t *ent, qboolean alt_fire )
 
 	if ( ent->client )
 	{
-		chargeAmount = level.time - ent->client->ps.weaponChargeTime;
+		chargeAmount = DF3_UsToMsF( level.time - ent->client->ps.weaponChargeTime );
 	}
 
 	// get charge amount
@@ -394,7 +394,7 @@ gentity_t *WP_FireThermalDetonator( gentity_t *ent, qboolean alt_fire )
 	{
 		if (ent->delay != 0)
 		{
-			thrownSpeed = ent->delay;
+			thrownSpeed = (int)ent->delay;
 		}
 	}
 

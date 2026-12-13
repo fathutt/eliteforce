@@ -45,8 +45,8 @@ extern vec3_t playerMins;
 extern vec3_t playerMaxs;
 extern cvar_t	*g_speederControlScheme;
 extern void ChangeWeapon( gentity_t *ent, int newWeapon );
-extern void PM_SetAnim(pmove_t	*pm,int setAnimParts,int anim,int setAnimFlags, int blendTime);
-extern int PM_AnimLength( int index, animNumber_t anim );
+extern void PM_SetAnim(pmove_t	*pm,int setAnimParts,int anim,int setAnimFlags, int64_t blendTime);
+extern int64_t PM_AnimLength( int index, animNumber_t anim );
 extern void G_VehicleTrace( trace_t *results, const vec3_t start, const vec3_t tMins, const vec3_t tMaxs, const vec3_t end, int passEntityNum, int contentmask );
 #endif
 
@@ -145,7 +145,7 @@ static bool Board( Vehicle_t *pVeh, bgEntity_t *pEnt )
 		return false;
 
 	// Set the board wait time (they won't be able to do anything, including getting off, for this amount of time).
-	pVeh->m_iBoarding = level.time + 1500;
+	pVeh->m_iBoarding = level.time + DF3_MsToUs( 1500 );
 
 	return true;
 }
@@ -307,7 +307,7 @@ static void ProcessMoveCommands( Vehicle_t *pVeh )
 	float speedInc, speedIdleDec, speedIdle, speedIdleAccel, speedMin, speedMax;
 	bgEntity_t *parent = pVeh->m_pParentEntity;
 	qboolean isLandingOrLaunching = qfalse;
-	int curTime = level.time;
+	int64_t curTime = level.time;
 
 	playerState_t *parentPS = &parent->client->ps;
 
@@ -366,9 +366,9 @@ static void ProcessMoveCommands( Vehicle_t *pVeh )
 
 	if ( (pVeh->m_ucmd.upmove > 0) && pVeh->m_pVehicleInfo->turboSpeed )
 	{
-		if ((curTime - pVeh->m_iTurboTime)>pVeh->m_pVehicleInfo->turboRecharge)
+		if ((curTime - pVeh->m_iTurboTime) > DF3_MsToUs( pVeh->m_pVehicleInfo->turboRecharge ))
 		{
-			pVeh->m_iTurboTime = (curTime + pVeh->m_pVehicleInfo->turboDuration);
+			pVeh->m_iTurboTime = (curTime + DF3_MsToUs( pVeh->m_pVehicleInfo->turboDuration ));
 			if (pVeh->m_pVehicleInfo->iTurboStartFX)
 			{
 				int i;
@@ -615,7 +615,7 @@ static void ProcessMoveCommands( Vehicle_t *pVeh )
 				{
 					VectorMA( parentPS->velocity, strafeSpeed*pVeh->m_fTimeModifier, vRight, parentPS->velocity );
 				}
-				pVeh->m_fStrafeTime -= 50*pVeh->m_fTimeModifier;
+				pVeh->m_fStrafeTime -= DF3_MsFToUs( 50.0f * pVeh->m_fTimeModifier );
 			}
 		}
 		else
@@ -631,7 +631,7 @@ static void ProcessMoveCommands( Vehicle_t *pVeh )
 				{
 					VectorMA( parentPS->velocity, -strafeSpeed*pVeh->m_fTimeModifier, vRight, parentPS->velocity );
 				}
-				pVeh->m_fStrafeTime += 50*pVeh->m_fTimeModifier;
+				pVeh->m_fStrafeTime += DF3_MsFToUs( 50.0f * pVeh->m_fTimeModifier );
 			}
 		}
 		//strafing takes away from forward speed?  If so, strafePerc above should use speedMax
@@ -641,18 +641,18 @@ static void ProcessMoveCommands( Vehicle_t *pVeh )
 	{
 		if ( pVeh->m_fStrafeTime > 0 )
 		{
-			pVeh->m_fStrafeTime -= 50*pVeh->m_fTimeModifier;
+			pVeh->m_fStrafeTime -= DF3_MsFToUs( 50.0f * pVeh->m_fTimeModifier );
 			if ( pVeh->m_fStrafeTime < 0 )
 			{
-				pVeh->m_fStrafeTime = 0.0f;
+				pVeh->m_fStrafeTime = 0;
 			}
 		}
 		else if ( pVeh->m_fStrafeTime < 0 )
 		{
-			pVeh->m_fStrafeTime += 50*pVeh->m_fTimeModifier;
+			pVeh->m_fStrafeTime += DF3_MsFToUs( 50.0f * pVeh->m_fTimeModifier );
 			if ( pVeh->m_fStrafeTime > 0 )
 			{
-				pVeh->m_fStrafeTime = 0.0f;
+				pVeh->m_fStrafeTime = 0;
 			}
 		}
 	}
@@ -753,21 +753,21 @@ static void FighterWingMalfunctionCheck( Vehicle_t *pVeh, playerState_t *parentP
 	//check right wing damage
 	if ( (parentPS->brokenLimbs&(1<<SHIPSURF_DAMAGE_RIGHT_HEAVY)) )
 	{//right wing has taken heavy damage
-		pVeh->m_vOrientation[ROLL] += (sin( pVeh->m_ucmd.serverTime*0.001 )+1.0f)*pVeh->m_fTimeModifier*mYawOverride*50.0f;
+		pVeh->m_vOrientation[ROLL] += (sin( DF3_UsToSec( pVeh->m_ucmd.serverTime ) )+1.0f)*pVeh->m_fTimeModifier*mYawOverride*50.0f;
 	}
 	else if ( (parentPS->brokenLimbs&(1<<SHIPSURF_DAMAGE_RIGHT_LIGHT)) )
 	{//right wing has taken light damage
-		pVeh->m_vOrientation[ROLL] += (sin( pVeh->m_ucmd.serverTime*0.001 )+1.0f)*pVeh->m_fTimeModifier*mYawOverride*12.5f;
+		pVeh->m_vOrientation[ROLL] += (sin( DF3_UsToSec( pVeh->m_ucmd.serverTime ) )+1.0f)*pVeh->m_fTimeModifier*mYawOverride*12.5f;
 	}
 
 	//check left wing damage
 	if ( (parentPS->brokenLimbs&(1<<SHIPSURF_DAMAGE_LEFT_HEAVY)) )
 	{//left wing has taken heavy damage
-		pVeh->m_vOrientation[ROLL] -= (sin( pVeh->m_ucmd.serverTime*0.001 )+1.0f)*pVeh->m_fTimeModifier*mYawOverride*50.0f;
+		pVeh->m_vOrientation[ROLL] -= (sin( DF3_UsToSec( pVeh->m_ucmd.serverTime ) )+1.0f)*pVeh->m_fTimeModifier*mYawOverride*50.0f;
 	}
 	else if ( (parentPS->brokenLimbs&(1<<SHIPSURF_DAMAGE_LEFT_LIGHT)) )
 	{//left wing has taken light damage
-		pVeh->m_vOrientation[ROLL] -= (sin( pVeh->m_ucmd.serverTime*0.001 )+1.0f)*pVeh->m_fTimeModifier*mYawOverride*12.5f;
+		pVeh->m_vOrientation[ROLL] -= (sin( DF3_UsToSec( pVeh->m_ucmd.serverTime ) )+1.0f)*pVeh->m_fTimeModifier*mYawOverride*12.5f;
 	}
 
 }
@@ -781,12 +781,12 @@ static void FighterNoseMalfunctionCheck( Vehicle_t *pVeh, playerState_t *parentP
 	if ( (parentPS->brokenLimbs&(1<<SHIPSURF_DAMAGE_FRONT_HEAVY)) )
 	{//nose has taken heavy damage
 		//pitch up and down over time
-		pVeh->m_vOrientation[PITCH] += sin( pVeh->m_ucmd.serverTime*0.001 )*pVeh->m_fTimeModifier*mPitchOverride*50.0f;
+		pVeh->m_vOrientation[PITCH] += sin( DF3_UsToSec( pVeh->m_ucmd.serverTime ) )*pVeh->m_fTimeModifier*mPitchOverride*50.0f;
 	}
 	else if ( (parentPS->brokenLimbs&(1<<SHIPSURF_DAMAGE_FRONT_LIGHT)) )
 	{//nose has taken heavy damage
 		//pitch up and down over time
-		pVeh->m_vOrientation[PITCH] += sin( pVeh->m_ucmd.serverTime*0.001 )*pVeh->m_fTimeModifier*mPitchOverride*20.0f;
+		pVeh->m_vOrientation[PITCH] += sin( DF3_UsToSec( pVeh->m_ucmd.serverTime ) )*pVeh->m_fTimeModifier*mPitchOverride*20.0f;
 	}
 }
 
@@ -965,7 +965,7 @@ static void ProcessOrientCommands( Vehicle_t *pVeh )
 	float	curRoll = 0.0f;
 	qboolean isDead = qfalse;
 	qboolean isLandingOrLanded = qfalse;
-	int curTime = level.time;
+	int64_t curTime = level.time;
 
 	gentity_t *rider = parent->owner;
 
@@ -1246,7 +1246,7 @@ static void ProcessOrientCommands( Vehicle_t *pVeh )
 	}
 	else
 	{//add in strafing roll
-		float strafeRoll = (pVeh->m_fStrafeTime/MAX_STRAFE_TIME)*pVeh->m_pVehicleInfo->rollLimit;//pVeh->m_pVehicleInfo->bankingSpeed*
+		float strafeRoll = DF3_UsRatio( pVeh->m_fStrafeTime, MAX_STRAFE_TIME )*pVeh->m_pVehicleInfo->rollLimit;//pVeh->m_pVehicleInfo->bankingSpeed*
 		float strafeDif = AngleSubtract(strafeRoll, pVeh->m_vOrientation[ROLL]);
 		pVeh->m_vOrientation[ROLL] += (strafeDif*0.1f)*pVeh->m_fTimeModifier;
 		if ( !BG_UnrestrainedPitchRoll( riderPS, pVeh ) )
@@ -1279,7 +1279,7 @@ static void ProcessOrientCommands( Vehicle_t *pVeh )
 
 #ifdef QAGAME //ONLY in SP or on server, not cgame
 
-extern void PM_SetAnim(pmove_t	*pm,int setAnimParts,int anim,int setAnimFlags, int blendTime);
+extern void PM_SetAnim(pmove_t	*pm,int setAnimParts,int anim,int setAnimFlags, int64_t blendTime);
 
 // This function makes sure that the vehicle is properly animated.
 static void AnimateVehicle( Vehicle_t *pVeh )
@@ -1342,7 +1342,7 @@ static void AnimateVehicle( Vehicle_t *pVeh )
 
 	if ( Anim != -1 )
 	{
-			NPC_SetAnim( pVeh->m_pParentEntity, SETANIM_BOTH, Anim, iFlags, iBlend );
+			NPC_SetAnim( pVeh->m_pParentEntity, SETANIM_BOTH, Anim, iFlags, DF3_MsToUs( iBlend ) );
 	}
 }
 

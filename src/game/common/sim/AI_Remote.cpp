@@ -94,7 +94,7 @@ void Remote_MaintainHeight( void )
 	{
 		if (TIMER_Done( NPC, "heightChange"))
 		{
-			TIMER_Set( NPC,"heightChange",Q_irand( 1000, 3000 ));
+			TIMER_Set( NPC,"heightChange",DF3_MsToUs( Q_irand( 1000, 3000 ) ));
 
 			// Find the height difference
 			dif = (NPC->enemy->currentOrigin[2] +  Q_irand( 0, NPC->enemy->maxs[2]+8 )) - NPC->currentOrigin[2];
@@ -195,7 +195,7 @@ void Remote_Strafe( void )
 
 		// Set the strafe start time so we can do a controlled roll
 		NPC->fx_time = level.time;
-		NPCInfo->standTime = level.time + 3000 + Q_flrand(0.0f, 1.0f) * 500;
+		NPCInfo->standTime = level.time + DF3_MsToUs( 3000 ) + DF3_MsFToUs( Q_flrand(0.0f, 1.0f) * 500 );
 	}
 }
 
@@ -324,7 +324,7 @@ void Remote_Ranged( qboolean visible, qboolean advance, qboolean retreat )
 
 	if ( TIMER_Done( NPC, "attackDelay" ) )	// Attack?
 	{
-		TIMER_Set( NPC, "attackDelay", Q_irand( 500, 3000 ) );
+		TIMER_Set( NPC, "attackDelay", DF3_MsToUs( Q_irand( 500, 3000 ) ) );
 		Remote_Fire();
 	}
 
@@ -349,7 +349,7 @@ void Remote_Attack( void )
 {
 	if ( TIMER_Done(NPC,"spin") )
 	{
-		TIMER_Set( NPC, "spin", Q_irand( 250, 1500 ) );
+		TIMER_Set( NPC, "spin", DF3_MsToUs( Q_irand( 250, 1500 ) ) );
 		NPCInfo->desiredYaw += Q_irand( -200, 200 );
 	}
 	// Always keep a good height off the ground

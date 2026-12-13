@@ -229,7 +229,7 @@ CFxScheduler::CFxScheduler()
 	memset( &mLoopedEffectArray, 0, sizeof( mLoopedEffectArray ));
 }
 
-int CFxScheduler::ScheduleLoopedEffect( int id, int boltInfo, bool isPortal, int iLoopTime, bool isRelative )
+int CFxScheduler::ScheduleLoopedEffect( int id, int boltInfo, bool isPortal, int64_t iLoopTime, bool isRelative )
 {
 	int i;
 
@@ -271,7 +271,7 @@ int CFxScheduler::ScheduleLoopedEffect( int id, int boltInfo, bool isPortal, int
 	mLoopedEffectArray[i].mPortalEffect = isPortal;
 	mLoopedEffectArray[i].mIsRelative = isRelative;
 	mLoopedEffectArray[i].mNextTime = theFxHelper.mTime + mEffectTemplates[id].mRepeatDelay ;
-	mLoopedEffectArray[i].mLoopStopTime = (iLoopTime==1) ? 0 : theFxHelper.mTime + iLoopTime;
+	mLoopedEffectArray[i].mLoopStopTime = (iLoopTime == 1 || iLoopTime == DF3_MsToUs( 1 )) ? 0 : theFxHelper.mTime + iLoopTime;
 	return i;
 }
 
@@ -547,7 +547,7 @@ int CFxScheduler::ParseEffect( const char *file, const CGPGroup& base )
 	{
 		if( Q::stricmp( property.GetName(), CSTRING_VIEW( "repeatDelay" ) ) == Q::Ordering::EQ )
 		{
-			effect->mRepeatDelay = Q::svtoi( property.GetTopValue() );
+			effect->mRepeatDelay = DF3_MsToUs( Q::svtoi( property.GetTopValue() ) );
 		}
 	}
 
@@ -645,7 +645,7 @@ SEffectTemplate *CFxScheduler::GetNewEffectTemplate( int *id, const char *file )
 			}
 
 			effect->mInUse = true;
-			effect->mRepeatDelay = 300;
+			effect->mRepeatDelay = DF3_MsToUs( 300 );
 			return effect;
 		}
 	}
@@ -820,7 +820,7 @@ void CFxScheduler::PlayEffect( int id, vec3_t origin, vec3_t forward, bool isPor
 // Return:
 //	none
 //------------------------------------------------------
-void CFxScheduler::PlayEffect( const char *file, vec3_t origin, vec3_t axis[3], const int boltInfo, const int entNum, bool isPortal, int iLoopTime, bool isRelative )
+void CFxScheduler::PlayEffect( const char *file, vec3_t origin, vec3_t axis[3], const int boltInfo, const int entNum, bool isPortal, int64_t iLoopTime, bool isRelative )
 {
 	char	sfile[MAX_QPATH];
 
@@ -931,7 +931,7 @@ void CFxScheduler::PlayEffect( const char *file, int clientID, bool isPortal )
 			// pass that gates on mPortalEffect.
 			if ( delay < 1 && !isPortal )
 			{
-				CreateEffect( prim, clientID, -delay );
+				CreateEffect( prim, clientID, DF3_MsToUs( -delay ) );
 			}
 			else
 			{
@@ -943,7 +943,7 @@ void CFxScheduler::PlayEffect( const char *file, int clientID, bool isPortal )
 					return;
 				}
 
-				sfx->mStartTime = theFxHelper.mTime + delay;
+				sfx->mStartTime = theFxHelper.mTime + DF3_MsToUs( delay );
 				sfx->mpTemplate = prim;
 				sfx->mClientID = clientID;
 				sfx->mPortalEffect = isPortal;
@@ -974,7 +974,7 @@ void CFxScheduler::PlayEffect( const char *file, int clientID, bool isPortal )
 // Return:
 //	none
 //------------------------------------------------------
-void CFxScheduler::CreateEffect( CPrimitiveTemplate *fx, int clientID, int delay )
+void CFxScheduler::CreateEffect( CPrimitiveTemplate *fx, int clientID, int64_t delay )
 {
 	vec3_t	sRGB, eRGB;
 	vec3_t	vel, accel;
@@ -1030,7 +1030,7 @@ void CFxScheduler::CreateEffect( CPrimitiveTemplate *fx, int clientID, int delay
 					fx->mRotation.GetVal(), fx->mRotationDelta.GetVal(),
 					fx->mMin, fx->mMax, fx->mElasticity.GetVal(),
 					fx->mDeathFxHandles.GetHandle(), fx->mImpactFxHandles.GetHandle(),
-					fx->mLife.GetVal(), fx->mMediaHandles.GetHandle(), flags );
+					DF3_MsFToUs( fx->mLife.GetVal() ), fx->mMediaHandles.GetHandle(), flags );
 		break;
 
 	//---------
@@ -1041,7 +1041,7 @@ void CFxScheduler::CreateEffect( CPrimitiveTemplate *fx, int clientID, int delay
 						fx->mSizeStart.GetVal(), fx->mSizeEnd.GetVal(), fx->mSizeParm.GetVal(),
 						fx->mAlphaStart.GetVal(), fx->mAlphaEnd.GetVal(), fx->mAlphaParm.GetVal(),
 						sRGB, eRGB, fx->mRGBParm.GetVal(),
-						fx->mLife.GetVal(), fx->mMediaHandles.GetHandle(), fx->mImpactFxHandles.GetHandle(), flags );
+						DF3_MsFToUs( fx->mLife.GetVal() ), fx->mMediaHandles.GetHandle(), fx->mImpactFxHandles.GetHandle(), flags );
 		break;
 
 	//---------
@@ -1055,7 +1055,7 @@ void CFxScheduler::CreateEffect( CPrimitiveTemplate *fx, int clientID, int delay
 						sRGB, eRGB, fx->mRGBParm.GetVal(),
 						fx->mMin, fx->mMax, fx->mElasticity.GetVal(),
 						fx->mDeathFxHandles.GetHandle(), fx->mImpactFxHandles.GetHandle(),
-						fx->mLife.GetVal(), fx->mMediaHandles.GetHandle(), flags );
+						DF3_MsFToUs( fx->mLife.GetVal() ), fx->mMediaHandles.GetHandle(), flags );
 		break;
 
 
@@ -1092,7 +1092,7 @@ void CFxScheduler::CreateEffect( CPrimitiveTemplate *fx, int clientID, int delay
 			{
 				FX_AddLight( cent->gent->client->renderInfo.muzzlePoint, fx->mSizeStart.GetVal(), fx->mSizeEnd.GetVal(), fx->mSizeParm.GetVal(),
 						sRGB, eRGB, fx->mRGBParm.GetVal(),
-						fx->mLife.GetVal(), fx->mFlags );
+						DF3_MsFToUs( fx->mLife.GetVal() ), fx->mFlags );
 			}
 		}
 		break;
@@ -1108,7 +1108,7 @@ void CFxScheduler::CreateEffect( CPrimitiveTemplate *fx, int clientID, int delay
 
 			if ( cent && cent->gent && cent->gent->client )
 			{
-				theFxHelper.CameraShake( cent->gent->currentOrigin, fx->mElasticity.GetVal(), fx->mRadius.GetVal(), fx->mLife.GetVal() );
+				theFxHelper.CameraShake( cent->gent->currentOrigin, fx->mElasticity.GetVal(), fx->mRadius.GetVal(), DF3_MsFToUs( fx->mLife.GetVal() ) );
 			}
 		}
 		break;
@@ -1142,7 +1142,7 @@ void CFxScheduler::CreateEffect( CPrimitiveTemplate *fx, int clientID, int delay
 // Return:
 //	none
 //------------------------------------------------------
-void CFxScheduler::PlayEffect( int id, vec3_t origin, vec3_t axis[3], const int boltInfo, const int entNum, bool isPortal, int iLoopTime, bool isRelative )
+void CFxScheduler::PlayEffect( int id, vec3_t origin, vec3_t axis[3], const int boltInfo, const int entNum, bool isPortal, int64_t iLoopTime, bool isRelative )
 {
 	SEffectTemplate			*fx;
 	CPrimitiveTemplate		*prim;
@@ -1241,11 +1241,11 @@ void CFxScheduler::PlayEffect( int id, vec3_t origin, vec3_t axis[3], const int 
 				if ( boltInfo == -1 && entNum != -1 )
 				{
 					// Find out where the entity currently is
-					CreateEffect( prim, cg_entities[entNum].lerpOrigin, axis, -delay );
+					CreateEffect( prim, cg_entities[entNum].lerpOrigin, axis, DF3_MsToUs( -delay ) );
 				}
 				else
 				{
-					CreateEffect( prim, origin, axis, -delay );
+					CreateEffect( prim, origin, axis, DF3_MsToUs( -delay ) );
 				}
 			}
 			else
@@ -1258,7 +1258,7 @@ void CFxScheduler::PlayEffect( int id, vec3_t origin, vec3_t axis[3], const int 
 					return;
 				}
 
-				sfx->mStartTime = theFxHelper.mTime + delay;
+				sfx->mStartTime = theFxHelper.mTime + DF3_MsToUs( delay );
 				sfx->mpTemplate = prim;
 				sfx->mClientID = -1;
 				sfx->mIsRelative = isRelative;
@@ -1303,7 +1303,7 @@ void CFxScheduler::PlayEffect( int id, vec3_t origin, vec3_t axis[3], const int 
 					sfx->mModelNum = modelNum;
 
 					// Also, the ghoul bolt may not be around yet, so delay the creation one frame
-					sfx->mStartTime++;
+					sfx->mStartTime += 1;
 				}
 
 				mFxSchedule.push_front( sfx );
@@ -1522,7 +1522,7 @@ void CFxScheduler::AddScheduledEffects( bool portal )
 // Return:
 //	none
 //------------------------------------------------------
-void CFxScheduler::CreateEffect( CPrimitiveTemplate *fx, const vec3_t origin, vec3_t axis[3], int lateTime,
+void CFxScheduler::CreateEffect( CPrimitiveTemplate *fx, const vec3_t origin, vec3_t axis[3], int64_t lateTime,
 								int clientID, int modelNum, int boltNum )
 {
 	vec3_t	org, org2, temp,
@@ -1553,8 +1553,8 @@ void CFxScheduler::CreateEffect( CPrimitiveTemplate *fx, const vec3_t origin, ve
 	int			flags = fx->mFlags;
 	// One millisecond for a primitive whose .efx names no life, when this was
 	// played for one frame (CFxScheduler::mOneFrame, RG-26).
-	const float	life = ( mOneFrame && !fx->mLifeNamed && fx_oneFrameTrails.integer )
-		? 1.0f : fx->mLife.GetVal();
+	const int64_t	life = ( mOneFrame && !fx->mLifeNamed && fx_oneFrameTrails.integer )
+		? DF3_MsToUs( 1 ) : DF3_MsFToUs( fx->mLife.GetVal() );
 
 	if ( bolted )
 	{
@@ -1675,7 +1675,7 @@ void CFxScheduler::CreateEffect( CPrimitiveTemplate *fx, const vec3_t origin, ve
 		if ( lateTime > 0 )
 		{
 			// Calc the time differences
-			float ftime = lateTime * 0.001f;
+			float ftime = DF3_UsToSecF( lateTime );
 			float time2 = ftime * ftime * 0.5f;
 
 			VectorMA( vel, ftime, accel, vel );
@@ -1926,7 +1926,7 @@ void CFxScheduler::CreateEffect( CPrimitiveTemplate *fx, const vec3_t origin, ve
 
 						CG_AddGhoul2Mark(fx->mMediaHandles.GetHandle(), fx->mSizeStart.GetVal(), tr.endpos, tr.plane.normal,
 							tr.entityNum, entOrg, entYaw,
-							ent->ghoul2, ent->s.modelScale, Q_irand(40000, 60000), firstModel);
+							ent->ghoul2, ent->s.modelScale, DF3_MsToUs( Q_irand(40000, 60000) ), firstModel);
 					}
 				}
 			}

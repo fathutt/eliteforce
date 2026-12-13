@@ -39,7 +39,7 @@ char		*spawnVars[MAX_SPAWN_VARS][2];	// key / value pairs
 int			numSpawnVarChars;
 char		spawnVarChars[MAX_SPAWN_VARS_CHARS];
 
-int			delayedShutDown = 0;
+int64_t	delayedShutDown = 0;
 
 #include "core/sstring.h"
 
@@ -184,6 +184,8 @@ stringID_table_t flagTable [] =
 //
 typedef enum {
 	F_INT,
+	F_TIME_US_RAW,		// raw integer stored into int64_t (units converted by spawn function)
+	F_TIME_MS_TO_US,	// millisecond integer converted to int64_t on parse
 	F_FLOAT,
 	F_LSTRING,			// string on disk, pointer in memory, TAG_LEVEL
 	F_GSTRING,			// string on disk, pointer in memory, TAG_GAME
@@ -301,7 +303,7 @@ field_t fields[] = {
 
 //MCG - Begin
 	//extra fields for ents
-	{"delay", FOFS(delay), F_INT},
+	{"delay", FOFS(delay), F_TIME_US_RAW},
 	{"sounds", FOFS(sounds), F_INT},
 	{"closetarget", FOFS(closetarget), F_LSTRING},//for doors
 	{"opentarget", FOFS(opentarget), F_LSTRING},//for doors
@@ -322,7 +324,7 @@ field_t fields[] = {
 	{"fleescript", FOFS(behaviorSet[BSET_FLEE]), F_LSTRING},//name of script to run
 	{"deathscript", FOFS(behaviorSet[BSET_DEATH]), F_LSTRING},//name of script to run
 	{"delayscript", FOFS(behaviorSet[BSET_DELAYED]), F_LSTRING},//name of script to run
-	{"delayscripttime", FOFS(delayScriptTime), F_INT},//name of script to run
+	{"delayscripttime", FOFS(delayScriptTime), F_TIME_MS_TO_US},//name of script to run
 	{"blockedscript", FOFS(behaviorSet[BSET_BLOCKED]), F_LSTRING},//name of script to run
 	{"ffirescript", FOFS(behaviorSet[BSET_FFIRE]), F_LSTRING},//name of script to run
 	{"ffdeathscript", FOFS(behaviorSet[BSET_FFDEATH]), F_LSTRING},//name of script to run
@@ -912,7 +914,7 @@ qboolean G_CallSpawn( gentity_t *ent ) {
 	char* str;
 	G_SpawnString( "origin", "?", &str );
 	gi.Printf (S_COLOR_RED"ERROR: %s is not a spawn function @(%s)\n", ent->classname, str);
-	delayedShutDown = level.time + 100;
+	delayedShutDown = level.time + DF3_MsToUs( 100 );
 	return qfalse;
 }
 
@@ -992,7 +994,7 @@ void G_ParseField( const char *key, const char *value, gentity_t *ent ) {
 				if (_iFieldsRead!=3)
 				{
 					gi.Printf (S_COLOR_YELLOW"G_ParseField: VEC3 sscanf() failed to read 3 floats ('angle' key bug?)\n");
-					delayedShutDown = level.time + 100;
+					delayedShutDown = level.time + DF3_MsToUs( 100 );
 				}
 				((float *)(b+f->ofs))[0] = vec[0];
 				((float *)(b+f->ofs))[1] = vec[1];
@@ -1006,7 +1008,7 @@ void G_ParseField( const char *key, const char *value, gentity_t *ent ) {
 				if (_iFieldsRead!=4)
 				{
 					gi.Printf (S_COLOR_YELLOW"G_ParseField: VEC4 sscanf() failed to read 4 floats\n");
-					delayedShutDown = level.time + 100;
+					delayedShutDown = level.time + DF3_MsToUs( 100 );
 				}
 				((float *)(b+f->ofs))[0] = vec4[0];
 				((float *)(b+f->ofs))[1] = vec4[1];
@@ -1016,6 +1018,12 @@ void G_ParseField( const char *key, const char *value, gentity_t *ent ) {
 			}
 			case F_INT:
 				*(int *)(b+f->ofs) = atoi(value);
+				break;
+			case F_TIME_US_RAW:
+				*(int64_t *)(b+f->ofs) = atoi(value);
+				break;
+			case F_TIME_MS_TO_US:
+				*(int64_t *)(b+f->ofs) = DF3_MsToUs(atoi(value));
 				break;
 			case F_FLOAT:
 				*(float *)(b+f->ofs) = Q_atof(value);
@@ -1690,7 +1698,7 @@ void G_SpawnEntitiesFromString( const char *entityString ) {
 			script_runner->behaviorSet[BSET_USE] = g_entities[ENTITYNUM_WORLD].behaviorSet[BSET_SPAWN];
 			script_runner->count = 1;
 			script_runner->e_ThinkFunc = thinkF_scriptrunner_run;
-			script_runner->nextthink = level.time + 100;
+			script_runner->nextthink = level.time + DF3_MsToUs( 100 );
 
 			if ( Df3Game()->ValidEntity( script_runner ) )
 			{

@@ -1327,7 +1327,7 @@ public:
 					re.G2API_SetBoneAnim( &ghoul2[0], "model_root",
 						found.firstFrame, found.firstFrame + found.numFrames,
 						flags, 50.0f / (float)found.frameLerp,
-						DF3_UsToMs( cls.realtime ), -1, 150 );
+						cls.realtime, -1, DF3_MsToUs( 150 ) );
 
 					// SAID, and the frame range is the reason.
 					//
@@ -5404,7 +5404,7 @@ static void CL_RmlMenu( void )
 	// screen that is leaving. It is on the way out; it should not still be
 	// taking input.
 	if ( rml_menu_closing ) {
-		if ( cls.realtime - rml_menu_closing_at < DF3_MsToUs( CL_RmlFadeMs() ) ) {
+		if ( cls.realtime - rml_menu_closing_at < (int64_t)CL_RmlFadeMs() * DF3_USEC_PER_MSEC ) {
 			return;
 		}
 

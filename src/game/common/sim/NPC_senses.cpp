@@ -29,7 +29,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 	#include <float.h>
 #endif
 
-extern int eventClearTime;
+extern int64_t eventClearTime;
 /*
 qboolean G_ClearLineOfSight(const vec3_t point1, const vec3_t point2, int ignore, int clipmask)
 
@@ -441,7 +441,7 @@ static int G_CheckSoundEvents( gentity_t *self, float maxHearDist, int ignoreAle
 {
 	int	bestEvent = -1;
 	int bestAlert = -1;
-	int	bestTime = -1;
+	int64_t	bestTime = DF3_MsToUs( -1 );
 	float dist, radius;
 
 	maxHearDist *= maxHearDist;
@@ -519,7 +519,7 @@ static int G_CheckSightEvents( gentity_t *self, int hFOV, int vFOV, float maxSee
 {
 	int	bestEvent = -1;
 	int bestAlert = -1;
-	int	bestTime = -1;
+	int64_t	bestTime = DF3_MsToUs( -1 );
 	float	dist, radius;
 
 	maxSeeDist *= maxSeeDist;
@@ -721,16 +721,16 @@ qboolean G_CheckForDanger( gentity_t *self, int alertEvent )
 				{
 					if ( level.alertEvents[alertEvent].level >= AEL_DANGER_GREAT || self->s.weapon == WP_NONE || self->s.weapon == WP_MELEE )
 					{//flee for a longer period of time
-						NPC_StartFlee( level.alertEvents[alertEvent].owner, level.alertEvents[alertEvent].position, level.alertEvents[alertEvent].level, 3000, 6000 );
+						NPC_StartFlee( level.alertEvents[alertEvent].owner, level.alertEvents[alertEvent].position, level.alertEvents[alertEvent].level, DF3_MsToUs( 3000 ), DF3_MsToUs( 6000 ) );
 					}
 					else if ( !Q_irand( 0, 10 ) )//FIXME: base on rank?  aggression?
 					{//just normal danger and I have a weapon, so just a 25% chance of fleeing only for a few seconds
 						//FIXME: used to just find a better combat point, need that functionality back
-						NPC_StartFlee( level.alertEvents[alertEvent].owner, level.alertEvents[alertEvent].position, level.alertEvents[alertEvent].level, 1000, 3000 );
+						NPC_StartFlee( level.alertEvents[alertEvent].owner, level.alertEvents[alertEvent].position, level.alertEvents[alertEvent].level, DF3_MsToUs( 1000 ), DF3_MsToUs( 3000 ) );
 					}
 					else
 					{//didn't flee
-						TIMER_Set( NPC, "duck", 2000);	// something dangerous going on...
+						TIMER_Set( NPC, "duck", DF3_MsToUs( 2000 ));	// something dangerous going on...
 						return qfalse;
 					}
 					return qtrue;
@@ -856,7 +856,7 @@ void ClearPlayerAlertEvents( void )
 	for ( int i = 0; i < curNumAlerts; i++ )
 	{
 		//see if the event is old enough to delete
-		if ( level.alertEvents[i].timestamp && level.alertEvents[i].timestamp + ALERT_CLEAR_TIME < level.time )
+		if ( level.alertEvents[i].timestamp && level.alertEvents[i].timestamp + DF3_MsToUs( ALERT_CLEAR_TIME ) < level.time )
 		{//this event has timed out
 			//drop the count
 			level.numAlertEvents--;
@@ -879,13 +879,14 @@ void ClearPlayerAlertEvents( void )
 
 	if ( eventClearTime < level.time )
 	{//this is just a 200ms debouncer so things that generate constant alerts (like corpses and missiles) add an alert every 200 ms
-		eventClearTime = level.time + ALERT_CLEAR_TIME;
+		eventClearTime = level.time + DF3_MsToUs( ALERT_CLEAR_TIME );
 	}
 }
 
 qboolean RemoveOldestAlert( void )
 {
-	int	oldestEvent = -1, oldestTime = Q3_INFINITE;
+	int	oldestEvent = -1;
+	int64_t	oldestTime = TIME_INFINITE;
 	//loop through them all (max 32)
 	for ( int i = 0; i < level.numAlertEvents; i++ )
 	{

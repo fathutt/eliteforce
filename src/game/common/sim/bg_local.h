@@ -26,8 +26,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #ifndef _BG_LOCAL_H
 #define _BG_LOCAL_H
 
-#define	TIMER_LAND		130
-#define	TIMER_GESTURE	(34*66+50)
+#define	TIMER_LAND		DF3_MsToUs( 130 )
+#define	TIMER_GESTURE	DF3_MsToUs( 34*66+50 )
 
 #define	OVERCLIP		1.001F
 
@@ -38,7 +38,7 @@ typedef struct {
 	vec3_t		forward, right, up;
 	float		frametime;
 
-	int			msec;
+	int64_t	usec;
 
 	qboolean	walking;
 	qboolean	groundPlane;

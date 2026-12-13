@@ -50,8 +50,8 @@ extern vec3_t playerMins;
 extern vec3_t playerMaxs;
 extern cvar_t	*g_speederControlScheme;
 
-extern void PM_SetAnim(pmove_t	*pm,int setAnimParts,int anim,int setAnimFlags, int blendTime);
-extern int PM_AnimLength( int index, animNumber_t anim );
+extern void PM_SetAnim(pmove_t	*pm,int setAnimParts,int anim,int setAnimFlags, int64_t blendTime);
+extern int64_t PM_AnimLength( int index, animNumber_t anim );
 
 extern void CG_ChangeWeapon( int num );
 
@@ -137,7 +137,7 @@ static void ProcessMoveCommands( Vehicle_t *pVeh )
 	//Client sets ucmds and such for speed alterations
 	float speedInc, speedIdleDec, speedIdle, /*speedIdleAccel, */speedMin, speedMax;
 	float fWalkSpeedMax;
-	int		curTime;
+	int64_t curTime;
 	bgEntity_t *parent = pVeh->m_pParentEntity;
 	playerState_t *parentPS = &parent->client->ps;
 
@@ -165,9 +165,9 @@ static void ProcessMoveCommands( Vehicle_t *pVeh )
 	if ( pVeh->m_pPilot /*&& (pilotPS->weapon == WP_NONE || pilotPS->weapon == WP_MELEE )*/ &&
 		(pVeh->m_ucmd.buttons & BUTTON_ALT_ATTACK) && pVeh->m_pVehicleInfo->turboSpeed )
 	{
-		if ((curTime - pVeh->m_iTurboTime)>pVeh->m_pVehicleInfo->turboRecharge)
+		if ((curTime - pVeh->m_iTurboTime) > DF3_MsToUs( pVeh->m_pVehicleInfo->turboRecharge ))
 		{
-			pVeh->m_iTurboTime = (curTime + pVeh->m_pVehicleInfo->turboDuration);
+			pVeh->m_iTurboTime = (curTime + DF3_MsToUs( pVeh->m_pVehicleInfo->turboDuration ));
 			if (pVeh->m_pVehicleInfo->soundTurbo)
 			{
 				G_SoundIndexOnEnt(pVeh->m_pParentEntity, CHAN_AUTO, pVeh->m_pVehicleInfo->soundTurbo);
@@ -487,7 +487,7 @@ static void AnimateVehicle( Vehicle_t *pVeh )
 		// We've just started boarding, set the amount of time it will take to finish boarding.
 		if ( pVeh->m_iBoarding < 0 )
 		{
-			int iAnimLen;
+			int64_t iAnimLen;
 
 			// Boarding from left...
 			if ( pVeh->m_iBoarding == -1 )
@@ -505,7 +505,7 @@ static void AnimateVehicle( Vehicle_t *pVeh )
 
 			// Set the delay time (which happens to be the time it takes for the animation to complete).
 			// NOTE: Here I made it so the delay is actually 70% (0.7f) of the animation time.
-			iAnimLen = PM_AnimLength( parent->client->clientInfo.animFileIndex, Anim ) * 0.7f;
+			iAnimLen = ( (int64_t)( ( PM_AnimLength( parent->client->clientInfo.animFileIndex, Anim ) ) * 0.7f ) );
 			pVeh->m_iBoarding = level.time + iAnimLen;
 
 			// Set the animation, which won't be interrupted until it's completed.
@@ -627,7 +627,7 @@ static void AnimateRiders( Vehicle_t *pVeh )
 		// Put Away Saber When It Is Not Active
 		//--------------------------------------
 		if (HasWeapon &&
-			(pVeh->m_pPilot->s.number>=MAX_CLIENTS || (cg.weaponSelectTime+500)<cg.time) &&
+			(pVeh->m_pPilot->s.number>=MAX_CLIENTS || (cg.weaponSelectTime+DF3_MsToUs( 500 ))<cg.time) &&
 			(pilotPS->weapon==WP_SABER && (Turbo || !pilotPS->SaberActive())))
 		{
 			if (pVeh->m_pPilot->s.number<MAX_CLIENTS)

@@ -33,7 +33,7 @@ extern qboolean NPC_CheckLookTarget( gentity_t *self );
 extern void NPC_ClearLookTarget( gentity_t *self );
 extern void NPC_Jedi_RateNewEnemy( gentity_t *self, gentity_t *enemy );
 extern qboolean PM_DroidMelee( int npc_class );
-extern int delayedShutDown;
+extern int64_t delayedShutDown;
 extern qboolean G_ValidEnemy( gentity_t *self, gentity_t *enemy );
 
 void ChangeWeapon( gentity_t *ent, int newWeapon );
@@ -180,7 +180,7 @@ qboolean G_CheckSaberAllyAttackDelay( gentity_t *self, gentity_t *enemy )
 				delay = 5000;
 			}
 		}
-		TIMER_Set( self, "allyJediDelay", delay );
+		TIMER_Set( self, "allyJediDelay", DF3_MsToUs( delay ) );
 
 		return qtrue;
 	}
@@ -376,7 +376,7 @@ void G_AttackDelay( gentity_t *self, gentity_t *enemy )
 		{
 			attDelay = 4000+((2-g_spskill->integer)*3000);
 		}
-		TIMER_Set( self, "attackDelay", attDelay );//Q_irand( 1500, 4500 ) );
+		TIMER_Set( self, "attackDelay", DF3_MsToUs( attDelay ) );//Q_irand( 1500, 4500 ) );
 		//don't move right away either
 		if ( attDelay > 4000 )
 		{
@@ -387,7 +387,7 @@ void G_AttackDelay( gentity_t *self, gentity_t *enemy )
 			attDelay -= Q_irand(500, 1500);
 		}
 
-		TIMER_Set( self, "roamTime", attDelay );//was Q_irand( 1000, 3500 );
+		TIMER_Set( self, "roamTime", DF3_MsToUs( attDelay ) );//was Q_irand( 1000, 3500 );
 	}
 }
 /*
@@ -477,7 +477,7 @@ void G_SetEnemy( gentity_t *self, gentity_t *enemy )
 		if (self->client && self->client->NPC_class == CLASS_SABOTEUR)
 		{
 			Saboteur_Cloak(NPC);					// Cloak
-			TIMER_Set(self, "decloakwait", 3000);	// Wait 3 sec before decloak and attack
+			TIMER_Set(self, "decloakwait", DF3_MsToUs( 3000 ));	// Wait 3 sec before decloak and attack
 		}
 
 
@@ -529,7 +529,7 @@ void G_SetEnemy( gentity_t *self, gentity_t *enemy )
 							G_SoundOnEnt( self, CHAN_VOICE, "sound/chars/jedi2/28je2012.wav" );
 							break;
 						}
-						self->NPC->blockedSpeechDebounceTime = level.time + 2000;
+						self->NPC->blockedSpeechDebounceTime = level.time + DF3_MsToUs( 2000 );
 					}
 					else
 					{
@@ -551,7 +551,7 @@ void G_SetEnemy( gentity_t *self, gentity_t *enemy )
 					&& self->client->NPC_class == CLASS_KYLE
 					&& self->client->leader == player )
 				{//don't yell that you have an enemy more than once every 4-8 seconds
-					TIMER_Set( self, "kyleAngerSoundDebounce", Q_irand( 4000, 8000 ) );
+					TIMER_Set( self, "kyleAngerSoundDebounce", DF3_MsToUs( Q_irand( 4000, 8000 ) ) );
 				}
 				G_AddVoiceEvent( self, event, 2000 );
 			}
@@ -698,7 +698,7 @@ void ChangeWeapon( gentity_t *ent, int newWeapon )
 	{
 	case WP_BRYAR_PISTOL://prifle
 		ent->NPC->aiFlags &= ~NPCAI_BURST_WEAPON;
-		ent->NPC->burstSpacing = 1000;//attackdebounce
+		ent->NPC->burstSpacing = DF3_MsToUs( 1000 );//attackdebounce
 		break;
 
 	case WP_BLASTER_PISTOL:
@@ -709,30 +709,30 @@ void ChangeWeapon( gentity_t *ent, int newWeapon )
 			ent->NPC->burstMin = 4;
 			ent->NPC->burstMax = 12;
 			if ( g_spskill->integer == 0 )
-				ent->NPC->burstSpacing = 600;//attack debounce
+				ent->NPC->burstSpacing = DF3_MsToUs( 600 );//attack debounce
 			else if ( g_spskill->integer == 1 )
-				ent->NPC->burstSpacing = 400;//attack debounce
+				ent->NPC->burstSpacing = DF3_MsToUs( 400 );//attack debounce
 			else
-				ent->NPC->burstSpacing = 250;//attack debounce
+				ent->NPC->burstSpacing = DF3_MsToUs( 250 );//attack debounce
 		}
 		else if ( ent->client->NPC_class == CLASS_SABOTEUR )
 		{
 			if ( g_spskill->integer == 0 )
-				ent->NPC->burstSpacing = 900;//attack debounce
+				ent->NPC->burstSpacing = DF3_MsToUs( 900 );//attack debounce
 			else if ( g_spskill->integer == 1 )
-				ent->NPC->burstSpacing = 600;//attack debounce
+				ent->NPC->burstSpacing = DF3_MsToUs( 600 );//attack debounce
 			else
-				ent->NPC->burstSpacing = 400;//attack debounce
+				ent->NPC->burstSpacing = DF3_MsToUs( 400 );//attack debounce
 		}
 		else
 		{
 		//	ent->NPC->burstSpacing = 1000;//attackdebounce
 			if ( g_spskill->integer == 0 )
-				ent->NPC->burstSpacing = 1000;//attack debounce
+				ent->NPC->burstSpacing = DF3_MsToUs( 1000 );//attack debounce
 			else if ( g_spskill->integer == 1 )
-				ent->NPC->burstSpacing = 750;//attack debounce
+				ent->NPC->burstSpacing = DF3_MsToUs( 750 );//attack debounce
 			else
-				ent->NPC->burstSpacing = 500;//attack debounce
+				ent->NPC->burstSpacing = DF3_MsToUs( 500 );//attack debounce
 		}
 		break;
 
@@ -740,11 +740,11 @@ void ChangeWeapon( gentity_t *ent, int newWeapon )
 		ent->NPC->aiFlags &= ~NPCAI_BURST_WEAPON;
 	//	ent->NPC->burstSpacing = 600;//attackdebounce
 		if ( g_spskill->integer == 0 )
-			ent->NPC->burstSpacing = 600;//attack debounce
+			ent->NPC->burstSpacing = DF3_MsToUs( 600 );//attack debounce
 		else if ( g_spskill->integer == 1 )
-			ent->NPC->burstSpacing = 400;//attack debounce
+			ent->NPC->burstSpacing = DF3_MsToUs( 400 );//attack debounce
 		else
-			ent->NPC->burstSpacing = 200;//attack debounce
+			ent->NPC->burstSpacing = DF3_MsToUs( 200 );//attack debounce
 		break;
 
 	case WP_SABER:
@@ -759,19 +759,19 @@ void ChangeWeapon( gentity_t *ent, int newWeapon )
 			switch( g_spskill->integer )
 			{
 			case 0:
-				ent->NPC->burstSpacing = 2500;//attackdebounce
+				ent->NPC->burstSpacing = DF3_MsToUs( 2500 );//attackdebounce
 				break;
 			case 1:
-				ent->NPC->burstSpacing = 2000;//attackdebounce
+				ent->NPC->burstSpacing = DF3_MsToUs( 2000 );//attackdebounce
 				break;
 			case 2:
-				ent->NPC->burstSpacing = 1500;//attackdebounce
+				ent->NPC->burstSpacing = DF3_MsToUs( 1500 );//attackdebounce
 				break;
 			}
 		}
 		else
 		{
-			ent->NPC->burstSpacing = 1000;//attackdebounce
+			ent->NPC->burstSpacing = DF3_MsToUs( 1000 );//attackdebounce
 		}
 		break;
 
@@ -782,19 +782,19 @@ void ChangeWeapon( gentity_t *ent, int newWeapon )
 			switch( g_spskill->integer )
 			{
 			case 0:
-				ent->NPC->burstSpacing = 2500;//attackdebounce
+				ent->NPC->burstSpacing = DF3_MsToUs( 2500 );//attackdebounce
 				break;
 			case 1:
-				ent->NPC->burstSpacing = 2000;//attackdebounce
+				ent->NPC->burstSpacing = DF3_MsToUs( 2000 );//attackdebounce
 				break;
 			case 2:
-				ent->NPC->burstSpacing = 1500;//attackdebounce
+				ent->NPC->burstSpacing = DF3_MsToUs( 1500 );//attackdebounce
 				break;
 			}
 		}
 		else
 		{
-			ent->NPC->burstSpacing = 1000;//attackdebounce
+			ent->NPC->burstSpacing = DF3_MsToUs( 1000 );//attackdebounce
 		}
 		break;
 
@@ -802,18 +802,18 @@ void ChangeWeapon( gentity_t *ent, int newWeapon )
 		ent->NPC->aiFlags &= ~NPCAI_BURST_WEAPON;
 	//	ent->NPC->burstSpacing = 1000;//attackdebounce
 		if ( g_spskill->integer == 0 )
-			ent->NPC->burstSpacing = 1000;//attack debounce
+			ent->NPC->burstSpacing = DF3_MsToUs( 1000 );//attack debounce
 		else if ( g_spskill->integer == 1 )
-			ent->NPC->burstSpacing = 750;//attack debounce
+			ent->NPC->burstSpacing = DF3_MsToUs( 750 );//attack debounce
 		else
-			ent->NPC->burstSpacing = 500;//attack debounce
+			ent->NPC->burstSpacing = DF3_MsToUs( 500 );//attack debounce
 		break;
 
 	case WP_REPEATER:
 		if ( ent->NPC->scriptFlags & SCF_ALT_FIRE )
 		{
 			ent->NPC->aiFlags &= ~NPCAI_BURST_WEAPON;
-			ent->NPC->burstSpacing = 2000;//attackdebounce
+			ent->NPC->burstSpacing = DF3_MsToUs( 2000 );//attackdebounce
 		}
 		else
 		{
@@ -821,28 +821,28 @@ void ChangeWeapon( gentity_t *ent, int newWeapon )
 			ent->NPC->burstMin = 3;
 			ent->NPC->burstMax = 10;
 			if ( g_spskill->integer == 0 )
-				ent->NPC->burstSpacing = 1500;//attack debounce
+				ent->NPC->burstSpacing = DF3_MsToUs( 1500 );//attack debounce
 			else if ( g_spskill->integer == 1 )
-				ent->NPC->burstSpacing = 1000;//attack debounce
+				ent->NPC->burstSpacing = DF3_MsToUs( 1000 );//attack debounce
 			else
-				ent->NPC->burstSpacing = 500;//attack debounce
+				ent->NPC->burstSpacing = DF3_MsToUs( 500 );//attack debounce
 		}
 		break;
 
 	case WP_DEMP2:
 		ent->NPC->aiFlags &= ~NPCAI_BURST_WEAPON;
-		ent->NPC->burstSpacing = 1000;//attackdebounce
+		ent->NPC->burstSpacing = DF3_MsToUs( 1000 );//attackdebounce
 		break;
 
 	case WP_FLECHETTE:
 		ent->NPC->aiFlags &= ~NPCAI_BURST_WEAPON;
 		if ( ent->NPC->scriptFlags & SCF_ALT_FIRE )
 		{
-			ent->NPC->burstSpacing = 2000;//attackdebounce
+			ent->NPC->burstSpacing = DF3_MsToUs( 2000 );//attackdebounce
 		}
 		else
 		{
-			ent->NPC->burstSpacing = 1000;//attackdebounce
+			ent->NPC->burstSpacing = DF3_MsToUs( 1000 );//attackdebounce
 		}
 		break;
 
@@ -850,27 +850,27 @@ void ChangeWeapon( gentity_t *ent, int newWeapon )
 		ent->NPC->aiFlags &= ~NPCAI_BURST_WEAPON;
 	//	ent->NPC->burstSpacing = 2500;//attackdebounce
 		if ( g_spskill->integer == 0 )
-			ent->NPC->burstSpacing = 2500;//attack debounce
+			ent->NPC->burstSpacing = DF3_MsToUs( 2500 );//attack debounce
 		else if ( g_spskill->integer == 1 )
-			ent->NPC->burstSpacing = 2000;//attack debounce
+			ent->NPC->burstSpacing = DF3_MsToUs( 2000 );//attack debounce
 		else
-			ent->NPC->burstSpacing = 1500;//attack debounce
+			ent->NPC->burstSpacing = DF3_MsToUs( 1500 );//attack debounce
 		break;
 
 	case WP_CONCUSSION:
 		ent->NPC->aiFlags &= ~NPCAI_BURST_WEAPON;
 		if ( ent->NPC->scriptFlags & SCF_ALT_FIRE )
 		{//beam
-			ent->NPC->burstSpacing = 1200;//attackdebounce
+			ent->NPC->burstSpacing = DF3_MsToUs( 1200 );//attackdebounce
 		}
 		else
 		{//rocket
 			if ( g_spskill->integer == 0 )
-				ent->NPC->burstSpacing = 2300;//attack debounce
+				ent->NPC->burstSpacing = DF3_MsToUs( 2300 );//attack debounce
 			else if ( g_spskill->integer == 1 )
-				ent->NPC->burstSpacing = 1800;//attack debounce
+				ent->NPC->burstSpacing = DF3_MsToUs( 1800 );//attack debounce
 			else
-				ent->NPC->burstSpacing = 1200;//attack debounce
+				ent->NPC->burstSpacing = DF3_MsToUs( 1200 );//attack debounce
 		}
 		break;
 
@@ -879,12 +879,12 @@ void ChangeWeapon( gentity_t *ent, int newWeapon )
 	//	ent->NPC->burstSpacing = 3000;//attackdebounce
 		if ( g_spskill->integer == 0 )
 //			ent->NPC->burstSpacing = 3000;//attack debounce
-			ent->NPC->burstSpacing = 4500;//attack debounce
+			ent->NPC->burstSpacing = DF3_MsToUs( 4500 );//attack debounce
 		else if ( g_spskill->integer == 1 )
 //			ent->NPC->burstSpacing = 2500;//attack debounce
-			ent->NPC->burstSpacing = 3000;//attack debounce
+			ent->NPC->burstSpacing = DF3_MsToUs( 3000 );//attack debounce
 		else
-			ent->NPC->burstSpacing = 2000;//attack debounce
+			ent->NPC->burstSpacing = DF3_MsToUs( 2000 );//attack debounce
 		break;
 
 	/*
@@ -892,8 +892,8 @@ void ChangeWeapon( gentity_t *ent, int newWeapon )
 		ent->NPC->aiFlags |= NPCAI_BURST_WEAPON;
 		ent->NPC->burstMin = 5;//0.5 sec
 		ent->NPC->burstMax = 20;//3 seconds
-		ent->NPC->burstSpacing = 2000;//2 seconds
-		ent->NPC->attackHold = 1000;//Hold attack button for a 1-second burst
+		ent->NPC->burstSpacing = DF3_MsToUs( 2000 );//2 seconds
+		ent->NPC->attackHold = DF3_MsToUs( 1000 );//Hold attack button for a 1-second burst
 		break;
 	*/
 
@@ -904,21 +904,21 @@ void ChangeWeapon( gentity_t *ent, int newWeapon )
 			ent->NPC->burstMin = 3;
 			ent->NPC->burstMax = 3;
 			if ( g_spskill->integer == 0 )
-				ent->NPC->burstSpacing = 1500;//attack debounce
+				ent->NPC->burstSpacing = DF3_MsToUs( 1500 );//attack debounce
 			else if ( g_spskill->integer == 1 )
-				ent->NPC->burstSpacing = 1000;//attack debounce
+				ent->NPC->burstSpacing = DF3_MsToUs( 1000 );//attack debounce
 			else
-				ent->NPC->burstSpacing = 500;//attack debounce
+				ent->NPC->burstSpacing = DF3_MsToUs( 500 );//attack debounce
 		}
 		else
 		{
 			ent->NPC->aiFlags &= ~NPCAI_BURST_WEAPON;
 			if ( g_spskill->integer == 0 )
-				ent->NPC->burstSpacing = 1000;//attack debounce
+				ent->NPC->burstSpacing = DF3_MsToUs( 1000 );//attack debounce
 			else if ( g_spskill->integer == 1 )
-				ent->NPC->burstSpacing = 750;//attack debounce
+				ent->NPC->burstSpacing = DF3_MsToUs( 750 );//attack debounce
 			else
-				ent->NPC->burstSpacing = 500;//attack debounce
+				ent->NPC->burstSpacing = DF3_MsToUs( 500 );//attack debounce
 		//	ent->NPC->burstSpacing = 1000;//attackdebounce
 		}
 		break;
@@ -926,7 +926,7 @@ void ChangeWeapon( gentity_t *ent, int newWeapon )
 	case WP_MELEE:
 	case WP_TUSKEN_STAFF:
 		ent->NPC->aiFlags &= ~NPCAI_BURST_WEAPON;
-		ent->NPC->burstSpacing = 1000;//attackdebounce
+		ent->NPC->burstSpacing = DF3_MsToUs( 1000 );//attackdebounce
 		break;
 
 	case WP_ATST_MAIN:
@@ -934,11 +934,11 @@ void ChangeWeapon( gentity_t *ent, int newWeapon )
 		ent->NPC->aiFlags &= ~NPCAI_BURST_WEAPON;
 	//	ent->NPC->burstSpacing = 1000;//attackdebounce
 			if ( g_spskill->integer == 0 )
-				ent->NPC->burstSpacing = 1000;//attack debounce
+				ent->NPC->burstSpacing = DF3_MsToUs( 1000 );//attack debounce
 			else if ( g_spskill->integer == 1 )
-				ent->NPC->burstSpacing = 750;//attack debounce
+				ent->NPC->burstSpacing = DF3_MsToUs( 750 );//attack debounce
 			else
-				ent->NPC->burstSpacing = 500;//attack debounce
+				ent->NPC->burstSpacing = DF3_MsToUs( 500 );//attack debounce
 		break;
 
 	case WP_EMPLACED_GUN:
@@ -946,7 +946,7 @@ void ChangeWeapon( gentity_t *ent, int newWeapon )
 		if ( ent->client && ent->client->NPC_class == CLASS_REELO )
 		{
 			ent->NPC->aiFlags &= ~NPCAI_BURST_WEAPON;
-			ent->NPC->burstSpacing = 1000;//attack debounce
+			ent->NPC->burstSpacing = DF3_MsToUs( 1000 );//attack debounce
 	//		if ( g_spskill->integer == 0 )
 	//			ent->NPC->burstSpacing = 300;//attack debounce
 	//		else if ( g_spskill->integer == 1 )
@@ -964,32 +964,32 @@ void ChangeWeapon( gentity_t *ent, int newWeapon )
 			{
 				if ( g_spskill->integer == 0 )
 				{
-					ent->NPC->burstSpacing = ent->owner->wait + 400;//attack debounce
+					ent->NPC->burstSpacing = DF3_MsFToUs( ent->owner->wait + 400 );//attack debounce
 					ent->NPC->burstMin = ent->NPC->burstMax = 1; // two shots
 				}
 				else if ( g_spskill->integer == 1 )
 				{
-					ent->NPC->burstSpacing = ent->owner->wait + 200;//attack debounce
+					ent->NPC->burstSpacing = DF3_MsFToUs( ent->owner->wait + 200 );//attack debounce
 				}
 				else
 				{
-					ent->NPC->burstSpacing = ent->owner->wait;//attack debounce
+					ent->NPC->burstSpacing = DF3_MsFToUs( ent->owner->wait );//attack debounce
 				}
 			}
 			else
 			{
 				if ( g_spskill->integer == 0 )
 				{
-					ent->NPC->burstSpacing = 1200;//attack debounce
+					ent->NPC->burstSpacing = DF3_MsToUs( 1200 );//attack debounce
 					ent->NPC->burstMin = ent->NPC->burstMax = 1; // two shots
 				}
 				else if ( g_spskill->integer == 1 )
 				{
-					ent->NPC->burstSpacing = 1000;//attack debounce
+					ent->NPC->burstSpacing = DF3_MsToUs( 1000 );//attack debounce
 				}
 				else
 				{
-					ent->NPC->burstSpacing = 800;//attack debounce
+					ent->NPC->burstSpacing = DF3_MsToUs( 800 );//attack debounce
 				}
 			}
 		}
@@ -998,11 +998,11 @@ void ChangeWeapon( gentity_t *ent, int newWeapon )
 	case WP_NOGHRI_STICK:
 		ent->NPC->aiFlags &= ~NPCAI_BURST_WEAPON;
 		if ( g_spskill->integer == 0 )
-			ent->NPC->burstSpacing = 2250;//attack debounce
+			ent->NPC->burstSpacing = DF3_MsToUs( 2250 );//attack debounce
 		else if ( g_spskill->integer == 1 )
-			ent->NPC->burstSpacing = 1500;//attack debounce
+			ent->NPC->burstSpacing = DF3_MsToUs( 1500 );//attack debounce
 		else
-			ent->NPC->burstSpacing = 750;//attack debounce
+			ent->NPC->burstSpacing = DF3_MsToUs( 750 );//attack debounce
 		break;
 
 	default:
@@ -1051,7 +1051,7 @@ void NPC_ApplyWeaponFireDelay(void)
 	{
 	case WP_BOT_LASER:
 		NPCInfo->burstCount = 0;
-		client->fireDelay = 500;
+		client->fireDelay = DF3_MsToUs( 500 );
 		break;
 
 	case WP_THERMAL:
@@ -1061,7 +1061,7 @@ void NPC_ApplyWeaponFireDelay(void)
 			//			would look right in 3rd person.  Really should have a wind-up anim
 			//			for player as he holds down the fire button to throw, then play
 			//			the actual throw when he lets go...
-			client->fireDelay = 700;
+			client->fireDelay = DF3_MsToUs( 700 );
 		}
 		break;
 
@@ -1069,14 +1069,14 @@ void NPC_ApplyWeaponFireDelay(void)
 	case WP_TUSKEN_STAFF:
 		if ( !PM_DroidMelee( client->NPC_class ) )
 		{//FIXME: should be unique per melee anim
-			client->fireDelay = 300;
+			client->fireDelay = DF3_MsToUs( 300 );
 		}
 		break;
 
 	case WP_TUSKEN_RIFLE:
 		if ( !(NPCInfo->scriptFlags&SCF_ALT_FIRE) )
 		{//FIXME: should be unique per melee anim
-			client->fireDelay = 300;
+			client->fireDelay = DF3_MsToUs( 300 );
 		}
 		break;
 
@@ -1093,7 +1093,7 @@ ShootThink
 */
 void ShootThink( void )
 {
-	int			delay;
+	int64_t	delay;
 
 	ucmd.buttons |= BUTTON_ATTACK;
 
@@ -1113,7 +1113,7 @@ void ShootThink( void )
 			NPCInfo->burstCount--;
 			if ( NPCInfo->burstCount == 0 )
 			{
-				delay = NPCInfo->burstSpacing + Q_irand(-150, 150);
+				delay = NPCInfo->burstSpacing + DF3_MsToUs( Q_irand(-150, 150) );
 			}
 			else
 			{
@@ -1130,30 +1130,30 @@ void ShootThink( void )
 				{
 					if ( g_spskill->integer == 0 )
 					{
-						delay = NPC->owner->random + 150;
+						delay = DF3_MsFToUs( NPC->owner->random + 150 );
 					}
 					else if ( g_spskill->integer == 1 )
 					{
-						delay = NPC->owner->random + 100;
+						delay = DF3_MsFToUs( NPC->owner->random + 100 );
 					}
 					else
 					{
-						delay = NPC->owner->random;
+						delay = DF3_MsFToUs( NPC->owner->random );
 					}
 				}
 				else
 				{
 					if ( g_spskill->integer == 0 )
 					{
-						delay = 350;
+						delay = DF3_MsToUs( 350 );
 					}
 					else if ( g_spskill->integer == 1 )
 					{
-						delay = 300;
+						delay = DF3_MsToUs( 300 );
 					}
 					else
 					{
-						delay = 200;
+						delay = DF3_MsToUs( 200 );
 					}
 				}
 			}
@@ -1161,11 +1161,11 @@ void ShootThink( void )
 	}
 	else
 	{
-		delay = NPCInfo->burstSpacing + Q_irand(-150, 150);
+		delay = NPCInfo->burstSpacing + DF3_MsToUs( Q_irand(-150, 150) );
 	}
 
 	NPCInfo->shotTime = level.time + delay;
-	NPC->attackDebounceTime = level.time + NPC_AttackDebounceForWeapon();
+	NPC->attackDebounceTime = level.time + DF3_MsToUs( NPC_AttackDebounceForWeapon() );
 }
 
 /*
@@ -1363,7 +1363,7 @@ void NPC_CheckPossibleEnemy( gentity_t *other, visibility_t vis )
 	// we already have an enemy and this guy is in our FOV, see if this guy would be better
 	if ( NPC->enemy && vis == VIS_FOV )
 	{
-		if ( NPCInfo->enemyLastSeenTime - level.time < 2000 )
+		if ( NPCInfo->enemyLastSeenTime - level.time < DF3_MsToUs( 2000 ) )
 		{
 			return;
 		}
@@ -1451,7 +1451,7 @@ int NPC_AttackDebounceForWeapon (void)
 		break;
 
 	default:
-		return NPCInfo->burstSpacing + Q_irand(-100, 100);//was 100 by default
+		return DF3_UsToMs( NPCInfo->burstSpacing ) + Q_irand(-100, 100);//was 100 by default
 		break;
 	}
 }
@@ -3199,7 +3199,7 @@ void NPC_AimAdjust( int change )
 	if ( !TIMER_Exists( NPC, "aimDebounce" ) )
 	{
 		int debounce = 500+(3-g_spskill->integer)*100;
-		TIMER_Set( NPC, "aimDebounce", Q_irand( debounce,debounce+1000 ) );
+		TIMER_Set( NPC, "aimDebounce", DF3_MsToUs( Q_irand( debounce,debounce+1000 ) ) );
 		//int debounce = 1000+(3-g_spskill->integer)*500;
 		//TIMER_Set( NPC, "aimDebounce", Q_irand( debounce, debounce+2000 ) );
 		return;
@@ -3219,7 +3219,7 @@ void NPC_AimAdjust( int change )
 		//Com_Printf( "%s new aim = %d\n", NPC->NPC_type, NPCInfo->currentAim );
 
 		int debounce = 500+(3-g_spskill->integer)*100;
-		TIMER_Set( NPC, "aimDebounce", Q_irand( debounce,debounce+1000 ) );
+		TIMER_Set( NPC, "aimDebounce", DF3_MsToUs( Q_irand( debounce,debounce+1000 ) ) );
 		//int debounce = 1000+(3-g_spskill->integer)*500;
 		//TIMER_Set( NPC, "aimDebounce", Q_irand( debounce, debounce+2000 ) );
 	}
@@ -3233,7 +3233,7 @@ void G_AimSet( gentity_t *self, int aim )
 		//Com_Printf( "%s new aim = %d\n", self->NPC_type, self->NPC->currentAim );
 
 		int debounce = 500+(3-g_spskill->integer)*100;
-		TIMER_Set( self, "aimDebounce", Q_irand( debounce,debounce+1000 ) );
+		TIMER_Set( self, "aimDebounce", DF3_MsToUs( Q_irand( debounce,debounce+1000 ) ) );
 	//	int debounce = 1000+(3-g_spskill->integer)*500;
 	//	TIMER_Set( self, "aimDebounce", Q_irand( debounce,debounce+2000 ) );
 	}

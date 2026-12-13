@@ -339,23 +339,23 @@ void CG_TileClear( void ) {
 CG_FadeColor
 ================
 */
-float *CG_FadeColor( int startMsec, int totalMsec ) {
+float *CG_FadeColor( int64_t startTime, int64_t totalTime ) {
 	static vec4_t		color;
-	int			t;
+	int64_t	t;
 
-	if ( startMsec == 0 ) {
+	if ( startTime == 0 ) {
 		return NULL;
 	}
 
-	t = cg.time - startMsec;
+	t = cg.time - startTime;
 
-	if ( t >= totalMsec ) {
+	if ( t >= totalTime ) {
 		return NULL;
 	}
 
 	// fade out
-	if ( totalMsec - t < FADE_TIME ) {
-		color[3] = ( totalMsec - t ) * 1.0/FADE_TIME;
+	if ( totalTime - t < FADE_TIME ) {
+		color[3] = DF3_UsRatio( totalTime - t, FADE_TIME );
 	} else {
 		color[3] = 1.0;
 	}

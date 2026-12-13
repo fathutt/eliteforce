@@ -49,7 +49,7 @@ Ghoul2 Insert End
 
 //FIXME: Temp
 extern void S_UpdateAmbientSet ( const char *name, vec3_t origin );
-extern int S_AddLocalSet( const char *name, vec3_t listener_origin, vec3_t origin, int entID, int time );
+extern int64_t S_AddLocalSet( const char *name, vec3_t listener_origin, vec3_t origin, int entID, int64_t time );
 extern void AS_ParseSets( void );
 extern sfxHandle_t AS_GetBModelSound( const char *name, int stage );
 extern void	AS_AddPrecacheEntry( const char *name );
@@ -157,9 +157,9 @@ qboolean	CL_GetParseEntityState( int parseEntityNumber, entityState_t *state ) {
 CL_GetCurrentSnapshotNumber
 ====================
 */
-void	CL_GetCurrentSnapshotNumber( int *snapshotNumber, int *serverTime ) {
+void	CL_GetCurrentSnapshotNumber( int *snapshotNumber, int64_t *serverTime ) {
 	*snapshotNumber = cl.frame.messageNum;
-	*serverTime = DF3_UsToMs( cl.frame.serverTime );
+	*serverTime = cl.frame.serverTime;
 }
 
 /*
@@ -195,7 +195,7 @@ qboolean	CL_GetSnapshot( int snapshotNumber, snapshot_t *snapshot ) {
 	// write the snapshot
 	snapshot->snapFlags = clSnap->snapFlags;
 	snapshot->serverCommandSequence = clSnap->serverCommandNum;
-	snapshot->serverTime = DF3_UsToMs( clSnap->serverTime );
+	snapshot->serverTime = clSnap->serverTime;
 	memcpy( snapshot->areamask, clSnap->areamask, sizeof( snapshot->areamask ) );
 	snapshot->cmdNum = clSnap->cmdNum;
 	snapshot->ps = clSnap->ps;
@@ -769,7 +769,7 @@ static intptr_t CL_CgameSystemCallsInner( intptr_t *args ) {
 		S_UpdateAmbientSet( (const char *) VMA(1), (float *) VMA(2) );
 		return 0;
 	case CG_S_ADDLOCALSET:
-		return S_AddLocalSet( (const char *) VMA(1), (float *) VMA(2), (float *) VMA(3), args[4], args[5] );
+		return (intptr_t)( S_AddLocalSet( (const char *) VMA(1), (float *) VMA(2), (float *) VMA(3), args[4], ( (int64_t)args[5] ) ) );
 	case CG_AS_PARSESETS:
 		AS_ParseSets();
 		return 0;
@@ -904,7 +904,7 @@ static intptr_t CL_CgameSystemCallsInner( intptr_t *args ) {
 		CL_GetGameState( (gameState_t *) VMA(1) );
 		return 0;
 	case CG_GETCURRENTSNAPSHOTNUMBER:
-		CL_GetCurrentSnapshotNumber( (int *) VMA(1), (int *) VMA(2) );
+		CL_GetCurrentSnapshotNumber( (int *) VMA(1), (int64_t *) VMA(2) );
 		return 0;
 	case CG_GETSNAPSHOT:
 		return CL_GetSnapshot( args[1], (snapshot_t *) VMA(2) );
@@ -1202,9 +1202,9 @@ CL_CGameRendering
 =====================
 */
 void CL_CGameRendering( stereoFrame_t stereo ) {
-	const int timei = DF3_UsToMs( cl.serverTime );
-	re.G2API_SetTime( timei, G2T_CG_TIME );
-	VM_Call( CG_DRAW_ACTIVE_FRAME, timei, stereo, qfalse );
+	static_assert( sizeof( intptr_t ) >= sizeof( int64_t ), "VM_Call requires 64-bit intptr_t for microsecond timestamps" );
+	re.G2API_SetTime( cl.serverTime, G2T_CG_TIME );
+	VM_Call( CG_DRAW_ACTIVE_FRAME, (intptr_t)cl.serverTime, stereo, qfalse );
 //	VM_Debug( 0 );
 }
 
@@ -1246,7 +1246,7 @@ void CL_AdjustTimeDelta( void ) {
 		if ( cl_showTimeDelta->integer ) {
 			Com_Printf( "<RESET> " );
 		}
-	} else if ( deltaDelta > DF3_MsToUs( 100 ) ) {
+	} else if ( deltaDelta > 100 * DF3_USEC_PER_MSEC ) {
 		// fast adjust, cut the difference in half
 		if ( cl_showTimeDelta->integer ) {
 			Com_Printf( "<FAST> " );
@@ -1261,10 +1261,10 @@ void CL_AdjustTimeDelta( void ) {
 		if ( com_timescale->value == 0 || com_timescale->value == 1 ) {
 			if ( cl.extrapolatedSnapshot ) {
 				cl.extrapolatedSnapshot = qfalse;
-				cl.serverTimeDelta -= DF3_MsToUs( 2 );
+				cl.serverTimeDelta -= 2 * DF3_USEC_PER_MSEC;
 			} else {
 				// otherwise, move our sense of time forward to minimize total latency
-				cl.serverTimeDelta += DF3_MsToUs( 1 );
+				cl.serverTimeDelta += DF3_USEC_PER_MSEC;
 			}
 		}
 	}
@@ -1344,7 +1344,7 @@ void CL_SetCGameTime( void ) {
 	// cl_timeNudge is a user adjustable cvar that allows more
 	// or less latency to be added in the interest of better
 	// smoothness or better responsiveness.
-	cl.serverTime = cls.realtime + cl.serverTimeDelta - DF3_MsToUs( cl_timeNudge->integer );
+	cl.serverTime = cls.realtime + cl.serverTimeDelta - (int64_t)cl_timeNudge->integer * DF3_USEC_PER_MSEC;
 
 	// guarantee that time will never flow backwards, even if
 	// serverTimeDelta made an adjustment or cl_timeNudge was changed
@@ -1355,7 +1355,7 @@ void CL_SetCGameTime( void ) {
 
 	// note if we are almost past the latest frame (without timeNudge),
 	// so we will try and adjust back a bit when the next snapshot arrives
-	if ( cls.realtime + cl.serverTimeDelta >= cl.frame.serverTime - DF3_MsToUs( 5 ) ) {
+	if ( cls.realtime + cl.serverTimeDelta >= cl.frame.serverTime - 5 * DF3_USEC_PER_MSEC ) {
 		cl.extrapolatedSnapshot = qtrue;
 	}
 

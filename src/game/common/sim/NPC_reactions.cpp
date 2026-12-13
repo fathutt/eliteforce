@@ -31,7 +31,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 extern qboolean G_CheckForStrongAttackMomentum( gentity_t *self );
 extern void G_AddVoiceEvent( gentity_t *self, int event, int speakDebounceTime );
-extern int PM_AnimLength( int index, animNumber_t anim );
+extern int64_t PM_AnimLength( int index, animNumber_t anim );
 extern void cgi_S_StartSound( const vec3_t origin, int entityNum, int entchannel, sfxHandle_t sfx );
 extern qboolean Q3_TaskIDPending( gentity_t *ent, taskID_t taskType );
 extern int PM_PickAnim( gentity_t *self, int minAnim, int maxAnim );
@@ -53,12 +53,12 @@ extern qboolean PM_InCartwheel( int anim );
 extern	cvar_t	*g_spskill;
 extern int	teamLastEnemyTime[];
 extern qboolean	stop_icarus;
-extern int killPlayerTimer;
+extern int64_t killPlayerTimer;
 
 float g_crosshairEntDist = Q3_INFINITE;
 int g_crosshairSameEntTime = 0;
 int g_crosshairEntNum = ENTITYNUM_NONE;
-int g_crosshairEntTime = 0;
+int64_t g_crosshairEntTime = 0;
 /*
 -------------------------
 NPC_CheckAttacker
@@ -240,7 +240,7 @@ void NPC_ChoosePainAnimation( gentity_t *self, gentity_t *other, const vec3_t po
 		{//hit the antenna!
 			pain_chance = 1.0f;
 			self->s.powerups |= ( 1 << PW_SHOCKED );
-			self->client->ps.powerups[PW_SHOCKED] = level.time + Q_irand( 500, 2500 );
+			self->client->ps.powerups[PW_SHOCKED] = level.time + DF3_MsToUs( Q_irand( 500, 2500 ) );
 		}
 		else if ( self->client->ps.powerups[PW_GALAK_SHIELD] )
 		{//shield up
@@ -308,7 +308,7 @@ void NPC_ChoosePainAnimation( gentity_t *self, gentity_t *other, const vec3_t po
 			//SIGH... because our choke sounds are inappropriately long, I have to debounce them in code!
 			if ( TIMER_Done( self, "gasChokeSound" ) )
 			{
-				TIMER_Set( self, "gasChokeSound", Q_irand( 1000, 2000 ) );
+				TIMER_Set( self, "gasChokeSound", DF3_MsToUs( Q_irand( 1000, 2000 ) ) );
 				G_AddVoiceEvent( self, Q_irand(EV_CHOKE1, EV_CHOKE3), 0 );
 			}
 		}
@@ -374,7 +374,7 @@ void NPC_ChoosePainAnimation( gentity_t *self, gentity_t *other, const vec3_t po
 		//Setup the timing for it
 		if ( mod == MOD_ELECTROCUTE )
 		{
-			self->painDebounceTime = level.time + 4000;
+			self->painDebounceTime = level.time + DF3_MsToUs( 4000 );
 		}
 		self->painDebounceTime = level.time + PM_AnimLength( self->client->clientInfo.animFileIndex, (animNumber_t) pain_anim );
 		self->client->fireDelay = 0;
@@ -527,7 +527,7 @@ void NPC_Pain( gentity_t *self, gentity_t *inflictor, gentity_t *other, const ve
 			if ( self->NPC->ffireDebounce < level.time )
 			{
 				self->NPC->ffireCount++;
-				self->NPC->ffireDebounce = level.time + 500;
+				self->NPC->ffireDebounce = level.time + DF3_MsToUs( 500 );
 			}
 			if ( self->NPC->ffireCount >= 4 + ((2 - g_spskill->integer) * 2) )
 			{
@@ -536,7 +536,7 @@ void NPC_Pain( gentity_t *self, gentity_t *inflictor, gentity_t *other, const ve
 				stop_icarus = qtrue;
 				if ( !killPlayerTimer )
 				{
-					killPlayerTimer = level.time + 10000;
+					killPlayerTimer = level.time + DF3_MsToUs( 10000 );
 				}
 			}
 		}
@@ -746,7 +746,7 @@ void NPC_TempLookTarget( gentity_t *self, int lookEntNum, int minLookTime, int m
 	if ( !NPC_CheckLookTarget( self ) )
 	{//Not already looking at something else
 		//Look at him for 1 to 3 seconds
-		NPC_SetLookTarget( self, lookEntNum, level.time + Q_irand( minLookTime, maxLookTime ) );
+		NPC_SetLookTarget( self, lookEntNum, level.time + DF3_MsToUs( Q_irand( minLookTime, maxLookTime ) ) );
 	}
 }
 
@@ -991,7 +991,7 @@ void NPC_Respond( gentity_t *self, int userNum )
 		G_SoundOnEnt(self, CHAN_VOICE, va("sound/chars/jawa/misc/chatter%d.wav",Q_irand(1, 6)) );
 		if ( self->NPC )
 		{
-			self->NPC->blockedSpeechDebounceTime = level.time + 2000;
+			self->NPC->blockedSpeechDebounceTime = level.time + DF3_MsToUs( 2000 );
 		}
 		break;
 	default:
@@ -1170,7 +1170,7 @@ void NPC_CheckPlayerAim( void )
 
 	if ( player && player->client && player->client->ps.weapon > (int)(WP_NONE) && player->client->ps.weapon < (int)(WP_TRICORDER) )
 	{//player has a weapon ready
-		if ( g_crosshairEntNum == NPC->s.number && level.time - g_crosshairEntTime < 200
+		if ( g_crosshairEntNum == NPC->s.number && level.time - g_crosshairEntTime < DF3_MsToUs( 200 )
 			&& g_crosshairSameEntTime >= 3000 && g_crosshairEntDist < 256 )
 		{//if the player holds the crosshair on you for a few seconds
 			//ask them what the fuck they're doing
@@ -1184,7 +1184,7 @@ void NPC_CheckAllClear( void )
 {
 	//FIXME: need to make this happen only once after losing enemies, not over and over again
 	/*
-	if ( NPC->client && !NPC->enemy && level.time - teamLastEnemyTime[NPC->client->playerTeam] > 10000 )
+	if ( NPC->client && !NPC->enemy && level.time - teamLastEnemyTime[NPC->client->playerTeam] > DF3_MsToUs( 10000 ) )
 	{//Team hasn't seen an enemy in 10 seconds
 		if ( !Q_irand( 0, 2 ) )
 		{

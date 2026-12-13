@@ -47,7 +47,7 @@ static int CG_VoiceRung( int entityNum )
 	if ( entityNum < 0 || entityNum >= MAX_GENTITIES ) {
 		return 0;
 	}
-	return gi.VoiceRung( entityNum, g_entities[entityNum].voiceEndTime - level.time );
+	return gi.VoiceRung( entityNum, DF3_UsToMs( g_entities[entityNum].voiceEndTime - level.time ) );
 }
 
 // Which way a head nods on a louder syllable: from the entity and the moment,
@@ -55,7 +55,7 @@ static int CG_VoiceRung( int entityNum )
 static float CG_HeadBobJitter( int entityNum, int axis )
 {
 	uint32_t h = (uint32_t)entityNum * 2654435761u;
-	h ^= (uint32_t)level.time * 2246822519u;
+	h ^= (uint32_t)DF3_UsToMs( level.time ) * 2246822519u;
 	h ^= (uint32_t)( axis + 1 ) * 3266489917u;
 	h ^= h >> 15; h *= 2246822519u;
 	h ^= h >> 13; h *= 3266489917u;
@@ -95,7 +95,7 @@ static float CG_SmoothFactor( float tauMsec )
 		return 1.0f;
 	}
 
-	return 1.0f - expf( -(float)cg.frametime / tauMsec );
+	return 1.0f - expf( -DF3_UsToMsF( cg.frametime ) / tauMsec );
 }
 
 // Per character facial state, kept here rather than on the entity because
@@ -107,7 +107,7 @@ static float CG_SmoothFactor( float tauMsec )
 static float	cg_faceEnvelope[MAX_CLIENTS];
 static vec3_t	cg_eyeWanted[MAX_CLIENTS];
 static vec3_t	cg_eyeCurrent[MAX_CLIENTS];
-static int		cg_eyeSaccadeTime[MAX_CLIENTS];
+static int64_t	cg_eyeSaccadeTime[MAX_CLIENTS];
 static vec3_t	cg_eyeSaccade[MAX_CLIENTS];
 static int		cg_eyeBone[MAX_CLIENTS][2];
 static int		cg_eyeBoneModel[MAX_CLIENTS];
@@ -122,7 +122,7 @@ taken from the entityState_t
 //rww - generic function for applying a shader to the skin.
 extern vmCvar_t	cg_g2Marks;
 void CG_AddGhoul2Mark(int type, float size, vec3_t hitloc, vec3_t hitdirection,
-				int entnum, vec3_t entposition, float entangle, CGhoul2Info_v &ghoul2, vec3_t modelScale, int lifeTime, int firstModel, vec3_t uaxis )
+				int entnum, vec3_t entposition, float entangle, CGhoul2Info_v &ghoul2, vec3_t modelScale, int64_t lifeTime, int firstModel, vec3_t uaxis )
 {
 	if ( !cg_g2Marks.integer )
 	{//don't want these
@@ -207,7 +207,7 @@ extern qboolean PM_SaberInSpecialAttack( int anim );
 extern qboolean PM_SaberInAttack( int move );
 extern qboolean PM_SaberInTransitionAny( int move );
 extern int PM_GetTurnAnim( gentity_t *gent, int anim );
-extern int PM_AnimLength( int index, animNumber_t anim );
+extern int64_t PM_AnimLength( int index, animNumber_t anim );
 extern qboolean PM_InRoll( playerState_t *ps );
 extern Vehicle_t *G_IsRidingVehicle( gentity_t *ent );
 extern qboolean PM_SuperBreakWinAnim( int anim );
@@ -809,7 +809,7 @@ static void CG_SetLerpFrameAnimation( clientInfo_t *ci, lerpFrame_t *lf, int new
 	anim = &level.knownAnimFileSets[ci->animFileIndex].animations[ newAnimation ];
 
 	lf->animation = anim;
-	lf->animationTime = lf->frameTime + abs(anim->frameLerp);
+	lf->animationTime = lf->frameTime + (anim->frameLerp < 0 ? -anim->frameLerp : anim->frameLerp);
 }
 
 /*
@@ -821,7 +821,8 @@ cg.time should be between oldFrameTime and frameTime after exit
 ===============
 */
 static qboolean CG_RunLerpFrame( clientInfo_t *ci, lerpFrame_t *lf, int newAnimation, float fpsMod, int entNum ) {
-	int			f, animFrameTime;
+	int			f;
+	int64_t	animFrameTime;
 	animation_t	*anim;
 	qboolean	newFrame = qfalse;
 
@@ -853,14 +854,14 @@ static qboolean CG_RunLerpFrame( clientInfo_t *ci, lerpFrame_t *lf, int newAnima
 		}
 		else*/
 		{
-			animFrameTime = abs(anim->frameLerp);
+			animFrameTime = (anim->frameLerp < 0) ? -anim->frameLerp : anim->frameLerp;
 
 			//special hack for player to ensure quick weapon change
 			if ( entNum == 0 )
 			{
 				if ( lf->animationNumber == TORSO_DROPWEAP1 || lf->animationNumber == TORSO_RAISEWEAP1 )
 				{
-					animFrameTime = 50;
+					animFrameTime = DF3_MsToUs( 50 );
 				}
 			}
 		}
@@ -874,7 +875,7 @@ static qboolean CG_RunLerpFrame( clientInfo_t *ci, lerpFrame_t *lf, int newAnima
 			lf->frameTime = lf->oldFrameTime + animFrameTime;
 		}
 
-		f = ( lf->frameTime - lf->animationTime ) / animFrameTime;
+		f = static_cast<int>( ( lf->frameTime - lf->animationTime ) / animFrameTime );
 		if ( f >= anim->numFrames )
 		{//Reached the end of the anim
 			//FIXME: Need to set a flag here to TASK_COMPLETE
@@ -921,7 +922,7 @@ static qboolean CG_RunLerpFrame( clientInfo_t *ci, lerpFrame_t *lf, int newAnima
 		newFrame = qtrue;
 	}
 
-	if ( lf->frameTime > cg.time + 200 )
+	if ( lf->frameTime > cg.time + DF3_MsToUs( 200 ) )
 	{
 		lf->frameTime = cg.time;
 	}
@@ -937,7 +938,7 @@ static qboolean CG_RunLerpFrame( clientInfo_t *ci, lerpFrame_t *lf, int newAnima
 	}
 	else
 	{
-		lf->backlerp = 1.0 - (float)( cg.time - lf->oldFrameTime ) / ( lf->frameTime - lf->oldFrameTime );
+		lf->backlerp = 1.0f - DF3_UsRatio( cg.time - lf->oldFrameTime, lf->frameTime - lf->oldFrameTime );
 	}
 
 	return newFrame;
@@ -1123,13 +1124,13 @@ static void CG_PlayerAnimEventDo( centity_t *cent, animevent_t *animEvent )
 				if ( Q_stricmp( "push_l", animEvent->stringData ) == 0 )
 				{
 					cgi_S_StartSound ( cent->lerpOrigin, cent->currentState.clientNum, CHAN_AUTO, cgi_S_RegisterSound( "sound/weapons/force/push.wav" ) );
-					cent->gent->client->ps.powerups[PW_FORCE_PUSH] = cg.time + animEvent->eventData[AED_EFFECT_PROBABILITY];//AED_EFFECT_PROBABILITY in this case is the number of ms for the effect to last
+					cent->gent->client->ps.powerups[PW_FORCE_PUSH] = cg.time + DF3_MsToUs( animEvent->eventData[AED_EFFECT_PROBABILITY] );//AED_EFFECT_PROBABILITY in this case is the number of ms for the effect to last
 					cent->gent->client->pushEffectFadeTime = 0;
 				}
 				else if ( Q_stricmp( "push_r", animEvent->stringData ) == 0 )
 				{
 					cgi_S_StartSound ( cent->lerpOrigin, cent->currentState.clientNum, CHAN_AUTO, cgi_S_RegisterSound( "sound/weapons/force/push.wav" ) );
-					cent->gent->client->ps.powerups[PW_FORCE_PUSH_RHAND] = cg.time + animEvent->eventData[AED_EFFECT_PROBABILITY];//AED_EFFECT_PROBABILITY in this case is the number of ms for the effect to last
+					cent->gent->client->ps.powerups[PW_FORCE_PUSH_RHAND] = cg.time + DF3_MsToUs( animEvent->eventData[AED_EFFECT_PROBABILITY] );//AED_EFFECT_PROBABILITY in this case is the number of ms for the effect to last
 					cent->gent->client->pushEffectFadeTime = 0;
 				}
 				else if ( Q_stricmp( "scepter_beam", animEvent->stringData ) == 0 )
@@ -1144,7 +1145,7 @@ static void CG_PlayerAnimEventDo( centity_t *cent, animevent_t *animEvent )
 						int boltIndex = gi.G2API_AddBolt( &cent->gent->ghoul2[modelIndex], "*flash" );
 						if ( boltIndex > -1 )
 						{//cinematic model has a flash bolt
-							CG_PlayEffectBolted( "scepter/beam.efx", modelIndex, boltIndex, cent->currentState.clientNum, cent->lerpOrigin, animEvent->eventData[AED_EFFECT_PROBABILITY], qtrue );//AED_EFFECT_PROBABILITY in this case is the number of ms for the effect to last
+							CG_PlayEffectBolted( "scepter/beam.efx", modelIndex, boltIndex, cent->currentState.clientNum, cent->lerpOrigin, DF3_MsToUs( animEvent->eventData[AED_EFFECT_PROBABILITY] ), qtrue );//AED_EFFECT_PROBABILITY in this case is the number of ms for the effect to last
 						}
 					}
 				}
@@ -1565,7 +1566,7 @@ static void CG_UpdateAngleClamp( float destAngle, float clampMin, float clampMax
 	// swing towards the destination angle
 	if ( swing >= 0 )
 	{
-		move = cg.frametime * actualSpeed;
+		move = DF3_UsToMsF( cg.frametime ) * actualSpeed;
 		if ( move >= swing )
 		{//our turnspeed is so fast, no need to swing, just match
 			*curAngle = destAngle;
@@ -1577,7 +1578,7 @@ static void CG_UpdateAngleClamp( float destAngle, float clampMin, float clampMax
 	}
 	else if ( swing < 0 )
 	{
-		move = cg.frametime * -actualSpeed;
+		move = DF3_UsToMsF( cg.frametime ) * -actualSpeed;
 		if ( move <= swing )
 		{//our turnspeed is so fast, no need to swing, just match
 			*curAngle = destAngle;
@@ -1692,7 +1693,7 @@ static void CG_SwingAngles( float destAngle,
 	// swing towards the destination angle
 	if ( swing >= 0 )
 	{
-		move = cg.frametime * scale * angleSpeed;
+		move = DF3_UsToMsF( cg.frametime ) * scale * angleSpeed;
 		if ( move >= swing )
 		{//our turnspeed is so fast, no need to swing, just match
 			move = swing;
@@ -1701,7 +1702,7 @@ static void CG_SwingAngles( float destAngle,
 	}
 	else if ( swing < 0 )
 	{
-		move = cg.frametime * scale * -angleSpeed;
+		move = DF3_UsToMsF( cg.frametime ) * scale * -angleSpeed;
 		if ( move <= swing )
 		{//our turnspeed is so fast, no need to swing, just match
 			move = swing;
@@ -1779,11 +1780,11 @@ static void CG_BreathPuffs( centity_t *cent, vec3_t angles, vec3_t origin )
 	// TODO: It'd be nice if they breath faster when they're more damaged or when running...
 	if ( CG_VoiceRung( cent->currentState.number ) > 0 )
 	{//make breath when talking
-		client->breathPuffTime = cg.time + 300; // every 200 ms
+		client->breathPuffTime = cg.time + DF3_MsToUs( 300 ); // every 200 ms
 	}
 	else
 	{
-		client->breathPuffTime = cg.time + 3000; // every 3 seconds.
+		client->breathPuffTime = cg.time + DF3_MsToUs( 3000 ); // every 3 seconds.
 	}
 }
 
@@ -1931,7 +1932,7 @@ static qboolean CG_AddHeadBob( centity_t *cent, vec3_t addTo )
 	for ( i = 0; i < 3; i++ )
 	{
 		// Always try to move head angles towards our target
-		renderInfo->headBobAngles[i] += ( renderInfo->targetHeadBobAngles[i] - renderInfo->headBobAngles[i] ) * ( cg.frametime / 150.0f );
+		renderInfo->headBobAngles[i] += ( renderInfo->targetHeadBobAngles[i] - renderInfo->headBobAngles[i] ) * DF3_UsRatio( cg.frametime, DF3_MsToUs( 150 ) );
 		if ( addTo )
 		{
 			addTo[i] = AngleNormalize180( addTo[i] + AngleNormalize180( renderInfo->headBobAngles[i] ) );
@@ -2050,8 +2051,8 @@ static void CG_ATSTLegsYaw( centity_t *cent, vec3_t trailingLegsAngles )
 			{
 				cent->pe.legs.yawAngle += legAngleDiff + 50;
 			}
-			float animLength = PM_AnimLength( cent->gent->client->clientInfo.animFileIndex, (animNumber_t)legsAnim );
-			legAngleDiff *= ( animLength - cent->gent->client->ps.legsAnimTimer)/animLength;
+			int64_t animLength = PM_AnimLength( cent->gent->client->clientInfo.animFileIndex, (animNumber_t)legsAnim );
+			legAngleDiff *= DF3_UsRatio( animLength - cent->gent->client->ps.legsAnimTimer, animLength );
 			VectorSet( trailingLegsAngles, 0, cent->pe.legs.yawAngle+legAngleDiff+add, 0 );
 			if ( !cent->gent->client->ps.legsAnimTimer )
 			{//FIXME: if start turning in the middle of this, our legs pop back to the old cent->pe.legs.yawAngle...
@@ -2798,7 +2799,7 @@ static void CG_G2PlayerAngles( centity_t *cent, vec3_t legs[3], vec3_t angles )
 
 				if ( cent->pe.legs.yawing )
 				{//already catching up: keep going until the feet are square again
-					const float step = cg_legsTurnSpeed.value * cg.frametime * 0.001f;
+					const float step = cg_legsTurnSpeed.value * DF3_UsToSecF( cg.frametime );
 
 					if ( fabs( trail ) <= step )
 					{
@@ -2852,11 +2853,11 @@ static void CG_G2PlayerAngles( centity_t *cent, vec3_t legs[3], vec3_t angles )
 
 						if ( !animatingHips || ( animations[turnAnim].firstFrame != startFrame ) )// only set the anim if we aren't going to do the same animation again
 						{
-							float animSpeed = 50.0f / animations[turnAnim].frameLerp * PM_GetTimeScaleMod( cent->gent );
+							float animSpeed = 50.0f / DF3_UsToMsF( animations[turnAnim].frameLerp ) * PM_GetTimeScaleMod( cent->gent );
 
 							gi.G2API_SetBoneAnimIndex( &cent->gent->ghoul2[cent->gent->playerModel], cent->gent->hipsBone,
 								animations[turnAnim].firstFrame, animations[turnAnim].firstFrame+animations[turnAnim].numFrames,
-								BONE_ANIM_OVERRIDE_LOOP/*|BONE_ANIM_OVERRIDE_FREEZE|BONE_ANIM_BLEND*/, animSpeed, cg.time, -1, 100 );
+								BONE_ANIM_OVERRIDE_LOOP/*|BONE_ANIM_OVERRIDE_FREEZE|BONE_ANIM_BLEND*/, animSpeed, cg.time, -1, DF3_MsToUs( 100 ) );
 						}
 					}
 					else
@@ -3025,7 +3026,7 @@ static void CG_G2PlayerAngles( centity_t *cent, vec3_t legs[3], vec3_t angles )
 			if ( looking || talking )
 			{//want to keep doing this lerp behavior for a full second after stopped looking (so don't snap)
 				//we should have a relative look angle, normalized to 180
-				cent->gent->client->renderInfo.lookingDebounceTime = cg.time + 1000;
+				cent->gent->client->renderInfo.lookingDebounceTime = cg.time + DF3_MsToUs( 1000 );
 			}
 			else
 			{
@@ -3136,7 +3137,7 @@ static void CG_G2PlayerAngles( centity_t *cent, vec3_t legs[3], vec3_t angles )
 				lookAngles[PITCH] = lookAngles[ROLL] = 0;//droids can't pitch or roll their heads
 				if ( looking )
 				{//want to keep doing this lerp behavior for a full second after stopped looking (so don't snap)
-					cent->gent->client->renderInfo.lookingDebounceTime = cg.time + 1000;
+					cent->gent->client->renderInfo.lookingDebounceTime = cg.time + DF3_MsToUs( 1000 );
 				}
 			}
 			if ( cent->gent->client->renderInfo.lookingDebounceTime > cg.time )
@@ -3476,7 +3477,7 @@ static void CG_PlayerAngles( centity_t *cent, vec3_t legs[3], vec3_t torso[3], v
 
 	if ( looking || talking )
 	{//Keep this type of looking for a second after stopped looking
-		cent->gent->client->renderInfo.lookingDebounceTime = cg.time + 1000;
+		cent->gent->client->renderInfo.lookingDebounceTime = cg.time + DF3_MsToUs( 1000 );
 	}
 
 	if ( cent->gent->client->renderInfo.lookingDebounceTime > cg.time )
@@ -4071,7 +4072,7 @@ static void _PlayerSplash( const vec3_t origin, const vec3_t velocity, const flo
 								6.0f, radius + Q_flrand(0.0f, 1.0f) * 48.0f, 0,
 								alpha, 0.0f, 0.0f,
 								WHITE, WHITE, 0.0f,
-								Q_flrand(0.0f, 1.0f) * 360, Q_flrand(-1.0f, 1.0f) * 6.0f, NULL, NULL, 0.0f, 0 ,0, 1200,
+								Q_flrand(0.0f, 1.0f) * 360, Q_flrand(-1.0f, 1.0f) * 6.0f, NULL, NULL, 0.0f, 0 ,0, DF3_MsToUs( 1200 ),
 								cgs.media.wakeMarkShader, FX_ALPHA_LINEAR | FX_SIZE_LINEAR );
 }
 
@@ -4125,7 +4126,7 @@ static void CG_PlayerSplash( centity_t *cent )
 				_PlayerSplash( cent->lerpOrigin, cl->ps.velocity, 36, cl->renderInfo.eyePoint[2] - cent->lerpOrigin[2] + 5 );
 			}
 
-			cent->gent->disconnectDebounceTime = cg.time + 125 + Q_flrand(0.0f, 1.0f) * 50.0f;
+			cent->gent->disconnectDebounceTime = cg.time + DF3_MsToUs( 125 ) + DF3_MsFToUs( Q_flrand(0.0f, 1.0f) * 50.0f );
 		}
 	}
 }
@@ -4147,7 +4148,7 @@ static void CG_ForcePushRefraction( vec3_t org, centity_t *cent )
 	float scale;
 	float vLen;
 	float alpha;
-	int tDif;
+	float tDif;
 
 	if (!cg_renderToTextureFX.integer)
 	{
@@ -4163,12 +4164,12 @@ static void CG_ForcePushRefraction( vec3_t org, centity_t *cent )
 
 	if (!cent->gent->client->pushEffectFadeTime)
 	{ //the duration for the expansion and fade
-		cent->gent->client->pushEffectFadeTime = cg.time + REFRACT_EFFECT_DURATION;
+		cent->gent->client->pushEffectFadeTime = cg.time + DF3_MsToUs( REFRACT_EFFECT_DURATION );
 	}
 
 	//closer tDif is to 0, the closer we are to
 	//being "done"
-	tDif = (cent->gent->client->pushEffectFadeTime - cg.time);
+	tDif = DF3_UsToMsF( cent->gent->client->pushEffectFadeTime - cg.time );
 	if ((REFRACT_EFFECT_DURATION-tDif) < 200)
 	{ //stop following the hand after a little and stay in a fixed spot
 		//save the initial spot of the effect
@@ -4178,11 +4179,11 @@ static void CG_ForcePushRefraction( vec3_t org, centity_t *cent )
 	//scale from 1.0f to 0.1f then hold at 0.1 for the rest of the duration
 	if (cent->gent->client->ps.forcePowersActive & ( 1 << FP_PULL ) )
 	{
-		scale = (float)(REFRACT_EFFECT_DURATION-tDif)*0.003f;
+		scale = (REFRACT_EFFECT_DURATION-tDif)*0.003f;
 	}
 	else
 	{
-		scale = (float)(tDif)*0.003f;
+		scale = tDif*0.003f;
 	}
 	if (scale > 1.0f)
 	{
@@ -4194,7 +4195,7 @@ static void CG_ForcePushRefraction( vec3_t org, centity_t *cent )
 	}
 
 	//start alpha at 244, fade to 10
-	alpha = (float)tDif*0.488f;
+	alpha = tDif*0.488f;
 
 	if (alpha > 244.0f)
 	{
@@ -4206,7 +4207,7 @@ static void CG_ForcePushRefraction( vec3_t org, centity_t *cent )
 	}
 
 	memset( &ent, 0, sizeof( ent ) );
-	ent.shaderTime = (cent->gent->client->pushEffectFadeTime-REFRACT_EFFECT_DURATION) / 1000.0f;
+	ent.shaderTime = DF3_UsToSecF( cent->gent->client->pushEffectFadeTime - DF3_MsToUs( REFRACT_EFFECT_DURATION ) );
 
 	VectorCopy( cent->gent->client->pushEffectOrigin, ent.origin );
 
@@ -4268,7 +4269,7 @@ void CG_ForcePushBlur( const vec3_t org, qboolean darkSide )
 	ex->refEntity.reType = RT_SPRITE;
 	ex->radius = 2.0f;
 	ex->startTime = cg.time;
-	ex->endTime = ex->startTime + 120;
+	ex->endTime = ex->startTime + DF3_MsToUs( 120 );
 	VectorCopy( org, ex->pos.trBase );
 	ex->pos.trTime = cg.time;
 	ex->pos.trType = TR_LINEAR;
@@ -4294,7 +4295,7 @@ void CG_ForcePushBlur( const vec3_t org, qboolean darkSide )
 	ex->refEntity.rotation = 180.0f;
 	ex->radius = 2.0f;
 	ex->startTime = cg.time;
-	ex->endTime = ex->startTime + 120;
+	ex->endTime = ex->startTime + DF3_MsToUs( 120 );
 	VectorCopy( org, ex->pos.trBase );
 	ex->pos.trTime = cg.time;
 	ex->pos.trType = TR_LINEAR;
@@ -4508,7 +4509,7 @@ static void CG_ForceElectrocution( centity_t *cent, const vec3_t origin, vec3_t 
 			1.5f, 4.0f, 0.0f,
 			1.0f, 0.5f, 0.0f,
 			rgb, rgb, 0.0f,
-			5.5f, Q_flrand(0.0f, 1.0f) * 50 + 100, shader, FX_ALPHA_LINEAR | FX_SIZE_LINEAR | FX_BRANCH | FX_GROW | FX_TAPER, -1, -1 );
+			5.5f, DF3_MsFToUs( Q_flrand(0.0f, 1.0f) * 50 + 100 ), shader, FX_ALPHA_LINEAR | FX_SIZE_LINEAR | FX_BRANCH | FX_GROW | FX_TAPER, -1, -1 );
 	}
 }
 
@@ -4522,7 +4523,7 @@ static void CG_BoltedEffects( centity_t *cent, const vec3_t origin, vec3_t tempA
 			&& (pVeh->m_iLastFXTime<=cg.time)
 			&& Q_irand(0,1)==0 )
 		{
-			pVeh->m_iLastFXTime = cg.time + 50;//Q_irand(50, 100);
+			pVeh->m_iLastFXTime = cg.time + DF3_MsToUs( 50 );//Q_irand(50, 100);
 			CG_PlayEffectIDBolted(pVeh->m_pVehicleInfo->iArmorLowFX, parent->playerModel, parent->crotchBolt, parent->s.number, parent->currentOrigin);
 		}
 	}
@@ -4764,7 +4765,7 @@ void CG_AddRefEntityWithPowerups( refEntity_t *ent, int powerups, centity_t *cen
 		AngleVectors( tempAng, ent->oldorigin, NULL, NULL );
 		VectorScale( ent->oldorigin, tempLength, ent->oldorigin );
 
-		ent->endTime = gent->fx_time;
+		ent->endTime = DF3_UsToMsF( gent->fx_time );
 		ent->renderfx |= (RF_DISINTEGRATE2);
 
 		ent->customShader = cgi_R_RegisterShader( "gfx/effects/burn" );
@@ -4775,7 +4776,7 @@ void CG_AddRefEntityWithPowerups( refEntity_t *ent, int powerups, centity_t *cen
 		ent->customShader = 0;
 		cgi_R_AddRefEntityToScene( ent );
 
-		if ( cg.time - ent->endTime < 1000 && (cg_timescale.value * cg_timescale.value * Q_flrand(0.0f, 1.0f)) > 0.05f )
+		if ( cg.time - gent->fx_time < DF3_MsToUs( 1000 ) && (cg_timescale.value * cg_timescale.value * Q_flrand(0.0f, 1.0f)) > 0.05f )
 		{
 			vec3_t fxOrg;
 			mdxaBone_t	boltMatrix;
@@ -4809,7 +4810,7 @@ void CG_AddRefEntityWithPowerups( refEntity_t *ent, int powerups, centity_t *cen
 		}
 		else
 		{
-			float perc = (float)(gent->client->ps.powerups[PW_UNCLOAKING] - cg.time) / 2000.0f;
+			float perc = DF3_UsRatio( gent->client->ps.powerups[PW_UNCLOAKING] - cg.time, DF3_MsToUs( 2000 ) );
 			if (( powerups & ( 1 << PW_CLOAKED )))
 			{//actually cloaking, so reverse it
 				perc = 1.0f - perc;
@@ -4880,16 +4881,16 @@ void CG_AddRefEntityWithPowerups( refEntity_t *ent, int powerups, centity_t *cen
 	//------------------------------------------------
 	if ( (powerups & ( 1 << PW_SHOCKED )) )
 	{
-		int	dif = gent->client->ps.powerups[PW_SHOCKED] - cg.time;
+		int64_t dif = gent->client->ps.powerups[PW_SHOCKED] - cg.time;
 
 		if ( dif > 0 && Q_flrand(0.0f, 1.0f) > 0.4f )
 		{
 			// fade out over the last 500 ms
 			int brightness = 255;
 
-			if ( dif < 500 )
+			if ( dif < DF3_MsToUs( 500 ) )
 			{
-				brightness = floor((dif - 500.0f) / 500.0f * 255.0f );
+				brightness = floor((DF3_UsToMsF( dif ) - 500.0f) / 500.0f * 255.0f );
 			}
 
 			ent->renderfx |= RF_RGB_TINT;
@@ -4930,7 +4931,7 @@ void CG_AddRefEntityWithPowerups( refEntity_t *ent, int powerups, centity_t *cen
 		ex->refEntity.renderfx |= (RF_ALPHA_FADE | RF_NOSHADOW | RF_G2MINLOD ) ;
 		//ex->refEntity.renderfx |= RF_ALPHA_FADE;
 		ex->startTime = cg.time;
-		ex->endTime = ex->startTime + 75;
+		ex->endTime = ex->startTime + DF3_MsToUs( 75 );
 		VectorCopy( ex->refEntity.origin, ex->pos.trBase );
 		VectorClear( ex->pos.trDelta );
 
@@ -4964,12 +4965,12 @@ void CG_AddRefEntityWithPowerups( refEntity_t *ent, int powerups, centity_t *cen
 	// most of what read as flicker.
 	if ( powerups & ( 1 << PW_BATTLESUIT ) )
 	{
-		const int left = gent->client->ps.powerups[PW_BATTLESUIT] - cg.time;
+		const int64_t left = gent->client->ps.powerups[PW_BATTLESUIT] - cg.time;
 
-		if ( left > 0 && left <= ARMOR_EFFECT_TIME )
+		if ( left > 0 && left <= DF3_MsToUs( ARMOR_EFFECT_TIME ) )
 		{
 			// One at the moment of the hit, zero when it runs out.
-			const float t = (float)left / (float)ARMOR_EFFECT_TIME;
+			const float t = DF3_UsRatio( left, DF3_MsToUs( ARMOR_EFFECT_TIME ) );
 
 			if ( cg_shieldRefraction.integer )
 			{
@@ -5019,10 +5020,10 @@ void CG_AddRefEntityWithPowerups( refEntity_t *ent, int powerups, centity_t *cen
 		VectorSet2( tent.axis[2], 135, -100 );		// control point 2
 		VectorSet2( tent.oldorigin, 0, -90 );		// end point of curve
 
-		if ( gent->client->poisonTime && gent->client->poisonTime + 1000 > cg.time )
+		if ( gent->client->poisonTime && gent->client->poisonTime + DF3_MsToUs( 1000 ) > cg.time )
 		{
 			VectorCopy( gent->pos4, tent.lightingOrigin );
-			tent.frame = gent->client->poisonTime;
+			tent.frame = DF3_UsToMs( gent->client->poisonTime );
 		}
 
 		mdxaBone_t	boltMatrix;
@@ -5031,7 +5032,7 @@ void CG_AddRefEntityWithPowerups( refEntity_t *ent, int powerups, centity_t *cen
 		gi.G2API_GetBoltMatrix( cent->gent->ghoul2, gent->playerModel, gent->genericBolt1, &boltMatrix, angles, cent->lerpOrigin, cg.time, cgs.model_draw, cent->currentState.modelScale );
 		gi.G2API_GiveMeVectorFromMatrix( boltMatrix, ORIGIN, tent.origin );// pass in the emitter origin here
 
-		tent.endTime = gent->fx_time + 1000;			// if you want the shell to build around the guy, pass in a time that is 1000ms after the start of the turn-on-effect
+		tent.endTime = DF3_UsToMsF( gent->fx_time + DF3_MsToUs( 1000 ) );			// if you want the shell to build around the guy, pass in a time that is 1000ms after the start of the turn-on-effect
 		tent.customShader = cgs.media.shieldShader ? cgs.media.shieldShader : cgi_R_RegisterShader( "gfx/effects/irid_shield" );
 
 		cgi_R_AddRefEntityToScene( &tent );
@@ -5211,7 +5212,7 @@ static void CG_G2SetHeadBlink( centity_t *cent, qboolean bStart )
 	}
 
 	vec3_t	desiredAngles = {0};
-	int blendTime = 80;
+	int64_t blendTime = DF3_MsToUs( 80 );
 	qboolean bWink = qfalse;
 
 	if (bStart)
@@ -5220,7 +5221,7 @@ static void CG_G2SetHeadBlink( centity_t *cent, qboolean bStart )
 		if ( !in_camera && Q_flrand(0.0f, 1.0f) > 0.95f )
 		{
 			bWink = qtrue;
-			blendTime /=3;
+			blendTime = ( blendTime / 3 );
 		}
 	}
 	gi.G2API_SetBoneAnglesIndex( &gent->ghoul2[gent->playerModel], hLeye, desiredAngles,
@@ -5252,7 +5253,7 @@ static void CG_G2SetHeadAnim( centity_t *cent, int anim )
 	// Under a cvar because nobody alive knows why it was disabled, and because
 	// the right length is a matter of taste: cg_faceBlendTime 0 restores the
 	// cut exactly.
-	const int blendTime = cg_faceBlendTime.integer;
+	const int64_t blendTime = DF3_MsToUs( cg_faceBlendTime.integer );
 	const animation_t *animations = level.knownAnimFileSets[gent->client->clientInfo.animFileIndex].animations;
 	int	animFlags = BONE_ANIM_OVERRIDE;
 
@@ -5262,7 +5263,7 @@ static void CG_G2SetHeadAnim( centity_t *cent, int anim )
 	// animSpeed is 1.0 if the frameLerp (ms/frame) is 50 (20 fps).
 //	float		timeScaleMod = (cg_timescale.value&&gent&&gent->s.clientNum==0&&!player_locked&&!MatrixMode&&gent->client->ps.forcePowersActive&(1<<FP_SPEED))?(1.0/cg_timescale.value):1.0;
 	const float		timeScaleMod = (cg_timescale.value)?(1.0/cg_timescale.value):1.0;
-	float animSpeed = 50.0f / animations[anim].frameLerp * timeScaleMod;
+	float animSpeed = 50.0f / DF3_UsToMsF( animations[anim].frameLerp ) * timeScaleMod;
 
 	if (animations[anim].numFrames <= 0)
 	{
@@ -5398,7 +5399,7 @@ static void CG_G2PlayerEyes( centity_t *cent )
 
 	// A flick, on this character's own clock.
 	if ( cg_eyeSaccadeTime[client] < cg.time ) {
-		cg_eyeSaccadeTime[client] = cg.time + Q_irand( 250, 1600 );
+		cg_eyeSaccadeTime[client] = cg.time + DF3_MsToUs( Q_irand( 250, 1600 ) );
 		cg_eyeSaccade[client][PITCH] = Q_flrand( -1.0f, 1.0f ) * cg_eyeSaccadeSize.value * 0.5f;
 		cg_eyeSaccade[client][YAW] = Q_flrand( -1.0f, 1.0f ) * cg_eyeSaccadeSize.value;
 		cg_eyeSaccade[client][ROLL] = 0.0f;
@@ -5524,8 +5525,8 @@ static qboolean CG_G2PlayerHeadAnims( centity_t *cent )
 	{
 		if (!cent->gent->client->facial_blink)
 		{	// set the timers
-			cent->gent->client->facial_blink = cg.time + Q_flrand(4000.0, 8000.0);
-			cent->gent->client->facial_timer = cg.time + Q_flrand(6000.0, 10000.0);
+			cent->gent->client->facial_blink = cg.time + DF3_MsFToUs( Q_flrand(4000.0, 8000.0) );
+			cent->gent->client->facial_timer = cg.time + DF3_MsFToUs( Q_flrand(6000.0, 10000.0) );
 		}
 
 		//are we blinking?
@@ -5533,7 +5534,7 @@ static qboolean CG_G2PlayerHeadAnims( centity_t *cent )
 		{	// yes, check if we are we done blinking ?
 			if (-(cent->gent->client->facial_blink) < cg.time)
 			{	// yes, so reset blink timer
-				cent->gent->client->facial_blink = cg.time + Q_flrand(4000.0, 8000.0);
+				cent->gent->client->facial_blink = cg.time + DF3_MsFToUs( Q_flrand(4000.0, 8000.0) );
 				CG_G2SetHeadBlink( cent, qfalse );	//stop the blink
 			}
 		}
@@ -5542,13 +5543,13 @@ static qboolean CG_G2PlayerHeadAnims( centity_t *cent )
 			if (cent->gent->client->facial_blink < cg.time)// but should we start ?
 			{
 				CG_G2SetHeadBlink( cent, qtrue );
-				if (cent->gent->client->facial_blink == 1)
+				if (cent->gent->client->facial_blink == 1 || cent->gent->client->facial_blink == DF3_MsToUs( 1 ))
 				{//requested to stay shut by SET_FACEEYESCLOSED
-					cent->gent->client->facial_blink = -(cg.time + 99999999.0f);// set blink timer
+					cent->gent->client->facial_blink = -(cg.time + DF3_MsFToUs( 99999999.0f ));// set blink timer
 				}
 				else
 				{
-					cent->gent->client->facial_blink = -(cg.time + 300.0f);// set blink timer
+					cent->gent->client->facial_blink = -(cg.time + DF3_MsToUs( 300 ));// set blink timer
 				}
 			}
 		}
@@ -5557,8 +5558,8 @@ static qboolean CG_G2PlayerHeadAnims( centity_t *cent )
 		if (CG_VoiceRung( cent->gent->s.clientNum ) > 0)	// if we aren't talking, then it will be 0, -1 for talking but paused
 		{
 			anim = FACE_TALK1 + CG_VoiceRung( cent->gent->s.clientNum ) -1;
-			cent->gent->client->facial_timer = cg.time + Q_flrand(2000.0, 7000.0);
-			if ( cent->gent->client->breathPuffTime > cg.time + 300 )
+			cent->gent->client->facial_timer = cg.time + DF3_MsFToUs( Q_flrand(2000.0, 7000.0) );
+			if ( cent->gent->client->breathPuffTime > cg.time + DF3_MsToUs( 300 ) )
 			{//when talking, do breath puff
 				cent->gent->client->breathPuffTime = cg.time;
 			}
@@ -5566,7 +5567,7 @@ static qboolean CG_G2PlayerHeadAnims( centity_t *cent )
 		else if (CG_VoiceRung( cent->gent->s.clientNum ) == -1 )
 		{//talking but silent
 			anim = FACE_TALK0;
-			cent->gent->client->facial_timer = cg.time + Q_flrand(2000.0, 7000.0);
+			cent->gent->client->facial_timer = cg.time + DF3_MsFToUs( Q_flrand(2000.0, 7000.0) );
 		}
 		else if (CG_VoiceRung( cent->gent->s.clientNum ) == 0)	//don't do aux if in a slient part of speech
 		{//not talking
@@ -5574,7 +5575,7 @@ static qboolean CG_G2PlayerHeadAnims( centity_t *cent )
 			{	//yes
 				if (-(cent->gent->client->facial_timer) < cg.time)// are we done auxing ?
 				{	// yes, reset aux timer
-					cent->gent->client->facial_timer = cg.time + Q_flrand(7000.0, 10000.0);
+					cent->gent->client->facial_timer = cg.time + DF3_MsFToUs( Q_flrand(7000.0, 10000.0) );
 				}
 				else
 				{	// not yet, so choose anim
@@ -5587,7 +5588,7 @@ static qboolean CG_G2PlayerHeadAnims( centity_t *cent )
 				{//yes
 					cent->gent->client->facial_anim = FACE_ALERT + Q_irand(0,2);	//alert, smile, frown
 					// set aux timer
-					cent->gent->client->facial_timer = -(cg.time + 2000.0);
+					cent->gent->client->facial_timer = -(cg.time + DF3_MsToUs( 2000 ));
 					anim = cent->gent->client->facial_anim;
 				}
 			}
@@ -5963,7 +5964,7 @@ void CG_SaberDoWeaponHitMarks( gclient_t *client, gentity_t *saberEnt, gentity_t
 			size = Q_flrand( 2.0f, 3.0f ) * sizeTimeScale;
 			CG_AddGhoul2Mark( markShader, size, hitPos, hitDir, hitEnt->s.number,
 				hitEnt->client->ps.origin, hitEnt->client->renderInfo.legsYaw, hitEnt->ghoul2, hitEnt->s.modelScale,
-				lifeTime, 0, uaxis );
+				DF3_MsToUs( lifeTime ), 0, uaxis );
 		}
 
 		//now do weaponMarkShader - splashback decal on weapon
@@ -6004,7 +6005,7 @@ void CG_SaberDoWeaponHitMarks( gclient_t *client, gentity_t *saberEnt, gentity_t
 			{
 				CG_AddGhoul2Mark( weaponMarkShader, size, hitPos, backDir, splatterOnCent->currentState.number,
 					splatterOnCent->lerpOrigin, yawAngle, splatterOnCent->gent->ghoul2, splatterOnCent->currentState.modelScale,
-					lifeTime, saberNum+1, uaxis/*splashBackDir*/ );
+					DF3_MsToUs( lifeTime ), saberNum+1, uaxis/*splashBackDir*/ );
 			}
 		}
 	}
@@ -6323,7 +6324,7 @@ static void CG_CreateSaberMarks( vec3_t start, vec3_t end, vec3_t normal )
 		// And now do a glow pass
 		// by moving the start time back, we can hack it to fade out way before the burn does
 		mark = CG_AllocMark();
-		mark->time = cg.time - 8500;
+		mark->time = cg.time - DF3_MsToUs( 8500 );
 		mark->alphaFade = qfalse;
 		mark->markShader = cgi_R_RegisterShader("gfx/effects/saberDamageGlow" );
 		mark->poly.numVerts = mf->numPoints;
@@ -6334,7 +6335,7 @@ static void CG_CreateSaberMarks( vec3_t start, vec3_t end, vec3_t normal )
 	}
 }
 
-extern void FX_AddPrimitive( CEffect *effect, int killTime );
+extern void FX_AddPrimitive( CEffect *effect, int64_t killTime );
 //-------------------------------------------------------
 void CG_CheckSaberInWater( centity_t *cent, centity_t *scent, int saberNum, int modelIndex, vec3_t origin, vec3_t angles )
 {
@@ -6472,12 +6473,12 @@ Ghoul2 Insert Start
 			if (  !WP_SaberBladeUseSecondBladeStyle( &cent->gent->client->ps.saber[saberNum], bladeNum )
 					&& cent->gent->client->ps.saber[saberNum].bladeEffect )
 			{
-				CG_PlayEffectIDBolted( cent->gent->client->ps.saber[saberNum].bladeEffect, modelIndex, bolt, scent->currentState.clientNum, scent->lerpOrigin, -1, qfalse );
+				CG_PlayEffectIDBolted( cent->gent->client->ps.saber[saberNum].bladeEffect, modelIndex, bolt, scent->currentState.clientNum, scent->lerpOrigin, DF3_MsToUs( -1 ), qfalse );
 			}
 			else if ( WP_SaberBladeUseSecondBladeStyle( &cent->gent->client->ps.saber[saberNum], bladeNum )
 					&& cent->gent->client->ps.saber[saberNum].bladeEffect2 )
 			{
-				CG_PlayEffectIDBolted( cent->gent->client->ps.saber[saberNum].bladeEffect2, modelIndex, bolt, scent->currentState.clientNum, scent->lerpOrigin, -1, qfalse );
+				CG_PlayEffectIDBolted( cent->gent->client->ps.saber[saberNum].bladeEffect2, modelIndex, bolt, scent->currentState.clientNum, scent->lerpOrigin, DF3_MsToUs( -1 ), qfalse );
 			}
 			//get the boltMatrix
 			gi.G2API_GetBoltMatrix(scent->gent->ghoul2, modelIndex, bolt, &boltMatrix, angles, origin, cg.time, cgs.model_draw, scent->currentState.modelScale);
@@ -6496,7 +6497,7 @@ Ghoul2 Insert Start
 			int futuretime;
 
 			//futuretime = (int)((cg.time + 99)/50) * 50;
-			futuretime = cg.time+100;
+			futuretime = cg.time+DF3_MsToUs( 100 );
 
 			VectorCopy( angles, futureAngles );
 			VectorCopy( origin, futureOrigin );
@@ -6897,7 +6898,7 @@ Ghoul2 Insert End
 									if ( Q_irand( 1, client->ps.saber[saberNum].numBlades ) == 1 )
 									{
 										//make a sound
-										if ( cg.time - cent->gent->client->ps.saberHitWallSoundDebounceTime >= 100 )
+										if ( cg.time - cent->gent->client->ps.saberHitWallSoundDebounceTime >= DF3_MsToUs( 100 ) )
 										{//ugh, need to have a real sound debouncer... or do this game-side
 											cent->gent->client->ps.saberHitWallSoundDebounceTime = cg.time;
 											cgi_S_StartSound ( cent->lerpOrigin, cent->currentState.clientNum, CHAN_ITEM, cgi_S_RegisterSound( va ( "sound/weapons/saber/saberhitwall%d.wav", Q_irand( 1, 3 ) ) ) );
@@ -6991,9 +6992,9 @@ Ghoul2 Insert End
 		//cap it to cg.time here
 			saberTrail->lastTime = cg.time;
 		}
-		if ( cg.time > saberTrail->lastTime + 2  && saberTrail->inAction ) // 2ms
+		if ( cg.time > saberTrail->lastTime + DF3_MsToUs( 2 )  && saberTrail->inAction ) // 2ms
 		{
-			if ( saberTrail->inAction && cg.time < saberTrail->lastTime + 300 ) // if we have a stale segment, don't draw until we have a fresh one
+			if ( saberTrail->inAction && cg.time < saberTrail->lastTime + DF3_MsToUs( 300 ) ) // if we have a stale segment, don't draw until we have a fresh one
 			{
 				vec3_t	rgb1={255,255,255};
 
@@ -7025,7 +7026,7 @@ Ghoul2 Insert End
 					}
 				}
 
-				float diff = cg.time - saberTrail->lastTime;
+				float diff = DF3_UsToMsF( cg.time - saberTrail->lastTime );
 
 				// I'm not sure that clipping this is really the best idea
 				if ( diff <= SABER_TRAIL_TIME * 2 )
@@ -7041,13 +7042,13 @@ Ghoul2 Insert End
 					   )
 					{
 						fx->mShader = cgs.media.swordTrailShader;
-						duration = saberTrail->duration/2.0f; // stay around twice as long
+						duration = DF3_UsToMsF( saberTrail->duration )/2.0f; // stay around twice as long
 						VectorSet( rgb1, 32.0f, 32.0f, 32.0f ); // make the sith sword trail pretty faint
 					}
 					else
 					{
 						fx->mShader = cgs.media.saberBlurShader;
-						duration = saberTrail->duration/5.0f;
+						duration = DF3_UsToMsF( saberTrail->duration )/5.0f;
 					}
 
 					float oldAlpha = 1.0f - ( diff / duration );
@@ -7097,7 +7098,7 @@ Ghoul2 Insert End
 					fx->mVerts[3].destST[1] = 0.99f;
 
 	//				fx->SetFlags( FX_USE_ALPHA );
-					FX_AddPrimitive( fx, duration );//SABER_TRAIL_TIME );
+					FX_AddPrimitive( fx, DF3_MsFToUs( duration ) );//SABER_TRAIL_TIME );
 				}
 			}
 
@@ -7220,7 +7221,7 @@ CG_Player
 extern qboolean G_GetRootSurfNameWithVariant( gentity_t *ent, const char *rootSurfName, char *returnSurfName, int returnSize );
 extern qboolean G_ControlledByPlayer( gentity_t *self );
 extern qboolean G_RagDoll(gentity_t *ent, vec3_t forcedAngles);
-int	cg_saberOnSoundTime[MAX_GENTITIES] = {0};
+int64_t cg_saberOnSoundTime[MAX_GENTITIES] = {0};
 
 void CG_Player( centity_t *cent ) {
 	clientInfo_t	*ci;
@@ -7747,11 +7748,11 @@ extern vmCvar_t	cg_thirdPersonAlpha;
 						{
 							if ( cent->gent->client->ps.stats[STAT_HEALTH] <= 0 )
 							{//dead, didn't actively turn it off
-								cent->gent->client->ps.saber[saberNum].blade[bladeNum].length -= cent->gent->client->ps.saber[saberNum].blade[bladeNum].lengthMax/10 * cg.frametime/100;
+								cent->gent->client->ps.saber[saberNum].blade[bladeNum].length -= cent->gent->client->ps.saber[saberNum].blade[bladeNum].lengthMax/10 * DF3_UsToMsF( cg.frametime )/100.0f;
 							}
 							else
 							{//actively turned it off, shrink faster
-								cent->gent->client->ps.saber[saberNum].blade[bladeNum].length -= cent->gent->client->ps.saber[saberNum].blade[bladeNum].lengthMax/10 * cg.frametime/100;
+								cent->gent->client->ps.saber[saberNum].blade[bladeNum].length -= cent->gent->client->ps.saber[saberNum].blade[bladeNum].lengthMax/10 * DF3_UsToMsF( cg.frametime )/100.0f;
 							}
 						}
 					}
@@ -7767,7 +7768,7 @@ extern vmCvar_t	cg_thirdPersonAlpha;
 									&& !bladeNum )//first blade only
 								{//make us play the turn on anim
 									cent->gent->client->ps.weaponstate = WEAPON_RAISING;
-									cent->gent->client->ps.weaponTime = 250;
+									cent->gent->client->ps.weaponTime = DF3_MsToUs( 250 );
 								}
 								if ( cent->gent->client->ps.saberInFlight && saberNum == 0 )
 								{//play it on the saber
@@ -7796,7 +7797,7 @@ extern vmCvar_t	cg_thirdPersonAlpha;
 								}
 								else
 								{
-									cent->gent->client->ps.saber[saberNum].blade[bladeNum].length += cent->gent->client->ps.saber[saberNum].blade[bladeNum].lengthMax/10 * cg.frametime/100;
+									cent->gent->client->ps.saber[saberNum].blade[bladeNum].length += cent->gent->client->ps.saber[saberNum].blade[bladeNum].lengthMax/10 * DF3_UsToMsF( cg.frametime )/100.0f;
 								}
 							}
 							if ( cent->gent->client->ps.saber[saberNum].blade[bladeNum].length > cent->gent->client->ps.saber[saberNum].blade[bladeNum].lengthMax )
@@ -8321,7 +8322,7 @@ extern qboolean PM_KickingAnim( int anim );
 			{//not kicking (unless it's the spinning kick)
 				if ( cg_timescale.value < 1.0f && (cent->gent->client->ps.forcePowersActive&(1<<FP_SPEED)) )
 				{
-					int wait = floor( (float)FRAMETIME/2.0f );
+					int64_t wait = ( FRAMETIME / 2 );
 					//sanity check
 					if ( cent->gent->client->ps.saberDamageDebounceTime - cg.time > wait )
 					{//when you unpause the game with force speed on, the time gets *really* wiggy...
@@ -8334,7 +8335,7 @@ extern void WP_SaberUpdateOldBladeData( gentity_t *ent );
 						//FIXME: this causes an ASSLOAD of effects
 						WP_SabersDamageTrace( cent->gent, qtrue );
 						WP_SaberUpdateOldBladeData( cent->gent );
-						cent->gent->client->ps.saberDamageDebounceTime = cg.time + floor((float)wait*cg_timescale.value);
+						cent->gent->client->ps.saberDamageDebounceTime = cg.time + ( static_cast<int64_t>( floor( static_cast<double>( wait ) * cg_timescale.value ) ) );
 					}
 				}
 			}
@@ -8545,7 +8546,7 @@ Ghoul2 Insert End
 				if ( TIMER_Done( cent->gent, "confusionEffectDebounce" ) )
 				{//ARGH!!!
 					theFxScheduler.PlayEffect( cgs.effects.forceConfusion, head.origin );
-					TIMER_Set( cent->gent, "confusionEffectDebounce", 1000 );
+					TIMER_Set( cent->gent, "confusionEffectDebounce", DF3_MsToUs( 1000 ) );
 				}
 			}
 
@@ -8773,19 +8774,19 @@ Ghoul2 Insert End
 				|| ps->weapon == WP_BLASTER_PISTOL )
 			{
 				// Hardcoded max charge time of 1 second
-				val = ( cg.time - ps->weaponChargeTime ) * 0.001f;
+				val = DF3_UsToSecF( cg.time - ps->weaponChargeTime );
 				shader = cgi_R_RegisterShader( "gfx/effects/bryarFrontFlash" );
 			}
 			else if ( ps->weapon == WP_BOWCASTER )
 			{
 				// Hardcoded max charge time of 1 second
-				val = ( cg.time - ps->weaponChargeTime ) * 0.001f;
+				val = DF3_UsToSecF( cg.time - ps->weaponChargeTime );
 				shader = cgi_R_RegisterShader( "gfx/effects/greenFrontFlash" );
 			}
 			else if ( ps->weapon == WP_DEMP2 )
 			{
 				// Hardcoded max charge time of 1 second
-				val = ( cg.time - ps->weaponChargeTime ) * 0.001f;
+				val = DF3_UsToSecF( cg.time - ps->weaponChargeTime );
 				shader = cgi_R_RegisterShader( "gfx/misc/lightningFlash" );
 				scale = 1.75f;
 			}
@@ -8797,16 +8798,16 @@ Ghoul2 Insert End
 			else if ( val > 1.0f )
 			{
 				val = 1.0f;
-				CGCam_Shake( 0.1f, 100 );
+				CGCam_Shake( 0.1f, DF3_MsToUs( 100 ) );
 			}
 			else
 			{
-				CGCam_Shake( val * val * 0.3f, 100 );
+				CGCam_Shake( val * val * 0.3f, DF3_MsToUs( 100 ) );
 			}
 
 			val += Q_flrand(0.0f, 1.0f) * 0.5f;
 
-			FX_AddSprite( cent->gent->client->renderInfo.muzzlePoint, NULL, NULL, 3.0f * val * scale, 0.0f, 0.7f, 0.7f, WHITE, WHITE, Q_flrand(0.0f, 1.0f) * 360, 0.0f, 1.0f, shader, FX_USE_ALPHA );
+			FX_AddSprite( cent->gent->client->renderInfo.muzzlePoint, NULL, NULL, 3.0f * val * scale, 0.0f, 0.7f, 0.7f, WHITE, WHITE, Q_flrand(0.0f, 1.0f) * 360, 0.0f, DF3_MsToUs( 1 ), shader, FX_USE_ALPHA );
 		}
 	}
 }

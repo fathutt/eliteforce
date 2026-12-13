@@ -1414,7 +1414,7 @@ void ReadLevel(qboolean qbAutosave, qboolean qbLoadTransition)
 		iDONE);
 }
 
-extern int killPlayerTimer;
+extern int64_t killPlayerTimer;
 qboolean GameAllowedToSaveHere(void)
 {
 	return (qboolean)(!in_camera&&!killPlayerTimer);

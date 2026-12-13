@@ -216,7 +216,7 @@ void CG_AddRefEntWithTransportEffect ( centity_t *cent, refEntity_t *ent )
 
 		ent->customShader = cgi_R_RegisterShader( "gfx/effects/solidWhite_cull" );
 		ent->renderfx = RF_RGB_TINT;
-		wv = sin( cg.time * 0.003f ) * 0.08f + 0.1f;
+		wv = sin( DF3_UsToMsD( cg.time ) * 0.003 ) * 0.08f + 0.1f;
 		ent->shaderRGBA[0] = wv * 255;
 		ent->shaderRGBA[1] = wv * 255;
 		ent->shaderRGBA[2] = wv * 0;
@@ -226,11 +226,11 @@ void CG_AddRefEntWithTransportEffect ( centity_t *cent, refEntity_t *ent )
 		{
 			VectorMA( ent->origin, -i, ent->axis[2], org );
 
-			FX_AddSprite( org, NULL, NULL, 5.5f, 5.5f, wv, wv, 0.0f, 0.0f, 1.0f, cgs.media.yellowDroppedSaberShader, 0x08000000 );
+			FX_AddSprite( org, NULL, NULL, 5.5f, 5.5f, wv, wv, 0.0f, 0.0f, DF3_MsToUs( 1 ), cgs.media.yellowDroppedSaberShader, 0x08000000 );
 		}
 		if ( cent->gent->owner->s.weapon == WP_SABER )
 		{//he's still controlling me
-			FX_AddSprite( cent->gent->owner->client->renderInfo.handRPoint, NULL, NULL, 8.0f, 8.0f, wv, wv, 0.0f, 0.0f, 1.0f, cgs.media.yellowDroppedSaberShader, 0x08000000 );
+			FX_AddSprite( cent->gent->owner->client->renderInfo.handRPoint, NULL, NULL, 8.0f, 8.0f, wv, wv, 0.0f, 0.0f, DF3_MsToUs( 1 ), cgs.media.yellowDroppedSaberShader, 0x08000000 );
 		}
 	}
 }
@@ -343,7 +343,7 @@ Ghoul2 Insert End
 	if ( cent->currentState.eFlags & EF_DISABLE_SHADER_ANIM )
 	{
 		// by setting the shader time to the current time, we can force an animating shader to not animate
-		ent.shaderTime = cg.time * 0.001f;
+		ent.shaderTime = DF3_UsToSecF( cg.time );
 	}
 
 	if ( s1->eFlags & EF_SHADER_ANIM )
@@ -361,7 +361,7 @@ Ghoul2 Insert End
 	}
 	else if ( s1->eFlags & EF_ANIM_ALLFAST )
 	{
-		ent.frame = (cg.time / 100);
+		ent.frame = static_cast<int>( cg.time / DF3_MsToUs( 100 ) );
 		ent.renderfx|=RF_WRAP_FRAMES;
 	}
 	else
@@ -741,10 +741,10 @@ Ghoul2 Insert End
 		&& cent->gent->e_ThinkFunc )
 	{
 		// make the gun pulse red to warn about it exploding
-		float val = (1.0f - (float)(cent->gent->nextthink - cg.time) / 3200.0f ) * 0.3f;
+		float val = (1.0f - DF3_UsRatio( cent->gent->nextthink - cg.time, DF3_MsToUs( 3200 ) ) ) * 0.3f;
 
 		ent.customShader = cgi_R_RegisterShader( "gfx/effects/solidWhite" );
-		ent.shaderRGBA[0] = (sin( cg.time * 0.04f ) * val * 0.4f + val) * 255;
+		ent.shaderRGBA[0] = (sin( DF3_UsToMsD( cg.time ) * 0.04 ) * val * 0.4f + val) * 255;
 		ent.shaderRGBA[1] = ent.shaderRGBA[2] = 0;
 		ent.renderfx |= RF_RGB_TINT;
 		cgi_R_AddRefEntityToScene( &ent );
@@ -830,7 +830,7 @@ Ghoul2 Insert End
 			// must be doing "pain"....er, impact
 			if ( cent->gent->painDebounceTime > cg.time )
 			{
-				float t = (float)(cent->gent->painDebounceTime - cg.time ) / 1000.0f;
+				float t = DF3_UsToSecF( cent->gent->painDebounceTime - cg.time );
 
 				// Only display when we have damage
 				if ( t >= 0.0f && t <= 1.0f )
@@ -886,7 +886,7 @@ static void CG_Speaker( centity_t *cent ) {
 
 	//	ent->s.frame = ent->wait * 10;
 	//	ent->s.clientNum = ent->random * 10;
-	cent->miscTime = (int)(cg.time + cent->currentState.frame * 100 + cent->currentState.clientNum * 100 * Q_flrand(-1.0f, 1.0f));
+	cent->miscTime = cg.time + DF3_MsToUs( cent->currentState.frame * 100 ) + DF3_MsFToUs( cent->currentState.clientNum * 100.0f * Q_flrand(-1.0f, 1.0f) );
 }
 
 /*
@@ -951,7 +951,7 @@ Ghoul2 Insert End
 	if( item->giType == IT_HOLOCRON )
 	{
 		scale = 0.005f + cent->currentState.number * 0.00001f;
-		cent->lerpOrigin[2] += (float)(4 + cos( ( cg.time + 1000 ) *  scale ) * 3)+8; // just raised them up a bit
+		cent->lerpOrigin[2] += (float)(4 + cos( DF3_UsToMsD( cg.time + DF3_MsToUs( 1000 ) ) *  scale ) * 3)+8; // just raised them up a bit
 	}
 
 
@@ -1104,7 +1104,7 @@ Ghoul2 Insert End
 
 		ent.customShader = cgi_R_RegisterShader( "gfx/effects/solidWhite_cull" );
 		ent.renderfx = RF_RGB_TINT;
-		wv = sin( cg.time * 0.002f ) * 0.08f + 0.2f;
+		wv = sin( DF3_UsToMsD( cg.time ) * 0.002 ) * 0.08f + 0.2f;
 		ent.shaderRGBA[0] = ent.shaderRGBA[1] = wv * 255;
 		ent.shaderRGBA[2] = 0;
 		cgi_R_AddRefEntityToScene(&ent);
@@ -1113,7 +1113,7 @@ Ghoul2 Insert End
 		{
 			VectorMA( ent.origin, -i, ent.axis[2], org );
 
-			FX_AddSprite( org, NULL, NULL, 10.0f, 10.0f, wv * 0.5f, wv * 0.5f, 0.0f, 0.0f, 1.0f, cgs.media.yellowDroppedSaberShader, 0x08000000 );
+			FX_AddSprite( org, NULL, NULL, 10.0f, 10.0f, wv * 0.5f, wv * 0.5f, 0.0f, 0.0f, DF3_MsToUs( 1 ), cgs.media.yellowDroppedSaberShader, 0x08000000 );
 		}
 
 		// THIS light looks crappy...maybe it should just be removed...
@@ -1170,16 +1170,16 @@ static void CG_Missile( centity_t *cent ) {
 		}
 
 		// hack the scale of the forward vector if we were just fired or bounced...this will shorten up the tail for a split second so tails don't clip so harshly
-		int dif = cg.time - cent->gent->s.pos.trTime;
+		int64_t dif = cg.time - cent->gent->s.pos.trTime;
 
-		if ( dif < 75 )
+		if ( dif < DF3_MsToUs( 75 ) )
 		{
 			if ( dif < 0 )
 			{
 				dif = 0;
 			}
 
-			float scale = ( dif / 75.0f ) * 0.95f + 0.05f;
+			float scale = DF3_UsRatio( dif, DF3_MsToUs( 75 ) ) * 0.95f + 0.05f;
 
 			VectorScale( forward, scale, forward );
 		}
@@ -1282,16 +1282,16 @@ Ghoul2 Insert End
 		if ( s1->pos.trType != TR_STATIONARY )
 		{
 			if ( s1->eFlags & EF_MISSILE_STICK )
-				RotateAroundDirection( ent.axis, cg.time * 0.5f );//Did this so regular missiles don't get broken
+				RotateAroundDirection( ent.axis, DF3_UsToMsF( cg.time ) * 0.5f );//Did this so regular missiles don't get broken
 			else
-				RotateAroundDirection( ent.axis, cg.time * 0.25f );//JFM:FLOAT FIX
+				RotateAroundDirection( ent.axis, DF3_UsToMsF( cg.time ) * 0.25f );//JFM:FLOAT FIX
 		}
 		else
 		{
 			if ( s1->eFlags & EF_MISSILE_STICK )
-				RotateAroundDirection( ent.axis, (float)s1->pos.trTime * 0.5f );
+				RotateAroundDirection( ent.axis, DF3_UsToMsF( s1->pos.trTime ) * 0.5f );
 			else
-				RotateAroundDirection( ent.axis, (float)s1->time );
+				RotateAroundDirection( ent.axis, DF3_UsToMsF( s1->time ) );
 		}
 	}
 	else
@@ -1351,7 +1351,7 @@ Ghoul2 Insert End
 	ent.renderfx = RF_NOSHADOW;
 
 	// flicker between two skins (FIXME?)
-	ent.skinNum = ( cg.time >> 6 ) & 1;
+	ent.skinNum = ( DF3_UsToMs( cg.time ) >> 6 ) & 1;
 
 	// get the model, either as a bmodel or a modelindex
 	if ( s1->solid == SOLID_BMODEL ) {
@@ -1369,7 +1369,7 @@ Ghoul2 Insert End
 	if ( cent->currentState.eFlags & EF_DISABLE_SHADER_ANIM )
 	{
 		// by setting the shader time to the current time, we can force an animating shader to not animate
-		ent.shaderTime = cg.time * 0.001f;
+		ent.shaderTime = DF3_UsToSecF( cg.time );
 	}
 
 	// add the secondary model
@@ -1414,7 +1414,7 @@ Ghoul2 Insert End
 	}
 	else if ( s1->eFlags & EF_ANIM_ALLFAST )
 	{
-		ent.frame = (cg.time / 100);
+		ent.frame = static_cast<int>( cg.time / DF3_MsToUs( 100 ) );
 		ent.renderfx|=RF_WRAP_FRAMES;
 	}
 	else
@@ -1512,15 +1512,15 @@ void CG_Cube( vec3_t mins, vec3_t maxs, vec3_t color, float alpha )
 		point[0][vec[0]] = point[1][vec[0]] = point[2][vec[0]] = point[3][vec[0]] = mins[vec[0]];
 
 		FX_AddPoly( point, st, 4, NULL, NULL, alpha, alpha, 0.0f,
-						color, color, 0.0f, rot, 0.0f, 0.0f,
-						100, cgs.media.solidWhiteShader, 0 );
+						color, color, 0.0f, rot, 0.0f, 0,
+						DF3_MsToUs( 100 ), cgs.media.solidWhiteShader, 0 );
 
 		//+ face
 		point[0][vec[0]] = point[1][vec[0]] = point[2][vec[0]] = point[3][vec[0]] = maxs[vec[0]];
 
 		FX_AddPoly( point, st, 4, NULL, NULL, alpha, alpha, 0.0f,
-						color, color, 0.0f, rot, 0.0f, 0.0f,
-						100, cgs.media.solidWhiteShader, 0 );
+						color, color, 0.0f, rot, 0.0f, 0,
+						DF3_MsToUs( 100 ), cgs.media.solidWhiteShader, 0 );
 	}
 }
 
@@ -1555,18 +1555,18 @@ void CG_CubeOutline( vec3_t mins, vec3_t maxs, int time, unsigned int color, flo
 		//- face
 		point1[vec[0]] = point2[vec[0]] = point3[vec[0]] = point4[vec[0]] = mins[vec[0]];
 
-		CG_TestLine( point1, point2, time, color, 1 );
-		CG_TestLine( point2, point3, time, color, 1 );
-		CG_TestLine( point1, point4, time, color, 1 );
-		CG_TestLine( point4, point3, time, color, 1 );
+		CG_TestLine( point1, point2, DF3_MsToUs( time ), color, 1 );
+		CG_TestLine( point2, point3, DF3_MsToUs( time ), color, 1 );
+		CG_TestLine( point1, point4, DF3_MsToUs( time ), color, 1 );
+		CG_TestLine( point4, point3, DF3_MsToUs( time ), color, 1 );
 
 		//+ face
 		point1[vec[0]] = point2[vec[0]] = point3[vec[0]] = point4[vec[0]] = maxs[vec[0]];
 
-		CG_TestLine( point1, point2, time, color, 1 );
-		CG_TestLine( point2, point3, time, color, 1 );
-		CG_TestLine( point1, point4, time, color, 1 );
-		CG_TestLine( point4, point1, time, color, 1 );
+		CG_TestLine( point1, point2, DF3_MsToUs( time ), color, 1 );
+		CG_TestLine( point2, point3, DF3_MsToUs( time ), color, 1 );
+		CG_TestLine( point1, point4, DF3_MsToUs( time ), color, 1 );
+		CG_TestLine( point4, point1, DF3_MsToUs( time ), color, 1 );
 	}
 }
 
@@ -1638,7 +1638,7 @@ CG_AdjustPositionForMover
 Also called by client movement prediction code
 =========================
 */
-void CG_AdjustPositionForMover( const vec3_t in, int moverNum, int atTime, vec3_t out ) {
+void CG_AdjustPositionForMover( const vec3_t in, int moverNum, int64_t atTime, vec3_t out ) {
 	centity_t	*cent;
 	vec3_t	oldOrigin, origin, deltaOrigin;
 //	vec3_t	oldAngles, angles, deltaAngles;
@@ -1960,7 +1960,7 @@ void CG_DLightThink ( centity_t *cent )
 {
 	if(cent->gent)
 	{
-		float	tDelta = cg.time - cent->gent->painDebounceTime;
+		float	tDelta = DF3_UsToMsF( cg.time - cent->gent->painDebounceTime );
 		float	percentage = ( tDelta/((float)cent->gent->speed) );
 		vec3_t	org;
 		vec4_t	currentRGBA;
@@ -1970,7 +1970,7 @@ void CG_DLightThink ( centity_t *cent )
 		if ( percentage >= 1.0f )
 		{//We hit the end
 			percentage = 1.0f;
-			switch( cent->gent->pushDebounceTime )
+			switch( DF3_UsToMs( cent->gent->pushDebounceTime ) )
 			{
 			case 0://Fading from start to final
 				if ( cent->gent->spawnflags & 8 )
@@ -1978,7 +1978,7 @@ void CG_DLightThink ( centity_t *cent )
 					if ( tDelta - cent->gent->speed - cent->gent->wait >= 0 )
 					{//Time to start fading down
 						cent->gent->painDebounceTime = cg.time;
-						cent->gent->pushDebounceTime = 1;
+						cent->gent->pushDebounceTime = DF3_MsToUs( 1 );
 						percentage = 0.0f;
 					}
 				}
@@ -2014,7 +2014,7 @@ void CG_DLightThink ( centity_t *cent )
 			}
 		}
 
-		switch( cent->gent->pushDebounceTime )
+		switch( DF3_UsToMs( cent->gent->pushDebounceTime ) )
 		{
 		case 0://Fading from start to final
 			for ( i = 0; i < 4; i++ )
@@ -2119,7 +2119,7 @@ extern cvar_t	*g_saberRealisticCombat;
 				|| (g_saberRealisticCombat && g_saberRealisticCombat->integer > 1) )
 			{
 				//wait 100ms before allowing owner to be dismembered again
-				cent->gent->aimDebounceTime = cg.time + 100;
+				cent->gent->aimDebounceTime = cg.time + DF3_MsToUs( 100 );
 				return;
 			}
 			else
@@ -2141,7 +2141,7 @@ void CG_MatrixEffect ( centity_t *cent )
 	{//multiple spins
 		if ( cent->currentState.time2 > 0 )
 		{//with a custom amount of time per spin
-			MATRIX_EFFECT_TIME = cent->currentState.time2;
+			MATRIX_EFFECT_TIME = DF3_UsToMsF( cent->currentState.time2 );
 		}
 	}
 	else
@@ -2153,7 +2153,7 @@ void CG_MatrixEffect ( centity_t *cent )
 		}
 	}
 	//VectorCopy( cent->lerpOrigin, cg.refdef.vieworg );
-	float totalElapsedTime = (float)(cg.time - cent->currentState.time);
+	float totalElapsedTime = DF3_UsToMsF( cg.time - cent->currentState.time );
 	float elapsedTime = totalElapsedTime;
 	bool	stopEffect = ((totalElapsedTime > cent->currentState.eventParm) || cg.missionStatusShow || in_camera);
 
@@ -2204,7 +2204,7 @@ void CG_MatrixEffect ( centity_t *cent )
 		MatrixMode = qfalse;
 		cent->gent->e_clThinkFunc = clThinkF_NULL;
 		cent->gent->e_ThinkFunc = thinkF_G_FreeEntity;
-		cent->gent->nextthink = cg.time + 500;
+		cent->gent->nextthink = cg.time + DF3_MsToUs( 500 );
 		return;
 	}
 	else
@@ -2488,7 +2488,7 @@ void CG_AddPacketEntities( qboolean isPortal ) {
 	// set cg.frameInterpolation
 	if ( cg.nextSnap )
 	{
-		int		delta;
+		int64_t	delta;
 
 		delta = (cg.nextSnap->serverTime - cg.snap->serverTime);
 		if ( delta == 0 )
@@ -2497,7 +2497,7 @@ void CG_AddPacketEntities( qboolean isPortal ) {
 		}
 		else
 		{
-			cg.frameInterpolation = (float)( cg.time - cg.snap->serverTime ) / delta;
+			cg.frameInterpolation = DF3_UsRatio( cg.time - cg.snap->serverTime, delta );
 		}
 //OutputDebugString(va("interp %4.2f ct=%6d nt=%6d st=%6d\n",cg.frameInterpolation,cg.time,cg.nextSnap->serverTime,cg.snap->serverTime));
 	}
@@ -2510,11 +2510,11 @@ void CG_AddPacketEntities( qboolean isPortal ) {
 
 	// the auto-rotating items will all have the same axis
 	cg.autoAngles[0] = 0;
-	cg.autoAngles[1] = ( cg.time & 2047 ) * 360 / 2048.0f;
+	cg.autoAngles[1] = fmod( DF3_UsToMsD( cg.time ), 2048.0 ) * 360.0f / 2048.0f;
 	cg.autoAngles[2] = 0;
 
 	cg.autoAnglesFast[0] = 0;
-	cg.autoAnglesFast[1] = ( cg.time & 1023 ) * 360 / 1024.0f;
+	cg.autoAnglesFast[1] = fmod( DF3_UsToMsD( cg.time ), 1024.0 ) * 360.0f / 1024.0f;
 	cg.autoAnglesFast[2] = 0;
 
 	AnglesToAxis( cg.autoAngles, cg.autoAxis );

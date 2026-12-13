@@ -377,8 +377,8 @@ struct SEffectTemplate
 	bool	mInUse;
 	bool	mCopy;
 	char	mEffectName[MAX_QPATH];					// is this extraneous??
-	int		mPrimitiveCount;
-	int		mRepeatDelay;
+	int			mPrimitiveCount;
+	int64_t	mRepeatDelay;
 	CPrimitiveTemplate	*mPrimitives[FX_MAX_EFFECT_COMPONENTS];
 
 	bool operator == (const char * name) const
@@ -578,10 +578,10 @@ class PagedPoolAllocator
 // We hold a looped effect here
 struct SLoopedEffect
 {
-	int		mId;			// effect id
-	int		mBoltInfo;		// used to determine which bolt on the ghoul2 model we should be attaching this effect to
-	int		mNextTime;		//time to render again
-	int		mLoopStopTime;	//time to die
+	int			mId;			// effect id
+	int			mBoltInfo;		// used to determine which bolt on the ghoul2 model we should be attaching this effect to
+	int64_t	mNextTime;		//time to render again
+	int64_t	mLoopStopTime;	//time to die
 	// THE PORTAL FLAG IS CARRIED THOUGH OUTCAST CANNOT YET SET IT. This struct
 	// is a SAVE LAYOUT and the file it lives in is going to be one file, so it
 	// has one shape in both games or the two write different saves - which is
@@ -596,8 +596,8 @@ struct SLoopedEffect
 	{
 		saved_game.write<int32_t>(mId);
 		saved_game.write<int32_t>(mBoltInfo);
-		saved_game.write<int32_t>(mNextTime);
-		saved_game.write<int32_t>(mLoopStopTime);
+		saved_game.write<int64_t>(mNextTime);
+		saved_game.write<int64_t>(mLoopStopTime);
 		saved_game.write<int8_t>(mPortalEffect);
 		saved_game.write<int8_t>(mIsRelative);
 		saved_game.skip(2);
@@ -608,8 +608,8 @@ struct SLoopedEffect
 	{
 		saved_game.read<int32_t>(mId);
 		saved_game.read<int32_t>(mBoltInfo);
-		saved_game.read<int32_t>(mNextTime);
-		saved_game.read<int32_t>(mLoopStopTime);
+		saved_game.read<int64_t>(mNextTime);
+		saved_game.read<int64_t>(mLoopStopTime);
 		saved_game.read<int8_t>(mPortalEffect);
 		saved_game.read<int8_t>(mIsRelative);
 		saved_game.skip(2);
@@ -624,7 +624,7 @@ private:
 	struct SScheduledEffect
 	{
 		CPrimitiveTemplate	*mpTemplate;	// primitive template
-		int		mStartTime;
+		int64_t	mStartTime;
 		int		mModelNum;		// uset to determine which ghoul2 model we want to bolt this effect to
 		int		mBoltNum;		// used to determine which bolt on the ghoul2 model we should be attaching this effect to
 		int		mEntNum;		// used to determine which entity this ghoul model is attached to.
@@ -668,7 +668,7 @@ private:
 	//
 	SLoopedEffect	mLoopedEffectArray[MAX_LOOPED_FX];
 
-	int		ScheduleLoopedEffect( int id, int boltInfo, bool isPortal, int iLoopTime, bool isRelative );
+	int		ScheduleLoopedEffect( int id, int boltInfo, bool isPortal, int64_t iLoopTime, bool isRelative );
 	void	AddLoopedEffects( );
 
 
@@ -692,8 +692,8 @@ private:
 	void	AddPrimitiveToEffect( SEffectTemplate *fx, CPrimitiveTemplate *prim );
 	int		ParseEffect( const char *file, const CGPGroup& base );
 
-	void	CreateEffect( CPrimitiveTemplate *fx, const vec3_t origin, vec3_t axis[3], int lateTime, int clientID = -1, int modelNum = -1, int boltNum = -1 );
-	void	CreateEffect( CPrimitiveTemplate *fx, int clientID, int lateTime );
+	void	CreateEffect( CPrimitiveTemplate *fx, const vec3_t origin, vec3_t axis[3], int64_t lateTime, int clientID = -1, int modelNum = -1, int boltNum = -1 );
+	void	CreateEffect( CPrimitiveTemplate *fx, int clientID, int64_t lateTime );
 
 public:
 
@@ -713,11 +713,11 @@ public:
 	// duration in milliseconds, and PlayEffect itself tests it against 1.
 	void	PlayEffect( int id, vec3_t org, bool isPortal = false );							// uses a default up axis
 	void	PlayEffect( int id, vec3_t org, vec3_t fwd, bool isPortal = false );				// builds arbitrary perp. right vector, does a cross product to define up
-	void	PlayEffect( int id, vec3_t origin, vec3_t axis[3], const int boltInfo=-1, const int entNum=-1, bool isPortal = false, int iLoopTime = 0, bool isRelative = false );
+	void	PlayEffect( int id, vec3_t origin, vec3_t axis[3], const int boltInfo=-1, const int entNum=-1, bool isPortal = false, int64_t iLoopTime = 0, bool isRelative = false );
 	void	PlayEffect( const char *file, vec3_t org, bool isPortal = false );					// uses a default up axis
 	void	PlayEffect( const char *file, vec3_t org, vec3_t fwd, bool isPortal = false );		// builds arbitrary perp. right vector, does a cross product to define up
 	void	PlayEffect( const char *file, vec3_t origin,
-				vec3_t axis[3], const int boltInfo, const int entNum, bool isPortal = false, int iLoopTime = 0, bool isRelative = false );
+				vec3_t axis[3], const int boltInfo, const int entNum, bool isPortal = false, int64_t iLoopTime = 0, bool isRelative = false );
 
 	//for muzzle
 	void	PlayEffect( const char *file, int clientID, bool isPortal = false );

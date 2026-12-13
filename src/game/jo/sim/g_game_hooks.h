@@ -433,7 +433,7 @@ static inline qboolean Game_NavMoveDirSafe( gentity_t *self, usercmd_t *cmd, flo
 	(void)distScale;
 	return qtrue;
 }
-static inline qboolean Game_NavHasBeenBlockedFor( gentity_t *self, int duration )
+static inline qboolean Game_NavHasBeenBlockedFor( gentity_t *self, int64_t duration )
 {
 	(void)self;
 	(void)duration;

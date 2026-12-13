@@ -115,7 +115,7 @@ void NPC_Sentry_Pain( gentity_t *self, gentity_t *inflictor, gentity_t *other, c
 	if ( mod == MOD_DEMP2 || mod == MOD_DEMP2_ALT )
 	{
 		self->NPC->burstCount = 0;
-		TIMER_Set( self, "attackDelay", Q_irand( 9000, 12000) );
+		TIMER_Set( self, "attackDelay", DF3_MsToUs( Q_irand( 9000, 12000) ) );
 		self->flags |= FL_SHIELDED;
 		NPC_SetAnim( self, SETANIM_BOTH, BOTH_FLY_SHIELDED, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
 		G_SoundOnEnt( self, CHAN_AUTO, "sound/chars/sentry/misc/sentry_pain" );
@@ -168,7 +168,7 @@ void Sentry_Fire (void)
 
 		G_SoundOnEnt( NPC, CHAN_AUTO, "sound/chars/sentry/misc/sentry_shield_open" );
 		NPC_SetAnim( NPC, SETANIM_BOTH, BOTH_POWERUP1, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
-		TIMER_Set( NPC, "powerup", 250 );
+		TIMER_Set( NPC, "powerup", DF3_MsToUs( 250 ) );
 		return;
 	}
 	else if ( NPCInfo->localState != LSTATE_ATTACKING )
@@ -215,18 +215,18 @@ void Sentry_Fire (void)
 	missile->clipmask = MASK_SHOT | CONTENTS_LIGHTSABER;
 
 	NPCInfo->burstCount++;
-	NPC->attackDebounceTime = level.time + 50;
+	NPC->attackDebounceTime = level.time + DF3_MsToUs( 50 );
 	missile->damage = 5;
 
 	// now scale for difficulty
 	if ( g_spskill->integer == 0 )
 	{
-		NPC->attackDebounceTime += 200;
+		NPC->attackDebounceTime += DF3_MsToUs( 200 );
 		missile->damage = 1;
 	}
 	else if ( g_spskill->integer == 1 )
 	{
-		NPC->attackDebounceTime += 100;
+		NPC->attackDebounceTime += DF3_MsToUs( 100 );
 		missile->damage = 3;
 	}
 }
@@ -389,7 +389,7 @@ void Sentry_Strafe( void )
 
 		// Set the strafe start time so we can do a controlled roll
 		NPC->fx_time = level.time;
-		NPCInfo->standTime = level.time + 3000 + Q_flrand(0.0f, 1.0f) * 500;
+		NPCInfo->standTime = level.time + DF3_MsToUs( 3000 ) + DF3_MsFToUs( Q_flrand(0.0f, 1.0f) * 500 );
 	}
 }
 
@@ -479,13 +479,14 @@ void Sentry_RangedAttack( qboolean visible, qboolean advance )
 		{
 			if ( !NPC->fly_sound_debounce_time )
 			{//delay closing down to give the player an opening
-				NPC->fly_sound_debounce_time = level.time + Q_irand( 500, 2000 );
+				NPC->fly_sound_debounce_time = level.time + DF3_MsToUs( Q_irand( 500, 2000 ) );
 			}
 			else if ( NPC->fly_sound_debounce_time < level.time )
 			{
 				NPCInfo->localState = LSTATE_ACTIVE;
-				NPC->fly_sound_debounce_time = NPCInfo->burstCount = 0;
-				TIMER_Set( NPC, "attackDelay", Q_irand( 2000, 3500) );
+				NPC->fly_sound_debounce_time = 0;
+				NPCInfo->burstCount = 0;
+				TIMER_Set( NPC, "attackDelay", DF3_MsToUs( Q_irand( 2000, 3500) ) );
 				NPC->flags |= FL_SHIELDED;
 				NPC_SetAnim( NPC, SETANIM_BOTH, BOTH_FLY_SHIELDED, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
 				G_SoundOnEnt( NPC, CHAN_AUTO, "sound/chars/sentry/misc/sentry_shield_close" );
@@ -522,7 +523,7 @@ void Sentry_AttackDecision( void )
 		{
 			G_SoundOnEnt( NPC, CHAN_AUTO, va("sound/chars/sentry/misc/talk%d", Q_irand(1, 3)) );
 
-			TIMER_Set( NPC, "patrolNoise", Q_irand( 4000, 10000 ) );
+			TIMER_Set( NPC, "patrolNoise", DF3_MsToUs( Q_irand( 4000, 10000 ) ) );
 		}
 	}
 
@@ -594,7 +595,7 @@ void NPC_Sentry_Patrol( void )
 		{
 			G_SoundOnEnt( NPC, CHAN_AUTO, va("sound/chars/sentry/misc/talk%d", Q_irand(1, 3)) );
 
-			TIMER_Set( NPC, "patrolNoise", Q_irand( 2000, 4000 ) );
+			TIMER_Set( NPC, "patrolNoise", DF3_MsToUs( Q_irand( 2000, 4000 ) ) );
 		}
 	}
 

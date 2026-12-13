@@ -357,10 +357,10 @@ struct BoneAnimTrackState
 	int endFrame = 0;
 	int flags = 0;
 	float animSpeed = 1.0f;
-	int startTimeMs = 0;
-	int pauseTimeMs = 0;
+	int64_t startTimeUs = 0;
+	int64_t pauseTimeUs = 0;
 	float currentFrame = 0.0f;
-	int blendTimeMs = 0;
+	int64_t blendTimeUs = 0;
 	std::shared_ptr<const dfo_anim::Clip> clip;
 	int clipFirstFrame = 0;
 };
@@ -420,7 +420,7 @@ std::vector<FrameGoreEntry> gFrameGore;
 std::deque<srfDfo_t> gFrameDfoSurfs;
 std::deque<srfDfoGore_t> gFrameGoreSurfs;
 
-int gG2Time[NUM_G2T_TIME] = { 0, 0 };
+int64_t gG2Time[NUM_G2T_TIME] = { 0, 0 };
 
 // ---------------------------------------------------------------------------
 // IGhoul2InfoArray implementation
@@ -579,18 +579,18 @@ const RegisteredAnimClip* FindRegisteredClipForFrame(const std::string& skelKey,
 	return fallback;
 }
 
-void UpdateInstancePoseAtTime(DfoG2Instance* inst, int currentTimeMs)
+void UpdateInstancePoseAtTime(DfoG2Instance* inst, int64_t currentTimeUs)
 {
 	if (!inst || !inst->renderModel || !inst->renderModel->model)
 		return;
-	const float curSec = (float)currentTimeMs * 0.001f;
+	const float curSec = DF3_UsToSecF(currentTimeUs);
 	const float dtSec = (inst->lastEvalTimeSec >= 0.0f) ? std::clamp(curSec - inst->lastEvalTimeSec, 0.0f, 0.25f) : 0.0f;
 
 	for (size_t i = 0; i < inst->boneAnims.size(); ++i)
 	{
 		BoneAnimTrackState& ba = inst->boneAnims[i];
-		const int evalTimeMs = (ba.pauseTimeMs != 0) ? ba.pauseTimeMs : currentTimeMs;
-		const float elapsedSec = (float)(evalTimeMs - ba.startTimeMs) * 0.001f;
+		const int64_t evalTimeUs = (ba.pauseTimeUs != 0) ? ba.pauseTimeUs : currentTimeUs;
+		const float elapsedSec = DF3_UsToSecF(evalTimeUs - ba.startTimeUs);
 		const float fps = ba.clip ? ba.clip->fps : 20.0f;
 		const float dir = (ba.endFrame >= ba.startFrame) ? 1.0f : -1.0f;
 		const float span = std::fabs((float)(ba.endFrame - ba.startFrame));
@@ -622,7 +622,7 @@ void UpdateInstancePoseAtTime(DfoG2Instance* inst, int currentTimeMs)
 			if (i < inst->rt.layers.size() && inst->rt.layers[i].clip == ba.clip)
 			{
 				inst->rt.layers[i].timeSec = localTimeSec;
-				inst->rt.layers[i].paused = true; // time driven explicitly from startTimeMs
+				inst->rt.layers[i].paused = true; // time driven explicitly from startTimeUs
 				inst->rt.MarkPoseDirty();
 			}
 			else
@@ -631,8 +631,8 @@ void UpdateInstancePoseAtTime(DfoG2Instance* inst, int currentTimeMs)
 									  localTimeSec);
 				inst->rt.layers[i].paused = true;
 			}
-			if (ba.blendTimeMs > 0)
-				inst->rt.blender.rateK = 3000.0f / (float)ba.blendTimeMs;
+			if (ba.blendTimeUs > 0)
+				inst->rt.blender.rateK = 3.0f / DF3_UsToSecF(ba.blendTimeUs);
 			else
 				inst->rt.blender.rateK = 0.0f; // instant snap
 		}
@@ -1714,7 +1714,7 @@ void R_AddDfoGhoulSurfaces(trRefEntity_t* ent, int entityNum)
 	if (!(ent->e.renderfx & RF_SHADOW_ONLY))
 		R_SetupEntityLighting(&tr.refdef, ent);
 
-	const int curTime = G2API_GetTime(tr.refdef.time);
+	const int64_t curTime = G2API_GetTime(DF3_MsToUs(tr.refdef.time));
 	const int numModels = ghoul2.size();
 
 	// Evaluate all model poses first (root models before bolted child models).
@@ -1730,7 +1730,7 @@ void R_AddDfoGhoulSurfaces(trRefEntity_t* ent, int entityNum)
 		if (!inst)
 			continue;
 		UpdateInstancePoseAtTime(inst, curTime);
-		inst->rt.PruneExpiredGore((float)curTime * 0.001f);
+		inst->rt.PruneExpiredGore(DF3_UsToSecF(curTime));
 	}
 
 	// Resolve bolted child offsets relative to parent model.
@@ -2036,13 +2036,13 @@ IGhoul2InfoArray& TheGhoul2InfoArray(void)
 void G2Time_ResetTimers(void) {}
 void G2Time_ReportTimers(void) {}
 
-void G2API_SetTime(int currentTime, int clock)
+void G2API_SetTime(int64_t currentTime, int clock)
 {
 	if (clock >= 0 && clock < NUM_G2T_TIME)
 		gG2Time[clock] = currentTime;
 }
 
-int G2API_GetTime(int argTime)
+int64_t G2API_GetTime(int64_t argTime)
 {
 	return argTime ? argTime : gG2Time[G2T_CG_TIME];
 }
@@ -2222,8 +2222,8 @@ int G2API_GetBoneIndex(CGhoul2Info* ghlInfo, const char* boneName, qboolean)
 }
 
 qboolean G2API_SetBoneAnimIndex(CGhoul2Info* ghlInfo, const int index, const int startFrame, const int endFrame,
-								const int flags, const float animSpeed, const int currentTime, const float setFrame,
-								const int blendTime)
+								const int flags, const float animSpeed, const int64_t currentTime, const float setFrame,
+								const int64_t blendTime)
 {
 	DfoG2Instance* inst = EnsureInstance(ghlInfo);
 	if (!inst || !inst->renderModel || !inst->renderModel->model)
@@ -2258,10 +2258,10 @@ qboolean G2API_SetBoneAnimIndex(CGhoul2Info* ghlInfo, const int index, const int
 	slot->endFrame = endFrame;
 	slot->flags = flags;
 	slot->animSpeed = animSpeed;
-	slot->startTimeMs = currentTime;
-	slot->pauseTimeMs = 0;
+	slot->startTimeUs = currentTime;
+	slot->pauseTimeUs = 0;
 	slot->currentFrame = (setFrame >= 0.0f) ? setFrame : (float)startFrame;
-	slot->blendTimeMs = (blendTime > 0) ? blendTime : 0;
+	slot->blendTimeUs = (blendTime > 0) ? blendTime : 0;
 	if (reg)
 	{
 		slot->clip = reg->clip;
@@ -2277,8 +2277,8 @@ qboolean G2API_SetBoneAnimIndex(CGhoul2Info* ghlInfo, const int index, const int
 }
 
 qboolean G2API_SetBoneAnim(CGhoul2Info* ghlInfo, const char* boneName, const int startFrame, const int endFrame,
-						   const int flags, const float animSpeed, const int currentTime, const float setFrame,
-						   const int blendTime)
+						   const int flags, const float animSpeed, const int64_t currentTime, const float setFrame,
+						   const int64_t blendTime)
 {
 	const int idx = G2API_GetBoneIndex(ghlInfo, boneName, qtrue);
 	if (idx < 0)
@@ -2287,7 +2287,7 @@ qboolean G2API_SetBoneAnim(CGhoul2Info* ghlInfo, const char* boneName, const int
 								  blendTime);
 }
 
-qboolean G2API_GetBoneAnimIndex(CGhoul2Info* ghlInfo, const int iBoneIndex, const int currentTime, float* currentFrame,
+qboolean G2API_GetBoneAnimIndex(CGhoul2Info* ghlInfo, const int iBoneIndex, const int64_t currentTime, float* currentFrame,
 								int* startFrame, int* endFrame, int* flags, float* animSpeed, qhandle_t*)
 {
 	DfoG2Instance* inst = EnsureInstance(ghlInfo);
@@ -2314,7 +2314,7 @@ qboolean G2API_GetBoneAnimIndex(CGhoul2Info* ghlInfo, const int iBoneIndex, cons
 	return qfalse;
 }
 
-qboolean G2API_GetBoneAnim(CGhoul2Info* ghlInfo, const char* boneName, const int currentTime, float* currentFrame,
+qboolean G2API_GetBoneAnim(CGhoul2Info* ghlInfo, const char* boneName, const int64_t currentTime, float* currentFrame,
 						   int* startFrame, int* endFrame, int* flags, float* animSpeed, qhandle_t* modelList)
 {
 	const int idx = G2API_GetBoneIndex(ghlInfo, boneName, qfalse);
@@ -2343,7 +2343,7 @@ qboolean G2API_GetAnimRangeIndex(CGhoul2Info* ghlInfo, const int boneIndex, int*
 	return qfalse;
 }
 
-qboolean G2API_PauseBoneAnimIndex(CGhoul2Info* ghlInfo, const int boneIndex, const int currentTime)
+qboolean G2API_PauseBoneAnimIndex(CGhoul2Info* ghlInfo, const int boneIndex, const int64_t currentTime)
 {
 	DfoG2Instance* inst = EnsureInstance(ghlInfo);
 	if (!inst)
@@ -2352,14 +2352,14 @@ qboolean G2API_PauseBoneAnimIndex(CGhoul2Info* ghlInfo, const int boneIndex, con
 	{
 		if (ba.boneIndex == boneIndex)
 		{
-			ba.pauseTimeMs = currentTime;
+			ba.pauseTimeUs = currentTime;
 			return qtrue;
 		}
 	}
 	return qfalse;
 }
 
-qboolean G2API_PauseBoneAnim(CGhoul2Info* ghlInfo, const char* boneName, const int currentTime)
+qboolean G2API_PauseBoneAnim(CGhoul2Info* ghlInfo, const char* boneName, const int64_t currentTime)
 {
 	const int idx = G2API_GetBoneIndex(ghlInfo, boneName, qfalse);
 	return idx >= 0 ? G2API_PauseBoneAnimIndex(ghlInfo, idx, currentTime) : qfalse;
@@ -2390,7 +2390,7 @@ qboolean G2API_StopBoneAnim(CGhoul2Info* ghlInfo, const char* boneName)
 
 qboolean G2API_SetBoneAnglesIndex(CGhoul2Info* ghlInfo, const int index, const vec3_t angles, const int flags,
 								  const Eorientations yaw, const Eorientations pitch, const Eorientations roll,
-								  qhandle_t*, int, int)
+								  qhandle_t*, int64_t, int64_t)
 {
 	DfoG2Instance* inst = EnsureInstance(ghlInfo);
 	if (!inst || !angles)
@@ -2404,7 +2404,7 @@ qboolean G2API_SetBoneAnglesIndex(CGhoul2Info* ghlInfo, const int index, const v
 
 qboolean G2API_SetBoneAngles(CGhoul2Info* ghlInfo, const char* boneName, const vec3_t angles, const int flags,
 							 const Eorientations up, const Eorientations right, const Eorientations forward,
-							 qhandle_t* modelList, int blendTime, int currentTime)
+							 qhandle_t* modelList, int64_t blendTime, int64_t currentTime)
 {
 	const int idx = G2API_GetBoneIndex(ghlInfo, boneName, qtrue);
 	if (idx < 0)
@@ -2572,7 +2572,7 @@ qboolean G2API_SetNewOrigin(CGhoul2Info* ghlInfo, const int boltIndex)
 }
 
 qboolean G2API_GetBoltMatrix(CGhoul2Info_v& ghoul2, const int modelIndex, const int boltIndex, mdxaBone_t* matrix,
-							 const vec3_t angles, const vec3_t position, const int frameNum, qhandle_t*,
+							 const vec3_t angles, const vec3_t position, const int64_t frameNum, qhandle_t*,
 							 const vec3_t scale)
 {
 	if (!matrix)
@@ -2657,7 +2657,7 @@ void G2API_GiveMeVectorFromMatrix(mdxaBone_t& boltMatrix, Eorientations flags, v
 }
 
 void G2API_CollisionDetect(CCollisionRecord* collRecMap, CGhoul2Info_v& ghoul2, const vec3_t angles,
-						   const vec3_t position, int frameNumber, int entNum, vec3_t rayStart, vec3_t rayEnd,
+						   const vec3_t position, int64_t frameNumber, int entNum, vec3_t rayStart, vec3_t rayEnd,
 						   vec3_t scale, CMiniHeap*, EG2_Collision eG2TraceType, int useLod, float fRadius)
 {
 	if (!collRecMap || !ghoul2.IsValid() || eG2TraceType == G2_NOCOLLIDE)
@@ -2730,9 +2730,9 @@ void G2API_AddSkinGore(CGhoul2Info_v& ghoul2, SSkinGoreData& gore)
 	const float size = std::max(gore.SSize, gore.TSize);
 	const float depthSpan = std::fabs(gore.depthEnd - gore.depthStart);
 	const float depth = (depthSpan > 1e-3f) ? depthSpan : 16.0f;
-	const float curSec = (float)gore.currentTime * 0.001f;
-	const float fadeSec = (float)gore.fadeOutTime * 0.001f;
-	const float delSec = (gore.lifeTime > 0) ? (curSec + (float)gore.lifeTime * 0.001f) : 0.0f;
+	const float curSec = DF3_UsToSecF(gore.currentTime);
+	const float fadeSec = DF3_UsToSecF(gore.fadeOutTime);
+	const float delSec = (gore.lifeTime > 0) ? (curSec + DF3_UsToSecF(gore.lifeTime)) : 0.0f;
 
 	inst->rt.AddSkinGore(localHit, localDir, localU, size > 0.0f ? size : 8.0f, depth, 0.5f, gore.shader, curSec,
 						 fadeSec, delSec, 0);
@@ -2771,7 +2771,7 @@ void G2API_ListSurfaces(CGhoul2Info* ghlInfo)
 }
 
 // Ragdoll & IK kinematic interface stubs (PHY-04 Jolt ragdoll replaces these after pilot).
-void G2API_AnimateG2Models(CGhoul2Info_v& ghoul2, int currentTime, CRagDollUpdateParams*)
+void G2API_AnimateG2Models(CGhoul2Info_v& ghoul2, int64_t currentTime, CRagDollUpdateParams*)
 {
 	if (!ghoul2.IsValid())
 		return;
@@ -2801,8 +2801,8 @@ qboolean G2API_RagPCJGradientSpeed(CGhoul2Info_v&, const char*, const float) { r
 qboolean G2API_RagEffectorGoal(CGhoul2Info_v&, const char*, vec3_t) { return qtrue; }
 qboolean G2API_RagEffectorKick(CGhoul2Info_v&, const char*, vec3_t) { return qtrue; }
 qboolean G2API_RagForceSolve(CGhoul2Info_v&, qboolean) { return qtrue; }
-qboolean G2API_SetBoneIKState(CGhoul2Info_v&, int, const char*, int, sharedSetBoneIKStateParams_t*) { return qtrue; }
-qboolean G2API_IKMove(CGhoul2Info_v&, int, sharedIKMoveParams_t*) { return qtrue; }
+qboolean G2API_SetBoneIKState(CGhoul2Info_v&, int64_t, const char*, int, sharedSetBoneIKStateParams_t*) { return qtrue; }
+qboolean G2API_IKMove(CGhoul2Info_v&, int64_t, sharedIKMoveParams_t*) { return qtrue; }
 
 // ---------------------------------------------------------------------------
 // Savegame serialization for .dfo model instances (DF3_SAVE_FORMAT_VERSION 29)
@@ -2851,10 +2851,10 @@ void G2API_SaveGhoul2Models(CGhoul2Info_v& ghoul2)
 				saved_game.write<int32_t>(ba.endFrame);
 				saved_game.write<int32_t>(ba.flags);
 				saved_game.write<float>(ba.animSpeed);
-				saved_game.write<int32_t>(ba.startTimeMs);
-				saved_game.write<int32_t>(ba.pauseTimeMs);
+				saved_game.write<int64_t>(ba.startTimeUs);
+				saved_game.write<int64_t>(ba.pauseTimeUs);
 				saved_game.write<float>(ba.currentFrame);
-				saved_game.write<int32_t>(ba.blendTimeMs);
+				saved_game.write<int64_t>(ba.blendTimeUs);
 			}
 		}
 
@@ -2925,10 +2925,10 @@ void G2API_LoadGhoul2Models(CGhoul2Info_v& ghoul2, char*)
 			saved_game.read<int32_t>(ba.endFrame);
 			saved_game.read<int32_t>(ba.flags);
 			saved_game.read<float>(ba.animSpeed);
-			saved_game.read<int32_t>(ba.startTimeMs);
-			saved_game.read<int32_t>(ba.pauseTimeMs);
+			saved_game.read<int64_t>(ba.startTimeUs);
+			saved_game.read<int64_t>(ba.pauseTimeUs);
 			saved_game.read<float>(ba.currentFrame);
-			saved_game.read<int32_t>(ba.blendTimeMs);
+			saved_game.read<int64_t>(ba.blendTimeUs);
 		}
 
 		uint32_t boltCount = 0;
@@ -2961,9 +2961,9 @@ void G2API_LoadGhoul2Models(CGhoul2Info_v& ghoul2, char*)
 				for (const auto& ba : savedAnims)
 				{
 					G2API_SetBoneAnimIndex(&g2, ba.boneIndex, ba.startFrame, ba.endFrame, ba.flags, ba.animSpeed,
-										   ba.startTimeMs, ba.currentFrame, ba.blendTimeMs);
-					if (ba.pauseTimeMs != 0)
-						G2API_PauseBoneAnimIndex(&g2, ba.boneIndex, ba.pauseTimeMs);
+										   ba.startTimeUs, ba.currentFrame, ba.blendTimeUs);
+					if (ba.pauseTimeUs != 0)
+						G2API_PauseBoneAnimIndex(&g2, ba.boneIndex, ba.pauseTimeUs);
 				}
 				for (const auto& sb : savedBolts)
 				{

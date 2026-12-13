@@ -38,7 +38,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #define CAMERA_SIZE	4
 
 float cg_zoomFov;
-static int s_zoomSoundTime = 0;
+static int64_t s_zoomSoundTime = 0;
 static bool s_wasForceSpeed = false;
 
 //#define CG_CAM_ABOVE	2
@@ -350,7 +350,7 @@ vec3_t	cameraFocusAngles,			cameraFocusLoc;
 vec3_t	cameraIdealTarget,			cameraIdealLoc;
 vec3_t	cameraCurTarget={0,0,0},	cameraCurLoc={0,0,0};
 vec3_t	cameraOldLoc={0,0,0},		cameraNewLoc={0,0,0};
-int		cameraLastFrame=0;
+int64_t	cameraLastFrame=0;
 static int	cameraLastTeleportBit = -1;
 static int	cameraLastAirDucked = 0;
 
@@ -496,7 +496,7 @@ static void CG_CalcIdealThirdPersonViewLocation(void)
 
 	if ( cg.renderingThirdPerson && (cg.snap->ps.forcePowersActive&(1<<FP_SPEED)) && player->client->ps.forcePowerDuration[FP_SPEED] )
 	{
-		float timeLeft = player->client->ps.forcePowerDuration[FP_SPEED] - cg.time;
+		float timeLeft = DF3_UsToMsF( player->client->ps.forcePowerDuration[FP_SPEED] - cg.time );
 		float length = FORCE_SPEED_DURATION*forceSpeedValue[player->client->ps.forcePowerLevel[FP_SPEED]];
 		float amt = forceSpeedRangeMod[player->client->ps.forcePowerLevel[FP_SPEED]];
 		if ( timeLeft < 500 )
@@ -588,7 +588,7 @@ static void CG_UpdateThirdPersonTargetDamp(void)
 		// Now we calculate how much of the difference we cover in the time allotted.
 		// The equation is (Damp)^(time)
 		dampfactor = 1.0-cg_thirdPersonTargetDamp.value;	// We must exponent the amount LEFT rather than the amount bled off
-		dtime = (float)(cg.time-cameraLastFrame) * (1.0/cg_timescale.value) * (1.0/(float)CAMERA_DAMP_INTERVAL);	// Our dampfactor is geared towards a time interval equal to "1".
+		dtime = DF3_UsToMsF(cg.time-cameraLastFrame) * (1.0/cg_timescale.value) * (1.0/(float)CAMERA_DAMP_INTERVAL);	// Our dampfactor is geared towards a time interval equal to "1".
 
 		// Note that since there are a finite number of "practical" delta millisecond values possible,
 		// the ratio should be initialized into a chart ultimately.
@@ -692,7 +692,7 @@ static void CG_UpdateThirdPersonCameraDamp(void)
 		// Now we calculate how much of the difference we cover in the time allotted.
 		// The equation is (Damp)^(time)
 		dampfactor = 1.0-dampfactor;	// We must exponent the amount LEFT rather than the amount bled off
-		dtime = (float)(cg.time-cameraLastFrame) * (1.0/cg_timescale.value) * (1.0/(float)CAMERA_DAMP_INTERVAL);	// Our dampfactor is geared towards a time interval equal to "1".
+		dtime = DF3_UsToMsF(cg.time-cameraLastFrame) * (1.0/cg_timescale.value) * (1.0/(float)CAMERA_DAMP_INTERVAL);	// Our dampfactor is geared towards a time interval equal to "1".
 
 		// Note that since there are a finite number of "practical" delta millisecond values possible,
 		// the ratio should be initialized into a chart ultimately.
@@ -893,7 +893,7 @@ static void CG_OffsetThirdPersonView( void )
 		{ // Normalize this angle so that it is between 0 and 180.
 			deltayaw = fabs(deltayaw - 360.0f);
 		}
-		cameraStiffFactor = deltayaw / (float)(cg.time-cameraLastFrame);
+		cameraStiffFactor = deltayaw / DF3_UsToMsF(cg.time-cameraLastFrame);
 		if (cameraStiffFactor < 1.0)
 		{
 			cameraStiffFactor = 0.0;
@@ -1087,13 +1087,13 @@ static void CG_OffsetThirdPersonOverheadView( void ) {
 */
 // this causes a compiler bug on mac MrC compiler
 static void CG_StepOffset( void ) {
-	int		timeDelta;
+	int64_t	timeDelta;
 
 	// smooth out stair climbing
 	timeDelta = cg.time - cg.stepTime;
 	if ( timeDelta < STEP_TIME ) {
 		cg.refdef.vieworg[2] -= cg.stepChange
-			* (STEP_TIME - timeDelta) / STEP_TIME;
+			* DF3_UsRatio( STEP_TIME - timeDelta, STEP_TIME );
 	}
 }
 
@@ -1106,7 +1106,7 @@ CG_OffsetFirstPersonView
 extern qboolean PM_InForceGetUp( playerState_t *ps );
 extern qboolean PM_InGetUp( playerState_t *ps );
 extern qboolean PM_InKnockDown( playerState_t *ps );
-extern int PM_AnimLength( int index, animNumber_t anim );
+extern int64_t PM_AnimLength( int index, animNumber_t anim );
 static void CG_OffsetFirstPersonView( qboolean firstPersonSaber ) {
 	float			*origin;
 	float			*angles;
@@ -1116,7 +1116,7 @@ static void CG_OffsetFirstPersonView( qboolean firstPersonSaber ) {
 	float			speed;
 	float			f;
 	vec3_t			predictedVelocity;
-	int				timeDelta;
+	int64_t		timeDelta;
 
 	if ( cg.snap->ps.pm_type == PM_INTERMISSION ) {
 		return;
@@ -1137,14 +1137,15 @@ static void CG_OffsetFirstPersonView( qboolean firstPersonSaber ) {
 
 	if ( g_entities[0].client && PM_InKnockDown( &g_entities[0].client->ps ) )
 	{
-		float perc, animLen = (float)PM_AnimLength( g_entities[0].client->clientInfo.animFileIndex, (animNumber_t)g_entities[0].client->ps.legsAnim );
+		float perc;
+		int64_t animLen = PM_AnimLength( g_entities[0].client->clientInfo.animFileIndex, (animNumber_t)g_entities[0].client->ps.legsAnim );
 		if ( PM_InGetUp( &g_entities[0].client->ps ) || PM_InForceGetUp( &g_entities[0].client->ps ) )
 		{//start righting the view
-			perc = (float)g_entities[0].client->ps.legsAnimTimer/animLen*2;
+			perc = DF3_UsRatio( g_entities[0].client->ps.legsAnimTimer, animLen ) * 2.0f;
 		}
 		else
 		{//tilt the view
-			perc = (animLen-g_entities[0].client->ps.legsAnimTimer)/animLen*2;
+			perc = DF3_UsRatio( animLen - g_entities[0].client->ps.legsAnimTimer, animLen ) * 2.0f;
 		}
 		if ( perc > 1.0f )
 		{
@@ -1155,31 +1156,31 @@ static void CG_OffsetFirstPersonView( qboolean firstPersonSaber ) {
 	}
 
 	// add angles based on weapon kick
-	int kickTime = (cg.time - cg.kick_time);
-	if ( kickTime < 800 )
+	int64_t kickTime = (cg.time - cg.kick_time);
+	if ( kickTime < DF3_MsToUs( 800 ) )
 	{//kicks are always 1 second long.  Deal with it.
 		float kickPerc = 0.0f;
-		if ( kickTime <= 200 )
+		if ( kickTime <= DF3_MsToUs( 200 ) )
 		{//winding up
-			kickPerc = kickTime/200.0f;
+			kickPerc = DF3_UsRatio( kickTime, DF3_MsToUs( 200 ) );
 		}
 		else
 		{//returning to normal
-			kickTime = 800 - kickTime;
-			kickPerc = kickTime/600.0f;
+			kickTime = DF3_MsToUs( 800 ) - kickTime;
+			kickPerc = DF3_UsRatio( kickTime, DF3_MsToUs( 600 ) );
 		}
 		VectorMA( angles, kickPerc, cg.kick_angles, angles );
 	}
 
 	// add angles based on damage kick
 	if ( cg.damageTime ) {
-		ratio = cg.time - cg.damageTime;
-		if ( ratio < DAMAGE_DEFLECT_TIME ) {
-			ratio /= DAMAGE_DEFLECT_TIME;
+		int64_t dmgDelta = cg.time - cg.damageTime;
+		if ( dmgDelta < DAMAGE_DEFLECT_TIME ) {
+			ratio = DF3_UsRatio( dmgDelta, DAMAGE_DEFLECT_TIME );
 			angles[PITCH] += ratio * cg.v_dmg_pitch;
 			angles[ROLL] += ratio * cg.v_dmg_roll;
 		} else {
-			ratio = 1.0 - ( ratio - DAMAGE_DEFLECT_TIME ) / DAMAGE_RETURN_TIME;
+			ratio = 1.0f - DF3_UsRatio( dmgDelta - DAMAGE_DEFLECT_TIME, DAMAGE_RETURN_TIME );
 			if ( ratio > 0 ) {
 				angles[PITCH] += ratio * cg.v_dmg_pitch;
 				angles[ROLL] += ratio * cg.v_dmg_roll;
@@ -1241,7 +1242,7 @@ static void CG_OffsetFirstPersonView( qboolean firstPersonSaber ) {
 	// smooth out duck height changes
 	timeDelta = cg.time - cg.duckTime;
 	if ( timeDelta < DUCK_TIME) {
-		cg.refdef.vieworg[2] -= cg.duckChange * (DUCK_TIME - timeDelta) / DUCK_TIME;
+		cg.refdef.vieworg[2] -= cg.duckChange * DF3_UsRatio( DUCK_TIME - timeDelta, DUCK_TIME );
 	}
 
 	// add bob height
@@ -1254,13 +1255,13 @@ static void CG_OffsetFirstPersonView( qboolean firstPersonSaber ) {
 
 
 	// add fall height
-	delta = cg.time - cg.landTime;
-	if ( delta < LAND_DEFLECT_TIME ) {
-		f = delta / LAND_DEFLECT_TIME;
+	int64_t landDelta = cg.time - cg.landTime;
+	if ( landDelta < LAND_DEFLECT_TIME ) {
+		f = DF3_UsRatio( landDelta, LAND_DEFLECT_TIME );
 		cg.refdef.vieworg[2] += cg.landChange * f;
-	} else if ( delta < LAND_DEFLECT_TIME + LAND_RETURN_TIME ) {
-		delta -= LAND_DEFLECT_TIME;
-		f = 1.0 - ( delta / LAND_RETURN_TIME );
+	} else if ( landDelta < LAND_DEFLECT_TIME + LAND_RETURN_TIME ) {
+		landDelta -= LAND_DEFLECT_TIME;
+		f = 1.0f - DF3_UsRatio( landDelta, LAND_RETURN_TIME );
 		cg.refdef.vieworg[2] += cg.landChange * f;
 	}
 
@@ -1322,7 +1323,7 @@ qboolean CG_CalcFOVFromX( float fov_x )
 	}
 	if ( cg.refdef.viewContents & ( CONTENTS_WATER | CONTENTS_SLIME | CONTENTS_LAVA ) )
 	{
-		phase = cg.time / 1000.0 * WAVE_FREQUENCY * M_PI * 2;
+		phase = DF3_UsToSec( cg.time ) * WAVE_FREQUENCY * M_PI * 2;
 		v = WAVE_AMPLITUDE * sin( phase );
 		fov_x += v;
 		fov_y -= v;
@@ -1336,10 +1337,10 @@ qboolean CG_CalcFOVFromX( float fov_x )
 	// see if we are drugged by an interrogator.  We muck with the FOV here, a bit later, after viewangles are calc'ed, I muck with those too.
 	if ( cg.wonkyTime > 0 && cg.wonkyTime > cg.time )
 	{
-		float perc = (float)(cg.wonkyTime - cg.time) / 10000.0f; // goes for 10 seconds
+		float perc = DF3_UsRatio( cg.wonkyTime - cg.time, DF3_MsToUs( 10000 ) ); // goes for 10 seconds
 
 		fov_x += ( 25.0f * perc );
-		fov_y -= ( cos( cg.time * 0.0008f ) * 5.0f * perc );
+		fov_y -= ( cos( DF3_UsToMsD( cg.time ) * 0.0008 ) * 5.0f * perc );
 	}
 
 	// set it
@@ -1352,7 +1353,7 @@ qboolean CG_CalcFOVFromX( float fov_x )
 float CG_ForceSpeedFOV( void )
 {
 	float fov;
-	float timeLeft = player->client->ps.forcePowerDuration[FP_SPEED] - cg.time;
+	float timeLeft = DF3_UsToMsF( player->client->ps.forcePowerDuration[FP_SPEED] - cg.time );
 	float length = FORCE_SPEED_DURATION*forceSpeedValue[player->client->ps.forcePowerLevel[FP_SPEED]];
 	float amt = forceSpeedFOVMod[player->client->ps.forcePowerLevel[FP_SPEED]];
 	if ( timeLeft < 500 )
@@ -1443,12 +1444,12 @@ static qboolean	CG_CalcFov( void ) {
 				if ( cg.zoomMode == 1 )
 				{
 					// binoculars zooming either in or out
-					cg_zoomFov += cg.zoomDir * cg.frametime * 0.05f;
+					cg_zoomFov += cg.zoomDir * DF3_UsToMsF( cg.frametime ) * 0.05f;
 				}
 				else
 				{
 					// disruptor zooming in faster
-					cg_zoomFov -= cg.frametime * 0.075f;
+					cg_zoomFov -= DF3_UsToMsF( cg.frametime ) * 0.075f;
 				}
 
 				// Clamp zoomFov
@@ -1463,7 +1464,7 @@ static qboolean	CG_CalcFov( void ) {
 				}
 				else
 				{//still zooming
-					int &zoomSoundTime = s_zoomSoundTime;
+					int64_t &zoomSoundTime = s_zoomSoundTime;
 
 					if ( zoomSoundTime < cg.time )
 					{
@@ -1480,14 +1481,14 @@ static qboolean	CG_CalcFov( void ) {
 
 						// huh?  This could probably just be added as a looping sound??
 						cgi_S_StartSound( cg.refdef.vieworg, ENTITYNUM_WORLD, CHAN_LOCAL, snd );
-						zoomSoundTime = cg.time + 150;
+						zoomSoundTime = cg.time + DF3_MsToUs( 150 );
 					}
 				}
 			}
 
 			fov_x = cg_zoomFov;
 		} else {
-			f = ( cg.time - cg.zoomTime ) / ZOOM_OUT_TIME;
+			f = DF3_UsRatio( cg.time - cg.zoomTime, ZOOM_OUT_TIME );
 			if ( f <= 1.0 ) {
 				fov_x = cg_zoomFov + f * ( fov_x - cg_zoomFov );
 			}
@@ -1508,8 +1509,8 @@ CG_DamageBlendBlob
 */
 static void CG_DamageBlendBlob( void )
 {
-	int			t;
-	int			maxTime;
+	int64_t	t;
+	int64_t	maxTime;
 	refEntity_t		ent;
 
 	if ( !cg.damageValue ) {
@@ -1530,11 +1531,12 @@ static void CG_DamageBlendBlob( void )
 	VectorMA( ent.origin, cg.damageX * -8, cg.refdef.viewaxis[1], ent.origin );
 	VectorMA( ent.origin, cg.damageY * 8, cg.refdef.viewaxis[2], ent.origin );
 
-	ent.radius = cg.damageValue * 3 * ( 1.0 - ((float)t / maxTime) );
+	const float frac = 1.0f - DF3_UsRatio( t, maxTime );
+	ent.radius = cg.damageValue * 3 * frac;
 	ent.customShader = cgs.media.damageBlendBlobShader;
-	ent.shaderRGBA[0] = 180 * ( 1.0 - ((float)t / maxTime) );
-	ent.shaderRGBA[1] = 50 * ( 1.0 - ((float)t / maxTime) );
-	ent.shaderRGBA[2] = 50 * ( 1.0 - ((float)t / maxTime) );
+	ent.shaderRGBA[0] = 180 * frac;
+	ent.shaderRGBA[1] = 50 * frac;
+	ent.shaderRGBA[2] = 50 * frac;
 	ent.shaderRGBA[3] = 255;
 
 	cgi_R_AddRefEntityToScene( &ent );
@@ -1545,12 +1547,12 @@ static void CG_DamageBlendBlob( void )
 CG_SaberClashFlare
 ====================
 */
-extern int g_saberFlashTime;
+extern int64_t g_saberFlashTime;
 extern vec3_t g_saberFlashPos;
 extern qboolean CG_WorldCoordToScreenCoord(vec3_t worldCoord, int *x, int *y);
 void CG_SaberClashFlare( void )
 {
-	int				t, maxTime = 150;
+	int64_t		t, maxTime = DF3_MsToUs( 150 );
 
 	t = cg.time - g_saberFlashTime;
 
@@ -1590,7 +1592,7 @@ void CG_SaberClashFlare( void )
 		len = 800;
 	}
 
-	v = ( 1.0f - ((float)t / maxTime )) * ((1.0f - ( len / 800.0f )) * 2.0f + 0.35f);
+	v = ( 1.0f - DF3_UsRatio( t, maxTime )) * ((1.0f - ( len / 800.0f )) * 2.0f + 0.35f);
 
 	// Screen-space coordinates from the projection, so the space has to match.
 	CG_HudSpace();
@@ -1707,11 +1709,11 @@ static qboolean CG_CalcViewValues( void ) {
 
 	// add error decay
 	if ( cg_errorDecay.value > 0 ) {
-		int		t;
-		float	f;
+		int64_t	t;
+		float		f;
 
 		t = cg.time - cg.predictedErrorTime;
-		f = ( cg_errorDecay.value - t ) / cg_errorDecay.value;
+		f = ( cg_errorDecay.value - DF3_UsToMsF( t ) ) / cg_errorDecay.value;
 		if ( f > 0 && f < 1 ) {
 			VectorMA( cg.refdef.vieworg, f, cg.predictedError, cg.refdef.vieworg );
 		} else {
@@ -1790,10 +1792,10 @@ static qboolean CG_CalcViewValues( void ) {
 	// see if we are drugged by an interrogator.  We muck with the angles here, just a bit earlier, we mucked with the FOV
 	if ( cg.wonkyTime > 0 && cg.wonkyTime > cg.time )
 	{
-		float perc = (float)(cg.wonkyTime - cg.time) / 10000.0f; // goes for 10 seconds
+		float perc = DF3_UsRatio( cg.wonkyTime - cg.time, DF3_MsToUs( 10000 ) ); // goes for 10 seconds
 
-		cg.refdefViewAngles[ROLL] += ( sin( cg.time * 0.0004f )  * 7.0f * perc );
-		cg.refdefViewAngles[PITCH] += ( 26.0f * perc + sin( cg.time * 0.0011f ) * 3.0f * perc );
+		cg.refdefViewAngles[ROLL] += ( sin( DF3_UsToMsD( cg.time ) * 0.0004 )  * 7.0f * perc );
+		cg.refdefViewAngles[PITCH] += ( 26.0f * perc + sin( DF3_UsToMsD( cg.time ) * 0.0011 ) * 3.0f * perc );
 	}
 
 	AnglesToAxis( cg.refdefViewAngles, cg.refdef.viewaxis );
@@ -1815,7 +1817,8 @@ CG_PowerupTimerSounds
 */
 static void CG_PowerupTimerSounds( void )
 {
-	int	i, time;
+	int			i;
+	int64_t	time;
 
 	// powerup timers going away
 	for ( i = 0 ; i < MAX_POWERUPS ; i++ )
@@ -2042,7 +2045,7 @@ extern void CG_BuildSolidList( void );
 extern void CG_ClearHealthBarEnts( void );
 extern vec3_t	serverViewOrg;
 static qboolean cg_rangedFogging = qfalse; //so we know if we should go back to normal fog
-void CG_DrawActiveFrame( int serverTime, stereoFrame_t stereoView ) {
+void CG_DrawActiveFrame( int64_t serverTime, stereoFrame_t stereoView ) {
 	qboolean	inwater = qfalse;
 
 	cg.time = serverTime;
@@ -2099,7 +2102,7 @@ void CG_DrawActiveFrame( int serverTime, stereoFrame_t stereoView ) {
 	bool isForceSpeed=cg_entities[0].gent->client->ps.forcePowersActive&(1<<FP_SPEED)?true:false;
 	if (isForceSpeed&&!wasForceSpeed)
 	{
-		CGCam_Smooth(0.75f,5000);
+		CGCam_Smooth(0.75f, DF3_MsToUs( 5000 ));
 	}
 	wasForceSpeed=isForceSpeed;
 
@@ -2179,7 +2182,7 @@ void CG_DrawActiveFrame( int serverTime, stereoFrame_t stereoView ) {
 		cgi_R_SetRangeFog(0.0f);
 	}
 
-	cg.refdef.time = cg.time;
+	cg.refdef.time = DF3_UsToMs( cg.time );
 
 	CG_DrawSkyBoxPortal();
 

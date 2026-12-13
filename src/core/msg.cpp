@@ -487,7 +487,12 @@ MSG_WriteDeltaUsercmd
 =====================
 */
 void MSG_WriteDeltaUsercmd( msg_t *msg, usercmd_t *from, usercmd_t *to ) {
-	MSG_WriteDelta( msg, from->serverTime, to->serverTime, 32 );
+	if ( from->serverTime == to->serverTime ) {
+		MSG_WriteBits( msg, 0, 1 );
+	} else {
+		MSG_WriteBits( msg, 1, 1 );
+		MSG_WriteInt64( msg, to->serverTime );
+	}
 	MSG_WriteDelta( msg, from->angles[0], to->angles[0], 16 );
 	MSG_WriteDelta( msg, from->angles[1], to->angles[1], 16 );
 	MSG_WriteDelta( msg, from->angles[2], to->angles[2], 16 );
@@ -506,7 +511,11 @@ MSG_ReadDeltaUsercmd
 =====================
 */
 void MSG_ReadDeltaUsercmd( msg_t *msg, usercmd_t *from, usercmd_t *to ) {
-	to->serverTime = MSG_ReadDelta( msg, from->serverTime, 32);
+	if ( MSG_ReadBits( msg, 1 ) ) {
+		to->serverTime = ( MSG_ReadInt64( msg ) );
+	} else {
+		to->serverTime = from->serverTime;
+	}
 	to->angles[0] = MSG_ReadDelta( msg, from->angles[0], 16);
 	to->angles[1] = MSG_ReadDelta( msg, from->angles[1], 16);
 	to->angles[2] = MSG_ReadDelta( msg, from->angles[2], 16);
@@ -712,7 +721,7 @@ plyer_state_t communication
 
 static const netField_t	playerStateFields[] =
 {
-{ PSF(commandTime), 32 },
+{ PSF(commandTime), 64 },
 { PSF(pm_type), 8 },
 { PSF(bobCycle), 8 },
 
@@ -723,15 +732,15 @@ static const netField_t	playerStateFields[] =
 // table, so the only thing at stake is whether a bit fits.
 { PSF(pm_flags), 32 },
 
-{ PSF(pm_time), -16 },
+{ PSF(pm_time), 64 },
 { PSF(origin[0]), 0 },
 { PSF(origin[1]), 0 },
 { PSF(origin[2]), 0 },
 { PSF(velocity[0]), 0 },
 { PSF(velocity[1]), 0 },
 { PSF(velocity[2]), 0 },
-{ PSF(weaponTime), -16 },
-{ PSF(weaponChargeTime), 32 }, //? really need 32 bits??
+{ PSF(weaponTime), 64 },
+{ PSF(weaponChargeTime), 64 },
 { PSF(gravity), 16 },
 { PSF(leanofs), -8 },
 { PSF(friction), 16 },
@@ -795,7 +804,7 @@ static const netField_t	playerStateFields[] =
 { PSF(serverViewOrg[1]), 0 },
 { PSF(serverViewOrg[2]), 0 },
 
-{ PSF(forceRageRecoveryTime), 32 },
+{ PSF(forceRageRecoveryTime), 64 },
 
 // WHAT THE HEAD-UP DISPLAY NEEDS AND NEVER HAD.
 //
@@ -854,6 +863,17 @@ void MSG_WriteDeltaPlayerstate( msg_t *msg, playerState_t *from, playerState_t *
 
 	numFields = sizeof( playerStateFields ) / sizeof( playerStateFields[0] );
 	for ( i = 0, field = playerStateFields ; i < numFields ; i++, field++ ) {
+		if ( field->bits == 64 ) {
+			const int64_t *from64 = (const int64_t *)( (const byte *)from + field->offset );
+			const int64_t *to64 = (const int64_t *)( (const byte *)to + field->offset );
+			if ( *from64 == *to64 ) {
+				MSG_WriteBits( msg, 0, 1 );
+				continue;
+			}
+			MSG_WriteBits( msg, 1, 1 );
+			MSG_WriteInt64( msg, *to64 );
+			continue;
+		}
 		fromF = (int *)( (byte *)from + field->offset );
 		toF = (int *)( (byte *)to + field->offset );
 
@@ -932,7 +952,7 @@ void MSG_WriteDeltaPlayerstate( msg_t *msg, playerState_t *from, playerState_t *
 		MSG_WriteShort( msg, powerupbits );
 		for (i=0 ; i<MAX_POWERUPS ; i++)
 			if (powerupbits & (1<<i) )
-				MSG_WriteLong( msg, to->powerups[i] );
+				MSG_WriteInt64( msg, to->powerups[i] );
 	} else {
 		MSG_WriteBits( msg, 0, 1 );	// no change
 	}
@@ -1003,6 +1023,19 @@ void MSG_ReadDeltaPlayerstate (msg_t *msg, playerState_t *from, playerState_t *t
 
 	numFields = sizeof( playerStateFields ) / sizeof( playerStateFields[0] );
 	for ( i = 0, field = playerStateFields ; i < numFields ; i++, field++ ) {
+		if ( field->bits == 64 ) {
+			const int64_t *from64 = (const int64_t *)( (const byte *)from + field->offset );
+			int64_t *to64 = (int64_t *)( (byte *)to + field->offset );
+			if ( !MSG_ReadBits( msg, 1 ) ) {
+				*to64 = *from64;
+			} else {
+				*to64 = MSG_ReadInt64( msg );
+				if ( print ) {
+					Com_Printf( "%s:%lld ", field->name, (long long)*to64 );
+				}
+			}
+			continue;
+		}
 		fromF = (int *)( (byte *)from + field->offset );
 		toF = (int *)( (byte *)to + field->offset );
 
@@ -1055,7 +1088,7 @@ void MSG_ReadDeltaPlayerstate (msg_t *msg, playerState_t *from, playerState_t *t
 		bits = MSG_ReadShort (msg);
 		for (i=0 ; i<MAX_POWERUPS ; i++) {
 			if (bits & (1<<i) ) {
-				to->powerups[i] = MSG_ReadLong(msg);
+				to->powerups[i] = MSG_ReadInt64(msg);
 			}
 		}
 	}

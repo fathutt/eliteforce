@@ -772,9 +772,9 @@ CG_CalculateWeaponPosition
 */
 void CG_CalculateWeaponPosition( vec3_t origin, vec3_t angles )
 {
-	float	scale;
-	int		delta;
-	float	fracsin;
+	float		scale;
+	int64_t	delta;
+	float		fracsin;
 
 	VectorCopy( cg.refdef.vieworg, origin );
 	VectorCopy( cg.refdefViewAngles, angles );
@@ -794,16 +794,16 @@ void CG_CalculateWeaponPosition( vec3_t origin, vec3_t angles )
 	// drop the weapon when landing
 	delta = cg.time - cg.landTime;
 	if ( delta < LAND_DEFLECT_TIME ) {
-		origin[2] += cg.landChange*0.25 * delta / LAND_DEFLECT_TIME;
+		origin[2] += cg.landChange*0.25 * DF3_UsRatio( delta, LAND_DEFLECT_TIME );
 	} else if ( delta < LAND_DEFLECT_TIME + LAND_RETURN_TIME ) {
 		origin[2] += cg.landChange*0.25 *
-			(LAND_DEFLECT_TIME + LAND_RETURN_TIME - delta) / LAND_RETURN_TIME;
+			DF3_UsRatio( LAND_DEFLECT_TIME + LAND_RETURN_TIME - delta, LAND_RETURN_TIME );
 	}
 
 
 	// idle drift
 	scale = /*cg.xyspeed + */40;
-	fracsin = sin( cg.time * 0.001 );
+	fracsin = sin( DF3_UsToSec( cg.time ) );
 	angles[ROLL] += scale * fracsin * 0.01;
 	angles[YAW] += scale * fracsin * 0.01;
 	angles[PITCH] += (scale * 0.5f ) * fracsin * 0.01;
@@ -1169,7 +1169,7 @@ void CG_AddViewWeapon( playerState_t *ps )
 				//loop this and do for both blades
 				if ( cent->gent->client->ps.saber[0].blade[0].active && cent->gent->client->ps.saber[0].blade[0].length < cent->gent->client->ps.saber[0].blade[0].lengthMax )
 				{
-					cent->gent->client->ps.saber[0].blade[0].length += cg.frametime*0.03;
+					cent->gent->client->ps.saber[0].blade[0].length += DF3_UsToMsF( cg.frametime ) * 0.03f;
 					if ( cent->gent->client->ps.saber[0].blade[0].length > cent->gent->client->ps.saber[0].blade[0].lengthMax )
 					{
 						cent->gent->client->ps.saber[0].blade[0].length = cent->gent->client->ps.saber[0].blade[0].lengthMax;
@@ -1266,19 +1266,19 @@ void CG_AddViewWeapon( playerState_t *ps )
 			|| ps->weapon == WP_BLASTER_PISTOL )
 		{
 			// Hardcoded max charge time of 1 second
-			val = ( cg.time - ps->weaponChargeTime ) * 0.001f;
+			val = DF3_UsToSecF( cg.time - ps->weaponChargeTime );
 			shader = cgi_R_RegisterShader( "gfx/effects/bryarFrontFlash" );
 		}
 		else if ( ps->weapon == WP_BOWCASTER )
 		{
 			// Hardcoded max charge time of 1 second
-			val = ( cg.time - ps->weaponChargeTime ) * 0.001f;
+			val = DF3_UsToSecF( cg.time - ps->weaponChargeTime );
 			shader = cgi_R_RegisterShader( "gfx/effects/greenFrontFlash" );
 		}
 		else if ( ps->weapon == WP_DEMP2 )
 		{
 			// Hardcoded max charge time of 1 second
-			val = ( cg.time - ps->weaponChargeTime ) * 0.001f;
+			val = DF3_UsToSecF( cg.time - ps->weaponChargeTime );
 			shader = cgi_R_RegisterShader( "gfx/misc/lightningFlash" );
 			scale = 1.75f;
 		}
@@ -1290,16 +1290,16 @@ void CG_AddViewWeapon( playerState_t *ps )
 		else if ( val > 1.0f )
 		{
 			val = 1.0f;
-			CGCam_Shake( 0.1f, 100 );
+			CGCam_Shake( 0.1f, DF3_MsToUs( 100 ) );
 		}
 		else
 		{
-			CGCam_Shake( val * val * 0.3f, 100 );
+			CGCam_Shake( val * val * 0.3f, DF3_MsToUs( 100 ) );
 		}
 
 		val += Q_flrand(0.0f, 1.0f) * 0.5f;
 
-		FX_AddSprite( flash.origin, NULL, NULL, 3.0f * val * scale, 0.0f, 0.7f, 0.7f, WHITE, WHITE, Q_flrand(0.0f, 1.0f) * 360, 0.0f, 1.0f, shader, FX_USE_ALPHA | FX_DEPTH_HACK );
+		FX_AddSprite( flash.origin, NULL, NULL, 3.0f * val * scale, 0.0f, 0.7f, 0.7f, WHITE, WHITE, Q_flrand(0.0f, 1.0f) * 360, 0.0f, DF3_MsToUs( 1 ), shader, FX_USE_ALPHA | FX_DEPTH_HACK );
 	}
 
 	// Check if the heavy repeater is finishing up a sustained burst
@@ -1395,7 +1395,7 @@ void SetWeaponSelectTime(void)
 	{
 		cg.inventorySelectTime = 0;
 		cg.forcepowerSelectTime = 0;
-		cg.weaponSelectTime = cg.time + 130.0f;
+		cg.weaponSelectTime = cg.time + DF3_MsToUs( 130 );
 	}
 	else
 	{
@@ -1425,13 +1425,13 @@ qboolean CG_WeaponSelectable( int i, int original, qboolean dpMode )
 		return qfalse;
 	}
 
-	if ( cg.weaponSelectTime + 200 > cg.time )
+	if ( cg.weaponSelectTime + DF3_MsToUs( 200 ) > cg.time )
 	{//TEMP standard weapon cycle debounce for E3 because G2 can't keep up with fast weapon changes
 		return qfalse;
 	}
 
 	//FIXME: this doesn't work below, can still cycle too fast!
-	if ( original == WP_SABER && cg.weaponSelectTime + 500 > cg.time )
+	if ( original == WP_SABER && cg.weaponSelectTime + DF3_MsToUs( 500 ) > cg.time )
 	{//when switch to lightsaber, have to stay there for at least half a second!
 		return qfalse;
 	}
@@ -1496,7 +1496,7 @@ void CG_ToggleATSTWeapon( void )
 	SetWeaponSelectTime();
 }
 
-static int s_lockedWeaponSpeechDebounceTime = 0;
+static int64_t s_lockedWeaponSpeechDebounceTime = 0;
 
 void CG_ResetWeaponsState( void )
 {
@@ -1506,7 +1506,7 @@ void CG_ResetWeaponsState( void )
 void CG_PlayerLockedWeaponSpeech( int jumping )
 {
 extern qboolean Q3_TaskIDPending( gentity_t *ent, taskID_t taskType );
-	int &speechDebounceTime = s_lockedWeaponSpeechDebounceTime;
+	int64_t &speechDebounceTime = s_lockedWeaponSpeechDebounceTime;
 	if ( !in_camera )
 	{//not in a cinematic
 		if ( speechDebounceTime < cg.time )
@@ -1528,7 +1528,7 @@ extern qboolean Q3_TaskIDPending( gentity_t *ent, taskID_t taskType );
 				{
 					G_SoundOnEnt( player, CHAN_VOICE, va( "sound/chars/kyle/16kyk007.wav" ));
 				}
-				speechDebounceTime = cg.time + 3000;
+				speechDebounceTime = cg.time + DF3_MsToUs( 3000 );
 			}
 		}
 	}
@@ -1820,7 +1820,7 @@ void CG_Weapon_f( void )
 {
 	int		num;
 
-	if ( cg.weaponSelectTime + 200 > cg.time )
+	if ( cg.weaponSelectTime + DF3_MsToUs( 200 ) > cg.time )
 	{
 		return;
 	}
@@ -1973,7 +1973,7 @@ void CG_OutOfAmmoChange( void ) {
 	int		i;
 	int		original;
 
-	if ( cg.weaponSelectTime + 200 > cg.time )
+	if ( cg.weaponSelectTime + DF3_MsToUs( 200 ) > cg.time )
 		return;
 
 	if( g_entities[0].client && g_entities[0].client->NPC_class == CLASS_ATST )
@@ -2408,7 +2408,7 @@ void CG_MissileHitPlayer( centity_t *cent, int weapon, vec3_t origin, vec3_t dir
 		if ( other && other->client )
 		{
 			other->s.powerups |= ( 1 << PW_SHOCKED );
-			other->client->ps.powerups[PW_SHOCKED] = cg.time + 1000;
+			other->client->ps.powerups[PW_SHOCKED] = cg.time + DF3_MsToUs( 1000 );
 		}
 		break;
 

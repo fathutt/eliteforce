@@ -569,7 +569,7 @@ Alters lastTime to reflect the time updates.
 -------------------------
 */
 
-static void AS_PlayLocalSet( vec3_t listener_origin, vec3_t origin, const ambientSet_t *set, int entID, int *lastTime ) {
+static void AS_PlayLocalSet( vec3_t listener_origin, vec3_t origin, const ambientSet_t *set, int entID, int64_t *lastTime ) {
 	//Make sure it's valid
 	if ( !set ) {
 		return;
@@ -595,9 +595,9 @@ static void AS_PlayLocalSet( vec3_t listener_origin, vec3_t origin, const ambien
 		S_AddAmbientLoopingSound( origin, volume, set->loopedWave );
 	}
 
-	//Check the time to start another one-shot subwave (cgame boundary: msec until ENG-13)
-	int time = DF3_UsToMs( cl.serverTime );
-	if ( ( time - *lastTime ) < ( ( Q_irand( set->time_start, set->time_end ) ) * 1000 ) ) {
+	//Check the time to start another one-shot subwave
+	int64_t time = cl.serverTime;
+	if ( ( time - *lastTime ) < DF3_MsToUs( static_cast<int64_t>( Q_irand( set->time_start, set->time_end ) ) * 1000LL ) ) {
 		return;
 	}
 
@@ -696,17 +696,17 @@ S_AddLocalSet
 -------------------------
 */
 
-int S_AddLocalSet( const char *name, vec3_t listener_origin, vec3_t origin, int entID, int time ) {
+int64_t S_AddLocalSet( const char *name, vec3_t listener_origin, vec3_t origin, int entID, int64_t time ) {
 	if ( !aSets ) {
-		return DF3_UsToMs( cl.serverTime );
+		return cl.serverTime;
 	}
 
 	const ambientSet_t *set = aSets->GetSet( name );
 	if ( !set ) {
-		return DF3_UsToMs( cl.serverTime );
+		return cl.serverTime;
 	}
 
-	int currentTime = time;
+	int64_t currentTime = time;
 	AS_PlayLocalSet( listener_origin, origin, set, entID, &currentTime );
 	return currentTime;
 }

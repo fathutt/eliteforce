@@ -68,7 +68,7 @@ void fx_runner_think( gentity_t *ent )
 	AngleVectors( ent->currentAngles, ent->pos3, NULL, NULL );
 	MakeNormalVectors( ent->pos3, ent->pos4, temp ); // there IS a reason this is done...it's so that it doesn't break every effect in the game...
 
-	ent->nextthink = level.time + ent->delay + Q_flrand(0.0f, 1.0f) * ent->random;
+	ent->nextthink = level.time + ent->delay + DF3_MsFToUs( Q_flrand(0.0f, 1.0f) * ent->random );
 
 	if ( ent->spawnflags & 4 ) // damage
 	{
@@ -109,7 +109,7 @@ void fx_runner_use( gentity_t *self, gentity_t *other, gentity_t *activator )
 		// call the effect with the desired position and orientation, as a safety thing,
 		//	make sure we aren't thinking at all.
 		fx_runner_think( self );
-		self->nextthink = -1;
+		self->nextthink = DF3_MsToUs( -1 );
 
 		if ( self->target2 )
 		{
@@ -128,7 +128,7 @@ void fx_runner_use( gentity_t *self, gentity_t *other, gentity_t *activator )
 		self->e_ThinkFunc = thinkF_fx_runner_think;
 
 		// toggle our state
-		if ( self->nextthink == -1 )
+		if ( self->nextthink == DF3_MsToUs( -1 ) )
 		{
 			// NOTE: we fire the effect immediately on use, the fx_runner_think func will set
 			//	up the nextthink time.
@@ -148,7 +148,7 @@ void fx_runner_use( gentity_t *self, gentity_t *other, gentity_t *activator )
 		else
 		{
 			// turn off for now
-			self->nextthink = -1;
+			self->nextthink = DF3_MsToUs( -1 );
 
 			if ( VALIDSTRING( self->soundSet ) == true )
 			{
@@ -205,7 +205,7 @@ void fx_runner_link( gentity_t *ent )
 	if ( ent->spawnflags & 1 || ent->spawnflags & 2 ) // STARTOFF || ONESHOT
 	{
 		// We won't even consider thinking until we are used
-		ent->nextthink = -1;
+		ent->nextthink = DF3_MsToUs( -1 );
 	}
 	else
 	{
@@ -221,7 +221,7 @@ void fx_runner_link( gentity_t *ent )
 
 		// Let's get to work right now!
 		ent->e_ThinkFunc = thinkF_fx_runner_think;
-		ent->nextthink = level.time + 200; // wait a small bit, then start working
+		ent->nextthink = level.time + DF3_MsToUs( 200 ); // wait a small bit, then start working
 	}
 
 	// make us useable if we can be targeted
@@ -235,7 +235,9 @@ void fx_runner_link( gentity_t *ent )
 void SP_fx_runner( gentity_t *ent )
 {
 	// Get our defaults
-	G_SpawnInt( "delay", "200", &ent->delay );
+	int delayMs = 200;
+	G_SpawnInt( "delay", "200", &delayMs );
+	ent->delay = DF3_MsToUs( delayMs );
 	G_SpawnFloat( "random", "0", &ent->random );
 	G_SpawnInt( "splashRadius", "16", &ent->splashRadius );
 	G_SpawnInt( "splashDamage", "5", &ent->splashDamage );
@@ -261,7 +263,7 @@ void SP_fx_runner( gentity_t *ent )
 
 	// Give us a bit of time to spawn in the other entities, since we may have to target one of 'em
 	ent->e_ThinkFunc = thinkF_fx_runner_link;
-	ent->nextthink = level.time + 400;
+	ent->nextthink = level.time + DF3_MsToUs( 400 );
 
 	// Save our position and link us up!
 	G_SetOrigin( ent, ent->s.origin );
@@ -454,21 +456,21 @@ void fx_rain_think( gentity_t *ent )
 				gi.WE_SetTempGlobalFogColor(ent->pos2);		// Turn Off
 				if (ent->count==0)
 				{
-					ent->nextthink = level.time + Q_irand(1000, 12000);
+					ent->nextthink = level.time + DF3_MsToUs( Q_irand(1000, 12000) );
 				}
 				else if (ent->count==2)
 				{
-					ent->nextthink = level.time + Q_irand(150, 450);
+					ent->nextthink = level.time + DF3_MsToUs( Q_irand(150, 450) );
 				}
 				else
 				{
-					ent->nextthink = level.time + Q_irand(50, 150);
+					ent->nextthink = level.time + DF3_MsToUs( Q_irand(50, 150) );
 				}
 			}
 			else
 			{
 				gi.WE_SetTempGlobalFogColor(ent->pos3);		// Turn On
-				ent->nextthink = level.time + 50;
+				ent->nextthink = level.time + DF3_MsToUs( 50 );
 			}
 		}
 		else if (gi.WE_IsOutside(player->currentOrigin))
@@ -479,9 +481,9 @@ void fx_rain_think( gentity_t *ent )
 		 	effectDir[0] += Q_flrand(-1.0f, 1.0f);
 			effectDir[1] += Q_flrand(-1.0f, 1.0f);
 
-			bool	PlayEffect	= Q_irand(1,ent->aimDebounceTime)==1;
-			bool	PlayFlicker = Q_irand(1,ent->attackDebounceTime)==1;
-			bool	PlaySound	= (PlayEffect || PlayFlicker || Q_irand(1,ent->pushDebounceTime)==1);
+			bool	PlayEffect	= Q_irand(1, (int)ent->aimDebounceTime)==1;
+			bool	PlayFlicker = Q_irand(1, (int)ent->attackDebounceTime)==1;
+			bool	PlaySound	= (PlayEffect || PlayFlicker || Q_irand(1, (int)ent->pushDebounceTime)==1);
 
 			// Play The Sound
 			//----------------
@@ -509,7 +511,7 @@ void fx_rain_think( gentity_t *ent )
 				effectDir[2]  = -1.0f;
 
 				G_PlayEffect("env/huge_lightning", effectPos, effectDir);
-				ent->nextthink = level.time + Q_irand(100, 200);
+				ent->nextthink = level.time + DF3_MsToUs( Q_irand(100, 200) );
 			}
 
 			// Change The Fog Color
@@ -517,22 +519,22 @@ void fx_rain_think( gentity_t *ent )
 			if (PlayFlicker)
 			{
 				ent->count = (Q_irand(1,4) * 2);
-				ent->nextthink = level.time + 50;
+				ent->nextthink = level.time + DF3_MsToUs( 50 );
 				gi.WE_SetTempGlobalFogColor(ent->pos3);
 			}
 			else
 			{
-				ent->nextthink = level.time + Q_irand(1000, ent->delay);
+				ent->nextthink = level.time + DF3_MsToUs( Q_irand(1000, DF3_UsToMs( ent->delay )) );
 			}
 		}
 		else
 		{
-			ent->nextthink = level.time + Q_irand(1000, ent->delay);
+			ent->nextthink = level.time + DF3_MsToUs( Q_irand(1000, DF3_UsToMs( ent->delay )) );
 		}
 	}
 	else
 	{
-		ent->nextthink = level.time + Q_irand(1000, ent->delay);
+		ent->nextthink = level.time + DF3_MsToUs( Q_irand(1000, DF3_UsToMs( ent->delay )) );
 	}
 }
 
@@ -608,7 +610,7 @@ void SP_CreateRain( gentity_t *ent )
 		G_SoundIndex("sound/ambience/thunder_close2");
 		G_EffectIndex( "env/huge_lightning" );
 		ent->e_ThinkFunc = thinkF_fx_rain_think;
-		ent->nextthink = level.time + Q_irand(4000, 8000);
+		ent->nextthink = level.time + DF3_MsToUs( Q_irand(4000, 8000) );
 
 		if (!G_SpawnVector( "flashcolor", "200 200 200", ent->pos3))
 		{
@@ -616,10 +618,18 @@ void SP_CreateRain( gentity_t *ent )
 		}
 		VectorClear(ent->pos2);		// the "off" color
 
-		G_SpawnInt("flashdelay",    "12000",	&ent->delay);
-		G_SpawnInt("chanceflicker", "2",		&ent->attackDebounceTime);
-		G_SpawnInt("chancesound",   "3",		&ent->pushDebounceTime);
-		G_SpawnInt("chanceeffect",  "4",		&ent->aimDebounceTime);
+		int flashDelayMs = 12000;
+		int chanceFlicker = 2;
+		int chanceSound = 3;
+		int chanceEffect = 4;
+		G_SpawnInt("flashdelay",    "12000",	&flashDelayMs);
+		G_SpawnInt("chanceflicker", "2",		&chanceFlicker);
+		G_SpawnInt("chancesound",   "3",		&chanceSound);
+		G_SpawnInt("chanceeffect",  "4",		&chanceEffect);
+		ent->delay = DF3_MsToUs( flashDelayMs );
+		ent->attackDebounceTime = chanceFlicker;
+		ent->pushDebounceTime = chanceSound;
+		ent->aimDebounceTime = chanceEffect;
 	}
 }
 
@@ -834,7 +844,7 @@ void fx_explosion_trail_think( gentity_t *ent )
 	// call the effect with the desired position and orientation
 	G_PlayEffect( ent->fxID, origin, ent->currentAngles );
 
-	ent->nextthink = level.time + 50;
+	ent->nextthink = level.time + DF3_MsToUs( 50 );
 	gi.linkentity( ent );
 }
 
@@ -848,7 +858,7 @@ void fx_explosion_trail_use( gentity_t *self, gentity_t *other, gentity_t *activ
 	{
 		missile->classname = "fx_exp_trail";
 
-		missile->nextthink = level.time + 50;
+		missile->nextthink = level.time + DF3_MsToUs( 50 );
 		missile->e_ThinkFunc = thinkF_fx_explosion_trail_think;
 
 		missile->s.eType = ET_MOVER;
@@ -987,7 +997,7 @@ void SP_fx_explosion_trail( gentity_t *ent )
 
 	// Give us a bit of time to spawn in the other entities, since we may have to target one of 'em
 	ent->e_ThinkFunc = thinkF_fx_explosion_trail_link;
-	ent->nextthink = level.time + 500;
+	ent->nextthink = level.time + DF3_MsToUs( 500 );
 
 	// Save our position and link us up!
 	G_SetOrigin( ent, ent->s.origin );
@@ -1005,9 +1015,9 @@ void SP_fx_explosion_trail( gentity_t *ent )
 //------------------------------------------
 void fx_target_beam_set_debounce( gentity_t *self )
 {
-	if ( self->wait >= FRAMETIME )
+	if ( DF3_MsFToUs( self->wait ) >= FRAMETIME )
 	{
-		self->attackDebounceTime = level.time + self->wait + Q_irand( -self->random, self->random );
+		self->attackDebounceTime = level.time + DF3_MsFToUs( self->wait ) + DF3_MsToUs( Q_irand( -self->random, self->random ) );
 	}
 	else if ( self->wait < 0 )
 	{
@@ -1015,7 +1025,7 @@ void fx_target_beam_set_debounce( gentity_t *self )
 	}
 	else
 	{
-		self->attackDebounceTime = level.time + FRAMETIME + Q_irand( -self->random, self->random );
+		self->attackDebounceTime = level.time + FRAMETIME + DF3_MsToUs( Q_irand( -self->random, self->random ) );
 	}
 }
 
@@ -1095,7 +1105,7 @@ void fx_target_beam_fire_start( gentity_t *self )
 	fx_target_beam_set_debounce( self );
 	self->e_ThinkFunc		= thinkF_fx_target_beam_think;
 	self->nextthink			= level.time + FRAMETIME;
-	self->painDebounceTime	= level.time + self->speed + Q_irand( -500, 500 );
+	self->painDebounceTime	= level.time + DF3_MsFToUs( self->speed ) + DF3_MsToUs( Q_irand( -500, 500 ) );
 	fx_target_beam_fire( self );
 }
 
@@ -1110,7 +1120,7 @@ void fx_target_beam_use( gentity_t *self, gentity_t *other, gentity_t *activator
 	else if ( self->e_ThinkFunc == thinkF_NULL )
 	{
 		self->e_ThinkFunc	= thinkF_fx_target_beam_think;
-		self->nextthink		= level.time + 50;
+		self->nextthink		= level.time + DF3_MsToUs( 50 );
 	}
 	else
 	{
@@ -1203,9 +1213,9 @@ void SP_fx_target_beam( gentity_t *ent )
 	ent->wait	*= 1000;
 	ent->random *= 1000;
 
-	if ( ent->speed < FRAMETIME )
+	if ( ent->speed < DF3_UsToMsF( FRAMETIME ) )
 	{
-		ent->speed = FRAMETIME;
+		ent->speed = DF3_UsToMsF( FRAMETIME );
 	}
 
 	G_SpawnInt( "damage", "0", &ent->damage );
@@ -1218,7 +1228,7 @@ void SP_fx_target_beam( gentity_t *ent )
 	else
 	{
 		G_SpawnString( "fxFile2", "env/targ_beam_impact", &ent->cameraGroup );
-		ent->delay = G_EffectIndex( ent->cameraGroup );
+		ent->delay = ( G_EffectIndex( ent->cameraGroup ) );
 	}
 
 	ent->fxID = G_EffectIndex( ent->fxFile );

@@ -85,7 +85,7 @@ static void WP_BowcasterMainFire( gentity_t *ent )
 		}
 	}
 
-	count = ( level.time - ent->client->ps.weaponChargeTime ) / BOWCASTER_CHARGE_UNIT;
+	count = (int)( ( level.time - ent->client->ps.weaponChargeTime ) / DF3_MsFToUs( BOWCASTER_CHARGE_UNIT ) );
 
 	if ( count < 1 )
 	{

@@ -95,7 +95,7 @@ void MineMonster_Patrol( void )
 	{
 		if ( TIMER_Done( NPC, "patrolTime" ))
 		{
-			TIMER_Set( NPC, "patrolTime", Q_flrand(-1.0f, 1.0f) * 5000 + 5000 );
+			TIMER_Set( NPC, "patrolTime", DF3_MsFToUs( Q_flrand(-1.0f, 1.0f) * 5000 + 5000 ) );
 		}
 	}
 
@@ -168,37 +168,37 @@ void MineMonster_Attack( void )
 						|| Q_flrand(0.0f, 1.0f) > 0.8f ))
 		{
 			// Going to do ATTACK4
-			TIMER_Set( NPC, "attacking", 1750 + Q_flrand(0.0f, 1.0f) * 200 );
+			TIMER_Set( NPC, "attacking", DF3_MsFToUs( 1750 + Q_flrand(0.0f, 1.0f) * 200 ) );
 			NPC_SetAnim( NPC, SETANIM_BOTH, BOTH_ATTACK4, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD );
 
-			TIMER_Set( NPC, "attack2_dmg", 950 ); // level two damage
+			TIMER_Set( NPC, "attack2_dmg", DF3_MsToUs( 950 ) ); // level two damage
 		}
 		else if ( Q_flrand(0.0f, 1.0f) > 0.5f )
 		{
 			if ( Q_flrand(0.0f, 1.0f) > 0.8f )
 			{
 				// Going to do ATTACK3, (rare)
-				TIMER_Set( NPC, "attacking", 850 );
+				TIMER_Set( NPC, "attacking", DF3_MsToUs( 850 ) );
 				NPC_SetAnim( NPC, SETANIM_BOTH, BOTH_ATTACK3, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD );
 
-				TIMER_Set( NPC, "attack2_dmg", 400 ); // level two damage
+				TIMER_Set( NPC, "attack2_dmg", DF3_MsToUs( 400 ) ); // level two damage
 			}
 			else
 			{
 				// Going to do ATTACK1
-				TIMER_Set( NPC, "attacking", 850 );
+				TIMER_Set( NPC, "attacking", DF3_MsToUs( 850 ) );
 				NPC_SetAnim( NPC, SETANIM_BOTH, BOTH_ATTACK1, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD );
 
-				TIMER_Set( NPC, "attack1_dmg", 450 ); // level one damage
+				TIMER_Set( NPC, "attack1_dmg", DF3_MsToUs( 450 ) ); // level one damage
 			}
 		}
 		else
 		{
 			// Going to do ATTACK2
-			TIMER_Set( NPC, "attacking", 1250 );
+			TIMER_Set( NPC, "attacking", DF3_MsToUs( 1250 ) );
 			NPC_SetAnim( NPC, SETANIM_BOTH, BOTH_ATTACK2, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD );
 
-			TIMER_Set( NPC, "attack1_dmg", 700 ); // level one damage
+			TIMER_Set( NPC, "attack1_dmg", DF3_MsToUs( 700 ) ); // level one damage
 		}
 	}
 	else
@@ -270,7 +270,7 @@ void NPC_MineMonster_Pain( gentity_t *self, gentity_t *inflictor, gentity_t *oth
 		TIMER_Remove( self, "attacking" );
 		TIMER_Remove( self, "attacking1_dmg" );
 		TIMER_Remove( self, "attacking2_dmg" );
-		TIMER_Set( self, "takingPain", 1350 );
+		TIMER_Set( self, "takingPain", DF3_MsToUs( 1350 ) );
 
 		VectorCopy( self->NPC->lastPathAngles, self->s.angles );
 

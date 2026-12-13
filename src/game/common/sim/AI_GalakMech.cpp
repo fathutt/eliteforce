@@ -84,9 +84,10 @@ void NPC_GalakMech_Init( gentity_t *ent )
 	if (ent->NPC->behaviorState != BS_CINEMATIC)
 	{
 		ent->client->ps.stats[STAT_ARMOR] = GALAK_SHIELD_HEALTH;
-		ent->NPC->investigateCount = ent->NPC->investigateDebounceTime = 0;
+		ent->NPC->investigateCount = 0;
+		ent->NPC->investigateDebounceTime = 0;
 		ent->flags |= FL_SHIELDED;//reflect normal shots
-		ent->client->ps.powerups[PW_GALAK_SHIELD] = Q3_INFINITE;//temp, for effect
+		ent->client->ps.powerups[PW_GALAK_SHIELD] = TIME_INFINITE;//temp, for effect
 		ent->fx_time = level.time;
 		VectorSet( ent->mins, -60, -60, -24 );
 		VectorSet( ent->maxs, 60, 60, 80 );
@@ -153,10 +154,10 @@ GM_Dying
 
 void GM_Dying( gentity_t *self )
 {
-	if ( level.time - self->s.time < 4000 )
+	if ( level.time - self->s.time < DF3_MsToUs( 4000 ) )
 	{//FIXME: need a real effect
 		self->s.powerups |= ( 1 << PW_SHOCKED );
-		self->client->ps.powerups[PW_SHOCKED] = level.time + 1000;
+		self->client->ps.powerups[PW_SHOCKED] = level.time + DF3_MsToUs( 1000 );
 		if ( TIMER_Done( self, "dyingExplosion" ) )
 		{
 			int	newBolt;
@@ -235,7 +236,7 @@ void GM_Dying( gentity_t *self )
 				break;
 			}
 
-			TIMER_Set( self, "dyingExplosion", Q_irand( 300, 1100 ) );
+			TIMER_Set( self, "dyingExplosion", DF3_MsToUs( Q_irand( 300, 1100 ) ) );
 		}
 	}
 	else
@@ -315,7 +316,7 @@ void NPC_GM_Pain( gentity_t *self, gentity_t *inflictor, gentity_t *attacker, co
 				self->count++;
 				self->NPC->blockedSpeechDebounceTime = 0;
 				G_AddVoiceEvent( self, speech, Q_irand( 3000, 5000 ) );
-				self->delay = level.time + Q_irand( 5000, 7000 );
+				self->delay = level.time + DF3_MsToUs( Q_irand( 5000, 7000 ) );
 			}
 		}
 		else
@@ -327,7 +328,7 @@ void NPC_GM_Pain( gentity_t *self, gentity_t *inflictor, gentity_t *attacker, co
 	{
 		NPC_SetPainEvent( self );
 		self->s.powerups |= ( 1 << PW_SHOCKED );
-		self->client->ps.powerups[PW_SHOCKED] = level.time + Q_irand( 500, 2500 );
+		self->client->ps.powerups[PW_SHOCKED] = level.time + DF3_MsToUs( Q_irand( 500, 2500 ) );
 	}
 
 	if ( inflictor && inflictor->lastEnemy == self )
@@ -338,11 +339,11 @@ void NPC_GM_Pain( gentity_t *self, gentity_t *inflictor, gentity_t *attacker, co
 			{
 				self->NPC->scriptFlags &= ~SCF_ALT_FIRE;
 				self->alt_fire = qfalse;
-				TIMER_Set( self, "noLob", Q_irand( 2000, 6000 ) );
+				TIMER_Set( self, "noLob", DF3_MsToUs( Q_irand( 2000, 6000 ) ) );
 			}
 			else
 			{//hopefully this will make us fire the laser
-				TIMER_Set( self, "noLob", Q_irand( 1000, 2000 ) );
+				TIMER_Set( self, "noLob", DF3_MsToUs( Q_irand( 1000, 2000 ) ) );
 			}
 		}
 		else if ( mod == MOD_REPEATER && !Q_irand( 0, 5 ) )
@@ -351,11 +352,11 @@ void NPC_GM_Pain( gentity_t *self, gentity_t *inflictor, gentity_t *attacker, co
 			{
 				self->NPC->scriptFlags |= SCF_ALT_FIRE;
 				self->alt_fire = qtrue;
-				TIMER_Set( self, "noRapid", Q_irand( 2000, 6000 ) );
+				TIMER_Set( self, "noRapid", DF3_MsToUs( Q_irand( 2000, 6000 ) ) );
 			}
 			else
 			{//hopefully this will make us fire the laser
-				TIMER_Set( self, "noRapid", Q_irand( 1000, 2000 ) );
+				TIMER_Set( self, "noRapid", DF3_MsToUs( Q_irand( 1000, 2000 ) ) );
 			}
 		}
 	}
@@ -459,7 +460,7 @@ static void GM_CheckMoveState( void )
 		{//either hit our navgoal or our navgoal was not a crucial (scripted) one (maybe a combat point) and we're scouting and found our enemy
 			NPC_ReachedGoal();
 			//don't attack right away
-			TIMER_Set( NPC, "attackDelay", Q_irand( 250, 500 ) );	//FIXME: Slant for difficulty levels
+			TIMER_Set( NPC, "attackDelay", DF3_MsToUs( Q_irand( 250, 500 ) ) );	//FIXME: Slant for difficulty levels
 			return;
 		}
 	}
@@ -486,7 +487,7 @@ static void GM_CheckFireState( void )
 	//See if we should continue to fire on their last position
 	if ( !hitAlly && NPCInfo->enemyLastSeenTime > 0 )
 	{
-		if ( level.time - NPCInfo->enemyLastSeenTime < 10000 )
+		if ( level.time - NPCInfo->enemyLastSeenTime < DF3_MsToUs( 10000 ) )
 		{
 			if ( !Q_irand( 0, 10 ) )
 			{
@@ -523,7 +524,7 @@ static void GM_CheckFireState( void )
 				{//impact would be too close to me
 					tooClose = qtrue;
 				}
-				else if ( level.time - NPCInfo->enemyLastSeenTime > 5000 )
+				else if ( level.time - NPCInfo->enemyLastSeenTime > DF3_MsToUs( 5000 ) )
 				{//we've haven't seen them in the last 5 seconds
 					//see if it's too far from where he is
 					distThreshold = 65536/*256*256*/;//default
@@ -566,7 +567,7 @@ void NPC_GM_StartLaser( void )
 		//warm up for the beam attack
 		NPC_SetAnim( NPC, SETANIM_TORSO, TORSO_RAISEWEAP2, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
 		TIMER_Set( NPC, "beamDelay", NPC->client->ps.torsoAnimTimer );
-		TIMER_Set( NPC, "attackDelay", NPC->client->ps.torsoAnimTimer+3000 );
+		TIMER_Set( NPC, "attackDelay", NPC->client->ps.torsoAnimTimer + DF3_MsToUs( 3000 ) );
 		NPC->lockCount = 1;
 		//turn on warmup effect
 		G_PlayEffect( "galak/beam_warmup", NPC->s.number );
@@ -583,8 +584,8 @@ void GM_StartGloat( void )
 	gi.G2API_SetSurfaceOnOff( &NPC->ghoul2[NPC->playerModel], "torso_collar_off", TURN_ON );
 	gi.G2API_SetSurfaceOnOff( &NPC->ghoul2[NPC->playerModel], "torso_galaktorso_off", TURN_ON );
 	NPC_SetAnim( NPC, SETANIM_BOTH, BOTH_STAND2TO1, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
-	NPC->client->ps.legsAnimTimer += 500;
-	NPC->client->ps.torsoAnimTimer += 500;
+	NPC->client->ps.legsAnimTimer += DF3_MsToUs( 500 );
+	NPC->client->ps.torsoAnimTimer += DF3_MsToUs( 500 );
 }
 /*
 -------------------------
@@ -607,39 +608,39 @@ void NPC_BSGM_Attack( void )
 	{//my enemy is dead
 		if ( NPC->client->ps.torsoAnim == BOTH_STAND2TO1 )
 		{
-			if ( NPC->client->ps.torsoAnimTimer <= 500 )
+			if ( NPC->client->ps.torsoAnimTimer <= DF3_MsToUs( 500 ) )
 			{
 				G_AddVoiceEvent( NPC, Q_irand( EV_VICTORY1, EV_VICTORY3 ), 3000 );
 				NPC_SetAnim( NPC, SETANIM_BOTH, BOTH_TRIUMPHANT1START, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
-				NPC->client->ps.legsAnimTimer += 500;
-				NPC->client->ps.torsoAnimTimer += 500;
+				NPC->client->ps.legsAnimTimer += DF3_MsToUs( 500 );
+				NPC->client->ps.torsoAnimTimer += DF3_MsToUs( 500 );
 			}
 		}
 		else if ( NPC->client->ps.torsoAnim == BOTH_TRIUMPHANT1START )
 		{
-			if ( NPC->client->ps.torsoAnimTimer <= 500 )
+			if ( NPC->client->ps.torsoAnimTimer <= DF3_MsToUs( 500 ) )
 			{
 				NPC_SetAnim( NPC, SETANIM_BOTH, BOTH_TRIUMPHANT1STARTGESTURE, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
-				NPC->client->ps.legsAnimTimer += 500;
-				NPC->client->ps.torsoAnimTimer += 500;
+				NPC->client->ps.legsAnimTimer += DF3_MsToUs( 500 );
+				NPC->client->ps.torsoAnimTimer += DF3_MsToUs( 500 );
 			}
 		}
 		else if ( NPC->client->ps.torsoAnim == BOTH_TRIUMPHANT1STARTGESTURE )
 		{
-			if ( NPC->client->ps.torsoAnimTimer <= 500 )
+			if ( NPC->client->ps.torsoAnimTimer <= DF3_MsToUs( 500 ) )
 			{
 				NPC_SetAnim( NPC, SETANIM_BOTH, BOTH_TRIUMPHANT1STOP, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
-				NPC->client->ps.legsAnimTimer += 500;
-				NPC->client->ps.torsoAnimTimer += 500;
+				NPC->client->ps.legsAnimTimer += DF3_MsToUs( 500 );
+				NPC->client->ps.torsoAnimTimer += DF3_MsToUs( 500 );
 			}
 		}
 		else if ( NPC->client->ps.torsoAnim == BOTH_TRIUMPHANT1STOP )
 		{
-			if ( NPC->client->ps.torsoAnimTimer <= 500 )
+			if ( NPC->client->ps.torsoAnimTimer <= DF3_MsToUs( 500 ) )
 			{
 				NPC_SetAnim( NPC, SETANIM_BOTH, BOTH_STAND1, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
-				NPC->client->ps.legsAnimTimer = -1;
-				NPC->client->ps.torsoAnimTimer = -1;
+				NPC->client->ps.legsAnimTimer = DF3_MsToUs( -1 );
+				NPC->client->ps.torsoAnimTimer = DF3_MsToUs( -1 );
 			}
 		}
 		else if ( NPC->wait )
@@ -715,7 +716,7 @@ void NPC_BSGM_Attack( void )
 					NPC_SetAnim( NPC->enemy, SETANIM_BOTH, BOTH_KNOCKDOWN5, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
 				}
 				//done with the damage
-				NPCInfo->blockedDebounceTime = 1;
+				NPCInfo->blockedDebounceTime = DF3_MsToUs( 1 );
 			}
 		}
 	}
@@ -736,7 +737,7 @@ void NPC_BSGM_Attack( void )
 					laserAnim = BOTH_ATTACK7;
 				}
 				NPC_SetAnim( NPC, SETANIM_BOTH, laserAnim, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
-				TIMER_Set( NPC, "attackDelay", NPC->client->ps.torsoAnimTimer + Q_irand( 1000, 3000 ) );
+				TIMER_Set( NPC, "attackDelay", NPC->client->ps.torsoAnimTimer + DF3_MsToUs( Q_irand( 1000, 3000 ) ) );
 				//turn on beam effect
 				NPC->lockCount = 2;
 				G_PlayEffect( "galak/trace_beam", NPC->s.number );
@@ -809,7 +810,7 @@ void NPC_BSGM_Attack( void )
 			&& NPC->client && (NPC->client->ps.saberEventFlags&SEF_DEFLECTED)
 			&& !Q_irand( 0, 50 ) )
 		{//he's deflecting my shots, switch to the laser or the lob fire for a while
-			TIMER_Set( NPC, "noRapid", Q_irand( 2000, 6000 ) );
+			TIMER_Set( NPC, "noRapid", DF3_MsToUs( Q_irand( 2000, 6000 ) ) );
 			NPCInfo->scriptFlags |= SCF_ALT_FIRE;
 			NPC->alt_fire = qtrue;
 			if ( NPC->locationDamage[HL_GENERIC1] > GENERATOR_HEALTH && (Q_irand( 0, 1 )||enemyDist < MAX_LOB_DIST_SQUARED) )
@@ -837,9 +838,9 @@ void NPC_BSGM_Attack( void )
 				}
 				//FIXME: swing sound
 				NPC_SetAnim( NPC, SETANIM_BOTH, swingAnim, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
-				TIMER_Set( NPC, "attackDelay", NPC->client->ps.torsoAnimTimer + Q_irand( 1000, 3000 ) );
+				TIMER_Set( NPC, "attackDelay", NPC->client->ps.torsoAnimTimer + DF3_MsToUs( Q_irand( 1000, 3000 ) ) );
 				//delay the hurt until the proper point in the anim
-				TIMER_Set( NPC, "smackTime", 600 );
+				TIMER_Set( NPC, "smackTime", DF3_MsToUs( 600 ) );
 				NPCInfo->blockedDebounceTime = 0;
 				//FIXME: say something?
 			}
@@ -928,31 +929,32 @@ void NPC_BSGM_Attack( void )
 	{
 		if ( TIMER_Done( NPC, "talkDebounce" ) && !Q_irand( 0, 10 ) )
 		{
-			if ( NPCInfo->enemyCheckDebounceTime < 8 )
+			int speechCount = (int)NPCInfo->enemyCheckDebounceTime;
+			if ( speechCount < 8 )
 			{
 				int speech = -1;
-				switch( NPCInfo->enemyCheckDebounceTime )
+				switch( speechCount )
 				{
 				case 0:
 				case 1:
 				case 2:
-					speech = EV_CHASE1 + NPCInfo->enemyCheckDebounceTime;
+					speech = EV_CHASE1 + speechCount;
 					break;
 				case 3:
 				case 4:
 				case 5:
-					speech = EV_COVER1 + NPCInfo->enemyCheckDebounceTime-3;
+					speech = EV_COVER1 + speechCount - 3;
 					break;
 				case 6:
 				case 7:
-					speech = EV_ESCAPING1 + NPCInfo->enemyCheckDebounceTime-6;
+					speech = EV_ESCAPING1 + speechCount - 6;
 					break;
 				}
-				NPCInfo->enemyCheckDebounceTime++;
+				NPCInfo->enemyCheckDebounceTime = ( speechCount + 1 );
 				if ( speech != -1 )
 				{
 					G_AddVoiceEvent( NPC, speech, Q_irand( 3000, 5000 ) );
-					TIMER_Set( NPC, "talkDebounce", Q_irand( 5000, 7000 ) );
+					TIMER_Set( NPC, "talkDebounce", DF3_MsToUs( Q_irand( 5000, 7000 ) ) );
 				}
 			}
 		}
@@ -1040,7 +1042,7 @@ void NPC_BSGM_Attack( void )
 				NPC->alt_fire = qfalse;
 				NPC_ChangeWeapon( WP_REPEATER );
 				//keep this weap for a bit
-				TIMER_Set( NPC, "noLob", Q_irand( 500, 1000 ) );
+				TIMER_Set( NPC, "noLob", DF3_MsToUs( Q_irand( 500, 1000 ) ) );
 			}
 			else
 			{
@@ -1145,7 +1147,7 @@ void NPC_BSGM_Attack( void )
 		{//have to do this test because placed turrets are not solid to NPCs (so they don't obstruct navigation)
 			if ( NPC->client->ps.powerups[PW_GALAK_SHIELD] > 0 )
 			{
-				NPC->client->ps.powerups[PW_BATTLESUIT] = level.time + ARMOR_EFFECT_TIME;
+				NPC->client->ps.powerups[PW_BATTLESUIT] = level.time + DF3_MsToUs( ARMOR_EFFECT_TIME );
 				G_Damage( NPC->enemy, NPC, NPC, NULL, NPC->currentOrigin, 100, DAMAGE_NO_KNOCKBACK, MOD_ELECTROCUTE );
 			}
 			else
@@ -1165,7 +1167,7 @@ void NPC_BSGM_Attack( void )
 			//FIXME: debounce this?
 			NPCInfo->touchedByPlayer = NULL;
 			//FIXME: some shield effect?
-			NPC->client->ps.powerups[PW_BATTLESUIT] = level.time + ARMOR_EFFECT_TIME;
+			NPC->client->ps.powerups[PW_BATTLESUIT] = level.time + DF3_MsToUs( ARMOR_EFFECT_TIME );
 			vec3_t	smackDir;
 			VectorSubtract( NPC->enemy->currentOrigin, NPC->currentOrigin, smackDir );
 			smackDir[2] += 30;
@@ -1176,7 +1178,7 @@ void NPC_BSGM_Attack( void )
 			NPC->enemy->s.powerups |= ( 1 << PW_SHOCKED );
 			if ( NPC->enemy->client )
 			{
-				NPC->enemy->client->ps.powerups[PW_SHOCKED] = level.time + 1000;
+				NPC->enemy->client->ps.powerups[PW_SHOCKED] = level.time + DF3_MsToUs( 1000 );
 			}
 			//stop any attacks
 			ucmd.buttons = 0;
@@ -1228,7 +1230,7 @@ void NPC_BSGM_Default( void )
 				{
 					NPCInfo->investigateCount++;
 				}
-				NPCInfo->investigateDebounceTime = level.time + (NPCInfo->investigateCount * 5000);
+				NPCInfo->investigateDebounceTime = level.time + DF3_MsToUs( NPCInfo->investigateCount * 5000 );
 			}
 		}
 		else if ( NPCInfo->investigateDebounceTime < level.time )
@@ -1251,7 +1253,7 @@ void NPC_BSGM_Default( void )
 	}
 	if ( NPC->client->ps.stats[STAT_ARMOR] > 0 )
 	{//armor present
-		NPC->client->ps.powerups[PW_GALAK_SHIELD] = Q3_INFINITE;//temp, for effect
+		NPC->client->ps.powerups[PW_GALAK_SHIELD] = TIME_INFINITE;//temp, for effect
 		gi.G2API_SetSurfaceOnOff( &NPC->ghoul2[NPC->playerModel], "torso_shield_off", TURN_ON );
 	}
 	else

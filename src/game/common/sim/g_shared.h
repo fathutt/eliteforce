@@ -305,7 +305,7 @@ public:
 	vec3_t		muzzleDirOld;
 	//vec3_t		muzzlePointNext;	// Muzzle point one server frame in the future!
 	//vec3_t		muzzleDirNext;
-	int			mPCalcTime;//Last time muzzle point was calced
+	int64_t	mPCalcTime;//Last time muzzle point was calced
 
 	//
 	float		lockYaw;//
@@ -324,12 +324,12 @@ public:
 	vec3_t		eyeAngles;//Where your eyes face
 	int			lookTarget;//Which ent to look at with lookAngles
 	lookMode_t	lookMode;
-	int			lookTargetClearTime;//Time to clear the lookTarget
+	int64_t	lookTargetClearTime;//Time to clear the lookTarget
 	int			lastVoiceVolume;//Last frame's voice volume
 	vec3_t		lastHeadAngles;//Last headAngles, NOT actual facing of head model
 	vec3_t		headBobAngles;//headAngle offsets
 	vec3_t		targetHeadBobAngles;//head bob angles will try to get to targetHeadBobAngles
-	int			lookingDebounceTime;//When we can stop using head looking angle behavior
+	int64_t	lookingDebounceTime;//When we can stop using head looking angle behavior
 	float		legsYaw;//yaw angle your legs are actually rendering at
 
 
@@ -366,7 +366,7 @@ public:
 		saved_game.write<float>(muzzleDir);
 		saved_game.write<float>(muzzlePointOld);
 		saved_game.write<float>(muzzleDirOld);
-		saved_game.write<int32_t>(mPCalcTime);
+		saved_game.write<int64_t>(mPCalcTime);
 		saved_game.write<float>(lockYaw);
 		saved_game.write<float>(headPoint);
 		saved_game.write<float>(headAngles);
@@ -381,12 +381,12 @@ public:
 		saved_game.write<float>(eyeAngles);
 		saved_game.write<int32_t>(lookTarget);
 		saved_game.write<int32_t>(lookMode);
-		saved_game.write<int32_t>(lookTargetClearTime);
+		saved_game.write<int64_t>(lookTargetClearTime);
 		saved_game.write<int32_t>(lastVoiceVolume);
 		saved_game.write<float>(lastHeadAngles);
 		saved_game.write<float>(headBobAngles);
 		saved_game.write<float>(targetHeadBobAngles);
-		saved_game.write<int32_t>(lookingDebounceTime);
+		saved_game.write<int64_t>(lookingDebounceTime);
 		saved_game.write<float>(legsYaw);
 	}
 
@@ -423,7 +423,7 @@ public:
 		saved_game.read<float>(muzzleDir);
 		saved_game.read<float>(muzzlePointOld);
 		saved_game.read<float>(muzzleDirOld);
-		saved_game.read<int32_t>(mPCalcTime);
+		saved_game.read<int64_t>(mPCalcTime);
 		saved_game.read<float>(lockYaw);
 		saved_game.read<float>(headPoint);
 		saved_game.read<float>(headAngles);
@@ -438,12 +438,12 @@ public:
 		saved_game.read<float>(eyeAngles);
 		saved_game.read<int32_t>(lookTarget);
 		saved_game.read<int32_t>(lookMode);
-		saved_game.read<int32_t>(lookTargetClearTime);
+		saved_game.read<int64_t>(lookTargetClearTime);
 		saved_game.read<int32_t>(lastVoiceVolume);
 		saved_game.read<float>(lastHeadAngles);
 		saved_game.read<float>(headBobAngles);
 		saved_game.read<float>(targetHeadBobAngles);
-		saved_game.read<int32_t>(lookingDebounceTime);
+		saved_game.read<int64_t>(lookingDebounceTime);
 		saved_game.read<float>(legsYaw);
 	}
 }; // renderInfo_t
@@ -660,7 +660,7 @@ public:
 	qboolean	localClient;		// true if "ip" info key is "localhost"
 	char		netname[34];
 	int			maxHealth;			// for handicapping
-	int			enterTime;			// level.time the client entered the game
+	int64_t	enterTime;			// level.time the client entered the game
 	short		cmd_angles[3];		// angles sent over in the last command
 
 	playerTeamState_t teamState;	// status in teamplay games
@@ -675,7 +675,7 @@ public:
 		saved_game.write<int8_t>(netname);
 		saved_game.skip(2);
 		saved_game.write<int32_t>(maxHealth);
-		saved_game.write<int32_t>(enterTime);
+		saved_game.write<int64_t>(enterTime);
 		saved_game.write<int16_t>(cmd_angles);
 		saved_game.skip(2);
 		saved_game.write<>(teamState);
@@ -690,7 +690,7 @@ public:
 		saved_game.read<int8_t>(netname);
 		saved_game.skip(2);
 		saved_game.read<int32_t>(maxHealth);
-		saved_game.read<int32_t>(enterTime);
+		saved_game.read<int64_t>(enterTime);
 		saved_game.read<int16_t>(cmd_angles);
 		saved_game.skip(2);
 		saved_game.read<>(teamState);
@@ -742,7 +742,7 @@ public:
 	clientPersistant_t	pers;
 	clientSession_t		sess;
 
-	int			lastCmdTime;		// level.time of last usercmd_t, for EF_CONNECTION
+	int64_t	lastCmdTime;		// level.time of last usercmd_t, for EF_CONNECTION
 
 	usercmd_t	usercmd;			// most recent usercmd
 
@@ -764,30 +764,30 @@ public:
 	int			accurateCount;		// for "impressive" reward sound
 
 	// timers
-	int			respawnTime;		// can respawn when time > this, force after g_forcerespwan
-	int			inactivityTime;		// kick players when time > this
+	int64_t	respawnTime;		// can respawn when time > this, force after g_forcerespwan
+	int64_t	inactivityTime;		// kick players when time > this
 	qboolean	inactivityWarning;	// qtrue if the five seoond warning has been given
-	int			idleTime;			// for playing idleAnims
+	int64_t	idleTime;			// for playing idleAnims
 
-	int			airOutTime;
+	int64_t	airOutTime;
 
 	// timeResidual is used to handle events that happen every second
 	// like health / armor countdowns and regeneration
-	int			timeResidual;
+	int64_t	timeResidual;
 
 	// Facial Expression Timers
 
-	float		facial_blink;		// time before next blink. If a minus value, we are in blink mode
-	float		facial_timer;		// time before next alert, frown or smile. If a minus value, we are in anim mode
+	int64_t	facial_blink;		// time before next blink. If a minus value, we are in blink mode
+	int64_t	facial_timer;		// time before next alert, frown or smile. If a minus value, we are in anim mode
 	int			facial_anim;		// anim to show in anim mode
-	float		facial_frown;		// time before next frown. If a minus value, we are in frown mode
-	float		facial_aux;			// time before next aux. If a minus value, we are in aux mode
+	int64_t	facial_frown;		// time before next frown. If a minus value, we are in frown mode
+	int64_t	facial_aux;			// time before next aux. If a minus value, we are in aux mode
 
 	//Client info - updated when ClientInfoChanged is called, instead of using configstrings
 	clientInfo_t	clientInfo;
 	movetype_t		moveType;
-	int				jetPackTime;
-	int				fireDelay;		//msec to delay calling G_FireWeapon after EV_FIREWEAPON event is called
+	int64_t		jetPackTime;
+	int64_t		fireDelay;		//usec to delay calling G_FireWeapon after EV_FIREWEAPON event is called
 
 	// WHEN THE SELECTION OVERLAY WAS LAST MOVED, so that the game can take it
 	// down again. The cgame sends "selcursor" when the player scrolls, and the
@@ -796,10 +796,10 @@ public:
 	// rather than in the client means no second command has to arrive to say
 	// "now hide it", and no timer has to exist in two places to be got wrong
 	// in one of them.
-	int				hudSelectTime;
+	int64_t		hudSelectTime;
 
 	// The time at which a breath should be triggered. -Aurelio
-	int				breathPuffTime;
+	int64_t		breathPuffTime;
 
 	//Used to be in gentity_t, now here.. mostly formation stuff
 	team_t		playerTeam;
@@ -836,28 +836,28 @@ public:
 	int			standheight;
 	int			crouchheight;
 	int			poisonDamage;				// Amount of poison damage to be given
-	int			poisonTime;					// When to apply poison damage
-	int			slopeRecalcTime;			// debouncer for slope-foot-height-diff calcing
+	int64_t	poisonTime;					// When to apply poison damage
+	int64_t	slopeRecalcTime;			// debouncer for slope-foot-height-diff calcing
 
 	vec3_t		pushVec;
-	int			pushVecTime;
+	int64_t	pushVecTime;
 
-	int			noRagTime; //don't do ragdoll stuff if > level.time
+	int64_t	noRagTime; //don't do ragdoll stuff if > level.time
 	qboolean	isRagging;
 	int			overridingBones; //dragging body or doing something else to override one or more ragdoll effector's/pcj's
 
 	vec3_t		ragLastOrigin; //keeping track of positions between rags while dragging corpses
-	int			ragLastOriginTime;
+	int64_t	ragLastOriginTime;
 
 	//push refraction effect vars
-	int			pushEffectFadeTime;
+	int64_t	pushEffectFadeTime;
 	vec3_t		pushEffectOrigin;
 
 	//Rocket locking vars for non-player clients (only Vehicles use these right now...)
 	int			rocketLockIndex;
-	float		rocketLastValidTime;
-	float		rocketLockTime;
-	float		rocketTargetTime;
+	int64_t	rocketLastValidTime;
+	int64_t	rocketLockTime;
+	int64_t	rocketTargetTime;
 
 	//for trigger_space brushes
 	int			inSpaceSuffocation;
@@ -871,7 +871,7 @@ public:
 		saved_game.write<>(pers);
 		saved_game.write<>(sess);
 		saved_game.write<int32_t>(noclip);
-		saved_game.write<int32_t>(lastCmdTime);
+		saved_game.write<int64_t>(lastCmdTime);
 		saved_game.write<>(usercmd);
 		saved_game.write<int32_t>(buttons);
 		saved_game.write<int32_t>(oldbuttons);
@@ -884,22 +884,22 @@ public:
 		saved_game.write<int8_t>(forced_forwardmove);
 		saved_game.write<int8_t>(forced_rightmove);
 		saved_game.write<int32_t>(accurateCount);
-		saved_game.write<int32_t>(respawnTime);
-		saved_game.write<int32_t>(inactivityTime);
+		saved_game.write<int64_t>(respawnTime);
+		saved_game.write<int64_t>(inactivityTime);
 		saved_game.write<int32_t>(inactivityWarning);
-		saved_game.write<int32_t>(idleTime);
-		saved_game.write<int32_t>(airOutTime);
-		saved_game.write<int32_t>(timeResidual);
-		saved_game.write<float>(facial_blink);
-		saved_game.write<float>(facial_timer);
+		saved_game.write<int64_t>(idleTime);
+		saved_game.write<int64_t>(airOutTime);
+		saved_game.write<int64_t>(timeResidual);
+		saved_game.write<int64_t>(facial_blink);
+		saved_game.write<int64_t>(facial_timer);
 		saved_game.write<int32_t>(facial_anim);
-		saved_game.write<float>(facial_frown);
-		saved_game.write<float>(facial_aux);
+		saved_game.write<int64_t>(facial_frown);
+		saved_game.write<int64_t>(facial_aux);
 		saved_game.write<>(clientInfo);
 		saved_game.write<int32_t>(moveType);
-		saved_game.write<int32_t>(jetPackTime);
-		saved_game.write<int32_t>(fireDelay);
-		saved_game.write<int32_t>(breathPuffTime);
+		saved_game.write<int64_t>(jetPackTime);
+		saved_game.write<int64_t>(fireDelay);
+		saved_game.write<int64_t>(breathPuffTime);
 		saved_game.write<int32_t>(playerTeam);
 		saved_game.write<int32_t>(enemyTeam);
 		saved_game.write<int32_t>(squadname);
@@ -924,21 +924,21 @@ public:
 		saved_game.write<int32_t>(standheight);
 		saved_game.write<int32_t>(crouchheight);
 		saved_game.write<int32_t>(poisonDamage);
-		saved_game.write<int32_t>(poisonTime);
-		saved_game.write<int32_t>(slopeRecalcTime);
+		saved_game.write<int64_t>(poisonTime);
+		saved_game.write<int64_t>(slopeRecalcTime);
 		saved_game.write<float>(pushVec);
-		saved_game.write<int32_t>(pushVecTime);
-		saved_game.write<int32_t>(noRagTime);
+		saved_game.write<int64_t>(pushVecTime);
+		saved_game.write<int64_t>(noRagTime);
 		saved_game.write<int32_t>(isRagging);
 		saved_game.write<int32_t>(overridingBones);
 		saved_game.write<float>(ragLastOrigin);
-		saved_game.write<int32_t>(ragLastOriginTime);
-		saved_game.write<int32_t>(pushEffectFadeTime);
+		saved_game.write<int64_t>(ragLastOriginTime);
+		saved_game.write<int64_t>(pushEffectFadeTime);
 		saved_game.write<float>(pushEffectOrigin);
 		saved_game.write<int32_t>(rocketLockIndex);
-		saved_game.write<float>(rocketLastValidTime);
-		saved_game.write<float>(rocketLockTime);
-		saved_game.write<float>(rocketTargetTime);
+		saved_game.write<int64_t>(rocketLastValidTime);
+		saved_game.write<int64_t>(rocketLockTime);
+		saved_game.write<int64_t>(rocketTargetTime);
 		saved_game.write<int32_t>(inSpaceSuffocation);
 		saved_game.write<int32_t>(inSpaceIndex);
 	}
@@ -950,7 +950,7 @@ public:
 		saved_game.read<>(pers);
 		saved_game.read<>(sess);
 		saved_game.read<int32_t>(noclip);
-		saved_game.read<int32_t>(lastCmdTime);
+		saved_game.read<int64_t>(lastCmdTime);
 		saved_game.read<>(usercmd);
 		saved_game.read<int32_t>(buttons);
 		saved_game.read<int32_t>(oldbuttons);
@@ -963,22 +963,22 @@ public:
 		saved_game.read<int8_t>(forced_forwardmove);
 		saved_game.read<int8_t>(forced_rightmove);
 		saved_game.read<int32_t>(accurateCount);
-		saved_game.read<int32_t>(respawnTime);
-		saved_game.read<int32_t>(inactivityTime);
+		saved_game.read<int64_t>(respawnTime);
+		saved_game.read<int64_t>(inactivityTime);
 		saved_game.read<int32_t>(inactivityWarning);
-		saved_game.read<int32_t>(idleTime);
-		saved_game.read<int32_t>(airOutTime);
-		saved_game.read<int32_t>(timeResidual);
-		saved_game.read<float>(facial_blink);
-		saved_game.read<float>(facial_timer);
+		saved_game.read<int64_t>(idleTime);
+		saved_game.read<int64_t>(airOutTime);
+		saved_game.read<int64_t>(timeResidual);
+		saved_game.read<int64_t>(facial_blink);
+		saved_game.read<int64_t>(facial_timer);
 		saved_game.read<int32_t>(facial_anim);
-		saved_game.read<float>(facial_frown);
-		saved_game.read<float>(facial_aux);
+		saved_game.read<int64_t>(facial_frown);
+		saved_game.read<int64_t>(facial_aux);
 		saved_game.read<>(clientInfo);
 		saved_game.read<int32_t>(moveType);
-		saved_game.read<int32_t>(jetPackTime);
-		saved_game.read<int32_t>(fireDelay);
-		saved_game.read<int32_t>(breathPuffTime);
+		saved_game.read<int64_t>(jetPackTime);
+		saved_game.read<int64_t>(fireDelay);
+		saved_game.read<int64_t>(breathPuffTime);
 		saved_game.read<int32_t>(playerTeam);
 		saved_game.read<int32_t>(enemyTeam);
 		saved_game.read<int32_t>(squadname);
@@ -1003,21 +1003,21 @@ public:
 		saved_game.read<int32_t>(standheight);
 		saved_game.read<int32_t>(crouchheight);
 		saved_game.read<int32_t>(poisonDamage);
-		saved_game.read<int32_t>(poisonTime);
-		saved_game.read<int32_t>(slopeRecalcTime);
+		saved_game.read<int64_t>(poisonTime);
+		saved_game.read<int64_t>(slopeRecalcTime);
 		saved_game.read<float>(pushVec);
-		saved_game.read<int32_t>(pushVecTime);
-		saved_game.read<int32_t>(noRagTime);
+		saved_game.read<int64_t>(pushVecTime);
+		saved_game.read<int64_t>(noRagTime);
 		saved_game.read<int32_t>(isRagging);
 		saved_game.read<int32_t>(overridingBones);
 		saved_game.read<float>(ragLastOrigin);
-		saved_game.read<int32_t>(ragLastOriginTime);
-		saved_game.read<int32_t>(pushEffectFadeTime);
+		saved_game.read<int64_t>(ragLastOriginTime);
+		saved_game.read<int64_t>(pushEffectFadeTime);
 		saved_game.read<float>(pushEffectOrigin);
 		saved_game.read<int32_t>(rocketLockIndex);
-		saved_game.read<float>(rocketLastValidTime);
-		saved_game.read<float>(rocketLockTime);
-		saved_game.read<float>(rocketTargetTime);
+		saved_game.read<int64_t>(rocketLastValidTime);
+		saved_game.read<int64_t>(rocketLockTime);
+		saved_game.read<int64_t>(rocketTargetTime);
 		saved_game.read<int32_t>(inSpaceSuffocation);
 		saved_game.read<int32_t>(inSpaceIndex);
 	}
@@ -1119,9 +1119,9 @@ Ghoul2 Insert End
 	char		*model;				// Normal model, or legs model on tri-models
 	char		*model2;			// Torso model
 
-	int			freetime;			// sv.time when the object was freed
+	int64_t	freetime;			// sv.time when the object was freed
 
-	int			eventTime;			// events will be cleared EVENT_VALID_MSEC after set
+	int64_t	eventTime;			// events will be cleared EVENT_VALID_MSEC after set
 	qboolean	freeAfterEvent;
 	qboolean	unlinkAfterEvent;
 //	qboolean	unlinkAfterEvent;
@@ -1134,12 +1134,12 @@ Ghoul2 Insert End
 //	moveInfo_t	moveInfo;		//FIXME: use this more?
 	float		speed;
 	float		resultspeed;
-	int			lastMoveTime;
+	int64_t	lastMoveTime;
 	vec3_t		movedir;
 	vec3_t		lastOrigin;			//Where you were last frame
 	vec3_t		lastAngles;			//Where you were looking last frame
 	float		mass;				//How heavy you are
-	int			lastImpact;			//Last time you impacted something
+	int64_t	lastImpact;			//Last time you impacted something
 
 //Variables reflecting environment
 	int			watertype;
@@ -1165,11 +1165,11 @@ Ghoul2 Insert End
 
 	int		roff_ctr;		// current roff frame we are playing
 
-	int			next_roff_time;
-	int			fx_time;		// timer for beam in/out effects.
+	int64_t	next_roff_time;
+	int64_t	fx_time;		// timer for beam in/out effects.
 
 //Think Functions
-	int			nextthink;//Used to determine if it's time to call e_ThinkFunc again
+	int64_t	nextthink;//Used to determine if it's time to call e_ThinkFunc again
 	thinkFunc_t		e_ThinkFunc;//Called once every game frame for every ent
 	clThinkFunc_t	e_clThinkFunc;//Think func for equivalent centity
 	reachedFunc_t	e_ReachedFunc;// movers call this when hitting endpoint
@@ -1205,17 +1205,17 @@ Ghoul2 Insert End
 //Timing variables, counters and debounce times
 	float		wait;
 	float		random;
-	int			delay;
+	int64_t	delay;
 	qboolean	alt_fire;
 	int			count;
 	int			bounceCount;
-	int			fly_sound_debounce_time;	// wind tunnel
-	int			painDebounceTime;
-	int			disconnectDebounceTime;
-	int			attackDebounceTime;
-	int			pushDebounceTime;
-	int			aimDebounceTime;
-	int			useDebounceTime;
+	int64_t	fly_sound_debounce_time;	// wind tunnel
+	int64_t	painDebounceTime;
+	int64_t	disconnectDebounceTime;
+	int64_t	attackDebounceTime;
+	int64_t	pushDebounceTime;
+	int64_t	aimDebounceTime;
+	int64_t	useDebounceTime;
 
 //Unions for miscellaneous fields used under very specific circumstances
 	union
@@ -1230,15 +1230,15 @@ Ghoul2 Insert End
 	int			waypoint;			//Set once per frame, if you've moved, and if someone asks
 	int			wayedge;			//Used by doors and breakable things to know what edge goes through them
 	int			lastWaypoint;		//To make sure you don't double-back
-	int			lastInAirTime;
+	int64_t	lastInAirTime;
 	int			lastValidWaypoint;	//ALWAYS valid -used for tracking someone you lost
-	int			noWaypointTime;		//Debouncer - so don't keep checking every waypoint in existance every frame that you can't find one
+	int64_t	noWaypointTime;		//Debouncer - so don't keep checking every waypoint in existance every frame that you can't find one
 	int			combatPoint;
 	vec3_t		followPos;
-	int			followPosRecalcTime;
+	int64_t	followPosRecalcTime;
 	int			followPosWaypoint;
 	int			failedWaypoints[MAX_FAILED_NODES];
-	int			failedWaypointCheckTime;
+	int64_t	failedWaypointCheckTime;
 
 //Animation
 	qboolean	loopAnim;
@@ -1248,16 +1248,16 @@ Ghoul2 Insert End
 //Script/ICARUS-related fields
 	int				m_iIcarusID;
 	int				taskID[NUM_TIDS];
-	int				voiceEndTime;	// level.time a voice line of this entity ends; see G_IsTalking
+	int64_t		voiceEndTime;	// level.time a voice line of this entity ends; see G_IsTalking
 	parms_t			*parms;
 	char		*behaviorSet[NUM_BSETS];
 	char		*script_targetname;
-	int			delayScriptTime;
+	int64_t	delayScriptTime;
 	char		*fullName;
 
 // Ambient sound info
 	char			*soundSet;	//Only used for local sets
-	int				setTime;
+	int64_t		setTime;
 
 //Used by cameras to locate subjects
 	char			*cameraGroup;
@@ -1378,7 +1378,7 @@ Ghoul2 Insert End
 	//int			color;
 
 	//Force effects
-	int			forcePushTime;
+	int64_t	forcePushTime;
 	int			forcePuller;	//who force-pulled me (so we don't damage them if we hit them)
 
 
@@ -1406,20 +1406,20 @@ Ghoul2 Insert End
 		saved_game.write<int32_t>(flags);
 		saved_game.write<int32_t>(model);
 		saved_game.write<int32_t>(model2);
-		saved_game.write<int32_t>(freetime);
-		saved_game.write<int32_t>(eventTime);
+		saved_game.write<int64_t>(freetime);
+		saved_game.write<int64_t>(eventTime);
 		saved_game.write<int32_t>(freeAfterEvent);
 		saved_game.write<int32_t>(unlinkAfterEvent);
 		saved_game.write<float>(physicsBounce);
 		saved_game.write<int32_t>(clipmask);
 		saved_game.write<float>(speed);
 		saved_game.write<float>(resultspeed);
-		saved_game.write<int32_t>(lastMoveTime);
+		saved_game.write<int64_t>(lastMoveTime);
 		saved_game.write<float>(movedir);
 		saved_game.write<float>(lastOrigin);
 		saved_game.write<float>(lastAngles);
 		saved_game.write<float>(mass);
-		saved_game.write<int32_t>(lastImpact);
+		saved_game.write<int64_t>(lastImpact);
 		saved_game.write<int32_t>(watertype);
 		saved_game.write<int32_t>(waterlevel);
 		saved_game.write<int16_t>(wupdate);
@@ -1434,9 +1434,9 @@ Ghoul2 Insert End
 		saved_game.write<int32_t>(team);
 		saved_game.write<int32_t>(roff);
 		saved_game.write<int32_t>(roff_ctr);
-		saved_game.write<int32_t>(next_roff_time);
-		saved_game.write<int32_t>(fx_time);
-		saved_game.write<int32_t>(nextthink);
+		saved_game.write<int64_t>(next_roff_time);
+		saved_game.write<int64_t>(fx_time);
+		saved_game.write<int64_t>(nextthink);
 		saved_game.write<int32_t>(e_ThinkFunc);
 		saved_game.write<int32_t>(e_clThinkFunc);
 		saved_game.write<int32_t>(e_ReachedFunc);
@@ -1464,44 +1464,44 @@ Ghoul2 Insert End
 		saved_game.write<int32_t>(lastEnemy);
 		saved_game.write<float>(wait);
 		saved_game.write<float>(random);
-		saved_game.write<int32_t>(delay);
+		saved_game.write<int64_t>(delay);
 		saved_game.write<int32_t>(alt_fire);
 		saved_game.write<int32_t>(count);
 		saved_game.write<int32_t>(bounceCount);
-		saved_game.write<int32_t>(fly_sound_debounce_time);
-		saved_game.write<int32_t>(painDebounceTime);
-		saved_game.write<int32_t>(disconnectDebounceTime);
-		saved_game.write<int32_t>(attackDebounceTime);
-		saved_game.write<int32_t>(pushDebounceTime);
-		saved_game.write<int32_t>(aimDebounceTime);
-		saved_game.write<int32_t>(useDebounceTime);
+		saved_game.write<int64_t>(fly_sound_debounce_time);
+		saved_game.write<int64_t>(painDebounceTime);
+		saved_game.write<int64_t>(disconnectDebounceTime);
+		saved_game.write<int64_t>(attackDebounceTime);
+		saved_game.write<int64_t>(pushDebounceTime);
+		saved_game.write<int64_t>(aimDebounceTime);
+		saved_game.write<int64_t>(useDebounceTime);
 		saved_game.write<int32_t>(trigger_formation);
 		saved_game.write<int32_t>(spawnContents);
 		saved_game.write<int32_t>(waypoint);
 		saved_game.write<int32_t>(wayedge);
 		saved_game.write<int32_t>(lastWaypoint);
-		saved_game.write<int32_t>(lastInAirTime);
+		saved_game.write<int64_t>(lastInAirTime);
 		saved_game.write<int32_t>(lastValidWaypoint);
-		saved_game.write<int32_t>(noWaypointTime);
+		saved_game.write<int64_t>(noWaypointTime);
 		saved_game.write<int32_t>(combatPoint);
 		saved_game.write<float>(followPos);
-		saved_game.write<int32_t>(followPosRecalcTime);
+		saved_game.write<int64_t>(followPosRecalcTime);
 		saved_game.write<int32_t>(followPosWaypoint);
 		saved_game.write<int32_t>(failedWaypoints);
-		saved_game.write<int32_t>(failedWaypointCheckTime);
+		saved_game.write<int64_t>(failedWaypointCheckTime);
 		saved_game.write<int32_t>(loopAnim);
 		saved_game.write<int32_t>(startFrame);
 		saved_game.write<int32_t>(endFrame);
 		saved_game.write<int32_t>(m_iIcarusID);
 		saved_game.write<int32_t>(taskID);
-		saved_game.write<int32_t>(voiceEndTime);
+		saved_game.write<int64_t>(voiceEndTime);
 		saved_game.write<int32_t>(parms);
 		saved_game.write<int32_t>(behaviorSet);
 		saved_game.write<int32_t>(script_targetname);
-		saved_game.write<int32_t>(delayScriptTime);
+		saved_game.write<int64_t>(delayScriptTime);
 		saved_game.write<int32_t>(fullName);
 		saved_game.write<int32_t>(soundSet);
-		saved_game.write<int32_t>(setTime);
+		saved_game.write<int64_t>(setTime);
 		saved_game.write<int32_t>(cameraGroup);
 		saved_game.write<int32_t>(noDamageTeam);
 		saved_game.write<int16_t>(playerModel);
@@ -1573,7 +1573,7 @@ Ghoul2 Insert End
 		saved_game.write<int32_t>(item);
 		saved_game.write<int32_t>(message);
 		saved_game.write<float>(lightLevel);
-		saved_game.write<int32_t>(forcePushTime);
+		saved_game.write<int64_t>(forcePushTime);
 		saved_game.write<int32_t>(forcePuller);
 	}
 
@@ -1601,20 +1601,20 @@ Ghoul2 Insert End
 		saved_game.read<int32_t>(flags);
 		saved_game.read<int32_t>(model);
 		saved_game.read<int32_t>(model2);
-		saved_game.read<int32_t>(freetime);
-		saved_game.read<int32_t>(eventTime);
+		saved_game.read<int64_t>(freetime);
+		saved_game.read<int64_t>(eventTime);
 		saved_game.read<int32_t>(freeAfterEvent);
 		saved_game.read<int32_t>(unlinkAfterEvent);
 		saved_game.read<float>(physicsBounce);
 		saved_game.read<int32_t>(clipmask);
 		saved_game.read<float>(speed);
 		saved_game.read<float>(resultspeed);
-		saved_game.read<int32_t>(lastMoveTime);
+		saved_game.read<int64_t>(lastMoveTime);
 		saved_game.read<float>(movedir);
 		saved_game.read<float>(lastOrigin);
 		saved_game.read<float>(lastAngles);
 		saved_game.read<float>(mass);
-		saved_game.read<int32_t>(lastImpact);
+		saved_game.read<int64_t>(lastImpact);
 		saved_game.read<int32_t>(watertype);
 		saved_game.read<int32_t>(waterlevel);
 		saved_game.read<int16_t>(wupdate);
@@ -1629,9 +1629,9 @@ Ghoul2 Insert End
 		saved_game.read<int32_t>(team);
 		saved_game.read<int32_t>(roff);
 		saved_game.read<int32_t>(roff_ctr);
-		saved_game.read<int32_t>(next_roff_time);
-		saved_game.read<int32_t>(fx_time);
-		saved_game.read<int32_t>(nextthink);
+		saved_game.read<int64_t>(next_roff_time);
+		saved_game.read<int64_t>(fx_time);
+		saved_game.read<int64_t>(nextthink);
 		saved_game.read<int32_t>(e_ThinkFunc);
 		saved_game.read<int32_t>(e_clThinkFunc);
 		saved_game.read<int32_t>(e_ReachedFunc);
@@ -1659,44 +1659,44 @@ Ghoul2 Insert End
 		saved_game.read<int32_t>(lastEnemy);
 		saved_game.read<float>(wait);
 		saved_game.read<float>(random);
-		saved_game.read<int32_t>(delay);
+		saved_game.read<int64_t>(delay);
 		saved_game.read<int32_t>(alt_fire);
 		saved_game.read<int32_t>(count);
 		saved_game.read<int32_t>(bounceCount);
-		saved_game.read<int32_t>(fly_sound_debounce_time);
-		saved_game.read<int32_t>(painDebounceTime);
-		saved_game.read<int32_t>(disconnectDebounceTime);
-		saved_game.read<int32_t>(attackDebounceTime);
-		saved_game.read<int32_t>(pushDebounceTime);
-		saved_game.read<int32_t>(aimDebounceTime);
-		saved_game.read<int32_t>(useDebounceTime);
+		saved_game.read<int64_t>(fly_sound_debounce_time);
+		saved_game.read<int64_t>(painDebounceTime);
+		saved_game.read<int64_t>(disconnectDebounceTime);
+		saved_game.read<int64_t>(attackDebounceTime);
+		saved_game.read<int64_t>(pushDebounceTime);
+		saved_game.read<int64_t>(aimDebounceTime);
+		saved_game.read<int64_t>(useDebounceTime);
 		saved_game.read<int32_t>(trigger_formation);
 		saved_game.read<int32_t>(spawnContents);
 		saved_game.read<int32_t>(waypoint);
 		saved_game.read<int32_t>(wayedge);
 		saved_game.read<int32_t>(lastWaypoint);
-		saved_game.read<int32_t>(lastInAirTime);
+		saved_game.read<int64_t>(lastInAirTime);
 		saved_game.read<int32_t>(lastValidWaypoint);
-		saved_game.read<int32_t>(noWaypointTime);
+		saved_game.read<int64_t>(noWaypointTime);
 		saved_game.read<int32_t>(combatPoint);
 		saved_game.read<float>(followPos);
-		saved_game.read<int32_t>(followPosRecalcTime);
+		saved_game.read<int64_t>(followPosRecalcTime);
 		saved_game.read<int32_t>(followPosWaypoint);
 		saved_game.read<int32_t>(failedWaypoints);
-		saved_game.read<int32_t>(failedWaypointCheckTime);
+		saved_game.read<int64_t>(failedWaypointCheckTime);
 		saved_game.read<int32_t>(loopAnim);
 		saved_game.read<int32_t>(startFrame);
 		saved_game.read<int32_t>(endFrame);
 		saved_game.read<int32_t>(m_iIcarusID);
 		saved_game.read<int32_t>(taskID);
-		saved_game.read<int32_t>(voiceEndTime);
+		saved_game.read<int64_t>(voiceEndTime);
 		saved_game.read<int32_t>(parms);
 		saved_game.read<int32_t>(behaviorSet);
 		saved_game.read<int32_t>(script_targetname);
-		saved_game.read<int32_t>(delayScriptTime);
+		saved_game.read<int64_t>(delayScriptTime);
 		saved_game.read<int32_t>(fullName);
 		saved_game.read<int32_t>(soundSet);
-		saved_game.read<int32_t>(setTime);
+		saved_game.read<int64_t>(setTime);
 		saved_game.read<int32_t>(cameraGroup);
 		saved_game.read<int32_t>(noDamageTeam);
 		saved_game.read<int16_t>(playerModel);
@@ -1768,7 +1768,7 @@ Ghoul2 Insert End
 		saved_game.read<int32_t>(item);
 		saved_game.read<int32_t>(message);
 		saved_game.read<float>(lightLevel);
-		saved_game.read<int32_t>(forcePushTime);
+		saved_game.read<int64_t>(forcePushTime);
 		saved_game.read<int32_t>(forcePuller);
 	}
 };

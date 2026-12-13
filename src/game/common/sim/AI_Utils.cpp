@@ -455,7 +455,7 @@ void AI_GetGroup( gentity_t *self )
 		return;
 	}
 
-	if ( self->enemy && (!self->enemy->client || (level.time - self->NPC->enemyLastSeenTime > 7000 )))
+	if ( self->enemy && (!self->enemy->client || (level.time - self->NPC->enemyLastSeenTime > DF3_MsToUs( 7000 ) )))
 	{
 		self->NPC->group = NULL;
 		return;
@@ -473,7 +473,7 @@ void AI_GetGroup( gentity_t *self )
 	self->NPC->group->team = self->client->playerTeam;
 	self->NPC->group->processed = qfalse;
 	self->NPC->group->commander = self;
-	self->NPC->group->memberValidateTime = level.time + 2000;
+	self->NPC->group->memberValidateTime = level.time + DF3_MsToUs( 2000 );
 	self->NPC->group->activeMemberNum = 0;
 
 	if ( self->NPC->group->enemy )
@@ -818,7 +818,7 @@ qboolean AI_RefreshGroup( AIGroupInfo_t *group )
 	}
 	if ( group->memberValidateTime < level.time )
 	{
-		group->memberValidateTime = level.time + Q_irand( 500, 2500 );
+		group->memberValidateTime = level.time + DF3_MsToUs( Q_irand( 500, 2500 ) );
 	}
 	//Now add any new guys as long as we're not full
 	/*
@@ -930,7 +930,7 @@ qboolean AI_RefreshGroup( AIGroupInfo_t *group )
 		{
 			group->moraleAdjust++;
 		}
-		group->moraleDebounce = level.time + 1000;//FIXME: define?
+		group->moraleDebounce = level.time + DF3_MsToUs( 1000 );//FIXME: define?
 	}
 	//mark this group as not having been run this frame
 	group->processed = qfalse;

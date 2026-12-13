@@ -289,16 +289,16 @@ Ghoul2 Insert Start
 								  qhandle_t customShader, int modelFlags, int lodBias );
 	qboolean	(*G2API_SetSkin)(CGhoul2Info *ghlInfo, qhandle_t customSkin, qhandle_t renderSkin );
 	qboolean	(*G2API_SetBoneAnim)(CGhoul2Info *ghlInfo, const char *boneName, const int startFrame, const int endFrame,
-							  const int flags, const float animSpeed, const int currentTime, const float setFrame, const int blendTime );
+							  const int flags, const float animSpeed, const int64_t currentTime, const float setFrame, const int64_t blendTime );
 	qboolean	(*G2API_SetBoneAngles)(CGhoul2Info *ghlInfo, const char *boneName, const vec3_t angles,
 								   const int flags, const Eorientations up, const Eorientations right, const Eorientations forward,
-								   qhandle_t *modelList, int blendTime , int blendStart );
+								   qhandle_t *modelList, int64_t blendTime , int64_t blendStart );
 	qboolean	(*G2API_SetBoneAnglesIndex)(CGhoul2Info *ghlInfo, const int index, const vec3_t angles, const int flags,
 							 const Eorientations yaw, const Eorientations pitch, const Eorientations roll,
-							 qhandle_t *modelList, int blendTime, int currentTime );
+							 qhandle_t *modelList, int64_t blendTime, int64_t currentTime );
 	void		(*G2API_CopyGhoul2Instance)(CGhoul2Info_v &ghoul2From, CGhoul2Info_v &ghoul2To, int modelIndex );
 	qboolean	(*G2API_SetBoneAnimIndex)(CGhoul2Info *ghlInfo, const int index, const int startFrame, const int endFrame, const int flags,
-							const float animSpeed, const int currentTime, const float setFrame , const int blendTime );
+							const float animSpeed, const int64_t currentTime, const float setFrame , const int64_t blendTime );
 
 	qboolean	(*G2API_SetLodBias)(CGhoul2Info *ghlInfo, int lodBias);
 	qboolean	(*G2API_RemoveGhoul2Model)(CGhoul2Info_v &ghlInfo, const int modelIndex);
@@ -306,14 +306,14 @@ Ghoul2 Insert Start
 	qboolean	(*G2API_SetRootSurface)(CGhoul2Info_v &ghlInfo, const int modelIndex, const char *surfaceName);
 	qboolean	(*G2API_RemoveSurface)(CGhoul2Info *ghlInfo, const int index);
 	int			(*G2API_AddSurface)(CGhoul2Info *ghlInfo, int surfaceNumber, int polyNumber, float BarycentricI, float BarycentricJ, int lod );
-	qboolean	(*G2API_GetBoneAnim)(CGhoul2Info *ghlInfo, const char *boneName, const int currentTime, float *currentFrame,
+	qboolean	(*G2API_GetBoneAnim)(CGhoul2Info *ghlInfo, const char *boneName, const int64_t currentTime, float *currentFrame,
 							  int *startFrame, int *endFrame, int *flags, float *animSpeed, int *modelList);
-	qboolean	(*G2API_GetBoneAnimIndex)(CGhoul2Info *ghlInfo, const int iBoneIndex, const int currentTime, float *currentFrame,
+	qboolean	(*G2API_GetBoneAnimIndex)(CGhoul2Info *ghlInfo, const int iBoneIndex, const int64_t currentTime, float *currentFrame,
 							  int *startFrame, int *endFrame, int *flags, float *animSpeed, int *modelList);
 	qboolean	(*G2API_GetAnimRangeIndex)(CGhoul2Info *ghlInfo, const int boneIndex,	int *startFrame, int *endFrame);
 
-	qboolean	(*G2API_PauseBoneAnim)(CGhoul2Info *ghlInfo, const char *boneName, const int currentTime);
-	qboolean	(*G2API_PauseBoneAnimIndex)(CGhoul2Info *ghlInfo, const int boneIndex, const int currentTime);
+	qboolean	(*G2API_PauseBoneAnim)(CGhoul2Info *ghlInfo, const char *boneName, const int64_t currentTime);
+	qboolean	(*G2API_PauseBoneAnimIndex)(CGhoul2Info *ghlInfo, const int boneIndex, const int64_t currentTime);
 	qboolean	(*G2API_StopBoneAnim)(CGhoul2Info *ghlInfo, const char *boneName);
 	qboolean	(*G2API_RemoveBolt)(CGhoul2Info *ghlInfo, const int index);
 	int			(*G2API_AddBolt)(CGhoul2Info *ghlInfo, const char *boneName);
@@ -323,14 +323,14 @@ Ghoul2 Insert Start
 	qboolean	(*G2API_AttachEnt)(int *boltInfo, CGhoul2Info *ghlInfoTo, int toBoltIndex, int entNum, int toModelNum);
 
 	qboolean	(*G2API_GetBoltMatrix)(CGhoul2Info_v &ghoul2, const int modelIndex, const int boltIndex, mdxaBone_t *matrix,
-			const vec3_t angles, const vec3_t position, const int frameNum, qhandle_t *modelList, const vec3_t scale);
+			const vec3_t angles, const vec3_t position, const int64_t frameNum, qhandle_t *modelList, const vec3_t scale);
 
 	void		(*G2API_ListSurfaces)(CGhoul2Info *ghlInfo);
 	void		(*G2API_ListBones)(CGhoul2Info *ghlInfo, int frame);
 	qboolean	(*G2API_HaveWeGhoul2Models)(CGhoul2Info_v &ghoul2);
 
 	void		(*G2API_CollisionDetect)(CCollisionRecord *collRecMap, CGhoul2Info_v &ghoul2, const vec3_t angles, const vec3_t position,
-									int frameNumber, int entNum, vec3_t rayStart, vec3_t rayEnd, vec3_t scale, CMiniHeap *G2VertSpace,
+									int64_t frameNumber, int entNum, vec3_t rayStart, vec3_t rayEnd, vec3_t scale, CMiniHeap *G2VertSpace,
 									EG2_Collision eG2TraceType, int useLod, float fRadius);
 	void		(*G2API_GiveMeVectorFromMatrix)(mdxaBone_t &boltMatrix, Eorientations flags, vec3_t &vec);
 	void		(*G2API_CleanGhoul2Models)(CGhoul2Info_v &ghoul2);
@@ -351,7 +351,7 @@ Ghoul2 Insert Start
 
 	//rww - RAGDOLL_BEGIN
 	void		(*G2API_SetRagDoll)(CGhoul2Info_v &ghoul2,CRagDollParams *parms);
-	void		(*G2API_AnimateG2Models)(CGhoul2Info_v &ghoul2, int AcurrentTime,CRagDollUpdateParams *params);
+	void		(*G2API_AnimateG2Models)(CGhoul2Info_v &ghoul2, int64_t AcurrentTime,CRagDollUpdateParams *params);
 
 	qboolean	(*G2API_RagPCJConstraint)(CGhoul2Info_v &ghoul2, const char *boneName, vec3_t min, vec3_t max);
 	qboolean	(*G2API_RagPCJGradientSpeed)(CGhoul2Info_v &ghoul2, const char *boneName, const float speed);
@@ -359,8 +359,8 @@ Ghoul2 Insert Start
 	qboolean	(*G2API_RagEffectorKick)(CGhoul2Info_v &ghoul2, const char *boneName, vec3_t velocity);
 	qboolean	(*G2API_RagForceSolve)(CGhoul2Info_v &ghoul2, qboolean force);
 
-	qboolean	(*G2API_SetBoneIKState)(CGhoul2Info_v &ghoul2, int time, const char *boneName, int ikState, sharedSetBoneIKStateParams_t *params);
-	qboolean	(*G2API_IKMove) (CGhoul2Info_v &ghoul2, int time, sharedIKMoveParams_t *params);
+	qboolean	(*G2API_SetBoneIKState)(CGhoul2Info_v &ghoul2, int64_t time, const char *boneName, int ikState, sharedSetBoneIKStateParams_t *params);
+	qboolean	(*G2API_IKMove) (CGhoul2Info_v &ghoul2, int64_t time, sharedIKMoveParams_t *params);
 	//rww - RAGDOLL_END
 
 	void		(*G2API_AddSkinGore)(CGhoul2Info_v &ghoul2,SSkinGoreData &gore);
@@ -405,7 +405,7 @@ typedef struct {
 	// levelTime will be near zero, while globalTime will be a large number
 	// that can be used to track spectator entry times across restarts
 	void		(*Init)( const char *mapname, const char *spawntarget, int checkSum, const char *entstring,
-		int levelTime, int randomSeed, int globalTime, SavedGameJustLoaded_e eSavedGameJustLoaded, qboolean qbLoadTransition );
+		int64_t levelTime, int randomSeed, int64_t globalTime, SavedGameJustLoaded_e eSavedGameJustLoaded, qboolean qbLoadTransition );
 	void		(*Shutdown) (void);
 
 	// ReadLevel is called after the default map information has been
@@ -424,7 +424,7 @@ typedef struct {
 	void		(*ClientCommand)( int clientNum );
 	void		(*ClientThink)( int clientNum, usercmd_t *cmd );
 
-	void		(*RunFrame)( int levelTime );
+	void		(*RunFrame)( int64_t levelTime );
 	void		(*ConnectNavs)( const char *mapname, int checkSum );
 
 	// ConsoleCommand will be called when a command has been issued

@@ -157,7 +157,7 @@ void misc_camera_track_think (gentity_t *self)
 			self->e_ThinkFunc = thinkF_NULL;
 			self->e_clThinkFunc = clThinkF_NULL;
 			self->s.eType = ET_GENERAL;
-			self->nextthink = -1;
+			self->nextthink = DF3_MsToUs( -1 );
 		}
 	}
 
@@ -277,7 +277,7 @@ void SP_cam_point( gentity_t *ent )
 
 	// The thing we are targeting may not be spawned in yet so, wait a bit to try and link to it
 	ent->e_ThinkFunc = thinkF_cam_ctrl_point_link;
-	ent->nextthink = level.time + 200;
+	ent->nextthink = level.time + DF3_MsToUs( 200 );
 
 	// Save our position and link us up!
 	G_SetOrigin( ent, ent->s.origin );

@@ -592,7 +592,7 @@ void CG_UpdateCvars( void ) {
 
 int CG_CrosshairPlayer( void )
 {
-	if ( cg.time > ( cg.crosshairClientTime + 1000 ) )
+	if ( cg.time > ( cg.crosshairClientTime + DF3_MsToUs( 1000 ) ) )
 	{
 		return -1;
 	}
@@ -2109,7 +2109,7 @@ void CG_DrawAlert( vec3_t origin, float rating )
 	startRGB[1] = 1 - rating;
 	startRGB[2] = 0;
 
-	FX_AddSprite( drawPos, NULL, NULL, 16, 0.0f, 1.0f, 1.0f, startRGB, startRGB, 0, 0, 50, cgs.media.whiteShader );
+	FX_AddSprite( drawPos, NULL, NULL, 16, 0.0f, 1.0f, 1.0f, startRGB, startRGB, 0, 0, DF3_MsToUs( 50 ), cgs.media.whiteShader );
 }
 
 
@@ -2382,7 +2382,7 @@ static inline void SetInventoryTime(void)
 	{
 		cg.weaponSelectTime = 0;
 		cg.forcepowerSelectTime = 0;
-		cg.inventorySelectTime = cg.time + 130.0f;
+		cg.inventorySelectTime = cg.time + DF3_MsToUs( 130 );
 	}
 	else
 	{
@@ -2606,7 +2606,7 @@ void SetForcePowerTime(void)
 	{
 		cg.weaponSelectTime = 0;
 		cg.inventorySelectTime = 0;
-		cg.forcepowerSelectTime = cg.time + 130.0f;
+		cg.forcepowerSelectTime = cg.time + DF3_MsToUs( 130 );
 	}
 	else
 	{

@@ -243,7 +243,7 @@ void ImperialProbe_Strafe( void )
 
 		// Set the strafe start time so we can do a controlled roll
 		NPC->fx_time = level.time;
-		NPCInfo->standTime = level.time + 3000 + Q_flrand(0.0f, 1.0f) * 500;
+		NPCInfo->standTime = level.time + DF3_MsToUs( 3000 ) + DF3_MsFToUs( Q_flrand(0.0f, 1.0f) * 500 );
 	}
 }
 
@@ -399,7 +399,7 @@ void ImperialProbe_Ranged( qboolean visible, qboolean advance )
 			delay_max = 1500;
 		}
 
-		TIMER_Set( NPC, "attackDelay", Q_irand( delay_min, delay_max ) );
+		TIMER_Set( NPC, "attackDelay", DF3_MsToUs( Q_irand( delay_min, delay_max ) ) );
 		ImperialProbe_FireBlaster();
 //		ucmd.buttons |= BUTTON_ATTACK;
 	}
@@ -434,7 +434,7 @@ void ImperialProbe_AttackDecision( void )
 		{
 			G_SoundOnEnt( NPC, CHAN_AUTO, va("sound/chars/probe/misc/probetalk%d", Q_irand(1, 3)) );
 
-			TIMER_Set( NPC, "patrolNoise", Q_irand( 4000, 10000 ) );
+			TIMER_Set( NPC, "patrolNoise", DF3_MsToUs( Q_irand( 4000, 10000 ) ) );
 		}
 	}
 
@@ -519,7 +519,7 @@ void NPC_Probe_Pain( gentity_t *self, gentity_t *inflictor, gentity_t *other, co
 			}
 
 			self->s.powerups |= ( 1 << PW_SHOCKED );
-			self->client->ps.powerups[PW_SHOCKED] = level.time + 3000;
+			self->client->ps.powerups[PW_SHOCKED] = level.time + DF3_MsToUs( 3000 );
 
 			self->NPC->localState = LSTATE_DROP;
 		}
@@ -582,13 +582,13 @@ void ImperialProbe_Patrol( void )
 		{
 			G_SoundOnEnt( NPC, CHAN_AUTO, va("sound/chars/probe/misc/probetalk%d", Q_irand(1, 3)) );
 
-			TIMER_Set( NPC, "patrolNoise", Q_irand( 2000, 4000 ) );
+			TIMER_Set( NPC, "patrolNoise", DF3_MsToUs( Q_irand( 2000, 4000 ) ) );
 		}
 	}
 	else	// He's got an enemy. Make him angry.
 	{
 		G_SoundOnEnt( NPC, CHAN_AUTO, "sound/chars/probe/misc/anger1" );
-		TIMER_Set( NPC, "angerNoise", Q_irand( 2000, 4000 ) );
+		TIMER_Set( NPC, "angerNoise", DF3_MsToUs( Q_irand( 2000, 4000 ) ) );
 		//NPCInfo->behaviorState = BS_HUNT_AND_KILL;
 	}
 

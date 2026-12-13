@@ -179,7 +179,7 @@ void funcBBrushDieGo (gentity_t *self)
 	CG_Chunks( self->s.number, org, dir, self->absmin, self->absmax, 300, numChunks, chunkType, 0, scale, self->noise_index );
 
 	self->e_ThinkFunc = thinkF_G_FreeEntity;
-	self->nextthink = level.time + 50;
+	self->nextthink = level.time + DF3_MsToUs( 50 );
 	//G_FreeEntity( self );
 }
 
@@ -192,7 +192,7 @@ void funcBBrushDie (gentity_t *self, gentity_t *inflictor, gentity_t *attacker, 
 	if(self->delay)
 	{
 		self->e_ThinkFunc = thinkF_funcBBrushDieGo;
-		self->nextthink = level.time + floor(self->delay * 1000.0f);
+		self->nextthink = level.time + DF3_MsToUs( self->delay * 1000 );
 		return;
 	}
 
@@ -260,7 +260,7 @@ void funcBBrushPain(gentity_t *self, gentity_t *inflictor, gentity_t *attacker, 
 		return;
 	}
 
-	self->painDebounceTime = level.time + self->wait;
+	self->painDebounceTime = level.time + DF3_MsFToUs( self->wait );
 }
 
 static void InitBBrush ( gentity_t *ent )
@@ -630,7 +630,7 @@ void misc_model_breakable_die( gentity_t *self, gentity_t *inflictor, gentity_t 
 	}
 
 	self->e_ThinkFunc = thinkF_NULL;
-	self->nextthink = -1;
+	self->nextthink = DF3_MsToUs( -1 );
 
 	if(self->s.modelindex2 != -1 && !(self->spawnflags & 8))
 	{//FIXME: modelindex doesn't get set to -1 if the damage model doesn't exist
@@ -701,7 +701,7 @@ void misc_model_throw_at_target4( gentity_t *self, gentity_t *activator )
 		self->s.apos.trDelta[1] = Q_irand( -800, 800 );
 	}
 
-	self->forcePushTime = level.time + 600; // let the push effect last for 600 ms
+	self->forcePushTime = level.time + DF3_MsToUs( 600 ); // let the push effect last for 600 ms
 	if ( activator )
 	{
 		self->forcePuller = activator->s.number;//remember this regardless
@@ -871,7 +871,7 @@ void TieFighterThink ( gentity_t *self )
 						bolt = G_Spawn();
 
 						bolt->classname = "tie_proj";
-						bolt->nextthink = level.time + 10000;
+						bolt->nextthink = level.time + DF3_MsToUs( 10000 );
 						bolt->e_ThinkFunc = thinkF_G_FreeEntity;
 						bolt->s.eType = ET_MISSILE;
 						bolt->s.weapon = WP_BLASTER;
@@ -898,7 +898,7 @@ void TieFighterThink ( gentity_t *self )
 						{
 							G_SoundOnEnt( bolt, CHAN_VOICE, va( "sound/weapons/tie_fighter/tie_fire%d.wav", Q_irand( 2, 3 ) ) );
 						}
-						self->attackDebounceTime = level.time + Q_irand( 300, 2000 );
+						self->attackDebounceTime = level.time + DF3_MsToUs( Q_irand( 300, 2000 ) );
 					}
 				}
 			}
@@ -911,7 +911,7 @@ void TieFighterThink ( gentity_t *self )
 				if ( !self->fly_sound_debounce_time )
 				{//start sound
 					G_SoundOnEnt( self, CHAN_VOICE, va( "sound/weapons/tie_fighter/tiepass%d.wav", Q_irand( 1, 5 ) ) );
-					self->fly_sound_debounce_time = 2000;
+					self->fly_sound_debounce_time = DF3_MsToUs( 2000 );
 				}
 				else
 				{//sound already started
@@ -938,7 +938,7 @@ void TieFighterUse( gentity_t *self, gentity_t *other, gentity_t *activator )
 	bolt = G_Spawn();
 
 	bolt->classname = "tie_proj";
-	bolt->nextthink = level.time + 10000;
+	bolt->nextthink = level.time + DF3_MsToUs( 10000 );
 	bolt->e_ThinkFunc = thinkF_G_FreeEntity;
 	bolt->s.eType = ET_MISSILE;
 	bolt->s.weapon = WP_TIE_FIGHTER;
@@ -962,7 +962,7 @@ void TieFighterUse( gentity_t *self, gentity_t *other, gentity_t *activator )
 	bolt = G_Spawn();
 
 	bolt->classname = "tie_proj";
-	bolt->nextthink = level.time + 10000;
+	bolt->nextthink = level.time + DF3_MsToUs( 10000 );
 	bolt->e_ThinkFunc = thinkF_G_FreeEntity;
 	bolt->s.eType = ET_MISSILE;
 	bolt->s.weapon = WP_TIE_FIGHTER;
@@ -1041,12 +1041,12 @@ void TieBomberThink( gentity_t *self )
 		SnapVector( bomb->s.pos.trDelta );		// save net bandwidth
 
 		// Start the effect.
-		G_PlayEffect( G_EffectIndex( "ships/tiebomber_bomb_falling" ), bomb->playerModel, gi.G2API_AddBolt( &bomb->ghoul2[0], "model_root" ), bomb->s.number, bomb->currentOrigin, 1000, qtrue );
+		G_PlayEffect( G_EffectIndex( "ships/tiebomber_bomb_falling" ), bomb->playerModel, gi.G2API_AddBolt( &bomb->ghoul2[0], "model_root" ), bomb->s.number, bomb->currentOrigin, DF3_MsToUs( 1000 ), qtrue );
 
 		// Set the tie bomb to have a touch function, so when it hits the ground (or whatever), there's a nice 'boom'.
 		bomb->e_TouchFunc = touchF_TouchTieBomb;
 
-		self->attackDebounceTime = level.time + 1000;
+		self->attackDebounceTime = level.time + DF3_MsToUs( 1000 );
 	}
 }
 
@@ -1374,7 +1374,7 @@ void SP_misc_model_breakable( gentity_t *ent )
 		G_SoundIndex( "sound/weapons/tie_fighter/TIEexplode.wav" );
 		ent->e_ThinkFunc = thinkF_TieBomberThink;
 		ent->nextthink = level.time + FRAMETIME;
-		ent->attackDebounceTime = level.time + 1000;
+		ent->attackDebounceTime = level.time + DF3_MsToUs( 1000 );
 		// We only take damage from a heavy weapon class missiles.
 		ent->flags |= FL_DMG_BY_HEAVY_WEAP_ONLY;
 		ent->s.loopSound = G_SoundIndex( "sound/vehicles/tie-bomber/loop.wav" );

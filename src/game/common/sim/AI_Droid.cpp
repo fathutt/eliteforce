@@ -65,7 +65,7 @@ void R2D2_PartsMove(void)
 		{
 			gi.G2API_SetBoneAnglesIndex( &NPC->ghoul2[NPC->playerModel], NPC->genericBone1, NPC->pos1, BONE_ANGLES_POSTMULT, POSITIVE_X, NEGATIVE_Y, NEGATIVE_Z, NULL, 0, 0);
 		}
-		TIMER_Set( NPC, "eyeDelay", Q_irand( 100, 1000 ) );
+		TIMER_Set( NPC, "eyeDelay", DF3_MsToUs( Q_irand( 100, 1000 ) ) );
 	}
 }
 
@@ -142,13 +142,13 @@ void Droid_Patrol( void )
 
 		if( NPC->client && NPC->client->NPC_class == CLASS_MOUSE )
 		{
-			NPCInfo->desiredYaw += sin(level.time*.5) * 25; // Weaves side to side a little
+			NPCInfo->desiredYaw += sin( DF3_UsToMsD( level.time ) * 0.5 ) * 25; // Weaves side to side a little
 
 			if (TIMER_Done(NPC,"patrolNoise"))
 			{
 				G_SoundOnEnt( NPC, CHAN_AUTO, va("sound/chars/mouse/misc/mousego%d.wav", Q_irand(1, 3)) );
 
-				TIMER_Set( NPC, "patrolNoise", Q_irand( 2000, 4000 ) );
+				TIMER_Set( NPC, "patrolNoise", DF3_MsToUs( Q_irand( 2000, 4000 ) ) );
 			}
 		}
 		else if( NPC->client && NPC->client->NPC_class == CLASS_R2D2 )
@@ -157,7 +157,7 @@ void Droid_Patrol( void )
 			{
 				G_SoundOnEnt( NPC, CHAN_AUTO, va("sound/chars/r2d2/misc/r2d2talk0%d.wav",	Q_irand(1, 3)) );
 
-				TIMER_Set( NPC, "patrolNoise", Q_irand( 2000, 4000 ) );
+				TIMER_Set( NPC, "patrolNoise", DF3_MsToUs( Q_irand( 2000, 4000 ) ) );
 			}
 		}
 		else if( NPC->client && NPC->client->NPC_class == CLASS_R5D2 )
@@ -166,7 +166,7 @@ void Droid_Patrol( void )
 			{
 				G_SoundOnEnt( NPC, CHAN_AUTO, va("sound/chars/r5d2/misc/r5talk%d.wav", Q_irand(1, 4)) );
 
-				TIMER_Set( NPC, "patrolNoise", Q_irand( 2000, 4000 ) );
+				TIMER_Set( NPC, "patrolNoise", DF3_MsToUs( Q_irand( 2000, 4000 ) ) );
 			}
 		}
 		if( NPC->client && NPC->client->NPC_class == CLASS_GONK )
@@ -175,7 +175,7 @@ void Droid_Patrol( void )
 			{
 				G_SoundOnEnt( NPC, CHAN_AUTO, va("sound/chars/gonk/misc/gonktalk%d.wav", Q_irand(1, 2)) );
 
-				TIMER_Set( NPC, "patrolNoise", Q_irand( 2000, 4000 ) );
+				TIMER_Set( NPC, "patrolNoise", DF3_MsToUs( Q_irand( 2000, 4000 ) ) );
 			}
 		}
 //		else
@@ -212,7 +212,7 @@ void Droid_Run( void )
 		{
 			if (NPC_MoveToGoal( qfalse ))
 			{
-				NPCInfo->desiredYaw += sin(level.time*.5) * 5; // Weaves side to side a little
+				NPCInfo->desiredYaw += sin( DF3_UsToMsD( level.time ) * 0.5 ) * 5; // Weaves side to side a little
 			}
 		}
 	}
@@ -240,13 +240,13 @@ void Droid_Spin( void )
 		{
 			if (TIMER_Done(NPC,"smoke") && !TIMER_Done(NPC,"droidsmoketotal"))
 			{
-				TIMER_Set( NPC, "smoke", 100);
+				TIMER_Set( NPC, "smoke", DF3_MsToUs( 100 ));
 				G_PlayEffect( "volumetric/droid_smoke" , NPC->currentOrigin,dir);
 			}
 
 			if (TIMER_Done(NPC,"droidspark"))
 			{
-				TIMER_Set( NPC, "droidspark", Q_irand(100,500));
+				TIMER_Set( NPC, "droidspark", DF3_MsToUs( Q_irand(100,500) ));
 				G_PlayEffect( "sparks/spark", NPC->currentOrigin,dir);
 			}
 
@@ -254,7 +254,7 @@ void Droid_Spin( void )
 
 			if (TIMER_Done(NPC,"roam"))
 			{
-				TIMER_Set( NPC, "roam", Q_irand( 250, 1000 ) );
+				TIMER_Set( NPC, "roam", DF3_MsToUs( Q_irand( 250, 1000 ) ) );
 				NPCInfo->desiredYaw = Q_irand( 0, 360 ); // Go in random directions
 			}
 		}
@@ -322,10 +322,10 @@ void NPC_Droid_Pain( gentity_t *self, gentity_t *inflictor, gentity_t *other, co
 						G_PlayEffect( "chunks/r5d2head", self->currentOrigin );
 
 						self->s.powerups |= ( 1 << PW_SHOCKED );
-						self->client->ps.powerups[PW_SHOCKED] = level.time + 3000;
+						self->client->ps.powerups[PW_SHOCKED] = level.time + DF3_MsToUs( 3000 );
 
-						TIMER_Set( self, "droidsmoketotal", 5000);
-						TIMER_Set( self, "droidspark", 100);
+						TIMER_Set( self, "droidsmoketotal", DF3_MsToUs( 5000 ));
+						TIMER_Set( self, "droidspark", DF3_MsToUs( 100 ));
 						self->NPC->localState = LSTATE_SPINNING;
 					}
 				}
@@ -348,7 +348,7 @@ void NPC_Droid_Pain( gentity_t *self, gentity_t *inflictor, gentity_t *other, co
 
 				// Spin around in pain
 				self->NPC->localState = LSTATE_SPINNING;
-				TIMER_Set( self, "roam", Q_irand(1000,2000));
+				TIMER_Set( self, "roam", DF3_MsToUs( Q_irand(1000,2000) ));
 			}
 		}
 	}
@@ -358,7 +358,7 @@ void NPC_Droid_Pain( gentity_t *self, gentity_t *inflictor, gentity_t *other, co
 		{
 			self->NPC->localState = LSTATE_SPINNING;
 			self->s.powerups |= ( 1 << PW_SHOCKED );
-			self->client->ps.powerups[PW_SHOCKED] = level.time + 3000;
+			self->client->ps.powerups[PW_SHOCKED] = level.time + DF3_MsToUs( 3000 );
 		}
 		else
 		{
@@ -389,7 +389,7 @@ void NPC_Droid_Pain( gentity_t *self, gentity_t *inflictor, gentity_t *other, co
 
 			// Spin around in pain
 			self->NPC->localState = LSTATE_SPINNING;
-			TIMER_Set( self, "roam", Q_irand(1000,2000));
+			TIMER_Set( self, "roam", DF3_MsToUs( Q_irand(1000,2000) ));
 		}
 	}
 	else if ( self->client->NPC_class == CLASS_INTERROGATOR && ( mod == MOD_DEMP2 || mod == MOD_DEMP2_ALT ) && other )

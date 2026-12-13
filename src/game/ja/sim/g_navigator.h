@@ -271,7 +271,7 @@ namespace STEER
 	////////////////////////////////////////////////////////////////////////////////////
 	void			Blocked(gentity_t* actor, gentity_t* target);
 	void			Blocked(gentity_t* actor, const vec3_t& target);
-	bool			HasBeenBlockedFor(gentity_t* actor, int duration);
+	bool			HasBeenBlockedFor(gentity_t* actor, int64_t duration);
 
 
 	////////////////////////////////////////////////////////////////////////////////////

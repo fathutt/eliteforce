@@ -244,13 +244,13 @@ void eweb_die( gentity_t *self, gentity_t *inflictor, gentity_t *attacker, int d
 
 	if ( ent )
 	{
-		ent->delay = 200;
+		ent->delay = DF3_MsToUs( 200 );
 		ent->random = 100;
 
 		ent->fxID = G_EffectIndex( "emplaced/dead_smoke" );
 
 		ent->e_ThinkFunc = thinkF_fx_runner_think;
-		ent->nextthink = level.time + 50;
+		ent->nextthink = level.time + DF3_MsToUs( 50 );
 
 		// move up above the gun origin
 		VectorCopy( self->currentOrigin, org );
@@ -334,7 +334,7 @@ qboolean eweb_can_be_used( gentity_t *self, gentity_t *other, gentity_t *activat
 		}
 	}
 
-	if ( self->delay + 500 < level.time )
+	if ( self->delay + DF3_MsToUs( 500 ) < level.time )
 	{
 		return qtrue;
 	}
@@ -569,7 +569,7 @@ void emplaced_gun_use( gentity_t *self, gentity_t *other, gentity_t *activator )
 	}
 
 	// don't allow using it again for half a second
-	if ( self->delay + 500 < level.time )
+	if ( self->delay + DF3_MsToUs( 500 ) < level.time )
 	{
 		int	oldWeapon = activator->s.weapon;
 
@@ -707,7 +707,7 @@ void emplaced_gun_die( gentity_t *self, gentity_t *inflictor, gentity_t *attacke
 	if ( self->e_DieFunc )
 	{
 		self->e_ThinkFunc = thinkF_emplaced_blow;
-		self->nextthink = level.time + 3000; // don't blow for a couple of seconds
+		self->nextthink = level.time + DF3_MsToUs( 3000 ); // don't blow for a couple of seconds
 		return;
 	}
 
@@ -759,13 +759,13 @@ void emplaced_gun_die( gentity_t *self, gentity_t *inflictor, gentity_t *attacke
 
 	if ( ent )
 	{
-		ent->delay = 200;
+		ent->delay = DF3_MsToUs( 200 );
 		ent->random = 100;
 
 		ent->fxID = G_EffectIndex( "emplaced/dead_smoke" );
 
 		ent->e_ThinkFunc = thinkF_fx_runner_think;
-		ent->nextthink = level.time + 50;
+		ent->nextthink = level.time + DF3_MsToUs( 50 );
 
 		// move up above the gun origin
 		VectorCopy( self->currentOrigin, org );
@@ -958,7 +958,7 @@ void ExitEmplacedWeapon( gentity_t *ent )
 				ent->owner = eweb;
 				if ( !safeExit )
 				{//don't try again for a second
-					ent->owner->delay = level.time + 500;
+					ent->owner->delay = level.time + DF3_MsToUs( 500 );
 					return;
 				}
 			}
@@ -979,9 +979,9 @@ void ExitEmplacedWeapon( gentity_t *ent )
 		//don't let them move towards me for a couple frames so they don't step back into me while I'm becoming solid to them
 		if ( ent->s.number < MAX_CLIENTS )
 		{
-			if ( ent->client->ps.pm_time < 100 )
+			if ( ent->client->ps.pm_time < DF3_MsToUs( 100 ) )
 			{
-				ent->client->ps.pm_time = 100;
+				ent->client->ps.pm_time = DF3_MsToUs( 100 );
 			}
 			ent->client->ps.pm_flags |= (PMF_TIME_NOFRICTION|PMF_TIME_KNOCKBACK);
 		}
@@ -1088,7 +1088,7 @@ extern void CG_ChangeWeapon( int num );
 
 void RunEmplacedWeapon( gentity_t *ent, usercmd_t **ucmd )
 {
-	if (( (*ucmd)->buttons & BUTTON_USE || (*ucmd)->forwardmove < 0 || (*ucmd)->upmove > 0 ) && ent->owner && ent->owner->delay + 500 < level.time )
+	if (( (*ucmd)->buttons & BUTTON_USE || (*ucmd)->forwardmove < 0 || (*ucmd)->upmove > 0 ) && ent->owner && ent->owner->delay + DF3_MsToUs( 500 ) < level.time )
 	{
 		ent->owner->s.loopSound = 0;
 
@@ -1122,7 +1122,7 @@ void RunEmplacedWeapon( gentity_t *ent, usercmd_t **ucmd )
 			}
 			else
 			{
-				if ( ent->owner->fly_sound_debounce_time + 100 <= level.time )
+				if ( ent->owner->fly_sound_debounce_time + DF3_MsToUs( 100 ) <= level.time )
 				{
 					ent->owner->s.loopSound = 0;
 				}

@@ -141,7 +141,7 @@ typedef struct failedEdge_e
 {
 	int	startID;
 	int	endID;
-	int checkTime;
+	int64_t checkTime;
 	int	entID;
 } failedEdge_t;
 

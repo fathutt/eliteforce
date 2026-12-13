@@ -623,7 +623,7 @@ void CL_DisconnectPacket( netadr_t from ) {
 
 	// if we have received packets within three seconds, ignore it
 	// (it might be a malicious spoof)
-	if ( cls.realtime - clc.lastPacketTime < DF3_MsToUs( 3000 ) ) {
+	if ( cls.realtime - clc.lastPacketTime < 3000LL * DF3_USEC_PER_MSEC ) {
 		return;
 	}
 

@@ -41,13 +41,13 @@ qboolean CG_WorldCoordToScreenCoordFloat(vec3_t worldCoord, float *x, float *y);
 extern float g_crosshairEntDist;
 extern int g_crosshairSameEntTime;
 extern int g_crosshairEntNum;
-extern int g_crosshairEntTime;
+extern int64_t g_crosshairEntTime;
 qboolean cg_forceCrosshair = qfalse;
 
 // bad cheating
 extern int g_rocketLockEntNum;
-extern int g_rocketLockTime;
-extern int g_rocketSlackTime;
+extern int64_t g_rocketLockTime;
+extern int64_t g_rocketSlackTime;
 
 vec3_t	vfwd;
 vec3_t	vright;
@@ -57,20 +57,20 @@ vec3_t	vright_n;
 vec3_t	vup_n;
 int		infoStringCount;
 
-int cgRageTime = 0;
-int cgRageFadeTime = 0;
+int64_t cgRageTime = 0;
+int64_t cgRageFadeTime = 0;
 float cgRageFadeVal = 0;
 
-int cgRageRecTime = 0;
-int cgRageRecFadeTime = 0;
+int64_t cgRageRecTime = 0;
+int64_t cgRageRecFadeTime = 0;
 float cgRageRecFadeVal = 0;
 
-int cgAbsorbTime = 0;
-int cgAbsorbFadeTime = 0;
+int64_t cgAbsorbTime = 0;
+int64_t cgAbsorbFadeTime = 0;
 float cgAbsorbFadeVal = 0;
 
-int cgProtectTime = 0;
-int cgProtectFadeTime = 0;
+int64_t cgProtectTime = 0;
+int64_t cgProtectFadeTime = 0;
 float cgProtectFadeVal = 0;
 //===============================================================
 
@@ -143,11 +143,11 @@ static void CG_DrawBatteryCharge( void )
 		vec4_t color;
 
 		// FIXME: drawing it here will overwrite zoom masks...find a better place
-		if ( cg.batteryChargeTime < cg.time + 1000 )
+		if ( cg.batteryChargeTime < cg.time + DF3_MsToUs( 1000 ) )
 		{
 			// fading out for the last second
 			color[0] = color[1] = color[2] = 1.0f;
-			color[3] = (cg.batteryChargeTime - cg.time) / 1000.0f;
+			color[3] = DF3_UsToSecF( cg.batteryChargeTime - cg.time );
 		}
 		else
 		{
@@ -265,7 +265,7 @@ static int s_fpsPrevious = 0;
 static int s_fpsLastUpdate = 0;
 static int s_sentKind = -1;
 static int s_sentItem = -1;
-static int s_sentTime = -1;
+static int64_t s_sentTime = -1;
 
 static void CG_DrawZoomMask( void )
 {
@@ -321,7 +321,7 @@ static void CG_DrawZoomMask( void )
 
 		if ( power )
 		{
-			color1[0] = sin( cg.time * 0.01f ) * 0.5f + 0.5f;
+			color1[0] = sin( DF3_UsToMsD( cg.time ) * 0.01 ) * 0.5f + 0.5f;
 			color1[0] = color1[0] * color1[0];
 			color1[1] = color1[0];
 			color1[2] = color1[0];
@@ -369,14 +369,14 @@ static void CG_DrawZoomMask( void )
 			CG_DrawPic( 307, 40, 26, 30, cgs.media.binocularTri );
 		}
 
-		if ( Q_flrand(0.0f, 1.0f) > 0.98f && ( cg.time & 1024 ))
+		if ( Q_flrand(0.0f, 1.0f) > 0.98f && ( DF3_UsToMs( cg.time ) & 1024 ))
 		{
 			flip = (qboolean)!flip;
 		}
 
 		if ( power )
 		{
-			color1[0] = 1.0f * ( charge < 0.2f ? !!(cg.time & 256) : 1 );
+			color1[0] = 1.0f * ( charge < 0.2f ? !!(DF3_UsToMs( cg.time ) & 256) : 1 );
 			color1[1] = charge * color1[0];
 			color1[2] = 0.0f;
 			color1[3] = 0.2f;
@@ -420,7 +420,7 @@ static void CG_DrawZoomMask( void )
 			color1[0] = 1.0f;
 			color1[1] = 1.0f;
 			color1[2] = 1.0f;
-			color1[3] = 0.7f + sin( cg.time * 0.01f ) * 0.3f;
+			color1[3] = 0.7f + sin( DF3_UsToMsD( cg.time ) * 0.01 ) * 0.3f;
 
 			cgi_R_SetColor( color1 );
 		}
@@ -444,7 +444,7 @@ static void CG_DrawZoomMask( void )
 		color1[3] = 1.0f;
 
 		// If we are low on ammo, make us flash
-		if ( max < 0.15f && ( cg.time & 512 ))
+		if ( max < 0.15f && ( DF3_UsToMs( cg.time ) & 512 ))
 		{
 			VectorClear( color1 );
 		}
@@ -477,7 +477,7 @@ static void CG_DrawZoomMask( void )
 			cgi_R_SetColor( colorTable[CT_WHITE] );
 
 			// draw the charge level
-			max = ( cg.time - cg_entities[0].gent->client->ps.weaponChargeTime ) / ( 150.0f * 10.0f ); // bad hardcodedness 150 is disruptor charge unit and 10 is max charge units allowed.
+			max = DF3_UsToMsF( cg.time - cg_entities[0].gent->client->ps.weaponChargeTime ) / ( 150.0f * 10.0f ); // bad hardcodedness 150 is disruptor charge unit and 10 is max charge units allowed.
 
 			if ( max > 1.0f )
 			{
@@ -509,7 +509,7 @@ static void CG_DrawZoomMask( void )
 			}
 
 			float pos1 = 220 + light;
-			float pos2 = 220 + cos( cg.time * 0.0004f + light * 0.05f ) * 40 + sin( cg.time * 0.0013f + 1 ) * 20 + sin( cg.time * 0.0021f ) * 5;
+			float pos2 = 220 + cos( DF3_UsToMsD( cg.time ) * 0.0004 + light * 0.05f ) * 40 + sin( DF3_UsToMsD( cg.time ) * 0.0013 + 1 ) * 20 + sin( DF3_UsToMsD( cg.time ) * 0.0021 ) * 5;
 
 			// Flickery color
 			color1[0] = 0.7f + Q_flrand(-1.0f, 1.0f) * 0.2f;
@@ -529,7 +529,7 @@ static void CG_DrawZoomMask( void )
 		if ( power )
 		{
 			// Power bar
-			color1[0] = 1.0f * ( charge < 0.2f ? !!(cg.time & 256) : 1 );
+			color1[0] = 1.0f * ( charge < 0.2f ? !!(DF3_UsToMs( cg.time ) & 256) : 1 );
 			color1[1] = charge * color1[0];
 			color1[2] = 0.0f;
 			color1[3] = 0.4f;
@@ -538,7 +538,7 @@ static void CG_DrawZoomMask( void )
 			CG_DrawPic( 247.0f, 362.5f, charge * 143.0f, 6, cgs.media.whiteShader );
 
 			// pulsing dot bit
-			color1[0] = sin( cg.time * 0.01f ) * 0.5f + 0.5f;
+			color1[0] = sin( DF3_UsToMsD( cg.time ) * 0.01 ) * 0.5f + 0.5f;
 			color1[0] = color1[0] * color1[0];
 			color1[1] = color1[0];
 			color1[2] = color1[0];
@@ -570,7 +570,7 @@ static void CG_DrawPickupItem( void ) {
 	value = cg.itemPickup;
 	if ( value && cg_items[ value ].icon != -1 )
 	{
-		fadeColor = CG_FadeColor( cg.itemPickupTime, 3000 );
+		fadeColor = CG_FadeColor( cg.itemPickupTime, DF3_MsToUs( 3000 ) );
 		if ( fadeColor )
 		{
 			CG_RegisterItemVisuals( value );
@@ -857,11 +857,11 @@ static void CG_DrawCrosshair( vec3_t worldPoint )
 		// both of these calcs will fade the corona in one direction
 		if ( cg.forceCrosshairEndTime )
 		{
-			ecolor[3] = (cg.time - cg.forceCrosshairEndTime) / 500.0f;
+			ecolor[3] = DF3_UsRatio( cg.time - cg.forceCrosshairEndTime, DF3_MsToUs( 500 ) );
 		}
 		else
 		{
-			ecolor[3] = (cg.time - cg.forceCrosshairStartTime) / 300.0f;
+			ecolor[3] = DF3_UsRatio( cg.time - cg.forceCrosshairStartTime, DF3_MsToUs( 300 ) );
 		}
 
 		// clamp
@@ -892,7 +892,7 @@ static void CG_DrawCrosshair( vec3_t worldPoint )
 		if ( cg.forceCrosshairEndTime )
 		{
 			// must have just gone over a force thing again...and we were in the process of fading out.  Set fade in level to the level where the fade left off
-			cg.forceCrosshairStartTime = cg.time - ( 1.0f - ecolor[3] ) * 300.0f;
+			cg.forceCrosshairStartTime = cg.time - DF3_MsFToUs( ( 1.0f - ecolor[3] ) * 300.0f );
 			cg.forceCrosshairEndTime = 0;
 		}
 	}
@@ -901,9 +901,9 @@ static void CG_DrawCrosshair( vec3_t worldPoint )
 		if ( cg.forceCrosshairStartTime && !cg.forceCrosshairEndTime ) // were currently fading in
 		{
 			// must fade back out, but we will have to set the fadeout time to be equal to the current level of faded-in-edness
-			cg.forceCrosshairEndTime = cg.time - ecolor[3] * 500.0f;
+			cg.forceCrosshairEndTime = cg.time - DF3_MsFToUs( ecolor[3] * 500.0f );
 		}
-		if ( cg.forceCrosshairEndTime && cg.time - cg.forceCrosshairEndTime > 500.0f ) // not pointing at anything and fade out is totally done
+		if ( cg.forceCrosshairEndTime && cg.time - cg.forceCrosshairEndTime > DF3_MsToUs( 500 ) ) // not pointing at anything and fade out is totally done
 		{
 			// reset everything
 			cg.forceCrosshairStartTime = 0;
@@ -914,9 +914,9 @@ static void CG_DrawCrosshair( vec3_t worldPoint )
 	w = h = cg_crosshairDotSize.value;
 
 	// pulse the size of the crosshair when picking up items
-	f = cg.time - cg.itemPickupBlendTime;
-	if ( f > 0 && f < ITEM_BLOB_TIME ) {
-		f /= ITEM_BLOB_TIME;
+	int64_t blendDelta = cg.time - cg.itemPickupBlendTime;
+	if ( blendDelta > 0 && blendDelta < ITEM_BLOB_TIME ) {
+		f = DF3_UsRatio( blendDelta, ITEM_BLOB_TIME );
 		w *= ( 1 + f );
 		h *= ( 1 + f );
 	}
@@ -974,7 +974,7 @@ static void CG_DrawCrosshair( vec3_t worldPoint )
 
 	if ( cg.forceCrosshairStartTime && cg_crosshairForceHint.integer ) // drawing extra bits
 	{
-		ecolor[0] = ecolor[1] = ecolor[2] = (1 - ecolor[3]) * ( sin( cg.time * 0.001f ) * 0.08f + 0.35f ); // don't draw full color
+		ecolor[0] = ecolor[1] = ecolor[2] = (1 - ecolor[3]) * ( sin( DF3_UsToSec( cg.time ) ) * 0.08f + 0.35f ); // don't draw full color
 		ecolor[3] = 1.0f;
 
 		cgi_R_SetColor( ecolor );
@@ -1053,11 +1053,11 @@ static void CG_ScanForRocketLock( void )
 			|| ( traceEnt && traceEnt->client && traceEnt->client->ps.powerups[PW_CLOAKED] ))
 	{
 		// see how much locking we have
-		int dif = ( cg.time - g_rocketLockTime ) / ( 1200.0f / 8.0f );
+		int dif = static_cast<int>( DF3_UsToMsF( cg.time - g_rocketLockTime ) / ( 1200.0f / 8.0f ) );
 
 		// 8 is full locking....also if we just traced onto the world,
 		//	give them 1/2 second of slop before dropping the lock
-		if ( dif < 8 && g_rocketSlackTime + 500 < cg.time )
+		if ( dif < 8 && g_rocketSlackTime + DF3_MsToUs( 500 ) < cg.time )
 		{
 			// didn't have a full lock and not in grace period, so drop the lock
 			g_rocketLockTime = 0;
@@ -1065,7 +1065,7 @@ static void CG_ScanForRocketLock( void )
 			tempLock = qfalse;
 		}
 
-		if ( g_rocketSlackTime + 500 >= cg.time && g_rocketLockEntNum < ENTITYNUM_WORLD )
+		if ( g_rocketSlackTime + DF3_MsToUs( 500 ) >= cg.time && g_rocketLockEntNum < ENTITYNUM_WORLD )
 		{
 			// were locked onto an ent, aren't right now.....but still within the slop grace period
 			//	keep the current lock amount
@@ -1076,14 +1076,14 @@ static void CG_ScanForRocketLock( void )
 		{
 			tempLock = qtrue;
 
-			if ( g_rocketLockTime + 1200 < cg.time )
+			if ( g_rocketLockTime + DF3_MsToUs( 1200 ) < cg.time )
 			{
-				g_rocketLockTime = cg.time - 1200; // doh, hacking the time so the targetting still gets drawn full
+				g_rocketLockTime = cg.time - DF3_MsToUs( 1200 ); // doh, hacking the time so the targetting still gets drawn full
 			}
 		}
 
 		// keep locking to this thing for one second after it gets out of view
-		if ( g_rocketLockTime + 2000.0f < cg.time ) // since time was hacked above, I'm compensating so that 2000ms is really only 1000ms
+		if ( g_rocketLockTime + DF3_MsToUs( 2000 ) < cg.time ) // since time was hacked above, I'm compensating so that 2000ms is really only 1000ms
 		{
 			// too bad, you had your chance
 			g_rocketLockEntNum = ENTITYNUM_NONE;
@@ -1097,7 +1097,7 @@ static void CG_ScanForRocketLock( void )
 
 		if ( g_rocketLockEntNum >= ENTITYNUM_WORLD )
 		{
-			if ( g_rocketSlackTime + 500 < cg.time )
+			if ( g_rocketSlackTime + DF3_MsToUs( 500 ) < cg.time )
 			{
 				// we just locked onto something, start the lock at the current time
 				g_rocketLockEntNum = g_crosshairEntNum;
@@ -1400,7 +1400,7 @@ static void CG_ScanForCrosshairEntity( qboolean scanAll )
 		}
 		else if ( g_crosshairEntDist < 256 )
 		{//close enough to start counting how long you've been looking
-			g_crosshairSameEntTime += cg.frametime;
+			g_crosshairSameEntTime += DF3_UsToMs( cg.frametime );
 		}
 		//remember the last time you looked at the person
 		g_crosshairEntTime = cg.time;
@@ -1518,7 +1518,7 @@ static void CG_DrawActivePowers(void)
 }
 
 //--------------------------------------------------------------
-static void CG_DrawRocketLocking( int lockEntNum, int lockTime )
+static void CG_DrawRocketLocking( int lockEntNum, int64_t lockTime )
 //--------------------------------------------------------------
 {
 	gentity_t *gent = &g_entities[lockEntNum];
@@ -1572,7 +1572,7 @@ static void CG_DrawRocketLocking( int lockEntNum, int lockTime )
 		cy += sz * 0.5f;
 
 		// well now, take our current lock time and divide that by 8 wedge slices to get the current lock amount
-		int dif = ( cg.time - g_rocketLockTime ) / ( 1200.0f / 8.0f );
+		int dif = static_cast<int>( DF3_UsToMsF( cg.time - g_rocketLockTime ) / ( 1200.0f / 8.0f ) );
 
 		if ( dif < 0 )
 		{
@@ -1616,7 +1616,7 @@ static void CG_DrawRocketLocking( int lockEntNum, int lockTime )
 		// we are locked and loaded baby
 		if ( dif == 8 )
 		{
-			color[0] = color[1] = color[2] = sin( cg.time * 0.05f ) * 0.5f + 0.5f;
+			color[0] = color[1] = color[2] = sin( DF3_UsToMsD( cg.time ) * 0.05 ) * 0.5f + 0.5f;
 			color[3] = 1.0f; // this art is additive, so the alpha value does nothing
 
 			cgi_R_SetColor( color );
@@ -1675,7 +1675,7 @@ static float CG_DrawSnapshot( float y ) {
 	char		*s;
 	int			w;
 
-	s = va( "time:%i snap:%i cmd:%i", cg.snap->serverTime,
+	s = va( "time:%i snap:%i cmd:%i", DF3_UsToMs( cg.snap->serverTime ),
 		cg.latestSnapshotNum, cgs.serverCommandSequence );
 
 	w = cgi_R_Font_StrLenPixels(s, cgs.media.qhFontMedium, 1.0f);
@@ -1738,7 +1738,7 @@ static float CG_DrawTimer( float y ) {
 	int			w;
 	int			mins, seconds, tens;
 
-	seconds = cg.time / 1000;
+	seconds = static_cast<int>( cg.time / DF3_MsToUs( 1000 ) );
 	mins = seconds / 60;
 	seconds -= mins * 60;
 	tens = seconds / 10;
@@ -1863,7 +1863,7 @@ static void CG_Draw2DScreenTints( void )
 			cgRageTime = cg.time;
 		}
 
-		rageTime = (float)(cg.time - cgRageTime);
+		rageTime = DF3_UsToMsF( cg.time - cgRageTime );
 
 		rageTime /= 9000;
 
@@ -1899,7 +1899,7 @@ static void CG_Draw2DScreenTints( void )
 
 		rageTime = cgRageFadeVal;
 
-		cgRageFadeVal -= (cg.time - cgRageFadeTime)*0.000005;
+		cgRageFadeVal -= DF3_UsToMsF( cg.time - cgRageFadeTime )*0.000005;
 
 		if (rageTime < 0)
 		{
@@ -1960,7 +1960,7 @@ static void CG_Draw2DScreenTints( void )
 			cgRageRecTime = cg.time;
 		}
 
-		rageRecTime = (float)(cg.time - cgRageRecTime);
+		rageRecTime = DF3_UsToMsF( cg.time - cgRageRecTime );
 
 		rageRecTime /= 9000;
 
@@ -1996,7 +1996,7 @@ static void CG_Draw2DScreenTints( void )
 
 		rageRecTime = cgRageRecFadeVal;
 
-		cgRageRecFadeVal -= (cg.time - cgRageRecFadeTime)*0.000005;
+		cgRageRecFadeVal -= DF3_UsToMsF( cg.time - cgRageRecFadeTime )*0.000005;
 
 		if (rageRecTime < 0)
 		{
@@ -2029,7 +2029,7 @@ static void CG_Draw2DScreenTints( void )
 			cgAbsorbTime = cg.time;
 		}
 
-		absorbTime = (float)(cg.time - cgAbsorbTime);
+		absorbTime = DF3_UsToMsF( cg.time - cgAbsorbTime );
 
 		absorbTime /= 9000;
 
@@ -2065,7 +2065,7 @@ static void CG_Draw2DScreenTints( void )
 
 		absorbTime = cgAbsorbFadeVal;
 
-		cgAbsorbFadeVal -= (cg.time - cgAbsorbFadeTime)*0.000005;
+		cgAbsorbFadeVal -= DF3_UsToMsF( cg.time - cgAbsorbFadeTime )*0.000005;
 
 		if ( absorbTime < 0 )
 		{
@@ -2098,7 +2098,7 @@ static void CG_Draw2DScreenTints( void )
 			cgProtectTime = cg.time;
 		}
 
-		protectTime = (float)(cg.time - cgProtectTime);
+		protectTime = DF3_UsToMsF( cg.time - cgProtectTime );
 
 		protectTime /= 9000;
 
@@ -2134,7 +2134,7 @@ static void CG_Draw2DScreenTints( void )
 
 		protectTime = cgProtectFadeVal;
 
-		cgProtectFadeVal -= (cg.time - cgProtectFadeTime)*0.000005;
+		cgProtectFadeVal -= DF3_UsToMsF( cg.time - cgProtectFadeTime )*0.000005;
 
 		if (protectTime < 0)
 		{
@@ -2162,7 +2162,7 @@ static void CG_Draw2DScreenTints( void )
 
 	if ( (cg.refdef.viewContents&CONTENTS_LAVA) )
 	{//tint screen red
-		float phase = cg.time / 1000.0 * WAVE_FREQUENCY * M_PI * 2;
+		float phase = DF3_UsToSec( cg.time ) * WAVE_FREQUENCY * M_PI * 2;
 		hcolor[3] = 0.5 + (0.15f*sin( phase ));
 		hcolor[0] = 0.7f;
 		hcolor[1] = 0;
@@ -2172,7 +2172,7 @@ static void CG_Draw2DScreenTints( void )
 	}
 	else if ( (cg.refdef.viewContents&CONTENTS_SLIME) )
 	{//tint screen green
-		float phase = cg.time / 1000.0 * WAVE_FREQUENCY * M_PI * 2;
+		float phase = DF3_UsToSec( cg.time ) * WAVE_FREQUENCY * M_PI * 2;
 		hcolor[3] = 0.4 + (0.1f*sin( phase ));
 		hcolor[0] = 0;
 		hcolor[1] = 0.7f;
@@ -2182,7 +2182,7 @@ static void CG_Draw2DScreenTints( void )
 	}
 	else if ( (cg.refdef.viewContents&CONTENTS_WATER) )
 	{//tint screen light blue -- FIXME: check to see if in fog?
-		float phase = cg.time / 1000.0 * WAVE_FREQUENCY * M_PI * 2;
+		float phase = DF3_UsToSec( cg.time ) * WAVE_FREQUENCY * M_PI * 2;
 		hcolor[3] = 0.3 + (0.05f*sin( phase ));
 		hcolor[0] = 0;
 		hcolor[1] = 0.2f;
@@ -2366,7 +2366,7 @@ static void CG_Draw2D( void )
 */
 			if (!cg.missionInfoFlashTime)
 			{
-				cg.missionInfoFlashTime	= cg.time + cg_missionInfoFlashTime.integer;
+				cg.missionInfoFlashTime	= cg.time + DF3_MsToUs( cg_missionInfoFlashTime.integer );
 			}
 
 			if (cg.missionInfoFlashTime < cg.time)	// Time's up.  They didn't read it.
@@ -2434,13 +2434,13 @@ true, and a cursor that has not moved sends nothing.
 */
 static void CG_ReportSelectCursor( void )
 {
-	int	&sentKind = s_sentKind;
-	int	&sentItem = s_sentItem;
-	int	&sentTime = s_sentTime;
+	int			&sentKind = s_sentKind;
+	int			&sentItem = s_sentItem;
+	int64_t	&sentTime = s_sentTime;
 
 	int			kind = HUDSEL_NONE;
 	int			item = 0;
-	int			when = 0;
+	int64_t	when = 0;
 
 	// The most recent of the three wins, because that is the one the player
 	// is working: they share a corner of the screen and only one is ever up.

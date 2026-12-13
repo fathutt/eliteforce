@@ -190,7 +190,7 @@ void RT_FireDecide( void )
 				&& enemyInFOV //enemy is in our FOV //FIXME: or we don't have a clear LOS?
 				&& NPCInfo->enemyLastSeenTime > 0 )//we've seen the enemy
 			{
-				if ( level.time - NPCInfo->enemyLastSeenTime < 10000 )//we have seem the enemy in the last 10 seconds
+				if ( level.time - NPCInfo->enemyLastSeenTime < DF3_MsToUs( 10000 ) )//we have seem the enemy in the last 10 seconds
 				{
 					if ( !Q_irand( 0, 10 ) )
 					{
@@ -244,8 +244,8 @@ void RT_FireDecide( void )
 						{//impact would be too close to me
 							tooClose = qtrue;
 						}
-						else if ( level.time - NPCInfo->enemyLastSeenTime > 5000 ||
-							(NPCInfo->group && level.time - NPCInfo->group->lastSeenEnemyTime > 5000 ))
+						else if ( level.time - NPCInfo->enemyLastSeenTime > DF3_MsToUs( 5000 ) ||
+							(NPCInfo->group && level.time - NPCInfo->group->lastSeenEnemyTime > DF3_MsToUs( 5000 ) ))
 						{//we've haven't seen them in the last 5 seconds
 							//see if it's too far from where he is
 							distThreshold = 65536/*256*256*/;//default
@@ -308,7 +308,7 @@ void RT_FireDecide( void )
 				}
 				else
 				{//delay our next attempt
-					TIMER_Set( NPC, "nextAttackDelay", Q_irand( 1000, 3000 ) );//FIXME: base on g_spskill
+					TIMER_Set( NPC, "nextAttackDelay", DF3_MsToUs( Q_irand( 1000, 3000 ) ) );//FIXME: base on g_spskill
 				}
 			}
 		}
@@ -329,7 +329,7 @@ void RT_FireDecide( void )
 					{//every now and then, shoot a homing rocket
 						ucmd.buttons &= ~BUTTON_ATTACK;
 						ucmd.buttons |= BUTTON_ALT_ATTACK;
-						NPC->client->fireDelay = Q_irand( 1000, 3000 );//FIXME: base on g_spskill
+						NPC->client->fireDelay = DF3_MsToUs( Q_irand( 1000, 3000 ) );//FIXME: base on g_spskill
 					}
 				}
 				else if ( NPC->s.weapon == WP_CONCUSSION )
@@ -339,11 +339,11 @@ void RT_FireDecide( void )
 					{//fire the beam shot
 						ucmd.buttons &= ~BUTTON_ATTACK;
 						ucmd.buttons |= BUTTON_ALT_ATTACK;
-						TIMER_Set( NPC, "nextAttackDelay", Q_irand( 1500, 2500 ) );//FIXME: base on g_spskill
+						TIMER_Set( NPC, "nextAttackDelay", DF3_MsToUs( Q_irand( 1500, 2500 ) ) );//FIXME: base on g_spskill
 					}
 					else
 					{//fire the rocket-like shot
-						TIMER_Set( NPC, "nextAttackDelay", Q_irand( 3000, 5000 ) );//FIXME: base on g_spskill
+						TIMER_Set( NPC, "nextAttackDelay", DF3_MsToUs( Q_irand( 3000, 5000 ) ) );//FIXME: base on g_spskill
 					}
 				}
 			}
@@ -375,14 +375,14 @@ void RT_FlyStart( gentity_t *self )
 		}
 
 		//start jet effect
-		self->client->jetPackTime = Q3_INFINITE;
+		self->client->jetPackTime = TIME_INFINITE;
 		if ( self->genericBolt1 != -1 )
 		{
-			G_PlayEffect( G_EffectIndex( "rockettrooper/flamenew" ), self->playerModel, self->genericBolt1, self->s.number, self->currentOrigin, qtrue, qtrue );
+			G_PlayEffect( G_EffectIndex( "rockettrooper/flamenew" ), self->playerModel, self->genericBolt1, self->s.number, self->currentOrigin, DF3_MsToUs( 1 ), qtrue );
 		}
 		if ( self->genericBolt2 != -1 )
 		{
-			G_PlayEffect( G_EffectIndex( "rockettrooper/flamenew" ), self->playerModel, self->genericBolt2, self->s.number, self->currentOrigin, qtrue, qtrue );
+			G_PlayEffect( G_EffectIndex( "rockettrooper/flamenew" ), self->playerModel, self->genericBolt2, self->s.number, self->currentOrigin, DF3_MsToUs( 1 ), qtrue );
 		}
 
 		//take-off sound
@@ -418,12 +418,12 @@ void RT_FlyStop( gentity_t *self )
 	if ( self->NPC )
 	{
 		self->count = 0; // SEEKER shot ammo count
-		TIMER_Set( self, "jetRecharge", Q_irand( 1000, 5000 ) );
-		TIMER_Set( self, "jumpChaseDebounce", Q_irand( 500, 2000 ) );
+		TIMER_Set( self, "jetRecharge", DF3_MsToUs( Q_irand( 1000, 5000 ) ) );
+		TIMER_Set( self, "jumpChaseDebounce", DF3_MsToUs( Q_irand( 500, 2000 ) ) );
 	}
 }
 
-void RT_JetPackEffect( int duration )
+void RT_JetPackEffect( int64_t duration )
 {
 	if ( NPC->genericBolt1 != -1 )
 	{
@@ -495,7 +495,7 @@ void RT_Flying_MaintainHeight( void )
 	{
 		if (TIMER_Done( NPC, "heightChange" ))
 		{
-			TIMER_Set( NPC,"heightChange",Q_irand( 1000, 3000 ));
+			TIMER_Set( NPC,"heightChange",DF3_MsToUs( Q_irand( 1000, 3000 ) ));
 
 			float enemyZHeight = NPC->enemy->currentOrigin[2];
 			if ( NPC->enemy->client
@@ -663,7 +663,7 @@ void RT_Flying_Strafe( void )
 				}
 			}
 
-			NPCInfo->standTime = level.time + 1000 + Q_flrand(0.0f, 1.0f) * 500;
+			NPCInfo->standTime = level.time + DF3_MsToUs( 1000 ) + DF3_MsFToUs( Q_flrand(0.0f, 1.0f) * 500 );
 		}
 	}
 	else
@@ -716,7 +716,7 @@ void RT_Flying_Strafe( void )
 				}
 			}
 
-			NPCInfo->standTime = level.time + 2500 + Q_flrand(0.0f, 1.0f) * 500;
+			NPCInfo->standTime = level.time + DF3_MsToUs( 2500 ) + DF3_MsFToUs( Q_flrand(0.0f, 1.0f) * 500 );
 		}
 	}
 }
@@ -785,15 +785,15 @@ void RT_Flying_Hunt( qboolean visible, qboolean advance )
 		}
 		else if ( !NPC->delay )
 		{//start a new delay
-			NPC->delay = Q_irand( 0, 10+(20*(2-g_spskill->integer)) );
+			NPC->delay = ( Q_irand( 0, 10+(20*(2-g_spskill->integer)) ) );
 		}
 		else
 		{//continue the current delay
-			NPC->delay--;
+			NPC->delay = ( NPC->delay - 1 );
 		}
 		if ( !NPC->delay )
 		{//delay done, now back off for a few seconds!
-			TIMER_Set( NPC, "backoffTime", Q_irand( 2000, 5000 ) );
+			TIMER_Set( NPC, "backoffTime", DF3_MsToUs( Q_irand( 2000, 5000 ) ) );
 			VectorMA( NPC->client->ps.velocity, speed*-2, forward, NPC->client->ps.velocity );
 		}
 	}

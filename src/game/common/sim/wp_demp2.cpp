@@ -103,7 +103,7 @@ static void WP_DEMP2_MainFire( gentity_t *ent )
 //--------------------------------------------------
 void DEMP2_AltRadiusDamage( gentity_t *ent )
 {
-	float		frac = ( level.time - ent->fx_time ) / 1300.0f; // synchronize with demp2 effect
+	float		frac = DF3_UsRatio( level.time - ent->fx_time, DF3_MsToUs( 1300 ) ); // synchronize with demp2 effect
 	float		dist, radius;
 	gentity_t	*gent;
 	gentity_t	*entityList[MAX_GENTITIES];
@@ -176,8 +176,8 @@ void DEMP2_AltRadiusDamage( gentity_t *ent )
 		if ( gent->takedamage && gent->client )
 		{
 			gent->s.powerups |= ( 1 << PW_SHOCKED );
-			gent->client->ps.powerups[PW_SHOCKED] = level.time + 2000;
-			Saboteur_Decloak( gent, Q_irand( 3000, 10000 ) );
+			gent->client->ps.powerups[PW_SHOCKED] = level.time + DF3_MsToUs( 2000 );
+			Saboteur_Decloak( gent, DF3_MsToUs( Q_irand( 3000, 10000 ) ) );
 		}
 	}
 
@@ -187,7 +187,7 @@ void DEMP2_AltRadiusDamage( gentity_t *ent )
 	if ( frac < 1.0f )
 	{
 		// shock is still happening so continue letting it expand
-		ent->nextthink = level.time + 50;
+		ent->nextthink = level.time + DF3_MsToUs( 50 );
 	}
 }
 
@@ -204,7 +204,7 @@ void DEMP2_AltDetonate( gentity_t *ent )
 
 	ent->fx_time = level.time;
 	ent->radius = 0;
-	ent->nextthink = level.time + 50;
+	ent->nextthink = level.time + DF3_MsToUs( 50 );
 	ent->e_ThinkFunc = thinkF_DEMP2_AltRadiusDamage;
 	ent->s.eType = ET_GENERAL; // make us a missile no longer
 }
@@ -226,7 +226,7 @@ static void WP_DEMP2_AltFire( gentity_t *ent )
 	VectorCopy( muzzle, start );
 	WP_TraceSetStart( ent, start, vec3_origin, vec3_origin );//make sure our start point isn't on the other side of a wall
 
-	count = ( level.time - ent->client->ps.weaponChargeTime ) / DEMP2_CHARGE_UNIT;
+	count = (int)( ( level.time - ent->client->ps.weaponChargeTime ) / DF3_MsFToUs( DEMP2_CHARGE_UNIT ) );
 
 	if ( count < 1 )
 	{

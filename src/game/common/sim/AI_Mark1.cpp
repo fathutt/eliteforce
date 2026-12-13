@@ -291,7 +291,7 @@ void Mark1_dying( gentity_t *self )
 				gi.G2API_SetSurfaceOnOff( &self->ghoul2[self->playerModel], va("torso_tube%d",num), TURN_OFF );
 			}
 
-			TIMER_Set( self, "dyingExplosion", Q_irand( 300, 1000 ) );
+			TIMER_Set( self, "dyingExplosion", DF3_MsToUs( Q_irand( 300, 1000 ) ) );
 		}
 
 
@@ -534,14 +534,14 @@ void Mark1_BlasterAttack(qboolean advance )
 		if (chance == 1)
 		{
 			NPCInfo->burstCount = 0;
-			TIMER_Set( NPC, "attackDelay", Q_irand( 1000, 3000) );
+			TIMER_Set( NPC, "attackDelay", DF3_MsToUs( Q_irand( 1000, 3000) ) );
 			NPC->client->ps.torsoAnimTimer=0;						// Just in case the firing anim is running.
 		}
 		else
 		{
 			if (TIMER_Done( NPC, "attackDelay2" ))	// Can't be shooting every frame.
 			{
-				TIMER_Set( NPC, "attackDelay2", Q_irand( 50, 50) );
+				TIMER_Set( NPC, "attackDelay2", DF3_MsToUs( Q_irand( 50, 50) ) );
 				Mark1_FireBlaster();
  				NPC_SetAnim( NPC, SETANIM_BOTH, BOTH_ATTACK1, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
 			}
@@ -623,7 +623,7 @@ void Mark1_RocketAttack( qboolean advance )
 {
 	if ( TIMER_Done( NPC, "attackDelay" ) )	// Attack?
 	{
-		TIMER_Set( NPC, "attackDelay", Q_irand( 1000, 3000) );
+		TIMER_Set( NPC, "attackDelay", DF3_MsToUs( Q_irand( 1000, 3000) ) );
  		NPC_SetAnim( NPC, SETANIM_TORSO, BOTH_ATTACK2, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
 		Mark1_FireRocket();
 	}
@@ -648,7 +648,7 @@ void Mark1_AttackDecision( void )
 		if (TIMER_Done(NPC,"angerNoise"))
 		{
 //			G_Sound( NPC, G_SoundIndex(va("sound/chars/mark1/misc/talk%d.wav",	Q_irand(1, 4))));
-			TIMER_Set( NPC, "patrolNoise", Q_irand( 4000, 10000 ) );
+			TIMER_Set( NPC, "patrolNoise", DF3_MsToUs( Q_irand( 4000, 10000 ) ) );
 		}
 	}
 

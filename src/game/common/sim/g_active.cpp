@@ -71,7 +71,7 @@ extern qboolean PM_LeapingSaberAnim( int anim );
 extern qboolean PM_SpinningSaberAnim( int anim );
 extern qboolean PM_SaberInAttack( int move );
 extern qboolean PM_KickingAnim( int anim );
-extern int PM_AnimLength( int index, animNumber_t anim );
+extern int64_t PM_AnimLength( int index, animNumber_t anim );
 extern qboolean PM_InKnockDown( playerState_t *ps );
 extern qboolean PM_InGetUp( playerState_t *ps );
 extern qboolean PM_InRoll( playerState_t *ps );
@@ -348,7 +348,7 @@ qboolean G_ValidateLookEnemy( gentity_t *self, gentity_t *enemy )
 			return qfalse;
 		}
 
-		if ( enemy->health <= 0 && ((level.time-enemy->s.time) > 3000||!InFront(enemy->currentOrigin,self->currentOrigin,self->client->ps.viewangles,0.2f)||DistanceHorizontal(enemy->currentOrigin,self->currentOrigin)>16384))//>128
+		if ( enemy->health <= 0 && ((level.time-enemy->s.time) > DF3_MsToUs( 3000 )||!InFront(enemy->currentOrigin,self->currentOrigin,self->client->ps.viewangles,0.2f)||DistanceHorizontal(enemy->currentOrigin,self->currentOrigin)>16384))//>128
 		{//corpse, been dead too long or too out of sight to be interesting
 			if ( !enemy->message )
 			{
@@ -447,15 +447,15 @@ void G_ChooseLookEnemy( gentity_t *self, usercmd_t *ucmd )
 		{//he's mad at me, he's more important
 			rating *= 2.0f;
 		}
-		else if ( ent->NPC && ent->NPC->blockedSpeechDebounceTime > level.time - 6000 )
+		else if ( ent->NPC && ent->NPC->blockedSpeechDebounceTime > level.time - DF3_MsToUs( 6000 ) )
 		{//he's detected me, he's more important
-			if ( ent->NPC->blockedSpeechDebounceTime > level.time + 4000 )
+			if ( ent->NPC->blockedSpeechDebounceTime > level.time + DF3_MsToUs( 4000 ) )
 			{
 				rating *= 1.5f;
 			}
 			else
 			{//from 1.0f to 1.5f
-				rating += rating * ((float)(ent->NPC->blockedSpeechDebounceTime-level.time) + 6000.0f)/20000.0f;
+				rating += rating * (DF3_UsToMsF( ent->NPC->blockedSpeechDebounceTime - level.time ) + 6000.0f)/20000.0f;
 			}
 		}
 		/*
@@ -549,7 +549,7 @@ void P_WorldEffects( gentity_t *ent ) {
 
 	if ( ent->client->noclip )
 	{
-		ent->client->airOutTime = level.time + 12000;	// don't need air
+		ent->client->airOutTime = level.time + DF3_MsToUs( 12000 );	// don't need air
 		return;
 	}
 
@@ -569,13 +569,13 @@ void P_WorldEffects( gentity_t *ent ) {
 
 		if ( ent->client->NPC_class == CLASS_SWAMPTROOPER )
 		{//they have air tanks
-			ent->client->airOutTime = level.time + 12000;	// don't need air
+			ent->client->airOutTime = level.time + DF3_MsToUs( 12000 );	// don't need air
 			ent->damage = 2;
 		}
 		else if ( ent->client->airOutTime < level.time)
 		{// if out of air, start drowning
 			// drown!
-			ent->client->airOutTime += 1000;
+			ent->client->airOutTime += DF3_MsToUs( 1000 );
 			if ( ent->health > 0 ) {
 				// take more damage the longer underwater
 				ent->damage += 2;
@@ -593,7 +593,7 @@ void P_WorldEffects( gentity_t *ent ) {
 				}
 
 				// don't play a normal pain sound
-				ent->painDebounceTime = level.time + 200;
+				ent->painDebounceTime = level.time + DF3_MsToUs( 200 );
 
 				G_Damage (ent, NULL, NULL, NULL, NULL,
 					ent->damage, DAMAGE_NO_ARMOR, MOD_WATER);
@@ -602,7 +602,7 @@ void P_WorldEffects( gentity_t *ent ) {
 	}
 	else
 	{
-		ent->client->airOutTime = level.time + 12000;
+		ent->client->airOutTime = level.time + DF3_MsToUs( 12000 );
 		ent->damage = 2;
 	}
 
@@ -648,7 +648,7 @@ void P_WorldEffects( gentity_t *ent ) {
 	if ((ent->client->poisonDamage) && (ent->client->poisonTime < level.time))
 	{
 		ent->client->poisonDamage -= 2;
-		ent->client->poisonTime = level.time + 1000;
+		ent->client->poisonTime = level.time + DF3_MsToUs( 1000 );
 		G_Damage( ent, NULL, NULL, 0, 0, 2, DAMAGE_NO_KNOCKBACK|DAMAGE_NO_ARMOR, MOD_UNKNOWN );//FIXME: MOD_POISON?
 
 		if (ent->client->poisonDamage<0)
@@ -669,7 +669,7 @@ void P_WorldEffects( gentity_t *ent ) {
 		}
 		else
 		{ //check for suffocation
-            if (ent->client->inSpaceSuffocation < level.time)
+            if (DF3_MsToUs( ent->client->inSpaceSuffocation ) < level.time)
 			{ //suffocate!
 				if (ent->health > 0)
 				{ //if they're still alive..
@@ -685,7 +685,7 @@ void P_WorldEffects( gentity_t *ent ) {
 					}
 				}
 
-				ent->client->inSpaceSuffocation = level.time + Q_irand(1000, 2000);
+				ent->client->inSpaceSuffocation = DF3_UsToMs( level.time + DF3_MsToUs( Q_irand(1000, 2000) ) );
 			}
 		}
 	}
@@ -894,7 +894,7 @@ void DoImpact( gentity_t *self, gentity_t *other, qboolean damageSelf, trace_t *
 	}
 
 
- 	if ( !self->client || self->client->ps.lastOnGround+300<level.time || ( self->client->ps.lastOnGround+100 < level.time ) )
+ 	if ( !self->client || self->client->ps.lastOnGround + DF3_MsToUs( 300 ) < level.time || ( self->client->ps.lastOnGround + DF3_MsToUs( 100 ) < level.time ) )
 	{
 		vec3_t dir1, dir2;
 		float force = 0, dot;
@@ -922,7 +922,7 @@ void DoImpact( gentity_t *self, gentity_t *other, qboolean damageSelf, trace_t *
 				bool	vehPilotedByPlayer			= (pSelfVeh->m_pPilot && pSelfVeh->m_pPilot->s.number<MAX_CLIENTS);
 				bool	vehInTurbo					= (pSelfVeh->m_iTurboTime>level.time);
 
-				self->painDebounceTime				= level.time + 200;
+				self->painDebounceTime				= level.time + DF3_MsToUs( 200 );
 
 
 				// Modify Magnitude By Hit Percent And Toughness Against Other
@@ -985,7 +985,7 @@ void DoImpact( gentity_t *self, gentity_t *other, qboolean damageSelf, trace_t *
 
 					// If This Is A Direct Impact (Debounced By 4 Seconds)
 					//-----------------------------------------------------
-					if (vehHitPercent>0.9f && (level.time - self->lastImpact)>2000 && vehSpeed>300.0f)
+					if (vehHitPercent>0.9f && (level.time - self->lastImpact)>DF3_MsToUs( 2000 ) && vehSpeed>300.0f)
 					{
 						self->lastImpact = level.time;
 
@@ -1045,7 +1045,7 @@ void DoImpact( gentity_t *self, gentity_t *other, qboolean damageSelf, trace_t *
 			{//hit owner/activator
 				if ( self->m_pVehicle && !self->m_pVehicle->m_pVehicleInfo->Inhabited( self->m_pVehicle ) )
 				{//empty swoop
-					if ( self->client->respawnTime - level.time < 1000 )
+					if ( self->client->respawnTime - level.time < DF3_MsToUs( 1000 ) )
 					{//just spawned in a second ago
 						//don't actually damage or throw him...
 						vehicleHitOwner = qtrue;
@@ -1070,7 +1070,7 @@ void DoImpact( gentity_t *self, gentity_t *other, qboolean damageSelf, trace_t *
 			{
 				G_PlayEffect( G_EffectIndex( "env/impact_dustonly" ), trace->endpos, trace->plane.normal );
 				G_Sound( self, G_SoundIndex( va( "sound/weapons/melee/punch%d", Q_irand( 1, 4 ) ) ) );
-				TIMER_Set( self, "impactEffect", 1000 );
+				TIMER_Set( self, "impactEffect", DF3_MsToUs( 1000 ) );
 			}
 		}
 
@@ -1157,7 +1157,7 @@ void DoImpact( gentity_t *self, gentity_t *other, qboolean damageSelf, trace_t *
 						G_Damage( other, self, self, velocity, self->currentOrigin, force, DAMAGE_NO_ARMOR|DAMAGE_EXTRA_KNOCKBACK, MOD_IMPACT );
 					}
 				}
-				else if ( self->forcePushTime > level.time - 1000//was force pushed/pulled in the last 1600 milliseconds
+				else if ( self->forcePushTime > level.time - DF3_MsToUs( 1000 )//was force pushed/pulled in the last 1600 milliseconds
 					&& self->forcePuller == other->s.number )//hit the person who pushed/pulled me
 				{//ignore the impact
 				}
@@ -1690,15 +1690,15 @@ ClientTimerActions
 Actions that happen once a second
 ==================
 */
-void ClientTimerActions( gentity_t *ent, int msec ) {
+void ClientTimerActions( gentity_t *ent, int64_t usec ) {
 	gclient_t *client;
 
 	client = ent->client;
-	client->timeResidual += msec;
+	client->timeResidual += usec;
 
-	while ( client->timeResidual >= 1000 )
+	while ( client->timeResidual >= DF3_MsToUs( 1000 ) )
 	{
-		client->timeResidual -= 1000;
+		client->timeResidual -= DF3_MsToUs( 1000 );
 
 		if ( ent->s.weapon != WP_NONE )
 		{
@@ -1766,7 +1766,7 @@ be in the middle of.
 */
 extern cvar_t	*cl_cinematicSkipHold;
 
-static int		cinematicHoldStart = 0;
+static int64_t	cinematicHoldStart = 0;
 static qboolean	cinematicHoldArmed = qtrue;
 
 void G_ResetActiveState( void )
@@ -1800,7 +1800,7 @@ static qboolean ClientCinematicThink( gclient_t *client ) {
 		return qfalse;
 	}
 
-	if ( level.time - cinematicHoldStart < cl_cinematicSkipHold->integer )
+	if ( level.time - cinematicHoldStart < DF3_MsToUs( cl_cinematicSkipHold->integer ) )
 	{//not long enough yet
 		return qfalse;
 	}
@@ -1809,7 +1809,7 @@ static qboolean ClientCinematicThink( gclient_t *client ) {
 	// look identical from outside: the key was not held long enough, and the
 	// hold was not noticed at all.
 	gi.Printf( "cinematic skip: the jump key was held for %i ms\n",
-		level.time - cinematicHoldStart );
+		DF3_UsToMs( level.time - cinematicHoldStart ) );
 
 	cinematicHoldStart = 0;
 	cinematicHoldArmed = qfalse;
@@ -1841,11 +1841,11 @@ float G_CinematicHoldFraction( void )
 	{
 		return 1.0f;
 	}
-	if ( level.time - cinematicHoldStart >= need )
+	if ( level.time - cinematicHoldStart >= DF3_MsToUs( need ) )
 	{
 		return 1.0f;
 	}
-	return (float)( level.time - cinematicHoldStart ) / (float)need;
+	return DF3_UsRatio( level.time - cinematicHoldStart, DF3_MsToUs( need ) );
 }
 
 
@@ -1890,7 +1890,7 @@ void ClientEvents( gentity_t *ent, int oldEventSequence ) {
 			{
 				damage = 25;
 			}
-			ent->painDebounceTime = level.time + 200;	// no normal pain sound
+			ent->painDebounceTime = level.time + DF3_MsToUs( 200 );	// no normal pain sound
 			G_Damage (ent, NULL, NULL, NULL, NULL, damage, 0, MOD_FALLING);
 			*/
 			break;
@@ -1924,7 +1924,7 @@ void ClientEvents( gentity_t *ent, int oldEventSequence ) {
 	{
 		if ( g_timescale->value >= 1.0f || !(client->ps.forcePowersActive&(1<<FP_SPEED)) )
 		{
-			int wait = FRAMETIME/2;
+			int64_t wait = FRAMETIME/2;
 			//sanity check
 			if ( client->ps.saberDamageDebounceTime - level.time > wait )
 			{//when you unpause the game with force speed on, the time gets *really* wiggy...
@@ -2113,9 +2113,9 @@ gentity_t *G_KickTrace( gentity_t *ent, vec3_t kickDir, float kickDist, vec3_t k
 							G_PlayEffect( G_EffectIndex( "melee/kick_impact" ), fxOrg, fxDir );
 							//G_Sound( ent, G_SoundIndex( va( "sound/weapons/melee/punch%d", Q_irand( 1, 4 ) ) ) );
 						}
-						TIMER_Set( ent, "kickSoundDebounce", 2000 );
+						TIMER_Set( ent, "kickSoundDebounce", DF3_MsToUs( 2000 ) );
 					}
-					TIMER_Set( hitEnt, "kickedDebounce", 1000 );
+					TIMER_Set( hitEnt, "kickedDebounce", DF3_MsToUs( 1000 ) );
 					if ( ent->client->ps.torsoAnim == BOTH_A7_HILT )
 					{//hit in head
 						if ( hitEnt->health > 0 )
@@ -2141,7 +2141,7 @@ gentity_t *G_KickTrace( gentity_t *ent, vec3_t kickDir, float kickDist, vec3_t k
 							}
 							//just so we don't hit him again...
 							hitEnt->client->ps.pm_flags |= PMF_TIME_KNOCKBACK;
-							hitEnt->client->ps.pm_time = 100;
+							hitEnt->client->ps.pm_time = DF3_MsToUs( 100 );
 						}
 						else
 						{
@@ -2171,7 +2171,7 @@ gentity_t *G_KickTrace( gentity_t *ent, vec3_t kickDir, float kickDist, vec3_t k
 							{
 								//just so we don't hit him again...
 								hitEnt->client->ps.pm_flags |= PMF_TIME_KNOCKBACK;
-								hitEnt->client->ps.pm_time = 100;
+								hitEnt->client->ps.pm_time = DF3_MsToUs( 100 );
 							}
 							//knock them down
 							G_Knockdown( hitEnt, ent, kickDir, 300, qtrue );
@@ -2228,7 +2228,7 @@ gentity_t *G_KickTrace( gentity_t *ent, vec3_t kickDir, float kickDist, vec3_t k
 							G_PlayEffect( G_EffectIndex( "melee/kick_impact" ), trace.endpos, trace.plane.normal );
 							//G_Sound( ent, G_SoundIndex( va( "sound/weapons/melee/punch%d", Q_irand( 1, 4 ) ) ) );
 						}
-						TIMER_Set( ent, "kickSoundDebounce", 2000 );
+						TIMER_Set( ent, "kickSoundDebounce", DF3_MsToUs( 2000 ) );
 					}
 				}
 			}
@@ -2301,8 +2301,9 @@ void G_CamPullBackForLegsAnim( gentity_t *ent, qboolean useTorso = qfalse )
 {
 	if ( (ent->s.number < MAX_CLIENTS||G_ControlledByPlayer(ent)) )
 	{
-		float animLength = PM_AnimLength( ent->client->clientInfo.animFileIndex, (useTorso?(animNumber_t)ent->client->ps.torsoAnim:(animNumber_t)ent->client->ps.legsAnim) );
-		float elapsedTime = (float)(animLength-(useTorso?ent->client->ps.torsoAnimTimer:ent->client->ps.legsAnimTimer));
+		int64_t animLengthUs = PM_AnimLength( ent->client->clientInfo.animFileIndex, (useTorso?(animNumber_t)ent->client->ps.torsoAnim:(animNumber_t)ent->client->ps.legsAnim) );
+		float animLength = DF3_UsToMsF( animLengthUs );
+		float elapsedTime = DF3_UsToMsF( animLengthUs - (useTorso?ent->client->ps.torsoAnimTimer:ent->client->ps.legsAnimTimer) );
 		float backDist = 0;
 		if ( elapsedTime < animLength/2.0f )
 		{//starting anim
@@ -2321,8 +2322,9 @@ void G_CamCircleForLegsAnim( gentity_t *ent )
 {
 	if ( (ent->s.number < MAX_CLIENTS||G_ControlledByPlayer(ent)) )
 	{
-		float animLength = PM_AnimLength( ent->client->clientInfo.animFileIndex, (animNumber_t)ent->client->ps.legsAnim );
-		float elapsedTime = (float)(animLength-ent->client->ps.legsAnimTimer);
+		int64_t animLengthUs = PM_AnimLength( ent->client->clientInfo.animFileIndex, (animNumber_t)ent->client->ps.legsAnim );
+		float animLength = DF3_UsToMsF( animLengthUs );
+		float elapsedTime = DF3_UsToMsF( animLengthUs - ent->client->ps.legsAnimTimer );
 		float angle = 0;
 		angle = (elapsedTime/animLength)*360.0f;
 		cg.overrides.active |= CG_OVERRIDE_3RD_PERSON_ANG;
@@ -2458,7 +2460,7 @@ qboolean G_PullAttack( gentity_t *ent, usercmd_t *ucmd )
 			VectorSubtract( pullPos, ent->currentOrigin, pullDir );
 			float pullDist = VectorNormalize( pullDir );
 			int	sweetSpotTime = (puller->client->ps.torsoAnim == BOTH_PULL_IMPALE_STAB)?1250:1350;
-			float pullLength = PM_AnimLength( puller->client->clientInfo.animFileIndex, (animNumber_t)puller->client->ps.torsoAnim )-sweetSpotTime;
+			float pullLength = DF3_UsToMsF( PM_AnimLength( puller->client->clientInfo.animFileIndex, (animNumber_t)puller->client->ps.torsoAnim ) ) - sweetSpotTime;
 			if ( pullLength <= 0.25f )
 			{
 				pullLength = 0.25f;
@@ -2471,10 +2473,10 @@ qboolean G_PullAttack( gentity_t *ent, usercmd_t *ucmd )
 			VectorScale( pullDir, pullSpeed, ent->client->ps.velocity );
 			//slide, if necessary
 			ent->client->ps.pm_flags |= PMF_TIME_NOFRICTION;
-			ent->client->ps.pm_time = 100;
+			ent->client->ps.pm_time = DF3_MsToUs( 100 );
 			//make it so I don't actually hurt them when pulled at them...
 			ent->forcePuller = puller->s.number;
-			ent->forcePushTime = level.time + 100; // let the push effect last for 100 more ms
+			ent->forcePushTime = level.time + DF3_MsToUs( 100 ); // let the push effect last for 100 more ms
 			//look at him
 			PM_AdjustAnglesToPuller( ent, puller, ucmd, qboolean(ent->client->ps.legsAnim==BOTH_PULLED_INAIR_B) );
 			overridAngles = qtrue;
@@ -2530,7 +2532,7 @@ void G_FixMins( gentity_t *ent )
 				}
 				else
 				{//crap, no room to expand!
-					if ( ent->client->ps.legsAnimTimer <= 200 )
+					if ( ent->client->ps.legsAnimTimer <= DF3_MsToUs( 200 ) )
 					{//at the end of the anim, and we can't leave ourselves like this
 						//so drop the maxs, put the mins back and move us up
 						ent->maxs[2] += downdist;
@@ -2583,7 +2585,7 @@ qboolean G_CheckClampUcmd( gentity_t *ent, usercmd_t *ucmd )
 		&& ent->s.weapon == WP_MELEE
 		&& ent->client->ps.torsoAnim == BOTH_KYLE_GRAB )
 	{//see if we grabbed enemy
-		if ( ent->client->ps.torsoAnimTimer <= 200 )
+		if ( ent->client->ps.torsoAnimTimer <= DF3_MsToUs( 200 ) )
 		{//close to end of anim
 			if ( G_GrabClient( ent, ucmd ) )
 			{//grabbed someone!
@@ -2649,7 +2651,7 @@ qboolean G_CheckClampUcmd( gentity_t *ent, usercmd_t *ucmd )
 	if ( ent->client->ps.saberMove == LS_A_LUNGE )
 	{//can't move during lunge
 		ucmd->rightmove = ucmd->upmove = 0;
-		if ( ent->client->ps.legsAnimTimer > 500 && (ent->s.number || !player_locked) )
+		if ( ent->client->ps.legsAnimTimer > DF3_MsToUs( 500 ) && (ent->s.number || !player_locked) )
 		{
 			ucmd->forwardmove = 127;
 		}
@@ -2694,8 +2696,8 @@ qboolean G_CheckClampUcmd( gentity_t *ent, usercmd_t *ucmd )
 	if ( ent->client->ps.saberMove == LS_A_BACKFLIP_ATK
 		&& ent->client->ps.legsAnim == BOTH_JUMPATTACK7 )
 	{//backflip attack
-		if ( ent->client->ps.legsAnimTimer > 800 //not at end
-			&& PM_AnimLength( ent->client->clientInfo.animFileIndex, BOTH_JUMPATTACK7 ) - ent->client->ps.legsAnimTimer >= 400 )//not in beginning
+		if ( ent->client->ps.legsAnimTimer > DF3_MsToUs( 800 ) //not at end
+			&& PM_AnimLength( ent->client->clientInfo.animFileIndex, BOTH_JUMPATTACK7 ) - ent->client->ps.legsAnimTimer >= DF3_MsToUs( 400 ) )//not in beginning
 		{//middle of anim
 			if ( ent->client->ps.groundEntityNum != ENTITYNUM_NONE )
 			{//still on ground?
@@ -2730,17 +2732,17 @@ qboolean G_CheckClampUcmd( gentity_t *ent, usercmd_t *ucmd )
 	{
 		ucmd->forwardmove = ucmd->rightmove = ucmd->upmove = 0;
 		//FIXME: don't slide off people/obstacles?
-		if ( ent->client->ps.legsAnimTimer >= 100 //not at end
-			&& PM_AnimLength( ent->client->clientInfo.animFileIndex, BOTH_JUMPATTACK6 ) - ent->client->ps.legsAnimTimer >= 250 )//not in beginning
+		if ( ent->client->ps.legsAnimTimer >= DF3_MsToUs( 100 ) //not at end
+			&& PM_AnimLength( ent->client->clientInfo.animFileIndex, BOTH_JUMPATTACK6 ) - ent->client->ps.legsAnimTimer >= DF3_MsToUs( 250 ) )//not in beginning
 		{//middle of anim
 			//push forward
 			ucmd->forwardmove = 127;
 		}
 
-		if ( (ent->client->ps.legsAnimTimer >= 900 //not at end
-				&& PM_AnimLength( ent->client->clientInfo.animFileIndex, BOTH_JUMPATTACK6 ) - ent->client->ps.legsAnimTimer >= 950 ) //not in beginning
-			|| ( ent->client->ps.legsAnimTimer >= 1600
-				&& PM_AnimLength( ent->client->clientInfo.animFileIndex, BOTH_JUMPATTACK6 ) - ent->client->ps.legsAnimTimer >= 400 ) )//not in beginning
+		if ( (ent->client->ps.legsAnimTimer >= DF3_MsToUs( 900 ) //not at end
+				&& PM_AnimLength( ent->client->clientInfo.animFileIndex, BOTH_JUMPATTACK6 ) - ent->client->ps.legsAnimTimer >= DF3_MsToUs( 950 ) ) //not in beginning
+			|| ( ent->client->ps.legsAnimTimer >= DF3_MsToUs( 1600 )
+				&& PM_AnimLength( ent->client->clientInfo.animFileIndex, BOTH_JUMPATTACK6 ) - ent->client->ps.legsAnimTimer >= DF3_MsToUs( 400 ) ) )//not in beginning
 		{//one of the two jumps
 			if ( ent->client->ps.groundEntityNum != ENTITYNUM_NONE )
 			{//still on ground?
@@ -2762,10 +2764,10 @@ qboolean G_CheckClampUcmd( gentity_t *ent, usercmd_t *ucmd )
 		}
 
 		//dynamically reduce bounding box to let character sail over heads of enemies
-		if ( ( ent->client->ps.legsAnimTimer >= 1450
-				&& PM_AnimLength( ent->client->clientInfo.animFileIndex, BOTH_JUMPATTACK6 ) - ent->client->ps.legsAnimTimer >= 400 )
-			||(ent->client->ps.legsAnimTimer >= 400
-				&& PM_AnimLength( ent->client->clientInfo.animFileIndex, BOTH_JUMPATTACK6 ) - ent->client->ps.legsAnimTimer >= 1100 ) )
+		if ( ( ent->client->ps.legsAnimTimer >= DF3_MsToUs( 1450 )
+				&& PM_AnimLength( ent->client->clientInfo.animFileIndex, BOTH_JUMPATTACK6 ) - ent->client->ps.legsAnimTimer >= DF3_MsToUs( 400 ) )
+			||(ent->client->ps.legsAnimTimer >= DF3_MsToUs( 400 )
+				&& PM_AnimLength( ent->client->clientInfo.animFileIndex, BOTH_JUMPATTACK6 ) - ent->client->ps.legsAnimTimer >= DF3_MsToUs( 1100 ) ) )
 		{//in a part of the anim that we're pretty much sideways in, raise up the mins
 			ent->mins[2] = 0;
 			ent->client->ps.pm_flags |= PMF_FIX_MINS;
@@ -2804,15 +2806,15 @@ qboolean G_CheckClampUcmd( gentity_t *ent, usercmd_t *ucmd )
 			if ( ent->client->ps.legsAnim != BOTH_BUTTERFLY_LEFT
 				&& ent->client->ps.legsAnim != BOTH_BUTTERFLY_RIGHT )
 			{
-				if ( ent->client->ps.legsAnimTimer >= 100 //not at end
-					&& PM_AnimLength( ent->client->clientInfo.animFileIndex, (animNumber_t)ent->client->ps.legsAnim ) - ent->client->ps.legsAnimTimer >= 250 )//not in beginning
+				if ( ent->client->ps.legsAnimTimer >= DF3_MsToUs( 100 ) //not at end
+					&& PM_AnimLength( ent->client->clientInfo.animFileIndex, (animNumber_t)ent->client->ps.legsAnim ) - ent->client->ps.legsAnimTimer >= DF3_MsToUs( 250 ) )//not in beginning
 				{//middle of anim
 					//push forward
 					ucmd->forwardmove = 127;
 				}
 			}
 
-			if ( ent->client->ps.legsAnimTimer >= 1700 && ent->client->ps.legsAnimTimer < 1800 )
+			if ( ent->client->ps.legsAnimTimer >= DF3_MsToUs( 1700 ) && ent->client->ps.legsAnimTimer < DF3_MsToUs( 1800 ) )
 			{//one of the two jumps
 				if ( ent->client->ps.groundEntityNum != ENTITYNUM_NONE )
 				{//still on ground?
@@ -2852,7 +2854,7 @@ qboolean G_CheckClampUcmd( gentity_t *ent, usercmd_t *ucmd )
 		{
 			ucmd->rightmove = 0;
 			//FIXME: don't slide off people/obstacles?
-			if ( ent->client->ps.legsAnimTimer >= 2750 )
+			if ( ent->client->ps.legsAnimTimer >= DF3_MsToUs( 2750 ) )
 			{//not at end
 				//push forward
 				ucmd->forwardmove = 64;
@@ -2862,8 +2864,8 @@ qboolean G_CheckClampUcmd( gentity_t *ent, usercmd_t *ucmd )
 				ucmd->forwardmove = 0;
 			}
 		}
-		if ( ent->client->ps.legsAnimTimer >= 2650
-			&& ent->client->ps.legsAnimTimer < 2850 )
+		if ( ent->client->ps.legsAnimTimer >= DF3_MsToUs( 2650 )
+			&& ent->client->ps.legsAnimTimer < DF3_MsToUs( 2850 ) )
 		{//the jump
 			if ( ent->client->ps.groundEntityNum != ENTITYNUM_NONE )
 			{//still on ground?
@@ -2944,8 +2946,9 @@ qboolean G_CheckClampUcmd( gentity_t *ent, usercmd_t *ucmd )
 			float forceDrainAngle = 90.0f;
 			if ( ent->client->ps.torsoAnim == BOTH_FORCE_DRAIN_GRAB_START )
 			{//starting drain
-				float animLength = PM_AnimLength( ent->client->clientInfo.animFileIndex, (animNumber_t)ent->client->ps.torsoAnim );
-				float elapsedTime = (float)(animLength-ent->client->ps.legsAnimTimer);
+				int64_t animLengthUs = PM_AnimLength( ent->client->clientInfo.animFileIndex, (animNumber_t)ent->client->ps.torsoAnim );
+				float animLength = DF3_UsToMsF( animLengthUs );
+				float elapsedTime = DF3_UsToMsF( animLengthUs - ent->client->ps.legsAnimTimer );
 				float angle = (elapsedTime/animLength)*forceDrainAngle;
 				cg.overrides.active |= CG_OVERRIDE_3RD_PERSON_ANG;
 				cg.overrides.thirdPersonAngle = cg_thirdPersonAngle.value+angle;
@@ -2957,8 +2960,9 @@ qboolean G_CheckClampUcmd( gentity_t *ent, usercmd_t *ucmd )
 			}
 			else if ( ent->client->ps.torsoAnim == BOTH_FORCE_DRAIN_GRAB_END )
 			{//ending drain
-				float animLength = PM_AnimLength( ent->client->clientInfo.animFileIndex, (animNumber_t)ent->client->ps.torsoAnim );
-				float elapsedTime = (float)(animLength-ent->client->ps.legsAnimTimer);
+				int64_t animLengthUs = PM_AnimLength( ent->client->clientInfo.animFileIndex, (animNumber_t)ent->client->ps.torsoAnim );
+				float animLength = DF3_UsToMsF( animLengthUs );
+				float elapsedTime = DF3_UsToMsF( animLengthUs - ent->client->ps.legsAnimTimer );
 				float angle = forceDrainAngle-((elapsedTime/animLength)*forceDrainAngle);
 				cg.overrides.active |= CG_OVERRIDE_3RD_PERSON_ANG;
 				cg.overrides.thirdPersonAngle = cg_thirdPersonAngle.value+angle;
@@ -2994,10 +2998,10 @@ qboolean G_CheckClampUcmd( gentity_t *ent, usercmd_t *ucmd )
 				switch ( ent->client->ps.legsAnim )
 				{
 				case BOTH_PLAYER_PA_1:
-					if ( ent->client->ps.legsAnimTimer <= 3150
-						&& ent->client->ps.legsAnimTimer > 3050 )
+					if ( ent->client->ps.legsAnimTimer <= DF3_MsToUs( 3150 )
+						&& ent->client->ps.legsAnimTimer > DF3_MsToUs( 3050 ) )
 					{
-						TIMER_Set( ent, "grappleDamageDebounce", 150 );
+						TIMER_Set( ent, "grappleDamageDebounce", DF3_MsToUs( 150 ) );
 						if ( ent->s.number < MAX_CLIENTS )
 						{//special case
 							damage = Q_irand( 1, 3 );
@@ -3007,10 +3011,10 @@ qboolean G_CheckClampUcmd( gentity_t *ent, usercmd_t *ucmd )
 							damage = Q_irand( 3, 5 );
 						}
 					}
-					if ( ent->client->ps.legsAnimTimer <= 1150
-						&& ent->client->ps.legsAnimTimer > 1050 )
+					if ( ent->client->ps.legsAnimTimer <= DF3_MsToUs( 1150 )
+						&& ent->client->ps.legsAnimTimer > DF3_MsToUs( 1050 ) )
 					{
-						TIMER_Set( ent, "grappleDamageDebounce", 150 );
+						TIMER_Set( ent, "grappleDamageDebounce", DF3_MsToUs( 150 ) );
 						if ( ent->s.number < MAX_CLIENTS )
 						{//special case
 							damage = Q_irand( 3, 5 );
@@ -3020,9 +3024,9 @@ qboolean G_CheckClampUcmd( gentity_t *ent, usercmd_t *ucmd )
 							damage = Q_irand( 5, 8 );
 						}
 					}
-					if ( ent->client->ps.legsAnimTimer <= 100 )
+					if ( ent->client->ps.legsAnimTimer <= DF3_MsToUs( 100 ) )
 					{
-						TIMER_Set( ent, "grappleDamageDebounce", 150 );
+						TIMER_Set( ent, "grappleDamageDebounce", DF3_MsToUs( 150 ) );
 						if ( ent->s.number < MAX_CLIENTS )
 						{//special case
 							damage = Q_irand( 5, 8 );
@@ -3035,10 +3039,10 @@ qboolean G_CheckClampUcmd( gentity_t *ent, usercmd_t *ucmd )
 					}
 					break;
 				case BOTH_PLAYER_PA_2:
-					if ( ent->client->ps.legsAnimTimer <= 5700
-						&& ent->client->ps.legsAnimTimer > 5600 )
+					if ( ent->client->ps.legsAnimTimer <= DF3_MsToUs( 5700 )
+						&& ent->client->ps.legsAnimTimer > DF3_MsToUs( 5600 ) )
 					{
-						TIMER_Set( ent, "grappleDamageDebounce", 150 );
+						TIMER_Set( ent, "grappleDamageDebounce", DF3_MsToUs( 150 ) );
 						if ( ent->s.number < MAX_CLIENTS )
 						{//special case
 							damage = Q_irand( 3, 6 );
@@ -3048,10 +3052,10 @@ qboolean G_CheckClampUcmd( gentity_t *ent, usercmd_t *ucmd )
 							damage = Q_irand( 7, 10 );
 						}
 					}
-					if ( ent->client->ps.legsAnimTimer <= 5200
-						&& ent->client->ps.legsAnimTimer > 5100 )
+					if ( ent->client->ps.legsAnimTimer <= DF3_MsToUs( 5200 )
+						&& ent->client->ps.legsAnimTimer > DF3_MsToUs( 5100 ) )
 					{
-						TIMER_Set( ent, "grappleDamageDebounce", 150 );
+						TIMER_Set( ent, "grappleDamageDebounce", DF3_MsToUs( 150 ) );
 						if ( ent->s.number < MAX_CLIENTS )
 						{//special case
 							damage = Q_irand( 1, 3 );
@@ -3061,10 +3065,10 @@ qboolean G_CheckClampUcmd( gentity_t *ent, usercmd_t *ucmd )
 							damage = Q_irand( 3, 5 );
 						}
 					}
-					if ( ent->client->ps.legsAnimTimer <= 4550
-						&& ent->client->ps.legsAnimTimer > 4450 )
+					if ( ent->client->ps.legsAnimTimer <= DF3_MsToUs( 4550 )
+						&& ent->client->ps.legsAnimTimer > DF3_MsToUs( 4450 ) )
 					{
-						TIMER_Set( ent, "grappleDamageDebounce", 150 );
+						TIMER_Set( ent, "grappleDamageDebounce", DF3_MsToUs( 150 ) );
 						if ( ent->s.number < MAX_CLIENTS )
 						{//special case
 							damage = Q_irand( 3, 6 );
@@ -3074,10 +3078,10 @@ qboolean G_CheckClampUcmd( gentity_t *ent, usercmd_t *ucmd )
 							damage = Q_irand( 10, 15 );
 						}
 					}
-					if ( ent->client->ps.legsAnimTimer <= 3550
-						&& ent->client->ps.legsAnimTimer > 3450 )
+					if ( ent->client->ps.legsAnimTimer <= DF3_MsToUs( 3550 )
+						&& ent->client->ps.legsAnimTimer > DF3_MsToUs( 3450 ) )
 					{
-						TIMER_Set( ent, "grappleDamageDebounce", 150 );
+						TIMER_Set( ent, "grappleDamageDebounce", DF3_MsToUs( 150 ) );
 						if ( ent->s.number < MAX_CLIENTS )
 						{//special case
 							damage = Q_irand( 3, 6 );
@@ -3090,10 +3094,10 @@ qboolean G_CheckClampUcmd( gentity_t *ent, usercmd_t *ucmd )
 					}
 					break;
 				case BOTH_PLAYER_PA_3:
-					if ( ent->client->ps.legsAnimTimer <= 3800
-						&& ent->client->ps.legsAnimTimer > 3700 )
+					if ( ent->client->ps.legsAnimTimer <= DF3_MsToUs( 3800 )
+						&& ent->client->ps.legsAnimTimer > DF3_MsToUs( 3700 ) )
 					{
-						TIMER_Set( ent, "grappleDamageDebounce", 150 );
+						TIMER_Set( ent, "grappleDamageDebounce", DF3_MsToUs( 150 ) );
 						if ( ent->s.number < MAX_CLIENTS )
 						{//special case
 							damage = Q_irand( 2, 5 );
@@ -3103,10 +3107,10 @@ qboolean G_CheckClampUcmd( gentity_t *ent, usercmd_t *ucmd )
 							damage = Q_irand( 5, 8 );
 						}
 					}
-					if ( ent->client->ps.legsAnimTimer <= 3100
-						&& ent->client->ps.legsAnimTimer > 3000 )
+					if ( ent->client->ps.legsAnimTimer <= DF3_MsToUs( 3100 )
+						&& ent->client->ps.legsAnimTimer > DF3_MsToUs( 3000 ) )
 					{
-						TIMER_Set( ent, "grappleDamageDebounce", 150 );
+						TIMER_Set( ent, "grappleDamageDebounce", DF3_MsToUs( 150 ) );
 						if ( ent->s.number < MAX_CLIENTS )
 						{//special case
 							damage = Q_irand( 2, 5 );
@@ -3116,10 +3120,10 @@ qboolean G_CheckClampUcmd( gentity_t *ent, usercmd_t *ucmd )
 							damage = Q_irand( 5, 8 );
 						}
 					}
-					if ( ent->client->ps.legsAnimTimer <= 1650
-						&& ent->client->ps.legsAnimTimer > 1550 )
+					if ( ent->client->ps.legsAnimTimer <= DF3_MsToUs( 1650 )
+						&& ent->client->ps.legsAnimTimer > DF3_MsToUs( 1550 ) )
 					{
-						TIMER_Set( ent, "grappleDamageDebounce", 150 );
+						TIMER_Set( ent, "grappleDamageDebounce", DF3_MsToUs( 150 ) );
 						if ( ent->s.number < MAX_CLIENTS )
 						{//special case
 							damage = Q_irand( 3, 6 );
@@ -3137,14 +3141,14 @@ qboolean G_CheckClampUcmd( gentity_t *ent, usercmd_t *ucmd )
 						if ( ent->client->ps.legsAnimTimer > PLAYER_KNOCKDOWN_HOLD_EXTRA_TIME
 							&& ent->client->ps.legsAnimTimer <= PLAYER_KNOCKDOWN_HOLD_EXTRA_TIME + 100 )
 						{
-							TIMER_Set( ent, "grappleDamageDebounce", 150 );
+							TIMER_Set( ent, "grappleDamageDebounce", DF3_MsToUs( 150 ) );
 							damage = Q_irand( 4, 8 );
 							dflags &= ~DAMAGE_NO_KILL;
 						}
 					}
-					else*/ if ( ent->client->ps.legsAnimTimer <= 100 )
+					else*/ if ( ent->client->ps.legsAnimTimer <= DF3_MsToUs( 100 ) )
 					{
-						TIMER_Set( ent, "grappleDamageDebounce", 150 );
+						TIMER_Set( ent, "grappleDamageDebounce", DF3_MsToUs( 150 ) );
 						damage = Q_irand( 10, 20 );
 						dflags &= ~DAMAGE_NO_KILL;
 					}
@@ -3157,7 +3161,7 @@ qboolean G_CheckClampUcmd( gentity_t *ent, usercmd_t *ucmd )
 			}
 		}
 		qboolean clearMove = qtrue;
-		int endOfAnimTime = 100;
+		int64_t endOfAnimTime = DF3_MsToUs( 100 );
 		if ( ent->s.number < MAX_CLIENTS
 			&& ent->client->ps.legsAnim == BOTH_PLAYER_PA_3_FLY )
 		{//player holds extra long so you have more time to decide to do the quick getup
@@ -3189,12 +3193,12 @@ qboolean G_CheckClampUcmd( gentity_t *ent, usercmd_t *ucmd )
 				/*
 				if ( ent->s.number < MAX_CLIENTS )
 				{//player holds extra long so you have more time to decide to do the quick getup
-					ent->client->ps.legsAnimTimer += PLAYER_KNOCKDOWN_HOLD_EXTRA_TIME;
-					ent->client->ps.torsoAnimTimer += PLAYER_KNOCKDOWN_HOLD_EXTRA_TIME;
+					ent->client->ps.legsAnimTimer += DF3_MsToUs( PLAYER_KNOCKDOWN_HOLD_EXTRA_TIME );
+					ent->client->ps.torsoAnimTimer += DF3_MsToUs( PLAYER_KNOCKDOWN_HOLD_EXTRA_TIME );
 				}
 				*/
 				//force-thrown - FIXME: start earlier?
-				ent->forcePushTime = level.time + 500;
+				ent->forcePushTime = level.time + DF3_MsToUs( 500 );
 			}
 			else if ( ent->client->ps.legsAnim==BOTH_PLAYER_PA_1 )
 			{
@@ -3210,8 +3214,8 @@ qboolean G_CheckClampUcmd( gentity_t *ent, usercmd_t *ucmd )
 				ent->client->ps.weaponTime = ent->client->ps.legsAnimTimer;
 				if ( ent->s.number < MAX_CLIENTS )
 				{//player holds extra long so you have more time to decide to do the quick getup
-					ent->client->ps.legsAnimTimer += PLAYER_KNOCKDOWN_HOLD_EXTRA_TIME;
-					ent->client->ps.torsoAnimTimer += PLAYER_KNOCKDOWN_HOLD_EXTRA_TIME;
+					ent->client->ps.legsAnimTimer += DF3_MsToUs( PLAYER_KNOCKDOWN_HOLD_EXTRA_TIME );
+					ent->client->ps.torsoAnimTimer += DF3_MsToUs( PLAYER_KNOCKDOWN_HOLD_EXTRA_TIME );
 				}
 			}
 			//FIXME: should end so you can do a getup
@@ -3263,8 +3267,9 @@ qboolean G_CheckClampUcmd( gentity_t *ent, usercmd_t *ucmd )
 			}
 		}
 		vec3_t	kickDir={0,0,0}, kickDir2={0,0,0}, kickEnd={0,0,0}, kickEnd2={0,0,0}, fwdAngs = {0,ent->client->ps.viewangles[YAW],0};
-		float animLength = PM_AnimLength( ent->client->clientInfo.animFileIndex, (animNumber_t)ent->client->ps.legsAnim );
-		float elapsedTime = (float)(animLength-ent->client->ps.legsAnimTimer);
+		int64_t animLengthUs = PM_AnimLength( ent->client->clientInfo.animFileIndex, (animNumber_t)ent->client->ps.legsAnim );
+		float animLength = DF3_UsToMsF( animLengthUs );
+		float elapsedTime = DF3_UsToMsF( animLengthUs - ent->client->ps.legsAnimTimer );
 		float remainingTime = (animLength-elapsedTime);
 		float kickDist = (ent->maxs[0]*1.5f)+STAFF_KICK_RANGE+8.0f;//fudge factor of 8
 		float kickDist2 = kickDist;
@@ -3896,16 +3901,16 @@ qboolean G_CheckClampUcmd( gentity_t *ent, usercmd_t *ucmd )
 		}
 		if ( !ent->s.number )
 		{
-			float animLength = PM_AnimLength( ent->client->clientInfo.animFileIndex, (animNumber_t)ent->client->ps.torsoAnim );
-			float elapsedTime = (float)(animLength-ent->client->ps.torsoAnimTimer);
+			int64_t animLengthUs = PM_AnimLength( ent->client->clientInfo.animFileIndex, (animNumber_t)ent->client->ps.torsoAnim );
+			float elapsedTime = DF3_UsToMsF( animLengthUs - ent->client->ps.torsoAnimTimer );
 			float backDist = 0;
 			if ( elapsedTime <= 300.0f )
 			{//starting anim
 				backDist = (elapsedTime/300.0f)*90.0f;
 			}
-			else if ( ent->client->ps.torsoAnimTimer <= 300.0f )
+			else if ( ent->client->ps.torsoAnimTimer <= DF3_MsToUs( 300 ) )
 			{//ending anim
-				backDist = (ent->client->ps.torsoAnimTimer/300.0f)*90.0f;
+				backDist = DF3_UsRatio( ent->client->ps.torsoAnimTimer, DF3_MsToUs( 300 ) )*90.0f;
 			}
 			else
 			{//in middle of anim
@@ -3920,8 +3925,8 @@ qboolean G_CheckClampUcmd( gentity_t *ent, usercmd_t *ucmd )
 	}
 	else if ( ent->client->ps.legsAnim == BOTH_A3_SPECIAL )
 	{//push forward
-		float animLength = PM_AnimLength( ent->client->clientInfo.animFileIndex, (animNumber_t)ent->client->ps.torsoAnim );
-		float elapsedTime = (float)(animLength-ent->client->ps.torsoAnimTimer);
+		int64_t animLengthUs = PM_AnimLength( ent->client->clientInfo.animFileIndex, (animNumber_t)ent->client->ps.torsoAnim );
+		float elapsedTime = DF3_UsToMsF( animLengthUs - ent->client->ps.torsoAnimTimer );
 		ucmd->upmove = ucmd->rightmove = 0;
 		ucmd->forwardmove = 0;
 		if ( elapsedTime >= 350 && elapsedTime < 1500 )
@@ -3935,10 +3940,10 @@ qboolean G_CheckClampUcmd( gentity_t *ent, usercmd_t *ucmd )
 	{//push forward
 		ucmd->upmove = ucmd->rightmove = 0;
 		ucmd->forwardmove = 0;
-		if ( ent->client->ps.legsAnimTimer > 200.0f )
+		if ( ent->client->ps.legsAnimTimer > DF3_MsToUs( 200 ) )
 		{
-			float animLength = PM_AnimLength( ent->client->clientInfo.animFileIndex, (animNumber_t)ent->client->ps.torsoAnim );
-			float elapsedTime = (float)(animLength-ent->client->ps.torsoAnimTimer);
+			int64_t animLengthUs = PM_AnimLength( ent->client->clientInfo.animFileIndex, (animNumber_t)ent->client->ps.torsoAnim );
+			float elapsedTime = DF3_UsToMsF( animLengthUs - ent->client->ps.torsoAnimTimer );
 			if ( elapsedTime < 750
 				|| (elapsedTime >= 1650 && elapsedTime < 2400) )
 			{//push forward
@@ -3956,8 +3961,8 @@ qboolean G_CheckClampUcmd( gentity_t *ent, usercmd_t *ucmd )
 	}
 	else if ( ent->client->ps.legsAnim == BOTH_FLIP_LAND )
 	{//moving during full-body fast special
-		float animLength = PM_AnimLength( ent->client->clientInfo.animFileIndex, (animNumber_t)ent->client->ps.torsoAnim );
-		float elapsedTime = (float)(animLength-ent->client->ps.torsoAnimTimer);
+		int64_t animLengthUs = PM_AnimLength( ent->client->clientInfo.animFileIndex, (animNumber_t)ent->client->ps.torsoAnim );
+		float elapsedTime = DF3_UsToMsF( animLengthUs - ent->client->ps.torsoAnimTimer );
 		ucmd->upmove = ucmd->rightmove = ucmd->forwardmove = 0;
 		if ( elapsedTime > 600 && elapsedTime < 800
 			&& ent->client->ps.groundEntityNum != ENTITYNUM_NONE )
@@ -4006,16 +4011,16 @@ qboolean G_CheckClampUcmd( gentity_t *ent, usercmd_t *ucmd )
 		{
 			if ( ent->client->ps.legsAnim == BOTH_MEDITATE )
 			{
-				if ( ent->client->ps.legsAnimTimer < 100 )
+				if ( ent->client->ps.legsAnimTimer < DF3_MsToUs( 100 ) )
 				{
-					ent->client->ps.legsAnimTimer = 100;
+					ent->client->ps.legsAnimTimer = DF3_MsToUs( 100 );
 				}
 			}
 			if ( ent->client->ps.torsoAnim == BOTH_MEDITATE )
 			{
-				if ( ent->client->ps.torsoAnimTimer < 100 )
+				if ( ent->client->ps.torsoAnimTimer < DF3_MsToUs( 100 ) )
 				{
-					ent->client->ps.legsAnimTimer = 100;
+					ent->client->ps.legsAnimTimer = DF3_MsToUs( 100 );
 				}
 			}
 			if ( ent->client->ps.legsAnimTimer > 0 || ent->client->ps.torsoAnimTimer > 0 )
@@ -4087,7 +4092,7 @@ qboolean G_CheckClampUcmd( gentity_t *ent, usercmd_t *ucmd )
 
 	if ( PM_InCartwheel( ent->client->ps.legsAnim ) )
 	{//can't keep moving in cartwheel
-		if ( ent->client->ps.legsAnimTimer > 100 )
+		if ( ent->client->ps.legsAnimTimer > DF3_MsToUs( 100 ) )
 		{//still have time left in the anim
 			ucmd->forwardmove = ucmd->rightmove = ucmd->upmove = 0;
 			if ( ent->NPC )
@@ -4119,7 +4124,7 @@ qboolean G_CheckClampUcmd( gentity_t *ent, usercmd_t *ucmd )
 	if ( ent->client->ps.legsAnim == BOTH_BUTTERFLY_LEFT
 		|| ent->client->ps.legsAnim == BOTH_BUTTERFLY_RIGHT )
 	{
-		if ( ent->client->ps.legsAnimTimer > 100 )
+		if ( ent->client->ps.legsAnimTimer > DF3_MsToUs( 100 ) )
 		{//still have time left in the anim
 			ucmd->forwardmove = ucmd->rightmove = ucmd->upmove = 0;
 			if ( ent->NPC )
@@ -4128,7 +4133,7 @@ qboolean G_CheckClampUcmd( gentity_t *ent, usercmd_t *ucmd )
 			}
 			if ( ent->s.number || !player_locked )
 			{
-				if ( ent->client->ps.legsAnimTimer > 450 )
+				if ( ent->client->ps.legsAnimTimer > DF3_MsToUs( 450 ) )
 				{
 					switch ( ent->client->ps.legsAnim )
 					{
@@ -4438,7 +4443,7 @@ void G_CheckClientIdle( gentity_t *ent, usercmd_t *ucmd )
 			ent->client->idleTime = level.time;
 		}
 	}
-	else if ( level.time - ent->client->idleTime > 5000 )
+	else if ( level.time - ent->client->idleTime > DF3_MsToUs( 5000 ) )
 	{//been idle for 5 seconds
 		int	idleAnim = -1;
 		switch ( ent->client->ps.legsAnim )
@@ -4463,7 +4468,7 @@ void G_CheckClientIdle( gentity_t *ent, usercmd_t *ucmd )
 		{
 			NPC_SetAnim( ent, SETANIM_BOTH, idleAnim, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
 			//don't idle again after this anim for a while
-			ent->client->idleTime = level.time + PM_AnimLength( ent->client->clientInfo.animFileIndex, (animNumber_t)idleAnim ) + Q_irand( 0, 2000 );
+			ent->client->idleTime = level.time + PM_AnimLength( ent->client->clientInfo.animFileIndex, (animNumber_t)idleAnim ) + DF3_MsToUs( Q_irand( 0, 2000 ) );
 		}
 	}
 }
@@ -4729,7 +4734,7 @@ void	ClientAlterSpeed(gentity_t *ent, usercmd_t *ucmd, qboolean	controlledByPlay
 	{//HACK: when starting to move as atst, ramp up speed
 		//float animLength = PM_AnimLength( client->clientInfo.animFileIndex, (animNumber_t)client->ps.legsAnim);
 		//client->ps.speed *= ( animLength - client->ps.legsAnimTimer)/animLength;
-		if ( client->ps.legsAnimTimer > 100 )
+		if ( client->ps.legsAnimTimer > DF3_MsToUs( 100 ) )
 		{
 			client->ps.speed = 0;
 		}
@@ -4870,7 +4875,7 @@ void ClientThink_real( gentity_t *ent, usercmd_t *ucmd )
 	pmove_t		pm;
 	vec3_t		oldOrigin;
 	int			oldEventSequence;
-	int			msec;
+	int64_t	usec;
 	qboolean	inSpinFlipAttack = PM_AdjustAnglesForSpinningFlip( ent, ucmd, qfalse );
 	qboolean	controlledByPlayer = qfalse;
 
@@ -4899,7 +4904,7 @@ extern cvar_t	*g_skippingcin;
 		}
 		if ( ent->client->ps.saberLockTime > level.time && ent->client->ps.saberLockEnemy != ENTITYNUM_NONE )
 		{
-			NPC_SetLookTarget( ent, ent->client->ps.saberLockEnemy, level.time+1000 );
+			NPC_SetLookTarget( ent, ent->client->ps.saberLockEnemy, level.time+DF3_MsToUs( 1000 ) );
 		}
 		if ( ent->client->renderInfo.lookTargetClearTime < level.time //NOTE: here this is used as a debounce, not an actual timer
 			&& ent->health > 0 //must be alive
@@ -4916,7 +4921,7 @@ extern cvar_t	*g_skippingcin;
 			{//target
 				newLookTarget = ent->enemy->s.number;
 				//so we don't change our minds in the next 1 second
-				ent->client->renderInfo.lookTargetClearTime = level.time+1000;
+				ent->client->renderInfo.lookTargetClearTime = level.time+DF3_MsToUs( 1000 );
 				ent->client->renderInfo.lookMode = LM_ENT;
 			}
 			else
@@ -4936,7 +4941,7 @@ extern cvar_t	*g_skippingcin;
 			}
 			if ( ent->client->renderInfo.lookTarget != newLookTarget )
 			{//transitioning
-				NPC_SetLookTarget( ent, newLookTarget, level.time+1000 );
+				NPC_SetLookTarget( ent, newLookTarget, level.time+DF3_MsToUs( 1000 ) );
 			}
 		}
 		if ( in_camera )
@@ -5183,7 +5188,7 @@ extern cvar_t	*g_skippingcin;
 						}
 						//slide for a little
 						ent->client->ps.pm_flags |= PMF_TIME_NOFRICTION;
-						ent->client->ps.pm_time = 100;
+						ent->client->ps.pm_time = DF3_MsToUs( 100 );
 					}
 					else if ( ent->health > 0 )
 					{
@@ -5293,23 +5298,23 @@ extern cvar_t	*g_skippingcin;
 	client->pers.lastCommand = *ucmd;
 
 	// sanity check the command time to prevent speedup cheating
-	if ( ucmd->serverTime > level.time + 200 )
+	if ( ucmd->serverTime > level.time + DF3_MsToUs( 200 ) )
 	{
-		ucmd->serverTime = level.time + 200;
+		ucmd->serverTime = level.time + DF3_MsToUs( 200 );
 	}
-	if ( ucmd->serverTime < level.time - 1000 )
+	if ( ucmd->serverTime < level.time - DF3_MsToUs( 1000 ) )
 	{
-		ucmd->serverTime = level.time - 1000;
+		ucmd->serverTime = level.time - DF3_MsToUs( 1000 );
 	}
 
-	msec = ucmd->serverTime - client->ps.commandTime;
-	if ( msec < 1 )
+	usec = ucmd->serverTime - client->ps.commandTime;
+	if ( usec < 1 )
 	{
-		msec = 1;
+		usec = 1;
 	}
-	if ( msec > 200 )
+	if ( usec > DF3_MsToUs( 200 ) )
 	{
-		msec = 200;
+		usec = DF3_MsToUs( 200 );
 	}
 
 	if ( client->noclip )
@@ -5586,7 +5591,7 @@ extern cvar_t	*g_skippingcin;
 	}
 
 	// perform once-a-second actions
-	ClientTimerActions( ent, msec );
+	ClientTimerActions( ent, usec );
 
 	ClientEndPowerUps( ent );
 	//try some idle anims on ent if getting no input and not moving for some time
@@ -5629,7 +5634,7 @@ void ClientThink( int clientNum, usercmd_t *ucmd ) {
 					G_ClearViewEntity( ent );
 					ucmd->upmove = 0;//ucmd->buttons = 0;
 					//stop player from doing anything for a half second after
-					ent->aimDebounceTime = level.time + 500;
+					ent->aimDebounceTime = level.time + DF3_MsToUs( 500 );
 					freed = qtrue;
 				}
 			}
@@ -5642,7 +5647,7 @@ void ClientThink( int clientNum, usercmd_t *ucmd ) {
 					G_ClearViewEntity( ent );
 					ucmd->upmove = 0;//ucmd->buttons = 0;
 					//stop player from doing anything for a half second after
-					ent->aimDebounceTime = level.time + 500;
+					ent->aimDebounceTime = level.time + DF3_MsToUs( 500 );
 					freed = qtrue;
 				}
 			}
@@ -5927,7 +5932,7 @@ static void G_SetHudMode( gentity_t *ent )
 				// past, because "more than ready" is not a state.
 				if ( info->turboRecharge > 0 )
 				{
-					turbo = G_HudPercent( level.time - pVeh->m_iTurboTime,
+					turbo = G_HudPercent( DF3_UsToMs( level.time - pVeh->m_iTurboTime ),
 						info->turboRecharge );
 				}
 
@@ -6028,7 +6033,7 @@ static void G_SetHudSelect( gentity_t *ent )
 	playerState_t	*ps = &ent->client->ps;
 
 	if ( !ent->client->hudSelectTime
-		|| level.time - ent->client->hudSelectTime >= HUD_SELECT_TIME )
+		|| level.time - ent->client->hudSelectTime >= DF3_MsToUs( HUD_SELECT_TIME ) )
 	{
 		// Zero is "no overlay", which is also what a cleared player state
 		// says - see the note on STAT_HUD_SELECT.
@@ -6079,7 +6084,7 @@ void ClientEndFrame( gentity_t *ent )
 
 	// add the EF_CONNECTION flag if we haven't gotten commands recently
 	/*
-	if ( level.time - ent->client->lastCmdTime > 1000 ) {
+	if ( level.time - ent->client->lastCmdTime > DF3_MsToUs( 1000 ) ) {
 		ent->s.eFlags |= EF_CONNECTION;
 	} else {
 		ent->s.eFlags &= ~EF_CONNECTION;

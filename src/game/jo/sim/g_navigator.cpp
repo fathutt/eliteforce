@@ -1693,8 +1693,8 @@ void CNavigator::SetCheckedNode(int wayPoint,int ent,byte value)
 	CheckedNodes[wayPoint*MAX_GENTITIES+ent]=value;
 }
 
-#define	CHECK_FAILED_EDGE_INTERVAL	1000
-#define	CHECK_FAILED_EDGE_INTITIAL	5000//10000
+#define	CHECK_FAILED_EDGE_INTERVAL	DF3_MsToUs( 1000 )
+#define	CHECK_FAILED_EDGE_INTITIAL	DF3_MsToUs( 5000 )//10000
 
 void CNavigator::CheckFailedNodes( gentity_t *ent )
 {
@@ -1735,7 +1735,7 @@ void CNavigator::CheckFailedNodes( gentity_t *ent )
 		}
 		else
 		{
-			ent->failedWaypointCheckTime = level.time + CHECK_FAILED_EDGE_INTERVAL + Q_irand( 0, 1000 );
+			ent->failedWaypointCheckTime = level.time + CHECK_FAILED_EDGE_INTERVAL + DF3_MsToUs( Q_irand( 0, 1000 ) );
 		}
 	}
 }
@@ -1959,7 +1959,7 @@ void CNavigator::AddFailedEdge( int entID, int startID, int endID )
 			failedEdges[j].startID = startID;
 			failedEdges[j].endID = endID;
 			//Check one second from now to see if it's clear
-			failedEdges[j].checkTime = level.time + CHECK_FAILED_EDGE_INTERVAL + Q_irand( 0, 1000 );
+			failedEdges[j].checkTime = level.time + CHECK_FAILED_EDGE_INTERVAL + DF3_MsToUs( Q_irand( 0, 1000 ) );
 
 			m_edgeLookupMap.insert(std::pair<int, int>(startID, j));
 
@@ -2104,7 +2104,7 @@ qboolean CNavigator::CheckFailedEdge( failedEdge_t *failedEdge )
 			else
 			{
 				//Check again in one second
-				failedEdge->checkTime = level.time + CHECK_FAILED_EDGE_INTERVAL + Q_irand( 0, 1000 );
+				failedEdge->checkTime = level.time + CHECK_FAILED_EDGE_INTERVAL + DF3_MsToUs( Q_irand( 0, 1000 ) );
 			}
 		}
 	}

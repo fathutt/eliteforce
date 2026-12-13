@@ -367,7 +367,7 @@ void Cmd_Fx( gentity_t *ent )
 extern void SP_fx_runner( gentity_t *ent );
 
 			SP_fx_runner( fx_ent );
-			fx_ent->delay = 2000;			// adjusting delay
+			fx_ent->delay = DF3_MsToUs( 2000 );			// adjusting delay
 			fx_ent->classname = "cmd_fx";	//	and classname
 
 			return;
@@ -388,11 +388,11 @@ extern void SP_fx_runner( gentity_t *ent );
 		{
 			if ( gi.argc() == 3 )
 			{
-				fx_ent->delay = atoi( gi.argv( 2 ));
+				fx_ent->delay = DF3_MsToUs( atoi( gi.argv( 2 ) ) );
 			}
 			else
 			{
-				gi.Printf( S_COLOR_GREEN"FX: current delay is: %i\n", fx_ent->delay );
+				gi.Printf( S_COLOR_GREEN"FX: current delay is: %i\n", DF3_UsToMs( fx_ent->delay ) );
 			}
 
 			return;
@@ -717,7 +717,7 @@ Cmd_Kill_f
 =================
 */
 void Cmd_Kill_f( gentity_t *ent ) {
-	if( ( level.time - ent->client->respawnTime ) < 5000 ) {
+	if( ( level.time - ent->client->respawnTime ) < DF3_MsToUs( 5000 ) ) {
 		gi.SendServerCommand( ent-g_entities, "cp @" DF3_SP_PREFIX "ONE_KILL_PER_5_SECONDS");
 		return;
 	}
@@ -1053,7 +1053,7 @@ extern void SP_NPC_Droid_Seeker( gentity_t *ent );
 
 				// make sure that we even have some
 				ent->client->ps.inventory[INV_SEEKER]--;
-				ent->client->ps.powerups[PW_SEEKER] = level.time + 1000;// can only drop one every second..maybe this is annoying?
+				ent->client->ps.powerups[PW_SEEKER] = level.time + DF3_MsToUs( 1000 );// can only drop one every second..maybe this is annoying?
 
 			}
 		}
@@ -1152,13 +1152,13 @@ void G_Taunt( gentity_t *ent )
 			&& (ent->client->ps.saberAnimLevel == SS_STAFF //ent->client->ps.saber[0].type == SABER_STAFF
 				|| ent->client->ps.dualSabers) )
 		{
-			ent->client->ps.taunting = level.time + 100;
+			ent->client->ps.taunting = DF3_UsToMs( level.time + DF3_MsToUs( 100 ) );
 			//make sure all sabers are on
 			ent->client->ps.SaberActivate();
 		}
 		else
 		{
-			ent->client->ps.taunting = level.time + 100;
+			ent->client->ps.taunting = DF3_UsToMs( level.time + DF3_MsToUs( 100 ) );
 		}
 	}
 }

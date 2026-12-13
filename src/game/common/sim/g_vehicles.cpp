@@ -47,19 +47,19 @@ extern vec3_t playerMins;
 extern vec3_t playerMaxs;
 extern cvar_t	*g_speederControlScheme;
 extern cvar_t *in_joystick;
-extern void PM_SetAnim(pmove_t	*pm,int setAnimParts,int anim,int setAnimFlags, int blendTime);
-extern int PM_AnimLength( int index, animNumber_t anim );
-extern void NPC_SetAnim(gentity_t	*ent,int setAnimParts,int anim,int setAnimFlags, int iBlend);
+extern void PM_SetAnim(pmove_t	*pm,int setAnimParts,int anim,int setAnimFlags, int64_t blendTime);
+extern int64_t PM_AnimLength( int index, animNumber_t anim );
+extern void NPC_SetAnim(gentity_t	*ent,int setAnimParts,int anim,int setAnimFlags, int64_t iBlend);
 extern void G_Knockdown( gentity_t *self, gentity_t *attacker, const vec3_t pushDir, float strength, qboolean breakSaberLock );
 
-extern void PM_SetTorsoAnimTimer( gentity_t *ent, int *torsoAnimTimer, int time );
-extern void PM_SetLegsAnimTimer( gentity_t *ent, int *legsAnimTimer, int time );
+extern void PM_SetTorsoAnimTimer( gentity_t *ent, int64_t *torsoAnimTimer, int64_t time );
+extern void PM_SetLegsAnimTimer( gentity_t *ent, int64_t *legsAnimTimer, int64_t time );
 
 extern qboolean BG_UnrestrainedPitchRoll( playerState_t *ps, Vehicle_t *pVeh );
 
 void Vehicle_SetAnim(gentity_t *ent,int setAnimParts,int anim,int setAnimFlags, int iBlend)
 {
-	NPC_SetAnim(ent, setAnimParts, anim, setAnimFlags, iBlend);
+	NPC_SetAnim(ent, setAnimParts, anim, setAnimFlags, DF3_MsToUs( iBlend ));
 }
 
 void G_VehicleTrace( trace_t *results, const vec3_t start, const vec3_t tMins, const vec3_t tMaxs, const vec3_t end, int passEntityNum, int contentmask )
@@ -139,7 +139,7 @@ float	G_CanJumpToEnemyVeh(Vehicle_t *pVeh, const usercmd_t *pUcmd )
 					AngleVectors(rider->enemy->currentAngles, enemyFwd, 0, 0);
 					if (DotProduct(enemyFwd, riderFwd)>0.2f)
 					{
-						pVeh->m_safeJumpMountTime = level.time + Q_irand(3000, 4000);	// Ok, now you get a 3 sec window
+						pVeh->m_safeJumpMountTime = level.time + DF3_MsToUs( Q_irand(3000, 4000) );	// Ok, now you get a 3 sec window
 						pVeh->m_safeJumpMountRightDot = riderRightDot;
 						return riderRightDot;
 					}// Same Direction?
@@ -183,7 +183,7 @@ void G_VehicleSpawn( gentity_t *self )
 
 	if (vehEnt->spawnflags & 1)
 	{ //die without pilot
-		vehEnt->m_pVehicle->m_iPilotTime = level.time + vehEnt->endFrame;
+		vehEnt->m_pVehicle->m_iPilotTime = level.time + DF3_MsToUs( vehEnt->endFrame );
 	}
 	//return vehEnt;
 }
@@ -343,7 +343,7 @@ bool ValidateBoard( Vehicle_t *pVeh, bgEntity_t *pEnt )
 		}
 		else if (pVeh->m_pVehicleInfo->type == VH_SPEEDER)
 		{//you can only steal the bike from the driver if you landed on the driver or bike
-			return (pVeh->m_iBoarding==VEH_MOUNT_THROW_LEFT || pVeh->m_iBoarding==VEH_MOUNT_THROW_RIGHT);
+			return (pVeh->m_iBoarding == VEH_MOUNT_THROW_LEFT || pVeh->m_iBoarding == VEH_MOUNT_THROW_RIGHT);
 		}
 	}
 	// Yes, you shouldn't have put this here (you 'should' have made an 'overriden' ValidateBoard func), but in this
@@ -832,7 +832,7 @@ bool Eject( Vehicle_t *pVeh, bgEntity_t *pEnt, qboolean forceEject )
 	PM_SetTorsoAnimTimer( ent, &ent->client->ps.torsoAnimTimer, 0 );
 
 	// Set how long until this vehicle can be boarded again.
-	pVeh->m_iBoarding = level.time + 1000;
+	pVeh->m_iBoarding = level.time + DF3_MsToUs( 1000 );
 
 	return true;
 }
@@ -888,7 +888,7 @@ bool EjectAll( Vehicle_t *pVeh )
 }
 
 // Start a delay until the vehicle explodes.
-static void StartDeathDelay( Vehicle_t *pVeh, int iDelayTimeOverride )
+static void StartDeathDelay( Vehicle_t *pVeh, int64_t iDelayTimeOverride )
 {
 	gentity_t *parent = (gentity_t *)pVeh->m_pParentEntity;
 
@@ -898,7 +898,7 @@ static void StartDeathDelay( Vehicle_t *pVeh, int iDelayTimeOverride )
 	}
 	else
 	{
-		pVeh->m_iDieTime = level.time + pVeh->m_pVehicleInfo->explosionDelay;
+		pVeh->m_iDieTime = level.time + DF3_MsToUs( pVeh->m_pVehicleInfo->explosionDelay );
 	}
 
 	// Armor Gone Effects (Fire)
@@ -926,7 +926,7 @@ static void DeathUpdate( Vehicle_t *pVeh )
 		{
 			if (pVeh->m_pPilot)
 			{
-				pVeh->m_pPilot->client->noRagTime = -1;		// no ragdoll for you
+				pVeh->m_pPilot->client->noRagTime = DF3_MsToUs( -1 );		// no ragdoll for you
 			}
 
 			pVeh->m_pVehicleInfo->EjectAll( pVeh );
@@ -1091,7 +1091,8 @@ bool Initialize( Vehicle_t *pVeh )
 
 	//Initialize to landed (wings closed, gears down) animation
 	{
-		int iFlags = SETANIM_FLAG_NORMAL, iBlend = 300;
+		int iFlags = SETANIM_FLAG_NORMAL;
+		int64_t iBlend = DF3_MsToUs( 300 );
 		NPC_SetAnim( pVeh->m_pParentEntity, SETANIM_BOTH, BOTH_VS_IDLE, iFlags, iBlend );
 	}
 
@@ -1110,7 +1111,7 @@ static bool Update( Vehicle_t *pVeh, const usercmd_t *pUmcd )
 	int i;
 	int	prevSpeed;
 	int	nextSpeed;
-	int	curTime;
+	int64_t curTime;
 	int halfMaxSpeed;
 	playerState_t *parentPS;
 	qboolean linkHeld = qfalse;
@@ -1126,7 +1127,7 @@ static bool Update( Vehicle_t *pVeh, const usercmd_t *pUmcd )
 		if ( pVeh->m_pVehicleInfo->weapon[i].ID > VEH_WEAPON_BASE//have a weapon in this slot
 			&& pVeh->m_pVehicleInfo->weapon[i].ammoRechargeMS//its ammo is rechargable
 			&& pVeh->weaponStatus[i].ammo < pVeh->m_pVehicleInfo->weapon[i].ammoMax//its ammo is below max
-			&& pUmcd->serverTime-pVeh->weaponStatus[i].lastAmmoInc >= pVeh->m_pVehicleInfo->weapon[i].ammoRechargeMS )//enough time has passed
+			&& pUmcd->serverTime-pVeh->weaponStatus[i].lastAmmoInc >= DF3_MsToUs( pVeh->m_pVehicleInfo->weapon[i].ammoRechargeMS ) )//enough time has passed
 		{//add 1 to the ammo
 			pVeh->weaponStatus[i].lastAmmoInc = pUmcd->serverTime;
 			pVeh->weaponStatus[i].ammo++;
@@ -1142,7 +1143,7 @@ static bool Update( Vehicle_t *pVeh, const usercmd_t *pUmcd )
 		if ( pVeh->m_pVehicleInfo->turret[i].iWeapon > VEH_WEAPON_BASE//have a weapon in this slot
 			&& pVeh->m_pVehicleInfo->turret[i].iAmmoRechargeMS//its ammo is rechargable
 			&& pVeh->turretStatus[i].ammo < pVeh->m_pVehicleInfo->turret[i].iAmmoMax//its ammo is below max
-			&& pUmcd->serverTime-pVeh->turretStatus[i].lastAmmoInc >= pVeh->m_pVehicleInfo->turret[i].iAmmoRechargeMS )//enough time has passed
+			&& pUmcd->serverTime-pVeh->turretStatus[i].lastAmmoInc >= DF3_MsToUs( pVeh->m_pVehicleInfo->turret[i].iAmmoRechargeMS ) )//enough time has passed
 		{//add 1 to the ammo
 			pVeh->turretStatus[i].lastAmmoInc = pUmcd->serverTime;
 			pVeh->turretStatus[i].ammo++;
@@ -1158,7 +1159,7 @@ static bool Update( Vehicle_t *pVeh, const usercmd_t *pUmcd )
 	if ( pVeh->m_pVehicleInfo->shieldRechargeMS
 		&& parentPS->stats[STAT_ARMOR] > 0 //still have some shields left
 		&& parentPS->stats[STAT_ARMOR] < pVeh->m_pVehicleInfo->shields//its below max
-		&& pUmcd->serverTime-pVeh->lastShieldInc >= pVeh->m_pVehicleInfo->shieldRechargeMS )//enough time has passed
+		&& pUmcd->serverTime-pVeh->lastShieldInc >= DF3_MsToUs( pVeh->m_pVehicleInfo->shieldRechargeMS ) )//enough time has passed
 	{
 		parentPS->stats[STAT_ARMOR]++;
 		if ( parentPS->stats[STAT_ARMOR] > pVeh->m_pVehicleInfo->shields )
@@ -1220,7 +1221,7 @@ static bool Update( Vehicle_t *pVeh, const usercmd_t *pUmcd )
 		{//do another check?
 			if ( !player || G_ClearLineOfSight(pVeh->m_pParentEntity->currentOrigin, player->currentOrigin, pVeh->m_pParentEntity->s.number, MASK_OPAQUE ) )
 			{
-				pVeh->m_iPilotTime = level.time + pVeh->m_pParentEntity->endFrame;
+				pVeh->m_iPilotTime = level.time + DF3_MsToUs( pVeh->m_pParentEntity->endFrame );
 			}
 		}
 		if (pVeh->m_iPilotTime && pVeh->m_iPilotTime < level.time)
@@ -1417,7 +1418,7 @@ static bool Update( Vehicle_t *pVeh, const usercmd_t *pUmcd )
 		}
 		if (shiftSound)
 		{
-			pVeh->m_iSoundDebounceTimer = curTime + Q_irand(1000, 4000);
+			pVeh->m_iSoundDebounceTimer = curTime + DF3_MsToUs( Q_irand(1000, 4000) );
 			// NOTE: Use this type so it's spatialized and updates play origin as bike moves - MCG
 			G_SoundIndexOnEnt( pVeh->m_pParentEntity, CHAN_AUTO, shiftSound);
 		}
@@ -1495,7 +1496,7 @@ static bool UpdateRider( Vehicle_t *pVeh, bgEntity_t *pRider, usercmd_t *pUmcd )
 
 #endif
 					//PM_SetAnim(pm,SETANIM_BOTH,anim,SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD|SETANIM_FLAG_HOLDLESS);
-					rider->client->ps.weaponTime = rider->client->ps.torsoAnimTimer - 200;//just to make sure it's cleared when roll is done
+					rider->client->ps.weaponTime = rider->client->ps.torsoAnimTimer - DF3_MsToUs( 200 );//just to make sure it's cleared when roll is done
 					G_AddEvent( rider, EV_ROLL, 0 );
 					return false;
 				}
@@ -1518,7 +1519,7 @@ static bool UpdateRider( Vehicle_t *pVeh, bgEntity_t *pRider, usercmd_t *pUmcd )
 
 				if ( pVeh->m_iBoarding <= 1 )
 				{
-					int iAnimLen;
+					int64_t iAnimLen;
 					// NOTE: I know I shouldn't reuse pVeh->m_iBoarding so many times for so many different
 					// purposes, but it's not used anywhere else right here so why waste memory???
 					iAnimLen = PM_AnimLength( pRider->client->clientInfo.animFileIndex, Anim );
@@ -1575,7 +1576,7 @@ static bool UpdateRider( Vehicle_t *pVeh, bgEntity_t *pRider, usercmd_t *pUmcd )
 
 				// Send Current Vehicle Spinning Out Of Control
 				//----------------------------------------------
-				pVeh->m_pVehicleInfo->StartDeathDelay(pVeh, 10000);
+				pVeh->m_pVehicleInfo->StartDeathDelay(pVeh, DF3_MsToUs( 10000 ));
 				pVeh->m_ulFlags |= (VEH_OUTOFCONTROL);
  				VectorScale(pVeh->m_pParentEntity->client->ps.velocity, 1.0f, pVeh->m_pParentEntity->pos3);
 
@@ -1589,7 +1590,7 @@ static bool UpdateRider( Vehicle_t *pVeh, bgEntity_t *pRider, usercmd_t *pUmcd )
 				// Start Boarding On Enemy's Vehicle
 				//-----------------------------------
 				Vehicle_t*	enemyVeh = G_IsRidingVehicle(rider->enemy);
-				enemyVeh->m_iBoarding = (riderRightDot>0)?(VEH_MOUNT_THROW_RIGHT):(VEH_MOUNT_THROW_LEFT);
+				enemyVeh->m_iBoarding = ( (riderRightDot>0)?(VEH_MOUNT_THROW_RIGHT):(VEH_MOUNT_THROW_LEFT) );
 				enemyVeh->m_pVehicleInfo->Board(enemyVeh, rider);
 			}
 
@@ -1786,7 +1787,7 @@ void SP_NPC_Vehicle( gentity_t *self)
 	{//wants to explode when not in vis of player
 		if ( !self->endFrame )
 		{
-			self->endFrame = NO_PILOT_DIE_TIME;
+			self->endFrame = DF3_UsToMs( NO_PILOT_DIE_TIME );
 		}
 	}
 

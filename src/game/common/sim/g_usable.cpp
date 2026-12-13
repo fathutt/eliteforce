@@ -153,7 +153,7 @@ void func_usable_use( gentity_t *self, gentity_t *other, gentity_t *activator )
 		if ( self->wait )
 		{
 			self->e_ThinkFunc = thinkF_func_usable_think;
-			self->nextthink = level.time + ( self->wait * 1000 );
+			self->nextthink = level.time + DF3_MsFToUs( self->wait * 1000.0f );
 		}
 
 		return;
@@ -183,7 +183,7 @@ void func_usable_use( gentity_t *self, gentity_t *other, gentity_t *activator )
 			G_UseTargets(self, activator);
 		}
 		self->e_ThinkFunc = thinkF_NULL;
-		self->nextthink = -1;
+		self->nextthink = DF3_MsToUs( -1 );
 	}
 }
 

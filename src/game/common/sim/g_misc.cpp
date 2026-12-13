@@ -119,7 +119,7 @@ static void misc_lightstyle_set ( gentity_t *ent)
 {
 	const int mLightStyle = ent->count;
 	const int mLightSwitchStyle = ent->bounceCount;
-	const int mLightOffStyle = ent->fly_sound_debounce_time;
+	const int mLightOffStyle = (int)ent->fly_sound_debounce_time;
 	if (!ent->misc_dlight_active)
 	{	//turn off
 		if (mLightOffStyle)	//i have a light style i'd like to use when off
@@ -171,7 +171,9 @@ void SP_light( gentity_t *self ) {
 
 	G_SpawnInt( "style", "0", &self->count );
 	G_SpawnInt( "switch_style", "0", &self->bounceCount );
-	G_SpawnInt( "style_off", "0", &self->fly_sound_debounce_time );
+	int styleOff = 0;
+	G_SpawnInt( "style_off", "0", &styleOff );
+	self->fly_sound_debounce_time = styleOff;
 	G_SetOrigin( self, self->s.origin );
 	gi.linkentity( self );
 
@@ -486,11 +488,11 @@ void cycleCamera( gentity_t *self )
 	{
 		if ( self->owner->wait > 0 )
 		{
-			self->nextthink = level.time + self->owner->wait;
+			self->nextthink = level.time + DF3_MsFToUs( self->owner->wait );
 		}
 		else
 		{
-			self->nextthink = level.time + self->wait;
+			self->nextthink = level.time + DF3_MsFToUs( self->wait );
 		}
 	}
 }
@@ -520,11 +522,11 @@ void locateCamera( gentity_t *ent )
 			ent->e_ThinkFunc = thinkF_cycleCamera;
 			if ( ent->owner->wait > 0 )
 			{
-				ent->nextthink = level.time + ent->owner->wait;
+				ent->nextthink = level.time + DF3_MsFToUs( ent->owner->wait );
 			}
 			else
 			{
-				ent->nextthink = level.time + ent->wait;
+				ent->nextthink = level.time + DF3_MsFToUs( ent->wait );
 			}
 		}
 	}
@@ -556,7 +558,7 @@ void SP_misc_portal_surface(gentity_t *ent)
 	else
 	{
 		ent->e_ThinkFunc = thinkF_locateCamera;
-		ent->nextthink = level.time + 100;
+		ent->nextthink = level.time + DF3_MsToUs( 100 );
 
 		if ( ent->targetname )
 		{
@@ -726,7 +728,7 @@ void SP_misc_skyportal (gentity_t *ent)
 	gi.SetConfigstring( CS_SKYBOXORG, va("%.2f %.2f %.2f %i %.2f %.2f %.2f %i %i", ent->s.origin[0], ent->s.origin[1], ent->s.origin[2], isfog, fogv[0], fogv[1], fogv[2], fogn, fogf ) );
 
 	ent->e_ThinkFunc = thinkF_G_PortalifyEntities;
-	ent->nextthink = level.time + 1050; //give it some time first so that all other entities are spawned.
+	ent->nextthink = level.time + DF3_MsToUs( 1050 ); //give it some time first so that all other entities are spawned.
 }
 
 extern qboolean G_ClearViewEntity( gentity_t *ent );
@@ -747,7 +749,7 @@ void camera_die( gentity_t *self, gentity_t *inflictor, gentity_t *attacker, int
 	if ( sparks )
 	{
 		sparks->fxFile = DF3_FX_CAMERA_SPARK;
-		sparks->delay = 100;
+		sparks->delay = DF3_MsToUs( 100 );
 		sparks->random = 500;
 		sparks->s.angles[0] = 180;//point down
 		VectorCopy( self->s.origin, sparks->s.origin );
@@ -767,7 +769,7 @@ void camera_use( gentity_t *self, gentity_t *other, gentity_t *activator )
 	{//really only usable by the player
 		return;
 	}
-	self->painDebounceTime = level.time + (self->wait*1000);//FRAMETIME*5;//don't check for player buttons for 500 ms
+	self->painDebounceTime = level.time + DF3_MsFToUs( self->wait * 1000.0f );//FRAMETIME*5;//don't check for player buttons for 500 ms
 
 	// FIXME: I guess we are allowing them to switch to a dead camera.  Maybe we should conditionally do this though?
 	if ( /*self->health <= 0 ||*/ (player && player->client && player->client->ps.viewEntity == self->s.number) )
@@ -811,10 +813,10 @@ void camera_aim( gentity_t *self )
 			G_UseTargets2( self, player, self->target4 );
 			G_ClearViewEntity( player );
 			G_Sound( player, self->soundPos2 );
-			self->painDebounceTime = level.time + (self->wait*1000);//FRAMETIME*5;//don't check for player buttons for 500 ms
+			self->painDebounceTime = level.time + DF3_MsFToUs( self->wait * 1000.0f );//FRAMETIME*5;//don't check for player buttons for 500 ms
 			if ( player->client->usercmd.upmove > 0 )
 			{//stop player from doing anything for a half second after
-				player->aimDebounceTime = level.time + 500;
+				player->aimDebounceTime = level.time + DF3_MsToUs( 500 );
 			}
 		}
 		else if ( self->painDebounceTime < level.time )
@@ -1114,7 +1116,7 @@ void misc_dlight_use_old ( gentity_t *ent, gentity_t *other, gentity_t *activato
 	{//We're on, turn off
 		if ( ent->spawnflags & 4 )
 		{//fade off
-			ent->pushDebounceTime = 3;
+			ent->pushDebounceTime = DF3_MsToUs( 3 );
 		}
 		else
 		{
@@ -1130,7 +1132,7 @@ void misc_dlight_use_old ( gentity_t *ent, gentity_t *other, gentity_t *activato
 		//Start at start regardless of when we were turned off
 		if ( ent->spawnflags & 4 )
 		{//fade on
-			ent->pushDebounceTime = 2;
+			ent->pushDebounceTime = DF3_MsToUs( 2 );
 		}
 		else
 		{//Just start on
@@ -1255,7 +1257,7 @@ void health_think( gentity_t *ent )
 			ITM_AddArmor (ent->enemy,1);	// 1 armor for every 3 health
 
 			ent->count-=dif;
-			ent->nextthink = level.time + 10;
+			ent->nextthink = level.time + DF3_MsToUs( 10 );
 		}
 		else	// User has taken all health he can hold, see about giving it all to armor
 		{
@@ -1284,7 +1286,7 @@ void health_think( gentity_t *ent )
 			else
 			{
 				ent->count-=dif;
-				ent->nextthink = level.time + 10;
+				ent->nextthink = level.time + DF3_MsToUs( 10 );
 			}
 		}
 	}
@@ -1315,7 +1317,7 @@ void misc_model_useup( gentity_t *self, gentity_t *other, gentity_t *activator)
 
 	self->e_UseFunc = useF_NULL;
 	self->e_ThinkFunc = thinkF_NULL;
-	self->nextthink = -1;
+	self->nextthink = DF3_MsToUs( -1 );
 }
 
 void health_use( gentity_t *self, gentity_t *other, gentity_t *activator)
@@ -1385,7 +1387,7 @@ void health_use( gentity_t *self, gentity_t *other, gentity_t *activator)
 			self->e_UseFunc = useF_NULL;
 			self->enemy = other;
 			self->e_ThinkFunc = thinkF_health_think;
-			self->nextthink = level.time + 50;
+			self->nextthink = level.time + DF3_MsToUs( 50 );
 		}
 		else
 		{
@@ -1439,7 +1441,7 @@ void ammo_think( gentity_t *ent )
 		if (Add_Ammo2(ent->enemy,AMMO_BLASTER,dif) && (dif!=0))
 		{
 			ent->count-=dif;
-			ent->nextthink = level.time + 10;
+			ent->nextthink = level.time + DF3_MsToUs( 10 );
 		}
 		else	// User has taken all ammo he can hold
 		{
@@ -1503,7 +1505,7 @@ void ammo_use( gentity_t *self, gentity_t *other, gentity_t *activator)
 		self->e_UseFunc = useF_NULL;
 		G_SetEnemy( self, other );
 		self->e_ThinkFunc = thinkF_ammo_think;
-		self->nextthink = level.time + 50;
+		self->nextthink = level.time + DF3_MsToUs( 50 );
 	}
 }
 
@@ -1531,7 +1533,7 @@ void mega_ammo_use( gentity_t *self, gentity_t *other, gentity_t *activator )
 	self->e_UseFunc = useF_NULL;
 	G_SetEnemy( self, other );
 	self->e_ThinkFunc = thinkF_mega_ammo_think;
-	self->nextthink = level.time + 50;
+	self->nextthink = level.time + DF3_MsToUs( 50 );
 
 	self->s.frame = 0;
 	self->s.eFlags |= EF_ANIM_ONCE;
@@ -1572,10 +1574,10 @@ void mega_ammo_think( gentity_t *self )
 		{
 			self->count = 0;
 			self->e_ThinkFunc = thinkF_NULL;
-			self->nextthink = -1;
+			self->nextthink = DF3_MsToUs( -1 );
 		}
 		else
-			self->nextthink = 20;
+			self->nextthink = DF3_MsToUs( 20 );
 	}
 }
 
@@ -1693,24 +1695,24 @@ void misc_replicator_item_spawn ( gentity_t *self, gentity_t *other, gentity_t *
 		self->s.modelindex = self->bounceCount;
 		break;
 	case 2:
-		self->s.modelindex = self->fly_sound_debounce_time;
+		self->s.modelindex = (int)self->fly_sound_debounce_time;
 		break;
 	case 3:
-		self->s.modelindex = self->painDebounceTime;
+		self->s.modelindex = (int)self->painDebounceTime;
 		break;
 	case 4:
-		self->s.modelindex = self->disconnectDebounceTime;
+		self->s.modelindex = (int)self->disconnectDebounceTime;
 		break;
 	case 5:
-		self->s.modelindex = self->attackDebounceTime;
+		self->s.modelindex = (int)self->attackDebounceTime;
 		break;
 	case 6://max
-		self->s.modelindex = self->pushDebounceTime;
+		self->s.modelindex = (int)self->pushDebounceTime;
 		break;
 	}
 	self->s.eFlags &= ~EF_NODRAW;
 	self->e_ThinkFunc = thinkF_misc_replicator_item_finish_spawn;
-	self->nextthink = level.time + 4000;//shorter?
+	self->nextthink = level.time + DF3_MsToUs( 4000 );//shorter?
 	self->e_UseFunc = useF_NULL;
 
 	gentity_t *tent = G_TempEntity( self->currentOrigin, EV_REPLICATOR );
@@ -1743,23 +1745,23 @@ void SP_misc_replicator_item ( gentity_t *self )
 		self->count++;
 		if ( self->model2 )
 		{
-			self->fly_sound_debounce_time = G_ModelIndex( self->model2 );
+			self->fly_sound_debounce_time = ( G_ModelIndex( self->model2 ) );
 			self->count++;
 			if ( self->target )
 			{
-				self->painDebounceTime = G_ModelIndex( self->target );
+				self->painDebounceTime = ( G_ModelIndex( self->target ) );
 				self->count++;
 				if ( self->target2 )
 				{
-					self->disconnectDebounceTime = G_ModelIndex( self->target2 );
+					self->disconnectDebounceTime = ( G_ModelIndex( self->target2 ) );
 					self->count++;
 					if ( self->target3 )
 					{
-						self->attackDebounceTime = G_ModelIndex( self->target3 );
+						self->attackDebounceTime = ( G_ModelIndex( self->target3 ) );
 						self->count++;
 						if ( self->target4 )
 						{
-							self->pushDebounceTime = G_ModelIndex( self->target4 );
+							self->pushDebounceTime = ( G_ModelIndex( self->target4 ) );
 							self->count++;
 						}
 					}
@@ -1804,7 +1806,7 @@ void misc_trip_mine_activate( gentity_t *self, gentity_t *other, gentity_t *acti
 		self->s.eFlags &= ~EF_FIRING;
 		self->s.loopSound = 0;
 		self->e_ThinkFunc = thinkF_NULL;
-		self->nextthink = -1;
+		self->nextthink = DF3_MsToUs( -1 );
 	}
 	else
 	{
@@ -1851,7 +1853,7 @@ void SP_misc_trip_mine( gentity_t *self )
 	CreateLaserTrap( self, trace.endpos, self );
 	touchLaserTrap( self, self, &trace );
 	self->e_ThinkFunc = thinkF_NULL;
-	self->nextthink = -1;
+	self->nextthink = DF3_MsToUs( -1 );
 
 	if ( !self->targetname || (self->spawnflags&1) )
 	{//starts on
@@ -1915,7 +1917,7 @@ void SP_misc_maglock ( gentity_t *self )
 
 	self->e_ThinkFunc = thinkF_maglock_link;
 	//FIXME: for some reason, when you re-load a level, these fail to find their doors...?  Random?  Testing an additional 200ms after the START_TIME_FIND_LINKS
-	self->nextthink = level.time + START_TIME_FIND_LINKS+200;//START_TIME_FIND_LINKS;//because we need to let the doors link up and spawn their triggers first!
+	self->nextthink = level.time + START_TIME_FIND_LINKS + DF3_MsToUs( 200 );//START_TIME_FIND_LINKS;//because we need to let the doors link up and spawn their triggers first!
 }
 void maglock_link( gentity_t *self )
 {
@@ -1938,7 +1940,7 @@ void maglock_link( gentity_t *self )
 	if ( trace.fraction == 1.0 )
 	{
 		self->e_ThinkFunc = thinkF_maglock_link;
-		self->nextthink = level.time + 100;
+		self->nextthink = level.time + DF3_MsToUs( 100 );
 		/*
 		Com_Error( ERR_DROP,"misc_maglock at %s pointed at no surface\n", vtos(self->s.origin) );
 		G_FreeEntity( self );
@@ -1949,7 +1951,7 @@ void maglock_link( gentity_t *self )
 	if ( trace.entityNum >= ENTITYNUM_WORLD || !traceEnt || Q_stricmp( "func_door", traceEnt->classname ) )
 	{
 		self->e_ThinkFunc = thinkF_maglock_link;
-		self->nextthink = level.time + 100;
+		self->nextthink = level.time + DF3_MsToUs( 100 );
 		//Com_Error( ERR_DROP,"misc_maglock at %s not pointed at a door\n", vtos(self->s.origin) );
 		//G_FreeEntity( self );
 		return;
@@ -2033,7 +2035,7 @@ void shield_power_converter_use( gentity_t *self, gentity_t *other, gentity_t *a
 
 	if ( self->setTime < level.time )
 	{
-		self->setTime = level.time + 100;
+		self->setTime = level.time + DF3_MsToUs( 100 );
 
 		dif = 100 - activator->client->ps.stats[STAT_ARMOR]; // FIXME: define for max armor?
 
@@ -2063,7 +2065,7 @@ void shield_power_converter_use( gentity_t *self, gentity_t *other, gentity_t *a
 		if ( self->count <= 0 )
 		{
 			// play empty sound
-			self->setTime = level.time + 1000; // extra debounce so that the sounds don't overlap too much
+			self->setTime = level.time + DF3_MsToUs( 1000 ); // extra debounce so that the sounds don't overlap too much
 			G_Sound( self, G_SoundIndex( "sound/interface/shieldcon_empty.mp3" ));
 			self->s.loopSound = 0;
 
@@ -2076,7 +2078,7 @@ void shield_power_converter_use( gentity_t *self, gentity_t *other, gentity_t *a
 		{
 			// play full sound
 			G_Sound( self, G_SoundIndex( "sound/interface/shieldcon_done.mp3" ));
-			self->setTime = level.time + 1000; // extra debounce so that the sounds don't overlap too much
+			self->setTime = level.time + DF3_MsToUs( 1000 ); // extra debounce so that the sounds don't overlap too much
 			self->s.loopSound = 0;
 		}
 	}
@@ -2086,7 +2088,7 @@ void shield_power_converter_use( gentity_t *self, gentity_t *other, gentity_t *a
 		// we will have to shut of the loop sound, so I guess try and do it intelligently...NOTE: this could get completely stomped every time through the loop
 		//	this is fine, since it just controls shutting off the sound when there are situations that could start the sound but not shut it off
 		self->e_ThinkFunc = thinkF_poll_converter;
-		self->nextthink = level.time + 500;
+		self->nextthink = level.time + DF3_MsToUs( 500 );
 	}
 	else
 	{
@@ -2097,7 +2099,7 @@ void shield_power_converter_use( gentity_t *self, gentity_t *other, gentity_t *a
 
 	if ( activator->client->ps.stats[STAT_ARMOR] > 0 )
 	{
-		activator->client->ps.powerups[PW_BATTLESUIT] = Q3_INFINITE;
+		activator->client->ps.powerups[PW_BATTLESUIT] = TIME_INFINITE;
 	}
 }
 
@@ -2144,7 +2146,7 @@ void bomb_planted_use( gentity_t *self, gentity_t *other, gentity_t *activator)
 	{
 		self->count = 0;
 		// play disarm sound
-		self->setTime = level.time + 1000; // extra debounce so that the sounds don't overlap too much
+		self->setTime = level.time + DF3_MsToUs( 1000 ); // extra debounce so that the sounds don't overlap too much
 		G_Sound( self, G_SoundIndex("sound/weapons/overchargeend"));
 		self->s.loopSound = 0;
 
@@ -2224,7 +2226,7 @@ void beacon_think( gentity_t *ent )
 	if ( ent->s.frame == 30 )
 	{
 		ent->e_ThinkFunc = thinkF_NULL;
-		ent->nextthink = -1;
+		ent->nextthink = DF3_MsToUs( -1 );
 
 		ent->startFrame = 31;
 		ent->endFrame = 60;
@@ -2400,7 +2402,7 @@ void ammo_power_converter_use( gentity_t *self, gentity_t *other, gentity_t *act
 		if ( self->count && ( difBlaster > 0 || difPowerCell > 0 || difMetalBolts > 0 ))
 		{
 			// at least one of the ammo types could stand to take on a bit more ammo
-			self->setTime = level.time + 100;
+			self->setTime = level.time + DF3_MsToUs( 100 );
 			self->s.loopSound = G_SoundIndex( "sound/interface/ammocon_run.wav" );
 
 			// dole out ammo in little packets
@@ -2444,7 +2446,7 @@ void ammo_power_converter_use( gentity_t *self, gentity_t *other, gentity_t *act
 		if ( self->count <= 0 )
 		{
 			// play empty sound
-			self->setTime = level.time + 1000; // extra debounce so that the sounds don't overlap too much
+			self->setTime = level.time + DF3_MsToUs( 1000 ); // extra debounce so that the sounds don't overlap too much
 			G_Sound( self, G_SoundIndex( "sound/interface/ammocon_empty.mp3" ));
 			self->s.loopSound = 0;
 
@@ -2459,7 +2461,7 @@ void ammo_power_converter_use( gentity_t *self, gentity_t *other, gentity_t *act
 		{
 			// play full sound
 			G_Sound( self, G_SoundIndex( "sound/interface/ammocon_done.wav" ));
-			self->setTime = level.time + 1000; // extra debounce so that the sounds don't overlap too much
+			self->setTime = level.time + DF3_MsToUs( 1000 ); // extra debounce so that the sounds don't overlap too much
 			self->s.loopSound = 0;
 		}
 	}
@@ -2470,7 +2472,7 @@ void ammo_power_converter_use( gentity_t *self, gentity_t *other, gentity_t *act
 		// we will have to shut of the loop sound, so I guess try and do it intelligently...NOTE: this could get completely stomped every time through the loop
 		//	this is fine, since it just controls shutting off the sound when there are situations that could start the sound but not shut it off
 		self->e_ThinkFunc = thinkF_poll_converter;
-		self->nextthink = level.time + 500;
+		self->nextthink = level.time + DF3_MsToUs( 500 );
 	}
 	else
 	{
@@ -2549,7 +2551,7 @@ welder_think
 */
 void welder_think( gentity_t *self )
 {
-	self->nextthink = level.time + 200;
+	self->nextthink = level.time + DF3_MsToUs( 200 );
 	vec3_t		org,
 				dir;
 	mdxaBone_t	boltMatrix;
@@ -2598,7 +2600,7 @@ void welder_use( gentity_t *self, gentity_t *other, gentity_t *activator )
 	}
 	else
 	{
-		self->nextthink = -1;
+		self->nextthink = DF3_MsToUs( -1 );
 	}
 	self->spawnflags = (self->spawnflags ^ 1);
 
@@ -2631,10 +2633,10 @@ void SP_misc_model_welder( gentity_t *ent )
 
 	ent->e_ThinkFunc = thinkF_welder_think;
 
-	ent->nextthink = level.time + 1000;
+	ent->nextthink = level.time + DF3_MsToUs( 1000 );
 	if( ent->spawnflags & 1 )
 	{
-		ent->nextthink = -1;
+		ent->nextthink = DF3_MsToUs( -1 );
 	}
 }
 
@@ -2772,7 +2774,7 @@ void gas_random_jet( gentity_t *self )
 
 	G_PlayEffect( "env/mini_gasjet", pt );
 
-	self->nextthink = level.time + Q_flrand(0.0f, 1.0f) * 16000 + 12000; // do this rarely
+	self->nextthink = level.time + DF3_MsFToUs( Q_flrand(0.0f, 1.0f) * 16000.0f + 12000.0f ); // do this rarely
 }
 
 //------------------------------------------------------------
@@ -2828,7 +2830,7 @@ void SP_misc_gas_tank( gentity_t *ent )
 	ent->e_DieFunc = dieF_misc_model_breakable_die;
 
 	ent->e_ThinkFunc = thinkF_gas_random_jet;
-	ent->nextthink = level.time + Q_flrand(0.0f, 1.0f) * 12000 + 6000; // do this rarely
+	ent->nextthink = level.time + DF3_MsFToUs( Q_flrand(0.0f, 1.0f) * 12000.0f + 6000.0f ); // do this rarely
 }
 
 /*QUAKED misc_crystal_crate (1 0 0.25) (-34 -34 0) (34 34 44) NON_SOLID

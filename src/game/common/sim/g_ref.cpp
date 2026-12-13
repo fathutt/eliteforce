@@ -39,7 +39,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "sim/g_functions.h"
 #include "sim/g_nav.h"
 
-extern int delayedShutDown;
+extern int64_t delayedShutDown;
 
 #define	TAG_GENERIC_NAME	"__WORLD__"	//If a designer chooses this name, cut a finger off as an example to the others
 
@@ -212,7 +212,7 @@ reference_tag_t	*TAG_Add( const char *name, const char *owner, vec3_t origin, ve
 	{
 		//gi.Error("Nameless ref_tag found at (%i %i %i)", (int)origin[0], (int)origin[1], (int)origin[2]);
 		gi.Printf(S_COLOR_RED"ERROR: Nameless ref_tag found at (%i %i %i)\n", (int)origin[0], (int)origin[1], (int)origin[2]);
-		delayedShutDown = level.time + 100;
+		delayedShutDown = level.time + DF3_MsToUs( 100 );
 		delete tag;
 		return NULL;
 	}
@@ -224,7 +224,7 @@ reference_tag_t	*TAG_Add( const char *name, const char *owner, vec3_t origin, ve
 	//Make sure this tag's name isn't alread in use
 	if ( TAG_Find( owner, name ) )
 	{
-		delayedShutDown = level.time + 100;
+		delayedShutDown = level.time + DF3_MsToUs( 100 );
 		gi.Printf(S_COLOR_RED"ERROR: Duplicate tag name \"%s\"\n", name );
 		delete tag;
 		return NULL;

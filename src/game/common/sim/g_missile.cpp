@@ -158,7 +158,7 @@ static void G_MissileStick( gentity_t *missile, gentity_t *other, trace_t *tr )
 		// we bounce off of NPC's and misc model breakables because sticking to them requires too much effort
 		vec3_t velocity;
 
-		int hitTime = level.previousTime + ( level.time - level.previousTime ) * tr->fraction;
+		int64_t hitTime = level.previousTime + ( (int64_t)( (double)( level.time - level.previousTime ) * tr->fraction ) );
 
 		EvaluateTrajectoryDelta( &missile->s.pos, hitTime, velocity );
 
@@ -166,13 +166,13 @@ static void G_MissileStick( gentity_t *missile, gentity_t *other, trace_t *tr )
 		G_SetOrigin( missile, tr->endpos );
 		VectorMA( velocity, -1.6f * dot, tr->plane.normal, missile->s.pos.trDelta );
 		VectorMA( missile->s.pos.trDelta, 10, tr->plane.normal, missile->s.pos.trDelta );
-		missile->s.pos.trTime = level.time - 10; // move a bit on the first frame
+		missile->s.pos.trTime = level.time - DF3_MsToUs( 10 ); // move a bit on the first frame
 
 		// check for stop
 		if ( tr->entityNum >= 0 && tr->entityNum < ENTITYNUM_WORLD &&
 				tr->plane.normal[2] > 0.7 && missile->s.pos.trDelta[2] < 40 ) //this can happen even on very slightly sloped walls, so changed it from > 0 to > 0.7
 		{
-			missile->nextthink = level.time + 100;
+			missile->nextthink = level.time + DF3_MsToUs( 100 );
 		}
 		else
 		{
@@ -341,7 +341,7 @@ void G_ReflectMissile( gentity_t *ent, gentity_t *missile, vec3_t forward )
 #ifdef _DEBUG
 		assert( !Q_isnan(missile->s.pos.trDelta[0])&&!Q_isnan(missile->s.pos.trDelta[1])&&!Q_isnan(missile->s.pos.trDelta[2]));
 #endif// _DEBUG
-	missile->s.pos.trTime = level.time - 10;		// move a bit on the very first frame
+	missile->s.pos.trTime = level.time - DF3_MsToUs( 10 );		// move a bit on the very first frame
 	VectorCopy( missile->currentOrigin, missile->s.pos.trBase );
 	if ( missile->s.weapon != WP_SABER )
 	{//you are mine, now!
@@ -367,10 +367,10 @@ void G_BounceRollMissile( gentity_t *ent, trace_t *trace )
 {
 	vec3_t	velocity, normal;
 	float	dot, speedXY, velocityZ, normalZ;
-	int		hitTime;
+	int64_t	hitTime;
 
 	// reflect the velocity on the trace plane
-	hitTime = level.previousTime + ( level.time - level.previousTime ) * trace->fraction;
+	hitTime = level.previousTime + ( (int64_t)( (double)( level.time - level.previousTime ) * trace->fraction ) );
 	EvaluateTrajectoryDelta( &ent->s.pos, hitTime, velocity );
 	//Do horizontal
 	//FIXME: Need to roll up, down slopes
@@ -412,7 +412,7 @@ void G_BounceRollMissile( gentity_t *ent, trace_t *trace )
 
 	//remember this spot
 	VectorCopy( trace->endpos, ent->currentOrigin );
-	ent->s.pos.trTime = hitTime - 10;
+	ent->s.pos.trTime = hitTime - DF3_MsToUs( 10 );
 	VectorCopy( ent->currentOrigin, ent->s.pos.trBase );
 	//VectorCopy( trace->plane.normal, ent->pos1 );
 }
@@ -426,10 +426,10 @@ G_BounceMissile
 void G_BounceMissile( gentity_t *ent, trace_t *trace ) {
 	vec3_t	velocity;
 	float	dot;
-	int		hitTime;
+	int64_t	hitTime;
 
 	// reflect the velocity on the trace plane
-	hitTime = level.previousTime + ( level.time - level.previousTime ) * trace->fraction;
+	hitTime = level.previousTime + ( (int64_t)( (double)( level.time - level.previousTime ) * trace->fraction ) );
 	EvaluateTrajectoryDelta( &ent->s.pos, hitTime, velocity );
 	dot = DotProduct( velocity, trace->plane.normal );
 	VectorMA( velocity, -2*dot, trace->plane.normal, ent->s.pos.trDelta );
@@ -443,7 +443,7 @@ void G_BounceMissile( gentity_t *ent, trace_t *trace ) {
 		if ( trace->plane.normal[2] > 0.7 && ent->s.pos.trDelta[2] < 40 ) //this can happen even on very slightly sloped walls, so changed it from > 0 to > 0.7
 		{
 			G_SetOrigin( ent, trace->endpos );
-			ent->nextthink = level.time + 100;
+			ent->nextthink = level.time + DF3_MsToUs( 100 );
 			return;
 		}
 	}
@@ -461,7 +461,7 @@ void G_BounceMissile( gentity_t *ent, trace_t *trace ) {
 			else
 			{
 				G_SetOrigin( ent, trace->endpos );
-				ent->nextthink = level.time + 500;
+				ent->nextthink = level.time + DF3_MsToUs( 500 );
 				return;
 			}
 		}
@@ -477,11 +477,11 @@ void G_BounceMissile( gentity_t *ent, trace_t *trace ) {
 	VectorAdd( trace->endpos, trace->plane.normal, ent->currentOrigin );
 	if ( hitTime >= level.time )
 	{//trace fraction must have been 1
-		ent->s.pos.trTime = level.time - 10;
+		ent->s.pos.trTime = level.time - DF3_MsToUs( 10 );
 	}
 	else
 	{
-		ent->s.pos.trTime = hitTime - 10; // this is kinda dumb hacking, but it pushes the missile away from the impact plane a bit
+		ent->s.pos.trTime = hitTime - DF3_MsToUs( 10 ); // this is kinda dumb hacking, but it pushes the missile away from the impact plane a bit
 	}
 
 	VectorCopy( ent->currentOrigin, ent->s.pos.trBase );
@@ -514,10 +514,10 @@ void NoghriGasCloudThink( gentity_t *self )
 	{
 		vec3_t	up = {0,0,1};
 		G_PlayEffect( "noghri_stick/gas_cloud", self->currentOrigin, up );
-		self->fx_time = level.time + 250;
+		self->fx_time = level.time + DF3_MsToUs( 250 );
 	}
 
-	if ( level.time - self->s.time <= 2500 )
+	if ( level.time - self->s.time <= DF3_MsToUs( 2500 ) )
 	{
 		if ( !Q_irand( 0, 3-g_spskill->integer ) )
 		{
@@ -526,7 +526,7 @@ void NoghriGasCloudThink( gentity_t *self )
 		}
 	}
 
-	if ( level.time - self->s.time > 3000 )
+	if ( level.time - self->s.time > DF3_MsToUs( 3000 ) )
 	{
 		G_FreeEntity( self );
 	}
@@ -546,7 +546,7 @@ void G_SpawnNoghriGasCloud( gentity_t *ent )
 	vec3_t	up = {0,0,1};
 	G_PlayEffect( "noghri_stick/gas_cloud", ent->currentOrigin, up );
 
-	ent->fx_time = level.time + 250;
+	ent->fx_time = level.time + DF3_MsToUs( 250 );
 	ent->s.time = level.time;
 }
 
@@ -581,11 +581,11 @@ void G_MissileImpacted( gentity_t *ent, gentity_t *other, vec3_t impactPos, vec3
 					   npc_class == CLASS_INTERROGATOR || npc_class == CLASS_ATST || npc_class == CLASS_SENTRY )
 				{
 					// special droid only behaviors
-					if ( other->client->ps.powerups[PW_SHOCKED] < level.time + 100 )
+					if ( other->client->ps.powerups[PW_SHOCKED] < level.time + DF3_MsToUs( 100 ) )
 					{
 						// ... do the effect for a split second for some more feedback
 						other->s.powerups |= ( 1 << PW_SHOCKED );
-						other->client->ps.powerups[PW_SHOCKED] = level.time + 450;
+						other->client->ps.powerups[PW_SHOCKED] = level.time + DF3_MsToUs( 450 );
 					}
 					//FIXME: throw some sparks off droids,too
 				}
@@ -599,7 +599,7 @@ void G_MissileImpacted( gentity_t *ent, gentity_t *other, vec3_t impactPos, vec3
 			{//a hit with demp2 decloaks saboteurs
 				if ( other && other->client && other->client->NPC_class == CLASS_SABOTEUR )
 				{//FIXME: make this disabled cloak hold for some amount of time?
-					Saboteur_Decloak( other, Q_irand( 3000, 10000 ) );
+					Saboteur_Decloak( other, DF3_MsToUs( Q_irand( 3000, 10000 ) ) );
 					if ( ent->methodOfDeath == MOD_DEMP2_ALT )
 					{//direct hit with alt disabled cloak forever
 						if ( other->NPC )
@@ -665,9 +665,9 @@ void G_MissileImpacted( gentity_t *ent, gentity_t *other, vec3_t impactPos, vec3
 static void G_MissileAddAlerts( gentity_t *ent )
 {
 	//Add the event
-	if ( ent->s.weapon == WP_THERMAL && ((ent->delay-level.time) < 2000 || ent->s.pos.trType == TR_INTERPOLATE) )
+	if ( ent->s.weapon == WP_THERMAL && ((ent->delay-level.time) < DF3_MsToUs( 2000 ) || ent->s.pos.trType == TR_INTERPOLATE) )
 	{//a thermal about to explode or rolling
-		if ( (ent->delay-level.time) < 500 )
+		if ( (ent->delay-level.time) < DF3_MsToUs( 500 ) )
 		{//half a second before it explodes!
 			AddSoundEvent( ent->owner, ent->currentOrigin, ent->splashRadius*2, AEL_DANGER_GREAT, qfalse, qtrue );
 			AddSightEvent( ent->owner, ent->currentOrigin, ent->splashRadius*2, AEL_DANGER_GREAT, 20 );
@@ -748,7 +748,7 @@ void G_MissileImpact( gentity_t *ent, trace_t *trace, int hitLoc=HL_NONE )
 			bounce = qtrue;
 
 			// Not exactly the debounce time, but rather the impact time for the shield effect...play effect for 1 second
-			other->painDebounceTime = level.time + 1000;
+			other->painDebounceTime = level.time + DF3_MsToUs( 1000 );
 		}
 	}
 
@@ -1087,7 +1087,7 @@ void G_RollMissile( gentity_t *ent )
 
 	G_GroundTrace( ent, &objPML );
 
-	objPML.frametime = (level.time - level.previousTime)*0.001;
+	objPML.frametime = DF3_UsToSecF( level.time - level.previousTime );
 
 	numbumps = 4;
 
@@ -1458,7 +1458,7 @@ void G_RunMissile( gentity_t *ent )
 	}
 
 	// get current angles
-	VectorMA( ent->s.apos.trBase, (level.time - ent->s.apos.trTime) * 0.001, ent->s.apos.trDelta, ent->s.apos.trBase );
+	VectorMA( ent->s.apos.trBase, DF3_UsToSecF( level.time - ent->s.apos.trTime ), ent->s.apos.trDelta, ent->s.apos.trBase );
 
 	//FIXME: Rolling things hitting G2 polys is weird
 	///////////////////////////////////////////////////////

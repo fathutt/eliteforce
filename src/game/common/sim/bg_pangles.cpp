@@ -254,9 +254,9 @@ extern cvar_t	*g_debugMelee;
 
 
 void BG_IK_MoveLimb( CGhoul2Info_v &ghoul2, int boltIndex, char *animBone, char *firstBone, char *secondBone,
-				   int time, entityState_t *ent, int animFileIndex, int basePose,
+				   int64_t time, entityState_t *ent, int animFileIndex, int basePose,
 				   vec3_t desiredPos, qboolean *ikInProgress, vec3_t origin,
-				   vec3_t angles, vec3_t scale, int blendTime, qboolean forceHalt )
+				   vec3_t angles, vec3_t scale, int64_t blendTime, qboolean forceHalt )
 {
 	mdxaBone_t holdPointMatrix;
 	vec3_t holdPoint;
@@ -421,12 +421,12 @@ void BG_IK_MoveLimb( CGhoul2Info_v &ghoul2, int boltIndex, char *animBone, char 
 		gi.G2API_SetBoneAngles( &ghoul2[0], firstBone, vec3_origin, BONE_ANGLES_POSTMULT, POSITIVE_X, NEGATIVE_Y, NEGATIVE_Z, NULL, 0, time );
 
 		//Get the anim/frames that the pelvis is on exactly, and match the left arm back up with them again.
-		gi.G2API_GetBoneAnim( &ghoul2[0], animBone, (const int)time, &cFrame, &sFrame, &eFrame, &flags, &animSpeed, 0 );
-		gi.G2API_SetBoneAnim( &ghoul2[0], "lower_lumbar", sFrame, eFrame, flags, animSpeed, time, sFrame, 300 );
-		gi.G2API_SetBoneAnim( &ghoul2[0], "upper_lumbar", sFrame, eFrame, flags, animSpeed, time, sFrame, 300 );
-		gi.G2API_SetBoneAnim( &ghoul2[0], "thoracic", sFrame, eFrame, flags, animSpeed, time, sFrame, 300 );
-		gi.G2API_SetBoneAnim( &ghoul2[0], secondBone, sFrame, eFrame, flags, animSpeed, time, sFrame, 300 );
-		gi.G2API_SetBoneAnim( &ghoul2[0], firstBone, sFrame, eFrame, flags, animSpeed, time, sFrame, 300 );
+		gi.G2API_GetBoneAnim( &ghoul2[0], animBone, time, &cFrame, &sFrame, &eFrame, &flags, &animSpeed, 0 );
+		gi.G2API_SetBoneAnim( &ghoul2[0], "lower_lumbar", sFrame, eFrame, flags, animSpeed, time, sFrame, DF3_MsToUs( 300 ) );
+		gi.G2API_SetBoneAnim( &ghoul2[0], "upper_lumbar", sFrame, eFrame, flags, animSpeed, time, sFrame, DF3_MsToUs( 300 ) );
+		gi.G2API_SetBoneAnim( &ghoul2[0], "thoracic", sFrame, eFrame, flags, animSpeed, time, sFrame, DF3_MsToUs( 300 ) );
+		gi.G2API_SetBoneAnim( &ghoul2[0], secondBone, sFrame, eFrame, flags, animSpeed, time, sFrame, DF3_MsToUs( 300 ) );
+		gi.G2API_SetBoneAnim( &ghoul2[0], firstBone, sFrame, eFrame, flags, animSpeed, time, sFrame, DF3_MsToUs( 300 ) );
 
 		//And finally, get rid of all the ik state effector data by calling with null bone name (similar to how we init it).
 		gi.G2API_SetBoneIKState( ghoul2, time, NULL, IKS_NONE, NULL );
@@ -484,7 +484,7 @@ void PM_IKUpdate( gentity_t *ent )
 					level.time, &ent->s, ent->client->clientInfo.animFileIndex,
 					ent->client->ps.torsoAnim/*BOTH_DEAD1*/, boltOrg, &ent->client->ps.ikStatus,
 					ent->client->ps.origin, ent->client->ps.viewangles, ent->s.modelScale,
-					500, qfalse );
+					DF3_MsToUs( 500 ), qfalse );
 
 				//now see if we need to be turned and/or pulled
 				vec3_t grabDiff, grabbedByOrg;
@@ -556,7 +556,7 @@ void PM_IKUpdate( gentity_t *ent )
 				level.time, &ent->s, ent->client->clientInfo.animFileIndex,
 				ent->client->ps.torsoAnim/*BOTH_DEAD1*/, (float *)vec3_origin,
 				&ent->client->ps.ikStatus, ent->client->ps.origin,
-				ent->client->ps.viewangles, ent->s.modelScale, 500, qtrue );
+				ent->client->ps.viewangles, ent->s.modelScale, DF3_MsToUs( 500 ), qtrue );
 		}
 	}
 }
@@ -662,7 +662,7 @@ qboolean PM_AdjustAnglesToPuller( gentity_t *ent, gentity_t *puller, usercmd_t *
 
 qboolean PM_AdjustAngleForWallRun( gentity_t *ent, usercmd_t *ucmd, qboolean doMove )
 {
-	if (( ent->client->ps.legsAnim == BOTH_WALL_RUN_RIGHT || ent->client->ps.legsAnim == BOTH_WALL_RUN_LEFT ) && ent->client->ps.legsAnimTimer > 500 )
+	if (( ent->client->ps.legsAnim == BOTH_WALL_RUN_RIGHT || ent->client->ps.legsAnim == BOTH_WALL_RUN_LEFT ) && ent->client->ps.legsAnimTimer > DF3_MsToUs( 500 ) )
 	{//wall-running and not at end of anim
 		//stick to wall, if there is one
 		vec3_t	fwd, rt, traceTo, mins = {ent->mins[0],ent->mins[1],0}, maxs = {ent->maxs[0],ent->maxs[1],24}, fwdAngles = {0, ent->client->ps.viewangles[YAW], 0};
@@ -743,7 +743,7 @@ qboolean PM_AdjustAngleForWallRun( gentity_t *ent, usercmd_t *ucmd, qboolean doM
 					}
 					//pull me toward the wall
 					VectorScale( trace.plane.normal, -128, ent->client->ps.velocity );
-					if ( ent->client->ps.legsAnimTimer > 500 )
+					if ( ent->client->ps.legsAnimTimer > DF3_MsToUs( 500 ) )
 					{//not at end of anim yet, pushing forward
 						//FIXME: or MA?
 						float speed = 175;
@@ -781,11 +781,11 @@ qboolean PM_AdjustAngleForWallRun( gentity_t *ent, usercmd_t *ucmd, qboolean doM
 	return qfalse;
 }
 
-extern int PM_AnimLength( int index, animNumber_t anim );
+extern int64_t PM_AnimLength( int index, animNumber_t anim );
 qboolean PM_AdjustAnglesForSpinningFlip( gentity_t *ent, usercmd_t *ucmd, qboolean anglesOnly )
 {
 	vec3_t	newAngles;
-	float	animLength, spinStart, spinEnd, spinAmt, spinLength;
+	float	spinStart, spinEnd, spinAmt, spinLength;
 	animNumber_t	spinAnim;
 
 	if ( ent->client->ps.legsAnim == BOTH_JUMPFLIPSTABDOWN )
@@ -814,8 +814,9 @@ qboolean PM_AdjustAnglesForSpinningFlip( gentity_t *ent, usercmd_t *ucmd, qboole
 		}
 		return qfalse;
 	}
-	animLength = PM_AnimLength( ent->client->clientInfo.animFileIndex, spinAnim );
-	float elapsedTime = (float)(animLength-ent->client->ps.legsAnimTimer);
+	int64_t animLengthUs = PM_AnimLength( ent->client->clientInfo.animFileIndex, spinAnim );
+	float animLength = DF3_UsToMsF( animLengthUs );
+	float elapsedTime = DF3_UsToMsF( animLengthUs - ent->client->ps.legsAnimTimer );
 	//face me
 	if ( elapsedTime >= spinStart && elapsedTime <= spinEnd )
 	{
@@ -838,7 +839,7 @@ qboolean PM_AdjustAnglesForSpinningFlip( gentity_t *ent, usercmd_t *ucmd, qboole
 		return qfalse;
 	}
 	//push me
-	if ( ent->client->ps.legsAnimTimer > 300 )//&& ent->client->ps.groundEntityNum == ENTITYNUM_NONE )
+	if ( ent->client->ps.legsAnimTimer > DF3_MsToUs( 300 ) )//&& ent->client->ps.groundEntityNum == ENTITYNUM_NONE )
 	{//haven't landed or reached end of anim yet
 		if ( (ent->s.number>=MAX_CLIENTS&&!G_ControlledByPlayer(ent)) || !player_locked )
 		{
@@ -924,7 +925,7 @@ qboolean PM_AdjustAnglesForSaberLock( gentity_t *ent, usercmd_t *ucmd )
 	return qfalse;
 }
 
-int G_MinGetUpTime( gentity_t *ent )
+int64_t G_MinGetUpTime( gentity_t *ent )
 {
 	if ( ent
 		&& ent->client
@@ -932,33 +933,33 @@ int G_MinGetUpTime( gentity_t *ent )
 			|| ent->client->ps.legsAnim == BOTH_LK_DL_ST_T_SB_1_L
 			|| ent->client->ps.legsAnim == BOTH_RELEASED ) )
 	{//special cases
-		return 200;
+		return DF3_MsToUs( 200 );
 	}
 	else if ( ent && ent->client && ent->client->NPC_class == CLASS_ALORA )
 	{//alora springs up very quickly from knockdowns!
-		return 1000;
+		return DF3_MsToUs( 1000 );
 	}
 	else if ( (ent->s.clientNum < MAX_CLIENTS||G_ControlledByPlayer(ent)) )
 	{//player can get up faster based on his/her force jump skill
 		int getUpTime = PLAYER_KNOCKDOWN_HOLD_EXTRA_TIME;
 		if ( ent->client->ps.forcePowerLevel[FP_LEVITATION] >= FORCE_LEVEL_3 )
 		{
-			return (getUpTime+400);//750
+			return DF3_MsToUs( getUpTime+400 );//750
 		}
 		else if ( ent->client->ps.forcePowerLevel[FP_LEVITATION] == FORCE_LEVEL_2 )
 		{
-			return (getUpTime+200);//500
+			return DF3_MsToUs( getUpTime+200 );//500
 		}
 		else if ( ent->client->ps.forcePowerLevel[FP_LEVITATION] == FORCE_LEVEL_1 )
 		{
-			return (getUpTime+100);//250
+			return DF3_MsToUs( getUpTime+100 );//250
 		}
 		else
 		{
-			return getUpTime;
+			return DF3_MsToUs( getUpTime );
 		}
 	}
-	return 200;
+	return DF3_MsToUs( 200 );
 }
 
 qboolean PM_AdjustAnglesForKnockdown( gentity_t *ent, usercmd_t *ucmd, qboolean angleClampOnly )
@@ -1114,7 +1115,7 @@ qboolean PM_AdjustAngleForWallRunUp( gentity_t *ent, usercmd_t *ucmd, qboolean d
 						//pull me toward the wall
 						VectorScale( trace.plane.normal, -128, ent->client->ps.velocity );
 						//push me up
-						if ( ent->client->ps.legsAnimTimer > 200 )
+						if ( ent->client->ps.legsAnimTimer > DF3_MsToUs( 200 ) )
 						{//not at end of anim yet
 							float speed = 300;
 							/*
@@ -1203,18 +1204,18 @@ qboolean PM_AdjustAngleForWallJump( gentity_t *ent, usercmd_t *ucmd, qboolean do
 			{//hold on until you let go manually
 				if ( PM_InReboundHold( ent->client->ps.legsAnim ) )
 				{//keep holding
-					if ( ent->client->ps.legsAnimTimer < 150 )
+					if ( ent->client->ps.legsAnimTimer < DF3_MsToUs( 150 ) )
 					{
-						ent->client->ps.legsAnimTimer = 150;
+						ent->client->ps.legsAnimTimer = DF3_MsToUs( 150 );
 					}
 				}
 				else
 				{//if got to hold part of anim, play hold anim
-					if ( ent->client->ps.legsAnimTimer <= 300 )
+					if ( ent->client->ps.legsAnimTimer <= DF3_MsToUs( 300 ) )
 					{
 						ent->client->ps.SaberDeactivate();
 						NPC_SetAnim( ent, SETANIM_BOTH, BOTH_FORCEWALLRELEASE_FORWARD+(ent->client->ps.legsAnim-BOTH_FORCEWALLHOLD_FORWARD), SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
-						ent->client->ps.legsAnimTimer = ent->client->ps.torsoAnimTimer = 150;
+						ent->client->ps.legsAnimTimer = ent->client->ps.torsoAnimTimer = DF3_MsToUs( 150 );
 					}
 				}
 			}
@@ -1222,7 +1223,7 @@ qboolean PM_AdjustAngleForWallJump( gentity_t *ent, usercmd_t *ucmd, qboolean do
 		VectorMA( ent->currentOrigin, dist, checkDir, traceTo );
 		gi.trace( &trace, ent->currentOrigin, mins, maxs, traceTo, ent->s.number, ent->clipmask, (EG2_Collision)0, 0 );
 		if ( //ucmd->upmove <= 0 &&
-			ent->client->ps.legsAnimTimer > 100 &&
+			ent->client->ps.legsAnimTimer > DF3_MsToUs( 100 ) &&
 			trace.fraction < 1.0f && fabs(trace.plane.normal[2]) <= MAX_WALL_GRAB_SLOPE )
 		{//still a vertical wall there
 			//FIXME: don't pull around 90 turns
@@ -1277,7 +1278,7 @@ qboolean PM_AdjustAngleForWallJump( gentity_t *ent, usercmd_t *ucmd, qboolean do
 			}
 			//no control for half a second
 			ent->client->ps.pm_flags |= PMF_TIME_KNOCKBACK;
-			ent->client->ps.pm_time = 500;
+			ent->client->ps.pm_time = DF3_MsToUs( 500 );
 			ucmd->forwardmove = 0;
 			ucmd->rightmove = 0;
 			ucmd->upmove = 0;
@@ -1338,7 +1339,7 @@ qboolean PM_AdjustAnglesForBFKick( gentity_t *self, usercmd_t *ucmd, vec3_t fwdA
 		//dead?
 		if ( ent->health <= 0 )
 		{
-			if ( level.time - ent->s.time > 2000 )
+			if ( level.time - ent->s.time > DF3_MsToUs( 2000 ) )
 			{//died more than 2 seconds ago, forget him
 				continue;
 			}
@@ -1407,7 +1408,7 @@ qboolean PM_AdjustAnglesForStabDown( gentity_t *ent, usercmd_t *ucmd )
 		&& ent->client->ps.torsoAnimTimer )
 	{//lock our angles
 		ucmd->forwardmove = ucmd->rightmove = ucmd->upmove = 0;
-		float elapsedTime = PM_AnimLength( ent->client->clientInfo.animFileIndex, (animNumber_t)ent->client->ps.torsoAnim ) - ent->client->ps.torsoAnimTimer;
+		float elapsedTime = DF3_UsToMsF( PM_AnimLength( ent->client->clientInfo.animFileIndex, (animNumber_t)ent->client->ps.torsoAnim ) - ent->client->ps.torsoAnimTimer );
 		//FIXME: scale forwardmove by dist from enemy - none if right next to him (so we don't slide off!)
 		if ( ent->enemy )
 		{
@@ -1945,7 +1946,7 @@ thirdperson_lean_check:
 					}
 					if ( anim != -1 )
 					{
-						int extraHoldTime = 0;
+						int64_t extraHoldTime = 0;
 						if ( PM_DodgeAnim( ps->torsoAnim )
 							&& !PM_DodgeHoldAnim( ps->torsoAnim ) )
 						{//already in a dodge
@@ -1955,7 +1956,7 @@ thirdperson_lean_check:
 							if ( PM_HasAnimation( gent, holdAnim ) )
 							{
 								anim = holdAnim;
-								extraHoldTime = 200;
+								extraHoldTime = DF3_MsToUs( 200 );
 							}
 							else
 							{
@@ -1964,9 +1965,9 @@ thirdperson_lean_check:
 						}
 						if ( anim == pm->ps->torsoAnim )
 						{
-							if ( pm->ps->torsoAnimTimer < 100 )
+							if ( pm->ps->torsoAnimTimer < DF3_MsToUs( 100 ) )
 							{
-								pm->ps->torsoAnimTimer = 100;
+								pm->ps->torsoAnimTimer = DF3_MsToUs( 100 );
 							}
 						}
 						else
@@ -1988,7 +1989,7 @@ thirdperson_lean_check:
 							NPC_SetAnim( gent, SETANIM_LEGS, anim, SETANIM_FLAG_NORMAL );
 						}
 						ps->weaponTime = ps->torsoAnimTimer;
-						ps->leanStopDebounceTime = ceil((float)ps->torsoAnimTimer/50.0f);//20;
+						ps->leanStopDebounceTime = ceil(DF3_UsToMsF( ps->torsoAnimTimer )/50.0f);//20;
 					}
 				}
 			}
@@ -2004,7 +2005,7 @@ thirdperson_lean_check:
 					{
 					PM_SetAnim(pm, SETANIM_LEGS, LEGS_LEAN_RIGHT1, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD);
 					}
-					pm->ps->legsAnimTimer = 500;//Force it to hold the anim for at least half a sec
+					pm->ps->legsAnimTimer = DF3_MsToUs( 500 );//Force it to hold the anim for at least half a sec
 					*/
 
 					if ( ps->leanofs <= 28 )
@@ -2023,7 +2024,7 @@ thirdperson_lean_check:
 					{
 					PM_SetAnim(pm, SETANIM_LEGS, LEGS_LEAN_LEFT1, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD);
 					}
-					pm->ps->legsAnimTimer = 500;//Force it to hold the anim for at least half a sec
+					pm->ps->legsAnimTimer = DF3_MsToUs( 500 );//Force it to hold the anim for at least half a sec
 					*/
 
 					if ( ps->leanofs >= -28 )

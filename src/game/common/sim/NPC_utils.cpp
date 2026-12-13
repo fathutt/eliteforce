@@ -1142,7 +1142,7 @@ qboolean NPC_FacePosition( vec3_t position, qboolean doPitch )
 	if ( NPC->enemy && NPC->enemy->client && NPC->enemy->client->NPC_class == CLASS_ATST )
 	{
 		// FIXME: this is kind of dumb, but it was the easiest way to get it to look sort of ok
-		NPCInfo->desiredYaw	+= Q_flrand( -5, 5 ) + sin( level.time * 0.004f ) * 7;
+		NPCInfo->desiredYaw	+= Q_flrand( -5, 5 ) + sin( DF3_UsToSecF( level.time ) * 4.0f ) * 7;
 		NPCInfo->desiredPitch += Q_flrand( -2, 2 );
 	}
 	//Face that yaw
@@ -1247,7 +1247,7 @@ void NPC_ClearLookTarget( gentity_t *self )
 NPC_SetLookTarget
 -------------------------
 */
-void NPC_SetLookTarget( gentity_t *self, int entNum, int clearTime )
+void NPC_SetLookTarget( gentity_t *self, int entNum, int64_t clearTime )
 {
 	if ( !self->client )
 	{

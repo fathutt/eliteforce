@@ -41,29 +41,29 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // by the server in the server stored userinfos, or stashed in a cvar.
 
 #define	POWERUP_BLINKS		5
-#define	POWERUP_BLINK_TIME	1000
-#define	FADE_TIME			200
-#define	PULSE_TIME			200
-#define	DAMAGE_DEFLECT_TIME	100
-#define	DAMAGE_RETURN_TIME	400
-#define DAMAGE_TIME			500
-#define	LAND_DEFLECT_TIME	150
-#define	LAND_RETURN_TIME	300
-#define	STEP_TIME			200
-#define	DUCK_TIME			100
-#define	PAIN_TWITCH_TIME	200
-#define	WEAPON_SELECT_TIME	1400
-#define	ITEM_SCALEUP_TIME	1000
+#define	POWERUP_BLINK_TIME	DF3_MsToUs( 1000 )
+#define	FADE_TIME			DF3_MsToUs( 200 )
+#define	PULSE_TIME			DF3_MsToUs( 200 )
+#define	DAMAGE_DEFLECT_TIME	DF3_MsToUs( 100 )
+#define	DAMAGE_RETURN_TIME	DF3_MsToUs( 400 )
+#define DAMAGE_TIME			DF3_MsToUs( 500 )
+#define	LAND_DEFLECT_TIME	DF3_MsToUs( 150 )
+#define	LAND_RETURN_TIME	DF3_MsToUs( 300 )
+#define	STEP_TIME			DF3_MsToUs( 200 )
+#define	DUCK_TIME			DF3_MsToUs( 100 )
+#define	PAIN_TWITCH_TIME	DF3_MsToUs( 200 )
+#define	WEAPON_SELECT_TIME	DF3_MsToUs( 1400 )
+#define	ITEM_SCALEUP_TIME	DF3_MsToUs( 1000 )
 // Zoom vars
-#define	ZOOM_TIME			150		// not currently used?
+#define	ZOOM_TIME			DF3_MsToUs( 150 )		// not currently used?
 #define MAX_ZOOM_FOV		3.0f
-#define ZOOM_IN_TIME		1500.0f
-#define ZOOM_OUT_TIME		100.0f
+#define ZOOM_IN_TIME		DF3_MsToUs( 1500 )
+#define ZOOM_OUT_TIME		DF3_MsToUs( 100 )
 #define ZOOM_START_PERCENT	0.3f
 
-#define	ITEM_BLOB_TIME		200
-#define	MUZZLE_FLASH_TIME	20
-#define	FRAG_FADE_TIME		1000		// time for fragments to fade away
+#define	ITEM_BLOB_TIME		DF3_MsToUs( 200 )
+#define	MUZZLE_FLASH_TIME	DF3_MsToUs( 20 )
+#define	FRAG_FADE_TIME		DF3_MsToUs( 1000 )		// time for fragments to fade away
 
 #define	PULSE_SCALE			1.5			// amount to scale up the icons when activating
 
@@ -115,10 +115,10 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // The current lerp will finish out, then it will lerp to the new animation
 typedef struct {
 	int			oldFrame;
-	int			oldFrameTime;		// time when ->oldFrame was exactly on
+	int64_t	oldFrameTime;		// time when ->oldFrame was exactly on
 
 	int			frame;
-	int			frameTime;			// time when ->frame will be exactly on
+	int64_t	frameTime;			// time when ->frame will be exactly on
 
 	float		backlerp;
 
@@ -129,12 +129,12 @@ typedef struct {
 
 	int			animationNumber;
 	animation_t	*animation;
-	int			animationTime;		// time when the first frame of the animation will be exact
+	int64_t	animationTime;		// time when the first frame of the animation will be exact
 } lerpFrame_t;
 
 typedef struct {
 	lerpFrame_t		legs, torso;
-	int				painTime;
+	int64_t		painTime;
 	int				painDirection;	// flip from 0 to 1
 
 	// For persistent beam weapons, so they don't play their start sound more than once
@@ -142,7 +142,7 @@ typedef struct {
 
 	// machinegun spinning
 	float			barrelAngle;
-	int				barrelTime;
+	int64_t		barrelTime;
 	qboolean		barrelSpinning;
 } playerEntity_t;
 
@@ -157,18 +157,18 @@ struct centity_s
 	qboolean		interpolate;	// true if next is valid to interpolate to
 	qboolean		currentValid;	// true if cg.frame holds this entity
 
-	int				muzzleFlashTime;	// move to playerEntity?
+	int64_t		muzzleFlashTime;	// move to playerEntity?
 	qboolean		altFire;			// move to playerEntity?
 
 	int				previousEvent;
 	int				teleportFlag;
 
-	int				trailTime;		// so missile trails can handle dropped initial packets
-	int				miscTime;
+	int64_t		trailTime;		// so missile trails can handle dropped initial packets
+	int64_t		miscTime;
 
 	playerEntity_t	pe;
 
-	int				errorTime;		// decay the error from this time
+	int64_t		errorTime;		// decay the error from this time
 	vec3_t			errorOrigin;
 	vec3_t			errorAngles;
 
@@ -185,7 +185,7 @@ struct centity_s
 
 	float			rotValue; //rotation increment for repeater effect
 
-	int				snapShotTime;
+	int64_t		snapShotTime;
 
 	//Pointer to corresponding gentity
 	gentity_t		*gent;
@@ -201,7 +201,7 @@ typedef centity_s centity_t;
 
 typedef struct markPoly_s {
 	struct markPoly_s	*prevMark, *nextMark;
-	int			time;
+	int64_t	time;
 	qhandle_t	markShader;
 	qboolean	alphaFade;		// fade alpha instead of rgb
 	float		color[4];
@@ -242,8 +242,8 @@ typedef struct localEntity_s {
 	leType_t		leType;
 	int				leFlags;
 
-	int				startTime;
-	int				endTime;
+	int64_t		startTime;
+	int64_t		endTime;
 
 	float			lifeRate;			// 1.0 / (endTime - startTime)
 
@@ -319,7 +319,7 @@ typedef struct {
 
 	// there are only one or two snapshot_t that are relevent at a time
 	int			latestSnapshotNum;	// the number of snapshots the client system has received
-	int			latestSnapshotTime;	// the time from latestSnapshotNum, so we don't need to read the snapshot yet
+	int64_t	latestSnapshotTime;	// the time from latestSnapshotNum, so we don't need to read the snapshot yet
 	int			processedSnapshotNum;// the number of snapshots cgame has requested
 	snapshot_t	*snap;				// cg.snap->serverTime <= cg.time
 	snapshot_t	*nextSnap;			// cg.nextSnap->serverTime > cg.time, or NULL
@@ -329,11 +329,11 @@ typedef struct {
 	qboolean	thisFrameTeleport;
 	qboolean	nextFrameTeleport;
 
-	int			frametime;		// cg.time - cg.oldTime
+	int64_t	frametime;		// cg.time - cg.oldTime
 
-	int			time;			// this is the time value that the client
+	int64_t	time;			// this is the time value that the client
 								// is rendering at.
-	int			oldTime;		// time at last frame, used for missile trails and prediction checking
+	int64_t	oldTime;		// time at last frame, used for missile trails and prediction checking
 
 	int			timelimitWarnings;	// 5 min, 1 min, overtime
 
@@ -343,17 +343,17 @@ typedef struct {
 	qboolean	hyperspace;				// true if prediction has hit a trigger_teleport
 	playerState_t	predicted_player_state;
 	qboolean	validPPS;				// clear until the first call to CG_PredictPlayerState
-	int			predictedErrorTime;
+	int64_t	predictedErrorTime;
 	vec3_t		predictedError;
 
 	float		stepChange;				// for stair up smoothing
-	int			stepTime;
+	int64_t	stepTime;
 
 	float		duckChange;				// for duck viewheight smoothing
-	int			duckTime;
+	int64_t	duckTime;
 
 	float		landChange;				// for landing hard
-	int			landTime;
+	int64_t	landTime;
 
 	// input state sent to server
 	int			weaponSelect;
@@ -372,21 +372,21 @@ typedef struct {
 	// zoom key
 	int			zoomMode;		// 0 - not zoomed, 1 - binoculars, 2 - disruptor weapon
 	int			zoomDir;		// -1, 1
-	int			zoomTime;
+	int64_t	zoomTime;
 	qboolean	zoomLocked;
 
 	// gonk use
-	int			batteryChargeTime;
+	int64_t	batteryChargeTime;
 
 	// FIXME:
-	int			forceCrosshairStartTime;
-	int			forceCrosshairEndTime;
+	int64_t	forceCrosshairStartTime;
+	int64_t	forceCrosshairEndTime;
 
 	// information screen text during loading
 	char		infoScreenText[MAX_STRING_CHARS];
 
 	// centerprinting
-	int			centerPrintTime;
+	int64_t	centerPrintTime;
 	int			centerPrintY;
 	char		centerPrint[1024];
 	int			centerPrintLines;
@@ -405,41 +405,41 @@ typedef struct {
 	int			captionTextY;
 
 	int			scrollTextLines;	// Number of lines being printed
-	int			scrollTextTime;
+	int64_t	scrollTextTime;
 
-	int			captionNextTextTime;
+	int64_t	captionNextTextTime;
 	int			captionTextCurrentLine;
-	int			captionTextTime;
-	int			captionLetterTime;
+	int64_t	captionTextTime;
+	int64_t	captionLetterTime;
 
 	// For flashing health armor counter
 	int			oldhealth;
-	int			oldHealthTime;
+	int64_t	oldHealthTime;
 	int			oldarmor;
-	int			oldArmorTime;
+	int64_t	oldArmorTime;
 	int			oldammo;
-	int			oldAmmoTime;
+	int64_t	oldAmmoTime;
 
 	// low ammo warning state
 	int			lowAmmoWarning;		// 1 = low, 2 = empty
 
 	// crosshair client ID
 	int			crosshairClientNum;		//who you're looking at
-	int			crosshairClientTime;	//last time you looked at them
+	int64_t	crosshairClientTime;	//last time you looked at them
 
 	// powerup active flashing
 	int			powerupActive;
-	int			powerupTime;
+	int64_t	powerupTime;
 
 	//==========================
 	int			creditsStart;
 
 	int			itemPickup;
-	int			itemPickupTime;
-	int			itemPickupBlendTime;	// the pulse around the crosshair is timed seperately
+	int64_t	itemPickupTime;
+	int64_t	itemPickupBlendTime;	// the pulse around the crosshair is timed seperately
 
 	float		iconHUDPercent;			// How far into opening sequence the icon HUD is
-	int			iconSelectTime;			// How long the Icon HUD has been active
+	int64_t	iconSelectTime;			// How long the Icon HUD has been active
 	qboolean	iconHUDActive;
 
 	int			DataPadInventorySelect;		// Current inventory item chosen on Data Pad
@@ -448,59 +448,59 @@ typedef struct {
 
 	qboolean	messageLitActive;			// Flag to show of message lite is active
 
-	int			weaponSelectTime;
+	int64_t	weaponSelectTime;
 	int			weaponAnimation;
-	int			weaponAnimationTime;
+	int64_t	weaponAnimationTime;
 
 	int			inventorySelect;		// Current inventory item chosen
-	int			inventorySelectTime;
+	int64_t	inventorySelectTime;
 
 	int			forcepowerSelect;		// Current force power chosen
-	int			forcepowerSelectTime;
+	int64_t	forcepowerSelectTime;
 
 	// blend blobs
-	float		damageTime;
+	int64_t	damageTime;
 	float		damageX, damageY, damageValue;
 
 	// status bar head
 	float		headYaw;
 	float		headEndPitch;
 	float		headEndYaw;
-	int			headEndTime;
+	int64_t	headEndTime;
 	float		headStartPitch;
 	float		headStartYaw;
-	int			headStartTime;
+	int64_t	headStartTime;
 
 	int			loadLCARSStage;
 
-	int			missionInfoFlashTime;
+	int64_t	missionInfoFlashTime;
 	qboolean	missionStatusShow;
-	int			missionStatusDeadTime;
+	int64_t	missionStatusDeadTime;
 
-	int			forceHUDTotalFlashTime;
-	int			forceHUDNextFlashTime;
+	int64_t	forceHUDTotalFlashTime;
+	int64_t	forceHUDNextFlashTime;
 	qboolean	forceHUDActive;				// Flag to show force hud is off/on
 
 	qboolean	missionFailedScreen;	// qtrue if opened
 
-	int			weaponPickupTextTime;
+	int64_t	weaponPickupTextTime;
 
-	int			VHUDFlashTime;
+	int64_t	VHUDFlashTime;
 	qboolean	VHUDTurboFlag;
-	int			HUDTickFlashTime;
+	int64_t	HUDTickFlashTime;
 	qboolean	HUDArmorFlag;
 	qboolean	HUDHealthFlag;
 
 	// view movement
-	float		v_dmg_time;
+	int64_t	v_dmg_time;
 	float		v_dmg_pitch;
 	float		v_dmg_roll;
 
-	int			wonkyTime;		// when interrogator gets you, wonky time controls "drugged" camera view.
+	int64_t	wonkyTime;		// when interrogator gets you, wonky time controls "drugged" camera view.
 
 	vec3_t		kick_angles;	// weapon kicks
 	vec3_t		kick_origin;
-	int			kick_time;		// when the kick happened, so it gets reduced over time
+	int64_t	kick_time;		// when the kick happened, so it gets reduced over time
 
 	// temp working variables for player view
 	float		bobfracsin;
@@ -542,7 +542,7 @@ extern int force_icons[NUM_FORCE_POWERS];
 typedef struct
 {
 	int				type;		// STRING or GRAPHIC
-	float			timer;		// When it changes
+	int64_t		timer;		// When it changes
 	int				x;			// X position
 	int				y;			// Y positon
 	int				width;		// Graphic width
@@ -725,7 +725,7 @@ void CG_TestModelPrevSkin_f (void);
 void CG_ZoomDown_f( void );
 void CG_ZoomUp_f( void );
 
-void CG_DrawActiveFrame( int serverTime, stereoFrame_t stereoView );
+void CG_DrawActiveFrame( int64_t serverTime, stereoFrame_t stereoView );
 /*
 Ghoul2 Insert Start
 */
@@ -784,7 +784,7 @@ void CG_DrawSmallStringColor( int x, int y, const char *s, vec4_t color );
 
 int CG_DrawStrlen( const char *str );
 
-float	*CG_FadeColor( int startMsec, int totalMsec );
+float	*CG_FadeColor( int64_t startTime, int64_t totalTime );
 void CG_TileClear( void );
 
 
@@ -810,7 +810,7 @@ void CG_DrawCenterString( void );
 // cg_player.c
 //
 void CG_AddGhoul2Mark(int type, float size, vec3_t hitloc, vec3_t hitdirection,
-				int entnum, vec3_t entposition, float entangle, CGhoul2Info_v &ghoul2, vec3_t modelScale, int lifeTime = 0, int firstModel = 0, vec3_t uaxis = 0);
+				int entnum, vec3_t entposition, float entangle, CGhoul2Info_v &ghoul2, vec3_t modelScale, int64_t lifeTime = 0, int firstModel = 0, vec3_t uaxis = 0);
 void CG_Player( centity_t *cent );
 void CG_ResetPlayerEntity( centity_t *cent );
 void CG_AddRefEntityWithPowerups( refEntity_t *ent, int powerups, centity_t *cent );
@@ -838,7 +838,7 @@ void CG_EntityEvent( centity_t *cent, vec3_t position );
 vec3_t *CG_SetEntitySoundPosition( centity_t *cent );
 void CG_AddPacketEntities( qboolean isPortal );
 void CG_Beam( centity_t *cent, int color );
-void CG_AdjustPositionForMover( const vec3_t in, int moverNum, int atTime, vec3_t out );
+void CG_AdjustPositionForMover( const vec3_t in, int moverNum, int64_t atTime, vec3_t out );
 
 void CG_PositionEntityOnTag( refEntity_t *entity, const refEntity_t *parent,
 							qhandle_t parentModel, char *tagName );
@@ -909,9 +909,9 @@ localEntity_t *CG_MakeExplosion( vec3_t origin, vec3_t dir,
 								qhandle_t hModel, int numframes, qhandle_t shader, int msec,
 								qboolean isSprite, float scale, int flags );// Overloaded
 */
-localEntity_t *CG_AddTempLight( vec3_t origin, float scale, vec3_t color, int msec );
+localEntity_t *CG_AddTempLight( vec3_t origin, float scale, vec3_t color, int64_t duration );
 
-void CG_TestLine( vec3_t start, vec3_t end, int time, unsigned int color, int radius);
+void CG_TestLine( vec3_t start, vec3_t end, int64_t time, unsigned int color, int radius);
 
 //
 // cg_snapshot.c
@@ -1130,7 +1130,7 @@ void		cgi_GetGameState( gameState_t *gamestate );
 // cgame will poll each frame to see if a newer snapshot has arrived
 // that it is interested in.  The time is returned seperately so that
 // snapshot latency can be calculated.
-void		cgi_GetCurrentSnapshotNumber( int *snapshotNumber, int *serverTime );
+void		cgi_GetCurrentSnapshotNumber( int *snapshotNumber, int64_t *serverTime );
 
 // a snapshot get can fail if the snapshot (or the entties it holds) is so
 // old that it has fallen out of the client system queue
@@ -1158,7 +1158,7 @@ void		cgi_SetUserCmdAngles( float pitchOverride, float yawOverride, float rollOv
 void		cgi_S_UpdateAmbientSet( const char *name, vec3_t origin );
 void		cgi_AS_ParseSets( void );
 void		cgi_AS_AddPrecacheEntry( const char *name );
-int			cgi_S_AddLocalSet( const char *name, vec3_t listener_origin, vec3_t origin, int entID, int time );
+int64_t	cgi_S_AddLocalSet( const char *name, vec3_t listener_origin, vec3_t origin, int entID, int64_t time );
 sfxHandle_t	cgi_AS_GetBModelSound( const char *name, int stage );
 
 
@@ -1293,8 +1293,8 @@ void CG_Chunks( int owner, vec3_t origin, const vec3_t normal, const vec3_t mins
 // them the same way. The default arguments live HERE and not on the definition:
 // a default argument may be given once per translation unit, and the shared
 // definition is compiled into both.
-void CG_PlayEffectBolted( const char *fxName, const int modelIndex, const int boltIndex, const int entNum, vec3_t origin, int iLoopTime=0, const bool isRelative=false );
-void CG_PlayEffectIDBolted( const int fxID, const int modelIndex, const int boltIndex, const int entNum, vec3_t origin, int iLoopTime=0, const bool isRelative=false );
+void CG_PlayEffectBolted( const char *fxName, const int modelIndex, const int boltIndex, const int entNum, vec3_t origin, int64_t iLoopTime=0, const bool isRelative=false );
+void CG_PlayEffectIDBolted( const int fxID, const int modelIndex, const int boltIndex, const int entNum, vec3_t origin, int64_t iLoopTime=0, const bool isRelative=false );
 void CG_PlayEffectOnEnt( const char *fxName, const int clientNum, vec3_t origin, const vec3_t fwd );
 void CG_PlayEffectIDOnEnt( const int fxID, const int clientNum, vec3_t origin, const vec3_t fwd );
 void CG_PlayEffect( const char *fxName, vec3_t origin, const vec3_t fwd );

@@ -119,7 +119,7 @@ struct StringAndSize_t
 
 struct CreditCard_t
 {
-	int						iTime;
+	int64_t				iTime;
 	StringAndSize_t			strTitle;
 	std::vector<StringAndSize_t> vstrText;
 
@@ -142,7 +142,7 @@ typedef std::list <CreditCard_t>		CreditCards_t;
 
 struct CreditData_t
 {
-	int			iStartTime;
+	int64_t	iStartTime;
 
 	CreditCards_t CreditCards;
 	CreditLines_t CreditLines;
@@ -564,8 +564,7 @@ qboolean CG_Credits_Draw( void )
 
 			// play with the alpha channel for fade up/down...
 			//
-			const float fMilliSecondsElapsed = cg.time - CreditCard.iTime;
-			const float fSecondsElapsed		 = fMilliSecondsElapsed / 1000.0f;
+			const float fSecondsElapsed = DF3_UsToSecF( cg.time - CreditCard.iTime );
 			if (fSecondsElapsed < fCARD_FADESECONDS)
 			{
 				// fading up...
@@ -640,8 +639,7 @@ qboolean CG_Credits_Draw( void )
 			{
 				// process all lines...
 				//
-				const float fMilliSecondsElapsed = cg.time - CreditData.iStartTime;
-				const float fSecondsElapsed		 = fMilliSecondsElapsed / 1000.0f;
+				const float fSecondsElapsed = DF3_UsToSecF( cg.time - CreditData.iStartTime );
 
 				bool bEraseOccured = false;
 				for (CreditLines_t::iterator it = CreditData.CreditLines.begin(); it != CreditData.CreditLines.end(); bEraseOccured ? it : ++it)

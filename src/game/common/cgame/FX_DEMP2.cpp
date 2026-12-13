@@ -110,7 +110,7 @@ void FX_DEMP2_AltDetonate( vec3_t org, float size )
 	ex->refEntity.renderfx |= RF_VOLUMETRIC;
 
 	ex->startTime = cg.time;
-	ex->endTime = ex->startTime + 1300;
+	ex->endTime = ex->startTime + DF3_MsToUs( 1300 );
 
 	ex->radius = size;
 	ex->refEntity.customShader = cgi_R_RegisterShader( "gfx/effects/demp2shell" );

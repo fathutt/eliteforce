@@ -184,7 +184,7 @@ bool CParticle::Update()
 
 		vec3_t	dir, org = { 0.0f };
 		vec3_t 	realVel, realAccel;
-		float	time = (theFxHelper.mTime - mTimeStart) * 0.001f;
+		float	time = DF3_UsToSecF( theFxHelper.mTime - mTimeStart );
 
 		// Get our current position and direction
 		vec3_t ang, ax[3];
@@ -393,18 +393,17 @@ void CParticle::UpdateSize()
 	if ( (mFlags & FX_SIZE_LINEAR) )
 	{
 		// calculate element biasing
-		perc1 = 1.0f - (float)(theFxHelper.mTime - mTimeStart)
-						/ (float)(mTimeEnd - mTimeStart);
+		perc1 = 1.0f - DF3_UsRatio( theFxHelper.mTime - mTimeStart, mTimeEnd - mTimeStart );
 	}
 
 	// We can combine FX_LINEAR with _either_ FX_NONLINEAR, FX_WAVE, or FX_CLAMP
 	if (( mFlags & FX_SIZE_PARM_MASK ) == FX_SIZE_NONLINEAR )
 	{
-		if ( theFxHelper.mTime > mSizeParm )
+		if ( (double)theFxHelper.mTime > mSizeParm )
 		{
 			// get percent done, using parm as the start of the non-linear fade
-			perc2 = 1.0f - (float)(theFxHelper.mTime - mSizeParm)
-							/ (float)(mTimeEnd - mSizeParm);
+			perc2 = 1.0f - (float)(((double)theFxHelper.mTime - mSizeParm)
+							/ ((double)mTimeEnd - mSizeParm));
 		}
 
 		if ( mFlags & FX_SIZE_LINEAR )
@@ -421,15 +420,15 @@ void CParticle::UpdateSize()
 	else if (( mFlags & FX_SIZE_PARM_MASK ) == FX_SIZE_WAVE )
 	{
 		// wave gen, with parm being the frequency multiplier
-		perc1 = perc1 * (float)cos( (theFxHelper.mTime - mTimeStart) * mSizeParm );
+		perc1 = perc1 * (float)cos( DF3_UsToMsD( theFxHelper.mTime - mTimeStart ) * mSizeParm );
 	}
 	else if (( mFlags & FX_SIZE_PARM_MASK ) == FX_SIZE_CLAMP )
 	{
-		if ( theFxHelper.mTime < mSizeParm )
+		if ( (double)theFxHelper.mTime < mSizeParm )
 		{
 			// get percent done, using parm as the start of the non-linear fade
-			perc2 = (float)(mSizeParm - theFxHelper.mTime)
-							/ (float)(mSizeParm - mTimeStart);
+			perc2 = (float)((mSizeParm - (double)theFxHelper.mTime)
+							/ (mSizeParm - (double)mTimeStart));
 		}
 		else
 		{
@@ -470,18 +469,17 @@ void CParticle::UpdateRGB()
 	if ( (mFlags & FX_RGB_LINEAR) )
 	{
 		// calculate element biasing
-		perc1 = 1.0f - (float)( theFxHelper.mTime - mTimeStart )
-						/ (float)( mTimeEnd - mTimeStart );
+		perc1 = 1.0f - DF3_UsRatio( theFxHelper.mTime - mTimeStart, mTimeEnd - mTimeStart );
 	}
 
 	// We can combine FX_LINEAR with _either_ FX_NONLINEAR, FX_WAVE, or FX_CLAMP
 	if (( mFlags & FX_RGB_PARM_MASK ) == FX_RGB_NONLINEAR )
 	{
-		if ( theFxHelper.mTime > mRGBParm )
+		if ( (double)theFxHelper.mTime > mRGBParm )
 		{
 			// get percent done, using parm as the start of the non-linear fade
-			perc2 = 1.0f - (float)( theFxHelper.mTime - mRGBParm )
-							/ (float)( mTimeEnd - mRGBParm );
+			perc2 = 1.0f - (float)(((double)theFxHelper.mTime - mRGBParm)
+							/ ((double)mTimeEnd - mRGBParm));
 		}
 
 		if ( (mFlags & FX_RGB_LINEAR) )
@@ -498,15 +496,15 @@ void CParticle::UpdateRGB()
 	else if (( mFlags & FX_RGB_PARM_MASK ) == FX_RGB_WAVE )
 	{
 		// wave gen, with parm being the frequency multiplier
-		perc1 = perc1 * (float)cos(( theFxHelper.mTime - mTimeStart ) * mRGBParm );
+		perc1 = perc1 * (float)cos( DF3_UsToMsD( theFxHelper.mTime - mTimeStart ) * mRGBParm );
 	}
 	else if (( mFlags & FX_RGB_PARM_MASK ) == FX_RGB_CLAMP )
 	{
-		if ( theFxHelper.mTime < mRGBParm )
+		if ( (double)theFxHelper.mTime < mRGBParm )
 		{
 			// get percent done, using parm as the start of the non-linear fade
-			perc2 = (float)(mRGBParm - theFxHelper.mTime)
-							/ (float)(mRGBParm - mTimeStart);
+			perc2 = (float)((mRGBParm - (double)theFxHelper.mTime)
+							/ (mRGBParm - (double)mTimeStart));
 		}
 		else
 		{
@@ -549,18 +547,17 @@ void CParticle::UpdateAlpha()
 	if ( mFlags & FX_ALPHA_LINEAR )
 	{
 		// calculate element biasing
-		perc1 = 1.0f - (float)(theFxHelper.mTime - mTimeStart)
-						/ (float)(mTimeEnd - mTimeStart);
+		perc1 = 1.0f - DF3_UsRatio( theFxHelper.mTime - mTimeStart, mTimeEnd - mTimeStart );
 	}
 
 	// We can combine FX_LINEAR with _either_ FX_NONLINEAR, FX_WAVE, or FX_CLAMP
 	if (( mFlags & FX_ALPHA_PARM_MASK ) == FX_ALPHA_NONLINEAR )
 	{
-		if ( theFxHelper.mTime > mAlphaParm )
+		if ( (double)theFxHelper.mTime > mAlphaParm )
 		{
 			// get percent done, using parm as the start of the non-linear fade
-			perc2 = 1.0f - (float)(theFxHelper.mTime - mAlphaParm)
-							/ (float)(mTimeEnd - mAlphaParm);
+			perc2 = 1.0f - (float)(((double)theFxHelper.mTime - mAlphaParm)
+							/ ((double)mTimeEnd - mAlphaParm));
 		}
 
 		if ( mFlags & FX_ALPHA_LINEAR )
@@ -577,15 +574,15 @@ void CParticle::UpdateAlpha()
 	else if (( mFlags & FX_ALPHA_PARM_MASK ) == FX_ALPHA_WAVE )
 	{
 		// wave gen, with parm being the frequency multiplier
-		perc1 = perc1 * (float)cos( (theFxHelper.mTime - mTimeStart) * mAlphaParm );
+		perc1 = perc1 * (float)cos( DF3_UsToMsD( theFxHelper.mTime - mTimeStart ) * mAlphaParm );
 	}
 	else if (( mFlags & FX_ALPHA_PARM_MASK ) == FX_ALPHA_CLAMP )
 	{
-		if ( theFxHelper.mTime < mAlphaParm )
+		if ( (double)theFxHelper.mTime < mAlphaParm )
 		{
 			// get percent done, using parm as the start of the non-linear fade
-			perc2 = (float)(mAlphaParm - theFxHelper.mTime)
-							/ (float)(mAlphaParm - mTimeStart);
+			perc2 = (float)((mAlphaParm - (double)theFxHelper.mTime)
+							/ (mAlphaParm - (double)mTimeStart));
 		}
 		else
 		{
@@ -744,7 +741,7 @@ bool COrientedParticle::Update()
 		VectorMA( org, mOrgOffset[1], ax[1], org );
 		VectorMA( org, mOrgOffset[2], ax[2], org );
 
-		const float	time = (theFxHelper.mTime - mTimeStart) * 0.001f;
+		const float	time = DF3_UsToSecF( theFxHelper.mTime - mTimeStart );
 		// calc the real velocity and accel vectors
 		VectorScale( ax[0], mVel[0], realVel );
 		VectorMA( realVel, mVel[1], ax[1], realVel );
@@ -946,7 +943,7 @@ bool CLine::Update()
 void CElectricity::Initialize()
 {
 	mRefEnt.frame = Q_flrand(0.0f, 1.0f) * 1265536;
-	mRefEnt.endTime = cg.time + (mTimeEnd - mTimeStart);
+	mRefEnt.endTime = DF3_UsToMsF( cg.time + (mTimeEnd - mTimeStart) );
 
 	if ( mFlags & FX_DEPTH_HACK )
 	{
@@ -975,7 +972,7 @@ void CElectricity::Draw()
 	VectorCopy( mOrigin1, mRefEnt.origin );
 	VectorCopy( mOrigin2, mRefEnt.oldorigin );
 	mRefEnt.angles[0] = mChaos;
-	mRefEnt.angles[1] = mTimeEnd - mTimeStart;
+	mRefEnt.angles[1] = DF3_UsToMsF( mTimeEnd - mTimeStart );
 
 	theFxHelper.AddFxToScene( &mRefEnt );
 
@@ -1163,13 +1160,13 @@ bool CTail::Update()
 		VectorMA( realAccel, mAccel[2], ax[2], realAccel );
 
 		// Get our real velocity at the current time, taking into account the effects of acceleration.  NOTE: not sure if this is even 100% correct math-wise
-		VectorMA( realVel, (theFxHelper.mTime - mTimeStart) * 0.001f, realAccel, realVel );
+		VectorMA( realVel, DF3_UsToSecF( theFxHelper.mTime - mTimeStart ), realAccel, realVel );
 
 		// Now move us to where we should be at the given time
-		VectorMA( org, (theFxHelper.mTime - mTimeStart) * 0.001f, realVel, mOrigin1 );
+		VectorMA( org, DF3_UsToSecF( theFxHelper.mTime - mTimeStart ), realVel, mOrigin1 );
 
 		// Just calc an old point some time in the past, doesn't really matter when
-		VectorMA( org, ((theFxHelper.mTime - mTimeStart) - 3) * 0.001f, realVel, mOldOrigin );
+		VectorMA( org, DF3_UsToSecF( (theFxHelper.mTime - mTimeStart) - DF3_MsToUs( 3 ) ), realVel, mOldOrigin );
 	}
 	else if (( mTimeStart < theFxHelper.mTime ) && UpdateOrigin() == false )
 	{
@@ -1201,18 +1198,17 @@ void CTail::UpdateLength()
 	if ( mFlags & FX_LENGTH_LINEAR )
 	{
 		// calculate element biasing
-		perc1 = 1.0f - (float)(theFxHelper.mTime - mTimeStart)
-						/ (float)(mTimeEnd - mTimeStart);
+		perc1 = 1.0f - DF3_UsRatio( theFxHelper.mTime - mTimeStart, mTimeEnd - mTimeStart );
 	}
 
 	// We can combine FX_LINEAR with _either_ FX_NONLINEAR or FX_WAVE
 	if (( mFlags & FX_LENGTH_PARM_MASK ) == FX_LENGTH_NONLINEAR )
 	{
-		if ( theFxHelper.mTime > mLengthParm )
+		if ( (double)theFxHelper.mTime > mLengthParm )
 		{
 			// get percent done, using parm as the start of the non-linear fade
-			perc2 = 1.0f - (float)(theFxHelper.mTime - mLengthParm)
-							/ (float)(mTimeEnd - mLengthParm);
+			perc2 = 1.0f - (float)(((double)theFxHelper.mTime - mLengthParm)
+							/ ((double)mTimeEnd - mLengthParm));
 		}
 
 		if ( mFlags & FX_LENGTH_LINEAR )
@@ -1229,15 +1225,15 @@ void CTail::UpdateLength()
 	else if (( mFlags & FX_LENGTH_PARM_MASK ) == FX_LENGTH_WAVE )
 	{
 		// wave gen, with parm being the frequency multiplier
-		perc1 = perc1 * (float)cos( (theFxHelper.mTime - mTimeStart) * mLengthParm );
+		perc1 = perc1 * (float)cos( DF3_UsToMsD( theFxHelper.mTime - mTimeStart ) * mLengthParm );
 	}
 	else if (( mFlags & FX_LENGTH_PARM_MASK ) == FX_LENGTH_CLAMP )
 	{
-		if ( theFxHelper.mTime < mLengthParm )
+		if ( (double)theFxHelper.mTime < mLengthParm )
 		{
 			// get percent done, using parm as the start of the non-linear fade
-			perc2 = (float)(mLengthParm - theFxHelper.mTime)
-							/ (float)(mLengthParm - mTimeStart);
+			perc2 = (float)((mLengthParm - (double)theFxHelper.mTime)
+							/ (mLengthParm - (double)mTimeStart));
 		}
 		else
 		{
@@ -1313,18 +1309,17 @@ void CCylinder::UpdateSize2()
 	if ( mFlags & FX_SIZE2_LINEAR )
 	{
 		// calculate element biasing
-		perc1 = 1.0f - (float)(theFxHelper.mTime - mTimeStart)
-						/ (float)(mTimeEnd - mTimeStart);
+		perc1 = 1.0f - DF3_UsRatio( theFxHelper.mTime - mTimeStart, mTimeEnd - mTimeStart );
 	}
 
 	// We can combine FX_LINEAR with _either_ FX_NONLINEAR or FX_WAVE
 	if (( mFlags & FX_SIZE2_PARM_MASK ) == FX_SIZE2_NONLINEAR )
 	{
-		if ( theFxHelper.mTime > mSize2Parm )
+		if ( (double)theFxHelper.mTime > mSize2Parm )
 		{
 			// get percent done, using parm as the start of the non-linear fade
-			perc2 = 1.0f - (float)(theFxHelper.mTime - mSize2Parm)
-							/ (float)(mTimeEnd - mSize2Parm);
+			perc2 = 1.0f - (float)(((double)theFxHelper.mTime - mSize2Parm)
+							/ ((double)mTimeEnd - mSize2Parm));
 		}
 
 		if ( (mFlags & FX_SIZE2_LINEAR) )
@@ -1341,15 +1336,15 @@ void CCylinder::UpdateSize2()
 	else if (( mFlags & FX_SIZE2_PARM_MASK ) == FX_SIZE2_WAVE )
 	{
 		// wave gen, with parm being the frequency multiplier
-		perc1 = perc1 * (float)cos( (theFxHelper.mTime - mTimeStart) * mSize2Parm );
+		perc1 = perc1 * (float)cos( DF3_UsToMsD( theFxHelper.mTime - mTimeStart ) * mSize2Parm );
 	}
 	else if (( mFlags & FX_SIZE2_PARM_MASK ) == FX_SIZE2_CLAMP )
 	{
-		if ( theFxHelper.mTime < mSize2Parm )
+		if ( (double)theFxHelper.mTime < mSize2Parm )
 		{
 			// get percent done, using parm as the start of the non-linear fade
-			perc2 = (float)(mSize2Parm - theFxHelper.mTime)
-							/ (float)(mSize2Parm - mTimeStart);
+			perc2 = (float)((mSize2Parm - (double)theFxHelper.mTime)
+							/ (mSize2Parm - (double)mTimeStart));
 		}
 		else
 		{
@@ -1471,9 +1466,10 @@ void CEmitter::Draw()
 		vec3_t	org, v;
 		float	ftime, time2,
 				step;
-		int		i, t, dif;
+		int		i;
+		int64_t t, dif;
 
-#define TRAIL_RATE		8 // we "think" at about a 60hz rate
+#define TRAIL_RATE		DF3_MsToUs( 8 ) // we "think" at about a 60hz rate
 
 		// Pick a target step distance and square it
 		step = mDensity + Q_flrand(-1.0f, 1.0f) * mVariance;
@@ -1486,10 +1482,10 @@ void CEmitter::Draw()
 			dif += TRAIL_RATE;
 
 			// ?Not sure if it's better to update this before or after updating the origin
-			VectorMA( mOldVelocity, dif * 0.001f, mAccel, v );
+			VectorMA( mOldVelocity, DF3_UsToSecF( dif ), mAccel, v );
 
 			// Calc the time differences
-			ftime = dif * 0.001f;
+			ftime = DF3_UsToSecF( dif );
 			time2 = ftime * ftime * 0.5f;
 
 			// Predict the new position
@@ -1601,7 +1597,7 @@ bool CEmitter::Update()
 //----------------------------
 void CEmitter::UpdateAngles()
 {
-	VectorMA( mAngles, theFxHelper.mFrameTime * 0.01f, mAngleDelta, mAngles ); // was 0.001f, but then you really have to jack up the delta to even notice anything
+	VectorMA( mAngles, DF3_UsToMsF( theFxHelper.mFrameTime ) * 0.01f, mAngleDelta, mAngles ); // was 0.001f, but then you really have to jack up the delta to even notice anything
 	AnglesToAxis( mAngles, mRefEnt.axis );
 }
 
@@ -1648,18 +1644,17 @@ void CLight::UpdateSize()
 	if ( mFlags & FX_SIZE_LINEAR )
 	{
 		// calculate element biasing
-		perc1 = 1.0f - (float)(theFxHelper.mTime - mTimeStart)
-						/ (float)(mTimeEnd - mTimeStart);
+		perc1 = 1.0f - DF3_UsRatio( theFxHelper.mTime - mTimeStart, mTimeEnd - mTimeStart );
 	}
 
 	// We can combine FX_LINEAR with _either_ FX_NONLINEAR or FX_WAVE
 	if (( mFlags & FX_SIZE_PARM_MASK ) == FX_SIZE_NONLINEAR )
 	{
-		if ( theFxHelper.mTime > mSizeParm )
+		if ( (double)theFxHelper.mTime > mSizeParm )
 		{
 			// get percent done, using parm as the start of the non-linear fade
-			perc2 = 1.0f - (float)(theFxHelper.mTime - mSizeParm)
-							/ (float)(mTimeEnd - mSizeParm);
+			perc2 = 1.0f - (float)(((double)theFxHelper.mTime - mSizeParm)
+							/ ((double)mTimeEnd - mSizeParm));
 		}
 
 		if ( (mFlags & FX_SIZE_LINEAR) )
@@ -1676,15 +1671,15 @@ void CLight::UpdateSize()
 	else if (( mFlags & FX_SIZE_PARM_MASK ) == FX_SIZE_WAVE )
 	{
 		// wave gen, with parm being the frequency multiplier
-		perc1 = perc1 * (float)cos( (theFxHelper.mTime - mTimeStart) * mSizeParm );
+		perc1 = perc1 * (float)cos( DF3_UsToMsD( theFxHelper.mTime - mTimeStart ) * mSizeParm );
 	}
 	else if (( mFlags & FX_SIZE_PARM_MASK ) == FX_SIZE_CLAMP )
 	{
-		if ( theFxHelper.mTime < mSizeParm )
+		if ( (double)theFxHelper.mTime < mSizeParm )
 		{
 			// get percent done, using parm as the start of the non-linear fade
-			perc2 = (float)(mSizeParm - theFxHelper.mTime)
-							/ (float)(mSizeParm - mTimeStart);
+			perc2 = (float)((mSizeParm - (double)theFxHelper.mTime)
+							/ (mSizeParm - (double)mTimeStart));
 		}
 		else
 		{
@@ -1725,18 +1720,17 @@ void CLight::UpdateRGB()
 	if ( mFlags & FX_RGB_LINEAR )
 	{
 		// calculate element biasing
-		perc1 = 1.0f - (float)( theFxHelper.mTime - mTimeStart )
-						/ (float)( mTimeEnd - mTimeStart );
+		perc1 = 1.0f - DF3_UsRatio( theFxHelper.mTime - mTimeStart, mTimeEnd - mTimeStart );
 	}
 
 	// We can combine FX_LINEAR with _either_ FX_NONLINEAR or FX_WAVE
 	if (( mFlags & FX_RGB_PARM_MASK ) == FX_RGB_NONLINEAR )
 	{
-		if ( theFxHelper.mTime > mRGBParm )
+		if ( (double)theFxHelper.mTime > mRGBParm )
 		{
 			// get percent done, using parm as the start of the non-linear fade
-			perc2 = 1.0f - (float)( theFxHelper.mTime - mRGBParm )
-							/ (float)( mTimeEnd - mRGBParm );
+			perc2 = 1.0f - (float)(((double)theFxHelper.mTime - mRGBParm)
+							/ ((double)mTimeEnd - mRGBParm));
 		}
 
 		if ( mFlags & FX_RGB_LINEAR )
@@ -1753,15 +1747,15 @@ void CLight::UpdateRGB()
 	else if (( mFlags & FX_RGB_PARM_MASK ) == FX_RGB_WAVE )
 	{
 		// wave gen, with parm being the frequency multiplier
-		perc1 = perc1 * (float)cos(( theFxHelper.mTime - mTimeStart ) * mRGBParm );
+		perc1 = perc1 * (float)cos( DF3_UsToMsD( theFxHelper.mTime - mTimeStart ) * mRGBParm );
 	}
 	else if (( mFlags & FX_RGB_PARM_MASK ) == FX_RGB_CLAMP )
 	{
-		if ( theFxHelper.mTime < mRGBParm )
+		if ( (double)theFxHelper.mTime < mRGBParm )
 		{
 			// get percent done, using parm as the start of the non-linear fade
-			perc2 = (float)(mRGBParm - theFxHelper.mTime)
-							/ (float)(mRGBParm - mTimeStart);
+			perc2 = (float)((mRGBParm - (double)theFxHelper.mTime)
+							/ (mRGBParm - (double)mTimeStart));
 		}
 		else
 		{
@@ -1899,7 +1893,7 @@ bool CTrail::Update()
 	// and these five do not. Adding one is three pieces: the factory's clientID,
 	// the reader here, and the scheduler's bolted case (ARC-60).
 
-	float perc = (float)(mTimeEnd - theFxHelper.mTime) / (float)(mTimeEnd - mTimeStart);
+	float perc = DF3_UsRatio( mTimeEnd - theFxHelper.mTime, mTimeEnd - mTimeStart );
 
 	for ( int t = 0; t < 4; t++ )
 	{
@@ -1988,11 +1982,11 @@ void CPoly::CalcRotateMatrix()
 	float	rad;
 
 	// rotate around Z
-	rad = DEG2RAD( mRotDelta[YAW] * theFxHelper.mFrameTime * 0.01f );
+	rad = DEG2RAD( mRotDelta[YAW] * DF3_UsToMsF( theFxHelper.mFrameTime ) * 0.01f );
 	cosZ = cos( rad );
 	sinZ = sin( rad );
 	// rotate around X
-	rad = DEG2RAD( mRotDelta[PITCH] * theFxHelper.mFrameTime * 0.01f );
+	rad = DEG2RAD( mRotDelta[PITCH] * DF3_UsToMsF( theFxHelper.mFrameTime ) * 0.01f );
 	cosX = cos( rad );
 	sinX = sin( rad );
 
@@ -2025,10 +2019,10 @@ Roll
 void CPoly::Rotate()
 {
 	vec3_t	temp[MAX_CPOLY_VERTS];
-	float	dif = fabs( (double)(mLastFrameTime - theFxHelper.mFrameTime) );
+	double	dif = fabs( (double)( mLastFrameTime - theFxHelper.mFrameTime ) );
 
 	// Very generous check with frameTimes
-	if ( dif > 0.5f * mLastFrameTime )
+	if ( dif > 0.5 * (double)mLastFrameTime )
 	{
 		CalcRotateMatrix();
 	}
@@ -2143,7 +2137,7 @@ bool CBezier::Update( void )
 	// branch - particle, oriented particle, line, electricity, tail, cylinder -
 	// and these five do not. Adding one is three pieces: the factory's clientID,
 	// the reader here, and the scheduler's bolted case (ARC-60).
-	ftime = cg.frametime * 0.001f;
+	ftime = DF3_UsToSecF( cg.frametime );
 	time2 = ftime * ftime * 0.5f;
 
 	for ( int i = 0; i < 3; i++ )

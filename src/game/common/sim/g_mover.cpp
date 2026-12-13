@@ -85,7 +85,7 @@ PUSHMOVE
 ===============================================================================
 */
 
-void MatchTeam( gentity_t *teamLeader, int moverState, int time );
+void MatchTeam( gentity_t *teamLeader, int moverState, int64_t time );
 extern qboolean G_BoundsOverlap(const vec3_t mins1, const vec3_t maxs1, const vec3_t mins2, const vec3_t maxs2);
 
 typedef struct {
@@ -667,7 +667,7 @@ void CalcTeamDoorCenter ( gentity_t *ent, vec3_t center )
 SetMoverState
 ===============
 */
-void SetMoverState( gentity_t *ent, moverState_t moverState, int time ) {
+void SetMoverState( gentity_t *ent, moverState_t moverState, int64_t time ) {
 	vec3_t			delta;
 	float			f;
 
@@ -677,7 +677,7 @@ void SetMoverState( gentity_t *ent, moverState_t moverState, int time ) {
 
 	if ( ent->s.pos.trDuration <= 0 )
 	{//Don't allow divide by zero!
-		ent->s.pos.trDuration = 1;
+		ent->s.pos.trDuration = DF3_MsToUs( 1 );
 	}
 
 	switch( moverState ) {
@@ -692,7 +692,7 @@ void SetMoverState( gentity_t *ent, moverState_t moverState, int time ) {
 	case MOVER_1TO2:
 		VectorCopy( ent->pos1, ent->s.pos.trBase );
 		VectorSubtract( ent->pos2, ent->pos1, delta );
-		f = 1000.0 / ent->s.pos.trDuration;
+		f = (float)( 1000.0 / DF3_UsToMsD( ent->s.pos.trDuration ) );
 		VectorScale( delta, f, ent->s.pos.trDelta );
 		if ( ent->alt_fire )
 		{
@@ -707,7 +707,7 @@ void SetMoverState( gentity_t *ent, moverState_t moverState, int time ) {
 	case MOVER_2TO1:
 		VectorCopy( ent->pos2, ent->s.pos.trBase );
 		VectorSubtract( ent->pos1, ent->pos2, delta );
-		f = 1000.0 / ent->s.pos.trDuration;
+		f = (float)( 1000.0 / DF3_UsToMsD( ent->s.pos.trDuration ) );
 		VectorScale( delta, f, ent->s.pos.trDelta );
 		if ( ent->alt_fire )
 		{
@@ -732,7 +732,7 @@ All entities in a mover team will move from pos1 to pos2
 in the same amount of time
 ================
 */
-void MatchTeam( gentity_t *teamLeader, int moverState, int time ) {
+void MatchTeam( gentity_t *teamLeader, int moverState, int64_t time ) {
 	gentity_t		*slave;
 
 	for ( slave = teamLeader ; slave ; slave = slave->teamchain ) {
@@ -789,7 +789,7 @@ void Reached_BinaryMover( gentity_t *ent )
 		if ( ent->wait < 0 )
 		{//Done for good
 			ent->e_ThinkFunc = thinkF_NULL;
-			ent->nextthink = -1;
+			ent->nextthink = DF3_MsToUs( -1 );
 			ent->e_UseFunc = useF_NULL;
 		}
 		else
@@ -798,11 +798,11 @@ void Reached_BinaryMover( gentity_t *ent )
 			ent->e_ThinkFunc = thinkF_ReturnToPos1;
 			if(ent->spawnflags & 8)
 			{//Toggle, keep think, wait for next use?
-				ent->nextthink = -1;
+				ent->nextthink = DF3_MsToUs( -1 );
 			}
 			else
 			{
-				ent->nextthink = level.time + ent->wait;
+				ent->nextthink = level.time + DF3_MsToUs( (int)ent->wait );
 			}
 		}
 
@@ -848,8 +848,8 @@ Use_BinaryMover_Go
 */
 void Use_BinaryMover_Go( gentity_t *ent )
 {
-	int		total;
-	int		partial;
+	int64_t	total;
+	int64_t	partial;
 //	gentity_t	*other = ent->enemy;
 	gentity_t	*activator = ent->activator;
 
@@ -859,7 +859,7 @@ void Use_BinaryMover_Go( gentity_t *ent )
 	{
 		// start moving 50 msec later, becase if this was player
 		// triggered, level.time hasn't been advanced yet
-		MatchTeam( ent, MOVER_1TO2, level.time + 50 );
+		MatchTeam( ent, MOVER_1TO2, level.time + DF3_MsToUs( 50 ) );
 
 		vec3_t	doorcenter;
 		CalcTeamDoorCenter( ent, doorcenter );
@@ -891,7 +891,7 @@ void Use_BinaryMover_Go( gentity_t *ent )
 		}
 		else
 		{
-			ent->nextthink = level.time + ent->wait;
+			ent->nextthink = level.time + DF3_MsToUs( (int)ent->wait );
 		}
 		G_UseTargets2( ent, ent->activator, ent->target2 );
 		return;
@@ -900,19 +900,19 @@ void Use_BinaryMover_Go( gentity_t *ent )
 	// only partway down before reversing
 	if ( ent->moverState == MOVER_2TO1 )
 	{
-		total = ent->s.pos.trDuration-50;
+		total = ent->s.pos.trDuration - DF3_MsToUs( 50 );
 		if ( ent->s.pos.trType == TR_NONLINEAR_STOP )
 		{
 			vec3_t curDelta;
 			VectorSubtract( ent->currentOrigin, ent->pos1, curDelta );
 			float fPartial = VectorLength( curDelta )/VectorLength( ent->s.pos.trDelta );
 			VectorScale( ent->s.pos.trDelta, fPartial, curDelta );
-			fPartial /= ent->s.pos.trDuration;
+			fPartial /= DF3_UsToMsF( ent->s.pos.trDuration );
 			fPartial /= 0.001f;
 			fPartial = acos( fPartial );
 			fPartial = RAD2DEG( fPartial );
-			fPartial = (90.0f - fPartial)/90.0f*ent->s.pos.trDuration;
-			partial = total - floor( fPartial );
+			fPartial = (90.0f - fPartial)/90.0f * DF3_UsToMsF( ent->s.pos.trDuration );
+			partial = total - DF3_MsToUs( (int64_t)floor( fPartial ) );
 		}
 		else
 		{
@@ -934,19 +934,19 @@ void Use_BinaryMover_Go( gentity_t *ent )
 	// only partway up before reversing
 	if ( ent->moverState == MOVER_1TO2 )
 	{
-		total = ent->s.pos.trDuration-50;
+		total = ent->s.pos.trDuration - DF3_MsToUs( 50 );
 		if ( ent->s.pos.trType == TR_NONLINEAR_STOP )
 		{
 			vec3_t curDelta;
 			VectorSubtract( ent->currentOrigin, ent->pos2, curDelta );
 			float fPartial = VectorLength( curDelta )/VectorLength( ent->s.pos.trDelta );
 			VectorScale( ent->s.pos.trDelta, fPartial, curDelta );
-			fPartial /= ent->s.pos.trDuration;
+			fPartial /= DF3_UsToMsF( ent->s.pos.trDuration );
 			fPartial /= 0.001f;
 			fPartial = acos( fPartial );
 			fPartial = RAD2DEG( fPartial );
-			fPartial = (90.0f - fPartial)/90.0f*ent->s.pos.trDuration;
-			partial = total - floor( fPartial );
+			fPartial = (90.0f - fPartial)/90.0f * DF3_UsToMsF( ent->s.pos.trDuration );
+			partial = total - DF3_MsToUs( (int64_t)floor( fPartial ) );
 		}
 		else
 		{
@@ -1045,7 +1045,7 @@ void Use_BinaryMover( gentity_t *ent, gentity_t *other, gentity_t *activator )
 			else
 			{	//don't have a goodie key
 				G_Sound( activator, G_SoundIndex( "sound/movers/goodie_fail.wav" ) );
-				ent->fly_sound_debounce_time = level.time + 5000;
+				ent->fly_sound_debounce_time = level.time + DF3_MsToUs( 5000 );
 				text = "cp @" DF3_SP_PREFIX "NEED_KEY_TO_OPEN";
 				//FIXME: temp message, only on certain difficulties?, graphic instead of text?
 				gi.SendServerCommand( 0, text );
@@ -1095,10 +1095,10 @@ void InitMoverTrData( gentity_t *ent )
 		ent->speed = 100;
 	}
 	VectorScale( move, ent->speed, ent->s.pos.trDelta );
-	ent->s.pos.trDuration = distance * 1000 / ent->speed;
+	ent->s.pos.trDuration = DF3_MsToUs( (int)( distance * 1000 / ent->speed ) );
 	if ( ent->s.pos.trDuration <= 0 )
 	{
-		ent->s.pos.trDuration = 1;
+		ent->s.pos.trDuration = DF3_MsToUs( 1 );
 	}
 }
 
@@ -1517,7 +1517,7 @@ void SP_func_door (gentity_t *ent)
 		ent->wait = 2;
 	ent->wait *= 1000;
 
-	ent->delay *= 1000;
+	ent->delay = DF3_MsToUs( ent->delay * 1000 );
 
 	// default lip of 8 units
 	G_SpawnFloat( "lip", "8", &lip );
@@ -1606,7 +1606,7 @@ void Touch_Plat( gentity_t *ent, gentity_t *other, trace_t *trace ) {
 
 	// delay return-to-pos1 by one second
 	if ( ent->moverState == MOVER_POS2 ) {
-		ent->nextthink = level.time + 1000;
+		ent->nextthink = level.time + DF3_MsToUs( 1000 );
 	}
 }
 
@@ -1899,7 +1899,7 @@ void Reached_Train( gentity_t *ent ) {
 	VectorSubtract( ent->pos2, ent->pos1, move );
 	length = VectorLength( move );
 
-	ent->s.pos.trDuration = length * 1000 / speed;
+	ent->s.pos.trDuration = DF3_MsToUs( (int)( length * 1000 / speed ) );
 
 	// looping sound
 /*
@@ -1927,7 +1927,7 @@ void Reached_Train( gentity_t *ent ) {
 		VectorCopy( ent->currentAngles, ent->s.apos.trBase );
 		VectorScale( angs, 0.5f, ent->s.apos.trDelta );
 		ent->s.apos.trTime = level.time;
-		ent->s.apos.trDuration = 2000;
+		ent->s.apos.trDuration = DF3_MsToUs( 2000 );
 		if ( ent->alt_fire )
 		{
 			ent->s.apos.trType = TR_LINEAR_STOP;
@@ -1957,7 +1957,7 @@ void Reached_Train( gentity_t *ent ) {
 				ent->s.apos.trDelta[ROLL] = angs[YAW] * -0.1f;
 			}
 			ent->s.apos.trTime = level.time;
-			ent->s.apos.trDuration = 2000;
+			ent->s.apos.trDuration = DF3_MsToUs( 2000 );
 			if ( ent->alt_fire )
 			{
 				ent->s.apos.trType = TR_LINEAR_STOP;
@@ -1978,7 +1978,7 @@ void Reached_Train( gentity_t *ent ) {
 	// if there is a "wait" value on the target, don't start moving yet
 	if ( next->wait )
 	{
-		ent->nextthink = level.time + next->wait * 1000;
+		ent->nextthink = level.time + DF3_MsToUs( (int)( next->wait * 1000 ) );
 		ent->e_ThinkFunc = thinkF_Think_BeginMoving;
 		ent->s.pos.trType = TR_STATIONARY;
 	}
@@ -2425,14 +2425,14 @@ void func_bobbing_use( gentity_t *self, gentity_t *other, gentity_t *activator )
 		// Save off roughly where we were
 		VectorCopy( self->currentOrigin, self->s.pos.trBase );
 		// Store the current phase value so we know how to start up where we left off.
-		self->radius = ( level.time - self->s.pos.trTime ) / (float)self->s.pos.trDuration;
+		self->radius = DF3_UsRatio( level.time - self->s.pos.trTime, self->s.pos.trDuration );
 	}
 	else
 	{
 		self->s.pos.trType = TR_SINE;
 
 		// Set the time based on the saved phase value
-		self->s.pos.trTime = level.time - self->s.pos.trDuration * self->radius;
+		self->s.pos.trTime = level.time - DF3_MsToUs( (int)( DF3_UsToMs( self->s.pos.trDuration ) * self->radius ) );
 		// Always make sure we are starting with a fresh base
 		VectorCopy( self->s.origin, self->s.pos.trBase );
 	}
@@ -2477,8 +2477,8 @@ void SP_func_bobbing (gentity_t *ent) {
 		ent->s.pos.trDelta[2] = height;
 	}
 
-	ent->s.pos.trDuration = ent->speed * 1000;
-	ent->s.pos.trTime = ent->s.pos.trDuration * phase;
+	ent->s.pos.trDuration = DF3_MsToUs( (int)( ent->speed * 1000 ) );
+	ent->s.pos.trTime = DF3_MsToUs( (int)( DF3_UsToMs( ent->s.pos.trDuration ) * phase ) );
 
 	if ( ent->spawnflags & 4 ) // start_off
 	{
@@ -2544,7 +2544,7 @@ void SP_func_pendulum(gentity_t *ent) {
 
 	freq = 1 / ( M_PI * 2 ) * sqrt( g_gravity->value / ( 3 * length ) );
 
-	ent->s.pos.trDuration = ( 1000 / freq );
+	ent->s.pos.trDuration = DF3_MsToUs( (int)( 1000 / freq ) );
 
 	InitMover( ent );
 
@@ -2553,8 +2553,8 @@ void SP_func_pendulum(gentity_t *ent) {
 
 	VectorCopy( ent->s.angles, ent->s.apos.trBase );
 
-	ent->s.apos.trDuration = 1000 / freq;
-	ent->s.apos.trTime = ent->s.apos.trDuration * phase;
+	ent->s.apos.trDuration = DF3_MsToUs( (int)( 1000 / freq ) );
+	ent->s.apos.trTime = DF3_MsToUs( (int)( DF3_UsToMs( ent->s.apos.trDuration ) * phase ) );
 	ent->s.apos.trType = TR_SINE;
 
 	ent->s.apos.trDelta[2] = speed;

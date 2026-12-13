@@ -40,7 +40,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "cgame/cg_local.h"
 
 #define bgEntity_t gentity_t
-extern void NPC_SetAnim(gentity_t	*ent,int setAnimParts,int anim,int setAnimFlags, int iBlend);
+extern void NPC_SetAnim(gentity_t	*ent,int setAnimParts,int anim,int setAnimFlags, int64_t iBlend);
 
 extern float DotToSpot( vec3_t spot, vec3_t from, vec3_t fromAngles );
 #ifdef QAGAME //SP or gameside MP
@@ -49,8 +49,8 @@ extern vec3_t playerMins;
 extern vec3_t playerMaxs;
 extern cvar_t	*g_speederControlScheme;
 extern void ChangeWeapon( gentity_t *ent, int newWeapon );
-extern void PM_SetAnim(pmove_t	*pm,int setAnimParts,int anim,int setAnimFlags, int blendTime);
-extern int PM_AnimLength( int index, animNumber_t anim );
+extern void PM_SetAnim(pmove_t	*pm,int setAnimParts,int anim,int setAnimFlags, int64_t blendTime);
+extern int64_t PM_AnimLength( int index, animNumber_t anim );
 #endif
 
 
@@ -76,7 +76,7 @@ bool	VEH_StartStrafeRam(Vehicle_t *pVeh, bool Right)
  			VectorMA(pVeh->m_pParentEntity->client->ps.velocity, (Right)?( speed):(-speed), right, pVeh->m_pParentEntity->pos3);
 
 			pVeh->m_ulFlags				|= VEH_STRAFERAM;
-			pVeh->m_fStrafeTime			 = (Right)?(STRAFERAM_DURATION):(-STRAFERAM_DURATION);
+			pVeh->m_fStrafeTime			 = ( (Right)?(STRAFERAM_DURATION):(-STRAFERAM_DURATION) );
 
 			if (pVeh->m_iSoundDebounceTimer<level.time && Q_irand(0,1)==0)
 			{
@@ -90,7 +90,7 @@ bool	VEH_StartStrafeRam(Vehicle_t *pVeh, bool Right)
 				}
 				if (shiftSound)
 				{
-					pVeh->m_iSoundDebounceTimer = level.time + Q_irand(1000, 4000);
+					pVeh->m_iSoundDebounceTimer = level.time + DF3_MsToUs( Q_irand(1000, 4000) );
 					G_SoundIndexOnEnt( pVeh->m_pParentEntity, CHAN_AUTO, shiftSound);
 				}
 			}
@@ -149,7 +149,8 @@ bool Update( Vehicle_t *pVeh, const usercmd_t *pUcmd )
 		{
 			// If It Was A Short Burst, Start The Strafe Ram
 			//-----------------------------------------------
-			if ((level.time - abs(pVeh->m_fStrafeTime))<300)
+			const int64_t absStrafeTime = (pVeh->m_fStrafeTime < 0) ? -pVeh->m_fStrafeTime : pVeh->m_fStrafeTime;
+			if ((level.time - absStrafeTime) < DF3_MsToUs( 300 ))
 			{
 				if (!VEH_StartStrafeRam(pVeh, (pVeh->m_fStrafeTime>0)))
 				{
@@ -185,7 +186,7 @@ bool Update( Vehicle_t *pVeh, const usercmd_t *pUcmd )
 			pVeh->m_ulFlags |= VEH_ACCELERATORON;
 			for (int i=0; (i<MAX_VEHICLE_EXHAUSTS && pVeh->m_iExhaustTag[i]!=-1); i++)
 			{
-				G_PlayEffect(pVeh->m_pVehicleInfo->iExhaustFX, parent->playerModel, pVeh->m_iExhaustTag[i], parent->s.number, parent->currentOrigin, 1,	qtrue);
+				G_PlayEffect(pVeh->m_pVehicleInfo->iExhaustFX, parent->playerModel, pVeh->m_iExhaustTag[i], parent->s.number, parent->currentOrigin, 1, qtrue);
 			}
 		}
 
@@ -239,7 +240,7 @@ static void ProcessMoveCommands( Vehicle_t *pVeh )
 	float speedInc, speedIdleDec, speedIdle, /*speedIdleAccel, */speedMin, speedMax;
 	playerState_t *parentPS;
 	//playerState_t *pilotPS = NULL;
-	int	curTime;
+	int64_t curTime;
 
 	parentPS = &pVeh->m_pParentEntity->client->ps;
 	if (pVeh->m_pPilot)
@@ -273,9 +274,9 @@ static void ProcessMoveCommands( Vehicle_t *pVeh )
 		(pVeh->m_ucmd.buttons & BUTTON_ALT_ATTACK) && pVeh->m_pVehicleInfo->turboSpeed)
 		)
 	{
-			if ((curTime - pVeh->m_iTurboTime)>pVeh->m_pVehicleInfo->turboRecharge)
+			if ((curTime - pVeh->m_iTurboTime) > DF3_MsToUs( pVeh->m_pVehicleInfo->turboRecharge ))
 			{
-				pVeh->m_iTurboTime = (curTime + pVeh->m_pVehicleInfo->turboDuration);
+				pVeh->m_iTurboTime = (curTime + DF3_MsToUs( pVeh->m_pVehicleInfo->turboDuration ));
 				if (pVeh->m_pVehicleInfo->iTurboStartFX)
 				{
 					int i;
@@ -289,7 +290,7 @@ static void ProcessMoveCommands( Vehicle_t *pVeh )
 							//--------------------------
 							if (pVeh->m_pVehicleInfo->iTurboFX)
 							{
-								G_PlayEffect(pVeh->m_pVehicleInfo->iTurboFX,	  pVeh->m_pParentEntity->playerModel, pVeh->m_iExhaustTag[i], pVeh->m_pParentEntity->s.number, pVeh->m_pParentEntity->currentOrigin, pVeh->m_pVehicleInfo->turboDuration, qtrue);
+								G_PlayEffect(pVeh->m_pVehicleInfo->iTurboFX,	  pVeh->m_pParentEntity->playerModel, pVeh->m_iExhaustTag[i], pVeh->m_pParentEntity->s.number, pVeh->m_pParentEntity->currentOrigin, DF3_MsToUs( pVeh->m_pVehicleInfo->turboDuration ), qtrue);
 							}
 
 					}
@@ -306,7 +307,7 @@ static void ProcessMoveCommands( Vehicle_t *pVeh )
 	if (pVeh->m_ulFlags&VEH_SLIDEBREAKING)
 	{
 		if (pVeh->m_ucmd.forwardmove>=0
-			|| ((level.time - pVeh->m_pParentEntity->lastMoveTime)>500)
+			|| ((level.time - pVeh->m_pParentEntity->lastMoveTime)>DF3_MsToUs( 500 ))
 			)
 		{
 			pVeh->m_ulFlags &= ~VEH_SLIDEBREAKING;
@@ -453,13 +454,13 @@ void ProcessOrientCommands( Vehicle_t *pVeh )
 	{
 		if (pVeh->m_fStrafeTime>0)
 		{
-			pVeh->m_fStrafeTime--;
-			pVeh->m_vOrientation[ROLL] += (pVeh->m_fStrafeTime<( STRAFERAM_DURATION/2))?(-STRAFERAM_ANGLE):( STRAFERAM_ANGLE);
+			pVeh->m_fStrafeTime -= 1;
+			pVeh->m_vOrientation[ROLL] += (pVeh->m_fStrafeTime < ( STRAFERAM_DURATION/2 ))?(-STRAFERAM_ANGLE):( STRAFERAM_ANGLE);
 		}
 		else if (pVeh->m_fStrafeTime<0)
 		{
-			pVeh->m_fStrafeTime++;
-			pVeh->m_vOrientation[ROLL] += (pVeh->m_fStrafeTime>(-STRAFERAM_DURATION/2))?( STRAFERAM_ANGLE):(-STRAFERAM_ANGLE);
+			pVeh->m_fStrafeTime += 1;
+			pVeh->m_vOrientation[ROLL] += (pVeh->m_fStrafeTime > ( -STRAFERAM_DURATION/2 ))?( STRAFERAM_ANGLE):(-STRAFERAM_ANGLE);
 		}
 	}
 	else
@@ -482,8 +483,8 @@ void ProcessOrientCommands( Vehicle_t *pVeh )
 
 #ifdef QAGAME
 
-extern void PM_SetAnim(pmove_t	*pm,int setAnimParts,int anim,int setAnimFlags, int blendTime);
-extern int PM_AnimLength( int index, animNumber_t anim );
+extern void PM_SetAnim(pmove_t	*pm,int setAnimParts,int anim,int setAnimFlags, int64_t blendTime);
+extern int64_t PM_AnimLength( int index, animNumber_t anim );
 
 // This function makes sure that the vehicle is properly animated.
 void AnimateVehicle( Vehicle_t *pVeh )
@@ -511,7 +512,7 @@ void AnimateRiders( Vehicle_t *pVeh )
 	int iFlags = SETANIM_FLAG_NORMAL, iBlend = 300;
 	playerState_t *pilotPS;
 	//playerState_t *parentPS;
-	int curTime;
+	int64_t curTime;
 
 
 	// Boarding animation.
@@ -520,7 +521,7 @@ void AnimateRiders( Vehicle_t *pVeh )
 		// We've just started moarding, set the amount of time it will take to finish moarding.
 		if ( pVeh->m_iBoarding < 0 )
 		{
-			int iAnimLen;
+			int64_t iAnimLen;
 
 			// Boarding from left...
 			if ( pVeh->m_iBoarding == -1 )
@@ -535,12 +536,12 @@ void AnimateRiders( Vehicle_t *pVeh )
 			{
 				Anim = BOTH_VS_MOUNTJUMP_L;
 			}
-			else if ( pVeh->m_iBoarding == VEH_MOUNT_THROW_LEFT)
+			else if ( pVeh->m_iBoarding == VEH_MOUNT_THROW_LEFT )
 			{
 				iBlend = 0;
 				Anim = BOTH_VS_MOUNTTHROW_R;
 			}
-			else if ( pVeh->m_iBoarding == VEH_MOUNT_THROW_RIGHT)
+			else if ( pVeh->m_iBoarding == VEH_MOUNT_THROW_RIGHT )
 			{
 				iBlend = 0;
 				Anim = BOTH_VS_MOUNTTHROW_L;
@@ -549,9 +550,9 @@ void AnimateRiders( Vehicle_t *pVeh )
 			// Set the delay time (which happens to be the time it takes for the animation to complete).
 			// NOTE: Here I made it so the delay is actually 40% (0.4f) of the animation time.
  			iAnimLen = PM_AnimLength( pVeh->m_pPilot->client->clientInfo.animFileIndex, Anim );// * 0.4f;
-			if (pVeh->m_iBoarding!=VEH_MOUNT_THROW_LEFT && pVeh->m_iBoarding!=VEH_MOUNT_THROW_RIGHT)
+			if (pVeh->m_iBoarding != VEH_MOUNT_THROW_LEFT && pVeh->m_iBoarding != VEH_MOUNT_THROW_RIGHT)
 			{
-				pVeh->m_iBoarding = level.time + (iAnimLen*0.4f);
+				pVeh->m_iBoarding = level.time + ( (int64_t)( iAnimLen * 0.4f ) );
 			}
 			else
 			{
@@ -561,11 +562,11 @@ void AnimateRiders( Vehicle_t *pVeh )
 			// TODO: But what if he's killed? Should the animation remain persistant???
 			iFlags = SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD;
 
-			NPC_SetAnim( pVeh->m_pPilot, SETANIM_BOTH, Anim, iFlags, iBlend );
+			NPC_SetAnim( pVeh->m_pPilot, SETANIM_BOTH, Anim, iFlags, DF3_MsToUs( iBlend ) );
 			if (pVeh->m_pOldPilot)
 			{
 				iAnimLen = PM_AnimLength( pVeh->m_pPilot->client->clientInfo.animFileIndex, BOTH_VS_MOUNTTHROWEE);
-				NPC_SetAnim( pVeh->m_pOldPilot, SETANIM_BOTH, BOTH_VS_MOUNTTHROWEE, iFlags, iBlend );
+				NPC_SetAnim( pVeh->m_pOldPilot, SETANIM_BOTH, BOTH_VS_MOUNTTHROWEE, iFlags, DF3_MsToUs( iBlend ) );
 			}
 		}
 
@@ -583,7 +584,7 @@ void AnimateRiders( Vehicle_t *pVeh )
 
 			// Kill Him
 			//----------
-			oldPilot->client->noRagTime = -1;	// no ragdoll for you
+			oldPilot->client->noRagTime = DF3_MsToUs( -1 );	// no ragdoll for you
 			G_Damage(oldPilot, pVeh->m_pPilot, pVeh->m_pPilot, pVeh->m_pPilot->currentAngles, pVeh->m_pPilot->currentOrigin, 1000, 0, MOD_CRUSH);
 
 			// Compute THe Throw Direction As Backwards From The Vehicle's Velocity
@@ -596,7 +597,7 @@ void AnimateRiders( Vehicle_t *pVeh )
 			// Now Throw Him Out
 			//-------------------
 			G_Throw(oldPilot, throwDir, VectorLength(pVeh->m_pParentEntity->client->ps.velocity)/10.0f);
-			NPC_SetAnim(oldPilot, SETANIM_BOTH, BOTH_DEATHBACKWARD1, SETANIM_FLAG_OVERRIDE, iBlend );
+			NPC_SetAnim(oldPilot, SETANIM_BOTH, BOTH_DEATHBACKWARD1, SETANIM_FLAG_OVERRIDE, DF3_MsToUs( iBlend ) );
 		}
 
 		return;
@@ -649,7 +650,7 @@ void AnimateRiders( Vehicle_t *pVeh )
 		// Put Away Saber When It Is Not Active
 		//--------------------------------------
 		if (HasWeapon &&
-			(pVeh->m_pPilot->s.number>=MAX_CLIENTS || (cg.weaponSelectTime+500)<cg.time) &&
+			(pVeh->m_pPilot->s.number>=MAX_CLIENTS || (cg.weaponSelectTime + DF3_MsToUs( 500 ))<cg.time) &&
 			(Turbo || (pilotPS->weapon==WP_SABER && !pilotPS->SaberActive())))
 		{
 			if (pVeh->m_pPilot->s.number<MAX_CLIENTS)
@@ -865,7 +866,7 @@ void AnimateRiders( Vehicle_t *pVeh )
 		}// No Special Moves
 	}// Going backwards?
 
-	NPC_SetAnim( pVeh->m_pPilot, SETANIM_BOTH, Anim, iFlags, iBlend );
+	NPC_SetAnim( pVeh->m_pPilot, SETANIM_BOTH, Anim, iFlags, DF3_MsToUs( iBlend ) );
 }
 
 #ifndef QAGAME

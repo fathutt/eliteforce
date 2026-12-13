@@ -71,7 +71,7 @@ void charge_stick( gentity_t *self, gentity_t *other, trace_t *trace )
 
 	self->e_TouchFunc = touchF_NULL;
 	self->e_ThinkFunc = thinkF_NULL;
-	self->nextthink = -1;
+	self->nextthink = DF3_MsToUs( -1 );
 
 	WP_Stick( self, trace, 1.0f );
 }
@@ -144,7 +144,7 @@ void WP_FireDetPack( gentity_t *ent, qboolean alt_fire )
 				{
 					VectorCopy( found->currentOrigin, found->s.origin );
 					found->e_ThinkFunc = thinkF_WP_Explode;
-					found->nextthink = level.time + 100 + Q_flrand(0.0f, 1.0f) * 100;
+					found->nextthink = level.time + DF3_MsToUs( 100 ) + DF3_MsFToUs( Q_flrand(0.0f, 1.0f) * 100.0f );
 					G_Sound( found, G_SoundIndex( "sound/weapons/detpack/warning.wav" ));
 
 					// would be nice if this actually worked?

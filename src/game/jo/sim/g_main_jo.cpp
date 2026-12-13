@@ -42,7 +42,7 @@ cvar_t *g_saber_color;
 cvar_t *d_altRoutes;
 cvar_t *d_patched;
 
-static int navCalcPathTime = 0;
+static int64_t navCalcPathTime = 0;
 static int g_saber_color_seen = 0;
 
 void G_InitGameCvars( void )

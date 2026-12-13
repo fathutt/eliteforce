@@ -188,7 +188,7 @@ qboolean NPC_StandTrackAndShoot (gentity_t *NPC, qboolean canDuck)
 		{//duck and don't shoot
 			attack_ok = qfalse;
 			ucmd.upmove = -127;
-			NPCInfo->duckDebounceTime = level.time + 1000;//duck for a full second
+			NPCInfo->duckDebounceTime = level.time + DF3_MsToUs( 1000 );//duck for a full second
 		}
 	}
 
@@ -707,7 +707,7 @@ void NPC_BSPatrol( void )
 
 	if(level.time > NPCInfo->enemyCheckDebounceTime)
 	{
-		NPCInfo->enemyCheckDebounceTime = level.time + (NPCInfo->stats.vigilance * 1000);
+		NPCInfo->enemyCheckDebounceTime = level.time + DF3_SecToUs( NPCInfo->stats.vigilance );
 		NPC_CheckEnemy(qtrue, qfalse);
 		if(NPC->enemy)
 		{//FIXME: do anger script

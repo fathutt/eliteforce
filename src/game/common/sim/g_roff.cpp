@@ -589,7 +589,7 @@ static qboolean G_InitRoffFromDfoClip( const char *keyName, const dfo_anim::Clip
 	roffs[num_roffs].type = 2;
 	roffs[num_roffs].frames = count;
 	roffs[num_roffs].data = mem;
-	roffs[num_roffs].mFrameTime = frameTimeMs;
+	roffs[num_roffs].mFrameTime = DF3_MsToUs( frameTimeMs );
 	roffs[num_roffs].mLerp = fps;
 	roffs[num_roffs].mNumNoteTracks = 0;
 	roffs[num_roffs].mNoteTrackIndexes = NULL;

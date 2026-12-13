@@ -1648,7 +1648,7 @@ qboolean G_PlayerSpawned( void )
 	if ( !player
 		|| !player->client
 		|| player->client->pers.teamState.state != TEAM_ACTIVE
-		|| level.time - player->client->pers.enterTime < 100 )
+		|| level.time - player->client->pers.enterTime < DF3_MsToUs( 100 ) )
 	{//player hasn't spawned yet
 		return qfalse;
 	}
@@ -1691,7 +1691,7 @@ qboolean ClientSpawn(gentity_t *ent, SavedGameJustLoaded_e eSavedGameJustLoaded 
 		client->ps.persistant[PERS_SPAWN_COUNT]++;
 		client->ps.persistant[PERS_TEAM] = client->sess.sessionTeam;
 
-		client->airOutTime = level.time + 12000;
+		client->airOutTime = level.time + DF3_MsToUs( 12000 );
 
 		for (i=0; i<3; i++)
 		{
@@ -1742,7 +1742,7 @@ qboolean ClientSpawn(gentity_t *ent, SavedGameJustLoaded_e eSavedGameJustLoaded 
 		client->ps.persistant[PERS_SPAWN_COUNT]++;
 		client->ps.persistant[PERS_TEAM] = client->sess.sessionTeam;
 
-		client->airOutTime = level.time + 12000;
+		client->airOutTime = level.time + DF3_MsToUs( 12000 );
 
 		// clear entity values
 		client->ps.stats[STAT_MAX_HEALTH] = client->pers.maxHealth;
@@ -1797,10 +1797,10 @@ qboolean ClientSpawn(gentity_t *ent, SavedGameJustLoaded_e eSavedGameJustLoaded 
 
 		// don't allow full run speed for a bit
 		client->ps.pm_flags |= PMF_TIME_KNOCKBACK;
-		client->ps.pm_time = 100;
+		client->ps.pm_time = DF3_MsToUs( 100 );
 
 		client->respawnTime = level.time;
-		client->inactivityTime = level.time + g_inactivity->integer * 1000;
+		client->inactivityTime = level.time + DF3_MsToUs( g_inactivity->integer * 1000 );
 		client->latched_buttons = 0;
 
 		// set default animations
@@ -1815,7 +1815,7 @@ qboolean ClientSpawn(gentity_t *ent, SavedGameJustLoaded_e eSavedGameJustLoaded 
 
 		// run a client frame to drop exactly to the floor,
 		// initialize animations and other things
-		client->ps.commandTime = level.time - 100;
+		client->ps.commandTime = level.time - DF3_MsToUs( 100 );
 		ucmd = client->pers.lastCommand;
 		ucmd.serverTime = level.time;
 		VectorCopyM( client->pers.cmd_angles, ucmd.angles );

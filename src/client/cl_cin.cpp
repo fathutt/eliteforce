@@ -1621,7 +1621,7 @@ e_status CIN_RunCinematic (int handle)
 	}
 
 	thisTime = CIN_Now();
-	if (cinTable[currentHandle].shader && std::llabs(thisTime - cinTable[currentHandle].lastTime) > DF3_MsToUs(100)) {
+	if (cinTable[currentHandle].shader && std::llabs(thisTime - cinTable[currentHandle].lastTime) > 100LL * DF3_USEC_PER_MSEC) {
 		cinTable[currentHandle].startTime += thisTime - cinTable[currentHandle].lastTime;
 	}
 	cinTable[currentHandle].tfps = (long)(((CIN_Now() - cinTable[currentHandle].startTime) * (int64_t)cinTable[currentHandle].roqFPS) / DF3_USEC_PER_SEC);
@@ -1900,7 +1900,7 @@ static void CIN_AddTextCrawl()
 
 	// Set up the poly verts
 	float fadeDown = 1.0;
-	if (cls.realtime-CL_iPlaybackStartTime >= (TC_STOPTIME-DF3_MsToUs(2500)))
+	if (cls.realtime-CL_iPlaybackStartTime >= (TC_STOPTIME - 2500LL * DF3_USEC_PER_MSEC))
 	{
 		fadeDown = (float)(TC_STOPTIME - (cls.realtime-CL_iPlaybackStartTime))/ 2480000.0f;
 		if (fadeDown < 0)
@@ -2416,7 +2416,7 @@ float CL_CinematicHoldFraction( void )
 	{
 		return 1.0f;
 	}
-	return (float)( cls.realtime - cinHoldSince ) / (float)DF3_MsToUs( need );
+	return (float)( cls.realtime - cinHoldSince ) / (float)( static_cast<int64_t>( need ) * DF3_USEC_PER_MSEC );
 }
 
 void SCR_RunCinematic (void)
@@ -2451,7 +2451,7 @@ void SCR_StopCinematic( qboolean bAllowRefusal /* = qfalse */ )
 	{
 		if ( (CL_handle >= 0 && CL_handle < MAX_VIDEO_HANDLES)
 			&&
-			cls.realtime < CL_iPlaybackStartTime + DF3_MsToUs( 1200 )	// 1.2 seconds have to have elapsed
+			cls.realtime < CL_iPlaybackStartTime + 1200LL * DF3_USEC_PER_MSEC	// 1.2 seconds have to have elapsed
 			)
 		{
 			return;

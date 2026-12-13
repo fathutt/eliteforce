@@ -109,8 +109,8 @@ void NPC_Grenadier_Pain( gentity_t *self, gentity_t *inflictor, gentity_t *other
 {
 	self->NPC->localState = LSTATE_UNDERFIRE;
 
-	TIMER_Set( self, "duck", -1 );
-	TIMER_Set( self, "stand", 2000 );
+	TIMER_Set( self, "duck", DF3_MsToUs( -1 ) );
+	TIMER_Set( self, "stand", DF3_MsToUs( 2000 ) );
 
 	NPC_Pain( self, inflictor, other, point, damage, mod );
 
@@ -133,7 +133,7 @@ static void Grenadier_HoldPosition( void )
 
 	/*if ( TIMER_Done( NPC, "stand" ) )
 	{//FIXME: what if can't shoot from this pos?
-		TIMER_Set( NPC, "duck", Q_irand( 2000, 4000 ) );
+		TIMER_Set( NPC, "duck", DF3_MsToUs( Q_irand( 2000, 4000 ) ) );
 	}
 	*/
 }
@@ -242,17 +242,17 @@ void NPC_BSGrenadier_Patrol( void )
 						{//an enemy
 							G_SetEnemy( NPC, level.alertEvents[alertEvent].owner );
 							//NPCInfo->enemyLastSeenTime = level.time;
-							TIMER_Set( NPC, "attackDelay", Q_irand( 500, 2500 ) );
+							TIMER_Set( NPC, "attackDelay", DF3_MsToUs( Q_irand( 500, 2500 ) ) );
 						}
 					}
 					else
 					{//FIXME: get more suspicious over time?
 						//Save the position for movement (if necessary)
 						VectorCopy( level.alertEvents[alertEvent].position, NPCInfo->investigateGoal );
-						NPCInfo->investigateDebounceTime = level.time + Q_irand( 500, 1000 );
+						NPCInfo->investigateDebounceTime = level.time + DF3_MsToUs( Q_irand( 500, 1000 ) );
 						if ( level.alertEvents[alertEvent].level == AEL_SUSPICIOUS )
 						{//suspicious looks longer
-							NPCInfo->investigateDebounceTime += Q_irand( 500, 2500 );
+							NPCInfo->investigateDebounceTime += DF3_MsToUs( Q_irand( 500, 2500 ) );
 						}
 					}
 				}
@@ -366,12 +366,12 @@ static void Grenadier_CheckMoveState( void )
 			switch ( NPCInfo->squadState )
 			{
 			case SQUAD_RETREAT://was running away
-				TIMER_Set( NPC, "duck", (NPC->max_health - NPC->health) * 100 );
-				TIMER_Set( NPC, "hideTime", Q_irand( 3000, 7000 ) );
+				TIMER_Set( NPC, "duck", DF3_MsToUs( (NPC->max_health - NPC->health) * 100 ) );
+				TIMER_Set( NPC, "hideTime", DF3_MsToUs( Q_irand( 3000, 7000 ) ) );
 				//newSquadState = SQUAD_COVER;
 				break;
 			case SQUAD_TRANSITION://was heading for a combat point
-				TIMER_Set( NPC, "hideTime", Q_irand( 2000, 4000 ) );
+				TIMER_Set( NPC, "hideTime", DF3_MsToUs( Q_irand( 2000, 4000 ) ) );
 				break;
 			case SQUAD_SCOUT://was running after player
 				break;
@@ -380,9 +380,9 @@ static void Grenadier_CheckMoveState( void )
 			}
 			NPC_ReachedGoal();
 			//don't attack right away
-			TIMER_Set( NPC, "attackDelay", Q_irand( 250, 500 ) );	//FIXME: Slant for difficulty levels
+			TIMER_Set( NPC, "attackDelay", DF3_MsToUs( Q_irand( 250, 500 ) ) );	//FIXME: Slant for difficulty levels
 			//don't do something else just yet
-			TIMER_Set( NPC, "roamTime", Q_irand( 1000, 4000 ) );
+			TIMER_Set( NPC, "roamTime", DF3_MsToUs( Q_irand( 1000, 4000 ) ) );
 			//stop fleeing
 			if ( NPCInfo->squadState == SQUAD_RETREAT )
 			{
@@ -393,7 +393,7 @@ static void Grenadier_CheckMoveState( void )
 		}
 
 		//keep going, hold of roamTimer until we get there
-		TIMER_Set( NPC, "roamTime", Q_irand( 4000, 8000 ) );
+		TIMER_Set( NPC, "roamTime", DF3_MsToUs( Q_irand( 4000, 8000 ) ) );
 	}
 
 	if ( !NPCInfo->goalEntity )
@@ -431,7 +431,7 @@ static void Grenadier_CheckFireState( void )
 
 	//continue to fire on their last position
 	/*
-	if ( !Q_irand( 0, 1 ) && NPCInfo->enemyLastSeenTime && level.time - NPCInfo->enemyLastSeenTime < 4000 )
+	if ( !Q_irand( 0, 1 ) && NPCInfo->enemyLastSeenTime && level.time - NPCInfo->enemyLastSeenTime < DF3_MsToUs( 4000 ) )
 	{
 		//Fire on the last known position
 		vec3_t	muzzle, dir, angles;
@@ -631,7 +631,7 @@ void NPC_BSGrenadier_Attack( void )
 	}
 	else
 	{//stop ducking!
-		TIMER_Set( NPC, "duck", -1 );
+		TIMER_Set( NPC, "duck", DF3_MsToUs( -1 ) );
 	}
 
 	if ( !faceEnemy )

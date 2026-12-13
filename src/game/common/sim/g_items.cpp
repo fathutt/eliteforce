@@ -292,9 +292,9 @@ gentity_t *G_DropSaberItem( const char *saberType, saber_colors_t saberColor, ve
 			G_CopySaberItemValues( copySaber, newItem );
 			//don't *think* about calling FinishSpawningItem, just do it!
 			newItem->e_ThinkFunc = thinkF_NULL;
-			newItem->nextthink = -1;
+			newItem->nextthink = DF3_MsToUs( -1 );
 			FinishSpawningItem( newItem );
-			newItem->delay = level.time + 500;//so you can't pick it back up right away
+			newItem->delay = level.time + DF3_MsToUs( 500 );//so you can't pick it back up right away
 		}
 	}
 	return newItem;
@@ -606,7 +606,7 @@ int ITM_AddArmor (gentity_t *ent, int count)
 int Pickup_Armor( gentity_t *ent, gentity_t *other ) {
 
 	// make sure that the shield effect is on
-	other->client->ps.powerups[PW_BATTLESUIT] = Q3_INFINITE;
+	other->client->ps.powerups[PW_BATTLESUIT] = TIME_INFINITE;
 
 	other->client->ps.stats[STAT_ARMOR] += ent->item->quantity;
 	if ( other->client->ps.stats[STAT_ARMOR] > other->client->ps.stats[STAT_MAX_HEALTH] ) {
@@ -685,7 +685,7 @@ qboolean CheckItemCanBePickedUpByNPC( gentity_t *item, gentity_t *pickerupper )
 		&& pickerupper->NPC && pickerupper->NPC->surrenderTime < level.time //not surrendering
 		&& !(pickerupper->NPC->scriptFlags&SCF_FORCED_MARCH) ) // not being forced to march
 	{//non-player, in combat, picking up a dropped item that does NOT belong to the player and it *not* a security key
-		if ( level.time - item->s.time < 3000 )//was 5000
+		if ( level.time - item->s.time < DF3_MsToUs( 3000 ) )//was 5000
 		{
 			return qfalse;
 		}
@@ -777,7 +777,7 @@ void Touch_Item (gentity_t *ent, gentity_t *other, trace_t *trace) {
 			other->NPC->goalEntity	= NULL;
 			other->NPC->squadState	= SQUAD_STAND_AND_SHOOT;
 			other->NPC->tempBehavior = BS_DEFAULT;
-			TIMER_Set(other, "flee", -1);
+			TIMER_Set(other, "flee", DF3_MsToUs( -1 ));
 		}
 		else
 		{
@@ -838,12 +838,12 @@ void Touch_Item (gentity_t *ent, gentity_t *other, trace_t *trace) {
 	case IT_WEAPON:
 		if ( other->NPC && other->s.weapon == WP_NONE )
 		{//Make them duck and sit here for a few seconds
-			int pickUpTime = Q_irand( 1000, 3000 );
+			int64_t pickUpTime = DF3_MsToUs( Q_irand( 1000, 3000 ) );
 			TIMER_Set( other, "duck", pickUpTime );
 			TIMER_Set( other, "roamTime", pickUpTime );
 			TIMER_Set( other, "stick", pickUpTime );
 			TIMER_Set( other, "verifyCP", pickUpTime );
-			TIMER_Set( other, "attackDelay", 600 );
+			TIMER_Set( other, "attackDelay", DF3_MsToUs( 600 ) );
 			respawn = 0;
 		}
 		if ( other->client->ps.stats[STAT_WEAPONS] & ( 1 << ent->item->giTag ) )
@@ -908,13 +908,13 @@ extern void CG_ItemPickup( int itemNum, qboolean bHadItem );
 	{//a saber that was picked up
 		if ( ent->count < 0 )
 		{//infinite supply
-			ent->delay = level.time + 500;
+			ent->delay = level.time + DF3_MsToUs( 500 );
 			return;
 		}
 		ent->count--;
 		if ( ent->count > 0 )
 		{//still have more to pick up
-			ent->delay = level.time + 500;
+			ent->delay = level.time + DF3_MsToUs( 500 );
 			return;
 		}
 	}
@@ -980,12 +980,12 @@ gentity_t *LaunchItem( gitem_t *item, const vec3_t origin, const vec3_t velocity
 		if (dropped->item->giTag != INV_SECURITY_KEY )
 		{
 			dropped->e_ThinkFunc = thinkF_G_FreeEntity;
-			dropped->nextthink = level.time + 30000;
+			dropped->nextthink = level.time + DF3_MsToUs( 30000 );
 		}
 
 		if ( dropped->item->giType == IT_AMMO && dropped->item->giTag == AMMO_FORCE )
 		{
-			dropped->nextthink = -1;
+			dropped->nextthink = DF3_MsToUs( -1 );
 			dropped->e_ThinkFunc = thinkF_NULL;
 		}
 	}
@@ -1101,7 +1101,7 @@ Traces down to find where an item should rest, instead of letting them
 free fall from their spawn points
 ================
 */
-extern int delayedShutDown;
+extern int64_t delayedShutDown;
 void FinishSpawningItem( gentity_t *ent ) {
 	trace_t		tr;
 	vec3_t		dest;
@@ -1234,7 +1234,7 @@ void FinishSpawningItem( gentity_t *ent ) {
 			}
 			assert( 0 && "item starting in solid");
 			if (!g_entities[ENTITYNUM_WORLD].s.radius){	//not a region
-				delayedShutDown = level.time + 100;
+				delayedShutDown = level.time + DF3_MsToUs( 100 );
 			}
 			G_FreeEntity( ent );
 			return;
@@ -1352,7 +1352,7 @@ item_spawn_use
 void item_spawn_use( gentity_t *self, gentity_t *other, gentity_t *activator )
 //-----------------------------------------------------------------------------
 {
-	self->nextthink = level.time + 50;
+	self->nextthink = level.time + DF3_MsToUs( 50 );
 	self->e_ThinkFunc = thinkF_FinishSpawningItem;
 	// I could be fancy and add a count or something like that to be able to spawn the item numerous times...
 	self->e_UseFunc = useF_NULL;
@@ -1383,7 +1383,7 @@ void G_SpawnItem (gentity_t *ent, gitem_t *item) {
 	else
 	{	// some movers spawn on the second frame, so delay item
 		// spawns until the third frame so they can ride trains
-		ent->nextthink = level.time + START_TIME_MOVERS_SPAWNED + 50;
+		ent->nextthink = level.time + START_TIME_MOVERS_SPAWNED + DF3_MsToUs( 50 );
 		ent->e_ThinkFunc = thinkF_FinishSpawningItem;
 	}
 
@@ -1424,7 +1424,7 @@ G_BounceItem
 void G_BounceItem( gentity_t *ent, trace_t *trace ) {
 	vec3_t	velocity;
 	float	dot;
-	int		hitTime;
+	int64_t	hitTime;
 	qboolean droppedSaber = qfalse;
 
 	if ( ent->item
@@ -1436,7 +1436,7 @@ void G_BounceItem( gentity_t *ent, trace_t *trace ) {
 	}
 
 	// reflect the velocity on the trace plane
-	hitTime = level.previousTime + ( level.time - level.previousTime ) * trace->fraction;
+	hitTime = level.previousTime + ( (int64_t)( (double)( level.time - level.previousTime ) * trace->fraction ) );
 	EvaluateTrajectoryDelta( &ent->s.pos, hitTime, velocity );
 	dot = DotProduct( velocity, trace->plane.normal );
 	VectorMA( velocity, -2*dot, trace->plane.normal, ent->s.pos.trDelta );

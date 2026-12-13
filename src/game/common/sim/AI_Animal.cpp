@@ -223,7 +223,7 @@ void NPC_BSAnimal_Default( void )
 		if (fabsf(DirectionSimilarity)<0.8f)
 		{
 			EvadeThreat = true;
-			NPCInfo->investigateSoundDebounceTime = level.time + Q_irand(0, 1000);
+			NPCInfo->investigateSoundDebounceTime = level.time + DF3_MsToUs( Q_irand(0, 1000) );
 			VectorCopy(ThreatLocation.v, NPCInfo->investigateGoal);
 		}
 	}*/

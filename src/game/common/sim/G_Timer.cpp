@@ -62,7 +62,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 typedef struct gtimer_s
 {
 	hstring id;				// Use handle strings, so that things work after loading
-	int time;
+	int64_t time;
 	struct gtimer_s *next;	// In either free list or current list
 } gtimer_t;
 
@@ -224,7 +224,7 @@ void TIMER_Save( void )
 		{
 			const char	*timerID = p->id.c_str();
 			const int	length = strlen(timerID) + 1;
-			const int	time = p->time - level.time;	//convert this back to delta so we can use SET after loading
+			const int64_t	time = ( p->time - level.time );	//convert this back to delta so we can use SET after loading
 
 			assert( length < 1024 );//This will cause problems when loading the timer if longer
 
@@ -236,7 +236,7 @@ void TIMER_Save( void )
 				length);
 
 			//Write out the timer data
-			saved_game.write_chunk<int32_t>(
+			saved_game.write_chunk<int64_t>(
 				INT_ID('T', 'D', 'T', 'A'),
 				time);
 
@@ -270,7 +270,7 @@ void TIMER_Load( void )
 		//Read back all entries
 		for ( int i = 0; i < numTimers; i++ )
 		{
-			int		time = 0;
+			int64_t	time = 0;
 			char	tempBuffer[1024];	// Still ugly. Setting ourselves up for 007 AUF all over again. =)
 
 			assert (sizeof(g_timers[0]->time) == sizeof(time) );//make sure we're reading the same size as we wrote
@@ -298,7 +298,7 @@ void TIMER_Load( void )
 
 			tempBuffer[sg_buffer_size] = '\0';
 
-			saved_game.read_chunk<int32_t>(
+			saved_game.read_chunk<int64_t>(
 				INT_ID('T', 'D', 'T', 'A'),
 				time);
 
@@ -368,7 +368,7 @@ TIMER_Set
 -------------------------
 */
 
-void TIMER_Set( gentity_t *ent, const char *identifier, int duration )
+void TIMER_Set( gentity_t *ent, const char *identifier, int64_t duration )
 {
 	assert(ent->inuse);
 	gtimer_t *timer = TIMER_GetNew(ent->s.number, identifier);
@@ -386,13 +386,13 @@ TIMER_Get
 -------------------------
 */
 
-int	TIMER_Get( gentity_t *ent, const char *identifier )
+int64_t TIMER_Get( gentity_t *ent, const char *identifier )
 {
 	gtimer_t *timer = TIMER_GetExisting(ent->s.number, identifier);
 
 	if (!timer)
 	{
-		return -1;
+		return DF3_MsToUs( -1 );
 	}
 
 	return timer->time;
@@ -484,7 +484,7 @@ TIMER_Start
 -------------------------
 */
 
-qboolean TIMER_Start( gentity_t *self, const char *identifier, int duration )
+qboolean TIMER_Start( gentity_t *self, const char *identifier, int64_t duration )
 {
 	if ( TIMER_Done( self, identifier ) )
 	{

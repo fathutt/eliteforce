@@ -214,9 +214,9 @@ static inline void Game_NpcRunCivilianBehavior( int bState )
 extern gentity_t *NPC;
 extern gNPC_t *NPCInfo;
 extern usercmd_t ucmd;
-extern int delayedShutDown;
+extern int64_t delayedShutDown;
 extern qboolean NAV_DirSafe( gentity_t *self, vec3_t dir, float dist );
-extern void NPC_SetAnim( gentity_t *ent, int setAnimParts, int anim, int setAnimFlags, int iBlend );
+extern void NPC_SetAnim( gentity_t *ent, int setAnimParts, int anim, int setAnimFlags, int64_t iBlend );
 extern qboolean NPC_UpdateAngles( qboolean doPitch, qboolean doYaw );
 
 static inline int Game_NpcCanonicalWeapon( int weapon )
@@ -266,7 +266,7 @@ static inline void Game_NavFindCombatPointWaypoints( void )
 			assert( 0 );
 			level.combatPoints[i].waypoint = NAV::GetNearestNode( level.combatPoints[i].origin );
 			gi.Printf( S_COLOR_RED "ERROR: Combat Point at %s has no waypoint!\n", vtos( level.combatPoints[i].origin ) );
-			delayedShutDown = level.time + 100;
+			delayedShutDown = level.time + DF3_MsToUs( 100 );
 		}
 	}
 }
@@ -373,7 +373,7 @@ static inline void Game_NavWander( void )
 		{
 			STEER::Path( NPC );
 			STEER::AvoidCollisions( NPC );
-			if ( ( NPCInfo->aiFlags & NPCAI_BLOCKED ) && ( level.time - NPCInfo->blockedDebounceTime ) > 1000 )
+			if ( ( NPCInfo->aiFlags & NPCAI_BLOCKED ) && ( level.time - NPCInfo->blockedDebounceTime ) > DF3_MsToUs( 1000 ) )
 			{
 				HasPath = false;
 			}
@@ -382,7 +382,7 @@ static inline void Game_NavWander( void )
 	if ( !HasPath )
 	{
 		if ( NPCInfo->investigateDebounceTime < level.time ||
-			( ( NPCInfo->aiFlags & NPCAI_BLOCKED ) && ( level.time - NPCInfo->blockedDebounceTime ) > 1000 ) )
+			( ( NPCInfo->aiFlags & NPCAI_BLOCKED ) && ( level.time - NPCInfo->blockedDebounceTime ) > DF3_MsToUs( 1000 ) ) )
 		{
 			NPCInfo->aiFlags &= ~NPCAI_OFF_PATH;
 			NPCInfo->aiFlags &= ~NPCAI_WALKING;
@@ -393,12 +393,12 @@ static inline void Game_NavWander( void )
 				{
 					NPCInfo->aiFlags |= NPCAI_WALKING;
 				}
-				NPCInfo->investigateDebounceTime = level.time + Q_irand( 3000, 10000 );
+				NPCInfo->investigateDebounceTime = level.time + DF3_MsToUs( Q_irand( 3000, 10000 ) );
 				NAV::FindPath( NPC, NAV::ChooseRandomNeighbor( NAV::GetNearestNode( NPC ) ) );
 			}
 			else
 			{
-				NPCInfo->investigateDebounceTime = level.time + Q_irand( 2000, 10000 );
+				NPCInfo->investigateDebounceTime = level.time + DF3_MsToUs( Q_irand( 2000, 10000 ) );
 				NPC_SetAnim( NPC, SETANIM_BOTH, ( Q_irand( 0, 1 ) == 0 ) ? BOTH_GUARD_LOOKAROUND1 : BOTH_GUARD_IDLE1, SETANIM_FLAG_NORMAL, SETANIM_BLEND_DEFAULT );
 			}
 		}
@@ -479,7 +479,7 @@ extern qboolean NAV_MoveDirSafe( gentity_t *self, usercmd_t *cmd, float distScal
 
 static inline qboolean Game_AllowJediKataAndKick( void ) { return qtrue; }
 static inline qboolean Game_NavMoveDirSafe( gentity_t *self, usercmd_t *cmd, float distScale ) { return NAV_MoveDirSafe( self, cmd, distScale ); }
-static inline qboolean Game_NavHasBeenBlockedFor( gentity_t *self, int duration ) { return (qboolean)STEER::HasBeenBlockedFor( self, duration ); }
+static inline qboolean Game_NavHasBeenBlockedFor( gentity_t *self, int64_t duration ) { return (qboolean)STEER::HasBeenBlockedFor( self, duration ); }
 static inline qboolean Game_NavJediTryJumpToEnemy( void ) { return qfalse; }
 static inline qboolean Game_NavJediTryJumpBlocked( void ) { return qfalse; }
 static inline qboolean Game_NavJediFollowLeaderJump( void ) { return qfalse; }
@@ -647,7 +647,7 @@ static inline void Game_NavTrooperSteer( gentity_t *actor, gentity_t *npc, genti
 		{
 			moveSuccess = NAV::GoTo( npc, actor->pos1 );
 		}
-		if ( !moveSuccess || ( level.time - actor->lastMoveTime ) > 4000 )
+		if ( !moveSuccess || ( level.time - actor->lastMoveTime ) > DF3_MsToUs( 4000 ) )
 		{
 			*atPos = qtrue;
 		}
@@ -680,7 +680,7 @@ static inline void Game_NavAnimalSteer( gentity_t *ent, gentity_t *leader,
 		STEER::FollowLeader( ent, leader, followDist );
 		bool inSeekRange = ( curDist < followDist * 10.0f );
 		bool onNbrPoints = NAV::OnNeighboringPoints( NAV::GetNearestNode( ent ), leader->followPosWaypoint );
-		bool leaderStop = ( ( level.time - leader->lastMoveTime ) > 500 );
+		bool leaderStop = ( ( level.time - leader->lastMoveTime ) > DF3_MsToUs( 500 ) );
 		if ( inSeekRange || onNbrPoints )
 		{
 			NAV::ClearPath( ent );
@@ -727,7 +727,7 @@ static inline void Game_NavAnimalSteer( gentity_t *ent, gentity_t *leader,
 					{
 						ent->NPC->aiFlags |= NPCAI_WALKING;
 					}
-					ent->NPC->investigateDebounceTime = level.time + Q_irand( 3000, 10000 );
+					ent->NPC->investigateDebounceTime = level.time + DF3_MsToUs( Q_irand( 3000, 10000 ) );
 					NAV::FindPath( ent, NAV::ChooseRandomNeighbor( NAV::GetNearestNode( ent ) ) );
 				}
 				else if ( pathlessWander )
@@ -736,12 +736,12 @@ static inline void Game_NavAnimalSteer( gentity_t *ent, gentity_t *leader,
 					{
 						ent->NPC->aiFlags |= NPCAI_WALKING;
 					}
-					ent->NPC->investigateDebounceTime = level.time + Q_irand( 3000, 10000 );
+					ent->NPC->investigateDebounceTime = level.time + DF3_MsToUs( Q_irand( 3000, 10000 ) );
 					ent->NPC->aiFlags |= NPCAI_OFF_PATH;
 				}
 				else
 				{
-					ent->NPC->investigateDebounceTime = level.time + Q_irand( 2000, 6000 );
+					ent->NPC->investigateDebounceTime = level.time + DF3_MsToUs( Q_irand( 2000, 6000 ) );
 				}
 			}
 			else

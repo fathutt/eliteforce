@@ -60,7 +60,7 @@ void NPC_BSAdvanceFight (void)
 
 		NPC_SetMoveGoal( NPC, NPCInfo->captureGoal->currentOrigin, 16, qtrue );
 
-		NPCInfo->goalTime = level.time + 100000;
+		NPCInfo->goalTime = level.time + DF3_MsToUs( 100000 );
 	}
 
 //	NPC_BSRun();
@@ -208,7 +208,7 @@ void Disappear(gentity_t *self)
 //	ClientDisconnect(self);
 	self->s.eFlags |= EF_NODRAW;
 	self->e_ThinkFunc = thinkF_NULL;
-	self->nextthink = -1;
+	self->nextthink = DF3_MsToUs( -1 );
 }
 
 void MakeOwnerInvis (gentity_t *self);
@@ -219,12 +219,12 @@ void BeamOut (gentity_t *self)
 /*
 	tent->owner = self;
 	tent->think = MakeOwnerInvis;
-	tent->nextthink = level.time + 1800;
+	tent->nextthink = level.time + DF3_MsToUs( 1800 );
 	//G_AddEvent( ent, EV_PLAYER_TELEPORT, 0 );
 	tent = G_TempEntity( self->client->pcurrentOrigin, EV_PLAYER_TELEPORT );
 */
 	//fixme: doesn't actually go away!
-	self->nextthink = level.time + 1500;
+	self->nextthink = level.time + DF3_MsToUs( 1500 );
 	self->e_ThinkFunc = thinkF_Disappear;
 	self->client->playerTeam = TEAM_FREE;
 	self->svFlags |= SVF_BEAMING;
@@ -241,7 +241,7 @@ void NPC_BSCinematic( void )
 	{
 		if (TIMER_Done(NPC, "NoAnimFireDelay"))
 		{
-			TIMER_Set(NPC, "NoAnimFireDelay", NPC_AttackDebounceForWeapon());
+			TIMER_Set(NPC, "NoAnimFireDelay", DF3_MsToUs( NPC_AttackDebounceForWeapon() ));
 			FireWeapon(NPC, (qboolean)((NPCInfo->scriptFlags&SCF_ALT_FIRE) != 0));
 		}
 	}
@@ -505,11 +505,11 @@ qboolean NPC_CheckInvestigate( int alertEventNum )
 		VectorCopy( soundPos, NPCInfo->investigateGoal );
 		if ( NPCInfo->investigateCount > 20 )
 		{
-			NPCInfo->investigateDebounceTime = level.time + 10000;
+			NPCInfo->investigateDebounceTime = level.time + DF3_MsToUs( 10000 );
 		}
 		else
 		{
-			NPCInfo->investigateDebounceTime = level.time + (NPCInfo->investigateCount*500);
+			NPCInfo->investigateDebounceTime = level.time + DF3_MsToUs( NPCInfo->investigateCount*500 );
 		}
 		NPCInfo->tempBehavior = BS_INVESTIGATE;
 		return qtrue;
@@ -595,7 +595,7 @@ void NPC_BSFollowLeader_UpdateEnemy(void)
 		NPC_CheckEnemy( (qboolean)(NPCInfo->confusionTime<level.time), qfalse );//don't find new enemy if this is tempbehav
 		if ( NPC->enemy )
 		{//just found one
-			NPCInfo->enemyCheckDebounceTime = level.time + Q_irand( 3000, 10000 );
+			NPCInfo->enemyCheckDebounceTime = level.time + DF3_MsToUs( Q_irand( 3000, 10000 ) );
 		}
 		else
 		{
@@ -615,9 +615,9 @@ void NPC_BSFollowLeader_UpdateEnemy(void)
 					{
 						//FIXME: what if can't actually see enemy, don't know where he is... should we make them just become very alert and start looking for him?  Or just let combat AI handle this... (act as if you lost him)
 						G_SetEnemy( NPC, level.alertEvents[eventID].owner );
-						NPCInfo->enemyCheckDebounceTime = level.time + Q_irand( 3000, 10000 );
+						NPCInfo->enemyCheckDebounceTime = level.time + DF3_MsToUs( Q_irand( 3000, 10000 ) );
 						NPCInfo->enemyLastSeenTime = level.time;
-						TIMER_Set( NPC, "attackDelay", Q_irand( 500, 1000 ) );
+						TIMER_Set( NPC, "attackDelay", DF3_MsToUs( Q_irand( 500, 1000 ) ) );
 					}
 				}
 
@@ -633,7 +633,7 @@ void NPC_BSFollowLeader_UpdateEnemy(void)
 				&& NPC->client->leader->enemy->health > 0 )
 			{
 				G_SetEnemy( NPC, NPC->client->leader->enemy );
-				NPCInfo->enemyCheckDebounceTime = level.time + Q_irand( 3000, 10000 );
+				NPCInfo->enemyCheckDebounceTime = level.time + DF3_MsToUs( Q_irand( 3000, 10000 ) );
 				NPCInfo->enemyLastSeenTime = level.time;
 			}
 		}
@@ -643,9 +643,9 @@ void NPC_BSFollowLeader_UpdateEnemy(void)
 		if ( NPC->enemy->health <= 0 || (NPC->enemy->flags&FL_NOTARGET) )
 		{
 			G_ClearEnemy( NPC );
-			if ( NPCInfo->enemyCheckDebounceTime > level.time + 1000 )
+			if ( NPCInfo->enemyCheckDebounceTime > level.time + DF3_MsToUs( 1000 ) )
 			{
-				NPCInfo->enemyCheckDebounceTime = level.time + Q_irand( 1000, 2000 );
+				NPCInfo->enemyCheckDebounceTime = level.time + DF3_MsToUs( Q_irand( 1000, 2000 ) );
 			}
 		}
 		else if ( NPC->client->ps.weapon && NPCInfo->enemyCheckDebounceTime < level.time )
@@ -1098,7 +1098,7 @@ void NPC_BSSearch (void)
 			{
 				NPC_SetAnim(NPC, SETANIM_BOTH, BOTH_GUARD_IDLE1, SETANIM_FLAG_NORMAL);
 			}
-			NPCInfo->investigateDebounceTime = level.time + Q_irand(3000, 10000);
+			NPCInfo->investigateDebounceTime = level.time + DF3_MsToUs( Q_irand(3000, 10000) );
 		}
 		else
 		{
@@ -1386,7 +1386,7 @@ void NPC_Surrender( void )
 	{
 		WP_DropWeapon( NPC, NULL );
 	}
-	if ( NPCInfo->surrenderTime < level.time - 5000 )
+	if ( NPCInfo->surrenderTime < level.time - DF3_MsToUs( 5000 ) )
 	{//haven't surrendered for at least 6 seconds, tell them what you're doing
 		//FIXME: need real dialogue EV_SURRENDER
 		NPCInfo->blockedSpeechDebounceTime = 0;//make sure we say this
@@ -1397,12 +1397,12 @@ void NPC_Surrender( void )
 	//------------------------------------------------------
 	if (NPCInfo->surrenderTime>level.time)
 	{
-		if (NPC->client->ps.torsoAnim==BOTH_COWER1_START && NPC->client->ps.torsoAnimTimer<=100)
+		if (NPC->client->ps.torsoAnim==BOTH_COWER1_START && NPC->client->ps.torsoAnimTimer<=DF3_MsToUs( 100 ))
 		{
 		 	NPC_SetAnim( NPC, SETANIM_BOTH, BOTH_COWER1, SETANIM_FLAG_HOLD|SETANIM_FLAG_OVERRIDE );
 	 	 	NPCInfo->surrenderTime = level.time + NPC->client->ps.torsoAnimTimer;
 		}
- 		if (NPC->client->ps.torsoAnim==BOTH_COWER1 && NPC->client->ps.torsoAnimTimer<=100)
+ 		if (NPC->client->ps.torsoAnim==BOTH_COWER1 && NPC->client->ps.torsoAnimTimer<=DF3_MsToUs( 100 ))
 		{
 			NPC_SetAnim( NPC, SETANIM_BOTH, BOTH_COWER1_STOP, SETANIM_FLAG_HOLD|SETANIM_FLAG_OVERRIDE );
 		 	NPCInfo->surrenderTime = level.time + NPC->client->ps.torsoAnimTimer;
@@ -1432,10 +1432,10 @@ void NPC_Surrender( void )
 			else
 			{
 				NPC_SetAnim( NPC, SETANIM_TORSO, TORSO_SURRENDER_START, SETANIM_FLAG_HOLD|SETANIM_FLAG_OVERRIDE );
-				NPC->client->ps.torsoAnimTimer = Q_irand(3000, 8000);				// Pretend the anim lasts longer
+				NPC->client->ps.torsoAnimTimer = DF3_MsToUs( Q_irand(3000, 8000) );				// Pretend the anim lasts longer
 			}
 		}
-	 	NPCInfo->surrenderTime = level.time + NPC->client->ps.torsoAnimTimer + 1000;
+	 	NPCInfo->surrenderTime = level.time + NPC->client->ps.torsoAnimTimer + DF3_MsToUs( 1000 );
 	}
 }
 
@@ -1451,7 +1451,7 @@ qboolean NPC_CheckSurrender( void )
 		&& NPC->client->ps.groundEntityNum != ENTITYNUM_NONE //not in the air
 		&& !NPC->client->ps.weaponTime && !PM_InKnockDown( &NPC->client->ps )//not firing and not on the ground
 		&& NPC->enemy && NPC->enemy->client && NPC->enemy->enemy == NPC && NPC->enemy->s.weapon != WP_NONE && (NPC->enemy->s.weapon != WP_MELEE || (NPC->enemy->client->NPC_class == CLASS_RANCOR||NPC->enemy->client->NPC_class == CLASS_WAMPA) )//enemy is using a weapon or is a Rancor or Wampa
-		&& NPC->enemy->health > 20 && NPC->enemy->painDebounceTime < level.time - 3000 && NPC->enemy->client->ps.forcePowerDebounce[FP_SABER_DEFENSE] < level.time - 1000 )
+		&& NPC->enemy->health > 20 && NPC->enemy->painDebounceTime < level.time - DF3_MsToUs( 3000 ) && NPC->enemy->client->ps.forcePowerDebounce[FP_SABER_DEFENSE] < level.time - DF3_MsToUs( 1000 ) )
 	{//don't surrender if scripted to run somewhere or if we're in the air or if we're busy or if we don't have an enemy or if the enemy is not mad at me or is hurt or not a threat or busy being attacked
 		//FIXME: even if not in a group, don't surrender if there are other enemies in the PVS and within a certain range?
 		if ( NPC->s.weapon != WP_ROCKET_LAUNCHER
@@ -1557,7 +1557,7 @@ void NPC_JawaFleeSound( void )
 	{//ooteenee!!!!
 		//Com_Printf( "ooteenee!!!!\n" );
 		G_SoundOnEnt(NPC, CHAN_VOICE, "sound/chars/jawa/misc/ooh-tee-nee.wav" );
-		NPCInfo->blockedSpeechDebounceTime = level.time + 2000;
+		NPCInfo->blockedSpeechDebounceTime = level.time + DF3_MsToUs( 2000 );
 	}
 }
 
@@ -1586,7 +1586,7 @@ qboolean NPC_BSFlee( void )
 	{
 		NPCInfo->enemyLastSeenTime = level.time;
 	}
-	enemyRecentlySeen = (NPC->enemy && (level.time - NPCInfo->enemyLastSeenTime)<3000);
+	enemyRecentlySeen = (NPC->enemy && (level.time - NPCInfo->enemyLastSeenTime)<DF3_MsToUs( 3000 ));
 	if (enemyRecentlySeen)
 	{
 		if (NPC->enemy->client && NPC->enemy->client->NPC_class==CLASS_RANCOR)
@@ -1618,14 +1618,14 @@ qboolean NPC_BSFlee( void )
 			NPCInfo->goalEntity = foundWeap;	// Change Our Target Goal
 			NPCInfo->goalRadius	= 30.0f;		// 30 good enough?
 
-			TIMER_Set(NPC, "CheckForWeaponToPickup", Q_irand(1000, 5000) * 10);
+			TIMER_Set(NPC, "CheckForWeaponToPickup", DF3_MsToUs( Q_irand(1000, 5000) * 10 ));
 		}
 
 		// Look Again Soon
 		//-----------------
 		else
 		{
-			TIMER_Set(NPC, "CheckForWeaponToPickup", Q_irand(1000, 5000));
+			TIMER_Set(NPC, "CheckForWeaponToPickup", DF3_MsToUs( Q_irand(1000, 5000) ));
 		}
 	}
 
@@ -1660,8 +1660,8 @@ qboolean NPC_BSFlee( void )
 		if ( TIMER_Done( NPC, "panic" ) )
 		{
 			//done panicking, time to realize we're dogmeat, if we haven't been able to flee for a few seconds
-			if ((level.time-NPC->lastMoveTime)>3000
-				&& (level.time-NPCInfo->surrenderTime) > 3000 )//and haven't just finished surrendering
+			if ((level.time-NPC->lastMoveTime)>DF3_MsToUs( 3000 )
+				&& (level.time-NPCInfo->surrenderTime) > DF3_MsToUs( 3000 ) )//and haven't just finished surrendering
 			{
 				NPC_FaceEnemy();
 				NPC_Surrender();
@@ -1672,7 +1672,7 @@ qboolean NPC_BSFlee( void )
 		//------------------------------------
 		if ((!hasEscapePoint || reachedEscapePoint) && TIMER_Done(NPC, "FindNewEscapePointDebounce"))
 		{
-			TIMER_Set(NPC, "FindNewEscapePointDebounce", 2500);
+			TIMER_Set(NPC, "FindNewEscapePointDebounce", DF3_MsToUs( 2500 ));
 
 			int escapePoint = NPC_FindCombatPoint(
 				NPC->currentOrigin,
@@ -1711,7 +1711,7 @@ qboolean NPC_BSFlee( void )
 	return qfalse;
 }
 
-void NPC_StartFlee( gentity_t *enemy, vec3_t dangerPoint, int dangerLevel, int fleeTimeMin, int fleeTimeMax )
+void NPC_StartFlee( gentity_t *enemy, vec3_t dangerPoint, int dangerLevel, int64_t fleeTimeMin, int64_t fleeTimeMax )
 {
 	if ( Q3_TaskIDPending( NPC, TID_MOVE_NAV ) )
 	{//running somewhere that a script requires us to go, don't interrupt that!
@@ -1783,15 +1783,15 @@ void NPC_StartFlee( gentity_t *enemy, vec3_t dangerPoint, int dangerLevel, int f
 	}
 
 	//FIXME: localize this Timer?
-	TIMER_Set( NPC, "attackDelay", Q_irand( 500, 2500 ) );
+	TIMER_Set( NPC, "attackDelay", DF3_MsToUs( Q_irand( 500, 2500 ) ) );
 	//FIXME: is this always applicable?
 	NPCInfo->squadState = SQUAD_RETREAT;
-	TIMER_Set( NPC, "flee", Q_irand( fleeTimeMin, fleeTimeMax ) );
-	TIMER_Set( NPC, "panic", Q_irand( 1000, 4000 ) );//how long to wait before trying to nav to a dropped weapon
+	TIMER_Set( NPC, "flee", DF3_MsToUs( Q_irand( DF3_UsToMs( fleeTimeMin ), DF3_UsToMs( fleeTimeMax ) ) ) );
+	TIMER_Set( NPC, "panic", DF3_MsToUs( Q_irand( 1000, 4000 ) ) );//how long to wait before trying to nav to a dropped weapon
 	TIMER_Set( NPC, "duck", 0 );
 }
 
-void G_StartFlee( gentity_t *self, gentity_t *enemy, vec3_t dangerPoint, int dangerLevel, int fleeTimeMin, int fleeTimeMax )
+void G_StartFlee( gentity_t *self, gentity_t *enemy, vec3_t dangerPoint, int dangerLevel, int64_t fleeTimeMin, int64_t fleeTimeMax )
 {
 	if ( !self->NPC )
 	{//player

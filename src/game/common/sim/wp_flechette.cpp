@@ -145,12 +145,12 @@ void prox_mine_think( gentity_t *ent )
 	{
 //		G_Sound( ent, G_SoundIndex( "sound/weapons/flechette/warning.wav" ));
 		ent->e_ThinkFunc = thinkF_WP_Explode;
-		ent->nextthink = level.time + 200;
+		ent->nextthink = level.time + DF3_MsToUs( 200 );
 	}
 	else
 	{
 		// we probably don't need to do this thinking logic very often...maybe this is fast enough?
-		ent->nextthink = level.time + 500;
+		ent->nextthink = level.time + DF3_MsToUs( 500 );
 	}
 }
 
@@ -178,10 +178,10 @@ void prox_mine_stick( gentity_t *self, gentity_t *other, trace_t *trace )
 	WP_Stick( self, trace );
 
 	self->e_ThinkFunc = thinkF_prox_mine_think;
-	self->nextthink = level.time + 450;
+	self->nextthink = level.time + DF3_MsToUs( 450 );
 
 	// sticks for twenty seconds, then auto blows.
-	self->delay = level.time + 20000;
+	self->delay = level.time + DF3_MsToUs( 20000 );
 
 	gi.linkentity( self );
 }

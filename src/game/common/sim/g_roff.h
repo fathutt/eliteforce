@@ -47,7 +47,7 @@ typedef struct roff_list_s
 	char	*fileName;		// roff key
 	int		frames;			// number of roff entries
 	void	*data;			// move_rotate2_t list
-	int		mFrameTime;		// frame time in ms
+	int64_t	mFrameTime;		// frame time in us
 	float	mLerp;			// Lerp rate (FPS)
 	int		mNumNoteTracks;
 	char	**mNoteTrackIndexes;

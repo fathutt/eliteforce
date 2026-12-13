@@ -70,7 +70,7 @@ extern void G_RunFrameGameAfterGroups( void );
 extern void G_RunFrameGamePlayerNav( gentity_t *ent );
 extern void G_RunFrameGameShowNavDebug( gentity_t *ent );
 
-int		eventClearTime = 0;
+int64_t	eventClearTime = 0;
 
 
 #define	STEPSIZE		18
@@ -236,14 +236,14 @@ extern char *G_GetLocationForEnt( gentity_t *ent );
 extern void CP_FindCombatPointWaypoints( void );
 extern qboolean InFront( vec3_t spot, vec3_t from, vec3_t fromAngles, float threshHold = 0.0f );
 
-void G_RunFrame (int levelTime);
+void G_RunFrame (int64_t levelTime);
 void PrintEntClassname( int gentNum );
 void ClearNPCGlobals( void );
 extern void AI_UpdateGroups( void );
 
 void ClearPlayerAlertEvents( void );
 extern void NPC_ShowDebugInfo (void);
-extern int killPlayerTimer;
+extern int64_t killPlayerTimer;
 
 /*
 static void G_DynamicMusicUpdate( usercmd_t *ucmd )
@@ -313,7 +313,7 @@ static void G_DynamicMusicUpdate( void )
 		return;
 	}
 
-	level.dmBeatTime = level.time + 1000;//1 second beats
+	level.dmBeatTime = level.time + DF3_MsToUs( 1000 );//1 second beats
 
 	if ( player->health <= 20 )
 	{
@@ -388,10 +388,10 @@ static void G_DynamicMusicUpdate( void )
 					continue;
 				}
 				//okay, they're in my PVS, but how close are they?  Are they actively attacking me?
-				if ( !ent->client && ent->s.weapon == WP_TURRET && ent->fly_sound_debounce_time && ent->fly_sound_debounce_time - level.time < 10000 )
+				if ( !ent->client && ent->s.weapon == WP_TURRET && ent->fly_sound_debounce_time && ent->fly_sound_debounce_time - level.time < DF3_MsToUs( 10000 ) )
 				{//a turret that shot at me less than ten seconds ago
 				}
-				else if ( ent->client && ent->client->ps.lastShotTime && ent->client->ps.lastShotTime - level.time < 10000 )
+				else if ( ent->client && ent->client->ps.lastShotTime && ent->client->ps.lastShotTime - level.time < DF3_MsToUs( 10000 ) )
 				{//an NPC that shot at me less than ten seconds ago
 				}
 				else
@@ -434,7 +434,7 @@ static void G_DynamicMusicUpdate( void )
 
 		if ( ent->health <= 0 )
 		{//dead
-			if ( !ent->client || level.time - ent->s.time > 10000 )
+			if ( !ent->client || level.time - ent->s.time > DF3_MsToUs( 10000 ) )
 			{//corpse has been dead for more than 10 seconds
 				//FIXME: coming across corpses should cause danger sounds too?
 				continue;
@@ -511,11 +511,11 @@ static void G_DynamicMusicUpdate( void )
 			}
 			if ( danger > 3 )
 			{
-				level.dmDebounceTime = level.time + 5000;
+				level.dmDebounceTime = level.time + DF3_MsToUs( 5000 );
 			}
 			else
 			{
-				level.dmDebounceTime = level.time + 2000 + 1000*danger;
+				level.dmDebounceTime = level.time + DF3_MsToUs( 2000 ) + 1000*danger;
 			}
 		}
 		else
@@ -808,7 +808,7 @@ extern void G_ResetActiveState( void );
 extern void NAV_ResetLevelState( void );
 extern void WP_ResetSaberState( void );
 
-extern int groupSpeechDebounceTime[];
+extern int64_t groupSpeechDebounceTime[];
 extern gentity_t *NPC;
 extern gNPC_t *NPCInfo;
 extern gclient_t *client;
@@ -821,7 +821,7 @@ extern usercmd_t _saved_ucmd;
 extern float g_crosshairEntDist;
 extern int g_crosshairSameEntTime;
 extern int g_crosshairEntNum;
-extern int g_crosshairEntTime;
+extern int64_t g_crosshairEntTime;
 extern qboolean showBBoxes;
 extern int teamNumbers[];
 extern int teamStrength[];
@@ -847,7 +847,7 @@ void Game_ResetLevelState( void )
 	eventClearTime = 0;
 	player = NULL;
 
-	memset( groupSpeechDebounceTime, 0, TEAM_NUM_TEAMS * sizeof( int ) );
+	memset( groupSpeechDebounceTime, 0, TEAM_NUM_TEAMS * sizeof( int64_t ) );
 	NPC = NULL;
 	NPCInfo = NULL;
 	client = NULL;
@@ -891,7 +891,7 @@ void Game_ResetLevelState( void )
 	G_ResetGameLevelState();
 }
 
-void InitGame(  const char *mapname, const char *spawntarget, int checkSum, const char *entities, int levelTime, int randomSeed, int globalTime, SavedGameJustLoaded_e eSavedGameJustLoaded, qboolean qbLoadTransition )
+void InitGame(  const char *mapname, const char *spawntarget, int checkSum, const char *entities, int64_t levelTime, int randomSeed, int64_t globalTime, SavedGameJustLoaded_e eSavedGameJustLoaded, qboolean qbLoadTransition )
 {
 	// ARC-85: explicit reset of all mutable level globals and function-local
 	// statics before any level data or entities are loaded.
@@ -1163,7 +1163,7 @@ static void G_CheckSpecialPersistentEvents( gentity_t *ent )
 	}
 	if ( ent->s.eType == ET_MISSILE && ent->s.weapon == WP_THERMAL && ent->s.pos.trType == TR_STATIONARY )
 	{
-		if ( eventClearTime == level.time + ALERT_CLEAR_TIME )
+		if ( eventClearTime == level.time + DF3_MsToUs( ALERT_CLEAR_TIME ) )
 		{//events were just cleared out so add me again
 			AddSoundEvent( ent->owner, ent->currentOrigin, ent->splashRadius*2, AEL_DANGER, qfalse, qtrue );
 			AddSightEvent( ent->owner, ent->currentOrigin, ent->splashRadius*2, AEL_DANGER );
@@ -1171,7 +1171,7 @@ static void G_CheckSpecialPersistentEvents( gentity_t *ent )
 	}
 	if ( ent->forcePushTime >= level.time )
 	{//being pushed
-		if ( eventClearTime == level.time + ALERT_CLEAR_TIME )
+		if ( eventClearTime == level.time + DF3_MsToUs( ALERT_CLEAR_TIME ) )
 		{//events were just cleared out so add me again
 			//NOTE: presumes the player did the pushing, this is not always true, but shouldn't really matter?
 			if ( ent->item && ent->item->giTag == INV_SECURITY_KEY )
@@ -1410,14 +1410,14 @@ void G_PlayerGuiltDeath( void )
 		}
 		//play the "what have I done?!" anim
 		NPC_SetAnim( player, SETANIM_BOTH, BOTH_FORCEHEAL_START, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
-		player->client->ps.legsAnimTimer = player->client->ps.torsoAnimTimer = -1;
+		player->client->ps.legsAnimTimer = player->client->ps.torsoAnimTimer = DF3_MsToUs( -1 );
 		//look at yourself
 		player->client->ps.stats[STAT_DEAD_YAW] = player->client->ps.viewangles[YAW]+180;
 	}
 }
-extern void NPC_SetAnim(gentity_t	*ent,int setAnimParts,int anim,int setAnimFlags, int iBlend);
+extern void NPC_SetAnim(gentity_t	*ent,int setAnimParts,int anim,int setAnimFlags, int64_t iBlend);
 extern void G_MakeTeamVulnerable( void );
-int killPlayerTimer = 0;
+int64_t killPlayerTimer = 0;
 static void G_CheckEndLevelTimers( gentity_t *ent )
 {
 	if ( killPlayerTimer && level.time > killPlayerTimer )
@@ -1430,7 +1430,7 @@ static void G_CheckEndLevelTimers( gentity_t *ent )
 			//cg.missionStatusShow = qtrue;
 			statusTextIndex = MISSIONFAILED_TURNED;
 			//debounce respawn time
-			ent->client->respawnTime = level.time + 2000;
+			ent->client->respawnTime = level.time + DF3_MsToUs( 2000 );
 			//stop all scripts
 			stop_icarus = qtrue;
 			//make the team killable
@@ -1491,7 +1491,7 @@ class CGameRagDollUpdateParams : public CRagDollUpdateParams
 	{
 		if (!bbox)
 		{
-			CG_TestLine(p1, p2, 50, color, 1);
+			CG_TestLine(p1, p2, DF3_MsToUs( 50 ), color, 1);
 		}
 		return;
 	}
@@ -1520,8 +1520,8 @@ static const char *g_effectorStringTable[] =
 };
 
 extern qboolean G_StandardHumanoid( gentity_t *self );
-extern void PM_SetTorsoAnimTimer( gentity_t *ent, int *torsoAnimTimer, int time );
-extern void PM_SetLegsAnimTimer( gentity_t *ent, int *legsAnimTimer, int time );
+extern void PM_SetTorsoAnimTimer( gentity_t *ent, int64_t *torsoAnimTimer, int64_t time );
+extern void PM_SetLegsAnimTimer( gentity_t *ent, int64_t *legsAnimTimer, int64_t time );
 
 static void G_BodyDragUpdate(gentity_t *ent, gentity_t *dragger)
 {
@@ -1615,7 +1615,7 @@ qboolean G_RagDoll(gentity_t *ent, vec3_t forcedAngles)
 		!ent->client ||
 		ent->health > 0 ||
 		ent->client->noRagTime >= level.time ||
-		ent->client->noRagTime==-1 ||
+		ent->client->noRagTime==DF3_MsToUs( -1 ) ||
 		(ent->s.powerups & (1 << PW_DISRUPTION)) ||
 		!ent->e_DieFunc ||
  		ent->playerModel < 0 ||
@@ -1783,7 +1783,7 @@ qboolean G_RagDoll(gentity_t *ent, vec3_t forcedAngles)
 
 			if (gi.G2API_GetBoneAnim(&ent->ghoul2[0], "model_root", (cg.time?cg.time:level.time), &currentFrame, &startFrame, &endFrame, &flags, &animSpeed, NULL))
 			{ //lock the anim on the current frame.
-				int blendTime = 500;
+				int64_t blendTime = DF3_MsToUs( 500 );
 
 				gi.G2API_SetBoneAnim(&ent->ghoul2[0], "lower_lumbar", currentFrame, currentFrame+1, flags, animSpeed,(cg.time?cg.time:level.time), currentFrame, blendTime);
 				gi.G2API_SetBoneAnim(&ent->ghoul2[0], "model_root", currentFrame, currentFrame+1, flags, animSpeed, (cg.time?cg.time:level.time), currentFrame, blendTime);
@@ -1792,10 +1792,10 @@ qboolean G_RagDoll(gentity_t *ent, vec3_t forcedAngles)
 		}
 #endif
 
-		gi.G2API_SetBoneAngles( &ent->ghoul2[ent->playerModel], "upper_lumbar", vec3_origin, BONE_ANGLES_POSTMULT, POSITIVE_X, NEGATIVE_Y, NEGATIVE_Z, NULL, 100, (cg.time?cg.time:level.time) );
-		gi.G2API_SetBoneAngles( &ent->ghoul2[ent->playerModel], "lower_lumbar", vec3_origin, BONE_ANGLES_POSTMULT, POSITIVE_X, NEGATIVE_Y, NEGATIVE_Z, NULL, 100, (cg.time?cg.time:level.time) );
-		gi.G2API_SetBoneAngles( &ent->ghoul2[ent->playerModel], "thoracic", vec3_origin, BONE_ANGLES_POSTMULT, POSITIVE_X, NEGATIVE_Y, NEGATIVE_Z, NULL, 100, (cg.time?cg.time:level.time) );
-		gi.G2API_SetBoneAngles( &ent->ghoul2[ent->playerModel], "cervical", vec3_origin, BONE_ANGLES_POSTMULT, POSITIVE_X, NEGATIVE_Y, NEGATIVE_Z, NULL, 100, (cg.time?cg.time:level.time) );
+		gi.G2API_SetBoneAngles( &ent->ghoul2[ent->playerModel], "upper_lumbar", vec3_origin, BONE_ANGLES_POSTMULT, POSITIVE_X, NEGATIVE_Y, NEGATIVE_Z, NULL, DF3_MsToUs( 100 ), (cg.time?cg.time:level.time) );
+		gi.G2API_SetBoneAngles( &ent->ghoul2[ent->playerModel], "lower_lumbar", vec3_origin, BONE_ANGLES_POSTMULT, POSITIVE_X, NEGATIVE_Y, NEGATIVE_Z, NULL, DF3_MsToUs( 100 ), (cg.time?cg.time:level.time) );
+		gi.G2API_SetBoneAngles( &ent->ghoul2[ent->playerModel], "thoracic", vec3_origin, BONE_ANGLES_POSTMULT, POSITIVE_X, NEGATIVE_Y, NEGATIVE_Z, NULL, DF3_MsToUs( 100 ), (cg.time?cg.time:level.time) );
+		gi.G2API_SetBoneAngles( &ent->ghoul2[ent->playerModel], "cervical", vec3_origin, BONE_ANGLES_POSTMULT, POSITIVE_X, NEGATIVE_Y, NEGATIVE_Z, NULL, DF3_MsToUs( 100 ), (cg.time?cg.time:level.time) );
 
 		VectorCopy(G2Angles, tParms.angles);
 		VectorCopy(usedOrg, tParms.position);
@@ -1894,7 +1894,7 @@ qboolean G_RagDoll(gentity_t *ent, vec3_t forcedAngles)
 				gi.G2API_RagPCJConstraint(ent->ghoul2, "rhumerus", pcjMin, pcjMax);
 				gi.G2API_RagPCJConstraint(ent->ghoul2, "rradius", pcjMin, pcjMax);
 
-				ent->client->overridingBones = level.time + 2000;
+				ent->client->overridingBones = DF3_UsToMs( level.time + DF3_MsToUs( 2000 ) );
 
 				//hit the thoracic velocity to the hand point
 				VectorSubtract(bOrg, thorPoint, hands);
@@ -1939,7 +1939,7 @@ qboolean G_RagDoll(gentity_t *ent, vec3_t forcedAngles)
 						}
 					}
 				}
-				ent->client->ragLastOriginTime = level.time + 1000;
+				ent->client->ragLastOriginTime = level.time + DF3_MsToUs( 1000 );
 			}
 		}
 		else if (ent->client->overridingBones)
@@ -1968,7 +1968,7 @@ qboolean G_RagDoll(gentity_t *ent, vec3_t forcedAngles)
 			VectorSet(pcjMax,90.0f,20.0f,-20.0f);
 			gi.G2API_RagPCJConstraint(ent->ghoul2, "rradius", pcjMin, pcjMax);
 
-			if (ent->client->overridingBones < level.time)
+			if (DF3_MsToUs( ent->client->overridingBones ) < level.time)
 			{
 				gi.G2API_RagForceSolve(ent->ghoul2, qfalse);
 				ent->client->overridingBones = 0;
@@ -2026,7 +2026,7 @@ int navTime = 0;
 #endif//	AI_TIMERS
 
 
-void G_RunFrame( int levelTime ) {
+void G_RunFrame( int64_t levelTime ) {
 	int			i;
 	gentity_t	*ent;
 	int			ents_inuse=0; // someone's gonna be pissed I put this here...
@@ -2064,7 +2064,7 @@ void G_RunFrame( int levelTime ) {
 
 	if (player && gi.WE_IsShaking(player->currentOrigin))
 	{
- 	  	CGCam_Shake(0.45f, 100);
+ 	  	CGCam_Shake(0.45f, DF3_MsToUs( 100 ));
 	}
 
 	AI_UpdateGroups();
@@ -2255,7 +2255,7 @@ void G_RunFrame( int levelTime ) {
 	}
 #endif//	AI_TIMERS
 
-extern int delayedShutDown;
+extern int64_t delayedShutDown;
 	if ( g_delayedShutdown->integer && delayedShutDown != 0 && delayedShutDown < level.time )
 	{
 		assert(0);

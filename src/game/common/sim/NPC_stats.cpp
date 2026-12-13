@@ -91,9 +91,9 @@ extern stringID_table_t FPTable[];
 NPC_ReactionTime
 */
 //FIXME use grandom in here
-int NPC_ReactionTime ( void )
+int64_t NPC_ReactionTime ( void )
 {
-	return 200 * ( 6 - NPCInfo->stats.reactions );
+	return DF3_MsToUs( 200 * ( 6 - NPCInfo->stats.reactions ) );
 }
 
 //
@@ -1038,15 +1038,15 @@ qboolean G_ParseAnimationFile(int glaIndex, const char *skeletonName, int fileIn
 		{//backwards
 			lerp = floor(1000.0f / fps);
 			assert(lerp > -32767 && lerp < 32767);
-			animations[animNum].frameLerp = lerp;
-			assert(animations[animNum].frameLerp <= 1);
+			animations[animNum].frameLerp = DF3_MsToUs( lerp );
+			assert(animations[animNum].frameLerp <= DF3_MsToUs( 1 ));
 		}
 		else
 		{
 			lerp = ceil(1000.0f / fps);
 			assert(lerp > -32767 && lerp < 32767);
-			animations[animNum].frameLerp = lerp;
-			assert(animations[animNum].frameLerp >= 1);
+			animations[animNum].frameLerp = DF3_MsToUs( lerp );
+			assert(animations[animNum].frameLerp >= DF3_MsToUs( 1 ));
 		}
 
 /*		lerp = ceil(1000.0f / Q_fabs(fps));
@@ -1126,7 +1126,7 @@ int		G_ParseAnimFileSet(const char *skeletonName, const char *modelName)
 			animations[i].firstFrame	= 0;
 			animations[i].numFrames		= 0;
 			animations[i].loopFrames	= -1;
-			animations[i].frameLerp		= 100;
+			animations[i].frameLerp		= DF3_MsToUs( 100 );
 //			animations[i].initialLerp	= 100;
 			animations[i].glaIndex		= 0;
 		}
@@ -3727,7 +3727,7 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 					SkipRestOfLine( &p );
 					continue;
 				}
-				NPC->client->ps.forcePowerRegenRate = n;
+				NPC->client->ps.forcePowerRegenRate = DF3_MsToUs( n );
 				continue;
 			}
 

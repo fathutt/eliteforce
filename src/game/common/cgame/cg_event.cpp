@@ -104,7 +104,7 @@ void CG_ItemPickup( int itemNum, qboolean bHadItem ) {
 			{
 //				Com_Printf("%s %s\n", text, data );
 				cgi_Cvar_Set( "cg_WeaponPickupText", va("%s %s\n", text, data));
-				cg.weaponPickupTextTime	= cg.time + 5000;
+				cg.weaponPickupTextTime	= cg.time + DF3_MsToUs( 5000 );
 			}
 		}
 	}
@@ -386,9 +386,9 @@ void CG_EntityEvent( centity_t *cent, vec3_t position ) {
 	case EV_STEP_16:		// smooth out step up transitions
 		DEBUGNAME("EV_STEP");
 	{
-		float	oldStep;
-		int		delta;
-		int		step;
+		float		oldStep;
+		int64_t	delta;
+		int			step;
 
 		if ( clientNum != cg.predicted_player_state.clientNum ) {
 			break;
@@ -401,7 +401,7 @@ void CG_EntityEvent( centity_t *cent, vec3_t position ) {
 		// check for stepping up before a previous step is completed
 		delta = cg.time - cg.stepTime;
 		if (delta < STEP_TIME) {
-			oldStep = cg.stepChange * (STEP_TIME - delta) / STEP_TIME;
+			oldStep = cg.stepChange * DF3_UsRatio( STEP_TIME - delta, STEP_TIME );
 		} else {
 			oldStep = 0;
 		}
@@ -619,7 +619,7 @@ void CG_EntityEvent( centity_t *cent, vec3_t position ) {
 		break;
 
 	case EV_BATTERIES_CHARGED:
-		cg.batteryChargeTime = cg.time + 3000;
+		cg.batteryChargeTime = cg.time + DF3_MsToUs( 3000 );
 		cgi_S_StartSound( vec3_origin, es->number, CHAN_AUTO, cgs.media.batteryChargeSound );
 		break;
 
@@ -629,7 +629,7 @@ void CG_EntityEvent( centity_t *cent, vec3_t position ) {
 			qboolean makeNotSolid = qfalse;
 			int disintPW = es->eventParm;
 			int disintEffect = 0;
-			int disintLength = 0;
+			int64_t disintLength = 0;
 			qhandle_t disintSound1 = NULL_HANDLE;
 			qhandle_t disintSound2 = NULL_HANDLE;
 			//qhandle_t disintSound3 = NULL_HANDLE;
@@ -641,7 +641,7 @@ void CG_EntityEvent( centity_t *cent, vec3_t position ) {
 				disintSound1 = cgs.media.disintegrateSound;//with scream
 				disintSound2 = cgs.media.disintegrate2Sound;//no scream
 				//disintSound3 = cgs.media.disintegrate3Sound;//with inhuman scream
-				disintLength = 2000;
+				disintLength = DF3_MsToUs( 2000 );
 				makeNotSolid = qtrue;
 				break;
 /*			case PW_SHOCKED:// arc welder
@@ -774,7 +774,7 @@ void CG_EntityEvent( centity_t *cent, vec3_t position ) {
 		if ( cent->gent && cent->gent->owner && cent->gent->owner->s.number == 0 )
 		{
 			// Only allow setting up the wonky vision on the player..do it for 10 seconds...must be synchronized with calcs done in cg_view.  Just search for cg.wonkyTime to find 'em.
-			cg.wonkyTime = cg.time + 10000;
+			cg.wonkyTime = cg.time + DF3_MsToUs( 10000 );
 		}
 		break;
 
@@ -790,7 +790,7 @@ void CG_EntityEvent( centity_t *cent, vec3_t position ) {
 		//FIXME: don't do this if we're falling to our deaths...
 		DEBUGNAME("EV_PAIN");
 		// don't do more than two pain sounds a second
-		if ( cg.time - cent->pe.painTime < 500 ) {
+		if ( cg.time - cent->pe.painTime < DF3_MsToUs( 500 ) ) {
 			return;
 		}
 
@@ -835,7 +835,8 @@ void CG_EntityEvent( centity_t *cent, vec3_t position ) {
 			if (es->boltInfo != 0)
 			{
 				const bool isRelative = !!es->weapon;
-				theFxScheduler.PlayEffect( s, cent->lerpOrigin, axis, es->boltInfo, -1, portalEnt, es->loopSound, isRelative );	//loopSound 0 = not looping, 1 for infinite, else duration
+				const int64_t loopTime = ( es->loopSound == 1 ) ? 1 : DF3_MsToUs( es->loopSound );
+				theFxScheduler.PlayEffect( s, cent->lerpOrigin, axis, es->boltInfo, -1, portalEnt, loopTime, isRelative );	//loopSound 0 = not looping, 1 for infinite, else duration
 			}
 			else
 			{
@@ -893,7 +894,7 @@ void CG_EntityEvent( centity_t *cent, vec3_t position ) {
 			{
 				if ( cent->gent->delay )
 				{
-					s2 = CG_ConfigString( CS_EFFECTS + cent->gent->delay );
+					s2 = CG_ConfigString( CS_EFFECTS + static_cast<int>( cent->gent->delay ) );
 				}
 				else
 				{
@@ -1110,7 +1111,7 @@ void CG_EntityEvent( centity_t *cent, vec3_t position ) {
 
 	case EV_DEBUG_LINE:
 		DEBUGNAME("EV_DEBUG_LINE");
-		CG_TestLine(position, es->origin2, es->time, (unsigned int)(es->time2), es->weapon);
+		CG_TestLine(position, es->origin2, es->time, static_cast<unsigned int>(es->time2), es->weapon);
 		break;
 
 	default:

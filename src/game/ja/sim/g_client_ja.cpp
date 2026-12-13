@@ -105,11 +105,13 @@ static void Player_RestoreFromPrevLevel( gentity_t *ent, SavedGameJustLoaded_e e
 			int saber2BladeActive[8];
 			unsigned int saber1BladeColor[8];
 			unsigned int saber2BladeColor[8];
+			long long forcePowerRegenRateLL = 0;
+			long long saberLockTimeLL = 0;
 
 			static_assert( sizeof( saber0Name ) == 64, "the %63s below is this buffer's size minus one" );
 			static_assert( sizeof( saber1Name ) == 64, "the %63s below is this buffer's size minus one" );
 
-			sscanf( s, "%i %i %i %i %i %i %i %f %f %f %i %i %i %i %i %63s %i %i %i %i %i %i %i %i %u %u %u %u %u %u %u %u %63s %i %i %i %i %i %i %i %i %u %u %u %u %u %u %u %u %i %i %i %i",
+			sscanf( s, "%i %i %i %i %i %i %i %f %f %f %i %i %i %lld %i %63s %i %i %i %i %i %i %i %i %u %u %u %u %u %u %u %u %63s %i %i %i %i %i %i %i %i %u %u %u %u %u %u %u %u %i %i %i %lld",
 				&client->ps.stats[STAT_HEALTH],
 				&client->ps.stats[STAT_ARMOR],
 				&client->ps.stats[STAT_WEAPONS],
@@ -123,7 +125,7 @@ static void Player_RestoreFromPrevLevel( gentity_t *ent, SavedGameJustLoaded_e e
 				&client->ps.forcePowersKnown,
 				&client->ps.forcePower,
 				&client->ps.forcePowerMax,
-				&client->ps.forcePowerRegenRate,
+				&forcePowerRegenRateLL,
 				&client->ps.forcePowerRegenAmount,
 				saber0Name,
 				&saber1BladeActive[0],
@@ -162,7 +164,9 @@ static void Player_RestoreFromPrevLevel( gentity_t *ent, SavedGameJustLoaded_e e
 				&client->ps.saberStylesKnown,
 				&client->ps.saberAnimLevel,
 				&client->ps.saberLockEnemy,
-				&client->ps.saberLockTime );
+				&saberLockTimeLL );
+			client->ps.forcePowerRegenRate = (int64_t)forcePowerRegenRateLL;
+			client->ps.saberLockTime = (int64_t)saberLockTimeLL;
 
 			for ( int j = 0; j < 8; j++ )
 			{

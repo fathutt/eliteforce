@@ -109,8 +109,8 @@ extern void NPC_BSSearch (void);
 extern void NPC_BSSearchStart (int	homeWp, bState_t bState);
 extern void NPC_BSWander (void);
 extern qboolean NPC_BSFlee( void );
-extern void NPC_StartFlee( gentity_t *enemy, vec3_t dangerPoint, int dangerLevel, int fleeTimeMin, int fleeTimeMax );
-extern void G_StartFlee( gentity_t *self, gentity_t *enemy, vec3_t dangerPoint, int dangerLevel, int fleeTimeMin, int fleeTimeMax );
+extern void NPC_StartFlee( gentity_t *enemy, vec3_t dangerPoint, int dangerLevel, int64_t fleeTimeMin, int64_t fleeTimeMax );
+extern void G_StartFlee( gentity_t *self, gentity_t *enemy, vec3_t dangerPoint, int dangerLevel, int64_t fleeTimeMin, int64_t fleeTimeMax );
 
 //NPC_combat
 extern int ChooseBestWeapon( void );
@@ -197,7 +197,7 @@ extern qboolean InVisrange ( gentity_t *ent );
 extern void NPC_Spawn( gentity_t *self );
 
 //NPC_stats
-extern int NPC_ReactionTime ( void );
+extern int64_t NPC_ReactionTime ( void );
 extern qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC );
 extern void NPC_LoadParms( void );
 
@@ -211,7 +211,7 @@ extern void NPC_UpdateShootAngles (vec3_t angles, qboolean doPitch, qboolean doY
 extern void SetTeamNumbers (void);
 extern qboolean G_ActivateBehavior (gentity_t *self, int bset );
 extern void NPC_AimWiggle( vec3_t enemy_org );
-extern void NPC_SetLookTarget( gentity_t *self, int entNum, int clearTime );
+extern void NPC_SetLookTarget( gentity_t *self, int entNum, int64_t clearTime );
 
 
 //other modules
@@ -236,7 +236,7 @@ extern qboolean infront(gentity_t *from, gentity_t *to);
 //MCG - End============================================================
 
 // NPC.cpp
-extern void NPC_SetAnim(gentity_t	*ent,int setAnimParts,int anim,int setAnimFlags, int iBlend = SETANIM_BLEND_DEFAULT);
+extern void NPC_SetAnim(gentity_t	*ent,int setAnimParts,int anim,int setAnimFlags, int64_t iBlend = SETANIM_BLEND_DEFAULT);
 extern qboolean NPC_EnemyTooFar(gentity_t *enemy, float dist, qboolean toShoot);
 
 // ==================================================================

@@ -168,7 +168,7 @@ DROP_TO_FLOOR - will cause the point to auto drop to the floor
 radius is automatically calculated in-world.
 "targetJump" is a special edge that only guys who can jump will cross (so basically Jedi)
 */
-extern int delayedShutDown;
+extern int64_t delayedShutDown;
 void SP_waypoint ( gentity_t *ent )
 {
 		VectorSet(ent->mins, DEFAULT_MINS_0, DEFAULT_MINS_1, DEFAULT_MINS_2);
@@ -197,7 +197,7 @@ void SP_waypoint ( gentity_t *ent )
 //				if (!g_entities[ENTITYNUM_WORLD].s.radius){	//not a region
 //					G_Error("Waypoint %s at %s in solid!\n", ent->targetname, vtos(ent->currentOrigin));
 //				}
-				delayedShutDown = level.time + 100;
+				delayedShutDown = level.time + DF3_MsToUs( 100 );
 				G_FreeEntity(ent);
 				return;
 			}

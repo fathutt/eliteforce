@@ -428,7 +428,7 @@ void PM_StepSlideMove( float gravMod )
 
 	if ( pm->debugLevel )
 	{
-		G_DebugLine(start_o,trace.endpos,2000,0xffffff,qtrue);
+		G_DebugLine(start_o,trace.endpos,DF3_MsToUs( 2000 ),0xffffff,qtrue);
 	}
 
 //===Another slidemove forward================================================================================
@@ -440,7 +440,7 @@ void PM_StepSlideMove( float gravMod )
 
 	if ( pm->debugLevel )
 	{
-		G_DebugLine(trace.endpos,pm->ps->origin,2000,0xffffff,qtrue);
+		G_DebugLine(trace.endpos,pm->ps->origin,DF3_MsToUs( 2000 ),0xffffff,qtrue);
 	}
 	//compare the initial slidemove and this slidemove from a step up position
 	VectorSubtract( down_o, start_o, slideMove );
@@ -461,7 +461,7 @@ void PM_StepSlideMove( float gravMod )
 		pm->trace (&trace, pm->ps->origin, pm->mins, pm->maxs, down, pm->ps->clientNum, pm->tracemask, (EG2_Collision)0, 0);
 		if ( pm->debugLevel )
 		{
-			G_DebugLine(pm->ps->origin,trace.endpos,2000,0xffffff,qtrue);
+			G_DebugLine(pm->ps->origin,trace.endpos,DF3_MsToUs( 2000 ),0xffffff,qtrue);
 		}
 		if ( pm->ps->clientNum < MAX_CLIENTS
 			&& trace.plane.normal[2] < MIN_WALK_NORMAL )
@@ -480,7 +480,7 @@ void PM_StepSlideMove( float gravMod )
 			{
 				if ( pm->debugLevel )
 				{
-					G_DebugLine(down_o,trace.endpos,2000,0x0000ff,qtrue);
+					G_DebugLine(down_o,trace.endpos,DF3_MsToUs( 2000 ),0x0000ff,qtrue);
 				}
 				skipStep = qtrue;
 			}

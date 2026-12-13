@@ -214,8 +214,8 @@ void	cgi_S_UpdateAmbientSet( const char *name, vec3_t origin ) {
 	Q_syscall( CG_S_UPDATEAMBIENTSET, name, origin );
 }
 
-int		cgi_S_AddLocalSet( const char *name, vec3_t listener_origin, vec3_t origin, int entID, int time ) {
-	return Q_syscall( CG_S_ADDLOCALSET, name, listener_origin, origin, entID, time );
+int64_t cgi_S_AddLocalSet( const char *name, vec3_t listener_origin, vec3_t origin, int entID, int64_t time ) {
+	return ( Q_syscall( CG_S_ADDLOCALSET, name, listener_origin, origin, entID, (intptr_t)time ) );
 }
 
 sfxHandle_t cgi_AS_GetBModelSound( const char *name, int stage ) {
@@ -412,7 +412,7 @@ void		cgi_GetGameState( gameState_t *gamestate ) {
 	Q_syscall( CG_GETGAMESTATE, gamestate );
 }
 
-void		cgi_GetCurrentSnapshotNumber( int *snapshotNumber, int *serverTime ) {
+void		cgi_GetCurrentSnapshotNumber( int *snapshotNumber, int64_t *serverTime ) {
 	Q_syscall( CG_GETCURRENTSNAPSHOTNUMBER, snapshotNumber, serverTime );
 }
 

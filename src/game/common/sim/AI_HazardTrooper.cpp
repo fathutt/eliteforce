@@ -117,7 +117,7 @@ static void HT_Speech( gentity_t *self, int speechType, float failChance )
 		}
 	}
 
-	TIMER_Set( self, "chatter", Q_irand( 2000, 4000 ) );
+	TIMER_Set( self, "chatter", DF3_MsToUs( Q_irand( 2000, 4000 ) ) );
 
 	if ( self->NPC->blockedSpeechDebounceTime > level.time )
 	{
@@ -172,7 +172,7 @@ static void HT_Speech( gentity_t *self, int speechType, float failChance )
 		break;
 	}
 
-	self->NPC->blockedSpeechDebounceTime = level.time + 2000;
+	self->NPC->blockedSpeechDebounceTime = level.time + DF3_MsToUs( 2000 );
 }
 
 
@@ -340,11 +340,11 @@ private:
 	////////////////////////////////////////////////////////////////////////////////////
 	gentity_t*		mTarget;
 	bool			mTargetVisable;
-	int				mTargetVisableStartTime;
-	int				mTargetVisableStopTime;
+	int64_t		mTargetVisableStartTime;
+	int64_t		mTargetVisableStopTime;
 	CVec3			mTargetVisablePosition;
 	int				mTargetIndex;
-	int				mTargetLastKnownTime;
+	int64_t		mTargetLastKnownTime;
 	CVec3			mTargetLastKnownPosition;
 	bool			mTargetLastKnownPositionVisited;
 
@@ -357,7 +357,7 @@ private:
 		{
 			HT_Speech(mActors[0], SPEECH_DETECTED, 0);
 		}
-		else if ((level.time - mTargetLastKnownTime)>8000)
+		else if ((level.time - mTargetLastKnownTime)>DF3_MsToUs( 8000 ))
 		{
 			HT_Speech(mActors[0], SPEECH_SIGHT, 0);
 		}
@@ -944,9 +944,9 @@ public:
 		if (mTarget)
 		{
 			ETroopState NextState			= mState;
-			int			TimeSinceLastSeen	= (level.time - mTargetVisableStopTime);
-		//	int			TimeVisable			= (mTargetVisableStopTime - mTargetVisableStartTime);
-			bool		Attack				= (TimeSinceLastSeen<2000);
+			int64_t	TimeSinceLastSeen	= (level.time - mTargetVisableStopTime);
+		//	int64_t	TimeVisable			= (mTargetVisableStopTime - mTargetVisableStartTime);
+			bool		Attack				= (TimeSinceLastSeen < DF3_MsToUs( 2000 ));
 
 			if (Attack)
 			{
@@ -978,7 +978,7 @@ public:
 					}
 					else
 					{
-						NextState = (TimeSinceLastSeen<10000)?(TS_ADVANCE_COVER):(TS_ADVANCE_FORMATION);
+						NextState = (TimeSinceLastSeen < DF3_MsToUs( 10000 ))?(TS_ADVANCE_COVER):(TS_ADVANCE_FORMATION);
 					}
 				}
 			}
@@ -1035,7 +1035,7 @@ public:
 	////////////////////////////////////////////////////////////////////////////////////
 	//
 	////////////////////////////////////////////////////////////////////////////////////
-	int			TimeSinceSeenTarget()
+	int64_t	TimeSinceSeenTarget()
 	{
 		return (level.time - mTargetVisableStopTime);
 	}
@@ -1253,7 +1253,7 @@ void		Trooper_SmackAway(gentity_t* actor, gentity_t* target)
  	if (actor->client->ps.legsAnim!=BOTH_MELEE1)
 	{
 		NPC_SetAnim(actor, SETANIM_BOTH, BOTH_MELEE1, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD);
-		TIMER_Set(actor, "Trooper_SmackAway",			actor->client->ps.torsoAnimTimer/4.0f);
+		TIMER_Set(actor, "Trooper_SmackAway",			actor->client->ps.torsoAnimTimer / 4);
 	}
 }
 
@@ -1276,7 +1276,7 @@ void		Trooper_KneelDown(gentity_t* actor)
 	{
 		NPC_SetAnim(actor, SETANIM_BOTH, BOTH_STAND_TO_KNEEL, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD);
 		actor->NPC->aiFlags |=  NPCAI_KNEEL;
-		actor->NPC->kneelTime = level.time + Q_irand(3000, 6000);
+		actor->NPC->kneelTime = level.time + DF3_MsToUs( Q_irand(3000, 6000) );
 	}
 }
 
@@ -1290,7 +1290,7 @@ void		Trooper_StandUp(gentity_t* actor, bool always=false)
 	{
 		actor->NPC->aiFlags &= ~NPCAI_KNEEL;
 		NPC_SetAnim(actor, SETANIM_BOTH, BOTH_KNEEL_TO_STAND, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD);
-		actor->NPC->kneelTime = level.time + Q_irand(3000, 6000);
+		actor->NPC->kneelTime = level.time + DF3_MsToUs( Q_irand(3000, 6000) );
 	}
 }
 
@@ -1399,7 +1399,7 @@ void		Trooper_Think(gentity_t* actor)
 
 		// If There And Target Was Recently Visable
 		//------------------------------------------
-		if (AtPos && (troop.TimeSinceSeenTarget()<1500))
+		if (AtPos && (troop.TimeSinceSeenTarget() < DF3_MsToUs( 1500 )))
 		{
 			if (!traced)
 			{

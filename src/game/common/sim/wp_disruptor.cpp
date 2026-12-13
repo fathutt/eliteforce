@@ -205,7 +205,7 @@ void WP_DisruptorAltFire( gentity_t *ent )
 		AngleVectors( ent->client->renderInfo.eyeAngles, forwardVec, NULL, NULL );
 
 		// don't let NPC's do charging
-		int count = ( level.time - ent->client->ps.weaponChargeTime - 50 ) / DISRUPTOR_CHARGE_UNIT;
+		int count = (int)( ( level.time - ent->client->ps.weaponChargeTime - DF3_MsToUs( 50 ) ) / DF3_MsFToUs( DISRUPTOR_CHARGE_UNIT ) );
 
 		if ( count < 1 )
 		{

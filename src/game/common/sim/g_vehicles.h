@@ -47,7 +47,7 @@ enum	EWeaponPose
 
 extern stringID_table_t VehicleTable[VH_NUM_VEHICLES+1];
 
-#define NO_PILOT_DIE_TIME 10000
+#define NO_PILOT_DIE_TIME DF3_MsToUs( 10000 )
 
 //===========================================================================================================
 //START VEHICLE WEAPONS
@@ -330,7 +330,7 @@ typedef struct
 	bool (*EjectAll)( Vehicle_t *pVeh );
 
 	// Start a delay until the vehicle dies.
-	void (*StartDeathDelay)( Vehicle_t *pVeh, int iDelayTime );
+	void (*StartDeathDelay)( Vehicle_t *pVeh, int64_t iDelayTime );
 
 	// Update death sequence.
 	void (*DeathUpdate)( Vehicle_t *pVeh );
@@ -419,7 +419,7 @@ extern void G_CreateWalkerNPC( Vehicle_t **pVeh, const char *strType );
 #define VEH_MOUNT_THROW_LEFT		-5
 #define	VEH_MOUNT_THROW_RIGHT		-6
 
-#define MAX_STRAFE_TIME				2000.0f//FIXME: extern?
+#define MAX_STRAFE_TIME				DF3_MsToUs( 2000 )//FIXME: extern?
 #define	MIN_LANDING_SPEED			200//equal to or less than this and close to ground = auto-slow-down to land
 #define	MIN_LANDING_SLOPE			0.8f//must be pretty flat to land on the surf
 
@@ -461,7 +461,7 @@ struct Muzzle
 
 	// This is how long to wait before being able to fire a specific muzzle again. This is based on the firing rate
 	// so that a firing rate of 10 rounds/sec would make this value initially 100 miliseconds.
-	int m_iMuzzleWait;
+	int64_t m_iMuzzleWait;
 
 	// whether this Muzzle was just fired or not (reset at muzzle flash code).
 	bool m_bFired;
@@ -472,7 +472,7 @@ struct Muzzle
 	{
 		saved_game.write<float>(m_vMuzzlePos);
 		saved_game.write<float>(m_vMuzzleDir);
-		saved_game.write<int32_t>(m_iMuzzleWait);
+		saved_game.write<int64_t>(m_iMuzzleWait);
 		saved_game.write<int8_t>(m_bFired);
 		saved_game.skip(3);
 	}
@@ -482,7 +482,7 @@ struct Muzzle
 	{
 		saved_game.read<float>(m_vMuzzlePos);
 		saved_game.read<float>(m_vMuzzleDir);
-		saved_game.read<int32_t>(m_iMuzzleWait);
+		saved_game.read<int64_t>(m_iMuzzleWait);
 		saved_game.read<int8_t>(m_bFired);
 		saved_game.skip(3);
 	}
@@ -518,7 +518,7 @@ typedef struct vehWeaponStatus_s
 	//current weapon ammo
 	int			ammo;
 	//debouncer for ammo recharge
-	int			lastAmmoInc;
+	int64_t	lastAmmoInc;
 	//which muzzle will fire next
 	int			nextMuzzle;
 
@@ -528,7 +528,7 @@ typedef struct vehWeaponStatus_s
 	{
 		saved_game.write<int32_t>(linked);
 		saved_game.write<int32_t>(ammo);
-		saved_game.write<int32_t>(lastAmmoInc);
+		saved_game.write<int64_t>(lastAmmoInc);
 		saved_game.write<int32_t>(nextMuzzle);
 	}
 
@@ -537,7 +537,7 @@ typedef struct vehWeaponStatus_s
 	{
 		saved_game.read<int32_t>(linked);
 		saved_game.read<int32_t>(ammo);
-		saved_game.read<int32_t>(lastAmmoInc);
+		saved_game.read<int64_t>(lastAmmoInc);
 		saved_game.read<int32_t>(nextMuzzle);
 	}
 } vehWeaponStatus_t;
@@ -547,33 +547,33 @@ typedef struct vehTurretStatus_s
 	//current weapon ammo
 	int			ammo;
 	//debouncer for ammo recharge
-	int			lastAmmoInc;
+	int64_t	lastAmmoInc;
 	//which muzzle will fire next
 	int			nextMuzzle;
 	//which entity they're after
 	int			enemyEntNum;
 	//how long to hold on to our current enemy
-	int			enemyHoldTime;
+	int64_t	enemyHoldTime;
 
 
 	void sg_export(
 		df3::SavedGameHelper& saved_game) const
 	{
 		saved_game.write<int32_t>(ammo);
-		saved_game.write<int32_t>(lastAmmoInc);
+		saved_game.write<int64_t>(lastAmmoInc);
 		saved_game.write<int32_t>(nextMuzzle);
 		saved_game.write<int32_t>(enemyEntNum);
-		saved_game.write<int32_t>(enemyHoldTime);
+		saved_game.write<int64_t>(enemyHoldTime);
 	}
 
 	void sg_import(
 		df3::SavedGameHelper& saved_game)
 	{
 		saved_game.read<int32_t>(ammo);
-		saved_game.read<int32_t>(lastAmmoInc);
+		saved_game.read<int64_t>(lastAmmoInc);
 		saved_game.read<int32_t>(nextMuzzle);
 		saved_game.read<int32_t>(enemyEntNum);
-		saved_game.read<int32_t>(enemyHoldTime);
+		saved_game.read<int64_t>(enemyHoldTime);
 	}
 } vehTurretStatus_t;
 
@@ -586,7 +586,7 @@ struct Vehicle_t
 	// NOTE: This is redundant (since m_pParentEntity->owner _should_ be the pilot). This makes things clearer though.
 	gentity_t *m_pPilot;
 
-	int m_iPilotTime; //if spawnflag to die without pilot and this < level.time then die.
+	int64_t m_iPilotTime; //if spawnflag to die without pilot and this < level.time then die.
 	qboolean m_bHasHadPilot; //qtrue once the vehicle gets its first pilot
 
 	//the droid unit NPC for this vehicle, if any
@@ -597,7 +597,7 @@ struct Vehicle_t
 
 	// If not zero, how long to wait before we can do anything with the vehicle (we're getting on still).
 	// -1 = board from left, -2 = board from right, -3 = jump/quick board.  -4 & -5 = throw off existing pilot
-	int		m_iBoarding;
+	int64_t	m_iBoarding;
 
 	// Used to check if we've just started the boarding process
 	bool	m_bWasBoarding;
@@ -636,7 +636,7 @@ struct Vehicle_t
 	vec3_t		m_vOrientation;
 
 	// How long you have strafed left or right (increments every frame that you strafe to right, decrements every frame you strafe left)
-	int			m_fStrafeTime;
+	int64_t	m_fStrafeTime;
 
 	// Previous angles of this vehicle.
 	vec3_t		m_vPrevOrientation;
@@ -651,10 +651,10 @@ struct Vehicle_t
 	int			m_iShields;	//energy shielding - STAT_ARMOR on NPC
 
 	// Timer for all cgame-FX...? ex: exhaust?
-	int			m_iLastFXTime;
+	int64_t	m_iLastFXTime;
 
 	// When to die.
-	int			m_iDieTime;
+	int64_t	m_iDieTime;
 
 	// This pointer is to a valid VehicleInfo (which could be an animal, speeder, fighter, whatever). This
 	// contains the functions actually used to do things to this specific kind of vehicle as well as shared
@@ -668,15 +668,15 @@ struct Vehicle_t
 	int			m_iRemovedSurfaces;
 
 	// the last time this vehicle fired a turbo burst
-	int			m_iTurboTime;
+	int64_t	m_iTurboTime;
 
 	//how long it should drop like a rock for after freed from SUSPEND
-	int			m_iDropTime;
+	int64_t	m_iDropTime;
 
-	int			m_iSoundDebounceTimer;
+	int64_t	m_iSoundDebounceTimer;
 
 	//last time we incremented the shields
-	int			lastShieldInc;
+	int64_t	lastShieldInc;
 
 	//so we don't hold it down and toggle it back and forth
 	qboolean	linkWeaponToggleHeld;
@@ -689,7 +689,7 @@ struct Vehicle_t
 	gentity_t*	m_pOldPilot;
 
 	// don't need these in mp
-	int			m_safeJumpMountTime;
+	int64_t	m_safeJumpMountTime;
 	float		m_safeJumpMountRightDot;
 
 
@@ -697,11 +697,11 @@ struct Vehicle_t
 		df3::SavedGameHelper& saved_game) const
 	{
 		saved_game.write<int32_t>(m_pPilot);
-		saved_game.write<int32_t>(m_iPilotTime);
+		saved_game.write<int64_t>(m_iPilotTime);
 		saved_game.write<int32_t>(m_bHasHadPilot);
 		saved_game.write<int32_t>(m_pDroidUnit);
 		saved_game.write<int32_t>(m_pParentEntity);
-		saved_game.write<int32_t>(m_iBoarding);
+		saved_game.write<int64_t>(m_iBoarding);
 		saved_game.write<int8_t>(m_bWasBoarding);
 		saved_game.skip(3);
 		saved_game.write<float>(m_vBoardingVelocity);
@@ -717,26 +717,26 @@ struct Vehicle_t
 		saved_game.write<int32_t>(m_EjectDir);
 		saved_game.write<uint32_t>(m_ulFlags);
 		saved_game.write<float>(m_vOrientation);
-		saved_game.write<int32_t>(m_fStrafeTime);
+		saved_game.write<int64_t>(m_fStrafeTime);
 		saved_game.write<float>(m_vPrevOrientation);
 		saved_game.write<float>(m_vAngularVelocity);
 		saved_game.write<float>(m_vFullAngleVelocity);
 		saved_game.write<int32_t>(m_iArmor);
 		saved_game.write<int32_t>(m_iShields);
-		saved_game.write<int32_t>(m_iLastFXTime);
-		saved_game.write<int32_t>(m_iDieTime);
+		saved_game.write<int64_t>(m_iLastFXTime);
+		saved_game.write<int64_t>(m_iDieTime);
 		saved_game.write<int32_t>(m_pVehicleInfo);
 		saved_game.write<>(m_LandTrace);
 		saved_game.write<int32_t>(m_iRemovedSurfaces);
-		saved_game.write<int32_t>(m_iTurboTime);
-		saved_game.write<int32_t>(m_iDropTime);
-		saved_game.write<int32_t>(m_iSoundDebounceTimer);
-		saved_game.write<int32_t>(lastShieldInc);
+		saved_game.write<int64_t>(m_iTurboTime);
+		saved_game.write<int64_t>(m_iDropTime);
+		saved_game.write<int64_t>(m_iSoundDebounceTimer);
+		saved_game.write<int64_t>(lastShieldInc);
 		saved_game.write<int32_t>(linkWeaponToggleHeld);
 		saved_game.write<>(weaponStatus);
 		saved_game.write<>(turretStatus);
 		saved_game.write<int32_t>(m_pOldPilot);
-		saved_game.write<int32_t>(m_safeJumpMountTime);
+		saved_game.write<int64_t>(m_safeJumpMountTime);
 		saved_game.write<float>(m_safeJumpMountRightDot);
 	}
 
@@ -744,11 +744,11 @@ struct Vehicle_t
 		df3::SavedGameHelper& saved_game)
 	{
 		saved_game.read<int32_t>(m_pPilot);
-		saved_game.read<int32_t>(m_iPilotTime);
+		saved_game.read<int64_t>(m_iPilotTime);
 		saved_game.read<int32_t>(m_bHasHadPilot);
 		saved_game.read<int32_t>(m_pDroidUnit);
 		saved_game.read<int32_t>(m_pParentEntity);
-		saved_game.read<int32_t>(m_iBoarding);
+		saved_game.read<int64_t>(m_iBoarding);
 		saved_game.read<int8_t>(m_bWasBoarding);
 		saved_game.skip(3);
 		saved_game.read<float>(m_vBoardingVelocity);
@@ -764,26 +764,26 @@ struct Vehicle_t
 		saved_game.read<int32_t>(m_EjectDir);
 		saved_game.read<uint32_t>(m_ulFlags);
 		saved_game.read<float>(m_vOrientation);
-		saved_game.read<int32_t>(m_fStrafeTime);
+		saved_game.read<int64_t>(m_fStrafeTime);
 		saved_game.read<float>(m_vPrevOrientation);
 		saved_game.read<float>(m_vAngularVelocity);
 		saved_game.read<float>(m_vFullAngleVelocity);
 		saved_game.read<int32_t>(m_iArmor);
 		saved_game.read<int32_t>(m_iShields);
-		saved_game.read<int32_t>(m_iLastFXTime);
-		saved_game.read<int32_t>(m_iDieTime);
+		saved_game.read<int64_t>(m_iLastFXTime);
+		saved_game.read<int64_t>(m_iDieTime);
 		saved_game.read<int32_t>(m_pVehicleInfo);
 		saved_game.read<>(m_LandTrace);
 		saved_game.read<int32_t>(m_iRemovedSurfaces);
-		saved_game.read<int32_t>(m_iTurboTime);
-		saved_game.read<int32_t>(m_iDropTime);
-		saved_game.read<int32_t>(m_iSoundDebounceTimer);
-		saved_game.read<int32_t>(lastShieldInc);
+		saved_game.read<int64_t>(m_iTurboTime);
+		saved_game.read<int64_t>(m_iDropTime);
+		saved_game.read<int64_t>(m_iSoundDebounceTimer);
+		saved_game.read<int64_t>(lastShieldInc);
 		saved_game.read<int32_t>(linkWeaponToggleHeld);
 		saved_game.read<>(weaponStatus);
 		saved_game.read<>(turretStatus);
 		saved_game.read<int32_t>(m_pOldPilot);
-		saved_game.read<int32_t>(m_safeJumpMountTime);
+		saved_game.read<int64_t>(m_safeJumpMountTime);
 		saved_game.read<float>(m_safeJumpMountRightDot);
 	}
 };

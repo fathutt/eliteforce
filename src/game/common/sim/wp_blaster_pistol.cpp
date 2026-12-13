@@ -74,7 +74,7 @@ void WP_FireBryarPistol( gentity_t *ent, qboolean alt_fire )
 
 	if ( alt_fire )
 	{
-		int count = ( level.time - ent->client->ps.weaponChargeTime ) / BRYAR_CHARGE_UNIT;
+		int count = (int)( ( level.time - ent->client->ps.weaponChargeTime ) / DF3_MsFToUs( BRYAR_CHARGE_UNIT ) );
 
 		if ( count < 1 )
 		{

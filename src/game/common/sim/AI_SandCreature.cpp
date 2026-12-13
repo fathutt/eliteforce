@@ -72,7 +72,7 @@ void NPC_SandCreature_Pain( gentity_t *self, gentity_t *inflictor, gentity_t *ot
 		//FIXME: shootable during this anim?
 		NPC_SetAnim( self, SETANIM_LEGS, Q_irand(BOTH_ATTACK1,BOTH_ATTACK2), SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD|SETANIM_FLAG_RESTART );
 		G_AddEvent( self, EV_PAIN, Q_irand( 0, 100 ) );
-		TIMER_Set( self, "pain", self->client->ps.legsAnimTimer + Q_irand( 500, 2000 ) );
+		TIMER_Set( self, "pain", self->client->ps.legsAnimTimer + DF3_MsToUs( Q_irand( 500, 2000 ) ) );
 		float playerDist = Distance( player->currentOrigin, self->currentOrigin );
 		if ( playerDist < 256 )
 		{
@@ -90,10 +90,10 @@ void SandCreature_MoveEffect( void )
 	float playerDist = Distance( player->currentOrigin, NPC->currentOrigin );
 	if ( playerDist < 256 )
 	{
-		CGCam_Shake( 0.75f*playerDist/256.0f, 250 );
+		CGCam_Shake( 0.75f*playerDist/256.0f, DF3_MsToUs( 250 ) );
 	}
 
-	if ( level.time-NPC->client->ps.lastStationary > 2000 )
+	if ( level.time-NPC->client->ps.lastStationary > DF3_MsToUs( 2000 ) )
 	{//first time moving for at least 2 seconds
 		//clear speakingtime
 		TIMER_Set( NPC, "speaking", -level.time );
@@ -119,7 +119,7 @@ void SandCreature_MoveEffect( void )
 			//FIXME: Breach effect?
 			NPC_SetAnim( NPC, SETANIM_LEGS, BOTH_WALK2, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD|SETANIM_FLAG_RESTART );
 			TIMER_Set( NPC, "breaching", NPC->client->ps.legsAnimTimer );
-			TIMER_Set( NPC, "breachDebounce", NPC->client->ps.legsAnimTimer+Q_irand( 0, 10000 ) );
+			TIMER_Set( NPC, "breachDebounce", NPC->client->ps.legsAnimTimer + DF3_MsToUs( Q_irand( 0, 10000 ) ) );
 		}
 	}
 	if ( !TIMER_Done( NPC, "breaching" ) )
@@ -318,7 +318,7 @@ void SandCreature_Attack( qboolean miss )
 				TossClientItems( NPC );
 				if ( NPC->activator->NPC )
 				{//no more thinking for you
-					NPC->activator->NPC->nextBStateThink = Q3_INFINITE;
+					NPC->activator->NPC->nextBStateThink = TIME_INFINITE;
 				}
 			}
 			/*
@@ -528,7 +528,7 @@ void SandCreature_Chase( void )
 
 	if ( !(NPC->svFlags&SVF_LOCKEDENEMY) )
 	{
-		if ( level.time-NPCInfo->enemyLastSeenTime > 10000 )
+		if ( level.time-NPCInfo->enemyLastSeenTime > DF3_MsToUs( 10000 ) )
 		{
 			NPC->enemy = NULL;
 			return;
@@ -579,7 +579,7 @@ void SandCreature_Chase( void )
 		}
 	}
 
-	if ( (level.time-NPCInfo->enemyLastSeenTime) > 5000
+	if ( (level.time-NPCInfo->enemyLastSeenTime) > DF3_MsToUs( 5000 )
 		&& !(NPC->svFlags&SVF_LOCKEDENEMY) )
 	{//enemy hasn't moved in about 5 seconds, see if there's anything else of interest
 		SandCreature_CheckAlerts();
@@ -590,7 +590,7 @@ void SandCreature_Chase( void )
 
 	//FIXME: keeps chasing goalEntity even when it's already reached it...?
 	if ( enemyDistSq >= MIN_ATTACK_DIST_SQ//NPCInfo->goalEntity &&
-		&& (level.time-NPCInfo->enemyLastSeenTime) <= 3000 )
+		&& (level.time-NPCInfo->enemyLastSeenTime) <= DF3_MsToUs( 3000 ) )
 	{//sensed enemy (or something) less than 3 seconds ago
 		ucmd.buttons &= ~BUTTON_WALKING;
 		if ( SandCreature_Move() )
@@ -598,7 +598,7 @@ void SandCreature_Chase( void )
 			SandCreature_MoveEffect();
 		}
 	}
-	else if ( (level.time-NPCInfo->enemyLastSeenTime) <= 5000
+	else if ( (level.time-NPCInfo->enemyLastSeenTime) <= DF3_MsToUs( 5000 )
 		&& !(NPC->svFlags&SVF_LOCKEDENEMY) )
 	{//NOTE: this leaves a 2-second dead zone in which they'll just sit there unless their enemy moves
 		//If there is an event we might be interested in if we weren't still interested in our enemy
@@ -633,7 +633,7 @@ void SandCreature_Chase( void )
 			//miss them
 			SandCreature_Attack( qtrue );
 			VectorCopy( NPC->currentOrigin, NPC->pos1 );
-			TIMER_Set( NPC, "missDebounce", Q_irand( 3000, 10000 ) );
+			TIMER_Set( NPC, "missDebounce", DF3_MsToUs( Q_irand( 3000, 10000 ) ) );
 		}
 	}
 }
@@ -746,7 +746,7 @@ void NPC_BSSandCreature_Default( void )
 		if ( TIMER_Done( NPC, "speaking" ) )
 		{
 			G_SoundOnEnt( NPC, CHAN_VOICE, va( "sound/chars/sand_creature/voice%d.mp3", Q_irand( 1, 3 ) ) );
-			TIMER_Set( NPC, "speaking", Q_irand( 3000, 10000 ) );
+			TIMER_Set( NPC, "speaking", DF3_MsToUs( Q_irand( 3000, 10000 ) ) );
 		}
 	}
 	else
@@ -768,12 +768,12 @@ void NPC_BSSandCreature_Default( void )
 		vec3_t org;
 		VectorCopy( NPC->currentOrigin, org );
 		org[2] -= 40;
-		if ( NPC->client->ps.legsAnimTimer > 3700 )
+		if ( NPC->client->ps.legsAnimTimer > DF3_MsToUs( 3700 ) )
 		{
 //			G_PlayEffect( G_EffectIndex( "env/sand_dive"  ), NPC->currentOrigin, up );
 			G_PlayEffect( G_EffectIndex( "env/sand_spray"  ), org, up );
 		}
-		else if ( NPC->client->ps.legsAnimTimer > 1600 	&& NPC->client->ps.legsAnimTimer < 1900 )
+		else if ( NPC->client->ps.legsAnimTimer > DF3_MsToUs( 1600 ) 	&& NPC->client->ps.legsAnimTimer < DF3_MsToUs( 1900 ) )
 		{
 			G_PlayEffect( G_EffectIndex( "env/sand_spray"  ), org, up );
 		}
@@ -811,7 +811,7 @@ void NPC_BSSandCreature_Default( void )
 		{
 			SandCreature_Chase();
 		}
-		else if ( (level.time - NPCInfo->enemyLastSeenTime) < 5000 )//FIXME: should make this able to be variable
+		else if ( (level.time - NPCInfo->enemyLastSeenTime) < DF3_MsToUs( 5000 ) )//FIXME: should make this able to be variable
 		{//we were alerted recently, move towards there and look for footsteps, etc.
 			SandCreature_Hunt();
 		}

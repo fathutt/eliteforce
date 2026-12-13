@@ -43,7 +43,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "script/game_script.h"
 
 extern void InitMover( gentity_t *ent );
-extern void MatchTeam( gentity_t *teamLeader, int moverState, int time );
+extern void MatchTeam( gentity_t *teamLeader, int moverState, int64_t time );
 extern void ChangeWeapon( gentity_t *ent, int newWeapon );
 extern char *G_GetLocationForEnt( gentity_t *ent );
 extern void NPC_BSSearchStart( int homeWp, bState_t bState );
@@ -59,7 +59,7 @@ extern int	TAG_GetOrigin2( const char *owner, const char *name, vec3_t origin );
 extern void G_TeamRetaliation ( gentity_t *targ, gentity_t *attacker, qboolean stopIcarus );
 extern void G_PlayDoorLoopSound( gentity_t *ent );
 extern void G_PlayDoorSound( gentity_t *ent, int type );
-extern void NPC_SetLookTarget( gentity_t *self, int entNum, int clearTime );
+extern void NPC_SetLookTarget( gentity_t *self, int entNum, int64_t clearTime );
 extern void NPC_ClearLookTarget( gentity_t *self );
 extern void WP_SaberSetColor( gentity_t *ent, int saberNum, int bladeNum, char *colorName );
 extern void WP_SetSaber( gentity_t *ent, int saberNum, const char *saberName );
@@ -818,7 +818,7 @@ static void	Q3_SetMissionFailed(const char *TextEnum)
 	cg.missionStatusShow = qtrue;
 	if ( ent->client )
 	{//hold this screen up for at least 2 seconds
-		ent->client->respawnTime = level.time + 2000;
+		ent->client->respawnTime = level.time + DF3_MsToUs( 2000 );
 	}
 }
 
@@ -1034,7 +1034,7 @@ static void Q3_SetOrigin( int entID, vec3_t origin )
 		ent->client->ps.origin[2] += 1;
 
 		VectorClear (ent->client->ps.velocity);
-		ent->client->ps.pm_time = 160;		// hold time
+		ent->client->ps.pm_time = DF3_MsToUs( 160 );		// hold time
 		ent->client->ps.pm_flags |= PMF_TIME_KNOCKBACK;
 
 		ent->client->ps.eFlags ^= EF_TELEPORT_BIT;
@@ -1165,7 +1165,7 @@ static void Q3_SetVelocity( int entID, int axis, float speed )
 	//FIXME: add or set?
 	found->client->ps.velocity[axis] += speed;
 
-	found->client->ps.pm_time = 500;
+	found->client->ps.pm_time = DF3_MsToUs( 500 );
 	found->client->ps.pm_flags |= PMF_TIME_KNOCKBACK;
 }
 
@@ -1325,10 +1325,10 @@ void anglerCallback( gentity_t *ent )
 	G_PlayDoorSound( ent, BMS_END );//play end sound
 
 	//Set the currentAngles, clear all movement
-	VectorMA( ent->s.apos.trBase, (ent->s.apos.trDuration*0.001f), ent->s.apos.trDelta, ent->currentAngles );
+	VectorMA( ent->s.apos.trBase, DF3_UsToSecF( ent->s.apos.trDuration ), ent->s.apos.trDelta, ent->currentAngles );
 	VectorCopy( ent->currentAngles, ent->s.apos.trBase );
 	VectorClear( ent->s.apos.trDelta );
-	ent->s.apos.trDuration = 1;
+	ent->s.apos.trDuration = DF3_MsToUs( 1 );
 	ent->s.apos.trType = TR_STATIONARY;
 	ent->s.apos.trTime = level.time;
 
@@ -1553,7 +1553,7 @@ Lerps the origin and angles of an entity to the destination values
 
 	InitMoverTrData( ent );
 
-	ent->s.pos.trDuration = duration;
+	ent->s.pos.trDuration = DF3_MsFToUs( duration );
 
 	// start it going
 	MatchTeam( ent, moverState, level.time );
@@ -1581,7 +1581,7 @@ Lerps the origin and angles of an entity to the destination values
 		{
 			ent->s.apos.trType = TR_NONLINEAR_STOP;
 		}
-		ent->s.apos.trDuration = duration;
+		ent->s.apos.trDuration = DF3_MsFToUs( duration );
 
 		ent->s.apos.trTime = level.time;
 
@@ -1663,7 +1663,7 @@ static void Q3_Lerp2Origin( int taskID, int entID, vec3_t origin, float duration
 
 	InitMoverTrData( ent );	//FIXME: This will probably break normal things that are being moved...
 
-	ent->s.pos.trDuration = duration;
+	ent->s.pos.trDuration = DF3_MsFToUs( duration );
 
 	// start it going
 	MatchTeam( ent, moverState, level.time );
@@ -1737,12 +1737,12 @@ Lerps the angles to the destination value
 	}
 
 	//If we want an instant move, don't send 0...
-	ent->s.apos.trDuration = (duration>0) ? duration : 1;
+	ent->s.apos.trDuration = (duration>0) ? DF3_MsFToUs( duration ) : DF3_MsToUs( 1 );
 
 	for ( i = 0; i < 3; i++ )
 	{
 		ang [i] = AngleSubtract( angles[i], ent->currentAngles[i]);
-		ent->s.apos.trDelta[i] = ( ang[i] / ( ent->s.apos.trDuration * 0.001f ) );
+		ent->s.apos.trDelta[i] = ( ang[i] / DF3_UsToSecF( ent->s.apos.trDuration ) );
 	}
 
 	VectorCopy( ent->currentAngles, ent->s.apos.trBase );
@@ -1762,7 +1762,7 @@ Lerps the angles to the destination value
 
 	//ent->e_ReachedFunc = reachedF_NULL;
 	ent->e_ThinkFunc = thinkF_anglerCallback;
-	ent->nextthink = level.time + duration;
+	ent->nextthink = level.time + DF3_MsFToUs( duration );
 
 	gi.linkentity( ent );
 }*/
@@ -2001,8 +2001,8 @@ Q3_SetAnimHoldTime
   Argument		: qboolean lower
 ============
 */
-extern void PM_SetTorsoAnimTimer( gentity_t *ent, int *torsoAnimTimer, int time );
-extern void PM_SetLegsAnimTimer( gentity_t *ent, int *legsAnimTimer, int time );
+extern void PM_SetTorsoAnimTimer( gentity_t *ent, int64_t *torsoAnimTimer, int64_t time );
+extern void PM_SetLegsAnimTimer( gentity_t *ent, int64_t *legsAnimTimer, int64_t time );
 static void Q3_SetAnimHoldTime( int entID, int int_data, qboolean lower )
 {
 	gentity_t	*ent  = &g_entities[entID];
@@ -2021,11 +2021,11 @@ static void Q3_SetAnimHoldTime( int entID, int int_data, qboolean lower )
 
 	if(lower)
 	{
-		PM_SetLegsAnimTimer( ent, &ent->client->ps.legsAnimTimer, int_data );
+		PM_SetLegsAnimTimer( ent, &ent->client->ps.legsAnimTimer, DF3_MsToUs( int_data ) );
 	}
 	else
 	{
-		PM_SetTorsoAnimTimer( ent, &ent->client->ps.torsoAnimTimer, int_data );
+		PM_SetTorsoAnimTimer( ent, &ent->client->ps.torsoAnimTimer, DF3_MsToUs( int_data ) );
 	}
 }
 
@@ -2260,7 +2260,7 @@ static void Q3_SetHealth( int entID, int data )
 		{//artificially "killing" the player", don't let him respawn right away
 			ent->client->ps.pm_type = PM_DEAD;
 			//delay respawn for 2 seconds
-			ent->client->respawnTime = level.time + 2000;
+			ent->client->respawnTime = level.time + DF3_MsToUs( 2000 );
 			//stop all scripts
 			stop_icarus = qtrue;
 			//make the team killable
@@ -2894,7 +2894,7 @@ static void Q3_SetVampire( int entID, qboolean vampire )
 
 	if ( vampire )
 	{
-		self->client->ps.powerups[PW_DISINT_2] = Q3_INFINITE;
+		self->client->ps.powerups[PW_DISINT_2] = TIME_INFINITE;
 	}
 	else
 	{
@@ -3566,7 +3566,7 @@ static void Q3_SetShotSpacing(int entID, int int_data)
 	}
 
 	self->NPC->aiFlags &= ~NPCAI_BURST_WEAPON;
-	self->NPC->burstSpacing = int_data;
+	self->NPC->burstSpacing = DF3_MsToUs( int_data );
 }
 
 /*
@@ -4099,7 +4099,7 @@ static void Q3_SetCaptureGoal( int entID, const char *name )
 	{
 		ent->NPC->captureGoal = goal;
 		ent->NPC->goalEntity = goal;
-		ent->NPC->goalTime = level.time + 100000;
+		ent->NPC->goalTime = level.time + DF3_MsToUs( 100000 );
 	}
 }
 
@@ -4296,7 +4296,7 @@ static void Q3_SetDelayScriptTime(int entID, int delayTime)
 		return;
 	}
 
-	ent->delayScriptTime = level.time + delayTime;
+	ent->delayScriptTime = level.time + DF3_MsToUs( delayTime );
 }
 
 
@@ -4609,11 +4609,11 @@ static void Q3_SetBobaJetPack(int entID, qboolean add)
 	{
 		if ( ent->genericBolt1 != -1 )
 		{
-			G_PlayEffect( G_EffectIndex( "boba/jetsp" ), ent->playerModel, ent->genericBolt1, ent->s.number, ent->currentOrigin, qtrue, qtrue );
+			G_PlayEffect( G_EffectIndex( "boba/jetsp" ), ent->playerModel, ent->genericBolt1, ent->s.number, ent->currentOrigin, 1, qtrue );
 		}
 		if ( ent->genericBolt2 != -1 )
 		{
-			G_PlayEffect( G_EffectIndex( "boba/jetsp" ), ent->playerModel, ent->genericBolt2, ent->s.number, ent->currentOrigin, qtrue, qtrue );
+			G_PlayEffect( G_EffectIndex( "boba/jetsp" ), ent->playerModel, ent->genericBolt2, ent->s.number, ent->currentOrigin, 1, qtrue );
 		}
 		//take-off sound
 		G_SoundOnEnt( ent, CHAN_ITEM, "sound/chars/boba/bf_blast-off.wav" );
@@ -5503,7 +5503,7 @@ static void Q3_SetForceInvincible( int entID, qboolean forceInv )
 	Q3_SetInvincible( entID, forceInv );
 	if ( forceInv )
 	{
-		self->client->ps.powerups[PW_INVINCIBLE] = Q3_INFINITE;
+		self->client->ps.powerups[PW_INVINCIBLE] = TIME_INFINITE;
 	}
 	else
 	{
@@ -5970,6 +5970,7 @@ static void Q3_Face( int entID,int expression, float holdtime)
 
 	//FIXME: change to milliseconds to be consistant!
 	holdtime *= 1000;
+	const int64_t holdUs = DF3_MsFToUs( holdtime );
 
 	switch(expression)
 	{
@@ -5980,45 +5981,45 @@ static void Q3_Face( int entID,int expression, float holdtime)
 		ent->client->facial_blink = -1;
 		break;
 	case SET_FACEBLINK:
-		ent->client->facial_timer = -(level.time + holdtime);
+		ent->client->facial_timer = -(level.time + holdUs);
 		break;
 	case SET_FACEAUX:
-		ent->client->facial_timer = -(level.time + holdtime);
+		ent->client->facial_timer = -(level.time + holdUs);
 		ent->client->facial_anim = FACE_ALERT;
 		break;
 	case SET_FACEBLINKFROWN:
-		ent->client->facial_blink = -(level.time + holdtime);
+		ent->client->facial_blink = -(level.time + holdUs);
 //fall through
 	case SET_FACEFROWN:
-		ent->client->facial_timer = -(level.time + holdtime);
+		ent->client->facial_timer = -(level.time + holdUs);
 		ent->client->facial_anim = FACE_FROWN;
 		break;
 
 	//Extra facial expressions:
 	case SET_FACESMILE:
-		ent->client->facial_blink = -(level.time + holdtime);
-		ent->client->facial_timer = -(level.time + holdtime);
+		ent->client->facial_blink = -(level.time + holdUs);
+		ent->client->facial_timer = -(level.time + holdUs);
 		ent->client->facial_anim = FACE_SMILE;
 		break;
 	case SET_FACEGLAD:
 		ent->client->facial_blink = 1;
-		ent->client->facial_timer = -(level.time + holdtime);
+		ent->client->facial_timer = -(level.time + holdUs);
 		ent->client->facial_anim = FACE_TALK1;
 		break;
 	case SET_FACEHAPPY:
-		ent->client->facial_blink = -(level.time + holdtime);
-		ent->client->facial_timer = -(level.time + holdtime);
+		ent->client->facial_blink = -(level.time + holdUs);
+		ent->client->facial_timer = -(level.time + holdUs);
 		ent->client->facial_anim = FACE_TALK1;
 		break;
 	case SET_FACESHOCKED:
 		ent->client->facial_blink = -1;
-		ent->client->facial_timer = -(level.time + holdtime);
+		ent->client->facial_timer = -(level.time + holdUs);
 		ent->client->facial_anim = FACE_TALK3;
 		break;
 
 	case SET_FACENORMAL:
-		ent->client->facial_timer = level.time + Q_flrand(6000.0, 10000.0);
-		ent->client->facial_blink = level.time + Q_flrand(3000.0, 5000.0);
+		ent->client->facial_timer = level.time + DF3_MsFToUs( Q_flrand(6000.0, 10000.0) );
+		ent->client->facial_blink = level.time + DF3_MsFToUs( Q_flrand(3000.0, 5000.0) );
 		break;
 	}
 
@@ -6754,13 +6755,13 @@ static void Q3_RemoveEnt( gentity_t *victim )
 		}
 		//Disappear in half a second
 		victim->e_ThinkFunc = thinkF_G_FreeEntity;
-		victim->nextthink = level.time + 500;
+		victim->nextthink = level.time + DF3_MsToUs( 500 );
 		return;
 	}
 	else
 	{
 		victim->e_ThinkFunc = thinkF_G_FreeEntity;
-		victim->nextthink = level.time + 100;
+		victim->nextthink = level.time + DF3_MsToUs( 100 );
 	}
 }
 
@@ -6776,12 +6777,12 @@ void MakeOwnerInvis(gentity_t *self)
 {
 	if(self->owner && self->owner->client)
 	{
-		self->owner->client->ps.powerups[PW_CLOAKED] = level.time + 500;
+		self->owner->client->ps.powerups[PW_CLOAKED] = level.time + DF3_MsToUs( 500 );
 	}
 
 	//HACKHGACLHACK!! - MCG
 	self->e_ThinkFunc = thinkF_RemoveOwner;
-	self->nextthink = level.time + 400;
+	self->nextthink = level.time + DF3_MsToUs( 400 );
 }
 
 
@@ -7082,7 +7083,7 @@ void	CDf3GameInterface::DebugPrint( e_DebugPrintLevel level, const char *format,
 //Gets the current time
 unsigned int CDf3GameInterface::GetTime( void )
 {
-	return level.time;
+	return (unsigned int)DF3_UsToMs( level.time );
 }
 
 //	 DWORD	CDf3GameInterface::GetTimeScale(void ) {}
@@ -7257,7 +7258,7 @@ void	CDf3GameInterface::Lerp2Pos( int taskID, int entID, vec3_t origin, vec3_t a
 
 	InitMoverTrData( ent );
 
-	ent->s.pos.trDuration = duration;
+	ent->s.pos.trDuration = DF3_MsFToUs( duration );
 
 	// start it going
 	MatchTeam( ent, moverState, level.time );
@@ -7285,7 +7286,7 @@ void	CDf3GameInterface::Lerp2Pos( int taskID, int entID, vec3_t origin, vec3_t a
 		{
 			ent->s.apos.trType = TR_NONLINEAR_STOP;
 		}
-		ent->s.apos.trDuration = duration;
+		ent->s.apos.trDuration = DF3_MsFToUs( duration );
 
 		ent->s.apos.trTime = level.time;
 
@@ -7333,12 +7334,12 @@ void	CDf3GameInterface::Lerp2Angles( int taskID, int entID, vec3_t angles, float
 	}
 
 	//If we want an instant move, don't send 0...
-	ent->s.apos.trDuration = (duration>0) ? duration : 1;
+	ent->s.apos.trDuration = (duration>0) ? DF3_MsFToUs( duration ) : DF3_MsToUs( 1 );
 
 	for ( i = 0; i < 3; i++ )
 	{
 		ang [i] = AngleSubtract( angles[i], ent->currentAngles[i]);
-		ent->s.apos.trDelta[i] = ( ang[i] / ( ent->s.apos.trDuration * 0.001f ) );
+		ent->s.apos.trDelta[i] = ( ang[i] / DF3_UsToSecF( ent->s.apos.trDuration ) );
 	}
 
 	VectorCopy( ent->currentAngles, ent->s.apos.trBase );
@@ -7358,7 +7359,7 @@ void	CDf3GameInterface::Lerp2Angles( int taskID, int entID, vec3_t angles, float
 
 	//ent->e_ReachedFunc = reachedF_NULL;
 	ent->e_ThinkFunc = thinkF_anglerCallback;
-	ent->nextthink = level.time + duration;
+	ent->nextthink = level.time + DF3_MsFToUs( duration );
 
 	// starting sound
 	G_PlayDoorLoopSound( ent );
@@ -8544,7 +8545,7 @@ extern void LockDoors(gentity_t *const ent);
 
 	case SET_MISSIONSTATUSTIME:
 		int_data = atoi((char *) data);
-		cg.missionStatusDeadTime = level.time + int_data;
+		cg.missionStatusDeadTime = level.time + DF3_MsToUs( int_data );
 		break;
 
 	case SET_CLOSINGCREDITS:
@@ -8962,22 +8963,22 @@ void	CDf3GameInterface::Play( int taskID, int entID, const char *type, const cha
 //Camera functions
 void	CDf3GameInterface::CameraPan( vec3_t angles, vec3_t dir, float duration )
 {
-	CGCam_Pan( angles, dir, duration );
+	CGCam_Pan( angles, dir, DF3_MsFToUs( duration ) );
 }
 
 void	CDf3GameInterface::CameraMove( vec3_t origin, float duration )
 {
-	CGCam_Move( origin, duration );
+	CGCam_Move( origin, DF3_MsFToUs( duration ) );
 }
 
 void	CDf3GameInterface::CameraZoom( float fov, float duration )
 {
-	CGCam_Zoom( fov, duration );
+	CGCam_Zoom( fov, DF3_MsFToUs( duration ) );
 }
 
 void	CDf3GameInterface::CameraRoll( float angle, float duration )
 {
-	CGCam_Roll( angle, duration );
+	CGCam_Roll( angle, DF3_MsFToUs( duration ) );
 }
 
 void	CDf3GameInterface::CameraFollow( const char *name, float speed, float initLerp )
@@ -9009,7 +9010,7 @@ void	CDf3GameInterface::CameraFade( float sr, float sg, float sb, float sa, floa
 	dst[2] = db;
 	dst[3] = da;
 
-	CGCam_Fade( src, dst, duration );
+	CGCam_Fade( src, dst, DF3_MsFToUs( duration ) );
 }
 
 void	CDf3GameInterface::CameraPath( const char *name )
@@ -9029,7 +9030,7 @@ void	CDf3GameInterface::CameraDisable( void )
 
 void	CDf3GameInterface::CameraShake( float intensity, int duration )
 {
-	CGCam_Shake( intensity, duration );
+	CGCam_Shake( intensity, DF3_MsToUs( duration ) );
 }
 
 int		CDf3GameInterface::GetFloat( int entID, const char *name, float *value )
@@ -9224,7 +9225,7 @@ int		CDf3GameInterface::GetFloat( int entID, const char *name, float *value )
 			DebugPrint( WL_WARNING, "GetFloat: SET_ANIM_HOLDTIME_LOWER, %s not a client\n", ent->targetname );
 			return false;
 		}
-		*value = ent->client->ps.legsAnimTimer;
+		*value = (float)DF3_UsToMs( ent->client->ps.legsAnimTimer );
 		break;
 	case SET_ANIM_HOLDTIME_UPPER://## %d="0" # Hold upper anim for number of milliseconds
 		if ( ent->client == NULL )
@@ -9232,7 +9233,7 @@ int		CDf3GameInterface::GetFloat( int entID, const char *name, float *value )
 			DebugPrint( WL_WARNING, "GetFloat: SET_ANIM_HOLDTIME_UPPER, %s not a client\n", ent->targetname );
 			return false;
 		}
-		*value = ent->client->ps.torsoAnimTimer;
+		*value = (float)DF3_UsToMs( ent->client->ps.torsoAnimTimer );
 		break;
 	case SET_ANIM_HOLDTIME_BOTH://## %d="0" # Hold lower and upper anims for number of milliseconds
 		DebugPrint( WL_WARNING, "GetFloat: SET_ANIM_HOLDTIME_BOTH not implemented\n" );
@@ -9319,7 +9320,7 @@ int		CDf3GameInterface::GetFloat( int entID, const char *name, float *value )
 		*value = ent->NPC->stats.vfov;
 		break;
 	case SET_DELAYSCRIPTTIME://## %d="0" # How many seconds to wait before running delayscript
-		*value = ent->delayScriptTime - level.time;
+		*value = (float)DF3_UsToMs( ent->delayScriptTime - level.time );
 		break;
 	case SET_FORWARDMOVE://## %d="0" # NPC move forward -127(back) to 127
 		if ( ent->client == NULL )
@@ -9353,10 +9354,10 @@ int		CDf3GameInterface::GetFloat( int entID, const char *name, float *value )
 			DebugPrint( WL_WARNING, "GetFloat: SET_SHOT_SPACING, %s not an NPC\n", ent->targetname );
 			return false;
 		}
-		*value = ent->NPC->burstSpacing;
+		*value = (float)DF3_UsToMs( ent->NPC->burstSpacing );
 		break;
 	case SET_MISSIONSTATUSTIME://## %d="0" # Amount of time until Mission Status should be shown after death
-		*value = cg.missionStatusDeadTime - level.time;
+		*value = (float)DF3_UsToMs( cg.missionStatusDeadTime - level.time );
 		break;
 	//# #sep booleans
 	case SET_IGNOREPAIN://## %t="BOOL_TYPES" # Do not react to pain

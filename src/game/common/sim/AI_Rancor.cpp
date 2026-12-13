@@ -158,7 +158,7 @@ void Rancor_Patrol( void )
 		return;
 	}
 	Rancor_CheckRoar( NPC );
-	TIMER_Set( NPC, "lookForNewEnemy", Q_irand( 5000, 15000 ) );
+	TIMER_Set( NPC, "lookForNewEnemy", DF3_MsToUs( Q_irand( 5000, 15000 ) ) );
 }
 
 /*
@@ -289,11 +289,11 @@ void Rancor_Move( qboolean visible )
 							}
 							if ( horzClose )
 							{
-								TIMER_Set( NPC, "frustrationAttack", Q_irand( 2000, 5000 ) );
+								TIMER_Set( NPC, "frustrationAttack", DF3_MsToUs( Q_irand( 2000, 5000 ) ) );
 							}
 							else
 							{
-								TIMER_Set( NPC, "frustrationAttack", Q_irand( 5000, 15000 ) );
+								TIMER_Set( NPC, "frustrationAttack", DF3_MsToUs( Q_irand( 5000, 15000 ) ) );
 							}
 						}
 					}
@@ -363,7 +363,7 @@ void Rancor_DropVictim( gentity_t *self )
 		}
 		if ( self->activator->s.number == 0 )
 		{//don't attack the player again for a bit
-			TIMER_Set( self, "attackDebounce", Q_irand( 2000, 4000+((2-g_spskill->integer)*2000) ) );
+			TIMER_Set( self, "attackDebounce", DF3_MsToUs( Q_irand( 2000, 4000+((2-g_spskill->integer)*2000) ) ) );
 		}
 		self->activator = NULL;
 	}
@@ -394,7 +394,7 @@ void Rancor_Swing( int boltIndex, qboolean tryGrab )
 #ifndef FINAL_BUILD
 		if ( g_bobaDebug->integer > 0 )
 		{
-			G_DebugLine(NPC->pos3, boltOrg, 1000, 0x000000ff, qtrue);
+			G_DebugLine(NPC->pos3, boltOrg, DF3_MsToUs( 1000 ), 0x000000ff, qtrue);
 		}
 #endif
 		//remember pos3 for the trace from last hand pos to current hand pos next time
@@ -410,7 +410,7 @@ void Rancor_Swing( int boltIndex, qboolean tryGrab )
 #ifndef FINAL_BUILD
 			if ( g_bobaDebug->integer > 0 )
 			{
-				G_DebugLine(originUp, boltOrg, 1000, 0x000000ff, qtrue);
+				G_DebugLine(originUp, boltOrg, DF3_MsToUs( 1000 ), 0x000000ff, qtrue);
 			}
 #endif
 			if ( G_EntIsBreakable( trace.entityNum, NPC ) )
@@ -501,7 +501,7 @@ void Rancor_Swing( int boltIndex, qboolean tryGrab )
 				NPC->activator = radiusEnts[i];//remember him
 				NPC->count = 1;//in my hand
 				//wait to attack
-				TIMER_Set( NPC, "attacking", NPC->client->ps.legsAnimTimer + Q_irand(500, 2500) );
+				TIMER_Set( NPC, "attacking", NPC->client->ps.legsAnimTimer + DF3_MsToUs( Q_irand(500, 2500) ) );
 				if ( radiusEnts[i]->health > 0 )
 				{//do pain on enemy
 					GEntity_PainFunc( radiusEnts[i], NPC, NPC, radiusEnts[i]->currentOrigin, 0, MOD_CRUSH );
@@ -571,7 +571,7 @@ void Rancor_Smash( void )
 #ifndef FINAL_BUILD
 		if ( g_bobaDebug->integer > 0 )
 		{
-			G_DebugLine(NPC->pos3, boltOrg, 1000, 0x000000ff, qtrue);
+			G_DebugLine(NPC->pos3, boltOrg, DF3_MsToUs( 1000 ), 0x000000ff, qtrue);
 		}
 #endif
 		//remember pos3 for the trace from last hand pos to current hand pos next time
@@ -587,7 +587,7 @@ void Rancor_Smash( void )
 #ifndef FINAL_BUILD
 			if ( g_bobaDebug->integer > 0 )
 			{
-				G_DebugLine(NPC->currentOrigin, boltOrg, 1000, 0x000000ff, qtrue);
+				G_DebugLine(NPC->currentOrigin, boltOrg, DF3_MsToUs( 1000 ), 0x000000ff, qtrue);
 			}
 #endif
 			if ( G_EntIsBreakable( trace.entityNum, NPC ) )
@@ -773,12 +773,12 @@ void Rancor_Attack( float distance, qboolean doCharge, qboolean aimAtBlockedEnti
 				&& Q_irand( 0, 1 ) )
 			{//quick bite
 				NPC_SetAnim( NPC, SETANIM_BOTH, BOTH_ATTACK1, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD );
-				TIMER_Set( NPC, "attack_dmg", 450 );
+				TIMER_Set( NPC, "attack_dmg", DF3_MsToUs( 450 ) );
 			}
 			else
 			{//full eat
 				NPC_SetAnim( NPC, SETANIM_BOTH, BOTH_ATTACK3, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD );
-				TIMER_Set( NPC, "attack_dmg", 900 );
+				TIMER_Set( NPC, "attack_dmg", DF3_MsToUs( 900 ) );
 				//Make victim scream in fright
 				if ( NPC->activator->health > 0 && NPC->activator->client )
 				{
@@ -787,7 +787,7 @@ void Rancor_Attack( float distance, qboolean doCharge, qboolean aimAtBlockedEnti
 					if ( NPC->activator->NPC )
 					{//no more thinking for you
 						TossClientItems( NPC );
-						NPC->activator->NPC->nextBStateThink = Q3_INFINITE;
+						NPC->activator->NPC->nextBStateThink = TIME_INFINITE;
 					}
 				}
 			}
@@ -797,10 +797,10 @@ void Rancor_Attack( float distance, qboolean doCharge, qboolean aimAtBlockedEnti
 			if ( !Q_irand( 0, 3 ) )
 			{
 				NPC_SetAnim( NPC, SETANIM_BOTH, BOTH_ATTACK5, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD );
-				TIMER_Set( NPC, "attack_dmg", 1250 );
+				TIMER_Set( NPC, "attack_dmg", DF3_MsToUs( 1250 ) );
 				if ( NPC->enemy && NPC->enemy->s.number == 0 )
 				{//don't attack the player again for a bit
-					TIMER_Set( NPC, "attackDebounce", NPC->client->ps.legsAnimTimer + Q_irand( 2000, 4000+((2-g_spskill->integer)*2000) ) );
+					TIMER_Set( NPC, "attackDebounce", NPC->client->ps.legsAnimTimer + DF3_MsToUs( Q_irand( 2000, 4000+((2-g_spskill->integer)*2000) ) ) );
 				}
 			}
 			else if ( (NPC->spawnflags&SPF_RANCOR_MUTANT) )
@@ -841,19 +841,19 @@ void Rancor_Attack( float distance, qboolean doCharge, qboolean aimAtBlockedEnti
 				}
 				NPC_SetAnim( NPC, SETANIM_BOTH, breathAnim, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD );
 				//start effect here
-				G_PlayEffect( G_EffectIndex( "mrancor/breath" ), NPC->playerModel, NPC->gutBolt, NPC->s.number, NPC->currentOrigin, (NPC->client->ps.legsAnimTimer-500), qfalse );
-				TIMER_Set( NPC, "breathAttack", NPC->client->ps.legsAnimTimer-500 );
+				G_PlayEffect( G_EffectIndex( "mrancor/breath" ), NPC->playerModel, NPC->gutBolt, NPC->s.number, NPC->currentOrigin, (NPC->client->ps.legsAnimTimer - DF3_MsToUs( 500 )), qfalse );
+				TIMER_Set( NPC, "breathAttack", NPC->client->ps.legsAnimTimer - DF3_MsToUs( 500 ) );
 				G_SoundOnEnt( NPC, CHAN_WEAPON, "sound/chars/rancor/breath_start.wav" );
 				NPC->s.loopSound = G_SoundIndex( "sound/chars/rancor/breath_loop.wav" );
 				if ( NPC->enemy && NPC->enemy->s.number == 0 )
 				{//don't attack the player again for a bit
-					TIMER_Set( NPC, "attackDebounce", NPC->client->ps.legsAnimTimer + Q_irand( 2000, 4000+((2-g_spskill->integer)*2000) ) );
+					TIMER_Set( NPC, "attackDebounce", NPC->client->ps.legsAnimTimer + DF3_MsToUs( Q_irand( 2000, 4000+((2-g_spskill->integer)*2000) ) ) );
 				}
 			}
 			else
 			{
 				NPC_SetAnim( NPC, SETANIM_BOTH, BOTH_MELEE2, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD );
-				TIMER_Set( NPC, "attack_dmg", 1250 );
+				TIMER_Set( NPC, "attack_dmg", DF3_MsToUs( 1250 ) );
 				vec3_t	fwd, yawAng ={0, NPC->client->ps.viewangles[YAW], 0};
 				AngleVectors( yawAng, fwd, NULL, NULL );
 				VectorScale( fwd, distance*1.5f, NPC->client->ps.velocity );
@@ -861,7 +861,7 @@ void Rancor_Attack( float distance, qboolean doCharge, qboolean aimAtBlockedEnti
 				NPC->client->ps.groundEntityNum = ENTITYNUM_NONE;
 				if ( NPC->enemy && NPC->enemy->s.number == 0 )
 				{//don't attack the player again for a bit
-					TIMER_Set( NPC, "attackDebounce", NPC->client->ps.legsAnimTimer + Q_irand( 2000, 4000+((2-g_spskill->integer)*2000) ) );
+					TIMER_Set( NPC, "attackDebounce", NPC->client->ps.legsAnimTimer + DF3_MsToUs( Q_irand( 2000, 4000+((2-g_spskill->integer)*2000) ) ) );
 				}
 			}
 		}
@@ -869,7 +869,7 @@ void Rancor_Attack( float distance, qboolean doCharge, qboolean aimAtBlockedEnti
 			/*&& (NPC->spawnflags&SPF_RANCOR_MUTANT)*/ )
 		{//mutant rancor can smash
 			NPC_SetAnim( NPC, SETANIM_BOTH, BOTH_MELEE1, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD );
-			TIMER_Set( NPC, "attack_dmg", 900 );
+			TIMER_Set( NPC, "attack_dmg", DF3_MsToUs( 900 ) );
 			//init pos3 for the trace from last hand pos to current hand pos
 			VectorCopy( NPC->currentOrigin, NPC->pos3 );
 		}
@@ -911,10 +911,10 @@ void Rancor_Attack( float distance, qboolean doCharge, qboolean aimAtBlockedEnti
 				}
 			}
 			NPC_SetAnim( NPC, SETANIM_BOTH, grabAnim, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD );
-			TIMER_Set( NPC, "attack_dmg", 800 );
+			TIMER_Set( NPC, "attack_dmg", DF3_MsToUs( 800 ) );
 			if ( NPC->enemy && NPC->enemy->s.number == 0 )
 			{//don't attack the player again for a bit
-				TIMER_Set( NPC, "attackDebounce", NPC->client->ps.legsAnimTimer + Q_irand( 2000, 4000+((2-g_spskill->integer)*2000) ) );
+				TIMER_Set( NPC, "attackDebounce", NPC->client->ps.legsAnimTimer + DF3_MsToUs( Q_irand( 2000, 4000+((2-g_spskill->integer)*2000) ) ) );
 			}
 			//init pos3 for the trace from last hand pos to current hand pos
 			VectorCopy( NPC->currentOrigin, NPC->pos3 );
@@ -927,7 +927,7 @@ void Rancor_Attack( float distance, qboolean doCharge, qboolean aimAtBlockedEnti
 			return;
 		}
 
-		TIMER_Set( NPC, "attacking", NPC->client->ps.legsAnimTimer + Q_flrand(0.0f, 1.0f) * 200 );
+		TIMER_Set( NPC, "attacking", NPC->client->ps.legsAnimTimer + DF3_MsFToUs( Q_flrand(0.0f, 1.0f) * 200 ) );
 	}
 
 	// Need to do delayed damage since the attack animations encapsulate multiple mini-attacks
@@ -944,20 +944,20 @@ void Rancor_Attack( float distance, qboolean doCharge, qboolean aimAtBlockedEnti
 			{
 				if ( playerDist < 512 )
 				{
-					CGCam_Shake( 1.0f*playerDist/256, 1000 );
+					CGCam_Shake( 1.0f*playerDist/256, DF3_MsToUs( 1000 ) );
 				}
 			}
 			else
 			{
 				if ( playerDist < 256 )
 				{
-					CGCam_Shake( 1.0f*playerDist/128.0f, 1000 );
+					CGCam_Shake( 1.0f*playerDist/128.0f, DF3_MsToUs( 1000 ) );
 				}
 			}
 			break;
 		case BOTH_MELEE2:
 			Rancor_Bite();
-			TIMER_Set( NPC, "attack_dmg2", 450 );
+			TIMER_Set( NPC, "attack_dmg2", DF3_MsToUs( 450 ) );
 			break;
 		case BOTH_ATTACK1:
 			if ( NPC->count == 1 && NPC->activator )
@@ -1008,7 +1008,7 @@ void Rancor_Attack( float distance, qboolean doCharge, qboolean aimAtBlockedEnti
 				{
 					NPC_SetAnim( NPC->activator, SETANIM_BOTH, BOTH_SWIM_IDLE1, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD );
 				}
-				TIMER_Set( NPC, "attack_dmg2", 1350 );
+				TIMER_Set( NPC, "attack_dmg2", DF3_MsToUs( 1350 ) );
 				G_Sound( NPC->activator, G_SoundIndex( "sound/chars/rancor/swipehit.wav" ) );
 				G_AddEvent( NPC->activator, EV_JUMP, NPC->activator->health );
 			}
@@ -1045,7 +1045,7 @@ void Rancor_Attack( float distance, qboolean doCharge, qboolean aimAtBlockedEnti
 					G_AddEvent( NPC->activator, EV_JUMP, NPC->activator->health );
 				}
 				NPC->count = 2;
-				TIMER_Set( NPC, "clearGrabbed", 2600 );
+				TIMER_Set( NPC, "clearGrabbed", DF3_MsToUs( 2600 ) );
 			}
 			break;
 		}
@@ -1074,11 +1074,11 @@ void Rancor_Combat( void )
 		else if ( NPC->useDebounceTime >= level.time
 			&& NPC->activator )
 		{//just sniffing the guy
-			if ( NPC->useDebounceTime <= level.time + 100
+			if ( NPC->useDebounceTime <= level.time + DF3_MsToUs( 100 )
 				&& NPC->client->ps.legsAnim != BOTH_HOLD_DROP)
 			{//just about done, drop him
 				NPC_SetAnim( NPC, SETANIM_BOTH, BOTH_HOLD_DROP, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
-				TIMER_Set( NPC, "attacking", NPC->client->ps.legsAnimTimer+(Q_irand(500,1000)*(3-g_spskill->integer)) );
+				TIMER_Set( NPC, "attacking", NPC->client->ps.legsAnimTimer + DF3_MsToUs( Q_irand(500,1000)*(3-g_spskill->integer) ) );
 			}
 		}
 		else
@@ -1090,7 +1090,7 @@ void Rancor_Combat( void )
 				if ( TIMER_Done(NPC,"attacking") )
 				{//ready to attack
 					NPC_SetAnim( NPC, SETANIM_BOTH, BOTH_HOLD_SNIFF, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
-					NPC->useDebounceTime = level.time + NPC->client->ps.legsAnimTimer + Q_irand( 500, 2000 );
+					NPC->useDebounceTime = level.time + NPC->client->ps.legsAnimTimer + DF3_MsToUs( Q_irand( 500, 2000 ) );
 				}
 			}
 			else
@@ -1211,10 +1211,10 @@ void NPC_Rancor_Pain( gentity_t *self, gentity_t *inflictor, gentity_t *other, c
 				{//clear this so that we only sniff the player the first time we pick them up
 					self->useDebounceTime = 0;
 				}
-				TIMER_Set( self, "lookForNewEnemy", Q_irand( 5000, 15000 ) );
+				TIMER_Set( self, "lookForNewEnemy", DF3_MsToUs( Q_irand( 5000, 15000 ) ) );
 				if ( hitByRancor )
 				{//stay mad at this Rancor for 2-5 secs before looking for other enemies
-					TIMER_Set( self, "rancorInfight", Q_irand( 2000, 5000 ) );
+					TIMER_Set( self, "rancorInfight", DF3_MsToUs( Q_irand( 2000, 5000 ) ) );
 				}
 
 			}
@@ -1252,7 +1252,7 @@ void NPC_Rancor_Pain( gentity_t *self, gentity_t *inflictor, gentity_t *other, c
 						{
 							NPC_SetAnim( self, SETANIM_BOTH, BOTH_PAIN1, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD );
 						}
-						TIMER_Set( self, "takingPain", self->client->ps.legsAnimTimer+Q_irand(0, 500*(2-g_spskill->integer)) );
+						TIMER_Set( self, "takingPain", self->client->ps.legsAnimTimer + DF3_MsToUs( Q_irand(0, 500*(2-g_spskill->integer)) ) );
 
 						if ( self->NPC )
 						{
@@ -1414,7 +1414,7 @@ void Rancor_CheckAnimDamage( void )
 		|| NPC->client->ps.legsAnim == BOTH_ATTACK10
 		|| NPC->client->ps.legsAnim == BOTH_ATTACK11 )
 	{
-		if ( NPC->client->ps.legsAnimTimer >= 1200 && NPC->client->ps.legsAnimTimer <= 1350 )
+		if ( NPC->client->ps.legsAnimTimer >= DF3_MsToUs( 1200 ) && NPC->client->ps.legsAnimTimer <= DF3_MsToUs( 1350 ) )
 		{
 			if ( Q_irand( 0, 2 ) )
 			{
@@ -1425,18 +1425,18 @@ void Rancor_CheckAnimDamage( void )
 				Rancor_Swing( NPC->handRBolt, qtrue );
 			}
 		}
-		else if ( NPC->client->ps.legsAnimTimer >= 1100 && NPC->client->ps.legsAnimTimer <= 1550 )
+		else if ( NPC->client->ps.legsAnimTimer >= DF3_MsToUs( 1100 ) && NPC->client->ps.legsAnimTimer <= DF3_MsToUs( 1550 ) )
 		{
 			Rancor_Swing( NPC->handRBolt, qtrue );
 		}
 	}
 	else if ( NPC->client->ps.legsAnim == BOTH_ATTACK5 )
 	{
-		if ( NPC->client->ps.legsAnimTimer >= 750 && NPC->client->ps.legsAnimTimer <= 1300 )
+		if ( NPC->client->ps.legsAnimTimer >= DF3_MsToUs( 750 ) && NPC->client->ps.legsAnimTimer <= DF3_MsToUs( 1300 ) )
 		{
 			Rancor_Swing( NPC->handLBolt, qfalse );
 		}
-		else if ( NPC->client->ps.legsAnimTimer >= 1700 && NPC->client->ps.legsAnimTimer <= 2300 )
+		else if ( NPC->client->ps.legsAnimTimer >= DF3_MsToUs( 1700 ) && NPC->client->ps.legsAnimTimer <= DF3_MsToUs( 2300 ) )
 		{
 			Rancor_Swing( NPC->handRBolt, qfalse );
 		}
@@ -1455,12 +1455,12 @@ void NPC_BSRancor_Default( void )
 	{
 		if (!TIMER_Exists(NPC, "blockedEntityTimeOut"))
 		{
-			TIMER_Set(NPC, "blockedEntityTimeOut", 5000);
+			TIMER_Set(NPC, "blockedEntityTimeOut", DF3_MsToUs( 5000 ));
 		}
 		else if (TIMER_Done(NPC, "blockedEntityTimeOut"))
 		{
 			TIMER_Remove(NPC, "blockedEntityTimeOut");
-			TIMER_Set(NPC, "blockedEntityIgnore", 25000);
+			TIMER_Set(NPC, "blockedEntityIgnore", DF3_MsToUs( 25000 ));
 			NPCInfo->blockedEntity = NULL;
 		}
 	}
@@ -1528,7 +1528,7 @@ void NPC_BSRancor_Default( void )
 		{
 			G_SoundOnEnt( NPC, CHAN_AUTO, va("sound/chars/rancor/anger%d.wav", Q_irand(1, 3)) );
 
-			TIMER_Set( NPC, "angrynoise", Q_irand( 5000, 10000 ) );
+			TIMER_Set( NPC, "angrynoise", DF3_MsToUs( Q_irand( 5000, 10000 ) ) );
 		}
 		else
 		{
@@ -1576,7 +1576,7 @@ void NPC_BSRancor_Default( void )
 						{
 							G_SetEnemy( NPC, NPCInfo->blockedEntity );
 							//look again in 2-5 secs
-							TIMER_Set( NPC, "lookForNewEnemy", Q_irand( 2000, 5000 ) );
+							TIMER_Set( NPC, "lookForNewEnemy", DF3_MsToUs( Q_irand( 2000, 5000 ) ) );
 							NPCInfo->blockedEntity = NULL;
 						}
 					}
@@ -1586,7 +1586,7 @@ void NPC_BSRancor_Default( void )
 			{
 				TIMER_Remove( NPC, "lookForNewEnemy" );//make them look again right now
 				if ( !NPC->enemy->inuse
-					|| level.time - NPC->enemy->s.time > Q_irand( 10000, 15000 )
+					|| level.time - NPC->enemy->s.time > DF3_MsToUs( Q_irand( 10000, 15000 ) )
 					|| (NPC->spawnflags&SPF_RANCOR_FASTKILL) )//don't linger on dead bodies
 				{//it's been a while since the enemy died, or enemy is completely gone, get bored with him
 					if ( (NPC->spawnflags&SPF_RANCOR_MUTANT)
@@ -1623,11 +1623,11 @@ void NPC_BSRancor_Default( void )
 						NPC->useDebounceTime = 0;
 					}
 					//hold this one for at least 5-15 seconds
-					TIMER_Set( NPC, "lookForNewEnemy", Q_irand( 5000, 15000 ) );
+					TIMER_Set( NPC, "lookForNewEnemy", DF3_MsToUs( Q_irand( 5000, 15000 ) ) );
 				}
 				else
 				{//look again in 2-5 secs
-					TIMER_Set( NPC, "lookForNewEnemy", Q_irand( 2000, 5000 ) );
+					TIMER_Set( NPC, "lookForNewEnemy", DF3_MsToUs( Q_irand( 2000, 5000 ) ) );
 				}
 			}
 		}
@@ -1642,7 +1642,7 @@ void NPC_BSRancor_Default( void )
 				&& !ucmd.rightmove
 				&& VectorCompare( NPC->client->ps.moveDir, vec3_origin ) )
 			{//not moving
-				if ( level.time - NPCInfo->enemyLastSeenTime > 5000 )
+				if ( level.time - NPCInfo->enemyLastSeenTime > DF3_MsToUs( 5000 ) )
 				{//haven't seen an enemy in a while
 					if ( !Q_irand( 0, 20 ) )
 					{
@@ -1655,7 +1655,7 @@ void NPC_BSRancor_Default( void )
 							NPC_SetAnim( NPC, SETANIM_BOTH, BOTH_GUARD_LOOKAROUND1, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
 						}
 						TIMER_Set( NPC, "confusionTime", NPC->client->ps.legsAnimTimer );
-						TIMER_Set( NPC, "confusionDebounce", NPC->client->ps.legsAnimTimer+Q_irand( 4000, 8000 ) );
+						TIMER_Set( NPC, "confusionDebounce", NPC->client->ps.legsAnimTimer + DF3_MsToUs( Q_irand( 4000, 8000 ) ) );
 					}
 				}
 			}
@@ -1667,7 +1667,7 @@ void NPC_BSRancor_Default( void )
 		{
 			G_SoundOnEnt( NPC, CHAN_AUTO, va("sound/chars/rancor/snort_%d.wav", Q_irand(1, 4)) );
 
-			TIMER_Set( NPC, "idlenoise", Q_irand( 2000, 4000 ) );
+			TIMER_Set( NPC, "idlenoise", DF3_MsToUs( Q_irand( 2000, 4000 ) ) );
 			AddSoundEvent( NPC, NPC->currentOrigin, 384, AEL_DANGER, qfalse, qfalse );
 		}
 		if ( NPCInfo->scriptFlags & SCF_LOOK_FOR_ENEMIES )
