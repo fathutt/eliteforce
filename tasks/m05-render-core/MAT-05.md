@@ -1,6 +1,6 @@
 ---
 id: "MAT-05"
-title: "Загружать .dfm напрямую в MaterialDef без ToShaderBody и CPU-репака"
+title: "Перевести .dfm на dfscript (@version 2) и прямой MaterialDef без ToShaderBody"
 status: pending
 effort: m
 tags: ["mat", "материалы"]
@@ -8,9 +8,10 @@ phase: "m05-render-core"
 ---
 
 ## Задача
-Реализовать прямой загрузчик .dfm в MaterialDef с единой линейной ORM-раскладкой, убрав транспилятор ToShaderBody (dfm.cpp:597) и CPU-перепаковку R_BuildSDRSpecGlossImage
+Перевести материалы .dfm на компактный синтаксис общего парсера src/core/dfscript.{h,cpp} (@version 2 / @kind dfm, с поддержкой @include и @extend %base) с прямой загрузкой в MaterialDef и единой линейной ORM-раскладкой; снести отдельный парсер и транспилятор ToShaderBody (src/asset/dfm.{h,cpp}), убрать CPU-перепаковку R_BuildSDRSpecGlossImage и перегнать .dfm в data/ скриптом
 - **Источник:** СЛОВО ВЛАДЕЛЬЦА 08.12: ревью L-задач
-- **Файл:** src/asset/dfm.cpp, src/render/vulkan/tr_shader.cpp, src/render/vulkan/vk_image.cpp
+- **Файл:** src/core/dfscript.h; src/asset/dfm.cpp; src/render/vulkan/tr_shader.cpp; src/render/vulkan/vk_image.cpp
 
 ## Заметки
 - 08.12 (СЛОВО ВЛАДЕЛЬЦА 08.12: ревью L-задач): срез 1/2 разбиения MAT-04.
+- 13.12 (СЛОВО ВЛАДЕЛЬЦА 13.12): «предлагаю переписать .dfm во что-то более компактное, как у kotor (только на dfscript вместо json)» -> «да, класс - дописывай». Зашито прямо в MAT-05 (расширение .dfm сохраняем, общий парсер dfscript даёт @include/@extend и убирает ~1.3k LOC отдельного кодека dfm.{h,cpp}); записки соседям temp/df{1,2}/from-df3-13-12.md оставлены.
