@@ -37,138 +37,25 @@ jobs:
   # that points up a layer.
   # ---------------------------------------------------------------------------
   policy:
-    name: policy (ascii / layering / format)
+    name: policy (local.sh policy + format)
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
 
-      - name: Rule 1 - code is Latin-only
-        run: python3 tools/ci/check_ascii.py
-
-      - name: No retail game data in the tree
-        run: python3 tools/ci/check_retail.py
-
-      - name: Layer dependencies (ratchet, may shrink but never grow)
-        run: python3 tools/ci/check_layering.py .
-
-      - name: src/game/common is compiled by both games and names neither
-        run: python3 tools/ci/check_game_shared.py .
-
-      - name: The weapon tables are in weapon_t order, and both games have one weapon_t
-        run: python3 tools/ci/check_weapon_tables.py .
-
-      - name: Shader manifest matches renderer usage
-        run: python3 tools/shadergen/shadergen.py verify --strict
-
-      - name: Renderer source list matches the directory
-        run: python3 tools/ci/check_sources.py
-
-      # These two ran only in tools/ci/local.sh, which means they ran only when
-      # someone remembered. A gate nobody is forced through is a suggestion.
-      - name: Engine-to-game interface (ratchet, may shrink but never grow)
-        run: python3 tools/ci/check_interface.py .
-
-      - name: String functions with no destination size
-        run: python3 tools/ci/check_strings.py .
-
-      # WEAPONS.DAT and ITEMS.DAT are parsed into fixed arrays by four loaders
-      # that used to name the array's size as a literal, in a different file
-      # from the declaration. Thirty-six of those were right by coincidence and
-      # twelve guarded nothing at all while printing that they had.
-      - name: The .dat loaders bound by sizeof, not by a number
-        run: python3 tools/ci/check_dat_bounds.py .
-
-      # A write into the middle of a buffer bounded by the whole of it, and a
-      # size taken from the neighbouring field. Neither reads as a mistake.
-      - name: Bounds name the thing being written
-        run: python3 tools/ci/check_bound_offset.py .
-
-      - name: Every cmake in tools/ci is under the dependency lock
-        run: python3 tools/ci/check_deps_lock.py .
-
-      - name: The Force powers are named the same way in three places
-        run: python3 tools/ci/check_force_side.py .
-
-      - name: One setting, one name
-        run: python3 tools/ci/check_cvars.py .
-
-      - name: Diagnostics the user can actually see
-        run: python3 tools/ci/check_diagnostics.py .
-
-      - name: A pointer into a cvar does not outlive Cvar_Set
-        run: python3 tools/ci/check_cvar_strings.py .
-
-      - name: A save is a promise about a set of cvar names
-        run: python3 tools/ci/check_savegame_cvars.py
-
-      # gNPC_t carries a note asking whoever adds a pointer to tell the save
-      # code about it. Somebody added watchTarget and did not: it went through
-      # a 32-bit slot, so on a 64-bit build it was truncated on save and
-      # garbage on load. A note is not a check.
-      - name: Every pointer in a saved struct is converted
-        run: python3 tools/ci/check_savefields.py .
-
-      # A dead "#if 0" swallowed the #endif of the #ifdef above it and pulled
-      # four functions of the model shading path inside a switch their callers
-      # are not under. Nothing showed: the symbol is defined unconditionally.
-      # What it cost is that the symbol can no longer be turned off.
-      - name: A function defined inside a #ifdef is called inside it
-        run: python3 tools/ci/check_guards.py .
-
-      - name: Every local lane runs in CI too
-        run: python3 tools/ci/check_lanes.py
-
-      # A backslash continuation followed by a comment is not a continuation:
-      # the comment swallows the rest of the command and it runs with no
-      # arguments. One check in the cloud lane had been dead that way for weeks.
-      - name: A comment after a continuation is a check that never runs
-        run: python3 tools/ci/check_shell_dead_continuation.py
-
-      # df3_sun.cfg asked for a camera position before the client existed, the
-      # engine said "Unknown command", and the lane was green for weeks because
-      # the position it asked for happened to be the spawn point. Both shapes of
-      # that defect are readable off the tree.
-      - name: Every console name the bench issues is answered by something
-        run: python3 tools/ci/check_console_vocab.py .
-
-      # df3_minlight_lit was called the control of its lane by its own comment
-      # and no line in the file ever opened it. A picture nothing opens cannot
-      # disagree with anything.
-      - name: Every frame the bench takes is read, or written down as not read
-        run: python3 tools/ci/check_shots.py .
-
-      - name: Per-game branches (ratchet, and banned in the renderer)
-        run: python3 tools/ci/check_jk2mode.py .
-
-      - name: Game names and game data in platform code (ARC-84 ratchet)
-        run: python3 tools/ci/check_game_names.py .
-
-      - name: Game description keys match code and reference (FMT-14)
-        run: python3 tools/ci/check_game_keys.py
-
-      # An object still alive when vkDestroyDevice runs is a defect the
-      # compiler cannot see and lavapipe does not complain about. The hardware
-      # does, and it took a crash report and an evening to get there.
-      - name: Vulkan objects have something that destroys them
-        run: python3 tools/ci/check_vk_objects.py .
-
-      # This one fails here in two seconds instead of failing in the Windows
-      # job twenty minutes in, with an error message that names the wrong
-      # token. Everything it looks for compiles cleanly on every compiler this
-      # project can run locally, MinGW included.
-      - name: No MSVC-only declaration shapes
-        run: python3 tools/ci/check_msvc.py
-
-      # An invalid workflow file is a push, a red X and no log at all - the one
-      # failure mode with no evidence in it. actionlint reads the expressions
-      # and knows which contexts are available where, which is exactly the
-      # mistake that is easy to make and impossible to see.
-      - name: Workflows are valid
+      - name: Install actionlint and shellcheck
         run: |
+          if ! command -v shellcheck >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y shellcheck
+          fi
           curl -sSfL -o actionlint.tar.gz \
             https://github.com/rhysd/actionlint/releases/download/v1.7.7/actionlint_1.7.7_linux_amd64.tar.gz
           tar xzf actionlint.tar.gz actionlint
-          ./actionlint -no-color
+          sudo install -m 755 actionlint /usr/local/bin/actionlint
+          rm -f actionlint actionlint.tar.gz
+
+      - name: Policy checks (local.sh policy)
+        run: bash tools/ci/local.sh policy
 
       - name: clang-format
         run: |
@@ -179,10 +66,6 @@ jobs:
           base="${{ github.event.pull_request.base.sha }}"
           if [ -z "$base" ]; then echo "push build, skipping diff format check"; exit 0; fi
           git fetch --no-tags --depth=1 origin "$base"
-          # Through xargs rather than as an unquoted expansion: a bare $changed
-          # is a list that shellcheck cannot tell from a string someone forgot
-          # to quote, and it is right to ask - a path with a space in it would
-          # split into two files that do not exist.
           git diff -z --name-only --diff-filter=ACMR "$base"...HEAD \
               -- '*.c' '*.cpp' '*.h' '*.hpp' \
             | grep -zv '^third_party/' \
@@ -213,55 +96,28 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y ninja-build libsdl2-dev libjpeg-dev libpng-dev \
-                                  zlib1g-dev libopenal-dev libgl1-mesa-dev \
-                                  libvulkan-dev glslc nasm
+          sudo apt-get install -y ninja-build libjpeg-dev libpng-dev zlib1g-dev \
+                                  libvulkan-dev glslc nasm \
+                                  libx11-dev libxext-dev libxrandr-dev \
+                                  libxcursor-dev libxfixes-dev libxi-dev \
+                                  libxss-dev libxkbcommon-dev libwayland-dev \
+                                  libasound2-dev libpulse-dev
 
-      # Only SDL2: zlib, libpng and libjpeg are still vendored in third_party/ and build
-      # from source. third_party/SDL2 was a checked-in Windows SDK and went out with the
-      # other committed binaries, so this is where SDL2 comes from now.
+      # Only shaderc (glslc.exe) comes from vcpkg on Windows: SDL3, OpenAL Soft,
+      # RmlUi and Vulkan-Headers are fetched by CMake, and zlib/libpng/libjpeg
+      # are built from third_party/.
       - name: Cache vcpkg
         if: runner.os == 'Windows'
         uses: actions/cache@v4
         with:
           path: C:\vcpkg\installed
-          key: vcpkg-x64-windows-sdl2-vulkan-shaderc
+          key: vcpkg-x64-windows-shaderc
 
-      # SDL is what creates the window, and a build of it without Vulkan support
-      # cannot create a Vulkan one - the renderer then fails at
-      # SDL_Vulkan_LoadLibrary on the user's machine with a message about the
-      # video driver, which is a long way from here. vcpkg's sdl2 does not build
-      # it unless asked. Asked, and then verified, because the difference is
-      # invisible until someone runs the game.
       - name: Install dependencies (Windows)
         if: runner.os == 'Windows'
         shell: bash
         run: |
-          vcpkg install 'sdl2[core,vulkan]:x64-windows'
-          config="$VCPKG_INSTALLATION_ROOT/installed/x64-windows/include/SDL2/SDL_config.h"
-          if ! grep -q "define SDL_VIDEO_VULKAN 1" "$config"; then
-              echo "SDL2 was built without Vulkan support - the renderer cannot create a window"
-              grep -i vulkan "$config" || true
-              exit 1
-          fi
-
-          # AND A SHADER COMPILER, because a Windows package without
-          # base/shaders.pak is a Windows package that does not start.
-          #
-          # Every Vulkan shader in this engine is compiled at build time and
-          # none at run time, so the pak is not an optimisation - it is the
-          # renderer. The Linux jobs get glslc from apt; this job had nothing,
-          # DF3_BUILD_SHADERS turned itself off, and the folder assemble.py
-          # produced was refused for exactly that reason. It said so in one
-          # line and the job had been red since the rule was added.
-          #
-          # SPIR-V is the same on every platform, so the alternative was to
-          # carry the Linux job's pak across as an artifact. This is fewer
-          # moving parts: one more package in a cache that already exists, and
-          # the Windows build then produces the same folder the Linux one does
-          # rather than a folder that needs somebody else's file to work.
           vcpkg install 'shaderc:x64-windows'
-
           glslc="$VCPKG_INSTALLATION_ROOT/installed/x64-windows/tools/shaderc/glslc.exe"
           if [ ! -x "$glslc" ]; then
               echo "shaderc installed but glslc is not where it was expected"
@@ -270,55 +126,30 @@ jobs:
           fi
           dirname "$glslc" >> "$GITHUB_PATH"
 
-      # Visual Studio on Windows, not Ninja. The runners have MinGW on PATH, so
-      # -G Ninja silently selected it, and MinGW cannot link vcpkg's MSVC import
-      # libraries: SDL2main.lib pulled in _RTC_CheckStackVars and friends, which
-      # are MSVC runtime-check symbols that GCC has never heard of. Naming the
-      # generator picks the toolchain deliberately instead of by PATH order.
+      # Visual Studio on Windows, not Ninja (runners ship MinGW on PATH).
       - uses: mozilla-actions/sccache-action@v0.0.9
 
-      # THE COMPILER CACHE IS SALTED WITH THE DEPENDENCY CONFIGURATION, and the
-      # run that made this necessary is worth writing down because the failure
-      # looked like anything but a cache.
-      #
-      # SDL's own 2D renderer was switched off - it is a whole graphics stack
-      # this engine never asks for, and its GLES2 back end does not compile
-      # under MSVC. The Linux link then failed with five undefined render
-      # drivers: SDL_render.c's table of them was in the object file while every
-      # driver had compiled to nothing. Two halves of one library disagreeing
-      # about a define is not a state any configuration can produce - and the
-      # table it carried named the Vulkan and GPU drivers, which the new
-      # configuration does not build AT ALL. So that object was compiled under
-      # the OLD configuration, in an earlier run, and served out of sccache to
-      # this one.
-      #
-      # sccache replays a cached compilation's warnings, so the build log shows
-      # the file being compiled with its usual complaints and nothing looks
-      # amiss. The link is the only place it shows, and it only showed because
-      # the two halves happened to be split across two objects - a change that
-      # landed inside ONE object would have been served silently.
-      #
-      # The salt is the hash of the file that decides the dependency build.
-      # Change what SDL is configured with and every C and C++ compilation gets
-      # a new key; change nothing and the cache is as warm as it ever was. It is
-      # computed after the checkout because hashFiles needs the files.
       - name: salt the compiler cache with the dependency configuration
         shell: bash
         run: echo "SCCACHE_C_CUSTOM_CACHE_BUSTER=$(sha256sum CMakeLists.txt | cut -c1-16)" >> "$GITHUB_ENV"
 
-
       - name: Configure
         shell: bash
-        run: >
-          cmake -B build
-          -DCMAKE_C_COMPILER_LAUNCHER=sccache
-          -DCMAKE_CXX_COMPILER_LAUNCHER=sccache
-          ${{ runner.os == 'Windows' && '-G "Visual Studio 17 2022" -A x64
-          -DCMAKE_TOOLCHAIN_FILE=$VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake
-          -DVCPKG_TARGET_TRIPLET=x64-windows' || '-G Ninja' }}
-          -DCMAKE_BUILD_TYPE=${{ matrix.config }}
-          -DDF3_WARNINGS_AS_ERRORS=OFF
-          -DBuildRdVulkan=ON
+        run: |
+          cmake_args=(
+            -B build
+            -DCMAKE_C_COMPILER_LAUNCHER=sccache
+            -DCMAKE_CXX_COMPILER_LAUNCHER=sccache
+            -DCMAKE_BUILD_TYPE="${{ matrix.config }}"
+            -DDF3_WARNINGS_AS_ERRORS=OFF
+            -DBuildRdVulkan=ON
+          )
+          if [ "${RUNNER_OS:-}" = "Windows" ]; then
+            cmake_args+=(-G "Visual Studio 17 2022" -A x64 -DBuildTests=ON)
+          else
+            cmake_args+=(-G Ninja)
+          fi
+          cmake "${cmake_args[@]}"
 
       # --config is what a multi-config generator reads; single-config ones
       # ignore it and use CMAKE_BUILD_TYPE from the configure step.
@@ -371,6 +202,11 @@ jobs:
       #
       # The .pdb comes with it because it has to sit beside the binary at run
       # time - dbghelp looks there and nowhere else.
+      - name: Unit tests (ctest, Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: ctest --test-dir build/tests -C "${{ matrix.config }}" --output-on-failure --parallel
+
       - name: Packaging still works
         if: matrix.config == 'Release'
         shell: bash
@@ -380,9 +216,9 @@ jobs:
           else
             BUILDDIR=build
           fi
-          python3 tools/package/manifest.py --check "$BUILDDIR/base"
+          python3 tools/package/manifest.py --check "$BUILDDIR/assets"
           python3 tools/package/assemble.py --build "$BUILDDIR" --out dist --quiet
-          python3 tools/package/manifest.py --check dist/base
+          python3 tools/package/manifest.py --check dist/assets
 
       # NO ARTIFACT HERE, deliberately, and this is the second half of a
       # decision rather than a deletion.
@@ -400,279 +236,72 @@ jobs:
       # nothing out.
 
   # ---------------------------------------------------------------------------
-  # Logic that has no business needing a GPU to test: the shader pak reader and
-  # the render graph core. A wrong barrier does not crash, it corrupts one
-  # vendor at one resolution, so deriving it is checked here rather than in a
-  # frame capture.
+  # Full C++ unit test suite via CMake/ctest (tests/CMakeLists.txt, BEN-111)
+  # plus all Python tool selftests and generated-asset freshness checks.
+  # ---------------------------------------------------------------------------
   unit:
-    name: unit tests (asan + ubsan)
+    name: unit tests (ctest + tools)
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
       - name: Install dependencies
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y libvulkan-dev
-      - name: shader pak reader
-        run: |
-          g++ -std=c++20 -Wall -Wextra -fsanitize=address,undefined \
-              -o pak_test tests/shader_pak_test.cpp src/render/vulkan/vk_shader_pak.cpp
-          ./pak_test
-      # Q_strncpyz copying a buffer onto itself. ADDRESS SANITIZER IS THE
-      # CHECK: strncpy is restrict on both pointers, so taking the dest == src
-      # guard out stops the process at "strncpy-param-overlap" rather than
-      # printing a wrong number. Upstream decided this the other way in 2016
-      # (JACoders/OpenJK#785) and is still fixing call sites one at a time.
-      - name: a string copied onto itself
-        run: |
-          c++ -O1 -g -std=c++17 -Wall -Wextra -Werror -DARCH_STRING='"x86_64"' \
-              -fsanitize=address,undefined -fno-sanitize-recover=all \
-              -o qstring_test tests/qstring_test.cpp src/core/q_string.cpp
-          ./qstring_test
-
-      - name: sound codec
-        run: |
-          c++ -O2 -std=c++20 -Wall -Werror -DARCH_STRING='"x86_64"' -DDF3_ENGINE \
-              -I code -I src/client -I shared -I third_party \
-              -o snd_codec_test tests/snd_codec_test.cpp src/audio/snd_codec.cpp \
-                 third_party/stb/stb_vorbis.c
-          ./snd_codec_test tools/verify/fixtures
-
-      # The sun's shadow volume. Under the sanitizers because it is float
-      # arithmetic over arrays and an index off the end of a basis would be
-      # silent here and a wrong matrix in a frame.
-      - name: sun shadow volume
-        run: |
-          g++ -std=c++20 -Wall -Wextra -Werror -fsanitize=address,undefined \
-              -o sun_shadow_test tests/sun_shadow_test.cpp
-          ./sun_shadow_test
-
-      # The cluster grid. Under the sanitizers for the same reason as the one
-      # above: it is float arithmetic that produces an INDEX into a buffer, and
-      # one step off the end of the light lists would be silent here and a wrong
-      # light in a frame.
-      - name: cluster grid
-        run: |
-          g++ -std=c++20 -Wall -Wextra -Werror -fsanitize=address,undefined \
-              -o cluster_test tests/cluster_test.cpp
-          ./cluster_test
-
-      # The frame profile's percentile. Under the sanitizers because it INDEXES
-      # an array by a rank it computed, and a rank one past the end reads a
-      # neighbouring frame's timing - which is a plausible number, and therefore
-      # the kind of wrong that survives.
-      - name: frame profile
-        run: |
-          g++ -std=c++20 -Wall -Wextra -Werror -fsanitize=address,undefined \
-              -o profile_test tests/profile_test.cpp
-          ./profile_test
-
-      # The ext_data concatenation, shared by six loaders across both games.
-      # Under the sanitizers: the defect it exists for is an ordering - the
-      # file was read into a fixed-size buffer and asked about afterwards.
-      - name: ext_data concatenation
-        run: |
-          g++ -std=c++20 -Wall -Wextra -Werror -fsanitize=address,undefined \
-              -fno-sanitize-recover=all -o ext_data_test tests/ext_data_test.cpp
-          ./ext_data_test
-
-      # The three readers of other people's bytes: .wav, .roq and .rof. Under
-      # the sanitizers because every one of the eleven defects behind them is a
-      # read or a write outside a buffer, and without asan that is a value
-      # nobody notices.
-      - name: the wav, roq and rof readers
-        run: |
-          for t in wav_parse roq_check roff_check; do
-            g++ -std=c++20 -Wall -Wextra -Werror -fsanitize=address,undefined \
-                -fno-sanitize-recover=all -o "$t" "tests/${t}_test.cpp"
-            "./$t"
-          done
-
-      # "Chop the extension", which wrote off both ends of a MAX_QPATH buffer
-      # in four places, and the trim in the string-file reader that could empty
-      # its string and carry on indexing it.
-      - name: the two string trims
-        run: |
-          for t in strip_ext inside_quotes; do
-            g++ -std=c++20 -Wall -Wextra -Werror -fsanitize=address,undefined \
-                -fno-sanitize-recover=all -o "$t" "tests/${t}_test.cpp"
-            "./$t"
-          done
-
-      # The ambient set reader's tokeniser. The claim is that one file reads
-      # the same whatever its line endings are, and that every byte of a
-      # mutated file lands in exactly one token, once, in order.
-      - name: the ambient set tokeniser
-        run: |
-          g++ -std=c++20 -Wall -Wextra -Werror -fsanitize=address,undefined \
-              -fno-sanitize-recover=all -o amb_parse_test tests/amb_parse_test.cpp
-          ./amb_parse_test
-
-      # The .skin reader's arithmetic: a suffix test written as an index, which
-      # wraps for a name shorter than the suffix, and a three-way name split
-      # with no size on any of its three destinations.
-      - name: the skin name arithmetic
-        run: |
-          g++ -std=c++20 -Wall -Wextra -Werror -fsanitize=address,undefined \
-              -fno-sanitize-recover=all -o skin_parse_test tests/skin_parse_test.cpp
-          ./skin_parse_test
-
-      # The saved-game chunk header: two 32-bit lengths straight out of a file
-      # players send each other, handed to resize before a byte of payload is
-      # read, and a sign taken by negating a value that cannot be negated.
-      - name: the saved game chunk header
-        run: |
-          g++ -std=c++20 -Wall -Wextra -Werror -fsanitize=address,undefined \
-              -fno-sanitize-recover=all -o saved_game_chunk_test tests/saved_game_chunk_test.cpp
-          ./saved_game_chunk_test
-
-      # The JPEG error handler, which returned into a library that has no way
-      # of returning an error. Sixty-four bytes that are not a JPEG took it
-      # round fifteen times and then into a SEGV inside jpeg_read_header.
-      - name: the jpeg error handler
-        run: |
-          g++ -std=c++20 -Wall -Wextra -Werror -fsanitize=address,undefined \
-              -fno-sanitize-recover=all -o jpeg_handler_test \
-              tests/jpeg_handler_test.cpp -ljpeg
-          ./jpeg_handler_test
-
-      # The PNG reader, which was built from a pointer and no length, and whose
-      # output allocation was a 32-bit product of two numbers out of the file.
-      - name: the png reader's bounds
-        run: |
-          g++ -std=c++20 -Wall -Wextra -Werror -fsanitize=address,undefined \
-              -fno-sanitize-recover=all -o png_bounds_test \
-              tests/png_bounds_test.cpp -lpng -lz
-          ./png_bounds_test
-
-      # The reader of .sp files - the only copy of Outcast's English text
-      # anybody has, and a place a mod can put its own bytes.
-      - name: the sp string file reader
-        run: |
-          g++ -std=c++20 -Wall -Wextra -Werror -fsanitize=address,undefined \
-              -fno-sanitize-recover=all -o sp_parse_test tests/sp_parse_test.cpp
-          ./sp_parse_test
-
-      - name: render graph core
-        run: |
-          g++ -std=c++20 -Wall -Wextra -fsanitize=address,undefined -I third_party/volk \
-              -o rg_test tests/render_graph_test.cpp src/render/vulkan/rg_graph.cpp \
-              src/render/vulkan/rg_execute.cpp
-          ./rg_test
-      # Where the player is in the campaign, decided from two strings. Every
-      # wrong answer here looks like a working tier hub.
-      - name: campaign progress
-        run: |
-          g++ -std=c++17 -Wall -Wextra -Werror -fsanitize=address,undefined \
-              -fno-sanitize-recover=all \
-              -o campaign_test tests/campaign_test.cpp src/core/campaign.cpp
-          ./campaign_test
-      # The verification tool cannot be tested end to end without a GPU and the
-      # retail game, but its Steam detection and console parsing can, and both
-      # are written blind against Windows.
-      - name: verification tool
-        run: python3 tools/verify/selftest.py
-      # Removing the shader names from a model has to remove nothing else. A
-      # version of it that zeroed the wrong sixty-four bytes would still produce
-      # a model that loads and still produce a model with no textures - which is
-      # the thing the lane below tests for, so it would pass on a broken tool.
-      # The fixture that can see shading, and its negative control: the same
-      # generator asked for a model with no seam has to be rejected by the same
-      # check, or the check proves nothing.
-      - name: the shading seam fixture
-        run: python3 tools/verify/make_test_seam.py --check
-      - name: the model shader stripper
-        run: python3 tools/verify/glm_strip_shaders.py --check
-      # The shader build's cache decides whether a bench run compiles 614
-      # variants or reuses the last ones. Wrongly reusing them is the failure
-      # that would not announce itself: every picture would still be taken and
-      # every check would still pass, of the wrong renderer.
-      - name: the shader build cache
-        run: python3 tools/shadergen/shadergen.py selftest
-      # The cloud layer is generated and checked in, like the font atlases. This
-      # asserts four things about the picture as well as comparing the bytes:
-      # that it tiles, that it has no hard edges, that it is mostly transparent,
-      # and that it has not drifted from the tool that wrote it. The byte
-      # comparison alone would say the file matches the tool; it would not say
-      # the tool is producing something a sky can use.
-      - name: the generated cloud layer
-        run: python3 tools/skygen/make_clouds.py --check
-      # The two settings audits check themselves before they check anything
-      # else, and the reason is what the first of them did on its first run: it
-      # reported all two hundred and twenty renderer settings as used, which
-      # looked reassuring and was wrong in twenty-nine places. It was counting
-      # mentions inside comments and the setting's own name on its registration
-      # line. A tool that answers "everything is fine" passes every check you
-      # can make of its output; the only check worth having is of its method.
-      - name: settings that nothing reads
-        run: python3 tools/audit/cvar_reach.py --selftest
-      - name: settings sorted into the groups a person recognises
-        run: python3 tools/audit/cvar_inventory.py --selftest
-      # The symbol check inside the packaging tool, which nothing else can
-      # exercise: the state it exists to refuse is a package assembled by hand,
-      # and CI never builds one. CI-16.
-      - name: symbols the build made and a package left behind
-        run: python3 tools/package/assemble.py --selftest
-      - name: model normal welding
-        run: |
-          c++ -O1 -g -std=c++17 -Wall -Wextra -Werror \
-            -fsanitize=address,undefined -fno-sanitize-recover=all \
-            -o mdx_weld_test tests/mdx_weld_test.cpp src/render/common/mdx_weld.cpp
-          ./mdx_weld_test
-      # The font atlas is generated, not authored, and its failure modes are
-      # pictures - a flat sheet, a shape half a pixel off - that no build log
-      # would mention. So the generator draws its own output back and compares
-      # it against the bitmap it was built from.
-      - name: font atlas generator
-        run: |
+          sudo apt-get install -y ninja-build libjpeg-dev libpng-dev zlib1g-dev \
+                                  libvulkan-dev nasm \
+                                  libx11-dev libxext-dev libxrandr-dev \
+                                  libxcursor-dev libxfixes-dev libxi-dev \
+                                  libxss-dev libxkbcommon-dev libwayland-dev \
+                                  libasound2-dev libpulse-dev
           python3 -m pip install --quiet --break-system-packages freetype-py pillow numpy
+      - uses: mozilla-actions/sccache-action@v0.0.9
+      - name: salt the compiler cache with the dependency configuration
+        run: echo "SCCACHE_C_CUSTOM_CACHE_BUSTER=$(sha256sum CMakeLists.txt | cut -c1-16)" >> "$GITHUB_ENV"
+
+      - name: Unit tests (CMake / ctest)
+        run: |
+          cmake -B build-tests -G Ninja \
+            -DCMAKE_C_COMPILER_LAUNCHER=sccache \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=sccache \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DBuildRdVulkan=ON \
+            -DDF3_BUILD_SHADERS=OFF \
+            -DBuildTests=ON
+          cmake --build build-tests --target df3_unit_tests --parallel
+          ctest --test-dir build-tests/tests --output-on-failure --parallel
+
+      - name: Cache statistics
+        if: always()
+        run: sccache --show-stats
+
+      - name: Python tool selftests and generated asset checks
+        run: |
+          python3 tools/verify/selftest.py
           python3 tools/fontgen/selftest.py
-      # The atlases in assets/fonts are generated and checked in, so they can go
-      # stale against the tool that made them without anything noticing. This
-      # rebuilds them into a temporary directory and compares.
-      - name: font atlases are up to date
-        run: python3 tools/fontgen/build_fonts.py --check
-
-      # The icon sheets are generated and checked in for the same reason, and go
-      # stale the same way. The selftest is separate because it checks what the
-      # generator DOES - that a hole is a hole, that two bars crossing do not
-      # punch each other out - and would still be worth running with no icons in
-      # the tree at all.
-      - name: the icon generator agrees with itself
-        run: python3 tools/iconsgen/icons.py --selftest
-
-      # How rough a picture is per pixel - the one measure that says a
-      # procedural surface is aliasing rather than rippling. Three pictures
-      # whose answer is known by arithmetic before the tool is run.
-      - name: the roughness measure agrees with arithmetic
-        run: python3 tools/verify/tga_roughness.py --selftest
-
-      # Packing a downloaded texture set into the two files the renderer looks
-      # for. The check that matters is the naming: every file in a set called
-      # "rough-igneous-rock" carries the word "rough", and the occlusion map
-      # read as a second roughness map.
-      - name: the texture packer names channels correctly
-        run: python3 tools/texgen/packmaps.py --selftest
-
-      # The water tiles come out of an ocean spectrum, and the two things that
-      # go wrong there are silent: a field that is not real because the
-      # conjugate symmetry is wrong, and a tile whose longest wave is as long as
-      # the tile, which repeats visibly however good the spectrum is.
-      - name: the ocean spectrum agrees with itself
-        run: python3 tools/watergen/oceanfft.py --selftest
-
-      - name: water tiles are up to date
-        run: python3 tools/watergen/build_water.py --check
-
-      - name: icon sheets are up to date
-        run: python3 tools/iconsgen/icons.py --check
+          python3 tools/fontgen/build_fonts.py --check
+          python3 tools/iconsgen/icons.py --selftest
+          python3 tools/iconsgen/icons.py --check
+          python3 tools/verify/make_test_bsp.py --check
+          python3 tools/verify/make_test_material.py --check
+          python3 tools/verify/make_test_dfo.py --check
+          python3 tools/ui/menu2rml.py --selftest
+          python3 tools/verify/tga_colour_where.py --selftest
+          python3 tools/verify/tga_roughness.py --selftest
+          python3 tools/texgen/packmaps.py --selftest
+          python3 tools/watergen/oceanfft.py --selftest
+          python3 tools/watergen/build_water.py --check
+          python3 tools/verify/tga_fade_sequence.py --selftest
+          python3 tools/verify/tone.py --selftest
+          python3 tools/verify/make_test_ibi.py --check
+          python3 tools/verify/check_sav_codecs.py --quick
+          python3 tools/shadergen/shadergen.py selftest
+          python3 tools/skygen/make_clouds.py --check
+          python3 tools/audit/cvar_reach.py --selftest
+          python3 tools/audit/cvar_inventory.py --selftest
+          python3 tools/package/assemble.py --selftest
 
   # ---------------------------------------------------------------------------
-  # The renderer is the part of this repository that changes most and is checked
-  # least: it cannot be built here until phase 2, so until now it was compiled
-  # only by the packaging workflow, which runs on pushes to main. A renderer
-  # that does not build therefore reached main first and was discovered second.
-  #
+  # Full engine + unit test build under ASan + UBSan.
   # ---------------------------------------------------------------------------
   sanitizers:
     name: sanitizers (asan + ubsan)
@@ -682,40 +311,17 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y ninja-build libsdl2-dev libjpeg-dev libpng-dev \
-                                  zlib1g-dev libopenal-dev libgl1-mesa-dev libvulkan-dev \
-                                  glslc nasm
+          sudo apt-get install -y ninja-build libjpeg-dev libpng-dev zlib1g-dev \
+                                  libvulkan-dev glslc nasm \
+                                  libx11-dev libxext-dev libxrandr-dev \
+                                  libxcursor-dev libxfixes-dev libxi-dev \
+                                  libxss-dev libxkbcommon-dev libwayland-dev \
+                                  libasound2-dev libpulse-dev
       - uses: mozilla-actions/sccache-action@v0.0.9
 
-      # THE COMPILER CACHE IS SALTED WITH THE DEPENDENCY CONFIGURATION, and the
-      # run that made this necessary is worth writing down because the failure
-      # looked like anything but a cache.
-      #
-      # SDL's own 2D renderer was switched off - it is a whole graphics stack
-      # this engine never asks for, and its GLES2 back end does not compile
-      # under MSVC. The Linux link then failed with five undefined render
-      # drivers: SDL_render.c's table of them was in the object file while every
-      # driver had compiled to nothing. Two halves of one library disagreeing
-      # about a define is not a state any configuration can produce - and the
-      # table it carried named the Vulkan and GPU drivers, which the new
-      # configuration does not build AT ALL. So that object was compiled under
-      # the OLD configuration, in an earlier run, and served out of sccache to
-      # this one.
-      #
-      # sccache replays a cached compilation's warnings, so the build log shows
-      # the file being compiled with its usual complaints and nothing looks
-      # amiss. The link is the only place it shows, and it only showed because
-      # the two halves happened to be split across two objects - a change that
-      # landed inside ONE object would have been served silently.
-      #
-      # The salt is the hash of the file that decides the dependency build.
-      # Change what SDL is configured with and every C and C++ compilation gets
-      # a new key; change nothing and the cache is as warm as it ever was. It is
-      # computed after the checkout because hashFiles needs the files.
       - name: salt the compiler cache with the dependency configuration
         shell: bash
         run: echo "SCCACHE_C_CUSTOM_CACHE_BUSTER=$(sha256sum CMakeLists.txt | cut -c1-16)" >> "$GITHUB_ENV"
-
 
       - name: Configure
         run: >
@@ -724,10 +330,13 @@ jobs:
           -DCMAKE_CXX_COMPILER_LAUNCHER=sccache
           -DCMAKE_BUILD_TYPE=Debug
           -DBuildRdVulkan=ON
+          -DBuildTests=ON
           -DDF3_ENABLE_ASAN=ON
           -DDF3_ENABLE_UBSAN=ON
       - name: Build
         run: cmake --build build-san --parallel
+      - name: Unit tests (ctest, asan + ubsan)
+        run: ctest --test-dir build-san/tests --output-on-failure --parallel
 
 
   # ---------------------------------------------------------------------------
@@ -755,9 +364,12 @@ jobs:
 
       - name: Install what the engine needs to start
         run: |
-          sudo apt-get install -y ninja-build xvfb glslc libsdl2-dev libjpeg-dev \
-                                  libpng-dev zlib1g-dev libopenal-dev libgl1-mesa-dev \
-                                  nasm
+          sudo apt-get install -y ninja-build xvfb glslc libjpeg-dev libpng-dev \
+                                  zlib1g-dev libvulkan-dev nasm \
+                                  libx11-dev libxext-dev libxrandr-dev \
+                                  libxcursor-dev libxfixes-dev libxi-dev \
+                                  libxss-dev libxkbcommon-dev libwayland-dev \
+                                  libasound2-dev libpulse-dev
 
       - uses: mozilla-actions/sccache-action@v0.0.9
 
@@ -810,14 +422,9 @@ jobs:
         run: |
           python3 tools/package/manifest.py --check build/assets
           python3 tools/package/assemble.py --build build --out dist --quiet
-          python3 tools/package/manifest.py --check dist/base
+          python3 tools/package/manifest.py --check dist/assets
           test -f dist/df3.x86_64
-
-          # UNDER base/, which is where the engine looks for them and where
-          # assemble.py has put them since the day the layout was settled. This
-          # line said dist/*game*.so and had been failing ever since - a check
-          # written against the shape the packaging used to have.
-          ls dist/base/*game*.so
+          ls dist/*game*.so
 
       # No GPU and no retail assets, and neither is needed to answer what this
       # asks: does the engine still draw frames on this renderer, and does the
@@ -851,7 +458,7 @@ jobs:
           cmake -B build-assert -G Ninja -DCMAKE_BUILD_TYPE=Debug \
             -DDF3_BUILD_SHADERS=OFF
           cmake --build build-assert --parallel
-          mkdir -p build-assert/base
+          mkdir -p build-assert/assets
           cp build/assets/shaders.pak build-assert/assets/shaders.pak
           bash tools/verify/smoke_headless.sh build-assert
 

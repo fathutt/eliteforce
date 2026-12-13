@@ -437,8 +437,9 @@ def cmd_verify(args: argparse.Namespace) -> int:
     available = {v.name for v in variants}
 
     source = Path(args.source).read_text(encoding="utf-8")
-    source = source.replace("#define SHADER_MODULE( name ) vk_shader_module( #name )", "")
+    source = re.sub(r"^\s*#\s*define\s+(?:SHADER_MODULE|LOAD_NAMED)\b.*(?:\\\n.*)*", "", source, flags=re.M)
     used = set(re.findall(r"SHADER_MODULE\(\s*([A-Za-z_][A-Za-z0-9_]*)\s*\)", source))
+    used |= set(re.findall(r"LOAD_NAMED\(\s*[^,]+,\s*([A-Za-z_][A-Za-z0-9_]*)\s*,", source))
     used |= {v.name for v in variants if v.slot}
 
     missing = sorted(used - available)

@@ -31,7 +31,7 @@ WORKFLOW = os.path.join(ROOT, ".github", "workflows", "ci.yml")
 # None means the stage is a build or a tool run rather than a lane, and the
 # reason is in the comment beside it.
 PAIRS = {
-    "policy":               "Rule 1 - code is Latin-only",
+    "policy":               "Policy checks (local.sh policy)",
     "release":              "Configure",
     "debug":                "Configure",
     "smokenoqueue":         "The same frames, without the upload queue",
@@ -42,7 +42,7 @@ PAIRS = {
     "smokeprofile":         "The frame profile reports a running game",
     "windows":              "Configure",
     "sanitizers":           "Build with sanitizers",
-    "tests":                "shader pak reader",
+    "tests":                "Unit tests (CMake / ctest)",
     "smoke":                "The engine draws on the Vulkan renderer",
     "smokedebug":           "The same frames with the asserts compiled in",
     "smokewide":            "The same frames, at 32:9",
@@ -177,6 +177,19 @@ def workflow_steps():
     return set(re.findall(r"^      - name: (.+)$", text, re.M))
 
 
+def policy_uses_local_sh():
+    """Verify the CI policy step invokes tools/ci/local.sh policy directly (CI-41/CI-44)."""
+    text = open(WORKFLOW, encoding="utf-8").read()
+    step = re.escape(PAIRS["policy"])
+    m = re.search(
+        r"^      - name: " + step + r"\n(.*?)(?=^      - |\Z)",
+        text, re.M | re.S,
+    )
+    if not m:
+        return False
+    return bool(re.search(r"tools/ci/local\.sh\s+policy\b", m.group(1)))
+
+
 def main():
     stages = local_stages()
     steps = workflow_steps()
@@ -194,6 +207,11 @@ def main():
             print("%s is paired with a CI step called %r, and no step has that name."
                   % (stage, step))
             bad += 1
+
+    if PAIRS["policy"] in steps and not policy_uses_local_sh():
+        print("policy step %r in ci.yml does not invoke tools/ci/local.sh policy."
+              % PAIRS["policy"])
+        bad += 1
 
     for stage in PAIRS:
         if stage not in stages:

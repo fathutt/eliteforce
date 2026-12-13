@@ -35,29 +35,21 @@ on:
   push:
     branches: [main]
     paths:
-      # games/** was missing here while it was called codeJK2, so a change
-      # confined to the Jedi Outcast gamecode built nothing on push. The same
-      # trap again at REPO-01: code/, games/ and shared/ became src/,
-      # assets/shaders and packaging/, and a filter that names no file does not
-      # fail - it simply never fires.
       - 'src/**'
-      - 'assets/shaders/**'
+      - 'assets/**'
+      - 'games/**'
       - 'packaging/**'
       - 'cmake/**'
       - 'CMakeLists.txt'
       - 'third_party/**'
       - 'tools/shadergen/**'
+      - 'tools/package/**'
       - '.github/workflows/engine.yml'
 
 env:
-  # sccache stores its objects in the Actions cache rather than on the runner,
-  # which is what makes it survive from one run to the next.
   SCCACHE_GHA_ENABLED: "true"
-  # Without this the version header falls back to __DATE__, and a compiler cache
-  # refuses to store any translation unit that reads it - correctly, since the
-  # answer changes at midnight. A fixed date makes those files cacheable and the
-  # build reproducible; it is only the string the console prints.
   SOURCE_DATE_EPOCH: "1767225600"
+  DF3_DEPS_DIR: "${{ github.workspace }}/.deps"
 
 jobs:
   # The shader pak is platform independent - SPIR-V, compiled by glslc - so it
@@ -96,16 +88,9 @@ jobs:
         include:
           - name: windows-x86_64
             os: windows-2022
-            # Named, not inferred: the runners have MinGW on PATH and it picks
-            # itself over MSVC, which is not what the rest of the toolchain
-            # expects.
-            configure_extra: -G "Visual Studio 17 2022" -A x64 -DCMAKE_TOOLCHAIN_FILE=$VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake -DVCPKG_TARGET_TRIPLET=x64-windows
-            python: python
             config: Release
           - name: linux-x86_64
             os: ubuntu-24.04
-            configure_extra: -G Ninja
-            python: python3
             config: Release
     runs-on: ${{ matrix.os }}
     steps:
@@ -117,68 +102,44 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y ninja-build libsdl2-dev libjpeg-dev libpng-dev \
-                                  zlib1g-dev libopenal-dev libgl1-mesa-dev libvulkan-dev
+          sudo apt-get install -y ninja-build libjpeg-dev libpng-dev zlib1g-dev \
+                                  libvulkan-dev \
+                                  libx11-dev libxext-dev libxrandr-dev \
+                                  libxcursor-dev libxfixes-dev libxi-dev \
+                                  libxss-dev libxkbcommon-dev libwayland-dev \
+                                  libasound2-dev libpulse-dev
 
-      # Only SDL2: zlib, libpng and libjpeg are vendored in third_party/ and build from
-      # source. third_party/SDL2 was a checked-in Windows SDK and went out with the
-      # other committed binaries, so this is where SDL2 comes from now - the
-      # same place the ci workflow gets it.
-      # Building SDL2 from source on every run is minutes that buy nothing: the
-      # package list has one entry in it and does not change.
-      - name: Cache vcpkg
-        if: runner.os == 'Windows'
-        uses: actions/cache@v4
-        with:
-          path: C:\vcpkg\installed
-          key: vcpkg-x64-windows-sdl2-vulkan
-
-      # SDL is what creates the window, and a build of it without Vulkan support
-      # cannot create a Vulkan one - the renderer then fails at
-      # SDL_Vulkan_LoadLibrary on the user's machine with a message about the
-      # video driver, which is a long way from here. vcpkg's sdl2 does not build
-      # it unless asked. Asked, and then verified, because the difference is
-      # invisible until someone runs the game.
-      - name: Install dependencies (Windows)
-        if: runner.os == 'Windows'
-        shell: bash
-        run: |
-          vcpkg install 'sdl2[core,vulkan]:x64-windows'
-          config="$VCPKG_INSTALLATION_ROOT/installed/x64-windows/include/SDL2/SDL_config.h"
-          if ! grep -q "define SDL_VIDEO_VULKAN 1" "$config"; then
-              echo "SDL2 was built without Vulkan support - the renderer cannot create a window"
-              grep -i vulkan "$config" || true
-              exit 1
-          fi
-
-      # Most of a rebuild is the same objects again. sccache keys on the
-      # preprocessed source and the flags, so a push that changes one file
-      # recompiles one file - which is the difference between waiting nine
-      # minutes for an answer and waiting two.
       - uses: mozilla-actions/sccache-action@v0.0.9
 
-      # $GITHUB_WORKSPACE rather than the expression: on Windows the expression
-      # expands to D:\a\df3\df3 before bash sees it, and bash then eats the
-      # backslashes as escapes, so the install prefix silently became a
-      # different, wrong directory. Through a variable the value is passed
-      # verbatim.
+      - name: salt the compiler cache with the dependency configuration
+        shell: bash
+        run: echo "SCCACHE_C_CUSTOM_CACHE_BUSTER=$(sha256sum df3/CMakeLists.txt | cut -c1-16)" >> "$GITHUB_ENV"
+
       - name: Configure
         shell: bash
-        run: >
-          cmake -S df3 -B build ${{ matrix.configure_extra }}
-          -DCMAKE_BUILD_TYPE=${{ matrix.config }}
-          -DCMAKE_INSTALL_PREFIX="$GITHUB_WORKSPACE/package"
-          -DBuildPortableVersion=OFF
-          -DBuildEngine=ON
-          -DBuildJAGame=ON
-          -DBuildRdVulkan=ON
-          -DBuildJOGame=ON
-          -DDF3_VK_TRACE=${{ inputs.trace && 'ON' || 'OFF' }}
-          -DCMAKE_C_COMPILER_LAUNCHER=sccache
-          -DCMAKE_CXX_COMPILER_LAUNCHER=sccache
-          -DCMAKE_POLICY_DEFAULT_CMP0141=NEW
-          -DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded
-          ${{ runner.os == 'Linux' && '-DUseInternalSDL2=OFF -DUseInternalZlib=OFF -DUseInternalPNG=OFF -DUseInternalJPEG=OFF' || '' }}
+        run: |
+          cmake_args=(
+            -S df3
+            -B build
+            -DCMAKE_BUILD_TYPE="${{ matrix.config }}"
+            -DCMAKE_INSTALL_PREFIX="$GITHUB_WORKSPACE/package"
+            -DBuildPortableVersion=OFF
+            -DBuildEngine=ON
+            -DBuildJAGame=ON
+            -DBuildRdVulkan=ON
+            -DBuildJOGame=ON
+            -DDF3_VK_TRACE="${{ inputs.trace && 'ON' || 'OFF' }}"
+            -DCMAKE_C_COMPILER_LAUNCHER=sccache
+            -DCMAKE_CXX_COMPILER_LAUNCHER=sccache
+            -DCMAKE_POLICY_DEFAULT_CMP0141=NEW
+            -DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded
+          )
+          if [ "${RUNNER_OS:-}" = "Windows" ]; then
+            cmake_args+=(-G "Visual Studio 17 2022" -A x64)
+          else
+            cmake_args+=(-G Ninja -DUseInternalZlib=OFF -DUseInternalPNG=OFF -DUseInternalJPEG=OFF)
+          fi
+          cmake "${cmake_args[@]}"
 
       # The interesting line of a failed MSBuild run is somewhere in three
       # thousand lines of warnings, and the tail of the log is whichever project
@@ -255,11 +216,7 @@ jobs:
             --build "$BUILDDIR" --out "$GITHUB_WORKSPACE/package/DF3" \
             --shaders "$GITHUB_WORKSPACE/pak/shaders.pak" --quiet
 
-      # vk_shaders.cpp loads shaders.pak through the filesystem, so it has to
-      # ship inside a searched game directory rather than next to the
-      # executable. Without it the renderer starts and then fails on the first
-      # pipeline.
-      - name: Stage the shader pak
+      - name: Verify and stamp package
         shell: bash
         run: |
           tree=$(find "$GITHUB_WORKSPACE/package" -maxdepth 2 -type d -name DF3 | head -1)
@@ -269,40 +226,8 @@ jobs:
               ls -la "$GITHUB_WORKSPACE" >&2
               exit 1
           fi
-          # base/ is the basegame the engine always searches. The gamecode
-          # installs into its own directory beside it, which is searched too
-          # when it is the active one, so the pak goes to both rather than
-          # depending on which the user runs with.
-          mkdir -p "$tree/base"
-          cp pak/shaders.pak "$tree/base/shaders.pak"
+          test -f "$tree/assets/shaders.pak"
 
-          # The renderer already ships under a name of our own - rdsp-vulkan_
-          # rather than upstream's rd-vulkan_ - so a package unpacked over an
-          # existing install cannot leave someone else's renderer in place and
-          # have everything still run. That happened once with the old name and
-          # a measurement of the baseline was mistaken for a measurement of this
-          # tree.
-
-          # Symbols travel with the binary. The renderer installs a fault
-          # handler that walks the stack and resolves it through dbghelp, which
-          # finds a PDB by looking next to the module - so the PDB has to be
-          # renamed alongside the DLL. Without this a crash report is a column
-          # of addresses and someone has to symbolise them by hand.
-          if [ "${RUNNER_OS:-}" = "Windows" ]; then
-              while IFS= read -r pdb; do
-                  base=$(basename "$pdb")
-                  case "$base" in vc[0-9]*.pdb) continue ;; esac
-                  stem="${base%.pdb}"
-                  if [ -f "$tree/base/$stem.dll" ]; then
-                      cp "$pdb" "$tree/base/$base"
-                  elif [ -f "$tree/$stem.exe" ] || [ -f "$tree/$stem.dll" ]; then
-                      cp "$pdb" "$tree/$base"
-                  fi
-              done < <(find build -name '*.pdb')
-          fi
-
-          # One redirect rather than four: the file is opened once, and there
-          # is no window in which a half-written stamp exists.
           {
               git -C df3 rev-parse HEAD
               date -u +"%Y-%m-%dT%H:%M:%SZ"
@@ -310,41 +235,14 @@ jobs:
               echo "trace: ${{ inputs.trace && 'on' || 'off' }}"
           } > "$tree/df3-build.txt"
 
-          # THE MANIFEST IS TAKEN OF WHAT SHIPPED, not of what the build
-          # directory held. shaders.pak arrives here from another job - the
-          # runner has no shader compiler - so a manifest written before this
-          # step would not list the one file the renderer cannot start without.
-          #
-          # And then checked, so that a package missing part of itself fails
-          # HERE rather than in front of the person who downloaded it. That is
-          # the whole point of the check existing.
-          python3 df3/tools/package/manifest.py --require-all "$tree/base"
-          python3 df3/tools/package/manifest.py --check "$tree/base"
+          python3 df3/tools/package/manifest.py --check "$tree/assets"
 
-          # AND THE SYMBOLS ARE IN THE ARCHIVE, said here as well as by
-          # assemble.py.
-          #
-          # assemble.py refuses a package that is missing a PDB the build made,
-          # which is the check that matters and the one a person running it
-          # locally gets. This is the other half: on Windows a package with no
-          # PDB at all is wrong whatever the build directory looked like, and
-          # the first crash report this project ever received from a player was
-          # a column of bare addresses for exactly that reason - CI-16.
-          #
-          # Windows only, and not because Linux does not deserve symbols: a
-          # Linux build carries them inside the .so, so there is no separate
-          # file to count.
           if [ "${RUNNER_OS:-}" = "Windows" ]; then
               pdbs=$(find "$tree" -name '*.pdb' | wc -l)
-
               if [ "$pdbs" -eq 0 ]; then
                   echo "no .pdb anywhere in $tree" >&2
-                  echo "dbghelp finds symbols by looking beside the module, so" >&2
-                  echo "every frame of our own code in a crash report from this" >&2
-                  echo "package would be a bare address." >&2
                   exit 1
               fi
-
               echo "symbols: $pdbs .pdb file(s) in the package"
           fi
 

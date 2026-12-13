@@ -737,6 +737,7 @@ stage_policy() {
     python3 "$ROOT/tools/ci/check_tool_paths.py" &&
     python3 "$ROOT/tools/ci/check_eflags.py" &&
     python3 "$ROOT/tools/ci/check_weapon_tables.py" "$ROOT" &&
+    ( cd "$ROOT" && python3 "$ROOT/tools/shadergen/shadergen.py" verify --strict ) &&
     python3 "$ROOT/tools/ci/check_interface.py" "$ROOT" &&
     python3 "$ROOT/tools/ci/check_sources.py" "$ROOT" &&
     python3 "$ROOT/tools/ci/check_case_collisions.py" "$ROOT" &&
