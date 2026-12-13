@@ -86,7 +86,7 @@ set(JAGameCGameFiles
 	)
 source_group("cgame" FILES ${JAGameCGameFiles})
 set(JAGameFiles ${JAGameFiles} ${JAGameCGameFiles})
-set(JAGameFiles ${JAGameFiles} ${GameSharedCGameFiles} ${GameSharedCGameHeaders} ${GameSharedIcarusFiles} ${GameSharedGameHeaders} ${GameSharedGameFiles})
+set(JAGameFiles ${JAGameFiles} ${GameSharedCGameFiles} ${GameSharedCGameHeaders} ${GameSharedIcarusFiles} ${GameSharedScriptFiles} ${GameSharedGameHeaders} ${GameSharedGameFiles})
 
 set(JAGameUIFiles
 	)

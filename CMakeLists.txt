@@ -601,6 +601,13 @@ set(GameSharedIcarusFiles
 	"${GameCommonDir}/icarus/BlockStream.cpp"
 	)
 
+set(GameSharedScriptFiles
+	"${GameCommonDir}/script/script_vm.h"
+	"${GameCommonDir}/script/script_vm.cpp"
+	"${GameCommonDir}/script/game_script.h"
+	"${GameCommonDir}/script/game_script.cpp"
+	)
+
 set(GSLIncludeDirectory "${ThirdPartyDir}/gsl-lite/include")
 
 include(install_config)

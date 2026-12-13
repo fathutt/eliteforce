@@ -4,8 +4,8 @@
 # the recipe that computes the digest changed and --algorithm-change
 # says so. See ALGORITHM in that file.
 #
-version 29
-digest c3c69d309f8bb6978009a8d518dc9bdbf81eb8f193d2420d830eb887e427d624
+version 30
+digest 3f19428054b051e7dde2f9943dd1674becd67a6ebd2c74d6accd74c5d477f0f6
 algorithm per-game-v5
 #
 # Per file, so that a failure can say WHAT moved.
@@ -21,6 +21,7 @@ file src/core/saved_game_helper_fwd.h 8338fc706f63f398a06dfacf65cf637032be4120f8
 file src/game/common/cgame/FxScheduler.cpp 1a82bc47d1afa2d66ce9283f7fd1ced318cff7c2b2c4fcf1516771722a9133d4
 file src/game/common/cgame/FxScheduler.h 762538707d4abb7534e6626b6399409917334f8551011c75c9f9936a22d38c37
 file src/game/common/cgame/cg_main.cpp 45d26ed13c1b49b46c5e99fc6da0b57c676c5bbcd850cd73d082c0b36882a5e5
+file src/game/common/script/game_script.cpp 8b713bc40b067868e362caf7791e348b6b5c67ded8fc299eed23bef9ab4752b2
 file src/game/common/sim/G_Timer.cpp b15092a9e59831d3c0285b0384f03b86b882c0205c3d86412956339ad6e08318
 file src/game/common/sim/ai.h 0f6893b886580e2fc7932d25934f7756e712cc4060fe722ae64a798226910baf
 file src/game/common/sim/anim_events.h 2230eac9a7f3cad86dd1123eca2ef022dc8a8bf1011558af094eab5fa1a5f6b1

@@ -84,7 +84,7 @@ set(JOGameCGameFiles
 	)
 source_group("cgame" FILES ${JOGameCGameFiles})
 set(JOGameFiles ${JOGameFiles} ${JOGameCGameFiles})
-set(JOGameFiles ${JOGameFiles} ${GameSharedCGameFiles} ${GameSharedCGameHeaders} ${GameSharedIcarusFiles} ${GameSharedGameHeaders} ${GameSharedGameFiles})
+set(JOGameFiles ${JOGameFiles} ${GameSharedCGameFiles} ${GameSharedCGameHeaders} ${GameSharedIcarusFiles} ${GameSharedScriptFiles} ${GameSharedGameHeaders} ${GameSharedGameFiles})
 
 set(JOGameUIFiles
 	)

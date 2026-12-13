@@ -878,7 +878,8 @@ static const uint32_t DF3_SAVE_MAGIC = INT_ID('D', 'F', '3', 'S');
 // Format 28 (FND-18): G2_LoadGhoul2Model enforces bounds on counts/indices,
 // NUL-terminated mFileName, and ensure_all_data_read() for model_count == 0
 // (check_saveformat hashes G2_LoadGhoul2Model as a reader body).
-static const uint32_t DF3_SAVE_FORMAT_VERSION = 29;
+// Format 30 (ICA-11/ICA-09): clean coroutine dfscript VM save state (DFSL/DFSV).
+static const uint32_t DF3_SAVE_FORMAT_VERSION = 30;
 
 // Returns true when the file in hand is one of ours and one we can read.  Says
 // why when it is not, ONCE, naming both numbers - a loader that refuses without

@@ -119,6 +119,7 @@ WATCHED = [
     Watched("CMakeLists.txt", "src/game/common/sim", "${GameCommonDir}"),
     Watched("CMakeLists.txt", "src/game/common/cgame", "${GameCommonDir}"),
     Watched("CMakeLists.txt", "src/game/common/icarus", "${GameCommonDir}"),
+    Watched("CMakeLists.txt", "src/game/common/script", "${GameCommonDir}"),
     # REPO-01 merged shared/qcommon into src/core, and those four sources
     # (q_color, q_math, q_string, safe/string) are listed in the ROOT
     # CMakeLists, which every target shares - so the root list is one of the

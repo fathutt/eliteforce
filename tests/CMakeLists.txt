@@ -311,6 +311,16 @@ df3_add_cxx_test(dfscript_code_test    ASAN CXX_STD 20
 		"${CMAKE_SOURCE_DIR}/src/core/dfscript.cpp"
 		"${CMAKE_SOURCE_DIR}/src/core/dfscript_code.cpp"
 )
+df3_add_cxx_test(dfscript_vm_test      ASAN CXX_STD 20
+	SOURCES
+		dfscript_vm_test.cpp
+		"${CMAKE_SOURCE_DIR}/src/core/dfscript.cpp"
+		"${CMAKE_SOURCE_DIR}/src/core/dfscript_code.cpp"
+		"${CMAKE_SOURCE_DIR}/src/game/common/script/script_vm.cpp"
+	INCLUDES
+		"${CMAKE_SOURCE_DIR}/src"
+		"${CMAKE_SOURCE_DIR}/src/game/common"
+)
 df3_add_cxx_test(text_def_test         ASAN CXX_STD 20
 	SOURCES
 		text_def_test.cpp
