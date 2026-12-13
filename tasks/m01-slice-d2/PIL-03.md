@@ -5,7 +5,7 @@ status: pending
 effort: m
 tags: ["pil", "пилот"]
 phase: "m01-slice-d2"
-dependencies: ["NAV-01", "SND-11"]
+dependencies: ["SND-11"]
 ---
 
 ## Задача

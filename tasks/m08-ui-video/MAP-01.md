@@ -5,7 +5,6 @@ status: pending
 effort: m
 tags: ["map", "ui"]
 phase: "m08-ui-video"
-dependencies: ["NAV-01"]
 ---
 
 ## Задача
