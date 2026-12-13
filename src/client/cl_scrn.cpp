@@ -492,6 +492,12 @@ void SCR_UpdateScreen( void ) {
 	// that case.
 	if ( cls.uiStarted )
 	{
+		// Keep client glconfig synced with live swapchain / fullscreen / render-scale changes
+		// that happen inside vk_restart_swapchain without a full vid_restart.
+		if ( re.GetGlconfig ) {
+			re.GetGlconfig( &cls.glconfig );
+		}
+
 		// if running in stereo, we need to draw the frame twice
 		if ( cls.glconfig.stereoEnabled ) {
 			SCR_DrawScreenField( STEREO_LEFT );

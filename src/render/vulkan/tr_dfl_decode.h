@@ -261,120 +261,154 @@ inline void SampleHdrLightGrid( const float origin[3], const float invSize[3], c
 		return;
 	}
 
-	int pos[3];
-	float frac[3];
-	for ( int a = 0; a < 3; ++a )
-	{
-		const float v = ( point[a] - origin[a] ) * invSize[a];
-		int p = static_cast<int>( std::floor( v ) );
-		float f = v - static_cast<float>( p );
-		if ( p < 0 )
-		{
-			p = 0;
-			f = 0.0f;
-		}
-		else if ( p >= bounds[a] - 1 )
-		{
-			p = bounds[a] - 1;
-			f = 0.0f;
-		}
-		pos[a] = p;
-		frac[a] = f;
-	}
-
 	const uint64_t step0 = 1ull;
 	const uint64_t step1 = static_cast<uint64_t>( bounds[0] );
 	const uint64_t step2 = static_cast<uint64_t>( bounds[0] ) * static_cast<uint64_t>( bounds[1] );
-	const uint64_t baseIdx = static_cast<uint64_t>( pos[0] ) * step0 +
-							 static_cast<uint64_t>( pos[1] ) * step1 +
-							 static_cast<uint64_t>( pos[2] ) * step2;
 
-	float direction[3] = { 0.0f, 0.0f, 0.0f };
-	float totalFactor = 0.0f;
-
-	for ( int i = 0; i < 8; ++i )
+	auto trySampleAt = [&]( const float samplePt[3] ) -> bool
 	{
-		float factor = 1.0f;
-		uint64_t gridIdx = baseIdx;
-		bool oob = false;
-		for ( int j = 0; j < 3; ++j )
+		int pos[3];
+		float frac[3];
+		for ( int a = 0; a < 3; ++a )
 		{
-			if ( i & ( 1 << j ) )
+			const float v = ( samplePt[a] - origin[a] ) * invSize[a];
+			int p = static_cast<int>( std::floor( v ) );
+			float f = v - static_cast<float>( p );
+			if ( p < 0 )
 			{
-				factor *= frac[j];
-				if ( pos[j] + 1 >= bounds[j] )
-				{
-					oob = true;
-					break;
-				}
-				gridIdx += ( j == 0 ) ? step0 : ( ( j == 1 ) ? step1 : step2 );
+				p = 0;
+				f = 0.0f;
 			}
-			else
+			else if ( p >= bounds[a] - 1 )
 			{
-				factor *= ( 1.0f - frac[j] );
+				p = bounds[a] - 1;
+				f = 0.0f;
 			}
+			pos[a] = p;
+			frac[a] = f;
 		}
-		if ( oob || factor <= 0.0f || gridIdx >= indexCount )
-			continue;
 
-		const uint32_t palIdx = indices[gridIdx];
-		if ( palIdx >= paletteCount )
-			continue;
+		const uint64_t baseIdx = static_cast<uint64_t>( pos[0] ) * step0 +
+								 static_cast<uint64_t>( pos[1] ) * step1 +
+								 static_cast<uint64_t>( pos[2] ) * step2;
 
-		const HdrGridCell &cell = palette[palIdx];
-		if ( cell.styles[0] == 255u )
-			continue; // LS_NONE: sample inside solid wall
+		float amb[3] = { 0.0f, 0.0f, 0.0f };
+		float dir[3] = { 0.0f, 0.0f, 0.0f };
+		float direction[3] = { 0.0f, 0.0f, 0.0f };
+		float totalFactor = 0.0f;
 
-		totalFactor += factor;
-
-		for ( int s = 0; s < 4; ++s )
+		for ( int i = 0; i < 8; ++i )
 		{
-			const uint8_t style = cell.styles[s];
-			if ( style == 255u )
-				break;
-			if ( style >= 64u )
+			float factor = 1.0f;
+			uint64_t gridIdx = baseIdx;
+			bool oob = false;
+			for ( int j = 0; j < 3; ++j )
+			{
+				if ( i & ( 1 << j ) )
+				{
+					factor *= frac[j];
+					if ( pos[j] + 1 >= bounds[j] )
+					{
+						oob = true;
+						break;
+					}
+					gridIdx += ( j == 0 ) ? step0 : ( ( j == 1 ) ? step1 : step2 );
+				}
+				else
+				{
+					factor *= ( 1.0f - frac[j] );
+				}
+			}
+			if ( oob || factor <= 0.0f || gridIdx >= indexCount )
 				continue;
 
-			// cell.* is linear HDR (1.0 == 255), styleColors[style][c] is 0..255 ->
-			// product is directly in renderer 0..255+ scale without intermediate clamp.
+			const uint32_t palIdx = indices[gridIdx];
+			if ( palIdx >= paletteCount )
+				continue;
+
+			const HdrGridCell &cell = palette[palIdx];
+			if ( cell.styles[0] == 255u )
+				continue; // LS_NONE: sample inside solid wall
+
+			totalFactor += factor;
+
+			for ( int s = 0; s < 4; ++s )
+			{
+				const uint8_t style = cell.styles[s];
+				if ( style == 255u )
+					break;
+				if ( style >= 64u )
+					continue;
+
+				// cell.* is linear HDR (1.0 == 255), styleColors[style][c] is 0..255 ->
+				// product is directly in renderer 0..255+ scale without intermediate clamp.
+				for ( int c = 0; c < 3; ++c )
+				{
+					const float styleScale = static_cast<float>( styleColors[style][c] );
+					amb[c] += factor * cell.ambientLight[s][c] * styleScale;
+					dir[c] += factor * cell.directLight[s][c] * styleScale;
+				}
+			}
+
+			const float lng = static_cast<float>( cell.latLong[0] ) * ( detail::kTwoPi / 256.0f );
+			const float lat = static_cast<float>( cell.latLong[1] ) * ( detail::kTwoPi / 256.0f );
+			const float sinLng = std::sin( lng );
+			direction[0] += factor * ( std::cos( lat ) * sinLng );
+			direction[1] += factor * ( std::sin( lat ) * sinLng );
+			direction[2] += factor * std::cos( lng );
+		}
+
+		if ( totalFactor <= 0.0f )
+			return false;
+
+		if ( totalFactor < 0.99f )
+		{
+			const float inv = 1.0f / totalFactor;
 			for ( int c = 0; c < 3; ++c )
 			{
-				const float styleScale = static_cast<float>( styleColors[style][c] );
-				outAmbient255[c] += factor * cell.ambientLight[s][c] * styleScale;
-				outDirected255[c] += factor * cell.directLight[s][c] * styleScale;
+				amb[c] *= inv;
+				dir[c] *= inv;
 			}
 		}
 
-		const float lng = static_cast<float>( cell.latLong[0] ) * ( detail::kTwoPi / 256.0f );
-		const float lat = static_cast<float>( cell.latLong[1] ) * ( detail::kTwoPi / 256.0f );
-		const float sinLng = std::sin( lng );
-		direction[0] += factor * ( std::cos( lat ) * sinLng );
-		direction[1] += factor * ( std::sin( lat ) * sinLng );
-		direction[2] += factor * std::cos( lng );
-	}
-
-	if ( totalFactor > 0.0f && totalFactor < 0.99f )
-	{
-		const float inv = 1.0f / totalFactor;
 		for ( int c = 0; c < 3; ++c )
 		{
-			outAmbient255[c] *= inv;
-			outDirected255[c] *= inv;
+			outAmbient255[c] = amb[c] * ambientScale;
+			outDirected255[c] = dir[c] * directedScale;
 		}
-	}
 
-	for ( int c = 0; c < 3; ++c )
-	{
-		outAmbient255[c] *= ambientScale;
-		outDirected255[c] *= directedScale;
-	}
+		const float dirLen = std::sqrt( direction[0] * direction[0] + direction[1] * direction[1] + direction[2] * direction[2] );
+		if ( dirLen > 1e-6f )
+		{
+			outDir[0] = direction[0] / dirLen;
+			outDir[1] = direction[1] / dirLen;
+			outDir[2] = direction[2] / dirLen;
+		}
+		return true;
+	};
 
-	const float dirLen = std::sqrt( direction[0] * direction[0] + direction[1] * direction[1] + direction[2] * direction[2] );
-	if ( dirLen > 1e-6f )
+	if ( trySampleAt( point ) )
+		return;
+
+	// Props planted into terrain or walls (tree trunks, boulders) can have all 8
+	// surrounding cells marked LS_NONE. Step upward first, then axially by 1 cell.
+	const float cellX = ( invSize[0] > 1e-6f ) ? ( 1.0f / invSize[0] ) : 64.0f;
+	const float cellY = ( invSize[1] > 1e-6f ) ? ( 1.0f / invSize[1] ) : 64.0f;
+	const float cellZ = ( invSize[2] > 1e-6f ) ? ( 1.0f / invSize[2] ) : 128.0f;
+	const float offsets[][3] = {
+		{ 0.0f, 0.0f, cellZ },
+		{ 0.0f, 0.0f, cellZ * 2.0f },
+		{ cellX, 0.0f, 0.0f },
+		{ -cellX, 0.0f, 0.0f },
+		{ 0.0f, cellY, 0.0f },
+		{ 0.0f, -cellY, 0.0f },
+		{ 0.0f, 0.0f, -cellZ },
+	};
+	for ( const auto &off : offsets )
 	{
-		outDir[0] = direction[0] / dirLen;
-		outDir[1] = direction[1] / dirLen;
-		outDir[2] = direction[2] / dirLen;
+		const float cand[3] = { point[0] + off[0], point[1] + off[1], point[2] + off[2] };
+		if ( trySampleAt( cand ) )
+			return;
 	}
 }
 

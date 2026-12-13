@@ -201,6 +201,9 @@ void main()
 	float strength  = u_global.liquid.w;
 
 	vec3  N = normalize( var_Normal );
+	if ( !gl_FrontFacing ) {
+		N = -N;
+	}
 	vec3  V = normalize( var_ViewDir );
 
 	// WATER THAT FALLS is the same shader and a different surface.
@@ -654,6 +657,9 @@ void main()
 	if ( !isOpaqueLava && u_global.liquidBody.w > 0.0 && u_global.viewDepth.z > 0.5 && !isFall ) {
 		foam = 1.0 - clamp( thickness / u_global.liquidBody.w, 0.0, 1.0 );
 		foam = foam * foam * ( 0.75 + clamp( 1.0 - dot( Nw, N ), 0.0, 1.0 ) );
+		if ( haveScene && u_global.liquidRefract.z > 0.0 ) {
+			foam *= smoothstep( 0.0, max( u_global.liquidRefract.z * 0.35, 1.5 ), thickness );
+		}
 		foam = clamp( foam, 0.0, 1.0 );
 	}
 

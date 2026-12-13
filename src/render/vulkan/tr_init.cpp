@@ -2689,6 +2689,12 @@ static void GetRealRes( int *w, int *h ) {
 	*h = glConfig.vidHeight;
 }
 
+static void RE_GetGlconfig( glconfig_t *config ) {
+	if ( config ) {
+		*config = glConfig;
+	}
+}
+
 extern void R_SVModelInit( void ); //tr_model.cpp
 extern void R_AutomapElevationAdjustment( float newHeight ); //tr_world.cpp
 extern qboolean R_InitializeWireframeAutomap( void ); //tr_world.cpp
@@ -2813,6 +2819,7 @@ Q_EXPORT refexport_t* QDECL GetRefAPI( int apiVersion ) {
 	// and height, which can be used by the client to intelligently
 	// size display elements
 	re.BeginRegistration                      = RE_BeginRegistration;
+	re.GetGlconfig                            = RE_GetGlconfig;
 	re.RegisterModel                          = RE_RegisterModel;
 	re.RegisterSkin                           = RE_RegisterSkin;
 	re.GetAnimationCFG                        = RE_GetAnimationCFG;

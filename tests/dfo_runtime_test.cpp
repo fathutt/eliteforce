@@ -26,6 +26,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <memory>
 #include <string>
 #include <vector>
@@ -271,6 +272,82 @@ void TestG201SkinGoreClipping()
 	Check(inst.goreDecals.empty(), "gore decal pruned after deleteTime");
 }
 
+void TestG2BoneAnglesToQuatParity()
+{
+	dfo_anim::Skeleton skel;
+	Df2DfoNode root{};
+	root.name = "lower_lumbar";
+	root.parent = -1;
+	skel.nodes.push_back(root);
+	skel.topoOrder = { 0 };
+
+	auto evalQuatToMat = [&](const float q[4]) -> dfo_anim::Mat3x4 {
+		std::vector<dfo_anim::BonePose> poses(1);
+		std::memcpy(poses[0].q, q, 16);
+		std::vector<dfo_anim::Mat3x4> world;
+		dfo_anim::ComputeWorldMatrices(skel, poses, world);
+		return world[0];
+	};
+	auto checkMatNear = [](const dfo_anim::Mat3x4& a, const float exp3x3[3][3], const char* msg) {
+		float maxErr = 0.0f;
+		for (int r = 0; r < 3; ++r)
+			for (int c = 0; c < 3; ++c)
+				maxErr = std::max(maxErr, std::fabs(a.m[r * 4 + c] - exp3x3[r][c]));
+		Check(maxErr < 1e-4f, msg);
+	};
+
+	// Humanoid lumbar/neck/head aim convention: (POSITIVE_X, NEGATIVE_Y, NEGATIVE_Z), POSTMULT.
+	// Pitch +30 deg must tilt +X toward -Z (m[2][0] = -sin(30) = -0.5, m[0][2] = +0.5),
+	// matching legacy Ghoul2 G2_Generate_Matrix (NOT inverted +0.5/-0.5).
+	{
+		const float ang[3] = { 30.0f, 0.0f, 0.0f };
+		float q[4];
+		dfo_rt::G2BoneAnglesToQuat(ang, dfo_rt::BoneOrient::PosX, dfo_rt::BoneOrient::NegY, dfo_rt::BoneOrient::NegZ,
+								   true, q);
+		const dfo_anim::Mat3x4 m = evalQuatToMat(q);
+		const float c30 = std::cos(30.0f * 3.14159265358979323846f / 180.0f);
+		const float s30 = 0.5f;
+		const float exp[3][3] = {
+			{ c30, 0.0f, s30 },
+			{ 0.0f, 1.0f, 0.0f },
+			{ -s30, 0.0f, c30 },
+		};
+		checkMatNear(m, exp, "G2BoneAnglesToQuat pitch +30 matches legacy G2_Generate_Matrix");
+	}
+
+	// Roll +20 deg maps to Z-yaw in (POSITIVE_X, NEGATIVE_Y, NEGATIVE_Z).
+	{
+		const float ang[3] = { 0.0f, 0.0f, 20.0f };
+		float q[4];
+		dfo_rt::G2BoneAnglesToQuat(ang, dfo_rt::BoneOrient::PosX, dfo_rt::BoneOrient::NegY, dfo_rt::BoneOrient::NegZ,
+								   true, q);
+		const dfo_anim::Mat3x4 m = evalQuatToMat(q);
+		const float c20 = std::cos(20.0f * 3.14159265358979323846f / 180.0f);
+		const float s20 = std::sin(20.0f * 3.14159265358979323846f / 180.0f);
+		const float exp[3][3] = {
+			{ c20, -s20, 0.0f },
+			{ s20, c20, 0.0f },
+			{ 0.0f, 0.0f, 1.0f },
+		};
+		checkMatNear(m, exp, "G2BoneAnglesToQuat roll +20 matches legacy G2_Generate_Matrix");
+	}
+
+	// Combined (pitch=15, yaw=35, roll=10) verifies exact Z*Y*X Euler composition order.
+	{
+		const float ang[3] = { 15.0f, 35.0f, 10.0f };
+		float q[4];
+		dfo_rt::G2BoneAnglesToQuat(ang, dfo_rt::BoneOrient::PosX, dfo_rt::BoneOrient::NegY, dfo_rt::BoneOrient::NegZ,
+								   true, q);
+		const dfo_anim::Mat3x4 m = evalQuatToMat(q);
+		const float exp[3][3] = {
+			{ 0.951251f, 0.003953f, 0.308392f },
+			{ 0.167731f, 0.832486f, -0.528047f },
+			{ -0.258819f, 0.554032f, 0.791240f },
+		};
+		checkMatNear(m, exp, "G2BoneAnglesToQuat combined (15,35,10) matches legacy Z*Y*X order");
+	}
+}
+
 } // namespace
 
 int main()
@@ -278,6 +355,7 @@ int main()
 	TestG202FailedCreationNoEmptySlot();
 	TestG203AndG204CachesAndSubtreeVariants();
 	TestG201SkinGoreClipping();
+	TestG2BoneAnglesToQuatParity();
 	if (gFailures == 0)
 	{
 		std::printf("dfo_runtime_test: all checks passed\n");

@@ -326,6 +326,9 @@ Sets the coordinates of the rendered window
 void CG_CalcVrect (void) {
 	const int		size = 100;
 
+	// Refresh glconfig so live fullscreen/window/supersample resizes resize the 3D viewport.
+	cgi_GetGlconfig( &cgs.glconfig );
+
 	cg.refdef.width = cgs.glconfig.vidWidth * size * 0.01;
 	cg.refdef.width &= ~1;
 

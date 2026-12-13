@@ -72,6 +72,7 @@ typedef struct {
 	// and height, which can be used by the client to intelligently
 	// size display elements
 	void	(*BeginRegistration)( glconfig_t *config );
+	void	(*GetGlconfig)( glconfig_t *config );
 	qhandle_t (*RegisterModel)( const char *name );
 	qhandle_t (*RegisterSkin)( const char *name );
 	int		  (*GetAnimationCFG)(const char *psCFGFilename, char *psDest, int iDestSize);

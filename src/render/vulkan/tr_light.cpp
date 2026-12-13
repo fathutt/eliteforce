@@ -115,12 +115,18 @@ static void R_SetupEntityLightingGrid( trRefEntity_t *ent, world_t *world ) {
 	}
 
 	// PBR-48: unclipped 4-style HDR lightgrid path (F16Hdr + uint32 indices from .dfl).
+	// Legacy Q3 BSP grids default r_ambientScale to 0.6; DF3 baked HDR grids are
+	// already calibrated in lightmap radiance units, so treat default 0.6 as 1.0x
+	// while keeping r_ambientScale 0 (and proportional scaling) exact.
 	if ( world->lightGridDataHdr && world->lightGridArray32 ) {
+		const float hdrAmbientScale = ( world->dflBakerVersion >= 1u )
+			? ( r_ambientScale->value * ( 1.0f / 0.6f ) )
+			: r_ambientScale->value;
 		df3::dfl_runtime::SampleHdrLightGrid(
 			world->lightGridOrigin, world->lightGridInverseSize, world->lightGridBounds,
 			world->lightGridDataHdr, static_cast<uint32_t>( world->numGridDataElements ),
 			world->lightGridArray32, static_cast<uint32_t>( world->numGridArrayElements ),
-			lightOrigin, styleColors, r_ambientScale->value, r_directedScale->value,
+			lightOrigin, styleColors, hdrAmbientScale, r_directedScale->value,
 			ent->ambientLight, ent->directedLight, ent->lightDir );
 		return;
 	}

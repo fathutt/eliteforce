@@ -74,6 +74,78 @@ void QuatMul(const float a[4], const float b[4], float out[4])
 	}
 }
 
+void AnglesToRot3x3(const float angles[3], float m[3][3])
+{
+	constexpr float kDegToRad = 3.14159265358979323846f / 180.0f;
+	const float p = angles[0] * kDegToRad;
+	const float y = angles[1] * kDegToRad;
+	const float r = angles[2] * kDegToRad;
+	const float sp = std::sin(p), cp = std::cos(p);
+	const float sy = std::sin(y), cy = std::cos(y);
+	const float sr = std::sin(r), cr = std::cos(r);
+
+	// Matches Quake AngleVectors -> AnglesToAxis -> Ghoul2 Create_Matrix
+	// (columns = forward, left (= -right), up).
+	const float fwd[3] = { cp * cy, cp * sy, -sp };
+	const float left[3] = { sr * sp * cy - cr * sy, sr * sp * sy + cr * cy, sr * cp };
+	const float up[3] = { cr * sp * cy + sr * sy, cr * sp * sy - sr * cy, cr * cp };
+
+	for (int row = 0; row < 3; ++row)
+	{
+		m[row][0] = fwd[row];
+		m[row][1] = left[row];
+		m[row][2] = up[row];
+	}
+}
+
+void Mat3x3ToQuat(const float m[3][3], float outQ[4])
+{
+	const float tr = m[0][0] + m[1][1] + m[2][2];
+	if (tr > 0.0f)
+	{
+		const float s = std::sqrt(tr + 1.0f) * 2.0f;
+		outQ[3] = 0.25f * s;
+		outQ[0] = (m[2][1] - m[1][2]) / s;
+		outQ[1] = (m[0][2] - m[2][0]) / s;
+		outQ[2] = (m[1][0] - m[0][1]) / s;
+	}
+	else if (m[0][0] > m[1][1] && m[0][0] > m[2][2])
+	{
+		const float s = std::sqrt(1.0f + m[0][0] - m[1][1] - m[2][2]) * 2.0f;
+		outQ[3] = (m[2][1] - m[1][2]) / s;
+		outQ[0] = 0.25f * s;
+		outQ[1] = (m[0][1] + m[1][0]) / s;
+		outQ[2] = (m[0][2] + m[2][0]) / s;
+	}
+	else if (m[1][1] > m[2][2])
+	{
+		const float s = std::sqrt(1.0f + m[1][1] - m[0][0] - m[2][2]) * 2.0f;
+		outQ[3] = (m[0][2] - m[2][0]) / s;
+		outQ[0] = (m[0][1] + m[1][0]) / s;
+		outQ[1] = 0.25f * s;
+		outQ[2] = (m[1][2] + m[2][1]) / s;
+	}
+	else
+	{
+		const float s = std::sqrt(1.0f + m[2][2] - m[0][0] - m[1][1]) * 2.0f;
+		outQ[3] = (m[1][0] - m[0][1]) / s;
+		outQ[0] = (m[0][2] + m[2][0]) / s;
+		outQ[1] = (m[1][2] + m[2][1]) / s;
+		outQ[2] = 0.25f * s;
+	}
+	const float len = std::sqrt(outQ[0] * outQ[0] + outQ[1] * outQ[1] + outQ[2] * outQ[2] + outQ[3] * outQ[3]);
+	if (len > 1e-8f)
+	{
+		for (int i = 0; i < 4; ++i)
+			outQ[i] /= len;
+	}
+	else
+	{
+		outQ[0] = outQ[1] = outQ[2] = 0.0f;
+		outQ[3] = 1.0f;
+	}
+}
+
 void TransformPoint3x4(const dfo_anim::Mat3x4& m, const float p[3], float out[3])
 {
 	out[0] = m.m[0] * p[0] + m.m[1] * p[1] + m.m[2] * p[2] + m.m[3];
@@ -683,6 +755,12 @@ void DfoModelInstance::UpdatePose(float timeSec, float dtSec)
 		{
 			std::memcpy(localPoses[(size_t)ov.bone].q, ov.q, 16);
 		}
+		else if ((ov.flags & kAngleOverridePre) != 0)
+		{
+			float combined[4];
+			QuatMul(ov.q, localPoses[(size_t)ov.bone].q, combined);
+			std::memcpy(localPoses[(size_t)ov.bone].q, combined, 16);
+		}
 		else
 		{
 			float combined[4];
@@ -1133,6 +1211,105 @@ DfoModelInstance* DfoInstanceList::Get(int slot)
 const DfoModelInstance* DfoInstanceList::Get(int slot) const
 {
 	return IsValid(slot) ? slots_[(size_t)slot].get() : nullptr;
+}
+
+void G2BoneAnglesToQuat(const float angles[3], BoneOrient up, BoneOrient left, BoneOrient forward,
+						bool premultOrPostmult, float outQ[4])
+{
+	if (!angles)
+	{
+		outQ[0] = outQ[1] = outQ[2] = 0.0f;
+		outQ[3] = 1.0f;
+		return;
+	}
+
+	float rot[3][3] = { { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 } };
+
+	if (premultOrPostmult)
+	{
+		// Exact Ghoul2 G2_Generate_Matrix mapping for BONE_ANGLES_PREMULT | BONE_ANGLES_POSTMULT.
+		float newAngles[3] = { 0.0f, 0.0f, 0.0f };
+		switch (up)
+		{
+		case BoneOrient::NegX: newAngles[1] = angles[2] + 180.0f; break;
+		case BoneOrient::PosX: newAngles[1] = angles[2]; break;
+		case BoneOrient::NegY: newAngles[1] = angles[0]; break;
+		case BoneOrient::PosY: newAngles[1] = angles[0]; break;
+		case BoneOrient::NegZ: newAngles[1] = angles[1] + 180.0f; break;
+		case BoneOrient::PosZ: newAngles[1] = angles[1]; break;
+		default: break;
+		}
+		switch (left)
+		{
+		case BoneOrient::NegX: newAngles[0] = angles[2]; break;
+		case BoneOrient::PosX: newAngles[0] = angles[2] + 180.0f; break;
+		case BoneOrient::NegY: newAngles[0] = angles[0]; break;
+		case BoneOrient::PosY: newAngles[0] = angles[0] + 180.0f; break;
+		case BoneOrient::NegZ: newAngles[0] = angles[1]; break;
+		case BoneOrient::PosZ: newAngles[0] = angles[1]; break;
+		default: break;
+		}
+		switch (forward)
+		{
+		case BoneOrient::NegX: newAngles[2] = angles[2]; break;
+		case BoneOrient::PosX: newAngles[2] = angles[2]; break;
+		case BoneOrient::NegY: newAngles[2] = angles[0]; break;
+		case BoneOrient::PosY: newAngles[2] = angles[0] + 180.0f; break;
+		case BoneOrient::NegZ: newAngles[2] = angles[1]; break;
+		case BoneOrient::PosZ: newAngles[2] = angles[1] + 180.0f; break;
+		default: break;
+		}
+		AnglesToRot3x3(newAngles, rot);
+	}
+	else
+	{
+		// Exact Ghoul2 G2_Generate_Matrix mapping for BONE_ANGLES_REPLACE.
+		float newAngles[3] = { angles[0], angles[1], angles[2] };
+		if (left == BoneOrient::PosY)
+			newAngles[0] += 180.0f;
+
+		float temp[3][3];
+		AnglesToRot3x3(newAngles, temp);
+
+		float perm[3][3] = { { 0, 0, 0 }, { 0, 0, 0 }, { 0, 0, 0 } };
+		switch (forward)
+		{
+		case BoneOrient::NegX: perm[0][0] = -1.0f; break;
+		case BoneOrient::PosX: perm[0][0] = 1.0f; break;
+		case BoneOrient::NegY: perm[1][0] = -1.0f; break;
+		case BoneOrient::PosY: perm[1][0] = 1.0f; break;
+		case BoneOrient::NegZ: perm[2][0] = -1.0f; break;
+		case BoneOrient::PosZ: perm[2][0] = 1.0f; break;
+		default: perm[0][0] = 1.0f; break;
+		}
+		switch (left)
+		{
+		case BoneOrient::NegX: perm[0][1] = -1.0f; break;
+		case BoneOrient::PosX: perm[0][1] = 1.0f; break;
+		case BoneOrient::NegY: perm[1][1] = -1.0f; break;
+		case BoneOrient::PosY: perm[1][1] = 1.0f; break;
+		case BoneOrient::NegZ: perm[2][1] = -1.0f; break;
+		case BoneOrient::PosZ: perm[2][1] = 1.0f; break;
+		default: perm[1][1] = 1.0f; break;
+		}
+		switch (up)
+		{
+		case BoneOrient::NegX: perm[0][2] = -1.0f; break;
+		case BoneOrient::PosX: perm[0][2] = 1.0f; break;
+		case BoneOrient::NegY: perm[1][2] = -1.0f; break;
+		case BoneOrient::PosY: perm[1][2] = 1.0f; break;
+		case BoneOrient::NegZ: perm[2][2] = -1.0f; break;
+		case BoneOrient::PosZ: perm[2][2] = 1.0f; break;
+		default: perm[2][2] = 1.0f; break;
+		}
+		for (int r = 0; r < 3; ++r)
+		{
+			for (int c = 0; c < 3; ++c)
+				rot[r][c] = temp[r][0] * perm[0][c] + temp[r][1] * perm[1][c] + temp[r][2] * perm[2][c];
+		}
+	}
+
+	Mat3x3ToQuat(rot, outQ);
 }
 
 } // namespace dfo_rt

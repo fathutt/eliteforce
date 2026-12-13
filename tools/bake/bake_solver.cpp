@@ -1160,6 +1160,8 @@ bool BakeFull( const BakeScene &scene, const BakeOptions &opts, dfl::LightFile &
 				// Indirect environment + sky via Fibonacci sphere gather from baked lightmaps.
 				Vec3 envSum{};
 				Vec3 envDirSum{};
+				Vec3 hemiUpSum{};
+				int hemiUpCount = 0;
 				for ( int s = 0; s < gridSamples; ++s )
 				{
 					const Vec3 &d = sphereDirs[static_cast<size_t>( s )];
@@ -1187,12 +1189,28 @@ bool BakeFull( const BakeScene &scene, const BakeOptions &opts, dfl::LightFile &
 					}
 					envSum = envSum + sampleRad;
 					envDirSum = envDirSum + d * Luminance( sampleRad );
+					if ( d.z >= 0.0f )
+					{
+						hemiUpSum = hemiUpSum + sampleRad;
+						++hemiUpCount;
+					}
 				}
 
 				const float invS = 1.0f / static_cast<float>( gridSamples );
 				const Vec3 envAvg = envSum * invS;
-				styleAmb[0] = styleAmb[0] + baseAmbient + envAvg * 0.65f;
-				styleDir[0] = styleDir[0] + envAvg * 0.35f;
+				const Vec3 hemiUpAvg = ( hemiUpCount > 0 ) ? ( hemiUpSum * ( 1.0f / static_cast<float>( hemiUpCount ) ) ) : envAvg;
+				// Match lightmap hemisphere sky/GI fill: averaging over the full 4pi
+				// sphere dilutes outdoor sky fill by dark ground below; taking the
+				// max of full-sphere and 70% upper-hemisphere keeps outdoor shadowed
+				// models aligned with adjacent shaded world lightmaps without inflating
+				// indoor rooms lit from below or sides.
+				const Vec3 ambEnv = {
+					std::max( envAvg.x, hemiUpAvg.x * 0.70f ),
+					std::max( envAvg.y, hemiUpAvg.y * 0.70f ),
+					std::max( envAvg.z, hemiUpAvg.z * 0.70f ),
+				};
+				styleAmb[0] = styleAmb[0] + baseAmbient + ambEnv;
+				styleDir[0] = styleDir[0] + envAvg * 0.25f;
 				domDir = domDir + envDirSum * invS;
 
 				const Vec3 finalDir = Normalize( domDir, { 0.0f, 0.0f, 1.0f } );

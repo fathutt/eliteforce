@@ -257,64 +257,14 @@ void TransformDir(const dfo_anim::Mat3x4& m, const float d[3], float out[3])
 	out[2] = m.m[8] * d[0] + m.m[9] * d[1] + m.m[10] * d[2];
 }
 
-void AxisAngleToQuat(const float axis[3], float deg, float out[4])
-{
-	const float rad = deg * (float)(M_PI / 180.0);
-	const float half = rad * 0.5f;
-	const float s = std::sin(half);
-	out[0] = axis[0] * s;
-	out[1] = axis[1] * s;
-	out[2] = axis[2] * s;
-	out[3] = std::cos(half);
-}
-
-void QuatMulLocal(const float a[4], const float b[4], float out[4])
-{
-	const float ax = a[0], ay = a[1], az = a[2], aw = a[3];
-	const float bx = b[0], by = b[1], bz = b[2], bw = b[3];
-	out[0] = aw * bx + ax * bw + ay * bz - az * by;
-	out[1] = aw * by - ax * bz + ay * bw + az * bx;
-	out[2] = aw * bz + ax * by - ay * bx + az * bw;
-	out[3] = aw * bw - ax * bx - ay * by - az * bz;
-	const float len = std::sqrt(out[0] * out[0] + out[1] * out[1] + out[2] * out[2] + out[3] * out[3]);
-	if (len > 1e-8f)
-	{
-		for (int i = 0; i < 4; ++i)
-			out[i] /= len;
-	}
-}
-
-void OrientToAxisVec(Eorientations o, float out[3])
-{
-	out[0] = out[1] = out[2] = 0.0f;
-	switch (o)
-	{
-	case POSITIVE_X: out[0] = 1.0f; break;
-	case NEGATIVE_X: out[0] = -1.0f; break;
-	case POSITIVE_Y: out[1] = 1.0f; break;
-	case NEGATIVE_Y: out[1] = -1.0f; break;
-	case POSITIVE_Z: out[2] = 1.0f; break;
-	case NEGATIVE_Z: out[2] = -1.0f; break;
-	default: out[2] = 1.0f; break;
-	}
-}
-
-// Convert G2API_SetBoneAngles (pitch/yaw/roll + axis mapping) into a quaternion.
-void G2AnglesToQuat(const vec3_t angles, Eorientations yawAxis, Eorientations pitchAxis, Eorientations rollAxis,
-					float outQ[4])
-{
-	float aY[3], aP[3], aR[3];
-	OrientToAxisVec(yawAxis, aY);
-	OrientToAxisVec(pitchAxis, aP);
-	OrientToAxisVec(rollAxis, aR);
-
-	float qY[4], qP[4], qR[4], qYP[4];
-	AxisAngleToQuat(aY, angles[YAW], qY);
-	AxisAngleToQuat(aP, angles[PITCH], qP);
-	AxisAngleToQuat(aR, angles[ROLL], qR);
-	QuatMulLocal(qY, qP, qYP);
-	QuatMulLocal(qYP, qR, outQ);
-}
+static_assert((int)dfo_rt::BoneOrient::Origin == (int)ORIGIN &&
+				  (int)dfo_rt::BoneOrient::PosX == (int)POSITIVE_X &&
+				  (int)dfo_rt::BoneOrient::PosZ == (int)POSITIVE_Z &&
+				  (int)dfo_rt::BoneOrient::PosY == (int)POSITIVE_Y &&
+				  (int)dfo_rt::BoneOrient::NegX == (int)NEGATIVE_X &&
+				  (int)dfo_rt::BoneOrient::NegZ == (int)NEGATIVE_Z &&
+				  (int)dfo_rt::BoneOrient::NegY == (int)NEGATIVE_Y,
+			  "dfo_rt::BoneOrient must match Eorientations");
 
 // ---------------------------------------------------------------------------
 // Render model wrapper & registries (all heap-owned, zero hunk-allocated STL)
@@ -2395,10 +2345,15 @@ qboolean G2API_SetBoneAnglesIndex(CGhoul2Info* ghlInfo, const int index, const v
 	DfoG2Instance* inst = EnsureInstance(ghlInfo);
 	if (!inst || !angles)
 		return qfalse;
+	const bool premultOrPostmult = (flags & (BONE_ANGLES_PREMULT | BONE_ANGLES_POSTMULT)) != 0;
 	float q[4];
-	G2AnglesToQuat(angles, yaw, pitch, roll, q);
-	const uint32_t ovFlags =
-		(flags & BONE_ANGLES_REPLACE) ? dfo_rt::kAngleOverrideReplace : dfo_rt::kAngleOverridePost;
+	dfo_rt::G2BoneAnglesToQuat(angles, static_cast<dfo_rt::BoneOrient>(yaw), static_cast<dfo_rt::BoneOrient>(pitch),
+							   static_cast<dfo_rt::BoneOrient>(roll), premultOrPostmult, q);
+	uint32_t ovFlags = dfo_rt::kAngleOverridePost;
+	if (flags & BONE_ANGLES_REPLACE)
+		ovFlags = dfo_rt::kAngleOverrideReplace;
+	else if (flags & BONE_ANGLES_PREMULT)
+		ovFlags = dfo_rt::kAngleOverridePre;
 	return inst->rt.SetBoneAngleOverride(index, q, ovFlags) ? qtrue : qfalse;
 }
 

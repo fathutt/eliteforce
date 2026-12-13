@@ -232,6 +232,45 @@ int main()
 	Check( bigPal.size() == 70000u && bigIdx[0] == 69999u && Near( bigPal[69999u].directLight[0][0], 5.50f, 0.01f ),
 		   "HDR grid preserves uint32 palette index > 65535 without truncation" );
 
+	// 7. Buried origin (all 8 trilinear corners LS_NONE) rescues from valid air cell above.
+	{
+		dfl::LightGrid solidGrid{};
+		solidGrid.format = dfl::LightGridFormat::F16Hdr;
+		solidGrid.origin[0] = 0.0f;
+		solidGrid.origin[1] = 0.0f;
+		solidGrid.origin[2] = 0.0f;
+		solidGrid.bounds[0] = 2;
+		solidGrid.bounds[1] = 2;
+		solidGrid.bounds[2] = 3; // z=0,1 solid (LS_NONE), z=2 valid air
+		solidGrid.palette.resize( 2 );
+		solidGrid.palette[0].styles[0] = 255; // LS_NONE
+		solidGrid.palette[1].styles[0] = 0;
+		solidGrid.palette[1].ambient[0][0] = 0.40f;
+		solidGrid.palette[1].ambient[0][1] = 0.40f;
+		solidGrid.palette[1].ambient[0][2] = 0.40f;
+		solidGrid.palette[1].direct[0][0] = 0.80f;
+		solidGrid.palette[1].direct[0][1] = 0.80f;
+		solidGrid.palette[1].direct[0][2] = 0.80f;
+		solidGrid.indices.assign( 2 * 2 * 3, 0u );
+		for ( int y = 0; y < 2; ++y )
+			for ( int x = 0; x < 2; ++x )
+				solidGrid.indices[2 * 4 + y * 2 + x] = 1u;
+
+		std::vector<df3::dfl_runtime::HdrGridCell> sPal;
+		std::vector<uint32_t> sIdx;
+		df3::dfl_runtime::BuildHdrLightGrid( solidGrid, sPal, sIdx );
+		const int sBounds[3] = { 2, 2, 3 };
+		const float sInv[3] = { 1.0f / 64.0f, 1.0f / 64.0f, 1.0f / 64.0f };
+		const float buriedPt[3] = { 32.0f, 32.0f, 16.0f }; // all 8 corners in z=0,1 are LS_NONE
+		float sAmb[3] = {}, sDir[3] = {}, sLdir[3] = {};
+		df3::dfl_runtime::SampleHdrLightGrid( solidGrid.origin, sInv, sBounds, sPal.data(),
+											  static_cast<uint32_t>( sPal.size() ), sIdx.data(),
+											  static_cast<uint32_t>( sIdx.size() ), buriedPt, styleColors, 1.0f, 1.0f,
+											  sAmb, sDir, sLdir );
+		Check( sAmb[0] > 90.0f && sDir[0] > 180.0f,
+			   "Buried prop origin surrounded by LS_NONE cells rescues light from air cell above" );
+	}
+
 	std::printf( "dfl_runtime_test: %d check(s), %d failure(s)\n", gChecks, gFails );
 	return gFails ? 1 : 0;
 }

@@ -46,6 +46,25 @@ constexpr uint32_t kStateVersion = 1;
 // Bone angle override flags.
 constexpr uint32_t kAngleOverridePost = 1u << 0;
 constexpr uint32_t kAngleOverrideReplace = 1u << 1;
+constexpr uint32_t kAngleOverridePre = 1u << 2;
+
+// Matches Eorientations in src/core/q_shared.h.
+enum class BoneOrient : int
+{
+	Origin = 0,
+	PosX = 1,
+	PosZ = 2,
+	PosY = 3,
+	NegX = 4,
+	NegZ = 5,
+	NegY = 6,
+};
+
+// Exact port of legacy Ghoul2 G2_Generate_Matrix rotation mapping (without
+// BasePoseMat conjugation, since dfo_anim applies overrides in bone-local
+// space where W_anim * R * IBM == (W_anim * IBM) * (BasePose * R * IBM)).
+void G2BoneAnglesToQuat(const float angles[3], BoneOrient up, BoneOrient left, BoneOrient forward,
+						bool premultOrPostmult, float outQ[4]);
 
 // Immutable loaded .dfo 2.0 model asset (shared across all instances).
 struct DfoModel

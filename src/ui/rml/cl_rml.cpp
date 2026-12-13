@@ -2433,11 +2433,21 @@ static qboolean CL_RmlActivate( const char *id )
 	// difference is not about trust; it is that "map_kejim_post" says what the
 	// row does when you read the file, and a general "run this" would not.
 	if ( !strncmp( id, "map_", 4 ) ) {
+		const char *mapName = id + 4;
+		char fallback[MAX_QPATH];
+		if ( !FS_FileExists( va( "level/%s.dfw", mapName ) ) &&
+			 !FS_FileExists( va( "maps/%s.bsp", mapName ) ) ) {
+			Com_sprintf( fallback, sizeof( fallback ), "%sb", mapName );
+			if ( FS_FileExists( va( "level/%s.dfw", fallback ) ) ) {
+				mapName = fallback;
+			}
+		}
+
 		rml_menu_depth = 0;
 		rml_menu_navigating = qtrue;
 		Cvar_Set( "cl_rmlMenu", "" );
 
-		Cbuf_ExecuteText( EXEC_INSERT, va( "map %s\n", id + 4 ) );
+		Cbuf_ExecuteText( EXEC_INSERT, va( "map %s\n", mapName ) );
 		return qtrue;
 	}
 

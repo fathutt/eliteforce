@@ -96,6 +96,9 @@ CL_GetGlconfig
 ====================
 */
 void CL_GetGlconfig( glconfig_t *glconfig ) {
+	if ( re.GetGlconfig ) {
+		re.GetGlconfig( &cls.glconfig );
+	}
 	*glconfig = cls.glconfig;
 }
 
