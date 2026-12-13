@@ -5846,9 +5846,8 @@ static void G_SetHudMode( gentity_t *ent )
 	ps->stats[STAT_HUD_VEHICLE] = -1;
 	ps->stats[STAT_HUD_VEHICLE_AMMO] = -1;
 
-	// Dead men read no dials. The retail display checks this outside the
-	// dispatcher, before drawing anything at all.
-	if ( ent->health <= 0 )
+	// Dead players and active ICARUS cutscenes show no HUD dials.
+	if ( ent->health <= 0 || in_camera )
 	{
 		ps->stats[STAT_HUD_MODE] = HUDMODE_NONE;
 		return;

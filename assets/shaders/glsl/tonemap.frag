@@ -58,20 +58,21 @@ vec3 toneMapHable( vec3 x ) {
 	return hablePartial( x ) / hablePartial( vec3( W ) );
 }
 
-// Khronos PBR Neutral highlight compression with a gentle filmic contrast curve
-// (power 1.25 around 0.18 middle grey): gives rich black point and saturated
-// midtones without Narkowicz ACES shadow crush or flat linear-neutral washout,
-// then smoothly rolls off HDR highlights above 0.65 with subtle desaturation.
+// Balanced Khronos PBR Neutral: gentle shadow toe (power 1.12 ONLY below 0.18
+// middle grey) keeps blacks deep without crushing detail, midtones 0.18..0.45
+// pass strictly 1:1 (never boosting skin/walls), and early highlight shoulder
+// from 0.45 smoothly compresses bright lamps/sun without white blowout.
 vec3 toneMapPBRNeutral( vec3 color ) {
 	color = max( color, vec3( 0.0 ) );
 	const float pivot = 0.18;
-	const float contrast = 1.25;
-	color = mix( vec3( 0.0 ),
-		pivot * pow( max( color, vec3( 1e-6 ) ) / pivot, vec3( contrast ) ),
+	const float toeContrast = 1.12;
+	vec3 toe = mix( vec3( 0.0 ),
+		pivot * pow( max( color, vec3( 1e-6 ) ) / pivot, vec3( toeContrast ) ),
 		step( vec3( 1e-6 ), color ) );
+	color = mix( toe, color, step( vec3( pivot ), color ) );
 
-	const float startCompression = 0.65;
-	const float desaturation = 0.15;
+	const float startCompression = 0.45;
+	const float desaturation = 0.18;
 	float peak = max( color.r, max( color.g, color.b ) );
 	if ( peak < startCompression ) {
 		return color;
