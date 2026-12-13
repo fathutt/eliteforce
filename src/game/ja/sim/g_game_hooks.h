@@ -23,7 +23,7 @@ This file is part of DF3 (GPLv2-only).
 
 static inline void Game_IcarusInitEnt( gentity_t *e )
 {
-	e->m_iIcarusID = IIcarusInterface::ICARUS_INVALID;
+	e->m_iIcarusID = df3::script::kInvalidVmId;
 }
 
 static inline void Game_NavClearWayEdges( gentity_t *ed )

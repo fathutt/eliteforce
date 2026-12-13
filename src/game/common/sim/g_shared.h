@@ -29,24 +29,27 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #endif
 #include "engine/api/g_public.h"
 #include "sim/b_public.h"
-#include "sim/game_icarus.h"
+#include <algorithm>
+#include <list>
+#include <map>
+#include <string>
+#include <vector>
 #include "render/common/tr_types.h"
 #include "engine/api/cg_public.h"
 #include "sim/g_vehicles.h"
 #include "sim/hitlocs.h"
 #include "sim/bset.h"
 
+#ifndef STL_ITERATE
+#define STL_ITERATE( a, b )		for ( a = b.begin(); a != b.end(); ++a )
+#endif
+#ifndef STL_INSERT
+#define STL_INSERT( a, b )		a.insert( a.end(), b );
+#endif
+
 #define	FOFS(x) offsetof(gentity_t, x)
 
 typedef struct centity_s centity_t;
-class CSequencer;
-class CTaskManager;
-
-typedef struct pscript_s
-{
-	char	*buffer;
-	long	length;
-} pscript_t;
 
 typedef enum //# taskID_e
 {

@@ -584,23 +584,6 @@ set(GameSharedGameHeaders
 	"${GameCommonDir}/sim/wp_saber.h"
 	)
 
-# The same destination, for the script interpreter. The header comes first and
-# alone on purpose: it is the declaration both games have to agree on before
-# either can be moved onto it, and moving a header that nothing new includes
-# proves the include paths resolve without changing a single instruction. The
-# four sources follow once Outcast has a class that implements this interface.
-set(GameSharedIcarusFiles
-	"${GameCommonDir}/icarus/IcarusInterface.h"
-	"${GameCommonDir}/icarus/blockstream.h"
-	"${GameCommonDir}/icarus/sequence.h"
-	"${GameCommonDir}/icarus/sequencer.h"
-	"${GameCommonDir}/icarus/taskmanager.h"
-	"${GameCommonDir}/icarus/Sequence.cpp"
-	"${GameCommonDir}/icarus/TaskManager.cpp"
-	"${GameCommonDir}/icarus/Sequencer.cpp"
-	"${GameCommonDir}/icarus/BlockStream.cpp"
-	)
-
 set(GameSharedScriptFiles
 	"${GameCommonDir}/script/script_vm.h"
 	"${GameCommonDir}/script/script_vm.cpp"

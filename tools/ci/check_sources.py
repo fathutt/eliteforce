@@ -110,15 +110,12 @@ WATCHED = [
             skip={"shaders"}),
     Watched("src/game/ja/CMakeLists.txt", "src/game/ja/sim", "${JADir}"),
     Watched("src/game/ja/CMakeLists.txt", "src/game/ja/cgame", "${JADir}"),
-    Watched("src/game/ja/CMakeLists.txt", "src/game/ja/icarus", "${JADir}"),
     Watched("src/game/jo/CMakeLists.txt", "src/game/jo/sim", "${JODir}"),
     Watched("src/game/jo/CMakeLists.txt", "src/game/jo/cgame", "${JODir}"),
-    Watched("src/game/jo/CMakeLists.txt", "src/game/jo/icarus", "${JODir}"),
     # The shared gamecode is listed in the ROOT CMakeLists, not in either game's,
     # so that neither game owns the list of what both compile.
     Watched("CMakeLists.txt", "src/game/common/sim", "${GameCommonDir}"),
     Watched("CMakeLists.txt", "src/game/common/cgame", "${GameCommonDir}"),
-    Watched("CMakeLists.txt", "src/game/common/icarus", "${GameCommonDir}"),
     Watched("CMakeLists.txt", "src/game/common/script", "${GameCommonDir}"),
     # REPO-01 merged shared/qcommon into src/core, and those four sources
     # (q_color, q_math, q_string, safe/string) are listed in the ROOT

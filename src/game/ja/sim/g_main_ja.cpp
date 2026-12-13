@@ -19,6 +19,7 @@ published by the Free Software Foundation.
 #include "sim/g_local.h"
 #include "sim/g_functions.h"
 #include "sim/Q3_Interface.h"
+#include "script/game_script.h"
 #include "sim/g_nav.h"
 #include "sim/g_navigator.h"
 #include "sim/b_local.h"
@@ -98,6 +99,7 @@ void G_ResetGameLevelState( void )
 {
 	g_char_seen = 0;
 	navCalculatePaths = false;
+	Df3Game()->InitVariables();
 }
 
 void G_InitGameEarly( void )
@@ -127,14 +129,8 @@ void G_InitGamePostSpawn( void )
 
 void G_ShutdownGameSpecific( void )
 {
-	// Destroy the Game Interface.
-	IGameInterface::Destroy();
-
-	// Shut ICARUS down.
-	IIcarusInterface::DestroyIcarus();
-
-	// Destroy the Game Interface again. Only way to really free everything.
-	IGameInterface::Destroy();
+	CDf3GameInterface::Destroy();
+	df3::script::ShutdownVm();
 }
 
 void G_SetGameExports( game_export_t *ge )

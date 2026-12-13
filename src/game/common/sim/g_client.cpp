@@ -21,7 +21,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 ===========================================================================
 */
 
-#include "icarus/IcarusInterface.h"
 #include "cgame/cg_local.h"
 #include "sim/Q3_Interface.h"
 #include "sim/g_local.h"

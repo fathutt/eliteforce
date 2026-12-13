@@ -904,10 +904,6 @@ void TAG_ShowTags( int flags );
 
 // Reference tags END
 
-typedef std::map < std::string, int, std::less<std::string> >		entlist_t;
-typedef std::map < std::string, pscript_t*, std::less<std::string> >	bufferlist_t;
-typedef std::map < std::string, std::array<char, MAX_STRING_CHARS> >		cvarlist_t;
-
 extern char *G_NewString( const char *string );
 
 // some stuff for savegames...

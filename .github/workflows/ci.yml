@@ -292,7 +292,6 @@ jobs:
           python3 tools/watergen/build_water.py --check
           python3 tools/verify/tga_fade_sequence.py --selftest
           python3 tools/verify/tone.py --selftest
-          python3 tools/verify/make_test_ibi.py --check
           python3 tools/verify/check_sav_codecs.py --quick
           python3 tools/shadergen/shadergen.py selftest
           python3 tools/skygen/make_clouds.py --check

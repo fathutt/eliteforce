@@ -44,9 +44,6 @@ if(WIN32)
 endif(WIN32)
 
 set(JOGameGameFiles
-	"${JODir}/sim/q3_icarus_jo.cpp"
-	"${JODir}/sim/Q3_Registers.cpp"
-	"${JODir}/sim/g_ICARUS.cpp"
 	"${JODir}/sim/g_client_jo.cpp"
 	"${JODir}/sim/g_cmds_jo.cpp"
 	"${JODir}/sim/g_main_jo.cpp"
@@ -59,14 +56,11 @@ set(JOGameGameFiles
 	"${JODir}/sim/g_target_jo.cpp"
 	"${JODir}/sim/g_weaponLoad_table.h"
 	"${SrcDir}/core/GenericParser2.cpp"
-	"${JODir}/sim/Q3_Registers.h"
 	"${JODir}/sim/g_game_hooks.h"
 	"${JODir}/sim/g_headers.h"
-	"${JODir}/sim/g_icarus.h"
 	"${JODir}/sim/g_nav.h"
 	"${JODir}/sim/g_navigator.h"
 	"${JODir}/sim/game_defs.h"
-	"${JODir}/sim/game_icarus.h"
 	"${SrcDir}/core/GenericParser2.h"
 	"${JODir}/sim/objectives.h"
 	)
@@ -84,7 +78,7 @@ set(JOGameCGameFiles
 	)
 source_group("cgame" FILES ${JOGameCGameFiles})
 set(JOGameFiles ${JOGameFiles} ${JOGameCGameFiles})
-set(JOGameFiles ${JOGameFiles} ${GameSharedCGameFiles} ${GameSharedCGameHeaders} ${GameSharedIcarusFiles} ${GameSharedScriptFiles} ${GameSharedGameHeaders} ${GameSharedGameFiles})
+set(JOGameFiles ${JOGameFiles} ${GameSharedCGameFiles} ${GameSharedCGameHeaders} ${GameSharedScriptFiles} ${GameSharedGameHeaders} ${GameSharedGameFiles})
 
 set(JOGameUIFiles
 	)
@@ -113,15 +107,6 @@ set(JOGameCommonSafeFiles
 	)
 source_group("common/safe" FILES ${JOGameCommonSafeFiles})
 set(JOGameFiles ${JOGameFiles} ${JOGameCommonSafeFiles})
-
-set(JOGameIcarusFiles
-	"${JODir}/icarus/IcarusImplementation.cpp"
-	"${JODir}/icarus/icarus.h"
-	"${JODir}/icarus/interface.h"
-	"${JODir}/icarus/IcarusImplementation.h"
-	)
-source_group("icarus" FILES ${JOGameIcarusFiles})
-set(JOGameFiles ${JOGameFiles} ${JOGameIcarusFiles})
 
 set(JOGameRatlFiles
 	"${SrcDir}/core/ratl/ratl.cpp"

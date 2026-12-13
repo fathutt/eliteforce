@@ -66,11 +66,6 @@ src/game/common/sim/NPC_utils.cpp
 src/game/common/sim/g_itemLoad.cpp
 src/game/common/sim/g_weaponLoad.cpp
 src/game/common/sim/wp_saberLoad.cpp
-src/game/common/icarus/BlockStream.cpp
-src/game/common/icarus/IcarusInterface.h
-src/game/common/icarus/Sequence.cpp
-src/game/common/icarus/Sequencer.cpp
-src/game/common/icarus/TaskManager.cpp
 src/game/common/sim/AI_Animal.cpp
 src/game/common/sim/AI_AssassinDroid.cpp
 src/game/common/sim/AI_BobaFett.cpp
@@ -90,16 +85,8 @@ src/game/common/sim/SpeederNPC.cpp
 src/game/common/sim/WalkerNPC.cpp
 src/game/common/sim/bg_vehicleLoad.cpp
 src/game/ja/sim/g_weaponLoad_table.h
-src/game/ja/icarus/IcarusImplementation.cpp
-src/game/ja/icarus/IcarusImplementation.h
-src/game/ja/icarus/StdAfx.h
 src/game/common/sim/AI_GalakMech.cpp
-src/game/jo/sim/Q3_Registers.cpp
-src/game/jo/sim/Q3_Registers.h
-src/game/jo/sim/g_ICARUS.cpp
 src/game/jo/sim/g_weaponLoad_table.h
-src/game/jo/icarus/IcarusImplementation.cpp
-src/game/jo/icarus/IcarusImplementation.h
 src/render/vulkan/tr_WorldEffects.cpp
 src/render/vulkan/tr_WorldEffects.h
 

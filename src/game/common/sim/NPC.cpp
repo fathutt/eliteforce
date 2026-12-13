@@ -30,6 +30,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "sim/g_game_hooks.h"
 #include "sim/say.h"
 #include "sim/Q3_Interface.h"
+#include "script/game_script.h"
 #include "sim/g_vehicles.h"
 
 extern vec3_t playerMins;
@@ -170,7 +171,7 @@ qboolean G_OkayToRemoveCorpse( gentity_t *self )
 		return qfalse;
 	}
 
-	if ( IIcarusInterface::GetIcarus()->IsRunning( self->m_iIcarusID ) )
+	if ( df3::script::GetVm()->IsRunning( self->m_iIcarusID ) )
 	{//still running a script
 		return qfalse;
 	}
@@ -210,9 +211,9 @@ void NPC_RemoveBody( gentity_t *self )
 
 	if ( self->NPC->nextBStateThink <= level.time )
 	{//run logic at 10 fps
-		if( self->m_iIcarusID != IIcarusInterface::ICARUS_INVALID && !stop_icarus )
+		if( self->m_iIcarusID != df3::script::kInvalidVmId && !stop_icarus )
 		{
-			IIcarusInterface::GetIcarus()->Update( self->m_iIcarusID );
+			df3::script::GetVm()->UpdateEntity( self->m_iIcarusID );
 		}
 		self->NPC->nextBStateThink = level.time + FRAMETIME;
 
@@ -844,7 +845,7 @@ static void DeadThink ( void )
 		{
 			if ( NPC->client->ps.eFlags & EF_NODRAW )
 			{
-				if ( !IIcarusInterface::GetIcarus()->IsRunning( NPC->m_iIcarusID ) )
+				if ( !df3::script::GetVm()->IsRunning( NPC->m_iIcarusID ) )
 				{
 					NPC->e_ThinkFunc = thinkF_G_FreeEntity;
 					NPC->nextthink = level.time + FRAMETIME;
@@ -2394,9 +2395,9 @@ void NPC_Think ( gentity_t *self)//, int msec )
 		DeadThink();
 		if ( NPCInfo->nextBStateThink <= level.time )
 		{
-			if( self->m_iIcarusID != IIcarusInterface::ICARUS_INVALID && !stop_icarus )
+			if( self->m_iIcarusID != df3::script::kInvalidVmId && !stop_icarus )
 			{
-				IIcarusInterface::GetIcarus()->Update( self->m_iIcarusID );
+				df3::script::GetVm()->UpdateEntity( self->m_iIcarusID );
 			}
 		}
 		return;
@@ -2525,9 +2526,9 @@ void NPC_Think ( gentity_t *self)//, int msec )
 		VectorCopy(self->s.origin, self->s.origin2 );
 	}
 	//must update icarus *every* frame because of certain animation completions in the pmove stuff that can leave a 50ms gap between ICARUS animation commands
-	if( self->m_iIcarusID != IIcarusInterface::ICARUS_INVALID && !stop_icarus )
+	if( self->m_iIcarusID != df3::script::kInvalidVmId && !stop_icarus )
 	{
-		IIcarusInterface::GetIcarus()->Update( self->m_iIcarusID );
+		df3::script::GetVm()->UpdateEntity( self->m_iIcarusID );
 	}
 }
 

@@ -22,7 +22,6 @@ published by the Free Software Foundation.
 #include "sim/Q3_Interface.h"
 #include "sim/g_local.h"
 #include "sim/g_functions.h"
-#include "sim/g_icarus.h"
 #include "sim/anims.h"
 #include "sim/wp_saber.h"
 #include "sim/b_local.h"
@@ -239,7 +238,7 @@ void G_ClientSpawnRestoreAndModel( gentity_t *ent, gentity_t *spawnPoint, SavedG
 
 void G_ClientSpawnIcarus( gentity_t *ent )
 {
-	ICARUS_FreeEnt( ent );
+	Df3Game()->FreeEntity( ent );
 	Df3Game()->InitEntity( ent );
 }
 

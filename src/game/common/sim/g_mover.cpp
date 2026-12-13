@@ -66,7 +66,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "sim/objectives.h"
 #include "sim/g_local.h"
 
-#include "icarus/IcarusInterface.h"
+#include "script/game_script.h"
 
 
 int	BMS_START = 0;
@@ -1203,7 +1203,7 @@ void Blocked_Door( gentity_t *ent, gentity_t *other ) {
 	// if your not a client, or your a dead client remove yourself...
 	else if ( other->s.number && (!other->client || (other->client && other->health <= 0 && other->contents == CONTENTS_CORPSE && !other->message)) )
 	{
-		if ( !IIcarusInterface::GetIcarus()->IsRunning( other->m_iIcarusID ) /*!other->taskManager || !other->taskManager->IsRunning()*/ )
+		if ( !df3::script::GetVm()->IsRunning( other->m_iIcarusID ) )
 		{
 			// if an item or weapon can we do a little explosion..?
 			G_FreeEntity( other );

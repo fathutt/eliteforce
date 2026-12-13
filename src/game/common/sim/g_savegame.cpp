@@ -22,7 +22,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 // Filename:-	g_savegame.cpp
 
-#include "icarus/IcarusInterface.h"
+#include "script/game_script.h"
 #include "cgame/cg_local.h"
 #include "sim/Q3_Interface.h"
 #include "sim/g_local.h"
@@ -979,8 +979,8 @@ static void WriteGEntities(qboolean qbAutosave)
 
 	if (!qbAutosave)
 	{
-		//Save out ICARUS information
-		IIcarusInterface::GetIcarus()->Save();
+		// Save out dfscript VM state.
+		df3::script::SaveVmState( ::gi.saved_game );
 
 		// this marker needs to be here, it lets me know if Icarus doesn't load everything back later,
 		//	which has happened, and doesn't always show up onscreen until certain game situations.
@@ -1299,9 +1299,9 @@ static void ReadGEntities(qboolean qbAutosave)
 		//Load ICARUS information
 		Df3Game()->ClearEntityList();
 
-		if ( !IIcarusInterface::GetIcarus()->Load() )
+		if ( !df3::script::LoadVmState( ::gi.saved_game ) )
 		{
-			G_Error( "SG: failed to load ICARUS state from saved game" );
+			G_Error( "SG: failed to load dfscript VM state from saved game" );
 		}
 
 		// check that Icarus has loaded everything it saved out by having a marker chunk after it...

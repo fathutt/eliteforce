@@ -5,7 +5,6 @@
    8 src/audio/snd_mem.cpp
    3 src/core/stringed_ingame.cpp
    1 src/core/ratl/string_vs.h
-   2 src/game/jo/sim/g_ICARUS.cpp
    1 src/core/q_string.cpp
    1 tests/grid_bounds_test.cpp
    1 tests/handle_pool_bounds_test.cpp

@@ -24,6 +24,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "sim/g_local.h"
 #include "sim/g_functions.h"
 #include "sim/Q3_Interface.h"
+#include "script/game_script.h"
 #include "sim/g_nav.h"
 #include "sim/g_roff.h"
 #include "sim/b_local.h"
@@ -1222,9 +1223,9 @@ runicarus:
 	{
 		if ( ent->NPC == NULL )
 		{
-			if ( ent->m_iIcarusID != IIcarusInterface::ICARUS_INVALID && !stop_icarus )
+			if ( ent->m_iIcarusID != df3::script::kInvalidVmId && !stop_icarus )
 			{
-				IIcarusInterface::GetIcarus()->Update( ent->m_iIcarusID );
+				df3::script::GetVm()->UpdateEntity( ent->m_iIcarusID );
 			}
 		}
 	}
@@ -2189,9 +2190,9 @@ void G_RunFrame( int levelTime ) {
 			G_RunFrameGamePlayerNav( ent );
 
 
-			if( ent->m_iIcarusID != IIcarusInterface::ICARUS_INVALID && !stop_icarus )
+			if( ent->m_iIcarusID != df3::script::kInvalidVmId && !stop_icarus )
 			{
-				IIcarusInterface::GetIcarus()->Update( ent->m_iIcarusID );
+				df3::script::GetVm()->UpdateEntity( ent->m_iIcarusID );
 			}
 			//dead
 			if ( ent->health <= 0 )

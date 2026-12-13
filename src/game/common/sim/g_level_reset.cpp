@@ -119,9 +119,7 @@ extern void G_ResetClientState( void );
 extern void TAG_Init( void );
 extern void TIMER_Clear( void );
 
-// Common ICARUS resets
-extern void ICARUS_ResetSequencerUniqueID( void );
-extern void ICARUS_ResetTaskManagerUniqueID( void );
+#include "script/game_script.h"
 
 // Common cgame resets
 extern void FX_ResetSchedulerState( void );
@@ -155,8 +153,7 @@ void Game_ResetCommonLevelState( void )
 	TAG_Init();
 	TIMER_Clear();
 
-	ICARUS_ResetSequencerUniqueID();
-	ICARUS_ResetTaskManagerUniqueID();
+	df3::script::ResetVm();
 
 	FX_ResetSchedulerState();
 	FX_ResetUtilState();

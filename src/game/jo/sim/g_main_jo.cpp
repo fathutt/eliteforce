@@ -19,7 +19,8 @@ published by the Free Software Foundation.
 #include "g_headers.h"
 #include "sim/g_local.h"
 #include "sim/g_functions.h"
-#include "sim/g_icarus.h"
+#include "sim/Q3_Interface.h"
+#include "script/game_script.h"
 #include "sim/g_nav.h"
 #include "sim/g_navigator.h"
 #include "sim/b_local.h"
@@ -31,7 +32,6 @@ extern SavedGameJustLoaded_e g_eSavedGameJustLoaded;
 extern qboolean fatalErrors;
 
 extern void CP_FindCombatPointWaypoints( void );
-extern void Q3_InitVariables( void );
 extern void NPC_ResetStatsState( void );
 extern saber_colors_t TranslateSaberColor( const char *name );
 
@@ -67,7 +67,7 @@ void G_ResetGameLevelState( void )
 {
 	navCalcPathTime = 0;
 	g_saber_color_seen = 0;
-	Q3_InitVariables();
+	Df3Game()->InitVariables();
 }
 
 void G_InitGameEarly( void )
@@ -80,10 +80,6 @@ void G_InitGamePreNPC( void )
 
 void G_InitGamePostNPC( void )
 {
-	gi.Printf( "------ ICARUS Initialization ------\n" );
-	gi.Printf( "ICARUS version : %1.2f\n", ICARUS_VERSION );
-	ICARUS_Init();
-	gi.Printf( "-----------------------------------\n" );
 }
 
 void G_InitGameLoadNav( const char *mapname, int checkSum )
@@ -112,8 +108,8 @@ void G_InitGamePostSpawn( void )
 
 void G_ShutdownGameSpecific( void )
 {
-	gi.Printf( "... ICARUS_Shutdown\n" );
-	ICARUS_Shutdown();
+	CDf3GameInterface::Destroy();
+	df3::script::ShutdownVm();
 
 	gi.Printf( "... Navigation Data Cleared\n" );
 	NAV_Shutdown();

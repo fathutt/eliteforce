@@ -15,14 +15,14 @@ This file is part of DF3 (GPLv2-only).
 
 #include "sim/g_local.h"
 #include "sim/g_functions.h"
-#include "sim/g_icarus.h"
+#include "sim/Q3_Interface.h"
 #include "sim/g_nav.h"
 #include "sim/wp_saber.h"
 #include "core/force_floor.h"
 
 static inline void Game_IcarusInitEnt( gentity_t *e )
 {
-	ICARUS_FreeEnt( e );
+	Df3Game()->FreeEntity( e );
 }
 
 static inline void Game_NavClearWayEdges( gentity_t *ed )

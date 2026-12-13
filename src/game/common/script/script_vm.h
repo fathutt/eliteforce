@@ -367,7 +367,7 @@ private:
 	};
 
 	std::shared_ptr<const Program> LoadProgram(const std::string& scriptName);
-	void PrecacheRecursive(const std::string& scriptName, std::set<std::string>& visited);
+	void PrecacheRecursive(const std::string& scriptName);
 	void StepEntity(EntityState& ent, int64_t nowUs);
 	void ReapDoomed();
 	std::string ActiveTaskGroup(const EntityState& ent) const;
@@ -382,6 +382,7 @@ private:
 	VmId m_nextVmId = 1;
 	int32_t m_nextTaskId = 1;
 	std::map<std::string, std::shared_ptr<const Program>> m_programs;
+	std::set<std::string> m_precachedScripts;
 	std::map<VmId, EntityState> m_entities;
 	std::set<std::string> m_signals;
 };

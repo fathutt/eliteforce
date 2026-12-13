@@ -17,6 +17,13 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #include "core/saved_game_helper.h"
 #include "sim/Q3_Interface.h"
 #include "sim/g_local.h"
+#include "sim/g_roff.h"
+
+extern cvar_t *com_buildScript;
+extern qboolean player_locked;
+extern stringID_table_t BSTable[];
+extern stringID_table_t WPTable[];
+extern stringID_table_t setTable[];
 
 namespace df3
 {
@@ -135,8 +142,10 @@ int64_t GameScriptHost::GetTimeUs()
 
 void GameScriptHost::Log(LogLevel level, int entityId, const std::string& msg)
 {
-	(void)entityId;
-	Df3Game()->DebugPrint(ToDebugLevel(level), "%s\n", msg.c_str());
+	if (level == LogLevel::Debug)
+		Df3Game()->DebugPrint(IGameInterface::WL_DEBUG, "%4d %s", entityId, msg.c_str());
+	else
+		Df3Game()->DebugPrint(ToDebugLevel(level), "%s\n", msg.c_str());
 }
 
 void GameScriptHost::CenterPrint(const std::string& text)
@@ -427,3 +436,478 @@ bool LoadVmState(ISavedGame* savedGame)
 
 } // namespace script
 } // namespace df3
+
+// ---------------------------------------------------------------------------
+// Unified CDf3GameInterface runtime methods (JA + JO, ICA-09)
+// ---------------------------------------------------------------------------
+
+int CDf3GameInterface::VariableDeclared( const char *name )
+{
+	if ( m_varStrings.find( name ) != m_varStrings.end() )
+		return VTYPE_STRING;
+	if ( m_varFloats.find( name ) != m_varFloats.end() )
+		return VTYPE_FLOAT;
+	if ( m_varVectors.find( name ) != m_varVectors.end() )
+		return VTYPE_VECTOR;
+	return VTYPE_NONE;
+}
+
+int CDf3GameInterface::GetFloatVariable( const char *name, float *value )
+{
+	auto it = m_varFloats.find( name );
+	if ( it != m_varFloats.end() )
+	{
+		*value = it->second;
+		return true;
+	}
+	return false;
+}
+
+int CDf3GameInterface::GetStringVariable( const char *name, const char **value )
+{
+	auto it = m_varStrings.find( name );
+	if ( it != m_varStrings.end() )
+	{
+		*value = it->second.c_str();
+		return true;
+	}
+	return false;
+}
+
+int CDf3GameInterface::GetVectorVariable( const char *name, vec3_t value )
+{
+	auto it = m_varVectors.find( name );
+	if ( it != m_varVectors.end() )
+	{
+		sscanf( it->second.c_str(), "%f %f %f", &value[0], &value[1], &value[2] );
+		return true;
+	}
+	return false;
+}
+
+void CDf3GameInterface::InitVariables( void )
+{
+	m_varStrings.clear();
+	m_varFloats.clear();
+	m_varVectors.clear();
+	if ( m_numVariables > 0 )
+		DebugPrint( WL_WARNING, "%d residual variables found!\n", m_numVariables );
+	m_numVariables = 0;
+}
+
+int CDf3GameInterface::SetFloatVariable( const char *name, float value )
+{
+	auto it = m_varFloats.find( name );
+	if ( it == m_varFloats.end() )
+		return false;
+	it->second = value;
+	return true;
+}
+
+int CDf3GameInterface::SetStringVariable( const char *name, const char *value )
+{
+	auto it = m_varStrings.find( name );
+	if ( it == m_varStrings.end() )
+		return false;
+	it->second = value;
+	return true;
+}
+
+int CDf3GameInterface::SetVectorVariable( const char *name, const char *value )
+{
+	auto it = m_varVectors.find( name );
+	if ( it == m_varVectors.end() )
+		return false;
+	it->second = value;
+	return true;
+}
+
+void CDf3GameInterface::VariableSaveFloats( varFloat_m &fmap )
+{
+	int32_t numFloats = static_cast<int32_t>( fmap.size() );
+	df3::SavedGameHelper saved_game( ::gi.saved_game );
+	saved_game.write_chunk<int32_t>( INT_ID('F', 'V', 'A', 'R'), numFloats );
+	for ( const auto &kv : fmap )
+	{
+		int32_t idSize = static_cast<int32_t>( kv.first.size() );
+		saved_game.write_chunk<int32_t>( INT_ID('F', 'I', 'D', 'L'), idSize );
+		saved_game.write_chunk( INT_ID('F', 'I', 'D', 'S'), kv.first.c_str(), idSize );
+		saved_game.write_chunk<float>( INT_ID('F', 'V', 'A', 'L'), kv.second );
+	}
+}
+
+void CDf3GameInterface::VariableSaveStrings( varString_m &smap )
+{
+	int32_t numStrings = static_cast<int32_t>( smap.size() );
+	df3::SavedGameHelper saved_game( ::gi.saved_game );
+	saved_game.write_chunk<int32_t>( INT_ID('S', 'V', 'A', 'R'), numStrings );
+	for ( const auto &kv : smap )
+	{
+		int32_t idSize = static_cast<int32_t>( kv.first.size() );
+		saved_game.write_chunk<int32_t>( INT_ID('S', 'I', 'D', 'L'), idSize );
+		saved_game.write_chunk( INT_ID('S', 'I', 'D', 'S'), kv.first.c_str(), idSize );
+		int32_t valSize = static_cast<int32_t>( kv.second.size() );
+		saved_game.write_chunk<int32_t>( INT_ID('S', 'V', 'S', 'Z'), valSize );
+		saved_game.write_chunk( INT_ID('S', 'V', 'A', 'L'), kv.second.c_str(), valSize );
+	}
+}
+
+int CDf3GameInterface::VariableSave( void )
+{
+	VariableSaveFloats( m_varFloats );
+	VariableSaveStrings( m_varStrings );
+	VariableSaveStrings( m_varVectors );
+	return qtrue;
+}
+
+void CDf3GameInterface::VariableLoadFloats( varFloat_m &fmap )
+{
+	(void)fmap;
+	int32_t numFloats = 0;
+	char tempBuffer[1024];
+	df3::SavedGameHelper saved_game( ::gi.saved_game );
+	saved_game.read_chunk<int32_t>( INT_ID('F', 'V', 'A', 'R'), numFloats );
+	for ( int32_t i = 0; i < numFloats; ++i )
+	{
+		int32_t idSize = 0;
+		saved_game.read_chunk<int32_t>( INT_ID('F', 'I', 'D', 'L'), idSize );
+		if ( idSize < 0 || static_cast<size_t>( idSize ) >= sizeof( tempBuffer ) )
+			::G_Error( "invalid length for FIDS string in save game: %d bytes\n", idSize );
+		saved_game.read_chunk( INT_ID('F', 'I', 'D', 'S'), tempBuffer, idSize );
+		tempBuffer[idSize] = 0;
+		float val = 0.0f;
+		saved_game.read_chunk<float>( INT_ID('F', 'V', 'A', 'L'), val );
+		DeclareVariable( TK_FLOAT, tempBuffer );
+		SetFloatVariable( tempBuffer, val );
+	}
+}
+
+void CDf3GameInterface::VariableLoadStrings( int type, varString_m &fmap )
+{
+	(void)fmap;
+	int32_t numStrings = 0;
+	char tempBuffer[1024];
+	char tempBuffer2[1024];
+	df3::SavedGameHelper saved_game( ::gi.saved_game );
+	saved_game.read_chunk<int32_t>( INT_ID('S', 'V', 'A', 'R'), numStrings );
+	for ( int32_t i = 0; i < numStrings; ++i )
+	{
+		int32_t idSize = 0;
+		saved_game.read_chunk<int32_t>( INT_ID('S', 'I', 'D', 'L'), idSize );
+		if ( idSize < 0 || static_cast<size_t>( idSize ) >= sizeof( tempBuffer ) )
+			::G_Error( "invalid length for SIDS string in save game: %d bytes\n", idSize );
+		saved_game.read_chunk( INT_ID('S', 'I', 'D', 'S'), tempBuffer, idSize );
+		tempBuffer[idSize] = 0;
+
+		saved_game.read_chunk<int32_t>( INT_ID('S', 'V', 'S', 'Z'), idSize );
+		if ( idSize < 0 || static_cast<size_t>( idSize ) >= sizeof( tempBuffer2 ) )
+			::G_Error( "invalid length for SVAL string in save game: %d bytes\n", idSize );
+		saved_game.read_chunk( INT_ID('S', 'V', 'A', 'L'), tempBuffer2, idSize );
+		tempBuffer2[idSize] = 0;
+
+		if ( type == TK_STRING )
+		{
+			DeclareVariable( TK_STRING, tempBuffer );
+			SetStringVariable( tempBuffer, tempBuffer2 );
+		}
+		else if ( type == TK_VECTOR )
+		{
+			DeclareVariable( TK_VECTOR, tempBuffer );
+			SetVectorVariable( tempBuffer, tempBuffer2 );
+		}
+	}
+}
+
+int CDf3GameInterface::VariableLoad( void )
+{
+	InitVariables();
+	VariableLoadFloats( m_varFloats );
+	VariableLoadStrings( TK_STRING, m_varStrings );
+	VariableLoadStrings( TK_VECTOR, m_varVectors );
+	return qfalse;
+}
+
+void CDf3GameInterface::DeclareVariable( int type, const char *name )
+{
+	if ( VariableDeclared( name ) != VTYPE_NONE )
+		return;
+	if ( m_numVariables > MAX_VARIABLES )
+	{
+		DebugPrint( WL_ERROR, "too many variables already declared, maximum is %d\n", MAX_VARIABLES );
+		return;
+	}
+	switch ( type )
+	{
+	case TK_FLOAT:
+		m_varFloats[name] = 0.0f;
+		break;
+	case TK_STRING:
+		m_varStrings[name] = "NULL";
+		break;
+	case TK_VECTOR:
+		m_varVectors[name] = "0.0 0.0 0.0";
+		break;
+	default:
+		DebugPrint( WL_ERROR, "unknown type for declare() function!\n" );
+		return;
+	}
+	m_numVariables++;
+}
+
+void CDf3GameInterface::FreeVariable( const char *name )
+{
+	if ( m_varStrings.erase( name ) > 0 || m_varFloats.erase( name ) > 0 || m_varVectors.erase( name ) > 0 )
+		m_numVariables--;
+}
+
+CDf3GameInterface::CDf3GameInterface()
+{
+	m_EntityList.clear();
+	m_cvars.clear();
+	m_numVariables = 0;
+	m_entFilter = -1;
+	player_locked = qfalse;
+}
+
+CDf3GameInterface::~CDf3GameInterface()
+{
+	gentity_t *ent = &g_entities[0];
+	for ( int i = 0; i < globals.num_entities; i++, ent++ )
+	{
+		if ( !ent->inuse )
+			continue;
+		FreeEntity( ent );
+	}
+	m_EntityList.clear();
+	m_cvars.clear();
+}
+
+int CDf3GameInterface::GetEntFilter( void ) const
+{
+	return m_entFilter;
+}
+
+char *CDf3GameInterface::CopyCvarValue( const char *cvar_name )
+{
+	std::array<char, MAX_STRING_CHARS> &buf = m_cvars[cvar_name];
+	gi.Cvar_VariableStringBuffer( cvar_name, buf.data(), buf.size() );
+	return buf.data();
+}
+
+void CDf3GameInterface::ClearEntityList( void )
+{
+	m_EntityList.clear();
+}
+
+bool CDf3GameInterface::InitEntity( gentity_t *pEntity )
+{
+	if ( pEntity->m_iIcarusID != df3::script::kInvalidVmId )
+		return false;
+
+	pEntity->m_iIcarusID = df3::script::GetVm( true )->CreateEntity( pEntity->s.number );
+	memset( &pEntity->taskID, -1, sizeof( pEntity->taskID ) );
+	AssociateEntity( pEntity );
+	PrecacheEntity( pEntity );
+	return true;
+}
+
+void CDf3GameInterface::FreeEntity( gentity_t *pEntity )
+{
+	if ( pEntity->m_iIcarusID == df3::script::kInvalidVmId )
+		return;
+
+	if ( VALIDSTRING( pEntity->script_targetname ) )
+	{
+		char temp[1024];
+		Q_strncpyz( temp, pEntity->script_targetname, sizeof( temp ) );
+		auto it = m_EntityList.find( Q_strupr( temp ) );
+		if ( it != m_EntityList.end() && it->second == pEntity->s.number )
+			m_EntityList.erase( it );
+	}
+
+	if ( df3::script::Vm *vm = df3::script::GetVm( false ) )
+		vm->DestroyEntity( pEntity->m_iIcarusID );
+	else
+		pEntity->m_iIcarusID = df3::script::kInvalidVmId;
+}
+
+void CDf3GameInterface::AssociateEntity( gentity_t *pEntity )
+{
+	if ( !VALIDSTRING( pEntity->script_targetname ) )
+		return;
+	char temp[1024];
+	Q_strncpyz( temp, pEntity->script_targetname, sizeof( temp ) );
+	m_EntityList[Q_strupr( temp )] = pEntity->s.number;
+}
+
+int CDf3GameInterface::PrecacheEntity( gentity_t *pEntity )
+{
+	for ( int i = 0; i < NUM_BSETS; i++ )
+	{
+		if ( pEntity->behaviorSet[i] == NULL )
+			continue;
+		if ( GetIDForString( BSTable, pEntity->behaviorSet[i] ) == -1 )
+			PrecacheScript( pEntity->behaviorSet[i] );
+	}
+	return 0;
+}
+
+void CDf3GameInterface::RunScript( const gentity_t *pEntity, const char *strScriptName )
+{
+	if ( !pEntity || !strScriptName || !strScriptName[0] )
+		return;
+	std::string stem = df3::script::NormalizeScriptName( strScriptName );
+	if ( stem.empty() )
+		return;
+	df3::script::Vm *vm = df3::script::GetVm( true );
+	if ( !vm || !vm->RunScript( pEntity->m_iIcarusID, stem ) )
+	{
+		DebugPrint( WL_ERROR, "RunScript: Script was not found and could not be loaded!!! %s\n", strScriptName );
+		return;
+	}
+	DebugPrint( WL_VERBOSE, "%d Script %s executed by %s %s\n", level.time, strScriptName, pEntity->classname, pEntity->targetname );
+}
+
+void CDf3GameInterface::Svcmd( void )
+{
+	char *cmd = gi.argv( 1 );
+	if ( Q_stricmp( cmd, "log" ) == 0 )
+	{
+		g_ICARUSDebug->integer = WL_DEBUG;
+		if ( VALIDSTRING( gi.argv( 2 ) ) )
+		{
+			gentity_t *ent = G_Find( NULL, FOFS( script_targetname ), gi.argv( 2 ) );
+			if ( ent == NULL )
+			{
+				Com_Printf( "Entity \"%s\" not found!\n", gi.argv( 2 ) );
+				return;
+			}
+			Com_Printf( "Logging script info for entity %s\n", gi.argv( 2 ) );
+			m_entFilter = ( ent->s.number == m_entFilter ) ? -1 : ent->s.number;
+			return;
+		}
+		Com_Printf( "Logging script info for all entities\n" );
+	}
+}
+
+int CDf3GameInterface::LinkGame( int entID, int icarusID )
+{
+	if ( entID < 0 || entID >= MAX_GENTITIES )
+		return false;
+	gentity_t *pEntity = &g_entities[entID];
+	pEntity->m_iIcarusID = icarusID;
+	AssociateEntity( pEntity );
+	return true;
+}
+
+int CDf3GameInterface::CreateIcarus( int entID )
+{
+	if ( entID < 0 || entID >= MAX_GENTITIES )
+		return df3::script::kInvalidVmId;
+	gentity_t *pEntity = &g_entities[entID];
+	if ( pEntity->m_iIcarusID == df3::script::kInvalidVmId )
+		pEntity->m_iIcarusID = df3::script::GetVm( true )->CreateEntity( entID );
+	return pEntity->m_iIcarusID;
+}
+
+int CDf3GameInterface::GetByName( const char *name )
+{
+	if ( name == NULL || name[0] == '\0' )
+		return -1;
+	char temp[1024];
+	Q_strncpyz( temp, name, sizeof( temp ) );
+	auto ei = m_EntityList.find( Q_strupr( temp ) );
+	if ( ei == m_EntityList.end() )
+		return -1;
+	return g_entities[ei->second].s.number;
+}
+
+void CDf3GameInterface::PrecacheRoff( const char *name )
+{
+	G_LoadRoff( name );
+}
+
+void CDf3GameInterface::PrecacheScript( const char *name )
+{
+	std::string stem = df3::script::NormalizeScriptName( name );
+	if ( stem.empty() )
+		return;
+	if ( df3::script::Vm *vm = df3::script::GetVm( true ) )
+		vm->PrecacheScript( stem );
+}
+
+void CDf3GameInterface::PrecacheSound( const char *name )
+{
+	char finalName[MAX_QPATH];
+	Q_strncpyz( finalName, name, MAX_QPATH );
+	Q_strlwr( finalName );
+	if ( com_buildScript && com_buildScript->integer )
+		G_SoundIndex( finalName );
+	G_AddSexToPlayerString( finalName, qtrue );
+	G_SoundIndex( finalName );
+}
+
+void CDf3GameInterface::PrecacheFromSet( const char *setname, const char *filename )
+{
+	switch ( GetIDForString( setTable, setname ) )
+	{
+	case SET_SPAWNSCRIPT:
+	case SET_USESCRIPT:
+	case SET_AWAKESCRIPT:
+	case SET_ANGERSCRIPT:
+	case SET_ATTACKSCRIPT:
+	case SET_VICTORYSCRIPT:
+	case SET_LOSTENEMYSCRIPT:
+	case SET_PAINSCRIPT:
+	case SET_FLEESCRIPT:
+	case SET_DEATHSCRIPT:
+	case SET_DELAYEDSCRIPT:
+	case SET_BLOCKEDSCRIPT:
+	case SET_FFIRESCRIPT:
+	case SET_FFDEATHSCRIPT:
+	case SET_MINDTRICKSCRIPT:
+	case SET_CINEMATIC_SKIPSCRIPT:
+		PrecacheScript( filename );
+		break;
+	case SET_LOOPSOUND:
+		G_SoundIndex( filename );
+		break;
+	case SET_VIDEO_PLAY:
+		if ( com_buildScript && com_buildScript->integer )
+		{
+			fileHandle_t file;
+			char name[MAX_OSPATH];
+			if ( strstr( filename, "/" ) == NULL && strstr( filename, "\\" ) == NULL )
+				Com_sprintf( name, sizeof( name ), "video/%s", filename );
+			else
+				Com_sprintf( name, sizeof( name ), "%s", filename );
+			COM_StripExtension( name, name, sizeof( name ) );
+			COM_DefaultExtension( name, sizeof( name ), ".roq" );
+			gi.FS_FOpenFile( name, &file, FS_READ );
+			if ( file )
+				gi.FS_FCloseFile( file );
+		}
+		break;
+	case SET_ADDRHANDBOLT_MODEL:
+	case SET_ADDLHANDBOLT_MODEL:
+		gi.G2API_PrecacheGhoul2Model( filename );
+		break;
+	case SET_WEAPON:
+	{
+		const int wp = GetIDForString( WPTable, filename );
+		if ( wp > 0 )
+		{
+			gitem_t *item = FindItemForWeapon( static_cast<weapon_t>( wp ) );
+			RegisterItem( item );
+		}
+		break;
+	}
+	default:
+		break;
+	}
+}
+
+void Svcmd_ICARUS_f( void )
+{
+	Df3Game()->Svcmd();
+}

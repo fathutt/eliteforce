@@ -24,7 +24,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #define __Q3_INTERFACE__
 
 #include <array>
-#include "icarus/IcarusInterface.h"
+#include "script/script_vm.h"
 #include "sim/bg_public.h"
 #include "sim/g_shared.h"
 //NOTENOTE: The enums and tables in this file will obviously bitch if they are included multiple times, don't do that
@@ -540,72 +540,18 @@ enum
 #define Q3_SCRIPT_DIR	"scripts"
 #endif
 
-// MAX_FILENAME_LENGTH IS NOT DEFINED HERE ANY MORE, AND IT WAS A TRAP.
-//
-// This said 256. src/game/common/icarus/blockstream.h says
-// "const int MAX_FILENAME_LENGTH = 1024;" and CIcarus has an enumerator of the
-// same name, also 1024. Three spellings of one identifier, and the MACRO wins
-// wherever it is seen first - so which value a buffer got depended on include
-// order, and the two games did not agree: Outcast has no such macro and got
-// 1024 everywhere, Academy got 256 in the files that reached this header
-// first. The comment beside two of those buffers in Q3_Interface.cpp even says
-// "instead of 1024", describing a size they did not have.
-//
-// A macro with the same name as a constant is also why "CIcarus::256" appeared
-// twice today - see fb16501 and the include in Q3_Interface.cpp. The macro
-// goes; the shared constant stays and is the only one left.
-
-// Lower case, and the case is the whole point.
-//
-// This is appended to a script name and handed to FS_ReadFile, so it is a
-// LOOKUP and not a label. Inside a pk3 the lookup is case-insensitive - the
-// hash is built from a lowercased name - so ".IBI" finds "scripts/x.ibi" there
-// and always has. A loose file on disk is opened with fopen, which on any
-// case-sensitive filesystem means ".IBI" finds nothing at all, and every .ibi
-// that ships is lower case because that is what the pk3 holds.
-//
-// So on Linux, with the game data extracted rather than packed, NOT ONE ICARUS
-// SCRIPT LOADED. Measured on the real yavin1: nine entities asked for a spawn
-// script by name, all nine came back "Script was not found and could not be
-// loaded", and the same nine loaded after the extension was aliased. Every
-// cutscene, every scripted door, every line of dialogue in the game runs
-// through this call.
-//
-// It was invisible here for the ordinary reason: no test had a script in it.
-// The fixture map has no ICARUS at all, so the one path that every scripted
-// moment in both games depends on was never once exercised.
-#ifndef IBI_EXT
-#define	IBI_EXT			".ibi"	//(I)nterpreted (B)lock (I)nstructions
-#endif
-#ifndef IBI_HEADER_ID
-#define IBI_HEADER_ID	"IBI"
-#endif
-
-//////////////////////////////////////////////////////////////////////////
-/*					BEGIN Quake 3 Game Interface BEGIN					*/
-//////////////////////////////////////////////////////////////////////////
-
-// The script data buffer (pscript_t) is declared in game/g_local.h.
-
-// STL map type definitions for the Entity List and Script Buffer List.
+// STL map type definitions for the Entity List and variable containers.
 typedef	std::map < std::string, int >		entitylist_t;
-typedef std::map < std::string, pscript_t* >	scriptlist_t;
-
-// STL map type definitions for the variable containers.
 typedef std::map < std::string, std::string >		varString_m;
 typedef std::map < std::string, float >		varFloat_m;
 // For cases where we need to re-use a buffer without invalidating it
 typedef std::map < std::string, std::array< char, MAX_STRING_CHARS > >		varStringBuf_m;
 
-
-// The Quake 3 Game Interface Class for Quake3 and Icarus to use.
-// Created: 10/08/02 by Aurelio Reis.
-class CDf3GameInterface : public IGameInterface
+// Unified DF3 game-side interface bridging simulation and Q3_Interface
+// to the dfscript VM (ICA-09).
+class CDf3GameInterface
 {
 private:
-	// A list of script buffers (to ensure we cache a script only once).
-	scriptlist_t		m_ScriptList;
-
 	// A list of Game Elements/Objects.
 	entitylist_t		m_EntityList;
 
@@ -625,7 +571,6 @@ private:
 	void VariableSaveStrings( varString_m &smap );
 	void VariableLoadFloats( varFloat_m &fmap );
 	void VariableLoadStrings( int type, varString_m &fmap );
-	void InitVariables( void );
 	int  GetStringVariable( const char *name, const char **value );
 	int  GetFloatVariable( const char *name, float *value );
 	int  GetVectorVariable( const char *name, vec3_t value );
@@ -634,132 +579,87 @@ private:
 	int  SetStringVariable( const char *name, const char *value );
 	int  SetVectorVariable( const char *name, const char *value );
 	void PrisonerObjCheck(const char *name,const char *data);
-	// Per-game ICARUS runtime storage bridges (until ICA-08).
 	int  GetEntFilter( void ) const;
 	char *CopyCvarValue( const char *cvar_name );
 
 public:
+	enum e_DebugPrintLevel { WL_ERROR = 1, WL_WARNING, WL_VERBOSE, WL_DEBUG };
+
 	// Static Singleton Instance.
 	static CDf3GameInterface *m_pInstance;
+	static CDf3GameInterface *GetGame();
+	static void Destroy();
 
 	// Variable enums
 	enum { VTYPE_NONE = 0, VTYPE_FLOAT, VTYPE_STRING, VTYPE_VECTOR, MAX_VARIABLES = 32 };
 
-	// Register enums.
-	enum { SCRIPT_COULDNOTREGISTER = 0, SCRIPT_REGISTERED, SCRIPT_ALREADYREGISTERED };
-
-	// Constructor.
 	CDf3GameInterface();
-
-	// Destructor (NOTE: Destroy the Game Interface BEFORE the Icarus Interface).
 	~CDf3GameInterface();
 
-	// Initialize an Entity by ID.
+	void InitVariables( void );
 	bool InitEntity( gentity_t *pEntity );
-
-	// Free an Entity by ID (NOTE, if this is called while a script is running the game will crash!).
 	void FreeEntity( gentity_t *pEntity );
-
-	// Determines whether or not an Entity needs ICARUS information.
 	bool ValidEntity( gentity_t *pEntity );
-
-	// Associate the entity's id and name so that it can be referenced later.
 	void AssociateEntity( gentity_t *pEntity );
-
-	// Make a valid script name.
-	int MakeValidScriptName( char **strScriptName );
-
-	// First looks to see if a script has already been loaded, if so, return SCRIPT_ALREADYREGISTERED. If a script has
-	// NOT been already cached, that script is loaded and the return is SCRIPT_REGISTERED. If a script could not
-	// be found cached and could not be loaded we return SCRIPT_COULDNOTREGISTER.
-	int RegisterScript( const char *strFileName, void **ppBuf, int &iLength );
-
-	// Precache all the resources needed by a Script and it's Entity (or vice-versa).
 	int PrecacheEntity( gentity_t *pEntity );
-
-	// Run the script.
 	void RunScript( const gentity_t *pEntity, const char *strScriptName );
-
-	// Log Icarus Entity's?
 	void Svcmd( void );
-
-	// Clear the list of entitys.
 	void ClearEntityList( void );
-
-	// Save all Variables.
 	int VariableSave( void );
-
-	// Load all Variables.
 	int VariableLoad( void );
 
-    // Overiddables.
+	// General
+	void	CenterPrint( const char *format, ... );
+	void	DebugPrint( e_DebugPrintLevel, const char *, ... ) Q_PRINTF_FORMAT( 3, 4 );
+	unsigned int GetTime( void );
+	int 	PlayIcarusSound( int taskID, int entID, const char *name, const char *channel );
+	void	Lerp2Pos( int taskID, int entID, vec3_t origin, vec3_t angles, float duration );
+	void	Lerp2Angles( int taskID, int entID, vec3_t angles, float duration );
+	int		GetTag( int entID, const char *name, int lookup, vec3_t info );
+	void	Set( int taskID, int entID, const char *type_name, const char *data );
+	void	Use( int entID, const char *name );
+	void	Kill( int entID, const char *name );
+	void	Remove( int entID, const char *name );
+	float	Random( float min, float max );
+	void	Play( int taskID, int entID, const char *type, const char *name );
 
-	// Get the current Game flavor.
+	// Camera functions
+	void	CameraPan( vec3_t angles, vec3_t dir, float duration );
+	void	CameraMove( vec3_t origin, float duration );
+	void	CameraZoom( float fov, float duration );
+	void	CameraRoll( float angle, float duration );
+	void	CameraFollow( const char *name, float speed, float initLerp );
+	void	CameraTrack( const char *name, float speed, float initLerp );
+	void	CameraDistance( float dist, float initLerp );
+	void	CameraFade( float sr, float sg, float sb, float sa, float dr, float dg, float db, float da, float duration );
+	void	CameraPath( const char *name );
+	void	CameraEnable( void );
+	void	CameraDisable( void );
+	void	CameraShake( float intensity, int duration );
 
-	//General
-	int		LoadFile( const char *name, void **buf ) OVERRIDE;
-	void	CenterPrint( const char *format, ... ) OVERRIDE;
-	void	DebugPrint( e_DebugPrintLevel, const char *, ... ) OVERRIDE Q_PRINTF_FORMAT( 3, 4 );
-	unsigned int GetTime( void ) OVERRIDE;							//Gets the current time
-	//DWORD	GetTimeScale(void );
-	int 	PlayIcarusSound( int taskID, int entID, const char *name, const char *channel ) OVERRIDE;
-	void	Lerp2Pos( int taskID, int entID, vec3_t origin, vec3_t angles, float duration ) OVERRIDE;
-	void	Lerp2Angles( int taskID, int entID, vec3_t angles, float duration ) OVERRIDE;
-	int		GetTag( int entID, const char *name, int lookup, vec3_t info ) OVERRIDE;
-	void	Set( int taskID, int entID, const char *type_name, const char *data ) OVERRIDE;
-	void	Use( int entID, const char *name ) OVERRIDE;
-	void	Kill( int entID, const char *name ) OVERRIDE;
-	void	Remove( int entID, const char *name ) OVERRIDE;
-	float	Random( float min, float max ) OVERRIDE;
-	void	Play( int taskID, int entID, const char *type, const char *name ) OVERRIDE;
+	int		GetFloat( int entID, const char *name, float *value );
+	int		GetVector( int entID, const char *name, vec3_t value );
+	int		GetString( int entID, const char *name, char **value );
 
-	//Camera functions
-	void	CameraPan( vec3_t angles, vec3_t dir, float duration ) OVERRIDE;
-	void	CameraMove( vec3_t origin, float duration ) OVERRIDE;
-	void	CameraZoom( float fov, float duration ) OVERRIDE;
-	void	CameraRoll( float angle, float duration ) OVERRIDE;
-	void	CameraFollow( const char *name, float speed, float initLerp ) OVERRIDE;
-	void	CameraTrack( const char *name, float speed, float initLerp ) OVERRIDE;
-	void	CameraDistance( float dist, float initLerp ) OVERRIDE;
-	void	CameraFade( float sr, float sg, float sb, float sa, float dr, float dg, float db, float da, float duration ) OVERRIDE;
-	void	CameraPath( const char *name ) OVERRIDE;
-	void	CameraEnable( void ) OVERRIDE;
-	void	CameraDisable( void ) OVERRIDE;
-	void	CameraShake( float intensity, int duration ) OVERRIDE;
+	void	DeclareVariable( int type, const char *name );
+	void	FreeVariable( const char *name );
 
-	int		GetFloat( int entID, const char *name, float *value ) OVERRIDE;
-	int		GetVector( int entID, const char *name, vec3_t value ) OVERRIDE;
-	int		GetString( int entID, const char *name, char **value ) OVERRIDE;
+	int		LinkGame( int entID, int icarusID );
+	df3::ISavedGame* get_saved_game_file();
 
-	int		Evaluate( int p1Type, const char *p1, int p2Type, const char *p2, int operatorType ) OVERRIDE;
+	int		CreateIcarus( int entID );
+	int		GetByName( const char *name );
+	int		IsFrozen( int entID );
 
-	void	DeclareVariable( int type, const char *name ) OVERRIDE;
-	void	FreeVariable( const char *name ) OVERRIDE;
-
-	//Save / Load functions
-	int		LinkGame( int entID, int icarusID ) OVERRIDE;
-
-	df3::ISavedGame* get_saved_game_file() override;
-
-	// Access functions
-	int		CreateIcarus( int entID) OVERRIDE;
-			//Polls the engine for the sequencer of the entity matching the name passed
-	int		GetByName( const char *name ) OVERRIDE;
-	// (g_entities[m_ownerID].svFlags&SVF_ICARUS_FREEZE)	// return -1 indicates invalid
-	int		IsFrozen(int entID) OVERRIDE;
-	void	Free(void* data) OVERRIDE;
-	void	*Malloc( int size ) OVERRIDE;
-	float	MaxFloat(void) OVERRIDE;
-
-	// Script precache functions.
-	void	PrecacheRoff( const char *name ) OVERRIDE;
-	void	PrecacheScript( const char *name ) OVERRIDE;
-	void	PrecacheSound( const char *name ) OVERRIDE;
-	void	PrecacheFromSet( const char *setname, const char *filename ) OVERRIDE;
+	void	PrecacheRoff( const char *name );
+	void	PrecacheScript( const char *name );
+	void	PrecacheSound( const char *name );
+	void	PrecacheFromSet( const char *setname, const char *filename );
 };
 
-// A Quick accessor function for accessing Quake 3 Interface specific functions.
-inline CDf3GameInterface *Df3Game() { return (CDf3GameInterface *)IGameInterface::GetGame(); }
+using IGameInterface = CDf3GameInterface;
+
+inline CDf3GameInterface *Df3Game() { return CDf3GameInterface::GetGame(); }
 
 //////////////////////////////////////////////////////////////////////////
 /*					END Quake 3 Game Interface END						*/

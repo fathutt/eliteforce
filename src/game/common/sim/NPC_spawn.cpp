@@ -25,6 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "cgame/cg_local.h"
 #include "sim/Q3_Interface.h"
+#include "script/game_script.h"
 #include "sim/b_local.h"
 #include "sim/anims.h"
 #include "sim/g_functions.h"
@@ -1139,7 +1140,7 @@ void NPC_Begin (gentity_t *ent)
 	ent->m_iIcarusID = -1; // ICARUS_INVALID
 	*/
 	assert(ent->inuse);
-	assert(ent->m_iIcarusID==IIcarusInterface::ICARUS_INVALID);
+	assert(ent->m_iIcarusID==df3::script::kInvalidVmId);
 
 	// CRITICAL NOTE! This was already done somewhere else and it was overwriting the previous value!!!
 	if ( !ent->classname || Q_stricmp( ent->classname, "noclass" ) == 0 )
@@ -1290,9 +1291,9 @@ void NPC_Begin (gentity_t *ent)
 	//Run a script if you have one assigned to you
 	if ( G_ActivateBehavior( ent, BSET_SPAWN ) )
 	{
-		if( ent->m_iIcarusID != IIcarusInterface::ICARUS_INVALID/*ent->taskManager*/ && !stop_icarus )
+		if( ent->m_iIcarusID != df3::script::kInvalidVmId && !stop_icarus )
 		{
-			IIcarusInterface::GetIcarus()->Update( ent->m_iIcarusID );
+			df3::script::GetVm()->UpdateEntity( ent->m_iIcarusID );
 		}
 	}
 

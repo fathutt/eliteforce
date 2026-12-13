@@ -253,6 +253,8 @@ struct FakeHost final : public df3::script::ScriptHost
 	void PrecacheFromSet(const std::string& key, const std::string& val) override
 	{
 		events.push_back("pre_set:" + key + "=" + val);
+		if (key == "SET_USESCRIPT" && vm)
+			vm->PrecacheScript(val);
 	}
 
 	void LinkEntity(int entityId, df3::script::VmId vmId) override
@@ -400,6 +402,7 @@ void TestCancelChildTaskWhileParentAlive()
 
 	host.nowUs = 500000;
 	vm.UpdateEntity(dirId);
+	vm.UpdateEntity(actorId);
 	// Director inserted affect that cancelled child_loop; actor's parent frame resumes!
 	CHECK(host.prints.size() == 2 && host.prints[1] == "PARENT_RESUMED");
 	CHECK(!vm.IsRunning(actorId));
@@ -481,6 +484,7 @@ void TestAffectInsertFlushAndRotateFree()
 
 	host.nowUs = 0;
 	vm.UpdateEntity(drv);
+	vm.UpdateEntity(tgt);
 	CHECK(std::fabs(host.lastRotateAng[1] - 45.0f) < 1e-4f);
 	CHECK(std::fabs(host.lastRotateMs - 1000.0f) < 1e-3f);
 	CHECK(host.deferredTaskIds.size() == 1);
@@ -726,15 +730,17 @@ void TestPrecacheCycleSafe()
 		"b {\n"
 		"    on start {\n"
 		"        set(\"SET_WEAPON\", \"WP_SABER\");\n"
+		"        set(\"SET_USESCRIPT\", \"a\");\n"
 		"        run(\"a\");\n"
 		"    }\n"
 		"}\n";
 
 	CHECK(vm.PrecacheScript("a"));
-	CHECK(host.events.size() == 3);
+	CHECK(host.events.size() == 4);
 	CHECK(host.events[0] == "pre_sound:sound/a.wav");
 	CHECK(host.events[1] == "pre_roff:my_roff");
 	CHECK(host.events[2] == "pre_set:SET_WEAPON=WP_SABER");
+	CHECK(host.events[3] == "pre_set:SET_USESCRIPT=a");
 }
 
 } // namespace

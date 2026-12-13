@@ -16,9 +16,9 @@ published by the Free Software Foundation.
 // Jedi Academy per-game player identity, cvar appearance, saber loadout,
 // transition restore, and ICARUS client hooks for src/game/common/game/g_client.cpp (ARC-03b).
 
-#include "icarus/IcarusInterface.h"
 #include "cgame/cg_local.h"
 #include "sim/Q3_Interface.h"
+#include "script/game_script.h"
 #include "sim/g_local.h"
 #include "sim/g_functions.h"
 #include "sim/anims.h"
@@ -559,7 +559,7 @@ void G_ClientSpawnIdentityAndLoadout( gentity_t *ent, gentity_t *spawnPoint, Sav
 {
 	gclient_t *client = ent->client;
 
-	ent->m_iIcarusID = IIcarusInterface::ICARUS_INVALID;
+	ent->m_iIcarusID = df3::script::kInvalidVmId;
 	if ( !ent->NPC_type )
 	{
 		ent->NPC_type = (char *)"player";
@@ -641,8 +641,6 @@ void G_ClientSpawnIcarus( gentity_t *ent )
 {
 	Df3Game()->FreeEntity( ent );
 	Df3Game()->InitEntity( ent );
-	IIcarusInterface::GetIcarus()->DeleteIcarusID( ent->m_iIcarusID );
-	ent->m_iIcarusID = IIcarusInterface::GetIcarus()->GetIcarusID( ent->s.number );
 }
 
 void G_ClientSpawnFinalize( gentity_t *ent )
@@ -660,5 +658,5 @@ void G_ClientSpawnFinalize( gentity_t *ent )
 
 void G_ClientDisconnectIcarus( gentity_t *ent )
 {
-	IIcarusInterface::GetIcarus()->DeleteIcarusID( ent->m_iIcarusID );
+	Df3Game()->FreeEntity( ent );
 }

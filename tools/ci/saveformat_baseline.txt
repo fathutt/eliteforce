@@ -4,8 +4,8 @@
 # the recipe that computes the digest changed and --algorithm-change
 # says so. See ALGORITHM in that file.
 #
-version 30
-digest 3f19428054b051e7dde2f9943dd1674becd67a6ebd2c74d6accd74c5d477f0f6
+version 31
+digest b6aa3b9985d2708530feea3d302304451e46092cd010b1ed46f22bbbf6e408d4
 algorithm per-game-v5
 #
 # Per file, so that a failure can say WHAT moved.
@@ -21,7 +21,7 @@ file src/core/saved_game_helper_fwd.h 8338fc706f63f398a06dfacf65cf637032be4120f8
 file src/game/common/cgame/FxScheduler.cpp 1a82bc47d1afa2d66ce9283f7fd1ced318cff7c2b2c4fcf1516771722a9133d4
 file src/game/common/cgame/FxScheduler.h 762538707d4abb7534e6626b6399409917334f8551011c75c9f9936a22d38c37
 file src/game/common/cgame/cg_main.cpp 45d26ed13c1b49b46c5e99fc6da0b57c676c5bbcd850cd73d082c0b36882a5e5
-file src/game/common/script/game_script.cpp 8b713bc40b067868e362caf7791e348b6b5c67ded8fc299eed23bef9ab4752b2
+file src/game/common/script/game_script.cpp 9c761c58c931d034371c254686d2544aa4c284b86d6f936abad12ca4bb1f8384
 file src/game/common/sim/G_Timer.cpp b15092a9e59831d3c0285b0384f03b86b882c0205c3d86412956339ad6e08318
 file src/game/common/sim/ai.h 0f6893b886580e2fc7932d25934f7756e712cc4060fe722ae64a798226910baf
 file src/game/common/sim/anim_events.h 2230eac9a7f3cad86dd1123eca2ef022dc8a8bf1011558af094eab5fa1a5f6b1
@@ -35,9 +35,5 @@ file src/game/common/sim/g_objectives.cpp 555123114ab222ffd5ea940dd0416d1b149eab
 file src/game/common/sim/g_savegame.cpp 3507028117ddcca2cc1b861b5fecc4490fef8558a455352719cb1feaadfb2c39
 file src/game/common/sim/g_shared.h d80417a48e1a8e629f91ed3e45871ff81af144d5dee9d4be67d1cc60674ac280
 file src/game/common/sim/g_vehicles.h 44235fed8dc9682bef06b2352756725c44c1c935ae884e24cdd1e8b9dda22c63
-file src/game/ja/icarus/IcarusImplementation.cpp 931079e35bd646a2f2ecdc7e593b1ac15505b351b51f5c1490720d20647cbf92
-file src/game/ja/sim/q3_icarus_ja.cpp 6719f4d7635fbc7e9308c60c0e4ae871c0c777683b2fc5526fd9b50dfa9eec51
-file src/game/jo/icarus/IcarusImplementation.cpp 89bc3c575d8aa93ed0cbe2aa39019591a953ce186d7f1c30d9ebb3a746cc8c79
-file src/game/jo/sim/Q3_Registers.cpp 6719f4d7635fbc7e9308c60c0e4ae871c0c777683b2fc5526fd9b50dfa9eec51
 file src/server/sv_game.cpp d78f11ba00641ac1a65220f51b66079d7db3f58e6c7162094817ef21a24380eb
 file src/server/sv_savegame.cpp 8296f93a1136639ffd4a44b6ec3ed057d9bebbb68665fe94413e74d3c863f4e4

@@ -64,12 +64,10 @@ set(JAGameGameFiles
 	"${JADir}/sim/g_target_ja.cpp"
 	"${JADir}/sim/g_weaponLoad_table.h"
 	"${SrcDir}/core/GenericParser2.cpp"
-	"${JADir}/sim/q3_icarus_ja.cpp"
 	"${JADir}/sim/g_game_hooks.h"
 	"${JADir}/sim/g_nav.h"
 	"${JADir}/sim/g_navigator.h"
 	"${JADir}/sim/game_defs.h"
-	"${JADir}/sim/game_icarus.h"
 	"${SrcDir}/core/GenericParser2.h"
 	"${JADir}/sim/objectives.h"
 	)
@@ -86,7 +84,7 @@ set(JAGameCGameFiles
 	)
 source_group("cgame" FILES ${JAGameCGameFiles})
 set(JAGameFiles ${JAGameFiles} ${JAGameCGameFiles})
-set(JAGameFiles ${JAGameFiles} ${GameSharedCGameFiles} ${GameSharedCGameHeaders} ${GameSharedIcarusFiles} ${GameSharedScriptFiles} ${GameSharedGameHeaders} ${GameSharedGameFiles})
+set(JAGameFiles ${JAGameFiles} ${GameSharedCGameFiles} ${GameSharedCGameHeaders} ${GameSharedScriptFiles} ${GameSharedGameHeaders} ${GameSharedGameFiles})
 
 set(JAGameUIFiles
 	)
@@ -118,14 +116,6 @@ set(JAGameCommonSafeFiles
 	)
 source_group("common/safe" FILES ${JAGameCommonSafeFiles})
 set(JAGameFiles ${JAGameFiles} ${JAGameCommonSafeFiles})
-
-set(JAGameIcarusFiles
-	"${JADir}/icarus/IcarusImplementation.cpp"
-	"${JADir}/icarus/IcarusImplementation.h"
-	"${JADir}/icarus/StdAfx.h"
-	)
-source_group("icarus" FILES ${JAGameIcarusFiles})
-set(JAGameFiles ${JAGameFiles} ${JAGameIcarusFiles})
 
 set(JAGameRatlFiles
 	"${SrcDir}/core/ratl/ratl.cpp"

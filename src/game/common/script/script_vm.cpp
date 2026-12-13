@@ -1158,6 +1158,7 @@ void Vm::Reset()
 	m_entities.clear();
 	m_signals.clear();
 	m_programs.clear();
+	m_precachedScripts.clear();
 	m_nextVmId = 1;
 	m_nextTaskId = 1;
 }
@@ -1165,6 +1166,7 @@ void Vm::Reset()
 void Vm::ClearProgramCache()
 {
 	m_programs.clear();
+	m_precachedScripts.clear();
 }
 
 VmId Vm::CreateEntity(int entityId)
@@ -1235,16 +1237,14 @@ bool Vm::PrecacheScript(const std::string& scriptName)
 {
 	if (scriptName.empty())
 		return false;
-	std::set<std::string> visited;
-	PrecacheRecursive(scriptName, visited);
-	return !visited.empty();
+	PrecacheRecursive(scriptName);
+	return m_precachedScripts.count(scriptName) > 0;
 }
 
-void Vm::PrecacheRecursive(const std::string& scriptName, std::set<std::string>& visited)
+void Vm::PrecacheRecursive(const std::string& scriptName)
 {
-	if (scriptName.empty() || visited.count(scriptName) > 0)
+	if (scriptName.empty() || !m_precachedScripts.insert(scriptName).second)
 		return;
-	visited.insert(scriptName);
 	std::shared_ptr<const Program> prog = LoadProgram(scriptName);
 	if (!prog || !m_host)
 		return;
@@ -1262,7 +1262,7 @@ void Vm::PrecacheRecursive(const std::string& scriptName, std::set<std::string>&
 				m_host->PrecacheFromSet(item.arg1, item.arg2);
 				break;
 			case PrecacheItem::Kind::Script:
-				PrecacheRecursive(item.arg1, visited);
+				PrecacheRecursive(item.arg1);
 				break;
 		}
 	}
@@ -1864,10 +1864,6 @@ void Vm::StepEntity(EntityState& ent, int64_t nowUs)
 				af.pc = bodyStart;
 				af.endPc = bodyEnd;
 				target.frames.push_back(std::move(af));
-
-				// Execute target synchronously for this tick just like ICARUS CheckAffect.
-				if (targetVmId != ent.id)
-					UpdateEntity(targetVmId);
 				break;
 			}
 

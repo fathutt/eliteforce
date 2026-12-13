@@ -40,6 +40,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "sim/g_vehicles.h"
 #include "sim/game_defs.h"
 #include "sim/g_game_hooks.h"
+#include "script/game_script.h"
 
 extern void InitMover( gentity_t *ent );
 extern void MatchTeam( gentity_t *teamLeader, int moverState, int time );
@@ -582,7 +583,7 @@ qboolean Q3_TaskIDPending( gentity_t *ent, taskID_t taskType )
 */
 qboolean Q3_TaskIDPending( gentity_t *ent, taskID_t taskType )
 {
-	if ( ent->m_iIcarusID == IIcarusInterface::ICARUS_INVALID /*!ent->sequencer || !ent->taskManager*/ )
+	if ( ent->m_iIcarusID == df3::script::kInvalidVmId )
 	{
 		return qfalse;
 	}
@@ -612,9 +613,10 @@ void Q3_TaskIDComplete( gentity_t *ent, taskID_t taskType )
 		return;
 	}
 
-	if ( ent->m_iIcarusID != IIcarusInterface::ICARUS_INVALID /*ent->taskManager*/ && Q3_TaskIDPending( ent, taskType ) )
+	if ( ent->m_iIcarusID != df3::script::kInvalidVmId && Q3_TaskIDPending( ent, taskType ) )
 	{//Complete it
-		IIcarusInterface::GetIcarus()->Completed( ent->m_iIcarusID, ent->taskID[taskType] );
+		if ( df3::script::Vm *vm = df3::script::GetVm( false ) )
+			vm->CompleteTask( ent->m_iIcarusID, ent->taskID[taskType] );
 
 		//See if any other tasks have the name number and clear them so we don't complete more than once
 		int	clearTask = ent->taskID[taskType];
@@ -1367,7 +1369,7 @@ void Blocked_Mover( gentity_t *ent, gentity_t *other ) {
 	// if your not a client, or your a dead client remove yourself...
 	else if ( other->s.number && (!other->client || (other->client && other->health <= 0 && other->contents == CONTENTS_CORPSE && !other->message)) )
 	{
-		if ( !IIcarusInterface::GetIcarus()->IsRunning( other->m_iIcarusID ) /*!other->taskManager || !other->taskManager->IsRunning()*/ )
+		if ( !df3::script::GetVm()->IsRunning( other->m_iIcarusID ) )
 		{
 			// if an item or weapon can we do a little explosion..?
 			G_FreeEntity( other );
@@ -6955,15 +6957,8 @@ GetFloatVariable
 // Static Singleton Instance.
 CDf3GameInterface *CDf3GameInterface::m_pInstance = NULL;
 
-// Destructor.
-IGameInterface::~IGameInterface() {}
-
-int IGameInterface::s_IcarusFlavorsNeeded = 1;
-
-// Get this Interface Instance.
-IGameInterface *IGameInterface::GetGame( int flavor )
+CDf3GameInterface *CDf3GameInterface::GetGame()
 {
-	// If no instance exists, create one...
 	if ( !CDf3GameInterface::m_pInstance )
 	{
 		CDf3GameInterface::m_pInstance = new CDf3GameInterface();
@@ -6972,8 +6967,7 @@ IGameInterface *IGameInterface::GetGame( int flavor )
 	return CDf3GameInterface::m_pInstance;
 }
 
-// Destroy the game Instance.
-void IGameInterface::Destroy()
+void CDf3GameInterface::Destroy()
 {
 	if ( CDf3GameInterface::m_pInstance )
 	{
@@ -7410,7 +7404,8 @@ void	CDf3GameInterface::Set( int taskID, int entID, const char *type_name, const
 	if(strlen(type_name) > 5 && !Q_stricmpn(type_name, "cvar_", 5))
 	{
 		gi.cvar_set(type_name+5, data);
-		IIcarusInterface::GetIcarus()->Completed( ent->m_iIcarusID, taskID );
+		if ( df3::script::Vm *vm = df3::script::GetVm( false ) )
+			vm->CompleteTask( ent->m_iIcarusID, taskID );
 		return;
 	}
 
@@ -8784,7 +8779,8 @@ extern void Saboteur_Cloak( gentity_t *self );
 		break;
 	}
 
-	IIcarusInterface::GetIcarus()->Completed( ent->m_iIcarusID, taskID );
+	if ( df3::script::Vm *vm = df3::script::GetVm( false ) )
+		vm->CompleteTask( ent->m_iIcarusID, taskID );
 }
 
 void CDf3GameInterface::PrisonerObjCheck(const char *name,const char *data)
@@ -10034,291 +10030,15 @@ int		CDf3GameInterface::GetString( int entID, const char *name, char **value )
 	return true;
 }
 
-int		CDf3GameInterface::Evaluate( int p1Type, const char *p1, int p2Type, const char *p2, int operatorType )
-{
-	float	f1=0, f2=0;
-	vec3_t	v1 = { 0.0f, 0.0f, 0.0f }, v2 = { 0.0f, 0.0f, 0.0f };
-	char	*c1=0, *c2=0;
-	int		i1=0, i2=0;
-
-	//Always demote to int on float to integer comparisons
-	if ( ( ( p1Type == TK_FLOAT ) && ( p2Type == TK_INT ) ) || ( ( p1Type == TK_INT ) && ( p2Type == TK_FLOAT ) ) )
-	{
-		p1Type = TK_INT;
-		p2Type = TK_INT;
-	}
-
-	//Cannot compare two disimilar types
-	if ( p1Type != p2Type )
-	{
-		DebugPrint( WL_ERROR, "Evaluate comparing two disimilar types!\n");
-		return false;
-	}
-
-	//Format the parameters
-	switch ( p1Type )
-	{
-	case TK_FLOAT:
-		sscanf( p1, "%f", &f1 );
-		sscanf( p2, "%f", &f2 );
-		break;
-
-	case TK_INT:
-		sscanf( p1, "%d", &i1 );
-		sscanf( p2, "%d", &i2 );
-		break;
-
-	case TK_VECTOR:
-		sscanf( p1, "%f %f %f", &v1[0], &v1[1], &v1[2] );
-		sscanf( p2, "%f %f %f", &v2[0], &v2[1], &v2[2] );
-		break;
-
-	case TK_STRING:
-	case TK_IDENTIFIER:
-		c1 = (char *) p1;
-		c2 = (char *) p2;
-		break;
-
-	default:
-		DebugPrint( WL_WARNING, "Evaluate unknown type used!\n");
-		return false;
-	}
-
-	//Compare them and return the result
-
-	//FIXME: YUCK!!!  Better way to do this?
-
-	switch ( operatorType )
-	{
-
-	//
-	//	EQUAL TO
-	//
-	case TK_EQUALS:
-
-		switch ( p1Type )
-		{
-		case TK_FLOAT:
-			return (int) ( f1 == f2 );
-			break;
-
-		case TK_INT:
-			return (int) ( i1 == i2 );
-			break;
-
-		case TK_VECTOR:
-			return (int) VectorCompare( v1, v2 );
-			break;
-
-		case TK_STRING:
-		case TK_IDENTIFIER:
-			return (int) !Q_stricmp( c1, c2 );	//NOTENOTE: The script uses proper string comparison logic (ex. ( a == a ) == true )
-			break;
-
-		default:
-			DebugPrint( WL_ERROR, "Evaluate unknown type used!\n");
-			return false;
-		}
-
-		break;
-
-	//
-	//	GREATER THAN
-	//
-
-	case TK_GREATER_THAN:
-
-		switch ( p1Type )
-		{
-		case TK_FLOAT:
-			return (int) ( f1 > f2 );
-			break;
-
-		case TK_INT:
-			return (int) ( i1 > i2 );
-			break;
-
-		case TK_VECTOR:
-			DebugPrint( WL_ERROR, "Evaluate vector comparisons of type GREATER THAN cannot be performed!");
-			return false;
-			break;
-
-		case TK_STRING:
-		case TK_IDENTIFIER:
-			DebugPrint( WL_ERROR, "Evaluate string comparisons of type GREATER THAN cannot be performed!");
-			return false;
-			break;
-
-		default:
-			DebugPrint( WL_ERROR, "Evaluate unknown type used!\n");
-			return false;
-		}
-
-		break;
-
-	//
-	//	LESS THAN
-	//
-
-	case TK_LESS_THAN:
-
-		switch ( p1Type )
-		{
-		case TK_FLOAT:
-			return (int) ( f1 < f2 );
-			break;
-
-		case TK_INT:
-			return (int) ( i1 < i2 );
-			break;
-
-		case TK_VECTOR:
-			DebugPrint( WL_ERROR, "Evaluate vector comparisons of type LESS THAN cannot be performed!");
-			return false;
-			break;
-
-		case TK_STRING:
-		case TK_IDENTIFIER:
-			DebugPrint( WL_ERROR, "Evaluate string comparisons of type LESS THAN cannot be performed!");
-			return false;
-			break;
-
-		default:
-			DebugPrint( WL_ERROR, "Evaluate unknown type used!\n");
-			return false;
-		}
-
-		break;
-
-	//
-	//	NOT
-	//
-
-	case TK_NOT:	//NOTENOTE: Implied "NOT EQUAL TO"
-
-		switch ( p1Type )
-		{
-		case TK_FLOAT:
-			return (int) ( f1 != f2 );
-			break;
-
-		case TK_INT:
-			return (int) ( i1 != i2 );
-			break;
-
-		case TK_VECTOR:
-			return (int) !VectorCompare( v1, v2 );
-			break;
-
-		case TK_STRING:
-		case TK_IDENTIFIER:
-			return (int) Q_stricmp( c1, c2 );
-			break;
-
-		default:
-			DebugPrint( WL_ERROR, "Evaluate unknown type used!\n");
-			return false;
-		}
-
-		break;
-
-	//
-	//	GREATER THAN OR EQUAL TO
-	//
-
-	case TK_GE:
-
-		switch ( p1Type )
-		{
-		case TK_FLOAT:
-			return (int) ( f1 >= f2 );
-			break;
-
-		case TK_INT:
-			return (int) ( i1 >= i2 );
-			break;
-
-		case TK_VECTOR:
-			DebugPrint( WL_ERROR, "Evaluate vector comparisons of type GREATER THAN OR EQUAL TO cannot be performed!");
-			return false;
-			break;
-
-		case TK_STRING:
-		case TK_IDENTIFIER:
-			DebugPrint( WL_ERROR, "Evaluate string comparisons of type GREATER THAN OR EQUAL TO cannot be performed!");
-			return false;
-			break;
-
-		default:
-			DebugPrint( WL_ERROR, "Evaluate unknown type used!\n");
-			return false;
-		}
-
-		break;
-
-	//
-	//	LESS THAN OR EQUAL TO
-	//
-
-	case TK_LE:
-
-		switch ( p1Type )
-		{
-		case TK_FLOAT:
-			return (int) ( f1 <= f2 );
-			break;
-
-		case TK_INT:
-			return (int) ( i1 <= i2 );
-			break;
-
-		case TK_VECTOR:
-			DebugPrint( WL_ERROR, "Evaluate vector comparisons of type LESS THAN OR EQUAL TO cannot be performed!");
-			return false;
-			break;
-
-		case TK_STRING:
-		case TK_IDENTIFIER:
-			DebugPrint( WL_ERROR, "Evaluate string comparisons of type LESS THAN OR EQUAL TO cannot be performed!");
-			return false;
-			break;
-
-		default:
-			DebugPrint( WL_ERROR, "Evaluate unknown type used!\n");
-			return false;
-		}
-
-		break;
-
-	default:
-		DebugPrint( WL_ERROR, "Evaluate unknown operator used!\n");
-		break;
-	}
-
-	return false;
-}
-
 //Save / Load functions
 df3::ISavedGame* CDf3GameInterface::get_saved_game_file()
 {
 	return ::gi.saved_game;
 }
 
-// (g_entities[m_ownerID].svFlags&SVF_ICARUS_FREEZE)
-// return -1 indicates invalid
 int		CDf3GameInterface::IsFrozen( int entID )
 {
 	return (g_entities[entID].svFlags & SVF_ICARUS_FREEZE) != 0;
-}
-
-void	CDf3GameInterface::Free(void* data)
-{
-	gi.Free( data );
-}
-
-void*	CDf3GameInterface::Malloc( int size )
-{
-	return gi.Malloc( size, TAG_ICARUS, qtrue );
 }
 
 //////////////////////////////////////////////////////////////////////////

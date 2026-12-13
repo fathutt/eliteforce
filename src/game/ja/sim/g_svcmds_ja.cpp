@@ -175,11 +175,6 @@ void G_GrabEntity( gentity_t *grabber, const char *target )
 	}
 }
 
-void Svcmd_ICARUS_f( void )
-{
-	Df3Game()->Svcmd();
-}
-
 void Svcmd_Grab_f(void)
 {
 	const char	*cmd2 = gi.argv(1);

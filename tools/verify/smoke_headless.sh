@@ -306,17 +306,36 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
     # existing checks say a statement was reached and its text reached the screen;
     # this one says a value travelled from the compiled script into the code that
     # acts on it, which is the half that Q3_Interface.cpp is.
-    python3 "$HERE/make_test_ibi.py" "$RUN_DATA/scripts/df3_script.ibi" \
-        --wait 2000 --set DF3_ALIGN=xy --set SET_CENTERTEXTCOLOR=MAGENTA \
-        --print "!DF3 SCRIPT RAN" >/dev/null
+    mkdir -p "$RUN_DATA/script"
+    cat > "$RUN_DATA/script/df3_script.dfscript" <<'DFSCRIPT'
+@version 1
+@kind script
+
+df3_script {
+    on start {
+        wait(2.0);
+        set("DF3_ALIGN", "xy");
+        set("SET_CENTERTEXTCOLOR", "MAGENTA");
+        print("!DF3 SCRIPT RAN");
+    }
+}
+DFSCRIPT
 
     # A second script, and the reason for it: wait() on a task group that was
     # never declared is the one path in the interpreter that fails and says
     # NOTHING - TaskManager.cpp returns TASK_FAILED under a //TODO: Emit
     # warning. A scripted sequence that quietly stops is the worst kind of
     # defect a level can have, so the lane makes one on purpose.
-    python3 "$HERE/make_test_ibi.py" "$RUN_DATA/scripts/df3_lost.ibi" \
-        --bad-group df3_no_such_group >/dev/null
+    cat > "$RUN_DATA/script/df3_lost.dfscript" <<'DFSCRIPT'
+@version 1
+@kind script
+
+df3_lost {
+    on start {
+        wait_task(df3_no_such_group);
+    }
+}
+DFSCRIPT
 
     # ARC-13 step two: camera(), the second-most-used command in the retail
     # scripts - 2760 of them - and the first one this bench has ever executed.
@@ -332,8 +351,17 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
     # frames whose length the machine decides - that is the same lesson written
     # up over the centre-print config, and it cost this lane a day when it was
     # learnt there.
-    python3 "$HERE/make_test_ibi.py" "$RUN_DATA/scripts/df3_camera.ibi" \
-        --wait 3000 --camera-enable >/dev/null
+    cat > "$RUN_DATA/script/df3_camera.dfscript" <<'DFSCRIPT'
+@version 1
+@kind script
+
+df3_camera {
+    on start {
+        wait(3.0);
+        camera_enable();
+    }
+}
+DFSCRIPT
     python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_camera.bsp" \
         --script df3_camera >/dev/null
 
@@ -350,8 +378,17 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
     # The prop is the target because what use() does to a misc_model_breakable is
     # visible: its use function ends in misc_model_breakable_die, and the prop is
     # cyan and nothing else in this fixture is.
-    python3 "$HERE/make_test_ibi.py" "$RUN_DATA/scripts/df3_use.ibi" \
-        --wait 3000 --use df3_target >/dev/null
+    cat > "$RUN_DATA/script/df3_use.dfscript" <<'DFSCRIPT'
+@version 1
+@kind script
+
+df3_use {
+    on start {
+        wait(3.0);
+        use("df3_target");
+    }
+}
+DFSCRIPT
     python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_use.bsp" \
         --prop models/df3/anim.md3:::df3_target \
         --script df3_use >/dev/null
@@ -388,10 +425,20 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
     # it. Writing that down is the point: an untestable half named is a hole
     # somebody can decide to fill, and an untestable half left unmentioned is a
     # lane that looks complete.
-    python3 "$HERE/make_test_ibi.py" "$RUN_DATA/scripts/df3_affect.ibi" \
-        --wait 3000 --sound CHAN_AUTO:sound/df3/df3_beep.wav \
-        --affect df3_target --print "!DF3 AFFECT RAN" \
-        --end-affect >/dev/null
+    cat > "$RUN_DATA/script/df3_affect.dfscript" <<'DFSCRIPT'
+@version 1
+@kind script
+
+df3_affect {
+    on start {
+        wait(3.0);
+        sound("CHAN_AUTO", "sound/df3/df3_beep.wav");
+        affect "df3_target" (flush) {
+            print("!DF3 AFFECT RAN");
+        }
+    }
+}
+DFSCRIPT
     python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_affect.bsp" \
         --prop models/df3/anim.md3:::df3_target \
         --script df3_affect >/dev/null
@@ -409,15 +456,33 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
     # The print is INSIDE the group, which is what makes the pair checkable with
     # one assertion: it cannot be reached by declaring the group and it cannot be
     # reached by running a group that has no body. Both commands have to work.
-    python3 "$HERE/make_test_ibi.py" "$RUN_DATA/scripts/df3_task.ibi" \
-        --wait 2000 --task df3_group --print "!DF3 TASK RAN" --end-task \
-        --do df3_group --declare TK_FLOAT:df3_var \
-        --if a:TK_EQUALS:b --print "!DF3 IF TRUE" --end-if \
-        --else --print "!DF3 IF FALSE" --end-if \
-        --signal df3_sig --waitsignal df3_sig \
-        --print "!DF3 SIGNAL RAN" \
-        --loop 3 --print "!DF3 LOOP TICK" --end-loop \
-        --print-get TK_FLOAT:SET_SKILL >/dev/null
+    cat > "$RUN_DATA/script/df3_task.dfscript" <<'DFSCRIPT'
+@version 1
+@kind script
+
+df3_task {
+    on start {
+        wait(2.0);
+        task df3_group {
+            print("!DF3 TASK RAN");
+        }
+        start(df3_group);
+        declare("float", "df3_var");
+        if ("a" == "b") {
+            print("!DF3 IF TRUE");
+        } else {
+            print("!DF3 IF FALSE");
+        }
+        signal("df3_sig");
+        wait_signal("df3_sig");
+        print("!DF3 SIGNAL RAN");
+        loop (3) {
+            print("!DF3 LOOP TICK");
+        }
+        print(get_float("SET_SKILL"));
+    }
+}
+DFSCRIPT
     python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_task.bsp" \
         --script df3_task >/dev/null
 
@@ -484,14 +549,32 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
     #
     # Both props stand where every other prop in this file stands, so the numbers
     # are the use() lane's numbers and nothing has to be reasoned about geometry.
-    python3 "$HERE/make_test_ibi.py" "$RUN_DATA/scripts/df3_remove.ibi" \
-        --wait 3000 --remove df3_gone >/dev/null
+    cat > "$RUN_DATA/script/df3_remove.dfscript" <<'DFSCRIPT'
+@version 1
+@kind script
+
+df3_remove {
+    on start {
+        wait(3.0);
+        remove("df3_gone");
+    }
+}
+DFSCRIPT
     python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_remove.bsp" \
         --prop models/df3/anim.md3:::df3_gone \
         --script df3_remove >/dev/null
 
-    python3 "$HERE/make_test_ibi.py" "$RUN_DATA/scripts/df3_kill.ibi" \
-        --wait 3000 --kill df3_dead >/dev/null
+    cat > "$RUN_DATA/script/df3_kill.dfscript" <<'DFSCRIPT'
+@version 1
+@kind script
+
+df3_kill {
+    on start {
+        wait(3.0);
+        kill("df3_dead");
+    }
+}
+DFSCRIPT
     # AND THE KILLED PROP HAS HEALTH, which is the second thing the split run
     # found and which is not a defect in the game.
     #
@@ -536,9 +619,19 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
     # log line prints exactly as before, and the worldspawn goes to <0 160 32>
     # while the prop stands still. That is the failure the screen half is written
     # against, and it is the one the report text names.
-    python3 "$HERE/make_test_ibi.py" "$RUN_DATA/scripts/df3_move.ibi" \
-        --wait 3000 --affect df3_target --move 0,160,32:1000 \
-        --end-affect >/dev/null
+    cat > "$RUN_DATA/script/df3_move.dfscript" <<'DFSCRIPT'
+@version 1
+@kind script
+
+df3_move {
+    on start {
+        wait(3.0);
+        affect "df3_target" (flush) {
+            move((0, 160, 32), 1.0);
+        }
+    }
+}
+DFSCRIPT
     python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_move.bsp" \
         --prop models/df3/anim.md3:::df3_target \
         --script df3_move >/dev/null
@@ -580,9 +673,19 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
     # the clock instead.
     python3 "$HERE/make_test_dfo.py" roff "$RUN_DATA/scripts/df3_up.dfo" \
         --frames 20 --move 0,0,4 >/dev/null
-    python3 "$HERE/make_test_ibi.py" "$RUN_DATA/scripts/df3_play.ibi" \
-        --wait 3000 --affect df3_target --play PLAY_ROFF:df3_up \
-        --end-affect >/dev/null
+    cat > "$RUN_DATA/script/df3_play.dfscript" <<'DFSCRIPT'
+@version 1
+@kind script
+
+df3_play {
+    on start {
+        wait(3.0);
+        affect "df3_target" (flush) {
+            play("PLAY_ROFF", "df3_up");
+        }
+    }
+}
+DFSCRIPT
     python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_play.bsp" \
         --prop models/df3/anim.md3:::df3_target \
         --script df3_play >/dev/null
@@ -611,9 +714,19 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
     # looked wrong for two rounds looked wrong because it was read through a
     # calibration taken mid-flight. The wait is long for the same reason - 600
     # units is 7500 ms against a script that turns for one second after three.
-    python3 "$HERE/make_test_ibi.py" "$RUN_DATA/scripts/df3_rotate.ibi" \
-        --wait 3000 --affect df3_target --rotate 0,45,0:1000 \
-        --end-affect >/dev/null
+    cat > "$RUN_DATA/script/df3_rotate.dfscript" <<'DFSCRIPT'
+@version 1
+@kind script
+
+df3_rotate {
+    on start {
+        wait(3.0);
+        affect "df3_target" (flush) {
+            rotate((0, 45, 0), 1.0);
+        }
+    }
+}
+DFSCRIPT
     python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_rotate.bsp" \
         --prop models/df3/anim.md3:::df3_target \
         --script df3_rotate >/dev/null
@@ -646,9 +759,18 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
     # this round PRINTS them. The interpreter already writes the resolved
     # number - "wait( N );" - on the frame the statement starts and on no other,
     # so N is visible without adding anything.
-    python3 "$HERE/make_test_ibi.py" "$RUN_DATA/scripts/df3_wrand.ibi" \
-        --print "!DF3 RANDOM BEFORE" --wait-random 500:1500 \
-        --print "!DF3 RANDOM AFTER" >/dev/null
+    cat > "$RUN_DATA/script/df3_wrand.dfscript" <<'DFSCRIPT'
+@version 1
+@kind script
+
+df3_wrand {
+    on start {
+        print("!DF3 RANDOM BEFORE");
+        wait(random(0.5, 1.5));
+        print("!DF3 RANDOM AFTER");
+    }
+}
+DFSCRIPT
     python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_wrand.bsp" \
         --script df3_wrand >/dev/null
 
@@ -676,12 +798,23 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
     # arrive, and the print that did the flushing must. An absence on its own
     # proves nothing - a script that died would also produce it - so the second
     # half is what makes the first readable.
-    python3 "$HERE/make_test_ibi.py" "$RUN_DATA/scripts/df3_flush.ibi" \
-        --wait 2000 \
-        --affect df3_target:TYPE_INSERT --wait 1000 \
-        --print "!DF3 STILL QUEUED" --end-affect \
-        --affect df3_target:TYPE_FLUSH --print "!DF3 AFTER FLUSH" \
-        --end-affect >/dev/null
+    cat > "$RUN_DATA/script/df3_flush.dfscript" <<'DFSCRIPT'
+@version 1
+@kind script
+
+df3_flush {
+    on start {
+        wait(2.0);
+        affect "df3_target" (insert) {
+            wait(1.0);
+            print("!DF3 STILL QUEUED");
+        }
+        affect "df3_target" (flush) {
+            print("!DF3 AFTER FLUSH");
+        }
+    }
+}
+DFSCRIPT
     python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_flush.bsp" \
         --prop models/df3/anim.md3:::df3_target \
         --script df3_flush >/dev/null
@@ -699,10 +832,27 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
     # the way it was meant to rather than by some other path - ParseRun is loud
     # about a name it cannot open, and that message is the failure this fixture
     # exists to keep out.
-    python3 "$HERE/make_test_ibi.py" "$RUN_DATA/scripts/df3_runee.ibi" \
-        --print "!DF3 RUN RAN" >/dev/null
-    python3 "$HERE/make_test_ibi.py" "$RUN_DATA/scripts/df3_run.ibi" \
-        --wait 2000 --run df3_runee >/dev/null
+    cat > "$RUN_DATA/script/df3_runee.dfscript" <<'DFSCRIPT'
+@version 1
+@kind script
+
+df3_runee {
+    on start {
+        print("!DF3 RUN RAN");
+    }
+}
+DFSCRIPT
+    cat > "$RUN_DATA/script/df3_run.dfscript" <<'DFSCRIPT'
+@version 1
+@kind script
+
+df3_run {
+    on start {
+        wait(2.0);
+        run("df3_runee");
+    }
+}
+DFSCRIPT
     python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_run.bsp" \
         --script df3_run >/dev/null
 
@@ -741,11 +891,20 @@ fi
 # put in the entity grid, the navigator's trace cannot find him, and he has no
 # node. He would stand still and it would look exactly like a pathing failure.
 if [ "${DF3_SMOKE_NAV:-0}" = "1" ]; then
-    python3 "$HERE/make_test_ibi.py" "$RUN_DATA/scripts/df3_nav.ibi" \
-        --wait 1000 \
-        --print "!DF3 NAV START" \
-        --set SET_NAVGOAL=df3_navgoal \
-        --print "!DF3 NAV ARRIVED" >/dev/null
+    mkdir -p "$RUN_DATA/script"
+    cat > "$RUN_DATA/script/df3_nav.dfscript" <<'DFSCRIPT'
+@version 1
+@kind script
+
+df3_nav {
+    on start {
+        wait(1.0);
+        print("!DF3 NAV START");
+        set("SET_NAVGOAL", "df3_navgoal");
+        print("!DF3 NAV ARRIVED");
+    }
+}
+DFSCRIPT
 
     # Six nodes over 350 units, 70 apart. The spacing is the one number here
     # that had to be chosen rather than copied: two nodes are joined by an edge
@@ -1127,10 +1286,17 @@ fi
 # the same for five different reasons. The engine is asked instead, through a
 # cheat that reports the rule.
 if [ "${DF3_SMOKE_LIMBS:-0}" = "1" ]; then
-    mkdir -p "$RUN_DATA/scripts"
+    mkdir -p "$RUN_DATA/script"
+    cat > "$RUN_DATA/script/df3_nolimbs.dfscript" <<'DFSCRIPT'
+@version 1
+@kind script
 
-    python3 "$HERE/make_test_ibi.py" "$RUN_DATA/scripts/df3_nolimbs.ibi" \
-        --set SET_DISMEMBERABLE=false >/dev/null
+df3_nolimbs {
+    on start {
+        set("SET_DISMEMBERABLE", "false");
+    }
+}
+DFSCRIPT
 
     # The script is hung on the CHARACTER, not on the world. Every set() in an
     # ICARUS script addresses the entity that owns it, so this said on
@@ -4491,8 +4657,19 @@ if [ "${DF3_SMOKE_SAVELOAD:-0}" = "1" ]; then
     # from a restored sequencer; two counts can. Nothing is asserted this round
     # for exactly that reason: which of the two happens is not known, and
     # guessing it into a check is how the last three fixtures went wrong.
-    python3 "$HERE/make_test_ibi.py" "$RUN_DATA/scripts/df3_saved.ibi" \
-        --print "!DF3 SAVE BEFORE" --wait 10000 --print "!DF3 SAVE AFTER" >/dev/null
+    mkdir -p "$RUN_DATA/script"
+    cat > "$RUN_DATA/script/df3_saved.dfscript" <<'DFSCRIPT'
+@version 1
+@kind script
+
+df3_saved {
+    on start {
+        print("!DF3 SAVE BEFORE");
+        wait(10.0);
+        print("!DF3 SAVE AFTER");
+    }
+}
+DFSCRIPT
     python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_saved.bsp" \
         --script df3_saved >/dev/null
 
