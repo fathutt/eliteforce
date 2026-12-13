@@ -539,7 +539,7 @@ int RunModelsBatch(int argc, char** argv)
 			std::vector<std::string> notes;
 			if (!df3convert::CompileClipGlb(glb, clips, notes, err) || clips.size() != 1)
 			{
-				std::fprintf(stderr, "FAIL roff %s: %s\n", rel.c_str(), err.c_str());
+				std::fprintf(stderr, "FAIL roff %s: %s\n", rel.string().c_str(), err.c_str());
 				++failed;
 				continue;
 			}
@@ -547,7 +547,7 @@ int RunModelsBatch(int argc, char** argv)
 			std::vector<uint8_t> bytes;
 			if (!dfo_df3::Write(clips[0].dfo, clips[0].ext, bytes, err) || !WriteFileBytes(dst, bytes, err))
 			{
-				std::fprintf(stderr, "FAIL write roff %s: %s\n", dst.c_str(), err.c_str());
+				std::fprintf(stderr, "FAIL write roff %s: %s\n", dst.string().c_str(), err.c_str());
 				++failed;
 				continue;
 			}
@@ -580,7 +580,7 @@ int RunModelsBatch(int argc, char** argv)
 		std::vector<std::string> notes;
 		if (!df3convert::CompileClipGlb(glb, clips, notes, err))
 		{
-			std::fprintf(stderr, "FAIL anim %s: %s\n", rel.c_str(), err.c_str());
+			std::fprintf(stderr, "FAIL anim %s: %s\n", rel.string().c_str(), err.c_str());
 			++failed;
 			continue;
 		}
@@ -593,7 +593,7 @@ int RunModelsBatch(int argc, char** argv)
 			std::vector<uint8_t> bytes;
 			if (!dfo_df3::Write(cc.dfo, cc.ext, bytes, err) || !WriteFileBytes(dst, bytes, err))
 			{
-				std::fprintf(stderr, "FAIL write clip %s: %s\n", dst.c_str(), err.c_str());
+				std::fprintf(stderr, "FAIL write clip %s: %s\n", dst.string().c_str(), err.c_str());
 				allWrote = false;
 				break;
 			}

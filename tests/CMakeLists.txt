@@ -384,7 +384,7 @@ if(NOT WIN32)
 endif()
 df3_add_cxx_test(pk3_share_test        PLAIN CXX_STD 17
 	SOURCES pk3_share_test.cpp $<TARGET_OBJECTS:df3_test_minizip>
-	INCLUDES "${CMAKE_SOURCE_DIR}/third_party/minizip/include"
+	INCLUDES "${CMAKE_SOURCE_DIR}/third_party/minizip/include" ${ZLIB_INCLUDE_DIR}
 	LIBS Threads::Threads ${ZLIB_LIBRARIES}
 	ARGS "${CMAKE_CURRENT_BINARY_DIR}/pk3_share_test.pk3"
 )

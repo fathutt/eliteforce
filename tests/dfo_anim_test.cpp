@@ -60,18 +60,27 @@ void AxisAngleQuat(float ax, float ay, float az, float rad, float out[4])
 	out[3] = std::cos(half);
 }
 
+Df2DfoNode MakeNode(const char* name, int32_t parent, float tx, float ty, float tz)
+{
+	Df2DfoNode n;
+	n.name = name;
+	n.parent = parent;
+	n.t[0] = tx;
+	n.t[1] = ty;
+	n.t[2] = tz;
+	return n;
+}
+
 void TestBindByNameAndForeignClip()
 {
 	// Target skeleton: 4 bones in NON-topological order (child "LeftFinger" at 0,
 	// parent "LeftHand" at 1, "Spine" at 2, root "Hips" at 3) plus rest scale 0.64 on Hips.
 	Df2Dfo skelDfo;
 	dfo_df3::InitModelDefaults(skelDfo);
-	skelDfo.nodes = {
-		{ "LeftFinger", 1, 0, 0, { 2.0f, 0.0f, 0.0f }, { 0, 0, 0, 1 } },
-		{ "LeftHand", 2, 0, 0, { 10.0f, 0.0f, 0.0f }, { 0, 0, 0, 1 } },
-		{ "Spine", 3, 0, 0, { 0.0f, 0.0f, 20.0f }, { 0, 0, 0, 1 } },
-		{ "Hips", -1, 0, 0, { 0.0f, 0.0f, 36.0f }, { 0, 0, 0, 1 } },
-	};
+	skelDfo.nodes.push_back(MakeNode("LeftFinger", 1, 2.0f, 0.0f, 0.0f));
+	skelDfo.nodes.push_back(MakeNode("LeftHand", 2, 10.0f, 0.0f, 0.0f));
+	skelDfo.nodes.push_back(MakeNode("Spine", 3, 0.0f, 0.0f, 20.0f));
+	skelDfo.nodes.push_back(MakeNode("Hips", -1, 0.0f, 0.0f, 36.0f));
 	dfo_df3::Extension skelExt;
 	skelExt.skeleton.name = "players/_humanoid/_humanoid";
 	skelExt.skeleton.nodeScales = { 1.0f, 1.0f, 1.0f, 0.64f };
@@ -98,11 +107,9 @@ void TestBindByNameAndForeignClip()
 	// Does NOT drive "Spine" or "LeftFinger" (they must remain in rest pose!).
 	Df2Dfo clipDfo;
 	dfo_df3::InitClipDefaults(clipDfo);
-	clipDfo.nodes = {
-		{ "Hips", -1, 0, 0, { 0.0f, 0.0f, 36.0f }, { 0, 0, 0, 1 } },
-		{ "LeftHand", 0, 0, 0, { 10.0f, 0.0f, 0.0f }, { 0, 0, 0, 1 } },
-		{ "TailBone", 0, 0, 0, { -5.0f, 0.0f, 0.0f }, { 0, 0, 0, 1 } },
-	};
+	clipDfo.nodes.push_back(MakeNode("Hips", -1, 0.0f, 0.0f, 36.0f));
+	clipDfo.nodes.push_back(MakeNode("LeftHand", 0, 10.0f, 0.0f, 0.0f));
+	clipDfo.nodes.push_back(MakeNode("TailBone", 0, -5.0f, 0.0f, 0.0f));
 	clipDfo.clip.name = "both_wave";
 	clipDfo.clip.fps = 20.0f;
 	clipDfo.clip.frames = 3;

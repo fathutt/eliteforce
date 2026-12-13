@@ -90,7 +90,7 @@ static inline int ClusterSliceFromDepth( float depth, float zNear, float zFar,
 		return slices - 1;
 	}
 
-	k = (float)( log( depth / zNear ) / log( zFar / zNear ) ) * (float)slices;
+	k = ( logf( depth / zNear ) / logf( zFar / zNear ) ) * (float)slices;
 
 	if ( k < 0.0f ) {
 		return 0;

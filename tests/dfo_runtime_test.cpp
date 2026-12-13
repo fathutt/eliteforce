@@ -49,6 +49,28 @@ bool Near(float a, float b, float eps = 1e-3f)
 	return std::fabs(a - b) <= eps;
 }
 
+Df2DfoNode MakeNode(const char* name, int32_t parent, float tx, float ty, float tz)
+{
+	Df2DfoNode n;
+	n.name = name;
+	n.parent = parent;
+	n.t[0] = tx;
+	n.t[1] = ty;
+	n.t[2] = tz;
+	return n;
+}
+
+Df2DfoPoint MakePoint(const char* name, int32_t node, float tx, float ty, float tz)
+{
+	Df2DfoPoint p;
+	p.name = name;
+	p.node = node;
+	p.t[0] = tx;
+	p.t[1] = ty;
+	p.t[2] = tz;
+	return p;
+}
+
 std::shared_ptr<const dfo_rt::DfoModel> BuildQuadModel()
 {
 	// 2-bone model with a 20x20 quad on plane X=0 facing +X (CW in DF3:
@@ -56,13 +78,9 @@ std::shared_ptr<const dfo_rt::DfoModel> BuildQuadModel()
 	Df2Dfo dfo;
 	dfo_df3::InitModelDefaults(dfo);
 	dfo.materials = { "models/players/kyle/torso", "models/players/kyle/torso_blue" };
-	dfo.nodes = {
-		{ "Hips", -1, 0, 0, { 0, 0, 0 }, { 0, 0, 0, 1 } },
-		{ "Spine", 0, 0, 0, { 0, 0, 10 }, { 0, 0, 0, 1 } },
-	};
-	dfo.points = {
-		{ "*r_hand", 1, { 5, 0, 2 }, { 0, 0, 0, 1 } },
-	};
+	dfo.nodes.push_back(MakeNode("Hips", -1, 0, 0, 0));
+	dfo.nodes.push_back(MakeNode("Spine", 0, 0, 0, 10));
+	dfo.points.push_back(MakePoint("*r_hand", 1, 5, 0, 2));
 
 	Df2DfoMesh m0;
 	m0.name = "torso";
