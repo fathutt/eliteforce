@@ -7256,24 +7256,11 @@ void CG_Player( centity_t *cent ) {
 	//Get the player's light level for stealth calculations
 	CG_GetPlayerLightLevel( cent );
 
-	// NO SHADOW, NOT NO CHARACTER - and the comment beside it has said so all
-	// along.
-	//
-	// This returned, which skips the whole of CG_Player: the animation, the
-	// model, the sabre, everything. So the player was not drawn in ANY scripted
-	// camera, in either game, which is the empty bench in the shuttle at the
-	// start of Yavin and every cutscene after it. Reported from a screenshot;
-	// reproduced on the same frame.
-	//
-	// It came in with the baseline and it is not ours, which is why it survived:
-	// nothing in the bench has a camera in it, and the one place it shows is a
-	// retail map thirty seconds after a retail start.
-	//
-	// The shadow really does have to go - it is drawn from the player's own view
-	// and a camera is not that - so the test keeps its name and loses the
-	// return.
-	const qboolean cameraNoShadow =
-		( in_camera && cent->currentState.clientNum == 0 ) ? qtrue : qfalse;
+	// Suppress rendering the real player during scripted cameras so cutscene
+	// stand-in actors (NPC_Player / NPC_Kyle, clientNum != 0) are not doubled.
+	if ( in_camera && cent->currentState.clientNum == 0 ) {
+		return;
+	}
 
 	if(cent->currentState.number == 0 && !cg.renderingThirdPerson )//!cg_thirdPerson.integer )
 	{
@@ -8386,7 +8373,7 @@ Ghoul2 Insert End
 
 	// add the shadow
 	shadowPlane = 0.0f;
-	shadow = cameraNoShadow ? qfalse : CG_PlayerShadow( cent, &shadowPlane );
+	shadow = CG_PlayerShadow( cent, &shadowPlane );
 
 	// add a water splash if partially in and out of water
 	CG_PlayerSplash( cent );
@@ -8394,18 +8381,7 @@ Ghoul2 Insert End
 	// get the player model information
 	renderfx = 0;
 
-	// AND A CAMERA IS NOT THE PLAYER'S EYES, which is the other half of the
-	// same defect. RF_THIRD_PERSON means "only draw this in mirrors", and it is
-	// put on the player because the view comes out of his head and his own body
-	// would be in the lens. During a scripted camera the view comes from
-	// somewhere else entirely, so the reason does not hold and the flag turns a
-	// character who is supposed to be sitting in shot into nothing.
-	//
-	// cg.renderingThirdPerson is not the place to say this: it decides where the
-	// view is, and by the time a camera is running the view has already been
-	// taken over. Here is where the flag is put on, so here is where the
-	// exception belongs.
-	if ( ( !cg.renderingThirdPerson || cg.zoomMode ) && !in_camera )
+	if ( !cg.renderingThirdPerson || cg.zoomMode )
 	{
 		if ( cg.snap->ps.viewEntity <= 0 || cg.snap->ps.viewEntity >= ENTITYNUM_WORLD)
 		{//no viewentity

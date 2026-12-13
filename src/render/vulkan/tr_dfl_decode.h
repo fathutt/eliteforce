@@ -78,7 +78,13 @@ inline void DecodeLightmapPage( const dfl::LightFile &lf, const dfl::LightmapPag
 						dfl::HalfToFloat( detail::ReadU16Le( &page.pixels[base + static_cast<size_t>( c ) * 2u] ) ) );
 					detail::WriteU16Le( &outBytes[base + static_cast<size_t>( c ) * 2u], dfl::FloatToHalf( f ) );
 				}
-				detail::WriteU16Le( &outBytes[base + 6u], detail::kHalfOne );
+				float a = 1.0f;
+			{
+				const float af = dfl::HalfToFloat( detail::ReadU16Le( &page.deluxe[base + 6u] ) );
+				if ( std::isfinite( af ) && af >= 0.0f && af <= 1.0f )
+					a = af;
+			}
+			detail::WriteU16Le( &outBytes[base + 6u], dfl::FloatToHalf( a ) );
 			}
 		}
 		else
@@ -176,7 +182,13 @@ inline void DecodeDeluxemapPage( const dfl::LightFile &lf, const dfl::LightmapPa
 				detail::WriteU16Le( &outBytes[base + 2u], dfl::FloatToHalf( v[1] ) );
 				detail::WriteU16Le( &outBytes[base + 4u], dfl::FloatToHalf( v[2] ) );
 			}
-			detail::WriteU16Le( &outBytes[base + 6u], detail::kHalfOne );
+			float a = 1.0f;
+			{
+				const float af = dfl::HalfToFloat( detail::ReadU16Le( &page.deluxe[base + 6u] ) );
+				if ( std::isfinite( af ) && af >= 0.0f && af <= 1.0f )
+					a = af;
+			}
+			detail::WriteU16Le( &outBytes[base + 6u], dfl::FloatToHalf( a ) );
 		}
 		return;
 	}
@@ -195,18 +207,25 @@ inline void DecodeDeluxemapPage( const dfl::LightFile &lf, const dfl::LightmapPa
 				outBytes[dst + static_cast<size_t>( c )] =
 					static_cast<uint8_t>( std::clamp( std::isfinite( f ) ? f : 0.5f, 0.0f, 1.0f ) * 255.0f + 0.5f );
 			}
+			float af = 1.0f;
+			{
+				const float rawA = dfl::HalfToFloat( detail::ReadU16Le( &page.deluxe[src + 6u] ) );
+				if ( std::isfinite( rawA ) && rawA >= 0.0f && rawA <= 1.0f )
+					af = rawA;
+			}
+			outBytes[dst + 3u] = static_cast<uint8_t>( af * 255.0f + 0.5f );
 		}
 		else
 		{
 			outBytes[dst + 0u] = page.deluxe[dst + 0u];
 			outBytes[dst + 1u] = page.deluxe[dst + 1u];
 			outBytes[dst + 2u] = page.deluxe[dst + 2u];
+			outBytes[dst + 3u] = page.deluxe[dst + 3u];
 		}
 		if ( outBytes[dst + 0u] == 0u && outBytes[dst + 1u] == 0u && outBytes[dst + 2u] == 0u )
 		{
 			outBytes[dst + 0u] = outBytes[dst + 1u] = outBytes[dst + 2u] = 127u;
 		}
-		outBytes[dst + 3u] = 255u;
 	}
 }
 

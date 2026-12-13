@@ -157,7 +157,7 @@
 		if ( useDiffuseIBL && irradLuma > 1e-5 ) {
 			vec3 kD = diffuse * max( vec3(1.0) - FssEss - FmsEms, vec3(0.0) );
 			float gridLuma = dot( gridAmbient, vec3( 0.2126, 0.7152, 0.0722 ) );
-			float scale = ( gridLuma > 1e-5 ) ? clamp( gridLuma / irradLuma, 0.0, 2.0 ) : 1.0;
+			float scale = ( gridLuma > 1e-5 ) ? clamp( gridLuma / irradLuma, 0.0, 2.0 ) : 0.0;
 			outDiffAmbient = kD * irradianceColor * scale * AO;
 		} else {
 			outDiffAmbient = gridAmbient * diffuse * AO;

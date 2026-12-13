@@ -12,6 +12,7 @@ add_library(df3_bake_lib STATIC
 	"${CMAKE_SOURCE_DIR}/src/asset/dfw.cpp"
 	"${CMAKE_SOURCE_DIR}/src/asset/dfl.cpp"
 	"${CMAKE_SOURCE_DIR}/src/asset/dfm.cpp"
+	"${CMAKE_SOURCE_DIR}/src/asset/dfo.cpp"
 	)
 set_target_properties(df3_bake_lib PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF)
 target_include_directories(df3_bake_lib PUBLIC "${CMAKE_SOURCE_DIR}")

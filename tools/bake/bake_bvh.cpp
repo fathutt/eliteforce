@@ -119,6 +119,7 @@ inline bool IntersectTri( const float v0[3], const float e1[3], const float e2[3
 
 void BakeBvh::Build( const BakeScene &scene )
 {
+	scene_ = &scene;
 	tris_.clear();
 	triOrder_.clear();
 	nodes_.clear();
@@ -131,13 +132,20 @@ void BakeBvh::Build( const BakeScene &scene )
 		const bool isSky = validMat && scene.materials[st.materialIdx].isSky;
 		const bool isOpaque = !validMat || scene.materials[st.materialIdx].isOpaque;
 		const bool castsShadow = !validMat || scene.materials[st.materialIdx].castsShadow;
-		if ( !isSky && !isOpaque )
+		const bool isTwoSided = validMat && scene.materials[st.materialIdx].isTwoSided;
+		const bool hasAlphaTest = validMat && !scene.materials[st.materialIdx].alphaMask.empty() &&
+								  scene.materials[st.materialIdx].alphaWidth > 0u &&
+								  scene.materials[st.materialIdx].alphaHeight > 0u;
+		if ( !isSky && !isOpaque && !hasAlphaTest )
 			continue;
 
 		TriData td{};
 		td.sceneTriIdx = static_cast<uint32_t>( i );
+		td.materialIdx = st.materialIdx;
 		td.isSky = isSky ? 1u : 0u;
 		td.castsShadow = ( !isSky && castsShadow ) ? 1u : 0u;
+		td.isTwoSided = ( isTwoSided || hasAlphaTest ) ? 1u : 0u;
+		td.hasAlphaTest = hasAlphaTest ? 1u : 0u;
 
 		for ( int a = 0; a < 3; ++a )
 		{
@@ -155,6 +163,15 @@ void BakeBvh::Build( const BakeScene &scene )
 		const float cz = td.e1[0] * td.e2[1] - td.e1[1] * td.e2[0];
 		if ( cx * cx + cy * cy + cz * cz < 1e-12f )
 			continue;
+
+		// Orient front-face classification against the authored vertex normal so
+		// CW Quake-3 .dfw geometry and CCW .dfo/synthetic geometry both report
+		// frontFace=true from open air and frontFace=false from inside solid rock.
+		const float avgNx = st.n[0][0] + st.n[1][0] + st.n[2][0];
+		const float avgNy = st.n[0][1] + st.n[1][1] + st.n[2][1];
+		const float avgNz = st.n[0][2] + st.n[1][2] + st.n[2][2];
+		const float avgLen2 = avgNx * avgNx + avgNy * avgNy + avgNz * avgNz;
+		td.flipFront = ( avgLen2 > 1e-8f && ( cx * avgNx + cy * avgNy + cz * avgNz ) < 0.0f ) ? 1u : 0u;
 
 		tris_.push_back( td );
 	}
@@ -290,6 +307,27 @@ void BakeBvh::BuildNode( uint32_t nodeIdx, uint32_t start, uint32_t count, int d
 	BuildNode( leftIdx + 1u, mid, start + count - mid, depth + 1 );
 }
 
+bool BakeBvh::AlphaTestPass( const TriData &td, float u, float v ) const
+{
+	if ( td.hasAlphaTest == 0u || scene_ == nullptr )
+		return true;
+	if ( td.materialIdx >= scene_->materials.size() || td.sceneTriIdx >= scene_->triangles.size() )
+		return true;
+	const auto &mat = scene_->materials[td.materialIdx];
+	if ( mat.alphaMask.empty() || mat.alphaWidth == 0u || mat.alphaHeight == 0u )
+		return true;
+
+	const auto &tri = scene_->triangles[td.sceneTriIdx];
+	const float w0 = 1.0f - u - v;
+	float s = tri.uv0[0][0] * w0 + tri.uv0[1][0] * u + tri.uv0[2][0] * v;
+	float t = tri.uv0[0][1] * w0 + tri.uv0[1][1] * u + tri.uv0[2][1] * v;
+	s -= std::floor( s );
+	t -= std::floor( t );
+	const uint32_t px = std::min( mat.alphaWidth - 1u, static_cast<uint32_t>( s * static_cast<float>( mat.alphaWidth ) ) );
+	const uint32_t py = std::min( mat.alphaHeight - 1u, static_cast<uint32_t>( t * static_cast<float>( mat.alphaHeight ) ) );
+	return mat.alphaMask[static_cast<size_t>( py ) * mat.alphaWidth + px] >= 128u;
+}
+
 RayHit BakeBvh::Trace( const float origin[3], const float dir[3], float tMin, float tMax,
 					   int32_t ignoreTri, uint32_t *outTriTests ) const
 {
@@ -326,10 +364,13 @@ RayHit BakeBvh::Trace( const float origin[3], const float dir[3], float tMin, fl
 				bool front = true;
 				if ( IntersectTri( td.v0, td.e1, td.e2, origin, dir, tMin, closestT, t, u, v, front ) )
 				{
+					if ( !AlphaTestPass( td, u, v ) )
+						continue;
 					closestT = t;
 					best.hit = true;
 					best.isSky = ( td.isSky != 0u );
-					best.frontFace = front;
+					best.frontFace = ( td.flipFront != 0u ) ? !front : front;
+					best.isTwoSided = ( td.isTwoSided != 0u );
 					best.t = t;
 					best.triIdx = td.sceneTriIdx;
 					best.u = u;
@@ -408,6 +449,8 @@ bool BakeBvh::Shadow( const float origin[3], const float dir[3], float tMin, flo
 				bool front = true;
 				if ( IntersectTri( td.v0, td.e1, td.e2, origin, dir, tMin, tMax, t, u, v, front ) )
 				{
+					if ( !AlphaTestPass( td, u, v ) )
+						continue;
 					if ( outTriTests )
 						*outTriTests = triTests;
 					return true;

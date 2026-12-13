@@ -29,6 +29,8 @@ struct Df3AdapterOptions {
 struct Df3AdapterReport {
 	uint32_t worldClusters = 0;
 	uint32_t skippedBmodelClusters = 0;
+	uint32_t staticPropModels = 0;
+	uint32_t staticPropTriangles = 0;
 	uint32_t materialsLoadedDfm = 0;
 	uint32_t materialsLoadedAlbedo = 0;
 	uint32_t entityLights = 0;

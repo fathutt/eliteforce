@@ -472,6 +472,135 @@ void TestDf3AdapterPolicyAndConfig()
 		   "bake.cfg overrides applied to BakeScene and BakeOptions" );
 }
 
+void TestCwWindingAlphaShadowAndDeluxeDirectness()
+{
+	using namespace df3::bake;
+	// 1. CW-wound quad (like Quake 3 .dfw geometry: cross(e1,e2) points -Z while
+	// vertex normal points +Z). Verify frontFace=true from +Z air and false from -Z solid,
+	// and verify CW surfacelight emits toward +Z into the room (not into the wall).
+	BakeScene scene{};
+	scene.geometryHash = 0xCAFEBABE12345678ull;
+
+	BakeMaterial floorMat{};
+	floorMat.name = "floor";
+	floorMat.albedoLinear[0] = floorMat.albedoLinear[1] = floorMat.albedoLinear[2] = 0.5f;
+
+	BakeMaterial emitMat{};
+	emitMat.name = "ceiling_light";
+	emitMat.surfacelight = 400.0f;
+	emitMat.emissiveLinear[0] = emitMat.emissiveLinear[1] = emitMat.emissiveLinear[2] = 1.0f;
+
+	BakeMaterial leafMat{};
+	leafMat.name = "leaf";
+	leafMat.isTwoSided = true;
+	leafMat.alphaWidth = 2;
+	leafMat.alphaHeight = 2;
+	// Left half (u < 0.5) opaque, right half (u >= 0.5) transparent.
+	leafMat.alphaMask = { 255u, 0u, 255u, 0u };
+
+	scene.materials = { floorMat, emitMat, leafMat };
+
+	// CW floor at z=0 with normal +Z (v0, v2, v1 relative to CCW).
+	auto addCwQuadZ = [&]( float x0, float y0, float x1, float y1, float z, float nz, int32_t lmPage,
+						   uint32_t matIdx ) {
+		auto pushTri = [&]( float ax, float ay, float au, float av, float bx, float by, float bu, float bv,
+							float cx, float cy, float cu, float cv ) {
+			BakeTriangle t{};
+			t.p[0][0] = ax; t.p[0][1] = ay; t.p[0][2] = z;
+			t.p[1][0] = bx; t.p[1][1] = by; t.p[1][2] = z;
+			t.p[2][0] = cx; t.p[2][1] = cy; t.p[2][2] = z;
+			for ( int v = 0; v < 3; ++v )
+			{
+				t.n[v][0] = 0.0f;
+				t.n[v][1] = 0.0f;
+				t.n[v][2] = nz;
+			}
+			t.uv0[0][0] = au; t.uv0[0][1] = av;
+			t.uv0[1][0] = bu; t.uv0[1][1] = bv;
+			t.uv0[2][0] = cu; t.uv0[2][1] = cv;
+			t.uv1[0][0] = au; t.uv1[0][1] = av;
+			t.uv1[1][0] = bu; t.uv1[1][1] = bv;
+			t.uv1[2][0] = cu; t.uv1[2][1] = cv;
+			t.lmPage = lmPage;
+			t.materialIdx = matIdx;
+			scene.triangles.push_back( t );
+		};
+		if ( nz > 0.0f )
+		{
+			// CW from +Z -> cross(e1, e2) points -Z (opposite vertex normal +Z).
+			pushTri( x0, y0, 0.0f, 0.0f, x0, y1, 0.0f, 1.0f, x1, y1, 1.0f, 1.0f );
+			pushTri( x0, y0, 0.0f, 0.0f, x1, y1, 1.0f, 1.0f, x1, y0, 1.0f, 0.0f );
+		}
+		else
+		{
+			// CW from -Z -> cross(e1, e2) points +Z (opposite vertex normal -Z).
+			pushTri( x0, y0, 0.0f, 0.0f, x1, y0, 1.0f, 0.0f, x1, y1, 1.0f, 1.0f );
+			pushTri( x0, y0, 0.0f, 0.0f, x1, y1, 1.0f, 1.0f, x0, y1, 0.0f, 1.0f );
+		}
+	};
+
+	addCwQuadZ( 0.0f, 0.0f, 128.0f, 128.0f, 0.0f, 1.0f, 0, 0 );     // floor receiving light
+	addCwQuadZ( 32.0f, 32.0f, 96.0f, 96.0f, 96.0f, -1.0f, -1, 1 );  // CW ceiling surfacelight facing -Z
+	addCwQuadZ( 0.0f, 0.0f, 128.0f, 128.0f, 48.0f, 1.0f, -1, 2 );   // alpha-test leaf plane at z=48
+
+	BakeBvh bvh;
+	bvh.Build( scene );
+
+	// Ray from +Z downward hits CW floor's front face (not back face!).
+	const float airOrig[3] = { 96.0f, 64.0f, 20.0f };
+	const float downDir[3] = { 0.0f, 0.0f, -1.0f };
+	const RayHit airHit = bvh.Trace( airOrig, downDir, 0.0f, 100.0f, -1 );
+	Check( airHit.hit && airHit.frontFace, "CW floor hit from open air (+Z) reports frontFace=true" );
+
+	// Ray from -Z underground upward hits CW floor's back face.
+	const float solidOrig[3] = { 96.0f, 64.0f, -20.0f };
+	const float upDir[3] = { 0.0f, 0.0f, 1.0f };
+	const RayHit solidHit = bvh.Trace( solidOrig, upDir, 0.0f, 100.0f, -1 );
+	Check( solidHit.hit && !solidHit.frontFace, "CW floor hit from underground (-Z) reports frontFace=false" );
+
+	// Alpha-test shadow test: left half (x=32, u=0.25) blocks ray; right half (x=96, u=0.75) passes through.
+	const float leftOrig[3] = { 32.0f, 64.0f, 10.0f };
+	const float rightOrig[3] = { 96.0f, 64.0f, 10.0f };
+	Check( bvh.Shadow( leftOrig, upDir, 0.0f, 60.0f, -1 ), "Alpha-test opaque half casts shadow" );
+	Check( !bvh.Shadow( rightOrig, upDir, 0.0f, 60.0f, -1 ), "Alpha-test transparent half lets shadow ray pass" );
+
+	// BakeFull: CW ceiling surfacelight illuminates right half (unoccluded) and writes deluxe.a > 0.3,
+	// while left half under opaque leaf is occluded.
+	scene.pages.push_back( { 16, 16 } );
+	scene.grid.enabled = false;
+	BakeOptions bopts{};
+	bopts.bounces = 0;
+	bopts.giSamples = 8;
+	bopts.sunSamples = 1;
+	bopts.bakeDeluxe = true;
+	bopts.bakeGrid = false;
+	bopts.denoise = false;
+	bopts.threads = 1;
+
+	dfl::LightFile lf{};
+	BakeStats stats{};
+	std::string err;
+	Check( BakeFull( scene, bopts, lf, stats, err ), "BakeFull succeeded on CW surfacelight + alpha-test scene" );
+	if ( !lf.pages.empty() )
+	{
+		const auto &pg = lf.pages[0];
+		auto readHalf = []( const uint8_t *p ) -> float {
+			const uint16_t h = static_cast<uint16_t>( p[0] ) | ( static_cast<uint16_t>( p[1] ) << 8 );
+			return dfl::HalfToFloat( h );
+		};
+		const size_t litIdx = ( 8u * 16u + 12u ) * 8u;   // u=0.75 (transparent leaf half, directly lit by CW emitter)
+		const size_t shadIdx = ( 8u * 16u + 4u ) * 8u;   // u=0.25 (opaque leaf half, shadowed)
+		const float litR = readHalf( &pg.pixels[litIdx] );
+		const float shadR = readHalf( &pg.pixels[shadIdx] );
+		const float litDirectFrac = readHalf( &pg.deluxe[litIdx + 6u] );
+		const float shadDirectFrac = readHalf( &pg.deluxe[shadIdx + 6u] );
+		Check( litR > 0.05f && litR > shadR * 4.0f,
+			   "CW surfacelight illuminates unoccluded side and alpha-test leaf casts shadow" );
+		Check( litDirectFrac > 0.30f && shadDirectFrac < 0.25f,
+			   "deluxe.a encodes high directFrac under direct light and low directFrac in shadow" );
+	}
+}
+
 } // namespace
 
 int main()
@@ -480,6 +609,7 @@ int main()
 	TestDirectShadowDeluxeAndGrid();
 	TestSkyNotDoubleCountedAndBouncesAddEnergy();
 	TestDf3AdapterPolicyAndConfig();
+	TestCwWindingAlphaShadowAndDeluxeDirectness();
 	std::printf( "bake_test: %d check(s), %d failure(s)\n", gChecks, gFails );
 	return gFails ? 1 : 0;
 }

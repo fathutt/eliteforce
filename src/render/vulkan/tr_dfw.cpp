@@ -762,6 +762,43 @@ qboolean R_TryLoadDfwWorldMap( const char *name, world_t &worldData, int index )
 
 	worldData.dataSize = (int)( (byte *)R_Hunk_Alloc( 0, h_low ) - startMarker );
 
+	// Seed tr.worldEntity with sensible map ambient/sun lighting so any
+	// nolightmap world cluster that specifies rgbGen lightingDiffuse (e.g.
+	// baked foliage props) never renders pitch black against zero entity light.
+	{
+		vec3_t sunDir = { 0.35f, 0.25f, 0.90f };
+		vec3_t ambCol = { 0.28f, 0.30f, 0.32f };
+		vec3_t dirCol = { 0.85f, 0.82f, 0.76f };
+		if ( w.hasSky )
+		{
+			const float sLen = std::sqrt( w.sky.sunDir[0] * w.sky.sunDir[0] +
+										  w.sky.sunDir[1] * w.sky.sunDir[1] +
+										  w.sky.sunDir[2] * w.sky.sunDir[2] );
+			if ( sLen > 1e-4f )
+			{
+				sunDir[0] = w.sky.sunDir[0] / sLen;
+				sunDir[1] = w.sky.sunDir[1] / sLen;
+				sunDir[2] = w.sky.sunDir[2] / sLen;
+			}
+			const float zSum = w.sky.zenithColor[0] + w.sky.zenithColor[1] + w.sky.zenithColor[2];
+			if ( zSum > 1e-4f )
+			{
+				for ( int c = 0; c < 3; ++c )
+					ambCol[c] = std::clamp( 0.5f * ( w.sky.zenithColor[c] + w.sky.horizonColor[c] ) * 0.45f, 0.08f, 0.6f );
+			}
+			const float sSum = w.sky.sunColor[0] + w.sky.sunColor[1] + w.sky.sunColor[2];
+			if ( sSum > 1e-4f )
+			{
+				for ( int c = 0; c < 3; ++c )
+					dirCol[c] = std::clamp( w.sky.sunColor[c] * 0.9f, 0.1f, 1.5f );
+			}
+		}
+		VectorCopy( sunDir, tr.worldEntity.lightDir );
+		VectorScale( ambCol, 255.0f, tr.worldEntity.ambientLight );
+		VectorScale( dirCol, 255.0f, tr.worldEntity.directedLight );
+		tr.worldEntity.lightingCalculated = qtrue;
+	}
+
 	CL_RefPrintf( PRINT_ALL, "R_LoadWorldMap: loaded %s (clusters=%u surfs=%i models=%i, 0 runtime patch tess)\n",
 				  dfwPath.c_str(), (unsigned)w.clusters.size(), worldData.numsurfaces, numModels );
 #ifdef USE_VK_PBR

@@ -3466,7 +3466,14 @@ qboolean vk_create_normal_texture( shaderStage_t *stage, const char *name, imgFl
 
 	stage->vk_pbr_flags |= PBR_HAS_NORMALMAP;
 
-	VectorSet4( stage->normalScale, r_baseNormalX->value, r_baseNormalY->value, 1.0f, r_baseParallax->value );
+	if ( stage->normalScale[0] == 0.0f && stage->normalScale[1] == 0.0f ) {
+		stage->normalScale[0] = r_baseNormalX->value;
+		stage->normalScale[1] = r_baseNormalY->value;
+	}
+	stage->normalScale[2] = 1.0f;
+	if ( stage->normalScale[3] == 0.0f ) {
+		stage->normalScale[3] = r_baseParallax->value;
+	}
 	
 	return qtrue;
 }

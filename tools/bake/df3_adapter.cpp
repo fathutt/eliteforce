@@ -10,6 +10,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 
 #include "tools/bake/df3_adapter.h"
 #include "src/asset/dfm.h"
+#include "src/asset/dfo.h"
 
 #include <algorithm>
 #include <array>
@@ -109,6 +110,142 @@ bool ComputeImageMeanLinearRgb( const std::filesystem::path &path, float outRgb[
 	outRgb[1] = static_cast<float>( sg / static_cast<double>( count ) );
 	outRgb[2] = static_cast<float>( sb / static_cast<double>( count ) );
 	return true;
+}
+
+struct CachedAlphaMask {
+	uint32_t w = 0;
+	uint32_t h = 0;
+	std::vector<uint8_t> alpha;
+	bool valid = false;
+};
+
+bool LoadImageAlphaMask( const std::filesystem::path &path, CachedAlphaMask &out )
+{
+	std::vector<uint8_t> bytes;
+	if ( !ReadBinaryFile( path, bytes ) )
+		return false;
+	int w = 0, h = 0, ch = 0;
+	unsigned char *px = stbi_load_from_memory( bytes.data(), static_cast<int>( bytes.size() ), &w, &h, &ch, 4 );
+	if ( !px || w <= 0 || h <= 0 )
+	{
+		if ( px )
+			stbi_image_free( px );
+		return false;
+	}
+	const size_t total = static_cast<size_t>( w ) * static_cast<size_t>( h );
+	out.w = static_cast<uint32_t>( w );
+	out.h = static_cast<uint32_t>( h );
+	out.alpha.resize( total );
+	bool hasTransparency = false;
+	for ( size_t i = 0; i < total; ++i )
+	{
+		const uint8_t a = px[i * 4u + 3u];
+		out.alpha[i] = a;
+		if ( a < 250u )
+			hasTransparency = true;
+	}
+	stbi_image_free( px );
+	if ( !hasTransparency )
+	{
+		out.alpha.clear();
+		out.w = out.h = 0;
+		out.valid = false;
+		return false;
+	}
+	out.valid = true;
+	return true;
+}
+
+struct BakeMat3x4 {
+	float m[12] = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0 };
+};
+
+BakeMat3x4 Mul3x4( const BakeMat3x4 &a, const BakeMat3x4 &b )
+{
+	BakeMat3x4 r{};
+	for ( int row = 0; row < 3; ++row )
+	{
+		const float a0 = a.m[row * 4 + 0];
+		const float a1 = a.m[row * 4 + 1];
+		const float a2 = a.m[row * 4 + 2];
+		const float a3 = a.m[row * 4 + 3];
+		r.m[row * 4 + 0] = a0 * b.m[0] + a1 * b.m[4] + a2 * b.m[8];
+		r.m[row * 4 + 1] = a0 * b.m[1] + a1 * b.m[5] + a2 * b.m[9];
+		r.m[row * 4 + 2] = a0 * b.m[2] + a1 * b.m[6] + a2 * b.m[10];
+		r.m[row * 4 + 3] = a0 * b.m[3] + a1 * b.m[7] + a2 * b.m[11] + a3;
+	}
+	return r;
+}
+
+BakeMat3x4 FromQuatTrans( const float q[4], const float t[3] )
+{
+	const float x = q[0], y = q[1], z = q[2], w = q[3];
+	const float xx = x * x, yy = y * y, zz = z * z;
+	const float xy = x * y, xz = x * z, yz = y * z;
+	const float wx = w * x, wy = w * y, wz = w * z;
+	BakeMat3x4 r{};
+	r.m[0] = 1.0f - 2.0f * ( yy + zz );
+	r.m[1] = 2.0f * ( xy - wz );
+	r.m[2] = 2.0f * ( xz + wy );
+	r.m[3] = t[0];
+	r.m[4] = 2.0f * ( xy + wz );
+	r.m[5] = 1.0f - 2.0f * ( xx + zz );
+	r.m[6] = 2.0f * ( yz - wx );
+	r.m[7] = t[1];
+	r.m[8] = 2.0f * ( xz - wy );
+	r.m[9] = 2.0f * ( yz + wx );
+	r.m[10] = 1.0f - 2.0f * ( xx + yy );
+	r.m[11] = t[2];
+	return r;
+}
+
+// Matches Quake3 / OpenJK AnglesToAxis + ScaleModelAxis (cg_main.cpp CG_DrawMiscEnts).
+BakeMat3x4 EntityWorldMat3x4( const float anglesDeg[3], const float origin[3], const float scale[3] )
+{
+	const float deg2rad = kPi / 180.0f;
+	const float p = anglesDeg[0] * deg2rad;
+	const float y = anglesDeg[1] * deg2rad;
+	const float r = anglesDeg[2] * deg2rad;
+	const float sp = std::sin( p ), cp = std::cos( p );
+	const float sy = std::sin( y ), cy = std::cos( y );
+	const float sr = std::sin( r ), cr = std::cos( r );
+
+	const float fwd[3] = { cp * cy, cp * sy, -sp };
+	const float left[3] = { sr * sp * cy - cr * sy, sr * sp * sy + cr * cy, sr * cp };
+	const float up[3] = { cr * sp * cy + sr * sy, cr * sp * sy - sr * cy, cr * cp };
+
+	BakeMat3x4 m{};
+	m.m[0] = fwd[0] * scale[0];  m.m[1] = left[0] * scale[1];  m.m[2] = up[0] * scale[2];  m.m[3] = origin[0];
+	m.m[4] = fwd[1] * scale[0];  m.m[5] = left[1] * scale[1];  m.m[6] = up[1] * scale[2];  m.m[7] = origin[1];
+	m.m[8] = fwd[2] * scale[0];  m.m[9] = left[2] * scale[1];  m.m[10] = up[2] * scale[2]; m.m[11] = origin[2];
+	return m;
+}
+
+void XformPoint( const BakeMat3x4 &m, const float in[3], float out[3] )
+{
+	out[0] = m.m[0] * in[0] + m.m[1] * in[1] + m.m[2] * in[2] + m.m[3];
+	out[1] = m.m[4] * in[0] + m.m[5] * in[1] + m.m[6] * in[2] + m.m[7];
+	out[2] = m.m[8] * in[0] + m.m[9] * in[1] + m.m[10] * in[2] + m.m[11];
+}
+
+void XformNormal( const BakeMat3x4 &m, const float in[3], float out[3] )
+{
+	const float x = m.m[0] * in[0] + m.m[1] * in[1] + m.m[2] * in[2];
+	const float y = m.m[4] * in[0] + m.m[5] * in[1] + m.m[6] * in[2];
+	const float z = m.m[8] * in[0] + m.m[9] * in[1] + m.m[10] * in[2];
+	const float len = std::sqrt( x * x + y * y + z * z );
+	if ( len > 1e-6f )
+	{
+		out[0] = x / len;
+		out[1] = y / len;
+		out[2] = z / len;
+	}
+	else
+	{
+		out[0] = 0.0f;
+		out[1] = 0.0f;
+		out[2] = 1.0f;
+	}
 }
 
 std::filesystem::path ResolveDataAsset( const Df3AdapterOptions &opts, const std::string &relPath )
@@ -601,9 +738,10 @@ bool BuildSceneFromDfw( const dfw::World &world, const Df3AdapterOptions &opts, 
 		}
 	}
 
-	// 2. Load materials + .dfm bake directives (surfacelight, sun, sky, albedo).
+	// 2. Load materials + .dfm bake directives (surfacelight, sun, sky, albedo, alpha-test).
 	outScene.materials.resize( world.materials.size() );
 	std::unordered_map<std::string, std::array<float, 3>> albedoCache;
+	std::unordered_map<std::string, CachedAlphaMask> alphaMaskCache;
 
 	auto lookupAlbedo = [&]( const std::string &texStem, float outRgb[3] ) -> bool {
 		const std::string norm = df3::dfm::SingularDataPath( df3::dfm::NormalizeStem( texStem ) );
@@ -629,13 +767,29 @@ bool BuildSceneFromDfw( const dfw::World &world, const Df3AdapterOptions &opts, 
 		return false;
 	};
 
-	for ( size_t mi = 0; mi < world.materials.size(); ++mi )
-	{
-		const auto &wm = world.materials[mi];
-		BakeMaterial &bm = outScene.materials[mi];
-		bm.name = wm.name;
-		bm.isSky = ( ( wm.surfaceFlags & kSurfSky ) != 0u );
-		if ( ( wm.surfaceFlags & kSurfNodraw ) != 0u )
+	auto lookupAlphaMask = [&]( const std::string &texStem ) -> const CachedAlphaMask * {
+		const std::string norm = df3::dfm::SingularDataPath( df3::dfm::NormalizeStem( texStem ) );
+		if ( norm.empty() )
+			return nullptr;
+		auto it = alphaMaskCache.find( norm );
+		if ( it != alphaMaskCache.end() )
+			return it->second.valid ? &it->second : nullptr;
+		CachedAlphaMask mask{};
+		for ( const char *ext : { ".png", ".tga" } )
+		{
+			const auto p = ResolveDataAsset( opts, norm + ext );
+			if ( !p.empty() && LoadImageAlphaMask( p, mask ) )
+				break;
+		}
+		auto [ins, _] = alphaMaskCache.emplace( norm, std::move( mask ) );
+		return ins->second.valid ? &ins->second : nullptr;
+	};
+
+	auto populateMaterial = [&]( BakeMaterial &bm, const std::string &matName, uint32_t surfaceFlags,
+								 bool allowSunSky ) {
+		bm.name = matName;
+		bm.isSky = ( ( surfaceFlags & kSurfSky ) != 0u );
+		if ( ( surfaceFlags & kSurfNodraw ) != 0u )
 		{
 			bm.isOpaque = false;
 			bm.castsShadow = false;
@@ -647,10 +801,13 @@ bool BuildSceneFromDfw( const dfw::World &world, const Df3AdapterOptions &opts, 
 			bm.receivesLight = false;
 		}
 
-		std::string diffuseStem = wm.name;
+		std::string diffuseStem = matName;
 		std::string lightImageStem;
+		bool hasAlphaTest = false;
+		bool hasAlphaShadow = false;
+		bool isNodraw = ( ( surfaceFlags & kSurfNodraw ) != 0u );
 
-		const std::string dfmRel = df3::dfm::MaterialPath( wm.name );
+		const std::string dfmRel = df3::dfm::MaterialPath( matName );
 		const auto dfmPath = ResolveDataAsset( opts, dfmRel );
 		if ( !dfmPath.empty() )
 		{
@@ -678,6 +835,7 @@ bool BuildSceneFromDfw( const dfw::World &world, const Df3AdapterOptions &opts, 
 							}
 							else if ( flag == "nodraw" )
 							{
+								isNodraw = true;
 								bm.isOpaque = false;
 								bm.castsShadow = false;
 								bm.receivesLight = false;
@@ -686,6 +844,22 @@ bool BuildSceneFromDfw( const dfw::World &world, const Df3AdapterOptions &opts, 
 							{
 								bm.castsShadow = false;
 							}
+						}
+						else if ( k == "cull" && dir.tokens.size() >= 2 )
+						{
+							const std::string mode = ToLower( dir.tokens[1] );
+							if ( mode == "none" || mode == "twosided" || mode == "disable" )
+								bm.isTwoSided = true;
+						}
+						else if ( k == "alphatest" )
+						{
+							hasAlphaTest = true;
+							bm.isTwoSided = true;
+						}
+						else if ( k == "bake" && dir.tokens.size() >= 2 && ToLower( dir.tokens[1] ) == "alphashadow" )
+						{
+							hasAlphaShadow = true;
+							bm.isTwoSided = true;
 						}
 						else if ( k == "sky" )
 						{
@@ -703,9 +877,10 @@ bool BuildSceneFromDfw( const dfw::World &world, const Df3AdapterOptions &opts, 
 						{
 							lightImageStem = dir.tokens[2];
 						}
-						else if ( ( k == "sun" && dir.tokens.size() >= 7 ) ||
-								  ( k == "bake" && dir.tokens.size() >= 8 &&
-									( ToLower( dir.tokens[1] ) == "sun" || ToLower( dir.tokens[1] ) == "sunext" ) ) )
+						else if ( allowSunSky &&
+								  ( ( k == "sun" && dir.tokens.size() >= 7 ) ||
+									( k == "bake" && dir.tokens.size() >= 8 &&
+									  ( ToLower( dir.tokens[1] ) == "sun" || ToLower( dir.tokens[1] ) == "sunext" ) ) ) )
 						{
 							const size_t base = ( k == "bake" ) ? 2u : 1u;
 							if ( opts.respectNoShaderSun && noShaderSun )
@@ -724,13 +899,12 @@ bool BuildSceneFromDfw( const dfw::World &world, const Df3AdapterOptions &opts, 
 								outScene.sun.colorLinear[0] = SrgbToLinear( r );
 								outScene.sun.colorLinear[1] = SrgbToLinear( g );
 								outScene.sun.colorLinear[2] = SrgbToLinear( b );
-								// Calibrate q3map_sun intensity (typically 60..200) into scene-linear HDR (~1.5..4.5).
 								outScene.sun.intensity = std::clamp( inten * 0.025f, 0.25f, 8.0f );
 								SunAnglesToDir( deg, elev, outScene.sun.dirToSun );
 								outReport.sunFromDfm = true;
 							}
 						}
-						else if ( k == "bake" && dir.tokens.size() >= 3 && ToLower( dir.tokens[1] ) == "skylight" )
+						else if ( allowSunSky && k == "bake" && dir.tokens.size() >= 3 && ToLower( dir.tokens[1] ) == "skylight" )
 						{
 							const float amt = ParseFloat( dir.tokens[2], 60.0f );
 							if ( amt > 0.0f )
@@ -747,24 +921,46 @@ bool BuildSceneFromDfw( const dfw::World &world, const Df3AdapterOptions &opts, 
 						}
 					}
 
-					// First non-lightmap stage map supplies diffuse albedo stem.
+					// First non-lightmap stage map supplies diffuse albedo stem + alpha-test detection.
+					bool foundDiffuseStage = false;
 					for ( const auto &st : doc.stages )
 					{
 						for ( const auto &dir : st.directives )
 						{
-							if ( dir.tokens.size() >= 2 &&
-								 ( ToLower( dir.tokens[0] ) == "map" || ToLower( dir.tokens[0] ) == "clampmap" ) )
+							if ( dir.tokens.empty() )
+								continue;
+							const std::string sk = ToLower( dir.tokens[0] );
+							if ( !foundDiffuseStage && dir.tokens.size() >= 2 &&
+								 ( sk == "map" || sk == "clampmap" ) )
 							{
 								const std::string t = dir.tokens[1];
 								if ( !t.empty() && t[0] != '$' && t[0] != '*' )
 								{
 									diffuseStem = t;
-									break;
+									foundDiffuseStage = true;
 								}
+							}
+							else if ( sk == "alphatest" )
+							{
+								hasAlphaTest = true;
+								bm.isTwoSided = true;
 							}
 						}
 					}
 				}
+			}
+		}
+
+		if ( ( hasAlphaTest || hasAlphaShadow ) && !isNodraw && !bm.isSky )
+		{
+			if ( const CachedAlphaMask *mask = lookupAlphaMask( diffuseStem ) )
+			{
+				bm.alphaWidth = mask->w;
+				bm.alphaHeight = mask->h;
+				bm.alphaMask = mask->alpha;
+				bm.isOpaque = true;
+				bm.castsShadow = true;
+				bm.isTwoSided = true;
 			}
 		}
 
@@ -802,6 +998,11 @@ bool BuildSceneFromDfw( const dfw::World &world, const Df3AdapterOptions &opts, 
 			}
 			outReport.surfaceLightMaterials++;
 		}
+	};
+
+	for ( size_t mi = 0; mi < world.materials.size(); ++mi )
+	{
+		populateMaterial( outScene.materials[mi], world.materials[mi].name, world.materials[mi].surfaceFlags, true );
 	}
 
 	// Fallback sun/sky from DFW SKY_ chunk if present and not already set.
@@ -828,7 +1029,7 @@ bool BuildSceneFromDfw( const dfw::World &world, const Df3AdapterOptions &opts, 
 			outScene.sky.enabled = true;
 			std::memcpy( outScene.sky.zenithLinear, world.sky.zenithColor, sizeof( outScene.sky.zenithLinear ) );
 			std::memcpy( outScene.sky.horizonLinear, world.sky.horizonColor, sizeof( outScene.sky.horizonLinear ) );
-			outScene.sky.intensity = 0.5f;
+			outScene.sky.intensity = 1.0f;
 		}
 	}
 
@@ -866,6 +1067,7 @@ bool BuildSceneFromDfw( const dfw::World &world, const Df3AdapterOptions &opts, 
 		else
 			outReport.worldClusters++;
 
+		const bool hasUv0 = cl.uv0.size() >= cl.VertexCount() * 2u;
 		const bool hasUv1 = ( ( cl.attrBits & dfw::kAttrUv1 ) != 0u ) && cl.uv1.size() >= cl.VertexCount() * 2u;
 		const int32_t lmPage = ( hasUv1 && cl.lightmapNum >= 0 ) ? cl.lightmapNum : -1;
 		if ( isBmodel && lmPage < 0 )
@@ -897,6 +1099,11 @@ bool BuildSceneFromDfw( const dfw::World &world, const Df3AdapterOptions &opts, 
 				tri.n[v][0] = cl.normals[idxV * 3u + 0u];
 				tri.n[v][1] = cl.normals[idxV * 3u + 1u];
 				tri.n[v][2] = cl.normals[idxV * 3u + 2u];
+				if ( hasUv0 )
+				{
+					tri.uv0[v][0] = cl.uv0[idxV * 2u + 0u];
+					tri.uv0[v][1] = cl.uv0[idxV * 2u + 1u];
+				}
 				if ( hasUv1 )
 				{
 					tri.uv1[v][0] = cl.uv1[idxV * 2u + 0u];
@@ -909,6 +1116,182 @@ bool BuildSceneFromDfw( const dfw::World &world, const Df3AdapterOptions &opts, 
 			tri.styles[0] = ( lmPage >= 0 ) ? 0u : 255u;
 			tri.styles[1] = tri.styles[2] = tri.styles[3] = 255u;
 			outScene.triangles.push_back( tri );
+		}
+	}
+
+	// 3b. Add misc_model_static .dfo props (trees, boulders, riverbanks) as shadow-casting
+	// occluders (lmPage = -1) so both lightmaps and the lightgrid receive real prop shadows.
+	if ( !opts.dataDir.empty() )
+	{
+		struct CachedDfo {
+			Df2Dfo dfo;
+			std::vector<BakeMat3x4> nodeWorld;
+			bool valid = false;
+		};
+		std::unordered_map<std::string, CachedDfo> dfoCache;
+		std::unordered_map<std::string, uint32_t> propMatCache;
+		for ( size_t mi = 0; mi < outScene.materials.size(); ++mi )
+			propMatCache.emplace( ToLower( outScene.materials[mi].name ), static_cast<uint32_t>( mi ) );
+
+		auto getPropMat = [&]( const std::string &matName ) -> uint32_t {
+			const std::string key = ToLower( matName );
+			auto it = propMatCache.find( key );
+			if ( it != propMatCache.end() )
+				return it->second;
+			const uint32_t newIdx = static_cast<uint32_t>( outScene.materials.size() );
+			outScene.materials.emplace_back();
+			populateMaterial( outScene.materials.back(), matName, 0u, false );
+			outScene.materials.back().receivesLight = false;
+			propMatCache.emplace( key, newIdx );
+			return newIdx;
+		};
+
+		auto loadDfo = [&]( const std::string &rawModel ) -> const CachedDfo * {
+			std::string clean = rawModel;
+			for ( char &c : clean )
+				if ( c == '\\' ) c = '/';
+			const size_t slash = clean.find_last_of( '/' );
+			const size_t dot = clean.find_last_of( '.' );
+			if ( dot != std::string::npos && ( slash == std::string::npos || dot > slash ) )
+				clean.erase( dot );
+			std::string stem = df3::dfm::SingularDataPath( df3::dfm::NormalizeStem( clean ) );
+			if ( stem.empty() )
+				return nullptr;
+			auto it = dfoCache.find( stem );
+			if ( it != dfoCache.end() )
+				return it->second.valid ? &it->second : nullptr;
+
+			CachedDfo entry{};
+			const auto p = ResolveDataAsset( opts, stem + ".dfo" );
+			std::vector<uint8_t> bytes;
+			std::string err;
+			if ( !p.empty() && ReadBinaryFile( p, bytes ) &&
+				 df2Dfo_Read( bytes.data(), bytes.size(), entry.dfo, err, DF2DFO_PROFILE_DF3 ) &&
+				 !entry.dfo.bClip && !entry.dfo.geosets.empty() )
+			{
+				const size_t nn = entry.dfo.nodes.size();
+				entry.nodeWorld.resize( nn );
+				std::vector<uint8_t> done( nn, 0u );
+				auto resolveNode = [&]( auto &self, size_t idx ) -> BakeMat3x4 {
+					if ( done[idx] )
+						return entry.nodeWorld[idx];
+					const auto &nd = entry.dfo.nodes[idx];
+					BakeMat3x4 loc = FromQuatTrans( nd.q, nd.t );
+					if ( nd.parent >= 0 && static_cast<size_t>( nd.parent ) < nn &&
+						 static_cast<size_t>( nd.parent ) != idx )
+					{
+						entry.nodeWorld[idx] = Mul3x4( self( self, static_cast<size_t>( nd.parent ) ), loc );
+					}
+					else
+					{
+						entry.nodeWorld[idx] = loc;
+					}
+					done[idx] = 1u;
+					return entry.nodeWorld[idx];
+				};
+				for ( size_t ni = 0; ni < nn; ++ni )
+					resolveNode( resolveNode, ni );
+				entry.valid = true;
+			}
+			auto [ins, _] = dfoCache.emplace( stem, std::move( entry ) );
+			return ins->second.valid ? &ins->second : nullptr;
+		};
+
+		for ( const auto &e : entities )
+		{
+			if ( ToLower( e.Get( "classname" ) ) != "misc_model_static" )
+				continue;
+			const std::string modelPath = e.Get( "model" );
+			if ( modelPath.empty() )
+				continue;
+			const CachedDfo *cd = loadDfo( modelPath );
+			if ( !cd )
+				continue;
+
+			float origin[3] = { 0.0f, 0.0f, 0.0f };
+			ParseVec3( e.Get( "origin" ), origin );
+			float angles[3] = { 0.0f, 0.0f, 0.0f };
+			if ( e.Has( "angles" ) )
+				ParseVec3( e.Get( "angles" ), angles );
+			else if ( e.Has( "angle" ) )
+				angles[1] = ParseFloat( e.Get( "angle" ), 0.0f );
+
+			float scale[3] = { 1.0f, 1.0f, 1.0f };
+			if ( e.Has( "modelscale_vec" ) )
+			{
+				ParseVec3( e.Get( "modelscale_vec" ), scale );
+			}
+			else if ( e.Has( "modelscale" ) )
+			{
+				const float s = ParseFloat( e.Get( "modelscale" ), 1.0f );
+				scale[0] = scale[1] = scale[2] = ( s != 0.0f ) ? s : 1.0f;
+			}
+			for ( int a = 0; a < 3; ++a )
+			{
+				if ( scale[a] == 0.0f )
+					scale[a] = 1.0f;
+			}
+
+			const BakeMat3x4 entMat = EntityWorldMat3x4( angles, origin, scale );
+			outReport.staticPropModels++;
+
+			for ( const auto &mesh : cd->dfo.geosets[0] )
+			{
+				const size_t nv = mesh.VertexCount();
+				if ( nv == 0u )
+					continue;
+				BakeMat3x4 xf = entMat;
+				if ( mesh.node >= 0 && static_cast<size_t>( mesh.node ) < cd->nodeWorld.size() )
+					xf = Mul3x4( entMat, cd->nodeWorld[static_cast<size_t>( mesh.node )] );
+
+				const bool hasNorms = mesh.normals.size() >= nv * 3u;
+				const bool hasUvs = mesh.uvs.size() >= nv * 2u;
+
+				for ( const auto &surf : mesh.surfaces )
+				{
+					uint32_t matIdx = 0u;
+					if ( surf.material >= 0 && static_cast<size_t>( surf.material ) < cd->dfo.materials.size() )
+						matIdx = getPropMat( cd->dfo.materials[static_cast<size_t>( surf.material )] );
+					else if ( outScene.materials.empty() )
+						matIdx = getPropMat( "default" );
+
+					for ( size_t k = 0; k + 2u < surf.indices.size(); k += 3u )
+					{
+						const uint32_t i0 = surf.indices[k + 0u];
+						const uint32_t i1 = surf.indices[k + 1u];
+						const uint32_t i2 = surf.indices[k + 2u];
+						if ( i0 >= nv || i1 >= nv || i2 >= nv )
+							continue;
+
+						BakeTriangle tri{};
+						const uint32_t vi[3] = { i0, i1, i2 };
+						for ( int v = 0; v < 3; ++v )
+						{
+							const uint32_t iv = vi[v];
+							XformPoint( xf, &mesh.positions[iv * 3u], tri.p[v] );
+							if ( hasNorms )
+								XformNormal( xf, &mesh.normals[iv * 3u], tri.n[v] );
+							else
+							{
+								tri.n[v][0] = 0.0f;
+								tri.n[v][1] = 0.0f;
+								tri.n[v][2] = 1.0f;
+							}
+							if ( hasUvs )
+							{
+								tri.uv0[v][0] = mesh.uvs[iv * 2u + 0u];
+								tri.uv0[v][1] = mesh.uvs[iv * 2u + 1u];
+							}
+						}
+						tri.lmPage = -1;
+						tri.materialIdx = matIdx;
+						tri.chartId = 0xFFFFFFFFu;
+						tri.styles[0] = tri.styles[1] = tri.styles[2] = tri.styles[3] = 255u;
+						outScene.triangles.push_back( tri );
+						outReport.staticPropTriangles++;
+					}
+				}
+			}
 		}
 	}
 

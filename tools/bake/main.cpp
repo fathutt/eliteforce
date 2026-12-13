@@ -170,10 +170,11 @@ int main( int argc, char **argv )
 		std::fprintf( stderr, "df3bake warning: %s\n", w.c_str() );
 
 	std::printf(
-		"df3bake: scene ready (%s): clusters=%u (skipped bmodels=%u) tris=%zu pages=%zu "
+		"df3bake: scene ready (%s): clusters=%u (skipped bmodels=%u) props=%u (%u tris) tris=%zu pages=%zu "
 		"lights=%u (spots=%u) surfacelight_mats=%u sun=%d sky=%d dfm=%u albedo=%u\n",
 		( bakeOpts.mode == df3::bake::BakeMode::Pattern ) ? "pattern" : "full",
-		report.worldClusters, report.skippedBmodelClusters, scene.triangles.size(), scene.pages.size(),
+		report.worldClusters, report.skippedBmodelClusters, report.staticPropModels, report.staticPropTriangles,
+		scene.triangles.size(), scene.pages.size(),
 		report.entityLights, report.entitySpotLights, report.surfaceLightMaterials,
 		scene.sun.enabled ? 1 : 0, scene.sky.enabled ? 1 : 0,
 		report.materialsLoadedDfm, report.materialsLoadedAlbedo );

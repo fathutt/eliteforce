@@ -31,11 +31,16 @@ struct BakeMaterial {
 	bool isOpaque = true;
 	bool castsShadow = true;
 	bool receivesLight = true;
+	bool isTwoSided = false;
+	uint32_t alphaWidth = 0;
+	uint32_t alphaHeight = 0;
+	std::vector<uint8_t> alphaMask; // optional 8-bit alpha for alpha-tested shadow rays (>= 128 opaque)
 };
 
 struct BakeTriangle {
 	float p[3][3] = {};
 	float n[3][3] = {};
+	float uv0[3][2] = {};
 	float uv1[3][2] = {};
 	int32_t lmPage = -1; // -1 = not lightmapped (still occludes/emits if opaque/sky)
 	uint32_t materialIdx = 0;

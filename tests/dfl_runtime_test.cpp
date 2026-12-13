@@ -271,6 +271,35 @@ int main()
 			   "Buried prop origin surrounded by LS_NONE cells rescues light from air cell above" );
 	}
 
+	// 8. DecodeDeluxemapPage preserves deluxe.a directFrac in both FP16 and UNORM8 paths.
+	{
+		dfl::LightFile dlf{};
+		dlf.lightmapFormat = dfl::LightmapFormat::Rgba16fLinear;
+		dfl::LightmapPage pg{};
+		pg.width = 1;
+		pg.height = 1;
+		pg.deluxe.resize( 8u );
+		auto putH = [&]( size_t off, float v ) {
+			const uint16_t h = dfl::FloatToHalf( v );
+			pg.deluxe[off + 0u] = static_cast<uint8_t>( h & 0xFFu );
+			pg.deluxe[off + 1u] = static_cast<uint8_t>( ( h >> 8 ) & 0xFFu );
+		};
+		putH( 0u, 0.5f );
+		putH( 2u, 0.5f );
+		putH( 4u, 1.0f );
+		putH( 6u, 0.35f );
+
+		std::vector<uint8_t> fp16Bytes, u8Bytes;
+		int bpp16 = 0, bpp8 = 0;
+		df3::dfl_runtime::DecodeDeluxemapPage( dlf, pg, true, fp16Bytes, bpp16 );
+		df3::dfl_runtime::DecodeDeluxemapPage( dlf, pg, false, u8Bytes, bpp8 );
+		const uint16_t outH = static_cast<uint16_t>( fp16Bytes[6] ) | ( static_cast<uint16_t>( fp16Bytes[7] ) << 8 );
+		Check( bpp16 == 8 && Near( dfl::HalfToFloat( outH ), 0.35f, 0.01f ),
+			   "DecodeDeluxemapPage FP16 preserves directFrac in alpha channel" );
+		Check( bpp8 == 4 && u8Bytes[3] >= 87u && u8Bytes[3] <= 91u,
+			   "DecodeDeluxemapPage UNORM8 preserves directFrac in alpha channel" );
+	}
+
 	std::printf( "dfl_runtime_test: %d check(s), %d failure(s)\n", gChecks, gFails );
 	return gFails ? 1 : 0;
 }

@@ -422,10 +422,16 @@ void main() {
 		E = normalize(viewDir);
 
 		L = var_LightDir.xyz;
+		float deluxeDirectness = 0.50;
 
 		#if defined(USE_LIGHTMAP) && defined(USE_TX1)
-			if ( deluxe_mapping > 0 )
-				L = ( texture(deluxe_texture, frag_tex_coord1).rgb - vec3(0.5) );
+			if ( deluxe_mapping > 0 ) {
+				vec4 deluxeSample = texture(deluxe_texture, frag_tex_coord1);
+				L = deluxeSample.rgb - vec3(0.5);
+				// DFL deluxe.a carries baked directional fraction [0..0.85];
+				// legacy deluxemaps store 1.0, capped at 0.70 so indirect GI never collapses.
+				deluxeDirectness = ( deluxeSample.a > 0.95 ) ? 0.70 : clamp( deluxeSample.a, 0.0, 0.85 );
+			}
 		#endif
 
 		// Not sqrt of a length that can be zero. The no-world branch of
@@ -484,10 +490,11 @@ void main() {
 		N = CalcNormal( var_Normal.xyz, var_Tangent, frag_tex_coord0 );	
 
 		#if defined(USE_LIGHTMAP) || defined(USE_LIGHT_VERTEX)
-			ambientColor = lightColor;
-			float surfNL = clamp(dot(var_Normal.xyz, L), 0.0, 1.0);
-			lightColor /= max( surfNL, 0.25 );
-			ambientColor = max( ambientColor - lightColor * surfNL, 0.0 );
+			vec3 totalLight = lightColor;
+			float surfNL = clamp( dot( var_Normal.xyz, L ), 0.0, 1.0 );
+			float denom = max( surfNL, 0.35 );
+			lightColor = ( totalLight * deluxeDirectness ) / denom;
+			ambientColor = max( totalLight - lightColor * surfNL, 0.0 );
 		#endif
 
 		lightColor *= M_PI;

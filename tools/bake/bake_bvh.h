@@ -21,6 +21,7 @@ struct RayHit {
 	bool hit = false;
 	bool isSky = false;
 	bool frontFace = true;
+	bool isTwoSided = false;
 	float t = 0.0f;
 	uint32_t triIdx = 0; // index into BakeScene::triangles
 	float u = 0.0f;      // barycentric weight for vertex 1
@@ -53,8 +54,12 @@ private:
 		float bmin[3];
 		float bmax[3];
 		uint32_t sceneTriIdx;
+		uint32_t materialIdx;
 		uint8_t isSky;
 		uint8_t castsShadow;
+		uint8_t flipFront;
+		uint8_t isTwoSided;
+		uint8_t hasAlphaTest;
 	};
 
 	struct Node {
@@ -66,7 +71,9 @@ private:
 	};
 
 	void BuildNode( uint32_t nodeIdx, uint32_t start, uint32_t count, int depth );
+	bool AlphaTestPass( const TriData &td, float u, float v ) const;
 
+	const BakeScene *scene_ = nullptr;
 	std::vector<TriData> tris_;
 	std::vector<uint32_t> triOrder_;
 	std::vector<Node> nodes_;

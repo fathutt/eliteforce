@@ -223,6 +223,7 @@ struct PageBuffer {
 	std::vector<Vec3> nextDelta;
 	std::vector<Vec3> total;
 	std::vector<Vec3> deluxe;
+	std::vector<float> directFrac;
 };
 
 struct SurfaceEmitter {
@@ -237,14 +238,17 @@ struct SurfaceEmitter {
 
 // Bounds-clamped 2-phase dilation over a PageBuffer's color vector (prevents ASan OOB & scan-order smear).
 void DilatePageVec3( uint32_t w, uint32_t h, const std::vector<uint8_t> &baseValid, std::vector<Vec3> &buf,
-					 std::vector<Vec3> *optDeluxe, int passes )
+					 std::vector<Vec3> *optDeluxe, std::vector<float> *optDirectFrac, int passes )
 {
 	const size_t n = static_cast<size_t>( w ) * h;
 	std::vector<uint8_t> state = baseValid;
 	std::vector<Vec3> scratch( n );
 	std::vector<Vec3> scratchDel;
+	std::vector<float> scratchFrac;
 	if ( optDeluxe )
 		scratchDel.resize( n );
+	if ( optDirectFrac )
+		scratchFrac.resize( n );
 
 	for ( int pass = 0; pass < passes; ++pass )
 	{
@@ -259,6 +263,7 @@ void DilatePageVec3( uint32_t w, uint32_t h, const std::vector<uint8_t> &baseVal
 
 				Vec3 sum{};
 				Vec3 sumDel{};
+				float sumFrac = 0.0f;
 				float wSum = 0.0f;
 				const int y0 = ( y > 0u ) ? static_cast<int>( y ) - 1 : 0;
 				const int y1 = ( y + 1u < h ) ? static_cast<int>( y ) + 1 : static_cast<int>( h ) - 1;
@@ -277,6 +282,8 @@ void DilatePageVec3( uint32_t w, uint32_t h, const std::vector<uint8_t> &baseVal
 						sum = sum + buf[nIdx] * wt;
 						if ( optDeluxe )
 							sumDel = sumDel + ( *optDeluxe )[nIdx] * wt;
+						if ( optDirectFrac )
+							sumFrac += ( *optDirectFrac )[nIdx] * wt;
 						wSum += wt;
 					}
 				}
@@ -285,6 +292,8 @@ void DilatePageVec3( uint32_t w, uint32_t h, const std::vector<uint8_t> &baseVal
 					scratch[idx] = sum * ( 1.0f / wSum );
 					if ( optDeluxe )
 						scratchDel[idx] = Normalize( sumDel, { 0.0f, 0.0f, 1.0f } );
+					if ( optDirectFrac )
+						scratchFrac[idx] = sumFrac / wSum;
 					state[idx] = 2u;
 					anyFilled = true;
 				}
@@ -299,6 +308,8 @@ void DilatePageVec3( uint32_t w, uint32_t h, const std::vector<uint8_t> &baseVal
 				buf[i] = scratch[i];
 				if ( optDeluxe )
 					( *optDeluxe )[i] = scratchDel[i];
+				if ( optDirectFrac )
+					( *optDirectFrac )[i] = scratchFrac[i];
 				state[i] = 1u;
 			}
 		}
@@ -534,7 +545,11 @@ bool BakeFull( const BakeScene &scene, const BakeOptions &opts, dfl::LightFile &
 		se.p0 = p0;
 		se.p1 = p1;
 		se.p2 = p2;
-		se.normal = Normalize( cr, MakeVec3( tri.n[0] ) );
+		Vec3 seN = Normalize( cr, MakeVec3( tri.n[0] ) );
+		const Vec3 avgN = MakeVec3( tri.n[0] ) + MakeVec3( tri.n[1] ) + MakeVec3( tri.n[2] );
+		if ( LengthSq( avgN ) > 1e-8f && Dot( seN, avgN ) < 0.0f )
+			seN = seN * -1.0f;
+		se.normal = seN;
 		se.area = area;
 		const float radScale = mat.surfacelight * opts.surfacelightScale * 0.008f;
 		se.radiance = MakeVec3( mat.emissiveLinear ) * radScale;
@@ -581,6 +596,7 @@ bool BakeFull( const BakeScene &scene, const BakeOptions &opts, dfl::LightFile &
 		pb.nextDelta.resize( n );
 		pb.total.resize( n );
 		pb.deluxe.resize( n, { 0.0f, 0.0f, 1.0f } );
+		pb.directFrac.resize( n, 0.0f );
 	}
 
 	// Footprint sample offsets relative to texel center (center first, then 4 corners).
@@ -860,6 +876,7 @@ bool BakeFull( const BakeScene &scene, const BakeOptions &opts, dfl::LightFile &
 		}
 
 		// 4d. If bounces == 0 and sky is enabled, integrate direct sky hemisphere now.
+		Vec3 directAndSky = direct;
 		if ( opts.bounces == 0 && scene.sky.enabled && opts.giSamples > 0 )
 		{
 			const float rotU = HashFloat01( seedBase ^ 0x13579BDFu );
@@ -878,12 +895,14 @@ bool BakeFull( const BakeScene &scene, const BakeOptions &opts, dfl::LightFile &
 					deluxeSum = deluxeSum + d * ( Luminance( sk ) * 0.35f / static_cast<float>( opts.giSamples ) );
 				}
 			}
-			direct = direct + skySum * ( 1.0f / static_cast<float>( opts.giSamples ) );
+			directAndSky = directAndSky + skySum * ( 1.0f / static_cast<float>( opts.giSamples ) );
 		}
 
+		// Keep pb.direct strictly direct lights (sun/point/surface) so directFrac
+		// accurately separates directional vs diffuse sky/GI illumination.
 		pb.direct[wt.texelIdx] = direct;
-		pb.delta[wt.texelIdx] = direct;
-		pb.total[wt.texelIdx] = direct + baseAmbient;
+		pb.delta[wt.texelIdx] = directAndSky;
+		pb.total[wt.texelIdx] = directAndSky + baseAmbient;
 		pb.deluxe[wt.texelIdx] = deluxeSum;
 	} );
 
@@ -900,11 +919,53 @@ bool BakeFull( const BakeScene &scene, const BakeOptions &opts, dfl::LightFile &
 			baseValid[p][i] = pages[p].geom[i].valid;
 	}
 
+	// Helper: estimate outgoing radiance on unlightmapped occluders (misc_model_static
+	// trees, foliage canopies, boulders) so GI rays and lightgrid probes do not treat
+	// 270 static props as pitch-black holes.
+	auto evalUnlightmappedHit = [&]( const BakeTriangle &hitTri, const RayHit &h, const Vec3 &rayOrig,
+									 const Vec3 &rayDir ) -> Vec3 {
+		Vec3 hitAlbedo = { 0.45f, 0.45f, 0.45f };
+		bool isTwoSided = false;
+		if ( hitTri.materialIdx < scene.materials.size() )
+		{
+			const auto &m = scene.materials[hitTri.materialIdx];
+			hitAlbedo = MakeVec3( m.albedoLinear );
+			isTwoSided = m.isTwoSided;
+		}
+		const Vec3 skyFill = scene.sky.enabled ? EvalSkyRadiance( scene.sky, { 0.0f, 0.0f, 0.75f } ) : Vec3{};
+		if ( isTwoSided )
+		{
+			// Foliage canopy translucency + diffused sunlight scatter.
+			const Vec3 sunFill = scene.sun.enabled ? ( sunRad * 0.25f ) : Vec3{};
+			return ( skyFill * 0.65f + sunFill ) * hitAlbedo + skyFill * 0.25f;
+		}
+		// Opaque static prop (boulder, trunk, riverbank): direct sun + sky hemisphere fill.
+		const float w0 = 1.0f - h.u - h.v;
+		Vec3 hitN = Normalize( MakeVec3( hitTri.n[0] ) * w0 + MakeVec3( hitTri.n[1] ) * h.u + MakeVec3( hitTri.n[2] ) * h.v,
+							   { 0.0f, 0.0f, 1.0f } );
+		if ( Dot( hitN, rayDir ) > 0.0f )
+			hitN = hitN * -1.0f;
+		Vec3 irr = skyFill * 0.65f;
+		if ( scene.sun.enabled )
+		{
+			const float nd = Dot( hitN, sunDir );
+			if ( nd > 0.0f )
+			{
+				const Vec3 hitPos = rayOrig + rayDir * h.t + hitN * rayBias;
+				const float hp[3] = { hitPos.x, hitPos.y, hitPos.z };
+				const float sd[3] = { sunDir.x, sunDir.y, sunDir.z };
+				if ( !bvh.Shadow( hp, sd, 0.0f, 1e6f, static_cast<int32_t>( h.triIdx ) ) )
+					irr = irr + sunRad * nd;
+			}
+		}
+		return irr * hitAlbedo;
+	};
+
 	for ( int b = 0; b < bounces; ++b )
 	{
 		// Dilate delta before bounce sampling so rays hitting near chart borders read valid light.
 		for ( size_t p = 0; p < pages.size(); ++p )
-			DilatePageVec3( pages[p].width, pages[p].height, baseValid[p], pages[p].delta, nullptr, 3 );
+			DilatePageVec3( pages[p].width, pages[p].height, baseValid[p], pages[p].delta, nullptr, nullptr, 3 );
 
 		ParallelFor( activeTexels.size(), opts.threads, [&]( size_t wi ) {
 			const WorkTexel wt = activeTexels[wi];
@@ -939,7 +1000,11 @@ bool BakeFull( const BakeScene &scene, const BakeOptions &opts, dfl::LightFile &
 
 				const auto &hitTri = scene.triangles[h.triIdx];
 				if ( hitTri.lmPage < 0 || static_cast<size_t>( hitTri.lmPage ) >= pages.size() )
+				{
+					if ( b == 0 )
+						accum = accum + evalUnlightmappedHit( hitTri, h, rayOrig, d );
 					continue;
+				}
 
 				const float w0 = 1.0f - h.u - h.v;
 				const float hu = hitTri.uv1[0][0] * w0 + hitTri.uv1[1][0] * h.u + hitTri.uv1[2][0] * h.v;
@@ -966,12 +1031,21 @@ bool BakeFull( const BakeScene &scene, const BakeOptions &opts, dfl::LightFile &
 			pb.delta.swap( pb.nextDelta );
 	}
 
-	// Normalize deluxe vectors on active texels (fallback to smoothN when unlit).
+	// Compute directional fraction (deluxe.a) and normalize deluxe vectors on active texels.
 	for ( const auto &wt : activeTexels )
 	{
 		PageBuffer &pb = pages[wt.pageIdx];
 		const TexelSample &g = pb.geom[wt.texelIdx];
 		Vec3 d = pb.deluxe[wt.texelIdx];
+		const float totalLuma = Luminance( pb.total[wt.texelIdx] );
+		const float dirLuma = Luminance( pb.direct[wt.texelIdx] );
+		// Allow a subtle sky-direction cue in shadow (up to 25%) so normal maps
+		// remain softly legible under open sky without collapsing ambient GI.
+		const float skyCue = std::min( Length( d ), totalLuma * 0.25f );
+		const float effDir = std::max( dirLuma, skyCue );
+		pb.directFrac[wt.texelIdx] =
+			( totalLuma > 1e-6f ) ? std::clamp( effDir / totalLuma, 0.0f, 0.85f ) : 0.0f;
+
 		if ( LengthSq( d ) < 1e-8f )
 			d = g.smoothN;
 		else
@@ -990,7 +1064,8 @@ bool BakeFull( const BakeScene &scene, const BakeOptions &opts, dfl::LightFile &
 	for ( size_t p = 0; p < pages.size(); ++p )
 	{
 		DilatePageVec3( pages[p].width, pages[p].height, baseValid[p], pages[p].total,
-						opts.bakeDeluxe ? &pages[p].deluxe : nullptr, 6 );
+						opts.bakeDeluxe ? &pages[p].deluxe : nullptr,
+						opts.bakeDeluxe ? &pages[p].directFrac : nullptr, 6 );
 	}
 
 	// Pack lightmaps + linear deluxe into dfl::LightFile.
@@ -1027,7 +1102,7 @@ bool BakeFull( const BakeScene &scene, const BakeOptions &opts, dfl::LightFile &
 				WriteHalfLe( &dst.deluxe[i * 8u + 0u], d.x * 0.5f + 0.5f );
 				WriteHalfLe( &dst.deluxe[i * 8u + 2u], d.y * 0.5f + 0.5f );
 				WriteHalfLe( &dst.deluxe[i * 8u + 4u], d.z * 0.5f + 0.5f );
-				WriteHalfLe( &dst.deluxe[i * 8u + 6u], 1.0f );
+				WriteHalfLe( &dst.deluxe[i * 8u + 6u], std::clamp( pb.directFrac[i], 0.0f, 1.0f ) );
 			}
 		}
 	}
@@ -1074,27 +1149,34 @@ bool BakeFull( const BakeScene &scene, const BakeOptions &opts, dfl::LightFile &
 					scene.grid.origin[2] + static_cast<float>( gz ) * scene.grid.cellSize[2],
 				};
 
-				// Detect if cell is buried inside solid geometry by checking back-face ratio.
+				// Detect if cell is buried inside solid geometry or underneath one-sided terrain.
 				auto probeInsideSolid = [&]( const Vec3 &pt ) -> bool {
 					if ( bvh.Empty() )
 						return false;
-					int backHits = 0;
-					int totalHits = 0;
 					const float o[3] = { pt.x, pt.y, pt.z };
+					// A ray straight up hitting the backface of solid geometry (e.g. underside
+					// of one-sided terrain above a bottom skybox) reliably flags underground cells.
+					const float up[3] = { 0.0f, 0.0f, 1.0f };
+					const RayHit hUp = bvh.Trace( o, up, 0.0f, 1e6f, -1 );
+					if ( hUp.hit && !hUp.isSky && !hUp.isTwoSided && !hUp.frontFace )
+						return true;
+
+					int backHits = 0;
+					int solidHits = 0;
 					const int checkN = std::min( 12, gridSamples );
 					for ( int s = 0; s < checkN; ++s )
 					{
 						const Vec3 &d = sphereDirs[static_cast<size_t>( ( s * gridSamples ) / checkN )];
 						const float rd[3] = { d.x, d.y, d.z };
 						const RayHit h = bvh.Trace( o, rd, 0.0f, 1e6f, -1 );
-						if ( h.hit )
+						if ( h.hit && !h.isSky && !h.isTwoSided )
 						{
-							++totalHits;
-							if ( !h.isSky && !h.frontFace )
+							++solidHits;
+							if ( !h.frontFace )
 								++backHits;
 						}
 					}
-					return ( totalHits > 0 && backHits * 3 > totalHits * 2 );
+					return ( solidHits > 0 && backHits * 2 > solidHits );
 				};
 
 				if ( probeInsideSolid( p ) )
@@ -1185,6 +1267,10 @@ bool BakeFull( const BakeScene &scene, const BakeOptions &opts, dfl::LightFile &
 							if ( hitTri.materialIdx < scene.materials.size() )
 								hitAlbedo = MakeVec3( scene.materials[hitTri.materialIdx].albedoLinear );
 							sampleRad = SamplePageFinal( pages[static_cast<size_t>( hitTri.lmPage )], hu, hv ) * hitAlbedo;
+						}
+						else
+						{
+							sampleRad = evalUnlightmappedHit( hitTri, h, p, d );
 						}
 					}
 					envSum = envSum + sampleRad;

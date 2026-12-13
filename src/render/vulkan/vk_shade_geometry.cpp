@@ -1777,7 +1777,7 @@ void ComputeColors( const int b, color4ub_t *dest, const shaderStage_t *pStage, 
 		// lighting in gen_frag.tmpl), lighting is computed in the fragment
 		// shader from u_entity + u_lights; baking RB_CalcDiffuseColor into
 		// in_color0 would double-multiply lighting on .dfo models.
-		if ( tess.surfType == SF_DFO && b == 0 && ( pStage->tessFlags & TESS_NNN ) && !( pStage->tessFlags & TESS_LIGHTDIR ) )
+		if ( tess.surfType == SF_DFO && ( pStage->tessFlags & TESS_NNN ) && !( pStage->tessFlags & TESS_LIGHTDIR ) )
 		{
 			Com_Memset( dest, 0xff, tess.numVertexes * 4 );
 			break;
@@ -1787,7 +1787,7 @@ void ComputeColors( const int b, color4ub_t *dest, const shaderStage_t *pStage, 
 		break;
 	case CGEN_LIGHTING_DIFFUSE_ENTITY:
 #ifdef USE_VK_PBR
-		if ( tess.surfType == SF_DFO && b == 0 && ( pStage->tessFlags & TESS_NNN ) && !( pStage->tessFlags & TESS_LIGHTDIR ) )
+		if ( tess.surfType == SF_DFO && ( pStage->tessFlags & TESS_NNN ) && !( pStage->tessFlags & TESS_LIGHTDIR ) )
 		{
 			const uint32_t rgba = *(const uint32_t *)backEnd.currentEntity->e.shaderRGBA;
 			for ( i = 0; i < tess.numVertexes; i++ )
@@ -3741,9 +3741,14 @@ void RB_StageIteratorGeneric( void )
 			def.vbo_mdv = is_mdv_vbo;
 
 			// Keep per-pixel lighting flags (LIGHTDEF_USE_LIGHT_VECTOR / PBR /
-			// GPU dlights) active on unified SF_DFO models, which supply
-			// tess.normal + tess.qtangent and skip vertex-baked lighting.
-			if ( backEnd.currentEntity != &tr.worldEntity && !tess.vbo_model && tess.surfType != SF_DFO )
+			// GPU dlights) active on unified SF_DFO models and inline brush models
+			// (SF_TRIANGLES), which supply tess.normal + tess.qtangent.
+			const qboolean isBrushEntity =
+				( backEnd.currentEntity->e.hModel > 0 && backEnd.currentEntity->e.hModel < tr.numModels &&
+				  tr.models[backEnd.currentEntity->e.hModel] &&
+				  tr.models[backEnd.currentEntity->e.hModel]->type == MOD_BRUSH ) ? qtrue : qfalse;
+			if ( backEnd.currentEntity != &tr.worldEntity && !tess.vbo_model &&
+				 tess.surfType != SF_DFO && !( isBrushEntity && tess.surfType == SF_TRIANGLES ) )
 				def.vk_light_flags = 0;
 		
 			pipeline = vk_find_pipeline_ext( 0, &def, qfalse );
@@ -4000,9 +4005,10 @@ void RB_StageIteratorGeneric( void )
 				vk_update_pbr_descriptor( VK_DESC_PBR_PHYSICAL_BINDING, tr.whiteImage );
 				
 				uniform_global.specularScale[0] = 0.0f;
-				uniform_global.specularScale[2] =
-				uniform_global.specularScale[3] = 1.0f;
 				uniform_global.specularScale[1] = 0.5f;
+				uniform_global.specularScale[2] = 1.0f;
+				uniform_global.specularScale[3] =
+					( pStage->specularScale[3] > 0.0f ) ? pStage->specularScale[3] : 0.99f;
 			}
 
 			if ( !has_cubemap || backEnd.viewParms.targetCube != nullptr ) {

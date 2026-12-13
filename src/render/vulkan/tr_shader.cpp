@@ -4348,7 +4348,12 @@ static int CollapseMultitexture( unsigned int st0bits, shaderStage_t *st0, shade
 	if ( st0->ss || st1->ss )
 		return 0;
 
-	if (st0->depthFragment || (st0->stateBits & GLS_ATEST_BITS)) {
+	const qboolean isAtestLightmap =
+		( !st0->depthFragment && !st0->mtEnv && ( st0->stateBits & GLS_ATEST_BITS ) != 0 &&
+		  ( st0bits & GLS_BLEND_BITS ) == 0 && st1->bundle[0].isLightmap &&
+		  ( st1->stateBits & GLS_BLEND_BITS ) == ( GLS_SRCBLEND_DST_COLOR | GLS_DSTBLEND_ZERO ) ) ? qtrue : qfalse;
+
+	if ( st0->depthFragment || ( ( st0->stateBits & GLS_ATEST_BITS ) && !isAtestLightmap ) ) {
 		return 0;
 	}
 
@@ -4360,8 +4365,12 @@ static int CollapseMultitexture( unsigned int st0bits, shaderStage_t *st0, shade
 	bbits = st1->stateBits;
 
 	// make sure that both stages have identical state other than blend modes
-	if ((abits & ~(GLS_BLEND_BITS | GLS_DEPTHMASK_TRUE)) !=
-		(bbits & ~(GLS_BLEND_BITS | GLS_DEPTHMASK_TRUE))) {
+	// (alpha-tested albedo + $lightmap may differ in ATEST and DEPTHFUNC_EQUAL,
+	// which stays on st0 as ATEST + standard depth test/write).
+	const unsigned int ignoreBits = isAtestLightmap
+		? ( GLS_BLEND_BITS | GLS_DEPTHMASK_TRUE | GLS_ATEST_BITS | GLS_DEPTHFUNC_EQUAL )
+		: ( GLS_BLEND_BITS | GLS_DEPTHMASK_TRUE );
+	if ( ( abits & ~ignoreBits ) != ( bbits & ~ignoreBits ) ) {
 		return 0;
 	}
 
@@ -6131,6 +6140,38 @@ static void FinalizeShaderScratch( void )
 
 	FixRedundantAlphaGen();
 
+	// Baked world geometry (misc_model compiled into model 0 with lm >= 0) can
+	// reference a model material whose explicit stage specifies rgbGen lightingDiffuse
+	// (e.g. models/map_objects/yavin/tree09). On tr.worldEntity lightingDiffuse reads
+	// zero entity light and renders pitch black; promote it to the cluster's baked
+	// lightmap (+ deluxemap) so it participates in unified world PBR lighting.
+	if ( shader.lightmapIndex[0] >= 0 && shader.lightmapIndex[0] < tr.numLightmaps &&
+		 !hasLightmapStage && stage >= 1 && stage < MAX_SHADER_STAGES &&
+		 stages[0].active && !stages[0].bundle[0].isLightmap &&
+		 ( stages[0].stateBits & GLS_BLEND_BITS ) == 0 &&
+		 stages[0].bundle[0].rgbGen == CGEN_LIGHTING_DIFFUSE )
+	{
+		if ( stage > 1 ) {
+			memmove( &stages[2], &stages[1], sizeof( stages[0] ) * ( stage - 1 ) );
+		}
+		stages[0].bundle[0].rgbGen = CGEN_IDENTITY;
+		Com_Memset( &stages[1], 0, sizeof( stages[1] ) );
+		stages[1].active = qtrue;
+		stages[1].bundle[0].isLightmap = qtrue;
+		stages[1].bundle[0].tcGen = TCGEN_LIGHTMAP;
+		stages[1].bundle[0].rgbGen = CGEN_IDENTITY;
+		stages[1].bundle[0].alphaGen = AGEN_IDENTITY;
+		stages[1].bundle[0].image[0] = tr.lightmaps[shader.lightmapIndex[0]];
+#ifdef HDR_DELUXE_LIGHTMAP
+		if ( r_deluxeMapping->integer && tr.worldDeluxeMapping ) {
+			stages[1].bundle[0].deluxeMap = tr.deluxemaps[shader.lightmapIndex[0]];
+		}
+#endif
+		stages[1].stateBits = GLS_SRCBLEND_DST_COLOR | GLS_DSTBLEND_ZERO;
+		stage++;
+		hasLightmapStage = qtrue;
+	}
+
 	//
 	// if we are in r_vertexLight mode, never use a lightmap texture
 	//
@@ -6198,6 +6239,25 @@ static void FinalizeShaderScratch( void )
 shader_t *FinishShader( void )
 {
 	FinalizeShaderScratch();
+
+	// Deduplicate nolightmap world shaders: if a cluster passed lm >= 0 but
+	// the shader has no lightmap stage (so FinalizeShaderScratch reset it to
+	// LIGHTMAP_NONE), reuse any existing LIGHTMAP_NONE instance instead of
+	// splitting identical surfaces into separate draw batches (e.g. cloudlayer).
+	if ( !shader.defaultShader && shader.lightmapSearchIndex[0] >= 0 &&
+		 shader.lightmapIndex[0] == LIGHTMAP_NONE )
+	{
+		const int hash = generateHashValue( shader.name, FILE_HASH_SIZE );
+		for ( shader_t *existing = hashTable[hash]; existing; existing = existing->next )
+		{
+			if ( !existing->defaultShader && !Q_stricmp( existing->name, shader.name ) &&
+				 existing->lightmapIndex[0] == LIGHTMAP_NONE &&
+				 memcmp( existing->styles, stylesDefault, sizeof( stylesDefault ) ) == 0 )
+			{
+				return existing;
+			}
+		}
+	}
 
 	{
 		const int64_t	t = Sys_Nanoseconds();
