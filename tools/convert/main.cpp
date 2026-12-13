@@ -23,8 +23,10 @@ Free Software Foundation -- version 2 only, not "or any later version".
 
 #include "src/asset/dfo.h"
 #include "src/asset/dfo_df3.h"
+#include "src/asset/dfnav.h"
 #include "tools/convert/level_compile.h"
 #include "tools/convert/model_compile.h"
+#include "tools/convert/nav_build.h"
 
 #include <algorithm>
 #include <chrono>
@@ -613,6 +615,61 @@ int RunModelsBatch(int argc, char** argv)
 	return failed == 0 ? 0 : 1;
 }
 
+int RunNav(int argc, char** argv)
+{
+	std::string inPath, outPath;
+	df3convert::NavBuildOptions opt;
+	for (int i = 2; i < argc; ++i)
+	{
+		if (std::strcmp(argv[i], "--in") == 0 && i + 1 < argc)
+			inPath = argv[++i];
+		else if (std::strcmp(argv[i], "--out") == 0 && i + 1 < argc)
+			outPath = argv[++i];
+		else
+		{
+			std::fprintf(stderr, "df3convert nav: unknown argument '%s'\n", argv[i]);
+			return 2;
+		}
+	}
+	if (inPath.empty() || outPath.empty())
+	{
+		std::fprintf(stderr, "usage: df3convert nav --in <map.dfw> --out <map.dfnav>\n");
+		return 2;
+	}
+
+	const auto t0 = std::chrono::steady_clock::now();
+	dfw::World world;
+	std::vector<std::string> warnings;
+	std::string err;
+	if (!dfw::ReadFile(inPath, world, err, &warnings))
+	{
+		std::fprintf(stderr, "df3convert nav: read %s failed: %s\n", inPath.c_str(), err.c_str());
+		return 1;
+	}
+
+	dtNavMesh mesh;
+	df3convert::NavBuildStats stats;
+	if (!df3convert::BuildNavMeshFromWorld(world, opt, mesh, &stats, err))
+	{
+		std::fprintf(stderr, "df3convert nav: build failed: %s\n", err.c_str());
+		return 1;
+	}
+
+	std::vector<uint8_t> bytes;
+	if (!dfnav::Write(mesh, bytes, err) || !WriteFileBytes(outPath, bytes, err))
+	{
+		std::fprintf(stderr, "df3convert nav: write failed: %s\n", err.c_str());
+		return 1;
+	}
+
+	const double elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+	std::printf("df3convert nav: wrote %s (brushes=%u colMeshes=%u tris=%u grid=%ux%u tiles=%u polys=%u verts=%u "
+				"bytes=%zu time=%.2fs)\n",
+				outPath.c_str(), stats.inputBrushes, stats.inputColMeshes, stats.inputTriangles, stats.tileGridX,
+				stats.tileGridY, stats.builtTiles, stats.totalPolys, stats.totalVerts, bytes.size(), elapsed);
+	return 0;
+}
+
 } // namespace
 
 int main(int argc, char** argv)
@@ -625,12 +682,16 @@ int main(int argc, char** argv)
 		return RunClip(argc, argv);
 	if (argc >= 2 && std::strcmp(argv[1], "models") == 0)
 		return RunModelsBatch(argc, argv);
+	if (argc >= 2 && std::strcmp(argv[1], "nav") == 0)
+		return RunNav(argc, argv);
 
 	if (argc < 2 || std::strcmp(argv[1], "level") != 0)
 	{
 		std::fprintf(stderr,
-					 "usage: df3convert level  --in <level/src/map> --out <map.dfw> "
-					 "[--lods 1..4] [--weld-angle <deg>] [--lm-density <units_per_texel>] [--no-auto-uv1]\n"
+					 "usage: df3convert level  --in <level/src/map> --out <map.dfw> [--nav-out <map.dfnav>]\n"
+					 "                          [--lods 1..4] [--weld-angle <deg>] [--lm-density <units_per_texel>] "
+					 "[--no-auto-uv1]\n"
+					 "       df3convert nav    --in <map.dfw> --out <map.dfnav>\n"
 					 "       df3convert model  --in <model.glb> --out <model.dfo> [--lod1..3 <p>] [--no-auto-lods] "
 					 "[--clip-out-dir <dir>]\n"
 					 "       df3convert clip   --in <file.anim.glb> --out <clip.dfo | out_dir>\n"
@@ -639,7 +700,7 @@ int main(int argc, char** argv)
 		return 2;
 	}
 
-	std::string inDir, outPath;
+	std::string inDir, outPath, navOutPath;
 	df3convert::CompileOptions opt;
 	for (int i = 2; i < argc; ++i)
 	{
@@ -647,6 +708,8 @@ int main(int argc, char** argv)
 			inDir = argv[++i];
 		else if (std::strcmp(argv[i], "--out") == 0 && i + 1 < argc)
 			outPath = argv[++i];
+		else if (std::strcmp(argv[i], "--nav-out") == 0 && i + 1 < argc)
+			navOutPath = argv[++i];
 		else if (std::strcmp(argv[i], "--weld-angle") == 0 && i + 1 < argc)
 		{
 			char* end = nullptr;
@@ -713,6 +776,22 @@ int main(int argc, char** argv)
 	{
 		std::fprintf(stderr, "df3convert: write failed: %s\n", err.c_str());
 		return 1;
+	}
+
+	if (!navOutPath.empty())
+	{
+		dtNavMesh navMesh;
+		df3convert::NavBuildOptions navOpt;
+		df3convert::NavBuildStats navStats;
+		std::vector<uint8_t> navBytes;
+		if (!df3convert::BuildNavMeshFromWorld(world, navOpt, navMesh, &navStats, err) ||
+			!dfnav::Write(navMesh, navBytes, err) || !WriteFileBytes(navOutPath, navBytes, err))
+		{
+			std::fprintf(stderr, "df3convert: nav build/write failed: %s\n", err.c_str());
+			return 1;
+		}
+		std::printf("df3convert: wrote %s (tiles=%u polys=%u bytes=%zu)\n", navOutPath.c_str(), navStats.builtTiles,
+					navStats.totalPolys, navBytes.size());
 	}
 
 	std::printf("df3convert: wrote %s (clusters=%u verts=%u tris=%u brushes=%u colMeshes=%u welded=%u lmPages=%u "

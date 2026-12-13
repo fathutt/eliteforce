@@ -37,6 +37,7 @@ add_library(df3_convert_lib STATIC
 	"${CMAKE_CURRENT_SOURCE_DIR}/level_src.cpp"
 	"${CMAKE_CURRENT_SOURCE_DIR}/mesh_opt.cpp"
 	"${CMAKE_CURRENT_SOURCE_DIR}/model_compile.cpp"
+	"${CMAKE_CURRENT_SOURCE_DIR}/nav_build.cpp"
 	"${CMAKE_SOURCE_DIR}/src/asset/dfw.cpp"
 	"${CMAKE_SOURCE_DIR}/src/asset/dfl.cpp"
 	"${CMAKE_SOURCE_DIR}/src/asset/dfo.cpp"
