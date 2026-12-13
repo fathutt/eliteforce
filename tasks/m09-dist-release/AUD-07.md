@@ -5,7 +5,6 @@ status: pending
 effort: m
 tags: ["aud", "аудит"]
 phase: "m09-dist-release"
-dependencies: ["ICA-09"]
 ---
 
 ## Задача

@@ -5,7 +5,7 @@ status: pending
 effort: m
 tags: ["sav"]
 phase: "m04-core-clean"
-dependencies: ["ENG-13", "ICA-09"]
+dependencies: ["ENG-13"]
 ---
 
 ## Задача

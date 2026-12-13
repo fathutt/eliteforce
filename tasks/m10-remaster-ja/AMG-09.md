@@ -5,7 +5,7 @@ status: pending
 effort: l
 tags: ["amg", "геймплей", "owner"]
 phase: "m10-remaster-ja"
-dependencies: ["CAM-03", "FMT-16", "ICA-09", "MDL-1"]
+dependencies: ["CAM-03", "FMT-16", "MDL-1"]
 ---
 
 ## Задача

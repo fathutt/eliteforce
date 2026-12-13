@@ -5,7 +5,7 @@ status: pending
 effort: m
 tags: ["eng", "ядро"]
 phase: "m01-slice-d2"
-dependencies: ["ENG-17", "ICA-09"]
+dependencies: ["ENG-17"]
 ---
 
 ## Задача

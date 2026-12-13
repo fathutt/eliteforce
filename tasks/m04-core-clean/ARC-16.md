@@ -5,7 +5,6 @@ status: pending
 effort: s
 tags: ["arc", "архитектура"]
 phase: "m04-core-clean"
-dependencies: ["ICA-09"]
 ---
 
 ## Задача
