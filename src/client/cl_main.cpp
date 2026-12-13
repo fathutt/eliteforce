@@ -39,7 +39,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "platform/sys/sys_loadlib.h"
 #include "core/saved_game.h"
 
-#define	RETRANSMIT_TIMEOUT	3000	// time between connection packet retransmits
+#define	RETRANSMIT_TIMEOUT	3000000LL	// time between connection packet retransmits (usec)
 
 
 cvar_t	*cl_nodelta;
@@ -256,7 +256,7 @@ void CL_MapLoading( void ) {
 		memset( cls.updateInfoString, 0, sizeof( cls.updateInfoString ) );
 //		memset( clc.serverMessage, 0, sizeof( clc.serverMessage ) );
 		memset( &cl.gameState, 0, sizeof( cl.gameState ) );
-		clc.lastPacketSentTime = -9999;
+		clc.lastPacketSentTime = -9999000LL;
 		SCR_UpdateScreen();
 	} else {
 		// clear nextmap so the cinematic shutdown doesn't execute it
@@ -623,7 +623,7 @@ void CL_DisconnectPacket( netadr_t from ) {
 
 	// if we have received packets within three seconds, ignore it
 	// (it might be a malicious spoof)
-	if ( cls.realtime - clc.lastPacketTime < 3000 ) {
+	if ( cls.realtime - clc.lastPacketTime < DF3_MsToUs( 3000 ) ) {
 		return;
 	}
 
@@ -664,7 +664,7 @@ void CL_ConnectionlessPacket( netadr_t from, msg_t *msg ) {
 			clc.challenge = atoi(Cmd_Argv(1));
 			cls.state = CA_CHALLENGING;
 			clc.connectPacketCount = 0;
-			clc.connectTime = -99999;
+			clc.connectTime = -99999000LL;
 
 			// take this address as the new server address.  This allows
 			// a server proxy to hand off connections to multiple servers
@@ -691,7 +691,7 @@ void CL_ConnectionlessPacket( netadr_t from, msg_t *msg ) {
 		}
 		Netchan_Setup (NS_CLIENT, &clc.netchan, from, Cvar_VariableIntegerValue( "net_qport" ) );
 		cls.state = CA_CONNECTED;
-		clc.lastPacketSentTime = -9999;		// send first packet immediately
+		clc.lastPacketSentTime = -9999000LL;		// send first packet immediately
 		return;
 	}
 
@@ -776,7 +776,7 @@ void CL_CheckTimeout( void ) {
 	if ( ( !CL_CheckPaused() || !sv_paused->integer )
 //		&& cls.state >= CA_CONNECTED && cls.state != CA_CINEMATIC
 		&& cls.state >= CA_CONNECTED && (cls.state != CA_CINEMATIC && !CL_IsRunningInGameCinematic())
-		&& cls.realtime - clc.lastPacketTime > cl_timeout->value*1000) {
+		&& cls.realtime - clc.lastPacketTime > (int64_t)( cl_timeout->value * (float)DF3_USEC_PER_SEC ) ) {
 		if (++cl.timeoutcount > 5) {	// timeoutcount saves debugger
 			Com_Printf ("\nServer connection timed out.\n");
 			CL_Disconnect ();
@@ -835,10 +835,9 @@ CL_Frame
 
 ==================
 */
-extern cvar_t	*cl_newClock;
 static unsigned int frameCount;
-float avgFrametime=0.0;
-void CL_Frame ( int msec,float fractionMsec ) {
+double avgFrametime=0.0;
+void CL_Frame ( int64_t usec ) {
 
 	if ( !com_cl_running->integer ) {
 		return;
@@ -868,45 +867,35 @@ void CL_Frame ( int msec,float fractionMsec ) {
 		}
 		// fixed time for next frame
 		if (cl_avidemo->integer > 0) {
-			msec = 1000 / cl_avidemo->integer;
+			usec = DF3_USEC_PER_SEC / cl_avidemo->integer;
 		} else {
-			msec = 1000 / -cl_avidemo->integer;
+			usec = DF3_USEC_PER_SEC / -cl_avidemo->integer;
 		}
 	}
 
-	// save the msec before checking pause
-	cls.realFrametime = msec;
+	// save the usec before checking pause
+	cls.realFrametime = usec;
 
 	// decide the simulation time
-	cls.frametime = msec;
+	cls.frametime = usec;
 	if(cl_framerate->integer)
 	{
-		avgFrametime+=msec;
+		avgFrametime += (double)usec;
 		char mess[256];
 		if(!(frameCount&0x1f))
 		{
-			Com_sprintf(mess,"Frame rate=%f\n\n",1000.0f*(1.0/(avgFrametime/32.0f)));
+			Com_sprintf(mess,"Frame rate=%f\n\n",1000000.0*(1.0/(avgFrametime/32.0)));
 	//		OutputDebugString(mess);
 			// "%s", not mess: mess is built at run time and a per cent sign in it
 			// made Com_Printf read arguments nobody passed.
 			Com_Printf("%s", mess);
-			avgFrametime=0.0f;
+			avgFrametime=0.0;
 		}
 		frameCount++;
 	}
-	cls.frametimeFraction=fractionMsec;
-	cls.realtime += msec;
-	cls.realtimeFraction+=fractionMsec;
-	if (cls.realtimeFraction>=1.0f)
-	{
-		if (cl_newClock&&cl_newClock->integer)
-		{
-			cls.realtime++;
-		}
-		cls.realtimeFraction-=1.0f;
-	}
+	cls.realtime += usec;
 	if ( cl_timegraph->integer ) {
-		SCR_DebugGraph ( cls.realFrametime * 0.25, 0 );
+		SCR_DebugGraph ( (float)cls.realFrametime * 0.00025f, 0 );
 	}
 
 	// see if we need to update any userinfo
@@ -1126,11 +1115,6 @@ qboolean *get_gbAlreadyDoingLoad( void )
 	return &gbAlreadyDoingLoad;
 }
 
-int get_com_frameTime( void )
-{
-	return com_frameTime;
-}
-
 void *CL_Malloc(int iSize, memtag_t eTag, qboolean bZeroit, int iAlign)
 {
     return Z_Malloc(iSize, eTag, bZeroit);
@@ -1206,7 +1190,6 @@ void CL_Init( void ) {
 	cls.state = CA_DISCONNECTED;	// no longer CA_UNINITIALIZED
 	//cls.keyCatchers = KEYCATCH_CONSOLE;
 	cls.realtime = 0;
-	cls.realtimeFraction=0.0f;	// fraction of a msec accumulated
 
 	CL_InitInput ();
 

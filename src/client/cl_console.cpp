@@ -351,8 +351,8 @@ Con_ToggleMenu_f
 ===================
 */
 void Con_ToggleMenu_f( void ) {
-	CL_KeyEvent( A_ESCAPE, qtrue, Sys_Milliseconds() );
-	CL_KeyEvent( A_ESCAPE, qfalse, Sys_Milliseconds() );
+	CL_KeyEvent( A_ESCAPE, qtrue, Sys_Microseconds() );
+	CL_KeyEvent( A_ESCAPE, qfalse, Sys_Microseconds() );
 }
 
 /*
@@ -951,7 +951,7 @@ void Con_DrawInput (void) {
 
 	// And the cursor, at the width of everything left of it rather than at a
 	// multiple of a character width - there is no such multiple now.
-	if ( ( (int)( cls.realtime >> 8 ) & 1 ) == 0 ) {
+	if ( ( ( (int)( cls.realtime / DF3_USEC_PER_MSEC ) >> 8 ) & 1 ) == 0 ) {
 		char left[MAX_EDIT_LINE];
 		int cursor = g_consoleField.cursor - prestep;
 		if ( cursor < 0 ) {
@@ -999,7 +999,7 @@ void Con_DrawNotify (void)
 	int		v;
 	conChar_t		*text;
 	int		i;
-	int		time;
+	int64_t	time;
 
 	// ZERO SECONDS MEANS NONE, and it did not.
 	//
@@ -1036,7 +1036,7 @@ void Con_DrawNotify (void)
 		if (time == 0)
 			continue;
 		time = cls.realtime - time;
-		if (time > con_notifytime->value*1000)
+		if (time > (int64_t)(con_notifytime->value * (float)DF3_USEC_PER_SEC))
 			continue;
 		text = con.text + (i % con.totallines)*con.rowwidth;
 		int lineLimit = con.rowwidth;
@@ -1262,14 +1262,14 @@ void Con_RunConsole (void) {
 	// scroll towards the destination height
 	if (con.finalFrac < con.displayFrac)
 	{
-		con.displayFrac -= con_conspeed->value*cls.realFrametime*0.001;
+		con.displayFrac -= con_conspeed->value*(double)cls.realFrametime*1e-6;
 		if (con.finalFrac > con.displayFrac)
 			con.displayFrac = con.finalFrac;
 
 	}
 	else if (con.finalFrac > con.displayFrac)
 	{
-		con.displayFrac += con_conspeed->value*cls.realFrametime*0.001;
+		con.displayFrac += con_conspeed->value*(double)cls.realFrametime*1e-6;
 		if (con.finalFrac < con.displayFrac)
 			con.displayFrac = con.finalFrac;
 	}

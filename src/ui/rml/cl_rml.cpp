@@ -108,7 +108,7 @@ public:
 	// between an interface that pauses with the game and one that does not.
 	double GetElapsedTime() override
 	{
-		return (double)Com_Milliseconds() * 0.001;
+		return (double)Com_Microseconds() * 1e-6;
 	}
 
 	bool LogMessage( Rml::Log::Type type, const Rml::String &message ) override
@@ -250,7 +250,7 @@ static Rml::ElementDocument		*rml_menu;
 
 // The screen that is fading out, and when it started. See CL_RmlMenu.
 static Rml::ElementDocument		*rml_menu_closing;
-static int						rml_menu_closing_at;
+static int64_t					rml_menu_closing_at;
 static char						rml_menu_closing_name[MAX_QPATH];
 static char						rml_menu_name[MAX_QPATH];
 static char						rml_menu_failed[MAX_QPATH];
@@ -1170,7 +1170,7 @@ public:
 		refdef.height = (int)( size.y * sy );
 		refdef.fov_x = 45;
 		refdef.fov_y = 45;
-		refdef.time = cls.realtime;
+		refdef.time = DF3_UsToMs( cls.realtime );
 
 		// A MAN-SIZED BOX when nobody can be asked.
 		//
@@ -1327,7 +1327,7 @@ public:
 					re.G2API_SetBoneAnim( &ghoul2[0], "model_root",
 						found.firstFrame, found.firstFrame + found.numFrames,
 						flags, 50.0f / (float)found.frameLerp,
-						cls.realtime, -1, 150 );
+						DF3_UsToMs( cls.realtime ), -1, 150 );
 
 					// SAID, and the frame range is the reason.
 					//
@@ -4114,7 +4114,7 @@ static void CL_RmlConsole( void )
 	}
 
 	CL_RmlSetText( rml_console, "fps",
-		va( "%i", (int)( 1000.0f / (float)( cls.frametime > 0 ? cls.frametime : 1 ) ) ) );
+		va( "%i", (int)( 1000000.0 / (double)( cls.frametime > 0 ? cls.frametime : 1 ) ) ) );
 
 	CL_RmlUpdateOptions( rml_console, UI_SET_DEBUG, qfalse );
 }
@@ -4143,7 +4143,7 @@ static void CL_RmlInspector( void )
 	}
 
 	CL_RmlSetText( rml_inspector, "fps",
-		va( "%i", (int)( 1000.0f / (float)( cls.frametime > 0 ? cls.frametime : 1 ) ) ) );
+		va( "%i", (int)( 1000000.0 / (double)( cls.frametime > 0 ? cls.frametime : 1 ) ) ) );
 
 	// Raw values: this is the panel somebody reads while debugging, and
 	// "shadow filter 4" says more there than "shadow filter 4x" would.
@@ -4667,8 +4667,8 @@ static void CL_RmlKey_f( void )
 		//
 		// Down and up both, because a screen that only ever sees half a press
 		// is a screen the bench has not actually exercised.
-		CL_KeyEvent( keys[i].key, qtrue, Sys_Milliseconds() );
-		CL_KeyEvent( keys[i].key, qfalse, Sys_Milliseconds() );
+		CL_KeyEvent( keys[i].key, qtrue, Sys_Microseconds() );
+		CL_KeyEvent( keys[i].key, qfalse, Sys_Microseconds() );
 
 		Com_Printf( "inspector_key: %s\n", keys[i].name );
 		return;
@@ -5404,7 +5404,7 @@ static void CL_RmlMenu( void )
 	// screen that is leaving. It is on the way out; it should not still be
 	// taking input.
 	if ( rml_menu_closing ) {
-		if ( cls.realtime - rml_menu_closing_at < CL_RmlFadeMs() ) {
+		if ( cls.realtime - rml_menu_closing_at < DF3_MsToUs( CL_RmlFadeMs() ) ) {
 			return;
 		}
 
@@ -5413,7 +5413,7 @@ static void CL_RmlMenu( void )
 		// after an instant close and the frame after a finished fade are the
 		// same frame. The number is what a check reads.
 		Com_Printf( "RmlUi: %s closed after %i ms\n", rml_menu_closing_name,
-			cls.realtime - rml_menu_closing_at );
+			DF3_UsToMs( cls.realtime - rml_menu_closing_at ) );
 
 		rml_menu_closing->Close();
 		rml_menu_closing = NULL;

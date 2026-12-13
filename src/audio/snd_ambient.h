@@ -75,7 +75,7 @@ typedef struct ambientSet_s
 	int				radius;							//NOTENOTE: -1 is global
 	int				masterVolume;					//Used for fading ambient sets (not a byte to prevent wrapping)
 	int				id;								//Used for easier referencing of sets
-	int				fadeTime;						//When the fade was started on this set
+	int64_t			fadeTime;						//When the fade was started on this set (usec)
 } ambientSet_t;
 
 // Classes

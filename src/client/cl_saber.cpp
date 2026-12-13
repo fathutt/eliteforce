@@ -616,7 +616,7 @@ static qboolean CL_SaberBladeAt( CGhoul2Info_v &ghoul2, int saberModel,
 	}
 
 	re.G2API_GetBoltMatrix( ghoul2, saberModel, bolt, &boltMatrix, angles,
-		origin, cls.realtime, NULL, vec3_origin );
+		origin, DF3_UsToMs( cls.realtime ), NULL, vec3_origin );
 
 	// A LOCAL AND THEN A COPY, because the parameter is a pointer.
 	//

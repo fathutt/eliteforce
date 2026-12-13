@@ -54,10 +54,10 @@ static_assert( (int)DF3_AMB_NUM_SETS == (int)NUM_AS_SETS
 //Current set and old set for crossfading
 static int	currentSet	= -1;
 static int oldSet		= -1;
-static int crossDelay	= 1000;	//1 second
+static int64_t crossDelay	= DF3_USEC_PER_SEC;	//1 second
 
-static int currentSetTime = 0;
-static int oldSetTime = 0;
+static int64_t currentSetTime = 0;
+static int64_t oldSetTime = 0;
 
 // Globals for debug purposes
 static int		numSets	= 0;
@@ -485,7 +485,7 @@ static void AS_UpdateSetVolumes( void ) {
 	}
 
 	float scale;
-	int deltaTime;
+	int64_t deltaTime;
 	if ( current->masterVolume < MAX_SET_VOLUME ) {
 		deltaTime = cls.realtime - current->fadeTime;
 		scale = ((float)(deltaTime)/(float)(crossDelay));
@@ -595,8 +595,8 @@ static void AS_PlayLocalSet( vec3_t listener_origin, vec3_t origin, const ambien
 		S_AddAmbientLoopingSound( origin, volume, set->loopedWave );
 	}
 
-	//Check the time to start another one-shot subwave
-	int time = cl.serverTime;
+	//Check the time to start another one-shot subwave (cgame boundary: msec until ENG-13)
+	int time = DF3_UsToMs( cl.serverTime );
 	if ( ( time - *lastTime ) < ( ( Q_irand( set->time_start, set->time_end ) ) * 1000 ) ) {
 		return;
 	}
@@ -623,7 +623,7 @@ Alters lastTime to reflect the time updates.
 -------------------------
 */
 
-static void AS_PlayAmbientSet( vec3_t origin, const ambientSet_t *set, int *lastTime ) {
+static void AS_PlayAmbientSet( vec3_t origin, const ambientSet_t *set, int64_t *lastTime ) {
 	//Make sure it's valid
 	if ( !set ) {
 		return;
@@ -635,8 +635,8 @@ static void AS_PlayAmbientSet( vec3_t origin, const ambientSet_t *set, int *last
 	}
 
 	//Check the time to start another one-shot subwave
-	int time = cls.realtime;
-	if ( ( time - *lastTime ) < ( ( Q_irand( set->time_start, set->time_end ) ) * 1000 ) ) {
+	int64_t time = cls.realtime;
+	if ( ( time - *lastTime ) < ( (int64_t)( Q_irand( set->time_start, set->time_end ) ) * DF3_USEC_PER_SEC ) ) {
 		return;
 	}
 
@@ -698,12 +698,12 @@ S_AddLocalSet
 
 int S_AddLocalSet( const char *name, vec3_t listener_origin, vec3_t origin, int entID, int time ) {
 	if ( !aSets ) {
-		return cl.serverTime;
+		return DF3_UsToMs( cl.serverTime );
 	}
 
 	const ambientSet_t *set = aSets->GetSet( name );
 	if ( !set ) {
-		return cl.serverTime;
+		return DF3_UsToMs( cl.serverTime );
 	}
 
 	int currentTime = time;

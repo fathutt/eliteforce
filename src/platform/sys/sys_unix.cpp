@@ -142,6 +142,11 @@ int Sys_Milliseconds2( void )
     return Sys_Milliseconds();
 }
 
+int64_t Sys_Microseconds( void )
+{
+	return Sys_Nanoseconds() / 1000LL;
+}
+
 // The same counter with the division left off. See the note in sys_public.h.
 int64_t Sys_Nanoseconds( void )
 {

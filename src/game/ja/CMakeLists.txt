@@ -95,7 +95,6 @@ set(JAGameCommonFiles
 	"${SrcDir}/core/tri_coll_test.cpp"
 	"${SrcDir}/core/sstring.h"
 	"${SrcDir}/core/tags.h"
-	"${SrcDir}/core/timing.h"
 	"${SrcDir}/core/q_shared.cpp"
 	"${SrcDir}/core/q_shared.h"
 	"${SrcDir}/core/i_saved_game.h"

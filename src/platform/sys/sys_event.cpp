@@ -90,7 +90,7 @@ sysEvent_t Sys_GetEvent( void ) {
 	// create an empty event to return
 
 	memset( &ev, 0, sizeof( ev ) );
-	ev.evTime = Sys_Milliseconds();
+	ev.evTime = Sys_Microseconds();
 
 	return ev;
 }
@@ -104,11 +104,11 @@ Ptr should either be null, or point to a block of data that can
 be freed by the game later.
 ================
 */
-void Sys_QueEvent( int evTime, sysEventType_t evType, int value, int value2, int ptrLength, void *ptr ) {
+void Sys_QueEvent( int64_t evTime, sysEventType_t evType, int value, int value2, int ptrLength, void *ptr ) {
 	sysEvent_t	*ev;
 
 	if ( evTime == 0 ) {
-		evTime = Sys_Milliseconds();
+		evTime = Sys_Microseconds();
 	}
 
 	// try to combine all sequential mouse moves in one event
@@ -129,7 +129,7 @@ void Sys_QueEvent( int evTime, sysEventType_t evType, int value, int value2, int
 	ev = &eventQue[ eventHead & MASK_QUED_EVENTS ];
 
 	if ( eventHead - eventTail >= MAX_QUED_EVENTS ) {
-		Com_Printf( "Sys_QueEvent(%s,time=%i): overflow\n", Sys_EventName(evType), evTime );
+		Com_Printf( "Sys_QueEvent(%s,time=%lld): overflow\n", Sys_EventName(evType), (long long)evTime );
 		// we are discarding an event, but don't leak memory
 		if ( ev->evPtr ) {
 			Z_Free( ev->evPtr );

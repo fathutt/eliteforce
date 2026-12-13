@@ -216,7 +216,7 @@ void CL_ParseSnapshot( msg_t *msg ) {
 
 	newSnap.serverCommandNum = clc.serverCommandSequence;
 
-	newSnap.serverTime = MSG_ReadLong( msg );
+	newSnap.serverTime = MSG_ReadInt64( msg );
 
 	// if we were just unpaused, we can only *now* really let the
 	// change come into effect or the client hangs.

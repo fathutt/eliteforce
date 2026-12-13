@@ -1105,7 +1105,7 @@ CL_ParseBinding
 Execute the commands in the bind string
 ===================
 */
-void CL_ParseBinding( int key, qboolean down, unsigned time )
+void CL_ParseBinding( int key, qboolean down, int64_t time )
 {
 	char buf[ MAX_STRING_CHARS ], *p = buf, *end;
 	qboolean allCommands, allowUpCmds;
@@ -1136,8 +1136,8 @@ void CL_ParseBinding( int key, qboolean down, unsigned time )
 			// subframe corrected
 			if ( allCommands || ( allowUpCmds && !down ) ) {
 				char cmd[1024];
-				Com_sprintf( cmd, sizeof( cmd ), "%c%s %d %d\n",
-					( down ) ? '+' : '-', p + 1, key, time );
+				Com_sprintf( cmd, sizeof( cmd ), "%c%s %d %lld\n",
+					( down ) ? '+' : '-', p + 1, key, (long long)time );
 				Cbuf_AddText( cmd );
 			}
 		}
@@ -1162,7 +1162,7 @@ CL_KeyDownEvent
 Called by CL_KeyEvent to handle a keypress
 ===================
 */
-void CL_KeyDownEvent( int key, unsigned time )
+void CL_KeyDownEvent( int key, int64_t time )
 {
 	kg.keys[keynames[key].upper].down = qtrue;
 	kg.keys[keynames[key].upper].repeats++;
@@ -1262,7 +1262,7 @@ CL_KeyUpEvent
 Called by CL_KeyEvent to handle a keyrelease
 ===================
 */
-void CL_KeyUpEvent( int key, unsigned time )
+void CL_KeyUpEvent( int key, int64_t time )
 {
 	kg.keys[keynames[key].upper].repeats = 0;
 	kg.keys[keynames[key].upper].down = qfalse;
@@ -1300,7 +1300,7 @@ CL_KeyEvent
 Called by the system for both key up and key down events
 ===================
 */
-void CL_KeyEvent (int key, qboolean down, unsigned time) {
+void CL_KeyEvent (int key, qboolean down, int64_t time) {
 	// The inspector takes mouse one and two while it has the mouse, and nothing
 	// else. Everything a keyboard does still belongs to the game: a debug panel
 	// that swallowed the escape key would be a debug panel nobody could put

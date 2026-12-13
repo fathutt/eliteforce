@@ -167,4 +167,4 @@ extern int			giCachedMapDiskImageSize;
 extern char			gsCachedMapDiskImage[MAX_QPATH];
 extern qboolean		gbUsingCachedMapDataRightNow;
 extern qboolean		gbAlreadyDoingLoad;
-extern int			com_frameTime;
+extern int64_t		com_frameTime;

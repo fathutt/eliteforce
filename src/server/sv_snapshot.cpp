@@ -177,7 +177,7 @@ static void SV_WriteSnapshotToClient( client_t *client, msg_t *msg, int *outUnwr
 
 	// send over the current server time so the client can drift
 	// its view of time to try to match
-	MSG_WriteLong (msg, sv.time);
+	MSG_WriteInt64 (msg, sv.time);
 
 	// we must write a message number, because recorded demos won't have
 	// the same network message sequences

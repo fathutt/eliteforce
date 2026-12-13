@@ -36,11 +36,11 @@ typedef struct {
 	qboolean		valid;			// cleared if delta parsing was invalid
 	int				snapFlags;		// rate delayed and dropped commands
 
-	int				serverTime;		// server time the message is valid for (in msec)
+	int64_t			serverTime;		// server time the message is valid for (in usec)
 
 	int				messageNum;		// copied from netchan->incoming_sequence
 	int				deltaNum;		// messageNum the delta is from
-	int				ping;			// time from when cmdNum-1 was sent to time packet was reeceived
+	int64_t			ping;			// time from when cmdNum-1 was sent to time packet was received (in usec)
 	byte			areamask[MAX_MAP_AREA_BYTES];		// portalarea visibility bits
 
 	int				cmdNum;			// the next cmdNum the server is expecting
@@ -76,10 +76,10 @@ typedef struct {
 
 	clSnapshot_t	frame;			// latest received from server
 
-	int			serverTime;
-	int			oldServerTime;		// to prevent time from flowing bakcwards
-	int			oldFrameServerTime;	// to check tournament restarts
-	int			serverTimeDelta;	// cl.serverTime = cls.realtime + cl.serverTimeDelta
+	int64_t		serverTime;
+	int64_t		oldServerTime;		// to prevent time from flowing backwards
+	int64_t		oldFrameServerTime;	// to check tournament restarts
+	int64_t		serverTimeDelta;	// cl.serverTime = cls.realtime + cl.serverTimeDelta
 									// this value changes as net lag varies
 	qboolean	extrapolatedSnapshot;	// set if any cgame frame has been forced to extrapolate
 									// cleared when CL_AdjustTimeDelta looks at it
@@ -103,7 +103,7 @@ typedef struct {
 	int			cmdNumber;			// incremented each frame, because multiple
 									// frames may need to be packed into a single packet
 
-	int			packetTime[PACKET_BACKUP];	// cls.realtime sent, for calculating pings
+	int64_t		packetTime[PACKET_BACKUP];	// cls.realtime sent, for calculating pings (usec)
 	int			packetCmdNumber[PACKET_BACKUP];	// cmdNumber when packet was sent
 
 	// the client maintains its own idea of view angles, which are
@@ -146,11 +146,11 @@ or just a streaming cinematic.
 
 
 typedef struct {
-	int			lastPacketSentTime;			// for retransmits
-	int			lastPacketTime;
+	int64_t		lastPacketSentTime;			// for retransmits (usec)
+	int64_t		lastPacketTime;
 	char		servername[MAX_OSPATH];		// name of server from original connect
 	netadr_t	serverAddress;
-	int			connectTime;		// for connection retransmits
+	int64_t		connectTime;		// for connection retransmits (usec)
 	int			connectPacketCount;	// for display on connection dialog
 
 	int			challenge;			// from the server to use for connecting
@@ -191,12 +191,10 @@ typedef struct {
 	qboolean	cgameStarted;
 
 	int			framecount;
-	int			frametime;			// msec since last frame
-	float		frametimeFraction;	// fraction of a msec since last frame
+	int64_t		frametime;			// usec since last frame
 
-	int			realtime;			// ignores pause
-	float		realtimeFraction;	// fraction of a msec accumulated
-	int			realFrametime;		// ignoring pause, so console always works
+	int64_t		realtime;			// ignores pause (usec)
+	int64_t		realFrametime;		// ignoring pause, so console always works (usec)
 
 	// update server info
 	char		updateInfoString[MAX_INFO_STRING];
@@ -287,7 +285,7 @@ typedef struct {
 
 	int		vislines;		// in scanlines
 
-	int		times[NUM_CON_TIMES];	// cls.realtime time the line was generated
+	int64_t	times[NUM_CON_TIMES];	// cls.realtime time the line was generated (usec)
 								// for transparent notify lines
 	vec4_t	color;
 } console_t;
@@ -360,8 +358,8 @@ qboolean CL_CheckPaused(void);
 //
 typedef struct {
 	int			down[2];		// key nums holding it down
-	unsigned	downtime;		// msec timestamp
-	unsigned	msec;			// msec down this frame if both a down and up happened
+	int64_t		downtime;		// usec timestamp
+	int64_t		usec;			// usec down this frame if both a down and up happened
 	qboolean	active;			// current state
 	qboolean	wasPressed;		// set when down, not cleared when up
 } kbutton_t;

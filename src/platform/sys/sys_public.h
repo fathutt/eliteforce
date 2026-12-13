@@ -75,7 +75,7 @@ typedef enum {
 } sysEventType_t;
 
 typedef struct sysEvent_s {
-	int				evTime;
+	int64_t			evTime;
 	sysEventType_t	evType;
 	int				evValue, evValue2;
 	int				evPtrLength;	// bytes of data pointed to by evPtr, for journaling
@@ -135,6 +135,7 @@ int		Sys_Milliseconds2( void );
 //
 // int64_t and not int: nanoseconds overflow a 32-bit counter after two seconds.
 // The origin is the same first call, so the two functions agree.
+int64_t	Sys_Microseconds( void );
 int64_t	Sys_Nanoseconds( void );
 void	Sys_Sleep( int msec );
 

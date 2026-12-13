@@ -33,8 +33,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include <cmath>
 #endif
 
-unsigned	frame_msec;
-int			old_com_frameTime;
+int64_t		frame_usec;
+int64_t		old_com_frameTime;
 float cl_mPitchOverride = 0.0f;
 float cl_mYawOverride = 0.0f;
 
@@ -180,7 +180,7 @@ void IN_KeyDown( kbutton_t *b ) {
 
 	// save timestamp for partial frame summing
 	c = Cmd_Argv(2);
-	b->downtime = atoi(c);
+	b->downtime = std::strtoll( c, NULL, 10 );
 
 	b->active = qtrue;
 	b->wasPressed = qtrue;
@@ -189,7 +189,7 @@ void IN_KeyDown( kbutton_t *b ) {
 void IN_KeyUp( kbutton_t *b ) {
 	int		k;
 	const char	*c;
-	unsigned	uptime;
+	int64_t		uptime;
 
 	c = Cmd_Argv(1);
 	if ( c[0] ) {
@@ -216,11 +216,11 @@ void IN_KeyUp( kbutton_t *b ) {
 
 	// save timestamp for partial frame summing
 	c = Cmd_Argv(2);
-	uptime = atoi(c);
+	uptime = std::strtoll( c, NULL, 10 );
 	if ( uptime ) {
-		b->msec += uptime - b->downtime;
+		b->usec += uptime - b->downtime;
 	} else {
-		b->msec += frame_msec / 2;
+		b->usec += frame_usec / 2;
 	}
 
 	b->active = qfalse;
@@ -237,23 +237,23 @@ Returns the fraction of the frame that the key was down
 */
 float CL_KeyState( kbutton_t *key ) {
 	float		val;
-	int			msec;
+	int64_t		usec;
 
-	msec = key->msec;
-	key->msec = 0;
+	usec = key->usec;
+	key->usec = 0;
 
 	if ( key->active ) {
 		// still down
 		if ( !key->downtime ) {
-			msec = com_frameTime;
+			usec = com_frameTime;
 		} else {
-			msec += com_frameTime - key->downtime;
+			usec += com_frameTime - key->downtime;
 		}
 		key->downtime = com_frameTime;
 	}
 
 
-	val = (float)msec / frame_msec;
+	val = (float)usec / (float)frame_usec;
 	if ( val < 0 ) {
 		val = 0;
 	}
@@ -356,9 +356,9 @@ void CL_AdjustAngles( void ) {
 	float	speed;
 
 	if ( in_speed.active ) {
-		speed = 0.001 * cls.frametime * cl_anglespeedkey->value;
+		speed = 1e-6 * cls.frametime * cl_anglespeedkey->value;
 	} else {
-		speed = 0.001 * cls.frametime;
+		speed = 1e-6 * cls.frametime;
 	}
 
 	if ( !in_strafe.active ) {
@@ -583,7 +583,7 @@ void CL_InitMouseOwner( void )
 CL_MouseEvent
 =================
 */
-void CL_MouseEvent( int dx, int dy, int time ) {
+void CL_MouseEvent( int dx, int dy, int64_t time ) {
 	switch ( CL_MouseOwner() ) {
 	case MOUSE_RML:
 		CL_RmlMouseMove( dx, dy );
@@ -603,7 +603,7 @@ CL_JoystickEvent
 Joystick values stay set until changed
 =================
 */
-void CL_JoystickEvent( int axis, int value, int time ) {
+void CL_JoystickEvent( int axis, int value, int64_t time ) {
 	if ( axis < 0 || axis >= MAX_JOYSTICK_AXIS ) {
 		Com_Error( ERR_DROP, "CL_JoystickEvent: bad axis %i", axis );
 	}
@@ -628,9 +628,9 @@ void CL_JoystickMove( usercmd_t *cmd ) {
 	}
 
 	if ( in_speed.active ) {
-		anglespeed = 0.001 * cls.frametime * cl_anglespeedkey->value;
+		anglespeed = 1e-6 * cls.frametime * cl_anglespeedkey->value;
 	} else {
-		anglespeed = 0.001 * cls.frametime;
+		anglespeed = 1e-6 * cls.frametime;
 	}
 
 	if ( !in_strafe.active ) {
@@ -673,7 +673,7 @@ void CL_MouseMove( usercmd_t *cmd ) {
 	float	mx, my;
 	float	accelSensitivity;
 	float	rate;
-	const float	speed = static_cast<float>(frame_msec);
+	const float	speed = static_cast<float>(frame_usec) * 0.001f;
 	const float pitch = m_pitch->value;
 
 	// allow mouse smoothing
@@ -801,7 +801,7 @@ void CL_FinishMove( usercmd_t *cmd ) {
 
 	// send the current server time so the amount of movement
 	// can be determined without allowing cheating
-	cmd->serverTime = cl.serverTime;
+	cmd->serverTime = DF3_UsToMs( cl.serverTime );
 
 	for (i=0 ; i<3 ; i++) {
 		cmd->angles[i] = ANGLE2SHORT(cl.viewangles[i]);
@@ -880,17 +880,17 @@ void CL_CreateNewCommands( void ) {
 //	if ( cls.state < CA_PRIMED )
 //		return;
 
-	frame_msec = com_frameTime - old_com_frameTime;
+	frame_usec = com_frameTime - old_com_frameTime;
 
 	// if running over 1000fps, act as if each frame is 1ms
 	// prevents divisions by zero
-	if ( frame_msec < 1 )
-		frame_msec = 1;
+	if ( frame_usec < DF3_USEC_PER_MSEC )
+		frame_usec = DF3_USEC_PER_MSEC;
 
 	// if running less than 5fps, truncate the extra time to prevent
 	// unexpected moves after a hitch
-	if ( frame_msec > 200 )
-		frame_msec = 200;
+	if ( frame_usec > DF3_MsToUs( 200 ) )
+		frame_usec = DF3_MsToUs( 200 );
 
 	old_com_frameTime = com_frameTime;
 
@@ -922,7 +922,7 @@ qboolean CL_ReadyToSendPacket( void ) {
 	// if we don't have a valid gamestate yet, only send
 	// one packet a second
 	if ( cls.state != CA_ACTIVE && cls.state != CA_PRIMED
-		&& cls.realtime - clc.lastPacketSentTime < 1000 ) {
+		&& cls.realtime - clc.lastPacketSentTime < DF3_USEC_PER_SEC ) {
 		return qfalse;
 	}
 
@@ -1003,7 +1003,7 @@ void CL_WritePacket( void ) {
 		MSG_WriteLong (&buf, cl.serverId);
 
 		// write the current time
-		MSG_WriteLong (&buf, cls.realtime);
+		MSG_WriteLong (&buf, DF3_UsToMs( cls.realtime ));
 
 		// let the server know what the last messagenum we
 		// got was, so the next message can be delta compressed

@@ -1060,9 +1060,9 @@ void SV_InitGameProgs (void) {
 	// (which is recorded in the journal and replayed verbatim under journal 2).
 	const int gameSeed = (com_randomSeed && com_randomSeed->integer)
 		? com_randomSeed->integer
-		: com_frameTime;
+		: DF3_UsToMs( com_frameTime );
 	Z_TagFree(TAG_G_ALLOC);
-	ge->Init( sv_mapname->string, sv_spawntarget->string, sv_mapChecksum->integer, CM_EntityString(), sv.time, gameSeed, Com_Milliseconds(), eSavedGameJustLoaded, qbLoadTransition );
+	ge->Init( sv_mapname->string, sv_spawntarget->string, sv_mapChecksum->integer, CM_EntityString(), DF3_UsToMs( sv.time ), gameSeed, Com_Milliseconds(), eSavedGameJustLoaded, qbLoadTransition );
 
 	// clear all gentity pointers that might still be set from
 	// a previous level

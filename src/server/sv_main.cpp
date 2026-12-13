@@ -369,8 +369,8 @@ void SV_PacketEvent( netadr_t from, msg_t *msg ) {
 void SV_CheckTimeouts( void ) {
 	client_t *cl = svs.clients;
 
-	int droppoint = sv.time - 1000 * sv_timeout->integer;
-	int zombiepoint = sv.time - 1000 * sv_zombietime->integer;
+	int64_t droppoint = sv.time - DF3_USEC_PER_SEC * sv_timeout->integer;
+	int64_t zombiepoint = sv.time - DF3_USEC_PER_SEC * sv_zombietime->integer;
 
 	// message times may be wrong across a changelevel
 	if ( cl->lastPacketTime > sv.time )
@@ -572,9 +572,8 @@ static void SV_ComputeWorldCrc( unsigned int &outPlayer, unsigned int &outEntiti
 	outConfig = cfgCrc.finish();
 }
 
-extern cvar_t	*cl_newClock;
-void SV_Frame( int msec,float fractionMsec ) {
-	int		frameMsec;
+void SV_Frame( int64_t usec ) {
+	int64_t	frameUsec;
 	int		startTime=0;
 
 	// the menu kills the server with this cvar
@@ -597,9 +596,9 @@ void SV_Frame( int msec,float fractionMsec ) {
 	}
 
 	// go ahead and let time slip if the server really hitched badly
-	if ( msec > 1000 ) {
-		Com_DPrintf( "SV_Frame: Truncating msec of %i to 1000\n", msec );
-		msec = 1000;
+	if ( usec > DF3_USEC_PER_SEC ) {
+		Com_DPrintf( "SV_Frame: Truncating usec of %lld to 1000000\n", (long long)usec );
+		usec = DF3_USEC_PER_SEC;
 	}
 
 	// if it isn't time for the next frame, do nothing
@@ -608,31 +607,21 @@ void SV_Frame( int msec,float fractionMsec ) {
 		if ( clampedFps != sv_fps->integer ) {
 			Cvar_Set( "sv_fps", va( "%i", clampedFps ) );
 		}
-		frameMsec = 1000 / clampedFps;
+		int frameMsec = 1000 / clampedFps;
 		if ( frameMsec < 1 ) {
 			frameMsec = 1;
 		}
+		frameUsec = DF3_MsToUs( frameMsec );
 	}
 
-	sv.timeResidual += msec;
-	sv.timeResidualFraction+=fractionMsec;
-	if (sv.timeResidualFraction>=1.0f)
-	{
-		sv.timeResidualFraction-=1.0f;
-		if (cl_newClock&&cl_newClock->integer)
-		{
-			sv.timeResidual++;
-		}
-	}
-	if ( sv.timeResidual < frameMsec ) {
+	sv.timeResidual += usec;
+	if ( sv.timeResidual < frameUsec ) {
 		return;
 	}
 
-	// if time is about to hit the 32nd bit, restart the
-	// level, which will force the time back to zero, rather
-	// than checking for negative time wraparound everywhere.
-	// 2giga-milliseconds = 23 days, so it won't be too often
-	if ( sv.time > 0x70000000 ) {
+	// Temporary ENG-17 guard while gamecode boundary is still 32-bit msec;
+	// removed in ENG-13 once game simulation uses int64_t usec natively.
+	if ( DF3_UsToMs( sv.time ) > 0x70000000 ) {
 		SV_Shutdown( "Restarting server due to time wrapping" );
 		Com_Printf("You win.  if you can play this long and not die, you deserve to win.\n");
 		return;
@@ -655,13 +644,13 @@ void SV_Frame( int msec,float fractionMsec ) {
 //	SV_BotFrame( sv.time );
 
 	// run the game simulation in chunks
-	while ( sv.timeResidual >= frameMsec ) {
-		sv.timeResidual -= frameMsec;
-		sv.time += frameMsec;
-		re.G2API_SetTime(sv.time,G2T_SV_TIME);
+	while ( sv.timeResidual >= frameUsec ) {
+		sv.timeResidual -= frameUsec;
+		sv.time += frameUsec;
+		re.G2API_SetTime( DF3_UsToMs( sv.time ), G2T_SV_TIME );
 
 		// let everything in the world think and move
-		ge->RunFrame( sv.time );
+		ge->RunFrame( DF3_UsToMs( sv.time ) );
 
 		sv.journalTick++;
 		int hashStride = 0;

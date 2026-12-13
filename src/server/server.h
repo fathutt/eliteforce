@@ -66,10 +66,9 @@ typedef struct {
 	serverState_t	state;
 	int				serverId;			// changes each server start
 	int				snapshotCounter;	// incremented for each snapshot built
-	int				time;				// all entities are correct for this time		// These 2 saved out
-	int				timeResidual;		// <= 1000 / sv_frame->value					//   during savegame.
-	float			timeResidualFraction;	// fraction of a msec accumulated
-	int				nextFrameTime;		// when time > nextFrameTime, process world		// this doesn't get used anywhere! -Ste
+	int64_t			time;				// all entities are correct for this time (usec) // These 2 saved out
+	int64_t			timeResidual;		// <= 1000000 / sv_fps (usec)                    //   during savegame.
+	int64_t			nextFrameTime;		// when time > nextFrameTime, process world      // this doesn't get used anywhere! -Ste
 	unsigned int	journalTick;		// server simulation ticks elapsed on this map (DET-10)
 	char			*configstrings[MAX_CONFIGSTRINGS];
 	//
@@ -94,8 +93,8 @@ typedef struct {
 	int				first_entity;		// into the circular sv_packet_entities[]
 										// the entities MUST be in increasing state number
 										// order, otherwise the delta compression will fail
-	int				messageSent;		// time the message was transmitted
-	int				messageAcked;		// time the message was acked
+	int64_t			messageSent;		// time the message was transmitted (usec)
+	int64_t			messageAcked;		// time the message was acked (usec)
 	int				messageSize;		// used to rate drop packets
 } clientSnapshot_t;
 
@@ -129,8 +128,8 @@ typedef struct client_s {
 	int				downloadsize;		// total bytes (can't use EOF because of paks)
 	int				downloadcount;		// bytes sent
 	int				deltaMessage;		// frame last client usercmd message
-	int				lastPacketTime;		// sv.time when packet was last received
-	int				lastConnectTime;	// sv.time when connection started
+	int64_t			lastPacketTime;		// sv.time when packet was last received (usec)
+	int64_t			lastConnectTime;	// sv.time when connection started (usec)
 	qboolean		droppedCommands;	// true if enough pakets to pass the cl_packetdup were dropped
 	int				timeoutCount;		// must timeout a few frames in a row so debugging doesn't break
 	clientSnapshot_t	frames[PACKET_BACKUP];	// updates can be delta'd from here
@@ -143,7 +142,7 @@ typedef struct client_s {
 typedef struct {
 	netadr_t	adr;
 	int			challenge;
-	int			time;
+	int64_t		time;
 } challenge_t;
 
 // this structure will be cleared only when the game dll changes

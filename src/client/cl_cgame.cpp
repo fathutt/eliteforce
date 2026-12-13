@@ -159,7 +159,7 @@ CL_GetCurrentSnapshotNumber
 */
 void	CL_GetCurrentSnapshotNumber( int *snapshotNumber, int *serverTime ) {
 	*snapshotNumber = cl.frame.messageNum;
-	*serverTime = cl.frame.serverTime;
+	*serverTime = DF3_UsToMs( cl.frame.serverTime );
 }
 
 /*
@@ -195,7 +195,7 @@ qboolean	CL_GetSnapshot( int snapshotNumber, snapshot_t *snapshot ) {
 	// write the snapshot
 	snapshot->snapFlags = clSnap->snapFlags;
 	snapshot->serverCommandSequence = clSnap->serverCommandNum;
-	snapshot->serverTime = clSnap->serverTime;
+	snapshot->serverTime = DF3_UsToMs( clSnap->serverTime );
 	memcpy( snapshot->areamask, clSnap->areamask, sizeof( snapshot->areamask ) );
 	snapshot->cmdNum = clSnap->cmdNum;
 	snapshot->ps = clSnap->ps;
@@ -1202,13 +1202,9 @@ CL_CGameRendering
 =====================
 */
 void CL_CGameRendering( stereoFrame_t stereo ) {
-	int timei=cl.serverTime;
-	if (timei>60)
-	{
-		timei-=0;
-	}
-	re.G2API_SetTime(cl.serverTime,G2T_CG_TIME);
-	VM_Call( CG_DRAW_ACTIVE_FRAME,timei, stereo, qfalse );
+	const int timei = DF3_UsToMs( cl.serverTime );
+	re.G2API_SetTime( timei, G2T_CG_TIME );
+	VM_Call( CG_DRAW_ACTIVE_FRAME, timei, stereo, qfalse );
 //	VM_Debug( 0 );
 }
 
@@ -1232,42 +1228,16 @@ during times of significant packet loss.
 =================
 */
 
-#define	RESET_TIME	300
+#define	RESET_TIME	300000LL
 
 void CL_AdjustTimeDelta( void ) {
-/*
-	cl.newSnapshots = qfalse;
-	// if the current time is WAY off, just correct to the current value
-	if ( cls.realtime + cl.serverTimeDelta < cl.frame.serverTime - RESET_TIME
-		|| cls.realtime + cl.serverTimeDelta > cl.frame.serverTime + RESET_TIME  ) {
-		cl.serverTimeDelta = cl.frame.serverTime - cls.realtime;
-		cl.oldServerTime = cl.frame.serverTime;
-		if ( cl_showTimeDelta->integer ) {
-			Com_Printf( "<RESET> " );
-		}
-	}
-
-	// if any of the frames between this and the previous snapshot
-	// had to be extrapolated, nudge our sense of time back a little
-	if ( cl.extrapolatedSnapshot ) {
-		cl.extrapolatedSnapshot = qfalse;
-		cl.serverTimeDelta -= 2;
-	} else {
-		// otherwise, move our sense of time forward to minimize total latency
-		cl.serverTimeDelta++;
-	}
-
-	if ( cl_showTimeDelta->integer ) {
-		Com_Printf( "%i ", cl.serverTimeDelta );
-	}
-*/
-	int		newDelta;
-	int		deltaDelta;
+	int64_t	newDelta;
+	int64_t	deltaDelta;
 
 	cl.newSnapshots = qfalse;
 
 	newDelta = cl.frame.serverTime - cls.realtime;
-	deltaDelta = abs( newDelta - cl.serverTimeDelta );
+	deltaDelta = std::llabs( newDelta - cl.serverTimeDelta );
 
 	if ( deltaDelta > RESET_TIME ) {
 		cl.serverTimeDelta = newDelta;
@@ -1276,7 +1246,7 @@ void CL_AdjustTimeDelta( void ) {
 		if ( cl_showTimeDelta->integer ) {
 			Com_Printf( "<RESET> " );
 		}
-	} else if ( deltaDelta > 100 ) {
+	} else if ( deltaDelta > DF3_MsToUs( 100 ) ) {
 		// fast adjust, cut the difference in half
 		if ( cl_showTimeDelta->integer ) {
 			Com_Printf( "<FAST> " );
@@ -1291,16 +1261,16 @@ void CL_AdjustTimeDelta( void ) {
 		if ( com_timescale->value == 0 || com_timescale->value == 1 ) {
 			if ( cl.extrapolatedSnapshot ) {
 				cl.extrapolatedSnapshot = qfalse;
-				cl.serverTimeDelta -= 2;
+				cl.serverTimeDelta -= DF3_MsToUs( 2 );
 			} else {
 				// otherwise, move our sense of time forward to minimize total latency
-				cl.serverTimeDelta++;
+				cl.serverTimeDelta += DF3_MsToUs( 1 );
 			}
 		}
 	}
 
 	if ( cl_showTimeDelta->integer ) {
-		Com_Printf( "%i ", cl.serverTimeDelta );
+		Com_Printf( "%lld ", (long long)cl.serverTimeDelta );
 	}
 }
 
@@ -1374,7 +1344,7 @@ void CL_SetCGameTime( void ) {
 	// cl_timeNudge is a user adjustable cvar that allows more
 	// or less latency to be added in the interest of better
 	// smoothness or better responsiveness.
-	cl.serverTime = cls.realtime + cl.serverTimeDelta - cl_timeNudge->integer;
+	cl.serverTime = cls.realtime + cl.serverTimeDelta - DF3_MsToUs( cl_timeNudge->integer );
 
 	// guarantee that time will never flow backwards, even if
 	// serverTimeDelta made an adjustment or cl_timeNudge was changed
@@ -1385,7 +1355,7 @@ void CL_SetCGameTime( void ) {
 
 	// note if we are almost past the latest frame (without timeNudge),
 	// so we will try and adjust back a bit when the next snapshot arrives
-	if ( cls.realtime + cl.serverTimeDelta >= cl.frame.serverTime - 5 ) {
+	if ( cls.realtime + cl.serverTimeDelta >= cl.frame.serverTime - DF3_MsToUs( 5 ) ) {
 		cl.extrapolatedSnapshot = qtrue;
 	}
 

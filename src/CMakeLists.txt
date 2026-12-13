@@ -209,7 +209,6 @@ set(EngineLibraries ${EngineLibraries} Threads::Threads)
 		"${SrcDir}/core/qfiles.h"
 		"${SrcDir}/core/qcommon.h"
 		"${SrcDir}/core/game_version.h"
-		"${SrcDir}/core/timing.h"
 		"${SrcDir}/core/MiniHeap.h"
 
 		"${SrcDir}/core/i_saved_game.h"

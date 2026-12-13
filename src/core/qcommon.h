@@ -78,6 +78,7 @@ void MSG_WriteBits( msg_t *msg, int value, int bits );
 void MSG_WriteByte (msg_t *sb, int c);
 void MSG_WriteShort (msg_t *sb, int c);
 void MSG_WriteLong (msg_t *sb, int c);
+void MSG_WriteInt64 (msg_t *sb, int64_t c);
 void MSG_WriteString (msg_t *sb, const char *s);
 
 void	MSG_BeginReading (msg_t *sb);
@@ -87,6 +88,7 @@ int		MSG_ReadBits( msg_t *msg, int bits );
 int		MSG_ReadByte (msg_t *sb);
 int		MSG_ReadShort (msg_t *sb);
 int		MSG_ReadLong (msg_t *sb);
+int64_t	MSG_ReadInt64 (msg_t *sb);
 char	*MSG_ReadString (msg_t *sb);
 char	*MSG_ReadStringLine (msg_t *sb);
 void	MSG_ReadData (msg_t *sb, void *buffer, int size);
@@ -680,8 +682,9 @@ void 		QDECL Com_DPrintf( const char *fmt, ... ) Q_PRINTF_FORMAT( 1, 2 );
 void 		QDECL Com_OPrintf( const char *msg, ... );
 void 		NORETURN QDECL Com_Error( int code, const char *fmt, ... ) Q_PRINTF_FORMAT( 2, 3 );
 void 		NORETURN Com_Quit_f( void );
-int			Com_EventLoop( void );
-int			Com_Milliseconds( void );	// will be journaled properly
+int64_t		Com_EventLoop( void );
+int64_t		Com_Microseconds( void );	// will be journaled properly
+int			Com_Milliseconds( void );	// temporary ENG-17 ms bridge over Com_Microseconds
 uint32_t	Com_BlockChecksum( const void *buffer, int length );
 int			Com_Filter(const char *filter, const char *name, int casesensitive);
 int			Com_FilterPath(const char *filter, const char *name, int casesensitive);
@@ -730,7 +733,7 @@ extern	int		timeInTrace;
 extern	int		timeInPVSCheck;
 extern	int		numTraces;
 
-extern	int		com_frameTime;
+extern	int64_t	com_frameTime;
 
 extern	qboolean	com_errorEntered;
 
@@ -739,8 +742,9 @@ extern	fileHandle_t	com_journalDataFile;
 extern	cvar_t			*com_journal;	// 0 off, 1 record, 2 play back; see Com_InitJournaling
 extern	cvar_t			*com_randomSeed;
 int		Com_JournalSeed( int seed );
+qboolean Com_VerifyMsCompatEnabled( void );
 qboolean Com_JournalWorldHashActive( int *outStride );
-void	Com_JournalWorldHash( const char *mapName, int svTime, unsigned int tickIndex,
+void	Com_JournalWorldHash( const char *mapName, int64_t svTime, unsigned int tickIndex,
 			unsigned int crcPlayer, unsigned int crcEntities, unsigned int crcConfig );
 
 /*
@@ -825,9 +829,9 @@ void CL_InitKeyCommands( void );
 void CL_Init( void );
 void CL_Disconnect( void );
 void CL_Shutdown( void );
-void CL_Frame( int msec,float fractionMsec );
+void CL_Frame( int64_t usec );
 qboolean CL_GameCommand( void );
-void CL_KeyEvent (int key, qboolean down, unsigned time);
+void CL_KeyEvent (int key, qboolean down, int64_t time);
 
 void CL_CharEvent( int key );
 // char events are for field typing, not game control
@@ -844,9 +848,9 @@ void CL_UpdateMouseOwner( void );
 void CL_InitMouseOwner( void );
 const char *CL_MouseOwnerName( void );
 
-void CL_MouseEvent( int dx, int dy, int time );
+void CL_MouseEvent( int dx, int dy, int64_t time );
 
-void CL_JoystickEvent( int axis, int value, int time );
+void CL_JoystickEvent( int axis, int value, int64_t time );
 
 void CL_PacketEvent( netadr_t from, msg_t *msg );
 
@@ -901,7 +905,7 @@ void SCR_DebugGraph (float value, int color);	// FIXME: move logging to common?
 //
 void SV_Init( void );
 void SV_Shutdown( const char *finalmsg);
-void SV_Frame( int msec,float fractionMsec);
+void SV_Frame( int64_t usec );
 void SV_PacketEvent( netadr_t from, msg_t *msg );
 qboolean SV_GameCommand( void );
 qboolean SV_GetHotReloadViewpos( char *mapName, int mapNameSize, int *serverId, vec3_t origin, vec3_t angles );

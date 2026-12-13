@@ -34,6 +34,14 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "core/q_string.h"
 // The numbers that differ between Jedi Outcast and Jedi Academy, in one table.
 #include "core/game_limits.h"
+#include <cstdint>
+
+// TIME-01 / ENG-17: internal engine clocks use signed int64_t microseconds.
+constexpr int64_t DF3_USEC_PER_MSEC = 1000LL;
+constexpr int64_t DF3_USEC_PER_SEC  = 1000000LL;
+
+inline constexpr int64_t DF3_MsToUs( int64_t ms ) { return ms * DF3_USEC_PER_MSEC; }
+inline constexpr int DF3_UsToMs( int64_t us ) { return static_cast<int>( us / DF3_USEC_PER_MSEC ); }
 
 #ifdef _MSC_VER
 

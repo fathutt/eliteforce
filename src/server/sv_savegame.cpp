@@ -880,7 +880,8 @@ static const uint32_t DF3_SAVE_MAGIC = INT_ID('D', 'F', '3', 'S');
 // (check_saveformat hashes G2_LoadGhoul2Model as a reader body).
 // Format 31 (ICA-09): remove legacy ICARUS save chunks (ICAR/ISEQ) and switch
 // runtime save/load to dfscript VM (DFSL/DFSV) + unified VariableSave/Load.
-static const uint32_t DF3_SAVE_FORMAT_VERSION = 31;
+// 32 - ENG-17: server TIME and TIMR chunks widened from int32_t msec to int64_t usec.
+static const uint32_t DF3_SAVE_FORMAT_VERSION = 32;
 
 // Returns true when the file in hand is one of ours and one we can read.  Says
 // why when it is not, ONCE, naming both numbers - a loader that refuses without
@@ -1141,11 +1142,11 @@ qboolean SG_WriteSavegame(const char *psPathlessBaseName, qboolean qbAutosave)
 	//
 	if (!qbAutosave)
 	{
-		sgh.write_chunk<int32_t>(
+		sgh.write_chunk<int64_t>(
 			INT_ID('T', 'I', 'M', 'E'),
 			::sv.time);
 
-		sgh.write_chunk<int32_t>(
+		sgh.write_chunk<int64_t>(
 			INT_ID('T', 'I', 'M', 'R'),
 			::sv.timeResidual);
 
@@ -1277,11 +1278,11 @@ qboolean SG_ReadSavegame(
 	//
 	if (!qbAutosave)
 	{
-		sgh.read_chunk<int32_t>(
+		sgh.read_chunk<int64_t>(
 			INT_ID('T', 'I', 'M', 'E'),
 			::sv.time);
 
-		sgh.read_chunk<int32_t>(
+		sgh.read_chunk<int64_t>(
 			INT_ID('T', 'I', 'M', 'R'),
 			::sv.timeResidual);
 

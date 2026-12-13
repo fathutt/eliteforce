@@ -84,7 +84,7 @@ void SV_DirectConnect( netadr_t from ) {
 			|| from.port == cl->netchan.remoteAddress.port ) )
 		{
 			if (( sv.time - cl->lastConnectTime)
-				< (sv_reconnectlimit->integer * 1000))
+				< (sv_reconnectlimit->integer * DF3_USEC_PER_SEC))
 			{
 				Com_DPrintf ("%s:reconnect rejected : too soon\n", NET_AdrToString (from));
 				return;

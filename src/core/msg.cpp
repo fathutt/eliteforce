@@ -253,6 +253,12 @@ void MSG_WriteLong( msg_t *sb, int c ) {
 	MSG_WriteBits( sb, c, 32 );
 }
 
+void MSG_WriteInt64( msg_t *sb, int64_t c ) {
+	const uint64_t u = static_cast<uint64_t>( c );
+	MSG_WriteBits( sb, static_cast<int>( static_cast<uint32_t>( u & 0xFFFFFFFFULL ) ), 32 );
+	MSG_WriteBits( sb, static_cast<int>( static_cast<uint32_t>( u >> 32 ) ), 32 );
+}
+
 void MSG_WriteString( msg_t *sb, const char *s ) {
 	if ( !s ) {
 		MSG_WriteData (sb, "", 1);
@@ -334,6 +340,15 @@ int MSG_ReadLong( msg_t *msg ) {
 	}
 
 	return c;
+}
+
+int64_t MSG_ReadInt64( msg_t *msg ) {
+	if ( msg->readcount + 8 > msg->cursize ) {
+		return -1;
+	}
+	const uint32_t lo = static_cast<uint32_t>( MSG_ReadBits( msg, 32 ) );
+	const uint32_t hi = static_cast<uint32_t>( MSG_ReadBits( msg, 32 ) );
+	return static_cast<int64_t>( static_cast<uint64_t>( lo ) | ( static_cast<uint64_t>( hi ) << 32 ) );
 }
 
 char *MSG_ReadString( msg_t *msg ) {

@@ -28,12 +28,12 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include <cstring>
 #include <string>
 
-// REPLAY-01 / DET-10: binary little-endian tape header and periodic world CRC.
+// REPLAY-01 / DET-10 / ENG-17: binary little-endian tape header and periodic world CRC.
 //
-// File layout for journal.dfr (version 2, no backward compatibility):
+// File layout for journal.dfr (version 3, no backward compatibility):
 //   Header:
 //     magic[4]      = "DF3R"
-//     version       = u32 LE (2)
+//     version       = u32 LE (3)
 //     hashStride    = u32 LE (server ticks between world CRC records; 0 = off)
 //     buildHash     = u32 LE length + UTF-8 bytes (GIT_TAG)
 //     gameId        = u32 LE length + UTF-8 bytes ("academy" | "outcast")
@@ -41,13 +41,13 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 //   Seed:
 //     engineSeed    = i32 LE (written/read by Com_JournalSeed)
 //   Stream of tagged records until EOF:
-//     tag = 1 (DF3_JREC_EVENT):     5 x i32 LE + evPtrLength bytes
-//     tag = 2 (DF3_JREC_WORLD_CRC): i32 LE svTime + u32 LE tickIndex +
+//     tag = 1 (DF3_JREC_EVENT):     i64 LE evTime + 4 x i32 LE + evPtrLength bytes
+//     tag = 2 (DF3_JREC_WORLD_CRC): i64 LE svTimeUs + u32 LE tickIndex +
 //                                   4 x u32 LE (total, player, entities, config)
 namespace df3 {
 
 constexpr char DF3_JOURNAL_MAGIC[4] = { 'D', 'F', '3', 'R' };
-constexpr uint32_t DF3_JOURNAL_VERSION = 2u;
+constexpr uint32_t DF3_JOURNAL_VERSION = 3u;
 constexpr uint32_t DF3_JOURNAL_DEFAULT_HASH_STRIDE = 20u;
 
 constexpr uint32_t DF3_JOURNAL_MAX_BUILD_LEN = 256u;
@@ -66,7 +66,7 @@ struct JournalHeader {
 };
 
 struct JournalWorldCrc {
-	int32_t svTime = 0;
+	int64_t svTime = 0;
 	uint32_t tickIndex = 0;
 	uint32_t crcTotal = 0;
 	uint32_t crcPlayer = 0;
@@ -110,6 +110,24 @@ public:
 		updateU32( static_cast<uint32_t>( v ) );
 	}
 
+	void updateU64( uint64_t v ) {
+		const uint8_t le[8] = {
+			static_cast<uint8_t>( v & 0xFFu ),
+			static_cast<uint8_t>( ( v >> 8 ) & 0xFFu ),
+			static_cast<uint8_t>( ( v >> 16 ) & 0xFFu ),
+			static_cast<uint8_t>( ( v >> 24 ) & 0xFFu ),
+			static_cast<uint8_t>( ( v >> 32 ) & 0xFFu ),
+			static_cast<uint8_t>( ( v >> 40 ) & 0xFFu ),
+			static_cast<uint8_t>( ( v >> 48 ) & 0xFFu ),
+			static_cast<uint8_t>( ( v >> 56 ) & 0xFFu )
+		};
+		update( le, 8 );
+	}
+
+	void updateI64( int64_t v ) {
+		updateU64( static_cast<uint64_t>( v ) );
+	}
+
 	void updateFloat( float f ) {
 		uint32_t bits = 0;
 		if ( std::isnan( f ) ) {
@@ -149,13 +167,28 @@ private:
 	uint32_t state_;
 };
 
-inline uint32_t CombineWorldCrc( int32_t svTime, uint32_t crcPlayer, uint32_t crcEntities, uint32_t crcConfig ) {
+inline uint32_t CombineWorldCrc( int64_t svTime, uint32_t crcPlayer, uint32_t crcEntities, uint32_t crcConfig ) {
 	Crc32 total;
-	total.updateI32( svTime );
+	total.updateI64( svTime );
 	total.updateU32( crcPlayer );
 	total.updateU32( crcEntities );
 	total.updateU32( crcConfig );
 	return total.finish();
+}
+
+// Temporary ENG-17 verification shim (removed in ENG-13): verifies svTime is an
+// exact multiple of 1000 us and hashes svTime / 1000 at pre-ENG-17 32-bit width.
+inline bool CombineWorldCrcMsCompat( int64_t svTime, uint32_t crcPlayer, uint32_t crcEntities, uint32_t crcConfig, uint32_t &outTotal ) {
+	if ( ( svTime % 1000LL ) != 0 ) {
+		return false;
+	}
+	Crc32 total;
+	total.updateI32( static_cast<int32_t>( svTime / 1000LL ) );
+	total.updateU32( crcPlayer );
+	total.updateU32( crcEntities );
+	total.updateU32( crcConfig );
+	outTotal = total.finish();
+	return true;
 }
 
 namespace detail {
@@ -181,6 +214,38 @@ inline bool ReadU32LE( ReadFn &&readFn, uint32_t &out ) {
 		| ( static_cast<uint32_t>( le[1] ) << 8 )
 		| ( static_cast<uint32_t>( le[2] ) << 16 )
 		| ( static_cast<uint32_t>( le[3] ) << 24 );
+	return true;
+}
+
+template <typename WriteFn>
+inline bool WriteU64LE( WriteFn &&writeFn, uint64_t v ) {
+	const uint8_t le[8] = {
+		static_cast<uint8_t>( v & 0xFFu ),
+		static_cast<uint8_t>( ( v >> 8 ) & 0xFFu ),
+		static_cast<uint8_t>( ( v >> 16 ) & 0xFFu ),
+		static_cast<uint8_t>( ( v >> 24 ) & 0xFFu ),
+		static_cast<uint8_t>( ( v >> 32 ) & 0xFFu ),
+		static_cast<uint8_t>( ( v >> 40 ) & 0xFFu ),
+		static_cast<uint8_t>( ( v >> 48 ) & 0xFFu ),
+		static_cast<uint8_t>( ( v >> 56 ) & 0xFFu )
+	};
+	return writeFn( le, 8 );
+}
+
+template <typename ReadFn>
+inline bool ReadU64LE( ReadFn &&readFn, uint64_t &out ) {
+	uint8_t le[8];
+	if ( !readFn( le, 8 ) ) {
+		return false;
+	}
+	out = static_cast<uint64_t>( le[0] )
+		| ( static_cast<uint64_t>( le[1] ) << 8 )
+		| ( static_cast<uint64_t>( le[2] ) << 16 )
+		| ( static_cast<uint64_t>( le[3] ) << 24 )
+		| ( static_cast<uint64_t>( le[4] ) << 32 )
+		| ( static_cast<uint64_t>( le[5] ) << 40 )
+		| ( static_cast<uint64_t>( le[6] ) << 48 )
+		| ( static_cast<uint64_t>( le[7] ) << 56 );
 	return true;
 }
 
@@ -302,7 +367,7 @@ template <typename WriteFn>
 inline bool WriteJournalWorldCrcRecord( WriteFn &&writeFn, const JournalWorldCrc &rec ) {
 	const uint8_t tag = DF3_JREC_WORLD_CRC;
 	return writeFn( &tag, 1 )
-		&& detail::WriteU32LE( writeFn, static_cast<uint32_t>( rec.svTime ) )
+		&& detail::WriteU64LE( writeFn, static_cast<uint64_t>( rec.svTime ) )
 		&& detail::WriteU32LE( writeFn, rec.tickIndex )
 		&& detail::WriteU32LE( writeFn, rec.crcTotal )
 		&& detail::WriteU32LE( writeFn, rec.crcPlayer )
@@ -312,8 +377,8 @@ inline bool WriteJournalWorldCrcRecord( WriteFn &&writeFn, const JournalWorldCrc
 
 template <typename ReadFn>
 inline bool ReadJournalWorldCrcPayload( ReadFn &&readFn, JournalWorldCrc &out ) {
-	uint32_t rawSvTime = 0;
-	if ( !detail::ReadU32LE( readFn, rawSvTime )
+	uint64_t rawSvTime = 0;
+	if ( !detail::ReadU64LE( readFn, rawSvTime )
 		|| !detail::ReadU32LE( readFn, out.tickIndex )
 		|| !detail::ReadU32LE( readFn, out.crcTotal )
 		|| !detail::ReadU32LE( readFn, out.crcPlayer )
@@ -321,7 +386,7 @@ inline bool ReadJournalWorldCrcPayload( ReadFn &&readFn, JournalWorldCrc &out ) 
 		|| !detail::ReadU32LE( readFn, out.crcConfig ) ) {
 		return false;
 	}
-	out.svTime = static_cast<int32_t>( rawSvTime );
+	out.svTime = static_cast<int64_t>( rawSvTime );
 	return true;
 }
 
@@ -354,11 +419,11 @@ inline bool CompareJournalWorldCrc( const JournalWorldCrc &expected,
 
 	char buf[384];
 	std::snprintf( buf, sizeof( buf ),
-		"world CRC desync on map \"%s\" at tick %u (sv.time=%d, taped tick=%u sv.time=%d) in [%s]: "
+		"world CRC desync on map \"%s\" at tick %u (sv.time=%lld, taped tick=%u sv.time=%lld) in [%s]: "
 		"total %08x!=%08x (player %08x/%08x, entities %08x/%08x, config %08x/%08x)",
 		( mapName && mapName[0] ) ? mapName : "<none>",
-		actual.tickIndex, actual.svTime,
-		expected.tickIndex, expected.svTime,
+		actual.tickIndex, static_cast<long long>( actual.svTime ),
+		expected.tickIndex, static_cast<long long>( expected.svTime ),
 		parts.c_str(),
 		actual.crcTotal, expected.crcTotal,
 		actual.crcPlayer, expected.crcPlayer,

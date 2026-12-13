@@ -105,8 +105,8 @@ typedef struct {
 	qboolean			looping, holdAtEnd, dirty, alterGameState, silent, shader;
 	fileHandle_t		iFile;	// 0 = none
 	e_status			status;
-	unsigned int		startTime;
-	unsigned int		lastTime;
+	int64_t				startTime;
+	int64_t				lastTime;
 	long				tfps;
 	long				RoQPlayed;
 	long				ROQSize;
@@ -144,7 +144,7 @@ static cinematics_t		cin;
 static cin_cache		cinTable[MAX_VIDEO_HANDLES];
 static int				currentHandle = -1;
 static int				CL_handle = -1;
-static int				CL_iPlaybackStartTime;	// so I can stop users quitting playback <1 second after it starts
+static int64_t			CL_iPlaybackStartTime;	// so I can stop users quitting playback <1 second after it starts (usec)
 
 extern int				s_soundtime;		// sample PAIRS
 extern int   			s_paintedtime; 		// sample PAIRS
@@ -1232,7 +1232,7 @@ static void RoQReset( void ) {
 // both on purpose: a frame is clamped at 200 ms, so after a hitch the film
 // slows instead of dropping frames, and cl_avidemo's fixed frame time now
 // holds for the film too.
-static int CIN_Now( void )
+static int64_t CIN_Now( void )
 {
 	return cls.realtime;
 }
@@ -1591,8 +1591,8 @@ Fetch and decompress the pending frame
 
 e_status CIN_RunCinematic (int handle)
 {
-	int	start = 0;
-	int     thisTime = 0;
+	int64_t	start = 0;
+	int64_t	thisTime = 0;
 
 	if (handle < 0 || handle>= MAX_VIDEO_HANDLES || cinTable[handle].status == FMV_EOF) return FMV_EOF;
 
@@ -1621,10 +1621,10 @@ e_status CIN_RunCinematic (int handle)
 	}
 
 	thisTime = CIN_Now();
-	if (cinTable[currentHandle].shader && (abs(thisTime - (double)cinTable[currentHandle].lastTime))>100) {
+	if (cinTable[currentHandle].shader && std::llabs(thisTime - cinTable[currentHandle].lastTime) > DF3_MsToUs(100)) {
 		cinTable[currentHandle].startTime += thisTime - cinTable[currentHandle].lastTime;
 	}
-	cinTable[currentHandle].tfps = ((((CIN_Now()) - cinTable[currentHandle].startTime)*cinTable[currentHandle].roqFPS)/1000);
+	cinTable[currentHandle].tfps = (long)(((CIN_Now() - cinTable[currentHandle].startTime) * (int64_t)cinTable[currentHandle].roqFPS) / DF3_USEC_PER_SEC);
 
 	start = cinTable[currentHandle].startTime;
 	while( ( cinTable[currentHandle].tfps > cinTable[currentHandle].numQuads
@@ -1632,9 +1632,9 @@ e_status CIN_RunCinematic (int handle)
 		&& (cinTable[currentHandle].status == FMV_PLAY) )
 	{
 		RoQInterrupt();
-		if ((unsigned)start != cinTable[currentHandle].startTime) {
-		  cinTable[currentHandle].tfps = ((((CIN_Now())
-							  - cinTable[currentHandle].startTime)*cinTable[currentHandle].roqFPS)/1000);
+		if (start != cinTable[currentHandle].startTime) {
+		  cinTable[currentHandle].tfps = (long)(((CIN_Now()
+							  - cinTable[currentHandle].startTime) * (int64_t)cinTable[currentHandle].roqFPS) / DF3_USEC_PER_SEC);
 			start = cinTable[currentHandle].startTime;
 		}
 	}
@@ -1820,8 +1820,8 @@ void CIN_SetLooping(int handle, qboolean loop) {
 #define TC_PLANE_TOP	0
 #define TC_PLANE_BOTTOM	1100
 
-#define TC_DELAY 9000
-#define TC_STOPTIME 81000
+#define TC_DELAY 9000000LL
+#define TC_STOPTIME 81000000LL
 
 /*
 ================
@@ -1900,9 +1900,9 @@ static void CIN_AddTextCrawl()
 
 	// Set up the poly verts
 	float fadeDown = 1.0;
-	if (cls.realtime-CL_iPlaybackStartTime >= (TC_STOPTIME-2500))
+	if (cls.realtime-CL_iPlaybackStartTime >= (TC_STOPTIME-DF3_MsToUs(2500)))
 	{
-		fadeDown = (TC_STOPTIME - (cls.realtime-CL_iPlaybackStartTime))/ 2480.0f;
+		fadeDown = (float)(TC_STOPTIME - (cls.realtime-CL_iPlaybackStartTime))/ 2480000.0f;
 		if (fadeDown < 0)
 		{
 			fadeDown = 0;
@@ -1923,7 +1923,7 @@ static void CIN_AddTextCrawl()
 	VectorScaleM( verts[2].modulate, 0.1f, verts[2].modulate ); // darken at the top??
 	VectorScaleM( verts[3].modulate, 0.1f, verts[3].modulate );
 
-#define TIMEOFFSET  +(cls.realtime-CL_iPlaybackStartTime-TC_DELAY)*0.000015f -1
+#define TIMEOFFSET  +(float)((double)(cls.realtime-CL_iPlaybackStartTime-TC_DELAY)*1.5e-8) -1
 	VectorSet( verts[0].xyz, TC_PLANE_NEAR, -TC_PLANE_WIDTH, TC_PLANE_TOP );
 	verts[0].st[0] = 1;
 	verts[0].st[1] = 1 TIMEOFFSET;
@@ -2377,8 +2377,8 @@ void SCR_DrawCinematic (void)
 // somebody rolling their hand across the keyboard means, and it is also the
 // only reading that does not need a table. Real time rather than level time -
 // there is no level.
-static int	cinHoldKey  = -1;
-static int	cinHoldSince = 0;
+static int		cinHoldKey  = -1;
+static int64_t	cinHoldSince = 0;
 
 void CL_CinematicHoldBegan( int key )
 {
@@ -2416,7 +2416,7 @@ float CL_CinematicHoldFraction( void )
 	{
 		return 1.0f;
 	}
-	return (float)( cls.realtime - cinHoldSince ) / (float)need;
+	return (float)( cls.realtime - cinHoldSince ) / (float)DF3_MsToUs( need );
 }
 
 void SCR_RunCinematic (void)
@@ -2429,7 +2429,7 @@ void SCR_RunCinematic (void)
 	if ( cinHoldKey >= 0 && CL_CinematicHoldFraction() >= 1.0f )
 	{
 		Com_Printf( "cinematic skip: a key was held for %i ms\n",
-			cls.realtime - cinHoldSince );
+			DF3_UsToMs( cls.realtime - cinHoldSince ) );
 		CL_CinematicHoldForget();
 		SCR_StopCinematic( qtrue );
 		return;
@@ -2451,7 +2451,7 @@ void SCR_StopCinematic( qboolean bAllowRefusal /* = qfalse */ )
 	{
 		if ( (CL_handle >= 0 && CL_handle < MAX_VIDEO_HANDLES)
 			&&
-			cls.realtime < CL_iPlaybackStartTime + 1200	// 1.2 seconds have to have elapsed
+			cls.realtime < CL_iPlaybackStartTime + DF3_MsToUs( 1200 )	// 1.2 seconds have to have elapsed
 			)
 		{
 			return;

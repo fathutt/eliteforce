@@ -365,7 +365,7 @@ int		timeInTrace;
 int		timeInPVSCheck;
 int		numTraces;
 
-int			com_frameTime;
+int64_t		com_frameTime;
 int			com_frameNumber = 0;
 
 qboolean	com_errorEntered = qfalse;
@@ -1163,6 +1163,11 @@ static void NORETURN Com_JournalEnded( const char *what ) {
 	Com_Quit_f();
 }
 
+qboolean Com_VerifyMsCompatEnabled( void ) {
+	const char *env = std::getenv( "DF3_VERIFY_MS_COMPAT" );
+	return ( env && env[0] == '1' && env[1] == '\0' ) ? qtrue : qfalse;
+}
+
 sysEvent_t	Com_GetRealEvent( void ) {
 	sysEvent_t	ev;
 
@@ -1176,24 +1181,27 @@ sysEvent_t	Com_GetRealEvent( void ) {
 			auto reader = []( void *p, size_t n ) -> bool { return Com_JournalReadBytes( p, n ) != qfalse; };
 			if ( df3::ReadJournalWorldCrcPayload( reader, rec ) ) {
 				Com_Error( ERR_FATAL,
-					"journal: desync -- expected event record, found world CRC at tick %u (sv.time=%i)",
-					rec.tickIndex, rec.svTime );
+					"journal: desync -- expected event record, found world CRC at tick %u (sv.time=%lld)",
+					rec.tickIndex, (long long)rec.svTime );
 			}
 			Com_Error( ERR_FATAL, "journal: desync -- expected event record, found truncated world CRC" );
 		}
 		if ( tag != df3::DF3_JREC_EVENT ) {
 			Com_Error( ERR_FATAL, "journal: corrupt record tag %u", (unsigned)tag );
 		}
-		int v[5];
-		if ( !Com_JournalReadInts( com_journalFile, v, 5 ) ) {
+		uint64_t rawTime = 0;
+		int v[4];
+		auto reader = []( void *p, size_t n ) -> bool { return Com_JournalReadBytes( p, n ) != qfalse; };
+		if ( !df3::detail::ReadU64LE( reader, rawTime )
+			|| !Com_JournalReadInts( com_journalFile, v, 4 ) ) {
 			Com_JournalEnded( "the tape ended" );
 		}
 		Com_Memset( &ev, 0, sizeof( ev ) );
-		ev.evTime		= v[0];
-		ev.evType		= (sysEventType_t)v[1];
-		ev.evValue		= v[2];
-		ev.evValue2		= v[3];
-		ev.evPtrLength	= v[4];
+		ev.evTime		= static_cast<int64_t>( rawTime );
+		ev.evType		= (sysEventType_t)v[0];
+		ev.evValue		= v[1];
+		ev.evValue2		= v[2];
+		ev.evPtrLength	= v[3];
 		if ( ev.evType < SE_NONE || ev.evType >= SE_MAX || ev.evPtrLength < 0 || ev.evPtrLength > 0x10000 ) {
 			Com_JournalEnded( "a record that is not one" );
 		}
@@ -1211,11 +1219,13 @@ sysEvent_t	Com_GetRealEvent( void ) {
 
 	if ( com_journal && com_journal->integer == 1 && com_journalFile ) {
 		const uint8_t tag = df3::DF3_JREC_EVENT;
-		const int v[5] = { ev.evTime, (int)ev.evType, ev.evValue, ev.evValue2,
+		const int v[4] = { (int)ev.evType, ev.evValue, ev.evValue2,
 			ev.evPtr ? ev.evPtrLength : 0 };
+		auto writer = []( const void *p, size_t n ) -> bool { return Com_JournalWriteBytes( p, n ) != qfalse; };
 		if ( FS_Write( &tag, 1, com_journalFile ) != 1
-			|| !Com_JournalWriteInts( com_journalFile, v, 5 )
-			|| ( v[4] && FS_Write( ev.evPtr, v[4], com_journalFile ) != v[4] ) ) {
+			|| !df3::detail::WriteU64LE( writer, static_cast<uint64_t>( ev.evTime ) )
+			|| !Com_JournalWriteInts( com_journalFile, v, 4 )
+			|| ( v[3] && FS_Write( ev.evPtr, v[3], com_journalFile ) != v[3] ) ) {
 			Com_Printf( S_COLOR_YELLOW "journal: could not write, recording stops here\n" );
 			FS_FCloseFile( com_journalFile );
 			com_journalFile = 0;
@@ -1238,7 +1248,7 @@ qboolean Com_JournalWorldHashActive( int *outStride ) {
 	return qtrue;
 }
 
-void Com_JournalWorldHash( const char *mapName, int svTime, unsigned int tickIndex,
+void Com_JournalWorldHash( const char *mapName, int64_t svTime, unsigned int tickIndex,
 	unsigned int crcPlayer, unsigned int crcEntities, unsigned int crcConfig ) {
 	if ( !com_journal || !com_journalFile || com_journalActiveHashStride == 0 ) {
 		return;
@@ -1250,7 +1260,15 @@ void Com_JournalWorldHash( const char *mapName, int svTime, unsigned int tickInd
 	actual.crcPlayer = crcPlayer;
 	actual.crcEntities = crcEntities;
 	actual.crcConfig = crcConfig;
-	actual.crcTotal = df3::CombineWorldCrc( svTime, crcPlayer, crcEntities, crcConfig );
+	if ( Com_VerifyMsCompatEnabled() ) {
+		if ( !df3::CombineWorldCrcMsCompat( svTime, crcPlayer, crcEntities, crcConfig, actual.crcTotal ) ) {
+			Com_Error( ERR_FATAL,
+				"journal: DF3_VERIFY_MS_COMPAT failed on map \"%s\" at tick %u: sv.time=%lld is not a multiple of 1000 us",
+				( mapName && mapName[0] ) ? mapName : "<none>", tickIndex, (long long)svTime );
+		}
+	} else {
+		actual.crcTotal = df3::CombineWorldCrc( svTime, crcPlayer, crcEntities, crcConfig );
+	}
 
 	if ( com_journal->integer == 1 ) {
 		auto writer = []( const void *p, size_t n ) -> bool { return Com_JournalWriteBytes( p, n ) != qfalse; };
@@ -1268,20 +1286,20 @@ void Com_JournalWorldHash( const char *mapName, int svTime, unsigned int tickInd
 		uint8_t tag = 0;
 		if ( FS_Read( &tag, 1, com_journalFile ) != 1 ) {
 			Com_Error( ERR_FATAL,
-				"journal: tape ended before world CRC on map \"%s\" at tick %u (sv.time=%i)",
-				( mapName && mapName[0] ) ? mapName : "<none>", tickIndex, svTime );
+				"journal: tape ended before world CRC on map \"%s\" at tick %u (sv.time=%lld)",
+				( mapName && mapName[0] ) ? mapName : "<none>", tickIndex, (long long)svTime );
 		}
 		if ( tag != df3::DF3_JREC_WORLD_CRC ) {
 			Com_Error( ERR_FATAL,
-				"journal: desync -- expected world CRC on map \"%s\" at tick %u (sv.time=%i), found record tag %u",
-				( mapName && mapName[0] ) ? mapName : "<none>", tickIndex, svTime, (unsigned)tag );
+				"journal: desync -- expected world CRC on map \"%s\" at tick %u (sv.time=%lld), found record tag %u",
+				( mapName && mapName[0] ) ? mapName : "<none>", tickIndex, (long long)svTime, (unsigned)tag );
 		}
 		df3::JournalWorldCrc expected;
 		auto reader = []( void *p, size_t n ) -> bool { return Com_JournalReadBytes( p, n ) != qfalse; };
 		if ( !df3::ReadJournalWorldCrcPayload( reader, expected ) ) {
 			Com_Error( ERR_FATAL,
-				"journal: truncated world CRC record on map \"%s\" at tick %u (sv.time=%i)",
-				( mapName && mapName[0] ) ? mapName : "<none>", tickIndex, svTime );
+				"journal: truncated world CRC record on map \"%s\" at tick %u (sv.time=%lld)",
+				( mapName && mapName[0] ) ? mapName : "<none>", tickIndex, (long long)svTime );
 		}
 		std::string diff;
 		if ( !df3::CompareJournalWorldCrc( expected, actual, mapName, diff ) ) {
@@ -1461,7 +1479,7 @@ Com_EventLoop
 Returns last event time
 =================
 */
-int Com_EventLoop( void ) {
+int64_t Com_EventLoop( void ) {
 	sysEvent_t	ev;
 	netadr_t	evFrom;
 	byte		bufData[MAX_MSGLEN];
@@ -1528,7 +1546,7 @@ Com_Milliseconds
 Can be used for profiling, but will be journaled accurately
 ================
 */
-int Com_Milliseconds (void) {
+int64_t Com_Microseconds (void) {
 	sysEvent_t	ev;
 
 	// get events and push them until we get a null event with the current time
@@ -1541,6 +1559,10 @@ int Com_Milliseconds (void) {
 	} while ( ev.evType != SE_NONE );
 
 	return ev.evTime;
+}
+
+int Com_Milliseconds (void) {
+	return DF3_UsToMs( Com_Microseconds() );
 }
 
 //============================================================================
@@ -1585,7 +1607,7 @@ error recovery
 */
 static void Com_Freeze_f (void) {
 	float	s;
-	int		start, now;
+	int64_t	start, now;
 
 	if ( Cmd_Argc() != 2 ) {
 		Com_Printf( "freeze <seconds>\n" );
@@ -1593,11 +1615,11 @@ static void Com_Freeze_f (void) {
 	}
 	s = atof( Cmd_Argv(1) );
 
-	start = Com_Milliseconds();
+	start = Com_Microseconds();
 
 	while ( 1 ) {
-		now = Com_Milliseconds();
-		if ( ( now - start ) * 0.001 > s ) {
+		now = Com_Microseconds();
+		if ( (double)( now - start ) * 1e-6 > s ) {
 			break;
 		}
 	}
@@ -1989,7 +2011,7 @@ void Com_Init( char *commandLine ) {
 		// set com_frameTime so that if a map is started on the
 		// command line it will still be able to count on com_frameTime
 		// being random enough for a serverid
-		com_frameTime = Com_Milliseconds();
+		com_frameTime = Com_Microseconds();
 
 		// add + commands from command line
 		if ( !Com_AddStartupCommands() ) {
@@ -2145,18 +2167,16 @@ Com_ModifyMsec
 */
 
 
-int Com_ModifyMsec( int msec, float &fraction )
+int64_t Com_ModifyUsec( int64_t usec )
 {
-	int		clampTime;
-
-	fraction=0.0f;
+	int64_t	clampTime;
 
 	//
 	// modify time for debugging values
 	//
 	if ( com_fixedtime->integer )
 	{
-		msec = com_fixedtime->integer;
+		usec = DF3_MsToUs( com_fixedtime->integer );
 	}
 	else
 	{
@@ -2165,40 +2185,37 @@ int Com_ModifyMsec( int msec, float &fraction )
 			// Bench no-sleep mode (com_maxfps < 0) runs frames back-to-back in
 			// sub-millisecond wall time; advance a standard 30 Hz game tick when
 			// fixedtime is not explicitly pinning the step.
-			msec = 33;
+			usec = DF3_MsToUs( 33 );
 		}
 		if ( com_timescale->value )
 		{
-			fraction=(float)msec;
-			fraction*=com_timescale->value;
-			msec=(int)floor(fraction);
-			fraction-=(float)msec;
+			const double scaled = static_cast<double>( usec ) * static_cast<double>( com_timescale->value );
+			usec = static_cast<int64_t>( std::floor( scaled ) );
 		}
 	}
 
-	// don't let it scale below 1 msec
-	if ( msec < 1 )
+	// don't let it scale below 1 usec (or 1 msec when ms-compat is active)
+	const int64_t minStep = Com_VerifyMsCompatEnabled() ? DF3_USEC_PER_MSEC : 1LL;
+	if ( usec < minStep )
 	{
-		msec = 1;
-		fraction=0.0f;
+		usec = minStep;
 	}
 
 	if ( com_skippingcin->integer ) {
 		// we're skipping ahead so let it go a bit faster
-		clampTime = 500;
+		clampTime = DF3_MsToUs( 500 );
 	} else {
 		// for local single player gaming
 		// we may want to clamp the time to prevent players from
 		// flying off edges when something hitches.
-		clampTime = 200;
+		clampTime = DF3_MsToUs( 200 );
 	}
 
-	if ( msec > clampTime ) {
-		msec = clampTime;
-		fraction=0.0f;
+	if ( usec > clampTime ) {
+		usec = clampTime;
 	}
 
-	return msec;
+	return usec;
 }
 
 /*
@@ -2207,16 +2224,14 @@ Com_TimeVal
 =================
 */
 
-int Com_TimeVal(int minMsec)
+int64_t Com_TimeVal( int64_t minUsec )
 {
-	int timeVal;
+	int64_t timeVal = Sys_Microseconds() - com_frameTime;
 
-	timeVal = Sys_Milliseconds() - com_frameTime;
-
-	if(timeVal >= minMsec)
+	if ( timeVal >= minUsec )
 		timeVal = 0;
 	else
-		timeVal = minMsec - timeVal;
+		timeVal = minUsec - timeVal;
 
 	return timeVal;
 }
@@ -2473,9 +2488,9 @@ void Com_Frame( void ) {
 	try
 	{
 		int		timeBeforeFirstEvents = 0, timeBeforeServer = 0, timeBeforeEvents = 0, timeBeforeClient = 0, timeAfter = 0;
-		int		msec, minMsec;
-		int		timeVal;
-		static int	lastTime = 0, bias = 0;
+		int64_t	usec, minUsec;
+		int64_t	timeVal;
+		static int64_t	lastTime = 0, bias = 0;
 
 		// write config file if anything changed
 		Com_WriteConfiguration();
@@ -2501,32 +2516,32 @@ void Com_Frame( void ) {
 			}
 			// Figure out how much time we have
 			if(com_minimized->integer && com_maxfpsMinimized->integer > 0)
-				minMsec = 1000 / com_maxfpsMinimized->integer;
+				minUsec = DF3_USEC_PER_SEC / com_maxfpsMinimized->integer;
 			else if(com_unfocused->integer && com_maxfpsUnfocused->integer > 0)
-				minMsec = 1000 / com_maxfpsUnfocused->integer;
+				minUsec = DF3_USEC_PER_SEC / com_maxfpsUnfocused->integer;
 			else if(com_maxfps->integer > 0)
-				minMsec = 1000 / com_maxfps->integer;
+				minUsec = DF3_USEC_PER_SEC / com_maxfps->integer;
 			else
-				minMsec = 1;
+				minUsec = DF3_USEC_PER_MSEC;
 
 			timeVal = com_frameTime - lastTime;
-			bias += timeVal - minMsec;
+			bias += timeVal - minUsec;
 
-			if (bias > minMsec)
-				bias = minMsec;
+			if (bias > minUsec)
+				bias = minUsec;
 
-			// Adjust minMsec if previous frame took too long to render so
+			// Adjust minUsec if previous frame took too long to render so
 			// that framerate is stable at the requested value.
-			minMsec -= bias;
+			minUsec -= bias;
 
-			timeVal = Com_TimeVal(minMsec);
+			timeVal = Com_TimeVal(minUsec);
 			do {
 				// Busy sleep the last millisecond for better timeout precision
-				if(com_busyWait->integer || timeVal < 1)
+				if(com_busyWait->integer || timeVal < DF3_USEC_PER_MSEC)
 					Sys_Sleep(0);
 				else
-					Sys_Sleep(timeVal - 1);
-			} while( (timeVal = Com_TimeVal(minMsec)) != 0 );
+					Sys_Sleep((int)((timeVal - DF3_USEC_PER_MSEC) / DF3_USEC_PER_MSEC));
+			} while( (timeVal = Com_TimeVal(minUsec)) != 0 );
 		}
 
 		// THE FRAME STARTS HERE AND NOT AT THE TOP OF THIS FUNCTION.
@@ -2562,7 +2577,7 @@ void Com_Frame( void ) {
 			com_resetFrameTiming = false;
 		}
 
-		msec = com_frameTime - lastTime;
+		usec = com_frameTime - lastTime;
 
 		Cbuf_Execute ();
 
@@ -2570,9 +2585,8 @@ void Com_Frame( void ) {
 		// on the main thread and outside SCR_UpdateScreen / Vulkan frame.
 		CL_HotReloadFrame();
 
-		// mess with msec if needed
-		float fractionMsec=0.0f;
-		msec = Com_ModifyMsec( msec, fractionMsec);
+		// mess with usec if needed
+		usec = Com_ModifyUsec( usec );
 
 		//
 		// server side
@@ -2592,7 +2606,7 @@ void Com_Frame( void ) {
 		// Named server rather than game because that is the function: the
 		// simulation for one tick, whoever it belongs to.
 		Prof_Enter( JP_SERVER );
-		SV_Frame (msec, fractionMsec);
+		SV_Frame (usec);
 		Prof_Leave( JP_SERVER );
 
 
@@ -2625,7 +2639,7 @@ void Com_Frame( void ) {
 			// end both run. server plus client plus whatever is left is the
 			// frame, and "whatever is left" being large is itself a finding.
 			Prof_Enter( JP_CLIENT );
-			CL_Frame (msec, fractionMsec);
+			CL_Frame (usec);
 			Prof_Leave( JP_CLIENT );
 
 			if ( com_speeds->integer ) {

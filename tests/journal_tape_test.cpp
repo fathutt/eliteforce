@@ -124,24 +124,24 @@ void TestHeaderRejectsBadMagicVersionAndOversizedField() {
 		CHECK( !df3::ReadJournalHeader( reader, out, err ), "old DF3J magic must be rejected" );
 	}
 
-	// Wrong version.
+	// Wrong version (including legacy version 2).
 	{
 		MemStream ms;
 		ms.write( df3::DF3_JOURNAL_MAGIC, 4 );
-		const uint8_t ver1[4] = { 1, 0, 0, 0 };
-		ms.write( ver1, 4 );
+		const uint8_t ver2[4] = { 2, 0, 0, 0 };
+		ms.write( ver2, 4 );
 		auto reader = [&ms]( void *p, size_t n ) { return ms.read( p, n ); };
-		CHECK( !df3::ReadJournalHeader( reader, out, err ), "wrong version must be rejected" );
+		CHECK( !df3::ReadJournalHeader( reader, out, err ), "version 2 must be rejected" );
 	}
 
 	// Oversized buildHash length.
 	{
 		MemStream ms;
 		ms.write( df3::DF3_JOURNAL_MAGIC, 4 );
-		const uint8_t ver2[4] = { 2, 0, 0, 0 };
+		const uint8_t ver3[4] = { 3, 0, 0, 0 };
 		const uint8_t stride[4] = { 20, 0, 0, 0 };
 		const uint8_t huge[4] = { 0xFF, 0xFF, 0x00, 0x00 };
-		ms.write( ver2, 4 );
+		ms.write( ver3, 4 );
 		ms.write( stride, 4 );
 		ms.write( huge, 4 );
 		auto reader = [&ms]( void *p, size_t n ) { return ms.read( p, n ); };
@@ -151,7 +151,7 @@ void TestHeaderRejectsBadMagicVersionAndOversizedField() {
 
 void TestWorldCrcRecordAndDesyncReport() {
 	df3::JournalWorldCrc rec;
-	rec.svTime = 4200;
+	rec.svTime = 5000004200000LL; // exceeds 32-bit signed range (5000004.2 seconds in usec)
 	rec.tickIndex = 80;
 	rec.crcPlayer = 0x11223344u;
 	rec.crcEntities = 0x55667788u;
@@ -168,6 +168,7 @@ void TestWorldCrcRecordAndDesyncReport() {
 
 	df3::JournalWorldCrc readBack;
 	CHECK( df3::ReadJournalWorldCrcPayload( reader, readBack ), "ReadJournalWorldCrcPayload must succeed" );
+	CHECK( readBack.svTime == rec.svTime, "64-bit svTime must round-trip without 32-bit truncation" );
 
 	std::string diff;
 	CHECK( df3::CompareJournalWorldCrc( readBack, rec, "yavin1b", diff ), "identical world CRC must match" );
@@ -179,6 +180,20 @@ void TestWorldCrcRecordAndDesyncReport() {
 	CHECK( diff.find( "tick 80" ) != std::string::npos, "desync report must name tick" );
 	CHECK( diff.find( "yavin1b" ) != std::string::npos, "desync report must name map" );
 	CHECK( diff.find( "[entities]" ) != std::string::npos, "desync report must name differing world part" );
+
+	// ENG-17 MS_COMPAT: exact ms multiples hash identically to pre-ENG-17 32-bit svTime;
+	// non-multiples of 1000 us must be rejected.
+	uint32_t compatCrc = 0;
+	CHECK( df3::CombineWorldCrcMsCompat( 4200000LL, rec.crcPlayer, rec.crcEntities, rec.crcConfig, compatCrc ),
+		"CombineWorldCrcMsCompat must accept exact multiple of 1000 us" );
+	df3::Crc32 ref32;
+	ref32.updateI32( 4200 );
+	ref32.updateU32( rec.crcPlayer );
+	ref32.updateU32( rec.crcEntities );
+	ref32.updateU32( rec.crcConfig );
+	CHECK( compatCrc == ref32.finish(), "CombineWorldCrcMsCompat must match pre-ENG-17 32-bit CRC" );
+	CHECK( !df3::CombineWorldCrcMsCompat( 4200500LL, rec.crcPlayer, rec.crcEntities, rec.crcConfig, compatCrc ),
+		"CombineWorldCrcMsCompat must reject non-multiple of 1000 us" );
 }
 
 } // namespace
