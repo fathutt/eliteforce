@@ -5,7 +5,6 @@ status: pending
 effort: m
 tags: ["ica", "скрипты"]
 phase: "m01-slice-d2"
-dependencies: ["ICA-10"]
 ---
 
 ## Задача
