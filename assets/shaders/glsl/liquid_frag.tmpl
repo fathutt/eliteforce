@@ -653,9 +653,19 @@ void main()
 	// lighting (frag_color.rgb) so water never glows in unlit rooms (VOL-23),
 	// while lava/slime get explicit HDR self-emission via liquidEmissive (VOL-05).
 	bool isOpaqueLava = ( u_global.liquidSunColor.w > 0.5 );
-	vec3 body = isOpaqueLava
-		? u_global.liquidDeep.rgb
-		: ( deep * absorb + u_global.liquidDeep.rgb * ( 1.0 - absorb ) );
+	vec3 body;
+	if ( isOpaqueLava ) {
+		body = u_global.liquidDeep.rgb;
+	} else if ( isFall ) {
+		// Aerated falling water scatters ambient/sky light instead of multiplying
+		// the shadowed cliff behind it to black.
+		vec3 fallLight = max( sky * 0.45 + u_global.liquidSunColor.rgb * 0.12, vec3( 0.18 ) );
+		vec3 fallFoam  = base.rgb * frag_color.rgb * fallLight;
+		float fallMask = clamp( base.a * 0.65 + dot( base.rgb, vec3( 0.3333 ) ) * 0.45, 0.25, 0.90 );
+		body = mix( behind, fallFoam, fallMask );
+	} else {
+		body = deep * absorb + u_global.liquidDeep.rgb * ( 1.0 - absorb );
+	}
 
 	// Foam at the shore. Where the body is thin, the surface meets something
 	// solid, and that edge is the single most recognisable thing about the
