@@ -5,7 +5,7 @@ status: pending
 effort: s
 tags: ["ast", "звук"]
 phase: "m02-world-maps"
-dependencies: ["AST-37", "PIL-03"]
+dependencies: ["AST-37"]
 ---
 
 ## Задача

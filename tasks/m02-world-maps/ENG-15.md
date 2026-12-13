@@ -5,7 +5,6 @@ status: pending
 effort: s
 tags: ["eng"]
 phase: "m02-world-maps"
-dependencies: ["PIL-03"]
 ---
 
 ## Задача

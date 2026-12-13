@@ -5,7 +5,7 @@ status: pending
 effort: m
 tags: ["wld"]
 phase: "m02-world-maps"
-dependencies: ["PIL-03", "WLD-08"]
+dependencies: ["WLD-08"]
 ---
 
 ## Задача

@@ -5,7 +5,7 @@ status: pending
 effort: m
 tags: ["amg", "ассеты"]
 phase: "m02-world-maps"
-dependencies: ["AMG-05", "PIL-03", "WLD-07"]
+dependencies: ["AMG-05", "WLD-07"]
 ---
 
 ## Задача
