@@ -228,6 +228,10 @@ add_test(NAME snd_openal_wave_pan_test
 	COMMAND snd_openal_test "--wave-pan" "${CMAKE_CURRENT_BINARY_DIR}")
 add_test(NAME snd_openal_wave_music_test
 	COMMAND snd_openal_test "--wave-music" "${CMAKE_CURRENT_BINARY_DIR}")
+add_test(NAME snd_openal_wave_efx_test
+	COMMAND snd_openal_test "--wave-efx" "${CMAKE_CURRENT_BINARY_DIR}")
+add_test(NAME snd_openal_wave_dry_test
+	COMMAND snd_openal_test "--wave-dry" "${CMAKE_CURRENT_BINARY_DIR}")
 if(WIN32)
 	add_custom_command(TARGET snd_openal_test POST_BUILD
 		COMMAND ${CMAKE_COMMAND} -E copy_if_different

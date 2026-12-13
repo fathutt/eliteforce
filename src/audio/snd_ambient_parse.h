@@ -72,6 +72,7 @@ the project's mbox. See claude-docs/LOST-PATCHES-31-08.md.
    engine's vector types. snd_ambient.cpp static_asserts that they agree. */
 #define DF3_AMB_MAX_WAVES		8
 #define DF3_AMB_SET_NAME		64
+#define DF3_AMB_REVERB_NAME		32
 
 /* The defaults a keyword with no numbers KEEPS. One copy, read by the engine
    too - see the note above. */
@@ -99,6 +100,7 @@ typedef enum {
 	DF3_AMB_KEY_AMSDIR,
 	DF3_AMB_KEY_OUTDIR,
 	DF3_AMB_KEY_BASEDIR,
+	DF3_AMB_KEY_REVERB,
 	DF3_AMB_NUM_KEYWORDS
 } df3AmbKeyword_t;
 
@@ -117,7 +119,8 @@ static const char *df3AmbKeywordNames[DF3_AMB_NUM_KEYWORDS] = {
 	"type",
 	"amsdir",
 	"outdir",
-	"basedir"
+	"basedir",
+	"reverb"
 };
 
 /* What a finished set says. Only the fields the file can set: loopedVolume,
@@ -131,6 +134,7 @@ typedef struct {
 	int				subWaves[DF3_AMB_MAX_WAVES];
 	int				loopedWave;
 	int				radius;
+	char			reverbPreset[DF3_AMB_REVERB_NAME];
 } df3AmbSet_t;
 
 typedef struct {
@@ -461,6 +465,28 @@ static void DF3_AmbRadius( df3AmbCtx_t *c, df3AmbSet_t *set )
 	DF3_AmbSkipLine( &c->p );
 }
 
+static void DF3_AmbReverb( df3AmbCtx_t *c, df3AmbSet_t *set )
+{
+	char	keyword[1024];
+	char	preset[DF3_AMB_REVERB_NAME];
+	int		i;
+
+	DF3_AmbNext( c, keyword, (int)sizeof( keyword ), "keyword" );
+
+	if ( !DF3_AmbNext( c, preset, (int)sizeof( preset ), "reverb preset" ) ) {
+		DF3_AmbWarn( c, "\"reverb\" on set \"%s\" has no preset name", set->name );
+		DF3_AmbSkipLine( &c->p );
+		return;
+	}
+
+	for ( i = 0; i + 1 < (int)sizeof( set->reverbPreset ) && preset[i] != 0; i++ ) {
+		set->reverbPreset[i] = preset[i];
+	}
+	set->reverbPreset[i] = 0;
+
+	DF3_AmbSkipLine( &c->p );
+}
+
 #define DF3_AMB_ALLOW( keyword )	( 1 << (keyword) )
 
 static int DF3_AmbAllowedFor( df3AmbSetKind_t kind )
@@ -470,7 +496,8 @@ static int DF3_AmbAllowedFor( df3AmbSetKind_t kind )
 		return DF3_AMB_ALLOW( DF3_AMB_KEY_TIMEBETWEENWAVES )
 			| DF3_AMB_ALLOW( DF3_AMB_KEY_SUBWAVES )
 			| DF3_AMB_ALLOW( DF3_AMB_KEY_LOOPEDWAVE )
-			| DF3_AMB_ALLOW( DF3_AMB_KEY_VOLRANGE );
+			| DF3_AMB_ALLOW( DF3_AMB_KEY_VOLRANGE )
+			| DF3_AMB_ALLOW( DF3_AMB_KEY_REVERB );
 
 	case DF3_AMB_SET_LOCAL:
 		return DF3_AMB_ALLOW( DF3_AMB_KEY_TIMEBETWEENWAVES )
@@ -522,6 +549,7 @@ static void DF3_AmbSetBody( df3AmbCtx_t *c, df3AmbSet_t *set )
 			case DF3_AMB_KEY_LOOPEDWAVE:		DF3_AmbLoopedWave( c, set );		break;
 			case DF3_AMB_KEY_VOLRANGE:			DF3_AmbVolumeRange( c, set );		break;
 			case DF3_AMB_KEY_RADIUS:			DF3_AmbRadius( c, set );			break;
+			case DF3_AMB_KEY_REVERB:			DF3_AmbReverb( c, set );			break;
 			default:							DF3_AmbSkipLine( &c->p );			break;
 			}
 			continue;
@@ -568,6 +596,7 @@ static void DF3_AmbSetDefaults( df3AmbSet_t *set, df3AmbSetKind_t kind )
 	}
 	set->loopedWave = 0;
 	set->radius = DF3_AMB_DEFAULT_RADIUS;
+	set->reverbPreset[0] = 0;
 }
 
 /*

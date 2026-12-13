@@ -332,6 +332,7 @@ set(EngineLibraries ${EngineLibraries} Threads::Threads)
 		"${SrcDir}/platform/sys/con_local.h"
 		"${SrcDir}/platform/sys/con_log.cpp"
 		"${SrcDir}/platform/sdl/sdl_qgl.h"
+		"${SrcDir}/platform/openal/al_efx.h"
 		"${SrcDir}/platform/openal/al_sound.cpp"
 		"${SrcDir}/platform/openal/al_sound.h"
 		"${SrcDir}/platform/sdl/sdl_input.cpp"

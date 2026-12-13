@@ -25,6 +25,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include <string>
 #include <vector>
 
+#include "platform/openal/al_efx.h"
+
 // Engine-agnostic OpenAL Soft backend (SND-12, SND-11):
 //   - Positional 3D source pool with priority/distance eviction
 //   - Dedicated music streaming sources driven by a pure PCM callback (SND-13 hook)
@@ -168,7 +170,13 @@ bool PushRawSamples( const void *data, int numFrames, int sampleRateHz,
 	int widthBytes, int channels, float gain );
 void ResetRawStream();
 
-// Per-frame pump: reclaims stopped sources, refills music callbacks, reclaims raw buffers
+// Zone reverberation (ALC_EXT_EFX, SND-11; safe dry no-op when EFX is unavailable)
+void         SetReverbPreset( ReverbPreset preset, float wetGain = 0.7f, float transitionSec = 0.35f );
+ReverbPreset GetReverbPreset();
+bool         IsEfxActive();
+
+// Per-frame pump: reclaims stopped sources, refills music callbacks, reclaims raw buffers,
+// and steps smooth EFX reverb zone transitions.
 void Update( float dtSeconds = 0.0f );
 
 } // namespace df3::al

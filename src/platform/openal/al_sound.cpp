@@ -34,6 +34,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include <AL/al.h>
 #include <AL/alc.h>
 #include <AL/alext.h>
+#include <AL/efx.h>
+#include <AL/efx-presets.h>
 
 #include <algorithm>
 #include <cmath>
@@ -98,6 +100,34 @@ struct RawStream
 	bool                pausedByFocus = false;
 };
 
+struct EfxState
+{
+	LPALGENEFFECTS                 genEffects      = nullptr;
+	LPALDELETEEFFECTS              deleteEffects   = nullptr;
+	LPALEFFECTI                    effecti         = nullptr;
+	LPALEFFECTF                    effectf         = nullptr;
+	LPALEFFECTFV                   effectfv        = nullptr;
+	LPALGENAUXILIARYEFFECTSLOTS    genSlots        = nullptr;
+	LPALDELETEAUXILIARYEFFECTSLOTS deleteSlots     = nullptr;
+	LPALAUXILIARYEFFECTSLOTI       sloti           = nullptr;
+	LPALAUXILIARYEFFECTSLOTF       slotf           = nullptr;
+
+	ALuint       effect            = 0;
+	ALuint       slot              = 0;
+	bool         available         = false;
+	bool         isEaxReverb       = false;
+	ReverbPreset targetPreset      = ReverbPreset::None;
+	EFXEAXREVERBPROPERTIES startProps  = EFX_REVERB_PRESET_GENERIC;
+	EFXEAXREVERBPROPERTIES curProps    = EFX_REVERB_PRESET_GENERIC;
+	EFXEAXREVERBPROPERTIES targetProps = EFX_REVERB_PRESET_GENERIC;
+	float        startWet          = 0.0f;
+	float        curWet            = 0.0f;
+	float        targetWet         = 0.0f;
+	float        blendElapsed      = 0.0f;
+	float        blendDuration     = 0.0f;
+	bool         blending          = false;
+};
+
 ALCdevice  *g_device       = nullptr;
 ALCcontext *g_context      = nullptr;
 LogCallback g_logFn        = nullptr;
@@ -111,6 +141,7 @@ float       g_listenerPos[3] = { 0.0f, 0.0f, 0.0f };
 std::vector<PoolSlot> g_pool;
 MusicStream           g_music[kMaxMusicStreams];
 RawStream             g_raw;
+EfxState              g_efx;
 
 void LogMsg( int level, const char *fmt, ... )
 {
@@ -146,6 +177,209 @@ inline float ClampGain( float g )
 	return g > 2.0f ? 2.0f : g;
 }
 
+EFXEAXREVERBPROPERTIES PresetToEfxProps( ReverbPreset preset )
+{
+	switch ( preset )
+	{
+		case ReverbPreset::Room:       return EFX_REVERB_PRESET_ROOM;
+		case ReverbPreset::Corridor:   return EFX_REVERB_PRESET_HALLWAY;
+		case ReverbPreset::Hall:       return EFX_REVERB_PRESET_STONEROOM;
+		case ReverbPreset::Hangar:     return EFX_REVERB_PRESET_HANGAR;
+		case ReverbPreset::Cave:       return EFX_REVERB_PRESET_CAVE;
+		case ReverbPreset::Sewer:      return EFX_REVERB_PRESET_SEWERPIPE;
+		case ReverbPreset::Canyon:     return EFX_REVERB_PRESET_MOUNTAINS;
+		case ReverbPreset::Forest:     return EFX_REVERB_PRESET_FOREST;
+		case ReverbPreset::Outdoor:    return EFX_REVERB_PRESET_PLAIN;
+		case ReverbPreset::Underwater: return EFX_REVERB_PRESET_UNDERWATER;
+		case ReverbPreset::Metal:      return EFX_REVERB_PRESET_FACTORY_MEDIUMROOM;
+		case ReverbPreset::None:
+		default:                       return EFX_REVERB_PRESET_GENERIC;
+	}
+}
+
+inline float LerpF( float a, float b, float t )
+{
+	return a + ( b - a ) * t;
+}
+
+EFXEAXREVERBPROPERTIES LerpReverbProps( const EFXEAXREVERBPROPERTIES &a, const EFXEAXREVERBPROPERTIES &b, float t )
+{
+	EFXEAXREVERBPROPERTIES out = b;
+	out.flDensity               = LerpF( a.flDensity, b.flDensity, t );
+	out.flDiffusion             = LerpF( a.flDiffusion, b.flDiffusion, t );
+	out.flGain                  = LerpF( a.flGain, b.flGain, t );
+	out.flGainHF                = LerpF( a.flGainHF, b.flGainHF, t );
+	out.flGainLF                = LerpF( a.flGainLF, b.flGainLF, t );
+	out.flDecayTime             = LerpF( a.flDecayTime, b.flDecayTime, t );
+	out.flDecayHFRatio          = LerpF( a.flDecayHFRatio, b.flDecayHFRatio, t );
+	out.flDecayLFRatio          = LerpF( a.flDecayLFRatio, b.flDecayLFRatio, t );
+	out.flReflectionsGain       = LerpF( a.flReflectionsGain, b.flReflectionsGain, t );
+	out.flReflectionsDelay      = LerpF( a.flReflectionsDelay, b.flReflectionsDelay, t );
+	out.flLateReverbGain        = LerpF( a.flLateReverbGain, b.flLateReverbGain, t );
+	out.flLateReverbDelay       = LerpF( a.flLateReverbDelay, b.flLateReverbDelay, t );
+	out.flEchoTime              = LerpF( a.flEchoTime, b.flEchoTime, t );
+	out.flEchoDepth             = LerpF( a.flEchoDepth, b.flEchoDepth, t );
+	out.flModulationTime        = LerpF( a.flModulationTime, b.flModulationTime, t );
+	out.flModulationDepth       = LerpF( a.flModulationDepth, b.flModulationDepth, t );
+	out.flAirAbsorptionGainHF   = LerpF( a.flAirAbsorptionGainHF, b.flAirAbsorptionGainHF, t );
+	out.flHFReference           = LerpF( a.flHFReference, b.flHFReference, t );
+	out.flLFReference           = LerpF( a.flLFReference, b.flLFReference, t );
+	out.flRoomRolloffFactor     = LerpF( a.flRoomRolloffFactor, b.flRoomRolloffFactor, t );
+	return out;
+}
+
+void UploadEfxProps( const EFXEAXREVERBPROPERTIES &p, float wetGain )
+{
+	if ( !g_efx.available || !g_efx.effect || !g_efx.slot )
+		return;
+
+	if ( g_efx.isEaxReverb )
+	{
+		g_efx.effectf( g_efx.effect, AL_EAXREVERB_DENSITY,               p.flDensity );
+		g_efx.effectf( g_efx.effect, AL_EAXREVERB_DIFFUSION,             p.flDiffusion );
+		g_efx.effectf( g_efx.effect, AL_EAXREVERB_GAIN,                  p.flGain );
+		g_efx.effectf( g_efx.effect, AL_EAXREVERB_GAINHF,                p.flGainHF );
+		g_efx.effectf( g_efx.effect, AL_EAXREVERB_GAINLF,                p.flGainLF );
+		g_efx.effectf( g_efx.effect, AL_EAXREVERB_DECAY_TIME,            p.flDecayTime );
+		g_efx.effectf( g_efx.effect, AL_EAXREVERB_DECAY_HFRATIO,         p.flDecayHFRatio );
+		g_efx.effectf( g_efx.effect, AL_EAXREVERB_DECAY_LFRATIO,         p.flDecayLFRatio );
+		g_efx.effectf( g_efx.effect, AL_EAXREVERB_REFLECTIONS_GAIN,      p.flReflectionsGain );
+		g_efx.effectf( g_efx.effect, AL_EAXREVERB_REFLECTIONS_DELAY,     p.flReflectionsDelay );
+		g_efx.effectfv( g_efx.effect, AL_EAXREVERB_REFLECTIONS_PAN,      p.flReflectionsPan );
+		g_efx.effectf( g_efx.effect, AL_EAXREVERB_LATE_REVERB_GAIN,      p.flLateReverbGain );
+		g_efx.effectf( g_efx.effect, AL_EAXREVERB_LATE_REVERB_DELAY,     p.flLateReverbDelay );
+		g_efx.effectfv( g_efx.effect, AL_EAXREVERB_LATE_REVERB_PAN,      p.flLateReverbPan );
+		g_efx.effectf( g_efx.effect, AL_EAXREVERB_ECHO_TIME,             p.flEchoTime );
+		g_efx.effectf( g_efx.effect, AL_EAXREVERB_ECHO_DEPTH,            p.flEchoDepth );
+		g_efx.effectf( g_efx.effect, AL_EAXREVERB_MODULATION_TIME,       p.flModulationTime );
+		g_efx.effectf( g_efx.effect, AL_EAXREVERB_MODULATION_DEPTH,      p.flModulationDepth );
+		g_efx.effectf( g_efx.effect, AL_EAXREVERB_AIR_ABSORPTION_GAINHF, p.flAirAbsorptionGainHF );
+		g_efx.effectf( g_efx.effect, AL_EAXREVERB_HFREFERENCE,           p.flHFReference );
+		g_efx.effectf( g_efx.effect, AL_EAXREVERB_LFREFERENCE,           p.flLFReference );
+		g_efx.effectf( g_efx.effect, AL_EAXREVERB_ROOM_ROLLOFF_FACTOR,   p.flRoomRolloffFactor );
+		g_efx.effecti( g_efx.effect, AL_EAXREVERB_DECAY_HFLIMIT,         p.iDecayHFLimit );
+	}
+	else
+	{
+		g_efx.effectf( g_efx.effect, AL_REVERB_DENSITY,                  p.flDensity );
+		g_efx.effectf( g_efx.effect, AL_REVERB_DIFFUSION,                p.flDiffusion );
+		g_efx.effectf( g_efx.effect, AL_REVERB_GAIN,                     p.flGain );
+		g_efx.effectf( g_efx.effect, AL_REVERB_GAINHF,                   p.flGainHF );
+		g_efx.effectf( g_efx.effect, AL_REVERB_DECAY_TIME,               p.flDecayTime );
+		g_efx.effectf( g_efx.effect, AL_REVERB_DECAY_HFRATIO,            p.flDecayHFRatio );
+		g_efx.effectf( g_efx.effect, AL_REVERB_REFLECTIONS_GAIN,         p.flReflectionsGain );
+		g_efx.effectf( g_efx.effect, AL_REVERB_REFLECTIONS_DELAY,        p.flReflectionsDelay );
+		g_efx.effectf( g_efx.effect, AL_REVERB_LATE_REVERB_GAIN,         p.flLateReverbGain );
+		g_efx.effectf( g_efx.effect, AL_REVERB_LATE_REVERB_DELAY,        p.flLateReverbDelay );
+		g_efx.effectf( g_efx.effect, AL_REVERB_AIR_ABSORPTION_GAINHF,    p.flAirAbsorptionGainHF );
+		g_efx.effectf( g_efx.effect, AL_REVERB_ROOM_ROLLOFF_FACTOR,      p.flRoomRolloffFactor );
+		g_efx.effecti( g_efx.effect, AL_REVERB_DECAY_HFLIMIT,            p.iDecayHFLimit );
+	}
+
+	g_efx.sloti( g_efx.slot, AL_EFFECTSLOT_EFFECT, (ALint)g_efx.effect );
+	g_efx.slotf( g_efx.slot, AL_EFFECTSLOT_GAIN, std::clamp( wetGain, 0.0f, 1.0f ) );
+	CheckAlError( "UploadEfxProps" );
+}
+
+void ShutdownEfx()
+{
+	if ( g_efx.available )
+	{
+		if ( g_efx.slot )
+		{
+			if ( g_efx.sloti )
+				g_efx.sloti( g_efx.slot, AL_EFFECTSLOT_EFFECT, AL_EFFECT_NULL );
+			if ( g_efx.deleteSlots )
+				g_efx.deleteSlots( 1, &g_efx.slot );
+		}
+		if ( g_efx.effect && g_efx.deleteEffects )
+			g_efx.deleteEffects( 1, &g_efx.effect );
+	}
+	g_efx = {};
+}
+
+bool TryInitEfx()
+{
+	g_efx = {};
+	ALCint maxSends = 0;
+	alcGetIntegerv( g_device, ALC_MAX_AUXILIARY_SENDS, 1, &maxSends );
+	if ( maxSends < 1 )
+		return false;
+
+	g_efx.genEffects    = reinterpret_cast<LPALGENEFFECTS>( alGetProcAddress( "alGenEffects" ) );
+	g_efx.deleteEffects = reinterpret_cast<LPALDELETEEFFECTS>( alGetProcAddress( "alDeleteEffects" ) );
+	g_efx.effecti       = reinterpret_cast<LPALEFFECTI>( alGetProcAddress( "alEffecti" ) );
+	g_efx.effectf       = reinterpret_cast<LPALEFFECTF>( alGetProcAddress( "alEffectf" ) );
+	g_efx.effectfv      = reinterpret_cast<LPALEFFECTFV>( alGetProcAddress( "alEffectfv" ) );
+	g_efx.genSlots      = reinterpret_cast<LPALGENAUXILIARYEFFECTSLOTS>( alGetProcAddress( "alGenAuxiliaryEffectSlots" ) );
+	g_efx.deleteSlots   = reinterpret_cast<LPALDELETEAUXILIARYEFFECTSLOTS>( alGetProcAddress( "alDeleteAuxiliaryEffectSlots" ) );
+	g_efx.sloti         = reinterpret_cast<LPALAUXILIARYEFFECTSLOTI>( alGetProcAddress( "alAuxiliaryEffectSloti" ) );
+	g_efx.slotf         = reinterpret_cast<LPALAUXILIARYEFFECTSLOTF>( alGetProcAddress( "alAuxiliaryEffectSlotf" ) );
+
+	if ( !g_efx.genEffects || !g_efx.deleteEffects || !g_efx.effecti || !g_efx.effectf
+		|| !g_efx.effectfv || !g_efx.genSlots || !g_efx.deleteSlots || !g_efx.sloti || !g_efx.slotf )
+	{
+		g_efx = {};
+		return false;
+	}
+
+	alGetError();
+	g_efx.genSlots( 1, &g_efx.slot );
+	g_efx.genEffects( 1, &g_efx.effect );
+	if ( alGetError() != AL_NO_ERROR || !g_efx.slot || !g_efx.effect )
+	{
+		g_efx.available = true;
+		ShutdownEfx();
+		alGetError();
+		return false;
+	}
+
+	g_efx.effecti( g_efx.effect, AL_EFFECT_TYPE, AL_EFFECT_EAXREVERB );
+	if ( alGetError() == AL_NO_ERROR )
+	{
+		g_efx.isEaxReverb = true;
+	}
+	else
+	{
+		g_efx.effecti( g_efx.effect, AL_EFFECT_TYPE, AL_EFFECT_REVERB );
+		if ( alGetError() != AL_NO_ERROR )
+		{
+			g_efx.available = true;
+			ShutdownEfx();
+			alGetError();
+			return false;
+		}
+		g_efx.isEaxReverb = false;
+	}
+
+	g_efx.available    = true;
+	g_efx.targetPreset = ReverbPreset::None;
+	g_efx.curWet       = 0.0f;
+	g_efx.targetWet    = 0.0f;
+	UploadEfxProps( g_efx.curProps, 0.0f );
+	return true;
+}
+
+void StepEfxTransition( float dtSec )
+{
+	if ( !g_efx.available || !g_efx.blending )
+		return;
+
+	if ( dtSec <= 0.0f )
+		return;
+
+	g_efx.blendElapsed += dtSec;
+	const float t = ( g_efx.blendDuration > 0.0f )
+		? std::clamp( g_efx.blendElapsed / g_efx.blendDuration, 0.0f, 1.0f ) : 1.0f;
+
+	g_efx.curProps = LerpReverbProps( g_efx.startProps, g_efx.targetProps, t );
+	g_efx.curWet   = LerpF( g_efx.startWet, g_efx.targetWet, t );
+	UploadEfxProps( g_efx.curProps, g_efx.curWet );
+
+	if ( t >= 1.0f )
+		g_efx.blending = false;
+}
+
 float EstimateAttenuation( const PoolSlot &slot )
 {
 	if ( slot.relative )
@@ -178,6 +412,8 @@ void ResetSlotToIdle( PoolSlot &slot )
 	{
 		alSourceStop( slot.source );
 		alSourcei( slot.source, AL_BUFFER, 0 );
+		if ( g_efx.available )
+			alSource3i( slot.source, AL_AUXILIARY_SEND_FILTER, AL_EFFECTSLOT_NULL, 0, AL_FILTER_NULL );
 		alSourcei( slot.source, AL_LOOPING, AL_FALSE );
 		alSourcef( slot.source, AL_GAIN, 0.0f );
 		alSourcei( slot.source, AL_SOURCE_RELATIVE, AL_FALSE );
@@ -355,6 +591,12 @@ bool Init( const InitConfig &cfg, DeviceInfo *outInfo )
 		attrs.push_back( ALC_OUTPUT_LIMITER_SOFT );
 		attrs.push_back( ALC_TRUE );
 	}
+	const bool wantEfx = !cfg.disableEfx && ( alcIsExtensionPresent( g_device, "ALC_EXT_EFX" ) == ALC_TRUE );
+	if ( wantEfx )
+	{
+		attrs.push_back( ALC_MAX_AUXILIARY_SENDS );
+		attrs.push_back( 1 );
+	}
 	attrs.push_back( 0 );
 
 	g_context = alcCreateContext( g_device, attrs.data() );
@@ -385,6 +627,7 @@ bool Init( const InitConfig &cfg, DeviceInfo *outInfo )
 	CheckAlError( "Init(listener)" );
 
 	g_info.directChannels = ( alIsExtensionPresent( "AL_SOFT_direct_channels" ) == ALC_TRUE );
+	g_info.efxAvailable   = wantEfx ? TryInitEfx() : false;
 
 	ALCint deviceRate = 0, monoSources = 0, stereoSources = 0;
 	alcGetIntegerv( g_device, ALC_FREQUENCY, 1, &deviceRate );
@@ -459,7 +702,6 @@ bool Init( const InitConfig &cfg, DeviceInfo *outInfo )
 	g_info.poolSources   = (int)g_pool.size();
 	g_info.monoSources   = monoSources;
 	g_info.stereoSources = stereoSources;
-	g_info.efxAvailable  = false;
 
 	g_stats.poolCapacity = g_info.poolSources;
 	g_initialized        = true;
@@ -482,11 +724,15 @@ void Shutdown()
 			{
 				alSourceStop( slot.source );
 				alSourcei( slot.source, AL_BUFFER, 0 );
+				if ( g_efx.available )
+					alSource3i( slot.source, AL_AUXILIARY_SEND_FILTER, AL_EFFECTSLOT_NULL, 0, AL_FILTER_NULL );
 				alDeleteSources( 1, &slot.source );
 				slot.source = 0;
 			}
 		}
 		g_pool.clear();
+
+		ShutdownEfx();
 
 		for ( int i = 0; i < kMaxMusicStreams; i++ )
 		{
@@ -841,6 +1087,12 @@ int PlaySource( const PlayParams &params, StompPredicate stomp )
 		alSourcef( slot.source, AL_ROLLOFF_FACTOR, rolloff );
 	}
 
+	if ( g_efx.available )
+	{
+		const ALint auxSlot = slot.sendReverb ? (ALint)g_efx.slot : AL_EFFECTSLOT_NULL;
+		alSource3i( slot.source, AL_AUXILIARY_SEND_FILTER, auxSlot, 0, AL_FILTER_NULL );
+	}
+
 	if ( g_active )
 	{
 		alSourcePlay( slot.source );
@@ -1153,7 +1405,62 @@ void ResetRawStream()
 	g_raw.pausedByFocus = false;
 }
 
-void Update( float /*dtSeconds*/ )
+void SetReverbPreset( ReverbPreset preset, float wetGain, float transitionSec )
+{
+	const float clampedWet = ( preset == ReverbPreset::None ) ? 0.0f : std::clamp( wetGain, 0.0f, 1.0f );
+	const bool presetChanged = ( preset != g_efx.targetPreset );
+	const bool wetChanged    = ( std::fabs( clampedWet - g_efx.targetWet ) > 1e-3f );
+
+	g_efx.targetPreset = preset;
+	if ( !g_initialized || !g_efx.available )
+	{
+		g_efx.targetWet = clampedWet;
+		return;
+	}
+	if ( !presetChanged && !wetChanged )
+		return;
+
+	const EFXEAXREVERBPROPERTIES nextProps = ( preset == ReverbPreset::None )
+		? g_efx.curProps : PresetToEfxProps( preset );
+
+	if ( transitionSec <= 0.0f )
+	{
+		g_efx.curProps      = nextProps;
+		g_efx.targetProps   = nextProps;
+		g_efx.curWet        = clampedWet;
+		g_efx.targetWet     = clampedWet;
+		g_efx.blending      = false;
+		g_efx.blendElapsed  = 0.0f;
+		g_efx.blendDuration = 0.0f;
+		UploadEfxProps( g_efx.curProps, g_efx.curWet );
+		return;
+	}
+
+	// If waking up from completely dry (wet == 0), snap preset parameters first
+	// so we fade wet gain into the new room cleanly without morphing from stale room.
+	if ( g_efx.curWet <= 1e-4f && preset != ReverbPreset::None )
+		g_efx.curProps = nextProps;
+
+	g_efx.startProps    = g_efx.curProps;
+	g_efx.targetProps   = nextProps;
+	g_efx.startWet      = g_efx.curWet;
+	g_efx.targetWet     = clampedWet;
+	g_efx.blendElapsed  = 0.0f;
+	g_efx.blendDuration = transitionSec;
+	g_efx.blending      = true;
+}
+
+ReverbPreset GetReverbPreset()
+{
+	return g_efx.targetPreset;
+}
+
+bool IsEfxActive()
+{
+	return g_initialized && g_efx.available;
+}
+
+void Update( float dtSeconds )
 {
 	if ( !g_initialized )
 		return;
@@ -1164,6 +1471,7 @@ void Update( float /*dtSeconds*/ )
 		PumpMusicStream( g_music[i] );
 	}
 	ReclaimRawBuffers();
+	StepEfxTransition( dtSeconds );
 }
 
 } // namespace df3::al

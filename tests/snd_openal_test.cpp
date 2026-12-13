@@ -206,13 +206,60 @@ void TestNullPoolAndStreaming()
 	df3::al::ResetRawStream();
 
 	df3::al::DeleteBuffer( bufA );
+
+	// SND-11: preset name parsing, zone inference, EFX active path, and smooth blend.
+	for ( uint8_t i = 0; i < (uint8_t)df3::al::ReverbPreset::Count; i++ )
+	{
+		const auto p = static_cast<df3::al::ReverbPreset>( i );
+		df3::al::ReverbPreset parsed = df3::al::ReverbPreset::None;
+		CHECK( df3::al::ParseReverbPreset( df3::al::ReverbPresetName( p ), &parsed ) && parsed == p,
+			"round-trip failed for preset %u", (unsigned)i );
+	}
+	df3::al::ReverbPreset parsedUpper = df3::al::ReverbPreset::None;
+	CHECK( df3::al::ParseReverbPreset( "HANGAR", &parsedUpper ) && parsedUpper == df3::al::ReverbPreset::Hangar,
+		"case-insensitive ParseReverbPreset failed" );
+	CHECK( !df3::al::ParseReverbPreset( "not_a_preset", &parsedUpper ), "unknown preset should fail" );
+	CHECK( df3::al::InferReverbPresetFromZoneName( "ice_cavern" ) == df3::al::ReverbPreset::Cave, "cave infer" );
+	CHECK( df3::al::InferReverbPresetFromZoneName( "docking_hangar" ) == df3::al::ReverbPreset::Hangar, "hangar infer" );
+	CHECK( df3::al::InferReverbPresetFromZoneName( "dense_jungle" ) == df3::al::ReverbPreset::Forest, "forest infer" );
+	CHECK( df3::al::InferReverbPresetFromZoneName( "open_exterior" ) == df3::al::ReverbPreset::Outdoor, "outdoor infer" );
+	CHECK( df3::al::InferReverbPresetFromZoneName( "unknown_xyz" ) == df3::al::ReverbPreset::None, "unknown infer" );
+
+	CHECK( df3::al::IsEfxActive(), "OpenAL Soft null driver should expose ALC_EXT_EFX" );
+	df3::al::SetReverbPreset( df3::al::ReverbPreset::Cave, 0.8f, 0.0f );
+	CHECK( df3::al::GetReverbPreset() == df3::al::ReverbPreset::Cave, "GetReverbPreset mismatch" );
+	df3::al::SetReverbPreset( df3::al::ReverbPreset::Hangar, 0.7f, 0.2f );
+	df3::al::Update( 0.1f );
+	df3::al::Update( 0.15f );
+	df3::al::SetReverbPreset( df3::al::ReverbPreset::None, 0.0f, 0.1f );
+	df3::al::Update( 0.15f );
+
 	const df3::al::Stats st = df3::al::GetStats();
 	CHECK( st.alErrors == 0, "expected 0 OpenAL errors, got %d", st.alErrors );
-	CHECK( st.updateTicks == 2, "updateTicks=%d expected 2", st.updateTicks );
+	CHECK( st.updateTicks == 5, "updateTicks=%d expected 5", st.updateTicks );
 
 	df3::al::Shutdown();
 	df3::al::Shutdown(); // idempotent
 	CHECK( !df3::al::IsInitialized(), "IsInitialized should be false after Shutdown" );
+
+	// SND-11: safe dry fallback when EFX is disabled/unavailable.
+	df3::al::InitConfig dryCfg;
+	dryCfg.sampleRateHz   = 48000;
+	dryCfg.maxPoolSources = 4;
+	dryCfg.disableEfx     = true;
+	df3::al::DeviceInfo dryInfo;
+	CHECK( df3::al::Init( dryCfg, &dryInfo ), "Init with disableEfx=true failed" );
+	CHECK( !dryInfo.efxAvailable && !df3::al::IsEfxActive(), "EFX must be inactive in dry fallback" );
+	df3::al::SetReverbPreset( df3::al::ReverbPreset::Cave, 1.0f, 0.0f );
+	CHECK( df3::al::GetReverbPreset() == df3::al::ReverbPreset::Cave, "preset state tracks even in dry fallback" );
+	const uint32_t dryBuf = df3::al::CreateBufferMono16( sine.data(), 4800, 48000 );
+	df3::al::PlayParams pDry;
+	pDry.buffer = dryBuf; pDry.pos[0] = 100.0f; pDry.sendReverb = true;
+	CHECK( df3::al::PlaySource( pDry ) >= 0, "PlaySource in dry fallback failed" );
+	df3::al::Update( 0.016f );
+	df3::al::DeleteBuffer( dryBuf );
+	CHECK( df3::al::GetStats().alErrors == 0, "dry fallback alErrors=%d", df3::al::GetStats().alErrors );
+	df3::al::Shutdown();
 }
 
 struct WavRms
@@ -222,7 +269,7 @@ struct WavRms
 	int    frames = 0;
 };
 
-WavRms MeasureStereoWavRms( const std::string &path )
+WavRms MeasureStereoWavRms( const std::string &path, int startFrame = 0, int endFrame = -1 )
 {
 	WavRms res;
 	std::ifstream f( path, std::ios::binary );
@@ -260,12 +307,18 @@ WavRms MeasureStereoWavRms( const std::string &path )
 
 	const size_t bytesPerSample = bits / 8;
 	const size_t frameBytes     = bytesPerSample * numCh;
-	const int frames            = (int)( dataSize / frameBytes );
-	if ( frames <= 0 )
+	const int totalFrames       = (int)( dataSize / frameBytes );
+	if ( totalFrames <= 0 )
+		return res;
+
+	const int from = std::max( 0, std::min( startFrame, totalFrames ) );
+	const int to   = ( endFrame < 0 || endFrame > totalFrames ) ? totalFrames : std::max( from, endFrame );
+	const int span = to - from;
+	if ( span <= 0 )
 		return res;
 
 	double sumL = 0.0, sumR = 0.0;
-	for ( int i = 0; i < frames; i++ )
+	for ( int i = from; i < to; i++ )
 	{
 		const uint8_t *p = &data[dataOff + (size_t)i * frameBytes];
 		double l = 0.0, r = 0.0;
@@ -296,9 +349,9 @@ WavRms MeasureStereoWavRms( const std::string &path )
 		sumL += l * l;
 		sumR += r * r;
 	}
-	res.frames = frames;
-	res.left   = std::sqrt( sumL / frames );
-	res.right  = std::sqrt( sumR / frames );
+	res.frames = span;
+	res.left   = std::sqrt( sumL / span );
+	res.right  = std::sqrt( sumR / span );
 	return res;
 }
 
@@ -405,6 +458,67 @@ void TestWaveMusicCallback( const std::string &workDir )
 	std::remove( confPath.c_str() );
 }
 
+void TestWaveEfxTail( const std::string &workDir, bool enableEfx )
+{
+	const std::string tag      = enableEfx ? "efx" : "dry";
+	const std::string confPath = workDir + "/alsoft_" + tag + ".conf";
+	const std::string wavPath  = workDir + "/reverb_" + tag + ".wav";
+	WriteWaveConf( confPath, wavPath );
+	SetEnvVar( "ALSOFT_CONF", confPath.c_str() );
+	SetEnvVar( "ALSOFT_DRIVERS", "wave" );
+
+	df3::al::InitConfig cfg;
+	cfg.sampleRateHz   = 48000;
+	cfg.maxPoolSources = 8;
+	cfg.disableEfx     = !enableEfx;
+	CHECK( df3::al::Init( cfg ), "Init (wave %s) failed", tag.c_str() );
+	CHECK( df3::al::IsEfxActive() == enableEfx, "IsEfxActive mismatch for %s", tag.c_str() );
+
+	const float lpos[3] = { 0.0f, 0.0f, 0.0f };
+	const float lfwd[3] = { 1.0f, 0.0f, 0.0f };
+	const float lup[3]  = { 0.0f, 0.0f, 1.0f };
+	df3::al::SetListener( lpos, lfwd, lup );
+	df3::al::SetReverbPreset( df3::al::ReverbPreset::Hangar, 1.0f, 0.0f );
+
+	// 30 ms mono sine burst (1440 frames at 48 kHz).
+	const std::vector<int16_t> burst = MakeMonoSine( 1440, 600.0, 48000, 26000.0 );
+	const uint32_t buf = df3::al::CreateBufferMono16( burst.data(), (int)burst.size(), 48000 );
+	CHECK( buf != 0, "CreateBufferMono16 (wave %s) failed", tag.c_str() );
+
+	df3::al::PlayParams p;
+	p.buffer     = buf;
+	p.pos[0]     = 120.0f;
+	p.gain       = 1.0f;
+	p.sendReverb = true;
+	CHECK( df3::al::PlaySource( p ) >= 0, "PlaySource (wave %s) failed", tag.c_str() );
+
+	std::this_thread::sleep_for( std::chrono::milliseconds( 280 ) );
+	df3::al::Update( 0.28f );
+	df3::al::DeleteBuffer( buf );
+	CHECK( df3::al::GetStats().alErrors == 0, "wave %s alErrors=%d", tag.c_str(), df3::al::GetStats().alErrors );
+	df3::al::Shutdown();
+
+	// Measure post-burst tail well after the 30 ms dry burst ended (120 ms..240 ms).
+	const WavRms tail = MeasureStereoWavRms( wavPath, 48000 * 120 / 1000, 48000 * 240 / 1000 );
+	CHECK( tail.frames > 2000, "%s tail window too short: %d frames", tag.c_str(), tail.frames );
+	const double tailRms = 0.5 * ( tail.left + tail.right );
+	if ( enableEfx )
+	{
+		CHECK( tailRms > 0.015,
+			"expected measurable EFX hangar reverb tail RMS > 0.015, got %.5f (L=%.5f R=%.5f)",
+			tailRms, tail.left, tail.right );
+	}
+	else
+	{
+		CHECK( tailRms < 0.0005,
+			"expected silent dry tail RMS < 0.0005, got %.5f (L=%.5f R=%.5f)",
+			tailRms, tail.left, tail.right );
+	}
+
+	std::remove( wavPath.c_str() );
+	std::remove( confPath.c_str() );
+}
+
 } // namespace
 
 int main( int argc, char **argv )
@@ -422,6 +536,10 @@ int main( int argc, char **argv )
 		TestWaveSpatialPanAndMusic( dir );
 	else if ( mode == "--wave-music" )
 		TestWaveMusicCallback( dir );
+	else if ( mode == "--wave-efx" )
+		TestWaveEfxTail( dir, true );
+	else if ( mode == "--wave-dry" )
+		TestWaveEfxTail( dir, false );
 	else
 	{
 		std::printf( "Unknown mode: %s\n", mode.c_str() );

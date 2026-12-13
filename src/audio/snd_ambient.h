@@ -56,6 +56,7 @@ enum setKeyword_e
 	SET_KEYWORD_AMSDIR,
 	SET_KEYWORD_OUTDIR,
 	SET_KEYWORD_BASEDIR,
+	SET_KEYWORD_REVERB,
 
 	NUM_AS_KEYWORDS,
 };
@@ -76,6 +77,7 @@ typedef struct ambientSet_s
 	int				masterVolume;					//Used for fading ambient sets (not a byte to prevent wrapping)
 	int				id;								//Used for easier referencing of sets
 	int64_t			fadeTime;						//When the fade was started on this set (usec)
+	char			reverbPreset[32];				//Optional explicit EFX preset name (SND-11)
 } ambientSet_t;
 
 // Classes
@@ -118,5 +120,6 @@ extern void S_UpdateAmbientSet ( const char *name, vec3_t origin );
 extern int64_t S_AddLocalSet( const char *name, vec3_t listener_origin, vec3_t origin, int entID, int64_t time );
 
 extern sfxHandle_t	AS_GetBModelSound( const char *name, int stage );
+extern const char	*AS_GetActiveReverbZone( const char **outExplicitPreset );
 
 #endif	//__SND_AMBIENT__

@@ -591,6 +591,28 @@ int main( void )
 		CHECK( DF3_AmbParseFile( 0, 0, &sink, 0 ) == 0, "a null file gave sets" );
 	}
 
+	/* ---- OPTIONAL EFX REVERB PRESET KEYWORD ON GENERAL SETS (SND-11) ---- */
+	{
+		const char *reverbFile =
+			"generalSet cave_zone\n"
+			"reverb cave\n"
+			"loopedWave sound/ambience/cave.wav\n";
+		const char *want[] = { "cave_zone" };
+		Engine e;
+		df3AmbSink_t sink;
+		e.precached.insert( want[0] );
+		sink.user = &e;
+		sink.registerSound = EngRegister;
+		sink.isPrecached = EngPrecached;
+		sink.addSet = EngAddSet;
+		sink.warn = EngWarn;
+		sink.die = EngDie;
+		CHECK( DF3_AmbParseFile( reverbFile, (int)strlen( reverbFile ), &sink, 0 ) == 1, "reverb set not parsed" );
+		CHECK( e.sets.size() == 1 && strcmp( e.sets[0].reverbPreset, "cave" ) == 0,
+			"expected reverbPreset=\"cave\", got \"%s\"", e.sets.empty() ? "" : e.sets[0].reverbPreset );
+		CHECK( e.warnings.empty(), "unexpected warning on valid reverb keyword" );
+	}
+
 	/* ---- AND THE MUTATED FILE READS THE SAME IN LF AND CRLF ----
 
 	40000 single-byte mutations. A mutation that introduces a line ending makes

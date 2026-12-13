@@ -28,6 +28,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "../server/exe_headers.h"
 
 #include "platform/openal/al_sound.h"
+#include "snd_ambient.h"
 #include "snd_local.h"
 #include "snd_codec.h"
 #include "snd_dsp.h"
@@ -159,6 +160,9 @@ cvar_t *s_lip_threshold_3   = NULL;
 cvar_t *s_lip_threshold_4   = NULL;
 cvar_t *s_lipSyncRate       = NULL;
 cvar_t *s_musicVolume       = NULL;
+cvar_t *s_reverb            = NULL;
+cvar_t *s_reverbGain        = NULL;
+cvar_t *s_reverbPreset      = NULL;
 cvar_t *s_show              = NULL;
 cvar_t *s_volume            = NULL;
 cvar_t *s_volumeVoice       = NULL;
@@ -309,6 +313,11 @@ void S_SoundInfo_f( void )
 		Com_Printf( "%5d Hz output rate\n", info.sampleRateHz );
 		Com_Printf( "%5d / %d 3D sources active (%d played, %d evicted, %d errors)\n",
 			stats.poolActive, stats.poolCapacity, stats.totalPlayed, stats.totalEvicted, stats.alErrors );
+		Com_Printf( "EFX reverb: %s (preset \"%s\", s_reverb %d, gain %.2f)\n",
+			info.efxAvailable ? "enabled" : "unavailable (dry fallback)",
+			df3::al::ReverbPresetName( df3::al::GetReverbPreset() ),
+			s_reverb ? s_reverb->integer : 0,
+			S_ClampVol( s_reverbGain ) );
 
 		if ( bMusic_IsDynamic )
 		{
@@ -369,6 +378,12 @@ void S_Init( void )
 		"interval in ms between mouth-amplitude samples for lip sync" );
 	s_musicVolume       = Cvar_Get( "s_musicvolume",       "0.25",    CVAR_ARCHIVE,
 		"background music stream volume, 0 to 1, also the target for fades" );
+	s_reverb            = Cvar_Get( "s_reverb",            "1",       CVAR_ARCHIVE,
+		"enable ALC_EXT_EFX zone reverberation (0 forces dry sound)" );
+	s_reverbGain        = Cvar_Get( "s_reverbGain",        "0.7",     CVAR_ARCHIVE,
+		"EFX reverb wet mix scale, 0 to 1" );
+	s_reverbPreset      = Cvar_Get( "s_reverbPreset",      "",        0,
+		"override EFX reverb preset by name (none/room/corridor/hall/hangar/cave/sewer/canyon/forest/outdoor/underwater/metal), empty for zone auto" );
 	s_show              = Cvar_Get( "s_show",              "0",       CVAR_CHEAT,
 		"print every sound as it starts playing" );
 	s_volume            = Cvar_Get( "s_volume",            "0.5",     CVAR_ARCHIVE,
@@ -407,9 +422,10 @@ void S_Init( void )
 	{
 		// Bench checks for this exact prefix after OpenAL is live.
 		Com_Printf( "OpenAL device is \"%s\".\n", info.deviceName.c_str() );
-		Com_Printf( "  %s %s, %d Hz, %d 3D sources%s\n",
+		Com_Printf( "  %s %s, %d Hz, %d 3D sources%s, %s\n",
 			info.renderer.c_str(), info.version.c_str(), info.sampleRateHz,
-			info.poolSources, info.directChannels ? ", direct channels" : "" );
+			info.poolSources, info.directChannels ? ", direct channels" : "",
+			info.efxAvailable ? "EFX reverb" : "EFX dry fallback" );
 
 		s_soundStarted = 1;
 		s_soundMuted   = qtrue;
@@ -887,6 +903,7 @@ void S_StopSounds( void )
 	S_ClearLoopingSounds();
 	df3::al::StopAllPoolSources();
 	df3::al::ResetRawStream();
+	df3::al::SetReverbPreset( df3::al::ReverbPreset::None, 0.0f, 0.0f );
 	memset( s_slotMasterScale, 0, sizeof( s_slotMasterScale ) );
 	memset( s_entityVoiceStartMs, 0, sizeof( s_entityVoiceStartMs ) );
 	memset( s_entityVoiceSfx, 0, sizeof( s_entityVoiceSfx ) );
@@ -1144,7 +1161,36 @@ void S_UpdateEntityPosition( int entityNum, const vec3_t origin )
 	VectorCopy( origin, s_entityPosition[entityNum] );
 }
 
-void S_Respatialize( int entityNum, const vec3_t head, vec3_t axis[3], qboolean /*inwater*/ )
+static df3::al::ReverbPreset S_ResolveZoneReverbPreset( qboolean inwater )
+{
+	if ( !s_reverb || !s_reverb->integer )
+		return df3::al::ReverbPreset::None;
+
+	if ( s_reverbPreset && s_reverbPreset->string[0] )
+	{
+		df3::al::ReverbPreset forced = df3::al::ReverbPreset::None;
+		if ( df3::al::ParseReverbPreset( s_reverbPreset->string, &forced ) )
+			return forced;
+	}
+
+	if ( inwater )
+		return df3::al::ReverbPreset::Underwater;
+
+	const char *explicitPreset = NULL;
+	const char *zoneName       = AS_GetActiveReverbZone( &explicitPreset );
+	if ( explicitPreset && explicitPreset[0] )
+	{
+		df3::al::ReverbPreset parsed = df3::al::ReverbPreset::None;
+		if ( df3::al::ParseReverbPreset( explicitPreset, &parsed ) )
+			return parsed;
+	}
+	if ( zoneName && zoneName[0] )
+		return df3::al::InferReverbPresetFromZoneName( zoneName );
+
+	return df3::al::ReverbPreset::None;
+}
+
+void S_Respatialize( int entityNum, const vec3_t head, vec3_t axis[3], qboolean inwater )
 {
 	if ( !s_soundStarted || s_soundMuted )
 		return;
@@ -1156,6 +1202,7 @@ void S_Respatialize( int entityNum, const vec3_t head, vec3_t axis[3], qboolean 
 	VectorCopy( axis[2], listener_axis[2] );
 
 	df3::al::SetListener( head, axis[0], axis[2] );
+	df3::al::SetReverbPreset( S_ResolveZoneReverbPreset( inwater ), S_ClampVol( s_reverbGain ) );
 
 	// Track moving entities for non-fixed-origin 3D one-shots.
 	const int cap = df3::al::PoolCapacity();

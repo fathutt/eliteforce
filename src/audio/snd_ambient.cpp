@@ -238,6 +238,7 @@ static void AS_SinkAddSet( void *user, const df3AmbSet_t *parsed )
 	set->loopedWave		= parsed->loopedWave;
 	set->radius			= parsed->radius;
 	set->numSubWaves	= (unsigned char)parsed->numSubWaves;
+	Q_strncpyz( set->reverbPreset, parsed->reverbPreset, sizeof( set->reverbPreset ) );
 
 	for ( i = 0; i < parsed->numSubWaves; i++ )
 		set->subWaves[i] = parsed->subWaves[i];
@@ -729,4 +730,20 @@ sfxHandle_t AS_GetBModelSound( const char *name, int stage ) {
 	}
 
 	return set->subWaves[stage];
+}
+
+const char *AS_GetActiveReverbZone( const char **outExplicitPreset )
+{
+	if ( outExplicitPreset )
+		*outExplicitPreset = NULL;
+	if ( !aSets )
+		return NULL;
+
+	const ambientSet_t *current = aSets->GetSet( currentSet );
+	if ( !current )
+		return NULL;
+
+	if ( outExplicitPreset && current->reverbPreset[0] )
+		*outExplicitPreset = current->reverbPreset;
+	return current->name;
 }
