@@ -2435,10 +2435,10 @@ static qboolean CL_RmlActivate( const char *id )
 	if ( !strncmp( id, "map_", 4 ) ) {
 		const char *mapName = id + 4;
 		char fallback[MAX_QPATH];
-		if ( !FS_FileExists( va( "level/%s.dfw", mapName ) ) &&
-			 !FS_FileExists( va( "maps/%s.bsp", mapName ) ) ) {
+		if ( FS_ReadFile( va( "level/%s.dfw", mapName ), NULL ) <= 0 &&
+			 FS_ReadFile( va( "maps/%s.bsp", mapName ), NULL ) <= 0 ) {
 			Com_sprintf( fallback, sizeof( fallback ), "%sb", mapName );
-			if ( FS_FileExists( va( "level/%s.dfw", fallback ) ) ) {
+			if ( FS_ReadFile( va( "level/%s.dfw", fallback ), NULL ) > 0 ) {
 				mapName = fallback;
 			}
 		}

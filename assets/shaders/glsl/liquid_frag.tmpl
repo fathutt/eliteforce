@@ -399,10 +399,19 @@ void main()
 	}
 
 	// What comes through the surface: the scene behind it, tinted by the
-	// material. Without a scene to read - a liquid drawn before the break, or
-	// the path switched off - the material's own colour stands in, which is what
-	// this drew before refraction existed.
-	vec4 base = texture( texture0, var_TexCoord );
+	// material. Animate the base texture along the flow / wave field so neither
+	// waterfalls nor patterned river textures freeze into static wallpaper when
+	// viewing away from grazing Fresnel or specular angles.
+	vec4 base;
+	if ( isFall ) {
+		vec2 fallUV = p * ( 1.0 / 160.0 ) + slope * 0.05;
+		base = texture( texture0, fallUV );
+	} else {
+		float t = time * speed;
+		vec2 uvA = var_TexCoord + slope * 0.07 + vec2( t * SWELL_DRIFT * 2.0, t * SWELL_DRIFT * 0.8 );
+		vec2 uvB = var_TexCoord * 1.17 - slope * 0.05 + vec2( -t * MID_DRIFT * 0.9, t * MID_DRIFT * 1.2 );
+		base = 0.5 * ( texture( texture0, uvA ) + texture( texture0, uvB ) );
+	}
 
 // HOW THE REFLECTED RAY IS WALKED.
 //

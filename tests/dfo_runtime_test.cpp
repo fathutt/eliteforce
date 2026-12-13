@@ -297,42 +297,75 @@ void TestG2BoneAnglesToQuatParity()
 	};
 
 	// Humanoid lumbar/neck/head aim convention: (POSITIVE_X, NEGATIVE_Y, NEGATIVE_Z), POSTMULT.
-	// Pitch +30 deg must tilt +X toward -Z (m[2][0] = -sin(30) = -0.5, m[0][2] = +0.5),
-	// matching legacy Ghoul2 G2_Generate_Matrix (NOT inverted +0.5/-0.5).
+	// Migrated .dfo skeletons carry the G2->DF3 +90 deg Z basis change P ((-y, x, z)),
+	// so bone-space rotations are conjugated by P: R_df3 = P * R_g2 * P^T.
+	// Verify on a real humanoid Spine1 rest frame (+X=(0,-1,0), +Y=(0,0,1), +Z=(-1,0,0)):
+	//   YAW +30   -> pure world +Z rotation (+30 deg)
+	//   PITCH +30 -> pure world +Y rotation (+30 deg)
+	//   ROLL +20  -> pure world -X rotation (+20 deg)
 	{
-		const float ang[3] = { 30.0f, 0.0f, 0.0f };
-		float q[4];
-		dfo_rt::G2BoneAnglesToQuat(ang, dfo_rt::BoneOrient::PosX, dfo_rt::BoneOrient::NegY, dfo_rt::BoneOrient::NegZ,
-								   true, q);
-		const dfo_anim::Mat3x4 m = evalQuatToMat(q);
+		const float wRot[3][3] = {
+			{ 0.0f, 0.0f, -1.0f },
+			{ -1.0f, 0.0f, 0.0f },
+			{ 0.0f, 1.0f, 0.0f },
+		};
+		auto worldDeltaForAngles = [&](const float ang[3]) -> dfo_anim::Mat3x4 {
+			float q[4];
+			dfo_rt::G2BoneAnglesToQuat(ang, dfo_rt::BoneOrient::PosX, dfo_rt::BoneOrient::NegY, dfo_rt::BoneOrient::NegZ,
+									   true, q);
+			const dfo_anim::Mat3x4 r = evalQuatToMat(q);
+			// W_rot * R * W_rot^T
+			float wr[3][3] = {};
+			for (int i = 0; i < 3; ++i)
+				for (int j = 0; j < 3; ++j)
+					for (int k = 0; k < 3; ++k)
+						wr[i][j] += wRot[i][k] * r.m[k * 4 + j];
+			dfo_anim::Mat3x4 out;
+			std::memset(out.m, 0, sizeof(out.m));
+			for (int i = 0; i < 3; ++i)
+				for (int j = 0; j < 3; ++j)
+					for (int k = 0; k < 3; ++k)
+						out.m[i * 4 + j] += wr[i][k] * wRot[j][k];
+			return out;
+		};
+
 		const float c30 = std::cos(30.0f * 3.14159265358979323846f / 180.0f);
 		const float s30 = 0.5f;
-		const float exp[3][3] = {
-			{ c30, 0.0f, s30 },
-			{ 0.0f, 1.0f, 0.0f },
-			{ -s30, 0.0f, c30 },
-		};
-		checkMatNear(m, exp, "G2BoneAnglesToQuat pitch +30 matches legacy G2_Generate_Matrix");
+		// Pure YAW +30 around world +Z.
+		{
+			const float ang[3] = { 0.0f, 30.0f, 0.0f };
+			const float exp[3][3] = {
+				{ c30, -s30, 0.0f },
+				{ s30, c30, 0.0f },
+				{ 0.0f, 0.0f, 1.0f },
+			};
+			checkMatNear(worldDeltaForAngles(ang), exp, "Spine1 YAW +30 rotates purely around world +Z");
+		}
+		// Pure PITCH +30 around world +Y.
+		{
+			const float ang[3] = { 30.0f, 0.0f, 0.0f };
+			const float exp[3][3] = {
+				{ c30, 0.0f, s30 },
+				{ 0.0f, 1.0f, 0.0f },
+				{ -s30, 0.0f, c30 },
+			};
+			checkMatNear(worldDeltaForAngles(ang), exp, "Spine1 PITCH +30 rotates purely around world +Y");
+		}
+		// Pure ROLL +20 around world -X.
+		{
+			const float ang[3] = { 0.0f, 0.0f, 20.0f };
+			const float c20 = std::cos(20.0f * 3.14159265358979323846f / 180.0f);
+			const float s20 = std::sin(20.0f * 3.14159265358979323846f / 180.0f);
+			const float exp[3][3] = {
+				{ 1.0f, 0.0f, 0.0f },
+				{ 0.0f, c20, s20 },
+				{ 0.0f, -s20, c20 },
+			};
+			checkMatNear(worldDeltaForAngles(ang), exp, "Spine1 ROLL +20 rotates purely around world -X");
+		}
 	}
 
-	// Roll +20 deg maps to Z-yaw in (POSITIVE_X, NEGATIVE_Y, NEGATIVE_Z).
-	{
-		const float ang[3] = { 0.0f, 0.0f, 20.0f };
-		float q[4];
-		dfo_rt::G2BoneAnglesToQuat(ang, dfo_rt::BoneOrient::PosX, dfo_rt::BoneOrient::NegY, dfo_rt::BoneOrient::NegZ,
-								   true, q);
-		const dfo_anim::Mat3x4 m = evalQuatToMat(q);
-		const float c20 = std::cos(20.0f * 3.14159265358979323846f / 180.0f);
-		const float s20 = std::sin(20.0f * 3.14159265358979323846f / 180.0f);
-		const float exp[3][3] = {
-			{ c20, -s20, 0.0f },
-			{ s20, c20, 0.0f },
-			{ 0.0f, 0.0f, 1.0f },
-		};
-		checkMatNear(m, exp, "G2BoneAnglesToQuat roll +20 matches legacy G2_Generate_Matrix");
-	}
-
-	// Combined (pitch=15, yaw=35, roll=10) verifies exact Z*Y*X Euler composition order.
+	// Combined (pitch=15, yaw=35, roll=10) verifies exact P * R_g2(Z*Y*X) * P^T parity.
 	{
 		const float ang[3] = { 15.0f, 35.0f, 10.0f };
 		float q[4];
@@ -340,11 +373,11 @@ void TestG2BoneAnglesToQuatParity()
 								   true, q);
 		const dfo_anim::Mat3x4 m = evalQuatToMat(q);
 		const float exp[3][3] = {
-			{ 0.951251f, 0.003953f, 0.308392f },
-			{ 0.167731f, 0.832486f, -0.528047f },
-			{ -0.258819f, 0.554032f, 0.791240f },
+			{ 0.832486f, -0.167731f, 0.528047f },
+			{ -0.003953f, 0.951251f, 0.308392f },
+			{ -0.554032f, -0.258819f, 0.791240f },
 		};
-		checkMatNear(m, exp, "G2BoneAnglesToQuat combined (15,35,10) matches legacy Z*Y*X order");
+		checkMatNear(m, exp, "G2BoneAnglesToQuat combined (15,35,10) matches P * R_g2 * P^T");
 	}
 }
 

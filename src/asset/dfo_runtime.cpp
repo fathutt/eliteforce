@@ -1309,7 +1309,16 @@ void G2BoneAnglesToQuat(const float angles[3], BoneOrient up, BoneOrient left, B
 		}
 	}
 
-	Mat3x3ToQuat(rot, outQ);
+	float g2Q[4];
+	Mat3x3ToQuat(rot, g2Q);
+	// Migrated Ghoul2 skeletons are conjugated from G2 (-Y fwd, +X left, +Z up)
+	// through glTF into DF3 (+X fwd, +Y left, +Z up): P = +90 deg around +Z,
+	// mapping v_df3 = (-v_y, +v_x, +v_z). Conjugate the bone-space rotation by P
+	// so POSTMULT/PREMULT/REPLACE act along the exact DF3 bone axes.
+	outQ[0] = -g2Q[1];
+	outQ[1] = g2Q[0];
+	outQ[2] = g2Q[2];
+	outQ[3] = g2Q[3];
 }
 
 } // namespace dfo_rt

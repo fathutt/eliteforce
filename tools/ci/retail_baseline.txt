@@ -134,5 +134,5 @@
 5363 tools/verify/goldens/ref_menu.png
 33199 tools/verify/goldens/ref_sky.png
 99364 tools/verify/goldens/ref_slime.png
-90255 tools/verify/goldens/ref_water.png
+90235 tools/verify/goldens/ref_water.png
 19325 tools/verify/goldens/ref_world.png
