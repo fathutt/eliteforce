@@ -395,6 +395,9 @@ void TestColMeshOnlyMapAndSubmodels()
 	Check(cm.numBrushes == 0, "map really has 0 brushes");
 	Check((CM_DfwOrContents(cm) & CONTENTS_SOLID) != 0,
 		  "CM_DfwOrContents includes colMeshes on 0-brush map (GEO-09 bug fix)");
+	// CM_InitBoxHull points BOX_SIDES at cm.shaders[cm.numShaders]; reading it under ASan proves +1 headroom exists.
+	Check(cm.shaders[cm.numShaders].surfaceFlags == 0,
+		  "cm.shaders[cm.numShaders] BOX_SIDES headroom slot is valid");
 
 	// Player box trace along +X from x=-20 to x=160 against world (model 0):
 	// Must pass straight through visual_only_wall (x=20) and stop at col_wall (x=100 - 15 = 85).

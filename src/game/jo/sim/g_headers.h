@@ -43,7 +43,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "sim/b_local.h"
 #include "sim/g_functions.h"
 #include "sim/g_nav.h"
-#include "sim/g_navigator.h"
 #include "cgame/cg_camera.h"	// Just for AI_Rancor
 #include "cgame/cg_local.h"	// Evil? Maybe. Necessary? Absolutely.
 

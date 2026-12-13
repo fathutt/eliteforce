@@ -459,6 +459,16 @@ df3_add_cxx_test(nav_build_test        ASAN CXX_STD 20
 	INCLUDES "${CMAKE_SOURCE_DIR}"
 	LIBS detour recast
 )
+df3_add_cxx_test(nav_runtime_test      ASAN CXX_STD 20
+	SOURCES
+		nav_runtime_test.cpp
+		"${CMAKE_SOURCE_DIR}/src/game/common/sim/g_nav_detour.cpp"
+		"${CMAKE_SOURCE_DIR}/tools/convert/nav_build.cpp"
+		"${CMAKE_SOURCE_DIR}/src/asset/dfnav.cpp"
+		"${CMAKE_SOURCE_DIR}/src/asset/dfw.cpp"
+	INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/src/game/common"
+	LIBS detour recast
+)
 set(_hot_reload_libs "")
 set(_hot_reload_defs "")
 if(BuildRmlUi AND TARGET RmlUi::Core)

@@ -39,17 +39,15 @@ set(JOGameIncludeDirectories
 	"${GSLIncludeDirectory}"
 	"${CMAKE_BINARY_DIR}/src"
 	)
+set(JOGameLibraries detour)
 if(WIN32)
-	set(JOGameLibraries "winmm")
+	list(APPEND JOGameLibraries "winmm")
 endif(WIN32)
 
 set(JOGameGameFiles
 	"${JODir}/sim/g_client_jo.cpp"
 	"${JODir}/sim/g_cmds_jo.cpp"
 	"${JODir}/sim/g_main_jo.cpp"
-	"${JODir}/sim/g_nav.cpp"
-	"${JODir}/sim/g_navnew.cpp"
-	"${JODir}/sim/g_navigator.cpp"
 	"${JODir}/sim/g_spawn_table.h"
 	"${JODir}/sim/g_svcmds_jo.cpp"
 	"${JODir}/sim/g_svcmds_table.h"
@@ -58,8 +56,6 @@ set(JOGameGameFiles
 	"${SrcDir}/core/GenericParser2.cpp"
 	"${JODir}/sim/g_game_hooks.h"
 	"${JODir}/sim/g_headers.h"
-	"${JODir}/sim/g_nav.h"
-	"${JODir}/sim/g_navigator.h"
 	"${JODir}/sim/game_defs.h"
 	"${SrcDir}/core/GenericParser2.h"
 	"${JODir}/sim/objectives.h"
@@ -73,7 +69,6 @@ set(JOGameCGameFiles
 	"${JODir}/cgame/cg_game_assets.h"
 	"${JODir}/cgame/cg_game_tables.h"
 	"${JODir}/cgame/cg_main_tables.h"
-	"${JODir}/cgame/cg_nav_debug.h"
 	"${JODir}/cgame/strip_objectives.h"
 	)
 source_group("cgame" FILES ${JOGameCGameFiles})

@@ -331,9 +331,8 @@ void SV_SpawnServer( const char *server, ForceReload_e eForceReload, qboolean bA
 		sv.time += ( DF3_MsToUs( 100 ) );
 		re.G2API_SetTime( sv.time, G2T_SV_TIME );
 	}
-	// Academy's gamecode has a navigation mesh to connect; Outcast's export
-	// table has no such entry, so the pointer is null there.
-	if ( !Com_IsOutcast() ) {
+	// Legacy ConnectNavs hook (NAV-01 loads .dfnav in InitGame for both games).
+	if ( ge->ConnectNavs ) {
 		ge->ConnectNavs(sv_mapname->string, sv_mapChecksum->integer);
 	}
 

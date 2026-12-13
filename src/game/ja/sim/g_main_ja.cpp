@@ -21,7 +21,6 @@ published by the Free Software Foundation.
 #include "sim/Q3_Interface.h"
 #include "script/game_script.h"
 #include "sim/g_nav.h"
-#include "sim/g_navigator.h"
 #include "sim/b_local.h"
 
 extern qboolean g_bCollidableRoffs;
@@ -47,12 +46,6 @@ cvar_t *g_saber2_color;
 cvar_t *g_saberDarkSideSaberColor;
 
 static int g_char_seen = 0;
-
-void G_ConnectNavs( const char *mapname, int checkSum )
-{
-	NAV::LoadFromEntitiesAndSaveToFile( mapname, checkSum );
-	CP_FindCombatPointWaypoints();
-}
 
 void G_InitGameCvars( void )
 {
@@ -120,22 +113,25 @@ void G_InitGamePostNPC( void )
 
 void G_InitGameLoadNav( const char *mapname, int checkSum )
 {
-	NAV::LoadFromFile( mapname, checkSum );
+	(void)checkSum;
+	NAV_LoadMap( mapname );
 }
 
 void G_InitGamePostSpawn( void )
 {
+	CP_FindCombatPointWaypoints();
 }
 
 void G_ShutdownGameSpecific( void )
 {
 	CDf3GameInterface::Destroy();
 	df3::script::ShutdownVm();
+	NAV_Shutdown();
 }
 
 void G_SetGameExports( game_export_t *ge )
 {
-	ge->ConnectNavs = G_ConnectNavs;
+	ge->ConnectNavs = NULL;
 }
 
 void G_RunFrameGamePre( void )
@@ -163,7 +159,7 @@ void G_RunFrameGamePre( void )
 		}
 	}
 
-	NAV::DecayDangerSenses();
+	NAV_DecayDangerSenses();
 }
 
 void G_RunFrameGameAfterGroups( void )
@@ -172,10 +168,10 @@ void G_RunFrameGameAfterGroups( void )
 
 void G_RunFrameGamePlayerNav( gentity_t *ent )
 {
-	NAV::GetNearestNode( ent );
+	Game_NavNearestWaypoint( ent );
 }
 
 void G_RunFrameGameShowNavDebug( gentity_t *ent )
 {
-	NAV::ShowDebugInfo( ent->currentOrigin, ent->waypoint );
+	NAV_ShowDebugInfo( ent->currentOrigin );
 }

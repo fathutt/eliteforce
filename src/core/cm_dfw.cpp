@@ -465,7 +465,8 @@ qboolean CM_TryLoadDfwMap( const char *name, clipMap_t &cm, unsigned int *checks
 	}
 
 	cm.numShaders = (int)shaderList.size();
-	cm.shaders = (CCMShader *)Z_Malloc( std::max( 1, cm.numShaders ) * sizeof( CCMShader ), TAG_BSP, qtrue );
+	// +1 headroom for CM_InitBoxHull BOX_SIDES pointing at cm.shaders[cm.numShaders] (matches CMod_LoadShaders).
+	cm.shaders = (CCMShader *)Z_Malloc( ( 1 + std::max( 1, cm.numShaders ) ) * sizeof( CCMShader ), TAG_BSP, qtrue );
 	for ( int i = 0; i < cm.numShaders; ++i )
 	{
 		Q_strncpyz( cm.shaders[i].shader, shaderList[(size_t)i].name.c_str(), sizeof( cm.shaders[i].shader ) );

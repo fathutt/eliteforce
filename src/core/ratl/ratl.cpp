@@ -43,11 +43,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #endif
 
 
-#if !defined(RUFL_HFILE_INC)
-	#include "../rufl/hfile.h"
-#endif
-
-
 void (*ratl::ratl_base::OutputPrint)(const char*) = 0;
 
 

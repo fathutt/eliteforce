@@ -47,17 +47,15 @@ set(JAGameIncludeDirectories
 	"${CMAKE_BINARY_DIR}/src"
 	)
 
+set(JAGameLibraries detour)
 if(WIN32)
-	set(JAGameLibraries "winmm")
+	list(APPEND JAGameLibraries "winmm")
 endif(WIN32)
 
 set(JAGameGameFiles
 	"${JADir}/sim/g_client_ja.cpp"
 	"${JADir}/sim/g_cmds_ja.cpp"
 	"${JADir}/sim/g_main_ja.cpp"
-	"${JADir}/sim/g_nav.cpp"
-	"${JADir}/sim/g_navigator.cpp"
-	"${JADir}/sim/g_navnew.cpp"
 	"${JADir}/sim/g_spawn_table.h"
 	"${JADir}/sim/g_svcmds_ja.cpp"
 	"${JADir}/sim/g_svcmds_table.h"
@@ -65,8 +63,6 @@ set(JAGameGameFiles
 	"${JADir}/sim/g_weaponLoad_table.h"
 	"${SrcDir}/core/GenericParser2.cpp"
 	"${JADir}/sim/g_game_hooks.h"
-	"${JADir}/sim/g_nav.h"
-	"${JADir}/sim/g_navigator.h"
 	"${JADir}/sim/game_defs.h"
 	"${SrcDir}/core/GenericParser2.h"
 	"${JADir}/sim/objectives.h"
@@ -80,7 +76,6 @@ set(JAGameCGameFiles
 	"${JADir}/cgame/cg_game_assets.h"
 	"${JADir}/cgame/cg_game_tables.h"
 	"${JADir}/cgame/cg_main_tables.h"
-	"${JADir}/cgame/cg_nav_debug.h"
 	)
 source_group("cgame" FILES ${JAGameCGameFiles})
 set(JAGameFiles ${JAGameFiles} ${JAGameCGameFiles})
@@ -145,9 +140,7 @@ source_group("ravl" FILES ${JAGameRavlFiles})
 set(JAGameFiles ${JAGameFiles} ${JAGameRavlFiles})
 
 set(JAGameRuflFiles
-	"${SrcDir}/core/rufl/hfile.cpp"
 	"${SrcDir}/core/rufl/hstring.cpp"
-	"${SrcDir}/core/rufl/hfile.h"
 	"${SrcDir}/core/rufl/hstring.h"
 	)
 source_group("rufl" FILES ${JAGameRuflFiles})

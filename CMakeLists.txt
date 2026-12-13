@@ -398,6 +398,7 @@ set(GameSharedCGameHeaders
 	"${GameCommonDir}/cgame/cg_camera.h"
 	"${GameCommonDir}/cgame/cg_local.h"
 	"${GameCommonDir}/cgame/cg_media.h"
+	"${GameCommonDir}/cgame/cg_nav_debug.h"
 	"${GameCommonDir}/cgame/common_headers.h"
 	)
 
@@ -437,6 +438,12 @@ set(GameSharedGameFiles
 	"${SrcDir}/asset/dfo_df3.cpp"
 	"${SrcDir}/asset/dfo_anim.h"
 	"${SrcDir}/asset/dfo_anim.cpp"
+	"${SrcDir}/asset/dfnav.h"
+	"${SrcDir}/asset/dfnav.cpp"
+	"${GameCommonDir}/sim/g_nav_detour.h"
+	"${GameCommonDir}/sim/g_nav_detour.cpp"
+	"${GameCommonDir}/sim/g_nav.h"
+	"${GameCommonDir}/sim/g_nav.cpp"
 	"${GameCommonDir}/sim/FighterNPC.cpp"
 	"${GameCommonDir}/sim/g_vehicles.cpp"
 	"${GameCommonDir}/sim/g_vehicle_weapons.cpp"

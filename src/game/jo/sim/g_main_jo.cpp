@@ -22,14 +22,11 @@ published by the Free Software Foundation.
 #include "sim/Q3_Interface.h"
 #include "script/game_script.h"
 #include "sim/g_nav.h"
-#include "sim/g_navigator.h"
 #include "sim/b_local.h"
 #include "sim/wp_saber.h"
 
-extern CNavigator navigator;
 extern int giMapChecksum;
 extern SavedGameJustLoaded_e g_eSavedGameJustLoaded;
-extern qboolean fatalErrors;
 
 extern void CP_FindCombatPointWaypoints( void );
 extern void NPC_ResetStatsState( void );
@@ -39,10 +36,7 @@ cvar_t *g_sex;
 cvar_t *g_forceManual;
 cvar_t *g_dismemberStoryTypes;
 cvar_t *g_saber_color;
-cvar_t *d_altRoutes;
-cvar_t *d_patched;
 
-static int64_t navCalcPathTime = 0;
 static int g_saber_color_seen = 0;
 
 void G_InitGameCvars( void )
@@ -57,15 +51,10 @@ void G_InitGameCvars( void )
 		CVAR_ARCHIVE | CVAR_SAVEGAME | CVAR_NORESTART,
 		"the colour of the player's lightsaber blade: red, orange, yellow, "
 		"green, blue, purple or random" );
-	d_altRoutes = gi.cvar( "d_altRoutes", "1", CVAR_CHEAT,
-		"let navigation take alternative routes when the direct one is blocked" );
-	d_patched = gi.cvar( "d_patched", "1", CVAR_CHEAT,
-		"use the patched navigation data where a map has it" );
 }
 
 void G_ResetGameLevelState( void )
 {
-	navCalcPathTime = 0;
 	g_saber_color_seen = 0;
 	Df3Game()->InitVariables();
 }
@@ -84,63 +73,25 @@ void G_InitGamePostNPC( void )
 
 void G_InitGameLoadNav( const char *mapname, int checkSum )
 {
-	navCalculatePaths = ( navigator.Load( mapname, checkSum ) == qfalse );
+	(void)checkSum;
+	NAV_LoadMap( mapname );
 }
 
 void G_InitGamePostSpawn( void )
 {
-	if ( navCalculatePaths )
-	{
-		navCalcPathTime = level.time + START_TIME_NAV_CALC;
-	}
-	else
-	{
-		navigator.pathsCalculated = qtrue;
-		CP_FindCombatPointWaypoints();
-		navCalcPathTime = 0;
-
-		if ( g_eSavedGameJustLoaded == eNO )
-		{
-			navigator.ClearAllFailedEdges();
-		}
-	}
+	CP_FindCombatPointWaypoints();
 }
 
 void G_ShutdownGameSpecific( void )
 {
 	CDf3GameInterface::Destroy();
 	df3::script::ShutdownVm();
-
-	gi.Printf( "... Navigation Data Cleared\n" );
 	NAV_Shutdown();
 }
 
 void G_SetGameExports( game_export_t *ge )
 {
 	ge->ConnectNavs = NULL;
-}
-
-static void NAV_CheckCalcPaths( void )
-{
-	if ( navCalcPathTime && navCalcPathTime < level.time )
-	{
-		navigator.ClearAllFailedEdges();
-		NAV_CalculatePaths( level.mapname, giMapChecksum );
-		navigator.CalculatePaths();
-
-#ifndef FINAL_BUILD
-		if ( fatalErrors )
-		{
-			gi.Printf( S_COLOR_RED"Not saving .nav file due to fatal nav errors\n" );
-		}
-		else
-#endif
-		if ( navigator.Save( level.mapname, giMapChecksum ) == qfalse )
-		{
-			gi.Printf( "Unable to save navigations data for map \"%s\" (checksum:%d)\n", level.mapname, giMapChecksum );
-		}
-		navCalcPathTime = 0;
-	}
 }
 
 void G_RunFrameGamePre( void )
@@ -160,45 +111,19 @@ void G_RunFrameGamePre( void )
 		}
 	}
 
-	NAV_CheckCalcPaths();
+	NAV_DecayDangerSenses();
 }
 
 void G_RunFrameGameAfterGroups( void )
 {
-	if ( d_altRoutes->integer )
-	{
-		navigator.CheckAllFailedEdges();
-	}
-	navigator.ClearCheckedNodes();
-
-	for ( int i = 0; i < globals.num_entities; i++ )
-	{
-		if ( !PInUse( i ) )
-		{
-			continue;
-		}
-		gentity_t *ent = &g_entities[i];
-		if ( ent->waypoint != WAYPOINT_NONE
-			&& ent->noWaypointTime < level.time )
-		{
-			ent->lastWaypoint = ent->waypoint;
-			ent->waypoint = WAYPOINT_NONE;
-		}
-		if ( d_altRoutes->integer )
-		{
-			navigator.CheckFailedNodes( ent );
-		}
-	}
 }
 
 void G_RunFrameGamePlayerNav( gentity_t *ent )
 {
-	(void)ent;
-	NAV_FindPlayerWaypoint();
+	Game_NavNearestWaypoint( ent );
 }
 
 void G_RunFrameGameShowNavDebug( gentity_t *ent )
 {
-	(void)ent;
-	NAV_ShowDebugInfo();
+	NAV_ShowDebugInfo( ent->currentOrigin );
 }
