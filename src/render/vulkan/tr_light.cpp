@@ -382,23 +382,9 @@ void R_SetupEntityLighting( const trRefdef_t *refdef, trRefEntity_t *ent ) {
 		ent->ambientLight[2] += minAdd;
 	}
 
-	if (ent->e.renderfx & RF_MORELIGHT)
-	{ //the minlight flag is now for items rotating on their holo thing
-		if (ent->e.shaderRGBA[0] == 255 &&
-			ent->e.shaderRGBA[1] == 255 &&
-			ent->e.shaderRGBA[2] == 0)
-		{
-			ent->ambientLight[0] += tr.identityLight * 255;
-			ent->ambientLight[1] += tr.identityLight * 255;
-			ent->ambientLight[2] += tr.identityLight * 0;
-		}
-		else
-		{
-			ent->ambientLight[0] += tr.identityLight * 16;
-			ent->ambientLight[1] += tr.identityLight * 96;
-			ent->ambientLight[2] += tr.identityLight * 150;
-		}
-	}
+	// Legacy RF_MORELIGHT cyan ambient injection (+16/+96/+150) removed:
+	// in linear HDR it turned cutscene actors with SET_MORELIGHT into cyan floodlights;
+	// proper baked GI + lightgrid now illuminates characters naturally.
 
 	//
 	// modify the light by dynamic lights

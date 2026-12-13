@@ -1064,10 +1064,10 @@ void R_Register( void )
 		{ &r_autoExposure, "r_autoExposure", "1", CVAR_ARCHIVE_ND,
 			"set the tone curve's exposure from the brightness of the frame",
 			0, 1, qtrue },
-		// Calibrated for ACES + shadowed outdoor/interior PBR scenes: 0.11 keeps
-		// balanced outdoor canyons near 1.0-1.2x exposure instead of lifting shaded
-		// rock/foliage up to 0.18 and blowing out sunlit terrain and characters.
-		{ &r_autoExposureKey, "r_autoExposureKey", "0.11", CVAR_ARCHIVE_ND,
+		// Calibrated for Khronos PBR Neutral + linear HDR scenes: 0.16 inside a
+		// narrow [0.72, 1.22] corridor eases bright/dark transitions without
+		// jerking levels across cutscene camera cuts.
+		{ &r_autoExposureKey, "r_autoExposureKey", "0.16", CVAR_ARCHIVE_ND,
 			"the average brightness the exposure aims for",
 			0.01f, 1, qfalse },
 		// Per second, not per frame: a bench at thirty and a machine at two hundred
@@ -1075,10 +1075,10 @@ void R_Register( void )
 		{ &r_autoExposureSpeed, "r_autoExposureSpeed", "2", CVAR_ARCHIVE_ND,
 			"how fast the exposure follows the scene, per second",
 			0.05f, 100, qfalse },
-		// What stops a black room being amplified into noise and a white one from
-		// disappearing.
-		{ &r_autoExposureMin, "r_autoExposureMin", "0.25", CVAR_ARCHIVE_ND, "lower clamp on the auto-exposure multiplier applied to scene colour", 0.01f, 16, qfalse },
-		{ &r_autoExposureMax, "r_autoExposureMax", "1.5", CVAR_ARCHIVE_ND, "upper clamp on the auto-exposure multiplier applied to scene colour", 0.01f, 64, qfalse },
+		// Narrow corridor around 1.0 so calibrated PBR lighting stays consistent across
+		// cutscene camera cuts while still easing bright-to-dark transitions.
+		{ &r_autoExposureMin, "r_autoExposureMin", "0.72", CVAR_ARCHIVE_ND, "lower clamp on the auto-exposure multiplier applied to scene colour", 0.01f, 16, qfalse },
+		{ &r_autoExposureMax, "r_autoExposureMax", "1.22", CVAR_ARCHIVE_ND, "upper clamp on the auto-exposure multiplier applied to scene colour", 0.01f, 64, qfalse },
 
 		// The shadow map is an attachment, so its size is fixed when attachments
 		// are made - and attachments are exactly what the TARGETS rung rebuilds.

@@ -66,14 +66,12 @@ static inline df3_exposure_params_t DF3_DefaultExposureParams(
 	p.key_value    = key_value;
 	p.min_exposure = min_exposure;
 	p.max_exposure = max_exposure;
-	// Floor at 2^-4 = 0.0625 (matches C-LOOK dark shadow threshold L < 0.06)
-	// and trim the bottom 42% / top 5% tails (UE4-style mid-histogram window)
-	// so deep dark shadows in interiors (20-35% < 0.06) do not lift rooms to
-	// grey and small bright lights/sabers (< 5%) do not crush exposure.
-	p.min_log_lum  = -4.0f;
+	// Floor at 2^-5 = 0.03125 and trim bottom 15% / top 10% tails so neither
+	// pitch-black corners nor bright lamps/sabers jerk exposure between shots.
+	p.min_log_lum  = -5.0f;
 	p.max_log_lum  =  4.0f;
-	p.low_percent  =  0.42f;
-	p.high_percent =  0.95f;
+	p.low_percent  =  0.15f;
+	p.high_percent =  0.90f;
 	return p;
 }
 

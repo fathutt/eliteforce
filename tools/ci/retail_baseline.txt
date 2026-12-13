@@ -129,10 +129,10 @@
 32391 tools/verify/fixtures/tone_stereo.mp3
 15223 tools/verify/fixtures/tone_stereo.ogg
 4511 tools/verify/fixtures/tone_zerocount.mp3
-26468 tools/verify/goldens/ref_character.png
-113296 tools/verify/goldens/ref_lava.png
+23737 tools/verify/goldens/ref_character.png
+112660 tools/verify/goldens/ref_lava.png
 5363 tools/verify/goldens/ref_menu.png
-33199 tools/verify/goldens/ref_sky.png
-99364 tools/verify/goldens/ref_slime.png
-90235 tools/verify/goldens/ref_water.png
-19325 tools/verify/goldens/ref_world.png
+35070 tools/verify/goldens/ref_sky.png
+99875 tools/verify/goldens/ref_slime.png
+82741 tools/verify/goldens/ref_water.png
+16544 tools/verify/goldens/ref_world.png

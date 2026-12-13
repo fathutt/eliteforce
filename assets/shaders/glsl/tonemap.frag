@@ -58,9 +58,23 @@ vec3 toneMapHable( vec3 x ) {
 	return hablePartial( x ) / hablePartial( vec3( W ) );
 }
 
-vec3 toneMapACES( vec3 x ) {
-	const float a = 2.51, b = 0.03, c = 2.43, d = 0.59, e = 0.14;
-	return clamp( ( x * ( a * x + b ) ) / ( x * ( c * x + d ) + e ), 0.0, 1.0 );
+// Khronos PBR Neutral highlight compression: preserves shadows and midtones 1:1
+// up to startCompression (omitting the glTF white-studio 0.04 dark offset so
+// dark game shadows stay readable), then smoothly compresses HDR highlights
+// with gentle desaturation toward white.
+vec3 toneMapPBRNeutral( vec3 color ) {
+	color = max( color, vec3( 0.0 ) );
+	const float startCompression = 0.65;
+	const float desaturation = 0.15;
+	float peak = max( color.r, max( color.g, color.b ) );
+	if ( peak < startCompression ) {
+		return color;
+	}
+	const float d = 1.0 - startCompression;
+	float newPeak = 1.0 - d * d / ( peak + d - startCompression );
+	color *= newPeak / peak;
+	float g = 1.0 - 1.0 / ( desaturation * ( peak - newPeak ) + 1.0 );
+	return mix( color, vec3( newPeak ), g );
 }
 
 void main() {
@@ -85,7 +99,7 @@ void main() {
 		base = toneMapHable( base * push.exposure );
 	}
 	else if ( toneMap == 2 ) {
-		base = toneMapACES( base * push.exposure );
+		base = toneMapPBRNeutral( base * push.exposure );
 	}
 
 	out_color = vec4( base, 1.0 );
