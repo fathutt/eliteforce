@@ -631,6 +631,17 @@ void main() {
 				CalcIBLContribution( roughness, N, E, NE, diffuse.rgb, specular.rgb, dfg, AO,
 					useDiffuseIBL, rawAmbient, iblSpec, diffAmbient );
 			}
+
+			// Modulate diffuse ambient by normal-map micro-orientation when a normal map is active:
+			// zero shift when N == gN (preserves flat surfaces and average luminance) while
+			// keeping rock/bark/terrain normal relief readable in shade.
+			if ( normal_texture_set > -1 ) {
+				vec3 gN = normalize( var_Normal.xyz );
+				float hemiDelta = ( N.z - gN.z ) * 0.45;
+				float dirDelta = ( dot( N, L ) - dot( gN, L ) ) * 0.30;
+				float microCavity = mix( 0.85, 1.0, clamp( dot( N, gN ), 0.0, 1.0 ) );
+				diffAmbient *= clamp( 1.0 + hemiDelta + dirDelta, 0.55, 1.45 ) * microCavity;
+			}
 		#endif
 
 		out_color.rgb += diffAmbient + iblSpec;

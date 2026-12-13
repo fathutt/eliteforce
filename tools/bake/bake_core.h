@@ -66,7 +66,7 @@ struct BakeSunLight {
 	float dirToSun[3] = { 0.35f, 0.25f, 0.90f }; // unit vector pointing TOWARDS the sun
 	float colorLinear[3] = { 1.0f, 0.95f, 0.85f };
 	float intensity = 2.5f;
-	float angularRadiusRad = 0.025f; // ~1.4 deg soft sun penumbra
+	float angularRadiusRad = 0.035f; // ~2.0 deg soft sun penumbra
 };
 
 struct BakeSkyLight {

@@ -601,6 +601,92 @@ void TestCwWindingAlphaShadowAndDeluxeDirectness()
 	}
 }
 
+void TestShadowAntiAliasingAndShadedGrid()
+{
+	using namespace df3::bake;
+	BakeScene scene{};
+	scene.worldMins[0] = 0.0f; scene.worldMins[1] = 0.0f; scene.worldMins[2] = -16.0f;
+	scene.worldMaxs[0] = 128.0f; scene.worldMaxs[1] = 128.0f; scene.worldMaxs[2] = 128.0f;
+
+	BakeMaterial mat{};
+	mat.name = "textures/test/mat";
+	mat.albedoLinear[0] = mat.albedoLinear[1] = mat.albedoLinear[2] = 0.5f;
+	mat.castsShadow = true;
+	mat.receivesLight = true;
+	scene.materials.push_back( mat );
+
+	const float upN[3] = { 0.0f, 0.0f, 1.0f };
+	const float uv0[2] = { 0.0f, 0.0f };
+	const float uv1[2] = { 1.0f, 1.0f };
+	const float fp0[3] = { 0.0f, 0.0f, 0.0f };
+	const float fp1[3] = { 128.0f, 0.0f, 0.0f };
+	const float fp2[3] = { 128.0f, 128.0f, 0.0f };
+	const float fp3[3] = { 0.0f, 128.0f, 0.0f };
+	AddQuad( scene, fp0, fp1, fp2, fp3, upN, uv0, uv1, 0, 0, 1 );
+
+	// Diagonal occluder triangle covering x + y <= 128 at z = 48.
+	BakeTriangle occ{};
+	occ.p[0][0] = 0.0f;   occ.p[0][1] = 0.0f;   occ.p[0][2] = 48.0f;
+	occ.p[1][0] = 128.0f; occ.p[1][1] = 0.0f;   occ.p[1][2] = 48.0f;
+	occ.p[2][0] = 0.0f;   occ.p[2][1] = 128.0f; occ.p[2][2] = 48.0f;
+	for ( int i = 0; i < 3; ++i )
+		std::memcpy( occ.n[i], upN, 12 );
+	occ.lmPage = -1;
+	occ.materialIdx = 0;
+	scene.triangles.push_back( occ );
+
+	scene.sun.enabled = true;
+	scene.sun.dirToSun[0] = 0.0f; scene.sun.dirToSun[1] = 0.0f; scene.sun.dirToSun[2] = 1.0f;
+	scene.sun.colorLinear[0] = scene.sun.colorLinear[1] = scene.sun.colorLinear[2] = 1.0f;
+	scene.sun.intensity = 2.0f;
+	scene.sun.angularRadiusRad = 0.0f; // pinpoint sun: only 2x2 sub-texel AA can produce intermediate values
+	scene.sky.enabled = true;
+	scene.sky.intensity = 0.5f;
+
+	scene.pages.push_back( { 16, 16 } );
+	scene.grid.enabled = true;
+	scene.grid.origin[0] = 0.0f; scene.grid.origin[1] = 0.0f; scene.grid.origin[2] = 0.0f;
+	scene.grid.cellSize[0] = 64.0f; scene.grid.cellSize[1] = 64.0f; scene.grid.cellSize[2] = 64.0f;
+	scene.grid.bounds[0] = 2; scene.grid.bounds[1] = 2; scene.grid.bounds[2] = 2;
+
+	BakeOptions opts{};
+	opts.bounces = 0;
+	opts.giSamples = 0;
+	opts.sunSamples = 4;
+	opts.gridSamples = 16;
+	opts.bakeDeluxe = true;
+	opts.bakeGrid = true;
+	opts.denoise = false;
+	opts.threads = 1;
+
+	dfl::LightFile lf{};
+	BakeStats stats{};
+	std::string err;
+	Check( BakeFull( scene, opts, lf, stats, err ), "BakeFull succeeded on diagonal shadow AA scene" );
+	if ( !lf.pages.empty() )
+	{
+		const auto &pg = lf.pages[0];
+		int partialEdgeTexels = 0;
+		for ( uint32_t y = 1; y < 15; ++y )
+		{
+			for ( uint32_t x = 1; x < 15; ++x )
+			{
+				const float v = ReadHalfLe( &pg.pixels[( static_cast<size_t>( y ) * 16u + x ) * 8u] );
+				if ( v > 0.1f && v < 1.9f )
+					++partialEdgeTexels;
+			}
+		}
+		Check( partialEdgeTexels >= 4, "2x2 sub-texel AA produces smooth intermediate values along diagonal shadow edge" );
+	}
+	if ( lf.hasGrid && !lf.grid.indices.empty() )
+	{
+		// Cell (0,0,0) is at (0,0,0) -> under occluder -> shaded cell should still retain directional sky vector.
+		const auto &shadCell = lf.grid.palette[lf.grid.indices[0]];
+		Check( shadCell.direct[0][0] > 0.05f && shadCell.ambient[0][0] > 0.05f,
+			   "Shaded lightgrid cell keeps both ambient and directional sky fill for shaded normal maps" );
+	}
+}
+
 } // namespace
 
 int main()
@@ -610,6 +696,7 @@ int main()
 	TestSkyNotDoubleCountedAndBouncesAddEnergy();
 	TestDf3AdapterPolicyAndConfig();
 	TestCwWindingAlphaShadowAndDeluxeDirectness();
+	TestShadowAntiAliasingAndShadedGrid();
 	std::printf( "bake_test: %d check(s), %d failure(s)\n", gChecks, gFails );
 	return gFails ? 1 : 0;
 }

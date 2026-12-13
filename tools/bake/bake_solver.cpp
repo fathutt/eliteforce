@@ -748,10 +748,52 @@ bool BakeFull( const BakeScene &scene, const BakeOptions &opts, dfl::LightFile &
 		const float ro[3] = { rayOrig.x, rayOrig.y, rayOrig.z };
 		const uint32_t seedBase = Hash32( wt.pageIdx * 73856093u ^ wt.x * 19349663u ^ wt.y * 83492791u );
 
+		// Build 2x2 sub-texel ray origins clamped inside the owning triangle so diagonal
+		// shadow boundaries are anti-aliased instead of snapping to texel centers.
+		Vec3 subOrig[4] = { rayOrig, rayOrig, rayOrig, rayOrig };
+		if ( g.triIdx < scene.triangles.size() )
+		{
+			const auto &tri = scene.triangles[g.triIdx];
+			const float fw = static_cast<float>( pb.width );
+			const float fh = static_cast<float>( pb.height );
+			const float uvPx[3][2] = {
+				{ tri.uv1[0][0] * fw, tri.uv1[0][1] * fh },
+				{ tri.uv1[1][0] * fw, tri.uv1[1][1] * fh },
+				{ tri.uv1[2][0] * fw, tri.uv1[2][1] * fh },
+			};
+			const Vec3 tp0 = MakeVec3( tri.p[0] );
+			const Vec3 tp1 = MakeVec3( tri.p[1] );
+			const Vec3 tp2 = MakeVec3( tri.p[2] );
+			static constexpr float kSubOffsets[4][2] = {
+				{ -0.25f, -0.25f },
+				{  0.25f, -0.25f },
+				{ -0.25f,  0.25f },
+				{  0.25f,  0.25f },
+			};
+			for ( int q = 0; q < 4; ++q )
+			{
+				const float sx = static_cast<float>( wt.x ) + 0.5f + kSubOffsets[q][0];
+				const float sy = static_cast<float>( wt.y ) + 0.5f + kSubOffsets[q][1];
+				float w0 = 0.0f, w1 = 0.0f, w2 = 0.0f;
+				if ( Barycentric2D( sx, sy, uvPx[0], uvPx[1], uvPx[2], w0, w1, w2 ) )
+				{
+					w0 = std::max( 0.0f, w0 );
+					w1 = std::max( 0.0f, w1 );
+					w2 = std::max( 0.0f, w2 );
+					const float sum = w0 + w1 + w2;
+					if ( sum > 1e-6f )
+					{
+						const float inv = 1.0f / sum;
+						subOrig[q] = ( tp0 * ( w0 * inv ) + tp1 * ( w1 * inv ) + tp2 * ( w2 * inv ) ) + g.geoN * rayBias;
+					}
+				}
+			}
+		}
+
 		Vec3 direct = g.selfEmit;
 		Vec3 deluxeSum{};
 
-		// 4a. Sun with soft angular disk.
+		// 4a. Sun with soft angular disk + 2x2 sub-texel anti-aliasing.
 		if ( scene.sun.enabled && Dot( g.smoothN, sunDir ) > -scene.sun.angularRadiusRad )
 		{
 			float visSum = 0.0f;
@@ -771,8 +813,10 @@ bool BakeFull( const BakeScene &scene, const BakeOptions &opts, dfl::LightFile &
 				const float nd = Dot( g.smoothN, d );
 				if ( nd <= 0.0f )
 					continue;
+				const Vec3 &so = ( sunSamples >= 4 ) ? subOrig[s & 3] : rayOrig;
+				const float sro[3] = { so.x, so.y, so.z };
 				const float rd[3] = { d.x, d.y, d.z };
-				const RayHit h = bvh.Trace( ro, rd, 0.0f, 1e6f, static_cast<int32_t>( g.triIdx ) );
+				const RayHit h = bvh.Trace( sro, rd, 0.0f, 1e6f, static_cast<int32_t>( g.triIdx ) );
 				if ( !h.hit || h.isSky )
 				{
 					visSum += 1.0f;
@@ -787,18 +831,29 @@ bool BakeFull( const BakeScene &scene, const BakeOptions &opts, dfl::LightFile &
 			}
 		}
 
-		// 4b. Point / spot lights (style 0 in primary lightmap).
+		// 4b. Point / spot lights (style 0 in primary lightmap) with 2x2 sub-texel AA.
 		for ( const auto &L : scene.pointLights )
 		{
 			if ( L.style != 0u )
 				continue;
-			Vec3 dirToL{};
-			const Vec3 c = EvalPointLight( L, bvh, rayOrig, g.smoothN, true, static_cast<int32_t>( g.triIdx ),
-										   opts.lightScale, dirToL );
-			if ( c.x > 0.0f || c.y > 0.0f || c.z > 0.0f )
+			Vec3 sumC{};
+			Vec3 sumDir{};
+			for ( int q = 0; q < 4; ++q )
 			{
-				direct = direct + c;
-				deluxeSum = deluxeSum + dirToL * Luminance( c );
+				Vec3 dirToL{};
+				const Vec3 c = EvalPointLight( L, bvh, subOrig[q], g.smoothN, true, static_cast<int32_t>( g.triIdx ),
+											   opts.lightScale, dirToL );
+				if ( c.x > 0.0f || c.y > 0.0f || c.z > 0.0f )
+				{
+					sumC = sumC + c;
+					sumDir = sumDir + dirToL * Luminance( c );
+				}
+			}
+			sumC = sumC * 0.25f;
+			if ( sumC.x > 0.0f || sumC.y > 0.0f || sumC.z > 0.0f )
+			{
+				direct = direct + sumC;
+				deluxeSum = deluxeSum + sumDir * 0.25f;
 			}
 		}
 
@@ -1295,8 +1350,20 @@ bool BakeFull( const BakeScene &scene, const BakeOptions &opts, dfl::LightFile &
 					std::max( envAvg.y, hemiUpAvg.y * 0.70f ),
 					std::max( envAvg.z, hemiUpAvg.z * 0.70f ),
 				};
-				styleAmb[0] = styleAmb[0] + baseAmbient + ambEnv;
-				styleDir[0] = styleDir[0] + envAvg * 0.25f;
+				// In shadowed cells (no direct sun/point light), shift part of the
+				// hemisphere sky fill into the directional sky component (energy-conserving
+				// at mean N.L ~= 0.5) so normal-mapped props and characters in canyon shade
+				// retain crisp directional sky relief instead of flat isotropic ambient.
+				if ( Luminance( styleDir[0] ) > 0.05f )
+				{
+					styleAmb[0] = styleAmb[0] + baseAmbient + ambEnv;
+					styleDir[0] = styleDir[0] + envAvg * 0.25f;
+				}
+				else
+				{
+					styleAmb[0] = styleAmb[0] + baseAmbient + ambEnv * 0.78f;
+					styleDir[0] = styleDir[0] + ambEnv * 0.44f;
+				}
 				domDir = domDir + envDirSum * invS;
 
 				const Vec3 finalDir = Normalize( domDir, { 0.0f, 0.0f, 1.0f } );
