@@ -342,12 +342,20 @@ if(NOT WIN32)
 			"${CMAKE_SOURCE_DIR}/tools/migrate/model.cpp"
 			"${CMAKE_SOURCE_DIR}/tools/migrate/gltf.cpp"
 			"${CMAKE_SOURCE_DIR}/tools/migrate/game_def.cpp"
+			"${CMAKE_SOURCE_DIR}/tools/migrate/ibi.cpp"
 			"${CMAKE_SOURCE_DIR}/tools/migrate/text_def.cpp"
 			"${CMAKE_SOURCE_DIR}/src/core/dfscript.cpp"
+			"${CMAKE_SOURCE_DIR}/src/core/dfscript_code.cpp"
 			"${CMAKE_SOURCE_DIR}/src/core/game_desc.cpp"
 			"${CMAKE_SOURCE_DIR}/src/core/campaign.cpp"
 			"${CMAKE_SOURCE_DIR}/src/core/text_def.cpp"
-		INCLUDES "${CMAKE_SOURCE_DIR}" ${ZLIB_INCLUDE_DIR} ${JPEG_INCLUDE_DIR}
+			"${CMAKE_SOURCE_DIR}/src/game/common/script/script_vm.cpp"
+		INCLUDES
+			"${CMAKE_SOURCE_DIR}"
+			"${CMAKE_SOURCE_DIR}/src"
+			"${CMAKE_SOURCE_DIR}/src/game/common"
+			${ZLIB_INCLUDE_DIR}
+			${JPEG_INCLUDE_DIR}
 		LIBS ${ZLIB_LIBRARIES} ${JPEG_LIBRARIES} df3_convert_lib
 		ARGS "${CMAKE_CURRENT_BINARY_DIR}/migrate_test_tmp" "${CMAKE_SOURCE_DIR}/games/shared"
 	)

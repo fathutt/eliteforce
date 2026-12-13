@@ -18,6 +18,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #include "tools/migrate/bsp_level.h"
 #include "tools/migrate/game_def.h"
 #include "tools/migrate/gltf.h"
+#include "tools/migrate/ibi.h"
 #include "tools/migrate/image.h"
 #include "tools/migrate/material.h"
 #include "tools/migrate/migrate.h"
@@ -1650,6 +1651,102 @@ void TestSkyFromShaderText()
     CHECK(missing.cubemap.empty());
 }
 
+void TestIbiToDfscript()
+{
+    auto pushI32 = [](std::vector<uint8_t>& b, int32_t v) {
+        uint32_t u = static_cast<uint32_t>(v);
+        for (int i = 0; i < 4; ++i)
+            b.push_back(static_cast<uint8_t>((u >> (i * 8)) & 0xFFu));
+    };
+    auto pushF32 = [&](std::vector<uint8_t>& b, float v) {
+        int32_t raw = 0;
+        memcpy(&raw, &v, sizeof(raw));
+        pushI32(b, raw);
+    };
+    auto pushMemF = [&](std::vector<uint8_t>& b, int32_t id, float v) {
+        pushI32(b, id);
+        pushI32(b, 4);
+        pushF32(b, v);
+    };
+    auto pushMemS = [&](std::vector<uint8_t>& b, int32_t id, const std::string& s) {
+        pushI32(b, id);
+        pushI32(b, static_cast<int32_t>(s.size() + 1));
+        b.insert(b.end(), s.begin(), s.end());
+        b.push_back(0);
+    };
+    auto pushBlock = [&](std::vector<uint8_t>& b, int32_t id, int32_t count) {
+        pushI32(b, id);
+        pushI32(b, count);
+        b.push_back(0); // flags
+    };
+
+    // Build a realistic .ibi covering top-level SET_GRAVITY before AFFECT (ICA-07/ICA-12),
+    // task with spaces in name, wait ms->s, dynamic affect(get_string), if/else, loop(-1),
+    // camera_enable, and Windows-1252 print bytes (0x85, 0x92).
+    std::vector<uint8_t> ibi = {'I', 'B', 'I', 0};
+    pushF32(ibi, 1.57f);
+
+    // Block 0: set("SET_GRAVITY", 800) before affect (force-weapons_y1.ibi pattern)
+    pushBlock(ibi, 26 /* ID_SET */, 2);
+    pushMemS(ibi, 4 /* TK_STRING */, "SET_GRAVITY");
+    pushMemF(ibi, 6 /* TK_FLOAT */, 800.0f);
+
+    // Block 1: affect(get(STRING, "SET_PARM1"), FLUSH) { task "kyle line 1" { wait(250); } do("kyle line 1"); wait("kyle line 1"); }
+    pushBlock(ibi, 19 /* ID_AFFECT */, 4);
+    pushMemF(ibi, 36 /* ID_GET */, 36.0f);
+    pushMemF(ibi, 6 /* TK_FLOAT */, 4.0f);
+    pushMemS(ibi, 4 /* TK_STRING */, "SET_PARM1");
+    pushMemF(ibi, 6 /* TK_FLOAT */, 56.0f /* TYPE_FLUSH */);
+
+    pushBlock(ibi, 41 /* ID_TASK */, 1);
+    pushMemS(ibi, 4 /* TK_STRING */, "kyle line 1");
+    pushBlock(ibi, 23 /* ID_WAIT */, 1);
+    pushMemF(ibi, 6 /* TK_FLOAT */, 250.0f);
+    pushBlock(ibi, 25 /* ID_BLOCK_END */, 0);
+
+    pushBlock(ibi, 42 /* ID_DO */, 1);
+    pushMemS(ibi, 4 /* TK_STRING */, "kyle line 1");
+    pushBlock(ibi, 23 /* ID_WAIT */, 1);
+    pushMemS(ibi, 4 /* TK_STRING */, "kyle line 1");
+
+    // print with Win-1252 ellipsis (0x85) and curly apostrophe (0x92)
+    pushBlock(ibi, 29 /* ID_PRINT */, 1);
+    std::string w1252 = "Kyle";
+    w1252.push_back(static_cast<char>(0x92));
+    w1252 += "s test";
+    w1252.push_back(static_cast<char>(0x85));
+    pushMemS(ibi, 4 /* TK_STRING */, w1252);
+
+    // camera(ENABLE)
+    pushBlock(ibi, 35 /* ID_CAMERA */, 1);
+    pushMemF(ibi, 6 /* TK_FLOAT */, 62.0f /* TYPE_ENABLE */);
+
+    // end affect
+    pushBlock(ibi, 25 /* ID_BLOCK_END */, 0);
+
+    std::string out, err;
+    CHECK(df3migrate::ConvertIbiToDfscript(ibi.data(), ibi.size(), "scripts/yavin_swamp/force-weapons_y1.ibi", out, err));
+    CHECK(Has(out, "@version 1\n@kind script"));
+    CHECK(Has(out, "set(\"SET_GRAVITY\", 800);"));
+    CHECK(Has(out, "affect (get_string(\"SET_PARM1\")) (flush) {"));
+    CHECK(Has(out, "task kyle_line_1 {"));
+    CHECK(Has(out, "wait(0.25);"));
+    CHECK(Has(out, "start(kyle_line_1);"));
+    CHECK(Has(out, "wait_task(kyle_line_1);"));
+    CHECK(Has(out, "print(\"Kyle's test...\");"));
+    CHECK(Has(out, "camera_enable();"));
+
+    // Empty 8-byte .ibi (13 retail scripts) converts cleanly.
+    std::vector<uint8_t> emptyIbi = {'I', 'B', 'I', 0};
+    pushF32(emptyIbi, 1.57f);
+    CHECK(df3migrate::ConvertIbiToDfscript(emptyIbi.data(), emptyIbi.size(), "scripts/hoth2/empty.ibi", out, err));
+
+    // Unbalanced ID_BLOCK_END fails loudly.
+    std::vector<uint8_t> badIbi = emptyIbi;
+    pushBlock(badIbi, 25 /* ID_BLOCK_END */, 0);
+    CHECK(!df3migrate::ConvertIbiToDfscript(badIbi.data(), badIbi.size(), "scripts/bad.ibi", out, err));
+}
+
 } // namespace
 
 int main(int argc, char** argv)
@@ -1680,6 +1777,7 @@ int main(int argc, char** argv)
     TestGameDefs(sharedDir);
     TestTextDefConverters();
     TestSkyFromShaderText();
+    TestIbiToDfscript();
 
     fs::remove_all(root, ec);
     if (g_failures)

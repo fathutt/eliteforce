@@ -25,6 +25,7 @@ by the owner's decision of 24 September 2026 (AMG-01). Same licence.
 #include "tools/migrate/bsp_level.h"
 #include "tools/migrate/game_def.h"
 #include "tools/migrate/gltf.h"
+#include "tools/migrate/ibi.h"
 #include "tools/migrate/image.h"
 #include "tools/migrate/material.h"
 #include "tools/migrate/migrate.h"
@@ -446,7 +447,7 @@ bool DestFor(const std::string& placed, const std::set<std::string>& all, std::s
             return true;
         }
     }
-    if (ext == ".sab" || ext == ".veh" || ext == ".vwp" || ext == ".npc")
+    if (ext == ".sab" || ext == ".veh" || ext == ".vwp" || ext == ".npc" || ext == ".ibi")
     {
         const std::string stem = placed.substr(0, placed.size() - ext.size());
         dest = SingularLayerPath(stem + ".dfscript");
@@ -510,6 +511,17 @@ bool Convert(const std::string& path, const std::vector<uint8_t>& in, std::vecto
         else if (ext == ".npc")
             ok = ConvertActorsToDfscript(src, text, err);
         if (!ok)
+        {
+            err = path + ": " + err;
+            return false;
+        }
+        out.assign(text.begin(), text.end());
+        return true;
+    }
+    if (ext == ".ibi")
+    {
+        std::string text;
+        if (!ConvertIbiToDfscript(in.data(), in.size(), path, text, err))
         {
             err = path + ": " + err;
             return false;

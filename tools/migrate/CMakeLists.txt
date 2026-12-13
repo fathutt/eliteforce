@@ -7,6 +7,7 @@ add_executable(df3migrate
 	"${CMAKE_CURRENT_SOURCE_DIR}/bsp_level.cpp"
 	"${CMAKE_CURRENT_SOURCE_DIR}/game_def.cpp"
 	"${CMAKE_CURRENT_SOURCE_DIR}/gltf.cpp"
+	"${CMAKE_CURRENT_SOURCE_DIR}/ibi.cpp"
 	"${CMAKE_CURRENT_SOURCE_DIR}/image.cpp"
 	"${CMAKE_CURRENT_SOURCE_DIR}/main.cpp"
 	"${CMAKE_CURRENT_SOURCE_DIR}/material.cpp"
@@ -14,8 +15,16 @@ add_executable(df3migrate
 	"${CMAKE_CURRENT_SOURCE_DIR}/migrate.cpp"
 	"${CMAKE_CURRENT_SOURCE_DIR}/patch_tess.cpp"
 	"${CMAKE_CURRENT_SOURCE_DIR}/text_def.cpp"
+	"${CMAKE_SOURCE_DIR}/src/core/dfscript.cpp"
+	"${CMAKE_SOURCE_DIR}/src/core/dfscript_code.cpp"
 	"${CMAKE_SOURCE_DIR}/src/core/text_def.cpp"
+	"${CMAKE_SOURCE_DIR}/src/game/common/script/script_vm.cpp"
 	)
 set_target_properties(df3migrate PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF)
-target_include_directories(df3migrate PRIVATE "${CMAKE_SOURCE_DIR}" ${ZLIB_INCLUDE_DIR} ${JPEG_INCLUDE_DIR})
+target_include_directories(df3migrate PRIVATE
+	"${CMAKE_SOURCE_DIR}"
+	"${CMAKE_SOURCE_DIR}/src"
+	"${CMAKE_SOURCE_DIR}/src/game/common"
+	${ZLIB_INCLUDE_DIR}
+	${JPEG_INCLUDE_DIR})
 target_link_libraries(df3migrate PRIVATE ${ZLIB_LIBRARIES} ${JPEG_LIBRARIES} df3_convert_lib)
