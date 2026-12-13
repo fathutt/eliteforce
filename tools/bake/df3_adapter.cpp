@@ -1029,7 +1029,14 @@ bool BuildSceneFromDfw( const dfw::World &world, const Df3AdapterOptions &opts, 
 			outScene.sky.enabled = true;
 			std::memcpy( outScene.sky.zenithLinear, world.sky.zenithColor, sizeof( outScene.sky.zenithLinear ) );
 			std::memcpy( outScene.sky.horizonLinear, world.sky.horizonColor, sizeof( outScene.sky.horizonLinear ) );
-			outScene.sky.intensity = 1.0f;
+			// Calibrate outdoor sky hemisphere relative to sun so shadowed forest/canyon
+			// interiors retain legible ~6:1 sun-to-shade contrast instead of crushing to 30:1.
+			const float skyLuma =
+				0.5f * ( 0.2126f * ( world.sky.zenithColor[0] + world.sky.horizonColor[0] ) +
+						 0.7152f * ( world.sky.zenithColor[1] + world.sky.horizonColor[1] ) +
+						 0.0722f * ( world.sky.zenithColor[2] + world.sky.horizonColor[2] ) );
+			const float targetSky = outScene.sun.enabled ? std::clamp( outScene.sun.intensity * 0.22f, 0.30f, 0.65f ) : 0.45f;
+			outScene.sky.intensity = std::clamp( targetSky / std::max( skyLuma, 0.10f ), 0.8f, 2.2f );
 		}
 	}
 

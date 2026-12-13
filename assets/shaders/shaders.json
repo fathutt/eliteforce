@@ -109,7 +109,10 @@
     { "source": "gen_frag.tmpl", "stage": "frag",
       "product": ["light", "tx", "cl", "fog"],
       "name": "frag_{light}{tx}{cl}{fog}",
-      "extra_defines_when": [{ "condition": "tx.index == 0", "defines": ["USE_ATEST"] }],
+      "extra_defines_when": [
+        { "condition": "tx.index == 0", "defines": ["USE_ATEST"] },
+        { "condition": "tx.index == 1", "defines": ["USE_ATEST"] }
+      ],
       "slot": "frag.gen[{light.index}][{tx.index}][{cl.index}][{fog.index}]" }
   ],
 
