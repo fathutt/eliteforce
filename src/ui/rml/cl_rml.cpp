@@ -5867,6 +5867,17 @@ static void CL_RmlHud( void )
 
 	modeName = CL_RmlHudModeName( ps->stats[STAT_HUD_MODE] );
 
+	// Hide the entire HUD document on HUDMODE_NONE (cutscene, camera, dead
+	// player) so right-hand blocks (saber style / force / ammo) do not remain
+	// visible on screen.
+	if ( !modeName ) {
+		if ( rml_hud->IsVisible() ) {
+			rml_hud->Hide();
+		}
+	} else if ( !rml_hud->IsVisible() ) {
+		rml_hud->Show();
+	}
+
 	// EVERY MODE CLASS IS CLEARED AND ONE IS SET, rather than setting the one
 	// that is wanted. A class left behind from the previous mode would show two
 	// arrangements at once, and the document deliberately shows nothing when no

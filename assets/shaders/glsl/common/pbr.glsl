@@ -152,14 +152,20 @@
 			? irradianceColor
 			: textureLod( env_texture, N_cube, 6.0 ).rgb;
 
-		outSpecIBL = ( prefilteredColor * FssEss + msEnv * FmsEms ) * AO;
-
-		if ( useDiffuseIBL && irradLuma > 1e-5 ) {
-			vec3 kD = diffuse * max( vec3(1.0) - FssEss - FmsEms, vec3(0.0) );
+		vec3 kD = diffuse * max( vec3(1.0) - FssEss - FmsEms, vec3(0.0) );
+		if ( useDiffuseIBL ) {
+			// Dynamic entities use local lightgrid RGB directly so characters in warm
+			// torch-lit interiors stay in the room's colour space instead of inheriting
+			// the outdoor sky cubemap tint; scale specular IBL by local lightgrid
+			// luminance so indoor armour does not reflect bright outdoor sky.
 			float gridLuma = dot( gridAmbient, vec3( 0.2126, 0.7152, 0.0722 ) );
-			float scale = ( gridLuma > 1e-5 ) ? clamp( gridLuma / irradLuma, 0.0, 2.0 ) : 0.0;
-			outDiffAmbient = kD * irradianceColor * scale * AO;
+			float specScale = ( irradLuma > 1e-5 )
+				? clamp( gridLuma / irradLuma, 0.0, 1.5 )
+				: clamp( gridLuma * 2.0, 0.0, 1.0 );
+			outSpecIBL = ( prefilteredColor * FssEss + msEnv * FmsEms ) * specScale * AO;
+			outDiffAmbient = kD * gridAmbient * AO;
 		} else {
+			outSpecIBL = ( prefilteredColor * FssEss + msEnv * FmsEms ) * AO;
 			outDiffAmbient = gridAmbient * diffuse * AO;
 		}
 	}

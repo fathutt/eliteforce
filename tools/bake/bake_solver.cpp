@@ -1288,8 +1288,8 @@ bool BakeFull( const BakeScene &scene, const BakeOptions &opts, dfl::LightFile &
 					if ( c.x > 0.0f || c.y > 0.0f || c.z > 0.0f )
 					{
 						styleUsed[st] = true;
-						styleDir[st] = styleDir[st] + c * 0.75f;
-						styleAmb[st] = styleAmb[st] + c * 0.25f;
+						styleDir[st] = styleDir[st] + c * 0.55f;
+						styleAmb[st] = styleAmb[st] + c * 0.45f;
 						domDir = domDir + dirToL * Luminance( c );
 					}
 				}
