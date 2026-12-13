@@ -5,7 +5,6 @@ status: pending
 effort: m
 tags: ["snd", "звук"]
 phase: "m02-world-maps"
-dependencies: ["SND-12"]
 ---
 
 ## Задача
