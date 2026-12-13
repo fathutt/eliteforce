@@ -229,6 +229,8 @@ set(EngineLibraries ${EngineLibraries} Threads::Threads)
 		"${SrcDir}/core/df_paths.cpp"
 		"${SrcDir}/core/dfscript.h"
 		"${SrcDir}/core/dfscript.cpp"
+		"${SrcDir}/core/dfscript_code.h"
+		"${SrcDir}/core/dfscript_code.cpp"
 		"${SrcDir}/core/game_desc.h"
 		"${SrcDir}/core/game_desc.cpp"
 		"${SrcDir}/core/text_def.h"

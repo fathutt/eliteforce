@@ -429,6 +429,8 @@ set(GameSharedGameFiles
 	"${GameCommonDir}/sim/dfscript_parms.cpp"
 	"${SrcDir}/core/dfscript.h"
 	"${SrcDir}/core/dfscript.cpp"
+	"${SrcDir}/core/dfscript_code.h"
+	"${SrcDir}/core/dfscript_code.cpp"
 	"${SrcDir}/asset/dfo.h"
 	"${SrcDir}/asset/dfo.cpp"
 	"${SrcDir}/asset/dfo_df3.h"
