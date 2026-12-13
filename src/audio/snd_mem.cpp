@@ -26,10 +26,11 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "snd_local.h"
 #include "snd_codec.h"
-#include "snd_dsp.h"
+#include "platform/openal/al_sound.h"
 #include "../core/wav_parse.h"
 
 #include <string>
+#include <vector>
 
 /*
 ===============================================================================
@@ -90,136 +91,22 @@ wavinfo_t GetWavinfo( const char *name, byte *wav, int wavlength )
 }
 
 
-/*
-================
-ResampleSfx
-
-Converts a sound to the mixer's rate as it loads - how well is s_quality's
-(snd_dsp.h has the three). Repeating samples, which is what this did, mirrors a
-22 kHz sound's top octave back down into what is heard (SND-10).
-================
-*/
-int s_resampleMsTotal;	// for the developer line at the end of a level load
-int s_resampleCount;
-
-void ResampleSfx (sfx_t *sfx, int iInRate, int iInWidth, byte *pData)
+// Upload decoded mono 16-bit PCM at its native sample rate directly to OpenAL
+// (SND-12; OpenAL Soft handles resampling natively without load-time sinc cost).
+static qboolean S_UploadMono16Buffer( sfx_t *sfx, const short *pcm, int frames, int rate )
 {
-	const int	iInCount	= sfx->iSoundLengthInSamples;
-	const int	iQuality	= s_quality ? s_quality->integer : 2;
-	const int	iStartMs	= Sys_Milliseconds();
-	const double dStepScale	= (double)iInRate / dma.speed;	// this is usually 0.5, 1, or 2
-
-	sfx->iSoundLengthInSamples = snd_dsp::ResampledLength( iInCount, dStepScale );
-	sfx->pSoundData = (short *) SND_malloc( sfx->iSoundLengthInSamples*2 ,sfx );
-
-	snd_dsp::Resample( pData, iInWidth, iInCount, dStepScale, iQuality,
-		sfx->pSoundData, sfx->iSoundLengthInSamples );
-
-	// work out max vol for this sample...
-	sfx->fVolRange	= 0;
-	for ( int i = 0; i < sfx->iSoundLengthInSamples; i++ )
-	{
-		int iSample = sfx->pSoundData[i];
-		if (iSample < 0)
-			iSample = -iSample;
-		if (sfx->fVolRange < (iSample >> 8) )
-		{
-			sfx->fVolRange =  iSample >> 8;
-		}
-	}
-
-	s_resampleMsTotal += Sys_Milliseconds() - iStartMs;
-	s_resampleCount++;
-}
-
-
-//=============================================================================
-
-
-void S_LoadSound_Finalize(wavinfo_t	*info, sfx_t *sfx, byte *data)
-{
-	//float	stepscale	= (float)info->rate / dma.speed;
-	//int		len			= (int)(info->samples / stepscale);
-
-	//len *= info->width;
-
-	sfx->eSoundCompressionMethod = ct_16;
-	sfx->iSoundLengthInSamples	 = info->samples;
-	ResampleSfx( sfx, info->rate, info->width, data + info->dataofs );
-}
-
-
-
-
-
-// maybe I'm re-inventing the wheel, here, but I can't see any functions that already do this, so...
-//
-char *Filename_WithoutPath(const char *psFilename)
-{
-	static char sString[MAX_QPATH];	// !!
-	const char *p = strrchr(psFilename,'\\');
-
-  	if (!p++)
-		p=psFilename;
-
-	Q_strncpyz(sString,p);
-
-	return sString;
-
-}
-
-// returns (eg) "\dir\name" for "\dir\name.bmp"
-//
-char *Filename_WithoutExt(const char *psFilename)
-{
-	static char sString[MAX_QPATH];	// !
-
-	Q_strncpyz(sString,psFilename);
-
-	char *p = strrchr(sString,'.');
-	char *p2= strrchr(sString,'\\');
-
-	// special check, make sure the first suffix we found from the end wasn't just a directory suffix (eg on a path'd filename with no extension anyway)
-	//
-	if (p && (p2==0 || (p2 && p>p2)))
-		*p=0;
-
-	return sString;
-
-}
-
-
-
-// Keeping a sound compressed trades memory for CPU, and is only worth it when
-// the compressed file plus the decoder's own state is smaller than the PCM
-// would be. s_mp3overhead is what the decoder costs; the comparison is the same
-// one the old code made, with a real number in place of sizeof(MP3STREAM).
-cvar_t *s_compressedOverhead = NULL;
-
-void S_CodecInitCvars( void )
-{
-	s_compressedOverhead = Cvar_Get( "s_mp3overhead",
-									 va( "%d", (int)( sizeof( soundStream_t ) + 5 * 1024 ) ),
-									 CVAR_ARCHIVE );
-}
-
-static qboolean S_KeepCompressed( sfx_t *sfx, byte *pbSrcData, int iSrcDataLen, int iRawPCMDataSize )
-{
-	if ( !s_compressedOverhead || iSrcDataLen + s_compressedOverhead->integer >= iRawPCMDataSize ) {
+	if ( frames <= 0 || rate <= 0 || !pcm )
 		return qfalse;
-	}
 
-	sfx->eSoundCompressionMethod	= ct_MP3;
-	sfx->iCompressedDataLen			= iSrcDataLen;
-	// 128 is the peak-volume default the old code used when a file carried no
-	// tag saying otherwise. Every file lacks that tag now, so it is simply the
-	// value: lip synching on a compressed sound uses the mixer's own amplitude
-	// (see S_CheckAmplitude), not this.
-	sfx->fVolRange					= 128;
-	sfx->iSoundLengthInSamples		= ( iRawPCMDataSize / (int)sizeof( short ) ) / ( 44100 / dma.speed );
+	const uint32_t buf = df3::al::CreateBufferMono16( pcm, frames, rate );
+	if ( !buf )
+		return qfalse;
 
-	sfx->pSoundData = (short *) SND_malloc( iSrcDataLen, sfx );
-	memcpy( sfx->pSoundData, pbSrcData, iSrcDataLen );
+	sfx->alBuffer              = buf;
+	sfx->iSampleRate           = rate;
+	sfx->iSoundLengthInSamples = frames;
+	sfx->iAlBufferBytes        = frames * (int)sizeof( int16_t );
+	SND_AccountAlBuffer( sfx->iAlBufferBytes, sfx );
 	return qtrue;
 }
 
@@ -585,38 +472,18 @@ qboolean S_SoundFileFound( sfx_t *sfx )
 	return S_LoadSound_FileLoadAndNameAdjuster( sLoadName, &data, &size, strlen( sLoadName ), qtrue );
 }
 
-// returns qtrue if this dir is allowed to keep loaded MP3s, else qfalse if they should be WAV'd instead...
-//
-// note that this is passed the original, un-language'd name
-//
-// (I was going to remove this, but on kejim_post I hit an assert because someone had got an ambient sound when the
-//	perimter fence goes online that was an MP3, then it tried to get added as looping. Presumably it sounded ok or
-//	they'd have noticed, but we therefore need to stop other levels using those. "sound/ambience" I can check for,
-//	but doors etc could be anything. Sigh...)
-//
-#define SOUND_CHARS_DIR "sound/chars/"
-#define SOUND_CHARS_DIR_LENGTH 12 // strlen( SOUND_CHARS_DIR )
-static qboolean S_LoadSound_DirIsAllowedToKeepMP3s( const char *psFilename )
-{
-	if ( Q_stricmpn( psFilename, SOUND_CHARS_DIR, SOUND_CHARS_DIR_LENGTH ) == 0 )
-		return qtrue;	// found a dir that's allowed to keep MP3s
-
-	return qfalse;
-}
-
 /*
 ==============
 S_LoadSound
 
 The filename may be different than sfx->name in the case
-of a forced fallback of a player specific sound	(or of a wav/mp3 substitution now -Ste)
+of a forced fallback of a player specific sound (or wav/mp3/ogg substitution).
 ==============
 */
 qboolean gbInsideLoadSound = qfalse;
 static qboolean S_LoadSound_Actual( sfx_t *sfx )
 {
 	byte	*data;
-	short	*samples;
 	wavinfo_t	info;
 	int		size;
 	char	*psExt;
@@ -633,7 +500,7 @@ static qboolean S_LoadSound_Actual( sfx_t *sfx )
 	if ( sfx->sSoundName[0] == '*') {
 		return qfalse;
 	}
-	// make up a local filename to try wav/mp3 substitutes...
+	// make up a local filename to try wav/mp3/ogg substitutes...
 	//
 	Q_strncpyz(sLoadName, sfx->sSoundName, sizeof(sLoadName));
 	Q_strlwr( sLoadName );
@@ -643,8 +510,7 @@ static qboolean S_LoadSound_Actual( sfx_t *sfx )
 	psExt = &sLoadName[strlen(sLoadName)-4];
 	if (*psExt != '.')
 	{
-		//Com_Printf( "WARNING: soundname '%s' does not have 3-letter extension\n",sLoadName);
-		COM_DefaultExtension(sLoadName,sizeof(sLoadName),".wav");	// so psExt below is always valid
+		COM_DefaultExtension(sLoadName,sizeof(sLoadName),".wav");
 		psExt = &sLoadName[strlen(sLoadName)-4];
 		len = strlen(sLoadName);
 	}
@@ -655,125 +521,64 @@ static qboolean S_LoadSound_Actual( sfx_t *sfx )
 	}
 
 	SND_TouchSFX(sfx);
-//=========
+
+	qboolean ok = qfalse;
 	if (S_CodecSniff(data, size) != CODEC_NONE)
 	{
-		// A compressed file. The extension is not consulted: it is what
-		// someone typed, and the header is what the data is.
-		//
+		// Decode whole compressed SFX (MP3/OGG) to mono 16-bit PCM for OpenAL (AV spec 3.2).
+		short *psPcm = NULL;
+		int iDecodedFrames = 0, iDecodedRate = 0, iDecodedChannels = 0;
+
+		if (!S_CodecDecodeAll(data, size, qfalse, &psPcm, &iDecodedFrames, &iDecodedRate, &iDecodedChannels))
 		{
-			const int iFrames = S_CodecFrameCount(data, size);
-			const int iRawPCMDataSize = iFrames * (int)sizeof(short);
-
-			if (iFrames == 0)
-			{
-				Com_Printf(S_COLOR_YELLOW"S_LoadSound: could not read \"%s\" as %s\n",
-							sLoadName, S_CodecName(S_CodecSniff(data, size)));
-				FS_FreeFile (data);
-				return qfalse;
-			}
-
-			if (S_LoadSound_DirIsAllowedToKeepMP3s(sfx->sSoundName)	// NOT sLoadName, this uses original un-languaged name
-				&&
-				S_KeepCompressed(sfx, data, size, iRawPCMDataSize)
-				)
-			{
-//				Com_DPrintf("(Keeping file \"%s\" compressed)\n",sLoadName);
-
-			}
-			else
-			{
-				// small file, not worth keeping as MP3 since it would increase in size (with MP3 header etc)...
-				//
-				Com_DPrintf("S_LoadSound: Unpacking \"%s\" to wav.\n",sLoadName);
-				//
-				// unpack and convert into WAV...
-				//
-				{
-					short *psPcm = NULL;
-					int iDecodedFrames = 0, iDecodedRate = 0, iDecodedChannels = 0;
-
-					if (!S_CodecDecodeAll(data, size, qfalse, &psPcm, &iDecodedFrames, &iDecodedRate, &iDecodedChannels))
-					{
-						Com_Printf(S_COLOR_YELLOW"S_LoadSound: failed to decode \"%s\"\n",sLoadName);
-						FS_FreeFile (data);
-						return qfalse;
-					}
-
-					byte *pbUnpackBuffer = (byte *) psPcm;
-
-					{
-						// A wavinfo_t so the rest of the load path - resampling
-						// and the peak-volume scan lip synching needs - does not
-						// have to know this arrived compressed.
-						info.format		= WAV_FORMAT_PCM;
-						info.dataofs	= 0;
-						info.rate		= iDecodedRate;
-						info.width		= (int)sizeof(short);
-						info.channels	= iDecodedChannels;
-						info.samples	= iDecodedFrames;
-
-						S_LoadSound_Finalize(&info,sfx,pbUnpackBuffer);
-
-#ifdef Q3_BIG_ENDIAN
-						// the MP3 decoder returns the samples in the correct endianness, but ResampleSfx byteswaps them,
-						// so we have to swap them again...
-						sfx->fVolRange	= 0;
-
-						for (int i = 0; i < sfx->iSoundLengthInSamples; i++)
-						{
-							sfx->pSoundData[i] = LittleShort(sfx->pSoundData[i]);
-							// C++11 defines double abs(short) which is not what we want here,
-							// because double >> int is not defined. Force interpretation as int
-							if (sfx->fVolRange < (abs(static_cast<int>(sfx->pSoundData[i])) >> 8))
-							{
-								sfx->fVolRange = abs(static_cast<int>(sfx->pSoundData[i])) >> 8;
-							}
-						}
-#endif
-
-						Z_Free(pbUnpackBuffer);
-					}
-				}
-			}
-		}
-	}
-	else
-	{
-		// loading a WAV, presumably...
-
-//=========
-
-		info = GetWavinfo( sLoadName, data, size );
-		if ( info.channels != 1 ) {
-			Com_Printf ("%s is a stereo wav file\n", sLoadName);
+			Com_Printf(S_COLOR_YELLOW"S_LoadSound: failed to decode \"%s\"\n",sLoadName);
 			FS_FreeFile (data);
 			return qfalse;
 		}
 
-/*		if ( info.width == 1 ) {
-			Com_Printf(S_COLOR_YELLOW "WARNING: %s is a 8 bit wav file\n", sLoadName);
+		ok = S_UploadMono16Buffer( sfx, psPcm, iDecodedFrames, iDecodedRate );
+		Z_Free( psPcm );
+	}
+	else
+	{
+		info = GetWavinfo( sLoadName, data, size );
+		if ( info.channels != 1 || info.samples <= 0 || info.rate <= 0
+			|| ( info.width != 1 && info.width != 2 ) ) {
+			if ( info.channels > 1 ) {
+				Com_Printf ("%s is a stereo wav file\n", sLoadName);
+			}
+			FS_FreeFile (data);
+			return qfalse;
 		}
 
-		if ( info.rate != 22050 ) {
-			Com_Printf(S_COLOR_YELLOW "WARNING: %s is not a 22kHz wav file\n", sLoadName);
+		const byte *src = data + info.dataofs;
+		if ( info.width == 2 && LittleShort( 256 ) == 256 )
+		{
+			ok = S_UploadMono16Buffer( sfx, (const short *)src, info.samples, info.rate );
 		}
-*/
-		samples = (short *)Z_Malloc(info.samples * sizeof(short) * 2, TAG_TEMP_WORKSPACE, qfalse);
-
-		sfx->eSoundCompressionMethod = ct_16;
-		sfx->iSoundLengthInSamples	 = info.samples;
-		sfx->pSoundData = NULL;
-		ResampleSfx( sfx, info.rate, info.width, data + info.dataofs );
-
-		// Open AL
-
-		Z_Free(samples);
+		else
+		{
+			std::vector<short> pcm( (size_t)info.samples );
+			for ( int i = 0; i < info.samples; i++ )
+			{
+				if ( info.width == 2 )
+				{
+					short s;
+					memcpy( &s, src + i * 2, sizeof( s ) );
+					pcm[i] = LittleShort( s );
+				}
+				else
+				{
+					pcm[i] = (short)( ( (int)src[i] - 128 ) << 8 );
+				}
+			}
+			ok = S_UploadMono16Buffer( sfx, pcm.data(), info.samples, info.rate );
+		}
 	}
 
 	FS_FreeFile( data );
 
-	return qtrue;
+	return ok;
 }
 
 

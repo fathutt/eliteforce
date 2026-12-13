@@ -147,7 +147,6 @@ set(EngineLibraries ${EngineLibraries} Threads::Threads)
 		"${ThirdPartyDir}/stb/stb_vorbis.c"
 		"${SrcDir}/audio/snd_dma.cpp"
 		"${SrcDir}/audio/snd_mem.cpp"
-		"${SrcDir}/audio/snd_mix.cpp"
 		"${SrcDir}/audio/snd_music.cpp"
 		"${SrcDir}/audio/snd_ambient.h"
 		"${SrcDir}/audio/snd_ambient_parse.h"

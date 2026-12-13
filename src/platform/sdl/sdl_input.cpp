@@ -1058,12 +1058,12 @@ static void IN_ProcessEvents( void )
 
 			case SDL_EVENT_WINDOW_FOCUS_LOST:
 				Cvar_SetValue( "com_unfocused", 1 );
-				SNDDMA_Activate( qfalse );
+				df3::al::SetActive( false );
 				break;
 
 			case SDL_EVENT_WINDOW_FOCUS_GAINED:
 				Cvar_SetValue( "com_unfocused", 0 );
-				SNDDMA_Activate( qtrue );
+				df3::al::SetActive( true );
 				break;
 
 			default:

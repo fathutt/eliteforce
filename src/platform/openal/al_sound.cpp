@@ -1,518 +1,1169 @@
 /*
 ===========================================================================
-Copyright (C) 1999-2005 Id Software, Inc.
+Copyright (C) 2026 DF3 Engine contributors
 
-This file is part of Quake III Arena source code.
+This file is part of the DF3 Engine source code.
 
-Quake III Arena source code is free software; you can redistribute it
-and/or modify it under the terms of the GNU General Public License as
-published by the Free Software Foundation; either version 2 of the License,
-or (at your option) any later version.
+DF3 Engine is free software; you can redistribute it and/or modify it
+under the terms of the GNU General Public License version 2 as
+published by the Free Software Foundation -- version 2 only, not
+"or any later version".
 
-Quake III Arena source code is distributed in the hope that it will be
-useful, but WITHOUT ANY WARRANTY; without even the implied warranty of
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
 MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 GNU General Public License for more details.
 
 You should have received a copy of the GNU General Public License
-along with Quake III Arena source code; if not, write to the Free Software
-Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
+along with this program; if not, see <http://www.gnu.org/licenses/>.
 ===========================================================================
 */
 
-// THE SOUND DEVICE IS OPENAL SOFT - SND-01, first step, 24.09.
-//
-// What changed is only the last hop. The engine's mixer (snd_dma.cpp,
-// snd_mix.cpp) still paints id's ring, dma.buffer, ahead of the position this
-// file reports; this file still copies out of the ring at that position and
-// wraps at its end. Under SDL3 the copy went into an audio stream from SDL's
-// thread. Here it goes into a queue of OpenAL buffers on a source, from a
-// thread of our own, because OpenAL is PUSHED where SDL PULLED: nobody calls us
-// when the device is hungry, somebody has to notice that a buffer was played,
-// refill it and queue it again. That is al_thread below - the same shape DF1
-// gave its device (df1engine src/audio/audio_device.cpp) and for the same
-// reason: one device library for three engines, and the music, the effects
-// and later the positioned sources all end at the same door.
-//
-// What is asked of the device, and why (docs/SHARED/DF-Shared-AV-Spec.md, 3):
-//   the mixer's rate    44.1 kHz from s_khz, as before. The device may run at
-//                       another rate; OpenAL resamples this one source.
-//   no HRTF             OpenAL Soft switches it on by itself for headphones and
-//                       its default dataset is Apache-2.0 (DF-Shared-Licensing):
-//                       it is not shipped and not asked for.
-//   direct channels     the mix is already stereo and already panned; with
-//                       AL_SOFT_direct_channels its two channels reach the two
-//                       speakers as they are instead of through a virtual-
-//                       speaker panner that colours them.
-//   16-bit buffers      AL_FORMAT_STEREO16 is the base format every OpenAL has.
-//   an underrun         stops the source, and only alSourcePlay starts it again
-//                       (AV spec 3.3), so the thread checks the state after
-//                       every refill rather than trusting it never happens.
-//
-// And what this is NOT yet: positioned sources and EFX reverberation. Those are
-// SND-01's second step, and they replace the mixer rather than feed it.
+// OpenAL Soft 3D positional backend (SND-12):
+//   - Single-threaded main-thread pump: zero mutex/thread-exit races (FND-96/97),
+//     zero alGetError() cross-thread races, safe FS_Read in legacy music streams.
+//   - AL_LINEAR_DISTANCE_CLAMPED with DF3 world-unit->metre scaling (0.0254 m/u)
+//     and Doppler off (DF-Shared-AV-Spec 3.4; linear avoids clicks at maxDist).
+//   - ALC_SOFT_HRTF forced OFF (Apache-2.0 dataset excluded, LIC-01).
+//   - ALC_SOFT_output_limiter forced ON.
+//   - Dedicated music streaming sources with pure PCM callback (SND-13 dfmusic).
+//   - Dedicated cinematic/raw streaming source (never collides with music).
 
-#include <atomic>
-#include <chrono>
-#include <cstdlib>
-#include <cstring>
-#include <mutex>
-#include <thread>
-#include <vector>
+#include "platform/openal/al_sound.h"
 
 #include <AL/al.h>
 #include <AL/alc.h>
 #include <AL/alext.h>
 
-#include "core/q_shared.h"
-#include "client/client.h"
-#include "audio/snd_local.h"
-#include "platform/openal/al_sound.h"
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstdarg>
+#include <cstring>
+#include <vector>
 
-extern dma_t dma;
-
-static void S_ListOutputDevices_f( void );
-
-qboolean snd_inited = qfalse;
-
+namespace df3::al
+{
 namespace
 {
-	// FOUR BUFFERS OF 1024 FRAMES: about 93 ms queued at 44.1 kHz. The mixer
-	// already paints s_mixahead (0.2 s) ahead of the reported position, so the
-	// queue is not where latency is decided; it is what the device may drain
-	// while the thread sleeps. Four is AV spec 3.3's count.
-	constexpr int kBuffers = 4;
-	constexpr int kBufferFrames = 1024;
 
-	// The ring, in mono samples: a power of two, because the mixer masks
-	// positions with dma.samples - 1. 32768 is 371 ms of stereo at 44.1 kHz,
-	// comfortably more than s_mixahead - the SDL device computed the same
-	// number from its frame count, and this is the answer it reached.
-	constexpr int kRingSamples = 32768;
+constexpr int kMaxRawBuffers = 128;
+constexpr int kMaxErrorLogs  = 16;
 
-	ALCdevice *al_device = nullptr;
-	ALCcontext *al_context = nullptr;
-	ALuint al_source = 0;
-	ALuint al_buffers[kBuffers] = {};
-	ALenum al_format = AL_FORMAT_STEREO16;
+struct PoolSlot
+{
+	ALuint   source        = 0;
+	ALuint   buffer        = 0;
+	uint32_t tag           = 0;
+	uint64_t stamp         = 0;
+	int      entityNum     = -1;
+	int      channel       = 0;
+	float    pos[3]        = { 0.0f, 0.0f, 0.0f };
+	float    refDist       = 256.0f;
+	float    maxDist       = 1506.0f;
+	float    baseGain      = 1.0f;
+	bool     active        = false;
+	bool     pausedByFocus = false;
+	bool     relative      = false;
+	bool     looping       = false;
+	bool     isVoice       = false;
+	bool     isListener    = false;
+	bool     fixedOrigin   = true;
+	bool     isAmbientLoop = false;
+	bool     sendReverb    = true;
+	bool     touched       = false;
+};
 
-	// Held by the mixer between SNDDMA_BeginPainting and SNDDMA_Submit, and by
-	// the thread while it copies out of the ring: the ring is never read half
-	// painted. The SDL device used the stream's own lock the same way.
-	std::mutex al_ringMutex;
-	bool al_painting = false;
+struct MusicStream
+{
+	ALuint               source          = 0;
+	ALuint               buffers[kMusicBuffers] = {};
+	std::vector<ALuint>  freeBuffers;
+	std::vector<int16_t> scratch;
+	MusicPcmCallback     cb              = nullptr;
+	void                *user            = nullptr;
+	int                  sampleRateHz    = 48000;
+	int                  chunkFrames     = kMusicChunkFrames;
+	float                gain            = 1.0f;
+	bool                 paused          = false;
+	bool                 pausedByFocus   = false;
+	bool                 started         = false;
+};
 
-	std::thread al_thread;
-	std::atomic<bool> al_running{ false };
-	// Paused by the window losing focus (SNDDMA_Activate). The thread must not
-	// take that stop for an underrun and start the source again.
-	std::atomic<bool> al_paused{ false };
+struct RawStream
+{
+	ALuint              source        = 0;
+	std::vector<ALuint> allBuffers;
+	std::vector<ALuint> freeBuffers;
+	bool                pausedByFocus = false;
+};
 
-	// What the thread did, for the line SNDDMA_Shutdown prints and the bench
-	// reads: a device that opened is not a device that was fed.
-	std::atomic<int> al_refills{ 0 };
-	std::atomic<int> al_underruns{ 0 };
-	std::atomic<int> al_errors{ 0 };
+ALCdevice  *g_device       = nullptr;
+ALCcontext *g_context      = nullptr;
+LogCallback g_logFn        = nullptr;
+DeviceInfo  g_info         = {};
+Stats       g_stats        = {};
+bool        g_initialized  = false;
+bool        g_active       = true;
+uint64_t    g_playStamp    = 0;
+float       g_listenerPos[3] = { 0.0f, 0.0f, 0.0f };
 
-	std::atomic<int> dmapos{ 0 };		// mono samples into the ring
-	std::vector<short> al_scratch;
+std::vector<PoolSlot> g_pool;
+MusicStream           g_music[kMaxMusicStreams];
+RawStream             g_raw;
 
-	cvar_t *s_alDevice;
+void LogMsg( int level, const char *fmt, ... )
+{
+	if ( !g_logFn )
+		return;
+	char buf[512];
+	va_list args;
+	va_start( args, fmt );
+	vsnprintf( buf, sizeof( buf ), fmt, args );
+	va_end( args );
+	g_logFn( level, buf );
+}
 
-	// Log OpenAL errors unconditionally (including Release), rate-limited so
-	// a disconnected device cannot flood the console on every 4 ms wake.
-	bool AL_CheckError( const char *where )
+// Check OpenAL error unconditionally (Debug and Release, rate-limited; FND-125).
+bool CheckAlError( const char *where )
+{
+	const ALenum err = alGetError();
+	if ( err == AL_NO_ERROR )
+		return true;
+
+	g_stats.alErrors++;
+	if ( g_stats.alErrors <= kMaxErrorLogs )
 	{
-		const ALenum err = alGetError();
-		if ( err == AL_NO_ERROR )
-			return true;
+		LogMsg( 1, "OpenAL: error 0x%x in %s\n", (unsigned)err, where );
+	}
+	return false;
+}
 
-		const int n = al_errors.fetch_add( 1, std::memory_order_relaxed );
-		if ( n < 8 )
+inline float ClampGain( float g )
+{
+	if ( !( g > 0.0f ) )
+		return 0.0f;
+	return g > 2.0f ? 2.0f : g;
+}
+
+float EstimateAttenuation( const PoolSlot &slot )
+{
+	if ( slot.relative )
+		return 1.0f;
+	const float dx = slot.pos[0] - g_listenerPos[0];
+	const float dy = slot.pos[1] - g_listenerPos[1];
+	const float dz = slot.pos[2] - g_listenerPos[2];
+	const float dist = std::sqrt( dx * dx + dy * dy + dz * dz );
+	if ( dist <= slot.refDist || slot.maxDist <= slot.refDist )
+		return 1.0f;
+	if ( dist >= slot.maxDist )
+		return 0.0f;
+	return 1.0f - ( dist - slot.refDist ) / ( slot.maxDist - slot.refDist );
+}
+
+int SlotPriorityTier( const PoolSlot &slot )
+{
+	if ( slot.isListener )
+		return 3;
+	if ( slot.isVoice )
+		return 2;
+	if ( slot.looping )
+		return 1;
+	return 0;
+}
+
+void ResetSlotToIdle( PoolSlot &slot )
+{
+	if ( slot.source )
+	{
+		alSourceStop( slot.source );
+		alSourcei( slot.source, AL_BUFFER, 0 );
+		alSourcei( slot.source, AL_LOOPING, AL_FALSE );
+		alSourcef( slot.source, AL_GAIN, 0.0f );
+		alSourcei( slot.source, AL_SOURCE_RELATIVE, AL_FALSE );
+		alSource3f( slot.source, AL_POSITION, 0.0f, 0.0f, 0.0f );
+		alSource3f( slot.source, AL_VELOCITY, 0.0f, 0.0f, 0.0f );
+		alSourcef( slot.source, AL_REFERENCE_DISTANCE, 1.0f );
+		alSourcef( slot.source, AL_MAX_DISTANCE, 100.0f );
+		alSourcef( slot.source, AL_ROLLOFF_FACTOR, 1.0f );
+	}
+	slot.buffer        = 0;
+	slot.tag           = 0;
+	slot.stamp         = 0;
+	slot.entityNum     = -1;
+	slot.channel       = 0;
+	slot.pos[0] = slot.pos[1] = slot.pos[2] = 0.0f;
+	slot.refDist       = 256.0f;
+	slot.maxDist       = 1506.0f;
+	slot.baseGain      = 0.0f;
+	slot.active        = false;
+	slot.pausedByFocus = false;
+	slot.relative      = false;
+	slot.looping       = false;
+	slot.isVoice       = false;
+	slot.isListener    = false;
+	slot.fixedOrigin   = true;
+	slot.isAmbientLoop = false;
+	slot.sendReverb    = true;
+	slot.touched       = false;
+}
+
+void SetupStreamSource2D( ALuint src )
+{
+	alSourcei( src, AL_SOURCE_RELATIVE, AL_TRUE );
+	alSource3f( src, AL_POSITION, 0.0f, 0.0f, 0.0f );
+	alSource3f( src, AL_VELOCITY, 0.0f, 0.0f, 0.0f );
+	alSourcef( src, AL_ROLLOFF_FACTOR, 0.0f );
+	alSourcef( src, AL_GAIN, 1.0f );
+	if ( g_info.directChannels )
+		alSourcei( src, AL_DIRECT_CHANNELS_SOFT, AL_TRUE );
+}
+
+void PumpMusicStream( MusicStream &m )
+{
+	if ( !m.source || !m.cb || m.paused || !g_active )
+		return;
+
+	ALint processed = 0;
+	alGetSourcei( m.source, AL_BUFFERS_PROCESSED, &processed );
+	if ( CheckAlError( "PumpMusicStream(PROCESSED)" ) && processed > 0 )
+	{
+		while ( processed-- > 0 )
 		{
-			Com_Printf( S_COLOR_YELLOW "OpenAL: error 0x%x in %s\n", (unsigned)err, where );
+			ALuint buf = 0;
+			alSourceUnqueueBuffers( m.source, 1, &buf );
+			if ( !CheckAlError( "PumpMusicStream(Unqueue)" ) || !buf )
+				break;
+			m.freeBuffers.push_back( buf );
 		}
-		return false;
 	}
 
-	bool AL_FillBuffer( ALuint buffer )
+	while ( !m.freeBuffers.empty() )
 	{
-		const int want = kBufferFrames * dma.channels;
-		const short *ring = reinterpret_cast<const short *>( dma.buffer );
-		short *out = al_scratch.data();
+		const int want = m.chunkFrames;
+		if ( (int)m.scratch.size() < want * 2 )
+			m.scratch.resize( (size_t)want * 2 );
 
-		int pos = dmapos.load( std::memory_order_relaxed );
-		int done = 0;
-		while ( done < want )
+		const int got = m.cb( m.scratch.data(), want, m.sampleRateHz, m.user );
+		if ( got <= 0 )
+			break;
+
+		const int clamped = ( got > want ) ? want : got;
+		const ALuint buf = m.freeBuffers.back();
+		m.freeBuffers.pop_back();
+
+		alBufferData( buf, AL_FORMAT_STEREO16, m.scratch.data(),
+			clamped * 2 * (ALsizei)sizeof( int16_t ), m.sampleRateHz );
+		if ( !CheckAlError( "PumpMusicStream(BufferData)" ) )
 		{
-			int n = dma.samples - pos;
-			if ( n > want - done )
-				n = want - done;
-			memcpy( out + done, ring + pos, n * sizeof( short ) );
-			done += n;
-			pos += n;
-			if ( pos >= dma.samples )
-				pos = 0;
+			m.freeBuffers.push_back( buf );
+			break;
 		}
-		dmapos.store( pos, std::memory_order_release );
-
-		alBufferData( buffer, al_format, out, want * (ALsizei)sizeof( short ), dma.speed );
-		return AL_CheckError( "alBufferData" );
+		alSourceQueueBuffers( m.source, 1, &buf );
+		if ( !CheckAlError( "PumpMusicStream(Queue)" ) )
+		{
+			m.freeBuffers.push_back( buf );
+			break;
+		}
+		g_stats.musicRefills++;
 	}
 
-	void AL_ThreadFunc()
+	ALint queued = 0;
+	alGetSourcei( m.source, AL_BUFFERS_QUEUED, &queued );
+	if ( queued > 0 )
 	{
-		while ( al_running.load() )
+		ALint state = AL_INITIAL;
+		alGetSourcei( m.source, AL_SOURCE_STATE, &state );
+		if ( CheckAlError( "PumpMusicStream(STATE)" ) && state != AL_PLAYING )
 		{
-			{
-				std::lock_guard<std::mutex> lock( al_ringMutex );
-
-				ALint processed = 0;
-				alGetSourcei( al_source, AL_BUFFERS_PROCESSED, &processed );
-				if ( AL_CheckError( "alGetSourcei(AL_BUFFERS_PROCESSED)" ) )
-				{
-					while ( processed-- > 0 )
-					{
-						ALuint buffer = 0;
-						alSourceUnqueueBuffers( al_source, 1, &buffer );
-						if ( !AL_CheckError( "alSourceUnqueueBuffers" ) || buffer == 0 )
-							break;
-						if ( !AL_FillBuffer( buffer ) )
-							break;
-						alSourceQueueBuffers( al_source, 1, &buffer );
-						if ( !AL_CheckError( "alSourceQueueBuffers" ) )
-							break;
-						al_refills++;
-					}
-				}
-
-				if ( !al_paused.load() )
-				{
-					ALint state = AL_PLAYING;
-					alGetSourcei( al_source, AL_SOURCE_STATE, &state );
-					if ( AL_CheckError( "alGetSourcei(AL_SOURCE_STATE)" ) && state != AL_PLAYING )
-					{
-						alSourcePlay( al_source );
-						if ( AL_CheckError( "alSourcePlay" ) )
-							al_underruns++;
-					}
-				}
-			}
-
-			// A fifth of one buffer (23 ms): the thread spends almost all of
-			// its life here, and wakes often enough that the queue never runs
-			// below three buffers.
-			std::this_thread::sleep_for( std::chrono::milliseconds( 4 ) );
+			if ( m.started && state == AL_STOPPED )
+				g_stats.musicUnderruns++;
+			alSourcePlay( m.source );
+			CheckAlError( "PumpMusicStream(Play)" );
+			m.started = true;
 		}
-	}
-
-	int AL_ExpandSampleFrequencyKHzToHz( int khz )
-	{
-		switch ( khz )
-		{
-			default:
-			case 44: return 44100;
-			case 22: return 22050;
-			case 11: return 11025;
-		}
-	}
-
-	ALCdevice *AL_OpenDevice( const char *name )
-	{
-		ALCdevice *device = alcOpenDevice( ( name && *name ) ? name : nullptr );
-		if ( !device && name && *name )
-		{
-			// A device named in the settings that is not plugged in today is
-			// a reason to use the default one, not a reason to be silent.
-			Com_Printf( S_COLOR_YELLOW "OpenAL: no device \"%s\", opening the default one\n", name );
-			device = alcOpenDevice( nullptr );
-		}
-		return device;
 	}
 }
 
-/*
-===============
-SNDDMA_Init
-===============
-*/
-qboolean SNDDMA_Init( int sampleFrequencyInKHz )
+void ReclaimRawBuffers()
 {
-	if ( snd_inited )
-		return qtrue;
-
-	if ( !s_alDevice )
+	if ( !g_raw.source )
+		return;
+	ALint processed = 0;
+	alGetSourcei( g_raw.source, AL_BUFFERS_PROCESSED, &processed );
+	if ( !CheckAlError( "ReclaimRawBuffers(PROCESSED)" ) || processed <= 0 )
+		return;
+	while ( processed-- > 0 )
 	{
-		s_alDevice = Cvar_Get( "s_alDevice", "", CVAR_ARCHIVE_ND | CVAR_LATCH,
-			"OpenAL output device by name, empty for the system default; s_alDevices lists them" );
+		ALuint buf = 0;
+		alSourceUnqueueBuffers( g_raw.source, 1, &buf );
+		if ( !CheckAlError( "ReclaimRawBuffers(Unqueue)" ) || !buf )
+			break;
+		g_raw.freeBuffers.push_back( buf );
+	}
+}
+
+ALCdevice *OpenDeviceWithFallback( const char *name )
+{
+	ALCdevice *dev = alcOpenDevice( ( name && *name ) ? name : nullptr );
+	if ( !dev && name && *name )
+	{
+		LogMsg( 1, "OpenAL: no device \"%s\", opening the default one\n", name );
+		dev = alcOpenDevice( nullptr );
+	}
+	return dev;
+}
+
+} // namespace
+
+bool Init( const InitConfig &cfg, DeviceInfo *outInfo )
+{
+	if ( g_initialized )
+	{
+		if ( outInfo )
+			*outInfo = g_info;
+		return true;
 	}
 
-	const int speed = AL_ExpandSampleFrequencyKHzToHz( sampleFrequencyInKHz );
+	g_logFn = cfg.logFn;
+	g_info  = {};
+	g_stats = {};
+	g_active = true;
+	g_playStamp = 0;
+	g_listenerPos[0] = g_listenerPos[1] = g_listenerPos[2] = 0.0f;
 
-	al_device = AL_OpenDevice( s_alDevice->string );
-	if ( !al_device )
+	g_device = OpenDeviceWithFallback( cfg.deviceName );
+	if ( !g_device )
 	{
-		Com_Printf( "OpenAL: could not open an output device\n" );
-		return qfalse;
+		LogMsg( 2, "OpenAL: could not open an output device\n" );
+		return false;
 	}
 
-	// The attributes are asked for, and each extension is checked before its
-	// attribute goes in: an OpenAL without it would refuse the whole list.
-	std::vector<ALCint> attrs = { ALC_FREQUENCY, speed };
-	if ( alcIsExtensionPresent( al_device, "ALC_SOFT_HRTF" ) == ALC_TRUE )
+	std::vector<ALCint> attrs;
+	if ( cfg.sampleRateHz > 0 )
+	{
+		attrs.push_back( ALC_FREQUENCY );
+		attrs.push_back( cfg.sampleRateHz );
+	}
+	if ( alcIsExtensionPresent( g_device, "ALC_SOFT_HRTF" ) == ALC_TRUE )
 	{
 		attrs.push_back( ALC_HRTF_SOFT );
 		attrs.push_back( ALC_FALSE );
 	}
-	if ( alcIsExtensionPresent( al_device, "ALC_SOFT_output_limiter" ) == ALC_TRUE )
+	if ( alcIsExtensionPresent( g_device, "ALC_SOFT_output_limiter" ) == ALC_TRUE )
 	{
 		attrs.push_back( ALC_OUTPUT_LIMITER_SOFT );
 		attrs.push_back( ALC_TRUE );
 	}
 	attrs.push_back( 0 );
 
-	al_context = alcCreateContext( al_device, attrs.data() );
-	if ( !al_context || alcMakeContextCurrent( al_context ) != ALC_TRUE )
+	g_context = alcCreateContext( g_device, attrs.data() );
+	if ( !g_context || alcMakeContextCurrent( g_context ) != ALC_TRUE )
 	{
-		Com_Printf( "OpenAL: could not create a context\n" );
-		if ( al_context )
-			alcDestroyContext( al_context );
-		alcCloseDevice( al_device );
-		al_context = nullptr;
-		al_device = nullptr;
-		return qfalse;
-	}
-
-	// Clear any prior OpenAL error state before creating objects (FND-125).
-	alGetError();
-	al_errors.store( 0, std::memory_order_relaxed );
-
-	// No Doppler: the source is the whole mix and stands still (AV spec 3.4).
-	alDopplerFactor( 0.0f );
-
-	alGenSources( 1, &al_source );
-	alGenBuffers( kBuffers, al_buffers );
-	if ( !AL_CheckError( "alGenSources/alGenBuffers" ) || !al_source || !al_buffers[0] )
-	{
-		Com_Printf( "OpenAL: could not create the output source\n" );
-		SNDDMA_Shutdown();
-		return qfalse;
-	}
-
-	// The mix is where the listener is and already panned.
-	alSourcei( al_source, AL_SOURCE_RELATIVE, AL_TRUE );
-	alSource3f( al_source, AL_POSITION, 0.0f, 0.0f, 0.0f );
-	alSourcef( al_source, AL_ROLLOFF_FACTOR, 0.0f );
-	const bool direct = alIsExtensionPresent( "AL_SOFT_direct_channels" ) == AL_TRUE;
-	if ( direct )
-		alSourcei( al_source, AL_DIRECT_CHANNELS_SOFT, AL_TRUE );
-	AL_CheckError( "alSource setup" );
-
-	dmapos.store( 0, std::memory_order_release );
-	dma.samplebits = 16;
-	dma.channels = 2;
-	dma.samples = kRingSamples;
-	dma.submission_chunk = 1;
-	dma.speed = speed;
-	dma.buffer = (byte *)calloc( 1, dma.samples * ( dma.samplebits / 8 ) );
-	if ( !dma.buffer )
-	{
-		Com_Printf( "OpenAL: failed to allocate DMA ring buffer\n" );
-		SNDDMA_Shutdown();
-		return qfalse;
-	}
-	al_format = AL_FORMAT_STEREO16;
-	al_scratch.assign( kBufferFrames * dma.channels, 0 );
-
-	// Primed with the ring, which is silence: the source starts on something.
-	for ( ALuint buffer : al_buffers )
-	{
-		if ( !AL_FillBuffer( buffer ) )
+		LogMsg( 2, "OpenAL: could not create a context\n" );
+		if ( g_context )
 		{
-			Com_Printf( "OpenAL: failed to prime output buffers\n" );
-			SNDDMA_Shutdown();
-			return qfalse;
+			alcDestroyContext( g_context );
+			g_context = nullptr;
+		}
+		alcCloseDevice( g_device );
+		g_device = nullptr;
+		return false;
+	}
+
+	// Clear any prior error before creating OpenAL objects (FND-125).
+	alGetError();
+
+	// Linear clamped matches DF3's attenuation curve and reaches 0 cleanly at maxDist.
+	alDistanceModel( AL_LINEAR_DISTANCE_CLAMPED );
+	alDopplerFactor( 0.0f );
+	alListener3f( AL_POSITION, 0.0f, 0.0f, 0.0f );
+	alListener3f( AL_VELOCITY, 0.0f, 0.0f, 0.0f );
+	const ALfloat defaultOri[6] = { 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f };
+	alListenerfv( AL_ORIENTATION, defaultOri );
+	alListenerf( AL_GAIN, 1.0f );
+	CheckAlError( "Init(listener)" );
+
+	g_info.directChannels = ( alIsExtensionPresent( "AL_SOFT_direct_channels" ) == ALC_TRUE );
+
+	ALCint deviceRate = 0, monoSources = 0, stereoSources = 0;
+	alcGetIntegerv( g_device, ALC_FREQUENCY, 1, &deviceRate );
+	alcGetIntegerv( g_device, ALC_MONO_SOURCES, 1, &monoSources );
+	alcGetIntegerv( g_device, ALC_STEREO_SOURCES, 1, &stereoSources );
+
+	// Create dedicated streaming sources first (2 music + 1 cinematic raw).
+	for ( int i = 0; i < kMaxMusicStreams; i++ )
+	{
+		MusicStream &m = g_music[i];
+		m = {};
+		alGenSources( 1, &m.source );
+		alGenBuffers( kMusicBuffers, m.buffers );
+		if ( !CheckAlError( "Init(music stream)" ) || !m.source || !m.buffers[0] )
+		{
+			Shutdown();
+			return false;
+		}
+		SetupStreamSource2D( m.source );
+		m.freeBuffers.assign( m.buffers, m.buffers + kMusicBuffers );
+	}
+
+	g_raw = {};
+	alGenSources( 1, &g_raw.source );
+	if ( !CheckAlError( "Init(raw stream)" ) || !g_raw.source )
+	{
+		Shutdown();
+		return false;
+	}
+	SetupStreamSource2D( g_raw.source );
+
+	// Size the 3D source pool from device capabilities (AV spec 3.5).
+	const int reserved = kMaxMusicStreams + 1;
+	int reportedTotal = monoSources + stereoSources;
+	if ( reportedTotal <= reserved )
+		reportedTotal = 32 + reserved;
+	int targetPool = reportedTotal - reserved;
+	if ( cfg.maxPoolSources > 0 && targetPool > cfg.maxPoolSources )
+		targetPool = cfg.maxPoolSources;
+	if ( targetPool < 1 )
+		targetPool = 1;
+
+	g_pool.clear();
+	g_pool.reserve( (size_t)targetPool );
+	for ( int i = 0; i < targetPool; i++ )
+	{
+		ALuint src = 0;
+		alGetError();
+		alGenSources( 1, &src );
+		if ( alGetError() != AL_NO_ERROR || !src )
+			break;
+		PoolSlot slot;
+		slot.source = src;
+		ResetSlotToIdle( slot );
+		g_pool.push_back( slot );
+	}
+	if ( g_pool.empty() )
+	{
+		LogMsg( 2, "OpenAL: could not create any 3D sources\n" );
+		Shutdown();
+		return false;
+	}
+
+	const ALCchar *devName  = alcGetString( g_device, ALC_DEVICE_SPECIFIER );
+	const ALchar  *renderer = alGetString( AL_RENDERER );
+	const ALchar  *version  = alGetString( AL_VERSION );
+
+	g_info.deviceName    = devName ? devName : "";
+	g_info.renderer      = renderer ? renderer : "?";
+	g_info.version       = version ? version : "?";
+	g_info.sampleRateHz  = deviceRate > 0 ? deviceRate : ( cfg.sampleRateHz > 0 ? cfg.sampleRateHz : 48000 );
+	g_info.poolSources   = (int)g_pool.size();
+	g_info.monoSources   = monoSources;
+	g_info.stereoSources = stereoSources;
+	g_info.efxAvailable  = false;
+
+	g_stats.poolCapacity = g_info.poolSources;
+	g_initialized        = true;
+
+	if ( outInfo )
+		*outInfo = g_info;
+	return true;
+}
+
+void Shutdown()
+{
+	if ( !g_initialized && !g_device && !g_context && g_pool.empty() && !g_raw.source )
+		return;
+
+	if ( g_context )
+	{
+		for ( PoolSlot &slot : g_pool )
+		{
+			if ( slot.source )
+			{
+				alSourceStop( slot.source );
+				alSourcei( slot.source, AL_BUFFER, 0 );
+				alDeleteSources( 1, &slot.source );
+				slot.source = 0;
+			}
+		}
+		g_pool.clear();
+
+		for ( int i = 0; i < kMaxMusicStreams; i++ )
+		{
+			MusicStream &m = g_music[i];
+			if ( m.source )
+			{
+				alSourceStop( m.source );
+				alSourcei( m.source, AL_BUFFER, 0 );
+				alDeleteSources( 1, &m.source );
+				m.source = 0;
+			}
+			if ( m.buffers[0] )
+			{
+				alDeleteBuffers( kMusicBuffers, m.buffers );
+				std::memset( m.buffers, 0, sizeof( m.buffers ) );
+			}
+			m.freeBuffers.clear();
+			m.scratch.clear();
+			m.cb   = nullptr;
+			m.user = nullptr;
+			m.started = false;
+		}
+
+		if ( g_raw.source )
+		{
+			alSourceStop( g_raw.source );
+			alSourcei( g_raw.source, AL_BUFFER, 0 );
+			alDeleteSources( 1, &g_raw.source );
+			g_raw.source = 0;
+		}
+		if ( !g_raw.allBuffers.empty() )
+		{
+			alDeleteBuffers( (ALsizei)g_raw.allBuffers.size(), g_raw.allBuffers.data() );
+			g_raw.allBuffers.clear();
+		}
+		g_raw.freeBuffers.clear();
+
+		alcMakeContextCurrent( nullptr );
+		alcDestroyContext( g_context );
+		g_context = nullptr;
+	}
+
+	if ( g_device )
+	{
+		alcCloseDevice( g_device );
+		g_device = nullptr;
+	}
+
+	g_initialized = false;
+	g_active      = true;
+}
+
+bool IsInitialized() { return g_initialized; }
+DeviceInfo GetDeviceInfo() { return g_info; }
+
+Stats GetStats()
+{
+	Stats s = g_stats;
+	int activeCount = 0;
+	for ( const PoolSlot &slot : g_pool )
+	{
+		if ( slot.active )
+			activeCount++;
+	}
+	s.poolActive = activeCount;
+	return s;
+}
+
+std::vector<std::string> ListOutputDevices()
+{
+	std::vector<std::string> out;
+	const bool all = ( alcIsExtensionPresent( nullptr, "ALC_ENUMERATE_ALL_EXT" ) == ALC_TRUE );
+	const ALCchar *list = alcGetString( nullptr, all ? ALC_ALL_DEVICES_SPECIFIER : ALC_DEVICE_SPECIFIER );
+	for ( const ALCchar *name = list; name && *name; name += std::strlen( name ) + 1 )
+		out.emplace_back( name );
+	return out;
+}
+
+void SetActive( bool active )
+{
+	if ( !g_initialized || g_active == active )
+		return;
+	g_active = active;
+
+	if ( !active )
+	{
+		for ( PoolSlot &slot : g_pool )
+		{
+			if ( !slot.active || !slot.source )
+				continue;
+			ALint st = AL_STOPPED;
+			alGetSourcei( slot.source, AL_SOURCE_STATE, &st );
+			if ( st == AL_PLAYING )
+			{
+				alSourcePause( slot.source );
+				slot.pausedByFocus = true;
+			}
+		}
+		for ( int i = 0; i < kMaxMusicStreams; i++ )
+		{
+			MusicStream &m = g_music[i];
+			if ( !m.source )
+				continue;
+			ALint st = AL_STOPPED;
+			alGetSourcei( m.source, AL_SOURCE_STATE, &st );
+			if ( st == AL_PLAYING )
+			{
+				alSourcePause( m.source );
+				m.pausedByFocus = true;
+			}
+		}
+		if ( g_raw.source )
+		{
+			ALint st = AL_STOPPED;
+			alGetSourcei( g_raw.source, AL_SOURCE_STATE, &st );
+			if ( st == AL_PLAYING )
+			{
+				alSourcePause( g_raw.source );
+				g_raw.pausedByFocus = true;
+			}
 		}
 	}
-	alSourceQueueBuffers( al_source, kBuffers, al_buffers );
-	alSourcePlay( al_source );
-	if ( !AL_CheckError( "alSourceQueueBuffers/alSourcePlay" ) )
-	{
-		Com_Printf( "OpenAL: failed to start playback on output source\n" );
-		SNDDMA_Shutdown();
-		return qfalse;
-	}
-
-	ALCint deviceRate = 0;
-	alcGetIntegerv( al_device, ALC_FREQUENCY, 1, &deviceRate );
-	const ALchar *renderer = alGetString( AL_RENDERER );
-	const ALchar *version = alGetString( AL_VERSION );
-
-	// THE LINE THE BENCH READS. It is printed after the source was told to
-	// play, so a device that failed anywhere above does not reach it.
-	Com_Printf( "OpenAL device is \"%s\".\n", alcGetString( al_device, ALC_DEVICE_SPECIFIER ) );
-	Com_Printf( "  %s %s, mixer %d Hz, device %d Hz, %d-frame buffers x %d%s\n",
-		renderer ? renderer : "?", version ? version : "?", speed, deviceRate,
-		kBufferFrames, kBuffers, direct ? ", direct channels" : "" );
-
-	al_paused.store( false );
-	al_running.store( true );
-	al_thread = std::thread( AL_ThreadFunc );
-
-	Cmd_AddCommand( "s_alDevices", S_ListOutputDevices_f );
-
-	snd_inited = qtrue;
-	return qtrue;
-}
-
-/*
-===============
-SNDDMA_GetDMAPos
-===============
-*/
-int SNDDMA_GetDMAPos( void )
-{
-	return dmapos.load( std::memory_order_acquire );
-}
-
-/*
-===============
-SNDDMA_Shutdown
-===============
-*/
-void SNDDMA_Shutdown( void )
-{
-	if ( !snd_inited && !al_device && !al_context && !al_source
-		&& !al_thread.joinable() && !dma.buffer )
-	{
-		return;
-	}
-
-	Com_Printf( "Closing OpenAL device...\n" );
-
-	Cmd_RemoveCommand( "s_alDevices" );
-	al_running.store( false, std::memory_order_release );
-	if ( al_painting )
-	{
-		// If Sys_Exit called us mid-paint, release the lock before joining al_thread.
-		al_painting = false;
-		al_ringMutex.unlock();
-	}
-	if ( al_thread.joinable() )
-		al_thread.join();
-
-	// THE SECOND LINE THE BENCH READS: how much of the ring went to the device.
-	// Underruns are counted and not judged - a loaded machine that starves the
-	// thread is heard as a gap, and the count is where to look for it.
-	if ( dma.speed > 0 )
-	{
-		Com_Printf( "OpenAL: fed %d buffer(s), %.1f s of sound, %d underrun(s)\n",
-			al_refills.load(), (double)al_refills.load() * kBufferFrames / dma.speed,
-			al_underruns.load() );
-	}
-	al_refills.store( 0 );
-	al_underruns.store( 0 );
-
-	if ( al_source )
-	{
-		alSourceStop( al_source );
-		alSourcei( al_source, AL_BUFFER, 0 );
-		alDeleteSources( 1, &al_source );
-		al_source = 0;
-	}
-	if ( al_buffers[0] )
-	{
-		alDeleteBuffers( kBuffers, al_buffers );
-		memset( al_buffers, 0, sizeof( al_buffers ) );
-	}
-	alcMakeContextCurrent( nullptr );
-	if ( al_context )
-	{
-		alcDestroyContext( al_context );
-		al_context = nullptr;
-	}
-	if ( al_device )
-	{
-		alcCloseDevice( al_device );
-		al_device = nullptr;
-	}
-
-	free( dma.buffer );
-	dma.buffer = nullptr;
-	dmapos.store( 0, std::memory_order_release );
-	snd_inited = qfalse;
-	Com_Printf( "OpenAL device shut down.\n" );
-}
-
-/*
-===============
-SNDDMA_BeginPainting
-===============
-*/
-void SNDDMA_BeginPainting( void )
-{
-	if ( !snd_inited )
-		return;
-	al_ringMutex.lock();
-	al_painting = true;
-}
-
-/*
-===============
-SNDDMA_Submit
-===============
-*/
-void SNDDMA_Submit( void )
-{
-	// Unlocked only by the caller that locked it: the device may have gone
-	// away between the two, and an unlock of a mutex nobody holds is undefined.
-	if ( !al_painting )
-		return;
-	al_painting = false;
-	al_ringMutex.unlock();
-}
-
-/*
-===============
-SNDDMA_Activate
-
-(De)activates sound playback when the window gains or loses focus
-===============
-*/
-void SNDDMA_Activate( qboolean activate )
-{
-	if ( activate )
-		S_ClearSoundBuffer();
-
-	// Hold al_ringMutex across al_paused and alSourcePlay/Pause so the streaming
-	// thread cannot race pause against its underrun restart (FND-96).
-	std::lock_guard<std::mutex> lock( al_ringMutex );
-	if ( !al_source )
-		return;
-
-	al_paused.store( !activate, std::memory_order_release );
-	if ( activate )
-		alSourcePlay( al_source );
 	else
-		alSourcePause( al_source );
-	AL_CheckError( activate ? "SNDDMA_Activate(play)" : "SNDDMA_Activate(pause)" );
+	{
+		for ( PoolSlot &slot : g_pool )
+		{
+			if ( slot.active && slot.pausedByFocus && slot.source )
+			{
+				alSourcePlay( slot.source );
+			}
+			slot.pausedByFocus = false;
+		}
+		for ( int i = 0; i < kMaxMusicStreams; i++ )
+		{
+			MusicStream &m = g_music[i];
+			if ( m.pausedByFocus && !m.paused && m.source )
+			{
+				alSourcePlay( m.source );
+			}
+			m.pausedByFocus = false;
+		}
+		if ( g_raw.pausedByFocus && g_raw.source )
+		{
+			alSourcePlay( g_raw.source );
+		}
+		g_raw.pausedByFocus = false;
+	}
+	CheckAlError( active ? "SetActive(true)" : "SetActive(false)" );
 }
 
-/*
-===============
-S_ListOutputDevices_f
+bool IsActive() { return g_active; }
 
-The names s_alDevice takes, as OpenAL spells them.
-===============
-*/
-static void S_ListOutputDevices_f( void )
+void SetListener( const float pos[3], const float forward[3], const float up[3] )
 {
-	const bool all = alcIsExtensionPresent( nullptr, "ALC_ENUMERATE_ALL_EXT" ) == ALC_TRUE;
-	const ALCchar *list = alcGetString( nullptr, all ? ALC_ALL_DEVICES_SPECIFIER : ALC_DEVICE_SPECIFIER );
-	int count = 0;
-	// Names, each ended by a zero, the whole list ended by a second one.
-	for ( const ALCchar *name = list; name && *name; name += strlen( name ) + 1 )
-		Com_Printf( "  %2d: %s\n", count++, name );
-	Com_Printf( "%d OpenAL output device(s); s_alDevice \"%s\"\n", count,
-		s_alDevice ? s_alDevice->string : "" );
+	if ( !g_initialized || !pos || !forward || !up )
+		return;
+
+	g_listenerPos[0] = pos[0];
+	g_listenerPos[1] = pos[1];
+	g_listenerPos[2] = pos[2];
+
+	alListener3f( AL_POSITION,
+		pos[0] * kMetresPerUnit, pos[1] * kMetresPerUnit, pos[2] * kMetresPerUnit );
+	alListener3f( AL_VELOCITY, 0.0f, 0.0f, 0.0f );
+
+	// Both DF3 (X-fwd, Y-left, Z-up) and OpenAL are right-handed: cross(fwd, up) = right.
+	const ALfloat ori[6] = {
+		forward[0], forward[1], forward[2],
+		up[0],      up[1],      up[2]
+	};
+	alListenerfv( AL_ORIENTATION, ori );
+	CheckAlError( "SetListener" );
 }
+
+uint32_t CreateBufferMono16( const int16_t *pcm, int numFrames, int sampleRateHz )
+{
+	if ( !g_initialized || !pcm || numFrames <= 0 || sampleRateHz <= 0 )
+		return 0;
+
+	ALuint buf = 0;
+	alGenBuffers( 1, &buf );
+	if ( !CheckAlError( "CreateBufferMono16(Gen)" ) || !buf )
+		return 0;
+
+	alBufferData( buf, AL_FORMAT_MONO16, pcm,
+		numFrames * (ALsizei)sizeof( int16_t ), sampleRateHz );
+	if ( !CheckAlError( "CreateBufferMono16(Data)" ) )
+	{
+		alDeleteBuffers( 1, &buf );
+		return 0;
+	}
+	return (uint32_t)buf;
+}
+
+void DeleteBuffer( uint32_t buffer )
+{
+	if ( !g_initialized || !buffer )
+		return;
+
+	// Detach from any pool source first so alDeleteBuffers never fails AL_INVALID_OPERATION.
+	for ( PoolSlot &slot : g_pool )
+	{
+		if ( slot.buffer == buffer )
+			ResetSlotToIdle( slot );
+	}
+	ALuint buf = (ALuint)buffer;
+	alDeleteBuffers( 1, &buf );
+	CheckAlError( "DeleteBuffer" );
+}
+
+bool IsBufferInUse( uint32_t buffer )
+{
+	if ( !g_initialized || !buffer )
+		return false;
+	for ( const PoolSlot &slot : g_pool )
+	{
+		if ( slot.active && slot.buffer == buffer )
+			return true;
+	}
+	return false;
+}
+
+void ReclaimStoppedSources()
+{
+	if ( !g_initialized )
+		return;
+	for ( PoolSlot &slot : g_pool )
+	{
+		if ( !slot.active || slot.pausedByFocus )
+			continue;
+		ALint state = AL_STOPPED;
+		alGetSourcei( slot.source, AL_SOURCE_STATE, &state );
+		if ( state == AL_STOPPED || state == AL_INITIAL )
+		{
+			ResetSlotToIdle( slot );
+		}
+	}
+}
+
+int PlaySource( const PlayParams &params, StompPredicate stomp )
+{
+	if ( !g_initialized || !params.buffer || g_pool.empty() )
+		return -1;
+
+	ReclaimStoppedSources();
+
+	int chosen = -1;
+
+	// Pass 1: channel stomp on same entity (for non-looping one-shots when requested).
+	if ( stomp && !params.looping )
+	{
+		for ( int i = 0; i < (int)g_pool.size(); i++ )
+		{
+			const PoolSlot &slot = g_pool[i];
+			if ( slot.active && !slot.looping && slot.entityNum == params.entityNum
+				&& stomp( slot.channel, params.channel ) )
+			{
+				chosen = i;
+				break;
+			}
+		}
+	}
+
+	// Pass 2: first free slot.
+	if ( chosen < 0 )
+	{
+		for ( int i = 0; i < (int)g_pool.size(); i++ )
+		{
+			if ( !g_pool[i].active )
+			{
+				chosen = i;
+				break;
+			}
+		}
+	}
+
+	// Pass 3: pool full -- evict lowest-priority, quietest/farthest, oldest slot (AV spec 3.5).
+	if ( chosen < 0 )
+	{
+		int      bestTier  = 99;
+		float    bestLoud  = 1e9f;
+		uint64_t bestStamp = UINT64_MAX;
+		for ( int i = 0; i < (int)g_pool.size(); i++ )
+		{
+			const PoolSlot &slot = g_pool[i];
+			if ( slot.isListener && !params.isListener )
+				continue;
+			const int   tier = SlotPriorityTier( slot );
+			const float loud = slot.baseGain * EstimateAttenuation( slot );
+			const bool better =
+				( tier < bestTier ) ||
+				( tier == bestTier && loud < bestLoud - 0.01f ) ||
+				( tier == bestTier && std::fabs( loud - bestLoud ) <= 0.01f && slot.stamp < bestStamp );
+			if ( better )
+			{
+				bestTier  = tier;
+				bestLoud  = loud;
+				bestStamp = slot.stamp;
+				chosen    = i;
+			}
+		}
+		if ( chosen < 0 )
+			return -1;
+		g_stats.totalEvicted++;
+	}
+
+	PoolSlot &slot = g_pool[chosen];
+	ResetSlotToIdle( slot );
+
+	slot.buffer        = (ALuint)params.buffer;
+	slot.tag           = params.tag;
+	slot.stamp         = ++g_playStamp;
+	slot.entityNum     = params.entityNum;
+	slot.channel       = params.channel;
+	slot.pos[0]        = params.pos[0];
+	slot.pos[1]        = params.pos[1];
+	slot.pos[2]        = params.pos[2];
+	slot.refDist       = params.refDist;
+	slot.maxDist       = params.maxDist;
+	slot.baseGain      = ClampGain( params.gain );
+	slot.active        = true;
+	slot.pausedByFocus = false;
+	slot.relative      = params.relative;
+	slot.looping       = params.looping;
+	slot.isVoice       = params.isVoice;
+	slot.isListener    = params.isListener;
+	slot.fixedOrigin   = params.fixedOrigin;
+	slot.isAmbientLoop = params.isAmbientLoop;
+	slot.sendReverb    = params.sendReverb;
+	slot.touched       = true;
+
+	alSourcei( slot.source, AL_BUFFER, (ALint)slot.buffer );
+	alSourcei( slot.source, AL_LOOPING, slot.looping ? AL_TRUE : AL_FALSE );
+	alSourcef( slot.source, AL_GAIN, slot.baseGain );
+
+	if ( slot.relative )
+	{
+		alSourcei( slot.source, AL_SOURCE_RELATIVE, AL_TRUE );
+		alSource3f( slot.source, AL_POSITION, 0.0f, 0.0f, 0.0f );
+		alSourcef( slot.source, AL_ROLLOFF_FACTOR, 0.0f );
+	}
+	else
+	{
+		const float refM = std::max( 0.001f, slot.refDist * kMetresPerUnit );
+		const float maxM = std::max( refM, slot.maxDist * kMetresPerUnit );
+		const float rolloff = ( maxM > refM ) ? 1.0f : 0.0f;
+		alSourcei( slot.source, AL_SOURCE_RELATIVE, AL_FALSE );
+		alSource3f( slot.source, AL_POSITION,
+			slot.pos[0] * kMetresPerUnit, slot.pos[1] * kMetresPerUnit, slot.pos[2] * kMetresPerUnit );
+		alSourcef( slot.source, AL_REFERENCE_DISTANCE, refM );
+		alSourcef( slot.source, AL_MAX_DISTANCE, maxM );
+		alSourcef( slot.source, AL_ROLLOFF_FACTOR, rolloff );
+	}
+
+	if ( g_active )
+	{
+		alSourcePlay( slot.source );
+	}
+	else
+	{
+		slot.pausedByFocus = true;
+	}
+	if ( !CheckAlError( "PlaySource" ) )
+	{
+		ResetSlotToIdle( slot );
+		return -1;
+	}
+
+	g_stats.totalPlayed++;
+	return chosen;
+}
+
+void UpdateSourcePosition( int slotIdx, const float pos[3] )
+{
+	if ( !g_initialized || slotIdx < 0 || slotIdx >= (int)g_pool.size() || !pos )
+		return;
+	PoolSlot &slot = g_pool[slotIdx];
+	if ( !slot.active || slot.relative )
+		return;
+	slot.pos[0] = pos[0];
+	slot.pos[1] = pos[1];
+	slot.pos[2] = pos[2];
+	alSource3f( slot.source, AL_POSITION,
+		pos[0] * kMetresPerUnit, pos[1] * kMetresPerUnit, pos[2] * kMetresPerUnit );
+}
+
+void UpdateSourceGain( int slotIdx, float gain )
+{
+	if ( !g_initialized || slotIdx < 0 || slotIdx >= (int)g_pool.size() )
+		return;
+	PoolSlot &slot = g_pool[slotIdx];
+	if ( !slot.active )
+		return;
+	const float clamped = ClampGain( gain );
+	if ( std::fabs( clamped - slot.baseGain ) > 1e-4f )
+	{
+		slot.baseGain = clamped;
+		alSourcef( slot.source, AL_GAIN, clamped );
+	}
+}
+
+void StopSource( int slotIdx )
+{
+	if ( !g_initialized || slotIdx < 0 || slotIdx >= (int)g_pool.size() )
+		return;
+	if ( g_pool[slotIdx].active )
+		ResetSlotToIdle( g_pool[slotIdx] );
+}
+
+void StopAllPoolSources()
+{
+	if ( !g_initialized )
+		return;
+	for ( PoolSlot &slot : g_pool )
+	{
+		if ( slot.active )
+			ResetSlotToIdle( slot );
+	}
+}
+
+void StopSourcesWithTag( uint32_t tag )
+{
+	if ( !g_initialized )
+		return;
+	for ( PoolSlot &slot : g_pool )
+	{
+		if ( slot.active && slot.tag == tag )
+			ResetSlotToIdle( slot );
+	}
+}
+
+int PoolCapacity() { return (int)g_pool.size(); }
+
+bool IsSlotActive( int slot )
+{
+	return slot >= 0 && slot < (int)g_pool.size() && g_pool[slot].active;
+}
+bool IsSlotLooping( int slot )
+{
+	return slot >= 0 && slot < (int)g_pool.size() && g_pool[slot].looping;
+}
+bool IsSlotAmbientLoop( int slot )
+{
+	return slot >= 0 && slot < (int)g_pool.size() && g_pool[slot].isAmbientLoop;
+}
+bool IsSlotRelative( int slot )
+{
+	return slot >= 0 && slot < (int)g_pool.size() && g_pool[slot].relative;
+}
+bool IsSlotFixedOrigin( int slot )
+{
+	return slot >= 0 && slot < (int)g_pool.size() && g_pool[slot].fixedOrigin;
+}
+bool IsSlotVoice( int slot )
+{
+	return slot >= 0 && slot < (int)g_pool.size() && g_pool[slot].isVoice;
+}
+int GetSlotEntity( int slot )
+{
+	return ( slot >= 0 && slot < (int)g_pool.size() ) ? g_pool[slot].entityNum : -1;
+}
+int GetSlotChannel( int slot )
+{
+	return ( slot >= 0 && slot < (int)g_pool.size() ) ? g_pool[slot].channel : 0;
+}
+uint32_t GetSlotTag( int slot )
+{
+	return ( slot >= 0 && slot < (int)g_pool.size() ) ? g_pool[slot].tag : 0;
+}
+uint32_t GetSlotBuffer( int slot )
+{
+	return ( slot >= 0 && slot < (int)g_pool.size() ) ? g_pool[slot].buffer : 0;
+}
+float GetSlotBaseGain( int slot )
+{
+	return ( slot >= 0 && slot < (int)g_pool.size() ) ? g_pool[slot].baseGain : 0.0f;
+}
+void GetSlotPosition( int slot, float outPos[3] )
+{
+	if ( !outPos )
+		return;
+	if ( slot >= 0 && slot < (int)g_pool.size() )
+	{
+		outPos[0] = g_pool[slot].pos[0];
+		outPos[1] = g_pool[slot].pos[1];
+		outPos[2] = g_pool[slot].pos[2];
+	}
+	else
+	{
+		outPos[0] = outPos[1] = outPos[2] = 0.0f;
+	}
+}
+void SetSlotTouched( int slot, bool touched )
+{
+	if ( slot >= 0 && slot < (int)g_pool.size() )
+		g_pool[slot].touched = touched;
+}
+bool GetSlotTouched( int slot )
+{
+	return slot >= 0 && slot < (int)g_pool.size() && g_pool[slot].touched;
+}
+
+bool SetMusicCallback( int streamIdx, MusicPcmCallback cb, void *user, int sampleRateHz, int chunkFrames )
+{
+	if ( !g_initialized || streamIdx < 0 || streamIdx >= kMaxMusicStreams )
+		return false;
+
+	MusicStream &m = g_music[streamIdx];
+	FlushMusicStream( streamIdx );
+
+	m.cb           = cb;
+	m.user         = user;
+	m.sampleRateHz = sampleRateHz > 0 ? sampleRateHz : 48000;
+	m.chunkFrames  = std::clamp( chunkFrames, 256, 8192 );
+	m.paused       = false;
+	m.started      = false;
+
+	if ( m.cb )
+	{
+		alSourcef( m.source, AL_GAIN, ClampGain( m.gain ) );
+		PumpMusicStream( m );
+	}
+	return true;
+}
+
+void ClearMusicCallback( int streamIdx )
+{
+	if ( !g_initialized || streamIdx < 0 || streamIdx >= kMaxMusicStreams )
+		return;
+	FlushMusicStream( streamIdx );
+	g_music[streamIdx].cb     = nullptr;
+	g_music[streamIdx].user   = nullptr;
+	g_music[streamIdx].paused = false;
+}
+
+void SetMusicGain( int streamIdx, float gain )
+{
+	if ( !g_initialized || streamIdx < 0 || streamIdx >= kMaxMusicStreams )
+		return;
+	MusicStream &m = g_music[streamIdx];
+	m.gain = ClampGain( gain );
+	if ( m.source )
+		alSourcef( m.source, AL_GAIN, m.gain );
+}
+
+void SetMusicPaused( int streamIdx, bool paused )
+{
+	if ( !g_initialized || streamIdx < 0 || streamIdx >= kMaxMusicStreams )
+		return;
+	MusicStream &m = g_music[streamIdx];
+	if ( m.paused == paused )
+		return;
+	m.paused = paused;
+	if ( !m.source )
+		return;
+	if ( paused )
+	{
+		ALint st = AL_STOPPED;
+		alGetSourcei( m.source, AL_SOURCE_STATE, &st );
+		if ( st == AL_PLAYING )
+			alSourcePause( m.source );
+	}
+	else if ( g_active )
+	{
+		ALint queued = 0;
+		alGetSourcei( m.source, AL_BUFFERS_QUEUED, &queued );
+		if ( queued > 0 )
+			alSourcePlay( m.source );
+	}
+	CheckAlError( "SetMusicPaused" );
+}
+
+void FlushMusicStream( int streamIdx )
+{
+	if ( !g_initialized || streamIdx < 0 || streamIdx >= kMaxMusicStreams )
+		return;
+	MusicStream &m = g_music[streamIdx];
+	if ( m.source )
+	{
+		alSourceStop( m.source );
+		alSourcei( m.source, AL_BUFFER, 0 );
+		CheckAlError( "FlushMusicStream" );
+	}
+	m.freeBuffers.assign( m.buffers, m.buffers + kMusicBuffers );
+	m.pausedByFocus = false;
+	m.started       = false;
+}
+
+bool PushRawSamples( const void *data, int numFrames, int sampleRateHz,
+	int widthBytes, int channels, float gain )
+{
+	if ( !g_initialized || !g_raw.source || !data || numFrames <= 0 || sampleRateHz <= 0 )
+		return false;
+
+	ALenum format = 0;
+	if ( channels == 1 && widthBytes == 1 )      format = AL_FORMAT_MONO8;
+	else if ( channels == 1 && widthBytes == 2 ) format = AL_FORMAT_MONO16;
+	else if ( channels == 2 && widthBytes == 1 ) format = AL_FORMAT_STEREO8;
+	else if ( channels == 2 && widthBytes == 2 ) format = AL_FORMAT_STEREO16;
+	else return false;
+
+	ReclaimRawBuffers();
+
+	ALuint buf = 0;
+	if ( !g_raw.freeBuffers.empty() )
+	{
+		buf = g_raw.freeBuffers.back();
+		g_raw.freeBuffers.pop_back();
+	}
+	else if ( (int)g_raw.allBuffers.size() < kMaxRawBuffers )
+	{
+		alGenBuffers( 1, &buf );
+		if ( !CheckAlError( "PushRawSamples(Gen)" ) || !buf )
+			return false;
+		g_raw.allBuffers.push_back( buf );
+	}
+	else
+	{
+		return false; // raw queue cap reached
+	}
+
+	const ALsizei bytes = numFrames * widthBytes * channels;
+	alBufferData( buf, format, data, bytes, sampleRateHz );
+	if ( !CheckAlError( "PushRawSamples(BufferData)" ) )
+	{
+		g_raw.freeBuffers.push_back( buf );
+		return false;
+	}
+
+	alSourcef( g_raw.source, AL_GAIN, ClampGain( gain ) );
+	alSourceQueueBuffers( g_raw.source, 1, &buf );
+	if ( !CheckAlError( "PushRawSamples(Queue)" ) )
+	{
+		g_raw.freeBuffers.push_back( buf );
+		return false;
+	}
+
+	g_stats.rawQueued++;
+	if ( g_active )
+	{
+		ALint state = AL_INITIAL;
+		alGetSourcei( g_raw.source, AL_SOURCE_STATE, &state );
+		if ( state != AL_PLAYING )
+		{
+			alSourcePlay( g_raw.source );
+			CheckAlError( "PushRawSamples(Play)" );
+		}
+	}
+	else
+	{
+		g_raw.pausedByFocus = true;
+	}
+	return true;
+}
+
+void ResetRawStream()
+{
+	if ( !g_initialized || !g_raw.source )
+		return;
+	alSourceStop( g_raw.source );
+	alSourcei( g_raw.source, AL_BUFFER, 0 );
+	CheckAlError( "ResetRawStream" );
+	g_raw.freeBuffers   = g_raw.allBuffers;
+	g_raw.pausedByFocus = false;
+}
+
+void Update( float /*dtSeconds*/ )
+{
+	if ( !g_initialized )
+		return;
+	g_stats.updateTicks++;
+	ReclaimStoppedSources();
+	for ( int i = 0; i < kMaxMusicStreams; i++ )
+	{
+		PumpMusicStream( g_music[i] );
+	}
+	ReclaimRawBuffers();
+}
+
+} // namespace df3::al

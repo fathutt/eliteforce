@@ -232,10 +232,8 @@ void Sys_Init( void ) {
 
 static void NORETURN Sys_Exit( int ex ) {
 #ifndef DEDICATED
-	// Stop and join the OpenAL streaming thread before tearing down SDL,
-	// zone memory, or calling exit() so Sys_Error / recursive Com_Error
-	// cannot trigger std::terminate() or UAF on dma.buffer (FND-96/FND-97).
-	SNDDMA_Shutdown();
+	// Shut down OpenAL cleanly before tearing down SDL, zone memory, or exit() (FND-96/FND-97).
+	df3::al::Shutdown();
 #endif
 	IN_Shutdown();
 #ifndef DEDICATED

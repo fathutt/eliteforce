@@ -146,8 +146,7 @@ static int				currentHandle = -1;
 static int				CL_handle = -1;
 static int64_t			CL_iPlaybackStartTime;	// so I can stop users quitting playback <1 second after it starts (usec)
 
-extern int				s_soundtime;		// sample PAIRS
-extern int   			s_paintedtime; 		// sample PAIRS
+// Raw video audio streams through OpenAL's dedicated cinematic source (SND-12).
 
 
 void CIN_CloseAllVideos(void) {
@@ -1348,7 +1347,7 @@ redump:
 				}
 				if (cinTable[currentHandle].numQuads == -1) {
 					S_Update();
-					s_rawend = s_soundtime;
+					S_RawReset();
 				}
 				ssize = RllDecodeStereoToStereo( framedata, sbuf, payloadLen, 0, (unsigned short)cinTable[currentHandle].roq_flags);
 				S_RawSamples( ssize, 22050, 2, 2, (byte *)sbuf, s_volume->value, qtrue );
@@ -1789,7 +1788,7 @@ int CIN_PlayCinematic( const char *arg, int x, int y, int w, int h, int systemBi
 		Con_Close();
 
 		if ( !cinTable[currentHandle].silent )
-			s_rawend = s_soundtime;
+			S_RawReset();
 
 		return currentHandle;
 	}

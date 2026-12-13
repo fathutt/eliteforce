@@ -216,6 +216,24 @@ df3_add_cxx_test(profile_test          OPT  SOURCES profile_test.cpp)
 df3_add_cxx_test(ext_data_test         ASAN CXX_STD 17 SOURCES ext_data_test.cpp)
 df3_add_cxx_test(wav_parse_test        ASAN CXX_STD 17 SOURCES wav_parse_test.cpp)
 df3_add_cxx_test(snd_dsp_test          ASAN CXX_STD 17 SOURCES snd_dsp_test.cpp)
+df3_add_cxx_test(snd_openal_test       ASAN CXX_STD 20
+	SOURCES
+		snd_openal_test.cpp
+		"${CMAKE_SOURCE_DIR}/src/platform/openal/al_sound.cpp"
+	INCLUDES "${CMAKE_SOURCE_DIR}/src"
+	LIBS OpenAL::OpenAL
+	ARGS "--null"
+)
+add_test(NAME snd_openal_wave_pan_test
+	COMMAND snd_openal_test "--wave-pan" "${CMAKE_CURRENT_BINARY_DIR}")
+add_test(NAME snd_openal_wave_music_test
+	COMMAND snd_openal_test "--wave-music" "${CMAKE_CURRENT_BINARY_DIR}")
+if(WIN32)
+	add_custom_command(TARGET snd_openal_test POST_BUILD
+		COMMAND ${CMAKE_COMMAND} -E copy_if_different
+			"$<TARGET_FILE:OpenAL>" "$<TARGET_FILE_DIR:snd_openal_test>"
+		COMMENT "OpenAL32.dll -> $<TARGET_FILE_DIR:snd_openal_test>")
+endif()
 df3_add_cxx_test(roq_check_test        ASAN CXX_STD 17 SOURCES roq_check_test.cpp)
 df3_add_cxx_test(strip_ext_test        ASAN CXX_STD 17 SOURCES strip_ext_test.cpp)
 df3_add_cxx_test(inside_quotes_test    ASAN CXX_STD 17 SOURCES inside_quotes_test.cpp)

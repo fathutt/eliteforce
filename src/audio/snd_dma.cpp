@@ -4,8 +4,9 @@ Copyright (C) 1999 - 2005, Id Software, Inc.
 Copyright (C) 2000 - 2013, Raven Software, Inc.
 Copyright (C) 2001 - 2013, Activision, Inc.
 Copyright (C) 2013 - 2015, OpenJK contributors
+Copyright (C) 2026, DF3 Engine contributors
 
-This file is part of the OpenJK source code.
+This file is part of the OpenJK / DF3 Engine source code.
 
 OpenJK is free software; you can redistribute it and/or modify it
 under the terms of the GNU General Public License version 2 as
@@ -21,527 +22,479 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 ===========================================================================
 */
 
-/*****************************************************************************
- * name:		snd_dma.c
- *
- * desc:		main control for any streaming sound output device
- *
- *
- *****************************************************************************/
+// snd_dma.cpp -- OpenAL 3D positional audio front-end, sound cache, loops,
+// deterministic voice lip-sync hooks (DET-03/04), and music streaming (SND-12).
+
 #include "../server/exe_headers.h"
 
 #include "platform/openal/al_sound.h"
 #include "snd_local.h"
 #include "snd_codec.h"
+#include "snd_dsp.h"
 #include "snd_music.h"
-#define __STDC_FORMAT_MACROS
-#include <inttypes.h>
-#if defined(_WIN32)
-#include <windows.h>
-#endif
 
-static void S_Play_f(void);
-static void S_SoundList_f(void);
-static void S_Music_f(void);
-static void S_StopMusic_f(void);
-static void S_SetDynamicMusic_f(void);
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <vector>
 
-void S_Update_();
-void S_StopAllSounds(void);
-static void S_UpdateBackgroundTrack( void );
+static void S_Play_f( void );
+static void S_SoundList_f( void );
+static void S_Music_f( void );
+static void S_StopMusic_f( void );
+static void S_SetDynamicMusic_f( void );
+static void S_ListOutputDevices_f( void );
+
+void S_StopAllSounds( void );
 sfx_t *S_FindName( const char *name );
-static int SND_FreeSFXMem(sfx_t *sfx);
+static int SND_FreeSFXMem( sfx_t *sfx );
 
 extern qboolean Sys_LowPhysicalMemory();
 
-//////////////////////////
-//
-// vars for bgrnd music track...
-//
+// =======================================================================
+// Legacy dynamic/background music state (replaced by dfmusic in SND-13;
+// feeds OpenAL through the same pure PCM callback hook dfmusic will use).
+// =======================================================================
+
 typedef struct MusicInfo_s
 {
-	qboolean	bIsMP3;
-	//
-	// MP3 specific...
-	//
-	sfx_t		sfxMP3_Bgrnd;
-	channel_t	chMP3_Bgrnd;
-	soundStream_t streamState_Bgrnd;	// the decode slot chMP3_Bgrnd.stream points at
-	//
-	// MP3 disk-load stuff (for use during dynamic music, which is mem-resident)
-	//
-	byte		*pLoadedData;	// Z_Malloc, Z_Free	// these two MUST be kept as valid/invalid together
-	char		sLoadedDataName[MAX_QPATH];			//  " " " " "
-	int			iLoadedDataLen;
-	//
-	// remaining dynamic fields...
-	//
-	int			iXFadeVolumeSeekTime;
-	int			iXFadeVolumeSeekTo;	// when changing this, set the above timer to Sys_Milliseconds().
-									//	Note that this should be thought of more as an up/down bool rather than as a
-									//	number now, in other words set it only to 0 or 255. I'll probably change this
-									//	to actually be a bool later.
-	int			iXFadeVolume;		// 0 = silent, 255 = max mixer vol, though still modulated via overall music_volume
-	float		fSmoothedOutVolume;
-	qboolean	bActive;			// whether playing or not
-	qboolean	bExists;			// whether was even loaded for this level (ie don't try and start playing it)
-	//
-	// new dynamic fields...
-	//
-	qboolean	bTrackSwitchPending;
-	MusicState_e eTS_NewState;
-	float		 fTS_NewTime;
-	//
-	// Generic...
-	//
-	int			iDebugReads;		// reads since the last one that produced nothing
-	fileHandle_t s_backgroundFile;	// valid handle, else -1 if an MP3 (so that NZ compares still work)
-	wavinfo_t	s_backgroundInfo;
-	int			s_backgroundSamples;
+	qboolean		bIsMP3;
+	soundStream_t	streamState_Bgrnd;
+	char			sTrackName[MAX_QPATH];
+
+	// Memory-resident compressed file for dynamic music seeking/cloning.
+	byte			*pLoadedData;
+	char			sLoadedDataName[MAX_QPATH];
+	int				iLoadedDataLen;
+
+	// Dynamic crossfade fields.
+	int				iXFadeVolumeSeekTime;
+	int				iXFadeVolumeSeekTo;
+	int				iXFadeVolume;
+	qboolean		bActive;
+	qboolean		bExists;
+
+	qboolean		bTrackSwitchPending;
+	MusicState_e	eTS_NewState;
+	float			fTS_NewTime;
+
+	// Generic streaming state.
+	int				iDebugReads;
+	int				iStreamCursor;		// decoded frame cursor for S_CodecStreamRead
+	fileHandle_t	s_backgroundFile;	// valid handle, or -1 for in-memory compressed
+	wavinfo_t		s_backgroundInfo;
+	int				s_backgroundSamples;
 
 	void Rewind()
 	{
-		S_CodecStreamRewind( chMP3_Bgrnd.stream );
-		s_backgroundSamples = sfxMP3_Bgrnd.iSoundLengthInSamples;
+		S_CodecStreamRewind( &streamState_Bgrnd );
+		iStreamCursor       = 0;
+		s_backgroundSamples = s_backgroundInfo.samples;
 	}
 
-	void SeekTo(float fTime)
+	void SeekTo( float fTime )
 	{
-		// The result was ignored, and a seek can fail - an entry time out of
-		// dms.dat that is past the end of the track it names is enough. What
-		// followed was silence for the rest of the level, so it says so now.
-		if ( !S_CodecStreamSeekSeconds( chMP3_Bgrnd.stream, fTime ) ) {
-			Com_Printf( S_COLOR_YELLOW"Music \"%s\": cannot seek to %.1f s, playing from the start\n",
-						sfxMP3_Bgrnd.sSoundName, fTime );
+		if ( !S_CodecStreamSeekSeconds( &streamState_Bgrnd, fTime ) )
+		{
+			Com_Printf( S_COLOR_YELLOW "Music \"%s\": cannot seek to %.1f s, playing from the start\n",
+				sTrackName, fTime );
 		}
-		s_backgroundSamples = sfxMP3_Bgrnd.iSoundLengthInSamples;
+		iStreamCursor       = 0;
+		s_backgroundSamples = s_backgroundInfo.samples;
 	}
 
-	// A MusicInfo_t points into itself: chMP3_Bgrnd.stream at streamState_Bgrnd
-	// and chMP3_Bgrnd.thesfx at sfxMP3_Bgrnd, both a few fields above. It also
-	// holds pLoadedData, which exactly one slot may free.
-	//
-	// So assigning one to another is never right, and it was done twice - both
-	// times to load the crossfader with the track being faded out. The copy took
-	// the pointers with it, so the fader decoded through the original's window
-	// while the original went on reading from it at its own offset; one of them
-	// always asked for audio the other had scrolled past, got silence and the end
-	// of stream that goes with it, and looped. That is why music stopped on the
-	// first crossfade and never came back.
-	//
-	// Deleting this is not a style choice. The two sites are fixed below in
-	// S_Music_CopyToFader, and nothing stops a third from being written the
-	// obvious way except the compiler refusing it.
 	MusicInfo_s &operator=( const MusicInfo_s & ) = delete;
-
 } MusicInfo_t;
 
 static void S_SetDynamicMusicState( MusicState_e musicState );
 
 #define fDYNAMIC_XFADE_SECONDS (1.0f)
 
-static MusicInfo_t	tMusic_Info[eBGRNDTRACK_NUMBEROF]	= {};
-static qboolean		bMusic_IsDynamic					= qfalse;
-static MusicState_e	eMusic_StateActual					= eBGRNDTRACK_EXPLORE;	// actual state, can be any enum
-static MusicState_e	eMusic_StateRequest					= eBGRNDTRACK_EXPLORE;	// requested state, can only be explore, action, boss, or silence
-static char			sMusic_BackgroundLoop[MAX_QPATH]	= {0};	// only valid for non-dynamic music
-static char			sInfoOnly_CurrentDynamicMusicSet[64];	// any old reasonable size, only has to fit stuff like "kejim_post"
-//
-//////////////////////////
-
+static MusicInfo_t	tMusic_Info[eBGRNDTRACK_NUMBEROF] = {};
+static qboolean		bMusic_IsDynamic                  = qfalse;
+static MusicState_e	eMusic_StateActual                = eBGRNDTRACK_EXPLORE;
+static MusicState_e	eMusic_StateRequest               = eBGRNDTRACK_EXPLORE;
+static char			sMusic_BackgroundLoop[MAX_QPATH]  = { 0 };
+static char			sInfoOnly_CurrentDynamicMusicSet[64];
+static char			gsIntroMusic[MAX_QPATH]           = { 0 };
+static char			gsLoopMusic[MAX_QPATH]            = { 0 };
+static qboolean		s_musicNeedsRestartLoop           = qfalse;
+static int			s_musicCallbackRate               = 0;
 
 // =======================================================================
-// Internal sound data & structures
+// Internal sound state
 // =======================================================================
 
-// only begin attenuating sound volumes when outside the FULLVOLUME range
-#define		SOUND_FULLVOLUME	256
+// Matches Raven's linear attenuation distances (full up to ref, zero at max).
+#define SOUND_FULLVOLUME	256.0f
+#define SOUND_ATTENUATE		0.0008f
+#define VOICE_ATTENUATE		0.004f
 
-#define		SOUND_ATTENUATE		0.0008f
-#define		VOICE_ATTENUATE		0.004f
+static const float	SOUND_FMAXVOL = 0.75f;
+static const int	SOUND_MAXVOL  = 255;
 
-const float	SOUND_FMAXVOL=0.75;//1.0;
-const int	SOUND_MAXVOL=255;
+int			s_soundStarted = 0;
+qboolean	s_soundMuted   = qfalse;
 
-channel_t   s_channels[MAX_CHANNELS];
-
-// One decode slot per channel, wired once and never moved. Same total memory as
-// when this lived inside channel_t, and none of it in the array the mixer walks.
-static soundStream_t s_channelStreams[MAX_CHANNELS];
-
-// Called after anything that clears the channel array wholesale. A channel
-// without a slot would fault the first time it streamed, so this is the one
-// place that has to be right.
-//
-// It resets the decode state as well, because the bulk memset it follows used
-// to reach the state through channel_t and no longer does. The 50 KB window is
-// left alone on purpose - it is written before it is read, and not clearing it
-// is the whole reason Channel_Clear used to be two memsets with offsetof
-// arithmetic between them.
-static void S_WireChannelStreams( void )
-{
-	for ( int i = 0; i < MAX_CHANNELS; i++ ) {
-		s_channels[i].stream = &s_channelStreams[i];
-		S_CodecStreamClose( &s_channelStreams[i] );
-	}
-}
-
-int			s_soundStarted;
-qboolean	s_soundMuted;
-
-dma_t		dma;
-
-int			listener_number;
+int			listener_number = 0;
 vec3_t		listener_origin;
 vec3_t		listener_axis[3];
 
-int			s_soundtime;		// sample PAIRS
-int   		s_paintedtime; 		// sample PAIRS
-
-// MAX_SFX may be larger than MAX_SOUNDS because
-// of custom player sounds
-#define		MAX_SFX			10000	//512 * 2
+#define MAX_SFX 10000
 sfx_t		s_knownSfx[MAX_SFX];
-int			s_numSfx;
+int			s_numSfx = 0;
 
-#define		LOOP_HASH		128
-static	sfx_t		*sfxHash[LOOP_HASH];
+#define LOOP_HASH 128
+static sfx_t *sfxHash[LOOP_HASH];
 
-cvar_t *s_allowDynamicMusic;
-cvar_t *s_debugdynamic;
-cvar_t *s_dynamix;
-cvar_t *s_initsound;
-cvar_t *s_khz;
-cvar_t *s_quality;
-cvar_t *s_language;	// note that this is distinct from "g_language"
-cvar_t *s_lip_threshold_1;
-cvar_t *s_lip_threshold_2;
-cvar_t *s_lip_threshold_3;
-cvar_t *s_lip_threshold_4;
-cvar_t *s_lipSyncRate;
-cvar_t *s_mixahead;
-cvar_t *s_mixPreStep;
-cvar_t *s_musicVolume;
-cvar_t *s_separation;
-cvar_t *s_show;
-cvar_t *s_testsound;
-cvar_t *s_volume;
-cvar_t *s_volumeVoice;
+cvar_t *s_alDevice          = NULL;
+cvar_t *s_allowDynamicMusic = NULL;
+cvar_t *s_debugdynamic      = NULL;
+cvar_t *s_initsound         = NULL;
+cvar_t *s_khz               = NULL;
+cvar_t *s_language          = NULL;
+cvar_t *s_lip_threshold_1   = NULL;
+cvar_t *s_lip_threshold_2   = NULL;
+cvar_t *s_lip_threshold_3   = NULL;
+cvar_t *s_lip_threshold_4   = NULL;
+cvar_t *s_lipSyncRate       = NULL;
+cvar_t *s_musicVolume       = NULL;
+cvar_t *s_show              = NULL;
+cvar_t *s_volume            = NULL;
+cvar_t *s_volumeVoice       = NULL;
+cvar_t *s_soundpoolmegs     = NULL;
 
 typedef struct
 {
 	unsigned char	volume;
 	vec3_t			origin;
-//	vec3_t			velocity;
-/*	const*/ sfx_t		*sfx;
-	int				mergeFrame;
+	sfx_t			*sfx;
 	int				entnum;
 	soundChannel_t	entchan;
-
-	// For Open AL
-	qboolean	bProcessed;
-	qboolean	bRelative;
+	qboolean		isAmbient;
 } loopSound_t;
 
-#define	MAX_LOOP_SOUNDS		64
-int			numLoopSounds;
-loopSound_t	loopSounds[MAX_LOOP_SOUNDS];
+#define MAX_LOOP_SOUNDS 64
+static int			numLoopSounds = 0;
+static loopSound_t	loopSounds[MAX_LOOP_SOUNDS];
 
-int			s_rawend;
-portable_samplepair_t	s_rawsamples[MAX_RAW_SAMPLES];
+// Per-pool-slot unscaled master volume (0..1) so live s_volume / s_volumeVoice
+// adjustments update playing sources cleanly on S_Update().
+static constexpr int kMaxTrackedSlots = 256;
+static float		s_slotMasterScale[kMaxTrackedSlots];
+
+static int64_t		s_alTotalBufferBytes = 0;
+static int64_t		s_lastUpdateUs       = 0;
+
 vec3_t		s_entityPosition[MAX_GENTITIES];
 
-// WHEN A VOICE STARTS, AND HOW LONG IT IS - for the game, not for the mouth.
-//
-// s_entityWavVol above is the mixer's answer to "is this entity making a sound
-// right now", and it is the right answer for lips: it follows what the speaker
-// is actually playing. It was also the game's answer to "has this line
-// finished", and that made the game wait on the sound card. An ICARUS voice
-// task completed when the mixer said the channel had run out, the mixer runs on
-// the audio device's clock, and so a scripted scene went on at a moment no
-// replay could reproduce - and, with s_initsound 0, on the very next frame,
-// which is how the bench has been playing every scene with speech in it.
-//
-// So the game gets its own answer, in its own time: the length of the line in
-// milliseconds, latched here when the voice starts and taken by the game on its
-// next frame, which then says the entity is talking until level.time passes the
-// start plus that length (G_VoiceTaken, G_IsTalking). What the mixer does after
-// that - a channel stolen, a window that lost focus and muted - no longer
-// reaches the game. DET-03, see docs/DF3/DF3-DET-03-Clock-Census.md.
-int			s_entityVoiceStartMs[MAX_GENTITIES];
-// And which line it was, for the mouth (S_VoiceRung). Not saved: a game loaded
-// mid-sentence talks the rest of it with a half-open mouth. DET-04.
+// Deterministic voice timing & lip-sync latches (DET-03 / DET-04).
+// Always driven by the game clock and file metadata, never the audio device.
+int					s_entityVoiceStartMs[MAX_GENTITIES];
 static sfxHandle_t	s_entityVoiceSfx[MAX_GENTITIES];
 
-int			s_numChannels;			// Number of AL Sources == Num of Channels
+// =======================================================================
+// Helpers
+// =======================================================================
 
-
-// This used to memset around the 50 KB decode buffer sitting in the middle of
-// channel_t, in two calls whose offsetof arithmetic had to be kept in step with
-// the field order by hand. The buffer is out of line now, so clearing a channel
-// is just clearing a channel - but the decode slot it owns is a permanent
-// association and has to survive.
-static inline void Channel_Clear(channel_t *ch)
+static void S_AlLogSink( int level, const char *msg )
 {
-	soundStream_t *const stream = ch->stream;
-	memset(ch, 0, sizeof(*ch));
-	ch->stream = stream;
+	if ( level >= 2 )
+		Com_Printf( S_COLOR_RED "%s", msg );
+	else if ( level == 1 )
+		Com_Printf( S_COLOR_YELLOW "%s", msg );
+	else
+		Com_Printf( "%s", msg );
+}
 
-	// The old two-memset version cleared the decoder state and both window
-	// positions and skipped only the 50 KB window itself. Keep exactly that:
-	// the window is overwritten before it is read, and clearing it every time
-	// a channel is picked is what the offsetof arithmetic existed to avoid.
-	if ( stream ) {
-		S_CodecStreamClose( stream );
+static int S_ExpandKHzToHz( int khz )
+{
+	switch ( khz )
+	{
+		case 48: return 48000;
+		case 44: return 44100;
+		case 22: return 22050;
+		case 11: return 11025;
+		default: return 48000;
 	}
 }
 
-// ====================================================================
-// User-setable variables
-// ====================================================================
-static void DynamicMusicInfoPrint(void)
+static inline float S_ClampVol( const cvar_t *cv )
 {
-	if (bMusic_IsDynamic)
-	{
-		// horribly lazy... ;-)
-		//
-		const char *psRequestMusicState	= Music_BaseStateToString( eMusic_StateRequest );
-		const char *psActualMusicState	= Music_BaseStateToString( eMusic_StateActual, qtrue );
-		if (psRequestMusicState == NULL)
-		{
-			psRequestMusicState = "<unknown>";
-		}
-		if (psActualMusicState	== NULL)
-		{
-			psActualMusicState	= "<unknown>";
-		}
+	if ( !cv )
+		return 1.0f;
+	const float v = cv->value;
+	if ( v < 0.0f ) return 0.0f;
+	if ( v > 1.0f ) return 1.0f;
+	return v;
+}
 
-		Com_Printf("( Dynamic music ON, request state: '%s'(%d), actual: '%s' (%d) )\n", psRequestMusicState, eMusic_StateRequest, psActualMusicState, eMusic_StateActual);
+static inline bool S_IsVoiceChannel( int chan )
+{
+	return chan == CHAN_VOICE || chan == CHAN_VOICE_ATTEN || chan == CHAN_VOICE_GLOBAL;
+}
+
+static inline bool S_IsLocalNonDiegeticChannel( int chan )
+{
+	return chan == CHAN_VOICE_GLOBAL || chan == CHAN_ANNOUNCER
+		|| chan == CHAN_LOCAL || chan == CHAN_LOCAL_SOUND;
+}
+
+static bool S_CheckChannelStomp( int chan1, int chan2 )
+{
+	if ( chan1 == chan2 )
+		return true;
+	if ( S_IsVoiceChannel( chan1 ) && S_IsVoiceChannel( chan2 ) )
+		return true;
+	return false;
+}
+
+static void S_ChannelAttenuation( soundChannel_t chan, float *outRefDist, float *outMaxDist )
+{
+	float refDist  = SOUND_FULLVOLUME;
+	float distMult = SOUND_ATTENUATE;
+
+	if ( chan == CHAN_VOICE )
+	{
+		refDist = SOUND_FULLVOLUME * 3.0f;
+	}
+	else if ( chan == CHAN_LESS_ATTEN )
+	{
+		refDist = SOUND_FULLVOLUME * 5.0f;
+	}
+	else if ( chan == CHAN_VOICE_ATTEN )
+	{
+		refDist  = SOUND_FULLVOLUME * 1.35f;
+		distMult = VOICE_ATTENUATE;
+	}
+	*outRefDist = refDist;
+	*outMaxDist = refDist + ( 1.0f / distMult );
+}
+
+// =======================================================================
+// Info / Console commands
+// =======================================================================
+
+static void DynamicMusicInfoPrint( void )
+{
+	if ( bMusic_IsDynamic )
+	{
+		const char *psRequestMusicState = Music_BaseStateToString( eMusic_StateRequest );
+		const char *psActualMusicState  = Music_BaseStateToString( eMusic_StateActual, qtrue );
+		if ( !psRequestMusicState ) psRequestMusicState = "<unknown>";
+		if ( !psActualMusicState )  psActualMusicState  = "<unknown>";
+		Com_Printf( "( Dynamic music ON, request state: '%s'(%d), actual: '%s' (%d) )\n",
+			psRequestMusicState, eMusic_StateRequest, psActualMusicState, eMusic_StateActual );
 	}
 	else
 	{
-		Com_Printf("( Dynamic music OFF )\n");
+		Com_Printf( "( Dynamic music OFF )\n" );
 	}
 }
 
-void S_SoundInfo_f(void) {
-	Com_Printf("----- Sound Info -----\n" );
+void S_SoundInfo_f( void )
+{
+	Com_Printf( "----- Sound Info -----\n" );
 
-	if (!s_soundStarted) {
-		Com_Printf ("sound system not started\n");
-	} else {
-			Com_Printf("%5d stereo\n", dma.channels - 1);
-			Com_Printf("%5d samples\n", dma.samples);
-			Com_Printf("%5d samplebits\n", dma.samplebits);
-			Com_Printf("%5d submission_chunk\n", dma.submission_chunk);
-			Com_Printf("%5d speed\n", dma.speed);
-			Com_Printf( "0x%" PRIxPTR " dma buffer\n", (uintptr_t)dma.buffer );
+	if ( !s_soundStarted )
+	{
+		Com_Printf( "sound system not started\n" );
+	}
+	else
+	{
+		const df3::al::DeviceInfo info  = df3::al::GetDeviceInfo();
+		const df3::al::Stats      stats = df3::al::GetStats();
+		Com_Printf( "OpenAL device: \"%s\" (%s %s)\n",
+			info.deviceName.c_str(), info.renderer.c_str(), info.version.c_str() );
+		Com_Printf( "%5d Hz output rate\n", info.sampleRateHz );
+		Com_Printf( "%5d / %d 3D sources active (%d played, %d evicted, %d errors)\n",
+			stats.poolActive, stats.poolCapacity, stats.totalPlayed, stats.totalEvicted, stats.alErrors );
 
-		if (bMusic_IsDynamic)
+		if ( bMusic_IsDynamic )
 		{
 			DynamicMusicInfoPrint();
-			Com_Printf("( Dynamic music set name: \"%s\" )\n",sInfoOnly_CurrentDynamicMusicSet);
+			Com_Printf( "( Dynamic music set name: \"%s\" )\n", sInfoOnly_CurrentDynamicMusicSet );
 		}
 		else
 		{
-			if (!s_allowDynamicMusic->integer)
-			{
-				Com_Printf("( Dynamic music inhibited (s_allowDynamicMusic == 0) )\n" );
-			}
+			if ( !s_allowDynamicMusic->integer )
+				Com_Printf( "( Dynamic music inhibited (s_allowDynamicMusic == 0) )\n" );
 			if ( tMusic_Info[eBGRNDTRACK_NONDYNAMIC].s_backgroundFile )
-			{
-				Com_Printf("Background file: %s\n", sMusic_BackgroundLoop );
-			}
+				Com_Printf( "Background file: %s\n", sMusic_BackgroundLoop );
 			else
-			{
-				Com_Printf("No background file.\n" );
-			}
+				Com_Printf( "No background file.\n" );
 		}
 	}
 	S_DisplayFreeMemory();
-	Com_Printf("----------------------\n" );
+	Com_Printf( "----------------------\n" );
 }
 
+static void S_ListOutputDevices_f( void )
+{
+	const std::vector<std::string> devices = df3::al::ListOutputDevices();
+	for ( int i = 0; i < (int)devices.size(); i++ )
+		Com_Printf( "  %2d: %s\n", i, devices[i].c_str() );
+	Com_Printf( "%d OpenAL output device(s); s_alDevice \"%s\"\n",
+		(int)devices.size(), s_alDevice ? s_alDevice->string : "" );
+}
 
+// =======================================================================
+// Initialization and Shutdown
+// =======================================================================
 
-/*
-================
-S_Init
-================
-*/
-void S_Init( void ) {
-	qboolean	r;
+void S_Init( void )
+{
+	Com_Printf( "\n------- sound initialization -------\n" );
 
-	Com_Printf("\n------- sound initialization -------\n");
-
-	// Every channel that can stream gets its decode slot here, once, and keeps
-	// it. Doing it in one place is what makes channel_t::stream safe to
-	// dereference without a check on every use.
-	S_WireChannelStreams();
-	for ( int i = 0; i < eBGRNDTRACK_NUMBEROF; i++ ) {
-		tMusic_Info[i].chMP3_Bgrnd.stream = &tMusic_Info[i].streamState_Bgrnd;
-	}
-
-	s_allowDynamicMusic = Cvar_Get( "s_allowDynamicMusic", "1",       CVAR_ARCHIVE_ND ,
+	s_alDevice          = Cvar_Get( "s_alDevice",          "",        CVAR_ARCHIVE_ND | CVAR_LATCH,
+		"OpenAL output device by name, empty for the system default; s_alDevices lists them" );
+	s_allowDynamicMusic = Cvar_Get( "s_allowDynamicMusic", "1",       CVAR_ARCHIVE_ND,
 		"0 plays the plain streamed explore track instead of the dynamic music set" );
-	s_debugdynamic      = Cvar_Get( "s_debugdynamic",      "0",       0 ,
+	s_debugdynamic      = Cvar_Get( "s_debugdynamic",      "0",       0,
 		"print what the dynamic music is doing as it changes state" );
-	s_initsound         = Cvar_Get( "s_initsound",         "1",       CVAR_ARCHIVE | CVAR_LATCH ,
-		"0 skips all sound init: no mixer, no sound commands, no ambient sets" );
-	s_khz               = Cvar_Get( "s_khz",               "44",      CVAR_ARCHIVE | CVAR_LATCH ,
-		"requested output rate in kHz: 11, 22 or 44, any other value falls back to 44" );
-	s_quality           = Cvar_Get( "s_quality",           "2",       CVAR_ARCHIVE ,
-		"rate conversion of sounds as they load: 0 linear, 1 cubic, 2 windowed sinc; sounds already loaded keep theirs" );
+	s_initsound         = Cvar_Get( "s_initsound",         "1",       CVAR_ARCHIVE | CVAR_LATCH,
+		"0 skips all sound init: no OpenAL device, no sound commands" );
+	s_khz               = Cvar_Get( "s_khz",               "48",      CVAR_ARCHIVE | CVAR_LATCH,
+		"requested output rate in kHz: 11, 22, 44 or 48, any other value falls back to 48" );
 	s_language          = Cvar_Get( "s_language",          "english", CVAR_ARCHIVE | CVAR_NORESTART );
-	s_lip_threshold_1   = Cvar_Get( "s_threshold1",        "0.3",     0 ,
+	s_lip_threshold_1   = Cvar_Get( "s_threshold1",        "0.3",     0,
 		"lip sync silence cut, times the sound peak: below it the mouth counts as shut" );
-	s_lip_threshold_2   = Cvar_Get( "s_threshold2",        "4",       0 ,
+	s_lip_threshold_2   = Cvar_Get( "s_threshold2",        "4",       0,
 		"lip sync cut between mouth levels 1 and 2, times the sound peak volume" );
-	s_lip_threshold_3   = Cvar_Get( "s_threshold3",        "6",       0 ,
+	s_lip_threshold_3   = Cvar_Get( "s_threshold3",        "6",       0,
 		"lip sync cut between mouth levels 2 and 3, times the sound peak volume" );
-	s_lip_threshold_4   = Cvar_Get( "s_threshold4",        "8",       0 ,
+	s_lip_threshold_4   = Cvar_Get( "s_threshold4",        "8",       0,
 		"lip sync cut between mouth levels 3 and 4, times the sound peak volume" );
-	s_lipSyncRate       = Cvar_Get( "s_lipSyncRate",       "50",      CVAR_ARCHIVE_ND ,
+	s_lipSyncRate       = Cvar_Get( "s_lipSyncRate",       "50",      CVAR_ARCHIVE_ND,
 		"interval in ms between mouth-amplitude samples for lip sync" );
-	s_mixahead          = Cvar_Get( "s_mixahead",          "0.2",     CVAR_ARCHIVE ,
-		"seconds of audio mixed ahead of the play position on each update" );
-	s_mixPreStep        = Cvar_Get( "s_mixPreStep",        "0.05",    CVAR_ARCHIVE ,
-		"seconds of mix lead taken after a buffer wrap when the DMA chunk is under 256" );
-	s_musicVolume       = Cvar_Get( "s_musicvolume",       "0.25",    CVAR_ARCHIVE ,
+	s_musicVolume       = Cvar_Get( "s_musicvolume",       "0.25",    CVAR_ARCHIVE,
 		"background music stream volume, 0 to 1, also the target for fades" );
-	s_separation        = Cvar_Get( "s_separation",        "0.5",     CVAR_ARCHIVE ,
-		"stereo pan width: 0 hard left and right, 0.5 default spread, 1 no separation" );
 	s_show              = Cvar_Get( "s_show",              "0",       CVAR_CHEAT,
 		"print every sound as it starts playing" );
-	s_testsound         = Cvar_Get( "s_testsound",         "0",       CVAR_CHEAT ,
-		"replace every sound with a test tone, so what is playing can be heard rather than guessed" );
-	s_volume            = Cvar_Get( "s_volume",            "0.5",     CVAR_ARCHIVE ,
+	s_volume            = Cvar_Get( "s_volume",            "0.5",     CVAR_ARCHIVE,
 		"master volume for sound effects and cinematic audio, 0 to 1" );
-	s_volumeVoice       = Cvar_Get( "s_volumeVoice",       "1.0",     CVAR_ARCHIVE ,
+	s_volumeVoice       = Cvar_Get( "s_volumeVoice",       "1.0",     CVAR_ARCHIVE,
 		"volume for the voice channels (dialogue), 0 to 1, separate from s_volume" );
 
-	S_CodecInitCvars();
-
-	if ( !s_initsound->integer ) {
-		s_soundStarted = 0;	// needed in case you set s_initsound to 0 midgame then snd_restart (div0 err otherwise later)
-		Com_Printf ("not initializing.\n");
-		Com_Printf("------------------------------------\n");
-		// The ambient sets all the same: a door's loop sound is looked up in
-		// them (CAS_GetBModelSound, G_PlayDoorLoopSound) and kept in its
-		// entity state, so with no sets a door had loopSound 0 where the same
-		// door with the sound on had a handle - one more difference in a save
-		// between a tape recorded with sound and played back without. DET-04.
+	if ( !s_initsound->integer )
+	{
+		s_soundStarted = 0;
+		Com_Printf( "not initializing.\n" );
+		Com_Printf( "------------------------------------\n" );
+		// Ambient sets still initialize with s_initsound 0 so entity loopSound
+		// handles stay identical in saves/replays (DET-04).
 		AS_Init();
 		return;
 	}
 
-	Cmd_AddCommand("play", S_Play_f);
-	Cmd_AddCommand("music", S_Music_f);
-	Cmd_AddCommand("stopmusic", S_StopMusic_f);
-	Cmd_AddCommand("soundlist", S_SoundList_f);
-	Cmd_AddCommand("soundinfo", S_SoundInfo_f);
-	Cmd_AddCommand("soundstop", S_StopAllSounds);
-	Cmd_AddCommand("s_dynamic", S_SetDynamicMusic_f);
+	Cmd_AddCommand( "play", S_Play_f );
+	Cmd_AddCommand( "music", S_Music_f );
+	Cmd_AddCommand( "stopmusic", S_StopMusic_f );
+	Cmd_AddCommand( "soundlist", S_SoundList_f );
+	Cmd_AddCommand( "soundinfo", S_SoundInfo_f );
+	Cmd_AddCommand( "soundstop", S_StopAllSounds );
+	Cmd_AddCommand( "s_dynamic", S_SetDynamicMusic_f );
+	Cmd_AddCommand( "s_alDevices", S_ListOutputDevices_f );
 
-		r = SNDDMA_Init(s_khz->integer);
+	df3::al::InitConfig cfg;
+	cfg.deviceName     = s_alDevice->string;
+	cfg.sampleRateHz   = S_ExpandKHzToHz( s_khz->integer );
+	cfg.maxPoolSources = 64;
+	cfg.logFn          = S_AlLogSink;
 
-		if ( r ) {
-			s_soundStarted = 1;
-			s_soundMuted = qtrue;
-	//		s_numSfx = 0;	// do NOT do this here now!!!
+	df3::al::DeviceInfo info;
+	if ( df3::al::Init( cfg, &info ) )
+	{
+		// Bench checks for this exact prefix after OpenAL is live.
+		Com_Printf( "OpenAL device is \"%s\".\n", info.deviceName.c_str() );
+		Com_Printf( "  %s %s, %d Hz, %d 3D sources%s\n",
+			info.renderer.c_str(), info.version.c_str(), info.sampleRateHz,
+			info.poolSources, info.directChannels ? ", direct channels" : "" );
 
-			s_soundtime = 0;
-			s_paintedtime = 0;
-
-			S_StopAllSounds ();
-
-			//S_SoundInfo_f();
-		}
-
-//	Com_Printf("------------------------------------\n");
-
-//	Com_Printf("\n--- ambient sound initialization ---\n");
+		s_soundStarted = 1;
+		s_soundMuted   = qtrue;
+		s_lastUpdateUs = Sys_Microseconds();
+		memset( s_slotMasterScale, 0, sizeof( s_slotMasterScale ) );
+		S_StopAllSounds();
+	}
 
 	AS_Init();
 }
 
-// only called from snd_restart. QA request...
-//
-static int SND_FreeSFXMem(sfx_t *sfx);
 #ifdef _DEBUG
 static void S_DefaultSound( sfx_t *sfx );
 #endif
 
-void S_ReloadAllUsedSounds(void)
+void S_ReloadAllUsedSounds( void )
 {
-	if (s_soundStarted && !s_soundMuted )
+	if ( s_soundStarted && !s_soundMuted )
 	{
 #ifdef _DEBUG
-		if ( s_numSfx > 0 && !s_knownSfx[0].pSoundData && s_knownSfx[0].bDefaultSound ) {
+		if ( s_numSfx > 0 && !s_knownSfx[0].alBuffer && s_knownSfx[0].bDefaultSound )
 			S_DefaultSound( &s_knownSfx[0] );
-		}
 #endif
-		// new bit, reload all soundsthat are used on the current level...
-		//
-		for (int i=1 ; i < s_numSfx ; i++)	// start @ 1 to skip freeing default sound
+		for ( int i = 1; i < s_numSfx; i++ )
 		{
 			sfx_t *sfx = &s_knownSfx[i];
-
-			if (!sfx->bInMemory && !sfx->bDefaultSound && sfx->iLastLevelUsedOn == re.RegisterMedia_GetLevel()){
-				S_memoryLoad(sfx);
-			}
+			if ( !sfx->bInMemory && !sfx->bDefaultSound && sfx->iLastLevelUsedOn == re.RegisterMedia_GetLevel() )
+				S_memoryLoad( sfx );
 		}
 	}
 }
 
-// =======================================================================
-// Shutdown sound engine
-// =======================================================================
-
 void S_Shutdown( void )
 {
-	if ( !s_soundStarted ) {
-		// AS_Init() runs even with s_initsound 0 or when OpenAL fails to open,
-		// and s_knownSfx[0] may hold the debug default buffer (FND-125).
-		if ( s_numSfx > 0 ) {
-			SND_FreeSFXMem( &s_knownSfx[0] );
-		}
+	if ( !s_soundStarted )
+	{
+		// Even with s_initsound 0, S_VoiceEnvelope may allocate pVoiceEnvelope on
+		// any registered sfx, and AS_Init() always runs (FND-125).
+		for ( int i = 0; i < s_numSfx; i++ )
+			SND_FreeSFXMem( &s_knownSfx[i] );
 		AS_Free();
 		return;
 	}
 
+	S_StopAllSounds();
 	S_FreeAllSFXMem();
-	if ( s_numSfx > 0 ) {
+	if ( s_numSfx > 0 )
 		SND_FreeSFXMem( &s_knownSfx[0] );
-	}
 	S_UnCacheDynamicMusic();
 
-	SNDDMA_Shutdown();
+	const df3::al::Stats st = df3::al::GetStats();
+	Com_Printf( "Closing OpenAL device...\n" );
+	Com_Printf( "OpenAL: pool %d source(s), %d played, %d evicted, %d update(s), %d music refill(s), %d error(s)\n",
+		st.poolCapacity, st.totalPlayed, st.totalEvicted, st.updateTicks, st.musicRefills, st.alErrors );
+	df3::al::Shutdown();
+	Com_Printf( "OpenAL device shut down.\n" );
 
-	s_soundStarted = 0;
+	s_soundStarted       = 0;
+	s_alTotalBufferBytes = 0;
 
-	Cmd_RemoveCommand("play");
-	Cmd_RemoveCommand("music");
-	Cmd_RemoveCommand("stopmusic");
-	Cmd_RemoveCommand("stopsound");
-	Cmd_RemoveCommand("soundlist");
-	Cmd_RemoveCommand("soundinfo");
-	Cmd_RemoveCommand("soundstop");
-	Cmd_RemoveCommand("s_dynamic");
+	Cmd_RemoveCommand( "play" );
+	Cmd_RemoveCommand( "music" );
+	Cmd_RemoveCommand( "stopmusic" );
+	Cmd_RemoveCommand( "stopsound" );
+	Cmd_RemoveCommand( "soundlist" );
+	Cmd_RemoveCommand( "soundinfo" );
+	Cmd_RemoveCommand( "soundstop" );
+	Cmd_RemoveCommand( "s_dynamic" );
+	Cmd_RemoveCommand( "s_alDevices" );
 	AS_Free();
 }
 
 void S_ResetCache( void )
 {
 	extern void Music_Free( void );
-	if ( s_soundStarted ) {
+	if ( s_soundStarted )
+	{
 		S_StopAllSounds();
 		S_FreeAllSFXMem();
 	}
-	if ( s_numSfx > 0 ) {
-		SND_FreeSFXMem( &s_knownSfx[0] );
-	}
-	s_numSfx = 0;
+	for ( int i = 0; i < s_numSfx; i++ )
+		SND_FreeSFXMem( &s_knownSfx[i] );
+
+	s_numSfx             = 0;
+	s_alTotalBufferBytes = 0;
 	memset( s_knownSfx, 0, sizeof( s_knownSfx ) );
 	memset( sfxHash, 0, sizeof( sfxHash ) );
 	S_UnCacheDynamicMusic();
@@ -549,1929 +502,904 @@ void S_ResetCache( void )
 	AS_Free();
 }
 
-/*
-	Mutes / Unmutes all OpenAL sound
-*/
-
 // =======================================================================
-// Load a sound
+// Sound registration
 // =======================================================================
-/*
-================
-return a hash value for the sfx name
-================
-*/
-static long S_HashSFXName(const char *name) {
-	int		i;
-	long	hash;
-	char	letter;
 
-	hash = 0;
-	i = 0;
-	while (name[i] != '\0') {
-		letter = tolower(name[i]);
-		if (letter =='.') break;				// don't include extension
-		if (letter =='\\') letter = '/';		// damn path names
-		hash+=(long)(letter)*(i+119);
+static long S_HashSFXName( const char *name )
+{
+	int  i    = 0;
+	long hash = 0;
+	while ( name[i] != '\0' )
+	{
+		char letter = (char)tolower( (unsigned char)name[i] );
+		if ( letter == '.' ) break;
+		if ( letter == '\\' ) letter = '/';
+		hash += (long)( letter ) * ( i + 119 );
 		i++;
 	}
-	hash &= (LOOP_HASH-1);
-	return hash;
+	return hash & ( LOOP_HASH - 1 );
 }
 
-/*
-==================
-S_FindName
-
-Will allocate a new sfx if it isn't found
-==================
-*/
-sfx_t *S_FindName( const char *name ) {
-	int		i;
-	int		hash;
-
-	sfx_t	*sfx;
-
-	if (!name) {
-		Com_Error (ERR_FATAL, "S_FindName: NULL");
-	}
-	if (!name[0]) {
-		Com_Error (ERR_FATAL, "S_FindName: empty name");
-	}
-
-	if (strlen(name) >= MAX_QPATH) {
-		Com_Error (ERR_FATAL, "Sound name too long: %s", name);
-	}
+sfx_t *S_FindName( const char *name )
+{
+	if ( !name )
+		Com_Error( ERR_FATAL, "S_FindName: NULL" );
+	if ( !name[0] )
+		Com_Error( ERR_FATAL, "S_FindName: empty name" );
+	if ( strlen( name ) >= MAX_QPATH )
+		Com_Error( ERR_FATAL, "Sound name too long: %s", name );
 
 	char sSoundNameNoExt[MAX_QPATH];
-	COM_StripExtension(name,sSoundNameNoExt, sizeof(sSoundNameNoExt));
+	COM_StripExtension( name, sSoundNameNoExt, sizeof( sSoundNameNoExt ) );
 
-	hash = S_HashSFXName(sSoundNameNoExt);
-
-	sfx = sfxHash[hash];
-	// see if already loaded
-	while (sfx) {
-		if (!Q_stricmp(sfx->sSoundName, sSoundNameNoExt) ) {
-			return sfx;
-		}
-		sfx = sfx->next;
-	}
-/*
-	// find a free sfx
-	for (i=0 ; i < s_numSfx ; i++) {
-		if (!s_knownSfx[i].soundName[0]) {
-			break;
-		}
-	}
-*/
-	i = s_numSfx;	//we don't clear the soundName after failed loads any more, so it'll always be the last entry
-
-	if (s_numSfx == MAX_SFX)
+	const long hash = S_HashSFXName( sSoundNameNoExt );
+	for ( sfx_t *sfx = sfxHash[hash]; sfx; sfx = sfx->next )
 	{
-		// ok, no sfx's free, but are there any with defaultSound set? (which the registering ent will never
-		//	see because he gets zero returned if it's default...)
-		//
-		for (i=0 ; i < s_numSfx ; i++) {
-			if (s_knownSfx[i].bDefaultSound) {
-				break;
-			}
-		}
+		if ( !Q_stricmp( sfx->sSoundName, sSoundNameNoExt ) )
+			return sfx;
+	}
 
-		if (i==s_numSfx)
+	int i = s_numSfx;
+	if ( s_numSfx == MAX_SFX )
+	{
+		for ( i = 0; i < s_numSfx; i++ )
 		{
-			// genuinely out of handles...
-
-			// if we ever reach this, let me know and I'll either boost the array or put in a map-used-on
-			//	reference to enable sfx_t recycling. TA codebase relies on being able to have structs for every sound
-			//	used anywhere, ever, all at once (though audio bit-buffer gets recycled). SOF1 used about 1900 distinct
-			//	events, so current MAX_SFX limit should do, or only need a small boost...	-ste
-			//
-
-			Com_Error (ERR_FATAL, "S_FindName: out of sfx_t");
+			if ( s_knownSfx[i].bDefaultSound )
+				break;
 		}
+		if ( i == s_numSfx )
+			Com_Error( ERR_FATAL, "S_FindName: out of sfx_t" );
 	}
 	else
 	{
 		s_numSfx++;
 	}
 
-	sfx = &s_knownSfx[i];
-	memset (sfx, 0, sizeof(*sfx));
-	Q_strncpyz(sfx->sSoundName, sSoundNameNoExt, sizeof(sfx->sSoundName));
-	Q_strlwr(sfx->sSoundName);//force it down low
+	sfx_t *sfx = &s_knownSfx[i];
+	memset( sfx, 0, sizeof( *sfx ) );
+	Q_strncpyz( sfx->sSoundName, sSoundNameNoExt, sizeof( sfx->sSoundName ) );
+	Q_strlwr( sfx->sSoundName );
 
-	sfx->next = sfxHash[hash];
+	sfx->next     = sfxHash[hash];
 	sfxHash[hash] = sfx;
-
 	return sfx;
 }
 
-/*
-=================
-S_DefaultSound
-=================
-*/
 #ifdef _DEBUG
-static void S_DefaultSound( sfx_t *sfx ) {
-
-	int		i;
-
-	sfx->iSoundLengthInSamples	= 512;								// #samples, ie shorts
-	sfx->pSoundData				= (short *)	SND_malloc(512*2, sfx);	// ... so *2 for alloc bytes
-	sfx->bInMemory				= true;
-
-	for ( i=0 ; i < sfx->iSoundLengthInSamples ; i++ )
+static void S_DefaultSound( sfx_t *sfx )
+{
+	sfx->bDefaultSound         = true;
+	sfx->bInMemory             = true;
+	sfx->iSoundLengthInSamples = 512;
+	sfx->iSampleRate           = 22050;
+	if ( df3::al::IsInitialized() && !sfx->alBuffer )
 	{
-		sfx->pSoundData[i] = i;
+		int16_t pcm[512];
+		for ( int i = 0; i < 512; i++ )
+			pcm[i] = (int16_t)i;
+		sfx->alBuffer       = df3::al::CreateBufferMono16( pcm, 512, 22050 );
+		sfx->iAlBufferBytes = sfx->alBuffer ? (int)sizeof( pcm ) : 0;
+		if ( sfx->iAlBufferBytes )
+			SND_AccountAlBuffer( sfx->iAlBufferBytes, sfx );
 	}
 }
 #endif
 
-/*
-===================
-S_DisableSounds
-
-Disables sounds until the next S_BeginRegistration.
-This is called when the hunk is cleared and the sounds
-are no longer valid.
-===================
-*/
-void S_DisableSounds( void ) {
+void S_DisableSounds( void )
+{
 	S_StopAllSounds();
 	s_soundMuted = qtrue;
 }
 
-/*
-=====================
-S_BeginRegistration
-
-=====================
-*/
 void S_BeginRegistration( void )
 {
-	s_soundMuted = qfalse;		// we can play again
+	s_soundMuted = qfalse;
 
-
-	if (s_numSfx == 0) {
+	if ( s_numSfx == 0 )
+	{
 		SND_setup();
-
 		s_numSfx = 0;
 		memset( s_knownSfx, 0, sizeof( s_knownSfx ) );
-		memset(sfxHash, 0, sizeof(sfx_t *)*LOOP_HASH);
+		memset( sfxHash, 0, sizeof( sfxHash ) );
 
 #ifdef _DEBUG
 		sfx_t *sfx = S_FindName( "***DEFAULT***" );
 		S_DefaultSound( sfx );
 #else
-		S_RegisterSound("sound/null.wav");
+		S_RegisterSound( "sound/null.wav" );
 #endif
 	}
 }
 
-
-/*
-==================
-S_RegisterSound
-
-Creates a default buzz sound if the file can't be loaded
-==================
-*/
-sfxHandle_t	S_RegisterSound( const char *name)
+sfxHandle_t S_RegisterSound( const char *name )
 {
-	sfx_t	*sfx;
-
-	if (!s_soundStarted) {
-		// With the sound off a name still gets a handle, and nothing is loaded:
-		// a voice line is waited for as long as its file lasts whether or not
-		// anyone hears it, and the handle is all S_StartSound is given. Handle 0
-		// stays what it is with the sound on, the first name registered
-		// (S_BeginRegistration). See s_entityVoiceStartMs.
-		if ( !name || !name[0] || strlen( name ) >= MAX_QPATH ) {
+	if ( !s_soundStarted )
+	{
+		// Keep handle assignment and existence probing identical to sound-on (DET-04).
+		if ( !name || !name[0] || strlen( name ) >= MAX_QPATH )
 			return 0;
-		}
-		// And it is 0 for a file that is not there, as with the sound on - the
-		// client game tries other names when it is (S_SoundFileFound).
-		sfx = S_FindName( name );
-		if ( !sfx->bProbed ) {
+		sfx_t *sfx = S_FindName( name );
+		if ( !sfx->bProbed )
+		{
 			sfx->bProbed = true;
-			if ( !S_SoundFileFound( sfx ) ) {
+			if ( !S_SoundFileFound( sfx ) )
 				sfx->bDefaultSound = true;
-			}
 		}
-		return sfx->bDefaultSound ? 0 : sfx - s_knownSfx;
+		return sfx->bDefaultSound ? 0 : (sfxHandle_t)( sfx - s_knownSfx );
 	}
 
-	if ( strlen( name ) >= MAX_QPATH ) {
-		Com_Printf( S_COLOR_RED"Sound name exceeds MAX_QPATH - %s\n", name );
+	if ( !name || !name[0] || strlen( name ) >= MAX_QPATH )
+	{
+		if ( name && strlen( name ) >= MAX_QPATH )
+			Com_Printf( S_COLOR_RED "Sound name exceeds MAX_QPATH - %s\n", name );
 		return 0;
 	}
 
-	sfx = S_FindName( name );
-
-	SND_TouchSFX(sfx);
+	sfx_t *sfx = S_FindName( name );
+	SND_TouchSFX( sfx );
 
 	if ( sfx->bDefaultSound )
 		return 0;
 
-	{
-		if ( sfx->pSoundData )
-		{
-			return sfx - s_knownSfx;
-		}
-	}
+	if ( sfx->alBuffer )
+		return (sfxHandle_t)( sfx - s_knownSfx );
 
 	sfx->bInMemory = false;
+	S_memoryLoad( sfx );
 
-	S_memoryLoad(sfx);
-
-	if ( sfx->bDefaultSound ) {
+	if ( sfx->bDefaultSound )
+	{
 #ifndef FINAL_BUILD
 		Com_DPrintf( S_COLOR_YELLOW "WARNING: could not find %s - using default\n", sfx->sSoundName );
 #endif
 		return 0;
 	}
 
-	return sfx - s_knownSfx;
+	return (sfxHandle_t)( sfx - s_knownSfx );
 }
 
-void S_memoryLoad(sfx_t	*sfx)
+void S_memoryLoad( sfx_t *sfx )
 {
-	// load the sound file...
-	//
 	if ( !S_LoadSound( sfx ) )
-	{
-//		Com_Printf( S_COLOR_YELLOW "WARNING: couldn't load sound: %s\n", sfx->sSoundName );
 		sfx->bDefaultSound = true;
-	}
 	sfx->bInMemory = true;
 }
 
-//=============================================================================
-static qboolean S_CheckChannelStomp( int chan1, int chan2 )
-{
-	{
-		if ( chan1 == chan2 )
-		{
-			return qtrue;
-		}
-	}
-
-	if ( ( chan1 == CHAN_VOICE || chan1 == CHAN_VOICE_ATTEN || chan1 == CHAN_VOICE_GLOBAL  ) && ( chan2 == CHAN_VOICE || chan2 == CHAN_VOICE_ATTEN || chan2 == CHAN_VOICE_GLOBAL ) )
-	{
-		return qtrue;
-	}
-
-	return qfalse;
-}
-
-/*
-=================
-S_PickChannel
-=================
-*/
-channel_t *S_PickChannel(int entnum, int entchannel)
-{
-    int			ch_idx;
-	channel_t	*ch, *firstToDie;
-	qboolean	foundChan = qfalse;
-
-
-	if ( entchannel<0 ) {
-		Com_Error (ERR_DROP, "S_PickChannel: entchannel<0");
-	}
-
-	// Check for replacement sound, or find the best one to replace
-
-    firstToDie = &s_channels[0];
-
-	for ( int pass = 0; (pass < ((entchannel == CHAN_AUTO || entchannel == CHAN_LESS_ATTEN)?1:2)) && !foundChan; pass++ )
-	{
-		for (ch_idx = 0, ch = &s_channels[0]; ch_idx < MAX_CHANNELS ; ch_idx++, ch++ )
-		{
-			if ( entchannel == CHAN_AUTO || entchannel == CHAN_LESS_ATTEN || pass > 0 )
-			{//if we're on the second pass, just find the first open chan
-				if ( !ch->thesfx )
-				{//grab the first open channel
-					firstToDie = ch;
-					break;
-				}
-
-			}
-			else if ( ch->entnum == entnum && S_CheckChannelStomp( ch->entchannel, entchannel ) )
-			{
-				// always override sound from same entity
-				if ( s_show->integer == 1 && ch->thesfx ) {
-					Com_Printf( S_COLOR_YELLOW"...overrides %s\n", ch->thesfx->sSoundName );
-					ch->thesfx = 0;	//just to clear the next error msg
-				}
-				firstToDie = ch;
-				foundChan = qtrue;
-				break;
-			}
-
-			// don't let anything else override local player sounds
-			if ( ch->entnum == listener_number 	&& entnum != listener_number && ch->thesfx) {
-				continue;
-			}
-
-			// don't override loop sounds
-			if ( ch->loopSound ) {
-				continue;
-			}
-
-			if ( ch->startSample < firstToDie->startSample ) {
-				firstToDie = ch;
-			}
-		}
-	}
-
-	if ( s_show->integer == 1 && firstToDie->thesfx ) {
-		Com_Printf( S_COLOR_RED"***kicking %s\n", firstToDie->thesfx->sSoundName );
-	}
-
-	Channel_Clear(firstToDie);	// memset(firstToDie, 0, sizeof(*firstToDie));
-
-	return firstToDie;
-}
-
-/*
-	For use with Open AL
-
-	Allows more than one sound of the same type to emanate from the same entity - sounds much better
-	on hardware this way esp. rapid fire modes of weapons!
-*/
-
-/*
-=================
-S_SpatializeOrigin
-
-Used for spatializing s_channels
-=================
-*/
-static void S_SpatializeOrigin (const vec3_t origin, float master_vol, int *left_vol, int *right_vol, soundChannel_t channel)
-{
-    vec_t		dot;
-    vec_t		dist;
-    vec_t		lscale, rscale, scale;
-    vec3_t		source_vec;
-	float		dist_mult = SOUND_ATTENUATE;
-
-	// calculate stereo seperation and distance attenuation
-	VectorSubtract(origin, listener_origin, source_vec);
-
-	dist = VectorNormalize(source_vec);
-	if ( channel == CHAN_VOICE )
-	{
-		dist -= SOUND_FULLVOLUME * 3.0f;
-//		dist_mult = VOICE_ATTENUATE;	// tweak added (this fixes an NPC dialogue "in your ears" bug, but we're not sure if it'll make a bunch of others fade too early. Too close to shipping...)
-	}
-	else if ( channel == CHAN_LESS_ATTEN )
-	{
-		dist -= SOUND_FULLVOLUME * 5.0f; // maybe is too large
-	}
-	else if ( channel == CHAN_VOICE_ATTEN )
-	{
-		dist -= SOUND_FULLVOLUME * 1.35f; // used to be 0.15f, dropped off too sharply - dmv
-		dist_mult = VOICE_ATTENUATE;
-	}
-	else if ( channel == CHAN_VOICE_GLOBAL )
-	{
-		dist = -1;
-	}
-	else	// use normal attenuation.
-	{
-		dist -= SOUND_FULLVOLUME;
-	}
-
-	if (dist < 0)
-	{
-		dist = 0;			// close enough to be at full volume
-	}
-	dist *= dist_mult;		// different attenuation levels
-
-	dot = -DotProduct(listener_axis[1], source_vec);
-
-	if (dma.channels == 1)	// || !dist_mult)
-	{ // no attenuation = no spatialization
-		rscale = SOUND_FMAXVOL;
-		lscale = SOUND_FMAXVOL;
-	}
-	else
-	{
-		//rscale = 0.5 * (1.0 + dot);
-		//lscale = 0.5 * (1.0 - dot);
-		rscale = s_separation->value + ( 1.0f - s_separation->value ) * dot;
-		lscale = s_separation->value - ( 1.0f - s_separation->value ) * dot;
-		if ( rscale < 0 )
-		{
-			rscale = 0;
-		}
-		if ( lscale < 0 )
-		{
-			lscale = 0;
-		}
-	}
-
-	// add in distance effect
-	scale = (1.0f - dist) * rscale;
-	*right_vol = (int) (master_vol * scale);
-	if (*right_vol < 0)
-	{
-		*right_vol = 0;
-	}
-
-	scale = (1.0f - dist) * lscale;
-	*left_vol = (int) (master_vol * scale);
-	if (*left_vol < 0)
-	{
-		*left_vol = 0;
-	}
-}
-
 // =======================================================================
-// Start a sound effect
+// Deterministic voice timing & lip-sync (DET-03 / DET-04)
 // =======================================================================
 
-/*
-====================
-S_StartAmbientSound
-
-Starts an ambient, 'one-shot" sound.
-====================
-*/
-
-void S_StartAmbientSound( const vec3_t origin, int entityNum, unsigned char volume, sfxHandle_t sfxHandle )
-{
-	channel_t	*ch;
-	/*const*/ sfx_t *sfx;
-
-	if ( !s_soundStarted || s_soundMuted ) {
-		return;
-	}
-	if ( !origin && ( entityNum < 0 || entityNum >= MAX_GENTITIES ) )
-		Com_Error( ERR_DROP, "S_StartAmbientSound: bad entitynum %i", entityNum );
-
-	if ( sfxHandle < 0 || sfxHandle >= s_numSfx )
-		Com_Error( ERR_DROP, "S_StartAmbientSound: handle %i out of range", sfxHandle );
-
-	sfx = &s_knownSfx[ sfxHandle ];
-	if (sfx->bInMemory == qfalse){
-		S_memoryLoad(sfx);
-	}
-	SND_TouchSFX(sfx);
-
-
-	if ( s_show->integer == 1 ) {
-		Com_Printf( "%i : %s on (%d) Ambient\n", s_paintedtime, sfx->sSoundName, entityNum );
-	}
-
-	// pick a channel to play on
-	ch = S_PickChannel( entityNum, CHAN_AMBIENT );
-	if (!ch) {
-		return;
-	}
-
-	if (origin)
-	{
-		VectorCopy (origin, ch->origin);
-		ch->fixed_origin = qtrue;
-	}
-	else
-	{
-		ch->fixed_origin = qfalse;
-	}
-
-	ch->master_vol = volume;
-	ch->entnum = entityNum;
-	ch->entchannel = CHAN_AMBIENT;
-	ch->thesfx = sfx;
-	ch->startSample = START_SAMPLE_IMMEDIATE;
-
-	ch->leftvol = ch->master_vol;		// these will get calced at next spatialize
-	ch->rightvol = ch->master_vol;		// unless the game isn't running
-
-	if (sfx->eSoundCompressionMethod == ct_MP3)
-	{
-		S_CodecStreamOpen(ch->stream, sfx->pSoundData, sfx->iCompressedDataLen, qfalse);
-		//ch->stream->writePos = 0; // These will be zero from the memset in S_PickChannel(), but keep them here for reference...
-		//ch->stream->windowPos= 0; //
-	}
-	else
-	{
-		S_CodecStreamClose(ch->stream);
-	}
-}
-
-/*
-====================
-S_StartSound
-
-Validates the parms and ques the sound up
-if pos is NULL, the sound will be dynamically sourced from the entity
-Entchannel 0 will never override a playing sound
-====================
-*/
-// The length of a voice line, for the game (s_entityVoiceStartMs). Handle 0 is
-// a sound that did not load or was never named, and waits one millisecond
-// whether the sound is on or off; everything else waits as long as its file.
 static void S_LatchVoice( int entityNum, soundChannel_t entchannel, sfxHandle_t sfxHandle )
 {
-	if ( ( entchannel == CHAN_VOICE || entchannel == CHAN_VOICE_ATTEN || entchannel == CHAN_VOICE_GLOBAL )
-		&& entityNum >= 0 && entityNum < MAX_GENTITIES )
+	if ( S_IsVoiceChannel( entchannel ) && entityNum >= 0 && entityNum < MAX_GENTITIES )
 	{
 		const int ms = ( sfxHandle > 0 && sfxHandle < s_numSfx )
-			? S_VoiceLengthMs( &s_knownSfx[ sfxHandle ] ) : 0;
-		s_entityVoiceStartMs[ entityNum ] = ms > 0 ? ms : 1;
-		s_entityVoiceSfx[ entityNum ] = sfxHandle;
+			? S_VoiceLengthMs( &s_knownSfx[sfxHandle] ) : 0;
+		s_entityVoiceStartMs[entityNum] = ms > 0 ? ms : 1;
+		s_entityVoiceSfx[entityNum]     = sfxHandle;
 	}
 }
 
-/*
-=================
-S_VoiceRung
-
-How open a talking mouth is: 0 not talking, -1 talking through a quiet
-stretch, 1..4 the talk poses. msLeft is the game's own count of what is left
-of the line (gentity_t::voiceEndTime - level.time), so the answer follows the
-game's clock and the line's file, never the mixer. DET-04, S_VoiceEnvelope.
-=================
-*/
 int S_VoiceRung( int entityNum, int msLeft )
 {
-	if ( msLeft <= 0 || entityNum < 0 || entityNum >= MAX_GENTITIES ) {
+	if ( msLeft <= 0 || entityNum < 0 || entityNum >= MAX_GENTITIES )
 		return 0;
-	}
-	const sfxHandle_t h = s_entityVoiceSfx[ entityNum ];
-	if ( h <= 0 || h >= s_numSfx ) {
-		return 1;	// talking, but the line is not known here (a game loaded mid-sentence)
-	}
-	sfx_t *sfx = &s_knownSfx[ h ];
+	const sfxHandle_t h = s_entityVoiceSfx[entityNum];
+	if ( h <= 0 || h >= s_numSfx )
+		return 1;
+	sfx_t *sfx = &s_knownSfx[h];
 	const int len = S_VoiceLengthMs( sfx );
-	if ( len <= 0 || !S_VoiceEnvelope( sfx ) ) {
+	if ( len <= 0 || !S_VoiceEnvelope( sfx ) )
 		return 1;
-	}
 	const int elapsed = len - msLeft;
-	if ( elapsed < 0 ) {
-		return 1;	// the frame between a new line starting and the game taking it
-	}
-	const int bin = elapsed / VOICE_ENVELOPE_MS;
-	if ( bin >= sfx->iVoiceEnvelopeBins ) {
-		return -1;
-	}
-	const float total = (float)sfx->pVoiceEnvelope[ bin ];
-	const float range = sfx->fVoiceVolRange;
-	const float t1 = s_lip_threshold_1 ? s_lip_threshold_1->value : 0.3f;
-	const float t2 = s_lip_threshold_2 ? s_lip_threshold_2->value : 4.0f;
-	const float t3 = s_lip_threshold_3 ? s_lip_threshold_3->value : 6.0f;
-	const float t4 = s_lip_threshold_4 ? s_lip_threshold_4->value : 8.0f;
-	if ( total < range * t1 ) {
-		return -1;
-	}
-	if ( total < range * t2 ) {
+	if ( elapsed < 0 )
 		return 1;
-	}
-	if ( total < range * t3 ) {
-		return 2;
-	}
-	if ( total < range * t4 ) {
-		return 3;
-	}
+	const int bin = elapsed / VOICE_ENVELOPE_MS;
+	if ( bin >= sfx->iVoiceEnvelopeBins )
+		return -1;
+
+	const float total = (float)sfx->pVoiceEnvelope[bin];
+	const float range = sfx->fVoiceVolRange;
+	const float t1    = s_lip_threshold_1 ? s_lip_threshold_1->value : 0.3f;
+	const float t2    = s_lip_threshold_2 ? s_lip_threshold_2->value : 4.0f;
+	const float t3    = s_lip_threshold_3 ? s_lip_threshold_3->value : 6.0f;
+	const float t4    = s_lip_threshold_4 ? s_lip_threshold_4->value : 8.0f;
+	if ( total < range * t1 ) return -1;
+	if ( total < range * t2 ) return 1;
+	if ( total < range * t3 ) return 2;
+	if ( total < range * t4 ) return 3;
 	return 4;
 }
 
-void S_StartSound(const vec3_t origin, int entityNum, soundChannel_t entchannel, sfxHandle_t sfxHandle )
-{
-	channel_t	*ch;
-	/*const*/ sfx_t *sfx;
+// =======================================================================
+// One-shot & ambient sound playback (3D OpenAL source pool)
+// =======================================================================
 
-	if ( !s_soundStarted ) {
-		// No mixer, and the line was said all the same.
+static void S_StartOneShot( const vec3_t origin, int entityNum, soundChannel_t entchannel,
+	int masterVol, sfxHandle_t sfxHandle )
+{
+	sfx_t *sfx = &s_knownSfx[sfxHandle];
+	if ( !sfx->alBuffer )
+		return;
+
+	const bool isVoice    = S_IsVoiceChannel( entchannel );
+	const bool isListener = ( !origin && entityNum == listener_number );
+	const bool isLocalUI  = S_IsLocalNonDiegeticChannel( entchannel );
+	const bool relative   = isLocalUI || isListener;
+
+	float refDist = SOUND_FULLVOLUME, maxDist = SOUND_FULLVOLUME + ( 1.0f / SOUND_ATTENUATE );
+	S_ChannelAttenuation( entchannel, &refDist, &maxDist );
+
+	df3::al::PlayParams p;
+	p.buffer        = sfx->alBuffer;
+	p.entityNum     = entityNum;
+	p.channel       = (int)entchannel;
+	p.refDist       = refDist;
+	p.maxDist       = maxDist;
+	p.relative      = relative;
+	p.looping       = false;
+	p.isVoice       = isVoice;
+	p.isListener    = isListener;
+	p.fixedOrigin   = ( origin != NULL );
+	p.isAmbientLoop = false;
+	p.sendReverb    = !isLocalUI;
+	p.tag           = (uint32_t)sfxHandle;
+
+	if ( !relative )
+	{
+		const float *srcPos = origin ? origin : s_entityPosition[entityNum];
+		p.pos[0] = srcPos[0];
+		p.pos[1] = srcPos[1];
+		p.pos[2] = srcPos[2];
+
+		// Skip non-voice sounds already beyond maxDist so distant events don't thrash the pool.
+		if ( !isVoice )
+		{
+			const float dx = p.pos[0] - listener_origin[0];
+			const float dy = p.pos[1] - listener_origin[1];
+			const float dz = p.pos[2] - listener_origin[2];
+			if ( dx * dx + dy * dy + dz * dz >= maxDist * maxDist )
+				return;
+		}
+	}
+
+	const float masterScale = (float)masterVol / 255.0f;
+	const float busVol      = isVoice ? S_ClampVol( s_volumeVoice ) : S_ClampVol( s_volume );
+	p.gain = masterScale * busVol;
+
+	df3::al::StompPredicate stomp =
+		( entchannel == CHAN_AUTO || entchannel == CHAN_LESS_ATTEN ) ? nullptr : S_CheckChannelStomp;
+
+	const int slot = df3::al::PlaySource( p, stomp );
+	if ( slot >= 0 && slot < kMaxTrackedSlots )
+		s_slotMasterScale[slot] = masterScale;
+}
+
+void S_StartAmbientSound( const vec3_t origin, int entityNum, unsigned char volume, sfxHandle_t sfxHandle )
+{
+	if ( !s_soundStarted || s_soundMuted )
+		return;
+	if ( !origin && ( entityNum < 0 || entityNum >= MAX_GENTITIES ) )
+		Com_Error( ERR_DROP, "S_StartAmbientSound: bad entitynum %i", entityNum );
+	if ( sfxHandle < 0 || sfxHandle >= s_numSfx )
+		Com_Error( ERR_DROP, "S_StartAmbientSound: handle %i out of range", sfxHandle );
+
+	sfx_t *sfx = &s_knownSfx[sfxHandle];
+	if ( !sfx->bInMemory )
+		S_memoryLoad( sfx );
+	SND_TouchSFX( sfx );
+
+	if ( s_show->integer == 1 )
+		Com_Printf( "%s on (%d) Ambient\n", sfx->sSoundName, entityNum );
+
+	if ( volume == 0 )
+		return;
+
+	S_StartOneShot( origin, entityNum, CHAN_AMBIENT, (int)volume, sfxHandle );
+}
+
+void S_StartSound( const vec3_t origin, int entityNum, soundChannel_t entchannel, sfxHandle_t sfxHandle )
+{
+	if ( !s_soundStarted )
+	{
 		S_LatchVoice( entityNum, entchannel, sfxHandle );
 		return;
 	}
-
-	if ( !origin && ( entityNum < 0 || entityNum >= MAX_GENTITIES ) ) {
+	if ( !origin && ( entityNum < 0 || entityNum >= MAX_GENTITIES ) )
 		Com_Error( ERR_DROP, "S_StartSound: bad entitynum %i", entityNum );
-	}
-
-	if ( sfxHandle < 0 || sfxHandle >= s_numSfx ) {
+	if ( sfxHandle < 0 || sfxHandle >= s_numSfx )
 		Com_Error( ERR_DROP, "S_StartSound: handle %i out of range", sfxHandle );
-	}
 
-	sfx = &s_knownSfx[ sfxHandle ];
-	if (sfx->bInMemory == qfalse){
-		S_memoryLoad(sfx);
-	}
-	SND_TouchSFX(sfx);
+	sfx_t *sfx = &s_knownSfx[sfxHandle];
+	if ( !sfx->bInMemory )
+		S_memoryLoad( sfx );
+	SND_TouchSFX( sfx );
 
-	if ( s_show->integer == 1 ) {
-		Com_Printf( "%i : %s for ent %d, chan=%d\n", s_paintedtime, sfx->sSoundName, entityNum, entchannel );
-	}
+	if ( s_show->integer == 1 )
+		Com_Printf( "%s for ent %d, chan=%d\n", sfx->sSoundName, entityNum, entchannel );
 
-	// Before a channel is picked, and before the mute below: whether the line
-	// was SAID is the game's business, whether a channel was free for it or the
-	// window had focus is the mixer's. See s_entityVoiceStartMs.
+	// Always latch deterministic voice timing before mute or channel checks (DET-03).
 	S_LatchVoice( entityNum, entchannel, sfxHandle );
 
-	if ( s_soundMuted ) {
+	if ( s_soundMuted )
 		return;
-	}
 
-	// pick a channel to play on
+	int masterVol = SOUND_MAXVOL;
+	if ( entchannel < CHAN_AMBIENT && entityNum == listener_number )
+		masterVol = (int)( SOUND_MAXVOL * SOUND_FMAXVOL );
 
-	ch = S_PickChannel( entityNum, entchannel );
-	if (!ch) {
-		return;
-	}
-
-	if (origin) {
-		VectorCopy (origin, ch->origin);
-		ch->fixed_origin = qtrue;
-	} else {
-		ch->fixed_origin = qfalse;
-	}
-
-	ch->master_vol = SOUND_MAXVOL;	//FIXME: Um.. control?
-	ch->entnum = entityNum;
-	ch->entchannel = entchannel;
-	ch->thesfx = sfx;
-	ch->startSample = START_SAMPLE_IMMEDIATE;
-
-	ch->leftvol = ch->master_vol;		// these will get calced at next spatialize
-	ch->rightvol = ch->master_vol;		// unless the game isn't running
-
-	if (entchannel < CHAN_AMBIENT && entityNum == listener_number) {	//only do it for body sounds not local sounds
-		ch->master_vol = SOUND_MAXVOL * SOUND_FMAXVOL;	//this won't be attenuated so let it scale down
-	}
-
-	if (sfx->eSoundCompressionMethod == ct_MP3)
-	{
-		S_CodecStreamOpen(ch->stream, sfx->pSoundData, sfx->iCompressedDataLen, qfalse);
-		//ch->stream->writePos = 0; // These will be zero from the memset in S_PickChannel(), but keep them here for reference...
-		//ch->stream->windowPos= 0; //
-	}
-	else
-	{
-		S_CodecStreamClose(ch->stream);
-	}
+	S_StartOneShot( origin, entityNum, entchannel, masterVol, sfxHandle );
 }
 
-/*
-==================
-S_StartLocalSound
-==================
-*/
-void S_StartLocalSound( sfxHandle_t sfxHandle, int channelNum ) {
-	if ( !s_soundStarted || s_soundMuted ) {
-		return;
-	}
-
-	if ( sfxHandle < 0 || sfxHandle >= s_numSfx ) {
-		Com_Error( ERR_DROP, "S_StartLocalSound: handle %i out of range", sfxHandle );
-	}
-
-	S_StartSound (NULL, listener_number, (soundChannel_t)channelNum, sfxHandle );
-}
-
-/*
-==================
-S_StartLocalLoopingSound
-==================
-*/
-void S_StartLocalLoopingSound( sfxHandle_t sfxHandle) {
-	vec3_t nullVec = {0,0,0};
-
-	if ( !s_soundStarted || s_soundMuted ) {
-		return;
-	}
-
-	if ( sfxHandle < 0 || sfxHandle >= s_numSfx ) {
-		Com_Error( ERR_DROP, "S_StartLocalLoopingSound: handle %i out of range", sfxHandle );
-	}
-
-	S_AddLoopingSound( listener_number, nullVec, nullVec, sfxHandle );
-
-}
-
-// returns length in milliseconds of supplied sound effect...  (else 0 for bad handle now)
-//
-float S_GetSampleLengthInMilliSeconds( sfxHandle_t sfxHandle)
+void S_StartLocalSound( sfxHandle_t sfxHandle, int channelNum )
 {
-	sfx_t *sfx;
+	if ( !s_soundStarted || s_soundMuted )
+		return;
+	if ( sfxHandle < 0 || sfxHandle >= s_numSfx )
+		Com_Error( ERR_DROP, "S_StartLocalSound: handle %i out of range", sfxHandle );
+	S_StartSound( NULL, listener_number, (soundChannel_t)channelNum, sfxHandle );
+}
 
-	if (!s_soundStarted)
-	{	//we have no sound, so let's just make a reasonable guess
-		return 512 * 1000;
-	}
+void S_StartLocalLoopingSound( sfxHandle_t sfxHandle )
+{
+	vec3_t nullVec = { 0, 0, 0 };
+	if ( !s_soundStarted || s_soundMuted )
+		return;
+	if ( sfxHandle < 0 || sfxHandle >= s_numSfx )
+		Com_Error( ERR_DROP, "S_StartLocalLoopingSound: handle %i out of range", sfxHandle );
+	S_AddLoopingSound( listener_number, nullVec, nullVec, sfxHandle );
+}
 
+float S_GetSampleLengthInMilliSeconds( sfxHandle_t sfxHandle )
+{
+	if ( !s_soundStarted )
+		return 512.0f * 1000.0f;
 	if ( sfxHandle < 0 || sfxHandle >= s_numSfx )
 		return 0.0f;
 
-	sfx = &s_knownSfx[ sfxHandle ];
-
-	float f = (float)sfx->iSoundLengthInSamples / (float)dma.speed;
-
-	return (f * 1000);
+	const sfx_t *sfx = &s_knownSfx[sfxHandle];
+	if ( sfx->iSampleRate <= 0 || sfx->iSoundLengthInSamples <= 0 )
+		return 0.0f;
+	return ( (float)sfx->iSoundLengthInSamples * 1000.0f ) / (float)sfx->iSampleRate;
 }
 
-/*
-==================
-S_ClearSoundBuffer
-
-If we are about to perform file access, clear the buffer
-so sound doesn't stutter.
-==================
-*/
-void S_ClearSoundBuffer( void ) {
-	int		clear;
-
-	if ( !s_soundStarted || s_soundMuted ) {
-		return;
-	}
-	s_rawend = 0;
-
-	{
-		if (dma.samplebits == 8)
-			clear = 0x80;
-		else
-			clear = 0;
-
-		SNDDMA_BeginPainting ();
-		if (dma.buffer)
-			memset(dma.buffer, clear, dma.samples * dma.samplebits/8);
-		SNDDMA_Submit ();
-	}
-}
-
-// kinda kludgy way to stop a special-use sfx_t playing...
-//
-void S_CIN_StopSound(sfxHandle_t sfxHandle)
+// No-op: OpenAL discrete sources and streaming queues do not stutter on disk I/O
+// (kept for files.cpp / cl_main.cpp / qcommon.h callers).
+void S_ClearSoundBuffer( void )
 {
-	if ( sfxHandle < 0 || sfxHandle >= s_numSfx ) {
+}
+
+void S_CIN_StopSound( sfxHandle_t sfxHandle )
+{
+	if ( sfxHandle < 0 || sfxHandle >= s_numSfx )
 		Com_Error( ERR_DROP, "S_CIN_StopSound: handle %i out of range", sfxHandle );
-	}
 
-	sfx_t *sfx = &s_knownSfx[ sfxHandle ];
-	channel_t *ch = s_channels;
-	int i;
-
-	for ( i = 0; i < MAX_CHANNELS ; i++, ch++ )
-	{
-		if ( !ch->thesfx || (ch->leftvol<0.25 && ch->rightvol<0.25 )) {
-			continue;
-		}
-		if (ch->thesfx == sfx)
-		{
-			SND_FreeSFXMem(ch->thesfx);	// heh, may as well...
-			ch->thesfx = NULL;
-			S_CodecStreamClose(ch->stream);
-			break;
-		}
-	}
+	df3::al::StopSourcesWithTag( (uint32_t)sfxHandle );
+	SND_FreeSFXMem( &s_knownSfx[sfxHandle] );
 }
 
-/*
-==================
-S_StopAllSounds
-==================
-*/
-void S_StopSounds(void)
+void S_StopSounds( void )
 {
-	if ( !s_soundStarted ) {
+	if ( !s_soundStarted )
 		return;
-	}
 
-	// stop looping sounds
 	S_ClearLoopingSounds();
-
-		memset(s_channels, 0, sizeof(s_channels));
-		S_WireChannelStreams();
-
-	memset(s_entityVoiceStartMs, 0, sizeof(s_entityVoiceStartMs));
-	memset(s_entityVoiceSfx, 0, sizeof(s_entityVoiceSfx));
-
-	S_ClearSoundBuffer ();
+	df3::al::StopAllPoolSources();
+	df3::al::ResetRawStream();
+	memset( s_slotMasterScale, 0, sizeof( s_slotMasterScale ) );
+	memset( s_entityVoiceStartMs, 0, sizeof( s_entityVoiceStartMs ) );
+	memset( s_entityVoiceSfx, 0, sizeof( s_entityVoiceSfx ) );
 }
 
-/*
-==================
-S_StopAllSounds
- and music
-==================
-*/
-void S_StopAllSounds(void) {
-	if ( !s_soundStarted ) {
+void S_StopAllSounds( void )
+{
+	if ( !s_soundStarted )
 		return;
-	}
-	// stop the background music
 	S_StopBackgroundTrack();
-
 	S_StopSounds();
 }
 
-/*
-==============================================================
+// =======================================================================
+// Continuous looping sounds (persistent OpenAL loop sources reconciled
+// per frame in S_Respatialize so hums never restart at frame 0)
+// =======================================================================
 
-continuous looping sounds are added each frame
-
-==============================================================
-*/
-
-/*
-==================
-S_ClearLoopingSounds
-
-==================
-*/
 void S_ClearLoopingSounds( void )
 {
 	numLoopSounds = 0;
 }
 
-/*
-==================
-S_LoopSoundIsSilent
-
-A looping sound with no samples in it, and what to do about it.
-
-S_RegisterSound answers 0 for a sound it could not load, and s_knownSfx[0] is
-the placeholder registered at startup: name "sound/null", no samples. So a
-missing .mp3 does not fail at registration - it arrives here, one frame later,
-as a perfectly valid handle to nothing.
-
-Both looping entry points used to call Com_Error( ERR_DROP ) on it, and the
-asymmetry is the argument against that: S_StartSound takes the same handle for
-the same missing file and simply plays nothing. One missing ambient hum
-therefore ended the level, while the same file missing from a door made no
-difference at all.
-
-Measured on the real yavin1 with only the speech assets present: "ERROR:
-sound/null has length 0", and the map died between spawning its entities and
-drawing its first frame.
-
-Once per sound, so a looping ambient in a hundred places says it a hundred times
-minus ninety-nine.
-==================
-*/
 static qboolean S_LoopSoundIsSilent( sfx_t *sfx )
 {
-	if ( sfx->iSoundLengthInSamples ) {
+	if ( sfx->iSoundLengthInSamples > 0 && sfx->alBuffer )
 		return qfalse;
-	}
 
-	if ( !sfx->bReported ) {
+	if ( !sfx->bReported )
+	{
 		sfx->bReported = true;
-		Com_Printf( S_COLOR_YELLOW "WARNING: looping sound %s has no samples "
-			"- not played\n", sfx->sSoundName );
+		Com_Printf( S_COLOR_YELLOW "WARNING: looping sound %s has no samples - not played\n",
+			sfx->sSoundName );
 	}
 	return qtrue;
 }
 
-/*
-==================
-S_AddLoopingSound
-
-Called during entity generation for a frame
-Include velocity in case I get around to doing doppler...
-==================
-*/
-void S_AddLoopingSound( int entityNum, const vec3_t origin, const vec3_t velocity, sfxHandle_t sfxHandle, soundChannel_t chan ) {
-	/*const*/ sfx_t *sfx;
-
-  	if ( !s_soundStarted || s_soundMuted ) {
+void S_AddLoopingSound( int entityNum, const vec3_t origin, const vec3_t /*velocity*/,
+	sfxHandle_t sfxHandle, soundChannel_t chan )
+{
+	if ( !s_soundStarted || s_soundMuted )
 		return;
-	}
-	if ( numLoopSounds >= MAX_LOOP_SOUNDS ) {
-		//assert(numLoopSounds<MAX_LOOP_SOUNDS);
+	if ( numLoopSounds >= MAX_LOOP_SOUNDS )
+	{
 #ifndef FINAL_BUILD
-		Com_Printf( "S_AddLoopingSound: MAX_LOOP_SOUNDS\n");
+		Com_Printf( "S_AddLoopingSound: MAX_LOOP_SOUNDS\n" );
 #endif
 		return;
 	}
-
-	if ( sfxHandle < 0 || sfxHandle >= s_numSfx ) {
+	if ( sfxHandle < 0 || sfxHandle >= s_numSfx )
 		Com_Error( ERR_DROP, "S_AddLoopingSound: handle %i out of range", sfxHandle );
-	}
 
-	sfx = &s_knownSfx[ sfxHandle ];
-	if (!sfx->bInMemory){
-		S_memoryLoad(sfx);
-	}
-	SND_TouchSFX(sfx);
+	sfx_t *sfx = &s_knownSfx[sfxHandle];
+	if ( !sfx->bInMemory )
+		S_memoryLoad( sfx );
+	SND_TouchSFX( sfx );
 
-	// A sound with no samples is skipped, not fatal. See S_LoopSoundIsSilent.
-	if ( S_LoopSoundIsSilent( sfx ) ) {
+	if ( S_LoopSoundIsSilent( sfx ) )
 		return;
-	}
-	assert(sfx->eSoundCompressionMethod != ct_MP3);
-	VectorCopy( origin, loopSounds[numLoopSounds].origin );
-//	VectorCopy( velocity, loopSounds[numLoopSounds].velocity );
-	loopSounds[numLoopSounds].sfx = sfx;
-	loopSounds[numLoopSounds].volume = SOUND_MAXVOL;
-	loopSounds[numLoopSounds].entnum = entityNum;
-	loopSounds[numLoopSounds].entchan = chan;
-	numLoopSounds++;
+
+	loopSound_t &ls = loopSounds[numLoopSounds++];
+	VectorCopy( origin, ls.origin );
+	ls.sfx       = sfx;
+	ls.volume    = SOUND_MAXVOL;
+	ls.entnum    = entityNum;
+	ls.entchan   = chan;
+	ls.isAmbient = qfalse;
 }
 
-/*
-==================
-S_AddAmbientLoopingSound
-==================
-*/
 void S_AddAmbientLoopingSound( const vec3_t origin, unsigned char volume, sfxHandle_t sfxHandle )
 {
-	/*const*/ sfx_t *sfx;
-
-	if ( !s_soundStarted || s_soundMuted ) {
+	if ( !s_soundStarted || s_soundMuted )
 		return;
-	}
-	if ( numLoopSounds >= MAX_LOOP_SOUNDS ) {
+	if ( numLoopSounds >= MAX_LOOP_SOUNDS )
 		return;
-	}
+	if ( sfxHandle < 0 || sfxHandle >= s_numSfx )
+		Com_Error( ERR_DROP, "S_AddAmbientLoopingSound: handle %i out of range", sfxHandle );
 
+	sfx_t *sfx = &s_knownSfx[sfxHandle];
+	if ( !sfx->bInMemory )
+		S_memoryLoad( sfx );
+	SND_TouchSFX( sfx );
 
-	if ( sfxHandle < 0 || sfxHandle >= s_numSfx ) {
-		Com_Error( ERR_DROP, "S_StartSound: handle %i out of range", sfxHandle );
-	}
-
-	sfx = &s_knownSfx[ sfxHandle ];
-	if (sfx->bInMemory == qfalse){
-		S_memoryLoad(sfx);
-	}
-	SND_TouchSFX(sfx);
-
-	// A sound with no samples is skipped, not fatal. See S_LoopSoundIsSilent.
-	if ( S_LoopSoundIsSilent( sfx ) ) {
+	if ( S_LoopSoundIsSilent( sfx ) )
 		return;
-	}
-	VectorCopy( origin, loopSounds[numLoopSounds].origin );
-	loopSounds[numLoopSounds].sfx = sfx;
-	assert(sfx->eSoundCompressionMethod != ct_MP3);
 
-	//TODO: Calculate the distance falloff
-	loopSounds[numLoopSounds].volume = volume;
-	numLoopSounds++;
+	loopSound_t &ls = loopSounds[numLoopSounds++];
+	VectorCopy( origin, ls.origin );
+	ls.sfx       = sfx;
+	ls.volume    = volume;
+	ls.entnum    = -1;
+	ls.entchan   = CHAN_AMBIENT;
+	ls.isAmbient = qtrue;
 }
 
-/*
-==================
-S_AddLoopSounds
-
-Spatialize all of the looping sounds.
-All sounds are on the same cycle, so any duplicates can just
-sum up the channel multipliers.
-==================
-*/
-void S_AddLoopSounds (void)
+static void S_ReconcileLoopSounds( void )
 {
-	int			i, j;
-	int			left, right, left_total, right_total;
-	channel_t	*ch;
-	loopSound_t	*loop, *loop2;
-	static int	loopFrame;
+	const int cap    = df3::al::PoolCapacity();
+	const float sfxV = S_ClampVol( s_volume );
 
-	loopFrame++;
-	for ( i = 0 ; i < numLoopSounds ; i++) {
-		loop = &loopSounds[i];
-		if ( loop->mergeFrame == loopFrame ) {
-			continue;	// already merged into an earlier sound
-		}
-
-		// find the total contribution of all sounds of this type
-		left_total = right_total = 0;
-
-		for ( j = i ; j < numLoopSounds ; j++) {
-			loop2 = &loopSounds[j];
-			if ( loop2->sfx != loop->sfx ) {
-				continue;
-			}
-			loop2->mergeFrame = loopFrame;	// don't check this again later
-
-			S_SpatializeOrigin( loop2->origin, loop2->volume, &left, &right, loop2->entchan);
-
-			left_total += left;
-			right_total += right;
-		}
-
-		if (left_total == 0 && right_total == 0)
-			continue;		// not audible
-
-		// allocate a channel
-		ch = S_PickChannel(0, 0);
-		if (!ch)
-			return;
-
-		if (left_total > SOUND_MAXVOL)
-			left_total = SOUND_MAXVOL;
-		if (right_total > SOUND_MAXVOL)
-			right_total = SOUND_MAXVOL;
-		ch->leftvol = left_total;
-		ch->rightvol = right_total;
-		ch->loopSound = qtrue;	// remove next frame
-		ch->thesfx = loop->sfx;
-
-		// you cannot use MP3 files here because they offer only streaming access, not random
-		//
-		if (loop->sfx->eSoundCompressionMethod == ct_MP3)
-		{
-			Com_Error( ERR_DROP, "S_AddLoopSounds(): Cannot use streamed MP3 files here for random access (%s)\n",loop->sfx->sSoundName );
-		}
-		else
-		{
-			S_CodecStreamClose(ch->stream);
-		}
-	}
-}
-
-//=============================================================================
-
-/*
-=================
-S_ByteSwapRawSamples
-
-If raw data has been loaded in little endien binary form, this must be done.
-If raw data was calculated, as with ADPCM, this should not be called.
-=================
-*/
-static void S_ByteSwapRawSamples( int samples, int width, int s_channels, const byte *data ) {
-	int		i;
-
-	if ( width != 2 ) {
-		return;
-	}
-	if ( LittleShort( 256 ) == 256 ) {
-		return;
-	}
-
-	if ( s_channels == 2 ) {
-		samples <<= 1;
-	}
-	for ( i = 0 ; i < samples ; i++ ) {
-		((short *)data)[i] = LittleShort( ((short *)data)[i] );
-	}
-}
-
-portable_samplepair_t *S_GetRawSamplePointer() {
-	return s_rawsamples;
-}
-
-// One 16-bit sample of a raw stream at a fractional position, linearly
-// interpolated. A video's 22050 Hz soundtrack played at 44.1 kHz used to repeat
-// every sample, which folds its top octave back down as a metallic haze
-// (SND-09, from OpenJK PR #1355).
-static inline int S_RawLerp16( const short *data, int src, float frac, int samples, int channels, int ch )
-{
-	const int next = ( src + 1 < samples ) ? src + 1 : src;
-	const int a = data[src * channels + ch];
-	const int b = data[next * channels + ch];
-	return a + (int)( ( b - a ) * frac );
-}
-
-/*
-============
-S_RawSamples
-
-Music streaming
-============
-*/
-void S_RawSamples( int samples, int rate, int width, int channels, const byte *data, float volume, qboolean bFirstOrOnlyUpdateThisFrame )
-{
-	int		i;
-	int		src, dst;
-	float	scale;
-	int		intVolume;
-	int		rawEndStart;
-
-	if ( !s_soundStarted || s_soundMuted ) {
-		return;
-	}
-	if ( samples <= 0 || rate <= 0 || dma.speed <= 0 || !data
-		|| ( width != 1 && width != 2 ) || ( channels != 1 && channels != 2 ) ) {
-		return;
-	}
-
-	intVolume = 256 * volume;
-
-	if ( s_rawend < s_soundtime ) {
-		Com_DPrintf( "S_RawSamples: resetting minimum: %i < %i\n", s_rawend, s_soundtime );
-		s_rawend = s_soundtime;
-	}
-
-	rawEndStart = s_rawend;
-
-	scale = (float)rate / dma.speed;
-
-//Com_Printf ("%i < %i < %i\n", s_soundtime, s_paintedtime, s_rawend);
-	if (channels == 2 && width == 2)
+	for ( int s = 0; s < cap; s++ )
 	{
-		if (scale == 1.0)
-		{	// optimized case
-			if (bFirstOrOnlyUpdateThisFrame)
-			{
-				for (i=0 ; i<samples ; i++)
-				{
-					dst = s_rawend&(MAX_RAW_SAMPLES-1);
-					s_rawend++;
-					s_rawsamples[dst].left = ((short *)data)[i*2] * intVolume;
-					s_rawsamples[dst].right = ((short *)data)[i*2+1] * intVolume;
-				}
-			}
-			else
-			{
-				for (i=0 ; i<samples ; i++)
-				{
-					dst = s_rawend&(MAX_RAW_SAMPLES-1);
-					s_rawend++;
-					s_rawsamples[dst].left  += ((short *)data)[i*2] * intVolume;
-					s_rawsamples[dst].right += ((short *)data)[i*2+1] * intVolume;
-				}
-			}
-		}
-		else
-		{
-			if (bFirstOrOnlyUpdateThisFrame)
-			{
-				for (i=0 ; ; i++)
-				{
-					src = i*scale;
-					if (src >= samples)
-						break;
-					dst = s_rawend&(MAX_RAW_SAMPLES-1);
-					s_rawend++;
-					//Don't overflow if resampling.
-					if (s_rawend > rawEndStart + MAX_RAW_SAMPLES)
-						break;
-					s_rawsamples[dst].left = S_RawLerp16( (short *)data, src, i*scale - src, samples, 2, 0 ) * intVolume;
-					s_rawsamples[dst].right = S_RawLerp16( (short *)data, src, i*scale - src, samples, 2, 1 ) * intVolume;
-				}
-			}
-			else
-			{
-				for (i=0 ; ; i++)
-				{
-					src = i*scale;
-					if (src >= samples)
-						break;
-					dst = s_rawend&(MAX_RAW_SAMPLES-1);
-					s_rawend++;
-					//Don't overflow if resampling.
-					if (s_rawend > rawEndStart + MAX_RAW_SAMPLES)
-						break;
-					s_rawsamples[dst].left  += S_RawLerp16( (short *)data, src, i*scale - src, samples, 2, 0 ) * intVolume;
-					s_rawsamples[dst].right += S_RawLerp16( (short *)data, src, i*scale - src, samples, 2, 1 ) * intVolume;
-				}
-			}
-		}
+		if ( df3::al::IsSlotActive( s ) && df3::al::IsSlotLooping( s ) )
+			df3::al::SetSlotTouched( s, false );
 	}
-	else if (channels == 1 && width == 2)
+
+	for ( int i = 0; i < numLoopSounds; i++ )
 	{
-		if (bFirstOrOnlyUpdateThisFrame)
-		{
-			for (i=0 ; ; i++)
-			{
-				src = i*scale;
-				if (src >= samples)
-					break;
-				dst = s_rawend&(MAX_RAW_SAMPLES-1);
-				s_rawend++;
-				//Don't overflow if resampling.
-				if (s_rawend > rawEndStart + MAX_RAW_SAMPLES)
-					break;
-				s_rawsamples[dst].left = S_RawLerp16( (short *)data, src, i*scale - src, samples, 1, 0 ) * intVolume;
-				s_rawsamples[dst].right = S_RawLerp16( (short *)data, src, i*scale - src, samples, 1, 0 ) * intVolume;
-			}
-		}
-		else
-		{
-			for (i=0 ; ; i++)
-			{
-				src = i*scale;
-				if (src >= samples)
-					break;
-				dst = s_rawend&(MAX_RAW_SAMPLES-1);
-				s_rawend++;
-				//Don't overflow if resampling.
-				if (s_rawend > rawEndStart + MAX_RAW_SAMPLES)
-					break;
-				s_rawsamples[dst].left  += S_RawLerp16( (short *)data, src, i*scale - src, samples, 1, 0 ) * intVolume;
-				s_rawsamples[dst].right += S_RawLerp16( (short *)data, src, i*scale - src, samples, 1, 0 ) * intVolume;
-			}
-		}
-	}
-	else if (channels == 2 && width == 1)
-	{
-		intVolume *= 256;
-
-		if (bFirstOrOnlyUpdateThisFrame)
-		{
-			for (i=0 ; ; i++)
-			{
-				src = i*scale;
-				if (src >= samples)
-					break;
-				dst = s_rawend&(MAX_RAW_SAMPLES-1);
-				s_rawend++;
-				//Don't overflow if resampling.
-				if (s_rawend > rawEndStart + MAX_RAW_SAMPLES)
-					break;
-				s_rawsamples[dst].left = ((char *)data)[src*2] * intVolume;
-				s_rawsamples[dst].right = ((char *)data)[src*2+1] * intVolume;
-			}
-		}
-		else
-		{
-			for (i=0 ; ; i++)
-			{
-				src = i*scale;
-				if (src >= samples)
-					break;
-				dst = s_rawend&(MAX_RAW_SAMPLES-1);
-				s_rawend++;
-				//Don't overflow if resampling.
-				if (s_rawend > rawEndStart + MAX_RAW_SAMPLES)
-					break;
-				s_rawsamples[dst].left  += ((char *)data)[src*2] * intVolume;
-				s_rawsamples[dst].right += ((char *)data)[src*2+1] * intVolume;
-			}
-		}
-	}
-	else if (channels == 1 && width == 1)
-	{
-		intVolume *= 256;
-
-		if (bFirstOrOnlyUpdateThisFrame)
-		{
-			for (i=0 ; ; i++)
-			{
-				src = i*scale;
-				if (src >= samples)
-					break;
-				dst = s_rawend&(MAX_RAW_SAMPLES-1);
-				s_rawend++;
-				//Don't overflow if resampling.
-				if (s_rawend > rawEndStart + MAX_RAW_SAMPLES)
-					break;
-				s_rawsamples[dst].left = (((byte *)data)[src]-128) * intVolume;
-				s_rawsamples[dst].right = (((byte *)data)[src]-128) * intVolume;
-			}
-		}
-		else
-		{
-			for (i=0 ; ; i++)
-			{
-				src = i*scale;
-				if (src >= samples)
-					break;
-				dst = s_rawend&(MAX_RAW_SAMPLES-1);
-				s_rawend++;
-				//Don't overflow if resampling.
-				if (s_rawend > rawEndStart + MAX_RAW_SAMPLES)
-					break;
-				s_rawsamples[dst].left  += (((byte *)data)[src]-128) * intVolume;
-				s_rawsamples[dst].right += (((byte *)data)[src]-128) * intVolume;
-			}
-		}
-	}
-
-	// The resampling loops stop at a full ring and drop the rest of the
-	// packet: that is how the opening logos lost a sixth of a second of sound
-	// at every video start, and nothing said so (SND-09). Said now, in yellow,
-	// the first few times.
-	if ( scale != 1.0f ) {
-		int wanted = (int)( samples / scale );
-		while ( (int)( wanted * scale ) < samples ) {
-			wanted++;
-		}
-		const int got = s_rawend - rawEndStart;
-		static int said;
-		if ( got < wanted && said < 8 ) {
-			said++;
-			Com_Printf( S_COLOR_YELLOW "S_RawSamples: %d of %d sample(s) of a %d Hz stream did not fit the raw ring of %d and were dropped\n",
-				wanted - got, wanted, rate, MAX_RAW_SAMPLES );
-		}
-	}
-
-	if ( s_rawend > s_soundtime + MAX_RAW_SAMPLES ) {
-		Com_DPrintf( "S_RawSamples: overflowed %i > %i\n", s_rawend, s_soundtime );
-	}
-}
-
-//=============================================================================
-
-/*
-=====================
-S_UpdateEntityPosition
-
-let the sound system know where an entity currently is
-======================
-*/
-void S_UpdateEntityPosition( int entityNum, const vec3_t origin )
-{
-	if ( entityNum < 0 || entityNum >= MAX_GENTITIES ) {
-		Com_Error( ERR_DROP, "S_UpdateEntityPosition: bad entitynum %i", entityNum );
-	}
-
-
-	VectorCopy( origin, s_entityPosition[entityNum] );
-}
-
-// Dead mixer-side lip sync (S_CheckAmplitude / S_DoLipSynchs / s_entityWavVol)
-// removed in FND-125: replaced by deterministic S_VoiceEnvelope / S_VoiceRung (DET-04).
-
-/*
-============
-S_Respatialize
-
-Change the volumes of all the playing sounds for changes in their positions
-============
-*/
-void S_Respatialize( int entityNum, const vec3_t head, vec3_t axis[3], qboolean inwater )
-{
-	int			i;
-	channel_t	*ch;
-
-	if ( !s_soundStarted || s_soundMuted ) {
-		return;
-	}
-
-		listener_number = entityNum;
-		VectorCopy(head, listener_origin);
-		VectorCopy(axis[0], listener_axis[0]);
-		VectorCopy(axis[1], listener_axis[1]);
-		VectorCopy(axis[2], listener_axis[2]);
-
-		// update spatialization for dynamic sounds
-		ch = s_channels;
-		for ( i = 0 ; i < MAX_CHANNELS ; i++, ch++ ) {
-			if ( !ch->thesfx ) {
-				continue;
-			}
-			if ( ch->loopSound ) {	// loopSounds are regenerated fresh each frame
-				Channel_Clear(ch);	// memset (ch, 0, sizeof(*ch));
-				continue;
-			}
-
-			// anything coming from the view entity will always be full volume
-			if (ch->entnum == listener_number || ch->entchannel == CHAN_VOICE_GLOBAL || ch->entchannel == CHAN_ANNOUNCER) {
-				ch->leftvol = ch->master_vol;
-				ch->rightvol = ch->master_vol;
-			} else {
-				const vec3_t	*origin;
-				if (ch->fixed_origin) {
-					origin = &ch->origin;
-				} else {
-					origin = &s_entityPosition[ ch->entnum ];
-				}
-
-				S_SpatializeOrigin (*origin, (float)ch->master_vol, &ch->leftvol, &ch->rightvol, ch->entchannel);
-			}
-
-			//NOTE: Made it so that voice sounds keep playing, even out of range
-			//		so that tasks waiting for sound completion keep proper timing
-			if ( !( ch->entchannel == CHAN_VOICE || ch->entchannel == CHAN_VOICE_ATTEN || ch->entchannel == CHAN_VOICE_GLOBAL ) && !ch->leftvol && !ch->rightvol ) {
-				Channel_Clear(ch);	// memset (ch, 0, sizeof(*ch));
-				continue;
-			}
-		}
-
-		// add loopsounds
-		S_AddLoopSounds ();
-
-	return;
-}
-
-/*
-========================
-S_ScanChannelStarts
-
-Returns qtrue if any new sounds were started since the last mix
-========================
-*/
-qboolean S_ScanChannelStarts( void ) {
-	channel_t		*ch;
-	int				i;
-	qboolean		newSamples;
-
-	newSamples = qfalse;
-	ch = s_channels;
-	for (i=0; i<MAX_CHANNELS ; i++, ch++) {
-		if ( !ch->thesfx ) {
+		const loopSound_t &ls = loopSounds[i];
+		if ( !ls.sfx || !ls.sfx->alBuffer || ls.volume == 0 )
 			continue;
-		}
-		if ( ch->loopSound ) {
-			continue;
-		}
 
-		// if this channel was just started this frame,
-		// set the sample count to it begins mixing
-		// into the very first sample
-		if ( ch->startSample == START_SAMPLE_IMMEDIATE ) {
-			ch->startSample = s_paintedtime;
-			newSamples = qtrue;
-			continue;
-		}
+		const bool isListener = ( !ls.isAmbient && ls.entnum == listener_number );
+		const bool relative   = isListener || S_IsLocalNonDiegeticChannel( ls.entchan );
 
-		// if it is completely finished by now, clear it
-		if ( ch->startSample + ch->thesfx->iSoundLengthInSamples <= s_paintedtime ) {
-			ch->thesfx = NULL;
-			continue;
-		}
-	}
+		float refDist = SOUND_FULLVOLUME, maxDist = SOUND_FULLVOLUME + ( 1.0f / SOUND_ATTENUATE );
+		S_ChannelAttenuation( ls.entchan, &refDist, &maxDist );
 
-	return newSamples;
-}
-
-/*
-============
-S_Update
-
-Called once each time through the main loop
-============
-*/
-void S_Update( void ) {
-	int			i;
-	channel_t	*ch;
-
-	if ( !s_soundStarted || s_soundMuted ) {
-		return;
-	}
-
-	//
-	// debugging output
-	//
-	if ( s_show->integer == 2 ) {
-		//int total = 0;
-		//int totalMeg =0;
-		ch = s_channels;
-		for (i=0 ; i<MAX_CHANNELS; i++, ch++) {
-			if ( ch->thesfx && (ch->leftvol || ch->rightvol) ) {
-				Com_Printf ("(%i) %3i %3i %s\n", ch->entnum, ch->leftvol, ch->rightvol, ch->thesfx->sSoundName);
-				//total++;
-				//totalMeg += Z_Size(ch->thesfx->pSoundData);
-			}
-		}
-
-		//if (total)
-		//	Com_Printf ("----(%i)---- painted: %i, SND %.2fMB\n", total, s_paintedtime, totalMeg/1024.0f/1024.0f);
-	}
-
-	// The Open AL code, handles background music in the S_UpdateRawSamples function
-	{
-		// add raw data from streamed samples
-		S_UpdateBackgroundTrack();
-	}
-
-	// mix some sound
-	S_Update_();
-}
-
-void S_GetSoundtime(void)
-{
-	int		samplepos;
-	static	int		buffers;
-	static	int		oldsamplepos;
-	int		fullsamples;
-
-	fullsamples = dma.samples / dma.channels;
-
-	// it is possible to miscount buffers if it has wrapped twice between
-	// calls to S_Update.  Oh well.
-	samplepos = SNDDMA_GetDMAPos();
-	if (samplepos < oldsamplepos)
-	{
-		buffers++;					// buffer wrapped
-
-		if (s_paintedtime > 0x40000000)
-		{	// time to chop things off to avoid 32 bit limits
-			buffers = 0;
-			s_paintedtime = fullsamples;
-			S_StopAllSounds ();
-		}
-	}
-	oldsamplepos = samplepos;
-
-	s_soundtime = buffers*fullsamples + samplepos/dma.channels;
-
-
-	if ( dma.submission_chunk < 256 ) {
-		s_paintedtime = (int)(s_soundtime + s_mixPreStep->value * dma.speed);
-	} else {
-		s_paintedtime = s_soundtime + dma.submission_chunk;
-	}
-}
-
-
-void S_Update_(void) {
-	unsigned        endtime;
-	int				samps;
-
-	if ( !s_soundStarted || s_soundMuted ) {
-		return;
-	}
-
-	// how loud the mix got, for a developer, and only when it went past full
-	// scale - the limiter in snd_mix.cpp softened it (SND-10)
-	{
-		extern int s_clippedSamples, s_clipPeak;
-		static int iNextClipReport = 0;
-		const int iNow = Sys_Milliseconds();
-		if ( iNow >= iNextClipReport )
+		if ( !relative )
 		{
-			if ( s_clippedSamples )
-			{
-				Com_DPrintf( "Sound: mix past full scale on %d samples (peak %d of 32767) in the last 5 seconds; softened by the limiter\n", s_clippedSamples, s_clipPeak );
-			}
-			s_clippedSamples = 0;
-			s_clipPeak = 0;
-			iNextClipReport = iNow + 5000;
+			const float dx = ls.origin[0] - listener_origin[0];
+			const float dy = ls.origin[1] - listener_origin[1];
+			const float dz = ls.origin[2] - listener_origin[2];
+			if ( dx * dx + dy * dy + dz * dz >= maxDist * maxDist )
+				continue;
 		}
-	}
 
-		// Updates s_soundtime
-		S_GetSoundtime();
-
-		// clear any sound effects that end before the current time,
-		// and start any new sounds
-		S_ScanChannelStarts();
-
-		// mix ahead of current position
-		endtime = (int)(s_soundtime + s_mixahead->value * dma.speed);
-
-		// mix to an even submission block size
-		endtime = (endtime + dma.submission_chunk-1)
-			& ~(dma.submission_chunk-1);
-
-		// never mix more than the complete buffer
-		samps = dma.samples >> (dma.channels-1);
-		if (endtime - s_soundtime > (unsigned)samps)
-			endtime = s_soundtime + samps;
-
-
-		SNDDMA_BeginPainting ();
-
-		S_PaintChannels (endtime);
-
-		SNDDMA_Submit ();
-}
-
-
-// S_MP3PreProcessLipSync and S_SetLipSyncs lived here, and both were the
-// OpenAL half of lip synchronisation: S_SetLipSyncs read how long an AL source
-// had been playing and looked the amplitude up in a table that
-// S_MP3PreProcessLipSync had filled during decoding. Its only call site was
-// inside if (s_UseOpenAL), so removing that path left the two functions with no
-// callers - and channel_t::bPlaying, which the loop tested, was only ever set
-// true next to alSourcePlay.
-//
-// The live path is untouched: S_DoLipSynchs calls S_CheckAmplitude, which
-// measures the mixer's own output, and it runs every frame as it always has.
-
-/*
-===============================================================================
-
-console functions
-
-===============================================================================
-*/
-
-static void S_Play_f( void ) {
-	int 	i;
-	sfxHandle_t	h;
-	char name[256];
-
-	i = 1;
-	while ( i<Cmd_Argc() ) {
-		if ( !strrchr(Cmd_Argv(i), '.') ) {
-			Com_sprintf( name, sizeof(name), "%s.wav", Cmd_Argv(1) );
-		} else {
-			Q_strncpyz( name, Cmd_Argv(i), sizeof(name) );
-		}
-		h = S_RegisterSound( name );
-		if( h ) {
-			S_StartLocalSound( h, CHAN_LOCAL_SOUND );
-		}
-		i++;
-	}
-}
-
-static void S_Music_f( void ) {
-	int		c;
-
-	c = Cmd_Argc();
-
-	if ( c == 2 ) {
-		S_StartBackgroundTrack( Cmd_Argv(1), Cmd_Argv(1), qfalse );
-	} else if ( c == 3 ) {
-		S_StartBackgroundTrack( Cmd_Argv(1), Cmd_Argv(2), qfalse );
-	} else {
-		Com_Printf ("music <musicfile> [loopfile]\n");
-		return;
-	}
-}
-
-static void S_StopMusic_f( void ) {
-	S_StopBackgroundTrack();
-}
-
-// a debug function, but no harm to leave in...
-//
-static void S_SetDynamicMusic_f(void)
-{
-	int c = Cmd_Argc();
-
-	if ( c == 2 )
-	{
-		if (bMusic_IsDynamic)
+		// Match an existing continuous OpenAL loop source so playback never restarts.
+		int matched = -1;
+		if ( !ls.isAmbient )
 		{
-			// don't need to check existance of 'explore' or 'action' music, since music wouldn't
-			//	be counted as dynamic if either were missing, but other types are optional...
-			//
-			if (!Q_stricmp(Cmd_Argv(1),"explore"))
+			for ( int s = 0; s < cap; s++ )
 			{
-				S_SetDynamicMusicState( eBGRNDTRACK_EXPLORE );
-				return;
-			}
-			else
-			if (!Q_stricmp(Cmd_Argv(1),"action"))
-			{
-				S_SetDynamicMusicState( eBGRNDTRACK_ACTION );
-				return;
-			}
-			else
-			if (!Q_stricmp(Cmd_Argv(1),"silence"))
-			{
-				S_SetDynamicMusicState( eBGRNDTRACK_SILENCE );
-				return;
-			}
-			else
-			if (!Q_stricmp(Cmd_Argv(1),"boss"))
-			{
-				if (tMusic_Info[ eBGRNDTRACK_BOSS ].bExists)
+				if ( df3::al::IsSlotActive( s ) && df3::al::IsSlotLooping( s )
+					&& !df3::al::IsSlotAmbientLoop( s ) && !df3::al::GetSlotTouched( s )
+					&& df3::al::GetSlotEntity( s ) == ls.entnum
+					&& df3::al::GetSlotBuffer( s ) == ls.sfx->alBuffer )
 				{
-					S_SetDynamicMusicState( eBGRNDTRACK_BOSS );
+					matched = s;
+					break;
 				}
-				else
-				{
-					Com_Printf("No 'boss' music defined in current dynamic set\n");
-				}
-				return;
-			}
-			else
-			if (!Q_stricmp(Cmd_Argv(1),"death"))
-			{
-				if (tMusic_Info[ eBGRNDTRACK_DEATH ].bExists)
-				{
-					S_SetDynamicMusicState( eBGRNDTRACK_DEATH );
-				}
-				else
-				{
-					Com_Printf("No 'death' music defined in current dynamic set\n");
-				}
-				return;
 			}
 		}
 		else
 		{
-			DynamicMusicInfoPrint();	// print "inactive" string
-			return;
-		}
-	}
-
-	// show usage...
-	//
-	Com_Printf("Usage: s_dynamic <explore/action/silence/boss/death>\n");
-	DynamicMusicInfoPrint();
-}
-
-
-// this table needs to be in-sync with the typedef'd enum "SoundCompressionMethod_t"...	-ste
-//
-static const char *sSoundCompressionMethodStrings[ct_NUMBEROF] =
-{
-	"16b",	// ct_16
-	"mp3"	// ct_MP3
-};
-void S_SoundList_f( void ) {
-	int		i;
-	sfx_t	*sfx;
-	int		size, total;
-	int		iVariantCap = -1;	// for %d-inquiry stuff
-	int		iTotalBytes = 0;
-
-	qboolean bWavOnly = qfalse;
-	qboolean bShouldBeMP3 = qfalse;
-
-	if ( Cmd_Argc() == 2 )
-	{
-		if (!Q_stricmp(Cmd_Argv(1), "shouldbeMP3"))
-		{
-			bShouldBeMP3 = qtrue;
-		}
-		else
-		if (!Q_stricmp(Cmd_Argv(1), "wavonly"))
-		{
-			bWavOnly = qtrue;
-		}
-		else
-		{
-			if (!Q_stricmp(Cmd_Argv(1), "1"))
+			float bestDistSq = 1e30f;
+			for ( int s = 0; s < cap; s++ )
 			{
-				iVariantCap = 1;
-			}
-			else
-			if (!Q_stricmp(Cmd_Argv(1), "2"))
-			{
-				iVariantCap = 2;
-			}
-			else
-			if (!Q_stricmp(Cmd_Argv(1), "3"))
-			{
-				iVariantCap = 3;
-			}
-		}
-	}
-	else
-	{
-		Com_Printf("( additional (mutually exclusive) options available:\n'wavonly', 'ShouldBeMP3', '1'/'2'/'3' for %%d-variant capping )\n" );
-	}
-
-
-
-	total = 0;
-
-	Com_Printf("\n");
-	Com_Printf("                    InMemory?\n");
-	Com_Printf("                    |\n");
-	Com_Printf("                    |  LevelLastUsedOn\n");
-	Com_Printf("                    |  |\n");
-	Com_Printf("                    |  |\n");
-	Com_Printf(" Slot   Smpls Type  |  |   Name\n");
-//	Com_Printf(" Slot   Smpls Type  InMem?   Name\n");
-
-	for (sfx=s_knownSfx, i=0 ; i<s_numSfx ; i++, sfx++)
-	{
-		extern cvar_t *s_compressedOverhead;
-		qboolean bMP3DumpOverride = (qboolean)(
-			bShouldBeMP3 &&
-			s_compressedOverhead &&
-			!sfx->bDefaultSound &&
-			sfx->eSoundCompressionMethod != ct_MP3 &&
-			sfx->pSoundData &&
-			(Z_Size(sfx->pSoundData) > s_compressedOverhead->integer));
-
-		if (bMP3DumpOverride || (!bShouldBeMP3 && (!bWavOnly || sfx->eSoundCompressionMethod == ct_16)))
-		{
-			qboolean bDumpThisOne = qtrue;
-			if (iVariantCap >= 1 && iVariantCap <= 3)
-			{
-				int iStrLen = strlen(sfx->sSoundName);
-				if (iStrLen > 2)	// crash-safety, jic.
+				if ( df3::al::IsSlotActive( s ) && df3::al::IsSlotLooping( s )
+					&& df3::al::IsSlotAmbientLoop( s ) && !df3::al::GetSlotTouched( s )
+					&& df3::al::GetSlotBuffer( s ) == ls.sfx->alBuffer )
 				{
-					char c  = sfx->sSoundName[iStrLen-1];
-					char c2 = sfx->sSoundName[iStrLen-2];
-					if (!isdigit(c2) // quick-avoid of stuff like "pain75"
-						&& isdigit(c) && atoi(va("%c",c)) > iVariantCap)
+					float pos[3];
+					df3::al::GetSlotPosition( s, pos );
+					const float dx = pos[0] - ls.origin[0];
+					const float dy = pos[1] - ls.origin[1];
+					const float dz = pos[2] - ls.origin[2];
+					const float d2 = dx * dx + dy * dy + dz * dz;
+					if ( d2 < bestDistSq )
 					{
-						// need to see if this %d-variant should be omitted, in other words if there's a %1 version then skip this...
-						//
-						char sFindName[MAX_QPATH];
-						Q_strncpyz(sFindName,sfx->sSoundName,sizeof(sFindName));
-						sFindName[iStrLen-1] = '1';
-						int i2;
-						sfx_t *sfx2;
-						for (sfx2 = s_knownSfx, i2=0 ; i2<s_numSfx ; i2++, sfx2++)
-						{
-							if (!Q_stricmp(sFindName,sfx2->sSoundName))
-							{
-								bDumpThisOne = qfalse;	// found a %1-variant of this, so use variant capping and ignore this sfx_t
-								break;
-							}
-						}
+						bestDistSq = d2;
+						matched    = s;
 					}
 				}
 			}
+		}
 
-			size = sfx->iSoundLengthInSamples;
-			if (sfx->bDefaultSound)
-			{
-				Com_Printf("%5d Missing file: \"%s\"\n", i, sfx->sSoundName );
-			}
-			else
-			{
-				if (bDumpThisOne)
-				{
-					iTotalBytes += (sfx->bInMemory && sfx->pSoundData) ? Z_Size(sfx->pSoundData) : 0;
-					total		+=  sfx->bInMemory ? size : 0;
-				}
-				Com_Printf("%5d %7i [%s] %s %2d %s", i, size, sSoundCompressionMethodStrings[sfx->eSoundCompressionMethod], sfx->bInMemory?"y":"n", sfx->iLastLevelUsedOn, sfx->sSoundName );
+		const float masterScale = (float)ls.volume / 255.0f;
+		if ( matched >= 0 )
+		{
+			df3::al::SetSlotTouched( matched, true );
+			if ( !relative )
+				df3::al::UpdateSourcePosition( matched, ls.origin );
+			if ( matched < kMaxTrackedSlots )
+				s_slotMasterScale[matched] = masterScale;
+			df3::al::UpdateSourceGain( matched, masterScale * sfxV );
+		}
+		else
+		{
+			df3::al::PlayParams p;
+			p.buffer        = ls.sfx->alBuffer;
+			p.entityNum     = ls.entnum;
+			p.channel       = (int)ls.entchan;
+			p.pos[0]        = ls.origin[0];
+			p.pos[1]        = ls.origin[1];
+			p.pos[2]        = ls.origin[2];
+			p.refDist       = refDist;
+			p.maxDist       = maxDist;
+			p.gain          = masterScale * sfxV;
+			p.relative      = relative;
+			p.looping       = true;
+			p.isVoice       = false;
+			p.isListener    = isListener;
+			p.fixedOrigin   = true;
+			p.isAmbientLoop = ( ls.isAmbient != qfalse );
+			p.sendReverb    = !S_IsLocalNonDiegeticChannel( ls.entchan );
+			p.tag           = (uint32_t)( ls.sfx - s_knownSfx );
 
-				if (!bDumpThisOne)
-				{
-					Com_Printf("   ( Skipping, variant capped )");
-					//OutputDebugString(va("Variant capped: %s\n",sfx->sSoundName));
-				}
-				Com_Printf("\n");
+			const int slot = df3::al::PlaySource( p, nullptr );
+			if ( slot >= 0 && slot < kMaxTrackedSlots )
+				s_slotMasterScale[slot] = masterScale;
+		}
+	}
+
+	// Stop looping sources that were not requested this frame.
+	for ( int s = 0; s < cap; s++ )
+	{
+		if ( df3::al::IsSlotActive( s ) && df3::al::IsSlotLooping( s ) && !df3::al::GetSlotTouched( s ) )
+			df3::al::StopSource( s );
+	}
+}
+
+// =======================================================================
+// Raw / cinematic audio streaming (RoQ / WebM)
+// =======================================================================
+
+static void S_ByteSwapRawSamples( int samples, int width, int channels, const byte *data )
+{
+	if ( width != 2 || LittleShort( 256 ) == 256 )
+		return;
+	if ( channels == 2 )
+		samples <<= 1;
+	for ( int i = 0; i < samples; i++ )
+		( (short *)data )[i] = LittleShort( ( (short *)data )[i] );
+}
+
+void S_RawSamples( int samples, int rate, int width, int channels, const byte *data,
+	float volume, qboolean /*bFirstOrOnlyUpdateThisFrame*/ )
+{
+	if ( !s_soundStarted || s_soundMuted )
+		return;
+	if ( samples <= 0 || rate <= 0 || !data
+		|| ( width != 1 && width != 2 ) || ( channels != 1 && channels != 2 ) )
+	{
+		return;
+	}
+	df3::al::PushRawSamples( data, samples, rate, width, channels, volume );
+}
+
+void S_RawReset( void )
+{
+	if ( !s_soundStarted )
+		return;
+	df3::al::ResetRawStream();
+}
+
+// =======================================================================
+// Entity tracking, spatialization, and per-frame update
+// =======================================================================
+
+void S_UpdateEntityPosition( int entityNum, const vec3_t origin )
+{
+	if ( entityNum < 0 || entityNum >= MAX_GENTITIES )
+		Com_Error( ERR_DROP, "S_UpdateEntityPosition: bad entitynum %i", entityNum );
+	VectorCopy( origin, s_entityPosition[entityNum] );
+}
+
+void S_Respatialize( int entityNum, const vec3_t head, vec3_t axis[3], qboolean /*inwater*/ )
+{
+	if ( !s_soundStarted || s_soundMuted )
+		return;
+
+	listener_number = entityNum;
+	VectorCopy( head, listener_origin );
+	VectorCopy( axis[0], listener_axis[0] );
+	VectorCopy( axis[1], listener_axis[1] );
+	VectorCopy( axis[2], listener_axis[2] );
+
+	df3::al::SetListener( head, axis[0], axis[2] );
+
+	// Track moving entities for non-fixed-origin 3D one-shots.
+	const int cap = df3::al::PoolCapacity();
+	for ( int s = 0; s < cap; s++ )
+	{
+		if ( !df3::al::IsSlotActive( s ) || df3::al::IsSlotLooping( s )
+			|| df3::al::IsSlotRelative( s ) || df3::al::IsSlotFixedOrigin( s ) )
+		{
+			continue;
+		}
+		const int ent = df3::al::GetSlotEntity( s );
+		if ( ent >= 0 && ent < MAX_GENTITIES )
+			df3::al::UpdateSourcePosition( s, s_entityPosition[ent] );
+	}
+
+	S_ReconcileLoopSounds();
+}
+
+static qboolean S_MusicWouldFightACinematic( void );
+static const char *S_Music_GetRequestedState( void );
+
+void S_Update( void )
+{
+	if ( !s_soundStarted || s_soundMuted )
+		return;
+
+	const int64_t nowUs = Sys_Microseconds();
+	float dtSec = ( s_lastUpdateUs > 0 && nowUs > s_lastUpdateUs )
+		? (float)( nowUs - s_lastUpdateUs ) / 1000000.0f : 0.0f;
+	if ( dtSec > 0.25f )
+		dtSec = 0.25f;
+	s_lastUpdateUs = nowUs;
+
+	// Apply live volume cvar adjustments to active pool sources.
+	const float sfxVol   = S_ClampVol( s_volume );
+	const float voiceVol = S_ClampVol( s_volumeVoice );
+	const int   cap      = df3::al::PoolCapacity();
+	for ( int s = 0; s < cap && s < kMaxTrackedSlots; s++ )
+	{
+		if ( !df3::al::IsSlotActive( s ) )
+			continue;
+		const float bus = df3::al::IsSlotVoice( s ) ? voiceVol : sfxVol;
+		df3::al::UpdateSourceGain( s, s_slotMasterScale[s] * bus );
+	}
+
+	// Pause background music while a cinematic video owns the speakers.
+	const bool cinActive = ( S_MusicWouldFightACinematic() != qfalse );
+	df3::al::SetMusicPaused( 0, cinActive );
+
+	// Apply live music volume (and non-dynamic "silence" configstring).
+	float musicGain = S_ClampVol( s_musicVolume );
+	if ( !bMusic_IsDynamic )
+	{
+		const char *cmd = S_Music_GetRequestedState();
+		if ( cmd && !Q_stricmp( cmd, "silence" ) )
+			musicGain = 0.0f;
+	}
+	df3::al::SetMusicGain( 0, musicGain );
+
+	if ( s_show->integer == 2 )
+	{
+		for ( int s = 0; s < cap; s++ )
+		{
+			if ( df3::al::IsSlotActive( s ) )
+			{
+				const uint32_t tag = df3::al::GetSlotTag( s );
+				const char *name = ( tag < (uint32_t)s_numSfx ) ? s_knownSfx[tag].sSoundName : "?";
+				Com_Printf( "(%d) gain=%.2f %s\n",
+					df3::al::GetSlotEntity( s ), df3::al::GetSlotBaseGain( s ), name );
 			}
 		}
 	}
-	Com_Printf(" Slot   Smpls Type  In? Lev  Name\n");
 
+	df3::al::Update( dtSec );
 
-	Com_Printf ("Total resident samples: %i %s ( not mem usage, see 'meminfo' ).\n", total, bWavOnly?"(WAV only)":"");
-	Com_Printf ("%d out of %d sfx_t slots used\n", s_numSfx, MAX_SFX);
-	Com_Printf ("%.2fMB bytes used when counting sfx_t->pSoundData + MP3 headers (if any)\n", (float)iTotalBytes / 1024.0f / 1024.0f);
+	if ( s_musicNeedsRestartLoop )
+	{
+		s_musicNeedsRestartLoop = qfalse;
+		S_StartBackgroundTrack( sMusic_BackgroundLoop, sMusic_BackgroundLoop, qfalse );
+	}
+}
+
+// =======================================================================
+// Console commands
+// =======================================================================
+
+static void S_Play_f( void )
+{
+	char name[256];
+	for ( int i = 1; i < Cmd_Argc(); i++ )
+	{
+		if ( !strrchr( Cmd_Argv( i ), '.' ) )
+			Com_sprintf( name, sizeof( name ), "%s.wav", Cmd_Argv( i ) );
+		else
+			Q_strncpyz( name, Cmd_Argv( i ), sizeof( name ) );
+		sfxHandle_t h = S_RegisterSound( name );
+		if ( h )
+			S_StartLocalSound( h, CHAN_LOCAL_SOUND );
+	}
+}
+
+static void S_Music_f( void )
+{
+	const int c = Cmd_Argc();
+	if ( c == 2 )
+		S_StartBackgroundTrack( Cmd_Argv( 1 ), Cmd_Argv( 1 ), qfalse );
+	else if ( c == 3 )
+		S_StartBackgroundTrack( Cmd_Argv( 1 ), Cmd_Argv( 2 ), qfalse );
+	else
+		Com_Printf( "music <musicfile> [loopfile]\n" );
+}
+
+static void S_StopMusic_f( void )
+{
+	S_StopBackgroundTrack();
+}
+
+static void S_SetDynamicMusic_f( void )
+{
+	if ( Cmd_Argc() == 2 )
+	{
+		if ( !bMusic_IsDynamic )
+		{
+			DynamicMusicInfoPrint();
+			return;
+		}
+		if ( !Q_stricmp( Cmd_Argv( 1 ), "explore" ) )
+		{
+			S_SetDynamicMusicState( eBGRNDTRACK_EXPLORE );
+			return;
+		}
+		if ( !Q_stricmp( Cmd_Argv( 1 ), "action" ) )
+		{
+			S_SetDynamicMusicState( eBGRNDTRACK_ACTION );
+			return;
+		}
+		if ( !Q_stricmp( Cmd_Argv( 1 ), "silence" ) )
+		{
+			S_SetDynamicMusicState( eBGRNDTRACK_SILENCE );
+			return;
+		}
+		if ( !Q_stricmp( Cmd_Argv( 1 ), "boss" ) )
+		{
+			if ( tMusic_Info[eBGRNDTRACK_BOSS].bExists )
+				S_SetDynamicMusicState( eBGRNDTRACK_BOSS );
+			else
+				Com_Printf( "No 'boss' music defined in current dynamic set\n" );
+			return;
+		}
+		if ( !Q_stricmp( Cmd_Argv( 1 ), "death" ) )
+		{
+			if ( tMusic_Info[eBGRNDTRACK_DEATH].bExists )
+				S_SetDynamicMusicState( eBGRNDTRACK_DEATH );
+			else
+				Com_Printf( "No 'death' music defined in current dynamic set\n" );
+			return;
+		}
+	}
+
+	Com_Printf( "Usage: s_dynamic <explore/action/silence/boss/death>\n" );
+	DynamicMusicInfoPrint();
+}
+
+void S_SoundList_f( void )
+{
+	int     totalSamples = 0;
+	int64_t totalBytes   = 0;
+
+	Com_Printf( "\n Slot   Smpls  Rate  In? Lev  Name\n" );
+	for ( int i = 0; i < s_numSfx; i++ )
+	{
+		const sfx_t *sfx = &s_knownSfx[i];
+		if ( sfx->bDefaultSound )
+		{
+			Com_Printf( "%5d Missing file: \"%s\"\n", i, sfx->sSoundName );
+		}
+		else
+		{
+			if ( sfx->bInMemory && sfx->alBuffer )
+			{
+				totalBytes   += sfx->iAlBufferBytes;
+				totalSamples += sfx->iSoundLengthInSamples;
+			}
+			Com_Printf( "%5d %7i %5i  %s  %2d  %s\n",
+				i, sfx->iSoundLengthInSamples, sfx->iSampleRate,
+				sfx->bInMemory ? "y" : "n", sfx->iLastLevelUsedOn, sfx->sSoundName );
+		}
+	}
+	Com_Printf( "Total resident samples: %i\n", totalSamples );
+	Com_Printf( "%d out of %d sfx_t slots used\n", s_numSfx, MAX_SFX );
+	Com_Printf( "%.2fMB uploaded in OpenAL buffers\n", (float)totalBytes / 1024.0f / 1024.0f );
 	S_DisplayFreeMemory();
 }
 
+// =======================================================================
+// Background music streaming (driven by df3::al::MusicPcmCallback)
+// =======================================================================
 
-/*
-===============================================================================
-
-background music functions
-
-===============================================================================
-*/
-
-int	FGetLittleLong( fileHandle_t f ) {
-	int		v;
-
-	FS_Read( &v, sizeof(v), f );
-
-	return LittleLong( v);
+static int FGetLittleLong( fileHandle_t f )
+{
+	int v = 0;
+	FS_Read( &v, sizeof( v ), f );
+	return LittleLong( v );
 }
 
-int	FGetLittleShort( fileHandle_t f ) {
-	short	v;
-
-	FS_Read( &v, sizeof(v), f );
-
-	return LittleShort( v);
+static int FGetLittleShort( fileHandle_t f )
+{
+	short v = 0;
+	FS_Read( &v, sizeof( v ), f );
+	return LittleShort( v );
 }
 
-// returns the length of the data in the chunk, or 0 if not found
-int S_FindWavChunk( fileHandle_t f, const char *chunk ) {
-	char	name[5];
-	int		len;
-	int		r;
-
-	name[4] = 0;
-	len = 0;
-	r = FS_Read( name, 4, f );
-	if ( r != 4 ) {
+static int S_FindWavChunk( fileHandle_t f, const char *chunk )
+{
+	char name[5] = {};
+	if ( FS_Read( name, 4, f ) != 4 )
 		return 0;
-	}
-	len = FGetLittleLong( f );
-	if ( len < 0 || len > 0xfffffff ) {
-		len = 0;
+	int len = FGetLittleLong( f );
+	if ( len < 0 || len > 0xfffffff )
 		return 0;
-	}
-	len = (len + 1 ) & ~1;		// pad to word boundary
-//	s_nextWavChunk += len + 8;
-
-	if ( strcmp( name, chunk ) ) {
+	len = ( len + 1 ) & ~1;
+	if ( strcmp( name, chunk ) )
 		return 0;
-	}
 	return len;
 }
 
-// fixme: need to move this into qcommon sometime?, but too much stuff altered by other people and I won't be able
-//	to compile again for ages if I check that out...
-//
-// DO NOT replace this with a call to FS_FileExists, that's for checking about writing out, and doesn't work for this.
-//
 qboolean S_FileExists( const char *psFilename )
 {
-	fileHandle_t fhTemp;
-
-	FS_FOpenFileRead (psFilename, &fhTemp, qtrue);	// qtrue so I can fclose the handle without closing a PAK
-	if (!fhTemp)
+	fileHandle_t fhTemp = 0;
+	FS_FOpenFileRead( psFilename, &fhTemp, qtrue );
+	if ( !fhTemp )
 		return qfalse;
-
-	FS_FCloseFile(fhTemp);
+	FS_FCloseFile( fhTemp );
 	return qtrue;
 }
 
-// some stuff for streaming MP3 files from disk (not pleasant, but nothing about MP3 is, other than compression ratios...)
-//
-// MP3MusicStream_Reset and MP3MusicStream_ReadFromDisk lived here: a second
-// sliding window, this one over the *compressed* bytes, kept in step by hand
-// with the decoder's own read index. The decoder now pulls what it needs
-// through the filesystem itself, so the window, its 20 KB buffer and the two
-// positions that had to agree with it are gone.
-
-
-// does NOT set s_rawend!...
-//
 static void S_StopBackgroundTrack_Actual( MusicInfo_t *pMusicInfo )
 {
 	S_CodecStreamClose( &pMusicInfo->streamState_Bgrnd );
-
+	pMusicInfo->iStreamCursor = 0;
 	if ( pMusicInfo->s_backgroundFile )
 	{
-		if ( pMusicInfo->s_backgroundFile != -1)
-		{
+		if ( pMusicInfo->s_backgroundFile != -1 )
 			FS_FCloseFile( pMusicInfo->s_backgroundFile );
-		}
 		pMusicInfo->s_backgroundFile = 0;
 	}
 }
@@ -2479,1340 +1407,865 @@ static void S_StopBackgroundTrack_Actual( MusicInfo_t *pMusicInfo )
 static void FreeMusic( MusicInfo_t *pMusicInfo )
 {
 	S_CodecStreamClose( &pMusicInfo->streamState_Bgrnd );
-	if (pMusicInfo->pLoadedData)
+	if ( pMusicInfo->pLoadedData )
 	{
-		Z_Free(pMusicInfo->pLoadedData);
-		pMusicInfo->pLoadedData		= NULL;		// these two MUST be kept as valid/invalid together
-		pMusicInfo->sLoadedDataName[0]= '\0';	//
-		pMusicInfo->iLoadedDataLen	= 0;
+		Z_Free( pMusicInfo->pLoadedData );
+		pMusicInfo->pLoadedData        = NULL;
+		pMusicInfo->sLoadedDataName[0] = '\0';
+		pMusicInfo->iLoadedDataLen     = 0;
 	}
 }
 
-// called only by snd_shutdown (from snd_restart or app exit)
-//
 void S_UnCacheDynamicMusic( void )
 {
-	for (int i = 0; i < eBGRNDTRACK_NUMBEROF; i++)
-	{
+	df3::al::ClearMusicCallback( 0 );
+	s_musicCallbackRate = 0;
+	for ( int i = 0; i < eBGRNDTRACK_NUMBEROF; i++ )
 		S_StopBackgroundTrack_Actual( &tMusic_Info[i] );
-	}
-	for (int i = eBGRNDTRACK_DATABEGIN; i != eBGRNDTRACK_DATAEND; i++)
-	{
-		FreeMusic( &tMusic_Info[i]);
-	}
+	for ( int i = eBGRNDTRACK_DATABEGIN; i != eBGRNDTRACK_DATAEND; i++ )
+		FreeMusic( &tMusic_Info[i] );
 }
 
-static qboolean S_StartBackgroundTrack_Actual( MusicInfo_t *pMusicInfo, qboolean qbDynamic, const char *intro, const char *loop )
+static qboolean S_StartBackgroundTrack_Actual( MusicInfo_t *pMusicInfo, qboolean qbDynamic,
+	const char *intro, const char *loop )
 {
-	int		len;
-	char	dump[16];
-	char	name[MAX_QPATH];
+	char name[MAX_QPATH];
 
-	Q_strncpyz( sMusic_BackgroundLoop, loop, sizeof( sMusic_BackgroundLoop ));
-
-	Q_strncpyz( name, intro, sizeof( name ) - 4 );	// this seems to be so that if the filename hasn't got an extension
-													//	but doesn't have the room to append on either then you'll just
-													//	get the "soft" fopen() error, rather than the ERR_DROP you'd get
-													//	if COM_DefaultExtension didn't have room to add it on.
+	Q_strncpyz( sMusic_BackgroundLoop, loop, sizeof( sMusic_BackgroundLoop ) );
+	Q_strncpyz( name, intro, sizeof( name ) - 4 );
 	COM_DefaultExtension( name, sizeof( name ), ".mp3" );
 
-	// close the background track, but DON'T reset s_rawend (or remaining music bits that haven't been output yet will be cut off)
-	//
 	S_StopBackgroundTrack_Actual( pMusicInfo );
-
 	pMusicInfo->bIsMP3 = qfalse;
 
-	if ( !intro[0] ) {
+	if ( !intro[0] )
 		return qfalse;
-	}
 
-	// new bit, if file requested is not same any loaded one (if prev was in-mem), ditch it...
-	//
-	if (Q_stricmp(name, pMusicInfo->sLoadedDataName))
-	{
+	if ( Q_stricmp( name, pMusicInfo->sLoadedDataName ) )
 		FreeMusic( pMusicInfo );
-	}
 
-	// AN INDEX WRITTEN AS A SUBTRACTION, on a name that need not be four
-	// characters long. COM_DefaultExtension adds nothing to a name that already
-	// has a dot in it, so "a.b" arrives here with a length of three and
-	// name + (3 - 4) is one byte before the array. Measured under asan:
-	// stack-buffer-underflow, READ of size 1.
-	//
-	// COM_CompareExtension has been in q_shared.cpp the whole time and is used
-	// in five other places.
 	if ( COM_CompareExtension( name, ".mp3" ) || COM_CompareExtension( name, ".ogg" ) )
 	{
-		if (pMusicInfo->pLoadedData)
-		{
+		if ( pMusicInfo->pLoadedData )
 			pMusicInfo->s_backgroundFile = -1;
-		}
 		else
-		{
 			pMusicInfo->iLoadedDataLen = FS_FOpenFileRead( name, &pMusicInfo->s_backgroundFile, qtrue );
-		}
 
-		if (!pMusicInfo->s_backgroundFile)
+		if ( !pMusicInfo->s_backgroundFile )
 		{
-			Com_Printf( S_COLOR_RED"Couldn't open music file %s\n", name );
+			Com_Printf( S_COLOR_RED "Couldn't open music file %s\n", name );
 			return qfalse;
 		}
 
-		qboolean bMusicSucceeded = qfalse;
-
-		// Dynamic music is held in memory because it is seeked around between
-		// states; ordinary music is streamed straight off the disk.
-		memset(&pMusicInfo->chMP3_Bgrnd,0,sizeof(pMusicInfo->chMP3_Bgrnd));
-				pMusicInfo->chMP3_Bgrnd.stream = &pMusicInfo->streamState_Bgrnd;
-
 		qboolean bOpened = qfalse;
-		if (qbDynamic)
+		if ( qbDynamic )
 		{
-			if (!pMusicInfo->pLoadedData)
+			if ( !pMusicInfo->pLoadedData )
 			{
-				pMusicInfo->pLoadedData = (byte *) Z_Malloc(pMusicInfo->iLoadedDataLen, TAG_SND_DYNAMICMUSIC, qfalse);
-
-				S_ClearSoundBuffer();
-				FS_Read(pMusicInfo->pLoadedData, pMusicInfo->iLoadedDataLen, pMusicInfo->s_backgroundFile);
-				Q_strncpyz(pMusicInfo->sLoadedDataName, name, sizeof(pMusicInfo->sLoadedDataName));
+				pMusicInfo->pLoadedData = (byte *)Z_Malloc( pMusicInfo->iLoadedDataLen, TAG_SND_DYNAMICMUSIC, qfalse );
+				FS_Read( pMusicInfo->pLoadedData, pMusicInfo->iLoadedDataLen, pMusicInfo->s_backgroundFile );
+				Q_strncpyz( pMusicInfo->sLoadedDataName, name, sizeof( pMusicInfo->sLoadedDataName ) );
 			}
-
-			bOpened = S_CodecStreamOpen(pMusicInfo->chMP3_Bgrnd.stream, pMusicInfo->pLoadedData,
-										pMusicInfo->iLoadedDataLen, qtrue);
+			bOpened = S_CodecStreamOpen( &pMusicInfo->streamState_Bgrnd,
+				pMusicInfo->pLoadedData, pMusicInfo->iLoadedDataLen, qtrue );
 		}
 		else
 		{
-			bOpened = S_CodecStreamOpenFile(pMusicInfo->chMP3_Bgrnd.stream,
-											pMusicInfo->s_backgroundFile, qtrue);
+			bOpened = S_CodecStreamOpenFile( &pMusicInfo->streamState_Bgrnd,
+				pMusicInfo->s_backgroundFile, qtrue );
 		}
 
-		if (bOpened)
+		if ( bOpened )
 		{
-			{
-				// init sfx struct & setup the few fields we actually need...
-				//
-				memset(	   &pMusicInfo->sfxMP3_Bgrnd,0,sizeof(pMusicInfo->sfxMP3_Bgrnd));
-							pMusicInfo->sfxMP3_Bgrnd.iSoundLengthInSamples	= 0x7FFFFFFF;	// max possible +ve int, since music finishes when decoder stops
-							pMusicInfo->sfxMP3_Bgrnd.eSoundCompressionMethod	= ct_MP3;
-				Q_strncpyz( pMusicInfo->sfxMP3_Bgrnd.sSoundName, name, sizeof(pMusicInfo->sfxMP3_Bgrnd.sSoundName) );
+			const int rate     = S_CodecStreamRate( &pMusicInfo->streamState_Bgrnd );
+			const int channels = S_CodecStreamChannels( &pMusicInfo->streamState_Bgrnd );
+			Q_strncpyz( pMusicInfo->sTrackName, name, sizeof( pMusicInfo->sTrackName ) );
+			pMusicInfo->s_backgroundInfo.format   = WAV_FORMAT_MP3;
+			pMusicInfo->s_backgroundInfo.channels = ( channels >= 2 ) ? 2 : 1;
+			pMusicInfo->s_backgroundInfo.rate     = ( rate > 0 ) ? rate : 44100;
+			pMusicInfo->s_backgroundInfo.width    = 2;
+			pMusicInfo->s_backgroundInfo.samples  = 0x7FFFFFFF;
+			pMusicInfo->s_backgroundSamples       = 0x7FFFFFFF;
+			pMusicInfo->iStreamCursor             = 0;
 
-				const int iStreamChannels = S_CodecStreamChannels( pMusicInfo->chMP3_Bgrnd.stream );
-				pMusicInfo->s_backgroundInfo.format		= WAV_FORMAT_MP3;	// not actually used this way, but just ensures we don't match one of the legit formats
-				pMusicInfo->s_backgroundInfo.channels	= ( iStreamChannels >= 2 ) ? 2 : 1;
-				pMusicInfo->s_backgroundInfo.rate		= dma.speed;
-				pMusicInfo->s_backgroundInfo.width		= 2;		// always 16-bit PCM out of S_CodecStreamRead
-				pMusicInfo->s_backgroundInfo.samples	= pMusicInfo->sfxMP3_Bgrnd.iSoundLengthInSamples;
-				pMusicInfo->s_backgroundSamples			= pMusicInfo->sfxMP3_Bgrnd.iSoundLengthInSamples;
-
-						pMusicInfo->chMP3_Bgrnd.thesfx = &pMusicInfo->sfxMP3_Bgrnd;
-
-				if (qbDynamic)
-				{
-					if (pMusicInfo->s_backgroundFile != -1)
-					{
-						FS_FCloseFile( pMusicInfo->s_backgroundFile );
-						pMusicInfo->s_backgroundFile = -1;	// special mp3 value for "valid, but not a real file"
-					}
-				}
-
-				pMusicInfo->bIsMP3 = qtrue;
-				bMusicSucceeded = qtrue;
-			}
-		}
-		else
-		{
-			Com_Printf(S_COLOR_RED"Error streaming music file %s\n", name);
-			if (pMusicInfo->s_backgroundFile != -1)
+			if ( qbDynamic && pMusicInfo->s_backgroundFile != -1 )
 			{
 				FS_FCloseFile( pMusicInfo->s_backgroundFile );
+				pMusicInfo->s_backgroundFile = -1;
 			}
-			pMusicInfo->s_backgroundFile = 0;
+			pMusicInfo->bIsMP3 = qtrue;
+			return qtrue;
 		}
 
-		return bMusicSucceeded;
+		Com_Printf( S_COLOR_RED "Error streaming music file %s\n", name );
+		if ( pMusicInfo->s_backgroundFile != -1 )
+			FS_FCloseFile( pMusicInfo->s_backgroundFile );
+		pMusicInfo->s_backgroundFile = 0;
+		return qfalse;
 	}
-	else	// not an mp3 file
+	else
 	{
-		//
-		// open up a wav file and get all the info
-		//
+		char dump[16];
 		FS_FOpenFileRead( name, &pMusicInfo->s_backgroundFile, qtrue );
-		if ( !pMusicInfo->s_backgroundFile ) {
+		if ( !pMusicInfo->s_backgroundFile )
+		{
 			Com_Printf( S_COLOR_YELLOW "WARNING: couldn't open music file %s\n", name );
 			return qfalse;
 		}
 
-		// skip the riff wav header
-
-		FS_Read(dump, 12, pMusicInfo->s_backgroundFile);
-
-		if ( !S_FindWavChunk( pMusicInfo->s_backgroundFile, "fmt " ) ) {
+		FS_Read( dump, 12, pMusicInfo->s_backgroundFile );
+		if ( !S_FindWavChunk( pMusicInfo->s_backgroundFile, "fmt " ) )
+		{
 			Com_Printf( S_COLOR_YELLOW "WARNING: No fmt chunk in %s\n", name );
 			FS_FCloseFile( pMusicInfo->s_backgroundFile );
 			pMusicInfo->s_backgroundFile = 0;
 			return qfalse;
 		}
 
-		// save name for soundinfo
-		pMusicInfo->s_backgroundInfo.format = FGetLittleShort( pMusicInfo->s_backgroundFile );
+		pMusicInfo->s_backgroundInfo.format   = FGetLittleShort( pMusicInfo->s_backgroundFile );
 		pMusicInfo->s_backgroundInfo.channels = FGetLittleShort( pMusicInfo->s_backgroundFile );
-		pMusicInfo->s_backgroundInfo.rate = FGetLittleLong( pMusicInfo->s_backgroundFile );
-		FGetLittleLong(  pMusicInfo->s_backgroundFile );
-		FGetLittleShort(  pMusicInfo->s_backgroundFile );
-		pMusicInfo->s_backgroundInfo.width = FGetLittleShort( pMusicInfo->s_backgroundFile ) / 8;
+		pMusicInfo->s_backgroundInfo.rate     = FGetLittleLong( pMusicInfo->s_backgroundFile );
+		FGetLittleLong( pMusicInfo->s_backgroundFile );
+		FGetLittleShort( pMusicInfo->s_backgroundFile );
+		pMusicInfo->s_backgroundInfo.width    = FGetLittleShort( pMusicInfo->s_backgroundFile ) / 8;
 
-		if ( pMusicInfo->s_backgroundInfo.format != WAV_FORMAT_PCM ) {
+		if ( pMusicInfo->s_backgroundInfo.format != WAV_FORMAT_PCM )
+		{
 			FS_FCloseFile( pMusicInfo->s_backgroundFile );
 			pMusicInfo->s_backgroundFile = 0;
-			Com_Printf(S_COLOR_YELLOW "WARNING: Not a microsoft PCM format wav: %s\n", name);
+			Com_Printf( S_COLOR_YELLOW "WARNING: Not a microsoft PCM format wav: %s\n", name );
 			return qfalse;
 		}
 
-		if ( pMusicInfo->s_backgroundInfo.channels != 2 || pMusicInfo->s_backgroundInfo.rate != 22050 ) {
-			Com_Printf(S_COLOR_YELLOW "WARNING: music file %s is not 22k stereo\n", name );
-		}
-
-		if ( ( len = S_FindWavChunk( pMusicInfo->s_backgroundFile, "data" ) ) == 0 ) {
+		const int len = S_FindWavChunk( pMusicInfo->s_backgroundFile, "data" );
+		if ( len == 0 || pMusicInfo->s_backgroundInfo.width <= 0 || pMusicInfo->s_backgroundInfo.channels <= 0 )
+		{
 			FS_FCloseFile( pMusicInfo->s_backgroundFile );
 			pMusicInfo->s_backgroundFile = 0;
-			Com_Printf(S_COLOR_YELLOW "WARNING: No data chunk in %s\n", name);
+			Com_Printf( S_COLOR_YELLOW "WARNING: Invalid wav data in %s\n", name );
 			return qfalse;
 		}
 
-		if ( pMusicInfo->s_backgroundInfo.width <= 0 || pMusicInfo->s_backgroundInfo.channels <= 0 ) {
-			FS_FCloseFile( pMusicInfo->s_backgroundFile );
-			pMusicInfo->s_backgroundFile = 0;
-			Com_Printf( S_COLOR_YELLOW "WARNING: Invalid wav format in %s\n", name );
-			return qfalse;
-		}
-
-		pMusicInfo->s_backgroundInfo.samples = len / (pMusicInfo->s_backgroundInfo.width * pMusicInfo->s_backgroundInfo.channels);
-
-		pMusicInfo->s_backgroundSamples = pMusicInfo->s_backgroundInfo.samples;
+		Q_strncpyz( pMusicInfo->sTrackName, name, sizeof( pMusicInfo->sTrackName ) );
+		pMusicInfo->s_backgroundInfo.samples = len / ( pMusicInfo->s_backgroundInfo.width * pMusicInfo->s_backgroundInfo.channels );
+		pMusicInfo->s_backgroundSamples      = pMusicInfo->s_backgroundInfo.samples;
+		return qtrue;
 	}
-
-	return qtrue;
 }
 
-
-// Load the crossfader with a track that is going away, so it can keep playing
-// while its volume comes down.
-//
-// The fader needs everything the source had except the three things that cannot
-// be shared: the decoder, which becomes a clone of the source's positioned at
-// the same place; the two pointers a MusicInfo_t aims at its own insides; and
-// ownership of the loaded file, which stays with the slot that read it.
-//
-// A fader that cannot get its own decoder is not started at all. Silence for one
-// second at the end of a track is a worse outcome than a crossfade and a better
-// one than two readers sharing a window, which is silence for the level.
 static void S_Music_CopyToFader( MusicInfo_t *pFade, const MusicInfo_t *pSrc )
 {
-	const soundStream_t *pSource = pSrc->chMP3_Bgrnd.stream;
-
-	if ( pFade == pSrc ) {
+	if ( pFade == pSrc )
 		return;
-	}
 
-	// Close any existing fader decoder before overwriting the struct (FND-125).
 	S_CodecStreamClose( &pFade->streamState_Bgrnd );
-
-	// Everything by bytes, then the parts that are wrong afterwards. Assignment
-	// is deleted on this type precisely so that this is the only place that has
-	// to know which parts those are.
 	memcpy( (void *)pFade, (const void *)pSrc, sizeof( *pFade ) );
-
-	// The byte image of the source's decode state came with it, and every
-	// pointer inside that image belongs to the source. Forget it wholesale
-	// rather than closing it, which would free the source's buffers under it.
 	memset( &pFade->streamState_Bgrnd, 0, sizeof( pFade->streamState_Bgrnd ) );
-	pFade->chMP3_Bgrnd.stream	= &pFade->streamState_Bgrnd;
-	pFade->chMP3_Bgrnd.thesfx	= &pFade->sfxMP3_Bgrnd;
 
-	// The compressed file belongs to the slot that loaded it and is freed by
-	// name from there. A second slot holding the same pointer is a double free
-	// waiting for the next S_UnCacheDynamicMusic.
-	pFade->pLoadedData			= NULL;
-	pFade->iLoadedDataLen		= 0;
-	pFade->sLoadedDataName[0]	= '\0';
-	pFade->s_backgroundFile		= -1;
+	pFade->pLoadedData        = NULL;
+	pFade->iLoadedDataLen     = 0;
+	pFade->sLoadedDataName[0] = '\0';
+	pFade->s_backgroundFile   = -1;
 
-	if ( !S_CodecStreamClone( pFade->chMP3_Bgrnd.stream, pSource ) ) {
+	if ( !S_CodecStreamClone( &pFade->streamState_Bgrnd, &pSrc->streamState_Bgrnd ) )
 		pFade->bActive = qfalse;
-	}
 }
-
 
 static void S_SwitchDynamicTracks( MusicState_e eOldState, MusicState_e eNewState, qboolean bNewTrackStartsFullVolume )
 {
-	// copy old track into fader...
-	//
-	S_Music_CopyToFader( &tMusic_Info[ eBGRNDTRACK_FADE ], &tMusic_Info[ eOldState ] );
-//	tMusic_Info[ eBGRNDTRACK_FADE ].bActive = qtrue;	// inherent
-//	tMusic_Info[ eBGRNDTRACK_FADE ].bExists = qtrue;	// inherent
-	tMusic_Info[ eBGRNDTRACK_FADE ].iXFadeVolumeSeekTime= Sys_Milliseconds();
-	tMusic_Info[ eBGRNDTRACK_FADE ].iXFadeVolumeSeekTo	= 0;
-	//
-	// ... and deactivate...
-	//
-	tMusic_Info[ eOldState ].bActive = qfalse;
-	//
-	// set new track to either full volume or fade up...
-	//
-	tMusic_Info[eNewState].bActive				= qtrue;
-	tMusic_Info[eNewState].iXFadeVolumeSeekTime	= Sys_Milliseconds();
-	tMusic_Info[eNewState].iXFadeVolumeSeekTo	= 255;
-	tMusic_Info[eNewState].iXFadeVolume			= bNewTrackStartsFullVolume ? 255 : 0;
+	S_Music_CopyToFader( &tMusic_Info[eBGRNDTRACK_FADE], &tMusic_Info[eOldState] );
+	tMusic_Info[eBGRNDTRACK_FADE].iXFadeVolumeSeekTime = Sys_Milliseconds();
+	tMusic_Info[eBGRNDTRACK_FADE].iXFadeVolumeSeekTo   = 0;
+
+	tMusic_Info[eOldState].bActive = qfalse;
+
+	tMusic_Info[eNewState].bActive              = qtrue;
+	tMusic_Info[eNewState].iXFadeVolumeSeekTime = Sys_Milliseconds();
+	tMusic_Info[eNewState].iXFadeVolumeSeekTo   = 255;
+	tMusic_Info[eNewState].iXFadeVolume         = bNewTrackStartsFullVolume ? 255 : 0;
 
 	eMusic_StateActual = eNewState;
 
-
-	if (s_debugdynamic->integer)
+	if ( s_debugdynamic->integer )
 	{
-		const char *psNewStateString = Music_BaseStateToString( eNewState, qtrue );
-				psNewStateString = psNewStateString?psNewStateString:"<unknown>";
-
-		Com_Printf( S_COLOR_MAGENTA "S_SwitchDynamicTracks( \"%s\" )\n", psNewStateString );
+		const char *ps = Music_BaseStateToString( eNewState, qtrue );
+		Com_Printf( S_COLOR_MAGENTA "S_SwitchDynamicTracks( \"%s\" )\n", ps ? ps : "<unknown>" );
 	}
 }
 
-// called by both the config-string parser and the console-command state-changer...
-//
-// This either changes the music right now (copying track structures etc), or leaves the new state as pending
-//	so it gets picked up by the general music player if in a transition that can't be overridden...
-//
 static void S_SetDynamicMusicState( MusicState_e eNewState )
 {
-	if (eMusic_StateRequest != eNewState)
+	if ( eMusic_StateRequest != eNewState )
 	{
-		eMusic_StateRequest  = eNewState;
-
-		if (s_debugdynamic->integer)
+		eMusic_StateRequest = eNewState;
+		if ( s_debugdynamic->integer )
 		{
-			const char *psNewStateString = Music_BaseStateToString( eNewState, qtrue );
-					psNewStateString = psNewStateString?psNewStateString:"<unknown>";
-
-			Com_Printf( S_COLOR_MAGENTA "S_SetDynamicMusicState( Request: \"%s\" )\n", psNewStateString );
+			const char *ps = Music_BaseStateToString( eNewState, qtrue );
+			Com_Printf( S_COLOR_MAGENTA "S_SetDynamicMusicState( Request: \"%s\" )\n", ps ? ps : "<unknown>" );
 		}
 	}
 }
-
 
 static void S_HandleDynamicMusicStateChange( void )
 {
-	if (eMusic_StateRequest != eMusic_StateActual)
-	{
-		// check whether or not the new request can be honoured, given what's currently playing...
-		//
-		if (Music_StateCanBeInterrupted( eMusic_StateActual, eMusic_StateRequest ))
-		{
-			const soundStream_t *pStreamActual = tMusic_Info[ eMusic_StateActual ].chMP3_Bgrnd.stream;
-
-			switch (eMusic_StateRequest)
-			{
-				case eBGRNDTRACK_EXPLORE:	// ... from action or silence
-				{
-					switch (eMusic_StateActual)
-					{
-						case eBGRNDTRACK_ACTION:	// action->explore
-						{
-							// find the transition track to play, and the entry point for explore when we get there,
-							//	and also see if we're at a permitted exit point to switch at all...
-							//
-							float fPlayingTimeElapsed = S_CodecStreamLengthSeconds( pStreamActual ) - S_CodecStreamRemainingSeconds( pStreamActual );
-
-							// supply:
-							//
-							// playing point in float seconds
-							// enum of track being queried
-							//
-							// get:
-							//
-							// enum of transition track to switch to
-							// float time of entry point of new track *after* transition
-
-							MusicState_e	eTransition;
-							float			fNewTrackEntryTime = 0.0f;
-							if (Music_AllowedToTransition( fPlayingTimeElapsed, eBGRNDTRACK_ACTION, &eTransition, &fNewTrackEntryTime))
-							{
-								S_SwitchDynamicTracks( eMusic_StateActual, eTransition, qfalse );	// qboolean bNewTrackStartsFullVolume
-
-								tMusic_Info[eTransition].Rewind();
-								tMusic_Info[eTransition].bTrackSwitchPending	= qtrue;
-								tMusic_Info[eTransition].eTS_NewState			= eMusic_StateRequest;
-								tMusic_Info[eTransition].fTS_NewTime			= fNewTrackEntryTime;
-							}
-						}
-						break;
-
-						case eBGRNDTRACK_SILENCE:	// silence->explore
-						{
-							S_SwitchDynamicTracks( eMusic_StateActual, eMusic_StateRequest, qfalse );	// qboolean bNewTrackStartsFullVolume
-
-//							float fEntryTime = Music_GetRandomEntryTime( eMusic_StateRequest );
-//							tMusic_Info[ eMusic_StateRequest ].SeekTo(fEntryTime);
-							tMusic_Info[ eMusic_StateRequest ].Rewind();
-						}
-						break;
-
-						default:	// trying to transition from some state I wasn't aware you could transition from (shouldn't happen), so ignore
-						{
-							assert(0);
-							S_SwitchDynamicTracks( eMusic_StateActual, eBGRNDTRACK_SILENCE, qfalse );	// qboolean bNewTrackStartsFullVolume
-						}
-						break;
-					}
-				}
-				break;
-
-				case eBGRNDTRACK_SILENCE:	// from explore or action
-				{
-					switch (eMusic_StateActual)
-					{
-						case eBGRNDTRACK_ACTION:	// action->silence
-						case eBGRNDTRACK_EXPLORE:	// explore->silence
-						{
-							// find the transition track to play, and the entry point for explore when we get there,
-							//	and also see if we're at a permitted exit point to switch at all...
-							//
-							float fPlayingTimeElapsed = S_CodecStreamLengthSeconds( pStreamActual ) - S_CodecStreamRemainingSeconds( pStreamActual );
-
-							MusicState_e	eTransition;
-							float			fNewTrackEntryTime = 0.0f;
-							if (Music_AllowedToTransition( fPlayingTimeElapsed, eMusic_StateActual, &eTransition, &fNewTrackEntryTime))
-							{
-								S_SwitchDynamicTracks( eMusic_StateActual, eTransition, qfalse );	// qboolean bNewTrackStartsFullVolume
-
-								tMusic_Info[eTransition].Rewind();
-								tMusic_Info[eTransition].bTrackSwitchPending	= qtrue;
-								tMusic_Info[eTransition].eTS_NewState			= eMusic_StateRequest;
-								tMusic_Info[eTransition].fTS_NewTime			= 0.0f;	//fNewTrackEntryTime;  irrelevant when switching to silence
-							}
-						}
-						break;
-
-						default:		// some unhandled type switching to silence
-							assert(0);	// fall through since boss case just does silence->switch anyway
-
-						case eBGRNDTRACK_BOSS:	// boss->silence
-						{
-							S_SwitchDynamicTracks( eMusic_StateActual, eBGRNDTRACK_SILENCE, qfalse );	// qboolean bNewTrackStartsFullVolume
-						}
-						break;
-					}
-				}
-				break;
-
-				case eBGRNDTRACK_ACTION:	// anything->action
-				{
-					switch (eMusic_StateActual)
-					{
-						case eBGRNDTRACK_SILENCE:	// silence->action
-						{
-							S_SwitchDynamicTracks( eMusic_StateActual, eMusic_StateRequest, qfalse );	// qboolean bNewTrackStartsFullVolume
-							tMusic_Info[ eMusic_StateRequest ].Rewind();
-						}
-						break;
-
-						default:	// !silence->action
-						{
-							S_SwitchDynamicTracks( eMusic_StateActual, eMusic_StateRequest, qtrue );	// qboolean bNewTrackStartsFullVolume
-							float fEntryTime = Music_GetRandomEntryTime( eMusic_StateRequest );
-							tMusic_Info[ eMusic_StateRequest ].SeekTo(fEntryTime);
-						}
-						break;
-					}
-				}
-				break;
-
-				case eBGRNDTRACK_BOSS:
-				{
-					S_SwitchDynamicTracks( eMusic_StateActual, eMusic_StateRequest, qfalse );	// qboolean bNewTrackStartsFullVolume
-					//
-					// ( no need to fast forward or rewind, boss track is only entered into once, at start, and can't exit )
-					//
-				}
-				break;
-
-				case eBGRNDTRACK_DEATH:
-				{
-					S_SwitchDynamicTracks( eMusic_StateActual, eMusic_StateRequest, qtrue );	// qboolean bNewTrackStartsFullVolume
-					//
-					// ( no need to fast forward or rewind, death track is only entered into once, at start, and can't exit or loop)
-					//
-				}
-				break;
-
-				default: assert(0); break;	// unknown new mode request, so just ignore it
-			}
-		}
-	}
-}
-
-
-
-static char gsIntroMusic[MAX_QPATH]={0};
-static char gsLoopMusic [MAX_QPATH]={0};
-
-void S_RestartMusic( void )
-{
-	if (s_soundStarted && !s_soundMuted )
-	{
-		//if (gsIntroMusic[0] || gsLoopMusic[0])	// dont test this anymore (but still *use* them), they're blank for JK2 dynamic-music levels anyway
-		{
-			MusicState_e ePrevState	= eMusic_StateRequest;
-			S_StartBackgroundTrack( gsIntroMusic, gsLoopMusic, qfalse );	// ( default music start will set the state to EXPLORE )
-			S_SetDynamicMusicState( ePrevState );					// restore to prev state
-		}
-	}
-}
-
-// Basic logic here is to see if the intro file specified actually exists, and if so, then it's not dynamic music,
-//	When called by the cgame start it loads up, then stops the playback (because of stutter issues), so that when the
-//	actual snapshot is received and the real play request is processed the data has already been loaded so will be quicker.
-//
-// to be honest, although the code still plays WAVs some of the file-check logic only works for MP3s, so if you ever want
-//	to use WAV music you'll have to do some tweaking below (but I've got other things to do so it'll have to wait - Ste)
-//
-void S_StartBackgroundTrack( const char *intro, const char *loop, qboolean bCalledByCGameStart )
-{
-	bMusic_IsDynamic = qfalse;
-
-	if (!s_soundStarted)
-	{	//we have no sound, so don't even bother trying
+	if ( eMusic_StateRequest == eMusic_StateActual )
 		return;
-	}
+	if ( !Music_StateCanBeInterrupted( eMusic_StateActual, eMusic_StateRequest ) )
+		return;
 
-	if ( !intro ) {
-		intro = "";
-	}
-	if ( !loop || !loop[0] ) {
-		loop = intro;
-	}
+	const soundStream_t *pStreamActual = &tMusic_Info[eMusic_StateActual].streamState_Bgrnd;
 
-	if ( intro != gsIntroMusic ) {
-		Q_strncpyz( gsIntroMusic, intro, sizeof(gsIntroMusic) );
-	}
-	if ( loop != gsLoopMusic ) {
-		Q_strncpyz( gsLoopMusic, loop, sizeof(gsLoopMusic) );
-	}
-
-	char sNameIntro[MAX_QPATH];
-	char sNameLoop [MAX_QPATH];
-	Q_strncpyz(sNameIntro,	intro,	sizeof(sNameIntro));
-	Q_strncpyz(sNameLoop,	loop,	sizeof(sNameLoop));
-
-	COM_DefaultExtension( sNameIntro, sizeof( sNameIntro ), ".mp3" );
-	COM_DefaultExtension( sNameLoop,  sizeof( sNameLoop),	".mp3" );
-
-	// if dynamic music not allowed, then just stream the explore music instead of playing dynamic...
-	//
-	if (!s_allowDynamicMusic->integer && Music_DynamicDataAvailable(intro))	// "intro", NOT "sName" (i.e. don't use version with ".mp3" extension)
+	switch ( eMusic_StateRequest )
 	{
-		const char *psMusicName = Music_GetFileNameForState( eBGRNDTRACK_DATABEGIN );
-		if (psMusicName && S_FileExists( psMusicName ))
-		{
-			Q_strncpyz(sNameIntro,psMusicName,sizeof(sNameIntro));
-			Q_strncpyz(sNameLoop, psMusicName,sizeof(sNameLoop ));
-		}
-	}
-
-	// conceptually we always play the 'intro'[/sName] track, intro-to-loop transition is handled in UpdateBackGroundTrack().
-	//
-	if ( (strstr(sNameIntro,"/") && S_FileExists( sNameIntro )) )	// strstr() check avoids extra file-exists check at runtime if reverting from streamed music to dynamic since literal files all need at least one slash in their name (eg "music/blah")
-	{
-		const char *psLoopName = S_FileExists( sNameLoop ) ? sNameLoop : sNameIntro;
-		Com_DPrintf("S_StartBackgroundTrack: Found/using non-dynamic music track '%s' (loop: '%s')\n", sNameIntro, psLoopName);
-		S_StartBackgroundTrack_Actual( &tMusic_Info[eBGRNDTRACK_NONDYNAMIC], bMusic_IsDynamic, sNameIntro, psLoopName );
-	}
-	else
-	{
-		if (Music_DynamicDataAvailable(intro))	// "intro", NOT "sName" (i.e. don't use version with ".mp3" extension)
-		{
-			extern const char *Music_GetLevelSetName(void);
-			Q_strncpyz(sInfoOnly_CurrentDynamicMusicSet, Music_GetLevelSetName(), sizeof(sInfoOnly_CurrentDynamicMusicSet));
-			for (int i = eBGRNDTRACK_DATABEGIN; i != eBGRNDTRACK_DATAEND; i++)
+		case eBGRNDTRACK_EXPLORE:
+			switch ( eMusic_StateActual )
 			{
-				qboolean bOk = qfalse;
-				const char *psMusicName = Music_GetFileNameForState( (MusicState_e) i);
-				if (psMusicName && (!Q_stricmp(tMusic_Info[i].sLoadedDataName, psMusicName) || S_FileExists( psMusicName )) )
+				case eBGRNDTRACK_ACTION:
 				{
-					bOk = S_StartBackgroundTrack_Actual( &tMusic_Info[i], qtrue, psMusicName, loop );
+					const float elapsed = S_CodecStreamLengthSeconds( pStreamActual )
+						- S_CodecStreamRemainingSeconds( pStreamActual );
+					MusicState_e eTransition;
+					float fNewTrackEntryTime = 0.0f;
+					if ( Music_AllowedToTransition( elapsed, eBGRNDTRACK_ACTION, &eTransition, &fNewTrackEntryTime ) )
+					{
+						S_SwitchDynamicTracks( eMusic_StateActual, eTransition, qfalse );
+						tMusic_Info[eTransition].Rewind();
+						tMusic_Info[eTransition].bTrackSwitchPending = qtrue;
+						tMusic_Info[eTransition].eTS_NewState        = eMusic_StateRequest;
+						tMusic_Info[eTransition].fTS_NewTime         = fNewTrackEntryTime;
+					}
+					break;
 				}
+				case eBGRNDTRACK_SILENCE:
+					S_SwitchDynamicTracks( eMusic_StateActual, eMusic_StateRequest, qfalse );
+					tMusic_Info[eMusic_StateRequest].Rewind();
+					break;
+				default:
+					assert( 0 );
+					S_SwitchDynamicTracks( eMusic_StateActual, eBGRNDTRACK_SILENCE, qfalse );
+					break;
+			}
+			break;
 
-				tMusic_Info[i].bExists = bOk;
-
-				if (!tMusic_Info[i].bExists)
+		case eBGRNDTRACK_SILENCE:
+			switch ( eMusic_StateActual )
+			{
+				case eBGRNDTRACK_ACTION:
+				case eBGRNDTRACK_EXPLORE:
 				{
-					FreeMusic( &tMusic_Info[i] );
+					const float elapsed = S_CodecStreamLengthSeconds( pStreamActual )
+						- S_CodecStreamRemainingSeconds( pStreamActual );
+					MusicState_e eTransition;
+					float fNewTrackEntryTime = 0.0f;
+					if ( Music_AllowedToTransition( elapsed, eMusic_StateActual, &eTransition, &fNewTrackEntryTime ) )
+					{
+						S_SwitchDynamicTracks( eMusic_StateActual, eTransition, qfalse );
+						tMusic_Info[eTransition].Rewind();
+						tMusic_Info[eTransition].bTrackSwitchPending = qtrue;
+						tMusic_Info[eTransition].eTS_NewState        = eMusic_StateRequest;
+						tMusic_Info[eTransition].fTS_NewTime         = 0.0f;
+					}
+					break;
 				}
+				default:
+					assert( 0 );
+					// fall through
+				case eBGRNDTRACK_BOSS:
+					S_SwitchDynamicTracks( eMusic_StateActual, eBGRNDTRACK_SILENCE, qfalse );
+					break;
 			}
+			break;
 
-			//
-			// default all tracks to OFF first (and set any other vars)
-			//
-			for (int i = 0; i<eBGRNDTRACK_NUMBEROF; i++)
+		case eBGRNDTRACK_ACTION:
+			if ( eMusic_StateActual == eBGRNDTRACK_SILENCE )
 			{
-				tMusic_Info[i].bActive				= qfalse;
-				tMusic_Info[i].bTrackSwitchPending	= qfalse;
-				tMusic_Info[i].fSmoothedOutVolume	= 0.25f;
-			}
-
-			if (tMusic_Info[eBGRNDTRACK_EXPLORE].bExists &&
-				tMusic_Info[eBGRNDTRACK_ACTION ].bExists
-				)
-			{
-				Com_DPrintf("S_StartBackgroundTrack: Found dynamic music tracks\n");
-				bMusic_IsDynamic = qtrue;
-
-				//
-				// ... then start the default music state...
-				//
-				eMusic_StateActual = eMusic_StateRequest = eBGRNDTRACK_EXPLORE;
-
-				MusicInfo_t *pMusicInfo = &tMusic_Info[ eMusic_StateActual ];
-
-				pMusicInfo->bActive				= qtrue;
-				pMusicInfo->iXFadeVolumeSeekTime= Sys_Milliseconds();
-				pMusicInfo->iXFadeVolumeSeekTo	= 255;
-				pMusicInfo->iXFadeVolume		= 0;
-
-	//#ifdef _DEBUG
-	//#endif
+				S_SwitchDynamicTracks( eMusic_StateActual, eMusic_StateRequest, qfalse );
+				tMusic_Info[eMusic_StateRequest].Rewind();
 			}
 			else
 			{
-				Com_Printf( S_COLOR_RED "Dynamic music did not have both 'action' and 'explore' versions, inhibiting...\n");
-				S_StopBackgroundTrack();
+				S_SwitchDynamicTracks( eMusic_StateActual, eMusic_StateRequest, qtrue );
+				const float fEntryTime = Music_GetRandomEntryTime( eMusic_StateRequest );
+				tMusic_Info[eMusic_StateRequest].SeekTo( fEntryTime );
+			}
+			break;
+
+		case eBGRNDTRACK_BOSS:
+			S_SwitchDynamicTracks( eMusic_StateActual, eMusic_StateRequest, qfalse );
+			break;
+
+		case eBGRNDTRACK_DEATH:
+			S_SwitchDynamicTracks( eMusic_StateActual, eMusic_StateRequest, qtrue );
+			break;
+
+		default:
+			assert( 0 );
+			break;
+	}
+}
+
+static const char *S_Music_GetRequestedState( void )
+{
+	const int iStringOffset = cl.gameState.stringOffsets[CS_DYNAMIC_MUSIC_STATE];
+	if ( iStringOffset )
+		return cl.gameState.stringData + iStringOffset;
+	return NULL;
+}
+
+static void S_CheckDynamicMusicState( void )
+{
+	const char *psCommand = S_Music_GetRequestedState();
+	if ( psCommand )
+	{
+		MusicState_e eNewState;
+		if ( !Q_stricmpn( psCommand, "silence", 7 ) )
+			eNewState = eBGRNDTRACK_SILENCE;
+		else if ( !Q_stricmpn( psCommand, "action", 6 ) )
+			eNewState = eBGRNDTRACK_ACTION;
+		else if ( !Q_stricmpn( psCommand, "boss", 4 ) )
+			eNewState = tMusic_Info[eBGRNDTRACK_BOSS].bExists ? eBGRNDTRACK_BOSS : eMusic_StateActual;
+		else if ( !Q_stricmpn( psCommand, "death", 5 ) )
+			eNewState = tMusic_Info[eBGRNDTRACK_DEATH].bExists ? eBGRNDTRACK_DEATH : eMusic_StateActual;
+		else
+			eNewState = eBGRNDTRACK_EXPLORE;
+
+		S_SetDynamicMusicState( eNewState );
+	}
+	S_HandleDynamicMusicStateChange();
+}
+
+static qboolean S_MusicWouldFightACinematic( void )
+{
+	extern clientStatic_t cls;
+	if ( cls.state == CA_CINEMATIC )
+		return qtrue;
+	return CL_IsRunningInGameCinematic();
+}
+
+static float S_StepMusicXFade( MusicInfo_t *mi )
+{
+	if ( mi->iXFadeVolume != mi->iXFadeVolumeSeekTo )
+	{
+		const int elapsed = Sys_Milliseconds() - mi->iXFadeVolumeSeekTime;
+		if ( elapsed > (int)( fDYNAMIC_XFADE_SECONDS * 1000.0f ) )
+		{
+			mi->iXFadeVolume = mi->iXFadeVolumeSeekTo;
+		}
+		else
+		{
+			int v = (int)( 255.0f * ( (float)elapsed / ( fDYNAMIC_XFADE_SECONDS * 1000.0f ) ) );
+			if ( mi->iXFadeVolumeSeekTo == 0 )
+				v = 255 - v;
+			mi->iXFadeVolume = std::clamp( v, 0, 255 );
+		}
+	}
+	return (float)mi->iXFadeVolume / 255.0f;
+}
+
+// Decode up to `frames` stereo int16 pairs from `mi` and accumulate into `acc` (scaled by `gain`).
+static int S_MixMusicTrackFrames( MusicInfo_t *mi, int32_t *acc, int frames, float gain, qboolean *outDeferredLoop )
+{
+	if ( !mi->s_backgroundFile || frames <= 0 )
+		return 0;
+
+	static int16_t decodeBuf[df3::al::kMusicChunkFrames * 2];
+	static byte    wavRaw[df3::al::kMusicChunkFrames * 4];
+
+	int done = 0;
+	while ( done < frames )
+	{
+		const int want = std::min( frames - done, 1024 );
+		int got = 0;
+		qboolean hitEnd = qfalse;
+
+		if ( mi->bIsMP3 )
+		{
+			const int ch = mi->s_backgroundInfo.channels;
+			const qboolean ok = S_CodecStreamRead( &mi->streamState_Bgrnd, mi->iStreamCursor, want, decodeBuf );
+			if ( !ok )
+			{
+				hitEnd = qtrue;
+				if ( mi->iDebugReads == 0 )
+				{
+					Com_Printf( S_COLOR_RED "Music \"%s\": decoded nothing at frame %d (%d Hz, %d ch)\n",
+						mi->sTrackName, mi->iStreamCursor,
+						S_CodecStreamRate( &mi->streamState_Bgrnd ),
+						S_CodecStreamChannels( &mi->streamState_Bgrnd ) );
+				}
+				mi->iDebugReads = 0;
+			}
+			else
+			{
+				mi->iStreamCursor += want;
+				mi->iDebugReads++;
+				got = want;
+				for ( int i = 0; i < got; i++ )
+				{
+					const int16_t l = ( ch == 2 ) ? decodeBuf[i * 2]     : decodeBuf[i];
+					const int16_t r = ( ch == 2 ) ? decodeBuf[i * 2 + 1] : decodeBuf[i];
+					acc[( done + i ) * 2]     += (int32_t)( l * gain );
+					acc[( done + i ) * 2 + 1] += (int32_t)( r * gain );
+				}
 			}
 		}
 		else
 		{
-			if (sNameIntro[0]!='.')	// blank name with ".mp3" or whatever attached - no error print out
+			const int ch    = mi->s_backgroundInfo.channels;
+			const int width = mi->s_backgroundInfo.width;
+			const int chunk = std::min( want, mi->s_backgroundSamples );
+			if ( chunk <= 0 )
 			{
-				Com_Printf( S_COLOR_RED "Unable to find music \"%s\" as explicit track or dynamic music entry!\n",sNameIntro);
-				S_StopBackgroundTrack();
+				hitEnd = qtrue;
+			}
+			else
+			{
+				const int bytes = chunk * ch * width;
+				const int r = FS_Read( wavRaw, bytes, mi->s_backgroundFile );
+				if ( r != bytes )
+				{
+					Com_Printf( S_COLOR_RED "StreamedRead failure on music track\n" );
+					S_StopBackgroundTrack_Actual( mi );
+					return done;
+				}
+				S_ByteSwapRawSamples( chunk, width, ch, wavRaw );
+				for ( int i = 0; i < chunk; i++ )
+				{
+					int16_t l = 0, rSamp = 0;
+					if ( width == 2 )
+					{
+						const int16_t *s16 = (const int16_t *)wavRaw;
+						l     = ( ch == 2 ) ? s16[i * 2]     : s16[i];
+						rSamp = ( ch == 2 ) ? s16[i * 2 + 1] : s16[i];
+					}
+					else
+					{
+						l     = (int16_t)( ( (int)wavRaw[i * ch] - 128 ) << 8 );
+						rSamp = ( ch == 2 ) ? (int16_t)( ( (int)wavRaw[i * 2 + 1] - 128 ) << 8 ) : l;
+					}
+					acc[( done + i ) * 2]     += (int32_t)( l * gain );
+					acc[( done + i ) * 2 + 1] += (int32_t)( rSamp * gain );
+				}
+				mi->s_backgroundSamples -= chunk;
+				got = chunk;
+				if ( mi->s_backgroundSamples <= 0 )
+					hitEnd = qtrue;
+			}
+		}
+
+		done += got;
+		if ( hitEnd )
+		{
+			if ( bMusic_IsDynamic )
+			{
+				mi->Rewind();
+				if ( got == 0 )
+					break;
+			}
+			else
+			{
+				char sTestName[MAX_QPATH * 2];
+				Q_strncpyz( sTestName, sMusic_BackgroundLoop, sizeof( sTestName ) );
+				COM_DefaultExtension( sTestName, sizeof( sTestName ), ".mp3" );
+				if ( S_FileExists( sTestName ) )
+				{
+					if ( !S_StartBackgroundTrack_Actual( mi, qfalse, sMusic_BackgroundLoop, sMusic_BackgroundLoop ) )
+						break;
+					if ( mi->s_backgroundInfo.rate != s_musicCallbackRate )
+					{
+						if ( outDeferredLoop )
+							*outDeferredLoop = qtrue;
+						break;
+					}
+					if ( got == 0 )
+						break;
+				}
+				else
+				{
+					if ( outDeferredLoop )
+						*outDeferredLoop = qtrue;
+					break;
+				}
 			}
 		}
 	}
+	return done;
+}
 
-	if (bCalledByCGameStart)
+// Pure PCM pull callback registered on OpenAL music stream 0 (SND-12; SND-13
+// dfmusic plugs into the exact same df3::al::SetMusicCallback hook).
+static int S_LegacyMusicPcmCallback( int16_t *outPcm, int maxFrames, int /*sampleRateHz*/, void * /*user*/ )
+{
+	if ( !s_soundStarted || s_soundMuted || S_MusicWouldFightACinematic() )
+		return 0;
+	if ( S_ClampVol( s_musicVolume ) <= 0.0f )
+		return 0;
+
+	const int count = std::min( maxFrames, df3::al::kMusicChunkFrames );
+	static int32_t acc[df3::al::kMusicChunkFrames * 2];
+	memset( acc, 0, (size_t)count * 2 * sizeof( int32_t ) );
+
+	int produced = 0;
+
+	if ( bMusic_IsDynamic )
+	{
+		if ( s_debugdynamic->integer == 2 )
+			DynamicMusicInfoPrint();
+
+		S_CheckDynamicMusicState();
+
+		MusicInfo_t *pFade = &tMusic_Info[eBGRNDTRACK_FADE];
+		if ( eMusic_StateActual != eBGRNDTRACK_SILENCE )
+		{
+			MusicInfo_t *pCurr = &tMusic_Info[( eMusic_StateActual == eBGRNDTRACK_FADE ) ? eBGRNDTRACK_EXPLORE : eMusic_StateActual];
+			if ( pCurr->s_backgroundFile == -1 )
+			{
+				const float gCurr = S_StepMusicXFade( pCurr );
+				produced = std::max( produced, S_MixMusicTrackFrames( pCurr, acc, count, gCurr, NULL ) );
+
+				if ( pFade->bActive )
+				{
+					const float gFade = S_StepMusicXFade( pFade );
+					produced = std::max( produced, S_MixMusicTrackFrames( pFade, acc, count, gFade, NULL ) );
+					if ( pFade->iXFadeVolume == 0 )
+						pFade->bActive = qfalse;
+				}
+
+				const float lenSec = S_CodecStreamLengthSeconds( &pCurr->streamState_Bgrnd );
+				const float remSec = S_CodecStreamRemainingSeconds( &pCurr->streamState_Bgrnd );
+				if ( lenSec > 0.0f && remSec < fDYNAMIC_XFADE_SECONDS * 2.0f )
+				{
+					if ( pCurr->bTrackSwitchPending )
+					{
+						pCurr->bTrackSwitchPending = qfalse;
+						S_SwitchDynamicTracks( eMusic_StateActual, pCurr->eTS_NewState, qfalse );
+						if ( tMusic_Info[pCurr->eTS_NewState].bExists )
+							tMusic_Info[pCurr->eTS_NewState].SeekTo( pCurr->fTS_NewTime );
+					}
+					else
+					{
+						S_Music_CopyToFader( pFade, pCurr );
+						pFade->iXFadeVolumeSeekTime = Sys_Milliseconds();
+						pFade->iXFadeVolumeSeekTo   = 0;
+
+						pCurr->Rewind();
+						pCurr->iXFadeVolumeSeekTime = Sys_Milliseconds();
+						pCurr->iXFadeVolumeSeekTo   = ( eMusic_StateActual == eBGRNDTRACK_DEATH ) ? 0 : 255;
+						pCurr->iXFadeVolume         = 0;
+					}
+				}
+			}
+		}
+		else if ( pFade->bActive )
+		{
+			const float gFade = S_StepMusicXFade( pFade );
+			produced = std::max( produced, S_MixMusicTrackFrames( pFade, acc, count, gFade, NULL ) );
+			if ( pFade->iXFadeVolume == 0 )
+				pFade->bActive = qfalse;
+		}
+	}
+	else
+	{
+		qboolean deferred = qfalse;
+		produced = S_MixMusicTrackFrames( &tMusic_Info[eBGRNDTRACK_NONDYNAMIC], acc, count, 1.0f, &deferred );
+		if ( deferred )
+			s_musicNeedsRestartLoop = qtrue;
+	}
+
+	if ( produced <= 0 )
+		return 0;
+
+	for ( int i = 0; i < produced * 2; i++ )
+		outPcm[i] = snd_dsp::LimitSample( acc[i] );
+	return produced;
+}
+
+void S_RestartMusic( void )
+{
+	if ( s_soundStarted && !s_soundMuted )
+	{
+		const MusicState_e ePrevState = eMusic_StateRequest;
+		S_StartBackgroundTrack( gsIntroMusic, gsLoopMusic, qfalse );
+		S_SetDynamicMusicState( ePrevState );
+	}
+}
+
+void S_StartBackgroundTrack( const char *intro, const char *loop, qboolean bCalledByCGameStart )
+{
+	bMusic_IsDynamic        = qfalse;
+	s_musicNeedsRestartLoop = qfalse;
+
+	if ( !s_soundStarted )
+		return;
+
+	df3::al::ClearMusicCallback( 0 );
+	s_musicCallbackRate = 0;
+
+	if ( !intro )
+		intro = "";
+	if ( !loop || !loop[0] )
+		loop = intro;
+
+	if ( intro != gsIntroMusic )
+		Q_strncpyz( gsIntroMusic, intro, sizeof( gsIntroMusic ) );
+	if ( loop != gsLoopMusic )
+		Q_strncpyz( gsLoopMusic, loop, sizeof( gsLoopMusic ) );
+
+	char sNameIntro[MAX_QPATH];
+	char sNameLoop[MAX_QPATH];
+	Q_strncpyz( sNameIntro, intro, sizeof( sNameIntro ) );
+	Q_strncpyz( sNameLoop,  loop,  sizeof( sNameLoop ) );
+	COM_DefaultExtension( sNameIntro, sizeof( sNameIntro ), ".mp3" );
+	COM_DefaultExtension( sNameLoop,  sizeof( sNameLoop ),  ".mp3" );
+
+	if ( !s_allowDynamicMusic->integer && Music_DynamicDataAvailable( intro ) )
+	{
+		const char *psMusicName = Music_GetFileNameForState( eBGRNDTRACK_DATABEGIN );
+		if ( psMusicName && S_FileExists( psMusicName ) )
+		{
+			Q_strncpyz( sNameIntro, psMusicName, sizeof( sNameIntro ) );
+			Q_strncpyz( sNameLoop,  psMusicName, sizeof( sNameLoop ) );
+		}
+	}
+
+	int activeRate = 0;
+	if ( strstr( sNameIntro, "/" ) && S_FileExists( sNameIntro ) )
+	{
+		const char *psLoopName = S_FileExists( sNameLoop ) ? sNameLoop : sNameIntro;
+		Com_DPrintf( "S_StartBackgroundTrack: Found/using non-dynamic music track '%s' (loop: '%s')\n",
+			sNameIntro, psLoopName );
+		if ( S_StartBackgroundTrack_Actual( &tMusic_Info[eBGRNDTRACK_NONDYNAMIC], qfalse, sNameIntro, psLoopName ) )
+			activeRate = tMusic_Info[eBGRNDTRACK_NONDYNAMIC].s_backgroundInfo.rate;
+	}
+	else if ( Music_DynamicDataAvailable( intro ) )
+	{
+		extern const char *Music_GetLevelSetName( void );
+		Q_strncpyz( sInfoOnly_CurrentDynamicMusicSet, Music_GetLevelSetName(), sizeof( sInfoOnly_CurrentDynamicMusicSet ) );
+		for ( int i = eBGRNDTRACK_DATABEGIN; i != eBGRNDTRACK_DATAEND; i++ )
+		{
+			qboolean bOk = qfalse;
+			const char *psMusicName = Music_GetFileNameForState( (MusicState_e)i );
+			if ( psMusicName && ( !Q_stricmp( tMusic_Info[i].sLoadedDataName, psMusicName ) || S_FileExists( psMusicName ) ) )
+				bOk = S_StartBackgroundTrack_Actual( &tMusic_Info[i], qtrue, psMusicName, loop );
+			tMusic_Info[i].bExists = bOk;
+			if ( !bOk )
+				FreeMusic( &tMusic_Info[i] );
+		}
+
+		for ( int i = 0; i < eBGRNDTRACK_NUMBEROF; i++ )
+		{
+			tMusic_Info[i].bActive             = qfalse;
+			tMusic_Info[i].bTrackSwitchPending = qfalse;
+		}
+
+		if ( tMusic_Info[eBGRNDTRACK_EXPLORE].bExists && tMusic_Info[eBGRNDTRACK_ACTION].bExists )
+		{
+			Com_DPrintf( "S_StartBackgroundTrack: Found dynamic music tracks\n" );
+			bMusic_IsDynamic   = qtrue;
+			eMusic_StateActual = eMusic_StateRequest = eBGRNDTRACK_EXPLORE;
+
+			MusicInfo_t *pInfo = &tMusic_Info[eMusic_StateActual];
+			pInfo->bActive              = qtrue;
+			pInfo->iXFadeVolumeSeekTime = Sys_Milliseconds();
+			pInfo->iXFadeVolumeSeekTo   = 255;
+			pInfo->iXFadeVolume         = 0;
+			activeRate = pInfo->s_backgroundInfo.rate;
+		}
+		else
+		{
+			Com_Printf( S_COLOR_RED "Dynamic music did not have both 'action' and 'explore' versions, inhibiting...\n" );
+			S_StopBackgroundTrack();
+		}
+	}
+	else if ( sNameIntro[0] != '.' )
+	{
+		Com_Printf( S_COLOR_RED "Unable to find music \"%s\" as explicit track or dynamic music entry!\n", sNameIntro );
+		S_StopBackgroundTrack();
+	}
+
+	if ( bCalledByCGameStart )
 	{
 		S_StopBackgroundTrack();
+		return;
+	}
+
+	if ( activeRate > 0 )
+	{
+		s_musicCallbackRate = activeRate;
+		df3::al::SetMusicGain( 0, S_ClampVol( s_musicVolume ) );
+		df3::al::SetMusicCallback( 0, S_LegacyMusicPcmCallback, nullptr, activeRate );
 	}
 }
 
 void S_StopBackgroundTrack( void )
 {
-	for (int i=0; i<eBGRNDTRACK_NUMBEROF; i++)
-	{
+	df3::al::ClearMusicCallback( 0 );
+	s_musicCallbackRate     = 0;
+	s_musicNeedsRestartLoop = qfalse;
+	for ( int i = 0; i < eBGRNDTRACK_NUMBEROF; i++ )
 		S_StopBackgroundTrack_Actual( &tMusic_Info[i] );
-	}
-
-	s_rawend = 0;
 }
 
+// =======================================================================
+// Sound memory / OpenAL buffer budget
+// =======================================================================
 
-
-// qboolean return is true only if we're changing from a streamed intro to a dynamic loop...
-//
-static qboolean S_UpdateBackgroundTrack_Actual( MusicInfo_t *pMusicInfo, qboolean bFirstOrOnlyMusicTrack, float fDefaultVolume)
+void SND_setup( void )
 {
-	int		bufferSamples;
-	int		fileSamples;
-	byte	raw[30000];		// just enough to fit in a mac stack frame  (note that MP3 doesn't use full size of it)
-	int		fileBytes;
-	int		r;
-
-	float fMasterVol = fDefaultVolume; // s_musicVolume->value;
-
-	if (bMusic_IsDynamic)
-	{
-		// step xfade volume...
-		//
-		if ( pMusicInfo->iXFadeVolume != pMusicInfo->iXFadeVolumeSeekTo )
-		{
-			int iFadeMillisecondsElapsed = Sys_Milliseconds() - pMusicInfo->iXFadeVolumeSeekTime;
-
-			if (iFadeMillisecondsElapsed > (fDYNAMIC_XFADE_SECONDS * 1000))
-			{
-				pMusicInfo->iXFadeVolume = pMusicInfo->iXFadeVolumeSeekTo;
-			}
-			else
-			{
-				pMusicInfo->iXFadeVolume = (int) (255.0f * ((float)iFadeMillisecondsElapsed/(fDYNAMIC_XFADE_SECONDS * 1000.0f)));
-				if (pMusicInfo->iXFadeVolumeSeekTo == 0)	// bleurgh
-					pMusicInfo->iXFadeVolume = 255 - pMusicInfo->iXFadeVolume;
-			}
-		}
-		fMasterVol *= (float)((float)pMusicInfo->iXFadeVolume / 255.0f);
-	}
-
-// this is to work around an obscure issue to do with sliding decoder windows and amounts being requested, since the
-//	original MP3 stream-decoder wrapper was designed to work with audio-paintbuffer sized pieces... Basically 30000
-//	is far too big for the window decoder to handle in one request because of the time-travel issue associated with
-//	normal sfx buffer painting, and allowing sufficient sliding room, even though the music file never goes back in time.
-//
-#define SIZEOF_RAW_BUFFER_FOR_MP3 4096
-#define RAWSIZE (pMusicInfo->bIsMP3?SIZEOF_RAW_BUFFER_FOR_MP3:sizeof(raw))
-
-	if ( !pMusicInfo->s_backgroundFile ) {
-		return qfalse;
-	}
-
-	pMusicInfo->fSmoothedOutVolume = (pMusicInfo->fSmoothedOutVolume + fMasterVol)/2.0f;
-//	OutputDebugString(va("%f\n",pMusicInfo->fSmoothedOutVolume));
-
-	// don't bother playing anything if musicvolume is 0
-	if ( pMusicInfo->fSmoothedOutVolume <= 0 ) {
-		return qfalse;
-	}
-
-	// see how many samples should be copied into the raw buffer
-	if ( s_rawend < s_soundtime ) {
-		s_rawend = s_soundtime;
-	}
-
-	while ( s_rawend < s_soundtime + MUSIC_RAW_LOOKAHEAD )
-	{
-		bufferSamples = MUSIC_RAW_LOOKAHEAD - (s_rawend - s_soundtime);
-
-		// decide how much data needs to be read from the file
-		fileSamples = bufferSamples * pMusicInfo->s_backgroundInfo.rate / dma.speed;
-
-		// don't try to play if there are no more samples in the file
-		if (!fileSamples) {
-			return qfalse;
-		}
-
-		// don't try and read past the end of the file
-		if ( fileSamples > pMusicInfo->s_backgroundSamples ) {
-			fileSamples = pMusicInfo->s_backgroundSamples;
-		}
-
-		// our max buffer size
-		fileBytes = fileSamples * (pMusicInfo->s_backgroundInfo.width * pMusicInfo->s_backgroundInfo.channels);
-		if ((unsigned)fileBytes > RAWSIZE ) {
-			fileBytes = RAWSIZE;
-			fileSamples = fileBytes / (pMusicInfo->s_backgroundInfo.width * pMusicInfo->s_backgroundInfo.channels);
-		}
-
-		qboolean qbForceFinish = qfalse;
-		if (pMusicInfo->bIsMP3)
-		{
-			int iStartingSampleNum = pMusicInfo->chMP3_Bgrnd.thesfx->iSoundLengthInSamples - pMusicInfo->s_backgroundSamples;	// but this IS relevant
-			// Com_Printf(S_COLOR_YELLOW "Requesting MP3 samples: sample %d\n",iStartingSampleNum);
-
-
-			// In memory or off the disk: the decoder was told which when it was
-			// opened, and from here they are the same thing. fileSamples is already
-			// computed from width * channels (1 or 2).
-			qbForceFinish = S_CodecStreamRead( pMusicInfo->chMP3_Bgrnd.stream, iStartingSampleNum,
-											   fileSamples, (short*) raw ) ? qfalse : qtrue;
-
-			// A track that produces nothing on its very first request has not
-			// ended - it never started. Everything around here is silent about
-			// that: the open reports its own failures and this reports none, so
-			// music that decodes to nothing is indistinguishable from music
-			// nobody asked for.
-			//
-			// The state comes with it because the codec layer has been cleared
-			// by measurement - this exact file plays end to end through both
-			// S_CodecStreamOpen and S_CodecStreamOpenFile, including across a
-			// rewind - so what is left to identify is which track, on which
-			// path, at what offset, and how far it got. A line without those is
-			// a line that costs another round trip.
-			if ( qbForceFinish ) {
-				Com_Printf( S_COLOR_RED"Music \"%s\": decoded nothing at sample %d "
-							"(asked for %d frames, %d Hz, %d ch, %s, %d read(s) so far)\n",
-							pMusicInfo->sfxMP3_Bgrnd.sSoundName,
-							iStartingSampleNum, fileBytes / 4,
-							S_CodecStreamRate( pMusicInfo->chMP3_Bgrnd.stream ),
-							S_CodecStreamChannels( pMusicInfo->chMP3_Bgrnd.stream ),
-							( pMusicInfo->s_backgroundFile == -1 ) ? "in memory" : "off the disk",
-							pMusicInfo->iDebugReads );
-				pMusicInfo->iDebugReads = 0;
-			} else {
-				pMusicInfo->iDebugReads++;
-			}
-		}
-		else
-		{
-			// streaming a WAV off disk...
-			//
-			r = FS_Read( raw, fileBytes, pMusicInfo->s_backgroundFile );
-			if ( r != fileBytes ) {
-				Com_Printf(S_COLOR_RED"StreamedRead failure on music track\n");
-				S_StopBackgroundTrack();
-				return qfalse;
-			}
-
-			// byte swap if needed (do NOT do for MP3 decoder, that has an internal big/little endian handler)
-			//
-			S_ByteSwapRawSamples( fileSamples, pMusicInfo->s_backgroundInfo.width, pMusicInfo->s_backgroundInfo.channels, raw );
-		}
-
-		// add to raw buffer
-		S_RawSamples(	fileSamples, pMusicInfo->s_backgroundInfo.rate,
-						pMusicInfo->s_backgroundInfo.width, pMusicInfo->s_backgroundInfo.channels, raw, pMusicInfo->fSmoothedOutVolume,
-						bFirstOrOnlyMusicTrack
-					);
-
-		pMusicInfo->s_backgroundSamples -= fileSamples;
-		if ( !pMusicInfo->s_backgroundSamples || qbForceFinish )
-		{
-			// loop the music, or play the next piece if we were on the intro...
-			//	(but not for dynamic, that can only be used for loop music)
-			//
-			if (bMusic_IsDynamic)	// needs special logic for this, different call
-			{
-				pMusicInfo->Rewind();
-			}
-			else
-			{
-				// for non-dynamic music we need to check if "sMusic_BackgroundLoop" is an actual filename,
-				//	or if it's a dynamic music specifier (which can't literally exist), in which case it should set
-				//	a return flag then exit...
-				//
-				char sTestName[MAX_QPATH*2];// *2 so COM_DefaultExtension doesn't do an ERR_DROP if there was no space
-											//	for an extension, since this is a "soft" test
-				Q_strncpyz( sTestName, sMusic_BackgroundLoop, sizeof(sTestName));
-				COM_DefaultExtension(sTestName, sizeof(sTestName), ".mp3");
-
-				if (S_FileExists( sTestName ))
-				{
-					S_StartBackgroundTrack_Actual( pMusicInfo, qfalse, sMusic_BackgroundLoop, sMusic_BackgroundLoop );
-				}
-				else
-				{
-					// proposed file doesn't exist, but this may be a dynamic track we're wanting to loop,
-					//	so exit with a special flag...
-					//
-					return qtrue;
-				}
-			}
-			if ( !pMusicInfo->s_backgroundFile )
-			{
-				return qfalse;		// loop failed to restart
-			}
-		}
-	}
-
-#undef SIZEOF_RAW_BUFFER_FOR_MP3
-#undef RAWSIZE
-
-	return qfalse;
-}
-
-
-// used to be just for dynamic, but now even non-dynamic music has to know whether it should be silent or not...
-//
-static const char *S_Music_GetRequestedState(void)
-{
-	int iStringOffset = cl.gameState.stringOffsets[CS_DYNAMIC_MUSIC_STATE];
-	if (iStringOffset)
-	{
-		const char *psCommand = cl.gameState.stringData+iStringOffset;
-
-		return psCommand;
-	}
-
-	return NULL;
-}
-
-
-// scan the configstring to see if there's been a state-change requested...
-// (note that even if the state doesn't change it still gets here, so do a same-state check for applying)
-//
-// then go on to do transition handling etc...
-//
-static void S_CheckDynamicMusicState(void)
-{
-	const char *psCommand = S_Music_GetRequestedState();
-
-	if (psCommand)
-	{
-		MusicState_e eNewState;
-
-		if ( !Q_stricmpn( psCommand, "silence", 7) )
-		{
-			eNewState = eBGRNDTRACK_SILENCE;
-		}
-		else if ( !Q_stricmpn( psCommand, "action", 6) )
-		{
-			eNewState = eBGRNDTRACK_ACTION;
-		}
-		else if ( !Q_stricmpn( psCommand, "boss", 4) )
-		{
-			// special case, boss music is optional and may not be defined...
-			//
-			if (tMusic_Info[ eBGRNDTRACK_BOSS ].bExists)
-			{
-				eNewState = eBGRNDTRACK_BOSS;
-			}
-			else
-			{
-				// ( leave it playing current track )
-				//
-				eNewState = eMusic_StateActual;
-			}
-		}
-		else if ( !Q_stricmpn( psCommand, "death", 5) )
-		{
-			// special case, death music is optional and may not be defined...
-			//
-			if (tMusic_Info[ eBGRNDTRACK_DEATH ].bExists)
-			{
-				eNewState = eBGRNDTRACK_DEATH;
-			}
-			else
-			{
-				// ( leave it playing current track, typically either boss or action )
-				//
-				eNewState = eMusic_StateActual;
-			}
-		}
-		else
-		{
-			// seems a reasonable default...
-			//
-			eNewState = eBGRNDTRACK_EXPLORE;
-		}
-
-		S_SetDynamicMusicState( eNewState );
-	}
-
-	S_HandleDynamicMusicStateChange();
-}
-
-// The raw buffer has one writer, and while a video is playing it is the video.
-//
-// s_rawsamples is a single ring that S_RawSamples writes into, and the first
-// writer of a frame ASSIGNS rather than adds - it overwrites what is there. The
-// cinematic player passes that flag, and so does the music. So with both
-// running they take turns stamping over each other's samples and advancing the
-// same s_rawend, and what comes out is the intro logo's audio and the menu
-// music cutting each other to pieces. Reported from the hardware in exactly
-// those words.
-//
-// It was invisible until now because until the track-length fix the music never
-// played at all, so the video always had the buffer to itself. One defect
-// uncovered by fixing another, which is the ordinary way of things here.
-//
-// The video wins, which is not arbitrary: a cinematic is a thing with its own
-// soundtrack that somebody chose to put in front of the player, and the engine
-// already agrees - CL_PlayCinematic_f calls S_StopAllSounds on the way in. What
-// it does not do is stop music that STARTS while a video is running, which is
-// what the main menu does behind the opening logos.
-//
-// Returning here rather than inside the reader leaves every counter alone, so
-// when the video ends the track carries on from where it was rather than from
-// wherever a partial read left it.
-static qboolean S_MusicWouldFightACinematic( void )
-{
-	extern clientStatic_t	cls;
-
-	if ( cls.state == CA_CINEMATIC ) {
-		return qtrue;
-	}
-	return CL_IsRunningInGameCinematic();
-}
-
-static void S_UpdateBackgroundTrack( void )
-{
-	if ( S_MusicWouldFightACinematic() ) {
-		return;
-	}
-
-	if (bMusic_IsDynamic)
-	{
-		if (s_debugdynamic->integer == 2)
-		{
-			DynamicMusicInfoPrint();
-		}
-
-		S_CheckDynamicMusicState();
-
-		if (eMusic_StateActual != eBGRNDTRACK_SILENCE)
-		{
-			MusicInfo_t *pMusicInfoCurrent = &tMusic_Info[ (eMusic_StateActual == eBGRNDTRACK_FADE)?eBGRNDTRACK_EXPLORE:eMusic_StateActual ];
-			MusicInfo_t *pMusicInfoFadeOut = &tMusic_Info[ eBGRNDTRACK_FADE ];
-
-			if ( pMusicInfoCurrent->s_backgroundFile == -1)
-			{
-				int iRawEnd = s_rawend;
-				S_UpdateBackgroundTrack_Actual( pMusicInfoCurrent, qtrue, s_musicVolume->value );
-
-	/*			static int iPrevFrontVol = 0;
-				if (iPrevFrontVol != pMusicInfoCurrent->iXFadeVolume)
-				{
-					iPrevFrontVol  = pMusicInfoCurrent->iXFadeVolume;
-					Com_Printf("front vol = %d\n",pMusicInfoCurrent->iXFadeVolume);
-				}
-	*/
-				if (pMusicInfoFadeOut->bActive)
-				{
-					s_rawend = iRawEnd;
-					S_UpdateBackgroundTrack_Actual( pMusicInfoFadeOut, qfalse, s_musicVolume->value );	// inactive-checked internally
-	/*
-					static int iPrevFadeVol = 0;
-					if (iPrevFadeVol != pMusicInfoFadeOut->iXFadeVolume)
-					{
-						iPrevFadeVol  = pMusicInfoFadeOut->iXFadeVolume;
-						Com_Printf("fade vol = %d\n",pMusicInfoFadeOut->iXFadeVolume);
-					}
-	*/
-					//
-					// only do this for the fader!...
-					//
-					if (pMusicInfoFadeOut->iXFadeVolume == 0)
-					{
-						pMusicInfoFadeOut->bActive = qfalse;
-					}
-				}
-
-				const float fTrackLengthInSeconds = S_CodecStreamLengthSeconds( pMusicInfoCurrent->chMP3_Bgrnd.stream );
-				const float fRemainingTimeInSeconds = S_CodecStreamRemainingSeconds( pMusicInfoCurrent->chMP3_Bgrnd.stream );
-
-				// A stream whose length is not known reports nothing remaining,
-				// which reads here as "about to end" - and this is a track that
-				// has just started. Every frame it was loaded into the fader and
-				// rewound, so it restarted sixty times a second and was never
-				// audible for long enough to be heard at all.
-				//
-				// The length is the fix and is in snd_codec.cpp. This is the
-				// guard: a length that is not known is a reason to leave the
-				// track alone, not a reason to loop it. Running off the end is
-				// still handled - the decoder says so and qbForceFinish above
-				// carries it - so nothing is lost by waiting to be told.
-				if ( fTrackLengthInSeconds > 0.0f
-					 && fRemainingTimeInSeconds < fDYNAMIC_XFADE_SECONDS*2 )
-				{
-					// now either loop current track, switch if finishing a transition, or stop if finished a death...
-					//
-					if (pMusicInfoCurrent->bTrackSwitchPending)
-					{
-						pMusicInfoCurrent->bTrackSwitchPending = qfalse;	// ack
-						S_SwitchDynamicTracks( eMusic_StateActual, pMusicInfoCurrent->eTS_NewState, qfalse);	// qboolean bNewTrackStartsFullVolume
-						if (tMusic_Info[ pMusicInfoCurrent->eTS_NewState ].bExists)	// don't do this if switching to silence
-						{
-							tMusic_Info[ pMusicInfoCurrent->eTS_NewState ].SeekTo(pMusicInfoCurrent->fTS_NewTime);
-						}
-					}
-					else
-					{
-						// normal looping, so set rewind current track, set volume to 0 and fade up to full (unless death track playing, then stays quiet)
-						//	(while fader copy of end-section fades down)
-						//
-						// copy current track to fader...
-						//
-						S_Music_CopyToFader( pMusicInfoFadeOut, pMusicInfoCurrent );
-						pMusicInfoFadeOut->iXFadeVolumeSeekTime	= Sys_Milliseconds();
-						pMusicInfoFadeOut->iXFadeVolumeSeekTo	= 0;
-						//
-						pMusicInfoCurrent->Rewind();
-						pMusicInfoCurrent->iXFadeVolumeSeekTime	= Sys_Milliseconds();
-						pMusicInfoCurrent->iXFadeVolumeSeekTo	= (eMusic_StateActual == eBGRNDTRACK_DEATH) ? 0: 255;
-						pMusicInfoCurrent->iXFadeVolume			= 0;
-					}
-				}
-			}
-		}
-		else
-		{
-			// special case, when foreground music is shut off but fader still running to fade off previous track...
-			//
-			MusicInfo_t *pMusicInfoFadeOut = &tMusic_Info[ eBGRNDTRACK_FADE ];
-			if (pMusicInfoFadeOut->bActive)
-			{
-				S_UpdateBackgroundTrack_Actual( pMusicInfoFadeOut, qtrue, s_musicVolume->value );
-				if (pMusicInfoFadeOut->iXFadeVolume == 0)
-				{
-					pMusicInfoFadeOut->bActive = qfalse;
-				}
-			}
-		}
-	}
-	else
-	{
-		// standard / non-dynamic one-track music...
-		//
-		const char *psCommand = S_Music_GetRequestedState();	// special check just for "silence" case...
-		qboolean bShouldBeSilent = (qboolean)(psCommand && !Q_stricmp(psCommand,"silence"));
-		float fDesiredVolume = bShouldBeSilent ? 0.0f : s_musicVolume->value;
-		//
-		// internal to this code is a volume-smoother...
-		//
-		qboolean bNewTrackDesired = S_UpdateBackgroundTrack_Actual(&tMusic_Info[eBGRNDTRACK_NONDYNAMIC], qtrue, fDesiredVolume);
-
-		if (bNewTrackDesired)
-		{
-			S_StartBackgroundTrack( sMusic_BackgroundLoop, sMusic_BackgroundLoop, qfalse );
-		}
-	}
-}
-
-
-cvar_t *s_soundpoolmegs = NULL;
-
-
-// currently passing in sfx as a param in case I want to do something with it later.
-//
-byte *SND_malloc(int iSize, sfx_t *sfx)
-{
-	byte *pData = (byte *) Z_Malloc(iSize, TAG_SND_RAWDATA, qfalse);	// don't bother asking for zeroed mem
-
-	// if "s_soundpoolmegs" is < 0, then the -ve of the value is the maximum amount of sounds we're allowed to have loaded...
-	//
-	if (s_soundpoolmegs && s_soundpoolmegs->integer < 0)
-	{
-		while ( (Z_MemSize(TAG_SND_RAWDATA) + Z_MemSize(TAG_SND_MP3STREAMHDR)) > ((-s_soundpoolmegs->integer) * 1024 * 1024))
-		{
-			int iBytesFreed = SND_FreeOldestSound(sfx);
-			if (iBytesFreed == 0)
-				break;	// sanity
-		}
-	}
-
-	return pData;
-}
-
-
-// called once-only in EXE lifetime...
-//
-void SND_setup()
-{
-	s_soundpoolmegs = Cvar_Get("s_soundpoolmegs", "25", CVAR_ARCHIVE,
+	s_soundpoolmegs = Cvar_Get( "s_soundpoolmegs", "25", CVAR_ARCHIVE,
 		"sound cache budget in MB trimmed at level end; negative caps it on every alloc" );
-	if (Sys_LowPhysicalMemory() )
-	{
-		Cvar_Set("s_soundpoolmegs", "0");
-	}
-
-//	Com_Printf("Sound memory manager started\n");
+	if ( Sys_LowPhysicalMemory() )
+		Cvar_Set( "s_soundpoolmegs", "0" );
 }
 
-
-// ask how much mem an sfx has allocated...
-//
-static int SND_MemUsed(sfx_t *sfx)
+void SND_AccountAlBuffer( int deltaBytes, sfx_t *pKeepThisOne )
 {
-	int iSize = 0;
-	if (sfx->pSoundData){
-		iSize += Z_Size(sfx->pSoundData);
-	}
+	s_alTotalBufferBytes += deltaBytes;
+	if ( s_alTotalBufferBytes < 0 )
+		s_alTotalBufferBytes = 0;
 
-	return iSize;
+	if ( deltaBytes > 0 && s_soundpoolmegs && s_soundpoolmegs->integer < 0 )
+	{
+		const int64_t limit = (int64_t)( -s_soundpoolmegs->integer ) * 1024 * 1024;
+		while ( s_alTotalBufferBytes > limit )
+		{
+			if ( SND_FreeOldestSound( pKeepThisOne ) == 0 )
+				break;
+		}
+	}
 }
 
-// free any allocated sfx mem...
-//
-// now returns # bytes freed to help with z_malloc()-fail recovery
-//
-static int SND_FreeSFXMem(sfx_t *sfx)
+static int SND_MemUsed( const sfx_t *sfx )
+{
+	return sfx->iAlBufferBytes;
+}
+
+static int SND_FreeSFXMem( sfx_t *sfx )
 {
 	int iBytesFreed = 0;
 
-
-	if (						sfx->pSoundData) {
-		iBytesFreed +=	Z_Free(	sfx->pSoundData );
-								sfx->pSoundData = NULL;
+	if ( sfx->alBuffer )
+	{
+		df3::al::DeleteBuffer( sfx->alBuffer );
+		sfx->alBuffer = 0;
 	}
-	if (						sfx->pVoiceEnvelope) {
-		iBytesFreed +=	Z_Free(	sfx->pVoiceEnvelope );
-								sfx->pVoiceEnvelope = NULL;
-								sfx->iVoiceEnvelopeBins = 0;
+	if ( sfx->iAlBufferBytes > 0 )
+	{
+		iBytesFreed += sfx->iAlBufferBytes;
+		SND_AccountAlBuffer( -sfx->iAlBufferBytes );
+		sfx->iAlBufferBytes = 0;
+	}
+	if ( sfx->pVoiceEnvelope )
+	{
+		iBytesFreed             += Z_Free( sfx->pVoiceEnvelope );
+		sfx->pVoiceEnvelope      = NULL;
+		sfx->iVoiceEnvelopeBins  = 0;
 	}
 
 	sfx->bInMemory = false;
-
 	return iBytesFreed;
 }
 
-void S_DisplayFreeMemory()
+void S_DisplayFreeMemory( void )
 {
-	int iSoundDataSize = Z_MemSize ( TAG_SND_RAWDATA ) + Z_MemSize( TAG_SND_MP3STREAMHDR );
-	int iMusicDataSize = Z_MemSize ( TAG_SND_DYNAMICMUSIC );
+	const int64_t iSoundDataSize = s_alTotalBufferBytes;
+	const int     iMusicDataSize = Z_MemSize( TAG_SND_DYNAMICMUSIC );
 
-	if (iSoundDataSize || iMusicDataSize)
+	if ( iSoundDataSize || iMusicDataSize )
 	{
-		Com_Printf("\n%.2fMB audio data:  ( %.2fMB WAV/MP3 ) + ( %.2fMB Music )\n",
-					((float)(iSoundDataSize+iMusicDataSize))/1024.0f/1024.0f,
-										((float)(iSoundDataSize))/1024.0f/1024.0f,
-																((float)(iMusicDataSize))/1024.0f/1024.0f
-					);
+		Com_Printf( "\n%.2fMB audio data:  ( %.2fMB OpenAL PCM ) + ( %.2fMB Music )\n",
+			(float)( iSoundDataSize + iMusicDataSize ) / 1024.0f / 1024.0f,
+			(float)iSoundDataSize / 1024.0f / 1024.0f,
+			(float)iMusicDataSize / 1024.0f / 1024.0f );
 
-		// now count up amount used on this level...
-		//
-		iSoundDataSize = 0;
-		for (int i=1; i<s_numSfx; i++)
+		int64_t levelBytes = 0;
+		for ( int i = 1; i < s_numSfx; i++ )
 		{
-			sfx_t *sfx = &s_knownSfx[i];
-
-			if (sfx->iLastLevelUsedOn == re.RegisterMedia_GetLevel()){
-				iSoundDataSize += SND_MemUsed(sfx);
-			}
+			const sfx_t *sfx = &s_knownSfx[i];
+			if ( sfx->iLastLevelUsedOn == re.RegisterMedia_GetLevel() )
+				levelBytes += SND_MemUsed( sfx );
 		}
-
-		Com_Printf("%.2fMB in sfx_t alloc data (WAV/MP3) loaded this level\n",(float)iSoundDataSize/1024.0f/1024.0f);
+		Com_Printf( "%.2fMB in OpenAL SFX buffers loaded this level\n",
+			(float)levelBytes / 1024.0f / 1024.0f );
 	}
 }
 
-// THE SOUND CACHE'S CLOCK IS THE WALL CLOCK - DET-03. This was
-// Com_Milliseconds, which is not a clock read: it pumps the event queue, and
-// under the journal every event it pumps is one taken off the tape. A game with
-// the sound on touches a sample for every sound it registers and starts, one
-// with the sound off touches none, so the two took different numbers of events
-// off the same tape and a recording made with sound played back without it
-// fell out of step during the first map load (retail t1_sour, 22 September:
-// ICARUS stuck at 1900 ms where the recording was at 22300). Which sample is
-// oldest is the mixer's business and never the game's, so it needs no journal.
-void SND_TouchSFX(sfx_t *sfx)
+// Wall-clock stamp (not Com_Milliseconds) so cache LRU never touches the journal (DET-03).
+void SND_TouchSFX( sfx_t *sfx )
 {
-	sfx->iLastTimeUsed		= Sys_Milliseconds()+1;
-	sfx->iLastLevelUsedOn	= re.RegisterMedia_GetLevel();
+	sfx->iLastTimeUsed    = Sys_Milliseconds() + 1;
+	sfx->iLastLevelUsedOn = re.RegisterMedia_GetLevel();
 }
 
-
-// currently this is only called during snd_shutdown or snd_restart
-//
-void S_FreeAllSFXMem(void)
+void S_FreeAllSFXMem( void )
 {
-	for (int i=1 ; i < s_numSfx ; i++)	// start @ 1 to skip freeing default sound
-	{
-		SND_FreeSFXMem(&s_knownSfx[i]);
-	}
+	for ( int i = 1; i < s_numSfx; i++ )
+		SND_FreeSFXMem( &s_knownSfx[i] );
 }
 
-// returns number of bytes freed up...
-//
-// new param is so we can be usre of not freeing ourselves (without having to rely on possible uninitialised timers etc)
-//
-int SND_FreeOldestSound(sfx_t *pButNotThisOne /* = NULL */)
+int SND_FreeOldestSound( sfx_t *pButNotThisOne )
 {
-	int iBytesFreed = 0;
-	sfx_t *sfx;
+	int iOldest = Sys_Milliseconds();
+	int iUsed   = 0;
 
-	int	iOldest = Sys_Milliseconds();	// the clock SND_TouchSFX stamps with
-	int	iUsed	= 0;
-
-	// start on 1 so we never dump the default sound...
-	//
-	for (int i=1 ; i < s_numSfx ; i++)
+	for ( int i = 1; i < s_numSfx; i++ )
 	{
-		sfx = &s_knownSfx[i];
-
-		if (sfx != pButNotThisOne)
+		sfx_t *sfx = &s_knownSfx[i];
+		if ( sfx == pButNotThisOne )
+			continue;
+		if ( !sfx->bDefaultSound && sfx->bInMemory && sfx->iLastTimeUsed < iOldest )
 		{
-			if (!sfx->bDefaultSound && sfx->bInMemory && sfx->iLastTimeUsed < iOldest)
+			if ( !df3::al::IsBufferInUse( sfx->alBuffer ) )
 			{
-				// new bit, we can't throw away any sfx_t struct in use by a channel, else the paint code will crash...
-				//
-				int iChannel = 0;
-				for (iChannel=0; iChannel<MAX_CHANNELS; iChannel++)
-				{
-					channel_t *ch = & s_channels[iChannel];
-
-					if (ch->thesfx == sfx)
-						break;	// damn, being used
-				}
-				if (iChannel == MAX_CHANNELS)
-				{
-					// this sfx_t struct wasn't used by any channels, so we can lose it...
-					//
-					iUsed = i;
-					iOldest = sfx->iLastTimeUsed;
-				}
+				iUsed   = i;
+				iOldest = sfx->iLastTimeUsed;
 			}
 		}
 	}
 
-	if (iUsed)
+	if ( iUsed )
 	{
-		sfx = &s_knownSfx[ iUsed ];
-
-		Com_DPrintf("SND_FreeOldestSound: freeing sound %s\n", sfx->sSoundName);
-
-		iBytesFreed = SND_FreeSFXMem(sfx);
+		sfx_t *sfx = &s_knownSfx[iUsed];
+		Com_DPrintf( "SND_FreeOldestSound: freeing sound %s\n", sfx->sSoundName );
+		return SND_FreeSFXMem( sfx );
 	}
-
-	return iBytesFreed;
+	return 0;
 }
-int SND_FreeOldestSound(void)
+
+int SND_FreeOldestSound( void )
 {
-	return SND_FreeOldestSound(NULL);	// I had to add a void-arg version of this because of link issues, sigh
+	return SND_FreeOldestSound( NULL );
 }
 
-
-// just before we drop into a level, ensure the audio pool is under whatever the maximum
-//	pool size is (but not by dropping out sounds used by the current level)...
-//
-// returns qtrue if at least one sound was dropped out, so z_malloc-fail recovery code knows if anything changed
-//
 extern qboolean gbInsideLoadSound;
-qboolean SND_RegisterAudio_LevelLoadEnd(qboolean bDeleteEverythingNotUsedThisLevel /* 99% qfalse */)
+qboolean SND_RegisterAudio_LevelLoadEnd( qboolean bDeleteEverythingNotUsedThisLevel )
 {
 	qboolean bAtLeastOneSoundDropped = qfalse;
+	Com_DPrintf( "SND_RegisterAudio_LevelLoadEnd():\n" );
 
-	Com_DPrintf( "SND_RegisterAudio_LevelLoadEnd():\n");
+	if ( !gbInsideLoadSound )
 	{
-		extern int s_resampleMsTotal, s_resampleCount;
-		if ( s_resampleCount )
-		{
-			Com_DPrintf( "Sound: converted %d sounds to the mixer's rate in %d ms (s_quality %d)\n", s_resampleCount, s_resampleMsTotal, s_quality->integer );
-			s_resampleMsTotal = s_resampleCount = 0;
-		}
-	}
+		const int     iPoolMegs      = s_soundpoolmegs ? s_soundpoolmegs->integer : 25;
+		const int64_t iMaxAudioBytes = (int64_t)iPoolMegs * 1024 * 1024;
 
-	if (gbInsideLoadSound)
-	{
-		Com_DPrintf( "(Inside S_LoadSound (z_malloc recovery?), exiting...\n");
-	}
-	else
-	{
-		int iLoadedAudioBytes	 = Z_MemSize ( TAG_SND_RAWDATA ) + Z_MemSize( TAG_SND_MP3STREAMHDR );
-		const int iPoolMegs		 = s_soundpoolmegs ? s_soundpoolmegs->integer : 25;
-		const int iMaxAudioBytes = iPoolMegs * 1024 * 1024;
-
-		for (int i=1; i<s_numSfx && ( iLoadedAudioBytes > iMaxAudioBytes || bDeleteEverythingNotUsedThisLevel) ; i++) // i=1 so we never page out default sound
+		for ( int i = 1; i < s_numSfx && ( s_alTotalBufferBytes > iMaxAudioBytes || bDeleteEverythingNotUsedThisLevel ); i++ )
 		{
 			sfx_t *sfx = &s_knownSfx[i];
+			if ( !sfx->bInMemory )
+				continue;
 
-			if (sfx->bInMemory)
+			const qboolean bDeleteThis = bDeleteEverythingNotUsedThisLevel
+				? (qboolean)( sfx->iLastLevelUsedOn != re.RegisterMedia_GetLevel() )
+				: (qboolean)( sfx->iLastLevelUsedOn < re.RegisterMedia_GetLevel() );
+
+			if ( bDeleteThis )
 			{
-				qboolean bDeleteThis = qfalse;
-
-				if (bDeleteEverythingNotUsedThisLevel)
-				{
-					bDeleteThis = (qboolean)(sfx->iLastLevelUsedOn != re.RegisterMedia_GetLevel());
-				}
-				else
-				{
-					bDeleteThis = (qboolean)(sfx->iLastLevelUsedOn < re.RegisterMedia_GetLevel());
-				}
-
-				if (bDeleteThis)
-				{
-					Com_DPrintf( "Dumping sfx_t \"%s\"\n",sfx->sSoundName);
-
-					if (SND_FreeSFXMem(sfx))
-					{
-						bAtLeastOneSoundDropped = qtrue;
-					}
-
-					iLoadedAudioBytes = Z_MemSize ( TAG_SND_RAWDATA ) + Z_MemSize( TAG_SND_MP3STREAMHDR );
-				}
+				Com_DPrintf( "Dumping sfx_t \"%s\"\n", sfx->sSoundName );
+				if ( SND_FreeSFXMem( sfx ) )
+					bAtLeastOneSoundDropped = qtrue;
 			}
 		}
 	}
 
-	Com_DPrintf( "SND_RegisterAudio_LevelLoadEnd(): Ok\n");
-
+	Com_DPrintf( "SND_RegisterAudio_LevelLoadEnd(): Ok\n" );
 	return bAtLeastOneSoundDropped;
 }
-
-
-
-
-
-

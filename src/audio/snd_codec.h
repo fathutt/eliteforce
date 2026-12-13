@@ -46,10 +46,6 @@ typedef enum {
 
 // What the first few bytes say this is. Never guesses from the file extension:
 // the extension is what someone typed, the header is what the data is.
-// Registers s_mp3overhead, which decides whether a sound is worth keeping
-// compressed. Defined in snd_mem.cpp beside the decision it feeds.
-void			S_CodecInitCvars( void );
-
 soundCodec_t	S_CodecSniff( const void *pvData, int iDataLen );
 
 const char *	S_CodecName( soundCodec_t codec );
