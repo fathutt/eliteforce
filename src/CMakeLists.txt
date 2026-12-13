@@ -248,6 +248,8 @@ set(EngineLibraries ${EngineLibraries} Threads::Threads)
 		"${SrcDir}/asset/dfo_df3.cpp"
 		"${SrcDir}/asset/dfo_runtime.h"
 		"${SrcDir}/asset/dfo_runtime.cpp"
+		"${SrcDir}/asset/dfnav.h"
+		"${SrcDir}/asset/dfnav.cpp"
 		"${SrcDir}/asset/normal_weld.h"
 		"${SrcDir}/asset/normal_weld.cpp"
 		"${SrcDir}/core/saved_game_helper.h"
@@ -488,7 +490,7 @@ set(EngineLibraries ${EngineLibraries} Threads::Threads)
 	endfunction(add_engine_project)
 	if(BuildEngine)
 		add_engine_project(${Engine} "SP Client" ${SrcDir} ${JAInstallDir} ${JAClientComponent})
-		target_link_libraries(${Engine} efsw)
+		target_link_libraries(${Engine} efsw detour)
 
 		# The renderer is part of the engine, not a module beside it. GetRefAPI
 		# is then an ordinary function call and the client says so at compile

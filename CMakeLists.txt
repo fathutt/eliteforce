@@ -1230,6 +1230,9 @@ add_subdirectory(third_party/minizip)
 # Always use bundled efsw (static target `efsw`, MIT, ENG-14)
 add_subdirectory(third_party/efsw)
 
+# Always use bundled Recast/Detour v1.6.0 (static targets `detour`, `recast`, zlib, NAV-02)
+add_subdirectory(third_party/recastnavigation)
+
 # Add projects
 add_subdirectory(${SrcDir})
 if(BuildJAGame)

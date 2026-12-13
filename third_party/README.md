@@ -33,6 +33,7 @@ vendoring, not after.
 | `libpng/` | 1.6.58 | libpng (BSD-like) | texture loading |
 | `meshoptimizer/` | v0.25 (`6daea469`) | MIT | offline mesh optimization & LOD generation in `tools/convert/` (`FMT-04`) |
 | `minizip/` | from zlib 1.3, 18 Aug 2023 | zlib | `.pk3` reading |
+| `recastnavigation/` | v1.6.0 (`6dc1667f`) | zlib | navmesh generation (`recast`) in `tools/convert/` and runtime pathfinding (`detour`) in `src/asset/dfnav.*` and gamecode (`NAV-02`) |
 | `vma/` | 3.4.0 | MIT | Vulkan memory allocation |
 | `volk/` | header 359 | MIT | Vulkan entry point loading |
 | `zlib/` | 1.3, 18 Aug 2023 | zlib | deflate, and under minizip |

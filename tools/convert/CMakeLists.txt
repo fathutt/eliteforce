@@ -41,12 +41,13 @@ add_library(df3_convert_lib STATIC
 	"${CMAKE_SOURCE_DIR}/src/asset/dfl.cpp"
 	"${CMAKE_SOURCE_DIR}/src/asset/dfo.cpp"
 	"${CMAKE_SOURCE_DIR}/src/asset/dfo_df3.cpp"
+	"${CMAKE_SOURCE_DIR}/src/asset/dfnav.cpp"
 	"${CMAKE_SOURCE_DIR}/src/asset/normal_weld.cpp"
 	"${CMAKE_SOURCE_DIR}/src/render/vulkan/utils/mikktspace/mikktspace.c"
 	)
 set_target_properties(df3_convert_lib PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF)
 target_include_directories(df3_convert_lib PUBLIC "${CMAKE_SOURCE_DIR}")
-target_link_libraries(df3_convert_lib PUBLIC df3_meshoptimizer)
+target_link_libraries(df3_convert_lib PUBLIC df3_meshoptimizer detour recast)
 
 add_executable(df3convert
 	"${CMAKE_CURRENT_SOURCE_DIR}/main.cpp"

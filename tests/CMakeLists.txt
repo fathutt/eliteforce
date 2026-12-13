@@ -443,6 +443,13 @@ df3_add_cxx_test(file_watcher_test     ASAN CXX_STD 20
 	LIBS efsw Threads::Threads
 	ARGS "${CMAKE_CURRENT_BINARY_DIR}/file_watcher_tmp"
 )
+df3_add_cxx_test(dfnav_test            ASAN CXX_STD 20
+	SOURCES
+		dfnav_test.cpp
+		"${CMAKE_SOURCE_DIR}/src/asset/dfnav.cpp"
+	INCLUDES "${CMAKE_SOURCE_DIR}"
+	LIBS detour recast
+)
 set(_hot_reload_libs "")
 set(_hot_reload_defs "")
 if(BuildRmlUi AND TARGET RmlUi::Core)
