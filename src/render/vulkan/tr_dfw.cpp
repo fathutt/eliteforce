@@ -53,6 +53,16 @@ struct dfwRenderData_s
 	std::vector<dfw::AreaCell> areaCells;
 	std::vector<dfw::BvhNode> areaBvh;
 	std::vector<uint32_t> areaOrder;
+
+	// Per-DFW-cluster (visCluster, area) pairs intersecting cluster AABB.
+	// Empty range means no AREA cell overlaps this cluster (kept visible).
+	struct ClusterVisRef
+	{
+		int32_t visCluster = -1;
+		int32_t area = -1;
+	};
+	std::vector<ClusterVisRef> clusterVisRefs;
+	std::vector<std::pair<uint32_t, uint32_t>> clusterVisRange;
 };
 
 namespace
@@ -707,6 +717,49 @@ qboolean R_TryLoadDfwWorldMap( const char *name, world_t &worldData, int index )
 	dfwData->areaBvh = std::move( w.areas.bvh );
 	dfwData->areaOrder = std::move( w.areas.cellOrder );
 
+	// 8b. Precompute per-cluster (visCluster, area) overlap lists for PVS/areamask culling
+	//     (keeps skyportal and main world cleanly isolated and restores portal/door culling).
+	dfwData->clusterVisRange.assign( w.clusters.size(), { 0u, 0u } );
+	if ( !dfwData->areaBvh.empty() && worldData.vis != nullptr && worldData.numClusters > 0 )
+	{
+		std::vector<uint32_t> hitCells;
+		std::vector<dfwRenderData_s::ClusterVisRef> uniqueRefs;
+		constexpr float kPad = 1.0f;
+		for ( size_t clIdx = 0; clIdx < w.clusters.size(); ++clIdx )
+		{
+			const auto &cl = w.clusters[clIdx];
+			const float qMin[3] = { cl.mins[0] - kPad, cl.mins[1] - kPad, cl.mins[2] - kPad };
+			const float qMax[3] = { cl.maxs[0] + kPad, cl.maxs[1] + kPad, cl.maxs[2] + kPad };
+			hitCells.clear();
+			dfw::QueryBvhBox( dfwData->areaBvh, dfwData->areaOrder, qMin, qMax, hitCells );
+			uniqueRefs.clear();
+			for ( uint32_t cellIdx : hitCells )
+			{
+				if ( cellIdx >= dfwData->areaCells.size() )
+					continue;
+				const auto &cell = dfwData->areaCells[cellIdx];
+				if ( cell.cluster < 0 || cell.cluster >= worldData.numClusters )
+					continue;
+				if ( !BoxesOverlap( qMin, qMax, cell.mins, cell.maxs ) )
+					continue;
+				bool dup = false;
+				for ( const auto &r : uniqueRefs )
+				{
+					if ( r.visCluster == cell.cluster && r.area == cell.area )
+					{
+						dup = true;
+						break;
+					}
+				}
+				if ( !dup )
+					uniqueRefs.push_back( { cell.cluster, cell.area } );
+			}
+			const uint32_t first = (uint32_t)dfwData->clusterVisRefs.size();
+			dfwData->clusterVisRefs.insert( dfwData->clusterVisRefs.end(), uniqueRefs.begin(), uniqueRefs.end() );
+			dfwData->clusterVisRange[clIdx] = { first, (uint32_t)uniqueRefs.size() };
+		}
+	}
+
 	worldData.dataSize = (int)( (byte *)R_Hunk_Alloc( 0, h_low ) - startMarker );
 
 	CL_RefPrintf( PRINT_ALL, "R_LoadWorldMap: loaded %s (clusters=%u surfs=%i models=%i, 0 runtime patch tess)\n",
@@ -890,6 +943,12 @@ void R_DfwAddWorldSurfaces( world_t *world, void (*addSurfFn)( msurface_t *surf 
 		return;
 	}
 
+	const byte *vis = nullptr;
+	if ( !r_novis->integer && world->vis != nullptr && tr.viewCluster >= 0 && tr.viewCluster < world->numClusters )
+	{
+		vis = world->vis + tr.viewCluster * world->clusterBytes;
+	}
+
 	uint32_t stack[128];
 	uint32_t sp = 0;
 	stack[sp++] = 0;
@@ -911,6 +970,29 @@ void R_DfwAddWorldSurfaces( world_t *world, void (*addSurfFn)( msurface_t *surf 
 				const uint32_t clIdx = d.clusterOrder[first + i];
 				if ( clIdx >= d.clusterSurfRange.size() )
 					continue;
+				if ( vis != nullptr && clIdx < d.clusterVisRange.size() )
+				{
+					const auto vr = d.clusterVisRange[clIdx];
+					if ( vr.second > 0 )
+					{
+						bool visible = false;
+						for ( uint32_t r = 0; r < vr.second; ++r )
+						{
+							const auto &ref = d.clusterVisRefs[vr.first + r];
+							if ( !( vis[ref.visCluster >> 3] & ( 1 << ( ref.visCluster & 7 ) ) ) )
+								continue;
+							if ( ref.area >= 0 && ( ref.area >> 3 ) < MAX_MAP_AREA_BYTES &&
+								 ( tr.refdef.areamask[ref.area >> 3] & ( 1 << ( ref.area & 7 ) ) ) )
+							{
+								continue;
+							}
+							visible = true;
+							break;
+						}
+						if ( !visible )
+							continue;
+					}
+				}
 				const auto range = d.clusterSurfRange[clIdx];
 				for ( int s = 0; s < range.second; ++s )
 				{

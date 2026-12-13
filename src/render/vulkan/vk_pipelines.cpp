@@ -839,9 +839,11 @@ static void fill_rasterization_state( const Vk_Pipeline_Def *def, renderPass_t r
         rasterization_state.lineWidth = 1.0f;
 
     if ( def->polygon_offset ) {
+        const float unitsScale = ( vk.depth_format == VK_FORMAT_D32_SFLOAT ||
+                                   vk.depth_format == VK_FORMAT_D32_SFLOAT_S8_UINT ) ? 16.0f : 1.0f;
         rasterization_state.depthBiasEnable = VK_TRUE;
         rasterization_state.depthBiasClamp = 0.0f; // dynamic depth bias state
-        rasterization_state.depthBiasConstantFactor = -r_offsetUnits->value;
+        rasterization_state.depthBiasConstantFactor = -r_offsetUnits->value * unitsScale;
         rasterization_state.depthBiasSlopeFactor = -r_offsetFactor->value;
     }
     else {

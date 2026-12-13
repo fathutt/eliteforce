@@ -1642,7 +1642,9 @@ void vk_draw_geometry( Vk_Depth_Range depth_range, qboolean indexed )
 	if ( tess.shader->polygonOffset ) {
 		// Negated: depth runs backwards (vk_local.h), so "towards the eye" is a
 		// larger value. The pipeline's own bias factors are overridden by this.
-		vkCmdSetDepthBias( vk.cmd->command_buffer, -r_offsetUnits->value, 0.0f, -r_offsetFactor->value );
+		const float unitsScale = ( vk.depth_format == VK_FORMAT_D32_SFLOAT ||
+								   vk.depth_format == VK_FORMAT_D32_SFLOAT_S8_UINT ) ? 16.0f : 1.0f;
+		vkCmdSetDepthBias( vk.cmd->command_buffer, -r_offsetUnits->value * unitsScale, 0.0f, -r_offsetFactor->value );
 	}
 
 	// issue draw call(s)
@@ -3094,6 +3096,10 @@ void RB_SurfaceSpritesVBO( srfSprites_t *surf )
 	if ( !r_surfaceSprites->integer )
 		return;
 
+	if ( backEnd.depthPrepass || backEnd.isGlowPass || backEnd.refractionFill ||
+		 ( backEnd.refdef.rdflags & RDF_SKYBOXPORTAL ) )
+		return;
+
 	if ( !tr.ss.groups_count )
 		return;
 
@@ -3222,7 +3228,7 @@ void RB_SurfaceSpritesVBO( srfSprites_t *surf )
 
 	vk_clear_descriptor_cache();
 
-	if ( backEnd.viewParms.portalView == PV_NONE )
+	if ( backEnd.viewParms.portalView == PV_NONE && !( backEnd.refdef.rdflags & RDF_SKYBOXPORTAL ) )
 		tr.ss.groups_count = 0;
 }
 #endif

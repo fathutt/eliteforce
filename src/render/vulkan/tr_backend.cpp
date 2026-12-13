@@ -635,7 +635,11 @@ static void vk_update_light_constants( const trRefdef_t *refdef, const viewParms
 	// w is the flag the shader branches on, and it is nought whenever there is
 	// nothing to add: no map, no sun declared - tr.sunLight is never defaulted,
 	// so a map without the keyword leaves it at zero - or the cvar off.
+	// PBR-48: DF3 HDR baked lighting (bakerVersion >= 1) already carries the
+	// unclipped sun in lightmaps and lightgrid (matches tr_light.cpp); adding
+	// the runtime sun again double-counts it (~2.55x) on PBR surfaces.
 	if ( r_sunLightWorld->value > 0.0f && tr.world != NULL
+		&& tr.world->dflBakerVersion < 1u
 		&& ( tr.sunLight[0] != 0.0f || tr.sunLight[1] != 0.0f || tr.sunLight[2] != 0.0f ) )
 	{
 		const float scale = r_sunLightWorld->value * ( 1.0f / 255.0f );
@@ -1177,8 +1181,13 @@ static void RB_DrawItems( int numDrawItems, const DrawItem *drawItems )
 
 		// Negated: depth runs backwards (vk_local.h), so "towards the eye" is a
 		// larger value. The pipeline's own bias factors are overridden by this.
-		if ( drawItem.polygonOffset )
-			vkCmdSetDepthBias( vk.cmd->command_buffer, -r_offsetUnits->value, 0.0f, -r_offsetFactor->value );
+		// On D32_SFLOAT reversed-Z, 1 ULP at mid/far distance is ~256x smaller than
+		// legacy D24_UNORM; scale constant bias so coplanar decals do not z-fight.
+		if ( drawItem.polygonOffset ) {
+			const float unitsScale = ( vk.depth_format == VK_FORMAT_D32_SFLOAT ||
+									   vk.depth_format == VK_FORMAT_D32_SFLOAT_S8_UINT ) ? 16.0f : 1.0f;
+			vkCmdSetDepthBias( vk.cmd->command_buffer, -r_offsetUnits->value * unitsScale, 0.0f, -r_offsetFactor->value );
+		}
 
 		// push constants
 		// use push constants for materials as well?
@@ -2065,7 +2074,7 @@ void RB_ShadowMapFill( void )
 	// own framebuffer, and ending it here to start a third would leave it ended.
 	// The screen map and the cubemap faces are small and secondary; neither is
 	// worth a shadow.
-	if ( vk.renderPassIndex != RENDER_PASS_MAIN )
+	if ( vk.renderPassIndex != RENDER_PASS_MAIN || ( backEnd.refdef.rdflags & RDF_SKYBOXPORTAL ) )
 		return;
 
 	slots = (int)vk.shadowMap.lights;

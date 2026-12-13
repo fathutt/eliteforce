@@ -199,7 +199,7 @@ void TestG203AndG204CachesAndSubtreeVariants()
 	Check(dfo_anim::Clip::FromDfo(clipDfo, dfo_df3::Extension{}, clip, err), "shift clip builds");
 
 	inst.SetLayerClip(0, std::make_shared<dfo_anim::Clip>(clip), -1, 1.0f, false, 0.0f);
-	inst.UpdatePose(0.05f, 0.0f); // snap to shifted pose
+	inst.UpdatePose(0.05f, 0.0f, true); // explicit snap to shifted pose
 	Check(inst.boneEvalCount == initBoneEvals + 1, "UpdatePose recomputes bones after clip change");
 
 	// Now quad sits at X=+4 -> ray from +10 to -10 hits at fraction = (10-4)/20 = 0.3!
@@ -381,6 +381,62 @@ void TestG2BoneAnglesToQuatParity()
 	}
 }
 
+void TestCrossfadePreservedOnSameTickAndLoopWrapSlerp()
+{
+	const auto model = BuildQuadModel();
+	dfo_rt::DfoModelInstance inst;
+	Check(inst.Init(model), "crossfade/wrap model initializes");
+
+	// Build a 2-keyframe clip at 20 fps (t = 0.0 -> X=0, t = 0.05 -> X=10, duration = 0.05s).
+	Df2Dfo clipDfo;
+	dfo_df3::InitClipDefaults(clipDfo);
+	clipDfo.nodes = model->dfo.nodes;
+	clipDfo.clip.name = "loop_x";
+	clipDfo.clip.fps = 20.0f;
+	clipDfo.clip.frames = 2;
+	Df2DfoTrack tr;
+	tr.node = 1; // Spine
+	tr.times = { 0.0f, 0.05f };
+	tr.t = { 0.0f, 0.0f, 10.0f, 10.0f, 0.0f, 10.0f };
+	tr.q = { 0, 0, 0, 1, 0, 0, 0, 1 };
+	clipDfo.clip.tracks.push_back(tr);
+
+	dfo_anim::Clip clip;
+	std::string err;
+	Check(dfo_anim::Clip::FromDfo(clipDfo, dfo_df3::Extension{}, clip, err), "loop clip builds");
+	auto clipPtr = std::make_shared<dfo_anim::Clip>(clip);
+
+	// 1. Wrap seam interpolation: at t = 0.075s (halfway from last key 0.05s back to key 0 at 0.10s),
+	//    SampleClip with loop=true must interpolate to X=5.0f (not clamp or jump to X=0).
+	dfo_anim::ClipBinding bind = dfo_anim::ClipBinding::Bind(*clipPtr, model->skeleton);
+	std::vector<dfo_anim::BonePose> sampled;
+	dfo_anim::SampleClip(*clipPtr, bind, model->skeleton, 0.075f, sampled, true);
+	Check(Near(sampled[1].t[0], 5.0f, 1e-3f), "SampleClip loop wrap seam interpolates from last key back to key 0");
+
+	// 2. Crossfade preservation: repeated same-tick UpdatePose(t, 0.0f) with rateK > 0
+	//    must NOT snap blender.current to target.
+	inst.blender.rateK = 10.0f;
+	inst.SetLayerClip(0, clipPtr, -1, 0.0f, false, 0.0f);
+	inst.UpdatePose(0.0f, 0.0f, true); // initial snap at X=0
+	Check(Near(inst.localPoses[1].t[0], 0.0f, 1e-4f), "initial pose snapped at X=0");
+
+	inst.layers[0].timeSec = 0.05f; // jump target to X=10
+	inst.MarkPoseDirty();
+	inst.UpdatePose(0.0f, 0.0f); // same-tick re-eval (dtSec == 0) must keep X=0
+	Check(Near(inst.localPoses[1].t[0], 0.0f, 1e-4f),
+		  "same-tick UpdatePose(dt=0) preserves active crossfade instead of snapping");
+
+	inst.MarkPoseDirty();
+	inst.UpdatePose(0.05f, 0.05f); // advance dt=0.05s -> moves smoothly part-way toward X=10
+	const float midX = inst.localPoses[1].t[0];
+	Check(midX > 2.0f && midX < 8.0f, "advancing dt steps crossfade smoothly toward target");
+
+	inst.MarkPoseDirty();
+	inst.UpdatePose(0.05f, 0.0f); // another same-tick re-eval must hold midX
+	Check(Near(inst.localPoses[1].t[0], midX, 1e-4f),
+		  "second same-tick UpdatePose(dt=0) holds mid-blend pose");
+}
+
 } // namespace
 
 int main()
@@ -389,6 +445,7 @@ int main()
 	TestG203AndG204CachesAndSubtreeVariants();
 	TestG201SkinGoreClipping();
 	TestG2BoneAnglesToQuatParity();
+	TestCrossfadePreservedOnSameTickAndLoopWrapSlerp();
 	if (gFailures == 0)
 	{
 		std::printf("dfo_runtime_test: all checks passed\n");

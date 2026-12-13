@@ -239,8 +239,11 @@
 				float NH = clamp( dot( N, H ), 0.0, 1.0 );
 				float VH = clamp( dot( E, H ), 0.0, 1.0 );
 
+				// Light color is multiplied by M_PI below to cancel the 1/M_PI in
+				// Diffuse_Burley; divide CalcSpecular by M_PI so specular is not
+				// boosted 3.14x (matches gen_frag.tmpl).
 				vec3 reflectance = CalcDiffuse( diffuse, NE, NL, LH, roughness )
-					+ CalcSpecular( specular, NH, NL, NE, LH, VH, roughness, Ess );
+					+ CalcSpecular( specular, NH, NL, NE, LH, VH, roughness, Ess ) * ( 1.0 / M_PI );
 
 				// AND WHETHER ANYTHING IS BETWEEN HERE AND THE SUN.
 				//
@@ -318,8 +321,11 @@
 				float NH = clamp(dot(N, H), 0.0, 1.0);
 				float VH = clamp(dot(E, H), 0.0, 1.0);
 
+				// Light color is multiplied by M_PI below to cancel the 1/M_PI in
+				// Diffuse_Burley; divide CalcSpecular by M_PI so specular is not
+				// boosted 3.14x (matches gen_frag.tmpl).
 				vec3 reflectance = CalcDiffuse( diffuse, NE, NL, LH, roughness )
-					+ CalcSpecular( specular, NH, NL, NE, LH, VH, roughness, Ess );
+					+ CalcSpecular( specular, NH, NL, NE, LH, VH, roughness, Ess ) * ( 1.0 / M_PI );
 
 				// AND WHETHER ANYTHING IS IN THE WAY.
 				//

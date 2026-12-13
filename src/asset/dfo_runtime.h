@@ -190,7 +190,10 @@ struct DfoModelInstance
 	int32_t ResolveMaterial(uint32_t meshSlot, uint32_t surfIdx, int32_t baseMaterial) const;
 
 	// G2-03: Evaluate pose & bone cache if dirty or time advanced.
-	void UpdatePose(float timeSec, float dtSec);
+	// When `snap` is false and blender already holds a pose with rateK > 0, a
+	// dtSec <= 0 re-evaluation (same tick) preserves the active crossfade instead
+	// of resetting it to `target`.
+	void UpdatePose(float timeSec, float dtSec, bool snap = false);
 
 	// Evaluate a named PNTS attachment socket or skeleton bone in model space.
 	bool EvaluateSocket(const char* name, dfo_anim::Mat3x4& outWorld) const;

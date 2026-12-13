@@ -109,15 +109,34 @@ void RB_EndSurface( void ) {
 		// world
 		if( !( backEnd.refdef.rdflags & RDF_SKYBOXPORTAL ) ) {
 			// don't process these tris at all
-			if( tess.shader->optimalStageIteratorFunc == RB_StageIteratorSky )	
+			if( tess.shader->optimalStageIteratorFunc == RB_StageIteratorSky ) {
+				tess.numIndexes = 0;
+				tess.numVertexes = 0;
+				tess.multiDrawPrimitives = 0;
+#ifdef USE_VBO
+				tess.vbo_world_index = 0;
+				tess.vbo_model = nullptr;
+				tess.ibo_model = nullptr;
+#endif
 				return;
+			}
 		}
 
-		// portal sky
-		else if( !drawskyboxportal ) {
+		// portal sky: read RDF_DRAWSKYBOX from this view's own rdflags (not global
+		// drawskyboxportal, which Call 2's frontend overwrites before Call 1 runs).
+		else if( !( backEnd.refdef.rdflags & RDF_DRAWSKYBOX ) ) {
 			// /only/ process sky tris
-			if( !( tess.shader->optimalStageIteratorFunc == RB_StageIteratorSky ) )
+			if( !( tess.shader->optimalStageIteratorFunc == RB_StageIteratorSky ) ) {
+				tess.numIndexes = 0;
+				tess.numVertexes = 0;
+				tess.multiDrawPrimitives = 0;
+#ifdef USE_VBO
+				tess.vbo_world_index = 0;
+				tess.vbo_model = nullptr;
+				tess.ibo_model = nullptr;
+#endif
 				return;
+			}
 		}
 	}
 

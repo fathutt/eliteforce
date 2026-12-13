@@ -129,8 +129,10 @@ layout(location = 4) out vec3 fog_tex_coord;
 	layout (constant_id = 0) const int hw_fog = 0;
 #endif
 
+// Guarantee bit-identical gl_Position between RB_DepthPrepass (stripped light/PBR
+// defines) and main shaded pass so sloped surfaces never flicker on GREATER_OR_EQUAL.
 out gl_PerVertex {
-	vec4 gl_Position;
+	invariant vec4 gl_Position;
 };
 
 // What the deform reads for its phase, and why it is not always an attribute.

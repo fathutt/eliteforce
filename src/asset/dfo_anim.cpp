@@ -375,7 +375,30 @@ void SampleClip(const Clip& clip,
 	if (outLocal.size() != skel.nodes.size())
 		FillRestPose(skel, outLocal);
 
-	const float tEval = WrapClipTime(clip, timeSec, loop);
+	const float frameDur = (clip.fps > 1e-4f) ? (1.0f / clip.fps) : 0.0f;
+	const float loopStart = clip.LoopStartTime();
+	bool inWrapSeam = false;
+	float wrapFrac = 0.0f;
+	float tEval = 0.0f;
+	if (loop && clip.duration > 0.0f && frameDur > 0.0f && timeSec > clip.duration)
+	{
+		const float loopSpan = (clip.duration - loopStart) + frameDur;
+		const float tMod = (loopSpan > 1e-6f) ? (loopStart + std::fmod(timeSec - loopStart, loopSpan)) : loopStart;
+		if (tMod > clip.duration)
+		{
+			inWrapSeam = true;
+			wrapFrac = std::clamp((tMod - clip.duration) / frameDur, 0.0f, 1.0f);
+			tEval = clip.duration;
+		}
+		else
+		{
+			tEval = tMod;
+		}
+	}
+	else
+	{
+		tEval = WrapClipTime(clip, timeSec, loop);
+	}
 	const size_t nTracks = std::min(clip.tracks.size(), binding.trackToBone.size());
 
 	for (size_t ti = 0; ti < nTracks; ++ti)
@@ -399,7 +422,25 @@ void SampleClip(const Clip& clip,
 		size_t lo = 0;
 		size_t hi = 0;
 		float f = 0.0f;
-		if (nk == 1 || tEval <= tr.times.front())
+		if (nk == 1)
+		{
+			lo = hi = 0;
+		}
+		else if (inWrapSeam)
+		{
+			lo = nk - 1;
+			if (loopStart <= tr.times.front())
+			{
+				hi = 0;
+			}
+			else
+			{
+				auto it = std::lower_bound(tr.times.begin(), tr.times.end(), loopStart);
+				hi = (it == tr.times.end()) ? 0 : (size_t)(it - tr.times.begin());
+			}
+			f = wrapFrac;
+		}
+		else if (tEval <= tr.times.front())
 		{
 			lo = hi = 0;
 		}

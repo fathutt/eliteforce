@@ -342,7 +342,7 @@ struct DfoG2Instance
 	std::vector<BoltSlot> bolts;
 	std::vector<GeneratedSurfSlot> genSurfs;
 	int animIndex = 0;
-	float lastEvalTimeSec = -1.0f;
+	int64_t lastEvalTimeUs = -1;
 	bool ragdollActive = false;
 };
 
@@ -529,22 +529,67 @@ const RegisteredAnimClip* FindRegisteredClipForFrame(const std::string& skelKey,
 	return fallback;
 }
 
+int BoneHierarchyDepth(const dfo_anim::Skeleton& skel, int boneIndex)
+{
+	int depth = 0;
+	int cur = boneIndex;
+	const int limit = (int)skel.nodes.size();
+	while (cur >= 0 && cur < limit && depth < limit)
+	{
+		const int p = skel.nodes[(size_t)cur].parent;
+		if (p < 0 || p == cur)
+			break;
+		cur = p;
+		++depth;
+	}
+	return depth;
+}
+
+void SortBoneAnimTracksParentFirst(DfoG2Instance* inst)
+{
+	if (!inst || !inst->renderModel || !inst->renderModel->model || inst->boneAnims.size() <= 1)
+		return;
+	const dfo_anim::Skeleton& skel = inst->renderModel->model->skeleton;
+	std::stable_sort(inst->boneAnims.begin(), inst->boneAnims.end(),
+					 [&skel](const BoneAnimTrackState& a, const BoneAnimTrackState& b)
+					 { return BoneHierarchyDepth(skel, a.boneIndex) < BoneHierarchyDepth(skel, b.boneIndex); });
+	// Force UpdateInstancePoseAtTime to rebuild rt.layers with matching boneMasks in the new order.
+	inst->rt.layers.clear();
+	inst->rt.MarkPoseDirty();
+}
+
 void UpdateInstancePoseAtTime(DfoG2Instance* inst, int64_t currentTimeUs)
 {
 	if (!inst || !inst->renderModel || !inst->renderModel->model)
 		return;
+	if (inst->lastEvalTimeUs >= 0 && currentTimeUs <= inst->lastEvalTimeUs && !inst->rt.poseDirty)
+		return;
+
+	const bool firstEval = (inst->lastEvalTimeUs < 0);
 	const float curSec = DF3_UsToSecF(currentTimeUs);
-	const float dtSec = (inst->lastEvalTimeSec >= 0.0f) ? std::clamp(curSec - inst->lastEvalTimeSec, 0.0f, 0.25f) : 0.0f;
+	const float dtSec = (!firstEval && currentTimeUs > inst->lastEvalTimeUs)
+							? std::clamp(DF3_UsToSecF(currentTimeUs - inst->lastEvalTimeUs), 0.0f, 0.25f)
+							: 0.0f;
+
+	if (inst->rt.layers.size() > inst->boneAnims.size())
+		inst->rt.layers.resize(inst->boneAnims.size());
+
+	int64_t maxBlendTimeUs = 0;
+	bool anyClipLayer = false;
 
 	for (size_t i = 0; i < inst->boneAnims.size(); ++i)
 	{
 		BoneAnimTrackState& ba = inst->boneAnims[i];
 		const int64_t evalTimeUs = (ba.pauseTimeUs != 0) ? ba.pauseTimeUs : currentTimeUs;
 		const float elapsedSec = DF3_UsToSecF(evalTimeUs - ba.startTimeUs);
-		const float fps = ba.clip ? ba.clip->fps : 20.0f;
-		const float dir = (ba.endFrame >= ba.startFrame) ? 1.0f : -1.0f;
+		// JKA animSpeed is already normalized to a 20 fps base (50 ms/frame in G2_TimingModel);
+		// multiplying by clip->fps would double-scale speed (e.g. 40 fps clips at 80 fps).
+		constexpr float kG2BaseFps = 20.0f;
+		const float clipFps = (ba.clip && ba.clip->fps > 1e-4f) ? ba.clip->fps : 20.0f;
 		const float span = std::fabs((float)(ba.endFrame - ba.startFrame));
-		float f = (float)ba.startFrame + elapsedSec * fps * ba.animSpeed * dir;
+		float f = (std::fabs(ba.animSpeed) <= 1e-6f)
+					  ? ba.currentFrame
+					  : ((float)ba.startFrame + elapsedSec * kG2BaseFps * ba.animSpeed);
 
 		if (span > 0.0f)
 		{
@@ -552,8 +597,11 @@ void UpdateInstancePoseAtTime(DfoG2Instance* inst, int64_t currentTimeUs)
 			const float hi = (float)std::max(ba.startFrame, ba.endFrame);
 			if ((ba.flags & BONE_ANIM_OVERRIDE_LOOP) != 0)
 			{
-				const float rel = std::fmod(std::fabs(f - (float)ba.startFrame), span);
-				f = (dir > 0.0f) ? (lo + rel) : (hi - rel);
+				const bool forward = (ba.animSpeed >= 0.0f) ? (ba.endFrame >= ba.startFrame) : false;
+				float rel = forward ? std::fmod(f - lo, span) : std::fmod(hi - f, span);
+				if (rel < 0.0f)
+					rel += span;
+				f = forward ? (lo + rel) : (hi - rel);
 			}
 			else
 			{
@@ -568,8 +616,13 @@ void UpdateInstancePoseAtTime(DfoG2Instance* inst, int64_t currentTimeUs)
 
 		if (ba.clip)
 		{
-			const float localTimeSec = std::max(0.0f, (f - (float)ba.clipFirstFrame) / fps);
-			if (i < inst->rt.layers.size() && inst->rt.layers[i].clip == ba.clip)
+			anyClipLayer = true;
+			if (ba.blendTimeUs > maxBlendTimeUs)
+				maxBlendTimeUs = ba.blendTimeUs;
+
+			const bool isLoop = (ba.flags & BONE_ANIM_OVERRIDE_LOOP) != 0;
+			const float localTimeSec = std::max(0.0f, (f - (float)ba.clipFirstFrame) / clipFps);
+			if (i < inst->rt.layers.size() && inst->rt.layers[i].clip == ba.clip && inst->rt.layers[i].loop == isLoop)
 			{
 				inst->rt.layers[i].timeSec = localTimeSec;
 				inst->rt.layers[i].paused = true; // time driven explicitly from startTimeUs
@@ -577,19 +630,23 @@ void UpdateInstancePoseAtTime(DfoG2Instance* inst, int64_t currentTimeUs)
 			}
 			else
 			{
-				inst->rt.SetLayerClip(i, ba.clip, ba.boneIndex, 0.0f, (ba.flags & BONE_ANIM_OVERRIDE_LOOP) != 0,
-									  localTimeSec);
+				inst->rt.SetLayerClip(i, ba.clip, ba.boneIndex, 0.0f, isLoop, localTimeSec);
 				inst->rt.layers[i].paused = true;
 			}
-			if (ba.blendTimeUs > 0)
-				inst->rt.blender.rateK = 3.0f / DF3_UsToSecF(ba.blendTimeUs);
-			else
-				inst->rt.blender.rateK = 0.0f; // instant snap
 		}
 	}
 
-	inst->rt.UpdatePose(curSec, dtSec);
-	inst->lastEvalTimeSec = curSec;
+	if (anyClipLayer)
+	{
+		if (maxBlendTimeUs > 0)
+			inst->rt.blender.rateK = 3.0f / DF3_UsToSecF(maxBlendTimeUs);
+		else
+			inst->rt.blender.rateK = 0.0f; // instant snap only when no layer wants blending
+	}
+
+	inst->rt.UpdatePose(curSec, dtSec, firstEval);
+	if (currentTimeUs > inst->lastEvalTimeUs)
+		inst->lastEvalTimeUs = currentTimeUs;
 }
 
 bool EvaluateBoltLocal(DfoG2Instance* inst, int boltIndex, dfo_anim::Mat3x4& outLocal)
@@ -609,7 +666,23 @@ bool EvaluateBoltLocal(DfoG2Instance* inst, int boltIndex, dfo_anim::Mat3x4& out
 	}
 	if (bs.boneIndex >= 0 && (size_t)bs.boneIndex < inst->rt.worldMatrices.size())
 	{
-		outLocal = inst->rt.worldMatrices[(size_t)bs.boneIndex];
+		// Migrated .dfo bone worldMatrices are conjugated by P (+90 deg Z) on both sides
+		// (P * W_g2 * P^T). Right-multiply by P to restore legacy Ghoul2 bolt axes
+		// (NEGATIVE_Y = +X forward, NEGATIVE_X = -Y right, POSITIVE_Z = +Z up) expected
+		// by G2API_GiveMeVectorFromMatrix / cg_motionBoneComp / headBolt.
+		const dfo_anim::Mat3x4& w = inst->rt.worldMatrices[(size_t)bs.boneIndex];
+		outLocal.m[0] = w.m[1];
+		outLocal.m[1] = -w.m[0];
+		outLocal.m[2] = w.m[2];
+		outLocal.m[3] = w.m[3];
+		outLocal.m[4] = w.m[5];
+		outLocal.m[5] = -w.m[4];
+		outLocal.m[6] = w.m[6];
+		outLocal.m[7] = w.m[7];
+		outLocal.m[8] = w.m[9];
+		outLocal.m[9] = -w.m[8];
+		outLocal.m[10] = w.m[10];
+		outLocal.m[11] = w.m[11];
 		return true;
 	}
 	if (bs.genSurfaceIndex >= 0 && (size_t)bs.genSurfaceIndex < inst->genSurfs.size() &&
@@ -1664,7 +1737,8 @@ void R_AddDfoGhoulSurfaces(trRefEntity_t* ent, int entityNum)
 	if (!(ent->e.renderfx & RF_SHADOW_ONLY))
 		R_SetupEntityLighting(&tr.refdef, ent);
 
-	const int64_t curTime = G2API_GetTime(DF3_MsToUs(tr.refdef.time));
+	const int64_t cgTimeUs = G2API_GetTime(0);
+	const int64_t curTime = (cgTimeUs > 0) ? cgTimeUs : DF3_MsToUs(tr.refdef.time);
 	const int numModels = ghoul2.size();
 
 	// Evaluate all model poses first (root models before bolted child models).
@@ -2189,6 +2263,7 @@ qboolean G2API_SetBoneAnimIndex(CGhoul2Info* ghlInfo, const int index, const int
 	const RegisteredAnimClip* reg = FindRegisteredClipForFrame(skelStem, lookupFrame);
 
 	BoneAnimTrackState* slot = nullptr;
+	bool addedTrack = false;
 	for (BoneAnimTrackState& ba : inst->boneAnims)
 	{
 		if (ba.boneIndex == boneIdx)
@@ -2202,13 +2277,24 @@ qboolean G2API_SetBoneAnimIndex(CGhoul2Info* ghlInfo, const int index, const int
 		inst->boneAnims.emplace_back();
 		slot = &inst->boneAnims.back();
 		slot->boneIndex = boneIdx;
+		addedTrack = true;
 	}
 
 	slot->startFrame = startFrame;
 	slot->endFrame = endFrame;
 	slot->flags = flags;
 	slot->animSpeed = animSpeed;
-	slot->startTimeUs = currentTime;
+	if (setFrame >= 0.0f && std::fabs(animSpeed) > 1e-6f)
+	{
+		// Backdate startTimeUs so playback resumes seamlessly at setFrame
+		// (matches legacy G2_bones.cpp: ((setFrame - startFrame) * 50ms) / animSpeed).
+		const double backUs = ((double)(setFrame - (float)startFrame) * 50000.0) / (double)animSpeed;
+		slot->startTimeUs = currentTime - (int64_t)std::llround(backUs);
+	}
+	else
+	{
+		slot->startTimeUs = currentTime;
+	}
 	slot->pauseTimeUs = 0;
 	slot->currentFrame = (setFrame >= 0.0f) ? setFrame : (float)startFrame;
 	slot->blendTimeUs = (blendTime > 0) ? blendTime : 0;
@@ -2222,6 +2308,8 @@ qboolean G2API_SetBoneAnimIndex(CGhoul2Info* ghlInfo, const int index, const int
 		slot->clip = inst->renderModel->embeddedClip;
 		slot->clipFirstFrame = 0;
 	}
+	if (addedTrack)
+		SortBoneAnimTracksParentFirst(inst);
 	inst->rt.MarkPoseDirty();
 	return qtrue;
 }
@@ -2325,7 +2413,8 @@ qboolean G2API_StopBoneAnimIndex(CGhoul2Info* ghlInfo, const int index)
 		if (inst->boneAnims[i].boneIndex == index)
 		{
 			inst->boneAnims.erase(inst->boneAnims.begin() + (ptrdiff_t)i);
-			inst->rt.ClearLayer(i);
+			inst->rt.layers.clear();
+			inst->rt.MarkPoseDirty();
 			return qtrue;
 		}
 	}

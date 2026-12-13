@@ -709,7 +709,7 @@ int32_t DfoModelInstance::ResolveMaterial(uint32_t meshSlot, uint32_t surfIdx, i
 	return baseMaterial;
 }
 
-void DfoModelInstance::UpdatePose(float timeSec, float dtSec)
+void DfoModelInstance::UpdatePose(float timeSec, float dtSec, bool snap)
 {
 	if (!model)
 		return;
@@ -739,10 +739,12 @@ void DfoModelInstance::UpdatePose(float timeSec, float dtSec)
 	}
 
 	// Apply dt-compensated 1 - exp(-k * dt) crossfade.
-	if (dtSec > 0.0f)
-		blender.Step(target, dtSec);
-	else
+	// Preserve an in-flight crossfade across same-tick re-evaluations (dtSec <= 0)
+	// unless the caller explicitly requested a snap or rateK <= 0 (instant snap).
+	if (snap || blender.current.size() != target.size() || blender.rateK <= 0.0f)
 		blender.Reset(target);
+	else if (dtSec > 0.0f)
+		blender.Step(target, dtSec);
 
 	localPoses = blender.current;
 

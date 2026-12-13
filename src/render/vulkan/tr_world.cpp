@@ -370,7 +370,7 @@ static void R_AddWorldSurface( msurface_t *surf, const trRefEntity_t *entity,
 		R_AddDrawSurf( surf->data, entityNum, surf->shader, surf->fogIndex, surf->cubemapIndex );
 
 #if defined(USE_VBO_SS)
-		if ( vk.vboWorldActive && r_surfaceSprites->integer )
+		if ( vk.vboWorldActive && r_surfaceSprites->integer && !( tr.refdef.rdflags & RDF_SKYBOXPORTAL ) )
 		{
 			for ( uint32_t i = 0, numSprites = surf->surface_sprites.num_stages; i < numSprites; ++i )
 			{
@@ -588,6 +588,11 @@ static void R_SetupSunCascades( void )
 		return;
 
 	if ( r_sunLightWorld->value <= 0.0f || tr.world == NULL )
+		return;
+
+	// PBR-48: DF3 HDR baked lighting (bakerVersion >= 1) already carries the sun;
+	// skip runtime sun cascades to match vk_update_light_constants and tr_light.cpp.
+	if ( tr.world->dflBakerVersion >= 1u )
 		return;
 
 	// The same test the light UBO makes, and for the same reason: tr.sunLight
@@ -1652,6 +1657,16 @@ static void R_MarkLeaves ( void ) {
 	int		cluster;
 
 	if ( tr.world && tr.world->dfw ) {
+		if ( !r_lockpvs->integer ) {
+			const int dfwCluster = R_DfwPointCluster( tr.world, tr.viewParms.pvsOrigin );
+			tr.viewCluster = dfwCluster;
+			if ( r_showcluster->modified || r_showcluster->integer ) {
+				r_showcluster->modified = qfalse;
+				if ( r_showcluster->integer ) {
+					CL_RefPrintf( PRINT_ALL, "dfw cluster:%i\n", dfwCluster );
+				}
+			}
+		}
 		return;
 	}
 
@@ -1778,7 +1793,8 @@ void R_AddWorldSurfaces ( viewParms_t *viewParms, trRefdef_t *refdef ) {
 	// reads. The condition is the same one the pass tests, said in the one
 	// place the front end can see it.
 	tr.buildShadowLists = ( vk.shadowMapActive && r_shadowMap->integer
-		&& tr.viewParms.portalView == PV_NONE ) ? qtrue : qfalse;
+		&& tr.viewParms.portalView == PV_NONE
+		&& !( tr.refdef.rdflags & RDF_SKYBOXPORTAL ) ) ? qtrue : qfalse;
 
 #ifdef VK_DLIGHT_GPU
 	// THE WALK IS ABOUT TWO LISTS AND THE GPU PATH WANTS ONE OF THEM.
