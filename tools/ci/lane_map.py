@@ -65,6 +65,7 @@ LANE_INPUT_MAP = (
     ("tools/verify/goldens/", ["smokereference"]),
     ("tools/verify/smoke_reference.sh", ["smokereference"]),
     ("tools/verify/png_compare.py", ["smokereference"]),
+    ("tools/verify/smoke_retailfree.sh", ["smokeretailfree"]),
     ("tools/ci/badbsp_", ["badbsp"]),
     ("tools/ci/win_cross.sh", ["windows"]),
 )

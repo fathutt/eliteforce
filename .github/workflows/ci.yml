@@ -1507,6 +1507,9 @@ jobs:
       - name: Native .dfw collision.glb, normal welding, and EVO-01 walk invariance
         run: bash tools/verify/smoke_dfw_geo.sh build
 
+      - name: Retail-free e2e stack without pk3 (PIL-03)
+        run: bash tools/verify/smoke_retailfree.sh build
+
       - name: Reference frames on lavapipe with tolerance (BEN-110)
         run: bash tools/verify/smoke_reference.sh build
 

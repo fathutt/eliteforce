@@ -848,8 +848,13 @@ Ghoul2 Insert Start
 			saberent->playerModel = -1;
 			WP_SetSaberEntModelSkin( ent, saberent );
 
-			// set up a bolt on the end so we can get where the sabre muzzle is - we can assume this is always bolt 0
-			gi.G2API_AddBolt( &saberent->ghoul2[0], "*flash" );
+			// Model may be absent (e.g. minimal smoke fixture); G2API_InitGhoul2Model
+			// does not populate ghoul2 on failure, so guard before indexing slot 0 (PIL-03).
+			if ( saberent->playerModel >= 0 && saberent->ghoul2.size() )
+			{
+				// set up a bolt on the end so we can get where the sabre muzzle is - we can assume this is always bolt 0
+				gi.G2API_AddBolt( &saberent->ghoul2[0], "*flash" );
+			}
 			//gi.G2API_SetLodBias( &saberent->ghoul2[0], 0 );
 			if ( ent->client->ps.dualSabers )
 			{

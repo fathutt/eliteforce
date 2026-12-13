@@ -2392,7 +2392,7 @@ void WP_SaberAddG2SaberModels( gentity_t *ent, int specificSaberNum )
 		{//if this saber has a customSkin, use it
 			// lets see if it's out there
 			int saberSkin = gi.RE_RegisterSkin( ent->client->ps.saber[saberNum].skin );
-			if ( saberSkin )
+			if ( saberSkin && ent->weaponModel[saberNum] >= 0 && ent->weaponModel[saberNum] < ent->ghoul2.size() )
 			{
 				// put it in the config strings
 				// and set the ghoul2 model to use it

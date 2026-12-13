@@ -823,14 +823,24 @@ void G_ParseAnimationEvtFile(int glaIndex, const char* eventsDirectory, int file
 	const size_t animNameLen = psAnimFileInternalName ? strlen( psAnimFileInternalName ) : 0;
 	bool bIsFrameSkipped = ( animNameLen > 5 && !Q_stricmp( psAnimFileInternalName + ( animNameLen - 5 ), "_skip" ) );
 
-	// Open The File (animevents.cfg first, fallback to Outcast animsounds.cfg)
+	// Open The File: DF3 singular model/ first, then legacy models/ (animevents.cfg -> Outcast animsounds.cfg).
 	//------------------------------------------------------------------------
-	Com_sprintf(eventsPath, MAX_QPATH, "models/players/%s/animevents.cfg", eventsDirectory);
+	Com_sprintf(eventsPath, MAX_QPATH, "model/players/%s/animevents.cfg", eventsDirectory);
 	len = cgi_FS_FOpenFile(eventsPath, &f, FS_READ);
 	if ( len <= 0 )
 	{
-		Com_sprintf(eventsPath, MAX_QPATH, "models/players/%s/animsounds.cfg", eventsDirectory);
+		Com_sprintf(eventsPath, MAX_QPATH, "models/players/%s/animevents.cfg", eventsDirectory);
 		len = cgi_FS_FOpenFile(eventsPath, &f, FS_READ);
+	}
+	if ( len <= 0 )
+	{
+		Com_sprintf(eventsPath, MAX_QPATH, "model/players/%s/animsounds.cfg", eventsDirectory);
+		len = cgi_FS_FOpenFile(eventsPath, &f, FS_READ);
+		if ( len <= 0 )
+		{
+			Com_sprintf(eventsPath, MAX_QPATH, "models/players/%s/animsounds.cfg", eventsDirectory);
+			len = cgi_FS_FOpenFile(eventsPath, &f, FS_READ);
+		}
 		if ( len <= 0 )
 		{//no file
 			return;

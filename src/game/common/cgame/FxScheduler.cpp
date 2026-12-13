@@ -499,19 +499,27 @@ int CFxScheduler::RegisterEffect( const char *path, bool bHasCorrectPath /*= fal
 		pfile = correctFilenameBuffer;
 	}
 
-	// Let the generic parser process the whole file
+	// Let the generic parser process the whole file.
+	// Try DF3 singular data/ layout (effect/) before legacy retail (effects/) (FMT-10 / PIL-03).
 	CGenericParser2	parser;
-	if( !parser.Parse( pfile ) )
+	bool parsed = false;
+	if ( !Q_stricmpn( pfile, "effects/", 8 ) )
+	{
+		char singularPath[MAX_QPATH];
+		Com_sprintf( singularPath, sizeof( singularPath ), "effect/%s", pfile + 8 );
+		parsed = parser.Parse( singularPath );
+	}
+	if ( !parsed )
+	{
+		parsed = parser.Parse( pfile );
+	}
+	if( !parsed )
 	{
 		if( !parser.ValidFile() )
 		{
 			theFxHelper.Print( "RegisterEffect: INVALID file: %s\n", pfile );
 		}
 		return false;
-		if( parser.ValidFile() )
-		{
-			return false;
-		}
 	}
 	// Lets convert the effect file into something that we can work with
 	return ParseEffect( filenameNoExt, parser.GetBaseParseGroup() );
