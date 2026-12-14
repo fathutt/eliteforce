@@ -19698,9 +19698,9 @@ if [ "${DF3_SMOKE_MOVE:-0}" = "1" ]; then
             if ( n == 1 || msec > hi ) { hi = msec }
             total += msec
 
-            # 1023 is ENTITYNUM_NONE: no ground under him.
+            # 2047 is ENTITYNUM_NONE (GENTITYNUM_BITS=11): no ground under him.
             if ( !fallDone ) {
-                if ( ground == 1023 ) { fallMs += msec; fallSteps++; impact = vz }
+                if ( ground == 2047 ) { fallMs += msec; fallSteps++; impact = vz }
                 else if ( fallSteps > 0 ) { fallDone = 1; restZ = z }
             }
         }

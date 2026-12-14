@@ -659,7 +659,7 @@ Ghoul2 Insert End
 		saved_game.write<>(plane);
 		saved_game.write<int8_t>(surfaceFlags);
 		saved_game.write<int8_t>(contents);
-		saved_game.write<int8_t>(entityNum);
+		saved_game.write<int32_t>(entityNum);
 		saved_game.write<>(G2CollisionMap);
 	}
 
@@ -673,7 +673,7 @@ Ghoul2 Insert End
 		saved_game.read<>(plane);
 		saved_game.read<int8_t>(surfaceFlags);
 		saved_game.read<int8_t>(contents);
-		saved_game.read<int8_t>(entityNum);
+		saved_game.read<int32_t>(entityNum);
 		saved_game.read<>(G2CollisionMap);
 	}
 } trace_t;
@@ -728,7 +728,7 @@ typedef struct {
 //
 #define	MAX_CLIENTS			1 // 128		// absolute limit
 
-#define	GENTITYNUM_BITS		10		// don't need to send any more
+#define	GENTITYNUM_BITS		11		// 2048 entities for stitched multi-part levels
 #define	MAX_GENTITIES		(1<<GENTITYNUM_BITS)
 
 // entitynums are communicated with GENTITY_BITS, so any reserved
@@ -745,7 +745,7 @@ typedef struct {
 
 #define MAX_SUB_BSP			32
 
-#define	MAX_SUBMODELS		512		// nine bits
+#define	MAX_SUBMODELS		2048	// raised from 512 for stitched multi-part levels
 
 #define MAX_FX				128
 

@@ -177,7 +177,7 @@ void SV_Startup( void ) {
 	}
 
 	svs.clients = (struct client_s *) Z_Malloc ( sizeof(client_t) * 1, TAG_CLIENTS, qtrue );
-	svs.numSnapshotEntities = 2 * 4 * 64;
+	svs.numSnapshotEntities = 2048; // 2x MAX_ENTITIES_IN_SNAPSHOT (1024) for circular delta buffer
 	svs.initialized = qtrue;
 
 	Cvar_Set( "sv_running", "1" );

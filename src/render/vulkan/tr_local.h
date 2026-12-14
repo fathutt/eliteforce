@@ -1617,7 +1617,7 @@ typedef struct model_s {
 	int	numLods;
 } model_t;
 
-#define	MAX_MOD_KNOWN	1024
+#define	MAX_MOD_KNOWN	4096
 
 void		R_ModelInit ( void );
 

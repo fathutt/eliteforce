@@ -882,7 +882,8 @@ static const uint32_t DF3_SAVE_MAGIC = INT_ID('D', 'F', '3', 'S');
 // runtime save/load to dfscript VM (DFSL/DFSV) + unified VariableSave/Load.
 // 32 - ENG-17: server TIME and TIMR chunks widened from int32_t msec to int64_t usec.
 // 33 - ENG-13: game/cgame/G2/FX/timer clocks and save fields widened to int64_t usec.
-static const uint32_t DF3_SAVE_FORMAT_VERSION = 33;
+// 34 - PIL-06/AMG-02: GENTITYNUM_BITS 10->11 (MAX_GENTITIES 2048, INUS 128->256B) and trace_t::entityNum int8->int32.
+static const uint32_t DF3_SAVE_FORMAT_VERSION = 34;
 
 // Returns true when the file in hand is one of ours and one we can read.  Says
 // why when it is not, ONCE, naming both numbers - a loader that refuses without
