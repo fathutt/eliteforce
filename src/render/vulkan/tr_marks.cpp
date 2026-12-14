@@ -436,11 +436,30 @@ int R_MarkFragments( int numPoints, const vec3_t *points, const vec3_t projectio
 
 			for (k = 0; k < surf->numIndexes; k += 3)
 			{
-				for(j = 0; j < 3; j++)
+				const srfVert_t &dv0 = surf->verts[surf->indexes[k + 0]];
+				const srfVert_t &dv1 = surf->verts[surf->indexes[k + 1]];
+				const srfVert_t &dv2 = surf->verts[surf->indexes[k + 2]];
+
+				if ( ( dv0.xyz[0] < mins[0] && dv1.xyz[0] < mins[0] && dv2.xyz[0] < mins[0] ) ||
+					 ( dv0.xyz[0] > maxs[0] && dv1.xyz[0] > maxs[0] && dv2.xyz[0] > maxs[0] ) ||
+					 ( dv0.xyz[1] < mins[1] && dv1.xyz[1] < mins[1] && dv2.xyz[1] < mins[1] ) ||
+					 ( dv0.xyz[1] > maxs[1] && dv1.xyz[1] > maxs[1] && dv2.xyz[1] > maxs[1] ) ||
+					 ( dv0.xyz[2] < mins[2] && dv1.xyz[2] < mins[2] && dv2.xyz[2] < mins[2] ) ||
+					 ( dv0.xyz[2] > maxs[2] && dv1.xyz[2] > maxs[2] && dv2.xyz[2] > maxs[2] ) )
 				{
-					v = surf->verts[surf->indexes[k + j]].xyz;
-					VectorMA(v, MARKER_OFFSET, surf->verts[surf->indexes[k + j]].normal, clipPoints[0][j]);
+					continue;
 				}
+
+				if ( DotProduct( dv0.normal, projectionDir ) > -0.5f &&
+					 DotProduct( dv1.normal, projectionDir ) > -0.5f &&
+					 DotProduct( dv2.normal, projectionDir ) > -0.5f )
+				{
+					continue;
+				}
+
+				VectorMA( dv0.xyz, MARKER_OFFSET, dv0.normal, clipPoints[0][0] );
+				VectorMA( dv1.xyz, MARKER_OFFSET, dv1.normal, clipPoints[0][1] );
+				VectorMA( dv2.xyz, MARKER_OFFSET, dv2.normal, clipPoints[0][2] );
 
 				// add the fragments of this face
 				R_AddMarkFragments(3, clipPoints,

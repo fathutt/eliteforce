@@ -281,6 +281,16 @@ bool DetourRuntime::FindStraightPath(const float startZ[3],
 	if (!FindNearestPoly(startZ, sRef, sPtZ) || !FindNearestPoly(goalZ, gRef, gPtZ))
 		return false;
 
+	// Fast O(1) rejection when start and goal lie on disconnected navmesh islands
+	// so unreachable goals never exhaust the 2048-node A* search.
+	if (sRef != gRef)
+	{
+		const uint32_t cs = PolyComponent(sRef);
+		const uint32_t cg = PolyComponent(gRef);
+		if (cs == 0 || cs != cg)
+			return false;
+	}
+
 	float sRc[3], gRc[3];
 	dfnav::ZUpToRecast(sPtZ, sRc);
 	dfnav::ZUpToRecast(gPtZ, gRc);
@@ -339,6 +349,11 @@ int DetourRuntime::EstimatePathCost(dtPolyRef startRef, dtPolyRef goalRef) const
 		return kInfiniteCost;
 	if (startRef == goalRef)
 		return 0;
+
+	const uint32_t cs = PolyComponent(startRef);
+	const uint32_t cg = PolyComponent(goalRef);
+	if (cs == 0 || cs != cg)
+		return kInfiniteCost;
 
 	float sZ[3], gZ[3], sRc[3], gRc[3];
 	if (!GetPolyCenter(startRef, sZ) || !GetPolyCenter(goalRef, gZ))

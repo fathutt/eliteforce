@@ -168,26 +168,35 @@ bool ComputeSteeringTarget( gentity_t *self, const vec3_t goalPos, vec3_t outTar
 	}
 
 	AgentPath &ap = g_paths[entNum];
-	const bool goalMoved = !ap.valid || DistanceSquared( ap.goalPos, goalPos ) > ( 24.0f * 24.0f );
-	const bool expired = !ap.valid || ( level.time - ap.recalcTime ) >= kPathRecalcIntervalUs;
-	if ( goalMoved || expired )
+	const int64_t sinceRecalc = level.time - ap.recalcTime;
+	const bool timeWrapped = sinceRecalc < 0;
+	constexpr int64_t kMinGoalMovedIntervalUs = DF3_MsToUs( 200 );
+	const bool goalMoved =
+		!ap.valid || ( ( timeWrapped || sinceRecalc >= kMinGoalMovedIntervalUs ) &&
+					   DistanceSquared( ap.goalPos, goalPos ) > ( 24.0f * 24.0f ) );
+	const bool expired = !ap.valid || timeWrapped || sinceRecalc >= kPathRecalcIntervalUs;
+	if ( ( goalMoved || expired ) && ( timeWrapped || sinceRecalc >= kMinGoalMovedIntervalUs || ap.recalcTime == 0 ) )
 	{
+		ap.recalcTime = level.time;
+		VectorCopy( goalPos, ap.goalPos );
 		bool partial = false;
 		int count = 0;
 		if ( g_detour.FindStraightPath( self->currentOrigin, goalPos, ap.corners, kMaxPathCorners, count, &partial ) &&
 			 count > 0 )
 		{
 			ap.valid = true;
-			ap.recalcTime = level.time;
-			VectorCopy( goalPos, ap.goalPos );
 			ap.count = count;
 			ap.cursor = ( count > 1 ) ? 1 : 0;
 		}
 		else
 		{
 			ap.valid = false;
-			return true; // fall back to direct steering when off-mesh
+			return true; // fall back to direct steering when off-mesh (cooldown prevents per-tick A* retry)
 		}
+	}
+	else if ( !ap.valid )
+	{
+		return true; // still inside failure cooldown; keep direct steering
 	}
 
 	// Advance past corners already reached.
@@ -1005,7 +1014,8 @@ void Game_NavFleeSteer( bool hasEscapePoint, bool &reachedEscapePoint, bool enem
 		const int entNum = NPC->s.number;
 		bool reuseFleeGoal = false;
 		if ( entNum >= 0 && entNum < MAX_GENTITIES && g_paths[entNum].valid &&
-			 level.time < g_paths[entNum].recalcTime &&
+			 ( level.time - g_paths[entNum].recalcTime ) >= 0 &&
+			 ( level.time - g_paths[entNum].recalcTime ) < kPathRecalcIntervalUs &&
 			 !NAV_HitNavGoal( NPC->currentOrigin, NPC->mins, NPC->maxs, g_paths[entNum].goalPos, 32, qfalse ) )
 		{
 			reuseFleeGoal = true;

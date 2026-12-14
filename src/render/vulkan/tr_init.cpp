@@ -1404,7 +1404,7 @@ void R_Register( void )
 		// always did and what every comparison needs. Not latched: a pipeline
 		// that already exists is not rebuilt either way, so the switch only
 		// decides what happens to the next one.
-		{ &r_lazyPipelines, "r_lazyPipelines", "1", CVAR_ARCHIVE_ND, "build a Vulkan pipeline on the first draw that needs it" },
+		{ &r_lazyPipelines, "r_lazyPipelines", "0", CVAR_ARCHIVE_ND, "build a Vulkan pipeline on the first draw that needs it (0 prewarms during map load to avoid combat hitches)" },
 		{ &r_colorMipLevels, "r_colorMipLevels", "0", CVAR_NONE, "tints each generated mip level to show which one a surface is using" },
 		{ &r_detailTextures, "r_detailtextures", "1", CVAR_ARCHIVE_ND|CVAR_LATCH, "0 drops stages marked detail when a material finishes parsing" },
 		{ &r_texturebits, "r_texturebits", "0", CVAR_ARCHIVE_ND, "texture depth at upload: 16 or less packs to 16-bit, anything else is 32" },

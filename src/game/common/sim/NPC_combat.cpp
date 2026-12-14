@@ -2693,7 +2693,7 @@ NPC_FindCombatPoint
 #define MIN_AVOID_DISTANCE_SQUARED	( MIN_AVOID_DISTANCE * MIN_AVOID_DISTANCE )
 #define	CP_COLLECT_RADIUS			512.0f
 
-int NPC_FindCombatPoint( const vec3_t position, const vec3_t avoidPosition, vec3_t destPosition, const int flags, float avoidDist, const int ignorePoint )
+static int NPC_FindCombatPointInternal( const vec3_t position, const vec3_t avoidPosition, vec3_t destPosition, const int flags, float avoidDist, const int ignorePoint, int *safePathBudget )
 {
 	combatPoint_m			points;
 	combatPoint_m::iterator	cpi;
@@ -2749,8 +2749,10 @@ int NPC_FindCombatPoint( const vec3_t position, const vec3_t avoidPosition, vec3
 	}
 	NPC_CollectCombatPoints( destPosition, collRad, points, flags );//position
 
-	int safePathChecks = 0;
-	constexpr int kMaxSafePathChecksPerCall = 16;
+	int localSafeBudget = 16;
+	int &remSafe = safePathBudget ? *safePathBudget : localSafeBudget;
+	int traceChecks = 0;
+	constexpr int kMaxTraceChecksPerCall = 32;
 
 	for ( cpi = points.begin(); cpi != points.end(); ++cpi )
 	{
@@ -2836,17 +2838,23 @@ int NPC_FindCombatPoint( const vec3_t position, const vec3_t avoidPosition, vec3
 			// otherwise, if currently safe and the path is not safe, ignore this point
 	  		if (distSqNPCToEnemy>(avoidDist))
 			{
-				if ( safePathChecks >= kMaxSafePathChecksPerCall )
+				if ( remSafe <= 0 )
 				{
 					continue;
 				}
-				++safePathChecks;
+				--remSafe;
 				if ( !Game_NavSafePathExists( position, level.combatPoints[i].origin, enemyPosition, avoidDistLinear ) )
 				{
 					continue;
 				}
 			}
 		}
+
+		if ( traceChecks >= kMaxTraceChecksPerCall )
+		{
+			break;
+		}
+		++traceChecks;
 
 		//Okay, now make sure it's not blocked
 		gi.trace( &tr, level.combatPoints[i].origin, NPC->mins, NPC->maxs, level.combatPoints[i].origin, NPC->s.number, NPC->clipmask, (EG2_Collision)0, 0 );
@@ -2884,6 +2892,12 @@ int NPC_FindCombatPoint( const vec3_t position, const vec3_t avoidPosition, vec3
 	return best;
 }
 
+int NPC_FindCombatPoint( const vec3_t position, const vec3_t avoidPosition, vec3_t destPosition, const int flags, float avoidDist, const int ignorePoint )
+{
+	int safeBudget = 16;
+	return NPC_FindCombatPointInternal( position, avoidPosition, destPosition, flags, avoidDist, ignorePoint, &safeBudget );
+}
+
 int NPC_FindCombatPointRetry( const vec3_t position,
 							 const vec3_t avoidPosition,
 							 vec3_t destPosition,
@@ -2891,13 +2905,15 @@ int NPC_FindCombatPointRetry( const vec3_t position,
 							 float avoidDist,
 							 const int ignorePoint )
 {
+	int safeBudget = 16;
 	int cp = -1;
-	cp = NPC_FindCombatPoint( position,
+	cp = NPC_FindCombatPointInternal( position,
 								avoidPosition,
 								destPosition,
 								*cpFlags,
 								avoidDist,
-								ignorePoint );
+								ignorePoint,
+								&safeBudget );
 	while ( cp == -1 && (*cpFlags&~CP_HAS_ROUTE) != CP_ANY )
 	{//start "OR"ing out certain flags to see if we can find *any* point
 		if ( *cpFlags & CP_INVESTIGATE )
@@ -2982,12 +2998,13 @@ int NPC_FindCombatPointRetry( const vec3_t position,
 			*/
 		}
 		//now try again
-		cp = NPC_FindCombatPoint( position,
+		cp = NPC_FindCombatPointInternal( position,
 									avoidPosition,
 									destPosition,
 									*cpFlags,
 									avoidDist,
-									ignorePoint );
+									ignorePoint,
+									&safeBudget );
 	}
 	return cp;
 }
