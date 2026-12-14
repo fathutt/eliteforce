@@ -1123,16 +1123,14 @@ void G_AddEvent( gentity_t *ent, int event, int eventParm ) {
 	// clients need to add the event in playerState_t instead of entityState_t
 	if ( !ent->s.number ) //only one client
 	{
-		if ( eventParm > 255 )
+		if ( event == EV_PAIN && eventParm > 255 )
 		{
-			if ( event == EV_PAIN )
-			{//must have cheated, in undying?
-				eventParm = 255;
-			}
-			else
-			{
-				assert( eventParm < 256 );
-			}
+			eventParm = 255;
+		}
+		else
+		{
+			// PSF(eventParms) is signed 16-bit in msg.cpp; sound indices can reach MAX_SOUNDS (1024).
+			assert( eventParm >= -32768 && eventParm <= 32767 );
 		}
 		AddEventToPlayerstate( event, eventParm, &ent->client->ps );
 	} else {
