@@ -159,15 +159,16 @@ void AI_SortGroupByPathCostToEnemy( AIGroupInfo_t *group )
 			bestMembers[j].number = ENTITYNUM_NONE;
 		}
 
-		for ( i = 0; i < group->numGroup; i++ )
+		const int maxSlot = ( group->numGroup < MAX_GROUP_MEMBERS ) ? group->numGroup : MAX_GROUP_MEMBERS;
+		for ( i = 0; i < maxSlot; i++ )
 		{
-			for ( j = 0; j < group->numGroup; j++ )
+			for ( j = 0; j < maxSlot; j++ )
 			{
 				if ( bestMembers[j].number != ENTITYNUM_NONE )
 				{//slot occupied
 					if ( group->member[i].pathCostToEnemy < bestMembers[j].pathCostToEnemy )
 					{//this guy has a shorter path than the one currenly in this spot, bump him and put myself in here
-						for ( k = group->numGroup; k > j; k++ )
+						for ( k = maxSlot - 1; k > j; k-- )
 						{
 							memcpy( &bestMembers[k], &bestMembers[k-1], sizeof( bestMembers[k] ) );
 						}

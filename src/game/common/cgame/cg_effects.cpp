@@ -360,6 +360,28 @@ void CG_MiscModelExplosion( vec3_t mins, vec3_t maxs, int size, material_t chunk
 		return;
 	}
 
+	// Retail chunk explosion .efx files have no Light primitive; add a transient
+	// flash for explosive/electrical breakables so exploding crates/consoles light rooms.
+	if ( chunkType == MAT_ELECTRICAL || chunkType == MAT_ELEC_METAL ||
+		 chunkType == MAT_METAL || chunkType == MAT_METAL2 || chunkType == MAT_METAL3 ||
+		 chunkType == MAT_CRATE1 || chunkType == MAT_CRATE2 || chunkType == MAT_GLASS_METAL )
+	{
+		vec3_t lightOrg;
+		vec3_t startCol;
+		vec3_t endCol = { 0.0f, 0.0f, 0.0f };
+		VectorSet( lightOrg, mid[0], mid[1], mid[2] + 8.0f );
+		if ( chunkType == MAT_ELECTRICAL || chunkType == MAT_ELEC_METAL )
+		{
+			VectorSet( startCol, 0.45f, 0.78f, 1.0f );
+		}
+		else
+		{
+			VectorSet( startCol, 1.0f, 0.58f, 0.20f );
+		}
+		FX_AddLight( lightOrg, 200.0f + 55.0f * (float)size, 0.0f, 0.0,
+			startCol, endCol, 0.0, DF3_MsToUs( 220 ), FX_SIZE_LINEAR | FX_RGB_LINEAR );
+	}
+
 	ct += 7 * size;
 
 	// FIXME: real precache .. VERify that these need to be here...don't think they would because the effects should be registered in g_breakable

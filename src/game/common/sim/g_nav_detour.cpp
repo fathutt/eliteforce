@@ -71,6 +71,7 @@ bool DetourRuntime::LoadFromMemory(const uint8_t* data, size_t size, std::string
 	m_tileCount = hdr.numTiles;
 	m_polyCount = polys;
 	m_loaded = true;
+	BuildConnectedComponents();
 	return true;
 }
 
@@ -78,9 +79,113 @@ void DetourRuntime::Clear()
 {
 	m_query.reset();
 	m_mesh.reset();
+	m_tilePolyOffset.clear();
+	m_tilePolyCount.clear();
+	m_polyComponent.clear();
 	m_loaded = false;
 	m_tileCount = 0;
 	m_polyCount = 0;
+}
+
+int DetourRuntime::PolyLinearIndex(dtPolyRef ref) const
+{
+	if (!m_loaded || !m_mesh || ref == 0)
+		return -1;
+	unsigned int salt = 0, it = 0, ip = 0;
+	m_mesh->decodePolyId(ref, salt, it, ip);
+	if (it >= m_tilePolyOffset.size() || ip >= m_tilePolyCount[it])
+		return -1;
+	return (int)(m_tilePolyOffset[it] + ip);
+}
+
+uint32_t DetourRuntime::PolyComponent(dtPolyRef ref) const
+{
+	const int idx = PolyLinearIndex(ref);
+	if (idx < 0 || (size_t)idx >= m_polyComponent.size())
+		return 0;
+	return m_polyComponent[(size_t)idx];
+}
+
+void DetourRuntime::BuildConnectedComponents()
+{
+	m_tilePolyOffset.clear();
+	m_tilePolyCount.clear();
+	m_polyComponent.clear();
+	if (!m_mesh)
+		return;
+
+	const dtNavMesh* cmesh = m_mesh.get();
+	const int maxTiles = cmesh->getMaxTiles();
+	m_tilePolyOffset.assign((size_t)maxTiles, 0);
+	m_tilePolyCount.assign((size_t)maxTiles, 0);
+
+	uint32_t total = 0;
+	for (int ti = 0; ti < maxTiles; ++ti)
+	{
+		const dtMeshTile* t = cmesh->getTile(ti);
+		if (t && t->header && t->header->polyCount > 0)
+		{
+			m_tilePolyOffset[(size_t)ti] = total;
+			m_tilePolyCount[(size_t)ti] = (uint32_t)t->header->polyCount;
+			total += (uint32_t)t->header->polyCount;
+		}
+	}
+	if (total == 0)
+		return;
+
+	m_polyComponent.assign((size_t)total, 0);
+	std::vector<dtPolyRef> queue;
+	queue.reserve(256);
+
+	uint32_t nextComp = 0;
+	for (int ti = 0; ti < maxTiles; ++ti)
+	{
+		const dtMeshTile* t = cmesh->getTile(ti);
+		if (!t || !t->header || t->header->polyCount <= 0)
+			continue;
+		const dtPolyRef baseRef = cmesh->getPolyRefBase(t);
+		for (int pi = 0; pi < t->header->polyCount; ++pi)
+		{
+			const uint32_t lin = m_tilePolyOffset[(size_t)ti] + (uint32_t)pi;
+			if (m_polyComponent[lin] != 0)
+				continue;
+			const dtPolyRef startRef = baseRef | (dtPolyRef)pi;
+			const dtPoly& sp = t->polys[pi];
+			if ((sp.flags & m_filter.getIncludeFlags()) == 0 || (sp.flags & m_filter.getExcludeFlags()) != 0)
+				continue;
+
+			++nextComp;
+			m_polyComponent[lin] = nextComp;
+			queue.clear();
+			queue.push_back(startRef);
+
+			for (size_t qh = 0; qh < queue.size(); ++qh)
+			{
+				const dtPolyRef curRef = queue[qh];
+				const dtMeshTile* curTile = nullptr;
+				const dtPoly* curPoly = nullptr;
+				if (dtStatusFailed(cmesh->getTileAndPolyByRef(curRef, &curTile, &curPoly)) || !curTile || !curPoly)
+					continue;
+				for (unsigned int k = curPoly->firstLink; k != DT_NULL_LINK; k = curTile->links[k].next)
+				{
+					const dtPolyRef nr = curTile->links[k].ref;
+					if (nr == 0)
+						continue;
+					const int nIdx = PolyLinearIndex(nr);
+					if (nIdx < 0 || m_polyComponent[(size_t)nIdx] != 0)
+						continue;
+					const dtMeshTile* nTile = nullptr;
+					const dtPoly* nPoly = nullptr;
+					if (dtStatusFailed(cmesh->getTileAndPolyByRef(nr, &nTile, &nPoly)) || !nTile || !nPoly)
+						continue;
+					if ((nPoly->flags & m_filter.getIncludeFlags()) == 0 || (nPoly->flags & m_filter.getExcludeFlags()) != 0)
+						continue;
+					m_polyComponent[(size_t)nIdx] = nextComp;
+					queue.push_back(nr);
+				}
+			}
+		}
+	}
 }
 
 bool DetourRuntime::FindNearestPoly(const float posZ[3],
@@ -223,15 +328,9 @@ bool DetourRuntime::AreConnected(const float aZ[3], const float bZ[3]) const
 	if (aRef == bRef)
 		return true;
 
-	float aRc[3], bRc[3];
-	dfnav::ZUpToRecast(aPtZ, aRc);
-	dfnav::ZUpToRecast(bPtZ, bRc);
-
-	dtPolyRef polys[kMaxPolyPath];
-	int nPolys = 0;
-	if (dtStatusFailed(m_query->findPath(aRef, bRef, aRc, bRc, &m_filter, polys, &nPolys, kMaxPolyPath)) || nPolys <= 0)
-		return false;
-	return polys[nPolys - 1] == bRef;
+	const uint32_t ca = PolyComponent(aRef);
+	const uint32_t cb = PolyComponent(bRef);
+	return ca != 0 && ca == cb;
 }
 
 int DetourRuntime::EstimatePathCost(dtPolyRef startRef, dtPolyRef goalRef) const
@@ -276,6 +375,8 @@ bool DetourRuntime::SafePathExists(const float startZ[3],
 {
 	if (!m_loaded)
 		return true;
+	if (!AreConnected(startZ, goalZ))
+		return false;
 
 	float corners[64 * 3];
 	int count = 0;

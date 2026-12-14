@@ -1002,17 +1002,32 @@ void Game_NavFleeSteer( bool hasEscapePoint, bool &reachedEscapePoint, bool enem
 	}
 	else if ( enemyRecentlySeen && NPC->enemy )
 	{
-		vec3_t fleeDest;
-		if ( g_detour.FindFarthestPointFrom( NPC->currentOrigin, NPC->enemy->currentOrigin, 512.0f, fleeDest,
-											 NavRand01 ) )
+		const int entNum = NPC->s.number;
+		bool reuseFleeGoal = false;
+		if ( entNum >= 0 && entNum < MAX_GENTITIES && g_paths[entNum].valid &&
+			 level.time < g_paths[entNum].recalcTime &&
+			 !NAV_HitNavGoal( NPC->currentOrigin, NPC->mins, NPC->maxs, g_paths[entNum].goalPos, 32, qfalse ) )
 		{
-			GoToPosition( NPC, fleeDest, 32.0f, ENTITYNUM_NONE, &ucmd );
+			reuseFleeGoal = true;
+		}
+		if ( reuseFleeGoal )
+		{
+			GoToPosition( NPC, g_paths[entNum].goalPos, 32.0f, ENTITYNUM_NONE, &ucmd );
 		}
 		else
 		{
-			vec3_t away;
-			VectorSubtract( NPC->currentOrigin, NPC->enemy->currentOrigin, away );
-			ApplySteerDir( NPC, &ucmd, away, 256.0f, false );
+			vec3_t fleeDest;
+			if ( g_detour.FindFarthestPointFrom( NPC->currentOrigin, NPC->enemy->currentOrigin, 512.0f, fleeDest,
+												 NavRand01 ) )
+			{
+				GoToPosition( NPC, fleeDest, 32.0f, ENTITYNUM_NONE, &ucmd );
+			}
+			else
+			{
+				vec3_t away;
+				VectorSubtract( NPC->currentOrigin, NPC->enemy->currentOrigin, away );
+				ApplySteerDir( NPC, &ucmd, away, 256.0f, false );
+			}
 		}
 	}
 	else

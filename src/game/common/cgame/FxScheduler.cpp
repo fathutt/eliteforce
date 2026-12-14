@@ -1981,11 +1981,20 @@ void CFxScheduler::CreateEffect( CPrimitiveTemplate *fx, const vec3_t origin, ve
 	//---------
 	case Light:
 	//---------
-
-		FX_AddLight( org, fx->mSizeStart.GetVal(), fx->mSizeEnd.GetVal(), fx->mSizeParm.GetVal(),
+	{
+		vec3_t lightOrg;
+		VectorCopy( org, lightOrg );
+		// Offset surface-impact lights slightly along the surface normal so r_shadowMap
+		// (ZNEAR = 4u) does not self-shadow the flash into the wall or floor.
+		if ( VectorLengthSquared( ax[0] ) > 0.01f )
+		{
+			VectorMA( org, 10.0f, ax[0], lightOrg );
+		}
+		FX_AddLight( lightOrg, fx->mSizeStart.GetVal(), fx->mSizeEnd.GetVal(), fx->mSizeParm.GetVal(),
 						sRGB, eRGB, fx->mRGBParm.GetVal(),
 						life, fx->mFlags );
 		break;
+	}
 
 	//---------
 	case CameraShake:

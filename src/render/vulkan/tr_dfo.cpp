@@ -311,6 +311,7 @@ struct BoneAnimTrackState
 	int64_t pauseTimeUs = 0;
 	float currentFrame = 0.0f;
 	int64_t blendTimeUs = 0;
+	int64_t blendStartUs = 0;
 	std::shared_ptr<const dfo_anim::Clip> clip;
 	int clipFirstFrame = 0;
 };
@@ -518,7 +519,7 @@ const RegisteredAnimClip* FindRegisteredClipForFrame(const std::string& skelKey,
 	const RegisteredAnimClip* fallback = nullptr;
 	for (const RegisteredAnimClip& c : gAnimClips)
 	{
-		if (frame >= c.firstFrame && frame < c.firstFrame + std::max(1, c.numFrames))
+		if (frame >= c.firstFrame && frame <= c.firstFrame + std::max(1, c.numFrames))
 		{
 			if (!skelKey.empty() && c.skeletonKey == skelKey)
 				return &c;
@@ -617,8 +618,11 @@ void UpdateInstancePoseAtTime(DfoG2Instance* inst, int64_t currentTimeUs)
 		if (ba.clip)
 		{
 			anyClipLayer = true;
-			if (ba.blendTimeUs > maxBlendTimeUs)
+			if (ba.blendTimeUs > 0 && currentTimeUs < ba.blendStartUs + (ba.blendTimeUs * 3) / 2 &&
+				ba.blendTimeUs > maxBlendTimeUs)
+			{
 				maxBlendTimeUs = ba.blendTimeUs;
+			}
 
 			const bool isLoop = (ba.flags & BONE_ANIM_OVERRIDE_LOOP) != 0;
 			const float localTimeSec = std::max(0.0f, (f - (float)ba.clipFirstFrame) / clipFps);
@@ -2297,7 +2301,8 @@ qboolean G2API_SetBoneAnimIndex(CGhoul2Info* ghlInfo, const int index, const int
 	}
 	slot->pauseTimeUs = 0;
 	slot->currentFrame = (setFrame >= 0.0f) ? setFrame : (float)startFrame;
-	slot->blendTimeUs = (blendTime > 0) ? blendTime : 0;
+	slot->blendTimeUs = ((flags & BONE_ANIM_BLEND) != 0 && blendTime > 0) ? blendTime : 0;
+	slot->blendStartUs = currentTime;
 	if (reg)
 	{
 		slot->clip = reg->clip;
@@ -3004,8 +3009,18 @@ void G2API_LoadGhoul2Models(CGhoul2Info_v& ghoul2, char*)
 				}
 				for (const auto& ba : savedAnims)
 				{
+					// ba.startTimeUs was already saved in its backdated form; pass setFrame = -1
+					// so G2API_SetBoneAnimIndex does not backdate startTimeUs a second time.
 					G2API_SetBoneAnimIndex(&g2, ba.boneIndex, ba.startFrame, ba.endFrame, ba.flags, ba.animSpeed,
-										   ba.startTimeUs, ba.currentFrame, ba.blendTimeUs);
+										   ba.startTimeUs, -1.0f, ba.blendTimeUs);
+					for (BoneAnimTrackState& live : inst->boneAnims)
+					{
+						if (live.boneIndex == ba.boneIndex)
+						{
+							live.currentFrame = ba.currentFrame;
+							break;
+						}
+					}
 					if (ba.pauseTimeUs != 0)
 						G2API_PauseBoneAnimIndex(&g2, ba.boneIndex, ba.pauseTimeUs);
 				}

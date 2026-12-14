@@ -229,8 +229,16 @@ protected:
 
 	void Draw()
 	{
-		theFxHelper.AddLightToScene( mOrigin1, mRefEnt.radius,
-			mRefEnt.lightingOrigin[0], mRefEnt.lightingOrigin[1], mRefEnt.lightingOrigin[2] );
+		// Legacy .efx Light colors are authored in [0..1] sRGB with small radii (75..150u).
+		// Boost transient flashes into linear HDR irradiance so muzzle flashes, impacts, and
+		// explosions visibly illuminate lit PBR surfaces without affecting continuous lights.
+		constexpr float kFxLightHdrBoost = 2.6f;
+		constexpr float kFxLightRadiusScale = 1.45f;
+		const float radius = ( mRefEnt.radius > 0.0f ) ? ( mRefEnt.radius * kFxLightRadiusScale ) : 0.0f;
+		theFxHelper.AddLightToScene( mOrigin1, radius,
+			mRefEnt.lightingOrigin[0] * kFxLightHdrBoost,
+			mRefEnt.lightingOrigin[1] * kFxLightHdrBoost,
+			mRefEnt.lightingOrigin[2] * kFxLightHdrBoost );
 	}
 
 public:

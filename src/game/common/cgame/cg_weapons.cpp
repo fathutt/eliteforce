@@ -1235,8 +1235,8 @@ void CG_AddViewWeapon( playerState_t *ps )
 		// Seems like we should always do this in case we have an animating muzzle flash....that way we can always store the correct muzzle dir, etc.
 		CG_PositionEntityOnTag( &flash, &gun, gun.hModel, "tag_flash");
 
-		CG_DoMuzzleFlash( cent, flash.origin, flash.axis[0], wData );
-
+		// Update renderInfo.muzzlePoint BEFORE CG_DoMuzzleFlash so 1st-person FX Light
+		// primitives spawn at the current frame's muzzle instead of 1 frame stale.
 		if ( cent->gent && cent->gent->client )
 		{
 			if ( saberNum == 0 )
@@ -1249,6 +1249,8 @@ void CG_AddViewWeapon( playerState_t *ps )
 
 			//CG_LightningBolt( cent, flash.origin );
 		}
+
+		CG_DoMuzzleFlash( cent, flash.origin, flash.axis[0], wData );
 	}
 
 	// Do special charge bits
@@ -2216,6 +2218,62 @@ CG_MissileHitWall
 Caused by an EV_MISSILE_MISS event, or directly by local bullet tracing
 =================
 */
+qboolean CG_WeaponDlightStyle( int weapon, qboolean altFire, float *outRadius, vec3_t outColor )
+{
+	switch ( weapon )
+	{
+	case WP_BRYAR_PISTOL:
+	case WP_BLASTER_PISTOL:
+	case WP_JAWA:
+		*outRadius = altFire ? 170.0f : 140.0f;
+		VectorSet( outColor, 1.0f, 0.55f, 0.15f );
+		return qtrue;
+	case WP_BLASTER:
+	case WP_BOT_LASER:
+	case WP_TURRET:
+	case WP_EMPLACED_GUN:
+		*outRadius = 145.0f;
+		VectorSet( outColor, 1.0f, 0.22f, 0.10f );
+		return qtrue;
+	case WP_ATST_MAIN:
+		*outRadius = 220.0f;
+		VectorSet( outColor, 1.0f, 0.25f, 0.12f );
+		return qtrue;
+	case WP_BOWCASTER:
+		*outRadius = 155.0f;
+		VectorSet( outColor, 0.35f, 1.0f, 0.25f );
+		return qtrue;
+	case WP_REPEATER:
+		if ( altFire )
+		{
+			*outRadius = 185.0f;
+			VectorSet( outColor, 0.45f, 0.78f, 1.0f );
+		}
+		else
+		{
+			*outRadius = 135.0f;
+			VectorSet( outColor, 1.0f, 0.72f, 0.20f );
+		}
+		return qtrue;
+	case WP_DEMP2:
+	case WP_CONCUSSION:
+		*outRadius = 165.0f;
+		VectorSet( outColor, 0.25f, 0.68f, 1.0f );
+		return qtrue;
+	case WP_FLECHETTE:
+		*outRadius = altFire ? 160.0f : 115.0f;
+		VectorSet( outColor, 1.0f, 0.85f, 0.55f );
+		return qtrue;
+	case WP_TIE_FIGHTER:
+	case WP_ATST_SIDE:
+		*outRadius = 185.0f;
+		VectorSet( outColor, 0.25f, 1.0f, 0.25f );
+		return qtrue;
+	default:
+		return qfalse;
+	}
+}
+
 void CG_MissileHitWall( centity_t *cent, int weapon, vec3_t origin, vec3_t dir, qboolean altFire )
 {
 	int parm;
@@ -2333,6 +2391,26 @@ void CG_MissileHitWall( centity_t *cent, int weapon, vec3_t origin, vec3_t dir, 
 	case WP_NOGHRI_STICK:
 		FX_NoghriShotWeaponHitWall( origin, dir );
 		break;
+	}
+
+	// Retail blaster/energy wall impacts omit Light primitives in .efx; add a brief
+	// surface-offset flash so shots hitting walls/floors visibly light nearby geometry.
+	const bool fxHasOwnExplosionLight =
+		( weapon == WP_THERMAL || weapon == WP_ROCKET_LAUNCHER || weapon == WP_DET_PACK ||
+		  weapon == WP_TRIP_MINE || weapon == WP_ATST_SIDE ||
+		  ( weapon == WP_REPEATER && altFire ) || ( weapon == WP_FLECHETTE && altFire ) );
+	if ( !fxHasOwnExplosionLight )
+	{
+		float impactRad = 0.0f;
+		vec3_t impactCol;
+		if ( CG_WeaponDlightStyle( weapon, altFire, &impactRad, impactCol ) )
+		{
+			vec3_t lightOrg;
+			vec3_t endCol = { 0.0f, 0.0f, 0.0f };
+			VectorMA( origin, 10.0f, dir, lightOrg );
+			FX_AddLight( lightOrg, impactRad * 0.85f, 0.0f, 0.0,
+				impactCol, endCol, 0.0, DF3_MsToUs( 110 ), FX_SIZE_LINEAR | FX_RGB_LINEAR );
+		}
 	}
 }
 

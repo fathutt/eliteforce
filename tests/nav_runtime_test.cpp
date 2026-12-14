@@ -123,11 +123,15 @@ int main()
 	const dtPolyRef nbr = rt.ChooseRandomNeighbor(refA, DetRand);
 	Check(nbr != 0 && rt.GetPolyCenter(nbr, tmp), "ChooseRandomNeighbor + GetPolyCenter");
 
-	// SafePathExists rejects danger right on start/goal corridor
+	// SafePathExists rejects danger right on start/goal corridor and accepts realistic linear radius
 	const float dangerOnGoal[3] = { 180.0f, 0.0f, 4.0f };
 	const float dangerFar[3] = { 600.0f, 0.0f, 4.0f };
 	Check(!rt.SafePathExists(a, b, dangerOnGoal, 64.0f), "SafePathExists rejects danger at goal");
 	Check(rt.SafePathExists(a, b, dangerFar, 64.0f), "SafePathExists accepts distant danger");
+	Check(rt.SafePathExists(a, b, dangerFar, 200.0f), "SafePathExists accepts 200u linear avoidDist at 420u");
+	Check(!rt.SafePathExists(a, b, dangerFar, 200.0f * 200.0f),
+		  "SafePathExists rejects if caller passes squared avoidDist (regression guard)");
+	Check(!rt.SafePathExists(a, island, dangerFar, 64.0f), "SafePathExists fast-rejects disconnected island");
 
 	// Random point + flee point
 	float rndPt[3], fleePt[3];

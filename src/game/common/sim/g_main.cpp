@@ -777,8 +777,8 @@ void G_InitCvars( void ) {
 	g_speederControlScheme = gi.cvar( "g_speederControlScheme", "2", CVAR_ARCHIVE ,
 		"0 stops the player strafing in a fighter that could; anything else allows it" );//2 is default, 1 is alternate
 
-	g_broadsword = gi.cvar( "broadsword", "1", 0, 
-		"the ragdoll system, on by default" );
+	g_broadsword = gi.cvar( "broadsword", "0", 0, 
+		"the ragdoll system (disabled until PHY-04 Jolt ragdoll is implemented)" );
 
 	g_allowBunnyhopping = gi.cvar( "g_allowBunnyhopping", "0", 0 ,
 		"0 halves horizontal speed on landing, so jumps cannot be chained" );
@@ -1602,8 +1602,10 @@ qboolean G_RagDoll(gentity_t *ent, vec3_t forcedAngles)
 	vec3_t usedOrg;
 	qboolean inSomething = qfalse;
 	int ragAnim;
-	//int ragVar = gi.Cvar_VariableIntegerValue("broadsword");
-	int ragVar = g_broadsword->integer;
+	// DFO ragdoll physics (PHY-04 Jolt) is not implemented yet; running G_RagDoll
+	// against the stub G2API_SetRagDoll traps humanoid corpses in an isRagging loop
+	// that advances currentFrame past BOTH_DEATH* into adjacent standing clips.
+	const int ragVar = 0; // restore g_broadsword->integer once PHY-04 lands
 
 	if (!ragVar)
 	{

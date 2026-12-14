@@ -2521,26 +2521,70 @@ void vk_pipeline_cost_report( void ) {
     vk_pipeAllocated = 0;
 }
 
+// Open-addressing hash index over vk.pipelines[0..vk.pipelines_count-1]
+// so vk_find_pipeline_ext avoids O(N) memcmp scans per draw call.
+constexpr uint32_t kPipeHashSize = 8192; // > 3.5x MAX_VK_PIPELINES (2304), power of two
+constexpr uint32_t kPipeHashMask = kPipeHashSize - 1;
+static uint32_t s_pipeHashSlots[kPipeHashSize]; // stores (pipelineIndex + 1), 0 = empty
+static uint32_t s_pipeHashCount = 0;
+
+static uint32_t vk_hash_pipeline_def( const Vk_Pipeline_Def *def ) {
+    const uint8_t *p = (const uint8_t *)def;
+    uint32_t h = 2166136261u;
+    for ( size_t i = 0; i < sizeof(*def); i++ ) {
+        h ^= p[i];
+        h *= 16777619u;
+    }
+    return h;
+}
+
+static void vk_pipe_hash_insert( uint32_t index ) {
+    uint32_t slot = vk_hash_pipeline_def( &vk.pipelines[index].def ) & kPipeHashMask;
+    while ( s_pipeHashSlots[slot] != 0 ) {
+        slot = ( slot + 1 ) & kPipeHashMask;
+    }
+    s_pipeHashSlots[slot] = index + 1;
+}
+
+static void vk_pipe_hash_sync( void ) {
+    if ( vk.pipelines_count < s_pipeHashCount ) {
+        Com_Memset( s_pipeHashSlots, 0, sizeof( s_pipeHashSlots ) );
+        s_pipeHashCount = 0;
+    }
+    while ( s_pipeHashCount < vk.pipelines_count ) {
+        vk_pipe_hash_insert( s_pipeHashCount );
+        s_pipeHashCount++;
+    }
+}
+
 uint32_t vk_find_pipeline_ext( uint32_t base, const Vk_Pipeline_Def *def, qboolean use ) {
     if ( vk.device == VK_NULL_HANDLE ) {
         return 0;
     }
 
     const Vk_Pipeline_Def *cur_def;
-    uint32_t index;
+    uint32_t index = UINT32_MAX;
     const int64_t searchStart = Sys_Nanoseconds();
 
     vk_pipeLookups++;
+    vk_pipe_hash_sync();
 
-    for (index = base; index < vk.pipelines_count; index++) {
-        cur_def = &vk.pipelines[index].def;
+    uint32_t slot = vk_hash_pipeline_def( def ) & kPipeHashMask;
+    while ( s_pipeHashSlots[slot] != 0 ) {
+        const uint32_t cand = s_pipeHashSlots[slot] - 1;
         vk_pipeSearchSteps++;
-        if (memcmp(cur_def, def, sizeof(*def)) == 0) {
-            goto found;
+        if ( cand >= base ) {
+            cur_def = &vk.pipelines[cand].def;
+            if ( memcmp( cur_def, def, sizeof(*def) ) == 0 ) {
+                index = cand;
+                goto found;
+            }
         }
+        slot = ( slot + 1 ) & kPipeHashMask;
     }
 
     index = vk_alloc_pipeline(def);
+    vk_pipe_hash_sync();
     vk_pipeAllocated++;
 
 found:

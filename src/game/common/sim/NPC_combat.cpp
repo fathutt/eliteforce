@@ -2731,6 +2731,7 @@ int NPC_FindCombatPoint( const vec3_t position, const vec3_t avoidPosition, vec3
 		VectorCopy(NPC->currentOrigin, enemyPosition);
 	}
 
+	const float avoidDistLinear = ( avoidDist <= 0 ) ? MIN_AVOID_DISTANCE : avoidDist;
 	if ( avoidDist <= 0 )
 	{
 		avoidDist = MIN_AVOID_DISTANCE_SQUARED;
@@ -2747,6 +2748,9 @@ int NPC_FindCombatPoint( const vec3_t position, const vec3_t avoidPosition, vec3
 		collRad = CP_COLLECT_RADIUS*4;
 	}
 	NPC_CollectCombatPoints( destPosition, collRad, points, flags );//position
+
+	int safePathChecks = 0;
+	constexpr int kMaxSafePathChecksPerCall = 16;
 
 	for ( cpi = points.begin(); cpi != points.end(); ++cpi )
 	{
@@ -2830,10 +2834,17 @@ int NPC_FindCombatPoint( const vec3_t position, const vec3_t avoidPosition, vec3
 			}
 
 			// otherwise, if currently safe and the path is not safe, ignore this point
-	  		if (distSqNPCToEnemy>(avoidDist) &&
- 				!Game_NavSafePathExists( position, level.combatPoints[i].origin, enemyPosition, avoidDist ) )
+	  		if (distSqNPCToEnemy>(avoidDist))
 			{
-				continue;
+				if ( safePathChecks >= kMaxSafePathChecksPerCall )
+				{
+					continue;
+				}
+				++safePathChecks;
+				if ( !Game_NavSafePathExists( position, level.combatPoints[i].origin, enemyPosition, avoidDistLinear ) )
+				{
+					continue;
+				}
 			}
 		}
 

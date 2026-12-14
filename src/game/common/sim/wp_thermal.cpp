@@ -86,8 +86,8 @@ void thermalDetonatorExplode( gentity_t *ent )
 
 		G_RadiusDamage( ent->currentOrigin, ent->owner, weaponData[WP_THERMAL].splashDamage, weaponData[WP_THERMAL].splashRadius, NULL, MOD_EXPLOSIVE_SPLASH );
 
-		G_PlayEffect( "thermal/explosion", ent->currentOrigin );
-		G_PlayEffect( "thermal/shockwave", ent->currentOrigin );
+		G_PlayEffect( "thermal/explosion", pos );
+		G_PlayEffect( "thermal/shockwave", pos );
 
 		G_FreeEntity( ent );
 	}

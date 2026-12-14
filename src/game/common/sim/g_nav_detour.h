@@ -21,6 +21,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <vector>
 
 namespace df3::nav
 {
@@ -88,9 +89,16 @@ public:
 	bool Raycast(const float startZ[3], const float endZ[3], float& outT) const;
 
 private:
+	void BuildConnectedComponents();
+	int PolyLinearIndex(dtPolyRef ref) const;
+	uint32_t PolyComponent(dtPolyRef ref) const;
+
 	std::unique_ptr<dtNavMesh> m_mesh;
 	std::unique_ptr<dtNavMeshQuery> m_query;
 	dtQueryFilter m_filter;
+	std::vector<uint32_t> m_tilePolyOffset;
+	std::vector<uint32_t> m_tilePolyCount;
+	std::vector<uint32_t> m_polyComponent;
 	bool m_loaded = false;
 	uint32_t m_tileCount = 0;
 	uint32_t m_polyCount = 0;

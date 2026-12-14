@@ -1212,10 +1212,27 @@ static void CG_Missile( centity_t *cent ) {
 			weapon->alt_missileTrailFunc( cent, weapon );
 		}
 
-		// add dynamic light
-		if ( wData->alt_missileDlight )
-				cgi_R_AddLightToScene(cent->lerpOrigin, wData->alt_missileDlight,
-					wData->alt_missileDlightColor[0], wData->alt_missileDlightColor[1], wData->alt_missileDlightColor[2] );
+		// add dynamic light (boosted into linear HDR; fallback for energy bolts lacking weapons.dat light)
+		{
+			extern qboolean CG_WeaponDlightStyle( int weapon, qboolean altFire, float *outRadius, vec3_t outColor );
+			constexpr float kBoltDlightHdrBoost = 1.9f;
+			float dlRad = (float)wData->alt_missileDlight;
+			vec3_t dlCol;
+			if ( dlRad > 0.0f )
+			{
+				dlRad *= 1.4f;
+				VectorCopy( wData->alt_missileDlightColor, dlCol );
+			}
+			else if ( !CG_WeaponDlightStyle( s1->weapon, qtrue, &dlRad, dlCol ) )
+			{
+				dlRad = 0.0f;
+			}
+			if ( dlRad > 0.0f )
+			{
+				cgi_R_AddLightToScene( cent->lerpOrigin, dlRad,
+					dlCol[0] * kBoltDlightHdrBoost, dlCol[1] * kBoltDlightHdrBoost, dlCol[2] * kBoltDlightHdrBoost );
+			}
+		}
 
 		// add missile sound
 		if ( weapon->alt_missileSound )
@@ -1234,10 +1251,27 @@ static void CG_Missile( centity_t *cent ) {
 			weapon->missileTrailFunc( cent, weapon );
 		}
 
-		// add dynamic light
-		if ( wData->missileDlight )
-			cgi_R_AddLightToScene(cent->lerpOrigin, wData->missileDlight,
-				wData->missileDlightColor[0], wData->missileDlightColor[1], wData->missileDlightColor[2] );
+		// add dynamic light (boosted into linear HDR; fallback for energy bolts lacking weapons.dat light)
+		{
+			extern qboolean CG_WeaponDlightStyle( int weapon, qboolean altFire, float *outRadius, vec3_t outColor );
+			constexpr float kBoltDlightHdrBoost = 1.9f;
+			float dlRad = (float)wData->missileDlight;
+			vec3_t dlCol;
+			if ( dlRad > 0.0f )
+			{
+				dlRad *= 1.4f;
+				VectorCopy( wData->missileDlightColor, dlCol );
+			}
+			else if ( !CG_WeaponDlightStyle( s1->weapon, qfalse, &dlRad, dlCol ) )
+			{
+				dlRad = 0.0f;
+			}
+			if ( dlRad > 0.0f )
+			{
+				cgi_R_AddLightToScene( cent->lerpOrigin, dlRad,
+					dlCol[0] * kBoltDlightHdrBoost, dlCol[1] * kBoltDlightHdrBoost, dlCol[2] * kBoltDlightHdrBoost );
+			}
+		}
 
 		// add missile sound
 		if ( weapon->missileSound )
