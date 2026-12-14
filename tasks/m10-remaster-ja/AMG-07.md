@@ -5,7 +5,7 @@ status: pending
 effort: l
 tags: ["amg", "ассеты"]
 phase: "m10-remaster-ja"
-dependencies: ["AMG-02", "PIL-04"]
+dependencies: ["AMG-02"]
 ---
 
 ## Задача

@@ -5,7 +5,7 @@ status: pending
 effort: l
 tags: ["ast", "ассеты"]
 phase: "m10-remaster-ja"
-dependencies: ["AST-33", "PIL-04"]
+dependencies: ["AST-33"]
 ---
 
 ## Задача
