@@ -43,6 +43,16 @@ struct dfwRenderData_s
 	std::vector<df3::dfl_runtime::HdrGridCell> lightGridDataHdr;
 	std::vector<uint32_t> lightGridArray32;
 
+	// Temporary linear HDR CPU copy of .dfl lightmap pages, populated during load
+	// for surface sprite lighting and released right after R_BuildSurfaceSpritesVBO.
+	struct CpuLightmapPage
+	{
+		uint32_t width = 0;
+		uint32_t height = 0;
+		std::vector<float> rgb; // width * height * 3 linear RGB
+	};
+	std::vector<CpuLightmapPage> cpuLightmaps;
+
 	// Cluster BVH (world model 0)
 	std::vector<dfw::BvhNode> clusterBvh;
 	std::vector<uint32_t> clusterOrder;
@@ -246,12 +256,53 @@ void UploadDflLighting( const std::string &dflPath, uint64_t geometryHash, world
 	std::vector<uint8_t> lmBytes;
 	std::vector<uint8_t> delBytes;
 	int bpp = 0;
+	if ( worldData.dfw )
+	{
+		worldData.dfw->cpuLightmaps.clear();
+		worldData.dfw->cpuLightmaps.resize( (size_t)numPages );
+	}
 	for ( int i = 0; i < numPages; ++i )
 	{
 		const auto &page = lf.pages[(size_t)i];
 		df3::dfl_runtime::DecodeLightmapPage( lf, page, useHdrFloat16, retailShiftScale, lmBytes, bpp );
 		tr.lightmaps[i] = R_CreateImage( va( "*lightmap%d", i ), lmBytes.data(), (int)page.width, (int)page.height,
 										 lmFlags, lmVkFormat, 0 );
+
+		if ( worldData.dfw && page.width > 0 && page.height > 0 )
+		{
+			auto &cpuPage = worldData.dfw->cpuLightmaps[(size_t)i];
+			cpuPage.width = page.width;
+			cpuPage.height = page.height;
+			const size_t texels = (size_t)page.width * (size_t)page.height;
+			cpuPage.rgb.resize( texels * 3u );
+			if ( lf.lightmapFormat == dfl::LightmapFormat::Rgba16fLinear &&
+				 page.pixels.size() >= texels * 8u )
+			{
+				for ( size_t t = 0; t < texels; ++t )
+				{
+					const size_t base = t * 8u;
+					for ( int c = 0; c < 3; ++c )
+					{
+						const uint16_t h = (uint16_t)page.pixels[base + (size_t)c * 2u] |
+										   ( (uint16_t)page.pixels[base + (size_t)c * 2u + 1u] << 8 );
+						const float f = dfl::HalfToFloat( h );
+						cpuPage.rgb[t * 3u + (size_t)c] = ( std::isfinite( f ) && f > 0.0f ) ? f : 0.0f;
+					}
+				}
+			}
+			else if ( page.pixels.size() >= texels * 4u )
+			{
+				const float inv255 = retailShiftScale / 255.0f;
+				for ( size_t t = 0; t < texels; ++t )
+				{
+					const size_t base = t * 4u;
+					for ( int c = 0; c < 3; ++c )
+					{
+						cpuPage.rgb[t * 3u + (size_t)c] = (float)page.pixels[base + (size_t)c] * inv255;
+					}
+				}
+			}
+		}
 
 		if ( lf.hasDeluxe && !page.deluxe.empty() )
 		{
@@ -1140,4 +1191,51 @@ image_t *R_DfwGetSkyCube( const world_t *world )
 	if ( !world || !world->dfw || !world->dfw->hasSky )
 		return nullptr;
 	return world->dfw->skyCube;
+}
+
+qboolean R_DfwSampleLightmap( const world_t &worldData, int lmIndex, float u, float v, vec3_t outRgb )
+{
+	if ( !worldData.dfw || lmIndex < 0 || lmIndex >= (int)worldData.dfw->cpuLightmaps.size() )
+		return qfalse;
+	const auto &page = worldData.dfw->cpuLightmaps[(size_t)lmIndex];
+	if ( page.width == 0 || page.height == 0 || page.rgb.size() < (size_t)page.width * page.height * 3u )
+		return qfalse;
+
+	const float w = (float)page.width;
+	const float h = (float)page.height;
+	const float fx = std::clamp( u, 0.0f, 1.0f ) * w - 0.5f;
+	const float fy = std::clamp( v, 0.0f, 1.0f ) * h - 0.5f;
+	const int x0 = std::clamp( (int)std::floor( fx ), 0, (int)page.width - 1 );
+	const int y0 = std::clamp( (int)std::floor( fy ), 0, (int)page.height - 1 );
+	const int x1 = std::min( x0 + 1, (int)page.width - 1 );
+	const int y1 = std::min( y0 + 1, (int)page.height - 1 );
+	const float tx = std::clamp( fx - (float)x0, 0.0f, 1.0f );
+	const float ty = std::clamp( fy - (float)y0, 0.0f, 1.0f );
+
+	const size_t i00 = ( (size_t)y0 * page.width + (size_t)x0 ) * 3u;
+	const size_t i10 = ( (size_t)y0 * page.width + (size_t)x1 ) * 3u;
+	const size_t i01 = ( (size_t)y1 * page.width + (size_t)x0 ) * 3u;
+	const size_t i11 = ( (size_t)y1 * page.width + (size_t)x1 ) * 3u;
+
+	const float w00 = ( 1.0f - tx ) * ( 1.0f - ty );
+	const float w10 = tx * ( 1.0f - ty );
+	const float w01 = ( 1.0f - tx ) * ty;
+	const float w11 = tx * ty;
+
+	for ( int c = 0; c < 3; ++c )
+	{
+		outRgb[c] = page.rgb[i00 + (size_t)c] * w00 +
+					page.rgb[i10 + (size_t)c] * w10 +
+					page.rgb[i01 + (size_t)c] * w01 +
+					page.rgb[i11 + (size_t)c] * w11;
+	}
+	return qtrue;
+}
+
+void R_DfwReleaseLightmapCpuCache( world_t &worldData )
+{
+	if ( !worldData.dfw )
+		return;
+	worldData.dfw->cpuLightmaps.clear();
+	worldData.dfw->cpuLightmaps.shrink_to_fit();
 }

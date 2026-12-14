@@ -26,6 +26,13 @@ qboolean R_TryLoadDfwWorldMap( const char *name, world_t &worldData, int index )
 // Free heap-owned DFW render structures (called on world reload and RE_Shutdown).
 void R_FreeDfwWorldData( world_t &worldData );
 
+// Bilinearly sample a loaded .dfl lightmap page in linear HDR RGB (used when building
+// surface sprite VBOs so grass/foliage matches terrain lighting and baked shadows).
+qboolean R_DfwSampleLightmap( const world_t &worldData, int lmIndex, float u, float v, vec3_t outRgb );
+
+// Release temporary CPU lightmap copies after surface sprite VBO generation completes.
+void R_DfwReleaseLightmapCpuCache( world_t &worldData );
+
 // SKY-09: return the FMT-03 sky cubemap (either loaded from sky.cubemap or
 // synthesized from sky gradient/sun parameters), or NULL if none.
 image_t *R_DfwGetSkyCube( const world_t *world );

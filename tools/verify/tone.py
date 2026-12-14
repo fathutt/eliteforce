@@ -78,8 +78,44 @@ def tone_hable(x):
 
 
 def tone_aces(x):
-    a, b, c, d, e = 2.51, 0.03, 2.43, 0.59, 0.14
-    return min(1.0, max(0.0, (x * (a * x + b)) / (x * (c * x + d) + e)))
+    """Balanced Khronos PBR Neutral (r_toneMap 2, matches tonemap.frag)."""
+    x = max(0.0, x)
+    pivot = 0.18
+    toe_contrast = 1.12
+    if x < 1e-6:
+        x = 0.0
+    elif x < pivot:
+        x = pivot * ((x / pivot) ** toe_contrast)
+    start_compression = 0.45
+    if x < start_compression:
+        return x
+    d = 1.0 - start_compression
+    return min(1.0, 1.0 - d * d / (x + d - start_compression))
+
+
+def tone_aces_rgb(rgb):
+    """3-channel Khronos PBR Neutral with highlight desaturation (tonemap.frag)."""
+    pivot = 0.18
+    toe_contrast = 1.12
+    c = []
+    for v in rgb:
+        v = max(0.0, v)
+        if v < 1e-6:
+            v = 0.0
+        elif v < pivot:
+            v = pivot * ((v / pivot) ** toe_contrast)
+        c.append(v)
+    start_compression = 0.45
+    desaturation = 0.18
+    peak = max(c)
+    if peak < start_compression:
+        return c
+    d = 1.0 - start_compression
+    new_peak = 1.0 - d * d / (peak + d - start_compression)
+    scale = new_peak / peak
+    c = [v * scale for v in c]
+    g = 1.0 - 1.0 / (desaturation * (peak - new_peak) + 1.0)
+    return [min(1.0, max(0.0, v * (1.0 - g) + new_peak * g)) for v in c]
 
 
 def srgb_encode(x):
@@ -125,6 +161,17 @@ def screen(linear, tonemap=DEFAULT_TONEMAP, exposure=DEFAULT_EXPOSURE,
         return srgb_encode(tone_aces(linear * exposure * scale))
 
     return srgb_encode(min(1.0, max(0.0, linear * scale)))
+
+
+def screen_rgb(vals, tonemap=DEFAULT_TONEMAP, exposure=DEFAULT_EXPOSURE,
+               overbright=DEFAULT_OVERBRIGHT):
+    """Three channels of scene light -> three channels of screenshot, 0..1."""
+    scale = float(1 << overbright)
+    if tonemap == 2:
+        mapped = tone_aces_rgb([v * exposure * scale for v in vals])
+        return [srgb_encode(v) for v in mapped]
+    return [screen(v, tonemap=tonemap, exposure=exposure, overbright=overbright)
+            for v in vals]
 
 
 def screen_byte(linear, **kw):
@@ -225,41 +272,34 @@ def selftest():
     # not a 2.2 power (which would give 186).
     check("half, no curve", screen_byte(0.5, tonemap=0), 188)
 
-    # One goes to one with no curve. With ACES it does not - the curve is
-    # already compressing at one, which is the whole point of having it.
+    # One goes to one with no curve. With PBR Neutral (mode 2) it compresses
+    # smoothly above 0.45 so highlights never clip hard.
     check("one, no curve", screen_byte(1.0, tonemap=0), 255)
-    check("one, ACES", screen_byte(1.0, tonemap=2), 232)
+    check("one, PBR Neutral", screen_byte(1.0, tonemap=2), 220)
 
-    # ACES saturates. Ten times the light is a handful of levels above one
-    # times, which is what "the top of the range is compressed" means as a
-    # number, and it is the property every check in this bench relies on when
-    # it stops expecting 255.
-    check("ten, ACES", screen_byte(10.0, tonemap=2), 255)
+    # PBR Neutral saturates gradually toward 1.0 at high scene radiance.
+    check("ten, PBR Neutral", screen_byte(10.0, tonemap=2), 252)
 
     # THE ONES THE BENCH ASKS FOR.
     #
-    # rgbGen const 0.12: the shadow lane's floor. 30 before any of this
-    # existed, 112 now - and the gap between those two is the whole reason a
-    # constant cannot be written by hand any more.
-    check("0.12, shipped", screen_byte(0.12), 112, tol=1)
+    # rgbGen const 0.12: the shadow lane's floor under PBR Neutral + toe 1.12.
+    check("0.12, shipped", screen_byte(0.12), 95, tol=1)
 
     # The external HDR lightmap is a flat 1.0 and the loader multiplies by
-    # 1/pi. 81 before, and the check that named 81 is why this file exists.
-    check("1/pi, shipped", screen_byte(1.0 / 3.14159265), 181, tol=1)
+    # 1/pi (in the 1:1 midtone region 0.18..0.45).
+    check("1/pi, shipped", screen_byte(1.0 / 3.14159265), 153, tol=1)
 
     # Full in one channel: the fixture's cyan prop and every other rgbGen const
     # that names a primary.
-    check("full channel, shipped", screen_byte(1.0), 232, tol=1)
+    check("full channel, shipped", screen_byte(1.0), 220, tol=1)
 
-    # Hable needs about twice the light for the same picture, which is the
-    # finding that chose ACES. Stated here so a change to either curve moves a
-    # number rather than an impression.
+    # Hable needs about twice the light for the same picture.
     check("half through Hable", screen_byte(0.5, tonemap=1), 115, tol=1)
 
     # Overbright is a multiply before the curve, so two bits of it is four
     # times the light and NOT four times the level.
     check("0.12 with two overbright bits",
-          screen_byte(0.12, overbright=2), 204, tol=1)
+          screen_byte(0.12, overbright=2), 184, tol=1)
 
     # Exposure and overbright are the same multiply. A pipeline that applied
     # one of them after the curve would fail this and nothing else.
@@ -274,22 +314,13 @@ def selftest():
         check("round trip at %.2f" % v,
               screen_byte(light(screen_byte(v))), screen_byte(v))
 
-    # THE TOP OF THE RANGE, in both pipelines, and it has its own pair of lines
-    # because it is where the bisection went wrong once. White with no curve is
-    # full light and nothing more. White through ACES is the LEAST light that
-    # saturates, which is several times full - the curve is flat up there, so
-    # everything above lands on the same byte and the smallest of them is the
-    # only honest answer. Neither is sixty-four times full light, which is what
-    # the bisection said before it had a tolerance.
+    # THE TOP OF THE RANGE, in both pipelines.
     check("white, no curve", int(light(255, tonemap=0) * 255 + 0.5), 254, tol=2)
-    check("white through ACES", int(light(255, tonemap=2) * 10 + 0.5), 64, tol=3)
+    check("white through PBR Neutral", int(light(255, tonemap=2) * 10 + 0.5), 640, tol=50)
 
-    # A COLOUR OUT OF A TEXTURE, which is a different input from the same
-    # number typed into a shader and lands 11 levels apart. The fixture's
-    # alpha-cut sheet is a targa of (0, 255, 204): measured on the frame,
-    # (0, 232, 214). Typed into an rgbGen const, 0.8 would be 225.
-    check("204 from a texture", screen_byte(srgb_decode(204 / 255.0)), 214, tol=1)
-    check("204 typed by hand", screen_byte(0.8), 225, tol=1)
+    # A COLOUR OUT OF A TEXTURE vs typed by hand.
+    check("204 from a texture", screen_byte(srgb_decode(204 / 255.0)), 198, tol=1)
+    check("204 typed by hand", screen_byte(0.8), 213, tol=1)
 
     if failures:
         print("tone: %d failure(s)" % failures)
@@ -344,8 +375,8 @@ def main(argv):
         vals = [_parse(p, linear) for p in parts]
         if decode:
             vals = [srgb_decode(v) for v in vals]
-        out = [screen(v, **kw) if as_float else screen_byte(v, **kw)
-               for v in vals]
+        floats = screen_rgb(vals, **kw)
+        out = floats if as_float else [int(v * 255.0 + 0.5) for v in floats]
         print(",".join(("%.6f" % v) if as_float else str(v) for v in out))
         return 0
 

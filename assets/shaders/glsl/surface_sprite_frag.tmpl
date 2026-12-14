@@ -50,6 +50,12 @@ layout (constant_id = 20) const int kUseFog = 0;
 	};
 #endif
 
+#ifdef VK_DLIGHT_GPU
+	layout(set = VK_DESC_UNIFORM, binding = VK_DESC_UNIFORM_LIGHT_BINDING) uniform Light {
+		vkUniformLight_t u_lights;
+	};
+#endif
+
 layout(set = 1, binding = 0) buffer SurfaceSprite
 {
 	SurfaceSpriteBlock u_ss;
@@ -66,17 +72,40 @@ layout(location = 2) in float var_Effectpos;
 #ifdef USE_FOG
 layout(location = 3) in vec3 fog_tex_coord;	// or ws_worldpos
 #endif
+layout(location = 4) in vec3 var_WorldPos;
 
 layout(location = 0) out vec4 out_color;
 
 #define SHADER_FRAG
 #include "common/utils.glsl"
 #include "common/fog.glsl"
+#ifdef VK_DLIGHT_GPU
+#include "common/attenuation.glsl"
+#endif
 
 void main() {
 	vec4 base;
 	vec4 color0 = texture(texture0, frag_tex_coord0);
-	color0.rgb *= frag_color0.rgb;
+	vec3 litColor = frag_color0.rgb;
+	if ( kFxSprite == 0 && kAdditive == 0 ) {
+		#ifdef VK_DLIGHT_GPU
+		for ( int i = 0; i < int(u_lights.num_lights); i++ ) {
+			vkUniformLightEntry_t light = u_lights.light[i];
+			vec3 d = light.origin.xyz - var_WorldPos;
+			float sqrDist = dot( d, d );
+			float r2 = light.radius * light.radius;
+			if ( sqrDist > r2 ) {
+				continue;
+			}
+			float att = lightFalloff( sqrDist, r2, u_lights.dlight.x );
+			if ( att < 0.001 ) {
+				continue;
+			}
+			litColor += light.color * att * 0.75;
+		}
+		#endif
+	}
+	color0.rgb *= litColor;
 	base = color0;
 
 	if ( kFxSprite > 0 ) {

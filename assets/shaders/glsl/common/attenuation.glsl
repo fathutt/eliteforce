@@ -29,8 +29,9 @@
 // reaches zero, so a renderer that cuts it off at a radius - which this one
 // must, because the radius is what culls the light - leaves a visible step at
 // the boundary unless something takes it down smoothly. The window is what does
-// that, and the twenty-four in the denominator is how tightly the light
-// collects around its source.
+// that, and the factor in the denominator controls how tightly the light
+// collects around its source (10.0 keeps a clear inverse-square falloff while
+// letting sabers and lamps reach nearby floors and walls instead of dying early).
 //
 // Everything is in terms of t^2 - the squared distance over the squared radius -
 // because that is what the callers have and because nothing here needs a square
@@ -46,5 +47,5 @@ float lightFalloff( float sqrDist, float sqrRadius, float mode )
 
     float window = 1.0 - t2;
 
-    return window * window / ( 1.0 + 24.0 * t2 );
+    return window * window / ( 1.0 + 10.0 * t2 );
 }

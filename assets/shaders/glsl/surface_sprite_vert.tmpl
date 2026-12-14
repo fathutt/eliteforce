@@ -61,6 +61,7 @@ layout(location = 2) out float var_Effectpos;
 #ifdef USE_FOG
 layout(location = 3) out vec3 fog_tex_coord;	// or ws_worldpos
 #endif
+layout(location = 4) out vec3 var_WorldPos;
 
 out gl_PerVertex {
 	vec4 gl_Position;
@@ -152,8 +153,14 @@ void main() {
 	vec3 normal = normalize( in_normal );
 
 	gl_Position = mvp * worldPos;
-	frag_color0.rgb = in_color.rgb;
+	if ( kFxSprite == 0 && kAdditive == 0 ) {
+		frag_color0.rgb = in_color.rgb * in_color.rgb * 4.0;
+	} else {
+		frag_color0.rgb = in_color.rgb;
+	}
+	frag_color0.a = in_color.a;
 	frag_tex_coord0 = texcoords[idx];
+	var_WorldPos = worldPos.xyz;
 
 #ifdef USE_FOG	
 	if ( hw_fog == 1 ) 

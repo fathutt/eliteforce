@@ -3174,7 +3174,7 @@ void RB_SurfaceSpritesVBO( srfSprites_t *surf )
 
 		item.descriptor_set.offset[0] = vk_push_uniform(&uniform);
 		item.descriptor_set.offset[1] = vk.cmd->camera_ubo_offset;
-		item.descriptor_set.offset[2] = 0; // light
+		item.descriptor_set.offset[2] = vk.cmd->light_ubo_offset;
 		item.descriptor_set.offset[3] = 0; // entity
 		item.descriptor_set.offset[4] = 0; // bones
 		item.descriptor_set.offset[5] = vk.cmd->fogs_ubo_offset;

@@ -4459,6 +4459,7 @@ void RE_LoadWorldMap_Actual( const char *name, world_t &worldData, int index )
 #ifdef USE_VBO_SS
 		DF3_BSP_TIME( "surface sprite VBO", R_BuildSurfaceSpritesVBO( worldData, index ) );
 #endif
+		R_DfwReleaseLightmapCpuCache( worldData );
 		if ( R_CachedMapImage() )
 		{
 			R_ReleaseCachedMapImage();

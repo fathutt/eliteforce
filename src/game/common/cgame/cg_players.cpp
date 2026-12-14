@@ -6087,9 +6087,9 @@ static void CG_DoSaberLight( saberInfo_t *saber )
 				//FIXME: make RGB sabers
 				CG_RGBForSaberColor( saber->blade[i].color, rgbs[i] );
 				lengths[i] = saber->blade[i].length;
-				if ( saber->blade[i].length*2.0f > diameter )
+				if ( saber->blade[i].length*3.0f > diameter )
 				{
-					diameter = saber->blade[i].length*2.0f;
+					diameter = saber->blade[i].length*3.0f;
 				}
 				totallength += saber->blade[i].length;
 				VectorMA( saber->blade[i].muzzlePoint, saber->blade[i].length, saber->blade[i].muzzleDir, positions[i] );
@@ -6146,7 +6146,7 @@ static void CG_DoSaberLight( saberInfo_t *saber )
 			}
 		}
 
-		cgi_R_AddLightToScene( mid, diameter + (Q_flrand(0.0f, 1.0f)*8.0f), rgb[0], rgb[1], rgb[2] );
+		cgi_R_AddLightToScene( mid, diameter + (Q_flrand(0.0f, 1.0f)*8.0f), rgb[0]*0.72f, rgb[1]*0.72f, rgb[2]*0.72f );
 	}
 }
 
@@ -6199,7 +6199,7 @@ static void CG_DoSaber( vec3_t origin, vec3_t dir, float length, float lengthMax
 	{//FIXME: RGB combine all the colors of the sabers you're using into one averaged color!
 		vec3_t rgb={1,1,1};
 		CG_RGBForSaberColor( color, rgb );
-		cgi_R_AddLightToScene( mid, (length*1.4f) + (Q_flrand(0.0f, 1.0f)*3.0f), rgb[0], rgb[1], rgb[2] );
+		cgi_R_AddLightToScene( mid, (length*3.0f) + (Q_flrand(0.0f, 1.0f)*4.0f), rgb[0]*0.72f, rgb[1]*0.72f, rgb[2]*0.72f );
 	}
 
 	memset( &saber, 0, sizeof( refEntity_t ));

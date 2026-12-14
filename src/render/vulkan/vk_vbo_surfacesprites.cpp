@@ -22,10 +22,15 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "tr_local.h"
+#include "tr_dfw.h"
+#include "tr_dfl_decode.h"
 
 #ifdef USE_VBO_SS
 
 #include <cmath>
+
+extern cvar_t *r_ambientScale;
+extern cvar_t *r_directedScale;
 
 // The quad is the index buffer and nothing else. There was a vertex buffer
 // beside it holding 0,1,2,3 - the same four numbers - bound at binding 0 and
@@ -356,10 +361,27 @@ static uint32_t vk_surface_sprites_estimate( const msurface_t *surf, float densi
 //
 // create vertex data - thanks to OpenJK rend2 - tr_bsp.cpp: R_CreateSurfaceSpritesVertexData()
 //
-static void vk_surface_sprites_create_vertex_data_in_triangle( float density, 
-	const shaderStage_t *stage, sprite_t *sprites, 
-	uint32_t *count, vec4_t *color, bool vertexLit,
-	vec3_t *p0, vec3_t *p1, vec3_t *p2, vec4_t *c0, vec4_t *c1, vec4_t *c2 )
+// Encode linear HDR light [0..4] into 8-bit UNORM via sqrt(L * 0.25) so
+// shadows retain smooth precision without clipping bright sunlight.
+// Decoded in surface_sprite_vert.tmpl as (in_color.rgb * in_color.rgb * 4.0).
+static inline float vk_ss_srgb_to_linear( float c )
+{
+	c = Com_Clamp( 0.0f, 1.0f, c );
+	return ( c <= 0.04045f ) ? ( c / 12.92f ) : std::pow( ( c + 0.055f ) / 1.055f, 2.4f );
+}
+
+static inline byte vk_ss_encode_hdr_light( float linear )
+{
+	const float clamped = Com_Clamp( 0.0f, 4.0f, linear );
+	return (byte)( std::sqrt( clamped * 0.25f ) * 255.0f + 0.5f );
+}
+
+static void vk_surface_sprites_create_vertex_data_in_triangle( const world_t &worldData, float density,
+	const shaderStage_t *stage, int lmIndex, sprite_t *sprites,
+	uint32_t *count, vec4_t *color, bool vertexLit, bool isLitSprite,
+	vec3_t *p0, vec3_t *p1, vec3_t *p2,
+	vec4_t *c0, vec4_t *c1, vec4_t *c2,
+	const vec2_t *lm0, const vec2_t *lm1, const vec2_t *lm2 )
 {
 	uint32_t i;
 
@@ -393,20 +415,6 @@ static void vk_surface_sprites_create_vertex_data_in_triangle( float density,
 			VectorMA( sprite.position, z, *p2, sprite.position );
 			sprite.position[3] = flrand( 0.0f, 1.0f );
 
-			if (vertexLit)
-			{
-				VectorMA( cl, x, *c0, cl );
-				VectorMA( cl, y, *c1, cl );
-				VectorMA( cl, z, *c2, cl );
-				VectorScale( cl, tr.identityLight, cl );
-			}
-			else
-				VectorCopy( *color, cl );
-			
-			// upload as color4ub_t
-			for ( i = 0; i < 4; ++i )	
-				sprite.color[i] = (byte)( Com_Clamp( 0.0f, 1.0f, cl[i] ) * 255.0f );
-
 			// x*x + y*y = 1.0
 			// => y*y = 1.0 - x*x
 			// => y = -/+sqrt(1.0 - x*x)
@@ -424,13 +432,100 @@ static void vk_surface_sprites_create_vertex_data_in_triangle( float density,
 			sprite.skew[0] = stage->ss->height * stage->ss->vertSkew * flrand(-1.0f, 1.0f);
 			sprite.skew[1] = stage->ss->height * stage->ss->vertSkew * flrand(-1.0f, 1.0f);
 
+			if ( isLitSprite )
+			{
+				vec3_t lit = { 1.0f, 1.0f, 1.0f };
+				bool sampledDfl = false;
+
+				// 1. Prefer exact baked .dfl lightmap at the sprite's foot so grass
+				//    picks up sharp tree/rock shadows matching the terrain below it.
+				if ( lmIndex >= 0 && lm0 && lm1 && lm2 )
+				{
+					const float lmU = x * (*lm0)[0] + y * (*lm1)[0] + z * (*lm2)[0];
+					const float lmV = x * (*lm0)[1] + y * (*lm1)[1] + z * (*lm2)[1];
+					if ( R_DfwSampleLightmap( worldData, lmIndex, lmU, lmV, lit ) )
+						sampledDfl = true;
+				}
+
+				// 2. Fallback for nolightmap surfaces (e.g. grasspatchy_sprite) on .dfw/.dfl:
+				//    sample the baked HDR lightgrid slightly above the ground.
+				if ( !sampledDfl && worldData.lightGridDataHdr && worldData.lightGridArray32 )
+				{
+					float samplePt[3] = {
+						sprite.position[0],
+						sprite.position[1],
+						sprite.position[2] + fabsf( sprite.widthHeight[1] ) * 0.4f
+					};
+					float amb255[3] = { 0.0f, 0.0f, 0.0f };
+					float dir255[3] = { 0.0f, 0.0f, 0.0f };
+					float dirVec[3] = { 0.0f, 0.0f, 1.0f };
+					const float hdrAmbientScale = ( worldData.dflBakerVersion >= 1u )
+						? ( r_ambientScale->value * ( 1.0f / 0.6f ) )
+						: r_ambientScale->value;
+					df3::dfl_runtime::SampleHdrLightGrid(
+						worldData.lightGridOrigin, worldData.lightGridInverseSize, worldData.lightGridBounds,
+						worldData.lightGridDataHdr, static_cast<uint32_t>( worldData.numGridDataElements ),
+						worldData.lightGridArray32, static_cast<uint32_t>( worldData.numGridArrayElements ),
+						samplePt, styleColors, hdrAmbientScale, r_directedScale->value,
+						amb255, dir255, dirVec );
+					for ( i = 0; i < 3; ++i )
+						lit[i] = ( amb255[i] + dir255[i] * 0.65f ) * ( 1.0f / 255.0f );
+					sampledDfl = true;
+				}
+
+				// 3. Legacy BSP fallback: linearize vertex/constant colour so shadows match HDR.
+				if ( !sampledDfl )
+				{
+					if ( vertexLit )
+					{
+						VectorMA( cl, x, *c0, cl );
+						VectorMA( cl, y, *c1, cl );
+						VectorMA( cl, z, *c2, cl );
+						VectorScale( cl, tr.identityLight, cl );
+						for ( i = 0; i < 3; ++i )
+							lit[i] = vk_ss_srgb_to_linear( cl[i] );
+					}
+					else
+					{
+						for ( i = 0; i < 3; ++i )
+							lit[i] = vk_ss_srgb_to_linear( (*color)[i] );
+					}
+				}
+				else if ( stage->bundle[0].rgbGen == CGEN_CONST )
+				{
+					for ( i = 0; i < 3; ++i )
+						lit[i] *= vk_ss_srgb_to_linear( (*color)[i] );
+				}
+
+				for ( i = 0; i < 3; ++i )
+					sprite.color[i] = vk_ss_encode_hdr_light( lit[i] );
+				sprite.color[3] = 255;
+			}
+			else
+			{
+				if ( vertexLit )
+				{
+					VectorMA( cl, x, *c0, cl );
+					VectorMA( cl, y, *c1, cl );
+					VectorMA( cl, z, *c2, cl );
+					VectorScale( cl, tr.identityLight, cl );
+				}
+				else
+				{
+					VectorCopy( *color, cl );
+				}
+				cl[3] = (*color)[3];
+				for ( i = 0; i < 4; ++i )
+					sprite.color[i] = (byte)( Com_Clamp( 0.0f, 1.0f, cl[i] ) * 255.0f );
+			}
+
 			sprites[(*count)++] = sprite;
 		}
 	}
 }
 
-static void vk_surface_sprites_create_vertex_data_face( const srfSurfaceFace_t *face, float density, 
-	const shaderStage_t *stage, sprite_t *sprites, uint32_t *count, vec4_t *color, bool vertexLit )
+static void vk_surface_sprites_create_vertex_data_face( const world_t &worldData, const srfSurfaceFace_t *face, float density, 
+	const shaderStage_t *stage, int lmIndex, sprite_t *sprites, uint32_t *count, vec4_t *color, bool vertexLit, bool isLitSprite )
 {
 	int i, j, i0, i1, i2, *indices;
 
@@ -447,10 +542,15 @@ static void vk_surface_sprites_create_vertex_data_face( const srfSurfaceFace_t *
 
 		vec3_t p0, p1, p2;
 		vec4_t c0, c1, c2;
+		vec2_t lm0, lm1, lm2;
 
 		VectorCopy( face->points[i0], p0 );	
 		VectorCopy( face->points[i1], p1 );
 		VectorCopy( face->points[i2], p2 );
+
+		lm0[0] = face->points[i0][5]; lm0[1] = face->points[i0][6];
+		lm1[0] = face->points[i1][5]; lm1[1] = face->points[i1][6];
+		lm2[0] = face->points[i2][5]; lm2[1] = face->points[i2][6];
 
 		for ( j = 0; j < 4; j++ ) 
 		{
@@ -459,12 +559,12 @@ static void vk_surface_sprites_create_vertex_data_face( const srfSurfaceFace_t *
 			c2[j] = ((byte*)&face->points[i2][VERTEX_COLOR])[j] / 255.0f;
 		}
 
-		vk_surface_sprites_create_vertex_data_in_triangle( density, stage, sprites, count, color, vertexLit, &p0, &p1, &p2, &c0, &c1, &c2 );
+		vk_surface_sprites_create_vertex_data_in_triangle( worldData, density, stage, lmIndex, sprites, count, color, vertexLit, isLitSprite, &p0, &p1, &p2, &c0, &c1, &c2, &lm0, &lm1, &lm2 );
 	}
 }
 
-static void vk_surface_sprites_create_vertex_data_tri( const srfTriangles_t *tri, float density, 
-	const shaderStage_t *stage, sprite_t *sprites, uint32_t *count, vec4_t *color, bool vertexLit )
+static void vk_surface_sprites_create_vertex_data_tri( const world_t &worldData, const srfTriangles_t *tri, float density, 
+	const shaderStage_t *stage, int lmIndex, sprite_t *sprites, uint32_t *count, vec4_t *color, bool vertexLit, bool isLitSprite )
 {
 	int	i, j, i0, i1, i2;
 
@@ -479,10 +579,15 @@ static void vk_surface_sprites_create_vertex_data_tri( const srfTriangles_t *tri
 
 		vec3_t p0, p1, p2;
 		vec4_t c0, c1, c2;
+		vec2_t lm0, lm1, lm2;
 
 		VectorCopy( tri->verts[i0].xyz, p0 );	
 		VectorCopy( tri->verts[i1].xyz, p1 );
 		VectorCopy( tri->verts[i2].xyz, p2 );
+
+		lm0[0] = tri->verts[i0].lightmap[0][0]; lm0[1] = tri->verts[i0].lightmap[0][1];
+		lm1[0] = tri->verts[i1].lightmap[0][0]; lm1[1] = tri->verts[i1].lightmap[0][1];
+		lm2[0] = tri->verts[i2].lightmap[0][0]; lm2[1] = tri->verts[i2].lightmap[0][1];
 
 		for ( j = 0; j < 4; j++ ) 
 		{
@@ -491,11 +596,11 @@ static void vk_surface_sprites_create_vertex_data_tri( const srfTriangles_t *tri
 			c2[j] = tri->verts[i2].color[0][j] / 255.0f;
 		}
 
-		vk_surface_sprites_create_vertex_data_in_triangle( density, stage, sprites, count, color, vertexLit, &p0, &p1, &p2, &c0, &c1, &c2 );
+		vk_surface_sprites_create_vertex_data_in_triangle( worldData, density, stage, lmIndex, sprites, count, color, vertexLit, isLitSprite, &p0, &p1, &p2, &c0, &c1, &c2, &lm0, &lm1, &lm2 );
 	}
 }
 
-static uint32_t vk_surface_sprites_create_vertex_data( const msurface_t *surf, float density, 
+static uint32_t vk_surface_sprites_create_vertex_data( const world_t &worldData, const msurface_t *surf, float density, 
 	const shaderStage_t *stage, sprite_t *sprites )
 {
 	vec4_t color = { 1.0, 1.0, 1.0, 1.0 };
@@ -508,18 +613,25 @@ static uint32_t vk_surface_sprites_create_vertex_data( const msurface_t *surf, f
 	bool vertexLit = (
 		stage->bundle[0].rgbGen == CGEN_VERTEX ||
 		stage->bundle[0].rgbGen == CGEN_EXACT_VERTEX);
+	const bool isAdditive =
+		( stage->stateBits & ( GLS_SRCBLEND_BITS | GLS_DSTBLEND_BITS ) ) == ( GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE );
+	const bool isLitSprite =
+		stage->ss->type != SURFSPRITE_EFFECT &&
+		stage->ss->type != SURFSPRITE_WEATHERFX &&
+		!isAdditive;
+	const int lmIndex = surf->shader ? surf->shader->lightmapIndex[0] : LIGHTMAP_NONE;
 
 	uint32_t count = 0;
 
 	switch ( *surf->data )
 	{
 		case SF_FACE:
-			vk_surface_sprites_create_vertex_data_face( (srfSurfaceFace_t*)surf->data, density, stage, sprites, &count, &color, vertexLit );
+			vk_surface_sprites_create_vertex_data_face( worldData, (srfSurfaceFace_t*)surf->data, density, stage, lmIndex, sprites, &count, &color, vertexLit, isLitSprite );
 			break;
 		case SF_GRID:
 			break;
 		case SF_TRIANGLES:
-			vk_surface_sprites_create_vertex_data_tri( (srfTriangles_t*)surf->data, density, stage, sprites, &count, &color, vertexLit );
+			vk_surface_sprites_create_vertex_data_tri( worldData, (srfTriangles_t*)surf->data, density, stage, lmIndex, sprites, &count, &color, vertexLit, isLitSprite );
 			break;
 		default:
 			break;
@@ -787,7 +899,7 @@ void R_BuildSurfaceSpritesVBO( const world_t &worldData, int index )
 			if ( density == 0.0f )
 				continue;
 
-			uint32_t num_surf_instances = vk_surface_sprites_create_vertex_data( surf, density, stage, &sprite_instances[num_instances] );
+			uint32_t num_surf_instances = vk_surface_sprites_create_vertex_data( worldData, surf, density, stage, &sprite_instances[num_instances] );
 
 			if ( !num_surf_instances ) 
 				continue;

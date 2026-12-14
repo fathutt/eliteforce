@@ -1862,7 +1862,7 @@ void R_Register( void )
 		{ &r_dlightMode, "r_dlightMode", "2", CVAR_ARCHIVE,
 			"Dynamic lights:\n 1: per-pixel on world surfaces, vertex on models\n 2: per-pixel everywhere",
 			1, 2, qtrue },
-		{ &r_dlightScale, "r_dlightScale", "0.8", CVAR_ARCHIVE_ND, "scales dynamic light radius, 0.1 to 1 of what was asked for", 0.1f, 1, qfalse },
+		{ &r_dlightScale, "r_dlightScale", "1.0", CVAR_ARCHIVE_ND, "scales dynamic light radius, 0.1 to 1 of what was asked for", 0.1f, 1, qfalse },
 		{ &r_dlightIntensity, "r_dlightIntensity", "1.0", CVAR_ARCHIVE_ND, "scales dynamic light colour, 0.1 to 1", 0.1f, 1, qfalse },
 
 		// HOW A DYNAMIC LIGHT FALLS OFF, and there are two answers because one
