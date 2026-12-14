@@ -399,7 +399,8 @@ void TestDf3AdapterPolicyAndConfig()
 	world.entities =
 		"{\n\"classname\" \"worldspawn\"\n\"_minlight\" \"75\"\n\"gridsize\" \"64 64 128\"\n}\n"
 		"{\n\"classname\" \"info_null\"\n\"targetname\" \"spot_t\"\n\"origin\" \"0 0 0\"\n}\n"
-		"{\n\"classname\" \"light\"\n\"origin\" \"0 0 128\"\n\"target\" \"spot_t\"\n\"light\" \"400\"\n\"_color\" \"1 0.8 0.5\"\n}\n";
+		"{\n\"classname\" \"light\"\n\"origin\" \"0 0 128\"\n\"target\" \"spot_t\"\n\"light\" \"400\"\n\"_color\" \"1 0.8 0.5\"\n}\n"
+		"{\n\"classname\" \"light\"\n\"origin\" \"0 0 1400\"\n\"light\" \"600\"\n\"scale\" \"30\"\n}\n";
 
 	dfw::Material m{};
 	m.name = "textures/test/stone";
@@ -456,8 +457,12 @@ void TestDf3AdapterPolicyAndConfig()
 		   "JKA SURF_NODRAW (0x200000) classified as nodraw" );
 	Check( scene.sun.enabled && std::fabs( scene.sun.intensity - 2.8f ) < 1e-4f && scene.sun.dirToSun[2] > 0.85f,
 		   "DF3 adapter imports Directional light from DFW LITS chunk (KHR_lights_punctual)" );
-	Check( rep.entityLights == 1 && rep.entitySpotLights == 1 && scene.pointLights[0].isSpot,
+	Check( rep.entityLights == 2 && rep.entitySpotLights == 1 && scene.pointLights[0].isSpot,
 		   "DF3 adapter resolved light -> info_null spotlight" );
+	Check( scene.pointLights[0].intensity > 80.0f && scene.pointLights[0].intensity < 160.0f,
+		   "DF3 adapter scales Q3 entity light from sRGB photons to calibrated linear HDR" );
+	Check( scene.pointLights[1].intensity == 0.0f,
+		   "DF3 adapter suppresses legacy q3map giant fake-sky fill lights when directional sun is active" );
 
 	// Apply .bake.cfg override.
 	std::vector<std::string> warnings;
@@ -468,7 +473,7 @@ void TestDf3AdapterPolicyAndConfig()
 		"point 10 20 30 1.0 0.5 0.2 250 1\n"
 		"scale 2\n";
 	Check( df3::bake::ApplyBakeConfigText( cfg, scene, bopts, warnings, err ), "ApplyBakeConfigText succeeded" );
-	Check( scene.sun.enabled && scene.sky.enabled && scene.pointLights.size() == 2 && bopts.pageScale == 2,
+	Check( scene.sun.enabled && scene.sky.enabled && scene.pointLights.size() == 3 && bopts.pageScale == 2,
 		   "bake.cfg overrides applied to BakeScene and BakeOptions" );
 }
 

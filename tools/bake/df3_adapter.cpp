@@ -636,6 +636,7 @@ bool BuildSceneFromDfw( const dfw::World &world, const Df3AdapterOptions &opts, 
 		}
 	}
 
+	std::vector<size_t> legacySkyFillLightIndices;
 	for ( const auto &e : entities )
 	{
 		if ( ToLower( e.Get( "classname" ) ) != "light" )
@@ -659,9 +660,16 @@ bool BuildSceneFromDfw( const dfw::World &world, const Df3AdapterOptions &opts, 
 
 		const float baseLight = ParseFloat( e.Get( "light", "300" ), 300.0f );
 		const float scaleVal = ParseFloat( e.Get( "scale", "1" ), 1.0f );
-		L.intensity = std::max( 0.0f, baseLight * scaleVal );
+		const float rawEff = std::max( 0.0f, baseLight * scaleVal );
+		// Q3/JK2 q3map light entities were authored for 0..255 sRGB with 1/(d^2/7500)
+		// (light=300 at 128u -> 0.54 sRGB = ~0.26 linear HDR). EvalPointLight uses
+		// 75/(d^2+256) (~1.35 at 128u), so scale imported Q3 entities by 0.22x to
+		// land in calibrated linear HDR without affecting bake.cfg or Blender lights.
+		static constexpr float kQ3EntityLightToHdr = 0.28f;
+		L.intensity = rawEff * kQ3EntityLightToHdr;
 		if ( L.intensity <= 0.0f )
 			continue;
+		const bool isLegacySkyFill = ( scaleVal >= 10.0f && rawEff >= 5000.0f );
 
 		const int spawnflags = ParseInt( e.Get( "spawnflags", "0" ), 0 );
 		L.linearAtten = ( ( spawnflags & 1 ) != 0 );
@@ -693,6 +701,8 @@ bool BuildSceneFromDfw( const dfw::World &world, const Df3AdapterOptions &opts, 
 			}
 		}
 
+		if ( isLegacySkyFill )
+			legacySkyFillLightIndices.push_back( outScene.pointLights.size() );
 		outScene.pointLights.push_back( L );
 		outReport.entityLights++;
 	}
@@ -871,7 +881,11 @@ bool BuildSceneFromDfw( const dfw::World &world, const Df3AdapterOptions &opts, 
 								  ( k == "bake" && dir.tokens.size() >= 3 && ToLower( dir.tokens[1] ) == "surfacelight" ) )
 						{
 							const size_t valIdx = ( k == "bake" ) ? 2u : 1u;
-							bm.surfacelight = std::max( 0.0f, ParseFloat( dir.tokens[valIdx], 0.0f ) );
+							// Q3/JK2 q3map_surfacelight (e.g. 2000..3000 on imperial light panels)
+							// is authored in sRGB 0..255 photon units; scale to linear HDR (~0.16x)
+							// so interior corridors stay balanced instead of blowing out to 4.0+ HDR.
+							static constexpr float kQ3SurfaceLightToHdr = 0.20f;
+							bm.surfacelight = std::max( 0.0f, ParseFloat( dir.tokens[valIdx], 0.0f ) ) * kQ3SurfaceLightToHdr;
 						}
 						else if ( k == "bake" && dir.tokens.size() >= 3 && ToLower( dir.tokens[1] ) == "lightimage" )
 						{
@@ -1374,6 +1388,17 @@ bool BuildSceneFromDfw( const dfw::World &world, const Df3AdapterOptions &opts, 
 		if ( !ApplyBakeConfigText( cfgText, outScene, ioBakeOpts, outReport.warnings, outError ) )
 			return false;
 		outReport.configApplied = true;
+	}
+
+	// Drop legacy q3map giant fake-sky point lights (scale >= 10, eff >= 5000) when
+	// real directional sun or sky fill is active so outdoor shadows are not washed out.
+	if ( !legacySkyFillLightIndices.empty() && ( outScene.sun.enabled || outScene.sky.enabled ) )
+	{
+		for ( size_t idx : legacySkyFillLightIndices )
+		{
+			if ( idx < outScene.pointLights.size() )
+				outScene.pointLights[idx].intensity = 0.0f;
+		}
 	}
 
 	return true;
