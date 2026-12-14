@@ -490,7 +490,11 @@ bool DestFor(const std::string& placed, const std::set<std::string>& all, std::s
     return false;
 }
 
-bool Convert(const std::string& path, const std::vector<uint8_t>& in, std::vector<uint8_t>& out, std::string& err)
+bool Convert(const std::string& path,
+             const std::vector<uint8_t>& in,
+             std::vector<uint8_t>& out,
+             std::string& err,
+             std::string* outDestOverride = nullptr)
 {
     const std::string ext = Ext(path);
     if (ext == ".dat" || ext == ".sab" || ext == ".veh" || ext == ".vwp" || ext == ".npc")
@@ -537,6 +541,13 @@ bool Convert(const std::string& path, const std::vector<uint8_t>& in, std::vecto
         {
             err = path + ": " + err;
             return false;
+        }
+        if (outDestOverride && !packName.empty())
+        {
+            std::string low = packName;
+            for (char& c : low)
+                c = (char)tolower((unsigned char)c);
+            *outDestOverride = low + ".def";
         }
         out.assign(text.begin(), text.end());
         return true;
@@ -1329,13 +1340,21 @@ int Run(const Args& a)
             model(j, in);
             continue;
         }
-        if (!ReadEntry(g, e, in, err) || !Convert(j.path, in, out, err))
+        std::string destOverride;
+        if (!ReadEntry(g, e, in, err) || !Convert(j.path, in, out, err, &destOverride))
         {
             fprintf(stderr, "df3migrate run: %s\n", err.c_str());
             failed++;
             continue;
         }
-        put(j.dest, out);
+        std::string finalDest = j.dest;
+        if (!destOverride.empty())
+        {
+            const size_t slash = finalDest.rfind('/');
+            if (slash != std::string::npos)
+                finalDest = finalDest.substr(0, slash + 1) + destOverride;
+        }
+        put(finalDest, out);
     }
     for (const Out& m : materials)
         put(m.dest, m.bytes);

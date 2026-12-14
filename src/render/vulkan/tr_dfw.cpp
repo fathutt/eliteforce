@@ -21,6 +21,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #include <limits>
 #include <string>
 #include <utility>
+#include <unordered_map>
 #include <vector>
 
 // Defined in tr_bsp.cpp / tr_shader.cpp
@@ -332,6 +333,131 @@ void AppendClusterSlices( const dfw::Cluster &cl,
 
 	const auto &srcIndices = cl.lods[0].indices;
 	const uint32_t srcVCount = cl.VertexCount();
+
+	// DEFORM_AUTOSPRITE expects disjoint 4-vertex quads (6 indices each).
+	// Retail BSPs often author lamp glows as 3x3 Bezier patches (9 verts, 24 indices)
+	// which df3migrate bakes into grids. Collapse each connected component into one
+	// clean 4-vertex quad with the same center and diagonal radius so AutospriteDeform
+	// renders exact billboards with zero console spam.
+	bool isAutoSprite = false;
+	if ( shader )
+	{
+		for ( int di = 0; di < shader->numDeforms; ++di )
+		{
+			if ( shader->deforms[di] && shader->deforms[di]->deformation == DEFORM_AUTOSPRITE )
+			{
+				isAutoSprite = true;
+				break;
+			}
+		}
+	}
+	if ( isAutoSprite && ( ( srcVCount & 3u ) != 0u || srcIndices.size() != (size_t)( srcVCount >> 2 ) * 6u ) )
+	{
+		std::vector<uint32_t> parent( srcVCount );
+		for ( uint32_t i = 0; i < srcVCount; ++i )
+			parent[i] = i;
+		auto findRoot = [&]( uint32_t x ) {
+			while ( parent[x] != x )
+			{
+				parent[x] = parent[parent[x]];
+				x = parent[x];
+			}
+			return x;
+		};
+		for ( size_t i = 0; i + 2 < srcIndices.size(); i += 3 )
+		{
+			const uint32_t a = findRoot( srcIndices[i + 0] );
+			const uint32_t b = findRoot( srcIndices[i + 1] );
+			const uint32_t c = findRoot( srcIndices[i + 2] );
+			if ( a != b ) parent[b] = a;
+			if ( a != c ) parent[c] = a;
+		}
+
+		struct CompBox { vec3_t mins, maxs; byte color[4]; bool init = false; };
+		std::unordered_map<uint32_t, CompBox> comps;
+		const bool hasColor = ( cl.attrBits & dfw::kAttrColor ) != 0;
+		for ( uint32_t v = 0; v < srcVCount; ++v )
+		{
+			auto &cb = comps[findRoot( v )];
+			const float *p = &cl.positions[(size_t)v * 3];
+			if ( !cb.init )
+			{
+				ClearBounds( cb.mins, cb.maxs );
+				if ( hasColor )
+					std::memcpy( cb.color, &cl.colors[(size_t)v * 4], 4 );
+				else
+					cb.color[0] = cb.color[1] = cb.color[2] = cb.color[3] = 255;
+				cb.init = true;
+			}
+			AddPointToBounds( p, cb.mins, cb.maxs );
+		}
+
+		const int numSprites = (int)comps.size();
+		if ( numSprites > 0 )
+		{
+			const int nv = numSprites * 4;
+			const int ni = numSprites * 6;
+			auto *tri = (srfTriangles_t *)R_Hunk_Alloc( sizeof( srfTriangles_t ), h_low );
+			tri->surfaceType = SF_TRIANGLES;
+			tri->numVerts = nv;
+			tri->numIndexes = ni;
+			tri->verts = (srfVert_t *)R_Hunk_Alloc( (size_t)nv * sizeof( srfVert_t ), h_low );
+			tri->indexes = (int *)R_Hunk_Alloc( (size_t)ni * sizeof( int ), h_low );
+			ClearBounds( tri->bounds[0], tri->bounds[1] );
+
+			int vi = 0, ii = 0;
+			for ( const auto &kv : comps )
+			{
+				const auto &cb = kv.second;
+				vec3_t mid, ext;
+				for ( int a = 0; a < 3; ++a )
+				{
+					mid[a] = 0.5f * ( cb.mins[a] + cb.maxs[a] );
+					ext[a] = 0.5f * ( cb.maxs[a] - cb.mins[a] );
+				}
+				const float r = std::max( 1.0f, VectorLength( ext ) * 0.70710678f );
+				const float offX[4] = { -r, r, r, -r };
+				const float offY[4] = { -r, -r, r, r };
+				const float u0[4] = { 0.0f, 1.0f, 1.0f, 0.0f };
+				const float v0[4] = { 0.0f, 0.0f, 1.0f, 1.0f };
+				for ( int k = 0; k < 4; ++k )
+				{
+					srfVert_t &dv = tri->verts[vi + k];
+					std::memset( &dv, 0, sizeof( dv ) );
+					dv.xyz[0] = mid[0] + offX[k];
+					dv.xyz[1] = mid[1] + offY[k];
+					dv.xyz[2] = mid[2];
+					dv.normal[2] = 1.0f;
+					dv.st[0] = u0[k];
+					dv.st[1] = v0[k];
+					dv.uv2[0] = u0[k];
+					dv.uv2[1] = v0[k];
+					std::memcpy( dv.color[0], cb.color, 4 );
+					AddPointToBounds( dv.xyz, tri->bounds[0], tri->bounds[1] );
+				}
+				tri->indexes[ii + 0] = vi + 0;
+				tri->indexes[ii + 1] = vi + 1;
+				tri->indexes[ii + 2] = vi + 2;
+				tri->indexes[ii + 3] = vi + 0;
+				tri->indexes[ii + 4] = vi + 2;
+				tri->indexes[ii + 5] = vi + 3;
+				vi += 4;
+				ii += 6;
+			}
+
+			msurface_t ms{};
+			ms.shader = shader;
+			ms.fogIndex = fogIndex;
+			ms.cubemapIndex = 0;
+			ms.cullinfo.type = CULLINFO_BOX;
+			VectorCopy( tri->bounds[0], ms.cullinfo.bounds[0] );
+			VectorCopy( tri->bounds[1], ms.cullinfo.bounds[1] );
+			ms.data = &tri->surfaceType;
+			outSurfs.push_back( ms );
+		}
+		return;
+	}
+
 	const bool hasUv1 = ( cl.attrBits & dfw::kAttrUv1 ) != 0;
 	const bool hasUv2 = ( cl.attrBits & dfw::kAttrUv2 ) != 0;
 	const bool hasColor = ( cl.attrBits & dfw::kAttrColor ) != 0;

@@ -572,8 +572,11 @@ bool ExtractBspToLevelSource(const uint8_t* data,
 		}
 
 		const int32_t ln0 = RdI32(sp + 36);
-		int16_t lm0 = discardRetailLight ? dfw::kLightmapNone : (int16_t)ln0;
-		if (!discardRetailLight && ln0 >= 0)
+		// Preserve orthogonal BSP lightmap UV1 charts and page indices even when
+		// discarding retail RGB lightmaps, so df3bake bakes clean seamless pages
+		// instead of falling back to per-triangle auto-packing.
+		int16_t lm0 = (ln0 >= 0) ? (int16_t)ln0 : dfw::kLightmapNone;
+		if (ln0 >= 0)
 		{
 			if ((ln0 & 1) != 0)
 				anyOddLightmap = true;
@@ -603,7 +606,7 @@ bool ExtractBspToLevelSource(const uint8_t* data,
 			continue;
 
 		uint32_t attrBits = discardRetailLight ? 0u : dfw::kAttrColor;
-		if (!discardRetailLight && lm0 >= 0)
+		if (lm0 >= 0)
 			attrBits |= dfw::kAttrUv1;
 
 		if (surfType == kMstPatch)
@@ -727,6 +730,15 @@ bool ExtractBspToLevelSource(const uint8_t* data,
 	outSrc.meshes.reserve(surfGroups.size());
 	for (auto& kv : surfGroups)
 		outSrc.meshes.push_back(std::move(kv.second));
+
+	// Remap even-only lightmap indices if retail BSP paired lightmaps with deluxe maps.
+	const bool bspHasDeluxe = (!anyOddLightmap && maxLmNum >= 2 && (lumps[kLumpLightmaps].len / (128u * 128u * 3u)) >= 2u);
+	if (bspHasDeluxe && (!outLight || discardRetailLight))
+	{
+		for (auto& sm : outSrc.meshes)
+			if (sm.lightmapNum >= 0)
+				sm.lightmapNum /= 2;
+	}
 
 	// 11. Optional transitional retail lightmaps + 4-style lightgrid -> dfl::LightFile
 	if (outLight && !discardRetailLight)

@@ -228,10 +228,12 @@ struct PageBuffer {
 
 struct SurfaceEmitter {
 	Vec3 p0, p1, p2;
+	Vec3 center;
 	Vec3 normal;
 	Vec3 radiance; // linear HDR W/sr/m^2-equivalent
 	float area = 0.0f;
 	float power = 0.0f;
+	float maxDist2 = 0.0f;
 	float cdf = 0.0f;
 	uint32_t triIdx = 0;
 };
@@ -545,6 +547,7 @@ bool BakeFull( const BakeScene &scene, const BakeOptions &opts, dfl::LightFile &
 		se.p0 = p0;
 		se.p1 = p1;
 		se.p2 = p2;
+		se.center = ( p0 + p1 + p2 ) * ( 1.0f / 3.0f );
 		Vec3 seN = Normalize( cr, MakeVec3( tri.n[0] ) );
 		const Vec3 avgN = MakeVec3( tri.n[0] ) + MakeVec3( tri.n[1] ) + MakeVec3( tri.n[2] );
 		if ( LengthSq( avgN ) > 1e-8f && Dot( seN, avgN ) < 0.0f )
@@ -557,6 +560,7 @@ bool BakeFull( const BakeScene &scene, const BakeOptions &opts, dfl::LightFile &
 		if ( luma <= 1e-6f )
 			continue;
 		se.power = luma * area;
+		se.maxDist2 = se.power / ( kPi * 0.0015f );
 		totalEmitterPower += se.power;
 		se.cdf = totalEmitterPower;
 		se.triIdx = static_cast<uint32_t>( ti );
@@ -857,74 +861,88 @@ bool BakeFull( const BakeScene &scene, const BakeOptions &opts, dfl::LightFile &
 			}
 		}
 
-		// 4c. Surface emitters (surfacelight triangles).
+		// 4c. Surface emitters (surfacelight triangles): locally filtered by hemisphere
+		// and exact unoccluded form factor to prevent cross-room fireflies in interiors.
 		if ( !surfEmitters.empty() )
 		{
-			const int nSamples = std::min<int>( 16, static_cast<int>( surfEmitters.size() ) );
-			if ( surfEmitters.size() <= 16u )
+			struct LocalEmitCand {
+				uint32_t idx;
+				float w;
+				float form;
+				Vec3 dir;
+				float dist;
+			};
+			thread_local std::vector<LocalEmitCand> localCands;
+			localCands.clear();
+			float wTotal = 0.0f;
+
+			for ( uint32_t ei = 0; ei < static_cast<uint32_t>( surfEmitters.size() ); ++ei )
 			{
-				// Exact deterministic visit of every emitter triangle.
-				for ( size_t ei = 0; ei < surfEmitters.size(); ++ei )
+				const auto &se = surfEmitters[ei];
+				if ( se.triIdx == g.triIdx )
+					continue;
+				const Vec3 toE = se.center - rayOrig;
+				const float d2 = LengthSq( toE );
+				if ( d2 < 1.0f || d2 > se.maxDist2 )
+					continue;
+				const float dist = std::sqrt( d2 );
+				const Vec3 dir = toE * ( 1.0f / dist );
+				const float nd = Dot( g.smoothN, dir );
+				if ( nd <= 0.0f )
+					continue;
+				const float ed = Dot( se.normal, dir * -1.0f );
+				if ( ed <= 0.0f )
+					continue;
+				const float form = ( se.area * nd * ed ) / ( kPi * ( d2 + se.area * 0.25f ) );
+				const float w = Luminance( se.radiance ) * form;
+				if ( w < 0.0015f )
+					continue;
+				localCands.push_back( { ei, w, form, dir, dist } );
+				wTotal += w;
+			}
+
+			if ( localCands.size() <= 48u )
+			{
+				// Exact deterministic visit of every contributing local emitter (zero noise).
+				for ( const auto &lc : localCands )
 				{
-					const auto &se = surfEmitters[ei];
-					if ( se.triIdx == g.triIdx )
+					const float rd[3] = { lc.dir.x, lc.dir.y, lc.dir.z };
+					if ( bvh.Shadow( ro, rd, 0.0f, std::max( 0.0f, lc.dist - 1.0f ), static_cast<int32_t>( g.triIdx ) ) )
 						continue;
-					const Vec3 ep = ( se.p0 + se.p1 + se.p2 ) * ( 1.0f / 3.0f );
-					const Vec3 toE = ep - rayOrig;
-					const float d2 = LengthSq( toE );
-					const float d = std::sqrt( d2 );
-					if ( d < 1.0f )
-						continue;
-					const Vec3 dir = toE * ( 1.0f / d );
-					const float nd = Dot( g.smoothN, dir );
-					const float ed = Dot( se.normal, dir * -1.0f );
-					if ( nd <= 0.0f || ed <= 0.0f )
-						continue;
-					const float rd[3] = { dir.x, dir.y, dir.z };
-					if ( bvh.Shadow( ro, rd, 0.0f, std::max( 0.0f, d - 1.0f ), static_cast<int32_t>( g.triIdx ) ) )
-						continue;
-					const float form = ( se.area * nd * ed ) / ( kPi * ( d2 + se.area * 0.25f ) );
-					const Vec3 c = se.radiance * form;
+					const Vec3 c = surfEmitters[lc.idx].radiance * lc.form;
 					direct = direct + c;
-					deluxeSum = deluxeSum + dir * Luminance( c );
+					deluxeSum = deluxeSum + lc.dir * Luminance( c );
 				}
 			}
-			else
+			else if ( wTotal > 0.0f )
 			{
-				// Power-weighted importance sampling over surface emitters.
+				// Stratified importance sampling weighted by local unoccluded contribution (constant sample weight).
+				const int nSamples = 32;
+				float run = 0.0f;
+				for ( auto &lc : localCands )
+				{
+					run += lc.w;
+					lc.w = run;
+				}
 				Vec3 emitAccum{};
 				for ( int s = 0; s < nSamples; ++s )
 				{
-					const float xi = ( static_cast<float>( s ) + HashFloat01( seedBase + 101u + static_cast<uint32_t>( s ) * 3u ) ) /
-									 static_cast<float>( nSamples );
-					auto it = std::lower_bound( surfEmitters.begin(), surfEmitters.end(), xi,
-												[]( const SurfaceEmitter &a, float v ) { return a.cdf < v; } );
-					if ( it == surfEmitters.end() )
+					const float xi = ( static_cast<float>( s ) +
+									   HashFloat01( seedBase + 101u + static_cast<uint32_t>( s ) * 3u ) ) *
+									 ( wTotal / static_cast<float>( nSamples ) );
+					auto it = std::lower_bound( localCands.begin(), localCands.end(), xi,
+												[]( const LocalEmitCand &a, float v ) { return a.w < v; } );
+					if ( it == localCands.end() )
 						--it;
-					const auto &se = *it;
-					if ( se.triIdx == g.triIdx )
+					const auto &lc = *it;
+					const auto &se = surfEmitters[lc.idx];
+					const float rd[3] = { lc.dir.x, lc.dir.y, lc.dir.z };
+					if ( bvh.Shadow( ro, rd, 0.0f, std::max( 0.0f, lc.dist - 1.0f ), static_cast<int32_t>( g.triIdx ) ) )
 						continue;
-					const float r1 = std::sqrt( HashFloat01( seedBase + 102u + static_cast<uint32_t>( s ) * 3u ) );
-					const float r2 = HashFloat01( seedBase + 103u + static_cast<uint32_t>( s ) * 3u );
-					const Vec3 ep = se.p0 * ( 1.0f - r1 ) + se.p1 * ( r1 * ( 1.0f - r2 ) ) + se.p2 * ( r1 * r2 );
-					const Vec3 toE = ep - rayOrig;
-					const float d2 = LengthSq( toE );
-					const float d = std::sqrt( d2 );
-					if ( d < 1.0f )
-						continue;
-					const Vec3 dir = toE * ( 1.0f / d );
-					const float nd = Dot( g.smoothN, dir );
-					const float ed = Dot( se.normal, dir * -1.0f );
-					if ( nd <= 0.0f || ed <= 0.0f )
-						continue;
-					const float rd[3] = { dir.x, dir.y, dir.z };
-					if ( bvh.Shadow( ro, rd, 0.0f, std::max( 0.0f, d - 1.0f ), static_cast<int32_t>( g.triIdx ) ) )
-						continue;
-					const float pdfTri = se.power / std::max( 1e-6f, totalEmitterPower );
-					const float form = ( se.area * nd * ed ) / ( kPi * ( d2 + se.area * 0.25f ) );
-					const Vec3 c = se.radiance * ( form / std::max( 1e-6f, pdfTri * static_cast<float>( nSamples ) ) );
+					const float pdf = ( Luminance( se.radiance ) * lc.form ) / wTotal;
+					const Vec3 c = se.radiance * ( lc.form / std::max( 1e-6f, pdf * static_cast<float>( nSamples ) ) );
 					emitAccum = emitAccum + c;
-					deluxeSum = deluxeSum + dir * Luminance( c );
+					deluxeSum = deluxeSum + lc.dir * Luminance( c );
 				}
 				direct = direct + ClampFirefly( emitAccum, opts.fireflyClamp );
 			}
