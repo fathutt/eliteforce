@@ -728,7 +728,7 @@ typedef struct {
 //
 #define	MAX_CLIENTS			1 // 128		// absolute limit
 
-#define	GENTITYNUM_BITS		11		// 2048 entities for stitched multi-part levels
+#define	GENTITYNUM_BITS		12		// 4096 entities for 3-4 map stitched planets
 #define	MAX_GENTITIES		(1<<GENTITYNUM_BITS)
 
 // entitynums are communicated with GENTITY_BITS, so any reserved
@@ -739,7 +739,7 @@ typedef struct {
 #define	ENTITYNUM_MAX_NORMAL	(MAX_GENTITIES-2)
 
 
-#define	MAX_MODELS			256
+#define	MAX_MODELS			512
 
 #define	MAX_SOUNDS			DF3_MAX_SOUNDS
 
@@ -747,7 +747,7 @@ typedef struct {
 
 #define	MAX_SUBMODELS		2048	// raised from 512 for stitched multi-part levels
 
-#define MAX_FX				128
+#define MAX_FX				256
 
 #define MAX_WORLD_FX		DF3_MAX_WORLD_FX
 
@@ -803,7 +803,7 @@ Ghoul2 Insert End
 #error overflow: (CS_MAX) > MAX_CONFIGSTRINGS
 #endif
 
-#define	MAX_GAMESTATE_CHARS	16000
+#define	MAX_GAMESTATE_CHARS	48000
 typedef struct {
 	int			stringOffsets[MAX_CONFIGSTRINGS];
 	char		stringData[MAX_GAMESTATE_CHARS];

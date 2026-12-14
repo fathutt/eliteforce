@@ -248,7 +248,7 @@ typedef struct
 
 //Combat points
 
-#define MAX_COMBAT_POINTS		512
+#define MAX_COMBAT_POINTS		2048
 
 typedef struct
 {

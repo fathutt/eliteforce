@@ -4,7 +4,7 @@
 # the recipe that computes the digest changed and --algorithm-change
 # says so. See ALGORITHM in that file.
 #
-version 34
+version 35
 digest 0aee4bd5a047bdb7a6db5f5d0a6ba888b4e9ab711037895dcefd17c9a7d602bd
 algorithm per-game-v5
 #

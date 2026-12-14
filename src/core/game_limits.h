@@ -35,9 +35,9 @@ Foundation.
 // MAX_MODELS are defined after this is included. That is what makes one table
 // possible instead of four.
 
-#define DF3_MAX_SOUNDS			380
+#define DF3_MAX_SOUNDS			1024
 #define DF3_MAX_WORLD_FX		66		// was 16, then 4
-#define DF3_MAX_CONFIGSTRINGS	1300	// 1024 until terrain needed more
+#define DF3_MAX_CONFIGSTRINGS	2560	// raised for 3-4 map stitched planets
 
 #define CS_SKYBOXORG			( CS_MODELS + MAX_MODELS )
 #define CS_SOUNDS				( CS_SKYBOXORG + 1 )

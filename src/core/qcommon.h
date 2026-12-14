@@ -153,7 +153,7 @@ qboolean	Sys_IsLANAddress (netadr_t adr);
 void		Sys_ShowIP(void);
 
 
-#define	MAX_MSGLEN				(1*17408)		// max length of a message, which may
+#define	MAX_MSGLEN				(3*16384)		// max length of a message, raised for stitched planet gamestates
 //#define	MAX_MSGLEN				(3*16384)		// max length of a message, which may
 											// be fragmented into multiple packets
 
