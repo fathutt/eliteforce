@@ -2225,48 +2225,48 @@ qboolean CG_WeaponDlightStyle( int weapon, qboolean altFire, float *outRadius, v
 	case WP_BRYAR_PISTOL:
 	case WP_BLASTER_PISTOL:
 	case WP_JAWA:
-		*outRadius = altFire ? 170.0f : 140.0f;
+		*outRadius = altFire ? 240.0f : 210.0f;
 		VectorSet( outColor, 1.0f, 0.55f, 0.15f );
 		return qtrue;
 	case WP_BLASTER:
 	case WP_BOT_LASER:
 	case WP_TURRET:
 	case WP_EMPLACED_GUN:
-		*outRadius = 145.0f;
+		*outRadius = 215.0f;
 		VectorSet( outColor, 1.0f, 0.22f, 0.10f );
 		return qtrue;
 	case WP_ATST_MAIN:
-		*outRadius = 220.0f;
+		*outRadius = 300.0f;
 		VectorSet( outColor, 1.0f, 0.25f, 0.12f );
 		return qtrue;
 	case WP_BOWCASTER:
-		*outRadius = 155.0f;
+		*outRadius = 225.0f;
 		VectorSet( outColor, 0.35f, 1.0f, 0.25f );
 		return qtrue;
 	case WP_REPEATER:
 		if ( altFire )
 		{
-			*outRadius = 185.0f;
+			*outRadius = 260.0f;
 			VectorSet( outColor, 0.45f, 0.78f, 1.0f );
 		}
 		else
 		{
-			*outRadius = 135.0f;
+			*outRadius = 205.0f;
 			VectorSet( outColor, 1.0f, 0.72f, 0.20f );
 		}
 		return qtrue;
 	case WP_DEMP2:
 	case WP_CONCUSSION:
-		*outRadius = 165.0f;
+		*outRadius = 240.0f;
 		VectorSet( outColor, 0.25f, 0.68f, 1.0f );
 		return qtrue;
 	case WP_FLECHETTE:
-		*outRadius = altFire ? 160.0f : 115.0f;
+		*outRadius = altFire ? 230.0f : 175.0f;
 		VectorSet( outColor, 1.0f, 0.85f, 0.55f );
 		return qtrue;
 	case WP_TIE_FIGHTER:
 	case WP_ATST_SIDE:
-		*outRadius = 185.0f;
+		*outRadius = 260.0f;
 		VectorSet( outColor, 0.25f, 1.0f, 0.25f );
 		return qtrue;
 	default:

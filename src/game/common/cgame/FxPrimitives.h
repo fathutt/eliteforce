@@ -231,9 +231,9 @@ protected:
 	{
 		// Legacy .efx Light colors are authored in [0..1] sRGB with small radii (75..150u).
 		// Boost transient flashes into linear HDR irradiance so muzzle flashes, impacts, and
-		// explosions visibly illuminate lit PBR surfaces without affecting continuous lights.
-		constexpr float kFxLightHdrBoost = 2.6f;
-		constexpr float kFxLightRadiusScale = 1.45f;
+		// explosions visibly illuminate dark PBR corridors under r_dlightFalloff 1.
+		constexpr float kFxLightHdrBoost = 4.5f;
+		constexpr float kFxLightRadiusScale = 1.75f;
 		const float radius = ( mRefEnt.radius > 0.0f ) ? ( mRefEnt.radius * kFxLightRadiusScale ) : 0.0f;
 		theFxHelper.AddLightToScene( mOrigin1, radius,
 			mRefEnt.lightingOrigin[0] * kFxLightHdrBoost,

@@ -1215,12 +1215,12 @@ static void CG_Missile( centity_t *cent ) {
 		// add dynamic light (boosted into linear HDR; fallback for energy bolts lacking weapons.dat light)
 		{
 			extern qboolean CG_WeaponDlightStyle( int weapon, qboolean altFire, float *outRadius, vec3_t outColor );
-			constexpr float kBoltDlightHdrBoost = 1.9f;
+			constexpr float kBoltDlightHdrBoost = 4.0f;
 			float dlRad = (float)wData->alt_missileDlight;
 			vec3_t dlCol;
 			if ( dlRad > 0.0f )
 			{
-				dlRad *= 1.4f;
+				dlRad *= 1.8f;
 				VectorCopy( wData->alt_missileDlightColor, dlCol );
 			}
 			else if ( !CG_WeaponDlightStyle( s1->weapon, qtrue, &dlRad, dlCol ) )
@@ -1254,12 +1254,12 @@ static void CG_Missile( centity_t *cent ) {
 		// add dynamic light (boosted into linear HDR; fallback for energy bolts lacking weapons.dat light)
 		{
 			extern qboolean CG_WeaponDlightStyle( int weapon, qboolean altFire, float *outRadius, vec3_t outColor );
-			constexpr float kBoltDlightHdrBoost = 1.9f;
+			constexpr float kBoltDlightHdrBoost = 4.0f;
 			float dlRad = (float)wData->missileDlight;
 			vec3_t dlCol;
 			if ( dlRad > 0.0f )
 			{
-				dlRad *= 1.4f;
+				dlRad *= 1.8f;
 				VectorCopy( wData->missileDlightColor, dlCol );
 			}
 			else if ( !CG_WeaponDlightStyle( s1->weapon, qfalse, &dlRad, dlCol ) )
