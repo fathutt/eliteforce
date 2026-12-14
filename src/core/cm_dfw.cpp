@@ -376,6 +376,21 @@ int CM_DfwOrContents( const clipMap_t &cm )
 	return mask;
 }
 
+int CM_DfwModelColMeshContents( const clipMap_t &cm, const cLeaf_t &leaf )
+{
+	if ( !cm.dfw || leaf.numLeafSurfaces <= 0 || leaf.firstLeafSurface < 0 )
+		return 0;
+	int mask = 0;
+	const size_t first = (size_t)leaf.firstLeafSurface;
+	for ( int i = 0; i < leaf.numLeafSurfaces; ++i )
+	{
+		const size_t mi = first + (size_t)i;
+		if ( mi < cm.dfw->colMeshes.size() )
+			mask |= (int)cm.dfw->colMeshes[mi].contentFlags;
+	}
+	return mask;
+}
+
 qboolean CM_TryLoadDfwMap( const char *name, clipMap_t &cm, unsigned int *checksum )
 {
 	char dfwPath[MAX_QPATH];

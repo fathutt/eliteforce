@@ -826,7 +826,7 @@ static void CG_RegisterSounds( void ) {
 	cgi_S_RegisterSound( "sound/player/use_sentry" );
 	cgi_R_RegisterModel( "models/items/psgun.glm" );
 	theFxScheduler.RegisterEffect( "turret/explode" );
-	theFxScheduler.RegisterEffect( "sparks/spark_exp_nosnd" );
+	theFxScheduler.RegisterEffect( DF3_FX_SPARK_EXP_NOSND );
 
 	CG_RegisterGameSounds();
 

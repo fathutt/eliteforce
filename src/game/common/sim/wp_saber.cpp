@@ -10341,7 +10341,7 @@ void ForceTelepathy( gentity_t *self )
 		vec3_t	eyeDir;
 		AngleVectors( traceEnt->client->renderInfo.eyeAngles, eyeDir, NULL, NULL );
 		VectorNormalize( eyeDir );
-		G_PlayEffect( "force/force_touch", traceEnt->client->renderInfo.eyePoint, eyeDir );
+		G_PlayEffect( DF3_FX_FORCE_TOUCH, traceEnt->client->renderInfo.eyePoint, eyeDir );
 
 		//make sure this plays and that you cannot press fire for about 1 second after this
 		//FIXME: BOTH_FORCEMINDTRICK or BOTH_FORCEDISTRACT
@@ -10353,7 +10353,7 @@ void ForceTelepathy( gentity_t *self )
 		if ( self->client->ps.forcePowerLevel[FP_TELEPATHY] > FORCE_LEVEL_1 && tr.fraction * 2048 > 64 )
 		{//don't create a diversion less than 64 from you of if at power level 1
 			//use distraction anim instead
-			G_PlayEffect( G_EffectIndex( "force/force_touch" ), tr.endpos, tr.plane.normal );
+			G_PlayEffect( G_EffectIndex( DF3_FX_FORCE_TOUCH ), tr.endpos, tr.plane.normal );
 			//FIXME: these events don't seem to always be picked up...?
 			AddSoundEvent( self, tr.endpos, 512, AEL_SUSPICIOUS, qtrue, qtrue );
 			AddSightEvent( self, tr.endpos, 512, AEL_SUSPICIOUS, 50 );

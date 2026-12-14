@@ -69,7 +69,7 @@ void NPC_Mark2_Precache( void )
 	G_SoundIndex( "sound/chars/mark2/misc/mark2_fire" );
 	G_SoundIndex( "sound/chars/mark2/misc/mark2_move_lp" );
 
-	G_EffectIndex( "explosions/droidexplosion1" );
+	G_EffectIndex( DF3_FX_DROID_EXPLOSION1 );
 	G_EffectIndex( "env/med_explode2" );
 	G_EffectIndex( "blaster/smoke_bolton" );
 	G_EffectIndex( "bryar/muzzle_flash" );

@@ -1541,11 +1541,15 @@ int CM_ModelContents_Actual( clipHandle_t model, clipMap_t *cm )
 		contents |= cm->brushes[brushNum].contents;
 	}
 
-	for ( int i = 0; i < cmod->leaf.numLeafSurfaces; i++ ) {
-		int surfaceNum = cm->leafsurfaces[cmod->leaf.firstLeafSurface + i];
-		if ( cm->surfaces[surfaceNum] ) {
-			// HERNH?  How could we have a null surf within our cmod->leaf.numLeafSurfaces?
-			contents |= cm->surfaces[surfaceNum]->contents;
+	if ( cm->dfw ) {
+		contents |= CM_DfwModelColMeshContents( *cm, cmod->leaf );
+	} else {
+		for ( int i = 0; i < cmod->leaf.numLeafSurfaces; i++ ) {
+			int surfaceNum = cm->leafsurfaces[cmod->leaf.firstLeafSurface + i];
+			if ( cm->surfaces[surfaceNum] ) {
+				// HERNH?  How could we have a null surf within our cmod->leaf.numLeafSurfaces?
+				contents |= cm->surfaces[surfaceNum]->contents;
+			}
 		}
 	}
 

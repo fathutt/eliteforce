@@ -395,6 +395,8 @@ void TestColMeshOnlyMapAndSubmodels()
 	Check(cm.numBrushes == 0, "map really has 0 brushes");
 	Check((CM_DfwOrContents(cm) & CONTENTS_SOLID) != 0,
 		  "CM_DfwOrContents includes colMeshes on 0-brush map (GEO-09 bug fix)");
+	Check((CM_DfwModelColMeshContents(cm, cm.cmodels[1].leaf) & CONTENTS_SOLID) != 0,
+		  "CM_DfwModelColMeshContents returns submodel colMesh contents (PIL-06 crash fix)");
 	// CM_InitBoxHull points BOX_SIDES at cm.shaders[cm.numShaders]; reading it under ASan proves +1 headroom exists.
 	Check(cm.shaders[cm.numShaders].surfaceFlags == 0,
 		  "cm.shaders[cm.numShaders] BOX_SIDES headroom slot is valid");

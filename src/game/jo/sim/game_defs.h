@@ -43,9 +43,15 @@ Foundation.
 #define DF3_PANEL_TURRET_MUZZLE_FX	"emplaced/muzzle_flash"
 #define DF3_PANEL_TURRET_FOV		50
 #define DF3_FX_CAMERA_SPARK		"spark"
-// TODO(MIG-*/AMG-03): JO retail ships blood_sparks.efx and saber_cut.efx at effects/ root.
+// TODO(MIG-*/AMG-03): JO retail ships these effects at effects/ root rather than subfolders.
 #define DF3_FX_BLOOD_SPARKS		"blood_sparks"
 #define DF3_FX_SABER_CUT		"saber_cut"
+#define DF3_FX_GLASS_IMPACT		"glass_impact"
+#define DF3_FX_SPARK_EXP_NOSND		"spark_exp_nosnd"
+#define DF3_FX_FORCE_TOUCH		"force_touch"
+#define DF3_FX_PROBE_HEAD		"probehead"
+#define DF3_FX_PROBE_EXPLOSION1		"probeexplosion1"
+#define DF3_FX_DROID_EXPLOSION1		"droidexplosion1"
 #define DF3_MEDPACK_HEAL_SOUND( n )	va( "sound/weapons/force/heal%d.mp3", ( n ) )
 
 // TODO(MIG-*/ARC-12): JO retail scripts and NPCs.cfg swap WP_BRYAR_PISTOL /
