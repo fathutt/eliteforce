@@ -247,22 +247,102 @@ void TestBoxInTriPrism( traceWork_t *tw,
 	tw->trace.contents = (int)contentFlags;
 }
 
-void TraceThroughColMesh( traceWork_t *tw, const dfw::ColMesh& cm, bool posTest )
+struct SweptRay
+{
+	float start[3];
+	float dir[3];
+	float invDir[3];
+	float pad[3];
+	bool axisZero[3];
+};
+
+static inline SweptRay MakeSweptRay( const traceWork_t *tw, float extraPad )
+{
+	SweptRay r;
+	for ( int i = 0; i < 3; ++i )
+	{
+		r.start[i] = tw->start[i];
+		r.dir[i] = tw->end[i] - tw->start[i];
+		const float halfExt = std::max( std::fabs( tw->size[0][i] ), std::fabs( tw->size[1][i] ) );
+		r.pad[i] = halfExt + extraPad;
+		if ( std::fabs( r.dir[i] ) < 1e-8f )
+		{
+			r.axisZero[i] = true;
+			r.invDir[i] = 0.0f;
+		}
+		else
+		{
+			r.axisZero[i] = false;
+			r.invDir[i] = 1.0f / r.dir[i];
+		}
+	}
+	return r;
+}
+
+static inline bool RayHitsBox( const SweptRay &r,
+							   const float bmin[3],
+							   const float bmax[3],
+							   float maxT,
+							   float &outTEnter )
+{
+	float tmin = 0.0f;
+	float tmax = maxT;
+	for ( int i = 0; i < 3; ++i )
+	{
+		const float lo = bmin[i] - r.pad[i];
+		const float hi = bmax[i] + r.pad[i];
+		if ( r.axisZero[i] )
+		{
+			if ( r.start[i] < lo || r.start[i] > hi )
+				return false;
+		}
+		else
+		{
+			float t0 = ( lo - r.start[i] ) * r.invDir[i];
+			float t1 = ( hi - r.start[i] ) * r.invDir[i];
+			if ( t0 > t1 )
+				std::swap( t0, t1 );
+			if ( t0 > tmin )
+				tmin = t0;
+			if ( t1 < tmax )
+				tmax = t1;
+			if ( tmin > tmax )
+				return false;
+		}
+	}
+	outTEnter = tmin;
+	return true;
+}
+
+void TraceThroughColMesh( traceWork_t *tw, const dfw::ColMesh& cm, bool posTest, const SweptRay *ray = nullptr )
 {
 	if ( !( cm.contentFlags & (uint32_t)tw->contents ) )
 		return;
-	if ( !BoxesOverlap( tw->bounds[0], tw->bounds[1], cm.mins, cm.maxs ) )
-		return;
 	if ( cm.triBvh.empty() )
 		return;
+	float rootT = 0.0f;
+	if ( ray )
+	{
+		if ( !RayHitsBox( *ray, cm.mins, cm.maxs, tw->trace.fraction, rootT ) )
+			return;
+	}
+	else
+	{
+		if ( !BoxesOverlap( tw->bounds[0], tw->bounds[1], cm.mins, cm.maxs ) )
+			return;
+	}
 
-	uint32_t stack[128];
+	struct StackEntry { uint32_t idx; float tEnter; };
+	StackEntry stack[128];
 	uint32_t sp = 0;
-	stack[sp++] = 0;
+	stack[sp++] = { 0u, rootT };
 	while ( sp > 0 )
 	{
-		const dfw::BvhNode& node = cm.triBvh[stack[--sp]];
-		if ( !BoxesOverlap( tw->bounds[0], tw->bounds[1], node.mins, node.maxs ) )
+		const StackEntry cur = stack[--sp];
+		if ( ray && cur.tEnter > tw->trace.fraction )
+			continue;
+		const dfw::BvhNode& node = cm.triBvh[cur.idx];
+		if ( !ray && !BoxesOverlap( tw->bounds[0], tw->bounds[1], node.mins, node.maxs ) )
 			continue;
 		if ( node.left < 0 )
 		{
@@ -285,6 +365,22 @@ void TraceThroughColMesh( traceWork_t *tw, const dfw::ColMesh& cm, bool posTest 
 				}
 				else
 				{
+					if ( ray )
+					{
+						float tmin[3] = {
+							std::min( v0[0], std::min( v1[0], v2[0] ) ),
+							std::min( v0[1], std::min( v1[1], v2[1] ) ),
+							std::min( v0[2], std::min( v1[2], v2[2] ) )
+						};
+						float tmax[3] = {
+							std::max( v0[0], std::max( v1[0], v2[0] ) ),
+							std::max( v0[1], std::max( v1[1], v2[1] ) ),
+							std::max( v0[2], std::max( v1[2], v2[2] ) )
+						};
+						float triT = 0.0f;
+						if ( !RayHitsBox( *ray, tmin, tmax, tw->trace.fraction, triT ) )
+							continue;
+					}
 					TraceThroughTriPrism( tw, v0, v1, v2, cm.contentFlags, cm.surfaceFlags );
 					if ( !tw->trace.fraction )
 						return;
@@ -293,8 +389,40 @@ void TraceThroughColMesh( traceWork_t *tw, const dfw::ColMesh& cm, bool posTest 
 		}
 		else if ( sp + 2 <= 128 )
 		{
-			stack[sp++] = (uint32_t)node.right;
-			stack[sp++] = (uint32_t)node.left;
+			const uint32_t lIdx = (uint32_t)node.left;
+			const uint32_t rIdx = (uint32_t)node.right;
+			if ( ray )
+			{
+				float tL = 0.0f, tR = 0.0f;
+				const bool hitL = RayHitsBox( *ray, cm.triBvh[lIdx].mins, cm.triBvh[lIdx].maxs, tw->trace.fraction, tL );
+				const bool hitR = RayHitsBox( *ray, cm.triBvh[rIdx].mins, cm.triBvh[rIdx].maxs, tw->trace.fraction, tR );
+				if ( hitL && hitR )
+				{
+					if ( tL <= tR )
+					{
+						stack[sp++] = { rIdx, tR };
+						stack[sp++] = { lIdx, tL };
+					}
+					else
+					{
+						stack[sp++] = { lIdx, tL };
+						stack[sp++] = { rIdx, tR };
+					}
+				}
+				else if ( hitL )
+				{
+					stack[sp++] = { lIdx, tL };
+				}
+				else if ( hitR )
+				{
+					stack[sp++] = { rIdx, tR };
+				}
+			}
+			else
+			{
+				stack[sp++] = { rIdx, 0.0f };
+				stack[sp++] = { lIdx, 0.0f };
+			}
 		}
 	}
 }
@@ -896,6 +1024,8 @@ void CM_DfwTrace( clipMap_t *local, traceWork_t *tw, clipHandle_t model )
 	if ( !d )
 		return;
 
+	const SweptRay ray = MakeSweptRay( tw, 1.0f );
+
 	if ( model != 0 )
 	{
 		clipMap_t *modLocal = nullptr;
@@ -912,6 +1042,9 @@ void CM_DfwTrace( clipMap_t *local, traceWork_t *tw, clipHandle_t model )
 			b->checkcount = (unsigned short)modLocal->checkcount;
 			if ( !( b->contents & tw->contents ) )
 				continue;
+			float bt = 0.0f;
+			if ( !RayHitsBox( ray, b->bounds[0], b->bounds[1], tw->trace.fraction, bt ) )
+				continue;
 			CM_TraceThroughBrush( tw, b );
 			if ( !tw->trace.fraction )
 				return;
@@ -924,7 +1057,7 @@ void CM_DfwTrace( clipMap_t *local, traceWork_t *tw, clipHandle_t model )
 				const size_t mi = (size_t)( first + k );
 				if ( mi < modLocal->dfw->colMeshes.size() )
 				{
-					TraceThroughColMesh( tw, modLocal->dfw->colMeshes[mi], false );
+					TraceThroughColMesh( tw, modLocal->dfw->colMeshes[mi], false, &ray );
 					if ( !tw->trace.fraction )
 						return;
 				}
@@ -933,38 +1066,72 @@ void CM_DfwTrace( clipMap_t *local, traceWork_t *tw, clipHandle_t model )
 		return;
 	}
 
-	// World brushes via brushBvh
+	struct StackEntry { uint32_t idx; float tEnter; };
+
+	// World brushes via brushBvh (swept-AABB ray-slab + near-child-first pruning)
 	if ( !d->brushBvh.empty() )
 	{
-		uint32_t stack[128];
-		uint32_t sp = 0;
-		stack[sp++] = 0;
-		while ( sp > 0 )
+		float rootT = 0.0f;
+		if ( RayHitsBox( ray, d->brushBvh[0].mins, d->brushBvh[0].maxs, tw->trace.fraction, rootT ) )
 		{
-			const dfw::BvhNode& node = d->brushBvh[stack[--sp]];
-			if ( !BoxesOverlap( tw->bounds[0], tw->bounds[1], node.mins, node.maxs ) )
-				continue;
-			if ( node.left < 0 )
+			StackEntry stack[128];
+			uint32_t sp = 0;
+			stack[sp++] = { 0u, rootT };
+			while ( sp > 0 )
 			{
-				const uint32_t first = (uint32_t)( ~node.left );
-				const uint32_t count = (uint32_t)node.right;
-				for ( uint32_t i = 0; i < count; ++i )
+				const StackEntry cur = stack[--sp];
+				if ( cur.tEnter > tw->trace.fraction )
+					continue;
+				const dfw::BvhNode& node = d->brushBvh[cur.idx];
+				if ( node.left < 0 )
 				{
-					cbrush_t *b = &local->brushes[d->brushOrder[first + i]];
-					if ( b->checkcount == local->checkcount )
-						continue;
-					b->checkcount = (unsigned short)local->checkcount;
-					if ( !( b->contents & tw->contents ) )
-						continue;
-					CM_TraceThroughBrush( tw, b );
-					if ( !tw->trace.fraction )
-						return;
+					const uint32_t first = (uint32_t)( ~node.left );
+					const uint32_t count = (uint32_t)node.right;
+					for ( uint32_t i = 0; i < count; ++i )
+					{
+						cbrush_t *b = &local->brushes[d->brushOrder[first + i]];
+						if ( b->checkcount == local->checkcount )
+							continue;
+						b->checkcount = (unsigned short)local->checkcount;
+						if ( !( b->contents & tw->contents ) )
+							continue;
+						float bt = 0.0f;
+						if ( !RayHitsBox( ray, b->bounds[0], b->bounds[1], tw->trace.fraction, bt ) )
+							continue;
+						CM_TraceThroughBrush( tw, b );
+						if ( !tw->trace.fraction )
+							return;
+					}
 				}
-			}
-			else if ( sp + 2 <= 128 )
-			{
-				stack[sp++] = (uint32_t)node.right;
-				stack[sp++] = (uint32_t)node.left;
+				else if ( sp + 2 <= 128 )
+				{
+					const uint32_t lIdx = (uint32_t)node.left;
+					const uint32_t rIdx = (uint32_t)node.right;
+					float tL = 0.0f, tR = 0.0f;
+					const bool hitL = RayHitsBox( ray, d->brushBvh[lIdx].mins, d->brushBvh[lIdx].maxs, tw->trace.fraction, tL );
+					const bool hitR = RayHitsBox( ray, d->brushBvh[rIdx].mins, d->brushBvh[rIdx].maxs, tw->trace.fraction, tR );
+					if ( hitL && hitR )
+					{
+						if ( tL <= tR )
+						{
+							stack[sp++] = { rIdx, tR };
+							stack[sp++] = { lIdx, tL };
+						}
+						else
+						{
+							stack[sp++] = { lIdx, tL };
+							stack[sp++] = { rIdx, tR };
+						}
+					}
+					else if ( hitL )
+					{
+						stack[sp++] = { lIdx, tL };
+					}
+					else if ( hitR )
+					{
+						stack[sp++] = { rIdx, tR };
+					}
+				}
 			}
 		}
 	}
@@ -972,29 +1139,58 @@ void CM_DfwTrace( clipMap_t *local, traceWork_t *tw, clipHandle_t model )
 	// World collision meshes (tessellated patches + authored colmeshes) via meshBvh
 	if ( !d->meshBvh.empty() )
 	{
-		uint32_t stack[128];
-		uint32_t sp = 0;
-		stack[sp++] = 0;
-		while ( sp > 0 )
+		float rootT = 0.0f;
+		if ( RayHitsBox( ray, d->meshBvh[0].mins, d->meshBvh[0].maxs, tw->trace.fraction, rootT ) )
 		{
-			const dfw::BvhNode& node = d->meshBvh[stack[--sp]];
-			if ( !BoxesOverlap( tw->bounds[0], tw->bounds[1], node.mins, node.maxs ) )
-				continue;
-			if ( node.left < 0 )
+			StackEntry stack[128];
+			uint32_t sp = 0;
+			stack[sp++] = { 0u, rootT };
+			while ( sp > 0 )
 			{
-				const uint32_t first = (uint32_t)( ~node.left );
-				const uint32_t count = (uint32_t)node.right;
-				for ( uint32_t i = 0; i < count; ++i )
+				const StackEntry cur = stack[--sp];
+				if ( cur.tEnter > tw->trace.fraction )
+					continue;
+				const dfw::BvhNode& node = d->meshBvh[cur.idx];
+				if ( node.left < 0 )
 				{
-					TraceThroughColMesh( tw, d->colMeshes[d->meshOrder[first + i]], false );
-					if ( !tw->trace.fraction )
-						return;
+					const uint32_t first = (uint32_t)( ~node.left );
+					const uint32_t count = (uint32_t)node.right;
+					for ( uint32_t i = 0; i < count; ++i )
+					{
+						TraceThroughColMesh( tw, d->colMeshes[d->meshOrder[first + i]], false, &ray );
+						if ( !tw->trace.fraction )
+							return;
+					}
 				}
-			}
-			else if ( sp + 2 <= 128 )
-			{
-				stack[sp++] = (uint32_t)node.right;
-				stack[sp++] = (uint32_t)node.left;
+				else if ( sp + 2 <= 128 )
+				{
+					const uint32_t lIdx = (uint32_t)node.left;
+					const uint32_t rIdx = (uint32_t)node.right;
+					float tL = 0.0f, tR = 0.0f;
+					const bool hitL = RayHitsBox( ray, d->meshBvh[lIdx].mins, d->meshBvh[lIdx].maxs, tw->trace.fraction, tL );
+					const bool hitR = RayHitsBox( ray, d->meshBvh[rIdx].mins, d->meshBvh[rIdx].maxs, tw->trace.fraction, tR );
+					if ( hitL && hitR )
+					{
+						if ( tL <= tR )
+						{
+							stack[sp++] = { rIdx, tR };
+							stack[sp++] = { lIdx, tL };
+						}
+						else
+						{
+							stack[sp++] = { lIdx, tL };
+							stack[sp++] = { rIdx, tR };
+						}
+					}
+					else if ( hitL )
+					{
+						stack[sp++] = { lIdx, tL };
+					}
+					else if ( hitR )
+					{
+						stack[sp++] = { rIdx, tR };
+					}
+				}
 			}
 		}
 	}

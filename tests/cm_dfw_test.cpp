@@ -164,8 +164,11 @@ cmodel_t* CM_ClipHandleToModel(clipHandle_t handle, clipMap_t** clipMap)
 	return &gActiveClipMap->cmodels[handle];
 }
 
+int gBrushTraceCalls = 0;
+
 void CM_TraceThroughBrush(traceWork_t* tw, cbrush_t* brush)
 {
+	++gBrushTraceCalls;
 	float enterFrac = -1.0f;
 	float leaveFrac = 1.0f;
 	cplane_t* clipplane = nullptr;
@@ -520,12 +523,116 @@ void TestPerSideBrushSurfaceFlagsAndTraceInvariance()
 	FreeZoneAllocs();
 }
 
+void TestDiagonalRaySlabPruning()
+{
+	// 16x16 grid of 32x32 pillars across [0..2048] x [0..2048], leaving a clean
+	// diagonal corridor along y = x except for a near pillar at (128, 128) and
+	// a far wall at x = 1984. A diagonal ray's raw AABB overlaps all 256 brushes,
+	// so ray-slab + near-child-first BVH pruning must test only a tiny fraction.
+	df3convert::LevelSource src;
+	src.materials.push_back({ "texture/wall", 0x0010u, 1u });
+
+	auto addBoxBrush = [&](float x0, float y0, float z0, float x1, float y1, float z1) {
+		const uint32_t pBase = (uint32_t)src.planes.size();
+		src.planes.push_back({ { -1, 0, 0 }, -x0 });
+		src.planes.push_back({ {  1, 0, 0 },  x1 });
+		src.planes.push_back({ { 0, -1, 0 }, -y0 });
+		src.planes.push_back({ { 0,  1, 0 },  y1 });
+		src.planes.push_back({ { 0, 0, -1 }, -z0 });
+		src.planes.push_back({ { 0, 0,  1 },  z1 });
+		const uint32_t sBase = (uint32_t)src.brushSides.size();
+		for (uint32_t k = 0; k < 6; ++k)
+			src.brushSides.push_back({ pBase + k, 0x0010u, 0 });
+		dfw::ColBrush b;
+		b.firstSide = sBase;
+		b.sideCount = 6;
+		b.contentFlags = CONTENTS_SOLID;
+		b.mins[0] = x0; b.mins[1] = y0; b.mins[2] = z0;
+		b.maxs[0] = x1; b.maxs[1] = y1; b.maxs[2] = z1;
+		src.brushes.push_back(b);
+	};
+
+	for (int gx = 0; gx < 16; ++gx)
+	{
+		for (int gy = 0; gy < 16; ++gy)
+		{
+			if (gx == gy && gx != 1)
+				continue; // keep diagonal lane open except near blocker at (1, 1)
+			const float x0 = gx * 128.0f + 16.0f;
+			const float y0 = gy * 128.0f + 16.0f;
+			addBoxBrush(x0, y0, 0.0f, x0 + 32.0f, y0 + 32.0f, 128.0f);
+		}
+	}
+	// Far wall at x = 1984 across the whole diagonal.
+	addBoxBrush(1984.0f, 0.0f, 0.0f, 2016.0f, 2048.0f, 128.0f);
+
+	df3convert::ModelBrushRange m0;
+	m0.firstBrush = 0;
+	m0.brushCount = (uint32_t)src.brushes.size();
+	m0.contents = CONTENTS_SOLID;
+	m0.mins[0] = 0; m0.mins[1] = 0; m0.mins[2] = 0;
+	m0.maxs[0] = 2048; m0.maxs[1] = 2048; m0.maxs[2] = 128;
+	src.models.push_back(m0);
+
+	const float p0[3] = { 0, 0, 0 }, p1[3] = { 2048, 0, 0 }, p2[3] = { 2048, 2048, 0 }, p3[3] = { 0, 2048, 0 };
+	const float up[3] = { 0, 0, 1 };
+	src.meshes = { MakeQuad("floor", "texture/wall", p0, p1, p2, p3, up, 0) };
+
+	dfw::World world;
+	df3convert::CompileOptions opt;
+	std::string err;
+	Check(df3convert::CompileLevel(src, 99u, opt, world, nullptr, err), "CompileLevel diagonal pruning grid");
+
+	clipMap_t cm;
+	Check(LoadWorldIntoClipMap(world, cm), "load diagonal pruning grid");
+
+	// 1. Diagonal point ray blocked by near pillar at [144..176, 144..176]:
+	// must hit x=144 and test <= 24 brushes out of 242.
+	const float start1[3] = { 32, 32, 64 };
+	const float end1[3] = { 2040, 2040, 64 };
+	const float zero[3] = { 0, 0, 0 };
+	trace_t tr1;
+	gBrushTraceCalls = 0;
+	RunDfwTrace(cm, tr1, start1, end1, zero, zero, 0, CONTENTS_SOLID);
+	Check(tr1.fraction < 0.1f && std::fabs(tr1.endpos[0] - 144.0f) < 1.0f,
+		  "diagonal point ray hits near pillar at x=144");
+	Check(gBrushTraceCalls <= 24,
+		  "near-first ray-slab BVH prunes far brushes on diagonal ray");
+
+	// 2. Diagonal ray starting PAST near pillar (220, 220) to (2040, 2040):
+	// must travel all the way down the open diagonal corridor to far wall x=1984
+	// while still pruning off-diagonal pillars (< 40 brushes out of 242).
+	const float start2[3] = { 220, 220, 64 };
+	trace_t tr2;
+	gBrushTraceCalls = 0;
+	RunDfwTrace(cm, tr2, start2, end1, zero, zero, 0, CONTENTS_SOLID);
+	Check(tr2.fraction < 1.0f && std::fabs(tr2.endpos[0] - 1984.0f) < 1.0f,
+		  "diagonal ray down open corridor hits far wall x=1984");
+	Check(gBrushTraceCalls <= 40,
+		  "ray-slab BVH prunes off-diagonal pillars on long open diagonal ray");
+
+	// 3. Box trace (half-extent 15) grazing side of pillar at [144..176, 16..48] (gx=1, gy=0):
+	// ray center passes at y=56 (outside pillar y<=48), but box edge y=56-15=41 clips it!
+	const float start3[3] = { 32, 56, 64 };
+	const float end3[3] = { 256, 56, 64 };
+	const float mins[3] = { -15, -15, -24 };
+	const float maxs[3] = { 15, 15, 32 };
+	trace_t tr3;
+	RunDfwTrace(cm, tr3, start3, end3, mins, maxs, 0, CONTENTS_SOLID);
+	Check(tr3.fraction < 1.0f && std::fabs(tr3.endpos[0] - 129.0f) < 1.0f,
+		  "swept-AABB Minkowski padding catches grazing box-vs-brush hit at x=144-15=129");
+
+	CM_FreeDfwData(cm);
+	FreeZoneAllocs();
+}
+
 } // namespace
 
 int main()
 {
 	TestColMeshOnlyMapAndSubmodels();
 	TestPerSideBrushSurfaceFlagsAndTraceInvariance();
+	TestDiagonalRaySlabPruning();
 
 	if (gFailures != 0)
 	{
