@@ -4,7 +4,7 @@ title: "Расширить и перепоставить cinematic3 на Кор�
 status: pending
 effort: m
 tags: ["cin"]
-dependencies: ["CAM-01", "CAM-03", "FX-03"]
+dependencies: ["CAM-01", "CAM-03"]
 ---
 
 ## Задача
