@@ -462,6 +462,37 @@ void TestDflAndHalf()
 	Check(!dfl::ReadBytes(badProf.data(), badProf.size(), 0, stale, err), "DFL refuses wrong profile");
 }
 
+void TestFogVolumeDirectParams()
+{
+	// VOL-28: native FogVolume with depthForOpaque > 0 overrides legacy shader fallback
+	dfw::FogVolume nativeFog;
+	nativeFog.color[0] = 0.45f;
+	nativeFog.color[1] = 0.58f;
+	nativeFog.color[2] = 0.72f;
+	nativeFog.depthForOpaque = 2400.0f;
+	const float legacyCol[3] = { 0.10f, 0.20f, 0.30f };
+	float outCol[3] = { 0.0f, 0.0f, 0.0f };
+	float outDepth = 0.0f;
+
+	const bool usedNative = dfw::ResolveFogVolumeParams(nativeFog, legacyCol, 512.0f, outCol, outDepth);
+	Check(usedNative, "VOL-28 native FogVolume reports direct resolution");
+	Check(std::fabs(outCol[0] - 0.45f) < 1e-5f &&
+			  std::fabs(outCol[1] - 0.58f) < 1e-5f &&
+			  std::fabs(outCol[2] - 0.72f) < 1e-5f,
+		  "VOL-28 direct FogVolume uses native RGB color");
+	Check(std::fabs(outDepth - 2400.0f) < 1e-3f,
+		  "VOL-28 direct FogVolume uses native depthForOpaque");
+
+	// Legacy DFW FogVolume with depthForOpaque <= 0 falls back cleanly to shader fogParms
+	dfw::FogVolume legacyFog;
+	legacyFog.material = "textures/legacy/fog";
+	legacyFog.depthForOpaque = 0.0f;
+	const bool usedNativeLegacy = dfw::ResolveFogVolumeParams(legacyFog, legacyCol, 512.0f, outCol, outDepth);
+	Check(!usedNativeLegacy, "VOL-28 zero-depth FogVolume falls back to shader fogParms");
+	Check(std::fabs(outCol[0] - 0.10f) < 1e-5f && std::fabs(outDepth - 512.0f) < 1e-3f,
+		  "VOL-28 fallback copies shader color and depth");
+}
+
 } // namespace
 
 int main()
@@ -470,6 +501,7 @@ int main()
 	TestDfwRefusals();
 	TestBvhExactness();
 	TestDflAndHalf();
+	TestFogVolumeDirectParams();
 
 	if (gFailures != 0)
 	{

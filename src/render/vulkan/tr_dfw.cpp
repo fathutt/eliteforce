@@ -708,19 +708,41 @@ qboolean R_TryLoadDfwWorldMap( const char *name, world_t &worldData, int index )
 		UploadDflLighting( dflPath, w.info.geometryHash, worldData );
 	}
 
-	// 3. Fogs (+1 slot for fog 0 = "no fog", matches R_LoadFogs convention)
+	// 3. Fogs (+1 slot for fog 0 = "no fog", +2 spare slots: live `fog` look-dev + nightvision)
 	worldData.numfogs = (int)w.fogs.size() + 1;
-	worldData.fogs = (fog_t *)R_Hunk_Alloc( (size_t)( worldData.numfogs + 1 ) * sizeof( fog_t ), h_low );
+	worldData.fogs = (fog_t *)R_Hunk_Alloc( (size_t)( worldData.numfogs + 2 ) * sizeof( fog_t ), h_low );
 	worldData.globalFog = ( w.globalFog >= 0 && w.globalFog < (int)w.fogs.size() ) ? ( w.globalFog + 1 ) : -1;
 	for ( size_t i = 0; i < w.fogs.size(); ++i )
 	{
 		const auto &sf = w.fogs[i];
 		fog_t &df = worldData.fogs[i + 1];
-		shader_t *fsh = R_FindShader( sf.material.c_str(), lightmapsNone, stylesDefault, qtrue );
-		df.parms = fsh->fogParms;
+
+		// VOL-28: read color & depthForOpaque directly from dfw::FogVolume when
+		// present; only touch legacy R_FindShader(sf.material)->fogParms if unset.
+		float fbColor[3] = { 0.0f, 0.0f, 0.0f };
+		float fbDepth = 0.0f;
+		if ( sf.depthForOpaque <= 0.0f && !sf.material.empty() )
+		{
+			shader_t *fsh = R_FindShader( sf.material.c_str(), lightmapsNone, stylesDefault, qtrue );
+			if ( fsh )
+			{
+				VectorCopy( fsh->fogParms.color, fbColor );
+				fbDepth = fsh->fogParms.depthForOpaque;
+			}
+		}
+		dfw::ResolveFogVolumeParams( sf, fbColor, fbDepth, df.parms.color, df.parms.depthForOpaque );
+
 		df.colorInt = ColorBytes4( df.parms.color[0] * tr.identityLight, df.parms.color[1] * tr.identityLight,
 								   df.parms.color[2] * tr.identityLight, 1.0f );
-		df.tcScale = ( df.parms.depthForOpaque > 0.0f ) ? ( 1.0f / ( df.parms.depthForOpaque * 8.0f ) ) : 0.0f;
+		for ( int c = 0; c < 4; ++c )
+		{
+			const unsigned byteVal = ( df.colorInt >> ( c * 8 ) ) & 255u;
+			df.colorRGBA[c] = (unsigned char)byteVal;
+			df.color[c] = (float)byteVal / 255.0f;
+		}
+		const float safeDepth = ( df.parms.depthForOpaque < 1.0f ) ? 1.0f : df.parms.depthForOpaque;
+		df.tcScale = 1.0f / ( safeDepth * 8.0f );
+		df.originalBrushNumber = ( worldData.globalFog == (int)i + 1 ) ? -1 : (int)i;
 		VectorCopy( sf.mins, df.bounds[0] );
 		VectorCopy( sf.maxs, df.bounds[1] );
 		df.hasSurface = sf.hasSurface ? qtrue : qfalse;
@@ -1317,6 +1339,128 @@ image_t *R_DfwGetSkyCube( const world_t *world )
 	if ( !world || !world->dfw || !world->dfw->hasSky )
 		return nullptr;
 	return world->dfw->skyCube;
+}
+
+qboolean R_DfwGetSkyParams( const world_t *world,
+							vec3_t outSunDir,
+							vec3_t outSunColor,
+							vec3_t outZenithColor,
+							vec3_t outHorizonColor,
+							float *outCloudHeight )
+{
+	if ( !world || !world->dfw || !world->dfw->hasSky )
+		return qfalse;
+	const dfw::SkyData &s = world->dfw->sky;
+	if ( outSunDir )
+		VectorCopy( s.sunDir, outSunDir );
+	if ( outSunColor )
+		VectorCopy( s.sunColor, outSunColor );
+	if ( outZenithColor )
+		VectorCopy( s.zenithColor, outZenithColor );
+	if ( outHorizonColor )
+		VectorCopy( s.horizonColor, outHorizonColor );
+	if ( outCloudHeight )
+		*outCloudHeight = s.cloudHeight;
+	return qtrue;
+}
+
+void R_FogCommand_f( void )
+{
+	if ( !tr.world || !tr.world->fogs )
+	{
+		CL_RefPrintf( PRINT_ALL, "fog: no world loaded\n" );
+		return;
+	}
+
+	const int argc = Cmd_Argc();
+	if ( argc <= 1 )
+	{
+		CL_RefPrintf( PRINT_ALL, "fog: %d volume(s), globalFog=%d\n", tr.world->numfogs - 1, tr.world->globalFog );
+		for ( int i = 1; i < tr.world->numfogs; ++i )
+		{
+			const fog_t &f = tr.world->fogs[i];
+			CL_RefPrintf( PRINT_ALL, "  [%d] rgb=(%.3f %.3f %.3f) depth=%.1f hasSurface=%d plane=(%.2f %.2f %.2f %.1f)\n",
+						  i, f.parms.color[0], f.parms.color[1], f.parms.color[2], f.parms.depthForOpaque,
+						  f.hasSurface ? 1 : 0, f.surface[0], f.surface[1], f.surface[2], f.surface[3] );
+		}
+		CL_RefPrintf( PRINT_ALL, "usage: fog off | fog <r> <g> <b> <depth> [planeZ]\n" );
+		return;
+	}
+
+	if ( Q_stricmp( Cmd_Argv( 1 ), "off" ) == 0 )
+	{
+		tr.world->globalFog = -1;
+		CL_RefPrintf( PRINT_ALL, "fog: global fog disabled\n" );
+		return;
+	}
+
+	if ( argc < 5 )
+	{
+		CL_RefPrintf( PRINT_ALL, "usage: fog off | fog <r> <g> <b> <depth> [planeZ]\n" );
+		return;
+	}
+
+	const float r = Com_Clamp( 0.0f, 1.0f, (float)atof( Cmd_Argv( 1 ) ) );
+	const float g = Com_Clamp( 0.0f, 1.0f, (float)atof( Cmd_Argv( 2 ) ) );
+	const float b = Com_Clamp( 0.0f, 1.0f, (float)atof( Cmd_Argv( 3 ) ) );
+	const float depth = std::max( 1.0f, (float)atof( Cmd_Argv( 4 ) ) );
+
+	int slot = tr.world->globalFog;
+	if ( slot <= 0 || slot >= tr.world->numfogs )
+	{
+		if ( tr.world->dfw != nullptr && tr.world->numfogs < 16 )
+		{
+			// tr_dfw allocates (numfogs + 2) slots so one look-dev slot is always available.
+			slot = tr.world->numfogs;
+			tr.world->numfogs++;
+			tr.world->globalFog = slot;
+		}
+		else if ( tr.world->numfogs > 1 )
+		{
+			slot = 1;
+			tr.world->globalFog = slot;
+		}
+		else
+		{
+			CL_RefPrintf( PRINT_ALL, "fog: no fog slot available on this map\n" );
+			return;
+		}
+	}
+
+	fog_t &df = tr.world->fogs[slot];
+	df.originalBrushNumber = -1;
+	df.bounds[0][0] = df.bounds[0][1] = df.bounds[0][2] = MIN_WORLD_COORD;
+	df.bounds[1][0] = df.bounds[1][1] = df.bounds[1][2] = MAX_WORLD_COORD;
+	df.parms.color[0] = r;
+	df.parms.color[1] = g;
+	df.parms.color[2] = b;
+	df.parms.depthForOpaque = depth;
+	df.colorInt = ColorBytes4( r * tr.identityLight, g * tr.identityLight, b * tr.identityLight, 1.0f );
+	for ( int c = 0; c < 4; ++c )
+	{
+		const unsigned byteVal = ( df.colorInt >> ( c * 8 ) ) & 255u;
+		df.colorRGBA[c] = (unsigned char)byteVal;
+		df.color[c] = (float)byteVal / 255.0f;
+	}
+	df.tcScale = 1.0f / ( depth * 8.0f );
+	if ( argc >= 6 )
+	{
+		const float planeZ = (float)atof( Cmd_Argv( 5 ) );
+		df.hasSurface = qtrue;
+		df.surface[0] = 0.0f;
+		df.surface[1] = 0.0f;
+		df.surface[2] = 1.0f;
+		df.surface[3] = planeZ;
+		CL_RefPrintf( PRINT_ALL, "fog: slot %d rgb=(%.3f %.3f %.3f) depth=%.1f heightPlaneZ=%.1f\n",
+					  slot, r, g, b, depth, planeZ );
+	}
+	else
+	{
+		df.hasSurface = qfalse;
+		df.surface[0] = df.surface[1] = df.surface[2] = df.surface[3] = 0.0f;
+		CL_RefPrintf( PRINT_ALL, "fog: slot %d rgb=(%.3f %.3f %.3f) depth=%.1f (global)\n",
+					  slot, r, g, b, depth );
+	}
 }
 
 qboolean R_DfwSampleLightmap( const world_t &worldData, int lmIndex, float u, float v, vec3_t outRgb )

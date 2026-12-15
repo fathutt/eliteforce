@@ -311,6 +311,32 @@ struct FogVolume
 	float depthForOpaque = 0.0f;
 };
 
+// VOL-28: Resolve effective fog color and depthForOpaque from a native DFW
+// FogVolume without requiring legacy shader fogParms. Returns true when native
+// FogVolume parameters were used directly, false when falling back to shader.
+inline bool ResolveFogVolumeParams(const FogVolume& src,
+								   const float fallbackColor[3],
+								   float fallbackDepth,
+								   float outColor[3],
+								   float& outDepth)
+{
+	if (src.depthForOpaque > 0.0f)
+	{
+		for (int c = 0; c < 3; ++c)
+		{
+			const float v = src.color[c];
+			outColor[c] = (v < 0.0f) ? 0.0f : (v > 1.0f ? 1.0f : v);
+		}
+		outDepth = src.depthForOpaque;
+		return true;
+	}
+	outColor[0] = fallbackColor ? fallbackColor[0] : 0.0f;
+	outColor[1] = fallbackColor ? fallbackColor[1] : 0.0f;
+	outColor[2] = fallbackColor ? fallbackColor[2] : 0.0f;
+	outDepth = fallbackDepth;
+	return false;
+}
+
 struct Flare
 {
 	uint32_t materialIdx = 0;

@@ -37,6 +37,18 @@ void R_DfwReleaseLightmapCpuCache( world_t &worldData );
 // synthesized from sky gradient/sun parameters), or NULL if none.
 image_t *R_DfwGetSkyCube( const world_t *world );
 
+// SKY-11 / PBR-51: read FMT-03 SkyData sun/horizon/cloud parameters if the
+// world provides a native DFW sky block.
+qboolean R_DfwGetSkyParams( const world_t *world,
+							vec3_t outSunDir,
+							vec3_t outSunColor,
+							vec3_t outZenithColor,
+							vec3_t outHorizonColor,
+							float *outCloudHeight );
+
+// VOL-28: live look-dev console command `fog [off | <r> <g> <b> <depth> [planeZ]]`.
+void R_FogCommand_f( void );
+
 // BVH-backed replacements for BSP node/leaf walkers when worldData.dfw != nullptr.
 int R_DfwPointCluster( const world_t *world, const vec3_t p );
 void R_DfwAddWorldSurfaces( world_t *world, void (*addSurfFn)( msurface_t *surf ) );

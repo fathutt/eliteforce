@@ -2207,6 +2207,8 @@ extern cvar_t	*r_lodscale;
 extern cvar_t	*r_inGameVideo;				// controls whether in game video should be draw
 extern cvar_t	*r_fastsky;				// controls whether sky should be cleared or drawn
 extern cvar_t	*r_drawSun;				// controls drawing of sun quad
+extern cvar_t	*r_skyClouds;			// SKY-11: 2.5D procedural drifting clouds in skycube.frag
+extern cvar_t	*r_skySun;				// PBR-51: analytical HDR sun disc + Mie corona in skycube.frag
 extern cvar_t	*r_dynamiclight;		// dynamic lights enabled/disabled
 // rjr - removed for hacking
 
@@ -3219,6 +3221,7 @@ qboolean ShaderHashTableExists(void);
 // Vulkan
 void		RB_AddDrawItem( Pass *pass, const DrawItem& drawItem );
 void		RB_AddDrawItemUniformBinding( DrawItem &item, const trRefEntity_t *refEntity );
+uint32_t	vk_push_uniform_global( const vkUniformGlobal_t *uniform );
 void		RB_AddDrawItemVertexBinding( DrawItem &item );
 void		RB_AddDrawItemIndexBinding( DrawItem &item );
 

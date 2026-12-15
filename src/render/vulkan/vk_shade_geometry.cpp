@@ -2065,7 +2065,7 @@ static uint32_t vk_push_uniform( const vkUniform_t *uniform )
 	return offset;
 }
 
-static uint32_t vk_push_uniform_global( const vkUniformGlobal_t *uniform ) {
+uint32_t vk_push_uniform_global( const vkUniformGlobal_t *uniform ) {
 	uint32_t ring = (uint32_t)vk.cmd->vertex_buffer_offset;
 	uint32_t new_size = (uint32_t)vk.geometry_buffer_size_new;
 	uint32_t out_off = 0u;

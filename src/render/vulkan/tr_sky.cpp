@@ -188,6 +188,71 @@ static void DrawSkyFullscreen( image_t *cube )
 	vk_select_texture( 0 );
 	vk_bind( cube );
 
+	// SKY-11 + PBR-51: upload per-view sky dome parameters (2.5D drifting clouds
+	// and analytical HDR sun disc + Mie corona) via vkUniformGlobal_t.
+	{
+		vkUniformGlobal_t skyGlobal;
+		Com_Memset( &skyGlobal, 0, sizeof( skyGlobal ) );
+
+		vec3_t dfwSunDir = { 0.0f, 0.0f, 0.0f };
+		vec3_t dfwSunCol = { 0.0f, 0.0f, 0.0f };
+		vec3_t dfwZenith = { 0.0f, 0.0f, 0.0f };
+		vec3_t dfwHorizon = { 0.0f, 0.0f, 0.0f };
+		float dfwCloudHeight = 512.0f;
+		const qboolean hasDfwSky = R_DfwGetSkyParams(
+			tr.world, dfwSunDir, dfwSunCol, dfwZenith, dfwHorizon, &dfwCloudHeight );
+
+		vec3_t sunDir = { 0.40f, 0.75f, 0.53f };
+		vec3_t sunCol = { 1.0f, 0.96f, 0.90f };
+		qboolean hasSun = qfalse;
+		if ( hasDfwSky && VectorLength( dfwSunDir ) > 0.2f &&
+			 ( dfwSunCol[0] > 0.0f || dfwSunCol[1] > 0.0f || dfwSunCol[2] > 0.0f ) ) {
+			VectorCopy( dfwSunDir, sunDir );
+			VectorNormalize( sunDir );
+			VectorCopy( dfwSunCol, sunCol );
+			hasSun = qtrue;
+		} else if ( VectorLength( tr.sunDirection ) > 0.5f &&
+					( tr.sunLight[0] > 0.0f || tr.sunLight[1] > 0.0f || tr.sunLight[2] > 0.0f ) ) {
+			VectorCopy( tr.sunDirection, sunDir );
+			VectorNormalize( sunDir );
+			VectorScale( tr.sunLight, 1.0f / 255.0f, sunCol );
+			hasSun = qtrue;
+		} else {
+			VectorNormalize( sunDir );
+		}
+
+		// Normalise sun tint so the peak channel is 1.0 (shader scales HDR radiance).
+		const float maxCol = MAX( sunCol[0], MAX( sunCol[1], sunCol[2] ) );
+		if ( maxCol > 1e-4f ) {
+			sunCol[0] /= maxCol;
+			sunCol[1] /= maxCol;
+			sunCol[2] /= maxCol;
+		}
+
+		const int sunMode = r_skySun ? r_skySun->integer : 1;
+		const int cloudMode = r_skyClouds ? r_skyClouds->integer : 1;
+
+		if ( ( sunMode == 1 && hasDfwSky && hasSun ) || sunMode >= 2 ) {
+			VectorCopy( sunDir, skyGlobal.skySunDir );
+			skyGlobal.skySunDir[3] = 0.015f; // ~0.86 deg solar disc half-angle
+			VectorCopy( sunCol, skyGlobal.skySunColor );
+			skyGlobal.skySunColor[3] = 1.0f; // Mie corona & aureole scale
+		}
+
+		if ( ( cloudMode == 1 && hasDfwSky ) || cloudMode >= 2 ) {
+			if ( skyGlobal.skySunDir[3] == 0.0f ) {
+				VectorCopy( sunDir, skyGlobal.skySunDir );
+				VectorCopy( sunCol, skyGlobal.skySunColor );
+			}
+			skyGlobal.skyCloudParams[0] = 0.34f; // subtle high-altitude coverage
+			skyGlobal.skyCloudParams[1] = backEnd.refdef.floatTime;
+			skyGlobal.skyCloudParams[2] = ( dfwCloudHeight > 64.0f ) ? Com_Clamp( 0.45f, 1.6f, 512.0f / dfwCloudHeight * 0.78f ) : 0.78f;
+			skyGlobal.skyCloudParams[3] = 1.15f; // silver-lining scattering weight
+		}
+
+		vk_push_uniform_global( &skyGlobal );
+	}
+
 	{
 		DrawItem item = {};
 		item.pipeline = R_SkyFullscreenPipeline();
@@ -777,6 +842,13 @@ void RB_StageIteratorBackdrop( void )
 		// nothing at all - which survives only because whatever was bound
 		// before is still bound.
 		item.reset_uniform = qtrue;
+
+		// Space/starbox backdrops use skycube.frag without atmospheric clouds/sun.
+		{
+			vkUniformGlobal_t backdropGlobal;
+			Com_Memset( &backdropGlobal, 0, sizeof( backdropGlobal ) );
+			vk_push_uniform_global( &backdropGlobal );
+		}
 
 		RB_AddDrawItemIndexBinding( item );
 		RB_AddDrawItemVertexBinding( item );

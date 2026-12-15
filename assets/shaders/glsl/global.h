@@ -337,7 +337,7 @@ STRUCT (
     INT	    ( type )
 , vktcGen_t )
 
-#if defined(GLOBAL_SHADER_C) || defined(PER_PIXEL_LIGHTING) || defined(USE_LIGHT_VECTOR) || defined(USE_VBO_MODEL) || defined(IS_REFRACTION_GLSL) || defined(IS_GEN_FRAG_GLSL) || defined(IS_LIQUID_GLSL)
+#if defined(GLOBAL_SHADER_C) || defined(PER_PIXEL_LIGHTING) || defined(USE_LIGHT_VECTOR) || defined(USE_VBO_MODEL) || defined(IS_REFRACTION_GLSL) || defined(IS_GEN_FRAG_GLSL) || defined(IS_LIQUID_GLSL) || defined(IS_SKY_GLSL)
     #define TCMOD_T(n)          vktcMod_t n;
     #define TCGEN_T(n)          vktcGen_t n;
     #define BUMDLE_T(n)         vkBundle_t n;
@@ -478,6 +478,14 @@ STRUCT (
 		// Per-pixel subsurface scattering (PBR-12): rgb linear scatter tint,
 		// w strength (0 disables SSS with zero effect on opaque dielectric/metal).
 		VEC4				( sssParams )
+		// Procedural sky dome overlays in skycube.frag (SKY-11 + PBR-51):
+		// skySunDir:      xyz unit vector toward sun, w disc angular radius (0 = off).
+		// skySunColor:    rgb linear HDR sun tint, w corona/aureole strength.
+		// skyCloudParams: x coverage (0 = off), y drift time (s), z UV scale,
+		//                 w Henyey-Greenstein silver-lining strength.
+		VEC4				( skySunDir )
+		VEC4				( skySunColor )
+		VEC4				( skyCloudParams )
     , vkUniformGlobal_t )
 
     #undef TCMOD_T

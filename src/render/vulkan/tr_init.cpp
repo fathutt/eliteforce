@@ -52,6 +52,8 @@ cvar_t	*r_skipBackEnd;
 cvar_t	*r_inGameVideo;
 cvar_t	*r_fastsky;
 cvar_t	*r_drawSun;
+cvar_t	*r_skyClouds;
+cvar_t	*r_skySun;
 cvar_t	*r_dynamiclight;
 // rjr - removed for hacking
 
@@ -857,6 +859,7 @@ static consoleCommand_t	commands[] = {
 	{ "screenshot_tga",		R_ScreenShot_f },
 	{ "gfxinfo",			GfxInfo_f },
 	{ "r_we",				R_WorldEffect_f },
+	{ "fog",				R_FogCommand_f },
 	//{ "imagecacheinfo",		RE_RegisterImages_Info_f },
 	{ "modellist",			R_Modellist_f },
 	//{ "modelcacheinfo",		RE_RegisterModels_Info_f },
@@ -1571,6 +1574,10 @@ void R_Register( void )
 			"show one term of the lighting instead of the frame; \"debugview\" lists them" },
 		{ &r_skyCubemap, "r_skyCubemap", "1", CVAR_ARCHIVE_ND | CVAR_LATCH,
 			"gather the six sky faces into one cubemap; 0 keeps the six-quad box" },
+		{ &r_skyClouds, "r_skyClouds", "1", CVAR_ARCHIVE_ND,
+			"2.5D procedural drifting sky clouds: 0 off, 1 DFW skies, 2 force on all skies", 0, 2, qtrue },
+		{ &r_skySun, "r_skySun", "1", CVAR_ARCHIVE_ND,
+			"analytical HDR sun disc and Mie corona in sky shader: 0 off, 1 auto, 2 force", 0, 2, qtrue },
 		{ &r_debugSort, "r_debugSort", "0", CVAR_CHEAT, "draw only surfaces at or below this sort key, which is how a sorting question gets an answer" },
 		// NOT LATCHED, AND IT NEVER NEEDED TO BE. Every read of this cvar is
 		// in a frame: R_AddWorldSurface asks it per surface per frame, the
