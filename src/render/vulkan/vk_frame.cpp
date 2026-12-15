@@ -841,7 +841,7 @@ static void vk_refraction_extract_copy( VkCommandBuffer cmd )
 		region.srcOffsets[1].z = 1;
 		region.dstSubresource = region.srcSubresource;
 		region.dstOffsets[0] = { 0, 0, 0 };
-		region.dstOffsets[1] = { gls.captureWidth / REFRACTION_EXTRACT_SCALE, gls.captureHeight / REFRACTION_EXTRACT_SCALE, 1 };
+		region.dstOffsets[1] = { glConfig.vidWidth / REFRACTION_EXTRACT_SCALE, glConfig.vidHeight / REFRACTION_EXTRACT_SCALE, 1 };
 
 		vkCmdBlitImage( cmd, srcImage,
 			VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, dstImage,
@@ -875,8 +875,8 @@ static void vk_refraction_extract_copy( VkCommandBuffer cmd )
 	// become a transfer source while level i is still a transfer destination.
 	{
 		uint32_t level;
-		int32_t	 w = gls.captureWidth / REFRACTION_EXTRACT_SCALE;
-		int32_t	 h = gls.captureHeight / REFRACTION_EXTRACT_SCALE;
+		int32_t	 w = glConfig.vidWidth / REFRACTION_EXTRACT_SCALE;
+		int32_t	 h = glConfig.vidHeight / REFRACTION_EXTRACT_SCALE;
 
 		for ( level = 1; level < vk.refraction_extract_mips; level++ )
 		{
@@ -918,8 +918,8 @@ void vk_refraction_extract( void )
 {
 	// An island's image (RG-04): nothing in it is wanted, and the memory was
 	// last used by some other island's image.
-	vkScreenImage_t extract = vk_screen_written( "refraction extract", vk.refraction_extract_image, vk.capture_format,
-		gls.captureWidth / REFRACTION_EXTRACT_SCALE, gls.captureHeight / REFRACTION_EXTRACT_SCALE );
+	vkScreenImage_t extract = vk_screen_written( "refraction extract", vk.refraction_extract_image, vk.color_format,
+		glConfig.vidWidth / REFRACTION_EXTRACT_SCALE, glConfig.vidHeight / REFRACTION_EXTRACT_SCALE );
 	extract.layout = VK_IMAGE_LAYOUT_UNDEFINED;
 	extract.lastStage = VK_ISLAND_SRC_STAGES;
 	extract.lastAccess = VK_ISLAND_SRC_ACCESS;

@@ -65,6 +65,26 @@ struct Document;
 // Returns true if the material specified a liquid kind or any liquid_* override.
 bool ExtractLiquidParams(const Document& doc, LiquidParams& out, std::vector<std::string>& warnings);
 
+// Typed physical glass parameters (PBR-60).
+// Parsed directly from .dfm AST without lowering through legacy Q3 .shader text.
+struct GlassParams
+{
+	float ior;
+	float thickness;
+	float roughness;
+	float fresnel;
+	float opacity;
+	float specular;
+	float tint[3];
+};
+
+// Returns calibrated architectural glass defaults (IOR 1.50, clean neutral-cool tint).
+GlassParams DefaultGlassParams();
+
+// Extracts typed GlassParams directly from a parsed .dfm Document.
+// Returns true if the material specified `glass` or any `glass_*` parameter.
+bool ExtractGlassParams(const Document& doc, GlassParams& out, std::vector<std::string>& warnings);
+
 // Material file header contract shared with DF2 (FMT-155 / MAT-03):
 //   line 1: @version 1
 //   line 2: @kind dfm

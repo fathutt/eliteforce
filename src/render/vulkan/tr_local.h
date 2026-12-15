@@ -952,6 +952,8 @@ typedef struct shader_s {
 	// directly from .dfm AST (bypassing ToShaderBody) or preset by liquidType.
 	df3::dfm::LiquidParams liquidParams;
 	qboolean		hasLiquidParams;
+	df3::dfm::GlassParams glassParams;
+	qboolean		hasGlassParams;
 
 	// df3DistanceField: this material's image is a field, not a picture, and
 	// the first stage is drawn with the shader that resolves one.

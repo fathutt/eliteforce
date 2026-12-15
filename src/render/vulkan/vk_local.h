@@ -215,7 +215,7 @@ typedef unsigned int uvec4_t[4];
 //#define USE_VANILLA_SHADOWFINISH
 #define USE_VK_STATS
 
-#define	REFRACTION_EXTRACT_SCALE		2
+#define	REFRACTION_EXTRACT_SCALE		1
 
 // How far a refracting surface bends what is behind it, before r_refractionScale
 // and the client's own multiplier, in the units the surface is modelled in.

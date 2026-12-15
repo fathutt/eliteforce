@@ -4122,6 +4122,24 @@ static shader_t *R_FindShaderInner( const char *name, const int *lightmapIndexes
 					}
 				}
 
+				// PBR-60: extract typed physical glass parameters directly from .dfm AST.
+				{
+					df3::dfm::GlassParams gp;
+					std::vector<std::string> gpWarn;
+					if ( df3::dfm::ExtractGlassParams( doc, gp, gpWarn ) ) {
+						shader.glassParams = gp;
+						shader.hasGlassParams = qtrue;
+						shader.useDistortion = qtrue;
+						shader.contentFlags |= CONTENTS_TRANSLUCENT;
+						if ( !shader.sort ) {
+							shader.sort = SS_SEE_THROUGH;
+						}
+					}
+					for ( const std::string &w : gpWarn ) {
+						CL_RefPrintf( PRINT_WARNING, "%s\n", w.c_str() );
+					}
+				}
+
 				{
 					const int64_t t = Sys_Nanoseconds();
 					sh = FinishShader();

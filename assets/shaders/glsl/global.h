@@ -465,6 +465,16 @@ STRUCT (
 		// under Fresnel (never brighter than the reflection), w > 0.5 marks
 		// opaque molten crust (lava, alpha = 1.0).
 		VEC4				( liquidSunColor )
+		// Physical glass (PBR-60):
+		// glassTint:     rgb linear transmission tint, w > 0.5 activates physical
+		//                glass mode (w == 0 keeps legacy distortion unchanged).
+		// glassParams:   x IOR, y base roughness, z Fresnel scale, w opacity.
+		// glassSunDir:   xyz unit vector toward sun, w direct specular scale.
+		// glassSunColor: rgb HDR sun color, w > 0.5 when normalMap is bound.
+		VEC4				( glassTint )
+		VEC4				( glassParams )
+		VEC4				( glassSunDir )
+		VEC4				( glassSunColor )
     , vkUniformGlobal_t )
 
     #undef TCMOD_T

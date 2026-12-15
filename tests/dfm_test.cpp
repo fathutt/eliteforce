@@ -277,6 +277,50 @@ void TestTypedLiquidParamsDirectFromDfm()
 	EXPECT(body.find("liquid_clarity") == std::string::npos);
 }
 
+void TestTypedGlassDfmLowering()
+{
+	const char* src =
+		"@version 1\n"
+		"@kind dfm\n"
+		"glass\n"
+		"glass_ior 1.52\n"
+		"glass_thickness 2.5\n"
+		"glass_roughness 0.05\n"
+		"glass_fresnel 1.1\n"
+		"glass_opacity 0.14\n"
+		"glass_tint 0.88 0.96 1.00\n"
+		"glass_specular 1.2\n"
+		"normal texture/coruscant_v2/glass_window_n\n";
+
+	df3::dfm::Document doc;
+	std::string err;
+	EXPECT(df3::dfm::Parse(src, doc, err));
+
+	df3::dfm::GlassParams gp;
+	std::vector<std::string> gpWarnings;
+	EXPECT(df3::dfm::ExtractGlassParams(doc, gp, gpWarnings));
+	EXPECT(gpWarnings.empty());
+	EXPECT(gp.ior > 1.51f && gp.ior < 1.53f);
+	EXPECT(gp.thickness > 2.4f && gp.thickness < 2.6f);
+	EXPECT(gp.roughness > 0.04f && gp.roughness < 0.06f);
+	EXPECT(gp.fresnel > 1.09f && gp.fresnel < 1.11f);
+	EXPECT(gp.opacity > 0.13f && gp.opacity < 0.15f);
+	EXPECT(gp.specular > 1.19f && gp.specular < 1.21f);
+	EXPECT(gp.tint[2] > gp.tint[0]);
+
+	std::string body;
+	std::vector<std::string> bodyWarnings;
+	EXPECT(df3::dfm::ToShaderBody(
+		doc, "textures/coruscant_v2/glass_window", "texture/coruscant_v2/glass_window.dfm",
+		df3::dfm::DefaultLighting::Lightmap, body, bodyWarnings, err));
+	EXPECT(bodyWarnings.empty());
+	EXPECT(body.find("surfaceparm trans") != std::string::npos);
+	EXPECT(body.find("cull disable") != std::string::npos);
+	EXPECT(body.find("q3map_nolightmap") != std::string::npos);
+	EXPECT(body.find("normalMap texture/coruscant_v2/glass_window_n") != std::string::npos);
+	EXPECT(body.find("glass_ior") == std::string::npos);
+}
+
 } // namespace
 
 int main()
@@ -288,6 +332,7 @@ int main()
 	TestStagelessSkyPreservesZeroStages();
 	TestForwardCompatibilityWarnings();
 	TestTypedLiquidParamsDirectFromDfm();
+	TestTypedGlassDfmLowering();
 
 	if (g_failures != 0)
 	{

@@ -609,6 +609,10 @@ bool ToShaderBody(
 
 	bool isTranslucent = false;
 	bool isFlat = false;
+	bool isGlass = false;
+	bool hasSurfaceTrans = false;
+	bool hasCull = false;
+	bool hasNoLightmap = false;
 	bool hasTopLevelVisual = false;
 	std::string topLevelAlbedo;
 	std::vector<std::string> topLevelPbrLines;
@@ -671,12 +675,17 @@ bool ToShaderBody(
 		{
 			if (t.size() >= 2)
 			{
+				if (ToLower(t[1]) == "trans")
+				{
+					hasSurfaceTrans = true;
+				}
 				outBody += "surfaceparm " + JoinArgs(t, 1) + "\n";
 			}
 			continue;
 		}
 		if (kw == "cull")
 		{
+			hasCull = true;
 			if (t.size() >= 2)
 			{
 				const std::string arg = ToLower(t[1]);
@@ -717,6 +726,10 @@ bool ToShaderBody(
 		{
 			if (t.size() >= 2)
 			{
+				if (ToLower(t[1]) == "nolightmap")
+				{
+					hasNoLightmap = true;
+				}
 				outBody += "q3map_" + t[1];
 				if (t.size() > 2)
 				{
@@ -754,6 +767,14 @@ bool ToShaderBody(
 		{
 			continue;
 		}
+		// Typed glass / glass_* parameters are read directly via ExtractGlassParams (PBR-60).
+		if (kw == "glass" || kw.rfind("glass_", 0) == 0)
+		{
+			isGlass = true;
+			isTranslucent = true;
+			hasTopLevelVisual = true;
+			continue;
+		}
 		if (kw == "light_volume" || kw == "df3lightvolume")
 		{
 			outBody += "df3LightVolume";
@@ -769,6 +790,22 @@ bool ToShaderBody(
 		warnings.push_back(
 			"DF3: '" + std::string(sourceLabel) + "' line " + std::to_string(d.line) +
 			", '" + t[0] + "' is not a word this engine knows; passed over");
+	}
+
+	if (isGlass)
+	{
+		if (!hasSurfaceTrans)
+		{
+			outBody += "surfaceparm trans\n";
+		}
+		if (!hasCull)
+		{
+			outBody += "cull disable\n";
+		}
+		if (!hasNoLightmap)
+		{
+			outBody += "q3map_nolightmap\n";
+		}
 	}
 
 	if (!doc.stages.empty())
@@ -795,10 +832,10 @@ bool ToShaderBody(
 	}
 	else if (hasTopLevelVisual || doc.body.empty())
 	{
-		// Simple single-stage material (flat, translucent, or explicit top-level PBR).
+		// Simple single-stage material (flat, glass, translucent, or explicit top-level PBR).
 		const std::string albedo = !topLevelAlbedo.empty()
 			? topLevelAlbedo
-			: (isFlat ? "$whiteimage" : NormalizeStem(materialName));
+			: ((isFlat || isGlass) ? "$whiteimage" : NormalizeStem(materialName));
 
 		auto appendPbr = [&]() {
 			for (const std::string& pbrLine : topLevelPbrLines)
@@ -1117,6 +1154,80 @@ bool ExtractLiquidParams(const Document& doc, LiquidParams& out, std::vector<std
 	}
 
 	return hasExplicit || inferredKind != LiquidKind::None || out.hasOverrides;
+}
+
+GlassParams DefaultGlassParams()
+{
+	GlassParams g{};
+	g.ior       = 1.50f;
+	g.thickness = 2.0f;
+	g.roughness = 0.04f;
+	g.fresnel   = 1.0f;
+	g.opacity   = 0.12f;
+	g.specular  = 1.0f;
+	g.tint[0]   = 0.90f;
+	g.tint[1]   = 0.96f;
+	g.tint[2]   = 1.00f;
+	return g;
+}
+
+bool ExtractGlassParams(const Document& doc, GlassParams& out, std::vector<std::string>& warnings)
+{
+	out = DefaultGlassParams();
+	bool found = false;
+
+	auto parseFloat = [](const std::string& s, float& val) -> bool {
+		char* end = nullptr;
+		val = std::strtof(s.c_str(), &end);
+		return end != s.c_str();
+	};
+	auto parseVec3 = [&](const std::vector<std::string>& tok, float dst[3]) -> bool {
+		if (tok.size() < 4)
+			return false;
+		float v[3];
+		if (!parseFloat(tok[1], v[0]) || !parseFloat(tok[2], v[1]) || !parseFloat(tok[3], v[2]))
+			return false;
+		dst[0] = v[0]; dst[1] = v[1]; dst[2] = v[2];
+		return true;
+	};
+
+	for (const Directive& d : doc.body)
+	{
+		if (d.tokens.empty())
+			continue;
+		const std::string kw = ToLower(d.tokens[0]);
+		if (kw == "glass")
+		{
+			found = true;
+			continue;
+		}
+		if (kw.rfind("glass_", 0) != 0)
+			continue;
+
+		found = true;
+		float f = 0.0f;
+		if (kw == "glass_ior" && d.tokens.size() >= 2 && parseFloat(d.tokens[1], f))
+			out.ior = f;
+		else if (kw == "glass_thickness" && d.tokens.size() >= 2 && parseFloat(d.tokens[1], f))
+			out.thickness = f;
+		else if (kw == "glass_roughness" && d.tokens.size() >= 2 && parseFloat(d.tokens[1], f))
+			out.roughness = f;
+		else if (kw == "glass_fresnel" && d.tokens.size() >= 2 && parseFloat(d.tokens[1], f))
+			out.fresnel = f;
+		else if (kw == "glass_opacity" && d.tokens.size() >= 2 && parseFloat(d.tokens[1], f))
+			out.opacity = f;
+		else if (kw == "glass_specular" && d.tokens.size() >= 2 && parseFloat(d.tokens[1], f))
+			out.specular = f;
+		else if (kw == "glass_tint" && parseVec3(d.tokens, out.tint))
+			;
+		else
+		{
+			warnings.push_back("DF3: line " + std::to_string(d.line) +
+				", invalid or unknown glass parameter '" + d.tokens[0] + "'");
+		}
+	}
+
+	return found;
 }
 
 } // namespace df3::dfm

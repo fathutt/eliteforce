@@ -62,6 +62,8 @@ layout(location = 3) out vec4 var_RefractPosB;
 // clamp would smear one edge pixel across the whole surface.
 layout(location = 4) out vec4 var_ScreenPos;
 layout(location = 5) out vec2 var_TexCoord;
+layout(location = 6) out vec3 var_WorldPos;
+layout(location = 7) out vec3 var_WorldNormal;
 
 out gl_PerVertex {
 	vec4 gl_Position;
@@ -137,6 +139,7 @@ void main() {
 	//
 	vec3 viewDir	= normalize( position - u_entity.localViewOrigin.xyz );
 	vec3 N			= normalize( normal );
+	vec3 Nf			= ( u_global.glassTint.w > 0.5 && dot( viewDir, N ) > 0.0 ) ? -N : N;
 
 	// How far along the refracted ray the exit point sits. This is the surface's
 	// apparent thickness, and it is what decides how strong the effect looks.
@@ -146,16 +149,22 @@ void main() {
 	// amounts. Zero puts them back on top of each other.
 	float chroma	= u_global.refraction.w;
 
-	vec3 exitR = position + refract( viewDir, N, ETA_BASE * ( 1.0 - chroma ) ) * thickness;
-	vec3 exitG = position + refract( viewDir, N, ETA_BASE                    ) * thickness;
-	vec3 exitB = position + refract( viewDir, N, ETA_BASE * ( 1.0 + chroma ) ) * thickness;
+	float etaBase   = ( u_global.glassTint.w > 0.5 )
+		? ( 1.0 / max( u_global.glassParams.x, 1.01 ) )
+		: ETA_BASE;
+
+	vec3 exitR = position + refract( viewDir, Nf, etaBase * ( 1.0 - chroma ) ) * thickness;
+	vec3 exitG = position + refract( viewDir, Nf, etaBase                    ) * thickness;
+	vec3 exitB = position + refract( viewDir, Nf, etaBase * ( 1.0 + chroma ) ) * thickness;
 
 	var_RefractPosR = mvp * vec4( exitR, 1.0 );
 	var_RefractPosG = mvp * vec4( exitG, 1.0 );
 	var_RefractPosB = mvp * vec4( exitB, 1.0 );
 
-	var_ScreenPos = gl_Position;
-	var_TexCoord = var_DiffuseTex;
+	var_ScreenPos   = gl_Position;
+	var_TexCoord    = var_DiffuseTex;
+	var_WorldPos    = ( u_entity.modelMatrix * vec4( position, 1.0 ) ).xyz;
+	var_WorldNormal = normalize( mat3( u_entity.modelMatrix ) * N );
 
 	// How much of the refracted image reaches the screen is a property of the
 	// surface, not of the pixel, so it rides in on the vertex colour and the

@@ -3718,10 +3718,16 @@ void RB_StageIteratorGeneric( void )
 				def.face_culling = CT_TWO_SIDED;
 				tess_flags |= TESS_NNN;
 
+				if ( tess.shader->hasGlassParams ) {
+					// PBR-60: physical glass composites refracted scene + Fresnel IBL
+					// internally and outputs alpha = 1.0 (no double-blend with background).
+					def.state_bits = ( def.state_bits & ~( GLS_SRCBLEND_BITS | GLS_DSTBLEND_BITS | GLS_DEPTHMASK_TRUE ) )
+						| GLS_SRCBLEND_SRC_ALPHA | GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA;
+				}
 				// The client's inverse blend. It was written for the alternate
 				// saber trail, and it is the one thing in the old distortion
 				// that is a blend mode rather than a number, so it stays one.
-				if ( tr_distortionNegate )
+				else if ( tr_distortionNegate )
 					def.state_bits = GLS_SRCBLEND_ZERO | GLS_DSTBLEND_ONE_MINUS_SRC_COLOR;
 			}
 			
@@ -3772,6 +3778,11 @@ void RB_StageIteratorGeneric( void )
 			pipeline = vk_find_pipeline_ext( 0, &def, qfalse );
 		}
 
+		Com_Memset( uniform_global.glassTint, 0, sizeof( uniform_global.glassTint ) );
+		Com_Memset( uniform_global.glassParams, 0, sizeof( uniform_global.glassParams ) );
+		Com_Memset( uniform_global.glassSunDir, 0, sizeof( uniform_global.glassSunDir ) );
+		Com_Memset( uniform_global.glassSunColor, 0, sizeof( uniform_global.glassSunColor ) );
+
 		if ( is_refraction )
 		{
 			// bind extracted color image copy / blit
@@ -3782,28 +3793,72 @@ void RB_StageIteratorGeneric( void )
 			if ( !tess.vbo_model )
 				vk_compute_tex_coords( &pStage->bundle[0], &uniform.refraction.tcMod, &uniform.refraction.tcGen ); 
 
-			// How far the ray is bent, in the units the surface is modelled in.
-			// The base is what the shader used to arrive at on its own, so a
-			// scale of one is the effect the renderer was already trying to
-			// draw; the client's stretch multiplies it, and zero from the client
-			// means it has no opinion.
-			const float stretch = ( tr_distortionStretch != 0.0f ) ? tr_distortionStretch : 1.0f;
+			if ( tess.shader->hasGlassParams )
+			{
+				const df3::dfm::GlassParams &gp = tess.shader->glassParams;
+				const qboolean hasPhys = ( pStage->vk_pbr_flags & ( PBR_HAS_PHYSICALMAP | PBR_HAS_SPECULARMAP ) ) ? qtrue : qfalse;
+				const qboolean hasNorm = ( pStage->vk_pbr_flags & PBR_HAS_NORMALMAP ) ? qtrue : qfalse;
 
-			uniform_global.refraction[0] = REFRACTION_BASE_THICKNESS * r_refractionScale->value * stretch;
-			uniform_global.refraction[1] = tr_distortionAlpha;
-			uniform_global.refraction[3] = r_refractionChromatic->value;
-
-			// How blurred a rough surface may transmit. Only a surface that has
-			// a physical map has a roughness worth reading - without one the map
-			// is white, which reads as fully rough and would blur every pane of
-			// glass in the game to nothing. Zero here is the shader's own switch
-			// for "sample the sharp level and do not touch the physical map".
-			// This is the PBR half of the two rendering modes; the non-PBR half
-			// refracts sharply on purpose.
-			if ( pStage->vk_pbr_flags & ( PBR_HAS_PHYSICALMAP | PBR_HAS_SPECULARMAP ) )
+				uniform_global.refraction[0] = gp.thickness * r_refractionScale->value;
+				uniform_global.refraction[1] = 1.0f;
 				uniform_global.refraction[2] = (float)( vk.refraction_extract_mips - 1 );
+				uniform_global.refraction[3] = r_refractionChromatic->value * 0.35f;
+
+				VectorCopy( gp.tint, uniform_global.glassTint );
+				uniform_global.glassTint[3] = 1.0f;
+
+				uniform_global.glassParams[0] = MAX( gp.ior, 1.01f );
+				uniform_global.glassParams[1] = Com_Clamp( 0.0f, 1.0f, gp.roughness );
+				uniform_global.glassParams[2] = MAX( gp.fresnel, 0.0f );
+				uniform_global.glassParams[3] = Com_Clamp( 0.0f, 1.0f, gp.opacity );
+
+				const qboolean hasMapSun = ( ( tr.sunLight[0] > 0.0f || tr.sunLight[1] > 0.0f || tr.sunLight[2] > 0.0f )
+					&& VectorLength( tr.sunDirection ) > 0.5f ) ? qtrue : qfalse;
+				if ( ( hasMapSun || tr.sunShader != NULL ) && VectorLength( tr.sunDirection ) > 0.5f ) {
+					VectorCopy( tr.sunDirection, uniform_global.glassSunDir );
+				} else {
+					VectorSet( uniform_global.glassSunDir, 0.35f, 0.25f, 0.90f );
+					VectorNormalize( uniform_global.glassSunDir );
+				}
+				uniform_global.glassSunDir[3] = MAX( gp.specular, 0.0f );
+
+				if ( hasMapSun ) {
+					const float maxC = MAX( tr.sunLight[0], MAX( tr.sunLight[1], tr.sunLight[2] ) );
+					const float inv = ( maxC > 1e-4f ) ? ( 2.5f / maxC ) : 0.0f;
+					uniform_global.glassSunColor[0] = tr.sunLight[0] * inv;
+					uniform_global.glassSunColor[1] = tr.sunLight[1] * inv;
+					uniform_global.glassSunColor[2] = tr.sunLight[2] * inv;
+				} else {
+					VectorSet( uniform_global.glassSunColor, 1.2f, 1.25f, 1.35f );
+				}
+				// Encode normalMap presence (> 0.5) and physicalMap presence (+2.0) in glassSunColor.w.
+				uniform_global.glassSunColor[3] = ( hasNorm ? 1.0f : 0.0f ) + ( hasPhys ? 2.0f : 0.0f );
+			}
 			else
-				uniform_global.refraction[2] = 0.0f;
+			{
+				// How far the ray is bent, in the units the surface is modelled in.
+				// The base is what the shader used to arrive at on its own, so a
+				// scale of one is the effect the renderer was already trying to
+				// draw; the client's stretch multiplies it, and zero from the client
+				// means it has no opinion.
+				const float stretch = ( tr_distortionStretch != 0.0f ) ? tr_distortionStretch : 1.0f;
+
+				uniform_global.refraction[0] = REFRACTION_BASE_THICKNESS * r_refractionScale->value * stretch;
+				uniform_global.refraction[1] = tr_distortionAlpha;
+				uniform_global.refraction[3] = r_refractionChromatic->value;
+
+				// How blurred a rough surface may transmit. Only a surface that has
+				// a physical map has a roughness worth reading - without one the map
+				// is white, which reads as fully rough and would blur every pane of
+				// glass in the game to nothing. Zero here is the shader's own switch
+				// for "sample the sharp level and do not touch the physical map".
+				// This is the PBR half of the two rendering modes; the non-PBR half
+				// refracts sharply on purpose.
+				if ( pStage->vk_pbr_flags & ( PBR_HAS_PHYSICALMAP | PBR_HAS_SPECULARMAP ) )
+					uniform_global.refraction[2] = (float)( vk.refraction_extract_mips - 1 );
+				else
+					uniform_global.refraction[2] = 0.0f;
+			}
 		}
 
 		VectorCopy4( pStage->normalScale, uniform_global.normalScale );
@@ -3997,6 +4052,8 @@ void RB_StageIteratorGeneric( void )
 
 			if ( pStage->vk_pbr_flags & PBR_HAS_NORMALMAP )
 				vk_update_pbr_descriptor( VK_DESC_PBR_NORMAL_BINDING, pStage->normalMap );
+			else if ( is_refraction )
+				vk_update_pbr_descriptor( VK_DESC_PBR_NORMAL_BINDING, tr.whiteImage );
 
 			if ( pStage->vk_pbr_flags & PBR_HAS_PHYSICALMAP || pStage->vk_pbr_flags & PBR_HAS_SPECULARMAP )
 				vk_update_pbr_descriptor( VK_DESC_PBR_PHYSICAL_BINDING, pStage->physicalMap );

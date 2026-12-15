@@ -620,18 +620,15 @@ void vk_create_attachments( void )
             create_shadow_attachment( vk.shadowMap.width, vk.shadowMap.height );
         }
 
-        // refraction
+        // refraction (PBR-60: full-res HDR copy in vk.color_format so clear
+        // architectural glass preserves sharp distant geometry and HDR highlights,
+        // while rough/frosted glass blurs cleanly down the mip chain).
         if ( vk.refractionActive )
 		{
-            uint32_t width = gls.captureWidth / REFRACTION_EXTRACT_SCALE;
-            uint32_t height = gls.captureHeight / REFRACTION_EXTRACT_SCALE;
+            uint32_t width = glConfig.vidWidth / REFRACTION_EXTRACT_SCALE;
+            uint32_t height = glConfig.vidHeight / REFRACTION_EXTRACT_SCALE;
             uint32_t size = MAX( width, height );
 
-            // A mip chain, so a rough surface can transmit a blurred image
-            // instead of a sharp one. It stops well short of 1x1 - the levels
-            // past this are a colour average of the whole screen and nothing
-            // asks for that - and each level is a filtered blit from the one
-            // above, which is why the image is also a transfer source.
             vk.refraction_extract_mips = 1;
             while ( ( size >> vk.refraction_extract_mips ) >= 1 && vk.refraction_extract_mips < REFRACTION_EXTRACT_MIPS )
                 vk.refraction_extract_mips++;
@@ -640,7 +637,7 @@ void vk_create_attachments( void )
                 VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
 
             s_island = VK_ISLAND_REFRACTION;
-            create_color_attachment( width, height, VK_SAMPLE_COUNT_1_BIT, vk.capture_format,
+            create_color_attachment( width, height, VK_SAMPLE_COUNT_1_BIT, vk.color_format,
                 usage, &vk.refraction_extract_image, &vk.refraction_extract_image_view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, qfalse, 0,
                 vk.refraction_extract_mips );
             s_island = VK_ISLAND_NONE;
