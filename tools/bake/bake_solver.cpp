@@ -412,36 +412,34 @@ struct GridCellKeyHash {
 	}
 };
 
-// Evaluate direct light from a point/spot light at world point `p` with surface normal `n`
-// (pass useNormal=false for spherical lightgrid evaluation).
-inline Vec3 EvalPointLight( const BakePointLight &L, const BakeBvh &bvh, const Vec3 &rayOrig, const Vec3 &surfN,
-							bool useNormal, int32_t ignoreTri, float lightScale, Vec3 &outDirToLight )
+// Evaluate unoccluded irradiance of a point/spot light at `rayOrig`, plus distance & direction
+// to its center. Returns false if light is out of range, backfacing, or outside spotlight cone.
+inline bool EvalPointLightUnoccluded( const BakePointLight &L, const Vec3 &rayOrig, const Vec3 &surfN,
+									  bool useNormal, float lightScale, Vec3 &outRad, Vec3 &outDirToLight,
+									  float &outDist )
 {
 	const Vec3 lp = MakeVec3( L.pos );
 	const Vec3 toL = lp - rayOrig;
 	const float dist2 = LengthSq( toL );
 	const float dist = std::sqrt( dist2 );
 	if ( dist < 1e-4f )
-		return {};
+		return false;
 
 	const Vec3 dir = toL * ( 1.0f / dist );
-	outDirToLight = dir;
-
 	float ndotl = 1.0f;
 	if ( useNormal )
 	{
 		ndotl = Dot( surfN, dir );
 		if ( ndotl <= 0.0f )
-			return {};
+			return false;
 	}
 
-	// Cutoff radius: explicit or derived from Q3 intensity.
 	const float effIntensity = std::max( 0.0f, L.intensity * lightScale );
 	if ( effIntensity <= 1e-5f )
-		return {};
+		return false;
 	const float maxRange = ( L.radius > 0.0f ) ? L.radius : std::max( 64.0f, effIntensity * 3.5f );
 	if ( dist >= maxRange )
-		return {};
+		return false;
 
 	float spotFactor = 1.0f;
 	if ( L.isSpot )
@@ -449,7 +447,7 @@ inline Vec3 EvalPointLight( const BakePointLight &L, const BakeBvh &bvh, const V
 		const Vec3 sdir = Normalize( MakeVec3( L.spotDir ), { 0.0f, 0.0f, -1.0f } );
 		const float cosTheta = Dot( dir * -1.0f, sdir );
 		if ( cosTheta <= L.cosOuter )
-			return {};
+			return false;
 		if ( cosTheta < L.cosInner )
 		{
 			const float t = ( cosTheta - L.cosOuter ) / std::max( 1e-4f, L.cosInner - L.cosOuter );
@@ -465,8 +463,6 @@ inline Vec3 EvalPointLight( const BakePointLight &L, const BakeBvh &bvh, const V
 	}
 	else
 	{
-		// Q3 inverse-square light scale calibrated so light=300 at 128u -> ~1.5 linear HDR,
-		// with smooth quartic window to maxRange.
 		const float ratio = dist / maxRange;
 		const float r2 = ratio * ratio;
 		const float win = std::max( 0.0f, 1.0f - r2 * r2 );
@@ -475,14 +471,30 @@ inline Vec3 EvalPointLight( const BakePointLight &L, const BakeBvh &bvh, const V
 
 	const float contribScalar = atten * spotFactor * ndotl;
 	if ( contribScalar <= 1e-5f )
+		return false;
+
+	outRad = MakeVec3( L.colorLinear ) * contribScalar;
+	outDirToLight = dir;
+	outDist = dist;
+	return true;
+}
+
+// Evaluate direct light from a point/spot light at world point `p` with surface normal `n`
+// (pass useNormal=false for spherical lightgrid evaluation).
+inline Vec3 EvalPointLight( const BakePointLight &L, const BakeBvh &bvh, const Vec3 &rayOrig, const Vec3 &surfN,
+							bool useNormal, int32_t ignoreTri, float lightScale, Vec3 &outDirToLight )
+{
+	Vec3 rad{};
+	float dist = 0.0f;
+	if ( !EvalPointLightUnoccluded( L, rayOrig, surfN, useNormal, lightScale, rad, outDirToLight, dist ) )
 		return {};
 
 	const float ro[3] = { rayOrig.x, rayOrig.y, rayOrig.z };
-	const float rd[3] = { dir.x, dir.y, dir.z };
+	const float rd[3] = { outDirToLight.x, outDirToLight.y, outDirToLight.z };
 	if ( bvh.Shadow( ro, rd, 0.0f, std::max( 0.0f, dist - 0.5f ), ignoreTri ) )
 		return {};
 
-	return MakeVec3( L.colorLinear ) * contribScalar;
+	return rad;
 }
 
 inline Vec3 SamplePageTotal( const PageBuffer &pb, float u, float v )
@@ -835,29 +847,80 @@ bool BakeFull( const BakeScene &scene, const BakeOptions &opts, dfl::LightFile &
 			}
 		}
 
-		// 4b. Point / spot lights (style 0 in primary lightmap) with 2x2 sub-texel AA.
-		for ( const auto &L : scene.pointLights )
+		// 4b. Point / spot lights (style 0 in primary lightmap) with finite-radius soft penumbra + 2x2 sub-texel AA.
+		for ( size_t li = 0; li < scene.pointLights.size(); ++li )
 		{
+			const auto &L = scene.pointLights[li];
 			if ( L.style != 0u )
 				continue;
-			Vec3 sumC{};
-			Vec3 sumDir{};
-			for ( int q = 0; q < 4; ++q )
+
+			Vec3 baseRad{};
+			Vec3 dirToCenter{};
+			float centerDist = 0.0f;
+			if ( !EvalPointLightUnoccluded( L, rayOrig, g.smoothN, true, opts.lightScale, baseRad, dirToCenter, centerDist ) )
+				continue;
+
+			const float effRadius = ( L.sourceRadius > 1e-3f ) ? std::min( L.sourceRadius, centerDist * 0.45f ) : 0.0f;
+			if ( effRadius <= 1e-3f )
 			{
-				Vec3 dirToL{};
-				const Vec3 c = EvalPointLight( L, bvh, subOrig[q], g.smoothN, true, static_cast<int32_t>( g.triIdx ),
-											   opts.lightScale, dirToL );
-				if ( c.x > 0.0f || c.y > 0.0f || c.z > 0.0f )
+				Vec3 sumC{};
+				Vec3 sumDir{};
+				for ( int q = 0; q < 4; ++q )
 				{
-					sumC = sumC + c;
-					sumDir = sumDir + dirToL * Luminance( c );
+					Vec3 dirToL{};
+					const Vec3 c = EvalPointLight( L, bvh, subOrig[q], g.smoothN, true, static_cast<int32_t>( g.triIdx ),
+												   opts.lightScale, dirToL );
+					if ( c.x > 0.0f || c.y > 0.0f || c.z > 0.0f )
+					{
+						sumC = sumC + c;
+						sumDir = sumDir + dirToL * Luminance( c );
+					}
+				}
+				sumC = sumC * 0.25f;
+				if ( sumC.x > 0.0f || sumC.y > 0.0f || sumC.z > 0.0f )
+				{
+					direct = direct + sumC;
+					deluxeSum = deluxeSum + sumDir * 0.25f;
 				}
 			}
-			sumC = sumC * 0.25f;
-			if ( sumC.x > 0.0f || sumC.y > 0.0f || sumC.z > 0.0f )
+			else
 			{
-				direct = direct + sumC;
-				deluxeSum = deluxeSum + sumDir * 0.25f;
+				// Stratified disk sampling on the emitter sphere (8 samples) paired with 2x2 sub-texel origins
+				// eliminates binary staircasing on indoor point/spot shadows (PBR-61).
+				constexpr int kPointSamples = 8;
+				const Vec3 lp = MakeVec3( L.pos );
+				Vec3 lt, lb;
+				BuildOnb( dirToCenter, lt, lb );
+				const uint32_t lSeed = Hash32( seedBase ^ ( static_cast<uint32_t>( li + 1u ) * 0x9E3779B9u ) );
+				const float rotPhi = kTwoPi * HashFloat01( lSeed );
+				int visibleCount = 0;
+				for ( int s = 0; s < kPointSamples; ++s )
+				{
+					const float u1 = ( static_cast<float>( s ) + HashFloat01( lSeed + static_cast<uint32_t>( s ) * 2u + 1u ) ) /
+									 static_cast<float>( kPointSamples );
+					const float r = effRadius * std::sqrt( u1 );
+					const float phi = rotPhi + kGoldenAngle * static_cast<float>( s );
+					const Vec3 target = lp + lt * ( r * std::cos( phi ) ) + lb * ( r * std::sin( phi ) );
+					const Vec3 &so = subOrig[s & 3];
+					const Vec3 toSample = target - so;
+					const float dLen = Length( toSample );
+					if ( dLen < 1e-4f )
+						continue;
+					const Vec3 dDir = toSample * ( 1.0f / dLen );
+					if ( Dot( g.smoothN, dDir ) <= 0.0f )
+						continue;
+					const float sro[3] = { so.x, so.y, so.z };
+					const float srd[3] = { dDir.x, dDir.y, dDir.z };
+					if ( !bvh.Shadow( sro, srd, 0.0f, std::max( 0.0f, dLen - 0.5f ), static_cast<int32_t>( g.triIdx ) ) )
+						++visibleCount;
+				}
+				if ( visibleCount > 0 )
+				{
+					const float vis = static_cast<float>( visibleCount ) / static_cast<float>( kPointSamples );
+					const Vec3 c = baseRad * vis;
+					direct = direct + c;
+					deluxeSum = deluxeSum + dirToCenter * Luminance( c );
+				}
 			}
 		}
 
@@ -1126,11 +1189,29 @@ bool BakeFull( const BakeScene &scene, const BakeOptions &opts, dfl::LightFile &
 		pb.deluxe[wt.texelIdx] = d;
 	}
 
-	// 6. Pass 3: Edge-stopping A-Trous denoising (strictly within each chart).
+	// 6. Pass 3: Edge-stopping A-Trous denoising strictly on indirect GI + sky (PBR-61).
+	// Denoising only indirect bounces leaves anti-aliased direct sun/point soft penumbras
+	// intact instead of edge-stopping staircase artifacts along direct shadow boundaries.
 	if ( opts.denoise )
 	{
 		for ( auto &pb : pages )
+		{
+			const size_t n = pb.total.size();
+			for ( size_t i = 0; i < n; ++i )
+			{
+				if ( pb.geom[i].valid == 1u )
+				{
+					const Vec3 ind = pb.total[i] - pb.direct[i] - baseAmbient;
+					pb.total[i] = { std::max( 0.0f, ind.x ), std::max( 0.0f, ind.y ), std::max( 0.0f, ind.z ) };
+				}
+			}
 			DenoisePageATrous( pb, scene.metresPerUnit, opts.threads );
+			for ( size_t i = 0; i < n; ++i )
+			{
+				if ( pb.geom[i].valid == 1u )
+					pb.total[i] = pb.direct[i] + pb.total[i] + baseAmbient;
+			}
+		}
 	}
 
 	// 7. Pass 4: Final dilation AFTER all bounces and denoising (fixes DF2's post-bounce gap & ASan OOB).

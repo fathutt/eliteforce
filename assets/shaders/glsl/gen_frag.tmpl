@@ -197,6 +197,39 @@ layout(set = VK_DESC_UNIFORM, binding = VK_DESC_UNIFORM_GLOBAL_BINDING) uniform 
 	}
 #endif
 
+#if defined(USE_LIGHTMAP) && defined(USE_TX1)
+// 4-tap Cubic B-Spline (bicubic) lightmap filter (PBR-61): strictly non-negative weights
+// (zero ringing/negative HDR on chart seams) eliminate bilinear diamond staircasing on
+// diagonal baked shadow boundaries across all maps.
+vec3 SampleLightmapBicubic( sampler2D tex, vec2 uv )
+{
+	vec2 texSize = vec2( textureSize( tex, 0 ) );
+	vec2 invTexSize = 1.0 / texSize;
+	vec2 tc = uv * texSize - 0.5;
+	vec2 f = fract( tc );
+	vec2 tc0 = tc - f;
+
+	vec2 f2 = f * f;
+	vec2 f3 = f2 * f;
+
+	vec2 w0 = ( 1.0 / 6.0 ) * ( 1.0 - 3.0 * f + 3.0 * f2 - f3 );
+	vec2 w1 = ( 1.0 / 6.0 ) * ( 4.0 - 6.0 * f2 + 3.0 * f3 );
+	vec2 w2 = ( 1.0 / 6.0 ) * ( 1.0 + 3.0 * f + 3.0 * f2 - 3.0 * f3 );
+	vec2 w3 = ( 1.0 / 6.0 ) * f3;
+
+	vec2 s0 = w0 + w1;
+	vec2 s1 = w2 + w3;
+
+	vec2 t0 = ( tc0 - 0.5 + w1 / s0 ) * invTexSize;
+	vec2 t1 = ( tc0 + 1.5 + w3 / s1 ) * invTexSize;
+
+	return ( texture( tex, vec2( t0.x, t0.y ) ).rgb * s0.x
+	       + texture( tex, vec2( t1.x, t0.y ) ).rgb * s1.x ) * s0.y
+	     + ( texture( tex, vec2( t0.x, t1.y ) ).rgb * s0.x
+	       + texture( tex, vec2( t1.x, t1.y ) ).rgb * s1.x ) * s1.y;
+}
+#endif
+
 void main() {
 	vec4 diffuse;
 	float attenuation;
@@ -454,7 +487,7 @@ void main() {
 
 
 		#if defined(USE_LIGHTMAP) && defined(USE_TX1)
-			vec3 lightmapColor = texture(texture1, frag_tex_coord1).rgb;
+			vec3 lightmapColor = SampleLightmapBicubic( texture1, frag_tex_coord1 );
 			lightColor = lightmapColor * frag_color0.rgb;
 			diffuse = vec4( AlbedoOf( color0.rgb, stageColor ), color0.a );
 			ambientColor = vec3 (0.0);

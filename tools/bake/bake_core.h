@@ -52,8 +52,9 @@ struct BakePointLight {
 	float pos[3] = {};
 	float colorLinear[3] = { 1.0f, 1.0f, 1.0f };
 	float intensity = 300.0f;
-	float radius = 0.0f; // optional cutoff radius (0 = automatic from intensity)
-	uint8_t style = 0;   // 0..3 (LS_NORMAL..3)
+	float radius = 0.0f;        // optional cutoff radius (0 = automatic from intensity)
+	float sourceRadius = 10.0f; // physical emitter radius in world units for soft penumbra (0 = pinpoint)
+	uint8_t style = 0;          // 0..3 (LS_NORMAL..3)
 	bool isSpot = false;
 	float spotDir[3] = { 0.0f, 0.0f, -1.0f };
 	float cosInner = 0.85f;

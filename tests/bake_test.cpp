@@ -692,6 +692,76 @@ void TestShadowAntiAliasingAndShadedGrid()
 	}
 }
 
+void TestPointLightSoftPenumbra()
+{
+	using namespace df3::bake;
+	BakeScene scene{};
+	BakeMaterial mat{};
+	mat.name = "floor";
+	mat.albedoLinear[0] = mat.albedoLinear[1] = mat.albedoLinear[2] = 0.5f;
+	scene.materials = { mat };
+	scene.pages = { { 64, 64 } };
+	scene.grid.enabled = false;
+
+	// Floor [-128..128]^2 at z=0 (1 texel = 4 units).
+	const float f0[3] = { -128, -128, 0 }, f1[3] = { 128, -128, 0 };
+	const float f2[3] = { 128, 128, 0 }, f3[3] = { -128, 128, 0 };
+	const float up[3] = { 0, 0, 1 };
+	const float uv0[2] = { 0.0f, 0.0f }, uv1[2] = { 1.0f, 1.0f };
+	AddQuad( scene, f0, f1, f2, f3, up, uv0, uv1, 0, 0, 1 );
+
+	// Blocker slab at z=40 covering x >= 0.
+	const float b0[3] = { 0, -128, 40 }, b1[3] = { 128, -128, 40 };
+	const float b2[3] = { 128, 128, 40 }, b3[3] = { 0, 128, 40 };
+	const float dn[3] = { 0, 0, -1 };
+	AddQuad( scene, b0, b1, b2, b3, dn, uv0, uv1, -1, 0, 2 );
+
+	// Indoor point light with finite physical radius (default soft penumbra).
+	BakePointLight L{};
+	L.pos[0] = -64.0f;
+	L.pos[1] = 0.0f;
+	L.pos[2] = 100.0f;
+	L.colorLinear[0] = L.colorLinear[1] = L.colorLinear[2] = 1.0f;
+	L.intensity = 600.0f;
+	scene.pointLights.push_back( L );
+
+	BakeOptions opts{};
+	opts.bounces = 0;
+	opts.giSamples = 0;
+	opts.denoise = false;
+	opts.bakeGrid = false;
+	opts.threads = 2;
+
+	// Reference bake without blocker so visibility vis = blocked / unoccluded is isolated from distance falloff.
+	BakeScene refScene = scene;
+	refScene.triangles.resize( 2 ); // floor only
+	dfl::LightFile lfRef{};
+	BakeStats statsRef{};
+	std::string err;
+	Check( BakeFull( refScene, opts, lfRef, statsRef, err ), "BakeFull reference (no blocker) succeeded" );
+
+	dfl::LightFile lf{};
+	BakeStats stats{};
+	Check( BakeFull( scene, opts, lf, stats, err ), "BakeFull succeeded on point-light soft penumbra scene" );
+
+	// Along row y=32, measure how many texels have partial visibility (0.05 < vis < 0.95).
+	const auto &pix = lf.pages[0].pixels;
+	const auto &refPix = lfRef.pages[0].pixels;
+	int penumbraTexels = 0;
+	for ( uint32_t x = 32; x < 60; ++x )
+	{
+		const float refV = ReadHalfLe( &refPix[( 32u * 64u + x ) * 8u] );
+		const float shdV = ReadHalfLe( &pix[( 32u * 64u + x ) * 8u] );
+		if ( refV > 0.1f )
+		{
+			const float vis = shdV / refV;
+			if ( vis > 0.05f && vis < 0.95f )
+				++penumbraTexels;
+		}
+	}
+	Check( penumbraTexels >= 3, "Finite-radius point light produces a multi-texel soft penumbra (>= 3 texels)" );
+}
+
 } // namespace
 
 int main()
@@ -702,6 +772,7 @@ int main()
 	TestDf3AdapterPolicyAndConfig();
 	TestCwWindingAlphaShadowAndDeluxeDirectness();
 	TestShadowAntiAliasingAndShadedGrid();
+	TestPointLightSoftPenumbra();
 	std::printf( "bake_test: %d check(s), %d failure(s)\n", gChecks, gFails );
 	return gFails ? 1 : 0;
 }
