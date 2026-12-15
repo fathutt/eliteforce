@@ -162,7 +162,8 @@ public:
 	int mModelindex = -1;
 	int animModelIndexOffset = 0;
 	qhandle_t mCustomShader = 0;
-	qhandle_t mCustomSkin = 0;
+	qhandle_t mCustomSkin = 0; // CS_CHARSKINS configstring index (serialized in saves)
+	qhandle_t mSkin = 0;       // Resolved renderer gSkins[] handle (set by G2API_SetSkin / G2API_SetGhoul2ModelIndexes)
 	int mModelBoltLink = -1;
 	int mSurfaceRoot = 0;
 	int mLodBias = 0;

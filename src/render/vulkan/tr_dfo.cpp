@@ -1810,7 +1810,7 @@ void R_AddDfoGhoulSurfaces(trRefEntity_t* ent, int entityNum)
 		}
 
 		const qhandle_t customShader = ent->e.customShader ? ent->e.customShader : g2.mCustomShader;
-		const qhandle_t customSkin = g2.mCustomSkin ? g2.mCustomSkin : ent->e.customSkin;
+		const qhandle_t customSkin = g2.mSkin ? g2.mSkin : ent->e.customSkin;
 		const dfo_anim::Mat3x4* xform = hasBoltTransform[(size_t)i] ? &boltTransforms[(size_t)i] : nullptr;
 
 		// Ensure gFrameDfoSurfs has capacity before pushing pointers into R_AddDrawSurf.
@@ -2104,7 +2104,8 @@ int G2API_InitGhoul2Model(CGhoul2Info_v& ghoul2, const char* fileName, int model
 	CGhoul2Info info;
 	info.mModelindex = modelIndex;
 	info.mModel = hModel;
-	info.mCustomSkin = customSkin;
+	info.mCustomSkin = (customSkin > 0) ? customSkin : 0;
+	info.mSkin = 0;
 	info.mCustomShader = customShader;
 	info.mFlags = modelFlags;
 	info.mLodBias = lodBias;
@@ -2186,6 +2187,12 @@ void G2API_SetGhoul2ModelIndexes(CGhoul2Info_v& ghoul2, qhandle_t* modelList, qh
 			continue;
 		if (modelList && g2.mModelindex > 0 && g2.mModel <= 0)
 			g2.mModel = modelList[g2.mModelindex];
+		// Resolve CS_CHARSKINS configstring index (mCustomSkin) to the current
+		// renderer skin handle (mSkin). Required after RE_BeginRegistration,
+		// vid_restart, and save/load where gSkins[] slot order differs from
+		// server-side registration order (e.g. JO model_fpls2.skin at slot 1).
+		if (skinList && g2.mCustomSkin > 0 && g2.mCustomSkin < MAX_CHARSKINS)
+			g2.mSkin = skinList[g2.mCustomSkin];
 		EnsureInstance(&g2);
 	}
 }
@@ -2202,7 +2209,10 @@ qboolean G2API_SetSkin(CGhoul2Info* ghlInfo, qhandle_t customSkin, qhandle_t ren
 {
 	if (!ghlInfo || !ghlInfo->mValid)
 		return qfalse;
-	ghlInfo->mCustomSkin = renderSkin ? renderSkin : customSkin;
+	// mCustomSkin holds the CS_CHARSKINS configstring index (0 for UI/preview
+	// instances that pass only renderSkin); mSkin holds the live renderer handle.
+	ghlInfo->mCustomSkin = (customSkin > 0) ? customSkin : 0;
+	ghlInfo->mSkin = renderSkin;
 	return qtrue;
 }
 
