@@ -307,6 +307,47 @@ void ScaleModelAxis(refEntity_t	*ent)
 Ghoul2 Insert End
 */
 
+static void CG_SetPropAnimFrame( const centity_t *cent, const entityState_t *s1, refEntity_t &ent )
+{
+	if ( s1->eFlags & EF_SHADER_ANIM )
+	{
+		// Deliberately setting it up so that shader anim will completely override any kind of model animation frame setting.
+		ent.renderfx |= RF_SETANIMINDEX;
+		ent.skinNum = s1->frame;
+		ent.frame = 0;
+		ent.oldframe = 0;
+		ent.backlerp = 0.0f;
+	}
+	else if ( s1->eFlags & EF_ANIM_ONCE )
+	{
+		ent.frame = cent->gent->s.frame;
+		ent.oldframe = ent.frame;
+		ent.backlerp = 0.0f;
+		ent.renderfx |= RF_CAP_FRAMES;
+	}
+	else if ( s1->eFlags & EF_ANIM_ALLFAST )
+	{
+		const float f = DF3_UsToSecF( cg.time ) * 10.0f;
+		const int base = static_cast<int>( std::floor( f ) );
+		ent.oldframe = base;
+		ent.frame = base + 1;
+		ent.backlerp = 1.0f - ( f - static_cast<float>( base ) );
+		ent.renderfx |= RF_WRAP_FRAMES;
+	}
+	else if ( cent->interpolate && cent->nextState && cent->nextState->frame != s1->frame )
+	{
+		ent.oldframe = s1->frame;
+		ent.frame = cent->nextState->frame;
+		ent.backlerp = 1.0f - cg.frameInterpolation;
+	}
+	else
+	{
+		ent.frame = s1->frame;
+		ent.oldframe = ent.frame;
+		ent.backlerp = 0.0f;
+	}
+}
+
 /*
 ==================
 CG_General
@@ -346,30 +387,7 @@ Ghoul2 Insert End
 		ent.shaderTime = DF3_UsToSecF( cg.time );
 	}
 
-	if ( s1->eFlags & EF_SHADER_ANIM )
-	{
-		// Deliberately setting it up so that shader anim will completely override any kind of model animation frame setting.
-		ent.renderfx|=RF_SETANIMINDEX;
-		ent.skinNum = s1->frame;
-	}
-	else if ( s1->eFlags & EF_ANIM_ONCE )
-	{
-		//s1->frame++;
-		//ent.frame = s1->frame;
-		ent.frame = cent->gent->s.frame;
-		ent.renderfx|=RF_CAP_FRAMES;
-	}
-	else if ( s1->eFlags & EF_ANIM_ALLFAST )
-	{
-		ent.frame = static_cast<int>( cg.time / DF3_MsToUs( 100 ) );
-		ent.renderfx|=RF_WRAP_FRAMES;
-	}
-	else
-	{
-		ent.frame = s1->frame;
-	}
-	ent.oldframe = ent.frame;
-	ent.backlerp = 0;
+	CG_SetPropAnimFrame( cent, s1, ent );
 /*
 Ghoul2 Insert Start
 */
@@ -1441,27 +1459,7 @@ Ghoul2 Insert End
 
 	//We're a normal model being moved, animate our model
 	ent.skinNum = 0;
-	if ( s1->eFlags & EF_ANIM_ONCE )
-	{//FIXME: needs to anim at once per 100 ms
-		ent.frame = cent->gent->s.frame;
-		ent.renderfx|=RF_CAP_FRAMES;
-	}
-	else if ( s1->eFlags & EF_ANIM_ALLFAST )
-	{
-		ent.frame = static_cast<int>( cg.time / DF3_MsToUs( 100 ) );
-		ent.renderfx|=RF_WRAP_FRAMES;
-	}
-	else
-	{
-		ent.frame = s1->frame;
-	}
-
-	if ( s1->eFlags & EF_SHADER_ANIM )
-	{
-		ent.renderfx|=RF_SETANIMINDEX;
-		ent.skinNum = s1->frame;
-		//ent.shaderTime = cg.time*0.001f - s1->frame/s1->time;//NOTE: s1->time is number of frames
-	}
+	CG_SetPropAnimFrame( cent, s1, ent );
 
 	// add to refresh list
 	CG_AddRefEntWithTransportEffect( cent, &ent );

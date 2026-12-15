@@ -18,8 +18,10 @@ Subcommands:
   clean-uv <in.glb> <out.glb> [--blender <exe>] [--lights-json <file>] [--skip-uv-mats <csv>]
       Run headless Blender 5.2 to weld duplicate BSP seam vertices, remove degenerate
       faces, unwrap clean non-overlapping UV1 (TEXCOORD_1) via Smart UV Project,
-      optionally author KHR_lights_punctual lights from JSON, and unpack back to a
-      clean lightweight DF3 scene.glb.
+  build-model <edited.glb> <out.dfo> [--save-glb <clean.glb>] [--convert <bin>]
+      Strip embedded PNGs & Blender ".001" suffixes (preserving skins/animations),
+      optionally save the clean source .glb, compile to DF3 .dfo (+ .clip.dfo) via
+      df3convert model, and print dfo-inspect summary.
 """
 
 import argparse
@@ -151,18 +153,27 @@ def cmd_inspect(args):
     nodes = gltf.get("nodes", [])
     accs = gltf.get("accessors", [])
     imgs = gltf.get("images", [])
+    skins = gltf.get("skins", [])
+    anims = gltf.get("animations", [])
     lights = gltf.get("extensions", {}).get("KHR_lights_punctual", {}).get("lights", [])
 
     total_verts = 0
     total_tris = 0
     uv1_prims = 0
     total_prims = 0
+    bmin = [float("inf")] * 3
+    bmax = [float("-inf")] * 3
     for m in meshes:
         for p in m.get("primitives", []):
             total_prims += 1
             attrs = p.get("attributes", {})
             if "POSITION" in attrs:
-                total_verts += accs[attrs["POSITION"]]["count"]
+                acc = accs[attrs["POSITION"]]
+                total_verts += acc["count"]
+                if "min" in acc and "max" in acc:
+                    for k in range(3):
+                        bmin[k] = min(bmin[k], acc["min"][k])
+                        bmax[k] = max(bmax[k], acc["max"][k])
             if "indices" in p:
                 total_tris += accs[p["indices"]]["count"] // 3
             if "TEXCOORD_1" in attrs:
@@ -170,13 +181,21 @@ def cmd_inspect(args):
 
     print(f"GLB: {args.input} ({Path(args.input).stat().st_size:,} B, BIN={len(bin_blob):,} B)")
     print(f"  meshes={len(meshes)} prims={total_prims} verts={total_verts} tris={total_tris} uv1_prims={uv1_prims}/{total_prims}")
-    print(f"  materials={len(mats)} nodes={len(nodes)} images={len(imgs)} lights={len(lights)}")
+    print(f"  materials={len(mats)} nodes={len(nodes)} skins={len(skins)} anims={len(anims)} images={len(imgs)} lights={len(lights)}")
+    if bmin[0] < float("inf"):
+        # glTF (x=df3_y, y=df3_z, z=df3_x) in metres
+        dx_m, dy_m, dz_m = bmax[2] - bmin[2], bmax[0] - bmin[0], bmax[1] - bmin[1]
+        print(f"  size(DF3 LxWxH): {dx_m:.2f}m x {dy_m:.2f}m x {dz_m:.2f}m ({dx_m/METRES_PER_UNIT:.0f}u x {dy_m/METRES_PER_UNIT:.0f}u x {dz_m/METRES_PER_UNIT:.0f}u)")
+    for idx, anim in enumerate(anims):
+        print(f"    anim[{idx}]: name={anim.get('name','')} channels={len(anim.get('channels', []))} samplers={len(anim.get('samplers', []))}")
     for idx, lt in enumerate(lights):
         print(f"    light[{idx}]: name={lt.get('name','')} type={lt.get('type','')} color={lt.get('color')} intensity={lt.get('intensity')}")
 
 
 def cmd_pack(args):
     gltf, bin_blob = read_glb(Path(args.input))
+    # Clear stale external URI images before embedding resolved PNGs so Blender sees real textures.
+    gltf, bin_blob = strip_embedded_images_and_compact(gltf, bin_blob)
     data_dir = Path(args.data_dir)
     blob = bytearray(bin_blob)
     bvs = gltf.setdefault("bufferViews", [])
@@ -620,6 +639,33 @@ def cmd_clean_uv(args):
         shutil.rmtree(job_dir, ignore_errors=True)
 
 
+def cmd_build_model(args):
+    in_path = Path(args.input)
+    out_dfo = Path(args.output)
+    conv = Path(args.convert)
+    if not conv.is_file():
+        raise FileNotFoundError(f"df3convert executable not found: {conv}")
+
+    gltf, bin_blob = read_glb(in_path)
+    gltf, bin_blob = strip_embedded_images_and_compact(gltf, bin_blob)
+
+    clean_glb = Path(args.save_glb) if args.save_glb else out_dfo.with_suffix(".glb")
+    write_glb(clean_glb, gltf, bin_blob)
+    print(f"build-model: cleaned GLB -> {clean_glb} ({clean_glb.stat().st_size:,} B, mats={len(gltf.get('materials', []))}, skins={len(gltf.get('skins', []))}, anims={len(gltf.get('animations', []))})")
+
+    out_dfo.parent.mkdir(parents=True, exist_ok=True)
+    cmd = [str(conv), "model", "--in", str(clean_glb), "--out", str(out_dfo)]
+    if args.no_auto_lods:
+        cmd.append("--no-auto-lods")
+    if args.clip_out_dir:
+        cmd.extend(["--clip-out-dir", args.clip_out_dir])
+    subprocess.run(cmd, check=True)
+    subprocess.run([str(conv), "dfo-inspect", str(out_dfo)], check=True)
+    clip_dfo = out_dfo.with_suffix(".clip.dfo")
+    if clip_dfo.is_file():
+        subprocess.run([str(conv), "dfo-inspect", str(clip_dfo)], check=True)
+
+
 def main():
     ap = argparse.ArgumentParser(description="DF3 Blender 5.2 glTF bridge")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -654,6 +700,15 @@ def main():
     p_cuv.add_argument("--skip-uv-mats", default="skies/,water_,lakewater,wfall,caulk_water")
     p_cuv.add_argument("--lights-json", default="")
     p_cuv.set_defaults(func=cmd_clean_uv)
+
+    p_bm = sub.add_parser("build-model", help="Clean Blender model GLB, compile .dfo (+ .clip.dfo), and inspect")
+    p_bm.add_argument("input", help="Edited GLB from Blender")
+    p_bm.add_argument("output", help="Destination .dfo path")
+    p_bm.add_argument("--save-glb", default="", help="Optional path for clean stripped .glb (default: beside output .dfo)")
+    p_bm.add_argument("--convert", default="/home/ivan/df3build/release/df3convert")
+    p_bm.add_argument("--clip-out-dir", default="")
+    p_bm.add_argument("--no-auto-lods", action="store_true")
+    p_bm.set_defaults(func=cmd_build_model)
 
     args = ap.parse_args()
     args.func(args)
