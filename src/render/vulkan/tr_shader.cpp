@@ -2269,7 +2269,7 @@ static void ParseDeform( const char **text ) {
 	shader.numDeforms++;
 
 	if (!Q_stricmp(token, "projectionShadow")) {
-		ds->deformation = DEFORM_PROJECTION_SHADOW;
+		shader.numDeforms--;
 		return;
 	}
 
@@ -6941,11 +6941,6 @@ static void CreateInternalShaders( void )
 static void CreateExternalShaders( void )
 {
 	vk_debug("CreateExternalShaders\n");
-	tr.projectionShadowShader = R_FindShader("projectionShadow", lightmapsNone, stylesDefault, qtrue);
-	tr.projectionShadowShader->sort = SS_BANNER;
-	// investigate why default sort order gives issues with saber sort order.
-	//tr.projectionShadowShader->sort = SS_STENCIL_SHADOW;
-
 	//tr.flareShader = R_FindShader("flareShader", lightmapsNone, stylesDefault, qtrue);
 	tr.flareShader = R_FindShader("gfx/misc/Flareparticle", lightmapsNone, stylesDefault, qtrue);
 

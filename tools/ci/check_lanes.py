@@ -59,7 +59,6 @@ PAIRS = {
     "smokelightmap":        "A map lit by its lightmap",
     "smokehdrlightmap":     "The world lit by an external HDR lightmap",
     "smokegamecmd":         "A console command reaching the game",
-    "smokeshadow":          "No polygon reaches the renderer without a material",
     "smokecloud":           "An unimplemented entity type does not drop the level",
     "smokemapent":          "A model the map owns",
     "smokemenumodel":       "A model in a menu",

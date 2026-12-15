@@ -246,10 +246,8 @@ vmCvar_t	cg_runroll;
 vmCvar_t	cg_bobup;
 vmCvar_t	cg_bobpitch;
 vmCvar_t	cg_bobroll;
-vmCvar_t	cg_shadows;
 vmCvar_t	cg_cinematicBarTime;
 vmCvar_t	cg_renderToTextureFX;
-vmCvar_t	cg_shadowCullDistance;
 vmCvar_t	cg_footsteps;
 vmCvar_t	cg_saberEntMarks;
 vmCvar_t	cg_paused;
@@ -397,10 +395,8 @@ static cvarTable_t cvarTable[] = {
 	// view is the one 4:3 had, and width is added at the sides.
 	{ &cg_fovAspectAdjust, "cg_fovAspectAdjust", "1", CVAR_ARCHIVE },
 	{ &cg_stereoSeparation, "cg_stereoSeparation", "0.4", CVAR_ARCHIVE  },
-	{ &cg_shadows, "cg_shadows", "1", CVAR_ARCHIVE  },
 	{ &cg_cinematicBarTime, "cg_cinematicBarTime", "0", CVAR_ARCHIVE  },
 	{ &cg_renderToTextureFX, "cg_renderToTextureFX", "1", CVAR_ARCHIVE  },
-	{ &cg_shadowCullDistance, "r_shadowRange", "1000", CVAR_ARCHIVE },
 	{ &cg_footsteps, "cg_footsteps", "3", CVAR_ARCHIVE  },//1 = sounds, 2 = sounds & effects, 3 = sounds, effects & marks, 4 = always
 	{ &cg_saberEntMarks, "cg_saberEntMarks", "1", CVAR_ARCHIVE  },
 
@@ -1447,7 +1443,6 @@ static void CG_RegisterGraphics( void ) {
 	cgs.media.electricBodyShader			= cgi_R_RegisterShader( "gfx/misc/electric" );
 	cgs.media.electricBody2Shader			= cgi_R_RegisterShader( "gfx/misc/fullbodyelectric2" );
 
-	cgs.media.shadowMarkShader	= cgi_R_RegisterShader( "markShadow" );
 	cgs.media.wakeMarkShader	= cgi_R_RegisterShader( "wake" );
 	CG_RegisterGameGraphics();
 	cgi_S_RegisterSound( "sound/effects/energy_crackle.wav" );

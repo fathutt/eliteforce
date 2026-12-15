@@ -267,7 +267,7 @@ fi
 # smokesan needs the sanitized build to exist first.
 BUILD_STAGES=( sanitizers debug smokesan )
 
-LANE_STAGES=( policy release windows tests smoke smokedebug smokenoqueue smokelightvolume smoketonemap smokeshadowmap smokewide smokejo smokesave smokejosave smokereplay smokejoreplay smokeskin smokeskinshift smokelightmap smokehdrlightmap smokegamecmd smokeshadow smokecloud smokemapent smokemenumodel smokemenulight smokepbrchar smokevidrestart smokebloom smokescene smokeao smokevsync smokeresize smokemsaa smokedglow smokepicmip smokecubemap smokealltargets smokedebugviews smokerml smokermlmenu smokermlsettings smokejormlsettings smokefrontmenu smokedatapad smokeicons smokegoggles smokeshield smokescripta smokescriptb smokejoscripta smokejoscriptb smokenav smoketurn smokeminlight smokegridhot smokesun smokelimbs smokejolimbs smokecutscene smokejocutscene smokeskyclouds smokeshipsky smokebackdrop smokesaveleak smokelevelreset smokejolevelreset smokeerrdrop smokejoerrdrop smokeselect smokevertcolor smokemanifest smokenomanifest smokesdlkey smokeconfig smokeoverride smokeoverrideloose smokeoverrideearly smokeoverrideswapped smokesuffixmap smokesuffixnone smoketransparency smokecluster smokeprofile smokesoftparticles smokewater smokewatersoftoff smokewatersky smokewatermirror smokewaterstages smokewaterfall smokewatersteep smokestrings smokeuiloc smokeweather smoketcmod smokedeform smokephys smokephysshaded smokepak smokedfwgeo smokeretailfree smokereference cmake4 internallibs internalpak internalimages move prepass fog noassets )
+LANE_STAGES=( policy release windows tests smoke smokedebug smokenoqueue smokelightvolume smoketonemap smokeshadowmap smokewide smokejo smokesave smokejosave smokereplay smokejoreplay smokeskin smokeskinshift smokelightmap smokehdrlightmap smokegamecmd smokecloud smokemapent smokemenumodel smokemenulight smokepbrchar smokevidrestart smokebloom smokescene smokeao smokevsync smokeresize smokemsaa smokedglow smokepicmip smokecubemap smokealltargets smokedebugviews smokerml smokermlmenu smokermlsettings smokejormlsettings smokefrontmenu smokedatapad smokeicons smokegoggles smokeshield smokescripta smokescriptb smokejoscripta smokejoscriptb smokenav smoketurn smokeminlight smokegridhot smokesun smokelimbs smokejolimbs smokecutscene smokejocutscene smokeskyclouds smokeshipsky smokebackdrop smokesaveleak smokelevelreset smokejolevelreset smokeerrdrop smokejoerrdrop smokeselect smokevertcolor smokemanifest smokenomanifest smokesdlkey smokeconfig smokeoverride smokeoverrideloose smokeoverrideearly smokeoverrideswapped smokesuffixmap smokesuffixnone smoketransparency smokecluster smokeprofile smokesoftparticles smokewater smokewatersoftoff smokewatersky smokewatermirror smokewaterstages smokewaterfall smokewatersteep smokestrings smokeuiloc smokeweather smoketcmod smokedeform smokephys smokephysshaded smokepak smokedfwgeo smokeretailfree smokereference cmake4 internallibs internalpak internalimages move prepass fog noassets )
 
 # A SLICE OF THE LANES, for a machine that has more than one of itself.
 #
@@ -1913,28 +1913,6 @@ stage_smokegamecmd() {
 
 # The player's blob shadow asks for a material and gets one.
 #
-# Found by reading a warning nobody had read: nine hundred lines of
-# "RE_AddPolyToScene: NULL poly shader" per run, every run, traced with a
-# conditional breakpoint to CG_PlayerShadow. cgs.media.shadowMarkShader is
-# RegisterShader("markShadow"), which returns zero for a shader that is not
-# there, and this fixture has never had one - so every frame of every lane has
-# been asking for a shadow with no material and being told no.
-#
-# What the lane asserts is exactly that and no more: with the shader written in,
-# not one shaderless polygon. Remove the shader and it goes red on the first
-# frame; that is the mutation test and it was run.
-#
-# It does NOT assert the shadow is visible. The camera is first person, the
-# ground under the player's feet is behind it, and cg_thirdPerson set at startup
-# does not move it - the frame comes back identical to the pixel either way.
-# Whatever decides third person in single player is not that cvar alone, and
-# that is a separate piece of work.
-stage_smokeshadow() {
-    DF3_SMOKE_SHADOW=1 \
-    DF3_SMOKE_DISPLAY="${DF3_SMOKE_SHADOW_DISPLAY:-:72}" \
-        bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
-}
-
 # An entity whose refEntity type this renderer has no surface for, and what that
 # used to cost.
 #

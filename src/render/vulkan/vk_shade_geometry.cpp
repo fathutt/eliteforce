@@ -1724,7 +1724,7 @@ void ComputeColors( const int b, color4ub_t *dest, const shaderStage_t *pStage, 
 	}
 #endif
 
-	if (tess.shader != tr.projectionShadowShader && tess.shader != tr.markerShader &&
+	if (tess.shader != tr.markerShader &&
 		(backEnd.currentEntity->e.renderfx & (RF_DISINTEGRATE1 | RF_DISINTEGRATE2)))
 	{
 		RB_CalcDisintegrateColors( (unsigned char*) dest );
@@ -2934,24 +2934,6 @@ static void vk_compute_deform( void ) {
 				info->vector[0] = 0.0f;
 				info->vector[1] = 0.0f;
 				info->vector[2] = 0.0f;
-				break;
-			case DEFORM_PROJECTION_SHADOW:
-				type = DEFORM_PROJECTION_SHADOW;
-
-				info->base = backEnd.ori.axis[0][2];
-				info->amplitude = backEnd.ori.axis[1][2];
-				info->phase = backEnd.ori.axis[2][2];
-				info->frequency = backEnd.ori.origin[2] - backEnd.currentEntity->e.shadowPlane;
-
-				vec3_t lightDir;
-				VectorCopy( backEnd.currentEntity->modelLightDir, lightDir );
-				lightDir[2] = 0.0f;
-				VectorNormalize( lightDir );
-				VectorSet( lightDir, lightDir[0] * 0.3f, lightDir[1] * 0.3f, 1.0f );
-
-				info->vector[0] = lightDir[0];
-				info->vector[1] = lightDir[1];
-				info->vector[2] = lightDir[2];
 				break;
 			default:
 				break;

@@ -89,7 +89,6 @@ set(RDVulkanFiles
 	"${SrcDir}/render/vulkan/tr_shade.cpp"
 	"${SrcDir}/render/vulkan/tr_shader.cpp"
 	"${SrcDir}/render/vulkan/tr_shade_calc.cpp"
-	"${SrcDir}/render/vulkan/tr_shadows.cpp"
 	"${SrcDir}/render/vulkan/tr_sky.cpp"
 	"${SrcDir}/render/vulkan/tr_sp_exports.cpp"
 	"${SrcDir}/render/vulkan/tr_sp_exports.h"

@@ -467,24 +467,23 @@ typedef enum {
 
 
 typedef enum {
-	DEFORM_NONE,
-	DEFORM_WAVE,
-	DEFORM_NORMALS,
-	DEFORM_BULGE,
-	DEFORM_BULGE_UNIFORM,
-	DEFORM_MOVE,
-	DEFORM_PROJECTION_SHADOW,
-	DEFORM_AUTOSPRITE,
-	DEFORM_AUTOSPRITE2,
-	DEFORM_TEXT0,
-	DEFORM_TEXT1,
-	DEFORM_TEXT2,
-	DEFORM_TEXT3,
-	DEFORM_TEXT4,
-	DEFORM_TEXT5,
-	DEFORM_TEXT6,
-	DEFORM_TEXT7,
-	DEFORM_DISINTEGRATION
+	DEFORM_NONE = 0,
+	DEFORM_WAVE = 1,
+	DEFORM_NORMALS = 2,
+	DEFORM_BULGE = 3,
+	DEFORM_BULGE_UNIFORM = 4,
+	DEFORM_MOVE = 5,
+	DEFORM_AUTOSPRITE = 7,
+	DEFORM_AUTOSPRITE2 = 8,
+	DEFORM_TEXT0 = 9,
+	DEFORM_TEXT1 = 10,
+	DEFORM_TEXT2 = 11,
+	DEFORM_TEXT3 = 12,
+	DEFORM_TEXT4 = 13,
+	DEFORM_TEXT5 = 14,
+	DEFORM_TEXT6 = 15,
+	DEFORM_TEXT7 = 16,
+	DEFORM_DISINTEGRATION = 17
 } deform_t;
 
 typedef enum {
@@ -2026,7 +2025,6 @@ typedef struct trGlobals_s {
 	shader_t				*markerShader;	// carried by draw surfs that draw themselves
 	shader_t				*dfwSkyShader;	// SKY-09: internal sky surface shader for FMT-03 worlds without skyParms
 	shader_t				*distortionShader;
-	shader_t				*projectionShadowShader;
 
 	shader_t				*flareShader;
 	shader_t				*sunShader;
@@ -2328,7 +2326,6 @@ extern	cvar_t	*r_weldModelNormalsAngle;	// how wide a join still counts as smoot
 extern	cvar_t	*r_shownormals;			// draws wireframe normals
 extern	cvar_t	*r_clear;				// force screen clear every frame
 
-extern	cvar_t	*r_shadows;				// 0 none, 1 blob mark. 2 and 3 were the stencil techniques
 extern	cvar_t	*r_flares;				// light flares
 //extern	cvar_t	*r_flareSize;			// light flare size
 //extern cvar_t	*r_flareFade;
@@ -2769,19 +2766,6 @@ void R_TransformDlights( int count, dlight_t *dl, orientationr_t *ori );
 int R_LightForPoint( vec3_t point, vec3_t ambientLight, vec3_t directedLight, vec3_t lightDir );
 int R_LightDirForPoint( vec3_t point, vec3_t lightDir, vec3_t normal, world_t &world );
 int R_CubemapForPoint( const vec3_t point );
-/*
-============================================================
-
-SHADOWS
-
-============================================================
-*/
-// Both stencil shadow entry points are gone, and so is tr_shadows.cpp.
-// RB_ProjectionShadowDeform stays: `deformVertexes projectionShadow` is a
-// material keyword any map can carry, and a keyword the parser accepts and the
-// back end ignores is worse than one that does something.
-void RB_ProjectionShadowDeform( void );
-
 /*
 ============================================================
 

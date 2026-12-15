@@ -453,8 +453,6 @@ Ghoul2 Insert Start
 			}
 			else
 			{
-				VectorSet( temp, 0, 0, 1 );
-
 				if ( !( cent->gent->svFlags & SVF_INACTIVE ))
 				{
 					if ( !cent->gent->bounceCount )
@@ -462,10 +460,6 @@ Ghoul2 Insert Start
 						ent.customShader = cgi_R_RegisterShader( "models/map_objects/imp_mine/turret_chair_on" );
 					}
 				}
-
-				// shadow under the gun
-				CG_ImpactMark( cgs.media.shadowMarkShader, cent->lerpOrigin, temp,
-					0, 1,1,1, 1.0f, qfalse, 32, qtrue );
 			}
 		}
 

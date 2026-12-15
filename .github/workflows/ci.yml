@@ -590,15 +590,6 @@ jobs:
           DF3_SMOKE_DISPLAY: ':95'
         run: bash tools/verify/smoke_headless.sh build
 
-      # The player's blob shadow asks for a material and gets one. Without the
-      # shader this lane writes, the fixture produces nine hundred shaderless
-      # polygons a run and has done since it was written.
-      - name: No polygon reaches the renderer without a material
-        env:
-          DF3_SMOKE_SHADOW: '1'
-          DF3_SMOKE_DISPLAY: ':97'
-        run: bash tools/verify/smoke_headless.sh build
-
       # An entity type the renderer has no surface for must not end the level.
       # R_AddEntitySurface's default was Com_Error( ERR_DROP ), so a map with an
       # fx_cloudlayer threw the player back to the menu - and so did fighting

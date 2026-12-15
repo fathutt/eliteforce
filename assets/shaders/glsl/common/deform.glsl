@@ -85,22 +85,6 @@
 				return pos + direction * (base + scale * amplitude);
 			}
 
-			case 6: // DEFORM_PROJECTION_SHADOW
-			{
-				vec3 ground = vec3(
-					u_global.deform.base,
-					u_global.deform.amplitude,
-					u_global.deform.phase
-				);
-
-				float groundDist	= u_global.deform.frequency;
-				vec3 lightDir		= u_global.deform.vector;
-
-				float d = 1.0 / dot( lightDir, ground );
-				vec3 lightPos = lightDir * d;
-				return pos - lightPos * (dot( pos, ground ) + groundDist);
-			}
-
 			case 17: // DEFORM_DISINTEGRATION
 			{
 				vec3 delta = u_global.disintegration.origin - pos;

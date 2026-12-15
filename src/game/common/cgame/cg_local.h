@@ -577,7 +577,6 @@ extern	vmCvar_t		cg_bobup;
 extern	vmCvar_t		cg_bobpitch;
 extern	vmCvar_t		cg_bobroll;
 extern	vmCvar_t		cg_swingSpeed;
-extern	vmCvar_t		cg_shadows;
 // How long the cinematic bars take to slide in and out, in milliseconds.
 //
 // Zero puts them there and takes them away instantly, which is worth being able
@@ -586,7 +585,6 @@ extern	vmCvar_t		cg_shadows;
 // other at the moment a cutscene hands control back.
 extern	vmCvar_t		cg_cinematicBarTime;
 extern	vmCvar_t		cg_renderToTextureFX;
-extern	vmCvar_t		cg_shadowCullDistance;
 extern	vmCvar_t		cg_paused;
 extern	vmCvar_t		cg_drawTimer;
 extern	vmCvar_t		cg_drawFPS;

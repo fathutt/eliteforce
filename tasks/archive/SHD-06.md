@@ -1,10 +1,11 @@
 ---
 id: "SHD-06"
 title: "Убрать три старые техники (cg_shadows 1/2/3, tr_shadows.cpp)"
-status: in-progress
+status: completed
 effort: s
-tags: ["shd", "тени", "partial"]
+tags: ["shd", "тени"]
 phase: "m05-render-core"
+completed_at: 2026-12-16
 ---
 
 ## Задача
@@ -22,3 +23,4 @@ phase: "m05-render-core"
 - 08.12: разблокирована снятием SHD-12 (Q3 lightgrid shadow hack).
 - 08.12 (СЛОВО ВЛАДЕЛЬЦА 08.12 (ревью M-задач)): влита MIG-09 — вместе с CG_PlayerShadow убрать 4-строчный баг if (!cg_shadows.integer) в CG_PlayerSplash (cg_players.cpp:4087) и сам cvar cg_shadows из cgame.
 - 08.12 (СЛОВО ВЛАДЕЛЬЦА 08.12 (ревью S/XS-задач): «да»): подтверждён полный снос CG_PlayerShadow, cg_ents.cpp:449 (турели), cl_ui.cpp:149 (cg_shadows), tr_shadows.cpp, GPU-ветки DEFORM_PROJECTION_SHADOW (deform.glsl:88, vk_shade_geometry.cpp:2914, 0 использований) и устаревшего лейна smokeshadow.
+- 15.12: полностью удалены блоб-тени CG_PlayerShadow/_PlayerShadow, тень под турелью (cg_ents.cpp), cvar cg_shadows и r_shadowRange (cl_ui.cpp, cg_main.cpp, tr_init.cpp), tr_shadows.cpp, DEFORM_PROJECTION_SHADOW (CPU+deform.glsl), tr.projectionShadowShader и устаревший лейн smokeshadow; починен баг CG_PlayerSplash (MIG-09). Проверено release+san и гейтом policy/tests/smoke/smokejo/smokeshadowmap/smokedeform/smokereference.

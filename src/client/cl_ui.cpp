@@ -146,7 +146,6 @@ void CL_InitGameCvars( void )
 	Cvar_Register( NULL, "cg_gunAutoFirst", "1", CVAR_ARCHIVE );
 	Cvar_Register( NULL, "cg_crosshairIdentifyTarget", "1", CVAR_ARCHIVE );
 	Cvar_Register( NULL, "d_slowmodeath", "3", CVAR_ARCHIVE );
-	Cvar_Register( NULL, "cg_shadows", "1", CVAR_ARCHIVE );
 
 	Cvar_Register( NULL, "cg_runpitch", "0.002", CVAR_ARCHIVE );
 	Cvar_Register( NULL, "cg_runroll",  "0.005", CVAR_ARCHIVE );

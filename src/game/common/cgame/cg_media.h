@@ -189,7 +189,6 @@ typedef struct {
 	qhandle_t	bulletmarksShader;
 	qhandle_t	rivetMarkShader;
 
-	qhandle_t	shadowMarkShader;
 	qhandle_t	wakeMarkShader;
 	qhandle_t	fsrMarkShader;
 	qhandle_t	fslMarkShader;

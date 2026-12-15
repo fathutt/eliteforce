@@ -115,7 +115,6 @@ cvar_t	*r_lightmap;
 cvar_t	*r_distanceCull;
 cvar_t	*r_vertexLight;
 cvar_t	*r_uiFullScreen;
-cvar_t	*r_shadows;
 
 
 cvar_t	*r_flares;
@@ -1765,24 +1764,6 @@ void R_Register( void )
 		{ &r_printShaders, "r_printShaders", "0", CVAR_NONE,
 			"print the name of every explicitly defined material as it is found" },
 		{ &r_noportals, "r_noportals", "0", CVAR_NONE, "stop drawing through portals and mirrors, leaving them flat" },
-		// 0 or 1. Two and three named the stencil volume and the flattened
-		// projection, and both are gone; see tr_shadows.cpp, which is now a note
-		// about what used to be in it. Clamped rather than left open, because a cvar
-		// whose old values are still accepted and now do nothing is a cvar people
-		// will keep setting.
-		//
-		// KEPT WHEN THIRTY-TWO OTHERS WENT, and the reason is the clamp rather
-		// than the value. Its own description says the renderer reads nothing
-		// here - only a commented-out line in tr_backend.cpp names it - so it
-		// looks exactly like the rest of that sweep. It is not: cg_shadows is
-		// registered again by the client and READ by the gamecode, and this
-		// entry is what bounds it to nought or one. Deleting it would not remove
-		// the cvar, it would remove the bound, and cg_shadows 2 would go back to
-		// being a setting that is accepted and does nothing. That is the exact
-		// failure the comment above was written about.
-		{ &r_shadows, "cg_shadows", "1", CVAR_NONE,
-			"the blob shadow under characters; the renderer reads nothing here - the shadow map is what casts now - and this entry stands to bound the value the gamecode reads",
-			0, 1, qtrue },
 		{ &r_marksOnTriangleMeshes, "r_marksOnTriangleMeshes", "1", CVAR_ARCHIVE_ND, "1 puts decals on triangle mesh surfaces (required for .dfw maps)" },
 		{ &cl_ratioFix, "cl_ratioFix", "1", CVAR_ARCHIVE, "" },
 		{ &r_patchStitching, "r_patchStitching", "1", CVAR_ARCHIVE,

@@ -3492,24 +3492,6 @@ fi
 # Magenta because nothing else in this fixture is: the floor is white, the props
 # are 51,102,204 and 204,51,51, the sky faces are their own six, and a colour
 # that collides with one of those is a check that passes for the wrong reason.
-if [ "${DF3_SMOKE_SHADOW:-0}" = "1" ]; then
-    cat > "$RUN_DATA/shaders/df3_shadow.shader" <<'SHADEREOF'
-// The name is not ours to choose: cg_main.cpp asks for "markShadow" by that
-// exact string, and a shadow shader under any other name is a shadow shader
-// nothing looks for.
-markShadow
-{
-	polygonOffset
-	{
-		map $whiteimage
-		rgbGen const ( 1 0 1 )
-		blendFunc GL_ONE GL_ZERO
-	}
-}
-SHADEREOF
-
-fi
-
 # TWO MAPS NAMED THE WAY A TIER MISSION IS NAMED.
 #
 # The hub lists maps/t<N>_*.bsp because that is how the GAME decides a map is a
@@ -8575,17 +8557,6 @@ if [ -n "${DF3_SMOKE_MAP:-}" ]; then
     SET_STEP+=( +set g_ICARUSDebug 4 +set g_subtitles 1 )
 fi
 
-# cg_shadows 1 is the MARK path specifically - 2 is stencil and draws no polygon
-# at all, which would make this lane green by drawing nothing. It is already the
-# default; it is set anyway, because a lane that depends on a default is a lane
-# that breaks silently when the default moves.
-#
-# Down here rather than beside the shader, because SET_STEP is created empty a
-# few lines above and anything added before that is thrown away.
-if [ "${DF3_SMOKE_SHADOW:-0}" = "1" ]; then
-    SET_STEP+=( +set cg_shadows 1 )
-fi
-
 # A dynamic light, which this fixture otherwise has none of.
 #
 # Retail maps get theirs from the game - a saber, a bolt, an explosion - and a
@@ -10811,13 +10782,6 @@ if [ "${DF3_SMOKE_CLOUD:-0}" = "1" ]; then
 should be once per type per renderer; it is called from the back end and the \
 entity is submitted every frame"
     fi
-fi
-
-if [ "${DF3_SMOKE_SHADOW:-0}" = "1" ]; then
-    # The message the renderer prints when it is handed a polygon and no
-    # material. Every other lane produces it, hundreds of times; this one must
-    # not produce it once.
-    forbid 'RE_AddPolyToScene: no shader'
 fi
 
 # RETAIL ITEMS, DRAWN AND SURVIVED (FIX-62, FIX-63) - DF3_SMOKE_RETAILITEMS=1.

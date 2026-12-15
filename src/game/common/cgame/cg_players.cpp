@@ -3613,126 +3613,6 @@ static void CG_PlayerPowerups( centity_t *cent )
 	}*/
 }
 
-#define	SHADOW_DISTANCE		128
-static qboolean _PlayerShadow( const vec3_t origin, const float orientation, float *const shadowPlane, const float radius, qhandle_t markShader ) {
-	vec3_t		end, mins = {-7, -7, 0}, maxs = {7, 7, 2};
-	trace_t		trace;
-	float		alpha;
-
-	// send a trace down from the player to the ground
-	VectorCopy( origin, end );
-	end[2] -= SHADOW_DISTANCE;
-
-	cgi_CM_BoxTrace( &trace, origin, end, mins, maxs, 0, MASK_PLAYERSOLID );
-
-	// no shadow if too high
-	if ( trace.fraction == 1.0 || (trace.startsolid && trace.allsolid) ) {
-		return qfalse;
-	}
-
-	*shadowPlane = trace.endpos[2] + 1;
-
-	// cg_shadows is 0 or 1 now: the two stencil techniques are gone from the
-	// renderer, and this condition used to be the place that decided a blob mark
-	// was wanted INSTEAD of one of them.
-	if ( cg_shadows.integer == 1 )
-	{
-		// fade the shadow out with height
-		alpha = 1.0 - trace.fraction;
-
-		// add the mark as a temporary, so it goes directly to the renderer
-		// without taking a spot in the cg_marks array
-		CG_ImpactMark( markShader, trace.endpos, trace.plane.normal,
-			orientation, 1,1,1,alpha, qfalse, radius, qtrue );
-	}
-	return qtrue;
-}
-
-/*
-===============
-CG_PlayerShadow
-
-Returns the Z component of the surface being shadowed
-
-  should it return a full plane instead of a Z?
-===============
-*/
-static qboolean CG_PlayerShadow( centity_t *const cent, float *const shadowPlane ) {
-	*shadowPlane = 0;
-
-	if ( cg_shadows.integer == 0 ) {
-		return qfalse;
-	}
-
-	// no shadows when cloaked
-	if ( cent->currentState.powerups & ( 1 << PW_CLOAKED ))
-	{
-		return qfalse;
-	}
-
-	if ( cent->gent->client->NPC_class == CLASS_SAND_CREATURE )
-	{//sand creatures have no shadow
-		return qfalse;
-	}
-
-	vec3_t rootOrigin;
-	vec3_t tempAngles;
-	tempAngles[PITCH]	= 0;
-	tempAngles[YAW]		= cent->pe.legs.yawAngle;
-	tempAngles[ROLL]	= 0;
-	if (cent->gent->rootBone>=0 && cent->gent->ghoul2.IsValid() && cent->gent->ghoul2[0].animModelIndexOffset)//If it has an animOffset it's a cinematic anim
-	{	//i might be running out of my bounding box, so get my root origin
-		mdxaBone_t	boltMatrix;
-		gi.G2API_GetBoltMatrix( cent->gent->ghoul2, cent->gent->playerModel, cent->gent->rootBone,
-				&boltMatrix, tempAngles, cent->lerpOrigin,
-				cg.time, cgs.model_draw, cent->currentState.modelScale);
-		gi.G2API_GiveMeVectorFromMatrix( boltMatrix, ORIGIN, rootOrigin );
-	}
-	else
-	{
-		VectorCopy(cent->lerpOrigin,rootOrigin);
-	}
-
-	if ( DistanceSquared( cg.refdef.vieworg, rootOrigin ) > cg_shadowCullDistance.value * cg_shadowCullDistance.value )
-	{
-		// Shadow is too far away, don't do any traces, don't do any marks...blah
-		return qfalse;
-	}
-
-	if (cent->gent->client->NPC_class == CLASS_ATST)
-	{
-		qboolean bShadowed;
-		mdxaBone_t	boltMatrix;
-		vec3_t sideOrigin;
-
-		gi.G2API_GetBoltMatrix( cent->gent->ghoul2, cent->gent->playerModel, cent->gent->footLBolt,
-				&boltMatrix, tempAngles, cent->lerpOrigin,
-				cg.time, cgs.model_draw, cent->currentState.modelScale);
-		gi.G2API_GiveMeVectorFromMatrix( boltMatrix, ORIGIN, sideOrigin );
-		sideOrigin[2] += 30;	//fudge up a bit for coplaner
-		bShadowed = _PlayerShadow(sideOrigin, 0, shadowPlane, 28, cgs.media.shadowMarkShader);
-
-		gi.G2API_GetBoltMatrix( cent->gent->ghoul2, cent->gent->playerModel, cent->gent->footRBolt,
-				&boltMatrix, tempAngles, cent->lerpOrigin, cg.time,
-				cgs.model_draw, cent->currentState.modelScale);
-		gi.G2API_GiveMeVectorFromMatrix( boltMatrix, ORIGIN, sideOrigin );
-		sideOrigin[2] += 30;	//fudge up a bit for coplaner
-		bShadowed = (qboolean)(_PlayerShadow(sideOrigin, 0, shadowPlane, 28, cgs.media.shadowMarkShader) || bShadowed);
-
-		bShadowed = (qboolean)( _PlayerShadow(rootOrigin, cent->pe.legs.yawAngle, shadowPlane, 64, cgs.media.shadowMarkShader) || bShadowed);
-		return bShadowed;
-	}
-	else if ( cent->gent->client->NPC_class == CLASS_RANCOR )
-	{
-		return _PlayerShadow(rootOrigin, cent->pe.legs.yawAngle, shadowPlane, 64, cgs.media.shadowMarkShader);
-	}
-	else
-	{
-		return _PlayerShadow(rootOrigin, cent->pe.legs.yawAngle, shadowPlane, 16, cgs.media.shadowMarkShader);
-	}
-
-}
-
 void CG_LandingEffect( vec3_t origin, vec3_t normal, int material )
 {
 	int	effectID = -1;
@@ -4085,11 +3965,6 @@ Draw a mark at the water surface
 */
 static void CG_PlayerSplash( centity_t *cent )
 {
-	if ( !cg_shadows.integer )
-	{
-		return;
-	}
-
 	if ( cent->gent && cent->gent->client )
 	{
 		gclient_t *cl = cent->gent->client;
@@ -7225,8 +7100,7 @@ int64_t cg_saberOnSoundTime[MAX_GENTITIES] = {0};
 
 void CG_Player( centity_t *cent ) {
 	clientInfo_t	*ci;
-	qboolean		shadow, staticScale = qfalse;
-	float			shadowPlane;
+	qboolean		staticScale = qfalse;
 	const weaponData_t  *wData = NULL;
 
 	if ( cent->currentState.eFlags & EF_NODRAW )
@@ -7298,10 +7172,6 @@ Ghoul2 Insert Start
 		// add powerups floating behind the player
 		CG_PlayerPowerups( cent );
 
-		// add the shadow
-		//FIXME: funcs that modify our origin below will cause the shadow to be in the wrong spot
-		shadow = CG_PlayerShadow( cent, &shadowPlane );
-
 		// add a water splash if partially in and out of water
 		CG_PlayerSplash( cent );
 
@@ -7334,7 +7204,6 @@ Ghoul2 Insert Start
 		}
 		// RF_SHADOW_ONLY and RF_SHADOW_PLANE were set here for the stencil
 		// techniques. Nothing in the renderer reads either of them now.
-		ent.shadowPlane = shadowPlane;
 		ent.renderfx |= RF_LIGHTING_ORIGIN;			// use the same origin for all
 		if ( cent->gent->NPC && cent->gent->NPC->scriptFlags & SCF_MORELIGHT )
 		{
@@ -8371,10 +8240,6 @@ Ghoul2 Insert End
 	// add powerups floating behind the player
 	CG_PlayerPowerups( cent );
 
-	// add the shadow
-	shadowPlane = 0.0f;
-	shadow = CG_PlayerShadow( cent, &shadowPlane );
-
 	// add a water splash if partially in and out of water
 	CG_PlayerSplash( cent );
 
@@ -8461,7 +8326,6 @@ Ghoul2 Insert End
 	}
 
 	VectorCopy( legs.origin, legs.lightingOrigin );
-	legs.shadowPlane = shadowPlane;
 	legs.renderfx = renderfx;
 	VectorCopy (legs.origin, legs.oldorigin);	// don't positionally lerp at all
 
@@ -8489,7 +8353,6 @@ Ghoul2 Insert End
 		VectorCopy( torso.origin, cent->gent->client->renderInfo.torsoPoint );
 		vectoangles( tag_torso.axis[0], cent->gent->client->renderInfo.torsoAngles );
 
-		torso.shadowPlane = shadowPlane;
 		torso.renderfx = renderfx;
 
 		CG_AddRefEntityWithPowerups( &torso, cent->currentState.powerups, cent );
@@ -8511,7 +8374,6 @@ Ghoul2 Insert End
 			VectorCopy( head.origin, cent->gent->client->renderInfo.headPoint );
 			vectoangles( tag_head.axis[0], cent->gent->client->renderInfo.headAngles );
 
-			head.shadowPlane = shadowPlane;
 			head.renderfx = renderfx;
 
 			CG_AddRefEntityWithPowerups( &head, cent->currentState.powerups, cent );
@@ -8640,7 +8502,6 @@ Ghoul2 Insert End
 */
 //--------------------- end saber hacks
 
-			gun.shadowPlane = shadowPlane;
 			gun.renderfx = renderfx;
 
 			if ( drawGun )
