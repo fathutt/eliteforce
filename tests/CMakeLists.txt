@@ -472,6 +472,22 @@ df3_add_cxx_test(dfnav_test            ASAN CXX_STD 20
 	INCLUDES "${CMAKE_SOURCE_DIR}"
 	LIBS detour recast
 )
+set(_ktx2_includes "${CMAKE_SOURCE_DIR}")
+set(_ktx2_libs "")
+set(_ktx2_defs "")
+if(DF3_HAVE_ZSTD)
+	list(APPEND _ktx2_includes ${DF3_ZSTD_INCLUDE_DIR})
+	list(APPEND _ktx2_libs ${DF3_ZSTD_LIBRARY})
+	list(APPEND _ktx2_defs DF3_HAVE_ZSTD=1)
+endif()
+df3_add_cxx_test(ktx2_test             ASAN CXX_STD 20
+	SOURCES
+		ktx2_test.cpp
+		"${CMAKE_SOURCE_DIR}/src/asset/ktx2.cpp"
+	INCLUDES ${_ktx2_includes}
+	DEFINES ${_ktx2_defs}
+	LIBS ${_ktx2_libs}
+)
 df3_add_cxx_test(nav_build_test        ASAN CXX_STD 20
 	SOURCES
 		nav_build_test.cpp

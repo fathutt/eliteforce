@@ -249,6 +249,8 @@ set(EngineLibraries ${EngineLibraries} Threads::Threads)
 		"${SrcDir}/asset/dfo_runtime.cpp"
 		"${SrcDir}/asset/dfnav.h"
 		"${SrcDir}/asset/dfnav.cpp"
+		"${SrcDir}/asset/ktx2.h"
+		"${SrcDir}/asset/ktx2.cpp"
 		"${SrcDir}/asset/normal_weld.h"
 		"${SrcDir}/asset/normal_weld.cpp"
 		"${SrcDir}/core/saved_game_helper.h"
@@ -364,6 +366,11 @@ set(EngineLibraries ${EngineLibraries} Threads::Threads)
     # Transparently use either bundled or system zlib.
     list(APPEND EngineIncludeDirectories ${ZLIB_INCLUDE_DIR})
     list(APPEND EngineLibraries          ${ZLIB_LIBRARIES})
+    if(DF3_HAVE_ZSTD)
+        list(APPEND EngineIncludeDirectories ${DF3_ZSTD_INCLUDE_DIR})
+        list(APPEND EngineLibraries          ${DF3_ZSTD_LIBRARY})
+        list(APPEND EngineDefines            DF3_HAVE_ZSTD=1)
+    endif()
 
 	# One macro, invoked once. It used to be invoked twice - the same sources
 	# with -DJK2_MODE for the second - and that define is gone: which game this

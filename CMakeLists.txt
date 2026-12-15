@@ -905,6 +905,16 @@ else()
   find_package(PNG REQUIRED)
 endif()
 
+# Optional Zstd for KTX2 supercompression (AST-14). Builds cleanly without it
+# (e.g. standalone MSVC without vcpkg zstd), enabling Zstd automatically when present.
+find_path(DF3_ZSTD_INCLUDE_DIR NAMES zstd.h)
+find_library(DF3_ZSTD_LIBRARY NAMES zstd libzstd)
+if(DF3_ZSTD_INCLUDE_DIR AND DF3_ZSTD_LIBRARY)
+  set(DF3_HAVE_ZSTD ON)
+else()
+  set(DF3_HAVE_ZSTD OFF)
+endif()
+
 # Shader toolchain: GLSL -> SPIR-V -> shaders.pak. Runs regardless of whether
 # the Vulkan renderer target itself is enabled, so shader edits are validated
 # even while the renderer is being ported (phase 2).
