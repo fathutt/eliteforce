@@ -440,9 +440,15 @@ bool BuildNavMeshFromWorld(const dfw::World& world,
 
 	int gw = 0, gh = 0;
 	rcCalcGridSize(geom.bmin, geom.bmax, opt.cellSize, &gw, &gh);
-	const int ts = opt.tileSize;
-	const int tw = std::max(1, (gw + ts - 1) / ts);
-	const int th = std::max(1, (gh + ts - 1) / ts);
+	int ts = opt.tileSize;
+	int tw = std::max(1, (gw + ts - 1) / ts);
+	int th = std::max(1, (gh + ts - 1) / ts);
+	while ((int64_t)tw * (int64_t)th > (1 << 14) && ts < 512)
+	{
+		ts *= 2;
+		tw = std::max(1, (gw + ts - 1) / ts);
+		th = std::max(1, (gh + ts - 1) / ts);
+	}
 
 	const int tileBits = std::clamp(ILog2(NextPow2((uint32_t)(tw * th))), 1, 14);
 	const int polyBits = 22 - tileBits;
