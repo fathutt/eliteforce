@@ -35,6 +35,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 int64_t		frame_usec;
 int64_t		old_com_frameTime;
+static int64_t prev_com_frameTime;
 float cl_mPitchOverride = 0.0f;
 float cl_mYawOverride = 0.0f;
 
@@ -244,8 +245,8 @@ float CL_KeyState( kbutton_t *key ) {
 
 	if ( key->active ) {
 		// still down
-		if ( !key->downtime ) {
-			usec = com_frameTime;
+		if ( !key->downtime || key->downtime <= prev_com_frameTime ) {
+			usec = frame_usec;
 		} else {
 			usec += com_frameTime - key->downtime;
 		}
@@ -892,6 +893,7 @@ void CL_CreateNewCommands( void ) {
 	if ( frame_usec > 200 * DF3_USEC_PER_MSEC )
 		frame_usec = 200 * DF3_USEC_PER_MSEC;
 
+	prev_com_frameTime = old_com_frameTime;
 	old_com_frameTime = com_frameTime;
 
 	// generate a command for this frame

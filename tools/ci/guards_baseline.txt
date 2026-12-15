@@ -4,7 +4,6 @@
 # turned off without breaking the build.
 #
 # file  function  guard-of-the-definition  guard-of-a-caller
-src/core/cm_load.cpp SetPlaneSignbits BSPC -
 src/core/z_memman_pc.cpp S_Malloc DEBUG_ZONE_ALLOCS -
 src/core/z_memman_pc.cpp Z_Label DEBUG_ZONE_ALLOCS -
 src/core/z_memman_pc.cpp Z_Malloc DEBUG_ZONE_ALLOCS -

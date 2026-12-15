@@ -554,7 +554,7 @@ void R_DebugGraphics( void ) {
 	vk_bind(tr.whiteImage);
 	vk_update_mvp(NULL);
 
-	CM_DrawDebugSurface(R_DebugPolygon);
+	// CM_DrawDebugSurface was removed with legacy cm_patch.cpp.
 }
 
 /*

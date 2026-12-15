@@ -251,7 +251,6 @@ void CM_TestInLeaf( traceWork_t *tw, cLeaf_t *leaf, clipMap_t *local ) {
 	int			k;
 	int			brushnum;
 	cbrush_t	*b;
-	cPatch_t	*patch;
 
 	// test box position against all brushes in the leaf
 	for (k=0 ; k<leaf->numLeafBrushes ; k++) {
@@ -269,36 +268,6 @@ void CM_TestInLeaf( traceWork_t *tw, cLeaf_t *leaf, clipMap_t *local ) {
 		CM_TestBoxInBrush( tw, b );
 		if ( tw->trace.allsolid ) {
 			return;
-		}
-	}
-
-	// test against all patches
-#ifdef BSPC
-	if (1) {
-#else
-	if ( !cm_noCurves->integer ) {
-#endif //BSPC
-		for ( k = 0 ; k < leaf->numLeafSurfaces ; k++ ) {
-			patch = local->surfaces[ local->leafsurfaces[ leaf->firstLeafSurface + k ] ];
-
-			if ( !patch ) {
-				continue;
-			}
-			if ( patch->checkcount == local->checkcount ) {
-				continue;	// already checked this brush in another leaf
-			}
-			patch->checkcount = local->checkcount;
-
-			if ( !(patch->contents & tw->contents)) {
-				continue;
-			}
-
-			if ( CM_PositionTestInPatchCollide( tw, patch->pc ) ) {
-				tw->trace.startsolid = tw->trace.allsolid = qtrue;
-				tw->trace.fraction = 0;
-				tw->trace.contents = patch->contents;
-				return;
-			}
 		}
 	}
 }
@@ -353,28 +322,6 @@ BOX TRACING
 
 ===============================================================================
 */
-
-
-/*
-================
-CM_TraceThroughPatch
-================
-*/
-
-void CM_TraceThroughPatch( traceWork_t *tw, cPatch_t *patch ) {
-	float		oldFrac;
-
-	c_patch_traces++;
-
-	oldFrac = tw->trace.fraction;
-
-	CM_TraceThroughPatchCollide( tw, patch->pc );
-
-	if ( tw->trace.fraction < oldFrac ) {
-		tw->trace.surfaceFlags = patch->surfaceFlags;
-		tw->trace.contents = patch->contents;
-	}
-}
 
 
 /*
@@ -536,7 +483,6 @@ void CM_TraceToLeaf( traceWork_t *tw, cLeaf_t *leaf, clipMap_t *local ) {
 	int			k;
 	int			brushnum;
 	cbrush_t	*b;
-	cPatch_t	*patch;
 
 	// trace line against all brushes in the leaf
 	for ( k = 0 ; k < leaf->numLeafBrushes ; k++ ) {
@@ -552,38 +498,9 @@ void CM_TraceToLeaf( traceWork_t *tw, cLeaf_t *leaf, clipMap_t *local ) {
 			continue;
 		}
 
-		//if (b->contents & CONTENTS_PLAYERCLIP) continue;
-
 		CM_TraceThroughBrush( tw, b );
 		if ( !tw->trace.fraction ) {
 			return;
-		}
-	}
-
-	// trace line against all patches in the leaf
-#ifdef BSPC
-	if (1) {
-#else
-	if ( !cm_noCurves->integer ) {
-#endif
-		for ( k = 0 ; k < leaf->numLeafSurfaces ; k++ ) {
-			patch = local->surfaces[ local->leafsurfaces[ leaf->firstLeafSurface + k ] ];
-			if ( !patch ) {
-				continue;
-			}
-			if ( patch->checkcount == local->checkcount ) {
-				continue;	// already checked this patch in another leaf
-			}
-			patch->checkcount = local->checkcount;
-
-			if ( !(patch->contents & tw->contents) ) {
-				continue;
-			}
-
-			CM_TraceThroughPatch( tw, patch );
-			if ( !tw->trace.fraction ) {
-				return;
-			}
 		}
 	}
 }

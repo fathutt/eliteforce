@@ -23,7 +23,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "q_shared.h"
 #include "qcommon.h"
-#include "cm_polylib.h"
 
 #ifndef CM_LOCAL_H
 #define CM_LOCAL_H
@@ -85,14 +84,6 @@ public:
 };
 
 typedef struct {
-	int			checkcount;				// to avoid repeated testings
-	int			surfaceFlags;
-	int			contents;
-	struct patchCollide_s	*pc;
-} cPatch_t;
-
-
-typedef struct {
 	int			floodnum;
 	int			floodvalid;
 } cArea_t;
@@ -139,9 +130,6 @@ typedef struct {
 	int			numAreas;
 	cArea_t		*areas;
 	int			*areaPortals;	// [ numAreas*numAreas ] reference counts
-
-	int			numSurfaces;
-	cPatch_t	**surfaces;			// non-patches will be NULL
 
 	int			floodvalid;
 	int			checkcount;					// incremented on each trace
@@ -223,13 +211,6 @@ void CM_CleanLeafCache(void);
 
 // cm_load.c
 void CM_ModelBounds( clipMap_t &cm, clipHandle_t model, vec3_t mins, vec3_t maxs );
-
-// cm_patch.c
-
-struct patchCollide_s	*CM_GeneratePatchCollide( int width, int height, vec3_t *points );
-void CM_TraceThroughPatchCollide( traceWork_t *tw, const struct patchCollide_s *pc );
-qboolean CM_PositionTestInPatchCollide( traceWork_t *tw, const struct patchCollide_s *pc );
-void CM_ClearLevelPatches( void );
 
 //cm_trace.cpp
 void CM_CalcExtents(const vec3_t start, const vec3_t end, const traceWork_t *tw, vec3pair_t bounds);

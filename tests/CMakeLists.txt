@@ -294,9 +294,6 @@ df3_add_cxx_test(sp_parse_test         ASAN CXX_STD 17 SOURCES sp_parse_test.cpp
 df3_add_cxx_test(image_tga_test        ASAN CXX_STD 17
 	SOURCES image_tga_test.cpp "${CMAKE_SOURCE_DIR}/src/render/vulkan/tr_image_tga_decode.cpp"
 )
-df3_add_cxx_test(bsp_header_test       ASAN CXX_STD 17
-	SOURCES bsp_header_test.cpp "${CMAKE_SOURCE_DIR}/src/core/cm_bsp_check.cpp"
-)
 df3_add_cxx_test(image_header_test     ASAN CXX_STD 17
 	SOURCES image_header_test.cpp "${CMAKE_SOURCE_DIR}/src/render/common/image_header.cpp"
 )

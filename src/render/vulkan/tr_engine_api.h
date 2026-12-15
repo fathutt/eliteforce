@@ -119,7 +119,6 @@ qboolean	S_FileExists( const char *psFilename );
 
 // --- collision -------------------------------------------------------------
 
-void		CM_DrawDebugSurface( void (*drawPoly)( int color, int numPoints, float *points ) );
 bool		CM_CullWorldBox( const cplane_t *frustrum, const vec3pair_t bounds );
 byte		*CM_ClusterPVS( int cluster );
 int			CM_PointContents( const vec3_t p, clipHandle_t model );

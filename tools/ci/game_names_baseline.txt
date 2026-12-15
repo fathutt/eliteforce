@@ -7,7 +7,6 @@ src/client/cl_cgame.cpp 3
 src/client/cl_input.cpp 2
 src/client/cl_main.cpp 5
 src/client/cl_ui.cpp 1
-src/core/cm_load.cpp 1
 src/core/common.cpp 4
 src/core/game_desc.cpp 2
 src/core/q_shared.cpp 4
