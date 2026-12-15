@@ -2836,6 +2836,7 @@ Q_EXPORT refexport_t* QDECL GetRefAPI( int apiVersion ) {
 	re.PurgeGameAssets                        = RE_PurgeGameAssets;
 	re.ReloadImageByPath                      = RE_ReloadImageByPath;
 	re.ReloadMaterialByPath                   = RE_ReloadMaterialByPath;
+	re.ReloadModelByPath                      = RE_ReloadModelByPath;
 	re.ReloadDflLighting                      = RE_ReloadDflLighting;
 	re.ReloadShaderPak                        = RE_ReloadShaderPak;
 

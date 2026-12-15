@@ -1385,6 +1385,81 @@ qhandle_t RE_RegisterServerModel(const char* name)
 	return RE_RegisterModel(name);
 }
 
+qboolean RE_ReloadModelByPath(const char* vfsPath)
+{
+	if (!vfsPath || !vfsPath[0] || !tr.inited)
+		return qfalse;
+
+	const std::string targetStem = ToDataModelStem(StripExtension(NormalizePathLower(vfsPath)));
+	if (targetStem.empty())
+		return qfalse;
+
+	std::vector<qhandle_t> handles;
+	for (const auto& kv : gModelHandleByKey)
+	{
+		const qhandle_t h = kv.second;
+		if (h <= 0 || h >= tr.numModels || !tr.models[h] || tr.models[h]->type != MOD_DFO)
+			continue;
+		const auto* rm = static_cast<const dfoRenderModel_t*>(tr.models[h]->data.dfo);
+		if (!rm || rm->isSkeletonOnly || !rm->model)
+			continue;
+		const std::string keyStem = ToDataModelStem(StripExtension(kv.first));
+		if (keyStem == targetStem)
+		{
+			if (std::find(handles.begin(), handles.end(), h) == handles.end())
+				handles.push_back(h);
+		}
+	}
+
+	if (handles.empty())
+		return qfalse;
+
+	std::vector<uint8_t> bytes;
+	if (!ReadFileToVector(vfsPath, bytes) || bytes.empty())
+	{
+		CL_RefPrintf(PRINT_WARNING, "HotReload: unreadable .dfo '%s' - keeping last-known-good\n", vfsPath);
+		return qfalse;
+	}
+
+	auto dfoModel = std::make_shared<dfo_rt::DfoModel>();
+	std::vector<std::string> warnings;
+	std::string err;
+	if (!dfo_rt::DfoModel::LoadFromBytes(bytes.data(), bytes.size(), *dfoModel, warnings, err, vfsPath))
+	{
+		CL_RefPrintf(PRINT_WARNING, "HotReload: invalid .dfo '%s' (%s) - keeping last-known-good\n",
+			vfsPath, err.c_str());
+		return qfalse;
+	}
+	for (const std::string& w : warnings)
+		CL_RefPrintf(PRINT_WARNING, "%s\n", w.c_str());
+
+	if (r_weldModelNormals && r_weldModelNormals->integer)
+	{
+		const float angleDeg = r_weldModelNormalsAngle ? r_weldModelNormalsAngle->value : 60.0f;
+		WeldDfoModelNormals(*dfoModel, angleDeg);
+	}
+
+	int reloaded = 0;
+	for (qhandle_t h : handles)
+	{
+		auto* rm = static_cast<dfoRenderModel_t*>(tr.models[h]->data.dfo);
+		if (!rm)
+			continue;
+		rm->model = dfoModel;
+		rm->skeletonPath = MakeGlaDisplayPath(*dfoModel);
+		ResolveModelShaders(rm);
+		VectorCopy(dfoModel->dfo.boundsMin, rm->bounds[0]);
+		VectorCopy(dfoModel->dfo.boundsMax, rm->bounds[1]);
+		tr.models[h]->dataSize = static_cast<int>(bytes.size());
+		tr.models[h]->numLods = static_cast<int>(dfoModel->dfo.geosets.size());
+		++reloaded;
+	}
+
+	CL_RefPrintf(PRINT_ALL, "HotReload: reloaded model '%s' (%d slot%s)\n",
+		vfsPath, reloaded, reloaded == 1 ? "" : "s");
+	return reloaded > 0 ? qtrue : qfalse;
+}
+
 int R_LerpTag(orientation_t* tag, qhandle_t handle, int startFrame, int endFrame, float frac, const char* tagName)
 {
 	AxisClear(tag->axis);

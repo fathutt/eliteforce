@@ -1626,3 +1626,103 @@ void R_DfwLoadIblProbes( const world_t &worldData )
 					  offlineLoaded, count, worldData.dfw->baseName.c_str() );
 	}
 }
+
+qboolean R_DfwReloadIblProbeKtx2( const char *vfsPath )
+{
+	if ( !tr.inited || !tr.worldMapLoaded || !tr.world || !tr.world->dfw ||
+	     !tr.cubemaps || tr.numCubemaps <= 0 || !vfsPath || !vfsPath[0] )
+	{
+		return qfalse;
+	}
+
+	std::string p( vfsPath );
+	for ( char &c : p )
+	{
+		if ( c == '\\' )
+			c = '/';
+		else
+			c = static_cast<char>( std::tolower( static_cast<unsigned char>( c ) ) );
+	}
+
+	const std::string prefix = "light/" + tr.world->dfw->baseName + "_ibl_";
+	if ( p.rfind( prefix, 0 ) != 0 )
+		return qfalse;
+
+	const size_t idxStart = prefix.size();
+	size_t idxEnd = idxStart;
+	while ( idxEnd < p.size() && std::isdigit( static_cast<unsigned char>( p[idxEnd] ) ) )
+		++idxEnd;
+	if ( idxEnd == idxStart )
+		return qfalse;
+
+	const int probeIdx = std::atoi( p.substr( idxStart, idxEnd - idxStart ).c_str() );
+	if ( probeIdx < 0 || probeIdx >= tr.numCubemaps )
+		return qfalse;
+
+	const std::string suffix = p.substr( idxEnd );
+	const bool isPrefilter = ( suffix == "_prefilter.ktx2" );
+	const bool isIrradiance = ( suffix == "_irradiance.ktx2" );
+	if ( !isPrefilter && !isIrradiance )
+		return qfalse;
+
+	void *raw = nullptr;
+	const int len = FS_ReadFile( vfsPath, &raw );
+	if ( len <= 0 || !raw )
+	{
+		if ( raw )
+			FS_FreeFile( raw );
+		return qfalse;
+	}
+
+	df3::ktx2::Image ktx{};
+	std::string err;
+	const bool ok = df3::ktx2::Parse( static_cast<const uint8_t *>( raw ), static_cast<size_t>( len ), ktx, err );
+	FS_FreeFile( raw );
+
+	if ( !ok || !ktx.IsCubemap() || ktx.vkFormat != df3::ktx2::kVkFormatR16G16B16A16Sfloat || ktx.levels.empty() )
+	{
+		CL_RefPrintf( PRINT_WARNING, "HotReload: invalid IBL .ktx2 '%s' (%s) - keeping last-known-good\n",
+					  vfsPath, ok ? "expected RGBA16F cubemap" : err.c_str() );
+		return qfalse;
+	}
+
+	cubemap_t &dst = tr.cubemaps[probeIdx];
+	image_t *&slot = isPrefilter ? dst.prefiltered_image : dst.irradiance_image;
+	const int numMips = static_cast<int>( ktx.levels.size() );
+
+	vk_wait_idle();
+
+	if ( slot && slot->width == static_cast<int>( ktx.width ) && slot->height == static_cast<int>( ktx.height ) )
+	{
+		std::vector<uint8_t> faceChain;
+		for ( uint32_t face = 0; face < 6; ++face )
+		{
+			faceChain.clear();
+			for ( int m = 0; m < numMips; ++m )
+			{
+				const auto &lvl = ktx.levels[static_cast<size_t>( m )];
+				const uint8_t *src = lvl.FaceData( face, 0, 6 );
+				if ( !src )
+					return qfalse;
+				faceChain.insert( faceChain.end(), src, src + lvl.faceBytes );
+			}
+			vk_upload_image_data( slot, 0, 0, static_cast<int>( ktx.width ), static_cast<int>( ktx.height ),
+								  numMips, faceChain.data(), static_cast<int>( faceChain.size() ), qfalse,
+								  static_cast<int>( face ) );
+		}
+	}
+	else
+	{
+		const char *imgName = va( "*ibl_%d_%s", probeIdx, isPrefilter ? "pref" : "irr" );
+		image_t *fresh = UploadKtx2IblCubemap( imgName, vfsPath, isPrefilter );
+		if ( !fresh )
+			return qfalse;
+		slot = fresh;
+	}
+
+	vk_wait_idle();
+	CL_RefPrintf( PRINT_ALL, "HotReload: reloaded IBL probe %d (%s, %ux%u, %d mip%s)\n",
+				  probeIdx, isPrefilter ? "prefilter" : "irradiance",
+				  ktx.width, ktx.height, numMips, numMips == 1 ? "" : "s" );
+	return qtrue;
+}

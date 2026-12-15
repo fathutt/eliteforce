@@ -46,6 +46,10 @@ static void testPathClassification() {
 	CHECK(ClassifyHotReloadPath("texture/yavin/wall.png") == HotReloadKind::Image, ".png");
 	CHECK(ClassifyHotReloadPath("textures\\yavin\\wall.TGA") == HotReloadKind::Image, ".TGA");
 	CHECK(ClassifyHotReloadPath("gfx/ui/logo.jpeg") == HotReloadKind::Image, ".jpeg");
+	CHECK(ClassifyHotReloadPath("texture/coruscant_v2/wall.ktx2") == HotReloadKind::Image, ".ktx2 2D");
+	CHECK(ClassifyHotReloadPath("light/coruscant_ibl_0_prefilter.ktx2") == HotReloadKind::Image, ".ktx2 IBL");
+	CHECK(ClassifyHotReloadPath("model/map_objects/coruscant/desk.dfo") == HotReloadKind::ModelDfo, ".dfo model");
+	CHECK(ClassifyHotReloadPath("model/players/_humanoid/walk.clip.dfo") == HotReloadKind::None, ".clip.dfo ignored");
 	CHECK(ClassifyHotReloadPath("light/yavin1b.dfl") == HotReloadKind::LightingDfl, ".dfl");
 	CHECK(ClassifyHotReloadPath("level/yavin1b.dfw") == HotReloadKind::LevelDfw, ".dfw");
 
@@ -68,6 +72,8 @@ static void testImageAliasMatching() {
 	      "plural tga matches singular png");
 	CHECK(MatchImageAlias("textures/yavin/wall", "texture/yavin/wall.PNG") == ImageAliasKind::Direct,
 	      "extensionless matches PNG");
+	CHECK(MatchImageAlias("textures/coruscant_v2/wall.png", "texture/coruscant_v2/wall.ktx2") == ImageAliasKind::Direct,
+	      "png matches ktx2");
 	CHECK(MatchImageAlias("textures/yavin/wall_ORMS", "texture/yavin/wall.png") == ImageAliasKind::PackedOrms,
 	      "synthetic _ORMS matches source png");
 	CHECK(MatchImageAlias("textures/yavin/wall_SDR", "texture/yavin/wall.png") == ImageAliasKind::SdrSpecGloss,

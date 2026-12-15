@@ -735,6 +735,7 @@ static void Svcmd_Difficulty_f(void)
 }
 
 #include "sim/g_svcmds.h"
+#include "script/game_script.h"
 
 static int svcmdcmp( const void *a, const void *b ) {
 	return Q_stricmp( (const char *)a, ((svcmd_t*)b)->name );
@@ -767,6 +768,34 @@ ConsoleCommand
 */
 qboolean	ConsoleCommand( void ) {
 	const char *cmd = gi.argv(0);
+	if ( !Q_stricmp( cmd, "dev_runscript" ) )
+	{
+		if ( !g_cheats->integer )
+		{
+			gi.Printf( "dev_runscript requires devMode 1.\n" );
+			return qtrue;
+		}
+		const char *scriptName = gi.argv( 1 );
+		if ( !scriptName || !scriptName[0] )
+		{
+			gi.Printf( "Usage: dev_runscript <script_name> [targetname]\n" );
+			return qtrue;
+		}
+		const char *targetName = ( gi.argc() >= 3 ) ? gi.argv( 2 ) : NULL;
+		df3::script::DevRunScript( scriptName, targetName );
+		return qtrue;
+	}
+	if ( !Q_stricmp( cmd, "restart_cinematic" ) )
+	{
+		if ( !g_cheats->integer )
+		{
+			gi.Printf( "restart_cinematic requires devMode 1.\n" );
+			return qtrue;
+		}
+		df3::script::RestartLastCinematic();
+		return qtrue;
+	}
+
 	const svcmd_t *command = (const svcmd_t *)Q_LinearSearch( cmd, DF3_SVCMDS, numsvcmds, sizeof( DF3_SVCMDS[0] ), svcmdcmp );
 
 	if ( !command )

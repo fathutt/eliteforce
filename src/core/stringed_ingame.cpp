@@ -1371,6 +1371,19 @@ static void SE_String_f( void )
 }
 
 
+static void SE_ReloadStrings_f( void )
+{
+	if ( Cvar_VariableIntegerValue( "devMode" ) == 0 ) {
+		Com_Printf( "reload_strings requires devMode 1\n" );
+		return;
+	}
+	const char *lang = ( se_language && se_language->string[0] ) ? se_language->string : "english";
+	const char *err = SE_LoadLanguage( lang, SE_TRUE );
+	if ( err ) {
+		Com_Printf( S_COLOR_RED "reload_strings: failed for \"%s\": %s\n", lang, err );
+	}
+}
+
 void SE_Init(void)
 {
 	TheStringPackage.Clear( SE_FALSE );
@@ -1417,6 +1430,7 @@ void SE_Init(void)
 	// what the line was supposed to say. This prints both halves of the answer,
 	// which is what makes it usable by a person and checkable by a lane.
 	Cmd_AddCommand( "string", SE_String_f );
+	Cmd_AddCommand( "reload_strings", SE_ReloadStrings_f );
 
 	se_debug = Cvar_Get("se_debug", "0", 0,
 		"print what the string table is doing as it loads and looks up" );
@@ -1447,6 +1461,7 @@ void SE_Init(void)
 void SE_ShutDown(void)
 {
 	Cmd_RemoveCommand( "string" );
+	Cmd_RemoveCommand( "reload_strings" );
 
 	TheStringPackage.Clear( SE_FALSE );
 }

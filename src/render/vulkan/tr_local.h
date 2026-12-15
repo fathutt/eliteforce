@@ -3367,5 +3367,6 @@ void     R_UpdateImage3DInPlace( image_t *image, byte *pic, int width, int heigh
 qboolean RE_ReloadImageByPath( const char *vfsPath );
 qboolean RE_ReloadMaterialByPath( const char *vfsPath );
 int      RE_ReloadDflLighting( const char *vfsPath );
+qboolean R_DfwReloadIblProbeKtx2( const char *vfsPath );
 qboolean RE_ReloadShaderPak( void );
 #endif

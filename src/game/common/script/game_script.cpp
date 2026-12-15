@@ -34,6 +34,10 @@ namespace
 
 std::unique_ptr<GameScriptHost> g_scriptHost;
 std::unique_ptr<Vm> g_scriptVm;
+std::string g_lastScriptName;
+int g_lastScriptEnt = -1;
+std::string g_lastCinematicScript;
+int g_lastCinematicEnt = -1;
 
 bool EntityHoldsTaskId(int entityId, int32_t taskId)
 {
@@ -388,16 +392,127 @@ Vm* GetVm(bool constructIfNecessary)
 	return g_scriptVm.get();
 }
 
+void NoteScriptRun(int entNum, const std::string& stem)
+{
+	g_lastScriptName = stem;
+	g_lastScriptEnt = entNum;
+	if (stem.find("cinematic") != std::string::npos)
+	{
+		g_lastCinematicScript = stem;
+		g_lastCinematicEnt = entNum;
+	}
+}
+
 void ResetVm()
 {
 	if (g_scriptVm)
 		g_scriptVm->Reset();
+	g_lastScriptName.clear();
+	g_lastScriptEnt = -1;
+	g_lastCinematicScript.clear();
+	g_lastCinematicEnt = -1;
 }
 
 void ShutdownVm()
 {
 	g_scriptVm.reset();
 	g_scriptHost.reset();
+	g_lastScriptName.clear();
+	g_lastScriptEnt = -1;
+	g_lastCinematicScript.clear();
+	g_lastCinematicEnt = -1;
+}
+
+bool DevRunScript(const char* scriptName, const char* targetName)
+{
+	if (!scriptName || !scriptName[0])
+		return false;
+
+	const std::string stem = NormalizeScriptName(scriptName);
+	if (stem.empty())
+		return false;
+
+	Vm* vm = GetVm(true);
+	if (!vm)
+		return false;
+
+	gentity_t* target = nullptr;
+	if (targetName && targetName[0])
+	{
+		target = G_Find(nullptr, FOFS(script_targetname), targetName);
+		if (!target)
+			target = G_Find(nullptr, FOFS(targetname), targetName);
+	}
+	if (!target)
+	{
+		if (g_lastScriptEnt >= 0 && g_lastScriptEnt < MAX_GENTITIES && g_entities[g_lastScriptEnt].inuse)
+			target = &g_entities[g_lastScriptEnt];
+		else
+			target = &g_entities[0];
+	}
+
+	vm->ClearProgramCache();
+	if (target->m_iIcarusID != kInvalidVmId)
+	{
+		vm->DestroyEntity(target->m_iIcarusID);
+	}
+	target->m_iIcarusID = vm->CreateEntity(target->s.number);
+	if (!vm->RunScript(target->m_iIcarusID, stem))
+	{
+		Com_Printf(S_COLOR_YELLOW "dev_runscript: failed to load or compile '%s'\n", stem.c_str());
+		return false;
+	}
+
+	g_lastScriptName = stem;
+	g_lastScriptEnt = target->s.number;
+	if (stem.find("cinematic") != std::string::npos)
+	{
+		g_lastCinematicScript = stem;
+		g_lastCinematicEnt = target->s.number;
+	}
+	Com_Printf("dev_runscript: reloaded and started '%s' on ent %d (%s)\n",
+		stem.c_str(), target->s.number, target->classname ? target->classname : "?");
+	return true;
+}
+
+bool RestartLastCinematic()
+{
+	const std::string script = !g_lastCinematicScript.empty() ? g_lastCinematicScript : g_lastScriptName;
+	const int entNum = !g_lastCinematicScript.empty() ? g_lastCinematicEnt : g_lastScriptEnt;
+	if (script.empty())
+	{
+		Com_Printf(S_COLOR_YELLOW "restart_cinematic: no script recorded yet in this level\n");
+		return false;
+	}
+
+	Vm* vm = GetVm(true);
+	if (!vm)
+		return false;
+
+	Df3Game()->CameraDisable();
+	vm->ClearProgramCache();
+
+	// Stop all active entity VMs so actors from the interrupted cutscene cleanly reset.
+	for (int i = 0; i < MAX_GENTITIES; ++i)
+	{
+		if (g_entities[i].inuse && g_entities[i].m_iIcarusID != kInvalidVmId)
+		{
+			vm->DestroyEntity(g_entities[i].m_iIcarusID);
+		}
+	}
+
+	gentity_t* target = (entNum >= 0 && entNum < MAX_GENTITIES && g_entities[entNum].inuse)
+		? &g_entities[entNum]
+		: &g_entities[0];
+	target->m_iIcarusID = vm->CreateEntity(target->s.number);
+	if (!vm->RunScript(target->m_iIcarusID, script))
+	{
+		Com_Printf(S_COLOR_YELLOW "restart_cinematic: failed to reload '%s'\n", script.c_str());
+		return false;
+	}
+
+	Com_Printf("restart_cinematic: reloaded and restarted '%s' on ent %d\n", script.c_str(), target->s.number);
+	return true;
 }
 
 bool SaveVmState(ISavedGame* savedGame)
@@ -775,6 +890,7 @@ void CDf3GameInterface::RunScript( const gentity_t *pEntity, const char *strScri
 		DebugPrint( WL_ERROR, "RunScript: Script was not found and could not be loaded!!! %s\n", strScriptName );
 		return;
 	}
+	df3::script::NoteScriptRun( pEntity->s.number, stem );
 	DebugPrint( WL_VERBOSE, "%d Script %s executed by %s %s\n", DF3_UsToMs( level.time ), strScriptName, pEntity->classname, pEntity->targetname );
 }
 

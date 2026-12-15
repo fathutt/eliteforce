@@ -57,6 +57,7 @@ void R_SVModelInit(void);
 model_t* R_GetModelByHandle(qhandle_t hModel);
 qhandle_t RE_RegisterModel(const char* name);
 qhandle_t RE_RegisterServerModel(const char* name);
+qboolean RE_ReloadModelByPath(const char* vfsPath);
 int R_LerpTag(orientation_t* tag, qhandle_t handle, int startFrame, int endFrame, float frac, const char* tagName);
 void R_ModelBounds(qhandle_t handle, vec3_t mins, vec3_t maxs);
 void RE_GetModelBounds(refEntity_t* refEnt, vec3_t bounds1, vec3_t bounds2);

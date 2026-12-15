@@ -275,6 +275,7 @@ void CL_HotReloadFrame( void ) {
 	std::vector<std::string> rmlDocs;
 	std::vector<std::string> images;
 	std::vector<std::string> materials;
+	std::vector<std::string> dfoFiles;
 	std::vector<std::string> dflFiles;
 	std::vector<std::string> dfwFiles;
 
@@ -311,6 +312,9 @@ void CL_HotReloadFrame( void ) {
 			case df3::HotReloadKind::Image:
 				images.push_back( normRel );
 				break;
+			case df3::HotReloadKind::ModelDfo:
+				dfoFiles.push_back( normRel );
+				break;
 			case df3::HotReloadKind::LightingDfl:
 				dflFiles.push_back( normRel );
 				break;
@@ -340,6 +344,13 @@ void CL_HotReloadFrame( void ) {
 	if ( cls.rendererStarted && re.ReloadMaterialByPath ) {
 		for ( const std::string &path : materials ) {
 			re.ReloadMaterialByPath( path.c_str() );
+		}
+	}
+
+	// 3b. Models (.dfo -> dfoRenderModel_t in-place).
+	if ( cls.rendererStarted && re.ReloadModelByPath ) {
+		for ( const std::string &path : dfoFiles ) {
+			re.ReloadModelByPath( path.c_str() );
 		}
 	}
 

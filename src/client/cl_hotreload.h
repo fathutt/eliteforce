@@ -15,6 +15,7 @@ enum class HotReloadKind : uint8_t {
 	RmlDocument,
 	Material,
 	Image,
+	ModelDfo,
 	LightingDfl,
 	LevelDfw,
 };
@@ -62,8 +63,12 @@ inline HotReloadKind ClassifyHotReloadPath(std::string_view relativePath) {
 		return HotReloadKind::Material;
 	}
 	if (PathEndsWith(p, ".png") || PathEndsWith(p, ".tga") ||
-	    PathEndsWith(p, ".jpg") || PathEndsWith(p, ".jpeg")) {
+	    PathEndsWith(p, ".jpg") || PathEndsWith(p, ".jpeg") ||
+	    PathEndsWith(p, ".ktx2")) {
 		return HotReloadKind::Image;
+	}
+	if (PathEndsWith(p, ".dfo") && !PathEndsWith(p, ".clip.dfo") && !PathEndsWith(p, ".anim.dfo")) {
+		return HotReloadKind::ModelDfo;
 	}
 	if (PathEndsWith(p, ".dfl")) {
 		return HotReloadKind::LightingDfl;

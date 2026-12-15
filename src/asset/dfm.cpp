@@ -428,7 +428,7 @@ std::string NormalizeStem(std::string_view path)
 	if (dot != std::string::npos && (slash == std::string::npos || dot > slash))
 	{
 		const std::string_view ext(s.data() + dot, s.size() - dot);
-		if (ext == ".tga" || ext == ".jpg" || ext == ".jpeg" || ext == ".png" || ext == ".roq" || ext == ".dfm")
+		if (ext == ".tga" || ext == ".jpg" || ext == ".jpeg" || ext == ".png" || ext == ".ktx2" || ext == ".roq" || ext == ".dfm")
 		{
 			s.resize(dot);
 		}

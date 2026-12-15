@@ -82,6 +82,10 @@ Vm* GetVm(bool constructIfNecessary = true);
 void ResetVm();
 void ShutdownVm();
 
+// Dev-only manual script reload & cinematic restart (ENG-20, devMode 1).
+bool DevRunScript(const char* scriptName, const char* targetName = nullptr);
+bool RestartLastCinematic();
+
 // Save/load VM state into the game save stream (DFSV chunk).
 bool SaveVmState(ISavedGame* savedGame);
 bool LoadVmState(ISavedGame* savedGame);

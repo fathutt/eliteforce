@@ -3241,6 +3241,12 @@ qboolean RE_ReloadImageByPath( const char *vfsPath )
 	// are immediately discoverable by future R_FindImageFile calls.
 	R_ForgetMissingImages();
 
+	// Offline IBL probe cubemaps (light/<map>_ibl_<n>_{prefilter,irradiance}.ktx2)
+	// live in tr.cubemaps[] rather than the 2D image list.
+	if ( R_DfwReloadIblProbeKtx2( vfsPath ) ) {
+		return qtrue;
+	}
+
 	struct MatchedImage {
 		image_t *image;
 		df3::dfm::ImageAliasKind kind;

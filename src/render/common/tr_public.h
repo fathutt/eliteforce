@@ -57,6 +57,7 @@ typedef struct {
 	// Dev hot reload contours (ENG-14), called strictly on main thread outside frame.
 	qboolean (*ReloadImageByPath)( const char *vfsPath );
 	qboolean (*ReloadMaterialByPath)( const char *vfsPath );
+	qboolean (*ReloadModelByPath)( const char *vfsPath );
 	// Returns 1 = reloaded in-place, 0 = ignored/failed (last-known-good kept),
 	// -1 = structural change (page count or hasDeluxe changed; caller should reload map).
 	int      (*ReloadDflLighting)( const char *vfsPath );

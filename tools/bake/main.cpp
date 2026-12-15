@@ -28,6 +28,7 @@ void PrintUsage()
 		"Usage: df3bake <input.dfw> -o <output.dfl> [options]\n"
 		"Options:\n"
 		"  --mode pattern|full      Bake mode (default: full; pattern = PBR-57 solver-less HDR check)\n"
+		"  --preset draft|final     Quality preset (draft: fast preview; final: 2x high-sample)\n"
 		"  --data-dir <path>        Path to data/ directory for .dfm and albedo textures\n"
 		"  --game <id>              Game subdir inside data/ (e.g. ja, jo)\n"
 		"  --config <path>          Optional .bake.cfg lighting override file\n"
@@ -41,6 +42,7 @@ void PrintUsage()
 		"  --no-grid                Disable 4-style HDR lightgrid output\n"
 		"  --no-denoise             Disable edge-stopping A-Trous denoiser\n"
 		"  --no-ibl                 Skip offline IBL-02 probe .ktx2 baking\n"
+		"  --ibl-only               Re-bake only IBL-02 probe .ktx2 using existing -o <output.dfl>\n"
 		"  --respect-minlight       Honor worldspawn _minlight (off by default per C-LOOK)\n"
 		"  --ignore-noshadersun     Ignore worldspawn _noshadersun 1\n" );
 }
@@ -73,6 +75,7 @@ int main( int argc, char **argv )
 	df3::bake::Df3AdapterOptions adapterOpts{};
 	df3::bake::BakeOptions bakeOpts{};
 	bool bakeIbl = true;
+	bool iblOnly = false;
 
 	for ( int i = 1; i < argc; ++i )
 	{
@@ -106,6 +109,31 @@ int main( int argc, char **argv )
 				return 1;
 			}
 		}
+		else if ( arg == "--preset" )
+		{
+			const std::string p = needNext( "--preset" );
+			if ( p == "draft" )
+			{
+				bakeOpts.pageScale = 1;
+				bakeOpts.bounces = 1;
+				bakeOpts.giSamples = 8;
+				bakeOpts.sunSamples = 2;
+				bakeOpts.gridSamples = 8;
+			}
+			else if ( p == "final" )
+			{
+				bakeOpts.pageScale = 2;
+				bakeOpts.bounces = 2;
+				bakeOpts.giSamples = 64;
+				bakeOpts.sunSamples = 16;
+				bakeOpts.gridSamples = 64;
+			}
+			else
+			{
+				std::fprintf( stderr, "df3bake: unknown --preset '%s' (want draft|final)\n", p.c_str() );
+				return 1;
+			}
+		}
 		else if ( arg == "--data-dir" )
 			adapterOpts.dataDir = needNext( "--data-dir" );
 		else if ( arg == "--game" )
@@ -132,6 +160,11 @@ int main( int argc, char **argv )
 			bakeOpts.denoise = false;
 		else if ( arg == "--no-ibl" )
 			bakeIbl = false;
+		else if ( arg == "--ibl-only" )
+		{
+			iblOnly = true;
+			bakeIbl = true;
+		}
 		else if ( arg == "--respect-minlight" )
 			adapterOpts.respectMinlight = true;
 		else if ( arg == "--ignore-noshadersun" )
@@ -188,33 +221,47 @@ int main( int argc, char **argv )
 		std::printf( "df3bake: shader sun blocked by worldspawn _noshadersun 1 (override with --ignore-noshadersun or --config)\n" );
 
 	dfl::LightFile light;
-	df3::bake::BakeStats stats;
-	const bool ok = ( bakeOpts.mode == df3::bake::BakeMode::Pattern )
-						? df3::bake::BakePattern( scene, bakeOpts, light, stats, err )
-						: df3::bake::BakeFull( scene, bakeOpts, light, stats, err );
-	if ( !ok )
-	{
-		std::fprintf( stderr, "df3bake: bake failed: %s\n", err.c_str() );
-		return 1;
-	}
-
 	const std::filesystem::path outP( outputPath );
-	if ( outP.has_parent_path() )
+	if ( iblOnly )
 	{
-		std::error_code ec;
-		std::filesystem::create_directories( outP.parent_path(), ec );
+		if ( !dfl::ReadFile( outputPath, world.info.geometryHash, light, err ) )
+		{
+			std::fprintf( stderr, "df3bake: --ibl-only failed to read existing %s: %s\n",
+						  outputPath.c_str(), err.c_str() );
+			return 1;
+		}
+		std::printf( "df3bake: --ibl-only loaded existing %s (%zu page(s), %zu probe(s))\n",
+					 outputPath.c_str(), light.pages.size(), world.probes.size() );
 	}
-	if ( !dfl::WriteFile( outputPath, light, err ) )
+	else
 	{
-		std::fprintf( stderr, "df3bake: failed to write %s: %s\n", outputPath.c_str(), err.c_str() );
-		return 1;
-	}
+		df3::bake::BakeStats stats;
+		const bool ok = ( bakeOpts.mode == df3::bake::BakeMode::Pattern )
+							? df3::bake::BakePattern( scene, bakeOpts, light, stats, err )
+							: df3::bake::BakeFull( scene, bakeOpts, light, stats, err );
+		if ( !ok )
+		{
+			std::fprintf( stderr, "df3bake: bake failed: %s\n", err.c_str() );
+			return 1;
+		}
 
-	std::printf(
-		"df3bake: wrote %s (baker=%u pages=%u interior=%llu grid=%u pal=%u peak_lm=%.2f peak_grid=%.2f time=%.1fms)\n",
-		outputPath.c_str(), light.bakerVersion, stats.pages,
-		static_cast<unsigned long long>( stats.interiorTexels ), stats.gridCells, stats.gridPalette,
-		stats.peakLightmap, stats.peakGrid, stats.elapsedMs );
+		if ( outP.has_parent_path() )
+		{
+			std::error_code ec;
+			std::filesystem::create_directories( outP.parent_path(), ec );
+		}
+		if ( !dfl::WriteFile( outputPath, light, err ) )
+		{
+			std::fprintf( stderr, "df3bake: failed to write %s: %s\n", outputPath.c_str(), err.c_str() );
+			return 1;
+		}
+
+		std::printf(
+			"df3bake: wrote %s (baker=%u pages=%u interior=%llu grid=%u pal=%u peak_lm=%.2f peak_grid=%.2f time=%.1fms)\n",
+			outputPath.c_str(), light.bakerVersion, stats.pages,
+			static_cast<unsigned long long>( stats.interiorTexels ), stats.gridCells, stats.gridPalette,
+			stats.peakLightmap, stats.peakGrid, stats.elapsedMs );
+	}
 
 	// IBL-02: Offline-bake local IBL probe cubemaps (.ktx2 RGBA16F) alongside <map>.dfl.
 	if ( bakeIbl && bakeOpts.mode == df3::bake::BakeMode::Full && !world.probes.empty() )
