@@ -4365,6 +4365,10 @@ static void R_RenderAllCubemaps( void )
 
 	for ( i = 0; i < maxCubemaps; i++ ) 
 	{
+		// IBL-02: skip probes already populated from offline .ktx2 cubemaps.
+		if ( tr.cubemaps[i].prefiltered_image != NULL && tr.cubemaps[i].irradiance_image != NULL )
+			continue;
+
 		RE_BeginFrame( STEREO_CENTER );
 		for ( j = 0; j < 6; j++ )
 			R_RenderCubemapSide( i, j, qfalse, qfalse );
@@ -4424,7 +4428,10 @@ void RE_LoadWorldMap_Actual( const char *name, world_t &worldData, int index )
 	#ifdef VK_CUBEMAP
 			if ( r_cubeMapping->integer )
 			{
-				DF3_BSP_TIME( "environment json", R_LoadEnvironmentJson( worldData.baseName ) );
+				DF3_BSP_TIME( "dfw ibl probes", R_DfwLoadIblProbes( worldData ) );
+
+				if ( !tr.numCubemaps )
+					DF3_BSP_TIME( "environment json", R_LoadEnvironmentJson( worldData.baseName ) );
 
 				const int numCubemapEntities = 5;
 				const char *cubemapEntities[numCubemapEntities] =

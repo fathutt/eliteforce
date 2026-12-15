@@ -15,6 +15,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #include <vector>
 
 #include "src/asset/dfl.h"
+#include "src/asset/ktx2.h"
 
 namespace df3::bake {
 
@@ -158,5 +159,22 @@ bool BakePattern( const BakeScene &scene, const BakeOptions &opts, dfl::LightFil
 // PBR-45: full multithreaded HDR light baker (implemented in bake_solver.cpp).
 bool BakeFull( const BakeScene &scene, const BakeOptions &opts, dfl::LightFile &outLight, BakeStats &outStats,
 			   std::string &outError );
+
+// IBL-02: offline local IBL probe baker (prefiltered GGX specular + irradiance KTX2 RGBA16F).
+struct IblBakeOptions {
+	uint32_t prefilterSize     = 64;
+	uint32_t irradianceSize    = 16;
+	uint32_t specularSamples   = 64;
+	uint32_t irradianceSamples = 128;
+	int      threads           = 0;
+};
+
+bool BakeIblProbe( const BakeScene &scene,
+				   const dfl::LightFile &light,
+				   const float origin[3],
+				   const IblBakeOptions &opts,
+				   df3::ktx2::Image &outPrefiltered,
+				   df3::ktx2::Image &outIrradiance,
+				   std::string &outError );
 
 } // namespace df3::bake

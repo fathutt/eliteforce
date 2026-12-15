@@ -762,6 +762,62 @@ void TestPointLightSoftPenumbra()
 	Check( penumbraTexels >= 3, "Finite-radius point light produces a multi-texel soft penumbra (>= 3 texels)" );
 }
 
+void TestBakeIblProbeKtx2()
+{
+	using namespace df3::bake;
+	// Red-walled room open to blue sky on +Z: verify offline IBL captures warm red wall
+	// and cool blue sky in distinct cubemap faces and survives KTX2 round-trip.
+	BakeScene scene{};
+	BakeMaterial matRed{};
+	matRed.name = "red_wall";
+	matRed.albedoLinear[0] = 0.8f; matRed.albedoLinear[1] = 0.1f; matRed.albedoLinear[2] = 0.1f;
+	matRed.emissiveLinear[0] = 1.6f; matRed.emissiveLinear[1] = 0.2f; matRed.emissiveLinear[2] = 0.2f;
+	scene.materials.push_back( matRed );
+
+	scene.sky.enabled = true;
+	scene.sky.zenithLinear[0] = 0.2f; scene.sky.zenithLinear[1] = 0.5f; scene.sky.zenithLinear[2] = 1.4f;
+	scene.sky.horizonLinear[0] = 0.4f; scene.sky.horizonLinear[1] = 0.6f; scene.sky.horizonLinear[2] = 1.1f;
+	scene.sky.intensity = 1.0f;
+
+	// Large emissive red wall at +X = 128 facing -X
+	const float p0[3] = { 128, -256, -256 }, p1[3] = { 128, -256, 256 };
+	const float p2[3] = { 128,  256,  256 }, p3[3] = { 128,  256, -256 };
+	const float nNegX[3] = { -1, 0, 0 };
+	const float uv0[2] = { 0, 0 }, uv1[2] = { 1, 1 };
+	AddQuad( scene, p0, p1, p2, p3, nNegX, uv0, uv1, /*lmPage=*/-1, /*matIdx=*/0, /*chartId=*/1 );
+
+	dfl::LightFile lf{};
+	const float origin[3] = { 0.0f, 0.0f, 0.0f };
+	IblBakeOptions iblOpts{};
+	iblOpts.prefilterSize = 16;
+	iblOpts.irradianceSize = 8;
+	iblOpts.specularSamples = 16;
+	iblOpts.irradianceSamples = 32;
+	iblOpts.threads = 2;
+
+	df3::ktx2::Image pref{}, irr{};
+	std::string err;
+	Check( BakeIblProbe( scene, lf, origin, iblOpts, pref, irr, err ), "IBL-02 BakeIblProbe succeeded" );
+	Check( pref.IsCubemap() && pref.width == 16 && pref.levels.size() == 5, "IBL-02 prefilter 16x16x6 5 mips" );
+	Check( irr.IsCubemap() && irr.width == 8 && irr.levels.size() == 1, "IBL-02 irradiance 8x8x6 1 mip" );
+
+	// Face 0 (+X) center must be strongly red (wall), face 4 (+Z) center must be strongly blue (sky)
+	const uint8_t *pxCenter = pref.levels[0].FaceData( 0, 0, 6 ) + ( 8u * 16u + 8u ) * 8u;
+	const uint8_t *pzCenter = pref.levels[0].FaceData( 4, 0, 6 ) + ( 4u * 16u + 8u ) * 8u;
+	const float pxR = ReadHalfLe( pxCenter + 0 ), pxB = ReadHalfLe( pxCenter + 4 );
+	const float pzR = ReadHalfLe( pzCenter + 0 ), pzB = ReadHalfLe( pzCenter + 4 );
+	Check( pxR > 1.0f && pxR > pxB * 3.0f, "IBL-02 +X face sees emissive red wall" );
+	Check( pzB > 0.8f && pzB > pzR * 2.0f, "IBL-02 +Z face sees cool blue sky" );
+
+	// KTX2 round-trip check
+	std::vector<uint8_t> ktxBytes;
+	df3::ktx2::Image parsed{};
+	Check( df3::ktx2::Write( pref, ktxBytes, err, false ) &&
+			   df3::ktx2::Parse( ktxBytes.data(), ktxBytes.size(), parsed, err ) &&
+			   parsed.levels.size() == pref.levels.size(),
+		   "IBL-02 prefilter survives KTX2 Write/Parse round-trip" );
+}
+
 } // namespace
 
 int main()
@@ -773,6 +829,7 @@ int main()
 	TestCwWindingAlphaShadowAndDeluxeDirectness();
 	TestShadowAntiAliasingAndShadedGrid();
 	TestPointLightSoftPenumbra();
+	TestBakeIblProbeKtx2();
 	std::printf( "bake_test: %d check(s), %d failure(s)\n", gChecks, gFails );
 	return gFails ? 1 : 0;
 }

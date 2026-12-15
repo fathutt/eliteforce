@@ -1032,6 +1032,69 @@ bool CompileLevel(const LevelSource& src,
 	outWorld.flares = src.flares;
 	outWorld.lights = src.lights;
 
+	// IBL-02: Extract misc_cubemap entities into the native DFW IBLP chunk so offline
+	// df3bake and the Vulkan runtime share one authoritative probe table.
+	{
+		auto parseQuoted = [](const std::string& text, size_t& pos, std::string& tok) -> bool {
+			while (pos < text.size() && text[pos] != '"' && text[pos] != '{' && text[pos] != '}')
+				++pos;
+			if (pos >= text.size() || text[pos] != '"')
+				return false;
+			++pos;
+			tok.clear();
+			while (pos < text.size() && text[pos] != '"')
+				tok.push_back(text[pos++]);
+			if (pos < text.size() && text[pos] == '"')
+				++pos;
+			return true;
+		};
+		size_t pos = 0;
+		const std::string& ents = outWorld.entities;
+		while (pos < ents.size())
+		{
+			const size_t open = ents.find('{', pos);
+			if (open == std::string::npos)
+				break;
+			const size_t close = ents.find('}', open + 1);
+			if (close == std::string::npos)
+				break;
+			size_t cur = open + 1;
+			std::string cls, name, targetname;
+			float origin[3] = { 0.0f, 0.0f, 0.0f };
+			bool hasOrigin = false;
+			float radius = 512.0f;
+			while (cur < close)
+			{
+				std::string k, v;
+				if (!parseQuoted(ents, cur, k) || cur >= close)
+					break;
+				if (!parseQuoted(ents, cur, v))
+					break;
+				if (k == "classname")
+					cls = v;
+				else if (k == "name")
+					name = v;
+				else if (k == "targetname")
+					targetname = v;
+				else if (k == "origin")
+					hasOrigin = (std::sscanf(v.c_str(), "%f %f %f", &origin[0], &origin[1], &origin[2]) == 3);
+				else if (k == "radius")
+					std::sscanf(v.c_str(), "%f", &radius);
+			}
+			if (cls == "misc_cubemap" && hasOrigin && outWorld.probes.size() < dfw::kMaxIblProbes)
+			{
+				dfw::IblProbe pr;
+				pr.name = !name.empty() ? name : (!targetname.empty() ? targetname : ("probe_" + std::to_string(outWorld.probes.size())));
+				pr.origin[0] = origin[0];
+				pr.origin[1] = origin[1];
+				pr.origin[2] = origin[2];
+				pr.radius = (radius > 0.0f) ? radius : 512.0f;
+				outWorld.probes.push_back(std::move(pr));
+			}
+			pos = close + 1;
+		}
+	}
+
 	// If scene.glb defines a Directional sun light (KHR_lights_punctual), sync sky sunDir/sunColor
 	// so runtime CSM shadows and water reflections automatically match Blender's sun.
 	for (const auto& lt : outWorld.lights)

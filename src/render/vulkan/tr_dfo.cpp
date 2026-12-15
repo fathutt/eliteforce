@@ -1718,8 +1718,11 @@ void R_AddDfoSurfaces(trRefEntity_t* ent, int entityNum)
 		}
 	}
 
+	const int cubemapIndex = ( r_cubeMapping && r_cubeMapping->integer && tr.numCubemaps )
+		? R_CubemapForPoint( ent->e.origin )
+		: 0;
 	SubmitDfoModelSurfaces(rm, nullptr, ent, entityNum, lod, ent->e.customShader, ent->e.customSkin, skinPoseIndex,
-						   rigidTransformPtr, fogNum, 0);
+						   rigidTransformPtr, fogNum, cubemapIndex);
 }
 
 void R_AddDfoGhoulSurfaces(trRefEntity_t* ent, int entityNum)
@@ -1811,8 +1814,11 @@ void R_AddDfoGhoulSurfaces(trRefEntity_t* ent, int entityNum)
 		const dfo_anim::Mat3x4* xform = hasBoltTransform[(size_t)i] ? &boltTransforms[(size_t)i] : nullptr;
 
 		// Ensure gFrameDfoSurfs has capacity before pushing pointers into R_AddDrawSurf.
+		const int cubemapIndex = ( r_cubeMapping && r_cubeMapping->integer && tr.numCubemaps )
+			? R_CubemapForPoint( ent->e.origin )
+			: 0;
 		SubmitDfoModelSurfaces(rm, &inst->rt, ent, entityNum, lod, customShader, customSkin, skinPoseIndex, xform,
-							   fogNum, 0);
+							   fogNum, cubemapIndex);
 
 		// Submit active G2-01 skin gore overlays.
 		for (const dfo_rt::SkinGoreDecal& decal : inst->rt.goreDecals)

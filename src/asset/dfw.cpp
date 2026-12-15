@@ -902,6 +902,26 @@ bool WriteBytes(const World& world, std::vector<uint8_t>& out, std::string& err)
 		chunks.push_back({ kChunkLits, std::move(w.buf) });
 	}
 
+	// IBLP (IBL-02 reflection probes)
+	if (!world.probes.empty())
+	{
+		if (world.probes.size() > kMaxIblProbes)
+		{
+			err = "DFW IBLP count exceeds ceiling";
+			return false;
+		}
+		Writer w;
+		w.U32((uint32_t)world.probes.size());
+		for (const auto& pr : world.probes)
+		{
+			if (!w.String(pr.name, err))
+				return false;
+			w.F32Array(pr.origin, 3);
+			w.F32(pr.radius);
+		}
+		chunks.push_back({ kChunkIblp, std::move(w.buf) });
+	}
+
 	// Unknown chunks preserved verbatim on round-trip.
 	for (const auto& unk : world.unknown)
 		chunks.push_back({ unk.id, unk.bytes });
@@ -1604,6 +1624,30 @@ bool ReadBytes(const uint8_t* data,
 		}
 	}
 
+	// IBLP (IBL-02 reflection probes)
+	if (const TableRec* rec = findChunk(kChunkIblp))
+	{
+		Reader r(data + rec->offset, rec->size);
+		uint32_t count = 0;
+		if (!r.U32(count) || count > kMaxIblProbes)
+		{
+			err = "DFW IBLP count out of bounds";
+			return false;
+		}
+		out.probes.resize(count);
+		for (uint32_t i = 0; i < count; ++i)
+		{
+			auto& pr = out.probes[i];
+			if (!r.String(pr.name) || !r.F32Array(pr.origin, 3) || !r.F32(pr.radius))
+			{
+				err = "DFW IBLP entry truncated";
+				return false;
+			}
+			if (!(pr.radius > 0.0f))
+				pr.radius = 512.0f;
+		}
+	}
+
 	// Preserve unknown chunks verbatim and emit warnings (FMT-PROFILE).
 	for (const auto& t : table)
 	{
@@ -1623,6 +1667,7 @@ bool ReadBytes(const uint8_t* data,
 		case kChunkEnts:
 		case kChunkFlar:
 		case kChunkLits:
+		case kChunkIblp:
 			break;
 		default:
 		{

@@ -8,15 +8,22 @@ add_library(df3_bake_lib STATIC
 	"${CMAKE_CURRENT_SOURCE_DIR}/bake_core.cpp"
 	"${CMAKE_CURRENT_SOURCE_DIR}/bake_bvh.cpp"
 	"${CMAKE_CURRENT_SOURCE_DIR}/bake_solver.cpp"
+	"${CMAKE_CURRENT_SOURCE_DIR}/bake_ibl.cpp"
 	"${CMAKE_CURRENT_SOURCE_DIR}/df3_adapter.cpp"
 	"${CMAKE_SOURCE_DIR}/src/asset/dfw.cpp"
 	"${CMAKE_SOURCE_DIR}/src/asset/dfl.cpp"
 	"${CMAKE_SOURCE_DIR}/src/asset/dfm.cpp"
 	"${CMAKE_SOURCE_DIR}/src/asset/dfo.cpp"
+	"${CMAKE_SOURCE_DIR}/src/asset/ktx2.cpp"
 	)
 set_target_properties(df3_bake_lib PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF)
 target_include_directories(df3_bake_lib PUBLIC "${CMAKE_SOURCE_DIR}")
 target_link_libraries(df3_bake_lib PUBLIC Threads::Threads)
+if(DF3_HAVE_ZSTD)
+	target_include_directories(df3_bake_lib PRIVATE ${DF3_ZSTD_INCLUDE_DIR})
+	target_link_libraries(df3_bake_lib PUBLIC ${DF3_ZSTD_LIBRARY})
+	target_compile_definitions(df3_bake_lib PRIVATE DF3_HAVE_ZSTD=1)
+endif()
 
 add_executable(df3bake
 	"${CMAKE_CURRENT_SOURCE_DIR}/main.cpp"

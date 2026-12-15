@@ -49,6 +49,10 @@ qboolean R_DfwGetSkyParams( const world_t *world,
 // VOL-28: live look-dev console command `fog [off | <r> <g> <b> <depth> [planeZ]]`.
 void R_FogCommand_f( void );
 
+// IBL-02: load DFW IBLP probe entries and offline .ktx2 cubemaps (prefilter + irradiance)
+// alongside light/<map>.dfl, leaving missing probes unset so load-time capture can fall back.
+void R_DfwLoadIblProbes( const world_t &worldData );
+
 // BVH-backed replacements for BSP node/leaf walkers when worldData.dfw != nullptr.
 int R_DfwPointCluster( const world_t *world, const vec3_t p );
 void R_DfwAddWorldSurfaces( world_t *world, void (*addSurfFn)( msurface_t *surf ) );

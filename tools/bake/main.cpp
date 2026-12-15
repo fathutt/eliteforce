@@ -40,6 +40,7 @@ void PrintUsage()
 		"  --no-deluxe              Disable directional deluxe lightmap output\n"
 		"  --no-grid                Disable 4-style HDR lightgrid output\n"
 		"  --no-denoise             Disable edge-stopping A-Trous denoiser\n"
+		"  --no-ibl                 Skip offline IBL-02 probe .ktx2 baking\n"
 		"  --respect-minlight       Honor worldspawn _minlight (off by default per C-LOOK)\n"
 		"  --ignore-noshadersun     Ignore worldspawn _noshadersun 1\n" );
 }
@@ -71,6 +72,7 @@ int main( int argc, char **argv )
 	std::string outputPath;
 	df3::bake::Df3AdapterOptions adapterOpts{};
 	df3::bake::BakeOptions bakeOpts{};
+	bool bakeIbl = true;
 
 	for ( int i = 1; i < argc; ++i )
 	{
@@ -128,6 +130,8 @@ int main( int argc, char **argv )
 			bakeOpts.bakeGrid = false;
 		else if ( arg == "--no-denoise" )
 			bakeOpts.denoise = false;
+		else if ( arg == "--no-ibl" )
+			bakeIbl = false;
 		else if ( arg == "--respect-minlight" )
 			adapterOpts.respectMinlight = true;
 		else if ( arg == "--ignore-noshadersun" )
@@ -211,5 +215,35 @@ int main( int argc, char **argv )
 		outputPath.c_str(), light.bakerVersion, stats.pages,
 		static_cast<unsigned long long>( stats.interiorTexels ), stats.gridCells, stats.gridPalette,
 		stats.peakLightmap, stats.peakGrid, stats.elapsedMs );
+
+	// IBL-02: Offline-bake local IBL probe cubemaps (.ktx2 RGBA16F) alongside <map>.dfl.
+	if ( bakeIbl && bakeOpts.mode == df3::bake::BakeMode::Full && !world.probes.empty() )
+	{
+		std::filesystem::path stemPath = outP;
+		stemPath.replace_extension( "" );
+		df3::bake::IblBakeOptions iblOpts{};
+		iblOpts.threads = bakeOpts.threads;
+		for ( size_t pi = 0; pi < world.probes.size(); ++pi )
+		{
+			const auto &pr = world.probes[pi];
+			df3::ktx2::Image pref{}, irr{};
+			if ( !df3::bake::BakeIblProbe( scene, light, pr.origin, iblOpts, pref, irr, err ) )
+			{
+				std::fprintf( stderr, "df3bake: failed to bake IBL probe %zu (%s): %s\n",
+							  pi, pr.name.c_str(), err.c_str() );
+				return 1;
+			}
+			const std::string prefPath = stemPath.string() + "_ibl_" + std::to_string( pi ) + "_prefilter.ktx2";
+			const std::string irrPath  = stemPath.string() + "_ibl_" + std::to_string( pi ) + "_irradiance.ktx2";
+			if ( !df3::ktx2::SaveFile( prefPath, pref, err, false ) ||
+				 !df3::ktx2::SaveFile( irrPath, irr, err, false ) )
+			{
+				std::fprintf( stderr, "df3bake: failed to write IBL KTX2 for probe %zu: %s\n", pi, err.c_str() );
+				return 1;
+			}
+		}
+		std::printf( "df3bake: baked %zu local IBL probe(s) -> %s_ibl_*_{prefilter,irradiance}.ktx2\n",
+					 world.probes.size(), stemPath.string().c_str() );
+	}
 	return 0;
 }

@@ -493,6 +493,39 @@ void TestFogVolumeDirectParams()
 		  "VOL-28 fallback copies shader color and depth");
 }
 
+void TestIblProbesRoundTrip()
+{
+	dfw::World src = MakeSampleWorld();
+	src.unknown.clear();
+	dfw::IblProbe p0;
+	p0.name = "office";
+	p0.origin[0] = 742.0f; p0.origin[1] = 30.0f; p0.origin[2] = 96.0f;
+	p0.radius = 420.0f;
+	dfw::IblProbe p1;
+	p1.name = "balcony";
+	p1.origin[0] = 1120.0f; p1.origin[1] = 30.0f; p1.origin[2] = 110.0f;
+	p1.radius = 520.0f;
+	src.probes = { p0, p1 };
+
+	std::vector<uint8_t> bytes;
+	std::string err;
+	Check(dfw::WriteBytes(src, bytes, err), "IBL-02 WriteBytes with IBLP chunk");
+	dfw::World dst;
+	std::vector<std::string> warnings;
+	Check(dfw::ReadBytes(bytes.data(), bytes.size(), dst, err, &warnings), "IBL-02 ReadBytes with IBLP chunk");
+	Check(warnings.empty(), "IBL-02 IBLP chunk produces no unknown-chunk warnings");
+	Check(dst.probes.size() == 2, "IBL-02 round-tripped 2 probes");
+	if (dst.probes.size() == 2)
+	{
+		Check(dst.probes[0].name == "office" && std::fabs(dst.probes[0].origin[0] - 742.0f) < 1e-3f &&
+				  std::fabs(dst.probes[0].radius - 420.0f) < 1e-3f,
+			  "IBL-02 probe 0 matches");
+		Check(dst.probes[1].name == "balcony" && std::fabs(dst.probes[1].origin[0] - 1120.0f) < 1e-3f &&
+				  std::fabs(dst.probes[1].radius - 520.0f) < 1e-3f,
+			  "IBL-02 probe 1 matches");
+	}
+}
+
 } // namespace
 
 int main()
@@ -502,6 +535,7 @@ int main()
 	TestBvhExactness();
 	TestDflAndHalf();
 	TestFogVolumeDirectParams();
+	TestIblProbesRoundTrip();
 
 	if (gFailures != 0)
 	{

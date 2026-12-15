@@ -927,7 +927,10 @@ static void vk_upload_cube( image_t *image ) {
 		return;
 	}
 
-	const uint32_t numMips = static_cast<uint32_t>(floor(log2(image->width))) + 1;
+	const uint32_t numMips = ( image->flags & IMGFLAG_MIPMAP )
+		? ( static_cast<uint32_t>( floor( log2( image->width ) ) ) + 1 )
+		: 1u;
+	image->mipLevels = numMips;
 
 	vk_create_image( image, image->width, image->height, numMips );
 	vk_clear_cube_color( image, { 1.0, 1.0, 1.0, 1.0 } );

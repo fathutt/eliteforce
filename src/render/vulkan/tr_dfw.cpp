@@ -12,6 +12,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #include "tr_dfl_decode.h"
 #include "asset/dfl.h"
 #include "asset/dfw.h"
+#include "asset/ktx2.h"
 #include "tr_cache.h"
 
 #include <algorithm>
@@ -33,10 +34,12 @@ extern void R_ReportMaterialMaps( void );
 
 struct dfwRenderData_s
 {
+	std::string baseName;
 	uint64_t geometryHash = 0;
 	bool hasSky = false;
 	dfw::SkyData sky;
 	image_t *skyCube = nullptr;
+	std::vector<dfw::IblProbe> probes;
 
 	// Heap-owned LightGrid arrays so repeated .dfl hot reloads never leak hunk memory.
 	std::vector<mgrid_t> lightGridData;
@@ -659,9 +662,11 @@ qboolean R_TryLoadDfwWorldMap( const char *name, world_t &worldData, int index )
 
 	// Allocate heap-owned DFW render data before lighting so lightGrid arrays live here.
 	auto *dfwData = new dfwRenderData_s();
+	dfwData->baseName = baseName;
 	dfwData->geometryHash = w.info.geometryHash;
 	dfwData->hasSky = w.hasSky;
 	dfwData->sky = w.sky;
+	dfwData->probes = w.probes;
 	dfwData->clusterSurfRange.assign( w.clusters.size(), { 0, 0 } );
 	worldData.dfw = dfwData;
 
@@ -1449,9 +1454,9 @@ void R_FogCommand_f( void )
 		df.hasSurface = qtrue;
 		df.surface[0] = 0.0f;
 		df.surface[1] = 0.0f;
-		df.surface[2] = 1.0f;
-		df.surface[3] = planeZ;
-		CL_RefPrintf( PRINT_ALL, "fog: slot %d rgb=(%.3f %.3f %.3f) depth=%.1f heightPlaneZ=%.1f\n",
+		df.surface[2] = -1.0f;
+		df.surface[3] = -planeZ;
+		CL_RefPrintf( PRINT_ALL, "fog: slot %d rgb=(%.3f %.3f %.3f) depth=%.1f belowZ=%.1f\n",
 					  slot, r, g, b, depth, planeZ );
 	}
 	else
@@ -1508,4 +1513,116 @@ void R_DfwReleaseLightmapCpuCache( world_t &worldData )
 		return;
 	worldData.dfw->cpuLightmaps.clear();
 	worldData.dfw->cpuLightmaps.shrink_to_fit();
+}
+
+namespace {
+
+image_t *UploadKtx2IblCubemap( const char *imgName, const std::string &vfsPath, bool wantMipmap )
+{
+	void *raw = nullptr;
+	const int len = FS_ReadFile( vfsPath.c_str(), &raw );
+	if ( len <= 0 || !raw )
+	{
+		if ( raw )
+			FS_FreeFile( raw );
+		return nullptr;
+	}
+
+	df3::ktx2::Image ktx{};
+	std::string err;
+	const bool ok = df3::ktx2::Parse( static_cast<const uint8_t *>( raw ), static_cast<size_t>( len ), ktx, err );
+	FS_FreeFile( raw );
+
+	if ( !ok || !ktx.IsCubemap() || ktx.vkFormat != df3::ktx2::kVkFormatR16G16B16A16Sfloat || ktx.levels.empty() )
+	{
+		CL_RefPrintf( PRINT_WARNING, "IBL-02: invalid KTX2 cubemap '%s': %s\n",
+					  vfsPath.c_str(), ok ? "expected RGBA16F 6-face cubemap" : err.c_str() );
+		return nullptr;
+	}
+
+	const imgFlags_t flags = static_cast<imgFlags_t>(
+		IMGFLAG_CUBEMAP | IMGFLAG_CLAMPTOEDGE | IMGFLAG_NO_COMPRESSION |
+		( ( wantMipmap && ktx.levels.size() > 1 ) ? IMGFLAG_MIPMAP : IMGFLAG_NONE ) );
+
+	image_t *img = R_CreateImage( imgName, nullptr, static_cast<int>( ktx.width ), static_cast<int>( ktx.height ),
+								  flags, VK_FORMAT_R16G16B16A16_SFLOAT, 0 );
+	if ( !img )
+		return nullptr;
+
+	// Upload each cubemap face's contiguous mip chain to its array layer.
+	std::vector<uint8_t> faceChain;
+	const int numMips = static_cast<int>( ktx.levels.size() );
+	for ( uint32_t face = 0; face < 6; ++face )
+	{
+		faceChain.clear();
+		for ( int m = 0; m < numMips; ++m )
+		{
+			const auto &lvl = ktx.levels[static_cast<size_t>( m )];
+			const uint8_t *src = lvl.FaceData( face, 0, 6 );
+			if ( !src )
+				return nullptr;
+			faceChain.insert( faceChain.end(), src, src + lvl.faceBytes );
+		}
+		vk_upload_image_data( img, 0, 0, static_cast<int>( ktx.width ), static_cast<int>( ktx.height ),
+							  numMips, faceChain.data(), static_cast<int>( faceChain.size() ), qfalse,
+							  static_cast<int>( face ) );
+	}
+	return img;
+}
+
+} // namespace
+
+void R_DfwLoadIblProbes( const world_t &worldData )
+{
+	if ( !worldData.dfw || worldData.dfw->probes.empty() )
+		return;
+
+	const auto &probes = worldData.dfw->probes;
+	int count = static_cast<int>( probes.size() );
+	if ( count > MAX_CUBEMAPS )
+	{
+		CL_RefPrintf( PRINT_WARNING, "IBL-02: %d DFW probes, capping to MAX_CUBEMAPS (%d)\n", count, MAX_CUBEMAPS );
+		count = MAX_CUBEMAPS;
+	}
+
+	tr.numCubemaps = count;
+	tr.cubemaps = (cubemap_t *)R_Hunk_Alloc( static_cast<size_t>( tr.numCubemaps ) * sizeof( *tr.cubemaps ), h_low );
+	Com_Memset( tr.cubemaps, 0, static_cast<size_t>( tr.numCubemaps ) * sizeof( *tr.cubemaps ) );
+
+	int offlineLoaded = 0;
+	for ( int i = 0; i < count; ++i )
+	{
+		const auto &src = probes[static_cast<size_t>( i )];
+		cubemap_t &dst = tr.cubemaps[i];
+		Q_strncpyz( dst.name, src.name.c_str(), sizeof( dst.name ) );
+		VectorCopy( src.origin, dst.origin );
+		dst.parallaxRadius = ( src.radius > 0.0f ) ? src.radius : 512.0f;
+
+		const std::string base = "light/" + worldData.dfw->baseName + "_ibl_" + std::to_string( i );
+		const std::string prefPath = base + "_prefilter.ktx2";
+		const std::string irrPath  = base + "_irradiance.ktx2";
+
+		image_t *pref = UploadKtx2IblCubemap( va( "*ibl_%d_pref", i ), prefPath, true );
+		image_t *irr  = pref ? UploadKtx2IblCubemap( va( "*ibl_%d_irr", i ), irrPath, false ) : nullptr;
+		if ( pref && irr )
+		{
+			dst.prefiltered_image = pref;
+			dst.irradiance_image  = irr;
+			++offlineLoaded;
+		}
+		else
+		{
+			dst.prefiltered_image = nullptr;
+			dst.irradiance_image  = nullptr;
+			CL_RefPrintf( PRINT_WARNING,
+						  "IBL-02: probe %d ('%s') missing offline .ktx2 (%s), falling back to load-time GPU capture\n",
+						  i, dst.name, prefPath.c_str() );
+		}
+	}
+
+	if ( offlineLoaded > 0 )
+	{
+		CL_RefPrintf( PRINT_ALL, "IBL-02: loaded %d/%d offline .ktx2 IBL probe(s) for %s (0 load-time scene captures)\n",
+					  offlineLoaded, count, worldData.dfw->baseName.c_str() );
+	}
 }

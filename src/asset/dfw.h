@@ -67,6 +67,7 @@ constexpr uint32_t kChunkFogs = FourCC('F', 'O', 'G', 'S');
 constexpr uint32_t kChunkEnts = FourCC('E', 'N', 'T', 'S');
 constexpr uint32_t kChunkFlar = FourCC('F', 'L', 'A', 'R');
 constexpr uint32_t kChunkLits = FourCC('L', 'I', 'T', 'S');
+constexpr uint32_t kChunkIblp = FourCC('I', 'B', 'L', 'P');
 
 // Vertex attribute bits on Cluster::attrBits
 constexpr uint32_t kAttrUv1      = 1u << 0; // lightmap atlas UV (f32[2])
@@ -100,6 +101,7 @@ constexpr uint32_t kMaxColMeshes      = 262144;
 constexpr uint32_t kMaxFogs           = 4096;
 constexpr uint32_t kMaxFlares         = 65536;
 constexpr uint32_t kMaxLights         = 65536;
+constexpr uint32_t kMaxIblProbes      = 256;
 constexpr uint32_t kMaxHorizonLayers  = 32;
 constexpr uint32_t kMaxEntitiesBytes  = 32u << 20;
 constexpr uint32_t kMaxStringBytes    = 4096;
@@ -367,6 +369,16 @@ struct Light
 	float outerConeCos = 0.70710678f;            // cos(outerConeAngle) for Spot
 };
 
+// IBL-02: Local IBL reflection probe (origin + parallax radius).
+// Offline prefiltered/irradiance cubemaps live alongside .dfl as
+// light/<map>_ibl_<idx>_{prefilter,irradiance}.ktx2.
+struct IblProbe
+{
+	std::string name;
+	float origin[3] = { 0.0f, 0.0f, 0.0f };
+	float radius = 512.0f;
+};
+
 struct UnknownChunk
 {
 	uint32_t id = 0;
@@ -392,6 +404,7 @@ struct World
 	std::string entities;
 	std::vector<Flare> flares;
 	std::vector<Light> lights;
+	std::vector<IblProbe> probes;
 	std::vector<UnknownChunk> unknown;
 };
 
