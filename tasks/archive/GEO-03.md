@@ -1,10 +1,11 @@
 ---
 id: "GEO-03"
 title: "Parallax mapping по карте высот материала"
-status: pending
+status: completed
 effort: s
 tags: ["geo", "геометрия"]
 phase: "m05-render-core"
+completed_at: 2026-12-15
 ---
 
 ## Задача
@@ -20,3 +21,4 @@ Parallax mapping по карте высот материала (по образ�
 - ПЕРЕФОРМУЛИРОВАНА 24.09 по ревью 23.09, прежняя формулировка: «Нормалмаппинг и параллакс»
 - 08.12 (СЛОВО ВЛАДЕЛЬЦА 08.12 (ревью M-задач)): сжато до S — ~50% уже в коде (dfm.cpp, tr_shader.cpp, PHYS_NORMALHEIGHT, u_global.normalScale.w, r_baseParallax); остались POM-луп в pbr.glsl/gen_frag.tmpl, parallaxBias UBO и cvar (~120 LOC).
 - 13.12 (плейтест PIL-04): на yavin1b текущие карты *_n.png (ground_pbr_n, streakshale_n, treebarkstump_n) — RGB без альфа-канала высоты; вместе с POM-лупом в gen_frag.tmpl/pbr.glsl зашить height в альфу *_n.png (см. также новую MAT-задачу на покрытие PBR-карт камня/коры).
+- 15.12: POM (6..14 слоёв Steep Parallax + линейная интерполяция + textureGrad) в common/pbr.glsl + gen_frag.tmpl, r_parallaxMapping/r_forceParallaxBias в tr_init.cpp, передача parallaxBias и depth строго для PHYS_NORMALHEIGHT в vk_shade_geometry.cpp. Gate policy+release+tests+smokereference+smoke+smokejo PASS, commit 0c9fa376.

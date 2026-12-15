@@ -1,17 +1,16 @@
 ---
 id: "PBR-12"
 title: "Добавить per-pixel SSS (thickness + wrap/translucency) в pbr.glsl"
-status: pending
+status: completed
 effort: s
 tags: ["pbr"]
 phase: "m05-render-core"
-dependencies: ["MAT-04"]
+completed_at: 2026-12-15
 ---
 
 ## Задача
 Добавить в новый PBR-шейдер per-pixel wrap-diffuse и backlit translucency по thickness-карте из .dfm (кожа, уши, листва) без отдельных screen-space проходов
 - **§:** ф8
-- **Блокер:** MAT-04
 - **Источник:** решение 19.08
 - **Источник кода:** ПРОВЕРЕНО 08.09: Godot Engine (MIT), shaders/subsurface_scattering.glsl — SSS есть готовым. Прошлый вердикт «под нашу лицензию не нашли» был неверен: мы не смотрели на движки целиком
 - **Файл:** assets/shaders/glsl/, src/asset/dfm.h
@@ -25,3 +24,4 @@ dependencies: ["MAT-04"]
 - РЕВЬЮ 23.09, ПРИНЯТО ВЛАДЕЛЬЦЕМ 24.09, сквозной пункт, БИБЛИЯ ПРОТИВ РЕЕСТРА: держится на «классическом/PBR-режиме» — противоречит ONE-MODE
 - 08.12 (СЛОВО ВЛАДЕЛЬЦА 08.12: «5. хватает»): вместо Godot screen-space separable SSS делаем компактный per-pixel SSS по thickness-карте.
 - 08.12 (СЛОВО ВЛАДЕЛЬЦА 08.12 (ревью S/XS-задач)): влита PBR-56 — при реализации per-pixel wrap-diffuse использовать или удалить мёртвую WrapLambert() в assets/shaders/glsl/common/pbr.glsl:5-8 (CalcDiffuse уже на Diffuse_Burley).
+- 15.12: типизированный per-pixel wrap+backlit SSS (sss skin|foliage|<f>, sss_color) в dfm.{h,cpp} + global.h + common/pbr.glsl (использован WrapLambert, закрыта заметка PBR-56) + gen_frag.tmpl. Red-first тест dfm_test, gate PASS, commit 0c9fa376.
