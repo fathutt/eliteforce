@@ -1743,12 +1743,12 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
             pipeline_name = "bloom extraction pipeline";
             blend = qfalse;
             break;
-        case 2: // final bloom blend
+        case 2: // final bloom blend (FX-08: single-tap composite of CoD:AW mip 0)
             pipeline = &vk.bloom_blend_pipeline;
-            fs_module = vk.shaders.blend_fs;
+            fs_module = vk.shaders.bloom_blend_fs;
             // the scene's attachments, see vk_begin_scene_pass
             dynamic_scene = qtrue;
-            layout = vk.pipeline_layout_blend;
+            layout = vk.pipeline_layout_post_process;
             samples = (VkSampleCountFlagBits)vkSamples;
             pipeline_name = "bloom blend pipeline";
             blend = qtrue;
@@ -2200,7 +2200,13 @@ static void vk_create_blur_pipeline( const char *name, int program_index, uint32
     // fragment shader
     shader_stages[1].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
     shader_stages[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
-    shader_stages[1].module = vk.shaders.blur_fs;
+    if ( program_index == 1 ) {
+        // FX-08: horizontal_pass == qtrue marks CoD:AW 13-tap downsample,
+        // qfalse marks 3x3 tent additive upsample.
+        shader_stages[1].module = horizontal_pass ? vk.shaders.bloom_down_fs : vk.shaders.bloom_up_fs;
+    } else {
+        shader_stages[1].module = vk.shaders.blur_fs;
+    }
     shader_stages[1].pName = "main";
     shader_stages[1].pNext = NULL;
     shader_stages[1].flags = 0;
@@ -2224,7 +2230,7 @@ static void vk_create_blur_pipeline( const char *name, int program_index, uint32
     frag_spec_info.dataSize = sizeof(frag_spec_data);
     frag_spec_info.pData = &frag_spec_data;
 
-    shader_stages[1].pSpecializationInfo = &frag_spec_info;
+    shader_stages[1].pSpecializationInfo = ( program_index == 1 ) ? NULL : &frag_spec_info;
 
     //
     // Primitive assembly.
@@ -2287,7 +2293,18 @@ static void vk_create_blur_pipeline( const char *name, int program_index, uint32
     multisample_state.alphaToOneEnable = VK_FALSE;
 
     Com_Memset( &attachment_blend_state, 0, sizeof(attachment_blend_state) );
-    attachment_blend_state.blendEnable = VK_FALSE;
+    if ( program_index == 1 && !horizontal_pass ) {
+        // FX-08: additive 3x3 tent upsample accumulates onto the finer mip.
+        attachment_blend_state.blendEnable = VK_TRUE;
+        attachment_blend_state.srcColorBlendFactor = VK_BLEND_FACTOR_ONE;
+        attachment_blend_state.dstColorBlendFactor = VK_BLEND_FACTOR_ONE;
+        attachment_blend_state.colorBlendOp = VK_BLEND_OP_ADD;
+        attachment_blend_state.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+        attachment_blend_state.dstAlphaBlendFactor = VK_BLEND_FACTOR_ZERO;
+        attachment_blend_state.alphaBlendOp = VK_BLEND_OP_ADD;
+    } else {
+        attachment_blend_state.blendEnable = VK_FALSE;
+    }
     attachment_blend_state.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
 
     blend_state.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
@@ -2966,18 +2983,29 @@ static void vk_create_bloom_pipelines( void )
     if ( !vk.bloomActive )
         return;
 
-    uint32_t width = MAX( 1u, (uint32_t)gls.captureWidth );
-    uint32_t height = MAX( 1u, (uint32_t)gls.captureHeight );
+    uint32_t widths[VK_NUM_BLOOM_MIPS];
+    uint32_t heights[VK_NUM_BLOOM_MIPS];
     uint32_t i;
 
-    vk_create_post_process_pipeline( 1, width, height ); // bloom extraction
+    widths[0]  = MAX( 1u, (uint32_t)gls.captureWidth / 2u );
+    heights[0] = MAX( 1u, (uint32_t)gls.captureHeight / 2u );
+    for ( i = 1; i < VK_NUM_BLOOM_MIPS; i++ ) {
+        widths[i]  = MAX( 1u, widths[i - 1] / 2u );
+        heights[i] = MAX( 1u, heights[i - 1] / 2u );
+    }
 
-    for ( i = 0; i < ARRAY_LEN( vk.bloom_blur_pipeline ); i += 2 ) {
-        width = MAX( 1u, width / 2 );
-        height = MAX( 1u, height / 2 );
-        vk_create_blur_pipeline( "bloom", 1, i + 0, width, height, qtrue); // horizontal
-        vk_create_blur_pipeline( "bloom", 1, i + 1, width, height, qfalse); // vertical
-    } 
+    // FX-08: extract directly to half-res mip 0, then 4 CoD:AW 13-tap downsamples
+    // (indices 0..3 writing mip 1..4) and 4 additive 3x3 tent upsamples
+    // (indices 4..7 writing mip 3..0).
+    vk_create_post_process_pipeline( 1, widths[0], heights[0] );
+
+    for ( i = 0; i < VK_NUM_BLOOM_MIPS - 1; i++ ) {
+        vk_create_blur_pipeline( "bloom down", 1, i, widths[i + 1], heights[i + 1], qtrue );
+    }
+    for ( i = 0; i < VK_NUM_BLOOM_MIPS - 1; i++ ) {
+        const uint32_t dstMip = ( VK_NUM_BLOOM_MIPS - 2 ) - i;
+        vk_create_blur_pipeline( "bloom up", 1, ( VK_NUM_BLOOM_MIPS - 1 ) + i, widths[dstMip], heights[dstMip], qfalse );
+    }
 
     vk_create_post_process_pipeline( 2, glConfig.vidWidth, glConfig.vidHeight ); // post process blending
 }

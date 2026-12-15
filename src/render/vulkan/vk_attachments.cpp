@@ -477,22 +477,17 @@ void vk_create_attachments( void )
     VkImageUsageFlags usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
 
     if ( vk.bloomActive ) {
-        uint32_t width = MAX( 1u, (uint32_t)gls.captureWidth );
-        uint32_t height = MAX( 1u, (uint32_t)gls.captureHeight );
+        uint32_t width = MAX( 1u, (uint32_t)gls.captureWidth / 2u );
+        uint32_t height = MAX( 1u, (uint32_t)gls.captureHeight / 2u );
 
         s_island = VK_ISLAND_BLOOM;
 
-        create_color_attachment( width, height, VK_SAMPLE_COUNT_1_BIT, vk.bloom_format,
-            usage, &vk.bloom_image[0], &vk.bloom_image_view[0], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, qfalse, 0 );
-
-        for ( i = 1; i < ARRAY_LEN(vk.bloom_image); i += 2 ) {
-            width = MAX( 1u, width / 2 );
-            height = MAX( 1u, height / 2 );
+        // FX-08: 5-mip CoD:AW pyramid (1/2, 1/4, 1/8, 1/16, 1/32 of capture size).
+        for ( i = 0; i < VK_NUM_BLOOM_MIPS; i++ ) {
             create_color_attachment( width, height, VK_SAMPLE_COUNT_1_BIT, vk.bloom_format,
-                usage, &vk.bloom_image[i + 0], &vk.bloom_image_view[i + 0], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, qfalse, 0 );
-
-            create_color_attachment( width, height, VK_SAMPLE_COUNT_1_BIT, vk.bloom_format,
-                usage, &vk.bloom_image[i + 1], &vk.bloom_image_view[i + 1], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, qfalse, 0 );
+                usage, &vk.bloom_image[i], &vk.bloom_image_view[i], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, qfalse, 0 );
+            width = MAX( 1u, width / 2u );
+            height = MAX( 1u, height / 2u );
         }
 
         s_island = VK_ISLAND_NONE;

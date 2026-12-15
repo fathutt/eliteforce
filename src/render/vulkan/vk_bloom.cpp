@@ -29,21 +29,250 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "vk_screen_graph.h"
 
 /*
-THE BLOOM CHAIN RUNS ON THE RENDER GRAPH - RG-01's first consumer, RG-12's first
-passes on dynamic rendering. The chain itself - an extract from the scene
-colour into bloom image 0, then a blur step per image, each drawing straight on
-its image's view, the barriers between them compile()'s - is vkBlurGraph
-(vk_blur_graph.h), which the dynamic glow's chain shares.
-
-The blend stays in its render pass for now: it draws into the main framebuffer,
-and that one moves with the rest of the frame.
+FX-08: CoD:AW 5-mip bloom pyramid (extract to 1/2, 4x 13-tap downsample with
+Karis average on mip 0 -> 1, 4x additive 3x3 tent upsample back to mip 0) on
+the render graph (RG-01, RG-12). Dynamic glow keeps its own vkBlurGraph.
 */
-static vkBlurGraph s_bloomGraph;
+namespace {
+
+static void vk_bloom_graph_barrier( VkCommandBuffer cmd, const VkDependencyInfo *dependency, void * )
+{
+	vkCmdPipelineBarrier2( cmd, dependency );
+}
+
+class vkCodBloomGraph
+{
+public:
+	bool run( VkCommandBuffer cmd )
+	{
+		if ( stale() ) {
+			m_ok = build();
+			m_built = true;
+			m_saidRun = false;
+			if ( !m_ok )
+				return false;
+		}
+		if ( !m_ok )
+			return false;
+
+		if ( !m_exec.execute( m_graph, cmd, vk_bloom_graph_barrier, nullptr ) ) {
+			if ( !m_saidRun ) {
+				CL_RefPrintf( PRINT_WARNING, "bloom: render graph did not execute: %s\n", m_exec.lastError().c_str() );
+				m_saidRun = true;
+			}
+			return false;
+		}
+		return true;
+	}
+
+private:
+	struct PassCtx {
+		const vkCodBloomGraph *self;
+		uint32_t kind;   // 0 = extract, 1 = down, 2 = up
+		uint32_t srcMip; // source mip index (ignored for extract)
+		uint32_t dstMip; // destination mip index
+		uint32_t pipeIdx;
+	};
+
+	bool stale() const
+	{
+		if ( !m_built || m_w != (uint32_t)gls.captureWidth || m_h != (uint32_t)gls.captureHeight
+			|| m_format != vk.bloom_format || m_source != vk.color_image )
+			return true;
+		for ( uint32_t i = 0; i < VK_NUM_BLOOM_MIPS; i++ ) {
+			if ( m_images[i] != vk.bloom_image[i] || m_views[i] != vk.bloom_image_view[i] )
+				return true;
+		}
+		return false;
+	}
+
+	void beginMip( VkCommandBuffer cmd, uint32_t mip, bool loadExisting ) const
+	{
+		const uint32_t w = m_mipW[mip];
+		const uint32_t h = m_mipH[mip];
+		vk.renderWidth = w;
+		vk.renderHeight = h;
+		vk.renderScaleX = vk.renderScaleY = 1.0f;
+
+		VkRenderingAttachmentInfo color{};
+		color.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
+		color.imageView = m_views[mip];
+		color.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+		color.loadOp = loadExisting ? VK_ATTACHMENT_LOAD_OP_LOAD : VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+		color.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+
+		VkRenderingInfo info{};
+		info.sType = VK_STRUCTURE_TYPE_RENDERING_INFO;
+		info.renderArea.extent.width = w;
+		info.renderArea.extent.height = h;
+		info.layerCount = 1;
+		info.colorAttachmentCount = 1;
+		info.pColorAttachments = &color;
+
+		vkCmdBeginRendering( cmd, &info );
+	}
+
+	static void recordPass( VkCommandBuffer cmd, void *user )
+	{
+		const PassCtx *ctx = (const PassCtx *)user;
+		const vkCodBloomGraph *self = ctx->self;
+
+		vk_gpu_zone_begin( VKZ_BLOOM );
+		if ( ctx->kind == 0u ) {
+			self->beginMip( cmd, ctx->dstMip, false );
+			vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.bloom_extract_pipeline );
+			vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.pipeline_layout_post_process,
+				0, 1, &vk.color_descriptor, 0, NULL );
+			vkCmdDraw( cmd, 4, 1, 0, 0 );
+			vkCmdEndRendering( cmd );
+		} else if ( ctx->kind == 1u ) {
+			const float push[4] = {
+				1.0f / (float)self->m_mipW[ctx->srcMip],
+				1.0f / (float)self->m_mipH[ctx->srcMip],
+				( ctx->srcMip == 0u ) ? 1.0f : 0.0f, // Karis average on mip 0 -> 1
+				0.0f,
+			};
+			self->beginMip( cmd, ctx->dstMip, false );
+			vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.bloom_blur_pipeline[ctx->pipeIdx] );
+			vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.pipeline_layout_post_process,
+				0, 1, &vk.bloom_image_descriptor[ctx->srcMip], 0, NULL );
+			vkCmdPushConstants( cmd, vk.pipeline_layout_post_process,
+				VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( push ), push );
+			vkCmdDraw( cmd, 4, 1, 0, 0 );
+			vkCmdEndRendering( cmd );
+		} else {
+			const float push[4] = {
+				1.0f / (float)self->m_mipW[ctx->srcMip],
+				1.0f / (float)self->m_mipH[ctx->srcMip],
+				1.0f, // 3x3 tent filter radius in source texels
+				0.0f,
+			};
+			self->beginMip( cmd, ctx->dstMip, true );
+			vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.bloom_blur_pipeline[ctx->pipeIdx] );
+			vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.pipeline_layout_post_process,
+				0, 1, &vk.bloom_image_descriptor[ctx->srcMip], 0, NULL );
+			vkCmdPushConstants( cmd, vk.pipeline_layout_post_process,
+				VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( push ), push );
+			vkCmdDraw( cmd, 4, 1, 0, 0 );
+			vkCmdEndRendering( cmd );
+		}
+		vk_gpu_zone_end();
+	}
+
+	bool build()
+	{
+		m_w = (uint32_t)gls.captureWidth;
+		m_h = (uint32_t)gls.captureHeight;
+		m_format = vk.bloom_format;
+		m_source = vk.color_image;
+
+		m_mipW[0] = MAX( 1u, m_w / 2u );
+		m_mipH[0] = MAX( 1u, m_h / 2u );
+		for ( uint32_t i = 1; i < VK_NUM_BLOOM_MIPS; i++ ) {
+			m_mipW[i] = MAX( 1u, m_mipW[i - 1] / 2u );
+			m_mipH[i] = MAX( 1u, m_mipH[i - 1] / 2u );
+		}
+		for ( uint32_t i = 0; i < VK_NUM_BLOOM_MIPS; i++ ) {
+			m_images[i] = vk.bloom_image[i];
+			m_views[i] = vk.bloom_image_view[i];
+		}
+
+		rg::Graph &g = m_graph;
+		g.reset();
+
+		const VkPipelineStageFlags2 fragment = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
+		const VkPipelineStageFlags2 colorOut = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
+		const VkAccessFlags2 sampled = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT;
+		const VkAccessFlags2 colorWrite = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT;
+		const VkAccessFlags2 colorRW = VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT;
+		const VkImageLayout read = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+		const VkImageLayout attachment = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+
+		rg::TextureDesc desc{};
+		desc.format = vk.color_format;
+		desc.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+		desc.width = (uint32_t)glConfig.vidWidth;
+		desc.height = (uint32_t)glConfig.vidHeight;
+		const rg::ResourceHandle src = g.importTexture( "bloom source", desc, read, colorOut, colorWrite );
+
+		desc.format = m_format;
+		rg::ResourceHandle mips[VK_NUM_BLOOM_MIPS];
+		for ( uint32_t i = 0; i < VK_NUM_BLOOM_MIPS; i++ ) {
+			desc.width = m_mipW[i];
+			desc.height = m_mipH[i];
+			mips[i] = g.importTexture( va( "bloom mip %u", i ), desc,
+				VK_IMAGE_LAYOUT_UNDEFINED, VK_ISLAND_SRC_STAGES, VK_ISLAND_SRC_ACCESS );
+		}
+
+		uint32_t pCount = 0;
+		rg::PassHandle passes[1 + ( VK_NUM_BLOOM_MIPS - 1 ) * 2];
+
+		// 1. Extract full-res HDR scene into mip 0 (1/2).
+		passes[pCount] = g.addPass( "bloom extract" );
+		g.read( passes[pCount], src, fragment, sampled, read );
+		g.write( passes[pCount], mips[0], colorOut, colorWrite, attachment );
+		m_ctx[pCount] = PassCtx{ this, 0u, 0u, 0u, 0u };
+		pCount++;
+
+		// 2. Downsample pyramid 0->1 (Karis), 1->2, 2->3, 3->4.
+		for ( uint32_t i = 0; i < VK_NUM_BLOOM_MIPS - 1; i++ ) {
+			passes[pCount] = g.addPass( va( "bloom down %u", i ) );
+			g.read( passes[pCount], mips[i], fragment, sampled, read );
+			g.write( passes[pCount], mips[i + 1], colorOut, colorWrite, attachment );
+			m_ctx[pCount] = PassCtx{ this, 1u, i, i + 1, i };
+			pCount++;
+		}
+
+		// 3. Additive tent upsample pyramid 4->3, 3->2, 2->1, 1->0.
+		for ( uint32_t i = 0; i < VK_NUM_BLOOM_MIPS - 1; i++ ) {
+			const uint32_t srcMip = ( VK_NUM_BLOOM_MIPS - 1 ) - i;
+			const uint32_t dstMip = srcMip - 1;
+			passes[pCount] = g.addPass( va( "bloom up %u", i ) );
+			g.read( passes[pCount], mips[srcMip], fragment, sampled, read );
+			g.write( passes[pCount], mips[dstMip], colorOut, colorRW, attachment );
+			m_ctx[pCount] = PassCtx{ this, 2u, srcMip, dstMip, ( VK_NUM_BLOOM_MIPS - 1 ) + i };
+			pCount++;
+		}
+
+		for ( uint32_t i = 0; i < VK_NUM_BLOOM_MIPS; i++ )
+			g.exportTexture( mips[i], fragment, sampled, read );
+
+		if ( !g.compile() ) {
+			CL_RefPrintf( PRINT_WARNING, "bloom: render graph did not compile: %s\n", g.lastError().c_str() );
+			return false;
+		}
+
+		m_exec.reset( g );
+		m_exec.bindImage( src, m_source, VK_IMAGE_ASPECT_COLOR_BIT );
+		for ( uint32_t i = 0; i < VK_NUM_BLOOM_MIPS; i++ )
+			m_exec.bindImage( mips[i], m_images[i], VK_IMAGE_ASPECT_COLOR_BIT );
+		for ( uint32_t p = 0; p < pCount; p++ )
+			m_exec.setPass( passes[p], recordPass, &m_ctx[p] );
+
+		return true;
+	}
+
+	rg::Graph		m_graph;
+	rg::Executor	m_exec;
+	PassCtx			m_ctx[1 + ( VK_NUM_BLOOM_MIPS - 1 ) * 2] {};
+	VkImage			m_images[VK_NUM_BLOOM_MIPS] {};
+	VkImageView		m_views[VK_NUM_BLOOM_MIPS] {};
+	uint32_t		m_mipW[VK_NUM_BLOOM_MIPS] {};
+	uint32_t		m_mipH[VK_NUM_BLOOM_MIPS] {};
+	uint32_t		m_w = 0, m_h = 0;
+	VkFormat		m_format = VK_FORMAT_UNDEFINED;
+	VkImage			m_source = VK_NULL_HANDLE;
+	bool			m_built = false;
+	bool			m_ok = false;
+	bool			m_saidRun = false;
+};
+
+} // namespace
+
+static vkCodBloomGraph s_bloomGraph;
 
 qboolean vk_bloom( void )
 {
-	uint32_t i;
-
 	if ( vk.renderPassIndex == RENDER_PASS_SCREENMAP )
 		return qfalse;
 
@@ -52,37 +281,14 @@ qboolean vk_bloom( void )
 
 	vk_end_render_pass(); // end main
 
-	vkBlurChain_t chain;
-	Com_Memset( &chain, 0, sizeof( chain ) );
-	chain.name = "bloom";
-	chain.zone = VKZ_BLOOM;
-	chain.images = ARRAY_LEN( vk.bloom_image );
-	chain.image = vk.bloom_image;
-	chain.view = vk.bloom_image_view;
-	chain.descriptor = vk.bloom_image_descriptor;
-	chain.blur = vk.bloom_blur_pipeline;
-	chain.format = vk.bloom_format;
-	chain.width = gls.captureWidth;
-	chain.height = gls.captureHeight;
-	chain.extract = &vk.bloom_extract_pipeline;
-	chain.source = vk.color_image;
-	chain.sourceDescriptor = &vk.color_descriptor;
-
-	// A chain that cannot run leaves the bloom images as they were; the blend
-	// below then adds last frame's glow, which is a smaller fault than a frame
-	// with an unended render pass.
-	s_bloomGraph.run( chain, vk.cmd->command_buffer );
+	s_bloomGraph.run( vk.cmd->command_buffer );
 
 	vk_begin_post_blend_render_pass( SCENE_PASS_BLOOM_BLEND, qfalse ); // begin post-bloom
 	{
-		VkDescriptorSet dset[VK_NUM_BLUR_PASSES];
-
-		for ( i = 0; i < VK_NUM_BLUR_PASSES; i++ )
-			dset[i] = vk.bloom_image_descriptor[(i + 1) * 2];
-
-		// blend downscaled buffers to main fbo
+		// FX-08: blend the accumulated 5-octave pyramid (mip 0) onto the HDR scene buffer.
 		vkCmdBindPipeline( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.bloom_blend_pipeline );
-		vkCmdBindDescriptorSets( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.pipeline_layout_blend, 0, ARRAY_LEN(dset), dset, 0, NULL );
+		vkCmdBindDescriptorSets( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
+			vk.pipeline_layout_post_process, 0, 1, &vk.bloom_image_descriptor[0], 0, NULL );
 		vkCmdDraw( vk.cmd->command_buffer, 4, 1, 0, 0 );
 	}
 

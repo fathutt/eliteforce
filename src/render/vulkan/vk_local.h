@@ -245,6 +245,7 @@ typedef unsigned int uvec4_t[4];
 #define	TONEMAP_READBACK_SLOT			( TONEMAP_HIST_PIXELS * 8 )
 #define NUM_COMMAND_BUFFERS				2
 #define VK_NUM_BLUR_PASSES				4
+#define VK_NUM_BLOOM_MIPS				5
 
 #define MAX_SWAPCHAIN_IMAGES			8
 #define MIN_SWAPCHAIN_IMAGES_IMM		3
@@ -294,7 +295,7 @@ constexpr VkAccessFlags2 VK_ISLAND_SRC_ACCESS =
 // The count below is a sum of named terms so that adding an attachment means
 // adding a line here, next to the thing it is for.
 #define MAX_ATTACHMENTS_IN_POOL			( \
-	( 1 + VK_NUM_BLUR_PASSES * 2 ) +	/* bloom: the extract, then a blur pair per pass */ \
+	VK_NUM_BLOOM_MIPS +				/* bloom: 5-mip CoD:AW downsample/upsample pyramid (FX-08) */ \
 	( 1 + VK_NUM_BLUR_PASSES * 2 ) +	/* dynamic glow: the same chain again */ \
 	1 +									/* the multisampled image dynamic glow extracts from */ \
 	2 +									/* cubemap colour and depth */ \
@@ -1074,7 +1075,7 @@ typedef struct {
 	VkCommandBuffer	staging_command_buffer;
 
 	VkDescriptorSet	color_descriptor;
-	VkDescriptorSet bloom_image_descriptor[1 + VK_NUM_BLUR_PASSES * 2];
+	VkDescriptorSet bloom_image_descriptor[VK_NUM_BLOOM_MIPS];
 	VkDescriptorSet dglow_image_descriptor[1 + VK_NUM_BLUR_PASSES * 2];
 	
 	VkImage			depth_image;
@@ -1119,8 +1120,8 @@ typedef struct {
 	uint32_t		refraction_extract_mips;
 	VkDescriptorSet	refraction_extract_descriptor;
 
-	VkImage			bloom_image[1 + VK_NUM_BLUR_PASSES * 2];
-	VkImageView		bloom_image_view[1 + VK_NUM_BLUR_PASSES * 2];
+	VkImage			bloom_image[VK_NUM_BLOOM_MIPS];
+	VkImageView		bloom_image_view[VK_NUM_BLOOM_MIPS];
 
 	VkImage			dglow_image[1 + VK_NUM_BLUR_PASSES * 2];
 	VkImageView		dglow_image_view[1 + VK_NUM_BLUR_PASSES * 2];
@@ -1426,7 +1427,7 @@ typedef struct {
 	VkPipeline shadowmap_debug_pipeline;
 
 	VkPipeline bloom_extract_pipeline;
-	VkPipeline bloom_blur_pipeline[VK_NUM_BLUR_PASSES * 2]; // horizontal & vertical pairs
+	VkPipeline bloom_blur_pipeline[(VK_NUM_BLOOM_MIPS - 1) * 2]; // 4 down + 4 up (CoD:AW FX-08)
 	VkPipeline bloom_blend_pipeline;
 	VkPipeline capture_pipeline;
 	VkPipeline dglow_blur_pipeline[VK_NUM_BLUR_PASSES * 2]; // horizontal & vertical pairs
@@ -1528,6 +1529,9 @@ typedef struct {
 	VkShaderModule		skyfullscreen_vs;
 
 		VkShaderModule bloom_fs;
+		VkShaderModule bloom_down_fs;
+		VkShaderModule bloom_up_fs;
+		VkShaderModule bloom_blend_fs;
 		VkShaderModule blur_fs;
 		VkShaderModule blend_fs;
 #ifdef VK_PBR_BRDFLUT
