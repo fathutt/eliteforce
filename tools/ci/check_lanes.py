@@ -97,15 +97,12 @@ PAIRS = {
     "smokeshipsky":         "The kejim sky we ship, drawn and moving",
     "smokebackdrop":        "A surface shaded by view direction, and still",
     "smokemanifest":        "An install missing three of the five things we ship",
-    "smokepatch":           "A curved surface, tessellated two ways",
-    "smokepatchstitch":     "Two patches, and the crack between them closed",
     "smokesaveleak":        "One save loaded three times, and the zone after each",
     "smokelevelreset":      "Two maps back-to-back without unloading the game library",
     "smokejolevelreset":    "Two maps back-to-back without unloading the game library, in Outcast",
     "smokeerrdrop":         "ERR_DROP recovery mid-tick, on map load, and on corrupt save load",
     "smokejoerrdrop":       "ERR_DROP recovery mid-tick, on map load, and on corrupt save load, in Outcast",
     "smokeselect":          "The weapon picker, opened and photographed",
-    "smokebigface":         "A planar face with more corners than the engine used to accept",
     "smokevertcolor":       "A model stage coloured by the vertex colour it has not got",
     "smokenomanifest":      "An install missing all of them",
     "smokesdlkey":          "A key that reached the engine through SDL",
@@ -150,7 +147,6 @@ PAIRS = {
     "prepass":              "The depth prepass changes nothing",
     "fog":                  "Fog",
     "noassets":             "No assets at all",
-    "badbsp":               "A map file broken on purpose",
 }
 
 

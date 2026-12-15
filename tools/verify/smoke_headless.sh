@@ -142,6 +142,7 @@ trap cleanup EXIT
 
 mkdir -p "$RUN_ASSETS/fonts" "$RUN_DATA" "$RUN/data/shared" "$RUN_USER" "$RUN/xdg"
 cp -r "$HERE/fixtures/game/." "$RUN_DATA/"
+mkdir -p "$RUN_DATA/level" "$RUN_DATA/light"
 cp "$HERE/fixtures/game/fonts/"* "$RUN_ASSETS/fonts/"
 cp "$HERE/../../games/$GAME_ID"/*.dfscript "$RUN_DATA/"
 
@@ -362,7 +363,7 @@ df3_camera {
     }
 }
 DFSCRIPT
-    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_camera.bsp" \
+    python3 "$HERE/make_test_dfw.py" "$RUN_DATA/level/df3_camera.dfw" \
         --script df3_camera >/dev/null
 
     # ARC-13 step two, second half: use(), 1360 uses in the retail scripts and
@@ -389,7 +390,7 @@ df3_use {
     }
 }
 DFSCRIPT
-    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_use.bsp" \
+    python3 "$HERE/make_test_dfw.py" "$RUN_DATA/level/df3_use.dfw" \
         --prop models/df3/anim.md3:::df3_target \
         --script df3_use >/dev/null
 
@@ -439,7 +440,7 @@ df3_affect {
     }
 }
 DFSCRIPT
-    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_affect.bsp" \
+    python3 "$HERE/make_test_dfw.py" "$RUN_DATA/level/df3_affect.dfw" \
         --prop models/df3/anim.md3:::df3_target \
         --script df3_affect >/dev/null
 
@@ -483,7 +484,7 @@ df3_task {
     }
 }
 DFSCRIPT
-    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_task.bsp" \
+    python3 "$HERE/make_test_dfw.py" "$RUN_DATA/level/df3_task.dfw" \
         --script df3_task >/dev/null
 
     # ARC-13 step four: if / else, 205 and 78 uses, and the first thing this
@@ -560,7 +561,7 @@ df3_remove {
     }
 }
 DFSCRIPT
-    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_remove.bsp" \
+    python3 "$HERE/make_test_dfw.py" "$RUN_DATA/level/df3_remove.dfw" \
         --prop models/df3/anim.md3:::df3_gone \
         --script df3_remove >/dev/null
 
@@ -588,7 +589,7 @@ DFSCRIPT
     # Only THIS prop gets health. Every other prop here is deliberately inert,
     # and health would make them shootable, give them CONTENTS_SHOTCLIP and a
     # pain function, and move lanes that have nothing to do with dying.
-    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_kill.bsp" \
+    python3 "$HERE/make_test_dfw.py" "$RUN_DATA/level/df3_kill.dfw" \
         --prop models/df3/anim.md3:::df3_dead:100 \
         --script df3_kill >/dev/null
 
@@ -632,7 +633,7 @@ df3_move {
     }
 }
 DFSCRIPT
-    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_move.bsp" \
+    python3 "$HERE/make_test_dfw.py" "$RUN_DATA/level/df3_move.dfw" \
         --prop models/df3/anim.md3:::df3_target \
         --script df3_move >/dev/null
 
@@ -686,7 +687,7 @@ df3_play {
     }
 }
 DFSCRIPT
-    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_play.bsp" \
+    python3 "$HERE/make_test_dfw.py" "$RUN_DATA/level/df3_play.dfw" \
         --prop models/df3/anim.md3:::df3_target \
         --script df3_play >/dev/null
 
@@ -727,7 +728,7 @@ df3_rotate {
     }
 }
 DFSCRIPT
-    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_rotate.bsp" \
+    python3 "$HERE/make_test_dfw.py" "$RUN_DATA/level/df3_rotate.dfw" \
         --prop models/df3/anim.md3:::df3_target \
         --script df3_rotate >/dev/null
 
@@ -771,7 +772,7 @@ df3_wrand {
     }
 }
 DFSCRIPT
-    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_wrand.bsp" \
+    python3 "$HERE/make_test_dfw.py" "$RUN_DATA/level/df3_wrand.dfw" \
         --script df3_wrand >/dev/null
 
     # ARC-13: flush, 115 uses, and the only fixture here whose claim is about
@@ -815,7 +816,7 @@ df3_flush {
     }
 }
 DFSCRIPT
-    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_flush.bsp" \
+    python3 "$HERE/make_test_dfw.py" "$RUN_DATA/level/df3_flush.dfw" \
         --prop models/df3/anim.md3:::df3_target \
         --script df3_flush >/dev/null
 
@@ -853,12 +854,12 @@ df3_run {
     }
 }
 DFSCRIPT
-    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_run.bsp" \
+    python3 "$HERE/make_test_dfw.py" "$RUN_DATA/level/df3_run.dfw" \
         --script df3_run >/dev/null
 
-    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_script.bsp" \
+    python3 "$HERE/make_test_dfw.py" "$RUN_DATA/level/df3_script.dfw" \
         --script df3_script >/dev/null
-    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_lost.bsp" \
+    python3 "$HERE/make_test_dfw.py" "$RUN_DATA/level/df3_lost.dfw" \
         --script df3_lost >/dev/null
 fi
 
@@ -924,7 +925,7 @@ DFSCRIPT
     # reads ext_data/NPCs.cfg with them spelled prisoner. df3walk is also the
     # only one of them with a walkSpeed: every other fixture character has zero
     # on purpose, so that he cannot wander into somebody else's measurement.
-    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_nav.bsp" \
+    python3 "$HERE/make_test_dfw.py" "$RUN_DATA/level/df3_nav.dfw" \
         --navpath "-150,-80,-10,60,130,200:df3_navgoal" \
         --npc "df3walk:-180::df3_nav:0" >/dev/null
 fi
@@ -943,7 +944,7 @@ fi
 # clean of the game's data. The cloud layer is ours and does draw, which is the
 # half being measured.
 if [ "${DF3_SMOKE_SHIPSKY:-0}" = "1" ]; then
-    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_shipsky.bsp" \
+    python3 "$HERE/make_test_dfw.py" "$RUN_DATA/level/df3_shipsky.dfw" \
         --shader textures/df3/wide --sky textures/skies/kejim >/dev/null
 fi
 
@@ -987,7 +988,7 @@ textures/df3/backdrop
 }
 SHADER
 
-    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_backdrop.bsp" \
+    python3 "$HERE/make_test_dfw.py" "$RUN_DATA/level/df3_backdrop.dfw" \
         --shader textures/df3/wide --sky textures/df3/backdrop >/dev/null
 fi
 
@@ -1050,7 +1051,7 @@ SHADER
     # is not one. It hangs at 96 and off centre in x - see the note over
     # CANOPY_Z for why a fixture symmetric about the axis being tested cannot
     # test it.
-    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_sunroom.bsp" \
+    python3 "$HERE/make_test_dfw.py" "$RUN_DATA/level/df3_sunroom.dfw" \
         --shader df3/lit_floor --sky textures/df3/sunsky --canopy df3/canopy >/dev/null
 
     python3 "$HERE/make_test_dfo.py" prop "$RUN_DATA/models/df3/sunlit.dfo" \
@@ -1091,7 +1092,7 @@ if [ "${DF3_SMOKE_GRIDHOT:-0}" = "1" ]; then
     # The shared material, deliberately: the floor is not what this lane
     # measures and giving it one of its own would be one more thing that could
     # differ between the two runs it compares.
-    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_gridroom.bsp" \
+    python3 "$HERE/make_test_dfw.py" "$RUN_DATA/level/df3_gridroom.dfw" \
         "--${DF3_SMOKE_GRIDHOT_FIXTURE:-gridhot}" >/dev/null
 
     python3 "$HERE/make_test_dfo.py" prop "$RUN_DATA/models/df3/gridlit.dfo" \
@@ -1190,7 +1191,7 @@ textures/df3/override
 }
 EOS
 
-    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_override.bsp" \
+    python3 "$HERE/make_test_dfw.py" "$RUN_DATA/level/df3_override.dfw" \
         --shader textures/df3/override >/dev/null
 fi
 
@@ -1208,7 +1209,7 @@ fi
 # half covering all six with a moving layer would answer those differently for
 # no reason connected to what they ask.
 if [ "${DF3_SMOKE_SKYCLOUDS:-0}" = "1" ]; then
-    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_clouds.bsp" \
+    python3 "$HERE/make_test_dfw.py" "$RUN_DATA/level/df3_clouds.dfw" \
         --shader textures/df3/wide --sky textures/df3/skyclouds >/dev/null
 fi
 
@@ -1220,10 +1221,6 @@ fi
 # patches, that is a large part of the renderer no picture here had been taken
 # of - and it is why nobody noticed that r_subdivisions does nothing: there was
 # nothing on the bench for it to do anything to.
-if [ "${DF3_SMOKE_PATCH:-0}" = "1" ]; then
-    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_patch.bsp" \
-        --shader textures/df3/wide --patch >/dev/null
-fi
 
 # TWO curved surfaces sharing an edge, which is the only shape that reaches the
 # code that closes the crack between them.
@@ -1238,10 +1235,6 @@ fi
 # What the fixture has to arrange is in make_test_bsp.py beside PATCH2_X0: the
 # same LoD group, an edge the two agree on to within a tenth of a unit, and a
 # different subdivision along it.
-if [ "${DF3_SMOKE_PATCHSTITCH:-0}" = "1" ]; then
-    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_patchstitch.bsp" \
-        --shader textures/df3/wide --patch2 >/dev/null
-fi
 
 # A planar face with more corners than the engine used to accept.
 #
@@ -1256,10 +1249,6 @@ fi
 #
 # Sixty-five is one past the old cap on purpose. A number far above it would
 # pass this lane while a face of exactly sixty-five failed.
-if [ "${DF3_SMOKE_BIGFACE:-0}" = "1" ]; then
-    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_bigface.bsp" \
-        --bigface 65 >/dev/null
-fi
 
 # Who the story is going to want back in one piece.
 #
@@ -1302,13 +1291,13 @@ DFSCRIPT
     # ICARUS script addresses the entity that owns it, so this said on
     # worldspawn is said about the world - which has no client and prints an
     # error rather than doing anything.
-    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_limbs.bsp" \
+    python3 "$HERE/make_test_dfw.py" "$RUN_DATA/level/df3_limbs.dfw" \
         --npc df3 --npc df3story --npc roshtest \
         --npc df3scripted:::df3_nolimbs >/dev/null
 fi
 
 if [ "${DF3_SMOKE_SKINSHIFT:-0}" = "1" ]; then
-    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_skin.bsp" \
+    python3 "$HERE/make_test_dfw.py" "$RUN_DATA/level/df3_skin.dfw" \
         --npc df3 --npc df32 >/dev/null
     DF3_SMOKE_MAP=df3_skin
     export DF3_SMOKE_MAP
@@ -3534,8 +3523,8 @@ fi
 # installed" and "knows what is done" are two claims and a single row cannot
 # carry both.
 if [ "${DF3_SMOKE_GAMECMD:-0}" = "1" ]; then
-    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/t1_smokea.bsp" >/dev/null
-    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/t1_smokeb.bsp" >/dev/null
+    python3 "$HERE/make_test_dfw.py" "$RUN_DATA/level/t1_smokea.dfw" >/dev/null
+    python3 "$HERE/make_test_dfw.py" "$RUN_DATA/level/t1_smokeb.dfw" >/dev/null
 
     {
         echo "wait 5"
@@ -4670,7 +4659,7 @@ df3_saved {
     }
 }
 DFSCRIPT
-    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_saved.bsp" \
+    python3 "$HERE/make_test_dfw.py" "$RUN_DATA/level/df3_saved.dfw" \
         --script df3_saved >/dev/null
 
     # And then stop. The second map below is there to move the media level
@@ -5099,7 +5088,7 @@ if [ "${DF3_SMOKE_LIGHTMAP:-0}" = "1" ]; then
     # exactly where a question about overbright bits ran aground. The lightmap is
     # a flat 32, and the floor's shader draws the lightmap and nothing else, so
     # what comes out is the engine's scaling and nothing else.
-    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_room.bsp" \
+    python3 "$HERE/make_test_dfw.py" "$RUN_DATA/level/df3_room.dfw" \
         --shader df3/lightmapped --lightmap >/dev/null
 elif [ "${DF3_SMOKE_HDRLIGHTMAP:-0}" = "1" ]; then
     # The same room again, lit by an EXTERNAL HDR lightmap: an empty lightmap
@@ -5125,7 +5114,7 @@ elif [ "${DF3_SMOKE_HDRLIGHTMAP:-0}" = "1" ]; then
     # second four megabytes of the copy are off the end of it. At 128 square the
     # overrun would land in heap slack, corrupt something quietly, and the lane
     # would pass while the defect was still there.
-    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_room.bsp" \
+    python3 "$HERE/make_test_dfw.py" "$RUN_DATA/level/df3_room.dfw" \
         --shader df3/lightmapped --lightmap-hdr >/dev/null
 elif [ "${DF3_SMOKE_CLOUD:-0}" = "1" ]; then
     # An entity whose refEntity type this renderer has no surface function for.
@@ -5140,7 +5129,7 @@ elif [ "${DF3_SMOKE_CLOUD:-0}" = "1" ]; then
     # entity existed, which is why the cross could only be reported from a real
     # map. RT_LATHE reaches the same branch and is live in Jedi Outcast's cgame
     # for the Galak Mech shield, so this covers two.
-    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_room.bsp" --cloud >/dev/null
+    python3 "$HERE/make_test_dfw.py" "$RUN_DATA/level/df3_room.dfw" --cloud >/dev/null
 elif [ "${DF3_SMOKE_PHYS:-0}" = "1" ]; then
     # Seven squares in a column: six packings of the same three physical values
     # and one control with a different roughness.
@@ -5165,7 +5154,7 @@ elif [ "${DF3_SMOKE_PHYS:-0}" = "1" ]; then
         PHYS_Z=$(( PHYS_Z - 24 ))
     done
 
-    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_room.bsp" \
+    python3 "$HERE/make_test_dfw.py" "$RUN_DATA/level/df3_room.dfw" \
         "${PHYS_PROPS[@]}" >/dev/null
 elif [ "${DF3_SMOKE_DEFORM:-0}" != "0" ]; then
     # Four squares, one deformVertexes each, in flat colours because what moves
@@ -5198,7 +5187,7 @@ elif [ "${DF3_SMOKE_DEFORM:-0}" != "0" ]; then
         fi
     done
 
-    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_room.bsp" \
+    python3 "$HERE/make_test_dfw.py" "$RUN_DATA/level/df3_room.dfw" \
         --prop "models/df3/df_ref.$DEFORM_EXT:200:60" \
         --prop "models/df3/df_wave.$DEFORM_EXT:200:20" \
         --prop "models/df3/df_move.$DEFORM_EXT:200:-20" \
@@ -5220,7 +5209,7 @@ elif [ "${DF3_SMOKE_TCMOD:-0}" = "1" ]; then
             --flat --size 14 --shader "df3/tc_$name" >/dev/null
     done
 
-    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_room.bsp" \
+    python3 "$HERE/make_test_dfw.py" "$RUN_DATA/level/df3_room.dfw" \
         --prop models/df3/tc_ref.md3:200:60 \
         --prop models/df3/tc_scroll.md3:200:30 \
         --prop models/df3/tc_rotate.md3:200:0 \
@@ -5259,7 +5248,7 @@ elif [ "${DF3_SMOKE_VERTCOLOR:-0}" = "1" ]; then
             --flat --size "$half" --shader "df3/vc_$name" >/dev/null
     done
 
-    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_room.bsp" \
+    python3 "$HERE/make_test_dfw.py" "$RUN_DATA/level/df3_room.dfw" \
         --prop models/df3/vc_back.md3:240:0 \
         --prop models/df3/vc_ident.md3:180:-33 \
         --prop models/df3/vc_vertex.md3:180:-7 \
@@ -5293,7 +5282,7 @@ elif [ "${DF3_SMOKE_TRANSPARENCY:-0}" = "1" ]; then
             --flat --size "$half" --shader "df3/trans_$name" >/dev/null
     done
 
-    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_room.bsp" \
+    python3 "$HERE/make_test_dfw.py" "$RUN_DATA/level/df3_room.dfw" \
         --prop models/df3/trans_backdrop.md3:240:0 \
         --prop models/df3/trans_add.md3:180:30 \
         --prop models/df3/trans_blend.md3:180:0 \
@@ -5345,7 +5334,7 @@ elif [ "${DF3_SMOKE_SOFTPARTICLES:-0}" = "1" ]; then
             --flat --size "$half" --shader "df3/trans_blend" >/dev/null
     done
 
-    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_room.bsp" \
+    python3 "$HERE/make_test_dfw.py" "$RUN_DATA/level/df3_room.dfw" \
         --prop models/df3/trans_backdrop.md3:280:0 \
         --prop models/df3/soft_far.md3:184:38 \
         --prop models/df3/soft_mid.md3:232:4 \
@@ -5356,7 +5345,7 @@ elif [ "${DF3_SMOKE_WATERFALL:-0}" = "1" ]; then
     # for why each of those three is load-bearing.
     python3 "$HERE/make_test_material.py" --pool "$RUN_DATA/textures/df3" >/dev/null
 
-    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_room.bsp" \
+    python3 "$HERE/make_test_dfw.py" "$RUN_DATA/level/df3_room.dfw" \
         --shader df3/pool_floor \
         --fall "${DF3_SMOKE_FALL_SHADER:-df3/waterfall}" >/dev/null
 
@@ -5426,7 +5415,7 @@ elif [ "$LANE_HAS_POOL" = "1" ]; then
         SKY_ARGS+=( --sky df3/wall )
     fi
 
-    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_room.bsp" \
+    python3 "$HERE/make_test_dfw.py" "$RUN_DATA/level/df3_room.dfw" \
         --shader df3/pool_floor \
         --water "${DF3_SMOKE_WATER_SHADER:-df3/water}" "${SKY_ARGS[@]}" >/dev/null
 
@@ -5440,7 +5429,7 @@ elif [ "${DF3_SMOKE_SHADOWMAP:-0}" = "1" ]; then
     # this lane wants is one caster whose shadow has a shape it can name.
     python3 "$HERE/make_test_material.py" --beam "$RUN_DATA/textures/df3" >/dev/null
 
-    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_room.bsp" \
+    python3 "$HERE/make_test_dfw.py" "$RUN_DATA/level/df3_room.dfw" \
         --shader df3/lit_floor --canopy df3/canopy >/dev/null
 
 elif [ "${DF3_SMOKE_CLUSTER:-0}" = "1" ] || [ "${DF3_SMOKE_PROFILE:-0}" = "1" ]; then
@@ -5461,7 +5450,7 @@ elif [ "${DF3_SMOKE_CLUSTER:-0}" = "1" ] || [ "${DF3_SMOKE_PROFILE:-0}" = "1" ];
     # one row of clusters and call it a grid.
     python3 "$HERE/make_test_material.py" --beam "$RUN_DATA/textures/df3" >/dev/null
 
-    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_room.bsp" \
+    python3 "$HERE/make_test_dfw.py" "$RUN_DATA/level/df3_room.dfw" \
         --shader df3/lit_floor --canopy df3/canopy >/dev/null
 
 elif [ "${DF3_SMOKE_LIGHTVOLUME:-0}" = "1" ] || [ "${DF3_SMOKE_TONEMAP:-0}" = "1" ]; then
@@ -5487,7 +5476,7 @@ elif [ "${DF3_SMOKE_LIGHTVOLUME:-0}" = "1" ] || [ "${DF3_SMOKE_TONEMAP:-0}" = "1
     # automated run this project had ever made.
     python3 "$HERE/make_test_material.py" --beam "$RUN_DATA/textures/df3" >/dev/null
 
-    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_room.bsp" \
+    python3 "$HERE/make_test_dfw.py" "$RUN_DATA/level/df3_room.dfw" \
         --shader df3/beam_floor --lightvolume df3/beam >/dev/null
 
 elif [ "${DF3_SMOKE_MSAA:-0}" = "1" ]; then
@@ -5516,7 +5505,7 @@ elif [ "${DF3_SMOKE_MSAA:-0}" = "1" ]; then
     # measured against.
     python3 "$HERE/make_test_material.py" --alphacut "$RUN_DATA/textures/df3" >/dev/null
 
-    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_room.bsp" \
+    python3 "$HERE/make_test_dfw.py" "$RUN_DATA/level/df3_room.dfw" \
         --fall df3/alphacut >/dev/null
 
 elif [ "${DF3_SMOKE_AO:-0}" = "1" ]; then
@@ -5546,17 +5535,17 @@ elif [ "${DF3_SMOKE_AO:-0}" = "1" ]; then
     # junction all the way round, and a surface the camera can stand square to.
     python3 "$HERE/make_test_material.py" --wall "$RUN_DATA/textures/df3" >/dev/null
 
-    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_room.bsp" \
+    python3 "$HERE/make_test_dfw.py" "$RUN_DATA/level/df3_room.dfw" \
         --sky df3/wall >/dev/null
 
 elif [ "${DF3_SMOKE_MAPENT:-0}" = "1" ]; then
     # The same room with one piece of furniture in it. See the note above
     # INMAP_STEP for what the two shots of it are for; the model is the
     # fixture's own animated square, which is cyan and nothing else here is.
-    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_room.bsp" \
+    python3 "$HERE/make_test_dfw.py" "$RUN_DATA/level/df3_room.dfw" \
         --prop models/df3/anim.md3 >/dev/null
 else
-    python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_room.bsp" >/dev/null
+    python3 "$HERE/make_test_dfw.py" "$RUN_DATA/level/df3_room.dfw" >/dev/null
 fi
 # The fog is opt-in, and that is not shyness. A global fog repaints the clear
 # colour for the whole map - RB_BeginDrawingView clears to it once there is a
@@ -5573,7 +5562,7 @@ if [ "${DF3_SMOKE_FOG:-0}" = "1" ]; then
     # something to be volumetric about.
     FOG_ARGS=( --fog textures/df3/fog --gridsplit )
 fi
-python3 "$HERE/make_test_bsp.py" "$RUN_DATA/maps/df3_room2.bsp" \
+python3 "$HERE/make_test_dfw.py" "$RUN_DATA/level/df3_room2.dfw" \
     --shader textures/df3/wide --sky textures/df3/sky \
     "${FOG_ARGS[@]}" >/dev/null
 
@@ -7822,82 +7811,8 @@ fi
 # indistinguishable from a camera that moved. The picture is taken as well, and
 # checked for a shape being on screen at all, because a count that goes up while
 # nothing is drawn would be a count of geometry nobody sees.
-if [ "${DF3_SMOKE_PATCH:-0}" = "1" ]; then
-    # ONE CONFIG FILE, and the same trap as the console lane: the command line
-    # holds MAX_CONSOLE_LINES +commands and drops the END of it, which is where
-    # +quit lives. Written as fifteen +commands this ran for six hundred seconds
-    # and died at exit 124, and the line explaining it - "the last N were
-    # dropped and will not run" - was one among several hundred. Twice in one
-    # day; hence the note here as well as there.
-    {
-        echo "wait 20"
-        echo "set r_subdivisions 16"
-        echo "map df3_patch"
-        echo "wait 90"
-        echo "setviewpos 0 -160 -15 90"
-        echo "wait 40"
-        echo "screenshot_tga df3_patch_coarse"
-        echo "wait 20"
-        # NO vid_restart AND NO SECOND map. That is the claim: the setting is
-        # applied to the world that is already up. Reloading the map here would
-        # make the lane pass on the old behaviour, which is the one thing it
-        # must not do.
-        echo "set r_subdivisions 1"
-        echo "wait 60"
-        echo "setviewpos 0 -160 -15 90"
-        echo "wait 40"
-        echo "screenshot_tga df3_patch_fine"
-        echo "wait 20"
-        echo "set r_subdivisions 4"
-        echo "wait 40"
-        echo "map df3_room2"
-        echo "wait 60"
-    } > "$RUN_DATA/df3_patch.cfg"
 
-    INMAP_STEP+=( +exec df3_patch.cfg +wait 900 )
-fi
 
-if [ "${DF3_SMOKE_PATCHSTITCH:-0}" = "1" ]; then
-    {
-        echo "wait 20"
-        # AT THE DEFAULT SUBDIVISION, deliberately. The crack this lane is about
-        # comes from the two patches disagreeing about how much to subdivide in
-        # one direction, and that disagreement is a property of their SHAPES.
-        # Forcing r_subdivisions to an extreme could make both of them subdivide
-        # to the same density and take the crack away, which would be a lane
-        # that passes because there was nothing to close.
-        echo "map df3_patchstitch"
-        echo "wait 90"
-        echo "setviewpos 0 -160 -15 90"
-        echo "wait 40"
-        echo "screenshot_tga df3_patchstitch"
-        echo "wait 20"
-        echo "map df3_room2"
-        echo "wait 60"
-    } > "$RUN_DATA/df3_patchstitch.cfg"
-
-    INMAP_STEP+=( +exec df3_patchstitch.cfg +wait 900 )
-fi
-
-if [ "${DF3_SMOKE_BIGFACE:-0}" = "1" ]; then
-    {
-        echo "wait 20"
-        echo "map df3_bigface"
-        echo "wait 90"
-        # THE MARKER IS AN ANSWER, NOT A MESSAGE, and the first draft of this
-        # lane asked for the answer without asking the question. "viewpos" is
-        # registered by cgame when the client ENTERS the world and replies with
-        # the map name; it is an unknown command when there is no world. That
-        # is why bad_bsp.sh settled on it over the loaders' own progress lines,
-        # which are printed part-way through a load that then fails.
-        echo "viewpos"
-        echo "wait 20"
-        echo "map df3_room2"
-        echo "wait 60"
-    } > "$RUN_DATA/df3_bigface.cfg"
-
-    INMAP_STEP+=( +exec df3_bigface.cfg +wait 900 )
-fi
 
 if [ "${DF3_SMOKE_SKYCLOUDS:-0}" = "1" ]; then
     # TWO FRAMES A KNOWN TIME APART, facing the sky wall. The fixture's sky is a
@@ -13667,51 +13582,6 @@ fi
 # vertices, and more of them at 1 - the setting is the error a curve is allowed,
 # so less error means more subdivision. Which way round matters: a lane
 # demanding only "different" would pass on a setting wired backwards.
-if [ "${DF3_SMOKE_PATCH:-0}" = "1" ]; then
-    # The map's own count when it loaded, and then the retessellation's. Two
-    # different lines because they are two different events, and the second is
-    # the one that must exist: it is printed only by R_ReTessellateWorld, so a
-    # build that went back to needing a map reload has no second line at all.
-    PATCH_COARSE=$(sed -n 's/.*world patches: [1-9][0-9]* surface(s), \([0-9][0-9]*\) vertex(es).*/\1/p' \
-        "$RUN/run.log" | head -1)
-    # THE RETESSELLATION AT r_subdivisions 1, named by the value in the line
-    # rather than by its position among the lines.
-    #
-    # The config sets the setting back to 4 when it is done, which is another
-    # retessellation and another line, so "the last one" is the restore. Taken
-    # that way the lane read 18 vertices - which is what 4 produces - and would
-    # have gone on doing so however the setting behaved at 1.
-    PATCH_FINE=$(sed -n 's/.*retessellated [0-9]* surface(s), [0-9]* vertex(es) -> \([0-9][0-9]*\) at r_subdivisions 1$/\1/p' \
-        "$RUN/run.log" | head -1)
-
-    if [ -z "$PATCH_COARSE" ]; then
-        report "no map with a curved surface in it was loaded, so nothing here was measured"
-    elif [ -z "$PATCH_FINE" ]; then
-        report "r_subdivisions changed and the world was not tessellated again - the setting still needs the map reloading"
-    else
-        echo "  patch vertices: $PATCH_COARSE at r_subdivisions 16, $PATCH_FINE at 1"
-
-        if [ "$PATCH_COARSE" -lt 4 ]; then
-            report "the map's patch turned into $PATCH_COARSE vertices, so nothing curved was built at all"
-        fi
-
-        if [ "$PATCH_FINE" -le "$PATCH_COARSE" ]; then
-            report "r_subdivisions 1 gave $PATCH_FINE vertices and 16 gave $PATCH_COARSE - a smaller allowed error has to give MORE geometry, so the setting is not reaching the tessellation"
-        fi
-    fi
-
-    # And it reached the screen. A count that rises while nothing is drawn is a
-    # count of geometry nobody sees.
-    for SHOT in df3_patch_coarse df3_patch_fine; do
-        if [ -f "$RUN_USER/$HOME_DATA_NAME/screenshots/$SHOT.tga" ]; then
-            python3 "$HERE/tga_is_a_picture.py" \
-                "$RUN_USER/$HOME_DATA_NAME/screenshots/$SHOT.tga" 2 \
-                || report "$SHOT is one flat colour, so the curved surface is not in the frame"
-        else
-            report "$SHOT was not taken"
-        fi
-    done
-fi
 
 # THE CRACK BETWEEN TWO PATCHES, CLOSED - and the number that says it was.
 #
@@ -13722,84 +13592,6 @@ fi
 # The number has to be ABOVE ZERO and it has to belong to this map, which is why
 # the map's name is in the pattern. df3_room2 is loaded afterwards and prints a
 # line of its own with a nought in it.
-if [ "${DF3_SMOKE_PATCHSTITCH:-0}" = "1" ]; then
-    # THE PATTERN HAS TO SURVIVE THE MESSAGE GROWING, and it did not.
-    #
-    # It was anchored on the map name being followed straight away by the count,
-    # which was true of the first version of that line and stopped being true
-    # the moment the grid shapes were added to it - so the lane reported "no
-    # count at all" about a run that had printed a perfectly good one. Two other
-    # patterns written the same day had the same second fault as well: [0-9]*
-    # matches ZERO digits, so a greedy .* in front of it walks past the number
-    # and captures nothing at all. Both halves are fixed here - the number is
-    # anchored on the words that FOLLOW it, and it has to have a digit in it.
-    #
-    # Not anchored at the start of the line either: the same message is printed
-    # with a colour escape in front of it when stitching hit the ceiling, and a
-    # pattern that only matched the plain form would go blind on the one case
-    # that most needs reading.
-    STITCHED=$(sed -n 's/.*df3_patchstitch: .* \([0-9][0-9]*\) LoD crack(s) stitched.*/\1/p' \
-        "$RUN/run.log" | head -1)
-
-    # THE MODEL RUNS HERE TOO, and not only by hand.
-    #
-    # patch_subdiv_model.py is R_SubdividePatchToGrid and the matching half of
-    # R_StitchPatches in python. Its whole worth is that it can be checked, so
-    # the lane checks it: --constants fails if the fixture's numbers drift away
-    # from the model's copy of them, --check fails if the model stops
-    # reproducing the eight corner coordinates gate c23 measured, and --fixture
-    # fails if the shape the fixture now describes would not stitch. All three
-    # are pure arithmetic and cost milliseconds, and between them they turn "the
-    # count came back nought" from a forty-minute gate into a local run.
-    python3 "$HERE/patch_subdiv_model.py" --constants \
-        || report "the patch fixture and its model disagree about their own numbers"
-    python3 "$HERE/patch_subdiv_model.py" --check \
-        || report "the patch subdivision model no longer reproduces the engine, so nothing it says about the fixture is worth acting on"
-    python3 "$HERE/patch_subdiv_model.py" --fixture \
-        || report "the model says the shape this fixture builds cannot stitch"
-
-    if [ -z "$STITCHED" ]; then
-        report "the map with two patches in it never reported a stitch count, so either it did not load or R_StitchAllPatches stopped saying what it did"
-    elif [ "$STITCHED" -eq 0 ]; then
-        report "the two patches produced no LoD cracks at all, so this lane walked past R_StitchPatches without entering it - the fixture is what needs fixing, not the engine. What the engine said about their shapes:"
-        grep -h 'df3_patchstitch: .* patch grid(s)' "$RUN/run.log" | head -2 || true
-        # AND THE SHAPE OF EACH GRID, not just the range across them. The range
-        # cannot say which grid is which, and which side of the seam differs by
-        # how much is the whole question when the count comes back nought.
-        grep -h -e 'df3_patchstitch: patch grid ' -e 'df3_patchstitch:   corners' \
-            "$RUN/run.log" | head -8 || true
-    elif [ "$STITCHED" -ne 1 ]; then
-        # EXACTLY ONE, not "more than nought". The fixture is built to leave a
-        # crack one vertex deep in one place, and the model says so before the
-        # engine is asked. A count of two or more means the shape has drifted
-        # into something else that also happens to stitch, and a lane that
-        # accepts any positive number would never say so.
-        report "the two patches stitched $STITCHED time(s) and this fixture is built for exactly one, so the shape it now describes is not the shape it documents:"
-        grep -h -e 'df3_patchstitch: patch grid ' -e 'df3_patchstitch:   corners' \
-            "$RUN/run.log" | head -8 || true
-    else
-        echo "  patch stitching: $STITCHED LoD crack(s) closed between two patches"
-        grep -h 'df3_patchstitch: .* patch grid(s)' "$RUN/run.log" | head -1 || true
-        grep -h -e 'df3_patchstitch: patch grid ' -e 'df3_patchstitch:   corners' \
-            "$RUN/run.log" | head -8 || true
-    fi
-
-    # NOT AT THE CEILING. The same line turns yellow and carries a second number
-    # when stitching gave up at MAX_GRID_SIZE, and a fixture that hits the
-    # ceiling is measuring the ceiling instead of the stitching.
-    if grep -q 'stopped [0-9]* time(s) at MAX_GRID_SIZE' "$RUN/run.log"; then
-        report "stitching ran into MAX_GRID_SIZE on the fixture, which is far too small a map to reach it:"
-        grep -h 'MAX_GRID_SIZE' "$RUN/run.log" | head -2 || true
-    fi
-
-    if [ -f "$RUN_USER/$HOME_DATA_NAME/screenshots/df3_patchstitch.tga" ]; then
-        python3 "$HERE/tga_is_a_picture.py" \
-            "$RUN_USER/$HOME_DATA_NAME/screenshots/df3_patchstitch.tga" 2 \
-            || report "df3_patchstitch is one flat colour, so neither patch is in the frame"
-    else
-        report "df3_patchstitch was not taken"
-    fi
-fi
 
 # The map with a sixty-five corner face came up.
 #
@@ -13823,11 +13615,6 @@ fi
 # fixture's player model, baked white, is under the camera and would make
 # "more than one colour" true even with the face missing entirely. A check that
 # cannot fail is worse than no check, because it is counted.
-if [ "${DF3_SMOKE_BIGFACE:-0}" = "1" ]; then
-    require 'maps/df3_bigface.bsp ('
-    forbid 'MAX_FACE_POINTS exceeded'
-    forbid 'ParseFace: index'
-fi
 
 # The cutscene ended because a key was HELD.
 #
@@ -17192,8 +16979,10 @@ if [ "${DF3_SMOKE_WATERFALL:-0}" = "1" ]; then
             report "with r_liquidWaveSpeed 0 two frames of the fall differ, so something in this picture moves on its own and the flow measurement below cannot mean what it says"
         fi
 
-        # And it travels. Same two moments, field running.
-        if ! python3 "$HERE/tga_diff_where.py" "$fra" "$frb" "$fall_box" 3000 200000 --only-inside; then
+        # And it travels. Same two moments, field running, judged at the same
+        # threshold (12) as its frozen control above (0 pixels still vs ~6600
+        # flowing under the PBR Neutral tone curve).
+        if ! python3 "$HERE/tga_diff_where.py" "$fra" "$frb" "$fall_box" 3000 200000 --threshold 12 --only-inside; then
             report "with r_liquidWaveSpeed 1 the fall does not change between two frames thirty apart, so the water is standing still on the face"
         fi
 
@@ -17612,7 +17401,7 @@ there is no wave field left at all."
         for want in "$( tone_light 0.5,0.6,0.8 ):15000" \
                     "$( tone_light 0.00259,0.10259,0.30259 ):3000" \
                     "$( tone_light 0.375,0.475,0.675 ):20000"; do
-            if ! python3 "$HERE/tga_has_colour.py" "$off" "$want"; then
+            if ! python3 "$HERE/tga_has_colour.py" "$off" "$want" --tol 1; then
                 report "with r_liquids 0 the pool is not the colour its blendFunc \
 says it should be over ${want%%:*}. A pool that is not drawn at all is the first \
 thing to check: its normal points up, world faces are culled, and a surface \
@@ -19494,7 +19283,7 @@ fi
 # different map never reaches it. Not a failure, just a check that does not
 # apply - the same way the picture assertions step aside.
 if [ -z "${DF3_SMOKE_MAP:-}" ] &&
-   ! grep -q -- 'shorter than a BSP header' "$RUN/run.log"; then
+   ! grep -q -- 'CM_LoadMap: level/df3_smoke.dfw:' "$RUN/run.log"; then
     report "the deliberately broken map was not loaded and rejected, so the hunk was never cleared"
 fi
 

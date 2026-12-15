@@ -60,13 +60,12 @@ EVERY_LANE_PREFIXES = (
     "CMakeLists.txt", "cmake/", "third_party/", "src/CMakeLists.txt", "assets/shaders/",
     "tools/shadergen/", "tools/skygen/",
 )
-LANE_INPUT_PREFIXES = ("tools/ci/badbsp_", "tools/ci/win_cross.sh")
+LANE_INPUT_PREFIXES = ("tools/ci/win_cross.sh",)
 LANE_INPUT_MAP = (
     ("tools/verify/goldens/", ["smokereference"]),
     ("tools/verify/smoke_reference.sh", ["smokereference"]),
     ("tools/verify/png_compare.py", ["smokereference"]),
     ("tools/verify/smoke_retailfree.sh", ["smokeretailfree"]),
-    ("tools/ci/badbsp_", ["badbsp"]),
     ("tools/ci/win_cross.sh", ["windows"]),
 )
 NO_LANE_PREFIXES = ("docs/", "tests/", "tasks/", ".taskmd.yaml",

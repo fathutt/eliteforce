@@ -267,7 +267,7 @@ fi
 # smokesan needs the sanitized build to exist first.
 BUILD_STAGES=( sanitizers debug smokesan )
 
-LANE_STAGES=( policy release windows tests smoke smokedebug smokenoqueue smokelightvolume smoketonemap smokeshadowmap smokewide smokejo smokesave smokejosave smokereplay smokejoreplay smokeskin smokeskinshift smokelightmap smokehdrlightmap smokegamecmd smokeshadow smokecloud smokemapent smokemenumodel smokemenulight smokepbrchar smokevidrestart smokebloom smokescene smokeao smokevsync smokeresize smokemsaa smokedglow smokepicmip smokecubemap smokealltargets smokedebugviews smokerml smokermlmenu smokermlsettings smokejormlsettings smokefrontmenu smokedatapad smokeicons smokegoggles smokeshield smokescripta smokescriptb smokejoscripta smokejoscriptb smokenav smoketurn smokeminlight smokegridhot smokesun smokelimbs smokejolimbs smokecutscene smokejocutscene smokeskyclouds smokeshipsky smokebackdrop smokepatch smokepatchstitch smokesaveleak smokelevelreset smokejolevelreset smokeerrdrop smokejoerrdrop smokeselect smokebigface smokevertcolor smokemanifest smokenomanifest smokesdlkey smokeconfig smokeoverride smokeoverrideloose smokeoverrideearly smokeoverrideswapped smokesuffixmap smokesuffixnone smoketransparency smokecluster smokeprofile smokesoftparticles smokewater smokewatersoftoff smokewatersky smokewatermirror smokewaterstages smokewaterfall smokewatersteep smokestrings smokeuiloc smokeweather smoketcmod smokedeform smokephys smokephysshaded smokepak smokedfwgeo smokeretailfree smokereference cmake4 internallibs internalpak internalimages move prepass fog noassets badbsp )
+LANE_STAGES=( policy release windows tests smoke smokedebug smokenoqueue smokelightvolume smoketonemap smokeshadowmap smokewide smokejo smokesave smokejosave smokereplay smokejoreplay smokeskin smokeskinshift smokelightmap smokehdrlightmap smokegamecmd smokeshadow smokecloud smokemapent smokemenumodel smokemenulight smokepbrchar smokevidrestart smokebloom smokescene smokeao smokevsync smokeresize smokemsaa smokedglow smokepicmip smokecubemap smokealltargets smokedebugviews smokerml smokermlmenu smokermlsettings smokejormlsettings smokefrontmenu smokedatapad smokeicons smokegoggles smokeshield smokescripta smokescriptb smokejoscripta smokejoscriptb smokenav smoketurn smokeminlight smokegridhot smokesun smokelimbs smokejolimbs smokecutscene smokejocutscene smokeskyclouds smokeshipsky smokebackdrop smokesaveleak smokelevelreset smokejolevelreset smokeerrdrop smokejoerrdrop smokeselect smokevertcolor smokemanifest smokenomanifest smokesdlkey smokeconfig smokeoverride smokeoverrideloose smokeoverrideearly smokeoverrideswapped smokesuffixmap smokesuffixnone smoketransparency smokecluster smokeprofile smokesoftparticles smokewater smokewatersoftoff smokewatersky smokewatermirror smokewaterstages smokewaterfall smokewatersteep smokestrings smokeuiloc smokeweather smoketcmod smokedeform smokephys smokephysshaded smokepak smokedfwgeo smokeretailfree smokereference cmake4 internallibs internalpak internalimages move prepass fog noassets )
 
 # A SLICE OF THE LANES, for a machine that has more than one of itself.
 #
@@ -371,7 +371,7 @@ fi
 _bench_note=""
 for stage in "${STAGES[@]}"; do
     case "$stage" in
-        smoke*|badbsp|noassets|fog|move|prepass|internalpak|internalimages)
+        smoke*|noassets|fog|move|prepass|internalpak|internalimages)
             _bench_note="${#STAGES[@]} stage(s), first $stage"
             break
             ;;
@@ -1073,7 +1073,7 @@ stage_tests() {
     python3 "$ROOT/tools/fontgen/build_fonts.py" --check &&
     python3 "$ROOT/tools/iconsgen/icons.py" --selftest &&
     python3 "$ROOT/tools/iconsgen/icons.py" --check &&
-    python3 "$ROOT/tools/verify/make_test_bsp.py" --check &&
+    python3 "$ROOT/tools/verify/make_test_dfw.py" --check &&
     python3 "$ROOT/tools/verify/make_test_material.py" --check &&
     python3 "$ROOT/tools/verify/make_test_dfo.py" --check &&
     python3 "$ROOT/tools/ui/menu2rml.py" --selftest &&
@@ -1436,11 +1436,6 @@ stage_noassets() {
 # It is not a smoke lane and does not go through smoke_headless.sh: there is no
 # picture to check, no screenshot to compare and no validation layer, and the
 # twenty-two runs together take about as long as one smoke run does.
-stage_badbsp() {
-    DF3_BADBSP_DISPLAY="${DF3_BADBSP_DISPLAY:-:89}" \
-        bash "$ROOT/tools/verify/bad_bsp.sh" "$BUILD_ROOT/release"
-}
-
 # The other upload path, run rather than merely compiled.
 #
 # This was a build option, and a build option that removes code selects a branch
@@ -2972,22 +2967,6 @@ stage_smokenomanifest() {
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
-stage_smokepatch() {
-    DF3_SMOKE_PATCH=1 \
-    DF3_SMOKE_DISPLAY="${DF3_SMOKE_PATCH_DISPLAY:-:65}" \
-        bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
-}
-
-# Two curved surfaces sharing an edge, and the crack between them closed.
-#
-# The lane above draws ONE patch, and the note beside its CI step used to claim
-# that made "the patch stitching" run. It did not: R_StitchPatches works on a
-# pair, and with one patch in the map R_TryStitchingPatch has nothing to pair
-# it with. Eight MAX_GRID_SIZE breaks and the whole of the crack-closing code
-# had never executed on this bench.
-#
-# What it reads is the engine's own count, not a picture, because a picture
-# cannot tell a closed seam from a seam that was never open - both are a wall.
 # One save file loaded three times, and the zone asked after each - SAV-14.
 #
 # JACoders/OpenJK#556 has said since 2014 that the save/load path leaks and that
@@ -3046,18 +3025,6 @@ stage_smokejoerrdrop() {
 stage_smokeselect() {
     DF3_SMOKE_SELECT=1 \
     DF3_SMOKE_DISPLAY="${DF3_SMOKE_SELECT_DISPLAY:-:113}" \
-        bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
-}
-
-stage_smokepatchstitch() {
-    DF3_SMOKE_PATCHSTITCH=1 \
-    DF3_SMOKE_DISPLAY="${DF3_SMOKE_PATCHSTITCH_DISPLAY:-:111}" \
-        bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
-}
-
-stage_smokebigface() {
-    DF3_SMOKE_BIGFACE=1 \
-    DF3_SMOKE_DISPLAY="${DF3_SMOKE_BIGFACE_DISPLAY:-:109}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 

@@ -79,12 +79,13 @@ inline void DecodeLightmapPage( const dfl::LightFile &lf, const dfl::LightmapPag
 					detail::WriteU16Le( &outBytes[base + static_cast<size_t>( c ) * 2u], dfl::FloatToHalf( f ) );
 				}
 				float a = 1.0f;
-			{
-				const float af = dfl::HalfToFloat( detail::ReadU16Le( &page.deluxe[base + 6u] ) );
-				if ( std::isfinite( af ) && af >= 0.0f && af <= 1.0f )
-					a = af;
-			}
-			detail::WriteU16Le( &outBytes[base + 6u], dfl::FloatToHalf( a ) );
+				if ( lf.hasDeluxe && page.deluxe.size() >= base + 8u )
+				{
+					const float af = dfl::HalfToFloat( detail::ReadU16Le( &page.deluxe[base + 6u] ) );
+					if ( std::isfinite( af ) && af >= 0.0f && af <= 1.0f )
+						a = af;
+				}
+				detail::WriteU16Le( &outBytes[base + 6u], dfl::FloatToHalf( a ) );
 			}
 		}
 		else

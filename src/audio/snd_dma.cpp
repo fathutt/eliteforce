@@ -844,12 +844,6 @@ void S_StartSound( const vec3_t origin, int entityNum, soundChannel_t entchannel
 	if ( s_soundMuted || ( s_nosound && s_nosound->integer ) )
 		return;
 
-	// In bench/fast-forward capture mode (fixedtime > 0 && com_maxfps < 0),
-	// voice timing is already latched in level.time; skip OpenAL output so
-	// speakers are not flooded at 20x speed.
-	if ( Cvar_VariableIntegerValue( "fixedtime" ) > 0 && Cvar_VariableIntegerValue( "com_maxfps" ) < 0 )
-		return;
-
 	int masterVol = SOUND_MAXVOL;
 	if ( entchannel < CHAN_AMBIENT && entityNum == listener_number )
 		masterVol = (int)( SOUND_MAXVOL * SOUND_FMAXVOL );

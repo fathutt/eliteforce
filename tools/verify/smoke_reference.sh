@@ -152,34 +152,34 @@ stage
 end
 EOF
 
-# Build 5 tiny deterministic zero-retail test BSP maps:
+# Build 5 tiny deterministic zero-retail test DFW maps (+ .dfl):
 #  - df3_ref_world: enclosed PBR lightmapped room (world + AO + tonemap + character in 3p)
 #  - df3_ref_sky:   open fullscreen cubemap sky (SKY-01)
 #  - df3_ref_water: open sky + clear water pool over checkered bottom (VOL-23/05)
 #  - df3_ref_lava:  molten lava pool (.dfm VOL-05 + HDR bloom)
 #  - df3_ref_slime: toxic slime pool (.dfm VOL-05 soft emission)
-python3 "$HERE/make_test_bsp.py" \
+python3 "$HERE/make_test_dfw.py" \
     --shader textures/df3/ref_stone --lightmap \
-    "$RUN/data/ja/maps/df3_ref_world.bsp" >/dev/null
+    "$RUN/data/ja/level/df3_ref_world.dfw" >/dev/null
 
-python3 "$HERE/make_test_bsp.py" \
+python3 "$HERE/make_test_dfw.py" \
     --shader textures/df3/ref_stone --lightmap --sky textures/df3/sky \
-    "$RUN/data/ja/maps/df3_ref_sky.bsp" >/dev/null
+    "$RUN/data/ja/level/df3_ref_sky.dfw" >/dev/null
 
-python3 "$HERE/make_test_bsp.py" \
+python3 "$HERE/make_test_dfw.py" \
     --shader textures/df3/ref_stone --lightmap --sky textures/df3/sky \
     --water textures/df3/ref_water \
-    "$RUN/data/ja/maps/df3_ref_water.bsp" >/dev/null
+    "$RUN/data/ja/level/df3_ref_water.dfw" >/dev/null
 
-python3 "$HERE/make_test_bsp.py" \
+python3 "$HERE/make_test_dfw.py" \
     --shader textures/df3/ref_stone --lightmap --sky textures/df3/sky \
     --water textures/df3/ref_lava \
-    "$RUN/data/ja/maps/df3_ref_lava.bsp" >/dev/null
+    "$RUN/data/ja/level/df3_ref_lava.dfw" >/dev/null
 
-python3 "$HERE/make_test_bsp.py" \
+python3 "$HERE/make_test_dfw.py" \
     --shader textures/df3/ref_stone --lightmap --sky textures/df3/sky \
     --water textures/df3/ref_slime \
-    "$RUN/data/ja/maps/df3_ref_slime.bsp" >/dev/null
+    "$RUN/data/ja/level/df3_ref_slime.dfw" >/dev/null
 
 # Own Xvfb display at 640x360.
 . "$HERE/xvfb_own.sh"

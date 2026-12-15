@@ -3351,7 +3351,10 @@ static void CL_RmlBuildMissions( Rml::ElementDocument *doc )
 
 	Cvar_VariableStringBuffer( "tiers_complete", completed, sizeof( completed ) );
 
-	const int	count = FS_GetFileList( "maps", ".bsp", list, sizeof( list ) );
+	int count = FS_GetFileList( "level", ".dfw", list, sizeof( list ) );
+	if ( count <= 0 ) {
+		count = FS_GetFileList( "maps", ".bsp", list, sizeof( list ) );
+	}
 
 	Rml::String	html;
 	const char	*name = list;

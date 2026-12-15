@@ -61,14 +61,13 @@
 198299 packaging/windows/icons/source/openjk.blend
 370681 packaging/windows/icons/source/sp_bg.jpg
 1716 packaging/windows/openjk.natvis
-1013 tools/ci/badbsp_refusals.txt
 39880 tools/migrate/mp_only.inc
 25 tools/verify/fixtures/game/default.cfg
 5381 tools/verify/fixtures/game/ext_data/NPCs.cfg
 5395 tools/verify/fixtures/game/ext_data/npcs/df3.npc
 9180 tools/verify/fixtures/game/fonts/franklin_regular.dffont
 284190 tools/verify/fixtures/game/fonts/franklin_regular.png
-151 tools/verify/fixtures/game/maps/df3_smoke.bsp
+151 tools/verify/fixtures/game/level/df3_smoke.dfw
 1744 tools/verify/fixtures/game/models/players/_humanoid/_humanoid.clips/both_attack1.dfo
 1744 tools/verify/fixtures/game/models/players/_humanoid/_humanoid.clips/both_attack2.dfo
 1744 tools/verify/fixtures/game/models/players/_humanoid/_humanoid.clips/both_attack3.dfo

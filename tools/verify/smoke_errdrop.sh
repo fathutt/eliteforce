@@ -64,11 +64,11 @@ import os, struct, sys
 
 run_dir, sav_dir, game_id = sys.argv[1], sys.argv[2], sys.argv[3]
 
-# Corrupt BSP shorter than header (152 bytes) -> CM_LoadMap ERR_DROP
-bad_bsp = os.path.join(run_dir, "data", game_id, "maps", "ben109_bad.bsp")
-os.makedirs(os.path.dirname(bad_bsp), exist_ok=True)
-with open(bad_bsp, "wb") as f:
-    f.write(b"NOTABSP\x00" * 4)
+# Corrupt DFW shorter than chunk table -> CM_TryLoadDfwMap ERR_DROP
+bad_dfw = os.path.join(run_dir, "data", game_id, "level", "ben109_bad.dfw")
+os.makedirs(os.path.dirname(bad_dfw), exist_ok=True)
+with open(bad_dfw, "wb") as f:
+    f.write(b"NOTADFW\x00" * 4)
 
 good_data = open(os.path.join(sav_dir, "ben109_good.sav"), "rb").read()
 tneg_pos = good_data.find(b"TNEG")
@@ -182,7 +182,7 @@ required = [
     ("mid-tick ERR_DROP", "ERROR: g_debugDropTick: simulated mid-tick ERR_DROP"),
     ("post-tick recovery", "BEN109_RECOVERED_TICK"),
     ("missing-map recovery", "BEN109_AFTER_MISSING_MAP"),
-    ("corrupt-BSP ERR_DROP", "ERROR: CM_LoadMap: maps/ben109_bad.bsp is 32 bytes"),
+    ("corrupt-DFW ERR_DROP", "ERROR: CM_LoadMap: level/ben109_bad.dfw:"),
     ("post-map recovery", "BEN109_RECOVERED_MAP"),
     ("corrupt-save mid-EvaluateFields ERR_DROP", "ERROR: SG: Chunk (STRG) declares more than the file holds"),
     ("corrupt-save GHL2 ERR_DROP", "ERROR: SG: Chunk (GHL2) declares more than the file holds"),

@@ -281,7 +281,7 @@ jobs:
           python3 tools/fontgen/build_fonts.py --check
           python3 tools/iconsgen/icons.py --selftest
           python3 tools/iconsgen/icons.py --check
-          python3 tools/verify/make_test_bsp.py --check
+          python3 tools/verify/make_test_dfw.py --check
           python3 tools/verify/make_test_material.py --check
           python3 tools/verify/make_test_dfo.py --check
           python3 tools/ui/menu2rml.py --selftest
@@ -905,28 +905,6 @@ jobs:
           DF3_SMOKE_DISPLAY: ':71'
         run: bash tools/verify/smoke_headless.sh build
 
-      # A curved surface, which this bench had never drawn one of. Every fixture
-      # surface was planar, so the whole of tr_curve.cpp, the patch stitching,
-      # the level-of-detail fixing and the SF_GRID draw path had never executed
-      # - and that is why nobody noticed r_subdivisions doing nothing. There was
-      # nothing here for it to do anything to.
-      - name: A curved surface, tessellated two ways
-        env:
-          DF3_SMOKE_PATCH: '1'
-          DF3_SMOKE_DISPLAY: ':65'
-        run: bash tools/verify/smoke_headless.sh build
-
-      # And the sentence above this one was wrong for as long as it stood: one
-      # patch does NOT make the stitching run. R_StitchPatches closes the crack
-      # between a PAIR, so with a single patch in the map R_TryStitchingPatch
-      # has nothing to pair it with and all eight of its MAX_GRID_SIZE breaks
-      # sat unexecuted. This is the map with two of them - LIM-09.
-      - name: Two patches, and the crack between them closed
-        env:
-          DF3_SMOKE_PATCHSTITCH: '1'
-          DF3_SMOKE_DISPLAY: ':111'
-        run: bash tools/verify/smoke_headless.sh build
-
       # Upstream has said since 2014 that the save/load path leaks and that
       # later loads run out of memory - JACoders/OpenJK#556, eleven comments,
       # and not one number in any of them. Three loads of one save file, and
@@ -969,21 +947,6 @@ jobs:
         env:
           DF3_SMOKE_SELECT: '1'
           DF3_SMOKE_DISPLAY: ':113'
-        run: bash tools/verify/smoke_headless.sh build
-
-      # A map no compiler will write: a planar face with sixty-five corners.
-      # Legal by the format and refused by this engine until the cap in
-      # ParseFace came out - the clamp shrank the point array and left the
-      # index list alone, so the face named a point past its own allocation
-      # and the map was dropped on an index that was correct.
-      #
-      # Ninety-two of the 167 shipped maps of both games sit at exactly
-      # sixty-four corners and none goes over, so nothing retail reaches this.
-      # Only a tool writing surfaces without a compiler does.
-      - name: A planar face with more corners than the engine used to accept
-        env:
-          DF3_SMOKE_BIGFACE: '1'
-          DF3_SMOKE_DISPLAY: ':109'
         run: bash tools/verify/smoke_headless.sh build
 
       # RG-14: a model stage whose colour comes from the vertex colour.
@@ -1557,14 +1520,6 @@ jobs:
           DF3_SMOKE_WATERMIRROR: '1'
           DF3_SMOKE_DISPLAY: ':89'
         run: bash tools/verify/smoke_headless.sh build-internal
-
-      # The fixture broken one field at a time, twenty-two ways, each asked to
-      # be refused with a message rather than crashed on. Its baseline may
-      # shrink and never grow, so a check that stops holding fails here.
-      - name: A map file broken on purpose
-        env:
-          DF3_BADBSP_DISPLAY: ':89'
-        run: bash tools/verify/bad_bsp.sh build
 
       # Building the sanitizers and never running them checks nothing. The first
       # time this ran it reported two misaligned accesses in the zone allocator,

@@ -166,6 +166,8 @@ void ApplyDflLightGrid( const dfl::LightFile &lf, world_t &worldData, qboolean r
 	{
 		// Legacy U8Retail fallback for transitional retail maps.
 		const int numPal = std::min<int>( (int)lf.grid.palette.size(), 65535 );
+		const int shiftBits = std::max( 0, ( r_mapOverBrightBits ? r_mapOverBrightBits->integer : 2 ) - tr.overbrightBits );
+		int gridSamples = 0, ambCeiling = 0, dirCeiling = 0, ambOver = 0, dirOver = 0;
 		worldData.dfw->lightGridData.resize( (size_t)numPal );
 		for ( int i = 0; i < numPal; ++i )
 		{
@@ -182,9 +184,27 @@ void ApplyDflLightGrid( const dfl::LightFile &lf, world_t &worldData, qboolean r
 					amb[c] = (byte)std::clamp( srcCell.ambient[s][c], 0.0f, 255.0f );
 					dir[c] = (byte)std::clamp( srcCell.direct[s][c], 0.0f, 255.0f );
 				}
+				gridSamples++;
+				if ( amb[0] == 255 || amb[1] == 255 || amb[2] == 255 )
+					ambCeiling++;
+				if ( dir[0] == 255 || dir[1] == 255 || dir[2] == 255 )
+					dirCeiling++;
+				if ( ( (int)amb[0] << shiftBits ) > 255 || ( (int)amb[1] << shiftBits ) > 255 || ( (int)amb[2] << shiftBits ) > 255 )
+					ambOver++;
+				if ( ( (int)dir[0] << shiftBits ) > 255 || ( (int)dir[1] << shiftBits ) > 255 || ( (int)dir[2] << shiftBits ) > 255 )
+					dirOver++;
 				R_ColorShiftLightingBytes( amb, dstCell.ambientLight[s], qfalse );
 				R_ColorShiftLightingBytes( dir, dstCell.directLight[s], qfalse );
 			}
+		}
+		if ( gridSamples > 0 )
+		{
+			CL_RefPrintf( PRINT_ALL, "lightgrid bake: %i sample(s), %.1f%% ambient on 255, %.1f%% directed on 255\n",
+						  gridSamples, 100.0 * ambCeiling / gridSamples, 100.0 * dirCeiling / gridSamples );
+			CL_RefPrintf( PRINT_ALL, "lightgrid shift: %i ambient cell(s), %.1f%% did not fit the overbright shift and were scaled down\n",
+						  gridSamples, 100.0 * ambOver / gridSamples );
+			CL_RefPrintf( PRINT_ALL, "lightgrid shift: %i directed cell(s), %.1f%% did not fit the overbright shift and were scaled down\n",
+						  gridSamples, 100.0 * dirOver / gridSamples );
 		}
 
 		const int numArr = (int)lf.grid.indices.size();
