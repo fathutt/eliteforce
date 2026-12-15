@@ -866,6 +866,26 @@ void vk_update_attachment_descriptors( void ) {
 			}
 		}
 
+		// dof (FX-03): linear sampler so half-res bokeh upsamples smoothly to full-res.
+		if ( vk.dofActive && vk.dof.coc_image_view != VK_NULL_HANDLE && vk.dof.bokeh_image_view != VK_NULL_HANDLE )
+		{
+			Vk_Sampler_Def lin = sd;
+			lin.gl_mag_filter = lin.gl_min_filter = GL_LINEAR;
+			lin.max_lod_1_0 = qfalse;
+			lin.noAnisotropy = qtrue;
+			info.sampler = vk_find_sampler( &lin );
+
+			info.imageView = vk.dof.coc_image_view;
+			desc.dstSet = vk.dof.coc_descriptor;
+			vkUpdateDescriptorSets( vk.device, 1, &desc, 0, NULL );
+
+			info.imageView = vk.dof.bokeh_image_view;
+			desc.dstSet = vk.dof.bokeh_descriptor;
+			vkUpdateDescriptorSets( vk.device, 1, &desc, 0, NULL );
+
+			info.sampler = vk_find_sampler( &sd );
+		}
+
 		// tone map. The blit sampler, because this is a full-screen quad landing
 		// on the pixels it came from: one texel in, one texel out.
 		if ( vk.tonemapActive )
@@ -1079,6 +1099,8 @@ void vk_init_descriptors( void ) {
 		VK_CHECK( vkAllocateDescriptorSets( vk.device, &alloc, &vk.refraction_extract_descriptor ) );
 		VK_CHECK( vkAllocateDescriptorSets( vk.device, &alloc, &vk.shadowMap.descriptor ) );
 		VK_CHECK( vkAllocateDescriptorSets( vk.device, &alloc, &vk.tonemap.descriptor ) );
+		VK_CHECK( vkAllocateDescriptorSets( vk.device, &alloc, &vk.dof.coc_descriptor ) );
+		VK_CHECK( vkAllocateDescriptorSets( vk.device, &alloc, &vk.dof.bokeh_descriptor ) );
 
 		// bloom images - ALLOCATED WHETHER OR NOT IT IS ON, for the reason
 		// spelled out about dynamic glow directly below.

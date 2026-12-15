@@ -79,7 +79,8 @@ enum {
     VK_ISLAND_GLOW,
     VK_ISLAND_TONEMAP,
     VK_ISLAND_SCENE_COPY,
-    VK_ISLAND_REFRACTION
+    VK_ISLAND_REFRACTION,
+    VK_ISLAND_DOF
 };
 
 // The island the attachments made next belong to; see vk_create_attachments.
@@ -581,6 +582,25 @@ void vk_create_attachments( void )
                 &vk.aoBlur.image, &vk.aoBlur.image_view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, qfalse, 0 );
         }
 
+        // FX-03: half-res disc bokeh DoF buffers, aliased on VK_ISLAND_DOF (zero extra VRAM)
+        // whenever resolved scene depth is available so r_dof can toggle live in cutscenes.
+        vk.dofActive = qfalse;
+        if ( vk.softParticlesActive ) {
+            vk.dof.width = MAX( 1u, (uint32_t)glConfig.vidWidth / 2u );
+            vk.dof.height = MAX( 1u, (uint32_t)glConfig.vidHeight / 2u );
+            s_island = VK_ISLAND_DOF;
+            create_color_attachment( vk.dof.width, vk.dof.height, VK_SAMPLE_COUNT_1_BIT,
+                VK_FORMAT_R16G16B16A16_SFLOAT,
+                VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
+                &vk.dof.coc_image, &vk.dof.coc_image_view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, qfalse, 0 );
+            create_color_attachment( vk.dof.width, vk.dof.height, VK_SAMPLE_COUNT_1_BIT,
+                VK_FORMAT_R16G16B16A16_SFLOAT,
+                VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
+                &vk.dof.bokeh_image, &vk.dof.bokeh_image_view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, qfalse, 0 );
+            s_island = VK_ISLAND_NONE;
+            vk.dofActive = qtrue;
+        }
+
         // The scene, on its way to one pixel. Transfer both ways because every
         // level after the first is blitted from the level above it.
         if ( vk.tonemapActive ) {
@@ -784,6 +804,15 @@ void vk_create_attachments( void )
     VK_SET_OBJECT_NAME( vk.capture.image, "capture image", VK_DEBUG_REPORT_OBJECT_TYPE_IMAGE_EXT );
     VK_SET_OBJECT_NAME( vk.capture.image_view, "capture image view", VK_DEBUG_REPORT_OBJECT_TYPE_IMAGE_VIEW_EXT );
 
+    if ( vk.dof.coc_image != VK_NULL_HANDLE ) {
+        VK_SET_OBJECT_NAME( vk.dof.coc_image, "dof coc attachment", VK_DEBUG_REPORT_OBJECT_TYPE_IMAGE_EXT );
+        VK_SET_OBJECT_NAME( vk.dof.coc_image_view, "dof coc attachment", VK_DEBUG_REPORT_OBJECT_TYPE_IMAGE_VIEW_EXT );
+    }
+    if ( vk.dof.bokeh_image != VK_NULL_HANDLE ) {
+        VK_SET_OBJECT_NAME( vk.dof.bokeh_image, "dof bokeh attachment", VK_DEBUG_REPORT_OBJECT_TYPE_IMAGE_EXT );
+        VK_SET_OBJECT_NAME( vk.dof.bokeh_image_view, "dof bokeh attachment", VK_DEBUG_REPORT_OBJECT_TYPE_IMAGE_VIEW_EXT );
+    }
+
     for ( i = 0; i < ARRAY_LEN(vk.bloom_image); i++ )
     {
         VK_SET_OBJECT_NAME( vk.bloom_image[i], va("bloom attachment %i", i), VK_DEBUG_REPORT_OBJECT_TYPE_IMAGE_EXT );
@@ -952,6 +981,21 @@ void vk_destroy_attachments( void )
         vk.refraction_extract_image = VK_NULL_HANDLE;
         vk.refraction_extract_image_view = VK_NULL_HANDLE;
     }
+
+    // dof (FX-03)
+    if ( vk.dof.coc_image != VK_NULL_HANDLE ) {
+        vkDestroyImage( vk.device, vk.dof.coc_image, NULL );
+        vkDestroyImageView( vk.device, vk.dof.coc_image_view, NULL );
+        vk.dof.coc_image = VK_NULL_HANDLE;
+        vk.dof.coc_image_view = VK_NULL_HANDLE;
+    }
+    if ( vk.dof.bokeh_image != VK_NULL_HANDLE ) {
+        vkDestroyImage( vk.device, vk.dof.bokeh_image, NULL );
+        vkDestroyImageView( vk.device, vk.dof.bokeh_image_view, NULL );
+        vk.dof.bokeh_image = VK_NULL_HANDLE;
+        vk.dof.bokeh_image_view = VK_NULL_HANDLE;
+    }
+    vk.dofActive = qfalse;
 
     // bloom
     if (vk.bloom_image[0]) {

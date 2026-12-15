@@ -296,6 +296,7 @@ constexpr VkAccessFlags2 VK_ISLAND_SRC_ACCESS =
 // adding a line here, next to the thing it is for.
 #define MAX_ATTACHMENTS_IN_POOL			( \
 	VK_NUM_BLOOM_MIPS +				/* bloom: 5-mip CoD:AW downsample/upsample pyramid (FX-08) */ \
+	2 +									/* dof: half-res CoC and disc bokeh buffers (FX-03) */ \
 	( 1 + VK_NUM_BLUR_PASSES * 2 ) +	/* dynamic glow: the same chain again */ \
 	1 +									/* the multisampled image dynamic glow extracts from */ \
 	2 +									/* cubemap colour and depth */ \
@@ -1123,6 +1124,19 @@ typedef struct {
 	VkImage			bloom_image[VK_NUM_BLOOM_MIPS];
 	VkImageView		bloom_image_view[VK_NUM_BLOOM_MIPS];
 
+	// FX-03: half-resolution disc bokeh DoF buffers (aliased on VK_ISLAND_DOF).
+	struct {
+		VkImage			coc_image;
+		VkImageView		coc_image_view;
+		VkDescriptorSet	coc_descriptor;
+		VkImage			bokeh_image;
+		VkImageView		bokeh_image_view;
+		VkDescriptorSet	bokeh_descriptor;
+		uint32_t		width;
+		uint32_t		height;
+	} dof;
+	qboolean		dofActive;
+
 	VkImage			dglow_image[1 + VK_NUM_BLUR_PASSES * 2];
 	VkImageView		dglow_image_view[1 + VK_NUM_BLUR_PASSES * 2];
 	VkImage			dglow_msaa_image;
@@ -1429,6 +1443,9 @@ typedef struct {
 	VkPipeline bloom_extract_pipeline;
 	VkPipeline bloom_blur_pipeline[(VK_NUM_BLOOM_MIPS - 1) * 2]; // 4 down + 4 up (CoD:AW FX-08)
 	VkPipeline bloom_blend_pipeline;
+	VkPipeline dof_coc_pipeline;
+	VkPipeline dof_bokeh_pipeline;
+	VkPipeline dof_composite_pipeline;
 	VkPipeline capture_pipeline;
 	VkPipeline dglow_blur_pipeline[VK_NUM_BLUR_PASSES * 2]; // horizontal & vertical pairs
 	VkPipeline dglow_blend_pipeline;
@@ -1532,6 +1549,9 @@ typedef struct {
 		VkShaderModule bloom_down_fs;
 		VkShaderModule bloom_up_fs;
 		VkShaderModule bloom_blend_fs;
+		VkShaderModule dof_coc_fs;
+		VkShaderModule dof_bokeh_fs;
+		VkShaderModule dof_composite_fs;
 		VkShaderModule blur_fs;
 		VkShaderModule blend_fs;
 #ifdef VK_PBR_BRDFLUT
@@ -2065,6 +2085,7 @@ void		vk_begin_post_blend_render_pass( vkScenePassId_t pass, qboolean clearValue
 // bloom
 void		vk_begin_shadow_render_pass( void );
 qboolean	vk_bloom( void );
+qboolean	vk_dof( void );
 qboolean	vk_tonemap( void );
 void		vk_shadowmap_debug( void );
 uint32_t	vk_shadow_debug_side( void );

@@ -1723,6 +1723,7 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
     // fifteen cases: every one of them already says what it wants of blend, and
     // a case that forgot to say this one would take whatever the stack held.
     multiply = qfalse;
+    qboolean alphaBlend = qfalse;
 
     // A pass that draws with dynamic rendering has no render pass for the
     // pipeline to be compatible with; it names its attachment format instead
@@ -1863,6 +1864,34 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
             samples = (VkSampleCountFlagBits)vkSamples;
             pipeline_name = "ambient occlusion debug pipeline";
             blend = qfalse;
+            break;
+        case 14: // FX-03: half-res DoF CoC + colour downsample
+            pipeline = &vk.dof_coc_pipeline;
+            fs_module = vk.shaders.dof_coc_fs;
+            dynamic_format = VK_FORMAT_R16G16B16A16_SFLOAT;
+            layout = vk.pipeline_layout_blend;
+            samples = VK_SAMPLE_COUNT_1_BIT;
+            pipeline_name = "dof coc pipeline";
+            blend = qfalse;
+            break;
+        case 15: // FX-03: half-res 24-tap disc bokeh gather
+            pipeline = &vk.dof_bokeh_pipeline;
+            fs_module = vk.shaders.dof_bokeh_fs;
+            dynamic_format = VK_FORMAT_R16G16B16A16_SFLOAT;
+            layout = vk.pipeline_layout_post_process;
+            samples = VK_SAMPLE_COUNT_1_BIT;
+            pipeline_name = "dof bokeh pipeline";
+            blend = qfalse;
+            break;
+        case 16: // FX-03: full-res alpha-composite of bokeh onto HDR scene
+            pipeline = &vk.dof_composite_pipeline;
+            fs_module = vk.shaders.dof_composite_fs;
+            dynamic_scene = qtrue;
+            layout = vk.pipeline_layout_post_process;
+            samples = (VkSampleCountFlagBits)vkSamples;
+            pipeline_name = "dof composite pipeline";
+            blend = qfalse;
+            alphaBlend = qtrue;
             break;
         case 6: // depth resolve
             pipeline = &vk.depth_resolve_pipeline;
@@ -2052,7 +2081,16 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
 
     Com_Memset(&attachment_blend_state, 0, sizeof(attachment_blend_state));
     attachment_blend_state.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
-    if ( multiply ) {
+    if ( alphaBlend ) {
+        attachment_blend_state.blendEnable = VK_TRUE;
+        attachment_blend_state.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
+        attachment_blend_state.dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+        attachment_blend_state.colorBlendOp = VK_BLEND_OP_ADD;
+        attachment_blend_state.srcAlphaBlendFactor = VK_BLEND_FACTOR_ZERO;
+        attachment_blend_state.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+        attachment_blend_state.alphaBlendOp = VK_BLEND_OP_ADD;
+    }
+    else if ( multiply ) {
         attachment_blend_state.blendEnable = VK_TRUE;
         attachment_blend_state.srcColorBlendFactor = VK_BLEND_FACTOR_DST_COLOR;
         attachment_blend_state.dstColorBlendFactor = VK_BLEND_FACTOR_ZERO;
@@ -3043,6 +3081,12 @@ void vk_update_post_process_pipelines( void )
         vk_create_post_process_pipeline( 8, glConfig.vidWidth, glConfig.vidHeight );
     }
 
+    if ( vk.dofActive ) {
+        vk_create_post_process_pipeline( 14, vk.dof.width, vk.dof.height );
+        vk_create_post_process_pipeline( 15, vk.dof.width, vk.dof.height );
+        vk_create_post_process_pipeline( 16, glConfig.vidWidth, glConfig.vidHeight );
+    }
+
     if ( vk.aoActive ) {
         vk_create_post_process_pipeline( 10, glConfig.vidWidth, glConfig.vidHeight );
         vk_create_post_process_pipeline( 12, glConfig.vidWidth, glConfig.vidHeight );
@@ -3155,6 +3199,21 @@ void vk_destroy_pipelines( qboolean reset )
     if ( vk.bloom_blend_pipeline != VK_NULL_HANDLE ) {
         vkDestroyPipeline( vk.device, vk.bloom_blend_pipeline, NULL );
         vk.bloom_blend_pipeline = VK_NULL_HANDLE;
+    }
+
+    if ( vk.dof_coc_pipeline != VK_NULL_HANDLE ) {
+        vkDestroyPipeline( vk.device, vk.dof_coc_pipeline, NULL );
+        vk.dof_coc_pipeline = VK_NULL_HANDLE;
+    }
+
+    if ( vk.dof_bokeh_pipeline != VK_NULL_HANDLE ) {
+        vkDestroyPipeline( vk.device, vk.dof_bokeh_pipeline, NULL );
+        vk.dof_bokeh_pipeline = VK_NULL_HANDLE;
+    }
+
+    if ( vk.dof_composite_pipeline != VK_NULL_HANDLE ) {
+        vkDestroyPipeline( vk.device, vk.dof_composite_pipeline, NULL );
+        vk.dof_composite_pipeline = VK_NULL_HANDLE;
     }
 
     if ( vk.capture_pipeline ) {

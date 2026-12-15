@@ -1745,6 +1745,8 @@ void vk_end_frame( void )
     {
         vk.cmd->last_pipeline = VK_NULL_HANDLE; // do not restore clobbered descriptors in vk_bloom()
 
+        vk_dof();
+
         if ( vk.bloomActive )
             vk_bloom();
 

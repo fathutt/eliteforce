@@ -1624,6 +1624,8 @@ const void *RB_StretchPic ( const void *data ) {
 
 	vk_set_2d();
 
+	vk_dof();
+
 	if ( vk.bloomActive ) {
 		vk_bloom();
 	}
@@ -2615,6 +2617,7 @@ const void	*RB_SwapBuffers( const void *data ) {
 	backEnd.projection2D = qfalse;
 	backEnd.doneSurfaces = qfalse;
 	backEnd.doneBloom = qfalse;
+	backEnd.doneDof = qfalse;
 	backEnd.doneTonemap = qfalse;
 	backEnd.doneHdrStats = qfalse;
 	backEnd.doneOverbright = qfalse;

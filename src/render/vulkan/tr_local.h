@@ -1850,6 +1850,7 @@ typedef struct backEndState_s {
 	qboolean doneSurfaces;						// done any 3d surfaces already
 	qboolean screenMapDone;
 	qboolean doneBloom;
+	qboolean doneDof;
 	qboolean doneTonemap;
 	qboolean doneHdrStats;
 
@@ -2396,7 +2397,12 @@ extern cvar_t	*r_aoStrength;
 extern cvar_t	*r_aoAmount;
 extern cvar_t	*r_aoSlices;
 extern cvar_t	*r_aoSteps;
-extern cvar_t	*r_aoHalf;			// compute the term at half the width and height
+extern cvar_t	*r_aoHalf;
+extern cvar_t	*r_dof;
+extern cvar_t	*r_dofFocusDist;
+extern cvar_t	*r_dofFocusRange;
+extern cvar_t	*r_dofAperture;
+extern cvar_t	*r_dofMaxBlur;			// compute the term at half the width and height
 extern cvar_t	*r_aoDebug;
 extern cvar_t	*r_shadowMap;			// fill the map from each dynamic light
 extern cvar_t	*r_shadowMapDebug;		// draw the map in the corner of the frame

@@ -299,6 +299,105 @@ qboolean vk_bloom( void )
 	return qtrue;
 }
 
+// FX-03: half-resolution disc bokeh depth of field on vkScreenGraph (RG-12).
+// Runs in linear HDR before bloom & tonemap so specular highlights form smooth
+// optical bokeh circles and in-focus geometry remains native full-res sharp.
+static vkScreenGraph s_dofGraph;
+static float s_dofCocPush[9];
+static float s_dofBokehPush[4];
+
+static void vk_dof_coc_draw( VkCommandBuffer cmd )
+{
+	VkDescriptorSet sets[2] = { vk.color_descriptor, vk.scene_depth_descriptor };
+	vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.dof_coc_pipeline );
+	vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
+		vk.pipeline_layout_blend, 0, 2, sets, 0, NULL );
+	vkCmdPushConstants( cmd, vk.pipeline_layout_blend,
+		VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( s_dofCocPush ), s_dofCocPush );
+	vkCmdDraw( cmd, 4, 1, 0, 0 );
+}
+
+static void vk_dof_bokeh_draw( VkCommandBuffer cmd )
+{
+	vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.dof_bokeh_pipeline );
+	vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
+		vk.pipeline_layout_post_process, 0, 1, &vk.dof.coc_descriptor, 0, NULL );
+	vkCmdPushConstants( cmd, vk.pipeline_layout_post_process,
+		VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( s_dofBokehPush ), s_dofBokehPush );
+	vkCmdDraw( cmd, 4, 1, 0, 0 );
+}
+
+qboolean vk_dof( void )
+{
+	if ( !r_dof || !r_dof->integer || !vk.dofActive || !backEnd.softParticlesReady )
+		return qfalse;
+	if ( vk.renderPassIndex == RENDER_PASS_SCREENMAP )
+		return qfalse;
+	if ( backEnd.doneDof || !backEnd.doneSurfaces )
+		return qfalse;
+	if ( vk.dof_coc_pipeline == VK_NULL_HANDLE || vk.dof_bokeh_pipeline == VK_NULL_HANDLE
+		|| vk.dof_composite_pipeline == VK_NULL_HANDLE )
+		return qfalse;
+
+	const float *p = backEnd.viewParms.projectionMatrix;
+	if ( p[11] == 0.0f )
+		return qfalse;
+
+	s_dofCocPush[0] = -p[10] / p[11];
+	s_dofCocPush[1] = -p[14] / p[11];
+	s_dofCocPush[2] = r_dofFocusDist->value;
+	s_dofCocPush[3] = MAX( r_dofFocusRange->value, 1.0f );
+	s_dofCocPush[4] = 2.8f / MAX( r_dofAperture->value, 0.5f );
+	s_dofCocPush[5] = r_dofMaxBlur->value;
+	s_dofCocPush[6] = 1.0f / (float)MAX( 1, glConfig.vidWidth );
+	s_dofCocPush[7] = 1.0f / (float)MAX( 1, glConfig.vidHeight );
+	s_dofCocPush[8] = 0.0f;
+
+	s_dofBokehPush[0] = 1.0f / (float)MAX( 1u, vk.dof.width );
+	s_dofBokehPush[1] = 1.0f / (float)MAX( 1u, vk.dof.height );
+	s_dofBokehPush[2] = r_dofMaxBlur->value;
+	s_dofBokehPush[3] = 0.0f;
+
+	vk_end_render_pass();
+
+	{
+		vkScreenImage_t coc = vk_screen_target( "dof coc", vk.dof.coc_image, vk.dof.coc_image_view,
+			VK_FORMAT_R16G16B16A16_SFLOAT, vk.dof.width, vk.dof.height );
+		coc.layout = VK_IMAGE_LAYOUT_UNDEFINED;
+		coc.lastStage = VK_ISLAND_SRC_STAGES;
+		coc.lastAccess = VK_ISLAND_SRC_ACCESS;
+
+		vkScreenImage_t bokeh = vk_screen_target( "dof bokeh", vk.dof.bokeh_image, vk.dof.bokeh_image_view,
+			VK_FORMAT_R16G16B16A16_SFLOAT, vk.dof.width, vk.dof.height );
+		bokeh.layout = VK_IMAGE_LAYOUT_UNDEFINED;
+		bokeh.lastStage = VK_ISLAND_SRC_STAGES;
+		bokeh.lastAccess = VK_ISLAND_SRC_ACCESS;
+
+		const vkScreenImage_t images[] = {
+			vk_screen_written( "scene colour", vk.color_image, vk.color_format, glConfig.vidWidth, glConfig.vidHeight ),
+			vk_screen_written( "scene depth", vk.scene_depth_image, VK_FORMAT_R32_SFLOAT, glConfig.vidWidth, glConfig.vidHeight ),
+			coc,
+			bokeh,
+		};
+		const vkScreenStep_t steps[] = {
+			{ "dof coc",   VKZ_POST, 2, { 0, 1 }, 2, vk_dof_coc_draw },
+			{ "dof bokeh", VKZ_POST, 3, { 2, 0 }, 1, vk_dof_bokeh_draw },
+		};
+		const vkScreenDesc_t desc = { "dof", images, ARRAY_LEN( images ), steps, ARRAY_LEN( steps ) };
+		s_dofGraph.run( desc, vk.cmd->command_buffer );
+	}
+
+	vk_begin_post_blend_render_pass( SCENE_PASS_POST_DEPTH, qfalse );
+	vkCmdBindPipeline( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.dof_composite_pipeline );
+	vkCmdBindDescriptorSets( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
+		vk.pipeline_layout_post_process, 0, 1, &vk.dof.bokeh_descriptor, 0, NULL );
+	vkCmdDraw( vk.cmd->command_buffer, 4, 1, 0, 0 );
+
+	vk_restore_state_after_post_process();
+	backEnd.doneDof = qtrue;
+	return qtrue;
+}
+
 
 /*
 =================

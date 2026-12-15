@@ -162,6 +162,9 @@ static bool vk_load_all_shader_modules( const ShaderPak &pak, bool fatalOnError 
 	LOAD_NAMED( vk.shaders.bloom_down_fs, bloom_down_frag_spv, "bloom CoD:AW downsample fragment module" );
 	LOAD_NAMED( vk.shaders.bloom_up_fs, bloom_up_frag_spv, "bloom CoD:AW upsample fragment module" );
 	LOAD_NAMED( vk.shaders.bloom_blend_fs, bloom_blend_frag_spv, "bloom pyramid blend fragment module" );
+	LOAD_NAMED( vk.shaders.dof_coc_fs, dof_coc_frag_spv, "dof CoC downsample fragment module" );
+	LOAD_NAMED( vk.shaders.dof_bokeh_fs, dof_bokeh_frag_spv, "dof disc bokeh gather fragment module" );
+	LOAD_NAMED( vk.shaders.dof_composite_fs, dof_composite_frag_spv, "dof composite fragment module" );
 	LOAD_NAMED( vk.shaders.blur_fs, blur_frag_spv, "gaussian blur fragment module" );
 	LOAD_NAMED( vk.shaders.blend_fs, blend_frag_spv, "final bloom blend fragment module" );
 
@@ -265,6 +268,9 @@ static void vk_destroy_shader_module_set( VkShaderSet &set )
 	destroy_if_valid( set.bloom_down_fs );
 	destroy_if_valid( set.bloom_up_fs );
 	destroy_if_valid( set.bloom_blend_fs );
+	destroy_if_valid( set.dof_coc_fs );
+	destroy_if_valid( set.dof_bokeh_fs );
+	destroy_if_valid( set.dof_composite_fs );
 	destroy_if_valid( set.blur_fs );
 	destroy_if_valid( set.blend_fs );
 	destroy_if_valid( set.gamma_vs );
