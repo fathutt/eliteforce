@@ -5712,12 +5712,8 @@ fi
 #   DF3_SMOKE_DISPLAY=:70 tools/verify/smoke_headless.sh BUILD_DIR
 RETAIL_STEP=()
 if [ -n "${DF3_SMOKE_CDPATH:-}" ]; then
-    if [ ! -d "$DF3_SMOKE_CDPATH" ]; then
-        echo "DF3_SMOKE_CDPATH names $DF3_SMOKE_CDPATH, which is not a directory" >&2
-        exit 2
-    fi
-    RETAIL_STEP=( +set fs_cdpath "$DF3_SMOKE_CDPATH" )
-    echo "engine search path also: $DF3_SMOKE_CDPATH"
+    echo "DF3_SMOKE_CDPATH is retired: fs_cdpath / -retail were removed (engine is retail-free)" >&2
+    exit 2
 fi
 
 if [ -n "${DF3_SMOKE_EXTRA_BASE:-}" ]; then
@@ -9027,11 +9023,17 @@ if [ "${DF3_SMOKE_UILOC:-0}" = "1" ]; then
 fi
 
 if [ "${DF3_SMOKE_STRINGS:-0}" = "1" ]; then
+    mkdir -p "$RUN/data/shared/text/en"
+    {
+        echo '# Lower shared .def layer for smokestrings.'
+        echo 'FROM_SHARED "this line comes from the shared def layer"'
+        echo 'OVERRIDDEN "the shared layer says this"'
+    } > "$RUN/data/shared/text/en/df3_test.def"
+
     {
         echo "wait 20"
-        echo "string DF3_TEST_FROM_SP"
+        echo "string DF3_TEST_FROM_SHARED"
         echo "string DF3_TEST_OVERRIDDEN"
-        echo "string DF3_TEST_ONLY_IN_STR"
         echo "string DF3_TEST_ONLY_IN_DEF"
         echo "string ENGINE_UI_BACK"
         echo "string DF3_TEST_NOT_ANYWHERE"
@@ -16886,22 +16888,19 @@ label has SHRUNK, and every language that is not English is what pays for it"
     fi
 fi
 if [ "${DF3_SMOKE_STRINGS:-0}" = "1" ]; then
-    # 1. Lower retail .sp fallback (kept until D2).
-    require 'string DF3_TEST_FROM_SP: "this line comes from the sp file" from strip/DF3_TEST.sp'
+    # 1. Shared .def layer untouched by higher game layer.
+    require 'string DF3_TEST_FROM_SHARED: "this line comes from the shared def layer" from shared/text/en/df3_test.def'
 
-    # 2. Native text/en/*.def overriding lower retail .str/.sp layers, reporting both source and overridden file.
-    require 'string DF3_TEST_OVERRIDDEN: "the def file says this" from ja/text/en/df3_test.def (over strings/english/df3_test.str)'
+    # 2. Game text/en/*.def overriding lower shared .def layer, reporting both source and overridden file.
+    require 'string DF3_TEST_OVERRIDDEN: "the def file says this" from ja/text/en/df3_test.def (over shared/text/en/df3_test.def)'
 
-    # 3. Lower retail .str fallback entry untouched by .def.
-    require 'string DF3_TEST_ONLY_IN_STR: "this line exists only in the str file" from strings/english/df3_test.str'
-
-    # 4. Native .def entry with no retail backing.
+    # 3. Game .def entry with no shared backing.
     require 'string DF3_TEST_ONLY_IN_DEF: "this line exists only in the def file" from ja/text/en/df3_test.def'
 
-    # 5. Shipped platform pack under assets/text/en/engine.def.
+    # 4. Shipped platform pack under assets/text/en/engine.def.
     require 'string ENGINE_UI_BACK: "Back" from assets/text/en/engine.def'
 
-    # 6. Missing key reports not in the table.
+    # 5. Missing key reports not in the table.
     require 'string DF3_TEST_NOT_ANYWHERE: not in the table'
 fi
 

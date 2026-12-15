@@ -1048,25 +1048,13 @@ Ghoul2 Insert End
 	// trap numbers the engine answers - that a single binary cannot have depend
 	// on which game is running.
 	case CG_SP_GETSTRINGTEXTSTRING:
-	case CG_SP_GETSTRINGTEXT:
 	{
 		const char *text;
 
 		assert(VMA(1));
 //		assert(VMA(2));	// can now pass in NULL to just query the size
 
-		// ONE STRING SYSTEM, so no branch on which game this is. What is left
-		// is the two ways of asking: by number, which is what Outcast's mission
-		// objectives do because the number is what the game state holds, and by
-		// name, which is what everything else does.
-		if ( args[0] == CG_SP_GETSTRINGTEXT )
-		{
-			text = SE_GetStringByID( args[1] );
-		}
-		else
-		{
-			text = SE_GetString( (const char *) VMA(1) );
-		}
+		text = SE_GetString( (const char *) VMA(1) );
 
 		if (VMA(2))	// only if dest buffer supplied...
 		{
@@ -1079,8 +1067,7 @@ Ghoul2 Insert End
 				// The reference itself when there is no string for it, because
 				// a screen showing "??INGAME_OBJECTIVES" says which entry is
 				// missing and a screen showing "??" says only that something is.
-				Com_sprintf( (char *) VMA(2), args[3], "??%s",
-					( args[0] == CG_SP_GETSTRINGTEXT ) ? "" : (const char *)VMA(1) );
+				Com_sprintf( (char *) VMA(2), args[3], "??%s", (const char *)VMA(1) );
 			}
 		}
 

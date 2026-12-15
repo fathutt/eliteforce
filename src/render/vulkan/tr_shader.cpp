@@ -3489,13 +3489,22 @@ static void ScanAndLoadShaderFiles( void )
 
 	if (!shaderFiles || !numShaderFiles)
 	{
-		// This used to be fatal, which meant an installation with the game data
-		// in the wrong place died here with three words and no idea which three
-		// words mattered. A world with no materials draws untextured, which is
-		// wrong but is a thing you can look at and read a console message on
-		// top of - and a missing individual shader already behaves this way.
-		Com_Printf(S_COLOR_YELLOW "WARNING: no .shader files found under shaders/ - "
-				   "every surface will use the default material\n");
+		// Only warn when neither legacy shaders/*.shader nor native .dfm materials exist.
+		int numDfmFiles = 0;
+		char **dfmFiles = FS_ListFiles("", ".dfm", &numDfmFiles);
+		if (dfmFiles) {
+			FS_FreeFileList(dfmFiles);
+		}
+		if (numDfmFiles == 0) {
+			char **texDfm = FS_ListFiles("texture", ".dfm", &numDfmFiles);
+			if (texDfm) {
+				FS_FreeFileList(texDfm);
+			}
+		}
+		if (numDfmFiles == 0) {
+			Com_Printf(S_COLOR_YELLOW "WARNING: no .shader files found under shaders/ - "
+					   "every surface will use the default material\n");
+		}
 		s_shaderText = (char *)R_Hunk_Alloc(1, h_low);
 		s_shaderText[0] = '\0';
 		memset(shaderTextHashTableSizes, 0, sizeof(shaderTextHashTableSizes));

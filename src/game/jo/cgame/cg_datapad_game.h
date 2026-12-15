@@ -19,11 +19,6 @@ Foundation.
 
 #pragma once
 
-// Both, and for different halves of the file: strip_objectives.h carries
-// PACKAGE_OBJECTIVES, which is how Outcast addresses the text, and
-// game/objectives.h carries MAX_OBJECTIVES and the OBJECTIVE_STAT_ values,
-// which the shared source needs whichever game it is.
-#include "strip_objectives.h"
 #include "sim/objectives.h"
 
 // The string table's prefix used to be declared here, under a second name, for
@@ -31,13 +26,10 @@ Foundation.
 // macro moved to game/bg_public.h as DF3_SP_PREFIX and this one is gone
 // (ARC-65). cg_local.h reaches bg_public.h through g_shared.h.
 
-// An objective's text, and this is the half of the two games that has no key at
-// all: the text is addressed as a package and an index packed into one string
-// ID. Academy addresses the same thing by the name of the enum entry. Neither
-// is something the engine could look up without carrying that game's table,
-// which is why the datapad's answer carries words rather than a key - see
-// src/engine/api/datapad.h.
+// An objective's text, addressed by the name of its enum entry in native
+// text/<lang>/objectives.def (matching Academy's objective lookup).
 static void CG_DatapadObjectiveText( int objectiveIndex, char *out, int outSize )
 {
-	cgi_SP_GetStringText( PACKAGE_OBJECTIVES << 8 | objectiveIndex, out, outSize );
+	cgi_SP_GetStringTextString( va( "OBJECTIVES_%s", objectiveTable[objectiveIndex].name ),
+		out, outSize );
 }

@@ -535,11 +535,6 @@ int cgi_SP_Register(const char *text, qboolean persist )
 	return Q_syscall( CG_SP_REGISTER, text, persist );
 }
 
-int cgi_SP_GetStringText(int ID, char *buffer, int bufferLength)
-{
-	return Q_syscall( CG_SP_GETSTRINGTEXT, ID, buffer, bufferLength );
-}
-
 qboolean cgi_Rml_SetSubtitle(const char *speaker, const char *text, qboolean inCamera)
 {
 	return (qboolean)Q_syscall( CG_RML_SETSUBTITLE, speaker, text, inCamera );

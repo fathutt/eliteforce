@@ -92,11 +92,6 @@ src/render/vulkan/tr_WorldEffects.h
 
 # Fixtures that carry the name of the retail file they stand in for.
 tools/verify/fixtures/game/ext_data/NPCs.cfg
-tools/verify/fixtures/game/strip/CON_TEXT.sp
-tools/verify/fixtures/game/strip/DF3_TEST.sp
-tools/verify/fixtures/game/strip/KEYNAMES.sp
-tools/verify/fixtures/game/strip/OBJECTIVES.sp
-tools/verify/fixtures/game/strip/SP_INGAME.sp
 
 # tools/winsymbol keeps the file name its MIT licence came with.
 tools/winsymbol/LICENSE.txt

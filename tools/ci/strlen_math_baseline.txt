@@ -4,13 +4,9 @@
 
    2 src/audio/snd_mem.cpp
    1 src/core/common.cpp
-  10 src/core/files.cpp
-   2 src/core/stringed_ingame.cpp
-   2 src/core/stringed_interface.cpp
+   9 src/core/files.cpp
    1 src/game/common/cgame/cg_players.cpp
-   1 src/game/common/sim/NPC_stats.cpp
    3 src/game/common/cgame/cg_text.cpp
    1 src/platform/sdl/sdl_window.cpp
    1 src/platform/sys/con_tty.cpp
-   3 src/platform/sys/sys_win32.cpp
    1 tests/strip_ext_test.cpp

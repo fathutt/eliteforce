@@ -1269,7 +1269,6 @@ void	cgi_Z_Free( void *ptr );
 // twenty years. ARC-81 gives that rule its reader, so the name has to exist.
 int		cgi_SP_Register(const char *text, qboolean persist);
 int		cgi_SP_GetStringTextString(const char *text, char *buf, int bufferlength);
-int		cgi_SP_GetStringText(int ID, char *buffer, int bufferLength);
 qboolean cgi_Rml_SetSubtitle(const char *speaker, const char *text, qboolean inCamera);
 
 

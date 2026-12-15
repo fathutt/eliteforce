@@ -325,7 +325,7 @@ CFG
         VK_ICD_FILENAMES=/nonexistent/null-gpu-forbids-vulkan \
         ALSOFT_CONF="$RUN/alsoft.conf" ALSOFT_DRIVERS=wave \
         timeout -k 10 90 "./df3.$ARCH" --null-gpu \
-            +set fs_basepath "$RUN" +set fs_homepath "$RUN/user" +set fs_cdpath "" \
+            +set fs_basepath "$RUN" +set fs_homepath "$RUN/user" \
             +set s_initsound 1 +set com_errorDialog 0 +set con_notifytime 0 +set g_debugIcarus 1 \
             +set g_char_model df3 \
             +set g_char_skin_head model_default +set g_char_skin_torso model_default +set g_char_skin_legs model_default \
@@ -438,7 +438,7 @@ LOG="$WORK/yavin1b_rf.log"
 set +e
 ( cd "$RUN" && "${RUN_ENV[@]}" \
     timeout -k 15 480 "./df3.$ARCH" "${EXTRA_ARGS[@]}" \
-        +set fs_basepath "$RUN" +set fs_homepath "$RUN/user" +set fs_cdpath "" \
+        +set fs_basepath "$RUN" +set fs_homepath "$RUN/user" \
         +set s_initsound 1 +set com_errorDialog 0 +set con_notifytime 0 \
         +set com_game academy +set devMode 1 +set com_maxfps -1 \
         +devmap yavin1b +exec yavin1b_rf.cfg ) > "$LOG" 2>&1

@@ -112,12 +112,6 @@
 2888 tools/verify/fixtures/game/models/players/df3/model.dfo
 2712 tools/verify/fixtures/game/models/players/kyle/model.dfo
 41112 tools/verify/fixtures/game/shaders/df3_smoke.shader
-353 tools/verify/fixtures/game/strings/english/df3_test.str
-68 tools/verify/fixtures/game/strip/CON_TEXT.sp
-386 tools/verify/fixtures/game/strip/DF3_TEST.sp
-68 tools/verify/fixtures/game/strip/KEYNAMES.sp
-70 tools/verify/fixtures/game/strip/OBJECTIVES.sp
-69 tools/verify/fixtures/game/strip/SP_INGAME.sp
 2993 tools/verify/fixtures/game/ui/df3_hud.menu
 334 tools/verify/fixtures/game/ui/df3_hud.txt
 1601 tools/verify/fixtures/game/ui/df3_smoke.menu

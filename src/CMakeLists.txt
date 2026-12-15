@@ -191,11 +191,7 @@ set(EngineLibraries ${EngineLibraries} Threads::Threads)
 
 		"${SrcDir}/core/sstring.h"
 		"${SrcDir}/core/stringed_ingame.cpp"
-		"${SrcDir}/core/stringed_interface.cpp"
 		"${SrcDir}/core/stringed_ingame.h"
-		"${SrcDir}/core/stringed_interface.h"
-
-		"${SrcDir}/core/stringed_sp.cpp"
 		"${SrcDir}/core/persistence.cpp"
 		"${SrcDir}/core/tags.h"
 		"${SrcDir}/core/z_memman_pc.cpp"

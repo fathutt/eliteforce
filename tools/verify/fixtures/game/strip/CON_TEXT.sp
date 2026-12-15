@@ -1,5 +1,0 @@
-VERSION 1
-CONFIG "df3 test fixture"
-ID 1
-REFERENCE CON_TEXT
-COUNT 0

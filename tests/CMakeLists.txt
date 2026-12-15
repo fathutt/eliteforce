@@ -290,7 +290,6 @@ df3_add_cxx_test(png_bounds_test ASAN CXX_STD 17
 	LIBS ${PNG_LIBRARIES} ${ZLIB_LIBRARIES}
 )
 
-df3_add_cxx_test(sp_parse_test         ASAN CXX_STD 17 SOURCES sp_parse_test.cpp)
 df3_add_cxx_test(image_tga_test        ASAN CXX_STD 17
 	SOURCES image_tga_test.cpp "${CMAKE_SOURCE_DIR}/src/render/vulkan/tr_image_tga_decode.cpp"
 )

@@ -294,8 +294,6 @@ static cvar_t          *fs_apppath;
 static cvar_t		*fs_basepath;
 static cvar_t		*fs_datapath;
 static cvar_t		*fs_basegame;
-static cvar_t		*fs_cdpath;
-static cvar_t		*fs_copyfiles;
 static cvar_t		*fs_gamedirvar;
 static cvar_t		*fs_dirbeforepak; //rww - when building search path, keep directories at top and insert pk3's under them
 static searchpath_t	*fs_searchpaths;
@@ -1445,21 +1443,6 @@ int FS_SV_FOpenFileRead( const char *filename, fileHandle_t *fp ) {
 		}
 	}
 
-	if (!fsh[f].handleFiles.file.o && fs_cdpath->string[0])
-	{
-		// search cd path
-		ospath = FS_BuildOSPath( fs_cdpath->string, filename, "" );
-		ospath[strlen(ospath)-1] = '\0';
-
-		if (fs_debug->integer)
-		{
-			Com_Printf( "FS_SV_FOpenFileRead (fs_cdpath) : %s\n", ospath );
-		}
-
-		fsh[f].handleFiles.file.o = fopen( ospath, "rb" );
-		fsh[f].handleSync = qfalse;
-	}
-
 	if ( !fsh[f].handleFiles.file.o )
 	{
 		Com_Memset( &fsh[f], 0, sizeof( fsh[f] ) );
@@ -1807,84 +1790,6 @@ qboolean FS_IsDemoExt(const char *filename, int namelen)
 	return qfalse;
 }
 
-#ifdef _WIN32
-
-bool Sys_GetFileTime(LPCSTR psFileName, FILETIME &ft)
-{
-	bool bSuccess = false;
-	HANDLE hFile = INVALID_HANDLE_VALUE;
-
-	hFile = CreateFile(	psFileName,	// LPCTSTR lpFileName,          // pointer to name of the file
-						GENERIC_READ,			// DWORD dwDesiredAccess,       // access (read-write) mode
-						FILE_SHARE_READ,		// DWORD dwShareMode,           // share mode
-						NULL,					// LPSECURITY_ATTRIBUTES lpSecurityAttributes,	// pointer to security attributes
-						OPEN_EXISTING,			// DWORD dwCreationDisposition,  // how to create
-						FILE_FLAG_NO_BUFFERING,// DWORD dwFlagsAndAttributes,   // file attributes
-						NULL					// HANDLE hTemplateFile          // handle to file with attributes to
-						);
-
-	if (hFile != INVALID_HANDLE_VALUE)
-	{
-		if (GetFileTime(hFile,	// handle to file
-						NULL,	// LPFILETIME lpCreationTime
-						NULL,	// LPFILETIME lpLastAccessTime
-						&ft		// LPFILETIME lpLastWriteTime
-						)
-			)
-		{
-			bSuccess = true;
-		}
-
-		CloseHandle(hFile);
-	}
-
-	return bSuccess;
-}
-
-bool Sys_FileOutOfDate( LPCSTR psFinalFileName /* dest */, LPCSTR psDataFileName /* src */ )
-{
-	FILETIME ftFinalFile, ftDataFile;
-
-	if (Sys_GetFileTime(psFinalFileName, ftFinalFile) && Sys_GetFileTime(psDataFileName, ftDataFile))
-	{
-		// timer res only accurate to within 2 seconds on FAT, so can't do exact compare...
-		//
-		//LONG l = CompareFileTime( &ftFinalFile, &ftDataFile );
-		if (  (abs((double)(ftFinalFile.dwLowDateTime - ftDataFile.dwLowDateTime)) <= 20000000 ) &&
-				  ftFinalFile.dwHighDateTime == ftDataFile.dwHighDateTime
-			)
-		{
-			return false;	// file not out of date, ie use it.
-		}
-		return true;	// flag return code to copy over a replacement version of this file
-	}
-
-
-	// extra error check, report as suspicious if you find a file locally but not out on the net.,.
-	//
-	if (com_developer->integer)
-	{
-		if (!Sys_GetFileTime(psDataFileName, ftDataFile))
-		{
-			Com_Printf( "Sys_FileOutOfDate: reading %s but it's not on the net!\n", psFinalFileName);
-		}
-	}
-
-	return false;
-}
-
-#endif // _WIN32
-
-bool FS_FileCacheable(const char* const filename)
-{
-	extern	cvar_t	*com_buildScript;
-	if (com_buildScript && com_buildScript->integer)
-	{
-		return true;
-	}
-	return( strchr(filename, '/') != 0 );
-}
-
 /*
 ===========
 FS_FOpenFileRead
@@ -1977,18 +1882,7 @@ long FS_FOpenFileRead( const char *filename, fileHandle_t *file, qboolean unique
 	*file = FS_HandleForFile();
 	fsh[*file].handleFiles.unique = uniqueFILE;
 
-	// this new bool is in for an optimisation, if you (eg) opened a BSP file under fs_copyfiles==2,
-	//	then it triggered a copy operation to update your local HD version, then this will re-open the
-	//	file handle on your local version, not the net build. This uses a bit more CPU to re-do the loop
-	//	logic, but should read faster than accessing the net version a second time.
-	//
-	qboolean bFasterToReOpenUsingNewLocalFile = qfalse;
-
-	do
-	{
-		bFasterToReOpenUsingNewLocalFile = qfalse;
-
-		for ( search = fs_searchpaths ; search ; search = search->next ) {
+	for ( search = fs_searchpaths ; search ; search = search->next ) {
 			//
 			if ( search->pack ) {
 				hash = FS_HashFileName(filename, search->pack->hashSize);
@@ -2090,22 +1984,6 @@ long FS_FOpenFileRead( const char *filename, fileHandle_t *file, qboolean unique
 					continue;
 				}
 
-#ifdef _WIN32
-				// if running with fs_copyfiles 2, and search path == local, then we need to fail to open
-				//	if the time/date stamp != the network version (so it'll loop round again and use the network path,
-				//	which comes later in the search order)
-				//
-				if ( fs_copyfiles->integer == 2 && fs_cdpath->string[0] && !Q_stricmp( dir->path, fs_basepath->string )
-					&& FS_FileCacheable(filename) )
-				{
-					if ( Sys_FileOutOfDate( netpath, FS_BuildOSPath( fs_cdpath->string, dir->gamedir, filename ) ))
-					{
-						fclose(fsh[*file].handleFiles.file.o);
-						fsh[*file].handleFiles.file.o = 0;
-						continue;	//carry on to find the cdpath version.
-					}
-				}
-#endif
 				Q_strncpyz( fsh[*file].name, filename, sizeof( fsh[*file].name ) );
 				fsh[*file].zipFile = qfalse;
 				if ( fs_debug->integer ) {
@@ -2113,65 +1991,9 @@ long FS_FOpenFileRead( const char *filename, fileHandle_t *file, qboolean unique
 						dir->path, PATH_SEP, dir->gamedir );
 				}
 
-#ifdef _WIN32
-				// if we are getting it from the cdpath, optionally copy it
-				//  to the basepath
-				if ( fs_copyfiles->integer && !Q_stricmp( dir->path, fs_cdpath->string ) ) {
-					char	*copypath;
-
-					copypath = FS_BuildOSPath( fs_basepath->string, dir->gamedir, filename );
-					switch ( fs_copyfiles->integer )
-					{
-						default:
-						case 1:
-						{
-							FS_CopyFile( netpath, copypath );
-						}
-						break;
-
-						case 2:
-						{
-
-							if (FS_FileCacheable(filename) )
-							{
-								// maybe change this to Com_DPrintf?   On the other hand...
-								//
-								Com_Printf( "fs_copyfiles(2), Copying: %s to %s\n", netpath, copypath );
-
-								FS_CreatePath( copypath );
-
-								bool bOk = true;
-								if (!CopyFile( netpath, copypath, FALSE ))
-								{
-									DWORD dwAttrs = GetFileAttributes(copypath);
-									SetFileAttributes(copypath, dwAttrs & ~FILE_ATTRIBUTE_READONLY);
-									bOk = !!CopyFile( netpath, copypath, FALSE );
-								}
-
-								if (bOk)
-								{
-									// clear this handle and setup for re-opening of the new local copy...
-									//
-									bFasterToReOpenUsingNewLocalFile = qtrue;
-									fclose(fsh[*file].handleFiles.file.o);
-									fsh[*file].handleFiles.file.o = NULL;
-								}
-							}
-						}
-						break;
-					}
-				}
-#endif
-				if (bFasterToReOpenUsingNewLocalFile)
-				{
-					break;	// and re-read the local copy, not the net version
-				}
-
 				return FS_fplength(fsh[*file].handleFiles.file.o);
 			}
 		}
-	}
-	while ( bFasterToReOpenUsingNewLocalFile );
 
 	Com_DPrintf ("Can't find %s\n", filename);
 	*file = 0;
@@ -2848,9 +2670,6 @@ qboolean FS_LocateSupported( void )
 	if ( !fs_searchpaths ) {
 		return qfalse;
 	}
-	if ( fs_copyfiles && fs_copyfiles->integer ) {
-		return qfalse;
-	}
 	return qtrue;
 }
 
@@ -2878,13 +2697,6 @@ qboolean FS_LocateFile( const char *qpath, df3FileLoc_t *loc )
 		return qfalse;
 	}
 	if ( !Q_stricmp( qpath, "autoexec_sp.cfg" ) || !Q_stricmp( qpath, Q3CONFIG_NAME ) ) {
-		return qfalse;
-	}
-
-	// fs_copyfiles rewrites which copy of a file wins, from inside the search
-	// loop, by opening one and then preferring another. That is a decision this
-	// function cannot make without opening anything, so it declines instead.
-	if ( fs_copyfiles && fs_copyfiles->integer ) {
 		return qfalse;
 	}
 
@@ -3918,7 +3730,6 @@ int	FS_GetModList( char *listbuf, int bufsize ) {
 	int dummy;
 	char **pFiles0 = NULL;
 	char **pFiles1 = NULL;
-	char **pFiles2 = NULL;
 	qboolean bDrop = qfalse;
 
 	*listbuf = 0;
@@ -3926,10 +3737,7 @@ int	FS_GetModList( char *listbuf, int bufsize ) {
 
 	pFiles0 = Sys_ListFiles( fs_homepath->string, NULL, NULL, &dummy, qtrue );
 	pFiles1 = Sys_ListFiles( fs_basepath->string, NULL, NULL, &dummy, qtrue );
-	pFiles2 = Sys_ListFiles( fs_cdpath->string, NULL, NULL, &dummy, qtrue );
-	// we searched for mods in the three paths
-	// it is likely that we have duplicate names now, which we will cleanup below
-	pFiles = Sys_ConcatenateFileLists( pFiles0, pFiles1, pFiles2 );
+	pFiles = Sys_ConcatenateFileLists( pFiles0, pFiles1, NULL );
 	nPotential = Sys_CountFileList(pFiles);
 
 	for ( i = 0 ; i < nPotential ; i++ ) {
@@ -3961,14 +3769,6 @@ int	FS_GetModList( char *listbuf, int bufsize ) {
 			nPaks = 0;
 			pPaks = Sys_ListFiles(path, ".pk3", NULL, &nPaks, qfalse);
 			Sys_FreeFileList( pPaks ); // we only use Sys_ListFiles to check wether .pk3 files are present
-
-			/* Try on cd path */
-			if( nPaks <= 0 ) {
-				path = FS_BuildOSPath( fs_cdpath->string, name, "" );
-				nPaks = 0;
-				pPaks = Sys_ListFiles( path, ".pk3", NULL, &nPaks, qfalse );
-				Sys_FreeFileList( pPaks );
-			}
 
 			/* try on home path */
 			if ( nPaks <= 0 )
@@ -4532,10 +4332,6 @@ void FS_Startup( const char *gameId ) {
 
 	fs_debug = Cvar_Get( "fs_debug", "0", 0,
 		"print every file the engine opens and where it found it" );
-	fs_copyfiles = Cvar_Get( "fs_copyfiles", "0", CVAR_INIT,
-		"copy every file read from the cd path into the base path as it is read" );
-	fs_cdpath = Cvar_Get ("fs_cdpath", "", CVAR_INIT|CVAR_PROTECTED,
-		"explicit lowest-priority retail archive layer (-retail) for dev/bench until D2" );
 	fs_basepath = Cvar_Get ("fs_basepath", Sys_DefaultInstallPath(), CVAR_INIT|CVAR_PROTECTED );
 	fs_datapath = Cvar_Get ("fs_datapath", "", CVAR_INIT|CVAR_PROTECTED,
 		"override root of game data tree (-data / DF3_DATA / <basepath>/data)" );
@@ -4590,22 +4386,11 @@ void FS_Startup( const char *gameId ) {
 	}
 
 	// Add search path elements in reverse priority order (last added wins):
-	//   1. Explicit retail layer (fs_cdpath / -retail) -- lowest priority dev/bench bridge
-	//   2. Platform assets (<fs_basepath>/assets)
-	//   3. Shared game data (<dataRoot>/shared)
-	//   4. Selected game data (<dataRoot>/<id>)
-	//   5. Portable player writes (<fs_homepath>/<id>)
-	//   6. Optional mod layers (fs_basegame, fs_game)
-	if ( fs_cdpath->string[0] ) {
-		char retailBase[MAX_OSPATH];
-		Com_sprintf( retailBase, sizeof( retailBase ), "%s%cbase", fs_cdpath->string, PATH_SEP );
-		if ( DF3_DirExists( retailBase ) ) {
-			FS_AddGameDirectory( fs_cdpath->string, "base" );
-		} else {
-			FS_AddGameDirectory( fs_cdpath->string, "." );
-		}
-	}
-
+	//   1. Platform assets (<fs_basepath>/assets)
+	//   2. Shared game data (<dataRoot>/shared)
+	//   3. Selected game data (<dataRoot>/<id>)
+	//   4. Portable player writes (<fs_homepath>/<id>)
+	//   5. Optional mod layers (fs_basegame, fs_game)
 	if ( fs_basepath->string[0] ) {
 		FS_AddGameDirectory( fs_basepath->string, "assets" );
 	}
@@ -4646,9 +4431,6 @@ void FS_Startup( const char *gameId ) {
 
 	// Optional mod layers on top of the game.
 	if ( fs_basegame->string[0] && Q_stricmp( fs_basegame->string, gameId ) ) {
-		if ( fs_cdpath->string[0] ) {
-			FS_AddGameDirectory( fs_cdpath->string, fs_basegame->string );
-		}
 		if ( fs_basepath->string[0] ) {
 			FS_AddGameDirectory( fs_basepath->string, fs_basegame->string );
 		}
@@ -4658,9 +4440,6 @@ void FS_Startup( const char *gameId ) {
 	}
 
 	if ( fs_gamedirvar->string[0] && Q_stricmp( fs_gamedirvar->string, gameId ) ) {
-		if ( fs_cdpath->string[0] ) {
-			FS_AddGameDirectory( fs_cdpath->string, fs_gamedirvar->string );
-		}
 		if ( fs_basepath->string[0] ) {
 			FS_AddGameDirectory( fs_basepath->string, fs_gamedirvar->string );
 		}
@@ -4707,12 +4486,10 @@ void FS_InitFilesystem( void ) {
 	// we have to specially handle this, because normal command
 	// line variable sets don't happen until after the filesystem
 	// has already been initialized
-	Com_StartupVariable( "fs_cdpath" );
 	Com_StartupVariable( "fs_basepath" );
 	Com_StartupVariable( "fs_datapath" );
 	Com_StartupVariable( "fs_homepath" );
 	Com_StartupVariable( "fs_game" );
-	Com_StartupVariable( "fs_copyfiles" );
 	Com_StartupVariable( "fs_dirbeforepak" );
 #ifdef MACOS_X
 	Com_StartupVariable( "fs_apppath" );

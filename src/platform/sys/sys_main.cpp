@@ -625,7 +625,6 @@ void *Sys_LoadLegacyGameDll( const char *name, VMMainProc **vmMain, SystemCallPr
 			if (!libHandle) {
 				char *basepath = Cvar_VariableString( "fs_basepath" );
 				char *homepath = Cvar_VariableString( "fs_homepath" );
-				char *cdpath = Cvar_VariableString( "fs_cdpath" );
 				char *gamedir = Cvar_VariableString( "fs_game" );
 		#ifdef MACOS_X
 				char *apppath = Cvar_VariableString( "fs_apppath" );
@@ -637,7 +636,6 @@ void *Sys_LoadLegacyGameDll( const char *name, VMMainProc **vmMain, SystemCallPr
 					apppath,
 		#endif
 					basepath,
-					cdpath,
 				};
 				size_t numPaths = ARRAY_LEN( searchPaths );
 
@@ -683,7 +681,6 @@ void *Sys_LoadSPGameDll( const char *name, GetGameAPIProc **GetGameAPI )
 	if (!libHandle) {
 		char *basepath = Cvar_VariableString( "fs_basepath" );
 		char *homepath = Cvar_VariableString( "fs_homepath" );
-		char *cdpath = Cvar_VariableString( "fs_cdpath" );
 		char *gamedir = Cvar_VariableString( "fs_game" );
 #ifdef MACOS_X
         char *apppath = Cvar_VariableString( "fs_apppath" );
@@ -695,7 +692,6 @@ void *Sys_LoadSPGameDll( const char *name, GetGameAPIProc **GetGameAPI )
 			apppath,
 #endif
 			basepath,
-			cdpath,
 		};
 		size_t numPaths = ARRAY_LEN( searchPaths );
 
@@ -758,7 +754,6 @@ void *Sys_LoadGameDll( const char *name, GetModuleAPIProc **moduleAPI )
 			if (!libHandle) {
 				char *basepath = Cvar_VariableString( "fs_basepath" );
 				char *homepath = Cvar_VariableString( "fs_homepath" );
-				char *cdpath = Cvar_VariableString( "fs_cdpath" );
 				char *gamedir = Cvar_VariableString( "fs_game" );
 #ifdef MACOS_X
 				char *apppath = Cvar_VariableString( "fs_apppath" );
@@ -770,7 +765,6 @@ void *Sys_LoadGameDll( const char *name, GetModuleAPIProc **moduleAPI )
 					apppath,
 #endif
 					basepath,
-					cdpath,
 				};
 				size_t numPaths = ARRAY_LEN( searchPaths );
 
@@ -926,12 +920,6 @@ int main ( int argc, char* argv[] )
 		}
 		if ( ( !strcmp( argv[i], "-data" ) || !strcmp( argv[i], "--data" ) ) && i + 1 < argc ) {
 			Q_strcat( commandLine, sizeof( commandLine ), "+set fs_datapath \"" );
-			Q_strcat( commandLine, sizeof( commandLine ), argv[++i] );
-			Q_strcat( commandLine, sizeof( commandLine ), "\" " );
-			continue;
-		}
-		if ( ( !strcmp( argv[i], "-retail" ) || !strcmp( argv[i], "--retail" ) ) && i + 1 < argc ) {
-			Q_strcat( commandLine, sizeof( commandLine ), "+set fs_cdpath \"" );
 			Q_strcat( commandLine, sizeof( commandLine ), argv[++i] );
 			Q_strcat( commandLine, sizeof( commandLine ), "\" " );
 			continue;

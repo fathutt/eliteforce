@@ -69,7 +69,6 @@ set(JOGameCGameFiles
 	"${JODir}/cgame/cg_game_assets.h"
 	"${JODir}/cgame/cg_game_tables.h"
 	"${JODir}/cgame/cg_main_tables.h"
-	"${JODir}/cgame/strip_objectives.h"
 	)
 source_group("cgame" FILES ${JOGameCGameFiles})
 set(JOGameFiles ${JOGameFiles} ${JOGameCGameFiles})
