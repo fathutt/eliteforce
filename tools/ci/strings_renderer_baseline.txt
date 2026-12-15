@@ -2,5 +2,4 @@
 # A count may fall and may not rise.
 # Regenerate with: tools/ci/check_strings.py --update
 
-   2 src/render/vulkan/tr_bsp.cpp
    2 src/render/vulkan/vk_image.cpp

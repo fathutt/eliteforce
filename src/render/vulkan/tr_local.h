@@ -2804,10 +2804,6 @@ CURVE TESSELATION
 ============================================================
 */
 
-srfGridMesh_t	*R_SubdividePatchToGrid( int width, int height, srfVert_t points[MAX_PATCH_SIZE * MAX_PATCH_SIZE] );
-srfGridMesh_t	*R_GridInsertColumn( srfGridMesh_t *grid, int column, int row, vec3_t point, float loderror );
-srfGridMesh_t	*R_GridInsertRow( srfGridMesh_t *grid, int row, int column, vec3_t point, float loderror );
-void			R_FreeSurfaceGridMesh( srfGridMesh_t *grid );
 
 /*
 Ghoul2 Insert Start
@@ -3349,9 +3345,6 @@ void		R_ShaderCostSnapshot( df3ShaderCost_t *out );
 // VBO functions
 extern void R_BuildWorldVBO( msurface_t *surf, int surfCount );
 
-// Every curved surface built again at whatever r_subdivisions says now, without
-// loading the map. See the block in tr_bsp.cpp.
-void		R_ReTessellateWorld( void );
 extern void R_BuildSurfaceSpritesVBO( const world_t &worldData, int index ) ;
 
 extern void VBO_PushData( int itemIndex, shaderCommands_t *input );

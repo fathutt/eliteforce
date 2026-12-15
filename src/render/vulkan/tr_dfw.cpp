@@ -15,6 +15,10 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #include "asset/ktx2.h"
 #include "tr_cache.h"
 
+#define JSON_IMPLEMENTATION
+#include "json.h"
+#undef JSON_IMPLEMENTATION
+
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -25,12 +29,238 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #include <unordered_map>
 #include <vector>
 
-// Defined in tr_bsp.cpp / tr_shader.cpp
-extern void R_CreateLightGridImage( world_t &worldData );
-extern void R_UpdateLightGridImage( world_t &worldData );
 #ifdef USE_VK_PBR
 extern void R_ReportMaterialMaps( void );
 #endif
+
+static world_t s_worldData;
+
+void R_ColorShiftLightingBytes( const byte in[4], byte out[4], qboolean hasAlpha )
+{
+	int r, g, b;
+	const int exponent = r_mapOverBrightBits->integer - tr.overbrightBits;
+
+	if ( exponent >= 0 ) {
+		r = in[0] << exponent;
+		g = in[1] << exponent;
+		b = in[2] << exponent;
+	} else {
+		const int down = Q_min( -exponent, 8 );
+		r = in[0] >> down;
+		g = in[1] >> down;
+		b = in[2] >> down;
+	}
+
+	if ( (r|g|b) > 255 ) {
+		int max = r > g ? r : g;
+		max = max > b ? max : b;
+		r = r * 255 / max;
+		g = g * 255 / max;
+		b = b * 255 / max;
+	}
+
+	if ( r_mapGreyScale->integer ) {
+		const byte luma = LUMA( r, g, b );
+		out[0] = luma;
+		out[1] = luma;
+		out[2] = luma;
+	} else if ( r_mapGreyScale->value ) {
+		const float scale = fabs( r_mapGreyScale->value );
+		const float luma = LUMA( r, g, b );
+		out[0] = (byte)LERP( r, luma, scale );
+		out[1] = (byte)LERP( g, luma, scale );
+		out[2] = (byte)LERP( b, luma, scale );
+	} else {
+		out[0] = (byte)r;
+		out[1] = (byte)g;
+		out[2] = (byte)b;
+	}
+
+	if ( hasAlpha ) {
+		out[3] = in[3];
+	}
+}
+
+void RE_SetWorldVisData( const byte *vis )
+{
+	tr.externalVisData = vis;
+}
+
+#define DF3_WORLD_PHASES 32
+
+static const char	*tr_worldPhaseName[DF3_WORLD_PHASES];
+static int64_t		tr_worldPhaseNs[DF3_WORLD_PHASES];
+static int			tr_worldPhaseCount;
+static int			tr_worldPhaseLost;
+static int64_t		tr_worldWholeNs;
+
+static void R_WorldPhase( const char *name, int64_t ns )
+{
+	for ( int i = 0; i < tr_worldPhaseCount; i++ ) {
+		if ( !strcmp( tr_worldPhaseName[i], name ) ) {
+			tr_worldPhaseNs[i] += ns;
+			return;
+		}
+	}
+	if ( tr_worldPhaseCount >= DF3_WORLD_PHASES ) {
+		tr_worldPhaseLost++;
+		return;
+	}
+	tr_worldPhaseName[tr_worldPhaseCount] = name;
+	tr_worldPhaseNs[tr_worldPhaseCount] = ns;
+	tr_worldPhaseCount++;
+}
+
+#define DF3_WORLD_TIME( name, call ) \
+	do { \
+		const int64_t df3T = Sys_Nanoseconds(); \
+		call; \
+		R_WorldPhase( name, Sys_Nanoseconds() - df3T ); \
+	} while ( 0 )
+
+void R_WorldLoadReport( void )
+{
+	int64_t named = 0;
+
+	if ( tr_worldPhaseCount == 0 ) {
+		return;
+	}
+
+	for ( int i = 0; i < tr_worldPhaseCount; i++ ) {
+		if ( !strncmp( tr_worldPhaseName[i], "of which", 8 ) ) {
+			continue;
+		}
+		named += tr_worldPhaseNs[i];
+	}
+
+	CL_RefPrintf( PRINT_ALL, "world map: %i ms in %i phase(s)\n",
+		(int)( tr_worldWholeNs / 1000000 ), tr_worldPhaseCount );
+
+	for ( int i = 0; i < tr_worldPhaseCount; i++ ) {
+		if ( tr_worldPhaseNs[i] / 1000000 > 0 ) {
+			CL_RefPrintf( PRINT_ALL, "  %-22s %5i ms\n",
+				tr_worldPhaseName[i], (int)( tr_worldPhaseNs[i] / 1000000 ) );
+		}
+	}
+
+	CL_RefPrintf( PRINT_ALL, "  %-22s %5i ms\n", "(everything else)",
+		(int)( ( tr_worldWholeNs - named ) / 1000000 ) );
+
+	if ( tr_worldPhaseLost > 0 ) {
+		CL_RefPrintf( PRINT_ALL, "  %i phase(s) did not fit in the table\n",
+			tr_worldPhaseLost );
+	}
+
+	Com_Memset( tr_worldPhaseNs, 0, sizeof( tr_worldPhaseNs ) );
+	tr_worldPhaseCount = 0;
+	tr_worldPhaseLost = 0;
+	tr_worldWholeNs = 0;
+}
+
+static void R_BuildLightGridImageInternal( world_t &worldData, qboolean reuseExisting )
+{
+	world_t *w = &worldData;
+
+	if ( !reuseExisting ) {
+		tr.lightGridImage = NULL;
+	}
+	VectorClear( tr.lightGridImageOrigin );
+	VectorClear( tr.lightGridImageScale );
+
+	const qboolean useHdrGrid = ( w->lightGridDataHdr && w->lightGridArray32 ) ? qtrue : qfalse;
+	if ( ( !useHdrGrid && ( !w->lightGridData || !w->lightGridArray ) ) || !w->numGridArrayElements ) {
+		return;
+	}
+
+	const int gw = w->lightGridBounds[0];
+	const int gh = w->lightGridBounds[1];
+	const int gd = w->lightGridBounds[2];
+	if ( gw < 1 || gh < 1 || gd < 1 ) {
+		return;
+	}
+
+	if ( (size_t)gw * gh * gd != (size_t)w->numGridArrayElements ) {
+		CL_RefPrintf( PRINT_WARNING, "light grid is %ix%ix%i but the array has %i cell(s); no light volume on this map\n",
+			gw, gh, gd, w->numGridArrayElements );
+		return;
+	}
+
+	const size_t bytes = (size_t)gw * gh * gd * 4;
+	byte *pic = (byte *)R_Z_Malloc( (int)bytes, TAG_BSP, qfalse );
+
+	for ( int n = 0; n < w->numGridArrayElements; n++ ) {
+		byte *out = pic + (size_t)n * 4;
+		float rgb[3] = { 0.0f, 0.0f, 0.0f };
+		out[3] = 255;
+
+		if ( useHdrGrid ) {
+			const uint32_t palIdx = w->lightGridArray32[n];
+			if ( palIdx >= (uint32_t)w->numGridDataElements ) {
+				out[0] = out[1] = out[2] = 0;
+				continue;
+			}
+			const df3::dfl_runtime::HdrGridCell &cell = w->lightGridDataHdr[palIdx];
+			if ( cell.styles[0] == LS_NONE ) {
+				out[0] = out[1] = out[2] = 0;
+				continue;
+			}
+			for ( int j = 0; j < MAXLIGHTMAPS; j++ ) {
+				const byte style = cell.styles[j];
+				if ( style == LS_NONE )
+					break;
+				for ( int c = 0; c < 3; c++ ) {
+					const float scale = (float)styleColors[style][c];
+					rgb[c] += scale * Q_max( cell.ambientLight[j][c], cell.directLight[j][c] );
+				}
+			}
+		} else {
+			const mgrid_t *data = w->lightGridData + w->lightGridArray[n];
+			if ( data->styles[0] == LS_NONE ) {
+				out[0] = out[1] = out[2] = 0;
+				continue;
+			}
+			for ( int j = 0; j < MAXLIGHTMAPS; j++ ) {
+				const byte style = data->styles[j];
+				if ( style == LS_NONE )
+					break;
+				for ( int c = 0; c < 3; c++ ) {
+					const float scale = styleColors[style][c] / 255.0f;
+					rgb[c] += scale * (float)Q_max( data->ambientLight[j][c], data->directLight[j][c] );
+				}
+			}
+		}
+
+		for ( int c = 0; c < 3; c++ ) {
+			out[c] = (byte)Com_Clamp( 0.0f, 255.0f, rgb[c] );
+		}
+	}
+
+	if ( reuseExisting && tr.lightGridImage != NULL ) {
+		R_UpdateImage3DInPlace( tr.lightGridImage, pic, gw, gh, gd );
+	} else {
+		tr.lightGridImage = R_CreateImage3D( "*lightgrid", pic, gw, gh, gd );
+	}
+
+	R_Z_Free( pic );
+
+	for ( int j = 0; j < 3; j++ ) {
+		tr.lightGridImageOrigin[j] = w->lightGridOrigin[j] - w->lightGridSize[j] * 0.5f;
+		tr.lightGridImageScale[j] = 1.0f / ( w->lightGridSize[j] * (float)w->lightGridBounds[j] );
+	}
+
+	CL_RefPrintf( PRINT_DEVELOPER, "light grid volume: %ix%ix%i cell(s), %i KiB\n",
+		gw, gh, gd, (int)( bytes / 1024 ) );
+}
+
+void R_CreateLightGridImage( world_t &worldData )
+{
+	R_BuildLightGridImageInternal( worldData, qfalse );
+}
+
+void R_UpdateLightGridImage( world_t &worldData )
+{
+	R_BuildLightGridImageInternal( worldData, qtrue );
+}
 
 struct dfwRenderData_s
 {
@@ -1745,4 +1975,502 @@ qboolean R_DfwReloadIblProbeKtx2( const char *vfsPath )
 				  probeIdx, isPrefilter ? "prefilter" : "irradiance",
 				  ktx.width, ktx.height, numMips, numMips == 1 ? "" : "s" );
 	return qtrue;
+}
+
+qboolean R_GetEntityToken( char *buffer, int size )
+{
+	world_t *worldData = &s_worldData;
+
+	if ( size == -1 ) {
+		worldData->entityParsePoint = worldData->entityString;
+		return qtrue;
+	}
+
+	char *s = COM_Parse( (const char **)&worldData->entityParsePoint );
+	Q_strncpyz( buffer, s, size );
+	if ( !worldData->entityParsePoint && !s[0] ) {
+		worldData->entityParsePoint = worldData->entityString;
+		return qfalse;
+	}
+	return qtrue;
+}
+
+#ifdef VK_CUBEMAP
+
+#ifndef MAX_SPAWN_VARS
+#define MAX_SPAWN_VARS 64
+#endif
+
+static qboolean R_ParseSpawnVars( char *spawnVarChars, int maxSpawnVarChars, int *numSpawnVars, char *spawnVars[MAX_SPAWN_VARS][2] )
+{
+	char keyname[MAX_TOKEN_CHARS];
+	char com_token[MAX_TOKEN_CHARS];
+	int numSpawnVarChars = 0;
+
+	*numSpawnVars = 0;
+
+	if ( !R_GetEntityToken( com_token, sizeof( com_token ) ) ) {
+		return qfalse;
+	}
+	if ( com_token[0] != '{' ) {
+		CL_RefPrintf( PRINT_ALL, "R_ParseSpawnVars: found %s when expecting {\n", com_token );
+		return qfalse;
+	}
+
+	while ( 1 ) {
+		if ( !R_GetEntityToken( keyname, sizeof( keyname ) ) ) {
+			CL_RefPrintf( PRINT_ALL, "R_ParseSpawnVars: EOF without closing brace\n" );
+			return qfalse;
+		}
+		if ( keyname[0] == '}' ) {
+			break;
+		}
+		if ( !R_GetEntityToken( com_token, sizeof( com_token ) ) ) {
+			CL_RefPrintf( PRINT_ALL, "R_ParseSpawnVars: EOF without closing brace\n" );
+			return qfalse;
+		}
+		if ( com_token[0] == '}' ) {
+			CL_RefPrintf( PRINT_ALL, "R_ParseSpawnVars: closing brace without data\n" );
+			return qfalse;
+		}
+		if ( *numSpawnVars == MAX_SPAWN_VARS ) {
+			CL_RefPrintf( PRINT_ALL, "R_ParseSpawnVars: MAX_SPAWN_VARS\n" );
+			return qfalse;
+		}
+
+		const int keyLength = (int)strlen( keyname ) + 1;
+		const int tokenLength = (int)strlen( com_token ) + 1;
+		if ( numSpawnVarChars + keyLength + tokenLength > maxSpawnVarChars ) {
+			CL_RefPrintf( PRINT_ALL, "R_ParseSpawnVars: MAX_SPAWN_VAR_CHARS\n" );
+			return qfalse;
+		}
+
+		Q_strncpyz( spawnVarChars + numSpawnVarChars, keyname, keyLength );
+		spawnVars[*numSpawnVars][0] = spawnVarChars + numSpawnVarChars;
+		numSpawnVarChars += keyLength;
+
+		Q_strncpyz( spawnVarChars + numSpawnVarChars, com_token, tokenLength );
+		spawnVars[*numSpawnVars][1] = spawnVarChars + numSpawnVarChars;
+		numSpawnVarChars += tokenLength;
+
+		(*numSpawnVars)++;
+	}
+
+	return qtrue;
+}
+
+static void R_LoadEnvironmentJson( const char *baseName )
+{
+	char filename[MAX_QPATH];
+	union {
+		char *c;
+		void *v;
+	} buffer;
+
+	Com_sprintf( filename, sizeof( filename ), "cubemaps/%s/env.json", baseName );
+
+	const int filelen = FS_ReadFile( filename, &buffer.v );
+	if ( !buffer.c )
+		return;
+	char *bufferEnd = buffer.c + filelen;
+
+	CL_RefPrintf( PRINT_ALL, "Loaded Enviroment JSON: %s\n", filename );
+
+	if ( JSON_ValueGetType( buffer.c, bufferEnd ) != JSONTYPE_OBJECT ) {
+		CL_RefPrintf( PRINT_ALL, "Bad %s: does not start with a object\n", filename );
+		FS_FreeFile( buffer.v );
+		return;
+	}
+
+	const char *environmentArrayJson = JSON_ObjectGetNamedValue( buffer.c, bufferEnd, "Cubemaps" );
+	if ( !environmentArrayJson || JSON_ValueGetType( environmentArrayJson, bufferEnd ) != JSONTYPE_ARRAY ) {
+		CL_RefPrintf( PRINT_ALL, "Bad %s: invalid Cubemaps\n", filename );
+		FS_FreeFile( buffer.v );
+		return;
+	}
+
+	tr.numCubemaps = JSON_ArrayGetIndex( environmentArrayJson, bufferEnd, NULL, 0 );
+	if ( tr.numCubemaps > MAX_CUBEMAPS ) {
+		CL_RefPrintf( PRINT_WARNING, "%s: %d cubemaps, only %d fit the sort key - the rest are ignored\n",
+			filename, tr.numCubemaps, MAX_CUBEMAPS );
+		tr.numCubemaps = MAX_CUBEMAPS;
+	}
+
+	tr.cubemaps = (cubemap_t *)R_Hunk_Alloc( tr.numCubemaps * sizeof( *tr.cubemaps ), h_low );
+
+	for ( int i = 0; i < tr.numCubemaps; i++ ) {
+		cubemap_t *cubemap = &tr.cubemaps[i];
+		const char *cubemapJson = JSON_ArrayGetValue( environmentArrayJson, bufferEnd, i );
+		const char *keyValueJson = JSON_ObjectGetNamedValue( cubemapJson, bufferEnd, "Name" );
+		if ( !JSON_ValueGetString( keyValueJson, bufferEnd, cubemap->name, MAX_QPATH ) )
+			cubemap->name[0] = '\0';
+
+		const char *indexes[3];
+		keyValueJson = JSON_ObjectGetNamedValue( cubemapJson, bufferEnd, "Position" );
+		JSON_ArrayGetIndex( keyValueJson, bufferEnd, indexes, 3 );
+		for ( int j = 0; j < 3; j++ )
+			cubemap->origin[j] = JSON_ValueGetFloat( indexes[j], bufferEnd );
+
+		cubemap->parallaxRadius = 1000.0f;
+		keyValueJson = JSON_ObjectGetNamedValue( cubemapJson, bufferEnd, "Radius" );
+		if ( keyValueJson )
+			cubemap->parallaxRadius = JSON_ValueGetFloat( keyValueJson, bufferEnd );
+	}
+
+	FS_FreeFile( buffer.v );
+}
+
+static void R_LoadCubemapEntities( const char *cubemapEntityName )
+{
+	char spawnVarChars[2048];
+	int numSpawnVars;
+	char *spawnVars[MAX_SPAWN_VARS][2];
+	int numCubemaps = 0;
+
+	while ( R_ParseSpawnVars( spawnVarChars, sizeof( spawnVarChars ), &numSpawnVars, spawnVars ) ) {
+		for ( int i = 0; i < numSpawnVars; i++ ) {
+			if ( !Q_stricmp( spawnVars[i][0], "classname" ) && !Q_stricmp( spawnVars[i][1], cubemapEntityName ) )
+				numCubemaps++;
+		}
+	}
+
+	if ( !numCubemaps )
+		return;
+
+	if ( numCubemaps > MAX_CUBEMAPS ) {
+		CL_RefPrintf( PRINT_WARNING, "%s: %d cubemap entities, only %d fit the sort key - the rest are ignored\n",
+			cubemapEntityName, numCubemaps, MAX_CUBEMAPS );
+		numCubemaps = MAX_CUBEMAPS;
+	}
+
+	tr.numCubemaps = numCubemaps;
+	tr.cubemaps = (cubemap_t *)R_Hunk_Alloc( tr.numCubemaps * sizeof( *tr.cubemaps ), h_low );
+
+	numCubemaps = 0;
+	while ( R_ParseSpawnVars( spawnVarChars, sizeof( spawnVarChars ), &numSpawnVars, spawnVars ) ) {
+		char name[MAX_QPATH] = "";
+		qboolean isCubemap = qfalse;
+		qboolean originSet = qfalse;
+		vec3_t origin;
+		float parallaxRadius = 1000.0f;
+
+		for ( int i = 0; i < numSpawnVars; i++ ) {
+			if ( !Q_stricmp( spawnVars[i][0], "classname" ) && !Q_stricmp( spawnVars[i][1], cubemapEntityName ) )
+				isCubemap = qtrue;
+			if ( !Q_stricmp( spawnVars[i][0], "name" ) )
+				Q_strncpyz( name, spawnVars[i][1], MAX_QPATH );
+			if ( !Q_stricmp( spawnVars[i][0], "origin" ) ) {
+				sscanf( spawnVars[i][1], "%f %f %f", &origin[0], &origin[1], &origin[2] );
+				originSet = qtrue;
+			} else if ( !Q_stricmp( spawnVars[i][0], "radius" ) ) {
+				sscanf( spawnVars[i][1], "%f", &parallaxRadius );
+			}
+		}
+
+		if ( isCubemap && originSet ) {
+			if ( numCubemaps >= tr.numCubemaps )
+				break;
+			cubemap_t *cubemap = &tr.cubemaps[numCubemaps];
+			Q_strncpyz( cubemap->name, name, MAX_QPATH );
+			VectorCopy( origin, cubemap->origin );
+			cubemap->parallaxRadius = parallaxRadius;
+			numCubemaps++;
+		}
+	}
+}
+
+static void R_AssignCubemapsToWorldSurfaces( world_t &worldData )
+{
+	for ( int i = 0; i < worldData.numsurfaces; i++ ) {
+		msurface_t *surf = &worldData.surfaces[i];
+		vec3_t surfOrigin;
+
+		if ( surf->cullinfo.type & CULLINFO_SPHERE ) {
+			VectorCopy( surf->cullinfo.localOrigin, surfOrigin );
+		} else if ( surf->cullinfo.type & CULLINFO_BOX ) {
+			surfOrigin[0] = ( surf->cullinfo.bounds[0][0] + surf->cullinfo.bounds[1][0] ) * 0.5f;
+			surfOrigin[1] = ( surf->cullinfo.bounds[0][1] + surf->cullinfo.bounds[1][1] ) * 0.5f;
+			surfOrigin[2] = ( surf->cullinfo.bounds[0][2] + surf->cullinfo.bounds[1][2] ) * 0.5f;
+		} else {
+			continue;
+		}
+
+		surf->cubemapIndex = R_CubemapForPoint( surfOrigin );
+	}
+}
+
+static void R_IssuePendingRenderCommands( void )
+{
+	if ( !tr.registered ) {
+		return;
+	}
+	R_IssueRenderCommands( qfalse );
+}
+
+static void R_RenderCubemapSide( int cubemapIndex, int cubemapSide )
+{
+	refdef_t refdef;
+	viewParms_t parms;
+
+	Com_Memset( &refdef, 0, sizeof( refdef ) );
+	VectorCopy( tr.cubemaps[cubemapIndex].origin, refdef.vieworg );
+	refdef.fov_x = 90;
+	refdef.fov_y = 90;
+	refdef.width = REF_CUBEMAP_SIZE;
+	refdef.height = REF_CUBEMAP_SIZE;
+
+	switch ( cubemapSide ) {
+		case 0:
+			VectorSet( refdef.viewaxis[0], 1, 0, 0 );
+			VectorSet( refdef.viewaxis[1], 0, 0, 1 );
+			VectorSet( refdef.viewaxis[2], 0, -1, 0 );
+			break;
+		case 1:
+			VectorSet( refdef.viewaxis[0], -1, 0, 0 );
+			VectorSet( refdef.viewaxis[1], 0, 0, -1 );
+			VectorSet( refdef.viewaxis[2], 0, -1, 0 );
+			break;
+		case 2:
+			VectorSet( refdef.viewaxis[0], 0, -1, 0 );
+			VectorSet( refdef.viewaxis[1], -1, 0, 0 );
+			VectorSet( refdef.viewaxis[2], 0, 0, -1 );
+			break;
+		case 3:
+			VectorSet( refdef.viewaxis[0], 0, 1, 0 );
+			VectorSet( refdef.viewaxis[1], -1, 0, 0 );
+			VectorSet( refdef.viewaxis[2], 0, 0, 1 );
+			break;
+		case 4:
+			VectorSet( refdef.viewaxis[0], 0, 0, 1 );
+			VectorSet( refdef.viewaxis[1], -1, 0, 0 );
+			VectorSet( refdef.viewaxis[2], 0, -1, 0 );
+			break;
+		case 5:
+			VectorSet( refdef.viewaxis[0], 0, 0, -1 );
+			VectorSet( refdef.viewaxis[1], 1, 0, 0 );
+			VectorSet( refdef.viewaxis[2], 0, -1, 0 );
+			break;
+	}
+
+	RE_BeginScene( &refdef );
+
+	Com_Memset( &parms, 0, sizeof( parms ) );
+	parms.viewportWidth = REF_CUBEMAP_SIZE;
+	parms.viewportHeight = REF_CUBEMAP_SIZE;
+	parms.portalView = PV_NONE;
+	parms.fovX = 90;
+	parms.fovY = 90;
+
+	VectorCopy( refdef.vieworg, parms.ori.origin );
+	VectorCopy( refdef.viewaxis[0], parms.ori.axis[0] );
+	VectorCopy( refdef.viewaxis[1], parms.ori.axis[1] );
+	VectorCopy( refdef.viewaxis[2], parms.ori.axis[2] );
+	VectorCopy( refdef.vieworg, parms.pvsOrigin );
+
+	parms.targetCube = &tr.cubemaps[cubemapIndex];
+	parms.targetCubeLayer = cubemapSide;
+
+	R_RenderView( &parms );
+	RE_EndScene();
+}
+
+static void R_RenderAllCubemaps( void )
+{
+	int frontEndMsec, backEndMsec;
+	const uint32_t maxCubemaps = (uint32_t)tr.numCubemaps;
+
+	for ( uint32_t i = 0; i < maxCubemaps; i++ ) {
+		if ( tr.cubemaps[i].prefiltered_image != NULL && tr.cubemaps[i].irradiance_image != NULL )
+			continue;
+
+		RE_BeginFrame( STEREO_CENTER );
+		for ( int j = 0; j < 6; j++ )
+			R_RenderCubemapSide( (int)i, j );
+
+		RE_ClearScene();
+		R_AddConvolveCubemapCmd( &tr.cubemaps[i], i );
+		R_IssuePendingRenderCommands();
+		RE_EndFrame( &frontEndMsec, &backEndMsec );
+	}
+}
+#endif
+
+static void R_SetSkyCubeForWorld( const world_t &world )
+{
+	tr.skyCubeImage = tr.emptyCubemap;
+	tr.skyCubeIsMap = qfalse;
+
+	if ( image_t *dfwCube = R_DfwGetSkyCube( &world ) ) {
+		tr.skyCubeImage = dfwCube;
+		tr.skyCubeIsMap = qtrue;
+		CL_RefPrintf( PRINT_ALL, "sky cubemap for reflections: %s (dfw)\n", dfwCube->imgName );
+	} else {
+		for ( int i = 0; i < world.numsurfaces; i++ ) {
+			const shader_t *sh = world.surfaces[i].shader;
+			if ( sh == NULL || !sh->isSky || sh->sky == NULL || sh->sky->cube == NULL )
+				continue;
+			tr.skyCubeImage = sh->sky->cube;
+			tr.skyCubeIsMap = qtrue;
+			CL_RefPrintf( PRINT_ALL, "sky cubemap for reflections: %s\n", sh->name );
+			break;
+		}
+	}
+
+	if ( !tr.skyCubeIsMap ) {
+		CL_RefPrintf( PRINT_ALL, "sky cubemap for reflections: none, liquids keep the constant\n" );
+	}
+
+	vk_update_sky_cube_descriptor();
+#ifdef VK_CUBEMAP
+	vk_convolve_sky_ibl( tr.skyCubeIsMap ? tr.skyCubeImage : NULL );
+#endif
+}
+
+static void R_ReportLiquids( void )
+{
+	int counts[LIQUID_NUM_TYPES] = { 0 };
+	int multiStage = 0;
+	int notFirst = 0;
+	int total = 0;
+
+	if ( !tr.world ) {
+		return;
+	}
+
+	for ( int i = 0; i < tr.world->numsurfaces; i++ ) {
+		const shader_t *shader = tr.world->surfaces[i].shader;
+		if ( !shader || shader->liquidType == LIQUID_NONE )
+			continue;
+		total++;
+		if ( shader->liquidType >= 0 && shader->liquidType < LIQUID_NUM_TYPES )
+			counts[shader->liquidType]++;
+		if ( shader->numUnfoggedPasses > 1 )
+			multiStage++;
+		if ( shader->liquidStage != 0 )
+			notFirst++;
+	}
+
+	if ( !total ) {
+		Com_Printf( "no liquid surfaces in this map\n" );
+		return;
+	}
+
+	if ( counts[LIQUID_SWAMP] > 0 ) {
+		Com_Printf( "liquid surfaces: %i water, %i slime, %i lava, %i falling, %i swamp; "
+			"%i multi-stage, %i taking a stage other than the first\n",
+			counts[LIQUID_WATER], counts[LIQUID_SLIME], counts[LIQUID_LAVA],
+			counts[LIQUID_FALL], counts[LIQUID_SWAMP], multiStage, notFirst );
+	} else {
+		Com_Printf( "liquid surfaces: %i water, %i slime, %i lava, %i falling; "
+			"%i multi-stage, %i taking a stage other than the first\n",
+			counts[LIQUID_WATER], counts[LIQUID_SLIME], counts[LIQUID_LAVA],
+			counts[LIQUID_FALL], multiStage, notFirst );
+	}
+}
+
+static void R_ReportFakeLightVolumes( void )
+{
+	int count = 0;
+	for ( int i = 0; i < tr.numShaders; i++ ) {
+		if ( tr.shaders[i]->fakeLightVolume ) {
+			count++;
+			if ( count <= 16 ) {
+				CL_RefPrintf( PRINT_DEVELOPER, "  light volume: %s\n", tr.shaders[i]->name );
+			}
+		}
+	}
+
+	CL_RefPrintf( PRINT_ALL, "fake light volumes: %i material(s), drawn: %s\n",
+		count, r_fakeLightVolumes->integer ? "yes" : "no" );
+}
+
+static void RE_LoadWorldMap_Actual( const char *name, world_t &worldData, int index )
+{
+	const int64_t df3Whole = Sys_Nanoseconds();
+
+	if ( tr.worldMapLoaded && !index ) {
+		Com_Error( ERR_DROP, "ERROR: attempted to redundantly load world map\n" );
+	}
+
+	if ( !index ) {
+		skyboxportal = 0;
+		tr.sunDirection[0] = 0.45f;
+		tr.sunDirection[1] = 0.3f;
+		tr.sunDirection[2] = 0.9f;
+		VectorNormalize( tr.sunDirection );
+		tr.worldMapLoaded = qtrue;
+		tr.world = NULL;
+		tr.mapLoading = qtrue;
+	}
+
+	if ( !R_TryLoadDfwWorldMap( name, worldData, index ) ) {
+		Com_Error( ERR_DROP, "RE_LoadWorldMap: native .dfw map not found for '%s'", name );
+		return;
+	}
+
+	if ( !index ) {
+#ifdef USE_VK_PBR
+	#ifdef VK_CUBEMAP
+		if ( r_cubeMapping->integer ) {
+			DF3_WORLD_TIME( "dfw ibl probes", R_DfwLoadIblProbes( worldData ) );
+
+			if ( !tr.numCubemaps )
+				DF3_WORLD_TIME( "environment json", R_LoadEnvironmentJson( worldData.baseName ) );
+
+			const char *cubemapEntities[] = {
+				"misc_cubemap",
+				"info_player_deathmatch",
+				"info_player_start",
+				"info_player_duel",
+				"info_player_intermission",
+			};
+
+			if ( !tr.numCubemaps ) {
+				for ( size_t i = 0; i < ARRAY_LEN( cubemapEntities ); i++ ) {
+					R_LoadCubemapEntities( cubemapEntities[i] );
+					if ( tr.numCubemaps )
+						break;
+				}
+			}
+
+			if ( tr.numCubemaps )
+				DF3_WORLD_TIME( "cubemaps", R_AssignCubemapsToWorldSurfaces( worldData ) );
+		}
+	#endif
+#endif
+		tr.world = &worldData;
+		tr.mapLoading = qfalse;
+	}
+#ifdef USE_VBO
+	DF3_WORLD_TIME( "world VBO", R_BuildWorldVBO( s_worldData.surfaces, s_worldData.numsurfaces ) );
+#endif
+#ifdef USE_VBO_SS
+	DF3_WORLD_TIME( "surface sprite VBO", R_BuildSurfaceSpritesVBO( worldData, index ) );
+#endif
+	R_DfwReleaseLightmapCpuCache( worldData );
+	if ( R_CachedMapImage() ) {
+		R_ReleaseCachedMapImage();
+	}
+	tr_worldWholeNs += Sys_Nanoseconds() - df3Whole;
+}
+
+void RE_LoadWorldMap( const char *name )
+{
+	R_SetUsingCachedMap( qtrue );
+	RE_LoadWorldMap_Actual( name, s_worldData, 0 );
+
+#ifdef VK_CUBEMAP
+	if ( vk.cubemapActive && tr.numCubemaps )
+		R_RenderAllCubemaps();
+#endif
+
+	R_SetUsingCachedMap( qfalse );
+
+	R_ReportFakeLightVolumes();
+#ifdef USE_VK_PBR
+	R_ReportMaterialMaps();
+#endif
+	R_ReportLiquids();
+	R_SetSkyCubeForWorld( s_worldData );
+	vk_set_clearcolor();
 }

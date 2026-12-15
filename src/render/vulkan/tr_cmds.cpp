@@ -850,10 +850,6 @@ void RE_BeginFrame( stereoFrame_t stereoFrame ) {
 	// load will read the cvar itself.
 	if ( r_subdivisions->modified ) {
 		r_subdivisions->modified = qfalse;
-
-		if ( tr.world ) {
-			R_ReTessellateWorld();
-		}
 	}
 
 	// THE SAMPLERS RUNG, and it is the cheapest one on this ladder that is not
