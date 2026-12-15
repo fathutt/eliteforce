@@ -3904,6 +3904,8 @@ over everything, because the console is what is read when the rest has failed.
 // momentary thing the player has asked for; it may cover a corner of the
 // display while it is up, and it must not cover the menu or the console.
 #define RML_Z_SELECT	"-90"
+// ABOVE the HUD and selector, BELOW pause menus and console (UI-08).
+#define RML_Z_SUBTITLES	"-80"
 
 /*
 =================
@@ -5565,6 +5567,12 @@ static Rml::ElementDocument	*rml_hud;
 static qboolean				rml_hud_tried;
 static Rml::ElementDocument	*rml_select;
 static qboolean				rml_select_tried;
+static Rml::ElementDocument	*rml_subtitles;
+static qboolean				rml_subtitles_tried;
+static std::string			rml_sub_speaker;
+static std::string			rml_sub_text;
+static qboolean				rml_sub_inCamera = qfalse;
+static qboolean				rml_sub_dirty = qfalse;
 
 // EVERY DOCUMENT POINTER GOES WHEN ITS CONTEXT DOES, and these were the ones
 // that did not. The display and the selector arrived after the list in
@@ -5580,6 +5588,9 @@ static void CL_RmlForgetLaterDocuments( void )
 	rml_hud_tried = qfalse;
 	rml_select = NULL;
 	rml_select_tried = qfalse;
+	rml_subtitles = NULL;
+	rml_subtitles_tried = qfalse;
+	rml_sub_dirty = qtrue;
 }
 
 typedef struct hudTrace_s
@@ -6030,6 +6041,59 @@ static void CL_RmlCheckLanguageReload( void )
 	CL_RmlLocaliseTree( rml_hud );
 }
 
+qboolean CL_RmlSetSubtitle( const char *speaker, const char *text, qboolean inCamera )
+{
+	if ( !rml_active ) {
+		return qfalse;
+	}
+	if ( rml_subtitles_tried && !rml_subtitles ) {
+		return qfalse;
+	}
+	rml_sub_speaker = speaker ? speaker : "";
+	rml_sub_text = text ? text : "";
+	rml_sub_inCamera = inCamera ? qtrue : qfalse;
+	rml_sub_dirty = qtrue;
+	return qtrue;
+}
+
+static void CL_RmlSubtitles( void )
+{
+	if ( !rml_subtitles && !rml_subtitles_tried ) {
+		const char *path = CL_RmlDocumentFor( "rml/subtitles.rml" );
+		rml_subtitles_tried = qtrue;
+		if ( path && path[0] ) {
+			rml_subtitles = rml_context->LoadDocument( path );
+		}
+		if ( !rml_subtitles ) {
+			return;
+		}
+		rml_subtitles->SetProperty( "z-index", RML_Z_SUBTITLES );
+		rml_sub_dirty = qtrue;
+	}
+
+	if ( !rml_subtitles ) {
+		return;
+	}
+
+	if ( rml_sub_dirty ) {
+		rml_sub_dirty = qfalse;
+		rml_subtitles->SetClass( "in-camera", rml_sub_inCamera != qfalse );
+		if ( Rml::Element *sp = rml_subtitles->GetElementById( "sub-speaker" ) ) {
+			sp->SetClass( "hidden", rml_sub_speaker.empty() );
+			sp->SetInnerRML( CL_RmlEsc( rml_sub_speaker.c_str() ) );
+		}
+		CL_RmlSetText( rml_subtitles, "sub-text", rml_sub_text.c_str() );
+	}
+
+	if ( rml_sub_text.empty() ) {
+		if ( rml_subtitles->IsVisible() ) {
+			rml_subtitles->Hide();
+		}
+	} else if ( !rml_subtitles->IsVisible() ) {
+		rml_subtitles->Show();
+	}
+}
+
 void CL_RmlFrame( void )
 {
 	CL_RmlCheckLanguageReload();
@@ -6054,6 +6118,7 @@ void CL_RmlFrame( void )
 	// whose numbers mean nothing yet.
 	const qboolean wantHud = ( cl_hud && cl_hud->integer &&
 		cls.state == CA_ACTIVE && cl.frame.valid ) ? qtrue : qfalse;
+	const qboolean wantSubtitles = ( cls.state == CA_ACTIVE && !rml_sub_text.empty() ) ? qtrue : qfalse;
 
 	// THE CONSOLE GOING AWAY IS NOTICED HERE, ABOVE THE EARLY RETURN, and that
 	// placement is the whole of a defect that made the game unplayable.
@@ -6089,6 +6154,20 @@ void CL_RmlFrame( void )
 		rml_select = NULL;
 		rml_select_tried = qfalse;
 	}
+	if ( cls.state != CA_ACTIVE ) {
+		if ( !rml_sub_text.empty() || !rml_sub_speaker.empty() ) {
+			rml_sub_speaker.clear();
+			rml_sub_text.clear();
+			rml_sub_dirty = qtrue;
+		}
+		if ( rml_subtitles ) {
+			rml_subtitles->Close();
+			rml_subtitles = NULL;
+			rml_subtitles_tried = qfalse;
+		}
+	} else if ( !wantSubtitles && rml_subtitles && rml_subtitles->IsVisible() ) {
+		rml_subtitles->Hide();
+	}
 	if ( !wantInspector && rml_inspector ) {
 		rml_inspector->Close();
 		rml_inspector = NULL;
@@ -6102,7 +6181,7 @@ void CL_RmlFrame( void )
 	CL_RmlFlushDirty();
 
 	if ( !rml_active ||
-		( !wantTest && !wantInspector && !wantMenu && !wantConsole && !wantHud ) ) {
+		( !wantTest && !wantInspector && !wantMenu && !wantConsole && !wantHud && !wantSubtitles ) ) {
 		return;
 	}
 
@@ -6160,6 +6239,10 @@ void CL_RmlFrame( void )
 		// part of it, and a player who has turned the display off has not
 		// asked to keep one corner of it.
 		CL_RmlSelect();
+	}
+
+	if ( wantSubtitles ) {
+		CL_RmlSubtitles();
 	}
 
 	if ( wantInspector ) {
@@ -6279,6 +6362,7 @@ qboolean CL_RmlHotReloadStyle( const char *vfsPath )
 	Rml::ElementDocument *docs[] = {
 		rml_hud,
 		rml_select,
+		rml_subtitles,
 		rml_menu,
 		rml_inspector,
 		rml_console,
@@ -6324,6 +6408,9 @@ qboolean CL_RmlHotReloadDocument( const char *vfsPath )
 	}
 	if ( !Q_stricmp( vfsPath, "rml/select.rml" ) ) {
 		rml_select_tried = qfalse;
+	}
+	if ( !Q_stricmp( vfsPath, "rml/subtitles.rml" ) ) {
+		rml_subtitles_tried = qfalse;
 	}
 
 	int reloaded = 0;
@@ -6405,6 +6492,21 @@ qboolean CL_RmlHotReloadDocument( const char *vfsPath )
 		++reloaded;
 	}
 
+	if ( rml_subtitles && !Q_stricmp( rml_subtitles->GetSourceURL().c_str(), vfsPath ) ) {
+		Rml::ElementDocument *next = CL_RmlLoadCandidateDoc( vfsPath );
+		if ( !next ) {
+			return qfalse;
+		}
+		rml_subtitles->Close();
+		rml_subtitles = next;
+		rml_subtitles->SetProperty( "z-index", RML_Z_SUBTITLES );
+		rml_sub_dirty = qtrue;
+		if ( !rml_sub_text.empty() ) {
+			rml_subtitles->Show();
+		}
+		++reloaded;
+	}
+
 	if ( rml_connect && !Q_stricmp( rml_connect->GetSourceURL().c_str(), vfsPath ) ) {
 		Rml::ElementDocument *next = CL_RmlLoadCandidateDoc( vfsPath );
 		if ( !next ) {
@@ -6457,6 +6559,7 @@ qboolean CL_RmlHotReloadDocument( const char * ) { return qfalse; }
 void CL_RmlReleaseTextures( void ) {}
 qboolean CL_RmlConnect( void ) { return qfalse; }
 void CL_RmlConnectDone( void ) {}
+qboolean CL_RmlSetSubtitle( const char *, const char *, qboolean ) { return qfalse; }
 
 // Says so, rather than saying nothing.
 //

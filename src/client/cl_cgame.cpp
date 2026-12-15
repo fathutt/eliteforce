@@ -1092,6 +1092,9 @@ Ghoul2 Insert End
 		// language up front. See UI_SP_Register.
 		return 1;
 
+	case CG_RML_SETSUBTITLE:
+		return CL_RmlSetSubtitle( (const char *)VMA(1), (const char *)VMA(2), (qboolean)args[3] );
+
 	default:
 		Com_Error( ERR_DROP, "Bad cgame system trap: %ld", (long int) args[0] );
 	}

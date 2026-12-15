@@ -103,6 +103,10 @@ qboolean CL_RmlConnect( void );
 qboolean CL_RmlIsFullscreen( void );
 void CL_RmlConnectDone( void );
 
+// Subtitle overlay (UI-08): sets or clears the RmlUi subtitle document.
+// Returns qtrue when RmlUi handled the subtitle; qfalse falls back to legacy captions.
+qboolean CL_RmlSetSubtitle( const char *speaker, const char *text, qboolean inCamera );
+
 // The document standing in for the old menu, by path, or empty. Read by the
 // screen: while it is set the old menu system does not draw, because two
 // screens on top of each other is not a transitional state.

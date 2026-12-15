@@ -3,6 +3,7 @@
 Copyright (C) 2000 - 2013, Raven Software, Inc.
 Copyright (C) 2001 - 2013, Activision, Inc.
 Copyright (C) 2013 - 2015, OpenJK contributors
+Copyright (C) 2026, DF3 Engine contributors
 
 This file is part of the OpenJK source code.
 
@@ -26,31 +27,25 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "core/q_shared.h"
 
+namespace dfo_anim { struct Clip; }
 
-// ROFF Defines (loaded from .dfo kClipRoff animation clips, MDL-05)
+
+// ROFF Defines (loaded directly as .dfo kClipRoff animation clips, MDL-05 / MDL-07)
 //-------------------
 #define MAX_ROFFS			128
 #define ROFF_SAMPLE_RATE	20
 
-typedef struct move_rotate2_s
-{
-	vec3_t	origin_delta;
-	vec3_t	rotate_delta;
-	int		mStartNote, mNumNotes;		// note track info
-} move_rotate2_t;
-
-// a precached ROFF list
+// a precached ROFF clip entry
 //-------------------------
 typedef struct roff_list_s
 {
-	int		type;			// always 2 (.dfo kClipRoff)
-	char	*fileName;		// roff key
-	int		frames;			// number of roff entries
-	void	*data;			// move_rotate2_t list
-	int64_t	mFrameTime;		// frame time in us
-	float	mLerp;			// Lerp rate (FPS)
-	int		mNumNoteTracks;
-	char	**mNoteTrackIndexes;
+	int					type;			// always 2 (.dfo kClipRoff)
+	char				*fileName;		// roff key
+	int					frames;			// key segment count (for debug / save compat)
+	dfo_anim::Clip		*clip;			// owned single-node clip sampled continuously (MDL-07)
+	int64_t				mFrameTime;		// nominal frame time in us
+	int64_t				mDurationUs;	// total clip duration in us
+	float				mLerp;			// nominal FPS
 } roff_list_t;
 
 extern roff_list_t roffs[];
@@ -60,5 +55,6 @@ extern int num_roffs;
 //-------------------------
 int		G_LoadRoff( const char *fileName );
 void	G_Roff( gentity_t *ent );
+void	G_FreeRoffs( void );
 
 #endif

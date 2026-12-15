@@ -65,6 +65,7 @@ public:
 	void CameraFade(const float srcRgb[3], float srcA, const float dstRgb[3], float dstA, float durationMs) override;
 	void CameraPath(const std::string& name) override;
 	void CameraShake(float intensity, int durationMs) override;
+	void CameraDof(float focusDist, float focusRange, float aperture, float maxBlur, float durationMs) override;
 
 	void PrecacheRoff(const std::string& name) override;
 	void PrecacheSound(const std::string& name) override;

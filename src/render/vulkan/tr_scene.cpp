@@ -554,6 +554,11 @@ void RE_BeginScene( const refdef_t *fd ) {
 	// cannot disagree with itself. RE_ClearScene clears the flag once a frame.
 	tr.refdef.rdflags = fd->rdflags;
 
+	// CAM-01: hard editorial cut snaps auto-exposure immediately instead of ramping from previous shot.
+	if ( ( fd->rdflags & RDF_CAMERA_CUT ) && !( fd->rdflags & RDF_NOWORLDMODEL ) ) {
+		vk.tonemap.exposure_known = qfalse;
+	}
+
 	if ( tr.refdef.doLAGoggles ) {
 		tr.refdef.rdflags |= ( RDF_doLAGoggles | RDF_doFullbright );
 	}

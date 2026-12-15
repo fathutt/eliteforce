@@ -8976,6 +8976,18 @@ void	CDf3GameInterface::CameraZoom( float fov, float duration )
 	CGCam_Zoom( fov, DF3_MsFToUs( duration ) );
 }
 
+void	CDf3GameInterface::CameraDof( float focusDist, float focusRange, float aperture, float maxBlur, float duration )
+{
+	if ( maxBlur <= 0.0f )
+	{
+		CGCam_ClearDoF();
+	}
+	else
+	{
+		CGCam_SetDoF( focusDist, focusRange, aperture, maxBlur, DF3_MsFToUs( duration ) );
+	}
+}
+
 void	CDf3GameInterface::CameraRoll( float angle, float duration )
 {
 	CGCam_Roll( angle, DF3_MsFToUs( duration ) );

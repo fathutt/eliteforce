@@ -28,6 +28,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "cgame/common_headers.h"
 
 #include "cgame/cg_media.h"
+#include "cgame/cam_spline.h"
 #include "cgame/FxScheduler.h"
 #include "sim/wp_saber.h"
 #include "sim/g_vehicles.h"
@@ -328,6 +329,23 @@ void CG_CalcVrect (void) {
 
 	// Refresh glconfig so live fullscreen/window/supersample resizes resize the 3D viewport.
 	cgi_GetGlconfig( &cgs.glconfig );
+
+	// CIN-02: on windows wider than 16:9 during a cinematic, narrow cg.refdef itself
+	// to 16:9 (animated by bar_height progress) rather than drawing bars over a full-width render.
+	if ( client_camera.bar_alpha > 0.0f )
+	{
+		const float progress = ( BAR_RATIO > 0.0f ) ? ( client_camera.bar_height / BAR_RATIO ) : 0.0f;
+		const df3_cam::ViewportRect vp = df3_cam::ComputeLetterboxViewport(
+			cgs.glconfig.vidWidth, cgs.glconfig.vidHeight, progress );
+		if ( vp.sideBars && vp.width > 0 && vp.height > 0 )
+		{
+			cg.refdef.x = vp.x;
+			cg.refdef.y = vp.y;
+			cg.refdef.width = vp.width;
+			cg.refdef.height = vp.height;
+			return;
+		}
+	}
 
 	cg.refdef.width = cgs.glconfig.vidWidth * size * 0.01;
 	cg.refdef.width &= ~1;
@@ -1302,7 +1320,10 @@ qboolean CG_CalcFOVFromX( float fov_x )
 		// Based on LordHavoc's code for Darkplaces
 		// http://www.quakeworld.nu/forum/topic/53/what-does-your-qw-look-like/page/30
 		const float baseAspect = 0.75f; // 3/4
-		const float aspect = (float)cgs.glconfig.vidWidth/(float)cgs.glconfig.vidHeight;
+		// CIN-02: use the active refdef viewport aspect (narrowed to 16:9 on ultrawide cinematics).
+		const float aspect = ( cg.refdef.width > 0 && cg.refdef.height > 0 )
+			? ( (float)cg.refdef.width / (float)cg.refdef.height )
+			: ( (float)cgs.glconfig.vidWidth / (float)cgs.glconfig.vidHeight );
 		const float desiredFov = fov_x;
 
 		fov_x = atan( tan( desiredFov*M_PI / 360.0f ) * baseAspect*aspect )*360.0f / M_PI;

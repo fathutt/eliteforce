@@ -220,7 +220,7 @@ df3_add_cxx_test(snd_openal_test       ASAN CXX_STD 20
 	SOURCES
 		snd_openal_test.cpp
 		"${CMAKE_SOURCE_DIR}/src/platform/openal/al_sound.cpp"
-	INCLUDES "${CMAKE_SOURCE_DIR}/src"
+	INCLUDES "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/src/game/common"
 	LIBS OpenAL::OpenAL
 	ARGS "--null"
 )
@@ -448,7 +448,7 @@ df3_add_cxx_test(cl_options_test       ASAN_NOWERROR CXX_STD 20
 	SOURCES
 		cl_options_test.cpp
 		"${CMAKE_SOURCE_DIR}/src/client/cl_options.cpp"
-	INCLUDES "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/src/core"
+	INCLUDES "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/src/game/common" "${CMAKE_SOURCE_DIR}/src/core"
 	DEFINES ${_df3_test_arch_def} DF3_ENGINE
 )
 df3_add_cxx_test(thirdperson_orbit_test ASAN CXX_STD 20
@@ -559,6 +559,16 @@ if(BuildBake)
 		LIBS df3_bake_lib
 	)
 endif()
+
+df3_add_cxx_test(cam_spline_test       ASAN CXX_STD 20
+	SOURCES
+		cam_spline_test.cpp
+		"${CMAKE_SOURCE_DIR}/src/game/common/cgame/cam_spline.cpp"
+		"${CMAKE_SOURCE_DIR}/src/asset/dfo_anim.cpp"
+		"${CMAKE_SOURCE_DIR}/src/asset/dfo_df3.cpp"
+		"${CMAKE_SOURCE_DIR}/src/asset/dfo.cpp"
+	INCLUDES "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/src/game/common"
+)
 
 add_custom_target(df3_unit_tests DEPENDS ${DF3_UNIT_TEST_TARGETS})
 

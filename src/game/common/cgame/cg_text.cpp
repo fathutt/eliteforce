@@ -25,6 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // game modules and a bare name asks for a copy that sits beside it. CI-27.
 #include "cgame/cg_local.h"
 #include "cgame/cg_media.h"
+#include "cgame/cam_spline.h"
 
 
 //int precacheWav_i;	// Current high index of precacheWav array
@@ -57,11 +58,17 @@ float	gfAdvanceHack = 0.0f;	// MUST default to this
 int		giLinesOutput;			// only read by Academy's mission briefing
 extern int giScrollTextPixelWidth;
 
+static qboolean	s_rmlSubtitleActive = qfalse;
+static int64_t	s_rmlSubtitleEndUs  = 0;
+
 void CG_ResetTextState( void )
 {
 	gfAdvanceHack = 0.0f;
 	giLinesOutput = 0;
 	giScrollTextPixelWidth = SCREEN_WIDTH;
+	s_rmlSubtitleActive = qfalse;
+	s_rmlSubtitleEndUs = 0;
+	cgi_Rml_SetSubtitle( "", "", qfalse );
 }
 
 const char *CG_DisplayBoxedText(int iBoxX, int iBoxY, int iBoxWidth, int iBoxHeight,
@@ -195,6 +202,12 @@ CAPTION TEXT
 void CG_CaptionTextStop(void)
 {
 	cg.captionTextTime = 0;
+	if ( s_rmlSubtitleActive )
+	{
+		s_rmlSubtitleActive = qfalse;
+		s_rmlSubtitleEndUs = 0;
+		cgi_Rml_SetSubtitle( "", "", qfalse );
+	}
 }
 
 // try and get the correct StripEd text (with retry) for a given reference...
@@ -387,6 +400,21 @@ void CG_CaptionText( const char *str, int sound )
 
 	cg.scrollTextTime = 0;	// No scrolling during captions
 
+	// UI-08: route subtitle through RmlUi layer (responsive word-wrap + speaker label,
+	// no 640x480 hardcoding). Falls back to legacy bitmap draw if RmlUi is unavailable.
+	{
+		const df3_cam::FormattedSubtitle fmt = df3_cam::FormatSubtitle( text, str, 0 );
+		s_rmlSubtitleActive = cgi_Rml_SetSubtitle(
+			fmt.speaker.c_str(),
+			fmt.text.c_str(),
+			in_camera ? qtrue : qfalse );
+		if ( s_rmlSubtitleActive )
+		{
+			const int holdMs = ( iPlayingTimeMS > 1800 ) ? iPlayingTimeMS : 1800;
+			s_rmlSubtitleEndUs = cg.time + DF3_MsToUs( holdMs );
+		}
+	}
+
 	//Echo to console in dev mode
 	if ( cg_developer.integer )
 	{
@@ -406,13 +434,22 @@ void CG_DrawCaptionText(void)
 		return;
 	}
 
-	const float fFontScale = cgi_Language_IsAsian() ? 0.8f : 1.0f;
-
 	if (cg_skippingcin.integer != 0)
 	{
-		cg.captionTextTime = 0;
+		CG_CaptionTextStop();
 		return;
 	}
+
+	if ( s_rmlSubtitleActive )
+	{
+		if ( cg.time >= s_rmlSubtitleEndUs )
+		{
+			CG_CaptionTextStop();
+		}
+		return;
+	}
+
+	const float fFontScale = cgi_Language_IsAsian() ? 0.8f : 1.0f;
 
 	if ( cg.captionNextTextTime < cg.time )
 	{
@@ -600,7 +637,7 @@ void CG_ScrollText( const char *str, int iPixelWidth )
 		}
 	}
 
-	cg.captionTextTime = 0;		// No captions during scrolling
+	CG_CaptionTextStop();		// No captions during scrolling
 	cgi_Z_Free(psText);
 }
 

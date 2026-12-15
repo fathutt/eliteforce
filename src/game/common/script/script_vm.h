@@ -114,7 +114,8 @@ enum class BuiltinId : uint8_t
 	CameraDistance,
 	CameraFade,
 	CameraPath,
-	CameraShake
+	CameraShake,
+	CameraDof
 };
 
 enum class OpCode : uint8_t
@@ -261,6 +262,7 @@ public:
 	virtual void CameraFade(const float srcRgb[3], float srcA, const float dstRgb[3], float dstA, float durationMs) = 0;
 	virtual void CameraPath(const std::string& name) = 0;
 	virtual void CameraShake(float intensity, int durationMs) = 0;
+	virtual void CameraDof(float focusDist, float focusRange, float aperture, float maxBlur, float durationMs) { (void)focusDist; (void)focusRange; (void)aperture; (void)maxBlur; (void)durationMs; }
 
 	virtual void PrecacheRoff(const std::string& name) = 0;
 	virtual void PrecacheSound(const std::string& name) = 0;

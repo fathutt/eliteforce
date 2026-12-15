@@ -160,6 +160,7 @@ constexpr BuiltinSpec kBuiltins[] = {
 	{"camera_fade", BuiltinId::CameraFade, 5, 5, 0},
 	{"camera_path", BuiltinId::CameraPath, 1, 1, 1},
 	{"camera_shake", BuiltinId::CameraShake, 2, 2, 0},
+	{"camera_dof", BuiltinId::CameraDof, 0, 5, 0},
 };
 
 const BuiltinSpec* FindBuiltin(const std::string& name)
@@ -2378,6 +2379,25 @@ bool Vm::ExecuteBuiltin(EntityState& ent, Frame& frame, const Program& prog, con
 			                    static_cast<int>(std::llround(args[1].AsFloat() * 1000.0)));
 			pushRet(Value::MakeNone());
 			return true;
+
+		case BuiltinId::CameraDof:
+		{
+			if (args.size() < 4)
+			{
+				m_host->CameraDof(0.0f, 0.0f, 0.0f, 0.0f, 0.0f);
+			}
+			else
+			{
+				const float durMs = (args.size() >= 5) ? static_cast<float>(args[4].AsFloat() * 1000.0) : 0.0f;
+				m_host->CameraDof(static_cast<float>(args[0].AsFloat()),
+				                  static_cast<float>(args[1].AsFloat()),
+				                  static_cast<float>(args[2].AsFloat()),
+				                  static_cast<float>(args[3].AsFloat()),
+				                  durMs);
+			}
+			pushRet(Value::MakeNone());
+			return true;
+		}
 	}
 	return false;
 }

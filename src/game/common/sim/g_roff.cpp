@@ -69,6 +69,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "sim/g_roff.h"
 #include "sim/Q3_Interface.h"
 #include "cgame/cg_local.h"
+#include "cgame/cam_spline.h"
 #include "sim/g_functions.h"
 #include "asset/dfo_anim.h"
 
@@ -88,6 +89,7 @@ qboolean g_bCollidableRoffs = qfalse;
 
 void G_ResetRoffs( void )
 {
+	G_FreeRoffs();
 	memset( roffs, 0, sizeof( roffs ) );
 	num_roffs = 0;
 	g_bCollidableRoffs = qfalse;
@@ -407,7 +409,9 @@ defaultoffsetposition:
 				goto functionend;
 			}
 
-			// Start the ROFF from the beginning
+			// Start the ROFF from the beginning (MDL-07: refresh start pose & reset continuous clock)
+			VectorCopy( ent->currentOrigin, ent->pos1 );
+			VectorCopy( ent->currentAngles, ent->pos2 );
 			ent->roff_ctr = 0;
 
 			// Let the ROFF playing start
@@ -421,8 +425,8 @@ defaultoffsetposition:
 				Com_Printf(S_COLOR_GREEN "NoteTrack:  \"%s\"\n", notetrack);
 			}
 
-			// Re-apply the ROFF
-			G_Roff(ent);
+			// Re-apply the ROFF on next tick (avoid recursive re-entry at t=0)
+			return;
 		}
 		else if (strcmp(argument, "sfx") == 0)
 		{
@@ -521,46 +525,29 @@ functionend:
 // Deletes all .ROF files from memory
 //-------------------------------------------------------
 
+// Runtime continuous playback state per entity (kept outside gentity_t so save format stays unchanged, MDL-07).
+struct entRoffRuntime_t
+{
+	int64_t	startTimeUs;
+	float	lastSampleSec;
+	vec3_t	startOrigin;
+	vec3_t	startAngles;
+	int		roffId;
+	bool	active;
+};
+
+static entRoffRuntime_t s_entRoff[MAX_GENTITIES];
+
 static void G_FreeRoff(int index)
 {
-	if(roffs[index].mNumNoteTracks) {
-		delete [] roffs[index].mNoteTrackIndexes[0];
-		delete [] roffs[index].mNoteTrackIndexes;
+	if ( roffs[index].clip )
+	{
+		delete roffs[index].clip;
+		roffs[index].clip = nullptr;
 	}
 }
 
-
-// Extract Quake Euler angles (pitch, yaw, roll in degrees) from a unit quaternion
-// representing Rz(yaw) * Ry(pitch) * Rx(roll) (matches AnglesToAxis / RofToGlb).
-static void QuatToQuakeEulerDeg( const float q[4], vec3_t outDeg )
-{
-	const float x = q[0], y = q[1], z = q[2], w = q[3];
-	const float r00 = 1.0f - 2.0f * ( y * y + z * z );
-	const float r01 = 2.0f * ( x * y - w * z );
-	const float r10 = 2.0f * ( x * y + w * z );
-	const float r11 = 1.0f - 2.0f * ( x * x + z * z );
-	const float r20 = 2.0f * ( x * z - w * y );
-	const float r21 = 2.0f * ( y * z + w * x );
-	const float r22 = 1.0f - 2.0f * ( x * x + y * y );
-
-	constexpr float kRadToDeg = 180.0f / 3.14159265358979323846f;
-	const float sp = std::clamp( -r20, -1.0f, 1.0f );
-	const float pitch = std::asin( sp );
-	if ( std::fabs( std::cos( pitch ) ) > 1e-5f )
-	{
-		outDeg[PITCH] = pitch * kRadToDeg;
-		outDeg[YAW]   = std::atan2( r10, r00 ) * kRadToDeg;
-		outDeg[ROLL]  = std::atan2( r21, r22 ) * kRadToDeg;
-	}
-	else
-	{
-		outDeg[PITCH] = pitch * kRadToDeg;
-		outDeg[YAW]   = std::atan2( -r01, r11 ) * kRadToDeg;
-		outDeg[ROLL]  = 0.0f;
-	}
-}
-
-static qboolean G_InitRoffFromDfoClip( const char *keyName, const dfo_anim::Clip &clip )
+static qboolean G_InitRoffFromDfoClip( const char *keyName, dfo_anim::Clip &&clip )
 {
 	if ( clip.tracks.empty() )
 		return qfalse;
@@ -575,93 +562,19 @@ static qboolean G_InitRoffFromDfoClip( const char *keyName, const dfo_anim::Clip
 	if ( count <= 0 )
 		return qfalse;
 
-	const bool hasT = ( tr.t.size() >= nKeys * 3 );
-	const bool hasQ = ( tr.q.size() >= nKeys * 4 );
-
 	const float fps = ( clip.fps > 0.0f ) ? clip.fps : 20.0f;
 	const int frameTimeMs = std::max( 1, (int)std::lround( 1000.0f / fps ) );
+	const float durSec = ( clip.duration > 0.0f )
+		? clip.duration
+		: std::max( 0.001f, tr.times.back() - tr.times.front() );
 
-	move_rotate2_t *mem = (move_rotate2_t *)G_Alloc( count * sizeof( move_rotate2_t ) );
-	if ( !mem )
-		return qfalse;
-
-	roffs[num_roffs].fileName = G_NewString( keyName );
-	roffs[num_roffs].type = 2;
-	roffs[num_roffs].frames = count;
-	roffs[num_roffs].data = mem;
-	roffs[num_roffs].mFrameTime = DF3_MsToUs( frameTimeMs );
-	roffs[num_roffs].mLerp = fps;
-	roffs[num_roffs].mNumNoteTracks = 0;
-	roffs[num_roffs].mNoteTrackIndexes = NULL;
-
-	static const float kIdQuat[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
-	vec3_t prevEuler;
-	QuatToQuakeEulerDeg( hasQ ? &tr.q[0] : kIdQuat, prevEuler );
-	for ( int i = 0; i < count; i++ )
-	{
-		const size_t i0 = (size_t)i;
-		const size_t i1 = i0 + 1;
-		vec3_t curEuler;
-		QuatToQuakeEulerDeg( hasQ ? &tr.q[i1 * 4] : kIdQuat, curEuler );
-
-		if ( hasT )
-		{
-			mem[i].origin_delta[0] = tr.t[i1 * 3 + 0] - tr.t[i0 * 3 + 0];
-			mem[i].origin_delta[1] = tr.t[i1 * 3 + 1] - tr.t[i0 * 3 + 1];
-			mem[i].origin_delta[2] = tr.t[i1 * 3 + 2] - tr.t[i0 * 3 + 2];
-		}
-		else
-		{
-			VectorClear( mem[i].origin_delta );
-		}
-
-		mem[i].rotate_delta[0] = AngleSubtract( curEuler[0], prevEuler[0] );
-		mem[i].rotate_delta[1] = AngleSubtract( curEuler[1], prevEuler[1] );
-		mem[i].rotate_delta[2] = AngleSubtract( curEuler[2], prevEuler[2] );
-
-		mem[i].mStartNote = -1;
-		mem[i].mNumNotes = 0;
-		VectorCopy( curEuler, prevEuler );
-	}
-
-	if ( !clip.notes.empty() )
-	{
-		std::vector<std::vector<std::string>> notesByFrame( (size_t)count );
-		int totalNotes = 0;
-		size_t totalBytes = 0;
-		for ( const auto &ev : clip.notes )
-		{
-			if ( ev.text.empty() )
-				continue;
-			const int fIdx = std::clamp( (int)std::lround( ev.time * fps ), 0, count - 1 );
-			notesByFrame[(size_t)fIdx].push_back( ev.text );
-			totalNotes++;
-			totalBytes += ev.text.size() + 1;
-		}
-		if ( totalNotes > 0 )
-		{
-			roffs[num_roffs].mNumNoteTracks = totalNotes;
-			roffs[num_roffs].mNoteTrackIndexes = new char *[totalNotes];
-			char *buf = new char[totalBytes];
-			char *dst = buf;
-			int idx = 0;
-			for ( int f = 0; f < count; f++ )
-			{
-				const auto &fn = notesByFrame[(size_t)f];
-				if ( fn.empty() )
-					continue;
-				mem[f].mStartNote = idx;
-				mem[f].mNumNotes = (int)fn.size();
-				for ( const std::string &txt : fn )
-				{
-					memcpy( dst, txt.c_str(), txt.size() + 1 );
-					roffs[num_roffs].mNoteTrackIndexes[idx++] = dst;
-					dst += txt.size() + 1;
-				}
-			}
-		}
-	}
-
+	roffs[num_roffs].fileName    = G_NewString( keyName );
+	roffs[num_roffs].type        = 2;
+	roffs[num_roffs].frames      = count;
+	roffs[num_roffs].clip        = new dfo_anim::Clip( std::move( clip ) );
+	roffs[num_roffs].mFrameTime  = DF3_MsToUs( frameTimeMs );
+	roffs[num_roffs].mDurationUs = std::max<int64_t>( 1, (int64_t)std::llround( (double)durSec * 1000000.0 ) );
+	roffs[num_roffs].mLerp       = fps;
 	return qtrue;
 }
 
@@ -740,7 +653,7 @@ int G_LoadRoff( const char *fileName )
 	{
 		Com_Printf( S_COLOR_RED"Invalid ROFF .dfo '%s': %s\n", openedPath, err.c_str() );
 	}
-	else if ( G_InitRoffFromDfoClip( key, clip ) )
+	else if ( G_InitRoffFromDfoClip( key, std::move( clip ) ) )
 	{
 		roff_id = ++num_roffs;
 	}
@@ -760,13 +673,15 @@ void G_FreeRoffs(void)
 		G_FreeRoff(num_roffs - 1);
 		num_roffs--;
 	}
+	memset( s_entRoff, 0, sizeof( s_entRoff ) );
 }
 
 
 //-------------------------------------------------------
 // G_Roff
 //
-// Handles applying the roff data to the specified ent
+// Continuously samples the entity's .dfo kClipRoff animation clip
+// every server tick (MDL-07 / ANI-03: no 100 ms stepping).
 //-------------------------------------------------------
 
 void G_Roff( gentity_t *ent )
@@ -777,126 +692,131 @@ void G_Roff( gentity_t *ent )
 	}
 
 	if ( ent->next_roff_time > level.time )
-	{// either I don't think or it's just not time to have me think yet
+	{
 		return;
 	}
 
 	const int roff_id = G_LoadRoff( ent->roff );
-
 	if ( !roff_id )
-	{	// Couldn't cache this rof
+	{
 		return;
 	}
 
-	// The ID is one higher than the array index
-	const roff_list_t *  roff	= &roffs[ roff_id - 1 ];
-	vec3_t	org, ang;
-
-	move_rotate2_t	*data	= &((move_rotate2_t *)roff->data)[ ent->roff_ctr ];
-	VectorCopy( data->origin_delta, org );
-	VectorCopy( data->rotate_delta, ang );
-
-	if ( data->mStartNote != -1 )
+	const roff_list_t *roff = &roffs[ roff_id - 1 ];
+	if ( !roff->clip )
 	{
-		for ( int n = 0; n < data->mNumNotes; n++ )
+		return;
+	}
+
+	const int entNum = ent->s.number;
+	if ( entNum < 0 || entNum >= MAX_GENTITIES )
+	{
+		return;
+	}
+
+	entRoffRuntime_t &st = s_entRoff[entNum];
+	if ( ent->roff_ctr == 0 || !st.active || st.roffId != roff_id )
+	{
+		st.active = true;
+		st.roffId = roff_id;
+		st.lastSampleSec = -1.0f;
+		if ( ent->roff_ctr == 0 )
 		{
-			G_RoffNotetrackCallback(ent, roffs[roff_id - 1].mNoteTrackIndexes[data->mStartNote + n]);
+			st.startTimeUs = ent->next_roff_time;
+			VectorCopy( ent->pos1, st.startOrigin );
+			VectorCopy( ent->pos2, st.startAngles );
+		}
+		else
+		{
+			// Resumed from a saved game mid-clip: reconstruct continuous start time.
+			st.startTimeUs = level.time - (int64_t)ent->roff_ctr * roff->mFrameTime;
+			VectorCopy( ent->currentOrigin, st.startOrigin );
+			VectorCopy( ent->currentAngles, st.startAngles );
 		}
 	}
 
-#ifdef _DEBUG
-	if ( g_developer->integer )
+	const float elapsedSec = std::max( 0.0f, (float)DF3_UsToSec( level.time - st.startTimeUs ) );
+	df3_cam::RoffSample sample{};
+	if ( !df3_cam::SampleRoffClip( *roff->clip, elapsedSec, sample ) )
 	{
-		Com_Printf( S_COLOR_GREEN"ROFF dat: num: %d o:<%.2f %.2f %.2f> a:<%.2f %.2f %.2f>\n",
-					ent->roff_ctr,
-					org[0], org[1], org[2],
-					ang[0], ang[1], ang[2] );
+		st.active = false;
+		ent->next_roff_time = 0;
+		return;
 	}
-#endif
+
+	// Process any notetracks whose timestamps fell in (lastSampleSec, elapsedSec].
+	std::vector<const char *> notes;
+	df3_cam::CollectRoffNotesInWindow( *roff->clip, st.lastSampleSec, elapsedSec, notes );
+	st.lastSampleSec = elapsedSec;
+	for ( const char *nt : notes )
+	{
+		G_RoffNotetrackCallback( ent, nt );
+		// A "loop rof" notetrack resets ent->roff_ctr to 0 and returns early.
+		if ( ent->roff_ctr == 0 )
+		{
+			st.active = false;
+			return;
+		}
+	}
+
+	vec3_t curOrigin, curAngles;
+	VectorAdd( st.startOrigin, sample.posDelta, curOrigin );
+	VectorAdd( st.startAngles, sample.rotDelta, curAngles );
 
 	if ( ent->client )
 	{
-		// Set up the angle interpolation
-		//-------------------------------------
-		VectorAdd( ent->s.apos.trBase, ang, ent->s.apos.trBase );
+		VectorCopy( curAngles, ent->s.apos.trBase );
 		ent->s.apos.trTime = level.time;
 		ent->s.apos.trType = TR_INTERPOLATE;
-
-		// Store what the next apos->trBase should be
-		VectorCopy( ent->s.apos.trBase, ent->client->ps.viewangles );
-		VectorCopy( ent->s.apos.trBase, ent->currentAngles );
-		VectorCopy( ent->s.apos.trBase, ent->s.angles );
+		VectorCopy( curAngles, ent->client->ps.viewangles );
+		VectorCopy( curAngles, ent->currentAngles );
+		VectorCopy( curAngles, ent->s.angles );
 		if ( ent->NPC )
 		{
-			//ent->NPC->desiredPitch = ent->s.apos.trBase[PITCH];
-			ent->NPC->desiredYaw = ent->s.apos.trBase[YAW];
+			ent->NPC->desiredYaw = curAngles[YAW];
 		}
 
-		// Set up the origin interpolation
-		//-------------------------------------
-		VectorAdd( ent->s.pos.trBase, org, ent->s.pos.trBase );
+		VectorCopy( curOrigin, ent->s.pos.trBase );
 		ent->s.pos.trTime = level.time;
 		ent->s.pos.trType = TR_INTERPOLATE;
-
-		// Store what the next pos->trBase should be
-		VectorCopy( ent->s.pos.trBase, ent->client->ps.origin );
-		VectorCopy( ent->s.pos.trBase, ent->currentOrigin );
-		//VectorCopy( ent->s.pos.trBase, ent->s.origin );
+		VectorCopy( curOrigin, ent->client->ps.origin );
+		VectorCopy( curOrigin, ent->currentOrigin );
 	}
 	else
 	{
-		// Set up the angle interpolation
-		//-------------------------------------
-		VectorScale( ang, roff->mLerp, ent->s.apos.trDelta );
-		VectorCopy( ent->pos2, ent->s.apos.trBase );
+		VectorCopy( curAngles, ent->s.apos.trBase );
+		VectorCopy( sample.angVel, ent->s.apos.trDelta );
 		ent->s.apos.trTime = level.time;
-		ent->s.apos.trType = TR_LINEAR;
+		ent->s.apos.trType = sample.finished ? TR_STATIONARY : TR_LINEAR;
+		VectorCopy( curAngles, ent->pos2 );
+		VectorCopy( curAngles, ent->currentAngles );
 
-		// Store what the next apos->trBase should be
-		VectorAdd( ent->pos2, ang, ent->pos2 );
-
-		// Set up the origin interpolation
-		//-------------------------------------
-		VectorScale( org, roff->mLerp, ent->s.pos.trDelta );
-		VectorCopy( ent->pos1, ent->s.pos.trBase );
+		VectorCopy( curOrigin, ent->s.pos.trBase );
+		VectorCopy( sample.vel, ent->s.pos.trDelta );
 		ent->s.pos.trTime = level.time;
-		ent->s.pos.trType = TR_LINEAR;
+		ent->s.pos.trType = sample.finished ? TR_STATIONARY : TR_LINEAR;
+		VectorCopy( curOrigin, ent->pos1 );
+		VectorCopy( curOrigin, ent->currentOrigin );
 
-		// Store what the next apos->trBase should be
-		VectorAdd( ent->pos1, org, ent->pos1 );
-
-		//make it true linear... FIXME: sticks around after ROFF is done, but do we really care?
 		ent->alt_fire = qtrue;
-
-		if ( ent->e_ThinkFunc == thinkF_TieFighterThink || ent->e_ThinkFunc == thinkF_TieBomberThink ||
-			( !ent->e_ThinkFunc
-			&& ent->s.eType != ET_MISSILE
-			&& ent->s.eType != ET_ITEM
-			&& ent->s.eType != ET_MOVER ) )
-		{//will never set currentAngles & currentOrigin itself ( why do we limit which one's get set?, just set all the time? )
-			EvaluateTrajectory( &ent->s.apos, level.time, ent->currentAngles );
-			EvaluateTrajectory( &ent->s.pos, level.time, ent->currentOrigin );
-		}
 	}
 
-	// Link just in case.
+	const int curFrame = std::clamp( (int)std::floor( elapsedSec * roff->mLerp ) + 1, 1, std::max( 1, roff->frames ) );
+	ent->roff_ctr = curFrame;
+
+	// Link every tick so spatial queries & visibility stay exact (MDL-07).
 	gi.linkentity( ent );
 
-	// See if the ROFF playback is done
-	//-------------------------------------
-	if ( ++ent->roff_ctr >= roff->frames )
+	if ( sample.finished )
 	{
-		// We are done, so let me think no more, then tell the task that we're done.
+		st.active = false;
 		ent->next_roff_time = 0;
-
-		// Stop any rotation or movement.
 		VectorClear( ent->s.pos.trDelta );
 		VectorClear( ent->s.apos.trDelta );
-
 		Q3_TaskIDComplete( ent, TID_MOVE_NAV );
-
 		return;
 	}
 
-	ent->next_roff_time = level.time + roff->mFrameTime;
+	// Re-evaluate continuously on the very next server tick (eliminates 100 ms stepping).
+	ent->next_roff_time = level.time;
 }

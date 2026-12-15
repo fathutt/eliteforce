@@ -2871,6 +2871,7 @@ void CG_ResetLevelState( void )
 {
 	in_camera = false;
 	memset( &client_camera, 0, sizeof( client_camera ) );
+	CGCam_ResetRuntime();
 	MatrixMode = qfalse;
 	memset( obj_graphics, 0, 4 * sizeof( int ) );
 	statusTextIndex = -1;

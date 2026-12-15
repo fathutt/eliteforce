@@ -219,6 +219,7 @@ Ghoul2 Insert End
 	// table below is a translation of one set of ordinals into another, so
 	// anything inserted in the middle renumbers both.
 	CG_R_SET2DSPACE,
+	CG_RML_SETSUBTITLE,
 } cgameImport_t;
 
 // There used to be a second copy of the whole list here, every entry suffixed

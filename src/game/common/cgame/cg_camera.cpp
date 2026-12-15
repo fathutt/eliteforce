@@ -25,12 +25,147 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "cgame/common_headers.h"
 
 #include "cgame/cg_media.h"
+#include "cgame/cam_spline.h"
 
 #include "sim/g_roff.h"
 
 bool		in_camera = false;
 camera_t	client_camera={};
 extern qboolean	player_locked;
+
+// Non-serialized runtime state for spline camera, continuous ROFF playback,
+// hard editorial cut flag, dt-independent smooth angles, and cinematic DoF
+// (kept outside camera_t so save format stays unchanged, CAM-01 / CAM-03 / MDL-07).
+struct camRuntime_t
+{
+	// Shortest-path quaternion slerp pan targets
+	bool	panUseSlerp;
+	vec3_t	panStartAngles;
+	vec3_t	panDestAngles;
+
+	// Continuous .dfo ROFF camera clip playback (MDL-07 / CAM-01)
+	bool	roffActive;
+	int64_t	roffStartUs;
+	float	roffLastSampleSec;
+	vec3_t	roffStartOrigin;
+	vec3_t	roffStartAngles;
+	vec3_t	roffCurOrigin;
+	vec3_t	roffCurAngles;
+
+	// Hard editorial cut pending (triggers RDF_CAMERA_CUT on next rendered frame)
+	bool	hardCutPending;
+
+	// Smooth angles buffer (fixes legacy CGCam_UpdateSmooth ignoring angles)
+	vec3_t	smoothAngles;
+
+	// Cinematic DoF animation state
+	bool	dofManaged;
+	bool	dofSavedValid;
+	int		dofSavedEnable;
+	float	dofSavedDist;
+	float	dofSavedRange;
+	float	dofSavedAperture;
+	float	dofSavedMaxBlur;
+	int64_t	dofStartUs;
+	int64_t	dofDurationUs;
+	float	dofStart[4]; // dist, range, aperture, maxBlur
+	float	dofDest[4];
+	float	dofCur[4];
+};
+
+static camRuntime_t s_camRuntime = {};
+
+void CGCam_ResetRuntime( void )
+{
+	memset( &s_camRuntime, 0, sizeof( s_camRuntime ) );
+}
+
+static void CGCam_ApplyDoFCvars( float dist, float range, float aperture, float maxBlur )
+{
+	gi.cvar_set( "r_dof", ( maxBlur > 0.05f ) ? "1" : "0" );
+	gi.cvar_set( "r_dofFocusDist", va( "%.2f", dist ) );
+	gi.cvar_set( "r_dofFocusRange", va( "%.2f", range ) );
+	gi.cvar_set( "r_dofAperture", va( "%.2f", aperture ) );
+	gi.cvar_set( "r_dofMaxBlur", va( "%.2f", maxBlur ) );
+}
+
+static float CGCam_CvarFloat( const char *name )
+{
+	char buf[64] = { 0 };
+	gi.Cvar_VariableStringBuffer( name, buf, sizeof( buf ) );
+	return (float)atof( buf );
+}
+
+void CGCam_SetDoF( float focusDist, float focusRange, float aperture, float maxBlur, int64_t duration )
+{
+	if ( !s_camRuntime.dofSavedValid )
+	{
+		s_camRuntime.dofSavedEnable   = (int)gi.Cvar_VariableIntegerValue( "r_dof" );
+		s_camRuntime.dofSavedDist     = CGCam_CvarFloat( "r_dofFocusDist" );
+		s_camRuntime.dofSavedRange    = CGCam_CvarFloat( "r_dofFocusRange" );
+		s_camRuntime.dofSavedAperture = CGCam_CvarFloat( "r_dofAperture" );
+		s_camRuntime.dofSavedMaxBlur  = CGCam_CvarFloat( "r_dofMaxBlur" );
+		s_camRuntime.dofCur[0] = s_camRuntime.dofSavedDist;
+		s_camRuntime.dofCur[1] = s_camRuntime.dofSavedRange;
+		s_camRuntime.dofCur[2] = s_camRuntime.dofSavedAperture;
+		s_camRuntime.dofCur[3] = s_camRuntime.dofSavedEnable ? s_camRuntime.dofSavedMaxBlur : 0.0f;
+		s_camRuntime.dofSavedValid = true;
+	}
+	s_camRuntime.dofManaged = true;
+	if ( duration <= 0 )
+	{
+		s_camRuntime.dofDurationUs = 0;
+		s_camRuntime.dofCur[0] = s_camRuntime.dofDest[0] = focusDist;
+		s_camRuntime.dofCur[1] = s_camRuntime.dofDest[1] = focusRange;
+		s_camRuntime.dofCur[2] = s_camRuntime.dofDest[2] = aperture;
+		s_camRuntime.dofCur[3] = s_camRuntime.dofDest[3] = maxBlur;
+		CGCam_ApplyDoFCvars( focusDist, focusRange, aperture, maxBlur );
+		return;
+	}
+	for ( int k = 0; k < 4; ++k )
+		s_camRuntime.dofStart[k] = s_camRuntime.dofCur[k];
+	s_camRuntime.dofDest[0] = focusDist;
+	s_camRuntime.dofDest[1] = focusRange;
+	s_camRuntime.dofDest[2] = aperture;
+	s_camRuntime.dofDest[3] = maxBlur;
+	s_camRuntime.dofStartUs = cg.time;
+	s_camRuntime.dofDurationUs = duration;
+}
+
+void CGCam_ClearDoF( void )
+{
+	if ( s_camRuntime.dofManaged && s_camRuntime.dofSavedValid )
+	{
+		gi.cvar_set( "r_dof", va( "%d", s_camRuntime.dofSavedEnable ) );
+		gi.cvar_set( "r_dofFocusDist", va( "%.2f", s_camRuntime.dofSavedDist ) );
+		gi.cvar_set( "r_dofFocusRange", va( "%.2f", s_camRuntime.dofSavedRange ) );
+		gi.cvar_set( "r_dofAperture", va( "%.2f", s_camRuntime.dofSavedAperture ) );
+		gi.cvar_set( "r_dofMaxBlur", va( "%.2f", s_camRuntime.dofSavedMaxBlur ) );
+	}
+	s_camRuntime.dofManaged = false;
+	s_camRuntime.dofSavedValid = false;
+	s_camRuntime.dofDurationUs = 0;
+}
+
+static void CGCam_UpdateDoF( void )
+{
+	if ( !s_camRuntime.dofManaged || s_camRuntime.dofDurationUs <= 0 )
+		return;
+	const float raw = DF3_UsRatio( cg.time - s_camRuntime.dofStartUs, s_camRuntime.dofDurationUs );
+	if ( raw >= 1.0f )
+	{
+		for ( int k = 0; k < 4; ++k )
+			s_camRuntime.dofCur[k] = s_camRuntime.dofDest[k];
+		s_camRuntime.dofDurationUs = 0;
+	}
+	else
+	{
+		const float u = df3_cam::EaseInOut( raw );
+		for ( int k = 0; k < 4; ++k )
+			s_camRuntime.dofCur[k] = s_camRuntime.dofStart[k] + ( s_camRuntime.dofDest[k] - s_camRuntime.dofStart[k] ) * u;
+	}
+	CGCam_ApplyDoFCvars( s_camRuntime.dofCur[0], s_camRuntime.dofCur[1], s_camRuntime.dofCur[2], s_camRuntime.dofCur[3] );
+}
 
 extern gentity_t *G_Find (gentity_t *from, int fieldofs, const char *match);
 extern void G_UseTargets (gentity_t *ent, gentity_t *activator);
@@ -65,6 +200,7 @@ void CGCam_Init( void )
 	if (!qbVidRestartOccured)
 	{
 		memset( &client_camera, 0, sizeof ( camera_t ) );
+		CGCam_ResetRuntime();
 	}
 }
 
@@ -136,6 +272,10 @@ CGCam_Disable
 void CGCam_Disable( void )
 {
 	in_camera = false;
+	CGCam_ClearDoF();
+	s_camRuntime.roffActive = false;
+	s_camRuntime.panUseSlerp = false;
+	s_camRuntime.hardCutPending = true;
 
 	client_camera.bar_alpha = 1.0f;
 	client_camera.bar_time = cg.time;
@@ -198,6 +338,8 @@ void CGCam_Move( vec3_t dest, int64_t duration )
 	{
 		client_camera.info_state &= ~CAMERA_MOVING;
 		CGCam_SetPosition( dest );
+		client_camera.smooth_active = false;
+		s_camRuntime.hardCutPending = true;
 		return;
 	}
 
@@ -240,6 +382,9 @@ void CGCam_Pan( vec3_t dest, vec3_t panDirection, int64_t duration )
 	{
 		CGCam_SetAngles( dest );
 		client_camera.info_state &= ~CAMERA_PANNING;
+		s_camRuntime.panUseSlerp = false;
+		client_camera.smooth_active = false;
+		s_camRuntime.hardCutPending = true;
 		return;
 	}
 
@@ -302,6 +447,18 @@ void CGCam_Pan( vec3_t dest, vec3_t panDirection, int64_t duration )
 		}
 	}
 	//VectorCopy( dest, client_camera.angles2 );
+
+	// CAM-01: use shortest-path quaternion slerp when no forced spin direction was requested.
+	if ( !panDirection[0] && !panDirection[1] && !panDirection[2] )
+	{
+		s_camRuntime.panUseSlerp = true;
+		VectorCopy( client_camera.angles, s_camRuntime.panStartAngles );
+		VectorCopy( dest, s_camRuntime.panDestAngles );
+	}
+	else
+	{
+		s_camRuntime.panUseSlerp = false;
+	}
 
 	client_camera.info_state |= CAMERA_PANNING;
 
@@ -811,12 +968,12 @@ void CGCam_FollowUpdate ( void )
 	vectoangles(dir, cameraAngles);
 
 	if ( client_camera.followInitLerp )
-	{//Lerping
-		float frac = DF3_UsToMsF( cg.frametime )/100.0f * client_camera.followSpeed/100.f;
+	{// CAM-03: dt-independent exponentially damped look-at (invariant across 30/60/144/240 FPS)
+		const float dtSec = DF3_UsToSecF( cg.frametime );
+		const float speed = std::max( 0.5f, client_camera.followSpeed * 0.12f );
+		df3_cam::EvalLookAtDamped( client_camera.angles, cameraAngles, speed, dtSec, cameraAngles );
 		for( i = 0; i < 3; i++ )
 		{
-			cameraAngles[i] = AngleNormalize180( cameraAngles[i] );
-			cameraAngles[i] = AngleNormalize180( client_camera.angles[i] + frac * AngleNormalize180(cameraAngles[i] - client_camera.angles[i]) );
 			cameraAngles[i] = AngleNormalize180( cameraAngles[i] );
 		}
 	}
@@ -1102,11 +1259,18 @@ void CGCam_Update( void )
 	qboolean	checkFollow = qfalse;
 	qboolean	checkTrack = qfalse;
 
+	// Clear per-frame editorial cut flag before evaluating this frame's state
+	// (when in_camera is true, cg.refdef is not memset each frame).
+	cg.refdef.rdflags &= ~RDF_CAMERA_CUT;
+
 	// Apply new roff data to the camera as needed
 	if ( client_camera.info_state & CAMERA_ROFFING )
 	{
 		CGCam_Roff();
 	}
+
+	// Update animated cinematic DoF (CAM-01)
+	CGCam_UpdateDoF();
 
 	//Check for a zoom
 	if (client_camera.info_state & CAMERA_ACCEL)
@@ -1184,7 +1348,8 @@ void CGCam_Update( void )
 		}
 		else
 		{
-			actualFOV_X = client_camera.FOV + ( client_camera.FOV2 - client_camera.FOV ) * DF3_UsRatio( cg.time - client_camera.FOV_time, client_camera.FOV_duration );
+			const float u = df3_cam::EaseInOut( DF3_UsRatio( cg.time - client_camera.FOV_time, client_camera.FOV_duration ) );
+			actualFOV_X = client_camera.FOV + ( client_camera.FOV2 - client_camera.FOV ) * u;
 		}
 		CG_CalcFOVFromX( actualFOV_X );
 	}
@@ -1193,23 +1358,16 @@ void CGCam_Update( void )
 		CG_CalcFOVFromX( client_camera.FOV );
 	}
 
-	//Check for roffing angles
+	//Check for roffing angles (MDL-07 / CAM-01: continuously sampled via slerp)
 	if ( (client_camera.info_state & CAMERA_ROFFING) && !(client_camera.info_state & CAMERA_FOLLOWING) )
 	{
-		if (client_camera.info_state & CAMERA_CUT)
+		if ( s_camRuntime.roffActive )
 		{
-			// we're doing a cut, so just go to the new angles. none of this hifalutin lerping business.
-			for ( i = 0; i < 3; i++ )
-			{
-				cg.refdefViewAngles[i] = AngleNormalize360( ( client_camera.angles[i] + client_camera.angles2[i] ) );
-			}
+			VectorCopy( s_camRuntime.roffCurAngles, cg.refdefViewAngles );
 		}
 		else
 		{
-			for ( i = 0; i < 3; i++ )
-			{
-				cg.refdefViewAngles[i] = client_camera.angles[i] + client_camera.angles2[i] * DF3_UsRatio( cg.time - client_camera.pan_time, client_camera.pan_duration );
-			}
+			VectorCopy( client_camera.angles, cg.refdefViewAngles );
 		}
 	}
 	else if ( client_camera.info_state & CAMERA_PANNING )
@@ -1217,9 +1375,16 @@ void CGCam_Update( void )
 		if (client_camera.info_state & CAMERA_CUT)
 		{
 			// we're doing a cut, so just go to the new angles. none of this hifalutin lerping business.
-			for ( i = 0; i < 3; i++ )
+			if ( s_camRuntime.panUseSlerp )
 			{
-				cg.refdefViewAngles[i] = AngleNormalize360( ( client_camera.angles[i] + client_camera.angles2[i] ) );
+				VectorCopy( s_camRuntime.panDestAngles, cg.refdefViewAngles );
+			}
+			else
+			{
+				for ( i = 0; i < 3; i++ )
+				{
+					cg.refdefViewAngles[i] = AngleNormalize360( ( client_camera.angles[i] + client_camera.angles2[i] ) );
+				}
 			}
 		}
 		else
@@ -1227,20 +1392,39 @@ void CGCam_Update( void )
 			//Note: does not actually change the camera's angles until the pan time is done!
 			if ( client_camera.pan_time + client_camera.pan_duration < cg.time )
 			{//finished panning
-				for ( i = 0; i < 3; i++ )
+				if ( s_camRuntime.panUseSlerp )
 				{
-					client_camera.angles[i] = AngleNormalize360( ( client_camera.angles[i] + client_camera.angles2[i] ) );
+					for ( i = 0; i < 3; i++ )
+					{
+						client_camera.angles[i] = AngleNormalize360( s_camRuntime.panDestAngles[i] );
+					}
+					s_camRuntime.panUseSlerp = false;
+				}
+				else
+				{
+					for ( i = 0; i < 3; i++ )
+					{
+						client_camera.angles[i] = AngleNormalize360( ( client_camera.angles[i] + client_camera.angles2[i] ) );
+					}
 				}
 
 				client_camera.info_state &= ~CAMERA_PANNING;
 				VectorCopy(client_camera.angles, cg.refdefViewAngles );
 			}
 			else
-			{//still panning
-				for ( i = 0; i < 3; i++ )
+			{//still panning (CAM-01: quintic ease-in-out + shortest-path quaternion slerp)
+				const float u = df3_cam::EaseInOut( DF3_UsRatio( cg.time - client_camera.pan_time, client_camera.pan_duration ) );
+				if ( s_camRuntime.panUseSlerp )
 				{
-					//NOTE: does not store the resultant angle in client_camera.angles until pan is done
-					cg.refdefViewAngles[i] = client_camera.angles[i] + client_camera.angles2[i] * DF3_UsRatio( cg.time - client_camera.pan_time, client_camera.pan_duration );
+					df3_cam::EvalQuatSlerpEuler( s_camRuntime.panStartAngles, s_camRuntime.panDestAngles, u, cg.refdefViewAngles );
+				}
+				else
+				{
+					for ( i = 0; i < 3; i++ )
+					{
+						//NOTE: does not store the resultant angle in client_camera.angles until pan is done
+						cg.refdefViewAngles[i] = client_camera.angles[i] + client_camera.angles2[i] * u;
+					}
 				}
 			}
 		}
@@ -1251,7 +1435,11 @@ void CGCam_Update( void )
 	}
 
 	//Check for movement
-	if ( client_camera.info_state & CAMERA_MOVING )
+	if ( (client_camera.info_state & CAMERA_ROFFING) && s_camRuntime.roffActive )
+	{
+		VectorCopy( s_camRuntime.roffCurOrigin, cg.refdef.vieworg );
+	}
+	else if ( client_camera.info_state & CAMERA_MOVING )
 	{
 		//NOTE: does not actually move the camera until the movement time is done!
 		if ( client_camera.move_time + client_camera.move_duration < cg.time )
@@ -1272,9 +1460,10 @@ void CGCam_Update( void )
 			}
 			else
 			{
+				const float u = df3_cam::EaseInOut( DF3_UsRatio( cg.time - client_camera.move_time, client_camera.move_duration ) );
 				for ( i = 0; i < 3; i++ )
 				{
-					cg.refdef.vieworg[i] = client_camera.origin[i] + ( client_camera.origin2[i] - client_camera.origin[i] ) * DF3_UsRatio( cg.time - client_camera.move_time, client_camera.move_duration );
+					cg.refdef.vieworg[i] = client_camera.origin[i] + ( client_camera.origin2[i] - client_camera.origin[i] ) * u;
 				}
 			}
 		}
@@ -1312,9 +1501,24 @@ void CGCam_Update( void )
 	//Normal fading - separate call because can finish after camera is disabled
 	CGCam_UpdateFade();
 
-	//Update shaking if there's any
-	//CGCam_UpdateSmooth( cg.refdef.vieworg, cg.refdefViewAngles );
+	//Update smoothing, dt-independent shake, and subtle telephoto tripod breathing (CAM-03)
+	CGCam_UpdateSmooth( cg.refdef.vieworg, cg.refdefViewAngles );
 	CGCam_UpdateShake( cg.refdef.vieworg, cg.refdefViewAngles );
+	{
+		vec3_t breathPos = { 0.0f, 0.0f, 0.0f };
+		vec3_t breathAng = { 0.0f, 0.0f, 0.0f };
+		df3_cam::EvalBreathOffset( DF3_UsToSecF( cg.time ), cg.refdef.fov_x, 1.0f, breathPos, breathAng );
+		VectorAdd( cg.refdef.vieworg, breathPos, cg.refdef.vieworg );
+		VectorAdd( cg.refdefViewAngles, breathAng, cg.refdefViewAngles );
+	}
+
+	// Signal hard editorial cut to renderer so auto-exposure snaps cleanly (CAM-01)
+	if ( s_camRuntime.hardCutPending || ( client_camera.info_state & CAMERA_CUT ) )
+	{
+		cg.refdef.rdflags |= RDF_CAMERA_CUT;
+		s_camRuntime.hardCutPending = false;
+	}
+
 	AnglesToAxis( cg.refdefViewAngles, cg.refdef.viewaxis );
 }
 
@@ -1428,8 +1632,9 @@ CGCam_RenderScene
 */
 void CGCam_RenderScene( void )
 {
-	CGCam_Update();
+	// Compute narrowed 16:9 viewport first so CG_CalcFOVFromX inside CGCam_Update uses the exact aspect (CIN-02)
 	CG_CalcVrect();
+	CGCam_Update();
 }
 
 /*
@@ -1458,9 +1663,6 @@ This doesn't actually affect the camera's info, but passed information instead
 
 void CGCam_UpdateShake( vec3_t origin, vec3_t angles )
 {
-	vec3_t	moveDir;
-	float	intensity_scale, intensity;
-
 	if ( client_camera.shake_duration <= 0 )
 		return;
 
@@ -1472,28 +1674,18 @@ void CGCam_UpdateShake( vec3_t origin, vec3_t angles )
 		return;
 	}
 
-	//intensity_scale now also takes into account FOV with 90.0 as normal
-	intensity_scale = 1.0f - DF3_UsRatio( cg.time - client_camera.shake_start, client_camera.shake_duration ) * (((client_camera.FOV+client_camera.FOV2)/2.0f)/90.0f);
+	// CAM-03: deterministic dt-independent multi-frequency trauma shake (identical at 30/60/144/240 FPS)
+	const float elapsedSec  = DF3_UsToSecF( cg.time - client_camera.shake_start );
+	const float durationSec = DF3_UsToSecF( client_camera.shake_duration );
+	const float fovDeg      = ( cg.refdef.fov_x > 1.0f ) ? cg.refdef.fov_x
+	                        : ( ( client_camera.FOV > 1.0f ) ? client_camera.FOV : 80.0f );
 
-	intensity = client_camera.shake_intensity * intensity_scale;
+	vec3_t posOffset = { 0.0f, 0.0f, 0.0f };
+	vec3_t angOffset = { 0.0f, 0.0f, 0.0f };
+	df3_cam::EvalShakeOffset( elapsedSec, durationSec, client_camera.shake_intensity, fovDeg, posOffset, angOffset );
 
-	for ( int i = 0; i < 3; i++ )
-	{
-		moveDir[i] = ( Q_flrand(-1.0f, 1.0f) * intensity );
-	}
-
-	//FIXME: Lerp
-
-	//Move the camera
-	VectorAdd( origin, moveDir, origin );
-
-	for ( int i = 0; i < 2; i++ ) // Don't do ROLL
-		moveDir[i] = ( Q_flrand(-1.0f, 1.0f) * intensity );
-
-	//FIXME: Lerp
-
-	//Move the angles
-	VectorAdd( angles, moveDir, angles );
+	VectorAdd( origin, posOffset, origin );
+	VectorAdd( angles, angOffset, angles );
 }
 
 void CGCam_Smooth( float intensity, int64_t duration )
@@ -1521,6 +1713,7 @@ void CGCam_UpdateSmooth( vec3_t origin, vec3_t angles )
 	{
 		client_camera.smooth_active=true;
 		VectorCopy(origin,client_camera.smooth_origin);
+		VectorCopy(angles,s_camRuntime.smoothAngles);
 		return;
 	}
 	float factor=client_camera.smooth_intensity;
@@ -1529,12 +1722,22 @@ void CGCam_UpdateSmooth( vec3_t origin, vec3_t angles )
 		factor+=(1.0f-client_camera.smooth_intensity)*
 			DF3_UsRatio( DF3_MsToUs( 100 )-(client_camera.smooth_start + client_camera.smooth_duration-cg.time), DF3_MsToUs( 100 ) );
 	}
-	int i;
-	for (i=0;i<3;i++)
+	// CAM-03: convert legacy 20 Hz per-frame blend factor into dt-independent exponential damping
+	const float dtSec = std::max( 0.0001f, std::min( 0.1f, DF3_UsToSecF( cg.frametime ) ) );
+	const float clamped = std::max( 0.001f, std::min( 0.999f, factor ) );
+	const float alpha = 1.0f - powf( 1.0f - clamped, dtSec * 20.0f );
+
+	for ( int i = 0; i < 3; i++ )
 	{
-		client_camera.smooth_origin[i]*=(1.0f-factor);
-		client_camera.smooth_origin[i]+=factor*origin[i];
-		origin[i]=client_camera.smooth_origin[i];
+		client_camera.smooth_origin[i] += ( origin[i] - client_camera.smooth_origin[i] ) * alpha;
+		origin[i] = client_camera.smooth_origin[i];
+	}
+	// Smooth angles as well using shortest-arc angular deltas
+	for ( int i = 0; i < 3; i++ )
+	{
+		const float delta = df3_cam::AngleDeltaDeg( s_camRuntime.smoothAngles[i], angles[i] );
+		s_camRuntime.smoothAngles[i] = AngleNormalize180( s_camRuntime.smoothAngles[i] + delta * alpha );
+		angles[i] = s_camRuntime.smoothAngles[i];
 	}
 }
 
@@ -1846,6 +2049,7 @@ static void CG_RoffNotetrackCallback(const char *notetrack)
 	if (strcmp(type, "cut") == 0)
 	{
 		client_camera.info_state |= CAMERA_CUT;
+		s_camRuntime.hardCutPending = true;
 		if (cg_roffdebug.integer)
 		{
 			Com_Printf("notetrack: 'cut' on frame %d\n", client_camera.roff_frame);
@@ -1856,6 +2060,31 @@ static void CG_RoffNotetrackCallback(const char *notetrack)
 		{
 			CG_RoffNotetrackCallback(addlArg);
 		}
+	}
+	else if (strcmp(type, "dof") == 0)
+	{
+		if (addlArgs)
+		{
+			if (Q_stricmp(addlArg, "off") == 0 || Q_stricmp(addlArg, "clear") == 0)
+			{
+				CGCam_ClearDoF();
+			}
+			else
+			{
+				float dist = 120.0f, range = 30.0f, aperture = 2.0f, maxBlur = 2.5f, durMs = 0.0f;
+				const int parsed = sscanf(addlArg, "%f %f %f %f %f", &dist, &range, &aperture, &maxBlur, &durMs);
+				if (parsed >= 4)
+				{
+					CGCam_SetDoF(dist, range, aperture, maxBlur, (parsed >= 5 && durMs > 0.0f) ? DF3_MsFToUs(durMs) : 0);
+				}
+				else
+				{
+					Com_Printf("camera roff 'dof' notetrack expects: dof <dist> <range> <aperture> <maxBlur> [durMs] | dof off\n");
+				}
+			}
+			return;
+		}
+		Com_Printf("camera roff 'dof' notetrack missing arguments\n");
 	}
 	else if (strcmp(type, "fov") == 0)
 	{
@@ -1900,23 +2129,28 @@ void CGCam_StartRoff( char *roff )
 	CGCam_FollowDisable();
 	CGCam_TrackDisable();
 
-	// Set up the roff state info..we'll hijack the moving and panning code until told otherwise
-	//	...CAMERA_FOLLOWING would be a case that could override this..
-	client_camera.info_state |= CAMERA_MOVING;
-	client_camera.info_state |= CAMERA_PANNING;
-
 	if ( !G_LoadRoff( roff ) )
 	{
 		// The load failed so don't turn on the roff playback...
 		Com_Printf( S_COLOR_RED"ROFF camera playback failed\n" );
 		return;
-	};
+	}
 
-	client_camera.info_state |= CAMERA_ROFFING;
+	client_camera.info_state |= CAMERA_ROFFING | CAMERA_MOVING | CAMERA_PANNING;
+	client_camera.info_state &= ~CAMERA_CUT;
 
 	Q_strncpyz(client_camera.sRoff,roff,sizeof(client_camera.sRoff));
 	client_camera.roff_frame = 0;
-	client_camera.next_roff_time = cg.time;	// I can work right away
+	client_camera.next_roff_time = cg.time;
+
+	// MDL-07 / CAM-01: initialize continuous clip sampling baseline
+	s_camRuntime.roffActive = true;
+	s_camRuntime.roffStartUs = cg.time;
+	s_camRuntime.roffLastSampleSec = -1.0f;
+	VectorCopy( client_camera.origin, s_camRuntime.roffStartOrigin );
+	VectorCopy( client_camera.angles, s_camRuntime.roffStartAngles );
+	VectorCopy( client_camera.origin, s_camRuntime.roffCurOrigin );
+	VectorCopy( client_camera.angles, s_camRuntime.roffCurAngles );
 }
 
 /*
@@ -1929,100 +2163,106 @@ Stops camera rof
 
 static void CGCam_StopRoff( void )
 {
-	// Clear the roff flag
-	client_camera.info_state &= ~CAMERA_ROFFING;
-	client_camera.info_state &= ~CAMERA_MOVING;
+	if ( s_camRuntime.roffActive )
+	{
+		VectorCopy( s_camRuntime.roffCurOrigin, client_camera.origin );
+		if ( !(client_camera.info_state & CAMERA_FOLLOWING) )
+		{
+			VectorCopy( s_camRuntime.roffCurAngles, client_camera.angles );
+		}
+		s_camRuntime.roffActive = false;
+	}
+	client_camera.info_state &= ~( CAMERA_ROFFING | CAMERA_MOVING | CAMERA_PANNING | CAMERA_CUT );
 }
 
 /*
 ------------------------------------------------------
 CGCam_Roff
 
-Applies the sampled roff data to the camera and does
-the lerping itself...this is done because the current
-camera interpolation doesn't seem to work all that
-great when you are adjusting the camera org and angles
-so often...or maybe I'm just on crack.
+MDL-07 / CAM-01: Samples the cached dfo_anim::Clip continuously
+every rendered frame via Catmull-Rom position + quaternion slerp,
+firing notetracks deterministically across the elapsed window.
 ------------------------------------------------------
 */
 
 static void CGCam_Roff( void )
 {
- while ( client_camera.next_roff_time <= cg.time )
- {
-	// Make sure that the roff is cached
 	const int roff_id = G_LoadRoff( client_camera.sRoff );
-
 	if ( !roff_id )
-	{
-		return;
-	}
-
-	// The ID is one higher than the array index
-	const roff_list_t	*roff	= &roffs[ roff_id - 1 ];
-	vec3_t org, ang;
-
-	move_rotate2_t	*data	= &((move_rotate2_t *)roff->data)[ client_camera.roff_frame ];
-	VectorCopy( data->origin_delta, org );
-	VectorCopy( data->rotate_delta, ang );
-
-	// since we just hit a new frame, clear our CUT flag
-	client_camera.info_state &= ~CAMERA_CUT;
-
-	// && and not ||: with no note track mStartNote is -1, and a frame that
-	// has notes recorded but no start index would index [-1]. The server
-	// side of the same file gets this right.
-	if ( data->mStartNote != -1 && data->mNumNotes )
-	{
-		CG_RoffNotetrackCallback(roffs[roff_id - 1].mNoteTrackIndexes[data->mStartNote]);
-	}
-
-	// Yeah, um, I guess this just has to be negated?
-	//ang[PITCH]	=- ang[PITCH];
-	ang[ROLL]	= -ang[ROLL];
-	// might need to to yaw as well.  need a test...
-
-	if ( cg_developer.integer )
-	{
-		Com_Printf( S_COLOR_GREEN"CamROFF: frame: %d o:<%.2f %.2f %.2f> a:<%.2f %.2f %.2f>\n",
-					client_camera.roff_frame,
-					org[0], org[1], org[2],
-					ang[0], ang[1], ang[2] );
-	}
-
-	if ( client_camera.roff_frame )
-	{
-		// Don't mess with angles if we are following
-		if ( !(client_camera.info_state & CAMERA_FOLLOWING) )
-		{
-			VectorAdd( client_camera.angles, client_camera.angles2, client_camera.angles );
-		}
-
-		VectorCopy( client_camera.origin2, client_camera.origin );
-	}
-
-	// Don't mess with angles if we are following
-	if ( !(client_camera.info_state & CAMERA_FOLLOWING) )
-	{
-		VectorCopy( ang, client_camera.angles2 );
-		client_camera.pan_time = cg.time;
-		client_camera.pan_duration = roff->mFrameTime;
-	}
-
-	VectorAdd( client_camera.origin, org, client_camera.origin2 );
-
-	client_camera.move_time = cg.time;
-	client_camera.move_duration = roff->mFrameTime;
-
-	if ( ++client_camera.roff_frame >= roff->frames )
 	{
 		CGCam_StopRoff();
 		return;
 	}
 
-	// Check back in frameTime to get the next roff entry
-	client_camera.next_roff_time += roff->mFrameTime;
- }
+	const roff_list_t *roff = &roffs[ roff_id - 1 ];
+	if ( !roff->clip )
+	{
+		CGCam_StopRoff();
+		return;
+	}
+
+	// Reconstruct continuous baseline if restored from a savegame mid-ROFF
+	if ( !s_camRuntime.roffActive )
+	{
+		const int64_t approxElapsedUs = ( roff->mFrameTime > 0 && client_camera.roff_frame > 0 )
+			? ( (int64_t)client_camera.roff_frame * roff->mFrameTime ) : 0;
+		s_camRuntime.roffActive = true;
+		s_camRuntime.roffStartUs = cg.time - approxElapsedUs;
+		s_camRuntime.roffLastSampleSec = DF3_UsToSecF( approxElapsedUs );
+		VectorCopy( client_camera.origin, s_camRuntime.roffStartOrigin );
+		VectorCopy( client_camera.angles, s_camRuntime.roffStartAngles );
+		VectorCopy( client_camera.origin, s_camRuntime.roffCurOrigin );
+		VectorCopy( client_camera.angles, s_camRuntime.roffCurAngles );
+	}
+
+	const float elapsedSec = std::max( 0.0f, DF3_UsToSecF( cg.time - s_camRuntime.roffStartUs ) );
+
+	// Clear previous frame's CUT flag before evaluating this frame's notetracks
+	client_camera.info_state &= ~CAMERA_CUT;
+
+	if ( roff->mFrameTime > 0 )
+	{
+		client_camera.roff_frame = (int)( ( cg.time - s_camRuntime.roffStartUs ) / roff->mFrameTime );
+	}
+
+	// Fire any notetracks in (prevSec, elapsedSec]
+	std::vector<const char*> notes;
+	df3_cam::CollectRoffNotesInWindow( *roff->clip, s_camRuntime.roffLastSampleSec, elapsedSec, notes );
+	for ( const char *note : notes )
+	{
+		CG_RoffNotetrackCallback( note );
+	}
+
+	df3_cam::RoffSample sample;
+	if ( !df3_cam::SampleRoffClip( *roff->clip, elapsedSec, sample ) )
+	{
+		CGCam_StopRoff();
+		return;
+	}
+
+	s_camRuntime.roffLastSampleSec = elapsedSec;
+
+	VectorAdd( s_camRuntime.roffStartOrigin, sample.posDelta, s_camRuntime.roffCurOrigin );
+
+	if ( !(client_camera.info_state & CAMERA_FOLLOWING) )
+	{
+		// Preserve legacy ROFF camera roll sign convention
+		vec3_t rotDelta = { sample.rotDelta[0], sample.rotDelta[1], -sample.rotDelta[2] };
+		VectorAdd( s_camRuntime.roffStartAngles, rotDelta, s_camRuntime.roffCurAngles );
+	}
+
+	if ( cg_developer.integer )
+	{
+		Com_Printf( S_COLOR_GREEN"CamROFF: t=%.3fs o:<%.2f %.2f %.2f> a:<%.2f %.2f %.2f>\n",
+					elapsedSec,
+					sample.posDelta[0], sample.posDelta[1], sample.posDelta[2],
+					sample.rotDelta[0], sample.rotDelta[1], -sample.rotDelta[2] );
+	}
+
+	if ( sample.finished )
+	{
+		CGCam_StopRoff();
+	}
 }
 
 void CMD_CGCam_Disable( void )

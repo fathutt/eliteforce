@@ -1,0 +1,79 @@
+<!-- Cinematic and gameplay subtitle overlay (UI-08).
+     Lives inside the 16:9 #stage design box from df3.rcss so subtitles wrap
+     cleanly across 4:3, 16:9, and 21:9 ultrawide screens without any 640x480
+     hardcoding. Positioned in the lower safe frame (and lower still during
+     cutscene letterbox via body.in-camera). -->
+<rml>
+<head>
+	<link type="text/rcss" href="df3.rcss"/>
+	<title>DF3 Subtitles</title>
+	<style>
+		body
+		{
+			width: 100%;
+			height: 100%;
+			background-color: transparent;
+			font-family: franklin_medium;
+			color: #f2f0ea;
+		}
+
+		div#sub-wrap
+		{
+			position: absolute;
+			left: 0;
+			right: 0;
+			bottom: 68dp;
+			text-align: center;
+			padding-left: 14%;
+			padding-right: 14%;
+		}
+
+		body.in-camera div#sub-wrap
+		{
+			bottom: 24dp;
+		}
+
+		div#sub-box
+		{
+			display: inline-block;
+			max-width: 100%;
+			background-color: rgba(8, 10, 14, 192);
+			border: 1dp rgba(217, 179, 108, 70);
+			border-radius: 4dp;
+			padding: 8dp 18dp 9dp 18dp;
+			text-align: center;
+		}
+
+		div#sub-speaker
+		{
+			display: block;
+			font-size: 13dp;
+			color: #d9b36c;
+			margin-bottom: 3dp;
+		}
+
+		div#sub-speaker.hidden
+		{
+			display: none;
+		}
+
+		div#sub-text
+		{
+			display: block;
+			font-size: 18dp;
+			line-height: 1.32;
+			color: #f2f0ea;
+		}
+	</style>
+</head>
+<body>
+	<div id="stage">
+		<div id="sub-wrap">
+			<div id="sub-box">
+				<div id="sub-speaker" class="hidden"></div>
+				<div id="sub-text"></div>
+			</div>
+		</div>
+	</div>
+</body>
+</rml>

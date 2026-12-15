@@ -354,6 +354,7 @@ set(GameSharedCGameFiles
 	"${GameCommonDir}/cgame/FX_NoghriShot.cpp"
 	"${GameCommonDir}/cgame/FX_RocketLauncher.cpp"
 	"${GameCommonDir}/cgame/FX_TuskenShot.cpp"
+	"${GameCommonDir}/cgame/cam_spline.cpp"
 	"${GameCommonDir}/cgame/cg_camera.cpp"
 	"${GameCommonDir}/cgame/cg_draw.cpp"
 	"${GameCommonDir}/cgame/cg_effects.cpp"
