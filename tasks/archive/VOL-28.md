@@ -1,10 +1,11 @@
 ---
 id: "VOL-28"
 title: "Брать параметры dfw::FogVolume напрямую без fsh->fogParms + команда fog"
-status: pending
+status: completed
 effort: s
 tags: ["vol", "рендер"]
 phase: "m06-fx-atmo"
+completed_at: 2026-12-15
 ---
 
 ## Задача
@@ -19,3 +20,4 @@ phase: "m06-fx-atmo"
 - РЕВЬЮ 23.09, ПРИНЯТО ВЛАДЕЛЬЦЕМ 24.09: вердикт «актуальна», уверенность средняя. ОСНОВАНИЕ: Сверка 13.09: объёмы тумана только брашами карты; модель данных Q2RTX fog.c (GPLv2+) переносима. Пересекается с VOL-26 (закрывает его половину) — это сказано в самой строке, дубля нет.
 - 30.11 (REG-CLEAN, влито VOL-26): команда fog и зоны тумана Q2RTX fog.c.
 - 08.12 (СЛОВО ВЛАДЕЛЬЦА 08.12 (ревью M-задач): «перецелить»): сжато до S и перецелено на нативный dfw::FogVolume без Q2RTX fog.c и фрокселей.
+- 15.12 (8485a4ec): прямой разбор color и depthForOpaque из dfw::FogVolume через dfw::ResolveFogVolumeParams() без legacy fsh->fogParms + починка заполнения fog_t::color в tr_dfw.cpp + живая консольная команда fog [off | r g b depth [planeZ]]; red-first dfw_test и гейт 13/13 (вкл. fog) PASS.

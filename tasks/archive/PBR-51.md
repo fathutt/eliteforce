@@ -1,10 +1,11 @@
 ---
 id: "PBR-51"
 title: "Аналитический HDR-диск солнца и корона в skycube.frag + мягкая вуаль"
-status: pending
+status: completed
 effort: s
 tags: ["pbr", "свет"]
 phase: "m06-fx-atmo"
+completed_at: 2026-12-15
 ---
 
 ## Задача
@@ -20,3 +21,4 @@ phase: "m06-fx-atmo"
 - БЛОКЕР 24.09: было «PBR-42/43», стало «-» — ревью 23.09
 - ФАЙЛ 24.09 по ревью 23.09: было «code/rd-vulkan/tr_sky.cpp, code/rd-vulkan/vk_bloom.cpp»
 - 08.12 (СЛОВО ВЛАДЕЛЬЦА 08.12 (ревью M-задач)): сжато до S и перецелено с legacy r_drawSun на skycube.frag + bloom.
+- 15.12 (8485a4ec): аналитический HDR-диск солнца с limb-darkening, ореолом и Mie-короной в skycube.frag (питает CoD:AW bloom, r_skySun=1 на DFW-небесах, бэкдропы обнуляются) + мягкая оптическая вуаль в bloom_blend.frag; гейт 13/13 PASS (smokesun + smokebloom + smokereference 7/7 0 VUID).
