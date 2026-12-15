@@ -321,6 +321,37 @@ void TestTypedGlassDfmLowering()
 	EXPECT(body.find("glass_ior") == std::string::npos);
 }
 
+void TestTypedSssDfmLowering()
+{
+	const char* src =
+		"@version 1\n"
+		"@kind dfm\n"
+		"normal texture/char/kyle_face_n\n"
+		"orm texture/char/kyle_face_orm\n"
+		"sss skin\n"
+		"sss_color 0.85 0.25 0.15\n";
+
+	df3::dfm::Document doc;
+	std::string err;
+	EXPECT(df3::dfm::Parse(src, doc, err));
+
+	df3::dfm::SssParams sp;
+	std::vector<std::string> spWarn;
+	EXPECT(df3::dfm::ExtractSssParams(doc, sp, spWarn));
+	EXPECT(spWarn.empty());
+	EXPECT(sp.strength > 0.4f && sp.strength < 0.5f);
+	EXPECT(sp.color[0] > sp.color[1] && sp.color[1] > sp.color[2]);
+
+	std::string body;
+	std::vector<std::string> warnings;
+	EXPECT(df3::dfm::ToShaderBody(
+		doc, "models/players/kyle/face", "model/players/kyle/face.dfm",
+		df3::dfm::DefaultLighting::Diffuse, body, warnings, err));
+	EXPECT(warnings.empty());
+	EXPECT(body.find("sss_color") == std::string::npos);
+	EXPECT(body.find("normalMap texture/char/kyle_face_n") != std::string::npos);
+}
+
 } // namespace
 
 int main()
@@ -333,6 +364,7 @@ int main()
 	TestForwardCompatibilityWarnings();
 	TestTypedLiquidParamsDirectFromDfm();
 	TestTypedGlassDfmLowering();
+	TestTypedSssDfmLowering();
 
 	if (g_failures != 0)
 	{

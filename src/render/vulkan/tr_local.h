@@ -954,6 +954,8 @@ typedef struct shader_s {
 	qboolean		hasLiquidParams;
 	df3::dfm::GlassParams glassParams;
 	qboolean		hasGlassParams;
+	df3::dfm::SssParams sssParams;
+	qboolean		hasSssParams;
 
 	// df3DistanceField: this material's image is a field, not a picture, and
 	// the first stage is drawn with the shader that resolves one.
@@ -2437,6 +2439,8 @@ extern qboolean	tr_distortionNegate;
 extern cvar_t	*r_baseNormalX;
 extern cvar_t	*r_baseNormalY;
 extern cvar_t	*r_baseParallax;
+extern cvar_t	*r_parallaxMapping;
+extern cvar_t	*r_forceParallaxBias;
 extern cvar_t	*r_baseSpecular;
 #ifdef VK_CUBEMAP
 extern cvar_t	*r_cubeMapping;

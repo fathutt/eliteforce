@@ -3862,7 +3862,22 @@ void RB_StageIteratorGeneric( void )
 		}
 
 		VectorCopy4( pStage->normalScale, uniform_global.normalScale );
+		// GEO-03: normalScale.z carries parallax bias, normalScale.w carries
+		// parallax depth strictly when r_parallaxMapping is on and the stage
+		// provides a normal+height map (PHYS_NORMALHEIGHT, height in .r via swizzle).
+		uniform_global.normalScale[2] = pStage->parallaxBias + r_forceParallaxBias->value;
+		uniform_global.normalScale[3] = ( r_parallaxMapping->integer && pStage->normalMapType == PHYS_NORMALHEIGHT )
+			? pStage->normalScale[3]
+			: 0.0f;
 		VectorCopy4( pStage->specularScale, uniform_global.specularScale );
+
+		// PBR-12: per-pixel wrap + backlit SSS parameters (0 = disabled).
+		if ( tess.shader->hasSssParams && tess.shader->sssParams.strength > 0.0f ) {
+			VectorCopy( tess.shader->sssParams.color, uniform_global.sssParams );
+			uniform_global.sssParams[3] = Com_Clamp( 0.0f, 1.0f, tess.shader->sssParams.strength );
+		} else {
+			Com_Memset( uniform_global.sssParams, 0, sizeof( uniform_global.sssParams ) );
+		}
 
 		// Liquid parameters (VOL-05 + VOL-23). Driven by material LiquidParams
 		// (preset by kind + direct .dfm overrides); graphics cvars r_liquidSsr and

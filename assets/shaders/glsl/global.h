@@ -475,6 +475,9 @@ STRUCT (
 		VEC4				( glassParams )
 		VEC4				( glassSunDir )
 		VEC4				( glassSunColor )
+		// Per-pixel subsurface scattering (PBR-12): rgb linear scatter tint,
+		// w strength (0 disables SSS with zero effect on opaque dielectric/metal).
+		VEC4				( sssParams )
     , vkUniformGlobal_t )
 
     #undef TCMOD_T

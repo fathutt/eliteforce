@@ -85,6 +85,16 @@ GlassParams DefaultGlassParams();
 // Returns true if the material specified `glass` or any `glass_*` parameter.
 bool ExtractGlassParams(const Document& doc, GlassParams& out, std::vector<std::string>& warnings);
 
+// Typed per-pixel subsurface scattering parameters (PBR-12).
+struct SssParams
+{
+	float strength;
+	float color[3]; // linear RGB scatter tint
+};
+
+SssParams DefaultSssParams();
+bool ExtractSssParams(const Document& doc, SssParams& out, std::vector<std::string>& warnings);
+
 // Material file header contract shared with DF2 (FMT-155 / MAT-03):
 //   line 1: @version 1
 //   line 2: @kind dfm

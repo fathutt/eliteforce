@@ -775,6 +775,11 @@ bool ToShaderBody(
 			hasTopLevelVisual = true;
 			continue;
 		}
+		// Typed per-pixel SSS parameters are read directly via ExtractSssParams (PBR-12).
+		if (kw == "sss" || kw == "sss_color")
+		{
+			continue;
+		}
 		if (kw == "light_volume" || kw == "df3lightvolume")
 		{
 			outBody += "df3LightVolume";
@@ -1224,6 +1229,90 @@ bool ExtractGlassParams(const Document& doc, GlassParams& out, std::vector<std::
 		{
 			warnings.push_back("DF3: line " + std::to_string(d.line) +
 				", invalid or unknown glass parameter '" + d.tokens[0] + "'");
+		}
+	}
+
+	return found;
+}
+
+SssParams DefaultSssParams()
+{
+	SssParams s{};
+	s.strength = 0.0f;
+	s.color[0] = 0.85f;
+	s.color[1] = 0.25f;
+	s.color[2] = 0.15f;
+	return s;
+}
+
+bool ExtractSssParams(const Document& doc, SssParams& out, std::vector<std::string>& warnings)
+{
+	out = DefaultSssParams();
+	bool found = false;
+
+	auto parseFloat = [](const std::string& s, float& val) -> bool {
+		char* end = nullptr;
+		val = std::strtof(s.c_str(), &end);
+		return end != s.c_str();
+	};
+
+	for (const Directive& d : doc.body)
+	{
+		if (d.tokens.empty())
+			continue;
+		const std::string kw = ToLower(d.tokens[0]);
+		if (kw == "sss")
+		{
+			found = true;
+			if (d.tokens.size() >= 2)
+			{
+				const std::string arg = ToLower(d.tokens[1]);
+				float f = 0.0f;
+				if (arg == "skin")
+				{
+					out.strength = 0.45f;
+					out.color[0] = 0.85f; out.color[1] = 0.26f; out.color[2] = 0.15f;
+				}
+				else if (arg == "foliage")
+				{
+					out.strength = 0.55f;
+					out.color[0] = 0.30f; out.color[1] = 0.62f; out.color[2] = 0.14f;
+				}
+				else if (parseFloat(d.tokens[1], f))
+				{
+					out.strength = f;
+				}
+				else
+				{
+					warnings.push_back("DF3: line " + std::to_string(d.line) +
+						", invalid sss argument '" + d.tokens[1] + "'");
+				}
+			}
+			else
+			{
+				out.strength = 0.45f;
+			}
+		}
+		else if (kw == "sss_color")
+		{
+			float v[3];
+			if (d.tokens.size() >= 4 &&
+				parseFloat(d.tokens[1], v[0]) &&
+				parseFloat(d.tokens[2], v[1]) &&
+				parseFloat(d.tokens[3], v[2]))
+			{
+				found = true;
+				out.color[0] = v[0]; out.color[1] = v[1]; out.color[2] = v[2];
+				if (out.strength <= 0.0f)
+				{
+					out.strength = 0.45f;
+				}
+			}
+			else
+			{
+				warnings.push_back("DF3: line " + std::to_string(d.line) +
+					", invalid sss_color arguments");
+			}
 		}
 	}
 

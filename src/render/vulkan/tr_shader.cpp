@@ -4140,6 +4140,19 @@ static shader_t *R_FindShaderInner( const char *name, const int *lightmapIndexes
 					}
 				}
 
+				// PBR-12: extract typed per-pixel SSS parameters directly from .dfm AST.
+				{
+					df3::dfm::SssParams sp;
+					std::vector<std::string> spWarn;
+					if ( df3::dfm::ExtractSssParams( doc, sp, spWarn ) ) {
+						shader.sssParams = sp;
+						shader.hasSssParams = qtrue;
+					}
+					for ( const std::string &w : spWarn ) {
+						CL_RefPrintf( PRINT_WARNING, "%s\n", w.c_str() );
+					}
+				}
+
 				{
 					const int64_t t = Sys_Nanoseconds();
 					sh = FinishShader();

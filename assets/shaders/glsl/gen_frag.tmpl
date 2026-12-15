@@ -236,11 +236,17 @@ void main() {
 	vec3 viewDir, lightColor, ambientColor;
 	vec3 L, N, E;
 
+#if defined(PER_PIXEL_LIGHTING)
+	vec2 uv0 = CalcParallaxUV( frag_tex_coord0, var_ViewDir.xyz, var_Normal.xyz, var_Tangent );
+#else
+	vec2 uv0 = frag_tex_coord0;
+#endif
+
 #ifdef USE_CL0_IDENT
-	vec4 color0 = texture(texture0, frag_tex_coord0) * vec4( identity_color );
+	vec4 color0 = texture(texture0, uv0) * vec4( identity_color );
 	vec3 stageColor = vec3( identity_color );
 #else
-	vec4 color0 = texture(texture0, frag_tex_coord0) * frag_color0;
+	vec4 color0 = texture(texture0, uv0) * frag_color0;
 	vec3 stageColor = frag_color0.rgb;
 #endif
 
@@ -520,7 +526,7 @@ void main() {
 			attenuation = 0.0;
 		#endif
 
-		N = CalcNormal( var_Normal.xyz, var_Tangent, frag_tex_coord0 );	
+		N = CalcNormal( var_Normal.xyz, var_Tangent, uv0 );	
 
 		#if defined(USE_LIGHTMAP) || defined(USE_LIGHT_VERTEX)
 			vec3 totalLight = lightColor;
@@ -539,7 +545,7 @@ void main() {
 		// metallic roughness workflow
 		if ( physical_texture_set < 0 )
 		{
-			vec4 ORMS = texture( physical_texture, frag_tex_coord0 );
+			vec4 ORMS = texture( physical_texture, uv0 );
 			ORMS.xyzw *= u_global.specularScale.zwxy;
 			specular.rgb = mix( vec3( 0.08 ) * ORMS.w, diffuse.rgb, ORMS.z );
 			diffuse.rgb *= vec3( 1.0 - ORMS.z );
@@ -551,7 +557,7 @@ void main() {
 		// specular gloss workflow
 		else 
 		{
-			specular = texture( physical_texture, frag_tex_coord0 );
+			specular = texture( physical_texture, uv0 );
 			specular.rgb *= u_global.specularScale.xyz;
 			roughness = mix( 1.0, 0.01, specular.a * ( 1.0 - u_global.specularScale.w ) );
 		}
@@ -647,7 +653,8 @@ void main() {
 			vec3 reflectance = Fd + Fs;
 		#endif
 
-		out_color.rgb  = lightColor * reflectance * ( attenuation * NL );
+		out_color.rgb  = lightColor * reflectance * ( attenuation * NL )
+			+ lightColor * CalcSubsurface( diffuse.rgb, N, L, E ) * attenuation;
 
 		vec3 iblSpec = vec3( 0.0 );
 		vec3 diffAmbient = ambientColor * diffuse.rgb;

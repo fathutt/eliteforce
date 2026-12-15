@@ -31,6 +31,53 @@
 		return DiffuseColor * ( (1.0 / M_PI) * FdV * FdL );
 	}
 
+	// GEO-03: Parallax Occlusion Mapping (Steep Parallax + linear refinement)
+	// reading height from normal_texture.r (PHYS_NORMALHEIGHT swizzle: A -> R).
+	// Early-outs at zero cost whenever normalScale.w == 0 or no normal map is bound.
+	vec2 CalcParallaxUV( in vec2 uv, in vec3 viewDirWS, in vec3 vertexNormal, in vec4 vertexTangent )
+	{
+		float depthScale = u_global.normalScale.w;
+		if ( normal_texture_set <= -1 || depthScale <= 0.0 ) {
+			return uv;
+		}
+
+		vec3 E = normalize( viewDirWS );
+		vec3 N = normalize( vertexNormal );
+		vec3 T = normalize( vertexTangent.xyz );
+		vec3 B = vertexTangent.w * cross( N, T );
+
+		float NdotE = abs( dot( N, E ) );
+		vec3 Vts = vec3( dot( E, T ), dot( E, B ), max( NdotE, 0.20 ) );
+
+		vec2 dUVdx = dFdx( uv );
+		vec2 dUVdy = dFdy( uv );
+
+		float numLayers = mix( 14.0, 6.0, clamp( NdotE, 0.0, 1.0 ) );
+		float layerDepth = 1.0 / numLayers;
+		vec2 P = ( Vts.xy / Vts.z ) * clamp( depthScale, 0.0, 0.15 );
+		vec2 deltaUV = P * layerDepth;
+
+		vec2 curUV = uv + P * u_global.normalScale.z;
+		float curLayerDepth = 0.0;
+		float curHeight = 1.0 - textureGrad( normal_texture, curUV, dUVdx, dUVdy ).r;
+
+		for ( int i = 0; i < 14; ++i ) {
+			if ( curLayerDepth >= curHeight ) {
+				break;
+			}
+			curUV -= deltaUV;
+			curHeight = 1.0 - textureGrad( normal_texture, curUV, dUVdx, dUVdy ).r;
+			curLayerDepth += layerDepth;
+		}
+
+		vec2 prevUV = curUV + deltaUV;
+		float afterDepth = curHeight - curLayerDepth;
+		float beforeDepth = ( 1.0 - textureGrad( normal_texture, prevUV, dUVdx, dUVdy ).r ) - curLayerDepth + layerDepth;
+		float weight = clamp( afterDepth / max( afterDepth - beforeDepth, 1e-4 ), 0.0, 1.0 );
+
+		return mix( curUV, prevUV, weight );
+	}
+
 	vec3 CalcNormal( in vec3 vertexNormal, in vec4 vertexTangent, in vec2 frag_tex_coord )
 	{
 		if ( normal_texture_set > -1 ) {
@@ -51,8 +98,22 @@
 	vec3 CalcDiffuse( in vec3 diffuse, in float NE, in float NL,
 		in float LH, in float roughness )
 	{
-		// Hook for future PBR-56 wrap diffuse sits here; default uses Disney Burley (PBR-09).
 		return Diffuse_Burley( diffuse, roughness, NE, NL, LH );
+	}
+
+	// PBR-12 / PBR-56: per-pixel wrap-diffuse + backlit translucency for skin & foliage.
+	// Uses WrapLambert() across the shadow terminator and adds view-aligned backlit scatter.
+	vec3 CalcSubsurface( in vec3 diffuse, in vec3 N, in vec3 L, in vec3 E )
+	{
+		float strength = u_global.sssParams.w;
+		if ( strength <= 0.0 ) {
+			return vec3( 0.0 );
+		}
+		float rawNL = dot( N, L );
+		float wrap = WrapLambert( rawNL, 0.55 );
+		float wrapExtra = max( wrap - max( rawNL, 0.0 ), 0.0 );
+		float backLight = pow( clamp( dot( E, -L ), 0.0, 1.0 ), 3.0 ) * 0.45 * ( 1.0 - max( rawNL, 0.0 ) * 0.5 );
+		return diffuse * u_global.sssParams.rgb * ( ( wrapExtra + backLight ) * strength * ( 1.0 / M_PI ) );
 	}
 
 	vec3 F_Schlick( in vec3 SpecularColor, in float VH )
@@ -279,7 +340,8 @@
 						u_lights.shadowAtlas.z );
 				}
 
-				outColor += u_lights.sunColor.rgb * M_PI * reflectance * NL * sunShade;
+				outColor += ( u_lights.sunColor.rgb * M_PI * reflectance * NL
+					+ u_lights.sunColor.rgb * M_PI * CalcSubsurface( diffuse, N, L, E ) ) * sunShade;
 			}
 
 			// WHICH LIGHTS CAN REACH WHERE THIS FRAGMENT IS STANDING.

@@ -298,6 +298,8 @@ cvar_t	*r_refractionChromatic;
 cvar_t  *r_baseNormalX;
 cvar_t  *r_baseNormalY;
 cvar_t  *r_baseParallax;
+cvar_t  *r_parallaxMapping;
+cvar_t  *r_forceParallaxBias;
 cvar_t  *r_baseSpecular;
 #ifdef VK_CUBEMAP
 cvar_t	*r_cubeMapping;
@@ -1931,6 +1933,8 @@ void R_Register( void )
 		{ &r_baseNormalX, "r_baseNormalX", "1.0", CVAR_ARCHIVE | CVAR_LATCH, "default X scale of tangent-space normals for stages with no normalScale" },
 		{ &r_baseNormalY, "r_baseNormalY", "1.0", CVAR_ARCHIVE | CVAR_LATCH, "default Y scale of tangent-space normals for stages with no normalScale" },
 		{ &r_baseParallax, "r_baseParallax", "0.05", CVAR_ARCHIVE | CVAR_LATCH, "default parallax height scale for stages that have a normal map" },
+		{ &r_parallaxMapping, "r_parallaxMapping", "1", CVAR_ARCHIVE, "enable parallax occlusion mapping on normalHeightMap (_nh) materials", 0, 1, qtrue },
+		{ &r_forceParallaxBias, "r_forceParallaxBias", "0.0", CVAR_ARCHIVE, "global height bias offset added to material parallaxBias", -1.0, 1.0, qfalse },
 		{ &r_baseSpecular, "r_baseSpecular", "0.04", CVAR_ARCHIVE | CVAR_LATCH, "default specular reflectance for PBR stages, 0.04 being the dielectric value" },
 #ifdef VK_CUBEMAP
 		{ &r_cubeMapping, "r_cubeMapping", "1", CVAR_ARCHIVE | CVAR_LATCH, "image-based lighting from cubemaps and global sky IBL fallback" },
