@@ -1,10 +1,11 @@
 ---
 id: "MDL-07"
 title: "Убрать адаптер move_rotate2_t в g_roff.cpp и семплировать dfo_anim::Clip непрерывно"
-status: pending
+status: completed
 effort: s
 tags: ["mdl", "модели"]
 phase: "m02-world-maps"
+completed_at: 2026-12-15
 ---
 
 ## Задача
@@ -20,3 +21,4 @@ phase: "m02-world-maps"
 - ФАЙЛ 24.09 по ревью 23.09: было «games/ja/game/g_roff.cpp»
 - 08.12: снята зависимость от MDL-11 (дельты интегрируются в TRS-ключи при конвертации).
 - 08.12 (СЛОВО ВЛАДЕЛЬЦА 08.12 (ревью M-задач)): сжато до S (~70% уже готово: MDL-05/06 закрыты, все 160 ROFF уже .dfo), снят закрытый блокер MDL-06, обновлены пути.
+- 15.12: Убран адаптер move_rotate2_t в g_roff.{h,cpp} и cg_camera.cpp; непрерывный сэмплинг dfo_anim::Clip (Catmull-Rom + slerp) на каждом тике/кадре, формат сейвов v35 сохранён, cam_spline_test + гейт зелёные, commit 4da7665a.

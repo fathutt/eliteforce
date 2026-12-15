@@ -5,7 +5,6 @@ status: pending
 effort: m
 tags: ["ast", "ассеты"]
 phase: "m02-world-maps"
-dependencies: ["AST-14"]
 ---
 
 ## Задача
