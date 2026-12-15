@@ -1,10 +1,11 @@
 ---
 id: "SKY-08"
 title: "Заменить градиент неба на CPU Rayleigh+Mie (256x6) и HDRI .ktx2"
-status: pending
+status: completed
 effort: s
 tags: ["sky", "рендер"]
 phase: "m06-fx-atmo"
+completed_at: 2026-12-15
 ---
 
 ## Задача
@@ -19,3 +20,4 @@ phase: "m06-fx-atmo"
 - РЕВЬЮ 23.09, ПРИНЯТО ВЛАДЕЛЬЦЕМ 24.09: вердикт «актуальна», уверенность средняя. ОСНОВАНИЕ: Прямо следует из SKY-PROC (небо процедурное); сверка 13.09: заимствование из RTX-ветки JKSunny не начато; лицензия GPLv2 совместима с LIC-01. Коммитов и упоминаний в состоянии нет.
 - 30.11 (REG-CLEAN, влито SKY-13): единый слой ресурсов неба.
 - 08.12 (СЛОВО ВЛАДЕЛЬЦА 08.12: «4. ок»): снят 2.5k-строчный рантайм-Брюнетон из JKSunny (солнце в .dfl статично).
+- 15.12: CPU Rayleigh+Mie (g=0.76) 256x256x6 RGBA16F в tr_sky_projection.h/tr_sky.cpp, red-first тест в sky_projection_test.cpp (8469 checks), gate policy+release+tests+smoke+smokejo+smokecubemap+smokereference PASS, commit 61f5ae87.
