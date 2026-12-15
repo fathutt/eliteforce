@@ -198,6 +198,14 @@ typedef struct {
 	// 1 bits will prevent the associated area from rendering at all
 	byte		areamask[MAX_MAP_AREA_BYTES];
 
+	// Per-frame virtual camera optical DoF lens parameters (CAM-04 / FX-03).
+	// Zero-initialized by default so normal gameplay is always deep focus (sharp).
+	qboolean	dofEnable;
+	float		dofFocusDist;
+	float		dofFocusRange;
+	float		dofAperture;
+	float		dofMaxBlur;
+
 	// text messages for deform text shaders
 //	char		text[MAX_RENDER_STRINGS][MAX_RENDER_STRING_LENGTH];
 } refdef_t;

@@ -269,10 +269,6 @@ cvar_t	*r_aoSlices;
 cvar_t	*r_aoSteps;
 cvar_t	*r_aoHalf;
 cvar_t	*r_dof;
-cvar_t	*r_dofFocusDist;
-cvar_t	*r_dofFocusRange;
-cvar_t	*r_dofAperture;
-cvar_t	*r_dofMaxBlur;
 cvar_t	*r_aoDebug;
 cvar_t	*r_shadowMap;
 cvar_t	*r_shadowMapDebug;
@@ -1152,18 +1148,10 @@ void R_Register( void )
 		{ &r_aoSteps, "r_aoSteps", "6", CVAR_ARCHIVE_ND,
 			"how many samples along each plane", 1, 32, qtrue },
 
-		// FX-03: half-resolution disc bokeh depth of field (off by default,
-		// enabled live in cutscenes or by user without vid_restart).
-		{ &r_dof, "r_dof", "0", CVAR_ARCHIVE_ND,
-			"half-resolution disc bokeh depth of field", 0, 1, qtrue },
-		{ &r_dofFocusDist, "r_dofFocusDist", "220", CVAR_ARCHIVE_ND,
-			"depth of field focus plane distance in world units", 8, 8192, qfalse },
-		{ &r_dofFocusRange, "r_dofFocusRange", "140", CVAR_ARCHIVE_ND,
-			"depth of field focus transition range in world units", 8, 4096, qfalse },
-		{ &r_dofAperture, "r_dofAperture", "2.8", CVAR_ARCHIVE_ND,
-			"depth of field lens f-stop (smaller = stronger blur)", 0.7f, 16.0f, qfalse },
-		{ &r_dofMaxBlur, "r_dofMaxBlur", "6.0", CVAR_ARCHIVE_ND,
-			"maximum disc bokeh blur radius in half-resolution pixels", 1.0f, 16.0f, qfalse },
+		// FX-03 / CAM-04: master user toggle for optical camera depth of field.
+		// Lens focus parameters live per-frame in refdef_t; normal gameplay stays deep focus.
+		{ &r_dof, "r_dof", "1", CVAR_ARCHIVE_ND,
+			"allow optical camera depth of field in cutscenes and scopes (0 disables DoF)", 0, 1, qtrue },
 
 		// AT HALF THE WIDTH AND HALF THE HEIGHT, which is a quarter of the
 		// work, and on by default.

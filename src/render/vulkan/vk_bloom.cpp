@@ -331,6 +331,8 @@ qboolean vk_dof( void )
 {
 	if ( !r_dof || !r_dof->integer || !vk.dofActive || !backEnd.softParticlesReady )
 		return qfalse;
+	if ( !backEnd.refdef.dofEnable || backEnd.refdef.dofMaxBlur <= 0.05f )
+		return qfalse;
 	if ( vk.renderPassIndex == RENDER_PASS_SCREENMAP )
 		return qfalse;
 	if ( backEnd.doneDof || !backEnd.doneSurfaces )
@@ -345,17 +347,17 @@ qboolean vk_dof( void )
 
 	s_dofCocPush[0] = -p[10] / p[11];
 	s_dofCocPush[1] = -p[14] / p[11];
-	s_dofCocPush[2] = r_dofFocusDist->value;
-	s_dofCocPush[3] = MAX( r_dofFocusRange->value, 1.0f );
-	s_dofCocPush[4] = 2.8f / MAX( r_dofAperture->value, 0.5f );
-	s_dofCocPush[5] = r_dofMaxBlur->value;
+	s_dofCocPush[2] = backEnd.refdef.dofFocusDist;
+	s_dofCocPush[3] = MAX( backEnd.refdef.dofFocusRange, 1.0f );
+	s_dofCocPush[4] = 2.8f / MAX( backEnd.refdef.dofAperture, 0.5f );
+	s_dofCocPush[5] = backEnd.refdef.dofMaxBlur;
 	s_dofCocPush[6] = 1.0f / (float)MAX( 1, glConfig.vidWidth );
 	s_dofCocPush[7] = 1.0f / (float)MAX( 1, glConfig.vidHeight );
 	s_dofCocPush[8] = 0.0f;
 
 	s_dofBokehPush[0] = 1.0f / (float)MAX( 1u, vk.dof.width );
 	s_dofBokehPush[1] = 1.0f / (float)MAX( 1u, vk.dof.height );
-	s_dofBokehPush[2] = r_dofMaxBlur->value;
+	s_dofBokehPush[2] = backEnd.refdef.dofMaxBlur;
 	s_dofBokehPush[3] = 0.0f;
 
 	vk_end_render_pass();

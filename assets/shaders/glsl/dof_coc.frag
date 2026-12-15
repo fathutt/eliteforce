@@ -43,7 +43,18 @@ void main()
 	float dMin = min( min( d0, d1 ), min( d2, d3 ) );
 
 	float dist = LinearDepth( dMin );
-	float coc = clamp( ( dist - focusDist ) / max( focusRange, 1.0 ) * invAperture, -1.0, 1.0 );
+
+	// CAM-04: Optical thin-lens CoC with an explicit sharp focal band around focusDist.
+	// Within +/- focusRange*0.5, CoC is strictly zero (100% sharp subject). Beyond the band,
+	// CoC ramps gently via excess / (dist + focusRange) so midground stays natural and only
+	// deep background / very close foreground separates softly.
+	float delta = dist - focusDist;
+	float halfBand = max( focusRange, 1.0 ) * 0.5;
+	float excess = max( abs( delta ) - halfBand, 0.0 );
+	float signDir = ( delta >= 0.0 ) ? 1.0 : -1.0;
+	float denom = max( dist, focusDist * 0.35 ) + max( focusRange, 1.0 );
+	float cocMag = clamp( ( excess / max( denom, 1.0 ) ) * invAperture * 2.2, 0.0, 1.0 );
+	float coc = signDir * cocMag;
 
 	out_color = vec4( col, coc );
 }

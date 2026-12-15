@@ -11,7 +11,7 @@ layout(location = 0) out vec4 out_color;
 void main()
 {
 	vec4 b = texture( bokeh_texture, tex_coord );
-	float alpha = smoothstep( 0.06, 0.35, b.a );
+	float alpha = smoothstep( 0.08, 0.45, b.a );
 	if ( alpha <= 0.001 ) {
 		discard;
 	}

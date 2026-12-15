@@ -58,14 +58,9 @@ struct camRuntime_t
 	// Smooth angles buffer (fixes legacy CGCam_UpdateSmooth ignoring angles)
 	vec3_t	smoothAngles;
 
-	// Cinematic DoF animation state
+	// Cinematic DoF animation state (per-frame virtual camera lens -> cg.refdef, CAM-04).
+	// Never writes to archived cvars or config.cfg.
 	bool	dofManaged;
-	bool	dofSavedValid;
-	int		dofSavedEnable;
-	float	dofSavedDist;
-	float	dofSavedRange;
-	float	dofSavedAperture;
-	float	dofSavedMaxBlur;
 	int64_t	dofStartUs;
 	int64_t	dofDurationUs;
 	float	dofStart[4]; // dist, range, aperture, maxBlur
@@ -80,36 +75,14 @@ void CGCam_ResetRuntime( void )
 	memset( &s_camRuntime, 0, sizeof( s_camRuntime ) );
 }
 
-static void CGCam_ApplyDoFCvars( float dist, float range, float aperture, float maxBlur )
-{
-	gi.cvar_set( "r_dof", ( maxBlur > 0.05f ) ? "1" : "0" );
-	gi.cvar_set( "r_dofFocusDist", va( "%.2f", dist ) );
-	gi.cvar_set( "r_dofFocusRange", va( "%.2f", range ) );
-	gi.cvar_set( "r_dofAperture", va( "%.2f", aperture ) );
-	gi.cvar_set( "r_dofMaxBlur", va( "%.2f", maxBlur ) );
-}
-
-static float CGCam_CvarFloat( const char *name )
-{
-	char buf[64] = { 0 };
-	gi.Cvar_VariableStringBuffer( name, buf, sizeof( buf ) );
-	return (float)atof( buf );
-}
-
 void CGCam_SetDoF( float focusDist, float focusRange, float aperture, float maxBlur, int64_t duration )
 {
-	if ( !s_camRuntime.dofSavedValid )
+	if ( !s_camRuntime.dofManaged )
 	{
-		s_camRuntime.dofSavedEnable   = (int)gi.Cvar_VariableIntegerValue( "r_dof" );
-		s_camRuntime.dofSavedDist     = CGCam_CvarFloat( "r_dofFocusDist" );
-		s_camRuntime.dofSavedRange    = CGCam_CvarFloat( "r_dofFocusRange" );
-		s_camRuntime.dofSavedAperture = CGCam_CvarFloat( "r_dofAperture" );
-		s_camRuntime.dofSavedMaxBlur  = CGCam_CvarFloat( "r_dofMaxBlur" );
-		s_camRuntime.dofCur[0] = s_camRuntime.dofSavedDist;
-		s_camRuntime.dofCur[1] = s_camRuntime.dofSavedRange;
-		s_camRuntime.dofCur[2] = s_camRuntime.dofSavedAperture;
-		s_camRuntime.dofCur[3] = s_camRuntime.dofSavedEnable ? s_camRuntime.dofSavedMaxBlur : 0.0f;
-		s_camRuntime.dofSavedValid = true;
+		s_camRuntime.dofCur[0] = focusDist;
+		s_camRuntime.dofCur[1] = focusRange;
+		s_camRuntime.dofCur[2] = aperture;
+		s_camRuntime.dofCur[3] = 0.0f;
 	}
 	s_camRuntime.dofManaged = true;
 	if ( duration <= 0 )
@@ -119,7 +92,6 @@ void CGCam_SetDoF( float focusDist, float focusRange, float aperture, float maxB
 		s_camRuntime.dofCur[1] = s_camRuntime.dofDest[1] = focusRange;
 		s_camRuntime.dofCur[2] = s_camRuntime.dofDest[2] = aperture;
 		s_camRuntime.dofCur[3] = s_camRuntime.dofDest[3] = maxBlur;
-		CGCam_ApplyDoFCvars( focusDist, focusRange, aperture, maxBlur );
 		return;
 	}
 	for ( int k = 0; k < 4; ++k )
@@ -134,37 +106,49 @@ void CGCam_SetDoF( float focusDist, float focusRange, float aperture, float maxB
 
 void CGCam_ClearDoF( void )
 {
-	if ( s_camRuntime.dofManaged && s_camRuntime.dofSavedValid )
-	{
-		gi.cvar_set( "r_dof", va( "%d", s_camRuntime.dofSavedEnable ) );
-		gi.cvar_set( "r_dofFocusDist", va( "%.2f", s_camRuntime.dofSavedDist ) );
-		gi.cvar_set( "r_dofFocusRange", va( "%.2f", s_camRuntime.dofSavedRange ) );
-		gi.cvar_set( "r_dofAperture", va( "%.2f", s_camRuntime.dofSavedAperture ) );
-		gi.cvar_set( "r_dofMaxBlur", va( "%.2f", s_camRuntime.dofSavedMaxBlur ) );
-	}
 	s_camRuntime.dofManaged = false;
-	s_camRuntime.dofSavedValid = false;
 	s_camRuntime.dofDurationUs = 0;
+	s_camRuntime.dofCur[3] = 0.0f;
+	cg.refdef.dofEnable = qfalse;
+	cg.refdef.dofMaxBlur = 0.0f;
 }
 
 static void CGCam_UpdateDoF( void )
 {
-	if ( !s_camRuntime.dofManaged || s_camRuntime.dofDurationUs <= 0 )
+	cg.refdef.dofEnable = qfalse;
+	cg.refdef.dofFocusDist = 0.0f;
+	cg.refdef.dofFocusRange = 0.0f;
+	cg.refdef.dofAperture = 0.0f;
+	cg.refdef.dofMaxBlur = 0.0f;
+
+	if ( !s_camRuntime.dofManaged )
 		return;
-	const float raw = DF3_UsRatio( cg.time - s_camRuntime.dofStartUs, s_camRuntime.dofDurationUs );
-	if ( raw >= 1.0f )
+
+	if ( s_camRuntime.dofDurationUs > 0 )
 	{
-		for ( int k = 0; k < 4; ++k )
-			s_camRuntime.dofCur[k] = s_camRuntime.dofDest[k];
-		s_camRuntime.dofDurationUs = 0;
+		const float raw = DF3_UsRatio( cg.time - s_camRuntime.dofStartUs, s_camRuntime.dofDurationUs );
+		if ( raw >= 1.0f )
+		{
+			for ( int k = 0; k < 4; ++k )
+				s_camRuntime.dofCur[k] = s_camRuntime.dofDest[k];
+			s_camRuntime.dofDurationUs = 0;
+		}
+		else
+		{
+			const float u = df3_cam::EaseInOut( raw );
+			for ( int k = 0; k < 4; ++k )
+				s_camRuntime.dofCur[k] = s_camRuntime.dofStart[k] + ( s_camRuntime.dofDest[k] - s_camRuntime.dofStart[k] ) * u;
+		}
 	}
-	else
+
+	if ( s_camRuntime.dofCur[3] > 0.05f )
 	{
-		const float u = df3_cam::EaseInOut( raw );
-		for ( int k = 0; k < 4; ++k )
-			s_camRuntime.dofCur[k] = s_camRuntime.dofStart[k] + ( s_camRuntime.dofDest[k] - s_camRuntime.dofStart[k] ) * u;
+		cg.refdef.dofEnable     = qtrue;
+		cg.refdef.dofFocusDist  = s_camRuntime.dofCur[0];
+		cg.refdef.dofFocusRange = s_camRuntime.dofCur[1];
+		cg.refdef.dofAperture   = s_camRuntime.dofCur[2];
+		cg.refdef.dofMaxBlur    = s_camRuntime.dofCur[3];
 	}
-	CGCam_ApplyDoFCvars( s_camRuntime.dofCur[0], s_camRuntime.dofCur[1], s_camRuntime.dofCur[2], s_camRuntime.dofCur[3] );
 }
 
 extern gentity_t *G_Find (gentity_t *from, int fieldofs, const char *match);

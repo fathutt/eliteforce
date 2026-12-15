@@ -1044,6 +1044,13 @@ typedef struct trRefdef_s {
 	int					frametime;
 	int					rdflags;					// RDF_NOWORLDMODEL, etc
 
+	// Per-frame virtual camera optical DoF lens parameters (CAM-04 / FX-03).
+	qboolean			dofEnable;
+	float				dofFocusDist;
+	float				dofFocusRange;
+	float				dofAperture;
+	float				dofMaxBlur;
+
 	// 1 bits will prevent the associated area from rendering at all
 	byte				areamask[MAX_MAP_AREA_BYTES];
 	qboolean			areamaskModified;			// qtrue if areamask changed since last scene
@@ -2401,10 +2408,7 @@ extern cvar_t	*r_aoSlices;
 extern cvar_t	*r_aoSteps;
 extern cvar_t	*r_aoHalf;
 extern cvar_t	*r_dof;
-extern cvar_t	*r_dofFocusDist;
-extern cvar_t	*r_dofFocusRange;
-extern cvar_t	*r_dofAperture;
-extern cvar_t	*r_dofMaxBlur;			// compute the term at half the width and height
+extern cvar_t	*r_aoHalfRes;			// compute the term at half the width and height
 extern cvar_t	*r_aoDebug;
 extern cvar_t	*r_shadowMap;			// fill the map from each dynamic light
 extern cvar_t	*r_shadowMapDebug;		// draw the map in the corner of the frame

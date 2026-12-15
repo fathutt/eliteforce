@@ -245,6 +245,28 @@ void TestSubtitles()
 	CHECK(s2.text == "That doesn't sound like a routine recon.", "Prefix stripped cleanly from body text");
 }
 
+void TestOpticalDofCoC()
+{
+	// Inside sharp focal band [110 - 40, 110 + 40] = [70, 150], CoC must be strictly zero
+	CHECK(Near(df3_cam::EvalOpticalCoC(110.0f, 110.0f, 80.0f, 2.8f), 0.0f), "CoC at focus plane is 0");
+	CHECK(Near(df3_cam::EvalOpticalCoC(75.0f, 110.0f, 80.0f, 2.8f), 0.0f), "CoC inside near focal band is 0");
+	CHECK(Near(df3_cam::EvalOpticalCoC(148.0f, 110.0f, 80.0f, 2.8f), 0.0f), "CoC inside far focal band is 0");
+
+	// Midground (dist=200) must stay gentle (< 0.45), not slam to 1.0 like the old linear formula
+	const float mid = df3_cam::EvalOpticalCoC(200.0f, 110.0f, 80.0f, 2.8f);
+	CHECK(mid > 0.1f && mid < 0.45f, "Midground CoC is gentle (no nearsighted soup)");
+
+	// Far background softens smoothly, near foreground is negative
+	const float farBg = df3_cam::EvalOpticalCoC(4000.0f, 110.0f, 80.0f, 2.8f);
+	const float nearFg = df3_cam::EvalOpticalCoC(40.0f, 110.0f, 80.0f, 2.8f);
+	CHECK(farBg > mid && farBg <= 1.0f, "Far background CoC grows smoothly");
+	CHECK(nearFg < -0.1f && nearFg >= -1.0f, "Near foreground CoC is negative");
+
+	// Smaller aperture (larger f-stop f/5.6) reduces CoC monotonically
+	const float midF56 = df3_cam::EvalOpticalCoC(200.0f, 110.0f, 80.0f, 5.6f);
+	CHECK(midF56 > 0.0f && midF56 < mid * 0.6f, "Larger f-stop narrows CoC");
+}
+
 } // namespace
 
 int main()
@@ -254,6 +276,7 @@ int main()
 	TestCameraLayers();
 	TestLetterboxViewport();
 	TestSubtitles();
+	TestOpticalDofCoC();
 
 	if (g_failures > 0)
 	{

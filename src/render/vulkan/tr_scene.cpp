@@ -554,6 +554,23 @@ void RE_BeginScene( const refdef_t *fd ) {
 	// cannot disagree with itself. RE_ClearScene clears the flag once a frame.
 	tr.refdef.rdflags = fd->rdflags;
 
+	// CAM-04: per-frame optical lens DoF parameters live strictly on refdef_t
+	// (never on global world cvars). Disabled for skybox portals and 2D/UI scenes.
+	if ( fd->dofEnable && fd->dofMaxBlur > 0.05f &&
+	     !( fd->rdflags & ( RDF_NOWORLDMODEL | RDF_SKYBOXPORTAL ) ) ) {
+		tr.refdef.dofEnable     = qtrue;
+		tr.refdef.dofFocusDist  = MAX( fd->dofFocusDist, 8.0f );
+		tr.refdef.dofFocusRange = MAX( fd->dofFocusRange, 8.0f );
+		tr.refdef.dofAperture   = MAX( fd->dofAperture, 0.7f );
+		tr.refdef.dofMaxBlur    = MIN( MAX( fd->dofMaxBlur, 0.0f ), 16.0f );
+	} else {
+		tr.refdef.dofEnable     = qfalse;
+		tr.refdef.dofFocusDist  = 0.0f;
+		tr.refdef.dofFocusRange = 0.0f;
+		tr.refdef.dofAperture   = 0.0f;
+		tr.refdef.dofMaxBlur    = 0.0f;
+	}
+
 	// CAM-01: hard editorial cut snaps auto-exposure immediately instead of ramping from previous shot.
 	if ( ( fd->rdflags & RDF_CAMERA_CUT ) && !( fd->rdflags & RDF_NOWORLDMODEL ) ) {
 		vk.tonemap.exposure_known = qfalse;

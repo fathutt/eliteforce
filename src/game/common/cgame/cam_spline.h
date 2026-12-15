@@ -120,6 +120,24 @@ struct FormattedSubtitle
 // clean whitespace, and word-wrap text to at most maxLineChars per line (0 = no forced wrap).
 FormattedSubtitle FormatSubtitle( const char* rawText, const char* audioPath, int maxLineChars = 56 );
 
+// Optical thin-lens Circle of Confusion matching assets/shaders/glsl/dof_coc.frag (CAM-04).
+// Returns signed CoC in [-1, +1] (<0 near, 0 inside sharp focal band, >0 far).
+inline float EvalOpticalCoC( float dist, float focusDist, float focusRange, float aperture )
+{
+	const float range = ( focusRange > 1.0f ) ? focusRange : 1.0f;
+	const float invAperture = 2.8f / ( ( aperture > 0.5f ) ? aperture : 0.5f );
+	const float delta = dist - focusDist;
+	const float halfBand = range * 0.5f;
+	const float absDelta = ( delta < 0.0f ) ? -delta : delta;
+	const float excess = ( absDelta > halfBand ) ? ( absDelta - halfBand ) : 0.0f;
+	const float signDir = ( delta >= 0.0f ) ? 1.0f : -1.0f;
+	const float minDist = focusDist * 0.35f;
+	const float denom = ( ( dist > minDist ) ? dist : minDist ) + range;
+	float cocMag = ( excess / ( ( denom > 1.0f ) ? denom : 1.0f ) ) * invAperture * 2.2f;
+	if ( cocMag > 1.0f ) cocMag = 1.0f;
+	return signDir * cocMag;
+}
+
 } // namespace df3_cam
 
 #endif // DF3_GAME_CAM_SPLINE_H
