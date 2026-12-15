@@ -4,7 +4,9 @@
 #include "core/file_watcher.h"
 #include "ui/rml/cl_rml.h"
 
+#include <fstream>
 #include <memory>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -13,6 +15,9 @@ namespace {
 constexpr int kHotReloadDebounceMs = 75;
 constexpr int kHotReloadMaxWatchDirs = 16;
 constexpr int kViewposRestoreTimeoutMs = 15000;
+constexpr int kDevCmdPollIntervalMs = 40;
+constexpr const char *kDevCmdFile = "dev_cmd.cfg";
+constexpr const char *kDevCmdDoneFile = "dev_cmd.done";
 
 struct PendingViewposRestore {
 	bool active = false;
@@ -26,6 +31,58 @@ struct PendingViewposRestore {
 cvar_t *r_hotReload = nullptr;
 std::unique_ptr<df3::FileWatcher> s_watcher;
 PendingViewposRestore s_pendingViewpos;
+int s_lastDevCmdPollMs = 0;
+uint32_t s_devCmdSeq = 0;
+
+void Cmd_DevCmdDone_f( void ) {
+	const std::string stamp = std::to_string( ++s_devCmdSeq ) + "\n";
+	FS_WriteFile( kDevCmdDoneFile, stamp.data(), static_cast<int>( stamp.size() ) );
+}
+
+void PollDevCmdFile() {
+	if ( Cvar_VariableIntegerValue( "devMode" ) == 0 ) {
+		return;
+	}
+	const int nowMs = Sys_Milliseconds();
+	if ( s_lastDevCmdPollMs != 0 && nowMs - s_lastDevCmdPollMs < kDevCmdPollIntervalMs ) {
+		return;
+	}
+	s_lastDevCmdPollMs = nowMs;
+
+	if ( !FS_FileExists( kDevCmdFile ) ) {
+		return;
+	}
+
+	const char *osPath = FS_BuildOSPath(
+		Cvar_VariableString( "fs_homepath" ),
+		FS_GetCurrentGameDir(),
+		kDevCmdFile );
+	if ( !osPath || !osPath[0] ) {
+		return;
+	}
+
+	std::ifstream in( osPath, std::ios::binary );
+	if ( !in.is_open() ) {
+		return;
+	}
+	std::ostringstream ss;
+	ss << in.rdbuf();
+	in.close();
+
+	const std::string body = ss.str();
+	FS_HomeRemove( kDevCmdFile );
+	if ( body.empty() ) {
+		return;
+	}
+
+	FS_HomeRemove( kDevCmdDoneFile );
+	Com_Printf( "HotReload: executing %s (%zu bytes)\n", kDevCmdFile, body.size() );
+	Cbuf_AddText( body.c_str() );
+	if ( body.back() != '\n' ) {
+		Cbuf_AddText( "\n" );
+	}
+	Cbuf_AddText( "__dev_cmd_done\n" );
+}
 
 bool HotReloadAllowed() {
 	// DET-10: never run hot reload during journal recording or replay playback.
@@ -162,6 +219,7 @@ void TryRestorePendingViewpos() {
 void CL_HotReloadInit( void ) {
 	r_hotReload = Cvar_Get( "r_hotReload", "0", 0,
 		"enable dev hot reload for textures, .dfm materials, RmlUi, .dfl lighting, .dfw levels, and shaders.pak" );
+	Cmd_AddCommand( "__dev_cmd_done", Cmd_DevCmdDone_f );
 	if ( HotReloadAllowed() ) {
 		StartOrSyncWatcher();
 	}
@@ -203,6 +261,7 @@ void CL_HotReloadFrame( void ) {
 	}
 
 	TryRestorePendingViewpos();
+	PollDevCmdFile();
 
 	std::vector<df3::FileChangeEvent> events = s_watcher->poll();
 	if ( events.empty() ) {

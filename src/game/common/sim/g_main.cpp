@@ -164,6 +164,7 @@ cvar_t	*g_cheats;
 cvar_t	*g_developer;
 static cvar_t *g_debugDropTick;
 cvar_t	*g_timescale;
+cvar_t	*g_fastVoiceClock;
 cvar_t	*g_knockback;
 cvar_t	*g_dismemberment;
 cvar_t	*g_corpseRemovalTime;
@@ -709,6 +710,8 @@ void G_InitCvars( void ) {
 	g_ICARUSDebug = gi.cvar( "g_ICARUSDebug", "1", CVAR_CHEAT , 
 		"how much the script interpreter prints: 0 errors only, up to 4 every statement" );
 	g_timescale = gi.cvar( "timescale", "1", 0 , NULL );
+	g_fastVoiceClock = gi.cvar( "g_fastVoiceClock", "0", 0,
+		"in devMode, keep deterministic voice timing active even under timescale > 1" );
 	g_npcdebug = gi.cvar( "g_npcdebug", "0", 0 ,
 		"1 makes the use key print the targetname and class of whatever is aimed at" );
 	g_navSafetyChecks = gi.cvar( "g_navSafetyChecks", "0", 0 , 

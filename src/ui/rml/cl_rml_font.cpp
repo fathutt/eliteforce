@@ -24,6 +24,7 @@ Foundation.
 
 #ifdef DF3_RMLUI
 #include <RmlUi/Core.h>
+#include <RmlUi/Core/FontEffect.h>
 #include <RmlUi/Core/FontEngineInterface.h>
 #endif
 
@@ -88,6 +89,42 @@ public:
 		return Df3PackFace( font, size );
 	}
 
+	Rml::FontEffectsHandle PrepareFontEffects( Rml::FontFaceHandle,
+		const Rml::FontEffectList &font_effects ) override
+	{
+		if ( font_effects.empty() ) {
+			return 0;
+		}
+		EffectSet set;
+		Rml::FontGlyph dummy;
+		dummy.color_format = Rml::ColorFormat::A8;
+		for ( const Rml::SharedPtr<const Rml::FontEffect> &effect : font_effects ) {
+			if ( !effect || effect->HasUniqueTexture() ) {
+				continue;
+			}
+			Rml::Vector2i origin( 0, 0 );
+			Rml::Vector2i dims( 0, 0 );
+			if ( !effect->GetGlyphMetrics( origin, dims, dummy ) ) {
+				continue;
+			}
+			EffectLayer layer;
+			layer.offset = Rml::Vector2f( (float)origin.x, (float)origin.y );
+			layer.colour = effect->GetColour();
+			layer.layer = effect->GetLayer();
+			set.layers.push_back( layer );
+		}
+		if ( set.layers.empty() ) {
+			return 0;
+		}
+		for ( size_t i = 0; i < effectSets.size(); ++i ) {
+			if ( effectSets[i] == set ) {
+				return (Rml::FontEffectsHandle)( i + 1 );
+			}
+		}
+		effectSets.push_back( std::move( set ) );
+		return (Rml::FontEffectsHandle)effectSets.size();
+	}
+
 	const Rml::FontMetrics &GetFontMetrics( Rml::FontFaceHandle handle ) override
 	{
 		const int font = Df3FaceFont( handle );
@@ -127,8 +164,8 @@ public:
 	}
 
 	int GenerateString( Rml::RenderManager &render_manager, Rml::FontFaceHandle handle,
-		Rml::FontEffectsHandle, Rml::StringView string, Rml::Vector2f position,
-		Rml::ColourbPremultiplied colour, float /*opacity*/,
+		Rml::FontEffectsHandle effects_handle, Rml::StringView string, Rml::Vector2f position,
+		Rml::ColourbPremultiplied colour, float opacity,
 		const Rml::TextShapingContext &, Rml::TexturedMeshList &mesh_list ) override
 	{
 		const int font = Df3FaceFont( handle );
@@ -145,6 +182,13 @@ public:
 		Rml::Vector<fontGlyphQuad_t> quads( (size_t)needed );
 		re.Font_GlyphQuads( font, scale, text.c_str(), quads.data(), needed, &atlas );
 
+		const EffectSet *effects = NULL;
+		if ( effects_handle > 0 && (size_t)effects_handle <= effectSets.size() ) {
+			effects = &effectSets[(size_t)effects_handle - 1];
+		}
+
+		const size_t passes = 1 + ( effects ? effects->layers.size() : 0 );
+
 		mesh_list.push_back( Rml::TexturedMesh() );
 		Rml::TexturedMesh &out = mesh_list.back();
 
@@ -154,35 +198,55 @@ public:
 		// same road and there is one place where a texture handle is made.
 		out.texture = render_manager.LoadTexture( Rml::String( DF3_RML_FONT_PREFIX ) + Rml::ToString( (int)atlas ) );
 
-		out.mesh.vertices.reserve( (size_t)needed * 4 );
-		out.mesh.indices.reserve( (size_t)needed * 6 );
+		out.mesh.vertices.reserve( (size_t)needed * 4 * passes );
+		out.mesh.indices.reserve( (size_t)needed * 6 * passes );
 
-		for ( int i = 0; i < needed; i++ ) {
-			const fontGlyphQuad_t &q = quads[i];
-			const int base = (int)out.mesh.vertices.size();
+		auto emitPass = [&]( Rml::Vector2f offset, Rml::ColourbPremultiplied col ) {
+			for ( int i = 0; i < needed; i++ ) {
+				const fontGlyphQuad_t &q = quads[i];
+				const int base = (int)out.mesh.vertices.size();
 
-			const float x0 = position.x + q.x0;
-			const float y0 = position.y + q.y0;
-			const float x1 = position.x + q.x1;
-			const float y1 = position.y + q.y1;
+				const float x0 = position.x + offset.x + q.x0;
+				const float y0 = position.y + offset.y + q.y0;
+				const float x1 = position.x + offset.x + q.x1;
+				const float y1 = position.y + offset.y + q.y1;
 
-			Rml::Vertex v[4];
-			v[0].position = Rml::Vector2f( x0, y0 ); v[0].tex_coord = Rml::Vector2f( q.s0, q.t0 );
-			v[1].position = Rml::Vector2f( x1, y0 ); v[1].tex_coord = Rml::Vector2f( q.s1, q.t0 );
-			v[2].position = Rml::Vector2f( x1, y1 ); v[2].tex_coord = Rml::Vector2f( q.s1, q.t1 );
-			v[3].position = Rml::Vector2f( x0, y1 ); v[3].tex_coord = Rml::Vector2f( q.s0, q.t1 );
+				Rml::Vertex v[4];
+				v[0].position = Rml::Vector2f( x0, y0 ); v[0].tex_coord = Rml::Vector2f( q.s0, q.t0 );
+				v[1].position = Rml::Vector2f( x1, y0 ); v[1].tex_coord = Rml::Vector2f( q.s1, q.t0 );
+				v[2].position = Rml::Vector2f( x1, y1 ); v[2].tex_coord = Rml::Vector2f( q.s1, q.t1 );
+				v[3].position = Rml::Vector2f( x0, y1 ); v[3].tex_coord = Rml::Vector2f( q.s0, q.t1 );
 
-			for ( int k = 0; k < 4; k++ ) {
-				v[k].colour = colour;
-				out.mesh.vertices.push_back( v[k] );
+				for ( int k = 0; k < 4; k++ ) {
+					v[k].colour = col;
+					out.mesh.vertices.push_back( v[k] );
+				}
+
+				out.mesh.indices.push_back( base + 0 );
+				out.mesh.indices.push_back( base + 1 );
+				out.mesh.indices.push_back( base + 2 );
+				out.mesh.indices.push_back( base + 0 );
+				out.mesh.indices.push_back( base + 2 );
+				out.mesh.indices.push_back( base + 3 );
 			}
+		};
 
-			out.mesh.indices.push_back( base + 0 );
-			out.mesh.indices.push_back( base + 1 );
-			out.mesh.indices.push_back( base + 2 );
-			out.mesh.indices.push_back( base + 0 );
-			out.mesh.indices.push_back( base + 2 );
-			out.mesh.indices.push_back( base + 3 );
+		if ( effects ) {
+			for ( const EffectLayer &el : effects->layers ) {
+				if ( el.layer == Rml::FontEffect::Layer::Back ) {
+					emitPass( el.offset, el.colour.ToPremultiplied( opacity ) );
+				}
+			}
+		}
+
+		emitPass( Rml::Vector2f( 0.0f, 0.0f ), colour );
+
+		if ( effects ) {
+			for ( const EffectLayer &el : effects->layers ) {
+				if ( el.layer == Rml::FontEffect::Layer::Front ) {
+					emitPass( el.offset, el.colour.ToPremultiplied( opacity ) );
+				}
+			}
 		}
 
 		return re.Font_StrLenPixels( text.c_str(), font, scale );
@@ -199,10 +263,29 @@ public:
 	void ReleaseFontResources() override
 	{
 		faces.clear();
+		effectSets.clear();
 		fallbackFont = 0;
 	}
 
 private:
+	struct EffectLayer {
+		Rml::Vector2f			offset = Rml::Vector2f( 0.0f, 0.0f );
+		Rml::Colourb			colour = Rml::Colourb( 0, 0, 0, 255 );
+		Rml::FontEffect::Layer	layer = Rml::FontEffect::Layer::Back;
+
+		bool operator==( const EffectLayer &rhs ) const {
+			return offset == rhs.offset && colour == rhs.colour && layer == rhs.layer;
+		}
+	};
+
+	struct EffectSet {
+		Rml::Vector<EffectLayer> layers;
+
+		bool operator==( const EffectSet &rhs ) const {
+			return layers == rhs.layers;
+		}
+	};
+
 	struct Face {
 		Rml::String				family;
 		int						font = 0;
@@ -277,9 +360,10 @@ private:
 		return fallbackFont;
 	}
 
-	Rml::Vector<Face>	faces;
-	int					fallbackFont = 0;
-	Rml::FontMetrics	metrics = {};
+	Rml::Vector<Face>		faces;
+	Rml::Vector<EffectSet>	effectSets;
+	int						fallbackFont = 0;
+	Rml::FontMetrics		metrics = {};
 };
 
 static Df3RmlFontEngine rml_font;

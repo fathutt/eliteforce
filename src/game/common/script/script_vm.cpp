@@ -161,6 +161,7 @@ constexpr BuiltinSpec kBuiltins[] = {
 	{"camera_path", BuiltinId::CameraPath, 1, 1, 1},
 	{"camera_shake", BuiltinId::CameraShake, 2, 2, 0},
 	{"camera_dof", BuiltinId::CameraDof, 0, 5, 0},
+	{"dev_screenshot", BuiltinId::DevScreenshot, 1, 1, 0},
 };
 
 const BuiltinSpec* FindBuiltin(const std::string& name)
@@ -2398,6 +2399,11 @@ bool Vm::ExecuteBuiltin(EntityState& ent, Frame& frame, const Program& prog, con
 			pushRet(Value::MakeNone());
 			return true;
 		}
+
+		case BuiltinId::DevScreenshot:
+			m_host->DevScreenshot(args[0].AsString());
+			pushRet(Value::MakeNone());
+			return true;
 	}
 	return false;
 }

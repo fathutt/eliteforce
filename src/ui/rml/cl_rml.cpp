@@ -6080,7 +6080,11 @@ static void CL_RmlSubtitles( void )
 		rml_subtitles->SetClass( "in-camera", rml_sub_inCamera != qfalse );
 		if ( Rml::Element *sp = rml_subtitles->GetElementById( "sub-speaker" ) ) {
 			sp->SetClass( "hidden", rml_sub_speaker.empty() );
-			sp->SetInnerRML( CL_RmlEsc( rml_sub_speaker.c_str() ) );
+			if ( rml_sub_speaker.empty() ) {
+				sp->SetInnerRML( "" );
+			} else {
+				sp->SetInnerRML( CL_RmlEsc( rml_sub_speaker.c_str() ) + ": " );
+			}
 		}
 		CL_RmlSetText( rml_subtitles, "sub-text", rml_sub_text.c_str() );
 	}

@@ -637,6 +637,7 @@ public:
 	void	CameraDisable( void );
 	void	CameraShake( float intensity, int duration );
 	void	CameraDof( float focusDist, float focusRange, float aperture, float maxBlur, float duration );
+	void	DevScreenshot( const char *name );
 
 	int		GetFloat( int entID, const char *name, float *value );
 	int		GetVector( int entID, const char *name, vec3_t value );

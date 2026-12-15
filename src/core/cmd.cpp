@@ -37,6 +37,7 @@ typedef struct cmd_s {
 } cmd_t;
 
 int			cmd_wait;
+int64_t		cmd_wait_us;
 cmd_t		cmd_text;
 byte		cmd_text_buf[MAX_CMD_BUFFER];
 
@@ -61,6 +62,34 @@ void Cmd_Wait_f( void ) {
 	}
 }
 
+/*
+============
+Cmd_WaitMs_f
+
+Delays execution of the remainder of the command buffer by simulated game
+time in milliseconds (independent of frame rate, honours fixedtime).
+============
+*/
+void Cmd_WaitMs_f( void ) {
+	if ( Cmd_Argc() >= 2 ) {
+		const double ms = atof( Cmd_Argv( 1 ) );
+		if ( ms > 0.0 ) {
+			const int64_t addUs = static_cast<int64_t>( ms * 1000.0 + 0.5 );
+			cmd_wait_us += addUs > 0 ? addUs : 1;
+		}
+	}
+}
+
+void Cbuf_AdvanceTime( int64_t usec ) {
+	if ( usec <= 0 || cmd_wait_us <= 0 ) {
+		return;
+	}
+	cmd_wait_us -= usec;
+	if ( cmd_wait_us < 0 ) {
+		cmd_wait_us = 0;
+	}
+}
+
 
 /*
 =============================================================================
@@ -80,6 +109,8 @@ void Cbuf_Init (void)
 	cmd_text.data = cmd_text_buf;
 	cmd_text.maxsize = MAX_CMD_BUFFER;
 	cmd_text.cursize = 0;
+	cmd_wait = 0;
+	cmd_wait_us = 0;
 }
 
 /*
@@ -190,6 +221,11 @@ void Cbuf_Execute (void)
 			// skip out while text still remains in buffer, leaving it
 			// for next frame
 			cmd_wait--;
+			break;
+		}
+		if ( cmd_wait_us > 0 ) {
+			// wait_ms counts simulated frame time in Com_Frame (Cbuf_AdvanceTime),
+			// not Cbuf_Execute call count.
 			break;
 		}
 
@@ -825,4 +861,5 @@ void Cmd_Init (void) {
 	Cmd_SetCommandCompletionFunc( "vstr", Cvar_CompleteCvarName );
 	Cmd_AddCommand ("echo",Cmd_Echo_f);
 	Cmd_AddCommand ("wait", Cmd_Wait_f);
+	Cmd_AddCommand ("wait_ms", Cmd_WaitMs_f);
 }

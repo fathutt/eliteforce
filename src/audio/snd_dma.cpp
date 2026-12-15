@@ -152,6 +152,7 @@ cvar_t *s_alDevice          = NULL;
 cvar_t *s_allowDynamicMusic = NULL;
 cvar_t *s_debugdynamic      = NULL;
 cvar_t *s_initsound         = NULL;
+cvar_t *s_nosound           = NULL;
 cvar_t *s_khz               = NULL;
 cvar_t *s_language          = NULL;
 cvar_t *s_lip_threshold_1   = NULL;
@@ -363,6 +364,8 @@ void S_Init( void )
 		"print what the dynamic music is doing as it changes state" );
 	s_initsound         = Cvar_Get( "s_initsound",         "1",       CVAR_ARCHIVE | CVAR_LATCH,
 		"0 skips all sound init: no OpenAL device, no sound commands" );
+	s_nosound           = Cvar_Get( "s_nosound",           "0",       0,
+		"mute one-shot audio playback while keeping deterministic voice timings" );
 	s_khz               = Cvar_Get( "s_khz",               "48",      CVAR_ARCHIVE | CVAR_LATCH,
 		"requested output rate in kHz: 11, 22, 44 or 48, any other value falls back to 48" );
 	s_language          = Cvar_Get( "s_language",          "english", CVAR_ARCHIVE | CVAR_NORESTART );
@@ -838,7 +841,13 @@ void S_StartSound( const vec3_t origin, int entityNum, soundChannel_t entchannel
 	// Always latch deterministic voice timing before mute or channel checks (DET-03).
 	S_LatchVoice( entityNum, entchannel, sfxHandle );
 
-	if ( s_soundMuted )
+	if ( s_soundMuted || ( s_nosound && s_nosound->integer ) )
+		return;
+
+	// In bench/fast-forward capture mode (fixedtime > 0 && com_maxfps < 0),
+	// voice timing is already latched in level.time; skip OpenAL output so
+	// speakers are not flooded at 20x speed.
+	if ( Cvar_VariableIntegerValue( "fixedtime" ) > 0 && Cvar_VariableIntegerValue( "com_maxfps" ) < 0 )
 		return;
 
 	int masterVol = SOUND_MAXVOL;
@@ -869,15 +878,16 @@ void S_StartLocalLoopingSound( sfxHandle_t sfxHandle )
 
 float S_GetSampleLengthInMilliSeconds( sfxHandle_t sfxHandle )
 {
-	if ( !s_soundStarted )
-		return 512.0f * 1000.0f;
-	if ( sfxHandle < 0 || sfxHandle >= s_numSfx )
+	if ( sfxHandle <= 0 || sfxHandle >= s_numSfx )
 		return 0.0f;
 
-	const sfx_t *sfx = &s_knownSfx[sfxHandle];
-	if ( sfx->iSampleRate <= 0 || sfx->iSoundLengthInSamples <= 0 )
-		return 0.0f;
-	return ( (float)sfx->iSoundLengthInSamples * 1000.0f ) / (float)sfx->iSampleRate;
+	sfx_t *sfx = &s_knownSfx[sfxHandle];
+	if ( s_soundStarted && sfx->iSampleRate > 0 && sfx->iSoundLengthInSamples > 0 )
+		return ( (float)sfx->iSoundLengthInSamples * 1000.0f ) / (float)sfx->iSampleRate;
+
+	// When sound is off (s_initsound 0) or the sample has not been decoded into
+	// OpenAL yet, probe the header duration deterministically (DET-03 / UI-08).
+	return (float)S_VoiceLengthMs( sfx );
 }
 
 // No-op: OpenAL discrete sources and streaming queues do not stutter on disk I/O

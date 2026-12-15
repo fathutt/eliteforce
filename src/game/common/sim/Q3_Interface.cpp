@@ -51,6 +51,7 @@ extern void InitMoverTrData( gentity_t *ent );
 extern qboolean SpotWouldTelefrag2( gentity_t *mover, vec3_t dest );
 extern cvar_t *g_sex;
 extern cvar_t *g_timescale;
+extern cvar_t *g_fastVoiceClock;
 extern void G_SetEnemy( gentity_t *self, gentity_t *enemy );
 static void Q3_SetWeapon (int entID, const char *wp_name);
 static void Q3_SetItem (int entID, const char *item_name);
@@ -7169,7 +7170,9 @@ int 	CDf3GameInterface::PlayIcarusSound( int taskID, int entID, const char *name
 
 	if ( type_voice )
 	{
-		if ( g_timescale->value > 1.0f )
+		const bool keepVoiceInFastMode = g_fastVoiceClock && g_fastVoiceClock->integer != 0
+			&& gi.Cvar_VariableIntegerValue( "devMode" ) != 0;
+		if ( g_timescale->value > 1.0f && !keepVoiceInFastMode )
 		{//Skip the damn sound!
 			return qtrue;
 		}
@@ -8986,6 +8989,39 @@ void	CDf3GameInterface::CameraDof( float focusDist, float focusRange, float aper
 	{
 		CGCam_SetDoF( focusDist, focusRange, aperture, maxBlur, DF3_MsFToUs( duration ) );
 	}
+}
+
+void	CDf3GameInterface::DevScreenshot( const char *name )
+{
+	if ( !name || !name[0] )
+	{
+		return;
+	}
+	if ( gi.Cvar_VariableIntegerValue( "devMode" ) == 0 ||
+	     gi.Cvar_VariableIntegerValue( "dev_capture" ) == 0 )
+	{
+		return;
+	}
+
+	// Sanitize filename to prevent console command injection or path traversal.
+	char safeName[MAX_QPATH];
+	size_t out = 0;
+	for ( const char *p = name; *p && out + 1 < sizeof( safeName ); ++p )
+	{
+		const unsigned char c = static_cast<unsigned char>( *p );
+		if ( ( c >= 'a' && c <= 'z' ) || ( c >= 'A' && c <= 'Z' ) ||
+		     ( c >= '0' && c <= '9' ) || c == '_' || c == '-' )
+		{
+			safeName[out++] = static_cast<char>( c );
+		}
+	}
+	safeName[out] = '\0';
+	if ( out == 0 )
+	{
+		return;
+	}
+
+	gi.SendConsoleCommand( va( "screenshot_png %s\n", safeName ) );
 }
 
 void	CDf3GameInterface::CameraRoll( float angle, float duration )

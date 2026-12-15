@@ -227,6 +227,7 @@ struct FakeHost final : public df3::script::ScriptHost
 
 	void FreeVar(const std::string& name) override { events.push_back("free:" + name); }
 
+	void DevScreenshot(const std::string& name) override { events.push_back("dev_shot:" + name); }
 	void CameraEnable() override
 	{
 		cameraEnabled = true;
@@ -743,6 +744,34 @@ void TestPrecacheCycleSafe()
 	CHECK(host.events[3] == "pre_set:SET_USESCRIPT=a");
 }
 
+void TestDevScreenshotBuiltin()
+{
+	FakeHost host;
+	df3::script::Vm vm(&host);
+	host.vm = &vm;
+	host.scripts["shot_test"] =
+		"@version 1\n"
+		"@kind script\n"
+		"shot_test {\n"
+		"    on start {\n"
+		"        dev_screenshot(\"cor_01_master\");\n"
+		"        wait(0.25);\n"
+		"        dev_screenshot(\"cor_02_ots\");\n"
+		"    }\n"
+		"}\n";
+
+	const df3::script::VmId id = vm.CreateEntity(7);
+	CHECK(vm.RunScript(id, "shot_test"));
+	host.nowUs = 1000000;
+	vm.UpdateEntity(id);
+	CHECK(host.events.size() == 1 && host.events[0] == "dev_shot:cor_01_master");
+
+	host.nowUs = 1250000;
+	vm.UpdateEntity(id);
+	CHECK(host.events.size() == 2 && host.events[1] == "dev_shot:cor_02_ots");
+	CHECK(!vm.IsRunning(id));
+}
+
 } // namespace
 
 int main()
@@ -756,6 +785,7 @@ int main()
 	TestErrorsLimitsAndDeferredReaping();
 	TestSaveLoadDeterminismAndValidation();
 	TestPrecacheCycleSafe();
+	TestDevScreenshotBuiltin();
 
 	std::printf("dfscript_vm_test: %d passed, %d failed\n", g_passed, g_failed);
 	return (g_failed == 0) ? 0 : 1;

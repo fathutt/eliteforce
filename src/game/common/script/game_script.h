@@ -66,6 +66,7 @@ public:
 	void CameraPath(const std::string& name) override;
 	void CameraShake(float intensity, int durationMs) override;
 	void CameraDof(float focusDist, float focusRange, float aperture, float maxBlur, float durationMs) override;
+	void DevScreenshot(const std::string& name) override;
 
 	void PrecacheRoff(const std::string& name) override;
 	void PrecacheSound(const std::string& name) override;

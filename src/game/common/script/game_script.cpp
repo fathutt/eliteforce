@@ -353,6 +353,11 @@ void GameScriptHost::CameraDof(float focusDist, float focusRange, float aperture
 	Df3Game()->CameraDof(focusDist, focusRange, aperture, maxBlur, durationMs);
 }
 
+void GameScriptHost::DevScreenshot(const std::string& name)
+{
+	Df3Game()->DevScreenshot(name.c_str());
+}
+
 void GameScriptHost::PrecacheRoff(const std::string& name)
 {
 	Df3Game()->PrecacheRoff(name.c_str());

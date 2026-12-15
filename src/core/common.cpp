@@ -1904,6 +1904,8 @@ void Com_Init( char *commandLine ) {
 		com_timescale = Cvar_Get ("timescale", "1", CVAR_CHEAT );
 		com_fixedtime = Cvar_Get ("fixedtime", "0", CVAR_CHEAT,
 		"run every frame as though exactly this many milliseconds had passed, which makes a run repeatable" );
+		Cvar_Get ("dev_capture", "0", 0,
+		"allow dev_screenshot() calls in .dfscript when devMode is active" );
 
 		// THE ENGINE'S DICE, AND WHERE THEY START - DET-01.
 		//
@@ -2573,6 +2575,7 @@ void Com_Frame( void ) {
 
 		// mess with usec if needed
 		usec = Com_ModifyUsec( usec );
+		Cbuf_AdvanceTime( usec );
 
 		//
 		// server side
