@@ -1,10 +1,11 @@
 ---
 id: "AST-14"
 title: "Написать общий парсер KTX2 (src/asset/ktx2.{h,cpp}) с ctest"
-status: pending
+status: completed
 effort: s
 tags: ["ast", "ассеты"]
 phase: "m02-world-maps"
+completed_at: 2026-12-15
 ---
 
 ## Задача
@@ -22,3 +23,4 @@ phase: "m02-world-maps"
 - ПЕРЕФОРМУЛИРОВАНА 24.09 по ревью 23.09, прежняя формулировка: «Упаковка пака: KTX2 с готовыми блоками вместо файлов доставки»
 - 30.11 (REG-CLEAN, влито LOAD-17 и параметры AST-17): BC7 альбедо, отдельные BC4 ORM, несжатые UI/шрифты, bc7enc_rdo.
 - 08.12 (СЛОВО ВЛАДЕЛЬЦА 08.12: «8. берём встроенный MIT-кодер»): снята устаревшая формулировка «упаковка патча» и ссылка на ARC-04; разбито на AST-14 (S, парсер) -> AST-35 (M, загрузка в Vulkan) + AST-36 (M, df3convert textures на ispc_texcomp).
+- 15.12 (afacfffe): реализован беззависимый парсер/писатель KTX2 v2.0 (src/asset/ktx2.{h,cpp}) с проверкой VkFormat (RGBA8, RGBA16F, BC4/5/6H/7), 2D и 6-гранных cubemap + мипов и опциональным Zstd (DF3_HAVE_ZSTD); ktx2_test PASS под ASan/UBSan.
