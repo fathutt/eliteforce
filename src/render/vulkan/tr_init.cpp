@@ -1933,7 +1933,7 @@ void R_Register( void )
 		{ &r_baseParallax, "r_baseParallax", "0.05", CVAR_ARCHIVE | CVAR_LATCH, "default parallax height scale for stages that have a normal map" },
 		{ &r_baseSpecular, "r_baseSpecular", "0.04", CVAR_ARCHIVE | CVAR_LATCH, "default specular reflectance for PBR stages, 0.04 being the dielectric value" },
 #ifdef VK_CUBEMAP
-		{ &r_cubeMapping, "r_cubeMapping", "0", CVAR_ARCHIVE | CVAR_LATCH, "image-based lighting from cubemaps, loaded from the map's entities" },
+		{ &r_cubeMapping, "r_cubeMapping", "1", CVAR_ARCHIVE | CVAR_LATCH, "image-based lighting from cubemaps and global sky IBL fallback" },
 #endif
 #endif
 

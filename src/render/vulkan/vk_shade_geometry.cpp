@@ -4011,11 +4011,19 @@ void RB_StageIteratorGeneric( void )
 					( pStage->specularScale[3] > 0.0f ) ? pStage->specularScale[3] : 0.99f;
 			}
 
-			if ( !has_cubemap || backEnd.viewParms.targetCube != nullptr ) {
+			const cubemap_t *cm = nullptr;
+			if ( backEnd.viewParms.targetCube == nullptr ) {
+				if ( has_cubemap )
+					cm = &tr.cubemaps[tess.cubemapIndex - 1];
+#ifdef VK_CUBEMAP
+				else if ( tr.skyIblCubemap.prefiltered_image != nullptr )
+					cm = &tr.skyIblCubemap;
+#endif
+			}
+			if ( cm == nullptr || cm->prefiltered_image == nullptr ) {
 				vk_update_pbr_descriptor( VK_DESC_PBR_CUBEMAP_BINDING, tr.emptyCubemap );
 				vk_update_pbr_descriptor( VK_DESC_PBR_IRRADIANCE_BINDING, tr.emptyCubemap );
 			} else {
-				const cubemap_t *cm = &tr.cubemaps[tess.cubemapIndex - 1];
 				vk_update_pbr_descriptor( VK_DESC_PBR_CUBEMAP_BINDING, cm->prefiltered_image );
 				vk_update_pbr_descriptor( VK_DESC_PBR_IRRADIANCE_BINDING,
 					cm->irradiance_image ? cm->irradiance_image : tr.emptyCubemap );

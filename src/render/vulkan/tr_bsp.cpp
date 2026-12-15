@@ -4811,6 +4811,10 @@ static void R_SetSkyCubeForWorld( const world_t &world )
 	// Written here and not per frame: the sets are long-lived and the map load
 	// is the only moment at which nothing that reads them is in flight.
 	vk_update_sky_cube_descriptor();
+#ifdef VK_CUBEMAP
+	// SKY-12: convolve tr.skyCubeImage into global IBL fallback when present.
+	vk_convolve_sky_ibl( tr.skyCubeIsMap ? tr.skyCubeImage : NULL );
+#endif
 }
 
 // new wrapper used for convenience to tell z_malloc()-fail recovery code whether it's safe to dump the cached-bsp or not.

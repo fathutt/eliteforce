@@ -2004,6 +2004,9 @@ typedef struct trGlobals_s {
 	// and skyCubeIsMap is how the shader tells the two apart.
 	image_t					*skyCubeImage;
 	qboolean				skyCubeIsMap;
+#ifdef VK_CUBEMAP
+	cubemap_t				skyIblCubemap; // SKY-12: convolved irradiance + prefiltered env from skyCubeImage
+#endif
 
 	shader_t				*defaultShader;
 	shader_t				*whiteShader;
@@ -3277,6 +3280,7 @@ void		vk_clean_staging_buffer( void );
 
 #ifdef VK_CUBEMAP
 void		vk_generate_cubemaps( cubemap_t *cube );
+void		vk_convolve_sky_ibl( image_t *skyCube );
 #endif
 
 // surface sprites

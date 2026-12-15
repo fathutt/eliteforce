@@ -2729,6 +2729,10 @@ void R_DropGeneratedImages( void )
 	tr_imagesDropped = 0;
 	tr_imagesEvicted = 0;
 
+#ifdef VK_CUBEMAP
+	Com_Memset( &tr.skyIblCubemap, 0, sizeof( tr.skyIblCubemap ) );
+#endif
+
 	vk_wait_idle();
 
 	for ( i = 0; i < (int)tr.images.count; i++ ) {
@@ -3869,6 +3873,9 @@ static void R_CreateBuiltinImages( void ) {
 	// the descriptors are first written, which is before any map is loaded.
 	tr.skyCubeImage = tr.emptyCubemap;
 	tr.skyCubeIsMap = qfalse;
+#ifdef VK_CUBEMAP
+	Com_Memset( &tr.skyIblCubemap, 0, sizeof( tr.skyIblCubemap ) );
+#endif
 	vk_update_sky_cube_descriptor();
 	// Re-run attachment descriptor writes now that tr.whiteImage exists so
 	// fallback bindings (VK_DESC_UNIFORM_SHADOW_BINDING, VK_DESC_UNIFORM_AO_BINDING)

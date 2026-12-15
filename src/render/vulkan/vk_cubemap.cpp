@@ -292,12 +292,12 @@ void vk_destroy_cubemap_prefilter( void ){
 	}
 }
 
-static void vk_copy_to_cubemap( filterDef *def, VkImage *image, uint32_t mipLevel, uint32_t size ) 
+static void vk_copy_to_cubemap( VkCommandBuffer cmd, filterDef *def, VkImage *image, uint32_t mipLevel, uint32_t size ) 
 {	
 	VkImageCopy region;
 	
-	// change image layout for all offsceen faces to transfer source
-	vk_record_image_layout_transition( vk.cmd->command_buffer, def->offscreen.image, VK_IMAGE_ASPECT_COLOR_BIT, 
+	// change image layout for all offscreen faces to transfer source
+	vk_record_image_layout_transition( cmd, def->offscreen.image, VK_IMAGE_ASPECT_COLOR_BIT, 
 		VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
 		VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
 		0 ,0 );
@@ -318,32 +318,21 @@ static void vk_copy_to_cubemap( filterDef *def, VkImage *image, uint32_t mipLeve
 	region.extent.width = region.extent.height = size;
 	region.extent.depth = 1;
 
-	vkCmdCopyImage( vk.cmd->command_buffer, def->offscreen.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, *image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region );
+	vkCmdCopyImage( cmd, def->offscreen.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, *image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region );
 
-	vk_record_image_layout_transition( vk.cmd->command_buffer, def->offscreen.image, VK_IMAGE_ASPECT_COLOR_BIT, 
+	vk_record_image_layout_transition( cmd, def->offscreen.image, VK_IMAGE_ASPECT_COLOR_BIT, 
 		VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, 
 		VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
 		0 ,0 );
 }
 
-void vk_generate_cubemaps( cubemap_t *cube ) 
+static void vk_convolve_cubemap_cmd( VkCommandBuffer cmd, cubemap_t *cube, VkDescriptorSet src_descriptor )
 {
-	VkViewport				viewport;
-	VkRect2D				scissor_rect;
-	VkCommandBuffer			command_buffer;
-
+	VkViewport	viewport;
+	VkRect2D	scissor_rect;
 	image_t		*cubemap = NULL;
 	uint32_t	i, j;
 	filterDef	*def;
-
-	vk_end_render_pass();
-
-	command_buffer = vk_begin_command_buffer();
-	vk_record_image_layout_transition( command_buffer, vk.cubeMap.color_image, VK_IMAGE_ASPECT_COLOR_BIT, 
-		VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, 
-		VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-		0 ,0 );
-	vk_end_command_buffer( command_buffer, __func__ );
 
 	for ( i = 0; i < PREFILTEREDENV + 1; i++ ) 
 	{
@@ -394,64 +383,105 @@ void vk_generate_cubemaps( cubemap_t *cube )
 		scissor_rect.extent.width = scissor_rect.extent.height = def->size;
 
 		// change image layout for all cubemap faces to transfer destination
-		vk_record_image_layout_transition( vk.cmd->command_buffer, cubemap->handle, VK_IMAGE_ASPECT_COLOR_BIT, 
+		vk_record_image_layout_transition( cmd, cubemap->handle, VK_IMAGE_ASPECT_COLOR_BIT, 
 			VK_IMAGE_LAYOUT_UNDEFINED, 
 			VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
 			0 ,0 );
 			
 		for ( j = 0; j < def->mipLevels; j++ ) {
-			vkCmdSetViewport( vk.cmd->command_buffer, 0, 1, &viewport );
-			vkCmdSetScissor( vk.cmd->command_buffer, 0, 1, &scissor_rect );
+			vkCmdSetViewport( cmd, 0, 1, &viewport );
+			vkCmdSetScissor( cmd, 0, 1, &scissor_rect );
 
 			// render scene from cube face's point of view
-			def->pass.begin( pass, vk.cmd->command_buffer );
+			def->pass.begin( pass, cmd );
 
 			if ( def->target == PREFILTEREDENV ) {
 				float roughness = (float)j / (float)(def->mipLevels - 1);
-				vkCmdPushConstants( vk.cmd->command_buffer, def->pipeline_layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(roughness), &roughness );
+				vkCmdPushConstants( cmd, def->pipeline_layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(roughness), &roughness );
 			}
 
-			vkCmdBindPipeline( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, def->pipeline );
-			vkCmdBindDescriptorSets( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, def->pipeline_layout, 0, 1, &vk.cubeMap.color_descriptor, 0, NULL );
-			vkCmdDraw( vk.cmd->command_buffer, 3, 1, 0, 0 );
-			def->pass.end( vk.cmd->command_buffer );
+			vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, def->pipeline );
+			vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, def->pipeline_layout, 0, 1, &src_descriptor, 0, NULL );
+			vkCmdDraw( cmd, 3, 1, 0, 0 );
+			def->pass.end( cmd );
 
-			vk_copy_to_cubemap( def, &cubemap->handle, j, static_cast<uint32_t>(viewport.width) );
+			vk_copy_to_cubemap( cmd, def, &cubemap->handle, j, static_cast<uint32_t>(viewport.width) );
 		
 			viewport.width /= 2;
 			viewport.height /= 2;
 		}
 
-		vk_record_image_layout_transition( vk.cmd->command_buffer, cubemap->handle, VK_IMAGE_ASPECT_COLOR_BIT, 
+		vk_record_image_layout_transition( cmd, cubemap->handle, VK_IMAGE_ASPECT_COLOR_BIT, 
 			VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 
 			VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
 			0 ,0 );
 	}
+}
 
-	// The sky cubemap is left where everything that touches it expects to find
-	// it, which is SHADER_READ_ONLY_OPTIMAL.
-	//
-	// There used to be a transition to COLOR_ATTACHMENT_OPTIMAL here, and it was
-	// the one wrong line. Nothing wants this image in that layout OUTSIDE a
-	// render pass: the capture pass that fills it declares
-	// initialLayout = finalLayout = SHADER_READ_ONLY_OPTIMAL and moves it to the
-	// attachment layout internally through its own attachment reference
-	// (vk_frame.cpp). So the pass hands the image back read-only, this function
-	// then put it into a layout no one asked for, and the next thing along -
-	// another capture, or the barrier at the top of this function - found it
-	// somewhere else than it said.
-	//
-	// Twelve validation errors a run, six per filter and one per cube face:
-	//
-	//     UNASSIGNED-CoreValidation-DrawState-InvalidImageLayout
-	//     expects VkImage ... to be in layout SHADER_READ_ONLY_OPTIMAL -
-	//     instead, current layout is VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL
-	//
-	// The first attempt at this corrected the barrier at the TOP instead, on the
-	// reasoning that the trailing transition described the true state. It did
-	// not - it created it. That attempt made the count worse and was reverted;
-	// see the note on stage_smokecubemap in tools/ci/local.sh for what it cost
-	// and why the shape of the second failure said the two ends were out of
-	// phase rather than that one end was wrong.
+void vk_generate_cubemaps( cubemap_t *cube ) 
+{
+	VkCommandBuffer command_buffer;
+
+	vk_end_render_pass();
+
+	command_buffer = vk_begin_command_buffer();
+	vk_record_image_layout_transition( command_buffer, vk.cubeMap.color_image, VK_IMAGE_ASPECT_COLOR_BIT, 
+		VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, 
+		VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+		0 ,0 );
+	vk_end_command_buffer( command_buffer, __func__ );
+
+	vk_convolve_cubemap_cmd( vk.cmd->command_buffer, cube, vk.cubeMap.color_descriptor );
+
 	vk_begin_main_render_pass();
+}
+
+/*
+================
+vk_convolve_sky_ibl
+
+SKY-12: Convolve tr.skyCubeImage once at map load into tr.skyIblCubemap
+(irradiance + GGX prefiltered env) so worlds without local probes get real
+sky-driven specular & diffuse IBL instead of tr.emptyCubemap.
+================
+*/
+void vk_convolve_sky_ibl( image_t *skyCube )
+{
+	if ( vk.device == VK_NULL_HANDLE || !vk.cubemapActive ) {
+		Com_Memset( &tr.skyIblCubemap, 0, sizeof( tr.skyIblCubemap ) );
+		return;
+	}
+	if ( skyCube == NULL || skyCube == tr.emptyCubemap || skyCube->descriptor_set == VK_NULL_HANDLE ) {
+		Com_Memset( &tr.skyIblCubemap, 0, sizeof( tr.skyIblCubemap ) );
+		return;
+	}
+
+	vk_wait_idle();
+
+	if ( !tr.skyIblCubemap.prefiltered_image ) {
+		tr.skyIblCubemap.prefiltered_image = R_CreateImage(
+			"*skyIblPrefiltered", NULL, REF_CUBEMAP_SIZE, REF_CUBEMAP_SIZE,
+			IMGFLAG_CUBEMAP | IMGFLAG_MIPMAP | IMGFLAG_CLAMPTOEDGE | IMGFLAG_NO_COMPRESSION,
+			VK_FORMAT_R16G16B16A16_SFLOAT, 0 );
+	}
+	if ( !tr.skyIblCubemap.irradiance_image ) {
+		tr.skyIblCubemap.irradiance_image = R_CreateImage(
+			"*skyIblIrradiance", NULL, REF_CUBEMAP_IRRADIANCE_SIZE, REF_CUBEMAP_IRRADIANCE_SIZE,
+			IMGFLAG_CUBEMAP | IMGFLAG_MIPMAP | IMGFLAG_CLAMPTOEDGE | IMGFLAG_NO_COMPRESSION,
+			VK_FORMAT_R32G32B32A32_SFLOAT, 0 );
+	}
+	if ( !tr.skyIblCubemap.prefiltered_image || !tr.skyIblCubemap.irradiance_image ) {
+		Com_Memset( &tr.skyIblCubemap, 0, sizeof( tr.skyIblCubemap ) );
+		return;
+	}
+
+	Q_strncpyz( tr.skyIblCubemap.name, "*skyIbl", sizeof( tr.skyIblCubemap.name ) );
+
+	VkCommandBuffer cmd = vk_begin_command_buffer();
+	vk_convolve_cubemap_cmd( cmd, &tr.skyIblCubemap, skyCube->descriptor_set );
+	vk_end_command_buffer( cmd, __func__ );
+
+	CL_RefPrintf( PRINT_ALL, "SKY-12: convolved global sky IBL from %s (%dx%d prefiltered, %dx%d irradiance)\n",
+		skyCube->imgName, REF_CUBEMAP_SIZE, REF_CUBEMAP_SIZE,
+		REF_CUBEMAP_IRRADIANCE_SIZE, REF_CUBEMAP_IRRADIANCE_SIZE );
 }

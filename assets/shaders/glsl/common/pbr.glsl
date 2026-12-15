@@ -165,7 +165,15 @@
 			outSpecIBL = ( prefilteredColor * FssEss + msEnv * FmsEms ) * specScale * AO;
 			outDiffAmbient = kD * gridAmbient * AO;
 		} else {
-			outSpecIBL = ( prefilteredColor * FssEss + msEnv * FmsEms ) * AO;
+			// World lightmapped surfaces: modulate specular IBL by local lightmap
+			// luminance so a global outdoor sky IBL fallback (SKY-12) does not
+			// over-brighten shadowed indoor metal while staying ~1.0 in lit areas
+			// and local probes.
+			float gridLuma = dot( gridAmbient, vec3( 0.2126, 0.7152, 0.0722 ) );
+			float specScale = ( irradLuma > 1e-5 )
+				? clamp( gridLuma / irradLuma, 0.10, 1.5 )
+				: clamp( gridLuma * 2.0, 0.10, 1.0 );
+			outSpecIBL = ( prefilteredColor * FssEss + msEnv * FmsEms ) * specScale * AO;
 			outDiffAmbient = gridAmbient * diffuse * AO;
 		}
 	}

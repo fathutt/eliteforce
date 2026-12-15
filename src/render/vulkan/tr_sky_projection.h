@@ -429,10 +429,11 @@ static inline void SkyBuildFullscreenRayMatrix( const float modelView[16],
 ================
 SkyEvalGradientColor
 
-Evaluates linear HDR sky radiance for a direction from FMT-03 SkyData
-(SKY-09) when no cubemap texture is supplied: Z-up horizon-to-zenith gradient,
-subtle ground hemisphere darkening below the horizon, plus atmospheric Mie
-glow and an HDR sun disc along sunDir.
+SKY-08 / SKY-09: Evaluates linear HDR physical sky radiance for a direction
+using single-scattering Rayleigh + Henyey-Greenstein Mie optics parameterized
+by the level's zenith, horizon, sunDir, and sunColor (preserving exotic Star
+Wars planet palettes while adding realistic atmospheric horizon depth, forward
+Mie aureole around the sun, and an HDR sun disc).
 ================
 */
 static inline void SkyEvalGradientColor( const float dir[3],
@@ -446,10 +447,42 @@ static inline void SkyEvalGradientColor( const float dir[3],
 	const float dz = dir[2] * invLen;
 	int c;
 
+	const float sLen = sqrtf( sunDir[0] * sunDir[0] + sunDir[1] * sunDir[1] + sunDir[2] * sunDir[2] );
+	const int hasSun = ( sLen > 0.5f &&
+		( sunColor[0] > 0.0f || sunColor[1] > 0.0f || sunColor[2] > 0.0f ) ) ? 1 : 0;
+	const float invS = hasSun ? ( 1.0f / sLen ) : 1.0f;
+	const float sx = hasSun ? ( sunDir[0] * invS ) : 0.0f;
+	const float sy = hasSun ? ( sunDir[1] * invS ) : 0.0f;
+	const float sz = hasSun ? ( sunDir[2] * invS ) : 1.0f;
+	const float cosA = hasSun ? ( dx * sx + dy * sy + dz * sz ) : 0.0f;
+
 	if ( dz >= 0.0f ) {
-		const float t = powf( dz > 1.0f ? 1.0f : dz, 0.55f );
+		// Optical air mass: rises smoothly toward the horizon (Kasten-Young style).
+		const float elev = ( dz > 1.0f ) ? 1.0f : dz;
+		const float airMass = 1.0f / ( elev + 0.12f );
+		// Normalized transmittance [0 at horizon -> 1 at zenith].
+		const float tZenith = 1.0f - expf( -1.65f * powf( elev, 0.72f ) );
+		// Rayleigh phase modulation: 0.75 * (1 + cos^2) normalized around 1.0.
+		const float rayPhase = hasSun ? ( 0.88f + 0.16f * cosA * cosA ) : 1.0f;
+		// Horizon scatter stays close to authored horizonColor; upper sky carries Rayleigh curve.
+		const float phaseBlend = 1.0f - ( 1.0f - tZenith ) * 0.75f;
+		const float rMod = 1.0f + ( rayPhase - 1.0f ) * phaseBlend;
 		for ( c = 0; c < 3; c++ ) {
-			outRgb[c] = horizon[c] * ( 1.0f - t ) + zenith[c] * t;
+			outRgb[c] = ( horizon[c] * ( 1.0f - tZenith ) + zenith[c] * tZenith ) * rMod;
+		}
+
+		// Henyey-Greenstein Mie forward-scattering aureole (g = 0.76), strongest near horizon / low sun.
+		if ( hasSun ) {
+			const float g = 0.76f;
+			const float g2 = g * g;
+			const float denom = 1.0f + g2 - 2.0f * g * cosA;
+			const float hg = ( 1.0f - g2 ) / ( 4.0f * 3.14159265f * powf( denom > 1e-4f ? denom : 1e-4f, 1.5f ) );
+			const float lowSunBoost = 1.0f + 0.85f * expf( -3.5f * ( sz > 0.0f ? sz : 0.0f ) );
+			const float horizonDepth = 0.45f + 0.55f * ( 1.0f - expf( -0.35f * airMass ) );
+			const float mieWeight = hg * 0.42f * lowSunBoost * horizonDepth;
+			for ( c = 0; c < 3; c++ ) {
+				outRgb[c] += sunColor[c] * mieWeight;
+			}
 		}
 	} else {
 		const float below = ( -dz > 1.0f ) ? 1.0f : -dz;
@@ -459,22 +492,13 @@ static inline void SkyEvalGradientColor( const float dir[3],
 		}
 	}
 
-	const float sLen = sqrtf( sunDir[0] * sunDir[0] + sunDir[1] * sunDir[1] + sunDir[2] * sunDir[2] );
-	if ( sLen > 0.5f && ( sunColor[0] > 0.0f || sunColor[1] > 0.0f || sunColor[2] > 0.0f ) ) {
-		const float invS = 1.0f / sLen;
-		const float cosA = dx * ( sunDir[0] * invS ) + dy * ( sunDir[1] * invS ) + dz * ( sunDir[2] * invS );
-		if ( cosA > 0.0f ) {
-			const float glow = powf( cosA, 32.0f ) * 0.25f;
-			float disc = 0.0f;
-			if ( cosA > 0.9990f ) {
-				float u = ( cosA - 0.9990f ) / ( 0.9996f - 0.9990f );
-				if ( u > 1.0f ) u = 1.0f;
-				disc = u * u * ( 3.0f - 2.0f * u ) * 4.0f;
-			}
-			const float sunWeight = glow + disc;
-			for ( c = 0; c < 3; c++ ) {
-				outRgb[c] += sunColor[c] * sunWeight;
-			}
+	// Crisp HDR sun disc with limb softening.
+	if ( hasSun && cosA > 0.9985f ) {
+		float u = ( cosA - 0.9985f ) / ( 0.9995f - 0.9985f );
+		if ( u > 1.0f ) u = 1.0f;
+		const float disc = u * u * ( 3.0f - 2.0f * u ) * 4.5f;
+		for ( c = 0; c < 3; c++ ) {
+			outRgb[c] += sunColor[c] * disc;
 		}
 	}
 }

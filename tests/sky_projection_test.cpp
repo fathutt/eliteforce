@@ -566,9 +566,20 @@ void testGradientSkyEval()
 	SkyEvalGradientColor( sunDir, zenith, horizon, sunDir, sunCol, cSun );
 
 	check( cUp[2] > cUp[0], "zenith sky is bluer than red" );
-	check( fabsf( cHor[0] - horizon[0] ) < 0.02f, "horizon matches horizonColor" );
+	check( fabsf( cHor[0] - horizon[0] ) < 0.08f, "horizon stays close to horizonColor" );
 	check( cDown[0] < cHor[0] && cDown[2] < cHor[2], "below-horizon hemisphere darkens" );
 	check( cSun[0] > 3.0f && cSun[1] > 2.5f, "sun disc produces HDR radiance > 1.0" );
+
+	// SKY-08: physical Mie forward scattering near a low sun must produce a
+	// significantly brighter atmospheric aureole 20 deg off the sun than the
+	// opposite (anti-solar) horizon at the same elevation.
+	const float lowSun[3]   = { 0.0f, 0.9659258f, 0.2588190f }; // 15 deg elev
+	const float nearSun[3]  = { 0.3420201f, 0.9076734f, 0.2432103f }; // ~20 deg off sun
+	const float antiSun[3]  = { 0.0f, -0.9659258f, 0.2588190f };
+	float cNear[3], cAnti[3];
+	SkyEvalGradientColor( nearSun, zenith, horizon, lowSun, sunCol, cNear );
+	SkyEvalGradientColor( antiSun, zenith, horizon, lowSun, sunCol, cAnti );
+	check( cNear[0] > cAnti[0] + 0.12f, "Mie aureole brightens sky 20 deg off low sun vs anti-solar side" );
 }
 
 } // namespace

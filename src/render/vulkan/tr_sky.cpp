@@ -556,7 +556,7 @@ parameters so fullscreen sky, water reflections, and IBL all share one cube.
 image_t *R_BuildGradientSkyCubemap( const char *name, const float zenith[3],
 	const float horizon[3], const float sunDir[3], const float sunColor[3] )
 {
-	constexpr int kSize = 128;
+	constexpr int kSize = 256;
 	image_t *cube = R_CreateImage( name, NULL, kSize, kSize,
 		IMGFLAG_CUBEMAP | IMGFLAG_CLAMPTOEDGE | IMGFLAG_NO_COMPRESSION,
 		VK_FORMAT_R16G16B16A16_SFLOAT, 0 );
