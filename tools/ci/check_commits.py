@@ -33,6 +33,8 @@ FORBIDDEN = [
      "a link to a conversation"),
     (re.compile(r"https?://claude\.ai/\S+", re.I),
      "a claude.ai link"),
+    (re.compile(r"^\s*Generated with\b", re.M | re.I),
+     "a 'Generated with' trailer"),
 ]
 
 

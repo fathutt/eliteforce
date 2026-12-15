@@ -4,7 +4,7 @@ title: "Расширить PBR-карты (_n+height, _orm) для скал и �
 status: pending
 effort: s
 tags: ["mat"]
-phase: "4 Рендер"
+phase: "m05-render-core"
 ---
 
 ## Задача

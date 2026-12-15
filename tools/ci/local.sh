@@ -158,7 +158,7 @@ if [ -z "${DF3_LOCAL_BUILD_ROOT:-}" ] && [ -d "$( dirname "${DF3_BENCH_LOCK:-/mn
     echo "WARNING: building into $BUILD_ROOT on a machine that is shared." >&2
     echo "  /tmp is cleared when the distro restarts, and it takes the" >&2
     echo "  dependency clones with it - a cold lane is 1308 s against 97." >&2
-    echo "  Set DF3_LOCAL_BUILD_ROOT=/root/jkx-build before running here." >&2
+    echo "  Set DF3_LOCAL_BUILD_ROOT=/home/ivan/df3build before running here." >&2
 fi
 JOBS="${JOBS:-$(nproc)}"
 
@@ -727,6 +727,8 @@ stage_policy() {
     # lines and the repair it names - update the baseline - would have
     # blessed the conversion. This one says what actually happened.
     python3 "$ROOT/tools/ci/check_eol.py" &&
+    python3 "$ROOT/tools/ci/check_filemodes.py" "$ROOT" &&
+    python3 "$ROOT/tools/ci/check_dfscript.py" "$ROOT" &&
     python3 "$ROOT/tools/ci/check_retail.py" &&
     python3 "$ROOT/tools/ci/check_layering.py" "$ROOT" &&
     python3 "$ROOT/tools/ci/check_game_shared.py" "$ROOT" &&

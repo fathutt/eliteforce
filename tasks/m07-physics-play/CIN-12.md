@@ -4,11 +4,11 @@ title: "Расширить и перепоставить cinematic3 на Кор�
 status: pending
 effort: m
 tags: ["cin"]
+phase: "m07-physics-play"
 ---
 
 ## Задача
 Расширить и перепоставить cinematic3 на Корусанте (коридор + офис + балкон)
-- **Блокер:** CAM-01, CAM-03, FX-03
 - **Источник:** СЛОВО ВЛАДЕЛЬЦА 15.12: «по визуалу надо дотянуть игру до условного mass effect 1 legendary edition, не до уровня современных ААА... пока что план по остальным фазам ставим на паузу, все силы бросаем на этот новый вертикальный срез»
 - **Файл:** data/jo/script/cinematics/cinematic3.dfscript, data/jo/level/src/coruscant/entities.src
 - **Источник кода:** ours

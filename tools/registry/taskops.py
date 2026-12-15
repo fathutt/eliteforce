@@ -239,11 +239,15 @@ def check(tree):
         ids[i] = p
         if sub not in tf.FOLDERS and sub != tf.ARCHIVE:
             bad.append("%s: unknown folder %s" % (p, sub))
+        if sub == "no-group":
+            bad.append("%s: unrouted folder no-group (use milestone m01..m10)" % p)
         st = f.get("status", "pending")
         if st not in tf.STATUSES:
             bad.append("%s: status %r" % (p, st))
         if (sub == tf.ARCHIVE) != (st in ("completed", "cancelled")):
             bad.append("%s: status %s in %s" % (p, st, sub))
+        if sub != tf.ARCHIVE and sub.startswith("m") and f.get("phase") and f.get("phase") != sub:
+            bad.append("%s: phase %r does not match milestone folder %r" % (p, f.get("phase"), sub))
         if f.get("effort") and f["effort"] not in tf.EFFORTS:
             bad.append("%s: effort %r" % (p, f["effort"]))
         if sub != tf.ARCHIVE:

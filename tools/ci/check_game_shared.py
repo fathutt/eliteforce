@@ -105,8 +105,8 @@ def main(argv):
             if "/" not in inc:
                 bad.append('%s includes "%s" with no directory in it - from '
                            "src/game/common that either finds nothing or finds one "
-                           'game\'s copy. Qualify it ("cgame/%s" or "game/%s")'
-                           % (p.relative_to(root), inc, inc, inc))
+                           'game\'s copy. Qualify it ("cgame/%s", "sim/%s", or "script/%s")'
+                           % (p.relative_to(root), inc, inc, inc, inc))
 
     # THREE: nothing compiles it.
     lists = "\n".join((root / name).read_text(encoding="utf-8", errors="replace")

@@ -3,12 +3,10 @@
 A single-player engine for **Jedi Knight II: Jedi Outcast** and **Jedi Knight: Jedi Academy**, built on
 Vulkan 1.3.
 
-Forked from [OpenJK](https://github.com/JACoders/OpenJK) with the Vulkan renderer from
-[JKSunny/EternalJK](https://github.com/JKSunny/EternalJK) (`pbr` branch), which in turn derives from
-[Quake3e](https://github.com/ec-/Quake3e). Multiplayer is removed; the OpenGL renderers are gone; the
-game data stays untouched.
+Forked from [OpenJK](https://github.com/JACoders/OpenJK) with a modernized Vulkan 1.3 PBR renderer derived from
+[JKSunny/EternalJK](https://github.com/JKSunny/EternalJK) and [Quake3e](https://github.com/ec-/Quake3e). Multiplayer, OpenGL renderers, legacy Ghoul2/MD3/ICARUS, and `.pk3` runtime dependencies have been replaced by DF3's own retail-free asset formats (`.dfw`, `.dfl`, `.dfnav`, `.dfo 2.0`, `.dfm`, `.dfscript`, `text/<lang>/*.def`).
 
-You need the original game files. This is an engine, not a game.
+Migrated game data lives outside git under `data/<id>/` (migrated once from legally owned copies via `df3migrate`). This repository contains the engine, gamecode, offline tools, tests, and task registry.
 
 ---
 
@@ -20,8 +18,8 @@ You need the original game files. This is an engine, not a game.
 | Renderer | Vulkan only. `rd-vanilla` and the runtime renderer loader are both gone |
 | Language | C++20, `-Wall -Wextra` |
 | Platforms | Windows x64, Linux x64 |
-| Under test | both games reach a loaded map, draw a frame with a head-up display and quit, on every commit - with no GPU and no retail assets. See `tools/verify` |
-| Not yet checked on real hardware | the PBR lighting path. The software rasteriser CI runs on reports a Vulkan limit that switches it off, so it has never executed there |
+| Under test | both games reach a loaded map, run `.dfscript`/Recast/OpenAL/RmlUi, draw a frame and quit on every commit (`--null-gpu` + `lavapipe` validation + 84 C++ unit tests under ASan/UBSan). See `tools/verify` |
+| Hardware verified | Vulkan PBR lighting, offline HDR lightmaps + `.ktx2` IBL probes, POM, SSS, physical glass refraction, Bloom, Disc Bokeh DoF, and 16:9 cinematics verified on NVIDIA RTX 3070 (Windows MSVC Release) |
 
 One engine binary runs both games. Migrated games live under `data/<id>/` (each with
 `game.dfscript`), and the engine discovers and lets you select or switch games in-process
@@ -44,7 +42,7 @@ cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build --parallel
 ```
 
-Shaders are compiled into `base/shaders.pak` when `glslc` is on the path - it ships with the Vulkan
+Shaders are compiled into `assets/shaders.pak` when `glslc` is on the path - it ships with the Vulkan
 SDK. Without it the build still completes and the engine has no shaders to load, which it will say.
 
 `nasm` is needed on top of that for `-DUseInternalLibs=ON`, and for the Windows build in any form:
@@ -90,8 +88,7 @@ tools/ci/local.sh              # everything, fourteen stages, ~35 minutes cold
 tools/ci/local.sh policy       # just the gates, ~10 seconds
 ```
 
-`policy` is the one worth running constantly. It is nine checks, and each exists because something
-got through once:
+`policy` is the one worth running constantly. It runs 44+ automated checks (`tools/ci/check_*.py`), `shadergen verify --strict`, `taskops.py --check`, and workflow linting (`actionlint`/`shellcheck`), each existing because something got through once:
 
 | Check | Refuses |
 |---|---|
@@ -135,27 +132,30 @@ committed backlog did end up forty kilobytes behind the live one. What settled
 it the other way is that a document outside version control has no history at
 all: nothing says when a measurement was taken or which commit it describes.
 
-The BACKLOG is the exception and stays out, because it is the one document that
-is edited every session and would be a merge conflict in every branch.
-
-Everything that has to be true for the code to build or the gates to pass is in
-the repository. Everything else is planning, and planning is private.
+The task registry lives in-tree under `tasks/` (`taskmd`, validated by `tools/registry/taskops.py --check` in `stage_policy`). Everything that has to be true for the code to build or the gates to pass is in the repository; long-form planning docs live outside the repo.
 
 ---
 
 ## Layout
 
 ```
-src/core      engine core            src/render/vulkan   the renderer
-src/client       client                 src/render/common   renderer code shared with the engine
-src/server       server                 src/render/ghoul2      skeletal animation
-src/engine/api          what the engine and    code/ui          menus, compiled into the engine
-                  the games promise      shared/          platform, SDL, safe utilities
-                  each other
-src/game/ja/        Jedi Academy: game, cgame, icarus
-src/game/jo/        Jedi Outcast: game, cgame, icarus
-packaging/windows      Windows resources      third_party/     vendored dependencies
-tools/ci          the gates              tools/verify     the headless bench
+src/core          engine core, .dfscript lexer, .dfw collision
+src/asset         .dfw, .dfl, .dfnav, .dfo 2.0, .dfm, KTX2 codecs
+src/client        client, hot-reload, input, cgame bridge
+src/server        server, savegame (v35)
+src/audio         OpenAL Soft + EFX sound system
+src/ui/rml        RmlUi 6.3 menus, HUD, console, subtitles
+src/platform      SDL3, OpenAL, OS platform layer
+src/render/vulkan Vulkan 1.3 PBR renderer, render graph, .dfo/IBL/DoF/Bloom
+src/render/common renderer types shared with the engine
+src/engine/api    narrow 3-header boundary between engine and gamecode
+src/game/common   unified SP gamecode (sim/, cgame/, script/ VM)
+src/game/ja, jo   per-game tables and thin game hooks
+assets/           built-in RmlUi docs, fonts, shaders, textures, text
+tasks/            taskmd registry (m01..m10 + archive/)
+tools/            df3convert, df3bake, df3migrate, ci/, verify/, registry/
+tests/            84+ C++ unit tests (ctest, ASan/UBSan)
+third_party/      vendored dependencies (SDL3, RmlUi, Recast/Detour, etc.)
 ```
 
 `packaging/windows` is one copy of each resource script. `product.h` there holds the

@@ -20,27 +20,25 @@
 		div#sub-wrap
 		{
 			position: absolute;
-			left: 0;
-			right: 0;
+			left: 12%;
+			right: 12%;
 			bottom: 68dp;
 			text-align: center;
-			padding-left: 14%;
-			padding-right: 14%;
 		}
 
 		body.in-camera div#sub-wrap
 		{
-			bottom: 24dp;
+			bottom: 18dp;
 		}
 
 		div#sub-box
 		{
-			display: inline-block;
-			max-width: 100%;
+			display: block;
+			width: 100%;
 			background-color: rgba(8, 10, 14, 192);
 			border: 1dp rgba(217, 179, 108, 70);
 			border-radius: 4dp;
-			padding: 8dp 18dp 9dp 18dp;
+			padding: 8dp 20dp 9dp 20dp;
 			text-align: center;
 		}
 

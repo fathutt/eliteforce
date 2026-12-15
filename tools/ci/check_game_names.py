@@ -26,6 +26,8 @@ from pathlib import Path
 
 PLATFORM_DIRS = (
     "src/core",
+    "src/asset",
+    "src/app",
     "src/client",
     "src/server",
     "src/render",
