@@ -24,7 +24,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // world.c -- world query functions
 
 #include "../server/exe_headers.h"
-#include "../core/cm_local.h"
 
  /*
 Ghoul2 Insert Start
@@ -147,7 +146,7 @@ void SV_ClearWorld( void ) {
 
 	// get world map bounds
 	h = CM_InlineModel( 0 );
-	CM_ModelBounds( cmg, h, mins, maxs );
+	CM_ModelBounds( h, mins, maxs );
 	SV_CreateworldSector( 0, mins, maxs );
 }
 

@@ -22,40 +22,37 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 ===========================================================================
 */
 
-// cm_load.cpp -- native .dfw collision model loading & clip-handle registry
+// cm_load.cpp -- native .dfw collision world loading & clip-handle registry (WLD-07)
 
 #include "cm_local.h"
 #include "cm_dfw.h"
 #include "core/saved_game.h"
 #include "core/saved_game_helper.h"
 
+#include <algorithm>
+
 static_assert( MAX_MAP_AREA_BYTES * 8 >= MAX_MAP_AREAS,
 	"MAX_MAP_AREA_BYTES must hold one bit per area: see MAX_MAP_AREAS in qfiles.h" );
 
-clipMap_t	cmg;
-int			c_pointcontents;
-int			c_traces, c_brush_traces, c_patch_traces;
+DfwClipWorld	cmg;
+DfwClipWorld	SubBSP[MAX_SUB_BSP];
+int				NumSubBSP = 0;
+int				TotalSubModels = 0;
+DfwTempBox		gTempBox = { { 0, 0, 0 }, { 0, 0, 0 } };
 
-cvar_t		*cm_noAreas;
-cvar_t		*cm_noCurves;
-cvar_t		*cm_playerCurveClip;
+int				c_pointcontents;
+int				c_traces, c_brush_traces, c_patch_traces;
 
-cmodel_t	box_model;
-cplane_t	*box_planes;
-cbrush_t	*box_brush;
+cvar_t			*cm_noAreas;
+cvar_t			*cm_noCurves;
+cvar_t			*cm_playerCurveClip;
 
-int			CM_OrOfAllContentsFlagsInMap;
+int				CM_OrOfAllContentsFlagsInMap;
 
-void	CM_InitBoxHull( void );
-void	CM_FloodAreaConnections( clipMap_t &cm );
-
-clipMap_t	SubBSP[MAX_SUB_BSP];
-int			NumSubBSP = 0, TotalSubModels = 0;
-
-void *gpvCachedMapDiskImage = NULL;
-int   giCachedMapDiskImageSize = 0;
-char  gsCachedMapDiskImage[MAX_QPATH];
-qboolean gbUsingCachedMapDataRightNow = qfalse;
+void			*gpvCachedMapDiskImage = NULL;
+int				giCachedMapDiskImageSize = 0;
+char			gsCachedMapDiskImage[MAX_QPATH];
+qboolean		gbUsingCachedMapDataRightNow = qfalse;
 
 qboolean CM_DeleteCachedMap( qboolean bGuaranteedOkToDelete )
 {
@@ -77,20 +74,18 @@ qboolean CM_DeleteCachedMap( qboolean bGuaranteedOkToDelete )
 	return bActuallyFreedSomething;
 }
 
-static int CM_InlineModelsBefore( const clipMap_t &cm )
+static int CM_InlineModelsBefore( const DfwClipWorld &cm )
 {
-	if ( &cm == &cmg ) {
+	if ( &cm == &cmg )
 		return 0;
-	}
 
-	int count = cmg.numSubModels;
-	for ( int i = 0; i < NumSubBSP && &SubBSP[i] != &cm; i++ ) {
-		count += SubBSP[i].numSubModels;
-	}
+	int count = (int)cmg.submodels.size();
+	for ( int i = 0; i < NumSubBSP && &SubBSP[i] != &cm; i++ )
+		count += (int)SubBSP[i].submodels.size();
 	return count;
 }
 
-static void CM_LoadMap_Actual( const char *name, qboolean clientload, int *checksum, clipMap_t &cm )
+static void CM_LoadMap_Actual( const char *name, qboolean clientload, int *checksum, DfwClipWorld &cm )
 {
 	static unsigned last_checksum;
 
@@ -128,28 +123,16 @@ static void CM_LoadMap_Actual( const char *name, qboolean clientload, int *check
 	if ( name[0] && !strcmp( cm.name, name ) && !clientload && &cm == &cmg )
 	{
 		cm.floodvalid = 0;
-		cm.checkcount++;
-		memset( cm.areas, 0, cm.numAreas * sizeof( *cm.areas ) );
-		memset( cm.areaPortals, 0, cm.numAreas * cm.numAreas * sizeof( *cm.areaPortals ) );
+		std::fill( cm.areas.begin(), cm.areas.end(), cArea_t{ 0, 0 } );
+		std::fill( cm.areaPortals.begin(), cm.areaPortals.end(), 0 );
 	}
 	else
 	{
 		if ( &cm == &cmg )
 		{
 			assert( !clientload );
-
 			CM_FreeDfwData( cm );
-			memset( &cm, 0, sizeof( cm ) );
 			Z_TagFree( TAG_BSP );
-
-			if ( !name[0] ) {
-				cm.numLeafs = 1;
-				cm.numClusters = 1;
-				cm.numAreas = 1;
-				cm.cmodels = (struct cmodel_s *)Z_Malloc( sizeof( *cm.cmodels ), TAG_BSP, qtrue );
-				*checksum = 0;
-				return;
-			}
 		}
 
 		if ( !CM_TryLoadDfwMap( name, cm, &last_checksum ) )
@@ -161,23 +144,20 @@ static void CM_LoadMap_Actual( const char *name, qboolean clientload, int *check
 		CM_OrOfAllContentsFlagsInMap |= CM_DfwOrContents( cm );
 		{
 			const int before = CM_InlineModelsBefore( cm );
-			if ( before + cm.numSubModels > BOX_MODEL_HANDLE ) {
+			const int numModels = (int)cm.submodels.size();
+			if ( before + numModels > BOX_MODEL_HANDLE ) {
 				Com_Error( ERR_DROP, "CM_LoadMap: %s brings %d inline models and %d are numbered already; "
-					"a map and its sub-levels share %d", name, cm.numSubModels, before, BOX_MODEL_HANDLE );
+					"a map and its sub-levels share %d", name, numModels, before, BOX_MODEL_HANDLE );
 			}
+			TotalSubModels += numModels;
 		}
-		TotalSubModels += cm.numSubModels;
 
-		if ( &cm == &cmg )
+		if ( &cm == &cmg && gpvCachedMapDiskImage )
 		{
-			if ( gpvCachedMapDiskImage )
-			{
-				Z_Free( gpvCachedMapDiskImage );
-				gpvCachedMapDiskImage = NULL;
-				giCachedMapDiskImageSize = 0;
-				gsCachedMapDiskImage[0] = '\0';
-			}
-			CM_InitBoxHull();
+			Z_Free( gpvCachedMapDiskImage );
+			gpvCachedMapDiskImage = NULL;
+			giCachedMapDiskImageSize = 0;
+			gsCachedMapDiskImage[0] = '\0';
 		}
 	}
 
@@ -218,12 +198,10 @@ void CM_ClearMap( void )
 	CM_OrOfAllContentsFlagsInMap = CONTENTS_BODY;
 
 	CM_FreeDfwData( cmg );
-	memset( &cmg, 0, sizeof( cmg ) );
 
 	for ( int i = 0; i < NumSubBSP; i++ )
 	{
 		CM_FreeDfwData( SubBSP[i] );
-		memset( &SubBSP[i], 0, sizeof( SubBSP[0] ) );
 	}
 	NumSubBSP = 0;
 	TotalSubModels = 0;
@@ -234,44 +212,46 @@ int CM_TotalMapContents()
 	return CM_OrOfAllContentsFlagsInMap;
 }
 
-cmodel_t *CM_ClipHandleToModel( clipHandle_t handle, clipMap_t **clipMap )
+const DfwSubModel *CM_ClipHandleToSubModel( clipHandle_t handle, DfwClipWorld **outWorld, int *outLocalIndex )
 {
 	if ( handle < 0 )
 	{
-		Com_Error( ERR_DROP, "CM_ClipHandleToModel: bad handle %i", handle );
+		Com_Error( ERR_DROP, "CM_ClipHandleToSubModel: bad handle %i", handle );
 	}
-	if ( handle < cmg.numSubModels )
+	if ( handle < (int)cmg.submodels.size() )
 	{
-		if ( clipMap )
-			*clipMap = &cmg;
-		return &cmg.cmodels[handle];
+		if ( outWorld ) *outWorld = &cmg;
+		if ( outLocalIndex ) *outLocalIndex = handle;
+		return &cmg.submodels[(size_t)handle];
 	}
 	if ( handle == BOX_MODEL_HANDLE )
 	{
-		if ( clipMap )
-			*clipMap = &cmg;
-		return &box_model;
+		if ( outWorld ) *outWorld = &cmg;
+		if ( outLocalIndex ) *outLocalIndex = BOX_MODEL_HANDLE;
+		return nullptr;
 	}
 
-	int count = cmg.numSubModels;
+	int count = (int)cmg.submodels.size();
 	for ( int i = 0; i < NumSubBSP; i++ )
 	{
-		if ( handle < count + SubBSP[i].numSubModels )
+		const int subCount = (int)SubBSP[i].submodels.size();
+		if ( handle < count + subCount )
 		{
-			if ( clipMap )
-				*clipMap = &SubBSP[i];
-			return &SubBSP[i].cmodels[handle - count];
+			const int localIdx = handle - count;
+			if ( outWorld ) *outWorld = &SubBSP[i];
+			if ( outLocalIndex ) *outLocalIndex = localIdx;
+			return &SubBSP[i].submodels[(size_t)localIdx];
 		}
-		count += SubBSP[i].numSubModels;
+		count += subCount;
 	}
 
 	if ( handle < MAX_SUBMODELS )
 	{
-		Com_Error( ERR_DROP, "CM_ClipHandleToModel: bad handle %i < %i < %i",
-			cmg.numSubModels, handle, MAX_SUBMODELS );
+		Com_Error( ERR_DROP, "CM_ClipHandleToSubModel: bad handle %i < %i < %i",
+			(int)cmg.submodels.size(), handle, MAX_SUBMODELS );
 	}
-	Com_Error( ERR_DROP, "CM_ClipHandleToModel: bad handle %i", handle + MAX_SUBMODELS );
-	return NULL;
+	Com_Error( ERR_DROP, "CM_ClipHandleToSubModel: bad handle %i", handle + MAX_SUBMODELS );
+	return nullptr;
 }
 
 clipHandle_t CM_InlineModel( int index )
@@ -284,109 +264,64 @@ clipHandle_t CM_InlineModel( int index )
 
 int CM_NumInlineModels( void )
 {
-	return cmg.numSubModels;
+	return (int)cmg.submodels.size();
 }
 
 char *CM_EntityString( void )
 {
-	return cmg.entityString;
+	return cmg.entityString.data();
 }
 
 char *CM_SubBSPEntityString( int index )
 {
-	return SubBSP[index].entityString;
+	return SubBSP[index].entityString.data();
 }
 
 int CM_LeafCluster( int leafnum )
 {
-	if ( leafnum < 0 || leafnum >= cmg.numLeafs ) {
+	if ( leafnum < 0 || leafnum >= (int)cmg.areaCells.size() ) {
 		Com_Error( ERR_DROP, "CM_LeafCluster: bad number" );
 	}
-	return cmg.leafs[leafnum].cluster;
+	return cmg.areaCells[(size_t)leafnum].cluster;
 }
 
 int CM_LeafArea( int leafnum )
 {
-	if ( leafnum < 0 || leafnum >= cmg.numLeafs ) {
+	if ( leafnum < 0 || leafnum >= (int)cmg.areaCells.size() ) {
 		Com_Error( ERR_DROP, "CM_LeafArea: bad number" );
 	}
-	return cmg.leafs[leafnum].area;
-}
-
-void CM_InitBoxHull( void )
-{
-	box_planes = &cmg.planes[cmg.numPlanes];
-
-	box_brush = &cmg.brushes[cmg.numBrushes];
-	box_brush->numsides = 6;
-	box_brush->sides = cmg.brushsides + cmg.numBrushSides;
-	box_brush->contents = CONTENTS_BODY;
-
-	box_model.leaf.numLeafBrushes = 1;
-	box_model.leaf.firstLeafBrush = cmg.numLeafBrushes;
-	cmg.leafbrushes[cmg.numLeafBrushes] = cmg.numBrushes;
-
-	for ( int i = 0; i < 6; i++ )
-	{
-		const int side = i & 1;
-
-		cbrushside_t *s = &cmg.brushsides[cmg.numBrushSides + i];
-		s->plane = cmg.planes + ( cmg.numPlanes + i * 2 + side );
-		s->shaderNum = cmg.numShaders;
-
-		cplane_t *p = &box_planes[i * 2];
-		p->type = i >> 1;
-		p->signbits = 0;
-		VectorClear( p->normal );
-		p->normal[i >> 1] = 1;
-
-		p = &box_planes[i * 2 + 1];
-		p->type = 3 + ( i >> 1 );
-		p->signbits = 0;
-		VectorClear( p->normal );
-		p->normal[i >> 1] = -1;
-
-		SetPlaneSignbits( p );
-	}
+	return cmg.areaCells[(size_t)leafnum].area;
 }
 
 clipHandle_t CM_TempBoxModel( const vec3_t mins, const vec3_t maxs )
 {
-	box_planes[0].dist = maxs[0];
-	box_planes[1].dist = -maxs[0];
-	box_planes[2].dist = mins[0];
-	box_planes[3].dist = -mins[0];
-	box_planes[4].dist = maxs[1];
-	box_planes[5].dist = -maxs[1];
-	box_planes[6].dist = mins[1];
-	box_planes[7].dist = -mins[1];
-	box_planes[8].dist = maxs[2];
-	box_planes[9].dist = -maxs[2];
-	box_planes[10].dist = mins[2];
-	box_planes[11].dist = -mins[2];
-
-	VectorCopy( mins, box_brush->bounds[0] );
-	VectorCopy( maxs, box_brush->bounds[1] );
-
+	VectorCopy( mins, gTempBox.mins );
+	VectorCopy( maxs, gTempBox.maxs );
 	return BOX_MODEL_HANDLE;
 }
 
-void CM_ModelBounds( clipMap_t &cm, clipHandle_t model, vec3_t mins, vec3_t maxs )
+void CM_ModelBounds( clipHandle_t model, vec3_t mins, vec3_t maxs )
 {
-	cmodel_t *cmod = CM_ClipHandleToModel( model );
-	VectorCopy( cmod->mins, mins );
-	VectorCopy( cmod->maxs, maxs );
+	if ( model == BOX_MODEL_HANDLE )
+	{
+		VectorCopy( gTempBox.mins, mins );
+		VectorCopy( gTempBox.maxs, maxs );
+		return;
+	}
+	const DfwSubModel *sub = CM_ClipHandleToSubModel( model );
+	VectorCopy( sub->mins, mins );
+	VectorCopy( sub->maxs, maxs );
 }
 
 int CM_LoadSubBSP( const char *name, qboolean clientload )
 {
 	int checksum;
-	int count = cmg.numSubModels;
+	int count = (int)cmg.submodels.size();
 	for ( int i = 0; i < NumSubBSP; i++ )
 	{
 		if ( !Q_stricmp( name, SubBSP[i].name ) )
 			return count;
-		count += SubBSP[i].numSubModels;
+		count += (int)SubBSP[i].submodels.size();
 	}
 
 	if ( NumSubBSP == MAX_SUB_BSP )
@@ -403,13 +338,13 @@ int CM_LoadSubBSP( const char *name, qboolean clientload )
 
 int CM_FindSubBSP( int modelIndex )
 {
-	int count = cmg.numSubModels;
+	int count = (int)cmg.submodels.size();
 	if ( modelIndex < count )
 		return -1;
 
 	for ( int i = 0; i < NumSubBSP; i++ )
 	{
-		count += SubBSP[i].numSubModels;
+		count += (int)SubBSP[i].submodels.size();
 		if ( modelIndex < count )
 			return i;
 	}
@@ -418,57 +353,48 @@ int CM_FindSubBSP( int modelIndex )
 
 void CM_GetWorldBounds( vec3_t mins, vec3_t maxs )
 {
-	VectorCopy( cmg.cmodels[0].mins, mins );
-	VectorCopy( cmg.cmodels[0].maxs, maxs );
-}
-
-int CM_ModelContents_Actual( clipHandle_t model, clipMap_t *cm )
-{
-	if ( !cm )
-		cm = &cmg;
-
-	int contents = 0;
-	const cmodel_t *cmod = CM_ClipHandleToModel( model, &cm );
-	for ( int i = 0; i < cmod->leaf.numLeafBrushes; i++ ) {
-		const int brushNum = cm->leafbrushes[cmod->leaf.firstLeafBrush + i];
-		contents |= cm->brushes[brushNum].contents;
+	if ( cmg.submodels.empty() )
+	{
+		VectorClear( mins );
+		VectorClear( maxs );
+		return;
 	}
-
-	if ( cm->dfw ) {
-		contents |= CM_DfwModelColMeshContents( *cm, cmod->leaf );
-	}
-
-	return contents;
+	VectorCopy( cmg.submodels[0].mins, mins );
+	VectorCopy( cmg.submodels[0].maxs, maxs );
 }
 
 int CM_ModelContents( clipHandle_t model, int subBSPIndex )
 {
-	if ( subBSPIndex < 0 )
-		return CM_ModelContents_Actual( model, NULL );
-
-	return CM_ModelContents_Actual( model, &SubBSP[subBSPIndex] );
+	(void)subBSPIndex;
+	if ( model == BOX_MODEL_HANDLE )
+		return CONTENTS_BODY;
+	DfwClipWorld *world = nullptr;
+	const DfwSubModel *sub = CM_ClipHandleToSubModel( model, &world );
+	if ( !sub || !world )
+		return 0;
+	return CM_DfwSubModelContents( *world, *sub );
 }
 
 void CM_WritePortalState()
 {
 	df3::SavedGameHelper saved_game(
-		&df3::SavedGame::get_instance());
+		&df3::SavedGame::get_instance() );
 
 	saved_game.write_chunk<int32_t>(
-		INT_ID('P', 'R', 'T', 'S'),
-		::cmg.areaPortals,
-		::cmg.numAreas * ::cmg.numAreas);
+		INT_ID( 'P', 'R', 'T', 'S' ),
+		cmg.areaPortals.data(),
+		cmg.numAreas * cmg.numAreas );
 }
 
 void CM_ReadPortalState()
 {
 	df3::SavedGameHelper saved_game(
-		&df3::SavedGame::get_instance());
+		&df3::SavedGame::get_instance() );
 
 	saved_game.read_chunk<int32_t>(
-		INT_ID('P', 'R', 'T', 'S'),
-		::cmg.areaPortals,
-		::cmg.numAreas * ::cmg.numAreas);
+		INT_ID( 'P', 'R', 'T', 'S' ),
+		cmg.areaPortals.data(),
+		cmg.numAreas * cmg.numAreas );
 
-	CM_FloodAreaConnections (cmg);
+	CM_FloodAreaConnections( cmg );
 }

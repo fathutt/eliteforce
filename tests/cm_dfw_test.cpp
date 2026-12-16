@@ -8,11 +8,13 @@ Free Software Foundation -- version 2 only, not "or any later version".
 ===========================================================================
 */
 
-// Unit tests for runtime .dfw collision loader & queries (src/core/cm_dfw.cpp):
-//   - CM_DfwOrContents on colMesh-only maps (0 brushes, collision.glb)
-//   - per-side brush surfaceFlags preservation
-//   - CM_DfwTrace / CM_DfwPositionTest against world & submodel ColMeshes
-//   - EVO-01 trace invariance across radical scene.glb + patch-mode + weld edits
+// Unit tests for native .dfw BVH collision loader & tracer (src/core/cm_dfw.cpp, WLD-07):
+//   - colMesh-only maps (0 hulls, collision.glb) + submodels + Moller-Trumbore rays
+//   - exact 13-axis SAT swept & stationary AABB vs triangle (zero fake 0.5u prism!)
+//   - per-side hull surfaceFlags + non-axial 4-plane tetrahedron hull (no i=6 assumption)
+//   - EVO-01 trace invariance across radical scene.glb + weld edits
+//   - near-child-first ray-slab BVH pruning on diagonal rays (real c_brush_traces)
+//   - direct TempBox AABB queries (replaces CM_InitBoxHull)
 
 #include "src/asset/dfw.h"
 #include "src/core/cm_dfw.h"
@@ -26,227 +28,85 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #include <string>
 #include <vector>
 
-// Minimal standalone harness stubs for src/core/cm_dfw.cpp.
 namespace
 {
 
 std::vector<uint8_t> gMockDfwBytes;
 std::string gMockDfwPath;
-std::vector<void*> gZoneAllocs;
-clipMap_t* gActiveClipMap = nullptr;
 
 } // namespace
 
-// Defined in q_shared.h / qcommon.h / cm_local.h
 vec3_t vec3_origin = { 0.0f, 0.0f, 0.0f };
+int c_pointcontents = 0;
+int c_traces = 0;
+int c_brush_traces = 0;
+int c_patch_traces = 0;
 
-void Q_strncpyz(char* dest, const char* src, int destsize)
+void Q_strncpyz( char *dest, const char *src, int destsize )
 {
-	if (!dest || destsize < 1)
+	if ( !dest || destsize < 1 )
 		return;
-	if (!src)
+	if ( !src )
 	{
 		dest[0] = '\0';
 		return;
 	}
 	int i = 0;
-	for (; i < destsize - 1 && src[i] != '\0'; ++i)
+	for ( ; i < destsize - 1 && src[i] != '\0'; ++i )
 		dest[i] = src[i];
 	dest[i] = '\0';
 }
 
-int QDECL Com_sprintf(char* dest, int size, const char* fmt, ...)
+int QDECL Com_sprintf( char *dest, int size, const char *fmt, ... )
 {
 	va_list ap;
-	va_start(ap, fmt);
-	const int n = std::vsnprintf(dest, (size_t)size, fmt, ap);
-	va_end(ap);
+	va_start( ap, fmt );
+	const int n = std::vsnprintf( dest, (size_t)size, fmt, ap );
+	va_end( ap );
 	return n;
 }
 
-void QDECL Com_Printf(const char* /*fmt*/, ...) {}
+void QDECL Com_Printf( const char * /*fmt*/, ... ) {}
 
-void NORETURN QDECL Com_Error(int /*code*/, const char* fmt, ...)
+void NORETURN QDECL Com_Error( int /*code*/, const char *fmt, ... )
 {
 	va_list ap;
-	va_start(ap, fmt);
-	std::vfprintf(stderr, fmt, ap);
-	std::fprintf(stderr, "\n");
-	va_end(ap);
+	va_start( ap, fmt );
+	std::vfprintf( stderr, fmt, ap );
+	std::fprintf( stderr, "\n" );
+	va_end( ap );
 	std::abort();
 }
 
-void* Z_Malloc(int iSize, memtag_t /*eTag*/, qboolean bZeroit, int /*iAlign*/)
+long FS_ReadFile( const char *qpath, void **buffer )
 {
-	const size_t sz = (iSize > 0) ? (size_t)iSize : 1u;
-	void* p = bZeroit ? std::calloc(1, sz) : std::malloc(sz);
-	gZoneAllocs.push_back(p);
-	return p;
-}
-
-long FS_ReadFile(const char* qpath, void** buffer)
-{
-	if (!qpath || gMockDfwPath != qpath || gMockDfwBytes.empty())
+	if ( !qpath || gMockDfwPath != qpath || gMockDfwBytes.empty() )
 	{
-		if (buffer)
+		if ( buffer )
 			*buffer = nullptr;
 		return -1;
 	}
-	if (buffer)
+	if ( buffer )
 	{
-		void* copy = std::malloc(gMockDfwBytes.size());
-		std::memcpy(copy, gMockDfwBytes.data(), gMockDfwBytes.size());
+		void *copy = std::malloc( gMockDfwBytes.size() );
+		std::memcpy( copy, gMockDfwBytes.data(), gMockDfwBytes.size() );
 		*buffer = copy;
 	}
 	return (long)gMockDfwBytes.size();
 }
 
-void FS_FreeFile(void* buffer)
+void FS_FreeFile( void *buffer )
 {
-	std::free(buffer);
+	std::free( buffer );
 }
 
 extern "C" {
-void VectorSubtract(const vec3_t vec1, const vec3_t vec2, vec3_t vecOut)
-{
-	vecOut[0] = vec1[0] - vec2[0];
-	vecOut[1] = vec1[1] - vec2[1];
-	vecOut[2] = vec1[2] - vec2[2];
-}
-void VectorCopy(const vec3_t vecIn, vec3_t vecOut)
+void VectorCopy( const vec3_t vecIn, vec3_t vecOut )
 {
 	vecOut[0] = vecIn[0];
 	vecOut[1] = vecIn[1];
 	vecOut[2] = vecIn[2];
 }
-void CrossProduct(const vec3_t v1, const vec3_t v2, vec3_t cross)
-{
-	cross[0] = v1[1] * v2[2] - v1[2] * v2[1];
-	cross[1] = v1[2] * v2[0] - v1[0] * v2[2];
-	cross[2] = v1[0] * v2[1] - v1[1] * v2[0];
-}
-float DotProduct(const vec3_t v1, const vec3_t v2)
-{
-	return v1[0] * v2[0] + v1[1] * v2[1] + v1[2] * v2[2];
-}
-}
-
-int PlaneTypeForNormal(vec3_t normal)
-{
-	if (normal[0] == 1.0f || normal[0] == -1.0f)
-		return PLANE_X;
-	if (normal[1] == 1.0f || normal[1] == -1.0f)
-		return PLANE_Y;
-	if (normal[2] == 1.0f || normal[2] == -1.0f)
-		return PLANE_Z;
-	return PLANE_NON_AXIAL;
-}
-
-vec_t VectorNormalize(vec3_t v)
-{
-	const float len = std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
-	if (len > 0.0f)
-	{
-		const float inv = 1.0f / len;
-		v[0] *= inv;
-		v[1] *= inv;
-		v[2] *= inv;
-	}
-	return len;
-}
-
-cmodel_t* CM_ClipHandleToModel(clipHandle_t handle, clipMap_t** clipMap)
-{
-	if (clipMap)
-		*clipMap = gActiveClipMap;
-	if (!gActiveClipMap || handle < 0 || handle >= gActiveClipMap->numSubModels)
-		return nullptr;
-	return &gActiveClipMap->cmodels[handle];
-}
-
-int gBrushTraceCalls = 0;
-
-void CM_TraceThroughBrush(traceWork_t* tw, cbrush_t* brush)
-{
-	++gBrushTraceCalls;
-	float enterFrac = -1.0f;
-	float leaveFrac = 1.0f;
-	cplane_t* clipplane = nullptr;
-	cbrushside_t* leadside = nullptr;
-	qboolean getout = qfalse;
-	qboolean startout = qfalse;
-
-	for (int i = 0; i < brush->numsides; ++i)
-	{
-		cbrushside_t* side = &brush->sides[i];
-		cplane_t* plane = side->plane;
-		const float dist = plane->dist - DotProduct(tw->offsets[plane->signbits], plane->normal);
-		const float d1 = DotProduct(tw->start, plane->normal) - dist;
-		const float d2 = DotProduct(tw->end, plane->normal) - dist;
-		if (d2 > 0.0f)
-			getout = qtrue;
-		if (d1 > 0.0f)
-			startout = qtrue;
-		if (d1 > 0.0f && (d2 >= SURFACE_CLIP_EPSILON || d2 >= d1))
-			return;
-		if (d1 <= 0.0f && d2 <= 0.0f)
-			continue;
-		if (d1 > d2)
-		{
-			float f = (d1 - (float)SURFACE_CLIP_EPSILON) / (d1 - d2);
-			if (f < 0.0f)
-				f = 0.0f;
-			if (f > enterFrac)
-			{
-				enterFrac = f;
-				clipplane = plane;
-				leadside = side;
-			}
-		}
-		else
-		{
-			const float f = (d1 + (float)SURFACE_CLIP_EPSILON) / (d1 - d2);
-			if (f < leaveFrac)
-				leaveFrac = f;
-		}
-	}
-
-	if (!startout)
-	{
-		tw->trace.startsolid = qtrue;
-		if (!getout)
-		{
-			tw->trace.allsolid = qtrue;
-			tw->trace.fraction = 0.0f;
-			tw->trace.contents = brush->contents;
-		}
-		return;
-	}
-
-	if (enterFrac < leaveFrac && enterFrac > -1.0f && enterFrac < tw->trace.fraction)
-	{
-		if (enterFrac < 0.0f)
-			enterFrac = 0.0f;
-		tw->trace.fraction = enterFrac;
-		tw->trace.plane = *clipplane;
-		if (leadside && gActiveClipMap && leadside->shaderNum >= 0 && leadside->shaderNum < gActiveClipMap->numShaders)
-			tw->trace.surfaceFlags = gActiveClipMap->shaders[leadside->shaderNum].surfaceFlags;
-		tw->trace.contents = brush->contents;
-	}
-}
-
-void CM_TestBoxInBrush(traceWork_t* tw, cbrush_t* brush)
-{
-	for (int i = 0; i < brush->numsides; ++i)
-	{
-		cplane_t* plane = brush->sides[i].plane;
-		const float dist = plane->dist - DotProduct(tw->offsets[plane->signbits], plane->normal);
-		if (DotProduct(tw->start, plane->normal) - dist > 0.0f)
-			return;
-	}
-	tw->trace.startsolid = tw->trace.allsolid = qtrue;
-	tw->trace.fraction = 0.0f;
-	tw->trace.contents = brush->contents;
 }
 
 namespace
@@ -254,42 +114,30 @@ namespace
 
 int gFailures = 0;
 
-void Check(bool cond, const char* msg)
+void Check( bool cond, const char *msg )
 {
-	if (!cond)
+	if ( !cond )
 	{
-		std::fprintf(stderr, "FAIL: %s\n", msg);
+		std::fprintf( stderr, "FAIL: %s\n", msg );
 		++gFailures;
 	}
 }
 
-void FreeZoneAllocs()
+void FillTraceWork( traceWork_t &tw,
+					const float start[3],
+					const float end[3],
+					const float mins[3],
+					const float maxs[3],
+					int mask )
 {
-	for (void* p : gZoneAllocs)
-		std::free(p);
-	gZoneAllocs.clear();
-}
-
-void RunDfwTrace(clipMap_t& cm,
-				 trace_t& out,
-				 const float start[3],
-				 const float end[3],
-				 const float mins[3],
-				 const float maxs[3],
-				 clipHandle_t model,
-				 int mask)
-{
-	gActiveClipMap = &cm;
-	cm.checkcount++;
-
-	traceWork_t tw{};
+	std::memset( static_cast<void *>( &tw ), 0, sizeof( tw ) );
 	tw.trace.fraction = 1.0f;
 	tw.contents = mask;
 
 	float offset[3];
-	for (int i = 0; i < 3; ++i)
+	for ( int i = 0; i < 3; ++i )
 	{
-		offset[i] = (mins[i] + maxs[i]) * 0.5f;
+		offset[i] = ( mins[i] + maxs[i] ) * 0.5f;
 		tw.size[0][i] = mins[i] - offset[i];
 		tw.size[1][i] = maxs[i] - offset[i];
 		tw.start[i] = start[i] + offset[i];
@@ -304,62 +152,86 @@ void RunDfwTrace(clipMap_t& cm,
 	tw.offsets[6][0] = tw.size[0][0]; tw.offsets[6][1] = tw.size[1][1]; tw.offsets[6][2] = tw.size[1][2];
 	tw.offsets[7][0] = tw.size[1][0]; tw.offsets[7][1] = tw.size[1][1]; tw.offsets[7][2] = tw.size[1][2];
 
-	for (int i = 0; i < 3; ++i)
+	for ( int i = 0; i < 3; ++i )
 	{
-		tw.bounds[0][i] = std::min(tw.start[i], tw.end[i]) + tw.size[0][i] - 1.0f;
-		tw.bounds[1][i] = std::max(tw.start[i], tw.end[i]) + tw.size[1][i] + 1.0f;
+		tw.bounds[0][i] = std::min( tw.start[i], tw.end[i] ) + tw.size[0][i];
+		tw.bounds[1][i] = std::max( tw.start[i], tw.end[i] ) + tw.size[1][i];
 	}
-
-	if (start[0] == end[0] && start[1] == end[1] && start[2] == end[2])
-		CM_DfwPositionTest(&cm, &tw, model);
+	if ( tw.size[0][0] == 0.0f && tw.size[0][1] == 0.0f && tw.size[0][2] == 0.0f )
+	{
+		tw.isPoint = qtrue;
+		tw.extents[0] = tw.extents[1] = tw.extents[2] = 0.0f;
+	}
 	else
-		CM_DfwTrace(&cm, &tw, model);
+	{
+		tw.isPoint = qfalse;
+		tw.extents[0] = tw.size[1][0];
+		tw.extents[1] = tw.size[1][1];
+		tw.extents[2] = tw.size[1][2];
+	}
+}
 
-	for (int i = 0; i < 3; ++i)
-		tw.trace.endpos[i] = start[i] + tw.trace.fraction * (end[i] - start[i]);
+void RunDfwTrace( const DfwClipWorld &cm,
+				  trace_t &out,
+				  const float start[3],
+				  const float end[3],
+				  const float mins[3],
+				  const float maxs[3],
+				  int localSubModel,
+				  int mask )
+{
+	traceWork_t tw;
+	FillTraceWork( tw, start, end, mins, maxs, mask );
+
+	if ( start[0] == end[0] && start[1] == end[1] && start[2] == end[2] )
+		CM_DfwPositionTest( cm, &tw, localSubModel );
+	else
+		CM_DfwTrace( cm, &tw, localSubModel );
+
+	for ( int i = 0; i < 3; ++i )
+		tw.trace.endpos[i] = start[i] + tw.trace.fraction * ( end[i] - start[i] );
 	out = tw.trace;
 }
 
-df3convert::SceneMesh MakeQuad(const std::string& name,
-							   const std::string& mat,
-							   const float p0[3],
-							   const float p1[3],
-							   const float p2[3],
-							   const float p3[3],
-							   const float n[3],
-							   uint32_t modelIdx = 0)
+df3convert::SceneMesh MakeQuad( const std::string &name,
+								const std::string &mat,
+								const float p0[3],
+								const float p1[3],
+								const float p2[3],
+								const float p3[3],
+								const float n[3],
+								uint32_t modelIdx = 0 )
 {
 	df3convert::SceneMesh m;
 	m.name = name;
 	m.material = mat;
 	m.modelIdx = modelIdx;
-	const float* pts[4] = { p0, p1, p2, p3 };
-	for (int i = 0; i < 4; ++i)
+	const float *pts[4] = { p0, p1, p2, p3 };
+	for ( int i = 0; i < 4; ++i )
 	{
-		m.positions.insert(m.positions.end(), { pts[i][0], pts[i][1], pts[i][2] });
-		m.normals.insert(m.normals.end(), { n[0], n[1], n[2] });
-		m.uv0.insert(m.uv0.end(), { (float)(i & 1), (float)((i >> 1) & 1) });
+		m.positions.insert( m.positions.end(), { pts[i][0], pts[i][1], pts[i][2] } );
+		m.normals.insert( m.normals.end(), { n[0], n[1], n[2] } );
+		m.uv0.insert( m.uv0.end(), { (float)( i & 1 ), (float)( ( i >> 1 ) & 1 ) } );
 	}
 	m.indices = { 0, 1, 2, 0, 2, 3 };
 	return m;
 }
 
-bool LoadWorldIntoClipMap(const dfw::World& world, clipMap_t& cm)
+bool LoadWorldIntoClipWorld( const dfw::World &world, DfwClipWorld &cm )
 {
 	std::string err;
-	if (!dfw::WriteBytes(world, gMockDfwBytes, err))
+	if ( !dfw::WriteBytes( world, gMockDfwBytes, err ) )
 		return false;
 	gMockDfwPath = "level/testgeo.dfw";
-	std::memset(&cm, 0, sizeof(cm));
+	cm.Reset();
 	unsigned int checksum = 0;
-	return CM_TryLoadDfwMap("maps/testgeo.bsp", cm, &checksum) == qtrue;
+	return CM_TryLoadDfwMap( "maps/testgeo.bsp", cm, &checksum ) == qtrue;
 }
 
 void TestColMeshOnlyMapAndSubmodels()
 {
-	// Zero brushes! Collision comes strictly from collision.glb ColMeshes (world + submodel *1).
 	df3convert::LevelSource src;
-	src.materials.push_back({ "texture/stone", 0x10u, 1u });
+	src.materials.push_back( { "texture/stone", 0x10u, 1u } );
 
 	// World wall at x = 100 (normal -X, CW facing -X).
 	const float w0[3] = { 100, -128, 0 };
@@ -367,7 +239,7 @@ void TestColMeshOnlyMapAndSubmodels()
 	const float w2[3] = { 100, 128, 128 };
 	const float w3[3] = { 100, 128, 0 };
 	const float wn[3] = { -1, 0, 0 };
-	auto colWall = MakeQuad("col_wall", "texture/stone", w0, w1, w2, w3, wn, 0);
+	auto colWall = MakeQuad( "col_wall", "texture/stone", w0, w1, w2, w3, wn, 0 );
 	colWall.surfaceFlags = 0x200u;
 
 	// Submodel *1 door panel at x = 40.
@@ -375,80 +247,168 @@ void TestColMeshOnlyMapAndSubmodels()
 	const float d1[3] = { 40, -64, 96 };
 	const float d2[3] = { 40, 64, 96 };
 	const float d3[3] = { 40, 64, 0 };
-	auto colDoor = MakeQuad("col_door", "texture/stone", d0, d1, d2, d3, wn, 1);
+	auto colDoor = MakeQuad( "col_door", "texture/stone", d0, d1, d2, d3, wn, 1 );
 	colDoor.contentFlags = 1u;
 	colDoor.surfaceFlags = 0x400u;
 
 	src.collisionMeshes = { colWall, colDoor };
 
-	// Render mesh completely different: a visual wall at x = 20 (NOT in COLL!).
+	// Visual-only wall at x = 20 (NOT in COLL!).
 	const float v0[3] = { 20, -128, 0 };
 	const float v1[3] = { 20, -128, 128 };
 	const float v2[3] = { 20, 128, 128 };
 	const float v3[3] = { 20, 128, 0 };
-	src.meshes = { MakeQuad("visual_only_wall", "texture/stone", v0, v1, v2, v3, wn, 0) };
+	src.meshes = { MakeQuad( "visual_only_wall", "texture/stone", v0, v1, v2, v3, wn, 0 ) };
 
 	dfw::World world;
 	df3convert::CompileOptions opt;
 	std::string err;
-	Check(df3convert::CompileLevel(src, 42u, opt, world, nullptr, err), "CompileLevel colMesh-only map");
+	Check( df3convert::CompileLevel( src, 42u, opt, world, nullptr, err ), "CompileLevel colMesh-only map" );
 
-	clipMap_t cm;
-	Check(LoadWorldIntoClipMap(world, cm), "CM_TryLoadDfwMap loads colMesh-only map");
-	Check(cm.numBrushes == 0, "map really has 0 brushes");
-	Check((CM_DfwOrContents(cm) & CONTENTS_SOLID) != 0,
-		  "CM_DfwOrContents includes colMeshes on 0-brush map (GEO-09 bug fix)");
-	Check((CM_DfwModelColMeshContents(cm, cm.cmodels[1].leaf) & CONTENTS_SOLID) != 0,
-		  "CM_DfwModelColMeshContents returns submodel colMesh contents (PIL-06 crash fix)");
-	// CM_InitBoxHull points BOX_SIDES at cm.shaders[cm.numShaders]; reading it under ASan proves +1 headroom exists.
-	Check(cm.shaders[cm.numShaders].surfaceFlags == 0,
-		  "cm.shaders[cm.numShaders] BOX_SIDES headroom slot is valid");
+	DfwClipWorld cm;
+	Check( LoadWorldIntoClipWorld( world, cm ), "CM_TryLoadDfwMap loads colMesh-only map" );
+	Check( cm.hulls.empty(), "map really has 0 hulls" );
+	Check( ( CM_DfwOrContents( cm ) & CONTENTS_SOLID ) != 0,
+		   "CM_DfwOrContents includes colMeshes on 0-hull map" );
+	Check( cm.submodels.size() >= 2 && ( CM_DfwSubModelContents( cm, cm.submodels[1] ) & CONTENTS_SOLID ) != 0,
+		   "CM_DfwSubModelContents returns submodel colMesh contents" );
 
-	// Player box trace along +X from x=-20 to x=160 against world (model 0):
-	// Must pass straight through visual_only_wall (x=20) and stop at col_wall (x=100 - 15 = 85).
+	// Swept player box trace along +X: passes visual wall at x=20 and stops at x=100-15-0.125 = 84.875.
 	const float start[3] = { -20, 0, 40 };
 	const float end[3] = { 160, 0, 40 };
 	const float mins[3] = { -15, -15, -24 };
 	const float maxs[3] = { 15, 15, 32 };
 	trace_t tr;
-	RunDfwTrace(cm, tr, start, end, mins, maxs, 0, CONTENTS_SOLID);
-	Check(tr.fraction < 1.0f, "world trace hits collision.glb wall");
-	Check(std::fabs(tr.endpos[0] - 85.0f) < 0.5f, "world trace ignores x=20 visual wall and hits x=100 col wall");
-	Check((tr.surfaceFlags & 0x200) != 0, "world ColMesh trace returns surfaceFlags");
+	RunDfwTrace( cm, tr, start, end, mins, maxs, 0, CONTENTS_SOLID );
+	Check( tr.fraction < 1.0f, "world box trace hits collision.glb wall" );
+	Check( std::fabs( tr.endpos[0] - 84.875f ) < 0.05f, "world box trace stops at exact 100 - 15 - 0.125" );
+	Check( tr.plane.normal[0] < -0.99f, "world box trace normal faces -X" );
+	Check( ( tr.surfaceFlags & 0x200 ) != 0, "world ColMesh trace returns surfaceFlags" );
+
+	// Point ray (Moller-Trumbore) from front (+X) and from back (-X):
+	// Must stop at 100 - 0.125 = 99.875 from front, and at 100 + 0.125 = 100.125 from back (NO 0.5u prism!).
+	const float zero[3] = { 0, 0, 0 };
+	const float rFront0[3] = { 0, 0, 64 };
+	const float rFront1[3] = { 200, 0, 64 };
+	trace_t trRayF;
+	RunDfwTrace( cm, trRayF, rFront0, rFront1, zero, zero, 0, CONTENTS_SOLID );
+	Check( trRayF.fraction < 1.0f && std::fabs( trRayF.endpos[0] - 99.875f ) < 0.05f,
+		   "Moller-Trumbore front ray stops at exact 99.875" );
+	Check( trRayF.plane.normal[0] < -0.99f, "Moller-Trumbore front ray normal faces -X" );
+
+	trace_t trRayB;
+	RunDfwTrace( cm, trRayB, rFront1, rFront0, zero, zero, 0, CONTENTS_SOLID );
+	Check( trRayB.fraction < 1.0f && std::fabs( trRayB.endpos[0] - 100.125f ) < 0.05f,
+		   "Moller-Trumbore back ray stops at exact 100.125 (zero 0.5u slab distortion)" );
+	Check( trRayB.plane.normal[0] > 0.99f, "Moller-Trumbore back ray normal faces +X" );
+
+	// Stationary box standing 0.25u behind the thin wall (x = [100.25..130.25]):
+	// Old 0.5u prism falsely flagged startsolid/allsolid here; exact 13-axis SAT must NOT!
+	const float behindPos[3] = { 115.25f, 0, 40 };
+	trace_t trBehind;
+	RunDfwTrace( cm, trBehind, behindPos, behindPos, mins, maxs, 0, CONTENTS_SOLID );
+	Check( !trBehind.startsolid && !trBehind.allsolid && trBehind.fraction == 1.0f,
+		   "exact 13-axis SAT has zero fake 0.5u back-slab behind thin wall" );
+
+	// Stationary box straddling the wall at x = 100 MUST report startsolid + allsolid.
+	const float onWallPos[3] = { 100.0f, 0, 40 };
+	trace_t trOnWall;
+	RunDfwTrace( cm, trOnWall, onWallPos, onWallPos, mins, maxs, 0, CONTENTS_SOLID );
+	Check( trOnWall.startsolid && trOnWall.allsolid && trOnWall.fraction == 0.0f,
+		   "exact 13-axis SAT detects stationary AABB straddling thin wall" );
 
 	// Non-matching content mask passes through cleanly.
 	trace_t trMiss;
-	RunDfwTrace(cm, trMiss, start, end, mins, maxs, 0, CONTENTS_WATER);
-	Check(trMiss.fraction == 1.0f, "trace ignores ColMesh with non-matching contents mask");
+	RunDfwTrace( cm, trMiss, start, end, mins, maxs, 0, CONTENTS_WATER );
+	Check( trMiss.fraction == 1.0f, "trace ignores ColMesh with non-matching contents mask" );
 
-	// Submodel *1 trace hits door at x=40 - 15 = 25.
+	// Submodel *1 trace hits door at x = 40 - 15 - 0.125 = 24.875.
 	trace_t trDoor;
-	RunDfwTrace(cm, trDoor, start, end, mins, maxs, 1, CONTENTS_SOLID);
-	Check(trDoor.fraction < 1.0f && std::fabs(trDoor.endpos[0] - 25.0f) < 0.5f,
-		  "submodel *1 ColMesh trace hits x=40 door");
-	Check((trDoor.surfaceFlags & 0x400) != 0, "submodel ColMesh returns its surfaceFlags");
+	RunDfwTrace( cm, trDoor, start, end, mins, maxs, 1, CONTENTS_SOLID );
+	Check( trDoor.fraction < 1.0f && std::fabs( trDoor.endpos[0] - 24.875f ) < 0.05f,
+		   "submodel *1 ColMesh trace hits x=40 door" );
+	Check( ( trDoor.surfaceFlags & 0x400 ) != 0, "submodel ColMesh returns its surfaceFlags" );
 
-	CM_FreeDfwData(cm);
-	FreeZoneAllocs();
+	CM_FreeDfwData( cm );
 }
 
-void TestPerSideBrushSurfaceFlagsAndTraceInvariance()
+void TestSlopedTriangle13AxisSAT()
 {
-	// One brush box [60..100, -64..64, 0..128] where the -X face has a per-side
-	// surfaceFlags override (0x8800) different from material 0 (0x0010).
+	// 45-degree sloped ramp from (0, -64, 0) to (100, -64, 100), normal (-invSqrt2, 0, +invSqrt2).
 	df3convert::LevelSource src;
-	src.materials.push_back({ "texture/wall", 0x0010u, 1u });
+	src.materials.push_back( { "texture/ramp", 0x0040u, 1u } );
 
+	const float p0[3] = { 0, -64, 0 };
+	const float p1[3] = { 100, -64, 100 };
+	const float p2[3] = { 100, 64, 100 };
+	const float p3[3] = { 0, 64, 0 };
+	const float invS2 = 0.70710678f;
+	const float n[3] = { -invS2, 0, invS2 };
+	auto ramp = MakeQuad( "col_ramp", "texture/ramp", p0, p1, p2, p3, n, 0 );
+	ramp.surfaceFlags = 0x0040u;
+	src.collisionMeshes = { ramp };
+	src.meshes = { ramp };
+
+	dfw::World world;
+	df3convert::CompileOptions opt;
+	std::string err;
+	Check( df3convert::CompileLevel( src, 77u, opt, world, nullptr, err ), "CompileLevel sloped ramp" );
+
+	DfwClipWorld cm;
+	Check( LoadWorldIntoClipWorld( world, cm ), "load sloped ramp" );
+
+	// Drop symmetric box [-10..10]^3 straight down at x=50 from z=120 to z=0.
+	// Triangle plane: -x + z = 0 (z = x). Lowest corner hitting the plane is (x+10, z-10) -> (60, z-10) on z=x -> z = 70.
+	// With 0.125u pullback along normal (-1/sqrt2, 0, 1/sqrt2): vertical pullback = 0.125 * sqrt(2) ~= 0.1768 -> z ~= 70.177.
+	const float mins[3] = { -10, -10, -10 };
+	const float maxs[3] = { 10, 10, 10 };
+	const float start[3] = { 50, 0, 120 };
+	const float end[3] = { 50, 0, 0 };
+	trace_t tr;
+	RunDfwTrace( cm, tr, start, end, mins, maxs, 0, CONTENTS_SOLID );
+	Check( tr.fraction < 1.0f && !tr.startsolid, "box drop hits 45-degree ramp" );
+	Check( std::fabs( tr.endpos[2] - 70.1768f ) < 0.05f, "box drop stops at exact 70 + 0.125*sqrt(2)" );
+	Check( std::fabs( tr.plane.normal[0] + invS2 ) < 0.01f && std::fabs( tr.plane.normal[2] - invS2 ) < 0.01f,
+		   "box drop returns exact 45-degree ramp normal" );
+
+	// Grazing edge test: box passing above the top ridge (x=100, z=100) by 1u should NOT hit;
+	// box grazing diagonally at z=105 moving from (60, 0, 105) to (130, 0, 105) hits top ridge at x = 100 - 10 or ramp face.
+	const float hi0[3] = { 50, 0, 111.5f };
+	const float hi1[3] = { 150, 0, 111.5f };
+	trace_t trOver;
+	RunDfwTrace( cm, trOver, hi0, hi1, mins, maxs, 0, CONTENTS_SOLID );
+	Check( trOver.fraction == 1.0f, "box 1.5u above ramp ridge clears cleanly" );
+
+	// Stationary box standing 0.25u behind the 45-degree ramp back face (inside its AABB!):
+	// Ramp plane: (-x + z)/sqrt2 = 0. Nearest box corner to plane is (c.x - 10, c.z + 10).
+	// Put corner at signed distance -0.25u behind ramp: (-(c.x-10) + (c.z+10))/sqrt2 = -0.25
+	// => c.x - c.z = 20 + 0.25*sqrt2 ~= 20.3536. Pick c = (60.3536, 0, 40) -> strictly inside ramp AABB [0..100, -64..64, 0..100].
+	// Legacy 0.5u back-slab falsely flagged startsolid here; exact 13-axis SAT must NOT.
+	const float behindRamp[3] = { 60.3536f, 0.0f, 40.0f };
+	trace_t trBehindRamp;
+	RunDfwTrace( cm, trBehindRamp, behindRamp, behindRamp, mins, maxs, 0, CONTENTS_SOLID );
+	Check( !trBehindRamp.startsolid && !trBehindRamp.allsolid && trBehindRamp.fraction == 1.0f,
+		   "exact 13-axis SAT has zero fake 0.5u back-slab behind 45-degree ramp" );
+
+	CM_FreeDfwData( cm );
+}
+
+void TestPerSideBrushSurfaceFlagsNonAxialHullAndTraceInvariance()
+{
+	df3convert::LevelSource src;
+	src.materials.push_back( { "texture/wall", 0x0010u, 1u } );
+
+	// Brush 0: box [60..100, -64..64, 0..128] with per-side surfaceFlags override 0x8800 on -X face.
 	src.planes = {
-		{ { -1, 0, 0 }, -60.0f },  // x >= 60  (facing -X)
-		{ {  1, 0, 0 }, 100.0f },  // x <= 100
-		{ { 0, -1, 0 },  64.0f },  // y >= -64
-		{ { 0,  1, 0 },  64.0f },  // y <= 64
-		{ { 0, 0, -1 },   0.0f },  // z >= 0
-		{ { 0, 0,  1 }, 128.0f },  // z <= 128
+		{ { -1, 0, 0 }, -60.0f },
+		{ {  1, 0, 0 }, 100.0f },
+		{ { 0, -1, 0 },  64.0f },
+		{ { 0,  1, 0 },  64.0f },
+		{ { 0, 0, -1 },   0.0f },
+		{ { 0, 0,  1 }, 128.0f },
 	};
 	src.brushSides = {
-		{ 0, 0x8800u, 0 }, // per-side override!
+		{ 0, 0x8800u, 0 },
 		{ 1, 0x0010u, 0 },
 		{ 2, 0x0010u, 0 },
 		{ 3, 0x0010u, 0 },
@@ -461,110 +421,133 @@ void TestPerSideBrushSurfaceFlagsAndTraceInvariance()
 	b.contentFlags = CONTENTS_SOLID;
 	b.mins[0] = 60; b.mins[1] = -64; b.mins[2] = 0;
 	b.maxs[0] = 100; b.maxs[1] = 64; b.maxs[2] = 128;
-	src.brushes.push_back(b);
+	src.brushes.push_back( b );
+
+	// Brush 1: 4-plane tetrahedron (planeCount = 4 < 6!) at x in [-100..-60], y in [-20..20], z in [0..40].
+	// Legacy CM_TestBoxInBrush started its loop at i = 6 and broke arbitrary <6-plane hulls!
+	const float invS3 = 0.57735027f;
+	const uint32_t pBase = (uint32_t)src.planes.size();
+	src.planes.push_back( { { -1, 0, 0 }, 100.0f } );          // x >= -100
+	src.planes.push_back( { { 0, -1, 0 },  20.0f } );          // y >= -20
+	src.planes.push_back( { { 0, 0, -1 },   0.0f } );          // z >= 0
+	src.planes.push_back( { { invS3, invS3, invS3 }, (-60.0f - 20.0f + 0.0f) * invS3 } ); // (x+100)+(y+20)+z <= 40
+	const uint32_t sBase = (uint32_t)src.brushSides.size();
+	for ( uint32_t k = 0; k < 4; ++k )
+		src.brushSides.push_back( { pBase + k, 0x0020u, 0 } );
+	dfw::ColBrush tet;
+	tet.firstSide = sBase;
+	tet.sideCount = 4;
+	tet.contentFlags = CONTENTS_SOLID;
+	tet.mins[0] = -100; tet.mins[1] = -20; tet.mins[2] = 0;
+	tet.maxs[0] = -60; tet.maxs[1] = 20; tet.maxs[2] = 40;
+	src.brushes.push_back( tet );
 
 	df3convert::ModelBrushRange m0;
 	m0.firstBrush = 0;
-	m0.brushCount = 1;
+	m0.brushCount = 2;
 	m0.contents = CONTENTS_SOLID;
 	m0.mins[0] = -128; m0.mins[1] = -128; m0.mins[2] = 0;
 	m0.maxs[0] = 128; m0.maxs[1] = 128; m0.maxs[2] = 128;
-	src.models.push_back(m0);
+	src.models.push_back( m0 );
 
-	// Variant A: clean scene.glb, compat patches, weld off.
 	const float p0[3] = { -128, -128, 0 };
 	const float p1[3] = { 128, -128, 0 };
 	const float p2[3] = { 128, 128, 0 };
 	const float p3[3] = { -128, 128, 0 };
 	const float up[3] = { 0, 0, 1 };
-	src.meshes = { MakeQuad("floor", "texture/wall", p0, p1, p2, p3, up, 0) };
+	src.meshes = { MakeQuad( "floor", "texture/wall", p0, p1, p2, p3, up, 0 ) };
 
 	dfw::World worldA;
 	df3convert::CompileOptions optA;
 	optA.normalWeldAngle = 0.0f;
 	std::string err;
-	Check(df3convert::CompileLevel(src, 1u, optA, worldA, nullptr, err), "CompileLevel brush variant A");
+	Check( df3convert::CompileLevel( src, 1u, optA, worldA, nullptr, err ), "CompileLevel brush variant A" );
 
-	// Variant B: add visual blocker right at x=10 across the trace path + weld 45 deg.
 	df3convert::LevelSource srcB = src;
 	const float v0[3] = { 10, -128, 0 };
 	const float v1[3] = { 10, -128, 128 };
 	const float v2[3] = { 10, 128, 128 };
 	const float v3[3] = { 10, 128, 0 };
 	const float vn[3] = { -1, 0, 0 };
-	srcB.meshes.push_back(MakeQuad("visual_wall", "texture/wall", v0, v1, v2, v3, vn, 0));
+	srcB.meshes.push_back( MakeQuad( "visual_wall", "texture/wall", v0, v1, v2, v3, vn, 0 ) );
 
 	dfw::World worldB;
 	df3convert::CompileOptions optB;
 	optB.normalWeldAngle = 45.0f;
-	Check(df3convert::CompileLevel(srcB, 2u, optB, worldB, nullptr, err), "CompileLevel brush variant B");
+	Check( df3convert::CompileLevel( srcB, 2u, optB, worldB, nullptr, err ), "CompileLevel brush variant B" );
 
-	clipMap_t cmA, cmB;
-	Check(LoadWorldIntoClipMap(worldA, cmA), "load variant A");
+	DfwClipWorld cmA, cmB;
+	Check( LoadWorldIntoClipWorld( worldA, cmA ), "load variant A" );
 	const float start[3] = { -20, 0, 40 };
 	const float end[3] = { 120, 0, 40 };
 	const float mins[3] = { -15, -15, -24 };
 	const float maxs[3] = { 15, 15, 32 };
 	trace_t trA;
-	RunDfwTrace(cmA, trA, start, end, mins, maxs, 0, CONTENTS_SOLID);
-	Check(trA.fraction < 1.0f && std::fabs(trA.endpos[0] - 45.0f) < 0.5f, "brush trace hits x=60 face");
-	Check(trA.surfaceFlags == 0x8800, "per-side brush surfaceFlags override preserved (GEO-09 bug fix)");
-	CM_FreeDfwData(cmA);
-	FreeZoneAllocs();
+	RunDfwTrace( cmA, trA, start, end, mins, maxs, 0, CONTENTS_SOLID );
+	Check( trA.fraction < 1.0f && std::fabs( trA.endpos[0] - 44.875f ) < 0.05f, "hull trace hits x=60 face" );
+	Check( trA.surfaceFlags == 0x8800, "per-side hull surfaceFlags override preserved natively" );
 
-	Check(LoadWorldIntoClipMap(worldB, cmB), "load variant B");
+	// Test 4-plane tetrahedron stationary position test:
+	// Point (-65, 15, 35) is inside tetrahedron's AABB [-100..-60, -20..20, 0..40]
+	// but OUTSIDE the diagonal plane (x+100)+(y+20)+z = 35+35+35 = 105 > 40!
+	const float zero[3] = { 0, 0, 0 };
+	const float tetOut[3] = { -65, 15, 35 };
+	trace_t trTetOut;
+	RunDfwTrace( cmA, trTetOut, tetOut, tetOut, zero, zero, 0, CONTENTS_SOLID );
+	Check( !trTetOut.startsolid && !trTetOut.allsolid, "4-plane hull position test respects plane 3 (no i=6 skip)" );
+	const float tetIn[3] = { -95, -15, 5 };
+	trace_t trTetIn;
+	RunDfwTrace( cmA, trTetIn, tetIn, tetIn, zero, zero, 0, CONTENTS_SOLID );
+	Check( trTetIn.startsolid && trTetIn.allsolid, "4-plane hull position test detects interior point" );
+	CM_FreeDfwData( cmA );
+
+	Check( LoadWorldIntoClipWorld( worldB, cmB ), "load variant B" );
 	trace_t trB;
-	RunDfwTrace(cmB, trB, start, end, mins, maxs, 0, CONTENTS_SOLID);
-	Check(trA.fraction == trB.fraction && trA.endpos[0] == trB.endpos[0] && trA.endpos[1] == trB.endpos[1] &&
-			  trA.endpos[2] == trB.endpos[2] && trA.surfaceFlags == trB.surfaceFlags &&
-			  trA.contents == trB.contents,
-		  "EVO-01 trace result is bit-identical after scene.glb + weld + patch-mode edits");
-	CM_FreeDfwData(cmB);
-	FreeZoneAllocs();
+	RunDfwTrace( cmB, trB, start, end, mins, maxs, 0, CONTENTS_SOLID );
+	Check( trA.fraction == trB.fraction && trA.endpos[0] == trB.endpos[0] && trA.endpos[1] == trB.endpos[1] &&
+			   trA.endpos[2] == trB.endpos[2] && trA.surfaceFlags == trB.surfaceFlags &&
+			   trA.contents == trB.contents,
+		   "EVO-01 trace result is bit-identical after scene.glb + weld edits" );
+	CM_FreeDfwData( cmB );
 }
 
 void TestDiagonalRaySlabPruning()
 {
-	// 16x16 grid of 32x32 pillars across [0..2048] x [0..2048], leaving a clean
-	// diagonal corridor along y = x except for a near pillar at (128, 128) and
-	// a far wall at x = 1984. A diagonal ray's raw AABB overlaps all 256 brushes,
-	// so ray-slab + near-child-first BVH pruning must test only a tiny fraction.
 	df3convert::LevelSource src;
-	src.materials.push_back({ "texture/wall", 0x0010u, 1u });
+	src.materials.push_back( { "texture/wall", 0x0010u, 1u } );
 
-	auto addBoxBrush = [&](float x0, float y0, float z0, float x1, float y1, float z1) {
+	auto addBoxBrush = [&]( float x0, float y0, float z0, float x1, float y1, float z1 ) {
 		const uint32_t pBase = (uint32_t)src.planes.size();
-		src.planes.push_back({ { -1, 0, 0 }, -x0 });
-		src.planes.push_back({ {  1, 0, 0 },  x1 });
-		src.planes.push_back({ { 0, -1, 0 }, -y0 });
-		src.planes.push_back({ { 0,  1, 0 },  y1 });
-		src.planes.push_back({ { 0, 0, -1 }, -z0 });
-		src.planes.push_back({ { 0, 0,  1 },  z1 });
+		src.planes.push_back( { { -1, 0, 0 }, -x0 } );
+		src.planes.push_back( { {  1, 0, 0 },  x1 } );
+		src.planes.push_back( { { 0, -1, 0 }, -y0 } );
+		src.planes.push_back( { { 0,  1, 0 },  y1 } );
+		src.planes.push_back( { { 0, 0, -1 }, -z0 } );
+		src.planes.push_back( { { 0, 0,  1 },  z1 } );
 		const uint32_t sBase = (uint32_t)src.brushSides.size();
-		for (uint32_t k = 0; k < 6; ++k)
-			src.brushSides.push_back({ pBase + k, 0x0010u, 0 });
+		for ( uint32_t k = 0; k < 6; ++k )
+			src.brushSides.push_back( { pBase + k, 0x0010u, 0 } );
 		dfw::ColBrush b;
 		b.firstSide = sBase;
 		b.sideCount = 6;
 		b.contentFlags = CONTENTS_SOLID;
 		b.mins[0] = x0; b.mins[1] = y0; b.mins[2] = z0;
 		b.maxs[0] = x1; b.maxs[1] = y1; b.maxs[2] = z1;
-		src.brushes.push_back(b);
+		src.brushes.push_back( b );
 	};
 
-	for (int gx = 0; gx < 16; ++gx)
+	for ( int gx = 0; gx < 16; ++gx )
 	{
-		for (int gy = 0; gy < 16; ++gy)
+		for ( int gy = 0; gy < 16; ++gy )
 		{
-			if (gx == gy && gx != 1)
-				continue; // keep diagonal lane open except near blocker at (1, 1)
+			if ( gx == gy && gx != 1 )
+				continue;
 			const float x0 = gx * 128.0f + 16.0f;
 			const float y0 = gy * 128.0f + 16.0f;
-			addBoxBrush(x0, y0, 0.0f, x0 + 32.0f, y0 + 32.0f, 128.0f);
+			addBoxBrush( x0, y0, 0.0f, x0 + 32.0f, y0 + 32.0f, 128.0f );
 		}
 	}
-	// Far wall at x = 1984 across the whole diagonal.
-	addBoxBrush(1984.0f, 0.0f, 0.0f, 2016.0f, 2048.0f, 128.0f);
+	addBoxBrush( 1984.0f, 0.0f, 0.0f, 2016.0f, 2048.0f, 128.0f );
 
 	df3convert::ModelBrushRange m0;
 	m0.firstBrush = 0;
@@ -572,58 +555,77 @@ void TestDiagonalRaySlabPruning()
 	m0.contents = CONTENTS_SOLID;
 	m0.mins[0] = 0; m0.mins[1] = 0; m0.mins[2] = 0;
 	m0.maxs[0] = 2048; m0.maxs[1] = 2048; m0.maxs[2] = 128;
-	src.models.push_back(m0);
+	src.models.push_back( m0 );
 
 	const float p0[3] = { 0, 0, 0 }, p1[3] = { 2048, 0, 0 }, p2[3] = { 2048, 2048, 0 }, p3[3] = { 0, 2048, 0 };
 	const float up[3] = { 0, 0, 1 };
-	src.meshes = { MakeQuad("floor", "texture/wall", p0, p1, p2, p3, up, 0) };
+	src.meshes = { MakeQuad( "floor", "texture/wall", p0, p1, p2, p3, up, 0 ) };
 
 	dfw::World world;
 	df3convert::CompileOptions opt;
 	std::string err;
-	Check(df3convert::CompileLevel(src, 99u, opt, world, nullptr, err), "CompileLevel diagonal pruning grid");
+	Check( df3convert::CompileLevel( src, 99u, opt, world, nullptr, err ), "CompileLevel diagonal pruning grid" );
 
-	clipMap_t cm;
-	Check(LoadWorldIntoClipMap(world, cm), "load diagonal pruning grid");
+	DfwClipWorld cm;
+	Check( LoadWorldIntoClipWorld( world, cm ), "load diagonal pruning grid" );
 
-	// 1. Diagonal point ray blocked by near pillar at [144..176, 144..176]:
-	// must hit x=144 and test <= 24 brushes out of 242.
 	const float start1[3] = { 32, 32, 64 };
 	const float end1[3] = { 2040, 2040, 64 };
 	const float zero[3] = { 0, 0, 0 };
 	trace_t tr1;
-	gBrushTraceCalls = 0;
-	RunDfwTrace(cm, tr1, start1, end1, zero, zero, 0, CONTENTS_SOLID);
-	Check(tr1.fraction < 0.1f && std::fabs(tr1.endpos[0] - 144.0f) < 1.0f,
-		  "diagonal point ray hits near pillar at x=144");
-	Check(gBrushTraceCalls <= 24,
-		  "near-first ray-slab BVH prunes far brushes on diagonal ray");
+	c_brush_traces = 0;
+	RunDfwTrace( cm, tr1, start1, end1, zero, zero, 0, CONTENTS_SOLID );
+	Check( tr1.fraction < 0.1f && std::fabs( tr1.endpos[0] - 144.0f ) < 1.0f,
+		   "diagonal point ray hits near pillar at x=144" );
+	Check( c_brush_traces <= 24,
+		   "near-first ray-slab BVH prunes far hulls on diagonal ray" );
 
-	// 2. Diagonal ray starting PAST near pillar (220, 220) to (2040, 2040):
-	// must travel all the way down the open diagonal corridor to far wall x=1984
-	// while still pruning off-diagonal pillars (< 40 brushes out of 242).
 	const float start2[3] = { 220, 220, 64 };
 	trace_t tr2;
-	gBrushTraceCalls = 0;
-	RunDfwTrace(cm, tr2, start2, end1, zero, zero, 0, CONTENTS_SOLID);
-	Check(tr2.fraction < 1.0f && std::fabs(tr2.endpos[0] - 1984.0f) < 1.0f,
-		  "diagonal ray down open corridor hits far wall x=1984");
-	Check(gBrushTraceCalls <= 40,
-		  "ray-slab BVH prunes off-diagonal pillars on long open diagonal ray");
+	c_brush_traces = 0;
+	RunDfwTrace( cm, tr2, start2, end1, zero, zero, 0, CONTENTS_SOLID );
+	Check( tr2.fraction < 1.0f && std::fabs( tr2.endpos[0] - 1984.0f ) < 1.0f,
+		   "diagonal ray down open corridor hits far wall x=1984" );
+	Check( c_brush_traces <= 40,
+		   "ray-slab BVH prunes off-diagonal hulls on long open diagonal ray" );
 
-	// 3. Box trace (half-extent 15) grazing side of pillar at [144..176, 16..48] (gx=1, gy=0):
-	// ray center passes at y=56 (outside pillar y<=48), but box edge y=56-15=41 clips it!
 	const float start3[3] = { 32, 56, 64 };
 	const float end3[3] = { 256, 56, 64 };
 	const float mins[3] = { -15, -15, -24 };
 	const float maxs[3] = { 15, 15, 32 };
 	trace_t tr3;
-	RunDfwTrace(cm, tr3, start3, end3, mins, maxs, 0, CONTENTS_SOLID);
-	Check(tr3.fraction < 1.0f && std::fabs(tr3.endpos[0] - 129.0f) < 1.0f,
-		  "swept-AABB Minkowski padding catches grazing box-vs-brush hit at x=144-15=129");
+	RunDfwTrace( cm, tr3, start3, end3, mins, maxs, 0, CONTENTS_SOLID );
+	Check( tr3.fraction < 1.0f && std::fabs( tr3.endpos[0] - 129.0f ) < 1.0f,
+		   "swept-AABB Minkowski padding catches grazing box-vs-hull hit at x=144-15=129" );
 
-	CM_FreeDfwData(cm);
-	FreeZoneAllocs();
+	CM_FreeDfwData( cm );
+}
+
+void TestTempBoxModelNative()
+{
+	DfwTempBox box = { { -16.0f, -16.0f, 0.0f }, { 16.0f, 16.0f, 64.0f } };
+	const vec3_t inside = { 0.0f, 0.0f, 32.0f };
+	const vec3_t outside = { 32.0f, 0.0f, 32.0f };
+	Check( CM_DfwPointContentsTempBox( box, inside ) == CONTENTS_BODY, "TempBox PointContents inside" );
+	Check( CM_DfwPointContentsTempBox( box, outside ) == 0, "TempBox PointContents outside" );
+
+	traceWork_t tw;
+	const float s[3] = { -64.0f, 0.0f, 32.0f };
+	const float e[3] = { 64.0f, 0.0f, 32.0f };
+	const float mins[3] = { -8.0f, -8.0f, -8.0f };
+	const float maxs[3] = { 8.0f, 8.0f, 8.0f };
+	FillTraceWork( tw, s, e, mins, maxs, CONTENTS_BODY );
+	CM_DfwTraceTempBox( box, &tw );
+	const float endX = s[0] + tw.trace.fraction * ( e[0] - s[0] );
+	Check( tw.trace.fraction < 1.0f && std::fabs( endX - ( -24.125f ) ) < 0.05f,
+		   "TempBox swept trace stops at exact -16 - 8 - 0.125 = -24.125" );
+	Check( tw.trace.plane.normal[0] < -0.99f && tw.trace.contents == CONTENTS_BODY,
+		   "TempBox swept trace returns -X normal and CONTENTS_BODY" );
+
+	FillTraceWork( tw, inside, inside, mins, maxs, CONTENTS_BODY );
+	CM_DfwPositionTestTempBox( box, &tw );
+	Check( tw.trace.startsolid && tw.trace.allsolid && tw.trace.contents == CONTENTS_BODY,
+		   "TempBox position test detects overlap" );
 }
 
 } // namespace
@@ -631,14 +633,16 @@ void TestDiagonalRaySlabPruning()
 int main()
 {
 	TestColMeshOnlyMapAndSubmodels();
-	TestPerSideBrushSurfaceFlagsAndTraceInvariance();
+	TestSlopedTriangle13AxisSAT();
+	TestPerSideBrushSurfaceFlagsNonAxialHullAndTraceInvariance();
 	TestDiagonalRaySlabPruning();
+	TestTempBoxModelNative();
 
-	if (gFailures != 0)
+	if ( gFailures != 0 )
 	{
-		std::fprintf(stderr, "cm_dfw_test: %d failure(s)\n", gFailures);
+		std::fprintf( stderr, "cm_dfw_test: %d failure(s)\n", gFailures );
 		return 1;
 	}
-	std::printf("cm_dfw_test: ok\n");
+	std::printf( "cm_dfw_test: ok\n" );
 	return 0;
 }

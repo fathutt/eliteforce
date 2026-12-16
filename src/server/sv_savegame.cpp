@@ -884,7 +884,8 @@ static const uint32_t DF3_SAVE_MAGIC = INT_ID('D', 'F', '3', 'S');
 // 33 - ENG-13: game/cgame/G2/FX/timer clocks and save fields widened to int64_t usec.
 // 34 - PIL-06/AMG-02: GENTITYNUM_BITS 10->11 (MAX_GENTITIES 2048, INUS 128->256B) and trace_t::entityNum int8->int32.
 // 35 - AMG-02: GENTITYNUM_BITS 11->12 (MAX_GENTITIES 4096, INUS 256->512B), MAX_COMBAT_POINTS 2048, MAX_MODELS 512, MAX_SOUNDS 1024, MAX_FX 256.
-static const uint32_t DF3_SAVE_FORMAT_VERSION = 35;
+// 36 - WLD-07: PRTS portal-state buffer migrated from clipMap_t* to DfwClipWorld::areaPortals vector.
+static const uint32_t DF3_SAVE_FORMAT_VERSION = 36;
 
 // Returns true when the file in hand is one of ours and one we can read.  Says
 // why when it is not, ONCE, naming both numbers - a loader that refuses without

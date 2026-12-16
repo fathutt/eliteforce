@@ -5,12 +5,11 @@ status: pending
 effort: m
 tags: ["amg", "ассеты", "owner"]
 phase: "m02-world-maps"
-dependencies: ["WLD-07"]
 ---
 
 ## Задача
 Удалить одноразовый tools/migrate/ и ретейловый путь загрузки BSP (tr_bsp.cpp, cm_load.cpp) после полного перехода на .dfw
-- **Блокер:** WLD-07, слово владельца
+- **Блокер:** слово владельца
 - **Источник:** СЛОВО ВЛАДЕЛЬЦА 08.12: ревью XL-задач
 - **Файл:** tools/migrate/, src/render/vulkan/tr_bsp.cpp, src/core/cm_load.cpp
 

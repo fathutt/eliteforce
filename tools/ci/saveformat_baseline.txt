@@ -4,12 +4,12 @@
 # the recipe that computes the digest changed and --algorithm-change
 # says so. See ALGORITHM in that file.
 #
-version 35
-digest 0aee4bd5a047bdb7a6db5f5d0a6ba888b4e9ab711037895dcefd17c9a7d602bd
+version 36
+digest aa899c0e1867d92649263ddb478a3cdc4e0ac8d19a6602147a53ae802f3b9b57
 algorithm per-game-v5
 #
 # Per file, so that a failure can say WHAT moved.
-file src/core/cm_load.cpp 9a3d0f66e5fc8662501babb0848b56028bcb80c80eff45e7720ebed802fb6a2a
+file src/core/cm_load.cpp fbfb67c566f438b7b54c1b6629c38d7c9c4054e157c5cf4c27b13c49b47ed3b8
 file src/core/dfo_g2_types.h 9f16d8e8763dabe81362a738d90609eb0ba4c7860262305e0cb56128372cdbe6
 file src/core/i_saved_game.h 087057c8848919937a9666b0316497f697c01f030c8abccf1236056eb77fe0f2
 file src/core/q_shared.h 74d01fef63d93488db096265e6656552de0da987959fe2380f3f5e17e70acac1

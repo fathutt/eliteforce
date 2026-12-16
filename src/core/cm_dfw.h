@@ -11,8 +11,10 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #ifndef DF3_CORE_CM_DFW_H
 #define DF3_CORE_CM_DFW_H
 
-// Runtime .dfw map collision/visibility/portal loader and BVH queries for CM_*.
-// Replaces BSP node/leaf traversal and runtime cm_patch.cpp when a .dfw map is loaded.
+// Native .dfw BVH collision/visibility/portal loader and tracer for CM_* (WLD-07).
+// Traces directly against convex hulls (half-space planes) and triangle meshes
+// (Moller-Trumbore for rays, exact 13-axis SAT for swept/stationary AABBs)
+// without legacy clipMap_t stuffing or 11-plane triangle prisms.
 
 #include "cm_local.h"
 
@@ -22,25 +24,29 @@ qboolean CM_ResolveDfwPath( const char *mapName, char *outPath, int outSize );
 // Returns qtrue if a .dfw exists in the VFS for the given map name.
 qboolean CM_HasDfwMap( const char *mapName );
 
-// Attempt to load level/<base>.dfw into `cm`. Returns qtrue if a .dfw existed
-// and was loaded; returns qfalse if no .dfw exists (caller falls back to .bsp).
+// Load level/<base>.dfw directly into `cm`. Returns qtrue if .dfw existed and loaded.
 // Malformed .dfw files raise Com_Error( ERR_DROP, ... ) loudly.
-qboolean CM_TryLoadDfwMap( const char *name, clipMap_t &cm, unsigned int *checksum );
+qboolean CM_TryLoadDfwMap( const char *name, DfwClipWorld &cm, unsigned int *checksum );
 
-// Release heap memory owned by cm.dfw (called from CM_ClearMap / CM_FreeSubBSP).
-void CM_FreeDfwData( clipMap_t &cm );
+// Release all heap memory owned by `cm`.
+void CM_FreeDfwData( DfwClipWorld &cm );
 
-// Return bitwise OR of contentFlags across all brushes and collision meshes (GEO-09).
-int CM_DfwOrContents( const clipMap_t &cm );
+// Return bitwise OR of contentFlags across all hulls and collision meshes.
+int CM_DfwOrContents( const DfwClipWorld &cm );
 
-// Return bitwise OR of contentFlags across a DFW submodel's collision meshes.
-int CM_DfwModelColMeshContents( const clipMap_t &cm, const cLeaf_t &leaf );
+// Return bitwise OR of contentFlags for a submodel's hulls and collision meshes.
+int CM_DfwSubModelContents( const DfwClipWorld &cm, const DfwSubModel &sub );
 
-// BVH-backed replacements for BSP node/leaf queries when cm.dfw != nullptr.
-int CM_DfwPointLeafnum( const clipMap_t &cm, const vec3_t p );
-void CM_DfwBoxLeafnums( const clipMap_t &cm, leafList_t *ll );
-int CM_DfwPointContents( const clipMap_t &cm, const vec3_t p, clipHandle_t model );
-void CM_DfwPositionTest( clipMap_t *local, traceWork_t *tw, clipHandle_t model );
-void CM_DfwTrace( clipMap_t *local, traceWork_t *tw, clipHandle_t model );
+// Native BVH queries on DfwClipWorld.
+int CM_DfwPointLeafnum( const DfwClipWorld &cm, const vec3_t p );
+int CM_DfwBoxLeafnums( const DfwClipWorld &cm, const vec3_t mins, const vec3_t maxs, int *list, int listSize, int *lastLeaf );
+int CM_DfwPointContents( const DfwClipWorld &cm, const vec3_t p, int localSubModel );
+void CM_DfwPositionTest( const DfwClipWorld &cm, traceWork_t *tw, int localSubModel );
+void CM_DfwTrace( const DfwClipWorld &cm, traceWork_t *tw, int localSubModel );
+
+// Direct AABB queries for CM_TempBoxModel (replaces legacy CM_InitBoxHull).
+int CM_DfwPointContentsTempBox( const DfwTempBox &box, const vec3_t p );
+void CM_DfwPositionTestTempBox( const DfwTempBox &box, traceWork_t *tw );
+void CM_DfwTraceTempBox( const DfwTempBox &box, traceWork_t *tw );
 
 #endif // DF3_CORE_CM_DFW_H
