@@ -24,6 +24,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // world.c -- world query functions
 
 #include "../server/exe_headers.h"
+#include "sv_entity_bvh.h"
 
  /*
 Ghoul2 Insert Start
@@ -66,70 +67,17 @@ clipHandle_t SV_ClipHandleForEntity( const gentity_t *ent ) {
 /*
 ===============================================================================
 
-ENTITY CHECKING
+ENTITY SPATIAL INDEX (ARC-95)
 
-To avoid linearly searching through lists of entities during environment testing,
-the world is carved up with an evenly spaced, axially aligned bsp tree.  Entities
-are kept in chains either at the final leafs, or at the first node that splits
-them, which prevents having to deal with multiple fragments of a single entity.
+Linked server entities are indexed in a 3D dynamic AABB BVH (SvEntityBvh)
+instead of the legacy 2D worldSector_t BSP sector array.
 
 ===============================================================================
 */
 
-typedef struct worldSector_s {
-	int		axis;		// -1 = leaf node
-	float	dist;
-	struct worldSector_s	*children[2];
-	svEntity_t	*entities;
-} worldSector_t;
+static_assert( MAX_ENT_CLUSTERS == CM_MAX_ENT_CLUSTERS, "MAX_ENT_CLUSTERS mismatch" );
 
-#define	AREA_DEPTH	8
-#define	AREA_NODES	1024
-
-worldSector_t	sv_worldSectors[AREA_NODES];
-int			sv_numworldSectors;
-
-/*
-===============
-SV_CreateworldSector
-
-Builds a uniformly subdivided tree for the given world size
-===============
-*/
-worldSector_t *SV_CreateworldSector( int depth, vec3_t mins, vec3_t maxs ) {
-	worldSector_t	*anode;
-	vec3_t		size;
-	vec3_t		mins1, maxs1, mins2, maxs2;
-
-	anode = &sv_worldSectors[sv_numworldSectors];
-	sv_numworldSectors++;
-
-	if (depth == AREA_DEPTH) {
-		anode->axis = -1;
-		anode->children[0] = anode->children[1] = NULL;
-		return anode;
-	}
-
-	VectorSubtract (maxs, mins, size);
-	if (size[0] > size[1]) {
-		anode->axis = 0;
-	} else {
-		anode->axis = 1;
-	}
-
-	anode->dist = 0.5 * (maxs[anode->axis] + mins[anode->axis]);
-	VectorCopy (mins, mins1);
-	VectorCopy (mins, mins2);
-	VectorCopy (maxs, maxs1);
-	VectorCopy (maxs, maxs2);
-
-	maxs1[anode->axis] = mins2[anode->axis] = anode->dist;
-
-	anode->children[0] = SV_CreateworldSector (depth+1, mins2, maxs2);
-	anode->children[1] = SV_CreateworldSector (depth+1, mins1, maxs1);
-
-	return anode;
-}
+static SvEntityBvh sv_entityBvh;
 
 /*
 ===============
@@ -138,16 +86,10 @@ SV_ClearWorld
 ===============
 */
 void SV_ClearWorld( void ) {
-	clipHandle_t	h;
-	vec3_t			mins, maxs;
-
-	memset( sv_worldSectors, 0, sizeof(sv_worldSectors) );
-	sv_numworldSectors = 0;
-
-	// get world map bounds
-	h = CM_InlineModel( 0 );
-	CM_ModelBounds( h, mins, maxs );
-	SV_CreateworldSector( 0, mins, maxs );
+	sv_entityBvh.Clear();
+	for ( int i = 0; i < MAX_GENTITIES; ++i ) {
+		sv.svEntities[i].bvhHandle = 0;
+	}
 }
 
 
@@ -158,9 +100,7 @@ SV_UnlinkEntity
 ===============
 */
 void SV_UnlinkEntity( gentity_t *gEnt ) {
-	svEntity_t		*ent;
-	svEntity_t		*scan;
-	worldSector_t	*ws;
+	svEntity_t *ent;
 
 	// this should never be called with a freed entity
 	if ( !gEnt->inuse ) {
@@ -171,25 +111,11 @@ void SV_UnlinkEntity( gentity_t *gEnt ) {
 
 	gEnt->linked = qfalse;
 
-	ws = ent->worldSector;
-	if ( !ws ) {
+	if ( !ent->bvhHandle ) {
 		return;		// not linked in anywhere
 	}
-	ent->worldSector = NULL;
-
-	if ( ws->entities == ent ) {
-		ws->entities = ent->nextEntityInWorldSector;
-		return;
-	}
-
-	for ( scan = ws->entities ; scan ; scan = scan->nextEntityInWorldSector ) {
-		if ( scan->nextEntityInWorldSector == ent ) {
-			scan->nextEntityInWorldSector = ent->nextEntityInWorldSector;
-			return;
-		}
-	}
-
-	Com_Printf( "WARNING: SV_UnlinkEntity: not found in worldSector\n" );
+	sv_entityBvh.Remove( ent->bvhHandle );
+	ent->bvhHandle = 0;
 }
 
 
@@ -199,15 +125,8 @@ SV_LinkEntity
 
 ===============
 */
-#define MAX_TOTAL_ENT_LEAFS		128
 void SV_LinkEntity( gentity_t *gEnt ) {
-	worldSector_t	*node;
-	int			leafs[MAX_TOTAL_ENT_LEAFS];
-	int			cluster;
-	int			num_leafs;
 	int			i, j, k;
-	int			area;
-	int			lastLeaf;
 	float		*origin, *angles;
 	svEntity_t	*ent;
 
@@ -218,7 +137,7 @@ void SV_LinkEntity( gentity_t *gEnt ) {
 
 	ent = SV_SvEntityForGentity( gEnt );
 
-	if ( ent->worldSector ) {
+	if ( ent->bvhHandle ) {
 		SV_UnlinkEntity( gEnt );	// unlink from old position
 	}
 
@@ -282,77 +201,31 @@ void SV_LinkEntity( gentity_t *gEnt ) {
 	gEnt->absmax[1] += 1;
 	gEnt->absmax[2] += 1;
 
-	// link to PVS leafs
-	ent->numClusters = 0;
-	ent->lastCluster = 0;
-	ent->areanum = -1;
-	ent->areanum2 = -1;
-
-	//get all leafs, including solids
-	num_leafs = CM_BoxLeafnums( gEnt->absmin, gEnt->absmax,
-		leafs, MAX_TOTAL_ENT_LEAFS, &lastLeaf );
-
-	// if none of the leafs were inside the map, the
-	// entity is outside the world and can be considered unlinked
-	if ( !num_leafs ) {
+	// link to native BVH area/cluster visibility cells
+	cmBoxVis_t vis;
+	if ( !CM_BoxAreaClusters( gEnt->absmin, gEnt->absmax, &vis ) ) {
+		ent->numClusters = 0;
+		ent->lastCluster = 0;
+		ent->areanum = -1;
+		ent->areanum2 = -1;
 		return;
 	}
 
-	// set areas, even from clusters that don't fit in the entity array
-	for (i=0 ; i<num_leafs ; i++) {
-		area = CM_LeafArea (leafs[i]);
-		if (area != -1)
-		{	// doors may legally straggle two areas,
-			// but nothing should evern need more than that
-			if (ent->areanum != -1 && ent->areanum != area) {
-				if (ent->areanum2 != -1 && ent->areanum2 != area && sv.state == SS_LOADING) {
-					Com_DPrintf ("Object %i touching 3 areas at %f %f %f\n",
-					gEnt->s.number,
-					gEnt->absmin[0], gEnt->absmin[1], gEnt->absmin[2]);
-				}
-				ent->areanum2 = area;
-			} else {
-				ent->areanum = area;
-			}
-		}
+	if ( vis.touchedThreeAreas && sv.state == SS_LOADING ) {
+		Com_DPrintf( "Object %i touching 3 areas at %f %f %f\n",
+			gEnt->s.number,
+			gEnt->absmin[0], gEnt->absmin[1], gEnt->absmin[2] );
 	}
 
-	// store as many explicit clusters as we can
-	ent->numClusters = 0;
-	for (i=0 ; i < num_leafs ; i++) {
-		cluster = CM_LeafCluster( leafs[i] );
-		if ( cluster != -1 ) {
-			ent->clusternums[ent->numClusters++] = cluster;
-			if ( ent->numClusters == MAX_ENT_CLUSTERS ) {
-					break;
-			}
-		}
+	ent->areanum = vis.areanum;
+	ent->areanum2 = vis.areanum2;
+	ent->numClusters = vis.numClusters;
+	for ( i = 0; i < vis.numClusters; ++i ) {
+		ent->clusternums[i] = vis.clusternums[i];
 	}
+	ent->lastCluster = vis.lastCluster;
 
-	// store off a last cluster if we need to
-	if ( i != num_leafs ) {
-		ent->lastCluster = CM_LeafCluster( lastLeaf );
-	}
-
-	// find the first world sector node that the ent's box crosses
-	node = sv_worldSectors;
-	while (1)
-	{
-		if (node->axis == -1)
-			break;
-		if ( gEnt->absmin[node->axis] > node->dist)
-			node = node->children[0];
-		else if ( gEnt->absmax[node->axis] < node->dist)
-			node = node->children[1];
-		else
-			break;		// crosses the node
-	}
-
-	// link it in
-	ent->worldSector = node;
-	ent->nextEntityInWorldSector = node->entities;
-	node->entities = ent;
-
+	ent->bvhHandle = sv_entityBvh.Insert( gEnt->s.number, gEnt->absmin, gEnt->absmax );
 	gEnt->linked = qtrue;
 }
 
@@ -361,64 +234,10 @@ void SV_LinkEntity( gentity_t *gEnt ) {
 
 AREA QUERY
 
-Fills in a list of all entities who's absmin / absmax intersects the given
+Fills in a list of all entities whose absmin / absmax intersects the given
 bounds.  This does NOT mean that they actually touch in the case of bmodels.
 ============================================================================
 */
-
-typedef struct {
-	const float	*mins;
-	const float	*maxs;
-	gentity_t	**list;
-	int			count, maxcount;
-} areaParms_t;
-
-
-/*
-====================
-SV_AreaEntities_r
-
-====================
-*/
-void SV_AreaEntities_r( worldSector_t *node, areaParms_t *ap ) {
-	svEntity_t	*check, *next;
-	gentity_t	*gcheck;
-
-	for ( check = node->entities  ; check ; check = next ) {
-		next = check->nextEntityInWorldSector;
-
-		gcheck = SV_GEntityForSvEntity( check );
-
-		if ( gcheck->absmin[0] > ap->maxs[0]
-		|| gcheck->absmin[1] > ap->maxs[1]
-		|| gcheck->absmin[2] > ap->maxs[2]
-		|| gcheck->absmax[0] < ap->mins[0]
-		|| gcheck->absmax[1] < ap->mins[1]
-		|| gcheck->absmax[2] < ap->mins[2]) {
-			continue;
-		}
-
-		if ( ap->count == ap->maxcount ) {
-			Com_DPrintf ("SV_AreaEntities: reached maxcount (%d)\n",ap->maxcount);
-			return;
-		}
-
-		ap->list[ap->count] = gcheck;
-		ap->count++;
-	}
-
-	if (node->axis == -1) {
-		return;		// terminal node
-	}
-
-	// recurse down both sides
-	if ( ap->maxs[node->axis] > node->dist ) {
-		SV_AreaEntities_r ( node->children[0], ap );
-	}
-	if ( ap->mins[node->axis] < node->dist ) {
-		SV_AreaEntities_r ( node->children[1], ap );
-	}
-}
 
 /*
 ================
@@ -426,17 +245,20 @@ SV_AreaEntities
 ================
 */
 int SV_AreaEntities( const vec3_t mins, const vec3_t maxs, gentity_t **elist, int maxcount ) {
-	areaParms_t		ap;
-
-	ap.mins = mins;
-	ap.maxs = maxs;
-	ap.list = elist;
-	ap.count = 0;
-	ap.maxcount = maxcount;
-
-	SV_AreaEntities_r( sv_worldSectors, &ap );
-
-	return ap.count;
+	int count = 0;
+	sv_entityBvh.Query( mins, maxs, [&]( int entNum ) -> bool {
+		gentity_t *gcheck = SV_GentityNum( entNum );
+		if ( !SvEntityBvh::BoxesOverlap( gcheck->absmin, gcheck->absmax, mins, maxs ) ) {
+			return true;
+		}
+		if ( count == maxcount ) {
+			Com_DPrintf( "SV_AreaEntities: reached maxcount (%d)\n", maxcount );
+			return false;
+		}
+		elist[count++] = gcheck;
+		return true;
+	} );
+	return count;
 }
 
 /*
@@ -444,110 +266,10 @@ int SV_AreaEntities( const vec3_t mins, const vec3_t maxs, gentity_t **elist, in
 SV_SectorList_f
 ===============
 */
-#if 1
-
 void SV_SectorList_f( void ) {
-	int				i, c;
-	worldSector_t	*sec;
-	svEntity_t		*ent;
-
-	for ( i = 0 ; i < AREA_NODES ; i++ ) {
-		sec = &sv_worldSectors[i];
-
-		c = 0;
-		for ( ent = sec->entities ; ent ; ent = ent->nextEntityInWorldSector ) {
-			c++;
-		}
-		Com_Printf( "sector %i: %i entities\n", i, c );
-	}
+	Com_Printf( "entity BVH: %i linked, %i nodes, height %i\n",
+		sv_entityBvh.LeafCount(), sv_entityBvh.NodeCount(), sv_entityBvh.Height() );
 }
-
-#else
-
-#pragma warning (push, 3)	//go back down to 3 for the stl include
-#include <list>
-#include <map>
-#pragma warning (pop)
-
-class CBBox
-{
-public:
-	float mMins[3];
-	float mMaxs[3];
-
-	CBBox(vec3_t mins,vec3_t maxs)
-	{
-		VectorCopy(mins,mMins);
-		VectorCopy(maxs,mMaxs);
-	}
-};
-
-static multimap<int,pair<int,list<CBBox> > > entStats;
-
-void SV_AreaEntitiesTree( worldSector_t *node, areaParms_t *ap, int level )
-{
-	svEntity_t		*check, *next;
-	gentity_t		*gcheck;
-	int				count;
-	list<CBBox>	bblist;
-
-	count = 0;
-
-	for ( check = node->entities  ; check ; check = next )
-	{
-		next = check->nextEntityInWorldSector;
-
-		gcheck = SV_GEntityForSvEntity( check );
-
-		CBBox bBox(gcheck->absmin,gcheck->absmax);
-		bblist.push_back(bBox);
-		count++;
-	}
-
-	entStats.insert(pair<int,pair<int,list<CBBox> > >(level,pair<int,list<CBBox> >(count,bblist)));
-	if (node->axis == -1)
-	{
-		return;		// terminal node
-	}
-
-	// recurse down both sides
-	SV_AreaEntitiesTree ( node->children[0], ap, level+1 );
-	SV_AreaEntitiesTree ( node->children[1], ap, level+1 );
-}
-
-void SV_SectorList_f( void )
-{
-	areaParms_t		ap;
-
-//	ap.mins = mins;
-//	ap.maxs = maxs;
-//	ap.list = list;
-//	ap.count = 0;
-//	ap.maxcount = maxcount;
-
-	entStats.clear();
-	SV_AreaEntitiesTree(sv_worldSectors,&ap,0);
-	char mess[1000];
-	multimap<int,pair<int,list<CBBox> > >::iterator j;
-	for(j=entStats.begin();j!=entStats.end();j++)
-	{
-		Com_sprintf(mess,"**************************************************\n");
-		Sleep(5);
-		OutputDebugString(mess);
-		Com_sprintf(mess,"level=%i, count=%i\n",(*j).first,(*j).second.first);
-		Sleep(5);
-		OutputDebugString(mess);
-		list<CBBox>::iterator k;
-		for(k=(*j).second.second.begin();k!=(*j).second.second.end();k++)
-		{
-			Com_sprintf(mess,"mins=%f %f %f, maxs=%f %f %f\n",
-					(*k).mMins[0],(*k).mMins[1],(*k).mMins[2],(*k).mMaxs[0],(*k).mMaxs[1],(*k).mMaxs[2]);
-			OutputDebugString(mess);
-		}
-	}
-
-}
-#endif
 
 //===========================================================================
 

@@ -213,7 +213,6 @@ Also checks portalareas so that doors block sight
 */
 qboolean SV_inPVS (const vec3_t p1, const vec3_t p2)
 {
-	int		leafnum;
 	int		cluster;
 	int		area1, area2;
 	byte	*mask;
@@ -222,14 +221,10 @@ qboolean SV_inPVS (const vec3_t p1, const vec3_t p2)
 	if ( com_speeds->integer ) {
 		start = Sys_Milliseconds ();
 	}
-	leafnum = CM_PointLeafnum (p1);
-	cluster = CM_LeafCluster (leafnum);
-	area1 = CM_LeafArea (leafnum);
+	CM_PointAreaCluster( p1, &area1, &cluster );
 	mask = CM_ClusterPVS (cluster);
 
-	leafnum = CM_PointLeafnum (p2);
-	cluster = CM_LeafCluster (leafnum);
-	area2 = CM_LeafArea (leafnum);
+	CM_PointAreaCluster( p2, &area2, &cluster );
 	if ( mask && (!(mask[cluster>>3] & (1<<(cluster&7)) ) ) )
 	{
 		if ( com_speeds->integer ) {
@@ -260,7 +255,6 @@ Does NOT check portalareas
 */
 qboolean SV_inPVSIgnorePortals( const vec3_t p1, const vec3_t p2)
 {
-	int		leafnum;
 	int		cluster;
 	byte	*mask;
 	int		start=0;
@@ -269,12 +263,10 @@ qboolean SV_inPVSIgnorePortals( const vec3_t p1, const vec3_t p2)
 		start = Sys_Milliseconds ();
 	}
 
-	leafnum = CM_PointLeafnum (p1);
-	cluster = CM_LeafCluster (leafnum);
+	CM_PointAreaCluster( p1, nullptr, &cluster );
 	mask = CM_ClusterPVS (cluster);
 
-	leafnum = CM_PointLeafnum (p2);
-	cluster = CM_LeafCluster (leafnum);
+	CM_PointAreaCluster( p2, nullptr, &cluster );
 
 	if ( mask && (!(mask[cluster>>3] & (1<<(cluster&7)) ) ) )
 	{

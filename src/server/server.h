@@ -45,8 +45,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #define	MAX_ENT_CLUSTERS	16
 
 typedef struct svEntity_s {
-	struct worldSector_s *worldSector;
-	struct svEntity_s *nextEntityInWorldSector;
+	int				bvhHandle;			// 1-based SvEntityBvh leaf handle; 0 = unlinked
 
 	entityState_t	baseline;		// for delta compression of initial sighting
 	int			numClusters;		// if -1, use headnode instead

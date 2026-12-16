@@ -31,14 +31,14 @@ void CM_CleanLeafCache( void )
 {
 }
 
-int CM_PointLeafnum( const vec3_t p )
+void CM_PointAreaCluster( const vec3_t p, int *outArea, int *outCluster )
 {
-	return CM_DfwPointLeafnum( cmg, p );
+	CM_DfwPointAreaCluster( cmg, p, outArea, outCluster );
 }
 
-int CM_BoxLeafnums( const vec3_t mins, const vec3_t maxs, int *list, int listsize, int *lastLeaf )
+qboolean CM_BoxAreaClusters( const vec3_t mins, const vec3_t maxs, cmBoxVis_t *out )
 {
-	return CM_DfwBoxLeafnums( cmg, mins, maxs, list, listsize, lastLeaf );
+	return CM_DfwBoxAreaClusters( cmg, mins, maxs, out );
 }
 
 int CM_PointContents( const vec3_t p, clipHandle_t model )
@@ -212,8 +212,8 @@ int CM_WriteAreaBits( byte *buffer, int area )
 
 void CM_SnapPVS( vec3_t origin, byte *buffer )
 {
-	const int leafnum = CM_PointLeafnum( origin );
-	const int clientarea = CM_LeafArea( leafnum );
+	int clientarea = 0;
+	CM_PointAreaCluster( origin, &clientarea, nullptr );
 
 	memset( buffer, 0, MAX_MAP_AREA_BYTES );
 	CM_WriteAreaBits( buffer, clientarea );

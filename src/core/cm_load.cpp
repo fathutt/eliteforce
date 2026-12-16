@@ -277,22 +277,6 @@ char *CM_SubBSPEntityString( int index )
 	return SubBSP[index].entityString.data();
 }
 
-int CM_LeafCluster( int leafnum )
-{
-	if ( leafnum < 0 || leafnum >= (int)cmg.areaCells.size() ) {
-		Com_Error( ERR_DROP, "CM_LeafCluster: bad number" );
-	}
-	return cmg.areaCells[(size_t)leafnum].cluster;
-}
-
-int CM_LeafArea( int leafnum )
-{
-	if ( leafnum < 0 || leafnum >= (int)cmg.areaCells.size() ) {
-		Com_Error( ERR_DROP, "CM_LeafArea: bad number" );
-	}
-	return cmg.areaCells[(size_t)leafnum].area;
-}
-
 clipHandle_t CM_TempBoxModel( const vec3_t mins, const vec3_t maxs )
 {
 	VectorCopy( mins, gTempBox.mins );

@@ -353,7 +353,6 @@ static void SV_AddEntitiesVisibleFromPoint( vec3_t origin, clientSnapshot_t *fra
 	svEntity_t	*svEnt;
 	int		l;
 	int		clientarea, clientcluster;
-	int		leafnum;
 	const byte *clientpvs;
 	const byte *bitvector;
 	qboolean sightOn = qfalse;
@@ -365,9 +364,7 @@ static void SV_AddEntitiesVisibleFromPoint( vec3_t origin, clientSnapshot_t *fra
 		return;
 	}
 
-	leafnum = CM_PointLeafnum (origin);
-	clientarea = CM_LeafArea (leafnum);
-	clientcluster = CM_LeafCluster (leafnum);
+	CM_PointAreaCluster( origin, &clientarea, &clientcluster );
 
 	// calculate the visible areas
 	frame->areabytes = CM_WriteAreaBits( frame->areabits, clientarea );

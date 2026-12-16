@@ -587,6 +587,12 @@ df3_add_cxx_test(dfw_vbo_pack_test     ASAN CXX_STD 20
 	INCLUDES "${CMAKE_SOURCE_DIR}/src"
 )
 
+df3_add_cxx_test(sv_entity_bvh_test    ASAN CXX_STD 20
+	SOURCES
+		sv_entity_bvh_test.cpp
+	INCLUDES "${CMAKE_SOURCE_DIR}/src"
+)
+
 add_custom_target(df3_unit_tests DEPENDS ${DF3_UNIT_TEST_TARGETS})
 
 # Optional legacy Boost.Test suite (kept if Boost is installed).

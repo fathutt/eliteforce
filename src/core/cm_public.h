@@ -58,15 +58,19 @@ void		CM_TransformedBoxTrace( trace_t *results, const vec3_t start, const vec3_t
 
 byte		*CM_ClusterPVS (int cluster);
 
-int			CM_PointLeafnum( const vec3_t p );
+#define CM_MAX_ENT_CLUSTERS 16
 
-// only returns non-solid leafs
-// overflow if return listsize and if *lastLeaf != list[listsize-1]
-int			CM_BoxLeafnums( const vec3_t mins, const vec3_t maxs, int *boxList,
-		 					int listsize, int *lastLeaf );
+typedef struct {
+	int			areanum;
+	int			areanum2;
+	int			numClusters;
+	int			clusternums[CM_MAX_ENT_CLUSTERS];
+	int			lastCluster;
+	qboolean	touchedThreeAreas;
+} cmBoxVis_t;
 
-int			CM_LeafCluster (int leafnum);
-int			CM_LeafArea (int leafnum);
+void		CM_PointAreaCluster( const vec3_t p, int *outArea, int *outCluster );
+qboolean	CM_BoxAreaClusters( const vec3_t mins, const vec3_t maxs, cmBoxVis_t *out );
 
 void		CM_AdjustAreaPortalState( int area1, int area2, qboolean open );
 qboolean	CM_AreasConnected( int area1, int area2 );

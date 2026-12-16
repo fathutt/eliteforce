@@ -1013,12 +1013,18 @@ qboolean CM_TryLoadDfwMap( const char *name, DfwClipWorld &cm, unsigned int *che
 // Native BVH queries on DfwClipWorld
 // ============================================================================
 
-int CM_DfwPointLeafnum( const DfwClipWorld &cm, const vec3_t p )
+void CM_DfwPointAreaCluster( const DfwClipWorld &cm, const vec3_t p, int *outArea, int *outCluster )
 {
 	if ( !cm.loaded || cm.areaBvh.empty() || cm.areaCells.empty() )
-		return 0;
+	{
+		if ( outArea )
+			*outArea = 0;
+		if ( outCluster )
+			*outCluster = 0;
+		return;
+	}
 
-	int bestLeaf = 0;
+	int bestIdx = 0;
 	float bestVol = std::numeric_limits<float>::infinity();
 
 	uint32_t stack[128];
@@ -1047,7 +1053,7 @@ int CM_DfwPointLeafnum( const DfwClipWorld &cm, const vec3_t p )
 				if ( vol < bestVol )
 				{
 					bestVol = vol;
-					bestLeaf = (int)ci;
+					bestIdx = (int)ci;
 				}
 			}
 		}
@@ -1057,24 +1063,31 @@ int CM_DfwPointLeafnum( const DfwClipWorld &cm, const vec3_t p )
 			stack[sp++] = (uint32_t)node.left;
 		}
 	}
-	return bestLeaf;
+
+	const auto &best = cm.areaCells[(size_t)bestIdx];
+	if ( outArea )
+		*outArea = best.area;
+	if ( outCluster )
+		*outCluster = best.cluster;
 }
 
-int CM_DfwBoxLeafnums( const DfwClipWorld &cm,
-					   const vec3_t mins,
-					   const vec3_t maxs,
-					   int *list,
-					   int listSize,
-					   int *lastLeaf )
+qboolean CM_DfwBoxAreaClusters( const DfwClipWorld &cm,
+								const vec3_t mins,
+								const vec3_t maxs,
+								cmBoxVis_t *out )
 {
-	int count = 0;
-	int last = 0;
-	if ( !cm.loaded || cm.areaBvh.empty() )
-	{
-		if ( lastLeaf )
-			*lastLeaf = 0;
-		return 0;
-	}
+	out->areanum = -1;
+	out->areanum2 = -1;
+	out->numClusters = 0;
+	out->lastCluster = 0;
+	out->touchedThreeAreas = qfalse;
+
+	if ( !cm.loaded || cm.areaBvh.empty() || cm.areaCells.empty() )
+		return qfalse;
+
+	bool anyOverlap = false;
+	bool clusterOverflow = false;
+	int lastClusterSeen = 0;
 
 	uint32_t stack[128];
 	uint32_t sp = 0;
@@ -1096,9 +1109,31 @@ int CM_DfwBoxLeafnums( const DfwClipWorld &cm,
 				const auto &cell = cm.areaCells[ci];
 				if ( !BoxesOverlap( mins, maxs, cell.mins, cell.maxs ) )
 					continue;
-				last = (int)ci;
-				if ( count < listSize )
-					list[count++] = (int)ci;
+
+				anyOverlap = true;
+				lastClusterSeen = cell.cluster;
+
+				if ( cell.area != -1 )
+				{
+					if ( out->areanum != -1 && out->areanum != cell.area )
+					{
+						if ( out->areanum2 != -1 && out->areanum2 != cell.area )
+							out->touchedThreeAreas = qtrue;
+						out->areanum2 = cell.area;
+					}
+					else
+					{
+						out->areanum = cell.area;
+					}
+				}
+
+				if ( cell.cluster != -1 )
+				{
+					if ( out->numClusters < CM_MAX_ENT_CLUSTERS )
+						out->clusternums[out->numClusters++] = cell.cluster;
+					else
+						clusterOverflow = true;
+				}
 			}
 		}
 		else if ( sp + 2 <= 128 )
@@ -1107,9 +1142,11 @@ int CM_DfwBoxLeafnums( const DfwClipWorld &cm,
 			stack[sp++] = (uint32_t)node.left;
 		}
 	}
-	if ( lastLeaf )
-		*lastLeaf = last;
-	return count;
+
+	if ( clusterOverflow )
+		out->lastCluster = lastClusterSeen;
+
+	return anyOverlap ? qtrue : qfalse;
 }
 
 int CM_DfwPointContents( const DfwClipWorld &cm, const vec3_t p, int localSubModel )
