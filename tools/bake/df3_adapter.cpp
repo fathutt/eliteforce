@@ -10,6 +10,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 
 #include "tools/bake/df3_adapter.h"
 #include "src/asset/dfm.h"
+#include "src/core/dfm_load.h"
 #include "src/asset/dfo.h"
 
 #include <algorithm>
@@ -750,105 +751,85 @@ bool BuildSceneFromDfw( const dfw::World &world, const Df3AdapterOptions &opts, 
 			std::string dfmText;
 			if ( ReadTextFile( dfmPath, dfmText ) )
 			{
-				df3::dfm::Document doc;
+				dfscript::ReadFn readDfm = [&]( const std::string &reqPath, std::string &outTxt, std::string &readErr ) -> bool {
+					const auto resolved = ResolveDataAsset( opts, reqPath );
+					if ( resolved.empty() || !ReadTextFile( resolved, outTxt ) ) {
+						readErr = "cannot read '" + reqPath + "'";
+						return false;
+					}
+					return true;
+				};
+				df3::dfm::MaterialDef def;
+				std::vector<std::string> dfmWarn;
 				std::string perr;
-				if ( df3::dfm::Parse( dfmText, doc, perr ) )
+				if ( df3::dfm::Load( dfmText, dfmRel, readDfm, def, dfmWarn, perr ) )
 				{
 					outReport.materialsLoadedDfm++;
-					for ( const auto &dir : doc.body )
+					for ( const std::string &sp : def.surfaceParms )
 					{
-						if ( dir.tokens.empty() )
-							continue;
-						const std::string k = ToLower( dir.tokens[0] );
-						if ( k == "surface" && dir.tokens.size() >= 2 )
-						{
-							const std::string flag = ToLower( dir.tokens[1] );
-							if ( flag == "sky" )
-							{
-								bm.isSky = true;
-								bm.castsShadow = false;
-								bm.receivesLight = false;
-							}
-							else if ( flag == "nodraw" )
-							{
-								isNodraw = true;
-								bm.isOpaque = false;
-								bm.castsShadow = false;
-								bm.receivesLight = false;
-							}
-							else if ( flag == "trans" || flag == "nonsolid" )
-							{
-								bm.castsShadow = false;
-							}
-						}
-						else if ( k == "cull" && dir.tokens.size() >= 2 )
-						{
-							const std::string mode = ToLower( dir.tokens[1] );
-							if ( mode == "none" || mode == "twosided" || mode == "disable" )
-								bm.isTwoSided = true;
-						}
-						else if ( k == "alphatest" )
-						{
-							hasAlphaTest = true;
-							bm.isTwoSided = true;
-						}
-						else if ( k == "bake" && dir.tokens.size() >= 2 && ToLower( dir.tokens[1] ) == "alphashadow" )
-						{
-							hasAlphaShadow = true;
-							bm.isTwoSided = true;
-						}
-						else if ( k == "sky" )
+						const std::string flag = ToLower( sp );
+						if ( flag == "sky" )
 						{
 							bm.isSky = true;
 							bm.castsShadow = false;
 							bm.receivesLight = false;
 						}
-						else if ( ( k == "surfacelight" && dir.tokens.size() >= 2 ) ||
-								  ( k == "bake" && dir.tokens.size() >= 3 && ToLower( dir.tokens[1] ) == "surfacelight" ) )
+						else if ( flag == "nodraw" )
 						{
-							const size_t valIdx = ( k == "bake" ) ? 2u : 1u;
-							// Q3/JK2 q3map_surfacelight (e.g. 2000..3000 on imperial light panels)
-							// is authored in sRGB 0..255 photon units; scale to linear HDR (~0.16x)
-							// so interior corridors stay balanced instead of blowing out to 4.0+ HDR.
-							static constexpr float kQ3SurfaceLightToHdr = 0.20f;
-							bm.surfacelight = std::max( 0.0f, ParseFloat( dir.tokens[valIdx], 0.0f ) ) * kQ3SurfaceLightToHdr;
+							isNodraw = true;
+							bm.isOpaque = false;
+							bm.castsShadow = false;
+							bm.receivesLight = false;
 						}
-						else if ( k == "bake" && dir.tokens.size() >= 3 && ToLower( dir.tokens[1] ) == "lightimage" )
+						else if ( flag == "trans" || flag == "nonsolid" )
 						{
-							lightImageStem = dir.tokens[2];
+							bm.castsShadow = false;
 						}
-						else if ( ( k == "albedo" || k == "map" ) && dir.tokens.size() >= 2 )
-						{
-							const std::string t = dir.tokens[1];
-							if ( !t.empty() && t[0] != '$' && t[0] != '*' )
-								diffuseStem = t;
-						}
+					}
+					if ( def.hasCull && def.cull == df3::dfm::CullMode::None )
+					{
+						bm.isTwoSided = true;
+					}
+					if ( def.bakeAlphaShadow )
+					{
+						hasAlphaShadow = true;
+						bm.isTwoSided = true;
+					}
+					if ( def.hasSky )
+					{
+						bm.isSky = true;
+						bm.castsShadow = false;
+						bm.receivesLight = false;
+					}
+					if ( def.hasSurfacelight )
+					{
+						static constexpr float kQ3SurfaceLightToHdr = 0.20f;
+						bm.surfacelight = std::max( 0.0f, def.surfacelight ) * kQ3SurfaceLightToHdr;
+					}
+					if ( !def.bakeLightImage.empty() )
+					{
+						lightImageStem = def.bakeLightImage;
+					}
+					if ( !def.albedo.empty() && def.albedo[0] != '$' && def.albedo[0] != '*' )
+					{
+						diffuseStem = def.albedo;
 					}
 
 					// First non-lightmap stage map supplies diffuse albedo stem + alpha-test detection.
 					bool foundDiffuseStage = false;
-					for ( const auto &st : doc.stages )
+					for ( const df3::dfm::StageDef &st : def.stages )
 					{
-						for ( const auto &dir : st.directives )
+						if ( !foundDiffuseStage &&
+							 ( st.mapKind == df3::dfm::MapKind::Image || st.mapKind == df3::dfm::MapKind::ClampImage ) &&
+							 !st.mapName.empty() && st.mapName[0] != '$' && st.mapName[0] != '*' )
 						{
-							if ( dir.tokens.empty() )
-								continue;
-							const std::string sk = ToLower( dir.tokens[0] );
-							if ( !foundDiffuseStage && dir.tokens.size() >= 2 &&
-								 ( sk == "map" || sk == "clampmap" ) )
-							{
-								const std::string t = dir.tokens[1];
-								if ( !t.empty() && t[0] != '$' && t[0] != '*' )
-								{
-									diffuseStem = t;
-									foundDiffuseStage = true;
-								}
-							}
-							else if ( sk == "alphatest" )
-							{
-								hasAlphaTest = true;
-								bm.isTwoSided = true;
-							}
+							diffuseStem = st.mapName;
+							foundDiffuseStage = true;
+						}
+						if ( st.alphaTest != df3::dfm::AlphaTest::None )
+						{
+							hasAlphaTest = true;
+							bm.isTwoSided = true;
 						}
 					}
 				}

@@ -3702,7 +3702,7 @@ void RB_StageIteratorGeneric( void )
 			if ( tess.shader->hasGlassParams )
 			{
 				const df3::dfm::GlassParams &gp = tess.shader->glassParams;
-				const qboolean hasPhys = ( pStage->vk_pbr_flags & ( PBR_HAS_PHYSICALMAP | PBR_HAS_SPECULARMAP ) ) ? qtrue : qfalse;
+				const qboolean hasPhys = ( pStage->vk_pbr_flags & PBR_HAS_PHYSICALMAP ) ? qtrue : qfalse;
 				const qboolean hasNorm = ( pStage->vk_pbr_flags & PBR_HAS_NORMALMAP ) ? qtrue : qfalse;
 
 				uniform_global.refraction[0] = gp.thickness * r_refractionScale->value;
@@ -3760,7 +3760,7 @@ void RB_StageIteratorGeneric( void )
 				// for "sample the sharp level and do not touch the physical map".
 				// This is the PBR half of the two rendering modes; the non-PBR half
 				// refracts sharply on purpose.
-				if ( pStage->vk_pbr_flags & ( PBR_HAS_PHYSICALMAP | PBR_HAS_SPECULARMAP ) )
+				if ( pStage->vk_pbr_flags & PBR_HAS_PHYSICALMAP )
 					uniform_global.refraction[2] = (float)( vk.refraction_extract_mips - 1 );
 				else
 					uniform_global.refraction[2] = 0.0f;
@@ -3976,7 +3976,7 @@ void RB_StageIteratorGeneric( void )
 			else if ( is_refraction )
 				vk_update_pbr_descriptor( VK_DESC_PBR_NORMAL_BINDING, tr.whiteImage );
 
-			if ( pStage->vk_pbr_flags & PBR_HAS_PHYSICALMAP || pStage->vk_pbr_flags & PBR_HAS_SPECULARMAP )
+			if ( pStage->vk_pbr_flags & PBR_HAS_PHYSICALMAP )
 				vk_update_pbr_descriptor( VK_DESC_PBR_PHYSICAL_BINDING, pStage->physicalMap );
 			else
 			{

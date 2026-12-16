@@ -129,7 +129,7 @@ def resolve_texture_png(mat_name: str, data_dir: Path, game: str) -> Path | None
         if dfm_path.is_file():
             try:
                 txt = dfm_path.read_text(encoding="utf-8", errors="ignore")
-                for pat in (r"^\s*albedo\s+(\S+)", r"^\s*map\s+(\S+)"):
+                for pat in (r"^\s*albedo\s*:\s*(\S+)", r"^\s*map\s*:\s*(\S+)"):
                     for m in re.finditer(pat, txt, re.MULTILINE | re.IGNORECASE):
                         tok = m.group(1).strip('"')
                         if not tok.startswith("$"):

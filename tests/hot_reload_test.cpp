@@ -1,13 +1,14 @@
 // Unit tests for ENG-14 hot reload:
 // - Path classification (assets, .dfm, .rml/.rcss, .dfl, .dfw, shaders.pak; scripts ignored per ICA-05)
-// - Canonical image alias matching (plural/singular, extensions, synthetic _ORMS / _SDR)
-// - .dfm last-known-good parse/lowering and .dfl geometryHash validation
+// - Canonical image alias matching (plural/singular, extensions)
+// - .dfm last-known-good parse (dfscript @version 2) and .dfl geometryHash validation
 // - Headless RmlUi live reload: .rcss ReloadStyleSheet, malformed .rml rejection (last-known-good),
 //   valid .rml reload, and Rml::ReleaseTextures() re-query callback verification.
 
-#include "src/asset/dfl.h"
-#include "src/asset/dfm.h"
-#include "src/client/cl_hotreload.h"
+#include "asset/dfl.h"
+#include "asset/dfm.h"
+#include "core/dfm_load.h"
+#include "client/cl_hotreload.h"
 
 #ifdef DF3_RMLUI
 #include <RmlUi/Core.h>
@@ -74,36 +75,35 @@ static void testImageAliasMatching() {
 	      "extensionless matches PNG");
 	CHECK(MatchImageAlias("textures/coruscant_v2/wall.png", "texture/coruscant_v2/wall.ktx2") == ImageAliasKind::Direct,
 	      "png matches ktx2");
-	CHECK(MatchImageAlias("textures/yavin/wall_ORMS", "texture/yavin/wall.png") == ImageAliasKind::PackedOrms,
-	      "synthetic _ORMS matches source png");
-	CHECK(MatchImageAlias("textures/yavin/wall_SDR", "texture/yavin/wall.png") == ImageAliasKind::SdrSpecGloss,
-	      "synthetic _SDR matches source png");
-	CHECK(MatchImageAlias("textures/yavin/wall_orm", "texture/yavin/wall.png") == ImageAliasKind::None,
-	      "_orm does not falsely match _ORMS");
+	CHECK(MatchImageAlias("textures/yavin/wall_orm.png", "texture/yavin/wall.png") == ImageAliasKind::None,
+	      "_orm does not falsely match albedo");
 	CHECK(MatchImageAlias("textures/yavin/other.png", "texture/yavin/wall.png") == ImageAliasKind::None,
 	      "different stem does not match");
 }
 
 static void testDfmAndDflValidation() {
-	// Valid .dfm lowers cleanly
-	df3::dfm::Document doc;
+	// Valid .dfm (@version 2) parses cleanly into typed MaterialDef
+	df3::dfm::MaterialDef def;
+	std::vector<std::string> warnings;
 	std::string err;
 	const char* validDfm =
-		"@version 1\n"
+		"@version 2\n"
 		"@kind dfm\n"
-		"albedo texture/yavin/wall.png\n"
-		"normal texture/yavin/wall_n.png\n";
-	CHECK(df3::dfm::Parse(validDfm, doc, err), "valid .dfm parses");
-	std::string body;
-	std::vector<std::string> warnings;
-	CHECK(df3::dfm::ToShaderBody(doc, "textures/yavin/wall", "texture/yavin/wall.dfm",
-	                             df3::dfm::DefaultLighting::Lightmap, body, warnings, err),
-	      "valid .dfm lowers");
+		"material {\n"
+		"  albedo: texture/yavin/wall.png\n"
+		"  normal: texture/yavin/wall_n.png\n"
+		"}\n";
+	CHECK(df3::dfm::Parse(validDfm, "texture/yavin/wall.dfm", def, warnings, err), "valid .dfm parses");
+	CHECK(warnings.empty(), "valid .dfm has no warnings");
+	CHECK(def.albedo == "texture/yavin/wall.png", "albedo parsed");
+	CHECK(def.topLevelPbr.normalMap == "texture/yavin/wall_n.png", "normal parsed");
 
-	// Broken .dfm (missing header / unclosed stage) is rejected without crashing
-	df3::dfm::Document badDoc;
-	CHECK(!df3::dfm::Parse("albedo foo.png\n", badDoc, err), "missing @version 1 rejected");
-	CHECK(!df3::dfm::Parse("@version 1\n@kind dfm\nstage\n\tmap foo.png\n", badDoc, err),
+	// Broken .dfm (missing header / legacy v1 / unclosed block) is rejected without crashing
+	df3::dfm::MaterialDef badDef;
+	CHECK(!df3::dfm::Parse("albedo: foo.png\n", "bad.dfm", badDef, warnings, err), "missing @version 2 rejected");
+	CHECK(!df3::dfm::Parse("@version 1\n@kind dfm\nalbedo foo.png\n", "v1.dfm", badDef, warnings, err),
+	      "legacy @version 1 rejected");
+	CHECK(!df3::dfm::Parse("@version 2\n@kind dfm\nmaterial {\n  stage0 {\n    map: foo.png\n}\n", "unclosed.dfm", badDef, warnings, err),
 	      "unclosed stage rejected");
 
 	// .dfl geometryHash validation: matching hash succeeds, mismatch or corrupt fails

@@ -4190,11 +4190,13 @@ if [ "${DF3_SMOKE_SUFFIXMAP:-0}" = "1" ]; then
 
     if [ "${DF3_SMOKE_SUFFIX_NONE:-0}" != "1" ]; then
         cat > "$RUN_DATA/df3/suffix.dfm" <<'EODFM'
-@version 1
+@version 2
 @kind dfm
-albedo textures/df3/df3_sfx
-normal textures/df3/df3_sfx_n
-rmo textures/df3/df3_sfx_rmo
+material {
+  albedo: textures/df3/df3_sfx
+  normal: textures/df3/df3_sfx_n
+  rmo: textures/df3/df3_sfx_rmo
+}
 EODFM
     fi
 

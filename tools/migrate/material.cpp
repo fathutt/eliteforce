@@ -109,75 +109,240 @@ bool Known(const std::string& kw, const char* const* list, size_t n)
     return false;
 }
 
-std::string BodyLine(const std::vector<std::string>& t, DfmStats& stats)
+struct KvList
+{
+    std::vector<std::string> order;
+    std::vector<std::vector<std::string>> values;
+
+    void Add(const std::string& key, const std::string& val, bool multi)
+    {
+        for (size_t i = 0; i < order.size(); i++)
+        {
+            if (order[i] == key)
+            {
+                if (multi)
+                    values[i].push_back(val);
+                else
+                    values[i] = {val};
+                return;
+            }
+        }
+        order.push_back(key);
+        values.push_back({val});
+    }
+};
+
+std::string FormatVec3(const std::vector<std::string>& t, size_t start)
+{
+    // Accepts either `( r g b )` or `r g b`.
+    std::vector<std::string> nums;
+    for (size_t i = start; i < t.size() && nums.size() < 3; i++)
+    {
+        std::string s = t[i];
+        if (s == "(" || s == ")")
+            continue;
+        while (!s.empty() && (s.front() == '(' || s.front() == ','))
+            s.erase(s.begin());
+        while (!s.empty() && (s.back() == ')' || s.back() == ','))
+            s.pop_back();
+        if (!s.empty())
+            nums.push_back(s);
+    }
+    if (nums.size() == 3)
+        return "(" + nums[0] + ", " + nums[1] + ", " + nums[2] + ")";
+    return Join(t, start, true);
+}
+
+void EmitBodyKv(const std::vector<std::string>& t, DfmStats& stats, KvList& kv)
 {
     const std::string kw = Lower(t[0]);
     if (StartsWith(kw, "qer_"))
     {
         stats.dropped[kw]++;
-        return std::string();
+        return;
     }
     if (StartsWith(kw, "q3map_"))
-        return "bake " + kw.substr(6) + (t.size() > 1 ? " " + Join(t, 1, true) : std::string());
+    {
+        std::string val = kw.substr(6);
+        for (size_t i = 1; i < t.size(); i++)
+        {
+            std::string s = Lower(t[i]);
+            while (!s.empty() && s.front() == '(')
+                s.erase(s.begin());
+            while (!s.empty() && s.back() == ')')
+                s.pop_back();
+            if (!s.empty())
+            {
+                val += ' ';
+                val += s;
+            }
+        }
+        kv.Add("bake", val, true);
+        return;
+    }
     if (kw == "surfaceparm")
-        return "surface " + Join(t, 1, true);
+    {
+        if (t.size() > 1)
+            kv.Add("surface", Join(t, 1, true), true);
+        return;
+    }
     if (kw == "cull")
     {
         const std::string a = t.size() > 1 ? Lower(t[1]) : std::string();
         if (a == "disable" || a == "none" || a == "twosided")
-            return "cull none";
-        if (a == "back" || a == "backside" || a == "backsided")
-            return "cull back";
-        if (a == "front")
-            return "cull front";
-        stats.kept["cull " + a]++;
-        return Join(t, 0, true);
+            kv.Add("cull", "none", false);
+        else if (a == "back" || a == "backside" || a == "backsided")
+            kv.Add("cull", "back", false);
+        else if (a == "front")
+            kv.Add("cull", "front", false);
+        else
+        {
+            stats.kept["cull " + a]++;
+            kv.Add("cull", a.empty() ? "front" : a, false);
+        }
+        return;
     }
-    if (kw == "nomipmaps")
-        return "nomip";
-    if (kw == "deformvertexes")
-        return "deform " + Join(t, 1, true);
-    if (kw == "skyparms")
+    if (kw == "nomipmaps" || kw == "nomip")
     {
-        std::string r = "sky";
+        kv.Add("nomip", "yes", false);
+        return;
+    }
+    if (kw == "nopicmip" || kw == "polygonoffset" || kw == "portal" || kw == "notc" ||
+        kw == "entitymergable" || kw == "noglfog")
+    {
+        kv.Add(kw, "yes", false);
+        return;
+    }
+    if (kw == "deformvertexes" || kw == "deform")
+    {
+        if (t.size() > 1)
+            kv.Add("deform", Join(t, 1, true), true);
+        return;
+    }
+    if (kw == "skyparms" || kw == "sky")
+    {
+        std::string r;
         for (size_t i = 1; i < t.size(); i++)
-            r += " " + ((i == 1 || i == 3) && t[i] != "-" ? Stem(t[i]) : Lower(t[i]));
-        return r;
+        {
+            if (!r.empty())
+                r += ' ';
+            r += ((i == 1 || i == 3) && t[i] != "-" ? Stem(t[i]) : Lower(t[i]));
+        }
+        kv.Add("sky", r, false);
+        return;
+    }
+    if (kw == "lightcolor")
+    {
+        kv.Add("lightcolor", FormatVec3(t, 1), false);
+        return;
+    }
+    if (kw == "fogparms")
+    {
+        std::vector<std::string> nums;
+        for (size_t i = 1; i < t.size(); i++)
+        {
+            std::string s = t[i];
+            if (s == "(" || s == ")")
+                continue;
+            while (!s.empty() && s.front() == '(')
+                s.erase(s.begin());
+            while (!s.empty() && s.back() == ')')
+                s.pop_back();
+            if (!s.empty())
+                nums.push_back(s);
+        }
+        if (nums.size() >= 4)
+            kv.Add("fogparms", "(" + nums[0] + ", " + nums[1] + ", " + nums[2] + "), " + nums[3], false);
+        else
+            kv.Add("fogparms", Join(t, 1, true), false);
+        return;
     }
     if (!Known(kw, kBodyKnown, sizeof(kBodyKnown) / sizeof(kBodyKnown[0])))
         stats.kept[kw]++;
-    return Join(t, 0, true);
+    kv.Add(kw, t.size() > 1 ? Join(t, 1, true) : "yes", false);
 }
 
-std::string StageLine(const std::vector<std::string>& t, DfmStats& stats)
+void EmitStageKv(const std::vector<std::string>& t, DfmStats& stats, KvList& kv)
 {
     const std::string kw = Lower(t[0]);
     if (kw == "map" || kw == "clampmap")
     {
-        if (t.size() < 2)
-            return kw;
-        return kw + " " + (t[1][0] == '$' ? Lower(t[1]) : Stem(t[1]));
+        if (t.size() >= 2)
+            kv.Add(kw, t[1][0] == '$' ? Lower(t[1]) : Stem(t[1]), false);
+        return;
     }
     if (kw == "animmap" || kw == "oneshotanimmap" || kw == "clampanimmap")
     {
-        std::string r = kw;
+        std::string r;
         for (size_t i = 1; i < t.size(); i++)
-            r += " " + (i == 1 ? t[i] : Stem(t[i]));
-        return r;
+        {
+            if (!r.empty())
+                r += ' ';
+            r += (i == 1 ? t[i] : Stem(t[i]));
+        }
+        kv.Add(kw, r, false);
+        return;
     }
     if (kw == "videomap")
-        return t.size() > 1 ? "videomap " + Stem(t[1]) : kw;
-    if (kw == "blendfunc")
-        return "blend " + Blend(t);
-    if (kw == "rgbgen")
-        return "rgb " + Join(t, 1, true);
-    if (kw == "alphagen")
-        return "alpha " + Join(t, 1, true);
-    if (kw == "alphafunc")
-        return "alphatest " + Join(t, 1, true);
+    {
+        if (t.size() > 1)
+            kv.Add("videomap", Stem(t[1]), false);
+        return;
+    }
+    if (kw == "blendfunc" || kw == "blend")
+    {
+        kv.Add("blend", Blend(t), false);
+        return;
+    }
+    if (kw == "rgbgen" || kw == "rgb")
+    {
+        if (t.size() >= 2 && Lower(t[1]) == "const")
+            kv.Add("rgb", "const, " + FormatVec3(t, 2), false);
+        else
+            kv.Add("rgb", Join(t, 1, true), false);
+        return;
+    }
+    if (kw == "alphagen" || kw == "alpha")
+    {
+        kv.Add("alpha", Join(t, 1, true), false);
+        return;
+    }
+    if (kw == "alphafunc" || kw == "alphatest")
+    {
+        kv.Add("alphatest", Join(t, 1, true), false);
+        return;
+    }
+    if (kw == "tcmod")
+    {
+        if (t.size() > 1)
+            kv.Add("tcmod", Join(t, 1, true), true);
+        return;
+    }
+    if (kw == "depthwrite" || kw == "detail" || kw == "glow")
+    {
+        kv.Add(kw, "yes", false);
+        return;
+    }
     if (!Known(kw, kStageKnown, sizeof(kStageKnown) / sizeof(kStageKnown[0])) && !StartsWith(kw, "ss"))
         stats.kept["stage " + kw]++;
-    return Join(t, 0, true);
+    kv.Add(kw, t.size() > 1 ? Join(t, 1, true) : "yes", false);
+}
+
+void WriteKvList(const KvList& kv, const char* indent, std::string& out)
+{
+    for (size_t i = 0; i < kv.order.size(); i++)
+    {
+        out += indent;
+        out += kv.order[i];
+        out += ": ";
+        for (size_t j = 0; j < kv.values[i].size(); j++)
+        {
+            if (j > 0)
+                out += ", ";
+            out += kv.values[i][j];
+        }
+        out += "\n";
+    }
 }
 
 } // namespace
@@ -319,43 +484,39 @@ bool ParseShaderFile(const std::string& text, std::vector<ShaderDef>& out, std::
 
 std::string ToDfm(const ShaderDef& def, DfmStats& stats)
 {
-    std::string out = "@version 1\n@kind dfm\n";
+    KvList bodyKv;
+    std::vector<KvList> stages;
     size_t nextStage = 0;
-    bool bInStage = false;
+
     for (size_t i = 0; i < def.lines.size(); i++)
     {
         const ShaderLine& l = def.lines[i];
         while (nextStage < def.stageStarts.size() && def.stageStarts[nextStage] == i)
         {
-            if (bInStage)
-                out += "end\n";
-            out += "stage\n";
-            bInStage = true;
+            stages.emplace_back();
             nextStage++;
         }
-        if (l.depth == 1 && bInStage)
-        {
-            out += "end\n";
-            bInStage = false;
-        }
-        const std::string s = (l.depth == 1) ? BodyLine(l.tokens, stats) : StageLine(l.tokens, stats);
-        if (s.empty())
-            continue;
-        if (l.depth == 2)
-            out += "  ";
-        out += s + "\n";
+        if (l.depth == 1)
+            EmitBodyKv(l.tokens, stats, bodyKv);
+        else if (!stages.empty())
+            EmitStageKv(l.tokens, stats, stages.back());
     }
     // Stages with nothing in them are stages still: the engine counts them.
     while (nextStage < def.stageStarts.size())
     {
-        if (bInStage)
-            out += "end\n";
-        out += "stage\n";
-        bInStage = true;
+        stages.emplace_back();
         nextStage++;
     }
-    if (bInStage)
-        out += "end\n";
+
+    std::string out = "@version 2\n@kind dfm\nmaterial {\n";
+    WriteKvList(bodyKv, "  ", out);
+    for (size_t si = 0; si < stages.size(); si++)
+    {
+        out += "  stage" + std::to_string(si) + " {\n";
+        WriteKvList(stages[si], "    ", out);
+        out += "  }\n";
+    }
+    out += "}\n";
     return out;
 }
 

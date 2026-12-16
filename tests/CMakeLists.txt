@@ -414,7 +414,9 @@ df3_add_cxx_test(dfm_test              ASAN CXX_STD 20
 	SOURCES
 		dfm_test.cpp
 		"${CMAKE_SOURCE_DIR}/src/asset/dfm.cpp"
-	INCLUDES "${CMAKE_SOURCE_DIR}"
+		"${CMAKE_SOURCE_DIR}/src/core/dfscript.cpp"
+		"${CMAKE_SOURCE_DIR}/src/core/dfm_load.cpp"
+	INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src"
 )
 df3_add_cxx_test(dfo_test              ASAN CXX_STD 20
 	SOURCES
@@ -518,8 +520,10 @@ df3_add_cxx_test(hot_reload_test       ASAN CXX_STD 20
 	SOURCES
 		hot_reload_test.cpp
 		"${CMAKE_SOURCE_DIR}/src/asset/dfm.cpp"
+		"${CMAKE_SOURCE_DIR}/src/core/dfscript.cpp"
+		"${CMAKE_SOURCE_DIR}/src/core/dfm_load.cpp"
 		"${CMAKE_SOURCE_DIR}/src/asset/dfl.cpp"
-	INCLUDES "${CMAKE_SOURCE_DIR}"
+	INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src"
 	DEFINES ${_hot_reload_defs}
 	LIBS ${_hot_reload_libs}
 	ARGS "${CMAKE_CURRENT_BINARY_DIR}/hot_reload_tmp"

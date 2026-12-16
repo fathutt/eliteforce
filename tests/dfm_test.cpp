@@ -8,11 +8,14 @@ Free Software Foundation -- version 2 only, not "or any later version".
 ===========================================================================
 */
 
-#include "src/asset/dfm.h"
+#include "asset/dfm.h"
+#include "core/dfm_load.h"
 
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace
@@ -30,6 +33,11 @@ void Check(bool cond, const char* expr, int line)
 }
 
 #define EXPECT(expr) Check((expr), #expr, __LINE__)
+
+bool Near(float a, float b, float eps = 1e-4f)
+{
+	return std::fabs(a - b) <= eps;
+}
 
 void TestPathMapping()
 {
@@ -53,172 +61,173 @@ void TestPathMapping()
 
 void TestHeaderValidation()
 {
-	df3::dfm::Document doc;
+	df3::dfm::MaterialDef def;
+	std::vector<std::string> warnings;
 	std::string err;
 
-	// Valid empty body after strict 2-line header (DF2 FMT-155 contract)
-	EXPECT(df3::dfm::Parse("@version 1\n@kind dfm\n", doc, err));
-	EXPECT(doc.body.empty());
-	EXPECT(doc.stages.empty());
+	// Valid empty material block after strict 2-line @version 2 header (MAT-05)
+	EXPECT(df3::dfm::Parse("@version 2\n@kind dfm\nmaterial {\n}\n", "test.dfm", def, warnings, err));
+	EXPECT(warnings.empty());
+	EXPECT(def.isEmpty);
+	EXPECT(def.stages.empty());
 
 	// CRLF line endings accepted
-	EXPECT(df3::dfm::Parse("@version 1\r\n@kind dfm\r\n# comment\r\n\r\ntranslucent\r\n", doc, err));
-	EXPECT(doc.body.size() == 1);
+	EXPECT(df3::dfm::Parse(
+		"@version 2\r\n@kind dfm\r\n# comment\r\nmaterial {\r\n  translucent: yes\r\n}\r\n",
+		"test.dfm", def, warnings, err));
+	EXPECT(warnings.empty());
+	EXPECT(def.translucent);
+
+	// Legacy @version 1 loudly refused (MAT-05)
+	EXPECT(!df3::dfm::Parse("@version 1\n@kind dfm\ntranslucent\n", "test.dfm", def, warnings, err));
+	EXPECT(!err.empty());
 
 	// Legacy "dfm 1" loudly refused
-	EXPECT(!df3::dfm::Parse("dfm 1\ntranslucent\n", doc, err));
+	EXPECT(!df3::dfm::Parse("dfm 1\ntranslucent\n", "test.dfm", def, warnings, err));
 	EXPECT(!err.empty());
 
 	// Wrong version refused
-	EXPECT(!df3::dfm::Parse("@version 2\n@kind dfm\n", doc, err));
+	EXPECT(!df3::dfm::Parse("@version 3\n@kind dfm\nmaterial {\n}\n", "test.dfm", def, warnings, err));
 
 	// Wrong kind refused
-	EXPECT(!df3::dfm::Parse("@version 1\n@kind ref\n", doc, err));
+	EXPECT(!df3::dfm::Parse("@version 2\n@kind ref\n", "test.dfm", def, warnings, err));
 
 	// Missing line 2 refused
-	EXPECT(!df3::dfm::Parse("@version 1\n", doc, err));
+	EXPECT(!df3::dfm::Parse("@version 2\n", "test.dfm", def, warnings, err));
 
 	// Comment on line 1 refused (header must be strictly lines 1 and 2)
-	EXPECT(!df3::dfm::Parse("# comment\n@version 1\n@kind dfm\n", doc, err));
+	EXPECT(!df3::dfm::Parse("# comment\n@version 2\n@kind dfm\nmaterial {\n}\n", "test.dfm", def, warnings, err));
 
-	// Malformed stage nesting refused
-	EXPECT(!df3::dfm::Parse("@version 1\n@kind dfm\nstage\nstage\nend\nend\n", doc, err));
-	EXPECT(!df3::dfm::Parse("@version 1\n@kind dfm\nend\n", doc, err));
-	EXPECT(!df3::dfm::Parse("@version 1\n@kind dfm\nstage\n  map foo\n", doc, err));
+	// Unclosed block refused
+	EXPECT(!df3::dfm::Parse("@version 2\n@kind dfm\nmaterial {\n  stage0 {\n    map: foo\n}\n", "test.dfm", def, warnings, err));
 }
 
 void TestSimplePbrMaterial()
 {
 	const char* src =
-		"@version 1\n"
+		"@version 2\n"
 		"@kind dfm\n"
 		"# Simple single-stage PBR material\n"
-		"normal texture/yavin/stone_n\n"
-		"orm texture/yavin/stone_orm\n"
-		"normal_scale 1.0 1.0 1.0\n"
-		"roughness 0.8\n";
+		"material {\n"
+		"  normal: texture/yavin/stone_n\n"
+		"  orm: texture/yavin/stone_orm\n"
+		"  normal_scale: (1.0, 1.0, 0.05)\n"
+		"  roughness: 0.8\n"
+		"}\n";
 
-	df3::dfm::Document doc;
-	std::string err;
-	EXPECT(df3::dfm::Parse(src, doc, err));
-	EXPECT(doc.stages.empty());
-
-	std::string body;
+	df3::dfm::MaterialDef def;
 	std::vector<std::string> warnings;
-	EXPECT(df3::dfm::ToShaderBody(
-		doc, "textures/yavin/stone", "texture/yavin/stone.dfm",
-		df3::dfm::DefaultLighting::Lightmap, body, warnings, err));
+	std::string err;
+	EXPECT(df3::dfm::Parse(src, "texture/yavin/stone.dfm", def, warnings, err));
 	EXPECT(warnings.empty());
-	EXPECT(body.find("map $lightmap") != std::string::npos);
-	EXPECT(body.find("map textures/yavin/stone") != std::string::npos);
-	EXPECT(body.find("blendFunc GL_DST_COLOR GL_ZERO") != std::string::npos);
-	EXPECT(body.find("normalMap texture/yavin/stone_n") != std::string::npos);
-	EXPECT(body.find("ormMap texture/yavin/stone_orm") != std::string::npos);
-	EXPECT(body.find("normalScale 1.0 1.0 1.0") != std::string::npos);
-	EXPECT(body.find("roughness 0.8") != std::string::npos);
-
-	// Same .dfm on a 3D model gets lightingDiffuse
-	EXPECT(df3::dfm::ToShaderBody(
-		doc, "models/props/crate", "model/props/crate.dfm",
-		df3::dfm::DefaultLighting::Diffuse, body, warnings, err));
-	EXPECT(warnings.empty());
-	EXPECT(body.find("rgbGen lightingDiffuse") != std::string::npos);
-	EXPECT(body.find("normalMap texture/yavin/stone_n") != std::string::npos);
+	EXPECT(!def.isEmpty);
+	EXPECT(def.stages.empty());
+	EXPECT(def.hasTopLevelPbr);
+	EXPECT(def.topLevelPbr.normalKind == df3::dfm::NormalMapKind::Normal);
+	EXPECT(def.topLevelPbr.normalMap == "texture/yavin/stone_n");
+	EXPECT(def.topLevelPbr.physicalKind == df3::dfm::PhysicalMapKind::Orm);
+	EXPECT(def.topLevelPbr.physicalMap == "texture/yavin/stone_orm");
+	EXPECT(def.topLevelPbr.hasNormalScale && def.topLevelPbr.normalScaleCount == 3);
+	EXPECT(Near(def.topLevelPbr.normalScale[0], 1.0f));
+	EXPECT(Near(def.topLevelPbr.normalScale[1], 1.0f));
+	EXPECT(Near(def.topLevelPbr.normalScale[2], 0.05f));
+	EXPECT(def.topLevelPbr.hasRoughness && Near(def.topLevelPbr.roughness, 0.8f));
 }
 
 void TestMultiStageAndDf3Keywords()
 {
 	const char* src =
-		"@version 1\n"
+		"@version 2\n"
 		"@kind dfm\n"
-		"surface sky\n"
-		"cull none\n"
-		"nomip\n"
-		"bake nolightmap\n"
-		"backdrop_cube texture/stars\n"
-		"stage\n"
-		"  map texture/kejim/stars_scroll\n"
-		"  blend one zero\n"
-		"  normal_height texture/kejim/stars_nh\n"
-		"  rmo texture/kejim/stars_rmo\n"
-		"  rgb identity\n"
-		"  alpha entity\n"
-		"  alphatest ge128\n"
-		"end\n";
+		"material {\n"
+		"  surface: sky, nomarks\n"
+		"  cull: none\n"
+		"  nomip: yes\n"
+		"  bake: nolightmap\n"
+		"  backdrop_cube: texture/stars\n"
+		"  stage0 {\n"
+		"    map: texture/kejim/stars_scroll\n"
+		"    blend: one zero\n"
+		"    normal_height: texture/kejim/stars_nh\n"
+		"    rmo: texture/kejim/stars_rmo\n"
+		"    rgb: const, (0.25, 0.5, 0.75)\n"
+		"    alpha: entity\n"
+		"    alphatest: ge128\n"
+		"    tcmod: scroll 0.01 0.02, scale 2 2\n"
+		"  }\n"
+		"}\n";
 
-	df3::dfm::Document doc;
-	std::string err;
-	EXPECT(df3::dfm::Parse(src, doc, err));
-	EXPECT(doc.stages.size() == 1);
-
-	std::string body;
+	df3::dfm::MaterialDef def;
 	std::vector<std::string> warnings;
-	EXPECT(df3::dfm::ToShaderBody(
-		doc, "textures/kejim/stars_scroll", "texture/kejim/stars_scroll.dfm",
-		df3::dfm::DefaultLighting::Lightmap, body, warnings, err));
+	std::string err;
+	EXPECT(df3::dfm::Parse(src, "texture/kejim/stars_scroll.dfm", def, warnings, err));
 	EXPECT(warnings.empty());
-	EXPECT(body.find("surfaceparm sky") != std::string::npos);
-	EXPECT(body.find("cull disable") != std::string::npos);
-	EXPECT(body.find("nomipmaps") != std::string::npos);
-	EXPECT(body.find("q3map_nolightmap") != std::string::npos);
-	EXPECT(body.find("df3BackdropCube texture/stars") != std::string::npos);
-	EXPECT(body.find("blendFunc GL_ONE GL_ZERO") != std::string::npos);
-	EXPECT(body.find("normalHeightMap texture/kejim/stars_nh") != std::string::npos);
-	EXPECT(body.find("rmoMap texture/kejim/stars_rmo") != std::string::npos);
-	EXPECT(body.find("rgbGen identity") != std::string::npos);
-	EXPECT(body.find("alphaGen entity") != std::string::npos);
-	EXPECT(body.find("alphaFunc ge128") != std::string::npos);
+	EXPECT(def.surfaceParms.size() == 2 && def.surfaceParms[0] == "sky" && def.surfaceParms[1] == "nomarks");
+	EXPECT(def.hasCull && def.cull == df3::dfm::CullMode::None);
+	EXPECT(def.noMipMaps);
+	EXPECT(def.bakeNoLightmap);
+	EXPECT(def.backdropCube == "texture/stars");
+	EXPECT(def.stages.size() == 1);
+	if (def.stages.size() == 1)
+	{
+		const auto& st = def.stages[0];
+		EXPECT(st.mapKind == df3::dfm::MapKind::Image);
+		EXPECT(st.mapName == "texture/kejim/stars_scroll");
+		EXPECT(st.hasBlend && st.blendSrc == "GL_ONE" && st.blendDst == "GL_ZERO");
+		EXPECT(st.normalKind == df3::dfm::NormalMapKind::NormalHeight);
+		EXPECT(st.normalMap == "texture/kejim/stars_nh");
+		EXPECT(st.physicalKind == df3::dfm::PhysicalMapKind::Rmo);
+		EXPECT(st.physicalMap == "texture/kejim/stars_rmo");
+		EXPECT(st.rgbGen == df3::dfm::RgbGen::Const);
+		EXPECT(Near(st.rgbConst[0], 0.25f) && Near(st.rgbConst[1], 0.5f) && Near(st.rgbConst[2], 0.75f));
+		EXPECT(st.alphaGen == df3::dfm::AlphaGen::Entity);
+		EXPECT(st.alphaTest == df3::dfm::AlphaTest::Ge128);
+		EXPECT(st.tcMods.size() == 2 && st.tcMods[0] == "scroll 0.01 0.02" && st.tcMods[1] == "scale 2 2");
+	}
 }
 
 void TestStagelessSkyPreservesZeroStages()
 {
 	const char* src =
-		"@version 1\n"
+		"@version 2\n"
 		"@kind dfm\n"
-		"surface sky\n"
-		"surface noimpact\n"
-		"notc\n"
-		"bake nolightmap\n"
-		"sky textures/skies/yavin 512 -\n";
+		"material {\n"
+		"  surface: sky, noimpact\n"
+		"  notc: yes\n"
+		"  bake: nolightmap\n"
+		"  sky: textures/skies/yavin 512 -\n"
+		"}\n";
 
-	df3::dfm::Document doc;
-	std::string err;
-	EXPECT(df3::dfm::Parse(src, doc, err));
-	EXPECT(doc.stages.empty());
-
-	std::string body;
+	df3::dfm::MaterialDef def;
 	std::vector<std::string> warnings;
-	EXPECT(df3::dfm::ToShaderBody(
-		doc, "textures/skies/yavin", "texture/skies/yavin.dfm",
-		df3::dfm::DefaultLighting::Lightmap, body, warnings, err));
+	std::string err;
+	EXPECT(df3::dfm::Parse(src, "texture/skies/yavin.dfm", def, warnings, err));
 	EXPECT(warnings.empty());
-	EXPECT(body.find("skyParms textures/skies/yavin 512 -") != std::string::npos);
-	// Outer block has one '{' at index 0 and no inner stage '{'.
-	EXPECT(body.find('{') == 0);
-	EXPECT(body.find('{', 1) == std::string::npos);
+	EXPECT(def.stages.empty());
+	EXPECT(def.hasSky);
+	EXPECT(def.skyOuter == "textures/skies/yavin");
+	EXPECT(Near(def.skyCloudHeight, 512.0f));
+	EXPECT(def.skyInner == "-");
 }
 
 void TestForwardCompatibilityWarnings()
 {
 	const char* src =
-		"@version 1\n"
+		"@version 2\n"
 		"@kind dfm\n"
-		"translucent\n"
-		"rate 12\n"
-		"sparkly_future_keyword 42\n";
+		"material {\n"
+		"  translucent: yes\n"
+		"  rate: 12\n"
+		"  sparkly_future_keyword: 42\n"
+		"}\n";
 
-	df3::dfm::Document doc;
-	std::string err;
-	EXPECT(df3::dfm::Parse(src, doc, err));
-
-	std::string body;
+	df3::dfm::MaterialDef def;
 	std::vector<std::string> warnings;
-	EXPECT(df3::dfm::ToShaderBody(
-		doc, "texture/test", "texture/test.dfm",
-		df3::dfm::DefaultLighting::Diffuse, body, warnings, err));
+	std::string err;
+	EXPECT(df3::dfm::Parse(src, "texture/test.dfm", def, warnings, err));
+	EXPECT(def.translucent);
 	EXPECT(warnings.size() == 1);
-	EXPECT(warnings[0].find("sparkly_future_keyword") != std::string::npos);
-	EXPECT(body.find("blendFunc GL_SRC_ALPHA GL_ONE_MINUS_SRC_ALPHA") != std::string::npos);
+	EXPECT(!warnings.empty() && warnings[0].find("sparkly_future_keyword") != std::string::npos);
 }
 
 void TestTypedLiquidParamsDirectFromDfm()
@@ -235,121 +244,165 @@ void TestTypedLiquidParamsDirectFromDfm()
 	EXPECT(slime.emissive[1] > slime.emissive[0] && slime.emissive[1] < 1.0f);
 	EXPECT(fall.foam == 0.0f && fall.edgeFade == 0.0f);
 
-	// Verify .dfm typed overrides are extracted directly without emitting unknown warnings in ToShaderBody.
 	const char* src =
-		"@version 1\n"
+		"@version 2\n"
 		"@kind dfm\n"
-		"liquid swamp\n"
-		"liquid_clarity 48\n"
-		"liquid_wave_scale 96\n"
-		"liquid_wave_speed 0.6\n"
-		"liquid_deep_color 0.04 0.07 0.02\n"
-		"liquid_emissive 0.0 0.25 0.05\n"
-		"liquid_emissive_contrast 0.4\n"
-		"stage\n"
-		"  map texture/yavin/swamp.png\n"
-		"end\n";
+		"material {\n"
+		"  liquid: swamp\n"
+		"  liquid_clarity: 48\n"
+		"  liquid_wave_scale: 96\n"
+		"  liquid_wave_speed: 0.6\n"
+		"  liquid_deep_color: (0.04, 0.07, 0.02)\n"
+		"  liquid_emissive: (0.0, 0.25, 0.05)\n"
+		"  liquid_emissive_contrast: 0.4\n"
+		"  stage0 {\n"
+		"    map: texture/yavin/swamp.png\n"
+		"  }\n"
+		"}\n";
 
-	df3::dfm::Document doc;
-	std::string err;
-	EXPECT(df3::dfm::Parse(src, doc, err));
-
-	df3::dfm::LiquidParams lp;
+	df3::dfm::MaterialDef def;
 	std::vector<std::string> warnings;
-	EXPECT(df3::dfm::ExtractLiquidParams(doc, lp, warnings));
+	std::string err;
+	EXPECT(df3::dfm::Parse(src, "texture/yavin/swamp.dfm", def, warnings, err));
 	EXPECT(warnings.empty());
-	EXPECT(lp.kind == df3::dfm::LiquidKind::Swamp);
-	EXPECT(lp.kindExplicit);
-	EXPECT(lp.hasOverrides);
-	EXPECT(lp.clarity == 48.0f);
-	EXPECT(lp.waveScale == 96.0f);
-	EXPECT(lp.deepColor[1] > lp.deepColor[0]);
-	EXPECT(lp.emissive[1] > 0.2f);
-	EXPECT(lp.emissiveContrast > 0.35f);
-
-	// ToShaderBody must NOT complain about liquid_* keys and must NOT emit fake Q3 directives for them.
-	std::string body;
-	std::vector<std::string> bodyWarnings;
-	EXPECT(df3::dfm::ToShaderBody(
-		doc, "textures/yavin/swamp", "texture/yavin/swamp.dfm",
-		df3::dfm::DefaultLighting::Diffuse, body, bodyWarnings, err));
-	EXPECT(bodyWarnings.empty());
-	EXPECT(body.find("liquid_clarity") == std::string::npos);
+	EXPECT(def.hasLiquid);
+	EXPECT(def.liquid.kind == df3::dfm::LiquidKind::Swamp);
+	EXPECT(def.liquid.kindExplicit);
+	EXPECT(def.liquid.hasOverrides);
+	EXPECT(Near(def.liquid.clarity, 48.0f));
+	EXPECT(Near(def.liquid.waveScale, 96.0f));
+	EXPECT(def.liquid.deepColor[1] > def.liquid.deepColor[0]);
+	EXPECT(def.liquid.emissive[1] > 0.2f);
+	EXPECT(def.liquid.emissiveContrast > 0.35f);
+	EXPECT(def.stages.size() == 1 && def.stages[0].mapName == "texture/yavin/swamp.png");
 }
 
-void TestTypedGlassDfmLowering()
+void TestTypedGlassDirectFromDfm()
 {
 	const char* src =
-		"@version 1\n"
+		"@version 2\n"
 		"@kind dfm\n"
-		"glass\n"
-		"glass_ior 1.52\n"
-		"glass_thickness 2.5\n"
-		"glass_roughness 0.05\n"
-		"glass_fresnel 1.1\n"
-		"glass_opacity 0.14\n"
-		"glass_tint 0.88 0.96 1.00\n"
-		"glass_specular 1.2\n"
-		"normal texture/coruscant_v2/glass_window_n\n";
+		"material {\n"
+		"  glass: yes\n"
+		"  glass_ior: 1.52\n"
+		"  glass_thickness: 2.5\n"
+		"  glass_roughness: 0.05\n"
+		"  glass_fresnel: 1.1\n"
+		"  glass_opacity: 0.14\n"
+		"  glass_tint: (0.88, 0.96, 1.00)\n"
+		"  glass_specular: 1.2\n"
+		"  normal: texture/coruscant_v2/glass_window_n\n"
+		"}\n";
 
-	df3::dfm::Document doc;
+	df3::dfm::MaterialDef def;
+	std::vector<std::string> warnings;
 	std::string err;
-	EXPECT(df3::dfm::Parse(src, doc, err));
-
-	df3::dfm::GlassParams gp;
-	std::vector<std::string> gpWarnings;
-	EXPECT(df3::dfm::ExtractGlassParams(doc, gp, gpWarnings));
-	EXPECT(gpWarnings.empty());
-	EXPECT(gp.ior > 1.51f && gp.ior < 1.53f);
-	EXPECT(gp.thickness > 2.4f && gp.thickness < 2.6f);
-	EXPECT(gp.roughness > 0.04f && gp.roughness < 0.06f);
-	EXPECT(gp.fresnel > 1.09f && gp.fresnel < 1.11f);
-	EXPECT(gp.opacity > 0.13f && gp.opacity < 0.15f);
-	EXPECT(gp.specular > 1.19f && gp.specular < 1.21f);
-	EXPECT(gp.tint[2] > gp.tint[0]);
-
-	std::string body;
-	std::vector<std::string> bodyWarnings;
-	EXPECT(df3::dfm::ToShaderBody(
-		doc, "textures/coruscant_v2/glass_window", "texture/coruscant_v2/glass_window.dfm",
-		df3::dfm::DefaultLighting::Lightmap, body, bodyWarnings, err));
-	EXPECT(bodyWarnings.empty());
-	EXPECT(body.find("surfaceparm trans") != std::string::npos);
-	EXPECT(body.find("cull disable") != std::string::npos);
-	EXPECT(body.find("q3map_nolightmap") != std::string::npos);
-	EXPECT(body.find("normalMap texture/coruscant_v2/glass_window_n") != std::string::npos);
-	EXPECT(body.find("glass_ior") == std::string::npos);
+	EXPECT(df3::dfm::Parse(src, "texture/coruscant_v2/glass_window.dfm", def, warnings, err));
+	EXPECT(warnings.empty());
+	EXPECT(def.hasGlass);
+	EXPECT(Near(def.glass.ior, 1.52f));
+	EXPECT(Near(def.glass.thickness, 2.5f));
+	EXPECT(Near(def.glass.roughness, 0.05f));
+	EXPECT(Near(def.glass.fresnel, 1.1f));
+	EXPECT(Near(def.glass.opacity, 0.14f));
+	EXPECT(Near(def.glass.specular, 1.2f));
+	EXPECT(def.glass.tint[2] > def.glass.tint[0]);
+	EXPECT(def.topLevelPbr.normalMap == "texture/coruscant_v2/glass_window_n");
 }
 
-void TestTypedSssDfmLowering()
+void TestTypedSssDirectFromDfm()
 {
 	const char* src =
-		"@version 1\n"
+		"@version 2\n"
 		"@kind dfm\n"
-		"normal texture/char/kyle_face_n\n"
-		"orm texture/char/kyle_face_orm\n"
-		"sss skin\n"
-		"sss_color 0.85 0.25 0.15\n";
+		"material {\n"
+		"  normal: texture/char/kyle_face_n\n"
+		"  orm: texture/char/kyle_face_orm\n"
+		"  sss: skin\n"
+		"  sss_color: (0.85, 0.25, 0.15)\n"
+		"}\n";
 
-	df3::dfm::Document doc;
-	std::string err;
-	EXPECT(df3::dfm::Parse(src, doc, err));
-
-	df3::dfm::SssParams sp;
-	std::vector<std::string> spWarn;
-	EXPECT(df3::dfm::ExtractSssParams(doc, sp, spWarn));
-	EXPECT(spWarn.empty());
-	EXPECT(sp.strength > 0.4f && sp.strength < 0.5f);
-	EXPECT(sp.color[0] > sp.color[1] && sp.color[1] > sp.color[2]);
-
-	std::string body;
+	df3::dfm::MaterialDef def;
 	std::vector<std::string> warnings;
-	EXPECT(df3::dfm::ToShaderBody(
-		doc, "models/players/kyle/face", "model/players/kyle/face.dfm",
-		df3::dfm::DefaultLighting::Diffuse, body, warnings, err));
+	std::string err;
+	EXPECT(df3::dfm::Parse(src, "model/players/kyle/face.dfm", def, warnings, err));
 	EXPECT(warnings.empty());
-	EXPECT(body.find("sss_color") == std::string::npos);
-	EXPECT(body.find("normalMap texture/char/kyle_face_n") != std::string::npos);
+	EXPECT(def.hasSss);
+	EXPECT(def.sss.strength > 0.4f && def.sss.strength < 0.5f);
+	EXPECT(def.sss.color[0] > def.sss.color[1] && def.sss.color[1] > def.sss.color[2]);
+	EXPECT(def.topLevelPbr.normalMap == "texture/char/kyle_face_n");
+	EXPECT(def.topLevelPbr.physicalMap == "texture/char/kyle_face_orm");
+}
+
+void TestIncludeAndExtendBase()
+{
+	std::unordered_map<std::string, std::string> vfs;
+	vfs["base/stone.dfm"] =
+		"@version 2\n"
+		"@kind dfm\n"
+		"%stone_base {\n"
+		"  surface: stone, solid\n"
+		"  normal: texture/yavin/stone_n\n"
+		"  orm: texture/yavin/stone_orm\n"
+		"  roughness: 0.85\n"
+		"}\n";
+
+	dfscript::ReadFn readFn = [&](const std::string& p, std::string& outText, std::string& readErr) -> bool {
+		auto it = vfs.find(p);
+		if (it == vfs.end())
+		{
+			readErr = "not found: " + p;
+			return false;
+		}
+		outText = it->second;
+		return true;
+	};
+
+	const char* childSrc =
+		"@version 2\n"
+		"@kind dfm\n"
+		"@include base/stone.dfm\n"
+		"material {\n"
+		"  @extend %stone_base\n"
+		"  roughness: 0.35\n"
+		"}\n";
+
+	df3::dfm::MaterialDef def;
+	std::vector<std::string> warnings;
+	std::string err;
+	EXPECT(df3::dfm::Load(childSrc, "texture/yavin/wet_stone.dfm", readFn, def, warnings, err));
+	EXPECT(warnings.empty());
+	EXPECT(def.surfaceParms.size() == 2 && def.surfaceParms[0] == "stone");
+	EXPECT(def.topLevelPbr.normalMap == "texture/yavin/stone_n");
+	EXPECT(def.topLevelPbr.physicalMap == "texture/yavin/stone_orm");
+	// Child overrides base roughness
+	EXPECT(def.topLevelPbr.hasRoughness && Near(def.topLevelPbr.roughness, 0.35f));
+
+	// Cycle in @extend is loudly refused
+	const char* cycleSrc =
+		"@version 2\n"
+		"@kind dfm\n"
+		"%a {\n"
+		"  @extend %b\n"
+		"}\n"
+		"%b {\n"
+		"  @extend %a\n"
+		"}\n"
+		"material {\n"
+		"  @extend %a\n"
+		"}\n";
+	EXPECT(!df3::dfm::Load(cycleSrc, "cycle.dfm", readFn, def, warnings, err));
+	EXPECT(!err.empty());
+
+	// Unknown %base in @extend is loudly refused
+	const char* missingSrc =
+		"@version 2\n"
+		"@kind dfm\n"
+		"material {\n"
+		"  @extend %does_not_exist\n"
+		"}\n";
+	EXPECT(!df3::dfm::Load(missingSrc, "missing.dfm", readFn, def, warnings, err));
+	EXPECT(!err.empty());
 }
 
 } // namespace
@@ -363,8 +416,9 @@ int main()
 	TestStagelessSkyPreservesZeroStages();
 	TestForwardCompatibilityWarnings();
 	TestTypedLiquidParamsDirectFromDfm();
-	TestTypedGlassDfmLowering();
-	TestTypedSssDfmLowering();
+	TestTypedGlassDirectFromDfm();
+	TestTypedSssDirectFromDfm();
+	TestIncludeAndExtendBase();
 
 	if (g_failures != 0)
 	{

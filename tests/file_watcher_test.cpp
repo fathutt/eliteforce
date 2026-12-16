@@ -111,7 +111,7 @@ static void testRealDirectoryWatching(const fs::path& baseDir) {
 	// 2. Burst of 5 rapid writes to the same file must debounce into 1 event
 	const fs::path burstFile = baseDir / "material.dfm";
 	for (int i = 0; i < 5; ++i) {
-		writeText(burstFile, "@version 1\n@kind dfm\n# edit " + std::to_string(i) + "\n");
+		writeText(burstFile, "@version 2\n@kind dfm\n# edit " + std::to_string(i) + "\nmaterial {\n}\n");
 		std::this_thread::sleep_for(std::chrono::milliseconds(10));
 	}
 	// Immediately after writes, debounce window has not elapsed yet

@@ -22,10 +22,10 @@
 141724 assets/fonts/src/libre_franklin_regular.ttf
 143020 assets/fonts/src/libre_franklin_semi_bold.ttf
 4402 assets/fonts/src/ofl.txt
-212 assets/gfx/shield.dfm
-190 assets/icons/colour.dfm
+245 assets/gfx/shield.dfm
+234 assets/icons/colour.dfm
 1022 assets/icons/colour.png
-214 assets/icons/shape.dfm
+265 assets/icons/shape.dfm
 7500 assets/icons/shape.png
 80684 assets/texture/stars_bk.png
 78136 assets/texture/stars_dn.png
@@ -37,8 +37,8 @@
 281835 assets/texture/water_swell.png
 1450 cmake/modules/LICENSE_1_0.txt
 54915 games/jo/texture/skies/clouds_kejim.png
-319 games/jo/texture/skies/kejim.dfm
-206 games/shared/texture/kejim/stars_scroll.dfm
+341 games/jo/texture/skies/kejim.dfm
+239 games/shared/texture/kejim/stars_scroll.dfm
 124511 packaging/windows/icons/df3.ico
 134428 packaging/windows/icons/df3_jo.ico
 1708 packaging/windows/icons/license.txt

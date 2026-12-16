@@ -580,29 +580,31 @@ void TestMaterials()
 
     DfmStats stats;
     const std::string dfm = defs.empty() ? std::string() : ToDfm(defs[0], stats);
-    CHECK(dfm == "@version 1\n"
+    CHECK(dfm == "@version 2\n"
                  "@kind dfm\n"
-                 "surface metalsteps\n"
-                 "bake surfacelight 2000\n"
-                 "cull none\n"
-                 "nomip\n"
-                 "stage\n"
-                 "  map $lightmap\n"
-                 "end\n"
-                 "stage\n"
-                 "  map textures/kejim/floor1\n"
-                 "  blend dst_color zero\n"
-                 "  rgb wave sin 0.5 0.5 0 1\n"
-                 "  tcmod scroll 0 1\n"
-                 "end\n"
-                 "stage\n"
-                 "  animmap 8 textures/a/f1 textures/a/f2\n"
-                 "  blend one one\n"
-                 "  frobnicate 3\n"
-                 "end\n"
-                 "sort additive\n");
+                 "material {\n"
+                 "  surface: metalsteps\n"
+                 "  bake: surfacelight 2000\n"
+                 "  cull: none\n"
+                 "  nomip: yes\n"
+                 "  sort: additive\n"
+                 "  stage0 {\n"
+                 "    map: $lightmap\n"
+                 "  }\n"
+                 "  stage1 {\n"
+                 "    map: textures/kejim/floor1\n"
+                 "    blend: dst_color zero\n"
+                 "    rgb: wave sin 0.5 0.5 0 1\n"
+                 "    tcmod: scroll 0 1\n"
+                 "  }\n"
+                 "  stage2 {\n"
+                 "    animmap: 8 textures/a/f1 textures/a/f2\n"
+                 "    blend: one one\n"
+                 "    frobnicate: 3\n"
+                 "  }\n"
+                 "}\n");
     CHECK(stats.dropped["qer_editorimage"] == 1 && stats.kept["stage frobnicate"] == 1);
-    CHECK(defs.size() == 2 && ToDfm(defs[1], stats) == "@version 1\n@kind dfm\nsky textures/skies/bespin 512 -\n");
+    CHECK(defs.size() == 2 && ToDfm(defs[1], stats) == "@version 2\n@kind dfm\nmaterial {\n  sky: textures/skies/bespin 512 -\n}\n");
 
     // Refused: a brace with no name, a stage in a stage, a file that ends
     // inside a material, a closing brace with nothing open.
@@ -612,7 +614,7 @@ void TestMaterials()
     CHECK(!ParseShaderFile("a { } }", defs, err));
     // An empty stage is a stage, and a # line at the top is skipped.
     CHECK(ParseShaderFile("#define x\na\n{\n{\n}\n}\n", defs, err) && defs.size() == 1);
-    CHECK(defs.size() == 1 && ToDfm(defs[0], stats) == "@version 1\n@kind dfm\nstage\nend\n");
+    CHECK(defs.size() == 1 && ToDfm(defs[0], stats) == "@version 2\n@kind dfm\nmaterial {\n  stage0 {\n  }\n}\n");
 
     CHECK(DfmPath("Textures/Kejim/Floor1") == "texture/kejim/floor1.dfm");
     CHECK(DfmPath("models/x/skin.tga") == "model/x/skin.dfm");

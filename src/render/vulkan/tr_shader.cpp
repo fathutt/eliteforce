@@ -22,6 +22,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "tr_local.h"
 #include "asset/dfm.h"
+#include "core/dfm_load.h"
 #include <algorithm>
 #include <string>
 #include <vector>
@@ -1212,8 +1213,6 @@ static qboolean ParseStage(shaderStage_t *stage, const char **text)
 	qboolean depthMaskExplicit = qfalse;
 
 #ifdef USE_VK_PBR
-	char				physicalAlbedoName[MAX_QPATH];
-	qboolean			physicalAlbedo = qfalse;
 	char				bufferNormalTextureName[MAX_QPATH];
 	char				bufferPackedTextureName[MAX_QPATH];
 #endif
@@ -1316,11 +1315,6 @@ static qboolean ParseStage(shaderStage_t *stage, const char **text)
 					CL_RefPrintf( PRINT_WARNING, "WARNING: R_FindImageFile could not find '%s' in shader '%s'\n", token, shader.name);
 					return qfalse;
 				}
-
-#ifdef USE_VK_PBR
-				Q_strncpyz( physicalAlbedoName, token, sizeof(physicalAlbedoName) );
-				physicalAlbedo = qtrue;
-#endif
 			}
 		}
 		
@@ -1341,27 +1335,6 @@ static qboolean ParseStage(shaderStage_t *stage, const char **text)
 			Q_strncpyz( bufferNormalTextureName, token, sizeof(bufferNormalTextureName) );
 
 			VectorSet4( stage->normalScale, r_baseNormalX->value, r_baseNormalY->value, 1.0f, r_baseParallax->value );
-		}
-		//
-		// specMap <name> || specularMap <name>
-		//
-		else if (!Q_stricmp(token, "specMap") || !Q_stricmp(token, "specularMap"))
-		{
-			token = COM_ParseExt(text, qfalse);
-			if (!token[0])
-			{
-				CL_RefPrintf(PRINT_WARNING, "WARNING: missing parameter for 'specularMap' keyword in shader '%s'\n", shader.name);
-				return qfalse;
-			}
-			stage->physicalMapType = PHYS_SPECGLOSS;
-			VectorSet4(stage->specularScale, 1.0f, 1.0f, 1.0f, 0.0f);
-			if (!Q_stricmp(token, "$whiteimage"))
-			{
-				stage->physicalMap = tr.whiteImage;
-				stage->vk_pbr_flags |= PBR_HAS_SPECULARMAP;
-				continue;
-			}
-			Q_strncpyz( bufferPackedTextureName, token, sizeof(bufferPackedTextureName) );
 		}
 		else if ( (!Q_stricmp(token, "rmoMap") || !Q_stricmp(token, "rmosMap")) )
 		{
@@ -2127,7 +2100,7 @@ static qboolean ParseStage(shaderStage_t *stage, const char **text)
 	}
 
 #ifdef USE_VK_PBR
-	if ( physicalAlbedoName || stage->physicalMapType != PHYS_NONE ) 
+	if ( stage->physicalMapType != PHYS_NONE || stage->normalMapType != PHYS_NONE )
 	{
 		imgFlags_t flags = IMGFLAG_NOLIGHTSCALE;
 
@@ -3211,9 +3184,580 @@ static qboolean ParseShader( const char **text )
 	return qtrue;
 }
 
+static bool DfmReadFromVfs( const std::string &path, std::string &outText, std::string &err )
+{
+	void *buf = NULL;
+	const long len = FS_ReadFile( path.c_str(), &buf );
+	if ( len <= 0 || !buf ) {
+		if ( buf ) {
+			FS_FreeFile( buf );
+		}
+		err = "cannot read '" + path + "'";
+		return false;
+	}
+	outText.assign( static_cast<const char *>( buf ), static_cast<size_t>( len ) );
+	FS_FreeFile( buf );
+	return true;
+}
+
+static qboolean ApplyStageDef( shaderStage_t *stage, const df3::dfm::StageDef &sd )
+{
+	int depthMaskBits = GLS_DEPTHMASK_TRUE;
+	int blendSrcBits = 0, blendDstBits = 0, atestBits = 0, depthFuncBits = 0;
+	qboolean depthMaskExplicit = sd.depthWriteExplicit ? qtrue : qfalse;
+	qboolean hasMapImage = qfalse;
+
+	stage->active = qtrue;
+	stage->normalMapType = PHYS_NONE;
+	stage->physicalMapType = PHYS_NONE;
+
+	auto baseFlags = [&]() -> imgFlags_t {
+		imgFlags_t flags = IMGFLAG_NONE;
+		if ( !shader.noMipMaps )   flags |= IMGFLAG_MIPMAP;
+		if ( !shader.noPicMip )    flags |= IMGFLAG_PICMIP;
+		if ( shader.noTC )         flags |= IMGFLAG_NO_COMPRESSION;
+		if ( shader.noLightScale ) flags |= IMGFLAG_NOLIGHTSCALE;
+		return flags;
+	};
+
+	switch ( sd.mapKind ) {
+		case df3::dfm::MapKind::WhiteImage:
+			stage->bundle[0].image[0] = tr.whiteImage;
+			break;
+		case df3::dfm::MapKind::Lightmap:
+			stage->bundle[0].isLightmap = qtrue;
+			if ( shader.lightmapIndex[0] < 0 || shader.lightmapIndex[0] >= tr.numLightmaps ) {
+				stage->bundle[0].image[0] = tr.whiteImage;
+			} else {
+				stage->bundle[0].image[0] = tr.lightmaps[shader.lightmapIndex[0]];
+#ifdef HDR_DELUXE_LIGHTMAP
+				if ( r_deluxeMapping->integer && tr.worldDeluxeMapping ) {
+					stage->bundle[0].deluxeMap = tr.deluxemaps[shader.lightmapIndex[0]];
+				}
+#endif
+			}
+			break;
+		case df3::dfm::MapKind::Deluxemap:
+#ifdef HDR_DELUXE_LIGHTMAP
+			if ( !tr.worldDeluxeMapping ) {
+				CL_RefPrintf( PRINT_WARNING, "WARNING: shader '%s' wants a deluxe map in a map compiled without them\n", shader.name );
+				return qfalse;
+			}
+			stage->bundle[0].isLightmap = qtrue;
+			if ( shader.lightmapIndex[0] < 0 || shader.lightmapIndex[0] >= tr.numLightmaps ) {
+				stage->bundle[0].image[0] = tr.whiteImage;
+			} else {
+				stage->bundle[0].image[0] = tr.deluxemaps[shader.lightmapIndex[0]];
+				stage->bundle[0].deluxeMap = tr.deluxemaps[shader.lightmapIndex[0]];
+			}
+#endif
+			break;
+		case df3::dfm::MapKind::Image:
+		case df3::dfm::MapKind::ClampImage:
+		case df3::dfm::MapKind::ScreenMap: {
+			imgFlags_t flags = baseFlags();
+			if ( sd.mapKind == df3::dfm::MapKind::ClampImage ) {
+				flags |= IMGFLAG_CLAMPTOEDGE;
+			} else if ( sd.mapKind == df3::dfm::MapKind::ScreenMap ) {
+				stage->bundle[0].isScreenMap = qtrue;
+				shader.hasScreenMap = 1;
+			}
+			stage->bundle[0].image[0] = R_FindImageFile( sd.mapName.c_str(), flags, 0 );
+			if ( !stage->bundle[0].image[0] ) {
+				CL_RefPrintf( PRINT_WARNING, "WARNING: R_FindImageFile could not find '%s' in shader '%s'\n",
+					sd.mapName.c_str(), shader.name );
+				return qfalse;
+			}
+			hasMapImage = qtrue;
+			break;
+		}
+		case df3::dfm::MapKind::AnimMap:
+		case df3::dfm::MapKind::ClampAnimMap:
+		case df3::dfm::MapKind::OneShotAnimMap: {
+			const bool bClamp = ( sd.mapKind == df3::dfm::MapKind::ClampAnimMap );
+			const bool oneShot = ( sd.mapKind == df3::dfm::MapKind::OneShotAnimMap );
+			stage->bundle[0].imageAnimationSpeed = sd.animFps;
+			stage->bundle[0].oneShotAnimMap = oneShot;
+			imgFlags_t flags = baseFlags();
+			if ( bClamp ) {
+				flags |= IMGFLAG_CLAMPTOEDGE;
+			}
+			int count = 0;
+			for ( const std::string &frame : sd.animFrames ) {
+				if ( count >= MAX_IMAGE_ANIMATIONS ) {
+					break;
+				}
+				image_t *img = R_FindImageFile( frame.c_str(), flags, 0 );
+				if ( !img ) {
+					CL_RefPrintf( PRINT_WARNING, "WARNING: R_FindImageFile could not find '%s' in shader '%s'\n",
+						frame.c_str(), shader.name );
+					return qfalse;
+				}
+				stage->bundle[0].image[count++] = img;
+			}
+			stage->bundle[0].numImageAnimations = count;
+			if ( (int)sd.animFrames.size() > MAX_IMAGE_ANIMATIONS ) {
+				CL_RefPrintf( PRINT_WARNING, "WARNING: ignoring excess images for 'animMap' (found %d, max is %d) in shader '%s'\n",
+					(int)sd.animFrames.size(), MAX_IMAGE_ANIMATIONS, shader.name );
+			}
+			break;
+		}
+		case df3::dfm::MapKind::VideoMap: {
+			const int handle = R_PlayCinematic( sd.mapName.c_str(), 0, 0, 256, 256, ( CIN_loop | CIN_silent | CIN_shader ) );
+			if ( handle != -1 ) {
+				if ( !tr.scratchImage[handle] ) {
+					tr.scratchImage[handle] = R_CreateImage( va( "*scratch%i", handle ), NULL, 256, 256,
+						IMGFLAG_CLAMPTOEDGE | IMGFLAG_RGB | IMGFLAG_NOSCALE | IMGFLAG_NO_COMPRESSION, 0, 0 );
+				}
+				stage->bundle[0].isVideoMap = qtrue;
+				stage->bundle[0].videoMapHandle = handle;
+				stage->bundle[0].image[0] = tr.scratchImage[handle];
+			} else {
+				CL_RefPrintf( PRINT_WARNING, "WARNING: could not load '%s' for 'videoMap' keyword in shader '%s'\n",
+					sd.mapName.c_str(), shader.name );
+			}
+			break;
+		}
+		case df3::dfm::MapKind::None:
+		default:
+			break;
+	}
+
+#ifdef USE_VK_PBR
+	if ( sd.normalKind != df3::dfm::NormalMapKind::None ) {
+		stage->normalMapType = ( sd.normalKind == df3::dfm::NormalMapKind::NormalHeight )
+			? PHYS_NORMALHEIGHT : PHYS_NORMAL;
+		VectorSet4( stage->normalScale, r_baseNormalX->value, r_baseNormalY->value, 1.0f, r_baseParallax->value );
+	}
+	if ( sd.physicalKind != df3::dfm::PhysicalMapKind::None ) {
+		switch ( sd.physicalKind ) {
+			case df3::dfm::PhysicalMapKind::Orm:  stage->physicalMapType = PHYS_ORM;  break;
+			case df3::dfm::PhysicalMapKind::Orms: stage->physicalMapType = PHYS_ORMS; break;
+			case df3::dfm::PhysicalMapKind::Rmo:  stage->physicalMapType = PHYS_RMO;  break;
+			case df3::dfm::PhysicalMapKind::Rmos: stage->physicalMapType = PHYS_RMOS; break;
+			case df3::dfm::PhysicalMapKind::Moxr: stage->physicalMapType = PHYS_MOXR; break;
+			case df3::dfm::PhysicalMapKind::Mosr: stage->physicalMapType = PHYS_MOSR; break;
+			default: break;
+		}
+		if ( !Q_stricmp( sd.physicalMap.c_str(), "$whiteimage" ) ) {
+			stage->physicalMap = tr.whiteImage;
+		}
+	}
+#endif
+
+	if ( sd.hasNormalScale ) {
+		stage->normalScale[0] = sd.normalScale[0];
+		stage->normalScale[1] = ( sd.normalScaleCount >= 2 ) ? sd.normalScale[1] : sd.normalScale[0];
+		if ( sd.normalScaleCount >= 3 ) {
+			stage->normalScale[3] = sd.normalScale[2];
+		}
+	}
+	if ( sd.hasParallaxDepth ) {
+		stage->normalScale[3] = sd.parallaxDepth;
+	}
+	if ( sd.hasParallaxBias ) {
+		stage->parallaxBias = sd.parallaxBias;
+	}
+	if ( sd.hasSpecularReflectance ) {
+		const float r = Com_Clamp( 0.0f, 1.0f, sd.specularReflectance );
+		stage->specularScale[0] = stage->specularScale[1] = stage->specularScale[2] = r;
+	}
+	if ( sd.hasSpecularExponent ) {
+		const float expVal = Com_Clamp( 1.0f, 8192.0f, sd.specularExponent );
+		stage->specularScale[3] = logf( expVal ) / logf( 8192.0f );
+	}
+	if ( sd.hasSpecularScale ) {
+		if ( sd.specularScaleCount == 2 ) {
+			stage->specularScale[0] = stage->specularScale[1] = stage->specularScale[2] = sd.specularScale[0];
+			stage->specularScale[3] = 1.0f - sd.specularScale[1];
+		} else if ( sd.specularScaleCount == 3 ) {
+			stage->specularScale[0] = sd.specularScale[0];
+			stage->specularScale[1] = sd.specularScale[1];
+			stage->specularScale[2] = sd.specularScale[2];
+		} else if ( sd.specularScaleCount >= 4 ) {
+			stage->specularScale[0] = sd.specularScale[0];
+			stage->specularScale[1] = sd.specularScale[1];
+			stage->specularScale[2] = sd.specularScale[2];
+			stage->specularScale[3] = 1.0f - sd.specularScale[3];
+		}
+	}
+	if ( sd.hasRoughness ) {
+		stage->specularScale[3] = sd.roughness;
+	}
+
+	switch ( sd.alphaTest ) {
+		case df3::dfm::AlphaTest::Gt0:   atestBits = GLS_ATEST_GT_0; break;
+		case df3::dfm::AlphaTest::Lt128: atestBits = GLS_ATEST_LT_80; break;
+		case df3::dfm::AlphaTest::Ge128: atestBits = GLS_ATEST_GE_80; break;
+		case df3::dfm::AlphaTest::Ge192: atestBits = GLS_ATEST_GE_C0; break;
+		default: break;
+	}
+	switch ( sd.depthFunc ) {
+		case df3::dfm::DepthFunc::Equal:   depthFuncBits = GLS_DEPTHFUNC_EQUAL; break;
+		case df3::dfm::DepthFunc::Disable: depthFuncBits = GLS_DEPTHTEST_DISABLE; break;
+		case df3::dfm::DepthFunc::Lequal:
+		default: break;
+	}
+	if ( sd.isDetail ) {
+		stage->isDetail = qtrue;
+	}
+	if ( sd.glow ) {
+		stage->glow = stage->bundle[0].glow = true;
+	}
+
+	if ( depthMaskExplicit ) {
+		depthMaskBits = sd.depthWrite ? GLS_DEPTHMASK_TRUE : 0;
+	}
+	if ( sd.hasBlend ) {
+		blendSrcBits = NameToSrcBlendMode( sd.blendSrc.c_str() );
+		blendDstBits = NameToDstBlendMode( sd.blendDst.c_str() );
+		if ( !depthMaskExplicit ) {
+			depthMaskBits = 0;
+		}
+	}
+
+	auto fillWave = []( const df3::dfm::WaveFormDef &src, waveForm_t &dst ) {
+		dst.func = NameToGenFunc( src.func.c_str() );
+		dst.base = src.base;
+		dst.amplitude = src.amplitude;
+		dst.phase = src.phase;
+		dst.frequency = src.frequency;
+	};
+
+	switch ( sd.rgbGen ) {
+		case df3::dfm::RgbGen::Identity:              stage->bundle[0].rgbGen = CGEN_IDENTITY; break;
+		case df3::dfm::RgbGen::IdentityLighting:      stage->bundle[0].rgbGen = CGEN_IDENTITY_LIGHTING; break;
+		case df3::dfm::RgbGen::Entity:                stage->bundle[0].rgbGen = CGEN_ENTITY; break;
+		case df3::dfm::RgbGen::OneMinusEntity:        stage->bundle[0].rgbGen = CGEN_ONE_MINUS_ENTITY; break;
+		case df3::dfm::RgbGen::Vertex:
+			stage->bundle[0].rgbGen = CGEN_VERTEX;
+			if ( sd.alphaGen == df3::dfm::AlphaGen::Auto ) {
+				stage->bundle[0].alphaGen = AGEN_VERTEX;
+			}
+			break;
+		case df3::dfm::RgbGen::ExactVertex:           stage->bundle[0].rgbGen = CGEN_EXACT_VERTEX; break;
+		case df3::dfm::RgbGen::OneMinusVertex:        stage->bundle[0].rgbGen = CGEN_ONE_MINUS_VERTEX; break;
+		case df3::dfm::RgbGen::LightingDiffuse:       stage->bundle[0].rgbGen = CGEN_LIGHTING_DIFFUSE; break;
+		case df3::dfm::RgbGen::LightingDiffuseEntity: stage->bundle[0].rgbGen = CGEN_LIGHTING_DIFFUSE_ENTITY; break;
+		case df3::dfm::RgbGen::Const:
+			stage->bundle[0].constantColor[0] = (byte)Com_Clamp( 0.0f, 255.0f, 255.0f * sd.rgbConst[0] );
+			stage->bundle[0].constantColor[1] = (byte)Com_Clamp( 0.0f, 255.0f, 255.0f * sd.rgbConst[1] );
+			stage->bundle[0].constantColor[2] = (byte)Com_Clamp( 0.0f, 255.0f, 255.0f * sd.rgbConst[2] );
+			stage->bundle[0].rgbGen = CGEN_CONST;
+			break;
+		case df3::dfm::RgbGen::Wave:
+			fillWave( sd.rgbWave, stage->bundle[0].rgbWave );
+			stage->bundle[0].rgbGen = CGEN_WAVEFORM;
+			break;
+		case df3::dfm::RgbGen::Auto:
+		default:
+			break;
+	}
+
+	switch ( sd.alphaGen ) {
+		case df3::dfm::AlphaGen::Identity:         stage->bundle[0].alphaGen = AGEN_IDENTITY; break;
+		case df3::dfm::AlphaGen::Entity:           stage->bundle[0].alphaGen = AGEN_ENTITY; break;
+		case df3::dfm::AlphaGen::OneMinusEntity:   stage->bundle[0].alphaGen = AGEN_ONE_MINUS_ENTITY; break;
+		case df3::dfm::AlphaGen::Vertex:           stage->bundle[0].alphaGen = AGEN_VERTEX; break;
+		case df3::dfm::AlphaGen::OneMinusVertex:   stage->bundle[0].alphaGen = AGEN_ONE_MINUS_VERTEX; break;
+		case df3::dfm::AlphaGen::LightingSpecular: stage->bundle[0].alphaGen = AGEN_LIGHTING_SPECULAR; break;
+		case df3::dfm::AlphaGen::Dot:              stage->bundle[0].alphaGen = AGEN_DOT; break;
+		case df3::dfm::AlphaGen::OneMinusDot:      stage->bundle[0].alphaGen = AGEN_ONE_MINUS_DOT; break;
+		case df3::dfm::AlphaGen::Portal:
+			stage->bundle[0].alphaGen = AGEN_PORTAL;
+			shader.portalRange = sd.hasPortalRange ? sd.portalRange : 256.0f;
+			shader.portalRangeR = ( shader.portalRange < 0.001f ) ? 0.0f : ( 1.0f / shader.portalRange );
+			break;
+		case df3::dfm::AlphaGen::Const:
+			stage->bundle[0].constantColor[3] = (byte)Com_Clamp( 0.0f, 255.0f, 255.0f * sd.alphaConst );
+			stage->bundle[0].alphaGen = AGEN_CONST;
+			break;
+		case df3::dfm::AlphaGen::Wave:
+			fillWave( sd.alphaWave, stage->bundle[0].alphaWave );
+			stage->bundle[0].alphaGen = AGEN_WAVEFORM;
+			break;
+		case df3::dfm::AlphaGen::Auto:
+		default:
+			break;
+	}
+
+	switch ( sd.tcGen ) {
+		case df3::dfm::TcGen::Environment: stage->bundle[0].tcGen = TCGEN_ENVIRONMENT_MAPPED; break;
+		case df3::dfm::TcGen::Lightmap:    stage->bundle[0].tcGen = TCGEN_LIGHTMAP; break;
+		case df3::dfm::TcGen::Texture:     stage->bundle[0].tcGen = TCGEN_TEXTURE; break;
+		case df3::dfm::TcGen::Uv2:         stage->bundle[0].tcGen = TCGEN_UV2; break;
+		case df3::dfm::TcGen::Vector:
+			stage->bundle[0].tcGenVectors = (vec3_t *)R_Hunk_Alloc( 2 * sizeof( vec3_t ), h_low );
+			VectorCopy( sd.tcGenVectors[0], stage->bundle[0].tcGenVectors[0] );
+			VectorCopy( sd.tcGenVectors[1], stage->bundle[0].tcGenVectors[1] );
+			stage->bundle[0].tcGen = TCGEN_VECTOR;
+			break;
+		case df3::dfm::TcGen::Auto:
+		default:
+			break;
+	}
+
+	for ( const std::string &mod : sd.tcMods ) {
+		char buf[1024];
+		Q_strncpyz( buf, mod.c_str(), sizeof( buf ) );
+		ParseTexMod( buf, stage );
+	}
+
+	if ( !sd.surfaceSprites.empty() ) {
+		const bool hasSS = ( stage->ss != nullptr );
+		if ( ParseSurfaceSprites( sd.surfaceSprites.c_str(), stage ) && !hasSS ) {
+			shader.surface_sprites.num_stages++;
+		}
+	}
+	for ( const auto &opt : sd.ssOptions ) {
+		const bool hasSS = ( stage->ss != nullptr );
+		if ( ParseSurfaceSpritesOptional( opt.first.c_str(), opt.second.c_str(), stage ) && !hasSS ) {
+			shader.surface_sprites.num_stages++;
+		}
+	}
+
+#ifdef USE_VK_PBR
+	if ( hasMapImage || stage->physicalMapType != PHYS_NONE || stage->normalMapType != PHYS_NONE ) {
+		imgFlags_t flags = IMGFLAG_NOLIGHTSCALE | IMGFLAG_NO_COMPRESSION;
+		if ( !shader.noMipMaps ) flags |= IMGFLAG_MIPMAP;
+		if ( !shader.noPicMip )  flags |= IMGFLAG_PICMIP;
+
+		if ( !stage->physicalMap && stage->physicalMapType != PHYS_NONE && !sd.physicalMap.empty() ) {
+			vk_create_phyisical_texture( stage, sd.physicalMap.c_str(), flags );
+			if ( sd.hasRoughness ) {
+				stage->specularScale[3] = sd.roughness;
+			}
+		}
+		if ( stage->normalMapType != PHYS_NONE && !sd.normalMap.empty() ) {
+			vk_create_normal_texture( stage, sd.normalMap.c_str(), flags );
+		}
+	}
+#endif
+
+	if ( stage->bundle[0].rgbGen == CGEN_BAD ) {
+		if ( blendSrcBits == GLS_SRCBLEND_ONE || blendSrcBits == GLS_SRCBLEND_SRC_ALPHA ) {
+			stage->bundle[0].rgbGen = CGEN_IDENTITY_LIGHTING;
+		} else {
+			stage->bundle[0].rgbGen = CGEN_IDENTITY;
+		}
+	}
+
+	if ( blendSrcBits == GLS_SRCBLEND_ONE && blendDstBits == GLS_DSTBLEND_ZERO ) {
+		blendDstBits = blendSrcBits = 0;
+		depthMaskBits = GLS_DEPTHMASK_TRUE;
+	}
+
+	if ( stage->bundle[0].alphaGen == AGEN_IDENTITY ) {
+		if ( stage->bundle[0].rgbGen == CGEN_IDENTITY || stage->bundle[0].rgbGen == CGEN_LIGHTING_DIFFUSE ) {
+			stage->bundle[0].alphaGen = AGEN_SKIP;
+		}
+	}
+
+	stage->stateBits = depthMaskBits | blendSrcBits | blendDstBits | atestBits | depthFuncBits;
+	return qtrue;
+}
+
+static qboolean ApplyMaterialDef( const df3::dfm::MaterialDef &def, df3::dfm::DefaultLighting lighting )
+{
+	if ( def.noMipMaps ) {
+		shader.noMipMaps = 1;
+		shader.noPicMip = 1;
+	}
+	if ( def.noPicMip )       shader.noPicMip = 1;
+	if ( def.polygonOffset )  shader.polygonOffset = qtrue;
+	if ( def.noTC )           shader.noTC = 1;
+	if ( def.entityMergable ) shader.entityMergable = qtrue;
+	if ( def.noGlFog )        shader.fogPass = FP_NONE;
+	if ( def.distanceField )  shader.distanceField = qtrue;
+	if ( def.hasClampTime )   shader.clampTime = def.clampTime;
+	if ( def.lightVolumeOverride != 0 ) shader.lightVolumeOverride = def.lightVolumeOverride;
+	if ( def.portal )         shader.sort = SS_PORTAL;
+
+	if ( def.hasCull ) {
+		switch ( def.cull ) {
+			case df3::dfm::CullMode::None:  shader.cullType = CT_TWO_SIDED; break;
+			case df3::dfm::CullMode::Back:  shader.cullType = CT_BACK_SIDED; break;
+			case df3::dfm::CullMode::Front: shader.cullType = CT_FRONT_SIDED; break;
+		}
+	}
+
+	for ( const std::string &sp : def.surfaceParms ) {
+		const char *p = sp.c_str();
+		ParseSurfaceParm( &p );
+	}
+	if ( !def.materialType.empty() ) {
+		const char *p = def.materialType.c_str();
+		ParseMaterial( &p );
+	}
+	if ( !def.sort.empty() ) {
+		const char *p = def.sort.c_str();
+		ParseSort( &p );
+	}
+	if ( def.hasFogParms ) {
+		VectorCopy( def.fogColor, shader.fogParms.color );
+		shader.fogParms.depthForOpaque = def.fogDepth;
+	}
+	if ( def.hasSky ) {
+		const std::string skyArgs = def.skyOuter + " " + std::to_string( def.skyCloudHeight ) + " " +
+			( def.skyInner.empty() ? std::string( "-" ) : def.skyInner );
+		const char *p = skyArgs.c_str();
+		ParseSkyParms( &p );
+		shader.noPicMip = 1;
+		shader.noMipMaps = 1;
+	}
+	if ( !def.backdropCube.empty() ) {
+		const char *p = def.backdropCube.c_str();
+		ParseBackdropCube( &p );
+	}
+	if ( def.hasSun ) {
+		VectorCopy( def.sunColor, tr.sunLight );
+		VectorNormalize( tr.sunLight );
+		VectorScale( tr.sunLight, def.sunIntensity, tr.sunLight );
+		const float a = def.sunDegrees / 180.0f * (float)M_PI;
+		const float b = def.sunElevation / 180.0f * (float)M_PI;
+		tr.sunDirection[0] = cosf( a ) * cosf( b );
+		tr.sunDirection[1] = sinf( a ) * cosf( b );
+		tr.sunDirection[2] = sinf( b );
+	}
+	if ( def.hasSurfacelight ) {
+		tr.sunSurfaceLight = (int)def.surfacelight;
+	}
+	for ( const std::string &deform : def.deforms ) {
+		const char *p = deform.c_str();
+		ParseDeform( &p );
+	}
+
+	if ( def.hasLiquid ) {
+		shader.liquidParams = def.liquid;
+		shader.hasLiquidParams = qtrue;
+		if ( def.liquid.kindExplicit ) {
+			shader.liquidOverride = R_FromDfmLiquidKind( def.liquid.kind );
+			shader.liquidOverridden = qtrue;
+		}
+	}
+	if ( def.hasGlass ) {
+		shader.glassParams = def.glass;
+		shader.hasGlassParams = qtrue;
+		shader.useDistortion = qtrue;
+		shader.contentFlags |= CONTENTS_TRANSLUCENT;
+		if ( !shader.sort ) {
+			shader.sort = SS_SEE_THROUGH;
+		}
+	}
+	if ( def.hasSss ) {
+		shader.sssParams = def.sss;
+		shader.hasSssParams = qtrue;
+	}
+
+	int s = 0;
+	auto pushStage = [&]( const df3::dfm::StageDef &sd ) -> qboolean {
+		if ( s >= MAX_SHADER_STAGES ) {
+			CL_RefPrintf( PRINT_WARNING, "WARNING: too many stages in shader %s (max is %i)\n",
+				shader.name, MAX_SHADER_STAGES );
+			return qfalse;
+		}
+		if ( !ApplyStageDef( &stages[s], sd ) ) {
+			return qfalse;
+		}
+		stages[s].active = qtrue;
+		if ( stages[s].glow ) {
+			shader.hasGlow = qtrue;
+		}
+		s++;
+		return qtrue;
+	};
+
+	if ( !def.stages.empty() ) {
+		for ( const df3::dfm::StageDef &sd : def.stages ) {
+			if ( !pushStage( sd ) ) {
+				return qfalse;
+			}
+		}
+	} else if ( def.hasTopLevelVisual || def.isEmpty ) {
+		const std::string albedo = !def.albedo.empty()
+			? def.albedo
+			: ( ( def.flat || def.hasGlass ) ? std::string( "$whiteimage" ) : df3::dfm::NormalizeStem( shader.name ) );
+
+		auto makeAlbedoStage = [&]() -> df3::dfm::StageDef {
+			df3::dfm::StageDef st = def.topLevelPbr;
+			if ( !Q_stricmp( albedo.c_str(), "$whiteimage" ) ) {
+				st.mapKind = df3::dfm::MapKind::WhiteImage;
+			} else {
+				st.mapKind = df3::dfm::MapKind::Image;
+				st.mapName = albedo;
+			}
+			return st;
+		};
+
+		if ( lighting == df3::dfm::DefaultLighting::Ui2D ) {
+			df3::dfm::StageDef st = makeAlbedoStage();
+			st.hasBlend = true;
+			st.blendSrc = "GL_SRC_ALPHA";
+			st.blendDst = "GL_ONE_MINUS_SRC_ALPHA";
+			st.rgbGen = df3::dfm::RgbGen::Vertex;
+			st.alphaGen = df3::dfm::AlphaGen::Vertex;
+			if ( !pushStage( st ) ) return qfalse;
+		} else if ( def.translucent ) {
+			df3::dfm::StageDef st = makeAlbedoStage();
+			st.hasBlend = true;
+			st.blendSrc = "GL_SRC_ALPHA";
+			st.blendDst = "GL_ONE_MINUS_SRC_ALPHA";
+			if ( lighting == df3::dfm::DefaultLighting::Diffuse ) {
+				st.rgbGen = df3::dfm::RgbGen::LightingDiffuse;
+			} else if ( lighting == df3::dfm::DefaultLighting::Vertex ) {
+				st.rgbGen = df3::dfm::RgbGen::ExactVertex;
+			} else {
+				st.rgbGen = df3::dfm::RgbGen::Identity;
+			}
+			if ( !pushStage( st ) ) return qfalse;
+		} else if ( lighting == df3::dfm::DefaultLighting::Lightmap ) {
+			df3::dfm::StageDef lm;
+			lm.mapKind = df3::dfm::MapKind::Lightmap;
+			lm.rgbGen = df3::dfm::RgbGen::Identity;
+			if ( !pushStage( lm ) ) return qfalse;
+
+			df3::dfm::StageDef st = makeAlbedoStage();
+			st.hasBlend = true;
+			st.blendSrc = "GL_DST_COLOR";
+			st.blendDst = "GL_ZERO";
+			st.rgbGen = df3::dfm::RgbGen::Identity;
+			if ( !pushStage( st ) ) return qfalse;
+		} else if ( lighting == df3::dfm::DefaultLighting::WhiteImage ) {
+			df3::dfm::StageDef wi;
+			wi.mapKind = df3::dfm::MapKind::WhiteImage;
+			wi.rgbGen = df3::dfm::RgbGen::IdentityLighting;
+			if ( !pushStage( wi ) ) return qfalse;
+
+			df3::dfm::StageDef st = makeAlbedoStage();
+			st.hasBlend = true;
+			st.blendSrc = "GL_DST_COLOR";
+			st.blendDst = "GL_ZERO";
+			st.rgbGen = df3::dfm::RgbGen::Identity;
+			if ( !pushStage( st ) ) return qfalse;
+		} else if ( lighting == df3::dfm::DefaultLighting::Vertex ) {
+			df3::dfm::StageDef st = makeAlbedoStage();
+			st.rgbGen = df3::dfm::RgbGen::ExactVertex;
+			if ( !pushStage( st ) ) return qfalse;
+		} else {
+			df3::dfm::StageDef st = makeAlbedoStage();
+			st.rgbGen = df3::dfm::RgbGen::LightingDiffuse;
+			if ( !pushStage( st ) ) return qfalse;
+		}
+	}
+
+	if ( s == 0 && !shader.isSky && !( shader.contentFlags & CONTENTS_FOG ) ) {
+		return qfalse;
+	}
+
+	shader.explicitlyDefined = qtrue;
+	return qtrue;
+}
+
 /*
 ====================
-This is the exported shader entry point for the rest of the system
+RE_RegisterShader
+
+This is the exported shader entry point for the rest of the system.
 It will always return an index that will be valid.
 
 This should really only be used for explicit shaders, because there is no
@@ -4054,8 +4598,8 @@ static shader_t *R_FindShaderInner( const char *name, const int *lightmapIndexes
 	InitShader(strippedName, lightmapIndexes, styles);
 
 	//
-	// attempt to define shader from a .dfm material file (AMG-03 / MAT-03)
-	// mounted in VFS ahead of legacy .shader definitions.
+	// attempt to define shader from a .dfm material file (MAT-05, dfscript @version 2)
+	// directly into MaterialDef without lowering through Q3 .shader text.
 	//
 	{
 		const std::string dfmPath = df3::dfm::MaterialPath( strippedName );
@@ -4066,13 +4610,17 @@ static shader_t *R_FindShaderInner( const char *name, const int *lightmapIndexes
 				const std::string dfmText( static_cast<const char *>( dfmBuf ), static_cast<size_t>( dfmLen ) );
 				FS_FreeFile( dfmBuf );
 
-				df3::dfm::Document doc;
+				df3::dfm::MaterialDef def;
+				std::vector<std::string> warnings;
 				std::string err;
-				if ( !df3::dfm::Parse( dfmText, doc, err ) ) {
+				if ( !df3::dfm::Load( dfmText, dfmPath, DfmReadFromVfs, def, warnings, err ) ) {
 					CL_RefPrintf( PRINT_WARNING, "WARNING: refusing invalid .dfm '%s': %s\n",
 						dfmPath.c_str(), err.c_str() );
 					setDefaultShader();
 					return FinishShader();
+				}
+				for ( const std::string &w : warnings ) {
+					CL_RefPrintf( PRINT_WARNING, "%s\n", w.c_str() );
 				}
 
 				df3::dfm::DefaultLighting lighting = df3::dfm::DefaultLighting::Lightmap;
@@ -4086,18 +4634,6 @@ static shader_t *R_FindShaderInner( const char *name, const int *lightmapIndexes
 					lighting = df3::dfm::DefaultLighting::WhiteImage;
 				}
 
-				std::string body;
-				std::vector<std::string> warnings;
-				if ( !df3::dfm::ToShaderBody( doc, strippedName, dfmPath, lighting, body, warnings, err ) ) {
-					CL_RefPrintf( PRINT_WARNING, "WARNING: refusing .dfm '%s': %s\n",
-						dfmPath.c_str(), err.c_str() );
-					setDefaultShader();
-					return FinishShader();
-				}
-				for ( const std::string &w : warnings ) {
-					CL_RefPrintf( PRINT_WARNING, "%s\n", w.c_str() );
-				}
-
 				tr_shFromDfm++;
 				tr_shFromText++;
 				if ( r_printShaders->integer ) {
@@ -4106,60 +4642,10 @@ static shader_t *R_FindShaderInner( const char *name, const int *lightmapIndexes
 
 				{
 					const int64_t t = Sys_Nanoseconds();
-					const char *bodyPtr = body.c_str();
-					if ( !ParseShader( &bodyPtr ) ) {
+					if ( !ApplyMaterialDef( def, lighting ) ) {
 						setDefaultShader();
 					}
 					tr_shParseNs += Sys_Nanoseconds() - t;
-				}
-
-				// VOL-05: extract typed liquid parameters directly from .dfm AST
-				// (bypasses ToShaderBody Q3 shader text lowering).
-				{
-					df3::dfm::LiquidParams lp;
-					std::vector<std::string> lpWarn;
-					if ( df3::dfm::ExtractLiquidParams( doc, lp, lpWarn ) ) {
-						shader.liquidParams = lp;
-						shader.hasLiquidParams = qtrue;
-						if ( lp.kindExplicit ) {
-							shader.liquidOverride = R_FromDfmLiquidKind( lp.kind );
-							shader.liquidOverridden = qtrue;
-						}
-					}
-					for ( const std::string &w : lpWarn ) {
-						CL_RefPrintf( PRINT_WARNING, "%s\n", w.c_str() );
-					}
-				}
-
-				// PBR-60: extract typed physical glass parameters directly from .dfm AST.
-				{
-					df3::dfm::GlassParams gp;
-					std::vector<std::string> gpWarn;
-					if ( df3::dfm::ExtractGlassParams( doc, gp, gpWarn ) ) {
-						shader.glassParams = gp;
-						shader.hasGlassParams = qtrue;
-						shader.useDistortion = qtrue;
-						shader.contentFlags |= CONTENTS_TRANSLUCENT;
-						if ( !shader.sort ) {
-							shader.sort = SS_SEE_THROUGH;
-						}
-					}
-					for ( const std::string &w : gpWarn ) {
-						CL_RefPrintf( PRINT_WARNING, "%s\n", w.c_str() );
-					}
-				}
-
-				// PBR-12: extract typed per-pixel SSS parameters directly from .dfm AST.
-				{
-					df3::dfm::SssParams sp;
-					std::vector<std::string> spWarn;
-					if ( df3::dfm::ExtractSssParams( doc, sp, spWarn ) ) {
-						shader.sssParams = sp;
-						shader.hasSssParams = qtrue;
-					}
-					for ( const std::string &w : spWarn ) {
-						CL_RefPrintf( PRINT_WARNING, "%s\n", w.c_str() );
-					}
 				}
 
 				{
@@ -5896,7 +6382,7 @@ static void RequireBothMaterialMaps( shaderStage_t *pStage )
 	pStage->normalMapType = PHYS_NONE;
 	pStage->physicalMap = NULL;
 	pStage->physicalMapType = PHYS_NONE;
-	pStage->vk_pbr_flags &= ~( PBR_HAS_NORMALMAP | PBR_HAS_PHYSICALMAP | PBR_HAS_SPECULARMAP );
+	pStage->vk_pbr_flags &= ~( PBR_HAS_NORMALMAP | PBR_HAS_PHYSICALMAP );
 	halfMaterials++;
 }
 #endif
@@ -6560,12 +7046,16 @@ qboolean RE_ReloadMaterialByPath( const char *vfsPath )
 	const std::string dfmText( static_cast<const char *>( dfmBuf ), static_cast<size_t>( dfmLen ) );
 	FS_FreeFile( dfmBuf );
 
-	df3::dfm::Document doc;
+	df3::dfm::MaterialDef def;
+	std::vector<std::string> loadWarnings;
 	std::string err;
-	if ( !df3::dfm::Parse( dfmText, doc, err ) ) {
+	if ( !df3::dfm::Load( dfmText, canonicalPath, DfmReadFromVfs, def, loadWarnings, err ) ) {
 		CL_RefPrintf( PRINT_WARNING, "HotReload: invalid .dfm '%s' (%s) - keeping last-known-good\n",
 			canonicalPath.c_str(), err.c_str() );
 		return qfalse;
+	}
+	for ( const std::string &w : loadWarnings ) {
+		CL_RefPrintf( PRINT_WARNING, "%s\n", w.c_str() );
 	}
 
 	std::vector<shader_t *> targets;
@@ -6603,23 +7093,11 @@ qboolean RE_ReloadMaterialByPath( const char *vfsPath )
 			continue;
 		}
 
-		std::string body;
-		std::vector<std::string> warnings;
-		std::string lowerErr;
 		const df3::dfm::DefaultLighting lighting = DefaultLightingForIndex( target->lightmapSearchIndex[0] );
-		if ( !df3::dfm::ToShaderBody( doc, target->name, canonicalPath, lighting, body, warnings, lowerErr ) ) {
-			CL_RefPrintf( PRINT_WARNING, "HotReload: failed lowering '%s' (%s) - keeping last-known-good\n",
-				canonicalPath.c_str(), lowerErr.c_str() );
-			continue;
-		}
-		for ( const std::string &w : warnings ) {
-			CL_RefPrintf( PRINT_WARNING, "%s\n", w.c_str() );
-		}
 
 		InitShader( target->name, target->lightmapSearchIndex, target->styles );
-		const char *bodyPtr = body.c_str();
-		if ( !ParseShader( &bodyPtr ) ) {
-			CL_RefPrintf( PRINT_WARNING, "HotReload: ParseShader rejected '%s' - keeping last-known-good\n",
+		if ( !ApplyMaterialDef( def, lighting ) ) {
+			CL_RefPrintf( PRINT_WARNING, "HotReload: ApplyMaterialDef rejected '%s' - keeping last-known-good\n",
 				canonicalPath.c_str() );
 			continue;
 		}

@@ -5,7 +5,6 @@ status: pending
 effort: m
 tags: ["mat"]
 phase: "m05-render-core"
-dependencies: ["MAT-05"]
 ---
 
 ## Задача

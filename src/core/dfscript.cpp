@@ -71,6 +71,7 @@ private:
 	const char* m_p;
 	const char* m_pEnd;
 	int m_line = 1;
+	Kind m_kind = Kind::Data;
 	const std::string& m_path;
 	std::string& m_err;
 
@@ -164,16 +165,33 @@ bool Parser::Header(File& out)
 		const std::string arg = ReadRest();
 		if (i == 0)
 		{
-			if (arg != "1")
-				return Fail(m_line, "@version `%s`: this reader knows version 1", arg.c_str());
-			out.version = 1;
+			if (arg == "1")
+				out.version = 1;
+			else if (arg == "2")
+				out.version = 2;
+			else
+				return Fail(m_line, "@version `%s`: this reader knows versions 1 and 2", arg.c_str());
 		}
 		else if (arg == "data")
+		{
+			if (out.version != 1)
+				return Fail(m_line, "@kind data requires @version 1");
 			out.kind = Kind::Data;
+		}
 		else if (arg == "script")
+		{
+			if (out.version != 1)
+				return Fail(m_line, "@kind script requires @version 1");
 			out.kind = Kind::Script;
+		}
+		else if (arg == "dfm")
+		{
+			if (out.version != 2)
+				return Fail(m_line, "@kind dfm requires @version 2");
+			out.kind = Kind::Dfm;
+		}
 		else
-			return Fail(m_line, "@kind `%s` is neither data nor script", arg.c_str());
+			return Fail(m_line, "@kind `%s` is not data, script or dfm", arg.c_str());
 		SkipBlank();
 		if (Peek() != '\n' && !Eof())
 			return Fail(m_line, "the header line holds one directive");
@@ -269,7 +287,8 @@ bool Parser::Directive(std::vector<Node>& kids, Node* pOwner, File* pFile, int d
 	}
 	if (word == "extend")
 	{
-		if (!pOwner || depth < 2)
+		const int minDepth = (m_kind == Kind::Dfm) ? 1 : 2;
+		if (!pOwner || depth < minDepth)
 			return Fail(line, "@extend is in an object's block, not at the top or in a section");
 		if (!kids.empty() || !pOwner->extends.empty())
 			return Fail(line, "@extend is the first line of its block, and once");
@@ -333,7 +352,7 @@ bool Parser::Statements(std::vector<Node>& kids, Node* pOwner, int depth)
 		SkipBlank();
 		if (Peek() == '{')
 		{
-			if (!pOwner && node.IsBase())
+			if (!pOwner && node.IsBase() && m_kind != Kind::Dfm)
 				return Fail(m_line, "a section is not a base block: `%s`", node.name.c_str());
 			m_p++;
 			node.bBlock = true;
@@ -367,6 +386,7 @@ bool Parser::Run(File& out)
 	const char* pStart = m_p;
 	if (!Header(out))
 		return false;
+	m_kind = out.kind;
 	if (out.kind == Kind::Script)
 	{
 		out.bodyOffset = (size_t)(m_p - pStart);
@@ -480,8 +500,8 @@ bool LoadFile(const std::string& path, const std::string& from, const ReadFn& re
 	File file;
 	if (!Parse(text.data(), text.size(), path, file, err))
 		return false;
-	if (file.kind != Kind::Data)
-		return FailAt(err, path, 2, "@kind script: a game description is data");
+	if (file.kind != Kind::Data && file.kind != Kind::Dfm)
+		return FailAt(err, path, 2, "@kind script: expected data or dfm");
 	for (size_t i = 0; i < file.includes.size(); i++)
 		if (!LoadFile(file.includes[i], path + ":" + std::to_string(file.includeLines[i]), read, out, err))
 			return false;
@@ -493,6 +513,9 @@ bool LoadFile(const std::string& path, const std::string& from, const ReadFn& re
 			out.sections.push_back(section);
 			continue;
 		}
+		if (file.kind == Kind::Dfm)
+			return FailAt(err, section.file, section.line, "`%s` is already defined at %s",
+						  section.name.c_str(), pHave->Where().c_str());
 		for (Node& obj : section.kids)
 		{
 			if (const Node* pPrev = FindKid(pHave->kids, obj.name))
@@ -511,9 +534,8 @@ bool Load(const std::vector<std::string>& paths, const ReadFn& read, Doc& out, s
 	for (const std::string& p : paths)
 		if (!LoadFile(p, "(start)", read, out, err))
 			return false;
-	for (Node& section : out.sections)
-		if (!ResolveExtends(section.kids, err))
-			return false;
+	if (!ResolveExtends(out.sections, err))
+		return false;
 	return true;
 }
 

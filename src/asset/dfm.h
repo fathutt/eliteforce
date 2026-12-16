@@ -13,13 +13,20 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace df3::dfm
 {
 
+// Material file header contract (MAT-05, dfscript @version 2):
+//   line 1: @version 2
+//   line 2: @kind dfm
+inline constexpr int kDfmVersion = 2;
+inline constexpr const char* kHeaderVersionLine = "@version 2";
+inline constexpr const char* kHeaderKindLine = "@kind dfm";
+
 // Typed liquid surface classification and physical parameters (VOL-05).
-// Parsed directly from .dfm AST without lowering through legacy Q3 .shader text.
 enum class LiquidKind : uint8_t
 {
 	None = 0,
@@ -32,102 +39,308 @@ enum class LiquidKind : uint8_t
 
 struct LiquidParams
 {
-	LiquidKind kind;
-	bool kindExplicit;
-	bool hasOverrides;
+	LiquidKind kind = LiquidKind::None;
+	bool kindExplicit = false;
+	bool hasOverrides = false;
 
-	float waveScale;
-	float waveSpeed;
-	float normalScale;
-	float fresnel;
-	float clarity;
-	float foam;
-	float refract;
-	float blur;
-	float edgeFade;
-	float specExp;
-	float deepColor[3];
-	float absorb[3];
-	float foamColor[3];
-	float emissive[3];
-	float emissiveContrast;
+	float waveScale = 96.0f;
+	float waveSpeed = 1.0f;
+	float normalScale = 1.0f;
+	float fresnel = 1.0f;
+	float clarity = 192.0f;
+	float foam = 24.0f;
+	float refract = 24.0f;
+	float blur = 40.0f;
+	float edgeFade = 12.0f;
+	float specExp = 320.0f;
+	float deepColor[3] = {0.02f, 0.09f, 0.14f};
+	float absorb[3] = {3.0f, 1.2f, 0.7f};
+	float foamColor[3] = {0.92f, 0.95f, 0.98f};
+	float emissive[3] = {0.0f, 0.0f, 0.0f};
+	float emissiveContrast = 0.0f;
 };
 
-// Returns calibrated HDR physical defaults for a liquid kind (VOL-05).
 LiquidParams DefaultLiquidParams(LiquidKind kind);
-
-// Parses "none|water|slime|lava|fall|swamp" (case-insensitive).
 bool ParseLiquidKind(std::string_view token, LiquidKind& out);
 
-struct Document;
-
-// Extracts typed LiquidParams directly from a parsed .dfm Document (bypasses ToShaderBody).
-// Returns true if the material specified a liquid kind or any liquid_* override.
-bool ExtractLiquidParams(const Document& doc, LiquidParams& out, std::vector<std::string>& warnings);
-
 // Typed physical glass parameters (PBR-60).
-// Parsed directly from .dfm AST without lowering through legacy Q3 .shader text.
 struct GlassParams
 {
-	float ior;
-	float thickness;
-	float roughness;
-	float fresnel;
-	float opacity;
-	float specular;
-	float tint[3];
+	float ior = 1.50f;
+	float thickness = 2.0f;
+	float roughness = 0.04f;
+	float fresnel = 1.0f;
+	float opacity = 0.12f;
+	float specular = 1.0f;
+	float tint[3] = {0.90f, 0.96f, 1.00f};
 };
 
-// Returns calibrated architectural glass defaults (IOR 1.50, clean neutral-cool tint).
 GlassParams DefaultGlassParams();
-
-// Extracts typed GlassParams directly from a parsed .dfm Document.
-// Returns true if the material specified `glass` or any `glass_*` parameter.
-bool ExtractGlassParams(const Document& doc, GlassParams& out, std::vector<std::string>& warnings);
 
 // Typed per-pixel subsurface scattering parameters (PBR-12).
 struct SssParams
 {
-	float strength;
-	float color[3]; // linear RGB scatter tint
+	float strength = 0.0f;
+	float color[3] = {0.85f, 0.25f, 0.15f};
 };
 
 SssParams DefaultSssParams();
-bool ExtractSssParams(const Document& doc, SssParams& out, std::vector<std::string>& warnings);
 
-// Material file header contract shared with DF2 (FMT-155 / MAT-03):
-//   line 1: @version 1
-//   line 2: @kind dfm
-inline constexpr const char* kHeaderVersionLine = "@version 1";
-inline constexpr const char* kHeaderKindLine = "@kind dfm";
-
-struct Directive
-{
-	int line = 0;
-	std::vector<std::string> tokens;
-};
-
-struct Stage
-{
-	int startLine = 0;
-	std::vector<Directive> directives;
-};
-
-struct Document
-{
-	std::vector<Directive> body;
-	std::vector<Stage> stages;
-};
-
-// Default lighting context when a single-stage PBR/DF1/DF2 .dfm omits explicit
-// `stage ... end` blocks and relies on the renderer's standard lighting pass.
-enum class DefaultLighting
+// Default lighting context when a simple PBR/DF1/DF2 .dfm omits explicit
+// stage blocks and relies on the renderer's standard lighting pass.
+enum class DefaultLighting : uint8_t
 {
 	Diffuse,     // LIGHTMAP_NONE (models/entities: rgbGen lightingDiffuse)
 	Vertex,      // LIGHTMAP_BY_VERTEX (rgbGen exactVertex)
 	Ui2D,        // LIGHTMAP_2D (UI quad: alpha blend + vertex color/alpha)
 	WhiteImage,  // LIGHTMAP_WHITEIMAGE (fullbright world)
 	Lightmap     // lightmapIndex >= 0 (world lightmap + albedo modulate)
+};
+
+enum class CullMode : uint8_t
+{
+	Front = 0,
+	Back,
+	None,
+};
+
+enum class NormalMapKind : uint8_t
+{
+	None = 0,
+	Normal,
+	NormalHeight,
+};
+
+enum class PhysicalMapKind : uint8_t
+{
+	None = 0,
+	Orm,
+	Orms,
+	Rmo,
+	Rmos,
+	Moxr,
+	Mosr,
+};
+
+enum class MapKind : uint8_t
+{
+	None = 0,
+	Image,
+	ClampImage,
+	ScreenMap,
+	Lightmap,
+	Deluxemap,
+	WhiteImage,
+	AnimMap,
+	ClampAnimMap,
+	OneShotAnimMap,
+	VideoMap,
+};
+
+enum class RgbGen : uint8_t
+{
+	Auto = 0,
+	Identity,
+	IdentityLighting,
+	Entity,
+	OneMinusEntity,
+	Vertex,
+	ExactVertex,
+	OneMinusVertex,
+	LightingDiffuse,
+	LightingDiffuseEntity,
+	Const,
+	Wave,
+};
+
+enum class AlphaGen : uint8_t
+{
+	Auto = 0,
+	Identity,
+	Entity,
+	OneMinusEntity,
+	Vertex,
+	OneMinusVertex,
+	LightingSpecular,
+	Dot,
+	OneMinusDot,
+	Portal,
+	Const,
+	Wave,
+};
+
+enum class AlphaTest : uint8_t
+{
+	None = 0,
+	Gt0,
+	Lt128,
+	Ge128,
+	Ge192,
+};
+
+enum class DepthFunc : uint8_t
+{
+	Lequal = 0,
+	Equal,
+	Disable,
+};
+
+enum class TcGen : uint8_t
+{
+	Auto = 0,
+	Texture,
+	Lightmap,
+	Environment,
+	Uv2,
+	Vector,
+};
+
+struct WaveFormDef
+{
+	std::string func;
+	float base = 0.0f;
+	float amplitude = 0.0f;
+	float phase = 0.0f;
+	float frequency = 0.0f;
+};
+
+struct StageDef
+{
+	MapKind mapKind = MapKind::None;
+	std::string mapName;
+	float animFps = 0.0f;
+	std::vector<std::string> animFrames;
+
+	bool hasBlend = false;
+	std::string blendSrc;
+	std::string blendDst;
+
+	bool depthWrite = false;
+	bool depthWriteExplicit = false;
+	DepthFunc depthFunc = DepthFunc::Lequal;
+	AlphaTest alphaTest = AlphaTest::None;
+	bool isDetail = false;
+	bool glow = false;
+
+	RgbGen rgbGen = RgbGen::Auto;
+	float rgbConst[3] = {1.0f, 1.0f, 1.0f};
+	WaveFormDef rgbWave;
+
+	AlphaGen alphaGen = AlphaGen::Auto;
+	float alphaConst = 1.0f;
+	bool hasPortalRange = false;
+	float portalRange = 256.0f;
+	WaveFormDef alphaWave;
+
+	TcGen tcGen = TcGen::Auto;
+	float tcGenVectors[2][3] = {};
+	std::vector<std::string> tcMods;
+
+	std::string surfaceSprites;
+	std::vector<std::pair<std::string, std::string>> ssOptions;
+
+	// Explicit PBR fields (MAT-03 / MAT-05).
+	NormalMapKind normalKind = NormalMapKind::None;
+	std::string normalMap;
+	PhysicalMapKind physicalKind = PhysicalMapKind::None;
+	std::string physicalMap;
+
+	bool hasNormalScale = false;
+	int normalScaleCount = 0;
+	float normalScale[3] = {1.0f, 1.0f, 0.0f};
+
+	bool hasRoughness = false;
+	float roughness = 1.0f;
+
+	bool hasParallaxDepth = false;
+	float parallaxDepth = 0.0f;
+
+	bool hasParallaxBias = false;
+	float parallaxBias = 0.0f;
+
+	bool hasSpecularScale = false;
+	int specularScaleCount = 0;
+	float specularScale[4] = {1.0f, 1.0f, 1.0f, 1.0f};
+
+	bool hasSpecularReflectance = false;
+	float specularReflectance = 0.04f;
+
+	bool hasSpecularExponent = false;
+	float specularExponent = 1.0f;
+};
+
+// Direct typed material representation parsed from dfscript @version 2 / @kind dfm
+// without lowering through legacy Q3 .shader text (MAT-05).
+struct MaterialDef
+{
+	bool isEmpty = true;
+
+	CullMode cull = CullMode::Front;
+	bool hasCull = false;
+
+	std::vector<std::string> surfaceParms;
+	std::vector<std::string> bakeDirectives;
+	bool bakeNoLightmap = false;
+	bool bakeAlphaShadow = false;
+	std::string bakeLightImage;
+
+	bool noMipMaps = false;
+	bool noPicMip = false;
+	bool polygonOffset = false;
+	bool noTC = false;
+	bool portal = false;
+	bool entityMergable = false;
+	bool noGlFog = false;
+	bool distanceField = false;
+	bool translucent = false;
+	bool flat = false;
+
+	bool hasClampTime = false;
+	float clampTime = 0.0f;
+
+	int lightVolumeOverride = 0; // 0 = unset, 1 = yes, -1 = no
+
+	std::string sort;
+	std::string materialType;
+
+	bool hasFogParms = false;
+	float fogColor[3] = {0.0f, 0.0f, 0.0f};
+	float fogDepth = 0.0f;
+
+	bool hasSky = false;
+	std::string skyOuter;
+	float skyCloudHeight = 512.0f;
+	std::string skyInner;
+
+	std::string backdropCube;
+
+	bool hasSun = false;
+	float sunColor[3] = {0.0f, 0.0f, 0.0f};
+	float sunIntensity = 0.0f;
+	float sunDegrees = 0.0f;
+	float sunElevation = 0.0f;
+
+	bool hasSurfacelight = false;
+	float surfacelight = 0.0f;
+
+	std::vector<std::string> deforms;
+
+	bool hasLiquid = false;
+	LiquidParams liquid;
+
+	bool hasGlass = false;
+	GlassParams glass;
+
+	bool hasSss = false;
+	SssParams sss;
+
+	// Simple single-stage shorthand PBR fields (used when stages is empty).
+	bool hasTopLevelVisual = false;
+	bool hasTopLevelPbr = false;
+	std::string albedo;
+	StageDef topLevelPbr;
+
+	std::vector<StageDef> stages;
 };
 
 // Maps a legacy plural top-level data folder (textures/, models/, effects/, ...)
@@ -137,18 +350,15 @@ enum class DefaultLighting
 std::string SingularDataPath(std::string_view relPath);
 
 // Normalizes a material or image stem: lowercase, backslashes -> '/', and
-// strips known image/material extensions (.tga, .jpg, .jpeg, .png, .roq, .dfm).
+// strips known image/material extensions (.tga, .jpg, .jpeg, .png, .ktx2, .roq, .dfm).
 std::string NormalizeStem(std::string_view path);
 
-// Matches a loaded renderer image name (e.g. "textures/yavin/wall.tga",
-// "textures/yavin/wall_ORMS", "textures/yavin/wall_SDR") against a watched
-// VFS image path (e.g. "texture/yavin/wall.png") for hot reload (ENG-14).
+// Matches a loaded renderer image name against a watched VFS image path
+// for hot reload (ENG-14 / MAT-05).
 enum class ImageAliasKind
 {
 	None = 0,
 	Direct,
-	PackedOrms,
-	SdrSpecGloss,
 };
 
 inline ImageAliasKind MatchImageAlias(std::string_view imageName, std::string_view vfsPath)
@@ -167,18 +377,6 @@ inline ImageAliasKind MatchImageAlias(std::string_view imageName, std::string_vi
 	{
 		return ImageAliasKind::Direct;
 	}
-	if (imgStem.size() == targetStem.size() + 5 &&
-		imgStem.compare(0, targetStem.size(), targetStem) == 0 &&
-		imgStem.compare(targetStem.size(), 5, "_orms") == 0)
-	{
-		return ImageAliasKind::PackedOrms;
-	}
-	if (imgStem.size() == targetStem.size() + 4 &&
-		imgStem.compare(0, targetStem.size(), targetStem) == 0 &&
-		imgStem.compare(targetStem.size(), 4, "_sdr") == 0)
-	{
-		return ImageAliasKind::SdrSpecGloss;
-	}
 	return ImageAliasKind::None;
 }
 
@@ -187,25 +385,5 @@ inline ImageAliasKind MatchImageAlias(std::string_view imageName, std::string_vi
 // Returns an empty string if the name is empty, absolute, contains "..", or
 // uses disallowed characters.
 std::string MaterialPath(std::string_view materialName);
-
-// Parses a .dfm text document with strict 2-line header validation:
-//   line 1 MUST be "@version 1"
-//   line 2 MUST be "@kind dfm"
-// Returns false with a diagnostic in `err` on invalid header or malformed
-// stage/end nesting.
-bool Parse(std::string_view text, Document& out, std::string& err);
-
-// Lowers a parsed .dfm document into canonical renderer shader body text
-// (everything inside `{ ... }` for ParseShader in tr_shader.cpp).
-// Unknown directives are skipped with warnings (FMT-MIDDLE / EVO-02).
-// `sourceLabel` is used in warning messages (typically the VFS path).
-bool ToShaderBody(
-	const Document& doc,
-	std::string_view materialName,
-	std::string_view sourceLabel,
-	DefaultLighting lighting,
-	std::string& outBody,
-	std::vector<std::string>& warnings,
-	std::string& err);
 
 } // namespace df3::dfm

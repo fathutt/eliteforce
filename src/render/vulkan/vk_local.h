@@ -408,7 +408,6 @@ the memory is on the card and the write goes straight across the bus.
 
 #define PBR_HAS_NORMALMAP				( 1 )
 #define PBR_HAS_PHYSICALMAP				( 2 )
-#define PBR_HAS_SPECULARMAP				( 4 )
 #define PBR_HAS_DELUXEMAP				( 8 )
 
 #define PHYS_NONE						( 1 )
@@ -420,7 +419,6 @@ the memory is on the card and the write goes straight across the bus.
 #define PHYS_ORMS   					( 64 )	
 #define PHYS_NORMAL   					( 128 )	
 #define PHYS_NORMALHEIGHT				( 256 )	
-#define PHYS_SPECGLOSS					( 512 )	
 
 #define LIGHTDEF_USE_LIGHTMAP			0x0001
 #define LIGHTDEF_USE_LIGHT_VECTOR		0x0002
@@ -456,7 +454,7 @@ typedef struct textureMapType_s {
 } textureMapType_t;
 
 const textureMapType_t textureMapTypes[] = {
-	{ NULL,					"",			{ VK_COMPONENT_SWIZZLE_IDENTITY, VK_COMPONENT_SWIZZLE_IDENTITY, VK_COMPONENT_SWIZZLE_IDENTITY, VK_COMPONENT_SWIZZLE_IDENTITY, } },
+	{ 0,					"",			{ VK_COMPONENT_SWIZZLE_IDENTITY, VK_COMPONENT_SWIZZLE_IDENTITY, VK_COMPONENT_SWIZZLE_IDENTITY, VK_COMPONENT_SWIZZLE_IDENTITY, } },
 #ifdef USE_VK_PBR
 	{ PHYS_RMO,				"_rmo",		{ VK_COMPONENT_SWIZZLE_B, VK_COMPONENT_SWIZZLE_R, VK_COMPONENT_SWIZZLE_G, VK_COMPONENT_SWIZZLE_ONE,	} },
 	{ PHYS_RMOS,			"_rmos",	{ VK_COMPONENT_SWIZZLE_B, VK_COMPONENT_SWIZZLE_R, VK_COMPONENT_SWIZZLE_G, VK_COMPONENT_SWIZZLE_A, } },

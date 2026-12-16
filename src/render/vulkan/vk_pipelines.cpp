@@ -1089,8 +1089,6 @@ VkPipeline vk_create_pipeline( const Vk_Pipeline_Def *def, renderPass_t renderPa
     else if ( def->vk_light_flags & LIGHTDEF_USE_LIGHT_DYNAMIC )
         light = 4;
 
-    const int pbr = def->vk_pbr_flags ? 1 : 0;      // 0: off, 1: on
-
     int vbo = 0;
     if ( def->vbo_ghoul2 )  vbo = 1;
     if ( def->vbo_mdv )     vbo = 2;
@@ -1440,8 +1438,8 @@ VkPipeline vk_create_pipeline( const Vk_Pipeline_Def *def, renderPass_t renderPa
 	    if ( ( def->vk_pbr_flags & PBR_HAS_NORMALMAP ) == 0 )
             frag_spec_data.normal_texture_set = -1;
 
-	    if ( ( def->vk_pbr_flags & PBR_HAS_SPECULARMAP ) == 0 )
-            frag_spec_data.physical_texture_set = -1;
+	    // MAT-05: unified linear metallic-roughness ORM layout (spec-gloss removed).
+        frag_spec_data.physical_texture_set = -1;
 
         if ( !vk.cubemapActive )
             frag_spec_data.env_texture_set = -1;

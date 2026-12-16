@@ -104,52 +104,57 @@ png_compare.write_png_rgb(Path(sys.argv[3]), 32, 32, base)
 
 # Typed .dfm materials (stone PBR room, water, lava, slime).
 cat > "$RUN/data/ja/texture/df3/ref_stone.dfm" <<'EOF'
-@version 1
+@version 2
 @kind dfm
-albedo texture/df3/ref_stone.png
-normal textures/df3/normal.tga
+material {
+  albedo: texture/df3/ref_stone.png
+  normal: textures/df3/normal.tga
+}
 EOF
 
 cat > "$RUN/data/ja/texture/df3/ref_water.dfm" <<'EOF'
-@version 1
+@version 2
 @kind dfm
-surface water
-surface trans
-liquid water
-liquid_clarity 120
-liquid_foam 20
-liquid_refract 20
-stage
-  map texture/df3/liquid_base.png
-  blend src_alpha one_minus_src_alpha
-  rgb_gen identity
-end
+material {
+  surface: water, trans
+  liquid: water
+  liquid_clarity: 120
+  liquid_foam: 20
+  liquid_refract: 20
+  stage0 {
+    map: texture/df3/liquid_base.png
+    blend: src_alpha one_minus_src_alpha
+    rgb: identity
+  }
+}
 EOF
 
 cat > "$RUN/data/ja/texture/df3/ref_lava.dfm" <<'EOF'
-@version 1
+@version 2
 @kind dfm
-surface lava
-surface trans
-liquid lava
-stage
-  map texture/df3/liquid_base.png
-  blend src_alpha one_minus_src_alpha
-  rgb_gen identity
-end
+material {
+  surface: lava, trans
+  liquid: lava
+  stage0 {
+    map: texture/df3/liquid_base.png
+    blend: src_alpha one_minus_src_alpha
+    rgb: identity
+  }
+}
 EOF
 
 cat > "$RUN/data/ja/texture/df3/ref_slime.dfm" <<'EOF'
-@version 1
+@version 2
 @kind dfm
-surface slime
-surface trans
-liquid slime
-stage
-  map texture/df3/liquid_base.png
-  blend src_alpha one_minus_src_alpha
-  rgb_gen identity
-end
+material {
+  surface: slime, trans
+  liquid: slime
+  stage0 {
+    map: texture/df3/liquid_base.png
+    blend: src_alpha one_minus_src_alpha
+    rgb: identity
+  }
+}
 EOF
 
 # Build 5 tiny deterministic zero-retail test DFW maps (+ .dfl):

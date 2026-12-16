@@ -3296,36 +3296,12 @@ qboolean RE_ReloadImageByPath( const char *vfsPath )
 		return qfalse;
 	}
 
-	std::vector<byte> sdrBuf;
 	int reloaded = 0;
 	for ( const MatchedImage &m : matches ) {
 		image_t *img = m.image;
-		byte *uploadSrc = pic;
-
-		if ( m.kind == df3::dfm::ImageAliasKind::SdrSpecGloss ) {
-			const size_t byteCount = (size_t)width * (size_t)height * 4;
-			if ( sdrBuf.size() != byteCount ) {
-				sdrBuf.resize( byteCount );
-				for ( size_t idx = 0; idx < byteCount; idx += 4 ) {
-					const float r = ByteToFloat( pic[idx + 0] );
-					const float g = ByteToFloat( pic[idx + 1] );
-					const float b = ByteToFloat( pic[idx + 2] );
-					const float denom = r + g + b;
-					const float ratio = ( denom > 0.0f )
-						? ( ( sRGBtoRGB( r ) + sRGBtoRGB( g ) + sRGBtoRGB( b ) ) / denom )
-						: 0.0f;
-					sdrBuf[idx + 0] = FloatToByte( r * ratio );
-					sdrBuf[idx + 1] = FloatToByte( g * ratio );
-					sdrBuf[idx + 2] = FloatToByte( b * ratio );
-					sdrBuf[idx + 3] = pic[idx + 3];
-				}
-			}
-			uploadSrc = sdrBuf.data();
-		}
-
 		img->width = width;
 		img->height = height;
-		vk_upload_image( img, uploadSrc );
+		vk_upload_image( img, pic );
 		++reloaded;
 	}
 
@@ -3397,70 +3373,6 @@ image_t *R_FindImageFile( const char *name, imgFlags_t flags, uint32_t type ){
         return R_ImagePipeLoad( name, flags, type );
 }
 
-image_t *R_BuildSDRSpecGlossImage(shaderStage_t *stage, const char *specImageName, imgFlags_t flags)
-{
-	char	sdrName[MAX_QPATH];
-	int		specWidth, specHeight;
-	byte	*specPic;
-	image_t *image;
-
-	if ( !specImageName )
-		return NULL;
-
-	COM_StripExtension( specImageName, sdrName, sizeof(sdrName) );
-	Q_strcat( sdrName, sizeof(sdrName), "_SDR" );
-
-	//
-	// see if the image is already loaded
-	//
-	image = R_GetLoadedImage( sdrName, flags );
-	if ( image != NULL )
-		return image;
-
-	R_LoadImage( specImageName, &specPic, &specWidth, &specHeight );
-	if (specPic == NULL)
-		return NULL;
-
-	byte *sdrSpecPic = (byte *)R_Hunk_AllocateTempMemory(sizeof(unsigned) * specWidth * specHeight);
-	vec3_t currentColor;
-	for ( int i = 0; i < specWidth * specHeight * 4; i += 4 )
-	{
-		currentColor[0] = ByteToFloat(specPic[i + 0]);
-		currentColor[1] = ByteToFloat(specPic[i + 1]);
-		currentColor[2] = ByteToFloat(specPic[i + 2]);
-
-		// THE THIRD TERM IS BLUE, and it used to be green twice.
-		//
-		// A copy-paste, and it hides well: the two sums are only different when
-		// green and blue are different, so a neutral specular map - which most
-		// of them are - comes out identical either way, and so does anything
-		// where the two happen to match. It is the tinted ones that move, and
-		// they are exactly the ones the map exists for. Measured on this
-		// arithmetic:
-		//
-		//   input             correct         with the typo
-		//   gold  255,215,60  212,178,50      255,244,68     up to 66 too bright
-		//   copper 184,115,51  92,57,25       110,69,31
-		//   blue   60,90,200   32,48,106      11,16,36       up to 70 too dark
-		//   neutral 128        55,55,55       55,55,55       no difference
-		//
-		// This path runs for every material that says specMap or specularMap,
-		// which is the keyword the community PBR packs use.
-		float ratio = 
-			(sRGBtoRGB(currentColor[0]) + sRGBtoRGB(currentColor[1]) + sRGBtoRGB(currentColor[2])) /
-			(currentColor[0] + currentColor[1] + currentColor[2]);
-
-		sdrSpecPic[i + 0] = FloatToByte(currentColor[0] * ratio);
-		sdrSpecPic[i + 1] = FloatToByte(currentColor[1] * ratio);
-		sdrSpecPic[i + 2] = FloatToByte(currentColor[2] * ratio);
-		sdrSpecPic[i + 3] = specPic[i + 3];
-	}
-	R_ImageFreePixels( specPic );
-
-	// Roughness, metalness and occlusion are numbers too.
-	return R_CreateImage( sdrName, sdrSpecPic, specWidth, specHeight, flags | IMGFLAG_LINEAR, 0, stage->physicalMapType );
-}
-
 qboolean vk_create_normal_texture( shaderStage_t *stage, const char *name, imgFlags_t flags )
 {
 	switch ( stage->normalMapType ) {
@@ -3493,12 +3405,7 @@ qboolean vk_create_normal_texture( shaderStage_t *stage, const char *name, imgFl
 
 qboolean vk_create_phyisical_texture( shaderStage_t *stage, const char *name, imgFlags_t flags )
 {
-	char	packedName[MAX_QPATH];
-	int		packedWidth, packedHeight;
-	byte	*packedPic;
-	image_t *image;
-
-	if ( !name ) 
+	if ( !name || !name[0] )
 		return qfalse;
 
 	switch ( stage->physicalMapType ) {
@@ -3509,18 +3416,14 @@ qboolean vk_create_phyisical_texture( shaderStage_t *stage, const char *name, im
 		case PHYS_ORM:
 		case PHYS_ORMS:
 			break;
-		case PHYS_SPECGLOSS:
-		{
-			stage->physicalMap = R_BuildSDRSpecGlossImage( stage, name, flags );
-			stage->vk_pbr_flags |= PBR_HAS_SPECULARMAP;
-			return qtrue;
-		}
 		default:
 			return qfalse;
 	}
 
-	R_LoadImage( name, &packedPic, &packedWidth, &packedHeight );
-	if ( packedPic == NULL )
+	// MAT-05: load linear ORM/RMO physical maps directly through the async image
+	// pipeline using Vulkan ImageView swizzle instead of synchronous CPU repacking.
+	stage->physicalMap = R_FindImageFile( name, flags | IMGFLAG_LINEAR, stage->physicalMapType );
+	if ( !stage->physicalMap )
 		return qfalse;
 
 	switch ( stage->physicalMapType )
@@ -3531,29 +3434,13 @@ qboolean vk_create_phyisical_texture( shaderStage_t *stage, const char *name, im
 			stage->specularScale[1] = 1.0f;	// Don't scale base specular
 			break;
 		default:
-			stage->specularScale[1] = 0.5f; // Basespecular is assumed to be 0.04 and shader assumes 0.08
+			stage->specularScale[1] = 0.5f; // Base dielectric F0 = 0.04 (shader base 0.08)
 			break;
 	}
 
-	// Don't scale occlusion, roughness and metalness 
-	// currently unused
 	stage->specularScale[0] =
 	stage->specularScale[2] =
 	stage->specularScale[3] = 1.0f;
-
-	COM_StripExtension( name, packedName, sizeof(packedName) );
-	Q_strcat( packedName, sizeof(packedName), "_ORMS" );
-
-	//
-	// see if the image is already loaded
-	//
-	image = R_GetLoadedImage( packedName, flags );
-	if ( image != NULL )
-		stage->physicalMap = image;
-	else
-		stage->physicalMap = R_CreateImage( packedName, packedPic, packedWidth, packedHeight, flags | IMGFLAG_LINEAR, 0, stage->physicalMapType );
-
-	R_ImageFreePixels( packedPic );
 
 	stage->vk_pbr_flags |= PBR_HAS_PHYSICALMAP;
 	return qtrue;
