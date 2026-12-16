@@ -81,6 +81,7 @@ set(RDVulkanFiles
 	"${SrcDir}/render/vulkan/tr_light.cpp"
 	"${SrcDir}/render/vulkan/tr_heightfield.h"
 	"${SrcDir}/render/vulkan/tr_local.h"
+	"${SrcDir}/render/vulkan/tr_depth_proj.h"
 	"${SrcDir}/render/vulkan/tr_main.cpp"
 	"${SrcDir}/render/vulkan/tr_mesh2d.cpp"
 	"${SrcDir}/render/vulkan/tr_marks.cpp"

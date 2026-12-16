@@ -23,10 +23,13 @@ layout(location = 0) out vec4 out_color;
 
 float LinearDepth( float rawD )
 {
-	if ( rawD >= 0.99995 || depthC == 0.0 ) {
+	// RG-30: Reversed-Z depth runs 1.0 (near) -> 0.0 (far/sky).
+	// Cleared sky depth is exact 0.0; keep threshold at 0.0 so distant objects
+	// at 50000u (rawD ~ 1.9e-5 in float32) are not misclassified as sky.
+	if ( rawD <= 0.0 || depthC == 0.0 ) {
 		return 100000.0;
 	}
-	return abs( depthC / max( abs( rawD + depthB ), 1e-6 ) );
+	return abs( depthC / max( abs( rawD + depthB ), 1e-7 ) );
 }
 
 void main()
@@ -40,9 +43,10 @@ void main()
 	float d1 = texture( scene_depth, tex_coord + vec2(  h.x, -h.y ) ).r;
 	float d2 = texture( scene_depth, tex_coord + vec2( -h.x,  h.y ) ).r;
 	float d3 = texture( scene_depth, tex_coord + vec2(  h.x,  h.y ) ).r;
-	float dMin = min( min( d0, d1 ), min( d2, d3 ) );
+	// RG-30: In Reversed-Z (1 near, 0 far), the nearest surface has the LARGEST raw depth.
+	float dNear = max( max( d0, d1 ), max( d2, d3 ) );
 
-	float dist = LinearDepth( dMin );
+	float dist = LinearDepth( dNear );
 
 	// CAM-04: Optical thin-lens CoC with an explicit sharp focal band around focusDist.
 	// Within +/- focusRange*0.5, CoC is strictly zero (100% sharp subject). Beyond the band,

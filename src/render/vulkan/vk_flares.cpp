@@ -132,7 +132,6 @@ This is called at surface tesselation time
 ==================
 */
 void RB_AddFlare( void *surface, int fogNum, vec3_t point, vec3_t color, vec3_t normal ) {
-	int				i;
 	flare_t			*f;
 	vec3_t			local;
 	float			d = 1.0f;
@@ -155,11 +154,11 @@ void RB_AddFlare( void *surface, int fogNum, vec3_t point, vec3_t color, vec3_t 
 	R_TransformModelToClip(point, backEnd.ori.modelViewMatrix, 
 		backEnd.viewParms.projectionMatrix, eye, clip);
 
-	// check to see if the point is completely off screen
-	for (i = 0; i < 3; i++) {
-		if (clip[i] >= clip[3] || clip[i] <= -clip[3]) {
-			return;
-		}
+	// check to see if the point is completely off screen (Vulkan [0..1] Reversed-Z clip Z)
+	if (clip[0] >= clip[3] || clip[0] <= -clip[3]
+		|| clip[1] >= clip[3] || clip[1] <= -clip[3]
+		|| clip[2] <= 0.0f || clip[2] >= clip[3]) {
+		return;
 	}
 
 	R_TransformClipToWindow(clip, &backEnd.viewParms, normalized, window);

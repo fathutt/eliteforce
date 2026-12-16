@@ -98,7 +98,7 @@ vec3 view_position( vec2 pixel, vec2 inv_size )
     // is exactly zero, and the length test below discards it.
     vec2 texel = floor( pixel );
     float depth = texelFetch( depth_texture, ivec2( texel ), 0 ).r;
-    float z = pc.depthC / ( depth + pc.depthB );
+    float z = pc.depthC / max( depth + pc.depthB, 1e-6 );
 
     vec2 ndc = ( texel + 0.5 ) * inv_size * 2.0 - 1.0;
 
@@ -162,7 +162,6 @@ void main()
     vec2 pixel = ( floor( gl_FragCoord.xy ) + 0.5 ) * pc.scale;
 
     float depth = texelFetch( depth_texture, ivec2( pixel ), 0 ).r;
-    vec3 p = view_position( pixel, inv_size );
 
     // NOTHING WAS DRAWN HERE. The depth buffer holds its clear value, the
     // reconstruction gives a distance at the far plane, and a horizon search
@@ -173,6 +172,8 @@ void main()
         out_ao = vec2( 1.0, 0.0 );
         return;
     }
+
+    vec3 p = view_position( pixel, inv_size );
 
     vec3 n = view_normal( p, pixel, inv_size );
     vec3 v = normalize( -p );

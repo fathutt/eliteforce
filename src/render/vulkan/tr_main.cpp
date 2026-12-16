@@ -24,6 +24,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // tr_main.c -- main control flow for each frame
 
 #include "tr_local.h"
+#include "tr_depth_proj.h"
 #include "tr_dfw.h"
 #include "../../core/profile.h"
 #include "tr_dfo.h"
@@ -653,10 +654,9 @@ static void R_SetFarClip( void )
 
 	//tr.viewParms.zFar = sqrt(farthestCornerDistance);
 
-	// Bring in the zFar to the distanceCull distance
-	// The sky renders at zFar so need to move it out a little
-	// ...and make sure there is a minimum zfar to prevent problems
-	tr.viewParms.zFar = Com_Clamp(2048.0f, tr.distanceCull * (1.732), sqrtf(farthestCornerDistance));
+	// RG-30: float32 Reversed-Z preserves near precision even at 65536u+, so
+	// large stitched M10 levels and space scenes do not clip at 10k units.
+	tr.viewParms.zFar = df3::depth::SelectFarClip(sqrtf(farthestCornerDistance), tr.distanceCull);
 }
 
 /*
@@ -782,8 +782,7 @@ static void R_SetupProjectionZ( viewParms_t *dest ) {
 
 	dest->projectionMatrix[2] = 0;
 	dest->projectionMatrix[6] = 0;
-	dest->projectionMatrix[10] = zNear / depth;
-	dest->projectionMatrix[14] = zFar * zNear / depth;
+	df3::depth::BuildReversedZProjection(zNear, zFar, dest->projectionMatrix[10], dest->projectionMatrix[14]);
 
 	if (dest->portalView != PV_NONE)
 	{

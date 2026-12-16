@@ -213,6 +213,13 @@ df3_add_cxx_test(vk_pipeline_key_test ASAN CXX_STD 20
 		"${CMAKE_SOURCE_DIR}/src"
 )
 
+df3_add_cxx_test(reversed_z_test ASAN CXX_STD 20
+	SOURCES
+		reversed_z_test.cpp
+	INCLUDES
+		"${CMAKE_SOURCE_DIR}"
+)
+
 df3_add_cxx_test(shader_pak_test ASAN_NOWERROR CXX_STD 20
 	SOURCES
 		shader_pak_test.cpp

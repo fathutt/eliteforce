@@ -606,10 +606,10 @@ typedef struct vk_storage_buffer_s {
 } vk_storage_buffer_t;
 
 typedef enum {
-	DEPTH_RANGE_NORMAL, // [0..1]
-	DEPTH_RANGE_ZERO, // [0..0]
-	DEPTH_RANGE_ONE, // [1..1]
-	DEPTH_RANGE_WEAPON, // [0..0.3]
+	DEPTH_RANGE_NORMAL, // [0..1] (reversed: 1 near, 0 far)
+	DEPTH_RANGE_ZERO,   // [1..1] (reversed near plane)
+	DEPTH_RANGE_ONE,    // [0..0] (reversed far plane / sky)
+	DEPTH_RANGE_WEAPON, // [0.7..1.0] (reversed first-person weapon)
 	DEPTH_RANGE_COUNT
 } Vk_Depth_Range;
 
