@@ -267,7 +267,7 @@ fi
 # smokesan needs the sanitized build to exist first.
 BUILD_STAGES=( sanitizers debug smokesan )
 
-LANE_STAGES=( policy release windows tests smoke smokedebug smokenoqueue smokelightvolume smoketonemap smokeshadowmap smokewide smokejo smokesave smokejosave smokereplay smokejoreplay smokeskin smokeskinshift smokelightmap smokehdrlightmap smokegamecmd smokecloud smokemapent smokemenumodel smokemenulight smokepbrchar smokevidrestart smokebloom smokescene smokeao smokevsync smokeresize smokemsaa smokedglow smokepicmip smokecubemap smokealltargets smokedebugviews smokerml smokermlmenu smokermlsettings smokejormlsettings smokefrontmenu smokedatapad smokeicons smokegoggles smokeshield smokescripta smokescriptb smokejoscripta smokejoscriptb smokenav smoketurn smokeminlight smokegridhot smokesun smokelimbs smokejolimbs smokecutscene smokejocutscene smokeskyclouds smokeshipsky smokebackdrop smokesaveleak smokelevelreset smokejolevelreset smokeerrdrop smokejoerrdrop smokeselect smokevertcolor smokemanifest smokenomanifest smokesdlkey smokeconfig smokeoverride smokeoverrideloose smokeoverrideearly smokeoverrideswapped smokesuffixmap smokesuffixnone smoketransparency smokecluster smokeprofile smokesoftparticles smokewater smokewatersoftoff smokewatersky smokewatermirror smokewaterstages smokewaterfall smokewatersteep smokestrings smokeuiloc smokeweather smoketcmod smokedeform smokephys smokephysshaded smokepak smokedfwgeo smokeretailfree smokereference cmake4 internallibs internalpak internalimages move prepass fog noassets )
+LANE_STAGES=( policy release windows tests smoke smokedebug smokenoqueue smokelightvolume smoketonemap smokeshadowmap smokewide smokejo smokesave smokejosave smokereplay smokejoreplay smokeskin smokeskinshift smokelightmap smokehdrlightmap smokegamecmd smokecloud smokemapent smokemenumodel smokemenulight smokepbrchar smokevidrestart smokebloom smokescene smokeao smokevsync smokeresize smokemsaa smokepicmip smokecubemap smokealltargets smokedebugviews smokerml smokermlmenu smokermlsettings smokejormlsettings smokefrontmenu smokedatapad smokeicons smokegoggles smokeshield smokescripta smokescriptb smokejoscripta smokejoscriptb smokenav smoketurn smokeminlight smokegridhot smokesun smokelimbs smokejolimbs smokecutscene smokejocutscene smokeskyclouds smokeshipsky smokebackdrop smokesaveleak smokelevelreset smokejolevelreset smokeerrdrop smokejoerrdrop smokeselect smokevertcolor smokemanifest smokenomanifest smokesdlkey smokeconfig smokeoverride smokeoverrideloose smokeoverrideearly smokeoverrideswapped smokesuffixmap smokesuffixnone smoketransparency smokecluster smokeprofile smokesoftparticles smokewater smokewatersoftoff smokewatersky smokewatermirror smokewaterstages smokewaterfall smokewatersteep smokestrings smokeuiloc smokeweather smoketcmod smokedeform smokephys smokephysshaded smokepak smokedfwgeo smokeretailfree smokereference cmake4 internallibs internalpak internalimages move prepass fog noassets )
 
 # A SLICE OF THE LANES, for a machine that has more than one of itself.
 #
@@ -2209,35 +2209,6 @@ stage_smokeresize() {
 stage_smokemsaa() {
     DF3_SMOKE_MSAA=1 \
     DF3_SMOKE_DISPLAY="${DF3_SMOKE_MSAA_DISPLAY:-:75}" \
-        bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
-}
-
-# Dynamic glow changed while the game runs, which finishes the TARGETS rung.
-#
-# Same machinery as the sample count above: vk.dglowActive decides whether the
-# extract target, its multisample twin and the whole blur chain exist, and
-# therefore whether the render passes naming them and the pipelines built
-# against those passes exist. All three are rebuilt.
-#
-# The lane found a real defect on its first run, and it was not in the rung.
-# vk_init_descriptors allocates the glow descriptor sets only if the effect was
-# on when it ran - and it runs once, from vk_initialize. Turning glow on
-# afterwards left an array of VK_NULL_HANDLE for
-# vk_update_attachment_descriptors to write into: a segfault, inside the
-# validation layer, during vk_restart_swapchain. They are allocated
-# unconditionally now; the pool was already sized for them.
-#
-# Bloom, refraction and the cubemap are allocated the same conditional way and
-# will need the same line when they get rungs.
-#
-# Two of these cvars are not in the rung and it is not an oversight: nothing in
-# this renderer reads r_DynamicGlowWidth or r_DynamicGlowHeight. The glow
-# targets are sized from gls.captureWidth. Both were CVAR_LATCH, which charged a
-# video restart to apply a value nobody would then read; they are not latched
-# any more.
-stage_smokedglow() {
-    DF3_SMOKE_DGLOW=1 \
-    DF3_SMOKE_DISPLAY="${DF3_SMOKE_DGLOW_DISPLAY:-:70}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 

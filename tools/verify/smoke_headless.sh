@@ -2257,29 +2257,6 @@ fi
 # therefore whether the render passes naming them and the pipelines built
 # against those passes exist. All three have to be rebuilt.
 #
-# The observable is the renderer's own line, "dynamic glow: on" / "off",
-# printed once per initialisation, exactly like "MSAA: this device allows ...". A
-# picture cannot carry this on the bench: the fixture has no glow-marked
-# surfaces, so the effect is a black extract blurred into nothing, which is what
-# it also looks like when the setting never arrived.
-#
-# On and then back to off, so the run ends where every other lane's does.
-if [ "${DF3_SMOKE_DGLOW:-0}" = "1" ]; then
-    {
-        echo "wait 5"
-        echo "set r_DynamicGlow 1"
-        echo "wait 20"
-        echo "screenshot_tga df3_dglow_on"
-        echo "wait 5"
-        echo "set r_DynamicGlow 0"
-        echo "wait 20"
-        echo "screenshot_tga df3_dglow_off"
-        echo "wait 5"
-    } > "$RUN_DATA/df3_dglow.cfg"
-
-    INMAP_STEP+=( +exec df3_dglow.cfg +wait 70 )
-fi
-
 # Bloom switched on and off in a running game, which used to cost a video
 # restart.
 #
@@ -5871,7 +5848,7 @@ if [ "${DF3_SMOKE_NO_UPLOAD_QUEUE:-0}" = "1" ]; then
     SET_STEP+=( +set r_uploadQueue 0 )
 fi
 if [ "${DF3_SMOKE_ALLTARGETS:-0}" = "1" ]; then
-    SET_STEP+=( +set r_bloom 1 +set r_DynamicGlow 1 +set r_ext_supersample 1
+    SET_STEP+=( +set r_bloom 1 +set r_ext_supersample 1
                 +set r_cubeMapping 1 +set r_softParticles 1 )
 fi
 
@@ -10333,25 +10310,6 @@ throughout; the reload is applying picmip to an image whose shader opted out"
     done
 fi
 
-if [ "${DF3_SMOKE_DGLOW:-0}" = "1" ]; then
-    require 'Wrote screenshots/df3_dglow_on.tga'
-    require 'Wrote screenshots/df3_dglow_off.tga'
-
-    on=$( grep -c 'dynamic glow: on' "$RUN/run.log" || true )
-    off=$( grep -c 'dynamic glow: off' "$RUN/run.log" || true )
-
-    if [ "$on" -lt 1 ]; then
-        report "r_DynamicGlow 1 did not reach the renderer: no run reported \
-\"dynamic glow: on\". The attachments the glow passes name are created from \
-vk.dglowActive, so a change that does not rebuild them changes nothing"
-    fi
-
-    if [ "$off" -lt 2 ]; then
-        report "\"dynamic glow: off\" was reported $off time(s) and should be \
-twice - once at startup and once on the way back"
-    fi
-fi
-
 if [ "${DF3_SMOKE_BLOOM:-0}" = "1" ]; then
     require 'Wrote screenshots/df3_bloom_off.tga'
     require 'Wrote screenshots/df3_bloom_on.tga'
@@ -11502,12 +11460,10 @@ fi
 # that says "it worked" without saying how close it came is a ceiling nobody
 # notices approaching - and this one was reached from below, by two cvars.
 if [ "${DF3_SMOKE_ALLTARGETS:-0}" = "1" ]; then
-    # Thirty-seven since the occlusion term arrived: it takes one attachment
-    # and its blur takes another, and neither was in the count when they were
-    # written - which this lane found by the renderer refusing to start. The
-    # number is spelled out here on purpose, so that raising the ceiling is a
-    # change somebody had to make twice.
-    require 'attachment(s), the pool holds 37'
+    # Twenty-five since FX-08 (5-mip bloom), FX-03 (+2 DoF) and RG-29 (-10
+    # dynamic glow attachments). The number is spelled out here on purpose, so
+    # that changing the ceiling is a change somebody has to make twice.
+    require 'attachment(s), the pool holds 25'
 fi
 
 # A DOCUMENT REACHED THE FRAME.

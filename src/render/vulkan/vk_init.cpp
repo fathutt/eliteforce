@@ -190,21 +190,6 @@ void vk_set_bloom( void )
 	CL_RefPrintf( PRINT_ALL, "bloom: %s\n", vk.bloomActive ? "on" : "off" );
 }
 
-void vk_set_dynamic_glow( void )
-{
-	const qboolean wanted = r_DynamicGlow->integer ? qtrue : qfalse;
-	const qboolean capable = glConfig.maxActiveTextures >= 4 ? qtrue : qfalse;
-
-	vk.dglowActive = ( wanted && capable ) ? qtrue : qfalse;
-
-	if ( wanted && !capable ) {
-		CL_RefPrintf( PRINT_ALL, "dynamic glow: off - this device reports %i "
-			"active texture unit(s) and it needs four\n", glConfig.maxActiveTextures );
-	} else {
-		CL_RefPrintf( PRINT_ALL, "dynamic glow: %s\n", vk.dglowActive ? "on" : "off" );
-	}
-}
-
 /*
 ================
 vk_ao_size
@@ -1498,9 +1483,6 @@ void vk_initialize( void )
 	vk_set_ao();
 		
 	vk_set_bloom();
-
-	// Dynamic glow
-	vk_set_dynamic_glow();
 
 	// Which fog fragment shaders get built: the exponential ones unless the user
 	// asked for the legacy path outright.

@@ -100,10 +100,6 @@ cvar_t	*r_ext_texture_env_add;
 cvar_t	*r_ext_texture_filter_anisotropic;
 
 
-cvar_t	*r_DynamicGlow;
-cvar_t	*r_DynamicGlowAllStages;
-cvar_t	*r_DynamicGlowIntensity;
-
 cvar_t	*r_smartpicmip;
 cvar_t	*r_imagePipe;
 cvar_t	*r_imageThreads;
@@ -1380,10 +1376,6 @@ void R_Register( void )
 		// the attachments, the render passes and the pipelines against the answer -
 		// the TARGETS rung, the same one multisampling uses. The device survives,
 		// the textures survive, and the level is not reloaded.
-		{ &r_DynamicGlow, "r_DynamicGlow", "0", CVAR_ARCHIVE_ND, "Enable dynamic glow effect" },
-		{ &r_DynamicGlowAllStages, "r_DynamicGlowAllStages", "0", CVAR_ARCHIVE_ND|CVAR_LATCH,
-			"In Vanilla certain glow stages are skipped, render those anyway" },
-		{ &r_DynamicGlowIntensity, "r_DynamicGlowIntensity", "1.13f", CVAR_ARCHIVE_ND, "glow blend strength: value minus 1, clamped 0.01 to 4, becomes bloom intensity" },
 		// The TEXTURES rung. None of these is latched any more: RE_BeginFrame
 		// notices them and calls R_ReloadImages, which reads every file-backed
 		// texture from disk again and uploads it with the settings in force now.
@@ -2020,7 +2012,6 @@ void R_Register( void )
 	// watches for a change: the video mode group drives vid_restart, the texture
 	// group drives a texture reload. Left set, every one of them would fire once
 	// on the first frame of every run.
-	r_DynamicGlow->modified = qfalse;
 	r_swapIntervalRenderer->modified = qfalse;
 	r_modeRenderer->modified = qfalse;
 	r_fullscreenRenderer->modified = qfalse;

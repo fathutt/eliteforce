@@ -4954,15 +4954,6 @@ static int CollapseMultitexture( unsigned int st0bits, shaderStage_t *st0, shade
 		}
 	}
 
-	// in case this makes sense: ..
-	// vanilla only collapses first 2 stages and skips non matching color gen ..
-	// so, if the first shader stage is not glow but the second stage is and has matching color gen, disable glow stage
-	if ( !r_DynamicGlowAllStages->integer 
-		&& firstStage && !st0->mtEnv && !nonIdenticalColors && !st0->glow && st1->glow )
-	{
-			st1->glow = st1->bundle[0].glow = false;
-	}
-
 	if (nonIdenticalColors)
 	{
 		switch (mtEnv)

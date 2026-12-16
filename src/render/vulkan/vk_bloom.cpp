@@ -22,7 +22,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "tr_local.h"
-#include "vk_blur_graph.h"
+#include "rg_execute.h"
 #include "vk_device_pick.h"
 #include "vk_draw_state.h"
 #include "vk_hdr_analysis.h"
@@ -31,7 +31,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 /*
 FX-08: CoD:AW 5-mip bloom pyramid (extract to 1/2, 4x 13-tap downsample with
 Karis average on mip 0 -> 1, 4x additive 3x3 tent upsample back to mip 0) on
-the render graph (RG-01, RG-12). Dynamic glow keeps its own vkBlurGraph.
+the render graph (RG-01, RG-12).
 */
 namespace {
 

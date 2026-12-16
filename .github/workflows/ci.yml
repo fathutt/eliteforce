@@ -706,13 +706,6 @@ jobs:
           DF3_SMOKE_TIMEOUT: '900'
         run: bash tools/verify/smoke_headless.sh build
 
-      - name: Dynamic glow changed without a restart
-        env:
-          DF3_SMOKE_DGLOW: '1'
-          DF3_SMOKE_DISPLAY: ':75'
-          DF3_SMOKE_TIMEOUT: '900'
-        run: bash tools/verify/smoke_headless.sh build
-
       # The TEXTURES rung: picmip changed at runtime re-uploads every
       # file-backed texture, and a shader that opted out with nopicmip still
       # opts out.

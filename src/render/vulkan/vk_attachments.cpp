@@ -76,7 +76,6 @@ typedef struct vk_attach_desc_s {
 enum {
     VK_ISLAND_NONE = -1,
     VK_ISLAND_BLOOM,
-    VK_ISLAND_GLOW,
     VK_ISLAND_TONEMAP,
     VK_ISLAND_SCENE_COPY,
     VK_ISLAND_REFRACTION,
@@ -507,33 +506,6 @@ void vk_create_attachments( void )
         usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
     }
 
-    if( vk.dglowActive ){
-        uint32_t width = MAX( 1u, (uint32_t)gls.captureWidth );
-        uint32_t height = MAX( 1u, (uint32_t)gls.captureHeight );
-
-        s_island = VK_ISLAND_GLOW;
-
-        create_color_attachment( width, height, VK_SAMPLE_COUNT_1_BIT, vk.color_format,
-            usage, &vk.dglow_image[0], &vk.dglow_image_view[0], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, qfalse, 0 );
-
-        if( vk.msaaActive ){
-            create_color_attachment( width, height, (VkSampleCountFlagBits)vkSamples, vk.color_format,
-            usage, &vk.dglow_msaa_image, &vk.dglow_msaa_image_view, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, qfalse, 0 );          
-        }
-
-        for ( i = 1; i < ARRAY_LEN(vk.dglow_image); i += 2 ) {
-            width = MAX( 1u, width / 2 );
-            height = MAX( 1u, height / 2 );
-            create_color_attachment( width, height, VK_SAMPLE_COUNT_1_BIT, vk.color_format,
-                usage, &vk.dglow_image[i + 0], &vk.dglow_image_view[i + 0], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, qfalse, 0 );
-
-            create_color_attachment( width, height, VK_SAMPLE_COUNT_1_BIT, vk.color_format,
-                usage, &vk.dglow_image[i + 1], &vk.dglow_image_view[i + 1], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, qfalse, 0 );
-        }
-
-        s_island = VK_ISLAND_NONE;
-    }
-
         // post-processing / msaa-resolve
         create_color_attachment( glConfig.vidWidth, glConfig.vidHeight, VK_SAMPLE_COUNT_1_BIT, vk.color_format,
            usage | VK_IMAGE_USAGE_TRANSFER_SRC_BIT, &vk.color_image, &vk.color_image_view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, qfalse, 0 );
@@ -718,7 +690,7 @@ void vk_create_attachments( void )
         // wanted by ambient occlusion as well, and it wants it without the
         // colour copy beside it.
         const qboolean copyDepth = vk.sceneDepthActive;
-        const qboolean transient = ( copyDepth || ( vk.fboActive && ( vk.bloomActive || vk.dglowActive ) ) ) ? qfalse : qtrue;
+        const qboolean transient = ( copyDepth || ( vk.fboActive && vk.bloomActive ) ) ? qfalse : qtrue;
 
         create_depth_attachment( glConfig.vidWidth, glConfig.vidHeight, (VkSampleCountFlagBits)vkSamples,
             &vk.depth_image, &vk.depth_image_view, transient, copyDepth );
@@ -818,14 +790,6 @@ void vk_create_attachments( void )
         VK_SET_OBJECT_NAME( vk.bloom_image[i], va("bloom attachment %i", i), VK_DEBUG_REPORT_OBJECT_TYPE_IMAGE_EXT );
         VK_SET_OBJECT_NAME( vk.bloom_image_view[i], va("bloom attachment %i", i), VK_DEBUG_REPORT_OBJECT_TYPE_IMAGE_VIEW_EXT );
     }
-
-    for ( i = 0; i < ARRAY_LEN(vk.dglow_image); i++ )
-    {
-        VK_SET_OBJECT_NAME( vk.dglow_image[i], va("dglow attachment %i", i), VK_DEBUG_REPORT_OBJECT_TYPE_IMAGE_EXT );
-        VK_SET_OBJECT_NAME( vk.dglow_image_view[i], va("dglow attachment view %i", i), VK_DEBUG_REPORT_OBJECT_TYPE_IMAGE_VIEW_EXT );
-    }
-    VK_SET_OBJECT_NAME( vk.dglow_msaa_image, "msaa dglow attachment %i", VK_DEBUG_REPORT_OBJECT_TYPE_IMAGE_EXT );
-    VK_SET_OBJECT_NAME( vk.dglow_msaa_image_view, "msaa dglow attachment view %i", VK_DEBUG_REPORT_OBJECT_TYPE_IMAGE_VIEW_EXT );
 
 #ifdef VK_PBR_BRDFLUT
     VK_SET_OBJECT_NAME( vk.brdflut_image, "brdf lut image", VK_DEBUG_REPORT_OBJECT_TYPE_IMAGE_EXT );
@@ -1034,23 +998,6 @@ void vk_destroy_attachments( void )
         vkDestroyImageView(vk.device, vk.capture.image_view, NULL);
         vk.capture.image = VK_NULL_HANDLE;
         vk.capture.image_view = VK_NULL_HANDLE;
-    }
-
-    // dynamic glow
-    if ( vk.dglow_image[0] ) {
-        for ( i = 0; i < ARRAY_LEN(vk.dglow_image); i++ ) {
-            vkDestroyImage( vk.device, vk.dglow_image[i], NULL );
-            vkDestroyImageView( vk.device, vk.dglow_image_view[i], NULL );
-            vk.dglow_image[i] = VK_NULL_HANDLE;
-            vk.dglow_image_view[i] = VK_NULL_HANDLE;
-        }
-    }
-
-    if ( vk.dglow_msaa_image_view ) {
-        vkDestroyImage(vk.device, vk.dglow_msaa_image, NULL);
-        vkDestroyImageView(vk.device, vk.dglow_msaa_image_view, NULL);
-        vk.dglow_msaa_image = VK_NULL_HANDLE;
-        vk.dglow_msaa_image_view = VK_NULL_HANDLE;
     }
 
 #ifdef VK_PBR_BRDFLUT

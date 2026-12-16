@@ -64,8 +64,6 @@ static uiOption_t ui_options[] = {
 		"Effects",		qfalse },
 	{ "r_bloom",			"bloom",			"0 1",			"off on",
 		"Effects",		qfalse },
-	{ "r_DynamicGlow",		"dynamic glow",		"0 1",			"off on",
-		"Effects",		qfalse },
 	// The two halves of what a water surface reflects, and they are separate
 	// rows because they fail differently. The sky is the fallback and covers
 	// most of a river; the march covers what the sky cannot - a bank, a rock,

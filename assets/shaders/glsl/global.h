@@ -401,7 +401,8 @@ STRUCT (
 		// inverting.
 		VEC4				( viewDepth )
 		// softParticleNear: x how many units in front of the eye a surface is
-		// fully faded out (zero means that half is off), y z w unused.
+		// fully faded out (zero means that half is off), y AO frame scale,
+		// z HDR emissive glow scale for glow stages (RG-29; zero means 1x), w unused.
 		//
 		// The near half of the same effect and a separate number on purpose:
 		// the far fade is measured in the gap between two surfaces and the near

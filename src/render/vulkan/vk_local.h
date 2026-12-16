@@ -297,8 +297,6 @@ constexpr VkAccessFlags2 VK_ISLAND_SRC_ACCESS =
 #define MAX_ATTACHMENTS_IN_POOL			( \
 	VK_NUM_BLOOM_MIPS +				/* bloom: 5-mip CoD:AW downsample/upsample pyramid (FX-08) */ \
 	2 +									/* dof: half-res CoC and disc bokeh buffers (FX-03) */ \
-	( 1 + VK_NUM_BLUR_PASSES * 2 ) +	/* dynamic glow: the same chain again */ \
-	1 +									/* the multisampled image dynamic glow extracts from */ \
 	2 +									/* cubemap colour and depth */ \
 	1 +									/* brdf lookup table */ \
 	2 +									/* tone map target and its luminance chain */ \
@@ -619,7 +617,6 @@ typedef enum {
 	RENDER_PASS_MAIN = 0,
 	RENDER_PASS_SCREENMAP,
 	RENDER_PASS_POST_BLEND,
-	RENDER_PASS_DGLOW,
 	RENDER_PASS_CUBEMAP,
 	RENDER_PASS_REFRACTION,
 
@@ -1047,7 +1044,6 @@ typedef struct {
 
 	VkDescriptorSet	color_descriptor;
 	VkDescriptorSet bloom_image_descriptor[VK_NUM_BLOOM_MIPS];
-	VkDescriptorSet dglow_image_descriptor[1 + VK_NUM_BLUR_PASSES * 2];
 	
 	VkImage			depth_image;
 	VkImageView		depth_image_view;
@@ -1106,11 +1102,6 @@ typedef struct {
 		uint32_t		height;
 	} dof;
 	qboolean		dofActive;
-
-	VkImage			dglow_image[1 + VK_NUM_BLUR_PASSES * 2];
-	VkImageView		dglow_image_view[1 + VK_NUM_BLUR_PASSES * 2];
-	VkImage			dglow_msaa_image;
-	VkImageView		dglow_msaa_image_view;
 
 #ifdef VK_PBR_BRDFLUT
 	VkImage			brdflut_image;
@@ -1412,8 +1403,6 @@ typedef struct {
 	VkPipeline dof_bokeh_pipeline;
 	VkPipeline dof_composite_pipeline;
 	VkPipeline capture_pipeline;
-	VkPipeline dglow_blur_pipeline[VK_NUM_BLUR_PASSES * 2]; // horizontal & vertical pairs
-	VkPipeline dglow_blend_pipeline;
 #ifdef VK_PBR_BRDFLUT
 	VkPipeline brdflut_pipeline;
 #endif
@@ -1509,8 +1498,6 @@ typedef struct {
 		VkShaderModule dof_coc_fs;
 		VkShaderModule dof_bokeh_fs;
 		VkShaderModule dof_composite_fs;
-		VkShaderModule blur_fs;
-		VkShaderModule blend_fs;
 #ifdef VK_PBR_BRDFLUT
 		VkShaderModule brdflut_fs;
 #endif
@@ -1574,7 +1561,6 @@ typedef struct {
 	// vk_set_anisotropy instead of by every call to vk_find_sampler.
 	float anisotropy;
 	qboolean bloomActive;
-	qboolean dglowActive;
 #ifdef VK_CUBEMAP
 	qboolean cubemapActive;
 #endif
@@ -1794,7 +1780,6 @@ void		vk_set_blit( void );
 void		vk_set_multisample( void );
 void		vk_set_scene_features( void );
 void		vk_set_bloom( void );
-void		vk_set_dynamic_glow( void );
 void		vk_set_shadowmap( void );
 void		vk_set_anisotropy( void );
 void		vk_set_ao( void );
@@ -1972,8 +1957,6 @@ typedef enum {
 	SCENE_PASS_REFRACTION,
 	SCENE_PASS_POST_DEPTH,
 	SCENE_PASS_BLOOM_BLEND,
-	SCENE_PASS_DGLOW_EXTRACT,
-	SCENE_PASS_DGLOW_BLEND,
 	SCENE_PASS_COUNT
 } vkScenePassId_t;
 
@@ -2059,10 +2042,6 @@ void		vk_depth_resolve( void );
 // pipeline, sets and dynamic state put back as vk.cmd records them.
 void		vk_restore_state_after_post_process( void );
 void		vk_begin_post_depth_extract_render_pass( void );
-
-// dynamic glow
-void		vk_begin_dglow_extract_render_pass( void );
-qboolean	vk_begin_dglow_blur( void );
 
 // cubemap
 #ifdef VK_CUBEMAP

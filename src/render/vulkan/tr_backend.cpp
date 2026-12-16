@@ -281,7 +281,7 @@ static void RB_EndOpaqueSurfaces( void )
 	// walk the same list again, and ending a render pass in the middle of
 	// either would end one they own.
 	if ( vk.renderPassIndex != RENDER_PASS_MAIN || backEnd.refractionFill
-		|| backEnd.isGlowPass || backEnd.depthPrepass ) {
+		|| backEnd.depthPrepass ) {
 		return;
 	}
 
@@ -351,14 +351,6 @@ static void RB_SubmitDrawSurfs( drawSurf_t *drawSurfs, int numDrawSurfs, float o
 		if ( vk.renderPassIndex == RENDER_PASS_SCREENMAP && entityNum != REFENTITYNUM_WORLD && backEnd.refdef.entities[entityNum].e.renderfx & RF_DEPTHHACK )
 			continue;
 
-		// check if we have any dynamic glow surfaces before dglow pass
-		if( !backEnd.hasGlowSurfaces && vk.dglowActive && !backEnd.isGlowPass && shader->hasGlow )
-			backEnd.hasGlowSurfaces = qtrue;
-
-		// if we're rendering glowing objects, but this shader has no stages with glow, skip it!
-		if ( backEnd.isGlowPass && !shader->hasGlow )
-			continue;
-
 		if (shader == oldShader &&
 			fogNum == oldFogNum &&
 			cubemapIndex == oldCubemapIndex &&
@@ -407,7 +399,7 @@ static void RB_SubmitDrawSurfs( drawSurf_t *drawSurfs, int numDrawSurfs, float o
 			// middle of either would end a render pass they own.
 			if ( vk.sceneDepthActive && !backEnd.softParticlesReady
 				&& vk.renderPassIndex == RENDER_PASS_MAIN
-				&& !backEnd.refractionFill && !backEnd.isGlowPass && !backEnd.depthPrepass
+				&& !backEnd.refractionFill && !backEnd.depthPrepass
 				&& oldShaderSort < SOFT_PARTICLE_INSERT_POINT
 				&& shader->sort >= SOFT_PARTICLE_INSERT_POINT )
 			{
@@ -1178,7 +1170,7 @@ static void RB_DepthPrepass( drawSurf_t *drawSurfs, int numDrawSurfs, float orig
 	// refraction fill deliberately leaves the refracted surfaces out. Neither is
 	// the pass whose depth the scene is built on, and laying depth down in front
 	// of either would only remove surfaces from it.
-	if ( backEnd.isGlowPass || backEnd.refractionFill ) {
+	if ( backEnd.refractionFill ) {
 		return;
 	}
 
@@ -2027,9 +2019,6 @@ const void	*RB_DrawSurfs( const void *data ) {
 	backEnd.refdef = cmd->refdef;
 	backEnd.viewParms = cmd->viewParms;
 
-	backEnd.hasGlowSurfaces = qfalse;
-	backEnd.isGlowPass = qfalse;
-
 	backEnd.hasRefractionSurfaces = qfalse;
 
 #ifdef USE_VBO
@@ -2095,20 +2084,6 @@ const void	*RB_DrawSurfs( const void *data ) {
 		backEnd.refractionFill = qfalse;
 	}
 
-	// checked in previous RB_RenderDrawSurfList() if there is at least one glowing surface
-	if ( vk.dglowActive && !( backEnd.refdef.rdflags & RDF_NOWORLDMODEL ) && backEnd.hasGlowSurfaces )
-	{
-		vk_end_render_pass();
-		
-		backEnd.isGlowPass = qtrue;
-		vk_begin_dglow_extract_render_pass();
-
-		RB_RenderDrawSurfList( cmd->drawSurfs, cmd->numDrawSurfs );
-		
-		vk_begin_dglow_blur();
-		backEnd.isGlowPass = qfalse;
-	}
-	
 	//TODO Maybe check for rdf_noworld stuff but q3mme has full 3d ui
 	backEnd.doneSurfaces = qtrue; // for bloom
 

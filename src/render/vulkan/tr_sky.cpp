@@ -910,9 +910,6 @@ void RB_StageIteratorSky( void )
 			return;
 	}
 
-	if ( backEnd.isGlowPass )
-		return;
-
 	if ( skyboxportal && !( backEnd.refdef.rdflags & RDF_SKYBOXPORTAL ) )
 		return;
 

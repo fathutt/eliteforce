@@ -1655,9 +1655,6 @@ typedef struct backEndState_s {
 	// which one is a per-frame answer because r_toneMap needs no restart.
 	qboolean doneOverbright;
 
-	qboolean hasGlowSurfaces;					// renderdoc shows empty dglow pass, or passes with 2 or 3 surfaces. maybe use a min surf count instead?
-	qboolean isGlowPass;
-
 	qboolean hasRefractionSurfaces;
 	qboolean refractionFill;
 
@@ -1929,9 +1926,6 @@ typedef struct trGlobals_s {
 
 	float					widthRatioCoef;
 
-	int						dynamicGlowWidth;
-	int						dynamicGlowHeight;
-
 	int						needScreenMap;
 	int						numDrawSurfCmds;
 	drawSurfsCommand_t		*drawSurfCmd;
@@ -2045,10 +2039,6 @@ extern cvar_t	*r_ext_multitexture;
 extern cvar_t	*r_ext_texture_env_add;
 extern cvar_t	*r_ext_texture_filter_anisotropic;
 
-
-extern cvar_t	*r_DynamicGlow;
-extern cvar_t	*r_DynamicGlowAllStages;
-extern cvar_t	*r_DynamicGlowIntensity;
 
 extern cvar_t	*r_smartpicmip;
 extern cvar_t	*r_imagePipe;

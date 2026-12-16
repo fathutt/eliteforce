@@ -1552,16 +1552,6 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
             pipeline_name = "capture buffer pipeline";
             blend = qfalse;
             break;
-        case 4: // final dglow blend
-            pipeline = &vk.dglow_blend_pipeline;
-            fs_module = vk.shaders.blend_fs;
-            // the scene's attachments, see vk_begin_scene_pass
-            dynamic_scene = qtrue;
-            layout = vk.pipeline_layout_blend;
-            samples = (VkSampleCountFlagBits)vkSamples;
-            pipeline_name = "dglow blend pipeline";
-            blend = qtrue;
-            break;
         case 7: // tone map: the scene, with the curve, out to its own image
             pipeline = &vk.tonemap_pipeline;
             fs_module = vk.shaders.tonemap_fs;
@@ -1766,12 +1756,6 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
     // curve off, which makes it a copy - and makes "was a curve applied" one
     // question with one answer rather than two that can disagree.
     frag_spec_data.tone_map = ( program_index == 7 ) ? r_toneMap->integer : 0;
-
-    if ( program_index == 4 ) 
-    {
-        // adjust for legacy bias: r_DynamicGlowIntensity default ~1.13, subtract 1.0 to align with old bloom intensity defaults
-        frag_spec_data.bloom_intensity = MAX( 0.01f, MIN( (r_DynamicGlowIntensity->value - 1.0f), 4.0f ) );
-    }
 
     if ( !vk_surface_format_color_depth( vk.present_format.format, &frag_spec_data.depth_r, &frag_spec_data.depth_g, &frag_spec_data.depth_b ) )
         CL_RefPrintf(PRINT_ALL, "Format %s not recognized, dither to assume 8bpc\n", vk_format_string(vk.base_format.format));
@@ -1990,14 +1974,8 @@ static void vk_create_blur_pipeline( const char *name, int program_index, uint32
             dynamic_format = vk.bloom_format;
             frag_spec_data.correction = 0.0; // intensity?
             break;
-        case 2:
-            pipeline = &vk.dglow_blur_pipeline[index];
-            // dynamic rendering, see vk_blur_graph.cpp
-            dynamic_format = vk.color_format;
-            frag_spec_data.correction = 0.15; // intensity?
-            break;
         default:
-            return;	// only the bloom (1) and the glow (2) blur
+            return;	// only the bloom (1) blur
     }
 
     if ( *pipeline != VK_NULL_HANDLE ) {
@@ -2026,13 +2004,9 @@ static void vk_create_blur_pipeline( const char *name, int program_index, uint32
     // fragment shader
     shader_stages[1].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
     shader_stages[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
-    if ( program_index == 1 ) {
-        // FX-08: horizontal_pass == qtrue marks CoD:AW 13-tap downsample,
-        // qfalse marks 3x3 tent additive upsample.
-        shader_stages[1].module = horizontal_pass ? vk.shaders.bloom_down_fs : vk.shaders.bloom_up_fs;
-    } else {
-        shader_stages[1].module = vk.shaders.blur_fs;
-    }
+    // FX-08: horizontal_pass == qtrue marks CoD:AW 13-tap downsample,
+    // qfalse marks 3x3 tent additive upsample.
+    shader_stages[1].module = horizontal_pass ? vk.shaders.bloom_down_fs : vk.shaders.bloom_up_fs;
     shader_stages[1].pName = "main";
     shader_stages[1].pNext = NULL;
     shader_stages[1].flags = 0;
@@ -2056,7 +2030,7 @@ static void vk_create_blur_pipeline( const char *name, int program_index, uint32
     frag_spec_info.dataSize = sizeof(frag_spec_data);
     frag_spec_info.pData = &frag_spec_data;
 
-    shader_stages[1].pSpecializationInfo = ( program_index == 1 ) ? NULL : &frag_spec_info;
+    shader_stages[1].pSpecializationInfo = NULL;
 
     //
     // Primitive assembly.
@@ -2898,25 +2872,6 @@ static void vk_create_bloom_pipelines( void )
     vk_create_post_process_pipeline( 2, glConfig.vidWidth, glConfig.vidHeight ); // post process blending
 }
 
-static void vk_create_dglow_pipelines( void )
-{
-    if ( !vk.dglowActive )
-        return;
-
-    uint32_t width = MAX( 1u, (uint32_t)gls.captureWidth );
-    uint32_t height = MAX( 1u, (uint32_t)gls.captureHeight );
-    uint32_t i;
-
-    for ( i = 0; i < ARRAY_LEN( vk.dglow_blur_pipeline ); i += 2 ) {
-        width = MAX( 1u, width / 2 );
-        height = MAX( 1u, height / 2 );
-        vk_create_blur_pipeline( "dglow", 2, i + 0, width, height, qtrue); // horizontal
-        vk_create_blur_pipeline( "dglow", 2, i + 1, width, height, qfalse); // vertical
-    }
-
-    vk_create_post_process_pipeline( 4, glConfig.vidWidth, glConfig.vidHeight ); // post process blending
-}
-
 void vk_update_post_process_pipelines( void )
 {
     if ( vk.device == VK_NULL_HANDLE ) {
@@ -2969,7 +2924,6 @@ void vk_update_post_process_pipelines( void )
     vk_create_post_process_pipeline( 6, glConfig.vidWidth, glConfig.vidHeight ); // depth resolve
 
     vk_create_bloom_pipelines();
-    vk_create_dglow_pipelines();
 #ifdef VK_PBR_BRDFLUT
     vk_create_brdflut_pipeline();
 #endif
@@ -3084,18 +3038,6 @@ void vk_destroy_pipelines( qboolean reset )
             vkDestroyPipeline( vk.device, vk.bloom_blur_pipeline[i], NULL );
             vk.bloom_blur_pipeline[i] = VK_NULL_HANDLE;
         }
-    }
-
-    for ( i = 0; i < ARRAY_LEN( vk.dglow_blur_pipeline ); i++ ) {
-        if ( vk.dglow_blur_pipeline[i] != VK_NULL_HANDLE ) {
-            vkDestroyPipeline( vk.device, vk.dglow_blur_pipeline[i], NULL );
-            vk.dglow_blur_pipeline[i] = VK_NULL_HANDLE;
-        }
-    }
-
-    if ( vk.dglow_blend_pipeline != VK_NULL_HANDLE ) {
-        vkDestroyPipeline( vk.device, vk.dglow_blend_pipeline, NULL );
-        vk.dglow_blend_pipeline = VK_NULL_HANDLE;
     }
 
 #ifdef VK_PBR_BRDFLUT

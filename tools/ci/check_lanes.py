@@ -71,7 +71,6 @@ PAIRS = {
     "smokevsync":           "Vsync changed without a restart",
     "smokeresize":          "The window resized without a restart",
     "smokemsaa":            "The sample count changed without a restart",
-    "smokedglow":           "Dynamic glow changed without a restart",
     "smokepicmip":          "Texture settings changed without a restart",
     "smokecubemap":         "Cubemaps generated and convolved",
     "smokealltargets":      "Every optional attachment at once",

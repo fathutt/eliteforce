@@ -558,6 +558,12 @@ void main() {
 			out_color.rgb += CalcDynamicLightContribution(roughness, N, E, u_camera.viewOrigin.xyz, viewDir, NE, diffuse.rgb, specular.rgb, var_Normal.xyz, Ess);
 		#endif
 
+		// RG-29: glowing material stages emit HDR luminance directly into the
+		// scene buffer for CoD:AW bloom (PBR-31).
+		if ( u_global.softParticleNear.z > 0.0 ) {
+			out_color.rgb *= u_global.softParticleNear.z;
+		}
+
 		out_color.a = diffuse.a;
 
 		// One term of the lighting instead of their sum. The order matches
@@ -597,6 +603,11 @@ void main() {
 			vec2 aoFrame = vec2( textureSize( ao_texture, 0 ) ) * max( u_global.softParticleNear.y, 1.0 );
 			float rawAo = texture( ao_texture, gl_FragCoord.xy / aoFrame ).r;
 			out_color.rgb *= mix( 1.0, rawAo, clamp( u_global.viewDepth.w, 0.0, 1.0 ) );
+		}
+		// RG-29: glowing material stages emit HDR luminance directly into the
+		// scene buffer for CoD:AW bloom (PBR-31).
+		if ( u_global.softParticleNear.z > 0.0 ) {
+			out_color.rgb *= u_global.softParticleNear.z;
 		}
 	#endif
 

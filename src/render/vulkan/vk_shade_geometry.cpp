@@ -367,9 +367,6 @@ static uint64_t vk_dfw_uv_offset( const dfwWorldVbo_t *w, const textureBundle_t 
 
 static uint64_t vk_dfw_color_offset( const dfwWorldVbo_t *w, const textureBundle_t &bnd )
 {
-	if ( backEnd.isGlowPass && !bnd.glow ) {
-		return w->colorWhiteOffset;
-	}
 	const qboolean keepAlpha = ( bnd.alphaGen == AGEN_VERTEX ) ? qtrue : qfalse;
 	switch ( bnd.rgbGen ) {
 	case CGEN_EXACT_VERTEX:
@@ -937,19 +934,6 @@ void vk_update_attachment_descriptors( void ) {
 			}
 		}
 
-		// dglow images
-		if ( vk.dglowActive )
-		{
-			uint32_t i;
-			for ( i = 0; i < ARRAY_LEN( vk.dglow_image_descriptor ); i++ )
-			{
-				info.imageView = vk.dglow_image_view[i];
-				desc.dstSet = vk.dglow_image_descriptor[i];
-
-				vkUpdateDescriptorSets( vk.device, 1, &desc, 0, NULL );
-			}
-		}
-
 #ifdef VK_PBR_BRDFLUT
 		if( vk.cubemapActive )
 		{
@@ -1132,29 +1116,6 @@ void vk_init_descriptors( void ) {
 		// Eleven sets out of a pool that holds thousands.
 		for ( i = 0; i < ARRAY_LEN( vk.bloom_image_descriptor ); i++ )
 			VK_CHECK( vkAllocateDescriptorSets( vk.device, &alloc, &vk.bloom_image_descriptor[i] ) );
-
-		// dglow images - ALLOCATED WHETHER OR NOT IT IS ON.
-		//
-		// This function runs once, from vk_initialize. vk_restart_swapchain does
-		// not call it, which is correct - a descriptor set outlives the
-		// attachments it points at and only needs rewriting. But it means the
-		// answer to "is dynamic glow on" was frozen at start-up: turning it on
-		// afterwards left vk.dglow_image_descriptor[] full of VK_NULL_HANDLE,
-		// and vk_update_attachment_descriptors duly wrote to a null set. That is
-		// a segfault inside the validation layer, and it is what the dglow lane
-		// found on its first run.
-		//
-		// A descriptor set is a handful of bytes out of a pool that is already
-		// sized for the worst case - VK_NUM_BLUR_PASSES * 4 combined image
-		// samplers, allocated regardless of which effects are active. Paying for
-		// them always is cheaper than the alternative, which is a set that can
-		// only be created from a path that has already run.
-		//
-		// Bloom, refraction and the cubemap are allocated conditionally just
-		// above and below, and have the same shape: the day one of them gets a
-		// rung of its own, it needs this same line.
-		for ( i = 0; i < ARRAY_LEN( vk.dglow_image_descriptor ); i++ )
-			VK_CHECK( vkAllocateDescriptorSets( vk.device, &alloc, &vk.dglow_image_descriptor[i] ) );
 
 		alloc.descriptorSetCount = 1;
 		VK_CHECK( vkAllocateDescriptorSets( vk.device, &alloc, &vk.screenMap.color_descriptor ) ); // screenmap
@@ -2314,7 +2275,7 @@ static void vk_set_fog_params( vkUniform_t *uniform, int *fogStage )
 			// re-use these bits
 			uniform->fog.fogDistanceVector[0] = tr.world ? (tr.world->globalFog - 1) : -1;
 			uniform->fog.fogDistanceVector[1] = tess.fogNum ? (tess.fogNum - 1) : -1;
-			uniform->fog.fogDistanceVector[2] = backEnd.isGlowPass ? 0.0f : 1.0f;
+			uniform->fog.fogDistanceVector[2] = 1.0f;
 			//Com_Memcpy( uniform->fog.fogEyeT, backEnd.refdef.vieworg, sizeof( vec3_t) );
 			*fogStage = 1;
 			return;
@@ -2332,10 +2293,7 @@ static void vk_set_fog_params( vkUniform_t *uniform, int *fogStage )
 			uniform->fog.fogEyeT[1] = 1.0; // fog eye in
 		}
 		// fragment data
-		if ( backEnd.isGlowPass )
-			VectorCopy4( colorBlack, uniform->fog.fogColor );
-		else
-			VectorCopy4( fp->fogColor, uniform->fog.fogColor );
+		VectorCopy4( fp->fogColor, uniform->fog.fogColor );
 
 		*fogStage = 1;
 	}
@@ -3058,7 +3016,7 @@ void RB_SurfaceSpritesVBO( srfSprites_t *surf )
 	if ( !r_surfaceSprites->integer )
 		return;
 
-	if ( backEnd.depthPrepass || backEnd.isGlowPass || backEnd.refractionFill ||
+	if ( backEnd.depthPrepass || backEnd.refractionFill ||
 		 ( backEnd.refdef.rdflags & RDF_SKYBOXPORTAL ) )
 		return;
 
@@ -3441,7 +3399,7 @@ void RB_StageIteratorGeneric( void )
 	// Such a view draws the material the surface carries, as r_liquids 0 does.
 	const qboolean liquidPass =
 		( tess.shader->liquidType != LIQUID_NONE && r_liquids->integer
-			&& !backEnd.isGlowPass && !backEnd.refractionFill
+			&& !backEnd.refractionFill
 			&& !backEnd.depthPrepass
 			&& backEnd.sceneColorReady ) ? qtrue : qfalse;
 
@@ -3534,34 +3492,6 @@ void RB_StageIteratorGeneric( void )
 			if ( pStage->bundle[i].image[0] != NULL )  {
 				vk_select_texture( i );
 
-				if ( backEnd.isGlowPass ) 
-				{
-					// use blackimage for non glow bundles during a glowPass
-					if ( !pStage->bundle[i].glow ) 
-					{
-						vk_bind( tr.blackImage );
-						if ( tess.vbo_model ) {
-							uniform_global.bundle[i].baseColor[0] = 1.0f;
-							uniform_global.bundle[i].baseColor[1] = 1.0f;
-							uniform_global.bundle[i].baseColor[2] = 1.0f;
-							uniform_global.bundle[i].baseColor[3] = 1.0f;
-							uniform_global.bundle[i].vertColor[0] = 0.0f;
-							uniform_global.bundle[i].vertColor[1] = 0.0f;
-							uniform_global.bundle[i].vertColor[2] = 0.0f;
-							uniform_global.bundle[i].vertColor[3] = 0.0f;
-						} else if ( !tess.vbo_dfw_world ) {
-							Com_Memset( tess.svars.colors[i], 0xff, tess.numVertexes * 4 );
-						}
-						continue;
-					}
-
-					// edge case: ensure tessflags bits are set, could be optimized out if equalTC or equalRGB in
-					// tr_shader: try to avoid redundant per-stage computations.
-					// could result in stale tc or rgb data.
-					if ( stage && !tess.xstages[stage -1]->bundle[i].glow )
-						tess_flags |= TESS_RGBA0 | TESS_ST0;
-				}
-
 				R_BindAnimatedImage( &pStage->bundle[i] );
 
 				if ( tess.vbo_model ) {
@@ -3588,10 +3518,6 @@ void RB_StageIteratorGeneric( void )
 			}
 		}
 	
-		// reject this stage if it's not a glow stage but we are doing a glow pass.
-		if ( backEnd.isGlowPass && !pStage->glow )
-			continue;
-
 		vk_select_texture( 0 );
 
 		if ( r_lightmap->integer && pStage->bundle[1].isLightmap ) {
@@ -3958,18 +3884,22 @@ void RB_StageIteratorGeneric( void )
 
 			// Whether the texture holds this view yet. A surface drawn before
 			// the resolve would be reading the previous frame.
-			uniform_global.viewDepth[2] = ( backEnd.softParticlesReady && !backEnd.isGlowPass ) ? 1.0f : 0.0f;
+			uniform_global.viewDepth[2] = backEnd.softParticlesReady ? 1.0f : 0.0f;
 
 			// FX-12: screen-space AO weight for opaque world surfaces (0 for 2D,
 			// sky, transparents, glow, depth pre-pass, or when r_aoDebug is on).
+			// RG-29: glowing material stages emit HDR luminance directly into
+			// vk.color_image for CoD:AW bloom (PBR-31) when vk.bloomActive.
+			const qboolean isGlowStage = ( pStage->glow && !backEnd.projection2D ) ? qtrue : qfalse;
 			{
 				const qboolean applyAo = (qboolean)(
-					backEnd.aoReady && !backEnd.isGlowPass && !backEnd.projection2D
+					backEnd.aoReady && !isGlowStage && !backEnd.projection2D
 					&& !backEnd.depthPrepass && !r_aoDebug->integer
 					&& r_aoAmount->value > 0.0f
 					&& ( pStage->stateBits & GLS_BLEND_BITS ) == 0 );
 				uniform_global.viewDepth[3] = applyAo ? r_aoAmount->value : 0.0f;
 				uniform_global.softParticleNear[1] = ( vk.aoScale > 0.0f ) ? vk.aoScale : 1.0f;
+				uniform_global.softParticleNear[2] = ( isGlowStage && vk.bloomActive ) ? 2.0f : 0.0f;
 			}
 		}
 
@@ -3982,7 +3912,7 @@ void RB_StageIteratorGeneric( void )
 		// alone did not show it because the scene depth there is far away and
 		// the fade came out at one; the near fade does, because a 2D fragment's
 		// distance from the eye is a fraction of a unit.
-		if ( backEnd.softParticlesReady && !backEnd.isGlowPass && !backEnd.projection2D
+		if ( backEnd.softParticlesReady && !backEnd.projection2D
 			&& ( r_softParticleScale->value > 0.0f || r_softParticleNear->value > 0.0f )
 			&& ( pStage->stateBits & GLS_BLEND_BITS ) != 0 )
 		{

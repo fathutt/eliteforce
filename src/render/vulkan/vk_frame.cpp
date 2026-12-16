@@ -295,7 +295,7 @@ static vkScenePass_t vk_scene_pass_ops( vkScenePassId_t id )
     // kind of wrong to notice, because nothing fails and nothing complains.
     // What gave it away was the debug view: the resolved depth read 1.0
     // everywhere, including where an opaque backdrop stood.
-    const qboolean keepDepth = ( vk.bloomActive || vk.dglowActive
+    const qboolean keepDepth = ( vk.bloomActive
         || vk.refractionActive || vk.sceneDepthActive ) ? qtrue : qfalse;
 
     const VkAttachmentStoreOp depthStore = keepDepth ? VK_ATTACHMENT_STORE_OP_STORE : VK_ATTACHMENT_STORE_OP_DONT_CARE;
@@ -328,12 +328,8 @@ static vkScenePass_t vk_scene_pass_ops( vkScenePassId_t id )
     case SCENE_PASS_POST_DEPTH:
         return { "post depth extract", load, load, store, load, store, load, store };
     case SCENE_PASS_BLOOM_BLEND:
-        return { "bloom post blend", load, load, drop, load, drop, load, drop };
-    case SCENE_PASS_DGLOW_EXTRACT:
-        return { "dglow extract", clear, load, drop, load, drop, clear, drop };
-    case SCENE_PASS_DGLOW_BLEND:
     default:
-        return { "dglow post blend", load, clear, store, clear, store, load, store };
+        return { "bloom post blend", load, load, drop, load, drop, load, drop };
     }
 }
 
@@ -369,7 +365,6 @@ static VkClearValue vk_scene_clear_color( void )
         case RENDER_PASS_MAIN:
             Com_Memcpy( colorClear.color.float32, tr.clearColor, sizeof( vec4_t ) );
             break;
-        case RENDER_PASS_DGLOW:
         case RENDER_PASS_REFRACTION:
             colorClear.color.float32[3] = 1.0f;
             break;
@@ -473,22 +468,21 @@ static void vk_begin_open_scene( vkOpenPass &pass, const vkScenePass_t &ops, con
 static void vk_begin_scene_pass( vkScenePassId_t id, qboolean clearValues, uint32_t width, uint32_t height )
 {
     const vkScenePass_t ops = vk_scene_pass_ops( id );
-    const qboolean glow = ( id == SCENE_PASS_DGLOW_EXTRACT ) ? qtrue : qfalse;
 
     vkSceneImages_t img;
     Com_Memset( &img, 0, sizeof( img ) );
-    img.colorName = glow ? "glow" : "scene colour";
-    img.color = glow ? vk.dglow_image[0] : vk.color_image;
-    img.colorView = glow ? vk.dglow_image_view[0] : vk.color_image_view;
+    img.colorName = "scene colour";
+    img.color = vk.color_image;
+    img.colorView = vk.color_image_view;
     if ( vk.msaaActive ) {
-        img.msaaName = glow ? "glow multisampled" : "scene multisampled";
-        img.msaa = glow ? vk.dglow_msaa_image : vk.msaa_image;
-        img.msaaView = glow ? vk.dglow_msaa_image_view : vk.msaa_image_view;
+        img.msaaName = "scene multisampled";
+        img.msaa = vk.msaa_image;
+        img.msaaView = vk.msaa_image_view;
     }
     img.depthName = "depth";
     img.depth = vk.depth_image;
     img.depthView = vk.depth_image_view;
-    img.aliased = glow;
+    img.aliased = qfalse;
 
     vk_begin_open_scene( s_scenePass[id], ops, img, clearValues, width, height );
 }
@@ -757,17 +751,6 @@ void vk_begin_shadow_render_pass( void )
     // 1024x1024 viewport it found.
     vk.cmd->depth_range = DEPTH_RANGE_COUNT;
     Com_Memset( &vk.cmd->scissor_rect, 0, sizeof( vk.cmd->scissor_rect ) );
-}
-
-void vk_begin_dglow_extract_render_pass( void )
-{
-    vk.renderPassIndex = RENDER_PASS_DGLOW;
-
-    vk.renderWidth = gls.captureWidth;
-    vk.renderHeight = gls.captureHeight;
-    vk.renderScaleX = vk.renderScaleY = 1.0f;
-
-    vk_begin_scene_pass( SCENE_PASS_DGLOW_EXTRACT, qtrue, vk.renderWidth, vk.renderHeight );
 }
 
 #ifdef VK_PBR_BRDFLUT
