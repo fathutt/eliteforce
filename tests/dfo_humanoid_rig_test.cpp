@@ -389,10 +389,12 @@ void TestRetargetedDf3Clips(const char* modelPathStr)
 		Df2Dfo newRaw, oldRaw;
 		dfo_df3::Extension newExt, oldExt;
 		std::vector<std::string> wNew, wOld;
-		Check(dfo_df3::Read(newBytes.data(), newBytes.size(), newRaw, newExt, wNew, err, newPath.c_str()),
+		const std::string newPathStr = newPath.string();
+		const std::string oldPathStr = oldPath.string();
+		Check(dfo_df3::Read(newBytes.data(), newBytes.size(), newRaw, newExt, wNew, err, newPathStr.c_str()),
 			  (std::string("MDL-16: dfo_df3::Read ") + fname).c_str());
 		Check(wNew.empty(), (std::string("MDL-16: 0 warnings on ") + fname).c_str());
-		Check(dfo_df3::Read(oldBytes.data(), oldBytes.size(), oldRaw, oldExt, wOld, err, oldPath.c_str()),
+		Check(dfo_df3::Read(oldBytes.data(), oldBytes.size(), oldRaw, oldExt, wOld, err, oldPathStr.c_str()),
 			  (std::string("MDL-16: read legacy ") + fname).c_str());
 
 		// SKEL canonical axes & name.
@@ -490,7 +492,8 @@ void TestRetargetedDf3Clips(const char* modelPathStr)
 				Check(ReadFileBytes(entry.path(), cb), "MDL-16: read yavin1 cutscene clip");
 				dfo_anim::Clip c;
 				std::vector<std::string> cw;
-				Check(dfo_anim::Clip::FromBytes(cb.data(), cb.size(), c, cw, err, entry.path().c_str()),
+				const std::string clipPathStr = entry.path().string();
+				Check(dfo_anim::Clip::FromBytes(cb.data(), cb.size(), c, cw, err, clipPathStr.c_str()),
 					  "MDL-16: parse yavin1 cutscene clip");
 				const dfo_anim::ClipBinding cbBind = dfo_anim::ClipBinding::Bind(c, model.skeleton);
 				Check(cbBind.unmatchedTracks == 0 && cbBind.matchedBones >= 30,
