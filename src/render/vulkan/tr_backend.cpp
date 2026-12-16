@@ -1213,8 +1213,7 @@ static void RB_DepthPrepass( drawSurf_t *drawSurfs, int numDrawSurfs, float orig
 	vk_set_depthrange( DEPTH_RANGE_NORMAL );
 
 	if ( wantAoPrepass ) {
-		vk_depth_resolve();
-		vk_ao();
+		vk_depth_resolve_and_ao( qtrue );
 		backEnd.aoReady = qtrue;
 	}
 }
@@ -1358,14 +1357,7 @@ const void *RB_StretchPic ( const void *data ) {
 
 	vk_set_2d();
 
-	vk_dof();
-
-	if ( vk.bloomActive ) {
-		vk_bloom();
-	}
-
-	vk_hdr_stats_sample();
-	vk_tonemap();
+	vk_run_post_process( qtrue );
 	vk_shadowmap_debug();
 
 	RB_AddQuadStamp2( cmd->x, cmd->y, cmd->w, cmd->h, cmd->s1, cmd->t1,

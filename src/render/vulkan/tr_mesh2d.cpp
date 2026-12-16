@@ -203,12 +203,7 @@ const void *RB_Mesh2D( const void *data )
 	// Finish 3D post-processing (DoF, bloom, HDR exposure, tonemap) before the
 	// first 2D RmlUi mesh draws, matching RB_StretchPic on the 3D->2D boundary
 	// so HUD/menu elements are never blurred by DoF or shifted by tonemap.
-	vk_dof();
-	if ( vk.bloomActive ) {
-		vk_bloom();
-	}
-	vk_hdr_stats_sample();
-	vk_tonemap();
+	vk_run_post_process( qtrue );
 	vk_shadowmap_debug();
 		RB_BeginSurface( shader, 0, 0 );
 	}
@@ -223,12 +218,7 @@ const void *RB_Mesh2D( const void *data )
 	// Finish 3D post-processing (DoF, bloom, HDR exposure, tonemap) before the
 	// first 2D RmlUi mesh draws, matching RB_StretchPic on the 3D->2D boundary
 	// so HUD/menu elements are never blurred by DoF or shifted by tonemap.
-	vk_dof();
-	if ( vk.bloomActive ) {
-		vk_bloom();
-	}
-	vk_hdr_stats_sample();
-	vk_tonemap();
+	vk_run_post_process( qtrue );
 	vk_shadowmap_debug();
 
 	// A batch that will not fit on top of what is already there gets what is

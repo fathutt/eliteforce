@@ -326,10 +326,8 @@ static vkScenePass_t vk_scene_pass_ops( vkScenePassId_t id )
     // Soft particles resume the frame here after the depth copy: everything
     // loaded, depth stored, and the ordinary pipelines.
     case SCENE_PASS_POST_DEPTH:
-        return { "post depth extract", load, load, store, load, store, load, store };
-    case SCENE_PASS_BLOOM_BLEND:
     default:
-        return { "bloom post blend", load, load, drop, load, drop, load, drop };
+        return { "post depth extract", load, load, store, load, store, load, store };
     }
 }
 
@@ -930,9 +928,11 @@ void vk_begin_post_refraction_extract_render_pass( void )
     vk_begin_scene_pass( SCENE_PASS_REFRACTION, qfalse, vk.renderWidth, vk.renderHeight );
 }
 
-// The copy of the scene's colour for the liquids, a transfer step on the
-// render graph (RG-10); the barriers around it are the graph's.
-static vkScreenGraph s_sceneCopyGraph;
+// Unified mid-frame render graph (RG-28): runs optional scene colour copy,
+// depth resolve, SSAO, and AO blur inside one compiled rg::Graph with a single
+// render-pass break instead of three isolated mini-graphs and an empty pass
+// reopen/close between depth resolve and AO.
+static vkScreenGraph s_midFrameGraph;
 
 static void vk_scene_colour_copy( VkCommandBuffer cmd )
 {
@@ -957,9 +957,6 @@ static void vk_scene_colour_copy( VkCommandBuffer cmd )
 		1, &region );
 }
 
-// The resolve's draw, on the render graph (RG-12).
-static vkScreenGraph s_depthResolveGraph;
-
 static void vk_depth_resolve_draw( VkCommandBuffer cmd )
 {
 	vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.depth_resolve_pipeline );
@@ -968,68 +965,43 @@ static void vk_depth_resolve_draw( VkCommandBuffer cmd )
 	vkCmdDraw( cmd, 4, 1, 0, 0 );
 }
 
-// Make the scene depth readable by the transparent surfaces that come after it.
-//
-// The copy exists because a fragment may not read the attachment it is being
-// tested against, and the transparent surfaces still need that test - so the
-// depth buffer cannot simply be handed over as a texture. Soft particles are
-// the first consumer; water attenuation and depth of field are the next two.
-//
-// Ends the main pass, resolves depth into a single-sample R32_SFLOAT image with
-// a full-screen draw, and resumes the frame in a pass that loads both colour
-// and depth back. One break in the frame, and only when there is something
-// transparent to draw - the same price the refraction path already pays.
-void vk_depth_resolve( void )
+void vk_depth_resolve_and_ao( qboolean wantAo )
 {
-	// Both aspects, not just depth. A barrier that names one of the two while
-	// the layout is one of the combined DEPTH_STENCIL ones is invalid unless
-	// separate depth and stencil layouts have been asked for as a device
-	// feature - the validation layer says so 1368 times in one frame, once per
-	// transition, which is how this was found.
 	const VkImageAspectFlags aspect = VK_IMAGE_ASPECT_DEPTH_BIT
 		| ( ( glConfig.stencilBits > 0 ) ? VK_IMAGE_ASPECT_STENCIL_BIT : 0 );
 
+	const qboolean doCopy = ( backEnd.needSceneColor && vk.scene_color_image != VK_NULL_HANDLE ) ? qtrue : qfalse;
+	const qboolean doAo = ( wantAo && vk_ao_prepare_push() ) ? qtrue : qfalse;
+	const qboolean doAoBlur = ( doAo && vk.ao_blur_pipeline != VK_NULL_HANDLE ) ? qtrue : qfalse;
+
 	vk_end_render_pass();
 
-
-	// The colour of the scene, for whatever is about to refract it. A straight
-	// copy and not a resolve: vk.color_image is the single-sample attachment the
-	// multisampled one is already resolved into, so there is nothing left to
-	// resolve and nothing to hide behind a shader.
-	if ( backEnd.needSceneColor && vk.scene_color_image != VK_NULL_HANDLE )
-	{
-		// An island's image (RG-04), written whole.
-		vkScreenImage_t copy = vk_screen_written( "scene colour copy", vk.scene_color_image, vk.color_format,
-			glConfig.vidWidth, glConfig.vidHeight );
-		copy.layout = VK_IMAGE_LAYOUT_UNDEFINED;
-		copy.lastStage = VK_ISLAND_SRC_STAGES;
-		copy.lastAccess = VK_ISLAND_SRC_ACCESS;
-
-		const vkScreenImage_t images[] = {
-			vk_screen_source( "scene colour", vk.color_image, vk.color_format, glConfig.vidWidth, glConfig.vidHeight ),
-			copy,
-		};
-		const vkScreenStep_t steps[] = {
-			{ "scene colour copy", -1, 1, { 0, 0 }, 1, NULL, vk_scene_colour_copy },
-		};
-		const vkScreenDesc_t desc = { "scene colour copy", images, ARRAY_LEN( images ), steps, ARRAY_LEN( steps ) };
-
-		// This view has its copy - see liquidPass - only if the graph ran.
-		if ( s_sceneCopyGraph.run( desc, vk.cmd->command_buffer ) )
-			backEnd.sceneColorReady = qtrue;
-	}
-
-	// THE RESOLVE, on the render graph with dynamic rendering (RG-12). The
-	// depth attachment becomes a texture for the length of one draw and goes
-	// back to being an attachment after it; both barriers are the graph's.
-	//
-	// The layout it is read in is the depth-specific read-only one rather than
-	// the general shader-read one: the image is still a depth image, and
-	// drivers are entitled to keep it in a depth-specific arrangement.
 	vk.renderPassIndex = RENDER_PASS_POST_BLEND;
 	{
+		vkScreenImage_t images[vkScreenGraph::kMaxImages];
+		vkScreenStep_t steps[vkScreenGraph::kMaxSteps];
+		uint32_t imgCount = 0;
+		uint32_t stepCount = 0;
+
 		const uint32_t width = vk.sceneDepthActive ? glConfig.vidWidth : 1;
 		const uint32_t height = vk.sceneDepthActive ? glConfig.vidHeight : 1;
+
+		uint32_t idxSceneColor = 0, idxSceneCopy = 0;
+		if ( doCopy ) {
+			idxSceneColor = imgCount++;
+			images[idxSceneColor] = vk_screen_source( "scene colour", vk.color_image, vk.color_format,
+				glConfig.vidWidth, glConfig.vidHeight );
+
+			vkScreenImage_t copy = vk_screen_written( "scene colour copy", vk.scene_color_image, vk.color_format,
+				glConfig.vidWidth, glConfig.vidHeight );
+			copy.layout = VK_IMAGE_LAYOUT_UNDEFINED;
+			copy.lastStage = VK_ISLAND_SRC_STAGES;
+			copy.lastAccess = VK_ISLAND_SRC_ACCESS;
+			idxSceneCopy = imgCount++;
+			images[idxSceneCopy] = copy;
+
+			steps[stepCount++] = { "scene colour copy", -1, idxSceneCopy, { idxSceneColor, 0 }, 1, NULL, vk_scene_colour_copy };
+		}
 
 		vkScreenImage_t depth = vk_screen_written( "depth", vk.depth_image, vk.depth_format, glConfig.vidWidth, glConfig.vidHeight );
 		depth.aspect = aspect;
@@ -1041,48 +1013,46 @@ void vk_depth_resolve( void )
 		depth.outStage = VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
 		depth.outAccess = VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
 
-		const vkScreenImage_t images[] = {
-			depth,
-			vk_screen_target( "scene depth", vk.scene_depth_image, vk.scene_depth_image_view, VK_FORMAT_R32_SFLOAT, width, height ),
-		};
-		const vkScreenStep_t steps[] = {
-			{ "depth resolve", -1, 1, { 0, 0 }, 1, vk_depth_resolve_draw },
-		};
-		const vkScreenDesc_t desc = { "depth resolve", images, ARRAY_LEN( images ), steps, ARRAY_LEN( steps ) };
+		const uint32_t idxDepth = imgCount++;
+		images[idxDepth] = depth;
 
-		// A graph that cannot run leaves the resolved depth as it was: last
-		// frame's distances, a smaller fault than a frame with an unended
-		// render pass.
-		s_depthResolveGraph.run( desc, vk.cmd->command_buffer );
+		const uint32_t idxSceneDepth = imgCount++;
+		images[idxSceneDepth] = vk_screen_target( "scene depth", vk.scene_depth_image, vk.scene_depth_image_view,
+			VK_FORMAT_R32_SFLOAT, width, height );
+
+		steps[stepCount++] = { "depth resolve", -1, idxSceneDepth, { idxDepth, 0 }, 1, vk_depth_resolve_draw, NULL };
+
+		if ( doAo ) {
+			const uint32_t idxAo = imgCount++;
+			images[idxAo] = vk_screen_target( "ambient occlusion", vk.ao.image, vk.ao.image_view,
+				VK_FORMAT_R16G16_SFLOAT, vk.aoWidth, vk.aoHeight );
+			steps[stepCount++] = { "ambient occlusion", VKZ_AO, idxAo, { idxSceneDepth, 0 }, 1, vk_ao_record_draw, NULL };
+
+			if ( doAoBlur ) {
+				const uint32_t idxAoBlur = imgCount++;
+				images[idxAoBlur] = vk_screen_target( "ambient occlusion blur", vk.aoBlur.image, vk.aoBlur.image_view,
+					VK_FORMAT_R16G16_SFLOAT, vk.aoWidth, vk.aoHeight );
+				steps[stepCount++] = { "ambient occlusion blur", VKZ_AO, idxAoBlur, { idxAo, 0 }, 1, vk_ao_record_blur, NULL };
+			}
+		}
+
+		const vkScreenDesc_t desc = { "mid-frame resolve", images, imgCount, steps, stepCount };
+		if ( s_midFrameGraph.run( desc, vk.cmd->command_buffer ) && doCopy ) {
+			backEnd.sceneColorReady = qtrue;
+		}
 	}
 
-	// Whatever pipeline state the full-screen draw left behind is not the state
-	// the surface path expects to find. Same note as vk_bloom.
 	vk.cmd->last_pipeline = VK_NULL_HANDLE;
 	vk_invalidate_dynamic_draw_state();
-
-	// And the viewport and scissor cache, which the resolve pipeline set from
-	// its own static state. Marking the depth range unknown is how the rest of
-	// the backend says "re-issue both", and without it the first surface after
-	// the break inherits whatever the full-screen draw was using.
 	vk.cmd->depth_range = DEPTH_RANGE_COUNT;
-
-	// And the record of which descriptor sets are current.
-	//
-	// The draw above bound set zero against a DIFFERENT pipeline layout, which
-	// unbinds every set the surface path had. A draw item only records the sets
-	// that were MARKED since the previous item, and vk_update_descriptor marks
-	// one only when it CHANGES - so with the cache left alone, the first
-	// surfaces after the break record an empty range and go out against nothing
-	// at all. That is VUID-vkCmdDrawIndexed-None-08600, and it is the same
-	// defect the sky items had; the note in RB_BindDescriptorSets describes it
-	// at length and this is the second way into it.
-	//
-	// Clearing the cache makes the next item mark and bind all of them,
-	// including resetting start to ~0U and GPU-bound layout tracking (FIX-22).
 	vk_clear_descriptor_cache();
 
 	vk_begin_post_depth_extract_render_pass();
+}
+
+void vk_depth_resolve( void )
+{
+	vk_depth_resolve_and_ao( qfalse );
 }
 
 void vk_begin_post_depth_extract_render_pass( void )
@@ -1390,17 +1360,6 @@ _retry:
 	// Ensure visibility of geometry buffers writes.
 	//record_buffer_memory_barrier( vk.cmd->command_buffer, vk.cmd->vertex_buffer, vk.geometry_buffer_size, VK_PIPELINE_STAGE_HOST_BIT, VK_PIPELINE_STAGE_VERTEX_INPUT_BIT, VK_ACCESS_HOST_WRITE_BIT, VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT );
 
-#if 0
-	// add explicit layout transition dependency
-	if ( vk.fboActive ) {
-		record_image_layout_transition( vk.cmd->command_buffer, vk.color_image, VK_IMAGE_ASPECT_COLOR_BIT,
-			VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, 0, 0 );
-	} else {
-		record_image_layout_transition( vk.cmd->command_buffer, vk.swapchain_images[ vk.swapchain_image_index ], VK_IMAGE_ASPECT_COLOR_BIT,
-			VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, 0, 0 );
-	}
-#endif
-
 #ifdef USE_VK_STATS
     if (vk.cmd->vertex_buffer_offset > vk.stats.vertex_buffer_max) {
         vk.stats.vertex_buffer_max = vk.cmd->vertex_buffer_offset;
@@ -1650,8 +1609,6 @@ static void vk_capture_draw( VkCommandBuffer cmd )
     vkCmdDraw( cmd, 4, 1, 0, 0 );
 }
 
-static vkScreenGraph s_captureGraph;
-
 // The last pass of the frame: the colour buffer through gamma.frag onto the
 // swapchain image. The push is the capture's, and for the same reason.
 static void vk_gamma_draw( VkCommandBuffer cmd )
@@ -1659,12 +1616,6 @@ static void vk_gamma_draw( VkCommandBuffer cmd )
     vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.gamma_pipeline );
     vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.pipeline_layout_post_process, 0, 1, &vk.color_descriptor, 0, NULL );
 
-    // ONE MULTIPLY, AND ONLY IF THE CURVE DID NOT DO IT.
-    //
-    // The overbright belongs before a tone curve, so vk_tonemap folds it into
-    // the exposure and says so. With no curve there is nothing to be before,
-    // and this pass does it exactly as it always did. Both would be the
-    // multiply twice; neither would be a picture darker by that factor.
     const float obScale = backEnd.doneOverbright
         ? 1.0f : (float)( 1 << tr.overbrightBits );
 
@@ -1674,9 +1625,10 @@ static void vk_gamma_draw( VkCommandBuffer cmd )
     vkCmdDraw( cmd, 4, 1, 0, 0 );
 }
 
-// One per swapchain image. A single graph would see a different image every
-// frame and compile every frame; one each compiles once per swapchain.
-static vkScreenGraph s_gammaGraph[MAX_SWAPCHAIN_IMAGES];
+// One unified present graph per swapchain image (RG-28): runs capture (when
+// screenshotMask != 0) and gamma-to-swapchain in a single compiled rg::Graph.
+static vkScreenGraph s_presentGraph[MAX_SWAPCHAIN_IMAGES];
+static vkScreenGraph s_captureOnlyGraph;
 
 void vk_end_frame( void )
 {
@@ -1718,85 +1670,73 @@ void vk_end_frame( void )
 
     {
         vk.cmd->last_pipeline = VK_NULL_HANDLE;
-    vk_invalidate_dynamic_draw_state(); // do not restore clobbered descriptors in vk_bloom()
         vk_invalidate_dynamic_draw_state();
 
-        vk_dof();
+        const qboolean needDebugOverlay = ( ( vk.aoActive && r_aoDebug->integer )
+            || ( vk.shadowMapActive && r_shadowMapDebug->integer ) ) ? qtrue : qfalse;
 
-        if ( vk.bloomActive )
-            vk_bloom();
-
-        vk_hdr_stats_sample();
-        vk_tonemap();
-        vk_ao_debug();
-        vk_shadowmap_debug();
-
-        if ( backEnd.screenshotMask && vk.capture.image )
-        {
-            vk_end_render_pass();
+        if ( vk_run_post_process( needDebugOverlay ) ) {
             passOpen = qfalse;
-
-            // The frame at the capture's size and in its format, for the
-            // read-back in vk_read_pixels - on the render graph, with dynamic
-            // rendering (RG-12). Nothing in the capture image is kept from the
-            // last screenshot, so it comes in undefined; it leaves ready to be
-            // copied out, which happens after the host has waited for this
-            // frame.
-            vkScreenImage_t capture = vk_screen_target( "capture", vk.capture.image, vk.capture.image_view,
-                vk.capture_format, gls.captureWidth, gls.captureHeight );
-            capture.layout = VK_IMAGE_LAYOUT_UNDEFINED;
-            capture.lastStage = VK_PIPELINE_STAGE_2_TRANSFER_BIT;
-            capture.lastAccess = VK_ACCESS_2_TRANSFER_READ_BIT;
-            capture.outLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
-            capture.outStage = VK_PIPELINE_STAGE_2_TRANSFER_BIT;
-            capture.outAccess = VK_ACCESS_2_TRANSFER_READ_BIT;
-
-            const vkScreenImage_t images[] = {
-                vk_screen_written( "scene colour", vk.color_image, vk.color_format, glConfig.vidWidth, glConfig.vidHeight ),
-                capture,
-            };
-            const vkScreenStep_t steps[] = {
-                { "capture", -1, 1, { 0, 0 }, 1, vk_capture_draw },
-            };
-            const vkScreenDesc_t desc = { "capture", images, ARRAY_LEN( images ), steps, ARRAY_LEN( steps ) };
-
-            s_captureGraph.run( desc, vk.cmd->command_buffer );
+        }
+        if ( needDebugOverlay ) {
+            vk_ao_debug();
+            vk_shadowmap_debug();
         }
 
-        if ( !WIN_VK_IsMinimized() && vk.cmd->swapchain_image_acquired && backEnd.viewParms.targetCube == NULL ) {
+        const qboolean wantCapture = ( backEnd.screenshotMask && vk.capture.image ) ? qtrue : qfalse;
+        const qboolean wantSwap = ( !WIN_VK_IsMinimized() && vk.cmd->swapchain_image_acquired
+            && backEnd.viewParms.targetCube == NULL ) ? qtrue : qfalse;
+
+        if ( wantCapture || wantSwap ) {
             if ( passOpen ) {
                 vk_end_render_pass();
+                passOpen = qfalse;
             }
-            passOpen = qfalse;
 
-            // ONTO THE SWAPCHAIN IMAGE, on the render graph with dynamic
-            // rendering (RG-12). It comes in undefined - every pixel the
-            // viewport covers is drawn and the letterbox beside it never was
-            // kept - and after the acquire, whose semaphore the submit waits
-            // on at the colour output stage: the first barrier starts at that
-            // stage, which is what chains it to the wait. It leaves ready to
-            // present.
-            const uint32_t index = vk.cmd->swapchain_image_index;
+            vkScreenImage_t images[3];
+            vkScreenStep_t steps[2];
+            uint32_t imgCount = 0;
+            uint32_t stepCount = 0;
 
-            vkScreenImage_t target = vk_screen_target( "swapchain image", vk.swapchain_images[index],
-                vk.swapchain_image_views[index], vk.present_format.format, gls.windowWidth, gls.windowHeight );
-            target.layout = VK_IMAGE_LAYOUT_UNDEFINED;
-            target.lastStage = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
-            target.lastAccess = VK_ACCESS_2_NONE;
-            target.outLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
-            target.outStage = VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT;
-            target.outAccess = VK_ACCESS_2_NONE;
+            images[imgCount++] = vk_screen_written( "scene colour", vk.color_image, vk.color_format,
+                glConfig.vidWidth, glConfig.vidHeight );
 
-            const vkScreenImage_t images[] = {
-                vk_screen_written( "scene colour", vk.color_image, vk.color_format, glConfig.vidWidth, glConfig.vidHeight ),
-                target,
-            };
-            const vkScreenStep_t steps[] = {
-                { "gamma", -1, 1, { 0, 0 }, 1, vk_gamma_draw },
-            };
-            const vkScreenDesc_t desc = { "gamma", images, ARRAY_LEN( images ), steps, ARRAY_LEN( steps ) };
+            if ( wantCapture ) {
+                vkScreenImage_t capture = vk_screen_target( "capture", vk.capture.image, vk.capture.image_view,
+                    vk.capture_format, gls.captureWidth, gls.captureHeight );
+                capture.layout = VK_IMAGE_LAYOUT_UNDEFINED;
+                capture.lastStage = VK_PIPELINE_STAGE_2_TRANSFER_BIT;
+                capture.lastAccess = VK_ACCESS_2_TRANSFER_READ_BIT;
+                capture.outLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+                capture.outStage = VK_PIPELINE_STAGE_2_TRANSFER_BIT;
+                capture.outAccess = VK_ACCESS_2_TRANSFER_READ_BIT;
 
-            s_gammaGraph[index].run( desc, vk.cmd->command_buffer );
+                const uint32_t idxCapture = imgCount++;
+                images[idxCapture] = capture;
+                steps[stepCount++] = { "capture", -1, idxCapture, { 0, 0 }, 1, vk_capture_draw, NULL };
+            }
+
+            if ( wantSwap ) {
+                const uint32_t index = vk.cmd->swapchain_image_index;
+                vkScreenImage_t target = vk_screen_target( "swapchain image", vk.swapchain_images[index],
+                    vk.swapchain_image_views[index], vk.present_format.format, gls.windowWidth, gls.windowHeight );
+                target.layout = VK_IMAGE_LAYOUT_UNDEFINED;
+                target.lastStage = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
+                target.lastAccess = VK_ACCESS_2_NONE;
+                target.outLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+                target.outStage = VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT;
+                target.outAccess = VK_ACCESS_2_NONE;
+
+                const uint32_t idxSwap = imgCount++;
+                images[idxSwap] = target;
+                steps[stepCount++] = { "gamma", -1, idxSwap, { 0, 0 }, 1, vk_gamma_draw, NULL };
+
+                const vkScreenDesc_t desc = { "present", images, imgCount, steps, stepCount };
+                s_presentGraph[index].run( desc, vk.cmd->command_buffer );
+            } else {
+                const vkScreenDesc_t desc = { "capture", images, imgCount, steps, stepCount };
+                s_captureOnlyGraph.run( desc, vk.cmd->command_buffer );
+            }
         }
     }
 

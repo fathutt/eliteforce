@@ -33,6 +33,8 @@ FX-08: CoD:AW 5-mip bloom pyramid (extract to 1/2, 4x 13-tap downsample with
 Karis average on mip 0 -> 1, 4x additive 3x3 tent upsample back to mip 0) on
 the render graph (RG-01, RG-12).
 */
+static void vk_tonemap_measure_blits( VkCommandBuffer cmd );
+
 namespace {
 
 static void vk_bloom_graph_barrier( VkCommandBuffer cmd, const VkDependencyInfo *dependency, void * )
@@ -40,24 +42,113 @@ static void vk_bloom_graph_barrier( VkCommandBuffer cmd, const VkDependencyInfo 
 	vkCmdPipelineBarrier2( cmd, dependency );
 }
 
-class vkCodBloomGraph
+static float s_dofCocPush[9];
+static float s_dofBokehPush[4];
+static float s_tonemapExposure = 1.0f;
+
+static void vk_begin_color_pass( VkCommandBuffer cmd, VkImageView view, uint32_t w, uint32_t h, bool loadExisting )
+{
+	vk.renderWidth = w;
+	vk.renderHeight = h;
+	vk.renderScaleX = vk.renderScaleY = 1.0f;
+
+	VkRenderingAttachmentInfo color{};
+	color.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
+	color.imageView = view;
+	color.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+	color.loadOp = loadExisting ? VK_ATTACHMENT_LOAD_OP_LOAD : VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+	color.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+
+	VkRenderingInfo info{};
+	info.sType = VK_STRUCTURE_TYPE_RENDERING_INFO;
+	info.renderArea.extent.width = w;
+	info.renderArea.extent.height = h;
+	info.layerCount = 1;
+	info.colorAttachmentCount = 1;
+	info.pColorAttachments = &color;
+
+	vkCmdBeginRendering( cmd, &info );
+}
+
+static void vk_begin_scene_composite_pass( VkCommandBuffer cmd )
+{
+	vk.renderPassIndex = RENDER_PASS_POST_BLEND;
+	vk.renderWidth = glConfig.vidWidth;
+	vk.renderHeight = glConfig.vidHeight;
+	vk.renderScaleX = vk.renderScaleY = 1.0f;
+
+	VkRenderingAttachmentInfo color{};
+	color.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
+	color.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+	color.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+	color.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+
+	if ( vk.msaaActive ) {
+		color.imageView = vk.msaa_image_view;
+		color.resolveMode = VK_RESOLVE_MODE_AVERAGE_BIT;
+		color.resolveImageView = vk.color_image_view;
+		color.resolveImageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+	} else {
+		color.imageView = vk.color_image_view;
+	}
+
+	VkRenderingAttachmentInfo depth{};
+	depth.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
+	depth.imageView = vk.depth_image_view;
+	depth.imageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+	depth.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+	depth.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+
+	VkRenderingInfo info{};
+	info.sType = VK_STRUCTURE_TYPE_RENDERING_INFO;
+	info.renderArea.extent.width = (uint32_t)glConfig.vidWidth;
+	info.renderArea.extent.height = (uint32_t)glConfig.vidHeight;
+	info.layerCount = 1;
+	info.colorAttachmentCount = 1;
+	info.pColorAttachments = &color;
+	info.pDepthAttachment = &depth;
+	if ( vk_format_has_stencil( vk.depth_format ) ) {
+		info.pStencilAttachment = &depth;
+	}
+
+	vkCmdBeginRendering( cmd, &info );
+}
+
+enum : uint32_t {
+	kPostDof      = 1u << 0,
+	kPostBloom    = 1u << 1,
+	kPostHdrStats = 1u << 2,
+	kPostMeasure  = 1u << 3,
+	kPostTonemap  = 1u << 4,
+};
+
+// RG-28: Single unified post-process rg::Graph combining DoF (3 passes),
+// CoD:AW 5-mip bloom (10 passes), HDR stats copy (transfer), exposure measure
+// (transfer), and tonemap (2 passes) into ONE compiled graph with automatic
+// synchronization2 barriers and zero redundant scene-pass reopen/close cycles.
+class vkPostProcessGraph
 {
 public:
-	bool run( VkCommandBuffer cmd )
+	bool run( uint32_t mask, VkCommandBuffer cmd )
 	{
-		if ( stale() ) {
-			m_ok = build();
+		if ( mask == 0u ) {
+			return false;
+		}
+		if ( stale( mask ) ) {
+			m_ok = build( mask );
 			m_built = true;
 			m_saidRun = false;
-			if ( !m_ok )
+			if ( !m_ok ) {
 				return false;
+			}
 		}
-		if ( !m_ok )
+		if ( !m_ok ) {
 			return false;
-
+		}
 		if ( !m_exec.execute( m_graph, cmd, vk_bloom_graph_barrier, nullptr ) ) {
 			if ( !m_saidRun ) {
-				CL_RefPrintf( PRINT_WARNING, "bloom: render graph did not execute: %s\n", m_exec.lastError().c_str() );
+				CL_RefPrintf( PRINT_WARNING, "post-process: render graph did not execute: %s\n",
+					m_exec.lastError().c_str() );
 				m_saidRun = true;
 			}
 			return false;
@@ -66,115 +157,247 @@ public:
 	}
 
 private:
+	enum PassKindTag : uint8_t {
+		kPassDofCoc,
+		kPassDofBokeh,
+		kPassDofComposite,
+		kPassBloomExtract,
+		kPassBloomDown,
+		kPassBloomUp,
+		kPassBloomBlend,
+		kPassHdrStatsCopy,
+		kPassTonemapMeasure,
+		kPassTonemapCurve,
+		kPassTonemapCopy,
+	};
+
 	struct PassCtx {
-		const vkCodBloomGraph *self;
-		uint32_t kind;   // 0 = extract, 1 = down, 2 = up
-		uint32_t srcMip; // source mip index (ignored for extract)
-		uint32_t dstMip; // destination mip index
+		const vkPostProcessGraph *self;
+		PassKindTag kind;
+		uint32_t srcMip;
+		uint32_t dstMip;
 		uint32_t pipeIdx;
 	};
 
-	bool stale() const
+	static constexpr uint32_t kMaxPostPasses = 24;
+
+	bool stale( uint32_t mask ) const
 	{
-		if ( !m_built || m_w != (uint32_t)gls.captureWidth || m_h != (uint32_t)gls.captureHeight
-			|| m_format != vk.bloom_format || m_source != vk.color_image )
+		if ( !m_built || m_mask != mask || m_msaa != ( vk.msaaActive ? true : false )
+			|| m_vidW != (uint32_t)glConfig.vidWidth || m_vidH != (uint32_t)glConfig.vidHeight
+			|| m_capW != (uint32_t)gls.captureWidth || m_capH != (uint32_t)gls.captureHeight
+			|| m_colorFormat != vk.color_format || m_bloomFormat != vk.bloom_format
+			|| m_colorImg != vk.color_image || m_msaaImg != vk.msaa_image ) {
 			return true;
-		for ( uint32_t i = 0; i < VK_NUM_BLOOM_MIPS; i++ ) {
-			if ( m_images[i] != vk.bloom_image[i] || m_views[i] != vk.bloom_image_view[i] )
-				return true;
+		}
+		if ( ( mask & kPostDof ) && ( m_dofCocImg != vk.dof.coc_image || m_dofBokehImg != vk.dof.bokeh_image
+			|| m_sceneDepthImg != vk.scene_depth_image ) ) {
+			return true;
+		}
+		if ( mask & kPostBloom ) {
+			for ( uint32_t i = 0; i < VK_NUM_BLOOM_MIPS; i++ ) {
+				if ( m_bloomImg[i] != vk.bloom_image[i] || m_bloomView[i] != vk.bloom_image_view[i] ) {
+					return true;
+				}
+			}
+		}
+		if ( ( mask & kPostMeasure ) && m_lumImg != vk.tonemap.lum_image ) {
+			return true;
+		}
+		if ( ( mask & kPostTonemap ) && m_tonemapImg != vk.tonemap.image ) {
+			return true;
 		}
 		return false;
-	}
-
-	void beginMip( VkCommandBuffer cmd, uint32_t mip, bool loadExisting ) const
-	{
-		const uint32_t w = m_mipW[mip];
-		const uint32_t h = m_mipH[mip];
-		vk.renderWidth = w;
-		vk.renderHeight = h;
-		vk.renderScaleX = vk.renderScaleY = 1.0f;
-
-		VkRenderingAttachmentInfo color{};
-		color.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
-		color.imageView = m_views[mip];
-		color.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-		color.loadOp = loadExisting ? VK_ATTACHMENT_LOAD_OP_LOAD : VK_ATTACHMENT_LOAD_OP_DONT_CARE;
-		color.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-
-		VkRenderingInfo info{};
-		info.sType = VK_STRUCTURE_TYPE_RENDERING_INFO;
-		info.renderArea.extent.width = w;
-		info.renderArea.extent.height = h;
-		info.layerCount = 1;
-		info.colorAttachmentCount = 1;
-		info.pColorAttachments = &color;
-
-		vkCmdBeginRendering( cmd, &info );
 	}
 
 	static void recordPass( VkCommandBuffer cmd, void *user )
 	{
 		const PassCtx *ctx = (const PassCtx *)user;
-		const vkCodBloomGraph *self = ctx->self;
+		const vkPostProcessGraph *self = ctx->self;
 
-		vk_gpu_zone_begin( VKZ_BLOOM );
-		if ( ctx->kind == 0u ) {
-			self->beginMip( cmd, ctx->dstMip, false );
+		switch ( ctx->kind ) {
+		case kPassDofCoc:
+			vk_gpu_zone_begin( VKZ_POST );
+			vk_begin_color_pass( cmd, vk.dof.coc_image_view, vk.dof.width, vk.dof.height, false );
+			{
+				VkDescriptorSet sets[2] = { vk.color_descriptor, vk.scene_depth_descriptor };
+				vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.dof_coc_pipeline );
+				vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
+					vk.pipeline_layout_blend, 0, 2, sets, 0, NULL );
+				vkCmdPushConstants( cmd, vk.pipeline_layout_blend,
+					VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( s_dofCocPush ), s_dofCocPush );
+				vkCmdDraw( cmd, 4, 1, 0, 0 );
+			}
+			vkCmdEndRendering( cmd );
+			vk_gpu_zone_end();
+			break;
+
+		case kPassDofBokeh:
+			vk_gpu_zone_begin( VKZ_POST );
+			vk_begin_color_pass( cmd, vk.dof.bokeh_image_view, vk.dof.width, vk.dof.height, false );
+			vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.dof_bokeh_pipeline );
+			vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
+				vk.pipeline_layout_post_process, 0, 1, &vk.dof.coc_descriptor, 0, NULL );
+			vkCmdPushConstants( cmd, vk.pipeline_layout_post_process,
+				VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( s_dofBokehPush ), s_dofBokehPush );
+			vkCmdDraw( cmd, 4, 1, 0, 0 );
+			vkCmdEndRendering( cmd );
+			vk_gpu_zone_end();
+			break;
+
+		case kPassDofComposite:
+			vk_gpu_zone_begin( VKZ_POST );
+			vk_begin_scene_composite_pass( cmd );
+			vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.dof_composite_pipeline );
+			vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
+				vk.pipeline_layout_post_process, 0, 1, &vk.dof.bokeh_descriptor, 0, NULL );
+			vkCmdDraw( cmd, 4, 1, 0, 0 );
+			vkCmdEndRendering( cmd );
+			vk_gpu_zone_end();
+			break;
+
+		case kPassBloomExtract:
+			vk_gpu_zone_begin( VKZ_BLOOM );
+			vk_begin_color_pass( cmd, self->m_bloomView[ctx->dstMip],
+				self->m_mipW[ctx->dstMip], self->m_mipH[ctx->dstMip], false );
 			vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.bloom_extract_pipeline );
 			vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.pipeline_layout_post_process,
 				0, 1, &vk.color_descriptor, 0, NULL );
 			vkCmdDraw( cmd, 4, 1, 0, 0 );
 			vkCmdEndRendering( cmd );
-		} else if ( ctx->kind == 1u ) {
-			const float push[4] = {
-				1.0f / (float)self->m_mipW[ctx->srcMip],
-				1.0f / (float)self->m_mipH[ctx->srcMip],
-				( ctx->srcMip == 0u ) ? 1.0f : 0.0f, // Karis average on mip 0 -> 1
-				0.0f,
-			};
-			self->beginMip( cmd, ctx->dstMip, false );
-			vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.bloom_blur_pipeline[ctx->pipeIdx] );
-			vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.pipeline_layout_post_process,
-				0, 1, &vk.bloom_image_descriptor[ctx->srcMip], 0, NULL );
-			vkCmdPushConstants( cmd, vk.pipeline_layout_post_process,
-				VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( push ), push );
+			vk_gpu_zone_end();
+			break;
+
+		case kPassBloomDown:
+			vk_gpu_zone_begin( VKZ_BLOOM );
+			{
+				const float push[4] = {
+					1.0f / (float)self->m_mipW[ctx->srcMip],
+					1.0f / (float)self->m_mipH[ctx->srcMip],
+					( ctx->srcMip == 0u ) ? 1.0f : 0.0f, // Karis average on mip 0 -> 1
+					0.0f,
+				};
+				vk_begin_color_pass( cmd, self->m_bloomView[ctx->dstMip],
+					self->m_mipW[ctx->dstMip], self->m_mipH[ctx->dstMip], false );
+				vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.bloom_blur_pipeline[ctx->pipeIdx] );
+				vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.pipeline_layout_post_process,
+					0, 1, &vk.bloom_image_descriptor[ctx->srcMip], 0, NULL );
+				vkCmdPushConstants( cmd, vk.pipeline_layout_post_process,
+					VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( push ), push );
+				vkCmdDraw( cmd, 4, 1, 0, 0 );
+				vkCmdEndRendering( cmd );
+			}
+			vk_gpu_zone_end();
+			break;
+
+		case kPassBloomUp:
+			vk_gpu_zone_begin( VKZ_BLOOM );
+			{
+				const float push[4] = {
+					1.0f / (float)self->m_mipW[ctx->srcMip],
+					1.0f / (float)self->m_mipH[ctx->srcMip],
+					1.0f, // 3x3 tent filter radius in source texels
+					0.0f,
+				};
+				vk_begin_color_pass( cmd, self->m_bloomView[ctx->dstMip],
+					self->m_mipW[ctx->dstMip], self->m_mipH[ctx->dstMip], true );
+				vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.bloom_blur_pipeline[ctx->pipeIdx] );
+				vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.pipeline_layout_post_process,
+					0, 1, &vk.bloom_image_descriptor[ctx->srcMip], 0, NULL );
+				vkCmdPushConstants( cmd, vk.pipeline_layout_post_process,
+					VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( push ), push );
+				vkCmdDraw( cmd, 4, 1, 0, 0 );
+				vkCmdEndRendering( cmd );
+			}
+			vk_gpu_zone_end();
+			break;
+
+		case kPassBloomBlend:
+			vk_gpu_zone_begin( VKZ_BLOOM );
+			vk_begin_scene_composite_pass( cmd );
+			vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.bloom_blend_pipeline );
+			vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
+				vk.pipeline_layout_post_process, 0, 1, &vk.bloom_image_descriptor[0], 0, NULL );
 			vkCmdDraw( cmd, 4, 1, 0, 0 );
 			vkCmdEndRendering( cmd );
-		} else {
-			const float push[4] = {
-				1.0f / (float)self->m_mipW[ctx->srcMip],
-				1.0f / (float)self->m_mipH[ctx->srcMip],
-				1.0f, // 3x3 tent filter radius in source texels
-				0.0f,
-			};
-			self->beginMip( cmd, ctx->dstMip, true );
-			vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.bloom_blur_pipeline[ctx->pipeIdx] );
-			vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.pipeline_layout_post_process,
-				0, 1, &vk.bloom_image_descriptor[ctx->srcMip], 0, NULL );
+			vk_gpu_zone_end();
+			break;
+
+		case kPassHdrStatsCopy:
+			{
+				VkBufferImageCopy copy{};
+				copy.bufferOffset = (VkDeviceSize)vk.cmd_index * vk.tonemap.stats_slot_bytes;
+				copy.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+				copy.imageSubresource.mipLevel = 0;
+				copy.imageSubresource.baseArrayLayer = 0;
+				copy.imageSubresource.layerCount = 1;
+				copy.imageExtent.width = vk.tonemap.stats_width;
+				copy.imageExtent.height = vk.tonemap.stats_height;
+				copy.imageExtent.depth = 1;
+
+				vkCmdCopyImageToBuffer( cmd, vk.color_image,
+					VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, vk.tonemap.stats_buffer, 1, &copy );
+			}
+			break;
+
+		case kPassTonemapMeasure:
+			vk_tonemap_measure_blits( cmd );
+			break;
+
+		case kPassTonemapCurve:
+			vk_gpu_zone_begin( VKZ_POST );
+			vk_begin_color_pass( cmd, vk.tonemap.image_view,
+				(uint32_t)glConfig.vidWidth, (uint32_t)glConfig.vidHeight, false );
+			vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.tonemap_pipeline );
+			vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
+				vk.pipeline_layout_post_process, 0, 1, &vk.color_descriptor, 0, NULL );
 			vkCmdPushConstants( cmd, vk.pipeline_layout_post_process,
-				VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( push ), push );
+				VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( float ), &s_tonemapExposure );
 			vkCmdDraw( cmd, 4, 1, 0, 0 );
 			vkCmdEndRendering( cmd );
+			vk_gpu_zone_end();
+			break;
+
+		case kPassTonemapCopy:
+			vk_gpu_zone_begin( VKZ_POST );
+			vk_begin_scene_composite_pass( cmd );
+			vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.tonemap_blend_pipeline );
+			vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
+				vk.pipeline_layout_post_process, 0, 1, &vk.tonemap.descriptor, 0, NULL );
+			vkCmdDraw( cmd, 4, 1, 0, 0 );
+			vkCmdEndRendering( cmd );
+			vk_gpu_zone_end();
+			break;
 		}
-		vk_gpu_zone_end();
 	}
 
-	bool build()
+	bool build( uint32_t mask )
 	{
-		m_w = (uint32_t)gls.captureWidth;
-		m_h = (uint32_t)gls.captureHeight;
-		m_format = vk.bloom_format;
-		m_source = vk.color_image;
+		m_mask = mask;
+		m_msaa = vk.msaaActive ? true : false;
+		m_vidW = (uint32_t)glConfig.vidWidth;
+		m_vidH = (uint32_t)glConfig.vidHeight;
+		m_capW = (uint32_t)gls.captureWidth;
+		m_capH = (uint32_t)gls.captureHeight;
+		m_colorFormat = vk.color_format;
+		m_bloomFormat = vk.bloom_format;
+		m_colorImg = vk.color_image;
+		m_msaaImg = vk.msaa_image;
+		m_dofCocImg = vk.dof.coc_image;
+		m_dofBokehImg = vk.dof.bokeh_image;
+		m_sceneDepthImg = vk.scene_depth_image;
+		m_lumImg = vk.tonemap.lum_image;
+		m_tonemapImg = vk.tonemap.image;
 
-		m_mipW[0] = MAX( 1u, m_w / 2u );
-		m_mipH[0] = MAX( 1u, m_h / 2u );
+		m_mipW[0] = MAX( 1u, m_capW / 2u );
+		m_mipH[0] = MAX( 1u, m_capH / 2u );
 		for ( uint32_t i = 1; i < VK_NUM_BLOOM_MIPS; i++ ) {
 			m_mipW[i] = MAX( 1u, m_mipW[i - 1] / 2u );
 			m_mipH[i] = MAX( 1u, m_mipH[i - 1] / 2u );
 		}
 		for ( uint32_t i = 0; i < VK_NUM_BLOOM_MIPS; i++ ) {
-			m_images[i] = vk.bloom_image[i];
-			m_views[i] = vk.bloom_image_view[i];
+			m_bloomImg[i] = vk.bloom_image[i];
+			m_bloomView[i] = vk.bloom_image_view[i];
 		}
 
 		rg::Graph &g = m_graph;
@@ -182,86 +405,231 @@ private:
 
 		const VkPipelineStageFlags2 fragment = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
 		const VkPipelineStageFlags2 colorOut = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
+		const VkPipelineStageFlags2 transfer = VK_PIPELINE_STAGE_2_TRANSFER_BIT;
 		const VkAccessFlags2 sampled = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT;
 		const VkAccessFlags2 colorWrite = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT;
 		const VkAccessFlags2 colorRW = VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT;
-		const VkImageLayout read = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-		const VkImageLayout attachment = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+		const VkAccessFlags2 transferRead = VK_ACCESS_2_TRANSFER_READ_BIT;
+		const VkAccessFlags2 transferWrite = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+		const VkImageLayout readLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+		const VkImageLayout attachLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
 
-		rg::TextureDesc desc{};
-		desc.format = vk.color_format;
-		desc.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
-		desc.width = (uint32_t)glConfig.vidWidth;
-		desc.height = (uint32_t)glConfig.vidHeight;
-		const rg::ResourceHandle src = g.importTexture( "bloom source", desc, read, colorOut, colorWrite );
+		rg::TextureDesc sceneDesc{};
+		sceneDesc.width = m_vidW;
+		sceneDesc.height = m_vidH;
+		sceneDesc.format = m_colorFormat;
+		sceneDesc.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
 
-		desc.format = m_format;
-		rg::ResourceHandle mips[VK_NUM_BLOOM_MIPS];
+		const rg::ResourceHandle hScene = g.importTexture( "scene colour", sceneDesc, readLayout,
+			colorOut | fragment, colorWrite | sampled );
+
+		rg::ResourceHandle hMsaa = rg::kInvalidHandle;
+		if ( m_msaa ) {
+			hMsaa = g.importTexture( "scene msaa", sceneDesc, attachLayout, colorOut, colorWrite );
+		}
+
+		rg::ResourceHandle hDepth = rg::kInvalidHandle;
+		rg::ResourceHandle hDofCoc = rg::kInvalidHandle;
+		rg::ResourceHandle hDofBokeh = rg::kInvalidHandle;
+		rg::ResourceHandle hBloom[VK_NUM_BLOOM_MIPS];
 		for ( uint32_t i = 0; i < VK_NUM_BLOOM_MIPS; i++ ) {
-			desc.width = m_mipW[i];
-			desc.height = m_mipH[i];
-			mips[i] = g.importTexture( va( "bloom mip %u", i ), desc,
-				VK_IMAGE_LAYOUT_UNDEFINED, VK_ISLAND_SRC_STAGES, VK_ISLAND_SRC_ACCESS );
+			hBloom[i] = rg::kInvalidHandle;
 		}
+		rg::ResourceHandle hHdrStats = rg::kInvalidHandle;
+		rg::ResourceHandle hLum = rg::kInvalidHandle;
+		rg::ResourceHandle hTonemap = rg::kInvalidHandle;
 
+		rg::PassHandle passes[kMaxPostPasses];
 		uint32_t pCount = 0;
-		rg::PassHandle passes[1 + ( VK_NUM_BLOOM_MIPS - 1 ) * 2];
 
-		// 1. Extract full-res HDR scene into mip 0 (1/2).
-		passes[pCount] = g.addPass( "bloom extract" );
-		g.read( passes[pCount], src, fragment, sampled, read );
-		g.write( passes[pCount], mips[0], colorOut, colorWrite, attachment );
-		m_ctx[pCount] = PassCtx{ this, 0u, 0u, 0u, 0u };
-		pCount++;
+		auto writeScene = [&]( rg::PassHandle p ) {
+			g.write( p, hScene, colorOut, colorRW, attachLayout );
+			if ( m_msaa ) {
+				g.write( p, hMsaa, colorOut, colorRW, attachLayout );
+			}
+		};
 
-		// 2. Downsample pyramid 0->1 (Karis), 1->2, 2->3, 3->4.
-		for ( uint32_t i = 0; i < VK_NUM_BLOOM_MIPS - 1; i++ ) {
-			passes[pCount] = g.addPass( va( "bloom down %u", i ) );
-			g.read( passes[pCount], mips[i], fragment, sampled, read );
-			g.write( passes[pCount], mips[i + 1], colorOut, colorWrite, attachment );
-			m_ctx[pCount] = PassCtx{ this, 1u, i, i + 1, i };
-			pCount++;
+		// 1. Depth of Field (FX-03): CoC -> bokeh -> composite onto scene
+		if ( mask & kPostDof ) {
+			rg::TextureDesc dDesc{};
+			dDesc.width = m_vidW;
+			dDesc.height = m_vidH;
+			dDesc.format = VK_FORMAT_R32_SFLOAT;
+			dDesc.usage = VK_IMAGE_USAGE_SAMPLED_BIT;
+			hDepth = g.importTexture( "scene depth", dDesc, readLayout, colorOut | fragment, colorWrite | sampled );
+
+			rg::TextureDesc dofDesc{};
+			dofDesc.width = vk.dof.width;
+			dofDesc.height = vk.dof.height;
+			dofDesc.format = VK_FORMAT_R16G16B16A16_SFLOAT;
+			dofDesc.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+			hDofCoc = g.importTexture( "dof coc", dofDesc, VK_IMAGE_LAYOUT_UNDEFINED,
+				VK_ISLAND_SRC_STAGES, VK_ISLAND_SRC_ACCESS );
+			hDofBokeh = g.importTexture( "dof bokeh", dofDesc, VK_IMAGE_LAYOUT_UNDEFINED,
+				VK_ISLAND_SRC_STAGES, VK_ISLAND_SRC_ACCESS );
+
+			passes[pCount] = g.addPass( "dof coc" );
+			g.read( passes[pCount], hScene, fragment, sampled, readLayout );
+			g.read( passes[pCount], hDepth, fragment, sampled, readLayout );
+			g.write( passes[pCount], hDofCoc, colorOut, colorWrite, attachLayout );
+			m_ctx[pCount++] = PassCtx{ this, kPassDofCoc, 0, 0, 0 };
+
+			passes[pCount] = g.addPass( "dof bokeh" );
+			g.read( passes[pCount], hDofCoc, fragment, sampled, readLayout );
+			g.write( passes[pCount], hDofBokeh, colorOut, colorWrite, attachLayout );
+			m_ctx[pCount++] = PassCtx{ this, kPassDofBokeh, 0, 0, 0 };
+
+			passes[pCount] = g.addPass( "dof composite" );
+			g.read( passes[pCount], hDofBokeh, fragment, sampled, readLayout );
+			writeScene( passes[pCount] );
+			m_ctx[pCount++] = PassCtx{ this, kPassDofComposite, 0, 0, 0 };
 		}
 
-		// 3. Additive tent upsample pyramid 4->3, 3->2, 2->1, 1->0.
-		for ( uint32_t i = 0; i < VK_NUM_BLOOM_MIPS - 1; i++ ) {
-			const uint32_t srcMip = ( VK_NUM_BLOOM_MIPS - 1 ) - i;
-			const uint32_t dstMip = srcMip - 1;
-			passes[pCount] = g.addPass( va( "bloom up %u", i ) );
-			g.read( passes[pCount], mips[srcMip], fragment, sampled, read );
-			g.write( passes[pCount], mips[dstMip], colorOut, colorRW, attachment );
-			m_ctx[pCount] = PassCtx{ this, 2u, srcMip, dstMip, ( VK_NUM_BLOOM_MIPS - 1 ) + i };
-			pCount++;
+		// 2. CoD:AW 5-mip Bloom (FX-08): extract -> 4 down -> 4 up -> additive blend
+		if ( mask & kPostBloom ) {
+			rg::TextureDesc bDesc{};
+			bDesc.format = m_bloomFormat;
+			bDesc.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+			for ( uint32_t i = 0; i < VK_NUM_BLOOM_MIPS; i++ ) {
+				bDesc.width = m_mipW[i];
+				bDesc.height = m_mipH[i];
+				hBloom[i] = g.importTexture( va( "bloom mip %u", i ), bDesc,
+					VK_IMAGE_LAYOUT_UNDEFINED, VK_ISLAND_SRC_STAGES, VK_ISLAND_SRC_ACCESS );
+			}
+
+			passes[pCount] = g.addPass( "bloom extract" );
+			g.read( passes[pCount], hScene, fragment, sampled, readLayout );
+			g.write( passes[pCount], hBloom[0], colorOut, colorWrite, attachLayout );
+			m_ctx[pCount++] = PassCtx{ this, kPassBloomExtract, 0, 0, 0 };
+
+			for ( uint32_t i = 0; i < VK_NUM_BLOOM_MIPS - 1; i++ ) {
+				passes[pCount] = g.addPass( va( "bloom down %u", i ) );
+				g.read( passes[pCount], hBloom[i], fragment, sampled, readLayout );
+				g.write( passes[pCount], hBloom[i + 1], colorOut, colorWrite, attachLayout );
+				m_ctx[pCount++] = PassCtx{ this, kPassBloomDown, i, i + 1, i };
+			}
+			for ( uint32_t i = 0; i < VK_NUM_BLOOM_MIPS - 1; i++ ) {
+				const uint32_t srcMip = ( VK_NUM_BLOOM_MIPS - 1 ) - i;
+				const uint32_t dstMip = srcMip - 1;
+				passes[pCount] = g.addPass( va( "bloom up %u", i ) );
+				g.read( passes[pCount], hBloom[srcMip], fragment, sampled, readLayout );
+				g.write( passes[pCount], hBloom[dstMip], colorOut, colorRW, attachLayout );
+				m_ctx[pCount++] = PassCtx{ this, kPassBloomUp, srcMip, dstMip, ( VK_NUM_BLOOM_MIPS - 1 ) + i };
+			}
+
+			passes[pCount] = g.addPass( "bloom blend" );
+			g.read( passes[pCount], hBloom[0], fragment, sampled, readLayout );
+			writeScene( passes[pCount] );
+			m_ctx[pCount++] = PassCtx{ this, kPassBloomBlend, 0, 0, 0 };
 		}
 
-		for ( uint32_t i = 0; i < VK_NUM_BLOOM_MIPS; i++ )
-			g.exportTexture( mips[i], fragment, sampled, read );
+		// 3. HDR stats readback (Transfer pass, zero manual layout transitions)
+		if ( mask & kPostHdrStats ) {
+			hHdrStats = g.createBuffer( "hdr stats buffer" );
+			passes[pCount] = g.addPass( "hdr stats copy", rg::PassKind::Transfer );
+			g.read( passes[pCount], hScene, transfer, transferRead, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL );
+			g.write( passes[pCount], hHdrStats, transfer, transferWrite, VK_IMAGE_LAYOUT_UNDEFINED );
+			g.markOutput( hHdrStats );
+			m_ctx[pCount++] = PassCtx{ this, kPassHdrStatsCopy, 0, 0, 0 };
+		}
+
+		// 4. Auto-exposure luminance pyramid (Transfer pass)
+		if ( mask & kPostMeasure ) {
+			rg::TextureDesc lDesc{};
+			lDesc.width = TONEMAP_LUM_SIZE;
+			lDesc.height = TONEMAP_LUM_SIZE;
+			lDesc.format = m_colorFormat;
+			lDesc.usage = VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+			hLum = g.importTexture( "luminance", lDesc, VK_IMAGE_LAYOUT_UNDEFINED,
+				transfer | fragment, VK_ACCESS_2_NONE );
+
+			passes[pCount] = g.addPass( "exposure measure", rg::PassKind::Transfer );
+			g.read( passes[pCount], hScene, transfer, transferRead, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL );
+			g.write( passes[pCount], hLum, transfer, transferWrite, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL );
+			g.exportTexture( hLum, fragment, sampled, readLayout );
+			m_ctx[pCount++] = PassCtx{ this, kPassTonemapMeasure, 0, 0, 0 };
+		}
+
+		// 5. Tone mapping: curve -> copy back to scene
+		if ( mask & kPostTonemap ) {
+			rg::TextureDesc tDesc{};
+			tDesc.width = m_vidW;
+			tDesc.height = m_vidH;
+			tDesc.format = m_colorFormat;
+			tDesc.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+			hTonemap = g.importTexture( "tone map", tDesc, VK_IMAGE_LAYOUT_UNDEFINED,
+				VK_ISLAND_SRC_STAGES, VK_ISLAND_SRC_ACCESS );
+
+			passes[pCount] = g.addPass( "tone map curve" );
+			g.read( passes[pCount], hScene, fragment, sampled, readLayout );
+			g.write( passes[pCount], hTonemap, colorOut, colorWrite, attachLayout );
+			m_ctx[pCount++] = PassCtx{ this, kPassTonemapCurve, 0, 0, 0 };
+
+			passes[pCount] = g.addPass( "tone map copy" );
+			g.read( passes[pCount], hTonemap, fragment, sampled, readLayout );
+			writeScene( passes[pCount] );
+			m_ctx[pCount++] = PassCtx{ this, kPassTonemapCopy, 0, 0, 0 };
+		}
+
+		g.exportTexture( hScene, fragment, sampled, readLayout );
+		if ( m_msaa ) {
+			g.exportTexture( hMsaa, colorOut, colorRW, attachLayout );
+		}
 
 		if ( !g.compile() ) {
-			CL_RefPrintf( PRINT_WARNING, "bloom: render graph did not compile: %s\n", g.lastError().c_str() );
+			CL_RefPrintf( PRINT_WARNING, "post-process: render graph did not compile: %s\n", g.lastError().c_str() );
 			return false;
 		}
 
 		m_exec.reset( g );
-		m_exec.bindImage( src, m_source, VK_IMAGE_ASPECT_COLOR_BIT );
-		for ( uint32_t i = 0; i < VK_NUM_BLOOM_MIPS; i++ )
-			m_exec.bindImage( mips[i], m_images[i], VK_IMAGE_ASPECT_COLOR_BIT );
-		for ( uint32_t p = 0; p < pCount; p++ )
+		m_exec.bindImage( hScene, m_colorImg, VK_IMAGE_ASPECT_COLOR_BIT );
+		if ( m_msaa ) {
+			m_exec.bindImage( hMsaa, m_msaaImg, VK_IMAGE_ASPECT_COLOR_BIT );
+		}
+		if ( hDepth != rg::kInvalidHandle ) {
+			m_exec.bindImage( hDepth, m_sceneDepthImg, VK_IMAGE_ASPECT_COLOR_BIT );
+		}
+		if ( hDofCoc != rg::kInvalidHandle ) {
+			m_exec.bindImage( hDofCoc, m_dofCocImg, VK_IMAGE_ASPECT_COLOR_BIT );
+			m_exec.bindImage( hDofBokeh, m_dofBokehImg, VK_IMAGE_ASPECT_COLOR_BIT );
+		}
+		for ( uint32_t i = 0; i < VK_NUM_BLOOM_MIPS; i++ ) {
+			if ( hBloom[i] != rg::kInvalidHandle ) {
+				m_exec.bindImage( hBloom[i], m_bloomImg[i], VK_IMAGE_ASPECT_COLOR_BIT );
+			}
+		}
+		if ( hLum != rg::kInvalidHandle ) {
+			m_exec.bindImage( hLum, m_lumImg, VK_IMAGE_ASPECT_COLOR_BIT );
+		}
+		if ( hTonemap != rg::kInvalidHandle ) {
+			m_exec.bindImage( hTonemap, m_tonemapImg, VK_IMAGE_ASPECT_COLOR_BIT );
+		}
+		for ( uint32_t p = 0; p < pCount; p++ ) {
 			m_exec.setPass( passes[p], recordPass, &m_ctx[p] );
-
+		}
 		return true;
 	}
 
 	rg::Graph		m_graph;
 	rg::Executor	m_exec;
-	PassCtx			m_ctx[1 + ( VK_NUM_BLOOM_MIPS - 1 ) * 2] {};
-	VkImage			m_images[VK_NUM_BLOOM_MIPS] {};
-	VkImageView		m_views[VK_NUM_BLOOM_MIPS] {};
+	PassCtx			m_ctx[kMaxPostPasses] {};
+	uint32_t		m_mask = 0;
+	bool			m_msaa = false;
+	uint32_t		m_vidW = 0, m_vidH = 0;
+	uint32_t		m_capW = 0, m_capH = 0;
+	VkFormat		m_colorFormat = VK_FORMAT_UNDEFINED;
+	VkFormat		m_bloomFormat = VK_FORMAT_UNDEFINED;
+	VkImage			m_colorImg = VK_NULL_HANDLE;
+	VkImage			m_msaaImg = VK_NULL_HANDLE;
+	VkImage			m_dofCocImg = VK_NULL_HANDLE;
+	VkImage			m_dofBokehImg = VK_NULL_HANDLE;
+	VkImage			m_sceneDepthImg = VK_NULL_HANDLE;
+	VkImage			m_bloomImg[VK_NUM_BLOOM_MIPS] {};
+	VkImageView		m_bloomView[VK_NUM_BLOOM_MIPS] {};
 	uint32_t		m_mipW[VK_NUM_BLOOM_MIPS] {};
 	uint32_t		m_mipH[VK_NUM_BLOOM_MIPS] {};
-	uint32_t		m_w = 0, m_h = 0;
-	VkFormat		m_format = VK_FORMAT_UNDEFINED;
-	VkImage			m_source = VK_NULL_HANDLE;
+	VkImage			m_lumImg = VK_NULL_HANDLE;
+	VkImage			m_tonemapImg = VK_NULL_HANDLE;
 	bool			m_built = false;
 	bool			m_ok = false;
 	bool			m_saidRun = false;
@@ -269,136 +637,7 @@ private:
 
 } // namespace
 
-static vkCodBloomGraph s_bloomGraph;
-
-qboolean vk_bloom( void )
-{
-	if ( vk.renderPassIndex == RENDER_PASS_SCREENMAP )
-		return qfalse;
-
-	if ( backEnd.doneBloom || !backEnd.doneSurfaces )
-		return qfalse;
-
-	vk_end_render_pass(); // end main
-
-	s_bloomGraph.run( vk.cmd->command_buffer );
-
-	vk_begin_post_blend_render_pass( SCENE_PASS_BLOOM_BLEND, qfalse ); // begin post-bloom
-	{
-		// FX-08: blend the accumulated 5-octave pyramid (mip 0) onto the HDR scene buffer.
-		vkCmdBindPipeline( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.bloom_blend_pipeline );
-		vkCmdBindDescriptorSets( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
-			vk.pipeline_layout_post_process, 0, 1, &vk.bloom_image_descriptor[0], 0, NULL );
-		vkCmdDraw( vk.cmd->command_buffer, 4, 1, 0, 0 );
-	}
-
-	vk_restore_state_after_post_process();
-
-	backEnd.doneBloom = qtrue;
-
-	return qtrue;
-}
-
-// FX-03: half-resolution disc bokeh depth of field on vkScreenGraph (RG-12).
-// Runs in linear HDR before bloom & tonemap so specular highlights form smooth
-// optical bokeh circles and in-focus geometry remains native full-res sharp.
-static vkScreenGraph s_dofGraph;
-static float s_dofCocPush[9];
-static float s_dofBokehPush[4];
-
-static void vk_dof_coc_draw( VkCommandBuffer cmd )
-{
-	VkDescriptorSet sets[2] = { vk.color_descriptor, vk.scene_depth_descriptor };
-	vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.dof_coc_pipeline );
-	vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
-		vk.pipeline_layout_blend, 0, 2, sets, 0, NULL );
-	vkCmdPushConstants( cmd, vk.pipeline_layout_blend,
-		VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( s_dofCocPush ), s_dofCocPush );
-	vkCmdDraw( cmd, 4, 1, 0, 0 );
-}
-
-static void vk_dof_bokeh_draw( VkCommandBuffer cmd )
-{
-	vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.dof_bokeh_pipeline );
-	vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
-		vk.pipeline_layout_post_process, 0, 1, &vk.dof.coc_descriptor, 0, NULL );
-	vkCmdPushConstants( cmd, vk.pipeline_layout_post_process,
-		VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( s_dofBokehPush ), s_dofBokehPush );
-	vkCmdDraw( cmd, 4, 1, 0, 0 );
-}
-
-qboolean vk_dof( void )
-{
-	if ( !r_dof || !r_dof->integer || !vk.dofActive || !backEnd.softParticlesReady )
-		return qfalse;
-	if ( !backEnd.refdef.dofEnable || backEnd.refdef.dofMaxBlur <= 0.05f )
-		return qfalse;
-	if ( vk.renderPassIndex == RENDER_PASS_SCREENMAP )
-		return qfalse;
-	if ( backEnd.doneDof || !backEnd.doneSurfaces )
-		return qfalse;
-	if ( vk.dof_coc_pipeline == VK_NULL_HANDLE || vk.dof_bokeh_pipeline == VK_NULL_HANDLE
-		|| vk.dof_composite_pipeline == VK_NULL_HANDLE )
-		return qfalse;
-
-	const float *p = backEnd.viewParms.projectionMatrix;
-	if ( p[11] == 0.0f )
-		return qfalse;
-
-	s_dofCocPush[0] = -p[10] / p[11];
-	s_dofCocPush[1] = -p[14] / p[11];
-	s_dofCocPush[2] = backEnd.refdef.dofFocusDist;
-	s_dofCocPush[3] = MAX( backEnd.refdef.dofFocusRange, 1.0f );
-	s_dofCocPush[4] = 2.8f / MAX( backEnd.refdef.dofAperture, 0.5f );
-	s_dofCocPush[5] = backEnd.refdef.dofMaxBlur;
-	s_dofCocPush[6] = 1.0f / (float)MAX( 1, glConfig.vidWidth );
-	s_dofCocPush[7] = 1.0f / (float)MAX( 1, glConfig.vidHeight );
-	s_dofCocPush[8] = 0.0f;
-
-	s_dofBokehPush[0] = 1.0f / (float)MAX( 1u, vk.dof.width );
-	s_dofBokehPush[1] = 1.0f / (float)MAX( 1u, vk.dof.height );
-	s_dofBokehPush[2] = backEnd.refdef.dofMaxBlur;
-	s_dofBokehPush[3] = 0.0f;
-
-	vk_end_render_pass();
-
-	{
-		vkScreenImage_t coc = vk_screen_target( "dof coc", vk.dof.coc_image, vk.dof.coc_image_view,
-			VK_FORMAT_R16G16B16A16_SFLOAT, vk.dof.width, vk.dof.height );
-		coc.layout = VK_IMAGE_LAYOUT_UNDEFINED;
-		coc.lastStage = VK_ISLAND_SRC_STAGES;
-		coc.lastAccess = VK_ISLAND_SRC_ACCESS;
-
-		vkScreenImage_t bokeh = vk_screen_target( "dof bokeh", vk.dof.bokeh_image, vk.dof.bokeh_image_view,
-			VK_FORMAT_R16G16B16A16_SFLOAT, vk.dof.width, vk.dof.height );
-		bokeh.layout = VK_IMAGE_LAYOUT_UNDEFINED;
-		bokeh.lastStage = VK_ISLAND_SRC_STAGES;
-		bokeh.lastAccess = VK_ISLAND_SRC_ACCESS;
-
-		const vkScreenImage_t images[] = {
-			vk_screen_written( "scene colour", vk.color_image, vk.color_format, glConfig.vidWidth, glConfig.vidHeight ),
-			vk_screen_written( "scene depth", vk.scene_depth_image, VK_FORMAT_R32_SFLOAT, glConfig.vidWidth, glConfig.vidHeight ),
-			coc,
-			bokeh,
-		};
-		const vkScreenStep_t steps[] = {
-			{ "dof coc",   VKZ_POST, 2, { 0, 1 }, 2, vk_dof_coc_draw },
-			{ "dof bokeh", VKZ_POST, 3, { 2, 0 }, 1, vk_dof_bokeh_draw },
-		};
-		const vkScreenDesc_t desc = { "dof", images, ARRAY_LEN( images ), steps, ARRAY_LEN( steps ) };
-		s_dofGraph.run( desc, vk.cmd->command_buffer );
-	}
-
-	vk_begin_post_blend_render_pass( SCENE_PASS_POST_DEPTH, qfalse );
-	vkCmdBindPipeline( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.dof_composite_pipeline );
-	vkCmdBindDescriptorSets( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
-		vk.pipeline_layout_post_process, 0, 1, &vk.dof.bokeh_descriptor, 0, NULL );
-	vkCmdDraw( vk.cmd->command_buffer, 4, 1, 0, 0 );
-
-	vk_restore_state_after_post_process();
-	backEnd.doneDof = qtrue;
-	return qtrue;
-}
+static vkPostProcessGraph s_postGraph;
 
 
 /*
@@ -472,23 +711,20 @@ void vk_hdr_stats_shutdown( void )
 	}
 }
 
-void vk_hdr_stats_sample( void )
+static qboolean vk_hdr_stats_prepare( void )
 {
 	if ( !vk.tonemap.stats_requested && ( !r_hdrStats || r_hdrStats->integer == 0 ) ) {
-		return;
+		return qfalse;
 	}
-	if ( vk.renderPassIndex == RENDER_PASS_SCREENMAP || !backEnd.doneSurfaces || backEnd.doneTonemap || backEnd.doneHdrStats ) {
-		return;
-	}
-	if ( vk.color_image == VK_NULL_HANDLE ) {
-		return;
+	if ( backEnd.doneTonemap || backEnd.doneHdrStats || vk.color_image == VK_NULL_HANDLE ) {
+		return qfalse;
 	}
 
 	const uint32_t bpp = vk_format_bytes_per_pixel( vk.color_format );
 	const uint32_t w = (uint32_t)glConfig.vidWidth;
 	const uint32_t h = (uint32_t)glConfig.vidHeight;
 	if ( bpp == 0u || w == 0u || h == 0u ) {
-		return;
+		return qfalse;
 	}
 
 	const VkDeviceSize slot_bytes = (VkDeviceSize)w * (VkDeviceSize)h * (VkDeviceSize)bpp;
@@ -508,7 +744,7 @@ void vk_hdr_stats_sample( void )
 				&vk.tonemap.stats_buffer, &vk.tonemap.stats_allocation, &mapped, "HDR stats readback" ) ) {
 			CL_RefPrintf( PRINT_WARNING, "Vulkan: cannot allocate host-readable HDR stats buffer\n" );
 			vk.tonemap.stats_requested = qfalse;
-			return;
+			return qfalse;
 		}
 		vk.tonemap.stats_ptr = (byte *)mapped;
 		vk.tonemap.stats_slot_bytes = slot_bytes;
@@ -517,36 +753,7 @@ void vk_hdr_stats_sample( void )
 	vk.tonemap.stats_width = w;
 	vk.tonemap.stats_height = h;
 	vk.tonemap.stats_requested = qfalse;
-	backEnd.doneHdrStats = qtrue;
-
-	vk_end_render_pass();
-
-	vk_record_image_layout_transition( vk.cmd->command_buffer, vk.color_image, VK_IMAGE_ASPECT_COLOR_BIT,
-		VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, 0, 0 );
-
-	VkBufferImageCopy copy;
-	Com_Memset( &copy, 0, sizeof( copy ) );
-	copy.bufferOffset = (VkDeviceSize)vk.cmd_index * vk.tonemap.stats_slot_bytes;
-	copy.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-	copy.imageSubresource.mipLevel = 0;
-	copy.imageSubresource.baseArrayLayer = 0;
-	copy.imageSubresource.layerCount = 1;
-	copy.imageExtent.width = w;
-	copy.imageExtent.height = h;
-	copy.imageExtent.depth = 1;
-
-	vkCmdCopyImageToBuffer( vk.cmd->command_buffer, vk.color_image,
-		VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, vk.tonemap.stats_buffer, 1, &copy );
-
-	vk_record_image_layout_transition( vk.cmd->command_buffer, vk.color_image, VK_IMAGE_ASPECT_COLOR_BIT,
-		VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, 0, 0 );
-
-	vk.tonemap.stats_pending[vk.cmd_index] = qtrue;
-
-	// Reopen the post-blend pass so callers expecting an open pass (2D HUD or
-	// vk_end_frame when r_toneMap == 0) continue seamlessly.
-	vk_begin_post_blend_render_pass( SCENE_PASS_POST_DEPTH, qfalse );
-	vk_restore_state_after_post_process();
+	return qtrue;
 }
 
 void vk_tonemap_exposure( void )
@@ -626,11 +833,9 @@ scene with a small very bright thing in it - which this engine does not have
 until emissive materials do. Written down rather than done.
 =================
 */
-static vkScreenGraph s_measureGraph;
-
-// The blits, the chain and the read-back, as a transfer step on the render
-// graph (RG-10). The level-by-level layouts are the step's own; it leaves every
-// level a transfer destination, which is where the graph expects it.
+// The blits, the chain and the read-back, as a transfer step on the unified
+// post-process render graph (RG-28). The level-by-level layouts are the step's
+// own; it leaves every level a transfer destination, where the graph expects it.
 static void vk_tonemap_measure_blits( VkCommandBuffer cmd )
 {
 	uint32_t	level;
@@ -709,27 +914,6 @@ static void vk_tonemap_measure_blits( VkCommandBuffer cmd )
 		VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL );
 }
 
-static void vk_tonemap_measure( void )
-{
-	// Rewritten whole every time, every level; nothing in it is wanted.
-	vkScreenImage_t lum = vk_screen_written( "luminance", vk.tonemap.lum_image, vk.color_format,
-		TONEMAP_LUM_SIZE, TONEMAP_LUM_SIZE );
-	lum.layout = VK_IMAGE_LAYOUT_UNDEFINED;
-	lum.lastStage = VK_PIPELINE_STAGE_2_TRANSFER_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
-	lum.lastAccess = VK_ACCESS_2_NONE;
-
-	const vkScreenImage_t images[] = {
-		vk_screen_source( "scene colour", vk.color_image, vk.color_format, glConfig.vidWidth, glConfig.vidHeight ),
-		lum,
-	};
-	const vkScreenStep_t steps[] = {
-		{ "exposure measure", -1, 1, { 0, 0 }, 1, NULL, vk_tonemap_measure_blits },
-	};
-	const vkScreenDesc_t desc = { "exposure measure", images, ARRAY_LEN( images ), steps, ARRAY_LEN( steps ) };
-
-	s_measureGraph.run( desc, vk.cmd->command_buffer );
-}
-
 /*
 =================
 vk_restore_state_after_post_process
@@ -804,12 +988,39 @@ void vk_restore_state_after_post_process( void )
 	}
 }
 
-// The occlusion term and its blur, on the render graph (RG-12). The numbers the
-// first step pushes are worked out in vk_ao, every frame, and read here.
-static vkScreenGraph s_aoGraph;
+// AO pass callbacks driven by the unified mid-frame rg::Graph in vk_frame.cpp (RG-28).
 static float s_aoPush[9];
 
-static void vk_ao_draw( VkCommandBuffer cmd )
+qboolean vk_ao_prepare_push( void )
+{
+	if ( !vk.aoActive || !r_ambientOcclusion->integer ) {
+		return qfalse;
+	}
+	if ( vk.renderPassIndex == RENDER_PASS_SCREENMAP ) {
+		return qfalse;
+	}
+	if ( vk.ao_pipeline == VK_NULL_HANDLE || vk.ao.image == VK_NULL_HANDLE ) {
+		return qfalse;
+	}
+
+	const float *p = backEnd.viewParms.projectionMatrix;
+	if ( p[11] == 0.0f || p[0] == 0.0f || p[5] == 0.0f ) {
+		return qfalse;
+	}
+
+	s_aoPush[0] = -p[10] / p[11];
+	s_aoPush[1] = -p[14] / p[11];
+	s_aoPush[2] = 1.0f / p[0];
+	s_aoPush[3] = 1.0f / p[5];
+	s_aoPush[4] = r_aoRadius->value;
+	s_aoPush[5] = r_aoStrength->value;
+	s_aoPush[6] = (float)r_aoSlices->integer;
+	s_aoPush[7] = (float)r_aoSteps->integer;
+	s_aoPush[8] = vk.aoScale;
+	return qtrue;
+}
+
+void vk_ao_record_draw( VkCommandBuffer cmd )
 {
 	vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.ao_pipeline );
 	vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
@@ -819,123 +1030,12 @@ static void vk_ao_draw( VkCommandBuffer cmd )
 	vkCmdDraw( cmd, 4, 1, 0, 0 );
 }
 
-static void vk_ao_blur_draw( VkCommandBuffer cmd )
+void vk_ao_record_blur( VkCommandBuffer cmd )
 {
 	vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.ao_blur_pipeline );
 	vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
 		vk.pipeline_layout_post_process, 0, 1, &vk.ao.descriptor, 0, NULL );
 	vkCmdDraw( cmd, 4, 1, 0, 0 );
-}
-
-/*
-=================
-vk_ao
-
-The occlusion term, computed once per frame from the resolved depth.
-
-WHERE IT RUNS is the whole of why it works. Occlusion at a fragment is a
-statement about that fragment's NEIGHBOURS, and a fragment shader running while
-the depth buffer is still being written cannot read them. So it runs at the
-break the renderer already has: after the opaque surfaces are drawn and the
-depth has been resolved into something a plain sampler can read, and before the
-transparent ones. vk_depth_resolve is called from the same place for the same
-reason, and this follows it.
-
-The transparent surfaces are deliberately not in it. A pane of glass does not
-occlude what is behind it, and a depth buffer that had it in would say it does.
-
-Two channels out: the visibility, and the view-space distance of the pixel so
-that the blur can tell one surface from another.
-=================
-*/
-void vk_ao( void )
-{
-	float *push = s_aoPush;
-
-	if ( !vk.aoActive || !r_ambientOcclusion->integer ) {
-		return;
-	}
-
-	// The screen map is a second, smaller view rendered for the automap and the
-	// like; it has its own attachments and none of them is this one.
-	if ( vk.renderPassIndex == RENDER_PASS_SCREENMAP ) {
-		return;
-	}
-
-	if ( vk.ao_pipeline == VK_NULL_HANDLE || vk.ao.image == VK_NULL_HANDLE ) {
-		return;
-	}
-
-	// The two numbers that turn a depth-buffer value back into a distance, and
-	// the two that turn a normalised coordinate into an x and a y at that
-	// distance. Taken from the projection the scene was drawn with rather than
-	// recomputed, so that this pass and the geometry agree by construction.
-	{
-		const float *p = backEnd.viewParms.projectionMatrix;
-
-		if ( p[11] == 0.0f || p[0] == 0.0f || p[5] == 0.0f ) {
-			return;
-		}
-
-		push[0] = -p[10] / p[11];
-		push[1] = -p[14] / p[11];
-		push[2] = 1.0f / p[0];
-		push[3] = 1.0f / p[5];
-	}
-
-	push[4] = r_aoRadius->value;
-	push[5] = r_aoStrength->value;
-	push[6] = (float)r_aoSlices->integer;
-	push[7] = (float)r_aoSteps->integer;
-
-	// And the ratio between this pass's pixels and the frame's, which is the
-	// only thing in the shader that knows the target may be smaller.
-	push[8] = vk.aoScale;
-
-	vk_end_render_pass();
-
-	// THE TERM, AND THE SAME TERM AVERAGED WITH ITS NEIGHBOURS, on the render
-	// graph with dynamic rendering (RG-12): the first step samples the resolved
-	// depth into vk.ao, the second samples that into vk.aoBlur.
-	//
-	// Twenty-five neighbours, each of which marched its own set of slice
-	// directions, are twenty-five independent estimates of one integral - so
-	// the blur is not a smoothing filter, it is the measurement taken twenty-five
-	// times. See the note at the top of aoblur.frag for what it must NOT
-	// average and why the distance rides in the second channel.
-	//
-	// Both steps at the occlusion target's own size and not the frame's - see
-	// vk_ao_size. A graph that cannot run leaves both images as they were, and
-	// the multiply below applies last frame's term: a smaller fault than a
-	// frame with an unended render pass.
-	{
-		const vkScreenImage_t images[] = {
-			vk_screen_written( "scene depth", vk.scene_depth_image, VK_FORMAT_R32_SFLOAT, glConfig.vidWidth, glConfig.vidHeight ),
-			vk_screen_target( "ambient occlusion", vk.ao.image, vk.ao.image_view, VK_FORMAT_R16G16_SFLOAT, vk.aoWidth, vk.aoHeight ),
-			vk_screen_target( "ambient occlusion blur", vk.aoBlur.image, vk.aoBlur.image_view, VK_FORMAT_R16G16_SFLOAT, vk.aoWidth, vk.aoHeight ),
-		};
-		const vkScreenStep_t steps[] = {
-			{ "ambient occlusion", VKZ_AO, 1, { 0, 0 }, 1, vk_ao_draw },
-			{ "ambient occlusion blur", VKZ_AO, 2, { 1, 0 }, 1, vk_ao_blur_draw },
-		};
-
-		// Without its pipeline the blur is left out and vk.aoBlur keeps what it
-		// had, as it did before the graph.
-		const vkScreenDesc_t desc = { "ambient occlusion", images, ARRAY_LEN( images ),
-			steps, vk.ao_blur_pipeline != VK_NULL_HANDLE ? 2u : 1u };
-
-		s_aoGraph.run( desc, vk.cmd->command_buffer );
-	}
-
-	// Back to the scene pass, keeping RENDER_PASS_MAIN and loading depth laid
-	// down by RB_DepthPrepass. Must use vk_begin_post_depth_extract_render_pass
-	// (not vk_begin_post_blend_render_pass, which sets RENDER_PASS_POST_BLEND
-	// and would prevent RB_EndOpaqueSurfaces / soft particles from running).
-	// FX-12: aoapply.frag (DST_COLOR * ZERO over the whole HDR frame) is no
-	// longer run here; gen_frag.tmpl samples vk.aoBlur via VK_DESC_UNIFORM_AO_BINDING
-	// and applies it only to ambient/IBL terms without touching direct light.
-	vk_begin_post_depth_extract_render_pass();
-	vk_clear_descriptor_cache();
 }
 
 // The term on its own, over the whole frame, when r_aoDebug says so.
@@ -1104,116 +1204,89 @@ void vk_shadowmap_debug( void )
 	vk_restore_state_after_post_process();
 }
 
-// The curve's pass, on the render graph (RG-12). The exposure is worked out in
-// vk_tonemap, every frame, and read here.
-static vkScreenGraph s_tonemapGraph;
-static float s_tonemapExposure;
-
-static void vk_tonemap_draw( VkCommandBuffer cmd )
+// Executes all active post-process stages (DoF, bloom, HDR stats readback,
+// exposure measure, tonemap) inside ONE compiled rg::Graph with a single
+// render-pass break. Returns qtrue when it closed the scene pass and left it
+// closed (reopenFor2D == qfalse).
+qboolean vk_run_post_process( qboolean reopenFor2D )
 {
-	vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.tonemap_pipeline );
-	vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.pipeline_layout_post_process, 0, 1, &vk.color_descriptor, 0, NULL );
-	vkCmdPushConstants( cmd, vk.pipeline_layout_post_process,
-		VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( float ), &s_tonemapExposure );
-	vkCmdDraw( cmd, 4, 1, 0, 0 );
-}
-
-/*
-=================
-vk_tonemap
-
-The curve, applied between the world and the interface.
-
-Two passes and one shader module. The first carries the scene out to
-vk.tonemap.image with the curve on it; the second brings it back with the curve
-off, which makes it a copy. That shape is not a preference: a pass may not
-read the image it is writing, and this is the same two-step vk_bloom above
-already uses. Neither step has a barrier written by hand: the first is on the
-render graph, which derives them (RG-12), and the second goes through the main
-framebuffer's render pass, whose layouts are its own.
-
-WHERE it runs is the whole point, and there are two reasons for it rather than
-one. The interface is drawn into the same buffer as the world, so a curve at the
-final blit would dull the head-up display along with the sky. And screenshots
-are read out of the colour buffer BEFORE the final blit - so a curve applied
-there is invisible to every lane in this project, which is a fine way to ship
-something that does not work and never find out.
-
-It follows the bloom, which is right: bloom is a property of the light in the
-scene and the curve is what turns light into a picture. Doing it the other way
-round would blur the picture instead of the light.
-=================
-*/
-qboolean vk_tonemap( void )
-{
-	// The target exists because r_toneMap was set at launch; whether the curve
-	// runs right now is r_toneMap right now. At zero the two passes below would
-	// be a copy of the frame onto itself, and paying for that so the cvar can
-	// be flipped without a restart is the wrong trade - the picture with the
-	// curve off has to be the picture with no tone mapping at all, or the lane
-	// that compares them is measuring a copy.
-	if ( !vk.tonemapActive || r_toneMap->integer == 0 )
+	if ( vk.renderPassIndex == RENDER_PASS_SCREENMAP || !backEnd.doneSurfaces ) {
 		return qfalse;
+	}
 
-	if ( vk.renderPassIndex == RENDER_PASS_SCREENMAP )
-		return qfalse;
+	uint32_t mask = 0u;
 
-	if ( backEnd.doneTonemap || !backEnd.doneSurfaces )
+	if ( !backEnd.doneDof && r_dof && r_dof->integer && vk.dofActive && backEnd.softParticlesReady
+		&& backEnd.refdef.dofEnable && backEnd.refdef.dofMaxBlur > 0.05f
+		&& vk.dof_coc_pipeline != VK_NULL_HANDLE && vk.dof_bokeh_pipeline != VK_NULL_HANDLE
+		&& vk.dof_composite_pipeline != VK_NULL_HANDLE ) {
+		const float *p = backEnd.viewParms.projectionMatrix;
+		if ( p[11] != 0.0f ) {
+			s_dofCocPush[0] = -p[10] / p[11];
+			s_dofCocPush[1] = -p[14] / p[11];
+			s_dofCocPush[2] = backEnd.refdef.dofFocusDist;
+			s_dofCocPush[3] = MAX( backEnd.refdef.dofFocusRange, 1.0f );
+			s_dofCocPush[4] = 2.8f / MAX( backEnd.refdef.dofAperture, 0.5f );
+			s_dofCocPush[5] = backEnd.refdef.dofMaxBlur;
+			s_dofCocPush[6] = 1.0f / (float)MAX( 1, glConfig.vidWidth );
+			s_dofCocPush[7] = 1.0f / (float)MAX( 1, glConfig.vidHeight );
+			s_dofCocPush[8] = 0.0f;
+
+			s_dofBokehPush[0] = 1.0f / (float)MAX( 1u, vk.dof.width );
+			s_dofBokehPush[1] = 1.0f / (float)MAX( 1u, vk.dof.height );
+			s_dofBokehPush[2] = backEnd.refdef.dofMaxBlur;
+			s_dofBokehPush[3] = 0.0f;
+			mask |= kPostDof;
+		}
+	}
+
+	if ( vk.bloomActive && !backEnd.doneBloom ) {
+		mask |= kPostBloom;
+	}
+
+	if ( vk_hdr_stats_prepare() ) {
+		mask |= kPostHdrStats;
+	}
+
+	if ( vk.tonemapActive && r_toneMap->integer != 0 && !backEnd.doneTonemap ) {
+		if ( r_autoExposure->integer && vk.tonemap.lum_image != VK_NULL_HANDLE ) {
+			mask |= kPostMeasure;
+		}
+		s_tonemapExposure = vk.tonemap.exposure * (float)( 1 << tr.overbrightBits );
+		mask |= kPostTonemap;
+	}
+
+	if ( mask == 0u ) {
 		return qfalse;
+	}
 
 	vk_end_render_pass();
 
-	if ( r_autoExposure->integer ) {
-		vk_tonemap_measure();
+	if ( s_postGraph.run( mask, vk.cmd->command_buffer ) ) {
+		if ( mask & kPostDof ) {
+			backEnd.doneDof = qtrue;
+		}
+		if ( mask & kPostBloom ) {
+			backEnd.doneBloom = qtrue;
+		}
+		if ( mask & kPostHdrStats ) {
+			backEnd.doneHdrStats = qtrue;
+			vk.tonemap.stats_pending[vk.cmd_index] = qtrue;
+		}
+		if ( mask & kPostTonemap ) {
+			backEnd.doneOverbright = qtrue;
+			backEnd.doneTonemap = qtrue;
+		}
 	}
 
-	// out, with the curve
-	//
-	// THE OVERBRIGHT GOES IN HERE, with the exposure, and gamma.frag is told
-	// to leave it alone for this frame. It used to be applied after the curve,
-	// on the finished picture, where a multiply can only throw away what the
-	// curve had just fitted - see the note in tonemap.frag for the numbers.
-	// One multiply, on the side of the curve a brightness control belongs on.
-	{
-		s_tonemapExposure = vk.tonemap.exposure * (float)( 1 << tr.overbrightBits );
-
-		// The curve's target is written whole, so it comes in from UNDEFINED:
-		// it shares memory with the other islands (vk_attachments.cpp, RG-04).
-		vkScreenImage_t curve = vk_screen_target( "tone map", vk.tonemap.image, vk.tonemap.image_view, vk.color_format, glConfig.vidWidth, glConfig.vidHeight );
-		curve.layout = VK_IMAGE_LAYOUT_UNDEFINED;
-		curve.lastStage = VK_ISLAND_SRC_STAGES;
-		curve.lastAccess = VK_ISLAND_SRC_ACCESS;
-
-		const vkScreenImage_t images[] = {
-			vk_screen_written( "scene colour", vk.color_image, vk.color_format, glConfig.vidWidth, glConfig.vidHeight ),
-			curve,
-		};
-		const vkScreenStep_t steps[] = {
-			{ "tone map", VKZ_POST, 1, { 0, 0 }, 1, vk_tonemap_draw },
-		};
-		const vkScreenDesc_t desc = { "tone map", images, ARRAY_LEN( images ), steps, ARRAY_LEN( steps ) };
-
-		// A graph that cannot run leaves the tone map's image as it was, and
-		// the pass below copies last frame's picture back: a smaller fault than
-		// a frame with an unended render pass.
-		s_tonemapGraph.run( desc, vk.cmd->command_buffer );
+	if ( reopenFor2D ) {
+		vk_begin_post_blend_render_pass( SCENE_PASS_POST_DEPTH, qfalse );
+		vk_restore_state_after_post_process();
+		return qfalse;
 	}
 
-	// And said out loud, so the frame after this one knows not to do it again.
-	backEnd.doneOverbright = qtrue;
-
-	// and back
-	vk_begin_post_blend_render_pass( SCENE_PASS_POST_DEPTH, qfalse );
-	vkCmdBindPipeline( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.tonemap_blend_pipeline );
-	vkCmdBindDescriptorSets( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.pipeline_layout_post_process, 0, 1, &vk.tonemap.descriptor, 0, NULL );
-	vkCmdDraw( vk.cmd->command_buffer, 4, 1, 0, 0 );
-
-	// Everything the two passes above clobbered, put back. Same list and same
-	// reason as vk_bloom - the drawing that follows is the interface, and it
-	// expects to find the state it left.
-	vk_restore_state_after_post_process();
-
-	backEnd.doneTonemap = qtrue;
-
+	vk.cmd->last_pipeline = VK_NULL_HANDLE;
+	vk_invalidate_dynamic_draw_state();
+	vk_clear_descriptor_cache();
 	return qtrue;
 }

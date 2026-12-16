@@ -18372,9 +18372,11 @@ if [ "${DF3_SMOKE_TONEMAP:-0}" = "1" ]; then
             report "with the exposure held fixed, skipping the sky changed the floor - so the pair below is not measuring the eye"
         fi
 
+        # PIL-04 switched r_toneMap 2 to Khronos PBR Neutral (floor ~80 vs old ~31),
+        # so the same ~31% auto-exposure step moves 92 -> 63 (~29 luma units).
         if ! python3 "$HERE/tga_mean_delta.py" \
                 "$TSHOT/df3_tone_scene_dark.tga" "$TSHOT/df3_tone_scene_lit.tga" \
-                "$TBOX" l --min 9 --max 21 --light; then
+                "$TBOX" l --min 9 --max 38 --light; then
             report "the exposure did not follow the scene: the same floor is the same brightness whether the frame around it is dark or bright"
         fi
     fi

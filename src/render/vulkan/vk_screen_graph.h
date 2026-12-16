@@ -107,7 +107,7 @@ public:
 	// reason has been said once.
 	bool run( const vkScreenDesc_t &desc, VkCommandBuffer cmd );
 
-	static constexpr uint32_t kMaxImages = 4;
+	static constexpr uint32_t kMaxImages = 6;
 	static constexpr uint32_t kMaxSteps = 4;
 
 private:

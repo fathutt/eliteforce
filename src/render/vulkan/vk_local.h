@@ -1784,7 +1784,9 @@ void		vk_set_shadowmap( void );
 void		vk_set_anisotropy( void );
 void		vk_set_ao( void );
 void		vk_ao_size( void );
-void		vk_ao( void );
+qboolean	vk_ao_prepare_push( void );
+void		vk_ao_record_draw( VkCommandBuffer cmd );
+void		vk_ao_record_blur( VkCommandBuffer cmd );
 void		vk_ao_debug( void );
 void		vk_destroy_pipelines( qboolean reset );
 void		vk_destroy_world_pipelines( uint32_t base );
@@ -1956,7 +1958,6 @@ typedef enum {
 	SCENE_PASS_MAIN,
 	SCENE_PASS_REFRACTION,
 	SCENE_PASS_POST_DEPTH,
-	SCENE_PASS_BLOOM_BLEND,
 	SCENE_PASS_COUNT
 } vkScenePassId_t;
 
@@ -2019,24 +2020,22 @@ void		vk_record_buffer_memory_barrier( VkCommandBuffer cb, VkBuffer buffer,
 // post-processing
 void		vk_begin_post_blend_render_pass( vkScenePassId_t pass, qboolean clearValues );
 
-// bloom
+// unified post-process render graph (RG-28: DoF + bloom + HDR stats + tonemap)
 void		vk_begin_shadow_render_pass( void );
-qboolean	vk_bloom( void );
-qboolean	vk_dof( void );
-qboolean	vk_tonemap( void );
+qboolean	vk_run_post_process( qboolean reopenFor2D );
 void		vk_shadowmap_debug( void );
 uint32_t	vk_shadow_debug_side( void );
 uint32_t	vk_shadow_debug_width( void );
 void		vk_tonemap_exposure( void );
 void		vk_hdr_stats_request_f( void );
-void		vk_hdr_stats_sample( void );
 void		vk_hdr_stats_shutdown( void );
 
 // refraction
 void		vk_refraction_extract( void );
 void		vk_begin_post_refraction_extract_render_pass( void );
 
-// soft particles
+// soft particles & AO (unified mid-frame render graph, RG-28)
+void		vk_depth_resolve_and_ao( qboolean wantAo );
 void		vk_depth_resolve( void );
 // After a pass that bound its own pipeline and sets: the surface drawing's
 // pipeline, sets and dynamic state put back as vk.cmd records them.

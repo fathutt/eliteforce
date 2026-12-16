@@ -5,7 +5,6 @@ status: pending
 effort: m
 tags: ["vol", "рендер"]
 phase: "m06-fx-atmo"
-dependencies: ["RG-28"]
 ---
 
 ## Задача

@@ -24,6 +24,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "tr_local.h"
 #include "rg_graph.h"
+#include "vk_frame_plan.h"
 
 #include <vector>
 
@@ -40,50 +41,13 @@ typedef struct vk_attach_desc_s {
     VkImageLayout           image_layout;
     VkFormat                image_format;
     uint32_t                mip_levels;
-    int                     island;         // VK_ISLAND_*, or VK_ISLAND_NONE for memory of its own
+    rg::FrameResourceRole   role;           // RG-28: logical frame graph role (Persistent = dedicated memory)
 } vk_attach_desc_t;
 
-// THE ISLANDS (RG-04). Some attachments are only ever used inside one
-// self-contained stretch of the frame: written first, read to the last, and
-// finished before anything else of the kind begins.
-//
-//   bloom      vk_bloom: the extract, the blurs and the blend that reads them.
-//   glow       the glow's extract pass, its blurs and the blend - per view,
-//              one after the other, inside RB_DrawSurfs.
-//   tone map   vk_tonemap: the pass with the curve and the copy back.
-//   scene copy vk_depth_resolve's copy of the colour, read by the liquids of
-//              the same view's main sweep and by nothing after it - not the
-//              refraction or glow sweeps (see liquidPass in
-//              vk_shade_geometry.cpp, which also refuses a view that made no
-//              copy of its own).
-//   refraction vk_refraction_extract, its mip chain and the refraction sweep
-//              that reads them, per view.
-//
-// None of them is ever begun inside another, so no two are alive at once, and
-// their images can share memory whatever their sizes and formats. What makes it
-// safe is the other half: every pass that begins one of these images' use
-// takes it in from UNDEFINED, after whatever sampled that memory last - the
-// blur graph's images, the glow's extract targets, the tone map's target, the
-// two copies' transfer destinations.
-//
-// The refraction extract was first left off this list: with it on, the
-// personal shield came out twice as strong (smokeshield, 24.09). That was
-// the fast path of RB_SubmitDrawSurfs drawing an RF_DISTORTION entity's
-// later surfaces in the main sweep, before the extract - last frame's
-// picture, and with shared memory another island's. Fixed there first.
-// An image added to an island has to keep that promise, or it reads what
-// another island left.
-enum {
-    VK_ISLAND_NONE = -1,
-    VK_ISLAND_BLOOM,
-    VK_ISLAND_TONEMAP,
-    VK_ISLAND_SCENE_COPY,
-    VK_ISLAND_REFRACTION,
-    VK_ISLAND_DOF
-};
-
-// The island the attachments made next belong to; see vk_create_attachments.
-static int s_island = VK_ISLAND_NONE;
+// Logical role of the next attachment(s) created in vk_create_attachments.
+// Lifetimes and memory aliasing are derived from the canonical whole-frame
+// rg::Graph in vk_frame_plan.h rather than hand-coded island IDs (RG-28).
+static rg::FrameResourceRole s_role = rg::FrameResourceRole::Persistent;
 
 // One entry per attachment, and the same length as vk.image_memory, which holds
 // one allocation per entry. Two arrays that must agree were sized by two
@@ -119,7 +83,7 @@ static void vk_alloc_attachment_memory( void )
     //
     // Except the islands' (RG-04): those are planned together below.
     for (i = 0; i < num_attachments; i++) {
-        if (attachments[i].island != VK_ISLAND_NONE) {
+        if (attachments[i].role != rg::FrameResourceRole::Persistent) {
             continue;
         }
         if (vk.image_memory_count >= ARRAY_LEN(vk.image_memory)) {
@@ -144,44 +108,36 @@ static void vk_alloc_attachment_memory( void )
         vk.image_memory[vk.image_memory_count++] = allocation;
     }
 
-    // THE ISLANDS' IMAGES, in as few blocks as their lifetimes allow: each
-    // island is a lifetime of its own, and the images of one island are all
-    // alive together.
+    // Transient attachments planned together from the canonical whole-frame
+    // rg::Graph lifetimes (vk_frame_plan.h, RG-28).
     {
-        std::vector<rg::AliasRequest> requests;
-        std::vector<uint32_t> which;
-        uint64_t separate = 0;
-
+        std::vector<rg::FrameAttachmentMemoryReq> requests;
         for (i = 0; i < num_attachments; i++) {
-            if (attachments[i].island == VK_ISLAND_NONE) {
+            if (attachments[i].role == rg::FrameResourceRole::Persistent) {
                 continue;
             }
-            rg::AliasRequest r;
+            rg::FrameAttachmentMemoryReq r;
+            r.role = attachments[i].role;
             r.size = attachments[i].reqs.size;
             r.alignment = attachments[i].reqs.alignment;
             r.memoryTypeBits = attachments[i].reqs.memoryTypeBits;
-            r.first = r.last = (uint32_t)attachments[i].island;
+            r.attachmentIndex = i;
             requests.push_back(r);
-            which.push_back(i);
-            separate += r.size;
         }
 
-        if (!requests.empty()) {
-            const std::vector<rg::AliasBlock> blocks = rg::planMemoryAliases(requests);
-            uint64_t shared = 0;
-
-            for (uint32_t b = 0; b < blocks.size(); b++) {
+        rg::FrameAliasPlan plan;
+        if (!requests.empty() && rg::PlanFrameAttachmentAliases(requests, plan)) {
+            for (uint32_t b = 0; b < plan.blocks.size(); b++) {
                 VkImage images[MAX_ATTACHMENTS_IN_POOL];
                 VkMemoryRequirements reqs;
                 uint32_t count = 0;
 
-                for (const uint32_t m : blocks[b].members) {
-                    images[count++] = attachments[which[m]].descriptor;
+                for (const uint32_t m : plan.blocks[b].members) {
+                    images[count++] = attachments[plan.requestAttachmentIndices[m]].descriptor;
                 }
-                reqs.size = blocks[b].size;
-                reqs.alignment = blocks[b].alignment;
-                reqs.memoryTypeBits = blocks[b].memoryTypeBits;
-                shared += reqs.size;
+                reqs.size = plan.blocks[b].size;
+                reqs.alignment = plan.blocks[b].alignment;
+                reqs.memoryTypeBits = plan.blocks[b].memoryTypeBits;
 
                 if (vk.image_memory_count >= ARRAY_LEN(vk.image_memory)) {
                     Com_Error(ERR_DROP, "Vulkan: no allocation slot for aliased block %u", b);
@@ -197,8 +153,8 @@ static void vk_alloc_attachment_memory( void )
             }
 
             CL_RefPrintf(PRINT_ALL, "Vulkan: %u attachment(s) share %u block(s), %u KiB rather than %u KiB\n",
-                (unsigned)requests.size(), (unsigned)blocks.size(),
-                (unsigned)(shared / 1024), (unsigned)(separate / 1024));
+                (unsigned)plan.requestAttachmentIndices.size(), (unsigned)plan.blocks.size(),
+                (unsigned)(plan.aliasedBytes / 1024), (unsigned)(plan.separateBytes / 1024));
         }
     }
 
@@ -299,7 +255,7 @@ static void vk_add_attachment_desc( VkImage desc, VkImageView *image_view, VkIma
         attachments[num_attachments].image_format = image_format;
         attachments[num_attachments].mip_levels = mip_levels;
         attachments[num_attachments].memory_offset = 0;
-        attachments[num_attachments].island = s_island;
+        attachments[num_attachments].role = s_role;
         num_attachments++;
     }
 }
@@ -480,17 +436,16 @@ void vk_create_attachments( void )
         uint32_t width = MAX( 1u, (uint32_t)gls.captureWidth / 2u );
         uint32_t height = MAX( 1u, (uint32_t)gls.captureHeight / 2u );
 
-        s_island = VK_ISLAND_BLOOM;
-
         // FX-08: 5-mip CoD:AW pyramid (1/2, 1/4, 1/8, 1/16, 1/32 of capture size).
         for ( i = 0; i < VK_NUM_BLOOM_MIPS; i++ ) {
+            s_role = static_cast<rg::FrameResourceRole>( static_cast<uint8_t>( rg::FrameResourceRole::BloomMip0 ) + i );
             create_color_attachment( width, height, VK_SAMPLE_COUNT_1_BIT, vk.bloom_format,
                 usage, &vk.bloom_image[i], &vk.bloom_image_view[i], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, qfalse, 0 );
             width = MAX( 1u, width / 2u );
             height = MAX( 1u, height / 2u );
         }
 
-        s_island = VK_ISLAND_NONE;
+        s_role = rg::FrameResourceRole::Persistent;
     }
 
     // cubemap
@@ -515,11 +470,11 @@ void vk_create_attachments( void )
         // be a resample as well as a curve, and then the lane measuring one
         // would be measuring both.
         if ( vk.tonemapActive ) {
-            s_island = VK_ISLAND_TONEMAP;
+            s_role = rg::FrameResourceRole::Tonemap;
             create_color_attachment( glConfig.vidWidth, glConfig.vidHeight, VK_SAMPLE_COUNT_1_BIT, vk.color_format,
                 VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
                 &vk.tonemap.image, &vk.tonemap.image_view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, qfalse, 0 );
-            s_island = VK_ISLAND_NONE;
+            s_role = rg::FrameResourceRole::Persistent;
         }
 
         // THE OCCLUSION TERM, at two channels and not always at the size of
@@ -554,22 +509,23 @@ void vk_create_attachments( void )
                 &vk.aoBlur.image, &vk.aoBlur.image_view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, qfalse, 0 );
         }
 
-        // FX-03: half-res disc bokeh DoF buffers, aliased on VK_ISLAND_DOF (zero extra VRAM)
+        // FX-03: half-res disc bokeh DoF buffers, aliased via frame rg::Graph lifetimes
         // whenever resolved scene depth is available so r_dof can toggle live in cutscenes.
         vk.dofActive = qfalse;
         if ( vk.softParticlesActive ) {
             vk.dof.width = MAX( 1u, (uint32_t)glConfig.vidWidth / 2u );
             vk.dof.height = MAX( 1u, (uint32_t)glConfig.vidHeight / 2u );
-            s_island = VK_ISLAND_DOF;
+            s_role = rg::FrameResourceRole::DofCoc;
             create_color_attachment( vk.dof.width, vk.dof.height, VK_SAMPLE_COUNT_1_BIT,
                 VK_FORMAT_R16G16B16A16_SFLOAT,
                 VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
                 &vk.dof.coc_image, &vk.dof.coc_image_view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, qfalse, 0 );
+            s_role = rg::FrameResourceRole::DofBokeh;
             create_color_attachment( vk.dof.width, vk.dof.height, VK_SAMPLE_COUNT_1_BIT,
                 VK_FORMAT_R16G16B16A16_SFLOAT,
                 VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
                 &vk.dof.bokeh_image, &vk.dof.bokeh_image_view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, qfalse, 0 );
-            s_island = VK_ISLAND_NONE;
+            s_role = rg::FrameResourceRole::Persistent;
             vk.dofActive = qtrue;
         }
 
@@ -623,11 +579,11 @@ void vk_create_attachments( void )
             usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT |
                 VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
 
-            s_island = VK_ISLAND_REFRACTION;
+            s_role = rg::FrameResourceRole::Refraction;
             create_color_attachment( width, height, VK_SAMPLE_COUNT_1_BIT, vk.color_format,
                 usage, &vk.refraction_extract_image, &vk.refraction_extract_image_view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, qfalse, 0,
                 vk.refraction_extract_mips );
-            s_island = VK_ISLAND_NONE;
+            s_role = rg::FrameResourceRole::Persistent;
         }
 
         // MSAA
@@ -707,7 +663,7 @@ void vk_create_attachments( void )
         // it: the descriptor is written either way, so an image has to exist,
         // and one pixel is enough when nothing will read it. This one asks the
         // narrower question - the occlusion pass has no use for the colour.
-        s_island = VK_ISLAND_SCENE_COPY;
+        s_role = rg::FrameResourceRole::SceneCopy;
         create_color_attachment(
             vk.sceneCopyActive ? glConfig.vidWidth : 1,
             vk.sceneCopyActive ? glConfig.vidHeight : 1,
@@ -715,7 +671,7 @@ void vk_create_attachments( void )
             VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
             &vk.scene_color_image, &vk.scene_color_image_view,
             VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, qfalse, 0 );
-        s_island = VK_ISLAND_NONE;
+        s_role = rg::FrameResourceRole::Persistent;
     }
 
     // Say how many, not just that it worked. A ceiling nobody can see is a

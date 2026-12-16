@@ -20,6 +20,7 @@ Foundation.
 
 #include "../src/render/vulkan/rg_graph.h"
 #include "../src/render/vulkan/rg_execute.h"
+#include "../src/render/vulkan/vk_frame_plan.h"
 
 #include <cstdio>
 #include <cstdint>
@@ -795,6 +796,67 @@ void testExecutorAliasedUndefinedEmitsMemoryBarrier()
     }
 }
 
+void testCanonicalFrameGraphAndLifetimeAliasing()
+{
+    std::printf("canonical whole-frame graph and lifetime aliasing (RG-28)\n");
+    rg::Graph g;
+    std::array<rg::ResourceHandle, rg::kFrameResourceRoleCount> handles;
+    check(rg::BuildCanonicalFrameGraph(g, handles), "canonical frame graph compiles");
+    check(g.order().size() == g.passCount(), "no canonical pass is culled");
+
+    const auto roleRange = [&](rg::FrameResourceRole r) {
+        const rg::Resource& res = g.resource(handles[static_cast<size_t>(r)]);
+        return std::pair<uint32_t, uint32_t>{res.firstUse, res.lastUse};
+    };
+
+    const auto [scFirst, scLast] = roleRange(rg::FrameResourceRole::SceneCopy);
+    const auto [rfFirst, rfLast] = roleRange(rg::FrameResourceRole::Refraction);
+    const auto [dcFirst, dcLast] = roleRange(rg::FrameResourceRole::DofCoc);
+    const auto [dbFirst, dbLast] = roleRange(rg::FrameResourceRole::DofBokeh);
+    const auto [b0First, b0Last] = roleRange(rg::FrameResourceRole::BloomMip0);
+    const auto [b4First, b4Last] = roleRange(rg::FrameResourceRole::BloomMip4);
+    const auto [tmFirst, tmLast] = roleRange(rg::FrameResourceRole::Tonemap);
+
+    check(scLast < rfFirst, "scene copy lifetime finishes before refraction extract");
+    check(rfLast < dcFirst, "refraction lifetime finishes before DoF");
+    check(dcLast >= dbFirst && dcFirst < dbLast, "DoF CoC and bokeh overlap at bokeh pass");
+    check(dbLast < b0First, "DoF lifetime finishes before bloom pyramid");
+    check(b0First <= b4First && b4Last <= b0Last, "bloom mip 4 lifetime is nested inside mip 0");
+    check(b0Last < tmFirst, "bloom pyramid lifetime finishes before tonemap");
+
+    const std::vector<rg::FrameAttachmentMemoryReq> reqs = {
+        { rg::FrameResourceRole::SceneCopy,  16u << 20, 65536, 0x1u, 0 },
+        { rg::FrameResourceRole::Refraction, 16u << 20, 65536, 0x1u, 1 },
+        { rg::FrameResourceRole::DofCoc,      4u << 20, 65536, 0x1u, 2 },
+        { rg::FrameResourceRole::DofBokeh,    4u << 20, 65536, 0x1u, 3 },
+        { rg::FrameResourceRole::BloomMip0,   4u << 20, 65536, 0x1u, 4 },
+        { rg::FrameResourceRole::BloomMip1,   1u << 20, 65536, 0x1u, 5 },
+        { rg::FrameResourceRole::BloomMip2, 256u << 10, 65536, 0x1u, 6 },
+        { rg::FrameResourceRole::BloomMip3,  64u << 10, 65536, 0x1u, 7 },
+        { rg::FrameResourceRole::BloomMip4,  64u << 10, 65536, 0x1u, 8 },
+        { rg::FrameResourceRole::Tonemap,    16u << 20, 65536, 0x1u, 9 },
+    };
+
+    rg::FrameAliasPlan plan;
+    check(rg::PlanFrameAttachmentAliases(reqs, plan), "frame alias plan succeeds");
+    check(plan.requestAttachmentIndices.size() == reqs.size(), "all transient requests planned");
+    // 5 bloom mips overlap each other, so minimum blocks >= 5; disjoint stages
+    // (SceneCopy, Refraction, DofCoc/Bokeh, Tonemap) pack into those same 5 blocks.
+    check(plan.blocks.size() == 5, "10 transient attachments pack into 5 aliased memory blocks");
+    check(plan.aliasedBytes < plan.separateBytes / 2, "aliasing cuts transient VRAM by >50%");
+
+    // Verify overlapping DoF buffers (2 and 3) never share a block.
+    int blockOfCoc = -1, blockOfBokeh = -1;
+    for (size_t b = 0; b < plan.blocks.size(); ++b) {
+        for (uint32_t m : plan.blocks[b].members) {
+            if (m == 2) blockOfCoc = (int)b;
+            if (m == 3) blockOfBokeh = (int)b;
+        }
+    }
+    check(blockOfCoc >= 0 && blockOfBokeh >= 0 && blockOfCoc != blockOfBokeh,
+          "overlapping DoF CoC and bokeh are never aliased into one block");
+}
+
 }  // namespace
 
 int main()
@@ -822,6 +884,7 @@ int main()
     testExecutorNamesOneLayer();
     testMemoryAliasesByLifetime();
     testExecutorAliasedUndefinedEmitsMemoryBarrier();
+    testCanonicalFrameGraphAndLifetimeAliasing();
 
     std::printf("\n%d check(s), %d failure(s)\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
