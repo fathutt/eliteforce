@@ -1632,11 +1632,30 @@ void TestSkyFromShaderText()
 
     dfw::SkyData yavin;
     yavin.skyMaterial = "textures/skies/yavin_test";
-    CHECK(df3migrate::PopulateSkyFromShaderText(shaders, yavin));
+    std::vector<dfw::Light> lits;
+    CHECK(df3migrate::PopulateSkyFromShaderText(shaders, yavin, &lits, false));
     CHECK(yavin.cubemap == "textures/skies/yavin_day");
     CHECK(fabsf(yavin.cloudHeight - 512.0f) < 1e-3f);
     CHECK(yavin.sunDir[2] > 0.4f && fabsf(yavin.sunColor[0] - 2.0f) < 1e-3f &&
           yavin.sunColor[0] > yavin.sunColor[1] && yavin.sunColor[1] > yavin.sunColor[2]);
+    // FMT-19: q3map_sun (intensity=200) -> calibrated Directional light (200 * 0.025 = 5.0).
+    CHECK(lits.size() == 1 && lits[0].type == dfw::LightType::Directional);
+    CHECK(fabsf(lits[0].intensity - 5.0f) < 1e-3f && lits[0].direction[2] < -0.4f);
+
+    // FMT-19: Q3 entity light heuristics (_color 0..255, target spotlight, fake-sky suppression).
+    const std::string q3Ents =
+        "{\n\"classname\" \"worldspawn\"\n}\n"
+        "{\n\"classname\" \"info_null\"\n\"targetname\" \"spot_t\"\n\"origin\" \"0 0 0\"\n}\n"
+        "{\n\"classname\" \"light\"\n\"origin\" \"0 0 128\"\n\"target\" \"spot_t\"\n"
+        "\"light\" \"400\"\n\"_color\" \"255 128 0\"\n}\n"
+        "{\n\"classname\" \"light\"\n\"origin\" \"0 0 1400\"\n\"light\" \"600\"\n\"scale\" \"30\"\n}\n";
+    df3migrate::ExtractQ3LightsToLits(q3Ents, true, lits);
+    CHECK(lits.size() == 2); // giant fake-sky light dropped when sun/sky active
+    CHECK(lits[1].type == dfw::LightType::Spot);
+    CHECK(lits[1].intensity > 100.0f && lits[1].intensity < 120.0f); // 400 * 0.28 = 112
+    CHECK(lits[1].color[0] > 0.99f && lits[1].color[1] > 0.20f && lits[1].color[1] < 0.23f &&
+          lits[1].color[2] < 0.01f); // 255/128/0 sRGB -> linear
+    CHECK(lits[1].direction[2] < -0.99f);
 
     // SKY-01/SKY-09: legacy single-face retail starfield remaps to DF3 6-face cubemap.
     dfw::SkyData space;

@@ -583,9 +583,9 @@ bool BuildSceneFromDfw( const dfw::World &world, const Df3AdapterOptions &opts, 
 	std::memcpy( outScene.worldMins, world.info.boundsMin, sizeof( outScene.worldMins ) );
 	std::memcpy( outScene.worldMaxs, world.info.boundsMax, sizeof( outScene.worldMaxs ) );
 
-	// 1. Parse entities (worldspawn, info_null/target_position, light).
+	// 1. Parse worldspawn metadata (gridsize, _noshadersun, _minlight).
+	// FMT-19: Q3 "classname" "light" entity heuristics live in df3migrate, not df3bake.
 	const auto entities = ParseEntities( world.entities );
-	std::unordered_map<std::string, std::array<float, 3>> targetOrigins;
 	bool noShaderSun = false;
 	float gridSize[3] = {
 		world.info.gridSize[0] > 0.0f ? world.info.gridSize[0] : 64.0f,
@@ -596,13 +596,6 @@ bool BuildSceneFromDfw( const dfw::World &world, const Df3AdapterOptions &opts, 
 	for ( const auto &e : entities )
 	{
 		const std::string cls = ToLower( e.Get( "classname" ) );
-		const std::string tn = ToLower( e.Get( "targetname" ) );
-		if ( !tn.empty() && e.Has( "origin" ) )
-		{
-			std::array<float, 3> p{};
-			if ( ParseVec3( e.Get( "origin" ), p.data() ) )
-				targetOrigins[tn] = p;
-		}
 		if ( cls == "worldspawn" )
 		{
 			if ( e.Has( "gridsize" ) )
@@ -636,83 +629,16 @@ bool BuildSceneFromDfw( const dfw::World &world, const Df3AdapterOptions &opts, 
 		}
 	}
 
-	std::vector<size_t> legacySkyFillLightIndices;
-	for ( const auto &e : entities )
-	{
-		if ( ToLower( e.Get( "classname" ) ) != "light" )
-			continue;
-		BakePointLight L{};
-		if ( !ParseVec3( e.Get( "origin" ), L.pos ) )
-			continue;
-
-		float rawColor[3] = { 1.0f, 1.0f, 1.0f };
-		if ( e.Has( "_color" ) )
-			ParseVec3( e.Get( "_color" ), rawColor );
-		else if ( e.Has( "color" ) )
-			ParseVec3( e.Get( "color" ), rawColor );
-
-		// Normalize color if authored in 0..255 or keep 0..1; convert sRGB -> linear.
-		const float maxC = std::max( rawColor[0], std::max( rawColor[1], rawColor[2] ) );
-		const float normC = ( maxC > 1.5f ) ? ( 1.0f / 255.0f ) : 1.0f;
-		L.colorLinear[0] = SrgbToLinear( rawColor[0] * normC );
-		L.colorLinear[1] = SrgbToLinear( rawColor[1] * normC );
-		L.colorLinear[2] = SrgbToLinear( rawColor[2] * normC );
-
-		const float baseLight = ParseFloat( e.Get( "light", "300" ), 300.0f );
-		const float scaleVal = ParseFloat( e.Get( "scale", "1" ), 1.0f );
-		const float rawEff = std::max( 0.0f, baseLight * scaleVal );
-		// Q3/JK2 q3map light entities were authored for 0..255 sRGB with 1/(d^2/7500)
-		// (light=300 at 128u -> 0.54 sRGB = ~0.26 linear HDR). EvalPointLight uses
-		// 75/(d^2+256) (~1.35 at 128u), so scale imported Q3 entities by 0.22x to
-		// land in calibrated linear HDR without affecting bake.cfg or Blender lights.
-		static constexpr float kQ3EntityLightToHdr = 0.28f;
-		L.intensity = rawEff * kQ3EntityLightToHdr;
-		if ( L.intensity <= 0.0f )
-			continue;
-		const bool isLegacySkyFill = ( scaleVal >= 10.0f && rawEff >= 5000.0f );
-
-		const int spawnflags = ParseInt( e.Get( "spawnflags", "0" ), 0 );
-		L.linearAtten = ( ( spawnflags & 1 ) != 0 );
-		const int style = ParseInt( e.Get( "style", "0" ), 0 );
-		L.style = static_cast<uint8_t>( std::clamp( style, 0, 3 ) );
-
-		const std::string target = ToLower( e.Get( "target" ) );
-		if ( !target.empty() )
-		{
-			auto it = targetOrigins.find( target );
-			if ( it != targetOrigins.end() )
-			{
-				const float dx = it->second[0] - L.pos[0];
-				const float dy = it->second[1] - L.pos[1];
-				const float dz = it->second[2] - L.pos[2];
-				const float dist = std::sqrt( dx * dx + dy * dy + dz * dz );
-				if ( dist > 1e-3f )
-				{
-					L.isSpot = true;
-					L.spotDir[0] = dx / dist;
-					L.spotDir[1] = dy / dist;
-					L.spotDir[2] = dz / dist;
-					const float rad = std::max( 8.0f, ParseFloat( e.Get( "radius", "64" ), 64.0f ) );
-					const float outerAngle = std::atan2( rad, dist );
-					L.cosOuter = std::cos( std::min( outerAngle, kPi * 0.48f ) );
-					L.cosInner = std::cos( std::min( outerAngle * 0.7f, kPi * 0.45f ) );
-					outReport.entitySpotLights++;
-				}
-			}
-		}
-
-		if ( isLegacySkyFill )
-			legacySkyFillLightIndices.push_back( outScene.pointLights.size() );
-		outScene.pointLights.push_back( L );
-		outReport.entityLights++;
-	}
-
-	// 1b. Import scene lights authored in Blender / glTF KHR_lights_punctual (DFW LITS chunk).
+	// 1b. Import typed linear-HDR scene lights from DFW LITS chunk (Blender / df3migrate).
 	for ( const auto &lt : world.lights )
 	{
 		if ( lt.type == dfw::LightType::Directional )
 		{
-			if ( !noShaderSun )
+			if ( opts.respectNoShaderSun && noShaderSun )
+			{
+				outReport.sunBlockedByNoShaderSun = true;
+			}
+			else
 			{
 				outScene.sun.enabled = true;
 				outScene.sun.dirToSun[0] = -lt.direction[0];
@@ -890,42 +816,6 @@ bool BuildSceneFromDfw( const dfw::World &world, const Df3AdapterOptions &opts, 
 						else if ( k == "bake" && dir.tokens.size() >= 3 && ToLower( dir.tokens[1] ) == "lightimage" )
 						{
 							lightImageStem = dir.tokens[2];
-						}
-						else if ( allowSunSky &&
-								  ( ( k == "sun" && dir.tokens.size() >= 7 ) ||
-									( k == "bake" && dir.tokens.size() >= 8 &&
-									  ( ToLower( dir.tokens[1] ) == "sun" || ToLower( dir.tokens[1] ) == "sunext" ) ) ) )
-						{
-							const size_t base = ( k == "bake" ) ? 2u : 1u;
-							if ( opts.respectNoShaderSun && noShaderSun )
-							{
-								outReport.sunBlockedByNoShaderSun = true;
-							}
-							else if ( !outScene.sun.enabled )
-							{
-								const float r = ParseFloat( dir.tokens[base + 0], 1.0f );
-								const float g = ParseFloat( dir.tokens[base + 1], 1.0f );
-								const float b = ParseFloat( dir.tokens[base + 2], 1.0f );
-								const float inten = ParseFloat( dir.tokens[base + 3], 100.0f );
-								const float deg = ParseFloat( dir.tokens[base + 4], 45.0f );
-								const float elev = ParseFloat( dir.tokens[base + 5], 45.0f );
-								outScene.sun.enabled = ( inten > 0.0f );
-								outScene.sun.colorLinear[0] = SrgbToLinear( r );
-								outScene.sun.colorLinear[1] = SrgbToLinear( g );
-								outScene.sun.colorLinear[2] = SrgbToLinear( b );
-								outScene.sun.intensity = std::clamp( inten * 0.025f, 0.25f, 8.0f );
-								SunAnglesToDir( deg, elev, outScene.sun.dirToSun );
-								outReport.sunFromDfm = true;
-							}
-						}
-						else if ( allowSunSky && k == "bake" && dir.tokens.size() >= 3 && ToLower( dir.tokens[1] ) == "skylight" )
-						{
-							const float amt = ParseFloat( dir.tokens[2], 60.0f );
-							if ( amt > 0.0f )
-							{
-								outScene.sky.enabled = true;
-								outScene.sky.intensity = std::clamp( amt * 0.006f, 0.15f, 1.5f );
-							}
 						}
 						else if ( ( k == "albedo" || k == "map" ) && dir.tokens.size() >= 2 )
 						{
@@ -1388,17 +1278,6 @@ bool BuildSceneFromDfw( const dfw::World &world, const Df3AdapterOptions &opts, 
 		if ( !ApplyBakeConfigText( cfgText, outScene, ioBakeOpts, outReport.warnings, outError ) )
 			return false;
 		outReport.configApplied = true;
-	}
-
-	// Drop legacy q3map giant fake-sky point lights (scale >= 10, eff >= 5000) when
-	// real directional sun or sky fill is active so outdoor shadows are not washed out.
-	if ( !legacySkyFillLightIndices.empty() && ( outScene.sun.enabled || outScene.sky.enabled ) )
-	{
-		for ( size_t idx : legacySkyFillLightIndices )
-		{
-			if ( idx < outScene.pointLights.size() )
-				outScene.pointLights[idx].intensity = 0.0f;
-		}
 	}
 
 	return true;

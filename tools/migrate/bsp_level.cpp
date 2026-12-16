@@ -14,14 +14,17 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #include "tools/migrate/patch_tess.h"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <limits>
 #include <map>
 #include <set>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace df3migrate
@@ -852,7 +855,141 @@ bool ExtractBspToLevelSource(const uint8_t* data,
 	return true;
 }
 
-bool PopulateSkyFromShaderText(const std::string& shaderText, dfw::SkyData& sky)
+namespace
+{
+
+float SrgbToLinearMigrate(float c)
+{
+	c = std::clamp(c, 0.0f, 1.0f);
+	return (c <= 0.04045f) ? (c / 12.92f) : std::pow((c + 0.055f) / 1.055f, 2.4f);
+}
+
+std::string ToLowerStr(std::string s)
+{
+	for (char& c : s)
+		c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+	return s;
+}
+
+bool ParseVec3Migrate(const std::string& s, float out[3])
+{
+	float a = 0.0f, b = 0.0f, c = 0.0f;
+	if (std::sscanf(s.c_str(), "%f %f %f", &a, &b, &c) == 3)
+	{
+		out[0] = a;
+		out[1] = b;
+		out[2] = c;
+		return true;
+	}
+	return false;
+}
+
+float ParseFloatMigrate(const std::string& s, float def)
+{
+	if (s.empty())
+		return def;
+	char* end = nullptr;
+	const float v = std::strtof(s.c_str(), &end);
+	return (end && end != s.c_str() && std::isfinite(v)) ? v : def;
+}
+
+int ParseIntMigrate(const std::string& s, int def)
+{
+	if (s.empty())
+		return def;
+	char* end = nullptr;
+	const long v = std::strtol(s.c_str(), &end, 10);
+	return (end && end != s.c_str()) ? static_cast<int>(v) : def;
+}
+
+struct MigrateEntityDict
+{
+	std::unordered_map<std::string, std::string> kv;
+	std::string Get(const std::string& k, const std::string& def = "") const
+	{
+		auto it = kv.find(k);
+		return (it != kv.end()) ? it->second : def;
+	}
+	bool Has(const std::string& k) const { return kv.find(k) != kv.end(); }
+};
+
+std::vector<MigrateEntityDict> ParseMigrateEntities(const std::string& text)
+{
+	std::vector<MigrateEntityDict> out;
+	size_t i = 0;
+	const size_t n = text.size();
+	auto skipWs = [&]() {
+		while (i < n)
+		{
+			while (i < n && std::isspace(static_cast<unsigned char>(text[i])))
+				++i;
+			if (i + 1 < n && text[i] == '/' && text[i + 1] == '/')
+			{
+				while (i < n && text[i] != '\n')
+					++i;
+				continue;
+			}
+			break;
+		}
+	};
+	auto readQuoted = [&](std::string& s) -> bool {
+		skipWs();
+		if (i >= n || text[i] != '"')
+			return false;
+		++i;
+		s.clear();
+		while (i < n && text[i] != '"')
+		{
+			if (text[i] == '\\' && i + 1 < n)
+				++i;
+			s.push_back(text[i++]);
+		}
+		if (i < n && text[i] == '"')
+			++i;
+		return true;
+	};
+	while (true)
+	{
+		skipWs();
+		if (i >= n)
+			break;
+		if (text[i] != '{')
+		{
+			++i;
+			continue;
+		}
+		++i;
+		MigrateEntityDict d;
+		while (true)
+		{
+			skipWs();
+			if (i >= n || text[i] == '}')
+			{
+				if (i < n)
+					++i;
+				break;
+			}
+			std::string k, v;
+			if (!readQuoted(k))
+			{
+				++i;
+				continue;
+			}
+			if (!readQuoted(v))
+				break;
+			d.kv[ToLowerStr(k)] = std::move(v);
+		}
+		out.push_back(std::move(d));
+	}
+	return out;
+}
+
+} // namespace
+
+bool PopulateSkyFromShaderText(const std::string& shaderText,
+							   dfw::SkyData& sky,
+							   std::vector<dfw::Light>* outLights,
+							   bool noShaderSun)
 {
 	if (sky.skyMaterial.empty() || shaderText.empty())
 		return false;
@@ -969,6 +1106,7 @@ bool PopulateSkyFromShaderText(const std::string& shaderText, dfw::SkyData& sky)
 			continue;
 
 		const bool matched = (normLower(name) == target);
+		bool emittedSunLight = false;
 		int depth = 1;
 		while (depth > 0 && i < n)
 		{
@@ -1034,6 +1172,23 @@ bool PopulateSkyFromShaderText(const std::string& shaderText, dfw::SkyData& sky)
 					sky.sunColor[1] = (g / maxC) * scale;
 					sky.sunColor[2] = (b / maxC) * scale;
 				}
+				if (outLights && !noShaderSun && !emittedSunLight && intensity > 0.0f)
+				{
+					const float normC = (maxC > 1.5f) ? (1.0f / 255.0f) : 1.0f;
+					dfw::Light sun{};
+					sun.name = "q3map_sun";
+					sun.type = dfw::LightType::Directional;
+					// dfw::Light::direction is the direction light travels (-dirToSun).
+					sun.direction[0] = -sky.sunDir[0];
+					sun.direction[1] = -sky.sunDir[1];
+					sun.direction[2] = -sky.sunDir[2];
+					sun.color[0] = SrgbToLinearMigrate(r * normC);
+					sun.color[1] = SrgbToLinearMigrate(g * normC);
+					sun.color[2] = SrgbToLinearMigrate(b * normC);
+					sun.intensity = std::clamp(intensity * 0.025f, 0.25f, 8.0f);
+					outLights->push_back(std::move(sun));
+					emittedSunLight = true;
+				}
 			}
 		}
 
@@ -1041,6 +1196,106 @@ bool PopulateSkyFromShaderText(const std::string& shaderText, dfw::SkyData& sky)
 			return true;
 	}
 	return false;
+}
+
+bool ExtractQ3LightsToLits(const std::string& entitiesText,
+						   bool hasSky,
+						   std::vector<dfw::Light>& outLights)
+{
+	const auto entities = ParseMigrateEntities(entitiesText);
+	std::unordered_map<std::string, std::array<float, 3>> targetOrigins;
+	bool noShaderSun = false;
+	for (const auto& e : entities)
+	{
+		const std::string cls = ToLowerStr(e.Get("classname"));
+		const std::string tn = ToLowerStr(e.Get("targetname"));
+		if (!tn.empty() && e.Has("origin"))
+		{
+			std::array<float, 3> p{};
+			if (ParseVec3Migrate(e.Get("origin"), p.data()))
+				targetOrigins[tn] = p;
+		}
+		if (cls == "worldspawn" && ParseIntMigrate(e.Get("_noshadersun", "0"), 0) != 0)
+			noShaderSun = true;
+	}
+
+	bool hasDirectionalSun = false;
+	for (const auto& lt : outLights)
+	{
+		if (lt.type == dfw::LightType::Directional && lt.intensity > 0.0f)
+		{
+			hasDirectionalSun = true;
+			break;
+		}
+	}
+
+	constexpr float kPi = 3.14159265358979323846f;
+	constexpr float kQ3EntityLightToHdr = 0.28f;
+	uint32_t lightIdx = 0;
+
+	for (const auto& e : entities)
+	{
+		if (ToLowerStr(e.Get("classname")) != "light")
+			continue;
+
+		dfw::Light L{};
+		if (!ParseVec3Migrate(e.Get("origin"), L.position))
+			continue;
+
+		const float baseLight = ParseFloatMigrate(e.Get("light", "300"), 300.0f);
+		const float scaleVal = ParseFloatMigrate(e.Get("scale", "1"), 1.0f);
+		const float rawEff = std::max(0.0f, baseLight * scaleVal);
+		const bool isLegacySkyFill = (scaleVal >= 10.0f && rawEff >= 5000.0f);
+		if (isLegacySkyFill && (hasSky || hasDirectionalSun))
+			continue;
+
+		L.intensity = rawEff * kQ3EntityLightToHdr;
+		if (L.intensity <= 0.0f)
+			continue;
+
+		float rawColor[3] = { 1.0f, 1.0f, 1.0f };
+		if (e.Has("_color"))
+			ParseVec3Migrate(e.Get("_color"), rawColor);
+		else if (e.Has("color"))
+			ParseVec3Migrate(e.Get("color"), rawColor);
+
+		const float maxC = std::max(rawColor[0], std::max(rawColor[1], rawColor[2]));
+		const float normC = (maxC > 1.5f) ? (1.0f / 255.0f) : 1.0f;
+		L.color[0] = SrgbToLinearMigrate(rawColor[0] * normC);
+		L.color[1] = SrgbToLinearMigrate(rawColor[1] * normC);
+		L.color[2] = SrgbToLinearMigrate(rawColor[2] * normC);
+
+		L.name = "q3_light_" + std::to_string(lightIdx++);
+		L.type = dfw::LightType::Point;
+
+		const std::string target = ToLowerStr(e.Get("target"));
+		if (!target.empty())
+		{
+			auto it = targetOrigins.find(target);
+			if (it != targetOrigins.end())
+			{
+				const float dx = it->second[0] - L.position[0];
+				const float dy = it->second[1] - L.position[1];
+				const float dz = it->second[2] - L.position[2];
+				const float dist = std::sqrt(dx * dx + dy * dy + dz * dz);
+				if (dist > 1e-3f)
+				{
+					L.type = dfw::LightType::Spot;
+					L.direction[0] = dx / dist;
+					L.direction[1] = dy / dist;
+					L.direction[2] = dz / dist;
+					const float rad = std::max(8.0f, ParseFloatMigrate(e.Get("radius", "64"), 64.0f));
+					const float outerAngle = std::atan2(rad, dist);
+					L.outerConeCos = std::cos(std::min(outerAngle, kPi * 0.48f));
+					L.innerConeCos = std::cos(std::min(outerAngle * 0.7f, kPi * 0.45f));
+				}
+			}
+		}
+
+		outLights.push_back(std::move(L));
+	}
+
+	return noShaderSun;
 }
 
 } // namespace df3migrate

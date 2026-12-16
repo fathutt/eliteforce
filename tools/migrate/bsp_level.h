@@ -54,11 +54,24 @@ bool ExtractBspToLevelSource(const uint8_t* data,
 							 std::string& err,
 							 bool discardRetailLight = true);
 
-// SKY-09: populate dfw::SkyData (cubemap, cloudHeight, sunDir, sunColor) from
+// SKY-09 / FMT-19: populate dfw::SkyData (cubemap, cloudHeight, sunDir, sunColor) from
 // concatenated retail .shader text matching sky.skyMaterial. Remaps legacy
 // incomplete single-face starfields (textures/skies/stars) to DF3's 6-face
-// starfield cubemap (texture/stars). Returns true if the sky block was found.
-bool PopulateSkyFromShaderText(const std::string& shaderText, dfw::SkyData& sky);
+// starfield cubemap (texture/stars). When outLights is non-null and !noShaderSun,
+// emits the calibrated linear-HDR Directional sun (q3map_sun * 0.025) into LITS.
+// Returns true if the sky block was found.
+bool PopulateSkyFromShaderText(const std::string& shaderText,
+							   dfw::SkyData& sky,
+							   std::vector<dfw::Light>* outLights = nullptr,
+							   bool noShaderSun = false);
+
+// FMT-19: parse Q3 "classname" "light" entities (including _color 0..255 normalization,
+// sRGB->linear, 0.28x linear-HDR calibration, target spotlights, and suppression of
+// giant fake-sky fill lights when sky or directional sun is present) into typed LITS.
+// Returns true if worldspawn set _noshadersun 1.
+bool ExtractQ3LightsToLits(const std::string& entitiesText,
+						   bool hasSky,
+						   std::vector<dfw::Light>& outLights);
 
 } // namespace df3migrate
 

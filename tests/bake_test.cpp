@@ -429,6 +429,24 @@ void TestDf3AdapterPolicyAndConfig()
 	gltfSun.intensity = 2.8f;
 	world.lights.push_back( gltfSun );
 
+	// FMT-19: typed Spot light in DFW LITS chunk (replaces textual Q3 "light" parsing in df3bake).
+	dfw::Light litsSpot{};
+	litsSpot.name = "DeskSpot";
+	litsSpot.type = dfw::LightType::Spot;
+	litsSpot.position[0] = 0.0f;
+	litsSpot.position[1] = 0.0f;
+	litsSpot.position[2] = 128.0f;
+	litsSpot.direction[0] = 0.0f;
+	litsSpot.direction[1] = 0.0f;
+	litsSpot.direction[2] = -1.0f;
+	litsSpot.color[0] = 1.0f;
+	litsSpot.color[1] = 0.6f;
+	litsSpot.color[2] = 0.2f;
+	litsSpot.intensity = 112.0f;
+	litsSpot.innerConeCos = 0.92f;
+	litsSpot.outerConeCos = 0.85f;
+	world.lights.push_back( litsSpot );
+
 	dfw::Cluster cl{};
 	cl.modelIdx = 0;
 	cl.materialIdx = 0;
@@ -457,12 +475,10 @@ void TestDf3AdapterPolicyAndConfig()
 		   "JKA SURF_NODRAW (0x200000) classified as nodraw" );
 	Check( scene.sun.enabled && std::fabs( scene.sun.intensity - 2.8f ) < 1e-4f && scene.sun.dirToSun[2] > 0.85f,
 		   "DF3 adapter imports Directional light from DFW LITS chunk (KHR_lights_punctual)" );
-	Check( rep.entityLights == 2 && rep.entitySpotLights == 1 && scene.pointLights[0].isSpot,
-		   "DF3 adapter resolved light -> info_null spotlight" );
-	Check( scene.pointLights[0].intensity > 80.0f && scene.pointLights[0].intensity < 160.0f,
-		   "DF3 adapter scales Q3 entity light from sRGB photons to calibrated linear HDR" );
-	Check( scene.pointLights[1].intensity == 0.0f,
-		   "DF3 adapter suppresses legacy q3map giant fake-sky fill lights when directional sun is active" );
+	Check( rep.entityLights == 1 && rep.entitySpotLights == 1 && scene.pointLights.size() == 1 && scene.pointLights[0].isSpot,
+		   "FMT-19: DF3 adapter reads typed LITS Spot light and ignores legacy Q3 entity lights in ENTS" );
+	Check( std::fabs( scene.pointLights[0].intensity - 112.0f ) < 1e-3f,
+		   "FMT-19: LITS light intensity is used directly without Q3 heuristic scaling" );
 
 	// Apply .bake.cfg override.
 	std::vector<std::string> warnings;
@@ -473,7 +489,7 @@ void TestDf3AdapterPolicyAndConfig()
 		"point 10 20 30 1.0 0.5 0.2 250 1\n"
 		"scale 2\n";
 	Check( df3::bake::ApplyBakeConfigText( cfg, scene, bopts, warnings, err ), "ApplyBakeConfigText succeeded" );
-	Check( scene.sun.enabled && scene.sky.enabled && scene.pointLights.size() == 3 && bopts.pageScale == 2,
+	Check( scene.sun.enabled && scene.sky.enabled && scene.pointLights.size() == 2 && bopts.pageScale == 2,
 		   "bake.cfg overrides applied to BakeScene and BakeOptions" );
 }
 

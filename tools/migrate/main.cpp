@@ -1694,10 +1694,17 @@ int BspCmd(int argc, char** argv)
         fprintf(stderr, "df3migrate bsp: extract failed: %s\n", err.c_str());
         return 1;
     }
+    // FMT-19: migrate Q3 lights & q3map_sun once into typed LevelSource::lights (LITS).
+    std::vector<dfw::Light> sunLights;
+    const bool noShaderSun = (src.entities.find("\"_noshadersun\"") != std::string::npos &&
+                              src.entities.find("\"_noshadersun\" \"0\"") == std::string::npos);
     if (src.hasSky && !retailShaderCorpus.empty())
     {
-        PopulateSkyFromShaderText(retailShaderCorpus, src.sky);
+        PopulateSkyFromShaderText(retailShaderCorpus, src.sky, &sunLights, noShaderSun);
     }
+    for (auto& sl : sunLights)
+        src.lights.push_back(std::move(sl));
+    ExtractQ3LightsToLits(src.entities, src.hasSky, src.lights);
 
     uint64_t srcHash = 0;
     if (!outSrcDir.empty())

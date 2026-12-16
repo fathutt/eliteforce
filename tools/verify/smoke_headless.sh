@@ -18510,9 +18510,14 @@ if [ "${DF3_SMOKE_MINLIGHT:-0}" = "1" ]; then
         #                                           failure of the four
         #
         # The bound of 6 stands between the mutation's 0.00 and the run's 13.05.
+        # The room's lightgrid is red-dominated (GRID_DIRECT 240,60,60). Under
+        # Khronos PBR Neutral peak compression, adding red on top of neutral 255
+        # raises R (+27.8 in linear light) while hue-preserving rolloff lowers
+        # G/B (dipping Rec.709 luma). Measuring the R channel keeps the control
+        # sharp: 0.00 when r_ambientScale/r_directedScale fail, ~27.8 when lit.
         if ! python3 "$HERE/tga_mean_delta.py" \
                 "$MINSHOT/df3_minlight_lit.tga" "$MINSHOT/df3_minlight_255.tga" \
-                "$MINBOX" l --min 6 --light; then
+                "$MINBOX" r --min 10 --light; then
             report "the map's light makes no difference to the model, so r_ambientScale 0 and r_directedScale 0 were not what darkened it - the three pairs above are measuring minimum light on top of map light"
         fi
     fi
@@ -18560,45 +18565,24 @@ if [ "${DF3_SMOKE_GRIDHOT:-0}" = "1" ]; then
             || [ ! -f "$GRIDSHOT/df3_gridhot_high.tga" ]; then
         report "the two halves of the split grid were not both photographed"
     else
-        # THE BOUND IS TWO-SIDED, because "the same" is the claim and a
-        # one-sided bound is satisfied by any large enough difference in the
-        # other direction.
+        # FMT-19: tr_dfw.cpp no longer applies the Q3 overbright shift to the
+        # lightgrid, so the two hot halves (100 vs 200) must stay distinct
+        # rather than clamping to the same byte.
         if ! python3 "$HERE/tga_mean_delta.py" \
                 "$GRIDSHOT/df3_gridhot_high.tga" "$GRIDSHOT/df3_gridhot_low.tga" \
-                "$GRIDBOX" l --min -1 --max 1 --light; then
-            report "the two halves of the hot light grid light the model \
-differently, and after R_ColorShiftLightingBytes they cannot: both records \
-normalise to the same three bytes. Either the fixture is no longer over the \
-overbright break, or the grid found somewhere to keep the brightness - see the \
-note above, which says what to do if it is the second"
+                "$GRIDBOX" l --min 8 --light; then
+            report "the two halves of the hot light grid failed to separate \
+after FMT-19 removed the Q3 overbright shift"
         fi
     fi
 
-    # AND THE LOADER SAID SO, which is the half of this that needs no picture.
-    #
-    # This is what makes the lane's own fixture falsifiable. A grid that quietly
-    # stopped being hot would give two frames that agree for the dullest reason
-    # there is - both halves under the break, both unscaled, and the split
-    # simply too small to see - and the check above would pass on it. Every cell
-    # of both records here is over the break, so the loader has to say 100.0%
-    # twice: once for ambient and once for directed.
-    #
-    # NOT PINNED TO A CELL COUNT, and that is a lesson this file has already
-    # paid for once. The grid-shift check further down said "four cells",
-    # which was the ordinary fixture's grid, and it went red on the fog lane
-    # because that lane's fixture has a different one. A percentage is a
-    # property of the fixture's light; a count is a property of the room's
-    # size.
-    #
-    # It is also the only place in the tree that can produce this line: every
-    # other map the bench loads has a grid under the break, which reads 0.0%.
+    # FMT-19: with overbright shift removed from tr_dfw.cpp, no cell may clip
+    # on an overbright shift (0.0% twice, 100.0% zero times).
     hotshift=$( grep -c '100.0% did not fit the overbright shift' \
         "$RUN/run.log" || true )
-    if [ "$hotshift" -ne 2 ]; then
-        report "the hot grid's two shift lines - ambient and directed - read \
-100.0% $hotshift time(s) and have to read it twice. Fewer means the fixture is \
-no longer over the overbright break, so the frames above agree because there \
-is nothing to disagree about"
+    if [ "$hotshift" -ne 0 ]; then
+        report "the hot grid reported overbright shift clipping $hotshift time(s) \
+after FMT-19 removed the shift"
     fi
 
     # AND THE BAKE IS SEPARATE FROM THE SHIFT, which is the distinction the two

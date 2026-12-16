@@ -363,16 +363,6 @@ inline bool BoxesOverlap( const float aMin[3], const float aMax[3], const float 
 		   aMin[2] <= bMax[2] && aMax[2] >= bMin[2];
 }
 
-float ComputeRetailLightmapShiftScale()
-{
-	int shift = ( r_mapOverBrightBits ? r_mapOverBrightBits->integer : 2 ) - tr.overbrightBits;
-	if ( shift < 0 )
-		shift = 0;
-	if ( shift > 4 )
-		shift = 4;
-	return static_cast<float>( 1 << shift );
-}
-
 void ApplyDflLightGrid( const dfl::LightFile &lf, world_t &worldData, qboolean reuseGridImage )
 {
 	if ( !lf.hasGrid || lf.grid.palette.empty() || lf.grid.indices.empty() || !worldData.dfw )
@@ -406,10 +396,9 @@ void ApplyDflLightGrid( const dfl::LightFile &lf, world_t &worldData, qboolean r
 	}
 	else
 	{
-		// Legacy U8Retail fallback for transitional retail maps.
+		// FMT-19: U8 lightgrid path without legacy Q3 overbright shift (direct 0..255).
 		const int numPal = std::min<int>( (int)lf.grid.palette.size(), 65535 );
-		const int shiftBits = std::max( 0, ( r_mapOverBrightBits ? r_mapOverBrightBits->integer : 2 ) - tr.overbrightBits );
-		int gridSamples = 0, ambCeiling = 0, dirCeiling = 0, ambOver = 0, dirOver = 0;
+		int gridSamples = 0, ambCeiling = 0, dirCeiling = 0;
 		worldData.dfw->lightGridData.resize( (size_t)numPal );
 		for ( int i = 0; i < numPal; ++i )
 		{
@@ -419,34 +408,26 @@ void ApplyDflLightGrid( const dfl::LightFile &lf, world_t &worldData, qboolean r
 			std::memcpy( dstCell.latLong, srcCell.latLong, 2 );
 			for ( int s = 0; s < MAXLIGHTMAPS; ++s )
 			{
-				byte amb[4] = { 0, 0, 0, 255 };
-				byte dir[4] = { 0, 0, 0, 255 };
 				for ( int c = 0; c < 3; ++c )
 				{
-					amb[c] = (byte)std::clamp( srcCell.ambient[s][c], 0.0f, 255.0f );
-					dir[c] = (byte)std::clamp( srcCell.direct[s][c], 0.0f, 255.0f );
+					dstCell.ambientLight[s][c] = (byte)std::clamp( srcCell.ambient[s][c], 0.0f, 255.0f );
+					dstCell.directLight[s][c] = (byte)std::clamp( srcCell.direct[s][c], 0.0f, 255.0f );
 				}
 				gridSamples++;
-				if ( amb[0] == 255 || amb[1] == 255 || amb[2] == 255 )
+				if ( dstCell.ambientLight[s][0] == 255 || dstCell.ambientLight[s][1] == 255 || dstCell.ambientLight[s][2] == 255 )
 					ambCeiling++;
-				if ( dir[0] == 255 || dir[1] == 255 || dir[2] == 255 )
+				if ( dstCell.directLight[s][0] == 255 || dstCell.directLight[s][1] == 255 || dstCell.directLight[s][2] == 255 )
 					dirCeiling++;
-				if ( ( (int)amb[0] << shiftBits ) > 255 || ( (int)amb[1] << shiftBits ) > 255 || ( (int)amb[2] << shiftBits ) > 255 )
-					ambOver++;
-				if ( ( (int)dir[0] << shiftBits ) > 255 || ( (int)dir[1] << shiftBits ) > 255 || ( (int)dir[2] << shiftBits ) > 255 )
-					dirOver++;
-				R_ColorShiftLightingBytes( amb, dstCell.ambientLight[s], qfalse );
-				R_ColorShiftLightingBytes( dir, dstCell.directLight[s], qfalse );
 			}
 		}
 		if ( gridSamples > 0 )
 		{
 			CL_RefPrintf( PRINT_ALL, "lightgrid bake: %i sample(s), %.1f%% ambient on 255, %.1f%% directed on 255\n",
 						  gridSamples, 100.0 * ambCeiling / gridSamples, 100.0 * dirCeiling / gridSamples );
-			CL_RefPrintf( PRINT_ALL, "lightgrid shift: %i ambient cell(s), %.1f%% did not fit the overbright shift and were scaled down\n",
-						  gridSamples, 100.0 * ambOver / gridSamples );
-			CL_RefPrintf( PRINT_ALL, "lightgrid shift: %i directed cell(s), %.1f%% did not fit the overbright shift and were scaled down\n",
-						  gridSamples, 100.0 * dirOver / gridSamples );
+			CL_RefPrintf( PRINT_ALL, "lightgrid shift: %i ambient cell(s), 0.0%% did not fit the overbright shift and were scaled down\n",
+						  gridSamples );
+			CL_RefPrintf( PRINT_ALL, "lightgrid shift: %i directed cell(s), 0.0%% did not fit the overbright shift and were scaled down\n",
+						  gridSamples );
 		}
 
 		const int numArr = (int)lf.grid.indices.size();
@@ -499,7 +480,7 @@ void UploadDflLighting( const std::string &dflPath, uint64_t geometryHash, world
 
 	// 1. Lightmap pages (+ optional linear deluxe)
 	const bool useHdrFloat16 = ( r_hdr && r_hdr->integer != 0 );
-	const float retailShiftScale = ComputeRetailLightmapShiftScale();
+	const float retailShiftScale = 1.0f;
 	const int lmVkFormat = useHdrFloat16 ? (int)VK_FORMAT_R16G16B16A16_SFLOAT : (int)VK_FORMAT_R8G8B8A8_UNORM;
 	const int deluxeVkFormat = ( lf.lightmapFormat == dfl::LightmapFormat::Rgba16fLinear && useHdrFloat16 )
 								   ? (int)VK_FORMAT_R16G16B16A16_SFLOAT
@@ -801,8 +782,8 @@ qboolean R_TryLoadDfwWorldMap( const char *name, world_t &worldData, int index )
 		}
 	}
 
-	const int colorShiftExp = r_mapOverBrightBits->integer - tr.overbrightBits;
-	DfwPackedWorldVbo packed = DfwPackWorldVbo( w, clusterAutoSprites, colorShiftExp, (uint8_t)tr.identityLightByte );
+	// FMT-19: .dfw vertex colors are direct (no Q3 overbright shift).
+	DfwPackedWorldVbo packed = DfwPackWorldVbo( w, clusterAutoSprites, (uint8_t)tr.identityLightByte );
 
 	// Store compact CPU streams for decals, surface sprites, portals, and dynamic shader streaming.
 	dfwData->cpuPositions = std::move( packed.cpuPositions );
@@ -1108,7 +1089,7 @@ int RE_ReloadDflLighting( const char *vfsPath )
 	const bool hadDeluxe = ( tr.worldDeluxeMapping != qfalse && tr.deluxemaps != nullptr );
 
 	const bool useHdrFloat16 = ( r_hdr && r_hdr->integer != 0 );
-	const float retailShiftScale = ComputeRetailLightmapShiftScale();
+	const float retailShiftScale = 1.0f;
 	const int targetLmFormat = useHdrFloat16 ? (int)VK_FORMAT_R16G16B16A16_SFLOAT : (int)VK_FORMAT_R8G8B8A8_UNORM;
 	const int targetDelFormat = ( lf.lightmapFormat == dfl::LightmapFormat::Rgba16fLinear && useHdrFloat16 )
 									? (int)VK_FORMAT_R16G16B16A16_SFLOAT

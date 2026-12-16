@@ -130,7 +130,7 @@ void TestOversizedClusterExceedsLegacyTessLimit()
 	w.clusters.push_back( MakeGridCluster( 4, 4, false, false, false, false ) );
 
 	std::vector<uint8_t> autoFlags( w.clusters.size(), 0 );
-	const DfwPackedWorldVbo packed = DfwPackWorldVbo( w, autoFlags, /*shiftExponent=*/1, /*identityLightByte=*/255 );
+	const DfwPackedWorldVbo packed = DfwPackWorldVbo( w, autoFlags, /*identityLightByte=*/255 );
 
 	CHECK( packed.clusters.size() == 2 );
 	CHECK( packed.layout.totalVertices == 6400u + 16u );
@@ -169,11 +169,11 @@ void TestOversizedClusterExceedsLegacyTessLimit()
 	CHECK( packed.layout.colorVertexOpaqueOffset == packed.layout.colorExactOpaqueOffset );
 	CHECK( packed.layout.colorIdentityOffset == packed.layout.colorWhiteOffset );
 
-	// Check overbright shiftExponent=1 on vertex 0: (80, 100, 120, 200) -> (160, 200, 240, 200).
+	// FMT-19: .dfw vertex colors are direct (no overbright shift): (80, 100, 120, 200).
 	const uint8_t *colExact = packed.vertexBytes.data() + packed.layout.colorExactOffset;
 	const uint8_t *colExactOp = packed.vertexBytes.data() + packed.layout.colorExactOpaqueOffset;
-	CHECK( colExact[0] == 160u && colExact[1] == 200u && colExact[2] == 240u && colExact[3] == 200u );
-	CHECK( colExactOp[0] == 160u && colExactOp[1] == 200u && colExactOp[2] == 240u && colExactOp[3] == 255u );
+	CHECK( colExact[0] == 80u && colExact[1] == 100u && colExact[2] == 120u && colExact[3] == 200u );
+	CHECK( colExactOp[0] == 80u && colExactOp[1] == 100u && colExactOp[2] == 120u && colExactOp[3] == 255u );
 
 	// Check UV2 fallback: cluster 0 has uv1 (0.25, 0.75) and no uv2 -> uv2 must equal uv1.
 	const float *uv2 = reinterpret_cast<const float *>( packed.vertexBytes.data() + packed.layout.uv2Offset );
@@ -184,15 +184,14 @@ void TestOversizedClusterExceedsLegacyTessLimit()
 	CHECK( NearF( tan1[0], 1.0f ) && NearF( tan1[1], 0.0f ) && NearF( tan1[2], 0.0f ) && NearF( tan1[3], 1.0f ) );
 }
 
-void TestNonUnitIdentityLightAndNegativeShift()
+void TestNonUnitIdentityLight()
 {
 	dfw::World w;
 	w.clusters.push_back( MakeGridCluster( 2, 2, true, true, true, false ) );
 
 	std::vector<uint8_t> autoFlags = { 0 };
-	// shiftExponent = -1: (80, 100, 120, 200) -> (40, 50, 60, 200).
-	// identityLightByte = 128 (~0.502): vertex color scaled to ~(20, 25, 30, 200).
-	const DfwPackedWorldVbo packed = DfwPackWorldVbo( w, autoFlags, /*shiftExponent=*/-1, /*identityLightByte=*/128 );
+	// Direct color (80, 100, 120, 200); identityLightByte = 128 (~0.502) -> ~(40, 50, 60, 200).
+	const DfwPackedWorldVbo packed = DfwPackWorldVbo( w, autoFlags, /*identityLightByte=*/128 );
 
 	CHECK( packed.layout.colorVertexOffset != packed.layout.colorExactOffset );
 	CHECK( packed.layout.colorVertexOpaqueOffset != packed.layout.colorExactOpaqueOffset );
@@ -204,9 +203,9 @@ void TestNonUnitIdentityLightAndNegativeShift()
 	const uint8_t *colIdent = packed.vertexBytes.data() + packed.layout.colorIdentityOffset;
 	const uint8_t *colWhite = packed.vertexBytes.data() + packed.layout.colorWhiteOffset;
 
-	CHECK( colExact[0] == 40u && colExact[1] == 50u && colExact[2] == 60u && colExact[3] == 200u );
-	CHECK( colVert[0] == 20u && colVert[1] == 25u && colVert[2] == 30u && colVert[3] == 200u );
-	CHECK( colVertOp[0] == 20u && colVertOp[1] == 25u && colVertOp[2] == 30u && colVertOp[3] == 255u );
+	CHECK( colExact[0] == 80u && colExact[1] == 100u && colExact[2] == 120u && colExact[3] == 200u );
+	CHECK( colVert[0] == 40u && colVert[1] == 50u && colVert[2] == 60u && colVert[3] == 200u );
+	CHECK( colVertOp[0] == 40u && colVertOp[1] == 50u && colVertOp[2] == 60u && colVertOp[3] == 255u );
 	CHECK( colIdent[0] == 128u && colIdent[1] == 128u && colIdent[2] == 128u && colIdent[3] == 255u );
 	CHECK( colWhite[0] == 255u && colWhite[1] == 255u && colWhite[2] == 255u && colWhite[3] == 255u );
 
@@ -222,7 +221,7 @@ void TestAutoSpriteCollapse3x3ToSingleQuad()
 	w.clusters.push_back( MakeGridCluster( 3, 3, false, false, true, false ) );
 
 	std::vector<uint8_t> autoFlags = { 1 };
-	const DfwPackedWorldVbo packed = DfwPackWorldVbo( w, autoFlags, 0, 255 );
+	const DfwPackedWorldVbo packed = DfwPackWorldVbo( w, autoFlags, 255 );
 
 	CHECK( packed.clusters.size() == 1 );
 	CHECK( packed.clusters[0].collapsedAutoSprite );
@@ -282,7 +281,7 @@ void TestSelectClusterLod()
 int main()
 {
 	TestOversizedClusterExceedsLegacyTessLimit();
-	TestNonUnitIdentityLightAndNegativeShift();
+	TestNonUnitIdentityLight();
 	TestAutoSpriteCollapse3x3ToSingleQuad();
 	TestSelectClusterLod();
 

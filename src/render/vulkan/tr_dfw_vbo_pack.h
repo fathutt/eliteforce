@@ -79,42 +79,12 @@ struct DfwPackedWorldVbo
 	std::vector<float> cpuUv0;        // 2 * totalVertices
 	std::vector<float> cpuUv1;        // 2 * totalVertices
 	std::vector<float> cpuUv2;        // 2 * totalVertices
-	std::vector<uint8_t> cpuColors;   // 4 * totalVertices (overbright-shifted)
+	std::vector<uint8_t> cpuColors;   // 4 * totalVertices (direct, unshifted)
 };
 
 inline uint64_t DfwAlignUp16( uint64_t v )
 {
 	return ( v + 15ull ) & ~15ull;
-}
-
-inline void DfwPackColorShift( const uint8_t in[4], uint8_t out[4], int shiftExponent )
-{
-	int r, g, b;
-	if ( shiftExponent >= 0 )
-	{
-		const int up = std::min( shiftExponent, 8 );
-		r = (int)in[0] << up;
-		g = (int)in[1] << up;
-		b = (int)in[2] << up;
-	}
-	else
-	{
-		const int down = std::min( -shiftExponent, 8 );
-		r = (int)in[0] >> down;
-		g = (int)in[1] >> down;
-		b = (int)in[2] >> down;
-	}
-	if ( ( r | g | b ) > 255 )
-	{
-		const int maxc = std::max( r, std::max( g, b ) );
-		r = ( r * 255 ) / maxc;
-		g = ( g * 255 ) / maxc;
-		b = ( b * 255 ) / maxc;
-	}
-	out[0] = (uint8_t)r;
-	out[1] = (uint8_t)g;
-	out[2] = (uint8_t)b;
-	out[3] = in[3];
 }
 
 // Collapse a baked DEFORM_AUTOSPRITE cluster (e.g. 3x3 Bezier lamp glows)
@@ -250,7 +220,6 @@ inline bool DfwTryCollapseAutoSpriteCluster( const dfw::Cluster &cl, DfwCollapse
 
 inline DfwPackedWorldVbo DfwPackWorldVbo( const dfw::World &world,
 										  const std::vector<uint8_t> &clusterIsAutoSprite,
-										  int overbrightBits,
 										  uint8_t identityLightByte )
 {
 	DfwPackedWorldVbo out;
@@ -428,12 +397,10 @@ inline DfwPackedWorldVbo DfwPackWorldVbo( const dfw::World &world,
 
 			if ( hasColor )
 			{
-				uint8_t shifted[4];
-				DfwPackColorShift( &cl.colors[(size_t)v * 4], shifted, overbrightBits );
-				out.cpuColors.push_back( shifted[0] );
-				out.cpuColors.push_back( shifted[1] );
-				out.cpuColors.push_back( shifted[2] );
-				out.cpuColors.push_back( shifted[3] );
+				out.cpuColors.push_back( cl.colors[(size_t)v * 4 + 0] );
+				out.cpuColors.push_back( cl.colors[(size_t)v * 4 + 1] );
+				out.cpuColors.push_back( cl.colors[(size_t)v * 4 + 2] );
+				out.cpuColors.push_back( cl.colors[(size_t)v * 4 + 3] );
 			}
 			else
 			{
