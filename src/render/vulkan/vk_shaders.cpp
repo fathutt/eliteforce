@@ -355,6 +355,7 @@ qboolean RE_ReloadShaderPak( void )
 
 	for ( int i = 0; i < NUM_COMMAND_BUFFERS; ++i ) {
 		vk.tess[i].last_pipeline = VK_NULL_HANDLE;
+		vk.tess[i].dyn_state_valid = qfalse;
 	}
 
 	vk_update_post_process_pipelines();

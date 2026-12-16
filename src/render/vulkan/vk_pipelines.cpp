@@ -22,6 +22,41 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "tr_local.h"
+#include "vk_pipeline_key.h"
+
+static_assert( GLS_SRCBLEND_BITS == df3::vk_pipe::kGlsSrcBlendBits, "GLS_SRCBLEND_BITS mismatch" );
+static_assert( GLS_SRCBLEND_ONE == df3::vk_pipe::kGlsSrcBlendOne, "GLS_SRCBLEND_ONE mismatch" );
+static_assert( GLS_SRCBLEND_SRC_ALPHA == df3::vk_pipe::kGlsSrcBlendSrcAlpha, "GLS_SRCBLEND_SRC_ALPHA mismatch" );
+static_assert( GLS_DSTBLEND_BITS == df3::vk_pipe::kGlsDstBlendBits, "GLS_DSTBLEND_BITS mismatch" );
+static_assert( GLS_DSTBLEND_ONE == df3::vk_pipe::kGlsDstBlendOne, "GLS_DSTBLEND_ONE mismatch" );
+static_assert( GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA == df3::vk_pipe::kGlsDstBlendOneMinusSrcAlpha, "GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA mismatch" );
+static_assert( GLS_DEPTHMASK_TRUE == df3::vk_pipe::kGlsDepthMaskTrue, "GLS_DEPTHMASK_TRUE mismatch" );
+static_assert( GLS_DEPTHTEST_DISABLE == df3::vk_pipe::kGlsDepthTestDisable, "GLS_DEPTHTEST_DISABLE mismatch" );
+static_assert( GLS_DEPTHFUNC_EQUAL == df3::vk_pipe::kGlsDepthFuncEqual, "GLS_DEPTHFUNC_EQUAL mismatch" );
+
+static df3::vk_pipe::KeyFields vk_def_to_key_fields( const Vk_Pipeline_Def *def ) {
+    df3::vk_pipe::KeyFields f;
+    f.stateBits          = def->state_bits;
+    f.faceCulling        = static_cast<uint32_t>( def->face_culling );
+    f.polygonOffset      = def->polygon_offset ? 1u : 0u;
+    f.mirror             = def->mirror ? 1u : 0u;
+    f.vboSkinned         = def->vbo_ghoul2 ? 1u : 0u;
+    f.vboStatic          = def->vbo_mdv ? 1u : 0u;
+    f.depthOnly          = def->depth_only ? 1u : 0u;
+    f.shaderType         = static_cast<uint32_t>( def->shader_type );
+    f.primitives         = static_cast<uint32_t>( def->primitives );
+    f.surfaceSpriteFlags = def->surface_sprite_flags;
+    f.fogMode            = static_cast<uint32_t>( def->fog_mode );
+    f.fogStage           = static_cast<uint32_t>( def->fog_stage );
+    f.lineWidth          = static_cast<uint32_t>( def->line_width );
+    f.absLight           = def->abs_light ? 1u : 0u;
+    f.allowDiscard       = def->allow_discard ? 1u : 0u;
+    f.lightFlags         = static_cast<uint32_t>( def->vk_light_flags );
+#ifdef USE_VK_PBR
+    f.pbrFlags           = def->vk_pbr_flags;
+#endif
+    return f;
+}
 
 static VkPipelineLayout vk_pipeline_layout_for_def( const Vk_Pipeline_Def *def );
 
@@ -874,7 +909,19 @@ VkPipeline vk_create_pipeline( const Vk_Pipeline_Def *def, renderPass_t renderPa
     VkPipelineColorBlendAttachmentState attachment_blend_state = {};
     VkPipelineColorBlendStateCreateInfo blend_state;
     VkPipelineDynamicStateCreateInfo dynamic_state;
-    VkDynamicState dynamic_state_array[3] = { VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR, VK_DYNAMIC_STATE_DEPTH_BIAS };
+    // BND-03: core Vulkan 1.3 dynamic states (no EDS3 extension or fallback needed)
+    // so logical pipelines that differ only in cull, mirror front-face, or depth
+    // test/write/compare share one VkPipeline PSO handle.
+    VkDynamicState dynamic_state_array[8] = {
+        VK_DYNAMIC_STATE_VIEWPORT,
+        VK_DYNAMIC_STATE_SCISSOR,
+        VK_DYNAMIC_STATE_DEPTH_BIAS,
+        VK_DYNAMIC_STATE_CULL_MODE,
+        VK_DYNAMIC_STATE_FRONT_FACE,
+        VK_DYNAMIC_STATE_DEPTH_TEST_ENABLE,
+        VK_DYNAMIC_STATE_DEPTH_WRITE_ENABLE,
+        VK_DYNAMIC_STATE_DEPTH_COMPARE_OP
+    };
     VkGraphicsPipelineCreateInfo create_info;
 
 #ifdef USE_VBO_SS
@@ -2197,26 +2244,123 @@ static uint32_t vk_alloc_pipeline( const Vk_Pipeline_Def *def ) {
     }
 }
 
+// Open-addressing hash cache mapping static PSO key (with Vulkan 1.3 dynamic
+// cull/front-face/depth states stripped) -> owned VkPipeline handle (BND-03).
+struct PsoCacheEntry {
+    df3::vk_pipe::Key key;
+    VkPipeline        handle;
+    uint32_t          minOwner;
+    qboolean          used;
+};
+
+constexpr uint32_t kPsoCacheSize = 8192;
+constexpr uint32_t kPsoCacheMask = kPsoCacheSize - 1;
+static PsoCacheEntry s_psoCache[kPsoCacheSize];
+static uint32_t      s_psoUniqueCount = 0;
+static uint32_t      s_psoReuseHits = 0;
+
+static VkPipeline vk_pso_cache_find( const df3::vk_pipe::Key &key, uint32_t ownerIndex ) {
+    uint32_t slot = static_cast<uint32_t>( key.Hash() ) & kPsoCacheMask;
+    while ( s_psoCache[slot].used ) {
+        if ( s_psoCache[slot].key == key ) {
+            if ( ownerIndex < s_psoCache[slot].minOwner ) {
+                s_psoCache[slot].minOwner = ownerIndex;
+            }
+            return s_psoCache[slot].handle;
+        }
+        slot = ( slot + 1 ) & kPsoCacheMask;
+    }
+    return VK_NULL_HANDLE;
+}
+
+static void vk_pso_cache_insert( const df3::vk_pipe::Key &key, VkPipeline handle, uint32_t ownerIndex ) {
+    uint32_t slot = static_cast<uint32_t>( key.Hash() ) & kPsoCacheMask;
+    while ( s_psoCache[slot].used ) {
+        if ( s_psoCache[slot].key == key ) {
+            s_psoCache[slot].handle = handle;
+            if ( ownerIndex < s_psoCache[slot].minOwner ) {
+                s_psoCache[slot].minOwner = ownerIndex;
+            }
+            return;
+        }
+        slot = ( slot + 1 ) & kPsoCacheMask;
+    }
+    s_psoCache[slot].key = key;
+    s_psoCache[slot].handle = handle;
+    s_psoCache[slot].minOwner = ownerIndex;
+    s_psoCache[slot].used = qtrue;
+    s_psoUniqueCount++;
+}
+
+static void vk_pso_cache_destroy_all( void ) {
+    for ( uint32_t i = 0; i < kPsoCacheSize; i++ ) {
+        if ( s_psoCache[i].used && s_psoCache[i].handle != VK_NULL_HANDLE ) {
+            vkDestroyPipeline( vk.device, s_psoCache[i].handle, NULL );
+            vk.pipeline_create_count--;
+        }
+    }
+    for ( uint32_t i = 0; i < kPsoCacheSize; i++ ) {
+        s_psoCache[i] = PsoCacheEntry{};
+    }
+    s_psoUniqueCount = 0;
+}
+
+static void vk_pso_cache_destroy_from( uint32_t base ) {
+    if ( base == 0 ) {
+        vk_pso_cache_destroy_all();
+        return;
+    }
+    static PsoCacheEntry kept[kPsoCacheSize];
+    uint32_t keptCount = 0;
+    for ( uint32_t i = 0; i < kPsoCacheSize; i++ ) {
+        if ( !s_psoCache[i].used ) {
+            continue;
+        }
+        if ( s_psoCache[i].minOwner >= base ) {
+            if ( s_psoCache[i].handle != VK_NULL_HANDLE ) {
+                vkDestroyPipeline( vk.device, s_psoCache[i].handle, NULL );
+                vk.pipeline_create_count--;
+            }
+        } else {
+            kept[keptCount++] = s_psoCache[i];
+        }
+    }
+    for ( uint32_t i = 0; i < kPsoCacheSize; i++ ) {
+        s_psoCache[i] = PsoCacheEntry{};
+    }
+    s_psoUniqueCount = 0;
+    for ( uint32_t i = 0; i < keptCount; i++ ) {
+        vk_pso_cache_insert( kept[i].key, kept[i].handle, kept[i].minOwner );
+    }
+}
+
 VkPipeline vk_gen_pipeline( uint32_t index ) {
     if (index < vk.pipelines_count) {
         VK_Pipeline_t* pipeline = vk.pipelines + index;
 		const renderPass_t pass = vk.renderPassIndex;
 		if ( pipeline->handle[ pass ] == VK_NULL_HANDLE ) {
+			const bool msaa = ( vkSamples != VK_SAMPLE_COUNT_1_BIT );
+			const df3::vk_pipe::Key psoKey = df3::vk_pipe::PackPsoKey(
+				vk_def_to_key_fields( &pipeline->def ),
+				static_cast<uint32_t>( pass ), msaa );
+
+			VkPipeline cached = vk_pso_cache_find( psoKey, index );
+			if ( cached != VK_NULL_HANDLE ) {
+				pipeline->handle[ pass ] = cached;
+				s_psoReuseHits++;
+				return cached;
+			}
+
 			const int64_t	began = Sys_Nanoseconds();
 			int64_t			took;
 
 			pipeline->handle[ pass ] = vk_create_pipeline( &pipeline->def, pass, index );
+			if ( pipeline->handle[ pass ] != VK_NULL_HANDLE ) {
+				vk_pso_cache_insert( psoKey, pipeline->handle[ pass ], index );
+			}
 
 			took = Sys_Nanoseconds() - began;
 
-			// WHERE IT HAPPENED, and there are three answers rather than two.
-			//
-			// The first attempt split on tr.mapLoading alone and read "78 built
-			// after the load" on a bench that had built nothing after any load:
-			// those were the fixed pipelines the renderer builds for itself at
-			// startup - skybox, fog, dlights - which are neither a loading
-			// screen's cost nor a stutter. Inside a frame is what makes it a
-			// stutter, and vk.frame_count is non-zero exactly then.
 			if ( tr.mapLoading ) {
 				vk_pipeGenLoadNs += took;
 				vk_pipeGenLoadCount++;
@@ -2273,9 +2417,10 @@ void vk_pipeline_cost_report( void ) {
         return;
     }
 
-    CL_RefPrintf( PRINT_ALL, "pipelines: %i lookup(s), %i allocated, %i in all; "
+    CL_RefPrintf( PRINT_ALL, "pipelines: %i lookup(s), %i allocated, %i in all (%u unique PSOs, %u dynamic-state reuses); "
         "%i ms searching over %i.%01i M step(s), %i ms creating\n",
         vk_pipeLookups, vk_pipeAllocated, (int)vk.pipelines_count,
+        s_psoUniqueCount, s_psoReuseHits,
         (int)( vk_pipeSearchNs / 1000000 ),
         (int)( vk_pipeSearchSteps / 1000000 ),
         (int)( ( vk_pipeSearchSteps % 1000000 ) * 10 / 1000000 ),
@@ -2318,24 +2463,17 @@ void vk_pipeline_cost_report( void ) {
 }
 
 // Open-addressing hash index over vk.pipelines[0..vk.pipelines_count-1]
-// so vk_find_pipeline_ext avoids O(N) memcmp scans per draw call.
+// keyed by packed 128-bit bit-key (no padded-struct memcmp - BND-03).
 constexpr uint32_t kPipeHashSize = 8192; // > 3.5x MAX_VK_PIPELINES (2304), power of two
 constexpr uint32_t kPipeHashMask = kPipeHashSize - 1;
-static uint32_t s_pipeHashSlots[kPipeHashSize]; // stores (pipelineIndex + 1), 0 = empty
-static uint32_t s_pipeHashCount = 0;
-
-static uint32_t vk_hash_pipeline_def( const Vk_Pipeline_Def *def ) {
-    const uint8_t *p = (const uint8_t *)def;
-    uint32_t h = 2166136261u;
-    for ( size_t i = 0; i < sizeof(*def); i++ ) {
-        h ^= p[i];
-        h *= 16777619u;
-    }
-    return h;
-}
+static uint32_t          s_pipeHashSlots[kPipeHashSize]; // stores (pipelineIndex + 1), 0 = empty
+static df3::vk_pipe::Key s_pipeLogicalKeys[MAX_VK_PIPELINES];
+static uint32_t          s_pipeHashCount = 0;
 
 static void vk_pipe_hash_insert( uint32_t index ) {
-    uint32_t slot = vk_hash_pipeline_def( &vk.pipelines[index].def ) & kPipeHashMask;
+    const df3::vk_pipe::Key key = df3::vk_pipe::PackLogicalKey( vk_def_to_key_fields( &vk.pipelines[index].def ) );
+    s_pipeLogicalKeys[index] = key;
+    uint32_t slot = static_cast<uint32_t>( key.Hash() ) & kPipeHashMask;
     while ( s_pipeHashSlots[slot] != 0 ) {
         slot = ( slot + 1 ) & kPipeHashMask;
     }
@@ -2358,23 +2496,20 @@ uint32_t vk_find_pipeline_ext( uint32_t base, const Vk_Pipeline_Def *def, qboole
         return 0;
     }
 
-    const Vk_Pipeline_Def *cur_def;
     uint32_t index = UINT32_MAX;
     const int64_t searchStart = Sys_Nanoseconds();
 
     vk_pipeLookups++;
     vk_pipe_hash_sync();
 
-    uint32_t slot = vk_hash_pipeline_def( def ) & kPipeHashMask;
+    const df3::vk_pipe::Key key = df3::vk_pipe::PackLogicalKey( vk_def_to_key_fields( def ) );
+    uint32_t slot = static_cast<uint32_t>( key.Hash() ) & kPipeHashMask;
     while ( s_pipeHashSlots[slot] != 0 ) {
         const uint32_t cand = s_pipeHashSlots[slot] - 1;
         vk_pipeSearchSteps++;
-        if ( cand >= base ) {
-            cur_def = &vk.pipelines[cand].def;
-            if ( memcmp( cur_def, def, sizeof(*def) ) == 0 ) {
-                index = cand;
-                goto found;
-            }
+        if ( cand >= base && s_pipeLogicalKeys[cand] == key ) {
+            index = cand;
+            goto found;
         }
         slot = ( slot + 1 ) & kPipeHashMask;
     }
@@ -2840,20 +2975,28 @@ void vk_update_post_process_pipelines( void )
 #endif
 }
 
+void vk_destroy_world_pipelines( uint32_t base )
+{
+    vk_pso_cache_destroy_from( base );
+    for ( uint32_t i = base; i < vk.pipelines_count; i++ ) {
+        Com_Memset( &vk.pipelines[i], 0, sizeof( vk.pipelines[0] ) );
+    }
+    if ( base < vk.pipelines_count ) {
+        vk.pipelines_count = base;
+    }
+}
+
 void vk_destroy_pipelines( qboolean reset )
 {
-    uint32_t i, j;
+    uint32_t i;
 
-    // Destroy pipelines
+    // Destroy all deduplicated GPU VkPipeline handles via PSO cache (BND-03).
+    vk_pso_cache_destroy_all();
+
     for ( i = 0; i < vk.pipelines_count; i++ ) {
-        for ( j = 0; j < RENDER_PASS_COUNT; j++ ) {
-            if ( vk.pipelines[i].handle[j] != VK_NULL_HANDLE ) {
-                vkDestroyPipeline( vk.device, vk.pipelines[i].handle[j], NULL );
-                vk.pipelines[i].handle[j] = VK_NULL_HANDLE;
-                vk.pipeline_create_count--;
-            }
+        for ( uint32_t j = 0; j < RENDER_PASS_COUNT; j++ ) {
+            vk.pipelines[i].handle[j] = VK_NULL_HANDLE;
         }
-
     }
 
     if ( reset ) {

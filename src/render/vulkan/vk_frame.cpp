@@ -1076,6 +1076,7 @@ void vk_depth_resolve( void )
 	// Whatever pipeline state the full-screen draw left behind is not the state
 	// the surface path expects to find. Same note as vk_bloom.
 	vk.cmd->last_pipeline = VK_NULL_HANDLE;
+	vk_invalidate_dynamic_draw_state();
 
 	// And the viewport and scissor cache, which the resolve pipeline set from
 	// its own static state. Marking the depth range unknown is how the rest of
@@ -1428,6 +1429,7 @@ _retry:
 #endif
 
     vk.cmd->last_pipeline = VK_NULL_HANDLE;
+    vk_invalidate_dynamic_draw_state();
 
     backEnd.screenMapDone = qfalse;
 
@@ -1610,17 +1612,7 @@ void vk_release_resources_ex( qboolean keepPipelines ) {
     // vk_destroy_samplers();
 
     if ( !keepPipelines ) {
-        for (i = vk.pipelines_world_base; i < vk.pipelines_count; i++) {
-            for (j = 0; j < RENDER_PASS_COUNT; j++) {
-                if (vk.pipelines[i].handle[j] != VK_NULL_HANDLE) {
-                    vkDestroyPipeline(vk.device, vk.pipelines[i].handle[j], NULL);
-                    vk.pipelines[i].handle[j] = VK_NULL_HANDLE;
-                    vk.pipeline_create_count--;
-                }
-            }
-            Com_Memset(&vk.pipelines[i], 0, sizeof(vk.pipelines[0]));
-        }
-        vk.pipelines_count = vk.pipelines_world_base;
+        vk_destroy_world_pipelines( vk.pipelines_world_base );
     } else {
         CL_RefPrintf( PRINT_ALL, "pipelines: %i kept across the map change\n",
             (int)( vk.pipelines_count - vk.pipelines_world_base ) );
@@ -1742,7 +1734,9 @@ void vk_end_frame( void )
     qboolean passOpen = qtrue;
 
     {
-        vk.cmd->last_pipeline = VK_NULL_HANDLE; // do not restore clobbered descriptors in vk_bloom()
+        vk.cmd->last_pipeline = VK_NULL_HANDLE;
+    vk_invalidate_dynamic_draw_state(); // do not restore clobbered descriptors in vk_bloom()
+        vk_invalidate_dynamic_draw_state();
 
         vk_dof();
 

@@ -1991,6 +1991,7 @@ void RB_ShadowMapFill( void )
 	// current before the break is not re-bound after it, and the first draw goes
 	// out against nothing.
 	vk.cmd->last_pipeline = VK_NULL_HANDLE;
+	vk_invalidate_dynamic_draw_state();
 	vk.cmd->depth_range = DEPTH_RANGE_COUNT;
 	vk_clear_descriptor_cache();
 

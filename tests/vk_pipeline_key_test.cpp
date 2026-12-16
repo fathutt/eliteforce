@@ -1,0 +1,134 @@
+/*
+===========================================================================
+Copyright (C) 2026 DF3 Engine contributors
+
+DF3 Engine is free software; you can redistribute it and/or modify it under
+the terms of the GNU General Public License version 2 as published by the
+Free Software Foundation -- version 2 only, not "or any later version".
+===========================================================================
+*/
+
+#include "render/vulkan/vk_pipeline_key.h"
+
+#include <cstdio>
+#include <cstdlib>
+
+namespace
+{
+
+int g_failures = 0;
+
+void Check( bool cond, const char *expr, int line )
+{
+	if ( !cond )
+	{
+		std::fprintf( stderr, "FAIL line %d: %s\n", line, expr );
+		++g_failures;
+	}
+}
+
+#define EXPECT(expr) Check( (expr), #expr, __LINE__ )
+
+void TestLogicalKeyDistinguishesAllFields()
+{
+	df3::vk_pipe::KeyFields a{};
+	a.stateBits = df3::vk_pipe::kGlsDepthMaskTrue;
+	a.shaderType = 7;
+	a.faceCulling = 0;
+
+	df3::vk_pipe::KeyFields b = a;
+	EXPECT( df3::vk_pipe::PackLogicalKey( a ) == df3::vk_pipe::PackLogicalKey( b ) );
+	EXPECT( df3::vk_pipe::PackLogicalKey( a ).Hash() == df3::vk_pipe::PackLogicalKey( b ).Hash() );
+
+	// Dynamic fields MUST remain distinct in the logical key so vk_bind_pipeline
+	// emits the right Vulkan 1.3 dynamic state for each logical pipeline.
+	b = a; b.faceCulling = 2;
+	EXPECT( df3::vk_pipe::PackLogicalKey( a ) != df3::vk_pipe::PackLogicalKey( b ) );
+
+	b = a; b.mirror = 1;
+	EXPECT( df3::vk_pipe::PackLogicalKey( a ) != df3::vk_pipe::PackLogicalKey( b ) );
+
+	b = a; b.stateBits ^= df3::vk_pipe::kGlsDepthTestDisable;
+	EXPECT( df3::vk_pipe::PackLogicalKey( a ) != df3::vk_pipe::PackLogicalKey( b ) );
+
+	b = a; b.stateBits ^= df3::vk_pipe::kGlsDepthFuncEqual;
+	EXPECT( df3::vk_pipe::PackLogicalKey( a ) != df3::vk_pipe::PackLogicalKey( b ) );
+
+	b = a; b.stateBits ^= df3::vk_pipe::kGlsDepthMaskTrue;
+	EXPECT( df3::vk_pipe::PackLogicalKey( a ) != df3::vk_pipe::PackLogicalKey( b ) );
+}
+
+void TestPsoKeyMergesDynamicStates()
+{
+	df3::vk_pipe::KeyFields base{};
+	base.stateBits = df3::vk_pipe::kGlsDepthMaskTrue;
+	base.shaderType = 7;
+	base.lightFlags = 1;
+	base.pbrFlags = 3;
+
+	const auto k0 = df3::vk_pipe::PackPsoKey( base, 0, false );
+
+	// Different face culling -> SAME static PSO key
+	df3::vk_pipe::KeyFields cullTwoSided = base;
+	cullTwoSided.faceCulling = 2;
+	EXPECT( df3::vk_pipe::PackPsoKey( cullTwoSided, 0, false ) == k0 );
+
+	// Mirror front-face flip -> SAME static PSO key
+	df3::vk_pipe::KeyFields mirrored = base;
+	mirrored.mirror = 1;
+	EXPECT( df3::vk_pipe::PackPsoKey( mirrored, 0, false ) == k0 );
+
+	// Different depth test / write / compare -> SAME static PSO key (non-MSAA)
+	df3::vk_pipe::KeyFields depthVar = base;
+	depthVar.stateBits = df3::vk_pipe::kGlsDepthTestDisable | df3::vk_pipe::kGlsDepthFuncEqual;
+	EXPECT( df3::vk_pipe::PackPsoKey( depthVar, 0, false ) == k0 );
+
+	// Different render pass -> DIFFERENT static PSO key
+	EXPECT( df3::vk_pipe::PackPsoKey( base, 1, false ) != k0 );
+
+	// Different blend bits -> DIFFERENT static PSO key
+	df3::vk_pipe::KeyFields blended = base;
+	blended.stateBits |= df3::vk_pipe::kGlsSrcBlendSrcAlpha | df3::vk_pipe::kGlsDstBlendOneMinusSrcAlpha;
+	EXPECT( df3::vk_pipe::PackPsoKey( blended, 0, false ) != k0 );
+
+	// Different polygon offset -> DIFFERENT static PSO key
+	df3::vk_pipe::KeyFields polyOff = base;
+	polyOff.polygonOffset = 1;
+	EXPECT( df3::vk_pipe::PackPsoKey( polyOff, 0, false ) != k0 );
+}
+
+void TestMsaaDiscardModePreservedInPsoKey()
+{
+	df3::vk_pipe::KeyFields transNoDepth{};
+	transNoDepth.stateBits = df3::vk_pipe::kGlsSrcBlendSrcAlpha | df3::vk_pipe::kGlsDstBlendOneMinusSrcAlpha;
+	transNoDepth.allowDiscard = 1;
+
+	df3::vk_pipe::KeyFields transWithDepth = transNoDepth;
+	transWithDepth.stateBits |= df3::vk_pipe::kGlsDepthMaskTrue;
+
+	// Under MSAA, allowDiscard + !depthWrite sets frag discard_mode=1, while
+	// depthWrite sets discard_mode=0 -> MUST produce distinct PSO keys.
+	EXPECT( df3::vk_pipe::ComputeDiscardMode( transNoDepth, true ) == 1 );
+	EXPECT( df3::vk_pipe::ComputeDiscardMode( transWithDepth, true ) == 0 );
+	EXPECT( df3::vk_pipe::PackPsoKey( transNoDepth, 0, true ) != df3::vk_pipe::PackPsoKey( transWithDepth, 0, true ) );
+
+	// Without MSAA, discard_mode is 0 for both -> SAME PSO key.
+	EXPECT( df3::vk_pipe::PackPsoKey( transNoDepth, 0, false ) == df3::vk_pipe::PackPsoKey( transWithDepth, 0, false ) );
+}
+
+} // namespace
+
+int main()
+{
+	TestLogicalKeyDistinguishesAllFields();
+	TestPsoKeyMergesDynamicStates();
+	TestMsaaDiscardModePreservedInPsoKey();
+
+	if ( g_failures != 0 )
+	{
+		std::fprintf( stderr, "vk_pipeline_key_test: %d failure(s)\n", g_failures );
+		return EXIT_FAILURE;
+	}
+	std::printf( "vk_pipeline_key_test: all checks passed\n" );
+	return EXIT_SUCCESS;
+}

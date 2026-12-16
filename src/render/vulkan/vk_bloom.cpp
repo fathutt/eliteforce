@@ -756,11 +756,13 @@ void vk_restore_state_after_post_process( void )
 	Com_Memset( vk.cmd->bound_descriptor_sets, 0, sizeof( vk.cmd->bound_descriptor_sets ) );
 
 	if ( vk.cmd->last_pipeline == VK_NULL_HANDLE ) {
+		vk_invalidate_dynamic_draw_state();
 		vk_clear_descriptor_cache();
 		return;
 	}
 
 	vkCmdBindPipeline( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.cmd->last_pipeline );
+	vk_reapply_dynamic_draw_state();
 
 	vk_update_mvp( NULL );
 

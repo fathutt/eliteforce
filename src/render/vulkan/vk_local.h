@@ -887,6 +887,12 @@ typedef struct vk_tess_s {
 	
 	uint32_t			num_indexes; // value from most recent vk_bind_index() call
 	VkPipeline			last_pipeline;
+	qboolean			dyn_state_valid;
+	VkCullModeFlags		dyn_cull_mode;
+	VkFrontFace			dyn_front_face;
+	VkBool32			dyn_depth_test;
+	VkBool32			dyn_depth_write;
+	VkCompareOp			dyn_depth_compare;
 #ifdef USE_VK_PBR
 	// Where each of the five physically-based textures for the next draw comes
 	// from. What is NOT here is the VkDescriptorImageInfo that gets pushed:
@@ -1796,6 +1802,10 @@ void		vk_ao_size( void );
 void		vk_ao( void );
 void		vk_ao_debug( void );
 void		vk_destroy_pipelines( qboolean reset );
+void		vk_destroy_world_pipelines( uint32_t base );
+void		vk_apply_dynamic_draw_state( const Vk_Pipeline_Def *def );
+void		vk_invalidate_dynamic_draw_state( void );
+void		vk_reapply_dynamic_draw_state( void );
 void		vk_update_post_process_pipelines( void );
 
 // swapchain

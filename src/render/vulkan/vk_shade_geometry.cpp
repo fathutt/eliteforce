@@ -1568,6 +1568,85 @@ void vk_push_pbr_descriptor( VkPipelineLayout layout,
 }
 #endif
 
+void vk_invalidate_dynamic_draw_state( void )
+{
+	if ( vk.cmd ) {
+		vk.cmd->dyn_state_valid = qfalse;
+	}
+}
+
+void vk_reapply_dynamic_draw_state( void )
+{
+	if ( !vk.cmd || !vk.cmd->dyn_state_valid ) {
+		return;
+	}
+	VkCommandBuffer cmd = vk.cmd->command_buffer;
+	vkCmdSetCullMode( cmd, vk.cmd->dyn_cull_mode );
+	vkCmdSetFrontFace( cmd, vk.cmd->dyn_front_face );
+	vkCmdSetDepthTestEnable( cmd, vk.cmd->dyn_depth_test );
+	vkCmdSetDepthWriteEnable( cmd, vk.cmd->dyn_depth_write );
+	vkCmdSetDepthCompareOp( cmd, vk.cmd->dyn_depth_compare );
+}
+
+void vk_apply_dynamic_draw_state( const Vk_Pipeline_Def *def )
+{
+	VkCullModeFlags cullMode = VK_CULL_MODE_NONE;
+	if ( vk.renderPassIndex == RENDER_PASS_SHADOW ) {
+		cullMode = VK_CULL_MODE_NONE;
+	} else {
+		switch ( def->face_culling ) {
+			case CT_TWO_SIDED:
+				cullMode = VK_CULL_MODE_NONE;
+				break;
+			case CT_FRONT_SIDED:
+				cullMode = def->mirror ? VK_CULL_MODE_FRONT_BIT : VK_CULL_MODE_BACK_BIT;
+				break;
+			case CT_BACK_SIDED:
+				cullMode = def->mirror ? VK_CULL_MODE_BACK_BIT : VK_CULL_MODE_FRONT_BIT;
+				break;
+			default:
+				cullMode = VK_CULL_MODE_NONE;
+				break;
+		}
+	}
+
+	const VkFrontFace frontFace = VK_FRONT_FACE_CLOCKWISE;
+	VkBool32 depthTest = ( def->state_bits & GLS_DEPTHTEST_DISABLE ) ? VK_FALSE : VK_TRUE;
+	VkBool32 depthWrite = ( ( def->state_bits & GLS_DEPTHMASK_TRUE ) || def->shader_type == TYPE_SINGLE_TEXTURE_DF ) ? VK_TRUE : VK_FALSE;
+	VkCompareOp depthCompare = ( def->state_bits & GLS_DEPTHFUNC_EQUAL ) ? VK_COMPARE_OP_EQUAL : VK_COMPARE_OP_GREATER_OR_EQUAL;
+
+	if ( def->depth_only ) {
+		depthTest = VK_TRUE;
+		depthWrite = VK_TRUE;
+		depthCompare = VK_COMPARE_OP_GREATER_OR_EQUAL;
+	}
+
+	VkCommandBuffer cmd = vk.cmd->command_buffer;
+	const bool force = !vk.cmd->dyn_state_valid;
+
+	if ( force || vk.cmd->dyn_cull_mode != cullMode ) {
+		vkCmdSetCullMode( cmd, cullMode );
+		vk.cmd->dyn_cull_mode = cullMode;
+	}
+	if ( force || vk.cmd->dyn_front_face != frontFace ) {
+		vkCmdSetFrontFace( cmd, frontFace );
+		vk.cmd->dyn_front_face = frontFace;
+	}
+	if ( force || vk.cmd->dyn_depth_test != depthTest ) {
+		vkCmdSetDepthTestEnable( cmd, depthTest );
+		vk.cmd->dyn_depth_test = depthTest;
+	}
+	if ( force || vk.cmd->dyn_depth_write != depthWrite ) {
+		vkCmdSetDepthWriteEnable( cmd, depthWrite );
+		vk.cmd->dyn_depth_write = depthWrite;
+	}
+	if ( force || vk.cmd->dyn_depth_compare != depthCompare ) {
+		vkCmdSetDepthCompareOp( cmd, depthCompare );
+		vk.cmd->dyn_depth_compare = depthCompare;
+	}
+	vk.cmd->dyn_state_valid = qtrue;
+}
+
 void vk_bind_pipeline( uint32_t pipeline ) {
 	VkPipeline vkpipe;
 
@@ -1575,29 +1654,6 @@ void vk_bind_pipeline( uint32_t pipeline ) {
 
 	vkpipe = vk_gen_pipeline(pipeline);
 
-	// A pipeline that is not there is not a pipeline to bind. vk_gen_pipeline
-	// answers VK_NULL_HANDLE for an index past the end of the table and for a
-	// pipeline whose creation did not produce one, and vkCmdBindPipeline with
-	// a null handle is undefined behaviour that the NVIDIA driver takes
-	// literally: it dereferences it and the process is gone, inside the driver,
-	// with a stack that says nothing about which surface asked for it.
-	//
-	// Found on hardware, twice in one session and from two directions:
-	// r_depthPrepass 1 crashed on the first frame of a map, and so did
-	// vid_restart. Both stacks were identical - vk_bind_pipeline, then
-	// nvoglv64 reading address zero.
-	//
-	// Skipping the draw is not a fix for whatever produced no pipeline. It is
-	// the difference between a missing surface with a line in the console and
-	// a crash to the desktop, and it makes the thing that IS wrong findable:
-	// the message names the index, which is what a bisect needs.
-	//
-	// And skipping the BIND is not skipping the draw, which is what the first
-	// version of this did. The caller goes on and issues its vkCmdDrawIndexed
-	// with whatever pipeline was bound last, or with none at all - which is the
-	// same undefined behaviour one step further along, and the validation layer
-	// says so: VUID-vkCmdDrawIndexed-None-08606, a draw with no graphics
-	// pipeline bound. The flag below is what the draw reads.
 	if ( vkpipe == VK_NULL_HANDLE ) {
 		static uint32_t	complainedAbout = ~0U;
 
@@ -1617,6 +1673,8 @@ void vk_bind_pipeline( uint32_t pipeline ) {
 		vkCmdBindPipeline(vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vkpipe);
 		vk.cmd->last_pipeline = vkpipe;
 	}
+
+	vk_apply_dynamic_draw_state( &vk.pipelines[pipeline].def );
 
 	vk_world.dirty_depth_attachment |= (vk.pipelines[pipeline].def.state_bits & GLS_DEPTHMASK_TRUE);
 }
