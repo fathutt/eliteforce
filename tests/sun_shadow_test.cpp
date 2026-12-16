@@ -540,6 +540,75 @@ void testSliceCorners()
 	}
 }
 
+void testShadowCubeFaceMask()
+{
+	const float origin[3] = { 10.0f, -20.0f, 30.0f };
+
+	// Strictly inside each of the 6 faces -> exact single bit.
+	const float boxes[6][2][3] = {
+		{ {  60.0f, -30.0f,  20.0f }, {  80.0f, -10.0f,  40.0f } }, // +X
+		{ { -80.0f, -30.0f,  20.0f }, { -60.0f, -10.0f,  40.0f } }, // -X
+		{ {   0.0f,  40.0f,  20.0f }, {  20.0f,  60.0f,  40.0f } }, // +Y
+		{ {   0.0f, -90.0f,  20.0f }, {  20.0f, -70.0f,  40.0f } }, // -Y
+		{ {   0.0f, -30.0f,  90.0f }, {  20.0f, -10.0f, 110.0f } }, // +Z
+		{ {   0.0f, -30.0f, -60.0f }, {  20.0f, -10.0f, -40.0f } }, // -Z
+	};
+	for ( int f = 0; f < 6; f++ ) {
+		const unsigned char m = ShadowCubeFaceMask( origin, boxes[f][0], boxes[f][1] );
+		check( m == (unsigned char)(1u << f), "box strictly in one face sets only that face bit" );
+	}
+
+	// Box containing the light -> all 6 faces.
+	const float aroundMin[3] = { 0.0f, -30.0f, 20.0f };
+	const float aroundMax[3] = { 20.0f, -10.0f, 40.0f };
+	check( ShadowCubeFaceMask( origin, aroundMin, aroundMax ) == 0x3Fu,
+		"box enclosing light touches all 6 faces" );
+
+	// Box straddling (+X, +Y, +Z) corner -> exactly those 3 faces.
+	const float cornerMin[3] = { 90.0f,  60.0f, 110.0f };
+	const float cornerMax[3] = { 130.0f, 100.0f, 150.0f };
+	check( ShadowCubeFaceMask( origin, cornerMin, cornerMax ) == ( (1u << 0) | (1u << 2) | (1u << 4) ),
+		"box straddling +X/+Y/+Z octant diagonal touches exactly those 3 faces" );
+
+	// Exhaustive conservatism check: sample deterministic grid of boxes and points,
+	// verify every point's dominant face bit is present in ShadowCubeFaceMask.
+	unsigned int seed = 0x13579BDFu;
+	auto nextF = [&seed]() -> float {
+		seed = seed * 1664525u + 1013904223u;
+		return ( (float)( (seed >> 8) & 0xFFFFu ) / 65535.0f ) * 200.0f - 100.0f;
+	};
+	int totalBits = 0;
+	for ( int b = 0; b < 500; b++ ) {
+		float mn[3], mx[3];
+		for ( int a = 0; a < 3; a++ ) {
+			const float c = nextF();
+			const float h = 2.0f + fabsf( nextF() ) * 0.25f;
+			mn[a] = origin[a] + c - h;
+			mx[a] = origin[a] + c + h;
+		}
+		const unsigned char mask = ShadowCubeFaceMask( origin, mn, mx );
+		for ( int f = 0; f < 6; f++ ) {
+			if ( mask & (1u << f) ) totalBits++;
+		}
+		for ( int s = 0; s < 20; s++ ) {
+			float p[3];
+			for ( int a = 0; a < 3; a++ ) {
+				seed = seed * 1664525u + 1013904223u;
+				const float t = (float)( (seed >> 8) & 0xFFFFu ) / 65535.0f;
+				p[a] = mn[a] + (mx[a] - mn[a]) * t - origin[a];
+			}
+			const float ax = fabsf( p[0] ), ay = fabsf( p[1] ), az = fabsf( p[2] );
+			int face;
+			if ( ax >= ay && ax >= az ) face = (p[0] >= 0.0f) ? 0 : 1;
+			else if ( ay >= ax && ay >= az ) face = (p[1] >= 0.0f) ? 2 : 3;
+			else face = (p[2] >= 0.0f) ? 4 : 5;
+			check( ( mask & (1u << face) ) != 0, "ShadowCubeFaceMask missed a point's actual face" );
+		}
+	}
+	// Average active faces per random box should be well below 6 (typically ~1.6-2.5).
+	check( totalBits < 500 * 3, "ShadowCubeFaceMask must meaningfully cull faces" );
+}
+
 } // namespace
 
 int main( void )
@@ -554,6 +623,7 @@ int main( void )
 	testTexelSnap();
 	testSplits();
 	testSliceCorners();
+	testShadowCubeFaceMask();
 
 	printf( "%d check(s), %d failure(s)\n", g_checks, g_failures );
 	return g_failures ? 1 : 0;

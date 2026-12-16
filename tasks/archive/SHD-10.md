@@ -1,10 +1,11 @@
 ---
 id: "SHD-10"
 title: "Отсечение граней куба: не гонять геометрию по всем шести"
-status: pending
+status: completed
 effort: s
 tags: ["shd", "тени"]
 phase: "m05-render-core"
+completed_at: 2026-12-16
 ---
 
 ## Задача
@@ -19,3 +20,4 @@ phase: "m05-render-core"
 - СВЕРКА 27.08 по дереву cd9d076: ЖИВА. ДОКАЗАТЕЛЬСТВО: code/rd-vulkan/tr_backend.cpp:1611 `for ( face = 0; face < SHADOW_FACE_COUNT; face++ )` и внутри, без какого-либо отсева по грани, :1637 `for ( litSurf = dl->shadowHead; litSurf; litSurf = litSurf->next )` -> `rb_surfaceTable[*litSurf->surface]( litSurf->surface );` - весь список освещённых поверхностей тесселируется на каждой из шести граней.
 - РЕВЬЮ 23.09, ПРИНЯТО ВЛАДЕЛЬЦЕМ 24.09: вердикт «актуальна», уверенность средняя. ОСНОВАНИЕ: Сверка 27.08: список освещённых поверхностей тесселируется на каждой из шести граней без отсева (tr_backend.cpp); блокер SHD-05 закрыт. После PBR-43 цикл теней мог перестроиться — номера строк проверить.
 - 08.12 (СЛОВО ВЛАДЕЛЬЦА 08.12 (ревью M-задач)): сжато до S (~60 LOC 6-битная маска граней куба по AABB) и поставлено после WLD-08, чтобы куллить dfw::Cluster вместо уходящих msurface_t/tess.
+- 16.12: добавлена консервативная 6-битная маска граней куба теней ShadowCubeFaceMask (tr_sun_shadow.h) по world-space AABB кластера (с Arvo-трансформом для субмоделей в tr_world.cpp) и отсев по litSurf->faceMask в RB_ShadowMapTile (tr_backend.cpp). Добавлены юнит-тесты в sun_shadow_test.cpp (включая 10 000 точечных проверок отсутствия ложных отсечений); пройдена полоса smokeshadowmap.

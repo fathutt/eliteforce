@@ -1178,6 +1178,7 @@ typedef struct litSurf_s {
 	int					fogIndex;
 	surfaceType_t		*surface;		// any of surface*_t
 	struct litSurf_s	*next;
+	uint8_t				faceMask;		// SHD-10: 6-bit mask of cubemap shadow faces (+X,-X,+Y,-Y,+Z,-Z)
 } litSurf_t;
 
 
@@ -2246,7 +2247,7 @@ uint32_t	R_CreateSortKey(int entityNum, int sortedShaderIndex, int cubemapIndex,
 
 void		R_AddDrawSurf( surfaceType_t *surface, int entityNum, shader_t *shader, int fogIndex, int cubemap );
 void		R_DecomposeLitSort( unsigned sort, int* entityNum, shader_t** shader );
-void		R_AddShadowSurf( surfaceType_t* surface, int entityNum, shader_t* shader, int fogIndex );
+void		R_AddShadowSurf( surfaceType_t* surface, int entityNum, shader_t* shader, int fogIndex, uint8_t faceMask = 0x3Fu );
 void		R_ClusterStats_f( void );
 
 // Two-dimensional meshes, in tr_mesh2d.cpp.

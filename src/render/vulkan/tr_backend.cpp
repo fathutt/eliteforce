@@ -1682,7 +1682,7 @@ goes with the camera reads as a sampling defect and is not one. See
 R_AddLitSurface for where the two lists part.
 =================
 */
-static void RB_ShadowMapTile( dlight_t *dl, uint32_t tile,
+static void RB_ShadowMapTile( dlight_t *dl, uint32_t tile, int face,
 	const float lightView[16], const float lightProjection[16],
 	int litCount, float originalTime )
 {
@@ -1708,8 +1708,12 @@ static void RB_ShadowMapTile( dlight_t *dl, uint32_t tile,
 	allocMark = backEndData->perFrameMemory->Mark();
 	backEndData->currentPass = RB_CreatePass( *backEndData->perFrameMemory, litCount + 1 );
 
+	const uint8_t faceBit = ( face >= 0 ) ? (uint8_t)( 1u << face ) : 0xFFu;
 	for ( litSurf = dl->shadowHead; litSurf; litSurf = litSurf->next )
 	{
+		if ( !( litSurf->faceMask & faceBit ) )
+			continue;
+
 		if ( litSurf->sort == oldSort ) {
 			rb_surfaceTable[*litSurf->surface]( litSurf->surface );
 			continue;
@@ -1930,7 +1934,7 @@ void RB_ShadowMapFill( void )
 			// and s*2+1, so its faces are tiles s*6 through s*6+5 and the
 			// row-major arithmetic in get_viewport_rect needs no second
 			// thought. The shader unpicks the same sum from the other end.
-			RB_ShadowMapTile( chosen[slot], (uint32_t)( slot * SHADOW_FACE_COUNT + face ),
+			RB_ShadowMapTile( chosen[slot], (uint32_t)( slot * SHADOW_FACE_COUNT + face ), face,
 				lightView, lightProjection, casters[slot], originalTime );
 		}
 	}
@@ -1958,7 +1962,7 @@ void RB_ShadowMapFill( void )
 			for ( litSurf = backEnd.viewParms.sunCascade[i].shadowHead; litSurf; litSurf = litSurf->next )
 				n++;
 
-			RB_ShadowMapTile( &backEnd.viewParms.sunCascade[i], (uint32_t)( base + i ),
+			RB_ShadowMapTile( &backEnd.viewParms.sunCascade[i], (uint32_t)( base + i ), -1,
 				backEnd.viewParms.sunCascadeView[i],
 				backEnd.viewParms.sunCascadeProj[i], n, originalTime );
 		}

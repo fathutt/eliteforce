@@ -140,7 +140,45 @@ static void R_AddShadowCluster( dfwCluster_t *cl, const dlight_t *light, int ent
 
 	if ( tr.buildShadowLists )
 	{
-		R_AddShadowSurf( &cl->surfaceType, entityNum, cl->shader, cl->fogIndex );
+		uint8_t faceMask = 0x3Fu;
+		const bool isSunCascade =
+			( light >= &tr.viewParms.sunCascade[0] &&
+			  light < &tr.viewParms.sunCascade[MAX_SUN_CASCADES] );
+		if ( !isSunCascade )
+		{
+			if ( entityNum == REFENTITYNUM_WORLD )
+			{
+				faceMask = ShadowCubeFaceMask( light->origin, cl->bounds[0], cl->bounds[1] );
+			}
+			else
+			{
+				// Brush submodel bounds are in entity-local space; transform AABB to world
+				// via Arvo's method before testing against the world-space light cubemap.
+				vec3_t wMin, wMax;
+				VectorCopy( tr.ori.origin, wMin );
+				VectorCopy( tr.ori.origin, wMax );
+				for ( int a = 0; a < 3; a++ )
+				{
+					for ( int b = 0; b < 3; b++ )
+					{
+						const float e = tr.ori.axis[b][a] * cl->bounds[0][b];
+						const float f = tr.ori.axis[b][a] * cl->bounds[1][b];
+						if ( e < f )
+						{
+							wMin[a] += e;
+							wMax[a] += f;
+						}
+						else
+						{
+							wMin[a] += f;
+							wMax[a] += e;
+						}
+					}
+				}
+				faceMask = ShadowCubeFaceMask( light->origin, wMin, wMax );
+			}
+		}
+		R_AddShadowSurf( &cl->surfaceType, entityNum, cl->shader, cl->fogIndex, faceMask );
 	}
 }
 

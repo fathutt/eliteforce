@@ -448,3 +448,64 @@ static inline void SunShadowSliceCorners( const float origin[3],
 		}
 	}
 }
+
+// SHD-10: conservative 6-bit mask of point-light cubemap faces (+X,-X,+Y,-Y,+Z,-Z)
+// whose 90-degree frustum pyramid intersects the world-space AABB [mins, maxs].
+// Each face pyramid is bounded by 5 half-spaces through lightOrigin:
+//   axis >= 0,  axis - u >= 0,  axis + u >= 0,  axis - v >= 0,  axis + v >= 0.
+// An AABB can only intersect a face if the maximum of each linear form over the
+// box is >= -eps. Guaranteed zero false negatives.
+static inline unsigned char ShadowCubeFaceMask(
+	const float lightOrigin[3],
+	const float mins[3],
+	const float maxs[3] )
+{
+	const float eps = 1e-3f;
+	const float minX = mins[0] - lightOrigin[0];
+	const float minY = mins[1] - lightOrigin[1];
+	const float minZ = mins[2] - lightOrigin[2];
+	const float maxX = maxs[0] - lightOrigin[0];
+	const float maxY = maxs[1] - lightOrigin[1];
+	const float maxZ = maxs[2] - lightOrigin[2];
+
+	unsigned char mask = 0;
+
+	// Face 0: +X
+	if ( maxX >= -eps && (maxX - minY) >= -eps && (maxX + maxY) >= -eps &&
+		 (maxX - minZ) >= -eps && (maxX + maxZ) >= -eps )
+	{
+		mask |= (1u << 0);
+	}
+	// Face 1: -X
+	if ( -minX >= -eps && (-minX - minY) >= -eps && (-minX + maxY) >= -eps &&
+		 (-minX - minZ) >= -eps && (-minX + maxZ) >= -eps )
+	{
+		mask |= (1u << 1);
+	}
+	// Face 2: +Y
+	if ( maxY >= -eps && (maxY - minX) >= -eps && (maxY + maxX) >= -eps &&
+		 (maxY - minZ) >= -eps && (maxY + maxZ) >= -eps )
+	{
+		mask |= (1u << 2);
+	}
+	// Face 3: -Y
+	if ( -minY >= -eps && (-minY - minX) >= -eps && (-minY + maxX) >= -eps &&
+		 (-minY - minZ) >= -eps && (-minY + maxZ) >= -eps )
+	{
+		mask |= (1u << 3);
+	}
+	// Face 4: +Z
+	if ( maxZ >= -eps && (maxZ - minX) >= -eps && (maxZ + maxX) >= -eps &&
+		 (maxZ - minY) >= -eps && (maxZ + maxY) >= -eps )
+	{
+		mask |= (1u << 4);
+	}
+	// Face 5: -Z
+	if ( -minZ >= -eps && (-minZ - minX) >= -eps && (-minZ + maxX) >= -eps &&
+		 (-minZ - minY) >= -eps && (-minZ + maxY) >= -eps )
+	{
+		mask |= (1u << 5);
+	}
+
+	return mask;
+}

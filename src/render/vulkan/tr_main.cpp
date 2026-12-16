@@ -1360,6 +1360,7 @@ static litSurf_t *R_TakeLitSurf( surfaceType_t *surface, int entityNum, shader_t
 	litsurf->surface = surface;
 	litsurf->fogIndex = fogIndex;
 	litsurf->next = NULL;
+	litsurf->faceMask = 0x3Fu;
 
 	return litsurf;
 }
@@ -1369,9 +1370,12 @@ static litSurf_t *R_TakeLitSurf( surfaceType_t *surface, int entityNum, shader_t
 R_AddShadowSurf
 =================
 */
-void R_AddShadowSurf( surfaceType_t *surface, int entityNum, shader_t *shader, int fogIndex )
+void R_AddShadowSurf( surfaceType_t *surface, int entityNum, shader_t *shader, int fogIndex, uint8_t faceMask )
 {
 	litSurf_t *litsurf;
+
+	if ( faceMask == 0 )
+		return;
 
 	if ( shader->isSky || shader->sort == SS_ENVIRONMENT
 		|| ( shader->surfaceFlags & ( SURF_NODRAW | SURF_SKY ) ) )
@@ -1381,6 +1385,8 @@ void R_AddShadowSurf( surfaceType_t *surface, int entityNum, shader_t *shader, i
 
 	if ( litsurf == NULL )
 		return;
+
+	litsurf->faceMask = faceMask;
 
 	tr.pc.c_shadow_surfs++;
 
