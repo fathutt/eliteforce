@@ -275,17 +275,12 @@ by the Calc_* functions
 */
 void R_SetupEntityLighting( const trRefdef_t *refdef, trRefEntity_t *ent ) {
 	int				i;
-	const dlight_t	*dl;
-	float			power;
-	vec3_t			dir;
 	float			d;
 	vec3_t			lightDir;
 	vec3_t			lightOrigin;
 	// Whether the light below came from the fixed pair rather than from the map,
 	// which is the only case the sum clamp at the bottom applies to.
 	qboolean		fixedLight = qfalse;
-#ifdef USE_PMLIGHT
-#endif
 
 	// lighting calculations
 	if (ent->lightingCalculated) {
@@ -392,32 +387,8 @@ void R_SetupEntityLighting( const trRefdef_t *refdef, trRefEntity_t *ent ) {
 	d = VectorLength(ent->directedLight);
 	VectorScale(ent->lightDir, d, lightDir);
 
-	// The per-pixel path draws each dynamic light in its own pass, so their
-	// contribution does not belong in this per-entity sum - which is why the
-	// loop below is skipped entirely when it is on.
-	//
-	// A second sum used to be built here, over the same lights, for the stencil
-	// shadow to aim itself by (trRefEntity_t::shadowLightDir). That technique is
-	// gone and nothing reads the field, so the loop that filled it is gone too.
-#ifdef USE_PMLIGHT
-	if (r_dlightMode->integer != 2)
-#endif
-	{
-		for (i = 0; i < refdef->num_dlights; i++) {
-			dl = &refdef->dlights[i];
-			VectorSubtract(dl->origin, lightOrigin, dir);
-			d = VectorNormalize(dir);
-
-			power = DLIGHT_AT_RADIUS * (dl->radius * dl->radius);
-			if (d < DLIGHT_MINIMUM_RADIUS) {
-				d = DLIGHT_MINIMUM_RADIUS;
-			}
-			d = power / (d * d);
-
-			VectorMA(ent->directedLight, d, dl->color, ent->directedLight);
-			VectorMA(lightDir, d, dir, lightDir);
-		}
-	}
+	// Dynamic lights are evaluated per-pixel on the GPU SSBO path (PBR-59),
+	// so they are not folded into the per-entity lightgrid vector here.
 
 	// THE SUN, ON THE ONE THING THE LIGHTMAP DOES NOT COVER - PBR-37, first
 	// piece.

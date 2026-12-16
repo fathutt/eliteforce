@@ -246,16 +246,10 @@ cvar_t	*r_deluxeMapping;
 cvar_t	*r_deluxeSpecular;
 #endif
 
-#ifdef VK_DLIGHT_GPU
-cvar_t	*r_dlightMethod;
-#endif
-#ifdef USE_PMLIGHT
-cvar_t	*r_dlightMode;
 cvar_t	*r_dlightScale;
 cvar_t	*r_dlightIntensity;
 cvar_t	*r_dlightFalloff;
 cvar_t	*r_clusteredLights;
-#endif
 cvar_t	*r_dlightSaturation;
 cvar_t	*r_uploadQueue;
 cvar_t	*r_fakeLightVolumes;
@@ -864,7 +858,8 @@ static consoleCommand_t	commands[] = {
 	{ "vkinfo",				vk_info_f },
 	{ "debugview",			R_DebugView_f },
 	{ "tris_count",			R_TrisCount_f },
-	{ "hdrstats",			vk_hdr_stats_request_f }
+	{ "hdrstats",			vk_hdr_stats_request_f },
+	{ "r_clusterstats",		R_ClusterStats_f }
 };
 
 static const size_t numCommands = ARRAY_LEN( commands );
@@ -1846,20 +1841,6 @@ void R_Register( void )
 			"Reading deluxemaps when compiled with q3map2:\n 0: off (approximated from lightgrid)\n 1: on (compiled deluxemaps)" },
 		{ &r_deluxeSpecular, "r_deluxeSpecular", "1", CVAR_ARCHIVE, "Scale the specular response from deluxemaps" },
 #endif
-#ifdef VK_DLIGHT_GPU
-		{ &r_dlightMethod, "r_dlightMethod", "1", CVAR_ARCHIVE,
-			"Dynamic light method:\n 0: CPU-based (fallback)\n 1: GPU-based (needs the PBR lighting path, which needs push descriptors) " },
-#endif
-#ifdef USE_PMLIGHT
-		// One below two, not zero. Quake3e's zero selects the vq3 vertex-dlight path,
-		// which is compiled behind USE_LEGACY_DLIGHTS and was never transplanted here -
-		// there is no dlightBits anywhere in this renderer. So zero named a mode that
-		// does not exist, and it behaved as one, silently: world surfaces went through
-		// the per-pixel path either way, only models fell back to vertex lighting.
-		// Clamping to one keeps that exact behaviour and stops advertising the third.
-		{ &r_dlightMode, "r_dlightMode", "2", CVAR_ARCHIVE,
-			"Dynamic lights:\n 1: per-pixel on world surfaces, vertex on models\n 2: per-pixel everywhere",
-			1, 2, qtrue },
 		{ &r_dlightScale, "r_dlightScale", "1.0", CVAR_ARCHIVE_ND, "scales dynamic light radius, 0.1 to 1 of what was asked for", 0.1f, 1, qfalse },
 		{ &r_dlightIntensity, "r_dlightIntensity", "1.0", CVAR_ARCHIVE_ND, "scales dynamic light colour, 0.1 to 1", 0.1f, 1, qfalse },
 
@@ -1884,7 +1865,6 @@ void R_Register( void )
 		{ &r_dlightFalloff, "r_dlightFalloff", "1", CVAR_ARCHIVE_ND,
 			"dynamic light falloff: 0 id Tech 3, 1 inverse square with a window",
 			0, 1, qtrue },
-#endif
 
 		{ &r_dlightSaturation, "r_dlightSaturation", "1", CVAR_ARCHIVE_ND, "lerps dynamic light colour toward grey, 0 grey to 1 unchanged", 0, 1, qfalse },
 

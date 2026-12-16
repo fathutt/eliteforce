@@ -51,7 +51,7 @@ layout (constant_id = 20) const int kUseFog = 0;
 #endif
 
 #ifdef VK_DLIGHT_GPU
-	layout(set = VK_DESC_UNIFORM, binding = VK_DESC_UNIFORM_LIGHT_BINDING) uniform Light {
+	layout(std430, set = VK_DESC_UNIFORM, binding = VK_DESC_UNIFORM_LIGHT_BINDING) readonly buffer Light {
 		vkUniformLight_t u_lights;
 	};
 #endif

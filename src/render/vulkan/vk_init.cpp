@@ -1283,14 +1283,14 @@ void vk_initialize( void )
 
 	// Memory alignment
 	vk.uniform_alignment = props.limits.minUniformBufferOffsetAlignment;
+	vk.storage_alignment = MAX( props.limits.minStorageBufferOffsetAlignment, (VkDeviceSize)sizeof(uint32_t) );
 	vk.uniform_item_size		= PAD( sizeof(vkUniform_t),			(size_t)vk.uniform_alignment );
 	vk.uniform_camera_item_size = PAD( sizeof(vkUniformCamera_t),	(size_t)vk.uniform_alignment );
-	vk.uniform_light_item_size	= PAD( sizeof(vkUniformLight_t),	(size_t)vk.uniform_alignment );
+	vk.uniform_light_item_size	= PAD( sizeof(vkUniformLight_t),	(size_t)vk.storage_alignment );
 	vk.uniform_entity_item_size = PAD( sizeof(vkUniformEntity_t),	(size_t)vk.uniform_alignment );
 	vk.uniform_global_item_size = PAD( sizeof(vkUniformGlobal_t),	(size_t)vk.uniform_alignment );
 	vk.uniform_fogs_item_size	= PAD( sizeof(vkUniformFog_t),		(size_t)vk.uniform_alignment );
 
-	vk.storage_alignment = MAX( props.limits.minStorageBufferOffsetAlignment, sizeof(uint32_t) ); //for flare visibility tests
 	vk.surface_sprites_ssbo_item_size = PAD( sizeof(SurfaceSpriteBlock), (size_t)props.limits.minStorageBufferOffsetAlignment );
 
 	vk.defaults.geometry_size = VERTEX_BUFFER_SIZE;
@@ -1487,11 +1487,6 @@ void vk_initialize( void )
 	// can still report the other one.
 	CL_RefPrintf( PRINT_ALL, "DF3: lighting path = PBR (maxBoundDescriptorSets %i)\n",
 		vk.maxBoundDescriptorSets );
-
-#ifdef VK_DLIGHT_GPU
-	if ( r_dlightMethod->integer )
-		vk.useGPUDLight = qtrue;
-#endif
 
 #ifdef VK_CUBEMAP
 	if ( r_cubeMapping->integer )

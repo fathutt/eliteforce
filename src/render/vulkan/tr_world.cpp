@@ -45,7 +45,6 @@ static qboolean R_CullCluster( const dfwCluster_t *cl )
 	return qfalse;
 }
 
-#ifdef USE_PMLIGHT
 qboolean R_LightCullBounds( const dlight_t *dl, const vec3_t mins, const vec3_t maxs )
 {
 	if ( dl->linear )
@@ -85,7 +84,6 @@ qboolean R_LightCullBounds( const dlight_t *dl, const vec3_t mins, const vec3_t 
 
 	return qfalse;
 }
-#endif // USE_PMLIGHT
 
 static void R_AddWorldCluster( dfwCluster_t *cl, int entityNum, qboolean noViewCount = qfalse )
 {
@@ -102,9 +100,6 @@ static void R_AddWorldCluster( dfwCluster_t *cl, int entityNum, qboolean noViewC
 	if ( R_CullCluster( cl ) )
 		return;
 
-#ifdef USE_PMLIGHT
-	cl->vcVisible = tr.viewCount;
-#endif
 	R_AddDrawSurf( &cl->surfaceType, entityNum, cl->shader, cl->fogIndex, cl->cubemapIndex );
 
 #if defined(USE_VBO_SS)
@@ -128,8 +123,7 @@ static void R_AddWorldCluster( dfwCluster_t *cl, int entityNum, qboolean noViewC
 #endif
 }
 
-#ifdef USE_PMLIGHT
-static void R_AddLitCluster( dfwCluster_t *cl, const dlight_t *light, int entityNum )
+static void R_AddShadowCluster( dfwCluster_t *cl, const dlight_t *light, int entityNum )
 {
 	if ( cl->lightCount == tr.lightCount )
 		return;
@@ -148,14 +142,6 @@ static void R_AddLitCluster( dfwCluster_t *cl, const dlight_t *light, int entity
 	{
 		R_AddShadowSurf( &cl->surfaceType, entityNum, cl->shader, cl->fogIndex );
 	}
-
-	if ( cl->vcVisible != tr.viewCount )
-		return;
-
-	if ( cl->shader->lightingStage < 0 )
-		return;
-
-	R_AddLitSurf( &cl->surfaceType, entityNum, cl->shader, cl->fogIndex );
 }
 
 static void R_AddDfwWorldClusterCb( dfwCluster_t *cl )
@@ -163,9 +149,9 @@ static void R_AddDfwWorldClusterCb( dfwCluster_t *cl )
 	R_AddWorldCluster( cl, REFENTITYNUM_WORLD );
 }
 
-static void R_AddDfwLitClusterCb( dfwCluster_t *cl )
+static void R_AddDfwShadowClusterCb( dfwCluster_t *cl )
 {
-	R_AddLitCluster( cl, tr.light, REFENTITYNUM_WORLD );
+	R_AddShadowCluster( cl, tr.light, REFENTITYNUM_WORLD );
 }
 
 static void R_SetupSunCascades( void )
@@ -249,7 +235,7 @@ static void R_SetupSunCascades( void )
 		tr.lightCount++;
 		tr.light = dl;
 
-		R_DfwCollectLightSurfaces( tr.world, tr.light, R_AddDfwLitClusterCb );
+		R_DfwCollectLightSurfaces( tr.world, tr.light, R_AddDfwShadowClusterCb );
 	}
 
 	tr.viewParms.num_sunCascades = count;
@@ -276,7 +262,6 @@ static void R_SetupSunCascades( void )
 		}
 	}
 }
-#endif // USE_PMLIGHT
 
 /*
 =============================================================
@@ -306,11 +291,8 @@ void R_AddBrushModelSurfaces( trRefEntity_t *ent, int entityNum )
 			R_AddWorldCluster( &tr.world->clusters[idx], entityNum, qtrue );
 	}
 
-#ifdef USE_PMLIGHT
-#ifdef VK_DLIGHT_GPU
-	if ( vk.useGPUDLight && !tr.buildShadowLists )
+	if ( !tr.buildShadowLists )
 		return;
-#endif
 
 	R_TransformDlights( tr.viewParms.num_dlights, tr.viewParms.dlights, &tr.ori );
 
@@ -327,11 +309,10 @@ void R_AddBrushModelSurfaces( trRefEntity_t *ent, int entityNum )
 			{
 				const int idx = bmodel->firstCluster + s;
 				if ( idx >= 0 && idx < tr.world->numWorldClusters )
-					R_AddLitCluster( &tr.world->clusters[idx], dl, entityNum );
+					R_AddShadowCluster( &tr.world->clusters[idx], dl, entityNum );
 			}
 		}
 	}
-#endif
 }
 
 void RE_GetBModelVerts( int bmodelIndex, vec3_t *verts, vec3_t normal )
@@ -468,21 +449,17 @@ void R_AddWorldSurfaces( viewParms_t *viewParms, trRefdef_t *refdef )
 
 	R_DfwAddWorldSurfaces( tr.world, R_AddDfwWorldClusterCb );
 
-#ifdef USE_PMLIGHT
 	tr.buildShadowLists = ( vk.shadowMapActive && r_shadowMap->integer
 		&& tr.viewParms.portalView == PV_NONE
 		&& !( tr.refdef.rdflags & RDF_SKYBOXPORTAL ) ) ? qtrue : qfalse;
 
-#ifdef VK_DLIGHT_GPU
-	if ( vk.useGPUDLight && !tr.buildShadowLists )
+	if ( !tr.buildShadowLists )
 		return;
-#endif
 
 	R_TransformDlights( tr.viewParms.num_dlights, tr.viewParms.dlights, &tr.viewParms.world );
 	for ( int i = 0; i < tr.viewParms.num_dlights; i++ )
 	{
 		dlight_t *dl = &tr.viewParms.dlights[i];
-		dl->head = dl->tail = NULL;
 		dl->shadowHead = dl->shadowTail = NULL;
 		if ( R_CullDlight( dl ) == CULL_OUT )
 		{
@@ -492,9 +469,8 @@ void R_AddWorldSurfaces( viewParms_t *viewParms, trRefdef_t *refdef )
 		tr.pc.c_light_cull_in++;
 		tr.lightCount++;
 		tr.light = dl;
-		R_DfwCollectLightSurfaces( tr.world, dl, R_AddDfwLitClusterCb );
+		R_DfwCollectLightSurfaces( tr.world, dl, R_AddDfwShadowClusterCb );
 
-		if ( tr.buildShadowLists )
 		{
 			static qboolean reported = qfalse;
 			if ( !reported )
@@ -505,12 +481,10 @@ void R_AddWorldSurfaces( viewParms_t *viewParms, trRefdef_t *refdef )
 				for ( surf = dl->shadowHead; surf; surf = surf->next )
 					casters++;
 				CL_RefPrintf( PRINT_ALL, "shadow lists: %i caster(s) from the "
-					"first light, lights summed %s\n", casters,
-					vk.useGPUDLight ? "on the GPU" : "one pass each" );
+					"first light, lights summed on the GPU\n", casters );
 			}
 		}
 	}
 
 	R_SetupSunCascades();
-#endif // USE_PMLIGHT
 }

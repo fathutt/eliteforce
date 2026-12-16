@@ -138,14 +138,6 @@ static bool vk_load_all_shader_modules( const ShaderPak &pak, bool fatalOnError 
 	LOAD_NAMED( vk.shaders.vert.gen0_ident, vert_tx0_ident, "single-texture ident.color vertex module" );
 	LOAD_NAMED( vk.shaders.frag.gen0_ident, frag_tx0_ident, "single-texture ident.color fragment module" );
 
-	LOAD_NAMED( vk.shaders.vert.light[0], vert_light, "light vertex module" );
-	LOAD_NAMED( vk.shaders.vert.light[1], vert_light_fog, "light fog vertex module" );
-
-	LOAD_NAMED( vk.shaders.frag.light[0][0], frag_light, "light fragment module" );
-	LOAD_NAMED( vk.shaders.frag.light[0][1], frag_light_fog, "light fog fragment module" );
-	LOAD_NAMED( vk.shaders.frag.light[1][0], frag_light_line, "linear light fragment module" );
-	LOAD_NAMED( vk.shaders.frag.light[1][1], frag_light_line_fog, "linear light fog fragment module" );
-
 	LOAD_NAMED( vk.shaders.color_fs, color_frag_spv, "single-color fragment module" );
 	LOAD_NAMED( vk.shaders.color_vs, color_vert_spv, "single-color vertex module" );
 
@@ -224,13 +216,6 @@ static void vk_destroy_shader_module_set( VkShaderSet &set )
 					destroy_if_valid( set.frag.gen[k][l][m][n] );
 				}
 			}
-		}
-	}
-
-	for ( i = 0; i < 2; i++ ) {
-		destroy_if_valid( set.vert.light[i] );
-		for ( j = 0; j < 2; j++ ) {
-			destroy_if_valid( set.frag.light[i][j] );
 		}
 	}
 

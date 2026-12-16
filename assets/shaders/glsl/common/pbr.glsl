@@ -344,116 +344,83 @@
 					+ u_lights.sunColor.rgb * M_PI * CalcSubsurface( diffuse, N, L, E ) ) * sunShade;
 			}
 
-			// WHICH LIGHTS CAN REACH WHERE THIS FRAGMENT IS STANDING.
-			//
-			// One word, read once, before the loop: bit i is light[i], and the
-			// processor set it if that light's sphere touched this fragment's
-			// cluster. All ones when clustering is off, so the loop below is
-			// letter for letter the loop that ran before this existed.
-			//
-			// Read OUTSIDE the loop on purpose. The index depends only on
-			// position, so pulling it in would repeat a matrix multiply and a
-			// logarithm up to thirty-two times for one answer - and it would
-			// put a dynamically indexed fetch inside a dynamic loop, which is
-			// the shape that has already miscompiled once on lavapipe.
-			uint clusterMask = clusterMaskAt( clusterIndexAt( position,
-				u_camera.worldViewProjection, u_lights.cluster ) );
+			// PBR-59: 256-bit clustered light bitmask in std430 SSBO.
+			// Compute cluster index once outside the loop (see lavapipe MSAA note
+			// above), then iterate only set bits via findLSB() so empty clusters
+			// execute zero light iterations.
+			int clusterIdx = clusterIndexAt( position,
+				u_camera.worldViewProjection, u_lights.cluster );
+			uint numLights = min( u_lights.num_lights, uint( CLUSTER_MAX_LIGHTS_MASK ) );
+			int numWords = int( ( numLights + 31u ) >> 5 );
 
-			for ( int i = 0; i < u_lights.num_lights; i++ )
+			for ( int w = 0; w < numWords; w++ )
 			{
-				if ( ( clusterMask & ( 1u << uint( i ) ) ) == 0u ) {
-					continue;
+				uint bits = clusterMaskWord( clusterIdx, w );
+				if ( w == numWords - 1 ) {
+					uint rem = numLights & 31u;
+					if ( rem != 0u ) {
+						bits &= ( 1u << rem ) - 1u;
+					}
 				}
 
-				vkUniformLightEntry_t light = u_lights.light[i];
+				int baseIdx = w << 5;
+				while ( bits != 0u )
+				{
+					int bit = findLSB( bits );
+					bits &= bits - 1u;
+					int i = baseIdx + bit;
 
-				vec3  L  = light.origin.xyz - position;
-				float sqrLightDist = dot(L, L);
+					vkUniformLightEntry_t light = u_lights.light[i];
 
-				// sunny, skip if light is out of radius
-				float radiusSqr = light.radius * light.radius;
-				if (sqrLightDist > radiusSqr) {
-					continue;
+					vec3  L  = light.origin.xyz - position;
+					float sqrLightDist = dot(L, L);
+
+					// sunny, skip if light is out of radius
+					float radiusSqr = light.radius * light.radius;
+					if (sqrLightDist > radiusSqr) {
+						continue;
+					}
+
+					// THE SHARED CURVE, and it used to be a formula written here
+					// that gave exactly one at every point nearer than 0.577 of the
+					// radius - a lamp reaching a thousand units at full strength
+					// over the first six hundred of them, which is half of "flat
+					// and burnt out". See common/attenuation.glsl.
+					float attenuation = lightFalloff( sqrLightDist, radiusSqr,
+						u_lights.dlight.x );
+
+					// sunny, skip lights with negligible intensity
+					if (attenuation < 0.001) {
+						continue;
+					}
+
+					L /= sqrt(sqrLightDist);
+
+					vec3  H  = normalize(L + E);
+					float NL = clamp(dot(N, L), 0.0, 1.0);
+					float LH = clamp(dot(L, H), 0.0, 1.0);
+					float NH = clamp(dot(N, H), 0.0, 1.0);
+					float VH = clamp(dot(E, H), 0.0, 1.0);
+
+					// Light color is multiplied by M_PI below to cancel the 1/M_PI in
+					// Diffuse_Burley; divide CalcSpecular by M_PI so specular is not
+					// boosted 3.14x (matches gen_frag.tmpl).
+					vec3 reflectance = CalcDiffuse( diffuse, NE, NL, LH, roughness )
+						+ CalcSpecular( specular, NH, NL, NE, LH, VH, roughness, Ess ) * ( 1.0 / M_PI );
+
+					float shadow = 1.0;
+
+					if ( light.shadow.x > 0.0 ) {
+						vec3 at = position + vertexNormal * u_lights.shadowOffset.x;
+
+						shadow = shadowFactorAt( shadow_atlas, at - light.origin.xyz,
+							light.shadow.x - 1.0, u_lights.shadowAtlas.w,
+							u_lights.shadowAtlas.xy, u_lights.shadowAtlas.z,
+							light.shadow.w, light.shadow.y, light.shadow.z );
+					}
+
+					outColor += light.color * M_PI * reflectance * attenuation * NL * shadow;
 				}
-
-				// THE SHARED CURVE, and it used to be a formula written here
-				// that gave exactly one at every point nearer than 0.577 of the
-				// radius - a lamp reaching a thousand units at full strength
-				// over the first six hundred of them, which is half of "flat
-				// and burnt out". See common/attenuation.glsl.
-				float attenuation = lightFalloff( sqrLightDist, radiusSqr,
-					u_lights.dlight.x );
-
-				// sunny, skip lights with negligible intensity
-				if (attenuation < 0.001) {
-					continue;
-				}
-
-				L /= sqrt(sqrLightDist);
-
-				vec3  H  = normalize(L + E);
-				float NL = clamp(dot(N, L), 0.0, 1.0);
-				float LH = clamp(dot(L, H), 0.0, 1.0);
-				float NH = clamp(dot(N, H), 0.0, 1.0);
-				float VH = clamp(dot(E, H), 0.0, 1.0);
-
-				// Light color is multiplied by M_PI below to cancel the 1/M_PI in
-				// Diffuse_Burley; divide CalcSpecular by M_PI so specular is not
-				// boosted 3.14x (matches gen_frag.tmpl).
-				vec3 reflectance = CalcDiffuse( diffuse, NE, NL, LH, roughness )
-					+ CalcSpecular( specular, NH, NL, NE, LH, VH, roughness, Ess ) * ( 1.0 / M_PI );
-
-				// AND WHETHER ANYTHING IS IN THE WAY.
-				//
-				// The atlas holds a cube per light for as many lights as
-				// r_shadowMapLights allows; light.shadow.x is the slot it was
-				// written to plus one, and nought there means this light has
-				// none - either the map is off, or it was not one of the ones
-				// the atlas had room for. A light without a slot is drawn
-				// exactly as it was before any of this existed.
-				//
-				// The direction is from the LIGHT to this point and in world
-				// space, which is the space the atlas's six faces are aligned
-				// in, so no matrix is needed: the light's origin and the
-				// fragment's position are both already there.
-				//
-				// The same function the one-pass-per-light shader calls, with
-				// its own numbers - see common/shadow.glsl for why that
-				// arithmetic is shared rather than written twice.
-				float shadow = 1.0;
-
-				if ( light.shadow.x > 0.0 ) {
-					// OFF THE SURFACE FIRST, along its own normal.
-					//
-					// A point compared against a depth map of itself loses half
-					// the argument: every texel of the map is a step, and the
-					// surface crosses it. Moving the sample a few units up the
-					// normal puts it clear of its own quantisation without
-					// moving the contact point, which is what a depth bias
-					// would do instead. Measured with it at zero: two fifths of
-					// the lit floor comes back self-shadowed.
-					//
-					// The geometric normal and not the mapped one: a normal map
-					// turns this vector by whatever the texture says, and the
-					// thing being stepped away from is the geometry.
-					vec3 at = position + vertexNormal * u_lights.shadowOffset.x;
-
-					shadow = shadowFactorAt( shadow_atlas, at - light.origin.xyz,
-						light.shadow.x - 1.0, u_lights.shadowAtlas.w,
-						u_lights.shadowAtlas.xy, u_lights.shadowAtlas.z,
-						light.shadow.w, light.shadow.y, light.shadow.z );
-				}
-
-				// TIMES PI, which the static light two hundred lines up already
-				// does and this one did not.
-				//
-				// reflectance carries Diffuse_Lambert, which is albedo over pi:
-				// that is the correct BRDF and it means every light feeding it
-				// has to be in the same units. gen_frag multiplies the static
-				// light by pi for exactly this reason. Without it a dynamic
-				// light is a third of the brightness of a static one of the
-				// same colour, on the same surface, in the same frame.
-				outColor += light.color * M_PI * reflectance * attenuation * NL * shadow;
 			}
 
 			return outColor;

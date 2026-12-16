@@ -39,6 +39,7 @@ Foundation.
 // the same reason; see tests/cluster_test.cpp.
 
 #include <math.h>
+#include <string.h>
 
 #ifndef CLUSTER_EPSILON
 #define CLUSTER_EPSILON		0.0001f
@@ -523,42 +524,40 @@ static inline int ClusterAssign( const clusterLight_t *lights, int numLights,
 // SEEN TO FAIL: changed to <= 16 for one build, and the build stopped with this
 // text. Without that, "it compiled" would only have meant the guard was never
 // true.
-#ifdef MAX_DLIGHTS
-static_assert( MAX_DLIGHTS <= 32,
-	"one uint32 per cluster holds one bit per light; MAX_DLIGHTS no longer "
-	"fits in a word, so ClusterAssignMask and the shader's mask both need a "
-	"wider type before this can be raised" );
+#ifndef CLUSTER_MASK_WORDS_MAX
+#define CLUSTER_MASK_WORDS_MAX	8
 #endif
-static inline void ClusterAssignMask( const clusterLight_t *lights, int numLights,
+
+#ifdef MAX_DLIGHTS
+static_assert( MAX_DLIGHTS <= CLUSTER_MASK_WORDS_MAX * 32,
+	"MAX_DLIGHTS exceeds the cluster bitmask width (CLUSTER_MASK_WORDS_MAX * 32); "
+	"widen CLUSTER_MASK_WORDS in global.h and CLUSTER_MASK_WORDS_MAX here before raising it" );
+#endif
+
+// Reference brute-force multi-word bitmask assignment: visits every cluster and
+// tests every light against ClusterBoundsAt. Kept as the exact oracle that
+// tests/cluster_test.cpp asserts the fast AABB-projected path matches bit-for-bit.
+static inline void ClusterAssignMaskBruteWords( const clusterLight_t *lights, int numLights,
 	int tilesX, int tilesY, int slices,
 	float zNear, float zFar, float halfX, float halfY,
-	unsigned int *masks )
+	int wordsPerCluster, unsigned int *masks )
 {
-	int ix, iy, iz, i;
+	int ix, iy, iz, i, w;
+	int maxLights;
 
 	if ( tilesX < 1 ) tilesX = 1;
 	if ( tilesY < 1 ) tilesY = 1;
 	if ( slices < 1 ) slices = 1;
+	if ( wordsPerCluster < 1 ) wordsPerCluster = 1;
+	maxLights = wordsPerCluster * 32;
 	if ( numLights < 0 ) numLights = 0;
-	if ( numLights > 32 ) numLights = 32;
+	if ( numLights > maxLights ) numLights = maxLights;
 
-	// NOTHING TO ASSIGN. The caller is expected to skip the grid entirely in
-	// this case - see the note in vk_update_light_constants - but a mask of
-	// nought is the right answer either way and it costs one pass over the
-	// array instead of a pass over the arithmetic.
+	memset( masks, 0, (size_t)tilesX * (size_t)tilesY * (size_t)slices * (size_t)wordsPerCluster * sizeof( unsigned int ) );
 	if ( numLights == 0 ) {
-		const int total = tilesX * tilesY * slices;
-
-		for ( i = 0; i < total; i++ ) {
-			masks[i] = 0;
-		}
-
 		return;
 	}
 
-	// THE DEPTHS ARE HOISTED, and that is the whole of the optimisation. Two
-	// pow() calls per SLICE instead of two per CLUSTER: seventeen instead of
-	// four and a half thousand, on a grid this size.
 	for ( iz = 0; iz < slices; iz++ ) {
 		const float z0 = ClusterSliceNear( iz, zNear, zFar, slices );
 		const float z1 = ClusterSliceNear( iz + 1, zNear, zFar, slices );
@@ -566,22 +565,265 @@ static inline void ClusterAssignMask( const clusterLight_t *lights, int numLight
 		for ( iy = 0; iy < tilesY; iy++ ) {
 			for ( ix = 0; ix < tilesX; ix++ ) {
 				const int at = ( iz * tilesY + iy ) * tilesX + ix;
+				unsigned int *dst = masks + at * wordsPerCluster;
 				float mins[3], maxs[3];
-				unsigned int mask = 0;
 
 				ClusterBoundsAt( ix, iy, tilesX, tilesY, z0, z1,
 					halfX, halfY, mins, maxs );
 
 				for ( i = 0; i < numLights; i++ ) {
+					if ( lights[i].radius < 0.0f ) {
+						continue;
+					}
 					if ( SphereTouchesBounds( mins, maxs, lights[i].origin,
 						lights[i].radius ) )
 					{
-						mask |= ( 1u << i );
+						w = i >> 5;
+						dst[w] |= ( 1u << (unsigned)( i & 31 ) );
 					}
 				}
-
-				masks[at] = mask;
 			}
 		}
 	}
+}
+
+// PBR-59: Fast per-light AABB-projected multi-word cluster bitmask assignment.
+//
+// Hoists slice depths once and projects each light's view-space sphere AABB into
+// the conservative [izMin..izMax] x [iyMin..iyMax] x [ixMin..ixMax] range, then
+// evaluates the exact separable axis distance against ClusterBoundsAt only on
+// candidate clusters. Bit-for-bit identical to ClusterAssignMaskBruteWords.
+static inline void ClusterAssignMaskWords( const clusterLight_t *lights, int numLights,
+	int tilesX, int tilesY, int slices,
+	float zNear, float zFar, float halfX, float halfY,
+	int wordsPerCluster, unsigned int *masks )
+{
+	float sliceZStack[65];
+	int maxLights, i, iz, iy, ix;
+	float zn, zf;
+
+	if ( tilesX < 1 ) tilesX = 1;
+	if ( tilesY < 1 ) tilesY = 1;
+	if ( slices < 1 ) slices = 1;
+	if ( wordsPerCluster < 1 ) wordsPerCluster = 1;
+	maxLights = wordsPerCluster * 32;
+	if ( numLights < 0 ) numLights = 0;
+	if ( numLights > maxLights ) numLights = maxLights;
+
+	memset( masks, 0, (size_t)tilesX * (size_t)tilesY * (size_t)slices * (size_t)wordsPerCluster * sizeof( unsigned int ) );
+	if ( numLights == 0 ) {
+		return;
+	}
+
+	zn = ( zNear < CLUSTER_EPSILON ) ? CLUSTER_EPSILON : zNear;
+	zf = ( zFar < zn * ( 1.0f + CLUSTER_EPSILON ) ) ? zn * ( 1.0f + CLUSTER_EPSILON ) : zFar;
+
+	if ( slices <= 64 ) {
+		for ( iz = 0; iz <= slices; iz++ ) {
+			sliceZStack[iz] = ClusterSliceNear( iz, zn, zf, slices );
+		}
+	}
+
+	for ( i = 0; i < numLights; i++ ) {
+		const float cx = lights[i].origin[0];
+		const float cy = lights[i].origin[1];
+		const float cz = lights[i].origin[2];
+		const float r  = lights[i].radius;
+		const float r2 = r * r;
+		const int word = i >> 5;
+		const unsigned int bit = ( 1u << (unsigned)( i & 31 ) );
+		const float zFront = ( slices <= 64 ) ? sliceZStack[0] : zn;
+		const float zBack  = ( slices <= 64 ) ? sliceZStack[slices] : zf;
+		int izMin, izMax;
+
+		if ( r < 0.0f ) {
+			continue;
+		}
+		if ( cx + r < zFront || cx - r > zBack ) {
+			continue;
+		}
+
+		izMin = ClusterSliceFromDepth( cx - r, zn, zf, slices );
+		while ( izMin > 0 ) {
+			const float zPrev = ( slices <= 64 ) ? sliceZStack[izMin] : ClusterSliceNear( izMin, zn, zf, slices );
+			if ( zPrev <= cx - r ) {
+				break;
+			}
+			izMin--;
+		}
+
+		izMax = ClusterSliceFromDepth( cx + r, zn, zf, slices );
+		while ( izMax + 1 < slices ) {
+			const float zNext = ( slices <= 64 ) ? sliceZStack[izMax + 1] : ClusterSliceNear( izMax + 1, zn, zf, slices );
+			if ( zNext >= cx + r ) {
+				break;
+			}
+			izMax++;
+		}
+
+		for ( iz = izMin; iz <= izMax; iz++ ) {
+			const float z0 = ( slices <= 64 ) ? sliceZStack[iz] : ClusterSliceNear( iz, zn, zf, slices );
+			const float z1 = ( slices <= 64 ) ? sliceZStack[iz + 1] : ClusterSliceNear( iz + 1, zn, zf, slices );
+			float ex = 0.0f;
+			float rem2, rSlice;
+			int ixMin, ixMax, iyMin, iyMax;
+
+			if ( cx < z0 ) {
+				ex = z0 - cx;
+			} else if ( cx > z1 ) {
+				ex = cx - z1;
+			}
+
+			rem2 = r2 - ex * ex;
+			if ( rem2 < 0.0f ) {
+				continue;
+			}
+			rSlice = sqrtf( rem2 );
+
+			if ( halfX > CLUSTER_EPSILON ) {
+				const float yHi = cy + rSlice;
+				const float yLo = cy - rSlice;
+				const float dHi = ( yHi >= 0.0f ) ? z0 : z1;
+				const float dLo = ( yLo <= 0.0f ) ? z0 : z1;
+				const float uMin = -yHi / ( dHi * halfX );
+				const float uMax = -yLo / ( dLo * halfX );
+				float fxLo = ( uMin + 1.0f ) * 0.5f * (float)tilesX;
+				float fxHi = ( uMax + 1.0f ) * 0.5f * (float)tilesX;
+
+				if ( fxHi < -1.0f || fxLo > (float)tilesX + 1.0f ) {
+					continue;
+				}
+				if ( fxLo < 0.0f ) fxLo = 0.0f;
+				if ( fxHi > (float)tilesX ) fxHi = (float)tilesX;
+
+				ixMin = (int)floorf( fxLo ) - 1;
+				ixMax = (int)floorf( fxHi ) + 1;
+				if ( ixMin < 0 ) ixMin = 0;
+				if ( ixMax > tilesX - 1 ) ixMax = tilesX - 1;
+				if ( ixMin > ixMax ) {
+					continue;
+				}
+			} else {
+				ixMin = 0;
+				ixMax = tilesX - 1;
+			}
+
+			if ( halfY > CLUSTER_EPSILON ) {
+				const float zHi = cz + rSlice;
+				const float zLo = cz - rSlice;
+				const float dHi = ( zHi >= 0.0f ) ? z0 : z1;
+				const float dLo = ( zLo <= 0.0f ) ? z0 : z1;
+				const float vMax = zHi / ( dHi * halfY );
+				const float vMin = zLo / ( dLo * halfY );
+				float fyLo = ( 1.0f - vMax ) * 0.5f * (float)tilesY;
+				float fyHi = ( 1.0f - vMin ) * 0.5f * (float)tilesY;
+
+				if ( fyHi < -1.0f || fyLo > (float)tilesY + 1.0f ) {
+					continue;
+				}
+				if ( fyLo < 0.0f ) fyLo = 0.0f;
+				if ( fyHi > (float)tilesY ) fyHi = (float)tilesY;
+
+				iyMin = (int)floorf( fyLo ) - 1;
+				iyMax = (int)floorf( fyHi ) + 1;
+				if ( iyMin < 0 ) iyMin = 0;
+				if ( iyMax > tilesY - 1 ) iyMax = tilesY - 1;
+				if ( iyMin > iyMax ) {
+					continue;
+				}
+			} else {
+				iyMin = 0;
+				iyMax = tilesY - 1;
+			}
+
+			const float invTilesX2 = 2.0f / (float)tilesX;
+			const float invTilesY2 = 2.0f / (float)tilesY;
+			const float ex2 = ex * ex;
+			float ey2Buf[64];
+			const int useEyBuf = ( tilesX <= 64 );
+
+			if ( useEyBuf ) {
+				for ( ix = ixMin; ix <= ixMax; ix++ ) {
+					const float u0 = (float)ix * invTilesX2 - 1.0f;
+					const float u1 = (float)( ix + 1 ) * invTilesX2 - 1.0f;
+					const float y0 = -u1 * halfX;
+					const float y1 = -u0 * halfX;
+					const float ya = y0 * z1, yb = y0 * z0;
+					const float yc = y1 * z1, yd = y1 * z0;
+					float yMin = ( yb < ya ) ? yb : ya;
+					float yMax = ( yc > yd ) ? yc : yd;
+					float ey = 0.0f;
+
+					if ( yc < yMin ) yMin = yc;
+					if ( yd < yMin ) yMin = yd;
+					if ( ya > yMax ) yMax = ya;
+					if ( yb > yMax ) yMax = yb;
+
+					if ( cy < yMin ) {
+						ey = yMin - cy;
+					} else if ( cy > yMax ) {
+						ey = cy - yMax;
+					}
+					ey2Buf[ix] = ey * ey;
+				}
+			}
+
+			for ( iy = iyMin; iy <= iyMax; iy++ ) {
+				const float v0 = 1.0f - (float)iy * invTilesY2;
+				const float v1 = 1.0f - (float)( iy + 1 ) * invTilesY2;
+				const float zz0 = v1 * halfY;
+				const float zz1 = v0 * halfY;
+				const float za = zz0 * z1, zb = zz0 * z0;
+				const float zc = zz1 * z1, zd = zz1 * z0;
+				float zMin = ( zb < za ) ? zb : za;
+				float zMax = ( zc > zd ) ? zc : zd;
+				float ez = 0.0f;
+				float ez2;
+				int rowBase;
+
+				if ( zc < zMin ) zMin = zc;
+				if ( zd < zMin ) zMin = zd;
+				if ( za > zMax ) zMax = za;
+				if ( zb > zMax ) zMax = zb;
+
+				if ( cz < zMin ) {
+					ez = zMin - cz;
+				} else if ( cz > zMax ) {
+					ez = cz - zMax;
+				}
+				ez2 = ez * ez;
+				if ( ex2 + ez2 > r2 ) {
+					continue;
+				}
+
+				rowBase = ( iz * tilesY + iy ) * tilesX;
+				if ( useEyBuf ) {
+					for ( ix = ixMin; ix <= ixMax; ix++ ) {
+						if ( ex2 + ey2Buf[ix] + ez2 <= r2 ) {
+							masks[( rowBase + ix ) * wordsPerCluster + word] |= bit;
+						}
+					}
+				} else {
+					for ( ix = ixMin; ix <= ixMax; ix++ ) {
+						float mins[3], maxs[3];
+						ClusterBoundsAt( ix, iy, tilesX, tilesY, z0, z1,
+							halfX, halfY, mins, maxs );
+						if ( SphereTouchesBounds( mins, maxs, lights[i].origin, r ) ) {
+							masks[( rowBase + ix ) * wordsPerCluster + word] |= bit;
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
+// Single-word compatibility wrapper (32 lights max).
+static inline void ClusterAssignMask( const clusterLight_t *lights, int numLights,
+	int tilesX, int tilesY, int slices,
+	float zNear, float zFar, float halfX, float halfY,
+	unsigned int *masks )
+{
+	ClusterAssignMaskWords( lights, numLights, tilesX, tilesY, slices,
+		zNear, zFar, halfX, halfY, 1, masks );
 }

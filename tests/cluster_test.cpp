@@ -31,6 +31,7 @@ Foundation.
 
 #include <cstdio>
 #include <cmath>
+#include <chrono>
 
 // THE SHADER'S HALF IS COMPILED AND RUN HERE, NOT COPIED INTO HERE.
 //
@@ -58,6 +59,7 @@ namespace glsl
 #define CLUSTER_TILES_Y		9
 #define CLUSTER_SLICES		16
 #define CLUSTER_COUNT		( CLUSTER_TILES_X * CLUSTER_TILES_Y * CLUSTER_SLICES )
+#define CLUSTER_MASK_WORDS	8
 
 typedef unsigned int uint;
 
@@ -119,7 +121,7 @@ inline int clamp( int v, int lo, int hi )
 	return v < lo ? lo : ( v > hi ? hi : v );
 }
 
-struct LightBlock { uvec4 clusterMask[CLUSTER_COUNT / 4]; };
+struct LightBlock { uint clusterMask[CLUSTER_COUNT * CLUSTER_MASK_WORDS]; };
 static LightBlock u_lights;
 
 #include "../assets/shaders/glsl/common/cluster.glsl"
@@ -1076,33 +1078,162 @@ void testSlicingHalvesAgree()
 // two of its three functions are.
 void testShaderMaskUnpack()
 {
-	printf( "  the shader's unpacking of the mask array\n" );
+	printf( "  the shader's unpacking of the 8-word SSBO mask array\n" );
 
 	const int count = CLUSTER_TILES_X_TEST * CLUSTER_TILES_Y_TEST
 		* CLUSTER_SLICES_TEST;
 	int wrong = 0;
 
-	// Word n holds n, so a word read from the wrong place says which place.
 	for ( int n = 0; n < count; n++ ) {
-		glsl::u_lights.clusterMask[n >> 2][n & 3] = (glsl::uint)n;
+		for ( int w = 0; w < CLUSTER_MASK_WORDS; w++ ) {
+			glsl::u_lights.clusterMask[n * CLUSTER_MASK_WORDS + w] =
+				(glsl::uint)( ( n << 4 ) ^ ( w * 0x11111111u ) );
+		}
 	}
 
 	for ( int n = 0; n < count; n++ ) {
-		const glsl::uint got = glsl::clusterMaskAt( n );
-		if ( got != (glsl::uint)n ) {
-			wrong++;
-			if ( wrong < 6 ) {
-				printf( "    FAIL: word %d read as %u\n", n, got );
+		for ( int w = 0; w < CLUSTER_MASK_WORDS; w++ ) {
+			const glsl::uint want = (glsl::uint)( ( n << 4 ) ^ ( w * 0x11111111u ) );
+			const glsl::uint got = glsl::clusterMaskWord( n, w );
+			if ( got != want ) {
+				wrong++;
+				if ( wrong < 6 ) {
+					printf( "    FAIL: cluster %d word %d read as %u (want %u)\n",
+						n, w, got, want );
+				}
 			}
 		}
 	}
 
-	check( wrong == 0, "every cluster's word is read from its own place" );
+	check( wrong == 0, "every cluster word is read from its own SSBO slot" );
 
-	// No grid means every light. A value rather than a second code path, for
-	// the same reason the sun's switch is a number.
-	check( glsl::clusterMaskAt( -1 ) == 0xFFFFFFFFu,
-		"index -1 answers with every light" );
+	for ( int w = 0; w < CLUSTER_MASK_WORDS; w++ ) {
+		check( glsl::clusterMaskWord( -1, w ) == 0xFFFFFFFFu,
+			"index -1 answers with every light in every word" );
+	}
+}
+
+
+// PBR-59: 256-light fast AABB-projected assignment must match brute-force bit-for-bit,
+// respect the 256-light cap without wrap-around, and run well below 1 ms (target <0.1 ms).
+void testFastMask256AndOracle()
+{
+	printf( "  256-light fast AABB projection vs brute-force oracle\n" );
+
+	const int TXs = CLUSTER_TILES_X_TEST, TYs = CLUSTER_TILES_Y_TEST, TZs = CLUSTER_SLICES_TEST;
+	const int total = TXs * TYs * TZs;
+	const int words = CLUSTER_MASK_WORDS;
+	const float zNear = 4.0f, zFar = 4096.0f;
+	const float halfX = 1.0f, halfY = 0.5625f;
+
+	static clusterLight_t lights[256];
+	static unsigned int fastMasks[CLUSTER_COUNT * CLUSTER_MASK_WORDS];
+	static unsigned int bruteMasks[CLUSTER_COUNT * CLUSTER_MASK_WORDS];
+
+	// Deterministic pseudo-random distribution covering: near, mid, far, off-screen,
+	// behind eye, grazing edges, tiny and huge radii across all 256 light slots.
+	unsigned int seed = 0x51A7F00Du;
+	auto nextRand = [&seed]() -> float {
+		seed = seed * 1664525u + 1013904223u;
+		return (float)( ( seed >> 8 ) & 0xFFFFu ) / 65535.0f;
+	};
+
+	for ( int i = 0; i < 256; i++ ) {
+		if ( i == 255 ) {
+			// Highest bit (255) sitting dead-center inside cluster (8, 4, 8)
+			float corners[8][3];
+			ClusterCorners( 8, 4, 8, TXs, TYs, TZs, zNear, zFar, halfX, halfY, corners );
+			lights[i].origin[0] = lights[i].origin[1] = lights[i].origin[2] = 0.0f;
+			for ( int c = 0; c < 8; c++ ) {
+				lights[i].origin[0] += corners[c][0] * 0.125f;
+				lights[i].origin[1] += corners[c][1] * 0.125f;
+				lights[i].origin[2] += corners[c][2] * 0.125f;
+			}
+			lights[i].radius = 1.0f;
+		} else if ( i % 17 == 0 ) {
+			// Behind eye
+			lights[i].origin[0] = -200.0f - nextRand() * 1000.0f;
+			lights[i].origin[1] = ( nextRand() - 0.5f ) * 400.0f;
+			lights[i].origin[2] = ( nextRand() - 0.5f ) * 400.0f;
+			lights[i].radius = 50.0f + nextRand() * 150.0f;
+		} else if ( i % 29 == 0 ) {
+			// Huge light spanning many clusters
+			lights[i].origin[0] = 200.0f + nextRand() * 1500.0f;
+			lights[i].origin[1] = ( nextRand() - 0.5f ) * 1000.0f;
+			lights[i].origin[2] = ( nextRand() - 0.5f ) * 600.0f;
+			lights[i].radius = 600.0f + nextRand() * 900.0f;
+		} else {
+			const float t = nextRand();
+			const float depth = zNear * powf( zFar / zNear, t );
+			lights[i].origin[0] = depth;
+			lights[i].origin[1] = ( nextRand() * 2.4f - 1.2f ) * depth * halfX;
+			lights[i].origin[2] = ( nextRand() * 2.4f - 1.2f ) * depth * halfY;
+			lights[i].radius = 10.0f + nextRand() * ( depth * 0.18f );
+		}
+	}
+
+	ClusterAssignMaskBruteWords( lights, 256, TXs, TYs, TZs, zNear, zFar, halfX, halfY, words, bruteMasks );
+
+	const auto t0 = std::chrono::steady_clock::now();
+	ClusterAssignMaskWords( lights, 256, TXs, TYs, TZs, zNear, zFar, halfX, halfY, words, fastMasks );
+	const auto t1 = std::chrono::steady_clock::now();
+	const double us = std::chrono::duration<double, std::micro>( t1 - t0 ).count();
+
+	int mismatches = 0;
+	int nonEmpty = 0;
+	int bit255Hits = 0;
+	for ( int at = 0; at < total; at++ ) {
+		unsigned int any = 0u;
+		for ( int w = 0; w < words; w++ ) {
+			const unsigned int a = fastMasks[at * words + w];
+			const unsigned int b = bruteMasks[at * words + w];
+			any |= a;
+			if ( a != b ) {
+				mismatches++;
+				if ( mismatches < 6 ) {
+					printf( "    FAIL: cluster %d word %d fast=0x%08X brute=0x%08X\n",
+						at, w, a, b );
+				}
+			}
+		}
+		if ( any != 0u ) {
+			nonEmpty++;
+		}
+		if ( fastMasks[at * words + 7] & ( 1u << 31 ) ) {
+			bit255Hits++;
+		}
+	}
+
+	printf( "    256 lights fast AABB projection: %.1f us (%d/%d non-empty clusters)\n",
+		us, nonEmpty, total );
+	check( mismatches == 0, "fast AABB projection matches brute-force bit-for-bit for 256 lights" );
+	check( nonEmpty > 0 && nonEmpty < total, "256-light fixture exercises both lit and empty clusters" );
+	check( bit255Hits >= 1 && bit255Hits <= 16, "light #255 sets bit 31 of word 7 locally" );
+
+	// Overflow cap test: 270 lights where 0..255 are behind the eye and 256..269
+	// cover the entire frustum; clamped at 256 -> all masks must remain zero.
+	static clusterLight_t overflow[270];
+	for ( int i = 0; i < 270; i++ ) {
+		if ( i < 256 ) {
+			overflow[i].origin[0] = -100000.0f;
+			overflow[i].origin[1] = 0.0f;
+			overflow[i].origin[2] = 0.0f;
+			overflow[i].radius = 1.0f;
+		} else {
+			overflow[i].origin[0] = 100.0f;
+			overflow[i].origin[1] = 0.0f;
+			overflow[i].origin[2] = 0.0f;
+			overflow[i].radius = 1000000.0f;
+		}
+	}
+	ClusterAssignMaskWords( overflow, 270, TXs, TYs, TZs, zNear, zFar, halfX, halfY, words, fastMasks );
+	int overflowBits = 0;
+	for ( int i = 0; i < total * words; i++ ) {
+		if ( fastMasks[i] != 0u ) {
+			overflowBits++;
+		}
+	}
+	check( overflowBits == 0, "lights past 256 do not wrap onto lower bits" );
 }
 
 
@@ -1124,6 +1255,7 @@ int main( void )
 	testShaderAgreesWithCorners();
 	testSlicingHalvesAgree();
 	testShaderMaskUnpack();
+	testFastMask256AndOracle();
 
 	printf( "%d check(s), %d failure(s)\n", g_checks, g_failures );
 	return g_failures ? 1 : 0;

@@ -284,22 +284,12 @@ void DrawTris( const shaderCommands_t *pInput){
 #ifdef USE_VBO
 	if ( hasDfwVbo ) {
 		vk_bind_geometry( TESS_XYZ );
-#ifdef USE_PMLIGHT
-		if (tess.dlightPass)
-			pipeline = backEnd.viewParms.portalView == PV_MIRROR ? vk.std_pipeline.tris_mirror_debug_red_pipeline : vk.std_pipeline.tris_debug_red_pipeline;
-		else
-#endif
-			pipeline = backEnd.viewParms.portalView == PV_MIRROR ? vk.std_pipeline.tris_mirror_debug_green_pipeline : vk.std_pipeline.tris_debug_green_pipeline;
+		pipeline = backEnd.viewParms.portalView == PV_MIRROR ? vk.std_pipeline.tris_mirror_debug_green_pipeline : vk.std_pipeline.tris_debug_green_pipeline;
 	}
 	else
 #endif
 	{
-#ifdef USE_PMLIGHT 
-		if (tess.dlightPass)
-			pipeline = backEnd.viewParms.portalView == PV_MIRROR ? vk.std_pipeline.tris_mirror_debug_red_pipeline : vk.std_pipeline.tris_debug_red_pipeline;
-		else
-#endif
-			pipeline = (backEnd.viewParms.portalView == PV_MIRROR) ? vk.std_pipeline.tris_mirror_debug_pipeline : vk.std_pipeline.tris_debug_pipeline;
+		pipeline = (backEnd.viewParms.portalView == PV_MIRROR) ? vk.std_pipeline.tris_mirror_debug_pipeline : vk.std_pipeline.tris_debug_pipeline;
 	}
 
 	// create draw item

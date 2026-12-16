@@ -28,9 +28,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "core/matcomp.h"
 
 static	int			r_firstSceneDrawSurf;
-#ifdef USE_PMLIGHT
-static int			r_firstSceneLitSurf;
-#endif
+static	int			r_firstSceneLitSurf;
 
 int					r_numdlights;
 static	int			r_firstSceneDlight;
@@ -56,9 +54,7 @@ void R_InitNextFrame( void ) {
 	backEndData->commands.used = 0;
 
 	r_firstSceneDrawSurf = 0;
-#ifdef USE_PMLIGHT
 	r_firstSceneLitSurf = 0;
-#endif
 
 	r_numdlights = 0;
 	r_firstSceneDlight = 0;
@@ -422,14 +418,10 @@ static void RE_AddDynamicLightToScene( const vec3_t org, float intensity, float 
 	if ( intensity <= 0 ) {
 		return;
 	}
-#ifdef USE_PMLIGHT
-	{
-		r *= r_dlightIntensity->value;
-		g *= r_dlightIntensity->value;
-		b *= r_dlightIntensity->value;
-		intensity *= r_dlightScale->value;
-	}
-#endif
+	r *= r_dlightIntensity->value;
+	g *= r_dlightIntensity->value;
+	b *= r_dlightIntensity->value;
+	intensity *= r_dlightScale->value;
 
 	if (r_dlightSaturation->value != 1.0)
 	{
@@ -608,10 +600,8 @@ void RE_BeginScene( const refdef_t *fd ) {
 	tr.refdef.numDrawSurfs = r_firstSceneDrawSurf;
 	tr.refdef.drawSurfs = backEndData->drawSurfs;
 
-#ifdef USE_PMLIGHT
 	tr.refdef.numLitSurfs = r_firstSceneLitSurf;
 	tr.refdef.litSurfs = backEndData->litSurfs;
-#endif
 
 	tr.refdef.num_entities = r_numentities - r_firstSceneEntity;
 	tr.refdef.entities = &backEndData->entities[r_firstSceneEntity];
@@ -682,9 +672,7 @@ void RE_BeginScene( const refdef_t *fd ) {
 void RE_EndScene( void ) {
 	// the next scene rendered in this frame will tack on after this one
 	r_firstSceneDrawSurf = tr.refdef.numDrawSurfs;
-#ifdef USE_PMLIGHT
 	r_firstSceneLitSurf = tr.refdef.numLitSurfs;
-#endif
 	r_firstSceneEntity = r_numentities;
 	r_firstSceneDlight = r_numdlights;
 	r_firstScenePoly = r_numpolys;
@@ -800,10 +788,8 @@ void RE_RenderScene( const refdef_t *fd ) {
 
 	parms.portalView = PV_NONE;
 
-#ifdef USE_PMLIGHT
 	parms.dlights = tr.refdef.dlights;
 	parms.num_dlights = tr.refdef.num_dlights;
-#endif
 
 	parms.zNear = r_znear->value;
 

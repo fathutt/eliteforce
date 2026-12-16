@@ -1220,7 +1220,6 @@ static qboolean R_MirrorViewBySurface( const drawSurf_t *drawSurf, int entityNum
 		return qfalse;		// bad portal, no portalentity
 	}
 
-#ifdef USE_PMLIGHT
 	// create dedicated set for each view
 	if (r_numdlights + oldParms.num_dlights <= ARRAY_LEN(backEndData->dlights)) {
 		int i;
@@ -1230,7 +1229,6 @@ static qboolean R_MirrorViewBySurface( const drawSurf_t *drawSurf, int entityNum
 		for (i = 0; i < oldParms.num_dlights; i++)
 			newParms.dlights[i] = oldParms.dlights[i];
 	}
-#endif
 
 	R_MirrorPoint(oldParms.ori.origin, &surface, &camera, newParms.ori.origin);
 
@@ -1349,110 +1347,6 @@ static void R_RadixSort( drawSurf_t *source, int size )
 #endif //Q3_LITTLE_ENDIAN
 }
 
-#ifdef USE_PMLIGHT
-typedef struct litSurf_tape_s {
-	struct litSurf_s *first;
-	struct litSurf_s *last;
-	unsigned count;
-} litSurf_tape_t;
-
-// Philip Erdelsky gets all the credit for this one...
-
-static void R_SortLitsurfs( dlight_t *dl )
-{
-	litSurf_tape_t	tape[4];
-	int				base;
-	litSurf_t		*p;
-	litSurf_t		*next;
-	unsigned		block_size;
-	litSurf_tape_t	*tape0;
-	litSurf_tape_t	*tape1;
-	int				dest;
-	litSurf_tape_t	*output_tape;
-	litSurf_tape_t	*chosen_tape;
-	unsigned		n0, n1;
-
-	// distribute the records alternately to tape[0] and tape[1]
-
-	tape[0].count = tape[1].count = 0;
-	tape[0].first = tape[1].first = NULL;
-
-	base = 0;
-	p = dl->head;
-
-	while (p) {
-		next = p->next;
-		p->next = tape[base].first;
-		tape[base].first = p;
-		tape[base].count++;
-		p = next;
-		base ^= 1;
-	}
-
-	// merge from the two active tapes into the two idle ones
-	// doubling the number of records and pingponging the tape sets as we go
-
-	block_size = 1;
-	for (base = 0; tape[base + 1].count; base ^= 2, block_size <<= 1)
-	{
-		tape0 = tape + base;
-		tape1 = tape + base + 1;
-		dest = base ^ 2;
-
-		tape[dest].count = tape[dest + 1].count = 0;
-		for (; tape0->count; dest ^= 1)
-		{
-			output_tape = tape + dest;
-			n0 = n1 = block_size;
-
-			while (1)
-			{
-				if (n0 == 0 || tape0->count == 0)
-				{
-					if (n1 == 0 || tape1->count == 0)
-						break;
-					chosen_tape = tape1;
-					n1--;
-				}
-				else if (n1 == 0 || tape1->count == 0)
-				{
-					chosen_tape = tape0;
-					n0--;
-				}
-				else if (tape0->first->sort > tape1->first->sort)
-				{
-					chosen_tape = tape1;
-					n1--;
-				}
-				else
-				{
-					chosen_tape = tape0;
-					n0--;
-				}
-				chosen_tape->count--;
-				p = chosen_tape->first;
-				chosen_tape->first = p->next;
-				if (output_tape->count == 0)
-					output_tape->first = p;
-				else
-					output_tape->last->next = p;
-				output_tape->last = p;
-				output_tape->count++;
-			}
-		}
-	}
-
-	if (tape[base].count > 1)
-		tape[base].last->next = NULL;
-
-	dl->head = tape[base].first;
-}
-
-/*
-=================
-R_AddLitSurf
-=================
-*/
 static litSurf_t *R_TakeLitSurf( surfaceType_t *surface, int entityNum, shader_t *shader, int fogIndex )
 {
 	litSurf_t *litsurf;
@@ -1462,8 +1356,6 @@ static litSurf_t *R_TakeLitSurf( surfaceType_t *surface, int entityNum, shader_t
 
 	litsurf = &tr.refdef.litSurfs[tr.refdef.numLitSurfs++];
 
-	// Dlight surfaces are drawn in their own pass, so the post-render bit does
-	// not apply to them.
 	litsurf->sort = R_CreateSortKey( entityNum, shader->sortedIndex, 0, 0 );
 	litsurf->surface = surface;
 	litsurf->fogIndex = fogIndex;
@@ -1472,68 +1364,15 @@ static litSurf_t *R_TakeLitSurf( surfaceType_t *surface, int entityNum, shader_t
 	return litsurf;
 }
 
-void R_AddLitSurf( surfaceType_t *surface, int entityNum, shader_t *shader, int fogIndex )
-{
-#ifdef VK_DLIGHT_GPU
-	if ( vk.useGPUDLight ) 
-		return;
-#endif
-	litSurf_t *litsurf = R_TakeLitSurf( surface, entityNum, shader, fogIndex );
-
-	if ( litsurf == NULL )
-		return;
-
-	tr.pc.c_lit_surfs++;
-
-	if (!tr.light->head)
-		tr.light->head = litsurf;
-	if (tr.light->tail)
-		tr.light->tail->next = litsurf;
-
-	tr.light->tail = litsurf;
-}
-
 /*
 =================
 R_AddShadowSurf
-
-The same entry, on the other list: what can cast into this light rather than
-what it lights.
-
-Two lists out of one pool, and the pool is the reason they are not one list with
-a flag. A surface can be a caster and not lit - a blank wall between the lamp
-and the floor is exactly that - and it can be lit and not a caster on any frame
-where the shadow map is off, so the sets overlap without either containing the
-other, and the backend walks each of them once, in order, with no test per link.
 =================
 */
 void R_AddShadowSurf( surfaceType_t *surface, int entityNum, shader_t *shader, int fogIndex )
 {
-	// NO TEST ON THE LIGHTING PATH, and its absence is PBR-24.
-	//
-	// This used to return on vk.useGPUDLight, in step with R_AddLitSurf above -
-	// which is right for that one, because on the summed-lights path there is no
-	// per-light list of LIT surfaces to draw. It is wrong here: what casts a
-	// shadow does not depend on how the light is summed, and with this test in
-	// place the shadow atlas could not be filled on the only path the game
-	// actually runs.
 	litSurf_t *litsurf;
 
-	// THE SKY IS NOT A CASTER, and leaving it in was the whole of one day.
-	//
-	// A sky brush is real geometry: it sits above the room, between the sun and
-	// the floor, and the fill draws its depth like anything else. Every floor
-	// texel is then compared against a surface a few hundred units nearer the
-	// sun and comes back occluded, so the sun reaches nothing at all - and
-	// neither a large depth bias nor a large normal offset changes it, which is
-	// what sends the hunt towards acne, where it is not.
-	//
-	// It never showed up on the lamps because a lamp is inside the room and its
-	// six faces are bounded by its radius; the sun is outside everything.
-	//
-	// The other two are the same claim about surfaces that are not there: one
-	// the compiler marked as not to be drawn, and one that is a hole in the
-	// world with another view through it. Neither stops light.
 	if ( shader->isSky || shader->sort == SS_ENVIRONMENT
 		|| ( shader->surfaceFlags & ( SURF_NODRAW | SURF_SKY ) ) )
 		return;
@@ -1559,14 +1398,9 @@ R_DecomposeLitSort
 =================
 */
 void R_DecomposeLitSort( unsigned sort, int *entityNum, shader_t **shader ) {
-	/**fogNum = (sort >> QSORT_FOGNUM_SHIFT) & FOGNUM_MASK;
-	*shader = tr.sortedShaders[(sort >> QSORT_SHADERNUM_SHIFT) & SHADERNUM_MASK];
-	*entityNum = (sort >> QSORT_REFENTITYNUM_SHIFT) & REFENTITYNUM_MASK;*/
 	*shader = tr.sortedShaders[ ( sort >> QSORT_SHADERNUM_SHIFT ) & QSORT_SHADERNUM_MASK ];
 	*entityNum = (sort >> QSORT_ENTITYNUM_SHIFT) & QSORT_ENTITYNUM_MASK;
 }
-
-#endif // USE_PMLIGHT
 
 
 //==========================================================================================
@@ -1712,21 +1546,6 @@ void R_SortDrawSurfs( drawSurf_t *drawSurfs, int numDrawSurfs ) {
 			}
 		}
 	}
-
-#ifdef USE_PMLIGHT
-	{
-		dlight_t *dl;
-
-		// all the lit surfaces are in a single queue
-		// but each light's surfaces are sorted within its subsection
-		for (i = 0; i < tr.refdef.num_dlights; ++i) {
-			dl = &tr.refdef.dlights[i];
-			if (dl->head) {
-				R_SortLitsurfs(dl);
-			}
-		}
-	}
-#endif // USE_PMLIGHT
 
 	R_AddDrawSurfCmd(drawSurfs, numDrawSurfs);
 }

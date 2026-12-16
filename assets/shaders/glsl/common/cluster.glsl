@@ -72,17 +72,16 @@ int clusterIndexAt( vec3 position, mat4 worldViewProjection, vec4 cluster )
 }
 
 
-// The word for that cluster, unpacked from the uvec4 array std140 forces the
-// mask to be stored as - see the note on clusterMask in global.h.
+// One 32-bit word of the 256-bit mask for that cluster, from the std430 SSBO.
 //
-// All ones when there is no grid: the loop then runs over every light, which is
-// what it did before any of this existed, and the fallback is a value rather
-// than a second code path for the same reason the sun's switch is a number.
-uint clusterMaskAt( int index )
+// All ones when there is no grid (index < 0): the caller masks the trailing
+// word by num_lights so the loop walks every active light, matching the
+// unclustered fallback.
+uint clusterMaskWord( int index, int word )
 {
 	if ( index < 0 ) {
 		return 0xFFFFFFFFu;
 	}
 
-	return u_lights.clusterMask[index >> 2][index & 3];
+	return u_lights.clusterMask[index * CLUSTER_MASK_WORDS + word];
 }

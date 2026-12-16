@@ -2079,7 +2079,6 @@ void RB_SurfaceDfo(const srfDfo_t* surf)
 			r_vbo && r_vbo->integer &&
 			(!r_showtris || !r_showtris->integer) &&
 			(!r_shownormals || !r_shownormals->integer) &&
-			!tess.dlightPass &&
 			tess.shader &&
 			!ShaderRequiresCPUDeforms(tess.shader) &&
 			!(backEnd.currentEntity && (backEnd.currentEntity->e.renderfx & RF_VOLUMETRIC)) &&

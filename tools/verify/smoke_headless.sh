@@ -2461,10 +2461,12 @@ if [ "${DF3_SMOKE_CLUSTER:-0}" = "1" ]; then
         echo "wait 20"
         echo "set r_clusteredLights 0"
         echo "wait 20"
+        echo "r_clusterstats"
         echo "screenshot_tga df3_cluster_off"
         echo "wait 10"
         echo "set r_clusteredLights 1"
         echo "wait 20"
+        echo "r_clusterstats"
         echo "screenshot_tga df3_cluster_on"
         echo "wait 10"
         echo "set r_headlight 0"
@@ -15770,6 +15772,34 @@ processor and the grid in the fragment shader have stopped agreeing about which 
 cluster a point is in - see tr_cluster.h and common/cluster.glsl, which are two \
 spellings of one piece of arithmetic and have to stay that way"
         fi
+    fi
+
+    # CLF-01 / PBR-59: verify the 8-word SSBO cluster mask telemetry itself -
+    # active=0 when clustering is off, and active=1 with 0 < nonempty < total
+    # (real frustum culling) and words=8 (256-light bitmask) when clustering is on.
+    if ! python3 - "$RUN/run.log" <<'PY'
+import re, sys
+text = open(sys.argv[1], errors="replace").read()
+rows = re.findall(
+    r"DF3_CLUSTER_STATS:\s+active=(\d+)\s+lights=(\d+)\s+nonempty=(\d+)\s+total=(\d+)\s+words=(\d+)",
+    text,
+)
+if len(rows) < 2:
+    print(f"expected >=2 DF3_CLUSTER_STATS lines, got {len(rows)}", file=sys.stderr)
+    sys.exit(1)
+off_row = tuple(int(x) for x in rows[0])
+on_row  = tuple(int(x) for x in rows[1])
+if off_row[0] != 0:
+    print(f"expected active=0 when r_clusteredLights=0, got {off_row}", file=sys.stderr)
+    sys.exit(1)
+active, lights, nonempty, total, words = on_row
+if active != 1 or lights < 1 or words != 8 or not (0 < nonempty < total):
+    print(f"bad clustered mask stats when active: {on_row}", file=sys.stderr)
+    sys.exit(1)
+print(f"cluster mask telemetry OK: off={off_row} on={on_row}")
+PY
+    then
+        report "cluster mask telemetry (r_clusterstats) failed: expected active=0 when off and 0 < nonempty < total with words=8 when on"
     fi
 fi
 

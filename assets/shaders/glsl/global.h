@@ -114,6 +114,8 @@
 #define CLUSTER_TILES_Y					9
 #define CLUSTER_SLICES					16
 #define CLUSTER_COUNT					( CLUSTER_TILES_X * CLUSTER_TILES_Y * CLUSTER_SLICES )
+#define CLUSTER_MAX_LIGHTS_MASK			256
+#define CLUSTER_MASK_WORDS				( CLUSTER_MAX_LIGHTS_MASK / 32 )
 
 // HOW MANY SLICES THE SUN CUTS ITS VIEW INTO.
 //
@@ -615,24 +617,13 @@ STRUCT (
 	    // a second field to say.
 	    VEC4				( cluster )
 
-	    LIGHT_ENTRY_T		( light[64] )
+	    LIGHT_ENTRY_T		( light[CLUSTER_MAX_LIGHTS_MASK] )
 
-	    // WHICH LIGHTS REACH WHICH CLUSTER: one bit per light, one word per
-	    // cluster, CLUSTER_COUNT words. Bit i is light[i], and there are at most
-	    // 32 lights there can ever be - MAX_DLIGHTS is 32 and tr_types.h says it
-	    // cannot be raised because surfaces carry the same bits.
-	    //
-	    // uvec4 and not uint, because std140 pads every element of a uint array
-	    // out to sixteen bytes and would turn 9216 bytes into 36864. Packed four
-	    // to a vector it is the same memory the C side writes flat, and the
-	    // fragment reads word n as clusterMask[n >> 2][n & 3].
-	    //
-	    // LAST IN THE BLOCK ON PURPOSE. vk_update_light_constants uploads a short
-	    // prefix - the header plus as many light entries as there are lights - and
-	    // anything after that prefix is whatever the ring buffer held before. The
-	    // mask is only read when cluster.x is above nought, and cluster.x is only
-	    // above nought on the frames the full block was written.
-	    UVEC4				( clusterMask[CLUSTER_COUNT / 4] )
+	    // PBR-59: per-cluster 256-bit light mask in std430 SSBO (8 uint32 words
+	    // per cluster, flat [cluster * CLUSTER_MASK_WORDS + word], 73728 B total).
+	    // Placed last so frames with clustering off only touch the header+lights
+	    // prefix; cluster.x > 0 indicates the full mask was written.
+	    UINT				( clusterMask[CLUSTER_COUNT * CLUSTER_MASK_WORDS] )
     , vkUniformLight_t )
 
     #undef LIGHT_ENTRY_T

@@ -333,10 +333,16 @@ constexpr VkAccessFlags2 VK_ISLAND_SRC_ACCESS =
 // Held as a static assert and not as a check at init, because there is nothing
 // to do about it at init: the size is a compile-time property of the struct.
 #define VK_UNIFORM_BLOCK_FLOOR			16384
+#define VK_STORAGE_BLOCK_FLOOR			( 128u * 1024u * 1024u )
 
-static_assert( sizeof(vkUniformLight_t) <= VK_UNIFORM_BLOCK_FLOOR,
-	"vkUniformLight_t is over the guaranteed maxUniformBufferRange - shrink the "
-	"cluster grid in shaders/glsl/global.h" );
+// PBR-59: vkUniformLight_t lives in a dynamic SSBO (maxStorageBufferRange floor 128 MiB),
+// while the remaining dynamic bindings stay inside the 16 KiB UBO floor.
+static_assert( sizeof(vkUniformLight_t) <= VK_STORAGE_BLOCK_FLOOR,
+	"vkUniformLight_t exceeds Vulkan's guaranteed maxStorageBufferRange" );
+static_assert( sizeof(vkUniformGlobal_t) <= VK_UNIFORM_BLOCK_FLOOR,
+	"vkUniformGlobal_t exceeds Vulkan's guaranteed maxUniformBufferRange" );
+static_assert( sizeof(vkUniformBones_t) <= VK_UNIFORM_BLOCK_FLOOR,
+	"vkUniformBones_t exceeds Vulkan's guaranteed maxUniformBufferRange" );
 
 //#define MIN_IMAGE_ALIGN				( 128 * 1024 )
 
@@ -539,9 +545,6 @@ typedef enum {
 	// the highlight. A second pipeline would buy a second set of permutations
 	// and a second place for the two to drift apart.
 	TYPE_LIQUID,
-
-	TYPE_SINGLE_TEXTURE_LIGHTING,
-	TYPE_SINGLE_TEXTURE_LIGHTING_LINEAR,
 
 	TYPE_SINGLE_TEXTURE_DF,
 	TYPE_SINGLE_TEXTURE_IDENTITY,
@@ -1463,12 +1466,6 @@ typedef struct {
 		// dim 2 is a polygon offset value (0 - off, 1 - on).
 		uint32_t fog_pipelines[3][3][2][3][2];	// vbo, fog mode, fog pass, cull, offset
 
-#ifdef USE_PMLIGHT
-		// cullType[3], polygonOffset[2], fogStage[2], absLight[2]
-		uint32_t dlight_pipelines_x[3][2][2][2];
-		uint32_t dlight1_pipelines_x[3][2][2][2];
-#endif
-
 		// debug-visualization pipelines
 		uint32_t tris_debug_pipeline;
 		uint32_t tris_mirror_debug_pipeline;
@@ -1504,7 +1501,6 @@ typedef struct {
 			// vector, vertex colour, and dynamic-only. See
 			// LIGHTDEF_USE_LIGHT_DYNAMIC.
 			VkShaderModule gen[3][5][3][2][2][2]; // vbo[0,1,2], light[0..4], tx[0,1,2], cl[0,1] env0[0,1] fog[0,1]
-			VkShaderModule light[2]; // fog[0,1]
 			VkShaderModule gen0_ident;
 			VkShaderModule fog[3][3];	// vbo[0,1,2], fog mode[linear, exp, volumetric]
 		}	vert;
@@ -1513,7 +1509,6 @@ typedef struct {
 			VkShaderModule gen0_ident;
 			VkShaderModule gen0_df;
 			VkShaderModule gen[5][3][2][2]; // light[0..4], tx[0,1,2] cl[0,1] fog[0,1]
-			VkShaderModule light[2][2]; // linear[0,1] fog[0,1]
 			VkShaderModule fog[3];	// fog mode[linear, exp, volumetric]
 		}	frag;
 
@@ -1572,10 +1567,6 @@ typedef struct {
 
 	qboolean normalMappingActive;
 	qboolean specularMappingActive;
-
-#ifdef VK_DLIGHT_GPU
-	qboolean useGPUDLight;
-#endif
 
 	float maxLod;
 
@@ -1960,7 +1951,6 @@ void		vk_draw_geometry( Vk_Depth_Range depth_range, qboolean indexed );
 void		vk_draw_dot( uint32_t storage_offset );
 void		vk_bind_geometry( uint32_t flags );
 void		vk_bind_geometry_buffer( void );
-void		vk_bind_lighting( int stage, int bundle );
 void		vk_reset_descriptor( int index);
 void		vk_clear_descriptor_cache( void );
 void		vk_update_uniform_descriptor( VkDescriptorSet descriptor, VkBuffer buffer );
@@ -2036,6 +2026,7 @@ void		vk_begin_main_render_pass( void );
 void		vk_get_pipeline_def( uint32_t pipeline, Vk_Pipeline_Def *def );
 void		*vk_reserve_uniform( size_t size, uint32_t *offset );
 uint32_t	vk_append_uniform( const void *uniform, size_t size, uint32_t min_offset );
+void		*vk_reserve_light_ssbo( uint32_t *out_offset );
 uint32_t	vk_push_uniform_bones( const float *matrices, uint32_t numBones );
 
 // image process

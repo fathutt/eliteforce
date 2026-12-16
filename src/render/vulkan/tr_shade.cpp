@@ -47,12 +47,6 @@ void RB_BeginSurface( shader_t *shader, int fogNum, int cubemapIndex ) {
 	tess.dfw_vbo_stage = 0;
 #endif
 
-#ifdef USE_PMLIGHT
-	if (tess.fogNum != fogNum) {
-		tess.dlightUpdateParams = qtrue;
-	}
-#endif
-
 	tess.numIndexes = 0;
 	tess.numVertexes = 0;
 	tess.multiDrawPrimitives = 0;
@@ -154,19 +148,9 @@ void RB_EndSurface( void ) {
 	//
 	// update performance counters
 	//
-#ifdef USE_PMLIGHT
-	if (tess.dlightPass) {
-		backEnd.pc.c_lit_batches++;
-		backEnd.pc.c_lit_vertices += tess.numVertexes;
-		backEnd.pc.c_lit_indices += tess.numIndexes;
-	}
-	else
-#endif
-	{
-		backEnd.pc.c_shaders++;
-		backEnd.pc.c_vertexes += tess.numVertexes;
-		backEnd.pc.c_indexes += tess.numIndexes;
-	}
+	backEnd.pc.c_shaders++;
+	backEnd.pc.c_vertexes += tess.numVertexes;
+	backEnd.pc.c_indexes += tess.numIndexes;
 	backEnd.pc.c_totalIndexes += tess.numIndexes * tess.numPasses;
 
 	// Fogpass

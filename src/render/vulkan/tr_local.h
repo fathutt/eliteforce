@@ -52,7 +52,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #define USE_FOG_ONLY
 #endif
 
-#define USE_PMLIGHT				// promode dynamic lights via \r_dlightMode 1|2
 #define MAX_REAL_DLIGHTS		( MAX_DLIGHTS*2 )
 #define MAX_LITSURFS			( MAX_DRAWSURFS )
 #define	MAX_FLARES				256
@@ -206,29 +205,9 @@ typedef struct dlight_s {
 
 	int				additive;			// texture detail is lost tho when the lightmap is dark
 	qboolean		linear;
-#ifdef USE_PMLIGHT
-	struct litSurf_s* head;
-	struct litSurf_s* tail;
-
-	// What can CAST into this light, which is not the same set as what the
-	// light lights. A caster does not have to be in the camera's frustum and
-	// does not have to have a lighting stage - a blank wall blocks light - so
-	// this is its own list rather than a filter over the one above. Both are
-	// allocated out of the same pool.
 	struct litSurf_s* shadowHead;
 	struct litSurf_s* shadowTail;
-
-	// WHICH PART OF THE ATLAS THIS LIGHT'S CUBE IS IN, or -1 for a light that
-	// did not get one.
-	//
-	// The atlas used to hold one light and be refilled for the next, so there
-	// was nothing to say: whatever was in it belonged to whichever light was
-	// being drawn. It holds r_shadowMapLights of them now, filled once for the
-	// whole frame, so every light has to carry its own answer - and a light
-	// without a slot is not an error, it is the ordinary case for the fifth
-	// lamp in a room.
 	int				shadowSlot;
-#endif
 
 	vec3_t			transformed;		// origin in local coordinate system
 	vec3_t			transformed2;		// origin2 in local coordinate system
@@ -256,9 +235,6 @@ typedef struct trRefEntity_s {
 	vec3_t		ambientLight;	// color normalized to 0-255
 	int			ambientLightInt;	// 32 bit rgba packed
 	vec3_t		directedLight;
-
-#ifdef USE_PMLIGHT
-#endif
 	qboolean	intShaderTime;
 } trRefEntity_t;
 
@@ -911,10 +887,8 @@ typedef struct shader_s {
 	short		numDeforms;
 	short		numUnfoggedPasses;
 
-#ifdef USE_PMLIGHT
 	int			lightingStage;
 	int			lightingBundle;
-#endif
 
 	void		(*optimalStageIteratorFunc)(void);
 
@@ -1047,10 +1021,8 @@ typedef struct trRefdef_s {
 	int					numDrawSurfs;
 	struct drawSurf_s	*drawSurfs;
 
-#ifdef USE_PMLIGHT
 	int					numLitSurfs;
 	struct litSurf_s	*litSurfs;
-#endif
 
 	qboolean			switchRenderPass;
 	qboolean			needScreenMap;
@@ -1127,7 +1099,6 @@ typedef struct viewParms_s {
 	vec3_t			visBounds[2];
 	float			zFar;
 	float			zNear;
-#ifdef USE_PMLIGHT
 	// each view will have its own dlight set
 	unsigned int	num_dlights;
 	struct dlight_s	*dlights;
@@ -1168,7 +1139,6 @@ typedef struct viewParms_s {
 	// and it differs per cascade, which is the whole reason it is an array.
 	float			sunCascadeDepth[MAX_SUN_CASCADES];
 	float			sunCascadeFar;
-#endif
 
 	cubemap_t		*targetCube;
 	int				targetCubeLayer;
@@ -1204,14 +1174,12 @@ typedef struct drawSurf_s {
 	int					fogIndex;
 } drawSurf_t;
 
-#ifdef USE_PMLIGHT
 typedef struct litSurf_s {
 	uint32_t			sort;			// bit combination for fast compares
 	int					fogIndex;
 	surfaceType_t		*surface;		// any of surface*_t
 	struct litSurf_s	*next;
 } litSurf_t;
-#endif
 
 
 #define	MAX_PATCH_SIZE		32			// max dimensions of a patch mesh in map file
@@ -1351,10 +1319,7 @@ typedef struct dfwCluster_s {
 	int				cubemapIndex;
 	vec3_t			bounds[2];
 	int				viewCount;
-#ifdef USE_PMLIGHT
-	int				vcVisible;
 	int				lightCount;
-#endif
 	struct {
 		uint32_t		num_stages;
 		spriteStage_t	*stage;
@@ -1545,18 +1510,13 @@ typedef struct frontEndCounters_s {
 	int		c_leafs;
 	int		c_dlightSurfaces;
 	int		c_dlightSurfacesCulled;
-#ifdef USE_PMLIGHT
 	int		c_light_cull_out;
 	int		c_light_cull_in;
 	int		c_lit_leafs;
 	int		c_lit_surfs;
-	// Counted separately from the lit ones, and printed separately, because
-	// "the shadow map has nothing in it" and "the light lights nothing" are
-	// different sentences with the same picture.
 	int		c_shadow_surfs;
 	int		c_lit_culls;
 	int		c_lit_masks;
-#endif
 } frontEndCounters_t;
 
 #define	FOG_TABLE_SIZE		256
@@ -1637,14 +1597,6 @@ typedef struct backEndCounters_s {
 	int		c_flareRenders;
 
 	int		msec;			// total msec for backend run
-#ifdef USE_PMLIGHT
-	int		c_lit_batches;
-	int		c_lit_vertices;
-	int		c_lit_indices;
-	int		c_lit_indices_latecull_in;
-	int		c_lit_indices_latecull_out;
-	int		c_lit_vertices_lateculltest;
-#endif
 } backEndCounters_t;
 
 typedef struct videoFrameCommand_s {
@@ -1808,9 +1760,7 @@ typedef struct trGlobals_s {
 	int						sceneCount;			// incremented every scene
 	int						viewCount;			// incremented every view (twice a scene if portaled)
 												// and every R_MarkFragments call
-#ifdef USE_PMLIGHT
 	int						lightCount;			// incremented for each dlight in the view
-#endif
 	int						frameSceneNum;		// zeroed at RE_BeginFrame
 
 	qboolean				worldMapLoaded;
@@ -1911,9 +1861,7 @@ typedef struct trGlobals_s {
 	trRefdef_t				refdef;
 
 	int						viewCluster;
-#ifdef USE_PMLIGHT
-	dlight_t*				light;				// current light during R_RecursiveLightNode
-#endif
+	dlight_t*				light;				// current light during shadow surface collection
 	vec3_t					sunLight;			// from the sky shader for this level
 	vec3_t					sunDirection;
 	int						sunSurfaceLight;	// from the sky shader for this level
@@ -2214,11 +2162,6 @@ extern cvar_t	*r_deluxeSpecular;
 #endif
 extern cvar_t	*r_debugView;			// draw one term of the lighting; "debugview" lists them
 extern cvar_t	*r_skyCubemap;			// gather the sky faces into a cubemap
-#ifdef VK_DLIGHT_GPU
-extern cvar_t	*r_dlightMethod;		// 0 - CPU, 1 - GPU
-#endif
-#ifdef USE_PMLIGHT
-extern cvar_t	*r_dlightMode;			// 0 - vq3, 1 - pmlight
 extern cvar_t	*r_uploadQueue;			// latched; read into vk.useUploadQueue
 extern cvar_t	*r_fakeLightVolumes;	// draw the hand-built light beams retail maps carry
 extern cvar_t	*r_shadowMapSize;		// latched; one side of vk.shadowMap in pixels
@@ -2260,7 +2203,6 @@ extern cvar_t	*r_autoExposureMin;
 extern cvar_t	*r_autoExposureMax;
 extern cvar_t	*r_dlightScale;			// 0.1 - 1.0
 extern cvar_t	*r_dlightIntensity;		// 0.1 - 1.0
-#endif
 extern cvar_t	*r_dlightSaturation;	// 0.0 - 1.0
 extern cvar_t	*r_roundImagesDown;
 extern cvar_t	*r_nomip;				// apply picmip only on worldspawn textures
@@ -2305,10 +2247,9 @@ void		R_DecomposeSort( uint32_t sort, int *entityNum, shader_t **shader, int *cu
 uint32_t	R_CreateSortKey(int entityNum, int sortedShaderIndex, int cubemapIndex, int postRender);
 
 void		R_AddDrawSurf( surfaceType_t *surface, int entityNum, shader_t *shader, int fogIndex, int cubemap );
-#ifdef USE_PMLIGHT
 void		R_DecomposeLitSort( unsigned sort, int* entityNum, shader_t** shader );
-void		R_AddLitSurf( surfaceType_t* surface, int entityNum, shader_t* shader, int fogIndex );
 void		R_AddShadowSurf( surfaceType_t* surface, int entityNum, shader_t* shader, int fogIndex );
+void		R_ClusterStats_f( void );
 
 // Two-dimensional meshes, in tr_mesh2d.cpp.
 qhandle_t	RE_CreateRawImage( const char *name, const byte *rgba, int width, int height );
@@ -2317,7 +2258,6 @@ void		RE_Draw2DGeometry( const r2dVertex_t *verts, int numVerts,
 				const unsigned short *indexes, int numIndexes,
 				qhandle_t hShader, float offsetX, float offsetY );
 const void	*RB_Mesh2D( const void *data );
-#endif
 
 shader_t		*GeneratePermanentShader( void );
 
@@ -2504,12 +2444,6 @@ struct shaderCommands_s
 	glIndex_t	*multiDrawLastIndex[MAX_MULTIDRAW_PRIMITIVES];
 	glIndex_t	multiDrawMinIndex[MAX_MULTIDRAW_PRIMITIVES];
 	glIndex_t	multiDrawMaxIndex[MAX_MULTIDRAW_PRIMITIVES];
-
-#ifdef USE_PMLIGHT
-	const dlight_t	*light;
-	qboolean		dlightPass;
-	qboolean		dlightUpdateParams;
-#endif
 
 	Vk_Depth_Range	depthRange;
 
@@ -2967,12 +2901,8 @@ typedef struct backEndData_s {
 	Allocator			*perFrameMemory;
 	Pass				*currentPass;
 
-#ifdef USE_PMLIGHT
 	litSurf_t			litSurfs[MAX_LITSURFS];
 	dlight_t			dlights[MAX_REAL_DLIGHTS];
-#else
-	dlight_t			dlights[MAX_DLIGHTS];
-#endif
 	trRefEntity_t		entities[MAX_REFENTITIES];
 	srfPoly_t			*polys;//[MAX_POLYS];
 	polyVert_t			*polyVerts;//[MAX_POLYVERTS];
@@ -3050,10 +2980,7 @@ void		R_TakeScreenshotJPEG( int x, int y, int width, int height, char *fileName 
 void		R_TakeScreenshotPNG( int x, int y, int width, int height, char *fileName );
 
 // lights
-#ifdef USE_PMLIGHT
-void		vk_lighting_pass( void );
 qboolean	R_LightCullBounds( const dlight_t *dl, const vec3_t mins, const vec3_t maxs );
-#endif
 
 // image
 void		R_InitImagesPool();

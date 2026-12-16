@@ -4660,7 +4660,6 @@ static void FindLiquidStage( const int stage ) {
 }
 
 
-#ifdef USE_PMLIGHT
 static int tcmodWeight2( const shaderStage_t* st )
 {
 	int i;
@@ -4815,7 +4814,6 @@ static void FindLightingBundle( void )
 		}
 	}
 }
-#endif // USE_PMLIGHT
 
 /*
 =================
@@ -6228,9 +6226,7 @@ static void FinalizeShaderScratch( void )
 		stages[i].numTexBundles = 1;
 	}
 
-#ifdef USE_PMLIGHT
 	FindLightingStage( stage );
-#endif
 	stage = CollapseMultitextureStages( stage );
 
 	// After the collapse, deliberately: it merges stages and renumbers what is
@@ -6263,9 +6259,7 @@ static void FinalizeShaderScratch( void )
 		tr_shPipelineNs += Sys_Nanoseconds() - t;
 	}
 
-#ifdef USE_PMLIGHT
 	FindLightingBundle();
-#endif
 
 	TrimRedundantStageWork();
 	FixZeroStretchAmplitude();

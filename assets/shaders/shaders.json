@@ -64,13 +64,6 @@
     { "name": "frag_tx0_df",    "source": "gen_frag.tmpl", "stage": "frag",
       "defines": ["USE_ATEST", "USE_DF"] },
 
-    { "name": "vert_light",          "source": "light_vert.tmpl", "stage": "vert", "defines": [] },
-    { "name": "vert_light_fog",      "source": "light_vert.tmpl", "stage": "vert", "defines": ["USE_FOG"] },
-    { "name": "frag_light",          "source": "light_frag.tmpl", "stage": "frag", "defines": [] },
-    { "name": "frag_light_fog",      "source": "light_frag.tmpl", "stage": "frag", "defines": ["USE_FOG"] },
-    { "name": "frag_light_line",     "source": "light_frag.tmpl", "stage": "frag", "defines": ["USE_LINE"] },
-    { "name": "frag_light_line_fog", "source": "light_frag.tmpl", "stage": "frag", "defines": ["USE_LINE", "USE_FOG"] },
-
     { "name": "vert_surface_sprites",     "source": "surface_sprite_vert.tmpl", "stage": "vert", "defines": [] },
     { "name": "vert_surface_sprites_fog", "source": "surface_sprite_vert.tmpl", "stage": "vert", "defines": ["USE_FOG"] },
     { "name": "frag_surface_sprites",     "source": "surface_sprite_frag.tmpl", "stage": "frag", "defines": ["USE_ATEST"] },

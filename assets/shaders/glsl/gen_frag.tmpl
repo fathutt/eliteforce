@@ -35,7 +35,7 @@
 #endif
 
 #if defined(PER_PIXEL_LIGHTING) || defined(USE_LIGHT_VECTOR)
-	layout(set = VK_DESC_UNIFORM, binding = VK_DESC_UNIFORM_LIGHT_BINDING) uniform Light {
+	layout(std430, set = VK_DESC_UNIFORM, binding = VK_DESC_UNIFORM_LIGHT_BINDING) readonly buffer Light {
 		vkUniformLight_t u_lights;
 	};
 

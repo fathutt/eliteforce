@@ -525,43 +525,9 @@ void vk_bind_geometry_buffer( void ) {
 	vkCmdBindVertexBuffers( vk.cmd->command_buffer, first, count, shade_bufs + first, vk.cmd->buf_offset + first );
 }
 
-
-void vk_bind_lighting( int stage, int bundle )
-{
-	bind_base = -1;
-	bind_count = 0;
-
-#ifdef USE_VBO
-	if ( tess.vbo_dfw_world && tess.vbo_dfw_world->vbo ) {
-		const dfwWorldVbo_t *w = tess.vbo_dfw_world;
-		const shaderStage_t *pStage =
-			( tess.xstages && stage >= 0 && stage < MAX_SHADER_STAGES ) ? tess.xstages[stage] : NULL;
-		Com_Memset( vk.cmd->vbo_offset, 0, sizeof(vk.cmd->vbo_offset) );
-
-		shade_bufs[0] = shade_bufs[1] = shade_bufs[2] = w->vbo->buffer;
-
-		vk.cmd->vbo_offset[0] = w->xyzOffset;
-		vk.cmd->vbo_offset[1] = ( pStage && bundle >= 0 && bundle < NUM_TEXTURE_BUNDLES )
-									? vk_dfw_uv_offset( w, pStage->bundle[bundle] )
-									: w->uv0Offset;
-		vk.cmd->vbo_offset[2] = w->normalOffset;
-
-		bind_base = 0;
-		bind_count = 3;
-	}
-	else
-#endif // USE_VBO
-	{
-		shade_bufs[0] = shade_bufs[1] = shade_bufs[2] = vk.cmd->vertex_buffer;
-
-		vk_bind_attr(0, sizeof(tess.xyz[0]), &tess.xyz[0]);
-		vk_bind_attr(1, sizeof(vec2_t), tess.svars.texcoordPtr[bundle]);
-		vk_bind_attr(2, sizeof(tess.normal[0]), tess.normal);
-	}
-}
-
 static void vk_write_uniform_descriptor( VkWriteDescriptorSet *desc, VkDescriptorBufferInfo *info, 
-	VkBuffer buffer, VkDescriptorSet descriptor, const uint32_t binding, const size_t size )
+	VkBuffer buffer, VkDescriptorSet descriptor, const uint32_t binding, const size_t size,
+	const VkDescriptorType descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC )
 {
 	info[binding].buffer = buffer;
 	info[binding].offset = 0;
@@ -573,7 +539,7 @@ static void vk_write_uniform_descriptor( VkWriteDescriptorSet *desc, VkDescripto
 	desc[binding].dstArrayElement = 0;
 	desc[binding].descriptorCount = 1;
 	desc[binding].pNext = NULL;
-	desc[binding].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
+	desc[binding].descriptorType = descriptorType;
 	desc[binding].pImageInfo = NULL;
 	desc[binding].pBufferInfo = &info[binding];
 	desc[binding].pTexelBufferView = NULL;
@@ -586,7 +552,7 @@ void vk_update_uniform_descriptor( VkDescriptorSet descriptor, VkBuffer buffer )
 
 	vk_write_uniform_descriptor( desc, info, buffer, descriptor, VK_DESC_UNIFORM_MAIN_BINDING, sizeof(vkUniform_t) );
 	vk_write_uniform_descriptor( desc, info, buffer, descriptor, VK_DESC_UNIFORM_CAMERA_BINDING, sizeof(vkUniformCamera_t) );
-	vk_write_uniform_descriptor( desc, info, buffer, descriptor, VK_DESC_UNIFORM_LIGHT_BINDING, sizeof(vkUniformLight_t) );
+	vk_write_uniform_descriptor( desc, info, buffer, descriptor, VK_DESC_UNIFORM_LIGHT_BINDING, sizeof(vkUniformLight_t), VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC );
 	vk_write_uniform_descriptor( desc, info, buffer, descriptor, VK_DESC_UNIFORM_ENTITY_BINDING, sizeof(vkUniformEntity_t) );
 	vk_write_uniform_descriptor( desc, info, buffer, descriptor, VK_DESC_UNIFORM_BONES_BINDING, sizeof(vkUniformBones_t) );
 	vk_write_uniform_descriptor( desc, info, buffer, descriptor, VK_DESC_UNIFORM_FOGS_BINDING, sizeof(vkUniformFog_t) );
@@ -1243,7 +1209,8 @@ void vk_create_vertex_buffer( VkDeviceSize size )
 		void *data = NULL;
 
 		desc.size = size;
-		desc.usage = VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT | VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT;
+		desc.usage = VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT
+			| VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
 
 		if ( !vk_create_buffer_memory( &desc, VK_BUFFER_MEMORY_HOST_WRITE, &vk.tess[i].vertex_buffer,
 				&vk.tess[i].vertex_buffer_allocation, &data, "geometry buffer" ) ) {
@@ -2110,6 +2077,27 @@ uint32_t vk_append_uniform( const void *uniform, size_t size, uint32_t min_offse
 	return out_off;
 }
 
+void *vk_reserve_light_ssbo( uint32_t *out_offset ) {
+	uint32_t ring = (uint32_t)vk.cmd->vertex_buffer_offset;
+	uint32_t new_size = (uint32_t)vk.geometry_buffer_size_new;
+	uint32_t out_off = 0u;
+
+	if ( !DF3_UniformRingReserve( &ring, (uint32_t)vk.storage_alignment, (uint32_t)vk.uniform_light_item_size,
+			(uint32_t)vk.geometry_buffer_size, &out_off, &new_size ) ) {
+		vk.geometry_buffer_size_new = new_size;
+		if ( out_offset ) {
+			*out_offset = 0u;
+		}
+		return NULL;
+	}
+
+	vk.cmd->vertex_buffer_offset = ring;
+	if ( out_offset ) {
+		*out_offset = out_off;
+	}
+	return (void *)( vk.cmd->vertex_buffer_ptr + out_off );
+}
+
 static uint32_t vk_push_uniform( const vkUniform_t *uniform ) 
 {
 	const uint32_t offset = vk_append_uniform( uniform, sizeof(*uniform), (uint32_t)vk.uniform_item_size );
@@ -2260,95 +2248,6 @@ const fogProgramParms_t *RB_CalcFogProgramParms( void )
 
 	return &parm;
 }
-
-#ifdef USE_PMLIGHT
-/*
-=================
-vk_set_shadow_params
-
-The matrix a fragment needs to ask the shadow map about itself, and the three
-numbers that go with it.
-
-Object space in, because that is the space the whole light path works in: the
-vertex shader has in_position untransformed and R_TransformDlights has already
-brought the light to meet it. So the matrix is the light's projection and view
-with the CURRENT entity's model matrix folded in - and myGlMultMatrix computes
-b * a, which is why the arguments read backwards.
-
-Switched off unless this light HAS A SLOT in the atlas. It used to be switched
-off unless the light was the one the map had just been filled from, which was
-the same question while the map held one light and was refilled for each: it
-holds several now, filled once at the front of the frame, so what matters is
-whether this one got a place in it. A light that did not is drawn unshadowed -
-which is what every light past the first was before the atlas grew rows.
-=================
-*/
-static void vk_set_shadow_params( vkUniform_t *uniform, const dlight_t *dl ) {
-	Com_Memset( uniform->shadowRotation, 0, sizeof( uniform->shadowRotation ) );
-	Com_Memset( uniform->shadowParams, 0, sizeof( uniform->shadowParams ) );
-	Com_Memset( uniform->shadowParams2, 0, sizeof( uniform->shadowParams2 ) );
-	Com_Memset( uniform->shadowParams3, 0, sizeof( uniform->shadowParams3 ) );
-
-	if ( !vk.shadowMapActive || !r_shadowMap->integer )
-		return;
-
-	if ( dl == NULL || dl->shadowSlot < 0 || dl->shadowSlot >= backEnd.shadowSlotCount )
-		return;
-
-	// The entity's own placement, straight through: the shader reads the
-	// rotation out of it and leaves the translation alone, because what it turns
-	// is a DIFFERENCE of two points in object space and a difference has no
-	// origin to move.
-	Com_Memcpy( uniform->shadowRotation, backEnd.ori.modelMatrix, sizeof( uniform->shadowRotation ) );
-
-	uniform->shadowParams[0] = 1.0f;
-	uniform->shadowParams[1] = r_shadowMapBias->value;
-	uniform->shadowParams[2] = SHADOW_MAP_ZNEAR;
-	uniform->shadowParams[3] = backEnd.shadowSlotFar[dl->shadowSlot];
-
-	uniform->shadowParams2[0] = r_shadowMapNormalOffset->value;
-	uniform->shadowParams2[1] = r_shadowMapPCF->value;
-	uniform->shadowParams2[2] = ( vk.shadowMap.width > 0 )
-		? 1.0f / (float)vk.shadowMap.width : 0.0f;
-	uniform->shadowParams2[3] = ( vk.shadowMap.height > 0 )
-		? 1.0f / (float)vk.shadowMap.height : 0.0f;
-
-	uniform->shadowParams3[0] = (float)dl->shadowSlot;
-	uniform->shadowParams3[1] = ( vk.shadowMap.rows > 0 )
-		? 1.0f / (float)vk.shadowMap.rows : 0.0f;
-}
-
-static void vk_set_light_params( vkUniform_t *uniform, const dlight_t *dl ) {
-	float radius;
-
-	// The lamp's colour, and nothing else.
-	//
-	// This used to have a branch: without hardware gamma and without an FBO it
-	// scaled the colour by 2 * r_intensity^r_gamma - a texture upload setting
-	// raised to the power of a display setting, applied to a LIGHT. With the
-	// defaults that is the number two wearing a costume, and the branch was
-	// unreachable anyway, because vk.fboActive is set at startup and never
-	// cleared. Gone with the gamma table it belonged to.
-	VectorCopy(dl->color, uniform->lightColor);
-
-	radius = dl->radius;
-
-	// vertex data
-	VectorCopy(backEnd.ori.viewOrigin, uniform->eyePos); uniform->eyePos[3] = 0.0f;
-	VectorCopy(dl->transformed, uniform->lightPos); uniform->lightPos[3] = 0.0f;
-
-	// fragment data
-	uniform->lightColor[3] = 1.0f / Square(radius);
-
-	if (dl->linear)
-	{
-		vec4_t ab;
-		VectorSubtract(dl->transformed2, dl->transformed, ab);
-		ab[3] = 1.0f / DotProduct(ab, ab);
-		VectorCopy4(ab, uniform->lightVector);
-	}
-}
-#endif
 
 static void vk_set_fog_params( vkUniform_t *uniform, int *fogStage )
 {
@@ -3041,81 +2940,6 @@ static void vk_compute_disintegration( int *forceRGBGen )
 	info->threshold *= info->threshold;
 }
 
-#ifdef USE_PMLIGHT
-void vk_lighting_pass( void )
-{
-	static uint32_t uniform_offset;
-	static int fog_stage;
-	uint32_t pipeline;
-	const shaderStage_t *pStage;
-	cullType_t cull;
-	int abs_light;
-
-	if (tess.shader->lightingStage < 0)
-		return;
-
-	pStage = tess.xstages[tess.shader->lightingStage];
-
-	// we may need to update programs for fog transitions
-	if (tess.dlightUpdateParams) {
-		vk_set_fog_params(&uniform, &fog_stage);
-		vk_set_light_params(&uniform, tess.light);
-		vk_set_shadow_params(&uniform, tess.light);
-
-		uniform_offset = vk_push_uniform(&uniform);
-
-		tess.dlightUpdateParams = qfalse;
-	}
-
-	if (uniform_offset == ~0)
-		return; // no space left...
-
-	cull = tess.shader->cullType;
-	if (backEnd.viewParms.portalView == PV_MIRROR) {
-		switch (cull) {
-		case CT_FRONT_SIDED: cull = CT_BACK_SIDED; break;
-		case CT_BACK_SIDED: cull = CT_FRONT_SIDED; break;
-		default: break;
-		}
-	}
-
-	abs_light = /* (pStage->stateBits & GLS_ATEST_BITS) && */ (cull == CT_TWO_SIDED) ? 1 : 0;
-
-	if (fog_stage)
-		vk_update_descriptor( VK_DESC_FOG_DLIGHT, tr.fogImage->descriptor_set );
-
-	// Every time, not only when the map is being sampled. light_frag declares
-	// the sampler unconditionally, so every variant STATICALLY USES this set and
-	// a draw that leaves it unbound is undefined behaviour the validation layer
-	// names and lavapipe crashes on. The white image stands in when there is no
-	// map; nothing reads it, because shadowParams says so.
-	vk_update_descriptor( VK_DESC_TEXTURE2,
-		( vk.shadowMapActive && vk.shadowMap.descriptor != VK_NULL_HANDLE )
-			? vk.shadowMap.descriptor : tr.whiteImage->descriptor_set );
-
-	if (tess.light->linear)
-		pipeline = vk.std_pipeline.dlight1_pipelines_x[cull][tess.shader->polygonOffset][fog_stage][abs_light];
-	else
-		pipeline = vk.std_pipeline.dlight_pipelines_x[cull][tess.shader->polygonOffset][fog_stage][abs_light];
-
-	vk_select_texture(0);
-	R_BindAnimatedImage(&pStage->bundle[tess.shader->lightingBundle]);
-
-#ifdef USE_VBO
-	if ( tess.vbo_dfw_world == nullptr )
-#endif
-	{
-		ComputeTexCoords(tess.shader->lightingBundle, &pStage->bundle[tess.shader->lightingBundle]);
-	}
-	
-	vk_bind_pipeline(pipeline);
-	vk_bind_index();
-	vk_bind_lighting( tess.shader->lightingStage, tess.shader->lightingBundle );
-	vk_bind_geometry_buffer();
-	vk_draw_geometry( tess.depthRange, qtrue );
-}
-#endif // USE_PMLIGHT
-
 void ForceAlpha(unsigned char *dstColors, int TR_ForceEntAlpha)
 {
 	int	i;
@@ -3519,13 +3343,6 @@ void RB_StageIteratorGeneric( void )
 	{
 		RB_DeformTessGeometry();
 	}
-
-#ifdef USE_PMLIGHT
-	if ( tess.dlightPass ) {
-		vk_lighting_pass();
-		return;
-	}
-#endif
 
 	if ( !tess.vbo_model && !tess.vbo_dfw_world ) {
 		vk_bind_index();

@@ -151,12 +151,7 @@ static void RB_Hyperspace(void) {
 	backEnd.isHyperspace = qtrue;
 }
 
-#ifdef USE_PMLIGHT
-static void RB_LightingPass(void);
-#ifdef USE_PMLIGHT
 void RB_ShadowMapFill( void );
-#endif
-#endif
 
 /*
 =================
@@ -455,15 +450,6 @@ static void RB_SubmitDrawSurfs( drawSurf_t *drawSurfs, int numDrawSurfs, float o
 				oldEntityNum = -1; // force matrix setup
 			}
 
-#ifdef USE_PMLIGHT
-			//#define INSERT_POINT SS_FOG
-
-			/*if ( backEnd.refdef.numLitSurfs && oldShaderSort < INSERT_POINT && shader->sort >= INSERT_POINT ) {
-				RB_LightingPass();
-
-				oldEntityNum = -1; // force matrix setup
-			}*/
-#endif
 			oldShaderSort = shader->sort;
 
 			RB_BeginSurface( shader, fogNum, cubemapIndex );
@@ -577,64 +563,47 @@ static void vk_update_camera_constants( const trRefdef_t *refdef, const viewParm
 // count is - so a room with one lamp paid a quarter of a millisecond twice.
 // At the full count that is two milliseconds of the 16.7 a frame has at sixty.
 //
-// THE FLAG IS CLEARED AT THE TOP OF THE REBUILDING WRITE, not inside the build,
-// and that is the whole of the correctness argument. Every way of NOT building
-// a grid has to clear it: the cvar off, no view, a far plane not past the near
-// one, and the entire !useGPUDLight branch. Clearing it inside the build would
-// leave the second write of a view copying the grid of the PREVIOUS view - and
-// across a portal that is another room's light list.
-static unsigned int	s_clusterMaskCache[CLUSTER_COUNT];
-static float		s_clusterCache[2];
-static qboolean		s_clusterCacheValid = qfalse;
+// PBR-59 / CLF-01: telemetry from the most recent clustered light grid build.
+static struct {
+	int			active;
+	uint32_t	lights;
+	uint32_t	nonEmptyClusters;
+	uint32_t	totalClusters;
+	uint32_t	wordsPerCluster;
+} s_clusterStats = { 0, 0, 0, CLUSTER_COUNT, CLUSTER_MASK_WORDS };
 
-static void vk_update_light_constants( const trRefdef_t *refdef, const viewParms_t *viewParms, qboolean rebuildGrid ) {
-	vkUniformLight_t uniform = {};
+void R_ClusterStats_f( void ) {
+	CL_RefPrintf( PRINT_ALL,
+		"DF3_CLUSTER_STATS: active=%d lights=%u nonempty=%u total=%u words=%u\n",
+		s_clusterStats.active,
+		s_clusterStats.lights,
+		s_clusterStats.nonEmptyClusters,
+		s_clusterStats.totalClusters,
+		s_clusterStats.wordsPerCluster );
+}
 
+static void vk_update_light_constants( const trRefdef_t *refdef, const viewParms_t *viewParms ) {
 #ifdef VK_DLIGHT_GPU
-	if ( rebuildGrid ) {
-		s_clusterCacheValid = qfalse;
+	static_assert( sizeof( vkUniformLightEntry_t ) == 48,
+		"vkUniformLightEntry_t must match std430 (vec4 + vec3+float + vec4 = 48 B)" );
+	static_assert( offsetof( vkUniformLight_t, light ) == 400,
+		"vkUniformLight_t header size changed; verify std430 layout in global.h" );
+	static_assert( offsetof( vkUniformLight_t, clusterMask ) == 400 + CLUSTER_MAX_LIGHTS_MASK * 48,
+		"vkUniformLight_t clusterMask offset must match std430 layout" );
+
+	uint32_t ssbo_offset = 0u;
+	vkUniformLight_t *dst = (vkUniformLight_t *)vk_reserve_light_ssbo( &ssbo_offset );
+	vk.cmd->light_ubo_offset = ssbo_offset;
+	if ( !dst ) {
+		return;
 	}
-#endif
 
-#ifdef VK_DLIGHT_GPU
-	uint32_t i;
-	size_t size;
+	// Zero header only (400 B); light entries [0..n-1] and clusterMask (when active)
+	// are written directly into mapped ring memory below.
+	Com_Memset( dst, 0, offsetof( vkUniformLight_t, light ) );
 
-	// THE HEADER, ASKED FOR RATHER THAN COUNTED - and it was counted, and the
-	// count went stale the first time anything was added to it.
-	//
-	// What is uploaded is this header plus as many light entries as there are
-	// lights, so the offset of the array IS the size of the header. Writing
-	// that as "four vectors" was right when there were four; adding the sun's
-	// two made it six, the upload still stopped after four, and the shader read
-	// a sun that had never been sent. Nothing failed - the term simply
-	// evaluated to nothing, on every surface, and a sun fifty times too bright
-	// changed not one pixel.
-	//
-	// offsetof cannot go stale. That is the whole reason to use it here: this
-	// block is edited from the shared header, where a field is added in one
-	// line and its consequences are three files away.
-	size = offsetof( vkUniformLight_t, light );
+	dst->dlight[0] = (float)r_dlightFalloff->integer;
 
-	// WRITTEN ON BOTH PATHS, and that is the point of it being here.
-	//
-	// The pass that draws one light at a time reads this same block for this
-	// same number, so a lamp falls off the same way however the lights are
-	// summed. It used to be two different curves in two files that differed by
-	// more than a factor of forty - see common/attenuation.glsl.
-	uniform.dlight[0] = (float)r_dlightFalloff->integer;
-
-	// THE SUN, ONCE, OUTSIDE THE ARRAY.
-	//
-	// tr.sunLight is what the map's q3map_sun line says: its colour normalised
-	// and multiplied by the intensity token. Over 255 to put it in the units
-	// the shader adds up in - the same divisor the entity path uses through
-	// tr.identityLight, so a model and the wall behind it are lit by one
-	// number.
-	//
-	// w is the flag the shader branches on, and it is nought whenever there is
-	// nothing to add: no map, no sun declared - tr.sunLight is never defaulted,
-	// so a map without the keyword leaves it at zero - or the cvar off.
 	// PBR-48: DF3 HDR baked lighting (bakerVersion >= 1) already carries the
 	// unclipped sun in lightmaps and lightgrid (matches tr_light.cpp); adding
 	// the runtime sun again double-counts it (~2.55x) on PBR surfaces.
@@ -644,216 +613,127 @@ static void vk_update_light_constants( const trRefdef_t *refdef, const viewParms
 	{
 		const float scale = r_sunLightWorld->value * ( 1.0f / 255.0f );
 
-		VectorCopy( tr.sunDirection, uniform.sunDirection );
-		uniform.sunDirection[3] = 1.0f;
+		VectorCopy( tr.sunDirection, dst->sunDirection );
+		dst->sunDirection[3] = 1.0f;
 
-		uniform.sunColor[0] = tr.sunLight[0] * scale;
-		uniform.sunColor[1] = tr.sunLight[1] * scale;
-		uniform.sunColor[2] = tr.sunLight[2] * scale;
+		dst->sunColor[0] = tr.sunLight[0] * scale;
+		dst->sunColor[1] = tr.sunLight[1] * scale;
+		dst->sunColor[2] = tr.sunLight[2] * scale;
 	}
 
-	// AND WHERE ITS SHADOW IS, if the atlas was filled with one this frame.
-	//
-	// backEnd.sunCascadeCount and not viewParms.num_sunCascades: the front end
-	// says how many cascades it FITTED and the back end says how many it
-	// DREW, and they differ on every path where the fill stepped aside - a
-	// portal view, no depth format, r_shadowMap off. Reading the front end's
-	// number here would point the shader at tiles holding the previous frame's
-	// depth, which is a shadow of the wrong shape in the wrong place rather
-	// than no shadow.
 	if ( vk.shadowMap.sunSlot >= 0 && backEnd.sunCascadeCount > 0 )
 	{
 		int c;
 
-		uniform.sunShadow[0] = (float)( vk.shadowMap.sunSlot * SHADOW_FACE_COUNT ) + 1.0f;
-		uniform.sunShadow[1] = (float)backEnd.sunCascadeCount;
+		dst->sunShadow[0] = (float)( vk.shadowMap.sunSlot * SHADOW_FACE_COUNT ) + 1.0f;
+		dst->sunShadow[1] = (float)backEnd.sunCascadeCount;
 
 		for ( c = 0; c < backEnd.sunCascadeCount && c < MAX_SUN_CASCADES; c++ ) {
 			const float *p = backEnd.viewParms.sunCascadeProj[c];
 			float proj[16];
 
 			Com_Memcpy( proj, p, sizeof( proj ) );
-
-			// THE SAME NEGATION EVERY DRAW IN THIS RENDERER CARRIES, and the
-			// draws that FILLED these tiles carried it too - see
-			// get_mvp_transform. Without it the lookup reads every cascade
-			// upside down, which is a shadow that is present, the right shape,
-			// and mirrored about the horizon.
 			proj[5] = -p[5];
 
 			myGlMultMatrix( backEnd.viewParms.sunCascadeView[c], proj,
-				uniform.sunCascade[c] );
+				dst->sunCascade[c] );
 
-			// The bias divided by this cascade's own thickness, so
-			// r_shadowMapBias means the same distance here as it does under a
-			// lamp. A cascade a hundred units deep and one four thousand deep
-			// need different numbers to express the same two units.
-			uniform.sunCascadeBias[c] = ( backEnd.viewParms.sunCascadeDepth[c] > 0.0f )
+			dst->sunCascadeBias[c] = ( backEnd.viewParms.sunCascadeDepth[c] > 0.0f )
 				? r_shadowMapBias->value / backEnd.viewParms.sunCascadeDepth[c]
 				: 0.0f;
 		}
 	}
 
+	const uint32_t n = MIN( (uint32_t)refdef->num_dlights, (uint32_t)MAX_DLIGHTS );
+	dst->num_lights = n;
 
-	if ( vk.useGPUDLight )
-	{
-		uniform.num_lights = refdef->num_dlights;
+	if ( vk.shadowMapActive && r_shadowMap->integer && vk.shadowMap.width > 0 ) {
+		dst->shadowAtlas[0] = 1.0f / (float)vk.shadowMap.width;
+		dst->shadowAtlas[1] = 1.0f / (float)vk.shadowMap.height;
+		dst->shadowAtlas[2] = r_shadowMapPCF->value;
+		dst->shadowAtlas[3] = ( vk.shadowMap.rows > 0 )
+			? 1.0f / (float)vk.shadowMap.rows : 0.0f;
 
-		// THE ATLAS, ONCE, for every light in the block below.
-		//
-		// Four numbers that are the same for all of them: the two that turn a
-		// texel radius into a step across the image, the filter width, and one
-		// over the number of tile rows - which is not a constant, because the
-		// grid grows with r_shadowMapLights.
-		if ( vk.shadowMapActive && r_shadowMap->integer && vk.shadowMap.width > 0 ) {
-			uniform.shadowAtlas[0] = 1.0f / (float)vk.shadowMap.width;
-			uniform.shadowAtlas[1] = 1.0f / (float)vk.shadowMap.height;
-			uniform.shadowAtlas[2] = r_shadowMapPCF->value;
-			uniform.shadowAtlas[3] = ( vk.shadowMap.rows > 0 )
-				? 1.0f / (float)vk.shadowMap.rows : 0.0f;
-
-			uniform.shadowOffset[0] = r_shadowMapNormalOffset->value;
-		}
-
-		for ( i = 0; i < refdef->num_dlights; i++ )
-		{
-			const dlight_t* light = refdef->dlights + i;
-
-			VectorCopy(light->origin, uniform.light[i].origin);
-
-			// THE COLOUR AS IT IS, and it used to be scaled by the radius over
-			// twenty-five.
-			//
-			// Where that came from is anybody's guess; what it does is make a
-			// lamp reaching a thousand units arrive forty-one times brighter
-			// than white, which pins every surface it touches and leaves a
-			// shadow with no edge - a filter that lets a ninth of the light
-			// through still saturates. The pass that draws one light at a time
-			// passes the colour through, and the two paths have to agree about
-			// how bright a lamp is before anything else can be compared.
-			VectorCopy(light->color, uniform.light[i].color);
-			uniform.light[i].radius = light->radius;
-
-			// AND WHERE ITS SHADOW IS, or nought for a light that has none.
-			//
-			// THE SLOT PLUS ONE, because zero has to mean "no shadow" and slot
-			// zero is a real slot - the first light in the room is the one most
-			// likely to have one. The near and far planes are the pair
-			// R_SetupShadowMatrices used for THIS light, so the fragment can
-			// undo the projection the fill wrote with; the far one is the
-			// light's own radius and is why this is per light rather than
-			// beside the atlas above.
-			//
-			// The list here is refdef->dlights and the fill ranked
-			// viewParms.dlights, which are the same array copied for the view -
-			// so the slot the fill wrote is the slot this reads.
-			uniform.light[i].shadow[0] = 0.0f;
-
-			if ( light->shadowSlot >= 0 && light->shadowSlot < backEnd.shadowSlotCount ) {
-				uniform.light[i].shadow[0] = (float)( light->shadowSlot + 1 );
-				uniform.light[i].shadow[1] = SHADOW_MAP_ZNEAR;
-				uniform.light[i].shadow[2] = backEnd.shadowSlotFar[light->shadowSlot];
-				uniform.light[i].shadow[3] = r_shadowMapBias->value;
-			}
-		}
-
-		size += (i * sizeof(vkUniformLightEntry_t));
-
-		// WHICH LIGHTS REACH WHICH BOX OF THE FRUSTUM, once here instead of
-		// thirty-two times on every pixel. See tr_cluster.h for the whole of
-		// the argument; what matters at this end is that the numbers handed to
-		// ClusterAssignMask are the same numbers the fragment will slice with,
-		// which is why they are also written into uniform.cluster rather than
-		// recomputed on the card from a field of view it does not have.
-		//
-		// cluster.x stays nought - and the mask stays unwritten and unread -
-		// unless every one of these holds: the switch is on, there is a view to
-		// build the grid from, and its far plane is past its near one. zFar is
-		// nought at some points in a frame, and a grid built between nought and
-		// nought puts every light in every cluster on the near slice and none
-		// anywhere else, which is a picture change and not a slow path.
-		// AND NOT AT ALL WHEN THERE ARE NO LIGHTS, which is most frames.
-		//
-		// The grid used to be built regardless: 2304 clusters walked twice per
-		// view and twice per frame, for a mask that is entirely nought when the
-		// scene has nothing dynamic in it. Measured on a 3070 the day it was
-		// written: the frame went from 0.724 ms to 2.127 with clustering on, in
-		// a room with no dynamic light at all, and the profile put every
-		// microsecond of it inside RB_DrawSurfs before a surface was recorded.
-		//
-		// Leaving cluster.x at nought is not merely cheaper, it is the RIGHT
-		// answer: the fragment then takes the same fallback it takes when the
-		// feature is switched off, and a loop over nought lights costs nothing
-		// either way.
-		if ( r_clusteredLights->integer && viewParms != NULL
-			&& viewParms->zFar > 0.0f && i > 0 )
-		{
-			const float zNear = ( viewParms->zNear > 0.0f )
-				? viewParms->zNear : r_znear->value;
-
-			if ( viewParms->zFar > zNear ) {
-				clusterLight_t lights[MAX_DLIGHTS];
-				uint32_t n = MIN( i, (uint32_t)MAX_DLIGHTS );
-				uint32_t k;
-
-				for ( k = 0; k < n; k++ ) {
-					vec3_t temp;
-
-					// The same transform R_TransformDlights does, and the same
-					// axes: forward, left, up. Written here rather than reused
-					// because that one writes into the dlight itself and this
-					// runs after the fill has already used those fields.
-					VectorSubtract( refdef->dlights[k].origin,
-						viewParms->ori.origin, temp );
-
-					lights[k].origin[0] = DotProduct( temp, viewParms->ori.axis[0] );
-					lights[k].origin[1] = DotProduct( temp, viewParms->ori.axis[1] );
-					lights[k].origin[2] = DotProduct( temp, viewParms->ori.axis[2] );
-					lights[k].radius = refdef->dlights[k].radius;
-				}
-
-				// The tangents of the half field of view, which is what a
-				// projection is built from and what ClusterCorners asks for by
-				// name so the two cannot disagree about what a degree means.
-				// BUILT ON THE FIRST WRITE OF THE VIEW AND COPIED ON THE
-				// SECOND. See the note over s_clusterMaskCache: the two writes
-				// of one view differ only in which shadow slot each light got,
-				// and the grid does not depend on that.
-				if ( rebuildGrid || !s_clusterCacheValid ) {
-					ClusterAssignMask( lights, (int)n,
-						CLUSTER_TILES_X, CLUSTER_TILES_Y, CLUSTER_SLICES,
-						zNear, viewParms->zFar,
-						tanf( DEG2RAD( viewParms->fovX ) * 0.5f ),
-						tanf( DEG2RAD( viewParms->fovY ) * 0.5f ),
-						(unsigned int *)uniform.clusterMask );
-
-					Com_Memcpy( s_clusterMaskCache, uniform.clusterMask,
-						sizeof( s_clusterMaskCache ) );
-					s_clusterCache[0] = zNear;
-					s_clusterCache[1] = viewParms->zFar;
-					s_clusterCacheValid = qtrue;
-				} else {
-					Com_Memcpy( uniform.clusterMask, s_clusterMaskCache,
-						sizeof( s_clusterMaskCache ) );
-				}
-
-				uniform.cluster[0] = zNear;
-				uniform.cluster[1] = viewParms->zFar;
-
-				// AND THE WHOLE BLOCK GOES UP, not the short prefix. The mask
-				// sits past the light array precisely so that every other frame
-				// pays nothing for it; the frames that use it pay for all of it.
-				size = sizeof( vkUniformLight_t );
-			}
-		}
-	} 
-	else 
-	{
-		uniform.num_lights = 0;
+		dst->shadowOffset[0] = r_shadowMapNormalOffset->value;
 	}
 
-	vk.cmd->light_ubo_offset = vk_append_uniform( &uniform, size, vk.uniform_light_item_size );
-#else	
+	for ( uint32_t i = 0; i < n; i++ )
+	{
+		const dlight_t *light = refdef->dlights + i;
+
+		VectorCopy( light->origin, dst->light[i].origin );
+		dst->light[i].origin[3] = 0.0f;
+		VectorCopy( light->color, dst->light[i].color );
+		dst->light[i].radius = light->radius;
+
+		dst->light[i].shadow[0] = 0.0f;
+		dst->light[i].shadow[1] = 0.0f;
+		dst->light[i].shadow[2] = 0.0f;
+		dst->light[i].shadow[3] = 0.0f;
+
+		if ( light->shadowSlot >= 0 && light->shadowSlot < backEnd.shadowSlotCount ) {
+			dst->light[i].shadow[0] = (float)( light->shadowSlot + 1 );
+			dst->light[i].shadow[1] = SHADOW_MAP_ZNEAR;
+			dst->light[i].shadow[2] = backEnd.shadowSlotFar[light->shadowSlot];
+			dst->light[i].shadow[3] = r_shadowMapBias->value;
+		}
+	}
+
+	s_clusterStats.active = 0;
+	s_clusterStats.lights = n;
+	s_clusterStats.nonEmptyClusters = 0;
+	s_clusterStats.totalClusters = CLUSTER_COUNT;
+	s_clusterStats.wordsPerCluster = CLUSTER_MASK_WORDS;
+
+	if ( r_clusteredLights->integer && viewParms != NULL
+		&& viewParms->zFar > 0.0f && n > 0 )
+	{
+		const float zNear = ( viewParms->zNear > 0.0f )
+			? viewParms->zNear : r_znear->value;
+
+		if ( viewParms->zFar > zNear ) {
+			clusterLight_t lights[MAX_DLIGHTS];
+
+			for ( uint32_t k = 0; k < n; k++ ) {
+				vec3_t temp;
+
+				VectorSubtract( refdef->dlights[k].origin,
+					viewParms->ori.origin, temp );
+
+				lights[k].origin[0] = DotProduct( temp, viewParms->ori.axis[0] );
+				lights[k].origin[1] = DotProduct( temp, viewParms->ori.axis[1] );
+				lights[k].origin[2] = DotProduct( temp, viewParms->ori.axis[2] );
+				lights[k].radius = refdef->dlights[k].radius;
+			}
+
+			ClusterAssignMaskWords( lights, (int)n,
+				CLUSTER_TILES_X, CLUSTER_TILES_Y, CLUSTER_SLICES,
+				zNear, viewParms->zFar,
+				tanf( DEG2RAD( viewParms->fovX ) * 0.5f ),
+				tanf( DEG2RAD( viewParms->fovY ) * 0.5f ),
+				CLUSTER_MASK_WORDS, dst->clusterMask );
+
+			dst->cluster[0] = zNear;
+			dst->cluster[1] = viewParms->zFar;
+
+			const uint32_t activeWords = ( n + 31u ) >> 5;
+			uint32_t nonEmpty = 0u;
+			for ( uint32_t c = 0; c < CLUSTER_COUNT; c++ ) {
+				uint32_t any = 0u;
+				const unsigned int *slot = dst->clusterMask + c * CLUSTER_MASK_WORDS;
+				for ( uint32_t w = 0; w < activeWords; w++ ) {
+					any |= slot[w];
+				}
+				if ( any != 0u ) {
+					nonEmpty++;
+				}
+			}
+			s_clusterStats.active = 1;
+			s_clusterStats.nonEmptyClusters = nonEmpty;
+		}
+	}
+#else
+	vkUniformLight_t uniform = {};
 	uniform.item[0] = 0.0f;
 	uniform.item[1] = 1.0f;
 	uniform.item[2] = 2.0f;
@@ -962,10 +842,9 @@ static void vk_update_fog_constants(const trRefdef_t* refdef)
 static void RB_UpdateUniformConstants( const trRefdef_t *refdef, const viewParms_t *viewParms ) 
 {
 	vk_update_camera_constants( refdef, viewParms );
-
-	// The FIRST write of this view, so the grid is built here. The second one,
-	// after the shadow atlas is filled, copies it.
-	vk_update_light_constants( refdef, viewParms, qtrue );
+	// Light SSBO is populated once per view right after RB_ShadowMapFill so shadow
+	// slots are final; keep offset at 0 (valid aligned base) during depth/shadow fill.
+	vk.cmd->light_ubo_offset = 0u;
 	vk_update_entity_constants( refdef );
 	vk_update_fog_constants( refdef );
 }
@@ -1390,124 +1269,6 @@ static void RB_RenderDrawSurfList( drawSurf_t *drawSurfs, int numDrawSurfs )
 	vk_set_depthrange( DEPTH_RANGE_NORMAL );
 }
 
-#ifdef USE_PMLIGHT
-/*
-=================
-RB_BeginDrawingLitView
-=================
-*/
-static void RB_BeginDrawingLitSurfs( void )
-{
-	// we will need to change the projection matrix before drawing
-	// 2D images again
-	backEnd.projection2D = qfalse;
-
-	// we will only draw a sun if there was sky rendered in this view
-	backEnd.skyRenderedThisView = qfalse;
-	backEnd.skyDrawCount = 0;
-
-	// force depth range and viewport/scissor updates
-	vk.cmd->depth_range = DEPTH_RANGE_COUNT;
-
-	glState.faceCulling = -1;		// force face culling to set next time
-}
-
-/*
-==================
-RB_RenderLitSurfList
-==================
-*/
-static void RB_RenderLitSurfList( dlight_t *dl ) 
-{
-	// keep using fast path sort compare on litSurfs for now, ignore fog
-	const litSurf_t *litSurf;
-	float			originalTime;
-
-	// save original time for entity shader offsets
-	originalTime = backEnd.refdef.floatTime;
-
-	backEnd.currentEntity	= &tr.worldEntity;
-
-	tess.dlightUpdateParams = qtrue;
-	
-	shader_t *shader;
-	int entityNum, fogNum;
-
-	shader_t	*oldShader = nullptr;
-	int			oldEntityNum = -1;
-	uint32_t	oldSort = MAX_UINT;
-	//float		oldShaderSort = -1;
-	//int		oldFogNum = -1;	
-
-	for ( litSurf = dl->head; litSurf; litSurf = litSurf->next ) 
-	{
-		if ( litSurf->sort == oldSort ) {
-			// fast path, same as previous sort
-			rb_surfaceTable[*litSurf->surface](litSurf->surface);
-			continue;
-		}
-
-		R_DecomposeLitSort( litSurf->sort, &entityNum, &shader );
-		fogNum = litSurf->fogIndex;
-
-		if ( vk.renderPassIndex == RENDER_PASS_SCREENMAP && entityNum != REFENTITYNUM_WORLD && backEnd.refdef.entities[entityNum].e.renderfx & RF_DEPTHHACK )
-			continue;
-
-		// anything BEFORE opaque is sky/portal, anything AFTER it should never have been added
-		//assert( shader->sort == SS_OPAQUE );
-		// !!! but MIRRORS can trip that assert, so just do this for now
-		//if ( shader->sort < SS_OPAQUE )
-		//	continue;
-
-		//
-		// change the tess parameters if needed
-		// a "entityMergable" shader is a shader that can have surfaces from seperate
-		// entities merged into a single batch, like smoke and blood puff sprites
-		if ( ((oldSort ^ litSurf->sort) & ~QSORT_ENTITYNUM_MASK) || !tess.entityMergable ) 
-		{
-			if ( oldShader != NULL )
-				RB_EndSurface();
-
-			RB_BeginSurface( shader, fogNum, 0 );
-			oldShader = shader;
-		}
-
-		oldSort = litSurf->sort;
-
-		//
-		// change the modelview matrix if needed
-		//
-		if ( entityNum != oldEntityNum ) 
-		{
-			RB_PrepareForEntity( entityNum, originalTime );
-
-			// set up the dynamic lighting
-			R_TransformDlights( 1, dl, &backEnd.ori );
-			tess.dlightUpdateParams = qtrue;
-
-			Com_Memcpy( vk_world.modelview_transform, backEnd.ori.modelViewMatrix, 64 );
-			vk_update_mvp( NULL );
-
-			oldEntityNum = entityNum;
-		}
-
-		// add the triangles for this surface
-		rb_surfaceTable[*litSurf->surface](litSurf->surface);
-	}
-
-	// draw the contents of the last shader batch
-	if ( oldShader != NULL )
-		RB_EndSurface();
-
-	backEnd.refdef.floatTime = originalTime;
-
-	// go back to the world modelview matrix
-	Com_Memcpy( vk_world.modelview_transform, backEnd.viewParms.world.modelViewMatrix, 64 );
-
-	vk_set_depthrange( DEPTH_RANGE_NORMAL );
-}
-#endif // USE_PMLIGHT
-
 /*
 =============
 RE_StretchRaw
@@ -1858,7 +1619,6 @@ const void *RB_RotatePic2 ( const void *data )
 	return (const void *)(cmd + 1);
 }
 
-#ifdef USE_PMLIGHT
 /*
 =================
 RB_ShadowRank
@@ -2038,7 +1798,6 @@ void RB_ShadowMapFill( void )
 	orientationr_t	savedWorld;
 	orientationr_t	savedOri;
 	trRefEntity_t	*savedEntity;
-	qboolean		savedDlightPass;
 	float			originalTime;
 	int				slots, count, sunCount, i, slot, face;
 
@@ -2156,20 +1915,6 @@ void RB_ShadowMapFill( void )
 	backEnd.depthPrepass = qtrue;
 	backEnd.shadowPass = qtrue;
 
-	// Off for the length of the sweep, and PUT BACK TO WHAT IT WAS rather than
-	// to true.
-	//
-	// With it on the stage iterator hands the surface to vk_lighting_pass,
-	// which draws the light - and the shadow map wants the geometry, not the
-	// lighting of it. Restoring it to true is what the old code did, and it was
-	// right there: the fill ran inside the lighting pass, where true is what it
-	// had been. From the front of the frame it is a lie - what follows is the
-	// ORDINARY surface loop, and true sends every opaque surface into the
-	// lighting path with tess.light still null, which is a segfault two frames
-	// later in a function whose stack says nothing about this one.
-	savedDlightPass = tess.dlightPass;
-	tess.dlightPass = qfalse;
-
 	vk_end_render_pass();
 	vk_begin_shadow_render_pass();
 
@@ -2221,8 +1966,6 @@ void RB_ShadowMapFill( void )
 		backEnd.sunCascadeCount = sunCount;
 	}
 
-	tess.dlightPass = savedDlightPass;
-
 	vk_end_render_pass();
 	vk_begin_post_blend_render_pass( SCENE_PASS_POST_DEPTH, qfalse );
 	vk.renderPassIndex = RENDER_PASS_MAIN;
@@ -2253,42 +1996,6 @@ void RB_ShadowMapFill( void )
 
 	vk_update_mvp( NULL );
 }
-
-static void RB_LightingPass( void )
-{
-	dlight_t* dl;
-	int	i;
-
-#ifdef USE_VBO
-	//VBO_Flush();
-	//tess.allowVBO = qfalse; // for now
-#endif
-
-	tess.dlightPass = qtrue;
-
-	for (i = 0; i < backEnd.viewParms.num_dlights; i++)
-	{
-		dl = &backEnd.viewParms.dlights[i];
-		if (dl->head)
-		{
-			tess.light = dl;
-
-			// No fill here any more. It used to be one map, filled and consumed
-			// inside this light's turn and overwritten by the next - which was
-			// the piece of luck this renderer was built on and stopped being
-			// true the moment a second path had to share the image. The atlas is
-			// filled once, at the front of the frame, and this light samples
-			// whichever slot it was given; a light that got none draws
-			// unshadowed, exactly as every light past the first did before.
-			RB_RenderLitSurfList(dl);
-		}
-	}
-
-	tess.dlightPass = qfalse;
-
-	backEnd.viewParms.num_dlights = 0;
-}
-#endif
 
 /*
 =============
@@ -2329,43 +2036,13 @@ const void	*RB_DrawSurfs( const void *data ) {
 	// clear the z buffer, set the modelview, etc
 	RB_BeginDrawingView();
 
-#ifdef USE_PMLIGHT
-	// THE SHADOW ATLAS, BEFORE ANY OF THE SCENE IS DRAWN.
-	//
-	// Here rather than inside the lighting pass, which is where it was: on the
-	// path that sums the lights in one fragment shader the light reaches the
-	// frame during the ordinary geometry draw, so an atlas filled after that
-	// draw is an atlas filled too late. The one-pass-per-light path draws its
-	// lights later still and does not mind being handed a finished atlas early.
-	// THE ATLAS FILL, ON ITS OWN, and it is here because record came back at
-	// 1.6 ms on a frame with 345 surfaces in it and 1.7 ms on one with 748.
-	// Halving the scene changed the back end by four per cent, which means
-	// almost all of it is a cost that does not depend on what is in front of
-	// the camera - and a fill of six cube faces for each of r_shadowMapLights
-	// lamps, plus four sun cascades, is the largest thing in the back end with
-	// that shape.
 	{
 		DF3_PROFILE_SCOPE( JP_SHADOWFILL );
 		RB_ShadowMapFill();
 	}
 
-	// AND THE LIGHT BLOCK AGAIN, because the fill is what decides which slot
-	// each light was written to and the block carries that number.
-	//
-	// The uniforms above are written before the atlas exists - they have to be,
-	// because the fill's own draws read the camera and the entity blocks - so
-	// the light block they wrote says every light is unshadowed. Written again
-	// here it says what the fill decided, and it costs one more block in a ring
-	// buffer that holds hundreds.
-	//
-	// This was the whole of why the summed path still drew no shadow after the
-	// atlas was being filled correctly: the picture was right and the number
-	// that points at it was a frame's worth of nothing.
-	// AND THE GRID IS NOT REBUILT FOR IT. Nothing it depends on has changed
-	// since the write above - same lights, same view, same near and far - and
-	// building it again is two milliseconds a frame at the full light count.
-	vk_update_light_constants( &backEnd.refdef, &backEnd.viewParms, qfalse );
-#endif
+	// PBR-59: single SSBO upload + fast CPU AABB cluster build once shadow slots are known.
+	vk_update_light_constants( &backEnd.refdef, &backEnd.viewParms );
 
 #ifdef VK_CUBEMAP
 	if ( backEnd.viewParms.targetCube != nullptr ) 
@@ -2389,14 +2066,6 @@ const void	*RB_DrawSurfs( const void *data ) {
 
 	RB_DrawSun( 0.1f, tr.sunShader );
 	RB_RenderFlares();
-
-#ifdef USE_PMLIGHT
-	// revisit this when implementing gpu dlights
-	if ( backEnd.refdef.numLitSurfs ) {
-		RB_BeginDrawingLitSurfs();
-		RB_LightingPass();
-	}
-#endif
 
 	// draw main system development information (surface outlines, etc)
 	R_DebugGraphics();

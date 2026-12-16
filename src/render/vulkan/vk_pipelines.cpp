@@ -73,7 +73,8 @@ static void vk_create_layout_binding( int binding, VkDescriptorType type,
     if ( is_uniform ) {
         const VkShaderStageFlags uniform_flags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
         vk_push_layout_binding( bind, type, VK_DESC_UNIFORM_CAMERA_BINDING, uniform_flags );
-        vk_push_layout_binding( bind, type, VK_DESC_UNIFORM_LIGHT_BINDING, VK_SHADER_STAGE_FRAGMENT_BIT );
+        // PBR-59: light list + 256-bit cluster masks live in a dynamic SSBO (> 16 KiB UBO ceiling).
+        vk_push_layout_binding( bind, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC, VK_DESC_UNIFORM_LIGHT_BINDING, VK_SHADER_STAGE_FRAGMENT_BIT );
         vk_push_layout_binding( bind, type, VK_DESC_UNIFORM_ENTITY_BINDING, uniform_flags );
         vk_push_layout_binding( bind, type, VK_DESC_UNIFORM_BONES_BINDING, VK_SHADER_STAGE_VERTEX_BIT );
         vk_push_layout_binding( bind, type, VK_DESC_UNIFORM_FOGS_BINDING, VK_SHADER_STAGE_FRAGMENT_BIT );
@@ -131,10 +132,10 @@ void vk_create_descriptor_layout( void )
         pool_size[0].descriptorCount += 1 + ( MAX_DRAWIMAGES * 2 ); // + 1:  brdf-lut | MAX_DRAWIMAGES * (physical + normal)
 
         pool_size[1].type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
-        pool_size[1].descriptorCount = VK_DESC_UNIFORM_COUNT * NUM_COMMAND_BUFFERS;
+        pool_size[1].descriptorCount = ( VK_DESC_UNIFORM_COUNT - 1 ) * NUM_COMMAND_BUFFERS;
 
         pool_size[2].type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC;
-        pool_size[2].descriptorCount = 1;
+        pool_size[2].descriptorCount = 1 + NUM_COMMAND_BUFFERS;
 #ifdef USE_VBO_SS
         pool_size[2].descriptorCount += (MAX_SUB_BSP + 1);
 #endif
@@ -452,16 +453,6 @@ static void vk_push_vertex_input_binding_attribute( const Vk_Pipeline_Def *def )
             vk_push_attr( 1, 1, VK_FORMAT_R8G8B8A8_UNORM );
             //vk_push_attr( 2, 2, VK_FORMAT_R8G8B8A8_UNORM );
             vk_push_attr( 5, 5, VK_FORMAT_R32G32B32A32_SFLOAT );
-            break;
-
-        case TYPE_SINGLE_TEXTURE_LIGHTING:
-        case TYPE_SINGLE_TEXTURE_LIGHTING_LINEAR:
-            vk_push_bind( 0, sizeof( vec4_t ) );					// xyz array
-            vk_push_bind( 1, sizeof( vec2_t ) );					// st0 array
-            vk_push_bind( 2, sizeof( vec4_t ) );					// normals array
-            vk_push_attr( 0, 0, VK_FORMAT_R32G32B32A32_SFLOAT );
-            vk_push_attr( 1, 1, VK_FORMAT_R32G32_SFLOAT );
-            vk_push_attr( 2, 2, VK_FORMAT_R32G32B32A32_SFLOAT );
             break;
 
         case TYPE_MULTI_TEXTURE_MUL2:
@@ -1115,16 +1106,6 @@ VkPipeline vk_create_pipeline( const Vk_Pipeline_Def *def, renderPass_t renderPa
             vs_module = &vk.shaders.refraction_vs[vbo];
             fs_module = &vk.shaders.refraction_fs;
         break;
-        case TYPE_SINGLE_TEXTURE_LIGHTING:
-            vs_module = &vk.shaders.vert.light[0];
-            fs_module = &vk.shaders.frag.light[0][0];
-            break;
-
-        case TYPE_SINGLE_TEXTURE_LIGHTING_LINEAR:
-            vs_module = &vk.shaders.vert.light[0];
-            fs_module = &vk.shaders.frag.light[1][0];
-            break;
-
         case TYPE_SINGLE_TEXTURE_DF:
             state_bits |= GLS_DEPTHMASK_TRUE;
             vs_module = &vk.shaders.vert.gen[0][0][0][0][0][0];    // need compatible fragment shader
@@ -1347,15 +1328,6 @@ VkPipeline vk_create_pipeline( const Vk_Pipeline_Def *def, renderPass_t renderPa
         default: frag_spec_data.color_mode = 0; break;
         case TYPE_COLOR_GREEN: frag_spec_data.color_mode = 1; break;
         case TYPE_COLOR_RED:   frag_spec_data.color_mode = 2; break;
-    }
-
-    // abs lighting
-    switch ( def->shader_type ) {
-        case TYPE_SINGLE_TEXTURE_LIGHTING:
-        case TYPE_SINGLE_TEXTURE_LIGHTING_LINEAR:
-            frag_spec_data.abs_light = def->abs_light ? 1 : 0;
-        default:
-        break;
     }
 
     // multitexture mode
@@ -2782,9 +2754,6 @@ void vk_alloc_persistent_pipelines( void )
         //};
         qboolean polygon_offset[2] = { qfalse, qtrue };
         int i, j, k, m;
-#ifdef USE_PMLIGHT
-		int l;
-#endif
 
         Com_Memset(&def, 0, sizeof(def));
         def.shader_type = TYPE_SINGLE_TEXTURE;
@@ -2844,29 +2813,6 @@ void vk_alloc_persistent_pipelines( void )
                 }
             }
         }
-
-#ifdef USE_PMLIGHT
-        def.state_bits = GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE | GLS_DEPTHFUNC_EQUAL;
-        def.vbo_ghoul2 = qfalse;
-        def.vbo_mdv = qfalse;
-        //def.shader_type = TYPE_SIGNLE_TEXTURE_LIGHTING;
-        for (i = 0; i < 3; i++) { // cullType
-            def.face_culling = (cullType_t)i;
-            for (j = 0; j < 2; j++) { // polygonOffset
-                def.polygon_offset = polygon_offset[j];
-                for (k = 0; k < 2; k++) {
-                    def.fog_stage = k; // fogStage
-                    for (l = 0; l < 2; l++) {
-                        def.abs_light = l;
-                        def.shader_type = TYPE_SINGLE_TEXTURE_LIGHTING;
-                        vk.std_pipeline.dlight_pipelines_x[i][j][k][l] = vk_find_pipeline_ext(0, &def, qfalse);
-                        def.shader_type = TYPE_SINGLE_TEXTURE_LIGHTING_LINEAR;
-                        vk.std_pipeline.dlight1_pipelines_x[i][j][k][l] = vk_find_pipeline_ext(0, &def, qfalse);
-                    }
-                }
-            }
-        }
-#endif // USE_PMLIGHT
     }
 
 	// flare visibility test dot
