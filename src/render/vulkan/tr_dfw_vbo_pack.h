@@ -600,3 +600,52 @@ inline DfwPackedWorldVbo DfwPackWorldVbo( const dfw::World &world,
 
 	return out;
 }
+
+// WLD-05: choose discrete LOD index [0..lodCount-1] for a world cluster based
+// on closest-point distance from viewOrigin to its local AABB.
+// baseDist <= 0 disables distance LOD (always returns 0).
+// Thresholds double each level: LOD 1 at baseDist, LOD 2 at 2*baseDist, etc.
+template <typename LodEntry>
+inline uint32_t DfwSelectClusterLod( const float boundsMin[3],
+									 const float boundsMax[3],
+									 const float viewOrigin[3],
+									 uint32_t lodCount,
+									 const LodEntry *lods,
+									 float baseDist,
+									 int lodBias )
+{
+	if ( lodCount <= 1u || !lods || baseDist <= 0.0f )
+		return 0u;
+
+	float distSq = 0.0f;
+	for ( int a = 0; a < 3; ++a )
+	{
+		float d = 0.0f;
+		if ( viewOrigin[a] < boundsMin[a] )
+			d = boundsMin[a] - viewOrigin[a];
+		else if ( viewOrigin[a] > boundsMax[a] )
+			d = viewOrigin[a] - boundsMax[a];
+		distSq += d * d;
+	}
+	const float dist = std::sqrt( distSq );
+
+	uint32_t selected = 0u;
+	float threshold = baseDist;
+	for ( uint32_t li = 1u; li < lodCount; ++li )
+	{
+		if ( lods[li].numIndexes > 0u && dist >= threshold )
+			selected = li;
+		threshold *= 2.0f;
+	}
+
+	int biased = (int)selected + lodBias;
+	if ( biased < 0 )
+		biased = 0;
+	if ( biased >= (int)lodCount )
+		biased = (int)lodCount - 1;
+	selected = (uint32_t)biased;
+
+	while ( selected > 0u && lods[selected].numIndexes == 0u )
+		--selected;
+	return selected;
+}

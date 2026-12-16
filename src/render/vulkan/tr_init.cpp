@@ -59,6 +59,7 @@ cvar_t	*r_dynamiclight;
 
 cvar_t	*r_lodbias;
 cvar_t	*r_lodscale;
+cvar_t	*r_worldLodDist;
 
 cvar_t	*r_norefresh;
 cvar_t	*r_drawentities;
@@ -1444,6 +1445,7 @@ void R_Register( void )
 		{ &r_singleShader, "r_singleShader", "0", CVAR_CHEAT|CVAR_LATCH, "draw the whole world with one material, so a frame shows geometry rather than art; needs a map reload" },
 		{ &r_lodCurveError, "r_lodCurveError", "250", CVAR_ARCHIVE_ND, "how much error a curved surface may have before it is subdivided further" },
 		{ &r_lodbias, "r_lodbias", "0", CVAR_ARCHIVE_ND, "added to the model detail level chosen; higher means coarser models" },
+		{ &r_worldLodDist, "r_worldLodDist", "4000", CVAR_ARCHIVE_ND, "distance in units where distant world clusters switch to coarser LOD (0 disables)" },
 
 		{ &r_flares, "r_flares", "1", CVAR_ARCHIVE_ND, "0 turns light flares off" },
 		//r_flareSize							= Cvar_Get( "r_flareSize",						"40",						CVAR_ARCHIVE_ND, "" );

@@ -1,10 +1,11 @@
 ---
 id: "WLD-05"
 title: "Грубый LOD дальних кластеров"
-status: pending
+status: completed
 effort: s
 tags: ["wld", "мир"]
 phase: "m02-world-maps"
+completed_at: 2026-12-16
 ---
 
 ## Задача
@@ -22,3 +23,4 @@ phase: "m02-world-maps"
 - РЕШЕНИЕ ВЛАДЕЛЬЦА 24.09 («все предложения принимаются»), разбор docs/DF3/DF3-Optimization-vs-Migration.md: упрощена: генерация офлайн.
 - 08.12: WLD-02 закрыта (офлайн-кластеры и LOD уже генерируются в level_compile.cpp); зависимость переведена на рендер-кластеры WLD-08.
 - 08.12 (СЛОВО ВЛАДЕЛЬЦА 08.12 (ревью M-задач)): сжато до S — оффлайн meshopt_simplify с замком границ уже написан (tools/convert/mesh_opt.cpp:244); остался выбор LOD-диапазона IBO в WLD-08 (~50 LOC) + включение default lodLevels 2..3.
+- 16.12: added DfwSelectClusterLod in tr_dfw_vbo_pack.h + r_worldLodDist (default 4000) and r_lodbias selection in RB_SurfaceDfwCluster, enabled default lodLevels=3 in level_compile.h, covered by TestSelectClusterLod in dfw_vbo_pack_test.

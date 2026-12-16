@@ -26,7 +26,7 @@ namespace df3convert
 
 struct CompileOptions
 {
-	uint32_t lodLevels = 1; // 1 = LOD 0 only; 2..4 = discrete meshopt_simplify LODs
+	uint32_t lodLevels = 3; // 1 = LOD 0 only; 2..4 = discrete meshopt_simplify LODs (WLD-05)
 	bool computeTangents = true;
 	// Angle-threshold normal welding for world/submodel geometry (GEO-02).
 	// Default 45 deg smooths faceted columns/bevels while keeping 90-deg corners sharp.

@@ -233,6 +233,50 @@ void TestAutoSpriteCollapse3x3ToSingleQuad()
 	CHECK( packed.indices.size() == 6u );
 }
 
+void TestSelectClusterLod()
+{
+	const float bMin[3] = { -100.0f, -100.0f, 0.0f };
+	const float bMax[3] = { 100.0f, 100.0f, 200.0f };
+	const DfwClusterLodRange lods[4] = {
+		{ 0u, 300u, 0.0f },
+		{ 300u, 150u, 0.02f },
+		{ 450u, 75u, 0.06f },
+		{ 525u, 36u, 0.12f },
+	};
+
+	// Inside AABB -> dist = 0 -> LOD 0.
+	const float inside[3] = { 0.0f, 0.0f, 50.0f };
+	CHECK( DfwSelectClusterLod( bMin, bMax, inside, 4u, lods, 4000.0f, 0 ) == 0u );
+
+	// Closest-point distance 3999 -> LOD 0; 4000 -> LOD 1; 8000 -> LOD 2; 16000 -> LOD 3.
+	const float justUnder[3] = { 4099.0f, 0.0f, 50.0f };
+	const float atLod1[3] = { 4100.0f, 0.0f, 50.0f };
+	const float atLod2[3] = { 8100.0f, 0.0f, 50.0f };
+	const float atLod3[3] = { 16100.0f, 0.0f, 50.0f };
+	CHECK( DfwSelectClusterLod( bMin, bMax, justUnder, 4u, lods, 4000.0f, 0 ) == 0u );
+	CHECK( DfwSelectClusterLod( bMin, bMax, atLod1, 4u, lods, 4000.0f, 0 ) == 1u );
+	CHECK( DfwSelectClusterLod( bMin, bMax, atLod2, 4u, lods, 4000.0f, 0 ) == 2u );
+	CHECK( DfwSelectClusterLod( bMin, bMax, atLod3, 4u, lods, 4000.0f, 0 ) == 3u );
+
+	// Kill-switch baseDist <= 0 always returns LOD 0 even with positive lodBias.
+	CHECK( DfwSelectClusterLod( bMin, bMax, atLod3, 4u, lods, 0.0f, 2 ) == 0u );
+
+	// Bias shifts and clamps cleanly.
+	CHECK( DfwSelectClusterLod( bMin, bMax, inside, 4u, lods, 4000.0f, 1 ) == 1u );
+	CHECK( DfwSelectClusterLod( bMin, bMax, atLod2, 4u, lods, 4000.0f, -1 ) == 1u );
+	CHECK( DfwSelectClusterLod( bMin, bMax, atLod3, 4u, lods, 4000.0f, 5 ) == 3u );
+
+	// Empty intermediate LOD slot falls back to populated coarser/finer valid LOD.
+	const DfwClusterLodRange sparse[3] = {
+		{ 0u, 300u, 0.0f },
+		{ 300u, 0u, 0.02f },
+		{ 300u, 75u, 0.06f },
+	};
+	CHECK( DfwSelectClusterLod( bMin, bMax, atLod1, 3u, sparse, 4000.0f, 0 ) == 0u );
+	CHECK( DfwSelectClusterLod( bMin, bMax, atLod2, 3u, sparse, 4000.0f, 0 ) == 2u );
+	CHECK( DfwSelectClusterLod( bMin, bMax, inside, 3u, sparse, 4000.0f, 1 ) == 0u );
+}
+
 } // namespace
 
 int main()
@@ -240,6 +284,7 @@ int main()
 	TestOversizedClusterExceedsLegacyTessLimit();
 	TestNonUnitIdentityLightAndNegativeShift();
 	TestAutoSpriteCollapse3x3ToSingleQuad();
+	TestSelectClusterLod();
 
 	if ( gFails == 0 )
 	{

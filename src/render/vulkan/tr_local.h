@@ -2033,6 +2033,7 @@ extern cvar_t	*r_texturebits;			// number of desired texture bits
 
 extern cvar_t	*r_lodbias;				// push/pull LOD transitions
 extern cvar_t	*r_lodscale;
+extern cvar_t	*r_worldLodDist;		// WLD-05: distance in units for world cluster LOD 1 (0 disables)
 
 										// "1" = glDrawElemet tristrips
 										// "2" = glDrawElements triangles

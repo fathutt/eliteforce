@@ -1346,7 +1346,18 @@ void RB_SurfaceDfwCluster( const dfwCluster_t *cl )
 		return;
 
 	const auto &d = *tr.world->dfw;
-	const dfwLodRange_t &lod = cl->lods[0];
+	uint32_t lodIdx = 0u;
+	if ( cl->lodCount > 1u && !cl->collapsedAutoSprite &&
+		 !( tess.shader && tess.shader->isSky ) &&
+		 r_worldLodDist && r_worldLodDist->value > 0.0f )
+	{
+		const int bias = r_lodbias ? r_lodbias->integer : 0;
+		lodIdx = DfwSelectClusterLod( cl->bounds[0], cl->bounds[1],
+									  backEnd.ori.viewOrigin,
+									  cl->lodCount, cl->lods,
+									  r_worldLodDist->value, bias );
+	}
+	const dfwLodRange_t &lod = cl->lods[lodIdx];
 	if ( lod.numIndexes == 0 )
 		return;
 
