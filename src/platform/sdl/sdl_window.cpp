@@ -59,7 +59,6 @@ cvar_t	*r_displayRefresh;
 cvar_t	*r_stencilbits;
 cvar_t	*r_depthbits;
 cvar_t	*r_colorbits;
-cvar_t	*r_ignorehwgamma;
 cvar_t  *r_ext_multisample;
 
 /*
@@ -1086,8 +1085,6 @@ window_t WIN_Init( const windowDesc_t *windowDesc, glconfig_t *glConfig )
 		"depth buffer bits: 16 asks for D16, anything else gives D24" );
 	r_colorbits			= Cvar_Get( "r_colorbits",			"0",		CVAR_ARCHIVE_ND|CVAR_LATCH ,
 		"reported colour depth in bits, 0 means 24" );
-	r_ignorehwgamma		= Cvar_Get( "r_ignorehwgamma",		"0",		CVAR_ARCHIVE_ND|CVAR_LATCH ,
-		"1 never sets a hardware gamma ramp" );
 	// NOT latched, and this is the registration that decides it. A cvar's flags
 	// are the union of every Cvar_Get for that name, so the renderer un-latching
 	// it in tr_init.cpp counts for nothing while this line still latches it: the
@@ -1126,7 +1123,6 @@ window_t WIN_Init( const windowDesc_t *windowDesc, glconfig_t *glConfig )
 		glConfig->depthBits = 24;
 		glConfig->stencilBits = 0;
 		glConfig->maxTextureSize = 2048;
-		glConfig->deviceSupportsGamma = qfalse;
 		glConfig->renderer_string = "DF3 NullRenderer (--null-gpu)";
 
 		IN_Init( screen );
@@ -1151,21 +1147,6 @@ window_t WIN_Init( const windowDesc_t *windowDesc, glconfig_t *glConfig )
 			}
 		}
 	}
-
-	// HARDWARE GAMMA IS GONE FROM SDL, and this is where that has to be said.
-	//
-	// SDL2 had SDL_SetWindowBrightness and SDL_SetWindowGammaRamp; both were
-	// removed in SDL3 because on every modern platform they either did nothing
-	// or changed the gamma of the whole desktop, which is not a thing a game
-	// should be able to do. So the answer to "does this device support gamma"
-	// is now no, always - and it is the honest answer rather than a regression:
-	// the ramp this engine used to set was applied to the desktop on X11 and
-	// ignored on Wayland.
-	//
-	// What the engine does with a no is what it already did on a machine that
-	// said no: r_gamma is applied in the shader, on the frame, which is where
-	// it belongs. See RE_SetColorMappings.
-	glConfig->deviceSupportsGamma = qfalse;
 
 	// This depends on SDL_INIT_VIDEO, hence having it here
 	IN_Init( screen );
@@ -1225,57 +1206,6 @@ void GLimp_EnableLogging( qboolean enable )
 
 void GLimp_LogComment( const char *comment )
 {
-}
-
-void WIN_SetGamma( glconfig_t *glConfig, byte red[256], byte green[256], byte blue[256] )
-{
-	Uint16 table[3][256];
-	int i, j;
-
-	if( !glConfig->deviceSupportsGamma || r_ignorehwgamma->integer > 0 )
-		return;
-
-	for (i = 0; i < 256; i++)
-	{
-		table[0][i] = ( ( ( Uint16 ) red[i] ) << 8 ) | red[i];
-		table[1][i] = ( ( ( Uint16 ) green[i] ) << 8 ) | green[i];
-		table[2][i] = ( ( ( Uint16 ) blue[i] ) << 8 ) | blue[i];
-	}
-
-	// THE WINDOWS 2000 GAMMA CLAMP USED TO BE HERE, and it is gone with the
-	// ramp it was clamping.
-	//
-	// It asked GetVersionEx whether this was NT 5 or newer and, if so, held the
-	// lower half of the ramp down - a restriction that Windows put on ramps
-	// twenty-five years ago. There is no ramp any more: SDL3 removed the call,
-	// deviceSupportsGamma is false, and this function returns above. Keeping a
-	// version check on a deprecated API to condition an unreachable loop is
-	// three kinds of dead at once.
-	//
-	// It also compiled only by accident. GetVersionEx and OSVERSIONINFO come
-	// from windows.h, which nothing here includes - SDL_syswm.h used to drag it
-	// in, and that header went out with SDL2. That is how this file broke the
-	// MSVC build while every local sweep stayed green.
-
-	// enforce constantly increasing
-	for (j = 0; j < 3; j++)
-	{
-		for (i = 1; i < 256; i++)
-		{
-			if (table[j][i] < table[j][i-1])
-				table[j][i] = table[j][i-1];
-		}
-	}
-
-	// AND NOWHERE TO PUT IT. See the note beside deviceSupportsGamma above:
-	// SDL3 has no gamma ramp call, so this function is only ever reached with
-	// deviceSupportsGamma false and returns at the top. The table is still
-	// built because the arithmetic in it - the clamp, the enforced increase - is
-	// the description of what a ramp has to be, and whoever puts gamma back
-	// (through the swapchain's colour space, which is where it belongs) will
-	// want it.
-	Com_DPrintf( "WIN_SetGamma: SDL3 has no hardware gamma ramp; "
-		"r_gamma is applied in the frame instead\n" );
 }
 
 void *WIN_GL_GetProcAddress( const char *proc )

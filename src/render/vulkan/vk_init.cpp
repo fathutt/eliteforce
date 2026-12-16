@@ -996,7 +996,6 @@ void vk_create_window( void ) {
 		if ( glConfig.vidWidth == 0 ) {
 			windowDesc_t windowDesc = { GRAPHICS_API_VULKAN };
 
-			glConfig.deviceSupportsGamma = qfalse;
 			vidWindow = WIN_Init( &windowDesc, &glConfig );
 
 			gls.windowWidth = glConfig.vidWidth;
@@ -1015,11 +1014,7 @@ void vk_create_window( void ) {
 	{
 		windowDesc_t windowDesc = { GRAPHICS_API_VULKAN };
 
-		glConfig.deviceSupportsGamma = qfalse;
 		vidWindow = WIN_Init(&windowDesc, &glConfig);
-
-		if (r_ignorehwgamma->integer)
-			glConfig.deviceSupportsGamma = qfalse;
 
 		gls.windowWidth = glConfig.vidWidth;
 		gls.windowHeight = glConfig.vidHeight;

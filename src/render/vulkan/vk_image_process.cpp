@@ -83,13 +83,6 @@ void R_SetColorMappings( void)
     else if (r_gamma->value > 3.0f) {
         Cvar_Set("r_gamma", "3.0");
     }
-
-    // An IDENTITY ramp, and it is not a leftover. The gamma correction is in
-    // gamma.frag now, so a hardware ramp of any other shape would apply a
-    // second one on top of it - including one this process did not set, left
-    // by whatever ran before.
-    if (glConfig.deviceSupportsGamma)
-        WIN_SetGamma(&glConfig, s_gammatable_linear, s_gammatable_linear, s_gammatable_linear);
 }
 
 // R_LightScaleTexture AND THE INTENSITY TABLE STOOD HERE, AND r_intensity WITH

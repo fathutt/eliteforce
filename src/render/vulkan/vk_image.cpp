@@ -3837,11 +3837,6 @@ void R_InitImages( void )
 {
 	vk_debug("Initialize images \n");
 
-	// initialize linear gamma table before setting color mappings for the first time
-	int i;
-	for ( i = 0; i < 256; i++ )
-		s_gammatable_linear[i] = (unsigned char)i;
-
 	// Whatever was not on disk a moment ago may be now: a pk3 could have been
 	// added, fs_game could have changed. The negative cache is per-init - see
 	// R_ForgetMissingImages.

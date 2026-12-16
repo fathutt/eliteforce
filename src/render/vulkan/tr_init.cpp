@@ -239,7 +239,6 @@ cvar_t	*r_bloom_modulate;
 cvar_t	*r_renderWidth;
 cvar_t	*r_renderHeight;
 cvar_t	*r_renderScale;
-extern cvar_t	*r_ignorehwgamma;
 
 #ifdef HDR_DELUXE_LIGHTMAP
 cvar_t	*r_deluxeMapping;
@@ -1941,10 +1940,6 @@ void R_Register( void )
 		" 3 - linear filtering, stretch to full size\n"
 		" 4 - linear filtering, preserve aspect ratio (black bars on sides)\n",
 			0, 4, qtrue },
-		{ &r_ignorehwgamma, "r_ignorehwgamma", "0", CVAR_ARCHIVE_ND | CVAR_LATCH,
-			"Overrides hardware gamma capabilities",
-			0, 1, qtrue },
-
 
 	/*
 	Ghoul2 Insert Start

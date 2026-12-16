@@ -1,10 +1,11 @@
 ---
 id: "MIG-13"
 title: "Удалить мёртвый код WIN_SetGamma и deviceSupportsGamma (SDR sRGB уже готов)"
-status: pending
+status: completed
 effort: xs
 tags: ["mig", "миграция"]
 phase: "m05-render-core"
+completed_at: 2026-12-16
 ---
 
 ## Задача
@@ -20,3 +21,4 @@ phase: "m05-render-core"
 - ПЕРЕФОРМУЛИРОВАНА 24.09 по ревью 23.09, прежняя формулировка: «Аппаратной гаммы больше нет: доделать через цветовое пространство swapchain»
 - ФАЙЛ 24.09 по ревью 23.09: было «shared/sdl/sdl_window.cpp»
 - 08.12 (СЛОВО ВЛАДЕЛЬЦА 08.12 (ревью M-задач): «достаточно sdr»): сжато до XS (sRGB уже реализован в vk_instance.cpp + gamma.frag; отказались от HDR10 и OpenColorIO).
+- 16.12: удалён мёртвый код аппаратной гаммы (WIN_SetGamma, glConfig.deviceSupportsGamma, s_gammatable_linear, r_ignorehwgamma); вывод sRGB + gamma.frag уже работает штатно.

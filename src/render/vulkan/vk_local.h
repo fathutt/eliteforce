@@ -808,7 +808,6 @@ extern unsigned char s_intensitytable[256];
 // Is that table its own index everywhere - JOB-04. When it is, the pass that
 // applies it has nothing to do, and today it always is.
 extern qboolean s_intensityIdentity;
-extern unsigned char s_gammatable_linear[256];
 
 // Vk_World contains vulkan resources/state requested by the game code.
 // It is reinitialized on a map change.
