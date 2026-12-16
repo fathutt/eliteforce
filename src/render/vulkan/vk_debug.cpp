@@ -265,8 +265,14 @@ Draws triangle outlines for debugging
 */
 void DrawTris( const shaderCommands_t *pInput){
     uint32_t pipeline;
+	const qboolean hasDfwVbo =
+#ifdef USE_VBO
+		( tess.vbo_dfw_world != nullptr && tess.multiDrawPrimitives > 0 ) ? qtrue : qfalse;
+#else
+		qfalse;
+#endif
 
-	if (tess.numIndexes == 0)
+	if ( tess.numIndexes == 0 && !hasDfwVbo )
 		return;
 
 	if (r_fastsky->integer && pInput->shader->isSky)
@@ -276,7 +282,8 @@ void DrawTris( const shaderCommands_t *pInput){
 	//memset(pInput->svars.colors, 255, pInput->numVertexes * 4);
 
 #ifdef USE_VBO
-	if (tess.vbo_world_index) {
+	if ( hasDfwVbo ) {
+		vk_bind_geometry( TESS_XYZ );
 #ifdef USE_PMLIGHT
 		if (tess.dlightPass)
 			pipeline = backEnd.viewParms.portalView == PV_MIRROR ? vk.std_pipeline.tris_mirror_debug_red_pipeline : vk.std_pipeline.tris_debug_red_pipeline;
@@ -325,9 +332,9 @@ void DrawNormals( const shaderCommands_t *input)
 {
 	int		i;
 
-#ifdef USE_VBO	
-	if ( tess.vbo_world_index )
-		return; // must be handled specially
+#ifdef USE_VBO
+	if ( tess.vbo_dfw_world || tess.vbo_model )
+		return;
 #endif
 
 	vk_bind(tr.whiteImage);

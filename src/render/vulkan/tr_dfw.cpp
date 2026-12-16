@@ -9,6 +9,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 */
 
 #include "tr_dfw.h"
+#include "tr_dfw_vbo_pack.h"
 #include "tr_dfl_decode.h"
 #include "asset/dfl.h"
 #include "asset/dfw.h"
@@ -290,8 +291,22 @@ struct dfwRenderData_s
 	// Cluster BVH (world model 0)
 	std::vector<dfw::BvhNode> clusterBvh;
 	std::vector<uint32_t> clusterOrder;
-	// Maps dfw cluster index -> [firstSurface, surfaceCount) in worldData.surfaces
-	std::vector<std::pair<int, int>> clusterSurfRange;
+
+	// Native .dfw clusters (1:1 with w.clusters; model 0..N contiguous) & GPU SoA VBO/IBO (WLD-08)
+	std::vector<dfwCluster_t> clusters;
+	std::vector<srfFlare_t> flares;
+	dfwWorldVbo_t gpuWorldVbo{};
+
+	// Compact CPU arrays indexed directly by global vertex/index IDs for decals
+	// (R_MarkFragments), surface sprites, portal planes, and dynamic shader fallback.
+	std::vector<float> cpuPositions;
+	std::vector<float> cpuNormals;
+	std::vector<float> cpuTangents;
+	std::vector<float> cpuUv0;
+	std::vector<float> cpuUv1;
+	std::vector<float> cpuUv2;
+	std::vector<uint8_t> cpuColors;
+	std::vector<uint32_t> cpuIndices;
 
 	// Area/cluster lookup BVH (replaces R_PointInLeaf for PVS)
 	std::vector<dfw::AreaCell> areaCells;
@@ -311,9 +326,6 @@ struct dfwRenderData_s
 
 namespace
 {
-
-constexpr int kMaxSliceVerts   = SHADER_MAX_VERTEXES - 4;
-constexpr int kMaxSliceIndexes = SHADER_MAX_INDEXES - 6;
 
 bool ResolveBaseName( const char *mapName, std::string &outBase )
 {
@@ -574,285 +586,6 @@ void UploadDflLighting( const std::string &dflPath, uint64_t geometryHash, world
 				  worldData.numGridArrayElements, ( worldData.lightGridDataHdr != nullptr ) ? 1 : 0 );
 }
 
-// Slice one dfw::Cluster (which can have arbitrary NO-95 vertex/index counts)
-// into one or more srfTriangles_t draw slices <= SHADER_MAX_VERTEXES / SHADER_MAX_INDEXES.
-void AppendClusterSlices( const dfw::Cluster &cl,
-						  shader_t *shader,
-						  int fogIndex,
-						  std::vector<msurface_t> &outSurfs )
-{
-	if ( cl.lods.empty() || cl.lods[0].indices.empty() || cl.VertexCount() == 0 )
-		return;
-
-	const auto &srcIndices = cl.lods[0].indices;
-	const uint32_t srcVCount = cl.VertexCount();
-
-	// DEFORM_AUTOSPRITE expects disjoint 4-vertex quads (6 indices each).
-	// Retail BSPs often author lamp glows as 3x3 Bezier patches (9 verts, 24 indices)
-	// which df3migrate bakes into grids. Collapse each connected component into one
-	// clean 4-vertex quad with the same center and diagonal radius so AutospriteDeform
-	// renders exact billboards with zero console spam.
-	bool isAutoSprite = false;
-	if ( shader )
-	{
-		for ( int di = 0; di < shader->numDeforms; ++di )
-		{
-			if ( shader->deforms[di] && shader->deforms[di]->deformation == DEFORM_AUTOSPRITE )
-			{
-				isAutoSprite = true;
-				break;
-			}
-		}
-	}
-	if ( isAutoSprite && ( ( srcVCount & 3u ) != 0u || srcIndices.size() != (size_t)( srcVCount >> 2 ) * 6u ) )
-	{
-		std::vector<uint32_t> parent( srcVCount );
-		for ( uint32_t i = 0; i < srcVCount; ++i )
-			parent[i] = i;
-		auto findRoot = [&]( uint32_t x ) {
-			while ( parent[x] != x )
-			{
-				parent[x] = parent[parent[x]];
-				x = parent[x];
-			}
-			return x;
-		};
-		for ( size_t i = 0; i + 2 < srcIndices.size(); i += 3 )
-		{
-			const uint32_t a = findRoot( srcIndices[i + 0] );
-			const uint32_t b = findRoot( srcIndices[i + 1] );
-			const uint32_t c = findRoot( srcIndices[i + 2] );
-			if ( a != b ) parent[b] = a;
-			if ( a != c ) parent[c] = a;
-		}
-
-		struct CompBox { vec3_t mins, maxs; byte color[4]; bool init = false; };
-		std::unordered_map<uint32_t, CompBox> comps;
-		const bool hasColor = ( cl.attrBits & dfw::kAttrColor ) != 0;
-		for ( uint32_t v = 0; v < srcVCount; ++v )
-		{
-			auto &cb = comps[findRoot( v )];
-			const float *p = &cl.positions[(size_t)v * 3];
-			if ( !cb.init )
-			{
-				ClearBounds( cb.mins, cb.maxs );
-				if ( hasColor )
-					std::memcpy( cb.color, &cl.colors[(size_t)v * 4], 4 );
-				else
-					cb.color[0] = cb.color[1] = cb.color[2] = cb.color[3] = 255;
-				cb.init = true;
-			}
-			AddPointToBounds( p, cb.mins, cb.maxs );
-		}
-
-		const int numSprites = (int)comps.size();
-		if ( numSprites > 0 )
-		{
-			const int nv = numSprites * 4;
-			const int ni = numSprites * 6;
-			auto *tri = (srfTriangles_t *)R_Hunk_Alloc( sizeof( srfTriangles_t ), h_low );
-			tri->surfaceType = SF_TRIANGLES;
-			tri->numVerts = nv;
-			tri->numIndexes = ni;
-			tri->verts = (srfVert_t *)R_Hunk_Alloc( (size_t)nv * sizeof( srfVert_t ), h_low );
-			tri->indexes = (int *)R_Hunk_Alloc( (size_t)ni * sizeof( int ), h_low );
-			ClearBounds( tri->bounds[0], tri->bounds[1] );
-
-			int vi = 0, ii = 0;
-			for ( const auto &kv : comps )
-			{
-				const auto &cb = kv.second;
-				vec3_t mid, ext;
-				for ( int a = 0; a < 3; ++a )
-				{
-					mid[a] = 0.5f * ( cb.mins[a] + cb.maxs[a] );
-					ext[a] = 0.5f * ( cb.maxs[a] - cb.mins[a] );
-				}
-				const float r = std::max( 1.0f, VectorLength( ext ) * 0.70710678f );
-				const float offX[4] = { -r, r, r, -r };
-				const float offY[4] = { -r, -r, r, r };
-				const float u0[4] = { 0.0f, 1.0f, 1.0f, 0.0f };
-				const float v0[4] = { 0.0f, 0.0f, 1.0f, 1.0f };
-				for ( int k = 0; k < 4; ++k )
-				{
-					srfVert_t &dv = tri->verts[vi + k];
-					std::memset( &dv, 0, sizeof( dv ) );
-					dv.xyz[0] = mid[0] + offX[k];
-					dv.xyz[1] = mid[1] + offY[k];
-					dv.xyz[2] = mid[2];
-					dv.normal[2] = 1.0f;
-					dv.st[0] = u0[k];
-					dv.st[1] = v0[k];
-					dv.uv2[0] = u0[k];
-					dv.uv2[1] = v0[k];
-					std::memcpy( dv.color[0], cb.color, 4 );
-					AddPointToBounds( dv.xyz, tri->bounds[0], tri->bounds[1] );
-				}
-				tri->indexes[ii + 0] = vi + 0;
-				tri->indexes[ii + 1] = vi + 1;
-				tri->indexes[ii + 2] = vi + 2;
-				tri->indexes[ii + 3] = vi + 0;
-				tri->indexes[ii + 4] = vi + 2;
-				tri->indexes[ii + 5] = vi + 3;
-				vi += 4;
-				ii += 6;
-			}
-
-			msurface_t ms{};
-			ms.shader = shader;
-			ms.fogIndex = fogIndex;
-			ms.cubemapIndex = 0;
-			ms.cullinfo.type = CULLINFO_BOX;
-			VectorCopy( tri->bounds[0], ms.cullinfo.bounds[0] );
-			VectorCopy( tri->bounds[1], ms.cullinfo.bounds[1] );
-			ms.data = &tri->surfaceType;
-			outSurfs.push_back( ms );
-		}
-		return;
-	}
-
-	const bool hasUv1 = ( cl.attrBits & dfw::kAttrUv1 ) != 0;
-	const bool hasUv2 = ( cl.attrBits & dfw::kAttrUv2 ) != 0;
-	const bool hasColor = ( cl.attrBits & dfw::kAttrColor ) != 0;
-	const bool hasTan = ( cl.attrBits & dfw::kAttrTangent ) != 0;
-
-	std::vector<int> remap( srcVCount, -1 );
-	std::vector<uint32_t> localVerts;
-	std::vector<int> localIndices;
-	localVerts.reserve( kMaxSliceVerts );
-	localIndices.reserve( kMaxSliceIndexes );
-
-	auto flushSlice = [&]() {
-		if ( localIndices.empty() )
-			return;
-		const int nv = (int)localVerts.size();
-		const int ni = (int)localIndices.size();
-
-		auto *tri = (srfTriangles_t *)R_Hunk_Alloc( sizeof( srfTriangles_t ), h_low );
-		tri->surfaceType = SF_TRIANGLES;
-		tri->numVerts = nv;
-		tri->numIndexes = ni;
-		tri->verts = (srfVert_t *)R_Hunk_Alloc( (size_t)nv * sizeof( srfVert_t ), h_low );
-		tri->indexes = (int *)R_Hunk_Alloc( (size_t)ni * sizeof( int ), h_low );
-		std::memcpy( tri->indexes, localIndices.data(), (size_t)ni * sizeof( int ) );
-
-		ClearBounds( tri->bounds[0], tri->bounds[1] );
-		for ( int i = 0; i < nv; ++i )
-		{
-			const uint32_t sv = localVerts[(size_t)i];
-			srfVert_t &dv = tri->verts[i];
-			std::memset( &dv, 0, sizeof( dv ) );
-
-			dv.xyz[0] = cl.positions[(size_t)sv * 3 + 0];
-			dv.xyz[1] = cl.positions[(size_t)sv * 3 + 1];
-			dv.xyz[2] = cl.positions[(size_t)sv * 3 + 2];
-			AddPointToBounds( dv.xyz, tri->bounds[0], tri->bounds[1] );
-
-			dv.normal[0] = cl.normals[(size_t)sv * 3 + 0];
-			dv.normal[1] = cl.normals[(size_t)sv * 3 + 1];
-			dv.normal[2] = cl.normals[(size_t)sv * 3 + 2];
-
-			dv.st[0] = cl.uv0[(size_t)sv * 2 + 0];
-			dv.st[1] = cl.uv0[(size_t)sv * 2 + 1];
-
-			if ( hasUv1 )
-			{
-				dv.lightmap[0][0] = cl.uv1[(size_t)sv * 2 + 0];
-				dv.lightmap[0][1] = cl.uv1[(size_t)sv * 2 + 1];
-			}
-			// FMT-06: populate UV2 directly, falling back to UV1 (or UV0) when bit is unset.
-			if ( hasUv2 )
-			{
-				dv.uv2[0] = cl.uv2[(size_t)sv * 2 + 0];
-				dv.uv2[1] = cl.uv2[(size_t)sv * 2 + 1];
-			}
-			else if ( hasUv1 )
-			{
-				dv.uv2[0] = dv.lightmap[0][0];
-				dv.uv2[1] = dv.lightmap[0][1];
-			}
-			else
-			{
-				dv.uv2[0] = dv.st[0];
-				dv.uv2[1] = dv.st[1];
-			}
-
-#ifdef USE_VK_PBR
-			if ( hasTan )
-			{
-				dv.qtangent[0] = cl.tangents[(size_t)sv * 4 + 0];
-				dv.qtangent[1] = cl.tangents[(size_t)sv * 4 + 1];
-				dv.qtangent[2] = cl.tangents[(size_t)sv * 4 + 2];
-				dv.qtangent[3] = cl.tangents[(size_t)sv * 4 + 3];
-			}
-			else
-			{
-				dv.qtangent[0] = 1.0f;
-				dv.qtangent[3] = 1.0f;
-			}
-			VectorCopy( dv.normal, dv.lightdir );
-			dv.lightdir[3] = 0.0f;
-#endif
-			if ( hasColor )
-			{
-				byte c[4];
-				std::memcpy( c, &cl.colors[(size_t)sv * 4], 4 );
-				R_ColorShiftLightingBytes( c, dv.color[0], qtrue );
-				for ( int k = 1; k < MAXLIGHTMAPS; ++k )
-					std::memcpy( dv.color[k], dv.color[0], 4 );
-			}
-			else
-			{
-				for ( int k = 0; k < MAXLIGHTMAPS; ++k )
-					dv.color[k][0] = dv.color[k][1] = dv.color[k][2] = dv.color[k][3] = 255;
-			}
-
-			remap[sv] = -1;
-		}
-
-		msurface_t ms{};
-		ms.shader = shader;
-		ms.fogIndex = fogIndex;
-		ms.cubemapIndex = 0;
-		ms.cullinfo.type = CULLINFO_BOX;
-		VectorCopy( tri->bounds[0], ms.cullinfo.bounds[0] );
-		VectorCopy( tri->bounds[1], ms.cullinfo.bounds[1] );
-		ms.data = &tri->surfaceType;
-		outSurfs.push_back( ms );
-
-		localVerts.clear();
-		localIndices.clear();
-	};
-
-	for ( size_t i = 0; i + 2 < srcIndices.size(); i += 3 )
-	{
-		const uint32_t triIdx[3] = { srcIndices[i], srcIndices[i + 1], srcIndices[i + 2] };
-		int neededVerts = 0;
-		for ( int k = 0; k < 3; ++k )
-		{
-			if ( remap[triIdx[k]] < 0 )
-				++neededVerts;
-		}
-		if ( (int)localVerts.size() + neededVerts > kMaxSliceVerts ||
-			 (int)localIndices.size() + 3 > kMaxSliceIndexes )
-		{
-			flushSlice();
-		}
-		for ( int k = 0; k < 3; ++k )
-		{
-			int lv = remap[triIdx[k]];
-			if ( lv < 0 )
-			{
-				lv = (int)localVerts.size();
-				remap[triIdx[k]] = lv;
-				localVerts.push_back( triIdx[k] );
-			}
-			localIndices.push_back( lv );
-		}
-	}
-	flushSlice();
-}
-
 } // namespace
 
 void R_FreeDfwWorldData( world_t &worldData )
@@ -899,17 +632,6 @@ qboolean R_TryLoadDfwWorldMap( const char *name, world_t &worldData, int index )
 
 	byte *startMarker = (byte *)R_Hunk_Alloc( 0, h_low );
 
-	// 1. Shaders metadata
-	worldData.numShaders = (int)w.materials.size();
-	worldData.shaders = (dshader_t *)R_Hunk_Alloc( std::max( 1, worldData.numShaders ) * sizeof( dshader_t ), h_low );
-	for ( int i = 0; i < worldData.numShaders; ++i )
-	{
-		Q_strncpyz( worldData.shaders[i].shader, w.materials[(size_t)i].name.c_str(),
-					sizeof( worldData.shaders[i].shader ) );
-		worldData.shaders[i].surfaceFlags = (int)w.materials[(size_t)i].surfaceFlags;
-		worldData.shaders[i].contentFlags = (int)w.materials[(size_t)i].contentFlags;
-	}
-
 	// Allocate heap-owned DFW render data before lighting so lightGrid arrays live here.
 	auto *dfwData = new dfwRenderData_s();
 	dfwData->baseName = baseName;
@@ -917,7 +639,6 @@ qboolean R_TryLoadDfwWorldMap( const char *name, world_t &worldData, int index )
 	dfwData->hasSky = w.hasSky;
 	dfwData->sky = w.sky;
 	dfwData->probes = w.probes;
-	dfwData->clusterSurfRange.assign( w.clusters.size(), { 0, 0 } );
 	worldData.dfw = dfwData;
 
 	// SKY-09: build FMT-03 sky cubemap (explicit 6-face cubemap or HDR gradient
@@ -1010,102 +731,174 @@ qboolean R_TryLoadDfwWorldMap( const char *name, world_t &worldData, int index )
 		}
 	}
 
-	// 4. Surfaces from DFW clusters (grouped per model so bmodels[m].firstSurface is contiguous!)
-	std::vector<msurface_t> builtSurfs;
-	builtSurfs.reserve( w.clusters.size() * 2 + w.flares.size() );
-	std::vector<std::pair<int, int>> modelSurfRange( std::max<size_t>( 1, w.models.size() ), { 0, 0 } );
+	// 4. Resolve shaders per cluster and pack directly into a single GPU SoA VBO + 32-bit IBO (WLD-08).
+	const size_t numClusters = w.clusters.size();
+	std::vector<shader_t *> clusterShaders( numClusters, tr.defaultShader );
+	std::vector<int> clusterFogs( numClusters, 0 );
+	std::vector<uint8_t> clusterAutoSprites( numClusters, 0 );
 
-	for ( size_t mi = 0; mi < w.models.size(); ++mi )
+	for ( size_t clIdx = 0; clIdx < numClusters; ++clIdx )
 	{
-		const auto &mod = w.models[mi];
-		const int mFirst = (int)builtSurfs.size();
-		for ( uint32_t ci = 0; ci < mod.clusterCount; ++ci )
+		const auto &cl = w.clusters[clIdx];
+		const char *matName = ( cl.materialIdx < w.materials.size() )
+								  ? w.materials[cl.materialIdx].name.c_str()
+								  : "default";
+
+		int lmIdx[MAXLIGHTMAPS] = { LIGHTMAP_NONE, LIGHTMAP_NONE, LIGHTMAP_NONE, LIGHTMAP_NONE };
+		byte lmStyles[MAXLIGHTMAPS] = { LS_NONE, LS_NONE, LS_NONE, LS_NONE };
+		byte vStyles[MAXLIGHTMAPS] = { LS_NORMAL, LS_NONE, LS_NONE, LS_NONE };
+		int ln = (int)cl.lightmapNum;
+		if ( ln >= tr.numLightmaps )
+			ln = LIGHTMAP_BY_VERTEX;
+		lmIdx[0] = ln;
+		if ( ln >= 0 )
+			lmStyles[0] = LS_NORMAL;
+		const int *useLm = lmIdx;
+		const byte *useStyles = lmStyles;
+		if ( lmIdx[0] == LIGHTMAP_BY_VERTEX || lmIdx[0] == LIGHTMAP_NONE || r_vertexLight->integer ||
+			 tr.numLightmaps == 0 )
 		{
-			const uint32_t clIdx = mod.firstCluster + ci;
-			const auto &cl = w.clusters[clIdx];
-			const char *matName = ( cl.materialIdx < w.materials.size() )
-									  ? w.materials[cl.materialIdx].name.c_str()
-									  : "default";
-
-			int lmIdx[MAXLIGHTMAPS] = { LIGHTMAP_NONE, LIGHTMAP_NONE, LIGHTMAP_NONE, LIGHTMAP_NONE };
-			byte lmStyles[MAXLIGHTMAPS] = { LS_NONE, LS_NONE, LS_NONE, LS_NONE };
-			byte vStyles[MAXLIGHTMAPS] = { LS_NORMAL, LS_NONE, LS_NONE, LS_NONE };
-			int ln = (int)cl.lightmapNum;
-			if ( ln >= tr.numLightmaps )
-				ln = LIGHTMAP_BY_VERTEX;
-			lmIdx[0] = ln;
-			if ( ln >= 0 )
-				lmStyles[0] = LS_NORMAL;
-			const int *useLm = lmIdx;
-			const byte *useStyles = lmStyles;
-			if ( lmIdx[0] == LIGHTMAP_BY_VERTEX || lmIdx[0] == LIGHTMAP_NONE || r_vertexLight->integer ||
-				 tr.numLightmaps == 0 )
-			{
-				if ( r_vertexLight->integer || tr.numLightmaps == 0 )
-					useLm = lightmapsVertex;
-				useStyles = vStyles;
-			}
-			shader_t *sh = R_FindShader( matName, useLm, useStyles, qtrue );
-			const bool isSkyMat = ( cl.materialIdx < w.materials.size() ) &&
-								  ( ( w.materials[cl.materialIdx].surfaceFlags & SURF_SKY ) != 0 );
-			if ( isSkyMat && dfwData->hasSky && !sh->isSky && tr.dfwSkyShader != nullptr )
-			{
-				// SKY-09: FMT-03 map defines sky in SKY_ chunk without legacy skyParms.
-				sh = tr.dfwSkyShader;
-			}
-			if ( r_liquids->integer && !sh->liquidOverridden && sh->liquidType == LIQUID_NONE &&
-				 cl.materialIdx < w.materials.size() )
-			{
-				const uint32_t cf = w.materials[cl.materialIdx].contentFlags;
-				if ( cf & CONTENTS_LAVA )
-					sh->liquidType = LIQUID_LAVA;
-				else if ( cf & CONTENTS_SLIME )
-					sh->liquidType = LIQUID_SLIME;
-				else if ( cf & CONTENTS_WATER )
-					sh->liquidType = LIQUID_WATER;
-				if ( sh->liquidType != LIQUID_NONE && ( !sh->hasLiquidParams || !sh->liquidParams.hasOverrides ) ) {
-					sh->liquidParams = df3::dfm::DefaultLiquidParams( R_ToDfmLiquidKind( sh->liquidType ) );
-					sh->hasLiquidParams = qtrue;
-				}
-			}
-			if ( sh->defaultShader )
-				sh = tr.defaultShader;
-			const int fogIdx = ( cl.fogNum >= 0 && cl.fogNum < (int)w.fogs.size() ) ? ( cl.fogNum + 1 ) : 0;
-
-			const int cFirst = (int)builtSurfs.size();
-			AppendClusterSlices( cl, sh, fogIdx, builtSurfs );
-			dfwData->clusterSurfRange[clIdx] = { cFirst, (int)builtSurfs.size() - cFirst };
+			if ( r_vertexLight->integer || tr.numLightmaps == 0 )
+				useLm = lightmapsVertex;
+			useStyles = vStyles;
 		}
-		if ( mi == 0 )
+		shader_t *sh = R_FindShader( matName, useLm, useStyles, qtrue );
+		const bool isSkyMat = ( cl.materialIdx < w.materials.size() ) &&
+							  ( ( w.materials[cl.materialIdx].surfaceFlags & SURF_SKY ) != 0 );
+		if ( isSkyMat && dfwData->hasSky && !sh->isSky && tr.dfwSkyShader != nullptr )
 		{
-			// Append flares to world model 0
-			for ( const auto &fl : w.flares )
-			{
-				auto *sf = (srfFlare_t *)R_Hunk_Alloc( sizeof( srfFlare_t ), h_low );
-				sf->surfaceType = SF_FLARE;
-				VectorCopy( fl.origin, sf->origin );
-				VectorCopy( fl.normal, sf->normal );
-				VectorCopy( fl.color, sf->color );
-				const char *matName = ( fl.materialIdx < w.materials.size() )
-										  ? w.materials[fl.materialIdx].name.c_str()
-										  : "default";
-				msurface_t ms{};
-				ms.shader = R_FindShader( matName, lightmapsNone, stylesDefault, qtrue );
-				ms.fogIndex = ( fl.fogNum >= 0 && fl.fogNum < (int)w.fogs.size() ) ? ( fl.fogNum + 1 ) : 0;
-				ms.data = &sf->surfaceType;
-				builtSurfs.push_back( ms );
+			// SKY-09: FMT-03 map defines sky in SKY_ chunk without legacy skyParms.
+			sh = tr.dfwSkyShader;
+		}
+		if ( r_liquids->integer && !sh->liquidOverridden && sh->liquidType == LIQUID_NONE &&
+			 cl.materialIdx < w.materials.size() )
+		{
+			const uint32_t cf = w.materials[cl.materialIdx].contentFlags;
+			if ( cf & CONTENTS_LAVA )
+				sh->liquidType = LIQUID_LAVA;
+			else if ( cf & CONTENTS_SLIME )
+				sh->liquidType = LIQUID_SLIME;
+			else if ( cf & CONTENTS_WATER )
+				sh->liquidType = LIQUID_WATER;
+			if ( sh->liquidType != LIQUID_NONE && ( !sh->hasLiquidParams || !sh->liquidParams.hasOverrides ) ) {
+				sh->liquidParams = df3::dfm::DefaultLiquidParams( R_ToDfmLiquidKind( sh->liquidType ) );
+				sh->hasLiquidParams = qtrue;
 			}
 		}
-		modelSurfRange[mi] = { mFirst, (int)builtSurfs.size() - mFirst };
+		if ( sh->defaultShader )
+			sh = tr.defaultShader;
+
+		clusterShaders[clIdx] = sh;
+		clusterFogs[clIdx] = ( cl.fogNum >= 0 && cl.fogNum < (int)w.fogs.size() ) ? ( cl.fogNum + 1 ) : 0;
+
+		for ( int di = 0; di < sh->numDeforms; ++di )
+		{
+			if ( sh->deforms[di] && sh->deforms[di]->deformation == DEFORM_AUTOSPRITE )
+			{
+				clusterAutoSprites[clIdx] = 1;
+				break;
+			}
+		}
 	}
 
-	worldData.numsurfaces = (int)builtSurfs.size();
-	worldData.surfaces = (msurface_t *)R_Hunk_Alloc( std::max( 1, worldData.numsurfaces ) * sizeof( msurface_t ), h_low );
-	if ( !builtSurfs.empty() )
-		std::memcpy( worldData.surfaces, builtSurfs.data(), builtSurfs.size() * sizeof( msurface_t ) );
+	const int colorShiftExp = r_mapOverBrightBits->integer - tr.overbrightBits;
+	DfwPackedWorldVbo packed = DfwPackWorldVbo( w, clusterAutoSprites, colorShiftExp, (uint8_t)tr.identityLightByte );
+
+	// Store compact CPU streams for decals, surface sprites, portals, and dynamic shader streaming.
+	dfwData->cpuPositions = std::move( packed.cpuPositions );
+	dfwData->cpuNormals = std::move( packed.cpuNormals );
+	dfwData->cpuTangents = std::move( packed.cpuTangents );
+	dfwData->cpuUv0 = std::move( packed.cpuUv0 );
+	dfwData->cpuUv1 = std::move( packed.cpuUv1 );
+	dfwData->cpuUv2 = std::move( packed.cpuUv2 );
+	dfwData->cpuColors = std::move( packed.cpuColors );
+	dfwData->cpuIndices = std::move( packed.indices );
+
+	// Upload single device-local SoA VBO and 32-bit IBO directly from packed .dfw geometry.
+	std::memset( &dfwData->gpuWorldVbo, 0, sizeof( dfwData->gpuWorldVbo ) );
+	dfwData->gpuWorldVbo.totalVertices = packed.layout.totalVertices;
+	dfwData->gpuWorldVbo.xyzOffset = packed.layout.xyzOffset;
+	dfwData->gpuWorldVbo.normalOffset = packed.layout.normalOffset;
+	dfwData->gpuWorldVbo.tangentOffset = packed.layout.tangentOffset;
+	dfwData->gpuWorldVbo.lightdirOffset = packed.layout.lightdirOffset;
+	dfwData->gpuWorldVbo.uv0Offset = packed.layout.uv0Offset;
+	dfwData->gpuWorldVbo.uv1Offset = packed.layout.uv1Offset;
+	dfwData->gpuWorldVbo.uv2Offset = packed.layout.uv2Offset;
+	dfwData->gpuWorldVbo.colorExactOffset = packed.layout.colorExactOffset;
+	dfwData->gpuWorldVbo.colorExactOpaqueOffset = packed.layout.colorExactOpaqueOffset;
+	dfwData->gpuWorldVbo.colorVertexOffset = packed.layout.colorVertexOffset;
+	dfwData->gpuWorldVbo.colorVertexOpaqueOffset = packed.layout.colorVertexOpaqueOffset;
+	dfwData->gpuWorldVbo.colorWhiteOffset = packed.layout.colorWhiteOffset;
+	dfwData->gpuWorldVbo.colorIdentityOffset = packed.layout.colorIdentityOffset;
+
+#ifdef USE_VBO
+	if ( !packed.vertexBytes.empty() && !dfwData->cpuIndices.empty() &&
+		 packed.vertexBytes.size() <= (size_t)INT_MAX &&
+		 dfwData->cpuIndices.size() * sizeof( uint32_t ) <= (size_t)INT_MAX )
+	{
+		dfwData->gpuWorldVbo.vbo = R_CreateVBO(
+			va( "dfw_world_%s", baseName.c_str() ),
+			packed.vertexBytes.data(),
+			(int)packed.vertexBytes.size() );
+		dfwData->gpuWorldVbo.ibo = R_CreateIBO(
+			va( "dfw_world_%s", baseName.c_str() ),
+			reinterpret_cast<const byte *>( dfwData->cpuIndices.data() ),
+			(int)( dfwData->cpuIndices.size() * sizeof( uint32_t ) ) );
+	}
+#endif
+
+	// Build native dfwCluster_t array (1:1 with w.clusters; zero legacy msurface_t/srfTriangles_t).
+	dfwData->clusters.resize( numClusters );
+	for ( size_t clIdx = 0; clIdx < numClusters; ++clIdx )
+	{
+		const auto &srcCl = w.clusters[clIdx];
+		const auto &pm = packed.clusters[clIdx];
+		dfwCluster_t &dst = dfwData->clusters[clIdx];
+		std::memset( &dst, 0, sizeof( dst ) );
+		dst.surfaceType = SF_DFW_CLUSTER;
+		dst.clusterIndex = (uint32_t)clIdx;
+		dst.baseVertex = pm.baseVertex;
+		dst.numVertices = pm.numVertices;
+		dst.lodCount = std::min<uint32_t>( pm.lodCount, DFW_CLUSTER_MAX_LODS );
+		for ( uint32_t li = 0; li < dst.lodCount; ++li )
+		{
+			dst.lods[li].firstIndex = pm.lods[li].firstIndex;
+			dst.lods[li].numIndexes = pm.lods[li].numIndexes;
+			dst.lods[li].maxError = pm.lods[li].maxError;
+		}
+		dst.surfaceFlags = srcCl.surfaceFlags;
+		if ( srcCl.materialIdx < w.materials.size() )
+			dst.surfaceFlags |= w.materials[srcCl.materialIdx].surfaceFlags;
+		dst.collapsedAutoSprite = pm.collapsedAutoSprite ? qtrue : qfalse;
+		dst.shader = clusterShaders[clIdx];
+		dst.fogIndex = clusterFogs[clIdx];
+		dst.cubemapIndex = 0;
+		VectorCopy( pm.boundsMin, dst.bounds[0] );
+		VectorCopy( pm.boundsMax, dst.bounds[1] );
+	}
+
+	// Preserve optional world flares on dfwData.
+	dfwData->flares.reserve( w.flares.size() );
+	for ( const auto &fl : w.flares )
+	{
+		srfFlare_t sf{};
+		sf.surfaceType = SF_FLARE;
+		VectorCopy( fl.origin, sf.origin );
+		VectorCopy( fl.normal, sf.normal );
+		VectorCopy( fl.color, sf.color );
+		const char *matName = ( fl.materialIdx < w.materials.size() )
+								  ? w.materials[fl.materialIdx].name.c_str()
+								  : "default";
+		sf.shader = R_FindShader( matName, lightmapsNone, stylesDefault, qtrue );
+		dfwData->flares.push_back( sf );
+	}
+
+	worldData.clusters = dfwData->clusters.empty() ? nullptr : dfwData->clusters.data();
+	worldData.numWorldClusters = (int)dfwData->clusters.size();
 
 	// 5. Submodels (*0..*N)
 	const int numModels = std::max( 1, (int)w.models.size() );
+	worldData.numBModels = numModels;
 	worldData.bmodels = (bmodel_t *)R_Hunk_Alloc( (size_t)numModels * sizeof( bmodel_t ), h_low );
 	for ( int i = 0; i < numModels; ++i )
 	{
@@ -1128,10 +921,15 @@ qboolean R_TryLoadDfwWorldMap( const char *name, world_t &worldData, int index )
 		{
 			VectorCopy( w.models[(size_t)i].mins, bm->bounds[0] );
 			VectorCopy( w.models[(size_t)i].maxs, bm->bounds[1] );
+			bm->firstCluster = (int)w.models[(size_t)i].firstCluster;
+			bm->numClusters = (int)w.models[(size_t)i].clusterCount;
+		}
+		else
+		{
+			bm->firstCluster = 0;
+			bm->numClusters = 0;
 		}
 		CModelCache->InsertModelHandle( model->name, model->index );
-		bm->firstSurface = worldData.surfaces + modelSurfRange[(size_t)i].first;
-		bm->numSurfaces = modelSurfRange[(size_t)i].second;
 	}
 
 	// 6. Visibility
@@ -1253,8 +1051,9 @@ qboolean R_TryLoadDfwWorldMap( const char *name, world_t &worldData, int index )
 		tr.worldEntity.lightingCalculated = qtrue;
 	}
 
-	CL_RefPrintf( PRINT_ALL, "R_LoadWorldMap: loaded %s (clusters=%u surfs=%i models=%i, 0 runtime patch tess)\n",
-				  dfwPath.c_str(), (unsigned)w.clusters.size(), worldData.numsurfaces, numModels );
+	CL_RefPrintf( PRINT_ALL, "R_LoadWorldMap: loaded %s (clusters=%u verts=%u indices=%u models=%i, direct GPU SoA VBO)\n",
+				  dfwPath.c_str(), (unsigned)w.clusters.size(), (unsigned)dfwData->gpuWorldVbo.totalVertices,
+				  (unsigned)dfwData->cpuIndices.size(), numModels );
 #ifdef USE_VK_PBR
 	R_ReportMaterialMaps();
 #endif
@@ -1420,17 +1219,297 @@ int R_DfwPointCluster( const world_t *world, const vec3_t p )
 	return bestCluster;
 }
 
-void R_DfwAddWorldSurfaces( world_t *world, void (*addSurfFn)( msurface_t *surf ) )
+static qboolean R_DfwCanUseWorldVbo( const shader_t *shader, const trRefEntity_t *ent )
+{
+	if ( !shader || shader->isSky || shader->backdropCube || shader->numDeforms > 0 )
+		return qfalse;
+
+	if ( ent && ( ent->e.renderfx & ( RF_DISINTEGRATE1 | RF_DISINTEGRATE2 | RF_RGB_TINT | RF_FORCE_ENT_ALPHA ) ) )
+		return qfalse;
+
+	int activeStages = 0;
+	for ( int i = 0; i < shader->numUnfoggedPasses; ++i )
+	{
+		const shaderStage_t *stage = shader->stages[i];
+		if ( !stage || !stage->active )
+			break;
+		if ( stage->ss && stage->ss->type )
+			continue;
+		if ( stage->depthFragment )
+			return qfalse;
+
+		++activeStages;
+		for ( uint32_t b = 0; b < stage->numTexBundles; ++b )
+		{
+			const textureBundle_t &bnd = stage->bundle[b];
+			if ( bnd.image[0] == NULL )
+				continue;
+			if ( bnd.numTexMods > 0 )
+				return qfalse;
+			if ( bnd.adjustColorsForFog != ACFF_NONE )
+				return qfalse;
+
+			switch ( bnd.tcGen )
+			{
+			case TCGEN_BAD:
+			case TCGEN_TEXTURE:
+			case TCGEN_LIGHTMAP:
+			case TCGEN_UV2:
+				break;
+			case TCGEN_ENVIRONMENT_MAPPED:
+				if ( !( b == 0 && ( stage->tessFlags & TESS_ENV ) ) )
+					return qfalse;
+				break;
+			default:
+				return qfalse;
+			}
+
+			switch ( bnd.rgbGen )
+			{
+			case CGEN_BAD:
+			case CGEN_IDENTITY:
+			case CGEN_IDENTITY_LIGHTING:
+			case CGEN_EXACT_VERTEX:
+			case CGEN_VERTEX:
+				break;
+			default:
+				return qfalse;
+			}
+
+			switch ( bnd.alphaGen )
+			{
+			case AGEN_IDENTITY:
+			case AGEN_SKIP:
+				break;
+			case AGEN_VERTEX:
+				if ( bnd.rgbGen != CGEN_EXACT_VERTEX && bnd.rgbGen != CGEN_VERTEX )
+					return qfalse;
+				break;
+			default:
+				return qfalse;
+			}
+		}
+	}
+
+	return ( activeStages > 0 ) ? qtrue : qfalse;
+}
+
+static inline void DfwWriteCpuVertexToTess( const dfwRenderData_s &d, uint32_t gVert, int dstVert )
+{
+	const float *p = &d.cpuPositions[(size_t)gVert * 3];
+	const float *n = &d.cpuNormals[(size_t)gVert * 3];
+	const float *t = &d.cpuTangents[(size_t)gVert * 4];
+	const float *u0 = &d.cpuUv0[(size_t)gVert * 2];
+	const float *u1 = &d.cpuUv1[(size_t)gVert * 2];
+	const float *u2 = &d.cpuUv2[(size_t)gVert * 2];
+	const uint8_t *c = &d.cpuColors[(size_t)gVert * 4];
+
+	tess.xyz[dstVert][0] = p[0];
+	tess.xyz[dstVert][1] = p[1];
+	tess.xyz[dstVert][2] = p[2];
+	tess.xyz[dstVert][3] = 1.0f;
+
+	tess.normal[dstVert][0] = n[0];
+	tess.normal[dstVert][1] = n[1];
+	tess.normal[dstVert][2] = n[2];
+	tess.normal[dstVert][3] = 0.0f;
+
+#ifdef USE_VK_PBR
+	tess.qtangent[dstVert][0] = t[0];
+	tess.qtangent[dstVert][1] = t[1];
+	tess.qtangent[dstVert][2] = t[2];
+	tess.qtangent[dstVert][3] = t[3];
+	tess.lightdir[dstVert][0] = n[0];
+	tess.lightdir[dstVert][1] = n[1];
+	tess.lightdir[dstVert][2] = n[2];
+	tess.lightdir[dstVert][3] = 0.0f;
+#else
+	(void)t;
+#endif
+
+	tess.texCoords[0][dstVert][0] = u0[0];
+	tess.texCoords[0][dstVert][1] = u0[1];
+	tess.texCoords[1][dstVert][0] = u1[0];
+	tess.texCoords[1][dstVert][1] = u1[1];
+	tess.texCoords[MAXLIGHTMAPS + 1][dstVert][0] = u2[0];
+	tess.texCoords[MAXLIGHTMAPS + 1][dstVert][1] = u2[1];
+
+	tess.vertexColors[dstVert][0] = c[0];
+	tess.vertexColors[dstVert][1] = c[1];
+	tess.vertexColors[dstVert][2] = c[2];
+	tess.vertexColors[dstVert][3] = c[3];
+}
+
+void RB_SurfaceDfwCluster( const dfwCluster_t *cl )
+{
+	if ( !cl || !tr.world || !tr.world->dfw || cl->lodCount == 0 )
+		return;
+
+	const auto &d = *tr.world->dfw;
+	const dfwLodRange_t &lod = cl->lods[0];
+	if ( lod.numIndexes == 0 )
+		return;
+
+#ifdef USE_VBO
+	if ( tess.shader && tess.shader->isSky && tess.allowVBO )
+	{
+		if ( tess.numVertexes > 0 || tess.vbo_model != nullptr )
+			VBO_Flush();
+		tess.surfType = SF_DFW_CLUSTER;
+		tess.vbo_dfw_world = &d.gpuWorldVbo;
+		tess.ibo_model = d.gpuWorldVbo.ibo;
+		if ( tess.multiDrawPrimitives == 0 )
+		{
+			tess.multiDrawFirstIndex[0] = (glIndex_t *)(uintptr_t)lod.firstIndex;
+			tess.multiDrawNumIndexes[0] = (GLsizei)lod.numIndexes;
+			tess.multiDrawPrimitives = 1;
+		}
+		return;
+	}
+
+	if ( vk.vboWorldActive && tess.allowVBO && !r_shownormals->integer &&
+		 d.gpuWorldVbo.vbo != nullptr && d.gpuWorldVbo.ibo != nullptr &&
+		 R_DfwCanUseWorldVbo( tess.shader, backEnd.currentEntity ) )
+	{
+		if ( tess.numVertexes > 0 )
+		{
+			RB_EndSurface();
+			RB_BeginSurface( tess.shader, tess.fogNum, tess.cubemapIndex );
+		}
+		else if ( tess.vbo_model != nullptr )
+		{
+			VBO_Flush();
+		}
+		else if ( tess.multiDrawPrimitives >= MAX_MULTIDRAW_PRIMITIVES )
+		{
+			RB_EndSurface();
+			RB_BeginSurface( tess.shader, tess.fogNum, tess.cubemapIndex );
+		}
+
+		tess.surfType = SF_DFW_CLUSTER;
+		tess.vbo_dfw_world = &d.gpuWorldVbo;
+		tess.ibo_model = d.gpuWorldVbo.ibo;
+		const int n = tess.multiDrawPrimitives++;
+		tess.multiDrawFirstIndex[n] = (glIndex_t *)(uintptr_t)lod.firstIndex;
+		tess.multiDrawNumIndexes[n] = (GLsizei)lod.numIndexes;
+		return;
+	}
+
+	VBO_Flush();
+#endif
+
+	// Streaming CPU fallback (dynamic world shaders, DEFORM_AUTOSPRITE, backdropCube,
+	// r_vbo 0, r_shownormals 1, or SurfIsOffscreen). Never hits SHADER_MAX_VERTEXES.
+	tess.surfType = SF_DFW_CLUSTER;
+	const uint32_t nv = cl->numVertices;
+	const uint32_t ni = lod.numIndexes;
+	const uint32_t *srcIdx = d.cpuIndices.data() + lod.firstIndex;
+
+	if ( cl->collapsedAutoSprite && ( nv & 3u ) == 0u && ni == ( nv >> 2 ) * 6u )
+	{
+		const uint32_t numQuads = nv >> 2;
+		for ( uint32_t q = 0; q < numQuads; ++q )
+		{
+			RB_CHECKOVERFLOW( 4, 6 );
+			const int baseOut = tess.numVertexes;
+			const int baseIdx = tess.numIndexes;
+			const uint32_t gBase = cl->baseVertex + q * 4u;
+			for ( uint32_t k = 0; k < 4; ++k )
+				DfwWriteCpuVertexToTess( d, gBase + k, baseOut + (int)k );
+			tess.indexes[baseIdx + 0] = baseOut + 0;
+			tess.indexes[baseIdx + 1] = baseOut + 1;
+			tess.indexes[baseIdx + 2] = baseOut + 2;
+			tess.indexes[baseIdx + 3] = baseOut + 0;
+			tess.indexes[baseIdx + 4] = baseOut + 2;
+			tess.indexes[baseIdx + 5] = baseOut + 3;
+			tess.numVertexes += 4;
+			tess.numIndexes += 6;
+		}
+		return;
+	}
+
+	if ( nv < (uint32_t)( SHADER_MAX_VERTEXES - 1 ) && ni < (uint32_t)( SHADER_MAX_INDEXES - 1 ) )
+	{
+		RB_CHECKOVERFLOW( (int)nv, (int)ni );
+		const int baseOut = tess.numVertexes;
+		const int baseIdx = tess.numIndexes;
+		for ( uint32_t v = 0; v < nv; ++v )
+			DfwWriteCpuVertexToTess( d, cl->baseVertex + v, baseOut + (int)v );
+		for ( uint32_t k = 0; k < ni; ++k )
+			tess.indexes[baseIdx + (int)k] = (glIndex_t)( baseOut + (int)( srcIdx[k] - cl->baseVertex ) );
+		tess.numVertexes += (int)nv;
+		tess.numIndexes += (int)ni;
+		return;
+	}
+
+	// Oversized dynamic cluster: stream triangle-by-triangle with automatic batch flushes.
+	for ( uint32_t k = 0; k + 2 < ni; k += 3 )
+	{
+		RB_CHECKOVERFLOW( 3, 3 );
+		const int baseOut = tess.numVertexes;
+		const int baseIdx = tess.numIndexes;
+		DfwWriteCpuVertexToTess( d, srcIdx[k + 0], baseOut + 0 );
+		DfwWriteCpuVertexToTess( d, srcIdx[k + 1], baseOut + 1 );
+		DfwWriteCpuVertexToTess( d, srcIdx[k + 2], baseOut + 2 );
+		tess.indexes[baseIdx + 0] = baseOut + 0;
+		tess.indexes[baseIdx + 1] = baseOut + 1;
+		tess.indexes[baseIdx + 2] = baseOut + 2;
+		tess.numVertexes += 3;
+		tess.numIndexes += 3;
+	}
+}
+
+qboolean R_DfwPlaneForCluster( const dfwCluster_t *cl, cplane_t *plane )
+{
+	if ( !cl || !plane || !tr.world || !tr.world->dfw || cl->lodCount == 0 || cl->lods[0].numIndexes < 3 )
+		return qfalse;
+	const auto &d = *tr.world->dfw;
+	const uint32_t *idx = d.cpuIndices.data() + cl->lods[0].firstIndex;
+	const float *v0 = &d.cpuPositions[(size_t)idx[0] * 3];
+	const float *v1 = &d.cpuPositions[(size_t)idx[1] * 3];
+	const float *v2 = &d.cpuPositions[(size_t)idx[2] * 3];
+	vec4_t plane4;
+	PlaneFromPoints( plane4, v0, v1, v2 );
+	VectorCopy( plane4, plane->normal );
+	plane->dist = plane4[3];
+	return qtrue;
+}
+
+qboolean R_DfwGetClusterCpuView( const world_t &worldData, const dfwCluster_t *cl, dfwClusterCpuView_t *out )
+{
+	if ( !worldData.dfw || !cl || !out || cl->lodCount == 0 || cl->lods[0].numIndexes == 0 )
+		return qfalse;
+	const auto &d = *worldData.dfw;
+	out->positions = d.cpuPositions.data();
+	out->normals = d.cpuNormals.data();
+	out->uv1 = d.cpuUv1.data();
+	out->colors = d.cpuColors.data();
+	out->indices = d.cpuIndices.data();
+	out->totalVertices = d.gpuWorldVbo.totalVertices;
+	out->firstIndex = cl->lods[0].firstIndex;
+	out->numIndexes = cl->lods[0].numIndexes;
+	return qtrue;
+}
+
+void R_DfwAddWorldSurfaces( world_t *world, void (*addClusterFn)( dfwCluster_t *cl ) )
 {
 	if ( !world || !world->dfw )
 		return;
-	const auto &d = *world->dfw;
+	auto &d = *world->dfw;
 	if ( d.clusterBvh.empty() )
 	{
-		// Fallback: iterate model 0 surfaces directly.
-		const bmodel_t &m0 = world->bmodels[0];
-		for ( int i = 0; i < m0.numSurfaces; ++i )
-			addSurfFn( &m0.firstSurface[i] );
+		// Fallback: iterate model 0 clusters directly.
+		if ( world->numBModels > 0 && world->bmodels )
+		{
+			const bmodel_t &m0 = world->bmodels[0];
+			for ( int i = 0; i < m0.numClusters; ++i )
+			{
+				dfwCluster_t *cl = &d.clusters[(size_t)( m0.firstCluster + i )];
+				AddPointToBounds( cl->bounds[0], tr.viewParms.visBounds[0], tr.viewParms.visBounds[1] );
+				AddPointToBounds( cl->bounds[1], tr.viewParms.visBounds[0], tr.viewParms.visBounds[1] );
+				addClusterFn( cl );
+			}
+		}
 		return;
 	}
 
@@ -1459,7 +1538,7 @@ void R_DfwAddWorldSurfaces( world_t *world, void (*addSurfFn)( msurface_t *surf 
 			for ( uint32_t i = 0; i < count; ++i )
 			{
 				const uint32_t clIdx = d.clusterOrder[first + i];
-				if ( clIdx >= d.clusterSurfRange.size() )
+				if ( clIdx >= d.clusters.size() )
 					continue;
 				if ( vis != nullptr && clIdx < d.clusterVisRange.size() )
 				{
@@ -1484,14 +1563,10 @@ void R_DfwAddWorldSurfaces( world_t *world, void (*addSurfFn)( msurface_t *surf 
 							continue;
 					}
 				}
-				const auto range = d.clusterSurfRange[clIdx];
-				for ( int s = 0; s < range.second; ++s )
-				{
-					msurface_t *ms = &world->surfaces[range.first + s];
-					AddPointToBounds( ms->cullinfo.bounds[0], tr.viewParms.visBounds[0], tr.viewParms.visBounds[1] );
-					AddPointToBounds( ms->cullinfo.bounds[1], tr.viewParms.visBounds[0], tr.viewParms.visBounds[1] );
-					addSurfFn( ms );
-				}
+				dfwCluster_t *cl = &d.clusters[clIdx];
+				AddPointToBounds( cl->bounds[0], tr.viewParms.visBounds[0], tr.viewParms.visBounds[1] );
+				AddPointToBounds( cl->bounds[1], tr.viewParms.visBounds[0], tr.viewParms.visBounds[1] );
+				addClusterFn( cl );
 			}
 		}
 		else if ( sp + 2 <= 128 )
@@ -1502,11 +1577,11 @@ void R_DfwAddWorldSurfaces( world_t *world, void (*addSurfFn)( msurface_t *surf 
 	}
 }
 
-void R_DfwCollectLightSurfaces( world_t *world, const dlight_t *dl, void (*addLitFn)( msurface_t *surf ) )
+void R_DfwCollectLightSurfaces( world_t *world, const dlight_t *dl, void (*addLitFn)( dfwCluster_t *cl ) )
 {
 	if ( !world || !world->dfw || !dl || world->dfw->clusterBvh.empty() )
 		return;
-	const auto &d = *world->dfw;
+	auto &d = *world->dfw;
 	uint32_t stack[128];
 	uint32_t sp = 0;
 	stack[sp++] = 0;
@@ -1522,11 +1597,8 @@ void R_DfwCollectLightSurfaces( world_t *world, const dlight_t *dl, void (*addLi
 			for ( uint32_t i = 0; i < count; ++i )
 			{
 				const uint32_t clIdx = d.clusterOrder[first + i];
-				if ( clIdx >= d.clusterSurfRange.size() )
-					continue;
-				const auto range = d.clusterSurfRange[clIdx];
-				for ( int s = 0; s < range.second; ++s )
-					addLitFn( &world->surfaces[range.first + s] );
+				if ( clIdx < d.clusters.size() )
+					addLitFn( &d.clusters[clIdx] );
 			}
 		}
 		else if ( sp + 2 <= 128 )
@@ -1537,18 +1609,16 @@ void R_DfwCollectLightSurfaces( world_t *world, const dlight_t *dl, void (*addLi
 	}
 }
 
-void R_DfwBoxSurfaces( world_t *world,
+void R_DfwBoxClusters( world_t *world,
 					   const vec3_t mins,
 					   const vec3_t maxs,
-					   surfaceType_t **list,
+					   dfwCluster_t **list,
 					   int listSize,
-					   int *numSurfaces,
-					   const vec3_t dir )
+					   int *numClusters )
 {
-	(void)dir;
 	if ( !world || !world->dfw || world->dfw->clusterBvh.empty() )
 		return;
-	const auto &d = *world->dfw;
+	auto &d = *world->dfw;
 	uint32_t stack[128];
 	uint32_t sp = 0;
 	stack[sp++] = 0;
@@ -1564,21 +1634,19 @@ void R_DfwBoxSurfaces( world_t *world,
 			for ( uint32_t i = 0; i < count; ++i )
 			{
 				const uint32_t clIdx = d.clusterOrder[first + i];
-				if ( clIdx >= d.clusterSurfRange.size() )
+				if ( clIdx >= d.clusters.size() )
 					continue;
-				const auto range = d.clusterSurfRange[clIdx];
-				for ( int s = 0; s < range.second; ++s )
-				{
-					msurface_t *ms = &world->surfaces[range.first + s];
-					if ( ms->viewCount == tr.viewCount )
-						continue;
-					ms->viewCount = tr.viewCount;
-					if ( ms->shader->surfaceFlags & ( SURF_NOIMPACT | SURF_NOMARKS ) )
-						continue;
-					if ( *numSurfaces >= listSize )
-						return;
-					list[(*numSurfaces)++] = ms->data;
-				}
+				dfwCluster_t *cl = &d.clusters[clIdx];
+				if ( cl->viewCount == tr.viewCount )
+					continue;
+				cl->viewCount = tr.viewCount;
+				if ( ( cl->shader->surfaceFlags | cl->surfaceFlags ) & ( SURF_NOIMPACT | SURF_NOMARKS ) )
+					continue;
+				if ( !BoxesOverlap( mins, maxs, cl->bounds[0], cl->bounds[1] ) )
+					continue;
+				if ( *numClusters >= listSize )
+					return;
+				list[(*numClusters)++] = cl;
 			}
 		}
 		else if ( sp + 2 <= 128 )
@@ -2181,21 +2249,13 @@ static void R_LoadCubemapEntities( const char *cubemapEntityName )
 
 static void R_AssignCubemapsToWorldSurfaces( world_t &worldData )
 {
-	for ( int i = 0; i < worldData.numsurfaces; i++ ) {
-		msurface_t *surf = &worldData.surfaces[i];
+	for ( int i = 0; i < worldData.numWorldClusters; i++ ) {
+		dfwCluster_t *cl = &worldData.clusters[i];
 		vec3_t surfOrigin;
-
-		if ( surf->cullinfo.type & CULLINFO_SPHERE ) {
-			VectorCopy( surf->cullinfo.localOrigin, surfOrigin );
-		} else if ( surf->cullinfo.type & CULLINFO_BOX ) {
-			surfOrigin[0] = ( surf->cullinfo.bounds[0][0] + surf->cullinfo.bounds[1][0] ) * 0.5f;
-			surfOrigin[1] = ( surf->cullinfo.bounds[0][1] + surf->cullinfo.bounds[1][1] ) * 0.5f;
-			surfOrigin[2] = ( surf->cullinfo.bounds[0][2] + surf->cullinfo.bounds[1][2] ) * 0.5f;
-		} else {
-			continue;
-		}
-
-		surf->cubemapIndex = R_CubemapForPoint( surfOrigin );
+		surfOrigin[0] = ( cl->bounds[0][0] + cl->bounds[1][0] ) * 0.5f;
+		surfOrigin[1] = ( cl->bounds[0][1] + cl->bounds[1][1] ) * 0.5f;
+		surfOrigin[2] = ( cl->bounds[0][2] + cl->bounds[1][2] ) * 0.5f;
+		cl->cubemapIndex = R_CubemapForPoint( surfOrigin );
 	}
 }
 
@@ -2305,8 +2365,8 @@ static void R_SetSkyCubeForWorld( const world_t &world )
 		tr.skyCubeIsMap = qtrue;
 		CL_RefPrintf( PRINT_ALL, "sky cubemap for reflections: %s (dfw)\n", dfwCube->imgName );
 	} else {
-		for ( int i = 0; i < world.numsurfaces; i++ ) {
-			const shader_t *sh = world.surfaces[i].shader;
+		for ( int i = 0; i < world.numWorldClusters; i++ ) {
+			const shader_t *sh = world.clusters[i].shader;
 			if ( sh == NULL || !sh->isSky || sh->sky == NULL || sh->sky->cube == NULL )
 				continue;
 			tr.skyCubeImage = sh->sky->cube;
@@ -2337,8 +2397,8 @@ static void R_ReportLiquids( void )
 		return;
 	}
 
-	for ( int i = 0; i < tr.world->numsurfaces; i++ ) {
-		const shader_t *shader = tr.world->surfaces[i].shader;
+	for ( int i = 0; i < tr.world->numWorldClusters; i++ ) {
+		const shader_t *shader = tr.world->clusters[i].shader;
 		if ( !shader || shader->liquidType == LIQUID_NONE )
 			continue;
 		total++;
@@ -2441,9 +2501,6 @@ static void RE_LoadWorldMap_Actual( const char *name, world_t &worldData, int in
 		tr.world = &worldData;
 		tr.mapLoading = qfalse;
 	}
-#ifdef USE_VBO
-	DF3_WORLD_TIME( "world VBO", R_BuildWorldVBO( s_worldData.surfaces, s_worldData.numsurfaces ) );
-#endif
 #ifdef USE_VBO_SS
 	DF3_WORLD_TIME( "surface sprite VBO", R_BuildSurfaceSpritesVBO( worldData, index ) );
 #endif

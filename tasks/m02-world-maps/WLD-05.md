@@ -5,13 +5,11 @@ status: pending
 effort: s
 tags: ["wld", "мир"]
 phase: "m02-world-maps"
-dependencies: ["WLD-08"]
 ---
 
 ## Задача
 Грубый LOD дальних кластеров: генерирует конвертер (meshoptimizer simplify), лежит в файле карты; рантайм только выбирает уровень
 - **§:** 48
-- **Блокер:** WLD-08
 - **Источник:** решение
 - **Источник кода:** ПЕРЕСМОТРЕНО 08.09 без оглядки на легаси: meshopt_simplify из meshoptimizer (MIT) — LOD дальних кластеров, а не только niagara
 

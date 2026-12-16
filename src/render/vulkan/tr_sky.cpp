@@ -796,7 +796,7 @@ void RB_StageIteratorBackdrop( void )
 	// below are written per frame and a static buffer has no per-frame
 	// attributes. isStaticShader refuses a backdrop for exactly this reason;
 	// this is the assertion that the two agree, and it is cheap.
-	if ( tess.vbo_world_index != 0 || tess.numVertexes == 0 ) {
+	if ( tess.vbo_dfw_world != nullptr || tess.numVertexes == 0 ) {
 		return;
 	}
 

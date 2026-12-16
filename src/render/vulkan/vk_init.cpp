@@ -1708,7 +1708,6 @@ void vk_shutdown( vk_shutdown_t how )
 #endif
 
 #ifdef USE_VBO	
-	vk_release_vbo();
 	vk_release_model_vbo();
 #endif
 

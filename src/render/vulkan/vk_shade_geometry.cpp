@@ -295,14 +295,11 @@ void vk_draw_indexed( uint32_t indexCount, uint32_t firstIndex )
 void vk_bind_index( void )
 {
 #ifdef USE_VBO
-	if ( tess.vbo_world_index ) {
+	if ( tess.vbo_dfw_world ) {
 		vk.cmd->num_indexes = 0;
-		//vkCmdBindIndexBuffer( vk.cmd->command_buffer, vk.vbo.index_buffer, tess.shader->iboOffset, VK_INDEX_TYPE_UINT32 );
 		return;
 	}
 #endif
-
-	//vk_bind_index_ext(tess.numIndexes, tess.indexes);
 }
 
 void vk_bind_index_ext( const int numIndexes, const uint32_t *indexes )
@@ -356,12 +353,44 @@ static void vk_vbo_bind_geometry_dfo( uint32_t flags )
 	bind_count = (int)maxBind;
 }
 
+static uint64_t vk_dfw_uv_offset( const dfwWorldVbo_t *w, const textureBundle_t &bnd )
+{
+	switch ( bnd.tcGen ) {
+	case TCGEN_LIGHTMAP:
+		return w->uv1Offset;
+	case TCGEN_UV2:
+		return w->uv2Offset;
+	default:
+		return w->uv0Offset;
+	}
+}
+
+static uint64_t vk_dfw_color_offset( const dfwWorldVbo_t *w, const textureBundle_t &bnd )
+{
+	if ( backEnd.isGlowPass && !bnd.glow ) {
+		return w->colorWhiteOffset;
+	}
+	const qboolean keepAlpha = ( bnd.alphaGen == AGEN_VERTEX ) ? qtrue : qfalse;
+	switch ( bnd.rgbGen ) {
+	case CGEN_EXACT_VERTEX:
+		return keepAlpha ? w->colorExactOffset : w->colorExactOpaqueOffset;
+	case CGEN_VERTEX:
+		return keepAlpha ? w->colorVertexOffset : w->colorVertexOpaqueOffset;
+	case CGEN_IDENTITY_LIGHTING:
+		return w->colorIdentityOffset;
+	case CGEN_IDENTITY:
+	case CGEN_BAD:
+	default:
+		return w->colorWhiteOffset;
+	}
+}
+
 void vk_bind_geometry( uint32_t flags )
 {
 	bind_base = -1;
 	bind_count = 0;
 
-	if ((flags & (TESS_XYZ | TESS_RGBA0 | TESS_ST0 | TESS_ST1 | TESS_ST2 | TESS_NNN | TESS_RGBA1 | TESS_RGBA2)) == 0)
+	if ((flags & (TESS_XYZ | TESS_RGBA0 | TESS_ST0 | TESS_ST1 | TESS_ST2 | TESS_NNN | TESS_RGBA1 | TESS_RGBA2 | TESS_TANGENT | TESS_LIGHTDIR)) == 0)
 		return;
 
 #ifdef USE_VBO
@@ -375,65 +404,69 @@ void vk_bind_geometry( uint32_t flags )
 		}
 	}
 
-	if ( tess.vbo_world_index ) {
-		shade_bufs[0] = shade_bufs[1] = shade_bufs[2] = shade_bufs[3] = shade_bufs[4] = shade_bufs[5] = shade_bufs[6] = shade_bufs[7] = vk.vbo.vertex_buffer;
+	if ( tess.vbo_dfw_world && tess.vbo_dfw_world->vbo ) {
+		const dfwWorldVbo_t *w = tess.vbo_dfw_world;
+		const VkBuffer buf = w->vbo->buffer;
+		const shaderStage_t *pStage =
+			( tess.xstages && tess.dfw_vbo_stage >= 0 && tess.dfw_vbo_stage < MAX_SHADER_STAGES )
+				? tess.xstages[tess.dfw_vbo_stage]
+				: NULL;
 
+		shade_bufs[0] = shade_bufs[1] = shade_bufs[2] = shade_bufs[3] = shade_bufs[4] = shade_bufs[5] = shade_bufs[6] = shade_bufs[7] = buf;
 #ifdef USE_VK_PBR
-		shade_bufs[8] = vk.vbo.vertex_buffer;
-		shade_bufs[9] = vk.vbo.vertex_buffer;
+		shade_bufs[8] = buf;
+		shade_bufs[9] = buf;
 #endif
 
 		if (flags & TESS_XYZ) {  // 0
-			vk.cmd->vbo_offset[0] = tess.shader->vboOffset + 0;
+			vk.cmd->vbo_offset[0] = w->xyzOffset;
 			vk_bind_index_attr(0);
 		}
 
 		if (flags & TESS_RGBA0) { // 1
-			vk.cmd->vbo_offset[1] = tess.shader->stages[tess.vboStage]->rgb_offset[0];
+			vk.cmd->vbo_offset[1] = pStage ? vk_dfw_color_offset( w, pStage->bundle[0] ) : w->colorWhiteOffset;
 			vk_bind_index_attr(1);
 		}
 
 		if (flags & TESS_ST0) {  // 2
-			vk.cmd->vbo_offset[2] = tess.shader->stages[tess.vboStage]->tex_offset[0];
+			vk.cmd->vbo_offset[2] = pStage ? vk_dfw_uv_offset( w, pStage->bundle[0] ) : w->uv0Offset;
 			vk_bind_index_attr(2);
 		}
 
 		if (flags & TESS_ST1) {  // 3
-			vk.cmd->vbo_offset[3] = tess.shader->stages[tess.vboStage]->tex_offset[1];
+			vk.cmd->vbo_offset[3] = pStage ? vk_dfw_uv_offset( w, pStage->bundle[1] ) : w->uv1Offset;
 			vk_bind_index_attr(3);
 		}
 
 		if (flags & TESS_ST2) {  // 4
-			vk.cmd->vbo_offset[4] = tess.shader->stages[tess.vboStage]->tex_offset[2];
+			vk.cmd->vbo_offset[4] = pStage ? vk_dfw_uv_offset( w, pStage->bundle[2] ) : w->uv2Offset;
 			vk_bind_index_attr(4);
 		}
 
 		if (flags & TESS_NNN) { // 5
-			vk.cmd->vbo_offset[5] = tess.shader->normalOffset;
+			vk.cmd->vbo_offset[5] = w->normalOffset;
 			vk_bind_index_attr(5);
 		}
 
 		if (flags & TESS_RGBA1) { // 6
-			vk.cmd->vbo_offset[6] = tess.shader->stages[tess.vboStage]->rgb_offset[1];
+			vk.cmd->vbo_offset[6] = pStage ? vk_dfw_color_offset( w, pStage->bundle[1] ) : w->colorWhiteOffset;
 			vk_bind_index_attr(6);
 		}
 
 		if (flags & TESS_RGBA2) { // 7
-			vk.cmd->vbo_offset[7] = tess.shader->stages[tess.vboStage]->rgb_offset[2];
+			vk.cmd->vbo_offset[7] = pStage ? vk_dfw_color_offset( w, pStage->bundle[2] ) : w->colorWhiteOffset;
 			vk_bind_index_attr(7);
 		}
 
 		if (flags & TESS_TANGENT) {
-			vk.cmd->vbo_offset[8] = tess.shader->qtangentOffset;
+			vk.cmd->vbo_offset[8] = w->tangentOffset;
 			vk_bind_index_attr(8);
 		}
 
 		if (flags & TESS_LIGHTDIR) {
-			vk.cmd->vbo_offset[9] = tess.shader->lightdirOffset;
+			vk.cmd->vbo_offset[9] = w->lightdirOffset;
 			vk_bind_index_attr(9);
 		}
-
-		//vkCmdBindVertexBuffers(vk.cmd->command_buffer, bind_base, bind_count, shade_bufs, vk.cmd->vbo_offset + bind_base);
 	}
 	else
 #endif // USE_VBO
@@ -484,7 +517,7 @@ void vk_bind_geometry_buffer( void ) {
 		return;
 	}
 
-	if ( tess.vbo_world_index || tess.vbo_model ) {
+	if ( tess.vbo_dfw_world || tess.vbo_model ) {
 		vkCmdBindVertexBuffers( vk.cmd->command_buffer, first, count, shade_bufs + first, vk.cmd->vbo_offset + first );
 		return;
 	}
@@ -499,14 +532,19 @@ void vk_bind_lighting( int stage, int bundle )
 	bind_count = 0;
 
 #ifdef USE_VBO
-	if ( tess.vbo_world_index ) {
+	if ( tess.vbo_dfw_world && tess.vbo_dfw_world->vbo ) {
+		const dfwWorldVbo_t *w = tess.vbo_dfw_world;
+		const shaderStage_t *pStage =
+			( tess.xstages && stage >= 0 && stage < MAX_SHADER_STAGES ) ? tess.xstages[stage] : NULL;
 		Com_Memset( vk.cmd->vbo_offset, 0, sizeof(vk.cmd->vbo_offset) );
 
-		shade_bufs[0] = shade_bufs[1] = shade_bufs[2] = vk.vbo.vertex_buffer;
+		shade_bufs[0] = shade_bufs[1] = shade_bufs[2] = w->vbo->buffer;
 
-		vk.cmd->vbo_offset[0] = tess.shader->vboOffset + 0;
-		vk.cmd->vbo_offset[1] = tess.shader->stages[stage]->tex_offset[bundle];
-		vk.cmd->vbo_offset[2] = tess.shader->normalOffset;
+		vk.cmd->vbo_offset[0] = w->xyzOffset;
+		vk.cmd->vbo_offset[1] = ( pStage && bundle >= 0 && bundle < NUM_TEXTURE_BUNDLES )
+									? vk_dfw_uv_offset( w, pStage->bundle[bundle] )
+									: w->uv0Offset;
+		vk.cmd->vbo_offset[2] = w->normalOffset;
 
 		bind_base = 0;
 		bind_count = 3;
@@ -1684,8 +1722,13 @@ void vk_draw_geometry( Vk_Depth_Range depth_range, qboolean indexed )
 
 	// issue draw call(s)
 #ifdef USE_VBO
-	if ( tess.vbo_world_index )
-		VBO_RenderIBOItems();
+	if ( tess.vbo_dfw_world && tess.ibo_model && tess.multiDrawPrimitives > 0 ) {
+		vk_bind_index_buffer( tess.ibo_model->buffer, 0 );
+		for ( int i = 0; i < tess.multiDrawPrimitives; ++i ) {
+			const uint32_t firstIndex = (uint32_t)(uintptr_t)tess.multiDrawFirstIndex[i];
+			vkCmdDrawIndexed( vk.cmd->command_buffer, (uint32_t)tess.multiDrawNumIndexes[i], 1, firstIndex, 0, 0 );
+		}
+	}
 	else
 #endif
 	{
@@ -3059,7 +3102,7 @@ void vk_lighting_pass( void )
 	R_BindAnimatedImage(&pStage->bundle[tess.shader->lightingBundle]);
 
 #ifdef USE_VBO
-	if (tess.vbo_world_index == 0)
+	if ( tess.vbo_dfw_world == nullptr )
 #endif
 	{
 		ComputeTexCoords(tess.shader->lightingBundle, &pStage->bundle[tess.shader->lightingBundle]);
@@ -3259,7 +3302,7 @@ void RB_SurfaceSpritesVBO( srfSprites_t *surf )
 	tess.numIndexes = 0;
 	tess.multiDrawPrimitives = 0;
 
-	tess.vbo_world_index = 0;
+	tess.vbo_dfw_world = nullptr;
 	tess.vbo_model = nullptr;
 	tess.ibo_model = nullptr;
 
@@ -3368,7 +3411,7 @@ void RB_AddDrawItemVertexBinding( DrawItem &item )
 
 	Com_Memcpy( &item.shade_buffers, shade_bufs, sizeof(shade_bufs));
 
-	if ( tess.vbo_world_index || tess.vbo_model ) 
+	if ( tess.vbo_dfw_world || tess.vbo_model )
 		Com_Memcpy( &item.shade_offset, &vk.cmd->vbo_offset, sizeof(vk.cmd->vbo_offset));
 	else
 		Com_Memcpy( &item.shade_offset, &vk.cmd->buf_offset, sizeof(vk.cmd->buf_offset));
@@ -3381,8 +3424,8 @@ void RB_AddDrawItemVertexBinding( DrawItem &item )
 
 void RB_AddDrawItemIndexBinding( DrawItem &item ) 
 {
-	// model vbo
-	if ( tess.vbo_model ) 
+	// static model or direct .dfw world VBO/IBO (MDL-14 / WLD-08)
+	if ( tess.vbo_model || tess.vbo_dfw_world ) 
 	{
 		item.ibo = tess.ibo_model;
 
@@ -3391,7 +3434,7 @@ void RB_AddDrawItemIndexBinding( DrawItem &item )
 			// draw indexed indirect
 			if ( tess.multiDrawPrimitives > 1 ) 
 			{
-				uint32_t i, offset;
+				int i;
 				size_t *index;
 
 				item.indexedIndirect = qtrue;		// change type
@@ -3423,19 +3466,6 @@ void RB_AddDrawItemIndexBinding( DrawItem &item )
 			item.draw.params.indexed.num_indexes = tess.multiDrawNumIndexes[0];
 			item.draw.params.indexed.index_offset = (glIndex_t)(size_t)(tess.multiDrawFirstIndex[0]) * sizeof(uint32_t);
 		}
-	}
-
-	// world vbo
-	else if ( tess.vbo_world_index ) 
-	{
-		item.indexed = qtrue;
-		item.vbo_world_index = tess.vbo_world_index;
-		item.draw.params.indexed.world.ibo_offset = tess.shader->iboOffset;
-
-		VBO_GetDeviceBuffer( item );
-		VBO_GetSoftbuffer( item );
-
-		return;
 	}
 
 	else 
@@ -3484,11 +3514,7 @@ void RB_StageIteratorGeneric( void )
 	}
 
 #ifdef USE_VBO
-	if ( tess.vbo_world_index != 0 ) {
-		VBO_PrepareQueues();
-		tess.vboStage = 0;
-	} 
-	else if ( !tess.vbo_model )
+	if ( !tess.vbo_model && !tess.vbo_dfw_world )
 #endif
 	{
 		RB_DeformTessGeometry();
@@ -3501,7 +3527,7 @@ void RB_StageIteratorGeneric( void )
 	}
 #endif
 
-	if ( !tess.vbo_model ) {
+	if ( !tess.vbo_model && !tess.vbo_dfw_world ) {
 		vk_bind_index();
 	}
 
@@ -3556,7 +3582,7 @@ void RB_StageIteratorGeneric( void )
 			break;
 
 #ifdef USE_VBO
-		tess.vboStage = stage;
+		tess.dfw_vbo_stage = (int)stage;
 #endif
 
 		// we check for surfacesprites AFTER drawing everything else
@@ -3648,7 +3674,7 @@ void RB_StageIteratorGeneric( void )
 							uniform_global.bundle[i].vertColor[1] = 0.0f;
 							uniform_global.bundle[i].vertColor[2] = 0.0f;
 							uniform_global.bundle[i].vertColor[3] = 0.0f;
-						} else {
+						} else if ( !tess.vbo_dfw_world ) {
 							Com_Memset( tess.svars.colors[i], 0xff, tess.numVertexes * 4 );
 						}
 						continue;
@@ -3672,6 +3698,10 @@ void RB_StageIteratorGeneric( void )
 					vk_compute_tex_coords( &pStage->bundle[i], &uniform_global.bundle[i].tcMod, &uniform_global.bundle[i].tcGen );
 					uniform_global.bundle[i].numTexMods = pStage->bundle[i].numTexMods;
 
+					continue;
+				}
+
+				if ( tess.vbo_dfw_world ) {
 					continue;
 				}
 
@@ -3807,13 +3837,13 @@ void RB_StageIteratorGeneric( void )
 
 			// Keep per-pixel lighting flags (LIGHTDEF_USE_LIGHT_VECTOR / PBR /
 			// GPU dlights) active on unified SF_DFO models and inline brush models
-			// (SF_TRIANGLES), which supply tess.normal + tess.qtangent.
+			// (SF_DFW_CLUSTER), which supply normals + tangents.
 			const qboolean isBrushEntity =
 				( backEnd.currentEntity->e.hModel > 0 && backEnd.currentEntity->e.hModel < tr.numModels &&
 				  tr.models[backEnd.currentEntity->e.hModel] &&
 				  tr.models[backEnd.currentEntity->e.hModel]->type == MOD_BRUSH ) ? qtrue : qfalse;
 			if ( backEnd.currentEntity != &tr.worldEntity && !tess.vbo_model &&
-				 tess.surfType != SF_DFO && !( isBrushEntity && tess.surfType == SF_TRIANGLES ) )
+				 tess.surfType != SF_DFO && !( isBrushEntity && tess.surfType == SF_DFW_CLUSTER ) )
 				def.vk_light_flags = 0;
 		
 			pipeline = vk_find_pipeline_ext( 0, &def, qfalse );
@@ -4239,6 +4269,11 @@ void RB_StageIteratorGeneric( void )
 	// now do fog
 	if ( !backEnd.depthPrepass &&
 		tr.world && r_drawfog->value && tess.fogNum && tess.shader->fogPass && !fogCollapse ) {
+#ifdef USE_VBO
+		if ( tess.vbo_dfw_world ) {
+			vk_bind_geometry( TESS_XYZ );
+		}
+#endif
 		RB_FogPass();
 	}
 

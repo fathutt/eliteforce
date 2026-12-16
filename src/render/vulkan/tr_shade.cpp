@@ -42,12 +42,9 @@ void RB_BeginSurface( shader_t *shader, int fogNum, int cubemapIndex ) {
 	shader_t *state = (shader->remappedShader) ? shader->remappedShader : shader;
 
 #ifdef USE_VBO
-	if (shader->isStaticShader && !shader->remappedShader) {
-		tess.allowVBO = qtrue;
-	}
-	else {
-		tess.allowVBO = qfalse;
-	}
+	tess.allowVBO = vk.vboWorldActive;
+	tess.vbo_dfw_world = nullptr;
+	tess.dfw_vbo_stage = 0;
 #endif
 
 #ifdef USE_PMLIGHT
@@ -87,7 +84,7 @@ void RB_EndSurface( void ) {
 
 	const bool hasVboModel =
 #ifdef USE_VBO
-		( input->vbo_model != nullptr && input->multiDrawPrimitives > 0 );
+		( ( input->vbo_model != nullptr || input->vbo_dfw_world != nullptr ) && input->multiDrawPrimitives > 0 );
 #else
 		false;
 #endif
@@ -107,7 +104,10 @@ void RB_EndSurface( void ) {
 	// for debugging of sort order issues, stop rendering after a given sort value
 	if (r_debugSort->integer && r_debugSort->integer < tess.shader->sort && !backEnd.doneSurfaces) {
 #ifdef USE_VBO
-		tess.vbo_world_index = 0; //VBO_UnBind();
+		tess.vbo_dfw_world = nullptr;
+		tess.vbo_model = nullptr;
+		tess.ibo_model = nullptr;
+		tess.multiDrawPrimitives = 0;
 #endif
 		return;
 	}
@@ -121,7 +121,7 @@ void RB_EndSurface( void ) {
 				tess.numVertexes = 0;
 				tess.multiDrawPrimitives = 0;
 #ifdef USE_VBO
-				tess.vbo_world_index = 0;
+				tess.vbo_dfw_world = nullptr;
 				tess.vbo_model = nullptr;
 				tess.ibo_model = nullptr;
 				tess.vbo_model_skinned = qfalse;
@@ -140,7 +140,7 @@ void RB_EndSurface( void ) {
 				tess.numVertexes = 0;
 				tess.multiDrawPrimitives = 0;
 #ifdef USE_VBO
-				tess.vbo_world_index = 0;
+				tess.vbo_dfw_world = nullptr;
 				tess.vbo_model = nullptr;
 				tess.ibo_model = nullptr;
 				tess.vbo_model_skinned = qfalse;
@@ -196,12 +196,11 @@ void RB_EndSurface( void ) {
 	tess.multiDrawPrimitives = 0;
 
 #ifdef USE_VBO
-	tess.vbo_world_index = 0;
+	tess.vbo_dfw_world = nullptr;
 	tess.vbo_model = nullptr;
 	tess.ibo_model = nullptr;
 	tess.vbo_model_skinned = qfalse;
 	tess.vbo_model_bones_offset = 0;
-	//VBO_ClearQueue();
 #endif
 }
 

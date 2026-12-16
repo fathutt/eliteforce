@@ -5,12 +5,10 @@ status: pending
 effort: m
 tags: ["map", "рендер"]
 phase: "m05-render-core"
-dependencies: ["WLD-08"]
 ---
 
 ## Задача
 Добавить чанк инстансов 3D-растительности и пропов в .dfw (расстановка в Blender) и Vulkan SSBO-инстансинг с frustum/distance culling и LOD (10k–30k инстансов, без Hi-Z и карт высот)
-- **Блокер:** WLD-08
 - **Источник:** аудит Warzone 31.08
 - **Источник кода:** ПРОВЕРЕНО 08.09: Godot Engine (MIT), MultiMesh — инстансинг штатный. Отменяет прошлый вердикт «наша работа»
 - **Файл:** src/asset/dfw.h, tools/convert/, src/render/vulkan/

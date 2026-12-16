@@ -6655,12 +6655,6 @@ qboolean RE_ReloadMaterialByPath( const char *vfsPath )
 			target->liquidType = oldLiquidType;
 		}
 
-		// Force dynamic CPU tessellation for edited world shaders so baked world VBO
-		// stage offsets (which may no longer match the new stage layout) are never used.
-		target->isStaticShader = qfalse;
-		target->vboOffset = -1;
-		target->iboOffset = -1;
-
 		for ( int s = 0; s < MAX_SHADER_STAGES; ++s ) {
 			target->stages[s] = NULL;
 		}

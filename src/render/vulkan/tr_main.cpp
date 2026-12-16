@@ -24,6 +24,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // tr_main.c -- main control flow for each frame
 
 #include "tr_local.h"
+#include "tr_dfw.h"
 #include "../../core/profile.h"
 #include "tr_dfo.h"
 
@@ -861,9 +862,7 @@ R_PlaneForSurface
 =============
 */
 static void R_PlaneForSurface( const surfaceType_t *surfType, cplane_t *plane ) {
-	srfTriangles_t	*tri;
 	srfPoly_t		*poly;
-	srfVert_t		*v1, *v2, *v3;
 	vec4_t			plane4;
 
 	if (!surfType) {
@@ -872,17 +871,11 @@ static void R_PlaneForSurface( const surfaceType_t *surfType, cplane_t *plane ) 
 		return;
 	}
 	switch (*surfType) {
-	case SF_FACE:
-		*plane = ((srfSurfaceFace_t*)surfType)->plane;
-		return;
-	case SF_TRIANGLES:
-		tri = (srfTriangles_t*)surfType;
-		v1 = tri->verts + tri->indexes[0];
-		v2 = tri->verts + tri->indexes[1];
-		v3 = tri->verts + tri->indexes[2];
-		PlaneFromPoints(plane4, v1->xyz, v2->xyz, v3->xyz);
-		VectorCopy(plane4, plane->normal);
-		plane->dist = plane4[3];
+	case SF_DFW_CLUSTER:
+		if ( R_DfwPlaneForCluster( (const dfwCluster_t *)surfType, plane ) )
+			return;
+		memset(plane, 0, sizeof(*plane));
+		plane->normal[0] = 1;
 		return;
 	case SF_POLY:
 		poly = (srfPoly_t*)surfType;

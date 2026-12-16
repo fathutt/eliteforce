@@ -242,7 +242,7 @@ const void *RB_Mesh2D( const void *data )
 	}
 
 #ifdef USE_VBO
-	tess.surfType = SF_TRIANGLES;
+	tess.surfType = SF_POLY;
 #endif
 
 	const int firstVert = tess.numVertexes;

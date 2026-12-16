@@ -1605,7 +1605,6 @@ void vk_release_resources_ex( qboolean keepPipelines ) {
     vk_clean_surface_sprites();
 #endif
 #ifdef USE_VBO
-	vk_release_vbo();
 	vk_release_model_vbo();
 #endif
     // vk_destroy_samplers();

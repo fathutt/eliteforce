@@ -43,7 +43,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 	#define MAX_VBOS      4096
 
 	#define USE_VBO_SS
-	#define USE_VBO_GRID		/* put SF_GRID to VBO */
 #endif
 
 
@@ -741,10 +740,6 @@ typedef struct shaderStage_s {
 	vec4_t			specularScale;
 	float			parallaxBias;
 #endif
-#ifdef USE_VBO
-	uint32_t		rgb_offset[NUM_TEXTURE_BUNDLES]; // within current shader
-	uint32_t		tex_offset[NUM_TEXTURE_BUNDLES]; // within current shader
-#endif
 } shaderStage_t;
 
 struct shaderCommands_s;
@@ -989,24 +984,6 @@ typedef struct shader_s {
 		uint32_t	ssbo_index;
 	} surface_sprites;
 
-
-#ifdef USE_VBO
-	// VBO structures
-	qboolean	isStaticShader;
-	int			svarsSize;
-	int			iboOffset;
-	int			vboOffset;
-	int			normalOffset;
-	int			numIndexes;
-	int			numVertexes;
-	int			curVertexes;
-	int			curIndexes;
-#ifdef USE_VK_PBR
-	int			qtangentOffset;
-	int			lightdirOffset;
-#endif
-#endif
-
 	struct shader_s		*remappedShader;			// current shader this one is remapped too
 	struct	shader_s	*next;
 } shader_t;
@@ -1208,9 +1185,7 @@ SURFACES
 typedef enum surfaceType_e {
 	SF_BAD,
 	SF_SKIP,				// ignore
-	SF_FACE,
-	SF_GRID,
-	SF_TRIANGLES,
+	SF_DFW_CLUSTER,			// native .dfw world/bmodel cluster (WLD-08)
 	SF_POLY,
 	SF_DFO,
 	SF_DFO_GORE,
@@ -1334,100 +1309,57 @@ typedef struct {
 #endif
 
 
-#ifdef USE_VK_PBR			// sqeeuzed in a vec3 for normals
-#define VERTEX_LM			8
-#define	VERTEXSIZE			( 9 + ( MAXLIGHTMAPS * 3 ) )
-#define	VERTEX_COLOR		( 8 + ( MAXLIGHTMAPS * 2 ) )
-#else
-#define VERTEX_LM			5
-#define	VERTEXSIZE			( 6 + ( MAXLIGHTMAPS * 3 ) )
-#define	VERTEX_COLOR		( 5 + ( MAXLIGHTMAPS * 2 ) )
-#endif
-#define	VERTEX_FINAL_COLOR	( 5 + ( MAXLIGHTMAPS * 3 ) )
+// Native .dfw GPU SoA world VBO layout (WLD-08)
+typedef struct dfwWorldVbo_s {
+	VBO_t		*vbo;
+	IBO_t		*ibo;
+	uint32_t	totalVertices;
+	uint64_t	xyzOffset;
+	uint64_t	normalOffset;
+	uint64_t	tangentOffset;
+	uint64_t	lightdirOffset;
+	uint64_t	uv0Offset;
+	uint64_t	uv1Offset;
+	uint64_t	uv2Offset;
+	uint64_t	colorExactOffset;
+	uint64_t	colorExactOpaqueOffset;
+	uint64_t	colorVertexOffset;
+	uint64_t	colorVertexOpaqueOffset;
+	uint64_t	colorWhiteOffset;
+	uint64_t	colorIdentityOffset;
+} dfwWorldVbo_t;
 
-typedef struct srfVert_s {
-	vec3_t		xyz;
-	float		st[2];
-	float		lightmap[MAXLIGHTMAPS][2];
-	float		uv2[2];
-	vec3_t		normal;
-#ifdef USE_VK_PBR
-	vec4_t		qtangent;
-	vec4_t		lightdir;
-#endif
-	byte		color[MAXLIGHTMAPS][4];
-} srfVert_t;
+#define DFW_CLUSTER_MAX_LODS 4
 
-typedef struct srfGridMesh_s {
-	surfaceType_t	surfaceType;
+typedef struct dfwLodRange_s {
+	uint32_t	firstIndex;
+	uint32_t	numIndexes;
+	float		maxError;
+} dfwLodRange_t;
 
-	// culling information
-	vec3_t			meshBounds[2];
-	vec3_t			localOrigin;
-	float			meshRadius;
-
-	// lod information, which may be different
-	// than the culling information to allow for
-	// groups of curves that LOD as a unit
-	vec3_t			lodOrigin;
-	float			lodRadius;
-	int				lodFixed;
-	int				lodStitched;
-
-#ifdef USE_VBO
-	int				vboItemIndex;
-	int				vboExpectIndices;
-	int				vboExpectVertices;
-#endif
-
-	// vertexes
-	int				width, height;
-	float			*widthLodError;
-	float			*heightLodError;
-	srfVert_t		verts[1];				// variable sized
-} srfGridMesh_t;
-
-typedef struct srfSurfaceFace_s {
-	surfaceType_t	surfaceType;
-	cplane_t		plane;
-
-#ifdef USE_VBO
-	int				vboItemIndex;
-#endif
-	float			*normals;
-#ifdef USE_VK_PBR
-	float			*qtangents;
-	float			*lightdir;
-#endif
-
-	// triangle definitions (no normals at points)
-	int				numPoints;
-	int				numIndices;
-	int				ofsIndices;
-
-	float			points[1][VERTEXSIZE];	// variable sized
-											// there is a variable length list of indices here also
-} srfSurfaceFace_t;
-
-// misc_models in maps are turned into direct geometry by q3map
-typedef struct srfTriangles_s {
-	surfaceType_t	surfaceType;
-
-#ifdef USE_VBO
-	int				vboItemIndex;
-#endif
-	// culling information (FIXME: use this!)
+typedef struct dfwCluster_s {
+	surfaceType_t	surfaceType; // always SF_DFW_CLUSTER
+	uint32_t		clusterIndex;
+	uint32_t		baseVertex;
+	uint32_t		numVertices;
+	uint32_t		lodCount;
+	dfwLodRange_t	lods[DFW_CLUSTER_MAX_LODS];
+	uint32_t		surfaceFlags;
+	qboolean		collapsedAutoSprite;
+	struct shader_s	*shader;
+	int				fogIndex;
+	int				cubemapIndex;
 	vec3_t			bounds[2];
-//	vec3_t			localOrigin;
-//	float			radius;
-
-	// triangle definitions
-	int				numIndexes;
-	int				*indexes;
-
-	int				numVerts;
-	srfVert_t		*verts;
-} srfTriangles_t;
+	int				viewCount;
+#ifdef USE_PMLIGHT
+	int				vcVisible;
+	int				lightCount;
+#endif
+	struct {
+		uint32_t		num_stages;
+		spriteStage_t	*stage;
+	} surface_sprites;
+} dfwCluster_t;
 
 extern	void (*rb_surfaceTable[SF_NUM_SURFACE_TYPES])(void *);
 
@@ -1441,75 +1373,15 @@ void		R_ReloadImages( void );
 /*
 ==============================================================================
 
-BRUSH MODELS
+DFW WORLD & INLINE SUBMODELS (WLD-08)
 
 ==============================================================================
 */
-//
-// in memory representation
-//
-
-#define	SIDE_FRONT	0
-#define	SIDE_BACK	1
-#define	SIDE_ON		2
-
-#define CULLINFO_NONE   0
-#define CULLINFO_BOX    1
-#define CULLINFO_SPHERE 2
-#define CULLINFO_PLANE  4
-
-typedef struct cullinfo_s {
-	int             type;
-	vec3_t          bounds[2];
-	vec3_t			localOrigin;
-	float			radius;
-	cplane_t        plane;
-} cullinfo_t;
-
-typedef struct msurface_s {
-	int					viewCount;		// if == tr.viewCount, already added
-	struct shader_s		*shader;
-	int					fogIndex;
-	int                 cubemapIndex;
-	cullinfo_t          cullinfo;
-#ifdef USE_PMLIGHT
-	int					vcVisible;		// if == tr.viewCount, is actually VISIBLE in this frame, i.e. passed facecull and has been added to the drawsurf list
-	int					lightCount;		// if == tr.lightCount, already added to the litsurf list for the current light
-#endif
-
-	struct {
-		uint32_t		num_stages;
-		spriteStage_t	*stage;
-	} surface_sprites;
-
-	surfaceType_t		*data;			// any of srf*_t
-} msurface_t;
-
-#define	CONTENTS_NODE		-1
-
-typedef struct mnode_s {
-	// common with leaf and node
-	int				contents;		// -1 for nodes, to differentiate from leafs
-	int				visframe;		// node needs to be traversed if current
-	vec3_t			mins, maxs;		// for bounding box culling
-	struct mnode_s	*parent;
-
-	// node specific
-	cplane_t		*plane;
-	struct mnode_s	*children[2];
-
-	// leaf specific
-	int				cluster;
-	int				area;
-
-	msurface_t		**firstmarksurface;
-	int				nummarksurfaces;
-} mnode_t;
 
 typedef struct bmodel_s {
 	vec3_t		bounds[2];			// for culling
-	msurface_t	*firstSurface;
-	int			numSurfaces;
+	int			firstCluster;
+	int			numClusters;
 } bmodel_t;
 
 typedef struct
@@ -1524,28 +1396,16 @@ namespace df3 { namespace dfl_runtime { struct HdrGridCell; } }
 
 
 typedef struct world_s {
-	char		name[MAX_QPATH];		// ie: maps/tim_dm2.bsp
-	char		baseName[MAX_QPATH];	// ie: tim_dm2
+	char		name[MAX_QPATH];		// ie: maps/coruscant.bsp
+	char		baseName[MAX_QPATH];	// ie: coruscant
 
 	int			dataSize;
 
-	int			numShaders;
-	dshader_t	*shaders;
-
+	int			numBModels;
 	bmodel_t	*bmodels;
 
-	int			numplanes;
-	cplane_t	*planes;
-
-	int			numnodes;				// includes leafs
-	int			numDecisionNodes;
-	mnode_t		*nodes;
-
-	int			numsurfaces;
-	msurface_t	*surfaces;
-
-	int			nummarksurfaces;
-	msurface_t	**marksurfaces;
+	int			numWorldClusters;
+	dfwCluster_t *clusters;
 
 	int			numfogs;
 	fog_t		*fogs;
@@ -1565,43 +1425,21 @@ typedef struct world_s {
 	word		*lightGridArray;
 	df3::dfl_runtime::HdrGridCell *lightGridDataHdr;
 	uint32_t	*lightGridArray32;
-	uint32_t	dflBakerVersion;		// 0 = retail transitional / BSP, >= 1 = DF3 HDR baker
+	uint32_t	dflBakerVersion;		// 0 = retail transitional, >= 1 = DF3 HDR baker
 	int			numGridDataElements;	// how many cells lightGridArray may name
 	int			numGridArrayElements;
 
 
 	int			numClusters;
 	int			clusterBytes;
-	const byte	*vis;					// may be passed in by CM_LoadMap to save space
+	const byte	*vis;					// PVS bitset
 
 	byte		*novis;					// clusterBytes of 0xff
 
 	char		*entityString;
 	char		*entityParsePoint;
 
-	// THE CONTROL POINTS OF EVERY PATCH, kept so that the map can be
-	// tessellated again without being loaded again.
-	//
-	// A patch is stored in the file as a small mesh of control points and
-	// turned into a grid of vertices at load time by R_SubdividePatchToGrid.
-	// Everything after that reads the grid; the control points were on the
-	// stack in ParseMesh and gone by the next surface. So r_subdivisions, which
-	// decides how fine that grid is, could only ever be answered by loading the
-	// map again - a black screen and a loading bar for a slider.
-	//
-	// Keeping them is cheap, and it was measured rather than assumed before
-	// being chosen: over every retail map of both games the worst single one
-	// has 19848 control points, which at sizeof(srfVert_t) is about 2.2 MB.
-	// Re-reading the BSP instead would have saved that and cost a twenty
-	// megabyte file read plus repeating the lightmap packing arithmetic.
-	int			numPatches;
-	struct patchControl_s {
-		int			surface;		// index into surfaces
-		int			width;
-		int			height;
-		srfVert_t	*points;		// width * height of them
-	}			*patches;
-	struct dfwRenderData_s *dfw;	// non-null when loaded from .dfw (FMT-03)
+	struct dfwRenderData_s *dfw;	// owns clusterBvh, areaBvh, GPU SoA VBO/IBO, CPU decals/sprites
 } world_t;
 
 //======================================================================
@@ -2093,8 +1931,6 @@ typedef struct trGlobals_s {
 
 	image_pool_t			images;
 
-	world_t					bspModels[MAX_SUB_BSP];
-	int						numBSPModels;
 	// currentLevel used to be here and could not be: everything in tr is wiped
 	// on every map load, so the counter that ages media by level was always
 	// zero, and the model cache and the sound cache - which both compare
@@ -2133,13 +1969,6 @@ typedef struct trGlobals_s {
 	float					fogTable[FOG_TABLE_SIZE];
 
 	qboolean				mapLoading;
-
-	// TRUE ONLY INSIDE R_BuildWorldVBO, and it exists because mapLoading is
-	// not that. mapLoading is cleared four lines before the VBO is built - see
-	// R_LoadWorldMap - so every question of the form "am I filling the world
-	// buffer right now" answered with mapLoading answers it wrongly, and the
-	// two that mattered are in RB_SurfaceGrid.
-	qboolean				buildingVBO;
 
 	// Whether the front end builds a caster list per light this frame. Decided
 	// once, where the cvar and the device capability are both to hand, rather
@@ -2612,9 +2441,6 @@ void		R_CreateDefaultShadingCmds( image_t *image );
 //
 // tr_surface.c
 //
-#ifdef USE_VBO_GRID
-void		RB_SurfaceGridEstimate(srfGridMesh_t *cv, int *numVertexes, int *numIndexes);
-#endif
 
 /*
 ====================================================================
@@ -2650,15 +2476,14 @@ struct shaderCommands_s
 	stageVars_t		svars QALIGN(16);
 
 #ifdef USE_VBO
-	surfaceType_t	surfType;
-	int				vbo_world_index; // world item index
-	VBO_t			*vbo_model; // dfo/model static VBO
-	IBO_t			*ibo_model; // dfo/model static IBO
-	qboolean		vbo_model_skinned; // qtrue -> USE_VBO_GHOUL2, qfalse -> USE_VBO_MDV
-	uint32_t		vbo_model_bones_offset; // per-frame UBO offset for VK_DESC_UNIFORM_BONES_BINDING
-	int				vboStage;
-	qboolean		allowVBO;
-	
+	surfaceType_t			surfType;
+	const dfwWorldVbo_t		*vbo_dfw_world; // native .dfw SoA world VBO (WLD-08)
+	int						dfw_vbo_stage;  // current stage index for SoA stream selection
+	VBO_t					*vbo_model;     // dfo/model/sprite static VBO
+	IBO_t					*ibo_model;     // dfo/model/world static IBO
+	qboolean				vbo_model_skinned; // qtrue -> USE_VBO_GHOUL2, qfalse -> USE_VBO_MDV
+	uint32_t				vbo_model_bones_offset; // per-frame UBO offset for VK_DESC_UNIFORM_BONES_BINDING
+	qboolean				allowVBO;
 #endif
 
 	shader_t		*shader;
@@ -3056,20 +2881,9 @@ struct DrawCommand
 		} indexedIndirect;
 
 		struct DrawIndexed
-		{	
-			// no world vbo
+		{
 			uint32_t			num_indexes;
 			uint32_t			index_offset;
-
-			// world vbo
-			struct WorldVBO {
-				uint32_t	soft_buffer_indexes;
-				uint32_t	soft_buffer_offset;
-		
-				int			ibo_offset;
-				int			ibo_items_count;	
-				VkMultiDrawIndexedInfoEXT	*ibo_items;	
-			} world;
 		} indexed;
 
 		struct DrawArrays
@@ -3083,8 +2897,7 @@ struct DrawItem
 {
 	float				mvp[16];
 
-	int					vbo_world_index;	// world vbo/ibo
-	IBO_t				*ibo;				// model vbo/ibo
+	IBO_t				*ibo;				// model/world static IBO
 
 	uint32_t			pipeline;
 	VkPipelineLayout	pipeline_layout;
@@ -3211,10 +3024,6 @@ uint32_t	vk_push_uniform_global( const vkUniformGlobal_t *uniform );
 void		RB_AddDrawItemVertexBinding( DrawItem &item );
 void		RB_AddDrawItemIndexBinding( DrawItem &item );
 
-// extra vbo
-void		VBO_GetDeviceBuffer( DrawItem& drawItem );
-void		VBO_GetSoftbuffer( DrawItem& drawItem );
-
 #ifdef USE_VK_PBR
 // pbr
 void		R_AddConvolveCubemapCmd( cubemap_t *cubemap , int cubemapId );
@@ -3309,9 +3118,6 @@ static QINLINE unsigned int log2pad(unsigned int v, int roundup)
 void		ComputeColors( const int b, color4ub_t *dest, const shaderStage_t *pStage, int forceRGBGen );
 void		ComputeTexCoords( const int b, const textureBundle_t *bundle );
 
-// mikktspace
-void		vk_mikkt_bsp_tri_generate( srfTriangles_t *tri );
-void		vk_mikkt_bsp_face_generate( srfSurfaceFace_t *face );
 // A copy of the R_FindShader counters, so a caller can keep the difference
 // across its own calls without a second set that could drift from the first.
 typedef struct {
@@ -3329,16 +3135,9 @@ void		R_ShaderCostSnapshot( df3ShaderCost_t *out );
 
 #ifdef USE_VBO
 // VBO functions
-extern void R_BuildWorldVBO( msurface_t *surf, int surfCount );
+extern void R_BuildSurfaceSpritesVBO( const world_t &worldData, int index );
 
-extern void R_BuildSurfaceSpritesVBO( const world_t &worldData, int index ) ;
-
-extern void VBO_PushData( int itemIndex, shaderCommands_t *input );
 extern void VBO_UnBind( void );
-
-extern void VBO_Cleanup( void );
-extern void VBO_QueueItem( int itemIndex );
-extern void VBO_ClearQueue( void );
 extern void VBO_Flush( void );
 
 IBO_t *R_CreateIBO( const char *name, const byte *vbo_data, int vbo_size );

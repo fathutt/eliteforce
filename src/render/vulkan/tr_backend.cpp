@@ -1218,25 +1218,6 @@ static void RB_DrawItems( int numDrawItems, const DrawItem *drawItems )
 			vkCmdDrawIndexed( vk.cmd->command_buffer, drawItem.draw.params.indexed.num_indexes, 1, 0, 0, 0 );
 		}
 
-		// world vbo
-		else if ( drawItem.vbo_world_index ) 
-		{
-			uint32_t j;
-
-			// can render both ibo items and soft buffer items consecutive
-			if ( drawItem.draw.params.indexed.world.ibo_items_count ) {
-				vk_bind_index_buffer( vk.vbo.vertex_buffer, drawItem.draw.params.indexed.world.ibo_offset );
-
-				for ( j = 0; j < drawItem.draw.params.indexed.world.ibo_items_count; ++j )
-					vkCmdDrawIndexed( vk.cmd->command_buffer,  drawItem.draw.params.indexed.world.ibo_items[j].indexCount, 1, drawItem.draw.params.indexed.world.ibo_items[j].firstIndex, 0, 0 );
-			}
-
-			if ( drawItem.draw.params.indexed.world.soft_buffer_indexes ) {
-				vk_bind_index_buffer( vk.cmd->vertex_buffer, drawItem.draw.params.indexed.world.soft_buffer_offset );
-				vkCmdDrawIndexed( vk.cmd->command_buffer, drawItem.draw.params.indexed.world.soft_buffer_indexes, 1, 0, 0, 0 );	
-			}
-		}
-
 		// draw from vertex buffer
 		else 
 		{

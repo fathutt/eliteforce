@@ -294,65 +294,27 @@ static void vk_surface_sprites_estimate_in_triangle(const vec3_t *p0, const vec3
 	}
 }
 
-static void vk_surface_sprites_estimate_face( srfSurfaceFace_t *face, float density, const shaderStage_t *stage, uint32_t *count ) 
+static uint32_t vk_surface_sprites_estimate( const world_t &worldData, const dfwCluster_t *cl, float density, const shaderStage_t *stage )
 {
-	int i, *indices, i0, i1, i2;
-
-	indices = ( (int*)( (byte*)face + face->ofsIndices ) );
-
-	for ( i = 0; i < face->numIndices; i += 3 ) 
-	{
-		i0 = indices[i + 0];
-		i1 = indices[i + 1];
-		i2 = indices[i + 2];
-
-		if ( i0 >= face->numPoints || i1 >= face->numPoints || i2 >= face->numPoints )
-			continue;
-
-		vk_surface_sprites_estimate_in_triangle( (vec3_t*)face->points[i0], (vec3_t*)face->points[i1], (vec3_t*)face->points[i2], density, count );
-	}
-}
-
-static void vk_surface_sprites_estimate_tri( srfTriangles_t *tri, float density, const shaderStage_t *stage, uint32_t *count ) 
-{
-	int			i, i0, i1, i2;
-
-	for ( i = 0; i < tri->numIndexes; i += 3 ) 
-	{
-		i0 = tri->indexes[ i + 0 ];
-		i1 = tri->indexes[ i + 1 ];
-		i2 = tri->indexes[ i + 2 ];
-
-		if ( i0 >= tri->numVerts || i1 >= tri->numVerts || i2 >= tri->numVerts )
-			continue;
-
-		vk_surface_sprites_estimate_in_triangle( &tri->verts[i0].xyz, &tri->verts[i1].xyz, &tri->verts[i2].xyz, density, count );
-	}
-}
-
-static void vk_surface_sprites_estimate_grid( srfGridMesh_t *grid, float density, const shaderStage_t *stage, uint32_t *count ) 
-{
-	(*count) = 0;
-	return;
-}
-
-static uint32_t vk_surface_sprites_estimate( const msurface_t *surf, float density, const shaderStage_t *stage )
-{
+	(void)stage;
 	uint32_t count = 0;
+	dfwClusterCpuView_t view;
+	if ( !R_DfwGetClusterCpuView( worldData, cl, &view ) )
+		return 0;
 
-	switch ( *surf->data )
+	for ( uint32_t i = 0; i + 2 < view.numIndexes; i += 3 )
 	{
-		case SF_FACE:
-			vk_surface_sprites_estimate_face( (srfSurfaceFace_t*)surf->data, density, stage, &count );
-			break;
-		case SF_GRID:
-			vk_surface_sprites_estimate_grid( (srfGridMesh_t*)surf->data, density, stage, &count );
-			break;
-		case SF_TRIANGLES:
-			vk_surface_sprites_estimate_tri( (srfTriangles_t*)surf->data, density, stage, &count );
-			break;
-		default:
-			return 0;
+		const uint32_t i0 = view.indices[view.firstIndex + i + 0];
+		const uint32_t i1 = view.indices[view.firstIndex + i + 1];
+		const uint32_t i2 = view.indices[view.firstIndex + i + 2];
+		if ( i0 >= view.totalVertices || i1 >= view.totalVertices || i2 >= view.totalVertices )
+			continue;
+
+		vec3_t p0, p1, p2;
+		VectorCopy( view.positions + (size_t)i0 * 3, p0 );
+		VectorCopy( view.positions + (size_t)i1 * 3, p1 );
+		VectorCopy( view.positions + (size_t)i2 * 3, p2 );
+		vk_surface_sprites_estimate_in_triangle( &p0, &p1, &p2, density, &count );
 	}
 
 	return count;
@@ -524,83 +486,7 @@ static void vk_surface_sprites_create_vertex_data_in_triangle( const world_t &wo
 	}
 }
 
-static void vk_surface_sprites_create_vertex_data_face( const world_t &worldData, const srfSurfaceFace_t *face, float density, 
-	const shaderStage_t *stage, int lmIndex, sprite_t *sprites, uint32_t *count, vec4_t *color, bool vertexLit, bool isLitSprite )
-{
-	int i, j, i0, i1, i2, *indices;
-
-	indices = ( (int*)( (byte*)face + face->ofsIndices ) );
-
-	for ( i = 0; i < face->numIndices; i += 3 ) 
-	{
-		i0 = indices[i + 0];
-		i1 = indices[i + 1];
-		i2 = indices[i + 2];
-
-		if ( i0 >= face->numPoints || i1 >= face->numPoints || i2 >= face->numPoints )
-			continue;
-
-		vec3_t p0, p1, p2;
-		vec4_t c0, c1, c2;
-		vec2_t lm0, lm1, lm2;
-
-		VectorCopy( face->points[i0], p0 );	
-		VectorCopy( face->points[i1], p1 );
-		VectorCopy( face->points[i2], p2 );
-
-		lm0[0] = face->points[i0][5]; lm0[1] = face->points[i0][6];
-		lm1[0] = face->points[i1][5]; lm1[1] = face->points[i1][6];
-		lm2[0] = face->points[i2][5]; lm2[1] = face->points[i2][6];
-
-		for ( j = 0; j < 4; j++ ) 
-		{
-			c0[j] = ((byte*)&face->points[i0][VERTEX_COLOR])[j] / 255.0f;
-			c1[j] = ((byte*)&face->points[i1][VERTEX_COLOR])[j] / 255.0f;
-			c2[j] = ((byte*)&face->points[i2][VERTEX_COLOR])[j] / 255.0f;
-		}
-
-		vk_surface_sprites_create_vertex_data_in_triangle( worldData, density, stage, lmIndex, sprites, count, color, vertexLit, isLitSprite, &p0, &p1, &p2, &c0, &c1, &c2, &lm0, &lm1, &lm2 );
-	}
-}
-
-static void vk_surface_sprites_create_vertex_data_tri( const world_t &worldData, const srfTriangles_t *tri, float density, 
-	const shaderStage_t *stage, int lmIndex, sprite_t *sprites, uint32_t *count, vec4_t *color, bool vertexLit, bool isLitSprite )
-{
-	int	i, j, i0, i1, i2;
-
-	for ( i = 0; i < tri->numIndexes; i += 3 ) 
-	{
-		i0 = tri->indexes[ i + 0 ];
-		i1 = tri->indexes[ i + 1 ];
-		i2 = tri->indexes[ i + 2 ];
-
-		if ( i0 >= tri->numVerts || i1 >= tri->numVerts || i2 >= tri->numVerts )
-			continue;
-
-		vec3_t p0, p1, p2;
-		vec4_t c0, c1, c2;
-		vec2_t lm0, lm1, lm2;
-
-		VectorCopy( tri->verts[i0].xyz, p0 );	
-		VectorCopy( tri->verts[i1].xyz, p1 );
-		VectorCopy( tri->verts[i2].xyz, p2 );
-
-		lm0[0] = tri->verts[i0].lightmap[0][0]; lm0[1] = tri->verts[i0].lightmap[0][1];
-		lm1[0] = tri->verts[i1].lightmap[0][0]; lm1[1] = tri->verts[i1].lightmap[0][1];
-		lm2[0] = tri->verts[i2].lightmap[0][0]; lm2[1] = tri->verts[i2].lightmap[0][1];
-
-		for ( j = 0; j < 4; j++ ) 
-		{
-			c0[j] = tri->verts[i0].color[0][j] / 255.0f;
-			c1[j] = tri->verts[i1].color[0][j] / 255.0f;
-			c2[j] = tri->verts[i2].color[0][j] / 255.0f;
-		}
-
-		vk_surface_sprites_create_vertex_data_in_triangle( worldData, density, stage, lmIndex, sprites, count, color, vertexLit, isLitSprite, &p0, &p1, &p2, &c0, &c1, &c2, &lm0, &lm1, &lm2 );
-	}
-}
-
-static uint32_t vk_surface_sprites_create_vertex_data( const world_t &worldData, const msurface_t *surf, float density, 
+static uint32_t vk_surface_sprites_create_vertex_data( const world_t &worldData, const dfwCluster_t *cl, float density, 
 	const shaderStage_t *stage, sprite_t *sprites )
 {
 	vec4_t color = { 1.0, 1.0, 1.0, 1.0 };
@@ -619,22 +505,41 @@ static uint32_t vk_surface_sprites_create_vertex_data( const world_t &worldData,
 		stage->ss->type != SURFSPRITE_EFFECT &&
 		stage->ss->type != SURFSPRITE_WEATHERFX &&
 		!isAdditive;
-	const int lmIndex = surf->shader ? surf->shader->lightmapIndex[0] : LIGHTMAP_NONE;
+	const int lmIndex = cl->shader ? cl->shader->lightmapIndex[0] : LIGHTMAP_NONE;
+
+	dfwClusterCpuView_t view;
+	if ( !R_DfwGetClusterCpuView( worldData, cl, &view ) )
+		return 0;
 
 	uint32_t count = 0;
-
-	switch ( *surf->data )
+	for ( uint32_t i = 0; i + 2 < view.numIndexes; i += 3 )
 	{
-		case SF_FACE:
-			vk_surface_sprites_create_vertex_data_face( worldData, (srfSurfaceFace_t*)surf->data, density, stage, lmIndex, sprites, &count, &color, vertexLit, isLitSprite );
-			break;
-		case SF_GRID:
-			break;
-		case SF_TRIANGLES:
-			vk_surface_sprites_create_vertex_data_tri( worldData, (srfTriangles_t*)surf->data, density, stage, lmIndex, sprites, &count, &color, vertexLit, isLitSprite );
-			break;
-		default:
-			break;
+		const uint32_t i0 = view.indices[view.firstIndex + i + 0];
+		const uint32_t i1 = view.indices[view.firstIndex + i + 1];
+		const uint32_t i2 = view.indices[view.firstIndex + i + 2];
+		if ( i0 >= view.totalVertices || i1 >= view.totalVertices || i2 >= view.totalVertices )
+			continue;
+
+		vec3_t p0, p1, p2;
+		vec4_t c0, c1, c2;
+		vec2_t lm0, lm1, lm2;
+
+		VectorCopy( view.positions + (size_t)i0 * 3, p0 );
+		VectorCopy( view.positions + (size_t)i1 * 3, p1 );
+		VectorCopy( view.positions + (size_t)i2 * 3, p2 );
+
+		lm0[0] = view.uv1[(size_t)i0 * 2 + 0]; lm0[1] = view.uv1[(size_t)i0 * 2 + 1];
+		lm1[0] = view.uv1[(size_t)i1 * 2 + 0]; lm1[1] = view.uv1[(size_t)i1 * 2 + 1];
+		lm2[0] = view.uv1[(size_t)i2 * 2 + 0]; lm2[1] = view.uv1[(size_t)i2 * 2 + 1];
+
+		for ( int j = 0; j < 4; j++ )
+		{
+			c0[j] = view.colors[(size_t)i0 * 4 + j] / 255.0f;
+			c1[j] = view.colors[(size_t)i1 * 4 + j] / 255.0f;
+			c2[j] = view.colors[(size_t)i2 * 4 + j] / 255.0f;
+		}
+
+		vk_surface_sprites_create_vertex_data_in_triangle( worldData, density, stage, lmIndex, sprites, &count, &color, vertexLit, isLitSprite, &p0, &p1, &p2, &c0, &c1, &c2, &lm0, &lm1, &lm2 );
 	}
 
 	return count;
@@ -692,23 +597,20 @@ static float vk_adjust_surface_sprites_stage_for_weather( int type, float densit
 
 static void vk_estimate_surface_sprite_count( const world_t &worldData, uint32_t *num_instances, uint32_t *num_surfs  )
 {
-	uint32_t i, j;
-	msurface_t *surfaces = worldData.surfaces;
+	int i;
+	uint32_t j;
+	dfwCluster_t *clusters = worldData.clusters;
 	float density;
 
-	for ( i = 0; i < worldData.numsurfaces; ++i )
+	for ( i = 0; i < worldData.numWorldClusters; ++i )
 	{
-		msurface_t *surf = surfaces + i;
+		dfwCluster_t *cl = clusters + i;
+		const shader_t *shader = cl->shader;
 
-		if ( *surf->data != SF_FACE && *surf->data != SF_GRID && *surf->data != SF_TRIANGLES )
+		if ( !shader || !shader->surface_sprites.num_stages )
 			continue;
 
-		const shader_t *shader = surf->shader;
-
-		if ( !shader->surface_sprites.num_stages )
-			continue;
-
-		for ( j = 0; j < shader->numUnfoggedPasses; j++ )
+		for ( j = 0; j < (uint32_t)shader->numUnfoggedPasses; j++ )
 		{
 			const shaderStage_t *stage = shader->stages[j];
 
@@ -726,7 +628,7 @@ static void vk_estimate_surface_sprite_count( const world_t &worldData, uint32_t
 			if ( density == 0.0f )
 				continue;
 
-			(*num_instances) += vk_surface_sprites_estimate( surf, density, stage );
+			(*num_instances) += vk_surface_sprites_estimate( worldData, cl, density, stage );
 			(*num_surfs)++;
 		}
 	}
@@ -747,7 +649,7 @@ static uint32_t UpdateHash( const char *text, uint32_t hash )
 	return (hash ^ (hash >> 10) ^ (hash >> 20));
 }
 
-static spriteStage_t* vk_build_surface_sprite_stage( const int index, msurface_t *surf, const shaderStage_t *stage, uint32_t sprite_index, 
+static spriteStage_t* vk_build_surface_sprite_stage( const int index, dfwCluster_t *surf, const shaderStage_t *stage, uint32_t sprite_index, 
 	uint32_t num_instances, uint32_t num_surf_instances )
 {
 	uint32_t i;
@@ -857,19 +759,15 @@ void R_BuildSurfaceSpritesVBO( const world_t &worldData, int index )
 	sprite_t *sprite_instances = (sprite_t *)R_Hunk_AllocateTempMemory( sizeof(sprite_t) * estimate_num_instances );
 	spriteStage_t **sprites_surf = (spriteStage_t **)R_Hunk_AllocateTempMemory( sizeof(spriteStage_t *) * estimate_num_surfs );
 
-	msurface_t *surfaces = worldData.surfaces;
+	dfwCluster_t *clusters = worldData.clusters;
 	float density;
 
-	for ( i = 0; i < worldData.numsurfaces; ++i )
+	for ( i = 0; i < (uint32_t)worldData.numWorldClusters; ++i )
 	{
-		msurface_t *surf = surfaces + i;
-
-		if ( *surf->data != SF_FACE && *surf->data != SF_GRID && *surf->data != SF_TRIANGLES )
-			continue;
-
+		dfwCluster_t *surf = clusters + i;
 		const shader_t *shader = surf->shader;
 
-		if ( !shader->surface_sprites.num_stages )
+		if ( !shader || !shader->surface_sprites.num_stages )
 			continue;
 
 		surf->surface_sprites.num_stages = shader->surface_sprites.num_stages;
@@ -878,7 +776,7 @@ void R_BuildSurfaceSpritesVBO( const world_t &worldData, int index )
 		
 		uint32_t sprite_index = 0;
 
-		for ( j = 0; j < shader->numUnfoggedPasses; j++ )
+		for ( j = 0; j < (uint32_t)shader->numUnfoggedPasses; j++ )
 		{
 			const shaderStage_t *stage = shader->stages[j];
 

@@ -1374,11 +1374,6 @@ typedef struct {
 	uint32_t ghoul2_vbo_stride;
 	uint32_t mdv_vbo_stride;
 
-	struct {
-		VkBuffer		vertex_buffer;
-		VmaAllocation	buffer_memory;
-	} vbo;
-
 #ifdef USE_VBO_SS
 	vk_storage_buffer_t surface_sprites_ssbo[MAX_SUB_BSP + 1];
 	uint32_t			surface_sprites_ssbo_item_size;
@@ -1898,12 +1893,7 @@ void		vk_release_resources_ex( qboolean keepPipelines );
 void		vk_read_pixels( byte *buffer, uint32_t width, uint32_t height );
 
 // vbo
-void		vk_release_vbo( void );
 void		vk_release_model_vbo( void );
-qboolean	vk_alloc_vbo( const char *name, const byte *vbo_data, int vbo_size );
-void		VBO_PrepareQueues( void );
-void		VBO_RenderIBOItems( void );
-void		VBO_ClearQueue( void );
 
 int			get_mdv_stride( void );
 int			get_mdxm_stride( void );

@@ -11,15 +11,14 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #ifndef DF3_RENDER_VULKAN_TR_DFW_H
 #define DF3_RENDER_VULKAN_TR_DFW_H
 
-// Runtime .dfw + external .dfl world loader and BVH culling/decal walkers for
-// the Vulkan renderer (FMT-03, FMT-04, FMT-06).
-// Zero runtime tr_curve.cpp calls: patches arrive as pre-tessellated, stitched,
-// meshoptimizer-optimized triangle clusters.
+// Runtime .dfw + external .dfl world loader, direct GPU SoA VBO/IBO rendering,
+// and BVH culling/decal walkers for the Vulkan renderer (FMT-03, FMT-06, WLD-08).
+// Zero runtime tr_curve.cpp calls, zero legacy msurface_t/srfTriangles_t/AppendClusterSlices.
 
 #include "tr_local.h"
 
 // Attempt to load level/<base>.dfw (and optional light/<base>.dfl) into worldData.
-// Returns qtrue if .dfw existed and was loaded; qfalse if no .dfw exists (fallback .bsp).
+// Returns qtrue if .dfw existed and was loaded; qfalse if no .dfw exists.
 // Malformed .dfw files raise Com_Error( ERR_DROP, ... ) loudly.
 qboolean R_TryLoadDfwWorldMap( const char *name, world_t &worldData, int index );
 
@@ -53,16 +52,35 @@ void R_FogCommand_f( void );
 // alongside light/<map>.dfl, leaving missing probes unset so load-time capture can fall back.
 void R_DfwLoadIblProbes( const world_t &worldData );
 
-// BVH-backed replacements for BSP node/leaf walkers when worldData.dfw != nullptr.
+// Direct GPU VBO/IBO draw submission for SF_DFW_CLUSTER (WLD-08).
+void RB_SurfaceDfwCluster( const dfwCluster_t *cl );
+
+// Plane query for SS_PORTAL / mirror surfaces backed by SF_DFW_CLUSTER.
+qboolean R_DfwPlaneForCluster( const dfwCluster_t *cl, cplane_t *plane );
+
+// Compact CPU geometry view (for decals R_MarkFragments and surface sprites).
+typedef struct dfwClusterCpuView_s {
+	const float		*positions;   // 3 * totalVertices
+	const float		*normals;     // 3 * totalVertices
+	const float		*uv1;         // 2 * totalVertices
+	const byte		*colors;      // 4 * totalVertices
+	const uint32_t	*indices;     // global index buffer
+	uint32_t		totalVertices;
+	uint32_t		firstIndex;
+	uint32_t		numIndexes;
+} dfwClusterCpuView_t;
+
+qboolean R_DfwGetClusterCpuView( const world_t &worldData, const dfwCluster_t *cl, dfwClusterCpuView_t *out );
+
+// BVH-backed cluster walkers (worldData.dfw != nullptr).
 int R_DfwPointCluster( const world_t *world, const vec3_t p );
-void R_DfwAddWorldSurfaces( world_t *world, void (*addSurfFn)( msurface_t *surf ) );
-void R_DfwCollectLightSurfaces( world_t *world, const dlight_t *dl, void (*addLitFn)( msurface_t *surf ) );
-void R_DfwBoxSurfaces( world_t *world,
+void R_DfwAddWorldSurfaces( world_t *world, void (*addClusterFn)( dfwCluster_t *cl ) );
+void R_DfwCollectLightSurfaces( world_t *world, const dlight_t *dl, void (*addLitFn)( dfwCluster_t *cl ) );
+void R_DfwBoxClusters( world_t *world,
 					   const vec3_t mins,
 					   const vec3_t maxs,
-					   surfaceType_t **list,
+					   dfwCluster_t **list,
 					   int listSize,
-					   int *numSurfaces,
-					   const vec3_t dir );
+					   int *numClusters );
 
 #endif // DF3_RENDER_VULKAN_TR_DFW_H

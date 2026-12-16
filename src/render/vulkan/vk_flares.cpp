@@ -344,7 +344,9 @@ static void RB_TestFlare( flare_t *f ) {
 	tess.numVertexes = 1;
 
 #ifdef USE_VBO
-	tess.vbo_world_index = 0;
+	tess.vbo_dfw_world = nullptr;
+	tess.vbo_model = nullptr;
+	tess.ibo_model = nullptr;
 #endif
 	// invalidate descriptors
 	for ( i = 0; i < VK_DESC_COUNT; i++ ) {

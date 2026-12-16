@@ -2372,7 +2372,6 @@ void RE_HunkClearBegin( void )
 	vk_wait_idle();
 
 #ifdef USE_VBO
-	vk_release_vbo();
 	vk_release_model_vbo();
 #endif
 }
@@ -2501,7 +2500,6 @@ void RE_Shutdown( qboolean destroyWindow, qboolean restarting ) {
 	// one of those is its own spec violation.
 #ifdef USE_VBO
 	vk_wait_idle();
-	vk_release_vbo();
 	vk_release_model_vbo();
 #endif
 
@@ -2719,8 +2717,6 @@ void C_LevelLoadBegin(const char *psMapName, ForceReload_e eForceReload)
 		CModelCache->DeleteAll();
 	else if( Cvar_VariableIntegerValue( "sv_pure" ) )
 		CModelCache->DumpNonPure();
-
-	tr.numBSPModels = 0;
 
 	/* If we're switching to the same level, don't increment current level */
 	if (Q_stricmp( psMapName,sPrevMapName ))

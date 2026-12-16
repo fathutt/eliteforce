@@ -580,6 +580,13 @@ df3_add_cxx_test(cam_spline_test       ASAN CXX_STD 20
 	INCLUDES "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/src/game/common"
 )
 
+df3_add_cxx_test(dfw_vbo_pack_test     ASAN CXX_STD 20
+	SOURCES
+		dfw_vbo_pack_test.cpp
+		"${CMAKE_SOURCE_DIR}/src/asset/dfw.cpp"
+	INCLUDES "${CMAKE_SOURCE_DIR}/src"
+)
+
 add_custom_target(df3_unit_tests DEPENDS ${DF3_UNIT_TEST_TARGETS})
 
 # Optional legacy Boost.Test suite (kept if Boost is installed).

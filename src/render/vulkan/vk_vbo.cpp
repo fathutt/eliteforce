@@ -4,6 +4,7 @@ Copyright (C) 1999 - 2005, Id Software, Inc.
 Copyright (C) 2000 - 2013, Raven Software, Inc.
 Copyright (C) 2001 - 2013, Activision, Inc.
 Copyright (C) 2013 - 2015, OpenJK contributors
+Copyright (C) 2026 DF3 Engine contributors
 
 This file is part of the OpenJK source code.
 
@@ -22,517 +23,27 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "tr_local.h"
-#include "../../core/jobs.h"
-
 
 #ifdef USE_VBO
 
-/*
-
-General concept of this VBO implementation is to store all possible static data
-(vertexes,colors,tex.coords[0..1],normals) in device-local memory
-and accessing it via indexes ONLY.
-
-Static data in current meaning is a world surfaces whose shader data
-can be evaluated at map load time.
-
-Every static surface gets unique item index which will be added to queue
-instead of tesselation like for regular surfaces. Using items queue also
-eleminates run-time tesselation limits.
-
-When it is time to render - we sort queued items to get longest possible
-index sequence run to check if its long enough i.e. worth issuing a draw call.
-So long device-local index runs are rendered via multiple draw calls,
-all remaining short index sequences are grouped together into single
-host-visible index buffer which is finally rendered via single draw call.
-
-*/
-
-#define MAX_VBO_STAGES MAX_SHADER_STAGES
-
-#define MIN_IBO_RUN 320
-
-//[ibo]: [index0][index1][index2]
-//[vbo]: [index0][vertex0...][index1][vertex1...][index2][vertex2...]
-
-typedef struct vbo_item_s {
-	int			index_offset;  // device-local, relative to current shader
-	int			soft_offset;   // host-visible, absolute
-	int			num_indexes;
-	int			num_vertexes;
-} vbo_item_t;
-
-typedef struct ibo_item_s {
-	int offset;
-	int length;
-} ibo_item_t;
-
-typedef struct vbo_s {
-	byte *vbo_buffer;
-	int vbo_offset;
-	int vbo_size;
-
-	byte *ibo_buffer;
-	int ibo_offset;
-	int ibo_size;
-
-	uint32_t soft_buffer_indexes;
-	uint32_t soft_buffer_offset;
-
-	ibo_item_t *ibo_items;
-	int ibo_items_count;
-
-	vbo_item_t *items;
-	int items_count;
-
-	int *items_queue;
-	int items_queue_count;
-
-} vbo_t;
-
-static vbo_t world_vbo;
-
-void VBO_Cleanup(void);
-
-static qboolean isStaticRGBgen(colorGen_t cgen)
+void VBO_UnBind( void )
 {
-	switch (cgen)
+	tess.vbo_dfw_world = nullptr;
+	tess.vbo_model = nullptr;
+	tess.ibo_model = nullptr;
+	tess.vbo_model_skinned = qfalse;
+	tess.vbo_model_bones_offset = 0;
+	tess.multiDrawPrimitives = 0;
+}
+
+void VBO_Flush( void )
+{
+	if ( tess.vbo_dfw_world != nullptr || tess.vbo_model != nullptr )
 	{
-	case CGEN_BAD:
-	case CGEN_IDENTITY_LIGHTING:	// tr.identityLight
-	case CGEN_IDENTITY:				// always (1,1,1,1)
-	case CGEN_ENTITY:				// grabbed from entity's modulate field
-	case CGEN_ONE_MINUS_ENTITY:		// grabbed from 1 - entity.modulate
-	case CGEN_EXACT_VERTEX:			// tess.vertexColors
-	case CGEN_VERTEX:				// tess.vertexColors * tr.identityLight
-	case CGEN_ONE_MINUS_VERTEX:
-		// case CGEN_WAVEFORM:			// programmatically generated
-	case CGEN_LIGHTING_DIFFUSE:
-		//case CGEN_FOG:				// standard fog
-	case CGEN_CONST:				// fixed color
-		return qtrue;
-	default:
-		return qfalse;
+		RB_EndSurface();
+		RB_BeginSurface( tess.shader, tess.fogNum, tess.cubemapIndex );
 	}
 }
-
-static qboolean isStaticTCgen(const shaderStage_t *stage, int bundle)
-{
-	switch (stage->bundle[bundle].tcGen)
-	{
-	case TCGEN_BAD:
-	case TCGEN_IDENTITY:	// clear to 0,0
-	case TCGEN_LIGHTMAP:
-	case TCGEN_TEXTURE:
-	case TCGEN_UV2:
-		//case TCGEN_ENVIRONMENT_MAPPED:
-		//case TCGEN_ENVIRONMENT_MAPPED_FP:
-		//case TCGEN_FOG:
-	case TCGEN_VECTOR:		// S and T from world coordinates
-		return qtrue;
-	case TCGEN_ENVIRONMENT_MAPPED:
-		if (bundle == 0 && (stage->tessFlags & TESS_ENV))
-			return qtrue;
-		else
-			return qfalse;
-	default:
-		return qfalse;
-	}
-}
-
-static qboolean isStaticTCmod(const textureBundle_t *bundle)
-{
-	texMod_t type;
-	int i;
-
-	for (i = 0; i < bundle->numTexMods; i++) {
-		type = bundle->texMods[i].type;
-		if (type != TMOD_NONE && type != TMOD_SCALE && type != TMOD_TRANSFORM) {
-			return qfalse;
-		}
-	}
-
-	return qtrue;
-}
-
-static qboolean isStaticAgen(alphaGen_t agen)
-{
-	switch (agen)
-	{
-	case AGEN_IDENTITY:
-	case AGEN_SKIP:
-	case AGEN_ENTITY:
-	case AGEN_ONE_MINUS_ENTITY:
-	case AGEN_VERTEX:
-	case AGEN_ONE_MINUS_VERTEX:
-		//case AGEN_LIGHTING_SPECULAR:
-		//case AGEN_WAVEFORM:
-		//case AGEN_PORTAL:
-	case AGEN_CONST:
-		return qtrue;
-	default:
-		return qfalse;
-	}
-}
-
-/*
-=============
-isStaticShader
-
-Decide if we can put surface in static vbo
-=============
-*/
-static qboolean isStaticShader(shader_t *shader)
-{
-	const shaderStage_t* stage;
-	int i, b, svarsSize;
-
-	if (shader->isStaticShader)
-		return qtrue;
-
-	// A BACKDROP CANNOT BE STATIC, and this line is what a black window in the
-	// Raven's canopy turned out to be.
-	//
-	// SKY-07 shades a surface by the direction from the eye to each vertex, and
-	// that direction is written into the normal attribute every frame, from the
-	// camera. A surface in the static VBO has no per-frame attributes at all:
-	// tess.numVertexes stays nought, the geometry comes out of the buffer, and
-	// the loop that fills the directions runs zero times. The cube was built -
-	// "sky cubemap textures/df3/stars: 2048 x 2048 per face" - and sampled with
-	// a direction of nothing.
-	//
-	// The sky is excluded here for its own reasons and has been for years; a
-	// backdrop is excluded for this one.
-	if (shader->isSky || shader->backdropCube || shader->remappedShader)
-		return qfalse;
-
-	if (shader->numDeforms || shader->numUnfoggedPasses > MAX_VBO_STAGES)
-		return qfalse;
-
-	svarsSize = 0;
-
-	for (i = 0; i < shader->numUnfoggedPasses; i++)
-	{
-		stage = shader->stages[i];
-		if (!stage || !stage->active)
-			break;
-		if (stage->depthFragment)
-			return qfalse;
-		for (b = 0; b < NUM_TEXTURE_BUNDLES; b++) {
-			if (!isStaticTCmod(&stage->bundle[b]))
-				return qfalse;
-			if (!isStaticTCgen(stage, b))
-				return qfalse;
-			if (stage->bundle[b].adjustColorsForFog != ACFF_NONE)
-				return qfalse;
-			if (!isStaticRGBgen(stage->bundle[b].rgbGen))
-				return qfalse;
-			if (!isStaticAgen(stage->bundle[b].alphaGen))
-				return qfalse;
-		}
-		if (stage->tessFlags & TESS_RGBA0)
-			svarsSize += sizeof(color4ub_t);
-		if (stage->tessFlags & TESS_RGBA1)
-			svarsSize += sizeof(color4ub_t);
-		if (stage->tessFlags & TESS_RGBA2)
-			svarsSize += sizeof(color4ub_t);
-		if (stage->tessFlags & TESS_ST0)
-			svarsSize += sizeof(vec2_t);
-		if (stage->tessFlags & TESS_ST1)
-			svarsSize += sizeof(vec2_t);
-		if (stage->tessFlags & TESS_ST2)
-			svarsSize += sizeof(vec2_t);
-	}
-
-	if (i == 0)
-		return qfalse;
-
-	shader->isStaticShader = qtrue;
-
-	// TODO: alloc separate structure?
-	shader->svarsSize = svarsSize;
-	shader->iboOffset = -1;
-	shader->vboOffset = -1;
-	shader->curIndexes = 0;
-	shader->curVertexes = 0;
-	shader->numIndexes = 0;
-	shader->numVertexes = 0;
-
-	return qtrue;
-}
-
-static void VBO_AddGeometry(vbo_t *vbo, vbo_item_t *vi, shaderCommands_t *input)
-{
-	uint32_t size, offs;
-	uint32_t offs_st[NUM_TEXTURE_BUNDLES];
-	uint32_t offs_cl[NUM_TEXTURE_BUNDLES];
-	int i;
-
-	offs_st[0] = offs_st[1] = offs_st[2] = 0;
-	offs_cl[0] = offs_cl[1] = offs_cl[2] = 0;
-
-	if (input->shader->iboOffset == -1 || input->shader->vboOffset == -1) {
-
-		// allocate indexes
-		input->shader->iboOffset = vbo->vbo_offset;
-		vbo->vbo_offset += input->shader->numIndexes * sizeof(input->indexes[0]);
-
-		// allocate xyz + normals + svars
-		input->shader->vboOffset = vbo->vbo_offset;
-		vbo->vbo_offset += input->shader->numVertexes * (sizeof(input->xyz[0]) + sizeof(input->normal[0]) + input->shader->svarsSize);
-
-		// go to normals offset
-		input->shader->normalOffset = input->shader->vboOffset + input->shader->numVertexes * sizeof(input->xyz[0]);
-
-		// go to first color offset
-		offs = input->shader->normalOffset + input->shader->numVertexes * sizeof(input->normal[0]);
-
-#ifdef USE_VK_PBR
-		{
-			input->shader->qtangentOffset = input->shader->normalOffset + input->shader->numVertexes * sizeof(input->normal[0]);
-			input->shader->lightdirOffset = input->shader->qtangentOffset + input->shader->numVertexes * sizeof(input->qtangent[0]);
-
-			vbo->vbo_offset += input->shader->numVertexes * ( sizeof(input->qtangent[0]) + sizeof(input->lightdir[0]) );
-			
-			// go to first color offset
-			offs = input->shader->lightdirOffset + input->shader->numVertexes * sizeof(input->qtangent[0]);
-		}
-#endif
-
-		for (i = 0; i < MAX_VBO_STAGES; i++)
-		{
-			shaderStage_t *pStage = input->xstages[i];
-			if (!pStage)
-				break;
-
-			if (pStage->tessFlags & TESS_RGBA0) {
-				offs_cl[0] = offs;
-				pStage->rgb_offset[0] = offs; offs += input->shader->numVertexes * sizeof(color4ub_t);
-			}
-			else {
-				pStage->rgb_offset[0] = offs_cl[0];
-			}
-
-			if (pStage->tessFlags & TESS_RGBA1) {
-				offs_cl[1] = offs;
-				pStage->rgb_offset[1] = offs; offs += input->shader->numVertexes * sizeof(color4ub_t);
-			}
-			else {
-				pStage->rgb_offset[1] = offs_cl[1];
-			}
-
-			if (pStage->tessFlags & TESS_RGBA2) {
-				offs_cl[2] = offs;
-				pStage->rgb_offset[2] = offs; offs += input->shader->numVertexes * sizeof(color4ub_t);
-			}
-			else {
-				pStage->rgb_offset[2] = offs_cl[2];
-			}
-
-			if (pStage->tessFlags & TESS_ST0) {
-				offs_st[0] = offs;
-				pStage->tex_offset[0] = offs; offs += input->shader->numVertexes * sizeof(vec2_t);
-			}
-			else {
-				pStage->tex_offset[0] = offs_st[0];
-			}
-			if (pStage->tessFlags & TESS_ST1) {
-				offs_st[1] = offs;
-				pStage->tex_offset[1] = offs; offs += input->shader->numVertexes * sizeof(vec2_t);
-			}
-			else {
-				pStage->tex_offset[1] = offs_st[1];
-			}
-			if (pStage->tessFlags & TESS_ST2) {
-				offs_st[2] = offs;
-				pStage->tex_offset[2] = offs; offs += input->shader->numVertexes * sizeof(vec2_t);
-			}
-			else {
-				pStage->tex_offset[2] = offs_st[2];
-			}
-		}
-
-		input->shader->curVertexes = 0;
-		input->shader->curIndexes = 0;
-	}
-
-	// shift indexes relative to current shader
-	for (i = 0; i < input->numIndexes; i++)
-		input->indexes[i] += input->shader->curVertexes;
-
-	if (vi->index_offset == -1) // one-time initialization
-	{
-		// initialize geometry offsets relative to current shader
-		vi->index_offset = input->shader->curIndexes;
-		vi->soft_offset = vbo->ibo_offset;
-	}
-
-	offs = input->shader->iboOffset + input->shader->curIndexes * sizeof(input->indexes[0]);
-	size = input->numIndexes * sizeof(input->indexes[0]);
-	if (offs + size > vbo->vbo_size) {
-		Com_Error(ERR_DROP, "Index0 overflow");
-	}
-	memcpy(vbo->vbo_buffer + offs, input->indexes, size);
-
-	// fill soft buffer too
-	if (vbo->ibo_offset + size > vbo->ibo_size) {
-		Com_Error(ERR_DROP, "Index1 overflow");
-	}
-	memcpy(vbo->ibo_buffer + vbo->ibo_offset, input->indexes, size);
-	vbo->ibo_offset += size;
-	//Com_Printf( "i offs=%i size=%i\n", offs, size );
-
-	// vertexes
-	offs = input->shader->vboOffset + input->shader->curVertexes * sizeof(input->xyz[0]);
-	size = input->numVertexes * sizeof(input->xyz[0]);
-	if (offs + size > vbo->vbo_size) {
-		Com_Error(ERR_DROP, "Vertex overflow");
-	}
-	//Com_Printf( "v offs=%i size=%i\n", offs, size );
-	memcpy(vbo->vbo_buffer + offs, input->xyz, size);
-
-	// normals
-	offs = input->shader->normalOffset + input->shader->curVertexes * sizeof(input->normal[0]);
-	size = input->numVertexes * sizeof(input->normal[0]);
-	if (offs + size > vbo->vbo_size) {
-		Com_Error(ERR_DROP, "Normals overflow");
-	}
-	//Com_Printf( "v offs=%i size=%i\n", offs, size );
-	memcpy(vbo->vbo_buffer + offs, input->normal, size);
-
-#ifdef USE_VK_PBR
-	{
-		// qtangent
-		offs = input->shader->qtangentOffset + input->shader->curVertexes * sizeof(input->qtangent[0]);
-		size = input->numVertexes * sizeof(input->qtangent[0]);
-		if (offs + size > vbo->vbo_size) {
-			Com_Error(ERR_DROP, "Qtangent overflow");
-		}
-		//Com_Printf( "v offs=%i size=%i\n", offs, size );
-		memcpy(vbo->vbo_buffer + offs, input->qtangent, size);
-
-		// lightdir
-		offs = input->shader->lightdirOffset + input->shader->curVertexes * sizeof(input->lightdir[0]);
-		size = input->numVertexes * sizeof(input->lightdir[0]);
-		if (offs + size > vbo->vbo_size) {
-			Com_Error(ERR_DROP, "Lightdir overflow");
-		}
-		//Com_Printf( "v offs=%i size=%i\n", offs, size );
-		memcpy(vbo->vbo_buffer + offs, input->lightdir, size);
-	}
-#endif
-
-	vi->num_indexes += input->numIndexes;
-	vi->num_vertexes += input->numVertexes;
-}
-
-static void VBO_AddStageColors(vbo_t *vbo, const int stage, const shaderCommands_t *input, const int bundle)
-{
-	const int offs = input->xstages[stage]->rgb_offset[bundle] + input->shader->curVertexes * sizeof(color4ub_t);
-	const int size = input->numVertexes * sizeof(color4ub_t);
-
-	memcpy(vbo->vbo_buffer + offs, input->svars.colors[bundle], size);
-}
-
-static void VBO_AddStageTxCoords(vbo_t *vbo, const int stage, const shaderCommands_t *input, const int bundle)
-{
-	const int offs = input->xstages[stage]->tex_offset[bundle] + input->shader->curVertexes * sizeof(vec2_t);
-	const int size = input->numVertexes * sizeof(vec2_t);
-
-	memcpy(vbo->vbo_buffer + offs, input->svars.texcoordPtr[bundle], size);
-}
-
-void VBO_PushData( int itemIndex, shaderCommands_t *input)
-{
-	const shaderStage_t *pStage;
-	vbo_t *vbo = &world_vbo;
-	vbo_item_t *vi = vbo->items + itemIndex;
-	int i;
-
-	VBO_AddGeometry(vbo, vi, input);
-
-	for (i = 0; i < MAX_VBO_STAGES; i++)
-	{
-		pStage = input->xstages[i];
-		if (!pStage)
-			break;
-
-		if (pStage->tessFlags & TESS_RGBA0)
-		{
-			ComputeColors(0, tess.svars.colors[0], pStage, 0);
-			VBO_AddStageColors(vbo, i, input, 0);
-		}
-		if (pStage->tessFlags & TESS_RGBA1)
-		{
-			ComputeColors(1, tess.svars.colors[1], pStage, 0);
-			VBO_AddStageColors(vbo, i, input, 1);
-		}
-		if (pStage->tessFlags & TESS_RGBA2)
-		{
-			ComputeColors(2, tess.svars.colors[2], pStage, 0);
-			VBO_AddStageColors(vbo, i, input, 2);
-		}
-
-		if (pStage->tessFlags & TESS_ST0)
-		{
-			ComputeTexCoords(0, &pStage->bundle[0]);
-			VBO_AddStageTxCoords(vbo, i, input, 0);
-		}
-		if (pStage->tessFlags & TESS_ST1)
-		{
-			ComputeTexCoords(1, &pStage->bundle[1]);
-			VBO_AddStageTxCoords(vbo, i, input, 1);
-		}
-		if (pStage->tessFlags & TESS_ST2)
-		{
-			ComputeTexCoords(2, &pStage->bundle[2]);
-			VBO_AddStageTxCoords(vbo, i, input, 2);
-		}
-	}
-
-	input->shader->curVertexes += input->numVertexes;
-	input->shader->curIndexes += input->numIndexes;
-
-	//Com_Printf( "%s: vert %i (of %i), ind %i (of %i)\n", input->shader->name, 
-	//	input->shader->curVertexes, input->shader->numVertexes,
-	//	input->shader->curIndexes, input->shader->numIndexes );
-}
-
-void VBO_UnBind(void)
-{
-	tess.vbo_world_index = 0;
-}
-
-static int surfSortFunc(const void *a, const void *b)
-{
-	const msurface_t **sa = (const msurface_t **)a;
-	const msurface_t **sb = (const msurface_t **)b;
-	return (*sa)->shader - (*sb)->shader;
-}
-
-static void initItem(vbo_item_t *item)
-{
-	item->num_vertexes = 0;
-	item->num_indexes = 0;
-
-	item->index_offset = -1;
-	item->soft_offset = -1;
-}
-
-
-// NOTHING FROM HERE TO THE MDXM ATTRIBUTES BELOW IS GHOUL2'S, and all of it
-// used to be declared as if it were.
-//
-// It sat inside the "#ifdef USE_VBO_GHOUL2" that closes above, and its callers
-// do not: R_BuildMDV asks for a vertex and an index buffer under plain USE_VBO,
-// the gore buffers ask under _G2_GORE, and vk_release_model_vbo is the shutdown
-// sweep. So turning the Ghoul2 switch off deleted the definitions and kept the
-// calls - the switch could not be turned off at all, which is the RG-14 shape
-// and is what tools/ci/check_guards.py was written to see.
-//
-// Nothing here is about Ghoul2, or about models. It allocates a device buffer,
-// allocates memory for it, copies bytes in, and frees the lot at shutdown.
-// USE_VBO is the condition it actually has.
 
 static void vk_release_model_vbo( uint32_t index )
 {
@@ -552,27 +63,17 @@ static void vk_release_model_ibo( uint32_t index )
 	vk_destroy_buffer_memory( &tr.ibos[index]->staging.buffer, &tr.ibos[index]->staging.allocation );
 }
 
-void vk_release_model_vbo( void ) {
+void vk_release_model_vbo( void )
+{
 	uint32_t i;
 
-	// Every buffer in these two tables is about to stop existing, and a copy
-	// into one of them may still be sitting unsubmitted in the staging batch.
-	// Flushing here is what makes the slot-by-slot release above safe to leave
-	// alone: within one flush window a slot is released before it is staged and
-	// staged once, so the only way a live buffer can be destroyed under a
-	// recorded command is this wholesale teardown.
 	vk_flush_staging_buffer( qfalse );
 
-	// Each to its own count. One loop over tr.numVBOs used to release both and
-	// then zero both counts, so whenever the two differed - and they do, the
-	// Ghoul2 path builds them separately - every index buffer past the last
-	// vertex buffer was left on the device with its bookkeeping thrown away.
-	// The validation layer counted them at vkDestroyDevice.
-	for ( i = 0 ; i < tr.numVBOs; i++ ) {
+	for ( i = 0; i < (uint32_t)tr.numVBOs; i++ ) {
 		vk_release_model_vbo( i );
 	}
 
-	for ( i = 0 ; i < tr.numIBOs; i++ ) {
+	for ( i = 0; i < (uint32_t)tr.numIBOs; i++ ) {
 		vk_release_model_ibo( i );
 	}
 
@@ -590,15 +91,14 @@ IBO_t *R_CreateIBO( const char *name, const byte *vbo_data, int vbo_size )
 	VkBufferCopy copyRegion[1];
 	void *data = NULL;
 
-	IBO_t          *ibo;
+	IBO_t *ibo;
 
 	if ( tr.numIBOs == MAX_VBOS ) {
-		Com_Error( ERR_DROP, "R_CreateVBO: MAX_VBOS hit");
-
+		Com_Error( ERR_DROP, "R_CreateIBO: MAX_VBOS hit" );
 	}
 	vk_release_model_ibo( tr.numIBOs );
 
-	ibo = tr.ibos[tr.numIBOs] = (IBO_t *)R_Hunk_Alloc(sizeof(*ibo), h_low);
+	ibo = tr.ibos[tr.numIBOs] = (IBO_t *)R_Hunk_Alloc( sizeof( *ibo ), h_low );
 
 	if ( vk.device == VK_NULL_HANDLE ) {
 		tr.numIBOs++;
@@ -613,7 +113,6 @@ IBO_t *R_CreateIBO( const char *name, const byte *vbo_data, int vbo_size )
 	desc.queueFamilyIndexCount = 0;
 	desc.pQueueFamilyIndices = NULL;
 
-	// device-local buffer
 	desc.size = vbo_size;
 	desc.usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT;
 	if ( !vk_create_buffer_memory( &desc, VK_BUFFER_MEMORY_DEVICE, &tr.ibos[tr.numIBOs]->buffer,
@@ -622,16 +121,10 @@ IBO_t *R_CreateIBO( const char *name, const byte *vbo_data, int vbo_size )
 		return NULL;
 	}
 
-	// Named in the upload breadcrumb, because a device loss is reported at the
-	// next fence wait and never where it happened.
 	vk_staging_note( va( "IBO %s", name ), vbo_size );
 
-	// The batch first - see the note on vk_stage_buffer_copy. It refuses when
-	// there is no upload queue or a frame is open, and then this falls back to
-	// the buffer-of-its-own path below, which is what every call did until now.
 	if ( !vk_stage_buffer_copy( tr.ibos[tr.numIBOs]->buffer, vbo_data, vbo_size ) )
 	{
-		// staging buffer: transient, created here, filled, copied and released below
 		desc.size = vbo_size;
 		desc.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT;
 		if ( !vk_create_buffer_memory( &desc, VK_BUFFER_MEMORY_HOST_WRITE, &staging_vertex_buffer,
@@ -649,12 +142,10 @@ IBO_t *R_CreateIBO( const char *name, const byte *vbo_data, int vbo_size )
 		vkCmdCopyBuffer( command_buffer, staging_vertex_buffer, tr.ibos[tr.numIBOs]->buffer, 1, &copyRegion[0] );
 		vk_end_command_buffer( command_buffer, __func__ );
 
-		// vk_destroy_buffer_memory destroys the buffer as well as freeing its
-		// allocation: VMA created them as a pair and owns both.
 		vk_destroy_buffer_memory( &staging_vertex_buffer, &staging_allocation );
 	}
 
-	VK_SET_OBJECT_NAME( tr.ibos[tr.numIBOs]->buffer, va( "static IBO[2] %s", name ), VK_DEBUG_REPORT_OBJECT_TYPE_BUFFER_EXT );
+	VK_SET_OBJECT_NAME( tr.ibos[tr.numIBOs]->buffer, va( "static IBO %s", name ), VK_DEBUG_REPORT_OBJECT_TYPE_BUFFER_EXT );
 
 	tr.numIBOs++;
 
@@ -671,19 +162,19 @@ VBO_t *R_CreateVBO( const char *name, const byte *vbo_data, int vbo_size )
 	VkBufferCopy copyRegion[1];
 	void *data = NULL;
 
-	VBO_t          *vbo;
+	VBO_t *vbo;
 
 	if ( tr.numVBOs == MAX_VBOS ) {
-		Com_Error( ERR_DROP, "R_CreateVBO: MAX_VBOS hit");
-
+		Com_Error( ERR_DROP, "R_CreateVBO: MAX_VBOS hit" );
 	}
 
 	vk_release_model_vbo( tr.numVBOs );
 
-	vbo = tr.vbos[tr.numVBOs] = (VBO_t *)R_Hunk_Alloc(sizeof(*vbo), h_low);
+	vbo = tr.vbos[tr.numVBOs] = (VBO_t *)R_Hunk_Alloc( sizeof( *vbo ), h_low );
 
 	if ( vk.device == VK_NULL_HANDLE ) {
-		tr.numVBOs++;
+		vbo->index = tr.numVBOs++;
+		vbo->index++;
 		vbo->size = vbo_size;
 		return vbo;
 	}
@@ -695,7 +186,6 @@ VBO_t *R_CreateVBO( const char *name, const byte *vbo_data, int vbo_size )
 	desc.queueFamilyIndexCount = 0;
 	desc.pQueueFamilyIndices = NULL;
 
-	// device-local buffer
 	desc.size = vbo_size;
 	desc.usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_VERTEX_BUFFER_BIT;
 	if ( !vk_create_buffer_memory( &desc, VK_BUFFER_MEMORY_DEVICE, &tr.vbos[tr.numVBOs]->buffer,
@@ -708,7 +198,6 @@ VBO_t *R_CreateVBO( const char *name, const byte *vbo_data, int vbo_size )
 
 	if ( !vk_stage_buffer_copy( tr.vbos[tr.numVBOs]->buffer, vbo_data, vbo_size ) )
 	{
-		// staging buffer: transient, created here, filled, copied and released below
 		desc.size = vbo_size;
 		desc.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_VERTEX_BUFFER_BIT;
 		if ( !vk_create_buffer_memory( &desc, VK_BUFFER_MEMORY_HOST_WRITE, &staging_vertex_buffer,
@@ -726,8 +215,6 @@ VBO_t *R_CreateVBO( const char *name, const byte *vbo_data, int vbo_size )
 		vkCmdCopyBuffer( command_buffer, staging_vertex_buffer, tr.vbos[tr.numVBOs]->buffer, 1, &copyRegion[0] );
 		vk_end_command_buffer( command_buffer, __func__ );
 
-		// vk_destroy_buffer_memory destroys the buffer as well as freeing its
-		// allocation: VMA created them as a pair and owns both.
 		vk_destroy_buffer_memory( &staging_vertex_buffer, &staging_allocation );
 	}
 
@@ -739,14 +226,9 @@ VBO_t *R_CreateVBO( const char *name, const byte *vbo_data, int vbo_size )
 	return vbo;
 }
 
-// ~sunny, could be merged with R_CreateVBO using VBO_USAGE_STATIC, VBO_USAGE_DYNAMIC
 VBO_t *R_CreateDynamicVBO( const char *name, int size )
 {
 	VkBufferCreateInfo desc;
-	VkMemoryRequirements vb_mem_reqs;
-	VkMemoryAllocateInfo alloc_info;
-	VkDeviceSize buffer_offset = 0;
-
 	VBO_t *vbo;
 	void *mapped = NULL;
 
@@ -755,10 +237,9 @@ VBO_t *R_CreateDynamicVBO( const char *name, int size )
 	}
 
 	vk_release_model_vbo( tr.numVBOs );
-	vbo = tr.vbos[tr.numVBOs] = (VBO_t *)R_Hunk_Alloc(sizeof(*vbo), h_low);
+	vbo = tr.vbos[tr.numVBOs] = (VBO_t *)R_Hunk_Alloc( sizeof( *vbo ), h_low );
 
-	// Create device-local vertex buffer
-	Com_Memset(&desc, 0, sizeof(desc));
+	Com_Memset( &desc, 0, sizeof( desc ) );
 	desc.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
 	desc.pNext = NULL;
 	desc.flags = 0;
@@ -766,15 +247,12 @@ VBO_t *R_CreateDynamicVBO( const char *name, int size )
 	desc.usage = VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
 	desc.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
 
-	// vk_create_buffer_memory creates the buffer itself; anything created here
-	// first would be overwritten by it and leaked.
 	if ( !vk_create_buffer_memory( &desc, VK_BUFFER_MEMORY_DEVICE, &vbo->buffer,
 			&vbo->allocation, NULL, "dynamic VBO" ) ) {
 		Com_Error( ERR_DROP, "Vulkan: could not allocate a dynamic VBO" );
 		return NULL;
 	}
 
-	// Create host-visible staging buffer
 	desc.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
 	if ( !vk_create_buffer_memory( &desc, VK_BUFFER_MEMORY_HOST_WRITE, &vbo->staging.buffer,
 			&vbo->staging.allocation, &mapped, "dynamic VBO staging" ) ) {
@@ -782,27 +260,20 @@ VBO_t *R_CreateDynamicVBO( const char *name, int size )
 		return NULL;
 	}
 
-	// VMA mapped the staging buffer when it created it.
 	vbo->mapped = mapped;
-
 	vbo->size = size;
 	vbo->index = tr.numVBOs++;
 	vbo->index++;
 
-	VK_SET_OBJECT_NAME( vbo->buffer, va("dynamic VBO %s", name), VK_DEBUG_REPORT_OBJECT_TYPE_BUFFER_EXT );
-	VK_SET_OBJECT_NAME( vbo->staging.buffer, va("staging VBO %s", name), VK_DEBUG_REPORT_OBJECT_TYPE_BUFFER_EXT );
+	VK_SET_OBJECT_NAME( vbo->buffer, va( "dynamic VBO %s", name ), VK_DEBUG_REPORT_OBJECT_TYPE_BUFFER_EXT );
+	VK_SET_OBJECT_NAME( vbo->staging.buffer, va( "staging VBO %s", name ), VK_DEBUG_REPORT_OBJECT_TYPE_BUFFER_EXT );
 
 	return vbo;
 }
 
-// ~sunny, could be merged with R_CreateIBO using VBO_USAGE_STATIC, VBO_USAGE_DYNAMIC
 IBO_t *R_CreateDynamicIBO( const char *name, int size )
 {
 	VkBufferCreateInfo desc;
-	VkMemoryRequirements mem_reqs;
-	VkMemoryAllocateInfo alloc_info;
-	VkDeviceSize buffer_offset = 0;
-
 	IBO_t *ibo;
 	void *mapped = NULL;
 
@@ -810,12 +281,10 @@ IBO_t *R_CreateDynamicIBO( const char *name, int size )
 		Com_Error( ERR_DROP, "R_CreateDynamicIBO: MAX_IBOS hit" );
 	}
 
-	vk_release_model_ibo(tr.numIBOs);
+	vk_release_model_ibo( tr.numIBOs );
+	ibo = tr.ibos[tr.numIBOs] = (IBO_t *)R_Hunk_Alloc( sizeof( *ibo ), h_low );
 
-	ibo = tr.ibos[tr.numIBOs] = (IBO_t *)R_Hunk_Alloc(sizeof(*ibo), h_low);
-
-	// --- Device-local buffer (for GPU use)
-	Com_Memset( &desc, 0, sizeof(desc) );
+	Com_Memset( &desc, 0, sizeof( desc ) );
 	desc.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
 	desc.pNext = NULL;
 	desc.flags = 0;
@@ -823,15 +292,12 @@ IBO_t *R_CreateDynamicIBO( const char *name, int size )
 	desc.usage = VK_BUFFER_USAGE_INDEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
 	desc.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
 
-	// vk_create_buffer_memory creates the buffer itself; anything created here
-	// first would be overwritten by it and leaked.
 	if ( !vk_create_buffer_memory( &desc, VK_BUFFER_MEMORY_DEVICE, &ibo->buffer,
 			&ibo->allocation, NULL, "dynamic IBO" ) ) {
 		Com_Error( ERR_DROP, "Vulkan: could not allocate a dynamic IBO" );
 		return NULL;
 	}
 
-	// --- Staging buffer (host-visible, persistently mapped)
 	desc.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
 	if ( !vk_create_buffer_memory( &desc, VK_BUFFER_MEMORY_HOST_WRITE, &ibo->staging.buffer,
 			&ibo->staging.allocation, &mapped, "dynamic IBO staging" ) ) {
@@ -839,20 +305,17 @@ IBO_t *R_CreateDynamicIBO( const char *name, int size )
 		return NULL;
 	}
 
-	// Persistent mapping
-
 	ibo->mapped = mapped;
-
 	ibo->size = size;
 	tr.numIBOs++;
 
-	VK_SET_OBJECT_NAME( ibo->buffer, va("dynamic IBO %s", name), VK_DEBUG_REPORT_OBJECT_TYPE_BUFFER_EXT );
-	VK_SET_OBJECT_NAME( ibo->staging.buffer, va("staging IBO %s", name), VK_DEBUG_REPORT_OBJECT_TYPE_BUFFER_EXT );
+	VK_SET_OBJECT_NAME( ibo->buffer, va( "dynamic IBO %s", name ), VK_DEBUG_REPORT_OBJECT_TYPE_BUFFER_EXT );
+	VK_SET_OBJECT_NAME( ibo->staging.buffer, va( "staging IBO %s", name ), VK_DEBUG_REPORT_OBJECT_TYPE_BUFFER_EXT );
 
 	return ibo;
 }
 
-void R_UpdateDynamicBuffer(VkBuffer dstBuffer, VkBuffer srcBuffer, VkDeviceSize offset, VkDeviceSize size)
+void R_UpdateDynamicBuffer( VkBuffer dstBuffer, VkBuffer srcBuffer, VkDeviceSize offset, VkDeviceSize size )
 {
 	VkCommandBuffer cmd = vk_begin_command_buffer();
 
@@ -878,533 +341,4 @@ int get_mdv_stride( void ) {
 	return vk.mdv_vbo_stride;
 }
 
-void R_BuildWorldVBO(msurface_t *surf, int surfCount)
-{
-	vbo_t *vbo = &world_vbo;
-	msurface_t **surfList;
-	srfSurfaceFace_t *face;
-	srfTriangles_t *tris;
-	srfGridMesh_t *grid;
-	msurface_t *sf;
-	int ibo_size;
-	int vbo_size;
-	int i, n;
-
-	int numStaticSurfaces = 0;
-	int numStaticIndexes = 0;
-	int numStaticVertexes = 0;
-
-	if ( !vk.vboWorldActive )
-		return;
-
-	if (glConfig.maxActiveTextures < 3) {
-		CL_RefPrintf(PRINT_WARNING, "... not enough texture units for VBO\n");
-		return;
-	}
-
-	VBO_Cleanup();
-
-	Com_Memset( vbo, 0, sizeof( *vbo ) );
-
-	vbo_size = 0;
-
-	// initial scan to count surfaces/indexes/vertexes for memory allocation
-	for (i = 0, sf = surf; i < surfCount; i++, sf++) {
-		face = (srfSurfaceFace_t *)sf->data;
-		if (face->surfaceType == SF_FACE && isStaticShader(sf->shader)) {
-			face->vboItemIndex = ++numStaticSurfaces;
-			numStaticVertexes += face->numPoints;
-			numStaticIndexes += face->numIndices;
-
-			vbo_size += face->numPoints * (sf->shader->svarsSize + sizeof(tess.xyz[0]) + sizeof(tess.normal[0]));
-#ifdef USE_VK_PBR
-			{
-				vbo_size += face->numPoints * sizeof(tess.qtangent[0]);
-				vbo_size += face->numPoints * sizeof(tess.lightdir[0]);
-			}
-#endif
-			sf->shader->numVertexes += face->numPoints;
-			sf->shader->numIndexes += face->numIndices;
-			continue;
-		}
-		tris = (srfTriangles_t *)sf->data;
-		if (tris->surfaceType == SF_TRIANGLES && isStaticShader(sf->shader)) {
-			tris->vboItemIndex = ++numStaticSurfaces;
-			numStaticVertexes += tris->numVerts;
-			numStaticIndexes += tris->numIndexes;
-
-			vbo_size += tris->numVerts * (sf->shader->svarsSize + sizeof(tess.xyz[0]) + sizeof(tess.normal[0]));
-#ifdef USE_VK_PBR
-			{
-				vbo_size += tris->numVerts * sizeof(tess.qtangent[0]);
-				vbo_size += tris->numVerts * sizeof(tess.lightdir[0]);
-			}
-#endif
-			sf->shader->numVertexes += tris->numVerts;
-			sf->shader->numIndexes += tris->numIndexes;
-			continue;
-		}
-#ifdef USE_VBO_GRID
-		grid = (srfGridMesh_t *)sf->data;
-		if (grid->surfaceType == SF_GRID && isStaticShader(sf->shader)) {
-			grid->vboItemIndex = ++numStaticSurfaces;
-			RB_SurfaceGridEstimate(grid, &grid->vboExpectVertices, &grid->vboExpectIndices);
-			numStaticVertexes += grid->vboExpectVertices;
-			numStaticIndexes += grid->vboExpectIndices;
-
-			vbo_size += grid->vboExpectVertices * (sf->shader->svarsSize + sizeof(tess.xyz[0]) + sizeof(tess.normal[0]));
-#ifdef USE_VK_PBR
-			{
-				vbo_size += grid->vboExpectVertices * sizeof(tess.qtangent[0]);
-				vbo_size += grid->vboExpectVertices * sizeof(tess.lightdir[0]);
-			}
-#endif
-			sf->shader->numVertexes += grid->vboExpectVertices;
-			sf->shader->numIndexes += grid->vboExpectIndices;
-			continue;
-		}
-#endif // USE_VBO_GRID
-	}
-
-	if (numStaticSurfaces == 0) {
-		CL_RefPrintf(PRINT_ALL, "...no static surfaces for VBO\n");
-		return;
-	}
-
-	vbo_size = PAD(vbo_size, 32);
-
-	ibo_size = numStaticIndexes * sizeof(tess.indexes[0]);
-	ibo_size = PAD(ibo_size, 32);
-
-	// 0 item is unused
-	vbo->items = (vbo_item_t*)R_Hunk_Alloc((numStaticSurfaces + 1) * sizeof(vbo_item_t), h_low);
-	vbo->items_count = numStaticSurfaces;
-
-	// last item will be used for run length termination
-	vbo->items_queue = (int*)R_Hunk_Alloc((numStaticSurfaces + 1) * sizeof(int), h_low);
-	vbo->items_queue_count = 0;
-
-	CL_RefPrintf(PRINT_ALL, "...found %i VBO surfaces (%i vertexes, %i indexes)\n",
-		numStaticSurfaces, numStaticVertexes, numStaticIndexes);
-
-	//Com_Printf( S_COLOR_CYAN "VBO size: %i\n", vbo_size );
-	//Com_Printf( S_COLOR_CYAN "IBO size: %i\n", ibo_size );
-
-	// vertex buffer
-	vbo_size += ibo_size;
-	vbo->vbo_buffer = (byte*)R_Hunk_AllocateTempMemory(vbo_size);
-	vbo->vbo_offset = 0;
-	vbo->vbo_size = vbo_size;
-
-	// index buffer
-	vbo->ibo_buffer = (byte*)R_Hunk_Alloc(ibo_size, h_low);
-	vbo->ibo_offset = 0;
-	vbo->ibo_size = ibo_size;
-
-	// ibo runs buffer
-	vbo->ibo_items = (ibo_item_t*)R_Hunk_Alloc(((numStaticIndexes / MIN_IBO_RUN) + 1) * sizeof(ibo_item_t), h_low);
-	vbo->ibo_items_count = 0;
-
-	surfList = (msurface_t**)R_Hunk_AllocateTempMemory(numStaticSurfaces * sizeof(msurface_t*));
-
-	for (i = 0, n = 0, sf = surf; i < surfCount; i++, sf++) {
-		face = (srfSurfaceFace_t *)sf->data;
-		if (face->surfaceType == SF_FACE && face->vboItemIndex) {
-			surfList[n++] = sf;
-			continue;
-		}
-		tris = (srfTriangles_t *)sf->data;
-		if (tris->surfaceType == SF_TRIANGLES && tris->vboItemIndex) {
-			surfList[n++] = sf;
-			continue;
-		}
-#ifdef USE_VBO_GRID
-		grid = (srfGridMesh_t *)sf->data;
-		if (grid->surfaceType == SF_GRID && grid->vboItemIndex) {
-			surfList[n++] = sf;
-			continue;
-		}
-#endif // USE_VBO_GRID
-	}
-
-	if (n != numStaticSurfaces) {
-		Com_Error(ERR_DROP, "Invalid VBO surface count");
-	}
-
-	// sort surfaces by shader
-	qsort(surfList, numStaticSurfaces, sizeof(surfList[0]), surfSortFunc);
-
-	tess.numIndexes = 0;
-	tess.numVertexes = 0;
-
-	Com_Memset(&backEnd.viewParms, 0, sizeof(backEnd.viewParms));
-	backEnd.currentEntity = &tr.worldEntity;
-
-	// SAID OUT LOUD FOR THE TESSELLATOR, which has two decisions that depend
-	// on it and had been asking tr.mapLoading - which is already false here.
-	tr.buildingVBO = qtrue;
-
-	for (i = 0; i < numStaticSurfaces; i++)
-	{
-		sf = surfList[i];
-		face = (srfSurfaceFace_t *)sf->data;
-		tris = (srfTriangles_t *)sf->data;
-#ifdef USE_VBO_GRID
-		grid = (srfGridMesh_t *)sf->data;
-#endif
-		if (face->surfaceType == SF_FACE)
-			face->vboItemIndex = i + 1;
-		else if (tris->surfaceType == SF_TRIANGLES) {
-			tris->vboItemIndex = i + 1;
-		}
-#ifdef USE_VBO_GRID
-		else if (grid->surfaceType == SF_GRID) {
-			grid->vboItemIndex = i + 1;
-		}
-#endif
-		else {
-			Com_Error(ERR_DROP, "Unexpected surface type");
-		}
-		initItem(vbo->items + i + 1);
-		RB_BeginSurface(sf->shader, 0, sf->cubemapIndex );
-		tess.allowVBO = qfalse; // block execution of VBO path as we need to tesselate geometry
-#ifdef USE_TESS_NEEDS_NORMAL
-		tess.needsNormal = qtrue;
-#endif
-#ifdef USE_TESS_NEEDS_ST2
-		tess.needsST2 = qtrue;
-#endif
-		// tesselate
-		rb_surfaceTable[*sf->data](sf->data); // VBO_PushData() may be called multiple times there
-		// setup colors and texture coordinates
-		VBO_PushData( i + 1, &tess);
-#ifdef USE_VBO_GRID
-		if (grid->surfaceType == SF_GRID) {
-			vbo_item_t *vi = vbo->items + i + 1;
-			if (vi->num_vertexes != grid->vboExpectVertices || vi->num_indexes != grid->vboExpectIndices) {
-				Com_Error(ERR_DROP, "Unexpected grid vertexes/indexes count");
-			}
-		}
-#endif // USE_VBO_GRID
-		tess.numIndexes = 0;
-		tess.numVertexes = 0;
-	}
-
-	tr.buildingVBO = qfalse;
-
-	R_Hunk_FreeTempMemory(surfList);
-
-	//__fail:
-	vk_alloc_vbo( "world", vbo->vbo_buffer, vbo->vbo_size );
-
-	//if ( err == GL_OUT_OF_MEMORY )
-	//	CL_RefPrintf( PRINT_WARNING, "%s: out of memory\n", __func__ );
-	//else
-	//	CL_RefPrintf( PRINT_ERROR, "%s: error %i\n", __func__, err );
-#if 0
-	// reset vbo markers
-	for (i = 0, sf = surf; i < surfCount; i++, sf++) {
-		face = (srfBsp_t *)sf->data;
-		if (face->surfaceType == SF_FACE) {
-			face->vboItemIndex = 0;
-			continue;
-		}
-		tris = (srfBsp_t *)sf->data;
-		if (tris->surfaceType == SF_TRIANGLES) {
-			tris->vboItemIndex = 0;
-			continue;
-		}
-		grid = (srfBsp_t *)sf->data;
-		if (grid->surfaceType == SF_GRID) {
-			grid->vboItemIndex = 0;
-			continue;
-		}
-	}
-#endif
-
-	// release host memory
-	R_Hunk_FreeTempMemory(vbo->vbo_buffer);
-	vbo->vbo_buffer = NULL;
-
-	// release GPU resources
-	//VBO_Cleanup();
-}
-
-void VBO_Cleanup(void)
-{
-	int i;
-
-	memset( &world_vbo, 0, sizeof(vbo_t) );
-
-	for (i = 0; i < tr.numShaders; i++)
-	{
-		tr.shaders[i]->isStaticShader = qfalse;
-		tr.shaders[i]->iboOffset = -1;
-		tr.shaders[i]->vboOffset = -1;
-	}
-}
-
-/*
-=============
-qsort_int
-=============
-*/
-static void qsort_int(int *a, const int n) {
-	int temp, m;
-	int i, j;
-
-	if (n < 32) { // CUTOFF
-		for (i = 1; i < n + 1; i++) {
-			j = i;
-			while (j > 0 && a[j] < a[j - 1]) {
-				temp = a[j];
-				a[j] = a[j - 1];
-				a[j - 1] = temp;
-				j--;
-			}
-		}
-		return;
-	}
-
-	i = 0;
-	j = n;
-	m = a[n >> 1];
-
-	do {
-		while (a[i] < m) i++;
-		while (a[j] > m) j--;
-		if (i <= j) {
-			temp = a[i];
-			a[i] = a[j];
-			a[j] = temp;
-			i++;
-			j--;
-		}
-	} while (i <= j);
-
-	if (j > 0) qsort_int(a, j);
-	if (n > i) qsort_int(a + i, n - i);
-}
-
-static int run_length(const int *a, int from, int to, int *count)
-{
-	vbo_t *vbo = &world_vbo;
-	int i, n, cnt;
-	for (cnt = 0, n = 1, i = from; i < to; i++, n++)
-	{
-		cnt += vbo->items[a[i]].num_indexes;
-		if (a[i] + 1 != a[i + 1])
-			break;
-	}
-	*count = cnt;
-	return n;
-}
-
-void VBO_QueueItem(int itemIndex)
-{
-	vbo_t *vbo = &world_vbo;
-
-	if (vbo->items_queue_count < vbo->items_count)
-	{
-		vbo->items_queue[vbo->items_queue_count++] = itemIndex;
-	}
-	else
-	{
-		Com_Error(ERR_DROP, "VBO queue overflow");
-	}
-
-}
-
-void VBO_ClearQueue(void)
-{
-	vbo_t *vbo = &world_vbo;
-	vbo->items_queue_count = 0;
-}
-
-void VBO_Flush(void)
-{
-	if ( !tess.vbo_world_index )
-		return;
-
-	RB_EndSurface();
-	tess.vbo_world_index = 0;
-	RB_BeginSurface( tess.shader, tess.fogNum, tess.cubemapIndex );
-}
-
-static void VBO_AddItemDataToSoftBuffer(int itemIndex)
-{
-	vbo_t *vbo = &world_vbo;
-	const vbo_item_t *vi = vbo->items + itemIndex;
-
-	const uint32_t offset = vk_tess_index(vi->num_indexes, vbo->ibo_buffer + vi->soft_offset);
-
-	if (vbo->soft_buffer_indexes == 0)
-	{
-		// start recording into host-visible memory
-		vbo->soft_buffer_offset = offset;
-	}
-
-	vbo->soft_buffer_indexes += vi->num_indexes;
-}
-
-static void VBO_AddItemRangeToIBOBuffer(int offset, int length)
-{
-	vbo_t *vbo = &world_vbo;
-	ibo_item_t *it;
-
-	it = vbo->ibo_items + vbo->ibo_items_count++;
-
-	it->offset = offset;
-	it->length = length;
-}
-
-void VBO_GetSoftbuffer( DrawItem& item ) 
-{
-	vbo_t *vbo = &world_vbo;
-
-	item.draw.params.indexed.world.soft_buffer_offset = vbo->soft_buffer_offset;
-	item.draw.params.indexed.world.soft_buffer_indexes = vbo->soft_buffer_indexes;
-}
-
-void VBO_GetDeviceBuffer( DrawItem& item ) 
-{
-	vbo_t *vbo = &world_vbo;
-	VkMultiDrawIndexedInfoEXT *it;
-	uint32_t i;
-
-	item.draw.params.indexed.world.ibo_items_count = vbo->ibo_items_count;
-	item.draw.params.indexed.world.ibo_items =  (VkMultiDrawIndexedInfoEXT *)R_Hunk_Alloc( vbo->ibo_items_count * sizeof(*item.draw.params.indexed.world.ibo_items), h_low );
-
-	for ( i = 0; i < vbo->ibo_items_count; i++ ) 
-	{
-		it = item.draw.params.indexed.world.ibo_items + i;
-
-		it->firstIndex = vbo->ibo_items[i].offset;
-		it->indexCount = vbo->ibo_items[i].length;
-		it->vertexOffset = 0;
-	}
-}
-
-void VBO_RenderIBOItems( void )
-{
-	const vbo_t *vbo = &world_vbo;
-	int i;
-
-	// from device-local memory
-	if ( vbo->ibo_items_count )
-	{
-		vk_bind_index_buffer( vk.vbo.vertex_buffer, tess.shader->iboOffset );
-
-		for ( i = 0; i < vbo->ibo_items_count; i++ )
-		{
-			vk_draw_indexed( vbo->ibo_items[i].length, vbo->ibo_items[i].offset );
-		}
-	}
-
-	// from host-visible memory
-	if ( vbo->soft_buffer_indexes )
-	{
-		vk_bind_index_buffer( vk.cmd->vertex_buffer, vbo->soft_buffer_offset );
-
-		vk_draw_indexed( vbo->soft_buffer_indexes, 0 );
-	}
-}
-
-void VBO_PrepareQueues(void)
-{
-	vbo_t *vbo = &world_vbo;
-	int i, item_run, index_run, n;
-	const int *a;
-
-	vbo->items_queue[vbo->items_queue_count] = 0; // terminate run
-
-	// sort items so we can scan for longest runs
-	if (vbo->items_queue_count > 1)
-		qsort_int(vbo->items_queue, vbo->items_queue_count - 1);
-
-	vbo->soft_buffer_indexes = 0;
-	vbo->ibo_items_count = 0;
-
-	a = vbo->items_queue;
-	i = 0;
-	while (i < vbo->items_queue_count)
-	{
-		item_run = run_length(a, i, vbo->items_queue_count, &index_run);
-		if (index_run < MIN_IBO_RUN)
-		{
-			for (n = 0; n < item_run; n++)
-				VBO_AddItemDataToSoftBuffer(a[i + n]);
-		}
-		else
-		{
-			vbo_item_t *start = vbo->items + a[i];
-			vbo_item_t *end = vbo->items + a[i + item_run - 1];
-			n = (end->index_offset - start->index_offset) + end->num_indexes;
-			VBO_AddItemRangeToIBOBuffer(start->index_offset, n);
-		}
-		i += item_run;
-	}
-}
-
-void vk_release_vbo( void )
-{
-	vk_destroy_buffer_memory( &vk.vbo.vertex_buffer, &vk.vbo.buffer_memory );
-}
-
-qboolean vk_alloc_vbo( const char *name, const byte *vbo_data, int vbo_size )
-{
-	VkBufferCreateInfo desc;
-	VkCommandBuffer command_buffer;
-	VkBufferCopy copyRegion[1];
-	VkDeviceSize uploadDone;
-
-	vk_release_vbo();
-
-	desc.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
-	desc.pNext = NULL;
-	desc.flags = 0;
-	desc.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
-	desc.queueFamilyIndexCount = 0;
-	desc.pQueueFamilyIndices = NULL;
-
-	// device-local buffer
-	desc.size = vbo_size;
-	desc.usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT;
-	// The migration replaced the create/allocate/bind trio with this one call
-	// everywhere else. Here the create was left standing and the allocate and
-	// bind were dropped, so the world VBO was a buffer with no memory behind it
-	// and the copy below wrote into nothing.
-	if ( !vk_create_buffer_memory( &desc, VK_BUFFER_MEMORY_DEVICE, &vk.vbo.vertex_buffer,
-			&vk.vbo.buffer_memory, NULL, va( "vbo vertex buffer: %s", name ) ) ) {
-		Com_Error( ERR_DROP, "Vulkan: could not allocate the world VBO" );
-		return qfalse;
-	}
-
-	// staging buffers
-
-	// utilize existing staging bufferAdd commentMore actions
-	vk_flush_staging_buffer( qfalse );
-	uploadDone = 0;
-	while ( uploadDone < vbo_size ) {
-		VkDeviceSize uploadSize = vk.staging_buffer.size;
-		if ( uploadDone + uploadSize > vbo_size ) {
-			uploadSize = vbo_size - uploadDone;
-		}
-		memcpy(vk.staging_buffer.ptr + 0, vbo_data + uploadDone, uploadSize);
-		command_buffer = vk_begin_command_buffer();
-		copyRegion[0].srcOffset = 0;
-		copyRegion[0].dstOffset = uploadDone;
-		copyRegion[0].size = uploadSize;
-		vkCmdCopyBuffer( command_buffer, vk.staging_buffer.handle, vk.vbo.vertex_buffer, 1, &copyRegion[0] );
-		vk_end_command_buffer( command_buffer, __func__ );
-		uploadDone += uploadSize;
-	}
-
-	VK_SET_OBJECT_NAME( vk.vbo.vertex_buffer, va( "%s VBO buffer", name ), VK_DEBUG_REPORT_OBJECT_TYPE_BUFFER_EXT );
-	// No name for the memory: buffer_memory is a VmaAllocation now, not a
-	// VkDeviceMemory, and naming it would hand the driver a handle from a
-	// different object table. VMA passes its own name through instead.
-
-	return qtrue;
-}
-#endif 
+#endif // USE_VBO
