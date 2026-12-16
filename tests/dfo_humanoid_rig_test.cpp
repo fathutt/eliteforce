@@ -8,13 +8,17 @@ Free Software Foundation -- version 2 only, not "or any later version".
 ===========================================================================
 */
 
-// MDL-15 unit tests:
+// MDL-15 & MDL-16 unit tests:
 //   1. dfo_df3::kSkelCanonicalAxes round-trip and rejection of unknown SKEL flags.
 //   2. df3convert::CompileModelGlb Empty-node bolt (*r_hand + df3_bolt) and
 //      df3_canonical_axes compilation into PNTS + SKEL.flags.
 //   3. Full validation of data/shared/model/players/df3_humanoid/model.dfo when
 //      present (99 bones, 46 bolts, 9 submeshes, L/R mirror symmetry, standing
 //      height 72u, EvaluatePoint, and MDL-14 GPU VBO/IBO packing <= 256 bones).
+//   4. MDL-16 validation of retargeted .clips/*.dfo (shared + per-map cutscene)
+//      against legacy _humanoid clips: exact timing/loopFrame/flags preservation,
+//      zero unmatched tracks on 99-bone skeleton, kSkelCanonicalAxes, grounded
+//      feet, and < 1 deg weapon blade orientation error vs rhang_tag_bone.
 
 #include "src/asset/dfo.h"
 #include "src/asset/dfo_anim.h"
@@ -26,6 +30,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
 #include <map>
 #include <string>
@@ -327,6 +332,175 @@ void TestCompiledDf3HumanoidDfo(const char* path)
 		  "Packed df3_humanoid VBO/IBO non-empty and skinned");
 }
 
+bool ReadFileBytes(const std::filesystem::path& p, std::vector<uint8_t>& out)
+{
+	std::ifstream f(p, std::ios::binary);
+	if (!f)
+		return false;
+	out.assign((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+	return !out.empty();
+}
+
+void TestRetargetedDf3Clips(const char* modelPathStr)
+{
+	namespace fs = std::filesystem;
+	const fs::path modelPath(modelPathStr);
+	const fs::path df3ClipsDir = modelPath.parent_path() / "df3_humanoid.clips";
+	const fs::path legacyClipsDir = modelPath.parent_path().parent_path() / "_humanoid" / "_humanoid.clips";
+	if (!fs::is_directory(df3ClipsDir) || !fs::is_directory(legacyClipsDir))
+		return; // data/ is outside git; skip cleanly if clips are not built yet.
+
+	std::vector<uint8_t> modelBytes;
+	if (!ReadFileBytes(modelPath, modelBytes))
+		return;
+	dfo_rt::DfoModel model;
+	std::vector<std::string> warnings;
+	std::string err;
+	Check(dfo_rt::DfoModel::LoadFromBytes(modelBytes.data(), modelBytes.size(), model, warnings, err, modelPathStr),
+		  "MDL-16: load df3_humanoid/model.dfo");
+
+	const char* keyClips[] = {
+		"both_stand1.dfo",
+		"both_stand2.dfo",
+		"both_run1.dfo",
+		"both_runback1.dfo",
+		"both_a1_t__b_.dfo",
+		"both_crouch1.dfo",
+		"both_death1.dfo",
+	};
+
+	const int idxRoot = model.skeleton.FindBone("model_root");
+	const int idxLeftFoot = model.skeleton.FindBone("LeftFoot");
+	const int idxWeaponR = model.skeleton.FindBone("WeaponHand_R");
+	Check(idxRoot == 0 && idxLeftFoot >= 0 && idxWeaponR >= 0, "MDL-16: target skeleton key bones resolved");
+
+	for (const char* fname : keyClips)
+	{
+		const fs::path newPath = df3ClipsDir / fname;
+		const fs::path oldPath = legacyClipsDir / fname;
+		if (!fs::is_regular_file(oldPath))
+			continue;
+
+		std::vector<uint8_t> newBytes, oldBytes;
+		Check(ReadFileBytes(newPath, newBytes), (std::string("MDL-16: read retargeted ") + fname).c_str());
+		if (newBytes.empty() || !ReadFileBytes(oldPath, oldBytes))
+			continue;
+
+		Df2Dfo newRaw, oldRaw;
+		dfo_df3::Extension newExt, oldExt;
+		std::vector<std::string> wNew, wOld;
+		Check(dfo_df3::Read(newBytes.data(), newBytes.size(), newRaw, newExt, wNew, err, newPath.c_str()),
+			  (std::string("MDL-16: dfo_df3::Read ") + fname).c_str());
+		Check(wNew.empty(), (std::string("MDL-16: 0 warnings on ") + fname).c_str());
+		Check(dfo_df3::Read(oldBytes.data(), oldBytes.size(), oldRaw, oldExt, wOld, err, oldPath.c_str()),
+			  (std::string("MDL-16: read legacy ") + fname).c_str());
+
+		// SKEL canonical axes & name.
+		Check((newExt.skeleton.flags & dfo_df3::kSkelCanonicalAxes) != 0,
+			  (std::string("MDL-16: kSkelCanonicalAxes set on ") + fname).c_str());
+		Check(newExt.skeleton.name == "players/df3_humanoid/df3_humanoid",
+			  (std::string("MDL-16: SKEL name set on ") + fname).c_str());
+
+		dfo_anim::Clip newClip, oldClip;
+		Check(dfo_anim::Clip::FromDfo(newRaw, newExt, newClip, err),
+			  (std::string("MDL-16: Clip::FromDfo ") + fname).c_str());
+		Check(dfo_anim::Clip::FromDfo(oldRaw, oldExt, oldClip, err),
+			  (std::string("MDL-16: legacy Clip::FromDfo ") + fname).c_str());
+
+		// Exact timing, frame count, loopFrame, backwards flag, and duration preservation.
+		Check(newClip.name == oldClip.name, (std::string("MDL-16: clip name matches ") + fname).c_str());
+		Check(newClip.frames == oldClip.frames, (std::string("MDL-16: frames match ") + fname).c_str());
+		Check(std::fabs(newClip.fps - oldClip.fps) < 1e-4f, (std::string("MDL-16: fps matches ") + fname).c_str());
+		Check(newClip.loopFrame == oldClip.loopFrame, (std::string("MDL-16: loopFrame matches ") + fname).c_str());
+		Check(newClip.flags == oldClip.flags, (std::string("MDL-16: DF3C flags match ") + fname).c_str());
+		Check(std::fabs(newClip.duration - oldClip.duration) < 1e-4f,
+			  (std::string("MDL-16: duration matches ") + fname).c_str());
+
+		// Bind strictly by bone name onto 99-bone df3_humanoid skeleton: zero unmatched tracks.
+		const dfo_anim::ClipBinding binding = dfo_anim::ClipBinding::Bind(newClip, model.skeleton);
+		Check(binding.unmatchedTracks == 0 && binding.matchedBones >= 40,
+			  (std::string("MDL-16: ClipBinding clean on ") + fname).c_str());
+
+		// Sample clip at start and mid-clip; verify finite world matrices, root Z = -24u,
+		// grounded left foot in standing clips, and < 1 deg weapon blade alignment vs legacy.
+		dfo_anim::Skeleton oldSkel;
+		Check(dfo_anim::Skeleton::FromDfo(oldRaw, oldExt, oldSkel, err), "MDL-16: build legacy skeleton");
+		const dfo_anim::ClipBinding oldBinding = dfo_anim::ClipBinding::Bind(oldClip, oldSkel);
+		const int oldWeaponR = oldSkel.FindBone("rhang_tag_bone");
+
+		const float evalT = (newClip.duration > 0.0f) ? (newClip.duration * 0.5f) : 0.0f;
+		std::vector<dfo_anim::BonePose> newLocal, oldLocal;
+		std::vector<dfo_anim::Mat3x4> newWorld, oldWorld;
+		dfo_anim::FillRestPose(model.skeleton, newLocal);
+		dfo_anim::SampleClip(newClip, binding, model.skeleton, evalT, newLocal, newClip.IsLooping());
+		dfo_anim::ComputeWorldMatrices(model.skeleton, newLocal, newWorld);
+
+		dfo_anim::FillRestPose(oldSkel, oldLocal);
+		dfo_anim::SampleClip(oldClip, oldBinding, oldSkel, evalT, oldLocal, oldClip.IsLooping());
+		dfo_anim::ComputeWorldMatrices(oldSkel, oldLocal, oldWorld);
+
+		bool allFinite = true;
+		for (const auto& m : newWorld)
+		{
+			for (float v : m.m)
+			{
+				if (!std::isfinite(v))
+					allFinite = false;
+			}
+		}
+		Check(allFinite, (std::string("MDL-16: all world matrices finite on ") + fname).c_str());
+		Check(std::fabs(newWorld[(size_t)idxRoot].m[11] - oldWorld[0].m[11]) < 0.05f,
+			  (std::string("MDL-16: model_root Z preserved on ") + fname).c_str());
+
+		if (std::string(fname) == "both_stand1.dfo" || std::string(fname) == "both_stand2.dfo")
+		{
+			const float lfZ = newWorld[(size_t)idxLeftFoot].m[11];
+			Check(lfZ > -21.5f && lfZ < -19.5f,
+				  (std::string("MDL-16: standing LeftFoot grounded near -20.5u on ") + fname).c_str());
+		}
+
+		if (oldWeaponR >= 0 && idxWeaponR >= 0)
+		{
+			// Compare blade +Z axis (column 2 of world 3x4) between legacy rhang_tag_bone and WeaponHand_R.
+			const auto& om = oldWorld[(size_t)oldWeaponR];
+			const auto& nm = newWorld[(size_t)idxWeaponR];
+			const float ox = om.m[2], oy = om.m[6], oz = om.m[10];
+			const float nx = nm.m[2], ny = nm.m[6], nz = nm.m[10];
+			const float ol = std::sqrt(ox * ox + oy * oy + oz * oz);
+			const float nl = std::sqrt(nx * nx + ny * ny + nz * nz);
+			const float dot = (ol > 1e-6f && nl > 1e-6f) ? ((ox * nx + oy * ny + oz * nz) / (ol * nl)) : 0.0f;
+			Check(dot > 0.9998f, (std::string("MDL-16: WeaponHand_R blade axis < 1 deg error on ") + fname).c_str());
+		}
+	}
+
+	// Verify per-map cutscene library retargeting (e.g. df3_humanoid_yavin1).
+	const fs::path dataRoot = modelPath.parent_path().parent_path().parent_path().parent_path().parent_path();
+	const fs::path yavinDir = dataRoot / "ja" / "model" / "players" / "df3_humanoid_yavin1" / "df3_humanoid_yavin1.clips";
+	if (fs::is_directory(yavinDir))
+	{
+		int yavinCount = 0;
+		for (const auto& entry : fs::directory_iterator(yavinDir))
+		{
+			if (entry.path().extension() != ".dfo")
+				continue;
+			++yavinCount;
+			if (yavinCount == 1)
+			{
+				std::vector<uint8_t> cb;
+				Check(ReadFileBytes(entry.path(), cb), "MDL-16: read yavin1 cutscene clip");
+				dfo_anim::Clip c;
+				std::vector<std::string> cw;
+				Check(dfo_anim::Clip::FromBytes(cb.data(), cb.size(), c, cw, err, entry.path().c_str()),
+					  "MDL-16: parse yavin1 cutscene clip");
+				const dfo_anim::ClipBinding cbBind = dfo_anim::ClipBinding::Bind(c, model.skeleton);
+				Check(cbBind.unmatchedTracks == 0 && cbBind.matchedBones >= 30,
+					  "MDL-16: yavin1 cutscene clip binds cleanly to 99-bone df3_humanoid");
+			}
+		}
+		Check(yavinCount >= 5, "MDL-16: df3_humanoid_yavin1 has retargeted cutscene clips");
+	}
+}
+
 } // namespace
 
 int main(int argc, char** argv)
@@ -334,7 +508,10 @@ int main(int argc, char** argv)
 	TestSkelCanonicalAxesFlag();
 	TestEmptyBoltAndCanonicalAxesCompile();
 	if (argc > 1 && argv[1] && argv[1][0])
+	{
 		TestCompiledDf3HumanoidDfo(argv[1]);
+		TestRetargetedDf3Clips(argv[1]);
+	}
 
 	if (gFails != 0)
 	{

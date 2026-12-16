@@ -710,6 +710,12 @@ def main():
     p_bm.add_argument("--no-auto-lods", action="store_true")
     p_bm.set_defaults(func=cmd_build_model)
 
+    p_rt = sub.add_parser("retarget-clips", help="Headless Blender 5.2 batch clip retargeter (_humanoid -> df3_humanoid)")
+    sys.path.insert(0, str(Path(__file__).resolve().parent / "rig"))
+    import retarget_df3_clips as _rt_mod
+    _rt_mod.add_arguments(p_rt)
+    p_rt.set_defaults(func=_rt_mod.run_retarget)
+
     args = ap.parse_args()
     args.func(args)
 
