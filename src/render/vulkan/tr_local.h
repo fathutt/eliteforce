@@ -1156,6 +1156,7 @@ typedef enum surfaceType_e {
 	SF_SKIP,				// ignore
 	SF_DFW_CLUSTER,			// native .dfw world/bmodel cluster (WLD-08)
 	SF_POLY,
+	SF_DECAL,				// renderer-owned ring-pool world decal (MIG-02)
 	SF_DFO,
 	SF_DFO_GORE,
 	SF_FLARE,
@@ -2232,6 +2233,10 @@ Ghoul2 Insert End
 void		R_RenderView( const viewParms_t *parms );
 void		RE_GetModelBounds( refEntity_t *refEnt, vec3_t bounds1, vec3_t bounds2 );
 void		R_AddPolygonSurfaces( const trRefdef_t *refdef );
+void		RE_AddDecal( const refDecal_t *decal );
+void		RE_ClearDecals( void );
+void		R_AddDecalSurfaces( const trRefdef_t *refdef );
+void		RB_SurfaceDecal( const void *surf );
 void		R_DecomposeSort( uint32_t sort, int *entityNum, shader_t **shader, int *cubemap );
 uint32_t	R_CreateSortKey(int entityNum, int sortedShaderIndex, int cubemapIndex, int postRender);
 

@@ -47,108 +47,60 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 /*
 ===================================================================
 
-MARK POLYS
+WALL DECALS (MIG-02)
+
+Persistent wall/floor impact marks live in the renderer's 2048-decal ring pool
+(src/render/vulkan/tr_marks.cpp + tr_decal_pool.h) instead of a 256-poly CPU
+list rewritten every frame. Temporary single-frame marks (e.g. turret shadows)
+still submit directly via AddPolyToScene.
 
 ===================================================================
 */
 
-
-markPoly_t	cg_activeMarkPolys;			// double linked list
-markPoly_t	*cg_freeMarkPolys;			// single linked list
-markPoly_t	cg_markPolys[MAX_MARK_POLYS];
-
-/*
-===================
-CG_InitMarkPolys
-
-This is called at startup and for tournement restarts
-===================
-*/
-void	CG_InitMarkPolys( void ) {
-	int		i;
-
-	memset( cg_markPolys, 0, sizeof(cg_markPolys) );
-
-	cg_activeMarkPolys.nextMark = &cg_activeMarkPolys;
-	cg_activeMarkPolys.prevMark = &cg_activeMarkPolys;
-	cg_freeMarkPolys = cg_markPolys;
-	for ( i = 0 ; i < MAX_MARK_POLYS - 1 ; i++ ) {
-		cg_markPolys[i].nextMark = &cg_markPolys[i+1];
-	}
+void CG_InitMarkPolys( void ) {
+	cgi_R_ClearDecals();
 }
 
-
-/*
-==================
-CG_FreeMarkPoly
-==================
-*/
-void CG_FreeMarkPoly( markPoly_t *le ) {
-	if ( !le->prevMark ) {
-		CG_Error( "CG_FreeLocalEntity: not active" );
-	}
-
-	// remove from the doubly linked active list
-	le->prevMark->nextMark = le->nextMark;
-	le->nextMark->prevMark = le->prevMark;
-
-	// the free list is only singly linked
-	le->nextMark = cg_freeMarkPolys;
-	cg_freeMarkPolys = le;
-}
-
-/*
-===================
-CG_AllocMark
-
-Will allways succeed, even if it requires freeing an old active mark
-===================
-*/
-markPoly_t	*CG_AllocMark( void ) {
-	markPoly_t	*le;
-	int64_t	time;
-
-	if ( !cg_freeMarkPolys ) {
-		// no free entities, so free the one at the end of the chain
-		// remove the oldest active entity
-		time = cg_activeMarkPolys.prevMark->time;
-		while (cg_activeMarkPolys.prevMark && time == cg_activeMarkPolys.prevMark->time) {
-			CG_FreeMarkPoly( cg_activeMarkPolys.prevMark );
-		}
-	}
-
-	le = cg_freeMarkPolys;
-	cg_freeMarkPolys = cg_freeMarkPolys->nextMark;
-
-	memset( le, 0, sizeof( *le ) );
-
-	// link into the active list
-	le->nextMark = cg_activeMarkPolys.nextMark;
-	le->prevMark = &cg_activeMarkPolys;
-	cg_activeMarkPolys.nextMark->prevMark = le;
-	cg_activeMarkPolys.nextMark = le;
-	return le;
-}
-
-
-
-/*
-=================
-CG_ImpactMark
-
-origin should be a point within a unit of the plane
-dir should be the plane normal
-
-temporary marks will not be stored or randomly oriented, but immediately
-passed to the renderer.
-=================
-*/
 #define	MAX_MARK_FRAGMENTS	128
 #define	MAX_MARK_POINTS		384
 
 void CG_ImpactMark( qhandle_t markShader, const vec3_t origin, const vec3_t dir, float orientation, float red,
 	float green, float blue, float alpha, qboolean alphaFade, float radius, qboolean temporary )
 {
+	if ( !cg_addMarks.integer ) {
+		return;
+	}
+
+	if ( radius <= 0 ) {
+		CG_Error( "CG_ImpactMark called with <= 0 radius" );
+	}
+
+	// Persistent decals go straight into the renderer's ring pool (MIG-02).
+	if ( !temporary ) {
+		vec3_t norm;
+		if ( VectorNormalize2( dir, norm ) == 0.0f ) {
+			return;
+		}
+		refDecal_t d;
+		memset( &d, 0, sizeof( d ) );
+		d.hShader = markShader;
+		VectorCopy( origin, d.origin );
+		VectorCopy( norm, d.dir );
+		d.orientation = orientation;
+		d.radius = radius;
+		d.rgba[0] = red;
+		d.rgba[1] = green;
+		d.rgba[2] = blue;
+		d.rgba[3] = alpha;
+		d.alphaFade = alphaFade;
+		d.spawnTimeMs = DF3_UsToMs( cg.time );
+		d.durationMs = 10000;
+		d.fadeMs = 1000;
+		cgi_R_AddDecal( &d );
+		return;
+	}
+
+	// Single-frame temporary marks (e.g. turret shadow) emit immediately.
 	vec3_t			axis[3];
 	float			texCoordScale;
 	vec3_t			originalPoints[4];
@@ -159,15 +111,6 @@ void CG_ImpactMark( qhandle_t markShader, const vec3_t origin, const vec3_t dir,
 	vec3_t			markPoints[MAX_MARK_POINTS];
 	vec3_t			projection;
 
-	if ( !cg_addMarks.integer ) {
-		return;
-	}
-
-	if ( radius <= 0 ) {
-		CG_Error( "CG_ImpactMark called with <= 0 radius" );
-	}
-
-	// create the texture axis; a mark with no direction has no plane to lie on (FND-113)
 	if ( VectorNormalize2( dir, axis[0] ) == 0.0f ) {
 		return;
 	}
@@ -175,9 +118,8 @@ void CG_ImpactMark( qhandle_t markShader, const vec3_t origin, const vec3_t dir,
 	RotatePointAroundVector( axis[2], axis[0], axis[1], orientation );
 	CrossProduct( axis[0], axis[2], axis[1] );
 
-	texCoordScale = 0.5 * 1.0 / radius;
+	texCoordScale = 0.5f / radius;
 
-	// create the full polygon
 	for ( i = 0 ; i < 3 ; i++ ) {
 		originalPoints[0][i] = origin[i] - radius * axis[1][i] - radius * axis[2][i];
 		originalPoints[1][i] = origin[i] + radius * axis[1][i] - radius * axis[2][i];
@@ -185,24 +127,20 @@ void CG_ImpactMark( qhandle_t markShader, const vec3_t origin, const vec3_t dir,
 		originalPoints[3][i] = origin[i] - radius * axis[1][i] + radius * axis[2][i];
 	}
 
-	// get the fragments
 	VectorScale( dir, -20, projection );
 	numFragments = cgi_CM_MarkFragments( 4, (const float (*)[3])originalPoints,
 					projection, MAX_MARK_POINTS, markPoints[0],
 					MAX_MARK_FRAGMENTS, markFragments );
 
-	colors[0] = red * 255;
-	colors[1] = green * 255;
-	colors[2] = blue * 255;
-	colors[3] = alpha * 255;
+	colors[0] = (byte)( red * 255.0f );
+	colors[1] = (byte)( green * 255.0f );
+	colors[2] = (byte)( blue * 255.0f );
+	colors[3] = (byte)( alpha * 255.0f );
 
 	for ( i = 0, mf = markFragments ; i < numFragments ; i++, mf++ ) {
 		polyVert_t	*v;
 		polyVert_t	verts[MAX_VERTS_ON_POLY];
-		markPoly_t	*mark;
 
-		// we have an upper limit on the complexity of polygons
-		// that we store persistantly
 		if ( mf->numPoints > MAX_VERTS_ON_POLY ) {
 			mf->numPoints = MAX_VERTS_ON_POLY;
 		}
@@ -210,7 +148,6 @@ void CG_ImpactMark( qhandle_t markShader, const vec3_t origin, const vec3_t dir,
 			vec3_t delta;
 
 			VectorCopy( markPoints[mf->firstPoint + j], v->xyz );
-
 			VectorSubtract( v->xyz, origin, delta );
 			v->st[0] = 0.5f + DotProduct( delta, axis[1] ) * texCoordScale;
 			v->st[1] = 0.5f + DotProduct( delta, axis[2] ) * texCoordScale;
@@ -218,88 +155,11 @@ void CG_ImpactMark( qhandle_t markShader, const vec3_t origin, const vec3_t dir,
 				v->modulate[k] = colors[k];
 			}
 		}
-
-		// if it is a temporary (shadow) mark, add it immediately and forget about it
-		if ( temporary ) {
-			cgi_R_AddPolyToScene( markShader, mf->numPoints, verts );
-			continue;
-		}
-
-		// otherwise save it persistantly
-		mark = CG_AllocMark();
-		mark->time = cg.time;
-		mark->alphaFade = alphaFade;
-		mark->markShader = markShader;
-		mark->poly.numVerts = mf->numPoints;
-		mark->color[0] = colors[0];//red;
-		mark->color[1] = colors[1];//green;
-		mark->color[2] = colors[2];//blue;
-		mark->color[3] = colors[3];//alpha;
-		memcpy( mark->verts, verts, mf->numPoints * sizeof( verts[0] ) );
+		cgi_R_AddPolyToScene( markShader, mf->numPoints, verts );
 	}
 }
 
-
-/*
-===============
-CG_AddMarks
-===============
-*/
-#define	MARK_TOTAL_TIME		DF3_MsToUs( 10000 )
-#define	MARK_FADE_TIME		DF3_MsToUs( 1000 )
-
 void CG_AddMarks( void ) {
-	int			j;
-	markPoly_t	*mp, *next;
-	int64_t	t;
-	int			fade;
-
-	if ( !cg_addMarks.integer ) {
-		return;
-	}
-
-	mp = cg_activeMarkPolys.nextMark;
-	for ( ; mp != &cg_activeMarkPolys ; mp = next ) {
-		// grab next now, so if the local entity is freed we
-		// still have it
-		next = mp->nextMark;
-
-		// see if it is time to completely remove it
-		if ( cg.time > mp->time + MARK_TOTAL_TIME ) {
-			CG_FreeMarkPoly( mp );
-			continue;
-		}
-
-		// fade all marks out with time
-		t = mp->time + MARK_TOTAL_TIME - cg.time;
-		if ( t < MARK_FADE_TIME ) {
-			fade = (int)(255.0f * DF3_UsRatio( t, MARK_FADE_TIME ));
-			if ( mp->alphaFade ) {
-				for ( j = 0 ; j < mp->poly.numVerts ; j++ ) {
-					mp->verts[j].modulate[3] = fade;
-				}
-			}
-			else
-			{
-				float f = DF3_UsRatio( t, MARK_FADE_TIME );
-				for ( j = 0 ; j < mp->poly.numVerts ; j++ ) {
-					mp->verts[j].modulate[0] = mp->color[0] * f;
-					mp->verts[j].modulate[1] = mp->color[1] * f;
-					mp->verts[j].modulate[2] = mp->color[2] * f;
-				}
-			}
-		}
-		else
-		{
-			for ( j = 0 ; j < mp->poly.numVerts ; j++ ) {
-				mp->verts[j].modulate[0] = mp->color[0];
-				mp->verts[j].modulate[1] = mp->color[1];
-				mp->verts[j].modulate[2] = mp->color[2];
-			}
-		}
-
-
-		cgi_R_AddPolyToScene( mp->markShader, mp->poly.numVerts, mp->verts );
-	}
+	// Persistent decals are owned and rendered directly by the renderer ring pool (MIG-02).
 }
 

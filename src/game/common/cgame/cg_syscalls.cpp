@@ -345,6 +345,14 @@ void	cgi_R_AddPolyToScene( qhandle_t hShader , int numVerts, const polyVert_t *v
 	Q_syscall( CG_R_ADDPOLYTOSCENE, hShader, numVerts, verts );
 }
 
+void	cgi_R_AddDecal( const refDecal_t *decal ) {
+	Q_syscall( CG_R_ADDDECAL, decal );
+}
+
+void	cgi_R_ClearDecals( void ) {
+	Q_syscall( CG_R_CLEARDECALS );
+}
+
 void	cgi_R_AddLightToScene( const vec3_t org, float intensity, float r, float g, float b ) {
 	Q_syscall( CG_R_ADDLIGHTTOSCENE, org, PASSFLOAT(intensity), PASSFLOAT(r), PASSFLOAT(g), PASSFLOAT(b) );
 }

@@ -6122,92 +6122,44 @@ static void CG_DoSaber( vec3_t origin, vec3_t dir, float length, float lengthMax
 	cgi_R_AddRefEntityToScene( &saber );
 }
 
-#define	MAX_MARK_FRAGMENTS	128
-#define	MAX_MARK_POINTS		384
-extern markPoly_t *CG_AllocMark();
-
 static void CG_CreateSaberMarks( vec3_t start, vec3_t end, vec3_t normal )
 {
-//	byte			colors[4];
-	int				i, j, numFragments;
-	vec3_t			axis[3], originalPoints[4], mid;
-	vec3_t			markPoints[MAX_MARK_POINTS], projection;
-	polyVert_t		*v, verts[MAX_VERTS_ON_POLY];
-	markPoly_t		*mark;
-	markFragment_t	markFragments[MAX_MARK_FRAGMENTS], *mf;
-
 	if ( !cg_addMarks.integer ) {
 		return;
 	}
 
-	float	radius = 0.65f;
+	const int nowMs = DF3_UsToMs( cg.time );
+	const float uvU = 0.05f + Q_flrand( 0.0f, 1.0f ) * 0.03f;
+	const float uvV = 0.15f + Q_flrand( 0.0f, 1.0f ) * 0.05f;
 
-	VectorSubtract( end, start, axis[1] );
-	VectorNormalizeFast( axis[1] );
+	// MIG-02: Submit burn + short-lived glow straight to the renderer decal ring pool.
+	refDecal_t burn;
+	memset( &burn, 0, sizeof( burn ) );
+	burn.hShader = cgs.media.rivetMarkShader;
+	VectorCopy( start, burn.origin );
+	VectorCopy( end, burn.endPoint );
+	VectorCopy( normal, burn.dir );
+	burn.radius = 0.65f;
+	burn.rgba[0] = burn.rgba[1] = burn.rgba[2] = burn.rgba[3] = 1.0f;
+	burn.alphaFade = qtrue;
+	burn.spawnTimeMs = nowMs;
+	burn.durationMs = 10000;
+	burn.fadeMs = 1000;
+	burn.ageOffsetMs = 0;
+	burn.useSegment = qtrue;
+	burn.uvScale[0] = uvU;
+	burn.uvScale[1] = uvV;
+	cgi_R_AddDecal( &burn );
 
-	// create the texture axis
-	VectorCopy( normal, axis[0] );
-	CrossProduct( axis[1], axis[0], axis[2] );
-
-	// create the full polygon that we'll project
-	for ( i = 0 ; i < 3 ; i++ )
-	{
-		originalPoints[0][i] = start[i] - radius * axis[1][i] - radius * axis[2][i];
-		originalPoints[1][i] = end[i] + radius * axis[1][i] - radius * axis[2][i];
-		originalPoints[2][i] = end[i] + radius * axis[1][i] + radius * axis[2][i];
-		originalPoints[3][i] = start[i] - radius * axis[1][i] + radius * axis[2][i];
-	}
-
-	VectorScale( normal, -1, projection );
-
-	// get the fragments
-	numFragments = cgi_CM_MarkFragments( 4, (const float (*)[3])originalPoints,
-					projection, MAX_MARK_POINTS, markPoints[0], MAX_MARK_FRAGMENTS, markFragments );
-
-
-	for ( i = 0, mf = markFragments ; i < numFragments ; i++, mf++ )
-	{
-		// we have an upper limit on the complexity of polygons that we store persistantly
-		if ( mf->numPoints > MAX_VERTS_ON_POLY )
-		{
-			mf->numPoints = MAX_VERTS_ON_POLY;
-		}
-
-		for ( j = 0, v = verts ; j < mf->numPoints ; j++, v++ )
-		{
-			vec3_t delta;
-
-			// Set up our texture coords, this may need some work
-			VectorCopy( markPoints[mf->firstPoint + j], v->xyz );
-			VectorAdd( end, start, mid );
-			VectorScale( mid, 0.5f, mid );
-			VectorSubtract( v->xyz, mid, delta );
-
-			v->st[0] = 0.5 + DotProduct( delta, axis[1] ) * (0.05f + Q_flrand(0.0f, 1.0f) * 0.03f);
-			v->st[1] = 0.5 + DotProduct( delta, axis[2] ) * (0.15f + Q_flrand(0.0f, 1.0f) * 0.05f);
-		}
-
-		// save it persistantly, do burn first
-		mark = CG_AllocMark();
-		mark->time = cg.time;
-		mark->alphaFade = qtrue;
-		mark->markShader = cgs.media.rivetMarkShader;
-		mark->poly.numVerts = mf->numPoints;
-		mark->color[0] = mark->color[1] = mark->color[2] = mark->color[3] = 255;
-		memcpy( mark->verts, verts, mf->numPoints * sizeof( verts[0] ) );
-
-		// And now do a glow pass
-		// by moving the start time back, we can hack it to fade out way before the burn does
-		mark = CG_AllocMark();
-		mark->time = cg.time - DF3_MsToUs( 8500 );
-		mark->alphaFade = qfalse;
-		mark->markShader = cgi_R_RegisterShader("gfx/effects/saberDamageGlow" );
-		mark->poly.numVerts = mf->numPoints;
-		mark->color[0] = 215 + Q_flrand(0.0f, 1.0f) * 40.0f;
-		mark->color[1] = 96 + Q_flrand(0.0f, 1.0f) * 32.0f;
-		mark->color[2] = mark->color[3] = Q_flrand(0.0f, 1.0f)*15.0f;
-		memcpy( mark->verts, verts, mf->numPoints * sizeof( verts[0] ) );
-	}
+	refDecal_t glow = burn;
+	glow.hShader = cgi_R_RegisterShader( "gfx/effects/saberDamageGlow" );
+	glow.alphaFade = qfalse;
+	glow.ageOffsetMs = 8500; // fades out over 1.5s while burn persists for 10s
+	glow.rgba[0] = ( 215.0f + Q_flrand( 0.0f, 1.0f ) * 40.0f ) / 255.0f;
+	glow.rgba[1] = ( 96.0f + Q_flrand( 0.0f, 1.0f ) * 32.0f ) / 255.0f;
+	glow.rgba[2] = ( Q_flrand( 0.0f, 1.0f ) * 15.0f ) / 255.0f;
+	glow.rgba[3] = glow.rgba[2];
+	cgi_R_AddDecal( &glow );
 }
 
 extern void FX_AddPrimitive( CEffect *effect, int64_t killTime );

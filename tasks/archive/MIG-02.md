@@ -1,10 +1,11 @@
 ---
 id: "MIG-02"
 title: "Сделать рендерерный пул 1024–2048 mesh/depth-projected декалей"
-status: pending
+status: completed
 effort: m
 tags: ["mig", "миграция"]
 phase: "m05-render-core"
+completed_at: 2026-12-17
 ---
 
 ## Задача
@@ -21,3 +22,4 @@ phase: "m05-render-core"
 - РЕВЬЮ 23.09, ПРИНЯТО ВЛАДЕЛЬЦЕМ 24.09: вердикт «актуальна», уверенность высокая. ОСНОВАНИЕ: Живо (cg_marks.cpp: 256 марок, пересчёт на CPU каждый кадр), повышено по TILE-01; в CLF-01 декали прямо названы несделанной частью.
 - 08.12 (СЛОВО ВЛАДЕЛЬЦА 08.12: «5. ...меняем...»): кластерные объёмы под deferred сняты для нашего forward-рендерера; урезано до M.
 - 08.12 (СЛОВО ВЛАДЕЛЬЦА 08.12 (ревью M-задач)): снят блокер MIG-15 (достаточно одного метода AddDecal в tr_public.h).
+- 16.12: persistent decals moved to renderer RenderDecalPool (2048 decals, 65536 verts, 131072 indices, FIFO eviction) via RE_AddDecal/RE_ClearDecals (REF_API_VERSION 19); cgame cg_markPolys removed; decal_pool_test added.

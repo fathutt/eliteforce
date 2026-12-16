@@ -24,6 +24,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // tr_marks.c -- polygon projection on the world polygons
 
 #include "tr_local.h"
+#include "tr_decal_pool.h"
 #include "tr_dfw.h"
 
 #define MAX_VERTS_ON_POLY		64
@@ -300,5 +301,255 @@ int R_MarkFragments( int numPoints, const vec3_t *points, const vec3_t projectio
 		}
 	}
 	return returnedFragments;
+}
+
+/*
+===============================================================================
+MIG-02: Renderer-owned 2048-decal ring pool
+===============================================================================
+*/
+
+namespace
+{
+
+struct srfDecal_t
+{
+	surfaceType_t surfaceType; // SF_DECAL
+	uint32_t slotIndex;
+	byte rgba[4];
+};
+
+df3::decals::DecalPool g_decalPool;
+srfDecal_t g_decalSurfs[df3::decals::kMaxRenderDecals];
+
+int FindDecalFogIndex( const vec3_t bounds[2] )
+{
+	if ( !tr.world || !tr.world->fogs || tr.world->numfogs <= 1 ) {
+		return 0;
+	}
+	for ( int f = 1; f < tr.world->numfogs; ++f ) {
+		const fog_t *fog = &tr.world->fogs[f];
+		if ( bounds[1][0] >= fog->bounds[0][0] && bounds[0][0] <= fog->bounds[1][0] &&
+			 bounds[1][1] >= fog->bounds[0][1] && bounds[0][1] <= fog->bounds[1][1] &&
+			 bounds[1][2] >= fog->bounds[0][2] && bounds[0][2] <= fog->bounds[1][2] ) {
+			return f;
+		}
+	}
+	return 0;
+}
+
+} // namespace
+
+void RE_ClearDecals( void )
+{
+	g_decalPool.Clear();
+}
+
+void RE_AddDecal( const refDecal_t *d )
+{
+	if ( !tr.registered || !tr.world || !d || !d->hShader || d->radius <= 0.0f ) {
+		return;
+	}
+
+	vec3_t axis[3];
+	vec3_t originalPoints[4];
+	vec3_t projection;
+	vec3_t uvOrigin;
+	float uScale, vScale;
+
+	if ( VectorNormalize2( d->dir, axis[0] ) == 0.0f ) {
+		return;
+	}
+
+	if ( d->useSegment ) {
+		VectorSubtract( d->endPoint, d->origin, axis[1] );
+		if ( VectorNormalize( axis[1] ) == 0.0f ) {
+			return;
+		}
+		CrossProduct( axis[1], axis[0], axis[2] );
+		for ( int i = 0; i < 3; ++i ) {
+			originalPoints[0][i] = d->origin[i]   - d->radius * axis[1][i] - d->radius * axis[2][i];
+			originalPoints[1][i] = d->endPoint[i] + d->radius * axis[1][i] - d->radius * axis[2][i];
+			originalPoints[2][i] = d->endPoint[i] + d->radius * axis[1][i] + d->radius * axis[2][i];
+			originalPoints[3][i] = d->origin[i]   - d->radius * axis[1][i] + d->radius * axis[2][i];
+		}
+		VectorScale( axis[0], -1.0f, projection );
+		VectorAdd( d->origin, d->endPoint, uvOrigin );
+		VectorScale( uvOrigin, 0.5f, uvOrigin );
+		uScale = ( d->uvScale[0] != 0.0f ) ? d->uvScale[0] : ( 0.5f / d->radius );
+		vScale = ( d->uvScale[1] != 0.0f ) ? d->uvScale[1] : ( 0.5f / d->radius );
+	} else {
+		PerpendicularVector( axis[1], axis[0] );
+		RotatePointAroundVector( axis[2], axis[0], axis[1], d->orientation );
+		CrossProduct( axis[0], axis[2], axis[1] );
+		for ( int i = 0; i < 3; ++i ) {
+			originalPoints[0][i] = d->origin[i] - d->radius * axis[1][i] - d->radius * axis[2][i];
+			originalPoints[1][i] = d->origin[i] + d->radius * axis[1][i] - d->radius * axis[2][i];
+			originalPoints[2][i] = d->origin[i] + d->radius * axis[1][i] + d->radius * axis[2][i];
+			originalPoints[3][i] = d->origin[i] - d->radius * axis[1][i] + d->radius * axis[2][i];
+		}
+		VectorScale( axis[0], -20.0f, projection );
+		VectorCopy( d->origin, uvOrigin );
+		uScale = 0.5f / d->radius;
+		vScale = 0.5f / d->radius;
+	}
+
+	constexpr int kMaxFrags = 128;
+	constexpr int kMaxPts = 384;
+	markFragment_t frags[kMaxFrags];
+	vec3_t pts[kMaxPts];
+
+	const int numFrags = R_MarkFragments( 4, (const vec3_t *)originalPoints, projection,
+		kMaxPts, pts[0], kMaxFrags, frags );
+	if ( numFrags <= 0 ) {
+		return;
+	}
+
+	df3::decals::DecalVert verts[kMaxPts];
+	uint32_t indices[kMaxPts * 3];
+	uint32_t vertCount = 0;
+	uint32_t idxCount = 0;
+
+	vec3_t bounds[2];
+	ClearBounds( bounds[0], bounds[1] );
+
+	for ( int f = 0; f < numFrags; ++f ) {
+		const markFragment_t &mf = frags[f];
+		if ( mf.numPoints < 3 ) {
+			continue;
+		}
+		const uint32_t baseVert = vertCount;
+		if ( baseVert + (uint32_t)mf.numPoints > (uint32_t)kMaxPts ) {
+			break;
+		}
+		for ( int j = 0; j < mf.numPoints; ++j ) {
+			const float *p = pts[mf.firstPoint + j];
+			df3::decals::DecalVert &dv = verts[vertCount++];
+			dv.xyz[0] = p[0];
+			dv.xyz[1] = p[1];
+			dv.xyz[2] = p[2];
+			AddPointToBounds( p, bounds[0], bounds[1] );
+
+			vec3_t delta;
+			VectorSubtract( p, uvOrigin, delta );
+			dv.st[0] = 0.5f + DotProduct( delta, axis[1] ) * uScale;
+			dv.st[1] = 0.5f + DotProduct( delta, axis[2] ) * vScale;
+		}
+		for ( int j = 0; j < mf.numPoints - 2; ++j ) {
+			if ( idxCount + 3u > (uint32_t)( kMaxPts * 3 ) ) {
+				break;
+			}
+			indices[idxCount++] = baseVert;
+			indices[idxCount++] = baseVert + (uint32_t)j + 1u;
+			indices[idxCount++] = baseVert + (uint32_t)j + 2u;
+		}
+	}
+
+	if ( vertCount < 3u || idxCount < 3u ) {
+		return;
+	}
+
+	df3::decals::DecalMeta meta;
+	meta.shaderHandle = d->hShader;
+	meta.fogIndex = FindDecalFogIndex( bounds );
+	meta.spawnTimeMs = ( d->spawnTimeMs > 0 ? d->spawnTimeMs : tr.refdef.time ) - d->ageOffsetMs;
+	meta.durationMs = ( d->durationMs > 0 ) ? d->durationMs : 10000;
+	meta.fadeMs = ( d->fadeMs >= 0 ) ? d->fadeMs : 1000;
+	meta.alphaFade = ( d->alphaFade != qfalse );
+	for ( int c = 0; c < 4; ++c ) {
+		const float clamped = std::clamp( d->rgba[c], 0.0f, 1.0f );
+		meta.baseColor[c] = static_cast<uint8_t>( clamped * 255.0f );
+	}
+	VectorCopy( bounds[0], meta.bounds[0] );
+	VectorCopy( bounds[1], meta.bounds[1] );
+
+	g_decalPool.Allocate( meta, verts, vertCount, indices, idxCount );
+}
+
+void R_AddDecalSurfaces( const trRefdef_t *refdef )
+{
+	if ( !refdef || ( refdef->rdflags & ( RDF_NOWORLDMODEL | RDF_SKYBOXPORTAL ) ) ) {
+		return;
+	}
+
+	g_decalPool.Expire( refdef->time );
+	const uint32_t activeCount = g_decalPool.ActiveCount();
+	if ( activeCount == 0u ) {
+		return;
+	}
+
+	const uint32_t tail = g_decalPool.Tail();
+	for ( uint32_t i = 0; i < activeCount; ++i ) {
+		const uint32_t slotIdx = ( tail + i ) % df3::decals::kMaxRenderDecals;
+		const df3::decals::DecalSlot &slot = g_decalPool.Slot( slotIdx );
+		byte rgba[4];
+		if ( !df3::decals::DecalPool::ComputeModulate( slot, refdef->time, rgba ) ) {
+			continue;
+		}
+		if ( R_CullLocalBox( slot.meta.bounds ) == CULL_OUT ) {
+			continue;
+		}
+		shader_t *sh = R_GetShaderByHandle( slot.meta.shaderHandle );
+		if ( !sh ) {
+			continue;
+		}
+
+		srfDecal_t &surf = g_decalSurfs[slotIdx];
+		surf.surfaceType = SF_DECAL;
+		surf.slotIndex = slotIdx;
+		Com_Memcpy( surf.rgba, rgba, 4 );
+
+		R_AddDrawSurf( (surfaceType_t *)&surf, REFENTITYNUM_WORLD, sh, slot.meta.fogIndex, 0 );
+	}
+}
+
+void RB_SurfaceDecal( const void *surfPtr )
+{
+	const srfDecal_t *srf = (const srfDecal_t *)surfPtr;
+	if ( !srf || srf->slotIndex >= df3::decals::kMaxRenderDecals ) {
+		return;
+	}
+	const df3::decals::DecalSlot &slot = g_decalPool.Slot( srf->slotIndex );
+	if ( !slot.active || slot.expired || slot.numVerts < 3u || slot.numIndices < 3u ) {
+		return;
+	}
+
+#ifdef USE_VBO
+	VBO_Flush();
+#endif
+
+	if ( slot.numVerts >= SHADER_MAX_VERTEXES || slot.numIndices >= SHADER_MAX_INDEXES ) {
+		return;
+	}
+
+	RB_CHECKOVERFLOW( (int)slot.numVerts, (int)slot.numIndices );
+
+#ifdef USE_VBO
+	tess.surfType = SF_DECAL;
+#endif
+
+	const df3::decals::DecalVert *srcVerts = g_decalPool.Verts() + slot.firstVert;
+	const uint32_t *srcIdx = g_decalPool.Indices() + slot.firstIndex;
+
+	const uint32_t baseVert = (uint32_t)tess.numVertexes;
+	byteAlias_t colorAlias;
+	Com_Memcpy( colorAlias.b, srf->rgba, 4 );
+
+	for ( uint32_t i = 0; i < slot.numVerts; ++i ) {
+		const uint32_t dst = baseVert + i;
+		VectorCopy( srcVerts[i].xyz, tess.xyz[dst] );
+		tess.texCoords[0][dst][0] = srcVerts[i].st[0];
+		tess.texCoords[0][dst][1] = srcVerts[i].st[1];
+		byteAlias_t *baDest = (byteAlias_t *)&tess.vertexColors[dst];
+		baDest->i = colorAlias.i;
+	}
+
+	uint32_t dstIdx = (uint32_t)tess.numIndexes;
+	for ( uint32_t i = 0; i < slot.numIndices; ++i ) {
+		tess.indexes[dstIdx++] = (glIndex_t)( baseVert + srcIdx[i] );
+	}
+
+	tess.numVertexes = (int)( baseVert + slot.numVerts );
+	tess.numIndexes = (int)dstIdx;
 }
 

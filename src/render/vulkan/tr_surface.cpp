@@ -1336,6 +1336,7 @@ void (*rb_surfaceTable[SF_NUM_SURFACE_TYPES])( void *) = {
 	(void(*)(void*))RB_SurfaceSkip,			// SF_SKIP,
 	(void(*)(void*))RB_SurfaceDfwCluster,	// SF_DFW_CLUSTER,
 	(void(*)(void*))RB_SurfacePolychain,	// SF_POLY,
+	(void(*)(void*))RB_SurfaceDecal,		// SF_DECAL,
 	(void(*)(void*))RB_SurfaceDfo,			// SF_DFO,
 	(void(*)(void*))RB_SurfaceDfoGore,		// SF_DFO_GORE,
 	(void(*)(void*))RB_SurfaceFlare,		// SF_FLARE,

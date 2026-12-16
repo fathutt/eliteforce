@@ -219,6 +219,8 @@ Ghoul2 Insert End
 	// anything inserted in the middle renumbers both.
 	CG_R_SET2DSPACE,
 	CG_RML_SETSUBTITLE,
+	CG_R_ADDDECAL,
+	CG_R_CLEARDECALS,
 } cgameImport_t;
 
 // There used to be a second copy of the whole list here, every entry suffixed

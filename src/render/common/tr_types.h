@@ -106,6 +106,24 @@ typedef struct poly_s {
 	polyVert_t			*verts;
 } poly_t;
 
+// MIG-02: Renderer-side projected world decal request (replaces cg_marks.cpp CPU polys).
+typedef struct refDecal_s {
+	qhandle_t			hShader;
+	vec3_t				origin;
+	vec3_t				dir;			// plane normal
+	float				orientation;	// degrees around dir
+	float				radius;
+	float				rgba[4];		// 0..1 base color & alpha
+	qboolean			alphaFade;		// qtrue: fade alpha; qfalse: fade RGB
+	int					spawnTimeMs;	// creation time in refdef ms
+	int					durationMs;		// total lifetime in ms (0 -> 10000)
+	int					fadeMs;			// fade tail in ms (0 -> 1000)
+	int					ageOffsetMs;	// >0 starts partially aged (e.g. saber glow: 8500)
+	qboolean			useSegment;		// elongated quad along origin -> endPoint
+	vec3_t				endPoint;
+	float				uvScale[2];		// custom UV scale when useSegment == qtrue
+} refDecal_t;
+
 typedef enum
 {
 	RT_MODEL,

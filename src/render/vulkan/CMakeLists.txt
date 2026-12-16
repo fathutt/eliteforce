@@ -84,6 +84,7 @@ set(RDVulkanFiles
 	"${SrcDir}/render/vulkan/tr_depth_proj.h"
 	"${SrcDir}/render/vulkan/tr_main.cpp"
 	"${SrcDir}/render/vulkan/tr_mesh2d.cpp"
+	"${SrcDir}/render/vulkan/tr_decal_pool.h"
 	"${SrcDir}/render/vulkan/tr_marks.cpp"
 	"${SrcDir}/render/vulkan/tr_quicksprite.cpp"
 	"${SrcDir}/render/vulkan/tr_quicksprite.h"

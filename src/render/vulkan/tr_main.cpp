@@ -1717,6 +1717,7 @@ static void R_GenerateDrawSurfs( viewParms_t *viewParms, trRefdef_t *refdef )
 	R_AddWorldSurfaces( viewParms, refdef );
 
 	R_AddPolygonSurfaces( refdef );
+	R_AddDecalSurfaces( refdef );
 
 	// set the projection matrix with the minimum zfar
 	// now that we have the world bounded

@@ -864,6 +864,16 @@ static intptr_t CL_CgameSystemCallsInner( intptr_t *args ) {
 	case CG_R_ADDPOLYTOSCENE:
 		re.AddPolyToScene( args[1], args[2], (const polyVert_t *) VMA(3) );
 		return 0;
+	case CG_R_ADDDECAL:
+		if ( re.AddDecal ) {
+			re.AddDecal( (const refDecal_t *) VMA(1) );
+		}
+		return 0;
+	case CG_R_CLEARDECALS:
+		if ( re.ClearDecals ) {
+			re.ClearDecals();
+		}
+		return 0;
 	case CG_R_ADDLIGHTTOSCENE:
 		re.AddLightToScene( (const float *) VMA(1), VMF(2), VMF(3), VMF(4), VMF(5) );
 		return 0;

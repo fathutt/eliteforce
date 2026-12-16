@@ -70,7 +70,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #define	MAX_STEP_CHANGE		32
 
 #define	MAX_VERTS_ON_POLY	10
-#define	MAX_MARK_POLYS		256
 
 #define STAT_MINUS			10	// num frame for '-' stats digit
 
@@ -198,17 +197,6 @@ typedef centity_s centity_t;
 
 // local entities are created as a result of events or predicted actions,
 // and live independently from all server transmitted entities
-
-typedef struct markPoly_s {
-	struct markPoly_s	*prevMark, *nextMark;
-	int64_t	time;
-	qhandle_t	markShader;
-	qboolean	alphaFade;		// fade alpha instead of rgb
-	float		color[4];
-	poly_t		poly;
-	polyVert_t	verts[MAX_VERTS_ON_POLY];
-} markPoly_t;
-
 
 typedef enum {
 	LE_MARK,
@@ -568,7 +556,6 @@ extern	int				cg_numpermanents;
 
 extern	weaponInfo_t	cg_weapons[MAX_WEAPONS];
 extern	itemInfo_t		cg_items[MAX_ITEMS];
-extern	markPoly_t		cg_markPolys[MAX_MARK_POLYS];
 
 
 extern	vmCvar_t		cg_runpitch;
@@ -1081,6 +1068,8 @@ qboolean	cgi_R_inPVS( const vec3_t p1, const vec3_t p2 );
 // polys are intended for simple wall marks, not really for doing
 // significant construction
 void	cgi_R_AddPolyToScene( qhandle_t hShader , int numVerts, const polyVert_t *verts );
+void	cgi_R_AddDecal( const refDecal_t *decal );
+void	cgi_R_ClearDecals( void );
 void	cgi_R_AddLightToScene( const vec3_t org, float intensity, float r, float g, float b );
 void	cgi_R_RenderScene( const refdef_t *fd );
 void	cgi_R_SetColor( const float *rgba );	// NULL = 1,1,1,1
