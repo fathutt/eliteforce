@@ -12,6 +12,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 // VARS skin registry, .dfo clip registry, and engine-side G2API facade (MDL-05).
 
 #include "tr_dfo.h"
+#include "tr_dfo_vbo_pack.h"
 
 #include "asset/dfo.h"
 #include "asset/dfo_anim.h"
@@ -277,6 +278,14 @@ struct dfoRenderModel_t
 	std::string skeletonPath; // canonical "models/players/_humanoid/_humanoid" for G2API_GetGLAName
 	vec3_t bounds[2] = { { -16, -16, -16 }, { 16, 16, 16 } };
 	bool isSkeletonOnly = false;
+
+	// MDL-14: static device-local VBO/IBO cache (rebuilt automatically on vid_restart or hot-reload).
+	VBO_t* gpuVbo = nullptr;
+	IBO_t* gpuIbo = nullptr;
+	bool gpuIsSkinned = false;
+	bool gpuFailed = false;
+	uint32_t gpuGeneration = 0;
+	std::vector<std::vector<std::vector<DfoGpuSurfaceRange>>> gpuRanges;
 };
 
 struct SkinSlot
@@ -350,6 +359,10 @@ struct DfoG2Instance
 struct FramePoseEntry
 {
 	std::vector<dfo_anim::Mat3x4> skinMatrices;
+	uint32_t gpuBonesFrame = 0;
+	const void* gpuBonesCmd = nullptr;
+	uint32_t gpuBonesOffset = 0;
+	bool gpuBonesValid = false;
 };
 
 struct FrameGoreEntry
@@ -372,6 +385,71 @@ std::deque<srfDfo_t> gFrameDfoSurfs;
 std::deque<srfDfoGore_t> gFrameGoreSurfs;
 
 int64_t gG2Time[NUM_G2T_TIME] = { 0, 0 };
+
+void InvalidateDfoGpuBuffers(dfoRenderModel_t* rm)
+{
+	if (!rm)
+		return;
+	rm->gpuVbo = nullptr;
+	rm->gpuIbo = nullptr;
+	rm->gpuIsSkinned = false;
+	rm->gpuFailed = false;
+	rm->gpuGeneration = 0;
+	rm->gpuRanges.clear();
+}
+
+bool EnsureDfoGpuBuffers(dfoRenderModel_t* rm)
+{
+#ifdef USE_VBO
+	if (!rm || !rm->model || !r_vbo || !r_vbo->integer || vk.device == VK_NULL_HANDLE)
+		return false;
+	if (rm->gpuGeneration == vk.model_vbo_generation && rm->gpuVbo && rm->gpuIbo)
+		return true;
+	if (rm->gpuGeneration == vk.model_vbo_generation && rm->gpuFailed)
+		return false;
+
+	rm->gpuVbo = nullptr;
+	rm->gpuIbo = nullptr;
+	rm->gpuRanges.clear();
+	rm->gpuIsSkinned = false;
+	rm->gpuGeneration = vk.model_vbo_generation;
+	rm->gpuFailed = true;
+
+	DfoPackedGpuModel packed;
+	if (!DfoPackModelGeometry(*rm->model, VK_MAX_BONES, packed))
+		return false;
+	if (packed.vertexBytes.empty() || packed.indices.empty())
+		return false;
+
+	const char* label = rm->skeletonPath.empty() ? "dfo" : rm->skeletonPath.c_str();
+	VBO_t* vbo = R_CreateVBO(label, packed.vertexBytes.data(), (int)packed.vertexBytes.size());
+	IBO_t* ibo = R_CreateIBO(label, reinterpret_cast<const byte*>(packed.indices.data()),
+							 (int)(packed.indices.size() * sizeof(uint32_t)));
+	if (!vbo || !ibo)
+		return false;
+
+	std::memset(vbo->offsets, 0, sizeof(vbo->offsets));
+	vbo->offsets[0] = (uint32_t)offsetof(DfoGpuSkinnedVert, pos);
+	vbo->offsets[2] = (uint32_t)offsetof(DfoGpuSkinnedVert, uv);
+	vbo->offsets[5] = (uint32_t)offsetof(DfoGpuSkinnedVert, normal);
+	vbo->offsets[8] = (uint32_t)offsetof(DfoGpuSkinnedVert, tangent);
+	if (packed.isSkinned)
+	{
+		vbo->offsets[10] = (uint32_t)offsetof(DfoGpuSkinnedVert, bones);
+		vbo->offsets[11] = (uint32_t)offsetof(DfoGpuSkinnedVert, weights);
+	}
+
+	rm->gpuVbo = vbo;
+	rm->gpuIbo = ibo;
+	rm->gpuIsSkinned = packed.isSkinned;
+	rm->gpuRanges = std::move(packed.ranges);
+	rm->gpuFailed = false;
+	return true;
+#else
+	(void)rm;
+	return false;
+#endif
+}
 
 // ---------------------------------------------------------------------------
 // IGhoul2InfoArray implementation
@@ -1353,6 +1431,7 @@ qhandle_t RE_RegisterModel(const char* name)
 	rm->model = dfoModel;
 	rm->skeletonPath = MakeGlaDisplayPath(*dfoModel);
 	ResolveModelShaders(rm.get());
+	EnsureDfoGpuBuffers(rm.get());
 
 	// Check for an accompanying embedded MD3 clip (<stem>.clip.dfo).
 	const std::string clipPath = StripExtension(resolved) + ".clip.dfo";
@@ -1448,6 +1527,8 @@ qboolean RE_ReloadModelByPath(const char* vfsPath)
 		rm->model = dfoModel;
 		rm->skeletonPath = MakeGlaDisplayPath(*dfoModel);
 		ResolveModelShaders(rm);
+		InvalidateDfoGpuBuffers(rm);
+		EnsureDfoGpuBuffers(rm);
 		VectorCopy(dfoModel->dfo.boundsMin, rm->bounds[0]);
 		VectorCopy(dfoModel->dfo.boundsMax, rm->bounds[1]);
 		tr.models[h]->dataSize = static_cast<int>(bytes.size());
@@ -1924,7 +2005,7 @@ void RB_SurfaceDfo(const srfDfo_t* surf)
 {
 	if (!surf || !surf->modelPtr)
 		return;
-	const auto* rm = static_cast<const dfoRenderModel_t*>(surf->modelPtr);
+	auto* rm = const_cast<dfoRenderModel_t*>(static_cast<const dfoRenderModel_t*>(surf->modelPtr));
 	if (!rm->model || surf->lod >= rm->model->dfo.geosets.size())
 		return;
 	const auto& gs = rm->model->dfo.geosets[surf->lod];
@@ -1955,16 +2036,150 @@ void RB_SurfaceDfo(const srfDfo_t* surf)
 	const std::vector<dfo_anim::Mat3x4>* skinMats =
 		doSkin ? &gFramePoses[(size_t)surf->skinPoseIndex].skinMatrices : nullptr;
 
+	dfo_anim::Mat3x4 localXform;
+	if (surf->hasLocalTransform)
+		std::memcpy(localXform.m, surf->localTransform, sizeof(localXform.m));
+
+#ifdef USE_VBO
+	// MDL-14: static GPU VBO/IBO + 256-bone GPU vertex skinning path.
+	{
+		const bool allowGpu =
+			vk.device != VK_NULL_HANDLE &&
+			r_vbo && r_vbo->integer &&
+			(!r_showtris || !r_showtris->integer) &&
+			(!r_shownormals || !r_shownormals->integer) &&
+			!tess.dlightPass &&
+			tess.shader &&
+			!ShaderRequiresCPUDeforms(tess.shader) &&
+			!(backEnd.currentEntity && (backEnd.currentEntity->e.renderfx & RF_VOLUMETRIC)) &&
+			EnsureDfoGpuBuffers(rm) &&
+			surf->lod < rm->gpuRanges.size() &&
+			surf->meshSlot < rm->gpuRanges[surf->lod].size() &&
+			surf->surfaceIndex < rm->gpuRanges[surf->lod][surf->meshSlot].size();
+
+		bool useGpu = allowGpu;
+		uint32_t bonesOffset = 0u;
+		if (useGpu)
+		{
+			if (!rm->gpuIsSkinned)
+			{
+				if (!vk.vboMdvActive || surf->hasLocalTransform)
+					useGpu = false;
+			}
+			else
+			{
+				if (!vk.vboGhoul2Active)
+				{
+					useGpu = false;
+				}
+				else if (doSkin)
+				{
+					if (skinMats->size() > VK_MAX_BONES)
+					{
+						useGpu = false;
+					}
+					else if (!surf->hasLocalTransform)
+					{
+						FramePoseEntry& pe = gFramePoses[(size_t)surf->skinPoseIndex];
+						if (pe.gpuBonesValid && pe.gpuBonesFrame == (uint32_t)tr.frameCount &&
+							pe.gpuBonesCmd == vk.cmd && pe.gpuBonesOffset < vk.cmd->vertex_buffer_offset)
+						{
+							bonesOffset = pe.gpuBonesOffset;
+						}
+						else
+						{
+							bonesOffset = vk_push_uniform_bones(pe.skinMatrices[0].m, (uint32_t)pe.skinMatrices.size());
+							pe.gpuBonesFrame = (uint32_t)tr.frameCount;
+							pe.gpuBonesCmd = vk.cmd;
+							pe.gpuBonesOffset = bonesOffset;
+							pe.gpuBonesValid = (vk.geometry_buffer_size_new == 0);
+						}
+					}
+					else
+					{
+						std::array<dfo_anim::Mat3x4, VK_MAX_BONES> xformed;
+						const size_t nBones = skinMats->size();
+						for (size_t bi = 0; bi < nBones; ++bi)
+							xformed[bi] = Mul3x4(localXform, (*skinMats)[bi]);
+						bonesOffset = vk_push_uniform_bones(xformed[0].m, (uint32_t)nBones);
+					}
+				}
+				else
+				{
+					const dfo_anim::Mat3x4 m0 = surf->hasLocalTransform ? localXform : Identity3x4();
+					const size_t nBones = std::max<size_t>(1u, rm->model->skeleton.BoneCount());
+					if (nBones > VK_MAX_BONES)
+					{
+						useGpu = false;
+					}
+					else if (nBones == 1u)
+					{
+						bonesOffset = vk_push_uniform_bones(m0.m, 1u);
+					}
+					else
+					{
+						std::array<dfo_anim::Mat3x4, VK_MAX_BONES> fill;
+						for (size_t bi = 0; bi < nBones; ++bi)
+							fill[bi] = m0;
+						bonesOffset = vk_push_uniform_bones(fill[0].m, (uint32_t)nBones);
+					}
+				}
+			}
+		}
+
+		if (useGpu)
+		{
+			const DfoGpuSurfaceRange& range = rm->gpuRanges[surf->lod][surf->meshSlot][surf->surfaceIndex];
+			if (range.numIndexes == 0)
+				return;
+
+			const qboolean wantSkinned = rm->gpuIsSkinned ? qtrue : qfalse;
+			const bool sameVboBatch =
+				(tess.vbo_model == rm->gpuVbo &&
+				 tess.ibo_model == rm->gpuIbo &&
+				 tess.vbo_model_skinned == wantSkinned &&
+				 (!rm->gpuIsSkinned || tess.vbo_model_bones_offset == bonesOffset) &&
+				 tess.multiDrawPrimitives < MAX_MULTIDRAW_PRIMITIVES);
+
+			if (!sameVboBatch && (tess.numIndexes > 0 || tess.vbo_model != nullptr))
+			{
+				shader_t* savedShader = tess.shader;
+				int savedFog = tess.fogNum;
+				int savedCube = tess.cubemapIndex;
+				RB_EndSurface();
+				RB_BeginSurface(savedShader, savedFog, savedCube);
+			}
+
+			tess.surfType = SF_DFO;
+			tess.vbo_model = rm->gpuVbo;
+			tess.ibo_model = rm->gpuIbo;
+			tess.vbo_model_skinned = wantSkinned;
+			tess.vbo_model_bones_offset = rm->gpuIsSkinned ? bonesOffset : 0u;
+			const int slot = tess.multiDrawPrimitives++;
+			tess.multiDrawFirstIndex[slot] = reinterpret_cast<glIndex_t*>(static_cast<uintptr_t>(range.firstIndex));
+			tess.multiDrawNumIndexes[slot] = static_cast<GLsizei>(range.numIndexes);
+			return;
+		}
+
+		// Flush any pending VBO batch before falling back to CPU tessellation.
+		if (tess.vbo_model != nullptr)
+		{
+			shader_t* savedShader = tess.shader;
+			int savedFog = tess.fogNum;
+			int savedCube = tess.cubemapIndex;
+			RB_EndSurface();
+			RB_BeginSurface(savedShader, savedFog, savedCube);
+			tess.surfType = SF_DFO;
+		}
+	}
+#endif
+
 	const std::vector<float>* tangents =
 		(!rm->model->ext.tangents.geosets.empty() && surf->lod < rm->model->ext.tangents.geosets.size() &&
 		 surf->meshSlot < rm->model->ext.tangents.geosets[surf->lod].size() &&
 		 rm->model->ext.tangents.geosets[surf->lod][surf->meshSlot].size() == nv * 4)
 			? &rm->model->ext.tangents.geosets[surf->lod][surf->meshSlot]
 			: nullptr;
-
-	dfo_anim::Mat3x4 localXform;
-	if (surf->hasLocalTransform)
-		std::memcpy(localXform.m, surf->localTransform, sizeof(localXform.m));
 
 	const auto emitVertex = [&](size_t v, int dstIdx) {
 		const float* p = &me.positions[v * 3];

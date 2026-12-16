@@ -85,15 +85,22 @@ void RB_EndSurface( void ) {
 
 	input = &tess;
 
-	if (input->numIndexes == 0) {
+	const bool hasVboModel =
+#ifdef USE_VBO
+		( input->vbo_model != nullptr && input->multiDrawPrimitives > 0 );
+#else
+		false;
+#endif
+
+	if (input->numIndexes == 0 && !hasVboModel) {
 		return;
 	}
 
-	if (input->numIndexes > SHADER_MAX_INDEXES) {
+	if (!hasVboModel && input->numIndexes > SHADER_MAX_INDEXES) {
 		Com_Error(ERR_DROP, "RB_EndSurface() - SHADER_MAX_INDEXES hit");
 	}
 
-	if (input->numVertexes > SHADER_MAX_VERTEXES) {
+	if (!hasVboModel && input->numVertexes > SHADER_MAX_VERTEXES) {
 		Com_Error(ERR_DROP, "RB_EndSurface() - SHADER_MAX_VERTEXES hit");
 	}
 
@@ -117,6 +124,8 @@ void RB_EndSurface( void ) {
 				tess.vbo_world_index = 0;
 				tess.vbo_model = nullptr;
 				tess.ibo_model = nullptr;
+				tess.vbo_model_skinned = qfalse;
+				tess.vbo_model_bones_offset = 0;
 #endif
 				return;
 			}
@@ -134,6 +143,8 @@ void RB_EndSurface( void ) {
 				tess.vbo_world_index = 0;
 				tess.vbo_model = nullptr;
 				tess.ibo_model = nullptr;
+				tess.vbo_model_skinned = qfalse;
+				tess.vbo_model_bones_offset = 0;
 #endif
 				return;
 			}
@@ -188,6 +199,8 @@ void RB_EndSurface( void ) {
 	tess.vbo_world_index = 0;
 	tess.vbo_model = nullptr;
 	tess.ibo_model = nullptr;
+	tess.vbo_model_skinned = qfalse;
+	tess.vbo_model_bones_offset = 0;
 	//VBO_ClearQueue();
 #endif
 }

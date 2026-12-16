@@ -70,6 +70,7 @@ set(RDVulkanFiles
 	"${SrcDir}/render/vulkan/tr_dfw.h"
 	"${SrcDir}/render/vulkan/tr_dfw.cpp"
 	"${SrcDir}/render/vulkan/tr_dfo.h"
+	"${SrcDir}/render/vulkan/tr_dfo_vbo_pack.h"
 	"${SrcDir}/render/vulkan/tr_dfo.cpp"
 	"${SrcDir}/render/vulkan/tr_cache.h"
 	"${SrcDir}/render/vulkan/tr_cache.cpp"

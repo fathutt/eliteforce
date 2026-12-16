@@ -163,10 +163,12 @@ out gl_PerVertex {
 void main() {
 #if defined(USE_VBO_MDV)
 	vec3 position = in_position;
-	vec3 normal = normalize(in_normal);
+	float mdvNLenSq = dot(in_normal, in_normal);
+	vec3 normal = (mdvNLenSq > 1e-12) ? (in_normal * inversesqrt(mdvNLenSq)) : vec3(0.0, 0.0, 1.0);
 
 	#ifdef PER_PIXEL_LIGHTING
-		vec3 tangent = normalize(in_tangent.xyz);
+		float mdvTLenSq = dot(in_tangent.xyz, in_tangent.xyz);
+		vec3 tangent = (mdvTLenSq > 1e-12) ? (in_tangent.xyz * inversesqrt(mdvTLenSq)) : vec3(1.0, 0.0, 0.0);
 	#endif
 
 	// in_tex_coord0, NOT frag_tex_coord0. The second is this shader's OUTPUT
@@ -193,15 +195,19 @@ void main() {
 #elif defined(USE_VBO_GHOUL2)
 	mat4x3 skin_matrix =
 		GetBoneMatrix(in_bones.x) * in_weights.x +
-        GetBoneMatrix(in_bones.y) * in_weights.y +
-        GetBoneMatrix(in_bones.z) * in_weights.z +
-        GetBoneMatrix(in_bones.w) * in_weights.w;
-	
-	vec3 position = skin_matrix * vec4(in_position, 1.0);
-	vec3 normal = normalize(skin_matrix * vec4(in_normal, 0.0));
+		GetBoneMatrix(in_bones.y) * in_weights.y +
+		GetBoneMatrix(in_bones.z) * in_weights.z +
+		GetBoneMatrix(in_bones.w) * in_weights.w;
 
-	#ifdef PER_PIXEL_LIGHTING 
-		vec3 tangent = normalize(skin_matrix * vec4(in_tangent.xyz, 0.0));	
+	vec3 position = skin_matrix * vec4(in_position, 1.0);
+	vec3 rawNormal = skin_matrix * vec4(in_normal, 0.0);
+	float skinNLenSq = dot(rawNormal, rawNormal);
+	vec3 normal = (skinNLenSq > 1e-12) ? (rawNormal * inversesqrt(skinNLenSq)) : vec3(0.0, 0.0, 1.0);
+
+	#ifdef PER_PIXEL_LIGHTING
+		vec3 rawTangent = skin_matrix * vec4(in_tangent.xyz, 0.0);
+		float skinTLenSq = dot(rawTangent, rawTangent);
+		vec3 tangent = (skinTLenSq > 1e-12) ? (rawTangent * inversesqrt(skinTLenSq)) : vec3(1.0, 0.0, 0.0);
 	#endif
 
 	// The same substitution as above, and the same reason. Two call sites, one

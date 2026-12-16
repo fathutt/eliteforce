@@ -263,9 +263,10 @@ STRUCT(
     MAT4(modelMatrix)
 , vkEntityMatrix_t)
 
-// bones
+// bones (MDL-14: 256 bones * 48B = 12288B <= 16384B Vulkan min maxUniformBufferRange)
+#define VK_MAX_BONES 256
 STRUCT(
-    MAT3X4( boneMatrices[72] )
+    MAT3X4( boneMatrices[VK_MAX_BONES] )
 , vkUniformBones_t)
 
 // camera

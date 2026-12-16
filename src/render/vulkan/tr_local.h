@@ -2652,8 +2652,10 @@ struct shaderCommands_s
 #ifdef USE_VBO
 	surfaceType_t	surfType;
 	int				vbo_world_index; // world item index
-	VBO_t			*vbo_model; // ghoul2/mdv item index
-	IBO_t			*ibo_model; // ghoul2/mdv item index
+	VBO_t			*vbo_model; // dfo/model static VBO
+	IBO_t			*ibo_model; // dfo/model static IBO
+	qboolean		vbo_model_skinned; // qtrue -> USE_VBO_GHOUL2, qfalse -> USE_VBO_MDV
+	uint32_t		vbo_model_bones_offset; // per-frame UBO offset for VK_DESC_UNIFORM_BONES_BINDING
 	int				vboStage;
 	qboolean		allowVBO;
 	

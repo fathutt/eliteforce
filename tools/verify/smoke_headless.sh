@@ -15316,12 +15316,12 @@ if [ "${DF3_SMOKE_MENULIGHT:-0}" = "1" ]; then
     python3 "$HERE/tga_grey_levels.py" \
         "$RUN_USER/$HOME_DATA_NAME/screenshots/df3_menumodel.tga" || true
 
-    # PBR-14: menu fill light lowered from 1.0 to 0.50 (and PBR-09 removed the
-    # unintended *pi multiplier in CalcDynamicLightContribution), bringing the
-    # menu model out of the burnt-out 1.58 shoulder down to 0.56 (level 211).
+    # PBR-14 + 3bddc885: ambient 0.353 + menu camera fill light (color 0.50,
+    # radius 500 at d=89.55, r_dlightScale 1.0, falloff (1-t^2)^2/(1+10*t^2)
+    # = 0.709 -> +0.355) yields linear 0.70 (level 207 under PBR Neutral).
     if ! python3 "$HERE/tga_has_colour.py" \
         "$RUN_USER/$HOME_DATA_NAME/screenshots/df3_menumodel.tga" \
-        "$( tone_light 0.56,0.56,0.56 ):2000"; then
+        "$( tone_light 0.70,0.70,0.70 ):2000"; then
         report "the menu model is not at the lighting value it should be; see \
 the three numbers above this check in smoke_headless.sh for which defect each \
 value means"

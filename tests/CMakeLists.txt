@@ -440,6 +440,11 @@ df3_add_cxx_test(dfo_runtime_test      ASAN CXX_STD 20
 		"${CMAKE_SOURCE_DIR}/src/asset/dfo_runtime.cpp"
 	INCLUDES "${CMAKE_SOURCE_DIR}"
 )
+df3_add_cxx_test(dfo_vbo_pack_test     ASAN CXX_STD 20
+	SOURCES
+		dfo_vbo_pack_test.cpp
+	INCLUDES "${CMAKE_SOURCE_DIR}/src"
+)
 df3_add_cxx_test(cl_options_test       ASAN_NOWERROR CXX_STD 20
 	SOURCES
 		cl_options_test.cpp

@@ -578,6 +578,7 @@ void vk_release_model_vbo( void ) {
 
 	tr.numVBOs = 0;
 	tr.numIBOs = 0;
+	vk.model_vbo_generation++;
 }
 
 IBO_t *R_CreateIBO( const char *name, const byte *vbo_data, int vbo_size )

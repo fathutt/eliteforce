@@ -1573,6 +1573,7 @@ typedef struct {
 	qboolean vboWorldActive;
 	qboolean vboGhoul2Active;
 	qboolean vboMdvActive;
+	uint32_t model_vbo_generation;
 
 	qboolean normalMappingActive;
 	qboolean specularMappingActive;
@@ -2045,6 +2046,7 @@ void		vk_begin_main_render_pass( void );
 void		vk_get_pipeline_def( uint32_t pipeline, Vk_Pipeline_Def *def );
 void		*vk_reserve_uniform( size_t size, uint32_t *offset );
 uint32_t	vk_append_uniform( const void *uniform, size_t size, uint32_t min_offset );
+uint32_t	vk_push_uniform_bones( const float *matrices, uint32_t numBones );
 
 // image process
 void		R_SetColorMappings( void );

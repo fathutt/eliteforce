@@ -47,7 +47,7 @@ layout(location = 0) in vec3 in_position;
 #endif
 
 out gl_PerVertex {
-	vec4 gl_Position;
+	invariant vec4 gl_Position;
 };
 
 #define SHADER_VERT
@@ -62,15 +62,15 @@ void main() {
 			GetBoneMatrix(in_bones.w) * in_weights.w;
 
 		vec3 position = skin_matrix * vec4(in_position, 1.0);
-
-		gl_Position = mvp * vec4(position, 1.0);
 	#else
-		gl_Position = mvp * vec4(in_position, 1.0);
+		vec3 position = in_position;
 	#endif
 
+	gl_Position = mvp * vec4(position, 1.0);
+
 	#ifdef USE_FOG_LINEAR
-		float s = dot(in_position, fogDistanceVector.xyz) + fogDistanceVector.w;
-		float t = dot(in_position, fogDepthVector.xyz) + fogDepthVector.w;
+		float s = dot(position, fogDistanceVector.xyz) + fogDistanceVector.w;
+		float t = dot(position, fogDepthVector.xyz) + fogDepthVector.w;
 
 		if ( fogEyeT.y == 1.0 ) {
 			if ( t < 0.0 ) {

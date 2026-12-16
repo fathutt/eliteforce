@@ -1421,8 +1421,11 @@ void vk_initialize( void )
 	// Latched, and one cvar for all three: they are the same lever, and a
 	// bisect that has to remember which of three names to try is a worse lever.
 	vk.vboWorldActive = r_vbo->integer ? qtrue : qfalse;
-	vk.vboGhoul2Active = qfalse;
+	vk.vboGhoul2Active = vk.vboWorldActive;
 	vk.vboMdvActive = vk.vboWorldActive;
+	if ( vk.model_vbo_generation == 0 ) {
+		vk.model_vbo_generation = 1;
+	}
 	
 	// ALWAYS, AND THERE IS NO SETTING FOR EITHER ANY MORE.
 	//

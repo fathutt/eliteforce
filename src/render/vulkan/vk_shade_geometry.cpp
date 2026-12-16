@@ -344,6 +344,18 @@ static void vk_vbo_bind_geometry_surface_sprites ( uint32_t flags )
 }
 #endif
 
+static void vk_vbo_bind_geometry_dfo( uint32_t flags )
+{
+	VBO_t *vbo = tess.vbo_model;
+	const uint32_t maxBind = tess.vbo_model_skinned ? 12u : 9u;
+	for ( uint32_t i = 0; i < maxBind; ++i ) {
+		shade_bufs[i] = vbo->buffer;
+		vk.cmd->vbo_offset[i] = vbo->offsets[i];
+	}
+	bind_base = 0;
+	bind_count = (int)maxBind;
+}
+
 void vk_bind_geometry( uint32_t flags )
 {
 	bind_base = -1;
@@ -358,6 +370,7 @@ void vk_bind_geometry( uint32_t flags )
 
 		switch (tess.surfType) {
 			case SF_SPRITES:	return vk_vbo_bind_geometry_surface_sprites( flags );
+			case SF_DFO:		return vk_vbo_bind_geometry_dfo( flags );
 			default:			break;
 		}
 	}
@@ -471,7 +484,7 @@ void vk_bind_geometry_buffer( void ) {
 		return;
 	}
 
-	if ( tess.vbo_world_index ) {
+	if ( tess.vbo_world_index || tess.vbo_model ) {
 		vkCmdBindVertexBuffers( vk.cmd->command_buffer, first, count, shade_bufs + first, vk.cmd->vbo_offset + first );
 		return;
 	}
@@ -2085,6 +2098,33 @@ uint32_t vk_push_uniform_global( const vkUniformGlobal_t *uniform ) {
 	return out_off;
 }
 
+uint32_t vk_push_uniform_bones( const float *matrices, uint32_t numBones ) {
+	uint32_t offset = 0u;
+	void *dst = vk_reserve_uniform( sizeof(vkUniformBones_t), &offset );
+	if ( !dst ) {
+		vk.cmd->bones_ubo_offset = 0u;
+		return 0u;
+	}
+
+	if ( numBones > VK_MAX_BONES ) {
+		numBones = VK_MAX_BONES;
+	}
+
+	if ( matrices && numBones > 0u ) {
+		Com_Memcpy( dst, matrices, (size_t)numBones * 12u * sizeof(float) );
+	} else {
+		float ident[12] = {
+			1.0f, 0.0f, 0.0f, 0.0f,
+			0.0f, 1.0f, 0.0f, 0.0f,
+			0.0f, 0.0f, 1.0f, 0.0f,
+		};
+		Com_Memcpy( dst, ident, sizeof(ident) );
+	}
+
+	vk.cmd->bones_ubo_offset = offset;
+	return offset;
+}
+
 VkDrawIndexedIndirectCommand *vk_reserve_draw_indexed_indirect( uint32_t count, uint32_t *offset )
 {
 	uint32_t size = count * sizeof(VkDrawIndexedIndirectCommand);
@@ -2315,7 +2355,7 @@ static vkUniformGlobal_t	uniform_global;
 
 static void RB_FogPass( void ) 
 {
-	const int sh = 0;
+	const int sh = tess.vbo_model ? ( tess.vbo_model_skinned ? 1 : 2 ) : 0;
 
 	// The volumetric variant only exists when the exponential fog path is the
 	// one built, and only when the map handed us a light volume to march. Both
@@ -2714,6 +2754,13 @@ static void vk_compute_colors( const int b, const shaderStage_t *pStage, int for
 	int rgbGen = forceRGBGen;
 	int alphaGen = pStage->bundle[b].alphaGen;
 
+#ifdef RF_ALPHA_FADE
+	if ( backEnd.currentEntity && ( backEnd.currentEntity->e.renderfx & RF_ALPHA_FADE ) &&
+		 backEnd.currentEntity->e.shaderRGBA[3] < 255 ) {
+		alphaGen = AGEN_ENTITY;
+	}
+#endif
+
 	baseColor = (float*)uniform_global.bundle[b].baseColor;
 	vertColor = (float*)uniform_global.bundle[b].vertColor;
 
@@ -2842,22 +2889,8 @@ static void vk_compute_colors( const int b, const shaderStage_t *pStage, int for
 		vertColor[3] = 0.0f;
 	}
 
-	// multiply color by overbrightbits if this isn't a blend
-	if ( tr.overbrightBits 
-	 && !( ( pStage->stateBits & GLS_SRCBLEND_BITS ) == GLS_SRCBLEND_DST_COLOR )
-	 && !( ( pStage->stateBits & GLS_SRCBLEND_BITS ) == GLS_SRCBLEND_ONE_MINUS_DST_COLOR )
-	 && !( ( pStage->stateBits & GLS_DSTBLEND_BITS ) == GLS_DSTBLEND_SRC_COLOR )
-	 && !( ( pStage->stateBits & GLS_DSTBLEND_BITS ) == GLS_DSTBLEND_ONE_MINUS_SRC_COLOR ) )
-	{
-		float scale = 1 << tr.overbrightBits;
-
-		baseColor[0] *= scale;
-		baseColor[1] *= scale;
-		baseColor[2] *= scale;
-		vertColor[0] *= scale;
-		vertColor[1] *= scale;
-		vertColor[2] *= scale;
-	}
+	// Do not multiply by (1 << tr.overbrightBits) here: tonemap/gamma already
+	// applies screen-wide overbright, matching the CPU ComputeColors path.
 
 	uniform_global.bundle[b].rgbGen = (uint32_t)rgbGen;
 	uniform_global.bundle[b].alphaGen = (uint32_t)alphaGen;
@@ -3365,6 +3398,11 @@ void RB_AddDrawItemIndexBinding( DrawItem &item )
 				item.draw.params.indexedIndirect.numDraws = tess.multiDrawPrimitives;
 
 				VkDrawIndexedIndirectCommand *cmd = vk_reserve_draw_indexed_indirect( tess.multiDrawPrimitives, &item.draw.params.indexedIndirect.offset );
+				if ( !cmd ) {
+					item.indexedIndirect = qfalse;
+					item.draw.params.indexed.num_indexes = 0;
+					return;
+				}
 
 				for ( i = 0; i < tess.multiDrawPrimitives; i++ ) 
 				{
@@ -3440,8 +3478,9 @@ void RB_StageIteratorGeneric( void )
 	}
 
 	if ( tess.vbo_model ) {
-		is_ghoul2_vbo = qfalse;
-		is_mdv_vbo = qfalse;
+		is_ghoul2_vbo = tess.vbo_model_skinned;
+		is_mdv_vbo = tess.vbo_model_skinned ? qfalse : qtrue;
+		vk.cmd->bones_ubo_offset = tess.vbo_model_skinned ? tess.vbo_model_bones_offset : 0u;
 	}
 
 #ifdef USE_VBO
@@ -3449,10 +3488,9 @@ void RB_StageIteratorGeneric( void )
 		VBO_PrepareQueues();
 		tess.vboStage = 0;
 	} 
-	else
+	else if ( !tess.vbo_model )
 #endif
 	{
-		// if !tess.vbo_model_index .. 
 		RB_DeformTessGeometry();
 	}
 
@@ -3463,7 +3501,9 @@ void RB_StageIteratorGeneric( void )
 	}
 #endif
 
-	vk_bind_index();
+	if ( !tess.vbo_model ) {
+		vk_bind_index();
+	}
 
 	tess_flags = tess.shader->tessFlags;
 
@@ -3543,7 +3583,7 @@ void RB_StageIteratorGeneric( void )
 		if ( backEnd.currentEntity ) {
 			assert( backEnd.currentEntity->e.renderfx >= 0 );
 
-			if ( is_ghoul2_vbo && backEnd.currentEntity->e.renderfx & ( RF_DISINTEGRATE1 | RF_DISINTEGRATE2 ) )
+			if ( ( is_ghoul2_vbo || is_mdv_vbo ) && backEnd.currentEntity->e.renderfx & ( RF_DISINTEGRATE1 | RF_DISINTEGRATE2 ) )
 				vk_compute_disintegration( &forceRGBGen );
 
 			//want to use RGBGen from ent
@@ -3599,7 +3639,18 @@ void RB_StageIteratorGeneric( void )
 					if ( !pStage->bundle[i].glow ) 
 					{
 						vk_bind( tr.blackImage );
-						Com_Memset( tess.svars.colors[i], 0xff, tess.numVertexes * 4 );
+						if ( tess.vbo_model ) {
+							uniform_global.bundle[i].baseColor[0] = 1.0f;
+							uniform_global.bundle[i].baseColor[1] = 1.0f;
+							uniform_global.bundle[i].baseColor[2] = 1.0f;
+							uniform_global.bundle[i].baseColor[3] = 1.0f;
+							uniform_global.bundle[i].vertColor[0] = 0.0f;
+							uniform_global.bundle[i].vertColor[1] = 0.0f;
+							uniform_global.bundle[i].vertColor[2] = 0.0f;
+							uniform_global.bundle[i].vertColor[3] = 0.0f;
+						} else {
+							Com_Memset( tess.svars.colors[i], 0xff, tess.numVertexes * 4 );
+						}
 						continue;
 					}
 
@@ -3736,7 +3787,8 @@ void RB_StageIteratorGeneric( void )
 			}
 			
 			if ( backEnd.currentEntity->e.renderfx & RF_FORCE_ENT_ALPHA ) {
-				ForceAlpha( (unsigned char *) tess.svars.colors, backEnd.currentEntity->e.shaderRGBA[3] );
+				if ( !tess.vbo_model )
+					ForceAlpha( (unsigned char *) tess.svars.colors, backEnd.currentEntity->e.shaderRGBA[3] );
 				
 				def.state_bits = GLS_SRCBLEND_SRC_ALPHA | GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA;
 				// depth write, so faces through the model will be stomped over by nearer ones. this works because
@@ -3749,6 +3801,9 @@ void RB_StageIteratorGeneric( void )
 
 			def.vbo_ghoul2 = is_ghoul2_vbo;
 			def.vbo_mdv = is_mdv_vbo;
+			if ( ( is_ghoul2_vbo || is_mdv_vbo ) && def.shader_type == TYPE_SINGLE_TEXTURE_IDENTITY ) {
+				def.shader_type = TYPE_SINGLE_TEXTURE;
+			}
 
 			// Keep per-pixel lighting flags (LIGHTDEF_USE_LIGHT_VECTOR / PBR /
 			// GPU dlights) active on unified SF_DFO models and inline brush models

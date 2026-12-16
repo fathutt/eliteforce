@@ -1132,8 +1132,13 @@ VkPipeline vk_create_pipeline( const Vk_Pipeline_Def *def, renderPass_t renderPa
             break;
 
         case TYPE_SINGLE_TEXTURE_IDENTITY:
-            vs_module = &vk.shaders.vert.gen0_ident;
-            fs_module = &vk.shaders.frag.gen0_ident;
+            if ( vbo != 0 ) {
+                vs_module = &vk.shaders.vert.gen[vbo][0][0][0][0][0];
+                fs_module = &vk.shaders.frag.gen[0][0][0][0];
+            } else {
+                vs_module = &vk.shaders.vert.gen0_ident;
+                fs_module = &vk.shaders.frag.gen0_ident;
+            }
             break;
 
         // The plain single-texture vertex shader: position, colour and one set
