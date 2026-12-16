@@ -918,6 +918,7 @@ struct ExtractedLod
 	std::vector<std::string> variantNames;
 	std::string skeletonName;
 	float skeletonScale = 1.0f;
+	uint32_t skeletonFlags = 0;
 	bool isSkinned = false;
 	bool hasAnimatedTags = false;
 };
@@ -1442,15 +1443,26 @@ bool ExtractLodFromGlb(const GltfDoc& doc,
 		}
 	}
 
-	// Skeleton reference metadata on root node 0.
-	if (const JsonValue* rootEx = (*nodes)[0].Get("extras"))
+	// Skeleton reference metadata on root node 0 or any Armature/skin node carrying df3_gla / df3_canonical_axes.
+	for (size_t ni = 0; ni < numGltf; ++ni)
 	{
-		const std::string gla = rootEx->Str("df3_gla");
-		if (!gla.empty())
-			out.skeletonName = NormalizeSkeletonName(gla);
-		const double gs = rootEx->Num("df3_gla_scale", 1.0);
-		if (std::isfinite(gs) && gs > 0.0)
-			out.skeletonScale = (float)gs;
+		if (const JsonValue* nex = (*nodes)[ni].Get("extras"))
+		{
+			if (out.skeletonName.empty())
+			{
+				const std::string gla = nex->Str("df3_gla");
+				if (!gla.empty())
+					out.skeletonName = NormalizeSkeletonName(gla);
+			}
+			if (out.skeletonScale == 1.0f)
+			{
+				const double gs = nex->Num("df3_gla_scale", 1.0);
+				if (std::isfinite(gs) && gs > 0.0 && std::fabs(gs - 1.0) > 1e-6)
+					out.skeletonScale = (float)gs;
+			}
+			if (nex->Bool("df3_canonical_axes", false))
+				out.skeletonFlags |= dfo_df3::kSkelCanonicalAxes;
+		}
 	}
 
 	out.gltfToDfoNode.assign(numGltf, -1);
@@ -1656,8 +1668,94 @@ bool ExtractLodFromGlb(const GltfDoc& doc,
 			continue;
 		}
 
+		// Clean Empty bolt node (MDL-15): no mesh, not a skin joint, carrying
+		// extras.df3_bolt == true or leading '*' name; attached to nearest ancestor joint.
 		if (meshIdx < 0)
+		{
+			const std::string nodeName = n.Str("name");
+			const bool isEmptyBolt = (out.gltfToDfoNode[i] < 0) && !nodeName.empty() &&
+									 ((ex && ex->Bool("df3_bolt", false)) || nodeName[0] == '*');
+			if (isEmptyBolt && isLod0 && seenPointNames.insert(nodeName).second)
+			{
+				int parentBone = 0;
+				int gp = gltfParent[i];
+				for (size_t guard = 0; gp >= 0 && (size_t)gp < numGltf && guard < numGltf; ++guard)
+				{
+					if (out.gltfToDfoNode[(size_t)gp] >= 0)
+					{
+						parentBone = out.gltfToDfoNode[(size_t)gp];
+						break;
+					}
+					gp = gltfParent[(size_t)gp];
+				}
+
+				const Mat4& bw = gltfWorld[i];
+				double rBoltWorld[3][3];
+				for (int c = 0; c < 3; ++c)
+				{
+					const double cx = bw.m[c * 4 + 0];
+					const double cy = bw.m[c * 4 + 1];
+					const double cz = bw.m[c * 4 + 2];
+					const double cl = std::sqrt(cx * cx + cy * cy + cz * cz);
+					const double inv = (cl > 1e-12) ? (1.0 / cl) : 1.0;
+					rBoltWorld[0][c] = cx * inv;
+					rBoltWorld[1][c] = cy * inv;
+					rBoltWorld[2][c] = cz * inv;
+				}
+				const double originWorld[3] = { bw.m[12], bw.m[13], bw.m[14] };
+
+				double localT[3] = { originWorld[0], originWorld[1], originWorld[2] };
+				double localQ[4] = { 0.0, 0.0, 0.0, 1.0 };
+				if (parentBone >= 0 && (size_t)parentBone < out.jointWorlds.size())
+				{
+					const Mat4& jw = out.jointWorlds[(size_t)parentBone];
+					const double sw = out.jointWorldScales[(size_t)parentBone];
+					const double invSw = (sw > 1e-8) ? (1.0 / sw) : 1.0;
+
+					double rw[3][3];
+					for (int c = 0; c < 3; ++c)
+					{
+						const double cx = jw.m[c * 4 + 0];
+						const double cy = jw.m[c * 4 + 1];
+						const double cz = jw.m[c * 4 + 2];
+						const double cl = std::sqrt(cx * cx + cy * cy + cz * cz);
+						const double invCl = (cl > 1e-12) ? (1.0 / cl) : 1.0;
+						rw[0][c] = cx * invCl;
+						rw[1][c] = cy * invCl;
+						rw[2][c] = cz * invCl;
+					}
+					const double diff[3] = { originWorld[0] - jw.m[12], originWorld[1] - jw.m[13],
+											 originWorld[2] - jw.m[14] };
+					for (int r = 0; r < 3; ++r)
+						localT[r] = invSw * (rw[0][r] * diff[0] + rw[1][r] * diff[1] + rw[2][r] * diff[2]);
+
+					double rLocal[3][3];
+					for (int r = 0; r < 3; ++r)
+					{
+						for (int c = 0; c < 3; ++c)
+						{
+							rLocal[r][c] = rw[0][r] * rBoltWorld[0][c] + rw[1][r] * rBoltWorld[1][c] +
+										   rw[2][r] * rBoltWorld[2][c];
+						}
+					}
+					Mat3ToQuat(rLocal, localQ);
+				}
+				else
+				{
+					Mat3ToQuat(rBoltWorld, localQ);
+				}
+
+				Df2DfoPoint pt;
+				pt.name = nodeName;
+				pt.node = parentBone;
+				for (int a = 0; a < 3; ++a)
+					pt.t[a] = (float)localT[a];
+				for (int a = 0; a < 4; ++a)
+					pt.q[a] = (float)localQ[a];
+				out.points.push_back(std::move(pt));
+			}
 			continue;
+		}
 
 		// Ghoul2 *-bolt surface -> extract to PNTS on dominant bone (never into GEOS).
 		if (IsBoltNode(doc, n))
@@ -1835,6 +1933,7 @@ bool CompileAnimationsFromDoc(const GltfDoc& doc,
 							  const std::vector<float>& nodeScales,
 							  const std::string& skeletonName,
 							  float skeletonScale,
+							  uint32_t skeletonFlags,
 							  const std::vector<int>& gltfToDfoNode,
 							  uint64_t sourceHash,
 							  bool isRoff,
@@ -1906,10 +2005,11 @@ bool CompileAnimationsFromDoc(const GltfDoc& doc,
 		cc.dfo.clip.name = clipName;
 		cc.dfo.clip.joints = (uint32_t)nodes.size();
 
-		if (!skeletonName.empty() || !nodeScales.empty() || skeletonScale != 1.0f)
+		if (!skeletonName.empty() || !nodeScales.empty() || skeletonScale != 1.0f || skeletonFlags != 0)
 		{
 			cc.ext.skeleton.name = skeletonName;
 			cc.ext.skeleton.scale = skeletonScale;
+			cc.ext.skeleton.flags = skeletonFlags;
 			cc.ext.skeleton.nodeScales = nodeScales;
 		}
 
@@ -2265,10 +2365,11 @@ bool CompileModelGlbs(const std::vector<std::vector<uint8_t>>& lodGlbs,
 	outDfo.nodes = l0.nodes;
 	outDfo.points = l0.points;
 
-	if (!l0.skeletonName.empty() || !l0.nodeScales.empty() || l0.skeletonScale != 1.0f)
+	if (!l0.skeletonName.empty() || !l0.nodeScales.empty() || l0.skeletonScale != 1.0f || l0.skeletonFlags != 0)
 	{
 		outExt.skeleton.name = l0.skeletonName;
 		outExt.skeleton.scale = l0.skeletonScale;
+		outExt.skeleton.flags = l0.skeletonFlags;
 		outExt.skeleton.nodeScales = l0.nodeScales;
 	}
 
@@ -2489,8 +2590,8 @@ bool CompileModelGlbs(const std::vector<std::vector<uint8_t>>& lodGlbs,
 	if (docs[0].root.Get("animations") && docs[0].root.Get("animations")->Size() > 0)
 	{
 		if (!CompileAnimationsFromDoc(docs[0], outDfo.nodes, outExt.skeleton.nodeScales, outExt.skeleton.name,
-									  outExt.skeleton.scale, l0.gltfToDfoNode, hash, false, outEmbeddedClips, notes,
-									  err))
+									  outExt.skeleton.scale, outExt.skeleton.flags, l0.gltfToDfoNode, hash, false,
+									  outEmbeddedClips, notes, err))
 			return false;
 	}
 
@@ -2524,7 +2625,7 @@ bool CompileClipGlb(const std::vector<uint8_t>& glb,
 		dfoNodes[0].parent = -1;
 		std::vector<int> gltfToDfo(nodes->Size(), -1);
 		gltfToDfo[0] = 0;
-		return CompileAnimationsFromDoc(doc, dfoNodes, {}, "", 1.0f, gltfToDfo, hash, true, outClips, notes, err);
+		return CompileAnimationsFromDoc(doc, dfoNodes, {}, "", 1.0f, 0u, gltfToDfo, hash, true, outClips, notes, err);
 	}
 
 	// Skeleton clip library (.anim.glb): extract skeleton nodes & scales without
@@ -2541,14 +2642,26 @@ bool CompileClipGlb(const std::vector<uint8_t>& glb,
 
 	std::string skelName;
 	float skelScale = 1.0f;
-	if (rootEx)
+	uint32_t skelFlags = 0;
+	for (size_t ni = 0; ni < numGltf; ++ni)
 	{
-		const std::string gla = rootEx->Str("df3_gla");
-		if (!gla.empty())
-			skelName = NormalizeSkeletonName(gla);
-		const double gs = rootEx->Num("df3_gla_scale", 1.0);
-		if (std::isfinite(gs) && gs > 0.0)
-			skelScale = (float)gs;
+		if (const JsonValue* nex = (*nodes)[ni].Get("extras"))
+		{
+			if (skelName.empty())
+			{
+				const std::string gla = nex->Str("df3_gla");
+				if (!gla.empty())
+					skelName = NormalizeSkeletonName(gla);
+			}
+			if (skelScale == 1.0f)
+			{
+				const double gs = nex->Num("df3_gla_scale", 1.0);
+				if (std::isfinite(gs) && gs > 0.0 && std::fabs(gs - 1.0) > 1e-6)
+					skelScale = (float)gs;
+			}
+			if (nex->Bool("df3_canonical_axes", false))
+				skelFlags |= dfo_df3::kSkelCanonicalAxes;
+		}
 	}
 
 	std::vector<Df2DfoNode> dfoNodes;
@@ -2634,8 +2747,8 @@ bool CompileClipGlb(const std::vector<uint8_t>& glb,
 		}
 	}
 
-	if (!CompileAnimationsFromDoc(doc, dfoNodes, nodeScales, skelName, skelScale, gltfToDfo, hash, false, outClips,
-								  notes, err))
+	if (!CompileAnimationsFromDoc(doc, dfoNodes, nodeScales, skelName, skelScale, skelFlags, gltfToDfo, hash, false,
+								  outClips, notes, err))
 		return false;
 	if (outClips.empty())
 		return err = "clip GLB contains no animations", false;

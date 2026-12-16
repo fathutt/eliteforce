@@ -150,7 +150,31 @@ int ResolveBoneIndex(const dfo_anim::Skeleton& skel, const char* rawName)
 	if (idx >= 0)
 		return idx;
 	if (const char* alias = RetailToMixamoBone(rawName))
-		return skel.FindBone(alias);
+	{
+		idx = skel.FindBone(alias);
+		if (idx >= 0)
+			return idx;
+	}
+	// Clean DF3 canonical humanoid (MDL-15) aliases where names differ from legacy _humanoid.
+	static const std::unordered_map<std::string, const char*> kDf3Map = {
+		{ "face", "FaceRoot" },
+		{ "reye", "Eye_R" },
+		{ "leye", "Eye_L" },
+		{ "righteye", "Eye_R" },
+		{ "lefteye", "Eye_L" },
+		{ "rhang_tag_bone", "WeaponHand_R" },
+		{ "lhang_tag_bone", "WeaponHand_L" },
+		{ "lhumerusx", "LeftArmTwist" },
+		{ "lradiusx", "LeftForeArmTwist" },
+		{ "lfemurx", "LeftUpLegTwist" },
+		{ "rhumerusx", "RightArmTwist" },
+		{ "rradiusx", "RightForeArmTwist" },
+		{ "rfemurx", "RightUpLegTwist" },
+	};
+	const std::string key = NormalizePathLower(rawName);
+	auto it = kDf3Map.find(key);
+	if (it != kDf3Map.end())
+		return skel.FindBone(it->second);
 	return -1;
 }
 
@@ -748,11 +772,18 @@ bool EvaluateBoltLocal(DfoG2Instance* inst, int boltIndex, dfo_anim::Mat3x4& out
 	}
 	if (bs.boneIndex >= 0 && (size_t)bs.boneIndex < inst->rt.worldMatrices.size())
 	{
+		const dfo_anim::Mat3x4& w = inst->rt.worldMatrices[(size_t)bs.boneIndex];
+		// Native DF3 canonical skeletons (MDL-15, kSkelCanonicalAxes) are already
+		// authored in +X forward / +Y left / +Z up with no legacy Ghoul2 +90 deg Z offset.
+		if ((inst->renderModel->model->ext.skeleton.flags & dfo_df3::kSkelCanonicalAxes) != 0)
+		{
+			outLocal = w;
+			return true;
+		}
 		// Migrated .dfo bone worldMatrices are conjugated by P (+90 deg Z) on both sides
 		// (P * W_g2 * P^T). Right-multiply by P to restore legacy Ghoul2 bolt axes
 		// (NEGATIVE_Y = +X forward, NEGATIVE_X = -Y right, POSITIVE_Z = +Z up) expected
 		// by G2API_GiveMeVectorFromMatrix / cg_motionBoneComp / headBolt.
-		const dfo_anim::Mat3x4& w = inst->rt.worldMatrices[(size_t)bs.boneIndex];
 		outLocal.m[0] = w.m[1];
 		outLocal.m[1] = -w.m[0];
 		outLocal.m[2] = w.m[2];

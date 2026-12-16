@@ -640,10 +640,11 @@ bool ValidateExtension(const Df2Dfo& dfo, const Extension& ext, std::string& err
 			return err = "SKEL name too long", false;
 		if (!std::isfinite(ext.skeleton.scale) || ext.skeleton.scale <= 0.0f)
 			return err = "SKEL scale must be finite and > 0", false;
-		if (ext.skeleton.flags != 0)
+		if ((ext.skeleton.flags & ~kSkelKnownFlags) != 0)
 		{
 			char msg[96];
-			std::snprintf(msg, sizeof(msg), "SKEL carries unknown flag bits 0x%X", ext.skeleton.flags);
+			std::snprintf(msg, sizeof(msg), "SKEL carries unknown flag bits 0x%X",
+						  ext.skeleton.flags & ~kSkelKnownFlags);
 			return err = msg, false;
 		}
 		if (!ext.skeleton.nodeScales.empty())

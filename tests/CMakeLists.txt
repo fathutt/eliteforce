@@ -544,6 +544,15 @@ if(BuildConvert)
 		INCLUDES "${CMAKE_SOURCE_DIR}"
 		LIBS df3_convert_lib
 	)
+	df3_add_cxx_test(dfo_humanoid_rig_test ASAN CXX_STD 20
+		SOURCES
+			dfo_humanoid_rig_test.cpp
+			"${CMAKE_SOURCE_DIR}/src/asset/dfo_anim.cpp"
+			"${CMAKE_SOURCE_DIR}/src/asset/dfo_runtime.cpp"
+		INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src"
+		LIBS df3_convert_lib
+		ARGS "${CMAKE_SOURCE_DIR}/data/shared/model/players/df3_humanoid/model.dfo"
+	)
 	df3_add_cxx_test(cm_dfw_test           ASAN_NOWERROR CXX_STD 20
 		SOURCES
 			cm_dfw_test.cpp

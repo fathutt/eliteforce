@@ -34,6 +34,9 @@ Free Software Foundation -- version 2 only, not "or any later version".
 //   VARS  v1: skin/material & visibility variants (from KHR_materials_variants
 //             and df3_off_variants: per-variant material overrides and hidden
 //             SUBT submeshes).
+//   MRPH  (reserved for MDL-17): GPU morph targets / blendshapes (per-mesh
+//             named sparse vertex position+normal deltas applied before GPU
+//             skinning in gen_vert.tmpl).
 //
 // All chunk payloads are little-endian and begin with u32 version (1).
 // Unknown versions, unknown flag bits, duplicate DF3 chunks, or cross-chunk
@@ -87,6 +90,13 @@ constexpr uint32_t kClipLoop = 1u << 0;
 constexpr uint32_t kClipBackwards = 1u << 1;
 constexpr uint32_t kClipRoff = 1u << 2;
 constexpr uint32_t kClipKnownFlags = kClipLoop | kClipBackwards | kClipRoff;
+
+// SKEL flags (MDL-15).
+// kSkelCanonicalAxes marks native DF3 skeletons authored in canonical axes
+// (+X forward, +Y left, +Z up) so bone bolts do not apply the legacy Ghoul2
+// +90 deg Z axis adjustment in tr_dfo.cpp::EvaluateBoltLocal.
+constexpr uint32_t kSkelCanonicalAxes = 1u << 0;
+constexpr uint32_t kSkelKnownFlags = kSkelCanonicalAxes;
 
 // Per-mesh skinning data aligned 1:1 with Df2Dfo::geosets[g][m].
 // weightCount is 0 (unskinned / rigid to mesh.node), 1, 2, or 4.
