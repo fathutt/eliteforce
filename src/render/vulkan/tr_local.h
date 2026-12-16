@@ -689,7 +689,6 @@ typedef struct shaderStage_s {
 	uint32_t		numTexBundles;
 
 	int				mtEnv;						// 0, GL_MODULATE, GL_ADD, glCompat
-	int				mtEnv3;						// 0, GL_MODULATE, GL_ADD, GL_DECAL
 
 	surfaceSprite_t	*ss;
 

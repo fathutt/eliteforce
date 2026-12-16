@@ -52,9 +52,6 @@ layout(set = VK_DESC_TEXTURE0, binding = 0) uniform sampler2D texture0;
 #ifdef USE_TX1
 layout(set = VK_DESC_TEXTURE1, binding = 0) uniform sampler2D texture1;
 #endif
-#ifdef USE_TX2
-layout(set = VK_DESC_TEXTURE2, binding = 0) uniform sampler2D texture2;
-#endif
 #ifdef USE_FOG
 layout(set = VK_DESC_FOG_COLLAPSE, binding = 0) uniform sampler2D fog_texture;
 #endif
@@ -68,16 +65,10 @@ layout(location = 0) in vec4 frag_color0;
 #ifdef USE_CL1
 layout(location = 5) in vec4 frag_color1;
 #endif
-#ifdef USE_CL2
-layout(location = 6) in vec4 frag_color2;
-#endif
 
 layout(location = 1) centroid in vec2 frag_tex_coord0;
 #ifdef USE_TX1
 layout(location = 2) centroid in vec2 frag_tex_coord1;
-#endif
-#ifdef USE_TX2
-layout(location = 3) centroid in vec2 frag_tex_coord2;
 #endif
 #ifdef USE_FOG
 layout(location = 4) in vec3 fog_tex_coord;
@@ -101,7 +92,7 @@ layout (constant_id = 3) const int alpha_to_coverage = 0;
 //layout (constant_id = 4) const int color_mode = 0;
 layout (constant_id = 5) const int hw_fog = 0;
 //layout (constant_id = 6) const int abs_light = 0;
-#if defined (USE_TX1) || defined(USE_TX2)
+#if defined(USE_TX1)
 layout (constant_id = 7) const int tex_mode = 0; // modulate, add (identity), add(non-identity) etc
 #endif
 layout (constant_id = 8) const int discard_mode = 0;
@@ -136,7 +127,6 @@ layout(set = VK_DESC_UNIFORM, binding = VK_DESC_UNIFORM_GLOBAL_BINDING) uniform 
 
 #if defined(PER_PIXEL_LIGHTING)
 	layout (constant_id = 10) const int normal_texture_set = 0;
-	layout (constant_id = 11) const int physical_texture_set = 0;
 	layout (constant_id = 12) const int env_texture_set = 0;
 	layout (constant_id = 13) const int deluxe_mapping = -1; // -1: deluxemapping off, 0: on, 1: on + bound
 	layout (constant_id = 14) const float deluxe_specular_scale = 1.0;
@@ -252,99 +242,9 @@ void main() {
 
 	vec4 base;
 
-#if defined (USE_TX2)
-#ifdef USE_CL2
-	// soecial blend modes for non-identity colors
-	if ( tex_mode == 1 || tex_mode == 2 )
-	{
-		// add
-		vec4 color1 = texture(texture1, frag_tex_coord1) * frag_color1;
-		vec4 color2 = texture(texture2, frag_tex_coord2) * frag_color2;
-
-		base = vec4( color0.rgb + color1.rgb + color2.rgb, color0.a * color1.a * color2.a );
-	}
-	else if ( tex_mode == 3 )
-	{
-		// modulate by alpha
-		vec4 color1 = texture(texture1, frag_tex_coord1) * frag_color1;
-		vec4 color2 = texture(texture2, frag_tex_coord2) * frag_color2;
-
-		color0 *= color0.a;
-		color1 *= color1.a;
-		color2 *= color2.a;
-		base = vec4( color0.rgb + color1.rgb + color2.rgb, color0.a * color1.a * color2.a );
-	}
-	else if ( tex_mode == 4 )
-	{
-		// modulate by 1.0-alpha
-		vec4 color1 = texture(texture1, frag_tex_coord1) * frag_color1;
-		vec4 color2 = texture(texture2, frag_tex_coord2) * frag_color2;
-
-		color0 *= 1.0-color0.a;
-		color1 *= 1.0-color1.a;
-		color2 *= 1.0-color2.a;
-		base = vec4( color0.rgb + color1.rgb + color2.rgb, color0.a * color1.a * color2.a );
-	}
-	else if ( tex_mode == 5 )
-	{
-		// mix by src alpha
-		vec4 color1 = texture(texture1, frag_tex_coord1) * frag_color1;
-		vec4 color2 = texture(texture2, frag_tex_coord2) * frag_color2;
-
-		//base = mix( color0, color1, color1.a );
-		//base = mix( base, color2, color2.a );
-		base = mix( mix( color0, color1, color1.a ), color2, color2.a );
-	}
-	else if ( tex_mode == 6 )
-	{
-		// mix by 1-src alpha
-		vec4 color1 = texture(texture1, frag_tex_coord1) * frag_color1;
-		vec4 color2 = texture(texture2, frag_tex_coord2) * frag_color2;
-
-		//base = mix( color1, color0, color1.a );
-		//base = mix( color2, base, color2.a );
-		base = mix( color2, mix( color1, color0, color1.a ), color2.a );
-	}
-	else if ( tex_mode == 7 ) // 0 + 2x GLS_DSTBLEND_SRC_ALPHA | GLS_SRCBLEND_DST_COLOR
-	{
-		vec4 color1 = texture(texture1, frag_tex_coord1) * frag_color1;
-		vec4 color2 = texture(texture2, frag_tex_coord2) * frag_color2;
-
-		base = (color2 + color2.a) * (color1 + color1.a) * color0;
-	}
-	else
-	{
-		vec4 color1 = texture(texture1, frag_tex_coord1) * frag_color1;
-		vec4 color2 = texture(texture2, frag_tex_coord2) * frag_color2;
-		base = color0 * color1 * color2;
-	}
-#else
-	// triple-texture blending
-	if ( tex_mode == 1 )
-	{
-		// add (identity)
-		vec4 color1 = texture(texture1, frag_tex_coord1);
-		vec4 color2 = texture(texture2, frag_tex_coord2);
-		base = vec4(color0.rgb + color1.rgb + color2.rgb, color0.a * color1.a * color2.a);
-	}
-	else if ( tex_mode == 2 )
-	{
-		// add
-		vec4 color1 = texture(texture1, frag_tex_coord1) * frag_color0;
-		vec4 color2 = texture(texture2, frag_tex_coord2) * frag_color0;
-		base = vec4(color0.rgb + color1.rgb + color2.rgb, color0.a * color1.a * color2.a);
-	}
-	else 
-	{
-		// default case, modulate
-		vec4 color1 = texture(texture1, frag_tex_coord1);
-		vec4 color2 = texture(texture2, frag_tex_coord2);
-		base = color0 * color1 * color2;
-	}
-#endif // !USE_TX2
-#elif defined(USE_TX1)
+#if defined(USE_TX1)
 #ifdef USE_CL1
-	// soecial blend modes for non-identity colors
+	// special blend modes for non-identity colors
 	if ( tex_mode == 1 || tex_mode == 2 )
 	{
 		// add
@@ -382,7 +282,7 @@ void main() {
 	else if ( tex_mode == 7 ) // 0 + GLS_DSTBLEND_SRC_ALPHA | GLS_SRCBLEND_DST_COLOR
 	{
 		// modulate color1 by color0
-		// moduleta color0 by color1.alpha
+		// modulate color0 by color1.alpha
 		vec4 color1 = texture(texture1, frag_tex_coord1) * frag_color1;
 		base = (color1 + color1.a) * color0;
 	}
@@ -435,7 +335,7 @@ void main() {
 	}
 #endif
 
-#if !defined(USE_TX1) && !defined(USE_TX2)
+#if !defined(USE_TX1)
 	base = color0;
 #endif
 
@@ -538,29 +438,13 @@ void main() {
 
 		lightColor *= M_PI;
 
-		vec4 specular = vec4( 1.0 );
-		float roughness = 0.99;
-		float AO = 1.0;
-
-		// metallic roughness workflow
-		if ( physical_texture_set < 0 )
-		{
-			vec4 ORMS = texture( physical_texture, uv0 );
-			ORMS.xyzw *= u_global.specularScale.zwxy;
-			specular.rgb = mix( vec3( 0.08 ) * ORMS.w, diffuse.rgb, ORMS.z );
-			diffuse.rgb *= vec3( 1.0 - ORMS.z );
-
-			roughness = mix( 0.01, 1.0, ORMS.y );
-			AO = min( ORMS.x, AO );
-		} 
-		
-		// specular gloss workflow
-		else 
-		{
-			specular = texture( physical_texture, uv0 );
-			specular.rgb *= u_global.specularScale.xyz;
-			roughness = mix( 1.0, 0.01, specular.a * ( 1.0 - u_global.specularScale.w ) );
-		}
+		// MAT-04 / MAT-05: unified metallic-roughness ORM workflow (spec-gloss removed).
+		vec4 ORMS = texture( physical_texture, uv0 );
+		ORMS.xyzw *= u_global.specularScale.zwxy;
+		vec4 specular = vec4( mix( vec3( 0.08 ) * ORMS.w, diffuse.rgb, ORMS.z ), 1.0 );
+		diffuse.rgb *= vec3( 1.0 - ORMS.z );
+		float roughness = mix( 0.01, 1.0, ORMS.y );
+		float AO = min( ORMS.x, 1.0 );
 
 
 		// FX-12: combine material AO (ORMS.x) with screen-space GTAO via min()
@@ -610,12 +494,10 @@ void main() {
 			}
 		#endif
 
-		// ~sunny
-		// allow specular highlights even with r_deluxeMapping 0.
-		// lightgrid approximation is sufficient for specular highlights.
-#if 1
-		// deluxe_specular_scale will be 1.0 when r_deluxeMapping = 0
-		// and match r_deuxeSpecular value when r_deluxeMapping = 1
+		// Allow specular highlights on lightmapped/vertex-lit surfaces even when
+		// r_deluxeMapping is 0 (lightgrid direction is sufficient for highlights).
+		// deluxe_specular_scale is 1.0 when r_deluxeMapping = 0 and matches
+		// r_deluxeSpecular when r_deluxeMapping = 1.
 		#if defined(USE_LIGHTMAP) || defined(USE_LIGHT_VERTEX)
 			if ( deluxe_specular_scale != 0.0 && NL > 0.0 )
 			{
@@ -626,20 +508,6 @@ void main() {
 				Fs = CalcSpecular( specular.rgb, NH, NL, NE, LH, VH, roughness, Ess ) * ( deluxe_specular_scale / M_PI );
 			}
 		#endif
-#else
-		// rend2 behavior: skip specular when r_deluxeMapping = 0 on lightmapped surfaces
-		#if ( defined(USE_LIGHTMAP) || defined(USE_LIGHT_VERTEX) )
-			if ( deluxe_specular_scale != 0.0 
-			#if defined(USE_LIGHTMAP)
-				&& deluxe_mapping > -1
-			#endif
-				){
-					NH = clamp(dot(N, H), 0.0, 1.0);
-					VH = clamp(dot(E, H), 0.0, 1.0);
-					Fs = CalcSpecular( specular.rgb, NH, NL, NE, LH, VH, roughness, Ess) * deluxe_specular_scale;
-				}
-		#endif
-#endif
 
 		// On lightmapped/vertex-lit world surfaces, the split above folds diffuse
 		// GI into lightColor whenever surfNL >= 0.25 (leaving ambientColor == 0).

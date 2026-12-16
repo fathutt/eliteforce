@@ -5010,24 +5010,14 @@ static int CollapseMultitexture( unsigned int st0bits, shaderStage_t *st0, shade
 		st0->lightmapStyle[1] = st1->lightmapStyle[0];
 	}
 
-	if (st0->mtEnv)
-	{
-		st0->mtEnv3 = mtEnv;
-	}
-	else
-	{
-		// set the new blend state bits
-		st0->stateBits &= ~GLS_BLEND_BITS;
-		st0->stateBits |= collapse[i].multitextureBlend;
+	// set the new blend state bits
+	st0->stateBits &= ~GLS_BLEND_BITS;
+	st0->stateBits |= collapse[i].multitextureBlend;
 
-		st0->mtEnv = mtEnv;
-		shader.multitextureEnv = qtrue;
-	}
+	st0->mtEnv = mtEnv;
+	shader.multitextureEnv = qtrue;
 
 	st0->numTexBundles++;
-
-	//if ( st1->glow )
-	//	st0->glow = st1->glow;
 
 	if ( st1->vk_pbr_flags ) 
 	{
@@ -5038,7 +5028,6 @@ static int CollapseMultitexture( unsigned int st0bits, shaderStage_t *st0, shade
 		VectorCopy4( st1->normalScale, st0->normalScale );
 	}
 
-
 	//
 	// move down subsequent shaders
 	//
@@ -5048,19 +5037,6 @@ static int CollapseMultitexture( unsigned int st0bits, shaderStage_t *st0, shade
 	}
 
 	Com_Memset(st0 + num_stages - 1, 0, sizeof(stages[0]));
-
-	if (vk.maxBoundDescriptorSets >= 8 && num_stages >= 3 && !st0->mtEnv3)
-	{
-		if (mtEnv == GL_BLEND_ONE_MINUS_ALPHA || mtEnv == GL_BLEND_ALPHA || mtEnv == GL_BLEND_MIX_ALPHA || mtEnv == GL_BLEND_MIX_ONE_MINUS_ALPHA || mtEnv == GL_BLEND_DST_COLOR_SRC_ALPHA)
-		{
-			// pass original state bits so recursive detection will work for these shaders
-			return 1 + CollapseMultitexture(st0bits, st0, st1, num_stages - 1, firstStage);
-		}
-		if (abits == 0)
-		{
-			return 1 + CollapseMultitexture(st0->stateBits, st0, st1, num_stages - 1, firstStage);
-		}
-	}
 
 	return 1;
 }
@@ -6199,131 +6175,65 @@ static void SetSortAndFogPass( int stage )
 // and how it combines them.
 static void SelectStageShaderType( shaderStage_t *pStage, Vk_Pipeline_Def *def )
 {
-	if (pStage->mtEnv3) {
-		switch (pStage->mtEnv3) {
-		case GL_MODULATE:
-			pStage->tessFlags = TESS_RGBA0 | TESS_ST0 | TESS_ST1 | TESS_ST2;
-			def->shader_type = TYPE_MULTI_TEXTURE_MUL3;
-			break;
-		case GL_ADD:
-			pStage->tessFlags = TESS_RGBA0 | TESS_ST0 | TESS_ST1 | TESS_ST2;
-			def->shader_type = TYPE_MULTI_TEXTURE_ADD3_IDENTITY;
-			break;
-		case GL_ADD_NONIDENTITY:
-			pStage->tessFlags = TESS_RGBA0 | TESS_ST0 | TESS_ST1 | TESS_ST2;
-			def->shader_type = TYPE_MULTI_TEXTURE_ADD3;
-			break;
+	switch (pStage->mtEnv) {
+	case GL_MODULATE:
+		pStage->tessFlags = TESS_RGBA0 | TESS_ST0 | TESS_ST1;
+		def->shader_type = TYPE_MULTI_TEXTURE_MUL2;
+		break;
+	case GL_ADD:
+		pStage->tessFlags = TESS_RGBA0 | TESS_ST0 | TESS_ST1;
+		def->shader_type = TYPE_MULTI_TEXTURE_ADD2_IDENTITY;
+		break;
+	case GL_ADD_NONIDENTITY:
+		pStage->tessFlags = TESS_RGBA0 | TESS_ST0 | TESS_ST1;
+		def->shader_type = TYPE_MULTI_TEXTURE_ADD2;
+		break;
 
-		case GL_BLEND_MODULATE:
-			pStage->tessFlags = TESS_RGBA0 | TESS_RGBA1 | TESS_RGBA2 | TESS_ST0 | TESS_ST1 | TESS_ST2;
-			def->shader_type = TYPE_BLEND3_MUL;
-			break;
-		case GL_BLEND_ADD:
-			pStage->tessFlags = TESS_RGBA0 | TESS_RGBA1 | TESS_RGBA2 | TESS_ST0 | TESS_ST1 | TESS_ST2;
-			def->shader_type = TYPE_BLEND3_ADD;
-			break;
-		case GL_BLEND_ALPHA:
-			pStage->tessFlags = TESS_RGBA0 | TESS_RGBA1 | TESS_RGBA2 | TESS_ST0 | TESS_ST1 | TESS_ST2;
-			def->shader_type = TYPE_BLEND3_ALPHA;
-			break;
-		case GL_BLEND_ONE_MINUS_ALPHA:
-			pStage->tessFlags = TESS_RGBA0 | TESS_RGBA1 | TESS_RGBA2 | TESS_ST0 | TESS_ST1 | TESS_ST2;
-			def->shader_type = TYPE_BLEND3_ONE_MINUS_ALPHA;
-			break;
-		case GL_BLEND_MIX_ONE_MINUS_ALPHA:
-			pStage->tessFlags = TESS_RGBA0 | TESS_RGBA1 | TESS_RGBA2 | TESS_ST0 | TESS_ST1 | TESS_ST2;
-			def->shader_type = TYPE_BLEND3_MIX_ONE_MINUS_ALPHA;
-			break;
-		case GL_BLEND_MIX_ALPHA:
-			pStage->tessFlags = TESS_RGBA0 | TESS_RGBA1 | TESS_RGBA2 | TESS_ST0 | TESS_ST1 | TESS_ST2;
-			def->shader_type = TYPE_BLEND3_MIX_ALPHA;
-			break;
-		case GL_BLEND_DST_COLOR_SRC_ALPHA:
-			pStage->tessFlags = TESS_RGBA0 | TESS_RGBA1 | TESS_RGBA2 | TESS_ST0 | TESS_ST1 | TESS_ST2;
-			def->shader_type = TYPE_BLEND3_DST_COLOR_SRC_ALPHA;
-			break;
+	case GL_BLEND_MODULATE:
+		pStage->tessFlags = TESS_RGBA0 | TESS_RGBA1 | TESS_ST0 | TESS_ST1;
+		def->shader_type = TYPE_BLEND2_MUL;
+		break;
+	case GL_BLEND_ADD:
+		pStage->tessFlags = TESS_RGBA0 | TESS_RGBA1 | TESS_ST0 | TESS_ST1;
+		def->shader_type = TYPE_BLEND2_ADD;
+		break;
+	case GL_BLEND_ALPHA:
+		pStage->tessFlags = TESS_RGBA0 | TESS_RGBA1 | TESS_ST0 | TESS_ST1;
+		def->shader_type = TYPE_BLEND2_ALPHA;
+		break;
+	case GL_BLEND_ONE_MINUS_ALPHA:
+		pStage->tessFlags = TESS_RGBA0 | TESS_RGBA1 | TESS_ST0 | TESS_ST1;
+		def->shader_type = TYPE_BLEND2_ONE_MINUS_ALPHA;
+		break;
+	case GL_BLEND_MIX_ALPHA:
+		pStage->tessFlags = TESS_RGBA0 | TESS_RGBA1 | TESS_ST0 | TESS_ST1;
+		def->shader_type = TYPE_BLEND2_MIX_ALPHA;
+		break;
+	case GL_BLEND_MIX_ONE_MINUS_ALPHA:
+		pStage->tessFlags = TESS_RGBA0 | TESS_RGBA1 | TESS_ST0 | TESS_ST1;
+		def->shader_type = TYPE_BLEND2_MIX_ONE_MINUS_ALPHA;
+		break;
+	case GL_BLEND_DST_COLOR_SRC_ALPHA:
+		pStage->tessFlags = TESS_RGBA0 | TESS_RGBA1 | TESS_ST0 | TESS_ST1;
+		def->shader_type = TYPE_BLEND2_DST_COLOR_SRC_ALPHA;
+		break;
 
-		default:
-			break;
-		}
-	}
-	else {
-		switch (pStage->mtEnv) {
-		case GL_MODULATE:
-			pStage->tessFlags = TESS_RGBA0 | TESS_ST0 | TESS_ST1;
-			def->shader_type = TYPE_MULTI_TEXTURE_MUL2;
-			break;
-		case GL_ADD:
-			pStage->tessFlags = TESS_RGBA0 | TESS_ST0 | TESS_ST1;
-			def->shader_type = TYPE_MULTI_TEXTURE_ADD2_IDENTITY;
-			break;
-		case GL_ADD_NONIDENTITY:
-			pStage->tessFlags = TESS_RGBA0 | TESS_ST0 | TESS_ST1;
-			def->shader_type = TYPE_MULTI_TEXTURE_ADD2;
-			break;
-
-		case GL_BLEND_MODULATE:
-			pStage->tessFlags = TESS_RGBA0 | TESS_RGBA1 | TESS_ST0 | TESS_ST1;
-			def->shader_type = TYPE_BLEND2_MUL;
-			break;
-		case GL_BLEND_ADD:
-			pStage->tessFlags = TESS_RGBA0 | TESS_RGBA1 | TESS_ST0 | TESS_ST1;
-			def->shader_type = TYPE_BLEND2_ADD;
-			break;
-		case GL_BLEND_ALPHA:
-			pStage->tessFlags = TESS_RGBA0 | TESS_RGBA1 | TESS_ST0 | TESS_ST1;
-			def->shader_type = TYPE_BLEND2_ALPHA;
-			break;
-		case GL_BLEND_ONE_MINUS_ALPHA:
-			pStage->tessFlags = TESS_RGBA0 | TESS_RGBA1 | TESS_ST0 | TESS_ST1;
-			def->shader_type = TYPE_BLEND2_ONE_MINUS_ALPHA;
-			break;
-		case GL_BLEND_MIX_ALPHA:
-			pStage->tessFlags = TESS_RGBA0 | TESS_RGBA1 | TESS_ST0 | TESS_ST1;
-			def->shader_type = TYPE_BLEND2_MIX_ALPHA;
-			break;
-		case GL_BLEND_MIX_ONE_MINUS_ALPHA:
-			pStage->tessFlags = TESS_RGBA0 | TESS_RGBA1 | TESS_ST0 | TESS_ST1;
-			def->shader_type = TYPE_BLEND2_MIX_ONE_MINUS_ALPHA;
-			break;
-		case GL_BLEND_DST_COLOR_SRC_ALPHA:
-			pStage->tessFlags = TESS_RGBA0 | TESS_RGBA1 | TESS_ST0 | TESS_ST1;
-			def->shader_type = TYPE_BLEND2_DST_COLOR_SRC_ALPHA;
-			break;
-
-		default:
-			pStage->tessFlags = TESS_RGBA0 | TESS_ST0;
-			def->shader_type = TYPE_SINGLE_TEXTURE;
-			break;
-		}
+	default:
+		pStage->tessFlags = TESS_RGBA0 | TESS_ST0;
+		def->shader_type = TYPE_SINGLE_TEXTURE;
+		break;
 	}
 }
 
-// A stage whose texture coordinates come from the view direction, with nothing
-// else in it that would disagree, is drawn by the *_ENV variant of whatever was
-// selected above - which is always the next shader type along.
-static void ApplyEnvironmentMapping( shaderStage_t *pStage, Vk_Pipeline_Def *def )
+// MAT-04: TCGEN_ENVIRONMENT_MAPPED is computed by RB_CalcEnvironmentTexCoords
+// on CPU tess and by GenTexCoords() on GPU VBO models, eliminating the USE_ENV
+// vertex shader permutation axis. Ensure normals are populated for CPU tess.
+static void EnsureEnvironmentNormals( const shaderStage_t *pStage )
 {
-	int env_mask, n;
-
-	for (env_mask = 0, n = 0; n < pStage->numTexBundles; n++) {
-		if (pStage->bundle[n].numTexMods) {
-			continue;
-		}
-		if (pStage->bundle[n].tcGen == TCGEN_ENVIRONMENT_MAPPED && (!pStage->bundle[n].isLightmap)) {
-			env_mask |= (1 << n);
-		}
-	}
-
-	if (env_mask == 1 && !pStage->depthFragment) {
-		if (def->shader_type >= TYPE_GENERIC_BEGIN && def->shader_type <= TYPE_GENERIC_END) {
-			//def->shader_type++; // switch to *_ENV version
-			def->shader_type = (Vk_Shader_Type)((int)def->shader_type + 1);
-
-			shader.tessFlags |= TESS_NNN | TESS_VPOS;
-			pStage->tessFlags &= ~TESS_ST0;
-			pStage->tessFlags |= TESS_ENV;
-			pStage->bundle[0].tcGen = TCGEN_BAD;
+	for ( uint32_t n = 0; n < pStage->numTexBundles; n++ ) {
+		if ( pStage->bundle[n].tcGen == TCGEN_ENVIRONMENT_MAPPED && !pStage->bundle[n].isLightmap ) {
+			shader.tessFlags |= TESS_NNN;
+			return;
 		}
 	}
 }
@@ -6468,7 +6378,7 @@ static void BuildStagePipelines( int stage )
 		def.vk_pbr_flags = 0;
 
 		SelectStageShaderType( pStage, &def );
-		ApplyEnvironmentMapping( pStage, &def );
+		EnsureEnvironmentNormals( pStage );
 
 		if ( pStage->ss && pStage->ss->type ) {
 			def.face_culling = CT_TWO_SIDED;

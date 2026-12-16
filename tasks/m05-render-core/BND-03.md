@@ -5,7 +5,6 @@ status: pending
 effort: s
 tags: ["bnd", "рендер"]
 phase: "m05-render-core"
-dependencies: ["MAT-04"]
 ---
 
 ## Задача

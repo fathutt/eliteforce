@@ -115,6 +115,9 @@ def expand_program(program: dict, axes: dict) -> list[Variant]:
 
     def recurse(depth: int, ids: dict[str, str], indices: dict[str, int], defines: list[str]) -> None:
         if depth == len(product):
+            prog_guard = program.get("when")
+            if prog_guard and not eval_guard(prog_guard, indices):
+                return
             name = substitute(program["name"], ids, indices)
             slot = substitute(program["slot"], ids, indices) if program.get("slot") else None
             extra = list(program.get("defines", []))

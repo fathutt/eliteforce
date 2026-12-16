@@ -1,7 +1,7 @@
 #ifndef SHADER_SKINNING_GLSL
 #define SHADER_SKINNING_GLSL
 
-#ifdef USE_VBO_GHOUL2
+#ifdef USE_VBO_SKINNED
 	mat4x3 GetBoneMatrix(uint index)
 	{
 		mat3x4 bone = u_bones.boneMatrices[index];

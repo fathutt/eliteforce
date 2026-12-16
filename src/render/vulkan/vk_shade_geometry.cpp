@@ -3500,7 +3500,7 @@ void RB_StageIteratorGeneric( void )
 					// edge case: ensure tessflags bits are set, could be optimized out if equalTC or equalRGB in
 					// tr_shader: try to avoid redundant per-stage computations.
 					// could result in stale tc or rgb data.
-					if ( stage && !tess.xstages[stage -1]->bundle[i].glow && !(tess_flags & TESS_ENV) )
+					if ( stage && !tess.xstages[stage -1]->bundle[i].glow )
 						tess_flags |= TESS_RGBA0 | TESS_ST0;
 				}
 
@@ -3597,8 +3597,7 @@ void RB_StageIteratorGeneric( void )
 			if ( forceRGBGen && !(tess_flags & TESS_RGBA0) )
 			{
 				tess_flags |= TESS_RGBA0;
-				def.shader_type = !pStage->mtEnv ? TYPE_SINGLE_TEXTURE : 
-					( pStage->mtEnv3 ? TYPE_MULTI_TEXTURE_ADD3 : TYPE_MULTI_TEXTURE_ADD2);
+				def.shader_type = !pStage->mtEnv ? TYPE_SINGLE_TEXTURE : TYPE_MULTI_TEXTURE_ADD2;
 			}
 
 			// liquid (VOL-23: force alpha-composite blend because liquid_frag.tmpl

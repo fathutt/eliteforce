@@ -193,16 +193,14 @@ using VkShaderSet = decltype( vk.shaders );
 
 static void vk_destroy_shader_module_set( VkShaderSet &set )
 {
-	int i, j, k, l, m, n, o;
+	int i, j, k, l, m, n;
 
 	for ( i = 0; i < 3; i++ ) {
 		for ( k = 0; k < (int)ARRAY_LEN( set.frag.gen ); k++ ) {
-			for ( l = 0; l < 3; l++ ) {
+			for ( l = 0; l < 2; l++ ) {
 				for ( m = 0; m < 2; m++ ) {
 					for ( n = 0; n < 2; n++ ) {
-						for ( o = 0; o < 2; o++ ) {
-							destroy_if_valid( set.vert.gen[i][k][l][m][n][o] );
-						}
+						destroy_if_valid( set.vert.gen[i][k][l][m][n] );
 					}
 				}
 			}
@@ -210,7 +208,7 @@ static void vk_destroy_shader_module_set( VkShaderSet &set )
 	}
 
 	for ( k = 0; k < (int)ARRAY_LEN( set.frag.gen ); k++ ) {
-		for ( l = 0; l < 3; l++ ) {
+		for ( l = 0; l < 2; l++ ) {
 			for ( m = 0; m < 2; m++ ) {
 				for ( n = 0; n < 2; n++ ) {
 					destroy_if_valid( set.frag.gen[k][l][m][n] );

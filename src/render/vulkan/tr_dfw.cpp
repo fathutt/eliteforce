@@ -1238,9 +1238,7 @@ static qboolean R_DfwCanUseWorldVbo( const shader_t *shader, const trRefEntity_t
 			case TCGEN_UV2:
 				break;
 			case TCGEN_ENVIRONMENT_MAPPED:
-				if ( !( b == 0 && ( stage->tessFlags & TESS_ENV ) ) )
-					return qfalse;
-				break;
+				return qfalse;
 			default:
 				return qfalse;
 			}

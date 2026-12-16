@@ -234,6 +234,18 @@ void testRealPak(const char* path)
     if (words != nullptr) {
         check(words[0] == 0x07230203u, "blob starts with the SPIR-V magic number");
     }
+
+    // MAT-04 shader matrix contract: legacy ghoul2_/mdv_, _env, tx2, and
+    // broken lightmap+tx0 variants are gone; skinned_/static_ replace them.
+    check(pak.count() < 200, "pruned shader pak stays below 200 modules");
+    check(pak.find("vert_ghoul2_tx0", &moduleSize) == nullptr, "no legacy ghoul2_ variant");
+    check(pak.find("vert_mdv_tx0", &moduleSize) == nullptr, "no legacy mdv_ variant");
+    check(pak.find("vert_tx0_env", &moduleSize) == nullptr, "no legacy _env variant");
+    check(pak.find("frag_tx2", &moduleSize) == nullptr, "no legacy tx2 variant");
+    check(pak.find("frag_lightmap_tx0", &moduleSize) == nullptr, "no invalid lightmap+tx0 variant");
+    check(pak.find("vert_skinned_vector_tx0", &moduleSize) != nullptr, "skinned_ model variant present");
+    check(pak.find("vert_static_vector_tx0", &moduleSize) != nullptr, "static_ model variant present");
+    check(pak.find("frag_lightmap_tx1", &moduleSize) != nullptr, "lightmap+tx1 fragment variant present");
 }
 
 }  // namespace

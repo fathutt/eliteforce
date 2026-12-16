@@ -10,7 +10,7 @@ layout(push_constant) uniform Transform {
 	float renderMode;
 };
 
-#if defined(USE_FOG) || defined(USE_ENV)
+#if defined(USE_FOG)
 layout(set = VK_DESC_UNIFORM, binding = VK_DESC_UNIFORM_MAIN_BINDING) uniform UBO {
 	// light/env/material parameters:
 	vec4 eyePos;
@@ -50,7 +50,7 @@ layout(set = VK_DESC_UNIFORM, binding = VK_DESC_UNIFORM_MAIN_BINDING) uniform UB
 	layout(location = 14) out vec4 var_Tangent;
 #endif
 
-#if defined(USE_VBO_GHOUL2)
+#if defined(USE_VBO_SKINNED)
 	layout(set = 0, binding = 4) uniform Bones {
 		vkUniformBones_t u_bones;
 	};
@@ -64,18 +64,13 @@ layout(location = 0) in vec3 in_position;
 layout(location = 1) in vec4 in_color0;
 #endif
 
-#ifndef USE_ENV
 layout(location = 2) in vec2 in_tex_coord0;
-#endif
 
 #ifdef USE_TX1
 layout(location = 3) in vec2 in_tex_coord1;
 #endif
-#ifdef USE_TX2
-layout(location = 4) in vec2 in_tex_coord2;
-#endif
 
-#if defined(PER_PIXEL_LIGHTING) || defined(USE_ENV) || defined(USE_VBO_GHOUL2) || defined(USE_VBO_MDV)
+#if defined(PER_PIXEL_LIGHTING) || defined(USE_VBO_SKINNED) || defined(USE_VBO_STATIC)
 	layout(location = 5) in vec3 in_normal;
 #endif
 
@@ -83,11 +78,8 @@ layout(location = 4) in vec2 in_tex_coord2;
 #if defined(USE_CL1) && !defined(USE_VBO_MODEL)
 layout(location = 6) in vec4 in_color1;
 #endif
-#if defined(USE_CL2) && !defined(USE_VBO_MODEL)
-layout(location = 7) in vec4 in_color2;
-#endif
 
-#ifdef USE_VBO_GHOUL2
+#ifdef USE_VBO_SKINNED
 layout(location = 10) in uvec4 in_bones;
 layout(location = 11) in vec4 in_weights;
 #endif
@@ -101,16 +93,10 @@ layout(location = 0) out vec4 frag_color0;
 #ifdef USE_CL1
 layout(location = 5) out vec4 frag_color1;
 #endif
-#ifdef USE_CL2
-layout(location = 6) out vec4 frag_color2;
-#endif
 
 layout(location = 1) out vec2 frag_tex_coord0;
 #ifdef USE_TX1
 layout(location = 2) out vec2 frag_tex_coord1;
-#endif
-#ifdef USE_TX2
-layout(location = 3) out vec2 frag_tex_coord2;
 #endif
 
 #ifdef USE_FOG
@@ -135,25 +121,6 @@ out gl_PerVertex {
 	invariant vec4 gl_Position;
 };
 
-// What the deform reads for its phase, and why it is not always an attribute.
-//
-// An environment-mapped stage does not HAVE an incoming texture coordinate: the
-// pipeline does not bind st0 for those types at all (the two lines that would
-// are commented out in vk_push_vertex_input_binding_attribute) because the
-// coordinate is computed from the reflection vector further down. So there is
-// nothing to declare and nothing to pass.
-//
-// Zero here is unreachable rather than wrong: ShaderRequiresCPUDeforms sends a
-// bulge on an environment-mapped stage down the CPU path, where tess.texCoords
-// still holds the coordinate the vertex arrived with. It is written out anyway
-// so that a future permutation that reaches this line bulges uniformly instead
-// of failing to compile - and so that the reason is here to read.
-#ifdef USE_ENV
-	#define DEFORM_ST vec2( 0.0 )
-#else
-	#define DEFORM_ST in_tex_coord0
-#endif
-
 #define SHADER_VERT
 #include "common/utils.glsl"
 #include "common/deform.glsl"
@@ -161,7 +128,7 @@ out gl_PerVertex {
 #include "common/skinning.glsl"
 
 void main() {
-#if defined(USE_VBO_MDV)
+#if defined(USE_VBO_STATIC)
 	vec3 position = in_position;
 	float mdvNLenSq = dot(in_normal, in_normal);
 	vec3 normal = (mdvNLenSq > 1e-12) ? (in_normal * inversesqrt(mdvNLenSq)) : vec3(0.0, 0.0, 1.0);
@@ -171,28 +138,11 @@ void main() {
 		vec3 tangent = (mdvTLenSq > 1e-12) ? (in_tangent.xyz * inversesqrt(mdvTLenSq)) : vec3(1.0, 0.0, 0.0);
 	#endif
 
-	// in_tex_coord0, NOT frag_tex_coord0. The second is this shader's OUTPUT
-	// varying and it has not been written yet at this point - the first
-	// assignment to it is a hundred lines below - so what was being handed to
-	// the deform was whatever the register happened to hold. Reading an unwritten
-	// out variable is undefined in GLSL and behaves like it.
-	//
-	// Only DEFORM_BULGE ever looked at the third argument, which is why only
-	// bulge was broken and why it was broken so completely: st.x scales the
-	// phase, so the displacement was an arbitrary number and the square left the
-	// frame entirely. "deformVertexes bulge does nothing" was the report; it was
-	// doing something, somewhere else.
-	//
-	// refraction.tmpl has the same call written correctly, which is the tell:
-	// the same value handled two ways in two files is an argument on its own,
-	// and it points at the one that disagrees with the CPU path. That path -
-	// RB_CalcBulgeVertexes - reads tess.texCoords[0], the coordinate as it
-	// arrived, before tcGen and tcMod. in_tex_coord0 is that coordinate.
 	if ( u_global.deform.type != 0 ){ // !DEFORM_NONE
-		position	= DeformPosition( position, normal, DEFORM_ST );
+		position	= DeformPosition( position, normal, in_tex_coord0 );
 		normal		= DeformNormal( position, normal );
 	}
-#elif defined(USE_VBO_GHOUL2)
+#elif defined(USE_VBO_SKINNED)
 	mat4x3 skin_matrix =
 		GetBoneMatrix(in_bones.x) * in_weights.x +
 		GetBoneMatrix(in_bones.y) * in_weights.y +
@@ -210,16 +160,14 @@ void main() {
 		vec3 tangent = (skinTLenSq > 1e-12) ? (rawTangent * inversesqrt(skinTLenSq)) : vec3(1.0, 0.0, 0.0);
 	#endif
 
-	// The same substitution as above, and the same reason. Two call sites, one
-	// mistake, copied.
 	if ( u_global.deform.type != 0 ){ // !DEFORM_NONE
-		position	= DeformPosition( position, normal, DEFORM_ST );
+		position	= DeformPosition( position, normal, in_tex_coord0 );
 		normal		= DeformNormal( position, normal );
 	}
 #else
 	vec3 position = in_position;
 
-	#if defined(USE_ENV) || defined(USE_LIGHT)
+	#if defined(USE_LIGHT)
 		vec3 normal = in_normal;
 	#endif
 
@@ -227,16 +175,6 @@ void main() {
 		vec3 tangent = in_tangent.xyz;
 	#endif
 #endif
-
-
-/*
-#if !defined(USE_VBO_GHOUL2)
-	normal  = normal  * 2.0 - vec3(1.0);
-  #if defined(USE_LIGHT)
-	tangent = tangent * 2.0 - vec3(1.0);
-  #endif
-#endif
-*/
 
 #ifndef USE_CL0_IDENT
 	#if defined(USE_VBO_MODEL)
@@ -252,39 +190,17 @@ void main() {
 		frag_color1 = in_color1;
 	#endif
 #endif
-#ifdef USE_CL2
-	#if defined(USE_VBO_MODEL)
-		frag_color2 = CalcColor( 2, position, normal );
-	#else
-		frag_color2 = in_color2;
-	#endif
-#endif
 
 	gl_Position = mvp * vec4(position, 1.0);
 
-#ifdef USE_ENV
-	vec3 viewer = normalize(eyePos.xyz - position);
-	float d = dot(normal, viewer);
-	vec2 reflected = normal.yz * 2 * d - viewer.yz;
-
-	frag_tex_coord0.s = 0.5 + reflected.x * 0.5;
-	frag_tex_coord0.t = 0.5 - reflected.y * 0.5;
-#else
 	frag_tex_coord0 = in_tex_coord0;
-#endif
-
 #ifdef USE_TX1
 	frag_tex_coord1 = in_tex_coord1;
-#endif
-#ifdef USE_TX2
-	frag_tex_coord2 = in_tex_coord2;
 #endif
 
 // tcGen & tcMod
 #if defined(USE_VBO_MODEL)
-	#ifndef USE_ENV
-		frag_tex_coord0 = GenTexCoords( in_tex_coord0.st, u_global.bundle[0].tcGen.type, position, normal, u_global.bundle[0].tcGen.vector0, u_global.bundle[0].tcGen.vector1 );
-	#endif
+	frag_tex_coord0 = GenTexCoords( in_tex_coord0.st, u_global.bundle[0].tcGen.type, position, normal, u_global.bundle[0].tcGen.vector0, u_global.bundle[0].tcGen.vector1 );
 
 	if ( u_global.bundle[0].numTexMods > 0 ) {
 		frag_tex_coord0 = ModTexCoords( frag_tex_coord0, position, u_global.bundle[0].tcMod.matrix, u_global.bundle[0].tcMod.offTurb );
@@ -292,12 +208,6 @@ void main() {
 	#ifdef USE_TX1
 		if ( u_global.bundle[1].numTexMods > 0 ) {
 			frag_tex_coord1 = ModTexCoords( frag_tex_coord1, position, u_global.bundle[1].tcMod.matrix, u_global.bundle[1].tcMod.offTurb );
-		}
-	#endif
-
-	#ifdef USE_TX2
-		if ( u_global.bundle[2].numTexMods > 0 ) {
-			frag_tex_coord2 = ModTexCoords( frag_tex_coord2, position, u_global.bundle[2].tcMod.matrix, u_global.bundle[2].tcMod.offTurb );
 		}
 	#endif
 #endif

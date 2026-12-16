@@ -34,7 +34,7 @@
     #endif
 #endif
 
-#if defined(USE_VBO_GHOUL2) || defined(USE_VBO_MDV)
+#if defined(USE_VBO_SKINNED) || defined(USE_VBO_STATIC)
 	#define USE_VBO_MODEL
 #endif
 
@@ -205,14 +205,6 @@
 #define VK_DESC_UNIFORM_BINDING_COUNT		12
 
 #ifdef GLSL
-    #ifdef USE_TX2
-	    #define USE_TX1
-    #endif
-
-    #ifdef USE_CL2
-	    #define USE_CL1
-    #endif
-
     #define STRUCT(content, name) struct name { content };
     #define INT(n)		int n;
     #define UINT(n)		uint n;

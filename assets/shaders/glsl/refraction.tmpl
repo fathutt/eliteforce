@@ -18,7 +18,7 @@ layout(set = VK_DESC_UNIFORM, binding = VK_DESC_UNIFORM_MAIN_BINDING) uniform UB
 	vec4 lightColor;
 	vec4 lightVector;
 	
-#if !defined(USE_VBO_GHOUL2) && !defined(USE_VBO_MDV)
+#if !defined(USE_VBO_SKINNED) && !defined(USE_VBO_STATIC)
 	// refraction parameters:
 	vktcMod_t u_tcMod;
 	vktcGen_t u_tcGen;
@@ -37,7 +37,7 @@ layout(set = VK_DESC_UNIFORM, binding = VK_DESC_UNIFORM_GLOBAL_BINDING) uniform 
 	vkUniformGlobal_t u_global;
 };
 
-#if defined(USE_VBO_GHOUL2)
+#if defined(USE_VBO_SKINNED)
 layout(set = VK_DESC_UNIFORM, binding = VK_DESC_UNIFORM_BONES_BINDING) uniform Bones {
 	vkUniformBones_t u_bones;
 };
@@ -47,7 +47,7 @@ layout(location = 11) in vec4 in_weights;
 #endif
 
 layout(location = 0) in vec3 in_position;
-#if !defined(USE_VBO_GHOUL2) && !defined(USE_VBO_MDV)
+#if !defined(USE_VBO_SKINNED) && !defined(USE_VBO_STATIC)
 	layout(location = 1) in vec4 in_color;
 #endif
 layout(location = 2) in vec2 in_tex_coord0;
@@ -82,7 +82,7 @@ const float ETA_BASE = 1.0 / 1.20;
 
 void main() {
 
-#if defined(USE_VBO_MDV)
+#if defined(USE_VBO_STATIC)
 	vec3 position = in_position;
 	float mdvNLenSq = dot(in_normal, in_normal);
 	vec3 normal = (mdvNLenSq > 1e-12) ? (in_normal * inversesqrt(mdvNLenSq)) : vec3(0.0, 0.0, 1.0);
@@ -91,7 +91,7 @@ void main() {
 		position	= DeformPosition( position, normal, in_tex_coord0 );
 		normal		= DeformNormal( position, normal );
 	}
-#elif defined(USE_VBO_GHOUL2)
+#elif defined(USE_VBO_SKINNED)
 	mat4x3 skin_matrix =
 		GetBoneMatrix(in_bones.x) * in_weights.x +
 		GetBoneMatrix(in_bones.y) * in_weights.y +
@@ -115,7 +115,7 @@ void main() {
 
 	gl_Position = mvp * vec4(position, 1.0);
 
-	#if defined(USE_VBO_GHOUL2) || defined(USE_VBO_MDV)
+	#if defined(USE_VBO_SKINNED) || defined(USE_VBO_STATIC)
 		frag_color = CalcColor( 0, position, normal );
 
 		vec2 tex			= GenTexCoords( in_tex_coord0.st, u_global.bundle[0].tcGen.type, position, normal, u_global.bundle[0].tcGen.vector0, u_global.bundle[0].tcGen.vector1 );

@@ -5,9 +5,8 @@
     "",
     "An axis is a named list of alternatives; each contributes defines to the",
     "command line and a fragment to the generated name. 'product' expands the",
-    "cartesian product of the listed axes. An alternative may carry a 'when'",
-    "guard evaluated against the indices already chosen, which is how the",
-    "colour axis stays tied to the texture axis.",
+    "cartesian product of the listed axes. An alternative or program may carry",
+    "a 'when' guard evaluated against the chosen indices.",
     "",
     "Adding a permutation must never again mean editing C++ and a .bat file."
   ],
@@ -17,29 +16,24 @@
 
   "axes": {
     "vbo": [
-      { "id": "",        "defines": [] },
-      { "id": "ghoul2_", "defines": ["USE_VBO_GHOUL2"] },
-      { "id": "mdv_",    "defines": ["USE_VBO_MDV"] }
+      { "id": "",         "defines": [] },
+      { "id": "skinned_", "defines": ["USE_VBO_SKINNED"] },
+      { "id": "static_",  "defines": ["USE_VBO_STATIC"] }
     ],
     "light": [
-      { "id": "",         "defines": [] },
+      { "id": "",          "defines": [] },
       { "id": "lightmap_", "defines": ["USE_LIGHTMAP"] },
-      { "id": "vector_",  "defines": ["USE_LIGHT_VECTOR"] },
-      { "id": "vertex_",  "defines": ["USE_LIGHT_VERTEX"] },
-      { "id": "dynamic_", "defines": ["USE_LIGHT_DYNAMIC"] }
+      { "id": "vector_",   "defines": ["USE_LIGHT_VECTOR"] },
+      { "id": "vertex_",   "defines": ["USE_LIGHT_VERTEX"] },
+      { "id": "dynamic_",  "defines": ["USE_LIGHT_DYNAMIC"] }
     ],
     "tx": [
       { "id": "tx0", "defines": [] },
-      { "id": "tx1", "defines": ["USE_TX1"] },
-      { "id": "tx2", "defines": ["USE_TX2"] }
+      { "id": "tx1", "defines": ["USE_TX1"] }
     ],
     "cl": [
-      { "id": "",     "defines": [] },
-      { "id": "_cl",  "defines": ["USE_CL{tx.index}"], "when": "tx.index != 0" }
-    ],
-    "env": [
-      { "id": "",     "defines": [] },
-      { "id": "_env", "defines": ["USE_ENV"] }
+      { "id": "",    "defines": [] },
+      { "id": "_cl", "defines": ["USE_CL1"], "when": "tx.index != 0" }
     ],
     "fog": [
       { "id": "",     "defines": [] },
@@ -95,12 +89,14 @@
     { "name": "liquid_frag", "source": "liquid_frag.tmpl", "stage": "frag", "defines": [], "slot": "liquid_fs" },
 
     { "source": "gen_vert.tmpl", "stage": "vert",
-      "product": ["vbo", "light", "tx", "cl", "env", "fog"],
-      "name": "vert_{vbo}{light}{tx}{cl}{env}{fog}",
-      "slot": "vert.gen[{vbo.index}][{light.index}][{tx.index}][{cl.index}][{env.index}][{fog.index}]" },
+      "product": ["vbo", "light", "tx", "cl", "fog"],
+      "when": "light.index != 1 or (vbo.index == 0 and tx.index == 1)",
+      "name": "vert_{vbo}{light}{tx}{cl}{fog}",
+      "slot": "vert.gen[{vbo.index}][{light.index}][{tx.index}][{cl.index}][{fog.index}]" },
 
     { "source": "gen_frag.tmpl", "stage": "frag",
       "product": ["light", "tx", "cl", "fog"],
+      "when": "light.index != 1 or tx.index == 1",
       "name": "frag_{light}{tx}{cl}{fog}",
       "extra_defines_when": [
         { "condition": "tx.index == 0", "defines": ["USE_ATEST"] },

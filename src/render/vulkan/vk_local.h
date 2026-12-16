@@ -400,7 +400,6 @@ the memory is on the card and the write goes straight across the bus.
 #define TESS_ST2   						( 64 )
 #define TESS_NNN   						( 128 )
 #define TESS_VPOS  						( 256 )	// uniform with eyePos
-#define TESS_ENV   						( 512 )	// mark shader stage with environment mapping
 
 #ifdef USE_VK_PBR
 #define TESS_TANGENT   					( 1024 )
@@ -563,55 +562,20 @@ typedef enum {
 
 	TYPE_GENERIC_BEGIN,
 	TYPE_SINGLE_TEXTURE = TYPE_GENERIC_BEGIN,
-	TYPE_SINGLE_TEXTURE_ENV,
 
 	TYPE_MULTI_TEXTURE_MUL2,
-	TYPE_MULTI_TEXTURE_MUL2_ENV,
 	TYPE_MULTI_TEXTURE_ADD2_IDENTITY,
-	TYPE_MULTI_TEXTURE_ADD2_IDENTITY_ENV,
 	TYPE_MULTI_TEXTURE_ADD2,
-	TYPE_MULTI_TEXTURE_ADD2_ENV,
-
-	TYPE_MULTI_TEXTURE_MUL3,
-	TYPE_MULTI_TEXTURE_MUL3_ENV,
-	TYPE_MULTI_TEXTURE_ADD3_IDENTITY,
-	TYPE_MULTI_TEXTURE_ADD3_IDENTITY_ENV,
-	TYPE_MULTI_TEXTURE_ADD3,
-	TYPE_MULTI_TEXTURE_ADD3_ENV,
 
 	TYPE_BLEND2_ADD,
-	TYPE_BLEND2_ADD_ENV,
 	TYPE_BLEND2_MUL,
-	TYPE_BLEND2_MUL_ENV,
 	TYPE_BLEND2_ALPHA,
-	TYPE_BLEND2_ALPHA_ENV,
 	TYPE_BLEND2_ONE_MINUS_ALPHA,
-	TYPE_BLEND2_ONE_MINUS_ALPHA_ENV,
 	TYPE_BLEND2_MIX_ALPHA,
-	TYPE_BLEND2_MIX_ALPHA_ENV,
 	TYPE_BLEND2_MIX_ONE_MINUS_ALPHA,
-	TYPE_BLEND2_MIX_ONE_MINUS_ALPHA_ENV,
-
 	TYPE_BLEND2_DST_COLOR_SRC_ALPHA,
-	TYPE_BLEND2_DST_COLOR_SRC_ALPHA_ENV,
 
-	TYPE_BLEND3_ADD,
-	TYPE_BLEND3_ADD_ENV,
-	TYPE_BLEND3_MUL,
-	TYPE_BLEND3_MUL_ENV,
-	TYPE_BLEND3_ALPHA,
-	TYPE_BLEND3_ALPHA_ENV,
-	TYPE_BLEND3_ONE_MINUS_ALPHA,
-	TYPE_BLEND3_ONE_MINUS_ALPHA_ENV,
-	TYPE_BLEND3_MIX_ALPHA,
-	TYPE_BLEND3_MIX_ALPHA_ENV,
-	TYPE_BLEND3_MIX_ONE_MINUS_ALPHA,
-	TYPE_BLEND3_MIX_ONE_MINUS_ALPHA_ENV,
-
-	TYPE_BLEND3_DST_COLOR_SRC_ALPHA,
-	TYPE_BLEND3_DST_COLOR_SRC_ALPHA_ENV,
-
-	TYPE_GENERIC_END = TYPE_BLEND3_MIX_ONE_MINUS_ALPHA_ENV
+	TYPE_GENERIC_END = TYPE_BLEND2_DST_COLOR_SRC_ALPHA
 
 } Vk_Shader_Type;
 
@@ -1492,13 +1456,13 @@ typedef struct {
 	
 	// shader modules.
 	struct {
-		// vbo 0: cpu or vbo world, 1: vbo ghoul2, 2: vbo mdv
+		// vbo 0: cpu or vbo world, 1: skinned dfo, 2: static dfo
 
 		struct {	
 			// FIVE and not four in the light dimension: none, lightmap, light
 			// vector, vertex colour, and dynamic-only. See
 			// LIGHTDEF_USE_LIGHT_DYNAMIC.
-			VkShaderModule gen[3][5][3][2][2][2]; // vbo[0,1,2], light[0..4], tx[0,1,2], cl[0,1] env0[0,1] fog[0,1]
+			VkShaderModule gen[3][5][2][2][2]; // vbo[0,1,2], light[0..4], tx[0,1], cl[0,1], fog[0,1]
 			VkShaderModule gen0_ident;
 			VkShaderModule fog[3][3];	// vbo[0,1,2], fog mode[linear, exp, volumetric]
 		}	vert;
@@ -1506,7 +1470,7 @@ typedef struct {
 		struct {
 			VkShaderModule gen0_ident;
 			VkShaderModule gen0_df;
-			VkShaderModule gen[5][3][2][2]; // light[0..4], tx[0,1,2] cl[0,1] fog[0,1]
+			VkShaderModule gen[5][2][2][2]; // light[0..4], tx[0,1], cl[0,1], fog[0,1]
 			VkShaderModule fog[3];	// fog mode[linear, exp, volumetric]
 		}	frag;
 

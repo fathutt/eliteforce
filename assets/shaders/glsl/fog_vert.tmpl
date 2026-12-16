@@ -29,7 +29,7 @@ layout(set = VK_DESC_UNIFORM, binding = VK_DESC_UNIFORM_MAIN_BINDING) uniform UB
 	};
 #endif
 
-#ifdef USE_VBO_GHOUL2
+#ifdef USE_VBO_SKINNED
 	layout(set = VK_DESC_UNIFORM, binding = VK_DESC_UNIFORM_BONES_BINDING) uniform Bones {
 		vkUniformBones_t u_bones;
 	};	
@@ -54,7 +54,7 @@ out gl_PerVertex {
 #include "common/skinning.glsl"
 
 void main() {
-	#ifdef USE_VBO_GHOUL2
+	#ifdef USE_VBO_SKINNED
 		mat4x3 skin_matrix =
 			GetBoneMatrix(in_bones.x) * in_weights.x +
 			GetBoneMatrix(in_bones.y) * in_weights.y +
@@ -90,9 +90,9 @@ void main() {
 	#endif
 
 	#ifdef USE_FOG_EXP
-		#if defined(USE_VBO_MDV)
+		#if defined(USE_VBO_STATIC)
 			ws_position = (u_entity.modelMatrix * vec4(in_position, 1.0)).xyz;
-		#elif defined(USE_VBO_GHOUL2)
+		#elif defined(USE_VBO_SKINNED)
 			ws_position = (u_entity.modelMatrix * vec4(position, 1.0)).xyz;
 		#else
 			ws_position = in_position;

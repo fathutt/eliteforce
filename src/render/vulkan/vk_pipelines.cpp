@@ -444,17 +444,6 @@ static void vk_push_vertex_input_binding_attribute( const Vk_Pipeline_Def *def )
             vk_push_attr( 2, 2, VK_FORMAT_R32G32_SFLOAT );
             break;
 
-        case TYPE_SINGLE_TEXTURE_ENV:
-            vk_push_bind( 0, sizeof( vec4_t ) );					// xyz array
-            vk_push_bind( 1, sizeof( color4ub_t ) );				// color array
-            //vk_push_bind( 2, sizeof( vec2_t ) );				    // st0 array
-            vk_push_bind( 5, sizeof( vec4_t ) );					// normals
-            vk_push_attr( 0, 0, VK_FORMAT_R32G32B32A32_SFLOAT );
-            vk_push_attr( 1, 1, VK_FORMAT_R8G8B8A8_UNORM );
-            //vk_push_attr( 2, 2, VK_FORMAT_R8G8B8A8_UNORM );
-            vk_push_attr( 5, 5, VK_FORMAT_R32G32B32A32_SFLOAT );
-            break;
-
         case TYPE_MULTI_TEXTURE_MUL2:
         case TYPE_MULTI_TEXTURE_ADD2_IDENTITY:
         case TYPE_MULTI_TEXTURE_ADD2:
@@ -466,53 +455,6 @@ static void vk_push_vertex_input_binding_attribute( const Vk_Pipeline_Def *def )
             vk_push_attr( 1, 1, VK_FORMAT_R8G8B8A8_UNORM );
             vk_push_attr( 2, 2, VK_FORMAT_R32G32_SFLOAT );
             vk_push_attr( 3, 3, VK_FORMAT_R32G32_SFLOAT );
-            break;
-
-        case TYPE_MULTI_TEXTURE_MUL2_ENV:
-        case TYPE_MULTI_TEXTURE_ADD2_IDENTITY_ENV:
-        case TYPE_MULTI_TEXTURE_ADD2_ENV:
-            vk_push_bind( 0, sizeof( vec4_t ) );					// xyz array
-            vk_push_bind( 1, sizeof( color4ub_t ) );				// color array
-            //vk_push_bind( 2, sizeof( vec2_t ) );				    // st0 array
-            vk_push_bind( 3, sizeof( vec2_t ) );					// st1 array
-            vk_push_bind( 5, sizeof( vec4_t ) );					// normals
-            vk_push_attr( 0, 0, VK_FORMAT_R32G32B32A32_SFLOAT );
-            vk_push_attr( 1, 1, VK_FORMAT_R8G8B8A8_UNORM );
-            //vk_push_attr( 2, 2, VK_FORMAT_R32G32_SFLOAT );
-            vk_push_attr( 3, 3, VK_FORMAT_R32G32_SFLOAT );
-            vk_push_attr( 5, 5, VK_FORMAT_R32G32B32A32_SFLOAT );
-            break;
-
-        case TYPE_MULTI_TEXTURE_MUL3:
-        case TYPE_MULTI_TEXTURE_ADD3_IDENTITY:
-        case TYPE_MULTI_TEXTURE_ADD3:
-            vk_push_bind( 0, sizeof( vec4_t ) );					// xyz array
-            vk_push_bind( 1, sizeof( color4ub_t ) );				// color array
-            vk_push_bind( 2, sizeof( vec2_t ) );					// st0 array
-            vk_push_bind( 3, sizeof( vec2_t ) );					// st1 array
-            vk_push_bind( 4, sizeof( vec2_t ) );					// st2 array
-            vk_push_attr( 0, 0, VK_FORMAT_R32G32B32A32_SFLOAT );
-            vk_push_attr( 1, 1, VK_FORMAT_R8G8B8A8_UNORM );
-            vk_push_attr( 2, 2, VK_FORMAT_R32G32_SFLOAT );
-            vk_push_attr( 3, 3, VK_FORMAT_R32G32_SFLOAT );
-            vk_push_attr( 4, 4, VK_FORMAT_R32G32_SFLOAT );
-            break;
-
-        case TYPE_MULTI_TEXTURE_MUL3_ENV:
-        case TYPE_MULTI_TEXTURE_ADD3_IDENTITY_ENV:
-        case TYPE_MULTI_TEXTURE_ADD3_ENV:
-            vk_push_bind( 0, sizeof( vec4_t ) );					// xyz array
-            vk_push_bind( 1, sizeof( color4ub_t ) );				// color array
-            //vk_push_bind( 2, sizeof( vec2_t ) );				    // st0 array
-            vk_push_bind( 3, sizeof( vec2_t ) );					// st1 array
-            vk_push_bind( 4, sizeof( vec2_t ) );					// st2 array
-            vk_push_bind( 5, sizeof( vec4_t ) );					// normals
-            vk_push_attr( 0, 0, VK_FORMAT_R32G32B32A32_SFLOAT );
-            vk_push_attr( 1, 1, VK_FORMAT_R8G8B8A8_UNORM );
-            //vk_push_attr( 2, 2, VK_FORMAT_R32G32_SFLOAT );
-            vk_push_attr( 3, 3, VK_FORMAT_R32G32_SFLOAT );
-            vk_push_attr( 4, 4, VK_FORMAT_R32G32_SFLOAT );
-            vk_push_attr( 5, 5, VK_FORMAT_R32G32B32A32_SFLOAT );
             break;
 
         case TYPE_BLEND2_ADD:
@@ -532,75 +474,6 @@ static void vk_push_vertex_input_binding_attribute( const Vk_Pipeline_Def *def )
             vk_push_attr( 2, 2, VK_FORMAT_R32G32_SFLOAT );
             vk_push_attr( 3, 3, VK_FORMAT_R32G32_SFLOAT );
             vk_push_attr( 6, 6, VK_FORMAT_R8G8B8A8_UNORM );
-            break;
-
-        case TYPE_BLEND2_ADD_ENV:
-        case TYPE_BLEND2_MUL_ENV:
-        case TYPE_BLEND2_ALPHA_ENV:
-        case TYPE_BLEND2_ONE_MINUS_ALPHA_ENV:
-        case TYPE_BLEND2_MIX_ALPHA_ENV:
-        case TYPE_BLEND2_MIX_ONE_MINUS_ALPHA_ENV:
-        case TYPE_BLEND2_DST_COLOR_SRC_ALPHA_ENV:
-            vk_push_bind( 0, sizeof( vec4_t ) );					// xyz array
-            vk_push_bind( 1, sizeof( color4ub_t ) );				// color0 array
-            //vk_push_bind( 2, sizeof( vec2_t ) );			    	// st0 array
-            vk_push_bind( 3, sizeof( vec2_t ) );					// st1 array
-            vk_push_bind( 5, sizeof( vec4_t ) );					// normals
-            vk_push_bind( 6, sizeof( color4ub_t ) );				// color1 array
-            vk_push_attr( 0, 0, VK_FORMAT_R32G32B32A32_SFLOAT );
-            vk_push_attr( 1, 1, VK_FORMAT_R8G8B8A8_UNORM );
-            //vk_push_attr( 2, 2, VK_FORMAT_R32G32_SFLOAT );
-            vk_push_attr( 3, 3, VK_FORMAT_R32G32_SFLOAT );
-            vk_push_attr( 5, 5, VK_FORMAT_R32G32B32A32_SFLOAT );
-            vk_push_attr( 6, 6, VK_FORMAT_R8G8B8A8_UNORM );
-            break;
-
-        case TYPE_BLEND3_ADD:
-        case TYPE_BLEND3_MUL:
-        case TYPE_BLEND3_ALPHA:
-        case TYPE_BLEND3_ONE_MINUS_ALPHA:
-        case TYPE_BLEND3_MIX_ALPHA:
-        case TYPE_BLEND3_MIX_ONE_MINUS_ALPHA:
-        case TYPE_BLEND3_DST_COLOR_SRC_ALPHA:
-            vk_push_bind( 0, sizeof( vec4_t ) );					// xyz array
-            vk_push_bind( 1, sizeof( color4ub_t ) );				// color0 array
-            vk_push_bind( 2, sizeof( vec2_t ) );					// st0 array
-            vk_push_bind( 3, sizeof( vec2_t ) );					// st1 array
-            vk_push_bind( 4, sizeof( vec2_t ) );					// st2 array
-            vk_push_bind( 6, sizeof( color4ub_t ) );				// color1 array
-            vk_push_bind( 7, sizeof( color4ub_t ) );				// color2 array
-            vk_push_attr( 0, 0, VK_FORMAT_R32G32B32A32_SFLOAT );
-            vk_push_attr( 1, 1, VK_FORMAT_R8G8B8A8_UNORM );
-            vk_push_attr( 2, 2, VK_FORMAT_R32G32_SFLOAT );
-            vk_push_attr( 3, 3, VK_FORMAT_R32G32_SFLOAT );
-            vk_push_attr( 4, 4, VK_FORMAT_R32G32_SFLOAT );
-            vk_push_attr( 6, 6, VK_FORMAT_R8G8B8A8_UNORM );
-            vk_push_attr( 7, 7, VK_FORMAT_R8G8B8A8_UNORM );
-            break;
-
-        case TYPE_BLEND3_ADD_ENV:
-        case TYPE_BLEND3_MUL_ENV:
-        case TYPE_BLEND3_ALPHA_ENV:
-        case TYPE_BLEND3_ONE_MINUS_ALPHA_ENV:
-        case TYPE_BLEND3_MIX_ALPHA_ENV:
-        case TYPE_BLEND3_MIX_ONE_MINUS_ALPHA_ENV:
-        case TYPE_BLEND3_DST_COLOR_SRC_ALPHA_ENV:
-            vk_push_bind( 0, sizeof( vec4_t ) );					// xyz array
-            vk_push_bind( 1, sizeof( color4ub_t ) );				// color0 array
-            //vk_push_bind( 2, sizeof( vec2_t ) );			    	// st0 array
-            vk_push_bind( 3, sizeof( vec2_t ) );					// st1 array
-            vk_push_bind( 4, sizeof( vec2_t ) );					// st2 array
-            vk_push_bind( 5, sizeof( vec4_t ) );					// normals
-            vk_push_bind( 6, sizeof( color4ub_t ) );				// color1 array
-            vk_push_bind( 7, sizeof( color4ub_t ) );				// color2 array
-            vk_push_attr( 0, 0, VK_FORMAT_R32G32B32A32_SFLOAT );
-            vk_push_attr( 1, 1, VK_FORMAT_R8G8B8A8_UNORM );
-            //vk_push_attr( 2, 2, VK_FORMAT_R32G32_SFLOAT );
-            vk_push_attr( 3, 3, VK_FORMAT_R32G32_SFLOAT );
-            vk_push_attr( 4, 4, VK_FORMAT_R32G32_SFLOAT );
-            vk_push_attr( 5, 5, VK_FORMAT_R32G32B32A32_SFLOAT );
-            vk_push_attr( 6, 6, VK_FORMAT_R8G8B8A8_UNORM );
-            vk_push_attr( 7, 7, VK_FORMAT_R8G8B8A8_UNORM );
             break;
 
         default:
@@ -631,27 +504,6 @@ static void vk_push_vertex_input_binding_attribute( const Vk_Pipeline_Def *def )
             case TYPE_REFRACTION:
             case TYPE_LIQUID:
             case TYPE_FOG_ONLY:
-            case TYPE_SINGLE_TEXTURE_ENV:
-            case TYPE_MULTI_TEXTURE_MUL2_ENV:
-            case TYPE_MULTI_TEXTURE_ADD2_IDENTITY_ENV:
-            case TYPE_MULTI_TEXTURE_ADD2_ENV:
-            case TYPE_MULTI_TEXTURE_MUL3_ENV:
-            case TYPE_MULTI_TEXTURE_ADD3_IDENTITY_ENV:
-            case TYPE_MULTI_TEXTURE_ADD3_ENV:
-            case TYPE_BLEND2_ADD_ENV:
-            case TYPE_BLEND2_MUL_ENV:
-            case TYPE_BLEND2_ALPHA_ENV:
-            case TYPE_BLEND2_ONE_MINUS_ALPHA_ENV:
-            case TYPE_BLEND2_MIX_ALPHA_ENV:
-            case TYPE_BLEND2_MIX_ONE_MINUS_ALPHA_ENV:
-            case TYPE_BLEND2_DST_COLOR_SRC_ALPHA_ENV:
-            case TYPE_BLEND3_ADD_ENV:
-            case TYPE_BLEND3_MUL_ENV:
-            case TYPE_BLEND3_ALPHA_ENV:
-            case TYPE_BLEND3_ONE_MINUS_ALPHA_ENV:
-            case TYPE_BLEND3_MIX_ALPHA_ENV:
-            case TYPE_BLEND3_MIX_ONE_MINUS_ALPHA_ENV:
-            case TYPE_BLEND3_DST_COLOR_SRC_ALPHA_ENV:  
                 break;
             default:
                 if ( def->vk_light_flags || def->vbo_ghoul2 || def->vbo_mdv ) 
@@ -1058,7 +910,6 @@ VkPipeline vk_create_pipeline( const Vk_Pipeline_Def *def, renderPass_t renderPa
         float   identity_color;
 #ifdef USE_VK_PBR
         int32_t normal_texture_set;
-        int32_t physical_texture_set;
         int32_t env_texture_set;
         int32_t deluxe_mapping;
         float deluxe_specular_scale;
@@ -1068,11 +919,8 @@ VkPipeline vk_create_pipeline( const Vk_Pipeline_Def *def, renderPass_t renderPa
 #endif
     } frag_spec_data; 
 
-#ifdef USE_VK_PBR
     VkSpecializationMapEntry frag_spec_entries[21];
-#else
-    VkSpecializationMapEntry frag_spec_entries[16];
-#endif
+    uint32_t frag_spec_entry_count = 0;
     VkSpecializationInfo frag_spec_info;
 
     VkBool32 alphaToCoverage = VK_FALSE;
@@ -1093,6 +941,10 @@ VkPipeline vk_create_pipeline( const Vk_Pipeline_Def *def, renderPass_t renderPa
     if ( def->vbo_ghoul2 )  vbo = 1;
     if ( def->vbo_mdv )     vbo = 2;
 
+    // Lightmap shaders are only compiled for world/CPU geometry (vbo == 0) with tx1.
+    if ( vbo != 0 && light == 1 )
+        light = 0;
+
     switch ( def->shader_type ) {
         case TYPE_LIQUID:
             // One module each. A liquid face is a world brush face, so there
@@ -1106,13 +958,13 @@ VkPipeline vk_create_pipeline( const Vk_Pipeline_Def *def, renderPass_t renderPa
         break;
         case TYPE_SINGLE_TEXTURE_DF:
             state_bits |= GLS_DEPTHMASK_TRUE;
-            vs_module = &vk.shaders.vert.gen[0][0][0][0][0][0];    // need compatible fragment shader
+            vs_module = &vk.shaders.vert.gen[0][0][0][0][0];    // need compatible fragment shader
             fs_module = &vk.shaders.frag.gen0_df;
             break;
 
         case TYPE_SINGLE_TEXTURE_IDENTITY:
             if ( vbo != 0 ) {
-                vs_module = &vk.shaders.vert.gen[vbo][0][0][0][0][0];
+                vs_module = &vk.shaders.vert.gen[vbo][0][0][0][0];
                 fs_module = &vk.shaders.frag.gen[0][0][0][0];
             } else {
                 vs_module = &vk.shaders.vert.gen0_ident;
@@ -1125,7 +977,7 @@ VkPipeline vk_create_pipeline( const Vk_Pipeline_Def *def, renderPass_t renderPa
         // shader wants exactly those. What is different is entirely on the
         // fragment side.
         case TYPE_SINGLE_TEXTURE_MSDF:
-            vs_module = &vk.shaders.vert.gen[0][0][0][0][0][0];
+            vs_module = &vk.shaders.vert.gen[0][0][0][0][0];
             fs_module = &vk.shaders.msdf_fs;
             break;
 
@@ -1140,41 +992,16 @@ VkPipeline vk_create_pipeline( const Vk_Pipeline_Def *def, renderPass_t renderPa
             break;
 
         case TYPE_SINGLE_TEXTURE:
-            vs_module = &vk.shaders.vert.gen[vbo][light][0][0][0][0];
-            fs_module = &vk.shaders.frag.gen[light][0][0][0];
-            break;
-
-        case TYPE_SINGLE_TEXTURE_ENV:
-            vs_module = &vk.shaders.vert.gen[vbo][light][0][0][1][0];
+            if ( light == 1 ) light = 0;
+            vs_module = &vk.shaders.vert.gen[vbo][light][0][0][0];
             fs_module = &vk.shaders.frag.gen[light][0][0][0];
             break;
 
         case TYPE_MULTI_TEXTURE_MUL2:
         case TYPE_MULTI_TEXTURE_ADD2_IDENTITY:
         case TYPE_MULTI_TEXTURE_ADD2:
-            vs_module = &vk.shaders.vert.gen[vbo][light][1][0][0][0];
+            vs_module = &vk.shaders.vert.gen[vbo][light][1][0][0];
             fs_module = &vk.shaders.frag.gen[light][1][0][0];
-            break;
-
-        case TYPE_MULTI_TEXTURE_MUL2_ENV:
-        case TYPE_MULTI_TEXTURE_ADD2_IDENTITY_ENV:
-        case TYPE_MULTI_TEXTURE_ADD2_ENV:
-            vs_module = &vk.shaders.vert.gen[vbo][light][1][0][1][0];
-            fs_module = &vk.shaders.frag.gen[light][1][0][0];
-            break;
-
-        case TYPE_MULTI_TEXTURE_MUL3:
-        case TYPE_MULTI_TEXTURE_ADD3_IDENTITY:
-        case TYPE_MULTI_TEXTURE_ADD3:
-            vs_module = &vk.shaders.vert.gen[vbo][light][2][0][0][0];
-            fs_module = &vk.shaders.frag.gen[light][2][0][0];
-            break;
-
-        case TYPE_MULTI_TEXTURE_MUL3_ENV:
-        case TYPE_MULTI_TEXTURE_ADD3_IDENTITY_ENV:
-        case TYPE_MULTI_TEXTURE_ADD3_ENV:
-            vs_module = &vk.shaders.vert.gen[vbo][light][2][0][1][0];
-            fs_module = &vk.shaders.frag.gen[light][2][0][0];
             break;
 
         case TYPE_BLEND2_ADD:
@@ -1184,41 +1011,8 @@ VkPipeline vk_create_pipeline( const Vk_Pipeline_Def *def, renderPass_t renderPa
         case TYPE_BLEND2_MIX_ALPHA:
         case TYPE_BLEND2_MIX_ONE_MINUS_ALPHA:
         case TYPE_BLEND2_DST_COLOR_SRC_ALPHA:
-            vs_module = &vk.shaders.vert.gen[vbo][light][1][1][0][0];
+            vs_module = &vk.shaders.vert.gen[vbo][light][1][1][0];
             fs_module = &vk.shaders.frag.gen[light][1][1][0];
-            break;
-
-        case TYPE_BLEND2_ADD_ENV:
-        case TYPE_BLEND2_MUL_ENV:
-        case TYPE_BLEND2_ALPHA_ENV:
-        case TYPE_BLEND2_ONE_MINUS_ALPHA_ENV:
-        case TYPE_BLEND2_MIX_ALPHA_ENV:
-        case TYPE_BLEND2_MIX_ONE_MINUS_ALPHA_ENV:
-        case TYPE_BLEND2_DST_COLOR_SRC_ALPHA_ENV:
-            vs_module = &vk.shaders.vert.gen[vbo][light][1][1][1][0];
-            fs_module = &vk.shaders.frag.gen[light][1][1][0];
-            break;
-
-        case TYPE_BLEND3_ADD:
-        case TYPE_BLEND3_MUL:
-        case TYPE_BLEND3_ALPHA:
-        case TYPE_BLEND3_ONE_MINUS_ALPHA:
-        case TYPE_BLEND3_MIX_ALPHA:
-        case TYPE_BLEND3_MIX_ONE_MINUS_ALPHA:
-        case TYPE_BLEND3_DST_COLOR_SRC_ALPHA:
-            vs_module = &vk.shaders.vert.gen[vbo][light][2][1][0][0];
-            fs_module = &vk.shaders.frag.gen[light][2][1][0];
-            break;
-
-        case TYPE_BLEND3_ADD_ENV:
-        case TYPE_BLEND3_MUL_ENV:
-        case TYPE_BLEND3_ALPHA_ENV:
-        case TYPE_BLEND3_ONE_MINUS_ALPHA_ENV:
-        case TYPE_BLEND3_MIX_ALPHA_ENV:
-        case TYPE_BLEND3_MIX_ONE_MINUS_ALPHA_ENV:
-        case TYPE_BLEND3_DST_COLOR_SRC_ALPHA_ENV:
-            vs_module = &vk.shaders.vert.gen[vbo][light][2][1][1][0];
-            fs_module = &vk.shaders.frag.gen[light][2][1][0];
             break;
 
         case TYPE_COLOR_WHITE:
@@ -1331,66 +1125,36 @@ VkPipeline vk_create_pipeline( const Vk_Pipeline_Def *def, renderPass_t renderPa
     // multitexture mode
     switch ( def->shader_type ) {
         case TYPE_MULTI_TEXTURE_MUL2:
-        case TYPE_MULTI_TEXTURE_MUL2_ENV:
-        case TYPE_MULTI_TEXTURE_MUL3:
-        case TYPE_MULTI_TEXTURE_MUL3_ENV:
         case TYPE_BLEND2_MUL:
-        case TYPE_BLEND2_MUL_ENV:
-        case TYPE_BLEND3_MUL:
-        case TYPE_BLEND3_MUL_ENV:
             frag_spec_data.tex_mode = 0;
             break;
 
         case TYPE_MULTI_TEXTURE_ADD2_IDENTITY:
-        case TYPE_MULTI_TEXTURE_ADD2_IDENTITY_ENV:
-        case TYPE_MULTI_TEXTURE_ADD3_IDENTITY:
-        case TYPE_MULTI_TEXTURE_ADD3_IDENTITY_ENV:
             frag_spec_data.tex_mode = 1;
             break;
 
         case TYPE_MULTI_TEXTURE_ADD2:
-        case TYPE_MULTI_TEXTURE_ADD2_ENV:
-        case TYPE_MULTI_TEXTURE_ADD3:
-        case TYPE_MULTI_TEXTURE_ADD3_ENV:
         case TYPE_BLEND2_ADD:
-        case TYPE_BLEND2_ADD_ENV:
-        case TYPE_BLEND3_ADD:
-        case TYPE_BLEND3_ADD_ENV:
             frag_spec_data.tex_mode = 2;
             break;
 
         case TYPE_BLEND2_ALPHA:
-        case TYPE_BLEND2_ALPHA_ENV:
-        case TYPE_BLEND3_ALPHA:
-        case TYPE_BLEND3_ALPHA_ENV:
             frag_spec_data.tex_mode = 3;
             break;
 
         case TYPE_BLEND2_ONE_MINUS_ALPHA:
-        case TYPE_BLEND2_ONE_MINUS_ALPHA_ENV:
-        case TYPE_BLEND3_ONE_MINUS_ALPHA:
-        case TYPE_BLEND3_ONE_MINUS_ALPHA_ENV:
             frag_spec_data.tex_mode = 4;
             break;
 
         case TYPE_BLEND2_MIX_ALPHA:
-        case TYPE_BLEND2_MIX_ALPHA_ENV:
-        case TYPE_BLEND3_MIX_ALPHA:
-        case TYPE_BLEND3_MIX_ALPHA_ENV:
             frag_spec_data.tex_mode = 5;
             break;
 
         case TYPE_BLEND2_MIX_ONE_MINUS_ALPHA:
-        case TYPE_BLEND2_MIX_ONE_MINUS_ALPHA_ENV:
-        case TYPE_BLEND3_MIX_ONE_MINUS_ALPHA:
-        case TYPE_BLEND3_MIX_ONE_MINUS_ALPHA_ENV:
             frag_spec_data.tex_mode = 6;
             break;
 
         case TYPE_BLEND2_DST_COLOR_SRC_ALPHA:
-        case TYPE_BLEND2_DST_COLOR_SRC_ALPHA_ENV:
-        case TYPE_BLEND3_DST_COLOR_SRC_ALPHA:
-        case TYPE_BLEND3_DST_COLOR_SRC_ALPHA_ENV:
             frag_spec_data.tex_mode = 7;
             break;
 
@@ -1416,30 +1180,32 @@ VkPipeline vk_create_pipeline( const Vk_Pipeline_Def *def, renderPass_t renderPa
     //
     // fragment module specialization data
     //
-    INIT_SPEC_ENTRY_FRAG( 0,    alpha_test_func )
-    INIT_SPEC_ENTRY_FRAG( 1,    alpha_test_value )
-    INIT_SPEC_ENTRY_FRAG( 2,    depth_fragment )
-    INIT_SPEC_ENTRY_FRAG( 3,    alpha_to_coverage )
-    INIT_SPEC_ENTRY_FRAG( 4,    color_mode )
-    INIT_SPEC_ENTRY_FRAG( 5,    hw_fog )
-    INIT_SPEC_ENTRY_FRAG( 6,    abs_light )
-    INIT_SPEC_ENTRY_FRAG( 7,    tex_mode )
-    INIT_SPEC_ENTRY_FRAG( 8,    discard_mode )
-    INIT_SPEC_ENTRY_FRAG( 9,    identity_color )
+    #define ADD_SPEC_ENTRY_FRAG( id, field ) \
+        frag_spec_entries[frag_spec_entry_count].constantID = (id); \
+        frag_spec_entries[frag_spec_entry_count].offset = offsetof( FragSpecData, field ); \
+        frag_spec_entries[frag_spec_entry_count].size = sizeof( frag_spec_data.field ); \
+        frag_spec_entry_count++;
+
+    ADD_SPEC_ENTRY_FRAG( 0,    alpha_test_func )
+    ADD_SPEC_ENTRY_FRAG( 1,    alpha_test_value )
+    ADD_SPEC_ENTRY_FRAG( 2,    depth_fragment )
+    ADD_SPEC_ENTRY_FRAG( 3,    alpha_to_coverage )
+    ADD_SPEC_ENTRY_FRAG( 4,    color_mode )
+    ADD_SPEC_ENTRY_FRAG( 5,    hw_fog )
+    ADD_SPEC_ENTRY_FRAG( 6,    abs_light )
+    ADD_SPEC_ENTRY_FRAG( 7,    tex_mode )
+    ADD_SPEC_ENTRY_FRAG( 8,    discard_mode )
+    ADD_SPEC_ENTRY_FRAG( 9,    identity_color )
 
 #ifdef USE_VK_PBR
     {
-        INIT_SPEC_ENTRY_FRAG( 10,    normal_texture_set )
-        INIT_SPEC_ENTRY_FRAG( 11,    physical_texture_set )
-        INIT_SPEC_ENTRY_FRAG( 12,    env_texture_set )
-        INIT_SPEC_ENTRY_FRAG( 13,    deluxe_mapping )
-        INIT_SPEC_ENTRY_FRAG( 14,    deluxe_specular_scale )
+        ADD_SPEC_ENTRY_FRAG( 10,    normal_texture_set )
+        ADD_SPEC_ENTRY_FRAG( 12,    env_texture_set )
+        ADD_SPEC_ENTRY_FRAG( 13,    deluxe_mapping )
+        ADD_SPEC_ENTRY_FRAG( 14,    deluxe_specular_scale )
 
 	    if ( ( def->vk_pbr_flags & PBR_HAS_NORMALMAP ) == 0 )
             frag_spec_data.normal_texture_set = -1;
-
-	    // MAT-05: unified linear metallic-roughness ORM layout (spec-gloss removed).
-        frag_spec_data.physical_texture_set = -1;
 
         if ( !vk.cubemapActive )
             frag_spec_data.env_texture_set = -1;
@@ -1467,7 +1233,6 @@ VkPipeline vk_create_pipeline( const Vk_Pipeline_Def *def, renderPass_t renderPa
     }
 #endif
 
-    frag_spec_info.mapEntryCount = ARRAY_LEN( frag_spec_entries );
     frag_spec_info.pMapEntries = frag_spec_entries;
     frag_spec_info.dataSize = sizeof( frag_spec_data );
     frag_spec_info.pData = &frag_spec_data;
@@ -1491,12 +1256,12 @@ VkPipeline vk_create_pipeline( const Vk_Pipeline_Def *def, renderPass_t renderPa
         INIT_SPEC_ENTRY_VERT( 5,   ss.kAdditive )
         INIT_SPEC_ENTRY_VERT( 6,   ss.kUseFog )
 
-        INIT_SPEC_ENTRY_FRAG( 15,   ss.kFaceCamera )
-        INIT_SPEC_ENTRY_FRAG( 16,   ss.kFaceUp )
-        INIT_SPEC_ENTRY_FRAG( 17,   ss.kFaceFlattened )
-        INIT_SPEC_ENTRY_FRAG( 18,   ss.kFxSprite )
-        INIT_SPEC_ENTRY_FRAG( 19,   ss.kAdditive )
-        INIT_SPEC_ENTRY_FRAG( 20,   ss.kUseFog )
+        ADD_SPEC_ENTRY_FRAG( 15,   ss.kFaceCamera )
+        ADD_SPEC_ENTRY_FRAG( 16,   ss.kFaceUp )
+        ADD_SPEC_ENTRY_FRAG( 17,   ss.kFaceFlattened )
+        ADD_SPEC_ENTRY_FRAG( 18,   ss.kFxSprite )
+        ADD_SPEC_ENTRY_FRAG( 19,   ss.kAdditive )
+        ADD_SPEC_ENTRY_FRAG( 20,   ss.kUseFog )
     }
     else
     {
@@ -1504,10 +1269,11 @@ VkPipeline vk_create_pipeline( const Vk_Pipeline_Def *def, renderPass_t renderPa
         vert_spec_info.mapEntryCount -= num_ss_data;
         vert_spec_info.dataSize -= sizeof( SurfaceSpritesData );
 
-        frag_spec_info.mapEntryCount -= num_ss_data;
         frag_spec_info.dataSize -= sizeof( SurfaceSpritesData );
     }
 #endif
+    #undef ADD_SPEC_ENTRY_FRAG
+    frag_spec_info.mapEntryCount = frag_spec_entry_count;
 
     shader_stages[1].pSpecializationInfo = &frag_spec_info;     
 

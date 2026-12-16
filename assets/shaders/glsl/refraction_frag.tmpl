@@ -35,11 +35,6 @@ layout(location = 0) out vec4 out_color;
 
 layout (constant_id = 2) const float depth_fragment = 0.85;
 
-// Matches gen_frag: below zero is the metallic-roughness workflow, where
-// roughness is the green channel; at or above zero it is specular-gloss, where
-// gloss is the alpha and roughness is its opposite.
-layout (constant_id = 11) const int physical_texture_set = 0;
-
 vec2 ToScreen( vec4 clipPos )
 {
 	return ( clipPos.xy / clipPos.w ) * 0.5 + 0.5;
@@ -129,9 +124,7 @@ void main()
 		if ( hasPhys )
 		{
 			vec4 physical = texture( physical_texture, var_TexCoord );
-			float mapRough = ( physical_texture_set < 0 )
-				? mix( 0.01, 1.0, physical.y * u_global.specularScale.w )
-				: mix( 1.0, 0.01, physical.a * ( 1.0 - u_global.specularScale.w ) );
+			float mapRough = mix( 0.01, 1.0, physical.y * u_global.specularScale.w );
 			roughness = clamp( mix( roughness, mapRough, 0.85 ), 0.01, 1.0 );
 		}
 
@@ -200,9 +193,7 @@ void main()
 	if ( maxLod > 0.0 )
 	{
 		vec4 physical = texture( physical_texture, var_TexCoord );
-		float roughness = ( physical_texture_set < 0 )
-			? mix( 0.01, 1.0, physical.y * u_global.specularScale.w )
-			: mix( 1.0, 0.01, physical.a * ( 1.0 - u_global.specularScale.w ) );
+		float roughness = mix( 0.01, 1.0, physical.y * u_global.specularScale.w );
 
 		lod = roughness * maxLod;
 	}
