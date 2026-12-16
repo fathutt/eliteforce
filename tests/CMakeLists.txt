@@ -447,8 +447,23 @@ df3_add_cxx_test(dfo_runtime_test      ASAN CXX_STD 20
 		"${CMAKE_SOURCE_DIR}/src/asset/dfo_df3.cpp"
 		"${CMAKE_SOURCE_DIR}/src/asset/dfo_anim.cpp"
 		"${CMAKE_SOURCE_DIR}/src/asset/dfo_runtime.cpp"
-	INCLUDES "${CMAKE_SOURCE_DIR}"
+		"${CMAKE_SOURCE_DIR}/src/core/jobs.cpp"
+	INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src"
+	LIBS Threads::Threads
 )
+if(_df3_can_tsan)
+	df3_add_cxx_test(dfo_runtime_test_tsan TSAN CXX_STD 20
+		SOURCES
+			dfo_runtime_test.cpp
+			"${CMAKE_SOURCE_DIR}/src/asset/dfo.cpp"
+			"${CMAKE_SOURCE_DIR}/src/asset/dfo_df3.cpp"
+			"${CMAKE_SOURCE_DIR}/src/asset/dfo_anim.cpp"
+			"${CMAKE_SOURCE_DIR}/src/asset/dfo_runtime.cpp"
+			"${CMAKE_SOURCE_DIR}/src/core/jobs.cpp"
+		INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src"
+		LIBS Threads::Threads
+	)
+endif()
 df3_add_cxx_test(dfo_vbo_pack_test     ASAN CXX_STD 20
 	SOURCES
 		dfo_vbo_pack_test.cpp

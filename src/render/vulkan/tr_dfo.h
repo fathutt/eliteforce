@@ -72,6 +72,7 @@ void R_SkinList_f(void);
 int RE_GetAnimationCFG(const char* psCFGFilename, char* psDest, int iDestSize);
 
 // Unified Vulkan draw submission & backend tessellation.
+void R_DfoPrepareEntityPoses(const trRefdef_t* refdef);
 void R_AddDfoSurfaces(trRefEntity_t* ent, int entityNum);
 void R_AddDfoGhoulSurfaces(trRefEntity_t* ent, int entityNum);
 void RB_SurfaceDfo(const srfDfo_t* surf);

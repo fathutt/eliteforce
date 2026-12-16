@@ -1696,6 +1696,10 @@ static void R_AddEntitySurfaces( const trRefdef_t *refdef )
 	int entityStart = 0;
 	int numEntities = refdef->num_entities;
 
+	// JOB-02: evaluate all active DFO character poses in parallel before
+	// per-entity surface submission walks the list sequentially.
+	R_DfoPrepareEntityPoses( refdef );
+
 	for ( i = entityStart; i < numEntities; i++ )
 	{
 		ent = refdef->entities + i;

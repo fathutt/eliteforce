@@ -23,6 +23,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #include "src/asset/dfo_anim.h"
 #include "src/asset/dfo_df3.h"
 #include "src/asset/dfo_runtime.h"
+#include "src/render/vulkan/tr_dfo_pose_batch.h"
 
 #include <cmath>
 #include <cstdio>
@@ -437,6 +438,108 @@ void TestCrossfadePreservedOnSameTickAndLoopWrapSlerp()
 		  "second same-tick UpdatePose(dt=0) holds mid-blend pose");
 }
 
+void TestJob02ParallelPoseBatch()
+{
+	auto model = BuildQuadModel();
+
+	Df2Dfo clipDfo;
+	dfo_df3::InitClipDefaults(clipDfo);
+	clipDfo.nodes = model->dfo.nodes;
+	clipDfo.clip.name = "job02_batch";
+	clipDfo.clip.fps = 20.0f;
+	clipDfo.clip.frames = 4;
+	Df2DfoTrack tr;
+	tr.node = 1;
+	tr.times = { 0.0f, 0.05f, 0.10f, 0.15f };
+	tr.t = {
+		0.0f, 0.0f, 10.0f,
+		4.0f, 1.0f, 10.0f,
+		8.0f, 2.0f, 10.0f,
+		12.0f, 3.0f, 10.0f,
+	};
+	tr.q = {
+		0, 0, 0, 1,
+		0, 0, 0, 1,
+		0, 0, 0, 1,
+		0, 0, 0, 1,
+	};
+	clipDfo.clip.tracks.push_back(tr);
+
+	dfo_anim::Clip clip;
+	std::string err;
+	Check(dfo_anim::Clip::FromDfo(clipDfo, dfo_df3::Extension{}, clip, err), "JOB-02 clip builds");
+	auto clipPtr = std::make_shared<dfo_anim::Clip>(clip);
+
+	constexpr size_t kEntityCount = 24;
+	std::vector<dfo_rt::DfoModelInstance> serial(kEntityCount);
+	std::vector<dfo_rt::DfoModelInstance> parallel(kEntityCount);
+
+	std::vector<uint64_t> evalBefore(kEntityCount, 0);
+	for (size_t i = 0; i < kEntityCount; ++i)
+	{
+		serial[i].Init(model);
+		parallel[i].Init(model);
+		const float startSec = 0.005f * (float)i;
+		serial[i].SetLayerClip(0, clipPtr, -1, 0.0f, true, startSec);
+		parallel[i].SetLayerClip(0, clipPtr, -1, 0.0f, true, startSec);
+		evalBefore[i] = parallel[i].boneEvalCount;
+		serial[i].UpdatePose(0.10f, 0.05f, true);
+	}
+
+	// Include duplicate pointers and nullptrs to verify DeduplicateInstances()
+	// prevents double-evaluation and data races.
+	std::vector<dfo_rt::DfoModelInstance*> batch;
+	batch.push_back(nullptr);
+	for (size_t i = 0; i < kEntityCount; ++i)
+	{
+		batch.push_back(&parallel[i]);
+		if ((i % 3) == 0)
+			batch.push_back(&parallel[i]);
+	}
+	batch.push_back(nullptr);
+
+	df3Jobs::Init(4);
+	const size_t evaluated = df3::dfo_jobs::DispatchPoseBatch(
+		batch,
+		[](dfo_rt::DfoModelInstance* inst)
+		{
+			inst->UpdatePose(0.10f, 0.05f, true);
+		});
+	df3Jobs::Shutdown();
+
+	Check(evaluated == kEntityCount, "JOB-02 DispatchPoseBatch deduplicates nulls and duplicate pointers");
+	for (size_t i = 0; i < kEntityCount; ++i)
+	{
+		Check(parallel[i].boneEvalCount == evalBefore[i] + 1, "JOB-02 each unique instance evaluated exactly once");
+		Check(parallel[i].skinMatrices.size() == serial[i].skinMatrices.size(),
+			  "JOB-02 parallel skin matrix count matches serial");
+		for (size_t b = 0; b < serial[i].skinMatrices.size(); ++b)
+		{
+			for (int k = 0; k < 12; ++k)
+			{
+				Check(Near(parallel[i].skinMatrices[b].m[k], serial[i].skinMatrices[b].m[k], 1e-5f),
+					  "JOB-02 parallel skin matrix bit-matches serial reference");
+			}
+		}
+	}
+
+	// Verify 0-worker inline fallback still evaluates cleanly.
+	std::vector<dfo_rt::DfoModelInstance*> inlineBatch = { &parallel[0], &parallel[1], &parallel[0] };
+	parallel[0].MarkPoseDirty();
+	parallel[1].MarkPoseDirty();
+	const uint64_t b0 = parallel[0].boneEvalCount;
+	const uint64_t b1 = parallel[1].boneEvalCount;
+	const size_t inlineEval = df3::dfo_jobs::DispatchPoseBatch(
+		inlineBatch,
+		[](dfo_rt::DfoModelInstance* inst)
+		{
+			inst->UpdatePose(0.12f, 0.02f, false);
+		});
+	Check(inlineEval == 2, "JOB-02 inline fallback deduplicates and evaluates all unique instances");
+	Check(parallel[0].boneEvalCount == b0 + 1 && parallel[1].boneEvalCount == b1 + 1,
+		  "JOB-02 inline fallback increments boneEvalCount once per unique instance");
+}
+
 } // namespace
 
 int main()
@@ -446,6 +549,7 @@ int main()
 	TestG201SkinGoreClipping();
 	TestG2BoneAnglesToQuatParity();
 	TestCrossfadePreservedOnSameTickAndLoopWrapSlerp();
+	TestJob02ParallelPoseBatch();
 	if (gFailures == 0)
 	{
 		std::printf("dfo_runtime_test: all checks passed\n");

@@ -12,6 +12,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 // VARS skin registry, .dfo clip registry, and engine-side G2API facade (MDL-05).
 
 #include "tr_dfo.h"
+#include "tr_dfo_pose_batch.h"
 #include "tr_dfo_vbo_pack.h"
 
 #include "asset/dfo.h"
@@ -1910,6 +1911,65 @@ void R_AddDfoSurfaces(trRefEntity_t* ent, int entityNum)
 		: 0;
 	SubmitDfoModelSurfaces(rm, nullptr, ent, entityNum, lod, ent->e.customShader, ent->e.customSkin, skinPoseIndex,
 						   rigidTransformPtr, fogNum, cubemapIndex);
+}
+
+void R_DfoPrepareEntityPoses(const trRefdef_t* refdef)
+{
+	if (!refdef || refdef->num_entities <= 0)
+		return;
+
+	const int64_t cgTimeUs = G2API_GetTime(0);
+	const int64_t curTime = (cgTimeUs > 0) ? cgTimeUs : DF3_MsToUs(refdef->time);
+	const float curSec = DF3_UsToSecF(curTime);
+
+	// Collect unique DFO instances on the main thread (EnsureInstance may create
+	// instance slots or touch registries), then evaluate all bone hierarchies in
+	// parallel via df3Jobs. Later R_AddDfoGhoulSurfaces() hits the O(1) cache.
+	std::vector<DfoG2Instance*> batch;
+	batch.reserve((size_t)std::min(refdef->num_entities, 64));
+
+	for (int e = 0; e < refdef->num_entities; ++e)
+	{
+		trRefEntity_t* ent = refdef->entities + e;
+		if (ent->e.reType != RT_MODEL || !ent->e.ghoul2)
+			continue;
+		if ((ent->e.renderfx & RF_THIRD_PERSON) && tr.viewParms.portalView == PV_NONE)
+		{
+			if (!(ent->e.renderfx & RF_SHADOW_ONLY))
+				continue;
+		}
+		if ((ent->e.renderfx & RF_FIRST_PERSON) && tr.viewParms.portalView != PV_NONE)
+			continue;
+
+		CGhoul2Info_v& ghoul2 = *ent->e.ghoul2;
+		if (!G2API_HaveWeGhoul2Models(ghoul2))
+			continue;
+
+		const int numModels = ghoul2.size();
+		for (int i = 0; i < numModels; ++i)
+		{
+			CGhoul2Info& g2 = ghoul2[i];
+			if (!g2.mValid || (g2.mFlags & (GHOUL2_NOMODEL | GHOUL2_NORENDER)) != 0)
+				continue;
+			DfoG2Instance* inst = EnsureInstance(&g2);
+			if (!inst || !inst->renderModel || !inst->renderModel->model)
+				continue;
+			const bool needsPose = (inst->lastEvalTimeUs < 0 || curTime > inst->lastEvalTimeUs || inst->rt.poseDirty);
+			const bool needsGore = !inst->rt.goreDecals.empty();
+			if (needsPose || needsGore)
+				batch.push_back(inst);
+		}
+	}
+
+	if (batch.empty())
+		return;
+
+	df3::dfo_jobs::DispatchPoseBatch(batch,
+									 [curTime, curSec](DfoG2Instance* inst)
+									 {
+										 UpdateInstancePoseAtTime(inst, curTime);
+										 inst->rt.PruneExpiredGore(curSec);
+									 });
 }
 
 void R_AddDfoGhoulSurfaces(trRefEntity_t* ent, int entityNum)
