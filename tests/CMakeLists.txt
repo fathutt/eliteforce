@@ -915,6 +915,14 @@ df3_add_cxx_test(physics_props_test    ASAN CXX_STD 20
 	INCLUDES "${CMAKE_SOURCE_DIR}/src"
 	LIBS df3physics
 )
+df3_add_cxx_test(dfo_spring_test       ASAN CXX_STD 20
+	SOURCES
+		dfo_spring_test.cpp
+		"${CMAKE_SOURCE_DIR}/src/asset/dfo.cpp"
+		"${CMAKE_SOURCE_DIR}/src/asset/dfo_df3.cpp"
+		"${CMAKE_SOURCE_DIR}/src/asset/dfo_anim.cpp"
+	INCLUDES "${CMAKE_SOURCE_DIR}/src"
+)
 
 add_custom_target(df3_unit_tests DEPENDS ${DF3_UNIT_TEST_TARGETS})
 

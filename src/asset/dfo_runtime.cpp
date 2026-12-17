@@ -571,6 +571,9 @@ bool DfoModelInstance::Init(std::shared_ptr<const DfoModel> m)
 	dfo_anim::ComputeWorldMatrices(model->skeleton, localPoses, worldMatrices);
 	dfo_anim::ComputeSkinMatrices(model->skeleton, worldMatrices, skinMatrices);
 
+	springSolver.Init(model->skeleton);
+	externalPoseActive = false;
+
 	cachedTimeSec = 0.0f;
 	poseDirty = false;
 	poseGeneration = 1;
@@ -709,9 +712,13 @@ int32_t DfoModelInstance::ResolveMaterial(uint32_t meshSlot, uint32_t surfIdx, i
 	return baseMaterial;
 }
 
-void DfoModelInstance::UpdatePose(float timeSec, float dtSec, bool snap)
+void DfoModelInstance::UpdatePose(float timeSec,
+                                  float dtSec,
+                                  bool snap,
+                                  const float* entityOrigin,
+                                  const float* entityAxis)
 {
-	if (!model)
+	if (!model || externalPoseActive)
 		return;
 	bool anyActiveLayer = false;
 	for (const AnimLayer& l : layers)
@@ -722,7 +729,8 @@ void DfoModelInstance::UpdatePose(float timeSec, float dtSec, bool snap)
 			break;
 		}
 	}
-	if (!poseDirty && !anyActiveLayer && std::fabs(timeSec - cachedTimeSec) <= 1e-6f)
+	const bool wantsSpring = (entityOrigin != nullptr && springSolver.HasChains() && dtSec > 0.0f);
+	if (!poseDirty && !anyActiveLayer && !wantsSpring && std::fabs(timeSec - cachedTimeSec) <= 1e-6f)
 		return;
 
 	std::vector<dfo_anim::BonePose> target;
@@ -772,12 +780,39 @@ void DfoModelInstance::UpdatePose(float timeSec, float dtSec, bool snap)
 	}
 
 	dfo_anim::ComputeWorldMatrices(model->skeleton, localPoses, worldMatrices);
+	if (entityOrigin != nullptr && springSolver.HasChains())
+	{
+		springSolver.Step(model->skeleton, worldMatrices, dtSec, entityOrigin, entityAxis, snap);
+	}
 	dfo_anim::ComputeSkinMatrices(model->skeleton, worldMatrices, skinMatrices);
 
 	cachedTimeSec = timeSec;
 	poseDirty = false;
 	++poseGeneration;
 	++boneEvalCount;
+}
+
+bool DfoModelInstance::ApplyWorldBoneMatrices(const dfo_anim::Mat3x4* world, size_t count)
+{
+	if (!model || !world || count != model->skeleton.BoneCount())
+		return false;
+	worldMatrices.assign(world, world + count);
+	dfo_anim::ComputeSkinMatrices(model->skeleton, worldMatrices, skinMatrices);
+	externalPoseActive = true;
+	poseDirty = false;
+	++poseGeneration;
+	++boneEvalCount;
+	return true;
+}
+
+void DfoModelInstance::ClearExternalPose()
+{
+	if (externalPoseActive)
+	{
+		externalPoseActive = false;
+		springSolver.ResetPose();
+		poseDirty = true;
+	}
 }
 
 bool DfoModelInstance::EvaluateSocket(const char* name, dfo_anim::Mat3x4& outWorld) const

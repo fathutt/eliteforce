@@ -28,6 +28,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 
 #include "dfo.h"
 #include "dfo_anim.h"
+#include "dfo_spring.h"
 #include "dfo_df3.h"
 
 #include <cstddef>
@@ -173,6 +174,11 @@ struct DfoModelInstance
 	// G2-01: Active skin gore decals.
 	std::vector<SkinGoreDecal> goreDecals;
 
+	// PHY-10: Client-side cosmetic spring/Verlet secondary bones (never serialized).
+	dfo_anim::SpringBoneSolver springSolver;
+	// PHY-04: Client-side cosmetic ragdoll external world-pose override (never serialized).
+	bool externalPoseActive = false;
+
 	bool Init(std::shared_ptr<const DfoModel> m);
 	void MarkPoseDirty() { poseDirty = true; }
 
@@ -189,11 +195,18 @@ struct DfoModelInstance
 	bool SetVariant(const char* variantName);
 	int32_t ResolveMaterial(uint32_t meshSlot, uint32_t surfIdx, int32_t baseMaterial) const;
 
-	// G2-03: Evaluate pose & bone cache if dirty or time advanced.
-	// When `snap` is false and blender already holds a pose with rateK > 0, a
-	// dtSec <= 0 re-evaluation (same tick) preserves the active crossfade instead
-	// of resetting it to `target`.
-	void UpdatePose(float timeSec, float dtSec, bool snap = false);
+	// G2-03 / PHY-10: Evaluate pose & bone cache if dirty or time advanced.
+	// Optional `entityOrigin` / `entityAxis` (9 floats) drive client-side spring/Verlet
+	// secondary bones (ltail/rtail & cloaks) without affecting server sim or savegames.
+	void UpdatePose(float timeSec,
+	                float dtSec,
+	                bool snap = false,
+	                const float* entityOrigin = nullptr,
+	                const float* entityAxis = nullptr);
+
+	// PHY-04: Apply external cosmetic world-space bone poses (ragdoll) directly to skinMatrices.
+	bool ApplyWorldBoneMatrices(const dfo_anim::Mat3x4* world, size_t count);
+	void ClearExternalPose();
 
 	// Evaluate a named PNTS attachment socket or skeleton bone in model space.
 	bool EvaluateSocket(const char* name, dfo_anim::Mat3x4& outWorld) const;

@@ -381,6 +381,10 @@ struct DfoG2Instance
 	int animIndex = 0;
 	int64_t lastEvalTimeUs = -1;
 	bool ragdollActive = false;
+	// PHY-10: client-only entity transform passed into spring/Verlet secondary bones.
+	float renderOrigin[3] = { 0.0f, 0.0f, 0.0f };
+	float renderAxis[9] = { 1, 0, 0,  0, 1, 0,  0, 0, 1 };
+	bool hasRenderTransform = false;
 };
 
 struct FramePoseEntry
@@ -666,9 +670,11 @@ void SortBoneAnimTracksParentFirst(DfoG2Instance* inst)
 	inst->rt.MarkPoseDirty();
 }
 
-void UpdateInstancePoseAtTime(DfoG2Instance* inst, int64_t currentTimeUs)
+void UpdateInstancePoseAtTime(DfoG2Instance* inst, int64_t currentTimeUs, bool applySpring = false)
 {
 	if (!inst || !inst->renderModel || !inst->renderModel->model)
+		return;
+	if (inst->rt.externalPoseActive)
 		return;
 	if (inst->lastEvalTimeUs >= 0 && currentTimeUs <= inst->lastEvalTimeUs && !inst->rt.poseDirty)
 		return;
@@ -755,7 +761,9 @@ void UpdateInstancePoseAtTime(DfoG2Instance* inst, int64_t currentTimeUs)
 			inst->rt.blender.rateK = 0.0f; // instant snap only when no layer wants blending
 	}
 
-	inst->rt.UpdatePose(curSec, dtSec, firstEval);
+	const float* springOrigin = (applySpring && inst->hasRenderTransform) ? inst->renderOrigin : nullptr;
+	const float* springAxis = (applySpring && inst->hasRenderTransform) ? inst->renderAxis : nullptr;
+	inst->rt.UpdatePose(curSec, dtSec, firstEval, springOrigin, springAxis);
 	if (currentTimeUs > inst->lastEvalTimeUs)
 		inst->lastEvalTimeUs = currentTimeUs;
 }
@@ -2223,7 +2231,11 @@ void R_DfoPrepareEntityPoses(const trRefdef_t* refdef)
 			DfoG2Instance* inst = EnsureInstance(&g2);
 			if (!inst || !inst->renderModel || !inst->renderModel->model)
 				continue;
-			const bool needsPose = (inst->lastEvalTimeUs < 0 || curTime > inst->lastEvalTimeUs || inst->rt.poseDirty);
+			VectorCopy(ent->e.origin, inst->renderOrigin);
+			std::memcpy(inst->renderAxis, ent->e.axis, sizeof(inst->renderAxis));
+			inst->hasRenderTransform = true;
+			const bool needsPose = !inst->rt.externalPoseActive &&
+				(inst->lastEvalTimeUs < 0 || curTime > inst->lastEvalTimeUs || inst->rt.poseDirty);
 			const bool needsGore = !inst->rt.goreDecals.empty();
 			if (needsPose || needsGore)
 				batch.push_back(inst);
@@ -2236,7 +2248,7 @@ void R_DfoPrepareEntityPoses(const trRefdef_t* refdef)
 	df3::dfo_jobs::DispatchPoseBatch(batch,
 									 [curTime, curSec](DfoG2Instance* inst)
 									 {
-										 UpdateInstancePoseAtTime(inst, curTime);
+										 UpdateInstancePoseAtTime(inst, curTime, true);
 										 inst->rt.PruneExpiredGore(curSec);
 									 });
 }
@@ -2276,7 +2288,10 @@ void R_AddDfoGhoulSurfaces(trRefEntity_t* ent, int entityNum)
 		DfoG2Instance* inst = EnsureInstance(&g2);
 		if (!inst)
 			continue;
-		UpdateInstancePoseAtTime(inst, curTime);
+		VectorCopy(ent->e.origin, inst->renderOrigin);
+		std::memcpy(inst->renderAxis, ent->e.axis, sizeof(inst->renderAxis));
+		inst->hasRenderTransform = true;
+		UpdateInstancePoseAtTime(inst, curTime, true);
 		inst->rt.PruneExpiredGore(DF3_UsToSecF(curTime));
 	}
 
