@@ -510,6 +510,7 @@ void G_ClientSpawnIdentityAndLoadout( gentity_t *ent, gentity_t *spawnPoint, Sav
 		client->ps.stats[STAT_WEAPONS] = ( 1 << WP_NONE );
 		client->ps.stats[STAT_WEAPONS] |= ( 1 << WP_BLASTER_PISTOL );
 		client->ps.inventory[INV_ELECTROBINOCULARS] = 1;
+		client->ps.stats[STAT_ITEMS] |= ( 1 << INV_ELECTROBINOCULARS );
 
 		if ( spawnPoint->spawnflags & 32 ) // STUN_BATON
 		{
@@ -551,6 +552,10 @@ void G_ClientSpawnIdentityAndLoadout( gentity_t *ent, gentity_t *spawnPoint, Sav
 	}
 
 	client->ps.stats[STAT_WEAPONS] = ( 1 << WP_NONE );
+
+	// ITM-02: unified binoculars/night-vision device available from start in both games.
+	client->ps.inventory[INV_ELECTROBINOCULARS] = 1;
+	client->ps.stats[STAT_ITEMS] |= ( 1 << INV_ELECTROBINOCULARS );
 
 	if ( spawnPoint->spawnflags & 32 ) // STUN_BATON
 	{

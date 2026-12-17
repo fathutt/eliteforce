@@ -27,6 +27,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // Shared gamecode: this file is compiled into BOTH games, and it is one file
 // rather than two copies. See claude/DF3-ARC03-Rule.md.
 #include "cgame/cg_local.h"
+#include "sim/g_battery_charge.h"
 #include "cgame/cg_media.h"	//just for cgs....
 #include "cgame/FxScheduler.h"
 #include "cgame/FxUtil.h"
@@ -106,6 +107,16 @@ void CG_ToggleBinoculars( void )
 			return;
 		}
 
+		// ITM-02: require >= 20% charge to activate from off (switching from night mode allowed while > 0).
+		if ( cg.zoomMode != 3 && !DF3_BatteryCanActivate( cg.snap->ps.batteryCharge ) )
+		{
+			return;
+		}
+		if ( cg.snap->ps.batteryCharge <= 0 )
+		{
+			return;
+		}
+
 		cg.zoomMode = 1;
 		cg.zoomLocked = qfalse;
 
@@ -162,6 +173,16 @@ void CG_ToggleLAGoggles( void )
 		if ( cg.snap->ps.viewEntity || ( cg_entities[cg.snap->ps.clientNum].currentState.eFlags & EF_LOCKED_TO_WEAPON ) )
 		{
 			// can't zoom when you have a viewEntity or in an emplaced gun
+			return;
+		}
+
+		// ITM-02: require >= 20% charge to activate from off (switching from day mode allowed while > 0).
+		if ( cg.zoomMode != 1 && !DF3_BatteryCanActivate( cg.snap->ps.batteryCharge ) )
+		{
+			return;
+		}
+		if ( cg.snap->ps.batteryCharge <= 0 )
+		{
 			return;
 		}
 

@@ -810,18 +810,8 @@ void misc_model_cargo_die( gentity_t *self, gentity_t *inflictor, gentity_t *att
 		}
 	}
 
-	if (( flags & DROP_BATTERIES ))
-	{
-		batteries = FindItem( "item_battery" );
-
-		if ( batteries )
-		{
-			temp[0] = org[0] + Q_flrand(-1.0f, 1.0f) * 8 + 16;
-			temp[1] = org[1] + Q_flrand(-1.0f, 1.0f) * 8 - 16;
-
-			LaunchItem( batteries, temp, vec3_origin, nullptr );
-		}
-	}
+	// ITM-02: DROP_BATTERIES removed (optics self-recharge without battery pickups).
+	(void)batteries;
 }
 
 //---------------------------------------------
@@ -855,10 +845,7 @@ void SP_misc_model_cargo_small( gentity_t *ent )
 		RegisterItem( FindItem( "item_bacta" ));
 	}
 
-	if (( ent->spawnflags & DROP_BATTERIES ))
-	{
-		RegisterItem( FindItem( "item_battery" ));
-	}
+	// ITM-02: DROP_BATTERIES removed; skip item_battery precache.
 
 	G_SpawnInt( "health", "25", &ent->health );
 

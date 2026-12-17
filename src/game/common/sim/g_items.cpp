@@ -211,43 +211,17 @@ int Pickup_Ammo (gentity_t *ent, gentity_t *other)
 //======================================================================
 void Add_Batteries( gentity_t *ent, int *count )
 {
-	if ( ent->client && ent->client->ps.batteryCharge < MAX_BATTERIES && *count )
-	{
-		if ( *count + ent->client->ps.batteryCharge > MAX_BATTERIES )
-		{
-			// steal what we need, then leave the rest for later
-			*count -= ( MAX_BATTERIES - ent->client->ps.batteryCharge );
-			ent->client->ps.batteryCharge = MAX_BATTERIES;
-		}
-		else
-		{
-			// just drain all of the batteries
-			ent->client->ps.batteryCharge += *count;
-			*count = 0;
-		}
-
-		G_AddEvent( ent, EV_BATTERIES_CHARGED, 0 );
-	}
+	// ITM-02: external batteries removed; optics self-recharge on DF2 timings.
+	(void)ent;
+	(void)count;
 }
 
 //-------------------------------------------------------
 int Pickup_Battery( gentity_t *ent, gentity_t *other )
 {
-	int	quantity;
-
-	if ( ent->count )
-	{
-		quantity = ent->count;
-	}
-	else
-	{
-		quantity = ent->item->quantity;
-	}
-
-	// There may be some left over in quantity if the player is close to full, but with pickup items, this amount will just be lost
-	Add_Batteries( other, &quantity );
-
-	return 30;
+	(void)ent;
+	(void)other;
+	return 0;
 }
 
 //======================================================================
@@ -1351,6 +1325,14 @@ be on an entity that hasn't spawned yet.
 ============
 */
 void G_SpawnItem (gentity_t *ent, gitem_t *item) {
+	// ITM-02: suppress map-placed batteries and standalone LA goggles pickups.
+	if ( item && ( item->giType == IT_BATTERY ||
+		( item->giType == IT_HOLDABLE && item->giTag == INV_LIGHTAMP_GOGGLES ) ) )
+	{
+		G_FreeEntity( ent );
+		return;
+	}
+
 	G_SpawnFloat( "random", "0", &ent->random );
 	G_SpawnFloat( "wait", "0", &ent->wait );
 

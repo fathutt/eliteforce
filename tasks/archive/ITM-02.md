@@ -1,10 +1,11 @@
 ---
 id: "ITM-02"
 title: "Единое устройство бинокль/ночь с самозарядкой по числам DF2 (без батарей)"
-status: pending
+status: completed
 effort: m
 tags: ["itm", "игра"]
 phase: "m07-physics-play"
+completed_at: 2026-12-17
 ---
 
 ## Задача
@@ -29,3 +30,4 @@ phase: "m07-physics-play"
 - РЕВЬЮ 23.09, ПРИНЯТО ВЛАДЕЛЬЦЕМ 24.09: вердикт «переформулировать», уверенность высокая. ОСНОВАНИЕ: Решение владельца 21.09, суть верна, дублей нет (ITM-01 — отдельная самозарядка). Но колонка ФАЙЛ снята по дереву 9fd13872, ДО REPO-01, и вся на старых путях games/... ПРАВКА: Только пути в ФАЙЛ: src/game/common/cgame/cg_consolecmds.cpp, src/game/{jo,ja}/game/g_cmds.cpp, g_main.cpp, bg_public.h, g_client.cpp, src/game/common/game/g_itemLoad.cpp. Формулировку не менять.
 - ФАЙЛ 24.09 по ревью 23.09: было «games/shared/cgame/cg_consolecmds.cpp, games/jo/game/g_cmds.cpp, games/ja/game/g_cmds.cpp, games/jo/game/g_main.cpp, games/ja/game/g_main.cpp, games/jo/game/bg_public.h, games/ja/game/bg_public.h, games/jo/game/g_client.cpp, games/ja/game/g_client.cpp, games/shared/game/g_itemLoad.cpp»
 - 08.12 (СЛОВО ВЛАДЕЛЬЦА 08.12 (ревью M-задач)): влита ITM-01 (единый M и один бамп сейва), сняты закрытые блокеры ARC-03/DET-09, обновлены пути.
+- 17.12: бинокль и очки ночного видения объединены в единое устройство INV_ELECTROBINOCULARS со старта в обеих играх (алиас use_lightamp_goggles сохранён, шейдеры laGoggles* регистрируются вместе с биноклем); введена детерминированная микросекундная самозарядка по числам DF2 (src/game/common/sim/g_battery_charge.h: 30с день / 15с ночь 2x / 4с пауза / 20с зарядка / 20% порог включения, автовыключение на 0%); убраны батареи, Gonk-зарядка, дропы DROP_BATTERIES и спавн item_battery/item_la_goggles; бамп DF3_SAVE_FORMAT_VERSION 43->44 + battery_charge_test.

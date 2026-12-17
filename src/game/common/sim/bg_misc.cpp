@@ -447,12 +447,8 @@ qboolean	BG_CanItemBeGrabbed( const entityState_t *ent, const playerState_t *ps 
 		return qtrue;
 
 	case IT_BATTERY:
-		// don't pick up if already at max
-		if ( ps->batteryCharge >= MAX_BATTERIES )
-		{
-			return qfalse;
-		}
-		return qtrue;
+		// ITM-02: battery pickups disabled (unified optics self-recharge).
+		return qfalse;
 
 	case IT_HOLOCRON:
 		// pretty lame but for now you can always pick these up

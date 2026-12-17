@@ -347,6 +347,7 @@ void G_CapturePlayerTransition( void )
 	state.weapon = ps.weapon;
 	state.weaponstate = ps.weaponstate;
 	state.batteryCharge = ps.batteryCharge;
+	state.batteryChargeSub = ps.batteryChargeSub;
 	VectorCopy( ps.viewangles, state.viewangles );
 
 	state.forcePowersKnown = ps.forcePowersKnown;

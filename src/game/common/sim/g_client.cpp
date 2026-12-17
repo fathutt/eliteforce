@@ -652,6 +652,8 @@ void G_RestorePlayerFromPrevLevel( gentity_t *ent )
 	client->ps.weapon = state.weapon;
 	client->ps.weaponstate = state.weaponstate;
 	client->ps.batteryCharge = state.batteryCharge;
+	client->ps.batteryChargeSub = state.batteryChargeSub;
+	client->ps.batteryRechargeTime = 0;
 	VectorCopy( state.viewangles, client->ps.viewangles );
 
 	client->ps.forcePowersKnown = state.forcePowersKnown;
@@ -708,6 +710,11 @@ void G_RestorePlayerFromPrevLevel( gentity_t *ent )
 	{
 		client->ps.inventory[i] = state.inventory[i];
 	}
+	// ITM-02: unified binoculars/night-vision device always owned; no separate goggles slot.
+	client->ps.inventory[INV_ELECTROBINOCULARS] = 1;
+	client->ps.inventory[INV_LIGHTAMP_GOGGLES] = 0;
+	client->ps.stats[STAT_ITEMS] |= ( 1 << INV_ELECTROBINOCULARS );
+	client->ps.stats[STAT_ITEMS] &= ~( 1 << INV_LIGHTAMP_GOGGLES );
 	for ( int i = 0; i < NUM_FORCE_POWERS; i++ )
 	{
 		client->ps.forcePowerLevel[i] = state.forcePowerLevel[i];
@@ -1785,7 +1792,9 @@ qboolean ClientSpawn(gentity_t *ent, SavedGameJustLoaded_e eSavedGameJustLoaded 
 		ent->client->dismemberProbWaist = 0;
 		ent->client->dismemberProbLegs = 0;
 
-		ent->client->ps.batteryCharge = 2500;
+		ent->client->ps.batteryCharge = MAX_BATTERIES;
+		ent->client->ps.batteryChargeSub = 0;
+		ent->client->ps.batteryRechargeTime = 0;
 
 		VectorCopy( spawn_origin, client->ps.origin );
 		VectorCopy( spawn_origin, ent->currentOrigin );

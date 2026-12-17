@@ -1406,6 +1406,8 @@ public:
 	int			weaponstate;
 
 	int			batteryCharge;
+	int			batteryChargeSub;
+	int64_t		batteryRechargeTime;
 
 	vec3_t		viewangles;		// for fixed views
 	float		legsYaw;		// actual legs forward facing
@@ -1713,6 +1715,8 @@ public:
 		saved_game.write<int32_t>(weapon);
 		saved_game.write<int32_t>(weaponstate);
 		saved_game.write<int32_t>(batteryCharge);
+		saved_game.write<int32_t>(batteryChargeSub);
+		saved_game.write<int64_t>(batteryRechargeTime);
 		saved_game.write<float>(viewangles);
 		saved_game.write<float>(legsYaw);
 		saved_game.write<int32_t>(viewheight);
@@ -1849,6 +1853,8 @@ public:
 		saved_game.read<int32_t>(weapon);
 		saved_game.read<int32_t>(weaponstate);
 		saved_game.read<int32_t>(batteryCharge);
+		saved_game.read<int32_t>(batteryChargeSub);
+		saved_game.read<int64_t>(batteryRechargeTime);
 		saved_game.read<float>(viewangles);
 		saved_game.read<float>(legsYaw);
 		saved_game.read<int32_t>(viewheight);

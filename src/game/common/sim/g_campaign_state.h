@@ -30,6 +30,7 @@ struct df3CampaignPlayerState_t
 	int32_t		weapon;
 	int32_t		weaponstate;
 	int32_t		batteryCharge;
+	int32_t		batteryChargeSub;
 	vec3_t		viewangles;
 
 	int32_t		forcePowersKnown;
@@ -59,6 +60,7 @@ struct df3CampaignPlayerState_t
 		saved_game.write<int32_t>( weapon );
 		saved_game.write<int32_t>( weaponstate );
 		saved_game.write<int32_t>( batteryCharge );
+		saved_game.write<int32_t>( batteryChargeSub );
 		saved_game.write<float>( viewangles );
 
 		saved_game.write<int32_t>( forcePowersKnown );
@@ -89,6 +91,7 @@ struct df3CampaignPlayerState_t
 		saved_game.read<int32_t>( weapon );
 		saved_game.read<int32_t>( weaponstate );
 		saved_game.read<int32_t>( batteryCharge );
+		saved_game.read<int32_t>( batteryChargeSub );
 		saved_game.read<float>( viewangles );
 
 		saved_game.read<int32_t>( forcePowersKnown );

@@ -655,13 +655,18 @@ void CG_RegisterItemVisuals( int itemNum ) {
 			break;
 
 		case INV_ELECTROBINOCULARS:
-			// Binocular interface
+			// Binocular interface + unified night-vision mode shaders (ITM-02)
 			cgs.media.binocularCircle		= cgi_R_RegisterShader( "gfx/2d/binCircle" );
 			cgs.media.binocularMask			= cgi_R_RegisterShader( "gfx/2d/binMask" );
 			cgs.media.binocularArrow		= cgi_R_RegisterShader( "gfx/2d/binSideArrow" );
 			cgs.media.binocularTri			= cgi_R_RegisterShader( "gfx/2d/binTopTri" );
 			cgs.media.binocularStatic		= cgi_R_RegisterShader( "gfx/2d/binocularWindow" );
 			cgs.media.binocularOverlay		= cgi_R_RegisterShader( "gfx/2d/binocularNumOverlay" );
+			cgs.media.laGogglesStatic		= cgi_R_RegisterShader( "gfx/2d/lagogglesWindow" );
+			cgs.media.laGogglesMask			= cgi_R_RegisterShader( "gfx/2d/amp_mask" );
+			cgs.media.laGogglesSideBit		= cgi_R_RegisterShader( "gfx/2d/side_bit" );
+			cgs.media.laGogglesBracket		= cgi_R_RegisterShader( "gfx/2d/bracket" );
+			cgs.media.laGogglesArrow		= cgi_R_RegisterShader( "gfx/2d/bracket2" );
 			break;
 
 		case INV_LIGHTAMP_GOGGLES:

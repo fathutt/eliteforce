@@ -487,27 +487,7 @@ void NPC_SetMiscDefaultData( gentity_t *ent )
 		break;
 
 	case TEAM_NEUTRAL:
-
-		if ( Q_stricmp( ent->NPC_type, "gonk" ) == 0 )
-		{
-			// I guess we generically make them player usable
-			ent->svFlags |= SVF_PLAYER_USABLE;
-
-			// Not even sure if we want to give different levels of batteries?  ...Or even that these are the values we'd want to use.
-			switch ( g_spskill->integer )
-			{
-			case 0:	//	EASY
-				ent->client->ps.batteryCharge = MAX_BATTERIES * 0.8f;
-				break;
-			case 1:	//	MEDIUM
-				ent->client->ps.batteryCharge = MAX_BATTERIES * 0.75f;
-				break;
-			default :
-			case 2:	//	HARD
-				ent->client->ps.batteryCharge = MAX_BATTERIES * 0.5f;
-				break;
-			}
-		}
+		// ITM-02: Gonk droids no longer act as external battery chargers.
 		break;
 
 	case TEAM_ENEMY:

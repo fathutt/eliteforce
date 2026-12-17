@@ -32,6 +32,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "sim/objectives.h"
 #include "cgame/cg_local.h"	// yeah I know this is naughty, but we're shipping soon...
 #include "sim/game_defs.h"
+#include "sim/g_battery_charge.h"
 #include "sim/g_game_hooks.h"
 
 //rww - RAGDOLL_BEGIN
@@ -2209,18 +2210,20 @@ void G_RunFrame( int64_t levelTime ) {
 		//The player
 		if ( i == 0 )
 		{
-			// decay batteries if the goggles are active
-			if ( cg.zoomMode == 1 && ent->client->ps.batteryCharge > 0 )
+			// ITM-02: DF2 self-recharging optics (30s day / 15s night / 4s pause / 20s recharge).
+			const int64_t dtUs = level.time - level.previousTime;
+			if ( DF3_BatteryTick( ent->client->ps.batteryCharge,
+								  ent->client->ps.batteryChargeSub,
+								  ent->client->ps.batteryRechargeTime,
+								  cg.zoomMode,
+								  level.time,
+								  dtUs ) )
 			{
-				ent->client->ps.batteryCharge--;
-			}
-			else if ( cg.zoomMode == 3 && ent->client->ps.batteryCharge > 0 )
-			{
-				ent->client->ps.batteryCharge -= 2;
-
-				if ( ent->client->ps.batteryCharge < 0 )
+				cg.zoomMode = 0;
+				cg.zoomTime = cg.time;
+				if ( cg.weaponSelect == WP_NONE && ( ent->client->ps.stats[STAT_WEAPONS] & ( 1 << WP_SABER ) ) )
 				{
-					ent->client->ps.batteryCharge = 0;
+					cg.weaponSelect = WP_SABER;
 				}
 			}
 

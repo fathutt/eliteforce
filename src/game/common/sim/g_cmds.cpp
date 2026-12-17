@@ -201,6 +201,8 @@ void G_Give( gentity_t *ent, const char *name, const char *args, int argc )
 			ent->client->ps.batteryCharge = Com_Clampi( 0, MAX_BATTERIES, atoi( args ) );
 		else
 			ent->client->ps.batteryCharge = MAX_BATTERIES;
+		ent->client->ps.batteryChargeSub = 0;
+		ent->client->ps.batteryRechargeTime = 0;
 
 		if (!give_all)
 			return;
@@ -208,12 +210,12 @@ void G_Give( gentity_t *ent, const char *name, const char *args, int argc )
 
 	if ( give_all || !Q_stricmp( name, "inventory" ) )
 	{
-		ent->client->ps.stats[STAT_ITEMS] = (1 << (INV_MAX)) - ( 1 << INV_ELECTROBINOCULARS );
+		ent->client->ps.stats[STAT_ITEMS] = ( (1 << (INV_MAX)) - ( 1 << INV_ELECTROBINOCULARS ) ) & ~( 1 << INV_LIGHTAMP_GOGGLES );
 
 		ent->client->ps.inventory[INV_ELECTROBINOCULARS] = 1;
 		ent->client->ps.inventory[INV_BACTA_CANISTER] = 5;
 		ent->client->ps.inventory[INV_SEEKER] = 5;
-		ent->client->ps.inventory[INV_LIGHTAMP_GOGGLES] = 1;
+		ent->client->ps.inventory[INV_LIGHTAMP_GOGGLES] = 0;
 		ent->client->ps.inventory[INV_SENTRY] = 5;
 		ent->client->ps.inventory[INV_GOODIE_KEY] = 5;
 		ent->client->ps.inventory[INV_SECURITY_KEY] = 5;
@@ -947,7 +949,8 @@ void Cmd_UseGoggles_f(gentity_t *ent)
 		return;
 	}
 
-	if ( ent->client && ent->client->ps.inventory[INV_LIGHTAMP_GOGGLES] > 0 )
+	// ITM-02: use_lightamp_goggles alias switches the unified binoculars device into night mode.
+	if ( ent->client && ent->client->ps.inventory[INV_ELECTROBINOCULARS] > 0 )
 	{
 		G_AddEvent( ent, EV_USE_INV_LIGHTAMP_GOGGLES, 0 );
 	}

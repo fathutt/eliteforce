@@ -3221,6 +3221,12 @@ static void Q3_SetItem (int entID, const char *item_name)
 	inv = GetIDForString( INVTable, item_name );
 
 
+	if ( inv == INV_LIGHTAMP_GOGGLES )
+	{
+		// ITM-02: redirect legacy LA goggles grants to the unified binoculars slot.
+		inv = INV_ELECTROBINOCULARS;
+	}
+
 	gitem_t *item = FindItemForInventory(inv);
 	RegisterItem( item );	//make sure the item is cached in case this runs at startup
 
@@ -3229,7 +3235,7 @@ static void Q3_SetItem (int entID, const char *item_name)
 
 	self->client->ps.stats[STAT_ITEMS] |= (1<<item->giTag);
 
-	if( (inv == INV_ELECTROBINOCULARS) || (inv == INV_LIGHTAMP_GOGGLES) )
+	if( inv == INV_ELECTROBINOCULARS )
 	{
 		self->client->ps.inventory[inv] = 1;
 		return;

@@ -4,15 +4,15 @@
 # the recipe that computes the digest changed and --algorithm-change
 # says so. See ALGORITHM in that file.
 #
-version 43
-digest e77b0823ff2eb008517fa8abd93c71339b8f58a4f2b591ec78402f1a68e8208b
+version 44
+digest 18185b021873927bbe3166f64c4a3e63a16c8ef4b715929246f7618e59ddde40
 algorithm per-game-v6
 #
 # Per file, so that a failure can say WHAT moved.
 file src/core/cm_load.cpp fbfb67c566f438b7b54c1b6629c38d7c9c4054e157c5cf4c27b13c49b47ed3b8
 file src/core/dfo_g2_types.h 9f16d8e8763dabe81362a738d90609eb0ba4c7860262305e0cb56128372cdbe6
 file src/core/i_saved_game.h 087057c8848919937a9666b0316497f697c01f030c8abccf1236056eb77fe0f2
-file src/core/q_shared.h 0b91ff837fbe07e9e7076feccdf47a38e2680f4e8492a9c4162438a6af284186
+file src/core/q_shared.h 6c5397bf9383d5e04c0a7c107a48d6736e7f98cc8a52522a86db051491c5387a
 file src/core/qfiles.h 0e43576ae057c29f53b82c94fed7c03f74b7bfbadf82e102a98afcf613911eb3
 file src/core/saved_game.cpp d4caedbb369fc25e1685b1f76bcb61c3258d0620006f05c064ca7002b16b4da9
 file src/core/saved_game.h 087057c8848919937a9666b0316497f697c01f030c8abccf1236056eb77fe0f2
@@ -29,7 +29,7 @@ file src/game/common/sim/anim_events.h 36d61bab0ab75006853ab3dca1f30a48f7712244b
 file src/game/common/sim/anim_numbers.h 6ace3c5025f870be54bbb48a6d2c9506eb6857e26c2566ae1ed0d32ece86a97d
 file src/game/common/sim/b_public.h fd8e39a894832bf6c2e69ba0a8a663e31e503b70710a6508f434aeaead300632
 file src/game/common/sim/bg_public.h 02dd265e37700014e1062e31b61bb3016eb6310cd15cabe21638e5490ac8fd50
-file src/game/common/sim/g_campaign_state.h 84f8e69515ea15ca83587d2e7c4861be75de7f1e0b542dde047c4869c51552eb
+file src/game/common/sim/g_campaign_state.h 4a104220c58026412b43fc3b64f5acfd9b9eddc1ddb6e660354808e94ac11b6e
 file src/game/common/sim/g_functions.h 68f720608c9aa49baddc6a2bb7597a5c71a49ff23a53d848292c859870dafe0a
 file src/game/common/sim/g_local.h 5d64e19083bfea5714e826252555282eabf352202586da6d98d526dad93860a9
 file src/game/common/sim/g_main.cpp 504711098431f885d8f40cc85fb565658765395fbf3d80ab9fce18fae72de90b
