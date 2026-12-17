@@ -39,6 +39,8 @@ enum class FrameResourceRole : uint8_t
 	BloomMip3,
 	BloomMip4,
 	Tonemap,        // intermediate tone-mapped frame target
+	SmaaEdges,      // full-res R8G8_UNORM SMAA edge buffer (FX-06)
+	SmaaWeights,    // full-res R8G8B8A8_UNORM SMAA blend weights (FX-06)
 	Count
 };
 
@@ -134,6 +136,12 @@ inline bool BuildCanonicalFrameGraph(Graph& g, std::array<ResourceHandle, kFrame
 		bloom[i] = g.createTexture("bloom_mip_" + std::to_string(i), bd, true);
 	}
 	const ResourceHandle tonemapImg = g.createTexture("tonemap", hdrDesc, true);
+	TextureDesc smaaEdgeDesc = hdrDesc;
+	smaaEdgeDesc.format = VK_FORMAT_R8G8_UNORM;
+	const ResourceHandle smaaEdges = g.createTexture("smaa_edges", smaaEdgeDesc, true);
+	TextureDesc smaaWeightDesc = hdrDesc;
+	smaaWeightDesc.format = VK_FORMAT_R8G8B8A8_UNORM;
+	const ResourceHandle smaaWeights = g.createTexture("smaa_weights", smaaWeightDesc, true);
 
 	outRoleHandles[static_cast<size_t>(FrameResourceRole::SceneCopy)] = sceneCopy;
 	outRoleHandles[static_cast<size_t>(FrameResourceRole::Refraction)] = refraction;
@@ -145,6 +153,8 @@ inline bool BuildCanonicalFrameGraph(Graph& g, std::array<ResourceHandle, kFrame
 	outRoleHandles[static_cast<size_t>(FrameResourceRole::BloomMip3)] = bloom[3];
 	outRoleHandles[static_cast<size_t>(FrameResourceRole::BloomMip4)] = bloom[4];
 	outRoleHandles[static_cast<size_t>(FrameResourceRole::Tonemap)] = tonemapImg;
+	outRoleHandles[static_cast<size_t>(FrameResourceRole::SmaaEdges)] = smaaEdges;
+	outRoleHandles[static_cast<size_t>(FrameResourceRole::SmaaWeights)] = smaaWeights;
 
 	// 1. Shadow map atlas fill
 	const PassHandle pShadow = g.addPass("shadow_fill", PassKind::Graphics);
@@ -243,6 +253,20 @@ inline bool BuildCanonicalFrameGraph(Graph& g, std::array<ResourceHandle, kFrame
 	const PassHandle pTonemapCopy = g.addPass("tonemap_copy", PassKind::Graphics);
 	g.read(pTonemapCopy, tonemapImg, kFragment, kShaderRead, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
 	g.write(pTonemapCopy, sceneColor, kColorOut, kColorWrite, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+
+	// 8b. Spatial SMAA 1x (FX-06): edge -> weights -> neighborhood blend
+	const PassHandle pSmaaEdge = g.addPass("smaa_edge", PassKind::Graphics);
+	g.read(pSmaaEdge, tonemapImg, kFragment, kShaderRead, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+	g.write(pSmaaEdge, smaaEdges, kColorOut, kColorWrite, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+
+	const PassHandle pSmaaWeights = g.addPass("smaa_weights", PassKind::Graphics);
+	g.read(pSmaaWeights, smaaEdges, kFragment, kShaderRead, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+	g.write(pSmaaWeights, smaaWeights, kColorOut, kColorWrite, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+
+	const PassHandle pSmaaBlend = g.addPass("smaa_blend", PassKind::Graphics);
+	g.read(pSmaaBlend, tonemapImg, kFragment, kShaderRead, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+	g.read(pSmaaBlend, smaaWeights, kFragment, kShaderRead, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+	g.write(pSmaaBlend, sceneColor, kColorOut, kColorWrite, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
 
 	// 9. Capture + Present
 	const PassHandle pCapture = g.addPass("capture", PassKind::Graphics);

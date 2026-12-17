@@ -24,6 +24,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "tr_local.h"
 #include "tr_underwater.h"
 #include "tr_motion_blur.h"
+#include "tr_smaa_lut.h"
 #include "rg_execute.h"
 #include "vk_device_pick.h"
 #include "vk_draw_state.h"
@@ -49,6 +50,9 @@ static float s_dofBokehPush[4];
 static df3::underwater::PushData s_underwaterPush;
 static df3::motion_blur::History s_motionBlurHistory;
 static df3::motion_blur::PushData s_motionBlurPush;
+static float s_smaaEdgePush[4];
+static float s_smaaWeightPush[4];
+static float s_smaaBlendPush[4];
 
 // MIG-01: Resolve .dfm LiquidParams matching viewContents from loaded map shaders,
 // falling back to the canonical dfm::DefaultLiquidParams preset.
@@ -184,6 +188,7 @@ enum : uint32_t {
 	kPostForceSight = 1u << 5,
 	kPostUnderwater = 1u << 6,
 	kPostMotionBlur = 1u << 7,
+	kPostSmaa       = 1u << 8,
 };
 
 // RG-28: Single unified post-process rg::Graph combining DoF (3 passes),
@@ -236,6 +241,9 @@ private:
 		kPassTonemapMeasure,
 		kPassTonemapCurve,
 		kPassTonemapCopy,
+		kPassSmaaEdge,
+		kPassSmaaWeights,
+		kPassSmaaBlend,
 	};
 
 	struct PassCtx {
@@ -246,7 +254,7 @@ private:
 		uint32_t pipeIdx;
 	};
 
-	static constexpr uint32_t kMaxPostPasses = 24;
+	static constexpr uint32_t kMaxPostPasses = 32;
 
 	bool stale( uint32_t mask ) const
 	{
@@ -276,7 +284,10 @@ private:
 		if ( ( mask & kPostMeasure ) && m_lumImg != vk.tonemap.lum_image ) {
 			return true;
 		}
-		if ( ( mask & ( kPostTonemap | kPostUnderwater | kPostMotionBlur ) ) && m_tonemapImg != vk.tonemap.image ) {
+		if ( ( mask & ( kPostTonemap | kPostUnderwater | kPostMotionBlur | kPostSmaa ) ) && m_tonemapImg != vk.tonemap.image ) {
+			return true;
+		}
+		if ( ( mask & kPostSmaa ) && ( m_smaaEdgesImg != vk.smaa.edges_image || m_smaaWeightsImg != vk.smaa.weights_image ) ) {
 			return true;
 		}
 		return false;
@@ -498,6 +509,57 @@ private:
 			vkCmdEndRendering( cmd );
 			vk_gpu_zone_end();
 			break;
+
+		case kPassSmaaEdge:
+			vk_gpu_zone_begin( VKZ_POST );
+			vk_begin_color_pass( cmd, vk.smaa.edges_image_view,
+				(uint32_t)glConfig.vidWidth, (uint32_t)glConfig.vidHeight, false );
+			vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.smaa_edge_pipeline );
+			vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
+				vk.pipeline_layout_post_process, 0, 1, &vk.tonemap.descriptor, 0, NULL );
+			vkCmdPushConstants( cmd, vk.pipeline_layout_post_process,
+				VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( s_smaaEdgePush ), s_smaaEdgePush );
+			vkCmdDraw( cmd, 4, 1, 0, 0 );
+			vkCmdEndRendering( cmd );
+			vk_gpu_zone_end();
+			break;
+
+		case kPassSmaaWeights:
+			vk_gpu_zone_begin( VKZ_POST );
+			vk_begin_color_pass( cmd, vk.smaa.weights_image_view,
+				(uint32_t)glConfig.vidWidth, (uint32_t)glConfig.vidHeight, false );
+			{
+				VkDescriptorSet sets[3] = {
+					vk.smaa.edges_descriptor,
+					tr.smaaAreaImage->descriptor_set,
+					tr.smaaSearchImage->descriptor_set
+				};
+				vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.smaa_weights_pipeline );
+				vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
+					vk.pipeline_layout_blend, 0, 3, sets, 0, NULL );
+				vkCmdPushConstants( cmd, vk.pipeline_layout_blend,
+					VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( s_smaaWeightPush ), s_smaaWeightPush );
+				vkCmdDraw( cmd, 4, 1, 0, 0 );
+			}
+			vkCmdEndRendering( cmd );
+			vk_gpu_zone_end();
+			break;
+
+		case kPassSmaaBlend:
+			vk_gpu_zone_begin( VKZ_POST );
+			vk_begin_scene_composite_pass( cmd );
+			{
+				VkDescriptorSet sets[2] = { vk.tonemap.descriptor, vk.smaa.weights_descriptor };
+				vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.smaa_blend_pipeline );
+				vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
+					vk.pipeline_layout_blend, 0, 2, sets, 0, NULL );
+				vkCmdPushConstants( cmd, vk.pipeline_layout_blend,
+					VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( s_smaaBlendPush ), s_smaaBlendPush );
+				vkCmdDraw( cmd, 4, 1, 0, 0 );
+			}
+			vkCmdEndRendering( cmd );
+			vk_gpu_zone_end();
+			break;
 		}
 	}
 
@@ -519,6 +581,8 @@ private:
 		m_sceneDepthImg = vk.scene_depth_image;
 		m_lumImg = vk.tonemap.lum_image;
 		m_tonemapImg = vk.tonemap.image;
+		m_smaaEdgesImg = vk.smaa.edges_image;
+		m_smaaWeightsImg = vk.smaa.weights_image;
 
 		m_mipW[0] = MAX( 1u, m_capW / 2u );
 		m_mipH[0] = MAX( 1u, m_capH / 2u );
@@ -593,13 +657,29 @@ private:
 		rg::ResourceHandle hHdrStats = rg::kInvalidHandle;
 		rg::ResourceHandle hLum = rg::kInvalidHandle;
 		rg::ResourceHandle hTonemap = rg::kInvalidHandle;
-		if ( mask & ( kPostTonemap | kPostUnderwater | kPostMotionBlur ) ) {
+		if ( mask & ( kPostTonemap | kPostUnderwater | kPostMotionBlur | kPostSmaa ) ) {
 			rg::TextureDesc tDesc{};
 			tDesc.width = m_vidW;
 			tDesc.height = m_vidH;
 			tDesc.format = m_colorFormat;
 			tDesc.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
 			hTonemap = g.importTexture( "tone map", tDesc, VK_IMAGE_LAYOUT_UNDEFINED,
+				VK_ISLAND_SRC_STAGES, VK_ISLAND_SRC_ACCESS );
+		}
+		rg::ResourceHandle hSmaaEdges = rg::kInvalidHandle;
+		rg::ResourceHandle hSmaaWeights = rg::kInvalidHandle;
+		if ( mask & kPostSmaa ) {
+			rg::TextureDesc eDesc{};
+			eDesc.width = m_vidW;
+			eDesc.height = m_vidH;
+			eDesc.format = VK_FORMAT_R8G8_UNORM;
+			eDesc.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+			hSmaaEdges = g.importTexture( "smaa edges", eDesc, VK_IMAGE_LAYOUT_UNDEFINED,
+				VK_ISLAND_SRC_STAGES, VK_ISLAND_SRC_ACCESS );
+
+			rg::TextureDesc wDesc = eDesc;
+			wDesc.format = VK_FORMAT_R8G8B8A8_UNORM;
+			hSmaaWeights = g.importTexture( "smaa weights", wDesc, VK_IMAGE_LAYOUT_UNDEFINED,
 				VK_ISLAND_SRC_STAGES, VK_ISLAND_SRC_ACCESS );
 		}
 
@@ -750,17 +830,37 @@ private:
 			m_ctx[pCount++] = PassCtx{ this, kPassTonemapMeasure, 0, 0, 0 };
 		}
 
-		// 5. Tone mapping: curve -> copy back to scene
-		if ( mask & kPostTonemap ) {
+		// 5. Tone mapping & optional spatial SMAA 1x (FX-06).
+		// When SMAA is active, it reads the post-tonemap frame directly from hTonemap
+		// and neighborhood-blends straight back to hScene, replacing kPassTonemapCopy.
+		if ( mask & ( kPostTonemap | kPostSmaa ) ) {
 			passes[pCount] = g.addPass( "tone map curve" );
 			g.read( passes[pCount], hScene, fragment, sampled, readLayout );
 			g.write( passes[pCount], hTonemap, colorOut, colorWrite, attachLayout );
 			m_ctx[pCount++] = PassCtx{ this, kPassTonemapCurve, 0, 0, 0 };
 
-			passes[pCount] = g.addPass( "tone map copy" );
-			g.read( passes[pCount], hTonemap, fragment, sampled, readLayout );
-			writeScene( passes[pCount] );
-			m_ctx[pCount++] = PassCtx{ this, kPassTonemapCopy, 0, 0, 0 };
+			if ( mask & kPostSmaa ) {
+				passes[pCount] = g.addPass( "smaa edge" );
+				g.read( passes[pCount], hTonemap, fragment, sampled, readLayout );
+				g.write( passes[pCount], hSmaaEdges, colorOut, colorWrite, attachLayout );
+				m_ctx[pCount++] = PassCtx{ this, kPassSmaaEdge, 0, 0, 0 };
+
+				passes[pCount] = g.addPass( "smaa weights" );
+				g.read( passes[pCount], hSmaaEdges, fragment, sampled, readLayout );
+				g.write( passes[pCount], hSmaaWeights, colorOut, colorWrite, attachLayout );
+				m_ctx[pCount++] = PassCtx{ this, kPassSmaaWeights, 0, 0, 0 };
+
+				passes[pCount] = g.addPass( "smaa blend" );
+				g.read( passes[pCount], hTonemap, fragment, sampled, readLayout );
+				g.read( passes[pCount], hSmaaWeights, fragment, sampled, readLayout );
+				writeScene( passes[pCount] );
+				m_ctx[pCount++] = PassCtx{ this, kPassSmaaBlend, 0, 0, 0 };
+			} else {
+				passes[pCount] = g.addPass( "tone map copy" );
+				g.read( passes[pCount], hTonemap, fragment, sampled, readLayout );
+				writeScene( passes[pCount] );
+				m_ctx[pCount++] = PassCtx{ this, kPassTonemapCopy, 0, 0, 0 };
+			}
 		}
 
 		g.exportTexture( hScene, fragment, sampled, readLayout );
@@ -802,6 +902,10 @@ private:
 		if ( hTonemap != rg::kInvalidHandle ) {
 			m_exec.bindImage( hTonemap, m_tonemapImg, VK_IMAGE_ASPECT_COLOR_BIT );
 		}
+		if ( hSmaaEdges != rg::kInvalidHandle ) {
+			m_exec.bindImage( hSmaaEdges, m_smaaEdgesImg, VK_IMAGE_ASPECT_COLOR_BIT );
+			m_exec.bindImage( hSmaaWeights, m_smaaWeightsImg, VK_IMAGE_ASPECT_COLOR_BIT );
+		}
 		for ( uint32_t p = 0; p < pCount; p++ ) {
 			m_exec.setPass( passes[p], recordPass, &m_ctx[p] );
 		}
@@ -829,6 +933,8 @@ private:
 	uint32_t		m_mipH[VK_NUM_BLOOM_MIPS] {};
 	VkImage			m_lumImg = VK_NULL_HANDLE;
 	VkImage			m_tonemapImg = VK_NULL_HANDLE;
+	VkImage			m_smaaEdgesImg = VK_NULL_HANDLE;
+	VkImage			m_smaaWeightsImg = VK_NULL_HANDLE;
 	bool			m_built = false;
 	bool			m_ok = false;
 	bool			m_saidRun = false;
@@ -1490,14 +1596,32 @@ qboolean vk_run_post_process( qboolean reopenFor2D )
 
 	const qboolean wantTonemap = ( r_toneMap->integer != 0 ) ? qtrue : qfalse;
 	const qboolean wantLAGoggles = ( backEnd.refdef.rdflags & RDF_doLAGoggles ) ? qtrue : qfalse;
-	if ( vk.tonemapActive && ( wantTonemap || wantLAGoggles ) && !backEnd.doneTonemap ) {
+	const qboolean wantSmaa = ( r_smaa && r_smaa->integer != 0 && vk.smaaActive && vk.tonemapActive
+		&& vk.smaa_edge_pipeline != VK_NULL_HANDLE && vk.smaa_weights_pipeline != VK_NULL_HANDLE
+		&& vk.smaa_blend_pipeline != VK_NULL_HANDLE
+		&& tr.smaaAreaImage != NULL && tr.smaaSearchImage != NULL ) ? qtrue : qfalse;
+	if ( vk.tonemapActive && ( wantTonemap || wantLAGoggles || wantSmaa ) && !backEnd.doneTonemap ) {
 		if ( wantTonemap && r_autoExposure->integer && vk.tonemap.lum_image != VK_NULL_HANDLE ) {
 			mask |= kPostMeasure;
 		}
 		s_tonemapExposure = wantTonemap
 			? ( vk.tonemap.exposure * (float)( 1 << tr.overbrightBits ) )
 			: 1.0f;
-		mask |= kPostTonemap;
+		if ( wantTonemap || wantLAGoggles ) {
+			mask |= kPostTonemap;
+		}
+		if ( wantSmaa ) {
+			const float invW = 1.0f / (float)MAX( 1, glConfig.vidWidth );
+			const float invH = 1.0f / (float)MAX( 1, glConfig.vidHeight );
+			const df3::smaa::QualityParams qp = df3::smaa::GetQualityParams( r_smaa_quality ? r_smaa_quality->integer : 2 );
+			s_smaaEdgePush[0] = invW;   s_smaaEdgePush[1] = invH;
+			s_smaaEdgePush[2] = qp.threshold; s_smaaEdgePush[3] = 0.0f;
+			s_smaaWeightPush[0] = invW; s_smaaWeightPush[1] = invH;
+			s_smaaWeightPush[2] = qp.maxSearchSteps; s_smaaWeightPush[3] = qp.cornerRounding;
+			s_smaaBlendPush[0] = invW;  s_smaaBlendPush[1] = invH;
+			s_smaaBlendPush[2] = 0.0f;  s_smaaBlendPush[3] = 0.0f;
+			mask |= kPostSmaa;
+		}
 	}
 
 	if ( mask == 0u ) {
@@ -1526,7 +1650,7 @@ qboolean vk_run_post_process( qboolean reopenFor2D )
 			backEnd.doneHdrStats = qtrue;
 			vk.tonemap.stats_pending[vk.cmd_index] = qtrue;
 		}
-		if ( mask & kPostTonemap ) {
+		if ( mask & ( kPostTonemap | kPostSmaa ) ) {
 			if ( wantTonemap ) {
 				backEnd.doneOverbright = qtrue;
 			}

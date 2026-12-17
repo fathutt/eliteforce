@@ -22,6 +22,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "tr_local.h"
+#include "tr_smaa_lut.h"
 #include "asset/dfm.h"
 #include <vector>
 
@@ -3744,6 +3745,21 @@ static void R_CreateBuiltinImages( void ) {
 
 	Com_Memset(data, 0, sizeof(data));
 	tr.blackImage = R_CreateImage("*black", (byte*)data, 8, 8, IMGFLAG_NONE, 0, 0);
+
+	// FX-06: Analytical SMAA 1x Area (80x80) and Search (16x16) linear RGBA8 LUTs.
+	{
+		const imgFlags_t lutFlags = (imgFlags_t)( IMGFLAG_LINEAR | IMGFLAG_CLAMPTOEDGE
+			| IMGFLAG_NO_COMPRESSION | IMGFLAG_NOLIGHTSCALE | IMGFLAG_NOSCALE );
+		std::vector<uint8_t> areaRgba( df3::smaa::kAreaWidth * df3::smaa::kAreaHeight * 4 );
+		df3::smaa::BuildAreaLutRgba8( areaRgba.data() );
+		tr.smaaAreaImage = R_CreateImage( "*smaaAreaLut", areaRgba.data(),
+			df3::smaa::kAreaWidth, df3::smaa::kAreaHeight, lutFlags, 0, 0 );
+
+		std::vector<uint8_t> searchRgba( df3::smaa::kSearchWidth * df3::smaa::kSearchHeight * 4 );
+		df3::smaa::BuildSearchLutRgba8( searchRgba.data() );
+		tr.smaaSearchImage = R_CreateImage( "*smaaSearchLut", searchRgba.data(),
+			df3::smaa::kSearchWidth, df3::smaa::kSearchHeight, lutFlags, 0, 0 );
+	}
 
 	// with overbright bits active, we need an image which is some fraction of full color,
 	// for default lightmaps, etc

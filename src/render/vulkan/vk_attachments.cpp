@@ -512,6 +512,21 @@ void vk_create_attachments( void )
         // FX-03: half-res disc bokeh DoF buffers, aliased via frame rg::Graph lifetimes
         // whenever resolved scene depth is available so r_dof can toggle live in cutscenes.
         vk.dofActive = qfalse;
+
+    // smaa (FX-06)
+    if ( vk.smaa.edges_image != VK_NULL_HANDLE ) {
+        vkDestroyImage( vk.device, vk.smaa.edges_image, NULL );
+        vkDestroyImageView( vk.device, vk.smaa.edges_image_view, NULL );
+        vk.smaa.edges_image = VK_NULL_HANDLE;
+        vk.smaa.edges_image_view = VK_NULL_HANDLE;
+    }
+    if ( vk.smaa.weights_image != VK_NULL_HANDLE ) {
+        vkDestroyImage( vk.device, vk.smaa.weights_image, NULL );
+        vkDestroyImageView( vk.device, vk.smaa.weights_image_view, NULL );
+        vk.smaa.weights_image = VK_NULL_HANDLE;
+        vk.smaa.weights_image_view = VK_NULL_HANDLE;
+    }
+    vk.smaaActive = qfalse;
         if ( vk.softParticlesActive ) {
             vk.dof.width = MAX( 1u, (uint32_t)glConfig.vidWidth / 2u );
             vk.dof.height = MAX( 1u, (uint32_t)glConfig.vidHeight / 2u );
@@ -527,6 +542,24 @@ void vk_create_attachments( void )
                 &vk.dof.bokeh_image, &vk.dof.bokeh_image_view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, qfalse, 0 );
             s_role = rg::FrameResourceRole::Persistent;
             vk.dofActive = qtrue;
+        }
+
+        // FX-06: spatial SMAA 1x edges + blend weights, aliased via frame rg::Graph lifetimes
+        // whenever the tonemap scratch target exists so r_smaa can toggle live.
+        vk.smaaActive = qfalse;
+        if ( vk.tonemapActive ) {
+            s_role = rg::FrameResourceRole::SmaaEdges;
+            create_color_attachment( glConfig.vidWidth, glConfig.vidHeight, VK_SAMPLE_COUNT_1_BIT,
+                VK_FORMAT_R8G8_UNORM,
+                VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
+                &vk.smaa.edges_image, &vk.smaa.edges_image_view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, qfalse, 0 );
+            s_role = rg::FrameResourceRole::SmaaWeights;
+            create_color_attachment( glConfig.vidWidth, glConfig.vidHeight, VK_SAMPLE_COUNT_1_BIT,
+                VK_FORMAT_R8G8B8A8_UNORM,
+                VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
+                &vk.smaa.weights_image, &vk.smaa.weights_image_view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, qfalse, 0 );
+            s_role = rg::FrameResourceRole::Persistent;
+            vk.smaaActive = qtrue;
         }
 
         // The scene, on its way to one pixel. Transfer both ways because every
@@ -763,6 +796,14 @@ void vk_create_attachments( void )
         VK_SET_OBJECT_NAME( vk.dof.bokeh_image, "dof bokeh attachment", VK_DEBUG_REPORT_OBJECT_TYPE_IMAGE_EXT );
         VK_SET_OBJECT_NAME( vk.dof.bokeh_image_view, "dof bokeh attachment", VK_DEBUG_REPORT_OBJECT_TYPE_IMAGE_VIEW_EXT );
     }
+    if ( vk.smaa.edges_image != VK_NULL_HANDLE ) {
+        VK_SET_OBJECT_NAME( vk.smaa.edges_image, "smaa edges attachment", VK_DEBUG_REPORT_OBJECT_TYPE_IMAGE_EXT );
+        VK_SET_OBJECT_NAME( vk.smaa.edges_image_view, "smaa edges attachment", VK_DEBUG_REPORT_OBJECT_TYPE_IMAGE_VIEW_EXT );
+    }
+    if ( vk.smaa.weights_image != VK_NULL_HANDLE ) {
+        VK_SET_OBJECT_NAME( vk.smaa.weights_image, "smaa weights attachment", VK_DEBUG_REPORT_OBJECT_TYPE_IMAGE_EXT );
+        VK_SET_OBJECT_NAME( vk.smaa.weights_image_view, "smaa weights attachment", VK_DEBUG_REPORT_OBJECT_TYPE_IMAGE_VIEW_EXT );
+    }
 
     for ( i = 0; i < ARRAY_LEN(vk.bloom_image); i++ )
     {
@@ -944,6 +985,21 @@ void vk_destroy_attachments( void )
         vk.dof.bokeh_image_view = VK_NULL_HANDLE;
     }
     vk.dofActive = qfalse;
+
+    // smaa (FX-06)
+    if ( vk.smaa.edges_image != VK_NULL_HANDLE ) {
+        vkDestroyImage( vk.device, vk.smaa.edges_image, NULL );
+        vkDestroyImageView( vk.device, vk.smaa.edges_image_view, NULL );
+        vk.smaa.edges_image = VK_NULL_HANDLE;
+        vk.smaa.edges_image_view = VK_NULL_HANDLE;
+    }
+    if ( vk.smaa.weights_image != VK_NULL_HANDLE ) {
+        vkDestroyImage( vk.device, vk.smaa.weights_image, NULL );
+        vkDestroyImageView( vk.device, vk.smaa.weights_image_view, NULL );
+        vk.smaa.weights_image = VK_NULL_HANDLE;
+        vk.smaa.weights_image_view = VK_NULL_HANDLE;
+    }
+    vk.smaaActive = qfalse;
 
     // bloom
     if (vk.bloom_image[0]) {

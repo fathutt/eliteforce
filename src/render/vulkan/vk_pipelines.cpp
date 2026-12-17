@@ -155,7 +155,7 @@ void vk_create_descriptor_layout( void )
         uint32_t i, maxSets;
 
         pool_size[0].type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-        pool_size[0].descriptorCount = MAX_DRAWIMAGES + 1 + 1 + 1 + ( VK_NUM_BLUR_PASSES * 4 ) + 1 + 1; // +1 MIG-07 stencil_sample_descriptor
+        pool_size[0].descriptorCount = MAX_DRAWIMAGES + 1 + 1 + 1 + ( VK_NUM_BLUR_PASSES * 4 ) + 1 + 1 + 2; // +1 MIG-07 stencil, +2 FX-06 SMAA
 
         // The scene-depth, scene-colour, sky-cube, shadow and AO bindings live on
         // the uniform set (VK_DESC_UNIFORM_SAMPLER_COUNT = 5); binding 12 is a
@@ -1707,6 +1707,33 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
             pipeline_name = "motion blur post-process pipeline";
             blend = qfalse;
             break;
+        case 20: // FX-06: SMAA 1x luma edge detection
+            pipeline = &vk.smaa_edge_pipeline;
+            fs_module = vk.shaders.smaa_edge_fs;
+            dynamic_format = VK_FORMAT_R8G8_UNORM;
+            layout = vk.pipeline_layout_post_process;
+            samples = VK_SAMPLE_COUNT_1_BIT;
+            pipeline_name = "smaa edge detection pipeline";
+            blend = qfalse;
+            break;
+        case 21: // FX-06: SMAA 1x blending weights
+            pipeline = &vk.smaa_weights_pipeline;
+            fs_module = vk.shaders.smaa_weights_fs;
+            dynamic_format = VK_FORMAT_R8G8B8A8_UNORM;
+            layout = vk.pipeline_layout_blend;
+            samples = VK_SAMPLE_COUNT_1_BIT;
+            pipeline_name = "smaa blend weights pipeline";
+            blend = qfalse;
+            break;
+        case 22: // FX-06: SMAA 1x neighborhood blend directly onto scene
+            pipeline = &vk.smaa_blend_pipeline;
+            fs_module = vk.shaders.smaa_blend_fs;
+            dynamic_scene = qtrue;
+            layout = vk.pipeline_layout_blend;
+            samples = (VkSampleCountFlagBits)vkSamples;
+            pipeline_name = "smaa neighborhood blend pipeline";
+            blend = qfalse;
+            break;
         case 6: // depth resolve
             pipeline = &vk.depth_resolve_pipeline;
             // The one shader in the renderer that knows whether multisampling
@@ -2938,6 +2965,12 @@ void vk_update_post_process_pipelines( void )
         vk_create_post_process_pipeline( 16, glConfig.vidWidth, glConfig.vidHeight );
     }
 
+    if ( vk.smaaActive ) {
+        vk_create_post_process_pipeline( 20, glConfig.vidWidth, glConfig.vidHeight );
+        vk_create_post_process_pipeline( 21, glConfig.vidWidth, glConfig.vidHeight );
+        vk_create_post_process_pipeline( 22, glConfig.vidWidth, glConfig.vidHeight );
+    }
+
     if ( vk.aoActive ) {
         vk_create_post_process_pipeline( 10, glConfig.vidWidth, glConfig.vidHeight );
         vk_create_post_process_pipeline( 12, glConfig.vidWidth, glConfig.vidHeight );
@@ -3031,6 +3064,19 @@ void vk_destroy_pipelines( qboolean reset )
     if ( vk.motion_blur_pipeline != VK_NULL_HANDLE ) {
         vkDestroyPipeline( vk.device, vk.motion_blur_pipeline, NULL );
         vk.motion_blur_pipeline = VK_NULL_HANDLE;
+    }
+
+    if ( vk.smaa_edge_pipeline != VK_NULL_HANDLE ) {
+        vkDestroyPipeline( vk.device, vk.smaa_edge_pipeline, NULL );
+        vk.smaa_edge_pipeline = VK_NULL_HANDLE;
+    }
+    if ( vk.smaa_weights_pipeline != VK_NULL_HANDLE ) {
+        vkDestroyPipeline( vk.device, vk.smaa_weights_pipeline, NULL );
+        vk.smaa_weights_pipeline = VK_NULL_HANDLE;
+    }
+    if ( vk.smaa_blend_pipeline != VK_NULL_HANDLE ) {
+        vkDestroyPipeline( vk.device, vk.smaa_blend_pipeline, NULL );
+        vk.smaa_blend_pipeline = VK_NULL_HANDLE;
     }
 
     if ( vk.ao_pipeline != VK_NULL_HANDLE ) {

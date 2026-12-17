@@ -11460,10 +11460,11 @@ fi
 # that says "it worked" without saying how close it came is a ceiling nobody
 # notices approaching - and this one was reached from below, by two cvars.
 if [ "${DF3_SMOKE_ALLTARGETS:-0}" = "1" ]; then
-    # Twenty-five since FX-08 (5-mip bloom), FX-03 (+2 DoF) and RG-29 (-10
-    # dynamic glow attachments). The number is spelled out here on purpose, so
-    # that changing the ceiling is a change somebody has to make twice.
-    require 'attachment(s), the pool holds 25'
+    # Twenty-seven since FX-08 (5-mip bloom), FX-03 (+2 DoF), RG-29 (-10
+    # dynamic glow attachments) and FX-06 (+2 SMAA edges/weights). The number
+    # is spelled out here on purpose, so that changing the ceiling is a change
+    # somebody has to make twice.
+    require 'attachment(s), the pool holds 27'
 fi
 
 # A DOCUMENT REACHED THE FRAME.

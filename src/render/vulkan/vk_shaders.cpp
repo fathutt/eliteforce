@@ -161,6 +161,9 @@ static bool vk_load_all_shader_modules( const ShaderPak &pak, bool fatalOnError 
 	LOAD_NAMED( vk.shaders.dof_composite_fs, dof_composite_frag_spv, "dof composite fragment module" );
 	LOAD_NAMED( vk.shaders.underwater_fs, underwater_frag_spv, "underwater post-process fragment module" );
 	LOAD_NAMED( vk.shaders.motion_blur_fs, motion_blur_frag_spv, "motion blur post-process fragment module" );
+	LOAD_NAMED( vk.shaders.smaa_edge_fs, smaa_edge_frag_spv, "smaa edge detection fragment module" );
+	LOAD_NAMED( vk.shaders.smaa_weights_fs, smaa_weights_frag_spv, "smaa blend weights fragment module" );
+	LOAD_NAMED( vk.shaders.smaa_blend_fs, smaa_blend_frag_spv, "smaa neighborhood blend fragment module" );
 
 	LOAD_NAMED( vk.shaders.gamma_fs, gamma_frag_spv, "gamma post-processing fragment module" );
 	LOAD_NAMED( vk.shaders.tonemap_fs, tonemap_frag_spv, nullptr );
@@ -267,6 +270,9 @@ static void vk_destroy_shader_module_set( VkShaderSet &set )
 	destroy_if_valid( set.dof_composite_fs );
 	destroy_if_valid( set.underwater_fs );
 	destroy_if_valid( set.motion_blur_fs );
+	destroy_if_valid( set.smaa_edge_fs );
+	destroy_if_valid( set.smaa_weights_fs );
+	destroy_if_valid( set.smaa_blend_fs );
 	destroy_if_valid( set.gamma_vs );
 	destroy_if_valid( set.gamma_fs );
 	destroy_if_valid( set.tonemap_fs );

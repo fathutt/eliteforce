@@ -1785,6 +1785,8 @@ typedef struct trGlobals_s {
 	image_t					*dlightImage;	// inverse-square highlight for dlights
 	image_t					*crosshairImage;	// a filled disc, generated; see R_CreateCrosshairImage
 	image_t					*whiteImage;		// full of 0xff
+	image_t					*smaaAreaImage;		// FX-06: 80x80 analytical SMAA area LUT
+	image_t					*smaaSearchImage;	// FX-06: 16x16 analytical SMAA search LUT
 
 	// The water surface, as two bands of one sea. See tools/watergen and the
 	// note over R_LoadWaterImages: these are the field the liquid shader used to
@@ -2172,6 +2174,8 @@ extern cvar_t	*r_aoSteps;
 extern cvar_t	*r_aoHalf;
 extern cvar_t	*r_dof;
 extern cvar_t	*r_motionBlur;
+extern cvar_t	*r_smaa;
+extern cvar_t	*r_smaa_quality;
 extern cvar_t	*r_aoHalfRes;			// compute the term at half the width and height
 extern cvar_t	*r_aoDebug;
 extern cvar_t	*r_shadowMap;			// fill the map from each dynamic light

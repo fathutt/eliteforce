@@ -259,6 +259,8 @@ cvar_t	*r_aoSteps;
 cvar_t	*r_aoHalf;
 cvar_t	*r_dof;
 cvar_t	*r_motionBlur;
+cvar_t	*r_smaa;
+cvar_t	*r_smaa_quality;
 cvar_t	*r_aoDebug;
 cvar_t	*r_shadowMap;
 cvar_t	*r_shadowMapDebug;
@@ -1147,6 +1149,12 @@ void R_Register( void )
 		// FX-04: cheap camera-only motion blur via depth reprojection (off by default).
 		{ &r_motionBlur, "r_motionBlur", "0", CVAR_ARCHIVE_ND,
 			"camera-only motion blur strength (0 off, 0.5-1.0 subtle, max 1.5)", 0.0f, 1.5f, qfalse },
+
+		// FX-06: spatial SMAA 1x post-process anti-aliasing (no temporal accumulation).
+		{ &r_smaa, "r_smaa", "0", CVAR_ARCHIVE_ND,
+			"enable spatial SMAA 1x anti-aliasing (0 off, 1 on)", 0, 1, qtrue },
+		{ &r_smaa_quality, "r_smaa_quality", "2", CVAR_ARCHIVE_ND,
+			"SMAA 1x quality preset: 0 low, 1 medium, 2 high, 3 ultra", 0, 3, qtrue },
 
 		// AT HALF THE WIDTH AND HALF THE HEIGHT, which is a quarter of the
 		// work, and on by default.

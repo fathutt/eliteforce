@@ -923,13 +923,31 @@ void vk_update_attachment_descriptors( void ) {
 			info.sampler = vk_find_sampler( &sd );
 		}
 
-		// tone map. The blit sampler, because this is a full-screen quad landing
-		// on the pixels it came from: one texel in, one texel out.
+		// tone map (GL_LINEAR: exact 1:1 on texel centers for copy, required for SMAA bilinear blend).
 		if ( vk.tonemapActive )
 		{
+			Vk_Sampler_Def lin = sd;
+			lin.gl_mag_filter = lin.gl_min_filter = GL_LINEAR;
+			lin.max_lod_1_0 = qfalse;
+			lin.noAnisotropy = qtrue;
+			info.sampler = vk_find_sampler( &lin );
+
 			info.imageView = vk.tonemap.image_view;
 			desc.dstSet = vk.tonemap.descriptor;
 			vkUpdateDescriptorSets( vk.device, 1, &desc, 0, NULL );
+
+			if ( vk.smaaActive && vk.smaa.edges_image_view != VK_NULL_HANDLE && vk.smaa.weights_image_view != VK_NULL_HANDLE )
+			{
+				info.imageView = vk.smaa.edges_image_view;
+				desc.dstSet = vk.smaa.edges_descriptor;
+				vkUpdateDescriptorSets( vk.device, 1, &desc, 0, NULL );
+
+				info.imageView = vk.smaa.weights_image_view;
+				desc.dstSet = vk.smaa.weights_descriptor;
+				vkUpdateDescriptorSets( vk.device, 1, &desc, 0, NULL );
+			}
+
+			info.sampler = vk_find_sampler( &sd );
 		}
 
 		// screenmap
@@ -1108,6 +1126,8 @@ void vk_init_descriptors( void ) {
 		VK_CHECK( vkAllocateDescriptorSets( vk.device, &alloc, &vk.tonemap.descriptor ) );
 		VK_CHECK( vkAllocateDescriptorSets( vk.device, &alloc, &vk.dof.coc_descriptor ) );
 		VK_CHECK( vkAllocateDescriptorSets( vk.device, &alloc, &vk.dof.bokeh_descriptor ) );
+		VK_CHECK( vkAllocateDescriptorSets( vk.device, &alloc, &vk.smaa.edges_descriptor ) );
+		VK_CHECK( vkAllocateDescriptorSets( vk.device, &alloc, &vk.smaa.weights_descriptor ) );
 
 		// bloom images - ALLOCATED WHETHER OR NOT IT IS ON, for the reason
 		// spelled out about dynamic glow directly below.

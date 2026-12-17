@@ -297,6 +297,7 @@ constexpr VkAccessFlags2 VK_ISLAND_SRC_ACCESS =
 #define MAX_ATTACHMENTS_IN_POOL			( \
 	VK_NUM_BLOOM_MIPS +				/* bloom: 5-mip CoD:AW downsample/upsample pyramid (FX-08) */ \
 	2 +									/* dof: half-res CoC and disc bokeh buffers (FX-03) */ \
+	2 +									/* smaa: edges and blend weights buffers (FX-06) */ \
 	2 +									/* cubemap colour and depth */ \
 	1 +									/* brdf lookup table */ \
 	2 +									/* tone map target and its luminance chain */ \
@@ -1112,6 +1113,17 @@ typedef struct {
 	} dof;
 	qboolean		dofActive;
 
+	// FX-06: spatial SMAA 1x full-res edges + blend weights (aliased via vk_frame_plan).
+	struct {
+		VkImage			edges_image;
+		VkImageView		edges_image_view;
+		VkDescriptorSet	edges_descriptor;
+		VkImage			weights_image;
+		VkImageView		weights_image_view;
+		VkDescriptorSet	weights_descriptor;
+	} smaa;
+	qboolean		smaaActive;
+
 #ifdef VK_PBR_BRDFLUT
 	VkImage			brdflut_image;
 	VkImageView		brdflut_image_view;
@@ -1414,6 +1426,9 @@ typedef struct {
 	VkPipeline dof_coc_pipeline;
 	VkPipeline dof_bokeh_pipeline;
 	VkPipeline dof_composite_pipeline;
+	VkPipeline smaa_edge_pipeline;
+	VkPipeline smaa_weights_pipeline;
+	VkPipeline smaa_blend_pipeline;
 	VkPipeline capture_pipeline;
 #ifdef VK_PBR_BRDFLUT
 	VkPipeline brdflut_pipeline;
@@ -1526,6 +1541,9 @@ typedef struct {
 		VkShaderModule forcesight_fs[2];	// MIG-07: [0] single-sample, [1] multisampled
 		VkShaderModule underwater_fs;		// MIG-01: fullscreen underwater post-pass
 		VkShaderModule motion_blur_fs;		// FX-04: camera-only motion blur post-pass
+		VkShaderModule smaa_edge_fs;		// FX-06: SMAA 1x edge detection
+		VkShaderModule smaa_weights_fs;		// FX-06: SMAA 1x blend weights
+		VkShaderModule smaa_blend_fs;		// FX-06: SMAA 1x neighborhood blend
 		VkShaderModule liquid_vs;
 		VkShaderModule liquid_fs;
 	} shaders;
