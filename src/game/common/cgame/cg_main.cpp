@@ -1105,7 +1105,6 @@ void CG_RegisterClientRenderInfo(clientInfo_t *ci, renderInfo_t *ri)
 //	and any shader, model, or sound
 //	files an effect may use.
 //-------------------------------------
-extern void CG_InitGlass( void );
 #include "cgame/cg_physics_debris.h"
 extern void	cgi_R_WorldEffectCommand( const char *command );
 
@@ -1140,8 +1139,6 @@ static void CG_RegisterEffects( void )
 		cgi_R_WorldEffectCommand( effectName );
 	}
 
-	// Set up the glass effects mini-system.
-	CG_InitGlass();
 	// PHY-12 / MIG-11: client-side Jolt physics debris & glass shard world.
 	CG_PhysicsDebris_Init( cgs.mapname );
 
@@ -1439,8 +1436,6 @@ static void CG_RegisterGraphics( void ) {
 	}
 */
 	cgs.media.rageRecShader = cgi_R_RegisterShaderNoMip("gfx/mp/f_icon_ragerec");
-	//etc.
-	cgi_R_RegisterShader( "gfx/misc/test_crackle" );	//CG_DoGlassQuad
 
 	// wall marks
 	cgs.media.scavMarkShader				= cgi_R_RegisterShader( "gfx/damage/burnmark4" );
