@@ -5,7 +5,6 @@ status: pending
 effort: m
 tags: ["mig", "миграция"]
 phase: "m06-fx-atmo"
-dependencies: ["MIG-04"]
 ---
 
 ## Задача

@@ -902,51 +902,9 @@ typedef enum
 	WHL_UNDER
 } waterHeightLevel_t;
 
-// !!!!!!! loadsave affecting struct !!!!!!!
-typedef struct saberTrail_s
-{
-	// Actual trail stuff
-	int			inAction;	// controls whether should we even consider starting one
-	int64_t	duration;	// how long each trail seg stays in existence (usec)
-	int64_t	lastTime;	// time a saber segment was last stored (usec)
-	vec3_t	base;
-	vec3_t	tip;
-
-	// Marks stuff
-	qboolean	haveOldPos[2];
-	vec3_t		oldPos[2];
-	vec3_t		oldNormal[2];	// store this in case we don't have a connect-the-dots situation
-							//	..then we'll need the normal to project a mark blob onto the impact point
-
-
-	void sg_export(
-		df3::SavedGameHelper& saved_game) const
-	{
-		saved_game.write<int32_t>(inAction);
-		saved_game.write<int64_t>(duration);
-		saved_game.write<int64_t>(lastTime);
-		saved_game.write<float>(base);
-		saved_game.write<float>(tip);
-		saved_game.write<int32_t>(haveOldPos);
-		saved_game.write<float>(oldPos);
-		saved_game.write<float>(oldNormal);
-	}
-
-	void sg_import(
-		df3::SavedGameHelper& saved_game)
-	{
-		saved_game.read<int32_t>(inAction);
-		saved_game.read<int64_t>(duration);
-		saved_game.read<int64_t>(lastTime);
-		saved_game.read<float>(base);
-		saved_game.read<float>(tip);
-		saved_game.read<int32_t>(haveOldPos);
-		saved_game.read<float>(oldPos);
-		saved_game.read<float>(oldNormal);
-	}
-} saberTrail_t;
-
-#define MAX_SABER_TRAIL_SEGS 8
+// MIG-04: Render-only saber trail positions/wall-marks live in client-side
+// df3::SaberTrailStore (cg_saber_trail.h); bladeInfo_t keeps only the gameplay
+// trail activation flag and duration written by sim.
 
 // !!!!!!!!!!!!! loadsave affecting struct !!!!!!!!!!!!!!!
 typedef struct bladeInfo_s
@@ -961,16 +919,17 @@ typedef struct bladeInfo_s
 	vec3_t		muzzlePointOld;
 	vec3_t		muzzleDir;
 	vec3_t		muzzleDirOld;
-	saberTrail_t	trail;
+	int			trailActive;
+	int64_t		trailDuration;
 	void		ActivateTrail ( int64_t duration )
 				{
-					trail.inAction = qtrue;
-					trail.duration = duration;
+					trailActive = qtrue;
+					trailDuration = duration;
 				};
 	void		DeactivateTrail ( int64_t duration )
 				{
-					trail.inAction = qfalse;
-					trail.duration = duration;
+					trailActive = qfalse;
+					trailDuration = duration;
 				};
 
 
@@ -987,7 +946,8 @@ typedef struct bladeInfo_s
 		saved_game.write<float>(muzzlePointOld);
 		saved_game.write<float>(muzzleDir);
 		saved_game.write<float>(muzzleDirOld);
-		saved_game.write<>(trail);
+		saved_game.write<int32_t>(trailActive);
+		saved_game.write<int64_t>(trailDuration);
 	}
 
 	void sg_import(
@@ -1003,7 +963,8 @@ typedef struct bladeInfo_s
 		saved_game.read<float>(muzzlePointOld);
 		saved_game.read<float>(muzzleDir);
 		saved_game.read<float>(muzzleDirOld);
-		saved_game.read<>(trail);
+		saved_game.read<int32_t>(trailActive);
+		saved_game.read<int64_t>(trailDuration);
 	}
 } bladeInfo_t;
 

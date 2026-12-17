@@ -73,11 +73,6 @@ static inline void CG_ClearGameAnimCache( void )
 {
 }
 
-static inline saberTrail_t *CG_GetBladeTrail( gclient_t *client, int saberNum, int bladeNum )
-{
-	return &client->ps.saber[saberNum].blade[bladeNum].trail;
-}
-
 // Academy's bolted effects are authored with matrix column 0 in axis[1] and
 // column 1 in axis[0]. Outcast's copy swaps them back to match its .efx files.
 static inline void CG_BoltAxisFromMatrix( const mdxaBone_t &boltMatrix, vec3_t axis[3] )

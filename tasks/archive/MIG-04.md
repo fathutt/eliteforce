@@ -1,10 +1,11 @@
 ---
 id: "MIG-04"
 title: "Вынести saberTrail_t из playerState_t/сейва в клиентский ring-buffer"
-status: pending
+status: completed
 effort: s
 tags: ["mig", "миграция"]
 phase: "m06-fx-atmo"
+completed_at: 2026-12-17
 ---
 
 ## Задача
@@ -19,3 +20,4 @@ phase: "m06-fx-atmo"
 - СВЕРКА 27.08 по дереву cd9d076: ЖИВА. ДОКАЗАТЕЛЬСТВО: games/ja/cgame/cg_players.cpp:6938 "if ( cg.time > saberTrail->lastTime + 2 && saberTrail->inAction ) // 2ms" и :6978 "CTrail *fx = new CTrail;"; состояние трейла лежит в playerState — cg_players.cpp:6925 "saberTrail_t *saberTrail = &client->ps.saber[saberNum].blade[bladeNum].trail;", code/qcommon/q_shared.h:905,922. В reType есть только RT_SABER_GLOW (tr_types.h:119), отдельного RT_SABER нет.
 - РЕВЬЮ 23.09, ПРИНЯТО ВЛАДЕЛЬЦЕМ 24.09: вердикт «актуальна», уверенность высокая. ОСНОВАНИЕ: Живо: new CTrail каждые 2 мс, saberTrail_t в playerState (то есть в сейве — по AST-15 его можно менять), RT_SABER нет. Блокер MIG-06 открыт.
 - 08.12 (СЛОВО ВЛАДЕЛЬЦА 08.12: «9. по остальному ок»): снят лишний блокер MIG-06; разбито на MIG-04 (S, вынос saberTrail_t) -> MIG-19 (M, RT_SABER и снос RT_SABER_GLOW).
+- 17.12: saberTrail_t удалён из playerState_t::saber[].blade[], gclient_t и сейва (DF3_SAVE_FORMAT_VERSION 36->37); per-2ms new CTrail заменён клиентским кольцевым буфером df3::SaberTrailRing / SaberTrailStore в cg_saber_trail.h (+ saber_trail_test).

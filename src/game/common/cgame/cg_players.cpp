@@ -25,6 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #define	CG_PLAYERS_CPP
 #include "cgame/cg_media.h"
+#include "cgame/cg_saber_trail.h"
 #include "cgame/FxScheduler.h"
 #include "core/dfo_g2_types.h"
 #include "sim/anims.h"
@@ -48,6 +49,14 @@ static int CG_VoiceRung( int entityNum )
 		return 0;
 	}
 	return gi.VoiceRung( entityNum, DF3_UsToMs( g_entities[entityNum].voiceEndTime - level.time ) );
+}
+
+// MIG-04: Client-side ring-buffer store for saber trails and wall-mark tracking.
+static df3::SaberTrailStore s_saberTrails;
+
+void CG_ClearSaberTrails( void )
+{
+	s_saberTrails.Clear();
 }
 
 // Which way a head nods on a louder syllable: from the entity and the moment,
@@ -6685,8 +6694,8 @@ Ghoul2 Insert End
 							}
 						}
 						// All I need is a bool to mark whether I have a previous point to work with.
-						//....come up with something better..
-						if ( client->ps.saber[saberNum].blade[bladeNum].trail.haveOldPos[i] )
+						df3::SaberTrailRing &trailRing = s_saberTrails.Get( cent->currentState.number, saberNum, bladeNum );
+						if ( trailRing.haveOldPos[i] )
 						{
 							if ( trace.entityNum == ENTITYNUM_WORLD || (cg_entities[trace.entityNum].currentState.eFlags & EF_PERMANENT) || cg_entities[trace.entityNum].currentState.eType == ET_TERRAIN )
 							{//only put marks on architecture
@@ -6694,7 +6703,7 @@ Ghoul2 Insert End
 									|| (WP_SaberBladeUseSecondBladeStyle( &client->ps.saber[saberNum], bladeNum ) && !(client->ps.saber[saberNum].saberFlags2&SFL2_NO_WALL_MARKS2)) )
 								{
 									// Let's do some cool burn/glowing mark bits!!!
-									CG_CreateSaberMarks( client->ps.saber[saberNum].blade[bladeNum].trail.oldPos[i], trace.endpos, trace.plane.normal );
+									CG_CreateSaberMarks( trailRing.oldPos[i], trace.endpos, trace.plane.normal );
 
 									if ( Q_irand( 1, client->ps.saber[saberNum].numBlades ) == 1 )
 									{
@@ -6711,7 +6720,7 @@ Ghoul2 Insert End
 							{//can put marks on G2 clients (but only on base to tip trace)
 								gentity_t *hitEnt = &g_entities[trace.entityNum];
 								vec3_t uaxis, splashBackDir;
-								VectorSubtract(client->ps.saber[saberNum].blade[bladeNum].trail.oldPos[i], trace.endpos, uaxis);
+								VectorSubtract( trailRing.oldPos[i], trace.endpos, uaxis );
 								VectorScale( axis_[0], -1, splashBackDir );
 								//FIXME: if not hitting the first model on the enemy, don't do this!
 								CG_SaberDoWeaponHitMarks( client, (scent!=NULL?scent->gent:NULL), hitEnt, saberNum, bladeNum, trace.endpos, axis_[0], uaxis, splashBackDir, 0.25f );
@@ -6720,14 +6729,17 @@ Ghoul2 Insert End
 						else
 						{
 							// if we impact next frame, we'll mark a slash mark
-							client->ps.saber[saberNum].blade[bladeNum].trail.haveOldPos[i] = qtrue;
+							trailRing.haveOldPos[i] = true;
 						}
 					}
 				}
 
 				// stash point so we can connect-the-dots later
-				VectorCopy( trace.endpos, client->ps.saber[saberNum].blade[bladeNum].trail.oldPos[i] );
-				VectorCopy( trace.plane.normal, client->ps.saber[saberNum].blade[bladeNum].trail.oldNormal[i] );
+				{
+					df3::SaberTrailRing &trailRing = s_saberTrails.Get( cent->currentState.number, saberNum, bladeNum );
+					VectorCopy( trace.endpos, trailRing.oldPos[i] );
+					VectorCopy( trace.plane.normal, trailRing.oldNormal[i] );
+				}
 
 				if ( !i && trace.contents&(CONTENTS_SOLID|CONTENTS_TERRAIN|CONTENTS_SHOTCLIP) )
 				{	//Now that we don't let the blade go through walls, we need to shorten the blade when it hits one
@@ -6742,24 +6754,8 @@ Ghoul2 Insert End
 			else
 			{
 				cent->gent->client->ps.saberEventFlags &= ~SEF_INWATER;
-				if ( client->ps.saber[saberNum].blade[bladeNum].trail.haveOldPos[i] )
-				{
-					if ( !noMarks )
-					{
-						if ( (!WP_SaberBladeUseSecondBladeStyle( &client->ps.saber[saberNum], bladeNum ) && !(client->ps.saber[saberNum].saberFlags2&SFL2_NO_WALL_MARKS))
-							|| (WP_SaberBladeUseSecondBladeStyle( &client->ps.saber[saberNum], bladeNum ) && !(client->ps.saber[saberNum].saberFlags2&SFL2_NO_WALL_MARKS2)) )
-						{
-							// Hmmm, no impact this frame, but we have an old point
-							// Let's put the mark there, we should use an endcap mark to close the line, but we
-							//	can probably just get away with a round mark
-							//CG_ImpactMark( cgs.media.rivetMarkShader, client->ps.saber[saberNum].blade[bladeNum].trail.oldPos[i], client->ps.saber[saberNum].blade[bladeNum].trail.oldNormal[i],
-							//		0.0f, 1.0f, 1.0f, 1.0f, 1.0f, qfalse, 1.1f, qfalse );
-						}
-					}
-				}
-
 				// we aren't impacting, so turn off our mark tracking mechanism
-				client->ps.saber[saberNum].blade[bladeNum].trail.haveOldPos[i] = qfalse;
+				s_saberTrails.Get( cent->currentState.number, saberNum, bladeNum ).haveOldPos[i] = false;
 			}
 		}
 	}
@@ -6779,135 +6775,65 @@ Ghoul2 Insert End
 
 	if ( (!WP_SaberBladeUseSecondBladeStyle( &client->ps.saber[saberNum], bladeNum ) && client->ps.saber[saberNum].trailStyle < 2 )
 		 || ( WP_SaberBladeUseSecondBladeStyle( &client->ps.saber[saberNum], bladeNum ) && client->ps.saber[saberNum].trailStyle2 < 2 ) )
-	{//okay to draw the trail
-		saberTrail_t	*saberTrail = CG_GetBladeTrail( client, saberNum, bladeNum );
+	{//MIG-04: client-side ring-buffer trail (zero per-frame heap allocations)
+		const bladeInfo_t &blade = client->ps.saber[saberNum].blade[bladeNum];
+		df3::SaberTrailRing &trailRing = s_saberTrails.Get( cent->currentState.number, saberNum, bladeNum );
 
-#define SABER_TRAIL_TIME	40.0f
+		vec3_t rgb1 = { 255.0f, 255.0f, 255.0f };
+		const bool isSwordTrail = ( cent->gent->client->ps.saber[saberNum].type == SABER_SITH_SWORD
+			|| ( !WP_SaberBladeUseSecondBladeStyle( &client->ps.saber[saberNum], bladeNum ) && client->ps.saber[saberNum].trailStyle == 1 )
+			|| ( WP_SaberBladeUseSecondBladeStyle( &client->ps.saber[saberNum], bladeNum ) && client->ps.saber[saberNum].trailStyle2 == 1 ) );
 
-		// if we happen to be timescaled or running in a high framerate situation, we don't want to flood
-		//	the system with very small trail slices...but perhaps doing it by distance would yield better results?
-		if ( saberTrail->lastTime > cg.time )
-		{//after a pause, cg.time jumps ahead in time for one frame
-		//and lastTime gets set to that and will freak out, so, since
-		//it's never valid for saberTrail->lastTime to be > cg.time,
-		//cap it to cg.time here
-			saberTrail->lastTime = cg.time;
-		}
-		if ( cg.time > saberTrail->lastTime + DF3_MsToUs( 2 )  && saberTrail->inAction ) // 2ms
+		qhandle_t trailShader = cgs.media.saberBlurShader;
+		float durationMs = DF3_UsToMsF( blade.trailDuration ) / 5.0f;
+		if ( isSwordTrail )
 		{
-			if ( saberTrail->inAction && cg.time < saberTrail->lastTime + DF3_MsToUs( 300 ) ) // if we have a stale segment, don't draw until we have a fresh one
-			{
-				vec3_t	rgb1={255,255,255};
-
-				if ( cent->gent->client->ps.saber[saberNum].type != SABER_SITH_SWORD
-					&& ( WP_SaberBladeUseSecondBladeStyle( &client->ps.saber[saberNum], bladeNum ) || client->ps.saber[saberNum].trailStyle != 1 )
-					&& ( !WP_SaberBladeUseSecondBladeStyle( &client->ps.saber[saberNum], bladeNum ) || client->ps.saber[saberNum].trailStyle2 != 1 )
-				   )
-				{
-					switch( client->ps.saber[saberNum].blade[bladeNum].color )
-					{
-						case SABER_RED:
-							VectorSet( rgb1, 255.0f, 0.0f, 0.0f );
-							break;
-						case SABER_ORANGE:
-							VectorSet( rgb1, 255.0f, 64.0f, 0.0f );
-							break;
-						case SABER_YELLOW:
-							VectorSet( rgb1, 255.0f, 255.0f, 0.0f );
-							break;
-						case SABER_GREEN:
-							VectorSet( rgb1, 0.0f, 255.0f, 0.0f );
-							break;
-						case SABER_BLUE:
-							VectorSet( rgb1, 0.0f, 64.0f, 255.0f );
-							break;
-						case SABER_PURPLE:
-							VectorSet( rgb1, 220.0f, 0.0f, 255.0f );
-							break;
-					}
-				}
-
-				float diff = DF3_UsToMsF( cg.time - saberTrail->lastTime );
-
-				// I'm not sure that clipping this is really the best idea
-				if ( diff <= SABER_TRAIL_TIME * 2 )
-				{
-					// build a quad
-					CTrail *fx = new CTrail;
-
-					float duration;
-
-					if ( cent->gent->client->ps.saber[saberNum].type == SABER_SITH_SWORD
-						|| (!WP_SaberBladeUseSecondBladeStyle( &client->ps.saber[saberNum], bladeNum ) && client->ps.saber[saberNum].trailStyle == 1 )
-						|| ( WP_SaberBladeUseSecondBladeStyle( &client->ps.saber[saberNum], bladeNum ) && client->ps.saber[saberNum].trailStyle2 == 1 )
-					   )
-					{
-						fx->mShader = cgs.media.swordTrailShader;
-						duration = DF3_UsToMsF( saberTrail->duration )/2.0f; // stay around twice as long
-						VectorSet( rgb1, 32.0f, 32.0f, 32.0f ); // make the sith sword trail pretty faint
-					}
-					else
-					{
-						fx->mShader = cgs.media.saberBlurShader;
-						duration = DF3_UsToMsF( saberTrail->duration )/5.0f;
-					}
-
-					float oldAlpha = 1.0f - ( diff / duration );
-
-					// Go from new muzzle to new end...then to old end...back down to old muzzle...finally
-					//	connect back to the new muzzle...this is our trail quad
-					VectorCopy( org_, fx->mVerts[0].origin );
-					VectorMA( end, 3.0f, axis_[0], fx->mVerts[1].origin );
-
-					VectorCopy( saberTrail->tip, fx->mVerts[2].origin );
-					VectorCopy( saberTrail->base, fx->mVerts[3].origin );
-
-					// New muzzle
-					VectorCopy( rgb1, fx->mVerts[0].rgb );
-					fx->mVerts[0].alpha = 255.0f;
-
-					fx->mVerts[0].ST[0] = 0.0f;
-					fx->mVerts[0].ST[1] = 0.99f;
-					fx->mVerts[0].destST[0] = 0.99f;
-					fx->mVerts[0].destST[1] = 0.99f;
-
-					// new tip
-					VectorCopy( rgb1, fx->mVerts[1].rgb );
-					fx->mVerts[1].alpha = 255.0f;
-
-					fx->mVerts[1].ST[0] = 0.0f;
-					fx->mVerts[1].ST[1] = 0.0f;
-					fx->mVerts[1].destST[0] = 0.99f;
-					fx->mVerts[1].destST[1] = 0.0f;
-
-					// old tip
-					VectorCopy( rgb1, fx->mVerts[2].rgb );
-					fx->mVerts[2].alpha = 255.0f;
-
-					fx->mVerts[2].ST[0] = 0.99f - oldAlpha; // NOTE: this just happens to contain the value I want
-					fx->mVerts[2].ST[1] = 0.0f;
-					fx->mVerts[2].destST[0] = 0.99f + fx->mVerts[2].ST[0];
-					fx->mVerts[2].destST[1] = 0.0f;
-
-					// old muzzle
-					VectorCopy( rgb1, fx->mVerts[3].rgb );
-					fx->mVerts[3].alpha = 255.0f;
-
-					fx->mVerts[3].ST[0] = 0.99f - oldAlpha; // NOTE: this just happens to contain the value I want
-					fx->mVerts[3].ST[1] = 0.99f;
-					fx->mVerts[3].destST[0] = 0.99f + fx->mVerts[2].ST[0];
-					fx->mVerts[3].destST[1] = 0.99f;
-
-	//				fx->SetFlags( FX_USE_ALPHA );
-					FX_AddPrimitive( fx, DF3_MsFToUs( duration ) );//SABER_TRAIL_TIME );
-				}
-			}
-
-			// we must always do this, even if we aren't active..otherwise we won't know where to pick up from
-			VectorCopy( org_, saberTrail->base );
-			VectorMA( end, 3.0f, axis_[0], saberTrail->tip );
-			saberTrail->lastTime = cg.time;
+			trailShader = cgs.media.swordTrailShader;
+			durationMs = DF3_UsToMsF( blade.trailDuration ) / 2.0f;
+			VectorSet( rgb1, 32.0f, 32.0f, 32.0f );
 		}
+		else
+		{
+			switch ( blade.color )
+			{
+				case SABER_RED:    VectorSet( rgb1, 255.0f, 0.0f, 0.0f ); break;
+				case SABER_ORANGE: VectorSet( rgb1, 255.0f, 64.0f, 0.0f ); break;
+				case SABER_YELLOW: VectorSet( rgb1, 255.0f, 255.0f, 0.0f ); break;
+				case SABER_GREEN:  VectorSet( rgb1, 0.0f, 255.0f, 0.0f ); break;
+				case SABER_BLUE:   VectorSet( rgb1, 0.0f, 64.0f, 255.0f ); break;
+				case SABER_PURPLE: VectorSet( rgb1, 220.0f, 0.0f, 255.0f ); break;
+			}
+		}
+
+		vec3_t tipPos;
+		VectorMA( end, 3.0f, axis_[0], tipPos );
+		trailRing.RecordPose( cg.time, blade.trailActive != 0, org_, tipPos, durationMs, rgb1, trailShader );
+
+		trailRing.EmitQuads( cg.time, []( const df3::SaberTrailQuad &q ) {
+			polyVert_t verts[4];
+			const byte r = (byte)q.rgb[0];
+			const byte g = (byte)q.rgb[1];
+			const byte b = (byte)q.rgb[2];
+			const byte a = (byte)q.alpha;
+
+			VectorCopy( q.newBase, verts[0].xyz );
+			verts[0].st[0] = q.sNew; verts[0].st[1] = 0.99f;
+			verts[0].modulate[0] = r; verts[0].modulate[1] = g; verts[0].modulate[2] = b; verts[0].modulate[3] = a;
+
+			VectorCopy( q.newTip, verts[1].xyz );
+			verts[1].st[0] = q.sNew; verts[1].st[1] = 0.0f;
+			verts[1].modulate[0] = r; verts[1].modulate[1] = g; verts[1].modulate[2] = b; verts[1].modulate[3] = a;
+
+			VectorCopy( q.oldTip, verts[2].xyz );
+			verts[2].st[0] = q.sOld; verts[2].st[1] = 0.0f;
+			verts[2].modulate[0] = r; verts[2].modulate[1] = g; verts[2].modulate[2] = b; verts[2].modulate[3] = a;
+
+			VectorCopy( q.oldBase, verts[3].xyz );
+			verts[3].st[0] = q.sOld; verts[3].st[1] = 0.99f;
+			verts[3].modulate[0] = r; verts[3].modulate[1] = g; verts[3].modulate[2] = b; verts[3].modulate[3] = a;
+
+			cgi_R_AddPolyToScene( q.shaderHandle, 4, verts );
+		} );
 	}
 
 	if ( cent->gent->client->ps.saber[saberNum].type == SABER_SITH_SWORD)

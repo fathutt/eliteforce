@@ -821,7 +821,6 @@ public:
 
 	//dismember tracker
 	bool		dismembered;
-	saberTrail_t	saberTrail;
 	char		dismemberProbLegs;	// probability of the legs being dismembered (located in NPC.cfg, 0 = never, 100 = always)
 	char		dismemberProbHead;  // probability of the head being dismembered (located in NPC.cfg, 0 = never, 100 = always)
 	char		dismemberProbArms;  // probability of the arms being dismembered (located in NPC.cfg, 0 = never, 100 = always)
@@ -914,7 +913,6 @@ public:
 		saved_game.write<float>(hiddenDir);
 		saved_game.write<>(renderInfo);
 		saved_game.write<int8_t>(dismembered);
-		saved_game.write<>(saberTrail);
 		saved_game.write<int8_t>(dismemberProbLegs);
 		saved_game.write<int8_t>(dismemberProbHead);
 		saved_game.write<int8_t>(dismemberProbArms);
@@ -993,7 +991,6 @@ public:
 		saved_game.read<float>(hiddenDir);
 		saved_game.read<>(renderInfo);
 		saved_game.read<int8_t>(dismembered);
-		saved_game.read<>(saberTrail);
 		saved_game.read<int8_t>(dismemberProbLegs);
 		saved_game.read<int8_t>(dismemberProbHead);
 		saved_game.read<int8_t>(dismemberProbArms);

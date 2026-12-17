@@ -2020,8 +2020,10 @@ Called after every level change or subsystem restart
 =================
 */
 extern void CG_SeedRandom( int seed );
+extern void CG_ClearSaberTrails( void );
 void CG_Init( int serverCommandSequence ) {
 	CG_SeedRandom( 0x0df30df3 );	// DET-04: the same dice every level, see cg_random.cpp
+	CG_ClearSaberTrails();
 	cgs.serverCommandSequence = serverCommandSequence;
 
 	cgi_Cvar_Set( "cg_drawHUD", "1" );
@@ -2077,6 +2079,7 @@ Called before every level change or subsystem restart
 void CG_Shutdown( void )
 {
 	in_camera = false;
+	CG_ClearSaberTrails();
 	FX_Free();
 }
 
