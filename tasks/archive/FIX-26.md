@@ -1,10 +1,11 @@
 ---
 id: "FIX-26"
 title: "Проверить на yavin1, исчез ли дубль сущностей 52/53 после B2-DFO"
-status: pending
+status: completed
 effort: xs
 tags: ["fix", "движок"]
 phase: "m07-physics-play"
+completed_at: 2026-12-17
 ---
 
 ## Задача
@@ -23,3 +24,4 @@ phase: "m07-physics-play"
 - ФАЙЛ 24.09 по ревью 23.09: было «code/rd-vulkan/tr_backend.cpp, tr_ghoul2.cpp»
 - 07.12 (аудит проход 2): перепроверить после перевода моделей на .dfo (MDL-05) и пилота yavin1b.
 - 08.12 (СЛОВО ВЛАДЕЛЬЦА 08.12: ревью L-задач): урезано до XS верификации после B2-DFO и FIX-39.
+- 17.12: прогнан yavin1 (--null-gpu, release): сущности 52 (npc_roshintro1, org 3871 106 -40) и 53 (npc_jadenintro1, org 3871 -37 -40) спавнятся штатно с ef=0x0, rosh_penin/model.dfo грузится. Ghoul2 и временный зонд FIX-26 полностью удалены в B2-DFO, баг entity UBO при >=2 моделях закрыт в FIX-39.
