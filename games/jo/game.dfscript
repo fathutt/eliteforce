@@ -11,6 +11,14 @@ game {
 	difficulty: easy, normal, hard
 	death_music: death_music
 	default_map: kejim
+	aliases: outcast
+	default_name: Kyle
+	default_sex: male
+	custom_character: no
+	legacy_block_button: yes
+	legacy_anim_table: yes
+	legacy_binds: yes
+	opaque_area_portals: no
 	humanoid_skeletons: models/players/_humanoid, models/players/protocol/protocol
 
 	movies {

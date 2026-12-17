@@ -345,5 +345,6 @@ static const clientWindowIcon_t CLIENT_WINDOW_ICON_ACADEMY = {
 
 static const clientWindowIcon_t *Sys_ClientWindowIcon( void )
 {
-	return Com_IsOutcast() ? &CLIENT_WINDOW_ICON_OUTCAST : &CLIENT_WINDOW_ICON_ACADEMY;
+	const df3GameDesc_t *desc = DF3_GameDesc();
+	return ( desc && desc->loaded && desc->id == 1 ) ? &CLIENT_WINDOW_ICON_OUTCAST : &CLIENT_WINDOW_ICON_ACADEMY;
 }

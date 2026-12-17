@@ -96,11 +96,6 @@ cvar_t  *com_homepath;
 // rest of the process about what game this is.
 cvar_t  *com_game;
 
-// The flag itself lives in q_shared.cpp, which the gamecode modules compile
-// too - see the note there. This file decides the value; everyone reads it
-// through Com_IsOutcast().
-#define com_outcast	( Com_IsOutcast() != qfalse )
-
 /*
 =================
 Com_FormatDiscoveredGames
@@ -198,14 +193,43 @@ static qboolean Com_NormalizeGameId( const char *rawGame, char *canonId, size_t 
 	if ( !rawGame || !rawGame[0] ) {
 		return qfalse;
 	}
-	if ( Q_stricmp( rawGame, "academy" ) == 0 ) {
-		Q_strncpyz( canonId, "ja", (int)canonSize );
-		return qtrue;
+
+	// Check discovered data/<id>/game.dfscript directories and their `aliases`
+	// lists so friendly names resolve purely from game descriptions (ARC-83).
+	char dataRoot[MAX_OSPATH];
+	const char *basePath = Cvar_VariableString( "fs_basepath" );
+	if ( !basePath || !basePath[0] ) {
+		basePath = Sys_DefaultInstallPath();
 	}
-	if ( Q_stricmp( rawGame, "outcast" ) == 0 ) {
-		Q_strncpyz( canonId, "jo", (int)canonSize );
-		return qtrue;
+	const char *dataArg = Cvar_VariableString( "fs_datapath" );
+	if ( DF3_DataRootFor( dataArg, std::getenv( "DF3_DATA" ), basePath, dataRoot, sizeof( dataRoot ) ) ) {
+		df3GameEntry_t entries[16];
+		const int n = DF3_DiscoverGames( dataRoot, entries, 16, NULL, 0 );
+		for ( int i = 0; i < n; ++i ) {
+			if ( Q_stricmp( rawGame, entries[i].id ) == 0 ) {
+				Q_strncpyz( canonId, entries[i].id, (int)canonSize );
+				return qtrue;
+			}
+		}
+		for ( int i = 0; i < n; ++i ) {
+			const std::string gameDir = std::string( dataRoot ) + "/" + entries[i].id;
+			const auto diskReader = [&]( const std::string &rel, std::string &text, std::string &err ) -> bool {
+				if ( Com_ReadOsFileText( gameDir + "/" + rel, text ) ) return true;
+				if ( Com_ReadOsFileText( std::string( dataRoot ) + "/" + rel, text ) ) return true;
+				if ( basePath && basePath[0] && Com_ReadOsFileText( std::string( basePath ) + "/assets/" + rel, text ) ) return true;
+				err = "cannot read `" + rel + "`";
+				return false;
+			};
+			df3GameDesc_t desc;
+			std::string err;
+			if ( DF3_GameDesc_LoadFromReader( "game.dfscript", diskReader, desc, err ) &&
+				 DF3_GameDescHasAlias( &desc, rawGame ) ) {
+				Q_strncpyz( canonId, entries[i].id, (int)canonSize );
+				return qtrue;
+			}
+		}
 	}
+
 	return DF3_CanonicalGameId( rawGame, canonId, canonSize ) ? qtrue : qfalse;
 }
 
@@ -249,7 +273,6 @@ static qboolean Com_LoadActiveGameDesc( const char *expectedId, std::string &err
 		return qfalse;
 	}
 	DF3_GameDesc_SetActive( desc );
-	Com_SetOutcast( (qboolean)( desc.id == 1 ) );
 	Com_SetWindowTitle( desc.title );
 	Com_Printf( "game description: %s (%s, %d difficulties, %d movies)\n",
 		desc.title, desc.dir, desc.difficultyCount, desc.movieCount );

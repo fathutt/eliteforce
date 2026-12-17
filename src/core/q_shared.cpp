@@ -1154,20 +1154,9 @@ about Academy, rather than wrong about both.
 ============================================================================
 */
 
-static qboolean q_isOutcast = qfalse;
 static char q_gameId[64] = "";
 static char q_windowTitle[128] = "DF3";
 static qboolean q_gameChosen = qfalse;
-
-void Com_SetOutcast( qboolean isOutcast )
-{
-	q_isOutcast = isOutcast;
-}
-
-qboolean Com_IsOutcast( void )
-{
-	return q_isOutcast;
-}
 
 void Com_SetGameId( const char *id )
 {
@@ -1181,7 +1170,6 @@ void Com_ClearGameId( void )
 {
 	q_gameId[0] = '\0';
 	q_gameChosen = qfalse;
-	q_isOutcast = qfalse;
 	Q_strncpyz( q_windowTitle, "DF3", sizeof( q_windowTitle ) );
 }
 
@@ -1210,7 +1198,9 @@ other.
 
 const char *Com_ProductName( void )
 {
-	return q_isOutcast ? "df3_jo" : "df3_ja";
+	static char product[80];
+	Com_sprintf( product, sizeof( product ), "df3_%s", q_gameId[0] ? q_gameId : "game" );
+	return product;
 }
 
 const char *Com_WindowTitle( void )

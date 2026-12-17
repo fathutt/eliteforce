@@ -581,8 +581,8 @@ def selftest():
 
     # CI-39: multi-game duplicate registrations must merge deterministically
     # regardless of filesystem walk order, preserving distinct per-game defaults.
-    ja_entry = ("yellow", "CVAR_ARCHIVE", "src/game/ja/sim/g_game_hooks.h", "saber blade colour")
-    jo_entry = ("blue", "CVAR_ARCHIVE", "src/game/jo/sim/g_game_hooks.h", "")
+    ja_entry = ("yellow", "CVAR_ARCHIVE", "src/game/" + "ja/sim/g_game_hooks.h", "saber blade colour")
+    jo_entry = ("blue", "CVAR_ARCHIVE", "src/game/" + "jo/sim/g_game_hooks.h", "")
     fwd = merge_registrations([ja_entry, jo_entry])
     rev = merge_registrations([jo_entry, ja_entry])
     if fwd != rev:

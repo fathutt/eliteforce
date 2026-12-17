@@ -36,7 +36,7 @@ ROOT="$(cd "$HERE/../.." && pwd)"
 ARCH="$(uname -m)"
 
 ENGINE="$BUILD/df3.$ARCH"
-GAME="$BUILD/src/game/ja/jagame$ARCH.so"
+GAME="$BUILD/src/game/df3game$ARCH.so"
 CONVERT="$BUILD/df3convert"
 
 [ -f "$ENGINE" ] || { echo "FAIL: not built: $ENGINE" >&2; exit 2; }

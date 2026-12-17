@@ -57,7 +57,7 @@ LAYERS: dict[str, tuple[str, ...]] = {
     "engine": ("src/server", "src/client", "src/audio", "src/ui"),
     "api": ("src/engine/api",),
     "render": ("src/render/vulkan", "src/render/common"),
-    "game": ("src/game/ja", "src/game/jo", "src/game/common"),
+    "game": ("src/game/common",),
 }
 
 # What each layer is allowed to include from (itself always allowed).
@@ -75,6 +75,12 @@ ALLOWED: dict[str, set[str]] = {
 # Known violations we inherit and are paying down. Every entry must name the
 # phase that removes it, so this list can only shrink.
 KNOWN_DEBT: set[tuple[str, str]] = set()
+
+# src/core/safe/files.cpp includes sim/g_shared.h strictly under #ifdef DF3_GAME_MODULE
+# (when compiled into df3game rather than the engine); matches check_interface.py EXEMPT.
+EXEMPT_INCLUDES: set[tuple[str, str]] = {
+    ("src/core/safe/files.cpp", "sim/g_shared.h"),
+}
 
 # The tree starts with 44 inherited violations (see the project's OpenJK audit roadmap
 # section 6.5). Gating on zero from day one would just mean disabling the check,
@@ -108,8 +114,7 @@ def resolve(include: str, source: Path, root: Path) -> Path | None:
     # silently when the gamecode moved out of code/ would have been exactly the
     # sort of quiet gate this check exists to prevent.
     # REPO-01: code/ and shared/ were two include roots and are one now, src/.
-    for base in (root, root / "src",
-                 root / "src/game/ja", root / "src/game/jo"):
+    for base in (root, root / "src", root / "src/game/common"):
         candidate = (base / include).resolve()
         if candidate.is_file():
             return candidate
@@ -167,6 +172,8 @@ def main(argv: list[str]) -> int:
                 continue
             line = data[: match.start()].count(b"\n") + 1
             rel = path.relative_to(root).as_posix()
+            if (rel, include) in EXEMPT_INCLUDES:
+                continue
             violations.append(f"{rel}:{line}: {src_layer} -> {dst_layer}  (#include \"{include}\")")
 
     print(f"checked {checked} file(s) across {len(LAYERS)} layer(s)")

@@ -27,8 +27,12 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "sim/g_local.h"
 #include "sim/g_functions.h"
 #include "sim/g_game_hooks.h"
-#include "sim/g_spawn_table.h"
 #include "sim/g_spawn_parse.h"
+
+void SP_waypoint_navgoal_8( gentity_t *self );
+void SP_waypoint_navgoal_4( gentity_t *self );
+void SP_waypoint_navgoal_2( gentity_t *self );
+void SP_waypoint_navgoal_1( gentity_t *self );
 
 extern cvar_t *g_spskill;
 
@@ -839,7 +843,10 @@ spawn_t	spawns[] = {
 	{"fx_puff", SP_CreatePuffSystem},
 	{"fx_wind_zone", SP_CreateWindZone},
 
-	DF3_GAME_SPAWNS
+	{"waypoint_navgoal_8", SP_waypoint_navgoal_8},
+	{"waypoint_navgoal_4", SP_waypoint_navgoal_4},
+	{"waypoint_navgoal_2", SP_waypoint_navgoal_2},
+	{"waypoint_navgoal_1", SP_waypoint_navgoal_1},
 	{NULL, NULL}
 };
 

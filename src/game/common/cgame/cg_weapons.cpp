@@ -1376,10 +1376,48 @@ int CG_WeaponCheck( int weaponIndex )
 }
 
 
-const char *weaponDesc[13] =
+static const char *weaponDesc_ja[13] =
 {
-	DF3_WEAPON_DESC_INIT
+	"SABER_DESC",
+	"NEW_BLASTER_PISTOL_DESC",
+	"BLASTER_RIFLE_DESC",
+	"DISRUPTOR_RIFLE_DESC",
+	"BOWCASTER_DESC",
+	"HEAVYREPEATER_DESC",
+	"DEMP2_DESC",
+	"FLECHETTE_DESC",
+	"MERR_SONN_DESC",
+	"THERMAL_DETONATOR_DESC",
+	"TRIP_MINE_DESC",
+	"DET_PACK_DESC",
+	"CONCUSSION_DESC"
 };
+
+static const char *weaponDesc_jo[13] =
+{
+	"SABER_DESC",
+	"BLASTER_PISTOL_DESC",
+	"BLASTER_RIFLE_DESC",
+	"DISRUPTOR_RIFLE_DESC",
+	"BOWCASTER_DESC",
+	"HEAVYREPEATER_DESC",
+	"DEMP2_DESC",
+	"FLECHETTE_DESC",
+	"MERR_SONN_DESC",
+	"THERMAL_DETONATOR_DESC",
+	"TRIP_MINE_DESC",
+	"DET_PACK_DESC",
+	"STUN_BATON_DESC"
+};
+
+const char *CG_WeaponDesc( int index )
+{
+	if ( index < 0 || index >= 13 )
+	{
+		return NULL;
+	}
+	return G_IsOutcastGame() ? weaponDesc_jo[index] : weaponDesc_ja[index];
+}
 
 /*
 ===============

@@ -1,17 +1,17 @@
 ---
 id: "ARC-83"
 title: "Свести 61 хардкод игры к нулю и слить jagame+jogame в одну DLL"
-status: pending
+status: completed
 effort: m
 tags: ["arc", "архитектура"]
 phase: "m04-core-clean"
+completed_at: 2026-12-17
 ---
 
 ## Задача
 Убрать оставшиеся 61 попадание в game_names_baseline.txt (37 Com_IsOutcast() в sv_savegame/sv_ccmds/cl_main) через game.dfscript и после ICA-09+NAV-01 физически свести jagame и jogame в единую игровую библиотеку
 - **Источник:** общие решения владельца (docs/SHARED), сверка 22.10 при переводе на Claude Code (OPS-04)
 - **Пачка/находка:** общие 13–21.10
-- **Блокер:** ICA-09, NAV-01
 - **Файл:** src/server/, src/client/, CMakeLists.txt, tools/ci/game_names_baseline.txt
 
 ## Заметки
@@ -22,3 +22,4 @@ phase: "m04-core-clean"
 - 23.10: СЛОВО ВЛАДЕЛЬЦА 23.10: «Ну да, логично: "выдать все силы" выдает все силы, которые по описанию игры эта игра поддерживает. Аналогично со стилями фехтования: если игра по описанию поддерживает только один стиль, выдаётся он, если все стили - выдаются все. И тому подобное». Записано в библию (раздел 13.10, «Уточнение 23.10 — читы»; бэкап temp/df3/backup/docs/DF-Shared-Design-Bible_2026-10-23.md), записки DF1/DF2.
 - 27.10: game.def DF3 — по общему документу DF-Shared-Game-Description.md (утверждён 27.10): game.def ~40 строк (идентичность, ресурсы, интро) + item/weapon/force.def; строка FMT-14. Общие решения 13.10/16.10 переехали из библии в DF-Shared-Game-Layer.md §11/§12 (записка DF2 26.10).
 - 08.12 (СЛОВО ВЛАДЕЛЬЦА 08.12: «6. ...сводим в одну...»): прежние блокеры ARC-03/ARC-84/FMT-14 закрыты; перенацелено на дочистку 61 места и слияние DLL.
+- 17.12: Drove check_game_names platform hits from 58 to 0 (deleted Com_IsOutcast/Com_SetOutcast and titles.h, moved aliases/default_name/default_sex/default_snd/custom_character/legacy_block_button/legacy_anim_table/legacy_binds/opaque_area_portals/autosave_skip_prefix into game.dfscript) and merged src/game/ja + src/game/jo into one unified df3gamex86_64 shared library (src/game/CMakeLists.txt).

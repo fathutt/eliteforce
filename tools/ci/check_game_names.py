@@ -91,9 +91,13 @@ def scan(root: Path) -> tuple[dict[str, int], list[tuple[str, int, str]], int]:
         text = strip_comments_and_includes(path.read_text(errors="replace"))
         file_hits = 0
         for m in GAME_NAME_RE.finditer(text):
+            tok = m.group(0)
+            # game_desc.cpp declares the schema key name `death_music` for game.dfscript.
+            if rel == "src/core/game_desc.cpp" and tok.lower() == "death_music":
+                continue
             line = text.count("\n", 0, m.start()) + 1
             file_hits += 1
-            details.append((rel, line, m.group(0)))
+            details.append((rel, line, tok))
         if file_hits:
             counts[rel] = file_hits
     return counts, details, checked

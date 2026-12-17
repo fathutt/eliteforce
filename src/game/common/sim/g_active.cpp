@@ -281,7 +281,7 @@ void G_SetViewEntity( gentity_t *self, gentity_t *viewEntity )
 	}
 	if ( !self->s.number )
 	{
-		CG_CenterPrint( "@" DF3_SP_PREFIX "EXIT_VIEW", SCREEN_HEIGHT * 0.95 );
+		CG_CenterPrint( DF3_AT_SP_KEY("EXIT_VIEW"), SCREEN_HEIGHT * 0.95 );
 	}
 }
 

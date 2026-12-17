@@ -466,7 +466,7 @@ static cvarTable_t cvarTable[] = {
 	{ &cg_roffval3, "cg_roffval3", "0" },
 	{ &cg_roffval4, "cg_roffval4", "0" },
 #endif
-	DF3_GAME_CVAR_TABLE_ENTRIES
+	{ &cg_thirdPerson, "cg_thirdPerson", "1", CVAR_SAVEGAME },
 	{ &cg_saberAutoThird, "cg_saberAutoThird", "1", CVAR_ARCHIVE },
 	{ &cg_thirdPersonRange, "cg_thirdPersonRange", "80", CVAR_ARCHIVE },
 	{ &cg_thirdPersonMaxRange, "cg_thirdPersonMaxRange", "150", 0 },
@@ -564,8 +564,12 @@ void CG_RegisterCvars( void ) {
 	size_t		i;
 	cvarTable_t	*cv;
 
+	CG_SyncForceTables();
+
 	for ( i=0, cv=cvarTable; i<cvarTableSize; i++, cv++ ) {
-		cgi_Cvar_Register( cv->vmCvar, cv->cvarName, cv->defaultString, cv->cvarFlags,
+		const char *defaultStr = ( cv->vmCvar == &cg_thirdPerson && G_IsOutcastGame() )
+			? "0" : cv->defaultString;
+		cgi_Cvar_Register( cv->vmCvar, cv->cvarName, defaultStr, cv->cvarFlags,
 			cv->cvarDesc );
 	}
 }
@@ -2422,7 +2426,8 @@ qboolean ForcePower_Valid(int index)
 {
 	gentity_t	*player = &g_entities[0];
 
-	assert (MAX_SHOWPOWERS == ( sizeof(showPowers)/sizeof(showPowers[0]) ));
+	static_assert( DF3_MAX_SHOWPOWERS_JA == ARRAY_LEN( showPowers_ja ), "showPowers_ja size mismatch" );
+	static_assert( DF3_MAX_SHOWPOWERS_JO == ARRAY_LEN( showPowers_jo ), "showPowers_jo size mismatch" );
 	if ( !DF3_ForcePowerSelectValid( index, MAX_SHOWPOWERS ) )
 	{
 		return qfalse;

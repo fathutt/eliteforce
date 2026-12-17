@@ -82,9 +82,7 @@ src/game/common/sim/Q3_Interface.h
 src/game/common/sim/SpeederNPC.cpp
 src/game/common/sim/WalkerNPC.cpp
 src/game/common/sim/bg_vehicleLoad.cpp
-src/game/ja/sim/g_weaponLoad_table.h
 src/game/common/sim/AI_GalakMech.cpp
-src/game/jo/sim/g_weaponLoad_table.h
 src/render/vulkan/tr_WorldEffects.cpp
 src/render/vulkan/tr_WorldEffects.h
 

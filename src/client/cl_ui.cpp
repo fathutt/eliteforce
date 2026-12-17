@@ -24,6 +24,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "../server/exe_headers.h"
 
 #include "client.h"
+#include "core/game_desc.h"
 #include "ui/rml/cl_rml.h"
 #include "client_ui.h"
 #include "core/stringed_ingame.h"
@@ -118,7 +119,8 @@ void CL_InitGameCvars( void )
 	Cvar_Register( NULL, "g_subtitles", "0", CVAR_ARCHIVE );
 	Cvar_Register( NULL, "g_spskill", "0", CVAR_ARCHIVE | CVAR_SAVEGAME | CVAR_NORESTART );
 
-	if ( !Com_GameChosen() || Com_IsOutcast() ) {
+	const df3GameDesc_t *desc = DF3_GameDesc();
+	if ( !Com_GameChosen() || !desc || !desc->loaded || !desc->customCharacter ) {
 		return;
 	}
 

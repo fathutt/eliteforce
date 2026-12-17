@@ -29,7 +29,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // A user mod should never modify this file
 
 #include "core/q_math.h"
-#include "core/titles.h"
 #include "core/q_color.h"
 #include "core/q_string.h"
 // The numbers that differ between Jedi Outcast and Jedi Academy, in one table.
@@ -208,13 +207,6 @@ const char *Com_LegacyConfigName( void );	// PRODUCT_NAME ".cfg", migrated from 
 
 #include "core/q_platform.h"
 #include "saved_game_helper_fwd.h"
-
-// Which game this is. Declared here rather than in qcommon.h because the
-// structures that ask are shared with the gamecode - see the note at the
-// definition in q_shared.cpp. It has to come before this file includes
-// ghoul2_shared.h, which is one of them.
-qboolean	Com_IsOutcast( void );
-void		Com_SetOutcast( qboolean isOutcast );
 
 
 // ================================================================

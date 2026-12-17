@@ -57,13 +57,13 @@ Foundation.
 // to a literal is a promise the code does not keep. It is also what C++11
 // stopped allowing, which matters here rather than in the abstract - ARC-19
 // takes this tree to C++20.
-extern const char *weaponDesc[13];
+extern const char *CG_WeaponDesc( int index );
 extern const char *inventoryDesc[15];
-extern const char *forcepowerDesc[NUM_FORCE_POWERS];
-extern const char *forcepowerLvl1Desc[NUM_FORCE_POWERS];
-extern const char *forcepowerLvl2Desc[NUM_FORCE_POWERS];
-extern const char *forcepowerLvl3Desc[NUM_FORCE_POWERS];
-extern int	showDataPadPowers[MAX_DPSHOWPOWERS];
+extern const char **forcepowerDesc;
+extern const char **forcepowerLvl1Desc;
+extern const char **forcepowerLvl2Desc;
+extern const char **forcepowerLvl3Desc;
+extern const int	*showDataPadPowers;
 extern const char *CG_ForcePowerIcon( int power );
 extern const char *CG_InventoryIcon( int slot );
 extern int CG_WeaponCheck( int weaponIndex );
@@ -203,7 +203,7 @@ void CG_GetDatapadState( datapadState_t *out )
 			// this weapon be used", and anything other than nought is yes.
 			CG_WeaponCheck( i ) ? qtrue : qfalse,
 			weaponData[i].weaponIcon,
-			( i - 1 < 13 ) ? va( DF3_SP_PREFIX "%s", weaponDesc[i - 1] ) : NULL,
+			( i - 1 < 13 ) ? va( "%s%s", DF3_SP_PREFIX, CG_WeaponDesc( i - 1 ) ) : NULL,
 			NULL );
 	}
 
@@ -234,8 +234,8 @@ void CG_GetDatapadState( datapadState_t *out )
 
 			CG_DatapadEntry( &out->force_powers[out->forceCount++], power, level, -1,
 				qtrue, CG_ForcePowerIcon( power ),
-				va( DF3_SP_PREFIX "%s", forcepowerDesc[power] ),
-				va( DF3_SP_PREFIX "%s", lvl ) );
+				va( "%s%s", DF3_SP_PREFIX, forcepowerDesc[power] ),
+				va( "%s%s", DF3_SP_PREFIX, lvl ) );
 		}
 	}
 
@@ -252,7 +252,7 @@ void CG_GetDatapadState( datapadState_t *out )
 		CG_DatapadEntry( &out->inventory[out->inventoryCount++], i,
 			cg.snap->ps.inventory[i], -1, qtrue,
 			CG_InventoryIcon( i ),
-			( i < 15 ) ? va( DF3_SP_PREFIX "%s", inventoryDesc[i] ) : NULL,
+			( i < 15 ) ? va( "%s%s", DF3_SP_PREFIX, inventoryDesc[i] ) : NULL,
 			NULL );
 	}
 }

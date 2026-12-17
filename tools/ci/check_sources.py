@@ -108,23 +108,12 @@ SKIP_DIRS = {"third_party", ".git"}
 WATCHED = [
     Watched("src/render/vulkan/CMakeLists.txt", "src/render/vulkan", "${SrcDir}",
             skip={"shaders"}),
-    Watched("src/game/ja/CMakeLists.txt", "src/game/ja/sim", "${JADir}"),
-    Watched("src/game/ja/CMakeLists.txt", "src/game/ja/cgame", "${JADir}"),
-    Watched("src/game/jo/CMakeLists.txt", "src/game/jo/sim", "${JODir}"),
-    Watched("src/game/jo/CMakeLists.txt", "src/game/jo/cgame", "${JODir}"),
-    # The shared gamecode is listed in the ROOT CMakeLists, not in either game's,
-    # so that neither game owns the list of what both compile.
+    # The unified gamecode is listed in the ROOT CMakeLists.
     Watched("CMakeLists.txt", "src/game/common/sim", "${GameCommonDir}"),
     Watched("CMakeLists.txt", "src/game/common/cgame", "${GameCommonDir}"),
     Watched("CMakeLists.txt", "src/game/common/script", "${GameCommonDir}"),
-    # REPO-01 merged shared/qcommon into src/core, and those four sources
-    # (q_color, q_math, q_string, safe/string) are listed in the ROOT
-    # CMakeLists, which every target shares - so the root list is one of the
-    # lists allowed to build out of src/core now. shared/qcommon was never
-    # watched at all before the merge, so this is coverage gained, not kept.
     Watched(["src/CMakeLists.txt", "src/render/vulkan/CMakeLists.txt",
-             "src/game/ja/CMakeLists.txt", "src/game/jo/CMakeLists.txt",
-             "CMakeLists.txt"],
+             "src/game/CMakeLists.txt", "CMakeLists.txt"],
             "src/core", "${SrcDir}"),
     Watched("src/CMakeLists.txt", "src/asset", "${SrcDir}"),
     Watched("CMakeLists.txt", "src/dffx", "${SrcDir}"),
@@ -140,11 +129,7 @@ NOT_BUILT_BY_CMAKE = ("tools/", "tests/", "assets/", "assets/shaders/")
 # can be turned back into a directory on disk.
 DIR_VARS = {
     "SrcDir": "src",
-    "JADir": "src/game/ja",
-    "JODir": "src/game/jo",
-    # ARC-03's destination: the gamecode both games compile. It is named in the
-    # root CMakeLists only, which is deliberate - two lists of what is shared is
-    # how the two stop being the same list.
+    "GameDir": "src/game",
     "GameCommonDir": "src/game/common",
     # packaging/windows is named as ${CMAKE_SOURCE_DIR}/packaging/... (REPO-01)
     "CMAKE_SOURCE_DIR": ".",

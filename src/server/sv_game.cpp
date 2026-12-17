@@ -291,9 +291,8 @@ SV_AdjustAreaPortalState
 ========================
 */
 void SV_AdjustAreaPortalState( gentity_t *ent, qboolean open ) {
-	// Academy refuses to move an area portal for an entity that is not opaque;
-	// Outcast has no such test and its maps were built without it.
-	if ( !Com_IsOutcast() && !(ent->contents & CONTENTS_OPAQUE) ) {
+	const df3GameDesc_t *desc = DF3_GameDesc();
+	if ( ( !desc || !desc->loaded || desc->opaqueAreaPortals ) && !(ent->contents & CONTENTS_OPAQUE) ) {
 		return;
 	}
 
@@ -1002,9 +1001,8 @@ void SV_InitGameProgs (void) {
 	import.SetTransitionState = SV_SetPlayerTransitionBlob;
 	import.GetTransitionState = SV_GetPlayerTransitionBlob;
 
-	// Which gamecode module to load, and the last thing the define decided
-	// about what this process IS rather than how it behaves.
-	const char *gamename = Com_IsOutcast() ? "jogame" : "jagame";
+	// Unified gamecode module (ARC-83).
+	const char *gamename = "df3game";
 
 	sv_keepGameDll = Cvar_Get( "sv_keepGameDll", "1", CVAR_TEMP );
 

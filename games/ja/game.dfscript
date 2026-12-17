@@ -13,6 +13,16 @@ game {
 	difficulty: easy, normal, hard
 	death_music: death_music
 	default_map: yavin1b
+	aliases: academy
+	default_name: Jaden
+	default_sex: f
+	default_snd: jaden_fmle
+	custom_character: yes
+	legacy_block_button: no
+	legacy_anim_table: no
+	legacy_binds: no
+	opaque_area_portals: yes
+	autosave_skip_prefix: academy
 	humanoid_skeletons: models/players/_humanoid, models/players/protocol/protocol, models/players/assassin_droid/model, models/players/saber_droid/model, models/players/hazardtrooper/hazardtrooper, models/players/rockettrooper/rockettrooper, models/players/wampa/wampa
 	script_cvars: ui_prisonerobj_currtotal, ui_prisonerobj_maxtotal
 

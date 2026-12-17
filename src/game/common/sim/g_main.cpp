@@ -617,6 +617,17 @@ void G_FindTeams( void ) {
 }
 
 
+static qboolean s_gameIsOutcast = qfalse;
+
+static void G_SyncGameMode( void ) {
+	const df3GameDesc_t *desc = gi.GameDesc ? gi.GameDesc() : NULL;
+	s_gameIsOutcast = ( desc && desc->loaded && desc->id == 1 ) ? qtrue : qfalse;
+}
+
+qboolean G_IsOutcastGame( void ) {
+	return s_gameIsOutcast;
+}
+
 /*
 ============
 G_InitCvars
@@ -624,6 +635,7 @@ G_InitCvars
 ============
 */
 void G_InitCvars( void ) {
+	G_SyncGameMode();
 	// don't override the cheat state set by the system
 	g_cheats = gi.cvar ("devMode", "", 0,
 		"1 lets cheat cvars and cheat commands work at all" );
@@ -1059,9 +1071,8 @@ and global variables
 */
 extern int PM_ValidateAnimRange( const int startFrame, const int endFrame, const float animSpeed );
 extern "C" Q_EXPORT game_export_t* QDECL GetGameAPI( game_import_t *import ) {
-	Com_SetOutcast( DF3_IS_OUTCAST );
-
 	gi = *import;
+	G_SyncGameMode();
 
 	globals.apiversion = GAME_API_VERSION;
 	globals.Init = InitGame;

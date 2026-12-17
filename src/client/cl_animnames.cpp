@@ -22,19 +22,26 @@ Foundation.
 // the kind of thing that survives a design change badly.
 
 #include "core/q_shared.h"
+#include "core/game_desc.h"
 #include "engine/api/anim_names.h"
+
+static bool Anim_UseLegacyTable( void )
+{
+	const df3GameDesc_t *desc = DF3_GameDesc();
+	return desc && desc->loaded && desc->legacyAnimTable;
+}
 
 stringID_table_t *Anim_Table( void )
 {
-	return Com_IsOutcast() ? animTableOutcast : animTableAcademy;
+	return Anim_UseLegacyTable() ? animTableOutcast : animTableAcademy;
 }
 
 int Anim_Count( void )
 {
-	static int academyCount = -1;
-	static int outcastCount = -1;
+	static int defaultCount = -1;
+	static int legacyCount = -1;
 
-	int *cached = Com_IsOutcast() ? &outcastCount : &academyCount;
+	int *cached = Anim_UseLegacyTable() ? &legacyCount : &defaultCount;
 
 	if ( *cached < 0 ) {
 		const stringID_table_t *table = Anim_Table();

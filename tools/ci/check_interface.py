@@ -88,7 +88,7 @@ from pathlib import Path
 # declares anything, and the contract is smaller than it was before the datapad
 # was written. Lowered rather than left, because a ceiling that is not tight is
 # not a ratchet.
-CEILING = 1016
+CEILING = 989
 
 # REPO-01: "shared" became src/core (q_math & co.) and src/platform.
 ENGINE = ("src/core", "src/server", "src/client", "src/audio", "src/ui", "src/platform")
@@ -98,7 +98,7 @@ ENGINE = ("src/core", "src/server", "src/client", "src/audio", "src/ui", "src/pl
 # also dropped from this count the number would fall to zero and the gate would
 # be measuring nothing, which is bookkeeping rather than progress. The question
 # here has not changed: how much of the game side can the engine see.
-GAME = ("src/engine/api", "src/game/ja", "src/game/jo")
+GAME = ("src/engine/api", "src/game/common")
 
 # src/core/safe/files.cpp includes game/g_shared.h under DF3_GAME_MODULE - that
 # is, when it is compiled into the game library rather than into the engine. It is
@@ -112,8 +112,7 @@ SOURCE_SUFFIXES = {".cpp", ".c", ".h"}
 
 def resolve(root: Path, include: str, origin: Path) -> Path | None:
     """Where an #include lands, by the include paths the build actually sets."""
-    for base in (origin.parent, root, root / "src",
-                 root / "src/game/ja", root / "src/game/jo"):
+    for base in (origin.parent, root, root / "src", root / "src/game/common"):
         candidate = (base / include)
         if candidate.is_file():
             return candidate.resolve().relative_to(root.resolve())

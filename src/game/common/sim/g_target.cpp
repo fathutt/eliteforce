@@ -990,7 +990,7 @@ void set_mission_stats_cvars( void )
 
 	if (cg_entities[0].gent->client->sess.missionStats.totalSecrets)
 	{
-		cgi_SP_GetStringTextString( DF3_SP_PREFIX "SECRETAREAS_OF", text, sizeof(text) );
+		cgi_SP_GetStringTextString( DF3_SP_KEY("SECRETAREAS_OF"), text, sizeof(text) );
 		gi.cvar_set("ui_stats_secretsfound", va("%d %s %d",
 			cg_entities[0].gent->client->sess.missionStats.secretsFound,
 			text,
@@ -1016,7 +1016,7 @@ void set_mission_stats_cvars( void )
 	if ( wpn )
 	{
 		gitem_t	*wItem= FindItemForWeapon( (weapon_t)wpn);
-		cgi_SP_GetStringTextString( va(DF3_SP_PREFIX "%s",wItem->classname ), text, sizeof( text ));
+		cgi_SP_GetStringTextString( va( "%s%s", DF3_SP_PREFIX, wItem->classname ), text, sizeof( text ) );
 		gi.cvar_set("ui_stats_fave", va("%s",text));	//pass this on to the menu
 	}
 
@@ -1205,7 +1205,7 @@ void target_autosave_use(gentity_t *self, gentity_t *other, gentity_t *activator
 {
 	G_ActivateBehavior(self,BSET_USE);
 	//gi.SendServerCommand( NULL, "cp @" DF3_SP_PREFIX "CHECKPOINT" );
-	CG_CenterPrint( "@" DF3_SP_PREFIX "CHECKPOINT", SCREEN_HEIGHT * 0.25 );	//jump the network
+	CG_CenterPrint( DF3_AT_SP_KEY("CHECKPOINT"), SCREEN_HEIGHT * 0.25 );	//jump the network
 
 //	if (self->spawnflags & 1)
 		gi.SendConsoleCommand( "wait 2;save auto\n" );
@@ -1234,7 +1234,7 @@ void target_secret_use(gentity_t *self, gentity_t *other, gentity_t *activator)
 	{
 		G_Sound( self, self->noise_index );
 	}
-	gi.SendServerCommand( 0, "cp @" DF3_SP_PREFIX "SECRET_AREA" );
+	gi.SendServerCommand( 0, DF3_CP_SP_KEY("SECRET_AREA") );
 	if( client->sess.missionStats.secretsFound > client->sess.missionStats.totalSecrets )
 		client->sess.missionStats.totalSecrets++;
 	//assert(client->sess.missionStats.totalSecrets);

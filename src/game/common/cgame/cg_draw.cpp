@@ -1766,7 +1766,7 @@ static void CG_DrawAmmoWarning( void ) {
 	}
 
 	if ( cg.lowAmmoWarning == 2 ) {
-		cgi_SP_GetStringTextString( DF3_SP_PREFIX "INSUFFICIENTENERGY", text, sizeof(text) );
+		cgi_SP_GetStringTextString( DF3_SP_KEY("INSUFFICIENTENERGY"), text, sizeof(text) );
 	} else {
 		return;
 		//s = "LOW AMMO WARNING";
@@ -2330,7 +2330,7 @@ static void CG_Draw2D( void )
 				CG_ClearDataPadCvars();
 			}
 
-			cgi_SP_GetStringTextString( DF3_SP_PREFIX "NEW_OBJECTIVE_INFO", text, sizeof(text) );
+			cgi_SP_GetStringTextString( DF3_SP_KEY("NEW_OBJECTIVE_INFO"), text, sizeof(text) );
 
 			int x_pos = 0;
 			y_pos = 20;

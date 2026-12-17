@@ -4,6 +4,7 @@ Copyright (C) 1999 - 2005, Id Software, Inc.
 Copyright (C) 2000 - 2013, Raven Software, Inc.
 Copyright (C) 2001 - 2013, Activision, Inc.
 Copyright (C) 2013 - 2015, OpenJK contributors
+Copyright (C) 2026 DF3 contributors
 
 This file is part of the OpenJK source code.
 
@@ -13,8 +14,8 @@ published by the Free Software Foundation.
 ===========================================================================
 */
 
-// Jedi Academy per-game player identity, cvar appearance, saber loadout,
-// transition restore, and ICARUS client hooks for src/game/common/game/g_client.cpp (ARC-03b).
+// Unified player identity, appearance, saber loadout, and spawn hooks
+// for src/game/common/sim/g_client.cpp (ARC-83).
 
 #include "cgame/cg_local.h"
 #include "sim/Q3_Interface.h"
@@ -47,9 +48,17 @@ extern void Boba_Precache( void );
 extern saber_colors_t TranslateSaberColor( const char *name );
 extern void WP_RemoveSaber( gentity_t *ent, int saberNum );
 extern void WP_InitForcePowers( gentity_t *ent );
+extern void G_RestorePlayerFromPrevLevel( gentity_t *ent );
 
 void G_ClientPrecachePlayerDeathmatch( gentity_t *ent )
 {
+	if ( G_IsOutcastGame() )
+	{
+		(void)ent;
+		RegisterItem( FindItemForWeapon( WP_SABER ) );
+		G_SkinIndex( "models/players/kyle/model_fpls2.skin" );
+		return;
+	}
 	if ( ent->spawnflags & 32 ) // STUN_BATON
 	{
 		RegisterItem( FindItemForWeapon( WP_STUN_BATON ) );
@@ -69,25 +78,74 @@ void G_ClientPrecachePlayerDeathmatch( gentity_t *ent )
 
 void G_ClientInitPlayerStart( gentity_t *ent )
 {
-	(void)ent;
+	if ( G_IsOutcastGame() )
+	{
+		// Outcast keeps previous health/armor/weapons across all campaign maps.
+		ent->spawnflags |= 1; // KEEP_PREV
+	}
 }
 
 void G_ClientSetupHowlerBolts( gentity_t *ent )
 {
-	ent->genericBolt1 = gi.G2API_AddBolt( &ent->ghoul2[ent->playerModel], "Tongue01" );
-	ent->genericBolt2 = gi.G2API_AddBolt( &ent->ghoul2[ent->playerModel], "Tongue08" );
+	if ( G_IsOutcastGame() )
+	{
+		ent->headBolt = gi.G2API_AddBolt( &ent->ghoul2[ent->playerModel], "cranium" );
+	}
+	else
+	{
+		ent->genericBolt1 = gi.G2API_AddBolt( &ent->ghoul2[ent->playerModel], "Tongue01" );
+		ent->genericBolt2 = gi.G2API_AddBolt( &ent->ghoul2[ent->playerModel], "Tongue08" );
+	}
 }
 
 void G_ClientSetupHowlerBones( gentity_t *ent, const vec3_t angles )
 {
-	(void)ent;
-	(void)angles;
+	if ( !G_IsOutcastGame() )
+	{
+		return;
+	}
+	ent->thoracicBone = gi.G2API_GetBoneIndex( &ent->ghoul2[ent->playerModel], "thoracic", qtrue );
+	if ( ent->thoracicBone >= 0 )
+	{
+		gi.G2API_SetBoneAnglesIndex( &ent->ghoul2[ent->playerModel], ent->thoracicBone, angles, BONE_ANGLES_POSTMULT, POSITIVE_X, NEGATIVE_Y, NEGATIVE_Z, NULL, 0, 0 );
+	}
+	ent->craniumBone = gi.G2API_GetBoneIndex( &ent->ghoul2[ent->playerModel], "cranium", qtrue );
+	if ( ent->craniumBone >= 0 )
+	{
+		gi.G2API_SetBoneAnglesIndex( &ent->ghoul2[ent->playerModel], ent->craniumBone, angles, BONE_ANGLES_POSTMULT, POSITIVE_X, NEGATIVE_Y, NEGATIVE_Z, NULL, 0, 0 );
+	}
 }
 
-extern void G_RestorePlayerFromPrevLevel( gentity_t *ent );
+static void G_SetSkinOutcast( gentity_t *ent, const char *modelName, const char *customSkin )
+{
+	char skinName[MAX_QPATH];
+	if ( !customSkin )
+	{
+		Com_sprintf( skinName, sizeof( skinName ), "models/players/%s/model_default.skin", modelName );
+	}
+	else
+	{
+		Com_sprintf( skinName, sizeof( skinName ), "models/players/%s/model_%s.skin", modelName, customSkin );
+	}
+	int skin = gi.RE_RegisterSkin( skinName );
+	if ( !skin && customSkin )
+	{
+		Com_sprintf( skinName, sizeof( skinName ), "models/players/%s/model_default.skin", modelName );
+		skin = gi.RE_RegisterSkin( skinName );
+	}
+	if ( skin )
+	{
+		gi.G2API_SetSkin( &ent->ghoul2[ent->playerModel], G_SkinIndex( skinName ), skin );
+	}
+}
 
 void G_SetSkin( gentity_t *ent )
 {
+	if ( G_IsOutcastGame() )
+	{
+		G_SetSkinOutcast( ent, "kyle", NULL );
+		return;
+	}
 	char skinName[MAX_QPATH];
 	const df3MapDesc_t *mapDesc = DF3_FindMapDesc( gi.GameDesc(), level.mapname );
 	if ( mapDesc && mapDesc->overrideTorso[0] && mapDesc->overrideLegs[0] )
@@ -165,6 +223,10 @@ void G_ChangePlayerModel( gentity_t *ent, const char *newModel );
 
 void G_SetSabersFromCVars( gentity_t *ent )
 {
+	if ( !g_saber )
+	{
+		return;
+	}
 	if ( g_saber->string
 		&& g_saber->string[0]
 		&& Q_stricmp( "none", g_saber->string )
@@ -181,17 +243,18 @@ void G_SetSabersFromCVars( gentity_t *ent )
 		}
 	}
 
-	if ( player
+	if ( !G_IsOutcastGame()
+		&& player
 		&& player->client
 		&& player->client->sess.mission_objectives[LIGHTSIDE_OBJ].status == 2
-		&& g_saberDarkSideSaberColor->integer )
+		&& g_saberDarkSideSaberColor && g_saberDarkSideSaberColor->integer )
 	{
 		for ( int n = 0; n < MAX_BLADES; n++ )
 		{
 			ent->client->ps.saber[0].blade[n].color = SABER_RED;
 		}
 	}
-	else if ( g_saber_color->string )
+	else if ( g_saber_color && g_saber_color->string )
 	{
 		saber_colors_t color = TranslateSaberColor( g_saber_color->string );
 		for ( int n = 0; n < MAX_BLADES; n++ )
@@ -199,7 +262,8 @@ void G_SetSabersFromCVars( gentity_t *ent )
 			ent->client->ps.saber[0].blade[n].color = color;
 		}
 	}
-	if ( g_saber2->string
+	if ( g_saber2
+		&& g_saber2->string
 		&& g_saber2->string[0]
 		&& Q_stricmp( "none", g_saber2->string )
 		&& Q_stricmp( "NULL", g_saber2->string ) )
@@ -222,17 +286,18 @@ void G_SetSabersFromCVars( gentity_t *ent )
 			else
 			{
 				ent->client->ps.dualSabers = qtrue;
-				if ( player
+				if ( !G_IsOutcastGame()
+					&& player
 					&& player->client
 					&& player->client->sess.mission_objectives[LIGHTSIDE_OBJ].status == 2
-					&& g_saberDarkSideSaberColor->integer )
+					&& g_saberDarkSideSaberColor && g_saberDarkSideSaberColor->integer )
 				{
 					for ( int n = 0; n < MAX_BLADES; n++ )
 					{
 						ent->client->ps.saber[1].blade[n].color = SABER_RED;
 					}
 				}
-				else if ( g_saber2_color->string )
+				else if ( g_saber2_color && g_saber2_color->string )
 				{
 					saber_colors_t color = TranslateSaberColor( g_saber2_color->string );
 					for ( int n = 0; n < MAX_BLADES; n++ )
@@ -247,6 +312,10 @@ void G_SetSabersFromCVars( gentity_t *ent )
 
 void G_InitPlayerFromCvars( gentity_t *ent )
 {
+	if ( !g_char_model )
+	{
+		return;
+	}
 	if ( Q_stricmp( g_char_skin_head->string, "model_default" ) == 0 && Q_stricmp( g_char_skin_torso->string, "model_default" ) == 0 && Q_stricmp( g_char_skin_legs->string, "model_default" ) == 0 )
 		G_ChangePlayerModel( ent, va( "%s|model_default", g_char_model->string ) );
 	else
@@ -372,11 +441,15 @@ void G_ReloadSaberData( gentity_t *ent )
 
 qboolean G_CheckPlayerDarkSide( void )
 {
+	if ( G_IsOutcastGame() )
+	{
+		return qfalse;
+	}
 	if ( player && player->client && player->client->sess.mission_objectives[LIGHTSIDE_OBJ].status == 2 )
 	{
 		player->client->playerTeam = TEAM_FREE;
 		player->client->enemyTeam = TEAM_FREE;
-		if ( g_saberDarkSideSaberColor->integer )
+		if ( g_saberDarkSideSaberColor && g_saberDarkSideSaberColor->integer )
 		{
 			for ( int n = 0; n < MAX_BLADES; n++ )
 			{
@@ -393,6 +466,20 @@ qboolean G_CheckPlayerDarkSide( void )
 
 void G_ClientSpawnFullSaveRestore( gentity_t *ent )
 {
+	if ( G_IsOutcastGame() )
+	{
+		if ( ent->client->NPC_class == CLASS_ATST )
+		{
+			G_LoadAnimFileSet( ent, "atst" );
+			G_SetSkinOutcast( ent, "atst", NULL );
+		}
+		else
+		{
+			G_LoadAnimFileSet( ent, "kyle" );
+			G_SetSkinOutcast( ent, "kyle", NULL );
+		}
+		return;
+	}
 	if ( ent->NPC_type && Q_stricmp( ent->NPC_type, "player" ) )
 	{
 		char bleh[MAX_SPAWN_VARS_CHARS];
@@ -410,6 +497,46 @@ void G_ClientSpawnFullSaveRestore( gentity_t *ent )
 void G_ClientSpawnIdentityAndLoadout( gentity_t *ent, gentity_t *spawnPoint, SavedGameJustLoaded_e eSavedGameJustLoaded )
 {
 	gclient_t *client = ent->client;
+
+	if ( G_IsOutcastGame() )
+	{
+		ent->classname = "player";
+		client->squadname = ent->targetname = ent->script_targetname = ent->NPC_type = "kyle";
+		if ( ent->client->NPC_class == CLASS_NONE )
+		{
+			ent->client->NPC_class = CLASS_KYLE;
+		}
+
+		client->ps.stats[STAT_WEAPONS] = ( 1 << WP_NONE );
+		client->ps.stats[STAT_WEAPONS] |= ( 1 << WP_BLASTER_PISTOL );
+		client->ps.inventory[INV_ELECTROBINOCULARS] = 1;
+
+		if ( spawnPoint->spawnflags & 32 ) // STUN_BATON
+		{
+			client->ps.stats[STAT_WEAPONS] |= ( 1 << WP_STUN_BATON );
+		}
+		else
+		{
+			client->ps.stats[STAT_WEAPONS] |= ( 1 << WP_SABER );
+		}
+
+		for ( int i = 0; i < AMMO_THERMAL; i++ )
+		{
+			client->ps.ammo[i] = ammoData[i].max;
+		}
+
+		WP_SaberParseParms( "kyle", &client->ps.saber[0] );
+		client->ps.saber[0].blade[0].color = TranslateSaberColor( g_saber_color->string );
+		Com_Printf( "saber: blade colour %i from \"%s\"\n",
+			(int)client->ps.saber[0].blade[0].color, g_saber_color->string );
+		client->ps.SaberDeactivate();
+		client->ps.SetSaberLength( 0 );
+		WP_InitForcePowers( ent );
+
+		client->ps.weapon = WP_BLASTER_PISTOL;
+		client->ps.weaponstate = WEAPON_READY;
+		return;
+	}
 
 	ent->m_iIcarusID = df3::script::kInvalidVmId;
 	if ( !ent->NPC_type )
@@ -456,7 +583,27 @@ void G_ClientSpawnIdentityAndLoadout( gentity_t *ent, gentity_t *spawnPoint, Sav
 
 void G_ClientSpawnRestoreAndModel( gentity_t *ent, gentity_t *spawnPoint, SavedGameJustLoaded_e eSavedGameJustLoaded, qboolean qbLoadTransition )
 {
-	(void)qbLoadTransition;
+	if ( G_IsOutcastGame() )
+	{
+		if ( eSavedGameJustLoaded == eAUTO ||
+			(spawnPoint->spawnflags & 1) ||
+			qbLoadTransition == qtrue )
+		{
+			G_RestorePlayerFromPrevLevel( ent );
+		}
+
+		if ( eSavedGameJustLoaded == eNO )
+		{
+			ent->weaponModel[0] = -1;
+			G_SetG2PlayerModel( ent, "kyle", NULL, NULL, NULL );
+		}
+		else
+		{
+			G_ClientSpawnFullSaveRestore( ent );
+		}
+		return;
+	}
+
 	gclient_t *client = ent->client;
 
 	G_RestorePlayerFromPrevLevel( ent );
@@ -497,6 +644,10 @@ void G_ClientSpawnIcarus( gentity_t *ent )
 
 void G_ClientSpawnFinalize( gentity_t *ent )
 {
+	if ( G_IsOutcastGame() )
+	{
+		return;
+	}
 	if ( ent->s.number == 0 )
 	{
 		G_CheckPlayerDarkSide();
@@ -510,5 +661,8 @@ void G_ClientSpawnFinalize( gentity_t *ent )
 
 void G_ClientDisconnectIcarus( gentity_t *ent )
 {
-	Df3Game()->FreeEntity( ent );
+	if ( !G_IsOutcastGame() )
+	{
+		Df3Game()->FreeEntity( ent );
+	}
 }

@@ -50,78 +50,78 @@ void CG_MissionFailed(void)
 				// fall back to MISSIONFAILED_KYLE only when retail JO strings
 				// provide KYLE and lack PLAYER (keeps PLAYER when no string
 				// table is loaded, e.g. smokeuiloc).
-				if ( cgi_SP_GetStringTextString( DF3_SP_PREFIX "MISSIONFAILED_PLAYER", NULL, 0 ) == 0
-					&& cgi_SP_GetStringTextString( DF3_SP_PREFIX "MISSIONFAILED_KYLE", NULL, 0 ) > 0 )
+				if ( cgi_SP_GetStringTextString( DF3_SP_KEY("MISSIONFAILED_PLAYER"), NULL, 0 ) == 0
+					&& cgi_SP_GetStringTextString( DF3_SP_KEY("MISSIONFAILED_KYLE"), NULL, 0 ) > 0 )
 				{
-					text = "@" DF3_SP_PREFIX "MISSIONFAILED_KYLE";
+					text = DF3_AT_SP_KEY("MISSIONFAILED_KYLE");
 				}
 				else
 				{
-					text = "@" DF3_SP_PREFIX "MISSIONFAILED_PLAYER";
+					text = DF3_AT_SP_KEY("MISSIONFAILED_PLAYER");
 				}
 				break;
 			case MISSIONFAILED_JAN:
-				text = "@" DF3_SP_PREFIX "MISSIONFAILED_JAN";
+				text = DF3_AT_SP_KEY("MISSIONFAILED_JAN");
 					break;
 			case MISSIONFAILED_LUKE:
-				text = "@" DF3_SP_PREFIX "MISSIONFAILED_LUKE";
+				text = DF3_AT_SP_KEY("MISSIONFAILED_LUKE");
 					break;
 			case MISSIONFAILED_LANDO:
-				text = "@" DF3_SP_PREFIX "MISSIONFAILED_LANDO";
+				text = DF3_AT_SP_KEY("MISSIONFAILED_LANDO");
 					break;
 			case MISSIONFAILED_R5D2:
-				text = "@" DF3_SP_PREFIX "MISSIONFAILED_R5D2";
+				text = DF3_AT_SP_KEY("MISSIONFAILED_R5D2");
 					break;
 			case MISSIONFAILED_WARDEN:
-				text = "@" DF3_SP_PREFIX "MISSIONFAILED_WARDEN";
+				text = DF3_AT_SP_KEY("MISSIONFAILED_WARDEN");
 					break;
 			case MISSIONFAILED_PRISONERS:
-				text = "@" DF3_SP_PREFIX "MISSIONFAILED_PRISONERS";
+				text = DF3_AT_SP_KEY("MISSIONFAILED_PRISONERS");
 					break;
 			case MISSIONFAILED_EMPLACEDGUNS:
-				text = "@" DF3_SP_PREFIX "MISSIONFAILED_EMPLACEDGUNS";
+				text = DF3_AT_SP_KEY("MISSIONFAILED_EMPLACEDGUNS");
 					break;
 			case MISSIONFAILED_LADYLUCK:
-				text = "@" DF3_SP_PREFIX "MISSIONFAILED_LADYLUCK";
+				text = DF3_AT_SP_KEY("MISSIONFAILED_LADYLUCK");
 					break;
 			case MISSIONFAILED_KYLECAPTURE:
-				text = "@" DF3_SP_PREFIX "MISSIONFAILED_KYLECAPTURE";
+				text = DF3_AT_SP_KEY("MISSIONFAILED_KYLECAPTURE");
 					break;
 			case MISSIONFAILED_TOOMANYALLIESDIED:
-				text = "@" DF3_SP_PREFIX "MISSIONFAILED_TOOMANYALLIESDIED";
+				text = DF3_AT_SP_KEY("MISSIONFAILED_TOOMANYALLIESDIED");
 					break;
 
 			case MISSIONFAILED_CHEWIE:
-				text = "@" DF3_SP_PREFIX "MISSIONFAILED_CHEWIE";
+				text = DF3_AT_SP_KEY("MISSIONFAILED_CHEWIE");
 					break;
 
 			case MISSIONFAILED_KYLE:
-				text = "@" DF3_SP_PREFIX "MISSIONFAILED_KYLE";
+				text = DF3_AT_SP_KEY("MISSIONFAILED_KYLE");
 					break;
 
 			case MISSIONFAILED_ROSH:
-				text = "@" DF3_SP_PREFIX "MISSIONFAILED_ROSH";
+				text = DF3_AT_SP_KEY("MISSIONFAILED_ROSH");
 					break;
 
 			case MISSIONFAILED_WEDGE:
-				text = "@" DF3_SP_PREFIX "MISSIONFAILED_WEDGE";
+				text = DF3_AT_SP_KEY("MISSIONFAILED_WEDGE");
 					break;
 
 			case MISSIONFAILED_TURNED:
 				// Unified key MISSIONFAILED_TURNED (owner decision 02.12);
 				// fall back to MISSIONFAILED_TOOMANYALLIESDIED while retail JO strings lack it.
-				if ( cgi_SP_GetStringTextString( DF3_SP_PREFIX "MISSIONFAILED_TURNED", NULL, 0 ) > 0 )
+				if ( cgi_SP_GetStringTextString( DF3_SP_KEY("MISSIONFAILED_TURNED"), NULL, 0 ) > 0 )
 				{
-					text = "@" DF3_SP_PREFIX "MISSIONFAILED_TURNED";
+					text = DF3_AT_SP_KEY("MISSIONFAILED_TURNED");
 				}
 				else
 				{
-					text = "@" DF3_SP_PREFIX "MISSIONFAILED_TOOMANYALLIESDIED";
+					text = DF3_AT_SP_KEY("MISSIONFAILED_TOOMANYALLIESDIED");
 				}
 				break;
 
 			default:
-				text = "@" DF3_SP_PREFIX "MISSIONFAILED_UNKNOWN";
+				text = DF3_AT_SP_KEY("MISSIONFAILED_UNKNOWN");
 					break;
 		}
 

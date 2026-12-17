@@ -39,6 +39,16 @@ const Keys kGameKeys = {
 	"maps",
 	"humanoid_skeletons",
 	"script_cvars",
+	"aliases",
+	"default_name",
+	"default_sex",
+	"default_snd",
+	"custom_character",
+	"legacy_block_button",
+	"legacy_anim_table",
+	"legacy_binds",
+	"opaque_area_portals",
+	"autosave_skip_prefix",
 };
 
 // KEYS(maps.*)
@@ -693,6 +703,7 @@ bool DF3_GameDesc_LoadFromReader( const std::string& entryPath,
 								  int difficultyIdx )
 {
 	memset( &out, 0, sizeof( out ) );
+	out.opaqueAreaPortals = true;
 
 	dfscript::Doc doc;
 	if ( !dfscript::Load( {entryPath}, read, doc, err ) ) {
@@ -812,6 +823,70 @@ bool DF3_GameDesc_LoadFromReader( const std::string& entryPath,
 		for ( int i = 0; i < out.scriptCvarCount; ++i ) {
 			CopyStr( out.scriptCvars[i], sizeof( out.scriptCvars[0] ), list[(size_t)i] );
 		}
+	}
+	if ( const dfscript::Node* p = pGame->Kid( "aliases" ) ) {
+		std::vector<std::string> list;
+		if ( !ReadWordList( *p, list, err ) ) {
+			return false;
+		}
+		if ( (int)list.size() > DF3_GAME_MAX_ALIASES ) {
+			err = p->Where() + ": too many aliases (max " +
+				  std::to_string( DF3_GAME_MAX_ALIASES ) + ")";
+			return false;
+		}
+		out.aliasCount = (int)list.size();
+		for ( int i = 0; i < out.aliasCount; ++i ) {
+			CopyStr( out.aliases[i], sizeof( out.aliases[0] ), list[(size_t)i] );
+		}
+	}
+	if ( const dfscript::Node* p = pGame->Kid( "default_name" ) ) {
+		if ( !ReadTextValue( *p, s, err ) ) {
+			return false;
+		}
+		CopyStr( out.defaultName, sizeof( out.defaultName ), s );
+	}
+	if ( const dfscript::Node* p = pGame->Kid( "default_sex" ) ) {
+		if ( !dfscript::Word( *p, s, err ) ) {
+			return false;
+		}
+		CopyStr( out.defaultSex, sizeof( out.defaultSex ), s );
+	}
+	if ( const dfscript::Node* p = pGame->Kid( "default_snd" ) ) {
+		if ( !dfscript::Word( *p, s, err ) ) {
+			return false;
+		}
+		CopyStr( out.defaultSnd, sizeof( out.defaultSnd ), s );
+	}
+	if ( const dfscript::Node* p = pGame->Kid( "custom_character" ) ) {
+		if ( !dfscript::Bool( *p, out.customCharacter, err ) ) {
+			return false;
+		}
+	}
+	if ( const dfscript::Node* p = pGame->Kid( "legacy_block_button" ) ) {
+		if ( !dfscript::Bool( *p, out.legacyBlockButton, err ) ) {
+			return false;
+		}
+	}
+	if ( const dfscript::Node* p = pGame->Kid( "legacy_anim_table" ) ) {
+		if ( !dfscript::Bool( *p, out.legacyAnimTable, err ) ) {
+			return false;
+		}
+	}
+	if ( const dfscript::Node* p = pGame->Kid( "legacy_binds" ) ) {
+		if ( !dfscript::Bool( *p, out.legacyBinds, err ) ) {
+			return false;
+		}
+	}
+	if ( const dfscript::Node* p = pGame->Kid( "opaque_area_portals" ) ) {
+		if ( !dfscript::Bool( *p, out.opaqueAreaPortals, err ) ) {
+			return false;
+		}
+	}
+	if ( const dfscript::Node* p = pGame->Kid( "autosave_skip_prefix" ) ) {
+		if ( !dfscript::Word( *p, s, err ) ) {
+			return false;
+		}
+		CopyStr( out.autosaveSkipPrefix, sizeof( out.autosaveSkipPrefix ), s );
 	}
 
 	// 2. Optional `campaign` section.

@@ -63,7 +63,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 // this is excluded from PCH usage 'cos it looks kinda scary to me, being game and ui.... -Ste
 #include "sim/g_local.h"
-#include "sim/g_weaponLoad_table.h"
 #include "sim/dfscript_tables.h"
 
 #include <cstdlib>
@@ -456,9 +455,6 @@ const NamedInt kAmmoSlotNames[] = {
 
 bool LookupWeaponSlot( const char *name, int &out )
 {
-	if ( G_WeaponNumForPerGameName( name, &out ) ) {
-		return true;
-	}
 	for ( const NamedInt &e : kWeaponSlotNames ) {
 		if ( !Q_stricmp( name, e.name ) ) {
 			out = e.value;

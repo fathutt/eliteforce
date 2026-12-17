@@ -37,6 +37,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "core/stringed_ingame.h"
 #include "platform/sys/sys_loadlib.h"
 #include "core/saved_game.h"
+#include "core/game_desc.h"
 
 #define	RETRANSMIT_TIMEOUT	3000000LL	// time between connection packet retransmits (usec)
 
@@ -199,27 +200,33 @@ void CL_InitGameUserCvars( void ) {
 		return;
 	}
 
-	// userinfo
-	Cvar_Get ("name", Com_IsOutcast() ? "Kyle" : "Jaden", CVAR_USERINFO | CVAR_ARCHIVE_ND );
+	const df3GameDesc_t *desc = DF3_GameDesc();
+	const char *defaultName = ( desc && desc->loaded && desc->defaultName[0] ) ? desc->defaultName : "Player";
+	const char *defaultSex  = ( desc && desc->loaded && desc->defaultSex[0] )  ? desc->defaultSex  : "male";
+	const char *defaultSnd  = ( desc && desc->loaded && desc->defaultSnd[0] )  ? desc->defaultSnd  : "";
 
-	if ( Com_IsOutcast() ) {
+	// userinfo
+	Cvar_Get ("name", defaultName, CVAR_USERINFO | CVAR_ARCHIVE_ND );
+
+	if ( !desc || !desc->loaded || !desc->customCharacter ) {
 		// this is required for savegame compatibility - not ever actually used
 		Cvar_Get ("snaps", "20", CVAR_USERINFO,
 		"how many snapshots a second the client asks the server for" );
-		Cvar_Get ("sex", "male", CVAR_USERINFO | CVAR_ARCHIVE ,
-		"f gives the female player voice and the female sound paths" );
-		Cvar_Get ("handicap", "100", CVAR_USERINFO | CVAR_SAVEGAME ,
-		"health the player starts and tops out at, 1 to 100" );
-	} else {
-		Cvar_Get ("sex", "f", CVAR_USERINFO | CVAR_ARCHIVE | CVAR_SAVEGAME | CVAR_NORESTART );
-		Cvar_Get ("snd", "jaden_fmle", CVAR_USERINFO | CVAR_ARCHIVE | CVAR_SAVEGAME | CVAR_NORESTART ,
-		"which folder under sound/chars the player's own grunts and pain come from" );//UI_SetSexandSoundForModel changes to match sounds.cfg for model
-		Cvar_Get ("handicap", "100", CVAR_USERINFO | CVAR_SAVEGAME | CVAR_NORESTART);
 	}
+
+	Cvar_Get ("sex", defaultSex, CVAR_USERINFO | CVAR_ARCHIVE | CVAR_SAVEGAME | CVAR_NORESTART,
+		"player voice/model sex selector" );
+	if ( defaultSnd[0] ) {
+		Cvar_Get ("snd", defaultSnd, CVAR_USERINFO | CVAR_ARCHIVE | CVAR_SAVEGAME | CVAR_NORESTART,
+		"which folder under sound/chars the player's own grunts and pain come from" );
+	}
+	Cvar_Get ("handicap", "100", CVAR_USERINFO | CVAR_SAVEGAME | CVAR_NORESTART,
+		"health the player starts and tops out at, 1 to 100" );
 }
 
 void CL_FinishGameSwitch( void ) {
 	WIN_UpdateWindowIdentity( Com_WindowTitle() );
+	CL_SyncGameInputCommands();
 	CL_InitGameUserCvars();
 	CL_InitGameCvars();
 	CL_HotReloadSyncWatches();

@@ -649,7 +649,7 @@ Cmd_Kill_f
 */
 void Cmd_Kill_f( gentity_t *ent ) {
 	if( ( level.time - ent->client->respawnTime ) < DF3_MsToUs( 5000 ) ) {
-		gi.SendServerCommand( ent-g_entities, "cp @" DF3_SP_PREFIX "ONE_KILL_PER_5_SECONDS");
+		gi.SendServerCommand( ent-g_entities, DF3_CP_SP_KEY("ONE_KILL_PER_5_SECONDS") );
 		return;
 	}
 	ent->flags &= ~FL_GODMODE;

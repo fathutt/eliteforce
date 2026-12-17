@@ -4,6 +4,7 @@ Copyright (C) 1999 - 2005, Id Software, Inc.
 Copyright (C) 2000 - 2013, Raven Software, Inc.
 Copyright (C) 2001 - 2013, Activision, Inc.
 Copyright (C) 2013 - 2015, OpenJK contributors
+Copyright (C) 2026 DF3 contributors
 
 This file is part of the OpenJK source code.
 
@@ -13,13 +14,14 @@ published by the Free Software Foundation.
 ===========================================================================
 */
 
-// Jedi Academy per-game client commands (ARC-03b).
+// Unified client commands for df3game (ARC-83).
 
 #include "sim/g_local.h"
 #include "sim/wp_saber.h"
 #include "sim/g_functions.h"
 #include "cgame/cg_local.h"
 #include "sim/b_local.h"
+#include "sim/game_defs.h"
 
 extern stringID_table_t SaberStyleTable[];
 extern cvar_t *g_saberPickuppableDroppedSabers;
@@ -27,6 +29,8 @@ extern cvar_t *g_saberPickuppableDroppedSabers;
 extern qboolean CheatsOk( gentity_t *ent );
 extern gentity_t *G_GetSelfForPlayerCmd( void );
 extern void G_SpeechEvent( gentity_t *self, int event );
+extern void G_Taunt( gentity_t *ent );
+extern void G_Victory( gentity_t *ent );
 extern void ForceRage( gentity_t *self );
 extern void ForceProtect( gentity_t *self );
 extern void ForceAbsorb( gentity_t *self );
@@ -114,11 +118,11 @@ void G_SetTauntAnim( gentity_t *ent, int taunt )
 				case SS_FAST:
 				case SS_TAVION:
 					if ( ent->client->ps.saber[1].Active() )
-					{//turn off second saber
+					{
 						G_Sound( ent, ent->client->ps.saber[1].soundOff );
 					}
 					else if ( ent->client->ps.saber[0].Active() )
-					{//turn off first
+					{
 						G_Sound( ent, ent->client->ps.saber[0].soundOff );
 					}
 					ent->client->ps.SaberDeactivate();
@@ -161,11 +165,11 @@ void G_SetTauntAnim( gentity_t *ent, int taunt )
 			if ( ent->client->ps.weapon == WP_SABER )
 			{
 				if ( ent->client->ps.saber[1].Active() )
-				{//turn off second saber
+				{
 					G_Sound( ent, ent->client->ps.saber[1].soundOff );
 				}
 				else if ( ent->client->ps.saber[0].Active() )
-				{//turn off first
+				{
 					G_Sound( ent, ent->client->ps.saber[0].soundOff );
 				}
 				ent->client->ps.SaberDeactivate();
@@ -192,11 +196,11 @@ void G_SetTauntAnim( gentity_t *ent, int taunt )
 			if ( ent->client->ps.weapon == WP_SABER )
 			{
 				if ( ent->client->ps.saber[1].Active() )
-				{//turn off second saber
+				{
 					G_Sound( ent, ent->client->ps.saber[1].soundOff );
 				}
 				else if ( ent->client->ps.saber[0].Active() )
-				{//turn off first
+				{
 					G_Sound( ent, ent->client->ps.saber[0].soundOff );
 				}
 				ent->client->ps.SaberDeactivate();
@@ -293,9 +297,8 @@ void G_SetTauntAnim( gentity_t *ent, int taunt )
 				}
 				NPC_SetAnim( ent, parts, anim, (SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD) );
 			}
-			if ( taunt != TAUNT_MEDITATE
-				&& taunt != TAUNT_BOW )
-			{//no sound for meditate or bow
+			if ( taunt != TAUNT_MEDITATE && taunt != TAUNT_BOW )
+			{
 				G_TauntSound( ent, taunt );
 			}
 		}
@@ -347,16 +350,16 @@ void Cmd_SaberDrop_f( gentity_t *ent, int saberNum )
 			ent->client->ps.velocity,
 			ent->currentAngles )
 		!= NULL )
-	{//dropped it
+	{
 		WP_RemoveSaber( ent, saberNum );
 	}
 
 	if ( ent->weaponModel[0] <= 0
 		&& ent->weaponModel[1] <= 0 )
-	{//no sabers left!
+	{
 		ent->client->ps.stats[STAT_WEAPONS] &= ~(1<<WP_SABER);
 		if ( ent->s.number < MAX_CLIENTS )
-		{//player
+		{
 			CG_ChangeWeapon( WP_NONE );
 		}
 		else
@@ -369,6 +372,24 @@ void Cmd_SaberDrop_f( gentity_t *ent, int saberNum )
 
 qboolean G_ClientCommandGame( gentity_t *ent, const char *cmd )
 {
+	if ( Q_stricmp( cmd, "taunt" ) == 0 )
+	{
+		ent = G_GetSelfForPlayerCmd();
+		if ( G_IsOutcastGame() )
+		{
+			G_Taunt( ent );
+		}
+		else
+		{
+			G_SetTauntAnim( ent, TAUNT_TAUNT );
+		}
+		return qtrue;
+	}
+	if ( Q_stricmp( cmd, "victory" ) == 0 )
+	{
+		G_Victory( ent );
+		return qtrue;
+	}
 	if ( Q_stricmp( cmd, "force_rage" ) == 0 )
 	{
 		ent = G_GetSelfForPlayerCmd();
@@ -434,12 +455,6 @@ qboolean G_ClientCommandGame( gentity_t *ent, const char *cmd )
 		}
 		return qtrue;
 	}
-	if ( Q_stricmp( cmd, "taunt" ) == 0 )
-	{
-		ent = G_GetSelfForPlayerCmd();
-		G_SetTauntAnim( ent, TAUNT_TAUNT );
-		return qtrue;
-	}
 	if ( Q_stricmp( cmd, "bow" ) == 0 )
 	{
 		ent = G_GetSelfForPlayerCmd();
@@ -476,29 +491,23 @@ qboolean G_ClientCommandGame( gentity_t *ent, const char *cmd )
 			gi.SendServerCommand( ent-g_entities, va("print \"Vehicles will be in vehicles.cfg, try using 'speeder' for now\n\""));
 			return qtrue;
 		}
-		gentity_t *found = G_Find( NULL, FOFS(targetname), gi.argv(1) );
-		if ( found && found->health > 0 && found->client )
-		{
-			// TEMPORARY! BRING BACK LATER!!!
-			//G_DriveVehicle( found, NULL, gi.argv(2) );
-		}
 		return qtrue;
 	}
 	if ( Q_stricmp( cmd, "dropsaber" ) == 0 )
 	{
 		const char *cmd2 = gi.argv(1);
-		int	saberNum = 2;//by default, drop both
+		int	saberNum = 2;
 		if ( cmd2 && cmd2[0] )
 		{
 			saberNum = atoi(cmd2);
 		}
 		if ( saberNum > 1 )
-		{//drop both
+		{
 			Cmd_SaberDrop_f( ent, 1 );
 			Cmd_SaberDrop_f( ent, 0 );
 		}
 		else
-		{//drop either left or right
+		{
 			Cmd_SaberDrop_f( ent, saberNum );
 		}
 		return qtrue;

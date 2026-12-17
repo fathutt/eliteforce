@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <memory>
 #include "saved_game_helper.h"
+#include "core/game_desc.h"
 #include "core/qcommon.h"
 #include "server/server.h"
 
@@ -112,7 +113,8 @@ bool SavedGame::open(
 			this);
 
 		int sg_game = -1;
-		const int this_game = (::Com_IsOutcast() ? 1 : 0);
+		const df3GameDesc_t* gameDesc = DF3_GameDesc();
+		const int this_game = ( gameDesc && gameDesc->loaded ) ? gameDesc->id : 0;
 
 		if (!saved_game.try_read_chunk<int32_t>(
 			INT_ID('_', 'G', 'A', 'M'),
@@ -129,10 +131,11 @@ bool SavedGame::open(
 			is_succeed = false;
 
 			::Com_Printf(
-				S_COLOR_RED "File \"%s\" was written by %s and this is %s.\n",
+				S_COLOR_RED "File \"%s\" was written by game #%d and this is %s (game #%d).\n",
 				base_file_name.c_str(),
-				sg_game == 1 ? DF3_TITLE_OUTCAST : DF3_TITLE_ACADEMY,
-				this_game == 1 ? DF3_TITLE_OUTCAST : DF3_TITLE_ACADEMY);
+				sg_game,
+				( gameDesc && gameDesc->title[0] ) ? gameDesc->title : Com_WindowTitle(),
+				this_game);
 		}
 	}
 
@@ -189,9 +192,10 @@ bool SavedGame::create(
 	// the same format - so a save has to say which it is, or the wrong reader
 	// walks it and reports the failure somewhere far from the cause. The
 	// version above says how OLD the file is; this says what it IS.
+	const df3GameDesc_t* gameDesc = DF3_GameDesc();
 	sgsh.write_chunk<int32_t>(
 		INT_ID('_', 'G', 'A', 'M'),
-		::Com_IsOutcast() ? 1 : 0);
+		( gameDesc && gameDesc->loaded ) ? gameDesc->id : 0);
 
 	if (is_failed())
 	{

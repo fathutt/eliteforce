@@ -175,13 +175,11 @@ option(BuildPortableVersion "Build portable version (does not read or write file
 # One engine for both games. Which one it is at runtime is com_game, set on the
 # command line; the launcher sets it from the assets it found.
 option(BuildEngine "Build the engine" ON)
-option(BuildJAGame "Build the Jedi Academy gamecode" ON)
+option(BuildGame "Build the unified DF3 gamecode library" ON)
 # The one renderer. rd-vanilla was kept through phase 2 as something to compare
 # against; it is gone, and with it the module boundary that existed only so two
 # renderers could be swapped at runtime.
 option(BuildRdVulkan "Build the Vulkan renderer" ON)
-
-option(BuildJOGame "Build the Jedi Outcast gamecode" ON)
 
 option(BuildTests "Build C++ unit tests (CTest)" OFF)
 option(UseAddressSanitizer "Whether to enable runtime address sanitizer" OFF)
@@ -297,9 +295,8 @@ endif()
 #
 #=============================================================================
 set(Engine "df3.${Architecture}")
-set(JAGame "jagame${Architecture}")
+set(DF3Game "df3game${Architecture}")
 set(RDVulkanRenderer "rd-vulkan_${Architecture}")
-set(JOGame "jogame${Architecture}")
 
 #=============================================================================
 #
@@ -307,13 +304,7 @@ set(JOGame "jogame${Architecture}")
 #
 #=============================================================================
 set(SrcDir "${CMAKE_SOURCE_DIR}/src")
-set(JADir "${CMAKE_SOURCE_DIR}/src/game/ja")
-set(JODir "${CMAKE_SOURCE_DIR}/src/game/jo")
-# SharedDir is gone: shared/ was split into src/core, src/platform and packaging/windows (REPO-01)
-# Gamecode that BOTH games compile, byte for byte the same file rather than two
-# copies. It is the destination of ARC-03: where Academy and Outcast agree, or
-# where Academy's version wins, the function moves here and the two trees keep
-# only what genuinely differs. A file under it may not name either game.
+set(GameDir "${CMAKE_SOURCE_DIR}/src/game")
 set(GameCommonDir "${CMAKE_SOURCE_DIR}/src/game/common")
 set(ThirdPartyDir "${CMAKE_SOURCE_DIR}/third_party")
 
@@ -389,7 +380,12 @@ set(GameSharedCGameHeaders
 	"${GameCommonDir}/cgame/FxScheduler.h"
 	"${GameCommonDir}/cgame/FxSystem.h"
 	"${GameCommonDir}/cgame/cg_camera.h"
+	"${GameCommonDir}/cgame/cg_commands.h"
+	"${GameCommonDir}/cgame/cg_datapad_game.h"
+	"${GameCommonDir}/cgame/cg_game_assets.h"
+	"${GameCommonDir}/cgame/cg_game_tables.h"
 	"${GameCommonDir}/cgame/cg_local.h"
+	"${GameCommonDir}/cgame/cg_main_tables.h"
 	"${GameCommonDir}/cgame/cg_media.h"
 	"${GameCommonDir}/cgame/cg_nav_debug.h"
 	"${GameCommonDir}/cgame/common_headers.h"
@@ -473,10 +469,12 @@ set(GameSharedGameFiles
 	"${GameCommonDir}/sim/wp_saberLoad.cpp"
 	"${GameCommonDir}/sim/nametables.cpp"
 	"${GameCommonDir}/sim/g_svcmds.cpp"
+	"${GameCommonDir}/sim/g_svcmds_extra.cpp"
 	"${GameCommonDir}/sim/g_level_reset.cpp"
 	"${GameCommonDir}/sim/g_level_reset.h"
 	"${GameCommonDir}/sim/g_mover.cpp"
 	"${GameCommonDir}/sim/g_target.cpp"
+	"${GameCommonDir}/sim/g_target_game.cpp"
 	"${GameCommonDir}/sim/g_misc_model.cpp"
 	"${GameCommonDir}/sim/g_functions.cpp"
 	"${GameCommonDir}/sim/bg_misc.cpp"
@@ -496,10 +494,13 @@ set(GameSharedGameFiles
 	"${GameCommonDir}/sim/g_items.cpp"
 	"${GameCommonDir}/sim/g_spawn.cpp"
 	"${GameCommonDir}/sim/g_cmds.cpp"
+	"${GameCommonDir}/sim/g_cmds_game.cpp"
 	"${GameCommonDir}/sim/g_combat.cpp"
 	"${GameCommonDir}/sim/g_savegame.cpp"
 	"${GameCommonDir}/sim/g_main.cpp"
+	"${GameCommonDir}/sim/g_main_game.cpp"
 	"${GameCommonDir}/sim/g_client.cpp"
+	"${GameCommonDir}/sim/g_client_game.cpp"
 	"${GameCommonDir}/sim/NPC.cpp"
 	"${GameCommonDir}/sim/NPC_behavior.cpp"
 	"${GameCommonDir}/sim/NPC_combat.cpp"
@@ -574,10 +575,14 @@ set(GameSharedGameHeaders
 	"${GameCommonDir}/sim/dmstates.h"
 	"${GameCommonDir}/sim/events.h"
 	"${GameCommonDir}/sim/g_items.h"
+	"${GameCommonDir}/sim/g_game_hooks.h"
 	"${GameCommonDir}/sim/g_local.h"
 	"${GameCommonDir}/sim/g_roff.h"
 	"${GameCommonDir}/sim/g_shared.h"
+	"${GameCommonDir}/sim/g_svcmds_table.h"
+	"${GameCommonDir}/sim/game_defs.h"
 	"${GameCommonDir}/sim/hitlocs.h"
+	"${GameCommonDir}/sim/objectives.h"
 	"${GameCommonDir}/sim/teams.h"
 	"${GameCommonDir}/sim/w_local.h"
 	"${GameCommonDir}/sim/weapons.h"
@@ -1253,11 +1258,8 @@ set_target_properties(dffx PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 # Add projects
 add_subdirectory(${SrcDir})
-if(BuildJAGame)
-	add_subdirectory("${JADir}")
-endif()
-if(BuildJOGame)
-	add_subdirectory("${JODir}")
+if(BuildGame)
+	add_subdirectory("${GameDir}")
 endif()
 
 

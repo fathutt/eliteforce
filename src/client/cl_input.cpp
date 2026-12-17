@@ -26,6 +26,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "../server/exe_headers.h"
 
 #include "client.h"
+#include "core/game_desc.h"
 #include "ui/rml/cl_rml.h"
 #include "client_ui.h"
 
@@ -1075,6 +1076,30 @@ void CL_SendCmd( void ) {
 }
 
 
+void CL_SyncGameInputCommands( void ) {
+	const df3GameDesc_t *desc = DF3_GameDesc();
+	const bool legacyBlock = ( desc && desc->loaded && desc->legacyBlockButton );
+
+	Cmd_RemoveCommand( "+block" );
+	Cmd_RemoveCommand( "-block" );
+	Cmd_RemoveCommand( "+force_drain" );
+	Cmd_RemoveCommand( "-force_drain" );
+	Cmd_RemoveCommand( "+forcefocus" );
+	Cmd_RemoveCommand( "-forcefocus" );
+
+	if ( legacyBlock ) {
+		Cmd_AddCommand( "+block", IN_Button3Down );
+		Cmd_AddCommand( "-block", IN_Button3Up );
+	} else {
+		Cmd_AddCommand( "+force_drain", IN_Button3Down );
+		Cmd_AddCommand( "-force_drain", IN_Button3Up );
+		Cmd_AddCommand( "+forcefocus", IN_Button8Down );
+		Cmd_AddCommand( "-forcefocus", IN_Button8Up );
+		Cmd_AddCommand( "+block", IN_Button8Down );
+		Cmd_AddCommand( "-block", IN_Button8Up );
+	}
+}
+
 /*
 ============
 CL_InitInput
@@ -1115,16 +1140,8 @@ void CL_InitInput( void ) {
 	Cmd_AddCommand ("-force_lightning", IN_Button1Up);
 	Cmd_AddCommand ("+useforce", IN_Button2Down);	//use current force power
 	Cmd_AddCommand ("-useforce", IN_Button2Up);
-	// Button three is manual blocking in Outcast and Force Drain in Academy.
-	// The same button, two commands, so the names have to be registered by the
-	// game that uses them and not both.
-	if ( Com_IsOutcast() ) {
-		Cmd_AddCommand ("+block", IN_Button3Down);//manual blocking
-		Cmd_AddCommand ("-block", IN_Button3Up);
-	} else {
-		Cmd_AddCommand ("+force_drain", IN_Button3Down);//force drain
-		Cmd_AddCommand ("-force_drain", IN_Button3Up);
-	}
+	// Button three / eight assignments are selected by the active game description.
+	CL_SyncGameInputCommands();
 	Cmd_AddCommand ("+walk", IN_Button4Down);//walking
 	Cmd_AddCommand ("-walk", IN_Button4Up);
 	Cmd_AddCommand ("+use", IN_Button5Down);//use object
@@ -1133,12 +1150,6 @@ void CL_InitInput( void ) {
 	Cmd_AddCommand ("-force_grip", IN_Button6Up);
 	Cmd_AddCommand ("+altattack", IN_Button7Down);//altattack
 	Cmd_AddCommand ("-altattack", IN_Button7Up);
-	if ( !Com_IsOutcast() ) {
-		Cmd_AddCommand ("+forcefocus", IN_Button8Down);//special saber attacks
-		Cmd_AddCommand ("-forcefocus", IN_Button8Up);
-		Cmd_AddCommand ("+block", IN_Button8Down);//manual blocking
-		Cmd_AddCommand ("-block", IN_Button8Up);
-	}
 
 	Cmd_AddCommand ("+button0", IN_Button0Down);
 	Cmd_AddCommand ("-button0", IN_Button0Up);

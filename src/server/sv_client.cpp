@@ -26,6 +26,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "../server/exe_headers.h"
 
 #include "server.h"
+#include "core/game_desc.h"
 
 /*
 ==================
@@ -472,7 +473,9 @@ static void SV_UserMove( client_t *cl, msg_t *msg ) {
 			if ( eSavedGameJustLoaded == eNO )
 			{
 				SG_WriteSavegame("auto",qtrue);
-				if ( Q_stricmpn(sv_mapname->string, "academy", 7) != 0)
+				const df3GameDesc_t *gameDesc = DF3_GameDesc();
+				const char *skipPrefix = ( gameDesc && gameDesc->loaded ) ? gameDesc->autosaveSkipPrefix : "";
+				if ( !skipPrefix[0] || Q_stricmpn( sv_mapname->string, skipPrefix, (int)strlen( skipPrefix ) ) != 0 )
 				{
 					Com_sprintf (savename, sizeof(savename), "auto_%s",sv_mapname->string);
 					SG_WriteSavegame(savename,qtrue);//can't use va becuase it's nested

@@ -369,6 +369,7 @@ extern 	kbutton_t 	in_strafe;
 extern 	kbutton_t 	in_speed;
 
 void CL_InitInput (void);
+void CL_SyncGameInputCommands (void);
 void CL_SendCmd (void);
 void CL_ClearState (void);
 

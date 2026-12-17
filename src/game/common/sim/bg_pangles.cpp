@@ -55,7 +55,7 @@ extern qboolean		player_locked;
 extern qboolean		MatrixMode;
 extern pmove_t		*pm;
 extern pml_t		pml;
-extern int			showPowers[MAX_SHOWPOWERS];
+extern const int	*showPowers;
 qboolean G_OkayToLean( playerState_t *ps, usercmd_t *cmd, qboolean interruptOkay );
 
 static qboolean BG_IsTargetedForcePower( int power )

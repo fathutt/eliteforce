@@ -4,8 +4,8 @@
 # the recipe that computes the digest changed and --algorithm-change
 # says so. See ALGORITHM in that file.
 #
-version 41
-digest 847a5488e978b442c040c785670174a57fbe7860b2093450d146e1fe34dc7e11
+version 42
+digest bc2db06220c5b1ef8a4e03b78758652a55d4d1ee3b19b9fee07f9bbda86a4eea
 algorithm per-game-v6
 #
 # Per file, so that a failure can say WHAT moved.
@@ -14,7 +14,7 @@ file src/core/dfo_g2_types.h 9f16d8e8763dabe81362a738d90609eb0ba4c7860262305e0cb
 file src/core/i_saved_game.h 087057c8848919937a9666b0316497f697c01f030c8abccf1236056eb77fe0f2
 file src/core/q_shared.h 0b91ff837fbe07e9e7076feccdf47a38e2680f4e8492a9c4162438a6af284186
 file src/core/qfiles.h 0e43576ae057c29f53b82c94fed7c03f74b7bfbadf82e102a98afcf613911eb3
-file src/core/saved_game.cpp ceb169585a2a981eb45aa40d0e190c5de21e05408ab460a92d4b5d4115e4b036
+file src/core/saved_game.cpp d4caedbb369fc25e1685b1f76bcb61c3258d0620006f05c064ca7002b16b4da9
 file src/core/saved_game.h 087057c8848919937a9666b0316497f697c01f030c8abccf1236056eb77fe0f2
 file src/core/saved_game_class_archivers.h 16a4ccaa9d350316768b531c82a261245b10622debefe50ac536bb6ff52d281c
 file src/core/saved_game_helper.h 3e6e04e3cbf78516295c8295ff16d6a696951d8ea826ff07b5aa147e8023199a

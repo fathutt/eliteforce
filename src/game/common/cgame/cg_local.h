@@ -511,9 +511,9 @@ Ghoul2 Insert End
 } cg_t;
 
 
-// MAX_SHOWPOWERS and MAX_DPSHOWPOWERS come from each game's game/game_defs.h.
-extern int showPowers[MAX_SHOWPOWERS];
-extern const char *showPowersName[MAX_SHOWPOWERS];
+// MAX_SHOWPOWERS and MAX_DPSHOWPOWERS are runtime counts from sim/game_defs.h.
+extern const int *showPowers;
+extern const char **showPowersName;
 extern int force_icons[NUM_FORCE_POWERS];
 
 //==============================================================================

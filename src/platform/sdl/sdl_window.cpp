@@ -22,6 +22,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_vulkan.h>
 #include "core/qcommon.h"
+#include "core/game_desc.h"
 #include "render/common/tr_types.h"
 #include "platform/sys/sys_local.h"
 #include "sdl_icon.h"

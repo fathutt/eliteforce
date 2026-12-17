@@ -93,18 +93,32 @@ typedef map<unsigned int, CChid> CChidInfo_t;
 CChidInfo_t	save_info;
 #endif
 
+static const char *SG_Localize(const char *key, const char *fallback)
+{
+	const char *s = SE_GetString(key);
+	if ( s && s[0] ) {
+		return s;
+	}
+	return fallback;
+}
+
 static const char *GetString_FailedToOpenSaveGame(const char *psFilename, qboolean bOpen)
 {
 	static char sTemp[256];
 
 	Q_strncpyz(sTemp,S_COLOR_RED);
 
-	const char *psReference = bOpen
-		? ( Com_IsOutcast() ? "MENUS3_FAILED_TO_OPEN_SAVEGAME" : "MENUS_FAILED_TO_OPEN_SAVEGAME" )
-		: "MENUS3_FAILED_TO_CREATE_SAVEGAME";
-	const char *psFmt = SE_GetString( psReference );
-	if ( !psFmt || !psFmt[0] ) {
-		psFmt = bOpen ? "Failed to open savegame \"%s\"" : "Failed to save game \"%s\"";
+	const char *psFmt = NULL;
+	if ( bOpen ) {
+		psFmt = SE_GetString( "MENUS_FAILED_TO_OPEN_SAVEGAME" );
+		if ( !psFmt || !psFmt[0] ) {
+			psFmt = SE_GetString( "MENUS3_FAILED_TO_OPEN_SAVEGAME" );
+		}
+		if ( !psFmt || !psFmt[0] ) {
+			psFmt = "Failed to open savegame \"%s\"";
+		}
+	} else {
+		psFmt = SG_Localize( "MENUS3_FAILED_TO_CREATE_SAVEGAME", "Failed to save game \"%s\"" );
 	}
 	// sizeof(sTemp) MINUS WHAT IS ALREADY IN IT. Q_strncpyz copies n-1 bytes
 	// and then writes a nul at dest[n-1], so bounding a write that starts at
@@ -188,7 +202,7 @@ qboolean SV_TryLoadTransition( const char *mapname )
 	{//couldn't load a savegame
 		return qfalse;
 	}
-	Com_Printf (S_COLOR_CYAN "%s.\n", Com_IsOutcast() ? "Done" : SE_GetString("MENUS_DONE"));
+	Com_Printf (S_COLOR_CYAN "%s.\n", SG_Localize("MENUS_DONE", "Done"));
 
 	return qtrue;
 }
@@ -276,10 +290,13 @@ void SV_LoadGame_f(void)
 		}
 		//default will continue to load auto
 	}
-	if ( Com_IsOutcast() ) {
-		Com_Printf (S_COLOR_CYAN "Loading game \"%s\"...\n", psFilename);
-	} else {
-		Com_Printf (S_COLOR_CYAN "%s\n",va(SE_GetString("MENUS_LOADING_MAPNAME"), psFilename));
+	{
+		const char *psLoadFmt = SE_GetString("MENUS_LOADING_MAPNAME");
+		if ( psLoadFmt && psLoadFmt[0] ) {
+			Com_Printf (S_COLOR_CYAN "%s\n", va(psLoadFmt, psFilename));
+		} else {
+			Com_Printf (S_COLOR_CYAN "Loading game \"%s\"...\n", psFilename);
+		}
 	}
 
 	gbAlreadyDoingLoad = qtrue;
@@ -287,7 +304,7 @@ void SV_LoadGame_f(void)
 		gbAlreadyDoingLoad = qfalse; //	do NOT do this here now, need to wait until client spawn, unless the load failed.
 	} else
 	{
-		Com_Printf (S_COLOR_CYAN "%s.\n", Com_IsOutcast() ? "Done" : SE_GetString("MENUS_DONE"));
+		Com_Printf (S_COLOR_CYAN "%s.\n", SG_Localize("MENUS_DONE", "Done"));
 	}
 }
 
@@ -331,8 +348,8 @@ void SV_SaveGame_f(void)
 	// doing the real work.
 	if (svs.clients[0].frames[(svs.clients[0].netchan.outgoingSequence - 1) & PACKET_MASK].ps.stats[STAT_HEALTH] <= 0)
 	{
-		Com_Printf (S_COLOR_RED "\n%s\n", Com_IsOutcast()
-			? "Can't savegame while dead!" : SE_GetString("SP_INGAME_CANT_SAVE_DEAD"));
+		Com_Printf (S_COLOR_RED "\n%s\n",
+			SG_Localize("SP_INGAME_CANT_SAVE_DEAD", "Can't savegame while dead!"));
 		return;
 	}
 
@@ -341,8 +358,8 @@ void SV_SaveGame_f(void)
 	svent = SV_GentityNum(0);
 	if (svent->client->stats[STAT_HEALTH]<=0)
 	{
-		Com_Printf (S_COLOR_RED "\n%s\n", Com_IsOutcast()
-			? "Can't savegame while dead!" : SE_GetString("SP_INGAME_CANT_SAVE_DEAD"));
+		Com_Printf (S_COLOR_RED "\n%s\n",
+			SG_Localize("SP_INGAME_CANT_SAVE_DEAD", "Can't savegame while dead!"));
 		return;
 	}
 
@@ -366,14 +383,11 @@ void SV_SaveGame_f(void)
 	if (!SG_GameAllowedToSaveHere(qfalse))	//full check
 		return;	// this prevents people saving via quick-save now during cinematics.
 
-	if ( Com_IsOutcast() )
+	if ( !Q_stricmp (filename, "quik*") || !Q_stricmp (filename, "auto*") )
 	{
-		if ( !Q_stricmp (filename, "quik*") || !Q_stricmp (filename, "auto*") )
-		{
-			if ( filename[4]=='*' )
-				filename[4]=0;	//remove the *
-			SG_StoreSaveGameComment("");	// clear previous comment/description, which will force time/date comment.
-		}
+		if ( filename[4]=='*' )
+			filename[4]=0;	//remove the *
+		SG_StoreSaveGameComment("");	// clear previous comment/description, which will force time/date comment.
 	}
 	else if ( !Q_stricmp (filename, "auto") )
 	{
@@ -381,11 +395,11 @@ void SV_SaveGame_f(void)
 	}
 
 	Com_Printf (S_COLOR_CYAN "%s \"%s\"...\n",
-		Com_IsOutcast() ? "Saving game" : SE_GetString("CON_TEXT_SAVING_GAME"), filename);
+		SG_Localize("CON_TEXT_SAVING_GAME", "Saving game"), filename);
 
 	if (SG_WriteSavegame(filename, qfalse))
 	{
-		Com_Printf (S_COLOR_CYAN "%s.\n", Com_IsOutcast() ? "Done" : SE_GetString("MENUS_DONE"));
+		Com_Printf (S_COLOR_CYAN "%s.\n", SG_Localize("MENUS_DONE", "Done"));
 	}
 	else
 	{
@@ -825,7 +839,9 @@ static const uint32_t DF3_SAVE_MAGIC = INT_ID('D', 'F', '3', 'S');
 // 38 - FX-18: FXLC/FXLE/FXFN looped-effect chunks store dynamic active count instead of fixed MAX_LOOPED_FX=32 array.
 // 39 - FMT-20: MAX_QPATH raised from 64 to 256 across core/server/game/render/audio (widens archived char[MAX_QPATH] fields).
 // 40 - ARC-90: removed dead MP fields (playerTeamState_t CTF counters, ps.ping, clientInfo_t::score, gclient_t::lastCmdTime/accurateCount/inactivityTime/inactivityWarning).
-static const uint32_t DF3_SAVE_FORMAT_VERSION = 41;
+// 41 - ARC-87 + SAV-21: opaque PLTR transition chunk; typed inline strings and codec indexers replacing save_field_t/STRG/PointerTag.
+// 42 - ARC-83: _GAM chunk writes DF3_GameDesc()->id instead of Com_IsOutcast(); unified df3game library.
+static const uint32_t DF3_SAVE_FORMAT_VERSION = 42;
 
 // Returns true when the file in hand is one of ours and one we can read.  Says
 // why when it is not, ONCE, naming both numbers - a loader that refuses without
@@ -1044,7 +1060,7 @@ qboolean SG_WriteSavegame(const char *psPathlessBaseName, qboolean qbAutosave)
 	const char *psServerInfo = sv.configstrings[CS_SERVERINFO];
 	const char *psMapName    = Info_ValueForKey( psServerInfo, "mapname" );
 //JLF
-	if ( !strcmp( Com_IsOutcast() ? "quik" : "quick", psPathlessBaseName ) )
+	if ( !strcmp( "quick", psPathlessBaseName ) || !strcmp( "quik", psPathlessBaseName ) )
 	{
 		SG_StoreSaveGameComment(va("--> %s <--",psMapName));
 	}
@@ -1130,11 +1146,9 @@ qboolean SG_ReadSavegame(
 	char sComment[iSG_COMMENT_SIZE];
 	char sMapCmd[iSG_MAPCMD_SIZE];
 
-	if ( Com_IsOutcast() ) {
-		Cvar_Set(
-			"cg_missionstatusscreen",
-			"0");
-	}
+	Cvar_Set(
+		"cg_missionstatusscreen",
+		"0");
 
 	df3::SavedGame& saved_game = df3::SavedGame::get_instance();
 

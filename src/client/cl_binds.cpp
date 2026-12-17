@@ -12,6 +12,7 @@ Foundation.
 
 #include "client.h"
 #include "cl_binds.h"
+#include "core/game_desc.h"
 #include "keycodes.h"
 
 // The key table lives in cl_keys.cpp and its header has no include guard, so it
@@ -111,7 +112,8 @@ static const uiBind_t ui_binds[] = {
 
 static qboolean UI_BindInGame( const uiBind_t *bind )
 {
-	const int game = Com_IsOutcast() ? UI_BIND_OUTCAST : UI_BIND_ACADEMY;
+	const df3GameDesc_t *desc = DF3_GameDesc();
+	const int game = ( desc && desc->loaded && desc->legacyBinds ) ? UI_BIND_OUTCAST : UI_BIND_ACADEMY;
 
 	return ( bind->games & game ) ? qtrue : qfalse;
 }

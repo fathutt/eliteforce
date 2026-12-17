@@ -154,9 +154,7 @@ static void SV_Map_f( void )
 		// then cheats will be allowed
 		Cvar_Set( "devMode", cheat ? "1" : "0" );
 	}
-	if ( Com_IsOutcast() ) {
-		Cvar_Set( "cg_missionstatusscreen", "0" );
-	}
+	Cvar_Set( "cg_missionstatusscreen", "0" );
 }
 
 /*
@@ -254,7 +252,7 @@ static void SV_Status_f( void ) {
 	Com_Printf( "score   : %i\n", cl->gentity->client->persistant[PERS_SCORE] );
 	Com_Printf( "version : %s %s %i\n", STATUS_OS, JK_VERSION, PROTOCOL_VERSION );
 	Com_Printf( "game    : %s %s\n",
-		Com_IsOutcast() ? DF3_TITLE_OUTCAST : DF3_TITLE_ACADEMY, FS_GetCurrentGameDir() );
+		Com_WindowTitle(), FS_GetCurrentGameDir() );
 	Com_Printf( "map     : %s at %s\n", sv_mapname->string, ivtos( cl->gentity->client->origin ) );
 }
 

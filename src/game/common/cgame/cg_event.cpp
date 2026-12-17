@@ -52,9 +52,9 @@ void CG_ItemPickup( int itemNum, qboolean bHadItem ) {
 	{
 
 		char text[1024], data[1024];
-		if (cgi_SP_GetStringTextString(DF3_SP_PREFIX "PICKUPLINE",text, sizeof(text)) )
+		if (cgi_SP_GetStringTextString( DF3_SP_KEY("PICKUPLINE"), text, sizeof(text)) )
 		{
-			if ( cgi_SP_GetStringTextString( va(DF3_SP_PREFIX "%s",bg_itemlist[itemNum].classname ), data, sizeof( data )))
+			if ( cgi_SP_GetStringTextString( va( "%s%s", DF3_SP_PREFIX, bg_itemlist[itemNum].classname ), data, sizeof( data )))
 			{
 //				Com_Printf("%s %s\n", text, data );
 				cgi_Cvar_Set( "cg_WeaponPickupText", va("%s %s\n", text, data));

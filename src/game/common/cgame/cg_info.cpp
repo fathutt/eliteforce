@@ -36,17 +36,17 @@ static const int objectiveTextBoxHeight = 300;		// Height (in pixels) of text bo
 
 const char *showLoadPowersName[] =
 {
-	DF3_SP_PREFIX "HEAL2",
-	DF3_SP_PREFIX "JUMP2",
-	DF3_SP_PREFIX "SPEED2",
-	DF3_SP_PREFIX "PUSH2",
-	DF3_SP_PREFIX "PULL2",
-	DF3_SP_PREFIX "MINDTRICK2",
-	DF3_SP_PREFIX "GRIP2",
-	DF3_SP_PREFIX "LIGHTNING2",
-	DF3_SP_PREFIX "SABER_THROW2",
-	DF3_SP_PREFIX "SABER_OFFENSE2",
-	DF3_SP_PREFIX "SABER_DEFENSE2",
+	"HEAL2",
+	"JUMP2",
+	"SPEED2",
+	"PUSH2",
+	"PULL2",
+	"MINDTRICK2",
+	"GRIP2",
+	"LIGHTNING2",
+	"SABER_THROW2",
+	"SABER_OFFENSE2",
+	"SABER_DEFENSE2",
 	NULL,
 };
 
@@ -133,14 +133,14 @@ static void CG_LoadScreen_PersonalInfo(void)
 
 	if (hasForcePowers)
 	{
-		cgi_SP_GetStringTextString( DF3_SP_PREFIX "CURRENTFORCEPOWERS", text, sizeof(text) );
+		cgi_SP_GetStringTextString( DF3_SP_KEY("CURRENTFORCEPOWERS"), text, sizeof(text) );
 		CG_DrawProportionalString( 200, 65, text, CG_CENTER | CG_BIGFONT, colorTable[CT_WHITE] );
 	}
 	else
 	{	//you are only totally empty on the very first map?
 //		cgi_SP_GetStringTextString( DF3_SP_PREFIX "NONE", text, sizeof(text) );
 //		CG_DrawProportionalString( 320, y+30, text, CG_CENTER | CG_BIGFONT, colorTable[CT_ICON_BLUE] );
-		cgi_SP_GetStringTextString( DF3_SP_PREFIX "ALONGTIME", text, sizeof(text) );
+		cgi_SP_GetStringTextString( DF3_SP_KEY("ALONGTIME"), text, sizeof(text) );
 		int w = cgi_R_Font_StrLenPixels(text,cgs.media.qhFontMedium, 1.5f);
 		cgi_R_Font_DrawString((320)-(w/2), y+40, text,  colorTable[CT_ICON_BLUE], cgs.media.qhFontMedium, -1, 1.5f);
 	}
@@ -493,7 +493,7 @@ void CG_DrawInformation( void ) {
 		cgi_R_SetColor( colorTable[CT_BLACK] );
 		CG_DrawPic( 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, cgs.media.whiteShader );
 
-		cgi_SP_GetStringTextString( DF3_SP_PREFIX "ALONGTIME", text, sizeof(text) );
+		cgi_SP_GetStringTextString( DF3_SP_KEY("ALONGTIME"), text, sizeof(text) );
 
 		int w = cgi_R_Font_StrLenPixels(text,cgs.media.qhFontMedium, 1.0f);
 		cgi_R_Font_DrawString((320)-(w/2), 140, text,  colorTable[CT_ICON_BLUE], cgs.media.qhFontMedium, -1, 1.0f);

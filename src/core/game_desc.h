@@ -29,6 +29,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #define DF3_GAME_MAX_MAPS 32
 #define DF3_GAME_MAX_HUMANOID_SKELS 16
 #define DF3_GAME_MAX_SCRIPT_CVARS 16
+#define DF3_GAME_MAX_ALIASES 8
 #define DF3_GAME_STR_LEN 128
 
 typedef struct df3MapDesc_s
@@ -93,6 +94,18 @@ typedef struct df3GameDesc_s
 
 	int				scriptCvarCount;
 	char			scriptCvars[DF3_GAME_MAX_SCRIPT_CVARS][64];
+
+	int				aliasCount;
+	char			aliases[DF3_GAME_MAX_ALIASES][64];
+	char			defaultName[64];
+	char			defaultSex[32];
+	char			defaultSnd[64];
+	char			autosaveSkipPrefix[64];
+	bool			customCharacter;
+	bool			legacyBlockButton;
+	bool			legacyAnimTable;
+	bool			legacyBinds;
+	bool			opaqueAreaPortals;
 
 	df3Campaign_t		campaign;
 	df3GameDescCounts_t	counts;
@@ -192,6 +205,19 @@ inline bool DF3_HasScriptCvar( const df3GameDesc_t* desc, const char* cvarName )
 	}
 	for ( int i = 0; i < desc->scriptCvarCount; ++i ) {
 		if ( df3_game_desc_detail::EqualsNoCase( desc->scriptCvars[i], cvarName ) ) {
+			return true;
+		}
+	}
+	return false;
+}
+
+inline bool DF3_GameDescHasAlias( const df3GameDesc_t* desc, const char* name )
+{
+	if ( !desc || !desc->loaded || !name || !name[0] ) {
+		return false;
+	}
+	for ( int i = 0; i < desc->aliasCount; ++i ) {
+		if ( df3_game_desc_detail::EqualsNoCase( desc->aliases[i], name ) ) {
 			return true;
 		}
 	}
