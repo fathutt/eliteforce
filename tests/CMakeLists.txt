@@ -964,6 +964,14 @@ df3_add_cxx_test(utf8_encode_test      ASAN CXX_STD 20
 	INCLUDES "${CMAKE_SOURCE_DIR}/src"
 	DEFINES ${_df3_test_arch_def}
 )
+df3_add_cxx_test(cl_binds_test         ASAN_NOWERROR CXX_STD 20
+	SOURCES
+		cl_binds_test.cpp
+		"${CMAKE_SOURCE_DIR}/src/client/cl_binds.cpp"
+		"${CMAKE_SOURCE_DIR}/src/core/q_string.cpp"
+	INCLUDES "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/src/game/common" "${CMAKE_SOURCE_DIR}/src/core"
+	DEFINES ${_df3_test_arch_def} DF3_ENGINE
+)
 
 add_custom_target(df3_unit_tests DEPENDS ${DF3_UNIT_TEST_TARGETS})
 
