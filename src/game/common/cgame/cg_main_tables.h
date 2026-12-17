@@ -47,17 +47,22 @@ static const char *force_icon_files_ja[NUM_FORCE_POWERS] =
 
 static const char *force_icon_files_jo[NUM_FORCE_POWERS] =
 {
-	"gfx/hud/f_icon_heal",
-	"gfx/hud/f_icon_levitation",
-	"gfx/hud/f_icon_speed",
-	"gfx/hud/f_icon_push",
-	"gfx/hud/f_icon_pull",
-	"gfx/hud/f_icon_telepathy",
-	"gfx/hud/f_icon_grip",
-	"gfx/hud/f_icon_l1",
-	"gfx/hud/f_icon_saber_throw",
-	"gfx/hud/f_icon_saber_defend",
-	"gfx/hud/f_icon_saber_attack",
+	"gfx/hud/f_icon_heal",			// FP_HEAL
+	"gfx/hud/f_icon_levitation",	// FP_LEVITATION
+	"gfx/hud/f_icon_speed",			// FP_SPEED
+	"gfx/hud/f_icon_push",			// FP_PUSH
+	"gfx/hud/f_icon_pull",			// FP_PULL
+	"gfx/hud/f_icon_telepathy",		// FP_TELEPATHY
+	"gfx/hud/f_icon_grip",			// FP_GRIP
+	"gfx/hud/f_icon_l1",			// FP_LIGHTNING
+	"gfx/hud/f_icon_saber_throw",	// FP_SABERTHROW
+	"gfx/hud/f_icon_saber_defend",	// FP_SABER_DEFENSE
+	"gfx/hud/f_icon_saber_attack",	// FP_SABER_OFFENSE
+	nullptr,						// FP_RAGE
+	"gfx/hud/f_icon_lt_protect",	// FP_PROTECT (FRC-05)
+	"gfx/hud/f_icon_lt_absorb",		// FP_ABSORB (FRC-05)
+	nullptr,						// FP_DRAIN
+	"gfx/hud/f_icon_sight",			// FP_SEE (FRC-05)
 };
 
 static const int showPowers_ja[DF3_MAX_SHOWPOWERS_JA] =
@@ -81,12 +86,13 @@ static const int showPowers_ja[DF3_MAX_SHOWPOWERS_JA] =
 static const int showPowers_jo[DF3_MAX_SHOWPOWERS_JO] =
 {
 	FP_HEAL,
+	FP_PROTECT,
+	FP_ABSORB,
+	FP_TELEPATHY,
 	FP_SPEED,
 	FP_PUSH,
 	FP_PULL,
-	FP_TELEPATHY,
-	FP_GRIP,
-	FP_LIGHTNING
+	FP_SEE,
 };
 
 static const char *showPowersName_ja[DF3_MAX_SHOWPOWERS_JA] =
@@ -110,12 +116,13 @@ static const char *showPowersName_ja[DF3_MAX_SHOWPOWERS_JA] =
 static const char *showPowersName_jo[DF3_MAX_SHOWPOWERS_JO] =
 {
 	"HEAL2",
+	"PROTECT2",
+	"ABSORB2",
+	"MINDTRICK2",
 	"SPEED2",
 	"PUSH2",
 	"PULL2",
-	"MINDTRICK2",
-	"GRIP2",
-	"LIGHTNING2",
+	"SEEING2",
 };
 
 static const int showDataPadPowers_ja[DF3_MAX_DPSHOWPOWERS_JA] =
@@ -145,76 +152,80 @@ static const int showDataPadPowers_ja[DF3_MAX_DPSHOWPOWERS_JA] =
 
 static const int showDataPadPowers_jo[DF3_MAX_DPSHOWPOWERS_JO] =
 {
+	FP_ABSORB,
 	FP_HEAL,
+	FP_PROTECT,
+	FP_TELEPATHY,
+
 	FP_LEVITATION,
 	FP_SPEED,
 	FP_PUSH,
 	FP_PULL,
-	FP_TELEPATHY,
-	FP_GRIP,
-	FP_LIGHTNING,
 	FP_SABERTHROW,
 	FP_SABER_DEFENSE,
 	FP_SABER_OFFENSE,
+	FP_SEE,
 };
 
+// Indexed by forcePowers_t enum (FP_HEAL..FP_SEE) to match cg_datapad.cpp.
 static const char *forcepowerDesc_ja[NUM_FORCE_POWERS] =
 {
-	"FORCE_ABSORB_DESC",
-	"FORCE_HEAL_DESC",
-	"FORCE_PROTECT_DESC",
-	"FORCE_MIND_TRICK_DESC",
-
-	"FORCE_JUMP_DESC",
-	"FORCE_SPEED_DESC",
-	"FORCE_PUSH_DESC",
-	"FORCE_PULL_DESC",
-	"FORCE_SABER_THROW_DESC",
-	"FORCE_SABER_DEFENSE_DESC",
-	"FORCE_SABER_OFFENSE_DESC",
-	"FORCE_SENSE_DESC",
-
-	"FORCE_DRAIN_DESC",
-	"FORCE_LIGHTNING_DESC",
-	"FORCE_RAGE_DESC",
-	"FORCE_GRIP_DESC",
+	"FORCE_HEAL_DESC",			// FP_HEAL
+	"FORCE_JUMP_DESC",			// FP_LEVITATION
+	"FORCE_SPEED_DESC",			// FP_SPEED
+	"FORCE_PUSH_DESC",			// FP_PUSH
+	"FORCE_PULL_DESC",			// FP_PULL
+	"FORCE_MIND_TRICK_DESC",	// FP_TELEPATHY
+	"FORCE_GRIP_DESC",			// FP_GRIP
+	"FORCE_LIGHTNING_DESC",		// FP_LIGHTNING
+	"FORCE_SABER_THROW_DESC",	// FP_SABERTHROW
+	"FORCE_SABER_DEFENSE_DESC",	// FP_SABER_DEFENSE
+	"FORCE_SABER_OFFENSE_DESC",	// FP_SABER_OFFENSE
+	"FORCE_RAGE_DESC",			// FP_RAGE
+	"FORCE_PROTECT_DESC",		// FP_PROTECT
+	"FORCE_ABSORB_DESC",		// FP_ABSORB
+	"FORCE_DRAIN_DESC",			// FP_DRAIN
+	"FORCE_SENSE_DESC",			// FP_SEE
 };
 
 static const char *forcepowerDesc_jo[NUM_FORCE_POWERS] =
 {
-	"FORCE_HEAL_DESC",
-	"FORCE_JUMP_DESC",
-	"FORCE_SPEED_DESC",
-	"FORCE_PUSH_DESC",
-	"FORCE_PULL_DESC",
-	"FORCE_MIND_TRICK_DESC",
-	"FORCE_GRIP_DESC",
-	"FORCE_LIGHTNING_DESC",
-	"FORCE_SABER_THROW_DESC",
-	"FORCE_SABER_DEFENSE_DESC",
-	"FORCE_SABER_OFFENSE_DESC",
+	"FORCE_HEAL_DESC",			// FP_HEAL
+	"FORCE_JUMP_DESC",			// FP_LEVITATION
+	"FORCE_SPEED_DESC",			// FP_SPEED
+	"FORCE_PUSH_DESC",			// FP_PUSH
+	"FORCE_PULL_DESC",			// FP_PULL
+	"FORCE_MIND_TRICK_DESC",	// FP_TELEPATHY
+	"FORCE_GRIP_DESC",			// FP_GRIP
+	"FORCE_LIGHTNING_DESC",		// FP_LIGHTNING
+	"FORCE_SABER_THROW_DESC",	// FP_SABERTHROW
+	"FORCE_SABER_DEFENSE_DESC",	// FP_SABER_DEFENSE
+	"FORCE_SABER_OFFENSE_DESC",	// FP_SABER_OFFENSE
+	nullptr,					// FP_RAGE
+	"UI_FORCE_PROTECT_DESC",	// FP_PROTECT (FRC-05)
+	"UI_FORCE_ABSORB_DESC",		// FP_ABSORB (FRC-05)
+	nullptr,					// FP_DRAIN
+	"UI_FORCE_SENSE_DESC",		// FP_SEE (FRC-05)
 };
 
 static const char *forcepowerLvl1Desc_ja[NUM_FORCE_POWERS] =
 {
-	"FORCE_ABSORB_LVL1_DESC",
 	"FORCE_HEAL_LVL1_DESC",
-	"FORCE_PROTECT_LVL1_DESC",
-	"FORCE_MIND_TRICK_LVL1_DESC",
-
 	"FORCE_JUMP_LVL1_DESC",
 	"FORCE_SPEED_LVL1_DESC",
 	"FORCE_PUSH_LVL1_DESC",
 	"FORCE_PULL_LVL1_DESC",
+	"FORCE_MIND_TRICK_LVL1_DESC",
+	"FORCE_GRIP_LVL1_DESC",
+	"FORCE_LIGHTNING_LVL1_DESC",
 	"FORCE_SABER_THROW_LVL1_DESC",
 	"FORCE_SABER_DEFENSE_LVL1_DESC",
 	"FORCE_SABER_OFFENSE_LVL1_DESC",
-	"FORCE_SENSE_LVL1_DESC",
-
-	"FORCE_DRAIN_LVL1_DESC",
-	"FORCE_LIGHTNING_LVL1_DESC",
 	"FORCE_RAGE_LVL1_DESC",
-	"FORCE_GRIP_LVL1_DESC",
+	"FORCE_PROTECT_LVL1_DESC",
+	"FORCE_ABSORB_LVL1_DESC",
+	"FORCE_DRAIN_LVL1_DESC",
+	"FORCE_SENSE_LVL1_DESC",
 };
 
 static const char *forcepowerLvl1Desc_jo[NUM_FORCE_POWERS] =
@@ -230,28 +241,31 @@ static const char *forcepowerLvl1Desc_jo[NUM_FORCE_POWERS] =
 	"FORCE_SABER_THROW_LVL1_DESC",
 	"FORCE_SABER_DEFENSE_LVL1_DESC",
 	"FORCE_SABER_OFFENSE_LVL1_DESC",
+	nullptr,
+	"UI_FORCE_PROTECT_LVL1_DESC",
+	"UI_FORCE_ABSORB_LVL1_DESC",
+	nullptr,
+	"UI_FORCE_SENSE_LVL1_DESC",
 };
 
 static const char *forcepowerLvl2Desc_ja[NUM_FORCE_POWERS] =
 {
-	"FORCE_ABSORB_LVL2_DESC",
 	"FORCE_HEAL_LVL2_DESC",
-	"FORCE_PROTECT_LVL2_DESC",
-	"FORCE_MIND_TRICK_LVL2_DESC",
-
 	"FORCE_JUMP_LVL2_DESC",
 	"FORCE_SPEED_LVL2_DESC",
 	"FORCE_PUSH_LVL2_DESC",
 	"FORCE_PULL_LVL2_DESC",
+	"FORCE_MIND_TRICK_LVL2_DESC",
+	"FORCE_GRIP_LVL2_DESC",
+	"FORCE_LIGHTNING_LVL2_DESC",
 	"FORCE_SABER_THROW_LVL2_DESC",
 	"FORCE_SABER_DEFENSE_LVL2_DESC",
 	"FORCE_SABER_OFFENSE_LVL2_DESC",
-	"FORCE_SENSE_LVL2_DESC",
-
-	"FORCE_DRAIN_LVL2_DESC",
-	"FORCE_LIGHTNING_LVL2_DESC",
 	"FORCE_RAGE_LVL2_DESC",
-	"FORCE_GRIP_LVL2_DESC",
+	"FORCE_PROTECT_LVL2_DESC",
+	"FORCE_ABSORB_LVL2_DESC",
+	"FORCE_DRAIN_LVL2_DESC",
+	"FORCE_SENSE_LVL2_DESC",
 };
 
 static const char *forcepowerLvl2Desc_jo[NUM_FORCE_POWERS] =
@@ -267,28 +281,31 @@ static const char *forcepowerLvl2Desc_jo[NUM_FORCE_POWERS] =
 	"FORCE_SABER_THROW_LVL2_DESC",
 	"FORCE_SABER_DEFENSE_LVL2_DESC",
 	"FORCE_SABER_OFFENSE_LVL2_DESC",
+	nullptr,
+	"UI_FORCE_PROTECT_LVL2_DESC",
+	"UI_FORCE_ABSORB_LVL2_DESC",
+	nullptr,
+	"UI_FORCE_SENSE_LVL2_DESC",
 };
 
 static const char *forcepowerLvl3Desc_ja[NUM_FORCE_POWERS] =
 {
-	"FORCE_ABSORB_LVL3_DESC",
 	"FORCE_HEAL_LVL3_DESC",
-	"FORCE_PROTECT_LVL3_DESC",
-	"FORCE_MIND_TRICK_LVL3_DESC",
-
 	"FORCE_JUMP_LVL3_DESC",
 	"FORCE_SPEED_LVL3_DESC",
 	"FORCE_PUSH_LVL3_DESC",
 	"FORCE_PULL_LVL3_DESC",
+	"FORCE_MIND_TRICK_LVL3_DESC",
+	"FORCE_GRIP_LVL3_DESC",
+	"FORCE_LIGHTNING_LVL3_DESC",
 	"FORCE_SABER_THROW_LVL3_DESC",
 	"FORCE_SABER_DEFENSE_LVL3_DESC",
 	"FORCE_SABER_OFFENSE_LVL3_DESC",
-	"FORCE_SENSE_LVL3_DESC",
-
-	"FORCE_DRAIN_LVL3_DESC",
-	"FORCE_LIGHTNING_LVL3_DESC",
 	"FORCE_RAGE_LVL3_DESC",
-	"FORCE_GRIP_LVL3_DESC",
+	"FORCE_PROTECT_LVL3_DESC",
+	"FORCE_ABSORB_LVL3_DESC",
+	"FORCE_DRAIN_LVL3_DESC",
+	"FORCE_SENSE_LVL3_DESC",
 };
 
 static const char *forcepowerLvl3Desc_jo[NUM_FORCE_POWERS] =
@@ -304,6 +321,11 @@ static const char *forcepowerLvl3Desc_jo[NUM_FORCE_POWERS] =
 	"FORCE_SABER_THROW_LVL3_DESC",
 	"FORCE_SABER_DEFENSE_LVL3_DESC",
 	"FORCE_SABER_OFFENSE_LVL3_DESC",
+	nullptr,
+	"UI_FORCE_PROTECT_LVL3_DESC",
+	"UI_FORCE_ABSORB_LVL3_DESC",
+	nullptr,
+	"UI_FORCE_SENSE_LVL3_DESC",
 };
 
 const char **force_icon_files = force_icon_files_ja;

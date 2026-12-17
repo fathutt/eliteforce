@@ -2045,7 +2045,8 @@ if [ "${DF3_SMOKE_GAMECMD:-0}" = "1" ]; then
         echo "exitview"
         echo "wait 10"
 
-        # THE FORCE SCREEN, SPENDING ITS ONE POINT AND TAKING IT BACK.
+        # THE FORCE SCREEN, SPENDING ONE ACT POINT AND TAKING IT BACK (UI-55).
+        echo "set ui_force_points 1"
         echo "set cl_rmlMenu rml/force.rml"
         echo "wait 30"
         echo "inspector_text force_0_level"
@@ -6284,10 +6285,8 @@ truncated by the loader, none means neither probe ran"
     # other check here passing on a screen that did nothing.
     forbid 'force: power 0 is already at'
 
-    # AND THE SECOND POINT IS REFUSED. One point per visit is the whole of the
-    # retail rule this is a port of, and without this line a screen that spends
-    # every click passes everything else here.
-    require 'force: the point is already spent'
+    # AND THE SECOND POINT IS REFUSED because ui_force_points dropped to 0.
+    require 'force: no points available'
 
     # AND GIVEN BACK, which is the state that makes the refusal survivable.
     require 'force: power 0 given back, level 2'

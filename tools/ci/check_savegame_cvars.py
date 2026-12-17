@@ -46,7 +46,8 @@ EXPECTED = {
     "snd",
     "tier_storyinfo",
     "tiers_complete",
-    "ui_forcepower_inc",
+    "ui_force_acts",
+    "ui_force_points",
     "ui_prisonerobj_currtotal",
     "ui_prisonerobj_maxtotal",
 }

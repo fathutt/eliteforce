@@ -88,6 +88,9 @@ void CL_InitGameCvars( void )
 	Cvar_Register( nullptr, "s_language", "english", CVAR_ARCHIVE | CVAR_NORESTART );
 	Cvar_Register( nullptr, "g_subtitles", "0", CVAR_ARCHIVE );
 	Cvar_Register( nullptr, "g_spskill", "0", CVAR_ARCHIVE | CVAR_SAVEGAME | CVAR_NORESTART );
+	// UI-55: unified act-end Force point pool & awarded-act ledger for both JO and JA.
+	Cvar_Register( nullptr, "ui_force_points", "0", CVAR_CHEAT | CVAR_SAVEGAME | CVAR_NORESTART );
+	Cvar_Register( nullptr, "ui_force_acts",   "",  CVAR_ROM | CVAR_SAVEGAME | CVAR_NORESTART );
 
 	const df3GameDesc_t *desc = DF3_GameDesc();
 	if ( !Com_GameChosen() || !desc || !desc->loaded || !desc->customCharacter ) {
@@ -107,7 +110,6 @@ void CL_InitGameCvars( void )
 	Cvar_Register( nullptr, "g_saber_color",       "yellow",   CVAR_ARCHIVE|CVAR_SAVEGAME|CVAR_NORESTART );
 	Cvar_Register( nullptr, "g_saber2_color",      "yellow",   CVAR_ARCHIVE|CVAR_SAVEGAME|CVAR_NORESTART );
 
-	Cvar_Register( nullptr, "ui_forcepower_inc",         "0", CVAR_ROM|CVAR_SAVEGAME|CVAR_NORESTART );
 	Cvar_Register( nullptr, "tier_storyinfo",            "0", CVAR_ROM|CVAR_SAVEGAME|CVAR_NORESTART );
 	Cvar_Register( nullptr, "tiers_complete",            "",  CVAR_ROM|CVAR_SAVEGAME|CVAR_NORESTART );
 

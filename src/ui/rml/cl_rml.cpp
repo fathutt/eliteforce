@@ -1789,8 +1789,9 @@ static void CL_RmlBuildMoves( Rml::ElementDocument *doc );
 static int	rml_moveGroup;
 static int	rml_move;
 
-// WHICH POWER THIS VISIT'S POINT WENT ON, or minus one for none yet.
-static int	rml_force_spent = -1;
+// UI-55: per-visit undo stack of Force powers upgraded with act-end points.
+static int	rml_force_undo[64];
+static int	rml_force_undo_count = 0;
 
 // CL_RmlBuildCharacter
 static void CL_RmlBuildCharacter( Rml::ElementDocument *doc )
@@ -1997,8 +1998,7 @@ static qboolean CL_RmlActivate( const char *id )
 		return qtrue;
 	}
 
-	// A FORCE POWER, RAISED BY ONE - and only one per visit, which is the
-	// retail rule this screen is a port of. See CL_RmlBuildForce.
+	// UI-55: raise a Force power by spending 1 point from ui_force_points (earned at act end).
 	if ( !strncmp( id, "force_", 6 ) && isdigit( (unsigned char)id[6] ) ) {
 		const int	power = atoi( id + 6 );
 		loadout_t	loadout;
@@ -2012,51 +2012,52 @@ static qboolean CL_RmlActivate( const char *id )
 			return qtrue;
 		}
 
-		// Three refusals, and each says which one it is. A row that does
-		// nothing and a row that does nothing FOR A REASON look the same on
-		// screen, and the reason is the whole of what this screen is about.
-		if ( rml_force_spent >= 0 ) {
-			Com_Printf( "force: the point is already spent\n" );
+		const int avail = Cvar_VariableIntegerValue( "ui_force_points" );
+		if ( avail <= 0 ) {
+			Com_Printf( "force: no points available\n" );
 			return qtrue;
 		}
 
-		if ( loadout.powerLevel[power] >= UI_FORCE_MAX_LEVEL ) {
+		const int prevLevel = loadout.powerLevel[power];
+		if ( prevLevel >= UI_FORCE_MAX_LEVEL ) {
 			Com_Printf( "force: power %i is already at %i\n", power,
 				UI_FORCE_MAX_LEVEL );
 			return qtrue;
 		}
 
 		loadout.powerLevel[power]++;
-
-		// KNOWN AND LEVEL ARE TWO THINGS. A power at level one that the player
-		// does not know is what every reader of the bit checks first, and it is
-		// the state the old screen could leave behind.
 		loadout.powersKnown |= ( 1 << power );
-
 		CL_LoadoutSet( &loadout );
 
-		rml_force_spent = power;
-		Cvar_Set( "ui_forcepower_inc", va( "%i", power ) );
-
-		// Read back rather than reported from what was sent: the game has the
-		// last word, and a screen that printed its intention would say the same
-		// thing whether or not anything arrived.
-		if ( CL_LoadoutGet( &loadout ) ) {
-			Com_Printf( "force: power %i is level %i\n", power,
-				loadout.powerLevel[power] );
+		// Read back from game so disallowed powers (e.g. dark side in JO) do not consume a point.
+		if ( !CL_LoadoutGet( &loadout ) || loadout.powerLevel[power] <= prevLevel ) {
+			Com_Printf( "force: power %i is not available in this game\n", power );
+			CL_RmlScheduleRebuild( RML_DIRTY_FORCE, id );
+			return qtrue;
 		}
+
+		Cvar_Set( "ui_force_points", va( "%i", avail - 1 ) );
+		if ( rml_force_undo_count < (int)( sizeof( rml_force_undo ) / sizeof( rml_force_undo[0] ) ) ) {
+			rml_force_undo[rml_force_undo_count++] = power;
+		}
+
+		Com_Printf( "force: power %i is level %i\n", power,
+			loadout.powerLevel[power] );
 
 		CL_RmlScheduleRebuild( RML_DIRTY_FORCE, id );
 		return qtrue;
 	}
 
-	// AND GIVEN BACK. The point is one point until the screen is left, so
-	// changing your mind is part of the screen rather than a second screen.
+	// Undo the last Force point spent during this menu visit and refund it to ui_force_points.
 	if ( !strcmp( id, "force_undo" ) ) {
-		const int	power = rml_force_spent;
+		if ( rml_force_undo_count <= 0 ) {
+			return qtrue;
+		}
+		const int	power = rml_force_undo[rml_force_undo_count - 1];
 		loadout_t	loadout;
 
 		if ( power < 0 || power >= NUM_FORCE_POWERS ) {
+			rml_force_undo_count--;
 			return qtrue;
 		}
 
@@ -2073,9 +2074,10 @@ static qboolean CL_RmlActivate( const char *id )
 		}
 
 		CL_LoadoutSet( &loadout );
+		rml_force_undo_count--;
 
-		rml_force_spent = -1;
-		Cvar_Set( "ui_forcepower_inc", "-1" );
+		const int avail = Cvar_VariableIntegerValue( "ui_force_points" );
+		Cvar_Set( "ui_force_points", va( "%i", ( avail > 0 ? avail : 0 ) + 1 ) );
 
 		Com_Printf( "force: power %i given back, level %i\n", power,
 			loadout.powerLevel[power] );
@@ -2908,7 +2910,9 @@ static void CL_RmlBuildForce( Rml::ElementDocument *doc )
 		return;
 	}
 
-	const int spent = rml_force_spent;
+	const int avail = Cvar_VariableIntegerValue( "ui_force_points" );
+	const int points = ( avail > 0 ) ? avail : 0;
+	CL_RmlSetText( doc, "force_points_val", va( "%i", points ) );
 
 	for ( int power = 0; power < NUM_FORCE_POWERS; power++ ) {
 		Rml::Element *row = doc->GetElementById( va( "force_%i", power ) );
@@ -2918,22 +2922,27 @@ static void CL_RmlBuildForce( Rml::ElementDocument *doc )
 		}
 
 		const int level = loadout.powerLevel[power];
+		bool takenHere = false;
+		for ( int u = 0; u < rml_force_undo_count; ++u ) {
+			if ( rml_force_undo[u] == power ) {
+				takenHere = true;
+				break;
+			}
+		}
 
 		CL_RmlSetText( doc, va( "force_%i_level", power ),
 			va( "%i", level ) );
 
-		// THREE CLASSES AND THEY ARE THREE DIFFERENT REASONS a row is not a
-		// button, which is why they are not one class called "off":
 		row->SetClass( "maxed", level >= UI_FORCE_MAX_LEVEL );
-		row->SetClass( "spent", spent >= 0 && spent != power );
-		row->SetClass( "taken", spent == power );
+		row->SetClass( "spent", points <= 0 && !takenHere );
+		row->SetClass( "taken", takenHere );
 	}
 
-	// The row that gives it back, present only when there is something to give.
+	// Undo row is shown whenever points were spent during this visit.
 	Rml::Element *undo = doc->GetElementById( "force_undo" );
 
 	if ( undo ) {
-		undo->SetClass( "empty", spent < 0 );
+		undo->SetClass( "empty", rml_force_undo_count <= 0 );
 	}
 }
 
@@ -4661,7 +4670,7 @@ static void CL_RmlAssembleMenu( Rml::ElementDocument *doc, qboolean resetForceSp
 	// when the engine starts - otherwise walking out and back in would be a
 	// screen that refuses to spend anything for the rest of the run.
 	if ( resetForceSpent ) {
-		rml_force_spent = -1;
+		rml_force_undo_count = 0;
 	}
 	CL_RmlBuildForce( doc );
 	CL_RmlBuildMissions( doc );

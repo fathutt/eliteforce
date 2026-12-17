@@ -35,10 +35,11 @@ qboolean G_IsOutcastGame( void );
 	( G_IsOutcastGame() ? WP_SaberStylesFromSaberOffense( ps ) : 0 )
 
 // Force-power HUD and datapad list lengths (compile-time maxima + runtime active counts).
+// JO excludes dark powers (FRC-09) and opens Protect/Absorb/See (FRC-05).
 #define DF3_MAX_SHOWPOWERS_JA		12
-#define DF3_MAX_SHOWPOWERS_JO		7
+#define DF3_MAX_SHOWPOWERS_JO		8
 #define DF3_MAX_DPSHOWPOWERS_JA		16
-#define DF3_MAX_DPSHOWPOWERS_JO		11
+#define DF3_MAX_DPSHOWPOWERS_JO		12
 #define MAX_SHOWPOWERS				( G_IsOutcastGame() ? DF3_MAX_SHOWPOWERS_JO : DF3_MAX_SHOWPOWERS_JA )
 #define MAX_DPSHOWPOWERS			( G_IsOutcastGame() ? DF3_MAX_DPSHOWPOWERS_JO : DF3_MAX_DPSHOWPOWERS_JA )
 

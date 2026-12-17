@@ -49,6 +49,7 @@ typedef enum {
 } forcePowers_t;
 
 #include "../src/core/force_side.h"
+#include "../src/game/common/sim/g_force_progression.h"
 
 static int checks = 0;
 static int failures = 0;
@@ -180,6 +181,45 @@ int main( void )
 		"the marker got a side" );
 	CHECK( DF3_ForceSideIsAligned( NUM_FORCE_POWERS ) == 0,
 		"the marker is aligned" );
+
+	/* ---- FRC-09: Outcast player has no dark powers; JA allows all ---- */
+	for ( int i = 0; i < count; i++ ) {
+		const int joAllowed = DF3_IsPlayerForcePowerAllowed( expected[i].power, 1 );
+		const int jaAllowed = DF3_IsPlayerForcePowerAllowed( expected[i].power, 0 );
+		CHECK( jaAllowed == 1, "JA allows %s", expected[i].name );
+		CHECK( joAllowed == ( expected[i].side != DF3_FORCE_DARK ? 1 : 0 ),
+			"JO player allowed mismatch for %s (got %d)", expected[i].name, joAllowed );
+	}
+
+	/* ---- UI-55: act-end Force point awards & dedup for JO and JA ---- */
+	{
+		const df3ForceActAward_t kejim = DF3_ForceActForMap( "kejim", true );
+		CHECK( kejim.actId == nullptr && kejim.points == 0, "JO kejim awards 0 points" );
+
+		const df3ForceActAward_t valley = DF3_ForceActForMap( "valley", true );
+		const df3ForceActAward_t trial = DF3_ForceActForMap( "yavin_trial", true );
+		CHECK( valley.points == 4 && trial.points == 4 && std::strcmp( valley.actId, trial.actId ) == 0,
+			"JO valley and yavin_trial share canonical actId and award +4" );
+
+		const df3ForceActAward_t cairn = DF3_ForceActForMap( "cairn", true );
+		CHECK( cairn.points == 5 && std::strcmp( cairn.actId, "jo_cairn" ) == 0,
+			"JO cairn awards +5" );
+
+		const df3ForceActAward_t t1 = DF3_ForceActForMap( "t1_sour", false );
+		CHECK( t1.points == 1 && std::strcmp( t1.actId, "t1_sour" ) == 0,
+			"JA tier mission awards +1" );
+
+		const df3ForceActAward_t hoth = DF3_ForceActForMap( "hoth2", false );
+		CHECK( hoth.points == 1 && std::strcmp( hoth.actId, "hoth2" ) == 0,
+			"JA story mission hoth2 awards +1" );
+
+		char buf[128] = "";
+		CHECK( DF3_AppendForceAct( buf, "jo_valley", buf, sizeof( buf ) ), "first append succeeds" );
+		CHECK( DF3_ForceActAlreadyAwarded( buf, "jo_valley" ), "act recorded" );
+		CHECK( !DF3_AppendForceAct( buf, "jo_valley", buf, sizeof( buf ) ), "duplicate act refused" );
+		CHECK( DF3_AppendForceAct( buf, "jo_cairn", buf, sizeof( buf ) ), "second distinct act succeeds" );
+		CHECK( DF3_ForceActAlreadyAwarded( buf, "jo_cairn" ), "second act recorded" );
+	}
 
 	printf( "force side: %d check(s), %d failure(s)\n", checks, failures );
 	return failures ? 1 : 0;

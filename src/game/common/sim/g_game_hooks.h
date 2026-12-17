@@ -19,6 +19,7 @@ This file is part of DF3 (GPLv2-only).
 #include "sim/g_nav.h"
 #include "sim/wp_saber.h"
 #include "core/force_floor.h"
+#include "core/force_side.h"
 
 static inline void Game_IcarusInitEnt( gentity_t *e )
 {
@@ -230,15 +231,46 @@ static inline void Game_OnSetObjective( int objectiveID, qboolean isFailed )
 	}
 }
 
-static inline int Game_ClampScriptForceLevel( int entID, int forceLevel, int currentLevel )
+static inline qboolean Game_IsPlayerForcePowerAllowed( int forcePower )
 {
-	if ( !G_IsOutcastGame() )
+	if ( forcePower < 0 || forcePower >= NUM_FORCE_POWERS )
 	{
-		return forceLevel;
+		return qfalse;
 	}
+	return DF3_IsPlayerForcePowerAllowed( (forcePowers_t)forcePower, G_IsOutcastGame() ? 1 : 0 ) ? qtrue : qfalse;
+}
+
+// FRC-09: strip dark Force powers from the player in Outcast (handles legacy saves,
+// loadout writes, and map transitions without affecting NPC dark Force powers).
+static inline void Game_SanitizePlayerForcePowers( playerState_t *ps )
+{
+	if ( !ps || !G_IsOutcastGame() )
+	{
+		return;
+	}
+	for ( int p = 0; p < NUM_FORCE_POWERS; ++p )
+	{
+		if ( !Game_IsPlayerForcePowerAllowed( p ) )
+		{
+			ps->forcePowersKnown &= ~( 1 << p );
+			ps->forcePowersActive &= ~( 1 << p );
+			ps->forcePowersForced &= ~( 1 << p );
+			ps->forcePowerLevel[p] = FORCE_LEVEL_0;
+		}
+	}
+}
+
+static inline int Game_ClampScriptForceLevel( int entID, int forcePower, int forceLevel, int currentLevel )
+{
+	if ( entID == 0 && !Game_IsPlayerForcePowerAllowed( forcePower ) )
+	{
+		return FORCE_LEVEL_0;
+	}
+	// UI-55: scenario Force grants act as a floor in both JO and JA so player-spent
+	// act points are never downgraded by start-of-map scripts.
 	return DF3_ForceFloorLevel( forceLevel,
 		currentLevel,
-		( g_forceManual != nullptr ) ? g_forceManual->integer : 0,
+		1,
 		( entID == 0 ) ? 1 : 0 );
 }
 
@@ -304,18 +336,17 @@ static inline void Game_InitForcePowersDefaults( gentity_t *ent )
 	}
 	if ( G_IsOutcastGame() )
 	{
-		ent->client->ps.forcePowersKnown = ( 1 << FP_HEAL )|( 1 << FP_LEVITATION )|( 1 << FP_SPEED )|( 1 << FP_PUSH )|( 1 << FP_PULL )|( 1 << FP_TELEPATHY )|( 1 << FP_GRIP )|( 1 << FP_LIGHTNING )|( 1 << FP_SABERTHROW )|( 1 << FP_SABER_DEFENSE )|( 1 << FP_SABER_OFFENSE );
+		// FRC-09: no dark Force powers (FP_GRIP/FP_LIGHTNING) for the player in Outcast.
+		ent->client->ps.forcePowersKnown = ( 1 << FP_HEAL )|( 1 << FP_LEVITATION )|( 1 << FP_SPEED )|( 1 << FP_PUSH )|( 1 << FP_PULL )|( 1 << FP_TELEPATHY )|( 1 << FP_SABERTHROW )|( 1 << FP_SABER_DEFENSE )|( 1 << FP_SABER_OFFENSE );
 		ent->client->ps.forcePowerLevel[FP_HEAL] = FORCE_LEVEL_2;
 		ent->client->ps.forcePowerLevel[FP_LEVITATION] = FORCE_LEVEL_2;
 		ent->client->ps.forcePowerLevel[FP_PUSH] = FORCE_LEVEL_1;
 		ent->client->ps.forcePowerLevel[FP_PULL] = FORCE_LEVEL_1;
 		ent->client->ps.forcePowerLevel[FP_SABERTHROW] = FORCE_LEVEL_2;
 		ent->client->ps.forcePowerLevel[FP_SPEED] = FORCE_LEVEL_2;
-		ent->client->ps.forcePowerLevel[FP_LIGHTNING] = FORCE_LEVEL_1;
 		ent->client->ps.forcePowerLevel[FP_TELEPATHY] = FORCE_LEVEL_2;
 		ent->client->ps.forcePowerLevel[FP_SABER_DEFENSE] = FORCE_LEVEL_3;
 		ent->client->ps.forcePowerLevel[FP_SABER_OFFENSE] = FORCE_LEVEL_3;
-		ent->client->ps.forcePowerLevel[FP_GRIP] = FORCE_LEVEL_2;
 		return;
 	}
 	if ( !g_cheats->integer )

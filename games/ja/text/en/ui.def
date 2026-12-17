@@ -10,7 +10,8 @@ CONTINUE_STORY "Continue the story"
 
 # Force powers screen
 FORCE_POWERS "Force powers"
-FORCE_HINT "One point to spend. Choose a power to raise it."
+FORCE_HINT "Spend Force points earned by completing acts. Choose a power to raise it."
+FORCE_POINTS "Available points"
 FORCE_LIGHT "Light"
 FORCE_CORE "Core"
 FORCE_DARK "Dark"

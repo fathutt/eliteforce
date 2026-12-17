@@ -51,6 +51,19 @@ static inline void CG_RegisterGameSaberExtras( void )
 		}
 
 		CG_RegisterGameHealSounds();
+
+		// FRC-05: register sounds & overlays for Protect, Absorb, and Force Sight in Outcast.
+		cgi_S_RegisterSound( "sound/weapons/force/absorb.mp3" );
+		cgi_S_RegisterSound( "sound/weapons/force/absorbhit.mp3" );
+		cgi_S_RegisterSound( "sound/weapons/force/absorbloop.mp3" );
+		cgi_S_RegisterSound( "sound/weapons/force/protect.mp3" );
+		cgi_S_RegisterSound( "sound/weapons/force/protecthit.mp3" );
+		cgi_S_RegisterSound( "sound/weapons/force/protectloop.mp3" );
+		cgi_S_RegisterSound( "sound/weapons/force/see.mp3" );
+		cgi_S_RegisterSound( "sound/weapons/force/seeloop.mp3" );
+		cgs.media.forceShell = cgi_R_RegisterShader( "powerups/forceshell" );
+		cgs.media.sightShell = cgi_R_RegisterShader( "powerups/sightshell" );
+		cgi_R_RegisterShader( "gfx/2d/jedisight" );
 		return;
 	}
 

@@ -2091,6 +2091,9 @@ void G_RunFrame( int64_t levelTime ) {
 	if ( g_spskill && ( g_spskill->modified || g_spskill->integer < 0 || g_spskill->integer > 2 ) ) {
 		G_ClampSpSkill();
 	}
+	if ( g_entities[0].inuse && g_entities[0].client ) {
+		Game_SanitizePlayerForcePowers( &g_entities[0].client->ps );
+	}
 
 	// THE PLAYER FOLLOWS THE APPEARANCE SETTINGS WHILE THE GAME IS RUNNING.
 	G_RunFrameGamePre();

@@ -173,13 +173,16 @@ void CG_GetDatapadState( datapadState_t *out )
 				break;
 			}
 
+			const char *desc = forcepowerDesc[power];
 			const char *lvl = ( level >= 3 ) ? forcepowerLvl3Desc[power]
 				: ( ( level == 2 ) ? forcepowerLvl2Desc[power] : forcepowerLvl1Desc[power] );
+			const char *descKey = !desc ? nullptr
+				: ( strncmp( desc, "UI_", 3 ) == 0 ? desc : va( "%s%s", DF3_SP_PREFIX, desc ) );
+			const char *lvlKey = !lvl ? nullptr
+				: ( strncmp( lvl, "UI_", 3 ) == 0 ? lvl : va( "%s%s", DF3_SP_PREFIX, lvl ) );
 
 			CG_DatapadEntry( &out->force_powers[out->forceCount++], power, level, -1,
-				qtrue, CG_ForcePowerIcon( power ),
-				va( "%s%s", DF3_SP_PREFIX, forcepowerDesc[power] ),
-				va( "%s%s", DF3_SP_PREFIX, lvl ) );
+				qtrue, CG_ForcePowerIcon( power ), descKey, lvlKey );
 		}
 	}
 

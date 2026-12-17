@@ -17,6 +17,7 @@ published by the Free Software Foundation.
 // Unified target_level_change hooks for df3game (ARC-83).
 
 #include "cgame/cg_local.h"
+#include "sim/g_force_progression.h"
 #include "cgame/cg_media.h"
 #include "sim/g_local.h"
 #include "sim/g_target.h"
@@ -71,8 +72,33 @@ void G_LevelChangeSpawn( gentity_t *self )
 	}
 }
 
+static void G_AwardActForcePoints( const char *mapName )
+{
+	const df3ForceActAward_t award = DF3_ForceActForMap( mapName, G_IsOutcastGame() != qfalse );
+	if ( !award.actId || award.points <= 0 )
+	{
+		return;
+	}
+	char awarded[2048];
+	gi.Cvar_VariableStringBuffer( "ui_force_acts", awarded, sizeof( awarded ) );
+	char updated[2048];
+	if ( !DF3_AppendForceAct( awarded, award.actId, updated, sizeof( updated ) ) )
+	{
+		return;
+	}
+	gi.cvar_set( "ui_force_acts", updated );
+	const int curPts = gi.Cvar_VariableIntegerValue( "ui_force_points" );
+	const int nextPts = ( curPts > 0 ? curPts : 0 ) + award.points;
+	gi.cvar_set( "ui_force_points", va( "%i", nextPts ) );
+	gi.Printf( "force: act '%s' completed (+%i Force point%s, %i available)\n",
+		award.actId, award.points, award.points == 1 ? "" : "s", nextPts );
+}
+
 void G_LevelChangeInfo( gentity_t *self )
 {
+	// UI-55: award act-end Force points in both JO and JA (deduped by act ID).
+	G_AwardActForcePoints( level.mapname );
+
 	if ( G_IsOutcastGame() )
 	{
 		if (self->spawnflags&2)	//HIDEINFO

@@ -2119,7 +2119,7 @@ static void CG_Draw2D( void )
 	{//force sight is on
 		//indicate this with sight cone thingy
 		CG_FrameSpace();
-			CG_DrawPic( 0, 0, 640, 480, cgi_R_RegisterShader( "gfx/2d/jsense" ));
+			CG_DrawPic( 0, 0, 640, 480, cgi_R_RegisterShader( G_IsOutcastGame() ? "gfx/2d/jedisight" : "gfx/2d/jsense" ));
 			CG_HudSpace();
 		CG_DrawHealthBars();
 	}

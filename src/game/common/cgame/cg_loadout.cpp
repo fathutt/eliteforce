@@ -20,6 +20,7 @@ Foundation.
 // Shared gamecode: this file is compiled into BOTH games, and it is one file
 // rather than two copies.
 #include "cgame/cg_local.h"
+#include "sim/g_game_hooks.h"
 #include "engine/api/loadout.h"
 
 void CG_GetLoadout( loadout_t *out );
@@ -110,4 +111,6 @@ void CG_SetLoadout( const loadout_t *in )
 	for ( int i = 0; i < MAX_INVENTORY; i++ ) {
 		ps->inventory[i] = in->inventory[i];
 	}
+
+	Game_SanitizePlayerForcePowers( ps );
 }

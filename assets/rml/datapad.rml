@@ -150,6 +150,7 @@
 			     The row is not in every game and nothing here says which: the
 			     client takes out any goto_ row whose document is not there, so
 			     adding rml/<game>/appearance.rml is what makes it appear. -->
+			<div class="opt" id="goto_force" data-l10n="ENGINE_UI_FORCE">ENGINE_UI_FORCE</div>
 			<div class="opt" id="goto_appearance" data-l10n="ENGINE_UI_APPEARANCE">ENGINE_UI_APPEARANCE</div>
 
 			<!-- MOVES, which is a page of the datapad in the shipped game and a

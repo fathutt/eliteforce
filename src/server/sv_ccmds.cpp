@@ -129,6 +129,8 @@ static void SV_Map_f( void )
 	Cvar_Set( "spawntarget", "" );
 	Cvar_Set("tier_storyinfo", "0");
 	Cvar_Set("tiers_complete", "");
+	Cvar_Set("ui_force_points", "0");
+	Cvar_Set("ui_force_acts", "");
 
 	ForceReload_e eForceReload = eForceReload_NOTHING;	// default for normal load
 

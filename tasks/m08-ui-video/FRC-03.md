@@ -5,7 +5,6 @@ status: pending
 effort: s
 tags: ["frc", "ui"]
 phase: "m08-ui-video"
-dependencies: ["FRC-05", "FRC-09"]
 ---
 
 ## Задача

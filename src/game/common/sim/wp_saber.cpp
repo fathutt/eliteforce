@@ -12678,6 +12678,10 @@ extern void CG_PlayerLockedWeaponSpeech( int jumping );
 extern qboolean Rosh_TwinNearBy( gentity_t *self );
 qboolean WP_ForcePowerUsable( gentity_t *self, forcePowers_t forcePower, int overrideAmt )
 {
+	if ( self->s.number < MAX_CLIENTS && !Game_IsPlayerForcePowerAllowed( forcePower ) )
+	{
+		return qfalse;
+	}
 	if ( !(self->client->ps.forcePowersKnown & ( 1 << forcePower )) )
 	{//don't know this power
 		return qfalse;
@@ -14372,7 +14376,7 @@ void WP_SetForcePowerLevel( gentity_t *self, int forcePower, int forceLevel )
 	}
 
 	const int entID = self->s.number;
-	forceLevel = Game_ClampScriptForceLevel( entID, forceLevel, self->client->ps.forcePowerLevel[forcePower] );
+	forceLevel = Game_ClampScriptForceLevel( entID, forcePower, forceLevel, self->client->ps.forcePowerLevel[forcePower] );
 
 	if ( (forceLevel > self->client->ps.forcePowerLevel[forcePower]) && (entID == 0) && (forceLevel > 0) )
 	{

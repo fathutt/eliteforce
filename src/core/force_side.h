@@ -136,4 +136,13 @@ static inline int DF3_ForceSideIsAligned( forcePowers_t power )
 	return DF3_ForceSideOf( power ) != DF3_FORCE_NEUTRAL;
 }
 
+/* FRC-09: Outcast players may only use light and neutral Force powers (NPCs keep dark powers). */
+static inline int DF3_IsPlayerForcePowerAllowed( forcePowers_t power, int isOutcast )
+{
+	if ( isOutcast && DF3_ForceSideOf( power ) == DF3_FORCE_DARK ) {
+		return 0;
+	}
+	return 1;
+}
+
 #endif

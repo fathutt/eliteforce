@@ -1,16 +1,15 @@
 ---
 id: "FRC-05"
 title: "Открыть 3 Силы Академии (Protect/Absorb/See) в таблицах и датападе JO"
-status: pending
+status: completed
 effort: s
 tags: ["frc", "игра"]
 phase: "m07-physics-play"
-dependencies: ["FRC-09"]
+completed_at: 2026-12-17
 ---
 
 ## Задача
 Дописать недостающие записи для 3 Сил (PROTECT, ABSORB, SEE по FRC-09) в таблицах/читах JO (cg_main_tables.h, g_svcmds_table.h) и открыть их в датападе JO без сюжетной выдачи; механика уже в common/
-- **Блокер:** FRC-09
 - **Источник:** предложение пользователя 01.09
 - **Файл:** src/game/jo/cgame/cg_main_tables.h, src/game/jo/sim/g_svcmds_table.h
 - **Источник кода:** ИСТОЧНИК — МЫ САМИ 08.09: замерено грепом: FP_ABSORB, FP_DRAIN, FP_RAGE, FP_PROTECT, FP_SEE встречаются в games/ja от 11 до 17 раз каждая и РОВНО НОЛЬ раз в games/jo. Все пять Сил уже реализованы в нашем же репозитории. Это порт внутри дерева, а не новая работа
@@ -23,3 +22,4 @@ dependencies: ["FRC-09"]
 - ФАЙЛ 24.09 по ревью 23.09: было «code/qcommon/q_shared.h, games/jo/game/*, games/jo/game/Q3_Interface.cpp»
 - 30.11 (REG-CLEAN): СЛОВО ВЛАДЕЛЬЦА 30.11: «1 да, 2 сносим в ui-20, 3 да и да, 4 да и да, 5 перецеливаем сразу, 6 да и да, 7 да, не принципиально, 8 да». Решено: после FRC-09 в JO для игрока переносятся только 3 академические Силы (PROTECT, ABSORB, SEE); RAGE/DRAIN — в платформе для JA/NPC. Связь с FND-123 (SetForceTable[11] и Q3_SetForcePowerLevel OOB).
 - 08.12 (СЛОВО ВЛАДЕЛЬЦА 08.12: «6. ...просто открываем»): после ARC-03f вся механика уже в common/; урезано до S.
+- 17.12: в Изгое открыты FP_PROTECT, FP_ABSORB и FP_SEE в таблицах HUD/датапада (cg_main_tables.h, game_defs.h: SHOWPOWERS_JO=8, DPSHOWPOWERS_JO=12), добавлены иконки, звуки/шейдеры (cg_game_assets.h, jedisight в cg_draw.cpp), бинды UI_BIND_BOTH (cl_binds.cpp) и описания в games/jo/text/en/ui.def; попутно починен порядок индексации forcepowerDesc_ja/Lvl*_ja в cg_main_tables.h.

@@ -58,6 +58,7 @@
 			<div id="title" data-l10n="ENGINE_UI_PAUSED">ENGINE_UI_PAUSED</div>
 
 			<div class="opt" id="back" data-l10n="ENGINE_UI_RESUME">ENGINE_UI_RESUME</div>
+			<div class="opt" id="goto_force" data-l10n="ENGINE_UI_FORCE">ENGINE_UI_FORCE</div>
 			<div class="opt" id="goto_save" data-l10n="ENGINE_UI_SAVE_GAME">ENGINE_UI_SAVE_GAME</div>
 			<div class="opt" id="goto_load" data-l10n="ENGINE_UI_LOAD_GAME">ENGINE_UI_LOAD_GAME</div>
 			<div class="opt" id="goto_settings" data-l10n="ENGINE_UI_SETTINGS">ENGINE_UI_SETTINGS</div>

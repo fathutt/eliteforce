@@ -97,6 +97,7 @@
 			     then stops being a screen that spends points; a player who does
 			     not know that reads it as broken. -->
 			<div id="lede" data-l10n="UI_FORCE_HINT">UI_FORCE_HINT</div>
+			<div id="points"><span data-l10n="UI_FORCE_POINTS">UI_FORCE_POINTS</span>: <span class="value" id="force_points_val">0</span></div>
 
 			<!-- The client fills the level and the state of every row it finds
 			     under here, by number: force_&lt;n&gt; is the engine's own force

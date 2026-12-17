@@ -18,7 +18,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 // in G_ParseAnimFileSet / G_ParseAnimationEvtFile.
 // Priority:
 //   1) Extract <dir> from ghoul2/DFO model path ("models/players/<dir>/..." or
-//      "model/players/<dir>/...") — immune to the 32-byte renderInfo.modelName cap.
+//      "model/players/<dir>/...") -- immune to the 32-byte renderInfo.modelName cap.
 //   2) renderInfo.modelName (stripped at '/') if non-empty.
 //   3) NPC_type fallback when neither model path nor renderModelName is set.
 inline const char *DF3_ResolveAnimEventModelDir(

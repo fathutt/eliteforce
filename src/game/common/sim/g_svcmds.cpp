@@ -29,6 +29,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // CI-27: the include spelling is the sharing mechanism. A bare name here finds
 // nothing, or worse, one game's copy.
 #include "sim/g_local.h"
+#include "sim/g_game_hooks.h"
 #include "sim/Q3_Interface.h"
 #include "sim/g_functions.h"
 #include "sim/wp_saber.h"
@@ -261,6 +262,11 @@ static void Svcmd_ForceSetLevel_f( int forcePower )
 	}
 	if ( !g_entities[0].client )
 	{
+		return;
+	}
+	if ( !Game_IsPlayerForcePowerAllowed( forcePower ) )
+	{
+		gi.Printf( "%s is not available to the player in this game.\n", SetForceTable[forcePower].desc );
 		return;
 	}
 	if ( !g_cheats->integer )
