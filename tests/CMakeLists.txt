@@ -744,6 +744,15 @@ df3_add_cxx_test(item_weapon_load_test ASAN CXX_STD 20
 	INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src"
 )
 
+df3_add_cxx_test(saber_load_test       ASAN CXX_STD 20
+	SOURCES
+		saber_load_test.cpp
+		"${CMAKE_SOURCE_DIR}/src/core/dfscript.cpp"
+		"${CMAKE_SOURCE_DIR}/src/core/saber_catalog.cpp"
+		"${CMAKE_SOURCE_DIR}/tools/migrate/game_def.cpp"
+	INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src"
+)
+
 add_custom_target(df3_unit_tests DEPENDS ${DF3_UNIT_TEST_TARGETS})
 
 # Optional legacy Boost.Test suite (kept if Boost is installed).

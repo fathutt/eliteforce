@@ -625,6 +625,8 @@ bool ConvertSabersToDfscript( const std::string& input, std::string& out, std::s
 				w.Set( "type", LowerAscii( v ) );
 			} else if ( k == "sabermodel" ) {
 				w.Set( "model", v );
+			} else if ( k == "customskin" ) {
+				w.Set( "custom_skin", v );
 			} else if ( k == "soundon" ) {
 				w.Set( "sound_on", v );
 			} else if ( k == "soundloop" ) {
@@ -635,35 +637,74 @@ bool ConvertSabersToDfscript( const std::string& input, std::string& out, std::s
 				w.Set( "blades", v );
 			} else if ( k == "saberlength" && LooksFloat( v ) ) {
 				w.Set( "blade_length", v );
+			} else if ( k.size() == 12 && k.rfind( "saberlength", 0 ) == 0 && k[11] >= '2' && k[11] <= '8' && LooksFloat( v ) ) {
+				w.Set( std::string( "blade_length_" ) + k[11], v );
 			} else if ( k == "saberradius" && LooksFloat( v ) ) {
 				w.Set( "blade_radius", v );
+			} else if ( k.size() == 12 && k.rfind( "saberradius", 0 ) == 0 && k[11] >= '2' && k[11] <= '8' && LooksFloat( v ) ) {
+				w.Set( std::string( "blade_radius_" ) + k[11], v );
 			} else if ( k == "sabercolor" ) {
 				w.Set( "blade_color", LowerAscii( v ) );
-			} else if ( k == "saberstyle" ) {
+			} else if ( k.size() == 11 && k.rfind( "sabercolor", 0 ) == 0 && k[10] >= '2' && k[10] <= '8' ) {
+				w.Set( std::string( "blade_color_" ) + k[10], LowerAscii( v ) );
+			} else if ( k == "noblade" ) {
+				std::string b;
+				if ( ToBoolYesNo( kv.second, b ) ) w.Set( "no_blade", b );
+			} else if ( k.size() == 8 && k.rfind( "noblade", 0 ) == 0 && k[7] >= '2' && k[7] <= '8' ) {
+				std::string b;
+				if ( ToBoolYesNo( kv.second, b ) ) w.Set( std::string( "no_blade_" ) + k[7], b );
+			} else if ( k == "saberstyle" || k == "saberstylelearned" ) {
 				w.Set( "styles_allowed", LowerAscii( v ) );
+			} else if ( k == "saberstyleforbidden" ) {
+				w.Set( "styles_forbidden", LowerAscii( v ) );
+			} else if ( k == "singlebladestyle" ) {
+				w.Set( "single_blade_style", LowerAscii( v ) );
+			} else if ( k == "singlebladethrowable" ) {
+				std::string b;
+				if ( ToBoolYesNo( kv.second, b ) ) w.Set( "single_blade_throwable", b );
+			} else if ( k == "brokensaber1" ) {
+				w.Set( "broken_saber_1", v );
+			} else if ( k == "brokensaber2" ) {
+				w.Set( "broken_saber_2", v );
+			} else if ( k == "maxchain" && LooksInt( v ) ) {
+				w.Set( "max_chain", v );
+			} else if ( k == "lockbonus" && LooksInt( v ) ) {
+				w.Set( "lock_bonus", v );
+			} else if ( k == "parrybonus" && LooksInt( v ) ) {
+				w.Set( "parry_bonus", v );
+			} else if ( k == "breakparrybonus" && LooksInt( v ) ) {
+				w.Set( "break_parry_bonus", v );
+			} else if ( k == "disarmbonus" && LooksInt( v ) ) {
+				w.Set( "disarm_bonus", v );
 			} else if ( k == "damagescale" && LooksFloat( v ) ) {
 				w.Set( "damage_scale", v );
 			} else if ( k == "knockbackscale" && LooksFloat( v ) ) {
 				w.Set( "knockback_scale", v );
 			} else if ( k == "throwable" ) {
 				std::string b;
-				if ( ToBoolYesNo( kv.second, b ) ) {
-					w.Set( "throwable", b );
-				}
+				if ( ToBoolYesNo( kv.second, b ) ) w.Set( "throwable", b );
 			} else if ( k == "twohanded" ) {
 				std::string b;
-				if ( ToBoolYesNo( kv.second, b ) ) {
-					w.Set( "two_handed", b );
-				}
+				if ( ToBoolYesNo( kv.second, b ) ) w.Set( "two_handed", b );
 			} else if ( k == "disarmable" ) {
 				std::string b;
-				if ( ToBoolYesNo( kv.second, b ) ) {
-					w.Set( "disarmable", b );
-				}
+				if ( ToBoolYesNo( kv.second, b ) ) w.Set( "disarmable", b );
+			} else if ( k == "lockable" ) {
+				std::string b;
+				if ( ToBoolYesNo( kv.second, b ) ) w.Set( "lockable", b );
+			} else if ( k == "blocking" ) {
+				std::string b;
+				if ( ToBoolYesNo( kv.second, b ) ) w.Set( "blocking", b );
+			} else if ( k == "notinmp" ) {
+				std::string b;
+				if ( ToBoolYesNo( kv.second, b ) ) w.Set( "not_in_mp", b );
 			}
 		}
-		if ( !w.Has( "model" ) ) {
+		if ( !w.Has( "model" ) && !w.Has( "type" ) ) {
 			continue;
+		}
+		if ( !w.Has( "model" ) ) {
+			w.Set( "model", "none" );
 		}
 		if ( !w.Has( "blades" ) ) {
 			w.Set( "blades", "1" );

@@ -46,7 +46,7 @@ Foundation.
 #include "client/cl_options.h"
 #include "client/cl_binds.h"
 #include "client/cl_players.h"
-#include "client/cl_saber.h"
+#include "core/saber_catalog.h"
 #include "client/cl_loadout.h"
 // THE NAMES OF THE PLAYER-STATE STAT SLOTS. The client reads stats[] for the
 // head-up display, and this header is where those indices live - shared,
@@ -61,6 +61,351 @@ Foundation.
 // playing. Declared rather than included - the server header is not the
 // client's to reach for, and this is one function.
 extern qboolean SG_GameAllowedToSaveHere( qboolean inCamera );
+
+// FMT-18: Single shared .dfscript saber catalog backing RmlUi screens and `sabers` cmd.
+namespace {
+
+df3::saber::Catalog s_rmlSabers;
+bool s_rmlSabersLoaded = false;
+
+void RmlSabersLoadFile( const char *vfsPath )
+{
+	char *buf = NULL;
+	const int len = FS_ReadFile( vfsPath, (void **)&buf );
+	if ( len <= 0 || !buf ) {
+		if ( buf ) FS_FreeFile( buf );
+		return;
+	}
+	std::string err;
+	if ( !s_rmlSabers.LoadFromText( buf, (size_t)len, vfsPath, err ) ) {
+		Com_Printf( S_COLOR_YELLOW "sabers: failed to parse %s: %s\n", vfsPath, err.c_str() );
+	}
+	FS_FreeFile( buf );
+}
+
+void RmlSabersEnsure( void )
+{
+	if ( s_rmlSabersLoaded ) {
+		return;
+	}
+	s_rmlSabersLoaded = true;
+	s_rmlSabers.Clear();
+
+	int fileCount = 0;
+	char **files = FS_ListFiles( "template/sabers", ".dfscript", &fileCount );
+	if ( files ) {
+		for ( int i = 0; i < fileCount; ++i ) {
+			RmlSabersLoadFile( va( "template/sabers/%s", files[i] ) );
+		}
+		FS_FreeFileList( files );
+	}
+	RmlSabersLoadFile( "sabers.dfscript" );
+}
+
+int CL_SaberCount( void )
+{
+	RmlSabersEnsure();
+	return (int)s_rmlSabers.Count();
+}
+
+const char *CL_SaberName( int saber )
+{
+	RmlSabersEnsure();
+	if ( saber < 0 || (size_t)saber >= s_rmlSabers.Count() ) {
+		return "";
+	}
+	return s_rmlSabers.At( (size_t)saber ).id.c_str();
+}
+
+int CL_SaberIndex( const char *name )
+{
+	RmlSabersEnsure();
+	return s_rmlSabers.IndexOf( name );
+}
+
+const char *CL_SaberModel( const char *saberName )
+{
+	RmlSabersEnsure();
+	const df3::saber::SaberDef *def = s_rmlSabers.Find( saberName );
+	return ( def && !def->model.empty() ) ? def->model.c_str() : "models/weapons2/saber/saber_w.glm";
+}
+
+const char *CL_SaberSkin( const char *saberName )
+{
+	RmlSabersEnsure();
+	const df3::saber::SaberDef *def = s_rmlSabers.Find( saberName );
+	return ( def && !def->customSkin.empty() ) ? def->customSkin.c_str() : "";
+}
+
+const char *CL_SaberProperName( const char *saberName )
+{
+	RmlSabersEnsure();
+	const df3::saber::SaberDef *def = s_rmlSabers.Find( saberName );
+	if ( def && !def->name.empty() ) {
+		return def->name.c_str();
+	}
+	return saberName ? saberName : "";
+}
+
+saberType_t CL_SaberType( const char *saberName )
+{
+	RmlSabersEnsure();
+	const df3::saber::SaberDef *def = s_rmlSabers.Find( saberName );
+	return def ? (saberType_t)df3::saber::ParseSaberTypeId( def->type.c_str() ) : SABER_SINGLE;
+}
+
+int CL_SaberNumBlades( const char *saberName )
+{
+	RmlSabersEnsure();
+	const df3::saber::SaberDef *def = s_rmlSabers.Find( saberName );
+	return def ? def->numBlades : 1;
+}
+
+qboolean CL_SaberBladeShown( const char *saberName, int blade )
+{
+	RmlSabersEnsure();
+	const df3::saber::SaberDef *def = s_rmlSabers.Find( saberName );
+	if ( !def || blade < 0 || blade >= df3::saber::kMaxBlades ) {
+		return qtrue;
+	}
+	return def->bladeShown[blade] ? qtrue : qfalse;
+}
+
+float CL_SaberBladeLength( const char *saberName, int blade )
+{
+	RmlSabersEnsure();
+	const df3::saber::SaberDef *def = s_rmlSabers.Find( saberName );
+	if ( !def || blade < 0 || blade >= df3::saber::kMaxBlades ) {
+		return 40.0f;
+	}
+	return def->bladeLength[blade];
+}
+
+float CL_SaberBladeRadius( const char *saberName, int blade )
+{
+	RmlSabersEnsure();
+	const df3::saber::SaberDef *def = s_rmlSabers.Find( saberName );
+	if ( !def || blade < 0 || blade >= df3::saber::kMaxBlades ) {
+		return 3.0f;
+	}
+	return def->bladeRadius[blade];
+}
+
+saber_colors_t CL_SaberColor( const char *name )
+{
+	return (saber_colors_t)df3::saber::ParseSaberColorId( name );
+}
+
+const char *CL_SaberColorName( saber_colors_t color )
+{
+	return df3::saber::SaberColorName( (int)color );
+}
+
+qboolean Rml_SaberBladeAt( CGhoul2Info_v &ghoul2, int saberModel,
+	const char *saberName, saberType_t type, int blade,
+	const vec3_t angles, const vec3_t origin, float scale,
+	vec3_t bladeOrigin, vec3_t bladeDir )
+{
+	mdxaBone_t	boltMatrix;
+	vec3_t		axis[3];
+	qboolean	tagHack = qfalse;
+
+	if ( saberModel < 0 || saberModel >= (int)ghoul2.size() ) {
+		return qfalse;
+	}
+
+	int bolt = re.G2API_AddBolt( &ghoul2[saberModel], va( "*blade%d", blade + 1 ) );
+	if ( bolt == -1 ) {
+		tagHack = qtrue;
+		bolt = re.G2API_AddBolt( &ghoul2[saberModel], "*flash" );
+		if ( bolt == -1 ) {
+			static char lastComplaint[MAX_QPATH] = { 0 };
+			if ( Q_stricmp( lastComplaint, saberName ) ) {
+				Q_strncpyz( lastComplaint, saberName, sizeof( lastComplaint ) );
+				Com_Printf( S_COLOR_YELLOW "saber %s: neither *blade%d nor *flash is a bolt, so this hilt has no blade\n",
+					saberName, blade + 1 );
+			}
+			return qfalse;
+		}
+	}
+
+	re.G2API_GetBoltMatrix( ghoul2, saberModel, bolt, &boltMatrix, angles,
+		origin, cls.realtime, NULL, vec3_origin );
+
+	vec3_t at;
+	re.G2API_GiveMeVectorFromMatrix( boltMatrix, ORIGIN, at );
+	VectorCopy( at, bladeOrigin );
+	re.G2API_GiveMeVectorFromMatrix( boltMatrix, NEGATIVE_X, axis[0] );
+	re.G2API_GiveMeVectorFromMatrix( boltMatrix, NEGATIVE_Y, axis[1] );
+	re.G2API_GiveMeVectorFromMatrix( boltMatrix, POSITIVE_Z, axis[2] );
+
+	if ( tagHack ) {
+		switch ( type ) {
+		case SABER_STAFF:
+			if ( blade == 1 ) {
+				VectorScale( axis[0], -1.0f, axis[0] );
+				VectorMA( bladeOrigin, 16.0f * scale, axis[0], bladeOrigin );
+			}
+			break;
+		case SABER_BROAD:
+			if ( blade == 0 ) VectorMA( bladeOrigin, -1.0f * scale, axis[1], bladeOrigin );
+			else if ( blade == 1 ) VectorMA( bladeOrigin, 1.0f * scale, axis[1], bladeOrigin );
+			break;
+		case SABER_PRONG:
+			if ( blade == 0 ) VectorMA( bladeOrigin, -3.0f * scale, axis[1], bladeOrigin );
+			else if ( blade == 1 ) VectorMA( bladeOrigin, 3.0f * scale, axis[1], bladeOrigin );
+			break;
+		case SABER_SAI:
+			if ( blade == 1 ) VectorMA( bladeOrigin, -3.0f * scale, axis[1], bladeOrigin );
+			else if ( blade == 2 ) VectorMA( bladeOrigin, 3.0f * scale, axis[1], bladeOrigin );
+			break;
+		case SABER_CLAW:
+			if ( blade >= 0 && blade <= 2 ) {
+				VectorMA( bladeOrigin, 2.0f * scale, axis[0], bladeOrigin );
+				VectorMA( bladeOrigin, 2.0f * scale, axis[2], bladeOrigin );
+				if ( blade == 1 ) VectorMA( bladeOrigin, 2.0f * scale, axis[1], bladeOrigin );
+				else if ( blade == 2 ) VectorMA( bladeOrigin, -2.0f * scale, axis[1], bladeOrigin );
+			}
+			break;
+		case SABER_ARC:
+			VectorSubtract( axis[1], axis[2], axis[1] );
+			VectorNormalize( axis[1] );
+			if ( blade == 0 ) {
+				VectorMA( bladeOrigin, 8.0f * scale, axis[0], bladeOrigin );
+				VectorScale( axis[0], 0.75f, axis[0] );
+				VectorScale( axis[1], 0.25f, axis[1] );
+				VectorAdd( axis[0], axis[1], axis[0] );
+			} else if ( blade == 1 ) {
+				VectorScale( axis[0], 0.25f, axis[0] );
+				VectorScale( axis[1], 0.75f, axis[1] );
+				VectorAdd( axis[0], axis[1], axis[0] );
+			} else if ( blade == 2 ) {
+				VectorMA( bladeOrigin, -8.0f * scale, axis[0], bladeOrigin );
+				VectorScale( axis[0], -0.25f, axis[0] );
+				VectorScale( axis[1], 0.75f, axis[1] );
+				VectorAdd( axis[0], axis[1], axis[0] );
+			} else if ( blade == 3 ) {
+				VectorMA( bladeOrigin, -16.0f * scale, axis[0], bladeOrigin );
+				VectorScale( axis[0], -0.75f, axis[0] );
+				VectorScale( axis[1], 0.25f, axis[1] );
+				VectorAdd( axis[0], axis[1], axis[0] );
+			}
+			break;
+		case SABER_STAR:
+			if ( blade == 1 ) {
+				VectorScale( axis[0], 0.33f, axis[0] ); VectorScale( axis[2], 0.67f, axis[2] );
+				VectorAdd( axis[0], axis[2], axis[0] );
+			} else if ( blade == 2 ) {
+				VectorScale( axis[0], -0.33f, axis[0] ); VectorScale( axis[2], 0.67f, axis[2] );
+				VectorAdd( axis[0], axis[2], axis[0] );
+			} else if ( blade == 3 ) {
+				VectorScale( axis[0], -1.0f, axis[0] );
+			} else if ( blade == 4 ) {
+				VectorScale( axis[0], -0.33f, axis[0] ); VectorScale( axis[2], -0.67f, axis[2] );
+				VectorAdd( axis[0], axis[2], axis[0] );
+			} else if ( blade == 5 ) {
+				VectorScale( axis[0], 0.33f, axis[0] ); VectorScale( axis[2], -0.67f, axis[2] );
+				VectorAdd( axis[0], axis[2], axis[0] );
+			}
+			VectorMA( bladeOrigin, 8.0f * scale, axis[0], bladeOrigin );
+			break;
+		case SABER_TRIDENT:
+			if ( blade == 0 ) VectorMA( bladeOrigin, 24.0f * scale, axis[0], bladeOrigin );
+			else if ( blade == 1 ) {
+				VectorMA( bladeOrigin, -6.0f * scale, axis[1], bladeOrigin );
+				VectorMA( bladeOrigin, 24.0f * scale, axis[0], bladeOrigin );
+			} else if ( blade == 2 ) {
+				VectorMA( bladeOrigin, 6.0f * scale, axis[1], bladeOrigin );
+				VectorMA( bladeOrigin, 24.0f * scale, axis[0], bladeOrigin );
+			} else if ( blade == 3 ) {
+				VectorMA( bladeOrigin, -32.0f * scale, axis[0], bladeOrigin );
+				VectorScale( axis[0], -1.0f, axis[0] );
+			}
+			break;
+		default:
+			break;
+		}
+	}
+
+	VectorCopy( axis[0], bladeDir );
+	return qtrue;
+}
+
+void CL_SaberDrawBlades( CGhoul2Info_v &ghoul2, int saberModel,
+	const char *saberName, saber_colors_t color,
+	const vec3_t angles, const vec3_t origin, float scale )
+{
+	if ( !saberName || !saberName[0] ) {
+		return;
+	}
+	const saberType_t type = CL_SaberType( saberName );
+	if ( type == SABER_SITH_SWORD ) {
+		return;
+	}
+	const int blades = CL_SaberNumBlades( saberName );
+	for ( int i = 0; i < blades; ++i ) {
+		if ( !CL_SaberBladeShown( saberName, i ) ) {
+			continue;
+		}
+		vec3_t bladeOrigin, bladeDir;
+		if ( !Rml_SaberBladeAt( ghoul2, saberModel, saberName, type, i,
+				angles, origin, scale, bladeOrigin, bladeDir ) ) {
+			continue;
+		}
+		const float bladeLength = CL_SaberBladeLength( saberName, i );
+		if ( bladeLength >= 0.5f ) {
+			refEntity_t saber;
+			memset( &saber, 0, sizeof( saber ) );
+			saber.reType = RT_SABER;
+			VectorCopy( bladeOrigin, saber.origin );
+			VectorCopy( bladeDir, saber.axis[0] );
+			saber.saberLength = bladeLength;
+			saber.radius = CL_SaberBladeRadius( saberName, i );
+			saber.skinNum = (int)color;
+			saber.shaderTime = (float)( i + 1 ) * 1.37f;
+			saber.shaderTexCoord[0] = 0.0f;
+			re.AddRefEntityToScene( &saber );
+		}
+	}
+}
+
+void CL_RmlSabers_f( void )
+{
+	const int count = CL_SaberCount();
+	for ( int i = 0; i < count; ++i ) {
+		const char *name = CL_SaberName( i );
+		const int blades = CL_SaberNumBlades( name );
+		Com_Printf( "sabers: %s, model %s, type %i, %i blade(s), length %.1f, radius %.1f, shown %i\n",
+			name,
+			CL_SaberModel( name ),
+			(int)CL_SaberType( name ),
+			blades,
+			CL_SaberBladeLength( name, 0 ),
+			CL_SaberBladeRadius( name, 0 ),
+			CL_SaberBladeShown( name, 0 ) ? 1 : 0 );
+		for ( int blade = 1; blade < blades; ++blade ) {
+			Com_Printf( "sabers: %s blade %i, length %.1f, radius %.1f, shown %i\n",
+				name, blade + 1,
+				CL_SaberBladeLength( name, blade ),
+				CL_SaberBladeRadius( name, blade ),
+				CL_SaberBladeShown( name, blade ) ? 1 : 0 );
+		}
+	}
+	Com_Printf( "sabers: %i hilt(s) in %zu byte(s)\n", count, s_rmlSabers.TotalBytes() );
+}
+
+} // namespace
+
+void CL_RmlSabersForget( void )
+{
+	s_rmlSabers.Clear();
+	s_rmlSabersLoaded = false;
+}
+
+void CL_RmlInitSabers( void )
+{
+	Cmd_AddCommand( "sabers", CL_RmlSabers_f );
+}
 
 // STAT_HUD_SELECT was the thirteenth slot of sixteen, and nothing anywhere
 // stopped the fourteenth from being the seventeenth. statIndex_t lives in

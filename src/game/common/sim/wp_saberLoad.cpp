@@ -66,7 +66,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // methods could see the blade at all. WP_SaberSetDefaults below does that and
 // the rest properly, for both games, so the stopgap is gone.
 #include "core/q_shared.h"
-#include "core/ext_data.h"
+#include "core/saber_catalog.h"
 #include "sim/g_local.h"
 #include "sim/wp_saber.h"
 #include "cgame/cg_local.h"
@@ -79,8 +79,7 @@ extern qboolean PM_SaberInAttack( int move );
 
 extern stringID_table_t FPTable[];
 
-#define MAX_SABER_DATA_SIZE (1024*1024) // 1mb, was 512kb
-char	SaberParms[MAX_SABER_DATA_SIZE];
+static df3::saber::Catalog s_saberCatalog;
 
 void Saber_SithSwordPrecache( void )
 {//*SIGH* special sounds used by the sith sword
@@ -576,1592 +575,145 @@ void WP_SaberSetDefaults( saberInfo_t *saber, qboolean setColors )
 //=========================================================================================================================================
 }
 
-static void Saber_ParseName( saberInfo_t *saber, const char **p ) {
-	const char *value;
-	if ( COM_ParseString( p, &value ) )
-		return;
-	saber->fullName = G_NewString( value );
-}
-static void Saber_ParseSaberType( saberInfo_t *saber, const char **p ) {
-	const char *value;
-	int saberType;
-	if ( COM_ParseString( p, &value ) )
-		return;
-	saberType = GetIDForString( SaberTable, value );
-	if ( saberType >= SABER_SINGLE && saberType < NUM_SABERS )
-		saber->type = (saberType_t)saberType;
-}
-static void Saber_ParseSaberModel( saberInfo_t *saber, const char **p ) {
-	const char *value;
-	if ( COM_ParseString( p, &value ) )
-		return;
-	saber->model = G_NewString( value );
-}
-static void Saber_ParseCustomSkin( saberInfo_t *saber, const char **p ) {
-	const char *value;
-	if ( COM_ParseString( p, &value ) )
-		return;
-	saber->skin = G_NewString( value );
-}
-static void Saber_ParseSoundOn( saberInfo_t *saber, const char **p ) {
-	const char *value;
-	if ( COM_ParseString( p, &value ) )
-		return;
-	saber->soundOn = G_SoundIndex( value );
-}
-static void Saber_ParseSoundLoop( saberInfo_t *saber, const char **p ) {
-	const char *value;
-	if ( COM_ParseString( p, &value ) )
-		return;
-	saber->soundLoop = G_SoundIndex( value );
-}
-static void Saber_ParseSoundOff( saberInfo_t *saber, const char **p ) {
-	const char *value;
-	if ( COM_ParseString( p, &value ) )
-		return;
-	saber->soundOff = G_SoundIndex( value );
-}
-static void Saber_ParseNumBlades( saberInfo_t *saber, const char **p ) {
-	int n;
-	if ( COM_ParseInt( p, &n ) ) {
-		SkipRestOfLine( p );
-		return;
-	}
-	if ( n < 1 || n > MAX_BLADES ) {
-		Com_Error( ERR_DROP, "WP_SaberParseParms: saber %s has illegal number of blades (%d) max: %d", saber->name, n, MAX_BLADES );
-		return;
-	}
-	saber->numBlades = n;
-}
-qboolean Saber_SetColor = qtrue;
-static void Saber_ParseSaberColor( saberInfo_t *saber, const char **p ) {
-	const char *value;
-	int i=0;
-	saber_colors_t color;
-
-	if ( COM_ParseString( p, &value ) )
-		return;
-
-	// don't actually want to set the colors
-	// read the color out anyway just to advance the *p pointer
-	if ( !Saber_SetColor )
-		return;
-
-	color = TranslateSaberColor( value );
-	for ( i=0; i<MAX_BLADES; i++ )
-		saber->blade[i].color = color;
-}
-static void Saber_ParseSaberColor2( saberInfo_t *saber, const char **p ) {
-	const char *value;
-	saber_colors_t color;
-
-	if ( COM_ParseString( p, &value ) )
-		return;
-
-	// don't actually want to set the colors
-	// read the color out anyway just to advance the *p pointer
-	if ( !Saber_SetColor )
-		return;
-
-	color = TranslateSaberColor( value );
-	saber->blade[1].color = color;
-}
-static void Saber_ParseSaberColor3( saberInfo_t *saber, const char **p ) {
-	const char *value;
-	saber_colors_t color;
-
-	if ( COM_ParseString( p, &value ) )
-		return;
-
-	// don't actually want to set the colors
-	// read the color out anyway just to advance the *p pointer
-	if ( !Saber_SetColor )
-		return;
-
-	color = TranslateSaberColor( value );
-	saber->blade[2].color = color;
-}
-static void Saber_ParseSaberColor4( saberInfo_t *saber, const char **p ) {
-	const char *value;
-	saber_colors_t color;
-
-	if ( COM_ParseString( p, &value ) )
-		return;
-
-	// don't actually want to set the colors
-	// read the color out anyway just to advance the *p pointer
-	if ( !Saber_SetColor )
-		return;
-
-	color = TranslateSaberColor( value );
-	saber->blade[3].color = color;
-}
-static void Saber_ParseSaberColor5( saberInfo_t *saber, const char **p ) {
-	const char *value;
-	saber_colors_t color;
-
-	if ( COM_ParseString( p, &value ) )
-		return;
-
-	// don't actually want to set the colors
-	// read the color out anyway just to advance the *p pointer
-	if ( !Saber_SetColor )
-		return;
-
-	color = TranslateSaberColor( value );
-	saber->blade[4].color = color;
-}
-static void Saber_ParseSaberColor6( saberInfo_t *saber, const char **p ) {
-	const char *value;
-	saber_colors_t color;
-
-	if ( COM_ParseString( p, &value ) )
-		return;
-
-	// don't actually want to set the colors
-	// read the color out anyway just to advance the *p pointer
-	if ( !Saber_SetColor )
-		return;
-
-	color = TranslateSaberColor( value );
-	saber->blade[5].color = color;
-}
-static void Saber_ParseSaberColor7( saberInfo_t *saber, const char **p ) {
-	const char *value;
-	saber_colors_t color;
-
-	if ( COM_ParseString( p, &value ) )
-		return;
-
-	// don't actually want to set the colors
-	// read the color out anyway just to advance the *p pointer
-	if ( !Saber_SetColor )
-		return;
-
-	color = TranslateSaberColor( value );
-	saber->blade[6].color = color;
-}
-static void Saber_ParseSaberLength( saberInfo_t *saber, const char **p ) {
-	int i=0;
-	float f;
-
-	if ( COM_ParseFloat( p, &f ) )
-		return;
-
-	if ( f < 4.0f )
-		f = 4.0f;
-
-	for ( i=0; i<MAX_BLADES; i++ )
-		saber->blade[i].lengthMax = f;
-}
-static void Saber_ParseSaberLength2( saberInfo_t *saber, const char **p ) {
-	float f;
-
-	if ( COM_ParseFloat( p, &f ) )
-		return;
-
-	if ( f < 4.0f )
-		f = 4.0f;
-
-	saber->blade[1].lengthMax = f;
-}
-static void Saber_ParseSaberLength3( saberInfo_t *saber, const char **p ) {
-	float f;
-
-	if ( COM_ParseFloat( p, &f ) )
-		return;
-
-	if ( f < 4.0f )
-		f = 4.0f;
-
-	saber->blade[2].lengthMax = f;
-}
-static void Saber_ParseSaberLength4( saberInfo_t *saber, const char **p ) {
-	float f;
-
-	if ( COM_ParseFloat( p, &f ) )
-		return;
-
-	if ( f < 4.0f )
-		f = 4.0f;
-
-	saber->blade[3].lengthMax = f;
-}
-static void Saber_ParseSaberLength5( saberInfo_t *saber, const char **p ) {
-	float f;
-
-	if ( COM_ParseFloat( p, &f ) )
-		return;
-
-	if ( f < 4.0f )
-		f = 4.0f;
-
-	saber->blade[4].lengthMax = f;
-}
-static void Saber_ParseSaberLength6( saberInfo_t *saber, const char **p ) {
-	float f;
-
-	if ( COM_ParseFloat( p, &f ) )
-		return;
-
-	if ( f < 4.0f )
-		f = 4.0f;
-
-	saber->blade[5].lengthMax = f;
-}
-static void Saber_ParseSaberLength7( saberInfo_t *saber, const char **p ) {
-	float f;
-
-	if ( COM_ParseFloat( p, &f ) )
-		return;
-
-	if ( f < 4.0f )
-		f = 4.0f;
-
-	saber->blade[6].lengthMax = f;
-}
-static void Saber_ParseSaberRadius( saberInfo_t *saber, const char **p ) {
-	int i=0;
-	float f;
-
-	if ( COM_ParseFloat( p, &f ) )
-		return;
-
-	if ( f < 0.25f )
-		f = 0.25f;
-
-	for ( i=0; i<MAX_BLADES; i++ )
-		saber->blade[i].radius = f;
-}
-static void Saber_ParseSaberRadius2( saberInfo_t *saber, const char **p ) {
-	float f;
-
-	if ( COM_ParseFloat( p, &f ) )
-		return;
-
-	if ( f < 0.25f )
-		f = 0.25f;
-
-	saber->blade[1].radius = f;
-}
-static void Saber_ParseSaberRadius3( saberInfo_t *saber, const char **p ) {
-	float f;
-
-	if ( COM_ParseFloat( p, &f ) )
-		return;
-
-	if ( f < 0.25f )
-		f = 0.25f;
-
-	saber->blade[2].radius = f;
-}
-static void Saber_ParseSaberRadius4( saberInfo_t *saber, const char **p ) {
-	float f;
-
-	if ( COM_ParseFloat( p, &f ) )
-		return;
-
-	if ( f < 0.25f )
-		f = 0.25f;
-
-	saber->blade[3].radius = f;
-}
-static void Saber_ParseSaberRadius5( saberInfo_t *saber, const char **p ) {
-	float f;
-
-	if ( COM_ParseFloat( p, &f ) )
-		return;
-
-	if ( f < 0.25f )
-		f = 0.25f;
-
-	saber->blade[4].radius = f;
-}
-static void Saber_ParseSaberRadius6( saberInfo_t *saber, const char **p ) {
-	float f;
-
-	if ( COM_ParseFloat( p, &f ) )
-		return;
-
-	if ( f < 0.25f )
-		f = 0.25f;
-
-	saber->blade[5].radius = f;
-}
-static void Saber_ParseSaberRadius7( saberInfo_t *saber, const char **p ) {
-	float f;
-
-	if ( COM_ParseFloat( p, &f ) )
-		return;
-
-	if ( f < 0.25f )
-		f = 0.25f;
-
-	saber->blade[6].radius = f;
-}
-static void Saber_ParseSaberStyle( saberInfo_t *saber, const char **p ) {
-	const char *value;
-	int style, styleNum;
-
-	if ( COM_ParseString( p, &value ) )
-		return;
-
-	//OLD WAY: only allowed ONE style
-	style = TranslateSaberStyle( value );
-	//learn only this style
-	saber->stylesLearned = (1<<style);
-	//forbid all other styles
-	saber->stylesForbidden = 0;
-	for ( styleNum=SS_NONE+1; styleNum<SS_NUM_SABER_STYLES; styleNum++ ) {
-		if ( styleNum != style )
-			saber->stylesForbidden |= (1<<styleNum);
-	}
-}
-static void Saber_ParseSaberStyleLearned( saberInfo_t *saber, const char **p ) {
-	const char *value;
-	if ( COM_ParseString( p, &value ) )
-		return;
-	saber->stylesLearned |= (1<<TranslateSaberStyle( value ));
-}
-static void Saber_ParseSaberStyleForbidden( saberInfo_t *saber, const char **p ) {
-	const char *value;
-	if ( COM_ParseString( p, &value ) )
-		return;
-	saber->stylesForbidden |= (1<<TranslateSaberStyle( value ));
-}
-static void Saber_ParseMaxChain( saberInfo_t *saber, const char **p ) {
-	int n;
-	if ( COM_ParseInt( p, &n ) ) {
-		SkipRestOfLine( p );
-		return;
-	}
-	saber->maxChain = n;
-}
-static void Saber_ParseLockable( saberInfo_t *saber, const char **p ) {
-	int n;
-	if ( COM_ParseInt( p, &n ) ) {
-		SkipRestOfLine( p );
-		return;
-	}
-	if ( n == 0 )
-		saber->saberFlags |= SFL_NOT_LOCKABLE;
-}
-static void Saber_ParseThrowable( saberInfo_t *saber, const char **p ) {
-	int n;
-	if ( COM_ParseInt( p, &n ) ) {
-		SkipRestOfLine( p );
-		return;
-	}
-	if ( n == 0 )
-		saber->saberFlags |= SFL_NOT_THROWABLE;
-}
-static void Saber_ParseDisarmable( saberInfo_t *saber, const char **p ) {
-	int n;
-	if ( COM_ParseInt( p, &n ) ) {
-		SkipRestOfLine( p );
-		return;
-	}
-	if ( n == 0 )
-		saber->saberFlags |= SFL_NOT_DISARMABLE;
-}
-static void Saber_ParseBlocking( saberInfo_t *saber, const char **p ) {
-	int n;
-	if ( COM_ParseInt( p, &n ) ) {
-		SkipRestOfLine( p );
-		return;
-	}
-	if ( n == 0 )
-		saber->saberFlags |= SFL_NOT_ACTIVE_BLOCKING;
-}
-static void Saber_ParseTwoHanded( saberInfo_t *saber, const char **p ) {
-	int n;
-	if ( COM_ParseInt( p, &n ) ) {
-		SkipRestOfLine( p );
-		return;
-	}
-	if ( n )
-		saber->saberFlags |= SFL_TWO_HANDED;
-}
-static void Saber_ParseForceRestrict( saberInfo_t *saber, const char **p ) {
-	const char *value;
-	int fp;
-
-	if ( COM_ParseString( p, &value ) )
-		return;
-
-	fp = GetIDForString( FPTable, value );
-	if ( fp >= FP_FIRST && fp < NUM_FORCE_POWERS )
-		saber->forceRestrictions |= (1<<fp);
-}
-static void Saber_ParseLockBonus( saberInfo_t *saber, const char **p ) {
-	int n;
-	if ( COM_ParseInt( p, &n ) ) {
-		SkipRestOfLine( p );
-		return;
-	}
-	saber->lockBonus = n;
-}
-static void Saber_ParseParryBonus( saberInfo_t *saber, const char **p ) {
-	int n;
-	if ( COM_ParseInt( p, &n ) ) {
-		SkipRestOfLine( p );
-		return;
-	}
-	saber->parryBonus = n;
-}
-static void Saber_ParseBreakParryBonus( saberInfo_t *saber, const char **p ) {
-	int n;
-	if ( COM_ParseInt( p, &n ) ) {
-		SkipRestOfLine( p );
-		return;
-	}
-	saber->breakParryBonus = n;
-}
-static void Saber_ParseBreakParryBonus2( saberInfo_t *saber, const char **p ) {
-	int n;
-	if ( COM_ParseInt( p, &n ) ) {
-		SkipRestOfLine( p );
-		return;
-	}
-	saber->breakParryBonus2 = n;
-}
-static void Saber_ParseDisarmBonus( saberInfo_t *saber, const char **p ) {
-	int n;
-	if ( COM_ParseInt( p, &n ) ) {
-		SkipRestOfLine( p );
-		return;
-	}
-	saber->disarmBonus = n;
-}
-static void Saber_ParseDisarmBonus2( saberInfo_t *saber, const char **p ) {
-	int n;
-	if ( COM_ParseInt( p, &n ) ) {
-		SkipRestOfLine( p );
-		return;
-	}
-	saber->disarmBonus2 = n;
-}
-static void Saber_ParseSingleBladeStyle( saberInfo_t *saber, const char **p ) {
-	const char *value;
-	if ( COM_ParseString( p, &value ) )
-		return;
-	saber->singleBladeStyle = TranslateSaberStyle( value );
-}
-static void Saber_ParseSingleBladeThrowable( saberInfo_t *saber, const char **p ) {
-	int n;
-	if ( COM_ParseInt( p, &n ) ) {
-		SkipRestOfLine( p );
-		return;
-	}
-	if ( n )
-		saber->saberFlags |= SFL_SINGLE_BLADE_THROWABLE;
-}
-static void Saber_ParseBrokenSaber1( saberInfo_t *saber, const char **p ) {
-	const char *value;
-	if ( COM_ParseString( p, &value ) )
-		return;
-	saber->brokenSaber1 = G_NewString( value );
-}
-static void Saber_ParseBrokenSaber2( saberInfo_t *saber, const char **p ) {
-	const char *value;
-	if ( COM_ParseString( p, &value ) )
-		return;
-	saber->brokenSaber2 = G_NewString( value );
-}
-static void Saber_ParseReturnDamage( saberInfo_t *saber, const char **p ) {
-	int n;
-	if ( COM_ParseInt( p, &n ) ) {
-		SkipRestOfLine( p );
-		return;
-	}
-	if ( n )
-		saber->saberFlags |= SFL_RETURN_DAMAGE;
-}
-static void Saber_ParseSpinSound( saberInfo_t *saber, const char **p ) {
-	const char *value;
-	if ( COM_ParseString( p, &value ) )
-		return;
-	saber->spinSound = G_SoundIndex( value );
-}
-static void Saber_ParseSwingSound1( saberInfo_t *saber, const char **p ) {
-	const char *value;
-	if ( COM_ParseString( p, &value ) )
-		return;
-	saber->swingSound[0] = G_SoundIndex( value );
-}
-static void Saber_ParseSwingSound2( saberInfo_t *saber, const char **p ) {
-	const char *value;
-	if ( COM_ParseString( p, &value ) )
-		return;
-	saber->swingSound[1] = G_SoundIndex( value );
-}
-static void Saber_ParseSwingSound3( saberInfo_t *saber, const char **p ) {
-	const char *value;
-	if ( COM_ParseString( p, &value ) )
-		return;
-	saber->swingSound[2] = G_SoundIndex( value );
-}
-static void Saber_ParseFallSound1( saberInfo_t *saber, const char **p ) {
-	const char *value;
-	if ( COM_ParseString( p, &value ) )
-		return;
-	saber->fallSound[0] = G_SoundIndex( value );
-}
-static void Saber_ParseFallSound2( saberInfo_t *saber, const char **p ) {
-	const char *value;
-	if ( COM_ParseString( p, &value ) )
-		return;
-	saber->fallSound[1] = G_SoundIndex( value );
-}
-static void Saber_ParseFallSound3( saberInfo_t *saber, const char **p ) {
-	const char *value;
-	if ( COM_ParseString( p, &value ) )
-		return;
-	saber->fallSound[2] = G_SoundIndex( value );
-}
-static void Saber_ParseMoveSpeedScale( saberInfo_t *saber, const char **p ) {
-	float f;
-	if ( COM_ParseFloat( p, &f ) ) {
-		SkipRestOfLine( p );
-		return;
-	}
-	saber->moveSpeedScale = f;
-}
-static void Saber_ParseAnimSpeedScale( saberInfo_t *saber, const char **p ) {
-	float f;
-	if ( COM_ParseFloat( p, &f ) ) {
-		SkipRestOfLine( p );
-		return;
-	}
-	saber->animSpeedScale = f;
-}
-static void Saber_ParseOnInWater( saberInfo_t *saber, const char **p ) {
-	int n;
-	if ( COM_ParseInt( p, &n ) ) {
-		SkipRestOfLine( p );
-		return;
-	}
-	if ( n )
-		saber->saberFlags |= SFL_ON_IN_WATER;
-}
-static void Saber_ParseBounceOnWalls( saberInfo_t *saber, const char **p ) {
-	int n;
-	if ( COM_ParseInt( p, &n ) ) {
-		SkipRestOfLine( p );
-		return;
-	}
-	if ( n )
-		saber->saberFlags |= SFL_BOUNCE_ON_WALLS;
-}
-static void Saber_ParseBoltToWrist( saberInfo_t *saber, const char **p ) {
-	int n;
-	if ( COM_ParseInt( p, &n ) ) {
-		SkipRestOfLine( p );
-		return;
-	}
-	if ( n )
-		saber->saberFlags |= SFL_BOLT_TO_WRIST;
-}
-static void Saber_ParseKataMove( saberInfo_t *saber, const char **p ) {
-	const char *value;
-	int saberMove = LS_INVALID;
-	if ( COM_ParseString( p, &value ) )
-		return;
-	saberMove = GetIDForString( SaberMoveTable, value );
-	if ( saberMove >= LS_INVALID && saberMove < LS_MOVE_MAX )
-		saber->kataMove = saberMove; //LS_INVALID - if set, player will execute this move when they press both attack buttons at the same time
-}
-static void Saber_ParseLungeAtkMove( saberInfo_t *saber, const char **p ) {
-	const char *value;
-	int saberMove = LS_INVALID;
-	if ( COM_ParseString( p, &value ) )
-		return;
-	saberMove = GetIDForString( SaberMoveTable, value );
-	if ( saberMove >= LS_INVALID && saberMove < LS_MOVE_MAX )
-		saber->lungeAtkMove = saberMove;
-}
-static void Saber_ParseJumpAtkUpMove( saberInfo_t *saber, const char **p ) {
-	const char *value;
-	int saberMove = LS_INVALID;
-	if ( COM_ParseString( p, &value ) )
-		return;
-	saberMove = GetIDForString( SaberMoveTable, value );
-	if ( saberMove >= LS_INVALID && saberMove < LS_MOVE_MAX )
-		saber->jumpAtkUpMove = saberMove;
-}
-static void Saber_ParseJumpAtkFwdMove( saberInfo_t *saber, const char **p ) {
-	const char *value;
-	int saberMove = LS_INVALID;
-	if ( COM_ParseString( p, &value ) )
-		return;
-	saberMove = GetIDForString( SaberMoveTable, value );
-	if ( saberMove >= LS_INVALID && saberMove < LS_MOVE_MAX )
-		saber->jumpAtkFwdMove = saberMove;
-}
-static void Saber_ParseJumpAtkBackMove( saberInfo_t *saber, const char **p ) {
-	const char *value;
-	int saberMove = LS_INVALID;
-	if ( COM_ParseString( p, &value ) )
-		return;
-	saberMove = GetIDForString( SaberMoveTable, value );
-	if ( saberMove >= LS_INVALID && saberMove < LS_MOVE_MAX )
-		saber->jumpAtkBackMove = saberMove;
-}
-static void Saber_ParseJumpAtkRightMove( saberInfo_t *saber, const char **p ) {
-	const char *value;
-	int saberMove = LS_INVALID;
-	if ( COM_ParseString( p, &value ) )
-		return;
-	saberMove = GetIDForString( SaberMoveTable, value );
-	if ( saberMove >= LS_INVALID && saberMove < LS_MOVE_MAX )
-		saber->jumpAtkRightMove = saberMove;
-}
-static void Saber_ParseJumpAtkLeftMove( saberInfo_t *saber, const char **p ) {
-	const char *value;
-	int saberMove = LS_INVALID;
-	if ( COM_ParseString( p, &value ) )
-		return;
-	saberMove = GetIDForString( SaberMoveTable, value );
-	if ( saberMove >= LS_INVALID && saberMove < LS_MOVE_MAX )
-		saber->jumpAtkLeftMove = saberMove;
-}
-static void Saber_ParseReadyAnim( saberInfo_t *saber, const char **p ) {
-	const char *value;
-	int anim = -1;
-	if ( COM_ParseString( p, &value ) )
-		return;
-	anim = GetIDForString( DF3_ANIM_TABLE, value );
-	if ( anim >= 0 && anim < MAX_ANIMATIONS )
-		saber->readyAnim = anim;
-}
-static void Saber_ParseDrawAnim( saberInfo_t *saber, const char **p ) {
-	const char *value;
-	int anim = -1;
-	if ( COM_ParseString( p, &value ) )
-		return;
-	anim = GetIDForString( DF3_ANIM_TABLE, value );
-	if ( anim >= 0 && anim < MAX_ANIMATIONS )
-		saber->drawAnim = anim;
-}
-static void Saber_ParsePutawayAnim( saberInfo_t *saber, const char **p ) {
-	const char *value;
-	int anim = -1;
-	if ( COM_ParseString( p, &value ) )
-		return;
-	anim = GetIDForString( DF3_ANIM_TABLE, value );
-	if ( anim >= 0 && anim < MAX_ANIMATIONS )
-		saber->putawayAnim = anim;
-}
-static void Saber_ParseTauntAnim( saberInfo_t *saber, const char **p ) {
-	const char *value;
-	int anim = -1;
-	if ( COM_ParseString( p, &value ) )
-		return;
-	anim = GetIDForString( DF3_ANIM_TABLE, value );
-	if ( anim >= 0 && anim < MAX_ANIMATIONS )
-		saber->tauntAnim = anim;
-}
-static void Saber_ParseBowAnim( saberInfo_t *saber, const char **p ) {
-	const char *value;
-	int anim = -1;
-	if ( COM_ParseString( p, &value ) )
-		return;
-
-	anim = GetIDForString( DF3_ANIM_TABLE, value );
-	if ( anim >= 0 && anim < MAX_ANIMATIONS )
-		saber->bowAnim = anim;
-}
-static void Saber_ParseMeditateAnim( saberInfo_t *saber, const char **p ) {
-	const char *value;
-	int anim = -1;
-	if ( COM_ParseString( p, &value ) )
-		return;
-	anim = GetIDForString( DF3_ANIM_TABLE, value );
-	if ( anim >= 0 && anim < MAX_ANIMATIONS )
-		saber->meditateAnim = anim;
-}
-static void Saber_ParseFlourishAnim( saberInfo_t *saber, const char **p ) {
-	const char *value;
-	int anim = -1;
-	if ( COM_ParseString( p, &value ) )
-		return;
-	anim = GetIDForString( DF3_ANIM_TABLE, value );
-	if ( anim >= 0 && anim < MAX_ANIMATIONS )
-		saber->flourishAnim = anim;
-}
-static void Saber_ParseGloatAnim( saberInfo_t *saber, const char **p ) {
-	const char *value;
-	int anim = -1;
-	if ( COM_ParseString( p, &value ) )
-		return;
-	anim = GetIDForString( DF3_ANIM_TABLE, value );
-	if ( anim >= 0 && anim < MAX_ANIMATIONS )
-		saber->gloatAnim = anim;
-}
-static void Saber_ParseNoRollStab( saberInfo_t *saber, const char **p ) {
-	int n;
-	if ( COM_ParseInt( p, &n ) ) {
-		SkipRestOfLine( p );
-		return;
-	}
-	if ( n )
-		saber->saberFlags |= SFL_NO_ROLL_STAB;
-}
-static void Saber_ParseNoPullAttack( saberInfo_t *saber, const char **p ) {
-	int n;
-	if ( COM_ParseInt( p, &n ) ) {
-		SkipRestOfLine( p );
-		return;
-	}
-	if ( n )
-		saber->saberFlags |= SFL_NO_PULL_ATTACK;
-}
-static void Saber_ParseNoBackAttack( saberInfo_t *saber, const char **p ) {
-	int n;
-	if ( COM_ParseInt( p, &n ) ) {
-		SkipRestOfLine( p );
-		return;
-	}
-	if ( n )
-		saber->saberFlags |= SFL_NO_BACK_ATTACK;
-}
-static void Saber_ParseNoStabDown( saberInfo_t *saber, const char **p ) {
-	int n;
-	if ( COM_ParseInt( p, &n ) ) {
-		SkipRestOfLine( p );
-		return;
-	}
-	if ( n )
-		saber->saberFlags |= SFL_NO_STABDOWN;
-}
-static void Saber_ParseNoWallRuns( saberInfo_t *saber, const char **p ) {
-	int n;
-	if ( COM_ParseInt( p, &n ) ) {
-		SkipRestOfLine( p );
-		return;
-	}
-	if ( n )
-		saber->saberFlags |= SFL_NO_WALL_RUNS;
-}
-static void Saber_ParseNoWallFlips( saberInfo_t *saber, const char **p ) {
-	int n;
-	if ( COM_ParseInt( p, &n ) ) {
-		SkipRestOfLine( p );
-		return;
-	}
-	if ( n )
-		saber->saberFlags |= SFL_NO_WALL_FLIPS;
-}
-static void Saber_ParseNoWallGrab( saberInfo_t *saber, const char **p ) {
-	int n;
-	if ( COM_ParseInt( p, &n ) ) {
-		SkipRestOfLine( p );
-		return;
-	}
-	if ( n )
-		saber->saberFlags |= SFL_NO_WALL_GRAB;
-}
-static void Saber_ParseNoRolls( saberInfo_t *saber, const char **p ) {
-	int n;
-	if ( COM_ParseInt( p, &n ) ) {
-		SkipRestOfLine( p );
-		return;
-	}
-	if ( n )
-		saber->saberFlags |= SFL_NO_ROLLS;
-}
-static void Saber_ParseNoFlips( saberInfo_t *saber, const char **p ) {
-	int n;
-	if ( COM_ParseInt( p, &n ) ) {
-		SkipRestOfLine( p );
-		return;
-	}
-	if ( n )
-		saber->saberFlags |= SFL_NO_FLIPS;
-}
-static void Saber_ParseNoCartwheels( saberInfo_t *saber, const char **p ) {
-	int n;
-	if ( COM_ParseInt( p, &n ) ) {
-		SkipRestOfLine( p );
-		return;
-	}
-	if ( n )
-		saber->saberFlags |= SFL_NO_CARTWHEELS;
-}
-static void Saber_ParseNoKicks( saberInfo_t *saber, const char **p ) {
-	int n;
-	if ( COM_ParseInt( p, &n ) ) {
-		SkipRestOfLine( p );
-		return;
-	}
-	if ( n )
-		saber->saberFlags |= SFL_NO_KICKS;
-}
-static void Saber_ParseNoMirrorAttacks( saberInfo_t *saber, const char **p ) {
-	int n;
-	if ( COM_ParseInt( p, &n ) ) {
-		SkipRestOfLine( p );
-		return;
-	}
-	if ( n )
-		saber->saberFlags |= SFL_NO_MIRROR_ATTACKS;
-}
-static void Saber_ParseNotInMP( saberInfo_t *saber, const char **p ) {
-	SkipRestOfLine( p );
-}
-static void Saber_ParseBladeStyle2Start( saberInfo_t *saber, const char **p ) {
-	int n;
-	if ( COM_ParseInt( p, &n ) ) {
-		SkipRestOfLine( p );
-		return;
-	}
-	saber->bladeStyle2Start = n;
-}
-static void Saber_ParseNoWallMarks( saberInfo_t *saber, const char **p ) {
-	int n;
-	if ( COM_ParseInt( p, &n ) ) {
-		SkipRestOfLine( p );
-		return;
-	}
-	if ( n )
-		saber->saberFlags2 |= SFL2_NO_WALL_MARKS;
-}
-static void Saber_ParseNoDLight( saberInfo_t *saber, const char **p ) {
-	int n;
-	if ( COM_ParseInt( p, &n ) ) {
-		SkipRestOfLine( p );
-		return;
-	}
-	if ( n )
-		saber->saberFlags2 |= SFL2_NO_DLIGHT;
-}
-static void Saber_ParseNoBlade( saberInfo_t *saber, const char **p ) {
-	int n;
-	if ( COM_ParseInt( p, &n ) ) {
-		SkipRestOfLine( p );
-		return;
-	}
-	if ( n )
-		saber->saberFlags2 |= SFL2_NO_BLADE;
-}
-static void Saber_ParseTrailStyle( saberInfo_t *saber, const char **p ) {
-	int n;
-	if ( COM_ParseInt( p, &n ) ) {
-		SkipRestOfLine( p );
-		return;
-	}
-	saber->trailStyle = n;
-}
-static void Saber_ParseG2MarksShader( saberInfo_t *saber, const char **p ) {
-	const char *value;
-	if ( COM_ParseString( p, &value ) ) {
-		SkipRestOfLine( p );
-		return;
-	}
-	Q_strncpyz( saber->g2MarksShader, value, sizeof( saber->g2MarksShader ) );
-	//NOTE: registers this on cgame side where it registers all client assets
-}
-static void Saber_ParseG2WeaponMarkShader( saberInfo_t *saber, const char **p ) {
-	const char *value;
-	if ( COM_ParseString( p, &value ) ) {
-		SkipRestOfLine( p );
-		return;
-	}
-	Q_strncpyz( saber->g2WeaponMarkShader, value, sizeof( saber->g2WeaponMarkShader ) );
-	//NOTE: registers this on cgame side where it registers all client assets
-}
-static void Saber_ParseKnockbackScale( saberInfo_t *saber, const char **p ) {
-	float f;
-	if ( COM_ParseFloat( p, &f ) ) {
-		SkipRestOfLine( p );
-		return;
-	}
-	saber->knockbackScale = f;
-}
-static void Saber_ParseDamageScale( saberInfo_t *saber, const char **p ) {
-	float f;
-	if ( COM_ParseFloat( p, &f ) ) {
-		SkipRestOfLine( p );
-		return;
-	}
-	saber->damageScale = f;
-}
-static void Saber_ParseNoDismemberment( saberInfo_t *saber, const char **p ) {
-	int n;
-	if ( COM_ParseInt( p, &n ) ) {
-		SkipRestOfLine( p );
-		return;
-	}
-	if ( n )
-		saber->saberFlags2 |= SFL2_NO_DISMEMBERMENT;
-}
-static void Saber_ParseNoIdleEffect( saberInfo_t *saber, const char **p ) {
-	int n;
-	if ( COM_ParseInt( p, &n ) ) {
-		SkipRestOfLine( p );
-		return;
-	}
-	if ( n )
-		saber->saberFlags2 |= SFL2_NO_IDLE_EFFECT;
-}
-static void Saber_ParseAlwaysBlock( saberInfo_t *saber, const char **p ) {
-	int n;
-	if ( COM_ParseInt( p, &n ) ) {
-		SkipRestOfLine( p );
-		return;
-	}
-	if ( n )
-		saber->saberFlags2 |= SFL2_ALWAYS_BLOCK;
-}
-static void Saber_ParseNoManualDeactivate( saberInfo_t *saber, const char **p ) {
-	int n;
-	if ( COM_ParseInt( p, &n ) ) {
-		SkipRestOfLine( p );
-		return;
-	}
-	if ( n )
-		saber->saberFlags2 |= SFL2_NO_MANUAL_DEACTIVATE;
-}
-static void Saber_ParseTransitionDamage( saberInfo_t *saber, const char **p ) {
-	int n;
-	if ( COM_ParseInt( p, &n ) ) {
-		SkipRestOfLine( p );
-		return;
-	}
-	if ( n )
-		saber->saberFlags2 |= SFL2_TRANSITION_DAMAGE;
-}
-static void Saber_ParseSplashRadius( saberInfo_t *saber, const char **p ) {
-	float f;
-	if ( COM_ParseFloat( p, &f ) ) {
-		SkipRestOfLine( p );
-		return;
-	}
-	saber->splashRadius = f;
-}
-static void Saber_ParseSplashDamage( saberInfo_t *saber, const char **p ) {
-	int n;
-	if ( COM_ParseInt( p, &n ) ) {
-		SkipRestOfLine( p );
-		return;
-	}
-	saber->splashDamage = n;
-}
-static void Saber_ParseSplashKnockback( saberInfo_t *saber, const char **p ) {
-	float f;
-	if ( COM_ParseFloat( p, &f ) ) {
-		SkipRestOfLine( p );
-		return;
-	}
-	saber->splashKnockback = f;
-}
-static void Saber_ParseHitSound1( saberInfo_t *saber, const char **p ) {
-	const char *value;
-	if ( COM_ParseString( p, &value ) )
-		return;
-	saber->hitSound[0] = G_SoundIndex( value );
-}
-static void Saber_ParseHitSound2( saberInfo_t *saber, const char **p ) {
-	const char *value;
-	if ( COM_ParseString( p, &value ) )
-		return;
-	saber->hitSound[1] = G_SoundIndex( value );
-}
-static void Saber_ParseHitSound3( saberInfo_t *saber, const char **p ) {
-	const char *value;
-	if ( COM_ParseString( p, &value ) )
-		return;
-	saber->hitSound[2] = G_SoundIndex( value );
-}
-static void Saber_ParseBlockSound1( saberInfo_t *saber, const char **p ) {
-	const char *value;
-	if ( COM_ParseString( p, &value ) )
-		return;
-	saber->blockSound[0] = G_SoundIndex( value );
-}
-static void Saber_ParseBlockSound2( saberInfo_t *saber, const char **p ) {
-	const char *value;
-	if ( COM_ParseString( p, &value ) )
-		return;
-	saber->blockSound[1] = G_SoundIndex( value );
-}
-static void Saber_ParseBlockSound3( saberInfo_t *saber, const char **p ) {
-	const char *value;
-	if ( COM_ParseString( p, &value ) )
-		return;
-	saber->blockSound[2] = G_SoundIndex( value );
-}
-static void Saber_ParseBounceSound1( saberInfo_t *saber, const char **p ) {
-	const char *value;
-	if ( COM_ParseString( p, &value ) )
-		return;
-	saber->bounceSound[0] = G_SoundIndex( value );
-}
-static void Saber_ParseBounceSound2( saberInfo_t *saber, const char **p ) {
-	const char *value;
-	if ( COM_ParseString( p, &value ) )
-		return;
-	saber->bounceSound[1] = G_SoundIndex( value );
-}
-static void Saber_ParseBounceSound3( saberInfo_t *saber, const char **p ) {
-	const char *value;
-	if ( COM_ParseString( p, &value ) )
-		return;
-	saber->bounceSound[2] = G_SoundIndex( value );
-}
-static void Saber_ParseBlockEffect( saberInfo_t *saber, const char **p ) {
-	const char *value;
-	if ( COM_ParseString( p, &value ) )
-		return;
-	saber->blockEffect = G_EffectIndex( value );
-}
-static void Saber_ParseHitPersonEffect( saberInfo_t *saber, const char **p ) {
-	const char *value;
-	if ( COM_ParseString( p, &value ) )
-		return;
-	saber->hitPersonEffect = G_EffectIndex( value );
-}
-static void Saber_ParseHitOtherEffect( saberInfo_t *saber, const char **p ) {
-	const char *value;
-	if ( COM_ParseString( p, &value ) )
-		return;
-	saber->hitOtherEffect = G_EffectIndex( value );
-}
-static void Saber_ParseBladeEffect( saberInfo_t *saber, const char **p ) {
-	const char *value;
-	if ( COM_ParseString( p, &value ) )
-		return;
-	saber->bladeEffect = G_EffectIndex( value );
-}
-static void Saber_ParseNoClashFlare( saberInfo_t *saber, const char **p ) {
-	int n;
-	if ( COM_ParseInt( p, &n ) ) {
-		SkipRestOfLine( p );
-		return;
-	}
-	if ( n )
-		saber->saberFlags2 |= SFL2_NO_CLASH_FLARE;
-}
-static void Saber_ParseNoWallMarks2( saberInfo_t *saber, const char **p ) {
-	int n;
-	if ( COM_ParseInt( p, &n ) ) {
-		SkipRestOfLine( p );
-		return;
-	}
-	if ( n )
-		saber->saberFlags2 |= SFL2_NO_WALL_MARKS2;
-}
-static void Saber_ParseNoDLight2( saberInfo_t *saber, const char **p ) {
-	int n;
-	if ( COM_ParseInt( p, &n ) ) {
-		SkipRestOfLine( p );
-		return;
-	}
-	if ( n )
-		saber->saberFlags2 |= SFL2_NO_DLIGHT2;
-}
-static void Saber_ParseNoBlade2( saberInfo_t *saber, const char **p ) {
-	int n;
-	if ( COM_ParseInt( p, &n ) ) {
-		SkipRestOfLine( p );
-		return;
-	}
-	if ( n )
-		saber->saberFlags2 |= SFL2_NO_BLADE2;
-}
-static void Saber_ParseTrailStyle2( saberInfo_t *saber, const char **p ) {
-	int n;
-	if ( COM_ParseInt( p, &n ) ) {
-		SkipRestOfLine( p );
-		return;
-	}
-	saber->trailStyle2 = n;
-}
-static void Saber_ParseG2MarksShader2( saberInfo_t *saber, const char **p ) {
-	const char *value;
-	if ( COM_ParseString( p, &value ) ) {
-		SkipRestOfLine( p );
-		return;
-	}
-	Q_strncpyz( saber->g2MarksShader2, value, sizeof(saber->g2MarksShader2) );
-	//NOTE: registers this on cgame side where it registers all client assets
-}
-static void Saber_ParseG2WeaponMarkShader2( saberInfo_t *saber, const char **p ) {
-	const char *value;
-	if ( COM_ParseString( p, &value ) ) {
-		SkipRestOfLine( p );
-		return;
-	}
-	Q_strncpyz( saber->g2WeaponMarkShader2, value, sizeof(saber->g2WeaponMarkShader2) );
-	//NOTE: registers this on cgame side where it registers all client assets
-}
-static void Saber_ParseKnockbackScale2( saberInfo_t *saber, const char **p ) {
-	float f;
-	if ( COM_ParseFloat( p, &f ) ) {
-		SkipRestOfLine( p );
-		return;
-	}
-	saber->knockbackScale2 = f;
-}
-static void Saber_ParseDamageScale2( saberInfo_t *saber, const char **p ) {
-	float f;
-	if ( COM_ParseFloat( p, &f ) ) {
-		SkipRestOfLine( p );
-		return;
-	}
-	saber->damageScale2 = f;
-}
-static void Saber_ParseNoDismemberment2( saberInfo_t *saber, const char **p ) {
-	int n;
-	if ( COM_ParseInt( p, &n ) ) {
-		SkipRestOfLine( p );
-		return;
-	}
-	if ( n )
-		saber->saberFlags2 |= SFL2_NO_DISMEMBERMENT2;
-}
-static void Saber_ParseNoIdleEffect2( saberInfo_t *saber, const char **p ) {
-	int n;
-	if ( COM_ParseInt( p, &n ) ) {
-		SkipRestOfLine( p );
-		return;
-	}
-	if ( n )
-		saber->saberFlags2 |= SFL2_NO_IDLE_EFFECT2;
-}
-static void Saber_ParseAlwaysBlock2( saberInfo_t *saber, const char **p ) {
-	int n;
-	if ( COM_ParseInt( p, &n ) ) {
-		SkipRestOfLine( p );
-		return;
-	}
-	if ( n )
-		saber->saberFlags2 |= SFL2_ALWAYS_BLOCK2;
-}
-static void Saber_ParseNoManualDeactivate2( saberInfo_t *saber, const char **p ) {
-	int n;
-	if ( COM_ParseInt( p, &n ) ) {
-		SkipRestOfLine( p );
-		return;
-	}
-	if ( n )
-		saber->saberFlags2 |= SFL2_NO_MANUAL_DEACTIVATE2;
-}
-static void Saber_ParseTransitionDamage2( saberInfo_t *saber, const char **p ) {
-	int n;
-	if ( COM_ParseInt( p, &n ) ) {
-		SkipRestOfLine( p );
-		return;
-	}
-	if ( n )
-		saber->saberFlags2 |= SFL2_TRANSITION_DAMAGE2;
-}
-static void Saber_ParseSplashRadius2( saberInfo_t *saber, const char **p ) {
-	float f;
-	if ( COM_ParseFloat( p, &f ) ) {
-		SkipRestOfLine( p );
-		return;
-	}
-	saber->splashRadius2 = f;
-}
-static void Saber_ParseSplashDamage2( saberInfo_t *saber, const char **p ) {
-	int n;
-	if ( COM_ParseInt( p, &n ) ) {
-		SkipRestOfLine( p );
-		return;
-	}
-	saber->splashDamage2 = n;
-}
-static void Saber_ParseSplashKnockback2( saberInfo_t *saber, const char **p ) {
-	float f;
-	if ( COM_ParseFloat( p, &f ) ) {
-		SkipRestOfLine( p );
-		return;
-	}
-	saber->splashKnockback2 = f;
-}
-static void Saber_ParseHit2Sound1( saberInfo_t *saber, const char **p ) {
-	const char *value;
-	if ( COM_ParseString( p, &value ) )
-		return;
-	saber->hit2Sound[0] = G_SoundIndex( value );
-}
-static void Saber_ParseHit2Sound2( saberInfo_t *saber, const char **p ) {
-	const char *value;
-	if ( COM_ParseString( p, &value ) )
-		return;
-	saber->hit2Sound[1] = G_SoundIndex( value );
-}
-static void Saber_ParseHit2Sound3( saberInfo_t *saber, const char **p ) {
-	const char *value;
-	if ( COM_ParseString( p, &value ) )
-		return;
-	saber->hit2Sound[2] = G_SoundIndex( value );
-}
-static void Saber_ParseBlock2Sound1( saberInfo_t *saber, const char **p ) {
-	const char *value;
-	if ( COM_ParseString( p, &value ) )
-		return;
-	saber->block2Sound[0] = G_SoundIndex( value );
-}
-static void Saber_ParseBlock2Sound2( saberInfo_t *saber, const char **p ) {
-	const char *value;
-	if ( COM_ParseString( p, &value ) )
-		return;
-	saber->block2Sound[1] = G_SoundIndex( value );
-}
-static void Saber_ParseBlock2Sound3( saberInfo_t *saber, const char **p ) {
-	const char *value;
-	if ( COM_ParseString( p, &value ) )
-		return;
-	saber->block2Sound[2] = G_SoundIndex( value );
-}
-static void Saber_ParseBounce2Sound1( saberInfo_t *saber, const char **p ) {
-	const char *value;
-	if ( COM_ParseString( p, &value ) )
-		return;
-	saber->bounce2Sound[0] = G_SoundIndex( value );
-}
-static void Saber_ParseBounce2Sound2( saberInfo_t *saber, const char **p ) {
-	const char *value;
-	if ( COM_ParseString( p, &value ) )
-		return;
-	saber->bounce2Sound[1] = G_SoundIndex( value );
-}
-static void Saber_ParseBounce2Sound3( saberInfo_t *saber, const char **p ) {
-	const char *value;
-	if ( COM_ParseString( p, &value ) )
-		return;
-	saber->bounce2Sound[2] = G_SoundIndex( value );
-}
-static void Saber_ParseBlockEffect2( saberInfo_t *saber, const char **p ) {
-	const char *value;
-	if ( COM_ParseString( p, &value ) )
-		return;
-	saber->blockEffect2 = G_EffectIndex( value );
-}
-static void Saber_ParseHitPersonEffect2( saberInfo_t *saber, const char **p ) {
-	const char *value;
-	if ( COM_ParseString( p, &value ) )
-		return;
-	saber->hitPersonEffect2 = G_EffectIndex( value );
-}
-static void Saber_ParseHitOtherEffect2( saberInfo_t *saber, const char **p ) {
-	const char *value;
-	if ( COM_ParseString( p, &value ) )
-		return;
-	saber->hitOtherEffect2 = G_EffectIndex( value );
-}
-static void Saber_ParseBladeEffect2( saberInfo_t *saber, const char **p ) {
-	const char *value;
-	if ( COM_ParseString( p, &value ) )
-		return;
-	saber->bladeEffect2 = G_EffectIndex( (char *)value );
-}
-static void Saber_ParseNoClashFlare2( saberInfo_t *saber, const char **p ) {
-	int n;
-	if ( COM_ParseInt( p, &n ) ) {
-		SkipRestOfLine( p );
-		return;
-	}
-	if ( n )
-		saber->saberFlags2 |= SFL2_NO_CLASH_FLARE2;
-}
-
-/*
-===============
-Keyword Hash
-===============
-*/
-
-#define KEYWORDHASH_SIZE (512)
-
-typedef struct keywordHash_s {
-	char	*keyword;
-	void	(*func)(saberInfo_t *saber, const char **p);
-
-	struct keywordHash_s *next;
-} keywordHash_t;
-
-static int KeywordHash_Key( const char *keyword ) {
-	int hash, i;
-
-	hash = 0;
-	for ( i=0; keyword[i]; i++ ) {
-		if ( keyword[i] >= 'A' && keyword[i] <= 'Z' )
-			hash += (keyword[i] + ('a'-'A')) * (119 + i);
-		else
-			hash += keyword[i] * (119 + i);
-	}
-
-	hash = (hash ^ (hash >> 10) ^ (hash >> 20)) & (KEYWORDHASH_SIZE-1);
-	return hash;
-}
-
-static void KeywordHash_Add( keywordHash_t *table[], keywordHash_t *key ) {
-	int hash = KeywordHash_Key( key->keyword );
-
-	key->next = table[hash];
-	table[hash] = key;
-}
-
-static keywordHash_t *KeywordHash_Find( keywordHash_t *table[], const char *keyword ) {
-	keywordHash_t *key;
-	int hash = KeywordHash_Key(keyword);
-
-	for ( key=table[hash]; key; key=key->next ) {
-		if ( !Q_stricmp( key->keyword, keyword ) )
-			return key;
-	}
-
-	return NULL;
-}
-
-static keywordHash_t saberParseKeywords[] = {
-	{ "name",					Saber_ParseName,				NULL	},
-	{ "saberType",				Saber_ParseSaberType,			NULL	},
-	{ "saberModel",				Saber_ParseSaberModel,			NULL	},
-	{ "customSkin",				Saber_ParseCustomSkin,			NULL	},
-	{ "soundOn",				Saber_ParseSoundOn,				NULL	},
-	{ "soundLoop",				Saber_ParseSoundLoop,			NULL	},
-	{ "soundOff",				Saber_ParseSoundOff,			NULL	},
-	{ "numBlades",				Saber_ParseNumBlades,			NULL	},
-	{ "saberColor",				Saber_ParseSaberColor,			NULL	},
-	{ "saberColor2",			Saber_ParseSaberColor2,			NULL	},
-	{ "saberColor3",			Saber_ParseSaberColor3,			NULL	},
-	{ "saberColor4",			Saber_ParseSaberColor4,			NULL	},
-	{ "saberColor5",			Saber_ParseSaberColor5,			NULL	},
-	{ "saberColor6",			Saber_ParseSaberColor6,			NULL	},
-	{ "saberColor7",			Saber_ParseSaberColor7,			NULL	},
-	{ "saberLength",			Saber_ParseSaberLength,			NULL	},
-	{ "saberLength2",			Saber_ParseSaberLength2,		NULL	},
-	{ "saberLength3",			Saber_ParseSaberLength3,		NULL	},
-	{ "saberLength4",			Saber_ParseSaberLength4,		NULL	},
-	{ "saberLength5",			Saber_ParseSaberLength5,		NULL	},
-	{ "saberLength6",			Saber_ParseSaberLength6,		NULL	},
-	{ "saberLength7",			Saber_ParseSaberLength7,		NULL	},
-	{ "saberRadius",			Saber_ParseSaberRadius,			NULL	},
-	{ "saberRadius2",			Saber_ParseSaberRadius2,		NULL	},
-	{ "saberRadius3",			Saber_ParseSaberRadius3,		NULL	},
-	{ "saberRadius4",			Saber_ParseSaberRadius4,		NULL	},
-	{ "saberRadius5",			Saber_ParseSaberRadius5,		NULL	},
-	{ "saberRadius6",			Saber_ParseSaberRadius6,		NULL	},
-	{ "saberRadius7",			Saber_ParseSaberRadius7,		NULL	},
-	{ "saberStyle",				Saber_ParseSaberStyle,			NULL	},
-	{ "saberStyleLearned",		Saber_ParseSaberStyleLearned,	NULL	},
-	{ "saberStyleForbidden",	Saber_ParseSaberStyleForbidden,	NULL	},
-	{ "maxChain",				Saber_ParseMaxChain,			NULL	},
-	{ "lockable",				Saber_ParseLockable,			NULL	},
-	{ "throwable",				Saber_ParseThrowable,			NULL	},
-	{ "disarmable",				Saber_ParseDisarmable,			NULL	},
-	{ "blocking",				Saber_ParseBlocking,			NULL	},
-	{ "twoHanded",				Saber_ParseTwoHanded,			NULL	},
-	{ "forceRestrict",			Saber_ParseForceRestrict,		NULL	},
-	{ "lockBonus",				Saber_ParseLockBonus,			NULL	},
-	{ "parryBonus",				Saber_ParseParryBonus,			NULL	},
-	{ "breakParryBonus",		Saber_ParseBreakParryBonus,		NULL	},
-	{ "breakParryBonus2",		Saber_ParseBreakParryBonus2,	NULL	},
-	{ "disarmBonus",			Saber_ParseDisarmBonus,			NULL	},
-	{ "disarmBonus2",			Saber_ParseDisarmBonus2,		NULL	},
-	{ "singleBladeStyle",		Saber_ParseSingleBladeStyle,	NULL	},
-	{ "singleBladeThrowable",	Saber_ParseSingleBladeThrowable,NULL	},
-	{ "brokenSaber1",			Saber_ParseBrokenSaber1,		NULL	},
-	{ "brokenSaber2",			Saber_ParseBrokenSaber2,		NULL	},
-	{ "returnDamage",			Saber_ParseReturnDamage,		NULL	},
-	{ "spinSound",				Saber_ParseSpinSound,			NULL	},
-	{ "swingSound1",			Saber_ParseSwingSound1,			NULL	},
-	{ "swingSound2",			Saber_ParseSwingSound2,			NULL	},
-	{ "swingSound3",			Saber_ParseSwingSound3,			NULL	},
-	{ "fallSound1",				Saber_ParseFallSound1,			NULL	},
-	{ "fallSound2",				Saber_ParseFallSound2,			NULL	},
-	{ "fallSound3",				Saber_ParseFallSound3,			NULL	},
-	{ "moveSpeedScale",			Saber_ParseMoveSpeedScale,		NULL	},
-	{ "animSpeedScale",			Saber_ParseAnimSpeedScale,		NULL	},
-	{ "onInWater",				Saber_ParseOnInWater,			NULL	},
-	{ "bounceOnWalls",			Saber_ParseBounceOnWalls,		NULL	},
-	{ "boltToWrist",			Saber_ParseBoltToWrist,			NULL	},
-	{ "kataMove",				Saber_ParseKataMove,			NULL	},
-	{ "lungeAtkMove",			Saber_ParseLungeAtkMove,		NULL	},
-	{ "jumpAtkUpMove",			Saber_ParseJumpAtkUpMove,		NULL	},
-	{ "jumpAtkFwdMove",			Saber_ParseJumpAtkFwdMove,		NULL	},
-	{ "jumpAtkBackMove",		Saber_ParseJumpAtkBackMove,		NULL	},
-	{ "jumpAtkRightMove",		Saber_ParseJumpAtkRightMove,	NULL	},
-	{ "jumpAtkLeftMove",		Saber_ParseJumpAtkLeftMove,		NULL	},
-	{ "readyAnim",				Saber_ParseReadyAnim,			NULL	},
-	{ "drawAnim",				Saber_ParseDrawAnim,			NULL	},
-	{ "putawayAnim",			Saber_ParsePutawayAnim,			NULL	},
-	{ "tauntAnim",				Saber_ParseTauntAnim,			NULL	},
-	{ "bowAnim",				Saber_ParseBowAnim,				NULL	},
-	{ "meditateAnim",			Saber_ParseMeditateAnim,		NULL	},
-	{ "flourishAnim",			Saber_ParseFlourishAnim,		NULL	},
-	{ "gloatAnim",				Saber_ParseGloatAnim,			NULL	},
-	{ "noRollStab",				Saber_ParseNoRollStab,			NULL	},
-	{ "noPullAttack",			Saber_ParseNoPullAttack,		NULL	},
-	{ "noBackAttack",			Saber_ParseNoBackAttack,		NULL	},
-	{ "noStabDown",				Saber_ParseNoStabDown,			NULL	},
-	{ "noWallRuns",				Saber_ParseNoWallRuns,			NULL	},
-	{ "noWallFlips",			Saber_ParseNoWallFlips,			NULL	},
-	{ "noWallGrab",				Saber_ParseNoWallGrab,			NULL	},
-	{ "noRolls",				Saber_ParseNoRolls,				NULL	},
-	{ "noFlips",				Saber_ParseNoFlips,				NULL	},
-	{ "noCartwheels",			Saber_ParseNoCartwheels,		NULL	},
-	{ "noKicks",				Saber_ParseNoKicks,				NULL	},
-	{ "noMirrorAttacks",		Saber_ParseNoMirrorAttacks,		NULL	},
-	{ "notInMP",				Saber_ParseNotInMP,				NULL	},
-	{ "bladeStyle2Start",		Saber_ParseBladeStyle2Start,	NULL	},
-	{ "noWallMarks",			Saber_ParseNoWallMarks,			NULL	},
-	{ "noWallMarks2",			Saber_ParseNoWallMarks2,		NULL	},
-	{ "noDlight",				Saber_ParseNoDLight,			NULL	},
-	{ "noDlight2",				Saber_ParseNoDLight2,			NULL	},
-	{ "noBlade",				Saber_ParseNoBlade,				NULL	},
-	{ "noBlade2",				Saber_ParseNoBlade2,			NULL	},
-	{ "trailStyle",				Saber_ParseTrailStyle,			NULL	},
-	{ "trailStyle2",			Saber_ParseTrailStyle2,			NULL	},
-	{ "g2MarksShader",			Saber_ParseG2MarksShader,		NULL	},
-	{ "g2MarksShader2",			Saber_ParseG2MarksShader2,		NULL	},
-	{ "g2WeaponMarkShader",		Saber_ParseG2WeaponMarkShader,	NULL	},
-	{ "g2WeaponMarkShader2",	Saber_ParseG2WeaponMarkShader2,	NULL	},
-	{ "knockbackScale",			Saber_ParseKnockbackScale,		NULL	},
-	{ "knockbackScale2",		Saber_ParseKnockbackScale2,		NULL	},
-	{ "damageScale",			Saber_ParseDamageScale,			NULL	},
-	{ "damageScale2",			Saber_ParseDamageScale2,		NULL	},
-	{ "noDismemberment",		Saber_ParseNoDismemberment,		NULL	},
-	{ "noDismemberment2",		Saber_ParseNoDismemberment2,	NULL	},
-	{ "noIdleEffect",			Saber_ParseNoIdleEffect,		NULL	},
-	{ "noIdleEffect2",			Saber_ParseNoIdleEffect2,		NULL	},
-	{ "alwaysBlock",			Saber_ParseAlwaysBlock,			NULL	},
-	{ "alwaysBlock2",			Saber_ParseAlwaysBlock2,		NULL	},
-	{ "noManualDeactivate",		Saber_ParseNoManualDeactivate,	NULL	},
-	{ "noManualDeactivate2",	Saber_ParseNoManualDeactivate2,	NULL	},
-	{ "transitionDamage",		Saber_ParseTransitionDamage,	NULL	},
-	{ "transitionDamage2",		Saber_ParseTransitionDamage2,	NULL	},
-	{ "splashRadius",			Saber_ParseSplashRadius,		NULL	},
-	{ "splashRadius2",			Saber_ParseSplashRadius2,		NULL	},
-	{ "splashDamage",			Saber_ParseSplashDamage,		NULL	},
-	{ "splashDamage2",			Saber_ParseSplashDamage2,		NULL	},
-	{ "splashKnockback",		Saber_ParseSplashKnockback,		NULL	},
-	{ "splashKnockback2",		Saber_ParseSplashKnockback2,	NULL	},
-	{ "hitSound1",				Saber_ParseHitSound1,			NULL	},
-	{ "hit2Sound1",				Saber_ParseHit2Sound1,			NULL	},
-	{ "hitSound2",				Saber_ParseHitSound2,			NULL	},
-	{ "hit2Sound2",				Saber_ParseHit2Sound2,			NULL	},
-	{ "hitSound3",				Saber_ParseHitSound3,			NULL	},
-	{ "hit2Sound3",				Saber_ParseHit2Sound3,			NULL	},
-	{ "blockSound1",			Saber_ParseBlockSound1,			NULL	},
-	{ "block2Sound1",			Saber_ParseBlock2Sound1,		NULL	},
-	{ "blockSound2",			Saber_ParseBlockSound2,			NULL	},
-	{ "block2Sound2",			Saber_ParseBlock2Sound2,		NULL	},
-	{ "blockSound3",			Saber_ParseBlockSound3,			NULL	},
-	{ "block2Sound3",			Saber_ParseBlock2Sound3,		NULL	},
-	{ "bounceSound1",			Saber_ParseBounceSound1,		NULL	},
-	{ "bounce2Sound1",			Saber_ParseBounce2Sound1,		NULL	},
-	{ "bounceSound2",			Saber_ParseBounceSound2,		NULL	},
-	{ "bounce2Sound2",			Saber_ParseBounce2Sound2,		NULL	},
-	{ "bounceSound3",			Saber_ParseBounceSound3,		NULL	},
-	{ "bounce2Sound3",			Saber_ParseBounce2Sound3,		NULL	},
-	{ "blockEffect",			Saber_ParseBlockEffect,			NULL	},
-	{ "blockEffect2",			Saber_ParseBlockEffect2,		NULL	},
-	{ "hitPersonEffect",		Saber_ParseHitPersonEffect,		NULL	},
-	{ "hitPersonEffect2",		Saber_ParseHitPersonEffect2,	NULL	},
-	{ "hitOtherEffect",			Saber_ParseHitOtherEffect,		NULL	},
-	{ "hitOtherEffect2",		Saber_ParseHitOtherEffect2,		NULL	},
-	{ "bladeEffect",			Saber_ParseBladeEffect,			NULL	},
-	{ "bladeEffect2",			Saber_ParseBladeEffect2,		NULL	},
-	{ "noClashFlare",			Saber_ParseNoClashFlare,		NULL	},
-	{ "noClashFlare2",			Saber_ParseNoClashFlare2,		NULL	},
-	{ NULL,						NULL,							NULL	}
-};
-static keywordHash_t *saberParseKeywordHash[KEYWORDHASH_SIZE];
-static qboolean hashSetup = qfalse;
-
 void WP_ResetSaberLoadState( void ) {
-	memset( saberParseKeywordHash, 0, sizeof( saberParseKeywordHash ) );
-	hashSetup = qfalse;
-	Saber_SetColor = qtrue;
-	SaberParms[0] = '\0';
+	s_saberCatalog.Clear();
 }
 
-static void WP_SaberSetupKeywordHash( void ) {
-	int i;
-
-	memset( saberParseKeywordHash, 0, sizeof( saberParseKeywordHash ) );
-	for ( i=0; saberParseKeywords[i].keyword; i++ )
-		KeywordHash_Add( saberParseKeywordHash, &saberParseKeywords[i] );
-
-	hashSetup = qtrue;
+static void Saber_ApplyStyleList( saberInfo_t *saber, const std::string &list, bool isAllowed ) {
+	if ( list.empty() ) {
+		return;
+	}
+	const char *p = list.c_str();
+	std::vector<int> styles;
+	while ( *p ) {
+		while ( *p == ' ' || *p == '\t' || *p == ',' ) ++p;
+		if ( !*p ) break;
+		const char *start = p;
+		while ( *p && *p != ' ' && *p != '\t' && *p != ',' ) ++p;
+		std::string tok( start, (size_t)( p - start ) );
+		const int st = TranslateSaberStyle( tok.c_str() );
+		if ( st > SS_NONE && st < SS_NUM_SABER_STYLES ) {
+			styles.push_back( st );
+		}
+	}
+	if ( styles.empty() ) {
+		return;
+	}
+	if ( isAllowed ) {
+		if ( styles.size() == 1 ) {
+			// Single style in styles_allowed matches legacy saberStyle semantics:
+			// learn this style and forbid all others.
+			const int st = styles[0];
+			saber->stylesLearned = ( 1 << st );
+			saber->stylesForbidden = 0;
+			for ( int sn = SS_NONE + 1; sn < SS_NUM_SABER_STYLES; ++sn ) {
+				if ( sn != st ) {
+					saber->stylesForbidden |= ( 1 << sn );
+				}
+			}
+		} else {
+			for ( int st : styles ) {
+				saber->stylesLearned |= ( 1 << st );
+			}
+		}
+	} else {
+		for ( int st : styles ) {
+			saber->stylesForbidden |= ( 1 << st );
+		}
+	}
 }
 
 qboolean WP_SaberParseParms( const char *SaberName, saberInfo_t *saber, qboolean setColors )
 {
-	const char	*token;
-	const char	*p;
-	keywordHash_t *key;
-
-	// make sure the hash table has been setup
-	if ( !hashSetup )
-		WP_SaberSetupKeywordHash();
-
-	if ( !saber )
+	if ( !saber ) {
 		return qfalse;
+	}
 
-	//Set defaults so that, if it fails, there's at least something there
 	WP_SaberSetDefaults( saber, setColors );
 
-	if ( !VALIDSTRING( SaberName ) )
+	if ( !VALIDSTRING( SaberName ) ) {
 		return qfalse;
-
-	//check if we want to set the sabercolors or not (for if we're loading a savegame)
-	Saber_SetColor = setColors;
-
-	//try to parse it out
-	p = SaberParms;
-	COM_ParseSession ps;
-
-	// look for the right saber
-	while ( p ) {
-		token = COM_ParseExt( &p, qtrue );
-		if ( !token[0] )
-			return qfalse;
-
-		if ( !Q_stricmp( token, SaberName ) )
-			break;
-
-		SkipBracedSection( &p );
 	}
 
-	if ( !p )
+	const df3::saber::SaberDef *def = s_saberCatalog.Find( SaberName );
+	if ( !def ) {
 		return qfalse;
-
-	saber->name = G_NewString( SaberName );
-
-	if ( G_ParseLiteral( &p, "{" ) )
-		return qfalse;
-
-	// parse the saber info block
-	while ( 1 ) {
-		token = COM_ParseExt( &p, qtrue );
-		if ( !token[0] ) {
-			gi.Printf( S_COLOR_RED"ERROR: unexpected EOF while parsing '%s' (WP_SaberParseParms)\n", SaberName );
-			return qfalse;
-		}
-
-		if ( !Q_stricmp( token, "}" ) )
-			break;
-
-		key = KeywordHash_Find( saberParseKeywordHash, token );
-		if ( key ) {
-			key->func( saber, &p );
-			continue;
-		}
-
-		gi.Printf( "WARNING: unknown keyword '%s' while parsing '%s'\n", token, SaberName );
-		SkipRestOfLine( &p );
 	}
 
-	//FIXME: precache the saberModel(s)?
+	saber->name = G_NewString( def->id.c_str() );
+	if ( !def->name.empty() ) {
+		saber->fullName = G_NewString( def->name.c_str() );
+	}
+	if ( !def->type.empty() ) {
+		const int st = df3::saber::ParseSaberTypeId( def->type.c_str() );
+		if ( st >= SABER_SINGLE && st < NUM_SABERS ) {
+			saber->type = (saberType_t)st;
+		}
+	}
+	if ( !def->model.empty() && Q_stricmp( def->model.c_str(), "none" ) != 0 ) {
+		saber->model = G_NewString( def->model.c_str() );
+	}
+	if ( !def->customSkin.empty() ) {
+		saber->skin = G_NewString( def->customSkin.c_str() );
+	}
+	if ( !def->soundOn.empty() ) {
+		saber->soundOn = G_SoundIndex( def->soundOn.c_str() );
+	}
+	if ( !def->soundLoop.empty() ) {
+		saber->soundLoop = G_SoundIndex( def->soundLoop.c_str() );
+	}
+	if ( !def->soundOff.empty() ) {
+		saber->soundOff = G_SoundIndex( def->soundOff.c_str() );
+	}
 
-	if ( saber->type == SABER_SITH_SWORD )
-	{//precache all the sith sword sounds
+	saber->numBlades = Com_Clampi( 1, MAX_BLADES, def->numBlades );
+	for ( int i = 0; i < MAX_BLADES; ++i ) {
+		saber->blade[i].lengthMax = def->bladeLength[i];
+		saber->blade[i].radius = def->bladeRadius[i];
+		if ( setColors && !def->bladeColor[i].empty() ) {
+			saber->blade[i].color = TranslateSaberColor( def->bladeColor[i].c_str() );
+		}
+	}
+	if ( !def->bladeShown[0] ) {
+		saber->saberFlags2 |= SFL2_NO_BLADE;
+	}
+	for ( int i = 1; i < MAX_BLADES; ++i ) {
+		if ( !def->bladeShown[i] ) {
+			saber->saberFlags2 |= SFL2_NO_BLADE2;
+			break;
+		}
+	}
+
+	Saber_ApplyStyleList( saber, def->stylesAllowed, true );
+	Saber_ApplyStyleList( saber, def->stylesForbidden, false );
+	if ( !def->singleBladeStyle.empty() ) {
+		saber->singleBladeStyle = TranslateSaberStyle( def->singleBladeStyle.c_str() );
+	}
+	if ( !def->brokenSaber1.empty() && Q_stricmp( def->brokenSaber1.c_str(), "none" ) != 0 ) {
+		saber->brokenSaber1 = G_NewString( def->brokenSaber1.c_str() );
+	}
+	if ( !def->brokenSaber2.empty() && Q_stricmp( def->brokenSaber2.c_str(), "none" ) != 0 ) {
+		saber->brokenSaber2 = G_NewString( def->brokenSaber2.c_str() );
+	}
+
+	saber->maxChain = def->maxChain;
+	saber->lockBonus = def->lockBonus;
+	saber->parryBonus = def->parryBonus;
+	saber->breakParryBonus = def->breakParryBonus;
+	saber->disarmBonus = def->disarmBonus;
+	saber->damageScale = def->damageScale;
+	saber->knockbackScale = def->knockbackScale;
+
+	if ( def->hasLockable && !def->lockable ) saber->saberFlags |= SFL_NOT_LOCKABLE;
+	if ( def->hasThrowable && !def->throwable ) saber->saberFlags |= SFL_NOT_THROWABLE;
+	if ( def->hasDisarmable && !def->disarmable ) saber->saberFlags |= SFL_NOT_DISARMABLE;
+	if ( def->hasBlocking && !def->blocking ) saber->saberFlags |= SFL_NOT_ACTIVE_BLOCKING;
+	if ( def->hasTwoHanded && def->twoHanded ) saber->saberFlags |= SFL_TWO_HANDED;
+	if ( def->hasSingleBladeThrowable && def->singleBladeThrowable ) {
+		saber->saberFlags |= SFL_SINGLE_BLADE_THROWABLE;
+	}
+
+	if ( saber->type == SABER_SITH_SWORD ) {
 		Saber_SithSwordPrecache();
 	}
 	return qtrue;
@@ -2631,47 +1183,33 @@ const char *saberColorStringForColor[SABER_PURPLE+1] =
 	"purple"//SABER_PURPLE
 };
 
+static void WP_SaberLoadOneFile( const char *vfsPath )
+{
+	char *buffer = NULL;
+	const int len = gi.FS_ReadFile( vfsPath, (void **)&buffer );
+	if ( len <= 0 || !buffer ) {
+		if ( buffer ) gi.FS_FreeFile( buffer );
+		return;
+	}
+	std::string err;
+	if ( !s_saberCatalog.LoadFromText( buffer, (size_t)len, vfsPath, err ) ) {
+		gi.FS_FreeFile( buffer );
+		G_Error( "WP_SaberLoadParms: invalid .dfscript %s: %s", vfsPath, err.c_str() );
+	}
+	gi.FS_FreeFile( buffer );
+}
+
 void WP_SaberLoadParms( void )
 {
-	int			len, saberExtFNLen, fileCnt, i;
-	char		*buffer, *holdChar;
-	char		saberExtensionListBuf[2048];			//	The list of file names read in
-	df3ExtData_t	parms;
+	s_saberCatalog.Clear();
 
-	//gi.Printf( "Parsing *.sab saber definitions\n" );
-
-	// The bound comes off the declaration. See src/core/ext_data.h -
-	// this loop was one of six copies of the same twenty lines, and they did
-	// not agree with each other.
-	DF3_ExtDataInit( &parms, SaberParms, sizeof( SaberParms ) );
-
-	//now load in the .sab definitions
-	fileCnt = gi.FS_GetFileList("ext_data/sabers", ".sab", saberExtensionListBuf, sizeof(saberExtensionListBuf) );
-
-	holdChar = saberExtensionListBuf;
-	saberExtFNLen = 0;
-	for ( i = 0; i < fileCnt; i++, holdChar += saberExtFNLen + 1 )
-	{
-		saberExtFNLen = strlen( holdChar );
-
-		len = gi.FS_ReadFile( va( "ext_data/sabers/%s", holdChar), (void **) &buffer );
-
-		// ANY negative, not just -1.
-		if ( len < 0 )
-		{
-			gi.Printf( "WP_SaberLoadParms: error reading %s\n", holdChar );
-			continue;
-		}
-
-		len = COM_Compress( buffer );
-
-		if ( len > DF3_ExtDataRoom( &parms ) )
-		{
-			gi.FS_FreeFile( buffer );
-			G_Error( "WP_SaberLoadParms: ran out of space before reading %s\n(you must make the .sab files smaller)", holdChar  );
-		}
-
-		DF3_ExtDataAppend( &parms, buffer, len );
-		gi.FS_FreeFile( buffer );
+	char listBuf[4096];
+	const int fileCnt = gi.FS_GetFileList( "template/sabers", ".dfscript", listBuf, sizeof( listBuf ) );
+	const char *holdChar = listBuf;
+	for ( int i = 0; i < fileCnt; ++i ) {
+		const size_t fnLen = strlen( holdChar );
+		WP_SaberLoadOneFile( va( "template/sabers/%s", holdChar ) );
+		holdChar += fnLen + 1;
 	}
+	WP_SaberLoadOneFile( "sabers.dfscript" );
 }

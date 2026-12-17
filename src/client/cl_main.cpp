@@ -29,7 +29,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "client.h"
 #include "cl_players.h"
 #include "cl_loadout.h"
-#include "cl_saber.h"
 #include "cl_options.h"
 #include "client_ui.h"
 #include "ui/rml/cl_rml.h"
@@ -158,7 +157,6 @@ void CL_FlushMemory( void ) {
 	// FND-89: Drop RmlUi context, texture cache, and font handles before
 	// re.Shutdown() resets the renderer's shader and SDF font tables.
 	CL_RmlRendererLost();
-	CL_SaberRendererLost();
 
 	if ( re.Shutdown ) {
 		re.Shutdown( qfalse, qfalse );		// don't destroy window or context
@@ -180,7 +178,6 @@ void CL_PrepareGameSwitch( qboolean hadGame ) {
 	} else {
 		S_DisableSounds();
 		CL_RmlRendererLost();
-		CL_SaberRendererLost();
 		if ( re.Shutdown ) {
 			re.Shutdown( qfalse, qfalse );
 		}
@@ -193,7 +190,7 @@ void CL_PrepareGameSwitch( qboolean hadGame ) {
 	}
 	S_ResetCache();
 	UI_SpeciesForget();
-	CL_SaberForget();
+	CL_RmlSabersForget();
 	UI_OptionsResetDynamic();
 }
 
@@ -453,7 +450,6 @@ void CL_Vid_Restart_f( void ) {
 	// renderer, and reading them once it has gone is the same defect a frame
 	// earlier.
 	CL_RmlRendererLost();
-	CL_SaberRendererLost();
 
 	CL_ShutdownRef(qtrue);
 	CL_ShutdownUI();
@@ -1313,7 +1309,7 @@ void CL_Init( void ) {
 	// first time something asks, not here: this is before the file system has
 	// finished being told about every pk3 it will end up with.
 	CL_InitPlayers();
-	CL_InitSabers();
+	CL_RmlInitSabers();
 
 	// And what they know and carry, which is a question for the game module -
 	// so the command is registered here and answers "no game is running" until

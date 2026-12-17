@@ -6893,46 +6893,46 @@ CHOICEEOF
     # And a fourth name in the same file as the third, because the format joins
     # every .sab into one text: a reader that stopped at the first hilt in a
     # file would find three and the count would still look plausible.
-    mkdir -p "$RUN_DATA/ext_data/sabers"
+    mkdir -p "$RUN_DATA/template/sabers"
 
-    cat > "$RUN_DATA/ext_data/sabers/df3_a.sab" <<'SABEOF'
-df3_plain
-{
-	name			"@DF3_PLAIN"
-	saberModel		"models/df3hilt/hilt.glm"
-}
+    cat > "$RUN_DATA/template/sabers/df3_a.dfscript" <<'SABEOF'
+@version 1
+@kind data
 
-df3_staff
-{
-	name			"@DF3_STAFF"
-	saberModel		"models/df3hilt/hilt.glm"
-	saberType		SABER_STAFF
-	numBlades		2
-	saberLength		30
-	saberLength2	50
-	saberRadius		4
+sabers {
+	df3_plain {
+		name: @DF3_PLAIN
+		model: models/df3hilt/hilt.glm
+		blades: 1
+	}
+	df3_staff {
+		name: @DF3_STAFF
+		model: models/df3hilt/hilt.glm
+		type: saber_staff
+		blades: 2
+		blade_length: 30
+		blade_length_2: 50
+		blade_radius: 4
+	}
 }
 SABEOF
 
-    cat > "$RUN_DATA/ext_data/sabers/df3_b.sab" <<'SABEOF'
-df3_hidden
-{
-	name			"@DF3_HIDDEN"
-	saberModel		"models/df3hilt/hilt.glm"
-	noBlade			1
-}
+    cat > "$RUN_DATA/template/sabers/df3_b.dfscript" <<'SABEOF'
+@version 1
+@kind data
 
-// AND THE NAME THE SHIPPED SCREEN ASKS FOR.
-//
-// The appearance screen names "single_1" because that is the hilt Outcast
-// gives the player, and the fixture stands in for the retail data here: a
-// document that named a bench hilt would be a screen that only works on this
-// machine, and one that named a retail hilt with nothing behind it would draw
-// no blade and check nothing.
-single_1
-{
-	name			"@DF3_SINGLE"
-	saberModel		"models/df3hilt/hilt.glm"
+sabers {
+	df3_hidden {
+		name: @DF3_HIDDEN
+		model: models/df3hilt/hilt.glm
+		blades: 1
+		no_blade: yes
+	}
+	single_1 {
+		name: @DF3_SINGLE
+		model: models/df3hilt/hilt.glm
+		blades: 1
+	}
 }
 SABEOF
 

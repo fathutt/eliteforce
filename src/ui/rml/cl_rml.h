@@ -107,6 +107,10 @@ void CL_RmlConnectDone( void );
 // Returns qtrue when RmlUi handled the subtitle; qfalse falls back to legacy captions.
 qboolean CL_RmlSetSubtitle( const char *speaker, const char *text, qboolean inCamera );
 
+// Shared .dfscript saber catalog lifecycle for UI screens & `sabers` cmd (FMT-18).
+void CL_RmlInitSabers( void );
+void CL_RmlSabersForget( void );
+
 // The document standing in for the old menu, by path, or empty. Read by the
 // screen: while it is set the old menu system does not draw, because two
 // screens on top of each other is not a transitional state.
