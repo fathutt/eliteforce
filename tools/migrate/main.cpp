@@ -23,6 +23,7 @@ by the owner's decision of 24 September 2026 (AMG-01). Same licence.
 #include "src/core/text_def.h"
 #include "tools/convert/level_compile.h"
 #include "tools/migrate/bsp_level.h"
+#include "tools/migrate/efx_convert.h"
 #include "tools/migrate/game_def.h"
 #include "tools/migrate/gltf.h"
 #include "tools/migrate/ibi.h"
@@ -1761,6 +1762,101 @@ int BspCmd(int argc, char** argv)
     return 0;
 }
 
+int EfxCmd(int argc, char** argv)
+{
+    std::string inPath, outPath;
+    for (int i = 2; i < argc; ++i)
+    {
+        if (!strcmp(argv[i], "--in") && i + 1 < argc)
+            inPath = argv[++i];
+        else if (!strcmp(argv[i], "--out") && i + 1 < argc)
+            outPath = argv[++i];
+        else
+        {
+            fprintf(stderr, "df3migrate efx: unknown argument '%s'\n", argv[i]);
+            return 2;
+        }
+    }
+    if (inPath.empty() || outPath.empty())
+    {
+        fprintf(stderr, "usage: df3migrate efx --in <file_or_dir> --out <file_or_dir>\n");
+        return 2;
+    }
+
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    auto convertOne = [&](const fs::path& src, const fs::path& dst) -> bool {
+        FILE* f = fopen(src.string().c_str(), "rb");
+        if (!f)
+        {
+            fprintf(stderr, "df3migrate efx: cannot open %s\n", src.string().c_str());
+            return false;
+        }
+        fseek(f, 0, SEEK_END);
+        const long sz = ftell(f);
+        fseek(f, 0, SEEK_SET);
+        std::string srcText;
+        if (sz > 0)
+        {
+            srcText.resize(static_cast<size_t>(sz));
+            if (fread(srcText.data(), 1, static_cast<size_t>(sz), f) != static_cast<size_t>(sz))
+            {
+                fclose(f);
+                return false;
+            }
+        }
+        fclose(f);
+
+        std::string dfText, err;
+        if (!ConvertEfxToDfscript(srcText, src.filename().string(), dfText, err))
+        {
+            fprintf(stderr, "df3migrate efx: %s: %s\n", src.string().c_str(), err.c_str());
+            return false;
+        }
+        if (dst.has_parent_path())
+            fs::create_directories(dst.parent_path(), ec);
+        if (!WriteFile(dst.string(), dfText))
+        {
+            fprintf(stderr, "df3migrate efx: write failed %s\n", dst.string().c_str());
+            return false;
+        }
+        return true;
+    };
+
+    const fs::path inFs(inPath);
+    const fs::path outFs(outPath);
+    if (fs::is_regular_file(inFs, ec))
+    {
+        return convertOne(inFs, outFs) ? 0 : 1;
+    }
+    if (!fs::is_directory(inFs, ec))
+    {
+        fprintf(stderr, "df3migrate efx: input not found: %s\n", inPath.c_str());
+        return 1;
+    }
+
+    int converted = 0, failed = 0;
+    for (const auto& entry : fs::recursive_directory_iterator(inFs, ec))
+    {
+        if (!entry.is_regular_file())
+            continue;
+        std::string ext = entry.path().extension().string();
+        for (char& ch : ext)
+            ch = static_cast<char>(tolower(static_cast<unsigned char>(ch)));
+        if (ext != ".efx")
+            continue;
+        fs::path rel = fs::relative(entry.path(), inFs, ec);
+        fs::path dst = outFs / rel;
+        dst.replace_extension(".dfscript");
+        if (convertOne(entry.path(), dst))
+            ++converted;
+        else
+            ++failed;
+    }
+    printf("df3migrate efx: converted=%d failed=%d\n", converted, failed);
+    return failed ? 1 : 0;
+}
+
 int Usage()
 {
     fprintf(stderr, "usage: df3migrate inventory --jo DIR --ja DIR [--report FILE] [--manifest FILE]\n"
@@ -1768,6 +1864,7 @@ int Usage()
                     "       df3migrate models    --jo DIR --ja DIR\n"
                     "       df3migrate run       --jo DIR --ja DIR --manifest FILE --to DATA --only EXT[,EXT] [--force]\n"
                     "       df3migrate bsp       (--bsp FILE | --retail DIR --map NAME) [--out-src DIR] [--out-dfw FILE] [--out-dfl FILE]\n"
+                    "       df3migrate efx       --in <file_or_dir> --out <file_or_dir>\n"
                     "EXT: .tga .png .jpg (pictures), .shader (materials), .md3 .glm (models, to glTF).\n"
                     "DIR is a game's base/ directory, the one holding its pk3 files.\n");
     return 2;
@@ -1781,6 +1878,8 @@ int main(int argc, char** argv)
         return Usage();
     if (!strcmp(argv[1], "bsp"))
         return BspCmd(argc, argv);
+    if (!strcmp(argv[1], "efx"))
+        return EfxCmd(argc, argv);
     Args a;
     if (!ParseArgs(argc, argv, a))
         return Usage();

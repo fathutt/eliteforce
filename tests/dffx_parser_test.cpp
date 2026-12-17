@@ -1,0 +1,211 @@
+/*
+===========================================================================
+Copyright (C) 2026 DF3 Engine contributors
+
+DF3 Engine is free software; you can redistribute it and/or modify it under
+the terms of the GNU General Public License version 2 as published by the
+Free Software Foundation -- version 2 only, not "or any later version".
+===========================================================================
+*/
+
+// FX-15 unit tests: .efx -> .dfscript converter + dffx::ParseEffectDfscript
+// round-trip across primitive types, ranges, curves, flags, lifeNamed, VOL-12
+// HDR fire keys, and loud refusal on malformed .dfscript.
+
+#include "dffx/dffx_parser.h"
+#include "tools/migrate/efx_convert.h"
+
+#include <cmath>
+#include <cstdio>
+#include <string>
+#include <vector>
+
+static int g_failures = 0;
+
+#define CHECK( cond ) do { \
+	if ( !( cond ) ) { \
+		std::fprintf( stderr, "FAIL line %d: %s\n", __LINE__, #cond ); \
+		++g_failures; \
+	} \
+} while ( 0 )
+
+int main() {
+	// 1. Round-trip realistic retail .efx -> .dfscript -> dffx::EffectDesc.
+	{
+		const char *sampleEfx = R"(
+// Blaster flesh impact sample
+repeatDelay 250
+
+Particle
+{
+	count	8	12
+	life	800	1200
+	origin	2 -3 -3		2 3 3
+	vel		40 -48 -48	100 48 48
+	gravity	-100	-300
+	bounce	0.3 0.5
+	flags	useAlpha applyPhysics killOnImpact
+	spawnFlags	orgOnSphere cheapOrgCalc
+
+	size
+	{
+		start	0.3	1.0
+		end		0.0
+		parm	80	90
+		flags	nonlinear
+	}
+
+	rgb
+	{
+		start	1.0 0.4 0.0	1.0 1.0 0.2
+		end		1.0 0.4 0.0
+		flags	linear
+	}
+
+	shader
+	[
+		gfx/effects/whiteGlow
+		gfx/misc/spark
+	]
+}
+
+Line
+{
+	alpha
+	{
+		start	0.8 1.0
+		end		0.0
+		flags	linear
+	}
+	size
+	{
+		start	1.2 2.0
+	}
+	shaders
+	[
+		gfx/misc/spark
+	]
+}
+
+Sound
+{
+	sound
+	[
+		sound/weapons/blaster/hit.wav
+	]
+}
+)";
+		std::string dfscriptText, err;
+		CHECK( df3migrate::ConvertEfxToDfscript( sampleEfx, "blaster/flesh_impact.efx", dfscriptText, err ) );
+		if ( !err.empty() ) {
+			std::fprintf( stderr, "ConvertEfxToDfscript error: %s\n", err.c_str() );
+		}
+
+		std::vector<std::string> registeredMats;
+		std::vector<std::string> registeredSnds;
+		dffx::ParseCallbacks cb;
+		cb.registerMaterial = [&]( std::string_view n ) {
+			registeredMats.emplace_back( n );
+			return static_cast<dffx::MaterialHandle>( registeredMats.size() );
+		};
+		cb.registerSound = [&]( std::string_view n ) {
+			registeredSnds.emplace_back( n );
+			return static_cast<dffx::SoundHandle>( registeredSnds.size() );
+		};
+
+		dffx::EffectDesc fx;
+		CHECK( dffx::ParseEffectDfscript( dfscriptText, "blaster/flesh_impact.dfscript", cb, fx, err ) );
+		if ( !err.empty() ) {
+			std::fprintf( stderr, "ParseEffectDfscript error: %s\n", err.c_str() );
+		}
+
+		CHECK( fx.repeatDelayUs == 250000 );
+		CHECK( fx.primitives.size() == 3 );
+
+		if ( fx.primitives.size() == 3 ) {
+			const dffx::PrimitiveDesc &p0 = fx.primitives[0];
+			CHECK( p0.type == dffx::PrimType::Particle );
+			CHECK( p0.lifeNamed == true );
+			CHECK( p0.spawnCount.minVal == 8 && p0.spawnCount.maxVal == 12 );
+			CHECK( p0.lifeUs.minVal == 800000 && p0.lifeUs.maxVal == 1200000 );
+			CHECK( ( p0.flags & dffx::prim_flags::kUseAlpha ) != 0 );
+			CHECK( ( p0.flags & dffx::prim_flags::kApplyPhysics ) != 0 );
+			CHECK( ( p0.flags & dffx::prim_flags::kKillOnImpact ) != 0 );
+			CHECK( ( p0.spawnFlags & dffx::spawn_flags::kOrgOnSphere ) != 0 );
+			CHECK( ( p0.spawnFlags & dffx::spawn_flags::kCheapOrgCalc ) != 0 );
+			CHECK( std::fabs( p0.sizeStart.minVal - 0.3f ) < 1e-4f );
+			CHECK( std::fabs( p0.sizeStart.maxVal - 1.0f ) < 1e-4f );
+			CHECK( ( p0.sizeFlags & dffx::curve_flags::kNonlinear ) != 0 );
+			CHECK( ( p0.rgbFlags & dffx::curve_flags::kLinear ) != 0 );
+			CHECK( p0.materials.Size() == 2 );
+
+			const dffx::PrimitiveDesc &p1 = fx.primitives[1];
+			CHECK( p1.type == dffx::PrimType::Line );
+			CHECK( p1.lifeNamed == false ); // preserves RG-26 OneFrame contract!
+
+			const dffx::PrimitiveDesc &p2 = fx.primitives[2];
+			CHECK( p2.type == dffx::PrimType::Sound );
+			CHECK( p2.sounds.Size() == 1 );
+		}
+		CHECK( registeredMats.size() == 3 );
+		CHECK( registeredSnds.size() == 1 );
+	}
+
+	// 2. Native .dfscript with VOL-12 sprite HDR fire keys.
+	{
+		const char *fireScript = R"(@version 1
+@kind data
+
+effect {
+	repeat_delay: 120
+	flame_core {
+		type: particle
+		count: 2, 4
+		life: 600, 900
+		flipbook: (4, 4, 24)
+		erosion: 0.1, 0.95
+		distortion: 0.08
+		emissive: 4.5
+		soft_distance: 28.0
+		materials: textures/fx/fire_sheet
+	}
+}
+)";
+		dffx::EffectDesc fx;
+		std::string err;
+		CHECK( dffx::ParseEffectDfscript( fireScript, "fx/torch.dfscript", {}, fx, err ) );
+		CHECK( fx.primitives.size() == 1 );
+		if ( fx.primitives.size() == 1 ) {
+			const auto &p = fx.primitives[0];
+			CHECK( p.flipbookCols == 4 && p.flipbookRows == 4 );
+			CHECK( std::fabs( p.flipbookFps - 24.0f ) < 1e-4f );
+			CHECK( std::fabs( p.erosionStart - 0.1f ) < 1e-4f );
+			CHECK( std::fabs( p.erosionEnd - 0.95f ) < 1e-4f );
+			CHECK( std::fabs( p.distortion - 0.08f ) < 1e-4f );
+			CHECK( std::fabs( p.emissive - 4.5f ) < 1e-4f );
+			CHECK( std::fabs( p.softDistance - 28.0f ) < 1e-4f );
+		}
+	}
+
+	// 3. Loud refusal on bad header, missing effect block, or unknown key.
+	{
+		dffx::EffectDesc fx;
+		std::string err;
+		CHECK( !dffx::ParseEffectDfscript( "@version 1\n@kind data\nother { }\n", "bad.dfscript", {}, fx, err ) );
+		CHECK( !err.empty() );
+
+		err.clear();
+		CHECK( !dffx::ParseEffectDfscript( "@version 1\n@kind data\neffect { p0 { type: bogus } }\n", "bad2.dfscript", {}, fx, err ) );
+		CHECK( !err.empty() );
+
+		err.clear();
+		CHECK( !dffx::ParseEffectDfscript( "@version 1\n@kind data\neffect { p0 { type: particle; mystery_key: 1 } }\n", "bad3.dfscript", {}, fx, err ) );
+		CHECK( !err.empty() );
+	}
+
+	if ( g_failures > 0 ) {
+		std::fprintf( stderr, "dffx_parser_test: %d failure(s)\n", g_failures );
+		return 1;
+	}
+	return 0;
+}

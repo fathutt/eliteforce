@@ -702,6 +702,14 @@ df3_add_cxx_test(dffx_core_test        ASAN CXX_STD 20
 	LIBS dffx
 )
 
+df3_add_cxx_test(dffx_parser_test      ASAN CXX_STD 20
+	SOURCES
+		dffx_parser_test.cpp
+		"${CMAKE_SOURCE_DIR}/tools/migrate/efx_convert.cpp"
+	INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src"
+	LIBS dffx
+)
+
 df3_add_cxx_test(sv_entity_bvh_test    ASAN CXX_STD 20
 	SOURCES
 		sv_entity_bvh_test.cpp

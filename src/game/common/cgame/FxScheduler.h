@@ -275,6 +275,16 @@ public:
 
 	CFxRange		mElasticity;
 
+	// VOL-12: sprite HDR fire / flipbook parameters from .dfscript (FX-15 -> FX-17/VOL-12).
+	uint16_t		mFlipbookCols = 1;
+	uint16_t		mFlipbookRows = 1;
+	float			mFlipbookFps = 0.0f;
+	float			mErosionStart = 0.0f;
+	float			mErosionEnd = 0.0f;
+	float			mDistortion = 0.0f;
+	float			mEmissive = 1.0f;
+	float			mSoftDistance = 0.0f;
+
 private:
 
 	// Lower level parsing utilities
@@ -696,6 +706,7 @@ private:
 	SEffectTemplate *GetNewEffectTemplate( int *id, const char *file );
 
 	void	AddPrimitiveToEffect( SEffectTemplate *fx, CPrimitiveTemplate *prim );
+	int		ParseEffectDfscriptFile( const char *nameNoExt, const char *path );
 	int		ParseEffect( const char *file, const CGPGroup& base );
 
 	void	CreateEffect( CPrimitiveTemplate *fx, const vec3_t origin, vec3_t axis[3], int64_t lateTime, int clientID = -1, int modelNum = -1, int boltNum = -1 );

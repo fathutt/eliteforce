@@ -5,6 +5,7 @@
 
 add_executable(df3migrate
 	"${CMAKE_CURRENT_SOURCE_DIR}/bsp_level.cpp"
+	"${CMAKE_CURRENT_SOURCE_DIR}/efx_convert.cpp"
 	"${CMAKE_CURRENT_SOURCE_DIR}/game_def.cpp"
 	"${CMAKE_CURRENT_SOURCE_DIR}/gltf.cpp"
 	"${CMAKE_CURRENT_SOURCE_DIR}/ibi.cpp"

@@ -202,6 +202,15 @@ void CPrimitiveTemplate::operator=(const CPrimitiveTemplate &that)
 	mTexCoordT			= that.mTexCoordT;
 
 	mElasticity			= that.mElasticity;
+
+	mFlipbookCols		= that.mFlipbookCols;
+	mFlipbookRows		= that.mFlipbookRows;
+	mFlipbookFps		= that.mFlipbookFps;
+	mErosionStart		= that.mErosionStart;
+	mErosionEnd			= that.mErosionEnd;
+	mDistortion			= that.mDistortion;
+	mEmissive			= that.mEmissive;
+	mSoftDistance		= that.mSoftDistance;
 }
 
 //------------------------------------------------------

@@ -38,6 +38,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include <cmath>
 #include "core/saved_game_helper.h"
 #include "core/saved_game_cstring.h"
+#include "dffx/dffx_parser.h"
 
 CFxScheduler	theFxScheduler;
 
@@ -484,6 +485,17 @@ int CFxScheduler::RegisterEffect( const char *path, bool bHasCorrectPath /*= fal
 		return (*itr).second;
 	}
 
+	// FX-15: try native .dfscript effect definition first (parsed by dffx::ParseEffectDfscript).
+	{
+		char dfscriptPath[MAX_QPATH];
+		Com_sprintf( dfscriptPath, sizeof( dfscriptPath ), "effect/%s.dfscript", filenameNoExt );
+		const int dfHandle = ParseEffectDfscriptFile( filenameNoExt, dfscriptPath );
+		if ( dfHandle > 0 )
+		{
+			return dfHandle;
+		}
+	}
+
 	char			correctFilenameBuffer[MAX_QPATH];
 	const char		*pfile;
 	if (bHasCorrectPath)
@@ -523,6 +535,156 @@ int CFxScheduler::RegisterEffect( const char *path, bool bHasCorrectPath /*= fal
 	return ParseEffect( filenameNoExt, parser.GetBaseParseGroup() );
 }
 
+
+static EPrimType MapDffxPrimType( dffx::PrimType t )
+{
+	switch ( t )
+	{
+	case dffx::PrimType::Particle:         return Particle;
+	case dffx::PrimType::Line:             return Line;
+	case dffx::PrimType::Tail:             return Tail;
+	case dffx::PrimType::Sound:            return Sound;
+	case dffx::PrimType::Cylinder:         return Cylinder;
+	case dffx::PrimType::Electricity:      return Electricity;
+	case dffx::PrimType::Emitter:          return Emitter;
+	case dffx::PrimType::Decal:            return Decal;
+	case dffx::PrimType::OrientedParticle: return OrientedParticle;
+	case dffx::PrimType::FxRunner:         return FxRunner;
+	case dffx::PrimType::Light:            return Light;
+	case dffx::PrimType::CameraShake:      return CameraShake;
+	case dffx::PrimType::ScreenFlash:      return ScreenFlash;
+	default:                               return None;
+	}
+}
+
+int CFxScheduler::ParseEffectDfscriptFile( const char *nameNoExt, const char *path )
+{
+	fileHandle_t fh = 0;
+	const int len = theFxHelper.OpenFile( path, &fh, FS_READ );
+	if ( len <= 0 || !fh )
+	{
+		if ( fh )
+		{
+			theFxHelper.CloseFile( fh );
+		}
+		return 0;
+	}
+
+	std::string text( static_cast<size_t>( len ), '\0' );
+	theFxHelper.ReadFile( text.data(), len, fh );
+	theFxHelper.CloseFile( fh );
+
+	int handle = 0;
+	SEffectTemplate *effect = GetNewEffectTemplate( &handle, nameNoExt );
+	if ( !handle || !effect )
+	{
+		return 0;
+	}
+
+	dffx::ParseCallbacks cb;
+	cb.registerMaterial = []( std::string_view sv ) -> dffx::MaterialHandle {
+		return theFxHelper.RegisterShader( gsl::cstring_span( sv.data(), sv.data() + sv.size() ) );
+	};
+	cb.registerModel = []( std::string_view sv ) -> dffx::ModelHandle {
+		return theFxHelper.RegisterModel( gsl::cstring_span( sv.data(), sv.data() + sv.size() ) );
+	};
+	cb.registerSound = []( std::string_view sv ) -> dffx::SoundHandle {
+		return theFxHelper.RegisterSound( gsl::cstring_span( sv.data(), sv.data() + sv.size() ) );
+	};
+	cb.registerEffect = [this]( std::string_view sv ) -> dffx::EffectId {
+		std::string s( sv );
+		return RegisterEffect( s.c_str() );
+	};
+
+	dffx::EffectDesc parsed;
+	std::string err;
+	if ( !dffx::ParseEffectDfscript( text, path, cb, parsed, err ) )
+	{
+		theFxHelper.Print( "FX-15: failed to parse %s: %s\n", path, err.c_str() );
+		mEffectTemplates[handle].Reset();
+		mEffectIDs.erase( nameNoExt );
+		return 0;
+	}
+
+	mEffectTemplates[handle].mRepeatDelay = parsed.repeatDelayUs;
+
+	for ( const dffx::PrimitiveDesc &src : parsed.primitives )
+	{
+		CPrimitiveTemplate *prim = new CPrimitiveTemplate;
+		Q_strncpyz( prim->mName, src.name.c_str(), sizeof( prim->mName ) );
+		prim->mType = MapDffxPrimType( src.type );
+		prim->mFlags = static_cast<int>( src.flags );
+		prim->mSpawnFlags = static_cast<int>( src.spawnFlags );
+		prim->mLifeNamed = src.lifeNamed;
+		prim->mSpawnCount.SetRange( static_cast<float>( src.spawnCount.minVal ), static_cast<float>( src.spawnCount.maxVal ) );
+		prim->mSpawnDelay.SetRange( static_cast<float>( src.spawnDelayUs.minVal / 1000 ), static_cast<float>( src.spawnDelayUs.maxVal / 1000 ) );
+		prim->mLife.SetRange( static_cast<float>( src.lifeUs.minVal / 1000 ), static_cast<float>( src.lifeUs.maxVal / 1000 ) );
+		prim->mCullRange = static_cast<int>( src.cullRangeSq );
+
+		prim->mOrigin1X.SetRange( src.origin1.minVal.x, src.origin1.maxVal.x );
+		prim->mOrigin1Y.SetRange( src.origin1.minVal.y, src.origin1.maxVal.y );
+		prim->mOrigin1Z.SetRange( src.origin1.minVal.z, src.origin1.maxVal.z );
+		prim->mOrigin2X.SetRange( src.origin2.minVal.x, src.origin2.maxVal.x );
+		prim->mOrigin2Y.SetRange( src.origin2.minVal.y, src.origin2.maxVal.y );
+		prim->mOrigin2Z.SetRange( src.origin2.minVal.z, src.origin2.maxVal.z );
+
+		prim->mVelX.SetRange( src.velocity.minVal.x, src.velocity.maxVal.x );
+		prim->mVelY.SetRange( src.velocity.minVal.y, src.velocity.maxVal.y );
+		prim->mVelZ.SetRange( src.velocity.minVal.z, src.velocity.maxVal.z );
+		prim->mAccelX.SetRange( src.accel.minVal.x, src.accel.maxVal.x );
+		prim->mAccelY.SetRange( src.accel.minVal.y, src.accel.maxVal.y );
+		prim->mAccelZ.SetRange( src.accel.minVal.z, src.accel.maxVal.z );
+
+		prim->mGravity.SetRange( src.gravity.minVal, src.gravity.maxVal );
+		prim->mElasticity.SetRange( src.bounce, src.bounce );
+		prim->mDensity.SetRange( src.density, src.density );
+		prim->mVariance.SetRange( src.variance, src.variance );
+		prim->mRotation.SetRange( src.rotation.minVal, src.rotation.maxVal );
+		prim->mRotationDelta.SetRange( src.rotationDelta.minVal, src.rotationDelta.maxVal );
+
+		prim->mSizeStart.SetRange( src.sizeStart.minVal, src.sizeStart.maxVal );
+		prim->mSizeEnd.SetRange( src.sizeEnd.minVal, src.sizeEnd.maxVal );
+		prim->mSizeParm.SetRange( src.sizeParm, src.sizeParm );
+		prim->mSize2Start.SetRange( src.size2Start.minVal, src.size2Start.maxVal );
+		prim->mSize2End.SetRange( src.size2End.minVal, src.size2End.maxVal );
+		prim->mSize2Parm.SetRange( src.size2Parm, src.size2Parm );
+		prim->mLengthStart.SetRange( src.lengthStart.minVal, src.lengthStart.maxVal );
+		prim->mLengthEnd.SetRange( src.lengthEnd.minVal, src.lengthEnd.maxVal );
+		prim->mLengthParm.SetRange( src.lengthParm, src.lengthParm );
+		prim->mAlphaStart.SetRange( src.alphaStart.minVal, src.alphaStart.maxVal );
+		prim->mAlphaEnd.SetRange( src.alphaEnd.minVal, src.alphaEnd.maxVal );
+		prim->mAlphaParm.SetRange( src.alphaParm, src.alphaParm );
+
+		prim->mRedStart.SetRange( src.rgbStart.minVal.x, src.rgbStart.maxVal.x );
+		prim->mGreenStart.SetRange( src.rgbStart.minVal.y, src.rgbStart.maxVal.y );
+		prim->mBlueStart.SetRange( src.rgbStart.minVal.z, src.rgbStart.maxVal.z );
+		prim->mRedEnd.SetRange( src.rgbEnd.minVal.x, src.rgbEnd.maxVal.x );
+		prim->mGreenEnd.SetRange( src.rgbEnd.minVal.y, src.rgbEnd.maxVal.y );
+		prim->mBlueEnd.SetRange( src.rgbEnd.minVal.z, src.rgbEnd.maxVal.z );
+		prim->mRGBParm.SetRange( src.rgbParm, src.rgbParm );
+
+		prim->mFlipbookCols = src.flipbookCols;
+		prim->mFlipbookRows = src.flipbookRows;
+		prim->mFlipbookFps = src.flipbookFps;
+		prim->mErosionStart = src.erosionStart;
+		prim->mErosionEnd = src.erosionEnd;
+		prim->mDistortion = src.distortion;
+		prim->mEmissive = src.emissive;
+		prim->mSoftDistance = src.softDistance;
+
+		for ( int32_t h : src.materials.handles ) prim->mMediaHandles.AddHandle( h );
+		for ( int32_t h : src.models.handles )    prim->mMediaHandles.AddHandle( h );
+		for ( int32_t h : src.sounds.handles )    prim->mMediaHandles.AddHandle( h );
+		for ( int32_t h : src.impactFx.handles )  prim->mImpactFxHandles.AddHandle( h );
+		for ( int32_t h : src.deathFx.handles )   prim->mDeathFxHandles.AddHandle( h );
+		for ( int32_t h : src.emitFx.handles )    prim->mEmitterFxHandles.AddHandle( h );
+		for ( int32_t h : src.playFx.handles )    prim->mPlayFxHandles.AddHandle( h );
+
+		AddPrimitiveToEffect( &mEffectTemplates[handle], prim );
+	}
+
+	return handle;
+}
 
 //------------------------------------------------------
 // ParseEffect
