@@ -1087,7 +1087,7 @@ Returns qtrue if bind command should be executed while user interface is shown
 ===================
 */
 static qboolean CL_BindUICommand( const char *cmd ) {
-	if ( Key_GetCatcher( ) & KEYCATCH_CONSOLE )
+	if ( Con_IsOpen() )
 		return qfalse;
 
 	if ( !Q_stricmp( cmd, "toggleconsole" ) )
@@ -1110,14 +1110,14 @@ void CL_ParseBinding( int key, qboolean down, int64_t time )
 	char buf[ MAX_STRING_CHARS ], *p = buf, *end;
 	qboolean allCommands, allowUpCmds;
 
-	if( cls.state == CA_DISCONNECTED && Key_GetCatcher( ) == 0 )
+	if( cls.state == CA_DISCONNECTED && !Con_IsOpen() )
 		return;
 	if( !kg.keys[keynames[key].upper].binding || !kg.keys[keynames[key].upper].binding[0] )
 		return;
 	Q_strncpyz( buf, kg.keys[keynames[key].upper].binding, sizeof( buf ) );
 
-	// run all bind commands if console, ui, etc aren't reading keys
-	allCommands = (qboolean)( Key_GetCatcher( ) == 0 );
+	// run all bind commands if console isn't reading keys
+	allCommands = (qboolean)( !Con_IsOpen() );
 
 	// allow button up commands if in game even if key catcher is set
 	allowUpCmds = (qboolean)( cls.state != CA_DISCONNECTED );
@@ -1187,7 +1187,7 @@ void CL_KeyDownEvent( int key, int64_t time )
 	// SPACE, HELD, ends a video. Nothing else does.
 	if ( key == A_SPACE
 		&& ( cls.state == CA_CINEMATIC || CL_IsRunningInGameCinematic())
-		&& !Key_GetCatcher() )
+		&& !Con_IsOpen() )
 	{
 		if ( kg.keys[keynames[key].upper].repeats == 1 )
 		{//the frame it went down, not every repeat the driver sends after
@@ -1198,7 +1198,7 @@ void CL_KeyDownEvent( int key, int64_t time )
 
 	// escape is always handled special
 	if ( key == A_ESCAPE ) {
-		if ( !kg.keys[A_SHIFT].down && ( Key_GetCatcher( ) & KEYCATCH_CONSOLE ) ) {
+		if ( !kg.keys[A_SHIFT].down && Con_IsOpen() ) {
 			Con_ToggleConsole_f ();
 			Key_ClearStates ();
 			return;
@@ -1225,7 +1225,7 @@ void CL_KeyDownEvent( int key, int64_t time )
 	// While an RmlUi menu screen is up (and the console is closed), block
 	// game bindings and disconnected console fallback so keys pressed over
 	// the pause or front menu do not leak behind it (UI-98).
-	if ( !( Key_GetCatcher() & KEYCATCH_CONSOLE ) && CL_RmlWantsKeys() ) {
+	if ( !Con_IsOpen() && CL_RmlWantsKeys() ) {
 		return;
 	}
 
@@ -1233,7 +1233,7 @@ void CL_KeyDownEvent( int key, int64_t time )
 	CL_ParseBinding( key, qtrue, time );
 
 	// distribute the key down event to the apropriate handler
-	if ( Key_GetCatcher() & KEYCATCH_CONSOLE ) {
+	if ( Con_IsOpen() ) {
 		Console_Key( key );
 	} else if ( cls.state == CA_DISCONNECTED ) {
 		Console_Key( key );
@@ -1321,9 +1321,9 @@ void CL_CharEvent( int key ) {
 	if ( key == 127 )
 		return;
 
-	// distribute the key down event to the apropriate handler
-		 if ( Key_GetCatcher() & KEYCATCH_CONSOLE )		Field_CharEvent( &g_consoleField, key );
-	else if ( cls.state == CA_DISCONNECTED )			Field_CharEvent( &g_consoleField, key );
+	// distribute the key down event to the appropriate handler
+		 if ( Con_IsOpen() )					Field_CharEvent( &g_consoleField, key );
+	else if ( cls.state == CA_DISCONNECTED )	Field_CharEvent( &g_consoleField, key );
 }
 
 /*
@@ -1341,28 +1341,4 @@ void Key_ClearStates( void ) {
 		kg.keys[i].down = qfalse;
 		kg.keys[i].repeats = 0;
 	}
-}
-
-static int keyCatchers = 0;
-
-/*
-====================
-Key_GetCatcher
-====================
-*/
-int Key_GetCatcher( void ) {
-	return keyCatchers;
-}
-
-/*
-====================
-Key_SetCatcher
-====================
-*/
-void Key_SetCatcher( int catcher ) {
-	// If the catcher state is changing, clear all key states
-	if ( catcher != keyCatchers )
-		Key_ClearStates();
-
-	keyCatchers = catcher;
 }

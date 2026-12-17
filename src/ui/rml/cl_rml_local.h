@@ -75,6 +75,8 @@ extern Rml::ElementDocument		*rml_console;
 extern qboolean					rml_console_tried;
 extern Rml::ElementDocument		*rml_connect;
 extern qboolean					rml_connect_tried;
+extern Rml::ElementDocument		*rml_loading;
+extern qboolean					rml_loading_tried;
 extern int						rml_console_tab;
 extern qboolean					rml_console_tabDirty;
 extern Rml::ElementDocument		*rml_menu;

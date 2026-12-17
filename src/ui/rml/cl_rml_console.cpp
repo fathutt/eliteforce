@@ -163,10 +163,7 @@ void CL_RmlConsole( void )
 
 		if ( !rml_console )
 		{
-			// Not an error and not silence either. The old console is drawing
-			// this very message, which is the whole reason it is still here.
-			Com_Printf( S_COLOR_YELLOW "RmlUi: rml/console.rml did not load, so the "
-				"console is drawn the old way\n" );
+			Com_Printf( S_COLOR_YELLOW "RmlUi: rml/console.rml did not load\n" );
 			return;
 		}
 		CL_RmlLocaliseTree( rml_console );

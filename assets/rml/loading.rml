@@ -1,0 +1,74 @@
+<rml>
+<head>
+	<link type="text/rcss" href="df3.rcss"/>
+	<title>Loading</title>
+	<style>
+		body
+		{
+			font-family: franklin_medium;
+			font-size: 14dp;
+			color: #d8d8d8;
+			background-color: #05070b;
+		}
+
+		div#frame
+		{
+			position: absolute;
+			left: 40dp;
+			top: auto;
+			bottom: 40dp;
+			width: 560dp;
+			height: auto;
+		}
+
+		div#title
+		{
+			font-size: 20dp;
+			color: #66ccff;
+			margin-bottom: 6dp;
+		}
+
+		div#load_map
+		{
+			font-size: 15dp;
+			color: #d8d8d8;
+			margin-bottom: 10dp;
+		}
+
+		div#load_bar
+		{
+			width: 100%;
+			height: 6dp;
+			background-color: #16202b;
+			border-width: 1dp;
+			border-color: #2f4356;
+			margin-bottom: 6dp;
+		}
+
+		div#load_fill
+		{
+			width: 0%;
+			height: 100%;
+			background-color: #66ccff;
+		}
+
+		div#load_status
+		{
+			font-size: 12dp;
+			color: #7f8c99;
+		}
+	</style>
+</head>
+<body>
+<div id="stage">
+<div id="page">
+		<div id="frame">
+			<div id="title" data-l10n="ENGINE_UI_LOADING">ENGINE_UI_LOADING</div>
+			<div id="load_map"></div>
+			<div id="load_bar"><div id="load_fill"></div></div>
+			<div id="load_status"></div>
+		</div>
+</div>
+</div>
+</body>
+</rml>

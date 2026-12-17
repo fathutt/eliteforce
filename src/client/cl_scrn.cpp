@@ -30,8 +30,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "ui/rml/cl_rml.h"
 #include "client_ui.h"
 
-extern console_t con;
-
 qboolean	scr_initialized;		// ready to draw
 
 cvar_t		*cl_timegraph;
@@ -300,6 +298,7 @@ void SCR_DrawScreenField( stereoFrame_t stereoFrame ) {
 			SCR_DrawCinematic();
 			break;
 		case CA_DISCONNECTED:
+			CL_RmlLoadingDone();
 			// force menu up
 			//
 			// Every frame, which is why CL_RmlSetActiveMenu treats "a document
@@ -319,10 +318,11 @@ void SCR_DrawScreenField( stereoFrame_t stereoFrame ) {
 			break;
 		case CA_LOADING:
 		case CA_PRIMED:
-			// draw the game information screen and loading progress
-			CL_CGameRendering( stereoFrame );
+			// UI-101: client RmlUi level loading screen (replaces cg_info.cpp).
+			CL_RmlLoading();
 			break;
 		case CA_ACTIVE:
+			CL_RmlLoadingDone();
 			if (CL_IsRunningInGameCinematic() || CL_InGameCinematicOnStandBy())
 			{
 				SCR_DrawCinematic();
@@ -348,16 +348,8 @@ void SCR_DrawScreenField( stereoFrame_t stereoFrame ) {
 		SCR_FillFrameMargins();
 	}
 
-	// The interface draws next, and the console on top of it. The console is
-	// what is read when everything else has failed; nothing goes over it.
-	//
-	// There were two interfaces here and the second was skipped while a
-	// document was up, because both at once is not a transitional state - it is
-	// two screens on top of each other.
+	// Interface and console draw through RmlUi (UI-100).
 	CL_RmlFrame();
-
-	// console draws next
-	Con_DrawConsole ();
 
 	// debug graph can be drawn on top of anything
 	if ( cl_debuggraph->integer || cl_timegraph->integer ) {

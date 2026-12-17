@@ -93,7 +93,6 @@ STARTUP_CVARS = [
     # the renderer. A couple of hundred milliseconds of audio init in every
     # number is the cheaper problem.
     ("s_initsound", "1"),
-    ("in_joystick", "0"),
 ]
 
 

@@ -28,18 +28,11 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 static cvar_t *in_keyboardDebug     = nullptr;
 
-static SDL_Joystick *stick = nullptr;
-
 static qboolean mouseAvailable = qfalse;
 static qboolean mouseActive = qfalse;
 
 static cvar_t *in_mouse             = nullptr;
 static cvar_t *in_nograb;
-
-cvar_t *in_joystick          		= nullptr;
-static cvar_t *in_joystickThreshold = nullptr;
-static cvar_t *in_joystickNo        = nullptr;
-static cvar_t *in_joystickUseAnalog = nullptr;
 
 static SDL_Window *SDL_window = nullptr;
 
@@ -279,7 +272,7 @@ static qboolean IN_ModTogglesConsole( int mod ) {
 		return (qboolean)!!(mod & SDL_KMOD_SHIFT);
 	case 1:
 	default:
-		return (qboolean)((mod & SDL_KMOD_SHIFT) || (Key_GetCatcher() & KEYCATCH_CONSOLE));
+		return (qboolean)((mod & SDL_KMOD_SHIFT) || Con_IsOpen());
 	}
 }
 
@@ -522,128 +515,6 @@ static void IN_DeactivateMouse( void )
 	}
 }
 
-// We translate axes movement into keypresses
-static int joy_keys[16] = {
-	A_CURSOR_LEFT, A_CURSOR_RIGHT,
-	A_CURSOR_UP, A_CURSOR_DOWN,
-	A_JOY16, A_JOY17,
-	A_JOY18, A_JOY19,
-	A_JOY20, A_JOY21,
-	A_JOY22, A_JOY23,
-	A_JOY24, A_JOY25,
-	A_JOY26, A_JOY27
-};
-
-// translate hat events into keypresses
-// the 4 highest buttons are used for the first hat ...
-static int hat_keys[16] = {
-	A_JOY28, A_JOY29,
-	A_JOY30, A_JOY31,
-	A_JOY24, A_JOY25,
-	A_JOY26, A_JOY27,
-	A_JOY20, A_JOY21,
-	A_JOY22, A_JOY23,
-	A_JOY16, A_JOY17,
-	A_JOY18, A_JOY19
-};
-
-
-struct stick_state_s
-{
-	qboolean buttons[16];  // !!! FIXME: these might be too many.
-	unsigned int oldaxes;
-	int oldaaxes[MAX_JOYSTICK_AXIS];
-	unsigned int oldhats;
-} stick_state;
-
-/*
-===============
-IN_InitJoystick
-===============
-*/
-static void IN_InitJoystick( void )
-{
-	int i = 0;
-	int total = 0;
-	char buf[16384] = "";
-	SDL_JoystickID *joysticks = nullptr;
-
-	if (stick != nullptr)
-		SDL_CloseJoystick(stick);
-
-	stick = nullptr;
-	memset(&stick_state, '\0', sizeof (stick_state));
-
-	if (!SDL_WasInit(SDL_INIT_JOYSTICK))
-	{
-		Com_DPrintf("Calling SDL_Init(SDL_INIT_JOYSTICK)...\n");
-		if (!SDL_Init(SDL_INIT_JOYSTICK))
-		{
-			Com_DPrintf("SDL_Init(SDL_INIT_JOYSTICK) failed: %s\n", SDL_GetError());
-			return;
-		}
-		Com_DPrintf("SDL_Init(SDL_INIT_JOYSTICK) passed.\n");
-	}
-
-	// A LIST OF IDS, NOT A COUNT AND AN INDEX.
-	joysticks = SDL_GetJoysticks(&total);
-	Com_DPrintf("%d possible joysticks\n", total);
-
-	// Print list and build cvar to allow ui to select joystick.
-	for (i = 0; i < total; i++)
-	{
-		const char *name = SDL_GetJoystickNameForID(joysticks[i]);
-
-		Q_strcat(buf, sizeof(buf), name ? name : "unnamed");
-		Q_strcat(buf, sizeof(buf), "\n");
-	}
-
-	Cvar_Get( "in_availableJoysticks", buf, CVAR_ROM );
-
-	if( !in_joystick->integer ) {
-		Com_DPrintf( "Joystick is not active.\n" );
-		SDL_free(joysticks);
-		SDL_QuitSubSystem(SDL_INIT_JOYSTICK);
-		return;
-	}
-
-	in_joystickNo = Cvar_Get( "in_joystickNo", "0", CVAR_ARCHIVE_ND ,
-		"which SDL joystick to open, reset to 0 if out of range" );
-	if( in_joystickNo->integer < 0 || in_joystickNo->integer >= total )
-		Cvar_Set( "in_joystickNo", "0" );
-
-	in_joystickUseAnalog = Cvar_Get( "in_joystickUseAnalog", "0", CVAR_ARCHIVE_ND ,
-		"1 sends axes as analog values, 0 turns axis deflection into button presses" );
-
-	in_joystickThreshold = Cvar_Get( "joy_threshold", "0.15", CVAR_ARCHIVE_ND ,
-		"joystick dead zone as a fraction of full axis deflection" );
-
-	stick = (total > 0) ? SDL_OpenJoystick( joysticks[in_joystickNo->integer] ) : nullptr;
-
-	if (stick == nullptr) {
-		Com_DPrintf( "No joystick opened.\n" );
-		SDL_free(joysticks);
-		return;
-	}
-
-	Com_DPrintf( "Joystick %d opened\n", in_joystickNo->integer );
-	Com_DPrintf( "Name:       %s\n", SDL_GetJoystickName(stick) );
-	Com_DPrintf( "Axes:       %d\n", SDL_GetNumJoystickAxes(stick) );
-	Com_DPrintf( "Hats:       %d\n", SDL_GetNumJoystickHats(stick) );
-	Com_DPrintf( "Buttons:    %d\n", SDL_GetNumJoystickButtons(stick) );
-	Com_DPrintf( "Balls:      %d\n", SDL_GetNumJoystickBalls(stick) );
-	Com_DPrintf( "Use Analog: %s\n", in_joystickUseAnalog->integer ? "Yes" : "No" );
-	Com_DPrintf( "Threshold: %f\n", in_joystickThreshold->value );
-
-	SDL_free(joysticks);
-
-	// EVENTS OFF, POLLING ON, which is what SDL_QUERY meant here. This file
-	// reads the stick in IN_JoyMove rather than waiting for events, so the
-	// events are the ones nobody reads - and in SDL2 the call to ask was the
-	// same one used to set, with a magic value for "just tell me".
-	SDL_SetJoystickEventsEnabled(false);
-}
-
 // IN_PushKey_f
 static void IN_PushKey_f( void )
 {
@@ -672,7 +543,7 @@ static void IN_PushKey_f( void )
 	// distinguish a broken translation from a console somebody left open.
 	Com_Printf( "in_pushkey: %s as scancode 0x%02x sym 0x%02x, catcher %i state %i\n",
 		SDL_GetKeyName( sym ), (unsigned)scancode, (unsigned)sym,
-		Key_GetCatcher(), (int)cls.state );
+		Con_IsOpen() ? 1 : 0, (int)cls.state );
 
 	memset( &ev, 0, sizeof( ev ) );
 	ev.type = SDL_EVENT_KEY_DOWN;
@@ -706,7 +577,7 @@ void IN_PushMouseDelta( int dx, int dy, qboolean click )
 	// document ignored it".
 	Com_Printf( "in_pushmouse: %i %i%s, mouse %s, catcher %i\n",
 		dx, dy, click ? " and a click" : "",
-		mouseActive ? "active" : "NOT active", Key_GetCatcher() );
+		mouseActive ? "active" : "NOT active", Con_IsOpen() ? 1 : 0 );
 
 	if ( dx || dy ) {
 		memset( &ev, 0, sizeof( ev ) );
@@ -777,12 +648,8 @@ void IN_Init( void *windowData )
 
 	Com_DPrintf( "\n------- Input Initialization -------\n" );
 
-	// joystick variables
 	in_keyboardDebug = Cvar_Get( "in_keyboardDebug", "0", CVAR_ARCHIVE_ND ,
 		"1 prints scancode, keysym and character for every key event" );
-
-	in_joystick = Cvar_Get( "in_joystick", "0", CVAR_ARCHIVE_ND|CVAR_LATCH ,
-		"1 opens a joystick and reads it, 0 does not" );
 
 	// mouse variables
 	in_mouse = Cvar_Get( "in_mouse", "1", CVAR_ARCHIVE ,
@@ -801,8 +668,6 @@ void IN_Init( void *windowData )
 	const SDL_WindowFlags appState = SDL_GetWindowFlags( SDL_window );
 	Cvar_SetValue( "com_unfocused", ( appState & SDL_WINDOW_INPUT_FOCUS ) == 0 );
 	Cvar_SetValue( "com_minimized", ( appState & SDL_WINDOW_MINIMIZED ) != 0 );
-
-	IN_InitJoystick( );
 
 	// Put a key event into SDL's queue, by SDL's name for the key.
 	Cmd_AddCommand( "in_pushkey", IN_PushKey_f );
@@ -979,224 +844,14 @@ static void IN_ProcessEvents( void )
 	}
 }
 
-/*
-===============
-IN_JoyMove
-===============
-*/
-static void IN_JoyMove( void )
-{
-	unsigned int axes = 0;
-	unsigned int hats = 0;
-	int total = 0;
-	int i = 0;
-
-	if (!stick)
-		return;
-
-	SDL_UpdateJoysticks();
-
-	// update the ball state.
-	total = SDL_GetNumJoystickBalls(stick);
-	if (total > 0)
-	{
-		int balldx = 0;
-		int balldy = 0;
-		for (i = 0; i < total; i++)
-		{
-			int dx = 0;
-			int dy = 0;
-			SDL_GetJoystickBall(stick, i, &dx, &dy);
-			balldx += dx;
-			balldy += dy;
-		}
-		if (balldx || balldy)
-		{
-			// !!! FIXME: is this good for stick balls, or just mice?
-			// Scale like the mouse input...
-			if (abs(balldx) > 1)
-				balldx *= 2;
-			if (abs(balldy) > 1)
-				balldy *= 2;
-			Sys_QueEvent( 0, SE_MOUSE, balldx, balldy, 0, nullptr );
-		}
-	}
-
-	// now query the stick buttons...
-	total = SDL_GetNumJoystickButtons(stick);
-	if (total > 0)
-	{
-		if (total > (int)ARRAY_LEN(stick_state.buttons))
-			total = ARRAY_LEN(stick_state.buttons);
-		for (i = 0; i < total; i++)
-		{
-			qboolean pressed = (qboolean)(SDL_GetJoystickButton(stick, i) != 0);
-			if (pressed != stick_state.buttons[i])
-			{
-				Sys_QueEvent( 0, SE_KEY, A_JOY1 + i, pressed, 0, nullptr );
-				stick_state.buttons[i] = pressed;
-			}
-		}
-	}
-
-	// look at the hats...
-	total = SDL_GetNumJoystickHats(stick);
-	if (total > 0)
-	{
-		if (total > 4) total = 4;
-		for (i = 0; i < total; i++)
-		{
-			((Uint8 *)&hats)[i] = SDL_GetJoystickHat(stick, i);
-		}
-	}
-
-	// update hat state
-	if (hats != stick_state.oldhats)
-	{
-		for( i = 0; i < 4; i++ ) {
-			if( ((Uint8 *)&hats)[i] != ((Uint8 *)&stick_state.oldhats)[i] ) {
-				// release event
-				switch( ((Uint8 *)&stick_state.oldhats)[i] ) {
-					case SDL_HAT_UP:
-						Sys_QueEvent( 0, SE_KEY, hat_keys[4*i + 0], qfalse, 0, nullptr );
-						break;
-					case SDL_HAT_RIGHT:
-						Sys_QueEvent( 0, SE_KEY, hat_keys[4*i + 1], qfalse, 0, nullptr );
-						break;
-					case SDL_HAT_DOWN:
-						Sys_QueEvent( 0, SE_KEY, hat_keys[4*i + 2], qfalse, 0, nullptr );
-						break;
-					case SDL_HAT_LEFT:
-						Sys_QueEvent( 0, SE_KEY, hat_keys[4*i + 3], qfalse, 0, nullptr );
-						break;
-					case SDL_HAT_RIGHTUP:
-						Sys_QueEvent( 0, SE_KEY, hat_keys[4*i + 0], qfalse, 0, nullptr );
-						Sys_QueEvent( 0, SE_KEY, hat_keys[4*i + 1], qfalse, 0, nullptr );
-						break;
-					case SDL_HAT_RIGHTDOWN:
-						Sys_QueEvent( 0, SE_KEY, hat_keys[4*i + 2], qfalse, 0, nullptr );
-						Sys_QueEvent( 0, SE_KEY, hat_keys[4*i + 1], qfalse, 0, nullptr );
-						break;
-					case SDL_HAT_LEFTUP:
-						Sys_QueEvent( 0, SE_KEY, hat_keys[4*i + 0], qfalse, 0, nullptr );
-						Sys_QueEvent( 0, SE_KEY, hat_keys[4*i + 3], qfalse, 0, nullptr );
-						break;
-					case SDL_HAT_LEFTDOWN:
-						Sys_QueEvent( 0, SE_KEY, hat_keys[4*i + 2], qfalse, 0, nullptr );
-						Sys_QueEvent( 0, SE_KEY, hat_keys[4*i + 3], qfalse, 0, nullptr );
-						break;
-					default:
-						break;
-				}
-				// press event
-				switch( ((Uint8 *)&hats)[i] ) {
-					case SDL_HAT_UP:
-						Sys_QueEvent( 0, SE_KEY, hat_keys[4*i + 0], qtrue, 0, nullptr );
-						break;
-					case SDL_HAT_RIGHT:
-						Sys_QueEvent( 0, SE_KEY, hat_keys[4*i + 1], qtrue, 0, nullptr );
-						break;
-					case SDL_HAT_DOWN:
-						Sys_QueEvent( 0, SE_KEY, hat_keys[4*i + 2], qtrue, 0, nullptr );
-						break;
-					case SDL_HAT_LEFT:
-						Sys_QueEvent( 0, SE_KEY, hat_keys[4*i + 3], qtrue, 0, nullptr );
-						break;
-					case SDL_HAT_RIGHTUP:
-						Sys_QueEvent( 0, SE_KEY, hat_keys[4*i + 0], qtrue, 0, nullptr );
-						Sys_QueEvent( 0, SE_KEY, hat_keys[4*i + 1], qtrue, 0, nullptr );
-						break;
-					case SDL_HAT_RIGHTDOWN:
-						Sys_QueEvent( 0, SE_KEY, hat_keys[4*i + 2], qtrue, 0, nullptr );
-						Sys_QueEvent( 0, SE_KEY, hat_keys[4*i + 1], qtrue, 0, nullptr );
-						break;
-					case SDL_HAT_LEFTUP:
-						Sys_QueEvent( 0, SE_KEY, hat_keys[4*i + 0], qtrue, 0, nullptr );
-						Sys_QueEvent( 0, SE_KEY, hat_keys[4*i + 3], qtrue, 0, nullptr );
-						break;
-					case SDL_HAT_LEFTDOWN:
-						Sys_QueEvent( 0, SE_KEY, hat_keys[4*i + 2], qtrue, 0, nullptr );
-						Sys_QueEvent( 0, SE_KEY, hat_keys[4*i + 3], qtrue, 0, nullptr );
-						break;
-					default:
-						break;
-				}
-			}
-		}
-	}
-
-	// save hat state
-	stick_state.oldhats = hats;
-
-	// finally, look at the axes...
-	total = SDL_GetNumJoystickAxes(stick);
-	if (total > 0)
-	{
-		if (in_joystickUseAnalog->integer)
-		{
-			if (total > MAX_JOYSTICK_AXIS) total = MAX_JOYSTICK_AXIS;
-			for (i = 0; i < total; i++)
-			{
-				Sint16 axis = SDL_GetJoystickAxis(stick, i);
-				float f = ( (float) abs(axis) ) / 32767.0f;
-
-				if( f < in_joystickThreshold->value ) axis = 0;
-
-				if ( axis != stick_state.oldaaxes[i] )
-				{
-					Sys_QueEvent( 0, SE_JOYSTICK_AXIS, i, axis, 0, nullptr );
-					stick_state.oldaaxes[i] = axis;
-				}
-			}
-		}
-		else
-		{
-			if (total > 16) total = 16;
-			for (i = 0; i < total; i++)
-			{
-				Sint16 axis = SDL_GetJoystickAxis(stick, i);
-				float f = ( (float) axis ) / 32767.0f;
-				if( f < -in_joystickThreshold->value ) {
-					axes |= ( 1 << ( i * 2 ) );
-				} else if( f > in_joystickThreshold->value ) {
-					axes |= ( 1 << ( ( i * 2 ) + 1 ) );
-				}
-			}
-		}
-	}
-
-	/* Time to update axes state based on old vs. new. */
-	if (axes != stick_state.oldaxes)
-	{
-		for( i = 0; i < 16; i++ ) {
-			if( ( axes & ( 1 << i ) ) && !( stick_state.oldaxes & ( 1 << i ) ) ) {
-				Sys_QueEvent( 0, SE_KEY, joy_keys[i], qtrue, 0, nullptr );
-			}
-
-			if( !( axes & ( 1 << i ) ) && ( stick_state.oldaxes & ( 1 << i ) ) ) {
-				Sys_QueEvent( 0, SE_KEY, joy_keys[i], qfalse, 0, nullptr );
-			}
-		}
-	}
-
-	/* Save for future generations. */
-	stick_state.oldaxes = axes;
-}
-
-
 void IN_Frame (void) {
 	qboolean loading;
-
-	IN_JoyMove( );
 
 	// If not DISCONNECTED (main menu) or ACTIVE (in game), we're loading
 	loading = (qboolean)( cls.state != CA_DISCONNECTED && cls.state != CA_ACTIVE );
 
-	// THE CONSOLE LETS THE MOUSE GO, unless the console has something to click.
-	if( !cls.glconfig.isFullscreen && ( Key_GetCatcher( ) & KEYCATCH_CONSOLE )
-		&& !CL_ConsoleWantsMouse() )
+	if( !cls.glconfig.isFullscreen && Con_IsOpen() && !CL_ConsoleWantsMouse() )
 	{
-		// Console is down in windowed mode, and it is the old one
 		IN_DeactivateMouse( );
 	}
 	else if( !cls.glconfig.isFullscreen && loading && !cls.cursorActive )
@@ -1215,25 +870,6 @@ void IN_Frame (void) {
 	IN_ProcessEvents( );
 }
 
-/*
-===============
-IN_ShutdownJoystick
-===============
-*/
-static void IN_ShutdownJoystick( void )
-{
-	if ( !SDL_WasInit( SDL_INIT_JOYSTICK ) )
-		return;
-
-	if (stick)
-	{
-		SDL_CloseJoystick(stick);
-		stick = nullptr;
-	}
-
-	SDL_QuitSubSystem(SDL_INIT_JOYSTICK);
-}
-
 void IN_Shutdown( void ) {
 	Cmd_RemoveCommand( "in_pushkey" );
 	Cmd_RemoveCommand( "in_pushmouse" );
@@ -1242,8 +878,6 @@ void IN_Shutdown( void ) {
 
 	IN_DeactivateMouse( );
 	mouseAvailable = qfalse;
-
-	IN_ShutdownJoystick( );
 
 	SDL_window = nullptr;
 }
@@ -1255,6 +889,5 @@ IN_Restart
 */
 void IN_Restart( void )
 {
-	IN_ShutdownJoystick( );
 	IN_Init( SDL_window );
 }

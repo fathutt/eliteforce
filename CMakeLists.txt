@@ -343,7 +343,6 @@ set(GameSharedCGameFiles
 	"${GameCommonDir}/cgame/cg_effects.cpp"
 	"${GameCommonDir}/cgame/cg_ents.cpp"
 	"${GameCommonDir}/cgame/cg_event.cpp"
-	"${GameCommonDir}/cgame/cg_info.cpp"
 	"${GameCommonDir}/cgame/cg_main.cpp"
 	"${GameCommonDir}/cgame/cg_physics_debris.cpp"
 	"${GameCommonDir}/cgame/cg_players.cpp"
@@ -1145,7 +1144,8 @@ set(SDL_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(SDL_INSTALL OFF CACHE BOOL "" FORCE)
 
 # What this engine asks SDL for: a window, a Vulkan surface, keyboard, mouse,
-# joystick, audio and the loader. Everything else is off.
+# audio and the loader. Everything else is off (UI-100: no joystick/gamepad).
+set(SDL_JOYSTICK OFF CACHE BOOL "" FORCE)
 set(SDL_HAPTIC OFF CACHE BOOL "" FORCE)
 set(SDL_HIDAPI OFF CACHE BOOL "" FORCE)
 set(SDL_POWER OFF CACHE BOOL "" FORCE)

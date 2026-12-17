@@ -633,7 +633,7 @@ typedef struct {
 
 // in order from highest priority to lowest
 // if none of the catchers are active, bound key strings will be executed
-#define KEYCATCH_CONSOLE	1
+// Input focus is owned by Con_IsOpen() and RmlUi (UI-100 removed KEYCATCH_CONSOLE).
 
 
 // sound channels

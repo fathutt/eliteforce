@@ -88,14 +88,7 @@ const char *inv_names[] =
 "SECURITY KEY",
 };
 
-int	force_icons[NUM_FORCE_POWERS];
-
-// The icon NAMES, at file scope, because two things need them now.
-//
-// They were a local in CG_RegisterMedia, which registered each one and threw
-// the names away - fine while a handle was the only thing anybody wanted. The
-// datapad's answer carries names rather than handles (see src/engine/api/datapad.h),
-// so the table has to outlive the registration that reads it.
+// The icon NAMES, at file scope, for datapad queries (src/engine/api/datapad.h).
 // Per-game Force power tables and G_ParseAnimFileSet wrapper (ARC-03).
 #include "cgame/cg_main_tables.h"
 
@@ -756,6 +749,8 @@ CG_LoadingString
 */
 void CG_LoadingString( const char *s ) {
 	Q_strncpyz( cg.infoScreenText, s, sizeof( cg.infoScreenText ) );
+	cgi_Cvar_Set( "cl_loadStage", va( "%i", cg.loadLCARSStage ) );
+	cgi_Cvar_Set( "cl_loadText", s ? s : "" );
 	cgi_UpdateScreen();
 }
 
@@ -1762,8 +1757,7 @@ static void CG_GameStateReceived( void ) {
 */
 	CG_ParseServerinfo();
 
-	// load the new map
-	cgs.media.levelLoad = cgi_R_RegisterShaderNoMip( "gfx/hud/mp_levelload" );
+	// load the new map (UI-101: client RmlUi renders loading screen, no gfx/hud shaders)
 	CG_LoadingString( "collision map" );
 
 	cgi_CM_LoadMap( cgs.mapname, qfalse );
@@ -2029,19 +2023,6 @@ void CG_Init( int serverCommandSequence ) {
 	cgs.media.qhFontMedium= cgi_R_RegisterFont("franklin_medium");
 
 	cgs.media.whiteShader   = cgi_R_RegisterShader( "white" );
-	cgs.media.loadTick		= cgi_R_RegisterShaderNoMip( "gfx/hud/load_tick" );
-	cgs.media.loadTickCap	= cgi_R_RegisterShaderNoMip( "gfx/hud/load_tick_cap" );
-
-
-	// Precache inventory icons
-	for ( int i=0;i<NUM_FORCE_POWERS;i++)
-	{
-		if (force_icon_files[i])
-		{
-			force_icons[i] = cgi_R_RegisterShaderNoMip( force_icon_files[i] );
-		}
-	}
-
 
 	//rww - Moved from CG_GameStateReceived (we don't want to clear perm ents)
 	memset( cg_entities, 0, sizeof(cg_entities) );
@@ -2598,7 +2579,6 @@ extern void CG_ResetPredictState( void );
 extern bool in_camera;
 extern camera_t client_camera;
 extern qboolean MatrixMode;
-extern int obj_graphics[];
 extern int statusTextIndex;
 
 void CG_ResetLevelState( void )
@@ -2607,7 +2587,6 @@ void CG_ResetLevelState( void )
 	memset( &client_camera, 0, sizeof( client_camera ) );
 	CGCam_ResetRuntime();
 	MatrixMode = qfalse;
-	memset( obj_graphics, 0, 4 * sizeof( int ) );
 	statusTextIndex = -1;
 
 	NPCsPrecached = qfalse;

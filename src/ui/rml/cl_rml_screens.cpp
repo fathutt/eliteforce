@@ -1175,6 +1175,68 @@ void CL_RmlConnectDone( void )
 	rml_connect_tried = qfalse;
 }
 
+// UI-101: Client RmlUi level loading screen (replaces cg_info.cpp).
+qboolean CL_RmlLoading( void )
+{
+	if ( !rml_active || !CL_RmlSpace() || !rml_context ) {
+		return qfalse;
+	}
+
+	if ( !rml_loading ) {
+		if ( rml_loading_tried ) {
+			return qfalse;
+		}
+
+		rml_loading_tried = qtrue;
+		rml_loading = rml_context->LoadDocument(
+			CL_RmlDocumentFor( "rml/loading.rml" ) );
+
+		if ( !rml_loading ) {
+			Com_Printf( S_COLOR_YELLOW "RmlUi: rml/loading.rml did not load\n" );
+			return qfalse;
+		}
+		CL_RmlLocaliseTree( rml_loading );
+		rml_loading->Show();
+		Com_Printf( "RmlUi: showing rml/loading.rml\n" );
+	}
+
+	const std::string &msg = cl_levelState.Get( df3StateSlot::Message, 0 );
+	const char *mapTitle = !msg.empty() ? msg.c_str() : "";
+	if ( !mapTitle[0] ) {
+		const std::string &info = cl_levelState.Get( df3StateSlot::ServerInfo, 0 );
+		mapTitle = !info.empty() ? Info_ValueForKey( info.c_str(), "mapname" ) : "";
+	}
+	CL_RmlSetText( rml_loading, "load_map", mapTitle );
+
+	int stage = Cvar_VariableIntegerValue( "cl_loadStage" );
+	if ( stage < 0 ) stage = 0;
+	if ( stage > 9 ) stage = 9;
+	const int pct = ( stage * 100 ) / 9;
+	if ( Rml::Element *fill = rml_loading->GetElementById( "load_fill" ) ) {
+		fill->SetProperty( "width", va( "%i%%", pct ) );
+	}
+
+	const char *status = Cvar_VariableString( "cl_loadText" );
+	CL_RmlSetText( rml_loading, "load_status", status );
+
+	re.Set2DSpace( 1, 0.0f );
+	rml_context->Update();
+	rml_context->Render();
+	re.Set2DSpace( 0, 0.0f );
+
+	return qtrue;
+}
+
+void CL_RmlLoadingDone( void )
+{
+	if ( rml_loading ) {
+		rml_loading->Close();
+		rml_loading = nullptr;
+	}
+
+	rml_loading_tried = qfalse;
+}
+
 // CL_RmlBuildBinds
 /*
 =================

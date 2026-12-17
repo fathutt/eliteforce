@@ -91,7 +91,6 @@ typedef struct {
 
 	int			mouseDx[2], mouseDy[2];	// added to by mouse events
 	int			mouseIndex;
-	int			joystickAxis[MAX_JOYSTICK_AXIS];	// set by joystick events
 
 	int			cgameUserCmdValue;	// current weapon to add to usercmd_t
 	float		cgameSensitivity;
@@ -197,8 +196,6 @@ typedef struct {
 	glconfig_t	glconfig;
 	qhandle_t	charSetShader;
 	qhandle_t	whiteShader;
-	qhandle_t	consoleShader;
-	int			consoleFont;
 
 	// Cursor
 	qboolean	cursorActive;
@@ -228,45 +225,21 @@ typedef union {
 
 typedef struct {
 	qboolean	initialized;
+	qboolean	open;			// UI-100: replaces KEYCATCH_CONSOLE
 
 	conChar_t	text[CON_TEXTSIZE];
 	int		current;		// line where next message will be printed
 	int		x;				// offset in current line for next print
 	int		display;		// bottom of console displays this line
 
-	int 	linewidth;		// characters across screen
+	int 	linewidth;		// characters across logical row
 	int		rowwidth;		// timestamp, text and line wrap character
 	int		totallines;		// total lines in console scrollback
 
-	int		charWidth;		// Scaled console character width
-	int		charHeight;		// Scaled console character height
-
-	// The console is set in a proportional font, so a column is not a unit of
-	// anything: where a line wraps is decided by adding up advances, not by
-	float	fontScale;		// what the font system is asked to draw at
-	float	lineHeight;		// virtual pixels between rows
-	float	textWidth;		// virtual pixels a line of text may occupy
-	float	xPixels;		// virtual pixels used so far by the current line
-
-	// Advance per byte, in virtual pixels, filled in as characters are first
-	// printed. Every console line is measured a character at a time, and
-	// asking the renderer 78 times per line for something that cannot change
-	// until the font or the scale does is not worth the call.
-	float	advance[256];
-	int		advanceFont;
-	float	advanceScale;
-
-	float	xadjust;		// for wide aspect screens
-	float	yadjust;
-
-	float	displayFrac;	// aproaches finalFrac at scr_conspeed
+	float	displayFrac;	// approaches finalFrac at scr_conspeed
 	float	finalFrac;		// 0.0 to 1.0 lines of console to display
 
-	int		vislines;		// in scanlines
-
 	int64_t	times[NUM_CON_TIMES];	// cls.realtime time the line was generated (usec)
-								// for transparent notify lines
-	vec4_t	color;
 } console_t;
 
 extern	clientStatic_t		cls;
@@ -383,18 +356,15 @@ void CL_ReceiveSnapshot( const df3LocalSnapshot_t &snap );
 //====================================================================
 
 //
-// console
+// console (UI-100: ring-buffer and state backend for rml/console.rml)
 //
-void Con_DrawCharacter (int cx, int line, int num);
-
 void Con_CheckResize (void);
 void Con_Init (void);
 void Con_Clear_f (void);
 void Con_ToggleConsole_f (void);
-void Con_DrawNotify (void);
 void Con_ClearNotify (void);
 void Con_RunConsole (void);
-void Con_DrawConsole (void);
+qboolean Con_IsOpen (void);
 
 // Whether the console being down still wants the mouse held.
 //
@@ -493,5 +463,3 @@ void CL_GenericMenu_f(void);
 
 void CL_DataPad_f(void);
 void CL_EndScreenDissolve_f(void);
-int Key_GetCatcher( void );
-void Key_SetCatcher( int catcher );

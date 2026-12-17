@@ -126,6 +126,8 @@ qboolean					rml_console_tried;
 // than that line sixty times a second.
 Rml::ElementDocument		*rml_connect;
 qboolean					rml_connect_tried;
+Rml::ElementDocument		*rml_loading;
+qboolean					rml_loading_tried;
 
 // How many rows of scrollback the panel shows.
 
@@ -355,6 +357,8 @@ void CL_RmlShutdown( void )
 	rml_console_tried = qfalse;
 	rml_connect = nullptr;
 	rml_connect_tried = qfalse;
+	rml_loading = nullptr;
+	rml_loading_tried = qfalse;
 	rml_menu = nullptr;
 	rml_menu_closing = nullptr;
 	rml_menu_name[0] = '\0';
@@ -833,6 +837,8 @@ void CL_RmlRendererLost( void )
 	rml_test_shown = qfalse;
 	rml_connect = nullptr;
 	rml_connect_tried = qfalse;
+	rml_loading = nullptr;
+	rml_loading_tried = qfalse;
 	CL_RmlForgetLaterDocuments();
 
 	// The pause is not ours any more either. Left set, a renderer restart with a
@@ -1270,6 +1276,7 @@ static void CL_RmlCheckLanguageReload( void )
 	}
 	rml_lastLangGen = gen;
 	CL_RmlLocaliseTree( rml_connect );
+	CL_RmlLocaliseTree( rml_loading );
 	CL_RmlLocaliseTree( rml_console );
 	CL_RmlLocaliseTree( rml_inspector );
 	CL_RmlLocaliseTree( rml_menu );
@@ -1481,6 +1488,7 @@ qboolean CL_RmlHotReloadStyle( const char *vfsPath )
 		rml_inspector,
 		rml_console,
 		rml_connect,
+		rml_loading,
 	};
 
 	int reloaded = 0;
@@ -1516,6 +1524,9 @@ qboolean CL_RmlHotReloadDocument( const char *vfsPath )
 	}
 	if ( !Q_stricmp( vfsPath, "rml/connect.rml" ) ) {
 		rml_connect_tried = qfalse;
+	}
+	if ( !Q_stricmp( vfsPath, "rml/loading.rml" ) ) {
+		rml_loading_tried = qfalse;
 	}
 	if ( !Q_stricmp( vfsPath, "rml/hud.rml" ) ) {
 		rml_hud_tried = qfalse;
@@ -1633,6 +1644,18 @@ qboolean CL_RmlHotReloadDocument( const char *vfsPath )
 		++reloaded;
 	}
 
+	if ( rml_loading && !Q_stricmp( rml_loading->GetSourceURL().c_str(), vfsPath ) ) {
+		Rml::ElementDocument *next = CL_RmlLoadCandidateDoc( vfsPath );
+		if ( !next ) {
+			return qfalse;
+		}
+		rml_loading->Close();
+		rml_loading = next;
+		CL_RmlLocaliseTree( rml_loading );
+		rml_loading->Show();
+		++reloaded;
+	}
+
 	if ( reloaded > 0 ) {
 		rml_context->Update();
 		Com_Printf( "HotReload: reloaded RmlUi document '%s'\n", vfsPath );
@@ -1673,6 +1696,8 @@ qboolean CL_RmlHotReloadDocument( const char * ) { return qfalse; }
 void CL_RmlReleaseTextures( void ) {}
 qboolean CL_RmlConnect( void ) { return qfalse; }
 void CL_RmlConnectDone( void ) {}
+qboolean CL_RmlLoading( void ) { return qfalse; }
+void CL_RmlLoadingDone( void ) {}
 qboolean CL_RmlSetSubtitle( const char *, const char *, qboolean ) { return qfalse; }
 
 // Says so, rather than saying nothing.

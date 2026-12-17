@@ -2303,9 +2303,8 @@ void CG_DrawActive( stereoFrame_t stereoView ) {
 	float		separation;
 	vec3_t		baseOrg;
 
-	// optionally draw the info screen instead
+	// UI-101: client RmlUi renders the loading screen while waiting for snapshot.
 	if ( !cg.snap ) {
-		CG_DrawInformation();
 		return;
 	}
 

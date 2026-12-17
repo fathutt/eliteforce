@@ -96,6 +96,10 @@ qboolean CL_RmlConnect( void );
 qboolean CL_RmlIsFullscreen( void );
 void CL_RmlConnectDone( void );
 
+// Level loading screen (UI-101, replaces cg_info.cpp).
+qboolean CL_RmlLoading( void );
+void CL_RmlLoadingDone( void );
+
 // Subtitle overlay (UI-08): sets or clears the RmlUi subtitle document.
 // Returns qtrue when RmlUi handled the subtitle; qfalse falls back to legacy captions.
 qboolean CL_RmlSetSubtitle( const char *speaker, const char *text, qboolean inCamera );

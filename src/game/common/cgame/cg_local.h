@@ -514,7 +514,6 @@ Ghoul2 Insert End
 // MAX_SHOWPOWERS and MAX_DPSHOWPOWERS are runtime counts from sim/game_defs.h.
 extern const int *showPowers;
 extern const char **showPowersName;
-extern int force_icons[NUM_FORCE_POWERS];
 
 //==============================================================================
 
@@ -898,11 +897,6 @@ void CG_TestLine( vec3_t start, vec3_t end, int64_t time, unsigned int color, in
 // cg_snapshot.c
 //
 void CG_ProcessSnapshots( void );
-
-//
-// cg_info.c
-//
-void CG_DrawInformation( void );
 
 //
 // cg_scoreboard.c

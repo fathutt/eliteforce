@@ -2010,10 +2010,8 @@ void CG_DrawActiveFrame( int64_t serverTime, stereoFrame_t stereoView ) {
 	// update cvars
 	CG_UpdateCvars();
 
-	// if we are only updating the screen as a loading
-	// pacifier, don't even try to read snapshots
+	// UI-101: client RmlUi renders the loading screen during level load.
 	if ( cg.infoScreenText[0] != 0 ) {
-		CG_DrawInformation();
 		return;
 	}
 

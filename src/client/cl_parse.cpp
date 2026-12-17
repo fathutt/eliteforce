@@ -108,6 +108,8 @@ void CL_ReceiveGamestate( const df3LocalGamestate_t &gs ) {
 	CL_SetConnectProgress( "" );
 	CL_SetConnectMessage( "" );
 	CL_RmlConnectDone();
+	Cvar_Set( "cl_loadStage", "0" );
+	Cvar_Set( "cl_loadText", "" );
 
 	// wipe local client state
 	CL_ClearState();

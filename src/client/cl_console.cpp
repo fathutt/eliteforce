@@ -37,124 +37,24 @@ console_t	con;
 
 cvar_t		*con_conspeed;
 cvar_t		*con_notifytime;
-cvar_t		*con_opacity; // background alpha multiplier
 cvar_t		*con_autoclear;
 cvar_t		*con_height;
-cvar_t		*con_scale;
 cvar_t		*con_timestamps;
 
-#define	DEFAULT_CONSOLE_WIDTH	78
+#define	DEFAULT_CONSOLE_WIDTH	120
 
 #define CON_BLANK_CHAR			' '
-#define CON_SCROLL_L_CHAR		'$'
-#define CON_SCROLL_R_CHAR		'$'
 #define CON_TIMESTAMP_LEN		11 // "[13:37:00] "
-#define CON_MIN_WIDTH			20
-
 
 static const conChar_t CON_WRAP = { { '\\', ColorIndex(COLOR_GREY) } };
 static const conChar_t CON_BLANK = { { CON_BLANK_CHAR, ColorIndex(COLOR_WHITE) } };
-
-// PROPORTIONAL METRICS
-
-// The font system speaks in 640x480 virtual pixels. The console's own layout
-// is in real ones, because that is what it has always been and what con_scale
-// scales. These convert.
-static float Con_ToVirtualX( float x ) { return x * con.xadjust; }
-static float Con_ToVirtualY( float y ) { return y * con.yadjust; }
-
-/*
-================
-Con_UpdateFontMetrics
-
-The scale that makes the font as tall as a console row, and the width a line of
-text has to live in. Both change with the resolution and with con_scale, so
-this runs from Con_CheckResize.
-================
-*/
-// The console prints long before the renderer exists - it is where the messages
-// about starting the renderer go. Until it does, there is nothing to ask how
-// wide a letter is, and the fixed width the console used to be built on is the
-// answer. Nothing measured in that state is cached, so the first real
-// measurement replaces it rather than living on as a guess.
-static qboolean Con_FontReady( void )
-{
-	return (qboolean)( cls.rendererStarted && re.Font_HeightPixels != nullptr
-		&& re.Font_StrLenPixels != nullptr );
-}
-
-static void Con_UpdateFontMetrics( void )
-{
-	const int font = cls.consoleFont;
-
-	if ( !Con_FontReady() ) {
-		con.fontScale = 1.0f;
-		con.lineHeight = (float)con.charHeight;
-		con.textWidth = Con_ToVirtualX( (float)( con.linewidth * con.charWidth ) );
-		con.advanceFont = -1;
-		return;
-	}
-
-	const float rowHeight = Con_ToVirtualY( (float)con.charHeight );
-	const int unscaled = re.Font_HeightPixels( font, 1.0f );
-
-	con.fontScale = ( unscaled > 0 ) ? rowHeight / (float)unscaled : 1.0f;
-	con.lineHeight = (float)con.charHeight;
-
-	// Two characters of indent on the left, one of margin on the right: the
-	// same room the grid left, so the console keeps its shape.
-	con.textWidth = Con_ToVirtualX( (float)( cls.glconfig.vidWidth - 3 * con.charWidth ) );
-
-	if ( con.advanceFont != font || con.advanceScale != con.fontScale ) {
-		con.advanceFont = font;
-		con.advanceScale = con.fontScale;
-		memset( con.advance, 0, sizeof( con.advance ) );
-	}
-}
-
-/*
-================
-Con_Advance
-
-How far the pen moves for one character, in virtual pixels.
-================
-*/
-static float Con_Advance( unsigned int cp )
-{
-	if ( !Con_FontReady() ) {
-		return Con_ToVirtualX( (float)con.charWidth );
-	}
-
-	// The cache covers the first 256 code points, which is what a console is
-	// almost entirely made of. Above that the width is asked for each time -
-	// rare enough that a second cache would cost more than it saves.
-	const qboolean cached = (qboolean)( cp < ARRAY_LEN( con.advance ) );
-	if ( cached && con.advance[cp] != 0.0f ) {
-		return con.advance[cp];
-	}
-
-	char encoded[5];
-	Q_UTF8Encode( encoded, cp );
-	float width = (float)re.Font_StrLenPixels( encoded, con.advanceFont, con.advanceScale );
-
-	// A glyph the font has nothing for still has to move the pen, or a run of
-	// them would pile up in one place and never wrap.
-	if ( width <= 0.0f ) {
-		width = Con_ToVirtualX( (float)con.charWidth );
-	}
-	if ( cached ) {
-		con.advance[cp] = width;
-	}
-	return width;
-}
 
 /*
 ================
 Con_RowToString
 
 One row of cells as a string, with the colour changes put back as ^n codes so
-the whole row goes to the font in one call. Trailing blanks are dropped: they
-would cost advances and draw nothing.
+the whole row goes to RmlUi in one call. Trailing blanks are dropped.
 ================
 */
 static void Con_RowToString( const conChar_t *text, int count, char *out, int outSize )
@@ -177,9 +77,12 @@ static void Con_RowToString( const conChar_t *text, int count, char *out, int ou
 	out[len] = '\0';
 }
 
-vec4_t	console_color = {0.509f, 0.609f, 0.847f, 1.0f};
+// WHAT THE CONSOLE IS, FOR RMLUI TO DRAW (UI-100)
 
-// WHAT THE CONSOLE IS, FOR SOMEBODY ELSE TO DRAW
+qboolean Con_IsOpen( void )
+{
+	return con.open;
+}
 
 float Con_DisplayFrac( void )
 {
@@ -250,7 +153,7 @@ Con_ToggleConsole_f
 */
 void Con_ToggleConsole_f (void) {
 	// THE CONSOLE CLOSES, ALWAYS, and it did not always.
-	if ( !Cvar_CheatsOn() && !( Key_GetCatcher() & KEYCATCH_CONSOLE ) ) {
+	if ( !Cvar_CheatsOn() && !con.open ) {
 		Com_Printf( "the console is part of developer mode - turn it on in "
 			"Settings, or start with +set devMode 1\n" );
 		return;
@@ -261,7 +164,8 @@ void Con_ToggleConsole_f (void) {
 	g_consoleField.widthInChars = g_console_field_width;
 
 	Con_ClearNotify ();
-	Key_SetCatcher( Key_GetCatcher( ) ^ KEYCATCH_CONSOLE );
+	con.open = con.open ? qfalse : qtrue;
+	Key_ClearStates();
 }
 
 /*
@@ -418,27 +322,11 @@ void Con_Initialize(void)
 {
 	int	i;
 
-	VectorCopy4(colorWhite, con.color);
-	con.charWidth = SMALLCHAR_WIDTH;
-	con.charHeight = SMALLCHAR_HEIGHT;
 	con.linewidth = DEFAULT_CONSOLE_WIDTH;
 	con.rowwidth = CON_TIMESTAMP_LEN + con.linewidth + 1;
 	con.totallines = CON_TEXTSIZE / con.rowwidth;
 	con.current = con.totallines - 1;
 	con.display = con.current;
-	con.xadjust = 1.0f;
-	con.yadjust = 1.0f;
-
-	// Both of these have to be sane before the first CL_ConsolePrint, which
-	// happens long before Con_CheckResize ever runs: the console is where the
-	// messages about starting up go. Left at zero, every line wraps after one
-	// character, and the whole of the startup log ends up one letter per row -
-	// which is exactly what the first version of this did, and which is
-	// invisible on screen because by the time anyone looks the recent lines
-	// have been printed with a real width.
-	con.textWidth = (float)( con.linewidth * con.charWidth );
-	con.fontScale = 1.0f;
-	con.advanceFont = -1;
 	for(i=0; i<CON_TEXTSIZE; i++)
 	{
 		con.text[i] = CON_BLANK;
@@ -484,11 +372,9 @@ static void Con_Resize(int rowwidth)
 			int		oldline = ((con.current + oi) % oldtotallines) * oldrowwidth;
 			int		newline = (ni % con.totallines) * con.rowwidth;
 
-			// Store timestamp
 			for (i = 0; i < CON_TIMESTAMP_LEN; i++)
 				timestamp[i] = tbuf[oldline + i];
 
-			// Store whole line concatenating on CON_WRAP
 			for (i = 0; oi < oldtotallines; oi++)
 				{
 					oldline = ((con.current + oi) % oldtotallines) * oldrowwidth;
@@ -509,31 +395,17 @@ static void Con_Resize(int rowwidth)
 
 			oi++;
 
-			// Print stored line to a new text buffer, re-wrapping it. The old
-			// wrap points came from the old width and are gone; where the
-			// text breaks now is decided the same way it is decided when it
-			// is printed, by adding up advances.
 			for (i = 0; ; ni++) {
-				float used = 0.0f;
-
 				newline = (ni % con.totallines) * con.rowwidth;
 
-				// Print timestamp at the begining of each line
 				for (j = 0; j < CON_TIMESTAMP_LEN; j++)
 					con.text[newline + j] = timestamp[j];
 
 				for (j = CON_TIMESTAMP_LEN; j < con.rowwidth - 1 && i < lineLen; j++, i++) {
-					const float advance = Con_Advance( line[i].f.codePoint );
-					if ( con.textWidth > 0.0f && used + advance > con.textWidth
-							&& j > CON_TIMESTAMP_LEN ) {
-						break;
-					}
-					used += advance;
 					con.text[newline + j] = line[i];
 				}
 
 				if (i == lineLen) {
-					// Erase remaining chars in case newline wrapped
 					for (; j < con.rowwidth - 1; j++)
 						con.text[newline + j] = CON_BLANK;
 
@@ -547,7 +419,6 @@ static void Con_Resize(int rowwidth)
 
 	con.current = ni;
 
-	// Erase con.current line for next CL_ConsolePrint
 	int newline = (con.current % con.totallines) * con.rowwidth;
 	for (j = 0; j < con.rowwidth; j++)
 		con.text[newline + j] = CON_BLANK;
@@ -561,75 +432,21 @@ static void Con_Resize(int rowwidth)
 ================
 Con_CheckResize
 
-If the line width has changed, reformat the buffer.
+Ensure logical ring-buffer row width is initialized (RmlUi wraps in CSS).
 ================
 */
 void Con_CheckResize (void)
 {
-	int		charWidth, rowwidth, width;
-	float	scale;
-
-	assert(SMALLCHAR_HEIGHT >= SMALLCHAR_WIDTH);
-
-	scale = ((con_scale->value > 0.0f) ? con_scale->value : 1.0f);
-	charWidth = scale * SMALLCHAR_WIDTH;
-
-	if (charWidth < 1) {
-		charWidth = 1;
-		scale = (float)charWidth / SMALLCHAR_WIDTH;
+	if ( !con.initialized ) {
+		Con_Initialize();
 	}
-
-	width = (cls.glconfig.vidWidth / charWidth) - 2;
-
-	if (width < 20) {
-		width = 20;
-		charWidth = cls.glconfig.vidWidth / 22;
-		scale = (float)charWidth / SMALLCHAR_WIDTH;
-	}
-
-	if (charWidth < 1) {
-		Com_Error(ERR_FATAL, "Con_CheckResize: Window too small to draw a console");
-	}
-
-	rowwidth = width + 1 + (con_timestamps->integer ? 0 : CON_TIMESTAMP_LEN);
-
-	con.charWidth = charWidth;
-	con.charHeight = scale * SMALLCHAR_HEIGHT;
+	const int width = DEFAULT_CONSOLE_WIDTH;
+	const int rowwidth = width + 1 + CON_TIMESTAMP_LEN;
 	con.linewidth = width;
-	con.xadjust = ((float)SCREEN_WIDTH) / cls.glconfig.vidWidth;
-	con.yadjust = ((float)SCREEN_HEIGHT) / cls.glconfig.vidHeight;
+	g_consoleField.widthInChars = width - 1;
 
-	const float wasTextWidth = con.textWidth;
-	Con_UpdateFontMetrics();
-
-	// The input field still scrolls by characters, because field_t counts
-	// them. Sizing it by the widest glyph rather than an average one means it
-	// scrolls a little early on ordinary text and never runs off the edge on a
-	// line of W's - which is the failure worth avoiding of the two.
-	{
-		float widest = 1.0f;
-		for ( int ch = 33 ; ch < 127 ; ch++ ) {
-			const float advance = Con_Advance( (unsigned char)ch );
-			if ( advance > widest ) {
-				widest = advance;
-			}
-		}
-		int fits = (int)( con.textWidth / widest );
-		if ( fits < CON_MIN_WIDTH ) {
-			fits = CON_MIN_WIDTH;
-		}
-		g_consoleField.widthInChars = fits - 1;	// Command prompt
-	}
-
-	if (con.rowwidth != rowwidth)
-	{
-		Con_Resize(rowwidth);
-	}
-	else if (con.initialized && fabsf(con.textWidth - wasTextWidth) > 0.5f)
-	{
-		// Same number of cells, different number of pixels: the buffer is
-		// still the right shape but every wrap point in it is now wrong.
-		Con_Resize(rowwidth);
+	if ( con.rowwidth != rowwidth ) {
+		Con_Resize( rowwidth );
 	}
 }
 
@@ -658,15 +475,10 @@ void Con_Init (void) {
 		"how fast the console slides open and shut" );
 	Cvar_CheckRange (con_conspeed, 1.0f, 100.0f, qfalse);
 
-	con_opacity = Cvar_Get ("con_opacity", "0.8", CVAR_ARCHIVE_ND,
-		"how opaque the console's background is" );
 	con_autoclear = Cvar_Get ("con_autoclear", "1", CVAR_ARCHIVE_ND,
 		"clear what you had typed when the console is closed" );
 	con_height = Cvar_Get ("con_height", "0.5", CVAR_ARCHIVE_ND,
 		"how much of the screen the console covers when it is open, as a fraction" );
-
-	con_scale = Cvar_Get ("con_scale", "1", CVAR_ARCHIVE_ND,
-		"how large the console's text is, as a multiplier" );
 	con_timestamps = Cvar_Get ("con_timestamps", "0", CVAR_ARCHIVE_ND,
 		"put the time in front of every console line" );
 
@@ -718,7 +530,6 @@ void Con_Linefeed (void)
 		con.times[con.current % NUM_CON_TIMES] = cls.realtime;
 
 	con.x = 0;
-	con.xPixels = 0.0f;
 
 	if (con.display == con.current)
 		con.display++;
@@ -780,22 +591,12 @@ void CL_ConsolePrint( const char *txt) {
 			break;
 		case '\r':
 			con.x = 0;
-			con.xPixels = 0.0f;
 			break;
-		default:	// display character and advance
+		default:	// store character and wrap at fixed logical column width
 			{
 			y = con.current % con.totallines;
 
-			// Wrap on whichever comes first: the line is as wide as it may be
-			// drawn, or the row is out of cells. The first is what the reader
-			// sees; the second is what keeps this inside the buffer, and with
-			// a narrow font it is reached first surprisingly often.
-			const float advance = Con_Advance( c );
-			const qboolean tooWide = (qboolean)( con.textWidth > 0.0f
-				&& con.xPixels + advance > con.textWidth );
-			const qboolean tooMany = (qboolean)( con.x == con.rowwidth - CON_TIMESTAMP_LEN - 1 );
-
-			if ( ( tooWide && con.x > 0 ) || tooMany ) {
+			if ( con.x >= con.rowwidth - CON_TIMESTAMP_LEN - 1 ) {
 				con.text[y * con.rowwidth + CON_TIMESTAMP_LEN + con.x] = CON_WRAP;
 				Con_Linefeed();
 				y = con.current % con.totallines;
@@ -803,328 +604,15 @@ void CL_ConsolePrint( const char *txt) {
 
 			con.text[y * con.rowwidth + CON_TIMESTAMP_LEN + con.x].f = { c, color };
 			con.x++;
-			con.xPixels += advance;
 			break;
 			}
 		}
 	}
 
 
-	// mark time for transparent overlay
-
+	// mark time for notify tracking
 	if (con.current >= 0)
 		con.times[con.current % NUM_CON_TIMES] = cls.realtime;
-}
-
-
-/*
-==============================================================================
-
-DRAWING
-
-==============================================================================
-*/
-
-
-/*
-================
-Con_DrawInput
-
-Draw the editline after a ] prompt
-================
-*/
-void Con_DrawInput (void) {
-	int		y;
-
-	if ( cls.state != CA_DISCONNECTED && !(Key_GetCatcher( ) & KEYCATCH_CONSOLE ) ) {
-		return;
-	}
-
-	y = con.vislines - con.charHeight * 2;
-
-	const float vy = Con_ToVirtualY( (float)y );
-	const int font = cls.consoleFont;
-
-	// The prompt.
-	char prompt[2] = { CONSOLE_PROMPT_CHAR, '\0' };
-	re.Font_DrawString( (int)Con_ToVirtualX( (float)con.charWidth ), (int)vy, prompt,
-		con.color, font, -1, con.fontScale );
-
-	// What has been typed, from wherever the field has scrolled to.
-	int drawLen = g_consoleField.widthInChars - 1;
-	const int len = (int)strlen( g_consoleField.buffer );
-	int prestep = ( len <= drawLen ) ? 0 : g_consoleField.scroll;
-
-	if ( prestep + drawLen > len ) {
-		drawLen = len - prestep;
-	}
-	if ( drawLen < 0 ) {
-		drawLen = 0;
-	}
-
-	char text[MAX_EDIT_LINE];
-	Q_strncpyz( text, g_consoleField.buffer + prestep, drawLen + 1 );
-
-	const float vx = Con_ToVirtualX( (float)( 2 * con.charWidth ) );
-	re.Font_DrawString( (int)vx, (int)vy, text, con.color, font, -1, con.fontScale );
-
-	// And the cursor, at the width of everything left of it rather than at a
-	// multiple of a character width - there is no such multiple now.
-	if ( ( ( (int)( cls.realtime / DF3_USEC_PER_MSEC ) >> 8 ) & 1 ) == 0 ) {
-		char left[MAX_EDIT_LINE];
-		int cursor = g_consoleField.cursor - prestep;
-		if ( cursor < 0 ) {
-			cursor = 0;
-		}
-		if ( cursor > drawLen ) {
-			cursor = drawLen;
-		}
-		Q_strncpyz( left, text, cursor + 1 );
-
-		// The old cursor was glyph 10 or 11 of the character grid - a block and
-		// an overstrike block, which existed in that texture and exist in no
-		// font. In a font, 10 is a line feed, and drawing it moved the pen down
-		// a row instead of drawing anything.
-		const char *caret = kg.key_overstrikeMode ? "_" : "|";
-		re.Font_DrawString( (int)( vx + re.Font_StrLenPixels( left, font, con.fontScale ) ),
-			(int)vy, caret, con.color, font, -1, con.fontScale );
-	}
-
-	// Arrows saying the field has more to either side than is shown.
-	const char scrollChar[2] = { CON_SCROLL_L_CHAR, '\0' };
-	const float *grey = g_color_table[ColorIndex(COLOR_GREY)];
-
-	if ( g_consoleField.scroll > 0 ) {
-		re.Font_DrawString( 0, (int)vy, scrollChar, grey, font, -1, con.fontScale );
-	}
-
-	const int pos = Q_PrintStrLenTo( g_consoleField.buffer, g_consoleField.scroll, nullptr );
-	if ( pos + g_consoleField.widthInChars < Q_PrintStrlen( g_consoleField.buffer ) ) {
-		re.Font_DrawString( (int)Con_ToVirtualX( (float)( cls.glconfig.vidWidth - con.charWidth ) ),
-			(int)vy, scrollChar, grey, font, -1, con.fontScale );
-	}
-}
-
-
-/*
-================
-Con_DrawNotify
-
-Draws the last few lines of output transparently over the game top
-================
-*/
-void Con_DrawNotify (void)
-{
-	int		v;
-	conChar_t		*text;
-	int		i;
-	int64_t	time;
-
-	// ZERO SECONDS MEANS NONE, and it did not.
-	if ( con_notifytime->value <= 0.0f ) {
-		return;
-	}
-
-	const int font = cls.consoleFont;
-	const float vx = Con_ToVirtualX( (float)con.charWidth );
-
-	v = 0;
-	for (i= con.current-NUM_CON_TIMES+1 ; i<=con.current ; i++)
-	{
-		if (i < 0)
-			continue;
-		time = con.times[i % NUM_CON_TIMES];
-		if (time == 0)
-			continue;
-		time = cls.realtime - time;
-		if (time > (int64_t)(con_notifytime->value * (float)DF3_USEC_PER_SEC))
-			continue;
-		text = con.text + (i % con.totallines)*con.rowwidth;
-		int lineLimit = con.rowwidth;
-		if (con_timestamps->integer == 0 || con_timestamps->integer == 2) {
-			// don't show timestamps in the notify lines. This used to subtract
-			// from a limit declared outside the loop, so by the fourth row it
-			// was negative and the rest of the overlay drew nothing.
-			text += CON_TIMESTAMP_LEN;
-			lineLimit -= CON_TIMESTAMP_LEN;
-		}
-
-		// One call for the row. The colour changes ride along as ^n codes,
-		// which is what the font system reads anyway, so the run of quads it
-		// builds is the same run the per-cell loop used to build one at a time.
-		char line[MAX_STRING_CHARS];
-		Con_RowToString( text, lineLimit, line, sizeof( line ) );
-
-		re.Font_DrawString( (int)vx, (int)Con_ToVirtualY( (float)v ), line,
-			g_color_table[ColorIndex(COLOR_WHITE)], font, -1, con.fontScale );
-
-		v += con.charHeight;
-	}
-
-	re.SetColor( nullptr );
-}
-
-/*
-================
-Con_DrawSolidConsole
-
-Draws the console with the solid background
-================
-*/
-void Con_DrawSolidConsole( float frac )
-{
-	int				i, y;
-	int				rows;
-	conChar_t		*text;
-	int				row;
-	int				lines;
-
-	lines = cls.glconfig.vidHeight * frac;
-	if (lines <= 0)
-		return;
-
-	if (lines > cls.glconfig.vidHeight )
-		lines = cls.glconfig.vidHeight;
-
-	// draw the background
-	y = frac * SCREEN_HEIGHT - 2;
-	if ( y < 1 ) {
-		y = 0;
-	}
-	else {
-		// draw the background at full opacity only if fullscreen
-		if (frac < 1.0f)
-		{
-			vec4_t con_color;
-			MAKERGBA(con_color, 1.0f, 1.0f, 1.0f, Com_Clamp(0.0f, 1.0f, con_opacity->value));
-			re.SetColor(con_color);
-		}
-		else
-		{
-			re.SetColor(nullptr);
-		}
-		SCR_DrawPic( 0, 0, SCREEN_WIDTH, y, cls.consoleShader );
-	}
-
-	// draw the bottom bar and version number
-
-	re.SetColor( console_color );
-	re.DrawStretchPic( 0, y, SCREEN_WIDTH, 2, 0, 0, 0, 0, cls.whiteShader );
-
-	{
-		const float versionWidth = re.Font_StrLenPixels( JK_VERSION, cls.consoleFont, con.fontScale );
-		re.Font_DrawString(
-			(int)( Con_ToVirtualX( (float)( cls.glconfig.vidWidth - con.charWidth ) ) - versionWidth ),
-			(int)Con_ToVirtualY( (float)( lines - ( con.charHeight + con.charHeight / 2 ) ) ),
-			JK_VERSION, console_color, cls.consoleFont, -1, con.fontScale );
-	}
-
-	// draw the input prompt, user text, and cursor if desired
-	Con_DrawInput ();
-
-	// draw the text
-	con.vislines = lines;
-	rows = (lines-con.charHeight)/con.charHeight;		// rows of text to draw
-
-	y = lines - (con.charHeight*3);
-
-	// draw from the bottom up
-	if (con.display != con.current)
-	{
-	// draw arrows to show the buffer is backscrolled
-		char arrows[MAX_STRING_CHARS];
-		int n = 0;
-		for ( float used = 0.0f ; used < con.textWidth && n < (int)sizeof( arrows ) - 5 ; ) {
-			arrows[n++] = '^';
-			arrows[n++] = '^';		// the font system eats one of a pair
-			used += Con_Advance( '^' );
-			for ( int k = 0 ; k < 3 && used < con.textWidth ; k++ ) {
-				arrows[n++] = ' ';
-				used += Con_Advance( ' ' );
-			}
-		}
-		arrows[n] = '\0';
-
-		re.Font_DrawString( (int)Con_ToVirtualX( (float)con.charWidth ),
-			(int)Con_ToVirtualY( (float)y ), arrows, console_color,
-			cls.consoleFont, -1, con.fontScale );
-
-		y -= con.charHeight;
-		rows--;
-	}
-
-	row = con.display;
-
-	if ( con.x == 0 ) {
-		row--;
-	}
-
-	const int font = cls.consoleFont;
-	const float vx = Con_ToVirtualX( (float)con.charWidth );
-
-	for (i=0 ; i<rows ; i++, y -= con.charHeight, row--)
-	{
-		if (row < 0)
-			break;
-		if (con.current - row >= con.totallines) {
-			// past scrollback wrap point
-			continue;
-		}
-
-		text = con.text + (row % con.totallines)*con.rowwidth;
-		int count = con.rowwidth;
-		if (!con_timestamps->integer) {
-			text += CON_TIMESTAMP_LEN;
-			count -= CON_TIMESTAMP_LEN;
-		}
-
-		// One call for the row. The colour changes ride along as ^n codes,
-		// which is what the font system reads anyway, so it builds the same run
-		// of quads the per-cell loop used to build one at a time.
-		char line[MAX_STRING_CHARS];
-		Con_RowToString( text, count, line, sizeof( line ) );
-
-		re.Font_DrawString( (int)vx, (int)Con_ToVirtualY( (float)y ), line,
-			g_color_table[ColorIndex(COLOR_WHITE)], font, -1, con.fontScale );
-	}
-
-	re.SetColor( nullptr );
-}
-
-
-
-/*
-==================
-Con_DrawConsole
-==================
-*/
-void Con_DrawConsole( void ) {
-	// check for console width changes from a vid mode change
-	Con_CheckResize ();
-
-	// THE PANEL DREW IT, if there is one.
-	if ( CL_RmlConsoleShown() ) {
-		if ( !con.displayFrac && cls.state == CA_ACTIVE ) {
-			Con_DrawNotify();
-		}
-		return;
-	}
-
-	// IF DISCONNECTED AND THERE IS NO SCREEN, render the console full screen.
-	if ( cls.state == CA_DISCONNECTED
-			&& ( !cl_rmlMenu || !cl_rmlMenu->string[0] ) ) {
-		Con_DrawSolidConsole( 1.0 );
-		return;
-	}
-
-	if ( con.displayFrac ) {
-		Con_DrawSolidConsole( con.displayFrac );
-	} else {
-		// draw notify lines
-		if ( cls.state == CA_ACTIVE ) {
-			Con_DrawNotify ();
-		}
-	}
 }
 
 //================================================================
@@ -1133,12 +621,15 @@ void Con_DrawConsole( void ) {
 ==================
 Con_RunConsole
 
-Scroll it up or down
+Scroll it up or down (rendered by RmlUi rml/console.rml, UI-100).
 ==================
 */
 void Con_RunConsole (void) {
+	if ( !con.initialized ) {
+		Con_CheckResize();
+	}
 	// decide on the destination height of the console
-	if ( Key_GetCatcher( ) & KEYCATCH_CONSOLE )
+	if ( con.open )
 		con.finalFrac = con_height->value;
 	else
 		con.finalFrac = 0;				// none visible
@@ -1190,7 +681,10 @@ void Con_Bottom( void ) {
 void Con_Close( void ) {
 	Field_Clear( &g_consoleField );
 	Con_ClearNotify ();
-	Key_SetCatcher( Key_GetCatcher( ) & ~KEYCATCH_CONSOLE );
+	if ( con.open ) {
+		con.open = qfalse;
+		Key_ClearStates();
+	}
 	con.finalFrac = 0;				// none visible
 	con.displayFrac = 0;
 }

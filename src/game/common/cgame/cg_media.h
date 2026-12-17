@@ -103,9 +103,6 @@ typedef struct {
 	qhandle_t	smallnumberShaders[11];
 	qhandle_t	chunkyNumberShaders[11];
 
-	qhandle_t	loadTick;
-	qhandle_t	loadTickCap;
-
 	//			HUD artwork
 	int			currentBackground;
 	qhandle_t	weaponbox;
@@ -230,8 +227,6 @@ typedef struct {
 
 	qhandle_t	batteryChargeShader;
 	qhandle_t	useableHint;
-
-	qhandle_t	levelLoad;
 
 	//new stuff for Jedi Academy
 	qhandle_t	rageRecShader;

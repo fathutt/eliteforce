@@ -48,7 +48,6 @@ static const char *Sys_EventName( sysEventType_t evType ) {
 		"SE_KEY",
 		"SE_CHAR",
 		"SE_MOUSE",
-		"SE_JOYSTICK_AXIS",
 		"SE_CONSOLE"
 	};
 

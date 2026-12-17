@@ -630,8 +630,6 @@ const char *CL_MouseOwnerName( void );
 
 void CL_MouseEvent( int dx, int dy, int64_t time );
 
-void CL_JoystickEvent( int axis, int value, int64_t time );
-
 void CL_ProcessLocalMessage( const df3SvToClMsg_t &msg );
 
 void CL_ConsolePrint( const char *text );
