@@ -509,7 +509,7 @@ static void Q3_TaskIDSet( gentity_t *ent, taskID_t taskType, int taskID )
 	}
 
 	//Might be stomping an old task, so complete and clear previous task if there was one
-	Q3_TaskIDComplete( ent, taskType );
+	G_TaskIDComplete( ent, taskType );
 
 	ent->taskID[taskType] = taskID;
 }
@@ -571,17 +571,17 @@ WARNING: Clearing a taskID will make that task never finish unless you intend to
 			return the same taskID from somewhere else.
 -------------------------
 */
-void Q3_TaskIDClear( int *taskID )
+void G_TaskIDClear( int *taskID )
 {
 	*taskID = -1;
 }
 
 /*
 -------------------------
-qboolean Q3_TaskIDPending( gentity_t *ent, taskID_t taskType )
+qboolean G_TaskIDPending( gentity_t *ent, taskID_t taskType )
 -------------------------
 */
-qboolean Q3_TaskIDPending( gentity_t *ent, taskID_t taskType )
+qboolean G_TaskIDPending( gentity_t *ent, taskID_t taskType )
 {
 	if ( ent->m_iIcarusID == df3::script::kInvalidVmId )
 	{
@@ -603,17 +603,17 @@ qboolean Q3_TaskIDPending( gentity_t *ent, taskID_t taskType )
 
 /*
 -------------------------
-void Q3_TaskIDComplete( gentity_t *ent, taskID_t taskType )
+void G_TaskIDComplete( gentity_t *ent, taskID_t taskType )
 -------------------------
 */
-void Q3_TaskIDComplete( gentity_t *ent, taskID_t taskType )
+void G_TaskIDComplete( gentity_t *ent, taskID_t taskType )
 {
 	if ( taskType < TID_CHAN_VOICE || taskType >= NUM_TIDS )
 	{
 		return;
 	}
 
-	if ( ent->m_iIcarusID != df3::script::kInvalidVmId && Q3_TaskIDPending( ent, taskType ) )
+	if ( ent->m_iIcarusID != df3::script::kInvalidVmId && G_TaskIDPending( ent, taskType ) )
 	{//Complete it
 		if ( df3::script::Vm *vm = df3::script::GetVm( false ) )
 			vm->CompleteTask( ent->m_iIcarusID, ent->taskID[taskType] );
@@ -624,12 +624,12 @@ void Q3_TaskIDComplete( gentity_t *ent, taskID_t taskType )
 		{
 			if ( ent->taskID[tid] == clearTask )
 			{
-				Q3_TaskIDClear( &ent->taskID[tid] );
+				G_TaskIDClear( &ent->taskID[tid] );
 			}
 		}
 
 		//clear it - should be cleared in for loop above
-		//Q3_TaskIDClear( &ent->taskID[taskType] );
+		//G_TaskIDClear( &ent->taskID[taskType] );
 	}
 	//otherwise, wasn't waiting for a task to complete anyway
 }
@@ -1076,7 +1076,7 @@ void MoveOwner( gentity_t *self )
 	{
 		G_SetOrigin( self->owner, self->currentOrigin );
 		gi.linkentity( self->owner );
-		Q3_TaskIDComplete( self->owner, TID_MOVE_NAV );
+		G_TaskIDComplete( self->owner, TID_MOVE_NAV );
 	}
 }
 
@@ -1274,7 +1274,7 @@ extern void misc_model_breakable_gravity_init( gentity_t *ent, qboolean dropToFl
 void moverCallback( gentity_t *ent )
 {
 	//complete the task
-	Q3_TaskIDComplete( ent, TID_MOVE_NAV );
+	G_TaskIDComplete( ent, TID_MOVE_NAV );
 
 	// play sound
 	ent->s.loopSound = 0;//stop looping sound
@@ -1318,7 +1318,7 @@ Utility function
 void anglerCallback( gentity_t *ent )
 {
 	//Complete the task
-	Q3_TaskIDComplete( ent, TID_ANGLE_FACE );
+	G_TaskIDComplete( ent, TID_ANGLE_FACE );
 
 	// play sound
 	ent->s.loopSound = 0;//stop looping sound
@@ -1832,7 +1832,7 @@ static qboolean Q3_SetNavGoal( int entID, const char *name )
 		|| Q_stricmp( "NULL", name) == 0 )
 	{
 		ent->NPC->goalEntity = NULL;
-		Q3_TaskIDComplete( ent, TID_MOVE_NAV );
+		G_TaskIDComplete( ent, TID_MOVE_NAV );
 		return qfalse;
 	}
 	else
@@ -2809,7 +2809,7 @@ Q3_GetTimeScale
 // NEEDED???
 /*static DWORD Q3_GetTimeScale( void )
 {
-	//return	Q3_TIME_SCALE;
+	//return	DF3_TIME_SCALE;
 	return g_timescale->value;
 }*/
 
@@ -3094,7 +3094,7 @@ void Q3_SetICARUSFreeze( int entID, const char *name, qboolean freeze )
 
 /*
 ============
-Q3_SetViewEntity
+G_SetViewEntity
   Description	:
   Return type	: static void
   Argument		: int entID
@@ -3103,26 +3103,26 @@ Q3_SetViewEntity
 */
 extern qboolean G_ClearViewEntity( gentity_t *ent );
 extern void G_SetViewEntity( gentity_t *self, gentity_t *viewEntity );
-void Q3_SetViewEntity(int entID, const char *name)
+void G_SetViewEntity(int entID, const char *name)
 {
 	gentity_t	*self  = &g_entities[entID];
 	gentity_t	*viewtarget = G_Find( NULL, FOFS(targetname), (char *) name);
 
 	if ( entID != 0 )
 	{//only valid on player
-		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetViewEntity: only valid on player, not %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "G_SetViewEntity: only valid on player, not %d\n", entID);
 		return;
 	}
 
 	if ( !self )
 	{
-		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetViewEntity: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "G_SetViewEntity: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( !self->client )
 	{
-		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetViewEntity: '%s' is not a player!\n", self->targetname );
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "G_SetViewEntity: '%s' is not a player!\n", self->targetname );
 		return;
 	}
 
@@ -3134,7 +3134,7 @@ void Q3_SetViewEntity(int entID, const char *name)
 
 	if ( viewtarget == NULL )
 	{
-		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetViewEntity: can't find ViewEntity: '%s'\n", name );
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "G_SetViewEntity: can't find ViewEntity: '%s'\n", name );
 		return;
 	}
 
@@ -4015,7 +4015,7 @@ static void Q3_GiveSecurityKey( int entID, char *keyname )
 
 /*
 ============
-Q3_SetParm
+G_SetParm
   Description	:
   Return type	: void
   Argument		: int entID
@@ -4023,14 +4023,14 @@ Q3_SetParm
   Argument		: const char *parmValue
 ============
 */
-void Q3_SetParm (int entID, int parmNum, const char *parmValue)
+void G_SetParm (int entID, int parmNum, const char *parmValue)
 {
 	gentity_t	*ent = &g_entities[entID];
 	float		val;
 
 	if ( !ent )
 	{
-		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetParm: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "G_SetParm: invalid entID %d\n", entID);
 		return;
 	}
 
@@ -5575,7 +5575,7 @@ void SolidifyOwner( gentity_t *self )
 		{
 			self->owner->clipmask |= CONTENTS_BODY;
 		}
-		Q3_TaskIDComplete( self->owner, TID_RESIZE );
+		G_TaskIDComplete( self->owner, TID_RESIZE );
 	}
 }
 
@@ -6273,9 +6273,9 @@ void InflateOwner( gentity_t *self )
 		return;
 	}
 
-	if ( Q3_TaskIDPending( self->owner, TID_RESIZE ) )
+	if ( G_TaskIDPending( self->owner, TID_RESIZE ) )
 	{
-		Q3_TaskIDComplete( self->owner, TID_RESIZE );
+		G_TaskIDComplete( self->owner, TID_RESIZE );
 
 		VectorCopy( self->mins, self->owner->mins );
 		VectorCopy( self->maxs, self->owner->maxs );
@@ -7492,7 +7492,7 @@ void	CDf3GameInterface::Set( int taskID, int entID, const char *type_name, const
 	case SET_ANIM_UPPER:
 		if ( Q3_SetAnimUpper( entID, (char *) data ) )
 		{
-			Q3_TaskIDClear( &ent->taskID[TID_ANIM_BOTH] );//We only want to wait for the top
+			G_TaskIDClear( &ent->taskID[TID_ANIM_BOTH] );//We only want to wait for the top
 			Q3_TaskIDSet( ent, TID_ANIM_UPPER, taskID );
 			return;	//Don't call it back
 		}
@@ -7501,7 +7501,7 @@ void	CDf3GameInterface::Set( int taskID, int entID, const char *type_name, const
 	case SET_ANIM_LOWER:
 		if ( Q3_SetAnimLower( entID, (char *) data ) )
 		{
-			Q3_TaskIDClear( &ent->taskID[TID_ANIM_BOTH] );//We only want to wait for the bottom
+			G_TaskIDClear( &ent->taskID[TID_ANIM_BOTH] );//We only want to wait for the bottom
 			Q3_TaskIDSet( ent, TID_ANIM_LOWER, taskID );
 			return;	//Don't call it back
 		}
@@ -7542,7 +7542,7 @@ void	CDf3GameInterface::Set( int taskID, int entID, const char *type_name, const
 	case SET_ANIM_HOLDTIME_LOWER:
 		int_data = atoi((char *) data);
 		Q3_SetAnimHoldTime( entID, int_data, qtrue );
-		Q3_TaskIDClear( &ent->taskID[TID_ANIM_BOTH] );//We only want to wait for the bottom
+		G_TaskIDClear( &ent->taskID[TID_ANIM_BOTH] );//We only want to wait for the bottom
 		Q3_TaskIDSet( ent, TID_ANIM_LOWER, taskID );
 		return;	//Don't call it back
 		break;
@@ -7550,7 +7550,7 @@ void	CDf3GameInterface::Set( int taskID, int entID, const char *type_name, const
 	case SET_ANIM_HOLDTIME_UPPER:
 		int_data = atoi((char *) data);
 		Q3_SetAnimHoldTime( entID, int_data, qfalse );
-		Q3_TaskIDClear( &ent->taskID[TID_ANIM_BOTH] );//We only want to wait for the top
+		G_TaskIDClear( &ent->taskID[TID_ANIM_BOTH] );//We only want to wait for the top
 		Q3_TaskIDSet( ent, TID_ANIM_UPPER, taskID );
 		return;	//Don't call it back
 		break;
@@ -7636,7 +7636,7 @@ void	CDf3GameInterface::Set( int taskID, int entID, const char *type_name, const
 		break;
 
 	case SET_VIEWENTITY:
-		Q3_SetViewEntity( entID, (char *) data );
+		G_SetViewEntity( entID, (char *) data );
 		break;
 
 	case SET_LOOPSOUND:
@@ -7863,7 +7863,7 @@ void	CDf3GameInterface::Set( int taskID, int entID, const char *type_name, const
 	case SET_PARM14:
 	case SET_PARM15:
 	case SET_PARM16:
-		Q3_SetParm( entID, (toSet-SET_PARM1), (char *) data );
+		G_SetParm( entID, (toSet-SET_PARM1), (char *) data );
 		break;
 
 	case SET_SPAWNSCRIPT:

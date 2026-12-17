@@ -39,7 +39,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #define	SLOWDOWN_DIST	128.0f
 #define	MIN_NPC_SPEED	16.0f
 
-extern qboolean Q3_TaskIDPending( gentity_t *ent, taskID_t taskType );
+extern qboolean G_TaskIDPending( gentity_t *ent, taskID_t taskType );
 extern void TryUse( gentity_t *ent );
 extern void ChangeWeapon( gentity_t *ent, int newWeapon );
 extern void ScoreBoardReset(void);

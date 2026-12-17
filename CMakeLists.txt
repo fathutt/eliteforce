@@ -298,18 +298,8 @@ endif()
 #=============================================================================
 set(Engine "df3.${Architecture}")
 set(JAGame "jagame${Architecture}")
-set(RDVulkanRenderer "rdsp-vulkan_${Architecture}")
-set(MPEngine "openjk.${Architecture}")
-set(MPDed "openjkded.${Architecture}")
-set(MPGame "jampgame${Architecture}")
-set(MPCGame "cgame${Architecture}")
-set(MPUI "ui${Architecture}")
-set(MPRend2 "rd-rend2_${Architecture}")
+set(RDVulkanRenderer "rd-vulkan_${Architecture}")
 set(JOGame "jogame${Architecture}")
-set(AssetsPk3 "openjk-${Architecture}.pk3")
-# Library names
-set(MPBotLib "botlib")
-set(SharedLib "shared")
 
 #=============================================================================
 #

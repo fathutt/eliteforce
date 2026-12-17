@@ -70,11 +70,11 @@ PATTERNS = [
 # of /root/c35.log; the second is ordinary build noise that MUST stay green,
 # because a check that reddens on everything is not a check either.
 BAD_LINES = [
-    "bfd plugin: src/render/vulkan/CMakeFiles/rdsp-vulkan_x86_64.dir/"
+    "bfd plugin: src/render/vulkan/CMakeFiles/rd-vulkan_x86_64.dir/"
     "tr_shader.cpp.o: ELF section name out of range",
-    "/usr/bin/ar: warning: src/render/vulkan/CMakeFiles/rdsp-vulkan_x86_64.dir/"
+    "/usr/bin/ar: warning: src/render/vulkan/CMakeFiles/rd-vulkan_x86_64.dir/"
     "tr_shader.cpp.o has a corrupt string table index",
-    "/usr/bin/ranlib: warning: src/render/vulkan/librdsp-vulkan_x86_64.a"
+    "/usr/bin/ranlib: warning: src/render/vulkan/librd-vulkan_x86_64.a"
     "(tr_shader.cpp.o) has a corrupt string table index",
     "/root/jkx/src/game/ja/icarus/blockstream.h:1:1: "
     "warning: null character(s) ignored",
@@ -85,7 +85,7 @@ GOOD_LINES = [
     "jogamex86_64.dir/g_mover.cpp.o",
     "/root/jkx/src/game/jo/game/g_combat.cpp:1712:17: warning: this statement "
     "may fall through [-Wimplicit-fallthrough=]",
-    "/usr/bin/ld: src/render/vulkan/librdsp-vulkan_x86_64.a(tr_cache.cpp.o): "
+    "/usr/bin/ld: src/render/vulkan/librd-vulkan_x86_64.a(tr_cache.cpp.o): "
     "warning: relocation against `lightmapsNone' in read-only section `.text'",
     "/usr/bin/ld: warning: creating DT_TEXTREL in a PIE",
     "/root/jkx/src/game/jo/game/g_nav.cpp:287:105: warning: the address of "

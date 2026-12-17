@@ -986,9 +986,9 @@ void Game_NavFleeSteer( bool hasEscapePoint, bool &reachedEscapePoint, bool enem
 	if ( hasEscapePoint && NPCInfo->goalEntity &&
 		 Game_NavReachedGoal( NPC, NPCInfo->goalEntity, (int)NPCInfo->goalRadius, qfalse ) )
 	{
-		if ( Q3_TaskIDPending( NPC, TID_MOVE_NAV ) )
+		if ( G_TaskIDPending( NPC, TID_MOVE_NAV ) )
 		{
-			Q3_TaskIDComplete( NPC, TID_MOVE_NAV );
+			G_TaskIDComplete( NPC, TID_MOVE_NAV );
 		}
 		reachedEscapePoint = true;
 	}

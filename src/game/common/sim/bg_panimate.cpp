@@ -4400,18 +4400,18 @@ void PM_SetLegsAnimTimer( gentity_t *ent, int64_t *legsAnimTimer, int64_t time )
 		*legsAnimTimer = 0;
 	}
 
-	if ( !*legsAnimTimer && ent && Q3_TaskIDPending( ent, TID_ANIM_LOWER ) )
+	if ( !*legsAnimTimer && ent && G_TaskIDPending( ent, TID_ANIM_LOWER ) )
 	{//Waiting for legsAnimTimer to complete, and it just got set to zero
-		if ( !Q3_TaskIDPending( ent, TID_ANIM_BOTH) )
+		if ( !G_TaskIDPending( ent, TID_ANIM_BOTH) )
 		{//Not waiting for top
-			Q3_TaskIDComplete( ent, TID_ANIM_LOWER );
+			G_TaskIDComplete( ent, TID_ANIM_LOWER );
 		}
 		else
 		{//Waiting for both to finish before complete
-			Q3_TaskIDClear( &ent->taskID[TID_ANIM_LOWER] );//Bottom is done, regardless
-			if ( !Q3_TaskIDPending( ent, TID_ANIM_UPPER) )
+			G_TaskIDClear( &ent->taskID[TID_ANIM_LOWER] );//Bottom is done, regardless
+			if ( !G_TaskIDPending( ent, TID_ANIM_UPPER) )
 			{//top is done and we're done
-				Q3_TaskIDComplete( ent, TID_ANIM_BOTH );
+				G_TaskIDComplete( ent, TID_ANIM_BOTH );
 			}
 		}
 	}
@@ -4432,18 +4432,18 @@ void PM_SetTorsoAnimTimer( gentity_t *ent, int64_t *torsoAnimTimer, int64_t time
 		*torsoAnimTimer = 0;
 	}
 
-	if ( !*torsoAnimTimer && ent && Q3_TaskIDPending( ent, TID_ANIM_UPPER ) )
+	if ( !*torsoAnimTimer && ent && G_TaskIDPending( ent, TID_ANIM_UPPER ) )
 	{//Waiting for torsoAnimTimer to complete, and it just got set to zero
-		if ( !Q3_TaskIDPending( ent, TID_ANIM_BOTH) )
+		if ( !G_TaskIDPending( ent, TID_ANIM_BOTH) )
 		{//Not waiting for bottom
-			Q3_TaskIDComplete( ent, TID_ANIM_UPPER );
+			G_TaskIDComplete( ent, TID_ANIM_UPPER );
 		}
 		else
 		{//Waiting for both to finish before complete
-			Q3_TaskIDClear( &ent->taskID[TID_ANIM_UPPER] );//Top is done, regardless
-			if ( !Q3_TaskIDPending( ent, TID_ANIM_LOWER) )
+			G_TaskIDClear( &ent->taskID[TID_ANIM_UPPER] );//Top is done, regardless
+			if ( !G_TaskIDPending( ent, TID_ANIM_LOWER) )
 			{//lower is done and we're done
-				Q3_TaskIDComplete( ent, TID_ANIM_BOTH );
+				G_TaskIDComplete( ent, TID_ANIM_BOTH );
 			}
 		}
 	}

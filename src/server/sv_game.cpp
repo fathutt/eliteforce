@@ -1008,7 +1008,7 @@ void SV_InitGameProgs (void) {
 	}
 
 	if ( !gameLibrary ) {
-		gameLibrary = Sys_LoadSPGameDll( gamename, &loadedGetGameAPI );
+		gameLibrary = Sys_LoadGameDll( gamename, &loadedGetGameAPI );
 		if ( !gameLibrary )
 			Com_Error( ERR_DROP, "Failed to load %s library", gamename );
 		Q_strncpyz( loadedGameName, gamename, sizeof( loadedGameName ) );

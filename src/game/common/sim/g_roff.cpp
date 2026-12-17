@@ -95,7 +95,7 @@ void G_ResetRoffs( void )
 	g_bCollidableRoffs = qfalse;
 }
 
-extern void	Q3_TaskIDComplete( gentity_t *ent, taskID_t taskType );
+extern void	G_TaskIDComplete( gentity_t *ent, taskID_t taskType );
 
 
 static void G_RoffNotetrackCallback( gentity_t *ent, const char *notetrack)
@@ -620,7 +620,7 @@ int G_LoadRoff( const char *fileName )
 	// Try DF3 data/ layout ("script/<name>.dfo"), then fallback ("scripts/<name>.dfo").
 	const char *candidates[2];
 	char altPath[MAX_QPATH];
-	Com_sprintf( altPath, "%s/%s.dfo", Q3_SCRIPT_DIR, stem.c_str() );
+	Com_sprintf( altPath, "%s/%s.dfo", DF3_SCRIPT_DIR, stem.c_str() );
 	candidates[0] = key;
 	candidates[1] = altPath;
 
@@ -813,7 +813,7 @@ void G_Roff( gentity_t *ent )
 		ent->next_roff_time = 0;
 		VectorClear( ent->s.pos.trDelta );
 		VectorClear( ent->s.apos.trDelta );
-		Q3_TaskIDComplete( ent, TID_MOVE_NAV );
+		G_TaskIDComplete( ent, TID_MOVE_NAV );
 		return;
 	}
 

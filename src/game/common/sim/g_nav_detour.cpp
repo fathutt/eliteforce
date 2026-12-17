@@ -22,7 +22,7 @@ namespace df3::nav
 namespace
 {
 
-constexpr int kInfiniteCost = 16777216; // matches Q3_INFINITE
+constexpr int kInfiniteCost = 16777216; // matches DF3_INFINITE
 
 float Dist3(const float a[3], const float b[3])
 {

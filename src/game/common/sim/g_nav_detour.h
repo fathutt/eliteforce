@@ -65,7 +65,7 @@ public:
 
 	bool AreConnected(const float aZ[3], const float bZ[3]) const;
 
-	// Estimated path distance in world units between two poly refs (or Q3_INFINITE).
+	// Estimated path distance in world units between two poly refs (or DF3_INFINITE).
 	int EstimatePathCost(dtPolyRef startRef, dtPolyRef goalRef) const;
 
 	bool SafePathExists(const float startZ[3],

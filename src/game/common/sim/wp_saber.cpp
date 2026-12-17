@@ -81,7 +81,7 @@ extern cvar_t	*debug_subdivision;
 
 extern qboolean WP_SaberBladeUseSecondBladeStyle( saberInfo_t *saber, int bladeNum );
 extern qboolean WP_SaberBladeDoTransitionDamage( saberInfo_t *saber, int bladeNum );
-extern qboolean Q3_TaskIDPending( gentity_t *ent, taskID_t taskType );
+extern qboolean G_TaskIDPending( gentity_t *ent, taskID_t taskType );
 extern qboolean		G_ClearViewEntity( gentity_t *ent );
 extern void			G_SetViewEntity( gentity_t *self, gentity_t *viewEntity );
 extern qboolean G_ControlledByPlayer( gentity_t *self );
@@ -1872,7 +1872,7 @@ qboolean WP_SabersIntersection( gentity_t *ent1, gentity_t *ent2, vec3_t interse
 	vec3_t	saberBaseNext1, saberTipNext1, saberPoint1;
 	vec3_t	saberBaseNext2, saberTipNext2, saberPoint2;
 	int		saberNum1, saberNum2, bladeNum1, bladeNum2;
-	float	lineSegLength, bestLineSegLength = Q3_INFINITE;
+	float	lineSegLength, bestLineSegLength = DF3_INFINITE;
 
 	if ( !ent1 || !ent2 )
 	{
@@ -13217,7 +13217,7 @@ static void WP_ForcePowerRun( gentity_t *self, forcePowers_t forcePower, usercmd
 	case FP_HEAL:
 		if ( self->client->ps.forceHealCount >= FP_MaxForceHeal(self) || self->health >= self->client->ps.stats[STAT_MAX_HEALTH] )
 		{//fully healed or used up all 25
-			if ( !Q3_TaskIDPending( self, TID_CHAN_VOICE ) )
+			if ( !G_TaskIDPending( self, TID_CHAN_VOICE ) )
 			{
 				int index = Q_irand( 1, 4 );
 				if ( self->s.number < MAX_CLIENTS )
@@ -13228,7 +13228,7 @@ static void WP_ForcePowerRun( gentity_t *self, forcePowers_t forcePower, usercmd
 				{
 					if ( self->NPC->blockedSpeechDebounceTime <= level.time )
 					{//enough time has passed since our last speech
-						if ( Q3_TaskIDPending( self, TID_CHAN_VOICE ) )
+						if ( G_TaskIDPending( self, TID_CHAN_VOICE ) )
 						{//not playing a scripted line
 							//say "Ahhh...."
 							if ( self->NPC->stats.sex == SEX_MALE

@@ -31,9 +31,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "sys_loadlib.h"
 #include "sys_public.h"
 #include "con_local.h"
-#ifndef DEDICATED
 #include "platform/openal/al_sound.h"
-#endif
 
 static char binaryPath[ MAX_OSPATH ] = { 0 };
 static char installPath[ MAX_OSPATH ] = { 0 };
@@ -156,9 +154,6 @@ Sys_GetClipboardData
 ==================
 */
 char *Sys_GetClipboardData( void ) {
-#ifdef DEDICATED
-	return NULL;
-#else
 	if ( !SDL_HasClipboardText() )
 		return NULL;
 
@@ -170,7 +165,6 @@ char *Sys_GetClipboardData( void ) {
 
 	SDL_free( cbText );
 	return buf;
-#endif
 }
 
 /*
@@ -231,14 +225,10 @@ void Sys_Init( void ) {
 }
 
 static void NORETURN Sys_Exit( int ex ) {
-#ifndef DEDICATED
 	// Shut down OpenAL cleanly before tearing down SDL, zone memory, or exit() (FND-96/FND-97).
 	df3::al::Shutdown();
-#endif
 	IN_Shutdown();
-#ifndef DEDICATED
 	SDL_Quit();
-#endif
 
 	NET_Shutdown();
 
@@ -252,7 +242,6 @@ static void NORETURN Sys_Exit( int ex ) {
     exit( ex );
 }
 
-#if !defined(DEDICATED)
 // A modal box on a machine with nobody in front of it is a hang, not a
 // diagnostic. The headless run has an X server - that is the whole point of
 // Xvfb - so SDL puts a real dialog up and waits for a click that never comes,
@@ -333,7 +322,6 @@ static void Sys_ErrorDialog( const char *error )
 		}
 	}
 }
-#endif
 
 void NORETURN QDECL Sys_Error( const char *error, ... )
 {
@@ -345,13 +333,7 @@ void NORETURN QDECL Sys_Error( const char *error, ... )
 	va_end (argptr);
 
 	Sys_Print( string );
-
-	// Only print Sys_ErrorDialog for client binary. The dedicated
-	// server binary is meant to be a command line program so you would
-	// expect to see the error printed.
-#if !defined(DEDICATED)
 	Sys_ErrorDialog( string );
-#endif
 
 	Sys_Exit( 3 );
 }
@@ -498,7 +480,7 @@ enum SearchPathFlag
 // This printed a line per miss, at ordinary log level, in the operating system's
 // own words. A normal start on Windows produced five of these in a row -
 //
-//   Sys_LoadSPGameDll(...\base\jagamex86_64.dll) failed: "The specified
+//   Sys_LoadGameDll(...\base\jagamex86_64.dll) failed: "The specified
 //   module was not found."
 //
 // - before finding the library beside the executable, where it lives, and
@@ -577,93 +559,7 @@ static void *Sys_LoadDllFromPaths( const char *filename, const char *gamedir, co
 	return NULL;
 }
 
-static void FreeUnpackDLLResult(UnpackDLLResult *result)
-{
-	if ( result->tempDLLPath )
-		Z_Free((void *)result->tempDLLPath);
-}
-
-void *Sys_LoadLegacyGameDll( const char *name, VMMainProc **vmMain, SystemCallProc *systemcalls )
-{
-	void	*libHandle = NULL;
-	char	filename[MAX_OSPATH];
-
-	Com_sprintf (filename, sizeof(filename), "%s" ARCH_STRING DLL_EXT, name);
-
-#if defined(_DEBUG)
-	libHandle = Sys_LoadLibrary( filename );
-	if ( !libHandle )
-#endif
-	{
-		if ( com_unpackLibraries->integer ) {
-			UnpackDLLResult unpackResult = Sys_UnpackDLL(filename);
-			if ( !unpackResult.succeeded )
-			{
-				if ( Sys_DLLNeedsUnpacking() )
-				{
-					FreeUnpackDLLResult(&unpackResult);
-					Com_DPrintf( "Sys_LoadLegacyGameDll: Failed to unpack %s from PK3.\n", filename );
-					return NULL;
-				}
-			}
-			else
-			{
-				libHandle = Sys_LoadLibrary(unpackResult.tempDLLPath);
-			}
-
-			FreeUnpackDLLResult(&unpackResult);
-		}
-
-		if ( !libHandle )
-		{
-#if defined(MACOS_X) && !defined(DF3_ENGINE)
-			//First, look for the old-style mac .bundle that's inside a pk3
-			//It's actually zipped, and the zipfile has the same name as 'name'
-			libHandle = Sys_LoadMachOBundle( name );
-#endif
-
-			if (!libHandle) {
-				char *basepath = Cvar_VariableString( "fs_basepath" );
-				char *homepath = Cvar_VariableString( "fs_homepath" );
-				char *gamedir = Cvar_VariableString( "fs_game" );
-		#ifdef MACOS_X
-				char *apppath = Cvar_VariableString( "fs_apppath" );
-		#endif
-
-				const char *searchPaths[] = {
-					homepath,
-		#ifdef MACOS_X
-					apppath,
-		#endif
-					basepath,
-				};
-				size_t numPaths = ARRAY_LEN( searchPaths );
-
-				libHandle = Sys_LoadDllFromPaths( filename, gamedir, searchPaths, numPaths, SEARCH_PATH_MOD | SEARCH_PATH_ROOT, __FUNCTION__ );
-				if ( !libHandle )
-					return NULL;
-			}
-		}
-	}
-
-	typedef void QDECL DllEntryProc( SystemCallProc *syscallptr );
-
-	DllEntryProc *dllEntry = (DllEntryProc *)Sys_LoadFunction( libHandle, "dllEntry" );
-	*vmMain = (VMMainProc *)Sys_LoadFunction( libHandle, "vmMain" );
-
-	if ( !*vmMain || !dllEntry ) {
-		Com_DPrintf ( "Sys_LoadLegacyGameDll(%s) failed to find vmMain function:\n...%s!\n", name, Sys_LibraryError() );
-		Sys_UnloadLibrary( libHandle );
-		return NULL;
-	}
-
-	Com_DPrintf ( "Sys_LoadLegacyGameDll(%s) found vmMain function at 0x%" PRIxPTR "\n", name, (uintptr_t)*vmMain );
-	dllEntry( systemcalls );
-
-	return libHandle;
-}
-
-void *Sys_LoadSPGameDll( const char *name, GetGameAPIProc **GetGameAPI )
+void *Sys_LoadGameDll( const char *name, GetGameAPIProc **GetGameAPI )
 {
 	void	*libHandle = NULL;
 	char	filename[MAX_OSPATH];
@@ -712,79 +608,6 @@ void *Sys_LoadSPGameDll( const char *name, GetGameAPIProc **GetGameAPI )
 	return libHandle;
 }
 
-void *Sys_LoadGameDll( const char *name, GetModuleAPIProc **moduleAPI )
-{
-	void	*libHandle = NULL;
-	char	filename[MAX_OSPATH];
-
-	Com_sprintf (filename, sizeof(filename), "%s" ARCH_STRING DLL_EXT, name);
-
-#if defined(_DEBUG)
-	libHandle = Sys_LoadLibrary( filename );
-	if ( !libHandle )
-#endif
-	{
-		if ( com_unpackLibraries->integer ) {
-			UnpackDLLResult unpackResult = Sys_UnpackDLL(filename);
-			if ( !unpackResult.succeeded )
-			{
-				if ( Sys_DLLNeedsUnpacking() )
-				{
-					FreeUnpackDLLResult(&unpackResult);
-					Com_DPrintf( "Sys_LoadLegacyGameDll: Failed to unpack %s from PK3.\n", filename );
-					return NULL;
-				}
-			}
-			else
-			{
-				libHandle = Sys_LoadLibrary(unpackResult.tempDLLPath);
-			}
-
-			FreeUnpackDLLResult(&unpackResult);
-		}
-
-		if ( !libHandle )
-		{
-#if defined(MACOS_X) && !defined(DF3_ENGINE)
-			//First, look for the old-style mac .bundle that's inside a pk3
-			//It's actually zipped, and the zipfile has the same name as 'name'
-			libHandle = Sys_LoadMachOBundle( name );
-#endif
-
-			if (!libHandle) {
-				char *basepath = Cvar_VariableString( "fs_basepath" );
-				char *homepath = Cvar_VariableString( "fs_homepath" );
-				char *gamedir = Cvar_VariableString( "fs_game" );
-#ifdef MACOS_X
-				char *apppath = Cvar_VariableString( "fs_apppath" );
-#endif
-
-				const char *searchPaths[] = {
-					homepath,
-#ifdef MACOS_X
-					apppath,
-#endif
-					basepath,
-				};
-				size_t numPaths = ARRAY_LEN( searchPaths );
-
-				libHandle = Sys_LoadDllFromPaths( filename, gamedir, searchPaths, numPaths, SEARCH_PATH_MOD | SEARCH_PATH_ROOT, __FUNCTION__ );
-				if ( !libHandle )
-					return NULL;
-			}
-		}
-	}
-
-	*moduleAPI = (GetModuleAPIProc *)Sys_LoadFunction( libHandle, "GetModuleAPI" );
-	if ( !*moduleAPI ) {
-		Com_DPrintf ( "Sys_LoadGameDll(%s) failed to find GetModuleAPI function:\n...%s!\n", name, Sys_LibraryError() );
-		Sys_UnloadLibrary( libHandle );
-		return NULL;
-	}
-
-	return libHandle;
-}
-
 /*
 =================
 Sys_SigHandler
@@ -814,9 +637,7 @@ void Sys_SigHandler( int signal )
 		// assertion on seventeen retail maps read as "segfault on exit"
 		// (FND-02, AUD-06).
 		SV_Shutdown(va("Received signal %d", signal) );
-#ifndef DEDICATED
 		CL_Shutdown();
-#endif
 	}
 
 	if( signal == SIGTERM || signal == SIGINT )
@@ -944,15 +765,6 @@ int main ( int argc, char* argv[] )
 
 	Com_Init (commandLine);
 
-#ifndef DEDICATED
-	// A VERSION IS ONE NUMBER NOW, not three fields in a struct.
-	//
-	// SDL3 packs major, minor and patch into an int - SDL_VERSION is that
-	// constant for the headers this was compiled against, SDL_GetVersion()
-	// returns the same shape for the library that was linked - and the three
-	// macros below take it apart again. The two lines are still printed
-	// separately because they answer different questions: a mismatch between
-	// them is a build that found one SDL and ran with another.
 	{
 		const int compiled = SDL_VERSION;
 		const int linked = SDL_GetVersion();
@@ -964,7 +776,6 @@ int main ( int argc, char* argv[] )
 			SDL_VERSIONNUM_MAJOR( linked ), SDL_VERSIONNUM_MINOR( linked ),
 			SDL_VERSIONNUM_MICRO( linked ) );
 	}
-#endif
 
 	// main game loop
 	while (1)

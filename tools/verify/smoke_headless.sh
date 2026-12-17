@@ -97,7 +97,7 @@ case "$GAME_ID" in
     *)  echo "DF3_SMOKE_GAME must be ja or jo, not $GAME_ID" >&2; exit 2 ;;
 esac
 
-RENDERER="$BUILD/src/render/vulkan/rdsp-vulkan_$ARCH.so"
+RENDERER="$BUILD/src/render/vulkan/rd-vulkan_$ARCH.so"
 
 [ -f "$ENGINE" ] || { echo "not built: $ENGINE" >&2; exit 2; }
 
@@ -9283,7 +9283,7 @@ fi
 # edges the samples used to smooth - the model difference 33306 -> 33672, the
 # sky share 0.7985 -> 0.8009 - with every slack 0.30 or more.
 #
-# THROUGH autoexec_sp.cfg AND NOT THE COMMAND LINE, for two reasons. The
+# THROUGH autoexec.cfg AND NOT THE COMMAND LINE, for two reasons. The
 # sample count is read once, when the renderer starts, and the engine runs the
 # autoexec before that; and the command line has a ceiling this bench has hit
 # four times (see below), which five more +set would walk towards. The
@@ -9328,7 +9328,7 @@ elif [ "${DF3_SMOKE_CHEAP:-0}" = "1" ]; then
         CHEAP_ON=1
         printf '%s\n' "set r_ext_multisample 0" "set r_ambientOcclusion 0" \
             "set r_shadowMap 0" "set r_softParticles 0" "set r_refraction 0" \
-            > "$RUN_DATA/autoexec_sp.cfg"
+            > "$RUN_DATA/autoexec.cfg"
         echo "  cheap drawing: on (no MSAA, AO, shadow maps, soft particles, refraction)"
     fi
 fi
@@ -9661,7 +9661,7 @@ fi
 
 if [ "$CHEAP_ON" = "1" ] && ! grep -q 'MSAA: .*; using 1x' "$RUN/run.log"; then
     report "cheap drawing was asked for and the renderer never said \"using 1x\": \
-autoexec_sp.cfg did not reach it"
+autoexec.cfg did not reach it"
 fi
 
 # The vertical-sync lane. See the INMAP_STEP block above.

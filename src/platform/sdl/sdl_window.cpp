@@ -37,12 +37,10 @@ enum rserr_t
 };
 
 static SDL_Window *screen = NULL;
-static SDL_GLContext opengl_context;
 static float displayAspect;
 static qboolean vkLibraryLoaded = qfalse;
 
 cvar_t *r_sdlDriver;
-cvar_t *r_allowSoftwareGL;
 
 // Window cvars
 cvar_t	*r_fullscreen = 0;
@@ -51,7 +49,6 @@ cvar_t	*r_centerWindow;
 cvar_t	*r_customwidth;
 cvar_t	*r_customheight;
 cvar_t	*r_swapInterval;
-cvar_t	*r_stereo;
 cvar_t	*r_mode;
 cvar_t	*r_displayRefresh;
 
@@ -354,20 +351,7 @@ void WIN_UpdateWindowIdentity( const char *title )
 
 void WIN_Present( window_t *window )
 {
-	if ( window->api == GRAPHICS_API_OPENGL )
-	{
-		SDL_GL_SwapWindow(screen);
-
-		if ( r_swapInterval->modified )
-		{
-			r_swapInterval->modified = qfalse;
-			if ( !SDL_GL_SetSwapInterval( r_swapInterval->integer ) )
-			{
-				Com_DPrintf( "SDL_GL_SetSwapInterval failed: %s\n", SDL_GetError() );
-			}
-		}
-	}
-
+	(void)window;
 	if ( r_fullscreen->modified )
 	{
 		bool	fullscreen;
@@ -547,10 +531,6 @@ GLimp_SetMode
 */
 static rserr_t GLimp_SetMode(glconfig_t *glConfig, const windowDesc_t *windowDesc, const char *windowTitle, int mode, qboolean fullscreen, qboolean noborder)
 {
-	int perChannelColorBits;
-	int colorBits, depthBits, stencilBits;
-	int samples;
-	int i = 0;
 	SDL_Surface *icon = NULL;
 	// A WINDOW IS SHOWN UNLESS IT SAYS OTHERWISE, so the flag that used to say
 	// so is gone. SDL_WINDOW_HIDDEN is the one that exists now.
@@ -558,11 +538,9 @@ static rserr_t GLimp_SetMode(glconfig_t *glConfig, const windowDesc_t *windowDes
 	SDL_DisplayMode desktopMode;
 	SDL_DisplayID display = 0;
 
-	switch ( windowDesc->api )
+	if ( windowDesc->api == GRAPHICS_API_VULKAN )
 	{
-		case GRAPHICS_API_OPENGL:	flags |= SDL_WINDOW_OPENGL;	break;
-		case GRAPHICS_API_VULKAN:	flags |= SDL_WINDOW_VULKAN;	break;
-		default:												break;
+		flags |= SDL_WINDOW_VULKAN;
 	}
 
 	Com_Printf( "Initializing display\n");
@@ -663,13 +641,7 @@ static rserr_t GLimp_SetMode(glconfig_t *glConfig, const windowDesc_t *windowDes
 		centre = qtrue;
 	}
 
-	// Destroy existing state if it exists
-	if( opengl_context != NULL )
-	{
-		SDL_GL_DestroyContext( opengl_context );
-		opengl_context = NULL;
-	}
-
+	// Destroy existing window if it exists
 	if( screen != NULL )
 	{
 		int oldX = 0, oldY = 0;
@@ -697,216 +669,8 @@ static rserr_t GLimp_SetMode(glconfig_t *glConfig, const windowDesc_t *windowDes
 		glConfig->isFullscreen = qfalse;
 	}
 
-	colorBits = r_colorbits->integer;
-	if ((!colorBits) || (colorBits >= 32))
-		colorBits = 24;
-
-	if (!r_depthbits->integer)
-		depthBits = 24;
-	else
-		depthBits = r_depthbits->integer;
-
-	stencilBits = r_stencilbits->integer;
-	samples = r_ext_multisample->integer;
-
-	if ( windowDesc->api == GRAPHICS_API_OPENGL )
+	// Create a Vulkan-capable window; the swapchain format is chosen by the renderer.
 	{
-		for (i = 0; i < 16; i++)
-		{
-			int testColorBits, testDepthBits, testStencilBits;
-
-			// 0 - default
-			// 1 - minus colorBits
-			// 2 - minus depthBits
-			// 3 - minus stencil
-			if ((i % 4) == 0 && i)
-			{
-				// one pass, reduce
-				switch (i / 4)
-				{
-					case 2 :
-						if (colorBits == 24)
-							colorBits = 16;
-						break;
-					case 1 :
-						if (depthBits == 24)
-							depthBits = 16;
-						else if (depthBits == 16)
-							depthBits = 8;
-					case 3 :
-						if (stencilBits == 24)
-							stencilBits = 16;
-						else if (stencilBits == 16)
-							stencilBits = 8;
-				}
-			}
-
-			testColorBits = colorBits;
-			testDepthBits = depthBits;
-			testStencilBits = stencilBits;
-
-			if ((i % 4) == 3)
-			{ // reduce colorBits
-				if (testColorBits == 24)
-					testColorBits = 16;
-			}
-
-			if ((i % 4) == 2)
-			{ // reduce depthBits
-				if (testDepthBits == 24)
-					testDepthBits = 16;
-				else if (testDepthBits == 16)
-					testDepthBits = 8;
-			}
-
-			if ((i % 4) == 1)
-			{ // reduce stencilBits
-				if (testStencilBits == 24)
-					testStencilBits = 16;
-				else if (testStencilBits == 16)
-					testStencilBits = 8;
-				else
-					testStencilBits = 0;
-			}
-
-			if (testColorBits == 24)
-				perChannelColorBits = 8;
-			else
-				perChannelColorBits = 4;
-
-			SDL_GL_SetAttribute( SDL_GL_RED_SIZE, perChannelColorBits );
-			SDL_GL_SetAttribute( SDL_GL_GREEN_SIZE, perChannelColorBits );
-			SDL_GL_SetAttribute( SDL_GL_BLUE_SIZE, perChannelColorBits );
-			SDL_GL_SetAttribute( SDL_GL_DEPTH_SIZE, testDepthBits );
-			SDL_GL_SetAttribute( SDL_GL_STENCIL_SIZE, testStencilBits );
-
-			SDL_GL_SetAttribute( SDL_GL_MULTISAMPLEBUFFERS, samples ? 1 : 0 );
-			SDL_GL_SetAttribute( SDL_GL_MULTISAMPLESAMPLES, samples );
-
-			if ( windowDesc->gl.majorVersion )
-			{
-				int compactVersion = windowDesc->gl.majorVersion * 100 + windowDesc->gl.minorVersion * 10;
-
-				SDL_GL_SetAttribute( SDL_GL_CONTEXT_MAJOR_VERSION, windowDesc->gl.majorVersion );
-				SDL_GL_SetAttribute( SDL_GL_CONTEXT_MINOR_VERSION, windowDesc->gl.minorVersion );
-
-				if ( windowDesc->gl.profile == GLPROFILE_ES || compactVersion >= 320 )
-				{
-					int profile;
-					switch ( windowDesc->gl.profile )
-					{
-					default:
-					case GLPROFILE_COMPATIBILITY:
-						profile = SDL_GL_CONTEXT_PROFILE_COMPATIBILITY;
-						break;
-
-					case GLPROFILE_CORE:
-						profile = SDL_GL_CONTEXT_PROFILE_CORE;
-						break;
-
-					case GLPROFILE_ES:
-						profile = SDL_GL_CONTEXT_PROFILE_ES;
-						break;
-					}
-
-					SDL_GL_SetAttribute( SDL_GL_CONTEXT_PROFILE_MASK, profile );
-				}
-			}
-
-			if ( windowDesc->gl.contextFlags & GLCONTEXT_DEBUG )
-			{
-				SDL_GL_SetAttribute( SDL_GL_CONTEXT_FLAGS, SDL_GL_CONTEXT_DEBUG_FLAG );
-			}
-
-			if(r_stereo->integer)
-			{
-				glConfig->stereoEnabled = qtrue;
-				SDL_GL_SetAttribute(SDL_GL_STEREO, 1);
-			}
-			else
-			{
-				glConfig->stereoEnabled = qfalse;
-				SDL_GL_SetAttribute(SDL_GL_STEREO, 0);
-			}
-
-			SDL_GL_SetAttribute( SDL_GL_DOUBLEBUFFER, 1 );
-			SDL_GL_SetAttribute( SDL_GL_ACCELERATED_VISUAL, !r_allowSoftwareGL->integer );
-
-			// NO POSITION. SDL3 creates a window where the platform puts one
-			// and SDL_SetWindowPosition moves it afterwards; the two
-			// SDL_WINDOWPOS_UNDEFINED arguments that used to be here said
-			// exactly that and now have nowhere to say it.
-			if( ( screen = SDL_CreateWindow( windowTitle,
-					glConfig->vidWidth, glConfig->vidHeight, flags ) ) == NULL )
-			{
-				Com_DPrintf( "SDL_CreateWindow failed: %s\n", SDL_GetError( ) );
-				continue;
-			}
-
-#ifndef MACOS_X
-			SDL_SetWindowIcon( screen, icon );
-#endif
-
-			if( fullscreen )
-			{
-				SDL_DisplayMode mode;
-
-				switch( testColorBits )
-				{
-					case 16: mode.format = SDL_PIXELFORMAT_RGB565; break;
-					case 24: mode.format = SDL_PIXELFORMAT_RGB24;  break;
-					default: Com_DPrintf( "testColorBits is %d, can't fullscreen\n", testColorBits ); continue;
-				}
-
-				mode.w = glConfig->vidWidth;
-				mode.h = glConfig->vidHeight;
-				mode.refresh_rate = (float)r_displayRefresh->integer;
-				mode.displayID = display;
-
-				glConfig->displayFrequency = r_displayRefresh->integer;
-
-				// FULLSCREEN MODE, and the name says which of the two things it
-				// is. SDL2's SDL_SetWindowDisplayMode set the mode a window
-				// would take when it went fullscreen; SDL3 calls that
-				// SDL_SetWindowFullscreenMode, which is what it always meant.
-				if( !SDL_SetWindowFullscreenMode( screen, &mode ) )
-				{
-					Com_DPrintf( "SDL_SetWindowFullscreenMode failed: %s\n", SDL_GetError( ) );
-					continue;
-				}
-			}
-
-			if( ( opengl_context = SDL_GL_CreateContext( screen ) ) == NULL )
-			{
-				Com_Printf( "SDL_GL_CreateContext failed: %s\n", SDL_GetError( ) );
-				continue;
-			}
-
-			if ( !SDL_GL_SetSwapInterval( r_swapInterval->integer ) )
-			{
-				Com_DPrintf( "SDL_GL_SetSwapInterval failed: %s\n", SDL_GetError() );
-			}
-
-			glConfig->colorBits = testColorBits;
-			glConfig->depthBits = testDepthBits;
-			glConfig->stencilBits = testStencilBits;
-
-			Com_Printf( "Using %d color bits, %d depth, %d stencil display.\n",
-					glConfig->colorBits, glConfig->depthBits, glConfig->stencilBits );
-			break;
-		}
-
-		if (opengl_context == NULL) {
-			SDL_DestroySurface(icon);
-			return RSERR_UNKNOWN;
-		}
-	}
-	else
-	{
-		// Just create a regular window. Vulkan comes through here: there is no
-		// context to negotiate and no format to fall back on, so the loop above
-		// has nothing to do - the swapchain format is chosen by the renderer
-		// against what the surface reports, not by the window.
 		if( ( screen = SDL_CreateWindow( windowTitle,
 				glConfig->vidWidth, glConfig->vidHeight, flags ) ) == NULL )
 		{
@@ -920,8 +684,6 @@ static rserr_t GLimp_SetMode(glconfig_t *glConfig, const windowDesc_t *windowDes
 #endif
 		if( fullscreen )
 		{
-			// NULL still means "whatever the desktop is doing", which is what
-			// borderless fullscreen wants.
 			if( !SDL_SetWindowFullscreenMode( screen, NULL ) )
 			{
 				Com_DPrintf( "SDL_SetWindowFullscreenMode failed: %s\n", SDL_GetError( ) );
@@ -930,9 +692,13 @@ static rserr_t GLimp_SetMode(glconfig_t *glConfig, const windowDesc_t *windowDes
 
 		// Nothing negotiated these, but glConfig is what the rest of the engine
 		// reads, so it gets what was asked for rather than zeroes.
+		int colorBits = r_colorbits->integer;
+		if ( !colorBits || colorBits >= 32 ) {
+			colorBits = 24;
+		}
 		glConfig->colorBits = colorBits;
-		glConfig->depthBits = depthBits;
-		glConfig->stencilBits = stencilBits;
+		glConfig->depthBits = r_depthbits->integer ? r_depthbits->integer : 24;
+		glConfig->stencilBits = r_stencilbits->integer;
 	}
 
 	SDL_DestroySurface( icon );
@@ -1030,8 +796,6 @@ window_t WIN_Init( const windowDesc_t *windowDesc, glconfig_t *glConfig )
 
 	r_sdlDriver			= Cvar_Get( "r_sdlDriver",			"",			CVAR_ROM,
 		"written by the engine with the SDL video driver in use" );
-	r_allowSoftwareGL	= Cvar_Get( "r_allowSoftwareGL",	"0",		CVAR_ARCHIVE_ND|CVAR_LATCH ,
-		"an OpenGL hint; the Vulkan window never takes that branch" );
 
 	// Window cvars
 	r_fullscreen		= Cvar_Get( "r_fullscreen",			"0",		CVAR_ARCHIVE ,
@@ -1046,8 +810,6 @@ window_t WIN_Init( const windowDesc_t *windowDesc, glconfig_t *glConfig )
 		"window height in pixels, used when r_mode is -1" );
 	r_swapInterval		= Cvar_Get( "r_swapInterval",		"0",		CVAR_ARCHIVE_ND ,
 		"how frames are presented: 0 immediate, 1 vsync, 2 relaxed vsync, 3 mailbox" );
-	r_stereo			= Cvar_Get( "r_stereo",				"0",		CVAR_ARCHIVE_ND|CVAR_LATCH ,
-		"asks SDL for a stereo pixel format; the OpenGL window path only" );
 	// Not latched any more, these three. A latched cvar keeps its old value until
 	// the renderer is torn down and rebuilt, which is precisely the thing the
 	// ladder in RE_BeginFrame exists to stop being necessary: the window can be
@@ -1188,38 +950,12 @@ void WIN_Shutdown( void )
 
 	IN_Shutdown();
 
-	if ( opengl_context ) {
-		SDL_GL_DestroyContext( opengl_context );
-		opengl_context = NULL;
-	}
-
 	if ( screen ) {
 		SDL_DestroyWindow( screen );
 		screen = NULL;
 	}
 
 	SDL_QuitSubSystem( SDL_INIT_VIDEO );
-}
-
-void GLimp_EnableLogging( qboolean enable )
-{
-}
-
-void GLimp_LogComment( const char *comment )
-{
-}
-
-void *WIN_GL_GetProcAddress( const char *proc )
-{
-	// Same cast as the Vulkan loader below and for the same reason: SDL3 hands
-	// back a function pointer by its own type, and turning one of those into a
-	// void * is not a conversion C++ does implicitly.
-	return (void *)(uintptr_t)SDL_GL_GetProcAddress( proc );
-}
-
-qboolean WIN_GL_ExtensionSupported( const char *extension )
-{
-	return SDL_GL_ExtensionSupported( extension ) ? qtrue : qfalse;
 }
 
 /*

@@ -33,7 +33,7 @@ extern qboolean G_CheckForStrongAttackMomentum( gentity_t *self );
 extern void G_AddVoiceEvent( gentity_t *self, int event, int speakDebounceTime );
 extern int64_t PM_AnimLength( int index, animNumber_t anim );
 extern void cgi_S_StartSound( const vec3_t origin, int entityNum, int entchannel, sfxHandle_t sfx );
-extern qboolean Q3_TaskIDPending( gentity_t *ent, taskID_t taskType );
+extern qboolean G_TaskIDPending( gentity_t *ent, taskID_t taskType );
 extern int PM_PickAnim( gentity_t *self, int minAnim, int maxAnim );
 extern qboolean NPC_CheckLookTarget( gentity_t *self );
 extern void NPC_SetLookTarget( gentity_t *self, int entNum, int clearTime );
@@ -55,7 +55,7 @@ extern int	teamLastEnemyTime[];
 extern qboolean	stop_icarus;
 extern int64_t killPlayerTimer;
 
-float g_crosshairEntDist = Q3_INFINITE;
+float g_crosshairEntDist = DF3_INFINITE;
 int g_crosshairSameEntTime = 0;
 int g_crosshairEntNum = ENTITYNUM_NONE;
 int64_t g_crosshairEntTime = 0;
@@ -159,7 +159,7 @@ void NPC_SetPainEvent( gentity_t *self )
 {
 	if ( !self->NPC || !(self->NPC->aiFlags&NPCAI_DIE_ON_IMPACT) )
 	{
-        if ( !Q3_TaskIDPending( self, TID_CHAN_VOICE ) )
+        if ( !G_TaskIDPending( self, TID_CHAN_VOICE ) )
         {
             G_AddEvent( self, EV_PAIN, floor((float)self->health/self->max_health*100.0f) );
         }

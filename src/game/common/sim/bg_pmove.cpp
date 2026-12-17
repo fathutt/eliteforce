@@ -58,7 +58,7 @@ extern qboolean G_EntIsUnlockedDoor( int entityNum );
 extern qboolean G_EntIsDoor( int entityNum );
 extern qboolean InFront( vec3_t spot, vec3_t from, vec3_t fromAngles, float threshHold = 0.0f );
 extern void G_AddVoiceEvent( gentity_t *self, int event, int speakDebounceTime );
-extern	qboolean	Q3_TaskIDPending( gentity_t *ent, taskID_t taskType );
+extern	qboolean	G_TaskIDPending( gentity_t *ent, taskID_t taskType );
 extern qboolean WP_SaberLose( gentity_t *self, vec3_t throwDir );
 extern int Jedi_ReCalcParryTime( gentity_t *self, evasionType_t evasionType );
 extern qboolean PM_HasAnimation( gentity_t *ent, int animation );
@@ -1448,7 +1448,7 @@ static qboolean PM_CheckJump( void )
 
 			if ( pm->gent )
 			{
-				if ( !Q3_TaskIDPending( pm->gent, TID_CHAN_VOICE ) )
+				if ( !G_TaskIDPending( pm->gent, TID_CHAN_VOICE ) )
 				{
 					PM_AddEvent( EV_JUMP );
 				}
@@ -2429,7 +2429,7 @@ static qboolean PM_CheckJump( void )
 
 	if ( pm->gent )
 	{
-		if ( !Q3_TaskIDPending( pm->gent, TID_CHAN_VOICE ) )
+		if ( !G_TaskIDPending( pm->gent, TID_CHAN_VOICE ) )
 		{
 			PM_AddEvent( EV_JUMP );
 		}
@@ -10776,7 +10776,7 @@ float G_GroundDistance(gentity_t *self)
 {
 	if ( !self )
 	{//wtf?!!
-		return Q3_INFINITE;
+		return DF3_INFINITE;
 	}
 	trace_t tr;
 	vec3_t down;
@@ -10896,7 +10896,7 @@ saberMoveName_t G_PickAutoMultiKick( gentity_t *self, qboolean allowSingles, qbo
 	int			radius = ((self->maxs[0]*1.5f)+(self->maxs[0]*1.5f)+STAFF_KICK_RANGE+24.0f);//a little wide on purpose
 	vec3_t		center;
 	saberMoveName_t kickMove, bestKick = LS_NONE;
-	float		distToEnt, bestDistToEnt = Q3_INFINITE;
+	float		distToEnt, bestDistToEnt = DF3_INFINITE;
 	gentity_t	*bestEnt = NULL;
 	int			enemiesFront = 0;
 	int			enemiesBack = 0;

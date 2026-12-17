@@ -1975,7 +1975,6 @@ extern cvar_t	*r_zproj;				// z distance of projection plane
 extern cvar_t	*r_stencilbits;			// number of desired stencil bits
 extern cvar_t	*r_depthbits;			// number of desired depth bits
 extern cvar_t	*r_colorbits;			// number of desired color bits, only relevant for fullscreen
-extern cvar_t	*r_stereo;				// desired pixelformat stereo flag
 extern cvar_t	*r_texturebits;			// number of desired texture bits
 										// 0 = use framebuffer depth
 										// 16 = use 16-bit textures
@@ -2011,13 +2010,8 @@ extern  cvar_t	*r_detailTextures;		// enables/disables detail texturing stages
 extern	cvar_t	*r_novis;				// disable/enable usage of PVS
 extern	cvar_t	*r_nocull;
 extern	cvar_t	*r_facePlaneCull;		// enables culling of planar surfaces with back side test
-extern	cvar_t	*r_cullRoofFaces;		//attempted smart method of culling out upwards facing surfaces on roofs for automap shots -rww
-extern	cvar_t	*r_roofCullCeilDist;	//ceiling distance cull tolerance -rww
 extern	cvar_t	*r_nocurves;
 extern	cvar_t	*r_showcluster;
-
-extern	cvar_t	*r_autoMap;				//automap renderside toggle for debugging -rww
-extern	cvar_t	*r_autoMapDisable;
 
 extern cvar_t	*r_surfaceSprites;
 extern cvar_t	*r_surfaceWeather;
@@ -2795,7 +2789,6 @@ typedef enum {
 	RC_DRAW_BUFFER,
 	RC_SWAP_BUFFERS,
 	RC_WORLD_EFFECTS,
-	RC_AUTO_MAP,
 	RC_VIDEOFRAME,
 	RC_CLEARCOLOR,
 	RC_CONVOLVECUBEMAP

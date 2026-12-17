@@ -29,10 +29,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 typedef enum netadrtype_s
 {
 	NA_BAD = 0,					// an address lookup failed
-	NA_BOT,
-	NA_LOOPBACK,
-	NA_BROADCAST,
-	NA_IP
+	NA_LOOPBACK
 } netadrtype_t;
 
 typedef struct netadr_s
@@ -92,16 +89,11 @@ sysEvent_t	Sys_GetEvent( void );
 
 void	Sys_Init (void);
 
-// general development dll loading for virtual machine testing
-typedef void *GetGameAPIProc( void  *);
-typedef intptr_t QDECL VMMainProc( int, intptr_t, intptr_t, intptr_t, intptr_t, intptr_t, intptr_t, intptr_t, intptr_t, intptr_t, intptr_t, intptr_t, intptr_t );
-typedef intptr_t QDECL SystemCallProc( intptr_t, ... );
-typedef void * QDECL GetModuleAPIProc( int, ... );
+// game dll loading
+typedef void *GetGameAPIProc( void * );
 
-void	*Sys_LoadSPGameDll( const char *name, GetGameAPIProc **GetGameAPI );
+void	*Sys_LoadGameDll( const char *name, GetGameAPIProc **GetGameAPI );
 void	* QDECL Sys_LoadDll(const char *name, qboolean useSystemLib);
-void	* QDECL Sys_LoadLegacyGameDll( const char *name, VMMainProc **vmMain, SystemCallProc *systemcalls );
-void	* QDECL Sys_LoadGameDll( const char *name, GetModuleAPIProc **moduleAPI );
 void	Sys_UnloadDll( void *dllHandle );
 
 const char	*Sys_GetCurrentUser( void );
@@ -145,14 +137,6 @@ bool Sys_RandomBytes( byte *string, int len );
 
 void	Sys_SetErrorText( const char *text );
 
-void	Sys_SendPacket( int length, const void *data, const netadr_t *to );
-
-qboolean	Sys_StringToAdr( const char *s, netadr_t *a );
-//Does NOT parse port numbers, only base addresses.
-
-qboolean	Sys_IsLANAddress (const netadr_t *adr);
-void		Sys_ShowIP(void);
-
 qboolean	Sys_Mkdir( const char *path );
 char	*Sys_Cwd( void );
 void	Sys_SetDefaultInstallPath(const char *path);
@@ -186,9 +170,6 @@ typedef enum graphicsApi_e
 {
 	GRAPHICS_API_GENERIC,
 
-	// Only OpenGL needs special treatment..
-	GRAPHICS_API_OPENGL,
-
 	// Vulkan wants a plain window with the Vulkan flag on it; the surface is
 	// created afterwards, from the instance the renderer owns.
 	GRAPHICS_API_VULKAN,
@@ -201,30 +182,9 @@ typedef struct window_s
 	graphicsApi_t api;
 } window_t;
 
-typedef enum glProfile_e
-{
-	GLPROFILE_COMPATIBILITY,
-	GLPROFILE_CORE,
-	GLPROFILE_ES,
-} glProfile_t;
-
-typedef enum glContextFlag_e
-{
-	GLCONTEXT_DEBUG = (1 << 1),
-} glContextFlag_t;
-
 typedef struct windowDesc_s
 {
 	graphicsApi_t api;
-
-	// Only used if api == GRAPHICS_API_OPENGL
-	struct gl_
-	{
-		int majorVersion;
-		int minorVersion;
-		glProfile_t profile;
-		uint32_t contextFlags;
-	} gl;
 } windowDesc_t;
 
 typedef struct glconfig_s glconfig_t;
@@ -236,8 +196,6 @@ void		WIN_UpdateWindowIdentity( const char *title );
 int			WIN_ModeCount( void );
 qboolean	WIN_ModeSize( int mode, int *width, int *height );
 void		WIN_Shutdown( void );
-void *		WIN_GL_GetProcAddress( const char *proc );
-qboolean	WIN_GL_ExtensionSupported( const char *extension );
 
 // Vulkan-specific. The renderer never touches SDL, so window state it needs to
 // know about - is the window minimized, where is the loader, give me a surface

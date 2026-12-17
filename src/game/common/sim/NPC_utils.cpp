@@ -343,9 +343,9 @@ qboolean NPC_UpdateAngles ( qboolean doPitch, qboolean doYaw )
 
 	ucmd.angles[ROLL] = ANGLE2SHORT ( NPC->client->ps.viewangles[ROLL] ) - client->ps.delta_angles[ROLL];
 
-	if ( exact && Q3_TaskIDPending( NPC, TID_ANGLE_FACE ) )
+	if ( exact && G_TaskIDPending( NPC, TID_ANGLE_FACE ) )
 	{
-		Q3_TaskIDComplete( NPC, TID_ANGLE_FACE );
+		G_TaskIDComplete( NPC, TID_ANGLE_FACE );
 	}
 	return exact;
 
@@ -1352,7 +1352,7 @@ float NPC_EntRangeFromBolt( gentity_t *targEnt, int boltIndex )
 
 	if ( !targEnt )
 	{
-		return Q3_INFINITE;
+		return DF3_INFINITE;
 	}
 
 	G_GetBoltPosition( NPC, boltIndex, org );

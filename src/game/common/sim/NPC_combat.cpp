@@ -1566,7 +1566,7 @@ gentity_t *NPC_PickEnemy( gentity_t *closestTo, int enemyTeam, qboolean checkVis
 	int			entNum;
 	vec3_t		diff;
 	float		relDist;
-	float		bestDist = Q3_INFINITE;
+	float		bestDist = DF3_INFINITE;
 	qboolean	failed = qfalse;
 	int			visChecks = (CHECK_360|CHECK_FOV|CHECK_VISRANGE);
 	int			minVis = VIS_FOV;
@@ -1713,7 +1713,7 @@ gentity_t *NPC_PickEnemy( gentity_t *closestTo, int enemyTeam, qboolean checkVis
 	*/
 
 	num_choices = 0;
-	bestDist = Q3_INFINITE;
+	bestDist = DF3_INFINITE;
 	closestEnemy = NULL;
 
 	for ( entNum = 0; entNum < globals.num_entities; entNum++ )
@@ -2699,7 +2699,7 @@ static int NPC_FindCombatPointInternal( const vec3_t position, const vec3_t avoi
 	combatPoint_m			points;
 	combatPoint_m::iterator	cpi;
 
-	int						best = -1;//, cost, bestCost = Q3_INFINITE, waypoint = WAYPOINT_NONE, destWaypoint = WAYPOINT_NONE;
+	int						best = -1;//, cost, bestCost = DF3_INFINITE, waypoint = WAYPOINT_NONE, destWaypoint = WAYPOINT_NONE;
 	trace_t					tr;
 	float					collRad = CP_COLLECT_RADIUS;
 	vec3_t					eDir2Me, eDir2CP, weaponOffset;
@@ -3132,7 +3132,7 @@ extern qboolean CheckItemCanBePickedUpByNPC( gentity_t *item, gentity_t *pickeru
 gentity_t *NPC_SearchForWeapons( void )
 {
 	gentity_t *found = g_entities, *bestFound = NULL;
-	float		dist, bestDist = Q3_INFINITE;
+	float		dist, bestDist = DF3_INFINITE;
 	int i;
 //	for ( found = g_entities; found < &g_entities[globals.num_entities] ; found++)
 	for ( i = 0; i<globals.num_entities; i++)
@@ -3192,7 +3192,7 @@ void NPC_SetPickUpGoal( gentity_t *foundWeap )
 	NPCInfo->squadState = SQUAD_TRANSITION;
 }
 
-extern void Q3_TaskIDComplete( gentity_t *ent, taskID_t taskType );
+extern void G_TaskIDComplete( gentity_t *ent, taskID_t taskType );
 extern qboolean G_CanPickUpWeapons( gentity_t *other );
 void NPC_CheckGetNewWeapon( void )
 {
@@ -3209,7 +3209,7 @@ void NPC_CheckGetNewWeapon( void )
 			&& !NPCInfo->goalEntity->enemy->inuse )
 		{//maybe was running at a weapon that was picked up
 			NPC_ClearGoal();
-			Q3_TaskIDComplete( NPC, TID_MOVE_NAV );
+			G_TaskIDComplete( NPC, TID_MOVE_NAV );
 			//NPCInfo->goalEntity = NULL;
 		}
 		if ( TIMER_Done( NPC, "panic" ) && NPCInfo->goalEntity == NULL )

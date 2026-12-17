@@ -3873,7 +3873,7 @@ static qboolean Jedi_SaberBlock( void )
 	vec3_t hitloc, saberTipOld, saberTip, top, bottom, axisPoint, saberPoint, dir;//saberBase,
 	vec3_t pointDir, baseDir, tipDir, saberHitPoint, saberMins={-4,-4,-4}, saberMaxs={4,4,4};
 	float	pointDist, baseDirPerc;
-	float	dist, bestDist = Q3_INFINITE;
+	float	dist, bestDist = DF3_INFINITE;
 	int		saberNum = 0, bladeNum = 0;
 	int		closestSaberNum = 0, closestBladeNum = 0;
 
@@ -4502,7 +4502,7 @@ INTERNAL AI ROUTINES
 gentity_t *Jedi_FindEnemyInCone( gentity_t *self, gentity_t *fallback, float minDot )
 {
 	vec3_t forward, mins, maxs, dir;
-	float	dist, bestDist = Q3_INFINITE;
+	float	dist, bestDist = DF3_INFINITE;
 	gentity_t	*enemy = fallback;
 	gentity_t	*check = NULL;
 	gentity_t	*entityList[MAX_GENTITIES];
@@ -6317,7 +6317,7 @@ static void Jedi_Patrol( void )
 	else if ( NPCInfo->scriptFlags&SCF_LOOK_FOR_ENEMIES )//NPCInfo->scriptFlags & SCF_CHASE_ENEMIES )
 	{//look for enemies
 		gentity_t *best_enemy = NULL;
-		float	best_enemy_dist = Q3_INFINITE;
+		float	best_enemy_dist = DF3_INFINITE;
 		for ( int i = 0; i < ENTITYNUM_WORLD; i++ )
 		{
 			gentity_t *enemy = &g_entities[i];

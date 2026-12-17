@@ -37,7 +37,7 @@ void NPC_BSCivilian_Default( int bState )
 	else if ( NPC->enemy
 		&& NPC->s.weapon == WP_NONE
 		&& bState != BS_HUNT_AND_KILL
-		&& !Q3_TaskIDPending( NPC, TID_MOVE_NAV ) )
+		&& !G_TaskIDPending( NPC, TID_MOVE_NAV ) )
 	{//if in battle and have no weapon, run away, fixme: when in BS_HUNT_AND_KILL, they just stand there
 		if ( !NPCInfo->goalEntity
 			|| bState != BS_FLEE //not fleeing

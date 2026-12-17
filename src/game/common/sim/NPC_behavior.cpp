@@ -198,7 +198,7 @@ void NPC_BSAdvanceFight (void)
 	{//We reached our captureGoal
 		if( NPC->m_iIcarusID != df3::script::kInvalidVmId )
 		{
-			Q3_TaskIDComplete( NPC, TID_BSTATE );
+			G_TaskIDComplete( NPC, TID_BSTATE );
 		}
 	}
 }
@@ -961,7 +961,7 @@ void NPC_BSJump (void)
 
 			NPCInfo->goalEntity = UpdateGoal();
 			// If he made it to his goal or his task is no longer pending.
-			if ( !NPCInfo->goalEntity || !Q3_TaskIDPending( NPC, TID_MOVE_NAV ) )
+			if ( !NPCInfo->goalEntity || !G_TaskIDPending( NPC, TID_MOVE_NAV ) )
 			{
 				NPC_ClearGoal();
 				NPCInfo->goalTime = level.time;
@@ -969,7 +969,7 @@ void NPC_BSJump (void)
 				ucmd.forwardmove = 0;
 				NPC->flags &= ~FL_NO_KNOCKBACK;
 				//Return that the goal was reached
-				Q3_TaskIDComplete( NPC, TID_MOVE_NAV );
+				G_TaskIDComplete( NPC, TID_MOVE_NAV );
 			}
 		}
 		break;
@@ -1447,7 +1447,7 @@ qboolean NPC_CheckSurrender( void )
 	{//not enabled
 		return qfalse;
 	}
-	if ( !Q3_TaskIDPending( NPC, TID_MOVE_NAV ) //not scripted to go somewhere
+	if ( !G_TaskIDPending( NPC, TID_MOVE_NAV ) //not scripted to go somewhere
 		&& NPC->client->ps.groundEntityNum != ENTITYNUM_NONE //not in the air
 		&& !NPC->client->ps.weaponTime && !PM_InKnockDown( &NPC->client->ps )//not firing and not on the ground
 		&& NPC->enemy && NPC->enemy->client && NPC->enemy->enemy == NPC && NPC->enemy->s.weapon != WP_NONE && (NPC->enemy->s.weapon != WP_MELEE || (NPC->enemy->client->NPC_class == CLASS_RANCOR||NPC->enemy->client->NPC_class == CLASS_WAMPA) )//enemy is using a weapon or is a Rancor or Wampa
@@ -1553,7 +1553,7 @@ void NPC_JawaFleeSound( void )
 		&& NPC->client->NPC_class == CLASS_JAWA
 		&& !Q_irand( 0, 3 )
 		&& NPCInfo->blockedSpeechDebounceTime < level.time
-		&& !Q3_TaskIDPending(NPC, TID_CHAN_VOICE ) )
+		&& !G_TaskIDPending(NPC, TID_CHAN_VOICE ) )
 	{//ooteenee!!!!
 		//Com_Printf( "ooteenee!!!!\n" );
 		G_SoundOnEnt(NPC, CHAN_VOICE, "sound/chars/jawa/misc/ooh-tee-nee.wav" );
@@ -1632,7 +1632,7 @@ qboolean NPC_BSFlee( void )
 	// If Attempting To Get To An Entity That Is Gone, Clear The Pointer
 	//-------------------------------------------------------------------
 	if ( NPCInfo->goalEntity
-		&& !Q3_TaskIDPending(NPC, TID_MOVE_NAV)
+		&& !G_TaskIDPending(NPC, TID_MOVE_NAV)
 		&& NPC->enemy
 		&& Distance( NPCInfo->goalEntity->currentOrigin, NPC->enemy->currentOrigin ) < enemyTooCloseDist )
 	{
@@ -1713,7 +1713,7 @@ qboolean NPC_BSFlee( void )
 
 void NPC_StartFlee( gentity_t *enemy, vec3_t dangerPoint, int dangerLevel, int64_t fleeTimeMin, int64_t fleeTimeMax )
 {
-	if ( Q3_TaskIDPending( NPC, TID_MOVE_NAV ) )
+	if ( G_TaskIDPending( NPC, TID_MOVE_NAV ) )
 	{//running somewhere that a script requires us to go, don't interrupt that!
 		return;
 	}

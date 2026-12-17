@@ -1301,9 +1301,9 @@ qboolean PM_AdjustAnglesForBFKick( gentity_t *self, usercmd_t *ucmd, vec3_t fwdA
 	int			i, e;
 	int			radius = ((self->maxs[0]*1.5f)+(self->maxs[0]*1.5f)+STAFF_KICK_RANGE+24.0f);//a little wide on purpose
 	vec3_t		center, vec2Ent, v_fwd;
-	float		distToEnt, bestDist = Q3_INFINITE;
+	float		distToEnt, bestDist = DF3_INFINITE;
 	float		dot, bestDot = -1.1f;
-	float		bestYaw = Q3_INFINITE;
+	float		bestYaw = DF3_INFINITE;
 
 	AngleVectors( fwdAngs, v_fwd, NULL, NULL );
 
@@ -1366,7 +1366,7 @@ qboolean PM_AdjustAnglesForBFKick( gentity_t *self, usercmd_t *ucmd, vec3_t fwdA
 			bestYaw = vectoyaw( vec2Ent );
 		}
 	}
-	if ( bestYaw != Q3_INFINITE && bestYaw != fwdAngs[YAW] )
+	if ( bestYaw != DF3_INFINITE && bestYaw != fwdAngs[YAW] )
 	{//aim us at them
 		AngleNormalize180( bestYaw );
 		AngleNormalize180( fwdAngs[YAW] );

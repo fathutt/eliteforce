@@ -2418,7 +2418,6 @@ static const void *RB_PrefilterEnvMap( const void *data )
 RB_ExecuteRenderCommands
 ====================
 */
-extern const void *R_DrawWireframeAutomap( const void *data ); //tr_world.cpp
 void RB_ExecuteRenderCommands( const void *data ) {
 	if ( vk.device == VK_NULL_HANDLE ) {
 		R_DfoBeginFrame();
@@ -2476,9 +2475,6 @@ void RB_ExecuteRenderCommands( const void *data ) {
 			break;
 		case RC_WORLD_EFFECTS:
 			data = RB_WorldEffects( data );
-			break;
-		case RC_AUTO_MAP:
-			data = R_DrawWireframeAutomap(data);
 			break;
 #ifdef VK_CUBEMAP
 		case RC_CONVOLVECUBEMAP:

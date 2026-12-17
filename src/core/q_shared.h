@@ -131,7 +131,7 @@ const char *Com_HomepathName( void );	// directory name under user/ (same as Com
 const char *Com_ConfigName( void );		// "config.cfg" - see CFG-01
 const char *Com_LegacyConfigName( void );	// PRODUCT_NAME ".cfg", migrated from once
 
-#define Q3CONFIG_NAME Com_ConfigName()
+#define DF3_CONFIG_NAME Com_ConfigName()
 
 // Further than anything in a map, used as the starting value of a
 // shortest-distance search. It lived in the gamecode's own g_local.h, and the
@@ -139,7 +139,7 @@ const char *Com_LegacyConfigName( void );	// PRODUCT_NAME ".cfg", migrated from 
 // the game library, reached for it through an include of g_local.h that it
 // otherwise needed nothing from. A number with no game logic in it belongs
 // where both sides can see it.
-#define Q3_INFINITE			16777216
+#define DF3_INFINITE			16777216
 
 #define VALIDSTRING( a )	( ( a != NULL ) && ( a[0] != '\0' ) )
 

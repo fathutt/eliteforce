@@ -100,7 +100,7 @@ void AI_SetClosestBuddy( AIGroupInfo_t *group )
 	{
 		group->member[i].closestBuddy = ENTITYNUM_NONE;
 
-		bestDist = Q3_INFINITE;
+		bestDist = DF3_INFINITE;
 		for ( j = 0; j < group->numGroup; j++ )
 		{
 			dist = DistanceSquared( g_entities[group->member[i].number].currentOrigin, g_entities[group->member[j].number].currentOrigin );
@@ -133,7 +133,7 @@ void AI_SortGroupByPathCostToEnemy( AIGroupInfo_t *group )
 		if ( group->enemyWP == WAYPOINT_NONE )
 		{//FIXME: just use member->waypoint?
 			group->member[i].waypoint = WAYPOINT_NONE;
-			group->member[i].pathCostToEnemy = Q3_INFINITE;
+			group->member[i].pathCostToEnemy = DF3_INFINITE;
 		}
 		else
 		{//FIXME: just use member->waypoint?
@@ -146,7 +146,7 @@ void AI_SortGroupByPathCostToEnemy( AIGroupInfo_t *group )
 			}
 			else
 			{
-				group->member[i].pathCostToEnemy = Q3_INFINITE;
+				group->member[i].pathCostToEnemy = DF3_INFINITE;
 			}
 		}
 	}

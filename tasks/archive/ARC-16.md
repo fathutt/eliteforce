@@ -1,15 +1,15 @@
 ---
 id: "ARC-16"
 title: "Убрать префикс Q3_ у публичных/ядерных символов (~110 мест)"
-status: pending
+status: completed
 effort: s
 tags: ["arc", "архитектура"]
 phase: "m04-core-clean"
+completed_at: 2026-12-17
 ---
 
 ## Задача
 После сноса ICARUS (ICA-09) убрать префикс Q3_ у ~110 публичных и ядерных символов (Q3_INFINITE, endian-макросы и хелперы), не трогая внутренние static Q3_Set* в Q3_Interface.cpp
-- **Блокер:** ICA-09
 - **Источник:** запрос 05.09
 - **Файл:** src/core/, src/game/common/
 - **Источник кода:** ПРОВЕРЕНО 08.09, угол «инструмент, а не библиотека»: clang-rename и clang-tidy: переименование Q3_ -> df3 это КОДМОД, а не ручной обход. LLVM под Apache-2.0, но это инструмент — по LIC-01 разрешён
@@ -24,3 +24,4 @@ phase: "m04-core-clean"
 - ПЕРЕФОРМУЛИРОВАНА 24.09 по ревью 23.09, прежняя формулировка: «Убрать имена Quake3/Q3_ в пользу df3 — измерено, и это не то, чем кажется»
 - 08.12: ARC-07 снята, остаток ICARUS-имён уходит вместе со сносом icarus/ в ICA-09.
 - 08.12 (СЛОВО ВЛАДЕЛЬЦА 08.12: «6. ...чистим публичные...»): 81.6% вхождений сидят в Q3_Interface и сносимом ICARUS; урезано до S.
+- 17.12: Renamed all 11 public/core Q3_* symbols (199 sites across 48 files: DF3_INFINITE, DF3_LITTLE_ENDIAN, DF3_BIG_ENDIAN, DF3_CONFIG_NAME, DF3_SCRIPT_DIR, DF3_TIME_SCALE, G_TaskIDClear/Pending/Complete, G_SetParm, G_SetViewEntity), leaving internal Q3_Interface.cpp handlers untouched.

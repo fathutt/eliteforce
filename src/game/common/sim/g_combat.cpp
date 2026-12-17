@@ -1797,14 +1797,14 @@ qboolean G_LimbLost( gentity_t *ent, int hitLoc )
 	switch ( hitLoc )
 	{
 	case HL_FOOT_RT:
-		if ( ent->locationDamage[HL_FOOT_RT] >= Q3_INFINITE )
+		if ( ent->locationDamage[HL_FOOT_RT] >= DF3_INFINITE )
 		{
 			return qtrue;
 		}
 		//NOTE: falls through
 	case HL_LEG_RT:
 		//NOTE: feet fall through
-		if ( ent->locationDamage[HL_LEG_RT] >= Q3_INFINITE )
+		if ( ent->locationDamage[HL_LEG_RT] >= DF3_INFINITE )
 		{
 			return qtrue;
 		}
@@ -1812,14 +1812,14 @@ qboolean G_LimbLost( gentity_t *ent, int hitLoc )
 		break;
 
 	case HL_FOOT_LT:
-		if ( ent->locationDamage[HL_FOOT_LT] >= Q3_INFINITE )
+		if ( ent->locationDamage[HL_FOOT_LT] >= DF3_INFINITE )
 		{
 			return qtrue;
 		}
 		//NOTE: falls through
 	case HL_LEG_LT:
 		//NOTE: feet fall through
-		if ( ent->locationDamage[HL_LEG_LT] >= Q3_INFINITE )
+		if ( ent->locationDamage[HL_LEG_LT] >= DF3_INFINITE )
 		{
 			return qtrue;
 		}
@@ -1827,7 +1827,7 @@ qboolean G_LimbLost( gentity_t *ent, int hitLoc )
 		break;
 
 	case HL_HAND_LT:
-		if ( ent->locationDamage[HL_HAND_LT] >= Q3_INFINITE )
+		if ( ent->locationDamage[HL_HAND_LT] >= DF3_INFINITE )
 		{
 			return qtrue;
 		}
@@ -1836,10 +1836,10 @@ qboolean G_LimbLost( gentity_t *ent, int hitLoc )
 	case HL_CHEST_LT:
 	case HL_BACK_RT:
 		//NOTE: hand falls through
-		if ( ent->locationDamage[HL_ARM_LT] >= Q3_INFINITE
-			|| ent->locationDamage[HL_CHEST_LT] >= Q3_INFINITE
-			|| ent->locationDamage[HL_BACK_RT] >= Q3_INFINITE
-			|| ent->locationDamage[HL_WAIST] >= Q3_INFINITE )
+		if ( ent->locationDamage[HL_ARM_LT] >= DF3_INFINITE
+			|| ent->locationDamage[HL_CHEST_LT] >= DF3_INFINITE
+			|| ent->locationDamage[HL_BACK_RT] >= DF3_INFINITE
+			|| ent->locationDamage[HL_WAIST] >= DF3_INFINITE )
 		{
 			return qtrue;
 		}
@@ -1847,7 +1847,7 @@ qboolean G_LimbLost( gentity_t *ent, int hitLoc )
 		break;
 
 	case HL_HAND_RT:
-		if ( ent->locationDamage[HL_HAND_RT] >= Q3_INFINITE )
+		if ( ent->locationDamage[HL_HAND_RT] >= DF3_INFINITE )
 		{
 			return qtrue;
 		}
@@ -1856,10 +1856,10 @@ qboolean G_LimbLost( gentity_t *ent, int hitLoc )
 	case HL_CHEST_RT:
 	case HL_BACK_LT:
 		//NOTE: hand falls through
-		if ( ent->locationDamage[HL_ARM_RT] >= Q3_INFINITE
-			|| ent->locationDamage[HL_CHEST_RT] >= Q3_INFINITE
-			|| ent->locationDamage[HL_BACK_LT] >= Q3_INFINITE
-			|| ent->locationDamage[HL_WAIST] >= Q3_INFINITE )
+		if ( ent->locationDamage[HL_ARM_RT] >= DF3_INFINITE
+			|| ent->locationDamage[HL_CHEST_RT] >= DF3_INFINITE
+			|| ent->locationDamage[HL_BACK_LT] >= DF3_INFINITE
+			|| ent->locationDamage[HL_WAIST] >= DF3_INFINITE )
 		{
 			return qtrue;
 		}
@@ -1867,20 +1867,20 @@ qboolean G_LimbLost( gentity_t *ent, int hitLoc )
 		break;
 
 	case HL_HEAD:
-		if ( ent->locationDamage[HL_HEAD] >= Q3_INFINITE )
+		if ( ent->locationDamage[HL_HEAD] >= DF3_INFINITE )
 		{
 			return qtrue;
 		}
 		//NOTE: falls through
 	case HL_WAIST:
 		//NOTE: head falls through
-		if ( ent->locationDamage[HL_WAIST] >= Q3_INFINITE )
+		if ( ent->locationDamage[HL_WAIST] >= DF3_INFINITE )
 		{
 			return qtrue;
 		}
 		return qfalse;
 	default:
-		return (qboolean)(ent->locationDamage[hitLoc]>=Q3_INFINITE);
+		return (qboolean)(ent->locationDamage[hitLoc]>=DF3_INFINITE);
 	}
 }
 
@@ -2220,7 +2220,7 @@ static qboolean G_Dismember( gentity_t *ent, vec3_t point,
 	VectorCopy( ent->s.modelScale, limb->s.modelScale );
 
 	//mark ent as dismembered
-	ent->locationDamage[hitLoc] = Q3_INFINITE;//mark this limb as gone
+	ent->locationDamage[hitLoc] = DF3_INFINITE;//mark this limb as gone
 	ent->client->dismembered = true;
 
 	//copy the custom RGB to the limb (for skin coloring)
@@ -4702,7 +4702,7 @@ extern void RunEmplacedWeapon( gentity_t *ent, usercmd_t **ucmd );
 		&& G_DoDismemberment( self, self->pos1, meansOfDeath, damage, hitLoc )
 		&& !specialAnim )
 	{//we did dismemberment and our death anim is okay to override
-		if ( hitLoc == HL_HAND_RT && self->locationDamage[hitLoc] >= Q3_INFINITE && cliff_fall != 2 && self->client->ps.groundEntityNum != ENTITYNUM_NONE )
+		if ( hitLoc == HL_HAND_RT && self->locationDamage[hitLoc] >= DF3_INFINITE && cliff_fall != 2 && self->client->ps.groundEntityNum != ENTITYNUM_NONE )
 		{//just lost our right hand and we're on the ground, use the special anim
 			NPC_SetAnim( self, SETANIM_BOTH, BOTH_RIGHTHANDCHOPPEDOFF, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
 		}
@@ -4838,7 +4838,7 @@ void PlayerPain( gentity_t *self, gentity_t *inflictor, gentity_t *other, const 
 		if ( level.time > self->painDebounceTime && !(self->flags & FL_GODMODE) )
 		{//first time hit this frame and not in godmode
 			self->client->ps.damageEvent++;
-			if ( !Q3_TaskIDPending( self, TID_CHAN_VOICE ) )
+			if ( !G_TaskIDPending( self, TID_CHAN_VOICE ) )
 			{
 				if ( self->client->damage_blood )
 				{//took damage myself, not just armor
@@ -6782,7 +6782,7 @@ void G_Damage( gentity_t *targ, gentity_t *inflictor, gentity_t *attacker, const
 		//add up the damage to the location
 		if ( targ->client )
 		{
-			if ( targ->locationDamage[hitLoc] < Q3_INFINITE )
+			if ( targ->locationDamage[hitLoc] < DF3_INFINITE )
 			{
 				targ->locationDamage[hitLoc] += take;
 			}

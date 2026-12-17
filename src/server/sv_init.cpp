@@ -497,7 +497,6 @@ void SV_Shutdown( const char *finalmsg ) {
 		SV_FinalMessage( finalmsg );
 	}
 
-	SV_RemoveOperatorCommands();
 	SV_ShutdownGameProgs(qfalse);
 
 	if (svs.snapshotEntities)

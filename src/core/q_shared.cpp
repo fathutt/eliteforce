@@ -1248,7 +1248,7 @@ their settings by hand.
 THREE THINGS WERE CHECKED IN THE TREE BEFORE RENAMING IT, because config.cfg is
 a name half the mods in the world also use:
 
-  a pk3 cannot supply it.       FS_FOpenFileRead refuses to answer autoexec_sp.cfg
+  a pk3 cannot supply it.       FS_FOpenFileRead refuses to answer autoexec.cfg
                                 and this name from inside an archive, and it asks
                                 Com_ConfigName for the spelling - so the guard
                                 follows the rename rather than being left behind
@@ -1258,7 +1258,7 @@ a name half the mods in the world also use:
                                 added last, so the player's own file is found
                                 before anything in the installation.
   there are two exec sites.     common.cpp and files.cpp, both through
-                                Q3CONFIG_NAME, so this function is the whole
+                                DF3_CONFIG_NAME, so this function is the whole
                                 rename.
 
 And a config written by the previous build is not abandoned: see

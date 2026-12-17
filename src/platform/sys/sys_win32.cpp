@@ -559,11 +559,7 @@ UnpackDLLResult Sys_UnpackDLL(const char *name)
 
 bool Sys_DLLNeedsUnpacking()
 {
-#if defined(DF3_ENGINE)
 	return false;
-#else
-	return Cvar_VariableIntegerValue("sv_pure") != 0;
-#endif
 }
 
 /*
@@ -626,19 +622,8 @@ void Sys_PlatformExit( void )
 
 void Sys_Sleep( int msec )
 {
-	if ( msec == 0 )
-		return;
-
-#ifdef DEDICATED
-	if ( msec < 0 )
-		WaitForSingleObject( GetStdHandle( STD_INPUT_HANDLE ), INFINITE );
-	else
-		WaitForSingleObject( GetStdHandle( STD_INPUT_HANDLE ), msec );
-#else
-	// Client Sys_Sleep doesn't support waiting on stdin
-	if ( msec < 0 )
+	if ( msec <= 0 )
 		return;
 
 	Sleep( msec );
-#endif
 }

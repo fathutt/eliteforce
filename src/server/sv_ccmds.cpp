@@ -95,9 +95,6 @@ void SV_Player_EndOfLevelSave(void)
 {
 	int	i;
 
-	// I could just call GetClientState() but that's in sv_bot.cpp, and I'm not sure if that's going to be deleted for
-	//	the single player build, so here's the guts again...
-	//
 	client_t* cl = &svs.clients[0];	// 0 because only ever us as a player
 
 	if (cl
@@ -505,13 +502,5 @@ void SV_AddOperatorCommands( void ) {
 //	extern void UI_Dump_f(void);
 //	Cmd_AddCommand ("ui_dump", UI_Dump_f);
 //#endif
-}
-
-/*
-==================
-SV_RemoveOperatorCommands
-==================
-*/
-void SV_RemoveOperatorCommands( void ) {
 }
 

@@ -56,10 +56,12 @@ extern void	AS_AddPrecacheEntry( const char *name );
 
 extern qboolean R_inPVS( vec3_t p1, vec3_t p2 );
 
+intptr_t QDECL CL_CgameSystemCalls( const intptr_t *args );
+
 qboolean CL_InitCGameVM( void *gameLibrary )
 {
-	typedef intptr_t SyscallProc( intptr_t, ... );
-	typedef void DllEntryProc( SyscallProc * );
+	typedef intptr_t QDECL SyscallProc( const intptr_t * );
+	typedef void QDECL DllEntryProc( SyscallProc * );
 
 	DllEntryProc *dllEntry = (DllEntryProc *)Sys_LoadFunction( gameLibrary, "dllEntry" );
 
@@ -76,7 +78,7 @@ qboolean CL_InitCGameVM( void *gameLibrary )
 		return qfalse;
 	}
 
-	dllEntry( VM_DllSyscall );
+	dllEntry( CL_CgameSystemCalls );
 
 	return qtrue;
 }
@@ -465,167 +467,7 @@ is ordinal.
 =================
 */
 
-/*
-WHICH TRAP SPENDS CG_INIT'S TEN SECONDS.
-
-The load is 14112 ms and 9960 of them are inside VM_Call(CG_INIT). Two guesses
-have already been measured and rejected: the renderer's own share of the whole
-load is nought to one millisecond, and the loading screen's 131 frames cost
-645 ms - six per cent. What is left is the cgame asking the engine for things,
-and it asks through exactly one door.
-
-So the door is timed, per trap number, and the busiest few are printed once when
-CG_INIT returns. Nothing is named in advance: whichever trap it turns out to be,
-the table will say so, and if the answer is "no trap at all" the total will not
-add up to nine seconds and that is an answer too.
-
-The cgame cannot be instrumented from inside - it is a separate shared library
-and reaches the engine only through this function - which is why this is here
-rather than beside the four registration calls it is really about.
-*/
-#define CL_CG_TRAP_SLOTS 256
-
-static int	cl_cgTrapMs[CL_CG_TRAP_SLOTS];
-static int	cl_cgTrapCalls[CL_CG_TRAP_SLOTS];
-static int	cl_cgTrapDepth;
-
-void CL_CgameTrapProfileClear( void )
-{
-	Com_Memset( cl_cgTrapMs, 0, sizeof( cl_cgTrapMs ) );
-	Com_Memset( cl_cgTrapCalls, 0, sizeof( cl_cgTrapCalls ) );
-}
-
-/*
-The name of a trap, for the ones a map load actually uses.
-
-A switch and not a table: the enum has a hundred and fifty entries, an array
-indexed by it would have to be kept in step by hand, and being silently one out
-is exactly the defect this whole exercise keeps finding. Anything not named here
-prints as its number, which is what the first version of this report printed for
-everything - readable enough to work from, and this is the part that makes it
-readable without a header open beside it.
-*/
-static const char *CL_CgameTrapName( int trap )
-{
-	switch ( trap ) {
-	case CG_PRINT:					return "print";
-	case CG_MILLISECONDS:			return "milliseconds";
-	case CG_CVAR_REGISTER:			return "cvar register";
-	case CG_CVAR_UPDATE:			return "cvar update";
-	case CG_CVAR_SET:				return "cvar set";
-	case CG_FS_FOPENFILE:			return "fs open";
-	case CG_FS_READ:				return "fs read";
-	case CG_FS_FCLOSEFILE:			return "fs close";
-	case CG_ADDCOMMAND:				return "add command";
-	case CG_UPDATESCREEN:			return "update screen";
-	case CG_CM_LOADMAP:				return "cm load map";
-	case CG_S_REGISTERSOUND:		return "register sound";
-	case CG_S_STARTBACKGROUNDTRACK:	return "background track";
-	case CG_R_LOADWORLDMAP:			return "load world map";
-	case CG_R_REGISTERMODEL:		return "register model";
-	case CG_R_REGISTERSKIN:			return "register skin";
-	case CG_R_REGISTERSHADER:		return "register shader";
-	case CG_R_REGISTERSHADERNOMIP:	return "register shader nomip";
-	case CG_R_REGISTERFONT:			return "register font";
-	case CG_G2_HAVEWEGHOULMODELS:	return "ghoul2 have models";
-	case CG_UI_PARSE_INT:			return "ui parse int";
-	case CG_UI_PARSE_STRING:		return "ui parse string";
-	case CG_UI_PARSE_FLOAT:			return "ui parse float";
-	case CG_UI_STARTPARSESESSION:	return "ui start parse";
-	case CG_UI_ENDPARSESESSION:		return "ui end parse";
-	case CG_UI_MENU_OPENBYNAME:		return "ui menu open";
-	case CG_UI_MENUCLOSE_ALL:		return "ui menu close all";
-	case CG_SP_GETSTRINGTEXTSTRING:	return "string lookup";
-	default:						return NULL;
-	}
-}
-
-/*
-The busiest traps, and the total. Sorted by time by selection because there are
-256 of them and this runs once.
-
-RECURSION IS NOT COUNTED TWICE. A trap that calls back into the cgame - and
-several do, through the screen update - would otherwise have its children's time
-added to its own and to theirs. Only the outermost call is timed.
-*/
-void CL_CgameTrapProfileReport( int worst )
-{
-	int	i, k, total = 0, calls = 0;
-
-	for ( i = 0; i < CL_CG_TRAP_SLOTS; i++ ) {
-		total += cl_cgTrapMs[i];
-		calls += cl_cgTrapCalls[i];
-	}
-
-	Com_Printf( "cgame traps: %i call(s), %i ms in total\n", calls, total );
-
-	for ( k = 0; k < worst; k++ ) {
-		int best = -1;
-
-		for ( i = 0; i < CL_CG_TRAP_SLOTS; i++ ) {
-			if ( cl_cgTrapMs[i] > 0 && ( best < 0 || cl_cgTrapMs[i] > cl_cgTrapMs[best] ) ) {
-				best = i;
-			}
-		}
-		if ( best < 0 ) {
-			break;
-		}
-		{
-			// THE NUMBER IS ALWAYS PRINTED, and the first version of this
-			// dropped it as soon as it had a name.
-			//
-			// A name here comes from a switch the compiler resolves, so it
-			// cannot be off by one. Reading the enum by eye CAN be, and was:
-			// trap 101 was read out of the header as "ui parse string", which
-			// is a case that returns 0 without doing anything, and a call that
-			// does nothing does not take 192 ms. With the number beside the
-			// name, a mapping that has drifted says so instead of inviting a
-			// hunt for a slow function that is not slow.
-			const char *name = CL_CgameTrapName( best );
-
-			Com_Printf( "  %-22s %5i ms over %i call(s)  [trap %i]\n",
-				name ? name : "?", cl_cgTrapMs[best], cl_cgTrapCalls[best], best );
-		}
-		cl_cgTrapMs[best] = -cl_cgTrapMs[best];	// so the next pass skips it
-	}
-
-	for ( i = 0; i < CL_CG_TRAP_SLOTS; i++ ) {
-		if ( cl_cgTrapMs[i] < 0 ) {
-			cl_cgTrapMs[i] = -cl_cgTrapMs[i];
-		}
-	}
-}
-
-static intptr_t CL_CgameSystemCallsInner( intptr_t *args );
-
-intptr_t CL_CgameSystemCalls( intptr_t *args ) {
-	intptr_t	ret;
-	int			started;
-	int			slot;
-
-	if ( cl_cgTrapDepth > 0 ) {
-		return CL_CgameSystemCallsInner( args );
-	}
-
-	slot = (int)args[0];
-	if ( slot < 0 || slot >= CL_CG_TRAP_SLOTS ) {
-		return CL_CgameSystemCallsInner( args );
-	}
-
-	started = Sys_Milliseconds();
-	cl_cgTrapDepth++;
-	ret = CL_CgameSystemCallsInner( args );
-	cl_cgTrapDepth--;
-
-	cl_cgTrapMs[slot] += Sys_Milliseconds() - started;
-	cl_cgTrapCalls[slot]++;
-
-	return ret;
-}
-
-static intptr_t CL_CgameSystemCallsInner( intptr_t *args ) {
-	// Both games number their system calls the same way now, so nothing is
-	// translated on the way in. See the note in cg_public.h.
+intptr_t QDECL CL_CgameSystemCalls( const intptr_t *args ) {
 	switch( args[0] ) {
 	case CG_PRINT:
 		Com_Printf( "%s", (const char *)VMA(1) );
@@ -1009,52 +851,7 @@ Ghoul2 Insert End
 		return 0;
 
 	case CG_UI_SETACTIVE_MENU:
-		// The game module asks for a screen by name. There were two interfaces
-		// to ask and this went to the new one first and to the old one for a
-		// name it had no document for; that seam is what let the screens move
-		// one at a time, and it closed when the last one did.
 		CL_RmlSetActiveMenu( (const char *) VMA(1) );
-		return 0;
-
-	/*
-	=================
-	RETIRED WITH THE OLD MENU SYSTEM AND THE READER THAT REPLACED IT, and
-	still here.
-
-	Nine of these were the game module's way of feeding the head-up display's
-	.menu files into the old menu system: open a parse session, walk it, hand
-	each menudef over, reset the lot. The engine read those same files for
-	itself after that, through cl_hudlayout.cpp. Nothing reads a layout file
-	now, so the eight that reached that reader join them.
-
-	The CASES stay because the ENUM has to. cg_public.h is ordinal: a game
-	module compiled against it calls trap number thirty-one, not
-	CG_UI_MENU_NEW, and taking one out renumbers everything after it. A
-	retired ordinal that answers nothing is cheap; a renumbered contract is a
-	module that calls a different function than the one it named.
-
-	They return the value that means "nothing happened" rather than erroring,
-	so a module built before this still runs - and loads its HUD through the
-	engine's reader without knowing anything changed.
-	=================
-	*/
-	case CG_UI_MENU_RESET:
-	case CG_UI_MENU_NEW:
-	case CG_UI_PARSE_INT:
-	case CG_UI_PARSE_STRING:
-	case CG_UI_PARSE_FLOAT:
-	case CG_UI_STARTPARSESESSION:
-	case CG_UI_ENDPARSESESSION:
-	case CG_UI_PARSEEXT:
-	case CG_UI_STRING_INIT:
-	case CG_UI_MENU_OPENBYNAME:
-	case CG_UI_MENUCLOSE_ALL:
-	case CG_UI_MENUPAINT_ALL:
-	case CG_OPENJK_MENU_PAINT:
-	case CG_OPENJK_GETMENU_BYNAME:
-	case CG_UI_GETMENUINFO:
-	case CG_UI_GETITEMTEXT:
-	case CG_UI_GETITEMINFO:
 		return 0;
 
 	// Both string systems are compiled in, so both cases exist and the game
@@ -1141,7 +938,6 @@ void CL_InitCGame( void ) {
 	cl_loadScreenBuildNs = 0;
 	cl_loadScreenPresentNs = 0;
 	cl_loadScreenSkipped = 0;
-	CL_CgameTrapProfileClear();
 
 	// init for this gamestate
 	VM_Call( CG_INIT, clc.serverCommandSequence );
@@ -1155,7 +951,6 @@ void CL_InitCGame( void ) {
 		cl_loadScreenDraws, cl_loadScreenMs, cl_loadScreenSkipped );
 	Com_Printf( "  %-10s %5i ms\n", "building", (int)( cl_loadScreenBuildNs / 1000000 ) );
 	Com_Printf( "  %-10s %5i ms\n", "presenting", (int)( cl_loadScreenPresentNs / 1000000 ) );
-	CL_CgameTrapProfileReport( 8 );
 
 	// reset any CVAR_CHEAT cvars registered by cgame
 	if ( !cl_connectedToCheatServer )

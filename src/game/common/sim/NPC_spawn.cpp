@@ -40,7 +40,7 @@ extern qboolean SpotWouldTelefrag2( gentity_t *mover, vec3_t dest );
 extern void Jedi_Cloak( gentity_t *self );
 
 extern void G_MatchPlayerWeapon( gentity_t *ent );
-extern void Q3_SetParm (int entID, int parmNum, const char *parmValue);
+extern void G_SetParm (int entID, int parmNum, const char *parmValue);
 
 extern void PM_SetTorsoAnimTimer( gentity_t *ent, int64_t *torsoAnimTimer, int64_t time );
 extern void PM_SetLegsAnimTimer( gentity_t *ent, int64_t *legsAnimTimer, int64_t time );
@@ -1727,7 +1727,7 @@ gentity_t *NPC_Spawn_Do( gentity_t *ent, qboolean fullSpawnNow )
 		{
 			if ( ent->parms->parm[parmNum] && ent->parms->parm[parmNum][0] )
 			{
-				Q3_SetParm( newent->s.number, parmNum, ent->parms->parm[parmNum] );
+				G_SetParm( newent->s.number, parmNum, ent->parms->parm[parmNum] );
 			}
 		}
 	}

@@ -128,7 +128,7 @@ void G_AddVoiceEvent( gentity_t *self, int event, int speakDebounceTime )
 		return;
 	}
 
-	if ( Q3_TaskIDPending( self, TID_CHAN_VOICE ) )
+	if ( G_TaskIDPending( self, TID_CHAN_VOICE ) )
 	{
 		return;
 	}

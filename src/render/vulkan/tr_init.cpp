@@ -74,14 +74,8 @@ cvar_t	*r_fullbright;
 cvar_t	*r_novis;
 cvar_t	*r_nocull;
 cvar_t	*r_facePlaneCull;
-cvar_t	*r_cullRoofFaces; //attempted smart method of culling out upwards facing surfaces on roofs for automap shots -rww
-cvar_t	*r_roofCullCeilDist; //ceiling distance cull tolerance -rww
 cvar_t	*r_showcluster;
 cvar_t	*r_nocurves;
-
-cvar_t	*r_autoMap; //automap renderside toggle for debugging -rww
-cvar_t	*r_autoMapBackAlpha; //alpha of automap bg -rww
-cvar_t	*r_autoMapDisable; //don't calc it (since it's slow in debug) -rww
 
 cvar_t	*r_surfaceSprites;
 cvar_t	*r_surfaceWeather;
@@ -1486,8 +1480,6 @@ void R_Register( void )
 		{ &r_markcount, "r_markcount", "100", CVAR_ARCHIVE_ND, "how many decals of one kind are kept, up to 500; 0 or less turns marks off" },
 		{ &r_gamma, "r_gamma", "1", CVAR_ARCHIVE_ND, "display gamma, 0.5 to 3" },
 		{ &r_facePlaneCull, "r_facePlaneCull", "1", CVAR_ARCHIVE_ND, "0 stops world faces being culled by their own plane" },
-		{ &r_cullRoofFaces, "r_cullRoofFaces", "0", CVAR_CHEAT, "cull upward-facing surfaces, which is what an automap shot wants and nothing else does" },	//attempted smart method of culling out upwards facing surfaces on roofs for automap shots -rww
-		{ &r_roofCullCeilDist, "r_roofCullCeilDist", "256", CVAR_CHEAT, "how close to the ceiling a surface has to be for r_cullRoofFaces to drop it" },	//attempted smart method of culling out upwards facing surfaces on roofs for automap shots -rww
 		{ &r_ambientScale, "r_ambientScale", "0.6", CVAR_NONE, "scales entity ambient light from the light grid; -1 forces fullbright instead" },
 		{ &r_directedScale, "r_directedScale", "1", CVAR_NONE, "scales the directed light on entities; 1 leaves the grid's own value" },
 
@@ -1557,8 +1549,6 @@ void R_Register( void )
 		// chosen for a bake can be brought down without touching the map.
 		{ &r_sunLightWorld, "r_sunLightWorld", "1", CVAR_ARCHIVE_ND,
 			"how much of the map's own sun is added to world surfaces at runtime; the lightmap already holds a clipped copy of it" },
-		{ &r_autoMap, "r_autoMap", "0", CVAR_ARCHIVE_ND, "draw the automap, which is multiplayer's and here for debugging" },	//automap renderside toggle for debugging -rww
-		{ &r_autoMapDisable, "r_autoMapDisable", "1", CVAR_NONE, "switch the automap off whatever else asks for it" },
 		{ &r_showImages, "r_showImages", "0", CVAR_CHEAT, "fill the screen with every texture currently loaded" },
 		// LOAD-07. On by default because the measurement says so - the second
 		// map of a mission spent 3026 ms decoding pictures the first one had
@@ -2687,8 +2677,6 @@ static void RE_GetGlconfig( glconfig_t *config ) {
 }
 
 extern void R_SVModelInit( void ); //tr_model.cpp
-extern void R_AutomapElevationAdjustment( float newHeight ); //tr_world.cpp
-extern qboolean R_InitializeWireframeAutomap( void ); //tr_world.cpp
 
 extern qhandle_t RE_RegisterServerSkin( const char *name );
 
@@ -2709,8 +2697,6 @@ void C_LevelLoadBegin(const char *psMapName, ForceReload_e eForceReload)
 
 	if( bDeleteModels )
 		CModelCache->DeleteAll();
-	else if( Cvar_VariableIntegerValue( "sv_pure" ) )
-		CModelCache->DumpNonPure();
 
 	/* If we're switching to the same level, don't increment current level */
 	if (Q_stricmp( psMapName,sPrevMapName ))
@@ -2759,7 +2745,7 @@ extern float	R_IsOutsideCausingPain( vec3_t pos );
 extern float	R_GetChanceOfSaberFizz( void );
 extern bool		R_IsShaking( vec3_t pos );
 
-#include "tr_sp_exports.h"
+#include "tr_exports.h"
 
 /*
 @@@@@@@@@@@@@@@@@@@@@
@@ -2821,7 +2807,7 @@ Q_EXPORT refexport_t* QDECL GetRefAPI( int apiVersion ) {
 
 	// these two functions added to help with the new model alloc scheme...
 	//
-	re.RegisterMedia_LevelLoadBegin           = RE_SP_RegisterMedia_LevelLoadBegin;
+	re.RegisterMedia_LevelLoadBegin           = RE_RegisterMedia_LevelLoadBegin;
 	re.RegisterMedia_LevelLoadEnd             = C_LevelLoadEnd;
 	re.RegisterMedia_GetLevel                 = C_GetLevel;
 	re.RegisterModels_LevelLoadEnd            = C_Models_LevelLoadEnd;
@@ -2839,7 +2825,7 @@ Q_EXPORT refexport_t* QDECL GetRefAPI( int apiVersion ) {
 	// Nothing is drawn until R_RenderScene is called.
 	re.ClearScene                             = RE_ClearScene;
 	re.AddRefEntityToScene                    = RE_AddRefEntityToScene;
-	re.AddPolyToScene                         = RE_SP_AddPolyToScene;
+	re.AddPolyToScene                         = RE_AddSinglePolyToScene;
 	re.AddLightToScene                        = RE_AddLightToScene;
 	re.RenderScene                            = RE_RenderScene;
 	re.GetLighting                            = RE_GetLighting;
@@ -2874,7 +2860,7 @@ Q_EXPORT refexport_t* QDECL GetRefAPI( int apiVersion ) {
 	re.AddFxInstances                         = RE_AddFxInstances;
 
 	//model stuff
-	re.LerpTag                                = RE_SP_LerpTag;
+	re.LerpTag                                = RE_LerpTagVoid;
 	re.ModelBounds                            = R_ModelBounds;
 
 	re.GetLightStyle                          = RE_GetLightStyle;
@@ -2904,17 +2890,17 @@ Q_EXPORT refexport_t* QDECL GetRefAPI( int apiVersion ) {
 	re.R_InitWorldEffects                     = R_InitWorldEffects;
 	re.RE_HunkClearBegin = RE_HunkClearBegin;
 	re.RE_HunkClear = RE_HunkClear;
-	re.R_inPVS                                = RE_SP_inPVS;
+	re.R_inPVS                                = RE_inPVS;
 
 	re.SVModelInit                            = R_SVModelInit;
 
 	// Weather effects
-	re.GetWindVector                          = RE_SP_GetWindVector;
-	re.GetWindGusting                         = RE_SP_GetWindGusting;
+	re.GetWindVector                          = RE_GetWindVector;
+	re.GetWindGusting                         = RE_GetWindGusting;
 	re.IsOutside                              = R_IsOutside;
 	re.IsOutsideCausingPain                   = R_IsOutsideCausingPain;
 	re.GetChanceOfSaberFizz                   = R_GetChanceOfSaberFizz;
-	re.IsShaking                              = RE_SP_IsShaking;
+	re.IsShaking                              = RE_IsShaking;
 	re.AddWeatherZone                         = RE_AddWeatherZone;
 	re.SetTempGlobalFogColor                  = R_SetTempGlobalFogColor;
 

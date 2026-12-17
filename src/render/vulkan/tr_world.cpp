@@ -407,17 +407,6 @@ void RE_GetBModelVerts( int bmodelIndex, vec3_t *verts, vec3_t normal )
 		VectorCopy( faceNormal, normal );
 }
 
-qboolean R_InitializeWireframeAutomap( void )
-{
-	return qfalse;
-}
-
-const void *R_DrawWireframeAutomap( const void *data )
-{
-	const drawBufferCommand_t *cmd = (const drawBufferCommand_t *)data;
-	return (const void *)( cmd + 1 );
-}
-
 /*
 =================
 R_inPVS

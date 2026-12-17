@@ -39,7 +39,7 @@ extern qboolean G_SetG2PlayerModelInfo( gentity_t *pEnt, const char *modelName, 
 extern void G_RemoveWeaponModels( gentity_t *pEnt );
 extern void CG_ChangeWeapon( int num );
 extern float DotToSpot( vec3_t spot, vec3_t from, vec3_t fromAngles );
-extern qboolean Q3_TaskIDPending( gentity_t *ent, taskID_t taskType );
+extern qboolean G_TaskIDPending( gentity_t *ent, taskID_t taskType );
 extern void SetClientViewAngle( gentity_t *ent, vec3_t angle );
 
 extern vmCvar_t	cg_thirdPersonAlpha;
@@ -1609,7 +1609,7 @@ static bool UpdateRider( Vehicle_t *pVeh, bgEntity_t *pRider, usercmd_t *pUmcd )
 				rider->client->ps.pm_flags |= ( PMF_JUMPING | PMF_JUMP_HELD );
 				rider->client->ps.forceJumpZStart = rider->client->ps.origin[2];
 
-				if ( !Q3_TaskIDPending( rider, TID_CHAN_VOICE ) )
+				if ( !G_TaskIDPending( rider, TID_CHAN_VOICE ) )
 				{
 					G_AddEvent( rider, EV_JUMP, 0 );
 				}

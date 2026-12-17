@@ -485,18 +485,6 @@ void RE_RenderWorldEffects( void )
 	cmd->commandId = RC_WORLD_EFFECTS;
 }
 
-void RE_RenderAutoMap( void )
-{
-	drawBufferCommand_t	*cmd;
-
-	cmd = (drawBufferCommand_t *)R_GetCommandBuffer( sizeof( *cmd ) );
-	if ( !cmd )
-	{
-		return;
-	}
-	cmd->commandId = RC_AUTO_MAP;
-}
-
 /*
 ====================
 RE_BeginFrame

@@ -104,7 +104,6 @@ set(JAGameCommonSafeFiles
 	${SharedCommonSafeFiles}
 	"${SrcDir}/core/safe/files.h"
 	"${SrcDir}/core/safe/files.cpp"
-	"${SrcDir}/core/safe/memory.h"
 	)
 source_group("common/safe" FILES ${JAGameCommonSafeFiles})
 set(JAGameFiles ${JAGameFiles} ${JAGameCommonSafeFiles})

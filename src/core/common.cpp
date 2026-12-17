@@ -705,7 +705,7 @@ void Com_ParseCommandLine( char *commandLine ) {
 Com_SafeMode
 
 Check for "safe" on the command line, which will
-skip loading of openjk_sp.cfg
+skip loading of config.cfg
 ===================
 */
 qboolean Com_SafeMode( void ) {
@@ -1639,9 +1639,9 @@ void Com_ExecuteCfg(void)
 	if(!Com_SafeMode())
 	{
 		// skip the q3config.cfg and autoexec.cfg if "safe" is on the command line
-		Cbuf_ExecuteText(EXEC_NOW, va( "exec %s\n", Q3CONFIG_NAME ) );
+		Cbuf_ExecuteText(EXEC_NOW, va( "exec %s\n", DF3_CONFIG_NAME ) );
 		Cbuf_Execute();
-		Cbuf_ExecuteText(EXEC_NOW, "exec autoexec_sp.cfg\n");
+		Cbuf_ExecuteText(EXEC_NOW, "exec autoexec.cfg\n");
 		Cbuf_Execute();
 	}
 }
@@ -2097,7 +2097,7 @@ void Com_WriteConfiguration( void ) {
 	}
 	cvar_modifiedFlags &= ~CVAR_ARCHIVE;
 
-	Com_WriteConfigToFile( Q3CONFIG_NAME );
+	Com_WriteConfigToFile( DF3_CONFIG_NAME );
 }
 
 

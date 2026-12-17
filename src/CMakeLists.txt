@@ -65,13 +65,6 @@ if(BuildEngine)
 
 	#    Dependencies
 
-	if (NOT WIN32)
-		# OpenGL
-		find_package(OpenGL REQUIRED)
-		set(EngineIncludeDirectories ${EngineIncludeDirectories} ${OPENGL_INCLUDE_DIR})
-		set(EngineLibraries ${EngineLibraries} ${OPENGL_LIBRARIES})
-	endif()
-
 	# SDL, and it is fetched rather than found.
 	#
 	# TWO PATHS STOOD HERE AND ONE OF THEM WAS DEAD. The first pointed the
@@ -258,7 +251,6 @@ set(EngineLibraries ${EngineLibraries} Threads::Threads)
 		"${SrcDir}/core/safe/files.cpp"
 		"${SrcDir}/core/safe/files.h"
 		${SharedCommonSafeFiles}
-		"${SrcDir}/core/safe/memory.h"
 		)
 	source_group("common/safe" FILES ${EngineCommonSafeFiles})
 	set(EngineFiles ${EngineFiles} ${EngineCommonSafeFiles})

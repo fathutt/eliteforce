@@ -619,16 +619,7 @@ static void R_SetFarClip( void )
 	// if not rendering the world (icons, menus, etc)
 	// set a 2k far clip plane
 	if ( tr.refdef.rdflags & RDF_NOWORLDMODEL ) {
-#ifdef RDF_AUTOMAP
-		if (tr.refdef.rdflags & RDF_AUTOMAP)
-		{ //override the zfar then
-			tr.viewParms.zFar = 32768.0f;
-		}
-		else
-#endif
-		{
-			tr.viewParms.zFar = 2048.0f;
-		}
+		tr.viewParms.zFar = 2048.0f;
 		return;
 	}
 
@@ -1334,7 +1325,7 @@ Radix sort with 4 byte size buckets
 static void R_RadixSort( drawSurf_t *source, int size )
 {
 	static drawSurf_t scratch[MAX_DRAWSURFS];
-#ifdef Q3_LITTLE_ENDIAN
+#ifdef DF3_LITTLE_ENDIAN
 	R_Radix(0, size, source, scratch);
 	R_Radix(1, size, scratch, source);
 	R_Radix(2, size, source, scratch);
@@ -1344,7 +1335,7 @@ static void R_RadixSort( drawSurf_t *source, int size )
 	R_Radix(2, size, scratch, source);
 	R_Radix(1, size, source, scratch);
 	R_Radix(0, size, scratch, source);
-#endif //Q3_LITTLE_ENDIAN
+#endif //DF3_LITTLE_ENDIAN
 }
 
 static litSurf_t *R_TakeLitSurf( surfaceType_t *surface, int entityNum, shader_t *shader, int fogIndex )

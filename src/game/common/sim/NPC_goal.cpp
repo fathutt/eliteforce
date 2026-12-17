@@ -145,7 +145,7 @@ void NPC_ReachedGoal( void )
 	NPCInfo->aiFlags &= ~NPCAI_MOVING;
 	ucmd.forwardmove = 0;
 	//Return that the goal was reached
-	Q3_TaskIDComplete( NPC, TID_MOVE_NAV );
+	G_TaskIDComplete( NPC, TID_MOVE_NAV );
 //MCG - End
 }
 /*

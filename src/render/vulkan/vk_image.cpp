@@ -3299,7 +3299,7 @@ image_t *R_FindImageFile( const char *name, imgFlags_t flags, uint32_t type ){
         image_t		*image;
         int			hash;
 
-		if (!name || Cvar_VariableIntegerValue("dedicated"))	// stop ghoul2 horribleness as regards image loading from server
+		if (!name)
 		{
 			return NULL;
 		}

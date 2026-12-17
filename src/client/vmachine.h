@@ -94,8 +94,25 @@ typedef struct vm_s {
 
 extern vm_t cgvm;
 
-intptr_t	VM_Call( int callnum, ... );
-intptr_t	VM_DllSyscall( intptr_t arg, ... );
+intptr_t	VM_CallArray( int callnum, const intptr_t args[8] );
 void		CL_ShutdownCGame( void );
+
+namespace df3_vm_detail {
+	inline intptr_t ToArg( intptr_t v ) { return v; }
+	inline intptr_t ToArg( std::nullptr_t ) { return 0; }
+	template <typename T>
+	inline intptr_t ToArg( T *p ) { return reinterpret_cast<intptr_t>( p ); }
+	template <typename T>
+	inline intptr_t ToArg( const T *p ) { return reinterpret_cast<intptr_t>( p ); }
+	template <typename T>
+	inline intptr_t ToArg( T v ) { return static_cast<intptr_t>( v ); }
+}
+
+template <typename... Args>
+inline intptr_t VM_Call( int callnum, Args... rest ) {
+	static_assert( sizeof...( rest ) <= 8, "VM_Call accepts at most 8 arguments" );
+	intptr_t args[8] = { df3_vm_detail::ToArg( rest )... };
+	return VM_CallArray( callnum, args );
+}
 
 #endif //__VMACHINE_H__

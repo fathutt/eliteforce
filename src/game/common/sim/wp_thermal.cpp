@@ -106,7 +106,7 @@ qboolean WP_LobFire( gentity_t *self, vec3_t start, vec3_t target, vec3_t mins, 
 				float minSpeed, float maxSpeed, float idealSpeed, qboolean mustHit )
 //---------------------------------------------------------
 {
-	float	targetDist, shotSpeed, speedInc = 100, travelTime, impactDist, bestImpactDist = Q3_INFINITE;//fireSpeed,
+	float	targetDist, shotSpeed, speedInc = 100, travelTime, impactDist, bestImpactDist = DF3_INFINITE;//fireSpeed,
 	vec3_t	targetDir, shotVel, failCase = { 0.0f };
 	trace_t	trace;
 	trajectory_t	tr;

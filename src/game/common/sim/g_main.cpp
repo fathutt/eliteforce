@@ -873,7 +873,7 @@ void Game_ResetLevelState( void )
 	_saved_client = NULL;
 	memset( &_saved_ucmd, 0, sizeof( _saved_ucmd ) );
 
-	g_crosshairEntDist = Q3_INFINITE;
+	g_crosshairEntDist = DF3_INFINITE;
 	g_crosshairSameEntTime = 0;
 	g_crosshairEntNum = ENTITYNUM_NONE;
 	g_crosshairEntTime = 0;
@@ -1149,22 +1149,22 @@ FUNCTIONS CALLED EVERY FRAME
 
 static void G_CheckTasksCompleted (gentity_t *ent)
 {
-	if ( Q3_TaskIDPending( ent, TID_CHAN_VOICE ) )
+	if ( G_TaskIDPending( ent, TID_CHAN_VOICE ) )
 	{
 		if ( !G_IsTalking( ent ) )
 		{//not playing a voice sound
 			//return task_complete
-			Q3_TaskIDComplete( ent, TID_CHAN_VOICE );
+			G_TaskIDComplete( ent, TID_CHAN_VOICE );
 		}
 	}
 
-	if ( Q3_TaskIDPending( ent, TID_LOCATION ) )
+	if ( G_TaskIDPending( ent, TID_LOCATION ) )
 	{
 		char	*currentLoc = G_GetLocationForEnt( ent );
 
 		if ( currentLoc && currentLoc[0] && Q_stricmp( ent->message, currentLoc ) == 0 )
 		{//we're in the desired location
-			Q3_TaskIDComplete( ent, TID_LOCATION );
+			G_TaskIDComplete( ent, TID_LOCATION );
 		}
 		//FIXME: else see if were in other trigger_locations?
 	}
@@ -1276,7 +1276,7 @@ static void G_Animate ( gentity_t *self )
 				if ( frame + 1 >= self->endFrame )
 				{
 					self->svFlags &= ~SVF_ANIMATING;
-					Q3_TaskIDComplete( self, TID_ANIM_BOTH );
+					G_TaskIDComplete( self, TID_ANIM_BOTH );
 				}
 			}
 			else // not ghoul2
@@ -1291,7 +1291,7 @@ static void G_Animate ( gentity_t *self )
 				}
 
 				//Finished sequence - FIXME: only do this once even on looping anims?
-				Q3_TaskIDComplete( self, TID_ANIM_BOTH );
+				G_TaskIDComplete( self, TID_ANIM_BOTH );
 			}
 		}
 		return;

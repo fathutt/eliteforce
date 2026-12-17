@@ -633,8 +633,6 @@ void SV_Frame( int64_t usec ) {
 		startTime = Sys_Milliseconds ();
 	}
 
-//	SV_BotFrame( sv.time );
-
 	// run the game simulation in chunks
 	while ( sv.timeResidual >= frameUsec ) {
 		sv.timeResidual -= frameUsec;

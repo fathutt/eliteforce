@@ -21,33 +21,11 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #pragma once
 
-#ifdef DEDICATED
-#	ifdef _WIN32
-#		include <windows.h>
-#		define Sys_LoadLibrary(f) (void*)LoadLibrary(f)
-#		define Sys_UnloadLibrary(h) FreeLibrary((HMODULE)h)
-#		define Sys_LoadFunction(h,fn) (void*)GetProcAddress((HMODULE)h,fn)
-#		define Sys_LibraryError() "unknown"
-#	else
-#	include <dlfcn.h>
-#		define Sys_LoadLibrary(f) dlopen(f,RTLD_NOW)
-#		define Sys_UnloadLibrary(h) dlclose(h)
-#		define Sys_LoadFunction(h,fn) dlsym(h,fn)
-#		define Sys_LibraryError() dlerror()
-#	endif
-#else
-#	include <SDL3/SDL.h>
-#	include <SDL3/SDL_loadso.h>
-// A LOADED LIBRARY HAS A TYPE NOW, and this file's callers do not have it.
-//
-// SDL2 passed a void * around; SDL3 calls it SDL_SharedObject *. Every caller
-// here keeps the handle in a void * - CL_InitCGameVM takes one as a parameter -
-// so the cast is at the boundary rather than through the engine. The dedicated
-// branch above does exactly the same thing with HMODULE, for the same reason.
-#	define Sys_LoadLibrary(f) (void *)SDL_LoadObject(f)
-#	define Sys_UnloadLibrary(h) SDL_UnloadObject((SDL_SharedObject *)(h))
-#	define Sys_LoadFunction(h,fn) (void *)SDL_LoadFunction((SDL_SharedObject *)(h),fn)
-#	define Sys_LibraryError() SDL_GetError()
-#endif
+#include <SDL3/SDL.h>
+#include <SDL3/SDL_loadso.h>
+#define Sys_LoadLibrary(f) (void *)SDL_LoadObject(f)
+#define Sys_UnloadLibrary(h) SDL_UnloadObject((SDL_SharedObject *)(h))
+#define Sys_LoadFunction(h,fn) (void *)SDL_LoadFunction((SDL_SharedObject *)(h),fn)
+#define Sys_LibraryError() SDL_GetError()
 
 void * QDECL Sys_LoadDll(const char *name, qboolean useSystemLib);

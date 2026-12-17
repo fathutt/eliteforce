@@ -1904,7 +1904,7 @@ long FS_FOpenFileRead( const char *filename, fileHandle_t *file, qboolean unique
 		return -1;
 	}
 
-	isUserConfig = !Q_stricmp( filename, "autoexec_sp.cfg" ) || !Q_stricmp( filename, Q3CONFIG_NAME );
+	isUserConfig = !Q_stricmp( filename, "autoexec.cfg" ) || !Q_stricmp( filename, DF3_CONFIG_NAME );
 
 	//
 	// search through the path, one element at a time
@@ -1920,7 +1920,7 @@ long FS_FOpenFileRead( const char *filename, fileHandle_t *file, qboolean unique
 			}
 			// is the element a pak file?
 			if ( search->pack && search->pack->hashTable[hash] ) {
-				// autoexec_sp.cfg and openjk_sp.cfg can only be loaded outside of pk3 files.
+				// autoexec.cfg and config.cfg can only be loaded outside of pk3 files.
 				if ( isUserConfig ) {
 					continue;
 				}
@@ -2732,7 +2732,7 @@ qboolean FS_LocateFile( const char *qpath, df3FileLoc_t *loc )
 	if ( com_fullyInitialized && strstr( qpath, "q3key" ) ) {
 		return qfalse;
 	}
-	if ( !Q_stricmp( qpath, "autoexec_sp.cfg" ) || !Q_stricmp( qpath, Q3CONFIG_NAME ) ) {
+	if ( !Q_stricmp( qpath, "autoexec.cfg" ) || !Q_stricmp( qpath, DF3_CONFIG_NAME ) ) {
 		return qfalse;
 	}
 
@@ -4637,7 +4637,7 @@ void FS_Restart( qboolean inPlace ) {
 	if ( Q_stricmp(fs_gamedirvar->string, lastValidGame) ) {
 		// skip the jaconfig.cfg if "safe" is on the command line
 		if ( !Com_SafeMode() ) {
-			Cbuf_AddText ( va( "exec %s\n", Q3CONFIG_NAME ) );
+			Cbuf_AddText ( va( "exec %s\n", DF3_CONFIG_NAME ) );
 		}
 	}
 

@@ -494,7 +494,7 @@ float SandCreature_DistSqToGoal( qboolean goalIsEnemy )
 	{
 		if ( !NPC->enemy )
 		{
-			return Q3_INFINITE;
+			return DF3_INFINITE;
 		}
 		NPCInfo->goalEntity = NPC->enemy;
 	}

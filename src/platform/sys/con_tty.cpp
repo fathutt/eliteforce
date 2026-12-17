@@ -62,13 +62,9 @@ static field_t TTY_con;
 static field_t ttyEditLines[ CON_HISTORY ];
 static int hist_current = -1, hist_count = 0;
 
-#ifndef DEDICATED
 // Don't use "]" as it would be the same as in-game console,
 //   this makes it clear where input came from.
 #define TTY_CONSOLE_PROMPT "tty]"
-#else
-#define TTY_CONSOLE_PROMPT "]"
-#endif
 
 /*
 ==================
@@ -373,7 +369,6 @@ char *CON_Input( void )
 			{
 				if (key == '\n')
 				{
-#ifndef DEDICATED
 					if (TTY_con.buffer[0] == '/' || TTY_con.buffer[0] == '\\') {
 						Q_strncpyz(text, TTY_con.buffer + 1, sizeof(text));
 					} else if (TTY_con.cursor) {
@@ -388,15 +383,6 @@ char *CON_Input( void )
 					Com_Printf("%s%s\n", TTY_CONSOLE_PROMPT, TTY_con.buffer);
 					Field_Clear(&TTY_con);
 					CON_Show();
-#else
-					// push it in history
-					Hist_Add(&TTY_con);
-					Q_strncpyz(text, TTY_con.buffer, sizeof(text));
-					Field_Clear(&TTY_con);
-					key = '\n';
-					size = write(STDOUT_FILENO, &key, 1);
-					size = write(STDOUT_FILENO, TTY_CONSOLE_PROMPT, strlen(TTY_CONSOLE_PROMPT));
-#endif
 					return text;
 				}
 				if (key == '\t')

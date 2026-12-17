@@ -53,8 +53,8 @@ extern Vehicle_t *G_IsRidingVehicle( gentity_t *pEnt );
 
 #define BODY_QUEUE_SIZE		8
 
-#define Q3_INFINITE			16777216
-#define TIME_INFINITE		DF3_MsToUs( Q3_INFINITE )
+#define DF3_INFINITE			16777216
+#define TIME_INFINITE		DF3_MsToUs( DF3_INFINITE )
 
 
 #define	FRAMETIME			DF3_MsToUs( 100 )

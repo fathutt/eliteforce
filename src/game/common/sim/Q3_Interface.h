@@ -351,16 +351,16 @@ typedef enum //# playType_e
 } playType_t;
 
 
-const	int	Q3_TIME_SCALE	= 1;	//MILLISECONDS
+const	int	DF3_TIME_SCALE	= 1;	//MILLISECONDS
 
 extern char	cinematicSkipScript[1024];
 
 extern stringID_table_t BSETTable[];
 
 //General
-extern	void		Q3_TaskIDClear( int *taskID );
-extern	qboolean	Q3_TaskIDPending( gentity_t *ent, taskID_t taskType );
-extern	void		Q3_TaskIDComplete( gentity_t *ent, taskID_t taskType );
+extern	void		G_TaskIDClear( int *taskID );
+extern	qboolean	G_TaskIDPending( gentity_t *ent, taskID_t taskType );
+extern	void		G_TaskIDComplete( gentity_t *ent, taskID_t taskType );
 extern	qboolean	G_AddSexToPlayerString( char *string, qboolean qDoBoth );
 
 //////////////////////////////////////////////////////////////////////////
@@ -536,8 +536,8 @@ enum
 
 //NOTENOTE: Only change this to re-point ICARUS to a new script directory
 // NOTE! A '/' (forward slash) should be checked for along with the script dir.
-#ifndef Q3_SCRIPT_DIR
-#define Q3_SCRIPT_DIR	"scripts"
+#ifndef DF3_SCRIPT_DIR
+#define DF3_SCRIPT_DIR	"scripts"
 #endif
 
 // STL map type definitions for the Entity List and variable containers.

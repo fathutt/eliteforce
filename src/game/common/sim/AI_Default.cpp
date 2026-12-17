@@ -535,7 +535,7 @@ void NPC_BSFace (void)
 	//Once this is over, it snaps back to what it was facing before- WHY???
 	if( NPC_UpdateAngles ( qtrue, qtrue ) )
 	{
-		Q3_TaskIDComplete( NPC, TID_BSTATE );
+		G_TaskIDComplete( NPC, TID_BSTATE );
 
 		NPCInfo->desiredYaw = client->ps.viewangles[YAW];
 		NPCInfo->desiredPitch = client->ps.viewangles[PITCH];
@@ -550,7 +550,7 @@ void NPC_BSPointShoot (qboolean shoot)
 
 	if ( !NPC->enemy || !NPC->enemy->inuse || (NPC->enemy->NPC && NPC->enemy->health <= 0) )
 	{//FIXME: should still keep shooting for a second or two after they actually die...
-		Q3_TaskIDComplete( NPC, TID_BSTATE );
+		G_TaskIDComplete( NPC, TID_BSTATE );
 		goto finished;
 		return;
 	}
@@ -592,7 +592,7 @@ void NPC_BSPointShoot (qboolean shoot)
 
 		if ( !shoot || !(NPC->svFlags & SVF_LOCKEDENEMY) )
 		{//If locked_enemy is on, dont complete until it is destroyed...
-			Q3_TaskIDComplete( NPC, TID_BSTATE );
+			G_TaskIDComplete( NPC, TID_BSTATE );
 			goto finished;
 		}
 	}
@@ -814,7 +814,7 @@ void NPC_BSDefault( void )
 		NPC_CheckGetNewWeapon();
 		if ( NPC->client->leader
 			&& NPCInfo->goalEntity == NPC->client->leader
-			&& !Q3_TaskIDPending( NPC, TID_MOVE_NAV ) )
+			&& !G_TaskIDPending( NPC, TID_MOVE_NAV ) )
 		{
 			NPC_ClearGoal();
 		}
@@ -929,7 +929,7 @@ void NPC_BSDefault( void )
 		if ( !NPC->enemy
 			&& NPC->client->leader
 			&& NPCInfo->goalEntity == NPC->client->leader
-			&& !Q3_TaskIDPending( NPC, TID_MOVE_NAV ) )
+			&& !G_TaskIDPending( NPC, TID_MOVE_NAV ) )
 		{
 			NPC_BSFollowLeader();
 		}

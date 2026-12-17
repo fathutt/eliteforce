@@ -277,9 +277,6 @@ void RE_AddRefEntityToScene( const refEntity_t *ent ) {
 	}
 #endif
 
-	// not adding these flags yet
-	// if ( (int)ent->reType < 0 || ent->reType >= RT_MAX_SP_REF_ENTITY_TYPE || ent->reType == RT_MAX_MP_REF_ENTITY_TYPE ) {
-
 	if ( (int)ent->reType < 0 || ent->reType >= RT_MAX_REF_ENTITY_TYPE ) {
 		Com_Error( ERR_DROP, "RE_AddRefEntityToScene: bad reType %i", ent->reType );
 	}
@@ -732,7 +729,6 @@ to handle mirrors,
 @@@@@@@@@@@@@@@@@@@@@
 */
 void RE_RenderWorldEffects( void );
-void RE_RenderAutoMap( void );
 void RE_RenderScene( const refdef_t *fd ) {
 
 	// AND THE VIEW IT IS ALL SEEN THROUGH - r_debugEntities, once per distinct
@@ -883,13 +879,6 @@ void RE_RenderScene( const refdef_t *fd ) {
 	tr.frontEndMsec += Sys_Milliseconds2()*Cvar_VariableValue( "timescale" ) - startTime;
 
 	RE_RenderWorldEffects();
-
-#ifdef RDF_AUTOMAP
-	if ( tr.refdef.rdflags & RDF_AUTOMAP )
-	{
-		RE_RenderAutoMap();
-	}
-#endif
 }
 
 #if 0 //rwwFIXMEFIXME: Disable this before release!!!!!! I am just trying to find a crash bug.

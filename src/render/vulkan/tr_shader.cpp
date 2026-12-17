@@ -6789,7 +6789,6 @@ static void FixRenderCommandList( int newShader ) {
 			}
 			case RC_DRAW_BUFFER:
 			case RC_WORLD_EFFECTS:
-			case RC_AUTO_MAP:
 			{
 				const drawBufferCommand_t* db_cmd = (const drawBufferCommand_t*)curCmd;
 				curCmd = (const void*)(db_cmd + 1);

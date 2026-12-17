@@ -245,38 +245,6 @@ void CModelCacheManager::DeleteAll( void )
 	RE_AnimationCFGs_DeleteAll();
 }
 
-/*
- * Scans the cache for assets which don't match the checksum, and dumps
- * those that don't match.
- */
-void CModelCacheManager::DumpNonPure( void )
-{
-	CL_RefPrintf( PRINT_DEVELOPER,  "CCacheManager::DumpNonPure():\n");
-
-	for ( auto it = files.begin(); it != files.end(); /* empty */ )
-	{
-		int iChecksum;
-		int iInPak = FS_FileIsInPAK( it->path, &iChecksum );
-
-		if( iInPak == -1 || iChecksum != it->iPAKChecksum )
-		{
-			/* Erase the file because it doesn't match the checksum */
-			CL_RefPrintf( PRINT_DEVELOPER, "Dumping none pure model \"%s\"", it->path );
-
-			if( it->pDiskImage )
-				R_Z_Free( it->pDiskImage );
-
-			it = files.erase(it);
-		}
-		else
-		{
-			++it;
-		}
-	}
-
-	CL_RefPrintf( PRINT_DEVELOPER, "CCacheManager::DumpNonPure(): Ok\n");
-}
-
 CModelCacheManager::AssetCache::iterator CModelCacheManager::FindAsset( const char *path )
 {
 	const int64_t	started = Sys_Nanoseconds();

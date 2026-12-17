@@ -1,10 +1,11 @@
 ---
 id: "ARC-91"
 title: "Убрать остатки нейминга SP (синглплеер) из кода и интерфейсов"
-status: pending
+status: completed
 effort: s
 tags: ["arc"]
 phase: "m04-core-clean"
+completed_at: 2026-12-17
 ---
 
 ## Задача
@@ -14,3 +15,4 @@ phase: "m04-core-clean"
 
 ## Заметки
 - 06.12: вычистить остатки SP (SinglePlayer) в именах функций, переменных, комментариях и конфигах (например Sys_LoadSPGameDll, openjk_sp.cfg и др.); не путать с SP_ = Spawn в функциях спавна сущностей и .sp = String Package (уходит в FMT-11/D2).
+- 17.12: Removed SinglePlayer (SP) naming leftovers: Sys_LoadSPGameDll->Sys_LoadGameDll, tr_sp_exports->tr_exports (RE_SP_*->RE_*), rdsp-vulkan->rd-vulkan, autoexec_sp.cfg->autoexec.cfg, and stale SP comments/refs in engine and tools.

@@ -50,7 +50,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 //
 // THREE. The scriptrunner's call becomes Df3Game()->RunScript with a BARE
 // script name, which is Academy's form, and that required a fix in Outcast that
-// was overdue anyway. Academy's RegisterScript prepends Q3_SCRIPT_DIR when the
+// was overdue anyway. Academy's RegisterScript prepends DF3_SCRIPT_DIR when the
 // name does not already carry it; Outcast's CDf3GameInterface::RunScript,
 // added at ARC-84, forwarded straight to ICARUS_RunScript, which prepends
 // nothing. Three call sites in src/game/common already passed bare names -
@@ -780,7 +780,7 @@ void scriptrunner_run (gentity_t *self)
 	{
 		char	newname[MAX_FILENAME_LENGTH];
 
-		Com_sprintf( newname, "%s/%s", Q3_SCRIPT_DIR, self->behaviorSet[BSET_USE] );
+		Com_sprintf( newname, "%s/%s", DF3_SCRIPT_DIR, self->behaviorSet[BSET_USE] );
 
 		ICARUS_RunScript( self, newname );
 	}
@@ -1128,7 +1128,7 @@ parm14
 parm15
 parm16
 */
-void Q3_SetParm (int entID, int parmNum, const char *parmValue);
+void G_SetParm (int entID, int parmNum, const char *parmValue);
 void target_change_parm_use(gentity_t *self, gentity_t *other, gentity_t *activator)
 {
 	if ( !activator || !self )
@@ -1143,7 +1143,7 @@ void target_change_parm_use(gentity_t *self, gentity_t *other, gentity_t *activa
 		{
 			if ( self->parms->parm[parmNum] && self->parms->parm[parmNum][0] )
 			{
-				Q3_SetParm( activator->s.number, parmNum, self->parms->parm[parmNum] );
+				G_SetParm( activator->s.number, parmNum, self->parms->parm[parmNum] );
 			}
 		}
 	}

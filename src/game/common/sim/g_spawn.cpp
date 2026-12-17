@@ -934,7 +934,7 @@ Takes a key/value pair and sets the binary values
 in a gentity
 ===============
 */
-void Q3_SetParm (int entID, int parmNum, const char *parmValue);
+void G_SetParm (int entID, int parmNum, const char *parmValue);
 void G_ParseField( const char *key, const char *value, gentity_t *ent ) {
 	field_t	*f;
 	byte	*b;
@@ -1014,7 +1014,7 @@ void G_ParseField( const char *key, const char *value, gentity_t *ent ) {
 			case F_PARM14:
 			case F_PARM15:
 			case F_PARM16:
-				Q3_SetParm( ent->s.number, (f->type - F_PARM1), (char *) value );
+				G_SetParm( ent->s.number, (f->type - F_PARM1), (char *) value );
 				break;
 			case F_FLAG:
 				{//try to find the proper flag for that key:

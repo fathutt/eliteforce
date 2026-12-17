@@ -58,10 +58,28 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 //prototypes
 extern void CG_PreInit();
 
-static intptr_t (QDECL *Q_syscall)( intptr_t arg, ... ) = (intptr_t (QDECL *)( intptr_t, ...))-1;
+static intptr_t (QDECL *Q_syscallRaw)( const intptr_t *args ) = nullptr;
 
-extern "C" Q_EXPORT void QDECL dllEntry( intptr_t (QDECL  *syscallptr)( intptr_t arg, ... ) ) {
-	Q_syscall = syscallptr;
+namespace {
+	inline intptr_t ToSyscallArg( intptr_t v ) { return v; }
+	inline intptr_t ToSyscallArg( std::nullptr_t ) { return 0; }
+	template <typename T>
+	inline intptr_t ToSyscallArg( T *p ) { return reinterpret_cast<intptr_t>( p ); }
+	template <typename T>
+	inline intptr_t ToSyscallArg( const T *p ) { return reinterpret_cast<intptr_t>( p ); }
+	template <typename T>
+	inline intptr_t ToSyscallArg( T v ) { return static_cast<intptr_t>( v ); }
+
+	template <typename... Args>
+	inline intptr_t Q_syscall( intptr_t cmd, Args... rest ) {
+		static_assert( sizeof...( rest ) <= 15, "Q_syscall accepts at most 15 arguments" );
+		intptr_t args[16] = { cmd, ToSyscallArg( rest )... };
+		return Q_syscallRaw( args );
+	}
+}
+
+extern "C" Q_EXPORT void QDECL dllEntry( intptr_t (QDECL *syscallptr)( const intptr_t *args ) ) {
+	Q_syscallRaw = syscallptr;
 	CG_PreInit();
 }
 

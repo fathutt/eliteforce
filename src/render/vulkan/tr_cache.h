@@ -86,7 +86,6 @@ public:
 	// throwing it away with the handles is why _humanoid.gla was read twice for
 	// 11.5 MB on every load. See the note on DeleteAll.
 	void			DeleteAllModelHandles( void );
-	void		DumpNonPure();
 
 private:
 	AssetCache::iterator FindAsset( const char *name );

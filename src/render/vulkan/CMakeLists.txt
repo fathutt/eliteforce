@@ -29,7 +29,7 @@
 # BuildRdVulkan is OFF by default for exactly that reason: turning it on makes
 # the build fail, on purpose. CI stays green; anyone working on the port runs
 #
-#     cmake -B build -DBuildRdVulkan=ON && cmake --build build --target rdsp-vulkan_x86_64 2>&1 | tail
+#     cmake -B build -DBuildRdVulkan=ON && cmake --build build --target rd-vulkan_x86_64 2>&1 | tail
 #
 # and reads what is left. Delete this comment when the target builds.
 
@@ -95,8 +95,8 @@ set(RDVulkanFiles
 	"${SrcDir}/render/vulkan/tr_shader.cpp"
 	"${SrcDir}/render/vulkan/tr_shade_calc.cpp"
 	"${SrcDir}/render/vulkan/tr_sky.cpp"
-	"${SrcDir}/render/vulkan/tr_sp_exports.cpp"
-	"${SrcDir}/render/vulkan/tr_sp_exports.h"
+	"${SrcDir}/render/vulkan/tr_exports.cpp"
+	"${SrcDir}/render/vulkan/tr_exports.h"
 	"${SrcDir}/render/vulkan/tr_subs.cpp"
 	"${SrcDir}/render/vulkan/tr_surface.cpp"
 	"${SrcDir}/render/vulkan/tr_terrain.cpp"

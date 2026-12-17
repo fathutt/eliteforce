@@ -418,7 +418,7 @@ float ShortestLineSegBewteen2LineSegs( vec3_t start1, vec3_t end1, vec3_t start2
 	else
 	{
 		//******start here for paralell lines with current_dist = infinity****
-		current_dist = Q3_INFINITE;
+		current_dist = DF3_INFINITE;
 	}
 
 	//test 2 close_pnts first

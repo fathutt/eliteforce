@@ -78,7 +78,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 		#define ARCH_STRING "x86_64"
 	#endif
 
-	#define Q3_LITTLE_ENDIAN
+	#define DF3_LITTLE_ENDIAN
 
 	#define DLL_EXT ".dll"
 
@@ -106,7 +106,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 		#define ARCH_STRING "AXP"
 	#endif
 
-	#define Q3_LITTLE_ENDIAN
+	#define DF3_LITTLE_ENDIAN
 
 	#define DLL_EXT ".dll"
 
@@ -124,17 +124,17 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 	#if defined(__ppc__)
 		#define ARCH_STRING "ppc"
-		#define Q3_BIG_ENDIAN
+		#define DF3_BIG_ENDIAN
 	#elif defined(__i386__)
 		#define ARCH_STRING "x86"
-		#define Q3_LITTLE_ENDIAN
+		#define DF3_LITTLE_ENDIAN
 	#elif defined(__x86_64__)
 		#define idx64
 		#define ARCH_STRING "x86_64"
-		#define Q3_LITTLE_ENDIAN
+		#define DF3_LITTLE_ENDIAN
 	#elif defined(__arm64__)
 		#define ARCH_STRING "arm64"
-		#define Q3_LITTLE_ENDIAN
+		#define DF3_LITTLE_ENDIAN
 	#endif
 
     #define DLL_EXT ".dylib"
@@ -163,9 +163,9 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 	#endif
 
 	#if __FLOAT_WORD_ORDER == __BIG_ENDIAN
-		#define Q3_BIG_ENDIAN
+		#define DF3_BIG_ENDIAN
 	#else
-		#define Q3_LITTLE_ENDIAN
+		#define DF3_LITTLE_ENDIAN
 	#endif
 
 	#define DLL_EXT ".so"
@@ -200,9 +200,9 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 	#endif
 
 	#if BYTE_ORDER == BIG_ENDIAN
-		#define Q3_BIG_ENDIAN
+		#define DF3_BIG_ENDIAN
 	#else
-		#define Q3_LITTLE_ENDIAN
+		#define DF3_LITTLE_ENDIAN
 	#endif
 
 	#define DLL_EXT ".so"
@@ -353,9 +353,9 @@ static QINLINE float FloatSwap(float f)
     return out;
 }
 
-#if defined(Q3_BIG_ENDIAN) && defined(Q3_LITTLE_ENDIAN)
+#if defined(DF3_BIG_ENDIAN) && defined(DF3_LITTLE_ENDIAN)
 	#error "Endianness defined as both big and little"
-#elif defined(Q3_BIG_ENDIAN)
+#elif defined(DF3_BIG_ENDIAN)
 	#define CopyLittleShort( dest, src )	CopyShortSwap( dest, src )
 	#define CopyLittleLong( dest, src )		CopyLongSwap( dest, src )
 	#define LittleShort( x )				ShortSwap( x )
@@ -364,7 +364,7 @@ static QINLINE float FloatSwap(float f)
 	#define BigShort
 	#define BigLong
 	#define BigFloat
-#elif defined( Q3_LITTLE_ENDIAN )
+#elif defined( DF3_LITTLE_ENDIAN )
 	#define CopyLittleShort( dest, src )	Com_Memcpy(dest, src, 2)
 	#define CopyLittleLong( dest, src )		Com_Memcpy(dest, src, 4)
 	#define LittleShort

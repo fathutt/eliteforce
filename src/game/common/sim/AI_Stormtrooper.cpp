@@ -36,7 +36,7 @@ extern void NPC_TempLookTarget( gentity_t *self, int lookEntNum, int minLookTime
 extern qboolean G_ExpandPointToBBox( vec3_t point, const vec3_t mins, const vec3_t maxs, int ignore, int clipmask );
 extern void ChangeWeapon( gentity_t *ent, int newWeapon );
 extern void NPC_CheckGetNewWeapon( void );
-extern qboolean Q3_TaskIDPending( gentity_t *ent, taskID_t taskType );
+extern qboolean G_TaskIDPending( gentity_t *ent, taskID_t taskType );
 extern int GetTime ( int lastTime );
 extern void NPC_AimAdjust( int change );
 extern qboolean FlyingCreature( gentity_t *ent );
@@ -369,7 +369,7 @@ static void ST_HoldPosition( void )
 	TIMER_Set( NPC, "verifyCP", DF3_MsToUs( Q_irand( 1000, 3000 ) ) );//don't look for another one for a few seconds
 	NPC_FreeCombatPoint( NPCInfo->combatPoint, qtrue );
 	//NPCInfo->combatPoint = -1;//???
-	if ( !Q3_TaskIDPending( NPC, TID_MOVE_NAV ) )
+	if ( !G_TaskIDPending( NPC, TID_MOVE_NAV ) )
 	{//don't have a script waiting for me to get to my point, okay to stop trying and stand
 		AI_GroupUpdateSquadstates( NPCInfo->group, NPC, SQUAD_STAND_AND_SHOOT );
 		NPCInfo->goalEntity = NULL;
@@ -1389,7 +1389,7 @@ ST_CheckMoveState
 
 static void ST_CheckMoveState( void )
 {
-	if ( Q3_TaskIDPending( NPC, TID_MOVE_NAV ) )
+	if ( G_TaskIDPending( NPC, TID_MOVE_NAV ) )
 	{//moving toward a goal that a script is waiting on, so don't stop for anything!
 		doMove = qtrue;
 	}
@@ -1409,7 +1409,7 @@ static void ST_CheckMoveState( void )
 	{
 		//Did we make it?
 		if ( Game_NavReachedGoal( NPC, NPCInfo->goalEntity, 16, FlyingCreature( NPC ) ) ||
-			(enemyLOS && (NPCInfo->aiFlags&NPCAI_STOP_AT_LOS) && !Q3_TaskIDPending(NPC, TID_MOVE_NAV))
+			(enemyLOS && (NPCInfo->aiFlags&NPCAI_STOP_AT_LOS) && !G_TaskIDPending(NPC, TID_MOVE_NAV))
 			)
 		{//either hit our navgoal or our navgoal was not a crucial (scripted) one (maybe a combat point) and we're scouting and found our enemy
 			int	newSquadState = SQUAD_STAND_AND_SHOOT;
@@ -1702,7 +1702,7 @@ void ST_TransferTimers( gentity_t *self, gentity_t *other )
 
 void ST_TransferMoveGoal( gentity_t *self, gentity_t *other )
 {
-	if ( Q3_TaskIDPending( self, TID_MOVE_NAV ) )
+	if ( G_TaskIDPending( self, TID_MOVE_NAV ) )
 	{//can't transfer movegoal when a script we're running is waiting to complete
 		return;
 	}
@@ -1881,7 +1881,7 @@ void ST_Commander( void )
 		{
 			member = &g_entities[group->member[i].number];
 			SetNPCGlobals( member );
-			if ( Q3_TaskIDPending( NPC, TID_MOVE_NAV ) )
+			if ( G_TaskIDPending( NPC, TID_MOVE_NAV ) )
 			{//running somewhere that a script requires us to go, don't break from that
 				continue;
 			}
@@ -1896,7 +1896,7 @@ void ST_Commander( void )
 			{
 				NPCInfo->behaviorState = BS_DEFAULT;//BS_PATROL;
 			}
-			else if ( group->enemy->waypoint == WAYPOINT_NONE || (Game_NavEstimatePathCost( NPC->waypoint, group->enemy->waypoint ) >= Q3_INFINITE) )
+			else if ( group->enemy->waypoint == WAYPOINT_NONE || (Game_NavEstimatePathCost( NPC->waypoint, group->enemy->waypoint ) >= DF3_INFINITE) )
 			{
 				NPC_BSSearchStart( NPC->waypoint, BS_SEARCH );
 			}
@@ -1968,7 +1968,7 @@ void ST_Commander( void )
 			continue;
 		}
 
-		if ( Q3_TaskIDPending( NPC, TID_MOVE_NAV ) )
+		if ( G_TaskIDPending( NPC, TID_MOVE_NAV ) )
 		{//running somewhere that a script requires us to go
 			continue;
 		}

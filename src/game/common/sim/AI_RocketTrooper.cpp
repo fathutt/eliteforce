@@ -25,7 +25,7 @@ extern qboolean PM_FlippingAnim( int anim );
 extern void NPC_BSST_Patrol( void );
 
 extern void RT_FlyStart( gentity_t *self );
-extern qboolean Q3_TaskIDPending( gentity_t *ent, taskID_t taskType );
+extern qboolean G_TaskIDPending( gentity_t *ent, taskID_t taskType );
 
 #define VELOCITY_DECAY		0.7f
 
@@ -391,7 +391,7 @@ void RT_FlyStart( gentity_t *self )
 		self->s.loopSound = G_SoundIndex( "sound/chars/boba/bf_jetpack_lp.wav"  );
 		if ( self->NPC )
 		{
-			self->count = Q3_INFINITE; // SEEKER shot ammo count
+			self->count = DF3_INFINITE; // SEEKER shot ammo count
 		}
 	}
 }
@@ -491,7 +491,7 @@ void RT_Flying_MaintainHeight( void )
 	*/
 	// If we have an enemy, we should try to hover at or a little below enemy eye level
 	if ( NPC->enemy
-		&& (!Q3_TaskIDPending( NPC, TID_MOVE_NAV ) || !NPCInfo->goalEntity ) )
+		&& (!G_TaskIDPending( NPC, TID_MOVE_NAV ) || !NPCInfo->goalEntity ) )
 	{
 		if (TIMER_Done( NPC, "heightChange" ))
 		{
@@ -836,7 +836,7 @@ void RT_Flying_Attack( void )
 
 void RT_Flying_Think( void )
 {
-	if ( Q3_TaskIDPending( NPC, TID_MOVE_NAV )
+	if ( G_TaskIDPending( NPC, TID_MOVE_NAV )
 		&& UpdateGoal() )
 	{//being scripted to go to a certain spot, don't maintain height
 		if ( NPC_MoveToGoal( qtrue ) )

@@ -1507,13 +1507,13 @@ void CG_ResetWeaponsState( void )
 
 void CG_PlayerLockedWeaponSpeech( int jumping )
 {
-extern qboolean Q3_TaskIDPending( gentity_t *ent, taskID_t taskType );
+extern qboolean G_TaskIDPending( gentity_t *ent, taskID_t taskType );
 	int64_t &speechDebounceTime = s_lockedWeaponSpeechDebounceTime;
 	if ( !in_camera )
 	{//not in a cinematic
 		if ( speechDebounceTime < cg.time )
 		{//spoke more than 3 seconds ago
-			if ( !Q3_TaskIDPending( &g_entities[0], TID_CHAN_VOICE ) )
+			if ( !G_TaskIDPending( &g_entities[0], TID_CHAN_VOICE ) )
 			{//not waiting on a scripted sound to finish
 				if( !jumping )
 				{

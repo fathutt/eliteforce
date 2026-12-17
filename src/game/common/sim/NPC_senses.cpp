@@ -1062,7 +1062,7 @@ NPC_FindLocalInterestPoint
 int G_FindLocalInterestPoint( gentity_t *self )
 {
 	int		i, bestPoint = ENTITYNUM_NONE;
-	float	dist, bestDist = Q3_INFINITE;
+	float	dist, bestDist = DF3_INFINITE;
 	vec3_t	diffVec, eyes;
 
 	CalcEntitySpot( self, SPOT_HEAD_LEAN, eyes );

@@ -53,7 +53,7 @@ static qboolean NPC_TryJump();
 
 static qboolean NPC_Jump( vec3_t dest, int goalEntNum )
 {//FIXME: if land on enemy, knock him down & jump off again
-	float	targetDist, travelTime, impactDist, bestImpactDist = Q3_INFINITE;//fireSpeed,
+	float	targetDist, travelTime, impactDist, bestImpactDist = DF3_INFINITE;//fireSpeed,
 	float originalShotSpeed, shotSpeed, speedStep = 50.0f, minShotSpeed = 30.0f, maxShotSpeed = 500.0f;
 	qboolean belowBlocked = qfalse, aboveBlocked = qfalse;
 	vec3_t	targetDir, shotVel, failCase;

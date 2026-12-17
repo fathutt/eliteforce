@@ -59,7 +59,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "sim/wp_saber.h"
 #include "cgame/cg_local.h"
 
-extern void Q3_SetViewEntity(int entID, const char *name);
+extern void G_SetViewEntity(int entID, const char *name);
 extern qboolean G_ClearViewEntity( gentity_t *ent );
 // ARC-88: the sabre-style cycle is Academy's now, and these three live in
 // src/game/common/game/wp_saberLoad.cpp since ARC-86.
@@ -668,7 +668,7 @@ static void Svcmd_Control_f(void)
 	}
 	else
 	{
-		Q3_SetViewEntity( 0, cmd2 );
+		G_SetViewEntity( 0, cmd2 );
 	}
 }
 
