@@ -197,9 +197,6 @@ static unsigned short s_fpsPreviousTimes[16];
 static unsigned short s_fpsIndex = 0;
 static int s_fpsPrevious = 0;
 static int s_fpsLastUpdate = 0;
-static int s_sentKind = -1;
-static int s_sentItem = -1;
-static int64_t s_sentTime = -1;
 
 static void CG_DrawZoomMask( void )
 {
@@ -2302,67 +2299,6 @@ CG_DrawActive
 Perform all drawing needed to completely fill the screen
 =====================
 */
-// CG_ReportSelectCursor
-static void CG_ReportSelectCursor( void )
-{
-	int			&sentKind = s_sentKind;
-	int			&sentItem = s_sentItem;
-	int64_t	&sentTime = s_sentTime;
-
-	int			kind = HUDSEL_NONE;
-	int			item = 0;
-	int64_t	when = 0;
-
-	// The most recent of the three wins, because that is the one the player
-	// is working: they share a corner of the screen and only one is ever up.
-	if ( cg.weaponSelectTime >= when ) {
-		when = cg.weaponSelectTime;
-		kind = HUDSEL_WEAPON;
-		item = cg.weaponSelect;
-	}
-	if ( cg.forcepowerSelectTime >= when && cg.forcepowerSelectTime ) {
-		when = cg.forcepowerSelectTime;
-		kind = HUDSEL_FORCE;
-		item = cg.forcepowerSelect;
-	}
-	if ( cg.inventorySelectTime >= when && cg.inventorySelectTime ) {
-		when = cg.inventorySelectTime;
-		kind = HUDSEL_INVENTORY;
-		item = cg.inventorySelect;
-	}
-
-	if ( !when ) {
-		return;
-	}
-
-	if ( kind == sentKind && item == sentItem && when == sentTime ) {
-		return;
-	}
-
-	// THE FIRST VALUE SEEN IS NOT AN EVENT, and leaving that out put the
-	// overlay on screen at the start of every map.
-	{
-		const qboolean first = ( sentTime < 0 || when < sentTime ) ? qtrue : qfalse;
-
-		sentKind = kind;
-		sentItem = item;
-		sentTime = when;
-
-		if ( first ) {
-			return;
-		}
-	}
-
-	// Clamped to what the slot holds. A cursor outside a byte is a defect
-	// somewhere else, and sending it would make the overlay show the wrong
-	// item rather than say so.
-	if ( item < 0 || item > 255 ) {
-		return;
-	}
-
-	cgi_SendClientCommand( va( "selcursor %i %i", kind, item ) );
-}
-
 void CG_DrawActive( stereoFrame_t stereoView ) {
 	float		separation;
 	vec3_t		baseOrg;
@@ -2372,8 +2308,6 @@ void CG_DrawActive( stereoFrame_t stereoView ) {
 		CG_DrawInformation();
 		return;
 	}
-
-	CG_ReportSelectCursor();
 
 	//FIXME: these globals done once at start of frame for various funcs
 	AngleVectors (cg.refdefViewAngles, vfwd, vright, vup);
@@ -2443,9 +2377,6 @@ void CG_ResetDrawState( void )
 	s_fpsIndex = 0;
 	s_fpsPrevious = 0;
 	s_fpsLastUpdate = 0;
-	s_sentKind = -1;
-	s_sentItem = -1;
-	s_sentTime = -1;
 	cg_forceCrosshair = qfalse;
 	infoStringCount = 0;
 	cgRageTime = 0;

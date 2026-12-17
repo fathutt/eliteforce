@@ -356,6 +356,7 @@ set(GameSharedCGameFiles
 	"${GameCommonDir}/cgame/cg_credits.cpp"
 	"${GameCommonDir}/cgame/cg_datapad.cpp"
 	"${GameCommonDir}/cgame/cg_drawtools.cpp"
+	"${GameCommonDir}/cgame/cg_hud.cpp"
 	"${GameCommonDir}/cgame/cg_loadout.cpp"
 	"${GameCommonDir}/cgame/cg_marks.cpp"
 	"${GameCommonDir}/cgame/cg_syscalls.cpp"

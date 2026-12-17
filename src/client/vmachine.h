@@ -74,7 +74,11 @@ Ghoul2 Insert End
 	// src/engine/api/loadout.h; the two screens that edit it used to reach into
 	// g_entities[0] from the other side of this interface.
 	CG_GET_LOADOUT,
-	CG_SET_LOADOUT
+	CG_SET_LOADOUT,
+
+	// Dedicated HUD data channel separate from playerState_t::stats[] (UI-97).
+	// arg0 is a hudState_t to fill in; see src/engine/api/hud.h.
+	CG_GET_HUD_STATE
 
 } cgameExport_t;
 

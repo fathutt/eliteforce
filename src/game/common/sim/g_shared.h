@@ -723,15 +723,6 @@ public:
 	int64_t		jetPackTime;
 	int64_t		fireDelay;		//usec to delay calling G_FireWeapon after EV_FIREWEAPON event is called
 
-	// WHEN THE SELECTION OVERLAY WAS LAST MOVED, so that the game can take it
-	// down again. The cgame sends "selcursor" when the player scrolls, and the
-	// overlay is meant to fade after HUD_SELECT_TIME of stillness - the cgame's
-	// own WEAPON_SELECT_TIME, which the client cannot see. Clearing it here
-	// rather than in the client means no second command has to arrive to say
-	// "now hide it", and no timer has to exist in two places to be got wrong
-	// in one of them.
-	int64_t		hudSelectTime;
-
 	// The time at which a breath should be triggered. -Aurelio
 	int64_t		breathPuffTime;
 

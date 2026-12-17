@@ -1076,24 +1076,6 @@ void ClientCommand( int clientNum ) {
 		return;
 	}
 
-	// THE SELECTION CURSOR, sent by the cgame when the player scrolls.
-	if ( Q_stricmp( cmd, "selcursor" ) == 0 )
-	{
-		const int kind = atoi( gi.argv(1) );
-		const int item = atoi( gi.argv(2) );
-
-		if ( kind <= HUDSEL_NONE || kind > HUDSEL_INVENTORY || item < 0 || item > 255 )
-		{
-			ent->client->ps.stats[STAT_HUD_SELECT] = 0;
-			ent->client->hudSelectTime = 0;
-			return;
-		}
-
-		ent->client->ps.stats[STAT_HUD_SELECT] = HUD_PACK2( item, kind );
-		ent->client->hudSelectTime = level.time;
-		return;
-	}
-
 	if (Q_stricmp (cmd, "give") == 0)
 		Cmd_Give_f (ent);
 	else if (Q_stricmp (cmd, "hurtme") == 0)

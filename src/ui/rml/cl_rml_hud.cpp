@@ -15,10 +15,8 @@ Foundation.
 #include "cl_rml_local.h"
 #include "rml_text.h"
 #include "client/cl_loadout.h"
-#include "core/statindex.h"
-
-static_assert( STAT_HUD_SELECT < MAX_STATS,
-	"STAT_HUD_SELECT must fit inside playerState_t::stats[MAX_STATS]" );
+#include "client/vmachine.h"
+#include "engine/api/hud.h"
 
 #ifdef DF3_RMLUI
 
@@ -67,6 +65,31 @@ typedef struct hudTrace_s
 static hudTrace_t	s_hudTrace;
 static hudTrace_t	s_hudTraceLast;
 static qboolean		s_hudTraceSeen = qfalse;
+static int			s_selTraceLastKind = -1;
+static int			s_selTraceLastItem = -1;
+
+static qboolean CL_RmlHudGet( hudState_t *out )
+{
+	if ( !out ) {
+		return qfalse;
+	}
+	memset( out, 0, sizeof( *out ) );
+	out->mode = HUDMODE_NONE;
+	out->ammo = HUD_AMMO_NONE;
+	out->modeValue = -1;
+	out->vehSpeed = -1;
+	out->vehTurbo = -1;
+	out->vehAmmo0 = -1;
+	out->vehAmmo1 = -1;
+	if ( !cls.cgameStarted ) {
+		return qfalse;
+	}
+	VM_Call( CG_GET_HUD_STATE, (intptr_t)out );
+	if ( out->version != HUD_STATE_VERSION ) {
+		return qfalse;
+	}
+	return qtrue;
+}
 
 void CL_RmlHudResetOnLeave( qboolean wantHud, qboolean wantSubtitles )
 {
@@ -80,6 +103,8 @@ void CL_RmlHudResetOnLeave( qboolean wantHud, qboolean wantSubtitles )
 		rml_select->Close();
 		rml_select = nullptr;
 		rml_select_tried = qfalse;
+		s_selTraceLastKind = -1;
+		s_selTraceLastItem = -1;
 	}
 	if ( cls.state != CA_ACTIVE ) {
 		if ( !rml_sub_text.empty() || !rml_sub_speaker.empty() ) {
@@ -173,14 +198,16 @@ static void CL_RmlHudTrace( void )
 // CL_RmlSelect
 void CL_RmlSelect( void )
 {
-	const playerState_t	*ps = &cl.frame.ps;
-	const int			packed = ps->stats[STAT_HUD_SELECT];
-	const int			kind = HUD_UNPACK_HI( packed );
-	const int			item = HUD_UNPACK_LO( packed );
-	const char			*kindName;
+	hudState_t	hud;
+	if ( !CL_RmlHudGet( &hud ) ) {
+		return;
+	}
+	const int	kind = hud.selectKind;
+	const int	item = hud.selectItem;
+	const char	*kindName;
 
 	// LOAD ON DEMAND MEANS ON DEMAND, and the first version of this did not.
-	if ( !rml_select && !packed ) {
+	if ( !rml_select && kind == HUDSEL_NONE ) {
 		return;
 	}
 
@@ -209,13 +236,12 @@ void CL_RmlSelect( void )
 	}
 
 	// A TRACE, AND IT EXISTS BECAUSE THE LANE COULD NOT TELL TWO FAILURES APART.
+	if ( cl_hudTrace && cl_hudTrace->integer
+		&& ( kind != s_selTraceLastKind || item != s_selTraceLastItem ) )
 	{
-		static int last = -1;
-
-		if ( cl_hudTrace && cl_hudTrace->integer && packed != last ) {
-			last = packed;
-			Com_Printf( "DF3SEL kind=%d item=%d\n", kind, item );
-		}
+		s_selTraceLastKind = kind;
+		s_selTraceLastItem = item;
+		Com_Printf( "DF3SEL kind=%d item=%d\n", kind, item );
 	}
 
 	switch ( kind ) {
@@ -239,15 +265,12 @@ void CL_RmlSelect( void )
 	CL_RmlSetText( rml_select, "kind", kindName );
 	CL_RmlHudNumber( rml_select, "item", item );
 
-	// THE PACK, weapons only - see the note in the document. Rebuilt rather
-	// than kept, because it changes when the player picks a weapon up and
-	// there is no event here saying so; sixteen elements once a frame while an
-	// overlay is up is not a cost worth a cache that can go stale.
+	// THE PACK, weapons only - see the note in the document.
 	if ( kind == HUDSEL_WEAPON ) {
 		Rml::Element *owned = rml_select->GetElementById( "owned" );
 
 		if ( owned ) {
-			const int mask = ps->stats[STAT_WEAPONS];
+			const int mask = hud.weaponsMask;
 			Rml::String html;
 			int i;
 
@@ -269,8 +292,12 @@ void CL_RmlSelect( void )
 
 void CL_RmlHud( void )
 {
-	const playerState_t	*ps = &cl.frame.ps;
-	const char			*modeName;
+	hudState_t	hud;
+	const char	*modeName;
+
+	if ( !CL_RmlHudGet( &hud ) ) {
+		return;
+	}
 
 	if ( !rml_hud && !rml_hud_tried ) {
 		const char *path = CL_RmlDocumentFor( "rml/hud.rml" );
@@ -282,9 +309,6 @@ void CL_RmlHud( void )
 		}
 
 		if ( !rml_hud ) {
-			// Said once and not once a frame. An installation without the
-			// document gets no display and a line saying so, which is the same
-			// bargain the console makes.
 			Com_Printf( S_COLOR_YELLOW "RmlUi: no head-up display at %s\n", path );
 			return;
 		}
@@ -299,11 +323,8 @@ void CL_RmlHud( void )
 		return;
 	}
 
-	modeName = CL_RmlHudModeName( ps->stats[STAT_HUD_MODE] );
+	modeName = CL_RmlHudModeName( hud.mode );
 
-	// Hide the entire HUD document on HUDMODE_NONE (cutscene, camera, dead
-	// player) so right-hand blocks (saber style / force / ammo) do not remain
-	// visible on screen.
 	if ( !modeName ) {
 		if ( rml_hud->IsVisible() ) {
 			rml_hud->Hide();
@@ -312,11 +333,6 @@ void CL_RmlHud( void )
 		rml_hud->Show();
 	}
 
-	// EVERY MODE CLASS IS CLEARED AND ONE IS SET, rather than setting the one
-	// that is wanted. A class left behind from the previous mode would show two
-	// arrangements at once, and the document deliberately shows nothing when no
-	// class is set - so a mode with no class (a camera, a dead player) reads as
-	// an empty display, which is the truth.
 	{
 		int i;
 
@@ -329,45 +345,33 @@ void CL_RmlHud( void )
 		}
 	}
 
-	// A SABRE IN HAND IS ASKED OF THE GAME, not worked out here. The corner
-	// that holds a round count holds a fighting style instead, and which
-	// weapon number is a sabre differs between the two games - so the client,
-	// which is one binary for both, has no business comparing against one.
-	rml_hud->SetClass( "saber", ps->stats[STAT_HUD_AMMO] == HUD_AMMO_SABER );
+	rml_hud->SetClass( "saber", hud.ammo == HUD_AMMO_SABER );
 
 	{
-		const char *style = CL_RmlHudSaberStyle( ps->saberAnimLevel );
+		const char *style = CL_RmlHudSaberStyle( hud.saberStyle );
 
 		CL_RmlSetText( rml_hud, "hud-saber", style ? style : "--" );
 	}
 
-	CL_RmlHudNumber( rml_hud, "hud-health", ps->stats[STAT_HEALTH] );
-	CL_RmlHudNumber( rml_hud, "hud-armor", ps->stats[STAT_ARMOR] );
-	// NEGATIVE AMMUNITION IS NOT A QUANTITY EITHER. Both negative answers put
-	// nothing in this slot: with a sabre the document hides the row entirely
-	// and shows the style beside it, and with no weapon there is nothing to
-	// count. Writing the raw number would have put "-1 AMMO" on the screen.
-	if ( ps->stats[STAT_HUD_AMMO] < 0 ) {
+	CL_RmlHudNumber( rml_hud, "hud-health", hud.health );
+	CL_RmlHudNumber( rml_hud, "hud-armor", hud.armor );
+	if ( hud.ammo < 0 ) {
 		CL_RmlSetText( rml_hud, "hud-ammo", "--" );
 	} else {
-		CL_RmlHudNumber( rml_hud, "hud-ammo", ps->stats[STAT_HUD_AMMO] );
+		CL_RmlHudNumber( rml_hud, "hud-ammo", hud.ammo );
 	}
-	CL_RmlHudNumber( rml_hud, "hud-force", ps->forcePower );
+	CL_RmlHudNumber( rml_hud, "hud-force", hud.forcePower );
 
 	{
 		Rml::Element *row = rml_hud->GetElementById( "row-health" );
 
 		if ( row ) {
-			const int max = ps->stats[STAT_MAX_HEALTH];
+			const int max = hud.maxHealth;
 
-			// The threshold is here and its appearance is in the document.
-			// The retail display decided both inside CG_DrawHealth.
-			row->SetClass( "low", max > 0 && ps->stats[STAT_HEALTH] * 4 < max );
+			row->SetClass( "low", max > 0 && hud.health * 4 < max );
 		}
 	}
 
-	// THE NUMBER BELONGING TO WHATEVER THE PLAYER IS INSIDE, into whichever of
-	// the four elements this mode owns.
 	{
 		static const struct { int mode; const char *id; } slots[] = {
 			{ HUDMODE_EMPLACED,	"hud-emplaced" },
@@ -379,64 +383,48 @@ void CL_RmlHud( void )
 		size_t i;
 
 		for ( i = 0; i < ARRAY_LEN( slots ); i++ ) {
-			if ( slots[i].mode != ps->stats[STAT_HUD_MODE] ) {
+			if ( slots[i].mode != hud.mode ) {
 				continue;
 			}
 
-			// MINUS ONE IS NOT A NUMBER TO PRINT. The game says -1 when it
-			// could not work the value out - a chair with no owner, an ATST
-			// with no activator, a maximum left at zero in the map - and the
-			// display has to say the same thing rather than show "-1", which
-			// reads as a quantity.
-			if ( ps->stats[STAT_HUD_VALUE] < 0 ) {
+			if ( hud.modeValue < 0 ) {
 				CL_RmlSetText( rml_hud, slots[i].id, "--" );
 			} else {
-				CL_RmlHudNumber( rml_hud, slots[i].id, ps->stats[STAT_HUD_VALUE] );
+				CL_RmlHudNumber( rml_hud, slots[i].id, hud.modeValue );
 			}
 		}
 	}
 
-	// THE RIDER'S FOUR, out of two packed words. Only shown in one mode, so
-	// they are filled only in it - and "--" rather than a number wherever the
-	// game said it did not know, which is a vehicle with one gun, or none.
-	if ( ps->stats[STAT_HUD_MODE] == HUDMODE_VEHICLE ) {
-		const int veh  = ps->stats[STAT_HUD_VEHICLE];
-		const int guns = ps->stats[STAT_HUD_VEHICLE_AMMO];
-
-		if ( veh < 0 ) {
+	if ( hud.mode == HUDMODE_VEHICLE ) {
+		if ( hud.vehSpeed < 0 && hud.vehTurbo < 0 ) {
 			CL_RmlSetText( rml_hud, "hud-speed", "--" );
 			CL_RmlSetText( rml_hud, "hud-turbo", "--" );
 		} else {
-			CL_RmlHudNumber( rml_hud, "hud-speed", HUD_UNPACK_LO( veh ) );
-			CL_RmlHudNumber( rml_hud, "hud-turbo", HUD_UNPACK_HI( veh ) );
+			CL_RmlHudNumber( rml_hud, "hud-speed", hud.vehSpeed < 0 ? 0 : hud.vehSpeed );
+			CL_RmlHudNumber( rml_hud, "hud-turbo", hud.vehTurbo < 0 ? 0 : hud.vehTurbo );
 		}
 
-		if ( guns < 0 ) {
+		if ( hud.vehAmmo0 < 0 && hud.vehAmmo1 < 0 ) {
 			CL_RmlSetText( rml_hud, "hud-vguns", "--" );
 		} else {
 			CL_RmlSetText( rml_hud, "hud-vguns", va( "%d%% / %d%%",
-				HUD_UNPACK_LO( guns ), HUD_UNPACK_HI( guns ) ) );
+				hud.vehAmmo0 < 0 ? 0 : hud.vehAmmo0,
+				hud.vehAmmo1 < 0 ? 0 : hud.vehAmmo1 ) );
 		}
 	}
 
-	// WHAT WAS DRAWN, not what was available, and the difference is the whole
-	// reason the trace exists. A number the document has no element for is a
-	// number nobody saw, so it is reported as -1 exactly as cgame reported it.
 	s_hudTrace.mode		= modeName ? modeName : "none";
-	s_hudTrace.health	= rml_hud->GetElementById( "hud-health" ) ? ps->stats[STAT_HEALTH] : -1;
-	s_hudTrace.armor	= rml_hud->GetElementById( "hud-armor" ) ? ps->stats[STAT_ARMOR] : -1;
-	s_hudTrace.ammo		= ps->stats[STAT_HUD_AMMO];
-	s_hudTrace.force	= ps->forcePowersKnown ? ps->forcePower : -1;
-	// AND value IS THE STAT ITSELF, deliberately, where the three above ask
-	// whether the document had an element. There is nothing to ask: on foot
-	// there IS no element for it and the game answers -1, so the two agree by
-	// construction. Reporting the stat means a game that leaves a stale value
-	// under a mode that has no element shows up in the line - which is the
-	// fault this field exists to catch, and it would be hidden by an element
-	// test that returned -1 for exactly that case.
-	s_hudTrace.value	= ps->stats[STAT_HUD_VALUE];
-	s_hudTrace.veh		= ps->stats[STAT_HUD_VEHICLE];
-	s_hudTrace.guns		= ps->stats[STAT_HUD_VEHICLE_AMMO];
+	s_hudTrace.health	= rml_hud->GetElementById( "hud-health" ) ? hud.health : -1;
+	s_hudTrace.armor	= rml_hud->GetElementById( "hud-armor" ) ? hud.armor : -1;
+	s_hudTrace.ammo		= hud.ammo;
+	s_hudTrace.force	= hud.forceKnown ? hud.forcePower : -1;
+	s_hudTrace.value	= hud.modeValue;
+	s_hudTrace.veh		= ( hud.vehSpeed < 0 && hud.vehTurbo < 0 ) ? -1
+		: ( ( ( ( hud.vehTurbo < 0 ? 0 : hud.vehTurbo ) & 0xff ) << 8 )
+			| ( ( hud.vehSpeed < 0 ? 0 : hud.vehSpeed ) & 0xff ) );
+	s_hudTrace.guns		= ( hud.vehAmmo0 < 0 && hud.vehAmmo1 < 0 ) ? -1
+		: ( ( ( ( hud.vehAmmo1 < 0 ? 0 : hud.vehAmmo1 ) & 0xff ) << 8 )
+			| ( ( hud.vehAmmo0 < 0 ? 0 : hud.vehAmmo0 ) & 0xff ) );
 
 	CL_RmlHudTrace();
 }

@@ -28,9 +28,11 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "client/vmachine.h"
 #include "engine/api/datapad.h"
+#include "engine/api/hud.h"
 #include "engine/api/loadout.h"
 
 void CG_GetDatapadState( datapadState_t *out );
+void CG_GetHudState( hudState_t *out );
 void CG_GetLoadout( loadout_t *out );
 void CG_SetLoadout( const loadout_t *in );
 #include "sim/g_local.h"
@@ -205,6 +207,10 @@ Ghoul2 Insert End
 
 	case CG_SET_LOADOUT:
 		CG_SetLoadout( (const loadout_t *)arg0 );
+		return 0;
+
+	case CG_GET_HUD_STATE:
+		CG_GetHudState( (hudState_t *)arg0 );
 		return 0;
 	}
 	return -1;
@@ -2623,6 +2629,7 @@ int CG_MagicFontToReal( int menuFontIndex )
 }
 
 extern void CG_ResetDrawState( void );
+extern void CG_ResetHudState( void );
 extern void CG_ResetViewState( void );
 extern void CG_ResetWeaponsState( void );
 extern void CG_ResetPlayersState( void );
@@ -2653,6 +2660,7 @@ void CG_ResetLevelState( void )
 	s_magicFontsRegistered = qfalse;
 
 	CG_ResetDrawState();
+	CG_ResetHudState();
 	CG_ResetViewState();
 	CG_ResetWeaponsState();
 	CG_ResetPlayersState();
