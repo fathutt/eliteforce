@@ -172,7 +172,8 @@ void TestRealDf3HumanoidRigIfPresent()
 	auto m = std::make_shared<dfo_rt::DfoModel>();
 	std::vector<std::string> warnings;
 	std::string err;
-	CHECK(dfo_rt::DfoModel::LoadFromBytes(bytes.data(), bytes.size(), *m, warnings, err, p.c_str()));
+	const std::string pStr = p.string();
+	CHECK(dfo_rt::DfoModel::LoadFromBytes(bytes.data(), bytes.size(), *m, warnings, err, pStr.c_str()));
 
 	dfo_rt::DfoModelInstance inst;
 	CHECK(inst.Init(m));
