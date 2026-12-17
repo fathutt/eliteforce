@@ -1251,10 +1251,11 @@ add_subdirectory(third_party/efsw)
 # Always use bundled Recast/Detour v1.6.0 (static targets `detour`, `recast`, zlib, NAV-02)
 add_subdirectory(third_party/recastnavigation)
 
-# FX-18 / FX-15: Shared, engine-agnostic effects core (DF1/DF2/DF3; zero cgame/Q3/Ghoul2).
+# FX-18 / FX-15 / FX-16: Shared, engine-agnostic effects core (DF1/DF2/DF3; zero cgame/Q3/Ghoul2).
 add_library(dffx STATIC
 	"${SrcDir}/dffx/dffx_registry.cpp"
 	"${SrcDir}/dffx/dffx_parser.cpp"
+	"${SrcDir}/dffx/dffx_pool.cpp"
 	"${SrcDir}/core/dfscript.cpp"
 )
 target_include_directories(dffx PUBLIC "${SrcDir}")

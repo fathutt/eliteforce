@@ -28,9 +28,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #define FX_PRIMITIVES_H_INC
 
 
-#define MAX_EFFECTS			1200
-
-
 // Generic group flags, used by parser, then get converted to the appropriate specific flags
 #define FX_PARM_MASK		0xC	// use this to mask off any transition types that use a parm
 #define FX_GENERIC_MASK		0xF

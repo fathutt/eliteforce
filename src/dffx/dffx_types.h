@@ -122,41 +122,42 @@ enum class PrimType : uint8_t {
 	ScreenFlash
 };
 
-// Curve evaluation mode bits (matching legacy FX_* masks for clean parity).
+// Curve evaluation mode bits (aligned with FxPrimitives.h for exact parity).
 namespace curve_flags {
 	inline constexpr uint32_t kLinear    = 0x01u;
-	inline constexpr uint32_t kNonlinear = 0x02u;
-	inline constexpr uint32_t kWave      = 0x04u;
-	inline constexpr uint32_t kClamp     = 0x08u;
-	inline constexpr uint32_t kRand      = 0x0Eu;
+	inline constexpr uint32_t kRand      = 0x02u;
+	inline constexpr uint32_t kNonlinear = 0x04u;
+	inline constexpr uint32_t kWave      = 0x08u;
+	inline constexpr uint32_t kClamp     = 0x0Cu;
+	inline constexpr uint32_t kParmMask  = 0x0Cu;
 	inline constexpr uint32_t kMask      = 0x0Fu;
 } // namespace curve_flags
 
-// Per-primitive runtime behavior flags (matching FxPrimitives.h layout).
+// Per-primitive runtime behavior flags (aligned with FxPrimitives.h layout).
 namespace prim_flags {
-	inline constexpr uint32_t kUseAlpha          = 0x00000001u;
-	inline constexpr uint32_t kUsePhysics        = 0x00000002u;
-	inline constexpr uint32_t kUseBBox           = 0x00000004u;
-	inline constexpr uint32_t kApplyPhysics      = 0x00000008u;
-	inline constexpr uint32_t kKillOnImpact      = 0x00000010u;
-	inline constexpr uint32_t kImpactFx          = 0x00000020u;
-	inline constexpr uint32_t kDeathFx           = 0x00000040u;
-	inline constexpr uint32_t kEmitFx            = 0x00000080u;
-	inline constexpr uint32_t kDepthHack         = 0x00000100u;
-	inline constexpr uint32_t kRelative          = 0x00000200u;
-	inline constexpr uint32_t kSetShaderTime     = 0x00000400u;
-	inline constexpr uint32_t kExpensivePhysics  = 0x00000800u;
-	inline constexpr uint32_t kAlphaShift        = 12u;
-	inline constexpr uint32_t kRgbShift          = 16u;
-	inline constexpr uint32_t kSizeShift         = 20u;
-	inline constexpr uint32_t kSize2Shift        = 24u;
-	inline constexpr uint32_t kLengthShift       = 24u;
+	inline constexpr uint32_t kAlphaShift        = 0u;
+	inline constexpr uint32_t kRgbShift          = 4u;
+	inline constexpr uint32_t kSizeShift         = 8u;
+	inline constexpr uint32_t kLengthShift       = 12u;
+	inline constexpr uint32_t kSize2Shift        = 16u;
+	inline constexpr uint32_t kDepthHack         = 0x00100000u;
+	inline constexpr uint32_t kRelative          = 0x00200000u;
+	inline constexpr uint32_t kSetShaderTime     = 0x00400000u;
+	inline constexpr uint32_t kExpensivePhysics  = 0x00800000u;
 	inline constexpr uint32_t kTaper             = 0x01000000u;
 	inline constexpr uint32_t kBranch            = 0x02000000u;
 	inline constexpr uint32_t kGrow              = 0x04000000u;
-	inline constexpr uint32_t kG2Collide         = 0x10000000u;
-	inline constexpr uint32_t kUseParticles      = 0x20000000u;
-	inline constexpr uint32_t kNonRandom         = 0x40000000u;
+	inline constexpr uint32_t kG2Collide         = 0x00020000u;
+	inline constexpr uint32_t kUseParticles      = 0x00000000u;
+	inline constexpr uint32_t kNonRandom         = 0x00000000u;
+	inline constexpr uint32_t kApplyPhysics      = 0x02000000u;
+	inline constexpr uint32_t kUsePhysics        = 0x02000000u;
+	inline constexpr uint32_t kUseBBox           = 0x04000000u;
+	inline constexpr uint32_t kUseAlpha          = 0x08000000u;
+	inline constexpr uint32_t kEmitFx            = 0x10000000u;
+	inline constexpr uint32_t kDeathFx           = 0x20000000u;
+	inline constexpr uint32_t kKillOnImpact      = 0x40000000u;
+	inline constexpr uint32_t kImpactFx          = 0x80000000u;
 } // namespace prim_flags
 
 // Template spawn flags (matching FxScheduler.h).

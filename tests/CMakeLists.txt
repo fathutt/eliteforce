@@ -710,6 +710,13 @@ df3_add_cxx_test(dffx_parser_test      ASAN CXX_STD 20
 	LIBS dffx
 )
 
+df3_add_cxx_test(dffx_pool_test        ASAN CXX_STD 20
+	SOURCES
+		dffx_pool_test.cpp
+	INCLUDES "${CMAKE_SOURCE_DIR}/src"
+	LIBS dffx
+)
+
 df3_add_cxx_test(sv_entity_bvh_test    ASAN CXX_STD 20
 	SOURCES
 		sv_entity_bvh_test.cpp

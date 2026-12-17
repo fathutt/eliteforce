@@ -26,20 +26,49 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 	#include "cgame/FxScheduler.h"
 #endif
 
+#include "dffx/dffx_pool.h"
+
+#include <algorithm>
+#include <cstddef>
+#include <deque>
+#include <new>
+#include <vector>
+
 vec3_t	WHITE = {1.0f, 1.0f, 1.0f};
+
+// FX-16: Pre-allocated slab pool (8,192 initial, growable to 16,384) replacing
+// fixed effectList[MAX_EFFECTS=1200] and per-primitive heap `new`/`delete`.
+static constexpr size_t kFxSlotStorageBytes = std::max( {
+	sizeof( CParticle ),
+	sizeof( CLine ),
+	sizeof( CElectricity ),
+	sizeof( CTail ),
+	sizeof( CCylinder ),
+	sizeof( CEmitter ),
+	sizeof( CLight ),
+	sizeof( COrientedParticle ),
+	sizeof( CPoly ),
+	sizeof( CBezier ),
+	sizeof( CFlash )
+} );
 
 struct SEffectList
 {
-	CEffect		*mEffect;
-	int64_t	mKillTime;
-	bool		mPortal;
-	int			mFxId;		// which effect, for fx_census (0: not known)
+	alignas( std::max_align_t ) unsigned char mStorage[kFxSlotStorageBytes];
+	CEffect		*mEffect = nullptr;
+	int64_t		mKillTime = 0;
+	bool		mPortal = false;
+	bool		mOwnedByPool = false;
+	int			mFxId = 0;		// which effect, for fx_census (0: not known)
+	uint32_t	mLivePos = UINT32_MAX;
 };
 
 #define PI		3.14159f
 
-SEffectList		effectList[MAX_EFFECTS];
-SEffectList		*nextValidEffect;
+static std::deque<SEffectList>	gFxSlots;
+static std::vector<uint32_t>	gFxFreeSlots;
+static std::vector<uint32_t>	gFxLiveSlots;
+static uint32_t					gFxLastAllocSlot = UINT32_MAX;
 SFxHelper		theFxHelper;
 
 int				activeFx = 0;
@@ -52,6 +81,108 @@ int				mLines;
 int				mTails;
 qboolean		fxInitialized = qfalse;
 
+static void FX_EnsurePoolCapacity( uint32_t minSlots )
+{
+	if ( gFxSlots.size() >= minSlots )
+	{
+		return;
+	}
+	const uint32_t oldSize = static_cast<uint32_t>( gFxSlots.size() );
+	gFxSlots.resize( minSlots );
+	gFxFreeSlots.reserve( minSlots );
+	gFxLiveSlots.reserve( minSlots );
+	for ( uint32_t i = minSlots; i > oldSize; --i )
+	{
+		gFxFreeSlots.push_back( i - 1 );
+	}
+}
+
+static void FX_FreeSlot( uint32_t slotIdx, bool runDie )
+{
+	if ( slotIdx >= gFxSlots.size() )
+	{
+		return;
+	}
+	SEffectList &slot = gFxSlots[slotIdx];
+	CEffect *effect = slot.mEffect;
+	if ( !effect )
+	{
+		return;
+	}
+
+	// Detach from live list first so re-entrant Die() spawns never collide.
+	const bool ownedByPool = slot.mOwnedByPool;
+	slot.mEffect = nullptr;
+	slot.mOwnedByPool = false;
+	if ( slot.mLivePos != UINT32_MAX && slot.mLivePos < gFxLiveSlots.size() )
+	{
+		const uint32_t pos = slot.mLivePos;
+		const uint32_t lastSlot = gFxLiveSlots.back();
+		gFxLiveSlots[pos] = lastSlot;
+		gFxSlots[lastSlot].mLivePos = pos;
+		gFxLiveSlots.pop_back();
+		slot.mLivePos = UINT32_MAX;
+	}
+	if ( activeFx > 0 )
+	{
+		activeFx--;
+	}
+
+	if ( runDie )
+	{
+		effect->Die();
+	}
+	if ( ownedByPool )
+	{
+		effect->~CEffect();
+	}
+	else
+	{
+		delete effect;
+	}
+	gFxFreeSlots.push_back( slotIdx );
+}
+
+static uint32_t FX_AcquireSlot()
+{
+	if ( gFxSlots.empty() )
+	{
+		FX_EnsurePoolCapacity( dffx::kDefaultParticleCapacity );
+	}
+	if ( gFxFreeSlots.empty() )
+	{
+		if ( gFxSlots.size() < dffx::kMaxParticleCapacity )
+		{
+			const uint32_t nextCap = std::min<uint32_t>(
+				dffx::kMaxParticleCapacity,
+				static_cast<uint32_t>( gFxSlots.size() ) * 2u );
+			FX_EnsurePoolCapacity( nextCap );
+		}
+		else if ( !gFxLiveSlots.empty() )
+		{
+			// Saturated at 16k ceiling: evict oldest live primitive cleanly.
+			FX_FreeSlot( gFxLiveSlots[0], true );
+		}
+	}
+	const uint32_t idx = gFxFreeSlots.back();
+	gFxFreeSlots.pop_back();
+	return idx;
+}
+
+template <typename T>
+static T *FX_AllocEffect()
+{
+	static_assert( sizeof( T ) <= kFxSlotStorageBytes, "FX primitive exceeds slot storage" );
+	const uint32_t idx = FX_AcquireSlot();
+	SEffectList &slot = gFxSlots[idx];
+	T *obj = ::new ( static_cast<void *>( slot.mStorage ) ) T();
+	slot.mEffect = obj;
+	slot.mOwnedByPool = true;
+	slot.mLivePos = UINT32_MAX;
+	gFxLastAllocSlot = idx;
+	return obj;
+}
+
 //-------------------------
 // FX_Free
 //
@@ -59,16 +190,19 @@ qboolean		fxInitialized = qfalse;
 //-------------------------
 bool FX_Free( void )
 {
-	for ( int i = 0; i < MAX_EFFECTS; i++ )
+	while ( !gFxLiveSlots.empty() )
 	{
-		if ( effectList[i].mEffect )
+		FX_FreeSlot( gFxLiveSlots.back(), false );
+	}
+	for ( uint32_t i = 0; i < static_cast<uint32_t>( gFxSlots.size() ); ++i )
+	{
+		if ( gFxSlots[i].mEffect )
 		{
-			delete effectList[i].mEffect;
+			FX_FreeSlot( i, false );
 		}
-
-		effectList[i].mEffect = 0;
 	}
 
+	gFxLastAllocSlot = UINT32_MAX;
 	activeFx = 0;
 
 	theFxScheduler.Clean();
@@ -83,10 +217,12 @@ void FX_ResetUtilState( void )
 	}
 	else
 	{
-		memset( effectList, 0, sizeof( effectList ) );
+		gFxSlots.clear();
+		gFxFreeSlots.clear();
+		gFxLiveSlots.clear();
 		theFxScheduler.Clean();
 	}
-	nextValidEffect = NULL;
+	gFxLastAllocSlot = UINT32_MAX;
 	activeFx = 0;
 	mMax = 0;
 	mMaxTime = 0;
@@ -105,16 +241,19 @@ void FX_ResetUtilState( void )
 //-------------------------
 void FX_Stop( void )
 {
-	for ( int i = 0; i < MAX_EFFECTS; i++ )
+	while ( !gFxLiveSlots.empty() )
 	{
-		if ( effectList[i].mEffect )
+		FX_FreeSlot( gFxLiveSlots.back(), false );
+	}
+	for ( uint32_t i = 0; i < static_cast<uint32_t>( gFxSlots.size() ); ++i )
+	{
+		if ( gFxSlots[i].mEffect )
 		{
-			delete effectList[i].mEffect;
+			FX_FreeSlot( i, false );
 		}
-
-		effectList[i].mEffect = 0;
 	}
 
+	gFxLastAllocSlot = UINT32_MAX;
 	activeFx = 0;
 
 	theFxScheduler.Clean(false);
@@ -130,11 +269,7 @@ int	FX_Init( void )
 	if ( fxInitialized == qfalse )
 	{
 		fxInitialized = qtrue;
-
-		for ( int i = 0; i < MAX_EFFECTS; i++ )
-		{
-			effectList[i].mEffect = 0;
-		}
+		FX_EnsurePoolCapacity( dffx::kDefaultParticleCapacity );
 	}
 
 	FX_Free();
@@ -142,7 +277,6 @@ int	FX_Init( void )
 	mMax = 0;
 	mMaxTime = 0;
 
-	nextValidEffect = &effectList[0];
 	theFxHelper.Init();
 
 	// A loaded save left the looped-effect array full of ids that belonged to
@@ -153,65 +287,6 @@ int	FX_Init( void )
 	FX_CopeWithAnyLoadedSaveGames();
 
 	return true;
-}
-
-
-//-------------------------
-// FX_FreeMember
-//-------------------------
-static void FX_FreeMember( SEffectList *obj )
-{
-	obj->mEffect->Die();
-	delete obj->mEffect;
-	obj->mEffect = 0;
-
-	// May as well mark this to be used next
-	nextValidEffect = obj;
-
-	activeFx--;
-}
-
-
-//-------------------------
-// FX_GetValidEffect
-//
-// Finds an unused effect slot
-//
-// Note - in the editor, this function may return NULL, indicating that all
-// effects are being stopped.
-//-------------------------
-static SEffectList *FX_GetValidEffect()
-{
-	if ( nextValidEffect->mEffect == 0 )
-	{
-		return nextValidEffect;
-	}
-
-	int			i;
-	SEffectList	*ef;
-
-	// Blah..plow through the list till we find something that is currently untainted
-	for ( i = 0, ef = effectList; i < MAX_EFFECTS; i++, ef++ )
-	{
-		if ( ef->mEffect == 0 )
-		{
-			return ef;
-		}
-	}
-
-	// report the error.
-#ifndef FINAL_BUILD
-	theFxHelper.Print( "FX system out of effects\n" );
-#endif
-
-	// Hmmm.. just trashing the first effect in the list is a poor approach
-	FX_FreeMember( &effectList[0] );
-
-	// FX_FreeMember has just set nextValidEffect to the slot it freed and
-	// zeroed that slot's mEffect, so this is what a recursive call would
-	// return on its very first test. Outcast made the call and Academy did
-	// not; same pointer, one frame less stack.
-	return nextValidEffect;
 }
 
 
@@ -233,46 +308,46 @@ bool FX_ActiveFx(void)
 //-------------------------
 void FX_Add( bool portal )
 {
-	int			i;
-	SEffectList	*ef;
-
 	drawnFx = 0;
 	mParticles = 0;
 	mOParticles = 0;
 	mLines = 0;
 	mTails = 0;
 
-	// Blah....plow through the whole dang list - but stop as soon as every
-	// live effect has been seen. effectList is MAX_EFFECTS long and mostly
-	// empty, and this runs twice a frame now that there is a portal pass.
-	int numFx = activeFx;
-	for ( i = 0, ef = effectList; i < MAX_EFFECTS && numFx; i++, ef++ )
+	// Iterate compact live list (O(active) instead of scanning empty slots).
+	// Snapshot size / index carefully so swap-remove and re-entrant spawns stay safe.
+	size_t pos = 0;
+	while ( pos < gFxLiveSlots.size() )
 	{
-		if ( ef->mEffect != 0 )
+		const uint32_t slotIdx = gFxLiveSlots[pos];
+		SEffectList &ef = gFxSlots[slotIdx];
+		if ( !ef.mEffect )
 		{
-			--numFx;
-			if ( portal != ef->mPortal )
-			{
-				continue;	//this one does not render in this scene
-			}
-			// Effect is active
-			if ( theFxHelper.mTime > ef->mKillTime )
-			{
-				// Clean up old effects, calling any death effects as needed
-				// this flag just has to be cleared otherwise death effects might not happen correctly
-				ef->mEffect->ClearFlags( FX_KILL_ON_IMPACT );
-				FX_FreeMember( ef );
-			}
-			else
-			{
-				if ( ef->mEffect->Update() == false )
-				{
-					// We've been marked for death
-					FX_FreeMember( ef );
-					continue;
-				}
-			}
+			++pos;
+			continue;
 		}
+		if ( portal != ef.mPortal )
+		{
+			++pos;
+			continue;	//this one does not render in this scene
+		}
+
+		if ( theFxHelper.mTime > ef.mKillTime )
+		{
+			// Clean up old effects, calling any death effects as needed
+			// this flag just has to be cleared otherwise death effects might not happen correctly
+			ef.mEffect->ClearFlags( FX_KILL_ON_IMPACT );
+			FX_FreeSlot( slotIdx, true );
+			continue; // swap-remove placed another slot at `pos`
+		}
+
+		if ( ef.mEffect->Update() == false )
+		{
+			// We've been marked for death
+			FX_FreeSlot( slotIdx, true );
+			continue;
+		}
+		++pos;
 	}
 
 	if ( fx_debug.integer == 2 && !portal )
@@ -427,12 +502,25 @@ extern int gFxCurrentId;	// FxScheduler.cpp
 
 void FX_AddPrimitive( CEffect *pEffect, int64_t killTime )
 {
-	SEffectList *item = FX_GetValidEffect();
+	uint32_t slotIdx = UINT32_MAX;
+	if ( gFxLastAllocSlot < gFxSlots.size() && gFxSlots[gFxLastAllocSlot].mEffect == pEffect )
+	{
+		slotIdx = gFxLastAllocSlot;
+		gFxLastAllocSlot = UINT32_MAX;
+	}
+	else
+	{
+		slotIdx = FX_AcquireSlot();
+		gFxSlots[slotIdx].mEffect = pEffect;
+		gFxSlots[slotIdx].mOwnedByPool = false;
+	}
 
-	item->mEffect = pEffect;
-	item->mKillTime = theFxHelper.mTime + killTime;
-	item->mPortal = gEffectsInPortal;	//global set in AddScheduledEffects
-	item->mFxId = gFxCurrentId;
+	SEffectList &item = gFxSlots[slotIdx];
+	item.mKillTime = theFxHelper.mTime + killTime;
+	item.mPortal = gEffectsInPortal;	//global set in AddScheduledEffects
+	item.mFxId = gFxCurrentId;
+	item.mLivePos = static_cast<uint32_t>( gFxLiveSlots.size() );
+	gFxLiveSlots.push_back( slotIdx );
 
 	activeFx++;
 
@@ -462,7 +550,7 @@ CParticle *FX_AddParticle( int clientID, const vec3_t org, const vec3_t vel, con
 		return 0;
 	}
 
-	CParticle *fx = new CParticle;
+	CParticle *fx = FX_AllocEffect<CParticle>();
 
 	if ( fx )
 	{
@@ -579,7 +667,7 @@ CLine *FX_AddLine( int clientID, vec3_t start, vec3_t end, float size1, float si
 		return 0;
 	}
 
-	CLine *fx = new CLine;
+	CLine *fx = FX_AllocEffect<CLine>();
 
 	if ( fx )
 	{
@@ -678,7 +766,7 @@ CElectricity *FX_AddElectricity( int clientID, vec3_t start, vec3_t end, float s
 		return 0;
 	}
 
-	CElectricity *fx = new CElectricity;
+	CElectricity *fx = FX_AllocEffect<CElectricity>();
 
 	if ( fx )
 	{
@@ -774,7 +862,7 @@ CTail *FX_AddTail( int clientID, vec3_t org, vec3_t vel, vec3_t accel,
 		return 0;
 	}
 
-	CTail *fx = new CTail;
+	CTail *fx = FX_AllocEffect<CTail>();
 
 	if ( fx )
 	{
@@ -890,7 +978,7 @@ CCylinder *FX_AddCylinder( int clientID, vec3_t start, vec3_t normal,
 		return 0;
 	}
 
-	CCylinder *fx = new CCylinder;
+	CCylinder *fx = FX_AllocEffect<CCylinder>();
 
 	if ( fx )
 	{
@@ -1003,7 +1091,7 @@ CEmitter *FX_AddEmitter( vec3_t org, vec3_t vel, vec3_t accel,
 		return 0;
 	}
 
-	CEmitter *fx = new CEmitter;
+	CEmitter *fx = FX_AllocEffect<CEmitter>();
 
 	if ( fx )
 	{
@@ -1087,7 +1175,7 @@ CLight *FX_AddLight( vec3_t org, float size1, float size2, double sizeParm,
 		return 0;
 	}
 
-	CLight *fx = new CLight;
+	CLight *fx = FX_AllocEffect<CLight>();
 
 	if ( fx )
 	{
@@ -1148,7 +1236,7 @@ COrientedParticle *FX_AddOrientedParticle( int clientID, vec3_t org, vec3_t norm
 		return 0;
 	}
 
-	COrientedParticle *fx = new COrientedParticle;
+	COrientedParticle *fx = FX_AllocEffect<COrientedParticle>();
 
 	if ( fx )
 	{
@@ -1241,7 +1329,7 @@ CPoly *FX_AddPoly( vec3_t *verts, vec2_t *st, int numVerts,
 		return 0;
 	}
 
-	CPoly *fx = new CPoly;
+	CPoly *fx = FX_AllocEffect<CPoly>();
 
 	if ( fx )
 	{
@@ -1316,7 +1404,7 @@ CBezier *FX_AddBezier( const vec3_t start, const vec3_t end,
 		return 0;
 	}
 
-	CBezier *fx = new CBezier;
+	CBezier *fx = FX_AllocEffect<CBezier>();
 
 	if ( fx )
 	{
@@ -1388,7 +1476,7 @@ CFlash *FX_AddFlash( vec3_t origin, vec3_t sRGB, vec3_t eRGB, double rgbParm,
 		return 0;
 	}
 
-	CFlash *fx = new CFlash;
+	CFlash *fx = FX_AllocEffect<CFlash>();
 
 	if ( fx )
 	{
@@ -1542,11 +1630,10 @@ int FX_Census( int *counts, int maxId )
 	{
 		counts[i] = 0;
 	}
-	for ( int i = 0; i < MAX_EFFECTS; i++ )
+	for ( uint32_t slotIdx : gFxLiveSlots )
 	{
-		const SEffectList &ef = effectList[i];
-
-		if ( ef.mEffect == 0 )
+		const SEffectList &ef = gFxSlots[slotIdx];
+		if ( ef.mEffect == nullptr )
 		{
 			continue;
 		}

@@ -23,6 +23,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // ARC-60. One copy for both games. The include names its directory so either
 // game's build can answer it from its own include root (CI-27, CI-33).
 #include "cgame/common_headers.h"
+#include "dffx/dffx_curve.h"
 
 #if !defined(FX_SCHEDULER_H_INC)
 	#include "cgame/FxScheduler.h"
@@ -383,227 +384,39 @@ bool CParticle::UpdateOrigin()
 }
 
 //----------------------------
-// Update Size
+// Update Size / RGB / Alpha (FX-16: unified dffx::EvalCurveWeight)
 //----------------------------
+static inline float FX_RandUnit() noexcept {
+	return Q_flrand( 0.0f, 1.0f );
+}
+
 void CParticle::UpdateSize()
 {
-	// completely biased towards start if it doesn't get overridden
-	float	perc1 = 1.0f, perc2 = 1.0f;
-
-	if ( (mFlags & FX_SIZE_LINEAR) )
-	{
-		// calculate element biasing
-		perc1 = 1.0f - DF3_UsRatio( theFxHelper.mTime - mTimeStart, mTimeEnd - mTimeStart );
-	}
-
-	// We can combine FX_LINEAR with _either_ FX_NONLINEAR, FX_WAVE, or FX_CLAMP
-	if (( mFlags & FX_SIZE_PARM_MASK ) == FX_SIZE_NONLINEAR )
-	{
-		if ( (double)theFxHelper.mTime > mSizeParm )
-		{
-			// get percent done, using parm as the start of the non-linear fade
-			perc2 = 1.0f - (float)(((double)theFxHelper.mTime - mSizeParm)
-							/ ((double)mTimeEnd - mSizeParm));
-		}
-
-		if ( mFlags & FX_SIZE_LINEAR )
-		{
-			// do an even blend
-			perc1 = perc1 * 0.5f + perc2 * 0.5f;
-		}
-		else
-		{
-			// just copy it over...sigh
-			perc1 = perc2;
-		}
-	}
-	else if (( mFlags & FX_SIZE_PARM_MASK ) == FX_SIZE_WAVE )
-	{
-		// wave gen, with parm being the frequency multiplier
-		perc1 = perc1 * (float)cos( DF3_UsToMsD( theFxHelper.mTime - mTimeStart ) * mSizeParm );
-	}
-	else if (( mFlags & FX_SIZE_PARM_MASK ) == FX_SIZE_CLAMP )
-	{
-		if ( (double)theFxHelper.mTime < mSizeParm )
-		{
-			// get percent done, using parm as the start of the non-linear fade
-			perc2 = (float)((mSizeParm - (double)theFxHelper.mTime)
-							/ (mSizeParm - (double)mTimeStart));
-		}
-		else
-		{
-			perc2 = 0.0f; // make it full size??
-		}
-
-		if ( (mFlags & FX_SIZE_LINEAR) )
-		{
-			// do an even blend
-			perc1 = perc1 * 0.5f + perc2 * 0.5f;
-		}
-		else
-		{
-			// just copy it over...sigh
-			perc1 = perc2;
-		}
-	}
-
-	// If needed, RAND can coexist with linear and either non-linear or wave.
-	if (( mFlags & FX_SIZE_RAND ))
-	{
-		// Random simply modulates the existing value
-		perc1 = Q_flrand(0.0f, 1.0f) * perc1;
-	}
-
-	mRefEnt.radius = (mSizeStart * perc1) + (mSizeEnd * (1.0f - perc1));
+	const float perc1 = dffx::EvalCurveWeight(
+		theFxHelper.mTime, mTimeStart, mTimeEnd, mSizeParm,
+		static_cast<uint32_t>( mFlags >> FX_SIZE_SHIFT ) & dffx::curve_flags::kMask,
+		FX_RandUnit );
+	mRefEnt.radius = dffx::LerpCurve( mSizeStart, mSizeEnd, perc1 );
 }
 
-//----------------------------
-// Update RGB
-//----------------------------
 void CParticle::UpdateRGB()
 {
-	// completely biased towards start if it doesn't get overridden
-	float	perc1 = 1.0f, perc2 = 1.0f;
-	vec3_t	res;
-
-	if ( (mFlags & FX_RGB_LINEAR) )
-	{
-		// calculate element biasing
-		perc1 = 1.0f - DF3_UsRatio( theFxHelper.mTime - mTimeStart, mTimeEnd - mTimeStart );
-	}
-
-	// We can combine FX_LINEAR with _either_ FX_NONLINEAR, FX_WAVE, or FX_CLAMP
-	if (( mFlags & FX_RGB_PARM_MASK ) == FX_RGB_NONLINEAR )
-	{
-		if ( (double)theFxHelper.mTime > mRGBParm )
-		{
-			// get percent done, using parm as the start of the non-linear fade
-			perc2 = 1.0f - (float)(((double)theFxHelper.mTime - mRGBParm)
-							/ ((double)mTimeEnd - mRGBParm));
-		}
-
-		if ( (mFlags & FX_RGB_LINEAR) )
-		{
-			// do an even blend
-			perc1 = perc1 * 0.5f + perc2 * 0.5f;
-		}
-		else
-		{
-			// just copy it over...sigh
-			perc1 = perc2;
-		}
-	}
-	else if (( mFlags & FX_RGB_PARM_MASK ) == FX_RGB_WAVE )
-	{
-		// wave gen, with parm being the frequency multiplier
-		perc1 = perc1 * (float)cos( DF3_UsToMsD( theFxHelper.mTime - mTimeStart ) * mRGBParm );
-	}
-	else if (( mFlags & FX_RGB_PARM_MASK ) == FX_RGB_CLAMP )
-	{
-		if ( (double)theFxHelper.mTime < mRGBParm )
-		{
-			// get percent done, using parm as the start of the non-linear fade
-			perc2 = (float)((mRGBParm - (double)theFxHelper.mTime)
-							/ (mRGBParm - (double)mTimeStart));
-		}
-		else
-		{
-			perc2 = 0.0f; // make it full size??
-		}
-
-		if (( mFlags & FX_RGB_LINEAR ))
-		{
-			// do an even blend
-			perc1 = perc1 * 0.5f + perc2 * 0.5f;
-		}
-		else
-		{
-			// just copy it over...sigh
-			perc1 = perc2;
-		}
-	}
-
-	// If needed, RAND can coexist with linear and either non-linear or wave.
-	if (( mFlags & FX_RGB_RAND ))
-	{
-		// Random simply modulates the existing value
-		perc1 = Q_flrand(0.0f, 1.0f) * perc1;
-	}
-
-	// Now get the correct color
+	const float perc1 = dffx::EvalCurveWeight(
+		theFxHelper.mTime, mTimeStart, mTimeEnd, mRGBParm,
+		static_cast<uint32_t>( mFlags >> FX_RGB_SHIFT ) & dffx::curve_flags::kMask,
+		FX_RandUnit );
+	vec3_t res;
 	VectorScale( mRGBStart, perc1, res );
-	VectorMA( res, (1.0f - perc1), mRGBEnd, mRefEnt.angles ); // angles is a temp storage, will get clamped to a byte in the UpdateAlpha section
+	VectorMA( res, (1.0f - perc1), mRGBEnd, mRefEnt.angles ); // angles is temp storage until UpdateAlpha
 }
 
-
-//----------------------------
-// Update Alpha
-//----------------------------
 void CParticle::UpdateAlpha()
 {
-	// completely biased towards start if it doesn't get overridden
-	float	perc1 = 1.0f, perc2 = 1.0f;
-
-	if ( mFlags & FX_ALPHA_LINEAR )
-	{
-		// calculate element biasing
-		perc1 = 1.0f - DF3_UsRatio( theFxHelper.mTime - mTimeStart, mTimeEnd - mTimeStart );
-	}
-
-	// We can combine FX_LINEAR with _either_ FX_NONLINEAR, FX_WAVE, or FX_CLAMP
-	if (( mFlags & FX_ALPHA_PARM_MASK ) == FX_ALPHA_NONLINEAR )
-	{
-		if ( (double)theFxHelper.mTime > mAlphaParm )
-		{
-			// get percent done, using parm as the start of the non-linear fade
-			perc2 = 1.0f - (float)(((double)theFxHelper.mTime - mAlphaParm)
-							/ ((double)mTimeEnd - mAlphaParm));
-		}
-
-		if ( mFlags & FX_ALPHA_LINEAR )
-		{
-			// do an even blend
-			perc1 = perc1 * 0.5f + perc2 * 0.5f;
-		}
-		else
-		{
-			// just copy it over...sigh
-			perc1 = perc2;
-		}
-	}
-	else if (( mFlags & FX_ALPHA_PARM_MASK ) == FX_ALPHA_WAVE )
-	{
-		// wave gen, with parm being the frequency multiplier
-		perc1 = perc1 * (float)cos( DF3_UsToMsD( theFxHelper.mTime - mTimeStart ) * mAlphaParm );
-	}
-	else if (( mFlags & FX_ALPHA_PARM_MASK ) == FX_ALPHA_CLAMP )
-	{
-		if ( (double)theFxHelper.mTime < mAlphaParm )
-		{
-			// get percent done, using parm as the start of the non-linear fade
-			perc2 = (float)((mAlphaParm - (double)theFxHelper.mTime)
-							/ (mAlphaParm - (double)mTimeStart));
-		}
-		else
-		{
-			perc2 = 0.0f; // make it full size??
-		}
-
-		if ( mFlags & FX_ALPHA_LINEAR )
-		{
-			// do an even blend
-			perc1 = perc1 * 0.5f + perc2 * 0.5f;
-		}
-		else
-		{
-			// just copy it over...sigh
-			perc1 = perc2;
-		}
-	}
-
-	perc1 = (mAlphaStart * perc1) + (mAlphaEnd * (1.0f - perc1));
-
-	// We should be in the right range, but clamp to ensure
+	const uint32_t alphaFlags = static_cast<uint32_t>( mFlags >> FX_ALPHA_SHIFT ) & dffx::curve_flags::kMask;
+	const float w = dffx::EvalCurveWeight(
+		theFxHelper.mTime, mTimeStart, mTimeEnd, mAlphaParm,
+		alphaFlags, FX_RandUnit, false );
+	float perc1 = dffx::LerpCurve( mAlphaStart, mAlphaEnd, w );
 	if ( perc1 < 0.0f )
 	{
 		perc1 = 0.0f;
@@ -612,23 +425,18 @@ void CParticle::UpdateAlpha()
 	{
 		perc1 = 1.0f;
 	}
-
-	// If needed, RAND can coexist with linear and either non-linear or wave.
-	if ( (mFlags & FX_ALPHA_RAND) )
+	if ( mFlags & FX_ALPHA_RAND )
 	{
-		// Random simply modulates the existing value
-		perc1 = Q_flrand(0.0f, 1.0f) * perc1;
+		perc1 = Q_flrand( 0.0f, 1.0f ) * perc1;
 	}
 
 	if ( mFlags & FX_USE_ALPHA )
 	{
-		// should use this when using art that has an alpha channel
-		 ClampVec( mRefEnt.angles, (byte*)(&mRefEnt.shaderRGBA) );
-		 mRefEnt.shaderRGBA[3] = (byte)(perc1 * 0xff);
+		ClampVec( mRefEnt.angles, (byte*)(&mRefEnt.shaderRGBA) );
+		mRefEnt.shaderRGBA[3] = (byte)(perc1 * 0xff);
 	}
 	else
 	{
-		// Modulate the rgb fields by the alpha value to do the fade, works fine for additive blending
 		VectorScale( mRefEnt.angles, perc1, mRefEnt.angles );
 		ClampVec( mRefEnt.angles, (byte*)(&mRefEnt.shaderRGBA) );
 	}
@@ -1192,74 +1000,11 @@ bool CTail::Update()
 //----------------------------
 void CTail::UpdateLength()
 {
-	// completely biased towards start if it doesn't get overridden
-	float	perc1 = 1.0f, perc2 = 1.0f;
-
-	if ( mFlags & FX_LENGTH_LINEAR )
-	{
-		// calculate element biasing
-		perc1 = 1.0f - DF3_UsRatio( theFxHelper.mTime - mTimeStart, mTimeEnd - mTimeStart );
-	}
-
-	// We can combine FX_LINEAR with _either_ FX_NONLINEAR or FX_WAVE
-	if (( mFlags & FX_LENGTH_PARM_MASK ) == FX_LENGTH_NONLINEAR )
-	{
-		if ( (double)theFxHelper.mTime > mLengthParm )
-		{
-			// get percent done, using parm as the start of the non-linear fade
-			perc2 = 1.0f - (float)(((double)theFxHelper.mTime - mLengthParm)
-							/ ((double)mTimeEnd - mLengthParm));
-		}
-
-		if ( mFlags & FX_LENGTH_LINEAR )
-		{
-			// do an even blend
-			perc1 = perc1 * 0.5f + perc2 * 0.5f;
-		}
-		else
-		{
-			// just copy it over...sigh
-			perc1 = perc2;
-		}
-	}
-	else if (( mFlags & FX_LENGTH_PARM_MASK ) == FX_LENGTH_WAVE )
-	{
-		// wave gen, with parm being the frequency multiplier
-		perc1 = perc1 * (float)cos( DF3_UsToMsD( theFxHelper.mTime - mTimeStart ) * mLengthParm );
-	}
-	else if (( mFlags & FX_LENGTH_PARM_MASK ) == FX_LENGTH_CLAMP )
-	{
-		if ( (double)theFxHelper.mTime < mLengthParm )
-		{
-			// get percent done, using parm as the start of the non-linear fade
-			perc2 = (float)((mLengthParm - (double)theFxHelper.mTime)
-							/ (mLengthParm - (double)mTimeStart));
-		}
-		else
-		{
-			perc2 = 0.0f; // make it full size??
-		}
-
-		if ( mFlags & FX_LENGTH_LINEAR )
-		{
-			// do an even blend
-			perc1 = perc1 * 0.5f + perc2 * 0.5f;
-		}
-		else
-		{
-			// just copy it over...sigh
-			perc1 = perc2;
-		}
-	}
-
-	// If needed, RAND can coexist with linear and either non-linear or wave.
-	if ( mFlags & FX_LENGTH_RAND )
-	{
-		// Random simply modulates the existing value
-		perc1 = Q_flrand(0.0f, 1.0f) * perc1;
-	}
-
-	mLength = (mLengthStart * perc1) + (mLengthEnd * (1.0f - perc1));
+	const float perc1 = dffx::EvalCurveWeight(
+		theFxHelper.mTime, mTimeStart, mTimeEnd, mLengthParm,
+		static_cast<uint32_t>( mFlags >> FX_LENGTH_SHIFT ) & dffx::curve_flags::kMask,
+		FX_RandUnit );
+	mLength = dffx::LerpCurve( mLengthStart, mLengthEnd, perc1 );
 }
 
 //----------------------------
@@ -1303,74 +1048,11 @@ void CCylinder::Draw()
 //----------------------------
 void CCylinder::UpdateSize2()
 {
-	// completely biased towards start if it doesn't get overridden
-	float	perc1 = 1.0f, perc2 = 1.0f;
-
-	if ( mFlags & FX_SIZE2_LINEAR )
-	{
-		// calculate element biasing
-		perc1 = 1.0f - DF3_UsRatio( theFxHelper.mTime - mTimeStart, mTimeEnd - mTimeStart );
-	}
-
-	// We can combine FX_LINEAR with _either_ FX_NONLINEAR or FX_WAVE
-	if (( mFlags & FX_SIZE2_PARM_MASK ) == FX_SIZE2_NONLINEAR )
-	{
-		if ( (double)theFxHelper.mTime > mSize2Parm )
-		{
-			// get percent done, using parm as the start of the non-linear fade
-			perc2 = 1.0f - (float)(((double)theFxHelper.mTime - mSize2Parm)
-							/ ((double)mTimeEnd - mSize2Parm));
-		}
-
-		if ( (mFlags & FX_SIZE2_LINEAR) )
-		{
-			// do an even blend
-			perc1 = perc1 * 0.5f + perc2 * 0.5f;
-		}
-		else
-		{
-			// just copy it over...sigh
-			perc1 = perc2;
-		}
-	}
-	else if (( mFlags & FX_SIZE2_PARM_MASK ) == FX_SIZE2_WAVE )
-	{
-		// wave gen, with parm being the frequency multiplier
-		perc1 = perc1 * (float)cos( DF3_UsToMsD( theFxHelper.mTime - mTimeStart ) * mSize2Parm );
-	}
-	else if (( mFlags & FX_SIZE2_PARM_MASK ) == FX_SIZE2_CLAMP )
-	{
-		if ( (double)theFxHelper.mTime < mSize2Parm )
-		{
-			// get percent done, using parm as the start of the non-linear fade
-			perc2 = (float)((mSize2Parm - (double)theFxHelper.mTime)
-							/ (mSize2Parm - (double)mTimeStart));
-		}
-		else
-		{
-			perc2 = 0.0f; // make it full size??
-		}
-
-		if ( mFlags & FX_SIZE2_LINEAR )
-		{
-			// do an even blend
-			perc1 = perc1 * 0.5f + perc2 * 0.5f;
-		}
-		else
-		{
-			// just copy it over...sigh
-			perc1 = perc2;
-		}
-	}
-
-	// If needed, RAND can coexist with linear and either non-linear or wave.
-	if ( mFlags & FX_SIZE2_RAND )
-	{
-		// Random simply modulates the existing value
-		perc1 = Q_flrand(0.0f, 1.0f) * perc1;
-	}
-
-	mRefEnt.backlerp = (mSize2Start * perc1) + (mSize2End * (1.0f - perc1));
+	const float perc1 = dffx::EvalCurveWeight(
+		theFxHelper.mTime, mTimeStart, mTimeEnd, mSize2Parm,
+		static_cast<uint32_t>( mFlags >> FX_SIZE2_SHIFT ) & dffx::curve_flags::kMask,
+		FX_RandUnit );
+	mRefEnt.backlerp = dffx::LerpCurve( mSize2Start, mSize2End, perc1 );
 }
 
 //----------------------------
@@ -1634,156 +1316,25 @@ bool CLight::Update()
 }
 
 //----------------------------
-// Update Size
+// Update Size / RGB (FX-16: unified dffx::EvalCurveWeight)
 //----------------------------
 void CLight::UpdateSize()
 {
-	// completely biased towards start if it doesn't get overridden
-	float	perc1 = 1.0f, perc2 = 1.0f;
-
-	if ( mFlags & FX_SIZE_LINEAR )
-	{
-		// calculate element biasing
-		perc1 = 1.0f - DF3_UsRatio( theFxHelper.mTime - mTimeStart, mTimeEnd - mTimeStart );
-	}
-
-	// We can combine FX_LINEAR with _either_ FX_NONLINEAR or FX_WAVE
-	if (( mFlags & FX_SIZE_PARM_MASK ) == FX_SIZE_NONLINEAR )
-	{
-		if ( (double)theFxHelper.mTime > mSizeParm )
-		{
-			// get percent done, using parm as the start of the non-linear fade
-			perc2 = 1.0f - (float)(((double)theFxHelper.mTime - mSizeParm)
-							/ ((double)mTimeEnd - mSizeParm));
-		}
-
-		if ( (mFlags & FX_SIZE_LINEAR) )
-		{
-			// do an even blend
-			perc1 = perc1 * 0.5f + perc2 * 0.5f;
-		}
-		else
-		{
-			// just copy it over...sigh
-			perc1 = perc2;
-		}
-	}
-	else if (( mFlags & FX_SIZE_PARM_MASK ) == FX_SIZE_WAVE )
-	{
-		// wave gen, with parm being the frequency multiplier
-		perc1 = perc1 * (float)cos( DF3_UsToMsD( theFxHelper.mTime - mTimeStart ) * mSizeParm );
-	}
-	else if (( mFlags & FX_SIZE_PARM_MASK ) == FX_SIZE_CLAMP )
-	{
-		if ( (double)theFxHelper.mTime < mSizeParm )
-		{
-			// get percent done, using parm as the start of the non-linear fade
-			perc2 = (float)((mSizeParm - (double)theFxHelper.mTime)
-							/ (mSizeParm - (double)mTimeStart));
-		}
-		else
-		{
-			perc2 = 0.0f; // make it full size??
-		}
-
-		if ( mFlags & FX_SIZE_LINEAR )
-		{
-			// do an even blend
-			perc1 = perc1 * 0.5f + perc2 * 0.5f;
-		}
-		else
-		{
-			// just copy it over...sigh
-			perc1 = perc2;
-		}
-	}
-
-	// If needed, RAND can coexist with linear and either non-linear or wave.
-	if ( mFlags & FX_SIZE_RAND )
-	{
-		// Random simply modulates the existing value
-		perc1 = Q_flrand(0.0f, 1.0f) * perc1;
-	}
-
-	mRefEnt.radius = (mSizeStart * perc1) + (mSizeEnd * (1.0f - perc1));
+	const float perc1 = dffx::EvalCurveWeight(
+		theFxHelper.mTime, mTimeStart, mTimeEnd, mSizeParm,
+		static_cast<uint32_t>( mFlags >> FX_SIZE_SHIFT ) & dffx::curve_flags::kMask,
+		FX_RandUnit );
+	mRefEnt.radius = dffx::LerpCurve( mSizeStart, mSizeEnd, perc1 );
 }
 
-//----------------------------
-// Update RGB
-//----------------------------
 void CLight::UpdateRGB()
 {
-	// completely biased towards start if it doesn't get overridden
-	float	perc1 = 1.0f, perc2 = 1.0f;
-	vec3_t	res;
-
-	if ( mFlags & FX_RGB_LINEAR )
-	{
-		// calculate element biasing
-		perc1 = 1.0f - DF3_UsRatio( theFxHelper.mTime - mTimeStart, mTimeEnd - mTimeStart );
-	}
-
-	// We can combine FX_LINEAR with _either_ FX_NONLINEAR or FX_WAVE
-	if (( mFlags & FX_RGB_PARM_MASK ) == FX_RGB_NONLINEAR )
-	{
-		if ( (double)theFxHelper.mTime > mRGBParm )
-		{
-			// get percent done, using parm as the start of the non-linear fade
-			perc2 = 1.0f - (float)(((double)theFxHelper.mTime - mRGBParm)
-							/ ((double)mTimeEnd - mRGBParm));
-		}
-
-		if ( mFlags & FX_RGB_LINEAR )
-		{
-			// do an even blend
-			perc1 = perc1 * 0.5f + perc2 * 0.5f;
-		}
-		else
-		{
-			// just copy it over...sigh
-			perc1 = perc2;
-		}
-	}
-	else if (( mFlags & FX_RGB_PARM_MASK ) == FX_RGB_WAVE )
-	{
-		// wave gen, with parm being the frequency multiplier
-		perc1 = perc1 * (float)cos( DF3_UsToMsD( theFxHelper.mTime - mTimeStart ) * mRGBParm );
-	}
-	else if (( mFlags & FX_RGB_PARM_MASK ) == FX_RGB_CLAMP )
-	{
-		if ( (double)theFxHelper.mTime < mRGBParm )
-		{
-			// get percent done, using parm as the start of the non-linear fade
-			perc2 = (float)((mRGBParm - (double)theFxHelper.mTime)
-							/ (mRGBParm - (double)mTimeStart));
-		}
-		else
-		{
-			perc2 = 0.0f; // make it full size??
-		}
-
-		if ( mFlags & FX_RGB_LINEAR )
-		{
-			// do an even blend
-			perc1 = perc1 * 0.5f + perc2 * 0.5f;
-		}
-		else
-		{
-			// just copy it over...sigh
-			perc1 = perc2;
-		}
-	}
-
-	// If needed, RAND can coexist with linear and either non-linear or wave.
-	if ( mFlags & FX_RGB_RAND )
-	{
-		// Random simply modulates the existing value
-		perc1 = Q_flrand(0.0f, 1.0f) * perc1;
-	}
-
-	// Now get the correct color
+	const float perc1 = dffx::EvalCurveWeight(
+		theFxHelper.mTime, mTimeStart, mTimeEnd, mRGBParm,
+		static_cast<uint32_t>( mFlags >> FX_RGB_SHIFT ) & dffx::curve_flags::kMask,
+		FX_RandUnit );
+	vec3_t res;
 	VectorScale( mRGBStart, perc1, res );
-
 	mRefEnt.lightingOrigin[0] = res[0] + ( 1.0f - perc1 ) * mRGBEnd[0];
 	mRefEnt.lightingOrigin[1] = res[1] + ( 1.0f - perc1 ) * mRGBEnd[1];
 	mRefEnt.lightingOrigin[2] = res[2] + ( 1.0f - perc1 ) * mRGBEnd[2];
