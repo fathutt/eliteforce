@@ -49,7 +49,6 @@ cvar_t	*cl_noprint;
 cvar_t	*cl_loadScreenHz;
 
 cvar_t	*cl_timeout;
-cvar_t	*cl_packetdup;
 cvar_t	*cl_timeNudge;
 cvar_t	*cl_showTimeDelta;
 cvar_t	*cl_newClock=0;
@@ -207,12 +206,6 @@ void CL_InitGameUserCvars( void ) {
 
 	// userinfo
 	Cvar_Get ("name", defaultName, CVAR_USERINFO | CVAR_ARCHIVE_ND );
-
-	if ( !desc || !desc->loaded || !desc->customCharacter ) {
-		// this is required for savegame compatibility - not ever actually used
-		Cvar_Get ("snaps", "20", CVAR_USERINFO,
-		"how many snapshots a second the client asks the server for" );
-	}
 
 	Cvar_Get ("sex", defaultSex, CVAR_USERINFO | CVAR_ARCHIVE | CVAR_SAVEGAME | CVAR_NORESTART,
 		"player voice/model sex selector" );
@@ -553,17 +546,15 @@ Resend a connect message if the last one has timed out
 =================
 */
 void CL_CheckForResend( void ) {
-	int		port;
 	char	info[MAX_INFO_STRING];
 
-//	if ( cls.state == CA_CINEMATIC )
 	if ( cls.state == CA_CINEMATIC || CL_IsRunningInGameCinematic())
 	{
 		return;
 	}
 
 	// resend if we haven't gotten a reply yet
-	if ( cls.state < CA_CONNECTING || cls.state > CA_CHALLENGING ) {
+	if ( cls.state != CA_CHALLENGING ) {
 		return;
 	}
 
@@ -574,33 +565,14 @@ void CL_CheckForResend( void ) {
 	clc.connectTime = cls.realtime;	// for retransmit requests
 	clc.connectPacketCount++;
 
-	// requesting a challenge
-	switch ( cls.state ) {
-	case CA_CONNECTING:
-		CL_SetConnectProgress( va("(%i)", clc.connectPacketCount ) );
+	CL_SetConnectProgress( va("(%i)", clc.connectPacketCount ) );
 
-		NET_OutOfBandPrint(NS_CLIENT, clc.serverAddress, "getchallenge");
-		break;
-
-	case CA_CHALLENGING:
-	// sending back the challenge
-		port = Cvar_VariableIntegerValue("net_qport");
-
-		CL_SetConnectProgress( va("(%i)", clc.connectPacketCount ) );
-
-		Q_strncpyz( info, Cvar_InfoString( CVAR_USERINFO ), sizeof( info ) );
-		Info_SetValueForKey( info, "protocol", va("%i", PROTOCOL_VERSION ) );
-		Info_SetValueForKey( info, "qport", va("%i", port ) );
-		Info_SetValueForKey( info, "challenge", va("%i", clc.challenge ) );
-		NET_OutOfBandPrint( NS_CLIENT, clc.serverAddress, "connect \"%s\"", info );
-		// the most current userinfo has been sent, so watch for any
-		// newer changes to userinfo variables
-		cvar_modifiedFlags &= ~CVAR_USERINFO;
-		break;
-
-	default:
-		Com_Error( ERR_FATAL, "CL_CheckForResend: bad cls.state" );
-	}
+	Q_strncpyz( info, Cvar_InfoString( CVAR_USERINFO ), sizeof( info ) );
+	Info_SetValueForKey( info, "protocol", va("%i", PROTOCOL_VERSION ) );
+	NET_OutOfBandPrint( NS_CLIENT, clc.serverAddress, "connect \"%s\"", info );
+	// the most current userinfo has been sent, so watch for any
+	// newer changes to userinfo variables
+	cvar_modifiedFlags &= ~CVAR_USERINFO;
 }
 
 
@@ -658,24 +630,6 @@ void CL_ConnectionlessPacket( netadr_t from, msg_t *msg ) {
 
 	Com_DPrintf ("CL packet %s: %s\n", NET_AdrToString(from), c);
 
-	// challenge from the server we are connecting to
-	if ( !strcmp(c, "challengeResponse") ) {
-		if ( cls.state != CA_CONNECTING ) {
-			Com_Printf( "Unwanted challenge response received.  Ignored.\n" );
-		} else {
-			// start sending challenge repsonse instead of challenge request packets
-			clc.challenge = atoi(Cmd_Argv(1));
-			cls.state = CA_CHALLENGING;
-			clc.connectPacketCount = 0;
-			clc.connectTime = -99999000LL;
-
-			// take this address as the new server address.  This allows
-			// a server proxy to hand off connections to multiple servers
-			clc.serverAddress = from;
-		}
-		return;
-	}
-
 	// server connection
 	if ( !strcmp(c, "connectResponse") ) {
 		if ( cls.state >= CA_CONNECTED ) {
@@ -692,7 +646,7 @@ void CL_ConnectionlessPacket( netadr_t from, msg_t *msg ) {
 				NET_AdrToString( clc.serverAddress ) );
 			return;
 		}
-		Netchan_Setup (NS_CLIENT, &clc.netchan, from, Cvar_VariableIntegerValue( "net_qport" ) );
+		Netchan_Setup (NS_CLIENT, &clc.netchan, from);
 		cls.state = CA_CONNECTED;
 		clc.lastPacketSentTime = -9999000LL;		// send first packet immediately
 		return;
@@ -702,12 +656,6 @@ void CL_ConnectionlessPacket( netadr_t from, msg_t *msg ) {
 	// dropped the connection but it is still getting packets from us
 	if (!strcmp(c, "disconnect")) {
 		CL_DisconnectPacket( from );
-		return;
-	}
-
-	// echo request from server
-	if ( !strcmp(c, "echo") ) {
-		NET_OutOfBandPrint( NS_CLIENT, from, "%s", Cmd_Argv(1) );
 		return;
 	}
 
@@ -1244,9 +1192,6 @@ void CL_Init( void ) {
 		"keyboard look up and down speed in degrees per second held down" );
 	cl_anglespeedkey = Cvar_Get ("cl_anglespeedkey", "1.5", CVAR_ARCHIVE_ND,
 		"multiplier on keyboard turn and look speed while +speed is held" );
-
-	cl_packetdup = Cvar_Get ("cl_packetdup", "1", CVAR_ARCHIVE_ND,
-		"send each movement packet this many extra times, to survive packet loss" );
 
 	cl_run = Cvar_Get ("cl_run", "1", CVAR_ARCHIVE_ND,
 		"1 makes the move keys run and +speed walk, 0 is the other way round" );

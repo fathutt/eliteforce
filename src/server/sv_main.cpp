@@ -166,104 +166,6 @@ CONNECTIONLESS COMMANDS
 ==============================================================================
 */
 
-/*
-================
-SVC_Status
-
-Responds with all the info that qplug or qspy can see about the server
-and all connected players.  Used for getting detailed information after
-the simple info query.
-================
-*/
-void SVC_Status( netadr_t from ) {
-	char	player[1024];
-	char	status[MAX_MSGLEN];
-	int		i;
-	client_t	*cl;
-	int		statusLength;
-	int		playerLength;
-	int		score;
-	char	infostring[MAX_INFO_STRING];
-
-	Q_strncpyz( infostring, Cvar_InfoString( CVAR_SERVERINFO ) );
-
-	// echo back the parameter to status. so servers can use it as a challenge
-	// to prevent timed spoofed reply packets that add ghost servers
-	Info_SetValueForKey( infostring, "challenge", Cmd_Argv(1) );
-
-	status[0] = 0;
-	statusLength = 0;
-
-	for (i=0 ; i < 1 ; i++) {
-		cl = &svs.clients[i];
-		if ( cl->state >= CS_CONNECTED ) {
-			if ( cl->gentity && cl->gentity->client ) {
-				score = cl->gentity->client->persistant[PERS_SCORE];
-			} else {
-				score = 0;
-			}
-			// the format had a second %i left over from multiplayer, where a ping
-			// followed the score. Single-player client_t has no ping, so cl->name
-			// was being printed as an integer and %s then read past the arguments.
-			Com_sprintf( player, sizeof( player ), "%i \"%s\"\n", score, cl->name );
-			playerLength = strlen(player);
-			if (statusLength + playerLength >= (int)sizeof(status) ) {
-				break;		// can't hold any more
-			}
-			// the check above leaves room for playerLength characters and the terminator
-			memcpy(status + statusLength, player, playerLength + 1);
-			statusLength += playerLength;
-		}
-	}
-
-	NET_OutOfBandPrint( NS_SERVER, from, "statusResponse\n%s\n%s", infostring, status );
-}
-
-/*
-================
-SVC_Info
-
-Responds with a short info message that should be enough to determine
-if a user is interested in a server to do a full status
-================
-*/
-static void SVC_Info( netadr_t from ) {
-	int		i, count;
-	char	infostring[MAX_INFO_STRING];
-
-	count = 0;
-	for ( i = 0 ; i < 1 ; i++ ) {
-		if ( svs.clients[i].state >= CS_CONNECTED ) {
-			count++;
-		}
-	}
-
-	infostring[0] = 0;
-
-	// echo back the parameter to status. so servers can use it as a challenge
-	// to prevent timed spoofed reply packets that add ghost servers
-	Info_SetValueForKey( infostring, "challenge", Cmd_Argv(1) );
-
-	Info_SetValueForKey( infostring, "protocol", va("%i", PROTOCOL_VERSION) );
-	//Info_SetValueForKey( infostring, "hostname", sv_hostname->string );
-	Info_SetValueForKey( infostring, "mapname", sv_mapname->string );
-	Info_SetValueForKey( infostring, "clients", va("%i", count) );
-	Info_SetValueForKey( infostring, "sv_maxclients", va("%i", 1) );
-
-	NET_OutOfBandPrint( NS_SERVER, from, "infoResponse\n%s", infostring );
-}
-
-
-/*
-=================
-SV_ConnectionlessPacket
-
-A connectionless packet has four leading 0xff
-characters to distinguish it from a game channel.
-Clients that are in the game can still send
-connectionless packets.
-=================
-*/
 static void SV_ConnectionlessPacket( netadr_t from, msg_t *msg ) {
 	char	*s;
 	const char	*c;
@@ -278,16 +180,10 @@ static void SV_ConnectionlessPacket( netadr_t from, msg_t *msg ) {
 	c = Cmd_Argv(0);
 	Com_DPrintf ("SV packet %s : %s\n", NET_AdrToString(from), c);
 
-	if (!strcmp(c,"getstatus")) {
-		SVC_Status( from  );
-	} else if (!strcmp(c,"getinfo")) {
-		SVC_Info( from );
-	} else if (!strcmp(c,"connect")) {
+	if (!strcmp(c,"connect")) {
 		SV_DirectConnect( from );
 	} else if (!strcmp(c,"disconnect")) {
-		// if a client starts up a local server, we may see some spurious
-		// server disconnect messages when their new server sees our final
-		// sequenced messages to the old client
+		// ignore stale local disconnect
 	} else {
 		Com_DPrintf ("bad connectionless packet from %s:\n%s\n"
 		, NET_AdrToString (from), s);
@@ -295,17 +191,9 @@ static void SV_ConnectionlessPacket( netadr_t from, msg_t *msg ) {
 }
 
 
-//============================================================================
-
-/*
-=================
-SV_ReadPackets
-=================
-*/
 void SV_PacketEvent( netadr_t from, msg_t *msg ) {
 	int			i;
 	client_t	*cl;
-	int			qport;
 
 	// check for connectionless packet (0xffffffff) first
 	if ( msg->cursize >= 4 && *(int *)msg->data == -1) {
@@ -313,14 +201,6 @@ void SV_PacketEvent( netadr_t from, msg_t *msg ) {
 		return;
 	}
 
-	// read the qport out of the message so we can fix up
-	// stupid address translating routers
-	MSG_BeginReading( msg );
-	MSG_ReadLong( msg );				// sequence number
-	MSG_ReadLong( msg );				// sequence number
-	qport = MSG_ReadShort( msg ) & 0xffff;
-
-	// find which client the message is from
 	for (i=0, cl=svs.clients ; i < 1 ; i++,cl++) {
 		if (cl->state == CS_FREE) {
 			continue;
@@ -328,27 +208,10 @@ void SV_PacketEvent( netadr_t from, msg_t *msg ) {
 		if ( !NET_CompareBaseAdr( from, cl->netchan.remoteAddress ) ) {
 			continue;
 		}
-		// it is possible to have multiple clients from a single IP
-		// address, so they are differentiated by the qport variable
-		if (cl->netchan.qport != qport) {
-			continue;
-		}
 
-		// the IP port can't be used to differentiate them, because
-		// some address translating routers periodically change UDP
-		// port assignments
-		if (cl->netchan.remoteAddress.port != from.port) {
-			Com_Printf( "SV_ReadPackets: fixing up a translated port\n" );
-			cl->netchan.remoteAddress.port = from.port;
-		}
-
-		// make sure it is a valid, in sequence packet
 		if (Netchan_Process(&cl->netchan, msg)) {
-			// zombie clients stil neet to do the Netchan_Process
-			// to make sure they don't need to retransmit the final
-			// reliable message, but they don't do any other processing
 			if (cl->state != CS_ZOMBIE) {
-				cl->lastPacketTime = sv.time;	// don't timeout
+				cl->lastPacketTime = sv.time;
 				cl->frames[ cl->netchan.incomingAcknowledged & PACKET_MASK ]
 					.messageAcked = sv.time;
 				SV_ExecuteClientMessage( cl, msg );
@@ -357,8 +220,6 @@ void SV_PacketEvent( netadr_t from, msg_t *msg ) {
 		return;
 	}
 
-	// if we received a sequenced packet from an address we don't reckognize,
-	// send an out of band disconnect packet to it
 	NET_OutOfBandPrint( NS_SERVER, from, "disconnect" );
 }
 

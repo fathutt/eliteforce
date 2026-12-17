@@ -1,10 +1,11 @@
 ---
 id: "ENG-18"
 title: "Снести мёртвые MP-хвосты, хендшейк, download/snaps и починить areamask"
-status: pending
+status: completed
 effort: m
 tags: ["eng", "ядро"]
 phase: "m04-core-clean"
+completed_at: 2026-12-17
 ---
 
 ## Задача
@@ -14,3 +15,4 @@ phase: "m04-core-clean"
 
 ## Заметки
 - 08.12 (СЛОВО ВЛАДЕЛЬЦА 08.12: ревью L-задач): срез 1/2 разбиения ENG-10 (старый «замер цены» снят — решение убирать принято 26.10).
+- 17.12: снесены мёртвые MP-хвосты (SVC_Status/Info, getstatus/getinfo, CA_CONNECTING/getchallenge/challengeResponse/echo, challenge_t, qport/net_qport, фрагментация netchan, cl_packetdup, download*/svc_download, snaps), sv_savegame.cpp отвязан от svs.clients[0].frames, добавлена проверка границ areamask в cl_parse.cpp (-487 LOC)

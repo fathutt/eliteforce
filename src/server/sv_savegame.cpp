@@ -338,25 +338,9 @@ void SV_SaveGame_f(void)
 	}
 
 
-	// The last snapshot written, not the next one to be written. outgoingSequence
-	// names the slot SV_BuildClientSnapshot is about to fill, so reading it gives
-	// whatever was there PACKET_BACKUP frames ago - and for the first PACKET_BACKUP
-	// frames of a level that is the zeroed slot the client was allocated with.
-	// Health zero reads as dead, so saving in the first moments of a level was
-	// refused with "can't savegame while dead" on a player at full health. The
-	// check below this one, which asks the entity directly, is the one that was
-	// doing the real work.
-	if (svs.clients[0].frames[(svs.clients[0].netchan.outgoingSequence - 1) & PACKET_MASK].ps.stats[STAT_HEALTH] <= 0)
-	{
-		Com_Printf (S_COLOR_RED "\n%s\n",
-			SG_Localize("SP_INGAME_CANT_SAVE_DEAD", "Can't savegame while dead!"));
-		return;
-	}
-
-	//this check catches deaths even the instant you die, like during a slo-mo death!
-	gentity_t			*svent;
-	svent = SV_GentityNum(0);
-	if (svent->client->stats[STAT_HEALTH]<=0)
+	// Check player entity health directly (independent of snapshot history).
+	gentity_t *svent = SV_GentityNum(0);
+	if (!svent || !svent->client || svent->client->stats[STAT_HEALTH] <= 0)
 	{
 		Com_Printf (S_COLOR_RED "\n%s\n",
 			SG_Localize("SP_INGAME_CANT_SAVE_DEAD", "Can't savegame while dead!"));
@@ -1028,17 +1012,10 @@ qboolean SG_GameAllowedToSaveHere(qboolean inCamera)
 			return qfalse;	//		Com_Printf (S_COLOR_RED "Cannot save on holodeck or brig.\n");
 		}
 
-		// The last snapshot written, not the next one to be written. outgoingSequence
-	// names the slot SV_BuildClientSnapshot is about to fill, so reading it gives
-	// whatever was there PACKET_BACKUP frames ago - and for the first PACKET_BACKUP
-	// frames of a level that is the zeroed slot the client was allocated with.
-	// Health zero reads as dead, so saving in the first moments of a level was
-	// refused with "can't savegame while dead" on a player at full health. The
-	// check below this one, which asks the entity directly, is the one that was
-	// doing the real work.
-	if (svs.clients[0].frames[(svs.clients[0].netchan.outgoingSequence - 1) & PACKET_MASK].ps.stats[STAT_HEALTH] <= 0)
+		gentity_t *svent = SV_GentityNum(0);
+		if (!svent || !svent->client || svent->client->stats[STAT_HEALTH] <= 0)
 		{
-			return qfalse;	//		Com_Printf (S_COLOR_RED "\nCan't savegame while dead!\n");
+			return qfalse;
 		}
 	}
 	if (!ge)

@@ -153,8 +153,6 @@ typedef struct {
 	int64_t		connectTime;		// for connection retransmits (usec)
 	int			connectPacketCount;	// for display on connection dialog
 
-	int			challenge;			// from the server to use for connecting
-
 	int			reliableSequence;
 	int			reliableAcknowledge;
 	char		*reliableCommands[MAX_RELIABLE_COMMANDS];
@@ -305,7 +303,6 @@ extern	cvar_t	*cl_cinematicSkipHold;
 extern	cvar_t	*cl_debugMove;
 extern	cvar_t	*cl_noprint;
 extern	cvar_t	*cl_timegraph;
-extern	cvar_t	*cl_packetdup;
 extern	cvar_t	*cl_shownet;
 extern	cvar_t	*cl_timeNudge;
 extern	cvar_t	*cl_showTimeDelta;

@@ -337,7 +337,6 @@ void SCR_DrawScreenField( stereoFrame_t stereoFrame ) {
 			// sixty times a second.
 			CL_RmlSetActiveMenu( "mainMenu" );
 			break;
-		case CA_CONNECTING:
 		case CA_CHALLENGING:
 		case CA_CONNECTED:
 			// connecting clients will only show the connection dialog

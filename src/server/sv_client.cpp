@@ -43,8 +43,6 @@ void SV_DirectConnect( netadr_t from ) {
 	gentity_t		*ent;
 	int			clientNum;
 	int			version;
-	int			qport;
-	//int			challenge;
 	char		*denied;
 
 	Com_DPrintf ("SVC_DirectConnect ()\n");
@@ -58,18 +56,11 @@ void SV_DirectConnect( netadr_t from ) {
 		return;
 	}
 
-	qport = atoi( Info_ValueForKey( userinfo, "qport" ) );
-
-	//challenge = atoi( Info_ValueForKey( userinfo, "challenge" ) );
-
-	// see if the challenge is valid (local clients don't need to challenge)
-	if ( !NET_IsLocalAddress (from) ) {
-		NET_OutOfBandPrint( NS_SERVER, from, "print\nNo challenge for address.\n" );
+	if ( !NET_IsLocalAddress( from ) ) {
+		NET_OutOfBandPrint( NS_SERVER, from, "print\nNon-local connections are not supported.\n" );
 		return;
-	} else {
-		// force the "ip" info key to "localhost"
-		Info_SetValueForKey( userinfo, "ip", "localhost" );
 	}
+	Info_SetValueForKey( userinfo, "ip", "localhost" );
 
 	newcl = &temp;
 	memset (newcl, 0, sizeof(client_t));
@@ -80,9 +71,7 @@ void SV_DirectConnect( netadr_t from ) {
 		if ( cl->state == CS_FREE ) {
 			continue;
 		}
-		if ( NET_CompareBaseAdr( from, cl->netchan.remoteAddress )
-			&& ( cl->netchan.qport == qport
-			|| from.port == cl->netchan.remoteAddress.port ) )
+		if ( NET_CompareBaseAdr( from, cl->netchan.remoteAddress ) )
 		{
 			if (( sv.time - cl->lastConnectTime)
 				< (sv_reconnectlimit->integer * DF3_USEC_PER_SEC))
@@ -122,7 +111,7 @@ gotnewcl:
 	newcl->gentity = ent;
 
 	// save the address
-	Netchan_Setup (NS_SERVER, &newcl->netchan , from, qport);
+	Netchan_Setup (NS_SERVER, &newcl->netchan, from);
 
 	// save the userinfo
 	Q_strncpyz( newcl->userinfo, userinfo, sizeof(newcl->userinfo) );
@@ -165,11 +154,6 @@ void SV_DropClient( client_t *drop, const char *reason ) {
 		return;		// already dropped
 	}
 	drop->state = CS_ZOMBIE;		// become free in a few seconds
-
-	if (drop->download)	{
-		FS_FreeFile (drop->download);
-		drop->download = NULL;
-	}
 
 	// call the prog function for removing a client
 	// this will remove the body, among other things

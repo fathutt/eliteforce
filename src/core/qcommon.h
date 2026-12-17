@@ -162,22 +162,16 @@ typedef struct {
 	int			dropped;			// between last packet and previous
 
 	netadr_t	remoteAddress;
-	int			qport;				// qport value to write when transmitting
 
 	// sequencing variables
 	int			incomingSequence;
 	int			incomingAcknowledged;
 
 	int			outgoingSequence;
-
-	// incoming fragment assembly buffer
-	int			fragmentSequence;
-	int			fragmentLength;
-	byte		fragmentBuffer[MAX_MSGLEN];
 } netchan_t;
 
-void Netchan_Init( int qport );
-void Netchan_Setup( netsrc_t sock, netchan_t *chan, netadr_t adr, int qport );
+void Netchan_Init( void );
+void Netchan_Setup( netsrc_t sock, netchan_t *chan, netadr_t adr );
 
 void Netchan_Transmit( netchan_t *chan, int length, const byte *data );
 qboolean Netchan_Process( netchan_t *chan, msg_t *msg );
@@ -206,7 +200,6 @@ enum svc_ops_e {
 	svc_configstring,			// [short] [string] only in gamestate messages
 	svc_baseline,				// only in gamestate messages
 	svc_serverCommand,			// [string] to be executed by client game module
-	svc_download,				// [short] size [size bytes]
 	svc_snapshot
 };
 

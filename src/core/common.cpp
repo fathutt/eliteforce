@@ -1996,7 +1996,7 @@ void Com_Init( char *commandLine ) {
 
 		Sys_SetProcessorAffinity();
 
-		Netchan_Init( Com_Milliseconds() & 0xffff );	// pick a port value that should be nice and random
+		Netchan_Init();
 //	VM_Init();
 		SV_Init();
 

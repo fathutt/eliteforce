@@ -25,48 +25,20 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "qcommon.h"
 
 /*
-
-packet header
--------------
-4	outgoing sequence.  high bit will be set if this is a fragmented message
+loopback packet header:
+4	outgoing sequence (-1 = out-of-band)
 4	acknowledge sequence
-[2	qport (only for client to server)]
-[2	fragment start byte]
-[2	fragment length. if < FRAGMENT_SIZE, this is the last fragment]
-
-if the sequence number is -1, the packet should be handled as an out-of-band
-message instead of as part of a netcon.
-
-All fragments will have the same sequence numbers.
-
-The qport field is a workaround for bad address translating routers that
-sometimes remap the client's source port on a packet during gameplay.
-
-If the base part of the net address matches and the qport matches, then the
-channel matches even if the IP port differs.  The IP port should be updated
-to the new value before sending out any replies.
-
 */
 
+#define	PACKET_HEADER			8
+#define MAX_LOOPDATA            (128 * 1024)
 
-#define	MAX_PACKETLEN			(MAX_MSGLEN)	//(1400)		// max size of a network packet
-#define MAX_LOOPDATA            48 * 1024
-
-#if (MAX_PACKETLEN > MAX_MSGLEN)
-#error MAX_PACKETLEN must be <= MAX_MSGLEN
+#if (MAX_LOOPDATA < MAX_MSGLEN + PACKET_HEADER + 4)
+#error MAX_LOOPDATA must fit at least one full sequenced packet
 #endif
-#if (MAX_LOOPDATA > MAX_MSGLEN)
-#error MAX_LOOPDATA must be <= MAX_MSGLEN
-#endif
-
-#define	FRAGMENT_SIZE			(MAX_PACKETLEN - 100)
-#define	PACKET_HEADER			10			// two ints and a short
-
-#define	FRAGMENT_BIT	(1<<31)
 
 cvar_t		*showpackets;
 cvar_t		*showdrop;
-cvar_t		*qport;
 
 static const char *netsrcString[2] = {
 	"client",
@@ -81,24 +53,16 @@ typedef struct {
 static loopback_t	*loopbacks = NULL;
 
 
-/*
-===============
-Netchan_Init
-
-===============
-*/
-void Netchan_Init( int port ) {
+void Netchan_Init( void ) {
 	if (!loopbacks)
 	{
 		loopbacks = (loopback_t*) Z_Malloc(sizeof(loopback_t) * 2, TAG_NEWDEL, qtrue);
 	}
 
-	port &= 0xffff;
 	showpackets = Cvar_Get ("showpackets", "0", CVAR_TEMP,
 		"print every packet sent and received" );
 	showdrop = Cvar_Get ("showdrop", "0", CVAR_TEMP,
 		"print a line whenever a packet is dropped" );
-	qport = Cvar_Get ("net_qport", va("%i", port), CVAR_INIT );
 }
 
 void Netchan_Shutdown()
@@ -110,102 +74,29 @@ void Netchan_Shutdown()
 	}
 }
 
-/*
-==============
-Netchan_Setup
-
-called to open a channel to a remote system
-==============
-*/
-void Netchan_Setup( netsrc_t sock, netchan_t *chan, netadr_t adr, int qport ) {
+void Netchan_Setup( netsrc_t sock, netchan_t *chan, netadr_t adr ) {
 	memset (chan, 0, sizeof(*chan));
 
 	chan->sock = sock;
 	chan->remoteAddress = adr;
-	chan->qport = qport;
 	chan->incomingSequence = 0;
 	chan->outgoingSequence = 1;
 }
 
-/*
-===============
-Netchan_Transmit
-
-Sends a message to a connection, fragmenting if necessary
-A 0 length will still generate a packet.
-================
-*/
 void Netchan_Transmit( netchan_t *chan, int length, const byte *data ) {
 	msg_t		send;
-	byte		send_buf[MAX_PACKETLEN];
-	int			fragmentStart, fragmentLength;
+	byte		send_buf[MAX_MSGLEN + PACKET_HEADER];
 
-	fragmentStart = 0;		// stop warning message
-	fragmentLength = 0;
-
-	// fragment large reliable messages
-	if ( length >= FRAGMENT_SIZE ) {
-		fragmentStart = 0;
-		do {
-			// write the packet header
-			MSG_Init (&send, send_buf, sizeof(send_buf));
-
-			MSG_WriteLong( &send, chan->outgoingSequence | FRAGMENT_BIT );
-			MSG_WriteLong( &send, chan->incomingSequence );
-
-			// send the qport if we are a client
-			if ( chan->sock == NS_CLIENT ) {
-				MSG_WriteShort( &send, qport->integer );
-			}
-
-			// copy the reliable message to the packet first
-			fragmentLength = FRAGMENT_SIZE;
-			if ( fragmentStart  + fragmentLength > length ) {
-				fragmentLength = length - fragmentStart;
-			}
-
-			MSG_WriteShort( &send, fragmentStart );
-			MSG_WriteShort( &send, fragmentLength );
-			MSG_WriteData( &send, data + fragmentStart, fragmentLength );
-
-			// send the datagram
-			NET_SendPacket( chan->sock, send.cursize, send.data, chan->remoteAddress );
-
-			if ( showpackets->integer ) {
-				Com_Printf ("%s send %4i : s=%i ack=%i fragment=%i,%i\n"
-					, netsrcString[ chan->sock ]
-					, send.cursize
-					, chan->outgoingSequence - 1
-					, chan->incomingSequence
-					, fragmentStart, fragmentLength);
-			}
-
-			fragmentStart += fragmentLength;
-			// this exit condition is a little tricky, because a packet
-			// that is exactly the fragment length still needs to send
-			// a second packet of zero length so that the other side
-			// can tell there aren't more to follow
-		} while ( fragmentStart != length || fragmentLength == FRAGMENT_SIZE );
-
-		chan->outgoingSequence++;
-		return;
+	if ( length < 0 || length > MAX_MSGLEN ) {
+		Com_Error( ERR_DROP, "Netchan_Transmit: invalid length %i (max %i)", length, MAX_MSGLEN );
 	}
 
-	// write the packet header
-	MSG_Init (&send, send_buf, sizeof(send_buf));
-
+	MSG_Init( &send, send_buf, sizeof(send_buf) );
 	MSG_WriteLong( &send, chan->outgoingSequence );
 	MSG_WriteLong( &send, chan->incomingSequence );
 	chan->outgoingSequence++;
 
-	// send the qport if we are a client
-	if ( chan->sock == NS_CLIENT ) {
-		MSG_WriteShort( &send, qport->integer );
-	}
-
 	MSG_WriteData( &send, data, length );
-
-	// send the datagram
 	NET_SendPacket( chan->sock, send.cursize, send.data, chan->remoteAddress );
 
 	if ( showpackets->integer ) {
@@ -217,85 +108,32 @@ void Netchan_Transmit( netchan_t *chan, int length, const byte *data ) {
 	}
 }
 
-/*
-=================
-Netchan_Process
-
-Returns qfalse if the message should not be processed due to being
-out of order or a fragment.
-
-Msg must be large enough to hold MAX_MSGLEN, because if this is the
-final fragment of a multi-part message, the entire thing will be
-copied out.
-=================
-*/
 qboolean Netchan_Process( netchan_t *chan, msg_t *msg ) {
 	int			sequence, sequence_ack;
-	//int			qport;
-	int			fragmentStart, fragmentLength;
-	qboolean	fragmented;
 
-	// get sequence numbers
 	MSG_BeginReading( msg );
 	sequence = MSG_ReadLong( msg );
 	sequence_ack = MSG_ReadLong( msg );
 
-	// check for fragment information
-	if ( sequence & FRAGMENT_BIT ) {
-		sequence &= ~FRAGMENT_BIT;
-		fragmented = qtrue;
-	} else {
-		fragmented = qfalse;
-	}
-
-	// read the qport if we are a server
-	if ( chan->sock == NS_SERVER ) {
-		/*qport = */MSG_ReadShort( msg );
-	}
-
-	// read the fragment information
-	if ( fragmented ) {
-		fragmentStart = MSG_ReadShort( msg );
-		fragmentLength = MSG_ReadShort( msg );
-	} else {
-		fragmentStart = 0;		// stop warning message
-		fragmentLength = 0;
-	}
-
 	if ( showpackets->integer ) {
-		if ( fragmented ) {
-			Com_Printf( "%s recv %4i : s=%i ack=%i fragment=%i,%i\n"
-				, netsrcString[ chan->sock ]
-				, msg->cursize
-				, sequence
-				, sequence_ack
-				, fragmentStart, fragmentLength );
-		} else {
-			Com_Printf( "%s recv %4i : s=%i ack=%i\n"
-				, netsrcString[ chan->sock ]
-				, msg->cursize
-				, sequence
-				, sequence_ack );
-		}
+		Com_Printf( "%s recv %4i : s=%i ack=%i\n"
+			, netsrcString[ chan->sock ]
+			, msg->cursize
+			, sequence
+			, sequence_ack );
 	}
 
-	//
-	// discard out of order or duplicated packets
-	//
 	if ( sequence <= chan->incomingSequence ) {
 		if ( showdrop->integer || showpackets->integer ) {
 			Com_Printf( "%s:Out of order packet %i at %i\n"
 				, NET_AdrToString( chan->remoteAddress )
-				,  sequence
+				, sequence
 				, chan->incomingSequence );
 		}
 		return qfalse;
 	}
 
-	//
-	// dropped packets don't keep the message from being used
-	//
-	chan->dropped = sequence - (chan->incomingSequence+1);
+	chan->dropped = sequence - (chan->incomingSequence + 1);
 	if ( chan->dropped > 0 ) {
 		if ( showdrop->integer || showpackets->integer ) {
 			Com_Printf( "%s:Dropped %i packets at %i\n"
@@ -305,73 +143,6 @@ qboolean Netchan_Process( netchan_t *chan, msg_t *msg ) {
 		}
 	}
 
-
-	//
-	// if this is the final framgent of a reliable message,
-	// bump incoming_reliable_sequence
-	//
-	if ( fragmented ) {
-		// make sure we
-		if ( sequence != chan->fragmentSequence ) {
-			chan->fragmentSequence = sequence;
-			chan->fragmentLength = 0;
-		}
-
-		// if we missed a fragment, dump the message
-		if ( fragmentStart != chan->fragmentLength ) {
-			if ( showdrop->integer || showpackets->integer ) {
-				Com_Printf( "%s:Dropped a message fragment %i\n"
-				, NET_AdrToString( chan->remoteAddress )
-				, sequence);
-			}
-			// we can still keep the part that we have so far,
-			// so we don't need to clear chan->fragmentLength
-			return qfalse;
-		}
-
-		// copy the fragment to the fragment buffer
-		if ( fragmentLength < 0 || msg->readcount + fragmentLength > msg->cursize ||
-			chan->fragmentLength + fragmentLength > (int)sizeof( chan->fragmentBuffer ) ) {
-			if ( showdrop->integer || showpackets->integer ) {
-				Com_Printf ("%s:illegal fragment length\n"
-				, NET_AdrToString (chan->remoteAddress ) );
-			}
-			return qfalse;
-		}
-
-		memcpy( chan->fragmentBuffer + chan->fragmentLength,
-			msg->data + msg->readcount, fragmentLength );
-
-		chan->fragmentLength += fragmentLength;
-
-		// if this wasn't the last fragment, don't process anything
-		if ( fragmentLength == FRAGMENT_SIZE ) {
-			return qfalse;
-		}
-
-		if ( chan->fragmentLength > msg->maxsize ) {
-			Com_Printf( "%s:fragmentLength %i > msg->maxsize\n"
-				, NET_AdrToString (chan->remoteAddress ),
-				chan->fragmentLength );
-			return qfalse;
-		}
-
-		// copy the full message over the partial fragment
-
-		// make sure the sequence number is still there
-		*(int *)msg->data = LittleLong( sequence );
-
-		memcpy( msg->data + 4, chan->fragmentBuffer, chan->fragmentLength );
-		msg->cursize = chan->fragmentLength + 4;
-		chan->fragmentLength = 0;
-		msg->readcount = 4;	// past the sequence number
-
-		return qtrue;
-	}
-
-	//
-	// the message can now be read from the current message pointer
-	//
 	chan->incomingSequence = sequence;
 	chan->incomingAcknowledged = sequence_ack;
 

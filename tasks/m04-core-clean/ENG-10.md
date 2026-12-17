@@ -5,7 +5,6 @@ status: pending
 effort: m
 tags: ["eng", "сервер/ядро"]
 phase: "m04-core-clean"
-dependencies: ["ENG-18"]
 ---
 
 ## Задача

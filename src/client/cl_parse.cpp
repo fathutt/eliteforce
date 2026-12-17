@@ -37,7 +37,6 @@ const char *svc_strings[256] = {
 	"svc_configstring",
 	"svc_baseline",
 	"svc_serverCommand",
-	"svc_download",
 	"svc_snapshot"
 };
 
@@ -257,7 +256,11 @@ void CL_ParseSnapshot( msg_t *msg ) {
 
 	// read areamask
 	len = MSG_ReadByte( msg );
-	MSG_ReadData( msg, &newSnap.areamask, len);
+	if ( len < 0 || len > (int)sizeof( newSnap.areamask ) ) {
+		Com_Error( ERR_DROP, "CL_ParseSnapshot: areamask length %i exceeds %zu",
+			len, sizeof( newSnap.areamask ) );
+	}
+	MSG_ReadData( msg, &newSnap.areamask, len );
 
 	// read playerinfo
 	SHOWNET( msg, "playerstate" );

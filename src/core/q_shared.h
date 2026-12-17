@@ -2392,8 +2392,7 @@ Ghoul2 Insert End
 typedef enum {
 	CA_UNINITIALIZED,
 	CA_DISCONNECTED, 	// not talking to a server
-	CA_CONNECTING,		// sending request packets to the server
-	CA_CHALLENGING,		// sending challenge packets to the server
+	CA_CHALLENGING,		// sending connect packet to the local server
 	CA_CONNECTED,		// netchan_t established, getting gamestate
 	CA_LOADING,			// only during cgame initialization, never during main loop
 	CA_PRIMED,			// got gamestate, waiting for first frame

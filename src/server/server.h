@@ -123,9 +123,6 @@ typedef struct client_s {
 	int				lastClientCommand;	// reliable client message sequence
 	gentity_t		*gentity;			// SV_GentityNum(clientnum)
 	char			name[MAX_NAME_LENGTH];			// extracted from userinfo, high bits masked
-	byte			*download;			// file being downloaded
-	int				downloadsize;		// total bytes (can't use EOF because of paks)
-	int				downloadcount;		// bytes sent
 	int				deltaMessage;		// frame last client usercmd message
 	int64_t			lastPacketTime;		// sv.time when packet was last received (usec)
 	int64_t			lastConnectTime;	// sv.time when connection started (usec)
@@ -138,17 +135,11 @@ typedef struct client_s {
 //=============================================================================
 
 
-typedef struct {
-	netadr_t	adr;
-	int			challenge;
-	int64_t		time;
-} challenge_t;
-
 // this structure will be cleared only when the game dll changes
 typedef struct {
 	qboolean	initialized;				// sv_init has completed
-	client_t	*clients;					// [sv_maxclients->integer];
-	int			numSnapshotEntities;		// sv_maxclients->integer*PACKET_BACKUP*MAX_PACKET_ENTITIES
+	client_t	*clients;					// single local client slot
+	int			numSnapshotEntities;		// PACKET_BACKUP * MAX_PACKET_ENTITIES
 	int			nextSnapshotEntities;		// next snapshotEntities to use
 	entityState_t	*snapshotEntities;		// [numSnapshotEntities]
 } serverStatic_t;
