@@ -2243,6 +2243,7 @@ const void	*RB_SwapBuffers( const void *data ) {
 	backEnd.doneDof = qfalse;
 	backEnd.doneForceSight = qfalse;
 	backEnd.doneUnderwater = qfalse;
+	backEnd.doneMotionBlur = qfalse;
 	backEnd.doneTonemap = qfalse;
 	backEnd.doneHdrStats = qfalse;
 	backEnd.doneOverbright = qfalse;

@@ -258,6 +258,7 @@ cvar_t	*r_aoSlices;
 cvar_t	*r_aoSteps;
 cvar_t	*r_aoHalf;
 cvar_t	*r_dof;
+cvar_t	*r_motionBlur;
 cvar_t	*r_aoDebug;
 cvar_t	*r_shadowMap;
 cvar_t	*r_shadowMapDebug;
@@ -1142,6 +1143,10 @@ void R_Register( void )
 		// Lens focus parameters live per-frame in refdef_t; normal gameplay stays deep focus.
 		{ &r_dof, "r_dof", "1", CVAR_ARCHIVE_ND,
 			"allow optical camera depth of field in cutscenes and scopes (0 disables DoF)", 0, 1, qtrue },
+
+		// FX-04: cheap camera-only motion blur via depth reprojection (off by default).
+		{ &r_motionBlur, "r_motionBlur", "0", CVAR_ARCHIVE_ND,
+			"camera-only motion blur strength (0 off, 0.5-1.0 subtle, max 1.5)", 0.0f, 1.5f, qfalse },
 
 		// AT HALF THE WIDTH AND HALF THE HEIGHT, which is a quarter of the
 		// work, and on by default.

@@ -1650,6 +1650,7 @@ typedef struct backEndState_s {
 	qboolean doneDof;
 	qboolean doneForceSight; // MIG-07
 	qboolean doneUnderwater; // MIG-01
+	qboolean doneMotionBlur; // FX-04
 	qboolean doneTonemap;
 	qboolean doneHdrStats;
 
@@ -2170,6 +2171,7 @@ extern cvar_t	*r_aoSlices;
 extern cvar_t	*r_aoSteps;
 extern cvar_t	*r_aoHalf;
 extern cvar_t	*r_dof;
+extern cvar_t	*r_motionBlur;
 extern cvar_t	*r_aoHalfRes;			// compute the term at half the width and height
 extern cvar_t	*r_aoDebug;
 extern cvar_t	*r_shadowMap;			// fill the map from each dynamic light

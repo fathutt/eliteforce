@@ -1698,6 +1698,15 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
             pipeline_name = "underwater post-process pipeline";
             blend = qfalse;
             break;
+        case 19: // FX-04: camera-only depth-reprojection motion blur
+            pipeline = &vk.motion_blur_pipeline;
+            fs_module = vk.shaders.motion_blur_fs;
+            dynamic_format = vk.color_format;
+            layout = vk.pipeline_layout_blend;
+            samples = VK_SAMPLE_COUNT_1_BIT;
+            pipeline_name = "motion blur post-process pipeline";
+            blend = qfalse;
+            break;
         case 6: // depth resolve
             pipeline = &vk.depth_resolve_pipeline;
             // The one shader in the renderer that knows whether multisampling
@@ -2920,6 +2929,7 @@ void vk_update_post_process_pipelines( void )
         vk_create_post_process_pipeline( 7, glConfig.vidWidth, glConfig.vidHeight );
         vk_create_post_process_pipeline( 8, glConfig.vidWidth, glConfig.vidHeight );
         vk_create_post_process_pipeline( 18, glConfig.vidWidth, glConfig.vidHeight );
+        vk_create_post_process_pipeline( 19, glConfig.vidWidth, glConfig.vidHeight );
     }
 
     if ( vk.dofActive ) {
@@ -3016,6 +3026,11 @@ void vk_destroy_pipelines( qboolean reset )
     if ( vk.underwater_pipeline != VK_NULL_HANDLE ) {
         vkDestroyPipeline( vk.device, vk.underwater_pipeline, NULL );
         vk.underwater_pipeline = VK_NULL_HANDLE;
+    }
+
+    if ( vk.motion_blur_pipeline != VK_NULL_HANDLE ) {
+        vkDestroyPipeline( vk.device, vk.motion_blur_pipeline, NULL );
+        vk.motion_blur_pipeline = VK_NULL_HANDLE;
     }
 
     if ( vk.ao_pipeline != VK_NULL_HANDLE ) {

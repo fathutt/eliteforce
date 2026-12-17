@@ -23,6 +23,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "tr_local.h"
 #include "tr_underwater.h"
+#include "tr_motion_blur.h"
 #include "rg_execute.h"
 #include "vk_device_pick.h"
 #include "vk_draw_state.h"
@@ -46,6 +47,8 @@ static void vk_bloom_graph_barrier( VkCommandBuffer cmd, const VkDependencyInfo 
 static float s_dofCocPush[9];
 static float s_dofBokehPush[4];
 static df3::underwater::PushData s_underwaterPush;
+static df3::motion_blur::History s_motionBlurHistory;
+static df3::motion_blur::PushData s_motionBlurPush;
 
 // MIG-01: Resolve .dfm LiquidParams matching viewContents from loaded map shaders,
 // falling back to the canonical dfm::DefaultLiquidParams preset.
@@ -180,6 +183,7 @@ enum : uint32_t {
 	kPostTonemap    = 1u << 4,
 	kPostForceSight = 1u << 5,
 	kPostUnderwater = 1u << 6,
+	kPostMotionBlur = 1u << 7,
 };
 
 // RG-28: Single unified post-process rg::Graph combining DoF (3 passes),
@@ -223,6 +227,7 @@ private:
 		kPassDofCoc,
 		kPassDofBokeh,
 		kPassDofComposite,
+		kPassMotionBlur,
 		kPassBloomExtract,
 		kPassBloomDown,
 		kPassBloomUp,
@@ -255,7 +260,7 @@ private:
 		if ( ( mask & kPostForceSight ) && m_depthImg != vk.depth_image ) {
 			return true;
 		}
-		if ( ( mask & ( kPostDof | kPostUnderwater ) ) && m_sceneDepthImg != vk.scene_depth_image ) {
+		if ( ( mask & ( kPostDof | kPostUnderwater | kPostMotionBlur ) ) && m_sceneDepthImg != vk.scene_depth_image ) {
 			return true;
 		}
 		if ( ( mask & kPostDof ) && ( m_dofCocImg != vk.dof.coc_image || m_dofBokehImg != vk.dof.bokeh_image ) ) {
@@ -271,7 +276,7 @@ private:
 		if ( ( mask & kPostMeasure ) && m_lumImg != vk.tonemap.lum_image ) {
 			return true;
 		}
-		if ( ( mask & ( kPostTonemap | kPostUnderwater ) ) && m_tonemapImg != vk.tonemap.image ) {
+		if ( ( mask & ( kPostTonemap | kPostUnderwater | kPostMotionBlur ) ) && m_tonemapImg != vk.tonemap.image ) {
 			return true;
 		}
 		return false;
@@ -347,6 +352,23 @@ private:
 			vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
 				vk.pipeline_layout_post_process, 0, 1, &vk.dof.bokeh_descriptor, 0, NULL );
 			vkCmdDraw( cmd, 4, 1, 0, 0 );
+			vkCmdEndRendering( cmd );
+			vk_gpu_zone_end();
+			break;
+
+		case kPassMotionBlur:
+			vk_gpu_zone_begin( VKZ_POST );
+			vk_begin_color_pass( cmd, vk.tonemap.image_view,
+				(uint32_t)glConfig.vidWidth, (uint32_t)glConfig.vidHeight, false );
+			{
+				VkDescriptorSet sets[2] = { vk.color_descriptor, vk.scene_depth_descriptor };
+				vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.motion_blur_pipeline );
+				vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
+					vk.pipeline_layout_blend, 0, 2, sets, 0, NULL );
+				vkCmdPushConstants( cmd, vk.pipeline_layout_blend,
+					VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( s_motionBlurPush ), &s_motionBlurPush );
+				vkCmdDraw( cmd, 4, 1, 0, 0 );
+			}
 			vkCmdEndRendering( cmd );
 			vk_gpu_zone_end();
 			break;
@@ -554,7 +576,7 @@ private:
 		}
 
 		rg::ResourceHandle hDepth = rg::kInvalidHandle;
-		if ( mask & ( kPostDof | kPostUnderwater ) ) {
+		if ( mask & ( kPostDof | kPostUnderwater | kPostMotionBlur ) ) {
 			rg::TextureDesc dDesc{};
 			dDesc.width = m_vidW;
 			dDesc.height = m_vidH;
@@ -571,7 +593,7 @@ private:
 		rg::ResourceHandle hHdrStats = rg::kInvalidHandle;
 		rg::ResourceHandle hLum = rg::kInvalidHandle;
 		rg::ResourceHandle hTonemap = rg::kInvalidHandle;
-		if ( mask & ( kPostTonemap | kPostUnderwater ) ) {
+		if ( mask & ( kPostTonemap | kPostUnderwater | kPostMotionBlur ) ) {
 			rg::TextureDesc tDesc{};
 			tDesc.width = m_vidW;
 			tDesc.height = m_vidH;
@@ -647,6 +669,20 @@ private:
 			g.read( passes[pCount], hDofBokeh, fragment, sampled, readLayout );
 			writeScene( passes[pCount] );
 			m_ctx[pCount++] = PassCtx{ this, kPassDofComposite, 0, 0, 0 };
+		}
+
+		// 1b. Camera-only motion blur (FX-04): depth reprojection through hTonemap before Bloom.
+		if ( mask & kPostMotionBlur ) {
+			passes[pCount] = g.addPass( "motion blur" );
+			g.read( passes[pCount], hScene, fragment, sampled, readLayout );
+			g.read( passes[pCount], hDepth, fragment, sampled, readLayout );
+			g.write( passes[pCount], hTonemap, colorOut, colorWrite, attachLayout );
+			m_ctx[pCount++] = PassCtx{ this, kPassMotionBlur, 0, 0, 0 };
+
+			passes[pCount] = g.addPass( "motion blur copy" );
+			g.read( passes[pCount], hTonemap, fragment, sampled, readLayout );
+			writeScene( passes[pCount] );
+			m_ctx[pCount++] = PassCtx{ this, kPassTonemapCopy, 0, 0, 0 };
 		}
 
 		// 2. CoD:AW 5-mip Bloom (FX-08): extract -> 4 down -> 4 up -> additive blend
@@ -1423,6 +1459,27 @@ qboolean vk_run_post_process( qboolean reopenFor2D )
 		}
 	}
 
+	// FX-04: Always track camera ViewProj on real world views so enabling r_motionBlur
+	// or recovering from a cut has fresh history without a stale-matrix spike.
+	if ( !backEnd.doneMotionBlur && !( backEnd.refdef.rdflags & ( RDF_NOWORLDMODEL | RDF_SKYBOXPORTAL ) )
+		&& backEnd.viewParms.portalView == PV_NONE ) {
+		float proj[16];
+		float currVP[16];
+		Com_Memcpy( proj, backEnd.viewParms.projectionMatrix, sizeof( proj ) );
+		proj[5] = -proj[5];
+		myGlMultMatrix( backEnd.viewParms.world.modelMatrix, proj, currVP );
+
+		const bool isCut = ( backEnd.refdef.rdflags & RDF_CAMERA_CUT ) != 0;
+		const float mbStrength = ( r_motionBlur && r_motionBlur->value > 0.001f ) ? r_motionBlur->value : 0.0f;
+		if ( df3::motion_blur::BuildPushData( currVP, s_motionBlurHistory, isCut, mbStrength, s_motionBlurPush )
+			&& backEnd.softParticlesReady && vk.tonemapActive
+			&& vk.motion_blur_pipeline != VK_NULL_HANDLE
+			&& vk.tonemap_blend_pipeline != VK_NULL_HANDLE
+			&& vk.scene_depth_descriptor != VK_NULL_HANDLE ) {
+			mask |= kPostMotionBlur;
+		}
+	}
+
 	if ( vk.bloomActive && !backEnd.doneBloom ) {
 		mask |= kPostBloom;
 	}
@@ -1458,6 +1515,9 @@ qboolean vk_run_post_process( qboolean reopenFor2D )
 		}
 		if ( mask & kPostDof ) {
 			backEnd.doneDof = qtrue;
+		}
+		if ( mask & kPostMotionBlur ) {
+			backEnd.doneMotionBlur = qtrue;
 		}
 		if ( mask & kPostBloom ) {
 			backEnd.doneBloom = qtrue;

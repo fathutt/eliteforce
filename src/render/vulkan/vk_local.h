@@ -1392,6 +1392,7 @@ typedef struct {
 	VkPipeline depth_resolve_pipeline;
 	VkPipeline forcesight_pipeline; // MIG-07: stencil-based Force Sight outline/aura
 	VkPipeline underwater_pipeline; // MIG-01: fullscreen underwater warp + Beer-Lambert absorption
+	VkPipeline motion_blur_pipeline; // FX-04: camera-only depth-reprojection motion blur
 	// Two pipelines, one shader module. The first carries the curve and writes
 	// the scene out to vk.tonemap.image; the second is the same module with the
 	// curve switched off, copying it back into the frame.
@@ -1524,6 +1525,7 @@ typedef struct {
 		VkShaderModule depth_resolve_fs[2];	// [0] single-sample, [1] multisampled
 		VkShaderModule forcesight_fs[2];	// MIG-07: [0] single-sample, [1] multisampled
 		VkShaderModule underwater_fs;		// MIG-01: fullscreen underwater post-pass
+		VkShaderModule motion_blur_fs;		// FX-04: camera-only motion blur post-pass
 		VkShaderModule liquid_vs;
 		VkShaderModule liquid_fs;
 	} shaders;
