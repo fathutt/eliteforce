@@ -22,6 +22,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "tr_local.h"
+#include "tr_liquid_waves.h"
 #include "vk_draw_state.h"
 
 static VkBuffer shade_bufs[12];	// +4 qtangents, lightdir, bones, weight
@@ -2390,6 +2391,19 @@ Blends a fog texture on top of everything else
 */
 static vkUniform_t			uniform;
 static vkUniformGlobal_t	uniform_global;
+static df3::liquid::RippleRingBuffer s_waterRipples;
+
+void RE_AddWaterRipple( const vec3_t origin )
+{
+	if ( !origin )
+		return;
+	s_waterRipples.Add( origin[0], origin[1], origin[2], tr.refdef.floatTime );
+}
+
+void RE_ClearWaterRipples( void )
+{
+	s_waterRipples.Clear();
+}
 
 static void RB_FogPass( void ) 
 {
@@ -3944,6 +3958,9 @@ void RB_StageIteratorGeneric( void )
 				VectorSet( uniform_global.liquidSunColor, 0.35f, 0.42f, 0.50f );
 			}
 			uniform_global.liquidSunColor[3] = isLava ? 1.0f : 0.0f;
+
+			// VOL-21: 16-entry analytical contact ripple ring buffer.
+			s_waterRipples.FillUniform( uniform_global.liquidRipples, backEnd.refdef.floatTime );
 		}
 
 		// Soft particles. Off unless the scene depth for this view has actually

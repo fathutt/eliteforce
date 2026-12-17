@@ -182,6 +182,34 @@ vec2 WaveSlope( vec2 p, float scale, float speed, float time )
 	return slope;
 }
 
+// VOL-21: Analytical concentric ripple rings from footsteps, wading and shots.
+vec2 ContactRippleSlope( vec3 worldPos, float nowSec )
+{
+	vec2 acc = vec2( 0.0 );
+	for ( int i = 0; i < 16; ++i ) {
+		vec4 r = u_global.liquidRipples[i];
+		if ( r.w <= 0.0 ) {
+			continue;
+		}
+		float age = nowSec - r.w;
+		if ( age <= 0.0 || age > 3.5 ) {
+			continue;
+		}
+		if ( abs( worldPos.z - r.z ) > 48.0 ) {
+			continue;
+		}
+		vec2 d = worldPos.xy - r.xy;
+		float dist = length( d );
+		float front = age * 96.0;
+		float band = 14.0 + age * 10.0;
+		float delta = dist - front;
+		float env = exp( -age * 1.15 ) * exp( -( delta * delta ) / ( 2.0 * band * band ) );
+		float amp = cos( 0.32 * delta ) * env * 0.45;
+		acc += ( d / max( dist, 0.001 ) ) * amp;
+	}
+	return acc;
+}
+
 // How far the ripples on a fall are drawn out along the direction of travel, and
 // how fast the whole field slides down it at r_liquidWaveSpeed 1.
 //
@@ -285,7 +313,9 @@ void main()
 		// this is not silently a floor-only path - a water face is horizontal in
 		// every map anyone has made, and code that assumes so stops working the
 		// first time somebody tilts one.
-		tangent   = normalize( abs( up.z ) < 0.99 ? cross( vec3( 0.0, 0.0, 1.0 ), up ) : vec3( 1.0, 0.0, 0.0 ) );
+		// Smooth Gram-Schmidt tangent frame around up (continuous across all
+		// non-vertical slopes since !isFall guarantees abs(up.z) >= 0.5).
+		tangent   = normalize( vec3( 1.0, 0.0, 0.0 ) - up * up.x );
 		bitangent = cross( up, tangent );
 
 		p = var_WorldPos.xy;
@@ -299,7 +329,7 @@ void main()
 	// layer aliased into a moire at distance. The bands are textures now and the
 	// sampler does it correctly.
 	vec2 slope = isFall ? WaveSlope( p, wavelength, 0.0, 0.0 )
-		: WaveSlope( p, wavelength, speed, time );
+		: ( WaveSlope( p, wavelength, speed, time ) + ContactRippleSlope( var_WorldPos, time ) );
 
 	vec3 Nw = normalize( up - ( tangent * slope.x + bitangent * slope.y ) * strength );
 

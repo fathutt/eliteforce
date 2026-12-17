@@ -316,18 +316,21 @@ void CG_EntityEvent( centity_t *cent, vec3_t position ) {
 		break;
 	case EV_FOOTSPLASH:
 		DEBUGNAME("EV_FOOTSPLASH");
+		cgi_R_AddWaterRipple( position );
 		if (cg_footsteps.integer) {
 			cgi_S_StartSound (NULL, es->number, CHAN_BODY, cgs.media.footsteps[ FOOTSTEP_SPLASH ][Q_irand( 0, 32767 )&3] );
 		}
 		break;
 	case EV_FOOTWADE:
 		DEBUGNAME("EV_FOOTWADE");
+		cgi_R_AddWaterRipple( position );
 		if (cg_footsteps.integer) {
 			cgi_S_StartSound (NULL, es->number, CHAN_BODY, cgs.media.footsteps[ FOOTSTEP_WADE ][Q_irand( 0, 32767 )&3] );
 		}
 		break;
 	case EV_SWIM:
 		DEBUGNAME("EV_SWIM");
+		cgi_R_AddWaterRipple( position );
 		if (cg_footsteps.integer) {
 			cgi_S_StartSound (NULL, es->number, CHAN_BODY, cgs.media.footsteps[ FOOTSTEP_SWIM ][Q_irand( 0, 32767 )&3] );
 		}
@@ -445,21 +448,25 @@ void CG_EntityEvent( centity_t *cent, vec3_t position ) {
 
 	case EV_WATER_TOUCH:
 		DEBUGNAME("EV_WATER_TOUCH");
+		cgi_R_AddWaterRipple( position );
 		cgi_S_StartSound (NULL, es->number, CHAN_AUTO, cgs.media.watrInSound );
 		break;
 
 	case EV_WATER_LEAVE:
 		DEBUGNAME("EV_WATER_LEAVE");
+		cgi_R_AddWaterRipple( position );
 		cgi_S_StartSound (NULL, es->number, CHAN_AUTO, cgs.media.watrOutSound );
 		break;
 
 	case EV_WATER_UNDER:
 		DEBUGNAME("EV_WATER_UNDER");
+		cgi_R_AddWaterRipple( position );
 		cgi_S_StartSound (NULL, es->number, CHAN_AUTO, cgs.media.watrUnSound );
 		break;
 
 	case EV_WATER_CLEAR:
 		DEBUGNAME("EV_WATER_CLEAR");
+		cgi_R_AddWaterRipple( position );
 		CG_TryPlayCustomSound(NULL, es->number, CHAN_AUTO, "*gasp.wav", CS_BASIC );
 		break;
 
@@ -732,6 +739,10 @@ void CG_EntityEvent( centity_t *cent, vec3_t position ) {
 
 	case EV_MISSILE_MISS:
 		DEBUGNAME("EV_MISSILE_MISS");
+		if ( CG_PointContents( position, -1 ) & ( CONTENTS_WATER | CONTENTS_SLIME | CONTENTS_LAVA ) )
+		{
+			cgi_R_AddWaterRipple( position );
+		}
 		if ( CG_VehicleWeaponImpact( cent ) )
 		{
 		}

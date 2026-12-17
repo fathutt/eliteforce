@@ -30,7 +30,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "../../core/dfo_g2_types.h"
 
-#define	REF_API_VERSION		19
+#define	REF_API_VERSION		20
 
 // refimport_t stood here: about a hundred function pointers the client filled
 // in and handed to the renderer at load time, because the renderer was a
@@ -110,6 +110,7 @@ typedef struct {
 	void	(*AddPolyToScene)( qhandle_t hShader , int numVerts, const polyVert_t *verts );
 	void	(*AddDecal)( const refDecal_t *decal );
 	void	(*ClearDecals)( void );
+	void	(*AddWaterRipple)( const vec3_t origin );
 	void	(*AddLightToScene)( const vec3_t org, float intensity, float r, float g, float b );
 	void	(*RenderScene)( const refdef_t *fd );
 	qboolean(*GetLighting)( const vec3_t org, vec3_t ambientLight, vec3_t directedLight, vec3_t lightDir);

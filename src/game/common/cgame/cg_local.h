@@ -1070,6 +1070,7 @@ qboolean	cgi_R_inPVS( const vec3_t p1, const vec3_t p2 );
 void	cgi_R_AddPolyToScene( qhandle_t hShader , int numVerts, const polyVert_t *verts );
 void	cgi_R_AddDecal( const refDecal_t *decal );
 void	cgi_R_ClearDecals( void );
+void	cgi_R_AddWaterRipple( const vec3_t origin );
 void	cgi_R_AddLightToScene( const vec3_t org, float intensity, float r, float g, float b );
 void	cgi_R_RenderScene( const refdef_t *fd );
 void	cgi_R_SetColor( const float *rgba );	// NULL = 1,1,1,1

@@ -2236,6 +2236,8 @@ void		RE_GetModelBounds( refEntity_t *refEnt, vec3_t bounds1, vec3_t bounds2 );
 void		R_AddPolygonSurfaces( const trRefdef_t *refdef );
 void		RE_AddDecal( const refDecal_t *decal );
 void		RE_ClearDecals( void );
+void		RE_AddWaterRipple( const vec3_t origin );
+void		RE_ClearWaterRipples( void );
 void		R_AddDecalSurfaces( const trRefdef_t *refdef );
 void		RB_SurfaceDecal( const void *surf );
 void		R_DecomposeSort( uint32_t sort, int *entityNum, shader_t **shader, int *cubemap );

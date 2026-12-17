@@ -874,6 +874,11 @@ static intptr_t CL_CgameSystemCallsInner( intptr_t *args ) {
 			re.ClearDecals();
 		}
 		return 0;
+	case CG_R_ADDWATERRIPPLE:
+		if ( re.AddWaterRipple ) {
+			re.AddWaterRipple( (const float *) VMA(1) );
+		}
+		return 0;
 	case CG_R_ADDLIGHTTOSCENE:
 		re.AddLightToScene( (const float *) VMA(1), VMF(2), VMF(3), VMF(4), VMF(5) );
 		return 0;

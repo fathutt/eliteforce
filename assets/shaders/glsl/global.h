@@ -464,6 +464,9 @@ STRUCT (
 		// under Fresnel (never brighter than the reflection), w > 0.5 marks
 		// opaque molten crust (lava, alpha = 1.0).
 		VEC4				( liquidSunColor )
+		// liquidRipples (VOL-21): 16-entry ring buffer of surface disturbances
+		// (xyz = world origin, w = startTime in seconds; w <= 0 inactive).
+		VEC4				( liquidRipples[16] )
 		// Physical glass (PBR-60):
 		// glassTint:     rgb linear transmission tint, w > 0.5 activates physical
 		//                glass mode (w == 0 keeps legacy distortion unchanged).

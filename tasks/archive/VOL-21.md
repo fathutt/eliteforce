@@ -1,10 +1,11 @@
 ---
 id: "VOL-21"
 title: "Рябь от касания воды: аналитический UBO-буфер 16 кругов в liquid_frag.tmpl"
-status: pending
+status: completed
 effort: s
 tags: ["vol", "вода"]
 phase: "m06-fx-atmo"
+completed_at: 2026-12-17
 ---
 
 ## Задача
@@ -21,3 +22,4 @@ phase: "m06-fx-atmo"
 - БЛОКЕР 24.09: было «VOL-03», стало «-» — блокер закрыт (ревью 23.09)
 - ПЕРЕФОРМУЛИРОВАНА 24.09 по ревью 23.09, прежняя формулировка: «Рябь от прикосновения к поверхности»
 - 08.12 (СЛОВО ВЛАДЕЛЬЦА 08.12 (ревью M-задач): «без compute»): сжато до S, аналитический UBO-кольцевой буфер вместо compute heightfield.
+- 17.12: added 16-entry analytical water ripple ring buffer (liquidRipples[16] in vkUniformGlobal_t + ContactRippleSlope in liquid_frag.tmpl), RE_AddWaterRipple / CG_R_ADDWATERRIPPLE (REF_API_VERSION 20), cgame footstep/water/missile triggers, and liquid_waves_test.

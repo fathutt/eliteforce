@@ -2533,6 +2533,7 @@ static void RE_LoadWorldMap_Actual( const char *name, world_t &worldData, int in
 
 	if ( !index ) {
 		RE_ClearDecals();
+		RE_ClearWaterRipples();
 		skyboxportal = 0;
 		tr.sunDirection[0] = 0.45f;
 		tr.sunDirection[1] = 0.3f;

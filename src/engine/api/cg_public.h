@@ -221,6 +221,7 @@ Ghoul2 Insert End
 	CG_RML_SETSUBTITLE,
 	CG_R_ADDDECAL,
 	CG_R_CLEARDECALS,
+	CG_R_ADDWATERRIPPLE,
 } cgameImport_t;
 
 // There used to be a second copy of the whole list here, every entry suffixed

@@ -2385,6 +2385,7 @@ void RE_HunkClear( void )
 	KillTheShaderHashTable();
 	R_DfoClearForHunk();
 	RE_ClearDecals();
+	RE_ClearWaterRipples();
 
 	// backEndData is R_Hunk_Alloc'd in R_Init and is a plain global, so it has
 	// just become a pointer into freed memory. It is not idle in this window
@@ -2403,6 +2404,7 @@ void RE_Shutdown( qboolean destroyWindow, qboolean restarting ) {
 		R_FreeDfwWorldData( *tr.world );
 	}
 	RE_ClearDecals();
+	RE_ClearWaterRipples();
 
 	// The engine calls this on its way out of Com_Error, and one of the errors
 	// it can be carrying is "this machine has no Vulkan driver" - raised from
@@ -2549,6 +2551,7 @@ static void RE_PurgeGameAssets( void )
 	}
 	R_DfoClearForHunk();
 	RE_ClearDecals();
+	RE_ClearWaterRipples();
 }
 
 /*
@@ -2847,6 +2850,7 @@ Q_EXPORT refexport_t* QDECL GetRefAPI( int apiVersion ) {
 	re.MarkFragments                          = R_MarkFragments;
 	re.AddDecal                               = RE_AddDecal;
 	re.ClearDecals                            = RE_ClearDecals;
+	re.AddWaterRipple                         = RE_AddWaterRipple;
 
 	//model stuff
 	re.LerpTag                                = RE_SP_LerpTag;
