@@ -318,11 +318,6 @@ void cgi_R_Font_DrawString(int ox, int oy, const char *text, const float *rgba, 
 }
 
 //set some properties for the draw layer for my refractive effect (here primarily for mod authors) -rww
-void cgi_R_SetRefractProp(float alpha, float stretch, qboolean prepost, qboolean negate)
-{
-	Q_syscall(CG_R_SETREFRACTIONPROP, PASSFLOAT(alpha), PASSFLOAT(stretch), prepost, negate);
-}
-
 void	cgi_R_ClearScene( void ) {
 	Q_syscall( CG_R_CLEARSCENE );
 }

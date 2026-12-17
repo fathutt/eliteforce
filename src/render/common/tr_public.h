@@ -30,7 +30,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "../../core/dfo_g2_types.h"
 
-#define	REF_API_VERSION		20
+#define	REF_API_VERSION		21
 
 // refimport_t stood here: about a hundred function pointers the client filled
 // in and handed to the renderer at load time, because the renderer was a
@@ -229,12 +229,6 @@ typedef struct {
 	qboolean (*R_inPVS)(vec3_t p1, vec3_t p2);
 
 	void	(*SVModelInit)(void);
-
-	// Distortion effects
-	float*		(*tr_distortionAlpha)( void );
-	float*		(*tr_distortionStretch)( void );
-	qboolean*	(*tr_distortionPrePost)( void );
-	qboolean*	(*tr_distortionNegate)( void );
 
 	// Weather effects
 	bool	(*GetWindVector)( vec3_t windVector, vec3_t atPoint );

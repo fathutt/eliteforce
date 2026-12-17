@@ -2642,17 +2642,6 @@ static void SetRangedFog( float range ) { tr.rangedFog = range; }
 // behaviour they selected is now simply what the function does. See the note
 // there.
 
-//extern float tr_distortionAlpha; //opaque
-//extern float tr_distortionStretch; //no stretch override
-//extern qboolean tr_distortionPrePost; //capture before postrender phase?
-//extern qboolean tr_distortionNegate; //negative blend mode
-static void SetRefractionProperties( float distortionAlpha, float distortionStretch, qboolean distortionPrePost, qboolean distortionNegate ) {
-	//tr_distortionAlpha = distortionAlpha;
-	//tr_distortionStretch = distortionStretch;
-	//tr_distortionPrePost = distortionPrePost;
-	//tr_distortionNegate = distortionNegate;
-}
-
 static float GetDistanceCull( void ) { return tr.distanceCull; }
 
 static void GetRealRes( int *w, int *h ) {
@@ -2886,12 +2875,6 @@ Q_EXPORT refexport_t* QDECL GetRefAPI( int apiVersion ) {
 	re.R_inPVS                                = RE_SP_inPVS;
 
 	re.SVModelInit                            = R_SVModelInit;
-
-	// Distortion effects
-	re.tr_distortionAlpha                     = get_tr_distortionAlpha;
-	re.tr_distortionStretch                   = get_tr_distortionStretch;
-	re.tr_distortionPrePost                   = get_tr_distortionPrePost;
-	re.tr_distortionNegate                    = get_tr_distortionNegate;
 
 	// Weather effects
 	re.GetWindVector                          = RE_SP_GetWindVector;

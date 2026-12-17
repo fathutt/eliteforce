@@ -1,10 +1,11 @@
 ---
 id: "MIG-08"
 title: "Перенести RF_DISINTEGRATE в фрагментный шейдер и убрать SetRefractProp"
-status: pending
+status: completed
 effort: s
 tags: ["mig", "миграция"]
 phase: "m06-fx-atmo"
+completed_at: 2026-12-17
 ---
 
 ## Задача
@@ -20,3 +21,4 @@ phase: "m06-fx-atmo"
 - РЕВЬЮ 23.09, ПРИНЯТО ВЛАДЕЛЬЦЕМ 24.09: вердикт «актуальна», уверенность высокая. ОСНОВАНИЕ: Живо: RF_DISINTEGRATE1/2, cloakedShader и cgi_R_SetRefractProp по-прежнему управляются из cgame, entity-effect API в tr_public.h нет.
 - 08.12 (СЛОВО ВЛАДЕЛЬЦА 08.12: ревью L-задач): рефракционный проход уже в рендерере; урезано до S.
 - 08.12 (СЛОВО ВЛАДЕЛЬЦА 08.12 (ревью M-задач)): снят блокер MIG-15 (флаг/параметр dissolve на refEntity_t + удалить SetRefractProp).
+- 17.12: moved RF_DISINTEGRATE1/2 dissolve from CPU tr_shade_calc.cpp and vertex color.glsl into gen_frag.tmpl via disintegrateMode + frag_local_pos; deleted cgi_R_SetRefractProp, tr_distortion*, and customShader=2 cloak hack (REF_API_VERSION 21); added tr_dissolve.h + dissolve_test.

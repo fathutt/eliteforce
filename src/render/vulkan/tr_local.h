@@ -491,9 +491,7 @@ typedef enum {
 	CGEN_LIGHTING_DIFFUSE_ENTITY, //diffuse lighting * entity
 	CGEN_FOG,				// standard fog
 	CGEN_CONST,				// fixed color
-	CGEN_LIGHTMAPSTYLE,
-	CGEN_DISINTEGRATION_1,
-	CGEN_DISINTEGRATION_2
+	CGEN_LIGHTMAPSTYLE
 } colorGen_t;
 
 typedef enum {
@@ -2201,12 +2199,6 @@ extern cvar_t	*r_refraction;
 extern cvar_t	*r_refractionScale;
 extern cvar_t	*r_refractionChromatic;
 
-// The four refraction knobs the client writes to through the export table. They
-// are read when a refracting surface is drawn; see tr_sp_exports.cpp.
-extern float	tr_distortionAlpha;
-extern float	tr_distortionStretch;
-extern qboolean	tr_distortionPrePost;
-extern qboolean	tr_distortionNegate;
 extern cvar_t	*r_baseNormalX;
 extern cvar_t	*r_baseNormalY;
 extern cvar_t	*r_baseParallax;
@@ -2612,10 +2604,8 @@ void	RB_CalcAlphaFromOneMinusEntity( unsigned char *dstColors );
 void	RB_CalcColorFromEntity( unsigned char *dstColors );
 void	RB_CalcColorFromOneMinusEntity( unsigned char *dstColors );
 void	RB_CalcSpecularAlpha( unsigned char *alphas );
-void	RB_CalcDisintegrateColors( unsigned char *colors );
 void	RB_CalcDiffuseColor( unsigned char *colors );
 void	RB_CalcDiffuseEntityColor( unsigned char *colors );
-void	RB_CalcDisintegrateVertDeform( void );
 
 void	RB_CalcScaleTexMatrix( const float scale[2], float *matrix );
 void	RB_CalcScrollTexMatrix( const float scrollSpeed[2], float *matrix );

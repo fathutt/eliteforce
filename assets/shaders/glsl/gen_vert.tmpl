@@ -110,6 +110,7 @@ layout(location = 1) out vec2 frag_tex_coord0;
 #ifdef USE_TX1
 layout(location = 2) out vec2 frag_tex_coord1;
 #endif
+layout(location = 3) out vec3 frag_local_pos;
 
 #ifdef USE_FOG
 layout(location = 4) out vec3 fog_tex_coord;
@@ -227,6 +228,7 @@ void main() {
 	#endif
 #endif
 
+	frag_local_pos = position;
 	gl_Position = mvp * vec4(position, 1.0);
 
 	frag_tex_coord0 = in_tex_coord0;

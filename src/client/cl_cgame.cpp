@@ -843,11 +843,7 @@ static intptr_t CL_CgameSystemCallsInner( intptr_t *args ) {
 		return re.AnyLanguage_ReadCharFromString( (char *) VMA(1), (int *) VMA(2), (qboolean *) VMA(3) );
 	case CG_ANYLANGUAGE_READFROMSTRING2:
 		return re.AnyLanguage_ReadCharFromString2( (char **) VMA(1), (qboolean *) VMA(3) );
-	case CG_R_SETREFRACTIONPROP:
-		*(re.tr_distortionAlpha()) = VMF(1);
-		*(re.tr_distortionStretch()) = VMF(2);
-		*(re.tr_distortionPrePost()) = (qboolean)args[3];
-		*(re.tr_distortionNegate()) = (qboolean)args[4];
+	case CG_R_SETREFRACTIONPROP_UNUSED:
 		return 0;
 	case CG_R_CLEARSCENE:
 		re.ClearScene();

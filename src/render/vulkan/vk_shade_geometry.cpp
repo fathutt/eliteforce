@@ -22,6 +22,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "tr_local.h"
+#include "tr_dissolve.h"
 #include "tr_liquid_waves.h"
 #include "vk_draw_state.h"
 
@@ -1801,16 +1802,6 @@ void ComputeColors( const int b, color4ub_t *dest, const shaderStage_t *pStage, 
 	}
 #endif
 
-	if (tess.shader != tr.markerShader &&
-		(backEnd.currentEntity->e.renderfx & (RF_DISINTEGRATE1 | RF_DISINTEGRATE2)))
-	{
-		RB_CalcDisintegrateColors( (unsigned char*) dest );
-		RB_CalcDisintegrateVertDeform();
-
-		// We've done some custom alpha and color stuff, so we can skip the rest.  Let it do fog though
-		killGen = qtrue;
-	}
-
 	if ( pStage->bundle[0].rgbGen == CGEN_LIGHTMAPSTYLE )
 		forceRGBGen = CGEN_LIGHTMAPSTYLE;
 
@@ -2986,22 +2977,19 @@ static void vk_compute_deform( void ) {
 	}
 }
 
-static void vk_compute_disintegration( int *forceRGBGen )
+static void vk_compute_disintegration( void )
 {
-	vkDisintegration_t	*info;
+	vkDisintegration_t	*info = &uniform_global.disintegration;
 
-	if ( backEnd.currentEntity->e.renderfx & RF_DISINTEGRATE1 )
-		*forceRGBGen = (int)CGEN_DISINTEGRATION_1;
-	else
-		*forceRGBGen = (int)CGEN_DISINTEGRATION_2;
-
-	info = &uniform_global.disintegration;
+	uniform_global.disintegrateMode = ( backEnd.currentEntity->e.renderfx & RF_DISINTEGRATE1 )
+		? df3::dissolve::kModeBody
+		: df3::dissolve::kModeBurn;
 
 	info->origin[0] = backEnd.currentEntity->e.oldorigin[0];
 	info->origin[1] = backEnd.currentEntity->e.oldorigin[1];
 	info->origin[2] = backEnd.currentEntity->e.oldorigin[2];
-	info->threshold = ( backEnd.refdef.time - backEnd.currentEntity->e.endTime ) * 0.045f;
-	info->threshold *= info->threshold;
+	info->threshold = df3::dissolve::ComputeThresholdSq(
+		backEnd.refdef.time - backEnd.currentEntity->e.endTime );
 }
 
 void ForceAlpha(unsigned char *dstColors, int TR_ForceEntAlpha)
@@ -3492,11 +3480,13 @@ void RB_StageIteratorGeneric( void )
 		if ( backEnd.currentEntity ) {
 			assert( backEnd.currentEntity->e.renderfx >= 0 );
 
-			if ( ( is_ghoul2_vbo || is_mdv_vbo ) && backEnd.currentEntity->e.renderfx & ( RF_DISINTEGRATE1 | RF_DISINTEGRATE2 ) )
-				vk_compute_disintegration( &forceRGBGen );
-
+			if ( tess.shader != tr.markerShader &&
+				 ( backEnd.currentEntity->e.renderfx & ( RF_DISINTEGRATE1 | RF_DISINTEGRATE2 ) ) )
+			{
+				vk_compute_disintegration();
+			}
 			//want to use RGBGen from ent
-			else if ( backEnd.currentEntity->e.renderfx & RF_RGB_TINT )
+			if ( backEnd.currentEntity->e.renderfx & RF_RGB_TINT )
 				forceRGBGen = CGEN_ENTITY;
 		}
 
@@ -3658,12 +3648,12 @@ void RB_StageIteratorGeneric( void )
 					// internally and outputs alpha = 1.0 (no double-blend with background).
 					def.state_bits = ( def.state_bits & ~( GLS_SRCBLEND_BITS | GLS_DSTBLEND_BITS | GLS_DEPTHMASK_TRUE ) )
 						| GLS_SRCBLEND_SRC_ALPHA | GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA;
+				} else if ( backEnd.currentEntity &&
+							( backEnd.currentEntity->e.renderfx & RF_DISTORTION ) &&
+							!( backEnd.currentEntity->e.renderfx & RF_ALPHA_FADE ) ) {
+					// MIG-08: cloaked entities refract cleanly with depth write.
+					def.state_bits = GLS_SRCBLEND_SRC_ALPHA | GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA | GLS_DEPTHMASK_TRUE;
 				}
-				// The client's inverse blend. It was written for the alternate
-				// saber trail, and it is the one thing in the old distortion
-				// that is a blend mode rather than a number, so it stays one.
-				else if ( tr_distortionNegate )
-					def.state_bits = GLS_SRCBLEND_ZERO | GLS_DSTBLEND_ONE_MINUS_SRC_COLOR;
 			}
 			
 			if ( backEnd.currentEntity->e.renderfx & RF_FORCE_ENT_ALPHA ) {
@@ -3783,14 +3773,8 @@ void RB_StageIteratorGeneric( void )
 			else
 			{
 				// How far the ray is bent, in the units the surface is modelled in.
-				// The base is what the shader used to arrive at on its own, so a
-				// scale of one is the effect the renderer was already trying to
-				// draw; the client's stretch multiplies it, and zero from the client
-				// means it has no opinion.
-				const float stretch = ( tr_distortionStretch != 0.0f ) ? tr_distortionStretch : 1.0f;
-
-				uniform_global.refraction[0] = REFRACTION_BASE_THICKNESS * r_refractionScale->value * stretch;
-				uniform_global.refraction[1] = tr_distortionAlpha;
+				uniform_global.refraction[0] = REFRACTION_BASE_THICKNESS * r_refractionScale->value;
+				uniform_global.refraction[1] = 1.0f;
 				uniform_global.refraction[3] = r_refractionChromatic->value;
 
 				// How blurred a rough surface may transmit. Only a surface that has

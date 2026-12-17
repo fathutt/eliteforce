@@ -4737,8 +4737,9 @@ void CG_AddRefEntityWithPowerups( refEntity_t *ent, int powerups, centity_t *cen
 			// cloakedShader for no reason a player could ever discover.
 			if (cg_renderToTextureFX.integer)
 			{
-				cgi_R_SetRefractProp(1.0f, 0.0f, qfalse, qfalse); //don't need to do this every frame.. but..
-				ent->customShader = 2; //crazy "refractive" shader
+				ent->renderfx = (ent->renderfx & ~(RF_RGB_TINT | RF_ALPHA_FADE)) | RF_DISTORTION;
+				ent->shaderRGBA[0] = ent->shaderRGBA[1] = ent->shaderRGBA[2] = ent->shaderRGBA[3] = 255;
+				ent->customShader = cgs.media.cloakedShader;
 				cgi_R_AddRefEntityToScene( ent );
 				ent->customShader = 0;
 			}

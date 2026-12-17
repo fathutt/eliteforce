@@ -376,7 +376,8 @@ STRUCT (
         DISINTEGRATION_T    ( disintegration )
         DEFORM_T            ( deform )
         FLOAT               ( portalRange )
-        PAD3                ( pad0 )
+        INT                 ( disintegrateMode )
+        PAD2                ( pad0 )
 		VEC4				( specularScale )
 		VEC4				( normalScale )
 		// refraction: x how far the ray is pushed, y how much of the refracted

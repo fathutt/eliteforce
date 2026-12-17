@@ -1054,8 +1054,6 @@ qboolean	cgi_Language_UsesSpaces(void);
 unsigned int 	cgi_AnyLanguage_ReadCharFromString( const char *psText, int *iAdvanceCount, qboolean *pbIsTrailingPunctuation = NULL );
 unsigned int 	cgi_AnyLanguage_ReadCharFromString( const char **ppText, qboolean *pbIsTrailingPunctuation = NULL );
 
-void	cgi_R_SetRefractProp(float alpha, float stretch, qboolean prepost, qboolean negate);
-
 // a scene is built up by calls to R_ClearScene and the various R_Add functions.
 // Nothing is drawn until R_RenderScene is called.
 void	cgi_R_ClearScene( void );

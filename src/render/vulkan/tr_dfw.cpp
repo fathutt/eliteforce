@@ -1232,7 +1232,7 @@ static qboolean R_DfwCanUseWorldVbo( const shader_t *shader, const trRefEntity_t
 	if ( !shader || shader->isSky || shader->backdropCube || shader->numDeforms > 0 )
 		return qfalse;
 
-	if ( ent && ( ent->e.renderfx & ( RF_DISINTEGRATE1 | RF_DISINTEGRATE2 | RF_RGB_TINT | RF_FORCE_ENT_ALPHA ) ) )
+	if ( ent && ( ent->e.renderfx & ( RF_RGB_TINT | RF_FORCE_ENT_ALPHA ) ) )
 		return qfalse;
 
 	int activeStages = 0;

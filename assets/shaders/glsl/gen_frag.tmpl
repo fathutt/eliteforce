@@ -70,6 +70,7 @@ layout(location = 1) centroid in vec2 frag_tex_coord0;
 #ifdef USE_TX1
 layout(location = 2) centroid in vec2 frag_tex_coord1;
 #endif
+layout(location = 3) in vec3 frag_local_pos;
 #ifdef USE_FOG
 layout(location = 4) in vec3 fog_tex_coord;
 #endif
@@ -338,6 +339,29 @@ void main() {
 #if !defined(USE_TX1)
 	base = color0;
 #endif
+
+	// MIG-08: Per-fragment RF_DISINTEGRATE1/2 dissolve (replaces CPU loop in
+	// tr_shade_calc.cpp and coarse vertex-color interpolation in color.glsl).
+	if ( u_global.disintegrateMode != 0 ) {
+		vec3 dDelta = u_global.disintegration.origin - frag_local_pos;
+		float dSqrDist = dot( dDelta, dDelta );
+		float dThr = u_global.disintegration.threshold;
+		if ( dSqrDist < dThr ) {
+			discard;
+		}
+		if ( u_global.disintegrateMode == 1 ) {
+			if ( dSqrDist < dThr + 60.0 ) {
+				base.rgb = vec3( 0.0 );
+				color0.rgb = vec3( 0.0 );
+			} else if ( dSqrDist < dThr + 150.0 ) {
+				base.rgb *= 0.435295;
+				color0.rgb *= 0.435295;
+			} else if ( dSqrDist < dThr + 180.0 ) {
+				base.rgb *= 0.6862745;
+				color0.rgb *= 0.6862745;
+			}
+		}
+	}
 
 	if ( discard_mode == 1 ) {
 		if ( base.a == 0.0 ) {

@@ -54,35 +54,6 @@
 	vec4 CalcColor( int index, in vec3 position, in vec3 normal ) {
 		vec4 color = ( u_global.bundle[index].vertColor * vec4( 1.0 ) ) + u_global.bundle[index].baseColor;
 
-		switch ( u_global.bundle[index].rgbGen ) {
-			case 14:// CGEN_DISINTEGRATION_1
-			{
-				vec3 delta = u_global.disintegration.origin - position;
-				float sqrDistance = dot( delta, delta );
-
-				if ( sqrDistance < u_global.disintegration.threshold )
-					color *= 0.0;
-				else if ( sqrDistance < u_global.disintegration.threshold + 60.0 )
-					color *= vec4( 0.0, 0.0, 0.0, 1.0 );
-				else if ( sqrDistance < u_global.disintegration.threshold + 150.0 )
-					color *= vec4( 0.435295, 0.435295, 0.435295, 1.0 );
-				else if ( sqrDistance < u_global.disintegration.threshold + 180.0 )
-					color *= vec4( 0.6862745, 0.6862745, 0.6862745, 1.0 );
-
-				return color;
-			}
-			case 15:// CGEN_DISINTEGRATION_2
-			{
-				vec3 delta = u_global.disintegration.origin - position;
-				float sqrDistance = dot( delta, delta );
-
-				if ( sqrDistance < u_global.disintegration.threshold )
-					return vec4(0.0);
-
-				return color;
-			}
-		}
-
 		switch ( u_global.bundle[index].alphaGen ) {
 			case 6: // AGEN_LIGHTING_SPECULAR
 			{

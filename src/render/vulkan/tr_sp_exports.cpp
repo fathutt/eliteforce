@@ -94,57 +94,6 @@ bool RE_SP_IsShaking( vec3_t pos )
 	return R_IsShaking( pos );
 }
 
-// ---------------------------------------------------------------------------
-// The refraction knobs
-// ---------------------------------------------------------------------------
-//
-// The client does not call these to read a value; it takes the address and
-// writes through it, which is why the export is a getter and the storage has to
-// outlive the call. cgi_R_SetRefractProp is the only thing that writes them,
-// nothing in the shipping game calls it, and the comment beside it in the game
-// code says what it is for: "primarily for mod authors".
-//
-// They were written for a screen-wide stencil-and-stretch fill that this
-// renderer does not have. What it has instead is a per-surface refraction pass,
-// so the two that describe the effect carry over and the two that describe how
-// the old one was staged do not:
-//
-//   alpha    how much of the refracted image replaces the surface. Carries over
-//            exactly.
-//   stretch  was an override for the old effect's automatic wobble. Here it
-//            scales how far the ray is bent, which is the same knob in spirit:
-//            zero still means "the renderer decides".
-//   prePost  chose whether the screen was captured before or after the post
-//            phase. In this renderer the extract always happens between the
-//            main pass and bloom, so the answer is always "before" and there is
-//            nothing to switch. Kept so writes to it stay harmless.
-//   negate   the inverse blend. Carries over as a pipeline state.
-//
-float		tr_distortionAlpha = 1.0f;		// opaque
-float		tr_distortionStretch = 0.0f;	// no override
-qboolean	tr_distortionPrePost = qfalse;
-qboolean	tr_distortionNegate = qfalse;
-
-float *get_tr_distortionAlpha( void )
-{
-	return &tr_distortionAlpha;
-}
-
-float *get_tr_distortionStretch( void )
-{
-	return &tr_distortionStretch;
-}
-
-qboolean *get_tr_distortionPrePost( void )
-{
-	return &tr_distortionPrePost;
-}
-
-qboolean *get_tr_distortionNegate( void )
-{
-	return &tr_distortionNegate;
-}
-
 // Single-player's second string reader advances the caller's pointer instead of
 // reporting how far it moved. rd-vanilla only defines it in JK2 mode and
 // forwards to the other one; here it is the same forward, without the mode.
