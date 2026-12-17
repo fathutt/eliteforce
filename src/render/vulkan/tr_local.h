@@ -1647,6 +1647,7 @@ typedef struct backEndState_s {
 	qboolean screenMapDone;
 	qboolean doneBloom;
 	qboolean doneDof;
+	qboolean doneForceSight; // MIG-07
 	qboolean doneTonemap;
 	qboolean doneHdrStats;
 
@@ -1656,6 +1657,7 @@ typedef struct backEndState_s {
 	qboolean doneOverbright;
 
 	qboolean hasRefractionSurfaces;
+	qboolean hasForceSight; // MIG-07: at least one RF_FORCE_SIGHT draw wrote stencil this view
 	qboolean refractionFill;
 
 	// Set while the depth pre-pass sweep is running. The sweep is the ordinary

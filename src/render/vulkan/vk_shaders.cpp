@@ -245,6 +245,7 @@ static void vk_destroy_shader_module_set( VkShaderSet &set )
 
 	for ( i = 0; i < 2; i++ ) {
 		destroy_if_valid( set.depth_resolve_fs[i] );
+		destroy_if_valid( set.forcesight_fs[i] );
 	}
 
 	destroy_if_valid( set.liquid_vs );

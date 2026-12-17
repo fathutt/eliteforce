@@ -1054,6 +1054,15 @@ void vk_update_attachment_descriptors( void ) {
 				desc.dstSet = vk.depth_sample_descriptor;
 				vkUpdateDescriptorSets( vk.device, 1, &desc, 0, NULL );
 			}
+
+			// MIG-07: Stencil aspect view of depth_image (uses GL_NEAREST sampler dd above).
+			if ( vk.stencil_sample_view != VK_NULL_HANDLE && vk.stencil_sample_descriptor != VK_NULL_HANDLE )
+			{
+				info.imageView = vk.stencil_sample_view;
+				info.imageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL;
+				desc.dstSet = vk.stencil_sample_descriptor;
+				vkUpdateDescriptorSets( vk.device, 1, &desc, 0, NULL );
+			}
 		}
 	}
 }
@@ -1119,6 +1128,9 @@ void vk_init_descriptors( void ) {
 
 		// depth attachment, read as a texture by the resolve pass
 		VK_CHECK( vkAllocateDescriptorSets( vk.device, &alloc, &vk.depth_sample_descriptor ) );
+
+		// MIG-07: stencil attachment aspect, read by Force Sight outline post-pass
+		VK_CHECK( vkAllocateDescriptorSets( vk.device, &alloc, &vk.stencil_sample_descriptor ) );
 
 		// The resolved depth, for the passes downstream of the break that are
 		// not generated shaders and so have no uniform set bound.
@@ -3693,6 +3705,18 @@ void RB_StageIteratorGeneric( void )
 				 !( isBrushEntity && tess.surfType == SF_DFW_CLUSTER ) )
 				def.vk_light_flags = 0;
 		
+			// MIG-07: Single-pass Force Sight stencil tagging on RF_FORCE_SIGHT entities.
+			if ( !backEnd.depthPrepass && ( backEnd.refdef.rdflags & RDF_ForceSightOn )
+				&& ( backEnd.currentEntity->e.renderfx & RF_FORCE_SIGHT )
+				&& vk_format_has_stencil( vk.depth_format ) )
+			{
+				int fsId = backEnd.currentEntity->e.forceSightColor;
+				if ( fsId < 1 ) fsId = 1;
+				if ( fsId > 4 ) fsId = 4;
+				def.stencil_ref = (uint8_t)fsId;
+				backEnd.hasForceSight = qtrue;
+			}
+		
 			pipeline = vk_find_pipeline_ext( 0, &def, qfalse );
 		}
 
@@ -3705,6 +3729,7 @@ void RB_StageIteratorGeneric( void )
 		if ( backEnd.depthPrepass ) {
 			vk_get_pipeline_def( pipeline, &def );
 			def.depth_only = qtrue;
+			def.stencil_ref = 0;
 			// Depth and shadow passes never output colour and must not bind
 			// the lit/PBR fragment variant (which statically references
 			// shadow_atlas while RENDER_PASS_SHADOW is writing to it --

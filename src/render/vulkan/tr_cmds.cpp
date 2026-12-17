@@ -519,6 +519,7 @@ void RE_BeginFrame( stereoFrame_t stereoFrame ) {
 
 	backEnd.doneBloom = qfalse;
 	backEnd.doneDof = qfalse;
+	backEnd.doneForceSight = qfalse;
 
 	tr.frameCount++;
 	tr.frameSceneNum = 0;

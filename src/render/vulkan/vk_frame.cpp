@@ -300,7 +300,8 @@ static vkScenePass_t vk_scene_pass_ops( vkScenePassId_t id )
 
     const VkAttachmentStoreOp depthStore = keepDepth ? VK_ATTACHMENT_STORE_OP_STORE : VK_ATTACHMENT_STORE_OP_DONT_CARE;
     const VkAttachmentLoadOp  stencilClear = glConfig.stencilBits ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_DONT_CARE;
-    const VkAttachmentStoreOp stencilStore = ( keepDepth && glConfig.stencilBits ) ? VK_ATTACHMENT_STORE_OP_STORE : VK_ATTACHMENT_STORE_OP_DONT_CARE;
+    // MIG-07: Always store stencil when present so Force Sight post-pass can read it even without bloom/ao.
+    const VkAttachmentStoreOp stencilStore = glConfig.stencilBits ? VK_ATTACHMENT_STORE_OP_STORE : VK_ATTACHMENT_STORE_OP_DONT_CARE;
 
 #ifdef USE_BUFFER_CLEAR
     // With multisampling the resolve target is completely overwritten by the

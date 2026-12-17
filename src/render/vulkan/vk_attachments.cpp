@@ -645,7 +645,8 @@ void vk_create_attachments( void )
         // sceneDepthActive rather than sceneCopyActive: the sampled depth is
         // wanted by ambient occlusion as well, and it wants it without the
         // colour copy beside it.
-        const qboolean copyDepth = vk.sceneDepthActive;
+        const qboolean hasStencil = vk_format_has_stencil( vk.depth_format );
+        const qboolean copyDepth = ( vk.sceneDepthActive || hasStencil ) ? qtrue : qfalse;
         const qboolean transient = ( copyDepth || ( vk.fboActive && vk.bloomActive ) ) ? qfalse : qtrue;
 
         create_depth_attachment( glConfig.vidWidth, glConfig.vidHeight, (VkSampleCountFlagBits)vkSamples,
@@ -655,8 +656,8 @@ void vk_create_attachments( void )
         // is written either way, because a descriptor a pipeline declares has
         // to point at something whether or not the shader ends up reading it.
         create_scene_depth_image(
-            copyDepth ? glConfig.vidWidth : 1,
-            copyDepth ? glConfig.vidHeight : 1,
+            vk.sceneDepthActive ? glConfig.vidWidth : 1,
+            vk.sceneDepthActive ? glConfig.vidHeight : 1,
             &vk.scene_depth_image, &vk.scene_depth_image_view );
 
         // The colour at the same break. Same size rule and the same reason for
@@ -709,6 +710,28 @@ void vk_create_attachments( void )
 
         VK_CHECK( vkCreateImageView( vk.device, &view_desc, NULL, &vk.depth_sample_view ) );
         VK_SET_OBJECT_NAME( vk.depth_sample_view, "depth attachment - sampled view", VK_DEBUG_REPORT_OBJECT_TYPE_IMAGE_VIEW_EXT );
+    }
+
+    // MIG-07: Stencil-only sampled view of depth_image for Force Sight post-pass.
+    if ( vk_format_has_stencil( vk.depth_format ) )
+    {
+        VkImageViewCreateInfo view_desc{};
+        view_desc.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+        view_desc.image = vk.depth_image;
+        view_desc.viewType = VK_IMAGE_VIEW_TYPE_2D;
+        view_desc.format = vk.depth_format;
+        view_desc.components.r = VK_COMPONENT_SWIZZLE_IDENTITY;
+        view_desc.components.g = VK_COMPONENT_SWIZZLE_IDENTITY;
+        view_desc.components.b = VK_COMPONENT_SWIZZLE_IDENTITY;
+        view_desc.components.a = VK_COMPONENT_SWIZZLE_IDENTITY;
+        view_desc.subresourceRange.aspectMask = VK_IMAGE_ASPECT_STENCIL_BIT;
+        view_desc.subresourceRange.baseMipLevel = 0;
+        view_desc.subresourceRange.levelCount = 1;
+        view_desc.subresourceRange.baseArrayLayer = 0;
+        view_desc.subresourceRange.layerCount = 1;
+
+        VK_CHECK( vkCreateImageView( vk.device, &view_desc, NULL, &vk.stencil_sample_view ) );
+        VK_SET_OBJECT_NAME( vk.stencil_sample_view, "depth attachment - stencil sampled view", VK_DEBUG_REPORT_OBJECT_TYPE_IMAGE_VIEW_EXT );
     }
 
     VK_SET_OBJECT_NAME( vk.depth_image, "depth attachment", VK_DEBUG_REPORT_OBJECT_TYPE_IMAGE_EXT );
@@ -869,6 +892,11 @@ void vk_destroy_attachments( void )
     if (vk.depth_sample_view) {
         vkDestroyImageView(vk.device, vk.depth_sample_view, NULL);
         vk.depth_sample_view = VK_NULL_HANDLE;
+    }
+
+    if (vk.stencil_sample_view) {
+        vkDestroyImageView(vk.device, vk.stencil_sample_view, NULL);
+        vk.stencil_sample_view = VK_NULL_HANDLE;
     }
 
     if (vk.depth_image) {

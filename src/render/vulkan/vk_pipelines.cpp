@@ -52,6 +52,7 @@ static df3::vk_pipe::KeyFields vk_def_to_key_fields( const Vk_Pipeline_Def *def 
     f.lineWidth          = static_cast<uint32_t>( def->line_width );
     f.absLight           = def->abs_light ? 1u : 0u;
     f.allowDiscard       = def->allow_discard ? 1u : 0u;
+    f.stencilRef         = static_cast<uint32_t>( def->stencil_ref );
     f.lightFlags         = static_cast<uint32_t>( def->vk_light_flags );
 #ifdef USE_VK_PBR
     f.pbrFlags           = def->vk_pbr_flags;
@@ -154,7 +155,7 @@ void vk_create_descriptor_layout( void )
         uint32_t i, maxSets;
 
         pool_size[0].type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-        pool_size[0].descriptorCount = MAX_DRAWIMAGES + 1 + 1 + 1 + ( VK_NUM_BLUR_PASSES * 4 ) + 1;
+        pool_size[0].descriptorCount = MAX_DRAWIMAGES + 1 + 1 + 1 + ( VK_NUM_BLUR_PASSES * 4 ) + 1 + 1; // +1 MIG-07 stencil_sample_descriptor
 
         // The scene-depth, scene-colour, sky-cube, shadow and AO bindings live on
         // the uniform set (VK_DESC_UNIFORM_SAMPLER_COUNT = 5); binding 12 is a
@@ -789,10 +790,22 @@ static void fill_depth_stencil_state( const Vk_Pipeline_Def *def,
     }
     depth_stencil_state.depthBoundsTestEnable = VK_FALSE;
 
-    // Never. The stencil buffer had exactly one reader in this renderer - the
-    // shadow volumes - and it has none now. The field stays zeroed by the memset
-    // above; naming it here is what says that is deliberate.
-    depth_stencil_state.stencilTestEnable = VK_FALSE;
+    // MIG-07: Single-pass Force Sight stencil tagging (passOp = depthFailOp = REPLACE for X-ray through walls).
+    if ( def->stencil_ref != 0 && !def->depth_only && vk_format_has_stencil( vk.depth_format ) ) {
+        depth_stencil_state.stencilTestEnable = VK_TRUE;
+        VkStencilOpState op{};
+        op.failOp      = VK_STENCIL_OP_KEEP;
+        op.passOp      = VK_STENCIL_OP_REPLACE;
+        op.depthFailOp = VK_STENCIL_OP_REPLACE;
+        op.compareOp   = VK_COMPARE_OP_ALWAYS;
+        op.compareMask = 0xFFu;
+        op.writeMask   = 0xFFu;
+        op.reference   = def->stencil_ref;
+        depth_stencil_state.front = op;
+        depth_stencil_state.back  = op;
+    } else {
+        depth_stencil_state.stencilTestEnable = VK_FALSE;
+    }
     depth_stencil_state.minDepthBounds = 0.0f;
     depth_stencil_state.maxDepthBounds = 1.0f;
 
@@ -1661,6 +1674,16 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
             layout = vk.pipeline_layout_post_process;
             samples = (VkSampleCountFlagBits)vkSamples;
             pipeline_name = "dof composite pipeline";
+            blend = qfalse;
+            alphaBlend = qtrue;
+            break;
+        case 17: // MIG-07: stencil-based Force Sight outline & X-ray aura (color-only pass; reads stencil)
+            pipeline = &vk.forcesight_pipeline;
+            fs_module = vk.shaders.forcesight_fs[ vk.msaaActive ? 1 : 0 ];
+            dynamic_format = vk.color_format;
+            layout = vk.pipeline_layout_post_process;
+            samples = (VkSampleCountFlagBits)vkSamples;
+            pipeline_name = "force sight outline pipeline";
             blend = qfalse;
             alphaBlend = qtrue;
             break;
@@ -2914,6 +2937,10 @@ void vk_update_post_process_pipelines( void )
     // themselves a segfault - see vk_init_descriptors.
     vk_create_post_process_pipeline( 6, glConfig.vidWidth, glConfig.vidHeight ); // depth resolve
 
+    if ( vk.color_image_view ) {
+        vk_create_post_process_pipeline( 17, glConfig.vidWidth, glConfig.vidHeight ); // MIG-07 Force Sight
+    }
+
     vk_create_bloom_pipelines();
 #ifdef VK_PBR_BRDFLUT
     vk_create_brdflut_pipeline();
@@ -2957,6 +2984,11 @@ void vk_destroy_pipelines( qboolean reset )
     if ( vk.depth_resolve_pipeline ) {
         vkDestroyPipeline( vk.device, vk.depth_resolve_pipeline, NULL );
         vk.depth_resolve_pipeline = VK_NULL_HANDLE;
+    }
+
+    if ( vk.forcesight_pipeline != VK_NULL_HANDLE ) {
+        vkDestroyPipeline( vk.device, vk.forcesight_pipeline, NULL );
+        vk.forcesight_pipeline = VK_NULL_HANDLE;
     }
 
     if ( vk.ao_pipeline != VK_NULL_HANDLE ) {

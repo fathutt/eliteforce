@@ -114,12 +114,49 @@ static void vk_begin_scene_composite_pass( VkCommandBuffer cmd )
 	vkCmdBeginRendering( cmd, &info );
 }
 
+// MIG-07: Color-only scene pass (no depth/stencil attachment) so Force Sight
+// can read vk.depth_image's stencil aspect as a sampled texture while blending
+// outlines onto the HDR scene buffer.
+static void vk_begin_scene_color_only_pass( VkCommandBuffer cmd )
+{
+	vk.renderPassIndex = RENDER_PASS_POST_BLEND;
+	vk.renderWidth = glConfig.vidWidth;
+	vk.renderHeight = glConfig.vidHeight;
+	vk.renderScaleX = vk.renderScaleY = 1.0f;
+
+	VkRenderingAttachmentInfo color{};
+	color.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
+	color.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+	color.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+	color.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+
+	if ( vk.msaaActive ) {
+		color.imageView = vk.msaa_image_view;
+		color.resolveMode = VK_RESOLVE_MODE_AVERAGE_BIT;
+		color.resolveImageView = vk.color_image_view;
+		color.resolveImageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+	} else {
+		color.imageView = vk.color_image_view;
+	}
+
+	VkRenderingInfo info{};
+	info.sType = VK_STRUCTURE_TYPE_RENDERING_INFO;
+	info.renderArea.extent.width = (uint32_t)glConfig.vidWidth;
+	info.renderArea.extent.height = (uint32_t)glConfig.vidHeight;
+	info.layerCount = 1;
+	info.colorAttachmentCount = 1;
+	info.pColorAttachments = &color;
+
+	vkCmdBeginRendering( cmd, &info );
+}
+
 enum : uint32_t {
-	kPostDof      = 1u << 0,
-	kPostBloom    = 1u << 1,
-	kPostHdrStats = 1u << 2,
-	kPostMeasure  = 1u << 3,
-	kPostTonemap  = 1u << 4,
+	kPostDof        = 1u << 0,
+	kPostBloom      = 1u << 1,
+	kPostHdrStats   = 1u << 2,
+	kPostMeasure    = 1u << 3,
+	kPostTonemap    = 1u << 4,
+	kPostForceSight = 1u << 5,
 };
 
 // RG-28: Single unified post-process rg::Graph combining DoF (3 passes),
@@ -158,6 +195,7 @@ public:
 
 private:
 	enum PassKindTag : uint8_t {
+		kPassForceSight,
 		kPassDofCoc,
 		kPassDofBokeh,
 		kPassDofComposite,
@@ -190,6 +228,9 @@ private:
 			|| m_colorImg != vk.color_image || m_msaaImg != vk.msaa_image ) {
 			return true;
 		}
+		if ( ( mask & kPostForceSight ) && m_depthImg != vk.depth_image ) {
+			return true;
+		}
 		if ( ( mask & kPostDof ) && ( m_dofCocImg != vk.dof.coc_image || m_dofBokehImg != vk.dof.bokeh_image
 			|| m_sceneDepthImg != vk.scene_depth_image ) ) {
 			return true;
@@ -216,6 +257,17 @@ private:
 		const vkPostProcessGraph *self = ctx->self;
 
 		switch ( ctx->kind ) {
+		case kPassForceSight:
+			vk_gpu_zone_begin( VKZ_POST );
+			vk_begin_scene_color_only_pass( cmd );
+			vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.forcesight_pipeline );
+			vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
+				vk.pipeline_layout_post_process, 0, 1, &vk.stencil_sample_descriptor, 0, NULL );
+			vkCmdDraw( cmd, 4, 1, 0, 0 );
+			vkCmdEndRendering( cmd );
+			vk_gpu_zone_end();
+			break;
+
 		case kPassDofCoc:
 			vk_gpu_zone_begin( VKZ_POST );
 			vk_begin_color_pass( cmd, vk.dof.coc_image_view, vk.dof.width, vk.dof.height, false );
@@ -351,8 +403,16 @@ private:
 			vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.tonemap_pipeline );
 			vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
 				vk.pipeline_layout_post_process, 0, 1, &vk.color_descriptor, 0, NULL );
-			vkCmdPushConstants( cmd, vk.pipeline_layout_post_process,
-				VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( float ), &s_tonemapExposure );
+			{
+				const float tmPush[4] = {
+					s_tonemapExposure,
+					( backEnd.refdef.rdflags & RDF_doLAGoggles ) ? 1.0f : 0.0f,
+					backEnd.refdef.floatTime,
+					0.0f
+				};
+				vkCmdPushConstants( cmd, vk.pipeline_layout_post_process,
+					VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( tmPush ), tmPush );
+			}
 			vkCmdDraw( cmd, 4, 1, 0, 0 );
 			vkCmdEndRendering( cmd );
 			vk_gpu_zone_end();
@@ -364,6 +424,11 @@ private:
 			vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.tonemap_blend_pipeline );
 			vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
 				vk.pipeline_layout_post_process, 0, 1, &vk.tonemap.descriptor, 0, NULL );
+			{
+				const float copyPush[4] = { 1.0f, 0.0f, 0.0f, 0.0f };
+				vkCmdPushConstants( cmd, vk.pipeline_layout_post_process,
+					VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( copyPush ), copyPush );
+			}
 			vkCmdDraw( cmd, 4, 1, 0, 0 );
 			vkCmdEndRendering( cmd );
 			vk_gpu_zone_end();
@@ -383,6 +448,7 @@ private:
 		m_bloomFormat = vk.bloom_format;
 		m_colorImg = vk.color_image;
 		m_msaaImg = vk.msaa_image;
+		m_depthImg = vk.depth_image;
 		m_dofCocImg = vk.dof.coc_image;
 		m_dofBokehImg = vk.dof.bokeh_image;
 		m_sceneDepthImg = vk.scene_depth_image;
@@ -428,6 +494,22 @@ private:
 			hMsaa = g.importTexture( "scene msaa", sceneDesc, attachLayout, colorOut, colorWrite );
 		}
 
+		rg::ResourceHandle hStencil = rg::kInvalidHandle;
+		const VkPipelineStageFlags2 depthStage =
+			VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
+		const VkAccessFlags2 depthRW =
+			VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+		if ( mask & kPostForceSight ) {
+			rg::TextureDesc sDesc{};
+			sDesc.width = m_vidW;
+			sDesc.height = m_vidH;
+			sDesc.format = vk.depth_format;
+			sDesc.usage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+			hStencil = g.importTexture( "scene depth stencil", sDesc,
+				VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
+				depthStage, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT );
+		}
+
 		rg::ResourceHandle hDepth = rg::kInvalidHandle;
 		rg::ResourceHandle hDofCoc = rg::kInvalidHandle;
 		rg::ResourceHandle hDofBokeh = rg::kInvalidHandle;
@@ -442,12 +524,27 @@ private:
 		rg::PassHandle passes[kMaxPostPasses];
 		uint32_t pCount = 0;
 
-		auto writeScene = [&]( rg::PassHandle p ) {
+		auto writeSceneColorOnly = [&]( rg::PassHandle p ) {
 			g.write( p, hScene, colorOut, colorRW, attachLayout );
 			if ( m_msaa ) {
 				g.write( p, hMsaa, colorOut, colorRW, attachLayout );
 			}
 		};
+
+		auto writeScene = [&]( rg::PassHandle p ) {
+			writeSceneColorOnly( p );
+			if ( hStencil != rg::kInvalidHandle ) {
+				g.write( p, hStencil, depthStage, depthRW, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL );
+			}
+		};
+
+		// 0. Force Sight stencil outline & X-ray aura (MIG-07): runs before DoF/Bloom/Tonemap.
+		if ( mask & kPostForceSight ) {
+			passes[pCount] = g.addPass( "force sight" );
+			g.read( passes[pCount], hStencil, fragment, sampled, VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL );
+			writeSceneColorOnly( passes[pCount] );
+			m_ctx[pCount++] = PassCtx{ this, kPassForceSight, 0, 0, 0 };
+		}
 
 		// 1. Depth of Field (FX-03): CoC -> bokeh -> composite onto scene
 		if ( mask & kPostDof ) {
@@ -575,6 +672,9 @@ private:
 		if ( m_msaa ) {
 			g.exportTexture( hMsaa, colorOut, colorRW, attachLayout );
 		}
+		if ( hStencil != rg::kInvalidHandle ) {
+			g.exportTexture( hStencil, depthStage, depthRW, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL );
+		}
 
 		if ( !g.compile() ) {
 			CL_RefPrintf( PRINT_WARNING, "post-process: render graph did not compile: %s\n", g.lastError().c_str() );
@@ -585,6 +685,9 @@ private:
 		m_exec.bindImage( hScene, m_colorImg, VK_IMAGE_ASPECT_COLOR_BIT );
 		if ( m_msaa ) {
 			m_exec.bindImage( hMsaa, m_msaaImg, VK_IMAGE_ASPECT_COLOR_BIT );
+		}
+		if ( hStencil != rg::kInvalidHandle ) {
+			m_exec.bindImage( hStencil, m_depthImg, VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT );
 		}
 		if ( hDepth != rg::kInvalidHandle ) {
 			m_exec.bindImage( hDepth, m_sceneDepthImg, VK_IMAGE_ASPECT_COLOR_BIT );
@@ -621,6 +724,7 @@ private:
 	VkFormat		m_bloomFormat = VK_FORMAT_UNDEFINED;
 	VkImage			m_colorImg = VK_NULL_HANDLE;
 	VkImage			m_msaaImg = VK_NULL_HANDLE;
+	VkImage			m_depthImg = VK_NULL_HANDLE;
 	VkImage			m_dofCocImg = VK_NULL_HANDLE;
 	VkImage			m_dofBokehImg = VK_NULL_HANDLE;
 	VkImage			m_sceneDepthImg = VK_NULL_HANDLE;
@@ -1216,6 +1320,13 @@ qboolean vk_run_post_process( qboolean reopenFor2D )
 
 	uint32_t mask = 0u;
 
+	if ( !backEnd.doneForceSight && ( backEnd.refdef.rdflags & RDF_ForceSightOn )
+		&& backEnd.hasForceSight && vk.stencil_sample_view != VK_NULL_HANDLE
+		&& vk.stencil_sample_descriptor != VK_NULL_HANDLE
+		&& vk.forcesight_pipeline != VK_NULL_HANDLE ) {
+		mask |= kPostForceSight;
+	}
+
 	if ( !backEnd.doneDof && r_dof && r_dof->integer && vk.dofActive && backEnd.softParticlesReady
 		&& backEnd.refdef.dofEnable && backEnd.refdef.dofMaxBlur > 0.05f
 		&& vk.dof_coc_pipeline != VK_NULL_HANDLE && vk.dof_bokeh_pipeline != VK_NULL_HANDLE
@@ -1248,11 +1359,15 @@ qboolean vk_run_post_process( qboolean reopenFor2D )
 		mask |= kPostHdrStats;
 	}
 
-	if ( vk.tonemapActive && r_toneMap->integer != 0 && !backEnd.doneTonemap ) {
-		if ( r_autoExposure->integer && vk.tonemap.lum_image != VK_NULL_HANDLE ) {
+	const qboolean wantTonemap = ( r_toneMap->integer != 0 ) ? qtrue : qfalse;
+	const qboolean wantLAGoggles = ( backEnd.refdef.rdflags & RDF_doLAGoggles ) ? qtrue : qfalse;
+	if ( vk.tonemapActive && ( wantTonemap || wantLAGoggles ) && !backEnd.doneTonemap ) {
+		if ( wantTonemap && r_autoExposure->integer && vk.tonemap.lum_image != VK_NULL_HANDLE ) {
 			mask |= kPostMeasure;
 		}
-		s_tonemapExposure = vk.tonemap.exposure * (float)( 1 << tr.overbrightBits );
+		s_tonemapExposure = wantTonemap
+			? ( vk.tonemap.exposure * (float)( 1 << tr.overbrightBits ) )
+			: 1.0f;
 		mask |= kPostTonemap;
 	}
 
@@ -1263,6 +1378,9 @@ qboolean vk_run_post_process( qboolean reopenFor2D )
 	vk_end_render_pass();
 
 	if ( s_postGraph.run( mask, vk.cmd->command_buffer ) ) {
+		if ( mask & kPostForceSight ) {
+			backEnd.doneForceSight = qtrue;
+		}
 		if ( mask & kPostDof ) {
 			backEnd.doneDof = qtrue;
 		}
@@ -1274,7 +1392,9 @@ qboolean vk_run_post_process( qboolean reopenFor2D )
 			vk.tonemap.stats_pending[vk.cmd_index] = qtrue;
 		}
 		if ( mask & kPostTonemap ) {
-			backEnd.doneOverbright = qtrue;
+			if ( wantTonemap ) {
+				backEnd.doneOverbright = qtrue;
+			}
 			backEnd.doneTonemap = qtrue;
 		}
 	}

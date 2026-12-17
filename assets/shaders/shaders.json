@@ -90,6 +90,11 @@
       "name": "depth_resolve_{depthms}",
       "slot": "depth_resolve_fs[{depthms.index}]" },
 
+    { "source": "forcesight.tmpl", "stage": "frag",
+      "product": ["depthms"],
+      "name": "forcesight_{depthms}",
+      "slot": "forcesight_fs[{depthms.index}]" },
+
     { "name": "liquid_vert", "source": "liquid.tmpl",      "stage": "vert", "defines": [], "slot": "liquid_vs" },
     { "name": "liquid_frag", "source": "liquid_frag.tmpl", "stage": "frag", "defines": [], "slot": "liquid_fs" },
 

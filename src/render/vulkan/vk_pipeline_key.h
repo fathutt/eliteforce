@@ -64,6 +64,7 @@ struct KeyFields
 	uint32_t allowDiscard = 0;
 	uint32_t lightFlags = 0;
 	uint32_t pbrFlags = 0;
+	uint32_t stencilRef = 0;
 };
 
 // GLS_* bit constants used for dynamic state masking (mirrors tr_local.h).
@@ -131,7 +132,8 @@ inline Key PackLogicalKey( const KeyFields &f ) noexcept
 		| (static_cast<uint64_t>(f.vboInstanced ? 1u : 0u) << 62);
 
 	k.hi = static_cast<uint64_t>(f.surfaceSpriteFlags)
-		| (static_cast<uint64_t>(f.pbrFlags & 0xFFFFu) << 32);
+		| (static_cast<uint64_t>(f.pbrFlags & 0xFFFFu) << 32)
+		| (static_cast<uint64_t>(f.stencilRef & 0x07u) << 52);
 	return k;
 }
 
@@ -162,7 +164,8 @@ inline Key PackPsoKey( const KeyFields &f, uint32_t renderPassIndex, bool msaaAc
 
 	k.hi = static_cast<uint64_t>(f.surfaceSpriteFlags)
 		| (static_cast<uint64_t>(f.pbrFlags & 0xFFFFu) << 32)
-		| (static_cast<uint64_t>(renderPassIndex & 0x0Fu) << 48);
+		| (static_cast<uint64_t>(renderPassIndex & 0x0Fu) << 48)
+		| (static_cast<uint64_t>(f.stencilRef & 0x07u) << 52);
 	return k;
 }
 

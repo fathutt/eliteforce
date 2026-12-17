@@ -35,7 +35,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 extern void CG_AddSaberBlade( centity_t *cent, centity_t *scent, refEntity_t *saber, int renderfx, int modelIndex, vec3_t origin, vec3_t angles);
 extern void CG_CheckSaberInWater( centity_t *cent, centity_t *scent, int saberNum, int modelIndex, vec3_t origin, vec3_t angles );
 extern void CG_ForcePushBlur( const vec3_t org, qboolean darkSide = qfalse );
-extern void CG_AddForceSightShell( refEntity_t *ent, centity_t *cent );
+extern void CG_ApplyForceSight( refEntity_t *ent, centity_t *cent );
 extern qboolean CG_PlayerCanSeeCent( centity_t *cent );
 extern cvar_t	*debug_subdivision;
 
@@ -746,6 +746,21 @@ Ghoul2 Insert End
 	{//FIXME: if I'm a rather large model, this will look kind of stupid...
 		CG_ForcePushBlur( cent->lerpOrigin );
 	}
+	// MIG-07: tag Force Sight stencil ID on the base entity before submitting.
+	if ((cg.snap->ps.forcePowersActive & (1 << FP_SEE))
+		&& cg.snap->ps.clientNum != cent->currentState.number
+		&& CG_PlayerCanSeeCent( cent ) )
+	{//so player can see dark missiles/explosives
+		if ( s1->weapon == WP_THERMAL
+			|| s1->weapon == WP_DET_PACK
+			|| s1->weapon == WP_TRIP_MINE
+			|| (cent->gent&&cent->gent->e_UseFunc==useF_ammo_power_converter_use)
+			|| (cent->gent&&cent->gent->e_UseFunc==useF_shield_power_converter_use)
+			|| (s1->eFlags&EF_FORCE_VISIBLE) )
+		{
+			CG_ApplyForceSight( &ent, cent );
+		}
+	}
 	CG_AddRefEntWithTransportEffect( cent, &ent );
 
 	if ( cent->gent->health <= 0
@@ -858,22 +873,6 @@ Ghoul2 Insert End
 					cgi_R_AddRefEntityToScene( &ent );
 				}
 			}
-		}
-	}
-
-	//draw force sight shell around it, too
-	if ((cg.snap->ps.forcePowersActive & (1 << FP_SEE))
-		&& cg.snap->ps.clientNum != cent->currentState.number
-		&& CG_PlayerCanSeeCent( cent ) )
-	{//so player can see dark missiles/explosives
-		if ( s1->weapon == WP_THERMAL
-			|| s1->weapon == WP_DET_PACK
-			|| s1->weapon == WP_TRIP_MINE
-			|| (cent->gent&&cent->gent->e_UseFunc==useF_ammo_power_converter_use)
-			|| (cent->gent&&cent->gent->e_UseFunc==useF_shield_power_converter_use)
-			|| (s1->eFlags&EF_FORCE_VISIBLE) )
-		{//really, we only need to do this for things like thermals, detpacks and tripmines, no?
-			CG_AddForceSightShell( &ent, cent );
 		}
 	}
 }
@@ -1096,15 +1095,15 @@ Ghoul2 Insert End
 //		ent.nonNormalizedAxes = qtrue;
 //	}
 
-	// add to refresh list
-	cgi_R_AddRefEntityToScene(&ent);
-
 	if ((cg.snap->ps.forcePowersActive & (1 << FP_SEE))
 		&& cg.snap->ps.clientNum != cent->currentState.number
 		&& CG_PlayerCanSeeCent( cent ) )
 	{
-		CG_AddForceSightShell( &ent, cent );
+		CG_ApplyForceSight( &ent, cent );
 	}
+
+	// add to refresh list
+	cgi_R_AddRefEntityToScene(&ent);
 
 	if ( item->giType == IT_WEAPON
 		&& item->giTag == WP_SABER
@@ -1345,9 +1344,6 @@ Ghoul2 Insert End
 		AnglesToAxis( cent->lerpAngles, ent.axis );
 	}
 
-	// add to refresh list, possibly with quad glow
-	CG_AddRefEntityWithPowerups( &ent, s1->powerups, NULL );
-
 	if ((cg.snap->ps.forcePowersActive & (1 << FP_SEE))
 		&& cg.snap->ps.clientNum != cent->currentState.number
 		&& CG_PlayerCanSeeCent( cent ) )
@@ -1356,10 +1352,13 @@ Ghoul2 Insert End
 			|| s1->weapon == WP_DET_PACK
 			|| s1->weapon == WP_TRIP_MINE
 			|| (s1->eFlags&EF_FORCE_VISIBLE) )
-		{//really, we only need to do this for things like thermals, detpacks and tripmines, no?
-			CG_AddForceSightShell( &ent, cent );
+		{
+			CG_ApplyForceSight( &ent, cent );
 		}
 	}
+
+	// add to refresh list, possibly with quad glow
+	CG_AddRefEntityWithPowerups( &ent, s1->powerups, NULL );
 }
 
 /*
@@ -1455,15 +1454,15 @@ Ghoul2 Insert End
 	ent.skinNum = 0;
 	CG_SetPropAnimFrame( cent, s1, ent );
 
-	// add to refresh list
-	CG_AddRefEntWithTransportEffect( cent, &ent );
-
 	if ((cg.snap->ps.forcePowersActive & (1 << FP_SEE))
 		&& cg.snap->ps.clientNum != cent->currentState.number
 		&& (s1->eFlags&EF_FORCE_VISIBLE) )
 	{//so player can see func_breakables
-		CG_AddForceSightShell( &ent, cent );
+		CG_ApplyForceSight( &ent, cent );
 	}
+
+	// add to refresh list
+	CG_AddRefEntWithTransportEffect( cent, &ent );
 }
 
 /*

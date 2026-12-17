@@ -16,8 +16,12 @@ layout(constant_id = 11) const int toneMap = 0;
 // A push constant and not a specialization constant, because once the exposure
 // is worked out from the frame it changes every frame, and a specialization
 // constant is baked into the pipeline it was compiled for.
+// MIG-07: laGoggles (> 0.5) applies LA Goggles amber night-vision post-tint.
 layout(push_constant) uniform Push {
 	float exposure;
+	float laGoggles;
+	float laTime;
+	float pad0;
 } push;
 
 // Turning light into a picture.
@@ -107,6 +111,23 @@ void main() {
 	}
 	else if ( toneMap == 2 ) {
 		base = toneMapPBRNeutral( base * push.exposure );
+	}
+
+	// MIG-07: LA Goggles post-process amber night-vision grade (runs before 2D HUD).
+	// Idempotent with the LA amber fog ratio (1.000, 0.560, 0.093) so lit amber
+	// strips keep exact red/green/blue attenuation while cool/dark areas lift into
+	// readable night vision without double-tinting.
+	if ( push.laGoggles > 0.5 ) {
+		float luma = dot( base, vec3( 0.2126, 0.7152, 0.0722 ) );
+		float energy = max( base.r, max( luma, max( base.g, base.b ) * 0.65 ) );
+		float darkLift = 0.06 * smoothstep( 0.25, 0.0, energy );
+		float rOut = clamp( energy + darkLift, 0.0, 1.0 );
+		float flicker = 0.012 * sin( push.laTime * 19.0 );
+		base = vec3(
+			rOut,
+			min( base.g + darkLift * 0.56, rOut * ( 0.560 + flicker ) ),
+			min( base.b + darkLift * 0.093, rOut * 0.093 )
+		);
 	}
 
 	out_color = vec4( base, 1.0 );

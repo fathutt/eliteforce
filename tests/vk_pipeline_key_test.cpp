@@ -104,6 +104,16 @@ void TestPsoKeyMergesDynamicStates()
 	nonInst.vboStatic = 1;
 	EXPECT( df3::vk_pipe::PackLogicalKey( instanced ) != df3::vk_pipe::PackLogicalKey( nonInst ) );
 	EXPECT( df3::vk_pipe::PackPsoKey( instanced, 0, true ) != df3::vk_pipe::PackPsoKey( nonInst, 0, true ) );
+
+	// Force Sight stencilRef (MIG-07) -> DIFFERENT logical and static PSO keys
+	df3::vk_pipe::KeyFields fs1 = base;
+	fs1.stencilRef = 1;
+	df3::vk_pipe::KeyFields fs2 = base;
+	fs2.stencilRef = 2;
+	EXPECT( df3::vk_pipe::PackLogicalKey( fs1 ) != df3::vk_pipe::PackLogicalKey( base ) );
+	EXPECT( df3::vk_pipe::PackLogicalKey( fs1 ) != df3::vk_pipe::PackLogicalKey( fs2 ) );
+	EXPECT( df3::vk_pipe::PackPsoKey( fs1, 0, false ) != df3::vk_pipe::PackPsoKey( base, 0, false ) );
+	EXPECT( df3::vk_pipe::PackPsoKey( fs1, 0, false ) != df3::vk_pipe::PackPsoKey( fs2, 0, false ) );
 }
 
 void TestMsaaDiscardModePreservedInPsoKey()

@@ -1079,7 +1079,8 @@ window_t WIN_Init( const windowDesc_t *windowDesc, glconfig_t *glConfig )
 	// re-deriving why it went. Every branch that reads glConfig.stencilBits is
 	// already written for nought - see get_depth_format, vk_attachments and
 	// vk_frame - and this is the first build in which any of them runs.
-	r_stencilbits		= Cvar_Get( "r_stencilbits",		"0",		CVAR_ARCHIVE_ND|CVAR_LATCH ,
+	// MIG-07: Default 8-bit stencil enabled for single-pass Force Sight outlines.
+	r_stencilbits		= Cvar_Get( "r_stencilbits",		"8",		CVAR_ARCHIVE_ND|CVAR_LATCH ,
 		"stencil bits asked for; non-zero makes the depth attachment carry stencil" );
 	r_depthbits			= Cvar_Get( "r_depthbits",			"0",		CVAR_ARCHIVE_ND|CVAR_LATCH ,
 		"depth buffer bits: 16 asks for D16, anything else gives D24" );

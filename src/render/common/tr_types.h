@@ -75,6 +75,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #define	RF_DISTORTION	   0x400000	//area distortion effect -rww
 
 #define RF_FORCE_ENT_ALPHA	0x800000 // override shader alpha settings
+#define RF_FORCE_SIGHT	   0x1000000 // MIG-07: write Force Sight stencil ID (1..4) in main pass
 
 // refdef flags
 #define RDF_NOWORLDMODEL	1		// used for player configuration screen
@@ -170,6 +171,7 @@ typedef struct {
 
 	// misc
 	byte		shaderRGBA[4];		// colors used by colorSrc=vertex shaders
+	byte		forceSightColor;	// MIG-07: stencil ID 1..4 when RF_FORCE_SIGHT is set
 	float		shaderTexCoord[2];	// texture coordinates used by tcMod=vertex modifiers
 	float		shaderTime;			// subtracted from refdef time to control effect start times
 

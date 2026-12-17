@@ -1,0 +1,74 @@
+#version 450
+
+// MIG-07: Single-pass Force Sight stencil outline & subtle X-ray aura.
+// Reads the unsigned stencil aspect of vk.depth_image (values 1..4 written by
+// RF_FORCE_SIGHT entities during the main pass with passOp = depthFailOp = REPLACE).
+#ifdef USE_MSAA
+layout(set = 0, binding = 0) uniform usampler2DMS stencil_texture;
+#else
+layout(set = 0, binding = 0) uniform usampler2D stencil_texture;
+#endif
+
+layout(location = 0) in vec2 frag_tex_coord;
+layout(location = 0) out vec4 out_color;
+
+uint fetchStencil( ivec2 p, ivec2 maxCoord ) {
+	ivec2 c = clamp( p, ivec2( 0 ), maxCoord );
+#ifdef USE_MSAA
+	return texelFetch( stencil_texture, c, 0 ).r;
+#else
+	return texelFetch( stencil_texture, c, 0 ).r;
+#endif
+}
+
+vec3 forceSightColor( uint code ) {
+	if ( code == 1u ) return vec3( 0.15, 0.45, 1.00 ); // EF_FORCE_VISIBLE / scripted (blue)
+	if ( code == 2u ) return vec3( 1.00, 0.18, 0.12 ); // TEAM_ENEMY / hostile (red)
+	if ( code == 3u ) return vec3( 0.18, 1.00, 0.30 ); // TEAM_PLAYER / ally (green)
+	return vec3( 1.00, 0.90, 0.20 );                   // neutral / item (yellow)
+}
+
+void main() {
+#ifdef USE_MSAA
+	ivec2 sz = textureSize( stencil_texture );
+#else
+	ivec2 sz = textureSize( stencil_texture, 0 );
+#endif
+	ivec2 maxCoord = max( sz - ivec2( 1 ), ivec2( 0 ) );
+	ivec2 px = ivec2( gl_FragCoord.xy );
+
+	uint center = fetchStencil( px, maxCoord );
+
+	// 8-neighbor ring at radius 2px + 4-neighbor ring at radius 1px for crisp outline.
+	const ivec2 ring[12] = ivec2[12](
+		ivec2(  1,  0 ), ivec2( -1,  0 ), ivec2(  0,  1 ), ivec2(  0, -1 ),
+		ivec2(  2,  0 ), ivec2( -2,  0 ), ivec2(  0,  2 ), ivec2(  0, -2 ),
+		ivec2(  2,  2 ), ivec2( -2,  2 ), ivec2(  2, -2 ), ivec2( -2, -2 )
+	);
+
+	uint maxNeighbor = 0u;
+	bool innerEdge = false;
+	for ( int i = 0; i < 12; ++i ) {
+		uint n = fetchStencil( px + ring[i], maxCoord );
+		if ( n > maxNeighbor ) {
+			maxNeighbor = n;
+		}
+		if ( center != 0u && n != center ) {
+			innerEdge = true;
+		}
+	}
+
+	if ( center == 0u ) {
+		if ( maxNeighbor == 0u ) {
+			discard;
+		}
+		// Outer outline halo in team/visibility colour.
+		out_color = vec4( forceSightColor( maxNeighbor ) * 1.35, 0.90 );
+		return;
+	}
+
+	// Inside silhouette: subtle X-ray aura fill, stronger along inner rim.
+	vec3 col = forceSightColor( center );
+	float alpha = innerEdge ? 0.55 : 0.20;
+	out_color = vec4( col, alpha );
+}

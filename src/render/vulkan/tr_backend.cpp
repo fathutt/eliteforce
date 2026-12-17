@@ -2012,6 +2012,7 @@ const void	*RB_DrawSurfs( const void *data ) {
 	backEnd.viewParms = cmd->viewParms;
 
 	backEnd.hasRefractionSurfaces = qfalse;
+	backEnd.hasForceSight = qfalse;
 
 #ifdef USE_VBO
 	VBO_UnBind();
@@ -2240,6 +2241,7 @@ const void	*RB_SwapBuffers( const void *data ) {
 	backEnd.doneSurfaces = qfalse;
 	backEnd.doneBloom = qfalse;
 	backEnd.doneDof = qfalse;
+	backEnd.doneForceSight = qfalse;
 	backEnd.doneTonemap = qfalse;
 	backEnd.doneHdrStats = qfalse;
 	backEnd.doneOverbright = qfalse;

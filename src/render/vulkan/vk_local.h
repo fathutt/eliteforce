@@ -663,6 +663,7 @@ typedef struct {
 	int line_width;
 	int abs_light;
 	int allow_discard;
+	uint8_t stencil_ref; // MIG-07: 1..4 writes Force Sight stencil ID in main pass
 
 	int						vk_light_flags;
 
@@ -1058,6 +1059,8 @@ typedef struct {
 	// format has one, and a view with two aspects cannot be a sampled image.
 	VkImageView		depth_sample_view;
 	VkDescriptorSet	depth_sample_descriptor;
+	VkImageView		stencil_sample_view;       // MIG-07: stencil-only view of depth_image
+	VkDescriptorSet	stencil_sample_descriptor; // MIG-07: sampled by forcesight post-pass
 
 	// And the RESOLVED depth, which is a different image and a different
 	// question. depth_sample_descriptor points at the depth ATTACHMENT and is
@@ -1386,6 +1389,7 @@ typedef struct {
 
 	VkPipeline gamma_pipeline;
 	VkPipeline depth_resolve_pipeline;
+	VkPipeline forcesight_pipeline; // MIG-07: stencil-based Force Sight outline/aura
 	// Two pipelines, one shader module. The first carries the curve and writes
 	// the scene out to vk.tonemap.image; the second is the same module with the
 	// curve switched off, copying it back into the frame.
@@ -1513,6 +1517,7 @@ typedef struct {
 		VkShaderModule refraction_vs[3];
 		VkShaderModule refraction_fs;
 		VkShaderModule depth_resolve_fs[2];	// [0] single-sample, [1] multisampled
+		VkShaderModule forcesight_fs[2];	// MIG-07: [0] single-sample, [1] multisampled
 		VkShaderModule liquid_vs;
 		VkShaderModule liquid_fs;
 	} shaders;

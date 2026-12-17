@@ -1,10 +1,11 @@
 ---
 id: "MIG-07"
 title: "Перевести Force Sight на stencil-обводку и LA Goggles на пост-тинт"
-status: pending
+status: completed
 effort: s
 tags: ["mig", "миграция"]
 phase: "m06-fx-atmo"
+completed_at: 2026-12-17
 ---
 
 ## Задача
@@ -20,3 +21,4 @@ phase: "m06-fx-atmo"
 - РЕВЬЮ 23.09, ПРИНЯТО ВЛАДЕЛЬЦЕМ 24.09: вердикт «актуальна», уверенность средняя. ОСНОВАНИЕ: Живо: CG_AddForceSightShell — второй проход геометрии с RF_NODEPTH, LA Goggles через cgi_R_LAGoggles; stencil-обводки в рендерере нет.
 - 08.12 (СЛОВО ВЛАДЕЛЬЦА 08.12: ревью L-задач): переоценено с L до S по фактическому объёму кода (~60 LOC + готовый RE_LAGoggles).
 - 08.12 (СЛОВО ВЛАДЕЛЬЦА 08.12 (ревью M-задач)): снят блокер MIG-15 (RE_LAGoggles уже в tr_public.h + 1 флаг RF_FORCE_SIGHT).
+- 17.12: Force Sight переведён на однопроходный stencil outline/X-ray post-pass (r_stencilbits 8, RF_FORCE_SIGHT, forcesight.tmpl, vkPostProcessGraph), дублирующие CG_AddForceSightShell вызовы удалены; LA Goggles получили post-process amber grade в tonemap.frag.

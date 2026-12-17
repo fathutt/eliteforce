@@ -4474,101 +4474,73 @@ qboolean CG_PlayerCanSeeCent( centity_t *cent )
 
 /*
 ===============
-CG_AddForceSightShell
+CG_ApplyForceSight
 
-Adds the special effect
+MIG-07: Tags an entity for single-pass Force Sight stencil outline/X-ray
+instead of submitting a duplicate AddRefEntityToScene pass.
 ===============
 */
 extern void CG_AddHealthBarEnt( int entNum );
-void CG_AddForceSightShell( refEntity_t *ent, centity_t *cent )
+void CG_ApplyForceSight( refEntity_t *ent, centity_t *cent )
 {
-	ent->customShader = cgs.media.forceShell;
-	ent->renderfx &= ~RF_RGB_TINT;
-	// See through walls.
-	ent->renderfx |= (RF_MORELIGHT|RF_NODEPTH);
+	ent->renderfx |= RF_FORCE_SIGHT;
 
 	if ( (cent->currentState.eFlags&EF_FORCE_VISIBLE)
 		|| (cent->currentState.eType == ET_PLAYER && cent->gent && cent->gent->message) )
 	{
-		ent->shaderRGBA[0] = 0;
-		ent->shaderRGBA[1] = 0;
-		ent->shaderRGBA[2] = 255;
-		ent->shaderRGBA[3] = 254;
-
-		cgi_R_AddRefEntityToScene( ent );
+		ent->forceSightColor = 1; // blue
 		return;
 	}
 
-	ent->shaderRGBA[0] = 255;
-	ent->shaderRGBA[1] = 255;
-	ent->shaderRGBA[2] = 0;
+	ent->forceSightColor = 4; // yellow (neutral/default)
 
-	//if ( g_entities[0].client->ps.forcePowerLevel[FP_SEE] > FORCE_LEVEL_2 )
-	//{TEST: level 3 identifies friend or foe with color
-		team_t team = TEAM_NEUTRAL;
+	team_t team = TEAM_NEUTRAL;
+	if ( cent->gent && cent->gent->client )
+	{
+		team = cent->gent->client->playerTeam;
+	}
+	else if ( cent->gent && cent->gent->owner )
+	{
+		if ( cent->gent->owner->client )
+		{
+			team = cent->gent->owner->client->playerTeam;
+		}
+		else
+		{
+			team = cent->gent->owner->noDamageTeam;
+		}
+	}
+	switch ( team )
+	{
+	case TEAM_ENEMY:
+		ent->forceSightColor = 2; // red
+		break;
+	case TEAM_PLAYER:
+		ent->forceSightColor = 3; // green
+		break;
+	case TEAM_FREE:
 		if ( cent->gent && cent->gent->client )
 		{
-			team = cent->gent->client->playerTeam;
-		}
-		else if ( cent->gent && cent->gent->owner )
-		{
-			if ( cent->gent->owner->client )
+			if ( cent->gent->client->NPC_class == CLASS_TUSKEN
+				|| cent->gent->client->NPC_class == CLASS_RANCOR
+				|| cent->gent->client->NPC_class == CLASS_WAMPA
+				|| cent->gent->client->NPC_class == CLASS_SAND_CREATURE )
 			{
-				team = cent->gent->owner->client->playerTeam;
-			}
-			else
-			{
-				team = cent->gent->owner->noDamageTeam;
+				ent->forceSightColor = 2; // red
 			}
 		}
-		switch ( team )
-		{
-		case TEAM_ENEMY:
-			ent->shaderRGBA[0] = 255;
-			ent->shaderRGBA[1] = 0;
-			ent->shaderRGBA[2] = 0;
-			break;
-		case TEAM_PLAYER:
-			ent->shaderRGBA[0] = 0;
-			ent->shaderRGBA[1] = 255;
-			ent->shaderRGBA[2] = 0;
-			break;
-		case TEAM_FREE:
-			if ( cent->gent && cent->gent->client )
-			{
-				if ( cent->gent->client->NPC_class == CLASS_TUSKEN
-					|| cent->gent->client->NPC_class == CLASS_RANCOR
-					|| cent->gent->client->NPC_class == CLASS_WAMPA
-					|| cent->gent->client->NPC_class == CLASS_SAND_CREATURE )
-				{
-					ent->shaderRGBA[0] = 255;
-					ent->shaderRGBA[1] = 0;
-					ent->shaderRGBA[2] = 0;
-				}
-			}
-			break;
-		default:
-			break;
-		}
+		break;
+	default:
+		break;
+	}
 
 	if ( g_entities[0].client->ps.forcePowerLevel[FP_SEE] > FORCE_LEVEL_2 )
-	{//TEST: level 3 also displays health
+	{
 		if ( cent->gent && cent->gent->health > 0 && cent->gent->max_health > 0 )
-		{//draw a health bar over them
+		{
 			CG_AddHealthBarEnt( cent->currentState.clientNum );
 		}
 	}
-
-	/*
-	if ( g_entities[0].client->ps.forcePowerLevel[FP_SEE] < FORCE_LEVEL_2 )
-	{ //only level 2+ can see players through walls
-		ent->renderfx &= ~RF_NODEPTH;
-	}
-	*/
-
-	//FIXME: make it darker or more translucent the further away it is?
-
-	cgi_R_AddRefEntityToScene( ent );
 }
 
 /*
@@ -4617,6 +4589,19 @@ void CG_AddRefEntityWithPowerups( refEntity_t *ent, int powerups, centity_t *cen
 		ent->shaderRGBA[1] = gent->client->renderInfo.customRGBA[1];
 		ent->shaderRGBA[2] = gent->client->renderInfo.customRGBA[2];
 		ent->shaderRGBA[3] = gent->client->renderInfo.customRGBA[3];
+	}
+
+	// MIG-07: tag Force Sight stencil outline before the single base entity add.
+	if ((cg.snap->ps.forcePowersActive & (1 << FP_SEE))
+		&& cg.snap->ps.clientNum != cent->currentState.number
+		&& (cent->currentState.eFlags&EF_FORCE_VISIBLE
+			|| ((cent->gent->health > 0 || cent->gent->message )
+			&& cent->currentState.eType == ET_PLAYER
+			&& CG_PlayerCanSeeCent( cent ))
+			)
+		)
+	{
+		CG_ApplyForceSight( ent, cent );
 	}
 
 	// If certain states are active, we don't want to add in the regular body
@@ -5030,18 +5015,6 @@ void CG_AddRefEntityWithPowerups( refEntity_t *ent, int powerups, centity_t *cen
 		}
 
 		cgi_R_AddRefEntityToScene( ent );
-	}
-
-	if ((cg.snap->ps.forcePowersActive & (1 << FP_SEE))
-		&& cg.snap->ps.clientNum != cent->currentState.number
-		&& (cent->currentState.eFlags&EF_FORCE_VISIBLE
-			|| ((cent->gent->health > 0 || cent->gent->message )
-			&& cent->currentState.eType == ET_PLAYER//other things handle this in their own render funcs
-			&& CG_PlayerCanSeeCent( cent ))
-			)
-		)
-	{//force sight draws auras around living things
-		CG_AddForceSightShell( ent, cent );
 	}
 
 	//temp stuff for drain
