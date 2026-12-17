@@ -308,6 +308,12 @@ int SG_Read			(unsigned int chid, void *pvAddress, int iLength, void **ppvAddres
 int SG_ReadOptional	(unsigned int chid, void *pvAddress, int iLength, void **ppvAddressPtr = NULL);
 void SG_Shutdown();
 void SG_TestSave(void);
+
+// ARC-87: Opaque inter-level player transition blob owned by game code.
+void SV_ClearPlayerTransitionBlob( void );
+void SV_SetPlayerTransitionBlob( const void *data, int size );
+int  SV_GetPlayerTransitionBlob( void *outBuf, int maxSize );
+const void *SV_GetPlayerTransitionBlobPtr( int *outSize );
 //
 // note that this version number does not mean that a savegame with the same version can necessarily be loaded,
 //	since anyone can change any loadsave-affecting structure somewhere in a header and change a chunk size.

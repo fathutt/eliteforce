@@ -25,6 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "cgame/cg_media.h"
 #include "sim/objectives.h"
+#include "sim/g_campaign_state.h"
 
 
 // For printing objectives
@@ -389,46 +390,16 @@ static void CG_DrawLoadForcePowers( int forceBits )
 // Get the player weapons and force power info
 static void CG_GetLoadScreenInfo(int *weaponBits,int *forceBits)
 {
-	char	s[MAX_STRING_CHARS];
-	int		iDummy,i;
-	float	fDummy;
-	const char	*var;
-
-	gi.Cvar_VariableStringBuffer( sCVARNAME_PLAYERSAVE, s, sizeof(s) );
-
-	// Get player weapons and force powers known
-	if (s[0])
+	df3CampaignPlayerState_t state;
+	if ( !G_LoadPlayerTransition( state ) )
 	{
-	//				|general info				  |-force powers
-		sscanf( s, "%i %i %i %i %i %i %i %f %f %f %i %i",
-				&iDummy,	//	&client->ps.stats[STAT_HEALTH],
-				&iDummy,	//	&client->ps.stats[STAT_ARMOR],
-				&*weaponBits,//	&client->ps.stats[STAT_WEAPONS],
-				&iDummy,	//	&client->ps.stats[STAT_ITEMS],
-				&iDummy,	//	&client->ps.weapon,
-				&iDummy,	//	&client->ps.weaponstate,
-				&iDummy,	//	&client->ps.batteryCharge,
-				&fDummy,	//	&client->ps.viewangles[0],
-				&fDummy,	//	&client->ps.viewangles[1],
-				&fDummy,	//	&client->ps.viewangles[2],
-							//force power data
-				&*forceBits,	//	&client->ps.forcePowersKnown,
-				&iDummy		//	&client->ps.forcePower,
-
-				);
+		return;
 	}
-
-	// the new JK2 stuff - force powers, etc...
-	//
-	gi.Cvar_VariableStringBuffer( "playerfplvl", s, sizeof(s) );
-	i=0;
-	var = strtok( s, " " );
-	while( var != NULL )
+	*weaponBits = state.weapons;
+	*forceBits = state.forcePowersKnown;
+	for ( int i = 0; i < NUM_FORCE_POWERS; i++ )
 	{
-		/* While there are tokens in "s" */
-		loadForcePowerLevel[i++] = atoi(var);
-		/* Get next token: */
-		var = strtok( NULL, " " );
+		loadForcePowerLevel[i] = state.forcePowerLevel[i];
 	}
 }
 

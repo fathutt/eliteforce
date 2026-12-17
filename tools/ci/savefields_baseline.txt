@@ -1,8 +1,0 @@
-# Pointer members of a saved struct that its savefields_ table
-# does not convert. See check_savefields.py. Every line here is
-# a DELIBERATE omission and should say why; THIS LIST MAY SHRINK
-# AND MAY NEVER GROW.
-#
-# game  table  struct  field  type
-ja savefields_gEntity gentity_t fxFile char*
-jo savefields_gEntity gentity_t fxFile char*

@@ -31,6 +31,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "core/saved_game.h"
 #include "core/saved_game_helper.h"
 #include "core/game_desc.h"
+#include <vector>
 /*#include "..\renderer\tr_local.h"
 #include "..\renderer\tr_WorldEffects.h"*/
 /*
@@ -998,6 +999,8 @@ void SV_InitGameProgs (void) {
 	import.WE_AddWeatherZone = SV_WE_AddWeatherZone;
 	import.WE_SetTempGlobalFogColor = SV_WE_SetTempGlobalFogColor;
 	import.GameDesc = DF3_GameDesc;
+	import.SetTransitionState = SV_SetPlayerTransitionBlob;
+	import.GetTransitionState = SV_GetPlayerTransitionBlob;
 
 	// Which gamecode module to load, and the last thing the define decided
 	// about what this process IS rather than how it behaves.
@@ -1070,5 +1073,44 @@ qboolean SV_GameCommand( void ) {
 	}
 
 	return ge->ConsoleCommand();
+}
+
+// ARC-87: Opaque engine-held byte blob carrying inter-level player state
+// serialized by the game module via sg_export/sg_import.
+static std::vector<uint8_t> s_playerTransitionBlob;
+
+void SV_ClearPlayerTransitionBlob( void )
+{
+	s_playerTransitionBlob.clear();
+}
+
+void SV_SetPlayerTransitionBlob( const void *data, int size )
+{
+	if ( !data || size <= 0 || size > 65536 )
+	{
+		s_playerTransitionBlob.clear();
+		return;
+	}
+	const uint8_t *bytes = static_cast<const uint8_t *>( data );
+	s_playerTransitionBlob.assign( bytes, bytes + size );
+}
+
+int SV_GetPlayerTransitionBlob( void *outBuf, int maxSize )
+{
+	const int size = static_cast<int>( s_playerTransitionBlob.size() );
+	if ( outBuf && size > 0 && maxSize >= size )
+	{
+		memcpy( outBuf, s_playerTransitionBlob.data(), static_cast<size_t>( size ) );
+	}
+	return size;
+}
+
+const void *SV_GetPlayerTransitionBlobPtr( int *outSize )
+{
+	if ( outSize )
+	{
+		*outSize = static_cast<int>( s_playerTransitionBlob.size() );
+	}
+	return s_playerTransitionBlob.empty() ? nullptr : s_playerTransitionBlob.data();
 }
 

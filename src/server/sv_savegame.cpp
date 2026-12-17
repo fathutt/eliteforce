@@ -407,48 +407,22 @@ static void WriteGame(qboolean autosave)
 
 	if (autosave)
 	{
-		// write out player ammo level, health, etc...
-		//
-		extern void SV_Player_EndOfLevelSave(void);
-		SV_Player_EndOfLevelSave();	// this sets up the various cvars needed, so we can then write them to disk
-		//
-		char s[MAX_STRING_CHARS];
+		// ARC-87: Ask the game module to serialize inter-level player state
+		// into the opaque transition blob and store it in one PLTR chunk.
+		if ( ge && ge->CapturePlayerTransition )
+		{
+			ge->CapturePlayerTransition();
+		}
 
-		// write health/armour etc...
-		//
-		memset(s,0,sizeof(s));
-		Cvar_VariableStringBuffer( sCVARNAME_PLAYERSAVE, s, sizeof(s) );
-
+		int blobSize = 0;
+		const void *blobData = SV_GetPlayerTransitionBlobPtr( &blobSize );
+		saved_game.reset_buffer();
+		if ( blobData && blobSize > 0 )
+		{
+			saved_game.write<uint8_t>( static_cast<const uint8_t *>( blobData ), blobSize );
+		}
 		saved_game.write_chunk(
-			INT_ID('C', 'V', 'S', 'V'),
-			s);
-
-		// write ammo...
-		//
-		memset(s,0,sizeof(s));
-		Cvar_VariableStringBuffer( "playerammo", s, sizeof(s) );
-
-		saved_game.write_chunk(
-			INT_ID('A', 'M', 'M', 'O'),
-			s);
-
-		// write inventory...
-		//
-		memset(s,0,sizeof(s));
-		Cvar_VariableStringBuffer( "playerinv", s, sizeof(s) );
-
-		saved_game.write_chunk(
-			INT_ID('I', 'V', 'T', 'Y'),
-			s);
-
-		// the new JK2 stuff - force powers, etc...
-		//
-		memset(s,0,sizeof(s));
-		Cvar_VariableStringBuffer( "playerfplvl", s, sizeof(s) );
-
-		saved_game.write_chunk(
-			INT_ID('F', 'P', 'L', 'V'),
-			s);
+			INT_ID('P', 'L', 'T', 'R'));
 	}
 }
 
@@ -465,51 +439,11 @@ static qboolean ReadGame (void)
 
 	if (qbAutoSave)
 	{
-		char s[MAX_STRING_CHARS]={0};
-
-		// read health/armour etc...
-		//
-		memset(s,0,sizeof(s));
-
 		saved_game.read_chunk(
-			INT_ID('C', 'V', 'S', 'V'),
-			s);
-		df3::sg_ensure_cstring(saved_game, s, static_cast<int>(sizeof(s)));
-
-		Cvar_Set( sCVARNAME_PLAYERSAVE, s );
-
-		// read ammo...
-		//
-		memset(s,0,sizeof(s));
-
-		saved_game.read_chunk(
-			INT_ID('A', 'M', 'M', 'O'),
-			s);
-		df3::sg_ensure_cstring(saved_game, s, static_cast<int>(sizeof(s)));
-
-		Cvar_Set( "playerammo", s);
-
-		// read inventory...
-		//
-		memset(s,0,sizeof(s));
-
-		saved_game.read_chunk(
-			INT_ID('I', 'V', 'T', 'Y'),
-			s);
-		df3::sg_ensure_cstring(saved_game, s, static_cast<int>(sizeof(s)));
-
-		Cvar_Set( "playerinv", s);
-
-		// read force powers...
-		//
-		memset(s,0,sizeof(s));
-
-		saved_game.read_chunk(
-			INT_ID('F', 'P', 'L', 'V'),
-			s);
-		df3::sg_ensure_cstring(saved_game, s, static_cast<int>(sizeof(s)));
-
-		Cvar_Set( "playerfplvl", s );
+			INT_ID('P', 'L', 'T', 'R'));
+		SV_SetPlayerTransitionBlob(
+			saved_game.get_buffer_data(),
+			saved_game.get_buffer_size());
 	}
 
 	return qbAutoSave;
@@ -891,7 +825,7 @@ static const uint32_t DF3_SAVE_MAGIC = INT_ID('D', 'F', '3', 'S');
 // 38 - FX-18: FXLC/FXLE/FXFN looped-effect chunks store dynamic active count instead of fixed MAX_LOOPED_FX=32 array.
 // 39 - FMT-20: MAX_QPATH raised from 64 to 256 across core/server/game/render/audio (widens archived char[MAX_QPATH] fields).
 // 40 - ARC-90: removed dead MP fields (playerTeamState_t CTF counters, ps.ping, clientInfo_t::score, gclient_t::lastCmdTime/accurateCount/inactivityTime/inactivityWarning).
-static const uint32_t DF3_SAVE_FORMAT_VERSION = 40;
+static const uint32_t DF3_SAVE_FORMAT_VERSION = 41;
 
 // Returns true when the file in hand is one of ours and one we can read.  Says
 // why when it is not, ONCE, naming both numbers - a loader that refuses without

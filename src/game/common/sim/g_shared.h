@@ -153,10 +153,10 @@ public:
 		saved_game.write<int32_t>(extensions);
 		saved_game.write<int32_t>(animFileIndex);
 		saved_game.write<int32_t>(sounds);
-		saved_game.write<int32_t>(customBasicSoundDir);
-		saved_game.write<int32_t>(customCombatSoundDir);
-		saved_game.write<int32_t>(customExtraSoundDir);
-		saved_game.write<int32_t>(customJediSoundDir);
+		saved_game.write_string(customBasicSoundDir);
+		saved_game.write_string(customCombatSoundDir);
+		saved_game.write_string(customExtraSoundDir);
+		saved_game.write_string(customJediSoundDir);
 	}
 
 	void sg_import(
@@ -175,10 +175,10 @@ public:
 		saved_game.read<int32_t>(extensions);
 		saved_game.read<int32_t>(animFileIndex);
 		saved_game.read<int32_t>(sounds);
-		saved_game.read<int32_t>(customBasicSoundDir);
-		saved_game.read<int32_t>(customCombatSoundDir);
-		saved_game.read<int32_t>(customExtraSoundDir);
-		saved_game.read<int32_t>(customJediSoundDir);
+		saved_game.read_string(customBasicSoundDir);
+		saved_game.read_string(customCombatSoundDir);
+		saved_game.read_string(customExtraSoundDir);
+		saved_game.read_string(customJediSoundDir);
 	}
 }; // clientInfo_t
 
@@ -831,12 +831,12 @@ public:
 		saved_game.write<int64_t>(breathPuffTime);
 		saved_game.write<int32_t>(playerTeam);
 		saved_game.write<int32_t>(enemyTeam);
-		saved_game.write<int32_t>(squadname);
-		saved_game.write<int32_t>(team_leader);
-		saved_game.write<int32_t>(leader);
-		saved_game.write<int32_t>(follower);
+		saved_game.write_string(squadname);
+		df3::save_codec::write_entity(saved_game, team_leader);
+		df3::save_codec::write_entity(saved_game, leader);
+		df3::save_codec::write_entity(saved_game, follower);
 		saved_game.write<int32_t>(numFollowers);
-		saved_game.write<int32_t>(formationGoal);
+		df3::save_codec::write_entity(saved_game, formationGoal);
 		saved_game.write<int32_t>(nextFormGoal);
 		saved_game.write<int32_t>(NPC_class);
 		saved_game.write<float>(hiddenDist);
@@ -905,12 +905,12 @@ public:
 		saved_game.read<int64_t>(breathPuffTime);
 		saved_game.read<int32_t>(playerTeam);
 		saved_game.read<int32_t>(enemyTeam);
-		saved_game.read<int32_t>(squadname);
-		saved_game.read<int32_t>(team_leader);
-		saved_game.read<int32_t>(leader);
-		saved_game.read<int32_t>(follower);
+		saved_game.read_string(squadname);
+		df3::save_codec::read_entity(saved_game, team_leader);
+		df3::save_codec::read_entity(saved_game, leader);
+		df3::save_codec::read_entity(saved_game, follower);
 		saved_game.read<int32_t>(numFollowers);
-		saved_game.read<int32_t>(formationGoal);
+		df3::save_codec::read_entity(saved_game, formationGoal);
 		saved_game.read<int32_t>(nextFormGoal);
 		saved_game.read<int32_t>(NPC_class);
 		saved_game.read<float>(hiddenDist);
@@ -1306,12 +1306,13 @@ Ghoul2 Insert End
 
 
 	void sg_export(
-		df3::SavedGameHelper& saved_game) const
+		df3::SavedGameHelper& saved_game,
+		qboolean qbLinked) const
 	{
 		saved_game.write<>(s);
-		saved_game.write<int32_t>(client);
+		df3::save_codec::write_client_ref(saved_game, client, s.number);
 		saved_game.write<int32_t>(inuse);
-		saved_game.write<int32_t>(linked);
+		saved_game.write<int32_t>(qbLinked);
 		saved_game.write<int32_t>(svFlags);
 		saved_game.write<int32_t>(bmodel);
 		saved_game.write<float>(mins);
@@ -1321,14 +1322,14 @@ Ghoul2 Insert End
 		saved_game.write<float>(absmax);
 		saved_game.write<float>(currentOrigin);
 		saved_game.write<float>(currentAngles);
-		saved_game.write<int32_t>(owner);
+		df3::save_codec::write_entity(saved_game, owner);
 		saved_game.write<>(ghoul2);
 		saved_game.write<float>(modelScale);
-		saved_game.write<int32_t>(classname);
+		saved_game.write_string(classname);
 		saved_game.write<int32_t>(spawnflags);
 		saved_game.write<int32_t>(flags);
-		saved_game.write<int32_t>(model);
-		saved_game.write<int32_t>(model2);
+		saved_game.write_string(model);
+		saved_game.write_string(model2);
 		saved_game.write<int64_t>(freetime);
 		saved_game.write<int64_t>(eventTime);
 		saved_game.write<int32_t>(freeAfterEvent);
@@ -1348,14 +1349,14 @@ Ghoul2 Insert End
 		saved_game.write<int16_t>(wupdate);
 		saved_game.write<int16_t>(prev_waterlevel);
 		saved_game.write<float>(angle);
-		saved_game.write<int32_t>(target);
-		saved_game.write<int32_t>(target2);
-		saved_game.write<int32_t>(target3);
-		saved_game.write<int32_t>(target4);
-		saved_game.write<int32_t>(targetJump);
-		saved_game.write<int32_t>(targetname);
-		saved_game.write<int32_t>(team);
-		saved_game.write<int32_t>(roff);
+		saved_game.write_string(target);
+		saved_game.write_string(target2);
+		saved_game.write_string(target3);
+		saved_game.write_string(target4);
+		saved_game.write_string(targetJump);
+		saved_game.write_string(targetname);
+		saved_game.write_string(team);
+		saved_game.write_string(roff);
 		saved_game.write<int32_t>(roff_ctr);
 		saved_game.write<int64_t>(next_roff_time);
 		saved_game.write<int64_t>(fx_time);
@@ -1379,12 +1380,12 @@ Ghoul2 Insert End
 		saved_game.write<int32_t>(methodOfDeath);
 		saved_game.write<int32_t>(splashMethodOfDeath);
 		saved_game.write<int32_t>(locationDamage);
-		saved_game.write<int32_t>(chain);
-		saved_game.write<int32_t>(enemy);
-		saved_game.write<int32_t>(activator);
-		saved_game.write<int32_t>(teamchain);
-		saved_game.write<int32_t>(teammaster);
-		saved_game.write<int32_t>(lastEnemy);
+		df3::save_codec::write_entity(saved_game, chain);
+		df3::save_codec::write_entity(saved_game, enemy);
+		df3::save_codec::write_entity(saved_game, activator);
+		df3::save_codec::write_entity(saved_game, teamchain);
+		df3::save_codec::write_entity(saved_game, teammaster);
+		df3::save_codec::write_entity(saved_game, lastEnemy);
 		saved_game.write<float>(wait);
 		saved_game.write<float>(random);
 		saved_game.write<int64_t>(delay);
@@ -1415,17 +1416,20 @@ Ghoul2 Insert End
 		saved_game.write<int32_t>(loopAnim);
 		saved_game.write<int32_t>(startFrame);
 		saved_game.write<int32_t>(endFrame);
-		saved_game.write<int32_t>(m_iIcarusID);
+		saved_game.write<int32_t>(0); // m_iIcarusID rebuilt on load
 		saved_game.write<int32_t>(taskID);
 		saved_game.write<int64_t>(voiceEndTime);
-		saved_game.write<int32_t>(parms);
-		saved_game.write<int32_t>(behaviorSet);
-		saved_game.write<int32_t>(script_targetname);
+		saved_game.write<int8_t>(parms != nullptr ? 1 : 0);
+		for (int i = 0; i < NUM_BSETS; ++i)
+		{
+			saved_game.write_string(behaviorSet[i]);
+		}
+		saved_game.write_string(script_targetname);
 		saved_game.write<int64_t>(delayScriptTime);
-		saved_game.write<int32_t>(fullName);
-		saved_game.write<int32_t>(soundSet);
+		saved_game.write_string(fullName);
+		saved_game.write_string(soundSet);
 		saved_game.write<int64_t>(setTime);
-		saved_game.write<int32_t>(cameraGroup);
+		saved_game.write_string(cameraGroup);
 		saved_game.write<int32_t>(noDamageTeam);
 		saved_game.write<int16_t>(playerModel);
 		saved_game.write<int16_t>(weaponModel);
@@ -1465,46 +1469,48 @@ Ghoul2 Insert End
 		saved_game.write<int16_t>(genericBolt4);
 		saved_game.write<int16_t>(genericBolt5);
 		saved_game.write<int32_t>(cinematicModel);
-		saved_game.write<int32_t>(m_pVehicle);
-		saved_game.write<int32_t>(NPC);
-		saved_game.write<int32_t>(ownername);
+		saved_game.write<int8_t>(m_pVehicle != nullptr ? 1 : 0);
+		saved_game.write<int8_t>(NPC != nullptr ? 1 : 0);
+		saved_game.write_string(ownername);
 		saved_game.write<int32_t>(cantHitEnemyCounter);
-		saved_game.write<int32_t>(NPC_type);
-		saved_game.write<int32_t>(NPC_targetname);
-		saved_game.write<int32_t>(NPC_target);
+		saved_game.write_string(NPC_type);
+		saved_game.write_string(NPC_targetname);
+		saved_game.write_string(NPC_target);
 		saved_game.write<int32_t>(moverState);
 		saved_game.write<int32_t>(soundPos1);
 		saved_game.write<int32_t>(sound1to2);
 		saved_game.write<int32_t>(sound2to1);
 		saved_game.write<int32_t>(soundPos2);
 		saved_game.write<int32_t>(soundLoop);
-		saved_game.write<int32_t>(nextTrain);
-		saved_game.write<int32_t>(prevTrain);
+		df3::save_codec::write_entity(saved_game, nextTrain);
+		df3::save_codec::write_entity(saved_game, prevTrain);
 		saved_game.write<float>(pos1);
 		saved_game.write<float>(pos2);
 		saved_game.write<float>(pos3);
 		saved_game.write<int32_t>(sounds);
-		saved_game.write<int32_t>(closetarget);
-		saved_game.write<int32_t>(opentarget);
-		saved_game.write<int32_t>(paintarget);
+		saved_game.write_string(closetarget);
+		saved_game.write_string(opentarget);
+		saved_game.write_string(paintarget);
 		saved_game.write<int32_t>(lockCount);
 		saved_game.write<float>(radius);
 		saved_game.write<int32_t>(wpIndex);
 		saved_game.write<int32_t>(noise_index);
 		saved_game.write<float>(startRGBA);
 		saved_game.write<float>(finalRGBA);
-		saved_game.write<int32_t>(item);
-		saved_game.write<int32_t>(message);
+		df3::save_codec::write_item(saved_game, item);
+		saved_game.write_string(message);
 		saved_game.write<float>(lightLevel);
 		saved_game.write<int64_t>(forcePushTime);
 		saved_game.write<int32_t>(forcePuller);
 	}
 
 	void sg_import(
-		df3::SavedGameHelper& saved_game)
+		df3::SavedGameHelper& saved_game,
+		df3::GEntitySubChunks& sub)
 	{
+		sub = df3::GEntitySubChunks{};
 		saved_game.read<>(s);
-		saved_game.read<int32_t>(client);
+		df3::save_codec::read_client_ref(saved_game, client, sub.hasNpcClient, s.number);
 		saved_game.read<int32_t>(inuse);
 		saved_game.read<int32_t>(linked);
 		saved_game.read<int32_t>(svFlags);
@@ -1516,14 +1522,14 @@ Ghoul2 Insert End
 		saved_game.read<float>(absmax);
 		saved_game.read<float>(currentOrigin);
 		saved_game.read<float>(currentAngles);
-		saved_game.read<int32_t>(owner);
+		df3::save_codec::read_entity(saved_game, owner);
 		saved_game.read<>(ghoul2);
 		saved_game.read<float>(modelScale);
-		saved_game.read<int32_t>(classname);
+		saved_game.read_string(classname);
 		saved_game.read<int32_t>(spawnflags);
 		saved_game.read<int32_t>(flags);
-		saved_game.read<int32_t>(model);
-		saved_game.read<int32_t>(model2);
+		saved_game.read_string(model);
+		saved_game.read_string(model2);
 		saved_game.read<int64_t>(freetime);
 		saved_game.read<int64_t>(eventTime);
 		saved_game.read<int32_t>(freeAfterEvent);
@@ -1543,14 +1549,14 @@ Ghoul2 Insert End
 		saved_game.read<int16_t>(wupdate);
 		saved_game.read<int16_t>(prev_waterlevel);
 		saved_game.read<float>(angle);
-		saved_game.read<int32_t>(target);
-		saved_game.read<int32_t>(target2);
-		saved_game.read<int32_t>(target3);
-		saved_game.read<int32_t>(target4);
-		saved_game.read<int32_t>(targetJump);
-		saved_game.read<int32_t>(targetname);
-		saved_game.read<int32_t>(team);
-		saved_game.read<int32_t>(roff);
+		saved_game.read_string(target);
+		saved_game.read_string(target2);
+		saved_game.read_string(target3);
+		saved_game.read_string(target4);
+		saved_game.read_string(targetJump);
+		saved_game.read_string(targetname);
+		saved_game.read_string(team);
+		saved_game.read_string(roff);
 		saved_game.read<int32_t>(roff_ctr);
 		saved_game.read<int64_t>(next_roff_time);
 		saved_game.read<int64_t>(fx_time);
@@ -1574,12 +1580,12 @@ Ghoul2 Insert End
 		saved_game.read<int32_t>(methodOfDeath);
 		saved_game.read<int32_t>(splashMethodOfDeath);
 		saved_game.read<int32_t>(locationDamage);
-		saved_game.read<int32_t>(chain);
-		saved_game.read<int32_t>(enemy);
-		saved_game.read<int32_t>(activator);
-		saved_game.read<int32_t>(teamchain);
-		saved_game.read<int32_t>(teammaster);
-		saved_game.read<int32_t>(lastEnemy);
+		df3::save_codec::read_entity(saved_game, chain);
+		df3::save_codec::read_entity(saved_game, enemy);
+		df3::save_codec::read_entity(saved_game, activator);
+		df3::save_codec::read_entity(saved_game, teamchain);
+		df3::save_codec::read_entity(saved_game, teammaster);
+		df3::save_codec::read_entity(saved_game, lastEnemy);
 		saved_game.read<float>(wait);
 		saved_game.read<float>(random);
 		saved_game.read<int64_t>(delay);
@@ -1611,16 +1617,23 @@ Ghoul2 Insert End
 		saved_game.read<int32_t>(startFrame);
 		saved_game.read<int32_t>(endFrame);
 		saved_game.read<int32_t>(m_iIcarusID);
+		m_iIcarusID = 0;
 		saved_game.read<int32_t>(taskID);
 		saved_game.read<int64_t>(voiceEndTime);
-		saved_game.read<int32_t>(parms);
-		saved_game.read<int32_t>(behaviorSet);
-		saved_game.read<int32_t>(script_targetname);
+		int8_t hasParmsFlag = 0;
+		saved_game.read<int8_t>(hasParmsFlag);
+		sub.hasParms = (hasParmsFlag != 0);
+		parms = nullptr;
+		for (int i = 0; i < NUM_BSETS; ++i)
+		{
+			saved_game.read_string(behaviorSet[i]);
+		}
+		saved_game.read_string(script_targetname);
 		saved_game.read<int64_t>(delayScriptTime);
-		saved_game.read<int32_t>(fullName);
-		saved_game.read<int32_t>(soundSet);
+		saved_game.read_string(fullName);
+		saved_game.read_string(soundSet);
 		saved_game.read<int64_t>(setTime);
-		saved_game.read<int32_t>(cameraGroup);
+		saved_game.read_string(cameraGroup);
 		saved_game.read<int32_t>(noDamageTeam);
 		saved_game.read<int16_t>(playerModel);
 		saved_game.read<int16_t>(weaponModel);
@@ -1660,36 +1673,42 @@ Ghoul2 Insert End
 		saved_game.read<int16_t>(genericBolt4);
 		saved_game.read<int16_t>(genericBolt5);
 		saved_game.read<int32_t>(cinematicModel);
-		saved_game.read<int32_t>(m_pVehicle);
-		saved_game.read<int32_t>(NPC);
-		saved_game.read<int32_t>(ownername);
+		int8_t hasVehicleFlag = 0;
+		saved_game.read<int8_t>(hasVehicleFlag);
+		sub.hasVehicle = (hasVehicleFlag != 0);
+		m_pVehicle = nullptr;
+		int8_t hasNpcFlag = 0;
+		saved_game.read<int8_t>(hasNpcFlag);
+		sub.hasNpc = (hasNpcFlag != 0);
+		NPC = nullptr;
+		saved_game.read_string(ownername);
 		saved_game.read<int32_t>(cantHitEnemyCounter);
-		saved_game.read<int32_t>(NPC_type);
-		saved_game.read<int32_t>(NPC_targetname);
-		saved_game.read<int32_t>(NPC_target);
+		saved_game.read_string(NPC_type);
+		saved_game.read_string(NPC_targetname);
+		saved_game.read_string(NPC_target);
 		saved_game.read<int32_t>(moverState);
 		saved_game.read<int32_t>(soundPos1);
 		saved_game.read<int32_t>(sound1to2);
 		saved_game.read<int32_t>(sound2to1);
 		saved_game.read<int32_t>(soundPos2);
 		saved_game.read<int32_t>(soundLoop);
-		saved_game.read<int32_t>(nextTrain);
-		saved_game.read<int32_t>(prevTrain);
+		df3::save_codec::read_entity(saved_game, nextTrain);
+		df3::save_codec::read_entity(saved_game, prevTrain);
 		saved_game.read<float>(pos1);
 		saved_game.read<float>(pos2);
 		saved_game.read<float>(pos3);
 		saved_game.read<int32_t>(sounds);
-		saved_game.read<int32_t>(closetarget);
-		saved_game.read<int32_t>(opentarget);
-		saved_game.read<int32_t>(paintarget);
+		saved_game.read_string(closetarget);
+		saved_game.read_string(opentarget);
+		saved_game.read_string(paintarget);
 		saved_game.read<int32_t>(lockCount);
 		saved_game.read<float>(radius);
 		saved_game.read<int32_t>(wpIndex);
 		saved_game.read<int32_t>(noise_index);
 		saved_game.read<float>(startRGBA);
 		saved_game.read<float>(finalRGBA);
-		saved_game.read<int32_t>(item);
-		saved_game.read<int32_t>(message);
+		df3::save_codec::read_item(saved_game, item);
+		saved_game.read_string(message);
 		saved_game.read<float>(lightLevel);
 		saved_game.read<int64_t>(forcePushTime);
 		saved_game.read<int32_t>(forcePuller);

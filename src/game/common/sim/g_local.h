@@ -303,7 +303,7 @@ public:
 		saved_game.write<float>(radius);
 		saved_game.write<int32_t>(level);
 		saved_game.write<int32_t>(type);
-		saved_game.write<int32_t>(owner);
+		df3::save_codec::write_entity(saved_game, owner);
 		saved_game.write<float>(light);
 		saved_game.write<float>(addLight);
 		saved_game.write<int32_t>(ID);
@@ -318,7 +318,7 @@ public:
 		saved_game.read<float>(radius);
 		saved_game.read<int32_t>(level);
 		saved_game.read<int32_t>(type);
-		saved_game.read<int32_t>(owner);
+		df3::save_codec::read_entity(saved_game, owner);
 		saved_game.read<float>(light);
 		saved_game.read<float>(addLight);
 		saved_game.read<int32_t>(ID);
@@ -419,7 +419,6 @@ public:
 	void sg_export(
 		df3::SavedGameHelper& saved_game) const
 	{
-		saved_game.write<int32_t>(clients);
 		saved_game.write<int32_t>(maxclients);
 		saved_game.write<int32_t>(framenum);
 		saved_game.write<int64_t>(time);
@@ -427,7 +426,7 @@ public:
 		saved_game.write<int64_t>(globalTime);
 		saved_game.write<int8_t>(mapname);
 		saved_game.write<int32_t>(locationLinked);
-		saved_game.write<int32_t>(locationHead);
+		df3::save_codec::write_entity(saved_game, locationHead);
 		saved_game.write<>(alertEvents);
 		saved_game.write<int32_t>(numAlertEvents);
 		saved_game.write<int32_t>(curAlertID);
@@ -484,7 +483,8 @@ public:
 	void sg_import(
 		df3::SavedGameHelper& saved_game)
 	{
-		saved_game.read<int32_t>(clients);
+		clients = nullptr;
+		mTargetAdjust = nullptr;
 		saved_game.read<int32_t>(maxclients);
 		saved_game.read<int32_t>(framenum);
 		saved_game.read<int64_t>(time);
@@ -492,7 +492,7 @@ public:
 		saved_game.read<int64_t>(globalTime);
 		saved_game.read<int8_t>(mapname);
 		saved_game.read<int32_t>(locationLinked);
-		saved_game.read<int32_t>(locationHead);
+		df3::save_codec::read_entity(saved_game, locationHead);
 		saved_game.read<>(alertEvents);
 		saved_game.read<int32_t>(numAlertEvents);
 		saved_game.read<int32_t>(curAlertID);

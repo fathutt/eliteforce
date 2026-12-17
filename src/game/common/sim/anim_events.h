@@ -100,7 +100,7 @@ typedef struct animevent_s
 		saved_game.write<uint16_t>(glaIndex);
 		saved_game.write<uint16_t>(keyFrame);
 		saved_game.write<int16_t>(eventData);
-		saved_game.write<int32_t>(stringData);
+		saved_game.write_string(stringData);
 	}
 
 	void sg_import(
@@ -111,7 +111,7 @@ typedef struct animevent_s
 		saved_game.read<uint16_t>(glaIndex);
 		saved_game.read<uint16_t>(keyFrame);
 		saved_game.read<int16_t>(eventData);
-		saved_game.read<int32_t>(stringData);
+		saved_game.read_string(stringData);
 	}
 } animevent_t;
 

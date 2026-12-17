@@ -23,6 +23,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #ifndef __G_VEHICLES_H
 #define __G_VEHICLES_H
 
+#include "sim/g_save_codec.h"
+
 #include "core/q_shared.h"
 #include "engine/api/g_public.h"
 
@@ -151,7 +153,7 @@ typedef struct
 // Compiler pre-define.
 struct Vehicle_t;
 
-typedef struct
+typedef struct vehicleInfo_s
 {
 //*** IMPORTANT!!! *** vehFields table correponds to this structure!
 	char		*name;	//unique name of the vehicle
@@ -696,11 +698,11 @@ struct Vehicle_t
 	void sg_export(
 		df3::SavedGameHelper& saved_game) const
 	{
-		saved_game.write<int32_t>(m_pPilot);
+		df3::save_codec::write_entity(saved_game, m_pPilot);
 		saved_game.write<int64_t>(m_iPilotTime);
 		saved_game.write<int32_t>(m_bHasHadPilot);
-		saved_game.write<int32_t>(m_pDroidUnit);
-		saved_game.write<int32_t>(m_pParentEntity);
+		df3::save_codec::write_entity(saved_game, m_pDroidUnit);
+		df3::save_codec::write_entity(saved_game, m_pParentEntity);
 		saved_game.write<int64_t>(m_iBoarding);
 		saved_game.write<int8_t>(m_bWasBoarding);
 		saved_game.skip(3);
@@ -725,7 +727,7 @@ struct Vehicle_t
 		saved_game.write<int32_t>(m_iShields);
 		saved_game.write<int64_t>(m_iLastFXTime);
 		saved_game.write<int64_t>(m_iDieTime);
-		saved_game.write<int32_t>(m_pVehicleInfo);
+		df3::save_codec::write_vehinfo(saved_game, m_pVehicleInfo);
 		saved_game.write<>(m_LandTrace);
 		saved_game.write<int32_t>(m_iRemovedSurfaces);
 		saved_game.write<int64_t>(m_iTurboTime);
@@ -735,7 +737,7 @@ struct Vehicle_t
 		saved_game.write<int32_t>(linkWeaponToggleHeld);
 		saved_game.write<>(weaponStatus);
 		saved_game.write<>(turretStatus);
-		saved_game.write<int32_t>(m_pOldPilot);
+		df3::save_codec::write_entity(saved_game, m_pOldPilot);
 		saved_game.write<int64_t>(m_safeJumpMountTime);
 		saved_game.write<float>(m_safeJumpMountRightDot);
 	}
@@ -743,11 +745,11 @@ struct Vehicle_t
 	void sg_import(
 		df3::SavedGameHelper& saved_game)
 	{
-		saved_game.read<int32_t>(m_pPilot);
+		df3::save_codec::read_entity(saved_game, m_pPilot);
 		saved_game.read<int64_t>(m_iPilotTime);
 		saved_game.read<int32_t>(m_bHasHadPilot);
-		saved_game.read<int32_t>(m_pDroidUnit);
-		saved_game.read<int32_t>(m_pParentEntity);
+		df3::save_codec::read_entity(saved_game, m_pDroidUnit);
+		df3::save_codec::read_entity(saved_game, m_pParentEntity);
 		saved_game.read<int64_t>(m_iBoarding);
 		saved_game.read<int8_t>(m_bWasBoarding);
 		saved_game.skip(3);
@@ -772,7 +774,7 @@ struct Vehicle_t
 		saved_game.read<int32_t>(m_iShields);
 		saved_game.read<int64_t>(m_iLastFXTime);
 		saved_game.read<int64_t>(m_iDieTime);
-		saved_game.read<int32_t>(m_pVehicleInfo);
+		df3::save_codec::read_vehinfo(saved_game, m_pVehicleInfo);
 		saved_game.read<>(m_LandTrace);
 		saved_game.read<int32_t>(m_iRemovedSurfaces);
 		saved_game.read<int64_t>(m_iTurboTime);
@@ -782,7 +784,7 @@ struct Vehicle_t
 		saved_game.read<int32_t>(linkWeaponToggleHeld);
 		saved_game.read<>(weaponStatus);
 		saved_game.read<>(turretStatus);
-		saved_game.read<int32_t>(m_pOldPilot);
+		df3::save_codec::read_entity(saved_game, m_pOldPilot);
 		saved_game.read<int64_t>(m_safeJumpMountTime);
 		saved_game.read<float>(m_safeJumpMountRightDot);
 	}

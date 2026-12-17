@@ -18,8 +18,19 @@ namespace df3
 class SavedGameHelper
 {
 public:
+	using StringAllocFn = char* (*)( const char* str, char* original );
+
 	SavedGameHelper(
 		ISavedGame* saved_game);
+
+	void set_string_allocator( StringAllocFn fn );
+
+	// Typed inline NUL-terminated string serialization (SAV-21).
+	void write_string( const char* s );
+	bool try_read_string( char*& dst );
+	void read_string( char*& dst );
+	bool try_read_string( const char*& dst );
+	void read_string( const char*& dst );
 
 
 	// Reads a chunk from the file into the internal buffer.
@@ -172,12 +183,12 @@ public:
 
 private:
 	ISavedGame* saved_game_;
+	StringAllocFn string_alloc_ = nullptr;
 
 
-	// Tags for dispatching.
+	// Tags for dispatching (raw PointerTag removed in SAV-21).
 	class BooleanTag { public: };
 	class NumericTag { public: };
-	class PointerTag { public: };
 	class ClassTag { public: };
 	class Array1dTag { public: };
 	class Array2dTag { public: };
@@ -196,11 +207,6 @@ private:
 	bool try_read(
 		TDst& dst_value,
 		NumericTag);
-
-	template<typename TSrc, typename TDst>
-	bool try_read(
-		TDst*& dst_value,
-		PointerTag);
 
 	template<typename TSrc, typename TDst>
 	bool try_read(
@@ -247,11 +253,6 @@ private:
 	void write(
 		const TSrc& src_value,
 		NumericTag);
-
-	template<typename TDst, typename TSrc>
-	void write(
-		const TSrc* src_value,
-		PointerTag);
 
 	template<typename TDst, typename TSrc>
 	void write(

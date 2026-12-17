@@ -390,6 +390,8 @@ Ghoul2 Insert Start
 	bool		(*WE_SetTempGlobalFogColor)(vec3_t color);
 
 	const struct df3GameDesc_s *(*GameDesc)(void);
+	void		(*SetTransitionState)(const void *data, int size);
+	int			(*GetTransitionState)(void *outBuf, int maxSize);
 
 
 /*
@@ -416,6 +418,7 @@ typedef struct {
 	// loaded with SpawnEntities
 	void		(*WriteLevel) (qboolean qbAutosave);
 	void		(*ReadLevel)  (qboolean qbAutosave, qboolean qbLoadTransition);
+	void		(*CapturePlayerTransition)(void);
 	qboolean	(*GameAllowedToSaveHere)(void);
 
 	// return NULL if the client is allowed to connect, otherwise return

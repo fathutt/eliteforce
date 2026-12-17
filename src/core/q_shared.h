@@ -1330,11 +1330,9 @@ typedef struct saberInfo_s
 	void sg_export(
 		df3::SavedGameHelper& saved_game) const
 	{
-		saved_game.write<int32_t>(name);
-		saved_game.write<int32_t>(fullName);
+		saved_game.write_string(name);
 		saved_game.write<int32_t>(type);
-		saved_game.write<int32_t>(model);
-		saved_game.write<int32_t>(skin);
+		saved_game.write_string(model);
 		saved_game.write<int32_t>(soundOn);
 		saved_game.write<int32_t>(soundLoop);
 		saved_game.write<int32_t>(soundOff);
@@ -1351,8 +1349,6 @@ typedef struct saberInfo_s
 		saved_game.write<int32_t>(disarmBonus);
 		saved_game.write<int32_t>(disarmBonus2);
 		saved_game.write<int32_t>(singleBladeStyle);
-		saved_game.write<int32_t>(brokenSaber1);
-		saved_game.write<int32_t>(brokenSaber2);
 		saved_game.write<int32_t>(saberFlags);
 		saved_game.write<int32_t>(saberFlags2);
 		saved_game.write<int32_t>(spinSound);
@@ -1411,11 +1407,11 @@ typedef struct saberInfo_s
 	void sg_import(
 		df3::SavedGameHelper& saved_game)
 	{
-		saved_game.read<int32_t>(name);
-		saved_game.read<int32_t>(fullName);
+		saved_game.read_string(name);
+		fullName = nullptr;
 		saved_game.read<int32_t>(type);
-		saved_game.read<int32_t>(model);
-		saved_game.read<int32_t>(skin);
+		saved_game.read_string(model);
+		skin = nullptr;
 		saved_game.read<int32_t>(soundOn);
 		saved_game.read<int32_t>(soundLoop);
 		saved_game.read<int32_t>(soundOff);
@@ -1432,8 +1428,8 @@ typedef struct saberInfo_s
 		saved_game.read<int32_t>(disarmBonus);
 		saved_game.read<int32_t>(disarmBonus2);
 		saved_game.read<int32_t>(singleBladeStyle);
-		saved_game.read<int32_t>(brokenSaber1);
-		saved_game.read<int32_t>(brokenSaber2);
+		brokenSaber1 = nullptr;
+		brokenSaber2 = nullptr;
 		saved_game.read<int32_t>(saberFlags);
 		saved_game.read<int32_t>(saberFlags2);
 		saved_game.read<int32_t>(spinSound);
@@ -1490,7 +1486,7 @@ typedef struct saberInfo_s
 	}
 } saberInfo_t;
 
-#define MAX_SABERS 2	// if this ever changes then update the table "static const save_field_t savefields_gClient[]"!!!!!!!!!!!!
+#define MAX_SABERS 2
 
 // playerState_t is the information needed by both the client and server
 // to predict player motion and actions
@@ -2529,7 +2525,6 @@ const char *Anim_NameForID( const stringID_table_t *table, int id );
 // held one file name and three empty strings.
 #define iSG_MAPCMD_SIZE			MAX_TOKEN_CHARS
 
-#define sCVARNAME_PLAYERSAVE	"playersave"	// used for level-transition, accessed by game and server modules
 
 
 /*

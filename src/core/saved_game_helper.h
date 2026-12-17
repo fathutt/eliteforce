@@ -8,7 +8,9 @@
 
 
 #include <cstdint>
+#include <cstring>
 #include <type_traits>
+#include <vector>
 #include "saved_game_helper_fwd.h"
 #include "scope_guard.h"
 #include "saved_game_class_archivers.h"
@@ -23,8 +25,84 @@ namespace df3
 
 inline SavedGameHelper::SavedGameHelper(
 	ISavedGame* saved_game) :
-		saved_game_(saved_game)
+		saved_game_(saved_game),
+		string_alloc_(nullptr)
 {
+}
+
+inline void SavedGameHelper::set_string_allocator( StringAllocFn fn )
+{
+	string_alloc_ = fn;
+}
+
+inline void SavedGameHelper::write_string( const char* s )
+{
+	if ( !s )
+	{
+		const int32_t neg = -1;
+		saved_game_->write( &neg, static_cast<int>( sizeof( neg ) ) );
+		return;
+	}
+	const size_t n = std::strlen( s ) + 1;
+	const int32_t len = static_cast<int32_t>( n );
+	saved_game_->write( &len, static_cast<int>( sizeof( len ) ) );
+	saved_game_->write( s, len );
+}
+
+inline bool SavedGameHelper::try_read_string( char*& dst )
+{
+	int32_t len = 0;
+	if ( !saved_game_->read( &len, static_cast<int>( sizeof( len ) ) ) )
+	{
+		return false;
+	}
+	if ( len == -1 )
+	{
+		dst = nullptr;
+		return true;
+	}
+	if ( len < 1 || len > 65536 || !string_alloc_ )
+	{
+		return false;
+	}
+	std::vector<char> buf( static_cast<size_t>( len ) );
+	if ( !saved_game_->read( buf.data(), len ) )
+	{
+		return false;
+	}
+	if ( buf[static_cast<size_t>( len ) - 1] != '\0' )
+	{
+		return false;
+	}
+	dst = string_alloc_( buf.data(), dst );
+	return true;
+}
+
+inline void SavedGameHelper::read_string( char*& dst )
+{
+	if ( !try_read_string( dst ) )
+	{
+		saved_game_->throw_error();
+	}
+}
+
+inline bool SavedGameHelper::try_read_string( const char*& dst )
+{
+	char* tmp = const_cast<char*>( dst );
+	if ( !try_read_string( tmp ) )
+	{
+		return false;
+	}
+	dst = tmp;
+	return true;
+}
+
+inline void SavedGameHelper::read_string( const char*& dst )
+{
+	if ( !try_read_string( dst ) )
+	{
+		saved_game_->throw_error();
+	}
 }
 
 // Class stuff
@@ -278,19 +356,15 @@ bool SavedGameHelper::try_read(
 			std::is_arithmetic<TDst>::value || std::is_enum<TDst>::value,
 			NumericTag,
 			typename std::conditional<
-				std::is_pointer<TDst>::value,
-				PointerTag,
+				std::is_class<TDst>::value,
+				ClassTag,
 				typename std::conditional<
-					std::is_class<TDst>::value,
-					ClassTag,
+					std::rank<TDst>::value == 1,
+					Array1dTag,
 					typename std::conditional<
-						std::rank<TDst>::value == 1,
-						Array1dTag,
-						typename std::conditional<
-							std::rank<TDst>::value == 2,
-							Array2dTag,
-							void
-						>::type
+						std::rank<TDst>::value == 2,
+						Array2dTag,
+						void
 					>::type
 				>::type
 			>::type
@@ -366,36 +440,6 @@ bool SavedGameHelper::try_read(
 	//
 
 	dst_value = static_cast<TDst>(src_value);
-
-	return true;
-}
-
-template<typename TSrc, typename TDst>
-bool SavedGameHelper::try_read(
-	TDst*& dst_value,
-	PointerTag)
-{
-	static_assert(
-		std::is_arithmetic<TSrc>::value &&
-			!std::is_same<TSrc, bool>::value,
-		"Unsupported types.");
-
-	using DstNumeric = typename std::conditional<
-		std::is_signed<TSrc>::value,
-		std::intptr_t,
-		std::uintptr_t
-	>::type;
-
-	DstNumeric dst_number;
-
-	if (!try_read<TSrc>(
-		dst_number,
-		NumericTag()))
-	{
-		return false;
-	}
-
-	dst_value = reinterpret_cast<TDst*>(dst_number);
 
 	return true;
 }
@@ -481,7 +525,6 @@ bool SavedGameHelper::try_read(
 	static_assert(
 		std::is_arithmetic<TDst>::value ||
 			std::is_enum<TDst>::value ||
-			std::is_pointer<TDst>::value ||
 			std::is_class<TDst>::value,
 		"Unsupported types.");
 
@@ -581,13 +624,9 @@ bool SavedGameHelper::try_read(
 			std::is_enum<TDst>::value,
 		NumericTag,
 		typename std::conditional<
-			std::is_pointer<TDst>::value,
-			PointerTag,
-			typename std::conditional<
-				std::is_class<TDst>::value,
-				ClassTag,
-				void
-			>::type
+			std::is_class<TDst>::value,
+			ClassTag,
+			void
 		>::type
 	>::type;
 
@@ -619,19 +658,15 @@ void SavedGameHelper::write(
 		std::is_arithmetic<TSrc>::value || std::is_enum<TSrc>::value,
 		NumericTag,
 		typename std::conditional<
-			std::is_pointer<TSrc>::value,
-			PointerTag,
+			std::is_class<TSrc>::value,
+			ClassTag,
 			typename std::conditional<
-				std::is_class<TSrc>::value,
-				ClassTag,
+				std::rank<TSrc>::value == 1,
+				Array1dTag,
 				typename std::conditional<
-					std::rank<TSrc>::value == 1,
-					Array1dTag,
-					typename std::conditional<
-						std::rank<TSrc>::value == 2,
-						Array2dTag,
-						void
-					>::type
+					std::rank<TSrc>::value == 2,
+					Array2dTag,
+					void
 				>::type
 			>::type
 		>::type
@@ -661,24 +696,6 @@ void SavedGameHelper::write(
 	saved_game_->write(
 		&dst_value,
 		dst_size);
-}
-
-template<typename TDst, typename TSrc>
-void SavedGameHelper::write(
-	const TSrc* src_value,
-	PointerTag)
-{
-	using DstNumeric = typename std::conditional<
-		std::is_signed<TSrc>::value,
-		std::intptr_t,
-		std::uintptr_t
-	>::type;
-
-	const DstNumeric dst_number = reinterpret_cast<DstNumeric>(src_value);
-
-	write<TDst>(
-		dst_number,
-		NumericTag());
 }
 
 template<typename TDst, typename TSrc>
@@ -758,7 +775,6 @@ void SavedGameHelper::write(
 	static_assert(
 		std::is_arithmetic<TSrc>::value ||
 			std::is_enum<TSrc>::value ||
-			std::is_pointer<TSrc>::value ||
 			std::is_class<TSrc>::value,
 		"Unsupported types.");
 
@@ -832,13 +848,9 @@ void SavedGameHelper::write(
 			std::is_enum<TSrc>::value,
 		NumericTag,
 		typename std::conditional<
-			std::is_pointer<TSrc>::value,
-			PointerTag,
-			typename std::conditional<
-				std::is_class<TSrc>::value,
-				ClassTag,
-				void
-			>::type
+			std::is_class<TSrc>::value,
+			ClassTag,
+			void
 		>::type
 	>::type;
 

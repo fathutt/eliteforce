@@ -66,18 +66,6 @@ static inline void Game_OnSetObjectiveChanged( void )
 // Wave 3 hooks (g_savegame, g_main, g_client)
 extern void G_ReloadSaberData( gentity_t *ent );
 
-static inline void Game_SaveGameSanitizeClient( gclient_t &client )
-{
-	for ( saberInfo_t &saber : client.ps.saber )
-	{
-		saber.fullName = NULL;
-		saber.model = NULL;
-		saber.skin = NULL;
-		saber.brokenSaber1 = NULL;
-		saber.brokenSaber2 = NULL;
-	}
-}
-
 static inline void Game_SaveGamePostLoadNPCClient( gentity_t *pEnt )
 {
 	G_ReloadSaberData( pEnt );

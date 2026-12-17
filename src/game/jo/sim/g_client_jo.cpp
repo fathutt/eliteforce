@@ -89,79 +89,7 @@ static void G_SetSkinOutcast( gentity_t *ent, const char *modelName, const char 
 	}
 }
 
-void Player_RestoreFromPrevLevel( gentity_t *ent )
-{
-	gclient_t *client = ent->client;
-	int i;
-
-	assert( client );
-	if ( client )
-	{
-		char s[MAX_STRING_CHARS];
-		const char *var;
-		int saberActive;
-
-		gi.Cvar_VariableStringBuffer( sCVARNAME_PLAYERSAVE, s, sizeof( s ) );
-
-		if ( strlen( s ) )
-		{
-			long long saberLockTimeLL = 0;
-			sscanf( s, "%i %i %i %i %i %i %i %f %f %f %i %i %i %i %i %lld",
-				&client->ps.stats[STAT_HEALTH],
-				&client->ps.stats[STAT_ARMOR],
-				&client->ps.stats[STAT_WEAPONS],
-				&client->ps.stats[STAT_ITEMS],
-				&client->ps.weapon,
-				&client->ps.weaponstate,
-				&client->ps.batteryCharge,
-				&client->ps.viewangles[0],
-				&client->ps.viewangles[1],
-				&client->ps.viewangles[2],
-				&client->ps.forcePowersKnown,
-				&client->ps.forcePower,
-				&saberActive,
-				&client->ps.saberAnimLevel,
-				&client->ps.saberLockEnemy,
-				&saberLockTimeLL );
-			client->ps.saberLockTime = (int64_t)saberLockTimeLL;
-			client->ps.SaberSetActive( saberActive ? qtrue : qfalse );
-			ent->health = client->ps.stats[STAT_HEALTH];
-
-			gi.Cvar_VariableStringBuffer( "playerammo", s, sizeof( s ) );
-			i = 0;
-			var = strtok( s, " " );
-			while ( var != NULL )
-			{
-				client->ps.ammo[i++] = atoi( var );
-				var = strtok( NULL, " " );
-			}
-			assert( i == AMMO_MAX );
-
-			gi.Cvar_VariableStringBuffer( "playerinv", s, sizeof( s ) );
-			i = 0;
-			var = strtok( s, " " );
-			while ( var != NULL )
-			{
-				client->ps.inventory[i++] = atoi( var );
-				var = strtok( NULL, " " );
-			}
-			assert( i == INV_MAX );
-
-			gi.Cvar_VariableStringBuffer( "playerfplvl", s, sizeof( s ) );
-			i = 0;
-			var = strtok( s, " " );
-			while ( var != NULL )
-			{
-				client->ps.forcePowerLevel[i++] = atoi( var );
-				var = strtok( NULL, " " );
-			}
-			assert( i == NUM_FORCE_POWERS );
-
-			client->ps.forcePowerMax = FORCE_POWER_MAX;
-			client->ps.forceGripEntityNum = ENTITYNUM_NONE;
-		}
-	}
-}
+extern void G_RestorePlayerFromPrevLevel( gentity_t *ent );
 
 void G_ClientSpawnFullSaveRestore( gentity_t *ent )
 {
@@ -225,7 +153,7 @@ void G_ClientSpawnRestoreAndModel( gentity_t *ent, gentity_t *spawnPoint, SavedG
 		(spawnPoint->spawnflags & 1) ||
 		qbLoadTransition == qtrue )
 	{
-		Player_RestoreFromPrevLevel( ent );
+		G_RestorePlayerFromPrevLevel( ent );
 	}
 
 	if ( eSavedGameJustLoaded == eNO )

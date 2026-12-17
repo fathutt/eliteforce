@@ -67,23 +67,6 @@ static inline void Game_OnSetObjectiveChanged( void )
 }
 
 // Wave 3 hooks (g_savegame, g_main, g_client)
-static inline void Game_SaveGameSanitizeClient( gclient_t &client )
-{
-	// Outcast relies on savefields_gClient saving/restoring ps.saber[0].model
-	// directly (no G_ReloadSaberData yet); clear all other raw pointers.
-	for ( int i = 0; i < MAX_SABERS; i++ )
-	{
-		client.ps.saber[i].fullName = NULL;
-		if ( i != 0 )
-		{
-			client.ps.saber[i].model = NULL;
-		}
-		client.ps.saber[i].skin = NULL;
-		client.ps.saber[i].brokenSaber1 = NULL;
-		client.ps.saber[i].brokenSaber2 = NULL;
-	}
-}
-
 static inline void Game_SaveGamePostLoadNPCClient( gentity_t *pEnt )
 {
 	(void)pEnt;

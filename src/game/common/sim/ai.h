@@ -23,6 +23,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #ifndef __AI__
 #define __AI__
 
+#include "sim/g_save_codec.h"
+
 //Distance ratings
 enum distance_e
 {
@@ -173,7 +175,7 @@ public:
 		saved_game.write<int32_t>(numGroup);
 		saved_game.write<int32_t>(processed);
 		saved_game.write<int32_t>(team);
-		saved_game.write<int32_t>(enemy);
+		df3::save_codec::write_entity(saved_game, enemy);
 		saved_game.write<int32_t>(enemyWP);
 		saved_game.write<int64_t>(speechDebounceTime);
 		saved_game.write<int64_t>(lastClearShotTime);
@@ -183,7 +185,7 @@ public:
 		saved_game.write<int64_t>(moraleDebounce);
 		saved_game.write<int64_t>(memberValidateTime);
 		saved_game.write<int32_t>(activeMemberNum);
-		saved_game.write<int32_t>(commander);
+		df3::save_codec::write_entity(saved_game, commander);
 		saved_game.write<float>(enemyLastSeenPos);
 		saved_game.write<int32_t>(numState);
 		saved_game.write<>(member);
@@ -195,7 +197,7 @@ public:
 		saved_game.read<int32_t>(numGroup);
 		saved_game.read<int32_t>(processed);
 		saved_game.read<int32_t>(team);
-		saved_game.read<int32_t>(enemy);
+		df3::save_codec::read_entity(saved_game, enemy);
 		saved_game.read<int32_t>(enemyWP);
 		saved_game.read<int64_t>(speechDebounceTime);
 		saved_game.read<int64_t>(lastClearShotTime);
@@ -205,7 +207,7 @@ public:
 		saved_game.read<int64_t>(moraleDebounce);
 		saved_game.read<int64_t>(memberValidateTime);
 		saved_game.read<int32_t>(activeMemberNum);
-		saved_game.read<int32_t>(commander);
+		df3::save_codec::read_entity(saved_game, commander);
 		saved_game.read<float>(enemyLastSeenPos);
 		saved_game.read<int32_t>(numState);
 		saved_game.read<>(member);

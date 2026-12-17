@@ -32,6 +32,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "sim/objectives.h"
 #include "sim/b_local.h"
 #include "core/game_desc.h"
+#include "sim/g_campaign_state.h"
 
 extern int WP_SaberInitBladeData( gentity_t *ent );
 extern void G_CreateG2AttachedWeaponModel( gentity_t *ent, const char *weaponModel, int boltNum, int weaponNum );
@@ -622,40 +623,115 @@ Player_CacheFromPrevLevel
 */
 void Player_CacheFromPrevLevel(void)
 {
-	char	s[MAX_STRING_CHARS];
-	int i;
-
-	gi.Cvar_VariableStringBuffer( sCVARNAME_PLAYERSAVE, s, sizeof(s) );
-
-	if (s[0])	// actually this would be safe anyway because of the way sscanf() works, but this is clearer
+	df3CampaignPlayerState_t state;
+	if ( !G_LoadPlayerTransition( state ) )
 	{
-		int iDummy, bits, ibits;
+		return;
+	}
 
-		sscanf( s, "%i %i %i %i",
-			&iDummy,//client->ps.stats[STAT_HEALTH],
-			&iDummy,//client->ps.stats[STAT_ARMOR],
-			&bits,	//client->ps.stats[STAT_WEAPONS]
-			&ibits	//client->ps.stats[STAT_ITEMS]
-			);
-
-		for ( i = 1 ; i < 16 ; i++ )
+	for ( int i = 1; i < 16; i++ )
+	{
+		if ( state.weapons & ( 1 << i ) )
 		{
-			if ( bits & ( 1 << i ) )
-			{
-				RegisterItem( FindItemForWeapon( (weapon_t)i ) );
-			}
+			RegisterItem( FindItemForWeapon( (weapon_t)i ) );
 		}
+	}
 
 extern gitem_t	*FindItemForInventory( int inv );
 
-		for ( i = 0 ; i < 16 ; i++ )
+	for ( int i = 0; i < 16; i++ )
+	{
+		if ( state.items & ( 1 << i ) )
 		{
-			if ( ibits & ( 1 << i ) )
-			{
-				RegisterItem( FindItemForInventory( i ));
-			}
+			RegisterItem( FindItemForInventory( i ) );
 		}
 	}
+}
+
+void G_RestorePlayerFromPrevLevel( gentity_t *ent )
+{
+	if ( !ent || !ent->client )
+	{
+		return;
+	}
+
+	df3CampaignPlayerState_t state;
+	if ( !G_LoadPlayerTransition( state ) )
+	{
+		return;
+	}
+
+	gclient_t *client = ent->client;
+
+	client->ps.stats[STAT_HEALTH] = state.health;
+	client->ps.stats[STAT_ARMOR] = state.armor;
+	client->ps.stats[STAT_WEAPONS] = state.weapons;
+	client->ps.stats[STAT_ITEMS] = state.items;
+	client->ps.weapon = state.weapon;
+	client->ps.weaponstate = state.weaponstate;
+	client->ps.batteryCharge = state.batteryCharge;
+	VectorCopy( state.viewangles, client->ps.viewangles );
+
+	client->ps.forcePowersKnown = state.forcePowersKnown;
+	client->ps.forcePower = state.forcePower;
+	client->ps.forcePowerMax = ( state.forcePowerMax > 0 ) ? state.forcePowerMax : FORCE_POWER_MAX;
+	if ( state.forcePowerRegenRate > 0 )
+	{
+		client->ps.forcePowerRegenRate = state.forcePowerRegenRate;
+		client->ps.forcePowerRegenAmount = state.forcePowerRegenAmount;
+	}
+
+	for ( int s = 0; s < MAX_SABERS; s++ )
+	{
+		for ( int j = 0; j < MAX_BLADES; j++ )
+		{
+			client->ps.saber[s].blade[j].active = state.saberBladeActive[s][j] ? qtrue : qfalse;
+			client->ps.saber[s].blade[j].color = (saber_colors_t)state.saberBladeColor[s][j];
+		}
+	}
+
+	client->ps.saberStylesKnown = state.saberStylesKnown;
+	client->ps.saberAnimLevel = state.saberAnimLevel;
+	client->ps.saberLockEnemy = state.saberLockEnemy;
+	client->ps.saberLockTime = state.saberLockTime;
+
+	ent->health = client->ps.stats[STAT_HEALTH];
+
+	for ( int s = 0; s < MAX_SABERS; s++ )
+	{
+		if ( state.saberName[s][0] )
+		{
+			if ( client->ps.saber[s].name && gi.bIsFromZone( client->ps.saber[s].name, TAG_G_ALLOC ) )
+			{
+				gi.Free( client->ps.saber[s].name );
+			}
+			client->ps.saber[s].name = G_NewString( state.saberName[s] );
+		}
+		else if ( s == 1 )
+		{
+			if ( client->ps.saber[s].name && gi.bIsFromZone( client->ps.saber[s].name, TAG_G_ALLOC ) )
+			{
+				gi.Free( client->ps.saber[s].name );
+			}
+			client->ps.saber[s].name = NULL;
+		}
+	}
+	client->ps.dualSabers = ( state.saberName[1][0] != '\0' ) ? qtrue : qfalse;
+
+	for ( int i = 0; i < AMMO_MAX; i++ )
+	{
+		client->ps.ammo[i] = state.ammo[i];
+	}
+	for ( int i = 0; i < INV_MAX; i++ )
+	{
+		client->ps.inventory[i] = state.inventory[i];
+	}
+	for ( int i = 0; i < NUM_FORCE_POWERS; i++ )
+	{
+		client->ps.forcePowerLevel[i] = state.forcePowerLevel[i];
+	}
+
+	client->ps.forceGripEntityNum = client->ps.forceDrainEntityNum = ENTITYNUM_NONE;
 }
 
 /*

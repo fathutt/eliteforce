@@ -41,6 +41,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "core/saved_game_helper.h"
 #include "core/game_version.h"
 #include "core/game_desc.h"
+#include "sim/g_campaign_state.h"
 
 extern qboolean G_PlayerSpawned( void );
 extern void G_ASPreCacheFree( void );
@@ -1068,6 +1069,7 @@ extern "C" Q_EXPORT game_export_t* QDECL GetGameAPI( game_import_t *import ) {
 
 	globals.WriteLevel = WriteLevel;
 	globals.ReadLevel = ReadLevel;
+	globals.CapturePlayerTransition = G_CapturePlayerTransition;
 	globals.GameAllowedToSaveHere = GameAllowedToSaveHere;
 
 	globals.ClientThink = ClientThink;
