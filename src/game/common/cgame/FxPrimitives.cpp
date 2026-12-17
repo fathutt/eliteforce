@@ -163,6 +163,41 @@ bool CParticle::Cull()
 }
 
 //----------------------------
+void CParticle::FillFireInstance( refFxInstance_t &inst ) const
+{
+	const float elapsedSec = DF3_UsToSecF( theFxHelper.mTime - mTimeStart );
+	const float lifeSec = DF3_UsToSecF( mTimeEnd - mTimeStart );
+	const float lifeFrac = ( lifeSec > 0.0f )
+		? std::max( 0.0f, std::min( 1.0f, elapsedSec / lifeSec ) )
+		: 0.0f;
+
+	// HDR emissive boost (>1.0 feeds CoD:AW bloom).
+	if ( mEmissive != 1.0f )
+	{
+		inst.color[0] *= mEmissive;
+		inst.color[1] *= mEmissive;
+		inst.color[2] *= mEmissive;
+	}
+
+	inst.fxParams[1] = mSoftDistance;
+	inst.fxParams[3] = elapsedSec;
+
+	const uint32_t cols = ( mFlipbookCols > 0u ) ? ( mFlipbookCols > 255u ? 255u : mFlipbookCols ) : 1u;
+	const uint32_t rows = ( mFlipbookRows > 0u ) ? ( mFlipbookRows > 255u ? 255u : mFlipbookRows ) : 1u;
+	const uint32_t total = cols * rows;
+	if ( total > 1u )
+	{
+		inst.fireParams[0] = static_cast<float>( cols + rows * 256u );
+		inst.fireParams[1] = ( mFlipbookFps > 0.0f )
+			? ( std::max( 0.0f, elapsedSec ) * mFlipbookFps )
+			: ( lifeFrac * static_cast<float>( total - 1u ) );
+	}
+	const float erosion = mErosionStart + ( mErosionEnd - mErosionStart ) * lifeFrac;
+	inst.fireParams[2] = std::max( 0.0f, std::min( 1.0f, erosion ) );
+	inst.fireParams[3] = ( mDistortion > 0.0f ) ? mDistortion : 0.0f;
+}
+
+//----------------------------
 void CParticle::Draw()
 {
 	if ( mRefEnt.customShader > 0 )
@@ -176,6 +211,7 @@ void CParticle::Draw()
 		FX_FillColor4f( mRefEnt.shaderRGBA, inst.color );
 		inst.fxParams[0] = 0.0f; // Mode 0: camera-facing billboard
 		inst.fxParams[2] = 1.0f;
+		FillFireInstance( inst );
 		cgi_R_AddFxInstances( mRefEnt.customShader, &inst, 1, FX_BuildInstanceFlags( mFlags ) );
 	}
 	else
@@ -519,6 +555,7 @@ void COrientedParticle::Draw()
 		FX_FillColor4f( mRefEnt.shaderRGBA, inst.color );
 		inst.fxParams[0] = 1.0f; // Mode 1: world-oriented quad
 		inst.fxParams[2] = 1.0f;
+		FillFireInstance( inst );
 		cgi_R_AddFxInstances( mRefEnt.customShader, &inst, 1, FX_BuildInstanceFlags( mFlags ) );
 	}
 	else

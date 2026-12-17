@@ -319,6 +319,16 @@ protected:
 	int			mModelNum;
 	int			mBoltNum;
 
+	// VOL-12: sprite HDR fire / flipbook fields populated from CPrimitiveTemplate.
+	uint16_t	mFlipbookCols;
+	uint16_t	mFlipbookRows;
+	float		mFlipbookFps;
+	float		mErosionStart;
+	float		mErosionEnd;
+	float		mDistortion;
+	float		mEmissive;
+	float		mSoftDistance;
+
 	bool		UpdateOrigin();
 	void		UpdateVelocity() {VectorMA( mVel, theFxHelper.mFloatFrameTime, mAccel, mVel ); }
 
@@ -326,14 +336,44 @@ protected:
 	void		UpdateRGB();
 	void		UpdateAlpha();
 	void		UpdateRotation() { mRefEnt.rotation += DF3_UsToMsF( theFxHelper.mFrameTime ) * 0.01f * mRotationDelta; }
+	void		FillFireInstance( refFxInstance_t &inst ) const;
 
 	bool Cull();
 	void Draw();
 
 public:
 
-	inline CParticle() { mRefEnt.reType = RT_SPRITE; mClientID = -1; mModelNum = -1; mBoltNum = -1; }
+	inline CParticle()
+	{
+		mRefEnt.reType = RT_SPRITE;
+		mClientID = -1;
+		mModelNum = -1;
+		mBoltNum = -1;
+		mFlipbookCols = 1;
+		mFlipbookRows = 1;
+		mFlipbookFps = 0.0f;
+		mErosionStart = 0.0f;
+		mErosionEnd = 0.0f;
+		mDistortion = 0.0f;
+		mEmissive = 1.0f;
+		mSoftDistance = 0.0f;
+	}
 	virtual ~CParticle() {}
+
+	inline void SetFireParams(
+		uint16_t cols, uint16_t rows, float fps,
+		float erosionStart, float erosionEnd,
+		float distortion, float emissive, float softDistance )
+	{
+		mFlipbookCols = ( cols > 0u ) ? cols : 1u;
+		mFlipbookRows = ( rows > 0u ) ? rows : 1u;
+		mFlipbookFps = fps;
+		mErosionStart = erosionStart;
+		mErosionEnd = erosionEnd;
+		mDistortion = distortion;
+		mEmissive = ( emissive > 0.0f ) ? emissive : 1.0f;
+		mSoftDistance = softDistance;
+	}
 
 	virtual void Die();
 	virtual bool Update();

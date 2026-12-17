@@ -14,6 +14,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 
 #include "render/vulkan/tr_fx_batch.h"
 
+#include <cmath>
 #include <cstdio>
 #include <vector>
 
@@ -25,6 +26,8 @@ static int g_failures = 0;
 		++g_failures; \
 	} \
 } while ( 0 )
+
+#define CHECK_NEAR( a, b, eps ) CHECK( std::fabs( ( a ) - ( b ) ) <= ( eps ) )
 
 int main() {
 	using namespace df3::fx;
@@ -76,6 +79,56 @@ int main() {
 		const uint32_t portalTotal = batcher.BuildBatches( true, flat, batches );
 		CHECK( portalTotal == 500 );
 		CHECK( batches.size() == 1 && batches[0].key.shaderHandle == 99 && batches[0].count == 500 );
+	}
+
+	// 2. VOL-12: Sprite HDR fire flipbook packing, frame progression, erosion, and distortion.
+	{
+		const float packed8x4 = PackFlipbookGrid( 8, 4 );
+		uint16_t cols = 0, rows = 0;
+		UnpackFlipbookGrid( packed8x4, cols, rows );
+		CHECK( cols == 8 && rows == 4 );
+
+		// Fixed FPS progression.
+		CHECK_NEAR( EvalFlipbookFrame( 0.5f, 2.0f, 8, 4, 24.0f ), 12.0f, 1e-4f );
+		// Lifetime-mapped progression (fps == 0 -> plays 0..total-1 over lifeSec).
+		CHECK_NEAR( EvalFlipbookFrame( 0.5f, 2.0f, 4, 4, 0.0f ), 3.75f, 1e-4f );
+		CHECK_NEAR( EvalFlipbookFrame( 2.0f, 2.0f, 4, 4, 0.0f ), 15.0f, 1e-4f );
+		// Single 1x1 frame stays at 0.
+		CHECK_NEAR( EvalFlipbookFrame( 1.0f, 2.0f, 1, 1, 30.0f ), 0.0f, 1e-4f );
+
+		// Erosion lerp + clamping.
+		CHECK_NEAR( EvalErosionThreshold( 0.0f, 0.1f, 0.9f ), 0.1f, 1e-4f );
+		CHECK_NEAR( EvalErosionThreshold( 0.5f, 0.1f, 0.9f ), 0.5f, 1e-4f );
+		CHECK_NEAR( EvalErosionThreshold( 1.5f, 0.1f, 1.4f ), 1.0f, 1e-4f );
+
+		// Full fireParams packing + HDR color (>1.0 for CoD:AW bloom) round-trip through FxBatcher.
+		GpuFxInstance fireInst{};
+		fireInst.posRadius[3] = 32.0f;
+		fireInst.color[0] = 3.5f; // HDR orange > 1.0
+		fireInst.color[1] = 1.4f;
+		fireInst.color[2] = 0.25f;
+		fireInst.color[3] = 0.85f;
+		fireInst.fxParams[0] = static_cast<float>( FxMode::Billboard );
+		fireInst.fxParams[1] = 18.0f; // softDist
+		fireInst.fxParams[3] = 0.75f; // elapsedSec
+		FillFireParams( 0.75f, 1.5f, 4, 4, 16.0f, 0.05f, 0.85f, 0.08f, fireInst.fireParams );
+
+		CHECK_NEAR( fireInst.fireParams[0], 4.0f + 4.0f * 256.0f, 1e-3f );
+		CHECK_NEAR( fireInst.fireParams[1], 12.0f, 1e-4f );
+		CHECK_NEAR( fireInst.fireParams[2], 0.45f, 1e-4f );
+		CHECK_NEAR( fireInst.fireParams[3], 0.08f, 1e-4f );
+
+		FxBatcher batcher;
+		FxBatchKey key{};
+		key.shaderHandle = 77;
+		key.blend = static_cast<uint8_t>( FxBlend::Additive );
+		batcher.Add( key, &fireInst, 1 );
+		std::vector<GpuFxInstance> flat;
+		std::vector<FxDrawBatch> batches;
+		CHECK( batcher.BuildBatches( false, flat, batches ) == 1 );
+		CHECK( flat[0].color[0] > 1.0f );
+		CHECK_NEAR( flat[0].fireParams[2], 0.45f, 1e-4f );
+		CHECK_NEAR( flat[0].fireParams[3], 0.08f, 1e-4f );
 	}
 
 	if ( g_failures > 0 ) {

@@ -48,6 +48,61 @@ struct alignas( 16 ) GpuFxInstance {
 
 static_assert( sizeof( GpuFxInstance ) == 80, "GpuFxInstance must be 80 bytes (5 vec4s, std430)" );
 
+// VOL-12: Pure sprite HDR fire / flipbook parameter encoding shared with fx_particle.frag.
+inline float PackFlipbookGrid( uint16_t cols, uint16_t rows ) noexcept {
+	const uint32_t c = ( cols > 0u ) ? ( cols > 255u ? 255u : static_cast<uint32_t>( cols ) ) : 1u;
+	const uint32_t r = ( rows > 0u ) ? ( rows > 255u ? 255u : static_cast<uint32_t>( rows ) ) : 1u;
+	return static_cast<float>( c + r * 256u );
+}
+
+inline void UnpackFlipbookGrid( float packed, uint16_t &cols, uint16_t &rows ) noexcept {
+	const uint32_t v = ( packed > 0.0f ) ? static_cast<uint32_t>( packed + 0.5f ) : 0u;
+	const uint32_t c = v % 256u;
+	const uint32_t r = v / 256u;
+	cols = static_cast<uint16_t>( c > 0u ? c : 1u );
+	rows = static_cast<uint16_t>( r > 0u ? r : 1u );
+}
+
+inline float EvalFlipbookFrame( float elapsedSec, float lifeSec, uint16_t cols, uint16_t rows, float fps ) noexcept {
+	const uint32_t total = static_cast<uint32_t>( cols > 0u ? cols : 1u ) *
+						   static_cast<uint32_t>( rows > 0u ? rows : 1u );
+	if ( total <= 1u ) {
+		return 0.0f;
+	}
+	const float t = ( elapsedSec > 0.0f ) ? elapsedSec : 0.0f;
+	if ( fps > 0.0f ) {
+		return t * fps;
+	}
+	if ( lifeSec > 0.0f ) {
+		const float frac = std::clamp( t / lifeSec, 0.0f, 1.0f );
+		return frac * static_cast<float>( total - 1u );
+	}
+	return 0.0f;
+}
+
+inline float EvalErosionThreshold( float lifeFrac, float erosionStart, float erosionEnd ) noexcept {
+	const float t = std::clamp( lifeFrac, 0.0f, 1.0f );
+	return std::clamp( erosionStart + ( erosionEnd - erosionStart ) * t, 0.0f, 1.0f );
+}
+
+inline void FillFireParams(
+	float elapsedSec,
+	float lifeSec,
+	uint16_t cols,
+	uint16_t rows,
+	float fps,
+	float erosionStart,
+	float erosionEnd,
+	float distortion,
+	float outFireParams[4] ) noexcept
+{
+	const float lifeFrac = ( lifeSec > 0.0f ) ? std::clamp( elapsedSec / lifeSec, 0.0f, 1.0f ) : 0.0f;
+	outFireParams[0] = ( cols > 1u || rows > 1u ) ? PackFlipbookGrid( cols, rows ) : 0.0f;
+	outFireParams[1] = EvalFlipbookFrame( elapsedSec, lifeSec, cols, rows, fps );
+	outFireParams[2] = EvalErosionThreshold( lifeFrac, erosionStart, erosionEnd );
+	outFireParams[3] = ( distortion > 0.0f ) ? distortion : 0.0f;
+}
+
 struct FxBatchKey {
 	int32_t shaderHandle = 0;
 	uint8_t blend = static_cast<uint8_t>( FxBlend::Alpha );

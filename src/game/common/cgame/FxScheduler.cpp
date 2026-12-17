@@ -1190,14 +1190,18 @@ void CFxScheduler::CreateEffect( CPrimitiveTemplate *fx, int clientID, int64_t d
 	case Particle:
 	//---------
 
-		FX_AddParticle( clientID, org, vel, accel, fx->mGravity.GetVal(),
+		if ( CParticle *p = FX_AddParticle( clientID, org, vel, accel, fx->mGravity.GetVal(),
 					fx->mSizeStart.GetVal(), fx->mSizeEnd.GetVal(), fx->mSizeParm.GetVal(),
 					fx->mAlphaStart.GetVal(), fx->mAlphaEnd.GetVal(), fx->mAlphaParm.GetVal(),
 					sRGB, eRGB, fx->mRGBParm.GetVal(),
 					fx->mRotation.GetVal(), fx->mRotationDelta.GetVal(),
 					fx->mMin, fx->mMax, fx->mElasticity.GetVal(),
 					fx->mDeathFxHandles.GetHandle(), fx->mImpactFxHandles.GetHandle(),
-					DF3_MsFToUs( fx->mLife.GetVal() ), fx->mMediaHandles.GetHandle(), flags );
+					DF3_MsFToUs( fx->mLife.GetVal() ), fx->mMediaHandles.GetHandle(), flags ) )
+		{
+			p->SetFireParams( fx->mFlipbookCols, fx->mFlipbookRows, fx->mFlipbookFps,
+				fx->mErosionStart, fx->mErosionEnd, fx->mDistortion, fx->mEmissive, fx->mSoftDistance );
+		}
 		break;
 
 	//---------
@@ -1941,14 +1945,18 @@ void CFxScheduler::CreateEffect( CPrimitiveTemplate *fx, const vec3_t origin, ve
 	case Particle:
 	//---------
 
-		FX_AddParticle( clientID, org, vel, accel, fx->mGravity.GetVal(),
+		if ( CParticle *p = FX_AddParticle( clientID, org, vel, accel, fx->mGravity.GetVal(),
 						fx->mSizeStart.GetVal(), fx->mSizeEnd.GetVal(), fx->mSizeParm.GetVal(),
 						fx->mAlphaStart.GetVal(), fx->mAlphaEnd.GetVal(), fx->mAlphaParm.GetVal(),
 						sRGB, eRGB, fx->mRGBParm.GetVal(),
 						fx->mRotation.GetVal(), fx->mRotationDelta.GetVal(),
 						fx->mMin, fx->mMax, fx->mElasticity.GetVal(),
 						fx->mDeathFxHandles.GetHandle(), fx->mImpactFxHandles.GetHandle(),
-						life, fx->mMediaHandles.GetHandle(), flags, modelNum, boltNum );
+						life, fx->mMediaHandles.GetHandle(), flags, modelNum, boltNum ) )
+		{
+			p->SetFireParams( fx->mFlipbookCols, fx->mFlipbookRows, fx->mFlipbookFps,
+				fx->mErosionStart, fx->mErosionEnd, fx->mDistortion, fx->mEmissive, fx->mSoftDistance );
+		}
 		break;
 
 	//---------
@@ -2104,14 +2112,18 @@ void CFxScheduler::CreateEffect( CPrimitiveTemplate *fx, const vec3_t origin, ve
 	case OrientedParticle:
 	//-------------------
 
-		FX_AddOrientedParticle( clientID, org, ax[0], vel, accel,
+		if ( COrientedParticle *op = FX_AddOrientedParticle( clientID, org, ax[0], vel, accel,
 					fx->mSizeStart.GetVal(), fx->mSizeEnd.GetVal(), fx->mSizeParm.GetVal(),
 					fx->mAlphaStart.GetVal(), fx->mAlphaEnd.GetVal(), fx->mAlphaParm.GetVal(),
 					sRGB, eRGB, fx->mRGBParm.GetVal(),
 					fx->mRotation.GetVal(), fx->mRotationDelta.GetVal(),
 					fx->mMin, fx->mMax, fx->mElasticity.GetVal(),
 					fx->mDeathFxHandles.GetHandle(), fx->mImpactFxHandles.GetHandle(),
-					life, fx->mMediaHandles.GetHandle(), flags, modelNum, boltNum );
+					life, fx->mMediaHandles.GetHandle(), flags, modelNum, boltNum ) )
+		{
+			op->SetFireParams( fx->mFlipbookCols, fx->mFlipbookRows, fx->mFlipbookFps,
+				fx->mErosionStart, fx->mErosionEnd, fx->mDistortion, fx->mEmissive, fx->mSoftDistance );
+		}
 		break;
 
 	//---------
