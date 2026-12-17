@@ -1,0 +1,169 @@
+/*
+===========================================================================
+Copyright (C) 2026 DF3 Engine contributors
+
+DF3 Engine is free software; you can redistribute it and/or modify it under
+the terms of the GNU General Public License version 2 as published by the
+Free Software Foundation -- version 2 only, not "or any later version".
+===========================================================================
+*/
+
+// FX-17 / VOL-12 / VOL-07: Pure C++20 GPU instance layout (80 B std430) and
+// draw-batch sorter for Vulkan instanced FX billboards, ribbons, fire, and
+// precipitation. Zero Vulkan dependencies (unit-tested in tests/fx_batch_test.cpp).
+
+#ifndef DF3_RENDER_VULKAN_TR_FX_BATCH_H
+#define DF3_RENDER_VULKAN_TR_FX_BATCH_H
+
+#include <algorithm>
+#include <cstdint>
+#include <vector>
+
+namespace df3::fx {
+
+inline constexpr uint32_t kMaxFxGpuInstances = 32768u;
+
+enum class FxMode : uint8_t {
+	Billboard     = 0,
+	OrientedQuad  = 1,
+	RibbonLine    = 2,
+	VelocityStreak = 3
+};
+
+enum class FxBlend : uint8_t {
+	Alpha         = 0, // SRC_ALPHA / ONE_MINUS_SRC_ALPHA
+	Additive      = 1, // ONE / ONE
+	Premul        = 2, // ONE / ONE_MINUS_SRC_ALPHA
+	AlphaAdditive = 3  // SRC_ALPHA / ONE
+};
+
+// Exact 80-byte std430 SSBO record shared between CPU batcher and fx_particle.vert/.frag.
+struct alignas( 16 ) GpuFxInstance {
+	float posRadius[4];   // xyz = world pos (or ribbon start), w = radius / widthStart
+	float axisOrEnd[4];   // billboard/quad: xyz=normal, w=rotRad; ribbon/line/streak: xyz=end, w=widthEnd
+	float color[4];       // linear/HDR rgba (rgb > 1.0 allowed for CoD:AW bloom)
+	float fxParams[4];    // x=mode, y=softDist (0=cvar default, <0=off), z=stScale, w=seed/time
+	float fireParams[4];  // VOL-12: x=cols + rows*256, y=frame, z=erosion, w=uvDistortion
+};
+
+static_assert( sizeof( GpuFxInstance ) == 80, "GpuFxInstance must be 80 bytes (5 vec4s, std430)" );
+
+struct FxBatchKey {
+	int32_t shaderHandle = 0;
+	uint8_t blend = static_cast<uint8_t>( FxBlend::Alpha );
+	uint8_t depthHack = 0;
+	uint8_t portal = 0;
+
+	bool operator==( const FxBatchKey &rhs ) const noexcept {
+		return shaderHandle == rhs.shaderHandle &&
+			   blend == rhs.blend &&
+			   depthHack == rhs.depthHack &&
+			   portal == rhs.portal;
+	}
+
+	bool operator<( const FxBatchKey &rhs ) const noexcept {
+		if ( portal != rhs.portal ) return portal < rhs.portal;
+		if ( blend != rhs.blend ) return blend < rhs.blend;
+		if ( depthHack != rhs.depthHack ) return depthHack < rhs.depthHack;
+		return shaderHandle < rhs.shaderHandle;
+	}
+};
+
+struct FxDrawBatch {
+	FxBatchKey key{};
+	uint32_t firstOffset = 0; // offset into output flat GpuFxInstance vector
+	uint32_t count = 0;
+};
+
+class FxBatcher {
+public:
+	FxBatcher() {
+		items_.reserve( 2048 );
+		order_.reserve( 2048 );
+	}
+
+	void Clear() noexcept {
+		items_.clear();
+	}
+
+	uint32_t QueuedCount() const noexcept {
+		return static_cast<uint32_t>( items_.size() );
+	}
+
+	uint32_t Add( const FxBatchKey &key, const GpuFxInstance *instances, uint32_t count ) {
+		if ( !instances || count == 0 || items_.size() >= kMaxFxGpuInstances ) {
+			return 0;
+		}
+		const uint32_t avail = kMaxFxGpuInstances - static_cast<uint32_t>( items_.size() );
+		const uint32_t take = ( count <= avail ) ? count : avail;
+		const size_t base = items_.size();
+		items_.resize( base + take );
+		for ( uint32_t i = 0; i < take; ++i ) {
+			items_[base + i].key = key;
+			items_[base + i].inst = instances[i];
+		}
+		return take;
+	}
+
+	// Groups all queued instances matching `portal` by (blend, depthHack, shaderHandle)
+	// into contiguous flat SSBO runs so each unique material/blend renders in 1 instanced draw.
+	uint32_t BuildBatches(
+		bool portal,
+		std::vector<GpuFxInstance> &outFlat,
+		std::vector<FxDrawBatch> &outBatches )
+	{
+		outFlat.clear();
+		outBatches.clear();
+		order_.clear();
+
+		const uint8_t wantPortal = portal ? 1u : 0u;
+		for ( uint32_t i = 0; i < static_cast<uint32_t>( items_.size() ); ++i ) {
+			if ( items_[i].key.portal == wantPortal ) {
+				order_.push_back( i );
+			}
+		}
+		if ( order_.empty() ) {
+			return 0;
+		}
+
+		std::stable_sort( order_.begin(), order_.end(), [this]( uint32_t a, uint32_t b ) {
+			return items_[a].key < items_[b].key;
+		} );
+
+		outFlat.reserve( order_.size() );
+		uint32_t runStart = 0;
+		for ( uint32_t i = 0; i < static_cast<uint32_t>( order_.size() ); ++i ) {
+			const Queued &q = items_[order_[i]];
+			outFlat.push_back( q.inst );
+			if ( i == 0 || !( q.key == items_[order_[i - 1]].key ) ) {
+				if ( i > 0 ) {
+					outBatches.back().count = i - runStart;
+				}
+				FxDrawBatch b{};
+				b.key = q.key;
+				b.firstOffset = i;
+				b.count = 0;
+				outBatches.push_back( b );
+				runStart = i;
+			}
+		}
+		if ( !outBatches.empty() ) {
+			outBatches.back().count = static_cast<uint32_t>( order_.size() ) - runStart;
+		}
+
+		return static_cast<uint32_t>( outFlat.size() );
+	}
+
+private:
+	struct Queued {
+		FxBatchKey key{};
+		GpuFxInstance inst{};
+	};
+
+	std::vector<Queued> items_;
+	std::vector<uint32_t> order_;
+};
+
+} // namespace df3::fx
+
+#endif // DF3_RENDER_VULKAN_TR_FX_BATCH_H

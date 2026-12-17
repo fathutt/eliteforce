@@ -102,6 +102,7 @@ const char *vk_shadertype_string( Vk_Shader_Type code ) {
         CASE_STR(TYPE_FOG_ONLY);
         CASE_STR(TYPE_FLARE);
         CASE_STR(TYPE_SABER);
+        CASE_STR(TYPE_FX_PARTICLE);
         CASE_STR(TYPE_LIQUID);
 
         CASE_STR(TYPE_SINGLE_TEXTURE_DF);

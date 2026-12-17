@@ -111,6 +111,7 @@ typedef struct {
 	void	(*AddDecal)( const refDecal_t *decal );
 	void	(*ClearDecals)( void );
 	void	(*AddWaterRipple)( const vec3_t origin );
+	void	(*AddFxInstances)( qhandle_t hShader, const refFxInstance_t *instances, int count, int flags );
 	void	(*AddLightToScene)( const vec3_t org, float intensity, float r, float g, float b );
 	void	(*RenderScene)( const refdef_t *fd );
 	qboolean(*GetLighting)( const vec3_t org, vec3_t ambientLight, vec3_t directedLight, vec3_t lightDir);

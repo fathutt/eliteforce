@@ -4,7 +4,6 @@ title: "Рендерить дождь/снег через Vulkan instancing (4k�
 status: pending
 effort: m
 tags: ["vol", "погода"]
-dependencies: ["FX-17"]
 phase: "m06-fx-atmo"
 ---
 

@@ -875,6 +875,11 @@ static intptr_t CL_CgameSystemCallsInner( intptr_t *args ) {
 			re.AddWaterRipple( (const float *) VMA(1) );
 		}
 		return 0;
+	case CG_R_ADDFXINSTANCES:
+		if ( re.AddFxInstances ) {
+			re.AddFxInstances( args[1], (const refFxInstance_t *) VMA(2), args[3], args[4] );
+		}
+		return 0;
 	case CG_R_ADDLIGHTTOSCENE:
 		re.AddLightToScene( (const float *) VMA(1), VMF(2), VMF(3), VMF(4), VMF(5) );
 		return 0;

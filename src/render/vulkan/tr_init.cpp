@@ -24,6 +24,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // tr_init.c -- functions that are not called every frame
 
 #include "tr_local.h"
+#include "vk_fx.h"
 #include "tr_dfw.h"
 #include "tr_dfo.h"
 
@@ -2861,6 +2862,7 @@ Q_EXPORT refexport_t* QDECL GetRefAPI( int apiVersion ) {
 	re.AddDecal                               = RE_AddDecal;
 	re.ClearDecals                            = RE_ClearDecals;
 	re.AddWaterRipple                         = RE_AddWaterRipple;
+	re.AddFxInstances                         = RE_AddFxInstances;
 
 	//model stuff
 	re.LerpTag                                = RE_SP_LerpTag;

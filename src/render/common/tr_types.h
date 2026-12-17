@@ -230,6 +230,16 @@ typedef struct {
 //	char		text[MAX_RENDER_STRINGS][MAX_RENDER_STRING_LENGTH];
 } refdef_t;
 
+// FX-17 / VOL-12: 80-byte GPU-instanced FX billboard/ribbon/fire record.
+// Layout matches GpuFxInstance in tr_fx_batch.h and fx_particle.vert (std430).
+typedef struct refFxInstance_s {
+	float		posRadius[4];
+	float		axisOrEnd[4];
+	float		color[4];
+	float		fxParams[4];
+	float		fireParams[4];
+} refFxInstance_t;
+
 
 // One vertex of a two-dimensional mesh, in the layout an interface library hands
 // them over in: a position, a texture coordinate and a colour, per vertex.

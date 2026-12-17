@@ -22,6 +22,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "tr_local.h"
+#include "vk_fx.h"
 #include "../../core/profile.h"
 
 #include "tr_dfo.h"
@@ -81,6 +82,7 @@ void RE_ClearScene( void ) {
 	r_firstSceneDlight = r_numdlights;
 	r_firstSceneEntity = r_numentities;
 	r_firstScenePoly = r_numpolys;
+	RE_ClearFxInstances();
 
 	// The goggles are asked for once per frame, so they have to be forgotten
 	// once per frame too.

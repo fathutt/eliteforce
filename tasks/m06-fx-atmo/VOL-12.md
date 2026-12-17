@@ -5,7 +5,6 @@ status: pending
 effort: s
 tags: ["vol", "эффекты"]
 phase: "m06-fx-atmo"
-dependencies: ["FX-17"]
 ---
 
 ## Задача

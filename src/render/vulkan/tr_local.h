@@ -2825,6 +2825,8 @@ struct DrawCommand
 		struct DrawArrays
 		{
 			uint32_t			num_vertexes;
+			uint32_t			instance_count;
+			uint32_t			first_instance;
 		} arrays;
 	} params;
 };

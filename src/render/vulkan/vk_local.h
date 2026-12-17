@@ -531,6 +531,7 @@ typedef enum {
 	TYPE_FOG_ONLY,
 	TYPE_FLARE,
 	TYPE_SABER,
+	TYPE_FX_PARTICLE,
 	TYPE_REFRACTION,
 
 	// Liquid surfaces: a world brush face with a normal that is computed rather
@@ -875,6 +876,10 @@ typedef struct vk_tess_s {
 	VmaAllocation		instance_ssbo_allocation;
 	byte				*instance_ssbo_ptr; // persistently mapped GpuInstanceData[] (MAP-01c)
 	uint32_t			instance_ssbo_offset; // count of GpuInstanceData slots consumed this frame
+	VkBuffer			fx_ssbo;
+	VmaAllocation		fx_ssbo_allocation;
+	byte				*fx_ssbo_ptr; // persistently mapped GpuFxInstance[] (FX-17)
+	uint32_t			fx_ssbo_offset; // count of GpuFxInstance slots consumed this frame
 
 	VkDescriptorSet		uniform_descriptor;
 
@@ -1394,6 +1399,7 @@ typedef struct {
 
 	// per-frame instanced prop SSBO capacity in GpuInstanceData elements (MAP-01c)
 	uint32_t			instance_ssbo_capacity;
+	uint32_t			fx_ssbo_capacity;
 
 	VkDescriptorPool		descriptor_pool;
 	VkDescriptorSetLayout	set_layout_sampler;		// combined image sampler
@@ -1487,6 +1493,7 @@ typedef struct {
 		uint32_t surface_axis_pipeline;
 		uint32_t flare_pipeline;
 		uint32_t saber_pipeline;
+		uint32_t fx_particle_pipeline[4][2]; // [FxBlend][depthHack] (FX-17 / VOL-12 / VOL-07)
 	} std_pipeline;
 
 	VK_Pipeline_t	pipelines[MAX_VK_PIPELINES];
@@ -1544,6 +1551,8 @@ typedef struct {
 	VkShaderModule		skycube_fs;
 	VkShaderModule		skyfullscreen_vs;
 	VkShaderModule		skyhorizon_fs;
+	VkShaderModule		fx_particle_vs;
+	VkShaderModule		fx_particle_fs;
 
 		VkShaderModule bloom_fs;
 		VkShaderModule bloom_down_fs;
@@ -1874,6 +1883,7 @@ void		vk_destroy_sync_primitives( void );
 void		vk_release_geometry_buffers( void );
 void		vk_release_indirect_buffers( void );
 void		vk_release_instance_ssbos( void );
+void		vk_release_fx_ssbos( void );
 void		vk_wait_idle( void );
 void		vk_flush_staging_buffer( qboolean final );
 qboolean	vk_stage_buffer_copy( VkBuffer dst, const byte *data, int size );
@@ -1974,9 +1984,11 @@ void		vk_bind_geometry( uint32_t flags );
 void		vk_bind_geometry_buffer( void );
 void		vk_reset_descriptor( int index);
 void		vk_clear_descriptor_cache( void );
-void		vk_update_uniform_descriptor( VkDescriptorSet descriptor, VkBuffer buffer, VkBuffer instance_buffer );
+void		vk_update_uniform_descriptor( VkDescriptorSet descriptor, VkBuffer buffer, VkBuffer instance_buffer, VkBuffer fx_buffer );
 void		vk_create_instance_ssbo( uint32_t capacity );
 uint32_t	vk_upload_instances( const void *data, uint32_t count, uint32_t *outFirstInstance );
+void		vk_create_fx_ssbo( uint32_t capacity );
+uint32_t	vk_upload_fx_instances( const void *data, uint32_t count, uint32_t *outFirstInstance );
 void		vk_create_storage_buffer( vk_storage_buffer_t *out, uint32_t size, const char *name );
 void		vk_update_descriptor_offset( int index, uint32_t offset );
 void		vk_init_descriptors( void );

@@ -36,6 +36,21 @@ extern int mParticles;
 extern int mOParticles;
 extern int mLines;
 extern int mTails;
+extern bool gFxDrawingPortal;
+
+static inline void FX_FillColor4f( const byte rgba[4], float out[4] ) noexcept
+{
+	constexpr float kInv255 = 1.0f / 255.0f;
+	out[0] = rgba[0] * kInv255;
+	out[1] = rgba[1] * kInv255;
+	out[2] = rgba[2] * kInv255;
+	out[3] = rgba[3] * kInv255;
+}
+
+static inline int FX_BuildInstanceFlags( int mFlags ) noexcept
+{
+	return ( ( mFlags & FX_DEPTH_HACK ) ? 1 : 0 ) | ( gFxDrawingPortal ? 2 : 0 );
+}
 
 // ACADEMY'S SWITCH, AND OUTCAST NOW HAS IT TOO. FX_EXPENSIVE_PHYSICS forces a
 // real trace per frame for the primitives whose .efx asks for it; Academy lets
@@ -150,15 +165,28 @@ bool CParticle::Cull()
 //----------------------------
 void CParticle::Draw()
 {
-	if ( mFlags & FX_DEPTH_HACK )
+	if ( mRefEnt.customShader > 0 )
 	{
-		// Not sure if first person needs to be set, but it can't hurt?
-		mRefEnt.renderfx |= RF_DEPTHHACK;
+		refFxInstance_t inst{};
+		inst.posRadius[0] = mOrigin1[0];
+		inst.posRadius[1] = mOrigin1[1];
+		inst.posRadius[2] = mOrigin1[2];
+		inst.posRadius[3] = mRefEnt.radius;
+		inst.axisOrEnd[3] = mRefEnt.rotation * ( 3.14159265f / 180.0f );
+		FX_FillColor4f( mRefEnt.shaderRGBA, inst.color );
+		inst.fxParams[0] = 0.0f; // Mode 0: camera-facing billboard
+		inst.fxParams[2] = 1.0f;
+		cgi_R_AddFxInstances( mRefEnt.customShader, &inst, 1, FX_BuildInstanceFlags( mFlags ) );
 	}
-
-	// Add our refEntity to the scene
-	VectorCopy( mOrigin1, mRefEnt.origin );
-	theFxHelper.AddFxToScene( &mRefEnt );
+	else
+	{
+		if ( mFlags & FX_DEPTH_HACK )
+		{
+			mRefEnt.renderfx |= RF_DEPTHHACK;
+		}
+		VectorCopy( mOrigin1, mRefEnt.origin );
+		theFxHelper.AddFxToScene( &mRefEnt );
+	}
 
 	drawnFx++;
 	mParticles++;
@@ -477,16 +505,32 @@ bool COrientedParticle::Cull()
 //----------------------------
 void COrientedParticle::Draw()
 {
-	if ( mFlags & FX_DEPTH_HACK )
+	if ( mRefEnt.customShader > 0 )
 	{
-		// Not sure if first person needs to be set
-		mRefEnt.renderfx |= RF_DEPTHHACK;
+		refFxInstance_t inst{};
+		inst.posRadius[0] = mOrigin1[0];
+		inst.posRadius[1] = mOrigin1[1];
+		inst.posRadius[2] = mOrigin1[2];
+		inst.posRadius[3] = mRefEnt.radius;
+		inst.axisOrEnd[0] = mNormal[0];
+		inst.axisOrEnd[1] = mNormal[1];
+		inst.axisOrEnd[2] = mNormal[2];
+		inst.axisOrEnd[3] = mRefEnt.rotation * ( 3.14159265f / 180.0f );
+		FX_FillColor4f( mRefEnt.shaderRGBA, inst.color );
+		inst.fxParams[0] = 1.0f; // Mode 1: world-oriented quad
+		inst.fxParams[2] = 1.0f;
+		cgi_R_AddFxInstances( mRefEnt.customShader, &inst, 1, FX_BuildInstanceFlags( mFlags ) );
 	}
-
-	// Add our refEntity to the scene
-	VectorCopy( mOrigin1, mRefEnt.origin );
-	VectorCopy( mNormal, mRefEnt.axis[0] );
-	theFxHelper.AddFxToScene( &mRefEnt );
+	else
+	{
+		if ( mFlags & FX_DEPTH_HACK )
+		{
+			mRefEnt.renderfx |= RF_DEPTHHACK;
+		}
+		VectorCopy( mOrigin1, mRefEnt.origin );
+		VectorCopy( mNormal, mRefEnt.axis[0] );
+		theFxHelper.AddFxToScene( &mRefEnt );
+	}
 
 	drawnFx++;
 	mOParticles++;
@@ -627,16 +671,32 @@ bool CLine::Cull( void )
 //----------------------------
 void CLine::Draw()
 {
-	if ( mFlags & FX_DEPTH_HACK )
+	if ( mRefEnt.customShader > 0 )
 	{
-		// Not sure if first person needs to be set, but it can't hurt?
-		mRefEnt.renderfx |= RF_DEPTHHACK;
+		refFxInstance_t inst{};
+		inst.posRadius[0] = mOrigin1[0];
+		inst.posRadius[1] = mOrigin1[1];
+		inst.posRadius[2] = mOrigin1[2];
+		inst.posRadius[3] = mRefEnt.radius;
+		inst.axisOrEnd[0] = mOrigin2[0];
+		inst.axisOrEnd[1] = mOrigin2[1];
+		inst.axisOrEnd[2] = mOrigin2[2];
+		inst.axisOrEnd[3] = mRefEnt.radius;
+		FX_FillColor4f( mRefEnt.shaderRGBA, inst.color );
+		inst.fxParams[0] = 2.0f; // Mode 2: camera-aligned ribbon/line
+		inst.fxParams[2] = ( mRefEnt.shaderTexCoord[0] > 0.0f ) ? mRefEnt.shaderTexCoord[0] : 1.0f;
+		cgi_R_AddFxInstances( mRefEnt.customShader, &inst, 1, FX_BuildInstanceFlags( mFlags ) );
 	}
-
-	VectorCopy( mOrigin1, mRefEnt.origin );
-	VectorCopy( mOrigin2, mRefEnt.oldorigin );
-
-	theFxHelper.AddFxToScene( &mRefEnt );
+	else
+	{
+		if ( mFlags & FX_DEPTH_HACK )
+		{
+			mRefEnt.renderfx |= RF_DEPTHHACK;
+		}
+		VectorCopy( mOrigin1, mRefEnt.origin );
+		VectorCopy( mOrigin2, mRefEnt.oldorigin );
+		theFxHelper.AddFxToScene( &mRefEnt );
+	}
 
 	drawnFx++;
 	mLines++;
@@ -875,15 +935,31 @@ bool CTail::Cull()
 //----------------------------
 void CTail::Draw()
 {
-	if ( mFlags & FX_DEPTH_HACK )
+	if ( mRefEnt.customShader > 0 )
 	{
-		// Not sure if first person needs to be set
-		mRefEnt.renderfx |= RF_DEPTHHACK;
+		refFxInstance_t inst{};
+		inst.posRadius[0] = mOrigin1[0];
+		inst.posRadius[1] = mOrigin1[1];
+		inst.posRadius[2] = mOrigin1[2];
+		inst.posRadius[3] = mRefEnt.radius;
+		inst.axisOrEnd[0] = mRefEnt.oldorigin[0];
+		inst.axisOrEnd[1] = mRefEnt.oldorigin[1];
+		inst.axisOrEnd[2] = mRefEnt.oldorigin[2];
+		inst.axisOrEnd[3] = mRefEnt.radius;
+		FX_FillColor4f( mRefEnt.shaderRGBA, inst.color );
+		inst.fxParams[0] = 2.0f; // Mode 2: camera-aligned tail ribbon
+		inst.fxParams[2] = ( mRefEnt.shaderTexCoord[0] > 0.0f ) ? mRefEnt.shaderTexCoord[0] : 1.0f;
+		cgi_R_AddFxInstances( mRefEnt.customShader, &inst, 1, FX_BuildInstanceFlags( mFlags ) );
 	}
-
-	VectorCopy( mOrigin1, mRefEnt.origin );
-
-	theFxHelper.AddFxToScene( &mRefEnt );
+	else
+	{
+		if ( mFlags & FX_DEPTH_HACK )
+		{
+			mRefEnt.renderfx |= RF_DEPTHHACK;
+		}
+		VectorCopy( mOrigin1, mRefEnt.origin );
+		theFxHelper.AddFxToScene( &mRefEnt );
+	}
 
 	drawnFx++;
 	mTails++;
@@ -1807,6 +1883,11 @@ void CBezier::Draw( void )
 
 	tc1 = 0.0f;
 
+	// FX-17: submit Bezier ribbon segments directly via Vulkan instancing SSBO
+	// (eliminates AddPolyToScene and DEFAULT_MAX_POLYS=600 ceiling for ribbons).
+	refFxInstance_t segs[32];
+	int segCount = 0;
+
 	for ( mu = incr; mu <= 1.0f; mu += incr )
 	{
 		//Four point curve
@@ -1821,22 +1902,36 @@ void CBezier::Draw( void )
 			pos[i] = mum13 * mOrigin1[i] + group1 * mControl1[i] + group2 * mControl2[i] + mu3 * mOrigin2[i];
 		}
 
-//		if ( m_flags & FXF_WRAP )
-//		{
-			tc2 = mu * tex;
-//		}
-//		else
-//		{
-//			// Texture will get mapped onto each segement
-//			tc1 = 0.0f;
-//			tc2 = 1.0f;
-//		}
+		tc2 = mu * tex;
 
-		//Draw it
-		DrawSegment( old_pos, pos, tc1, tc2 );
+		if ( mRefEnt.customShader > 0 && segCount < 32 )
+		{
+			refFxInstance_t &seg = segs[segCount++];
+			memset( &seg, 0, sizeof( seg ) );
+			seg.posRadius[0] = old_pos[0];
+			seg.posRadius[1] = old_pos[1];
+			seg.posRadius[2] = old_pos[2];
+			seg.posRadius[3] = mRefEnt.radius;
+			seg.axisOrEnd[0] = pos[0];
+			seg.axisOrEnd[1] = pos[1];
+			seg.axisOrEnd[2] = pos[2];
+			seg.axisOrEnd[3] = mRefEnt.radius;
+			FX_FillColor4f( mRefEnt.shaderRGBA, seg.color );
+			seg.fxParams[0] = 2.0f; // Mode 2: camera-aligned ribbon segment
+			seg.fxParams[2] = ( tc2 - tc1 > 0.001f ) ? ( tc2 - tc1 ) : 1.0f;
+		}
+		else
+		{
+			DrawSegment( old_pos, pos, tc1, tc2 );
+		}
 
 		VectorCopy( pos, old_pos );
 		tc1 = tc2;
+	}
+
+	if ( segCount > 0 && mRefEnt.customShader > 0 )
+	{
+		cgi_R_AddFxInstances( mRefEnt.customShader, segs, segCount, FX_BuildInstanceFlags( mFlags ) );
 	}
 
 	drawnFx++;

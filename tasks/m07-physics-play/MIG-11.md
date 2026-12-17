@@ -5,7 +5,7 @@ status: pending
 effort: s
 tags: ["mig", "миграция"]
 phase: "m07-physics-play"
-dependencies: ["FX-17", "PHY-12"]
+dependencies: ["PHY-12"]
 ---
 
 ## Задача

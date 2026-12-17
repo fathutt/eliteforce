@@ -545,10 +545,10 @@ static void vk_write_uniform_descriptor( VkWriteDescriptorSet *desc, VkDescripto
 	desc[binding].pTexelBufferView = NULL;
 }
 
-void vk_update_uniform_descriptor( VkDescriptorSet descriptor, VkBuffer buffer, VkBuffer instance_buffer )
+void vk_update_uniform_descriptor( VkDescriptorSet descriptor, VkBuffer buffer, VkBuffer instance_buffer, VkBuffer fx_buffer )
 {
-	VkDescriptorBufferInfo info[VK_DESC_UNIFORM_COUNT + 1];
-	VkWriteDescriptorSet desc[VK_DESC_UNIFORM_COUNT + 1];
+	VkDescriptorBufferInfo info[VK_DESC_UNIFORM_COUNT + 2];
+	VkWriteDescriptorSet desc[VK_DESC_UNIFORM_COUNT + 2];
 
 	vk_write_uniform_descriptor( desc, info, buffer, descriptor, VK_DESC_UNIFORM_MAIN_BINDING, sizeof(vkUniform_t) );
 	vk_write_uniform_descriptor( desc, info, buffer, descriptor, VK_DESC_UNIFORM_CAMERA_BINDING, sizeof(vkUniformCamera_t) );
@@ -560,7 +560,7 @@ void vk_update_uniform_descriptor( VkDescriptorSet descriptor, VkBuffer buffer, 
 
 	uint32_t writeCount = VK_DESC_UNIFORM_COUNT;
 	if ( instance_buffer != VK_NULL_HANDLE ) {
-		const uint32_t idx = VK_DESC_UNIFORM_COUNT;
+		const uint32_t idx = writeCount;
 		info[idx].buffer = instance_buffer;
 		info[idx].offset = 0;
 		info[idx].range = VK_WHOLE_SIZE;
@@ -569,6 +569,24 @@ void vk_update_uniform_descriptor( VkDescriptorSet descriptor, VkBuffer buffer, 
 		desc[idx].pNext = NULL;
 		desc[idx].dstSet = descriptor;
 		desc[idx].dstBinding = VK_DESC_UNIFORM_INSTANCES_BINDING;
+		desc[idx].dstArrayElement = 0;
+		desc[idx].descriptorCount = 1;
+		desc[idx].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+		desc[idx].pImageInfo = NULL;
+		desc[idx].pBufferInfo = &info[idx];
+		desc[idx].pTexelBufferView = NULL;
+		writeCount++;
+	}
+	if ( fx_buffer != VK_NULL_HANDLE ) {
+		const uint32_t idx = writeCount;
+		info[idx].buffer = fx_buffer;
+		info[idx].offset = 0;
+		info[idx].range = VK_WHOLE_SIZE;
+
+		desc[idx].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+		desc[idx].pNext = NULL;
+		desc[idx].dstSet = descriptor;
+		desc[idx].dstBinding = VK_DESC_UNIFORM_FX_INSTANCES_BINDING;
 		desc[idx].dstArrayElement = 0;
 		desc[idx].descriptorCount = 1;
 		desc[idx].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
@@ -1118,7 +1136,7 @@ void vk_init_descriptors( void ) {
 		alloc.pSetLayouts = &vk.set_layout_uniform;
 		VK_CHECK( vkAllocateDescriptorSets( vk.device, &alloc, &vk.tess[i].uniform_descriptor ) );
 
-		vk_update_uniform_descriptor( vk.tess[i].uniform_descriptor, vk.tess[i].vertex_buffer, vk.tess[i].instance_ssbo );
+		vk_update_uniform_descriptor( vk.tess[i].uniform_descriptor, vk.tess[i].vertex_buffer, vk.tess[i].instance_ssbo, vk.tess[i].fx_ssbo );
 		VK_SET_OBJECT_NAME( vk.tess[i].uniform_descriptor, "uniform descriptor", VK_DEBUG_REPORT_OBJECT_TYPE_DESCRIPTOR_SET_EXT );
 	}
 
@@ -1327,6 +1345,65 @@ uint32_t vk_upload_instances( const void *data, uint32_t count, uint32_t *outFir
 
 	Com_Memcpy( vk.cmd->instance_ssbo_ptr + (size_t)first * 64u, data, (size_t)toCopy * 64u );
 	vk.cmd->instance_ssbo_offset += toCopy;
+
+	if ( outFirstInstance )
+		*outFirstInstance = first;
+	return toCopy;
+}
+
+void vk_create_fx_ssbo( uint32_t capacity )
+{
+	VkBufferCreateInfo desc;
+	int i;
+
+	if ( capacity == 0 )
+		capacity = 32768;
+
+	vk_debug( "Create FX instance SSBO: vk.cmd->fx_ssbo\n" );
+
+	desc.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+	desc.pNext = NULL;
+	desc.flags = 0;
+	desc.size = (VkDeviceSize)capacity * 80u;
+	desc.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
+	desc.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+	desc.queueFamilyIndexCount = 0;
+	desc.pQueueFamilyIndices = NULL;
+
+	for ( i = 0; i < NUM_COMMAND_BUFFERS; i++ ) {
+		void *data = NULL;
+		if ( !vk_create_buffer_memory( &desc, VK_BUFFER_MEMORY_HOST_WRITE, &vk.tess[i].fx_ssbo,
+				&vk.tess[i].fx_ssbo_allocation, &data, "fx instance ssbo" ) ) {
+			Com_Error( ERR_DROP, "Vulkan: could not allocate a %u-slot FX instance SSBO", capacity );
+			return;
+		}
+		vk.tess[i].fx_ssbo_ptr = (byte *)data;
+		vk.tess[i].fx_ssbo_offset = 0;
+	}
+
+	vk.fx_ssbo_capacity = capacity;
+}
+
+uint32_t vk_upload_fx_instances( const void *data, uint32_t count, uint32_t *outFirstInstance )
+{
+	if ( !data || count == 0 || !vk.cmd || !vk.cmd->fx_ssbo_ptr || vk.fx_ssbo_capacity == 0 ) {
+		if ( outFirstInstance )
+			*outFirstInstance = 0;
+		return 0;
+	}
+
+	if ( vk.cmd->fx_ssbo_offset >= vk.fx_ssbo_capacity ) {
+		if ( outFirstInstance )
+			*outFirstInstance = 0;
+		return 0;
+	}
+
+	const uint32_t avail = vk.fx_ssbo_capacity - vk.cmd->fx_ssbo_offset;
+	const uint32_t toCopy = ( count <= avail ) ? count : avail;
+	const uint32_t first = vk.cmd->fx_ssbo_offset;
+
+	Com_Memcpy( vk.cmd->fx_ssbo_ptr + (size_t)first * 80u, data, (size_t)toCopy * 80u );
+	vk.cmd->fx_ssbo_offset += toCopy;
 
 	if ( outFirstInstance )
 		*outFirstInstance = first;

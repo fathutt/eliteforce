@@ -79,6 +79,7 @@ int				mParticles;
 int				mOParticles;
 int				mLines;
 int				mTails;
+bool			gFxDrawingPortal = false;
 qboolean		fxInitialized = qfalse;
 
 static void FX_EnsurePoolCapacity( uint32_t minSlots )
@@ -308,6 +309,7 @@ bool FX_ActiveFx(void)
 //-------------------------
 void FX_Add( bool portal )
 {
+	gFxDrawingPortal = portal;
 	drawnFx = 0;
 	mParticles = 0;
 	mOParticles = 0;

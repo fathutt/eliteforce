@@ -5,7 +5,6 @@ status: pending
 effort: m
 tags: ["cin", "подача", "owner"]
 phase: "m10-remaster-ja"
-dependencies: ["FX-17"]
 ---
 
 ## Задача

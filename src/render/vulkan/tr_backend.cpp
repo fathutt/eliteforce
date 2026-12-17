@@ -28,6 +28,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "tr_WorldEffects.h"
 #include "tr_cluster.h"
 #include "vk_draw_state.h"
+#include "vk_fx.h"
 #include <algorithm>
 
 backEndData_t	*backEndData;
@@ -506,6 +507,10 @@ static void RB_SubmitDrawSurfs( drawSurf_t *drawSurfs, int numDrawSurfs, float o
 	// it on the first transparent surface, and a view with none never reaches
 	// that line. Occlusion is wanted on every view.
 	RB_EndOpaqueSurfaces();
+
+	// FX-17: draw Vulkan SSBO-instanced FX billboards & ribbons once opaque depth
+	// is resolved (scene_depth_texture ready for soft particles).
+	RB_DrawFxInstancedBatches();
 }
 
 static void vk_update_camera_constants( const trRefdef_t *refdef, const viewParms_t *viewParms ) 
@@ -1098,7 +1103,10 @@ static void RB_DrawItems( int numDrawItems, const DrawItem *drawItems )
 				continue;
 			}
 
-			vkCmdDraw( vk.cmd->command_buffer, drawItem.draw.params.arrays.num_vertexes, 1, 0, 0 );
+			const uint32_t instCount = drawItem.draw.params.arrays.instance_count
+				? drawItem.draw.params.arrays.instance_count : 1u;
+			vkCmdDraw( vk.cmd->command_buffer, drawItem.draw.params.arrays.num_vertexes,
+				instCount, 0, drawItem.draw.params.arrays.first_instance );
 		}
 	}
 }

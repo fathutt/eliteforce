@@ -131,6 +131,8 @@ static void vk_create_layout_binding( int binding, VkDescriptorType type,
             VK_DESC_UNIFORM_AO_BINDING, VK_SHADER_STAGE_FRAGMENT_BIT );
         vk_push_layout_binding( bind, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
             VK_DESC_UNIFORM_INSTANCES_BINDING, VK_SHADER_STAGE_VERTEX_BIT );
+        vk_push_layout_binding( bind, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
+            VK_DESC_UNIFORM_FX_INSTANCES_BINDING, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT );
 
         count = VK_DESC_UNIFORM_BINDING_COUNT;
     }
@@ -175,7 +177,7 @@ void vk_create_descriptor_layout( void )
 #endif
 
         pool_size[3].type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-        pool_size[3].descriptorCount = NUM_COMMAND_BUFFERS;
+        pool_size[3].descriptorCount = NUM_COMMAND_BUFFERS * 2;
 
         for (i = 0, maxSets = 0; i < ARRAY_LEN(pool_size); i++) {
             maxSets += pool_size[i].descriptorCount;
@@ -454,7 +456,8 @@ static void vk_push_vertex_input_binding_attribute( const Vk_Pipeline_Def *def )
 
         case TYPE_SKY_FULLSCREEN:
         case TYPE_SKY_HORIZON:
-            // Fullscreen triangle generated from gl_VertexIndex: no vertex buffers.
+        case TYPE_FX_PARTICLE:
+            // Vertex-less draw generated from gl_VertexIndex (and gl_InstanceIndex for FX): no vertex buffers.
             break;
 
         case TYPE_SINGLE_TEXTURE_IDENTITY:
@@ -1048,6 +1051,11 @@ VkPipeline vk_create_pipeline( const Vk_Pipeline_Def *def, renderPass_t renderPa
             fs_module = &vk.shaders.skyhorizon_fs;
             break;
 
+        case TYPE_FX_PARTICLE:
+            vs_module = &vk.shaders.fx_particle_vs;
+            fs_module = &vk.shaders.fx_particle_fs;
+            break;
+
         case TYPE_SINGLE_TEXTURE:
             if ( light == 1 ) light = 0;
             if ( def->vbo_instanced ) {
@@ -1120,6 +1128,7 @@ VkPipeline vk_create_pipeline( const Vk_Pipeline_Def *def, renderPass_t renderPa
             case TYPE_FOG_ONLY:
             case TYPE_FLARE:
             case TYPE_SABER:
+            case TYPE_FX_PARTICLE:
             case TYPE_SINGLE_TEXTURE_DF:
             case TYPE_SINGLE_TEXTURE_IDENTITY:
             case TYPE_SINGLE_TEXTURE_MSDF:
@@ -2811,6 +2820,26 @@ void vk_alloc_persistent_pipelines( void )
         def.shader_type = TYPE_SABER;
         def.primitives = TRIANGLE_LIST;
         vk.std_pipeline.saber_pipeline = vk_find_pipeline_ext(0, &def, qtrue);
+    }
+
+    // FX-17 / VOL-12 / VOL-07: Vulkan SSBO-instanced billboard/ribbon/fire/weather pipelines.
+    {
+        static const unsigned int fxBlendBits[4] = {
+            GLS_SRCBLEND_SRC_ALPHA | GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA, // Alpha
+            GLS_SRCBLEND_ONE       | GLS_DSTBLEND_ONE,                 // Additive
+            GLS_SRCBLEND_ONE       | GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA, // Premul
+            GLS_SRCBLEND_SRC_ALPHA | GLS_DSTBLEND_ONE                  // AlphaAdditive
+        };
+        for (int b = 0; b < 4; ++b) {
+            for (int dh = 0; dh < 2; ++dh) {
+                Com_Memset(&def, 0, sizeof(def));
+                def.state_bits = fxBlendBits[b];
+                def.face_culling = CT_TWO_SIDED;
+                def.shader_type = TYPE_FX_PARTICLE;
+                def.primitives = TRIANGLE_LIST;
+                vk.std_pipeline.fx_particle_pipeline[b][dh] = vk_find_pipeline_ext(0, &def, qtrue);
+            }
+        }
     }
 
     vk_debug("Create surface beam pipeline \n");

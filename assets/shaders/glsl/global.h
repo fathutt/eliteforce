@@ -203,8 +203,10 @@
 #define VK_DESC_UNIFORM_AO_BINDING			11
 // Per-frame 3D vegetation & prop instance transforms (MAP-01c, std430 SSBO).
 #define VK_DESC_UNIFORM_INSTANCES_BINDING	12
+// Per-frame FX billboard/ribbon/fire/weather instances (FX-17, std430 SSBO).
+#define VK_DESC_UNIFORM_FX_INSTANCES_BINDING	13
 #define VK_DESC_UNIFORM_SAMPLER_COUNT		5
-#define VK_DESC_UNIFORM_BINDING_COUNT		13
+#define VK_DESC_UNIFORM_BINDING_COUNT		14
 
 #ifdef GLSL
     #define STRUCT(content, name) struct name { content };

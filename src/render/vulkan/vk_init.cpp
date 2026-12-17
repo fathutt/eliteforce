@@ -1535,6 +1535,7 @@ void vk_initialize( void )
 	vk_create_vertex_buffer( vk.geometry_buffer_size_new );
 	vk_create_indirect_buffer( vk.indirect_buffer_size_new );
 	vk_create_instance_ssbo( 32768 );
+	vk_create_fx_ssbo( 32768 );
 	vk_create_shader_modules();
 
 	vk_create_pipeline_cache();
@@ -1695,6 +1696,7 @@ void vk_shutdown( vk_shutdown_t how )
 	vk_release_geometry_buffers();
 	vk_release_indirect_buffers();
 	vk_release_instance_ssbos();
+	vk_release_fx_ssbos();
 
 	vk_destroy_samplers();
 
