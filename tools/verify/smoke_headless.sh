@@ -8113,7 +8113,12 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
     # THE SET EXECUTED, WITH THESE OPERANDS - ARC-13, first half.
     require 'set( "SET_CENTERTEXTCOLOR", "MAGENTA" );'
 
-    # AND THE COLOUR DOES NOT ARRIVE, WHICH IS ARC-14 AND NOT A CHECK YET.
+    # ARC-14: state-assert under --null-gpu that SET_CENTERTEXTCOLOR reaches
+    # CG_DrawCenterString as MAGENTA (1,0,1,1) without pixel scraping.
+    if [ "$NULL_GPU" = "1" ]; then
+        require 'CG_DrawCenterString: color=(1.00,0.00,1.00,1.00) text=DF3 SCRIPT RAN'
+        echo "  script text colour: MAGENTA reached CG_DrawCenterString (null-gpu)"
+    fi
 
     require 'waited on task group "df3_no_such_group", which was never declared'
 

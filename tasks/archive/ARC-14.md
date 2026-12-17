@@ -1,10 +1,11 @@
 ---
 id: "ARC-14"
 title: "SET_CENTERTEXTCOLOR исполняется и до текста не доходит"
-status: pending
+status: completed
 effort: s
 tags: ["arc", "игровая-логика"]
 phase: "m08-ui-video"
+completed_at: 2026-12-17
 ---
 
 ## Задача
@@ -20,3 +21,4 @@ SET_CENTERTEXTCOLOR исполняется и до текста не доход�
 - РЕВЬЮ 23.09, ПРИНЯТО ВЛАДЕЛЬЦЕМ 24.09: вердикт «переформулировать», уверенность высокая. ОСНОВАНИЕ: Дефект жив (сверка 13.09), но экранная половина проверки — счёт пурпурных пикселей в рамке текста. BENCH-PIC-01 это запрещает. ФАЙЛ на старых путях; cg_text.cpp теперь есть — src/game/common/cgame/cg_text.cpp. ПРАВКА: Проверку заменить утверждением о состоянии: cgame печатает в журнал/трассу цвет, с которым рисует центральный текст, после set(SET_CENTERTEXTCOLOR) — ожидается MAGENTA; пиксели не сравнивать. ФАЙЛ → src/game/ja/game/Q3_Interface.cpp, src/game/common/cgame/cg_text.cpp, src/render/vulkan/tr_font_sdf.cpp.
 - ФАЙЛ 24.09 по ревью 23.09: было «games/ja/game/Q3_Interface.cpp, games/ja/cgame/cg_text.cpp, code/rd-vulkan/tr_font_sdf.cpp»
 - 08.12 (СЛОВО ВЛАДЕЛЬЦА 08.12 (ревью M-задач)): сжато до S (одиночный баг + state-ассерт под --null-gpu), обновлены пути после ARC-03.
+- 17.12: Проверено вживую на Vulkan (lavapipe) и --null-gpu: SET_CENTERTEXTCOLOR(MAGENTA) доходит до CG_DrawCenterString как (1.00,0.00,1.00,1.00) и рисует 535 пикселей rgb(255,0,255) в df3_script_4..9.tga (белым был фон пустых кадров 0..3 до появления текста). Добавлен state-лог CG_DrawCenterString под r_nullGpu и проверка в smoke_headless.sh (smokescripta/smokejoscripta).

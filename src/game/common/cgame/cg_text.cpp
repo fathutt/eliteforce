@@ -89,9 +89,12 @@ const char *CG_DisplayBoxedText(int iBoxX, int iBoxY, int iBoxWidth, int iBoxHei
 		//
 		psCurrentTextReadPos = psReadPosAtLineStart;
 		sLineForDisplay[0] = '\0';
+		size_t bestBreakOutLen = 0;
+		size_t lastGoodOutLen = 0;
 		while ( *psCurrentTextReadPos )
 		{
 			psLastGood_s = psCurrentTextReadPos;
+			lastGoodOutLen = strlen( sLineForDisplay );
 
 			// read letter...
 			//
@@ -106,14 +109,9 @@ const char *CG_DisplayBoxedText(int iBoxX, int iBoxY, int iBoxWidth, int iBoxHei
 				continue;	// unless it's a space at the start of a line, in which case ignore it.
 			}
 
-			if (uiLetter > 255)
-			{
-				Q_strcat(sLineForDisplay, sizeof(sLineForDisplay),va("%c%c",uiLetter >> 8, uiLetter & 0xFF));
-			}
-			else
-			{
-				Q_strcat(sLineForDisplay, sizeof(sLineForDisplay),va("%c",uiLetter & 0xFF));
-			}
+			char utf8[5];
+			Q_UTF8Encode( utf8, uiLetter );
+			Q_strcat( sLineForDisplay, sizeof( sLineForDisplay ), utf8 );
 
 			if (uiLetter == '\n')
 			{
@@ -139,17 +137,13 @@ const char *CG_DisplayBoxedText(int iBoxX, int iBoxY, int iBoxWidth, int iBoxHei
 				{
 					if (psBestLineBreakSrcPos == psReadPosAtLineStart)
 					{
-						//  aarrrggh!!!!!   we'll only get here is someone has fed in a (probably) garbage string,
-						//		since it doesn't have a single space or punctuation mark right the way across one line
-						//		of the screen.  So far, this has only happened in testing when I hardwired a taiwanese
-						//		string into this function while the game was running in english (which should NEVER happen
-						//		normally).  On the other hand I suppose it'psCurrentTextReadPos entirely possible that some taiwanese string
-						//		might have no punctuation at all, so...
-						//
 						psBestLineBreakSrcPos = psLastGood_s;	// force a break after last good letter
+						bestBreakOutLen = lastGoodOutLen;
 					}
 
-					sLineForDisplay[ psBestLineBreakSrcPos - psReadPosAtLineStart ] = '\0';
+					if ( bestBreakOutLen < sizeof( sLineForDisplay ) ) {
+						sLineForDisplay[bestBreakOutLen] = '\0';
+					}
 					psReadPosAtLineStart = psCurrentTextReadPos = psBestLineBreakSrcPos;
 					break;	// print this line
 				}
@@ -160,6 +154,7 @@ const char *CG_DisplayBoxedText(int iBoxX, int iBoxY, int iBoxWidth, int iBoxHei
 			if (bIsTrailingPunctuation || uiLetter == ' ' || (uiLetter > 255 && !cgi_Language_UsesSpaces()))
 			{
 				psBestLineBreakSrcPos = psCurrentTextReadPos;
+				bestBreakOutLen = strlen( sLineForDisplay );
 			}
 		}
 
@@ -301,9 +296,12 @@ void CG_CaptionText( const char *str, int sound )
 
 	const char *psBestLineBreakSrcPos = s;
 	const char *psLastGood_s;	// needed if we get a full screen of chars with no punctuation or space (see usage notes)
+	size_t bestBreakOutLen = 0;
+	size_t lastGoodOutLen = 0;
 	while( *s )
 	{
 		psLastGood_s = s;
+		lastGoodOutLen = strlen( cg.captionText[i] );
 
 		// read letter...
 		//
@@ -318,14 +316,9 @@ void CG_CaptionText( const char *str, int sound )
 			continue;	// unless it's a space at the start of a line, in which case ignore it.
 		}
 
-		if (uiLetter > 255)
-		{
-			Q_strcat(cg.captionText[i],sizeof(cg.captionText[i]),va("%c%c",uiLetter >> 8, uiLetter & 0xFF));
-		}
-		else
-		{
-			Q_strcat(cg.captionText[i],sizeof(cg.captionText[i]),va("%c",uiLetter & 0xFF));
-		}
+		char utf8[5];
+		Q_UTF8Encode( utf8, uiLetter );
+		Q_strcat( cg.captionText[i], sizeof( cg.captionText[i] ), utf8 );
 
 		if (uiLetter == '\n')
 		{
@@ -335,6 +328,7 @@ void CG_CaptionText( const char *str, int sound )
 			i++;
 			holds = s;
 			psBestLineBreakSrcPos = s;
+			bestBreakOutLen = 0;
 			cg.scrollTextLines++;
 		}
 		else
@@ -352,18 +346,15 @@ void CG_CaptionText( const char *str, int sound )
 			{
 				if (psBestLineBreakSrcPos == holds)
 				{
-					//  aarrrggh!!!!!   we'll only get here is someone has fed in a (probably) garbage string,
-					//		since it doesn't have a single space or punctuation mark right the way across one line
-					//		of the screen.  So far, this has only happened in testing when I hardwired a taiwanese
-					//		string into this function while the game was running in english (which should NEVER happen
-					//		normally).  On the other hand I suppose it's entirely possible that some taiwanese string
-					//		might have no punctuation at all, so...
-					//
 					psBestLineBreakSrcPos = psLastGood_s;	// force a break after last good letter
+					bestBreakOutLen = lastGoodOutLen;
 				}
 
-				cg.captionText[i][ psBestLineBreakSrcPos - holds ] = '\0';
+				if ( bestBreakOutLen < sizeof( cg.captionText[i] ) ) {
+					cg.captionText[i][bestBreakOutLen] = '\0';
+				}
 				holds = s = psBestLineBreakSrcPos;
+				bestBreakOutLen = 0;
 				i++;
 				cg.scrollTextLines++;
 			}
@@ -374,6 +365,7 @@ void CG_CaptionText( const char *str, int sound )
 		if (bIsTrailingPunctuation || uiLetter == ' ' || (uiLetter > 255 && !cgi_Language_UsesSpaces()))
 		{
 			psBestLineBreakSrcPos = s;
+			bestBreakOutLen = strlen( cg.captionText[i] );
 		}
 	}
 
@@ -554,9 +546,12 @@ void CG_ScrollText( const char *str, int iPixelWidth )
 
 	const char *psBestLineBreakSrcPos = s;
 	const char *psLastGood_s;	// needed if we get a full screen of chars with no punctuation or space (see usage notes)
+	size_t bestBreakOutLen = 0;
+	size_t lastGoodOutLen = 0;
 	while( *s )
 	{
 		psLastGood_s = s;
+		lastGoodOutLen = strlen( cg.printText[i] );
 
 		// read letter...
 		//
@@ -571,20 +566,16 @@ void CG_ScrollText( const char *str, int iPixelWidth )
 			continue;	// unless it's a space at the start of a line, in which case ignore it.
 		}
 
-		if (uiLetter > 255)
-		{
-			Q_strcat(cg.printText[i],sizeof(cg.printText[i]),va("%c%c",uiLetter >> 8, uiLetter & 0xFF));
-		}
-		else
-		{
-			Q_strcat(cg.printText[i],sizeof(cg.printText[i]),va("%c",uiLetter & 0xFF));
-		}
+		char utf8[5];
+		Q_UTF8Encode( utf8, uiLetter );
+		Q_strcat( cg.printText[i], sizeof( cg.printText[i] ), utf8 );
 
 		// record last-good linebreak pos...  (ie if we've just concat'd a punctuation point (western or asian) or space)
 		//
 		if (bIsTrailingPunctuation || uiLetter == ' ')
 		{
 			psBestLineBreakSrcPos = s;
+			bestBreakOutLen = strlen( cg.printText[i] );
 		}
 
 		if (uiLetter == '\n')
@@ -599,6 +590,8 @@ void CG_ScrollText( const char *str, int iPixelWidth )
 				break;
 			}
 			holds = s;
+			psBestLineBreakSrcPos = s;
+			bestBreakOutLen = 0;
 			cg.scrollTextLines++;
 		}
 		else
@@ -608,18 +601,15 @@ void CG_ScrollText( const char *str, int iPixelWidth )
 			//
 			if (psBestLineBreakSrcPos == holds)
 			{
-				//  aarrrggh!!!!!   we'll only get here is someone has fed in a (probably) garbage string,
-				//		since it doesn't have a single space or punctuation mark right the way across one line
-				//		of the screen.  So far, this has only happened in testing when I hardwired a taiwanese
-				//		string into this function while the game was running in english (which should NEVER happen
-				//		normally).  On the other hand I suppose it's entirely possible that some taiwanese string
-				//		might have no punctuation at all, so...
-				//
 				psBestLineBreakSrcPos = psLastGood_s;	// force a break after last good letter
+				bestBreakOutLen = lastGoodOutLen;
 			}
 
-			cg.printText[i][ psBestLineBreakSrcPos - holds ] = '\0';
+			if ( bestBreakOutLen < sizeof( cg.printText[i] ) ) {
+				cg.printText[i][bestBreakOutLen] = '\0';
+			}
 			holds = s = psBestLineBreakSrcPos;
+			bestBreakOutLen = 0;
 			i++;
 			assert( i < (int)ARRAY_LEN( cg.printText ) );
 			cg.scrollTextLines++;
@@ -703,6 +693,8 @@ Called for important messages that should stay in the center of the screen
 for a few moments
 ==============
 */
+static qboolean s_centerPrintColorLogged = qfalse;
+
 void CG_CenterPrint( const char *str, int y) {
 	char	*s;
 
@@ -726,6 +718,7 @@ void CG_CenterPrint( const char *str, int y) {
 
 	cg.centerPrintTime = cg.time;
 	cg.centerPrintY = y;
+	s_centerPrintColorLogged = qfalse;
 
 	// count the number of lines for centering
 	cg.centerPrintLines = 1;
@@ -778,11 +771,24 @@ void CG_DrawCenterString( void )
 	const int fontHeight = cgi_R_Font_HeightPixels(cgs.media.qhFontMedium, 1.0f);
 	y = cg.centerPrintY - (cg.centerPrintLines * fontHeight) / 2;
 
+	// State-trace for ARC-14 under --null-gpu: log the exact color passed to the
+	// font renderer once per CG_CenterPrint so script tests verify SET_CENTERTEXTCOLOR
+	// without pixel scraping.
+	if ( cg.centerPrint[0] && !s_centerPrintColorLogged ) {
+		char nullGpu[8];
+		gi.Cvar_VariableStringBuffer( "r_nullGpu", nullGpu, sizeof( nullGpu ) );
+		if ( atoi( nullGpu ) ) {
+			s_centerPrintColorLogged = qtrue;
+			CG_Printf( "CG_DrawCenterString: color=(%.2f,%.2f,%.2f,%.2f) text=%s\n",
+				textcolor_center[0], textcolor_center[1],
+				textcolor_center[2], textcolor_center[3],
+				cg.centerPrint );
+		}
+	}
+
 	while ( 1 ) {
 		char linebuffer[1024];
 
-		// this is kind of unpleasant when dealing with MBCS, but...
-		//
 		const char *psString = start;
 		int iOutIndex = 0;
 		for ( l = 0; l < (int)sizeof(linebuffer)-1; l++ ) {
@@ -790,15 +796,13 @@ void CG_DrawCenterString( void )
 			if (!uiLetter || uiLetter == '\n'){
 				break;
 			}
-			if (uiLetter > 255)
-			{
-				linebuffer[iOutIndex++] = uiLetter >> 8;
-				linebuffer[iOutIndex++] = uiLetter & 0xFF;
+			char utf8[5];
+			const int n = Q_UTF8Encode( utf8, uiLetter );
+			if ( iOutIndex + n >= (int)sizeof( linebuffer ) ) {
+				break;
 			}
-			else
-			{
-				linebuffer[iOutIndex++] = uiLetter & 0xFF;
-			}
+			memcpy( linebuffer + iOutIndex, utf8, (size_t)n );
+			iOutIndex += n;
 		}
 		linebuffer[iOutIndex++] = '\0';
 

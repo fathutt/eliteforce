@@ -957,6 +957,14 @@ df3_add_cxx_test(dfo_facial_test       ASAN CXX_STD 20
 	INCLUDES "${CMAKE_SOURCE_DIR}/src"
 )
 
+df3_add_cxx_test(utf8_encode_test      ASAN CXX_STD 20
+	SOURCES
+		utf8_encode_test.cpp
+		"${CMAKE_SOURCE_DIR}/src/core/q_string.cpp"
+	INCLUDES "${CMAKE_SOURCE_DIR}/src"
+	DEFINES ${_df3_test_arch_def}
+)
+
 add_custom_target(df3_unit_tests DEPENDS ${DF3_UNIT_TEST_TARGETS})
 
 # Optional legacy Boost.Test suite (kept if Boost is installed).

@@ -2833,54 +2833,6 @@ void Field_AutoComplete( field_t *field ) {
 
 /*
 ===============
-Q_UTF8Encode
-
-A code point as UTF-8, into a buffer with at least five bytes in it. Returns
-how many were written, not counting the terminator.
-
-This is the other half of ConvertUTF8ToUTF32, and it did not exist because
-nothing needed it: text arrived as codepage bytes and left as codepage bytes.
-It exists now because the atlas the renderer draws from is indexed by code
-point, so everything between the keyboard and the atlas is UTF-8.
-===============
-*/
-int Q_UTF8Encode( char *out, uint32_t cp )
-{
-	if ( cp < 0x80 ) {
-		out[0] = (char)cp;
-		out[1] = '\0';
-		return 1;
-	}
-	if ( cp < 0x800 ) {
-		out[0] = (char)( 0xC0 | ( cp >> 6 ) );
-		out[1] = (char)( 0x80 | ( cp & 0x3F ) );
-		out[2] = '\0';
-		return 2;
-	}
-	if ( cp < 0x10000 ) {
-		out[0] = (char)( 0xE0 | ( cp >> 12 ) );
-		out[1] = (char)( 0x80 | ( ( cp >> 6 ) & 0x3F ) );
-		out[2] = (char)( 0x80 | ( cp & 0x3F ) );
-		out[3] = '\0';
-		return 3;
-	}
-	if ( cp <= 0x10FFFF ) {
-		out[0] = (char)( 0xF0 | ( cp >> 18 ) );
-		out[1] = (char)( 0x80 | ( ( cp >> 12 ) & 0x3F ) );
-		out[2] = (char)( 0x80 | ( ( cp >> 6 ) & 0x3F ) );
-		out[3] = (char)( 0x80 | ( cp & 0x3F ) );
-		out[4] = '\0';
-		return 4;
-	}
-
-	// Not a code point. A question mark says so without pretending.
-	out[0] = '?';
-	out[1] = '\0';
-	return 1;
-}
-
-/*
-===============
 Q_UTF8SeqLen
 
 How many bytes the character starting here occupies. One for anything that is

@@ -2468,6 +2468,10 @@ using cmpFunc_t = int (*)(const void *, const void *);
 void *Q_LinearSearch( const void *key, const void *ptr, size_t count,
 	size_t size, cmpFunc_t cmp );
 
+// Encode a Unicode code point as UTF-8 into out[5] (NUL-terminated).
+// Returns byte count written (1..4). Shared by engine and game modules (FIX-56).
+int Q_UTF8Encode( char *out, uint32_t cp );
+
 #define DF3_Q_SHARED_COMPLETE 1
 #include "dfo_g2_types.h"
 

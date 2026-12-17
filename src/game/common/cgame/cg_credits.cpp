@@ -377,19 +377,9 @@ void CG_Credits_Init( const char *psStripReference, vec4_t *pv4Color)
 			else
 			{
 				// must be a letter...
-				//
-				if (uiLetter > 255)
-				{
-					// See the note at the top: this is every codepoint above
-					// U+00FF, not "asian credits", because the reader below is
-					// a UTF-8 decoder. Writing it as two raw bytes is wrong and
-					// is a defect of both games' credits, filed separately.
-					Q_strcat(sLine, sizeof(sLine), va("%c%c",uiLetter >> 8, uiLetter & 0xFF));
-				}
-				else
-				{
-					Q_strcat(sLine, sizeof(sLine), va("%c",uiLetter & 0xFF));
-				}
+				char utf8[5];
+				Q_UTF8Encode( utf8, uiLetter );
+				Q_strcat( sLine, sizeof( sLine ), utf8 );
 			}
 		}
 
