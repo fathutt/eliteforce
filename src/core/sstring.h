@@ -147,7 +147,7 @@ public:
 	}
 };
 
-typedef sstring<MAX_QPATH> sstring_t;
+using sstring_t = sstring<256>;
 
 #endif	// #ifndef SSTRING_H
 

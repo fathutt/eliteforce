@@ -115,7 +115,7 @@ static std::string Com_FormatDiscoveredGames( void )
 		return "(data root not resolved)";
 	}
 	df3GameEntry_t games[16];
-	const int n = DF3_DiscoverGames( dataRoot, games, 16, NULL, 0 );
+	const int n = DF3_DiscoverGames( dataRoot, games, 16, nullptr, 0 );
 	if ( n <= 0 ) {
 		return std::string( "(none found under " ) + dataRoot + ")";
 	}
@@ -163,7 +163,7 @@ int Com_ListDiscoveredGames( df3DiscoveredGame_t *out, int maxGames )
 	}
 	df3GameEntry_t entries[16];
 	const int cap = ( maxGames < 16 ) ? maxGames : 16;
-	const int n = DF3_DiscoverGames( dataRoot, entries, cap, NULL, 0 );
+	const int n = DF3_DiscoverGames( dataRoot, entries, cap, nullptr, 0 );
 	for ( int i = 0; i < n; ++i ) {
 		Q_strncpyz( out[i].id, entries[i].id, sizeof( out[i].id ) );
 		Q_strncpyz( out[i].title, entries[i].id, sizeof( out[i].title ) );
@@ -205,7 +205,7 @@ static qboolean Com_NormalizeGameId( const char *rawGame, char *canonId, size_t 
 	const char *dataArg = Cvar_VariableString( "fs_datapath" );
 	if ( DF3_DataRootFor( dataArg, std::getenv( "DF3_DATA" ), basePath, dataRoot, sizeof( dataRoot ) ) ) {
 		df3GameEntry_t entries[16];
-		const int n = DF3_DiscoverGames( dataRoot, entries, 16, NULL, 0 );
+		const int n = DF3_DiscoverGames( dataRoot, entries, 16, nullptr, 0 );
 		for ( int i = 0; i < n; ++i ) {
 			if ( Q_stricmp( rawGame, entries[i].id ) == 0 ) {
 				Q_strncpyz( canonId, entries[i].id, (int)canonSize );
@@ -237,7 +237,7 @@ static qboolean Com_NormalizeGameId( const char *rawGame, char *canonId, size_t 
 static qboolean Com_LoadActiveGameDesc( const char *expectedId, std::string &errOut )
 {
 	DF3_GameDesc_Reset();
-	if ( FS_ReadFile( "game.dfscript", NULL ) <= 0 ) {
+	if ( FS_ReadFile( "game.dfscript", nullptr ) <= 0 ) {
 		const std::string avail = Com_FormatDiscoveredGames();
 		errOut = std::string( "Missing game data: data/" ) + expectedId + "/game.dfscript was not found.\n\n"
 			+ "Selected game: " + expectedId + " (discovered under data/: " + avail + ").\n"
@@ -245,7 +245,7 @@ static qboolean Com_LoadActiveGameDesc( const char *expectedId, std::string &err
 		return qfalse;
 	}
 	const auto readFromVfs = []( const std::string &path, std::string &text, std::string &err ) -> bool {
-		void *buf = NULL;
+		void *buf = nullptr;
 		long len = FS_ReadFile( path.c_str(), &buf );
 		if ( len <= 0 || !buf ) {
 			const size_t slash = path.find( '/' );
@@ -371,7 +371,7 @@ static void Com_Game_f( void )
 	Com_SelectGame( Cmd_Argv( 1 ) );
 }
 #ifndef _WIN32
-cvar_t	*com_ansiColor = NULL;
+cvar_t	*com_ansiColor = nullptr;
 #endif
 cvar_t	*com_busyWait;
 
@@ -437,7 +437,7 @@ void QDECL Com_Printf( const char *fmt, ... ) {
 		size_t			lineLen;
 
 		if (newLine && com_timestamps && com_timestamps->integer) {
-			time_t t = time( NULL );
+			time_t t = time( nullptr );
 			struct tm *tms = localtime( &t );
 			Com_sprintf(line, sizeof(line), "%04i-%02i-%02i %02i:%02i:%02i ",
 				1900 + tms->tm_year, 1 + tms->tm_mon, tms->tm_mday, tms->tm_hour, tms->tm_min, tms->tm_sec);
@@ -902,7 +902,7 @@ const char *Com_StringContains(const char *str1, const char *str2, int casesensi
 			return str1;
 		}
 	}
-	return NULL;
+	return nullptr;
 }
 
 /*
@@ -1589,7 +1589,7 @@ A way to force a bus error for development reasons
 =================
 */
 static void NORETURN Com_Crash_f( void ) {
-	* ( volatile int * ) 0 = 0x12345678;
+	* ( volatile int * ) nullptr = 0x12345678;
 	/* that should crash already, but to reassure the compiler: */
 	abort();
 }
@@ -1747,7 +1747,7 @@ void Com_Init( char *commandLine ) {
 		Cbuf_Init ();
 
 		// override anything from the config files with command line args
-		Com_StartupVariable( NULL );
+		Com_StartupVariable( nullptr );
 
 		Com_InitZoneMemoryVars();
 		Cmd_Init ();
@@ -1819,7 +1819,7 @@ void Com_Init( char *commandLine ) {
 		}
 
 		// override anything from the config files with command line args
-		Com_StartupVariable( NULL );
+		Com_StartupVariable( nullptr );
 
 		// allocate the stack based hunk allocator
 		Com_InitHunkMemory();
@@ -2377,7 +2377,7 @@ void Com_ReportShippedData( void )
 	int			i;
 
 	size = FS_ReadFile( "manifest.def", &manifest.v );
-	if ( manifest.c == NULL || size <= 0 ) {
+	if ( manifest.c == nullptr || size <= 0 ) {
 		Com_Printf( S_COLOR_YELLOW "assets/manifest.def is missing, so none of the "
 			"data this build produces reached this install.\n" );
 		Com_Printf( S_COLOR_YELLOW "  Copy the whole of build/assets beside the "
@@ -2896,7 +2896,7 @@ static char *Field_FindFirstSeparator( char *s ) {
 			return &s[ i ];
 	}
 
-	return NULL;
+	return nullptr;
 }
 
 /*

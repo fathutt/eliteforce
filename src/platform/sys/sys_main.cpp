@@ -124,7 +124,7 @@ char *Sys_DefaultHomePath( void )
 	static int	decided;
 
 	if ( decided ) {
-		return path[0] ? path : NULL;
+		return path[0] ? path : nullptr;
 	}
 
 	decided = 1;
@@ -155,7 +155,7 @@ Sys_GetClipboardData
 */
 char *Sys_GetClipboardData( void ) {
 	if ( !SDL_HasClipboardText() )
-		return NULL;
+		return nullptr;
 
 	char *cbText = SDL_GetClipboardText();
 	size_t len = strlen( cbText ) + 1;
@@ -299,7 +299,7 @@ static void Sys_ErrorDialog( const char *error )
 
 		const char *errorMessage = va( "%s\n\nThe crash log was written to %s", error, crashLogPath );
 		if ( !Sys_WantsErrorDialog() ||
-			 !SDL_ShowSimpleMessageBox( SDL_MESSAGEBOX_ERROR, "Error", errorMessage, NULL ) )
+			 !SDL_ShowSimpleMessageBox( SDL_MESSAGEBOX_ERROR, "Error", errorMessage, nullptr ) )
 		{
 			fprintf( stderr, "%s", errorMessage );
 		}
@@ -313,7 +313,7 @@ static void Sys_ErrorDialog( const char *error )
 		const char *errorMessage = va( "%s\nCould not write the crash log file, but we printed it to stderr.\n"
 										"Try running the game using a command line interface.", error );
 		if ( !Sys_WantsErrorDialog() ||
-			 !SDL_ShowSimpleMessageBox( SDL_MESSAGEBOX_ERROR, "Error", errorMessage, NULL ) )
+			 !SDL_ShowSimpleMessageBox( SDL_MESSAGEBOX_ERROR, "Error", errorMessage, nullptr ) )
 		{
 			// We really have hit rock bottom here :(
 			fprintf( stderr, "%s", errorMessage );
@@ -383,13 +383,13 @@ from executable path, then fs_basepath.
 */
 void *Sys_LoadDll( const char *name, qboolean useSystemLib )
 {
-	void *dllhandle = NULL;
+	void *dllhandle = nullptr;
 
 	// Don't load any DLLs that end with the pk3 extension
 	if ( COM_CompareExtension( name, ".pk3" ) )
 	{
 		Com_Printf( S_COLOR_YELLOW "WARNING: Rejecting DLL named \"%s\"", name );
-		return NULL;
+		return nullptr;
 	}
 
 	if ( useSystemLib )
@@ -429,7 +429,7 @@ void *Sys_LoadDll( const char *name, qboolean useSystemLib )
 
 		Com_Printf( "%s(%s) failed: \"%s\"\n", __FUNCTION__, fn, Sys_LibraryError() );
 	}
-	return NULL;
+	return nullptr;
 }
 
 #if defined(MACOS_X) && !defined(DF3_ENGINE)
@@ -554,12 +554,12 @@ static void *Sys_LoadDllFromPaths( const char *filename, const char *gamedir, co
 	for ( int i = 0; i < numTried; i++ )
 		Com_Printf( "  %s\n      %s\n", tried[i], why[i] );
 
-	return NULL;
+	return nullptr;
 }
 
 void *Sys_LoadGameDll( const char *name, GetGameAPIProc **GetGameAPI )
 {
-	void	*libHandle = NULL;
+	void	*libHandle = nullptr;
 	char	filename[MAX_OSPATH];
 
 	assert( GetGameAPI );
@@ -593,14 +593,14 @@ void *Sys_LoadGameDll( const char *name, GetGameAPIProc **GetGameAPI )
 											SEARCH_PATH_MOD | SEARCH_PATH_ROOT,
 											__FUNCTION__ );
 		if ( !libHandle )
-			return NULL;
+			return nullptr;
 	}
 
 	*GetGameAPI = (GetGameAPIProc *)Sys_LoadFunction( libHandle, "GetGameAPI" );
 	if ( !*GetGameAPI ) {
 		Com_DPrintf ( "%s(%s) failed to find GetGameAPI function:\n...%s!\n", __FUNCTION__, name, Sys_LibraryError() );
 		Sys_UnloadLibrary( libHandle );
-		return NULL;
+		return nullptr;
 	}
 
 	return libHandle;
@@ -749,7 +749,7 @@ int main ( int argc, char* argv[] )
 			Q_strcat( commandLine, sizeof( commandLine ), "\" " );
 			continue;
 		}
-		const bool containsSpaces = (strchr(argv[i], ' ') != NULL);
+		const bool containsSpaces = (strchr(argv[i], ' ') != nullptr);
 		if (containsSpaces)
 			Q_strcat( commandLine, sizeof( commandLine ), "\"" );
 

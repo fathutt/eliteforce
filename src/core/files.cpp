@@ -347,7 +347,7 @@ FS_Initialized
 */
 
 qboolean FS_Initialized( void ) {
-	return (qboolean)(fs_searchpaths != NULL);
+	return (qboolean)(fs_searchpaths != nullptr);
 }
 
 static void FS_AssertInitialised( void ) {
@@ -385,7 +385,7 @@ static fileHandle_t FS_HandleForFile(void) {
 	int		i;
 
 	for ( i = 1 ; i < MAX_FILE_HANDLES ; i++ ) {
-		if ( fsh[i].handleFiles.file.o == NULL ) {
+		if ( fsh[i].handleFiles.file.o == nullptr ) {
 			return i;
 		}
 	}
@@ -416,7 +416,7 @@ void	FS_ForceFlush( fileHandle_t f ) {
 	FILE *file;
 
 	file = FS_FileForHandle(f);
-	setvbuf( file, NULL, _IONBF, 0 );
+	setvbuf( file, nullptr, _IONBF, 0 );
 }
 
 /*
@@ -455,7 +455,7 @@ int FS_filelength( fileHandle_t f ) {
 
 	h = FS_FileForHandle(f);
 
-	if(h == NULL)
+	if(h == nullptr)
 		return EOF;
 	else
 		return FS_fplength(h);
@@ -682,7 +682,7 @@ static void FS_LooseWalk( directory_t *dir, const char *osdir, const char *relat
 		return;
 	}
 
-	files = Sys_ListFiles( osdir, NULL, NULL, &count, qfalse );
+	files = Sys_ListFiles( osdir, nullptr, nullptr, &count, qfalse );
 	for ( i = 0; i < count; i++ )
 	{
 		if ( dir->looseCount >= FS_LOOSE_MAX )
@@ -704,7 +704,7 @@ static void FS_LooseWalk( directory_t *dir, const char *osdir, const char *relat
 	if ( !dir->looseComplete )
 		return;
 
-	subs = Sys_ListFiles( osdir, "/", NULL, &count, qfalse );
+	subs = Sys_ListFiles( osdir, "/", nullptr, &count, qfalse );
 	for ( i = 0; i < count; i++ )
 	{
 		if ( !strcmp( subs[i], "." ) || !strcmp( subs[i], ".." ) )
@@ -768,7 +768,7 @@ static void FS_FreeLooseIndex( directory_t *dir )
 	}
 
 	Z_Free( dir->loose );
-	dir->loose = NULL;
+	dir->loose = nullptr;
 	dir->looseCount = 0;
 	dir->looseComplete = qfalse;
 }
@@ -1014,13 +1014,13 @@ static FILE *FS_FOpenLoose( const char *base, const char *game, const char *qpat
 	pathChanged = FS_LowerQPath( qpath, lowerPath, sizeof( lowerPath ) );
 
 	if ( !gameChanged && !pathChanged )
-		return NULL;
+		return nullptr;
 
 	ospath = FS_BuildOSPath( base, ( game && game[0] ) ? lowerGame : game, lowerPath );
 
 	f = fopen( ospath, "rb" );
 	if ( !f )
-		return NULL;
+		return nullptr;
 
 	if ( usedPath )
 		*usedPath = ospath;
@@ -1065,7 +1065,7 @@ qboolean FS_CreatePath (char *OSPath) {
 		ofs++;
 	}
 
-	for (; ofs != NULL && *ofs ; ofs++) {
+	for (; ofs != nullptr && *ofs ; ofs++) {
 		if (*ofs == PATH_SEP) {
 			// create the directory
 			*ofs = 0;
@@ -1247,7 +1247,7 @@ void FS_Rmdir( const char *osPath, qboolean recursive ) {
 	if ( recursive ) {
 		int numfiles;
 		int i;
-		char **filesToRemove = Sys_ListFiles( osPath, "", NULL, &numfiles, qfalse );
+		char **filesToRemove = Sys_ListFiles( osPath, "", nullptr, &numfiles, qfalse );
 		for ( i = 0; i < numfiles; i++ ) {
 			char fileOsPath[MAX_OSPATH];
 			Com_sprintf( fileOsPath, sizeof( fileOsPath ), "%s/%s", osPath, filesToRemove[i] );
@@ -1255,7 +1255,7 @@ void FS_Rmdir( const char *osPath, qboolean recursive ) {
 		}
 		FS_FreeFileList( filesToRemove );
 
-		char **directoriesToRemove = Sys_ListFiles( osPath, "/", NULL, &numfiles, qfalse );
+		char **directoriesToRemove = Sys_ListFiles( osPath, "/", nullptr, &numfiles, qfalse );
 		for ( i = 0; i < numfiles; i++ ) {
 			if ( !Q_stricmp( directoriesToRemove[i], "." ) || !Q_stricmp( directoriesToRemove[i], ".." ) ) {
 				continue;
@@ -1876,7 +1876,7 @@ long FS_FOpenFileRead( const char *filename, fileHandle_t *file, qboolean unique
 
 	FS_AssertInitialised();
 
-	if ( file == NULL ) {
+	if ( file == nullptr ) {
 		Com_Error( ERR_FATAL, "FS_FOpenFileRead: NULL 'file' parameter passed\n" );
 	}
 
@@ -1959,7 +1959,7 @@ long FS_FOpenFileRead( const char *filename, fileHandle_t *file, qboolean unique
 						if ( ownHandle ) {
 							// open a new file on the pakfile
 							fsh[*file].handleFiles.file.z = unzOpen (pak->pakFilename);
-							if (fsh[*file].handleFiles.file.z == NULL) {
+							if (fsh[*file].handleFiles.file.z == nullptr) {
 								Com_Error (ERR_FATAL, "Couldn't open %s", pak->pakFilename);
 							}
 						} else {
@@ -1990,7 +1990,7 @@ long FS_FOpenFileRead( const char *filename, fileHandle_t *file, qboolean unique
 						return pakFile->len;
 					}
 					pakFile = pakFile->next;
-				} while(pakFile != NULL);
+				} while(pakFile != nullptr);
 			} else if ( search->dir ) {
 				// check a file in the directory tree
 
@@ -2327,7 +2327,7 @@ int	FS_FileIsInPAK(const char *filename, int *pChecksum ) {
 					return 1;
 				}
 				pakFile = pakFile->next;
-			} while(pakFile != NULL);
+			} while(pakFile != nullptr);
 		}
 	}
 	return -1;
@@ -2406,16 +2406,16 @@ static fsMissKind_t	fs_profMissKind[] = {
 	{ "bsp", 0, 0 }, { "npc", 0, 0 }, { "sab", 0, 0 }, { "dat", 0, 0 },
 	{ "menu", 0, 0 }, { "txt", 0, 0 }, { "rml", 0, 0 }, { "rcss", 0, 0 },
 	{ "", 0, 0 },			// no extension at all
-	{ NULL, 0, 0 },			// everything else, and it is a real answer
+	{ nullptr, 0, 0 },			// everything else, and it is a real answer
 };
 
 static void FS_ProfileMiss( const char *qpath, int64_t ns )
 {
 	const char	*dot = strrchr( qpath, '.' );
-	const char	*ext = ( dot != NULL ) ? dot + 1 : "";
+	const char	*ext = ( dot != nullptr ) ? dot + 1 : "";
 	int			i, other = 0;
 
-	for ( i = 0; fs_profMissKind[i].ext != NULL; i++ ) {
+	for ( i = 0; fs_profMissKind[i].ext != nullptr; i++ ) {
 		if ( !Q_stricmp( fs_profMissKind[i].ext, ext ) ) {
 			fs_profMissKind[i].count++;
 			fs_profMissKind[i].ns += ns;
@@ -2633,7 +2633,7 @@ void FS_ReadProfileReport( void )
 			}
 
 			Com_Printf( "    %-8s %6i miss(es), %4i ms\n",
-				( fs_profMissKind[i].ext == NULL ) ? "(other)" :
+				( fs_profMissKind[i].ext == nullptr ) ? "(other)" :
 				( fs_profMissKind[i].ext[0] == '\0' ) ? "(none)" : fs_profMissKind[i].ext,
 				fs_profMissKind[i].count, (int)( fs_profMissKind[i].ns / 1000000 ) );
 
@@ -2778,7 +2778,7 @@ qboolean FS_LocateFile( const char *qpath, df3FileLoc_t *loc )
 			fclose( f );
 
 			Q_strncpyz( loc->osPath, netpath, sizeof( loc->osPath ) );
-			loc->pack = NULL;
+			loc->pack = nullptr;
 			loc->generation = fs_locateGeneration.load( std::memory_order_relaxed );
 			return qtrue;
 		}
@@ -2809,8 +2809,8 @@ void FS_FetchThreadRelease( void )
 		if ( fs_fetchZips[i].handle ) {
 			unzClose( fs_fetchZips[i].handle );
 		}
-		fs_fetchZips[i].handle = NULL;
-		fs_fetchZips[i].pack = NULL;
+		fs_fetchZips[i].handle = nullptr;
+		fs_fetchZips[i].pack = nullptr;
 	}
 	fs_fetchGeneration = 0;
 }
@@ -2843,7 +2843,7 @@ static unzFile FS_FetchZipFor( const pack_t *pack, int generation )
 		if ( fs_fetchZips[i].pack == pack ) {
 			return fs_fetchZips[i].handle;
 		}
-		if ( spare < 0 && fs_fetchZips[i].handle == NULL ) {
+		if ( spare < 0 && fs_fetchZips[i].handle == nullptr ) {
 			spare = i;
 		}
 	}
@@ -2851,12 +2851,12 @@ static unzFile FS_FetchZipFor( const pack_t *pack, int generation )
 	if ( spare < 0 ) {
 		// More packs than slots. Not an error and not silent: the caller falls
 		// back to the main-thread read, which is what it did before this existed.
-		return NULL;
+		return nullptr;
 	}
 
 	fs_fetchZips[spare].handle = unzOpen( pack->pakFilename );
 	if ( !fs_fetchZips[spare].handle ) {
-		return NULL;
+		return nullptr;
 	}
 	fs_fetchZips[spare].pack = pack;
 
@@ -2926,7 +2926,7 @@ long FS_ReadFile( const char *qpath, void **buffer ) {
 	// stop sounds from repeating
 	S_ClearSoundBuffer();
 
-	buf = NULL;	// quiet compiler warning
+	buf = nullptr;	// quiet compiler warning
 
 	// A config is what the player's machine says about keys, sensitivity and
 	// every archived cvar, and a replay has to get the recording machine's
@@ -2942,7 +2942,7 @@ long FS_ReadFile( const char *qpath, void **buffer ) {
 		}
 		len = LittleLong( le );
 		if ( len < 0 ) {
-			*buffer = NULL;
+			*buffer = nullptr;
 			return -1;
 		}
 		buf = (byte*)Z_Malloc( len+1, TAG_FILESYS, qfalse );
@@ -2976,7 +2976,7 @@ long FS_ReadFile( const char *qpath, void **buffer ) {
 			FS_Write( &le, 4, com_journalDataFile );
 		}
 		if ( buffer ) {
-			*buffer = NULL;
+			*buffer = nullptr;
 		}
 		return -1;
 	}
@@ -3117,13 +3117,13 @@ static pack_t *FS_LoadZipFile( const char *zipfile, const char *basename )
 	err = unzGetGlobalInfo (uf,&gi);
 
 	if (err != UNZ_OK)
-		return NULL;
+		return nullptr;
 
 	len = 0;
 	unzGoToFirstFile(uf);
 	for (i = 0; i < gi.number_entry; i++)
 	{
-		err = unzGetCurrentFileInfo(uf, &file_info, filename_inzip, sizeof(filename_inzip), NULL, 0, NULL, 0);
+		err = unzGetCurrentFileInfo(uf, &file_info, filename_inzip, sizeof(filename_inzip), nullptr, 0, nullptr, 0);
 		if (err != UNZ_OK) {
 			break;
 		}
@@ -3147,7 +3147,7 @@ static pack_t *FS_LoadZipFile( const char *zipfile, const char *basename )
 	pack->hashSize = i;
 	pack->hashTable = (fileInPack_t **) (((char *) pack) + sizeof( pack_t ));
 	for(int j = 0; j < pack->hashSize; j++) {
-		pack->hashTable[j] = NULL;
+		pack->hashTable[j] = nullptr;
 	}
 
 	Q_strncpyz( pack->pakFilename, zipfile, sizeof( pack->pakFilename ) );
@@ -3164,7 +3164,7 @@ static pack_t *FS_LoadZipFile( const char *zipfile, const char *basename )
 
 	for (i = 0; i < gi.number_entry; i++)
 	{
-		err = unzGetCurrentFileInfo(uf, &file_info, filename_inzip, sizeof(filename_inzip), NULL, 0, NULL, 0);
+		err = unzGetCurrentFileInfo(uf, &file_info, filename_inzip, sizeof(filename_inzip), nullptr, 0, nullptr, 0);
 		if (err != UNZ_OK) {
 			break;
 		}
@@ -3351,7 +3351,7 @@ char **FS_ListFilteredFiles( const char *path, const char *extension, char *filt
 
 	if ( !path ) {
 		*numfiles = 0;
-		return NULL;
+		return nullptr;
 	}
 	if ( !extension ) {
 		extension = "";
@@ -3361,7 +3361,7 @@ char **FS_ListFilteredFiles( const char *path, const char *extension, char *filt
 	if ( pathLength >= MAX_ZPATH ) {
 		Com_Printf( S_COLOR_YELLOW "FS_ListFilteredFiles: path too long (%d >= %d)\n", pathLength, MAX_ZPATH );
 		*numfiles = 0;
-		return NULL;
+		return nullptr;
 	}
 	if ( pathLength > 0 && ( path[pathLength-1] == '\\' || path[pathLength-1] == '/' ) ) {
 		pathLength--;
@@ -3449,14 +3449,14 @@ char **FS_ListFilteredFiles( const char *path, const char *extension, char *filt
 	*numfiles = nfiles;
 
 	if ( !nfiles ) {
-		return NULL;
+		return nullptr;
 	}
 
 	listCopy = (char **)Z_Malloc( ( nfiles + 1 ) * sizeof( *listCopy ), TAG_FILESYS, qfalse );
 	for ( i = 0 ; i < nfiles ; i++ ) {
 		listCopy[i] = list[i];
 	}
-	listCopy[i] = NULL;
+	listCopy[i] = nullptr;
 
 	return listCopy;
 }
@@ -3467,7 +3467,7 @@ FS_ListFiles
 =================
 */
 char **FS_ListFiles( const char *path, const char *extension, int *numfiles ) {
-	return FS_ListFilteredFiles( path, extension, NULL, numfiles );
+	return FS_ListFilteredFiles( path, extension, nullptr, numfiles );
 }
 
 /*
@@ -3505,7 +3505,7 @@ void FS_ForEachLayerFile( const char *relDir, const char *extension, fsLayerFile
 			}
 
 			int numSysFiles = 0;
-			char **sysFiles = Sys_ListFiles( netpath, extension, NULL, &numSysFiles, qfalse );
+			char **sysFiles = Sys_ListFiles( netpath, extension, nullptr, &numSysFiles, qfalse );
 			if ( numSysFiles > 1 ) {
 				FS_SortFileList( sysFiles, 0, numSysFiles );
 			}
@@ -3564,10 +3564,10 @@ void FS_ForEachLayerFile( const char *relDir, const char *extension, fsLayerFile
 					if ( Q_stricmpn( name, relDir, (int)dirLen ) != 0 || name[dirLen] != '/' ) {
 						continue;
 					}
-					if ( strchr( name + dirLen + 1, '/' ) != NULL ) {
+					if ( strchr( name + dirLen + 1, '/' ) != nullptr ) {
 						continue;
 					}
-				} else if ( strchr( name, '/' ) != NULL ) {
+				} else if ( strchr( name, '/' ) != nullptr ) {
 					continue;
 				}
 				if ( nlen <= extLen || Q_stricmp( name + nlen - extLen, extension ) != 0 ) {
@@ -3592,7 +3592,7 @@ void FS_ForEachLayerFile( const char *relDir, const char *extension, fsLayerFile
 					continue;
 				}
 				unz_file_info fileInfo;
-				if ( unzGetCurrentFileInfo( uf, &fileInfo, NULL, 0, NULL, 0, NULL, 0 ) != UNZ_OK ) {
+				if ( unzGetCurrentFileInfo( uf, &fileInfo, nullptr, 0, nullptr, 0, nullptr, 0 ) != UNZ_OK ) {
 					continue;
 				}
 				if ( unzOpenCurrentFile( uf ) != UNZ_OK ) {
@@ -3651,7 +3651,7 @@ FS_GetFileList
 */
 int	FS_GetFileList(  const char *path, const char *extension, char *listbuf, int bufsize ) {
 	int		nFiles, i, nTotal, nLen;
-	char **pFiles = NULL;
+	char **pFiles = nullptr;
 
 	*listbuf = 0;
 	nFiles = 0;
@@ -3710,7 +3710,7 @@ static unsigned int Sys_CountFileList(char **fileList)
 static char** Sys_ConcatenateFileLists( char **list0, char **list1, char **list2 )
 {
 	int totalLength = 0;
-	char** cat = NULL, **dst, **src;
+	char** cat = nullptr, **dst, **src;
 
 	totalLength += Sys_CountFileList(list0);
 	totalLength += Sys_CountFileList(list1);
@@ -3734,7 +3734,7 @@ static char** Sys_ConcatenateFileLists( char **list0, char **list1, char **list2
 	}
 
 	// Terminate the list
-	*dst = NULL;
+	*dst = nullptr;
 
 	// Free our old lists.
 	// NOTE: not freeing their content, it's been merged in dst and still being used
@@ -3760,23 +3760,23 @@ The directories are searched in base path, cd path and home path
 */
 int	FS_GetModList( char *listbuf, int bufsize ) {
 	int		nMods, i, j, nTotal, nLen, nPaks, nPotential, nDescLen;
-	char **pFiles = NULL;
-	char **pPaks = NULL;
+	char **pFiles = nullptr;
+	char **pPaks = nullptr;
 	char *name, *path;
 	char descPath[MAX_OSPATH];
 	fileHandle_t descHandle;
 
 	int dummy;
-	char **pFiles0 = NULL;
-	char **pFiles1 = NULL;
+	char **pFiles0 = nullptr;
+	char **pFiles1 = nullptr;
 	qboolean bDrop = qfalse;
 
 	*listbuf = 0;
 	nMods = nPotential = nTotal = 0;
 
-	pFiles0 = Sys_ListFiles( fs_homepath->string, NULL, NULL, &dummy, qtrue );
-	pFiles1 = Sys_ListFiles( fs_basepath->string, NULL, NULL, &dummy, qtrue );
-	pFiles = Sys_ConcatenateFileLists( pFiles0, pFiles1, NULL );
+	pFiles0 = Sys_ListFiles( fs_homepath->string, nullptr, nullptr, &dummy, qtrue );
+	pFiles1 = Sys_ListFiles( fs_basepath->string, nullptr, nullptr, &dummy, qtrue );
+	pFiles = Sys_ConcatenateFileLists( pFiles0, pFiles1, nullptr );
 	nPotential = Sys_CountFileList(pFiles);
 
 	for ( i = 0 ; i < nPotential ; i++ ) {
@@ -3806,7 +3806,7 @@ int	FS_GetModList( char *listbuf, int bufsize ) {
 			//   we will try each three of them here (yes, it's a bit messy)
 			path = FS_BuildOSPath( fs_basepath->string, name, "" );
 			nPaks = 0;
-			pPaks = Sys_ListFiles(path, ".pk3", NULL, &nPaks, qfalse);
+			pPaks = Sys_ListFiles(path, ".pk3", nullptr, &nPaks, qfalse);
 			Sys_FreeFileList( pPaks ); // we only use Sys_ListFiles to check wether .pk3 files are present
 
 			/* try on home path */
@@ -3814,7 +3814,7 @@ int	FS_GetModList( char *listbuf, int bufsize ) {
 			{
 				path = FS_BuildOSPath( fs_homepath->string, name, "" );
 				nPaks = 0;
-				pPaks = Sys_ListFiles( path, ".pk3", NULL, &nPaks, qfalse );
+				pPaks = Sys_ListFiles( path, ".pk3", nullptr, &nPaks, qfalse );
 				Sys_FreeFileList( pPaks );
 			}
 
@@ -3970,7 +3970,7 @@ void FS_SortFileList(char **filelist, int numfiles) {
 	char **sortedlist;
 
 	sortedlist = (char **)Z_Malloc( ( numfiles + 1 ) * sizeof( *sortedlist ), TAG_FILESYS, qtrue );
-	sortedlist[0] = NULL;
+	sortedlist[0] = nullptr;
 	numsortedfiles = 0;
 	for (i = 0; i < numfiles; i++) {
 		for (j = 0; j < numsortedfiles; j++) {
@@ -4122,12 +4122,12 @@ void FS_Which_f( void ) {
 					}
 
 					pakFile = pakFile->next;
-				} while ( pakFile != NULL );
+				} while ( pakFile != nullptr );
 			}
 		} else if (search->dir) {
 			directory_t* dir = search->dir;
 
-			FILE* filep = FS_FOpenLoose( dir->path, dir->gamedir, filename, NULL );
+			FILE* filep = FS_FOpenLoose( dir->path, dir->gamedir, filename, nullptr );
 
 			if ( filep ) {
 				fclose( filep );
@@ -4151,8 +4151,8 @@ FS_Restart_f
 */
 static qboolean FS_HandleIsOpen( const fileHandleData_t &handle ) {
 	return (qboolean)( handle.zipFile
-		? ( handle.handleFiles.file.z != NULL )
-		: ( handle.handleFiles.file.o != NULL ) );
+		? ( handle.handleFiles.file.z != nullptr )
+		: ( handle.handleFiles.file.o != nullptr ) );
 }
 
 static qboolean FS_CanRestartInPlace( void ) {
@@ -4238,7 +4238,7 @@ static void FS_AddGameDirectory( const char *path, const char *dir ) {
 
 	thedir = search;
 
-	pakfiles = Sys_ListFiles( curpath, ".pk3", NULL, &numfiles, qfalse );
+	pakfiles = Sys_ListFiles( curpath, ".pk3", nullptr, &numfiles, qfalse );
 
 	if ( numfiles > 1 ) {
 		qsort( pakfiles, numfiles, sizeof(char*), paksort );
@@ -4246,7 +4246,7 @@ static void FS_AddGameDirectory( const char *path, const char *dir ) {
 
 	for ( i = 0 ; i < numfiles ; i++ ) {
 		pakfile = FS_BuildOSPath( path, dir, pakfiles[i] );
-		if ( ( pak = FS_LoadZipFile( pakfile, pakfiles[i] ) ) == 0 )
+		if ( ( pak = FS_LoadZipFile( pakfile, pakfiles[i] ) ) == nullptr )
 			continue;
 		Q_strncpyz(pak->pakPathname, curpath, sizeof(pak->pakPathname));
 		// store the game name for downloading
@@ -4343,7 +4343,7 @@ void FS_Shutdown( qboolean keepModuleFiles ) {
 		}
 
 		// any FS_ calls will now be an error until reinitialized
-		fs_searchpaths = NULL;
+		fs_searchpaths = nullptr;
 	}
 	FS_FetchThreadRelease();
 
@@ -4543,7 +4543,7 @@ void FS_InitFilesystem( void ) {
 	FS_Startup( Com_GameId() );
 
 	// Probe for the platform manifest under assets/.
-	if ( FS_ReadFile( "manifest.def", NULL ) <= 0 ) {
+	if ( FS_ReadFile( "manifest.def", nullptr ) <= 0 ) {
 		Com_Error( ERR_FATAL,
 				   "No game data found.\n\n"
 				   "Looked for assets/manifest.def under:\n"
@@ -4621,7 +4621,7 @@ void FS_Restart( qboolean inPlace ) {
 	// Same probe as FS_Startup's, and for the same reason - AST-27. This one
 	// fires on a game folder change, so it is the one that catches a player
 	// pointing fs_game at a directory that has nothing in it.
-	if ( FS_ReadFile( "manifest.def", NULL ) <= 0 ) {
+	if ( FS_ReadFile( "manifest.def", nullptr ) <= 0 ) {
 		if (lastValidBase[0]) {
 			Cvar_Set("fs_basepath", lastValidBase);
 			Cvar_Set("fs_game", lastValidGame);
@@ -4730,7 +4730,7 @@ void FS_FilenameCompletion( const char *dir, const char *ext, qboolean stripExt,
 	int nfiles;
 	char **filenames, filename[MAX_STRING_CHARS];
 
-	filenames = FS_ListFilteredFiles( dir, ext, NULL, &nfiles );
+	filenames = FS_ListFilteredFiles( dir, ext, nullptr, &nfiles );
 
 	FS_SortFileList( filenames, nfiles );
 

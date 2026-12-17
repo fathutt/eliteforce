@@ -86,7 +86,7 @@ char* Q_strrchr( const char* string, int c )
 {
 	char cc = c;
 	char *s;
-	char *sp=(char *)0;
+	char *sp=(char *)nullptr;
 
 	s = (char*)string;
 
@@ -163,13 +163,13 @@ void Q_strncpyz( char *dest, const char *src, int destsize ) {
 int Q_stricmpn (const char *s1, const char *s2, int n) {
 	int		c1, c2;
 
-	if ( s1 == NULL ) {
-		if ( s2 == NULL )
+	if ( s1 == nullptr ) {
+		if ( s2 == nullptr )
 			return 0;
 		else
 			return -1;
 	}
-	else if ( s2==NULL )
+	else if ( s2==nullptr )
 		return 1;
 
 	do {
@@ -281,7 +281,7 @@ const char *Q_stristr( const char *s, const char *find )
 			do
 			{
 				if ((sc = *s++) == 0)
-					return NULL;
+					return nullptr;
 				if (sc >= 'a' && sc <= 'z')
 				{
 					sc -= ('a' - 'A');
@@ -468,7 +468,7 @@ const char *Q_strchrs( const char *string, const char *search )
 		p++;
 	}
 
-	return NULL;
+	return nullptr;
 }
 
 #if defined(_MSC_VER)
@@ -506,7 +506,7 @@ int Q_vsnprintf(char *str, size_t size, const char *format, va_list ap)
 
 float Q_atof( const char *str )
 {
-	const float f = (float)strtod( str, NULL );
+	const float f = (float)strtod( str, nullptr );
 
 	// The comparison is the test: a NaN is not equal to itself, and neither
 	// infinity is less than the largest float. Written this way rather than

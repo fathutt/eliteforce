@@ -63,7 +63,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 ////////////////////////////////////////////////////////////////////////////////////////
 // The Hash Pool
 ////////////////////////////////////////////////////////////////////////////////////////
-typedef	ratl::hash_pool<BLOCK_SIZE, MAX_HASH>		TStrPool;
+using TStrPool = ratl::hash_pool<65536, 16384>;
 
 
 static TStrPool& Pool()
@@ -81,7 +81,7 @@ hstring::hstring()
 {
 	mHandle	= 0;
 #ifdef _DEBUG
-	mStr	= 0;
+	mStr	= nullptr;
 #endif
 }
 
@@ -184,7 +184,7 @@ void		hstring::init(const char *str)
 	// Guarded now that a handle is one-based: mHandle is zero exactly when
 	// there is no string, and the pool asserts on a zero handle rather than
 	// indexing slot zero as if it were one.
-	mStr	= mHandle ? (char*)Pool()[mHandle] : NULL;
+	mStr	= mHandle ? (char*)Pool()[mHandle] : nullptr;
 	#endif
 }
 

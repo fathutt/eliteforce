@@ -133,8 +133,8 @@ then searches for a command or variable that matches the first token.
 
 */
 
-typedef void (*xcommand_t) (void);
-typedef void ( *callbackFunc_t )( const char *s );
+using xcommand_t = void (*)();
+using callbackFunc_t = void (*)(const char *);
 
 void	Cmd_Init (void);
 void	Cmd_Shutdown (void);
@@ -147,7 +147,7 @@ void	Cmd_AddCommand( const char *cmd_name, xcommand_t function );
 // as a clc_clientCommand instead of executed locally
 
 void	Cmd_RemoveCommand( const char *cmd_name );
-typedef void (*completionFunc_t)( char *args, int argNum );
+using completionFunc_t = void (*)(char *, int);
 
 void	Cmd_CommandCompletion( callbackFunc_t callback );
 // callback with each valid string
@@ -202,7 +202,7 @@ modules of the program.
 
 */
 
-cvar_t *Cvar_Get( const char *var_name, const char *value, int flags, const char *var_desc = NULL );
+cvar_t *Cvar_Get( const char *var_name, const char *value, int flags, const char *var_desc = nullptr );
 // creates the variable if it doesn't exist, or returns the existing one
 // if it exists, the value will not be changed, but flags will be ORed in
 // that allows variables to be unarchived without needing bitflags
@@ -211,7 +211,7 @@ cvar_t *Cvar_Get( const char *var_name, const char *value, int flags, const char
 // var_desc defaults so that the twenty callers in code/ui, which is being
 // deleted, do not have to be touched to say nothing.
 void	Cvar_Register( vmCvar_t *vmCvar, const char *varName, const char *defaultValue, int flags,
-				const char *var_desc = NULL );
+				const char *var_desc = nullptr );
 // basically a slightly modified Cvar_Get for the interpreted modules
 
 void	Cvar_Update( vmCvar_t *vmCvar );
@@ -313,7 +313,7 @@ void	FS_FreeFileList( char **filelist );
 // Walk every VFS search layer from lowest priority to highest (assets -> shared
 // -> game -> user -> mods), reading every file under relDir matching extension
 // (non-recursive). Used by layered text/<lang>/<pack>.def loading (FMT-11).
-typedef void (*fsLayerFileCallback_t)( const char *sourceLabel, const char *fileStem, const char *data, int len, void *ctx );
+using fsLayerFileCallback_t = void (*)(const char *, const char *, const char *, int, void *);
 void	FS_ForEachLayerFile( const char *relDir, const char *extension, fsLayerFileCallback_t callback, void *ctx );
 
 void FS_Remove( const char *osPath );
@@ -351,7 +351,7 @@ long		FS_FOpenFileRead( const char *qpath, fileHandle_t *file, qboolean uniqueFI
 // notice that a pak changed under a cached file; the shim that used to stand
 // here took the argument and never wrote to it, which meant the cache compared
 // against whatever was on the stack.
-int	FS_FileIsInPAK(const char *filename, int *pChecksum = NULL );
+int	FS_FileIsInPAK(const char *filename, int *pChecksum = nullptr );
 
 int	FS_Write( const void *buffer, int len, fileHandle_t f );
 

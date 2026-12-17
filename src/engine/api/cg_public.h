@@ -66,7 +66,7 @@ struct snapshot_s
 	int				serverCommandSequence;	// snapshot becomes current
 };
 
-typedef snapshot_s snapshot_t;
+using snapshot_t = snapshot_s;
 
 
 /*

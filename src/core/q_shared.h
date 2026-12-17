@@ -213,7 +213,12 @@ const char *Com_LegacyConfigName( void );	// PRODUCT_NAME ".cfg", migrated from 
 // TYPE DEFINITIONS
 // ================================================================
 
-typedef int32_t qhandle_t, thandle_t, fxHandle_t, sfxHandle_t, fileHandle_t, clipHandle_t;
+using qhandle_t = int32_t;
+using thandle_t = int32_t;
+using fxHandle_t = int32_t;
+using sfxHandle_t = int32_t;
+using fileHandle_t = int32_t;
+using clipHandle_t = int32_t;
 
 #define NULL_HANDLE ((qhandle_t)0)
 #define NULL_SOUND ((sfxHandle_t)0)
@@ -588,7 +593,7 @@ typedef struct cvar_s {
 
 #define	MAX_CVAR_VALUE_STRING	256
 
-typedef int	cvarHandle_t;
+using cvarHandle_t = int;
 
 // the modules that run in the virtual machine can't access the cvar_t directly,
 // so they must ask for structured updates
@@ -2565,7 +2570,7 @@ typedef enum {
 enum {
 	#include "tags.h"
 };
-typedef unsigned memtag_t;
+using memtag_t = unsigned int;
 
 // stuff to help out during development process, force reloading/uncacheing of certain filetypes...
 //
@@ -2582,7 +2587,7 @@ qboolean Q_InBitflags( const uint32_t *bits, int index, uint32_t bitsPerByte );
 void Q_AddToBitflags( uint32_t *bits, int index, uint32_t bitsPerByte );
 void Q_RemoveFromBitflags( uint32_t *bits, int index, uint32_t bitsPerByte );
 
-typedef int( *cmpFunc_t )(const void *a, const void *b);
+using cmpFunc_t = int (*)(const void *, const void *);
 
 void *Q_LinearSearch( const void *key, const void *ptr, size_t count,
 	size_t size, cmpFunc_t cmp );

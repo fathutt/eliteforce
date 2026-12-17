@@ -74,7 +74,7 @@ sysEvent_t	Sys_GetEvent( void );
 void	Sys_Init (void);
 
 // game dll loading
-typedef void *GetGameAPIProc( void * );
+using GetGameAPIProc = void *(void *);
 
 void	*Sys_LoadGameDll( const char *name, GetGameAPIProc **GetGameAPI );
 void	* QDECL Sys_LoadDll(const char *name, qboolean useSystemLib);
@@ -171,7 +171,7 @@ typedef struct windowDesc_s
 	graphicsApi_t api;
 } windowDesc_t;
 
-typedef struct glconfig_s glconfig_t;
+using glconfig_t = struct glconfig_s;
 window_t	WIN_Init( const windowDesc_t *desc, glconfig_t *glConfig );
 void		WIN_Present( window_t *window );
 qboolean	WIN_Resize( glconfig_t *glConfig );

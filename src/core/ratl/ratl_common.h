@@ -542,11 +542,11 @@ namespace storage
 	struct value_semantics
 	{
 		static const int CAPACITY		= SIZE;
-		typedef T TAlign;		// this is any type that has the right alignment
-		typedef T TValue;		// this is the actual thing the user uses
-		typedef T TStorage;		// this is what we make our array of
+		using TAlign = T;		// this is any type that has the right alignment
+		using TValue = T;		// this is the actual thing the user uses
+		using TStorage = T;		// this is what we make our array of
 
-		typedef bits_true TConstructed;
+		using TConstructed = bits_true;
 		typedef TStorage TArray[SIZE];
 
 
@@ -616,11 +616,11 @@ namespace storage
 			NODE	nodeData;
 			T		value;
 		};
-		typedef SNode		TAlign;		// this is any type that has the right alignment
-		typedef T			TValue;		// this is the actual thing the user uses
-		typedef SNode		TStorage;		// this is what we make our array of
+		using TAlign = SNode;		// this is any type that has the right alignment
+		using TValue = T;		// this is the actual thing the user uses
+		using TStorage = SNode;		// this is what we make our array of
 
-		typedef bits_true TConstructed;
+		using TConstructed = bits_true;
 		typedef TStorage TArray[SIZE];
 
 		enum
@@ -701,10 +701,10 @@ public:
 	////////////////////////////////////////////////////////////////////////////////////
 	// Data
 	////////////////////////////////////////////////////////////////////////////////////
-    typedef T                           TStorageTraits;
-	typedef typename T::TArray			TTArray;
-	typedef typename T::TValue			TTValue;
-	typedef typename T::TConstructed	TTConstructed;
+    using TStorageTraits = T;
+	using TTArray = typename T::TArray;
+	using TTValue = typename T::TValue;
+	using TTConstructed = typename T::TConstructed;
 
 private:
 	TTArray				mArray;

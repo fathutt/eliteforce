@@ -37,14 +37,14 @@ enum rserr_t
 	RSERR_UNKNOWN
 };
 
-static SDL_Window *screen = NULL;
+static SDL_Window *screen = nullptr;
 static float displayAspect;
 static qboolean vkLibraryLoaded = qfalse;
 
 cvar_t *r_sdlDriver;
 
 // Window cvars
-cvar_t	*r_fullscreen = 0;
+cvar_t	*r_fullscreen = nullptr;
 cvar_t	*r_noborder;
 cvar_t	*r_centerWindow;
 cvar_t	*r_customwidth;
@@ -224,7 +224,7 @@ qboolean WIN_Resize( glconfig_t *glConfig )
 	int width = 0;
 	int height = 0;
 
-	if ( screen == NULL ) {
+	if ( screen == nullptr ) {
 		return qfalse;
 	}
 
@@ -233,7 +233,7 @@ qboolean WIN_Resize( glconfig_t *glConfig )
 		if ( !display ) {
 			display = SDL_GetPrimaryDisplay();
 		}
-		const SDL_DisplayMode *dm = display ? SDL_GetDesktopDisplayMode( display ) : NULL;
+		const SDL_DisplayMode *dm = display ? SDL_GetDesktopDisplayMode( display ) : nullptr;
 		if ( !dm || dm->w <= 0 || dm->h <= 0 ) {
 			Com_Printf( "r_mode -2 could not query desktop resolution\n" );
 			return qfalse;
@@ -261,7 +261,7 @@ qboolean WIN_Resize( glconfig_t *glConfig )
 
 qboolean WIN_SetFullscreen( glconfig_t *glConfig, qboolean fullscreen )
 {
-	if ( screen == NULL ) {
+	if ( screen == nullptr ) {
 		return qfalse;
 	}
 
@@ -283,7 +283,7 @@ qboolean WIN_SetFullscreen( glconfig_t *glConfig, qboolean fullscreen )
 	}
 
 	if ( wantFullscreen ) {
-		SDL_SetWindowFullscreenMode( screen, NULL );
+		SDL_SetWindowFullscreenMode( screen, nullptr );
 	}
 
 	if ( !SDL_SetWindowFullscreen( screen, wantFullscreen ) ) {
@@ -301,7 +301,7 @@ qboolean WIN_SetFullscreen( glconfig_t *glConfig, qboolean fullscreen )
 			if ( !display ) {
 				display = SDL_GetPrimaryDisplay();
 			}
-			const SDL_DisplayMode *dm = display ? SDL_GetDesktopDisplayMode( display ) : NULL;
+			const SDL_DisplayMode *dm = display ? SDL_GetDesktopDisplayMode( display ) : nullptr;
 			if ( dm && dm->w > 0 && dm->h > 0 ) {
 				targetW = dm->w;
 				targetH = dm->h;
@@ -329,7 +329,7 @@ qboolean WIN_SetFullscreen( glconfig_t *glConfig, qboolean fullscreen )
 
 void WIN_UpdateWindowIdentity( const char *title )
 {
-	if ( screen == NULL ) {
+	if ( screen == nullptr ) {
 		return;
 	}
 	if ( title && title[0] ) {
@@ -532,7 +532,7 @@ GLimp_SetMode
 */
 static rserr_t GLimp_SetMode(glconfig_t *glConfig, const windowDesc_t *windowDesc, const char *windowTitle, int mode, qboolean fullscreen, qboolean noborder)
 {
-	SDL_Surface *icon = NULL;
+	SDL_Surface *icon = nullptr;
 	// A WINDOW IS SHOWN UNLESS IT SAYS OTHERWISE, so the flag that used to say
 	// so is gone. SDL_WINDOW_HIDDEN is the one that exists now.
 	SDL_WindowFlags flags = 0;
@@ -563,7 +563,7 @@ static rserr_t GLimp_SetMode(glconfig_t *glConfig, const windowDesc_t *windowDes
 		windowIcon->bytes_per_pixel * windowIcon->width );
 
 	// If a window exists, note which display it is on
-	if ( screen != NULL )
+	if ( screen != nullptr )
 	{
 		display = SDL_GetDisplayForWindow( screen );
 		if ( !display )
@@ -582,7 +582,7 @@ static rserr_t GLimp_SetMode(glconfig_t *glConfig, const windowDesc_t *windowDes
 	// when a display is unplugged is SDL's business and this is read across
 	// window creation.
 	{
-		const SDL_DisplayMode *desktop = display ? SDL_GetDesktopDisplayMode( display ) : NULL;
+		const SDL_DisplayMode *desktop = display ? SDL_GetDesktopDisplayMode( display ) : nullptr;
 
 		if( desktop )
 		{
@@ -643,14 +643,14 @@ static rserr_t GLimp_SetMode(glconfig_t *glConfig, const windowDesc_t *windowDes
 	}
 
 	// Destroy existing window if it exists
-	if( screen != NULL )
+	if( screen != nullptr )
 	{
 		int oldX = 0, oldY = 0;
 
 		SDL_GetWindowPosition( screen, &oldX, &oldY );
 		Com_DPrintf( "Existing window at %dx%d before being destroyed\n", oldX, oldY );
 		SDL_DestroyWindow( screen );
-		screen = NULL;
+		screen = nullptr;
 	}
 
 	if( fullscreen )
@@ -673,7 +673,7 @@ static rserr_t GLimp_SetMode(glconfig_t *glConfig, const windowDesc_t *windowDes
 	// Create a Vulkan-capable window; the swapchain format is chosen by the renderer.
 	{
 		if( ( screen = SDL_CreateWindow( windowTitle,
-				glConfig->vidWidth, glConfig->vidHeight, flags ) ) == NULL )
+				glConfig->vidWidth, glConfig->vidHeight, flags ) ) == nullptr )
 		{
 			Com_Printf( "SDL_CreateWindow failed: %s\n", SDL_GetError( ) );
 			SDL_DestroySurface( icon );
@@ -685,7 +685,7 @@ static rserr_t GLimp_SetMode(glconfig_t *glConfig, const windowDesc_t *windowDes
 #endif
 		if( fullscreen )
 		{
-			if( !SDL_SetWindowFullscreenMode( screen, NULL ) )
+			if( !SDL_SetWindowFullscreenMode( screen, nullptr ) )
 			{
 				Com_DPrintf( "SDL_SetWindowFullscreenMode failed: %s\n", SDL_GetError( ) );
 			}
@@ -953,7 +953,7 @@ void WIN_Shutdown( void )
 
 	if ( screen ) {
 		SDL_DestroyWindow( screen );
-		screen = NULL;
+		screen = nullptr;
 	}
 
 	SDL_QuitSubSystem( SDL_INIT_VIDEO );
@@ -996,10 +996,10 @@ void *WIN_VK_GetInstanceProcAddress( void )
 {
 	// TRUE ON SUCCESS, and it used to be nought on success - which is why the
 	// test is inverted rather than merely rewritten.
-	if ( !SDL_Vulkan_LoadLibrary( NULL ) )
+	if ( !SDL_Vulkan_LoadLibrary( nullptr ) )
 	{
 		Com_Printf( S_COLOR_RED "SDL_Vulkan_LoadLibrary failed: %s\n", SDL_GetError() );
-		return NULL;
+		return nullptr;
 	}
 	vkLibraryLoaded = qtrue;
 
@@ -1018,13 +1018,13 @@ qboolean WIN_VK_CreateSurface( VkInstance instance, VkSurfaceKHR *surface )
 	// AN ALLOCATOR IN THE MIDDLE. SDL3 takes the VkAllocationCallbacks the
 	// surface should be created with; NULL is the default allocator, which is
 	// what SDL2 used and what this engine uses everywhere else.
-	if ( !SDL_Vulkan_CreateSurface( screen, instance, NULL, surface ) )
+	if ( !SDL_Vulkan_CreateSurface( screen, instance, nullptr, surface ) )
 	{
 		Com_Printf( S_COLOR_RED "SDL_Vulkan_CreateSurface failed: %s\n", SDL_GetError() );
 		// Not VK_NULL_HANDLE: this file does not have the Vulkan headers, and a
 		// zero of the handle's own type is the same value either way it is
 		// spelled - pointer on 64-bit targets, integer on the rest.
-		*surface = (VkSurfaceKHR)0;
+		*surface = (VkSurfaceKHR)nullptr;
 		return qfalse;
 	}
 

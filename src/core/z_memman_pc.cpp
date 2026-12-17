@@ -243,7 +243,7 @@ typedef struct
 #pragma pack(pop)
 
 alignas( alignof( zoneHeader_t ) ) const static StaticZeroMem_t gZeroMalloc  =
-	{ {ZONE_MAGIC, TAG_STATIC,0,NULL,NULL,NULL},{ZONE_MAGIC}};
+	{ {ZONE_MAGIC, TAG_STATIC,0,nullptr,nullptr,nullptr},{ZONE_MAGIC}};
 
 #ifdef DEBUG_ZONE_ALLOCS
 #define DEF_STATIC(_char) {ZONE_MAGIC, TAG_STATIC,2,NULL,NULL,NULL, "<static>",0,"",0},{_char,'\0','\0','\0'},{ZONE_MAGIC}
@@ -309,7 +309,7 @@ void *Z_Malloc(int iSize, memtag_t eTag, qboolean bZeroit, int iAlign)
 	if (iSize < 0)
 	{
 		Com_Error(ERR_FATAL, "Z_Malloc(): Negative allocation size %d (TAG_%s)", iSize, psTagStrings[eTag]);
-		return NULL;
+		return nullptr;
 	}
 
 	if (iSize == 0)
@@ -330,8 +330,8 @@ void *Z_Malloc(int iSize, memtag_t eTag, qboolean bZeroit, int iAlign)
 	const size_t blockBytes = ZoneTailOffset( iSize ) + sizeof( zoneTail_t );
 	const size_t rawSize = ( effAlign - 1 ) + blockBytes;
 
-	void *pRaw = NULL;
-	while (pRaw == NULL)
+	void *pRaw = nullptr;
+	while (pRaw == nullptr)
 	{
 		if (bZeroit) {
 			pRaw = calloc ( rawSize, 1 );
@@ -387,7 +387,7 @@ void *Z_Malloc(int iSize, memtag_t eTag, qboolean bZeroit, int iAlign)
 			Com_Printf(S_COLOR_RED"Z_Malloc(): Failed to alloc %d bytes (TAG_%s) !!!!!\n", iSize, psTagStrings[eTag]);
 			Z_Details_f();
 			Com_Error(ERR_FATAL,"(Repeat): Z_Malloc(): Failed to alloc %d bytes (TAG_%s) !!!!!\n", iSize, psTagStrings[eTag]);
-			return NULL;
+			return nullptr;
 		}
 	}
 
@@ -566,7 +566,7 @@ qboolean Z_IsFromZone(const void *pvAddress, memtag_t eTag)
 	// So the list is walked before the header is touched. It is the only way to
 	// know the header exists, and this is a query on a handful of strings per
 	// entity rather than anything in a frame.
-	if ( pvAddress == NULL ) {
+	if ( pvAddress == nullptr ) {
 		return qfalse;
 	}
 

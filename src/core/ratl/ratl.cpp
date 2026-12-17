@@ -43,7 +43,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #endif
 
 
-void (*ratl::ratl_base::OutputPrint)(const char*) = 0;
+void (*ratl::ratl_base::OutputPrint)(const char*) = nullptr;
 
 
 
@@ -93,7 +93,7 @@ void	ratl_base::ProfilePrint(const char * format, ...)
 
 	// Print It To Debug Output Console
 	//----------------------------------
-	if (OutputPrint!=0)
+	if (OutputPrint!=nullptr)
 	{
 		void (*OutputPrintFcn)(const char* text) = (void (*)(const char*))OutputPrint;
 		OutputPrintFcn(buf);

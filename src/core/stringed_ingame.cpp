@@ -39,7 +39,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include <string>
 #include <vector>
 
-cvar_t *se_language = NULL;
+cvar_t *se_language = nullptr;
 
 namespace {
 
@@ -317,14 +317,14 @@ const char *SE_LoadLanguage( const char *psLanguage, SE_BOOL /*bLoadDebug*/ )
 {
 	if ( !psLanguage || !psLanguage[0] ) {
 		assert( 0 && "SE_LoadLanguage(): Bad language name!" );
-		return NULL;
+		return nullptr;
 	}
 
 	s_entries.clear();
 	s_loggedMissing.clear();
 	SE_LoadDefPackages( psLanguage );
 	s_languageGeneration++;
-	return NULL;
+	return nullptr;
 }
 
 void SE_Init( void )

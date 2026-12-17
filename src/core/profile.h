@@ -210,7 +210,7 @@ static inline void Prof_Stat( const df3Profile_t *prof, int zone,
 	out->calls = out->callsTotal = 0;
 	out->frames = 0;
 
-	if ( prof == NULL || zone < 0 || zone >= JP_COUNT ) {
+	if ( prof == nullptr || zone < 0 || zone >= JP_COUNT ) {
 		return;
 	}
 
@@ -278,7 +278,7 @@ static inline void Prof_Stat( const df3Profile_t *prof, int zone,
 // the frame went in rather than how deep it got.
 static inline void Prof_EnterAt( df3Profile_t *prof, int zone, int64_t now )
 {
-	if ( prof == NULL || zone < 0 || zone >= JP_COUNT ) {
+	if ( prof == nullptr || zone < 0 || zone >= JP_COUNT ) {
 		return;
 	}
 
@@ -293,7 +293,7 @@ static inline void Prof_EnterAt( df3Profile_t *prof, int zone, int64_t now )
 
 static inline void Prof_LeaveAt( df3Profile_t *prof, int zone, int64_t now )
 {
-	if ( prof == NULL || zone < 0 || zone >= JP_COUNT ) {
+	if ( prof == nullptr || zone < 0 || zone >= JP_COUNT ) {
 		return;
 	}
 
@@ -322,7 +322,7 @@ static inline void Prof_CommitFrame( df3Profile_t *prof, int at )
 {
 	int i;
 
-	if ( prof == NULL || at < 0 || at >= DF3_PROFILE_FRAMES ) {
+	if ( prof == nullptr || at < 0 || at >= DF3_PROFILE_FRAMES ) {
 		return;
 	}
 

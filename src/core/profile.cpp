@@ -110,7 +110,7 @@ void Prof_BeginFrame( void )
 	// entered without a matching enter; switching it off halfway would leave
 	// them without a leave. At the frame boundary neither can happen because
 	// nothing is open.
-	prof_active = ( com_profile != NULL && com_profile->integer ) ? 1 : 0;
+	prof_active = ( com_profile != nullptr && com_profile->integer ) ? 1 : 0;
 
 	if ( !prof_active ) {
 		return;

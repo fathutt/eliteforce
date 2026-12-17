@@ -61,7 +61,7 @@ static const char *DF3_NextWord( const char *p, char *out, size_t size )
 	size_t n = 0;
 
 	if ( !p ) {
-		return NULL;
+		return nullptr;
 	}
 
 	while ( *p == ' ' || *p == '\t' || *p == '\n' || *p == '\r' ) {
@@ -69,7 +69,7 @@ static const char *DF3_NextWord( const char *p, char *out, size_t size )
 	}
 
 	if ( !*p ) {
-		return NULL;
+		return nullptr;
 	}
 
 	while ( *p && *p != ' ' && *p != '\t' && *p != '\n' && *p != '\r' ) {
@@ -92,7 +92,7 @@ int DF3_TierDone( const char *completed, const char *map )
 		return 0;
 	}
 
-	for ( const char *p = completed; ( p = DF3_NextWord( p, word, sizeof( word ) ) ) != NULL; ) {
+	for ( const char *p = completed; ( p = DF3_NextWord( p, word, sizeof( word ) ) ) != nullptr; ) {
 		size_t i = 0;
 
 		// Case insensitive, because a map name reaches this from three places -
@@ -121,7 +121,7 @@ int DF3_HighestTier( const char *completed )
 		return 0;
 	}
 
-	for ( const char *p = completed; ( p = DF3_NextWord( p, word, sizeof( word ) ) ) != NULL; ) {
+	for ( const char *p = completed; ( p = DF3_NextWord( p, word, sizeof( word ) ) ) != nullptr; ) {
 		const int tier = DF3_TierOf( word );
 
 		if ( tier > highest ) {
@@ -197,7 +197,7 @@ int DF3_CampaignHighestTier( const df3Campaign_t *campaign, const char *complete
 		return 0;
 	}
 
-	for ( const char *p = completed; ( p = DF3_NextWord( p, word, sizeof( word ) ) ) != NULL; ) {
+	for ( const char *p = completed; ( p = DF3_NextWord( p, word, sizeof( word ) ) ) != nullptr; ) {
 		const int tier = DF3_CampaignTierOf( campaign, word );
 		if ( tier > highest ) {
 			highest = tier;
@@ -216,7 +216,7 @@ static const char *DF3_Token( const char *p, char *out, size_t size )
 	size_t n = 0;
 
 	if ( !p ) {
-		return NULL;
+		return nullptr;
 	}
 
 	for ( ;; ) {
@@ -235,7 +235,7 @@ static const char *DF3_Token( const char *p, char *out, size_t size )
 	}
 
 	if ( !*p ) {
-		return NULL;
+		return nullptr;
 	}
 
 	if ( *p == '"' ) {
@@ -279,7 +279,7 @@ int DF3_ParseCampaign( const char *text, df3Campaign_t *out )
 		return 0;
 	}
 
-	while ( ( p = DF3_Token( p, token, sizeof( token ) ) ) != NULL ) {
+	while ( ( p = DF3_Token( p, token, sizeof( token ) ) ) != nullptr ) {
 		if ( !strcmp( token, "tier" ) ) {
 			p = DF3_Token( p, token, sizeof( token ) );
 
@@ -300,7 +300,7 @@ int DF3_ParseCampaign( const char *text, df3Campaign_t *out )
 				tiers++;
 			}
 
-			while ( ( p = DF3_Token( p, token, sizeof( token ) ) ) != NULL ) {
+			while ( ( p = DF3_Token( p, token, sizeof( token ) ) ) != nullptr ) {
 				if ( !strcmp( token, "}" ) ) {
 					break;
 				}
@@ -351,7 +351,7 @@ int DF3_ParseCampaign( const char *text, df3Campaign_t *out )
 				continue;
 			}
 
-			while ( ( p = DF3_Token( p, token, sizeof( token ) ) ) != NULL ) {
+			while ( ( p = DF3_Token( p, token, sizeof( token ) ) ) != nullptr ) {
 				if ( !strcmp( token, "}" ) ) {
 					break;
 				}

@@ -33,12 +33,14 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 extern "C" {
 #endif
 
-typedef float vec_t;
+using vec_t = float;
 typedef float vec2_t[2], vec3_t[3], vec4_t[4], vec5_t[5];
 typedef int	  ivec2_t[2], ivec3_t[3], ivec4_t[4], ivec5_t[5];
 typedef vec3_t vec3pair_t[2], matrix3_t[3];
 
-typedef	int	fixed4_t, fixed8_t, fixed16_t;
+using fixed4_t = int;
+using fixed8_t = int;
+using fixed16_t = int;
 
 #ifndef M_PI
 #define M_PI		3.14159265358979323846f	// matches value in gcc v2 math.h

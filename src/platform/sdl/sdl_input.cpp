@@ -26,22 +26,22 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "platform/sys/sys_local.h"
 #include "platform/openal/al_sound.h"
 
-static cvar_t *in_keyboardDebug     = NULL;
+static cvar_t *in_keyboardDebug     = nullptr;
 
-static SDL_Joystick *stick = NULL;
+static SDL_Joystick *stick = nullptr;
 
 static qboolean mouseAvailable = qfalse;
 static qboolean mouseActive = qfalse;
 
-static cvar_t *in_mouse             = NULL;
+static cvar_t *in_mouse             = nullptr;
 static cvar_t *in_nograb;
 
-cvar_t *in_joystick          		= NULL;
-static cvar_t *in_joystickThreshold = NULL;
-static cvar_t *in_joystickNo        = NULL;
-static cvar_t *in_joystickUseAnalog = NULL;
+cvar_t *in_joystick          		= nullptr;
+static cvar_t *in_joystickThreshold = nullptr;
+static cvar_t *in_joystickNo        = nullptr;
+static cvar_t *in_joystickUseAnalog = nullptr;
 
-static SDL_Window *SDL_window = NULL;
+static SDL_Window *SDL_window = nullptr;
 
 #define CTRL(a) ((a)-'a'+1)
 
@@ -578,12 +578,12 @@ static void IN_InitJoystick( void )
 	int i = 0;
 	int total = 0;
 	char buf[16384] = "";
-	SDL_JoystickID *joysticks = NULL;
+	SDL_JoystickID *joysticks = nullptr;
 
-	if (stick != NULL)
+	if (stick != nullptr)
 		SDL_CloseJoystick(stick);
 
-	stick = NULL;
+	stick = nullptr;
 	memset(&stick_state, '\0', sizeof (stick_state));
 
 	if (!SDL_WasInit(SDL_INIT_JOYSTICK))
@@ -639,9 +639,9 @@ static void IN_InitJoystick( void )
 	in_joystickThreshold = Cvar_Get( "joy_threshold", "0.15", CVAR_ARCHIVE_ND ,
 		"joystick dead zone as a fraction of full axis deflection" );
 
-	stick = (total > 0) ? SDL_OpenJoystick( joysticks[in_joystickNo->integer] ) : NULL;
+	stick = (total > 0) ? SDL_OpenJoystick( joysticks[in_joystickNo->integer] ) : nullptr;
 
-	if (stick == NULL) {
+	if (stick == nullptr) {
 		Com_DPrintf( "No joystick opened.\n" );
 		SDL_free(joysticks);
 		return;
@@ -936,12 +936,12 @@ static void IN_ProcessEvents( void )
 
 				key = IN_TranslateSDLToJKKey( &keysym, qtrue );
 				if ( key != A_NULL )
-					Sys_QueEvent( 0, SE_KEY, key, qtrue, 0, NULL );
+					Sys_QueEvent( 0, SE_KEY, key, qtrue, 0, nullptr );
 
 				if ( key == A_BACKSPACE )
-					Sys_QueEvent( 0, SE_CHAR, CTRL('h'), qfalse, 0, NULL);
+					Sys_QueEvent( 0, SE_CHAR, CTRL('h'), qfalse, 0, nullptr);
 				else if ( kg.keys[A_CTRL].down && key >= A_CAP_A && key <= A_CAP_Z )
-					Sys_QueEvent( 0, SE_CHAR, CTRL(tolower(key)), qfalse, 0, NULL );
+					Sys_QueEvent( 0, SE_CHAR, CTRL(tolower(key)), qfalse, 0, nullptr );
 
 				lastKeyDown = key;
 				break;
@@ -953,7 +953,7 @@ static void IN_ProcessEvents( void )
 
 				key = IN_TranslateSDLToJKKey( &keysym, qfalse );
 				if( key != A_NULL )
-					Sys_QueEvent( 0, SE_KEY, key, qfalse, 0, NULL );
+					Sys_QueEvent( 0, SE_KEY, key, qfalse, 0, nullptr );
 
 				lastKeyDown = A_NULL;
 				break;
@@ -974,8 +974,8 @@ static void IN_ProcessEvents( void )
 						{
 							if( IN_IsConsoleKey( A_NULL, utf32 ) && !cl_consoleUseScanCode->integer )
 							{
-								Sys_QueEvent( 0, SE_KEY, A_CONSOLE, qtrue, 0, NULL );
-								Sys_QueEvent( 0, SE_KEY, A_CONSOLE, qfalse, 0, NULL );
+								Sys_QueEvent( 0, SE_KEY, A_CONSOLE, qtrue, 0, nullptr );
+								Sys_QueEvent( 0, SE_KEY, A_CONSOLE, qfalse, 0, nullptr );
 							}
 							else
 							{
@@ -985,7 +985,7 @@ static void IN_ProcessEvents( void )
 								// on the way, and everything outside that page -
 								// which is most of the world - arrived as a
 								// question mark or as nothing.
-								Sys_QueEvent( 0, SE_CHAR, (int)utf32, 0, 0, NULL );
+								Sys_QueEvent( 0, SE_CHAR, (int)utf32, 0, 0, nullptr );
 							}
 						}
 					}
@@ -997,7 +997,7 @@ static void IN_ProcessEvents( void )
 				{
 					if ( !e.motion.xrel && !e.motion.yrel )
 						break;
-					Sys_QueEvent( 0, SE_MOUSE, e.motion.xrel, e.motion.yrel, 0, NULL );
+					Sys_QueEvent( 0, SE_MOUSE, e.motion.xrel, e.motion.yrel, 0, nullptr );
 				}
 				break;
 
@@ -1015,7 +1015,7 @@ static void IN_ProcessEvents( void )
 						default: b = A_AUX0 + ( e.button.button - 6 ) % 32; break;
 					}
 					Sys_QueEvent( 0, SE_KEY, b,
-						( e.type == SDL_EVENT_MOUSE_BUTTON_DOWN ? qtrue : qfalse ), 0, NULL );
+						( e.type == SDL_EVENT_MOUSE_BUTTON_DOWN ? qtrue : qfalse ), 0, nullptr );
 				}
 				break;
 
@@ -1026,13 +1026,13 @@ static void IN_ProcessEvents( void )
 			case SDL_EVENT_MOUSE_WHEEL:
 				if( e.wheel.y > 0.0f )
 				{
-					Sys_QueEvent( 0, SE_KEY, A_MWHEELUP, qtrue, 0, NULL );
-					Sys_QueEvent( 0, SE_KEY, A_MWHEELUP, qfalse, 0, NULL );
+					Sys_QueEvent( 0, SE_KEY, A_MWHEELUP, qtrue, 0, nullptr );
+					Sys_QueEvent( 0, SE_KEY, A_MWHEELUP, qfalse, 0, nullptr );
 				}
 				else if( e.wheel.y < 0.0f )
 				{
-					Sys_QueEvent( 0, SE_KEY, A_MWHEELDOWN, qtrue, 0, NULL );
-					Sys_QueEvent( 0, SE_KEY, A_MWHEELDOWN, qfalse, 0, NULL );
+					Sys_QueEvent( 0, SE_KEY, A_MWHEELDOWN, qtrue, 0, nullptr );
+					Sys_QueEvent( 0, SE_KEY, A_MWHEELDOWN, qfalse, 0, nullptr );
 				}
 				break;
 
@@ -1111,7 +1111,7 @@ static void IN_JoyMove( void )
 				balldx *= 2;
 			if (abs(balldy) > 1)
 				balldy *= 2;
-			Sys_QueEvent( 0, SE_MOUSE, balldx, balldy, 0, NULL );
+			Sys_QueEvent( 0, SE_MOUSE, balldx, balldy, 0, nullptr );
 		}
 	}
 
@@ -1126,7 +1126,7 @@ static void IN_JoyMove( void )
 			qboolean pressed = (qboolean)(SDL_GetJoystickButton(stick, i) != 0);
 			if (pressed != stick_state.buttons[i])
 			{
-				Sys_QueEvent( 0, SE_KEY, A_JOY1 + i, pressed, 0, NULL );
+				Sys_QueEvent( 0, SE_KEY, A_JOY1 + i, pressed, 0, nullptr );
 				stick_state.buttons[i] = pressed;
 			}
 		}
@@ -1151,32 +1151,32 @@ static void IN_JoyMove( void )
 				// release event
 				switch( ((Uint8 *)&stick_state.oldhats)[i] ) {
 					case SDL_HAT_UP:
-						Sys_QueEvent( 0, SE_KEY, hat_keys[4*i + 0], qfalse, 0, NULL );
+						Sys_QueEvent( 0, SE_KEY, hat_keys[4*i + 0], qfalse, 0, nullptr );
 						break;
 					case SDL_HAT_RIGHT:
-						Sys_QueEvent( 0, SE_KEY, hat_keys[4*i + 1], qfalse, 0, NULL );
+						Sys_QueEvent( 0, SE_KEY, hat_keys[4*i + 1], qfalse, 0, nullptr );
 						break;
 					case SDL_HAT_DOWN:
-						Sys_QueEvent( 0, SE_KEY, hat_keys[4*i + 2], qfalse, 0, NULL );
+						Sys_QueEvent( 0, SE_KEY, hat_keys[4*i + 2], qfalse, 0, nullptr );
 						break;
 					case SDL_HAT_LEFT:
-						Sys_QueEvent( 0, SE_KEY, hat_keys[4*i + 3], qfalse, 0, NULL );
+						Sys_QueEvent( 0, SE_KEY, hat_keys[4*i + 3], qfalse, 0, nullptr );
 						break;
 					case SDL_HAT_RIGHTUP:
-						Sys_QueEvent( 0, SE_KEY, hat_keys[4*i + 0], qfalse, 0, NULL );
-						Sys_QueEvent( 0, SE_KEY, hat_keys[4*i + 1], qfalse, 0, NULL );
+						Sys_QueEvent( 0, SE_KEY, hat_keys[4*i + 0], qfalse, 0, nullptr );
+						Sys_QueEvent( 0, SE_KEY, hat_keys[4*i + 1], qfalse, 0, nullptr );
 						break;
 					case SDL_HAT_RIGHTDOWN:
-						Sys_QueEvent( 0, SE_KEY, hat_keys[4*i + 2], qfalse, 0, NULL );
-						Sys_QueEvent( 0, SE_KEY, hat_keys[4*i + 1], qfalse, 0, NULL );
+						Sys_QueEvent( 0, SE_KEY, hat_keys[4*i + 2], qfalse, 0, nullptr );
+						Sys_QueEvent( 0, SE_KEY, hat_keys[4*i + 1], qfalse, 0, nullptr );
 						break;
 					case SDL_HAT_LEFTUP:
-						Sys_QueEvent( 0, SE_KEY, hat_keys[4*i + 0], qfalse, 0, NULL );
-						Sys_QueEvent( 0, SE_KEY, hat_keys[4*i + 3], qfalse, 0, NULL );
+						Sys_QueEvent( 0, SE_KEY, hat_keys[4*i + 0], qfalse, 0, nullptr );
+						Sys_QueEvent( 0, SE_KEY, hat_keys[4*i + 3], qfalse, 0, nullptr );
 						break;
 					case SDL_HAT_LEFTDOWN:
-						Sys_QueEvent( 0, SE_KEY, hat_keys[4*i + 2], qfalse, 0, NULL );
-						Sys_QueEvent( 0, SE_KEY, hat_keys[4*i + 3], qfalse, 0, NULL );
+						Sys_QueEvent( 0, SE_KEY, hat_keys[4*i + 2], qfalse, 0, nullptr );
+						Sys_QueEvent( 0, SE_KEY, hat_keys[4*i + 3], qfalse, 0, nullptr );
 						break;
 					default:
 						break;
@@ -1184,32 +1184,32 @@ static void IN_JoyMove( void )
 				// press event
 				switch( ((Uint8 *)&hats)[i] ) {
 					case SDL_HAT_UP:
-						Sys_QueEvent( 0, SE_KEY, hat_keys[4*i + 0], qtrue, 0, NULL );
+						Sys_QueEvent( 0, SE_KEY, hat_keys[4*i + 0], qtrue, 0, nullptr );
 						break;
 					case SDL_HAT_RIGHT:
-						Sys_QueEvent( 0, SE_KEY, hat_keys[4*i + 1], qtrue, 0, NULL );
+						Sys_QueEvent( 0, SE_KEY, hat_keys[4*i + 1], qtrue, 0, nullptr );
 						break;
 					case SDL_HAT_DOWN:
-						Sys_QueEvent( 0, SE_KEY, hat_keys[4*i + 2], qtrue, 0, NULL );
+						Sys_QueEvent( 0, SE_KEY, hat_keys[4*i + 2], qtrue, 0, nullptr );
 						break;
 					case SDL_HAT_LEFT:
-						Sys_QueEvent( 0, SE_KEY, hat_keys[4*i + 3], qtrue, 0, NULL );
+						Sys_QueEvent( 0, SE_KEY, hat_keys[4*i + 3], qtrue, 0, nullptr );
 						break;
 					case SDL_HAT_RIGHTUP:
-						Sys_QueEvent( 0, SE_KEY, hat_keys[4*i + 0], qtrue, 0, NULL );
-						Sys_QueEvent( 0, SE_KEY, hat_keys[4*i + 1], qtrue, 0, NULL );
+						Sys_QueEvent( 0, SE_KEY, hat_keys[4*i + 0], qtrue, 0, nullptr );
+						Sys_QueEvent( 0, SE_KEY, hat_keys[4*i + 1], qtrue, 0, nullptr );
 						break;
 					case SDL_HAT_RIGHTDOWN:
-						Sys_QueEvent( 0, SE_KEY, hat_keys[4*i + 2], qtrue, 0, NULL );
-						Sys_QueEvent( 0, SE_KEY, hat_keys[4*i + 1], qtrue, 0, NULL );
+						Sys_QueEvent( 0, SE_KEY, hat_keys[4*i + 2], qtrue, 0, nullptr );
+						Sys_QueEvent( 0, SE_KEY, hat_keys[4*i + 1], qtrue, 0, nullptr );
 						break;
 					case SDL_HAT_LEFTUP:
-						Sys_QueEvent( 0, SE_KEY, hat_keys[4*i + 0], qtrue, 0, NULL );
-						Sys_QueEvent( 0, SE_KEY, hat_keys[4*i + 3], qtrue, 0, NULL );
+						Sys_QueEvent( 0, SE_KEY, hat_keys[4*i + 0], qtrue, 0, nullptr );
+						Sys_QueEvent( 0, SE_KEY, hat_keys[4*i + 3], qtrue, 0, nullptr );
 						break;
 					case SDL_HAT_LEFTDOWN:
-						Sys_QueEvent( 0, SE_KEY, hat_keys[4*i + 2], qtrue, 0, NULL );
-						Sys_QueEvent( 0, SE_KEY, hat_keys[4*i + 3], qtrue, 0, NULL );
+						Sys_QueEvent( 0, SE_KEY, hat_keys[4*i + 2], qtrue, 0, nullptr );
+						Sys_QueEvent( 0, SE_KEY, hat_keys[4*i + 3], qtrue, 0, nullptr );
 						break;
 					default:
 						break;
@@ -1237,7 +1237,7 @@ static void IN_JoyMove( void )
 
 				if ( axis != stick_state.oldaaxes[i] )
 				{
-					Sys_QueEvent( 0, SE_JOYSTICK_AXIS, i, axis, 0, NULL );
+					Sys_QueEvent( 0, SE_JOYSTICK_AXIS, i, axis, 0, nullptr );
 					stick_state.oldaaxes[i] = axis;
 				}
 			}
@@ -1263,11 +1263,11 @@ static void IN_JoyMove( void )
 	{
 		for( i = 0; i < 16; i++ ) {
 			if( ( axes & ( 1 << i ) ) && !( stick_state.oldaxes & ( 1 << i ) ) ) {
-				Sys_QueEvent( 0, SE_KEY, joy_keys[i], qtrue, 0, NULL );
+				Sys_QueEvent( 0, SE_KEY, joy_keys[i], qtrue, 0, nullptr );
 			}
 
 			if( !( axes & ( 1 << i ) ) && ( stick_state.oldaxes & ( 1 << i ) ) ) {
-				Sys_QueEvent( 0, SE_KEY, joy_keys[i], qfalse, 0, NULL );
+				Sys_QueEvent( 0, SE_KEY, joy_keys[i], qfalse, 0, nullptr );
 			}
 		}
 	}
@@ -1333,7 +1333,7 @@ static void IN_ShutdownJoystick( void )
 	if (stick)
 	{
 		SDL_CloseJoystick(stick);
-		stick = NULL;
+		stick = nullptr;
 	}
 
 	SDL_QuitSubSystem(SDL_INIT_JOYSTICK);
@@ -1350,7 +1350,7 @@ void IN_Shutdown( void ) {
 
 	IN_ShutdownJoystick( );
 
-	SDL_window = NULL;
+	SDL_window = nullptr;
 }
 
 /*

@@ -95,7 +95,7 @@ class CRagDollUpdateParams;
 class CRagDollParams;
 //rww - RAGDOLL_END
 
-typedef struct gentity_s gentity_t;
+using gentity_t = struct gentity_s;
 //typedef struct gclient_s gclient_t;
 
 typedef enum

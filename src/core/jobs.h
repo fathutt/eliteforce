@@ -60,7 +60,7 @@ namespace df3Jobs {
 
 // One index of the dispatched range. Not a std::function: a pointer and a void
 // star allocate nothing and copy nothing.
-typedef void (*JobFn)( void *user, unsigned index ) noexcept;
+using JobFn = void (*)(void *, unsigned int) noexcept;
 
 // How many groups are still to run. The caller owns it - usually on the stack of
 // whatever dispatched - so the pool allocates nothing per dispatch either.

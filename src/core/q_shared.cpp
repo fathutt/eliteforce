@@ -166,8 +166,8 @@ static void COM_ResetParseSlot( int slot )
 	// Cleared so a nested session cannot inherit the buffer of the one below
 	// it. PC_ParseExt reads these, and a stale pointer here would be a parse
 	// of freed memory rather than an error.
-	parseData[slot].bufferStart = NULL;
-	parseData[slot].bufferCurrent = NULL;
+	parseData[slot].bufferStart = nullptr;
+	parseData[slot].bufferCurrent = nullptr;
 }
 
 void COM_ParseInit( void )
@@ -254,7 +254,7 @@ const char *SkipWhitespace( const char *data, qboolean *hasNewLines )
 	{
 		if( !c )
 		{
-			return NULL;
+			return nullptr;
 		}
 		if( c == '\n' )
 		{
@@ -351,7 +351,7 @@ char *COM_ParseExt( const char **data_p, qboolean allowLineBreaks )
 	// make sure incoming data is valid
 	if ( !data )
 	{
-		*data_p = NULL;
+		*data_p = nullptr;
 		return com_token;
 	}
 
@@ -364,7 +364,7 @@ char *COM_ParseExt( const char **data_p, qboolean allowLineBreaks )
 		data = SkipWhitespace( data, &hasNewLines );
 		if ( !data )
 		{
-			*data_p = NULL;
+			*data_p = nullptr;
 			return com_token;
 		}
 		if ( hasNewLines && !allowLineBreaks )
@@ -426,7 +426,7 @@ char *COM_ParseExt( const char **data_p, qboolean allowLineBreaks )
 			{
 				// FND-54: do not step past NUL terminator on an unclosed quote.
 				com_token[len] = 0;
-				*data_p = NULL;
+				*data_p = nullptr;
 				return com_token;
 			}
 			if ( c == '\n' )
@@ -1093,7 +1093,7 @@ const char *GetStringForID( const stringID_table_t *table, int id )
 		index++;
 	}
 
-	return NULL;
+	return nullptr;
 }
 
 /*
@@ -1130,7 +1130,7 @@ void *Q_LinearSearch( const void *key, const void *ptr, size_t count,
 		if ( cmp( key, ptr ) == 0 ) return (void *)ptr;
 		ptr = (const char *)ptr + size;
 	}
-	return NULL;
+	return nullptr;
 }
 
 /*

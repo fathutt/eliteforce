@@ -55,7 +55,7 @@ struct Pool {
 	Pool() : ring( RING ) {}
 };
 
-Pool	*pool = 0;
+Pool	*pool = nullptr;
 
 // The caller must hold the lock. Returns false when there is nothing to take.
 bool TakeGroup( Group *out )
@@ -83,7 +83,7 @@ void RunGroup( const Group &g ) noexcept
 	for ( i = 0; i < g.count; i++ ) {
 		g.fn( g.user, g.first + i );
 	}
-	if ( g.counter != 0 ) {
+	if ( g.counter != nullptr ) {
 		g.counter->pending.fetch_sub( 1, std::memory_order_release );
 	}
 }
@@ -146,7 +146,7 @@ void Shutdown( void )
 {
 	size_t	i;
 
-	if ( pool == 0 ) {
+	if ( pool == nullptr ) {
 		return;
 	}
 
@@ -161,19 +161,19 @@ void Shutdown( void )
 	}
 
 	delete pool;
-	pool = 0;
+	pool = nullptr;
 }
 
 
 int WorkerCount( void )
 {
-	return ( pool != 0 ) ? (int)pool->workers.size() : 0;
+	return ( pool != nullptr ) ? (int)pool->workers.size() : 0;
 }
 
 
 unsigned InlineDispatches( void )
 {
-	return ( pool != 0 ) ? pool->inlineDispatches.load( std::memory_order_relaxed ) : 0;
+	return ( pool != nullptr ) ? pool->inlineDispatches.load( std::memory_order_relaxed ) : 0;
 }
 
 
@@ -182,7 +182,7 @@ void Dispatch( JobFn fn, void *user, unsigned count, unsigned groupSize,
 {
 	unsigned	groups, g, queued = 0;
 
-	if ( fn == 0 || count == 0 ) {
+	if ( fn == nullptr || count == 0 ) {
 		// A dispatch of nothing leaves the counter alone rather than setting it
 		// to nought: the caller may be accumulating several dispatches into one.
 		return;
@@ -193,7 +193,7 @@ void Dispatch( JobFn fn, void *user, unsigned count, unsigned groupSize,
 
 	groups = ( count + groupSize - 1 ) / groupSize;
 
-	if ( counter != 0 ) {
+	if ( counter != nullptr ) {
 		counter->pending.fetch_add( groups, std::memory_order_relaxed );
 	}
 
@@ -205,7 +205,7 @@ void Dispatch( JobFn fn, void *user, unsigned count, unsigned groupSize,
 	// forgets to wait is a bug in the caller - but with the pool switched off it
 	// was a SILENT one, and switched off is what the engine runs with until a
 	// measurement asks for threads. The switch has to be a switch.
-	if ( pool == 0 || pool->workers.empty() ) {
+	if ( pool == nullptr || pool->workers.empty() ) {
 		for ( g = 0; g < groups; g++ ) {
 			Group one;
 
@@ -267,7 +267,7 @@ void Dispatch( JobFn fn, void *user, unsigned count, unsigned groupSize,
 
 bool IsBusy( const Counter *counter )
 {
-	return ( counter != 0 )
+	return ( counter != nullptr )
 		&& counter->pending.load( std::memory_order_acquire ) != 0;
 }
 
@@ -286,7 +286,7 @@ release in RunGroup's decrement.
 */
 void Wait( Counter *counter )
 {
-	if ( counter == 0 ) {
+	if ( counter == nullptr ) {
 		return;
 	}
 
@@ -294,7 +294,7 @@ void Wait( Counter *counter )
 		Group	g;
 		bool	got = false;
 
-		if ( pool != 0 ) {
+		if ( pool != nullptr ) {
 			std::lock_guard<std::mutex> held( pool->lock );
 			got = TakeGroup( &g );
 		}

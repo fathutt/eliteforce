@@ -49,7 +49,7 @@ cvar_t			*cm_playerCurveClip;
 
 int				CM_OrOfAllContentsFlagsInMap;
 
-void			*gpvCachedMapDiskImage = NULL;
+void			*gpvCachedMapDiskImage = nullptr;
 int				giCachedMapDiskImageSize = 0;
 char			gsCachedMapDiskImage[MAX_QPATH];
 qboolean		gbUsingCachedMapDataRightNow = qfalse;
@@ -63,7 +63,7 @@ qboolean CM_DeleteCachedMap( qboolean bGuaranteedOkToDelete )
 		if ( gpvCachedMapDiskImage )
 		{
 			Z_Free( gpvCachedMapDiskImage );
-			gpvCachedMapDiskImage = NULL;
+			gpvCachedMapDiskImage = nullptr;
 			giCachedMapDiskImageSize = 0;
 			bActuallyFreedSomething = qtrue;
 		}
@@ -113,7 +113,7 @@ static void CM_LoadMap_Actual( const char *name, qboolean clientload, int *check
 			 ( gsCachedMapDiskImage[0] == '\0' || strcmp( gsCachedMapDiskImage, name ) ) )
 		{
 			Z_Free( gpvCachedMapDiskImage );
-			gpvCachedMapDiskImage = NULL;
+			gpvCachedMapDiskImage = nullptr;
 			giCachedMapDiskImageSize = 0;
 			gsCachedMapDiskImage[0] = '\0';
 			CM_ClearMap();
@@ -155,7 +155,7 @@ static void CM_LoadMap_Actual( const char *name, qboolean clientload, int *check
 		if ( &cm == &cmg && gpvCachedMapDiskImage )
 		{
 			Z_Free( gpvCachedMapDiskImage );
-			gpvCachedMapDiskImage = NULL;
+			gpvCachedMapDiskImage = nullptr;
 			giCachedMapDiskImageSize = 0;
 			gsCachedMapDiskImage[0] = '\0';
 		}
