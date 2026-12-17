@@ -153,6 +153,7 @@ set(EngineLibraries ${EngineLibraries} Threads::Threads)
 		"${SrcDir}/audio/snd_codec.h"
 		"${SrcDir}/audio/snd_local.h"
 		"${SrcDir}/audio/snd_music.h"
+		"${SrcDir}/audio/snd_music_path.h"
 		"${SrcDir}/audio/snd_public.h"
 
 		"${SrcDir}/client/vmachine.cpp"

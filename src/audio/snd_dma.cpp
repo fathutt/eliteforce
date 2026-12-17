@@ -33,6 +33,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "snd_codec.h"
 #include "snd_dsp.h"
 #include "snd_music.h"
+#include "snd_music_path.h"
 
 #include <algorithm>
 #include <cmath>
@@ -1483,8 +1484,12 @@ static qboolean S_StartBackgroundTrack_Actual( MusicInfo_t *pMusicInfo, qboolean
 	char name[MAX_QPATH];
 
 	Q_strncpyz( sMusic_BackgroundLoop, loop, sizeof( sMusic_BackgroundLoop ) );
-	Q_strncpyz( name, intro, sizeof( name ) - 4 );
-	COM_DefaultExtension( name, sizeof( name ), ".mp3" );
+	{
+		const std::string resolved = df3::audio::ResolveMusicPath(
+			intro ? intro : "",
+			[]( const char *path ) { return S_FileExists( path ) != qfalse; } );
+		Q_strncpyz( name, resolved.c_str(), sizeof( name ) );
+	}
 
 	S_StopBackgroundTrack_Actual( pMusicInfo );
 	pMusicInfo->bIsMP3 = qfalse;
@@ -1915,8 +1920,12 @@ static int S_MixMusicTrackFrames( MusicInfo_t *mi, int32_t *acc, int frames, flo
 			else
 			{
 				char sTestName[MAX_QPATH * 2];
-				Q_strncpyz( sTestName, sMusic_BackgroundLoop, sizeof( sTestName ) );
-				COM_DefaultExtension( sTestName, sizeof( sTestName ), ".mp3" );
+				{
+					const std::string resolved = df3::audio::ResolveMusicPath(
+						sMusic_BackgroundLoop,
+						[]( const char *path ) { return S_FileExists( path ) != qfalse; } );
+					Q_strncpyz( sTestName, resolved.c_str(), sizeof( sTestName ) );
+				}
 				if ( S_FileExists( sTestName ) )
 				{
 					if ( !S_StartBackgroundTrack_Actual( mi, qfalse, sMusic_BackgroundLoop, sMusic_BackgroundLoop ) )
@@ -2063,10 +2072,13 @@ void S_StartBackgroundTrack( const char *intro, const char *loop, qboolean bCall
 
 	char sNameIntro[MAX_QPATH];
 	char sNameLoop[MAX_QPATH];
-	Q_strncpyz( sNameIntro, intro, sizeof( sNameIntro ) );
-	Q_strncpyz( sNameLoop,  loop,  sizeof( sNameLoop ) );
-	COM_DefaultExtension( sNameIntro, sizeof( sNameIntro ), ".mp3" );
-	COM_DefaultExtension( sNameLoop,  sizeof( sNameLoop ),  ".mp3" );
+	{
+		auto existsFn = []( const char *path ) { return S_FileExists( path ) != qfalse; };
+		const std::string resolvedIntro = df3::audio::ResolveMusicPath( intro ? intro : "", existsFn );
+		const std::string resolvedLoop  = df3::audio::ResolveMusicPath( loop ? loop : "", existsFn );
+		Q_strncpyz( sNameIntro, resolvedIntro.c_str(), sizeof( sNameIntro ) );
+		Q_strncpyz( sNameLoop,  resolvedLoop.c_str(),  sizeof( sNameLoop ) );
+	}
 
 	if ( !s_allowDynamicMusic->integer && Music_DynamicDataAvailable( intro ) )
 	{

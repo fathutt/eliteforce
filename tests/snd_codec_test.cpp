@@ -37,11 +37,13 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // arithmetic, the sniffing, the seeking and the channel folding.
 
 #include "../src/audio/snd_codec.h"
+#include "../src/audio/snd_music_path.h"
 
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <cmath>
+#include <string>
 #include <vector>
 
 /*
@@ -718,6 +720,50 @@ int main( int argc, char **argv )
 
 	snprintf( sPath, sizeof( sPath ), "%s/tone_6ch.ogg", psDir );
 	RunMultiChannel( sPath );
+
+	// AST-37: .mp3 -> .ogg fallback for music paths (both dynamic and non-dynamic).
+	{
+		auto hasMp3 = []( const char *p ) {
+			return std::string( p ) == "music/yavin/explore.mp3" ||
+			       std::string( p ) == "music/death_music.mp3";
+		};
+		auto hasOnlyOgg = []( const char *p ) {
+			return std::string( p ) == "music/yavin/explore.ogg" ||
+			       std::string( p ) == "music/death_music.ogg" ||
+			       std::string( p ) == "music/endcredits.ogg";
+		};
+		auto hasNone = []( const char * ) { return false; };
+
+		// Stem without extension: .mp3 preferred when present, else .ogg fallback.
+		CHECK( df3::audio::ResolveMusicPath( "music/yavin/explore", hasMp3 ) == "music/yavin/explore.mp3",
+			"AST-37: stem with .mp3 present" );
+		CHECK( df3::audio::ResolveMusicPath( "music/yavin/explore", hasOnlyOgg ) == "music/yavin/explore.ogg",
+			"AST-37: stem falls back to .ogg when .mp3 absent" );
+		CHECK( df3::audio::ResolveMusicPath( "music/yavin/explore", hasNone ) == "music/yavin/explore.mp3",
+			"AST-37: stem preserves .mp3 when neither exists" );
+
+		// Explicit .mp3 falls back to .ogg when .mp3 is absent (e.g. endcredits.mp3 -> .ogg).
+		CHECK( df3::audio::ResolveMusicPath( "music/endcredits.mp3", hasOnlyOgg ) == "music/endcredits.ogg",
+			"AST-37: explicit .mp3 falls back to .ogg" );
+		CHECK( df3::audio::ResolveMusicPath( "music/endcredits.MP3", hasOnlyOgg ) == "music/endcredits.ogg",
+			"AST-37: explicit uppercase .MP3 falls back to .ogg" );
+
+		// Explicit .ogg and .wav stay verbatim.
+		CHECK( df3::audio::ResolveMusicPath( "music/yavin/explore.ogg", hasNone ) == "music/yavin/explore.ogg",
+			"AST-37: explicit .ogg preserved" );
+		CHECK( df3::audio::ResolveMusicPath( "music/intro.wav", hasOnlyOgg ) == "music/intro.wav",
+			"AST-37: explicit .wav preserved" );
+
+		// Dynamic music builder (snd_music.cpp:174,180).
+		CHECK( df3::audio::BuildDynamicMusicPath( "yavin", "explore", false, hasMp3 ) == "music/yavin/explore.mp3",
+			"AST-37: dynamic level track uses .mp3 when present" );
+		CHECK( df3::audio::BuildDynamicMusicPath( "yavin", "explore", false, hasOnlyOgg ) == "music/yavin/explore.ogg",
+			"AST-37: dynamic level track falls back to .ogg" );
+		CHECK( df3::audio::BuildDynamicMusicPath( "yavin", "death_music", true, hasMp3 ) == "music/death_music.mp3",
+			"AST-37: dynamic death track uses .mp3 when present" );
+		CHECK( df3::audio::BuildDynamicMusicPath( "yavin", "death_music", true, hasOnlyOgg ) == "music/death_music.ogg",
+			"AST-37: dynamic death track falls back to .ogg" );
+	}
 
 	if ( s_failures ) {
 		printf( "%d check(s) failed\n", s_failures );

@@ -39,6 +39,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 //
 #include "snd_music.h"
+#include "snd_music_path.h"
 
 #include "../core/GenericParser2.h"
 
@@ -169,15 +170,17 @@ static const char *Music_BuildFileName(const char *psFileNameBase, MusicState_e 
 {
 	static sstring_t sFileName;
 
-	if (eMusicState == eBGRNDTRACK_DEATH)
-	{
-		sFileName = va("music/%s.mp3", psFileNameBase);
-		return sFileName.c_str();
-	}
+	const bool isDeath = ( eMusicState == eBGRNDTRACK_DEATH );
+	const char *psDirName = isDeath
+		? ""
+		: ( ( eMusicState == eBGRNDTRACK_BOSS ) ? gsLevelNameForBossLoad.c_str() : gsLevelNameForLoad.c_str() );
 
-	const char *psDirName = (eMusicState == eBGRNDTRACK_BOSS) ? gsLevelNameForBossLoad.c_str() : gsLevelNameForLoad.c_str();
-
-	sFileName = va("music/%s/%s.mp3",psDirName,psFileNameBase);
+	const std::string resolved = df3::audio::BuildDynamicMusicPath(
+		psDirName,
+		psFileNameBase ? psFileNameBase : "",
+		isDeath,
+		[]( const char *path ) { return S_FileExists( path ) != qfalse; } );
+	sFileName = resolved.c_str();
 	return sFileName.c_str();
 }
 
