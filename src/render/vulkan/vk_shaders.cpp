@@ -164,6 +164,9 @@ static bool vk_load_all_shader_modules( const ShaderPak &pak, bool fatalOnError 
 	LOAD_NAMED( vk.shaders.smaa_edge_fs, smaa_edge_frag_spv, "smaa edge detection fragment module" );
 	LOAD_NAMED( vk.shaders.smaa_weights_fs, smaa_weights_frag_spv, "smaa blend weights fragment module" );
 	LOAD_NAMED( vk.shaders.smaa_blend_fs, smaa_blend_frag_spv, "smaa neighborhood blend fragment module" );
+	LOAD_NAMED( vk.shaders.godrays_march_fs, godrays_march_frag_spv, "godrays raymarch fragment module" );
+	LOAD_NAMED( vk.shaders.godrays_blur_fs, godrays_blur_frag_spv, "godrays bilateral blur fragment module" );
+	LOAD_NAMED( vk.shaders.godrays_apply_fs, godrays_apply_frag_spv, "godrays composite fragment module" );
 
 	LOAD_NAMED( vk.shaders.gamma_fs, gamma_frag_spv, "gamma post-processing fragment module" );
 	LOAD_NAMED( vk.shaders.tonemap_fs, tonemap_frag_spv, nullptr );
@@ -273,6 +276,9 @@ static void vk_destroy_shader_module_set( VkShaderSet &set )
 	destroy_if_valid( set.smaa_edge_fs );
 	destroy_if_valid( set.smaa_weights_fs );
 	destroy_if_valid( set.smaa_blend_fs );
+	destroy_if_valid( set.godrays_march_fs );
+	destroy_if_valid( set.godrays_blur_fs );
+	destroy_if_valid( set.godrays_apply_fs );
 	destroy_if_valid( set.gamma_vs );
 	destroy_if_valid( set.gamma_fs );
 	destroy_if_valid( set.tonemap_fs );

@@ -1674,6 +1674,7 @@ void vk_shutdown( vk_shutdown_t how )
 #endif
 	vkDestroyPipelineLayout(vk.device, vk.pipeline_layout_post_process, NULL);
 	vkDestroyPipelineLayout(vk.device, vk.pipeline_layout_blend, NULL);
+	vkDestroyPipelineLayout(vk.device, vk.pipeline_layout_godrays, NULL);
 #ifdef USE_VK_PBR
 	vkDestroyPipelineLayout(vk.device, vk.pipeline_layout_brdflut, NULL);
 #endif

@@ -923,6 +923,26 @@ void vk_update_attachment_descriptors( void ) {
 			info.sampler = vk_find_sampler( &sd );
 		}
 
+		// godrays (VOL-27): linear sampler for half-res bilateral blur & upsample.
+		if ( vk.godraysActive && vk.godrays.raw_image_view != VK_NULL_HANDLE && vk.godrays.blur_image_view != VK_NULL_HANDLE )
+		{
+			Vk_Sampler_Def lin = sd;
+			lin.gl_mag_filter = lin.gl_min_filter = GL_LINEAR;
+			lin.max_lod_1_0 = qfalse;
+			lin.noAnisotropy = qtrue;
+			info.sampler = vk_find_sampler( &lin );
+
+			info.imageView = vk.godrays.raw_image_view;
+			desc.dstSet = vk.godrays.raw_descriptor;
+			vkUpdateDescriptorSets( vk.device, 1, &desc, 0, NULL );
+
+			info.imageView = vk.godrays.blur_image_view;
+			desc.dstSet = vk.godrays.blur_descriptor;
+			vkUpdateDescriptorSets( vk.device, 1, &desc, 0, NULL );
+
+			info.sampler = vk_find_sampler( &sd );
+		}
+
 		// tone map (GL_LINEAR: exact 1:1 on texel centers for copy, required for SMAA bilinear blend).
 		if ( vk.tonemapActive )
 		{
@@ -1128,6 +1148,8 @@ void vk_init_descriptors( void ) {
 		VK_CHECK( vkAllocateDescriptorSets( vk.device, &alloc, &vk.dof.bokeh_descriptor ) );
 		VK_CHECK( vkAllocateDescriptorSets( vk.device, &alloc, &vk.smaa.edges_descriptor ) );
 		VK_CHECK( vkAllocateDescriptorSets( vk.device, &alloc, &vk.smaa.weights_descriptor ) );
+		VK_CHECK( vkAllocateDescriptorSets( vk.device, &alloc, &vk.godrays.raw_descriptor ) );
+		VK_CHECK( vkAllocateDescriptorSets( vk.device, &alloc, &vk.godrays.blur_descriptor ) );
 
 		// bloom images - ALLOCATED WHETHER OR NOT IT IS ON, for the reason
 		// spelled out about dynamic glow directly below.

@@ -33,6 +33,8 @@ enum class FrameResourceRole : uint8_t
 	Refraction,     // post-transparent colour extract for distortion pass
 	DofCoc,         // half-res CoC + HDR colour downsample (FX-03)
 	DofBokeh,       // half-res disc bokeh gather (FX-03)
+	GodraysRaw,     // half-res screen-space sun godrays raymarch (VOL-27)
+	GodraysBlur,    // half-res bilateral blurred sun godrays (VOL-27)
 	BloomMip0,      // CoD:AW 5-mip bloom pyramid (FX-08)
 	BloomMip1,
 	BloomMip2,
@@ -127,6 +129,8 @@ inline bool BuildCanonicalFrameGraph(Graph& g, std::array<ResourceHandle, kFrame
 	const ResourceHandle refraction = g.createTexture("refraction_extract", hdrDesc, true);
 	const ResourceHandle dofCoc = g.createTexture("dof_coc", halfHdr, true);
 	const ResourceHandle dofBokeh = g.createTexture("dof_bokeh", halfHdr, true);
+	const ResourceHandle godraysRaw = g.createTexture("godrays_raw", halfHdr, true);
+	const ResourceHandle godraysBlur = g.createTexture("godrays_blur", halfHdr, true);
 	ResourceHandle bloom[5];
 	for (uint32_t i = 0; i < 5; ++i)
 	{
@@ -147,6 +151,8 @@ inline bool BuildCanonicalFrameGraph(Graph& g, std::array<ResourceHandle, kFrame
 	outRoleHandles[static_cast<size_t>(FrameResourceRole::Refraction)] = refraction;
 	outRoleHandles[static_cast<size_t>(FrameResourceRole::DofCoc)] = dofCoc;
 	outRoleHandles[static_cast<size_t>(FrameResourceRole::DofBokeh)] = dofBokeh;
+	outRoleHandles[static_cast<size_t>(FrameResourceRole::GodraysRaw)] = godraysRaw;
+	outRoleHandles[static_cast<size_t>(FrameResourceRole::GodraysBlur)] = godraysBlur;
 	outRoleHandles[static_cast<size_t>(FrameResourceRole::BloomMip0)] = bloom[0];
 	outRoleHandles[static_cast<size_t>(FrameResourceRole::BloomMip1)] = bloom[1];
 	outRoleHandles[static_cast<size_t>(FrameResourceRole::BloomMip2)] = bloom[2];
@@ -213,6 +219,20 @@ inline bool BuildCanonicalFrameGraph(Graph& g, std::array<ResourceHandle, kFrame
 	const PassHandle pDofComp = g.addPass("dof_composite", PassKind::Graphics);
 	g.read(pDofComp, dofBokeh, kFragment, kShaderRead, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
 	g.write(pDofComp, sceneColor, kColorOut, kColorWrite, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+
+	// 6b. Post-process: half-res screen-space sun godrays (VOL-27)
+	const PassHandle pGodraysMarch = g.addPass("godrays_march", PassKind::Graphics);
+	g.read(pGodraysMarch, resolvedDepth, kFragment, kShaderRead, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+	g.read(pGodraysMarch, shadowAtlas, kFragment, kShaderRead, VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL);
+	g.write(pGodraysMarch, godraysRaw, kColorOut, kColorWrite, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+
+	const PassHandle pGodraysBlur = g.addPass("godrays_blur", PassKind::Graphics);
+	g.read(pGodraysBlur, godraysRaw, kFragment, kShaderRead, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+	g.write(pGodraysBlur, godraysBlur, kColorOut, kColorWrite, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+
+	const PassHandle pGodraysApply = g.addPass("godrays_apply", PassKind::Graphics);
+	g.read(pGodraysApply, godraysBlur, kFragment, kShaderRead, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+	g.write(pGodraysApply, sceneColor, kColorOut, kColorWrite, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
 
 	// 7. Post-process: CoD:AW 5-mip bloom pyramid + additive blend
 	const PassHandle pBloomExtract = g.addPass("bloom_extract", PassKind::Graphics);

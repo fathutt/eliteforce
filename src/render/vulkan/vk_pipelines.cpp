@@ -155,7 +155,7 @@ void vk_create_descriptor_layout( void )
         uint32_t i, maxSets;
 
         pool_size[0].type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-        pool_size[0].descriptorCount = MAX_DRAWIMAGES + 1 + 1 + 1 + ( VK_NUM_BLUR_PASSES * 4 ) + 1 + 1 + 2; // +1 MIG-07 stencil, +2 FX-06 SMAA
+        pool_size[0].descriptorCount = MAX_DRAWIMAGES + 1 + 1 + 1 + ( VK_NUM_BLUR_PASSES * 4 ) + 1 + 1 + 2 + 2; // +1 MIG-07, +2 FX-06, +2 VOL-27
 
         // The scene-depth, scene-colour, sky-cube, shadow and AO bindings live on
         // the uniform set (VK_DESC_UNIFORM_SAMPLER_COUNT = 5); binding 12 is a
@@ -308,6 +308,16 @@ void vk_create_pipeline_layout( void )
 
     VK_SET_OBJECT_NAME(vk.pipeline_layout_post_process, "pipeline layout - post-processing", VK_DEBUG_REPORT_OBJECT_TYPE_PIPELINE_LAYOUT_EXT);
     VK_SET_OBJECT_NAME(vk.pipeline_layout_blend, "pipeline layout - blend", VK_DEBUG_REPORT_OBJECT_TYPE_PIPELINE_LAYOUT_EXT);
+
+    // VOL-27: set 0 = uniform (light SSBO, scene_depth, shadow_atlas), set 1 = blue noise sampler, 128B frag push.
+    {
+        VkDescriptorSetLayout godrays_layouts[2] = { vk.set_layout_uniform, vk.set_layout_sampler };
+        desc.setLayoutCount = 2;
+        desc.pSetLayouts = godrays_layouts;
+        VK_CHECK(vkCreatePipelineLayout(vk.device, &desc, NULL, &vk.pipeline_layout_godrays));
+        VK_SET_OBJECT_NAME(vk.pipeline_layout_godrays, "pipeline layout - godrays", VK_DEBUG_REPORT_OBJECT_TYPE_PIPELINE_LAYOUT_EXT);
+        desc.pSetLayouts = set_layouts;
+    }
 
 #ifdef VK_PBR_BRDFLUT
     if( vk.cubemapActive ) {
@@ -1734,6 +1744,33 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
             pipeline_name = "smaa neighborhood blend pipeline";
             blend = qfalse;
             break;
+        case 23: // VOL-27: half-res screen-space sun godrays raymarch
+            pipeline = &vk.godrays_march_pipeline;
+            fs_module = vk.shaders.godrays_march_fs;
+            dynamic_format = VK_FORMAT_R16G16B16A16_SFLOAT;
+            layout = vk.pipeline_layout_godrays;
+            samples = VK_SAMPLE_COUNT_1_BIT;
+            pipeline_name = "godrays march pipeline";
+            blend = qfalse;
+            break;
+        case 24: // VOL-27: half-res 5x5 depth-aware bilateral blur
+            pipeline = &vk.godrays_blur_pipeline;
+            fs_module = vk.shaders.godrays_blur_fs;
+            dynamic_format = VK_FORMAT_R16G16B16A16_SFLOAT;
+            layout = vk.pipeline_layout_post_process;
+            samples = VK_SAMPLE_COUNT_1_BIT;
+            pipeline_name = "godrays blur pipeline";
+            blend = qfalse;
+            break;
+        case 25: // VOL-27: full-res additive HDR composite onto scene
+            pipeline = &vk.godrays_apply_pipeline;
+            fs_module = vk.shaders.godrays_apply_fs;
+            dynamic_scene = qtrue;
+            layout = vk.pipeline_layout_post_process;
+            samples = (VkSampleCountFlagBits)vkSamples;
+            pipeline_name = "godrays apply pipeline";
+            blend = qtrue;
+            break;
         case 6: // depth resolve
             pipeline = &vk.depth_resolve_pipeline;
             // The one shader in the renderer that knows whether multisampling
@@ -2971,6 +3008,12 @@ void vk_update_post_process_pipelines( void )
         vk_create_post_process_pipeline( 22, glConfig.vidWidth, glConfig.vidHeight );
     }
 
+    if ( vk.godraysActive ) {
+        vk_create_post_process_pipeline( 23, vk.godrays.width, vk.godrays.height );
+        vk_create_post_process_pipeline( 24, vk.godrays.width, vk.godrays.height );
+        vk_create_post_process_pipeline( 25, glConfig.vidWidth, glConfig.vidHeight );
+    }
+
     if ( vk.aoActive ) {
         vk_create_post_process_pipeline( 10, glConfig.vidWidth, glConfig.vidHeight );
         vk_create_post_process_pipeline( 12, glConfig.vidWidth, glConfig.vidHeight );
@@ -3077,6 +3120,19 @@ void vk_destroy_pipelines( qboolean reset )
     if ( vk.smaa_blend_pipeline != VK_NULL_HANDLE ) {
         vkDestroyPipeline( vk.device, vk.smaa_blend_pipeline, NULL );
         vk.smaa_blend_pipeline = VK_NULL_HANDLE;
+    }
+
+    if ( vk.godrays_march_pipeline != VK_NULL_HANDLE ) {
+        vkDestroyPipeline( vk.device, vk.godrays_march_pipeline, NULL );
+        vk.godrays_march_pipeline = VK_NULL_HANDLE;
+    }
+    if ( vk.godrays_blur_pipeline != VK_NULL_HANDLE ) {
+        vkDestroyPipeline( vk.device, vk.godrays_blur_pipeline, NULL );
+        vk.godrays_blur_pipeline = VK_NULL_HANDLE;
+    }
+    if ( vk.godrays_apply_pipeline != VK_NULL_HANDLE ) {
+        vkDestroyPipeline( vk.device, vk.godrays_apply_pipeline, NULL );
+        vk.godrays_apply_pipeline = VK_NULL_HANDLE;
     }
 
     if ( vk.ao_pipeline != VK_NULL_HANDLE ) {

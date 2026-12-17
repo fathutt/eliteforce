@@ -298,6 +298,7 @@ constexpr VkAccessFlags2 VK_ISLAND_SRC_ACCESS =
 	VK_NUM_BLOOM_MIPS +				/* bloom: 5-mip CoD:AW downsample/upsample pyramid (FX-08) */ \
 	2 +									/* dof: half-res CoC and disc bokeh buffers (FX-03) */ \
 	2 +									/* smaa: edges and blend weights buffers (FX-06) */ \
+	2 +									/* godrays: half-res raymarch and bilateral blur (VOL-27) */ \
 	2 +									/* cubemap colour and depth */ \
 	1 +									/* brdf lookup table */ \
 	2 +									/* tone map target and its luminance chain */ \
@@ -1124,6 +1125,19 @@ typedef struct {
 	} smaa;
 	qboolean		smaaActive;
 
+	// VOL-27: half-resolution screen-space sun godrays (aliased via vk_frame_plan).
+	struct {
+		VkImage			raw_image;
+		VkImageView		raw_image_view;
+		VkDescriptorSet	raw_descriptor;
+		VkImage			blur_image;
+		VkImageView		blur_image_view;
+		VkDescriptorSet	blur_descriptor;
+		uint32_t		width;
+		uint32_t		height;
+	} godrays;
+	qboolean		godraysActive;
+
 #ifdef VK_PBR_BRDFLUT
 	VkImage			brdflut_image;
 	VkImageView		brdflut_image_view;
@@ -1396,6 +1410,7 @@ typedef struct {
 #endif
 	VkPipelineLayout pipeline_layout_post_process;	// post-processing
 	VkPipelineLayout pipeline_layout_blend;			// post-processing
+	VkPipelineLayout pipeline_layout_godrays;		// VOL-27: set 0 uniform + set 1 blue noise + 128B push
 #ifdef VK_PBR_BRDFLUT
 	VkPipelineLayout pipeline_layout_brdflut;
 #endif
@@ -1429,6 +1444,9 @@ typedef struct {
 	VkPipeline smaa_edge_pipeline;
 	VkPipeline smaa_weights_pipeline;
 	VkPipeline smaa_blend_pipeline;
+	VkPipeline godrays_march_pipeline;
+	VkPipeline godrays_blur_pipeline;
+	VkPipeline godrays_apply_pipeline;
 	VkPipeline capture_pipeline;
 #ifdef VK_PBR_BRDFLUT
 	VkPipeline brdflut_pipeline;
@@ -1544,6 +1562,9 @@ typedef struct {
 		VkShaderModule smaa_edge_fs;		// FX-06: SMAA 1x edge detection
 		VkShaderModule smaa_weights_fs;		// FX-06: SMAA 1x blend weights
 		VkShaderModule smaa_blend_fs;		// FX-06: SMAA 1x neighborhood blend
+		VkShaderModule godrays_march_fs;	// VOL-27: half-res sun godrays raymarch
+		VkShaderModule godrays_blur_fs;		// VOL-27: half-res depth bilateral blur
+		VkShaderModule godrays_apply_fs;	// VOL-27: full-res additive composite
 		VkShaderModule liquid_vs;
 		VkShaderModule liquid_fs;
 	} shaders;

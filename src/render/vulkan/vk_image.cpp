@@ -23,6 +23,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "tr_local.h"
 #include "tr_smaa_lut.h"
+#include "tr_godrays.h"
 #include "asset/dfm.h"
 #include <vector>
 
@@ -3759,6 +3760,12 @@ static void R_CreateBuiltinImages( void ) {
 		df3::smaa::BuildSearchLutRgba8( searchRgba.data() );
 		tr.smaaSearchImage = R_CreateImage( "*smaaSearchLut", searchRgba.data(),
 			df3::smaa::kSearchWidth, df3::smaa::kSearchHeight, lutFlags, 0, 0 );
+
+		// VOL-27: 64x64 tiled linear blue-noise dither LUT for sun godrays raymarch.
+		std::vector<uint8_t> blueRgba( df3::godrays::kBlueNoiseSize * df3::godrays::kBlueNoiseSize * 4 );
+		df3::godrays::BuildBlueNoise64Rgba8( blueRgba.data() );
+		tr.blueNoiseImage = R_CreateImage( "*blueNoise64", blueRgba.data(),
+			df3::godrays::kBlueNoiseSize, df3::godrays::kBlueNoiseSize, lutFlags, 0, 0 );
 	}
 
 	// with overbright bits active, we need an image which is some fraction of full color,

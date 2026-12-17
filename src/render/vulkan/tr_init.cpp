@@ -261,6 +261,8 @@ cvar_t	*r_dof;
 cvar_t	*r_motionBlur;
 cvar_t	*r_smaa;
 cvar_t	*r_smaa_quality;
+cvar_t	*r_godRays;
+cvar_t	*r_godRaysIntensity;
 cvar_t	*r_aoDebug;
 cvar_t	*r_shadowMap;
 cvar_t	*r_shadowMapDebug;
@@ -1155,6 +1157,12 @@ void R_Register( void )
 			"enable spatial SMAA 1x anti-aliasing (0 off, 1 on)", 0, 1, qtrue },
 		{ &r_smaa_quality, "r_smaa_quality", "2", CVAR_ARCHIVE_ND,
 			"SMAA 1x quality preset: 0 low, 1 medium, 2 high, 3 ultra", 0, 3, qtrue },
+
+		// VOL-27: half-res screen-space sun godrays via sceneDepth + shadow_atlas.
+		{ &r_godRays, "r_godRays", "1", CVAR_ARCHIVE_ND,
+			"enable half-res screen-space volumetric sun godrays (0 off, 1 on)", 0, 1, qtrue },
+		{ &r_godRaysIntensity, "r_godRaysIntensity", "1.0", CVAR_ARCHIVE_ND,
+			"volumetric sun godrays brightness multiplier (0..4)", 0.0f, 4.0f, qfalse },
 
 		// AT HALF THE WIDTH AND HALF THE HEIGHT, which is a quarter of the
 		// work, and on by default.

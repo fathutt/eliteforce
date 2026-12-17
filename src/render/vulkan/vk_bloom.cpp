@@ -25,6 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "tr_underwater.h"
 #include "tr_motion_blur.h"
 #include "tr_smaa_lut.h"
+#include "tr_godrays.h"
 #include "rg_execute.h"
 #include "vk_device_pick.h"
 #include "vk_draw_state.h"
@@ -53,6 +54,8 @@ static df3::motion_blur::PushData s_motionBlurPush;
 static float s_smaaEdgePush[4];
 static float s_smaaWeightPush[4];
 static float s_smaaBlendPush[4];
+static df3::godrays::PushData s_godraysPush;
+static float s_godraysBlurPush[4];
 
 // MIG-01: Resolve .dfm LiquidParams matching viewContents from loaded map shaders,
 // falling back to the canonical dfm::DefaultLiquidParams preset.
@@ -189,6 +192,7 @@ enum : uint32_t {
 	kPostUnderwater = 1u << 6,
 	kPostMotionBlur = 1u << 7,
 	kPostSmaa       = 1u << 8,
+	kPostGodrays    = 1u << 9,
 };
 
 // RG-28: Single unified post-process rg::Graph combining DoF (3 passes),
@@ -233,6 +237,9 @@ private:
 		kPassDofBokeh,
 		kPassDofComposite,
 		kPassMotionBlur,
+		kPassGodraysMarch,
+		kPassGodraysBlur,
+		kPassGodraysApply,
 		kPassBloomExtract,
 		kPassBloomDown,
 		kPassBloomUp,
@@ -268,7 +275,10 @@ private:
 		if ( ( mask & kPostForceSight ) && m_depthImg != vk.depth_image ) {
 			return true;
 		}
-		if ( ( mask & ( kPostDof | kPostUnderwater | kPostMotionBlur ) ) && m_sceneDepthImg != vk.scene_depth_image ) {
+		if ( ( mask & ( kPostDof | kPostUnderwater | kPostMotionBlur | kPostGodrays ) ) && m_sceneDepthImg != vk.scene_depth_image ) {
+			return true;
+		}
+		if ( ( mask & kPostGodrays ) && ( m_godraysRawImg != vk.godrays.raw_image || m_godraysBlurImg != vk.godrays.blur_image ) ) {
 			return true;
 		}
 		if ( ( mask & kPostDof ) && ( m_dofCocImg != vk.dof.coc_image || m_dofBokehImg != vk.dof.bokeh_image ) ) {
@@ -380,6 +390,55 @@ private:
 					VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( s_motionBlurPush ), &s_motionBlurPush );
 				vkCmdDraw( cmd, 4, 1, 0, 0 );
 			}
+			vkCmdEndRendering( cmd );
+			vk_gpu_zone_end();
+			break;
+
+		case kPassGodraysMarch:
+			vk_gpu_zone_begin( VKZ_POST );
+			vk_begin_color_pass( cmd, vk.godrays.raw_image_view, vk.godrays.width, vk.godrays.height, false );
+			{
+				VkDescriptorSet sets[2] = { vk.cmd->uniform_descriptor, tr.blueNoiseImage->descriptor_set };
+				uint32_t dynOffsets[VK_DESC_UNIFORM_COUNT] = {
+					0u,
+					vk.cmd->camera_ubo_offset,
+					vk.cmd->light_ubo_offset,
+					0u,
+					0u,
+					0u,
+					0u
+				};
+				vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.godrays_march_pipeline );
+				vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
+					vk.pipeline_layout_godrays, 0, 2, sets, VK_DESC_UNIFORM_COUNT, dynOffsets );
+				vkCmdPushConstants( cmd, vk.pipeline_layout_godrays,
+					VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( s_godraysPush ), &s_godraysPush );
+				vkCmdDraw( cmd, 4, 1, 0, 0 );
+			}
+			vkCmdEndRendering( cmd );
+			vk_gpu_zone_end();
+			break;
+
+		case kPassGodraysBlur:
+			vk_gpu_zone_begin( VKZ_POST );
+			vk_begin_color_pass( cmd, vk.godrays.blur_image_view, vk.godrays.width, vk.godrays.height, false );
+			vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.godrays_blur_pipeline );
+			vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
+				vk.pipeline_layout_post_process, 0, 1, &vk.godrays.raw_descriptor, 0, NULL );
+			vkCmdPushConstants( cmd, vk.pipeline_layout_post_process,
+				VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( s_godraysBlurPush ), s_godraysBlurPush );
+			vkCmdDraw( cmd, 4, 1, 0, 0 );
+			vkCmdEndRendering( cmd );
+			vk_gpu_zone_end();
+			break;
+
+		case kPassGodraysApply:
+			vk_gpu_zone_begin( VKZ_POST );
+			vk_begin_scene_composite_pass( cmd );
+			vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.godrays_apply_pipeline );
+			vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
+				vk.pipeline_layout_post_process, 0, 1, &vk.godrays.blur_descriptor, 0, NULL );
+			vkCmdDraw( cmd, 4, 1, 0, 0 );
 			vkCmdEndRendering( cmd );
 			vk_gpu_zone_end();
 			break;
@@ -583,6 +642,8 @@ private:
 		m_tonemapImg = vk.tonemap.image;
 		m_smaaEdgesImg = vk.smaa.edges_image;
 		m_smaaWeightsImg = vk.smaa.weights_image;
+		m_godraysRawImg = vk.godrays.raw_image;
+		m_godraysBlurImg = vk.godrays.blur_image;
 
 		m_mipW[0] = MAX( 1u, m_capW / 2u );
 		m_mipH[0] = MAX( 1u, m_capH / 2u );
@@ -640,7 +701,7 @@ private:
 		}
 
 		rg::ResourceHandle hDepth = rg::kInvalidHandle;
-		if ( mask & ( kPostDof | kPostUnderwater | kPostMotionBlur ) ) {
+		if ( mask & ( kPostDof | kPostUnderwater | kPostMotionBlur | kPostGodrays ) ) {
 			rg::TextureDesc dDesc{};
 			dDesc.width = m_vidW;
 			dDesc.height = m_vidH;
@@ -650,6 +711,8 @@ private:
 		}
 		rg::ResourceHandle hDofCoc = rg::kInvalidHandle;
 		rg::ResourceHandle hDofBokeh = rg::kInvalidHandle;
+		rg::ResourceHandle hGodraysRaw = rg::kInvalidHandle;
+		rg::ResourceHandle hGodraysBlur = rg::kInvalidHandle;
 		rg::ResourceHandle hBloom[VK_NUM_BLOOM_MIPS];
 		for ( uint32_t i = 0; i < VK_NUM_BLOOM_MIPS; i++ ) {
 			hBloom[i] = rg::kInvalidHandle;
@@ -763,6 +826,34 @@ private:
 			g.read( passes[pCount], hTonemap, fragment, sampled, readLayout );
 			writeScene( passes[pCount] );
 			m_ctx[pCount++] = PassCtx{ this, kPassTonemapCopy, 0, 0, 0 };
+		}
+
+		// 1c. Screen-space sun godrays (VOL-27): half-res raymarch -> bilateral blur -> additive onto HDR scene before Bloom.
+		if ( mask & kPostGodrays ) {
+			rg::TextureDesc grDesc{};
+			grDesc.width = vk.godrays.width;
+			grDesc.height = vk.godrays.height;
+			grDesc.format = VK_FORMAT_R16G16B16A16_SFLOAT;
+			grDesc.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+			hGodraysRaw = g.importTexture( "godrays raw", grDesc, VK_IMAGE_LAYOUT_UNDEFINED,
+				VK_ISLAND_SRC_STAGES, VK_ISLAND_SRC_ACCESS );
+			hGodraysBlur = g.importTexture( "godrays blur", grDesc, VK_IMAGE_LAYOUT_UNDEFINED,
+				VK_ISLAND_SRC_STAGES, VK_ISLAND_SRC_ACCESS );
+
+			passes[pCount] = g.addPass( "godrays march" );
+			g.read( passes[pCount], hDepth, fragment, sampled, readLayout );
+			g.write( passes[pCount], hGodraysRaw, colorOut, colorWrite, attachLayout );
+			m_ctx[pCount++] = PassCtx{ this, kPassGodraysMarch, 0, 0, 0 };
+
+			passes[pCount] = g.addPass( "godrays blur" );
+			g.read( passes[pCount], hGodraysRaw, fragment, sampled, readLayout );
+			g.write( passes[pCount], hGodraysBlur, colorOut, colorWrite, attachLayout );
+			m_ctx[pCount++] = PassCtx{ this, kPassGodraysBlur, 0, 0, 0 };
+
+			passes[pCount] = g.addPass( "godrays apply" );
+			g.read( passes[pCount], hGodraysBlur, fragment, sampled, readLayout );
+			writeScene( passes[pCount] );
+			m_ctx[pCount++] = PassCtx{ this, kPassGodraysApply, 0, 0, 0 };
 		}
 
 		// 2. CoD:AW 5-mip Bloom (FX-08): extract -> 4 down -> 4 up -> additive blend
@@ -891,6 +982,10 @@ private:
 			m_exec.bindImage( hDofCoc, m_dofCocImg, VK_IMAGE_ASPECT_COLOR_BIT );
 			m_exec.bindImage( hDofBokeh, m_dofBokehImg, VK_IMAGE_ASPECT_COLOR_BIT );
 		}
+		if ( hGodraysRaw != rg::kInvalidHandle ) {
+			m_exec.bindImage( hGodraysRaw, m_godraysRawImg, VK_IMAGE_ASPECT_COLOR_BIT );
+			m_exec.bindImage( hGodraysBlur, m_godraysBlurImg, VK_IMAGE_ASPECT_COLOR_BIT );
+		}
 		for ( uint32_t i = 0; i < VK_NUM_BLOOM_MIPS; i++ ) {
 			if ( hBloom[i] != rg::kInvalidHandle ) {
 				m_exec.bindImage( hBloom[i], m_bloomImg[i], VK_IMAGE_ASPECT_COLOR_BIT );
@@ -935,6 +1030,8 @@ private:
 	VkImage			m_tonemapImg = VK_NULL_HANDLE;
 	VkImage			m_smaaEdgesImg = VK_NULL_HANDLE;
 	VkImage			m_smaaWeightsImg = VK_NULL_HANDLE;
+	VkImage			m_godraysRawImg = VK_NULL_HANDLE;
+	VkImage			m_godraysBlurImg = VK_NULL_HANDLE;
 	bool			m_built = false;
 	bool			m_ok = false;
 	bool			m_saidRun = false;
@@ -1586,6 +1683,35 @@ qboolean vk_run_post_process( qboolean reopenFor2D )
 		}
 	}
 
+	// VOL-27: Half-res screen-space sun godrays via sceneDepth + shadow_atlas.
+	if ( !backEnd.doneGodRays && r_godRays && r_godRays->integer != 0
+		&& r_godRaysIntensity && r_godRaysIntensity->value > 0.001f
+		&& vk.godraysActive && backEnd.softParticlesReady && backEnd.sunCascadeCount > 0
+		&& !( backEnd.refdef.rdflags & ( RDF_NOWORLDMODEL | RDF_SKYBOXPORTAL ) )
+		&& backEnd.viewParms.portalView == PV_NONE
+		&& vk.godrays_march_pipeline != VK_NULL_HANDLE
+		&& vk.godrays_blur_pipeline != VK_NULL_HANDLE
+		&& vk.godrays_apply_pipeline != VK_NULL_HANDLE
+		&& tr.blueNoiseImage != NULL ) {
+		float proj[16];
+		float currVP[16];
+		Com_Memcpy( proj, backEnd.viewParms.projectionMatrix, sizeof( proj ) );
+		proj[5] = -proj[5];
+		myGlMultMatrix( backEnd.viewParms.world.modelMatrix, proj, currVP );
+
+		const float maxDist = ( backEnd.viewParms.sunCascadeFar > 256.0f )
+			? MIN( backEnd.viewParms.sunCascadeFar, 2560.0f ) : 2048.0f;
+		if ( df3::godrays::BuildPushData( currVP, backEnd.viewParms.projectionMatrix,
+				backEnd.viewParms.ori.origin, tr.sunDirection, tr.sunLight,
+				r_godRaysIntensity->value, maxDist, s_godraysPush ) ) {
+			s_godraysBlurPush[0] = 1.0f / (float)MAX( 1u, vk.godrays.width );
+			s_godraysBlurPush[1] = 1.0f / (float)MAX( 1u, vk.godrays.height );
+			s_godraysBlurPush[2] = 0.08f;
+			s_godraysBlurPush[3] = 0.0f;
+			mask |= kPostGodrays;
+		}
+	}
+
 	if ( vk.bloomActive && !backEnd.doneBloom ) {
 		mask |= kPostBloom;
 	}
@@ -1642,6 +1768,9 @@ qboolean vk_run_post_process( qboolean reopenFor2D )
 		}
 		if ( mask & kPostMotionBlur ) {
 			backEnd.doneMotionBlur = qtrue;
+		}
+		if ( mask & kPostGodrays ) {
+			backEnd.doneGodRays = qtrue;
 		}
 		if ( mask & kPostBloom ) {
 			backEnd.doneBloom = qtrue;

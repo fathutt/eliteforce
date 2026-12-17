@@ -1651,6 +1651,7 @@ typedef struct backEndState_s {
 	qboolean doneForceSight; // MIG-07
 	qboolean doneUnderwater; // MIG-01
 	qboolean doneMotionBlur; // FX-04
+	qboolean doneGodRays;    // VOL-27
 	qboolean doneTonemap;
 	qboolean doneHdrStats;
 
@@ -1787,6 +1788,7 @@ typedef struct trGlobals_s {
 	image_t					*whiteImage;		// full of 0xff
 	image_t					*smaaAreaImage;		// FX-06: 80x80 analytical SMAA area LUT
 	image_t					*smaaSearchImage;	// FX-06: 16x16 analytical SMAA search LUT
+	image_t					*blueNoiseImage;	// VOL-27: 64x64 tiled blue-noise dither LUT
 
 	// The water surface, as two bands of one sea. See tools/watergen and the
 	// note over R_LoadWaterImages: these are the field the liquid shader used to
@@ -2176,6 +2178,8 @@ extern cvar_t	*r_dof;
 extern cvar_t	*r_motionBlur;
 extern cvar_t	*r_smaa;
 extern cvar_t	*r_smaa_quality;
+extern cvar_t	*r_godRays;
+extern cvar_t	*r_godRaysIntensity;
 extern cvar_t	*r_aoHalfRes;			// compute the term at half the width and height
 extern cvar_t	*r_aoDebug;
 extern cvar_t	*r_shadowMap;			// fill the map from each dynamic light

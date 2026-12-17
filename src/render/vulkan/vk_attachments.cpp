@@ -527,6 +527,21 @@ void vk_create_attachments( void )
         vk.smaa.weights_image_view = VK_NULL_HANDLE;
     }
     vk.smaaActive = qfalse;
+
+    // godrays (VOL-27)
+    if ( vk.godrays.raw_image != VK_NULL_HANDLE ) {
+        vkDestroyImage( vk.device, vk.godrays.raw_image, NULL );
+        vkDestroyImageView( vk.device, vk.godrays.raw_image_view, NULL );
+        vk.godrays.raw_image = VK_NULL_HANDLE;
+        vk.godrays.raw_image_view = VK_NULL_HANDLE;
+    }
+    if ( vk.godrays.blur_image != VK_NULL_HANDLE ) {
+        vkDestroyImage( vk.device, vk.godrays.blur_image, NULL );
+        vkDestroyImageView( vk.device, vk.godrays.blur_image_view, NULL );
+        vk.godrays.blur_image = VK_NULL_HANDLE;
+        vk.godrays.blur_image_view = VK_NULL_HANDLE;
+    }
+    vk.godraysActive = qfalse;
         if ( vk.softParticlesActive ) {
             vk.dof.width = MAX( 1u, (uint32_t)glConfig.vidWidth / 2u );
             vk.dof.height = MAX( 1u, (uint32_t)glConfig.vidHeight / 2u );
@@ -547,6 +562,21 @@ void vk_create_attachments( void )
         // FX-06: spatial SMAA 1x edges + blend weights, aliased via frame rg::Graph lifetimes
         // whenever the tonemap scratch target exists so r_smaa can toggle live.
         vk.smaaActive = qfalse;
+
+    // godrays (VOL-27)
+    if ( vk.godrays.raw_image != VK_NULL_HANDLE ) {
+        vkDestroyImage( vk.device, vk.godrays.raw_image, NULL );
+        vkDestroyImageView( vk.device, vk.godrays.raw_image_view, NULL );
+        vk.godrays.raw_image = VK_NULL_HANDLE;
+        vk.godrays.raw_image_view = VK_NULL_HANDLE;
+    }
+    if ( vk.godrays.blur_image != VK_NULL_HANDLE ) {
+        vkDestroyImage( vk.device, vk.godrays.blur_image, NULL );
+        vkDestroyImageView( vk.device, vk.godrays.blur_image_view, NULL );
+        vk.godrays.blur_image = VK_NULL_HANDLE;
+        vk.godrays.blur_image_view = VK_NULL_HANDLE;
+    }
+    vk.godraysActive = qfalse;
         if ( vk.tonemapActive ) {
             s_role = rg::FrameResourceRole::SmaaEdges;
             create_color_attachment( glConfig.vidWidth, glConfig.vidHeight, VK_SAMPLE_COUNT_1_BIT,
@@ -560,6 +590,25 @@ void vk_create_attachments( void )
                 &vk.smaa.weights_image, &vk.smaa.weights_image_view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, qfalse, 0 );
             s_role = rg::FrameResourceRole::Persistent;
             vk.smaaActive = qtrue;
+        }
+
+        // VOL-27: half-res screen-space sun godrays buffers, aliased via frame rg::Graph.
+        vk.godraysActive = qfalse;
+        if ( vk.sceneDepthActive && vk.shadowMapActive ) {
+            vk.godrays.width = MAX( 1u, (uint32_t)glConfig.vidWidth / 2u );
+            vk.godrays.height = MAX( 1u, (uint32_t)glConfig.vidHeight / 2u );
+            s_role = rg::FrameResourceRole::GodraysRaw;
+            create_color_attachment( vk.godrays.width, vk.godrays.height, VK_SAMPLE_COUNT_1_BIT,
+                VK_FORMAT_R16G16B16A16_SFLOAT,
+                VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
+                &vk.godrays.raw_image, &vk.godrays.raw_image_view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, qfalse, 0 );
+            s_role = rg::FrameResourceRole::GodraysBlur;
+            create_color_attachment( vk.godrays.width, vk.godrays.height, VK_SAMPLE_COUNT_1_BIT,
+                VK_FORMAT_R16G16B16A16_SFLOAT,
+                VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
+                &vk.godrays.blur_image, &vk.godrays.blur_image_view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, qfalse, 0 );
+            s_role = rg::FrameResourceRole::Persistent;
+            vk.godraysActive = qtrue;
         }
 
         // The scene, on its way to one pixel. Transfer both ways because every
@@ -804,6 +853,14 @@ void vk_create_attachments( void )
         VK_SET_OBJECT_NAME( vk.smaa.weights_image, "smaa weights attachment", VK_DEBUG_REPORT_OBJECT_TYPE_IMAGE_EXT );
         VK_SET_OBJECT_NAME( vk.smaa.weights_image_view, "smaa weights attachment", VK_DEBUG_REPORT_OBJECT_TYPE_IMAGE_VIEW_EXT );
     }
+    if ( vk.godrays.raw_image != VK_NULL_HANDLE ) {
+        VK_SET_OBJECT_NAME( vk.godrays.raw_image, "godrays raw attachment", VK_DEBUG_REPORT_OBJECT_TYPE_IMAGE_EXT );
+        VK_SET_OBJECT_NAME( vk.godrays.raw_image_view, "godrays raw attachment", VK_DEBUG_REPORT_OBJECT_TYPE_IMAGE_VIEW_EXT );
+    }
+    if ( vk.godrays.blur_image != VK_NULL_HANDLE ) {
+        VK_SET_OBJECT_NAME( vk.godrays.blur_image, "godrays blur attachment", VK_DEBUG_REPORT_OBJECT_TYPE_IMAGE_EXT );
+        VK_SET_OBJECT_NAME( vk.godrays.blur_image_view, "godrays blur attachment", VK_DEBUG_REPORT_OBJECT_TYPE_IMAGE_VIEW_EXT );
+    }
 
     for ( i = 0; i < ARRAY_LEN(vk.bloom_image); i++ )
     {
@@ -1000,6 +1057,21 @@ void vk_destroy_attachments( void )
         vk.smaa.weights_image_view = VK_NULL_HANDLE;
     }
     vk.smaaActive = qfalse;
+
+    // godrays (VOL-27)
+    if ( vk.godrays.raw_image != VK_NULL_HANDLE ) {
+        vkDestroyImage( vk.device, vk.godrays.raw_image, NULL );
+        vkDestroyImageView( vk.device, vk.godrays.raw_image_view, NULL );
+        vk.godrays.raw_image = VK_NULL_HANDLE;
+        vk.godrays.raw_image_view = VK_NULL_HANDLE;
+    }
+    if ( vk.godrays.blur_image != VK_NULL_HANDLE ) {
+        vkDestroyImage( vk.device, vk.godrays.blur_image, NULL );
+        vkDestroyImageView( vk.device, vk.godrays.blur_image_view, NULL );
+        vk.godrays.blur_image = VK_NULL_HANDLE;
+        vk.godrays.blur_image_view = VK_NULL_HANDLE;
+    }
+    vk.godraysActive = qfalse;
 
     // bloom
     if (vk.bloom_image[0]) {

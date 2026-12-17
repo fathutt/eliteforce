@@ -522,6 +522,7 @@ void RE_BeginFrame( stereoFrame_t stereoFrame ) {
 	backEnd.doneForceSight = qfalse;
 	backEnd.doneUnderwater = qfalse;
 	backEnd.doneMotionBlur = qfalse;
+	backEnd.doneGodRays = qfalse;
 
 	tr.frameCount++;
 	tr.frameSceneNum = 0;

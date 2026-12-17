@@ -209,9 +209,9 @@ static void R_SetupSunCascades( void )
 	if ( r_sunLightWorld->value <= 0.0f || tr.world == NULL )
 		return;
 
-	// PBR-48: DF3 HDR baked lighting (bakerVersion >= 1) already carries the sun;
-	// skip runtime sun cascades to match vk_update_light_constants and tr_light.cpp.
-	if ( tr.world->dflBakerVersion >= 1u )
+	// PBR-48 + VOL-27: DF3 HDR baked lighting (bakerVersion >= 1) already carries
+	// the sun on opaque surfaces; skip runtime sun cascades unless godrays need them.
+	if ( tr.world->dflBakerVersion >= 1u && !( r_godRays && r_godRays->integer ) )
 		return;
 
 	if ( tr.sunLight[0] == 0.0f && tr.sunLight[1] == 0.0f && tr.sunLight[2] == 0.0f )
