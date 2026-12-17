@@ -1,10 +1,11 @@
 ---
 id: "FND-20"
 title: "Починить 3 бага sv_savegame.cpp: валидация cvar, SaveGameComment и sLastSaveFileLoaded"
-status: pending
+status: completed
 effort: s
 tags: ["fnd", "сохранения"]
 phase: "m03-fnd-ci"
+completed_at: 2026-12-17
 ---
 
 ## Задача
@@ -16,3 +17,4 @@ phase: "m03-fnd-ci"
 ## Заметки
 - НАЙДЕНО 04.10 (AUD-06, HEAD 193489b1; audD\saves.md S11; рабочий ключ S11). Тяжесть: неверное поведение. Полный разбор с цитатой кода, путём достижения, правкой и проверкой - temp\df3\c1004\audD\ (или логи A2).
 - 08.12 (СЛОВО ВЛАДЕЛЬЦА 08.12 (ревью S/XS-задач)): укрупнена пачка по sv_savegame.cpp — влиты FND-26 и FND-28.
+- 17.12: SG_ReadCvars ограничен 1024 + Cvar_SetSavegame (только существующие CVAR_SAVEGAME|CVAR_USERINFO без ROM/INIT/CHEAT), SG_StoreSaveGameComment переведён на Q_strncpyz, sLastSaveFileLoaded обновляется только после успешного ReadLevel (из локальной копии имени).

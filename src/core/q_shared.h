@@ -398,6 +398,7 @@ qboolean COM_CompareExtension(const char *in, const char *ext);
 void	COM_DefaultExtension( char *path, int maxSize, const char *extension );
 
 //JLFCALLOUT include MPNOTUSED
+void	 COM_ParseInit( void );
 void	 COM_BeginParseSession( void );
 void	 COM_EndParseSession( void );
 

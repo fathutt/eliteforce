@@ -33,6 +33,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "qcommon.h"
 #include "df_paths.h"
 #include "fs_atomic_rename.h"
+#include "fs_loose_path.h"
 
 #include <algorithm>
 #include <atomic>
@@ -47,9 +48,10 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #endif
 #include <minizip/unzip.h>
 
-// for rmdir
+// for rmdir and fsync/_commit
 #if defined (_MSC_VER)
 	#include <direct.h>
+	#include <io.h>
 #else
 	#include <unistd.h>
 #endif
@@ -314,6 +316,8 @@ typedef struct qfile_us {
 typedef struct fileHandleData_s {
 	qfile_ut	handleFiles;
 	qboolean	handleSync;
+	qboolean	writeMode;
+	qboolean	writeError;
 	int			fileSize;
 	int			zipFilePos;
 	int			zipFileLen;
@@ -610,32 +614,22 @@ static qboolean FS_LooseKeyEqual( const char *indexed, const char *qpath )
 	}
 }
 
-// The name is stored already lowered so that a lookup lowers only one side.
+// The name is stored already normalized (lowercase, '/' collapsed, './' stripped).
 static void FS_LooseInsert( directory_t *dir, const char *relative )
 {
 	looseFile_t	*entry;
 	long		hash;
+	char		norm[MAX_OSPATH];
 	size_t		len;
-	int			i;
 
 	if ( !dir->loose )
 		return;
+	if ( !FS_LooseNormalizePath( relative, norm, sizeof( norm ) ) || norm[0] == '\0' )
+		return;
 
-	len = strlen( relative );
+	len = strlen( norm );
 	entry = (looseFile_t *)Z_Malloc( (int)( sizeof( looseFile_t ) + len ), TAG_FILESYS, qfalse );
-
-	for ( i = 0; relative[i] != '\0'; i++ )
-	{
-		char c = relative[i];
-
-		if ( c >= 'A' && c <= 'Z' )
-			c = c - 'A' + 'a';
-		else if ( c == '\\' )
-			c = '/';
-
-		entry->name[i] = c;
-	}
-	entry->name[i] = '\0';
+	memcpy( entry->name, norm, len + 1 );
 
 	hash = FS_LooseHashKey( entry->name );
 	entry->next = dir->loose[hash];
@@ -654,13 +648,16 @@ name.
 static qboolean FS_LooseMightHave( const directory_t *dir, const char *qpath )
 {
 	const looseFile_t	*entry;
+	char				norm[MAX_OSPATH];
 
 	if ( !dir->loose || !dir->looseComplete )
 		return qtrue;
+	if ( !FS_LooseNormalizePath( qpath, norm, sizeof( norm ) ) )
+		return qtrue;
 
-	for ( entry = dir->loose[ FS_LooseHashKey( qpath ) ]; entry; entry = entry->next )
+	for ( entry = dir->loose[ FS_LooseHashKey( norm ) ]; entry; entry = entry->next )
 	{
-		if ( FS_LooseKeyEqual( entry->name, qpath ) )
+		if ( FS_LooseKeyEqual( entry->name, norm ) )
 			return qtrue;
 	}
 
@@ -668,19 +665,9 @@ static qboolean FS_LooseMightHave( const directory_t *dir, const char *qpath )
 	return qfalse;
 }
 
-/*
-Everything under one directory search path, walked once.
+#define FS_LOOSE_MAX_DEPTH	32
 
-Sys_ListFiles is asked for files and for subdirectories separately, because that
-is the interface it has, and the recursion is ours rather than its filtered
-mode: MAX_FOUND_FILES caps ONE listing, and an extracted retail install is
-twenty-two thousand files under a single root.
-
-A walk that hits the ceiling marks the index incomplete instead of returning a
-short one, which turns the index off for that directory. An index that is nearly
-right is worse than none.
-*/
-static void FS_LooseWalk( directory_t *dir, const char *osdir, const char *relative )
+static void FS_LooseWalk( directory_t *dir, const char *osdir, const char *relative, int depth )
 {
 	char	**files, **subs;
 	char	child[MAX_OSPATH];
@@ -689,6 +676,11 @@ static void FS_LooseWalk( directory_t *dir, const char *osdir, const char *relat
 
 	if ( !dir->looseComplete )
 		return;
+	if ( depth > FS_LOOSE_MAX_DEPTH )
+	{
+		dir->looseComplete = qfalse;
+		return;
+	}
 
 	files = Sys_ListFiles( osdir, NULL, NULL, &count, qfalse );
 	for ( i = 0; i < count; i++ )
@@ -725,7 +717,7 @@ static void FS_LooseWalk( directory_t *dir, const char *osdir, const char *relat
 		else
 			Q_strncpyz( rel, subs[i], sizeof( rel ) );
 
-		FS_LooseWalk( dir, child, rel );
+		FS_LooseWalk( dir, child, rel, depth + 1 );
 	}
 	if ( subs )
 		Sys_FreeFileList( subs );
@@ -743,7 +735,7 @@ static void FS_BuildLooseIndex( directory_t *dir )
 	dir->looseCount = 0;
 	dir->looseComplete = qtrue;
 
-	FS_LooseWalk( dir, dir->fullpath, "" );
+	FS_LooseWalk( dir, dir->fullpath, "", 0 );
 
 	fs_looseBuildNs += Sys_Nanoseconds() - started;
 	fs_looseIndexed++;
@@ -1386,7 +1378,10 @@ fileHandle_t FS_SV_FOpenFileWrite( const char *filename ) {
 	FS_LooseRemember( filename );
 
 	fsh[f].handleSync = qfalse;
+	fsh[f].writeMode = qtrue;
+	fsh[f].writeError = qfalse;
 	if (!fsh[f].handleFiles.file.o) {
+		fsh[f].writeMode = qfalse;
 		f = 0;
 	}
 	return f;
@@ -1582,20 +1577,20 @@ There are three cases handled:
 
 ===========
 */
-void FS_FCloseFile( fileHandle_t f ) {
+qboolean FS_FCloseFileSync( fileHandle_t f, qboolean sync ) {
+	qboolean ok = qtrue;
+
 	FS_AssertInitialised();
+
+	if ( f <= 0 || f >= MAX_FILE_HANDLES ) {
+		return qfalse;
+	}
 
 	if (fsh[f].zipFile == qtrue) {
 		unzCloseCurrentFile( fsh[f].handleFiles.file.z );
 		if ( fsh[f].handleFiles.unique ) {
 			unzClose( fsh[f].handleFiles.file.z );
 		} else {
-			// This one was reading through the pack's shared handle, so give
-			// the handle back. Found by looking rather than by remembering a
-			// pointer to the pack: a search path can be freed while a handle
-			// is still open, and a remembered pointer would be read after the
-			// free. Nothing found means the pack is already gone, which is the
-			// answer we want anyway.
 			searchpath_t *sp;
 
 			for ( sp = fs_searchpaths ; sp ; sp = sp->next ) {
@@ -1607,14 +1602,44 @@ void FS_FCloseFile( fileHandle_t f ) {
 			}
 		}
 		Com_Memset( &fsh[f], 0, sizeof( fsh[f] ) );
-		return;
+		return qtrue;
 	}
 
 	// we didn't find it as a pak, so close it as a unique file
-	if (fsh[f].handleFiles.file.o) {
-		fclose (fsh[f].handleFiles.file.o);
+	if ( fsh[f].handleFiles.file.o ) {
+		FILE *fp = fsh[f].handleFiles.file.o;
+		if ( fsh[f].writeError ) {
+			ok = qfalse;
+		}
+		if ( fsh[f].writeMode ) {
+			if ( fflush( fp ) != 0 ) {
+				ok = qfalse;
+			}
+			if ( sync && ok ) {
+#if defined(_WIN32)
+				if ( _commit( _fileno( fp ) ) != 0 ) {
+					ok = qfalse;
+				}
+#else
+				if ( fsync( fileno( fp ) ) != 0 ) {
+					ok = qfalse;
+				}
+#endif
+			}
+			if ( ferror( fp ) ) {
+				ok = qfalse;
+			}
+		}
+		if ( fclose( fp ) != 0 ) {
+			ok = qfalse;
+		}
 	}
 	Com_Memset( &fsh[f], 0, sizeof( fsh[f] ) );
+	return ok;
+}
+
+void FS_FCloseFile( fileHandle_t f ) {
+	FS_FCloseFileSync( f, qfalse );
 }
 
 /*
@@ -1657,7 +1682,10 @@ fileHandle_t FS_FOpenFileWrite( const char *filename, qboolean safe ) {
 	FS_LooseRemember( filename );
 
 	fsh[f].handleSync = qfalse;
+	fsh[f].writeMode = qtrue;
+	fsh[f].writeError = qfalse;
 	if (!fsh[f].handleFiles.file.o) {
+		fsh[f].writeMode = qfalse;
 		f = 0;
 	}
 	return f;
@@ -1701,7 +1729,10 @@ fileHandle_t FS_FOpenFileAppend( const char *filename ) {
 	FS_LooseRemember( filename );
 
 	fsh[f].handleSync = qfalse;
+	fsh[f].writeMode = qtrue;
+	fsh[f].writeError = qfalse;
 	if (!fsh[f].handleFiles.file.o) {
+		fsh[f].writeMode = qfalse;
 		f = 0;
 	}
 	return f;
@@ -2093,30 +2124,35 @@ int FS_Write( const void *buffer, int len, fileHandle_t h ) {
 	f = FS_FileForHandle(h);
 	buf = (byte *)buffer;
 
+	fsh[h].writeMode = qtrue;
 	remaining = len;
 	tries = 0;
-	while (remaining) {
+	while (remaining > 0) {
 		block = remaining;
-		written = fwrite (buf, 1, block, f);
-		if (written == 0) {
+		const size_t n = fwrite( buf, 1, static_cast<size_t>( block ), f );
+		written = static_cast<int>( n );
+		if ( n == 0 ) {
+			if ( ferror( f ) ) {
+				fsh[h].writeError = qtrue;
+				Com_Printf( "FS_Write: write error on %s\n", fsh[h].name );
+				return 0;
+			}
 			if (!tries) {
 				tries = 1;
 			} else {
-				Com_Printf( "FS_Write: 0 bytes written\n" );
+				fsh[h].writeError = qtrue;
+				Com_Printf( "FS_Write: 0 bytes written on %s\n", fsh[h].name );
 				return 0;
 			}
-		}
-
-		if (written == -1) {
-			Com_Printf( "FS_Write: -1 bytes written\n" );
-			return 0;
 		}
 
 		remaining -= written;
 		buf += written;
 	}
 	if ( fsh[h].handleSync ) {
-		fflush( f );
+		if ( fflush( f ) != 0 ) {
+			fsh[h].writeError = qtrue;
+		}
 	}
 	return len;
 }
@@ -3035,9 +3071,12 @@ void FS_WriteFile( const char *qpath, const void *buffer, int size ) {
 		return;
 	}
 
-	FS_Write( buffer, size, f );
-
-	FS_FCloseFile( f );
+	const int written = FS_Write( buffer, size, f );
+	const qboolean closedOk = FS_FCloseFileSync( f, qfalse );
+	if ( written != size || !closedOk ) {
+		Com_Printf( "WARNING: FS_WriteFile: failed writing %s (%d/%d bytes)\n", qpath, written, size );
+		FS_HomeRemove( qpath );
+	}
 }
 
 /*

@@ -158,7 +158,13 @@ JOBS="${JOBS:-$(nproc)}"
 # took out the sanitizer configure, and with it smokesan, which runs against the
 # binary that configure would have built. Two stages lost to one transient
 # network error in a run that was otherwise green.
-export DF3_DEPS_DIR="${DF3_DEPS_DIR:-$BUILD_ROOT/deps}"
+if [ -n "${DF3_DEPS_DIR:-}" ]; then
+    export DF3_DEPS_DIR
+elif [ -z "${CI:-}" ] && [ -d "${HOME}/df3-deps" ]; then
+    export DF3_DEPS_DIR="${HOME}/df3-deps"
+else
+    export DF3_DEPS_DIR="$BUILD_ROOT/deps"
+fi
 
 # AND ONE LOCK OVER IT, BECAUSE A CONFIGURE CAN DELETE WHAT A BUILD IS READING.
 #

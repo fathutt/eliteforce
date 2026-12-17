@@ -489,8 +489,6 @@ stringID_table_t setTable[] =
 	{ "",	SET_ }
 };
 
-qboolean COM_ParseString( char **data, char **s );
-
 //=======================================================================
 
 vec4_t textcolor_caption;

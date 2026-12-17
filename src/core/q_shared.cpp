@@ -416,10 +416,17 @@ char *COM_ParseExt( const char **data_p, qboolean allowLineBreaks )
 		while (1)
 		{
 			c = *data++;
-			if (c=='\"' || !c)
+			if (c=='\"')
 			{
 				com_token[len] = 0;
 				*data_p = ( char * ) data;
+				return com_token;
+			}
+			if (!c)
+			{
+				// FND-54: do not step past NUL terminator on an unclosed quote.
+				com_token[len] = 0;
+				*data_p = NULL;
 				return com_token;
 			}
 			if ( c == '\n' )
@@ -460,7 +467,7 @@ COM_ParseString
 qboolean COM_ParseString( const char **data, const char **s )
 {
 	*s = COM_ParseExt( data, qfalse );
-	if ( s[0] == 0 )
+	if ( !*s || (*s)[0] == 0 )
 	{
 		Com_Printf("unexpected EOF in COM_ParseString\n");
 		return qtrue;
@@ -724,7 +731,7 @@ char * QDECL va( const char *format, ... )
 {
 	va_list		argptr;
 	static char	string[MAX_VA_BUFFERS][MAX_VA_STRING];	// in case va is called by nested functions
-	static int	index = 0;
+	static unsigned int	index = 0;
 	char		*buf;
 
 	va_start( argptr, format );

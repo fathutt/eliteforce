@@ -1,6 +1,7 @@
 #include "q_string.h"
 
 #include <assert.h>
+#include <cmath>
 #include <ctype.h>
 #include <errno.h>
 #include <math.h>
@@ -62,20 +63,23 @@ qboolean Q_isanumber( const char *s )
 	char *p;
 	double ret;
 
-	if( *s == '\0' )
+	if ( !s || *s == '\0' )
 		return qfalse;
 
+	errno = 0;
 	ret = strtod( s, &p );
 
-	if ( ret == HUGE_VAL || errno == ERANGE )
+	if ( errno == ERANGE || !std::isfinite( ret ) )
 		return qfalse;
 
-	return (qboolean)(*p == '\0');
+	return (qboolean)( p != s && *p == '\0' );
 }
 
 qboolean Q_isintegral( float f )
 {
-	return (qboolean)( (int)f == f );
+	if ( !std::isfinite( f ) || f < -2147483648.0f || f >= 2147483648.0f )
+		return qfalse;
+	return (qboolean)( static_cast<float>( static_cast<int>( f ) ) == f );
 }
 
 char* Q_strrchr( const char* string, int c )
@@ -234,19 +238,22 @@ char *Q_strupr( char *s1 ) {
 
 // never goes past bounds or leaves without a terminating 0
 void Q_strcat( char *dest, int size, const char *src ) {
-	int		l1;
+	if ( !dest || !src || size <= 0 ) {
+		fprintf( stderr, "WARNING: Q_strcat: invalid destination or non-positive size (%d)\n", size );
+		return;
+	}
 
-	l1 = strlen( dest );
-	if ( l1 >= size ) {
-		//Com_Error( ERR_FATAL, "Q_strcat: already overflowed" );
+	const size_t l1 = strlen( dest );
+	if ( l1 >= static_cast<size_t>( size ) ) {
+		fprintf( stderr, "WARNING: Q_strcat: buffer already overflowed (len=%zu, size=%d)\n", l1, size );
 		return;
 	}
-	if ( strlen(src)+1 > (size_t)(size - l1))
-	{	//do the error here instead of in Q_strncpyz to get a meaningful msg
-		//Com_Error(ERR_FATAL,"Q_strcat: cannot append \"%s\" to \"%s\"", src, dest);
+	const size_t srcLen = strlen( src );
+	if ( srcLen + 1 > static_cast<size_t>( size ) - l1 ) {
+		fprintf( stderr, "WARNING: Q_strcat: overflow appending %zu bytes to %zu/%d\n", srcLen, l1, size );
 		return;
 	}
-	Q_strncpyz( dest + l1, src, size - l1 );
+	Q_strncpyz( dest + l1, src, size - static_cast<int>( l1 ) );
 }
 
 /*

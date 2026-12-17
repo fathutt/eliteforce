@@ -26,6 +26,7 @@ pool that only works when it has threads is a pool that cannot be switched off.
 #include <stdio.h>
 #include <stdlib.h>
 #include <thread>
+#include <type_traits>
 #include <vector>
 
 #include "../src/core/jobs.h"
@@ -63,7 +64,10 @@ struct Tally {
 	}
 };
 
-static void Touch( void *user, unsigned index )
+static_assert( std::is_nothrow_invocable_v<df3Jobs::JobFn, void *, unsigned>,
+	"FND-64: JobFn must be noexcept so worker threads cannot throw" );
+
+static void Touch( void *user, unsigned index ) noexcept
 {
 	Tally *t = (Tally *)user;
 	t->hits[index].fetch_add( 1 );
@@ -217,7 +221,7 @@ int main( void )
 		Slow				s( 400 );
 		df3Jobs::Counter	c;
 
-		df3Jobs::Dispatch( []( void *user, unsigned i ) {
+		df3Jobs::Dispatch( []( void *user, unsigned i ) noexcept {
 			Slow *me = (Slow *)user;
 			/* enough work that a waiter returning early would see zeroes */
 			int acc = 0;
@@ -255,12 +259,12 @@ int main( void )
 		Nested				n;
 		df3Jobs::Counter	outer;
 
-		df3Jobs::Dispatch( []( void *user, unsigned i ) {
+		df3Jobs::Dispatch( []( void *user, unsigned i ) noexcept {
 			Nested *me = (Nested *)user;
 			df3Jobs::Counter in;
 			struct Arg { Nested *me; unsigned base; } arg = { me, i * 50 };
 
-			df3Jobs::Dispatch( []( void *u, unsigned k ) {
+			df3Jobs::Dispatch( []( void *u, unsigned k ) noexcept {
 				Arg *a = (Arg *)u;
 				a->me->inner.hits[a->base + k].fetch_add( 1 );
 			}, &arg, 50, 5, &in );

@@ -76,7 +76,7 @@ work is done would let the waiter read a result the job had not written yet.
 Release ordering on the decrement pairs with the acquire in Wait: without it the
 waiter is allowed to see the counter at nought and the job's writes not yet.
 */
-void RunGroup( const Group &g )
+void RunGroup( const Group &g ) noexcept
 {
 	unsigned i;
 

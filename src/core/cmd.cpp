@@ -262,24 +262,28 @@ void Cbuf_Execute (void)
 			}
 		}
 
-		if( i >= (MAX_CMD_LINE - 1)) {
-			i = MAX_CMD_LINE - 1;
+		const int fullLen = i;
+		int copyLen = fullLen;
+		if ( copyLen >= (MAX_CMD_LINE - 1) ) {
+			Com_Printf( "WARNING: Cbuf_Execute: command line truncated (%d >= %d bytes)\n",
+				fullLen, MAX_CMD_LINE - 1 );
+			copyLen = MAX_CMD_LINE - 1;
 		}
 
-		Com_Memcpy (line, text, i);
-		line[i] = 0;
+		Com_Memcpy (line, text, copyLen);
+		line[copyLen] = 0;
 
-// delete the text from the command buffer and move remaining commands down
-// this is necessary because commands (exec) can insert data at the
-// beginning of the text buffer
+// delete the full text (including any truncated tail) from the command buffer
+// and move remaining commands down; this is necessary because commands (exec)
+// can insert data at the beginning of the text buffer
 
-		if (i == cmd_text.cursize)
+		if (fullLen == cmd_text.cursize)
 			cmd_text.cursize = 0;
 		else
 		{
-			i++;
-			cmd_text.cursize -= i;
-			memmove (text, text+i, cmd_text.cursize);
+			const int consume = fullLen + 1;
+			cmd_text.cursize -= consume;
+			memmove (text, text + consume, cmd_text.cursize);
 		}
 
 // execute the command line

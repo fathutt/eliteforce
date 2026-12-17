@@ -24,8 +24,10 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 // common.c -- misc functions used in client and server
 
+#include <assert.h>
 #include <stdexcept>
 #include <exception>
+#include <thread>
 #include "terminate_handler.h"
 #include "journal_tape.h"
 #include "q_shared.h"
@@ -57,6 +59,7 @@ static cvar_t	*com_journalHashStride;
 static unsigned int com_journalActiveHashStride = 0;
 static unsigned int com_journalWorldChecks = 0;
 static std::string com_startupCommandLine;
+static std::thread::id com_mainThreadId;
 
 cvar_t	*com_speeds;
 cvar_t	*com_developer;
@@ -378,31 +381,6 @@ void Com_WriteConfig_f( void );
 
 //============================================================================
 
-static char	*rd_buffer;
-static int	rd_buffersize;
-static void	(*rd_flush)( char *buffer );
-
-void Com_BeginRedirect (char *buffer, int buffersize, void (*flush)( char *) )
-{
-	if (!buffer || !buffersize || !flush)
-		return;
-	rd_buffer = buffer;
-	rd_buffersize = buffersize;
-	rd_flush = flush;
-
-	*rd_buffer = 0;
-}
-
-void Com_EndRedirect (void)
-{
-	if ( rd_flush ) {
-		rd_flush(rd_buffer);
-	}
-
-	rd_buffer = NULL;
-	rd_buffersize = 0;
-	rd_flush = NULL;
-}
 #if !defined(FINAL_BUILD) && defined(_WIN32)
 #define OUTPUT_TO_BUILD_WINDOW
 #endif
@@ -425,15 +403,6 @@ void QDECL Com_Printf( const char *fmt, ... ) {
 	va_start (argptr,fmt);
 	Q_vsnprintf (msg, sizeof(msg), fmt, argptr);
 	va_end (argptr);
-
-	if ( rd_buffer ) {
-		if ((strlen (msg) + strlen(rd_buffer)) > (unsigned)(rd_buffersize - 1)) {
-			rd_flush(rd_buffer);
-			*rd_buffer = 0;
-		}
-		Q_strcat (rd_buffer, strlen(rd_buffer), msg);
-		return;
-	}
 
 	CL_ConsolePrint( msg );
 
@@ -590,6 +559,9 @@ void NORETURN QDECL Com_Error( int code, const char *fmt, ... ) {
 	static int	lastErrorTime;
 	static int	errorCount;
 	int			currentTime;
+
+	// FND-64: Com_Error must only be invoked from the main thread (jobs are noexcept).
+	assert( com_mainThreadId == std::thread::id{} || std::this_thread::get_id() == com_mainThreadId );
 
 	if ( com_errorEntered ) {
 		Sys_Error( "recursive error after: %s", com_errorMessage );
@@ -829,20 +801,26 @@ qboolean Com_AddStartupCommands( void ) {
 
 
 void Info_Print( const char *s ) {
-	char	key[512];
-	char	value[512];
+	char	key[MAX_INFO_KEY];
+	char	value[MAX_INFO_VALUE];
 	char	*o;
 	int		l;
 
+	if ( !s )
+		return;
 	if (*s == '\\')
 		s++;
 	while (*s)
 	{
 		o = key;
 		while (*s && *s != '\\')
-			*o++ = *s++;
+		{
+			if ( (size_t)(o - key) < sizeof(key) - 1 )
+				*o++ = *s;
+			s++;
+		}
 
-		l = o - key;
+		l = (int)(o - key);
 		if (l < 20)
 		{
 			memset (o, ' ', 20-l);
@@ -861,7 +839,11 @@ void Info_Print( const char *s ) {
 		o = value;
 		s++;
 		while (*s && *s != '\\')
-			*o++ = *s++;
+		{
+			if ( (size_t)(o - value) < sizeof(value) - 1 )
+				*o++ = *s;
+			s++;
+		}
 		*o = 0;
 
 		if (*s)
@@ -1694,6 +1676,8 @@ Handles freeing up of resources when Com_Error is called.
 void SG_WipeSavegame(const char *name);	// pretty sucky, but that's how SoF did it...<g>
 static void Com_CatchError ( int code )
 {
+	COM_ParseInit();
+
 	if ( code == ERR_DISCONNECT ) {
 		SV_Shutdown( "Server disconnected" );
 		CL_Disconnect( );
@@ -1754,6 +1738,8 @@ Com_Init
 void Com_Init( char *commandLine ) {
 	char	*s;
 
+	com_mainThreadId = std::this_thread::get_id();
+	COM_ParseInit();
 	DF3_InstallTerminateHandler();
 
 	Com_Printf( "%s %s %s\n", JK_VERSION, PLATFORM_STRING, SOURCE_DATE );
@@ -2082,7 +2068,11 @@ void Com_WriteConfigToFile( const char *filename ) {
 	FS_Printf (f, "// written by DF3 when it exits - edit it while the game is not running\n");
 	Key_WriteBindings (f);
 	Cvar_WriteVariables (f);
-	FS_FCloseFile( f );
+	if ( !FS_FCloseFileSync( f, qtrue ) ) {
+		Com_Printf( "WARNING: Com_WriteConfigToFile: failed writing %s; keeping previous %s\n", temp, filename );
+		FS_HomeRemove( temp );
+		return;
+	}
 
 	FS_Rename( temp, filename );
 }

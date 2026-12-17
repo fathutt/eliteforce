@@ -174,7 +174,8 @@ void SV_WipeGame_f(void)
 */
 void SG_StoreSaveGameComment(const char *sComment)
 {
-	memmove(saveGameComment,sComment,iSG_COMMENT_SIZE);
+	Com_Memset(saveGameComment, 0, sizeof(saveGameComment));
+	Q_strncpyz(saveGameComment, sComment ? sComment : "", sizeof(saveGameComment));
 }
 
 qboolean SV_TryLoadTransition( const char *mapname )
@@ -584,9 +585,10 @@ void SG_ReadCvars()
 		INT_ID('C', 'V', 'C', 'N'),
 		iCount);
 
-	if (iCount < 0)
+	constexpr int kMaxSavegameCvars = 1024;
+	if (iCount < 0 || iCount > kMaxSavegameCvars)
 	{
-		Com_Error(ERR_DROP, "SG_ReadCvars: invalid cvar count %d", iCount);
+		Com_Error(ERR_DROP, "SG_ReadCvars: invalid cvar count %d (max %d)", iCount, kMaxSavegameCvars);
 	}
 
 	for (int i = 0; i < iCount; ++i)
@@ -602,7 +604,7 @@ void SG_ReadCvars()
 
 		psValue = df3::sg_checked_cstring(saved_game, BIG_INFO_STRING);
 
-		::Cvar_Set(psName.c_str(), psValue);
+		::Cvar_SetSavegame(psName.c_str(), psValue);
 	}
 }
 
@@ -1234,17 +1236,10 @@ qboolean SG_ReadSavegame(
 		return qfalse;
 	}
 
-	// this check isn't really necessary, but it reminds me that these two strings may actually be the same physical one.
-	//
-	if (psPathlessBaseName != sLastSaveFileLoaded)
-	{
-		::Q_strncpyz(
-			::sLastSaveFileLoaded,
-			psPathlessBaseName,
-			sizeof(sLastSaveFileLoaded));
-	}
+	char loadedName[MAX_OSPATH];
+	Q_strncpyz(loadedName, psPathlessBaseName ? psPathlessBaseName : "", sizeof(loadedName));
 
-	if (!SG_ReadFormatVersion(sgh, psPathlessBaseName, true))
+	if (!SG_ReadFormatVersion(sgh, loadedName, true))
 	{
 		return qfalse;
 	}
@@ -1301,6 +1296,12 @@ qboolean SG_ReadSavegame(
 	::ge->ReadLevel(
 		qbAutosave,
 		qbLoadTransition);
+
+	// FND-28: record last loaded save only after ReadLevel succeeds.
+	::Q_strncpyz(
+		::sLastSaveFileLoaded,
+		loadedName,
+		sizeof(sLastSaveFileLoaded));
 
 	return qtrue;
 }

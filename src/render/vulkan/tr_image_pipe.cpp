@@ -236,7 +236,7 @@ decode, and that handler used to reach CL_RefPrintf, which writes into a console
 buffer with no lock. Rare is not safe; it is only hard to reproduce.
 =================
 */
-static void R_ImagePipeDecodeJob( void *user, unsigned index )
+static void R_ImagePipeDecodeJob( void *user, unsigned index ) noexcept
 {
 	imagePending_t	*p = (imagePending_t *)user;
 

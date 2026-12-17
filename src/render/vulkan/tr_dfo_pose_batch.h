@@ -54,7 +54,7 @@ inline size_t DispatchPoseBatch(std::vector<T*>& items, Fn&& evalFn)
 		Ctx ctx{ items.data(), &evalFn };
 		df3Jobs::Counter counter;
 		df3Jobs::Dispatch(
-			[](void* user, unsigned index)
+			[](void* user, unsigned index) noexcept
 			{
 				auto* c = static_cast<Ctx*>(user);
 				(*c->fn)(c->ptrs[index]);

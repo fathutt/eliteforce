@@ -383,6 +383,7 @@ void 	Cvar_Set( const char *var_name, const char *value );
 // will create the variable with no flags if it doesn't exist
 
 cvar_t	*Cvar_Set2(const char *var_name, const char *value, qboolean force);
+qboolean Cvar_SetSavegame(const char *var_name, const char *value);
 // same as Cvar_Set, but allows more control over setting of cvar
 
 void	Cvar_SetValue( const char *var_name, float value );
@@ -520,6 +521,7 @@ int	FS_Read( void *buffer, int len, fileHandle_t f );
 // properly handles partial reads and reads from other dlls
 
 void	FS_FCloseFile( fileHandle_t f );
+qboolean FS_FCloseFileSync( fileHandle_t f, qboolean sync );
 // note: you can't just fclose from another DLL, due to MS libc issues
 
 long		FS_ReadFile( const char *qpath, void **buffer );
@@ -661,8 +663,6 @@ MISC
 char		*CopyString( const char *in );
 void		Info_Print( const char *s );
 
-void		Com_BeginRedirect (char *buffer, int buffersize, void (*flush)(char *));
-void		Com_EndRedirect( void );
 void 		QDECL Com_Printf( const char *fmt, ... ) Q_PRINTF_FORMAT( 1, 2 );
 void 		QDECL Com_DPrintf( const char *fmt, ... ) Q_PRINTF_FORMAT( 1, 2 );
 

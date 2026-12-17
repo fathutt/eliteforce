@@ -26,9 +26,13 @@ Foundation.
 // been getting that for twenty years.
 
 #include "../src/core/q_string.h"
+#include "../src/core/fs_loose_path.h"
 
+#include <cerrno>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <limits>
 
 namespace
 {
@@ -134,6 +138,68 @@ void testSingleByte()
 	check( buf[0] == '\0', "and survives being copied onto itself" );
 }
 
+void testIsANumberAndIntegral()
+{
+	// FND-63: stale errno must not poison valid numbers.
+	errno = ERANGE;
+	check( Q_isanumber( "42" ) == qtrue, "Q_isanumber ignores stale errno=ERANGE" );
+	check( Q_isanumber( "-3.5" ) == qtrue, "Q_isanumber accepts negative float" );
+	check( Q_isanumber( "" ) == qfalse, "Q_isanumber rejects empty string" );
+	check( Q_isanumber( nullptr ) == qfalse, "Q_isanumber rejects nullptr" );
+	check( Q_isanumber( "nan" ) == qfalse, "Q_isanumber rejects nan" );
+	check( Q_isanumber( "NaN" ) == qfalse, "Q_isanumber rejects NaN" );
+	check( Q_isanumber( "inf" ) == qfalse, "Q_isanumber rejects inf" );
+	check( Q_isanumber( "-inf" ) == qfalse, "Q_isanumber rejects -inf" );
+	check( Q_isanumber( "1e400" ) == qfalse, "Q_isanumber rejects ERANGE overflow" );
+	check( Q_isanumber( "12abc" ) == qfalse, "Q_isanumber rejects trailing junk" );
+
+	// FND-63: Q_isintegral must not trigger float->int UB under UBSan.
+	check( Q_isintegral( 0.0f ) == qtrue, "Q_isintegral(0)" );
+	check( Q_isintegral( -42.0f ) == qtrue, "Q_isintegral(-42)" );
+	check( Q_isintegral( 3.25f ) == qfalse, "Q_isintegral(3.25) is false" );
+	check( Q_isintegral( 1e30f ) == qfalse, "Q_isintegral(1e30f) is false without UB" );
+	check( Q_isintegral( -1e30f ) == qfalse, "Q_isintegral(-1e30f) is false without UB" );
+	check( Q_isintegral( 2147483648.0f ) == qfalse, "Q_isintegral(2^31) is false without UB" );
+	check( Q_isintegral( -2147483648.0f ) == qtrue, "Q_isintegral(-2^31) is true" );
+	check( Q_isintegral( std::numeric_limits<float>::quiet_NaN() ) == qfalse, "Q_isintegral(NaN) is false" );
+	check( Q_isintegral( std::numeric_limits<float>::infinity() ) == qfalse, "Q_isintegral(+inf) is false" );
+}
+
+void testStrcatBounds()
+{
+	char buf[8];
+	Q_strncpyz( buf, "ab", sizeof( buf ) );
+	Q_strcat( buf, sizeof( buf ), "cd" );
+	check( strcmp( buf, "abcd" ) == 0, "Q_strcat appends within bounds" );
+
+	// Overflow attempt leaves destination unchanged and NUL-terminated.
+	Q_strcat( buf, sizeof( buf ), "efghij" );
+	check( strcmp( buf, "abcd" ) == 0, "Q_strcat refuses overflow cleanly" );
+
+	// Non-positive size is guarded without crashing.
+	Q_strcat( buf, 0, "x" );
+	Q_strcat( buf, -4, "x" );
+	check( strcmp( buf, "abcd" ) == 0, "Q_strcat guards non-positive size" );
+}
+
+void testLoosePathNormalize()
+{
+	char out[64];
+	check( FS_LooseNormalizePath( "Textures\\Yavin//Wall.PNG", out, sizeof( out ) ) &&
+		   strcmp( out, "textures/yavin/wall.png" ) == 0,
+		   "FS_LooseNormalizePath lowercases and collapses repeated slashes" );
+	check( FS_LooseNormalizePath( "././level/./kejim.dfw", out, sizeof( out ) ) &&
+		   strcmp( out, "level/kejim.dfw" ) == 0,
+		   "FS_LooseNormalizePath strips leading and interior dot segments" );
+	check( FS_LooseNormalizePath( "///A//B/./C/", out, sizeof( out ) ) &&
+		   strcmp( out, "a/b/c" ) == 0,
+		   "FS_LooseNormalizePath strips leading/trailing slashes" );
+
+	char tiny[4];
+	check( !FS_LooseNormalizePath( "long/path.png", tiny, sizeof( tiny ) ) && tiny[0] == '\0',
+		   "FS_LooseNormalizePath returns false on overflow" );
+}
+
 }	// namespace
 
 
@@ -144,6 +210,9 @@ int main( void )
 	testSelfCopy();
 	testSelfCopyAtTheBrim();
 	testSingleByte();
+	testIsANumberAndIntegral();
+	testStrcatBounds();
+	testLoosePathNormalize();
 
 	printf( "qstring: %i check(s), %i failure(s)\n", g_checks, g_failures );
 	return g_failures ? 1 : 0;

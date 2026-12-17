@@ -98,8 +98,7 @@ along with this program; if not, see <https://www.gnu.org/licenses/>.
 
 #include "sim/g_level_reset.h"
 #include "sim/bg_thirdperson_orbit.h"
-
-extern void COM_ParseInit( void );
+#include "core/q_shared.h"
 
 // Common game resets
 extern void BG_ResetAnimState( void );

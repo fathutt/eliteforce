@@ -27,6 +27,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "q_shared.h"
 #include "qcommon.h"
 
+#include <cmath>
+
 cvar_t		*cvar_vars = NULL;
 cvar_t		*cvar_cheats;
 int			cvar_modifiedFlags;
@@ -265,7 +267,12 @@ static const char *Cvar_Validate( cvar_t *var, const char *value, qboolean warn 
 				if( warn )
 					Com_Printf( "WARNING: cvar '%s' must be integral", var->name );
 
-				valuef = (int)valuef;
+				// FND-63: clamp/truncate without float->int UB on out-of-range values.
+				if ( valuef < var->min )
+					valuef = var->min;
+				else if ( valuef > var->max )
+					valuef = var->max;
+				valuef = std::truncf( valuef );
 				changed = qtrue;
 			}
 		}
@@ -718,6 +725,31 @@ Cvar_Set
 */
 void Cvar_Set( const char *var_name, const char *value) {
 	Cvar_Set2 (var_name, value, qtrue);
+}
+
+/*
+============
+Cvar_SetSavegame
+
+FND-20: Only restore pre-existing savegame/userinfo cvars; never create
+arbitrary cvars or bypass CVAR_ROM/CVAR_INIT/CVAR_CHEAT from a save file.
+============
+*/
+qboolean Cvar_SetSavegame( const char *var_name, const char *value ) {
+	if ( !var_name || !var_name[0] ) {
+		return qfalse;
+	}
+	cvar_t *var = Cvar_FindVar( var_name );
+	if ( !var || !( var->flags & ( CVAR_SAVEGAME | CVAR_USERINFO ) ) ) {
+		Com_Printf( "WARNING: SG_ReadCvars: ignoring non-savegame cvar '%s'\n", var_name );
+		return qfalse;
+	}
+	if ( var->flags & ( CVAR_ROM | CVAR_INIT | CVAR_CHEAT ) ) {
+		Com_Printf( "WARNING: SG_ReadCvars: refusing protected cvar '%s'\n", var_name );
+		return qfalse;
+	}
+	Cvar_Set2( var_name, value, qfalse );
+	return qtrue;
 }
 
 /*

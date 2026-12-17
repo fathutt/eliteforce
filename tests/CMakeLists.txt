@@ -333,6 +333,14 @@ df3_add_cxx_test(qstring_test          ASAN CXX_STD 17
 	SOURCES qstring_test.cpp "${CMAKE_SOURCE_DIR}/src/core/q_string.cpp"
 	DEFINES ${_df3_test_arch_def}
 )
+df3_add_cxx_test(q_shared_parse_test   ASAN_NOWERROR CXX_STD 20
+	SOURCES
+		q_shared_parse_test.cpp
+		"${CMAKE_SOURCE_DIR}/src/core/q_shared.cpp"
+		"${CMAKE_SOURCE_DIR}/src/core/q_string.cpp"
+	INCLUDES "${CMAKE_SOURCE_DIR}/src"
+	DEFINES ${_df3_test_arch_def}
+)
 df3_add_cxx_test(vec3_test             OPT_EXTRA CXX_STD 17 SOURCES vec3_test.cpp)
 df3_add_cxx_test(campaign_test         ASAN CXX_STD 17
 	SOURCES campaign_test.cpp "${CMAKE_SOURCE_DIR}/src/core/campaign.cpp"
