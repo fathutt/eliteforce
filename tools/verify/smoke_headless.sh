@@ -6094,7 +6094,7 @@ if [ "${DF3_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
         # title and in the map their first row starts, so both are read back.
         echo "inspector_text title"
         echo "inspector_text map_yavin1"
-        echo "inspector_text map_kejim_post"
+        echo "inspector_text map_kejim"
         echo "inspector_text goto_character"
 
         # WHAT WENT WRONG, on the screen you land on afterwards.
@@ -16639,7 +16639,7 @@ if [ "${DF3_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
     # out of the same variable the run was started with.
     if [ "$GAME_ID" = "jo" ]; then
         require 'inspector_text: title says "Dark Forces III: Jedi Outcast"'
-        require 'inspector_text: map_kejim_post says "New game"'
+        require 'inspector_text: map_kejim says "New game"'
         require 'inspector_text: no element "map_yavin1"'
 
         # AND NO CHARACTER ROW. Outcast has no character customisation at all -
@@ -16649,7 +16649,7 @@ if [ "${DF3_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
     else
         require 'inspector_text: title says "Dark Forces: Jedi Academy"'
         require 'inspector_text: map_yavin1 says "New game"'
-        require 'inspector_text: no element "map_kejim_post"'
+        require 'inspector_text: no element "map_kejim"'
         require 'inspector_text: goto_character says "Character"'
     fi
 fi

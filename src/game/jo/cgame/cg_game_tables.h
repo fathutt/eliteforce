@@ -18,7 +18,7 @@ Foundation.
 
 #include "core/q_shared.h"
 
-#define DF3_FIRST_MAP				"kejim_post"
+#define DF3_FIRST_MAP				"kejim"
 #define DF3_CREDITS_END_CMD			"set nextmap disconnect ; cinematic outcast\n"
 #define DF3_BOWCASTER_BOUNCE_FX		"bowcaster/bounce"
 #define DF3_SABER_SPARK_FX			"spark"
@@ -67,9 +67,9 @@ static const stripExtra_t DF3_STRIP_EXTRAS[] =
 
 static inline const char *CG_LevelshotMapName( const char *mapname )
 {
-	if ( !strcmp( mapname, "bespin_undercity" ) ) // this map has no levelshot
+	if ( !strcmp( mapname, "bespin" ) ) // this map has no levelshot
 	{
-		return "kejim_post";
+		return "kejim";
 	}
 	return mapname;
 }

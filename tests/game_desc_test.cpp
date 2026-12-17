@@ -375,7 +375,7 @@ void TestRepoGameFiles( const std::filesystem::path& gamesDir )
 		CHECK( ok );
 		CHECK( jo.id == 1 && strcmp( jo.dir, "jo" ) == 0 );
 		CHECK( strcmp( jo.deathMusic, "death_music" ) == 0 );
-		CHECK( strcmp( jo.defaultMap, "kejim_post" ) == 0 );
+		CHECK( strcmp( jo.defaultMap, "kejim" ) == 0 );
 		CHECK( jo.movieCount == 4 );
 
 		const df3MovieDesc_t* intro = DF3_FindMovieDesc( &jo, "video/jk0101_sw" );

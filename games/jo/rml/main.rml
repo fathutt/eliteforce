@@ -74,7 +74,7 @@
 			     clears the cvar, because it is a message and not a state. -->
 			<div id="error"></div>
 
-			<div class="opt" id="map_kejim_post" data-l10n="ENGINE_UI_NEW_GAME">ENGINE_UI_NEW_GAME</div>
+			<div class="opt" id="map_kejim" data-l10n="ENGINE_UI_NEW_GAME">ENGINE_UI_NEW_GAME</div>
 			<div class="opt" id="goto_load" data-l10n="ENGINE_UI_LOAD_GAME">ENGINE_UI_LOAD_GAME</div>
 			<div class="opt" id="goto_settings" data-l10n="ENGINE_UI_SETTINGS">ENGINE_UI_SETTINGS</div>
 			<div class="opt" id="goto_games" data-l10n="ENGINE_UI_SWITCH_GAME">ENGINE_UI_SWITCH_GAME</div>

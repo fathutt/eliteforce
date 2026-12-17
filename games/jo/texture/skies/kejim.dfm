@@ -1,6 +1,6 @@
 @version 2
 @kind dfm
-# Outdoor sky for kejim_post: desert2 skybox plus drifting cloud dome.
+# Outdoor sky for kejim: desert2 skybox plus drifting cloud dome.
 material {
   surface: sky, noimpact, nomarks, metalsteps
   notc: yes

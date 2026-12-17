@@ -10,7 +10,7 @@ game {
 	title: Dark Forces III: Jedi Outcast
 	difficulty: easy, normal, hard
 	death_music: death_music
-	default_map: kejim_post
+	default_map: kejim
 
 	movies {
 		ending {

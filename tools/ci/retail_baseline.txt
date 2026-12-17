@@ -37,7 +37,7 @@
 281835 assets/texture/water_swell.png
 1450 cmake/modules/LICENSE_1_0.txt
 54915 games/jo/texture/skies/clouds_kejim.png
-341 games/jo/texture/skies/kejim.dfm
+336 games/jo/texture/skies/kejim.dfm
 239 games/shared/texture/kejim/stars_scroll.dfm
 124511 packaging/windows/icons/df3.ico
 134428 packaging/windows/icons/df3_jo.ico
