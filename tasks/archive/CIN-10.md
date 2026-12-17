@@ -1,10 +1,11 @@
 ---
 id: "CIN-10"
 title: "Проверить повторный вход на карту с катсценой (камера + оружие + сейв)"
-status: pending
+status: completed
 effort: s
 tags: ["cin", "кинематика"]
 phase: "m07-physics-play"
+completed_at: 2026-12-17
 ---
 
 ## Задача
@@ -26,3 +27,4 @@ phase: "m07-physics-play"
 - ФАЙЛ 24.09 по ревью 23.09: было «tools/verify/smoke_headless.sh, tools/ci/local.sh, games/jo/cgame»
 - 07.12 (аудит проход 2): переориентировать проверку повторного входа на безретейловый/мигрированный сценарий (после PIL-03/ICA-09).
 - 08.12 (СЛОВО ВЛАДЕЛЬЦА 08.12 (ревью M-задач)): сжато до S, снят закрытый блокер ARC-85 (smokelevelreset уже есть), обновлены пути.
+- 17.12: smokelevelreset и smokejolevelreset расширены синтетическим скриптом df3_lr_cin.dfscript (camera_enable/move/wait/camera_disable) на обоих входах df3_room + сравнение сейвов df3_lr_1 vs df3_lr_2 через sav_compare.py (GCLI[8:712] с оружием/позицией/статами и все игровые чанки совпадают побитово). Обе полосы зелёные.

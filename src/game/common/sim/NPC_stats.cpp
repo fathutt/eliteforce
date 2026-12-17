@@ -1317,6 +1317,17 @@ void G_LoadAnimFileSet( gentity_t *ent, const char *pModelName )
 	}
 
 	//now load and parse the animation.cfg, animevents.cfg and set the animFileIndex
+	if ( ent->client && modelName && modelName[0] )
+	{
+		char modelDir[MAX_QPATH];
+		Q_strncpyz( modelDir, modelName, sizeof( modelDir ) );
+		char *dirSlash = strchr( modelDir, '/' );
+		if ( dirSlash )
+		{
+			*dirSlash = '\0';
+		}
+		Q_strncpyz( ent->client->renderInfo.modelName, modelDir, sizeof( ent->client->renderInfo.modelName ) );
+	}
 	ent->client->clientInfo.animFileIndex = G_ParseAnimFileSet(strippedName, modelName);
 
 	if (ent->client->clientInfo.animFileIndex<0)

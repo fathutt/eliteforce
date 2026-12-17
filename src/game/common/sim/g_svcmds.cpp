@@ -146,12 +146,9 @@ extern cvar_t	*g_skippingcin;
 	s_exitViewDebounce = level.time + DF3_MsToUs( 500 );
 	if ( in_camera )
 	{//see if we need to exit an in-game cinematic
-		if ( g_skippingcin->integer )	// already doing cinematic skip?
-		{// yes...   so stop skipping...
-			G_StopCinematicSkip();
-		}
-		else
-		{// no... so start skipping...
+		// CIN-13: keep skipping instead of toggling skip off midway.
+		if ( !g_skippingcin->integer || cinematicSkipScript[0] )
+		{
 			G_StartCinematicSkip();
 		}
 	}

@@ -23,6 +23,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "../server/exe_headers.h"
+#include "core/cinematic_skip.h"
 
 /*****************************************************************************
  * name:		cl_cin.c
@@ -1986,8 +1987,23 @@ static void PlayCinematic(const char *arg, const char *s, qboolean qbInGame)
 {
 	qboolean bFailed = qfalse;
 
-	Cvar_Set( "timescale", "1" );			// jic we were skipping a scripted cinematic, return to normal after playing video
-	Cvar_Set( "skippingCinematic", "0" );	// ""
+	// CIN-13: while skipping a cutscene, skip any scripted in-game video instead
+	// of resetting skippingCinematic and stopping at the video boundary.
+	if ( qbInGame && DF3_ShouldSkipQueuedVideo( Cvar_VariableIntegerValue( "skippingCinematic" ) != 0 ) )
+	{
+		qbInGameCinematicOnStandBy = qfalse;
+		sInGameCinematicStandingBy[0] = 0;
+		qbTextCrawlFixed = qfalse;
+		sTextCrawlFixedCinematic[0] = 0;
+		stopCinematicCallCount = 0;
+		return;
+	}
+
+	if ( !qbInGame )
+	{
+		Cvar_Set( "timescale", "1" );
+		Cvar_Set( "skippingCinematic", "0" );
+	}
 
 	if(qbInGameCinematicOnStandBy == qfalse)
 	{
@@ -2302,20 +2318,62 @@ void SCR_RunCinematic (void)
 
 void SCR_StopCinematic( qboolean bAllowRefusal /* = qfalse */ )
 {
-	if (bAllowRefusal)
+	const qboolean wasInGame = CL_IsRunningInGameCinematic();
+
+	if ( bAllowRefusal )
 	{
-		if ( (CL_handle >= 0 && CL_handle < MAX_VIDEO_HANDLES)
-			&&
-			cls.realtime < CL_iPlaybackStartTime + 1200LL * DF3_USEC_PER_MSEC	// 1.2 seconds have to have elapsed
-			)
+		// Only apply the short playback refusal when hold-to-skip is disabled (0 ms);
+		// holding for cl_cinematicSkipHold already prevents accidental taps.
+		if ( cl_cinematicSkipHold && cl_cinematicSkipHold->integer <= 0
+			&& ( CL_handle >= 0 && CL_handle < MAX_VIDEO_HANDLES )
+			&& cls.realtime < CL_iPlaybackStartTime + 1200LL * DF3_USEC_PER_MSEC )
 		{
 			return;
 		}
 	}
 
-	if ( CL_IsRunningInGameCinematic())
+	if ( wasInGame )
 	{
 		Com_DPrintf("In-game Cinematic Stopped\n");
+	}
+
+	// CIN-13: player-initiated skip (bAllowRefusal) ends the entire video chain
+	// (including standby/text-crawl follow-ups) and latches skippingCinematic=1 so
+	// an immediately-following scripted camera cutscene is skipped too.
+	if ( bAllowRefusal )
+	{
+		if ( CL_handle >= 0 && CL_handle < MAX_VIDEO_HANDLES )
+		{
+			CIN_StopCinematic( CL_handle );
+			S_StopAllSounds();
+			CL_handle = -1;
+			if ( wasInGame )
+			{
+				re.InitDissolve( qfalse );
+			}
+		}
+		if ( cls.state == CA_CINEMATIC )
+		{
+			Com_DPrintf("Cinematic Stopped\n");
+			cls.state = CA_DISCONNECTED;
+		}
+		qbTextCrawlFixed = qfalse;
+		sTextCrawlFixedCinematic[0] = 0;
+		stopCinematicCallCount = 0;
+		qbPlayingInGameCinematic = qfalse;
+		qbInGameCinematicOnStandBy = qfalse;
+		sInGameCinematicStandingBy[0] = 0;
+		Cvar_SetValue( "cl_paused", 0 );
+		if ( wasInGame )
+		{
+			Cvar_Set( "skippingCinematic", "1" );
+			Cvar_Set( "timescale", "100" );
+		}
+		if ( cls.state != CA_DISCONNECTED )
+		{
+			S_RestartMusic();
+		}
+		return;
 	}
 
 	if (CL_handle >= 0 && CL_handle < MAX_VIDEO_HANDLES &&
@@ -2323,7 +2381,7 @@ void SCR_StopCinematic( qboolean bAllowRefusal /* = qfalse */ )
 		CIN_StopCinematic(CL_handle);
 		S_StopAllSounds ();
 		CL_handle = -1;
-		if (CL_IsRunningInGameCinematic()){
+		if (wasInGame){
 			re.InitDissolve(qfalse);	// dissolve from cinematic to underlying ingame
 		}
 	}

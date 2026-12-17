@@ -201,16 +201,78 @@ qboolean G_OkayToRemoveCorpse( gentity_t *self )
 	return qtrue;
 }
 
+static bool NPC_CorpseCanSleep( const gentity_t *self )
+{
+	if ( !self || !self->client )
+	{
+		return false;
+	}
+	// Keep running full CorpsePhysics through the 500ms nonsolid and 3000ms dismember windows.
+	if ( level.time - self->s.time <= DF3_MsToUs( 3000 ) )
+	{
+		return false;
+	}
+	// Special bosses / vehicles / held corpses stay active.
+	if ( self->client->NPC_class == CLASS_GALAKMECH
+		|| self->client->NPC_class == CLASS_MARK1
+		|| self->s.m_iVehicleNum != 0 )
+	{
+		return false;
+	}
+	if ( ( self->client->ps.eFlags & ( EF_HELD_BY_RANCOR | EF_HELD_BY_SAND_CREATURE | EF_HELD_BY_WAMPA ) )
+		|| self->client->ps.heldByClient < ENTITYNUM_WORLD )
+	{
+		return false;
+	}
+	// Only sleep when resting on static world geometry with near-zero velocity;
+	// any damage/knockback or mover support loss automatically wakes CorpsePhysics.
+	if ( self->client->ps.groundEntityNum != ENTITYNUM_WORLD )
+	{
+		return false;
+	}
+	if ( VectorLengthSquared( self->client->ps.velocity ) >= 1.0f )
+	{
+		return false;
+	}
+	// Ensure post-3s dismember lock and post-500ms nonsolid transition have actually run once.
+	if ( self->client->NPC_class != CLASS_INTERROGATOR && !( self->contents & CONTENTS_CORPSE ) )
+	{
+		return false;
+	}
+	if ( !self->client->dismembered && !debug_subdivision->integer && !g_saberRealisticCombat->integer
+		&& self->client->NPC_class != CLASS_PROTOCOL )
+	{
+		return false;
+	}
+	return true;
+}
+
 void NPC_RemoveBody( gentity_t *self )
 {
-	self->nextthink = level.time + FRAMETIME/2;
+	const bool scriptRunning = ( self->m_iIcarusID != df3::script::kInvalidVmId
+		&& !stop_icarus
+		&& df3::script::GetVm()->IsRunning( self->m_iIcarusID ) );
+	const bool sleeping = NPC_CorpseCanSleep( self );
 
-	//run physics at 20fps
-	CorpsePhysics( self );
+	self->nextthink = level.time + ( ( sleeping && !scriptRunning ) ? FRAMETIME : ( FRAMETIME / 2 ) );
+
+	if ( !sleeping )
+	{
+		//run physics at 20fps while settling or disturbed
+		CorpsePhysics( self );
+	}
+	else if ( eventClearTime == level.time + DF3_MsToUs( ALERT_CLEAR_TIME ) )
+	{
+		// Still refresh corpse sight alert even while physics is asleep.
+		if ( !( self->client->ps.eFlags & EF_NODRAW ) )
+		{
+			AddSightEvent( self->enemy, self->currentOrigin, 384, AEL_DISCOVERED );
+		}
+	}
 
 	if ( self->NPC->nextBStateThink <= level.time )
 	{//run logic at 10 fps
-		if( self->m_iIcarusID != df3::script::kInvalidVmId && !stop_icarus )
+		if ( scriptRunning )
 		{
 			df3::script::GetVm()->UpdateEntity( self->m_iIcarusID );
 		}

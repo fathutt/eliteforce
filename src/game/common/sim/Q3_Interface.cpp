@@ -26,6 +26,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 //	is not directly portable from engine to engine.
 //
 //	-- jweier
+#include "core/cinematic_skip.h"
 #include "sim/g_local.h"
 #include "sim/g_functions.h"
 #include "sim/Q3_Interface.h"
@@ -7940,11 +7941,8 @@ extern void LockDoors(gentity_t *const ent);
 		break;
 
 	case SET_VIDEO_PLAY:
-		// don't do this check now, James doesn't want a scripted cinematic to also skip any Video cinematics as well,
-		//	the "timescale" and "skippingCinematic" cvars will be set back to normal in the Video code, so doing a
-		//	skip will now only skip one section of a multiple-part story (eg VOY1 bridge sequence)
-		//
-//		if ( g_timescale->value <= 1.0f )
+		// CIN-13: skip scripted in-game videos when the player is already skipping a cutscene.
+		if ( !DF3_ShouldSkipQueuedVideo( g_skippingcin && g_skippingcin->integer != 0 ) )
 		{
 			gi.SendConsoleCommand( va("inGameCinematic %s\n", (char *)data) );
 		}

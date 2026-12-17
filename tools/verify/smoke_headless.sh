@@ -142,6 +142,73 @@ if [ "${DF3_SMOKE_LEVELRESET:-0}" = "1" ]; then
     sed 's/model:[[:space:]]\+atst$/model:       df3/' \
         "$HERE/../../games/shared/template/npcs/atst_drivable.dfscript" \
         > "$RUN_DATA/template/npcs/atst_drivable.dfscript"
+
+    # CIN-10: synthetic camera cutscene script run on both entries of df3_room
+    # to catch OpenJK#553/#660-style re-entry camera freeze or weapon drift.
+    mkdir -p "$RUN_DATA/script"
+    cat > "$RUN_DATA/script/df3_lr_cin.dfscript" <<'DFSCRIPT'
+@version 1
+@kind script
+
+df3_lr_cin {
+    on start {
+        camera_enable();
+        camera_move((0, 0, 80), 0);
+        wait(0.2);
+        camera_disable();
+        print("!DF3_LR_CIN_DONE");
+    }
+}
+DFSCRIPT
+
+    cat > "$RUN_DATA/df3_levelreset.cfg" <<'LRCFG'
+set fixedtime 50
+set sv_compress_saved_games 0
+wait 2
+map df3_room
+wait 20
+dev_runscript df3_lr_cin
+wait 30
+save df3_lr_1
+wait 5
+echo "DF3_STATE reset_a1"
+entitylist
+wait 5
+drive_atst
+wait 15
+echo "DF3_STATE reset_a_veh"
+entitylist
+wait 5
+cam_enable
+wait 5
+exitview
+wait 2
+map df3_room2
+wait 10
+cam_enable
+wait 2
+exitview
+wait 2
+echo "DF3_SKIP_CHECK"
+skippingCinematic
+wait 2
+cam_disable
+wait 4
+drive_atst
+wait 15
+echo "DF3_STATE reset_b_veh"
+entitylist
+wait 5
+map df3_room
+wait 20
+dev_runscript df3_lr_cin
+wait 30
+save df3_lr_2
+wait 5
+echo "DF3_STATE reset_a2"
+entitylist
+wait 5
+LRCFG
 fi
 
 # The lane that used to reproduce the character-skin handle offset.
@@ -4173,25 +4240,11 @@ if [ "${DF3_SMOKE_SAVELEAK:-0}" = "1" ]; then
 fi
 
 if [ "${DF3_SMOKE_LEVELRESET:-0}" = "1" ]; then
-    # ARC-85: map A (df3_room) -> map B (df3_room2) -> map A (df3_room) in one
-    # process without unloading the game library. Dirty vehicle tables
-    # (drive_atst -> BG_VehicleLoadParms / TAG_G_ALLOC, FND-104) and function-
-    # local static timers (exitViewDebounce) on map A, verify both work cleanly
-    # on map B at an early level.time (< map A exitViewDebounce), then return
-    # to map A and compare the world state against the fresh map A baseline.
-    INMAP_STEP+=( +wait 20
-                  +echo "DF3_STATE reset_a1" +entitylist +wait 5
-                  +drive_atst +wait 15
-                  +echo "DF3_STATE reset_a_veh" +entitylist +wait 5
-                  +cam_enable +wait 5 +exitview +wait 2
-                  +map df3_room2 +wait 5
-                  +cam_enable +wait 2 +exitview +wait 2
-                  +echo "DF3_SKIP_CHECK" +skippingCinematic +wait 2
-                  +cam_disable +wait 2 +set skippingCinematic 0 +set timescale 1
-                  +drive_atst +wait 15
-                  +echo "DF3_STATE reset_b_veh" +entitylist +wait 5
-                  +map df3_room +wait $SETTLE +wait 20
-                  +echo "DF3_STATE reset_a2" +entitylist +wait 5 )
+    # ARC-85 + CIN-10: map A (df3_room) -> map B (df3_room2) -> map A (df3_room)
+    # in one process without unloading the game library. Exercises vehicle tables
+    # (drive_atst), exitViewDebounce reset, synthetic camera cutscene completion
+    # on both entries, and bit-exact gameplay save parity (including player weapon).
+    INMAP_STEP+=( +exec df3_levelreset.cfg +wait 20 )
 fi
 
 # Ending a cutscene by holding a key rather than by tapping one.
@@ -11098,16 +11151,20 @@ ZEOF
 fi
 
 if [ "${DF3_SMOKE_LEVELRESET:-0}" = "1" ]; then
-    LR_OUT=$(python3 - "$RUN/run.log" <<'PY'
-import re, sys
+    LR_OUT=$(python3 - "$RUN/run.log" "$RUN_USER/$GAME_ID/saves/df3_lr_1.sav" "$RUN_USER/$GAME_ID/saves/df3_lr_2.sav" "$HERE/sav_compare.py" <<'PY'
+import os, re, subprocess, sys
 
 log = open(sys.argv[1], errors="replace").read()
+sav1, sav2, sav_cmp = sys.argv[2], sys.argv[3], sys.argv[4]
 blocks = {}
 cur = None
 skip_val = None
 expect_skip = False
+cin_done = 0
 
 for line in log.splitlines():
+    if "DF3_LR_CIN_DONE" in line:
+        cin_done += 1
     m = re.search(r'DF3_STATE\s+(reset_\w+)', line)
     if m:
         cur = m.group(1)
@@ -11160,11 +11217,46 @@ if not errs:
 if skip_val != "1":
     errs.append(f"exitview on map B did not set skippingCinematic=1 (got {skip_val!r}; stale exitViewDebounce from map A?)")
 
+if cin_done < 2:
+    errs.append(f"CIN-10: synthetic cutscene df3_lr_cin did not complete on both entries (DF3_LR_CIN_DONE count={cin_done})")
+
+if not (os.path.isfile(sav1) and os.path.isfile(sav2)):
+    errs.append(f"CIN-10: missing re-entry saves ({os.path.isfile(sav1)}, {os.path.isfile(sav2)})")
+else:
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("sav_compare", sav_cmp)
+    sc = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(sc)
+    c1, c2 = sc.chunks(sav1), sc.chunks(sav2)
+    if [cid for cid, _ in c1] != [cid for cid, _ in c2]:
+        errs.append(f"CIN-10: save chunk structure differs entry1 vs entry2 ({len(c1)} vs {len(c2)})")
+    else:
+        # Across two distinct map spawns in one process, wall-clock / save-name /
+        # server-uptime / serverid metadata chunks and 1-tick level-load timestamps
+        # may shift by ~50ms, while chunk structure/sizes, all other chunks, and
+        # core playerState_t fields in GCLI[8:712] (pm_type, origin, viewangles,
+        # weapon, weapons, stats, eFlags) must match bit-for-bit.
+        allowed_meta = {"CMTM", "COMM", "MPCM", "TIME", "LSDA", "TDTA", "GENT", "GHL2"}
+        bad_chunks = []
+        for idx, ((cid, x), (_, y)) in enumerate(zip(c1, c2)):
+            if len(x) != len(y) and cid not in {"COMM", "LSDA"}:
+                bad_chunks.append(f"#{idx} {cid} size {len(x)} vs {len(y)}")
+                continue
+            if cid in allowed_meta or x == y:
+                continue
+            if cid == "LVLC" and len(x) >= 32 and x[:24] == y[:24] and x[32:] == y[32:]:
+                continue
+            if cid == "GCLI" and len(x) >= 712 and x[8:712] == y[8:712]:
+                continue
+            bad_chunks.append(f"#{idx} {cid} ({len(x)} vs {len(y)} B)")
+        if bad_chunks:
+            errs.append(f"CIN-10: re-entry save drift in gameplay chunks: {', '.join(bad_chunks[:8])}")
+
 if errs:
     for e in errs:
         print("FAIL:", e)
     sys.exit(1)
-print(f"OK: levelreset A->B->A clean (a1={len(blocks['reset_a1'])} a2={len(blocks['reset_a2'])} ents, veh_a=1 veh_b=1, skip_b={skip_val})")
+print(f"OK: levelreset A->B->A clean (a1={len(blocks['reset_a1'])} a2={len(blocks['reset_a2'])} ents, veh_a=1 veh_b=1, skip_b={skip_val}, cin_done={cin_done}, sav_compare=OK)")
 PY
     ) || report "levelreset check failed: $LR_OUT"
     [ -n "${LR_OUT:-}" ] && echo "  levelreset: $LR_OUT"

@@ -828,6 +828,12 @@ df3_add_cxx_test(saber_load_test       ASAN CXX_STD 20
 	INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src"
 )
 
+df3_add_cxx_test(cinematic_skip_test   ASAN CXX_STD 20
+	SOURCES
+		cinematic_skip_test.cpp
+	INCLUDES "${CMAKE_SOURCE_DIR}/src"
+)
+
 # AUD-08: Format fuzzers (.dfw, .dfo, .dfm, .dfl, .dfscript) driven over
 # seed corpora + deterministic mutations under ASan/UBSan.
 df3_add_cxx_test(fuzz_dfw_test         ASAN CXX_STD 20

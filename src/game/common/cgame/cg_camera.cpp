@@ -279,11 +279,9 @@ void CGCam_Disable( void )
 
 	gi.SendServerCommand( 0, "cts");
 
-	//if ( cg_skippingcin.integer )
-	{//We're skipping the cinematic and it's over now
-		gi.cvar_set("timescale", "1");
-		gi.cvar_set("skippingCinematic", "0");
-	}
+	// CIN-13: do not clear skippingCinematic/timescale synchronously here;
+	// g_active.cpp clears them after DF3_CINEMATIC_SKIP_GRACE_TICKS of !in_camera
+	// so chained cutscenes (camera_disable -> use next_cin -> camera_enable) stay skipped.
 
 	//we just came out of camera, so update cg.refdef.vieworg out of the camera's origin so the snapshot will know our new ori
 	VectorCopy( g_entities[0].currentOrigin, cg.refdef.vieworg);

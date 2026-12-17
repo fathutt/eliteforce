@@ -27,6 +27,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "cgame/cg_media.h"
 #include "cgame/cg_saber_trail.h"
 #include "cgame/FxScheduler.h"
+#include "core/anim_model_dir.h"
 #include "core/dfo_g2_types.h"
 #include "sim/anims.h"
 #include "sim/wp_saber.h"
@@ -1287,7 +1288,19 @@ static void CG_PlayerAnimEvents( int animFileIndex, qboolean torso, int oldFrame
 		}
 	}
 
-	hstring myModel = g_entities[entNum].NPC_type;		//apparently NPC_type is always the same as the model name???
+	// ANI-05: Match modelOnly against the model directory stamped by
+	// G_ParseAnimFileSet (not NPC_type, which differs for NPC variants).
+	char resolvedModelDir[MAX_QPATH];
+	const gentity_t &eventEnt = g_entities[entNum];
+	const char *g2FileName = nullptr;
+	if ( eventEnt.playerModel >= 0 && eventEnt.ghoul2.size() > eventEnt.playerModel )
+	{
+		g2FileName = eventEnt.ghoul2[eventEnt.playerModel].mFileName;
+	}
+	const char *renderModelName = eventEnt.client ? eventEnt.client->renderInfo.modelName : nullptr;
+	DF3_ResolveAnimEventModelDir( g2FileName, renderModelName, eventEnt.NPC_type,
+								  resolvedModelDir, sizeof( resolvedModelDir ) );
+	hstring myModel( resolvedModelDir );
 
 	// Check for anim event
 	for ( i=0; i < MAX_ANIM_EVENTS; ++i )

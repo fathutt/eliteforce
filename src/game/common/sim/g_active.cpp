@@ -21,6 +21,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 ===========================================================================
 */
 
+#include "core/cinematic_skip.h"
 #include "sim/g_local.h"
 #include "sim/bg_local.h"
 #include "sim/bg_thirdperson_orbit.h"
@@ -1739,11 +1740,13 @@ extern cvar_t	*cl_cinematicSkipHold;
 
 static int64_t	cinematicHoldStart = 0;
 static qboolean	cinematicHoldArmed = qtrue;
+static int		s_cinematicSkipClearTicks = 0;
 
 void G_ResetActiveState( void )
 {
 	cinematicHoldStart = 0;
 	cinematicHoldArmed = qtrue;
+	s_cinematicSkipClearTicks = 0;
 }
 
 static qboolean ClientCinematicThink( gclient_t *client ) {
@@ -4336,12 +4339,14 @@ void G_HeldByMonster( gentity_t *ent, usercmd_t **ucmd )
 // yes...   so stop skipping...
 void G_StopCinematicSkip( void )
 {
+	s_cinematicSkipClearTicks = 0;
 	gi.cvar_set("skippingCinematic", "0");
 	gi.cvar_set("timescale", "1");
 }
 
 void G_StartCinematicSkip( void )
 {
+	s_cinematicSkipClearTicks = 0;
 
 	if (cinematicSkipScript[0])
 	{
@@ -4917,19 +4922,23 @@ extern cvar_t	*g_skippingcin;
 		}
 		if ( in_camera )
 		{
-			// watch the code here, you MUST "return" within this IF(), *unless* you're stopping the cinematic skip.
-			//
+			s_cinematicSkipClearTicks = 0;
+			// CIN-13: if already skipping and a chained cutscene registered a new
+			// cinematicSkipScript, invoke it immediately instead of fast-forwarding dialogue.
+			if ( g_skippingcin->integer && cinematicSkipScript[0] )
+			{
+				G_StartCinematicSkip();
+				return;
+			}
+			// watch the code here, you MUST "return" within this IF().
 			if ( ClientCinematicThink(ent->client) )
 			{
-				if (g_skippingcin->integer)	// already doing cinematic skip?
-				{// yes...   so stop skipping...
-					G_StopCinematicSkip();
-				}
-				else
-				{// no... so start skipping...
+				// CIN-13: holding skip again while already skipping must not abort the skip.
+				if ( !g_skippingcin->integer )
+				{
 					G_StartCinematicSkip();
-					return;
 				}
+				return;
 			}
 			else
 			{
@@ -4943,9 +4952,17 @@ extern cvar_t	*g_skippingcin;
 		else
 		{
 			if ( g_skippingcin->integer )
-			{//We're skipping the cinematic and it's over now
-				gi.cvar_set("timescale", "1");
-				gi.cvar_set("skippingCinematic", "0");
+			{
+				// CIN-13: wait DF3_CINEMATIC_SKIP_GRACE_TICKS of !in_camera before clearing
+				// so back-to-back camera_disable -> camera_enable cutscenes stay skipped.
+				if ( DF3_CinematicSkipStep( false, false, true, s_cinematicSkipClearTicks ) )
+				{
+					G_StopCinematicSkip();
+				}
+			}
+			else
+			{
+				s_cinematicSkipClearTicks = 0;
 			}
 			if ( ent->client->ps.pm_type == PM_DEAD && cg.missionStatusDeadTime < level.time )
 			{//mission status screen is up because player is dead, stop all scripts

@@ -1,10 +1,11 @@
 ---
 id: "ANI-05"
 title: "События анимации, привязанные к модели, НЕ СРАБАТЫВАЮТ у вариантов NPC в Academy"
-status: pending
+status: completed
 effort: s
 tags: ["ani", "анимация"]
 phase: "m07-physics-play"
+completed_at: 2026-12-17
 ---
 
 ## Задача
@@ -27,3 +28,4 @@ phase: "m07-physics-play"
 - РЕВЬЮ 23.09, ПРИНЯТО ВЛАДЕЛЬЦЕМ 24.09: вердикт «переформулировать», уверенность средняя. ОСНОВАНИЕ: Дефект подтверждён построчно, но «перед тем как брать: нужна фикстура с двумя моделями на одном скелете» противоречит слову владельца 21.09: свои фикстуры не строим при наличии реальных данных — варианты NPC Академии есть в /opt/retail/ja. Пути старые (games/ja/… → src/game/ja/…). ПРАВКА: Новая формулировка: проверка — ретейловые данные Академии (/opt/retail/ja): NPC-вариант на общем скелете, событие модели срабатывает у обоих, утверждение по журналу/миру, не по кадру. Файлы: src/game/ja/cgame/cg_players.cpp, src/game/ja/game/NPC_stats.cpp, src/game/ja/game/g_shared.h; связать с ARC-54.
 - ФАЙЛ 24.09 по ревью 23.09: было «games/ja/cgame/cg_players.cpp, games/ja/game/NPC_stats.cpp, games/ja/game/g_shared.h»
 - 08.12 (СЛОВО ВЛАДЕЛЬЦА 08.12 (ревью S/XS-задач)): подтверждена S, после ARC-54 баг затрагивает обе игры (JA и JO), обновлены пути.
+- 17.12: G_LoadAnimFileSet записывает очищенное имя каталога модели в renderInfo.modelName; cg_players.cpp резолвит modelOnly через DF3_ResolveAnimEventModelDir (src/core/anim_model_dir.h: путь ghoul2/DFO -> renderInfo.modelName -> NPC_type), без усечения 32 байт. Покрыто ctest cinematic_skip_test.
