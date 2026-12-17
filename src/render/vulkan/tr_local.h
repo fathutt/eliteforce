@@ -2625,6 +2625,12 @@ typedef struct
 	int			commandId;
 } clearColorCommand_t;
 
+typedef struct backdropBlurCommand_s {
+	int			commandId;
+	qboolean	capture;
+	float		strength;
+} backdropBlurCommand_t;
+
 
 typedef enum {
 	RC_END_OF_LIST = 0,
@@ -2642,7 +2648,8 @@ typedef enum {
 	RC_WORLD_EFFECTS,
 	RC_VIDEOFRAME,
 	RC_CLEARCOLOR,
-	RC_CONVOLVECUBEMAP
+	RC_CONVOLVECUBEMAP,
+	RC_BACKDROP_BLUR
 } renderCommand_t;
 
 enum DrawCommandType
@@ -2769,6 +2776,7 @@ void RE_StretchPic( float x, float y, float w, float h,
 void RE_Scissor( float x, float y, float w, float h );
 void RE_Set2DSpace( int space, float offsetX );
 void RE_Get2DSpace( float *width, float *height );
+void RE_DrawBackdropBlur( qboolean capture, float strength );
 void RE_LAGoggles( void );
 
 // The single-player screen wipe, in tr_dissolve.cpp.

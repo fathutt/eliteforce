@@ -23,6 +23,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 
 #include "tr_local.h"
+#include "vk_backdrop_blur.h"
 #include "rg_graph.h"
 #include "vk_frame_plan.h"
 
@@ -582,6 +583,23 @@ void vk_create_attachments( void )
             vk.godraysActive = qtrue;
         }
 
+        // UI-69: Dual Kawase menu backdrop blur pyramid (RGBA8, independent of r_bloom).
+        {
+            const df3::backdrop_blur::Chain chain = df3::backdrop_blur::ComputeChain(
+                (uint32_t)glConfig.vidWidth, (uint32_t)glConfig.vidHeight, 1.0f );
+            vk.backdropBlur.level_count = chain.levelCount;
+            vk.backdropBlur.captured = qfalse;
+            for ( i = 0; i < chain.levelCount; i++ ) {
+                vk.backdropBlur.width[i] = chain.levels[i].width;
+                vk.backdropBlur.height[i] = chain.levels[i].height;
+                create_color_attachment( chain.levels[i].width, chain.levels[i].height,
+                    VK_SAMPLE_COUNT_1_BIT, VK_FORMAT_R8G8B8A8_UNORM,
+                    VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
+                    &vk.backdropBlur.image[i], &vk.backdropBlur.image_view[i],
+                    VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, qfalse, 0 );
+            }
+        }
+
         // The scene, on its way to one pixel. Transfer both ways because every
         // level after the first is blitted from the level above it.
         if ( vk.tonemapActive ) {
@@ -1023,6 +1041,18 @@ void vk_destroy_attachments( void )
             vk.bloom_image_view[i] = VK_NULL_HANDLE;
         }
     }
+
+    // backdrop blur (UI-69)
+    for ( i = 0; i < ARRAY_LEN( vk.backdropBlur.image ); i++ ) {
+        if ( vk.backdropBlur.image[i] != VK_NULL_HANDLE ) {
+            vkDestroyImage( vk.device, vk.backdropBlur.image[i], nullptr );
+            vkDestroyImageView( vk.device, vk.backdropBlur.image_view[i], nullptr );
+            vk.backdropBlur.image[i] = VK_NULL_HANDLE;
+            vk.backdropBlur.image_view[i] = VK_NULL_HANDLE;
+        }
+    }
+    vk.backdropBlur.level_count = 0;
+    vk.backdropBlur.captured = qfalse;
 
     // screenmap
     if (vk.screenMap.color_image) {

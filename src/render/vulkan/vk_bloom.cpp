@@ -22,6 +22,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "tr_local.h"
+#include "vk_backdrop_blur.h"
 #include "tr_underwater.h"
 #include "tr_motion_blur.h"
 #include "tr_smaa_lut.h"
@@ -1705,4 +1706,185 @@ qboolean vk_run_post_process( qboolean reopenFor2D )
 	vk_invalidate_dynamic_draw_state();
 	vk_clear_descriptor_cache();
 	return qtrue;
+}
+
+static void vk_backdrop_barrier( VkCommandBuffer cmd, VkImage image,
+	VkImageLayout oldLayout, VkImageLayout newLayout,
+	VkPipelineStageFlags2 srcStage, VkAccessFlags2 srcAccess,
+	VkPipelineStageFlags2 dstStage, VkAccessFlags2 dstAccess )
+{
+	VkImageMemoryBarrier2 b{};
+	b.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2;
+	b.srcStageMask = srcStage;
+	b.srcAccessMask = srcAccess;
+	b.dstStageMask = dstStage;
+	b.dstAccessMask = dstAccess;
+	b.oldLayout = oldLayout;
+	b.newLayout = newLayout;
+	b.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+	b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+	b.image = image;
+	b.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+	b.subresourceRange.levelCount = 1;
+	b.subresourceRange.layerCount = 1;
+
+	VkDependencyInfo dep{};
+	dep.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
+	dep.imageMemoryBarrierCount = 1;
+	dep.pImageMemoryBarriers = &b;
+	vkCmdPipelineBarrier2( cmd, &dep );
+}
+
+// UI-69: Dual Kawase menu backdrop blur + freeze-frame composite.
+// When capture == qtrue: captures the post-tonemapped scene color into the
+// half-res..1/32 RGBA8 pyramid, runs Dual Kawase down+up passes, and composites
+// back onto vk.color_image. When capture == qfalse and a freeze-frame is held:
+// composites the already-blurred level 0 directly onto vk.color_image (0 3D draws).
+void vk_run_backdrop_blur( qboolean capture, float strength )
+{
+	if ( strength <= 0.0f ) {
+		vk.backdropBlur.captured = qfalse;
+		return;
+	}
+
+	if ( vk.backdropBlur.level_count == 0
+		|| vk.kawase_down_pipeline == VK_NULL_HANDLE
+		|| vk.kawase_up_pipeline == VK_NULL_HANDLE
+		|| vk.kawase_composite_pipeline == VK_NULL_HANDLE
+		|| vk.color_image == VK_NULL_HANDLE ) {
+		return;
+	}
+
+	const df3::backdrop_blur::Chain chain = df3::backdrop_blur::ComputeChain(
+		(uint32_t)glConfig.vidWidth, (uint32_t)glConfig.vidHeight,
+		strength, vk.backdropBlur.level_count );
+	if ( chain.levelCount == 0 ) {
+		return;
+	}
+
+	// If capturing a live 3D frame, ensure tonemap/bloom finished first.
+	if ( capture && backEnd.doneSurfaces && !backEnd.doneTonemap ) {
+		vk_run_post_process( qtrue );
+	}
+
+	// Switch to 2D projection state before ending the active scene pass.
+	if ( !backEnd.projection2D ) {
+		vk_set_2d();
+	}
+
+	// vk_end_render_pass() leaves vk.color_image in SHADER_READ_ONLY_OPTIMAL,
+	// vk.msaa_image (if active) in COLOR_ATTACHMENT_OPTIMAL, and vk.depth_image
+	// in DEPTH_STENCIL_ATTACHMENT_OPTIMAL.
+	vk_end_render_pass();
+	VkCommandBuffer cmd = vk.cmd->command_buffer;
+
+	if ( capture || !vk.backdropBlur.captured ) {
+		// Downsample chain: color_image (already SHADER_READ_ONLY_OPTIMAL) -> blur[0] -> ... -> blur[N-1].
+		for ( uint32_t i = 0; i < chain.levelCount; ++i ) {
+			const uint32_t dstW = vk.backdropBlur.width[i];
+			const uint32_t dstH = vk.backdropBlur.height[i];
+			const uint32_t srcW = ( i == 0 ) ? (uint32_t)glConfig.vidWidth : vk.backdropBlur.width[i - 1];
+			const uint32_t srcH = ( i == 0 ) ? (uint32_t)glConfig.vidHeight : vk.backdropBlur.height[i - 1];
+			VkDescriptorSet srcDesc = ( i == 0 ) ? vk.color_descriptor : vk.backdropBlur.descriptor[i - 1];
+
+			vk_backdrop_barrier( cmd, vk.backdropBlur.image[i],
+				VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+				VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,
+				VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT );
+
+			vk_begin_color_pass( cmd, vk.backdropBlur.image_view[i], dstW, dstH, false );
+			VkViewport vp{ 0.0f, 0.0f, (float)dstW, (float)dstH, 0.0f, 1.0f };
+			VkRect2D sc{ { 0, 0 }, { dstW, dstH } };
+			vkCmdSetViewport( cmd, 0, 1, &vp );
+			vkCmdSetScissor( cmd, 0, 1, &sc );
+			vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.kawase_down_pipeline );
+			vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
+				vk.pipeline_layout_post_process, 0, 1, &srcDesc, 0, nullptr );
+			const float push[4] = { 1.0f / (float)MAX( 1u, srcW ), 1.0f / (float)MAX( 1u, srcH ), chain.offset, 0.0f };
+			vkCmdPushConstants( cmd, vk.pipeline_layout_post_process,
+				VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( push ), push );
+			vkCmdDraw( cmd, 4, 1, 0, 0 );
+			vkCmdEndRendering( cmd );
+
+			vk_backdrop_barrier( cmd, vk.backdropBlur.image[i],
+				VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+				VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
+				VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT );
+		}
+
+		// Upsample chain: blur[N-1] -> ... -> blur[0].
+		for ( int i = (int)chain.levelCount - 2; i >= 0; --i ) {
+			const uint32_t dstW = vk.backdropBlur.width[i];
+			const uint32_t dstH = vk.backdropBlur.height[i];
+			const uint32_t srcW = vk.backdropBlur.width[i + 1];
+			const uint32_t srcH = vk.backdropBlur.height[i + 1];
+			VkDescriptorSet srcDesc = vk.backdropBlur.descriptor[i + 1];
+
+			vk_backdrop_barrier( cmd, vk.backdropBlur.image[i],
+				VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+				VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,
+				VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT );
+
+			vk_begin_color_pass( cmd, vk.backdropBlur.image_view[i], dstW, dstH, false );
+			VkViewport vp{ 0.0f, 0.0f, (float)dstW, (float)dstH, 0.0f, 1.0f };
+			VkRect2D sc{ { 0, 0 }, { dstW, dstH } };
+			vkCmdSetViewport( cmd, 0, 1, &vp );
+			vkCmdSetScissor( cmd, 0, 1, &sc );
+			vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.kawase_up_pipeline );
+			vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
+				vk.pipeline_layout_post_process, 0, 1, &srcDesc, 0, nullptr );
+			const float push[4] = { 1.0f / (float)MAX( 1u, srcW ), 1.0f / (float)MAX( 1u, srcH ), chain.offset, 0.0f };
+			vkCmdPushConstants( cmd, vk.pipeline_layout_post_process,
+				VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( push ), push );
+			vkCmdDraw( cmd, 4, 1, 0, 0 );
+			vkCmdEndRendering( cmd );
+
+			vk_backdrop_barrier( cmd, vk.backdropBlur.image[i],
+				VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+				VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
+				VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT );
+		}
+
+		vk.backdropBlur.captured = qtrue;
+		vk.backdropBlur.pass_count += chain.downsamplePasses + chain.upsamplePasses;
+		CL_RefPrintf( PRINT_DEVELOPER,
+			"UI-69: backdrop blur captured (%u level(s), %u pass(es), total=%u)\n",
+			chain.levelCount, chain.downsamplePasses + chain.upsamplePasses,
+			vk.backdropBlur.pass_count );
+	}
+
+	// Transition vk.color_image: SHADER_READ_ONLY_OPTIMAL -> COLOR_ATTACHMENT_OPTIMAL for composite.
+	vk_backdrop_barrier( cmd, vk.color_image,
+		VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+		VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,
+		VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+		VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT );
+
+	// Final full-res upsample composite: blur[0] -> vk.color_image (or msaa -> color_image).
+	vk_begin_scene_composite_pass( cmd );
+	vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.kawase_composite_pipeline );
+	vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
+		vk.pipeline_layout_post_process, 0, 1, &vk.backdropBlur.descriptor[0], 0, nullptr );
+	const float compPush[4] = {
+		1.0f / (float)MAX( 1u, vk.backdropBlur.width[0] ),
+		1.0f / (float)MAX( 1u, vk.backdropBlur.height[0] ),
+		chain.offset, 0.0f
+	};
+	vkCmdPushConstants( cmd, vk.pipeline_layout_post_process,
+		VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( compPush ), compPush );
+	vkCmdDraw( cmd, 4, 1, 0, 0 );
+	vkCmdEndRendering( cmd );
+
+	// Transition vk.color_image back to SHADER_READ_ONLY_OPTIMAL expected by vk_begin_post_blend_render_pass.
+	vk_backdrop_barrier( cmd, vk.color_image,
+		VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+		VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
+		VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT );
+
+	backEnd.doneOverbright = qtrue;
+	backEnd.doneTonemap = qtrue;
+
+	// Reopen 2D pass so RmlUi renders cleanly on top of the blurred freeze-frame.
+	vk_begin_post_blend_render_pass( SCENE_PASS_POST_DEPTH, qfalse );
+	vk_restore_state_after_post_process();
 }

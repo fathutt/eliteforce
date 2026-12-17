@@ -194,6 +194,38 @@ float					rml_cursorY;
 
 // How long a screen takes to arrive and to leave, in milliseconds.
 static cvar_t					*cl_rmlFade;
+// Whether in-game menus blur the frozen world backdrop (UI-69).
+static cvar_t					*r_menuBlur;
+
+// Explicit UI layer policy table (UI-69): one source of truth for z-order,
+// input capture, and backdrop blur eligibility across all RmlUi layers.
+typedef struct rmlLayerPolicy_s {
+	const char	*name;
+	const char	*zIndex;
+	qboolean	wantsKeys;
+	qboolean	wantsMouse;
+	qboolean	blursBackdrop;
+} rmlLayerPolicy_t;
+
+static const rmlLayerPolicy_t rml_layers[] = {
+	{ "hud",       RML_Z_HUD,       qfalse, qfalse, qfalse },
+	{ "select",    RML_Z_SELECT,    qfalse, qfalse, qfalse },
+	{ "subtitles", RML_Z_SUBTITLES, qfalse, qfalse, qfalse },
+	{ "menu",      RML_Z_MENU,      qtrue,  qtrue,  qtrue  },
+	{ "test",      RML_Z_TEST,      qfalse, qfalse, qfalse },
+	{ "inspector", RML_Z_INSPECTOR, qfalse, qfalse, qfalse },
+	{ "console",   RML_Z_CONSOLE,   qfalse, qtrue,  qfalse },
+};
+
+static const rmlLayerPolicy_t *CL_RmlLayerPolicy( const char *name )
+{
+	for ( size_t i = 0; i < ARRAY_LEN( rml_layers ); ++i ) {
+		if ( !strcmp( rml_layers[i].name, name ) ) {
+			return &rml_layers[i];
+		}
+	}
+	return nullptr;
+}
 
 static int CL_RmlFadeMs( void )
 {
@@ -301,6 +333,8 @@ void CL_RmlInit( void )
 	// is not a setting anybody wants.
 	cl_rmlFade = Cvar_Get( "cl_rmlFade", "120", CVAR_ARCHIVE,
 		"milliseconds a menu screen takes to fade in and out; 0 for none" );
+	r_menuBlur = Cvar_Get( "r_menuBlur", "1", CVAR_ARCHIVE,
+		"blur the frozen game world behind in-game menus (0 off, 1 on)" );
 
 	Cmd_AddCommand( "inspector_click", CL_RmlClick_f );
 	Cmd_AddCommand( "inspector_key", CL_RmlKey_f );
@@ -852,6 +886,7 @@ void CL_RmlRendererLost( void )
 	// rather than from the one the old device reported.
 	rml_spaceW = 0.0f;
 	rml_spaceH = 0.0f;
+	SCR_ResetBackdropFreeze();
 	UI_OptionClearRestart();
 }
 
@@ -921,10 +956,35 @@ void CL_RmlMouseMove( int dx, int dy )
 	rml_context->ProcessMouseMove( (int)rml_cursorX, (int)rml_cursorY, 0 );
 }
 
+// CL_RmlWantsBackdropBlur (UI-69)
+qboolean CL_RmlWantsBackdropBlur( void )
+{
+	const rmlLayerPolicy_t *menuPolicy = CL_RmlLayerPolicy( "menu" );
+
+	if ( !rml_active || !menuPolicy || !menuPolicy->blursBackdrop ) {
+		return qfalse;
+	}
+	if ( !r_menuBlur || !r_menuBlur->integer ) {
+		return qfalse;
+	}
+	if ( cls.state != CA_ACTIVE ) {
+		return qfalse;
+	}
+	const qboolean menuActive = ( ( cl_rmlMenu && cl_rmlMenu->string[0] )
+		|| rml_menu || rml_menu_closing ) ? qtrue : qfalse;
+	return menuActive;
+}
+
 // CL_RmlIsFullscreen
 qboolean CL_RmlIsFullscreen( void )
 {
 	if ( !rml_active || !rml_menu ) {
+		return qfalse;
+	}
+
+	// UI-69: when an in-game menu blurs the frozen world backdrop, the screen
+	// is translucent over the blur rather than an opaque fullscreen occluder.
+	if ( CL_RmlWantsBackdropBlur() ) {
 		return qfalse;
 	}
 
@@ -1397,12 +1457,33 @@ void CL_RmlFrame( void )
 		CL_RmlInspector();
 	}
 
+	const qboolean wantBlur = CL_RmlWantsBackdropBlur();
+
 	if ( wantMenu ) {
 		CL_RmlMenu();
 
 		if ( rml_menu && rml_menu_options ) {
 			CL_RmlUpdateOptions( rml_menu, UI_SET_SETTINGS, qtrue );
 		}
+	}
+
+	// UI-69: toggle translucent veil over the blurred freeze-frame and hide
+	// in-game HUD/select overlays cleanly while the pause backdrop is up.
+	if ( rml_menu ) {
+		rml_menu->SetClass( "backdrop-blur", wantBlur ? true : false );
+	}
+	if ( rml_menu_closing ) {
+		rml_menu_closing->SetClass( "backdrop-blur", wantBlur ? true : false );
+	}
+	if ( rml_hud ) {
+		if ( wantBlur && rml_hud->IsVisible() ) {
+			rml_hud->Hide();
+		} else if ( !wantBlur && wantHud && !rml_hud->IsVisible() ) {
+			rml_hud->Show();
+		}
+	}
+	if ( rml_select && wantBlur && rml_select->IsVisible() ) {
+		rml_select->Hide();
 	}
 
 	// LAST, so it is on top of everything else RmlUi has.
@@ -1679,6 +1760,7 @@ void CL_RmlReleaseTextures( void )
 void CL_RmlFrame( void ) {}
 qboolean CL_RmlWantsMouse( void ) { return qfalse; }
 qboolean CL_RmlIsFullscreen( void ) { return qfalse; }
+qboolean CL_RmlWantsBackdropBlur( void ) { return qfalse; }
 qboolean CL_RmlConsoleShown( void ) { return qfalse; }
 qboolean CL_ConsoleWantsMouse( void ) { return qfalse; }
 qboolean CL_RmlWantsKeys( void ) { return qfalse; }

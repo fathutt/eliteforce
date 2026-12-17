@@ -76,6 +76,14 @@ body[fullscreen="1"]
 	background-color: #060a10;
 }
 
+/* UI-69: semi-transparent veil over the blurred freeze-frame when pausing in-game.
+ * Specificity (0,2,1) beats per-document body { background-color: #060a10; } while
+ * leaving CA_DISCONNECTED menus opaque. */
+body[fullscreen="1"].backdrop-blur
+{
+	background-color: #060a1066;
+}
+
 /* Shared menu chrome (UI-70): every menu screen inherits these defaults and
  * overrides only what differs. */
 div#frame

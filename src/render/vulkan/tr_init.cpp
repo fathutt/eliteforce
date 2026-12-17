@@ -2319,6 +2319,7 @@ Q_EXPORT refexport_t* QDECL GetRefAPI( int apiVersion ) {
 	re.EndFrame                               = RE_EndFrame;
 
 	re.ProcessDissolve                        = RE_ProcessDissolve;
+	re.DrawBackdropBlur                       = RE_DrawBackdropBlur;
 	re.InitDissolve                           = RE_InitDissolve;
 
 

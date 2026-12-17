@@ -150,6 +150,7 @@ typedef struct {
 
 	qboolean (*ProcessDissolve)(void);
 	qboolean (*InitDissolve)(qboolean bForceCircularExtroWipe);
+	void	(*DrawBackdropBlur)( qboolean capture, float strength );
 
 
 	//misc stuff

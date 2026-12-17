@@ -973,6 +973,11 @@ df3_add_cxx_test(cl_binds_test         ASAN_NOWERROR CXX_STD 20
 	DEFINES ${_df3_test_arch_def} DF3_ENGINE
 )
 
+df3_add_cxx_test(backdrop_blur_test    ASAN CXX_STD 20
+	SOURCES backdrop_blur_test.cpp
+	INCLUDES "${CMAKE_SOURCE_DIR}/src"
+)
+
 add_custom_target(df3_unit_tests DEPENDS ${DF3_UNIT_TEST_TARGETS})
 
 # Optional legacy Boost.Test suite (kept if Boost is installed).

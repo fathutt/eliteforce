@@ -419,6 +419,7 @@ qboolean CL_CheckPendingCinematic(void);
 qboolean CL_IsRunningInGameCinematic(void);
 qboolean CL_InGameCinematicOnStandBy(void);
 void SCR_FillFrameMargins( void );
+void SCR_ResetBackdropFreeze( void );
 void SCR_DrawCinematic (void);
 void SCR_RunCinematic (void);
 void SCR_StopCinematic( qboolean bAllowRefusal = qfalse );

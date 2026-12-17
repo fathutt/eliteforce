@@ -275,6 +275,17 @@ const char *CL_ConnectMessage( void )
 	return scr_connectMessage;
 }
 
+static qboolean	scr_backdropFrozen = qfalse;
+static int		scr_backdropW = 0;
+static int		scr_backdropH = 0;
+
+void SCR_ResetBackdropFreeze( void )
+{
+	scr_backdropFrozen = qfalse;
+	scr_backdropW = 0;
+	scr_backdropH = 0;
+}
+
 void SCR_DrawScreenField( stereoFrame_t stereoFrame ) {
 
 	re.BeginFrame( stereoFrame );
@@ -286,6 +297,25 @@ void SCR_DrawScreenField( stereoFrame_t stereoFrame ) {
 	// the two were or-ed together; there is one interface now. See
 	// CL_RmlIsFullscreen.
 	const qboolean uiFullscreen = CL_RmlIsFullscreen();
+	const qboolean bVideo = (qboolean)( cls.state == CA_CINEMATIC
+		|| CL_IsRunningInGameCinematic() || CL_InGameCinematicOnStandBy() );
+	const qboolean wantBlur = ( cls.state == CA_ACTIVE && !bVideo && CL_RmlWantsBackdropBlur() )
+		? qtrue : qfalse;
+
+	if ( !wantBlur ) {
+		if ( scr_backdropFrozen ) {
+			scr_backdropFrozen = qfalse;
+			scr_backdropW = 0;
+			scr_backdropH = 0;
+			if ( re.DrawBackdropBlur ) {
+				re.DrawBackdropBlur( qfalse, 0.0f );
+			}
+		}
+	} else if ( scr_backdropFrozen
+		&& ( cls.glconfig.vidWidth != scr_backdropW || cls.glconfig.vidHeight != scr_backdropH ) ) {
+		// Resolution changed while paused: re-capture once at the new size.
+		scr_backdropFrozen = qfalse;
+	}
 
 	// if the menu is going to cover the entire screen, we
 	// don't need to render anything under it
@@ -327,6 +357,22 @@ void SCR_DrawScreenField( stereoFrame_t stereoFrame ) {
 			{
 				SCR_DrawCinematic();
 			}
+			else if ( wantBlur )
+			{
+				// UI-69: capture & Dual Kawase blur on the first pause frame, then
+				// composite the frozen blurred pyramid on subsequent frames with 0 3D draws.
+				if ( !scr_backdropFrozen ) {
+					CL_CGameRendering( stereoFrame );
+					if ( re.DrawBackdropBlur ) {
+						re.DrawBackdropBlur( qtrue, 1.0f );
+					}
+					scr_backdropFrozen = qtrue;
+					scr_backdropW = cls.glconfig.vidWidth;
+					scr_backdropH = cls.glconfig.vidHeight;
+				} else if ( re.DrawBackdropBlur ) {
+					re.DrawBackdropBlur( qfalse, 1.0f );
+				}
+			}
 			else
 			{
 				CL_CGameRendering( stereoFrame );
@@ -340,11 +386,8 @@ void SCR_DrawScreenField( stereoFrame_t stereoFrame ) {
 	// draw downloading progress bar
 
 	// Bars first, so the interface draws over them and the scene, when there is
-	// one, is not covered by them.
-	const qboolean bVideo = (qboolean)( cls.state == CA_CINEMATIC
-		|| CL_IsRunningInGameCinematic() || CL_InGameCinematicOnStandBy() );
-
-	if ( uiFullscreen || cls.state < CA_ACTIVE || bVideo ) {
+	// one, is not covered by them. Blurred freeze-frame stays full-bleed (UI-69).
+	if ( ( uiFullscreen || cls.state < CA_ACTIVE || bVideo ) && !wantBlur ) {
 		SCR_FillFrameMargins();
 	}
 

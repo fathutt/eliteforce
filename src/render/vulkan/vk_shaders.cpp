@@ -170,6 +170,8 @@ static bool vk_load_all_shader_modules( const ShaderPak &pak, bool fatalOnError 
 	LOAD_NAMED( vk.shaders.godrays_march_fs, godrays_march_frag_spv, "godrays raymarch fragment module" );
 	LOAD_NAMED( vk.shaders.godrays_blur_fs, godrays_blur_frag_spv, "godrays bilateral blur fragment module" );
 	LOAD_NAMED( vk.shaders.godrays_apply_fs, godrays_apply_frag_spv, "godrays composite fragment module" );
+	LOAD_NAMED( vk.shaders.kawase_down_fs, kawase_down_frag_spv, "Dual Kawase downsample fragment module" );
+	LOAD_NAMED( vk.shaders.kawase_up_fs, kawase_up_frag_spv, "Dual Kawase upsample fragment module" );
 
 	LOAD_NAMED( vk.shaders.gamma_fs, gamma_frag_spv, "gamma post-processing fragment module" );
 	LOAD_NAMED( vk.shaders.tonemap_fs, tonemap_frag_spv, nullptr );
@@ -285,6 +287,8 @@ static void vk_destroy_shader_module_set( VkShaderSet &set )
 	destroy_if_valid( set.godrays_march_fs );
 	destroy_if_valid( set.godrays_blur_fs );
 	destroy_if_valid( set.godrays_apply_fs );
+	destroy_if_valid( set.kawase_down_fs );
+	destroy_if_valid( set.kawase_up_fs );
 	destroy_if_valid( set.gamma_vs );
 	destroy_if_valid( set.gamma_fs );
 	destroy_if_valid( set.tonemap_fs );

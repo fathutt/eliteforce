@@ -163,6 +163,7 @@ constexpr VkAccessFlags2 VK_ISLAND_SRC_ACCESS =
 // name rather than guessed at.
 #define MAX_ATTACHMENTS_IN_POOL			( \
 	VK_NUM_BLOOM_MIPS +				/* bloom: 5-mip CoD:AW downsample/upsample pyramid (FX-08) */ \
+	5 +									/* backdrop blur: 5-mip Dual Kawase pyramid (UI-69) */ \
 	2 +									/* dof: half-res CoC and disc bokeh buffers (FX-03) */ \
 	2 +									/* smaa: edges and blend weights buffers (FX-06) */ \
 	2 +									/* godrays: half-res raymarch and bilateral blur (VOL-27) */ \
@@ -862,6 +863,18 @@ typedef struct {
 	} godrays;
 	qboolean		godraysActive;
 
+	// UI-69: Dual Kawase menu backdrop blur + freeze-frame pyramid (RGBA8, max 5 mips).
+	struct {
+		VkImage			image[5];
+		VkImageView		image_view[5];
+		VkDescriptorSet	descriptor[5];
+		uint32_t		width[5];
+		uint32_t		height[5];
+		uint32_t		level_count;
+		qboolean		captured;
+		uint32_t		pass_count;
+	} backdropBlur;
+
 #ifdef VK_PBR_BRDFLUT
 	VkImage			brdflut_image;
 	VkImageView		brdflut_image_view;
@@ -1137,6 +1150,9 @@ typedef struct {
 	VkPipeline godrays_march_pipeline;
 	VkPipeline godrays_blur_pipeline;
 	VkPipeline godrays_apply_pipeline;
+	VkPipeline kawase_down_pipeline;
+	VkPipeline kawase_up_pipeline;
+	VkPipeline kawase_composite_pipeline;
 	VkPipeline capture_pipeline;
 #ifdef VK_PBR_BRDFLUT
 	VkPipeline brdflut_pipeline;
@@ -1259,6 +1275,8 @@ typedef struct {
 		VkShaderModule godrays_march_fs;	// VOL-27: half-res sun godrays raymarch
 		VkShaderModule godrays_blur_fs;		// VOL-27: half-res depth bilateral blur
 		VkShaderModule godrays_apply_fs;	// VOL-27: full-res additive composite
+		VkShaderModule kawase_down_fs;		// UI-69: Dual Kawase 5-tap downsample
+		VkShaderModule kawase_up_fs;		// UI-69: Dual Kawase 8-tap upsample
 		VkShaderModule liquid_vs;
 		VkShaderModule liquid_fs;
 	} shaders;
@@ -1763,6 +1781,7 @@ void		vk_begin_post_blend_render_pass( vkScenePassId_t pass, qboolean clearValue
 // unified post-process render graph (RG-28: DoF + bloom + HDR stats + tonemap)
 void		vk_begin_shadow_render_pass( void );
 qboolean	vk_run_post_process( qboolean reopenFor2D );
+void		vk_run_backdrop_blur( qboolean capture, float strength );
 void		vk_shadowmap_debug( void );
 uint32_t	vk_shadow_debug_side( void );
 uint32_t	vk_shadow_debug_width( void );

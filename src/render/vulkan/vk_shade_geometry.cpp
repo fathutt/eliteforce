@@ -876,6 +876,27 @@ void vk_update_attachment_descriptors( void ) {
 			info.sampler = vk_find_sampler( &sd );
 		}
 
+		// UI-69: backdrop blur pyramid descriptors (linear clamp-to-edge sampler).
+		if ( vk.backdropBlur.level_count > 0 )
+		{
+			Vk_Sampler_Def lin = sd;
+			lin.gl_mag_filter = lin.gl_min_filter = GL_LINEAR;
+			lin.address_mode = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+			lin.max_lod_1_0 = qfalse;
+			lin.noAnisotropy = qtrue;
+			info.sampler = vk_find_sampler( &lin );
+
+			for ( uint32_t bi = 0; bi < vk.backdropBlur.level_count; bi++ ) {
+				if ( vk.backdropBlur.image_view[bi] != VK_NULL_HANDLE ) {
+					info.imageView = vk.backdropBlur.image_view[bi];
+					desc.dstSet = vk.backdropBlur.descriptor[bi];
+					vkUpdateDescriptorSets( vk.device, 1, &desc, 0, nullptr );
+				}
+			}
+
+			info.sampler = vk_find_sampler( &sd );
+		}
+
 		// godrays (VOL-27): linear sampler for half-res bilateral blur & upsample.
 		if ( vk.godraysActive && vk.godrays.raw_image_view != VK_NULL_HANDLE && vk.godrays.blur_image_view != VK_NULL_HANDLE )
 		{
@@ -1099,6 +1120,10 @@ void vk_init_descriptors( void ) {
 		// spelled out about dynamic glow directly below.
 		for ( i = 0; i < ARRAY_LEN( vk.bloom_image_descriptor ); i++ )
 			VK_CHECK( vkAllocateDescriptorSets( vk.device, &alloc, &vk.bloom_image_descriptor[i] ) );
+
+		// UI-69: Dual Kawase backdrop blur mip descriptors.
+		for ( i = 0; i < ARRAY_LEN( vk.backdropBlur.descriptor ); i++ )
+			VK_CHECK( vkAllocateDescriptorSets( vk.device, &alloc, &vk.backdropBlur.descriptor[i] ) );
 
 		alloc.descriptorSetCount = 1;
 		VK_CHECK( vkAllocateDescriptorSets( vk.device, &alloc, &vk.screenMap.color_descriptor ) ); // screenmap

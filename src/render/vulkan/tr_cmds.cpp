@@ -381,6 +381,23 @@ void RE_Scissor( float x, float y, float w, float h ) {
 	cmd->h = h;
 }
 
+void RE_DrawBackdropBlur( qboolean capture, float strength ) {
+	backdropBlurCommand_t	*cmd;
+
+	if ( !tr.registered ) {
+		return;
+	}
+
+	cmd = (backdropBlurCommand_t *)R_GetCommandBuffer( sizeof( *cmd ) );
+	if ( !cmd ) {
+		return;
+	}
+
+	cmd->commandId = RC_BACKDROP_BLUR;
+	cmd->capture = capture;
+	cmd->strength = strength;
+}
+
 /*
 =============
 RE_RotatePic

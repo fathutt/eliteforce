@@ -6274,6 +6274,12 @@ static void FixRenderCommandList( int newShader ) {
 				curCmd = (const void*)(dv_cmd + 1);
 				break;
 			}
+			case RC_BACKDROP_BLUR:
+			{
+				const backdropBlurCommand_t* bb_cmd = (const backdropBlurCommand_t*)curCmd;
+				curCmd = (const void*)(bb_cmd + 1);
+				break;
+			}
 			case RC_ROTATE_PIC:
 			{
 				const rotatePicCommand_t* sp_cmd = (const rotatePicCommand_t*)curCmd;

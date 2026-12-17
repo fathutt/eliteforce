@@ -94,6 +94,8 @@ qboolean CL_RmlConnect( void );
 // Whether the screen that is up covers the window, so the world behind it need
 // not be drawn. The DOCUMENT says, with fullscreen="1" on its body.
 qboolean CL_RmlIsFullscreen( void );
+// Whether the active in-game menu layer wants a blurred freeze-frame backdrop (UI-69).
+qboolean CL_RmlWantsBackdropBlur( void );
 void CL_RmlConnectDone( void );
 
 // Level loading screen (UI-101, replaces cg_info.cpp).

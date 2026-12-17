@@ -2221,6 +2221,13 @@ void RB_ExecuteRenderCommands( const void *data ) {
 		case RC_CLEARCOLOR:
 			data = RB_ClearColor(data);
 			break;
+		case RC_BACKDROP_BLUR:
+		{
+			const backdropBlurCommand_t *blurCmd = (const backdropBlurCommand_t *)data;
+			vk_run_backdrop_blur( blurCmd->capture, blurCmd->strength );
+			data = (const void *)( blurCmd + 1 );
+			break;
+		}
 		case RC_END_OF_LIST:
 		default:
 			// stop rendering

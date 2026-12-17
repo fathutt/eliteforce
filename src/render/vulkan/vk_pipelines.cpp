@@ -1441,6 +1441,7 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
     VkSampleCountFlagBits samples;
     const char *pipeline_name;
     qboolean blend;
+    qboolean dynamic_vp = qfalse;
 
     // A THIRD BLEND MODE, and the only one of the three that is a product.
     qboolean multiply;
@@ -1707,6 +1708,35 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
             pipeline_name = "godrays apply pipeline";
             blend = qtrue;
             break;
+        case 26: // UI-69: Dual Kawase 5-tap downsample (dynamic viewport per mip)
+            pipeline = &vk.kawase_down_pipeline;
+            fs_module = vk.shaders.kawase_down_fs;
+            dynamic_format = VK_FORMAT_R8G8B8A8_UNORM;
+            layout = vk.pipeline_layout_post_process;
+            samples = VK_SAMPLE_COUNT_1_BIT;
+            pipeline_name = "kawase downsample pipeline";
+            blend = qfalse;
+            dynamic_vp = qtrue;
+            break;
+        case 27: // UI-69: Dual Kawase 8-tap upsample (dynamic viewport per mip)
+            pipeline = &vk.kawase_up_pipeline;
+            fs_module = vk.shaders.kawase_up_fs;
+            dynamic_format = VK_FORMAT_R8G8B8A8_UNORM;
+            layout = vk.pipeline_layout_post_process;
+            samples = VK_SAMPLE_COUNT_1_BIT;
+            pipeline_name = "kawase upsample pipeline";
+            blend = qfalse;
+            dynamic_vp = qtrue;
+            break;
+        case 28: // UI-69: Dual Kawase final upsample composite onto scene color
+            pipeline = &vk.kawase_composite_pipeline;
+            fs_module = vk.shaders.kawase_up_fs;
+            dynamic_scene = qtrue;
+            layout = vk.pipeline_layout_post_process;
+            samples = (VkSampleCountFlagBits)vkSamples;
+            pipeline_name = "kawase composite pipeline";
+            blend = qfalse;
+            break;
         case 6: // depth resolve
             pipeline = &vk.depth_resolve_pipeline;
             // The one shader in the renderer that knows whether multisampling
@@ -1952,8 +1982,14 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
     create_info.pMultisampleState = &multisample_state;
     create_info.pDepthStencilState = (program_index == 2) ? &depth_stencil_state : nullptr;
     create_info.pDepthStencilState = &depth_stencil_state;
+    VkDynamicState dyn_states[2] = { VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR };
+    VkPipelineDynamicStateCreateInfo dyn_state_info{};
+    dyn_state_info.sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO;
+    dyn_state_info.dynamicStateCount = 2;
+    dyn_state_info.pDynamicStates = dyn_states;
+
     create_info.pColorBlendState = &blend_state;
-    create_info.pDynamicState = nullptr;
+    create_info.pDynamicState = dynamic_vp ? &dyn_state_info : nullptr;
     create_info.layout = layout;
     create_info.renderPass = VK_NULL_HANDLE;
 
@@ -2900,6 +2936,11 @@ void vk_update_post_process_pipelines( void )
         vk_create_post_process_pipeline( 24, vk.godrays.width, vk.godrays.height );
         vk_create_post_process_pipeline( 25, glConfig.vidWidth, glConfig.vidHeight );
     }
+    if ( vk.backdropBlur.level_count > 0 ) {
+        vk_create_post_process_pipeline( 26, vk.backdropBlur.width[0], vk.backdropBlur.height[0] );
+        vk_create_post_process_pipeline( 27, vk.backdropBlur.width[0], vk.backdropBlur.height[0] );
+        vk_create_post_process_pipeline( 28, glConfig.vidWidth, glConfig.vidHeight );
+    }
 
     if ( vk.aoActive ) {
         vk_create_post_process_pipeline( 10, glConfig.vidWidth, glConfig.vidHeight );
@@ -3020,6 +3061,18 @@ void vk_destroy_pipelines( qboolean reset )
     if ( vk.godrays_apply_pipeline != VK_NULL_HANDLE ) {
         vkDestroyPipeline( vk.device, vk.godrays_apply_pipeline, nullptr );
         vk.godrays_apply_pipeline = VK_NULL_HANDLE;
+    }
+    if ( vk.kawase_down_pipeline != VK_NULL_HANDLE ) {
+        vkDestroyPipeline( vk.device, vk.kawase_down_pipeline, nullptr );
+        vk.kawase_down_pipeline = VK_NULL_HANDLE;
+    }
+    if ( vk.kawase_up_pipeline != VK_NULL_HANDLE ) {
+        vkDestroyPipeline( vk.device, vk.kawase_up_pipeline, nullptr );
+        vk.kawase_up_pipeline = VK_NULL_HANDLE;
+    }
+    if ( vk.kawase_composite_pipeline != VK_NULL_HANDLE ) {
+        vkDestroyPipeline( vk.device, vk.kawase_composite_pipeline, nullptr );
+        vk.kawase_composite_pipeline = VK_NULL_HANDLE;
     }
 
     if ( vk.ao_pipeline != VK_NULL_HANDLE ) {
