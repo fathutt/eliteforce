@@ -301,6 +301,7 @@ struct dfoRenderModel_t
 	std::shared_ptr<const dfo_rt::DfoModel> model;
 	std::vector<shader_t*> materials;
 	std::shared_ptr<const dfo_anim::Clip> embeddedClip;
+	std::vector<dfo_anim::Mat3x4> restSkinMatrices;
 	std::string skeletonPath; // canonical "models/players/_humanoid/_humanoid" for G2API_GetGLAName
 	vec3_t bounds[2] = { { -16, -16, -16 }, { 16, 16, 16 } };
 	bool isSkeletonOnly = false;
@@ -1368,6 +1369,94 @@ model_t* R_GetModelByHandle(qhandle_t index)
 	return tr.models[index];
 }
 
+// Load accompanying <stem>.clip.dfo, precompute rest-pose skin matrices, and
+// compute accurate bounds (for skin=1 models, vertices are in model space and
+// must be evaluated in rest pose rather than rotated by mesh.node).
+static void InitDfoClipRestPoseAndBounds(dfoRenderModel_t* dst, const std::string& resolvedPath)
+{
+	dst->embeddedClip.reset();
+	dst->restSkinMatrices.clear();
+
+	const std::string clipPath = StripExtension(resolvedPath) + ".clip.dfo";
+	std::vector<uint8_t> clipBytes;
+	if (ReadFileToVector(clipPath, clipBytes))
+	{
+		dfo_anim::Clip clip;
+		std::vector<std::string> cw;
+		std::string cerr;
+		if (dfo_anim::Clip::FromBytes(clipBytes.data(), clipBytes.size(), clip, cw, cerr, clipPath.c_str()))
+			dst->embeddedClip = std::make_shared<const dfo_anim::Clip>(std::move(clip));
+	}
+
+	VectorCopy(dst->model->dfo.boundsMin, dst->bounds[0]);
+	VectorCopy(dst->model->dfo.boundsMax, dst->bounds[1]);
+
+	if (!dst->model->ext.skin.Empty() && dst->model->skeleton.BoneCount() > 0)
+	{
+		std::vector<dfo_anim::BonePose> local;
+		std::vector<dfo_anim::Mat3x4> world;
+		dfo_anim::FillRestPose(dst->model->skeleton, local);
+		dfo_anim::ComputeWorldMatrices(dst->model->skeleton, local, world);
+		dfo_anim::ComputeSkinMatrices(dst->model->skeleton, world, dst->restSkinMatrices);
+
+		if (!dst->model->dfo.geosets.empty() && !dst->restSkinMatrices.empty())
+		{
+			vec3_t bmin = { 1e9f, 1e9f, 1e9f };
+			vec3_t bmax = { -1e9f, -1e9f, -1e9f };
+			bool anyVert = false;
+			const auto& gs = dst->model->dfo.geosets[0];
+			const auto* skinGs = (!dst->model->ext.skin.geosets.empty()) ? &dst->model->ext.skin.geosets[0] : nullptr;
+			for (size_t mIdx = 0; mIdx < gs.size(); ++mIdx)
+			{
+				const Df2DfoMesh& me = gs[mIdx];
+				const size_t nv = me.VertexCount();
+				const dfo_df3::MeshSkin* sk = (skinGs && mIdx < skinGs->size()) ? &(*skinGs)[mIdx] : nullptr;
+				const uint8_t wc = (sk && sk->weightCount > 0) ? sk->weightCount : 0;
+				for (size_t v = 0; v < nv; ++v)
+				{
+					const float* p = &me.positions[v * 3];
+					float sp[3] = { p[0], p[1], p[2] };
+					if (wc > 0)
+					{
+						float acc[3] = { 0.0f, 0.0f, 0.0f };
+						float wSum = 0.0f;
+						for (uint8_t k = 0; k < wc; ++k)
+						{
+							const uint16_t bi = sk->joints[v * wc + k];
+							const float w = sk->weights[v * wc + k];
+							if (w <= 0.0f || bi >= dst->restSkinMatrices.size())
+								continue;
+							float tp[3];
+							TransformPoint(dst->restSkinMatrices[bi], p, tp);
+							acc[0] += tp[0] * w;
+							acc[1] += tp[1] * w;
+							acc[2] += tp[2] * w;
+							wSum += w;
+						}
+						if (wSum > 1e-6f)
+						{
+							sp[0] = acc[0] / wSum;
+							sp[1] = acc[1] / wSum;
+							sp[2] = acc[2] / wSum;
+						}
+					}
+					for (int a = 0; a < 3; ++a)
+					{
+						if (sp[a] < bmin[a]) bmin[a] = sp[a];
+						if (sp[a] > bmax[a]) bmax[a] = sp[a];
+					}
+					anyVert = true;
+				}
+			}
+			if (anyVert)
+			{
+				VectorCopy(bmin, dst->bounds[0]);
+				VectorCopy(bmax, dst->bounds[1]);
+			}
+		}
+	}
+}
+
 qhandle_t RE_RegisterModel(const char* name)
 {
 	if (!name || !name[0])
@@ -1476,20 +1565,7 @@ qhandle_t RE_RegisterModel(const char* name)
 	ResolveModelShaders(rm.get());
 	EnsureDfoGpuBuffers(rm.get());
 
-	// Check for an accompanying embedded MD3 clip (<stem>.clip.dfo).
-	const std::string clipPath = StripExtension(resolved) + ".clip.dfo";
-	std::vector<uint8_t> clipBytes;
-	if (ReadFileToVector(clipPath, clipBytes))
-	{
-		dfo_anim::Clip clip;
-		std::vector<std::string> cw;
-		std::string cerr;
-		if (dfo_anim::Clip::FromBytes(clipBytes.data(), clipBytes.size(), clip, cw, cerr, clipPath.c_str()))
-			rm->embeddedClip = std::make_shared<const dfo_anim::Clip>(std::move(clip));
-	}
-
-	VectorCopy(dfoModel->dfo.boundsMin, rm->bounds[0]);
-	VectorCopy(dfoModel->dfo.boundsMax, rm->bounds[1]);
+	InitDfoClipRestPoseAndBounds(rm.get(), resolved);
 
 	Q_strncpyz(mod->name, name, sizeof(mod->name));
 	mod->type = MOD_DFO;
@@ -1572,8 +1648,7 @@ qboolean RE_ReloadModelByPath(const char* vfsPath)
 		ResolveModelShaders(rm);
 		InvalidateDfoGpuBuffers(rm);
 		EnsureDfoGpuBuffers(rm);
-		VectorCopy(dfoModel->dfo.boundsMin, rm->bounds[0]);
-		VectorCopy(dfoModel->dfo.boundsMax, rm->bounds[1]);
+		InitDfoClipRestPoseAndBounds(rm, vfsPath);
 		tr.models[h]->dataSize = static_cast<int>(bytes.size());
 		tr.models[h]->numLods = static_cast<int>(dfoModel->dfo.geosets.size());
 		++reloaded;
@@ -1915,6 +1990,13 @@ void R_AddDfoSurfaces(trRefEntity_t* ent, int entityNum)
 			rigidTransform = world[0];
 			rigidTransformPtr = &rigidTransform;
 		}
+	}
+	else if (!rm->restSkinMatrices.empty())
+	{
+		FramePoseEntry entry;
+		entry.skinMatrices = rm->restSkinMatrices;
+		skinPoseIndex = (int)gFramePoses.size();
+		gFramePoses.push_back(std::move(entry));
 	}
 
 	const int cubemapIndex = ( r_cubeMapping && r_cubeMapping->integer && tr.numCubemaps )

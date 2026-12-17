@@ -667,13 +667,13 @@ static void Svcmd_Secrets_f(void)
 // PADAWAN - g_spskill 0 + cg_crosshairForceHint 1 + handicap 100
 // JEDI - g_spskill 1 + cg_crosshairForceHint 1 + handicap 100
 // JEDI KNIGHT - g_spskill 2 + cg_crosshairForceHint 0 + handicap 100
-// JEDI MASTER - g_spskill 2 + cg_crosshairForceHint 0 + handicap 50
 
 extern cvar_t *g_spskill;
 static void Svcmd_Difficulty_f(void)
 {
 	if(gi.argc() == 1)
 	{
+		G_ClampSpSkill();
 		if(g_spskill->integer == 0)
 		{
 			gi.Printf( S_COLOR_GREEN "Current Difficulty: Padawan" S_COLOR_WHITE "\n" );
@@ -689,10 +689,6 @@ static void Svcmd_Difficulty_f(void)
 			if(handicap == 100 && crosshairHint == 0)
 			{
 				gi.Printf( S_COLOR_GREEN "Current Difficulty: Jedi Knight" S_COLOR_WHITE "\n" );
-			}
-			else if(handicap == 50 && crosshairHint == 0)
-			{
-				gi.Printf( S_COLOR_GREEN "Current Difficulty: Jedi Master" S_COLOR_WHITE "\n" );
 			}
 			else
 			{

@@ -628,6 +628,20 @@ qboolean G_IsOutcastGame( void ) {
 	return s_gameIsOutcast;
 }
 
+// NPC-04: valid difficulty range is [0, 2] (Padawan, Jedi, Jedi Knight).
+void G_ClampSpSkill( void ) {
+	if ( !g_spskill ) {
+		return;
+	}
+	if ( g_spskill->integer < 0 || g_spskill->integer > 2 ) {
+		const int raw = g_spskill->integer;
+		const int clamped = ( raw < 0 ) ? 0 : 2;
+		gi.Printf( S_COLOR_YELLOW "WARNING: g_spskill=%d is outside [0, 2]; clamping to %d\n", raw, clamped );
+		gi.cvar_set( "g_spskill", va( "%d", clamped ) );
+	}
+	g_spskill->modified = qfalse;
+}
+
 /*
 ============
 G_InitCvars
@@ -662,6 +676,7 @@ void G_InitCvars( void ) {
 		"world gravity in units per second squared" );
 	g_spskill = gi.cvar ("g_spskill", "0", CVAR_ARCHIVE | CVAR_SAVEGAME|CVAR_NORESTART,
 		"difficulty: 0 easy, 1 medium, 2 hard - it drives NPC aim, reaction and force use" );
+	G_ClampSpSkill();
 	g_knockback = gi.cvar( "g_knockback", "1000", CVAR_CHEAT , 
 		"how hard damage throws whatever it hits" );
 	g_dismemberment = gi.cvar ( "g_dismemberment", "3", CVAR_ARCHIVE , nullptr );//0 = none, 1 = arms and hands, 2 = legs, 3 = waist and head
@@ -2072,6 +2087,10 @@ void G_RunFrame( int64_t levelTime ) {
 	level.framenum++;
 	level.previousTime = level.time;
 	level.time = levelTime;
+
+	if ( g_spskill && ( g_spskill->modified || g_spskill->integer < 0 || g_spskill->integer > 2 ) ) {
+		G_ClampSpSkill();
+	}
 
 	// THE PLAYER FOLLOWS THE APPEARANCE SETTINGS WHILE THE GAME IS RUNNING.
 	G_RunFrameGamePre();

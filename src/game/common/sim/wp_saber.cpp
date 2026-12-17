@@ -1403,8 +1403,8 @@ qboolean WP_SaberApplyDamage( gentity_t *ent, float baseDamage, int baseDFlags,
 										totalDmg[i] = maxDmg;
 									}
 								}
-								else if ( g_spskill->integer < 3 ) //was < 2
-								{//player hit by any enemy //on easy or medium?
+								else
+								{//player hit by any enemy (g_spskill is clamped to [0, 2])
 									int maxDmg = ((g_spskill->integer+1)*10)+20;
 									if ( totalDmg[i] > maxDmg )
 									{

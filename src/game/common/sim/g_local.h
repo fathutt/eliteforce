@@ -602,6 +602,7 @@ void G_SetOrigin( gentity_t *ent, const vec3_t origin );
 void G_SetAngles( gentity_t *ent, const vec3_t angles );
 
 void	G_DebugLine(vec3_t A, vec3_t B, int64_t duration, int color, qboolean deleteornot);
+void	G_ClampSpSkill( void );
 
 //
 // g_combat.c

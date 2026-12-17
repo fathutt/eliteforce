@@ -4586,6 +4586,11 @@ static void CL_RmlDrawCursor( void )
 		return;
 	}
 
+	// CIN-09: never draw the RmlUi cursor over a playing video or in-game video cinematic.
+	if ( cls.state == CA_CINEMATIC || CL_IsRunningInGameCinematic() || CL_InGameCinematicOnStandBy() ) {
+		return;
+	}
+
 	sprite = CL_RmlIconSprite( "cursor" );
 
 	// REGISTERED EVERY FRAME, not once, and the cache this replaces was a real

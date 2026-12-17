@@ -1,10 +1,11 @@
 ---
 id: "CIN-09"
 title: "Скрывать курсор RmlUi на время проигрывания видеороликов"
-status: pending
+status: completed
 effort: xs
 tags: ["cin", "кадр"]
 phase: "m07-physics-play"
+completed_at: 2026-12-17
 ---
 
 ## Задача
@@ -20,3 +21,4 @@ phase: "m07-physics-play"
 - СВЕРКА 27.08 по дереву cd9d076: ПРОТУХЛА. Развилка «какой из двух курсоров» отпала: курсор в движке остался один, RmlUi, а вся часть про ui_main.cpp:538, check_layering и новую запись cgi_UI_Cursor_Show в syscall-таблице ссылается на удалённый код. Полноэкранный ролик теперь сам закрывает документ (и вместе с ним курсор), так что открытым остаётся только случай ролика/катсцены внутри уровня при открытом документе. ДОКАЗАТЕЛЬСТВО: файла code/ui/ui_main.cpp нет — каталог code/ui удалён (f7feb46), то есть курсора №1 из заметки не существует; code/client/cl_cin.cpp:1543-1548 "// A video that replaces the game replaces whatever screen was up. The document is named by a cvar, so putting it away is clearing the name. if (cls.uiStarted) { Cvar_Set( \"cl_rmlMenu\", \"\" ); }"; :1557-1564 "Two lines stood here and hid the OLD interface's cursor ... The cursor belongs to the document now and is drawn only while there is one."; CL_RmlDrawCursor (cl_rml.cpp:4971) по-прежнему рисует только при CL_RmlWantsMouse() и катсцену не проверяет.
 - РЕВЬЮ 23.09, ПРИНЯТО ВЛАДЕЛЬЦЕМ 24.09: вердикт «актуальна», уверенность средняя. ОСНОВАНИЕ: Разведка 23.08 и сверка 27.08 сузили задачу до одного случая (ролик/катсцена внутри уровня при открытом документе RmlUi), CL_RmlDrawCursor катсцену не проверяет; коммит 9023af7a — только разведка.
 - 08.12 (СЛОВО ВЛАДЕЛЬЦА 08.12 (ревью S/XS-задач): «фиксим»): сжато до XS.
+- 17.12: CL_RmlDrawCursor (src/ui/rml/cl_rml.cpp) скрывает курсор при cls.state==CA_CINEMATIC || CL_IsRunningInGameCinematic() || CL_InGameCinematicOnStandBy(). Проверено san + ctest 119/119 + check_layering.
