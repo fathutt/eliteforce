@@ -1105,6 +1105,7 @@ void CG_RegisterClientRenderInfo(clientInfo_t *ci, renderInfo_t *ri)
 //	and any shader, model, or sound
 //	files an effect may use.
 //-------------------------------------
+extern void CG_ResetClientRagdolls( void );
 #include "cgame/cg_physics_debris.h"
 extern void	cgi_R_WorldEffectCommand( const char *command );
 
@@ -2067,6 +2068,7 @@ void CG_Shutdown( void )
 	in_camera = false;
 	CG_ClearSaberTrails();
 	CG_PhysicsDebris_Shutdown();
+	CG_ResetClientRagdolls();
 	FX_Free();
 }
 

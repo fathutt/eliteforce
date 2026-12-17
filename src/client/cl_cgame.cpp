@@ -29,6 +29,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "client_ui.h"
 
 #include "client.h"
+#include "cl_ragdoll.h"
 #include "ui/rml/cl_rml.h"
 #include "vmachine.h"
 #include "core/stringed_ingame.h"
@@ -384,6 +385,9 @@ void CL_CM_LoadMap( const char *mapname, qboolean subBSP ) {
 	int		checksum;
 
 	CM_LoadMap( mapname, qtrue, &checksum, subBSP );
+	if ( !subBSP ) {
+		CL_Ragdoll_SetMap( mapname );
+	}
 }
 
 /*
@@ -393,6 +397,7 @@ CL_ShutdonwCGame
 ====================
 */
 void CL_ShutdownCGame( void ) {
+	CL_Ragdoll_Clear();
 	cls.cgameStarted = qfalse;
 
 	if ( !cgvm.entryPoint) {

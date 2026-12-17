@@ -69,7 +69,7 @@ ALLOWED: dict[str, set[str]] = {
     "dffx": {"asset"},
     "physics": {"asset"},
     "core": {"platform", "asset"},
-    "engine": {"core", "platform", "api", "asset"},
+    "engine": {"core", "platform", "api", "asset", "physics"},
     "api": {"core", "engine", "platform", "asset"},
     "render": {"core", "engine", "platform", "api", "asset", "dffx"},
     "game": {"render", "core", "engine", "platform", "api", "asset", "dffx", "physics"},

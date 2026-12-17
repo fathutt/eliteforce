@@ -1,0 +1,568 @@
+// PHY-04: Client-side cosmetic JoltPhysics humanoid ragdoll on dfo_anim::Skeleton.
+
+#include "physics/ragdoll_system.h"
+#include "physics/physics_world_internal.h"
+
+#include <Jolt/Physics/Collision/Shape/CapsuleShape.h>
+#include <Jolt/Physics/Constraints/SwingTwistConstraint.h>
+#include <Jolt/Physics/Ragdoll/Ragdoll.h>
+#include <Jolt/Skeleton/Skeleton.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+
+namespace df3::physics {
+
+namespace {
+
+constexpr float kPi = 3.14159265358979323846f;
+constexpr float kDegToRad = kPi / 180.0f;
+
+// Canonical 11-limb humanoid ragdoll topology (Mixamo primary, Raven legacy fallback).
+struct LimbTemplate {
+	const char* primaryName;
+	const char* altName;
+	const char* childHintPrimary;
+	const char* childHintAlt;
+	int parentLimb; // -1 for root pelvis
+	float radiusUnits;
+	float defaultLenUnits;
+	float massKg;
+	float normalHalfConeDeg;
+	float planeHalfConeDeg;
+	float twistDeg;
+};
+
+constexpr int kNumLimbs = 11;
+constexpr LimbTemplate kLimbs[kNumLimbs] = {
+	// 0: Root pelvis
+	{ "Hips",         "pelvis",     "Spine2",        "thoracic", -1, 5.5f, 10.0f, 18.0f,  0.0f,  0.0f,  0.0f },
+	// 1: Chest / upper torso
+	{ "Spine2",       "thoracic",   "Head",          "cranium",   0, 6.2f, 14.0f, 22.0f, 26.0f, 24.0f, 22.0f },
+	// 2: Head
+	{ "Head",         "cranium",    nullptr,         nullptr,     1, 4.6f,  7.5f,  5.5f, 34.0f, 28.0f, 40.0f },
+	// 3: Left upper arm
+	{ "LeftArm",      "lhumerus",   "LeftForeArm",   "lradius",   1, 3.0f, 11.0f,  4.0f, 65.0f, 55.0f, 38.0f },
+	// 4: Left forearm
+	{ "LeftForeArm",  "lradius",    "LeftHand",      "lhand",     3, 2.5f, 10.0f,  2.8f,  6.0f, 62.0f, 14.0f },
+	// 5: Right upper arm
+	{ "RightArm",     "rhumerus",   "RightForeArm",  "rradius",   1, 3.0f, 11.0f,  4.0f, 65.0f, 55.0f, 38.0f },
+	// 6: Right forearm
+	{ "RightForeArm", "rradius",    "RightHand",     "rhand",     5, 2.5f, 10.0f,  2.8f,  6.0f, 62.0f, 14.0f },
+	// 7: Left thigh
+	{ "LeftUpLeg",    "lfemuryz",   "LeftLeg",       "ltibia",    0, 4.0f, 15.0f,  9.0f, 52.0f, 38.0f, 22.0f },
+	// 8: Left shin
+	{ "LeftLeg",      "ltibia",     "LeftFoot",      "ltalus",    7, 3.2f, 15.0f,  5.5f,  6.0f, 62.0f, 10.0f },
+	// 9: Right thigh
+	{ "RightUpLeg",   "rfemuryz",   "RightLeg",      "rtibia",    0, 4.0f, 15.0f,  9.0f, 52.0f, 38.0f, 22.0f },
+	// 10: Right shin
+	{ "RightLeg",     "rtibia",     "RightFoot",     "rtalus",    9, 3.2f, 15.0f,  5.5f,  6.0f, 62.0f, 10.0f },
+};
+
+int FindBoneAny(const dfo_anim::Skeleton& skel, const char* a, const char* b) {
+	if (a) {
+		const int idx = skel.FindBone(a);
+		if (idx >= 0) return idx;
+	}
+	if (b) {
+		const int idx = skel.FindBone(b);
+		if (idx >= 0) return idx;
+	}
+	return -1;
+}
+
+dfo_anim::Mat3x4 Mul3x4(const dfo_anim::Mat3x4& a, const dfo_anim::Mat3x4& b) {
+	dfo_anim::Mat3x4 r{};
+	for (int row = 0; row < 3; ++row) {
+		const float a0 = a.m[row * 4 + 0];
+		const float a1 = a.m[row * 4 + 1];
+		const float a2 = a.m[row * 4 + 2];
+		const float a3 = a.m[row * 4 + 3];
+		r.m[row * 4 + 0] = a0 * b.m[0] + a1 * b.m[4] + a2 * b.m[8];
+		r.m[row * 4 + 1] = a0 * b.m[1] + a1 * b.m[5] + a2 * b.m[9];
+		r.m[row * 4 + 2] = a0 * b.m[2] + a1 * b.m[6] + a2 * b.m[10];
+		r.m[row * 4 + 3] = a0 * b.m[3] + a1 * b.m[7] + a2 * b.m[11] + a3;
+	}
+	return r;
+}
+
+// Orthonormal rigid inverse of Mat3x4 (rot^T, -rot^T * t).
+dfo_anim::Mat3x4 InvertRigid3x4(const dfo_anim::Mat3x4& a) {
+	dfo_anim::Mat3x4 r{};
+	// Normalize rows in case of tiny scale drift.
+	float rows[3][3];
+	for (int i = 0; i < 3; ++i) {
+		const float len = std::sqrt(a.m[i * 4 + 0] * a.m[i * 4 + 0] +
+		                            a.m[i * 4 + 1] * a.m[i * 4 + 1] +
+		                            a.m[i * 4 + 2] * a.m[i * 4 + 2]);
+		const float inv = (len > 1e-6f) ? (1.0f / len) : 1.0f;
+		rows[i][0] = a.m[i * 4 + 0] * inv;
+		rows[i][1] = a.m[i * 4 + 1] * inv;
+		rows[i][2] = a.m[i * 4 + 2] * inv;
+	}
+	for (int i = 0; i < 3; ++i) {
+		r.m[i * 4 + 0] = rows[0][i];
+		r.m[i * 4 + 1] = rows[1][i];
+		r.m[i * 4 + 2] = rows[2][i];
+	}
+	const float tx = a.m[3], ty = a.m[7], tz = a.m[11];
+	r.m[3]  = -(r.m[0] * tx + r.m[1] * ty + r.m[2] * tz);
+	r.m[7]  = -(r.m[4] * tx + r.m[5] * ty + r.m[6] * tz);
+	r.m[11] = -(r.m[8] * tx + r.m[9] * ty + r.m[10] * tz);
+	return r;
+}
+
+dfo_anim::Mat3x4 EntityTransform3x4(const float origin[3], const float axis[9]) {
+	// DF3 entity axis[3][3] rows are world vectors of model local +X, +Y, +Z.
+	// So worldPoint = origin + axis[0]*lx + axis[1]*ly + axis[2]*lz => columns are axis[0], axis[1], axis[2].
+	dfo_anim::Mat3x4 m{};
+	m.m[0] = axis[0]; m.m[1] = axis[3]; m.m[2]  = axis[6]; m.m[3]  = origin[0];
+	m.m[4] = axis[1]; m.m[5] = axis[4]; m.m[6]  = axis[7]; m.m[7]  = origin[1];
+	m.m[8] = axis[2]; m.m[9] = axis[5]; m.m[10] = axis[8]; m.m[11] = origin[2];
+	return m;
+}
+
+JPH::RMat44 Mat3x4ToJoltMetres(const dfo_anim::Mat3x4& m) {
+	// Jolt Mat44 columns are basis vectors X, Y, Z and translation.
+	JPH::Vec3 cx(m.m[0], m.m[4], m.m[8]);
+	JPH::Vec3 cy(m.m[1], m.m[5], m.m[9]);
+	JPH::Vec3 cz(m.m[2], m.m[6], m.m[10]);
+	cx = cx.NormalizedOr(JPH::Vec3::sAxisX());
+	cy = (cy - cx * cy.Dot(cx)).NormalizedOr(JPH::Vec3::sAxisY());
+	cz = cx.Cross(cy);
+	const JPH::RVec3 t(
+		m.m[3] * kMetresPerUnit,
+		m.m[7] * kMetresPerUnit,
+		m.m[11] * kMetresPerUnit);
+	return JPH::RMat44(
+		JPH::Vec4(cx, 0.0f),
+		JPH::Vec4(cy, 0.0f),
+		JPH::Vec4(cz, 0.0f),
+		t);
+}
+
+dfo_anim::Mat3x4 JoltMetresToMat3x4(const JPH::RMat44& jm) {
+	dfo_anim::Mat3x4 m{};
+	const JPH::Vec3 cx = jm.GetAxisX();
+	const JPH::Vec3 cy = jm.GetAxisY();
+	const JPH::Vec3 cz = jm.GetAxisZ();
+	const JPH::RVec3 t = jm.GetTranslation();
+	m.m[0] = cx.GetX(); m.m[1] = cy.GetX(); m.m[2]  = cz.GetX(); m.m[3]  = static_cast<float>(t.GetX()) * kUnitsPerMetre;
+	m.m[4] = cx.GetY(); m.m[5] = cy.GetY(); m.m[6]  = cz.GetY(); m.m[7]  = static_cast<float>(t.GetY()) * kUnitsPerMetre;
+	m.m[8] = cx.GetZ(); m.m[9] = cy.GetZ(); m.m[10] = cz.GetZ(); m.m[11] = static_cast<float>(t.GetZ()) * kUnitsPerMetre;
+	return m;
+}
+
+// Build an orthonormal orientation whose local +Y axis (Jolt CapsuleShape axis) aligns with `dir`.
+JPH::Quat QuatAlignYToDir(const JPH::Vec3& dir) {
+	const JPH::Vec3 y = dir.NormalizedOr(JPH::Vec3::sAxisZ());
+	JPH::Vec3 ref = (std::fabs(y.GetX()) < 0.85f) ? JPH::Vec3::sAxisX() : JPH::Vec3::sAxisZ();
+	const JPH::Vec3 z = ref.Cross(y).NormalizedOr(JPH::Vec3::sAxisZ());
+	const JPH::Vec3 x = y.Cross(z).NormalizedOr(JPH::Vec3::sAxisX());
+	const JPH::Mat44 rot(
+		JPH::Vec4(x, 0.0f),
+		JPH::Vec4(y, 0.0f),
+		JPH::Vec4(z, 0.0f),
+		JPH::Vec4(0.0f, 0.0f, 0.0f, 1.0f));
+	return rot.GetQuaternion().Normalized();
+}
+
+struct ActiveRagdoll {
+	int entityNum = -1;
+	uint64_t spawnOrder = 0;
+	std::unique_ptr<JPH::Ragdoll> ragdoll;
+	JPH::Ref<JPH::RagdollSettings> settings;
+	// Mapping from Jolt limb index [0..limbCount) -> dfo skeleton bone index.
+	std::vector<int> limbToBone;
+	// Transform from Jolt capsule body frame back to the skeleton bone's frame (DF3 units).
+	std::vector<dfo_anim::Mat3x4> boneFromBody;
+	// Local transforms of all skeleton bones captured at death so unsimulated descendants
+	// (hands, feet, fingers, eyes, tails) follow their parent smoothly.
+	std::vector<dfo_anim::Mat3x4> capturedLocal;
+};
+
+} // namespace
+
+struct RagdollSystem::Impl {
+	PhysicsWorld world;
+	std::vector<ActiveRagdoll> ragdolls;
+	uint32_t maxRagdolls = 16;
+	uint32_t nextCollisionGroup = 1;
+	uint64_t spawnSeq = 0;
+
+	void DestroyIndex(size_t idx) {
+		if (idx >= ragdolls.size()) return;
+		ActiveRagdoll& r = ragdolls[idx];
+		if (r.ragdoll) {
+			r.ragdoll->RemoveFromPhysicsSystem();
+			r.ragdoll.reset();
+		}
+		r.settings = nullptr;
+		if (idx + 1 < ragdolls.size()) {
+			ragdolls[idx] = std::move(ragdolls.back());
+		}
+		ragdolls.pop_back();
+	}
+
+	int FindIndex(int entityNum) const {
+		for (size_t i = 0; i < ragdolls.size(); ++i) {
+			if (ragdolls[i].entityNum == entityNum) {
+				return static_cast<int>(i);
+			}
+		}
+		return -1;
+	}
+};
+
+RagdollSystem::RagdollSystem() : m_impl(std::make_unique<Impl>()) {}
+RagdollSystem::~RagdollSystem() { Shutdown(); }
+
+bool RagdollSystem::Init(uint32_t maxRagdolls) {
+	Shutdown();
+	m_impl->maxRagdolls = std::clamp<uint32_t>(maxRagdolls, 2u, 32u);
+	m_impl->nextCollisionGroup = 1;
+	m_impl->spawnSeq = 0;
+
+	WorldConfig cfg;
+	cfg.maxBodies = m_impl->maxRagdolls * 16u + 128u;
+	cfg.maxBodyPairs = cfg.maxBodies * 4u;
+	cfg.maxContactConstraints = cfg.maxBodies * 4u;
+	cfg.tempAllocatorBytes = 4u * 1024u * 1024u;
+	cfg.workerThreads = 0;
+	cfg.gravityZ = kDefaultGravityUnits;
+	return m_impl->world.Init(cfg);
+}
+
+void RagdollSystem::Shutdown() {
+	if (!m_impl) return;
+	ClearRagdolls();
+	m_impl->world.Shutdown();
+}
+
+bool RagdollSystem::IsInitialized() const {
+	return m_impl && m_impl->world.IsInitialized();
+}
+
+bool RagdollSystem::LoadLevelCollision(const std::vector<dfw::Model>& models,
+                                       const dfw::CollisionData& collision,
+                                       ColMeshLoadStats* outStats) {
+	if (!IsInitialized()) return false;
+	return LoadWorldCollision(m_impl->world, models, collision, outStats, 0.7f, 0.12f);
+}
+
+bool RagdollSystem::LoadLevelColMeshes(const std::vector<dfw::ColMesh>& meshes,
+                                       ColMeshLoadStats* outStats) {
+	if (!IsInitialized()) return false;
+	return LoadColMeshes(m_impl->world, meshes, outStats, 0.7f, 0.12f);
+}
+
+bool RagdollSystem::SpawnRagdoll(const RagdollSpawnDesc& desc,
+                                 const dfo_anim::Skeleton& skel,
+                                 const std::vector<dfo_anim::Mat3x4>& modelWorldMatrices) {
+	if (!IsInitialized() || desc.entityNum < 0) {
+		return false;
+	}
+	const size_t boneCount = skel.BoneCount();
+	if (boneCount == 0 || modelWorldMatrices.size() < boneCount) {
+		return false;
+	}
+
+	// Replace existing ragdoll for same entity if respawned.
+	const int existing = m_impl->FindIndex(desc.entityNum);
+	if (existing >= 0) {
+		m_impl->DestroyIndex(static_cast<size_t>(existing));
+	}
+
+	// Resolve canonical humanoid limbs; require at least root pelvis + torso + 2 legs/arms.
+	int templateToBone[kNumLimbs];
+	int templateToLimb[kNumLimbs];
+	std::vector<int> limbToTemplate;
+	std::vector<int> limbToBone;
+
+	for (int i = 0; i < kNumLimbs; ++i) {
+		templateToBone[i] = FindBoneAny(skel, kLimbs[i].primaryName, kLimbs[i].altName);
+		templateToLimb[i] = -1;
+	}
+	// Must have Hips/pelvis (0) and Spine2/thoracic (1) to be a valid humanoid ragdoll.
+	if (templateToBone[0] < 0 || templateToBone[1] < 0) {
+		return false;
+	}
+
+	for (int i = 0; i < kNumLimbs; ++i) {
+		if (templateToBone[i] < 0) continue;
+		const int pTmpl = kLimbs[i].parentLimb;
+		if (pTmpl >= 0 && templateToLimb[pTmpl] < 0) continue;
+		templateToLimb[i] = static_cast<int>(limbToBone.size());
+		limbToTemplate.push_back(i);
+		limbToBone.push_back(templateToBone[i]);
+	}
+	if (limbToBone.size() < 4) {
+		return false;
+	}
+
+	// Evict oldest ragdoll when cap is reached.
+	if (m_impl->ragdolls.size() >= m_impl->maxRagdolls) {
+		size_t oldest = 0;
+		for (size_t i = 1; i < m_impl->ragdolls.size(); ++i) {
+			if (m_impl->ragdolls[i].spawnOrder < m_impl->ragdolls[oldest].spawnOrder) {
+				oldest = i;
+			}
+		}
+		m_impl->DestroyIndex(oldest);
+	}
+
+	// Capture death-moment local transforms for all skeleton bones (so unsimulated children follow).
+	std::vector<dfo_anim::Mat3x4> capturedLocal(boneCount);
+	for (size_t i = 0; i < boneCount; ++i) {
+		const int p = skel.nodes[i].parent;
+		if (p >= 0 && static_cast<size_t>(p) < boneCount) {
+			capturedLocal[i] = Mul3x4(InvertRigid3x4(modelWorldMatrices[static_cast<size_t>(p)]),
+			                          modelWorldMatrices[i]);
+		} else {
+			capturedLocal[i] = modelWorldMatrices[i];
+		}
+	}
+
+	const dfo_anim::Mat3x4 entWorld = EntityTransform3x4(desc.entityOrigin, desc.entityAxis);
+
+	JPH::Ref<JPH::Skeleton> jSkel = new JPH::Skeleton();
+	JPH::Ref<JPH::RagdollSettings> settings = new JPH::RagdollSettings();
+	settings->mSkeleton = jSkel;
+	settings->mParts.resize(limbToBone.size());
+
+	std::vector<dfo_anim::Mat3x4> boneFromBody(limbToBone.size());
+	std::vector<JPH::RVec3> limbJointWorldM(limbToBone.size());
+	std::vector<JPH::Vec3> limbDirWorld(limbToBone.size());
+	std::vector<JPH::Mat44> initMatrices(limbToBone.size());
+
+	for (size_t li = 0; li < limbToBone.size(); ++li) {
+		const int tmplIdx = limbToTemplate[li];
+		const LimbTemplate& tmpl = kLimbs[tmplIdx];
+		const int boneIdx = limbToBone[li];
+		const int parentLimb = (tmpl.parentLimb >= 0) ? templateToLimb[tmpl.parentLimb] : -1;
+
+		jSkel->AddJoint(tmpl.primaryName, parentLimb);
+
+		const dfo_anim::Mat3x4 boneWorld = Mul3x4(entWorld, modelWorldMatrices[static_cast<size_t>(boneIdx)]);
+		const JPH::RVec3 jointPosM(
+			boneWorld.m[3] * kMetresPerUnit,
+			boneWorld.m[7] * kMetresPerUnit,
+			boneWorld.m[11] * kMetresPerUnit);
+		limbJointWorldM[li] = jointPosM;
+
+		// Determine capsule end point from child hint bone when available.
+		JPH::Vec3 segDir(0.0f, 0.0f, (tmplIdx == 0 || tmplIdx == 1 || tmplIdx == 2) ? 1.0f : -1.0f);
+		float segLenUnits = tmpl.defaultLenUnits;
+		const int childBone = FindBoneAny(skel, tmpl.childHintPrimary, tmpl.childHintAlt);
+		if (childBone >= 0 && static_cast<size_t>(childBone) < boneCount) {
+			const dfo_anim::Mat3x4 childWorld = Mul3x4(entWorld, modelWorldMatrices[static_cast<size_t>(childBone)]);
+			const JPH::Vec3 delta(
+				childWorld.m[3] - boneWorld.m[3],
+				childWorld.m[7] - boneWorld.m[7],
+				childWorld.m[11] - boneWorld.m[11]);
+			const float len = delta.Length();
+			if (len > 2.0f) {
+				segDir = delta / len;
+				segLenUnits = std::clamp(len, 4.0f, 24.0f);
+			}
+		}
+		limbDirWorld[li] = segDir;
+
+		const float radiusM = std::max(tmpl.radiusUnits * kMetresPerUnit, 0.04f);
+		const float halfHeightM = std::max((segLenUnits * kMetresPerUnit - 2.0f * radiusM) * 0.5f, 0.02f);
+
+		// Place capsule center halfway along the limb segment from its joint pivot.
+		const JPH::RVec3 centerM = jointPosM + JPH::RVec3(segDir * (segLenUnits * 0.5f * kMetresPerUnit));
+		const JPH::Quat bodyRot = QuatAlignYToDir(segDir);
+
+		JPH::RagdollSettings::Part& part = settings->mParts[li];
+		part.SetShape(new JPH::CapsuleShape(halfHeightM, radiusM));
+		part.mPosition = centerM;
+		part.mRotation = bodyRot;
+		part.mMotionType = JPH::EMotionType::Dynamic;
+		part.mObjectLayer = ToObjectLayer(Layer::Ragdoll);
+		part.mFriction = 0.72f;
+		part.mRestitution = 0.08f;
+		part.mLinearDamping = 0.25f;
+		part.mAngularDamping = 0.45f;
+		part.mOverrideMassProperties = JPH::EOverrideMassProperties::CalculateInertia;
+		part.mMassPropertiesOverride.mMass = tmpl.massKg;
+
+		// Store body-to-bone rigid offset so we reconstruct exact bone pivots on readback.
+		const JPH::RMat44 bodyWorldJolt = JPH::RMat44::sRotationTranslation(bodyRot, centerM);
+		const dfo_anim::Mat3x4 bodyWorldDF3 = JoltMetresToMat3x4(bodyWorldJolt);
+		boneFromBody[li] = Mul3x4(InvertRigid3x4(bodyWorldDF3), boneWorld);
+		initMatrices[li] = JPH::Mat44::sRotationTranslation(bodyRot, JPH::Vec3(centerM));
+
+		if (parentLimb >= 0) {
+			JPH::SwingTwistConstraintSettings* c = new JPH::SwingTwistConstraintSettings();
+			c->mSpace = JPH::EConstraintSpace::WorldSpace;
+			c->mPosition1 = jointPosM;
+			c->mPosition2 = jointPosM;
+			const JPH::Vec3 twistAxis = segDir.NormalizedOr(JPH::Vec3::sAxisZ());
+			const JPH::Vec3 ref = (std::fabs(twistAxis.GetX()) < 0.85f) ? JPH::Vec3::sAxisX() : JPH::Vec3::sAxisY();
+			const JPH::Vec3 planeAxis = twistAxis.Cross(ref).NormalizedOr(JPH::Vec3::sAxisX());
+			c->mTwistAxis1 = twistAxis;
+			c->mTwistAxis2 = twistAxis;
+			c->mPlaneAxis1 = planeAxis;
+			c->mPlaneAxis2 = planeAxis;
+			c->mNormalHalfConeAngle = tmpl.normalHalfConeDeg * kDegToRad;
+			c->mPlaneHalfConeAngle = tmpl.planeHalfConeDeg * kDegToRad;
+			c->mTwistMinAngle = -tmpl.twistDeg * kDegToRad;
+			c->mTwistMaxAngle =  tmpl.twistDeg * kDegToRad;
+			c->mMaxFrictionTorque = 2.5f;
+			part.mToParent = c;
+		}
+	}
+
+	settings->Stabilize();
+	settings->CalculateConstraintPriorities();
+	settings->DisableParentChildCollisions(initMatrices.data(), 0.01f);
+
+	const JPH::CollisionGroup::GroupID groupId = m_impl->nextCollisionGroup++;
+	if (m_impl->nextCollisionGroup == 0) {
+		m_impl->nextCollisionGroup = 1;
+	}
+
+	JPH::Ragdoll* rawRagdoll = settings->CreateRagdoll(
+		groupId,
+		static_cast<uint64_t>(desc.entityNum),
+		m_impl->world.InternalImpl()->physicsSystem.get());
+	if (!rawRagdoll) {
+		return false;
+	}
+	rawRagdoll->AddToPhysicsSystem(JPH::EActivation::Activate);
+
+	// Apply initial linear velocity across all limbs + targeted death impulse on nearest limb.
+	const JPH::Vec3 baseVelM(
+		desc.initialVelocity[0] * kMetresPerUnit,
+		desc.initialVelocity[1] * kMetresPerUnit,
+		desc.initialVelocity[2] * kMetresPerUnit);
+	rawRagdoll->SetLinearVelocity(baseVelM);
+
+	const JPH::Vec3 impVelM(
+		desc.deathImpulse[0] * kMetresPerUnit,
+		desc.deathImpulse[1] * kMetresPerUnit,
+		desc.deathImpulse[2] * kMetresPerUnit);
+	if (impVelM.LengthSq() > 1e-4f) {
+		size_t targetLimb = 1; // Default to chest/Spine2 for dramatic knockback
+		if (desc.hasHitPoint) {
+			const JPH::RVec3 hitM(
+				desc.hitPointWorld[0] * kMetresPerUnit,
+				desc.hitPointWorld[1] * kMetresPerUnit,
+				desc.hitPointWorld[2] * kMetresPerUnit);
+			float bestDistSq = 1e30f;
+			for (size_t li = 0; li < limbJointWorldM.size(); ++li) {
+				const float d2 = static_cast<float>((limbJointWorldM[li] - hitM).LengthSq());
+				if (d2 < bestDistSq) {
+					bestDistSq = d2;
+					targetLimb = li;
+				}
+			}
+		}
+		JPH::BodyInterface& bi = m_impl->world.InternalImpl()->physicsSystem->GetBodyInterface();
+		const JPH::BodyID bid = rawRagdoll->GetBodyID(static_cast<int>(targetLimb));
+		if (bi.IsAdded(bid)) {
+			bi.SetLinearVelocity(bid, baseVelM + impVelM);
+		}
+	}
+
+	ActiveRagdoll active;
+	active.entityNum = desc.entityNum;
+	active.spawnOrder = ++m_impl->spawnSeq;
+	active.ragdoll.reset(rawRagdoll);
+	active.settings = settings;
+	active.limbToBone = std::move(limbToBone);
+	active.boneFromBody = std::move(boneFromBody);
+	active.capturedLocal = std::move(capturedLocal);
+	m_impl->ragdolls.push_back(std::move(active));
+	return true;
+}
+
+void RagdollSystem::DestroyRagdoll(int entityNum) {
+	if (!m_impl) return;
+	const int idx = m_impl->FindIndex(entityNum);
+	if (idx >= 0) {
+		m_impl->DestroyIndex(static_cast<size_t>(idx));
+	}
+}
+
+void RagdollSystem::ClearRagdolls() {
+	if (!m_impl) return;
+	while (!m_impl->ragdolls.empty()) {
+		m_impl->DestroyIndex(m_impl->ragdolls.size() - 1);
+	}
+}
+
+bool RagdollSystem::HasRagdoll(int entityNum) const {
+	return m_impl && m_impl->FindIndex(entityNum) >= 0;
+}
+
+uint32_t RagdollSystem::ActiveCount() const {
+	return m_impl ? static_cast<uint32_t>(m_impl->ragdolls.size()) : 0u;
+}
+
+void RagdollSystem::Step(float dtSeconds) {
+	if (!IsInitialized() || m_impl->ragdolls.empty() || dtSeconds <= 0.0f) {
+		return;
+	}
+	m_impl->world.Step(dtSeconds);
+}
+
+bool RagdollSystem::ReadModelBoneMatrices(int entityNum,
+                                          const float entityOrigin[3],
+                                          const float entityAxis[9],
+                                          const dfo_anim::Skeleton& skel,
+                                          std::vector<dfo_anim::Mat3x4>& outModelWorld) const {
+	if (!IsInitialized()) return false;
+	const int idx = m_impl->FindIndex(entityNum);
+	if (idx < 0) return false;
+
+	const ActiveRagdoll& r = m_impl->ragdolls[static_cast<size_t>(idx)];
+	const size_t boneCount = skel.BoneCount();
+	if (boneCount == 0 || r.capturedLocal.size() != boneCount) {
+		return false;
+	}
+
+	const dfo_anim::Mat3x4 invEntWorld = InvertRigid3x4(EntityTransform3x4(entityOrigin, entityAxis));
+	const JPH::BodyInterface& bi = m_impl->world.InternalImpl()->physicsSystem->GetBodyInterface();
+
+	std::vector<uint8_t> driven(boneCount, 0);
+	outModelWorld.resize(boneCount);
+
+	// 1. Read simulated Jolt limb bodies back into entity model-space.
+	for (size_t li = 0; li < r.limbToBone.size(); ++li) {
+		const int boneIdx = r.limbToBone[li];
+		if (boneIdx < 0 || static_cast<size_t>(boneIdx) >= boneCount) continue;
+
+		const JPH::BodyID bid = r.ragdoll->GetBodyID(static_cast<int>(li));
+		if (!bi.IsAdded(bid)) continue;
+
+		JPH::RVec3 pos;
+		JPH::Quat rot;
+		bi.GetPositionAndRotation(bid, pos, rot);
+		const JPH::RMat44 bodyWorldJolt = JPH::RMat44::sRotationTranslation(rot, pos);
+		const dfo_anim::Mat3x4 boneWorld = Mul3x4(JoltMetresToMat3x4(bodyWorldJolt), r.boneFromBody[li]);
+		outModelWorld[static_cast<size_t>(boneIdx)] = Mul3x4(invEntWorld, boneWorld);
+		driven[static_cast<size_t>(boneIdx)] = 1;
+	}
+
+	// 2. Propagate all unsimulated bones (hands, fingers, feet, neck, eyes, tails) in topo order.
+	for (int boneIdx : skel.topoOrder) {
+		if (boneIdx < 0 || static_cast<size_t>(boneIdx) >= boneCount) continue;
+		if (driven[static_cast<size_t>(boneIdx)]) continue;
+
+		const int p = skel.nodes[static_cast<size_t>(boneIdx)].parent;
+		if (p >= 0 && static_cast<size_t>(p) < boneCount) {
+			outModelWorld[static_cast<size_t>(boneIdx)] =
+				Mul3x4(outModelWorld[static_cast<size_t>(p)], r.capturedLocal[static_cast<size_t>(boneIdx)]);
+		} else {
+			outModelWorld[static_cast<size_t>(boneIdx)] = r.capturedLocal[static_cast<size_t>(boneIdx)];
+		}
+	}
+
+	return true;
+}
+
+} // namespace df3::physics

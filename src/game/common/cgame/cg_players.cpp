@@ -6671,6 +6671,78 @@ extern qboolean G_ControlledByPlayer( gentity_t *self );
 extern qboolean G_RagDoll(gentity_t *ent, vec3_t forcedAngles);
 int64_t cg_saberOnSoundTime[MAX_GENTITIES] = {0};
 
+// PHY-04: Client-side cosmetic Jolt ragdoll tracker (excluded from savegames & replays).
+static uint8_t s_clientRagdollState[MAX_GENTITIES];
+
+void CG_ResetClientRagdolls( void )
+{
+	memset( s_clientRagdollState, 0, sizeof( s_clientRagdollState ) );
+}
+
+static void CG_UpdateClientRagdoll( centity_t *cent )
+{
+	if ( !cent || !cent->gent || !cent->gent->client )
+	{
+		return;
+	}
+	const int num = cent->currentState.number;
+	if ( num <= 0 || num >= MAX_GENTITIES )
+	{
+		return;
+	}
+	gentity_t *gent = cent->gent;
+	const bool disintegrated = ( gent->client->ps.powerups[PW_DISRUPTION] != 0 ) ||
+	                           ( ( gent->flags & FL_DISINTEGRATED ) != 0 );
+	const bool isDead = ( gent->health <= 0 ) && !disintegrated &&
+	                    ( ( cent->currentState.eFlags & EF_NODRAW ) == 0 ) &&
+	                    gent->ghoul2.IsValid() && gent->ghoul2.size() > 0;
+
+	if ( !isDead )
+	{
+		if ( s_clientRagdollState[num] != 0 )
+		{
+			s_clientRagdollState[num] = 0;
+			if ( gent->ghoul2.IsValid() && gent->ghoul2.size() > 0 )
+			{
+				CRagDollParams parms{};
+				parms.me = num;
+				parms.RagPhase = CRagDollParams::RP_DISABLE_EFFECTORS;
+				gi.G2API_SetRagDoll( gent->ghoul2, &parms );
+			}
+		}
+		return;
+	}
+
+	if ( s_clientRagdollState[num] == 0 )
+	{
+		CRagDollParams parms{};
+		VectorCopy( cent->lerpAngles, parms.angles );
+		parms.angles[PITCH] = 0.0f;
+		parms.angles[ROLL] = 0.0f;
+		VectorCopy( cent->lerpOrigin, parms.position );
+		VectorCopy( gent->s.modelScale, parms.scale );
+		VectorCopy( gent->client->ps.velocity, parms.pelvisPositionOffset );
+		VectorCopy( gent->pos1, parms.pelvisAnglesOffset );
+		parms.fImpactStrength = 1.0f;
+		parms.me = num;
+		parms.RagPhase = CRagDollParams::RP_DEATH_COLLISION;
+		gi.G2API_SetRagDoll( gent->ghoul2, &parms );
+		s_clientRagdollState[num] = parms.CallRagDollBegin ? 1 : 2; // 2 = non-humanoid/disabled, skip retry
+	}
+
+	if ( s_clientRagdollState[num] == 1 )
+	{
+		CRagDollUpdateParams uParms{};
+		VectorCopy( cent->lerpAngles, uParms.angles );
+		uParms.angles[PITCH] = 0.0f;
+		uParms.angles[ROLL] = 0.0f;
+		VectorCopy( cent->lerpOrigin, uParms.position );
+		VectorCopy( gent->s.modelScale, uParms.scale );
+		uParms.me = num;
+		gi.G2API_AnimateG2Models( gent->ghoul2, cg.time, &uParms );
+	}
+}
+
 void CG_Player( centity_t *cent ) {
 	clientInfo_t	*ci;
 	qboolean		staticScale = qfalse;
@@ -6722,6 +6794,7 @@ void CG_Player( centity_t *cent ) {
 	}
 
 	G_RagDoll(cent->gent, cent->lerpAngles);
+	CG_UpdateClientRagdoll( cent );
 
 	if ( cent->currentState.weapon )
 	{

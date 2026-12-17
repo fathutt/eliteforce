@@ -28,6 +28,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "server.h"
 #include "../client/vmachine.h"
 #include "../client/client.h"
+#include "../client/cl_ragdoll.h"
 #include "core/saved_game.h"
 #include "core/saved_game_helper.h"
 #include "core/game_desc.h"
@@ -439,6 +440,10 @@ static int SV_G2API_AddSurface( CGhoul2Info *ghlInfo, int surfaceNumber, int pol
 
 static void SV_G2API_AnimateG2Models( CGhoul2Info_v &ghoul2, int64_t AcurrentTime, CRagDollUpdateParams *params )
 {
+	if ( params && CL_Ragdoll_Update( ghoul2, AcurrentTime, params ) )
+	{
+		return;
+	}
 	re.G2API_AnimateG2Models( ghoul2, AcurrentTime, params );
 }
 
@@ -703,7 +708,7 @@ static qboolean SV_G2API_SetNewOrigin( CGhoul2Info *ghlInfo, const int boltIndex
 
 static void  SV_G2API_SetRagDoll( CGhoul2Info_v &ghoul2, CRagDollParams *parms )
 {
-	return re.G2API_SetRagDoll( ghoul2, parms );
+	CL_Ragdoll_Set( ghoul2, parms );
 }
 
 static qboolean SV_G2API_SetRootSurface( CGhoul2Info_v &ghlInfo, const int modelIndex, const char *surfaceName )

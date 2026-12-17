@@ -27,6 +27,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "../server/exe_headers.h"
 
 #include "client.h"
+#include "cl_ragdoll.h"
 #include "cl_players.h"
 #include "cl_loadout.h"
 #include "cl_options.h"
@@ -1205,6 +1206,7 @@ void CL_Shutdown( void ) {
 	recursive = qtrue;
 
 	CL_HotReloadShutdown();
+	CL_Ragdoll_Shutdown();
 	CL_ShutdownUI();
 	CL_RmlShutdown();
 	CL_Disconnect();

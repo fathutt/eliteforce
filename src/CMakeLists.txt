@@ -103,6 +103,7 @@ set(EngineLibraries ${EngineLibraries} Threads::Threads)
 		"${SrcDir}/client/keycodes.h"
 
 		"${SrcDir}/client/cl_cgame.cpp"
+		"${SrcDir}/client/cl_ragdoll.cpp"
 		"${SrcDir}/client/cl_cin.cpp"
 		"${SrcDir}/client/cl_binds.cpp"
 		"${SrcDir}/client/cl_binds.h"
@@ -481,7 +482,7 @@ set(EngineLibraries ${EngineLibraries} Threads::Threads)
 	endfunction(add_engine_project)
 	if(BuildEngine)
 		add_engine_project(${Engine} "SP Client" ${SrcDir} ${JAInstallDir} ${JAClientComponent})
-		target_link_libraries(${Engine} efsw detour)
+		target_link_libraries(${Engine} efsw detour df3physics)
 
 		# The renderer is part of the engine, not a module beside it. GetRefAPI
 		# is then an ordinary function call and the client says so at compile

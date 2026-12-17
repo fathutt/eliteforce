@@ -3641,6 +3641,42 @@ void G2API_AnimateG2Models(CGhoul2Info_v& ghoul2, int64_t currentTime, CRagDollU
 	}
 }
 
+qboolean DFO_RagdollGetPose(CGhoul2Info_v& ghoul2, const void** outSkeleton, const void** outWorldMatrices)
+{
+	if (!ghoul2.IsValid() || ghoul2.size() <= 0)
+		return qfalse;
+	DfoG2Instance* inst = EnsureInstance(&ghoul2[0]);
+	if (!inst || !inst->renderModel || !inst->renderModel->model)
+		return qfalse;
+	if (outSkeleton)
+		*outSkeleton = &inst->renderModel->model->skeleton;
+	if (outWorldMatrices)
+		*outWorldMatrices = &inst->rt.worldMatrices;
+	return qtrue;
+}
+
+qboolean DFO_RagdollApplyPose(CGhoul2Info_v& ghoul2, const void* worldMatrices, size_t count)
+{
+	if (!ghoul2.IsValid() || ghoul2.size() <= 0 || !worldMatrices)
+		return qfalse;
+	DfoG2Instance* inst = EnsureInstance(&ghoul2[0]);
+	if (!inst)
+		return qfalse;
+	inst->ragdollActive = true;
+	return inst->rt.ApplyWorldBoneMatrices(static_cast<const dfo_anim::Mat3x4*>(worldMatrices), count) ? qtrue : qfalse;
+}
+
+void DFO_RagdollClear(CGhoul2Info_v& ghoul2)
+{
+	if (!ghoul2.IsValid() || ghoul2.size() <= 0)
+		return;
+	if (DfoG2Instance* inst = GetInstance(&ghoul2[0]))
+	{
+		inst->ragdollActive = false;
+		inst->rt.ClearExternalPose();
+	}
+}
+
 void G2API_SetRagDoll(CGhoul2Info_v& ghoul2, CRagDollParams* parms)
 {
 	if (!ghoul2.IsValid() || !parms)

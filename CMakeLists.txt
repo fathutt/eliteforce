@@ -1256,6 +1256,7 @@ add_library(df3physics STATIC
 	"${SrcDir}/physics/physics_colmesh.cpp"
 	"${SrcDir}/physics/debris_pool.cpp"
 	"${SrcDir}/physics/prop_world.cpp"
+	"${SrcDir}/physics/ragdoll_system.cpp"
 )
 target_include_directories(df3physics PUBLIC "${SrcDir}")
 target_compile_features(df3physics PUBLIC cxx_std_20)

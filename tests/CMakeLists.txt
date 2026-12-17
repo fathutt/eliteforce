@@ -923,6 +923,16 @@ df3_add_cxx_test(dfo_spring_test       ASAN CXX_STD 20
 		"${CMAKE_SOURCE_DIR}/src/asset/dfo_anim.cpp"
 	INCLUDES "${CMAKE_SOURCE_DIR}/src"
 )
+df3_add_cxx_test(physics_ragdoll_test  ASAN CXX_STD 20
+	SOURCES
+		physics_ragdoll_test.cpp
+		"${CMAKE_SOURCE_DIR}/src/asset/dfw.cpp"
+		"${CMAKE_SOURCE_DIR}/src/asset/dfo.cpp"
+		"${CMAKE_SOURCE_DIR}/src/asset/dfo_df3.cpp"
+		"${CMAKE_SOURCE_DIR}/src/asset/dfo_anim.cpp"
+	INCLUDES "${CMAKE_SOURCE_DIR}/src"
+	LIBS df3physics
+)
 
 add_custom_target(df3_unit_tests DEPENDS ${DF3_UNIT_TEST_TARGETS})
 

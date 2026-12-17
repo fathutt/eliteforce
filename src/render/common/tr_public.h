@@ -280,6 +280,10 @@ typedef struct {
 	qboolean	(*G2API_SetLodBias)(CGhoul2Info *ghlInfo, int lodBias);
 	qboolean	(*G2API_SetNewOrigin)(CGhoul2Info *ghlInfo, const int boltIndex);
 	void		(*G2API_SetRagDoll)(CGhoul2Info_v &ghoul2, CRagDollParams *parms);
+	// PHY-04: Cosmetic client-side ragdoll bone pose bridge (opaque dfo_anim pointers).
+	qboolean	(*DFO_RagdollGetPose)(CGhoul2Info_v &ghoul2, const void **outSkeleton, const void **outWorldMatrices);
+	qboolean	(*DFO_RagdollApplyPose)(CGhoul2Info_v &ghoul2, const void *worldMatrices, size_t count);
+	void		(*DFO_RagdollClear)(CGhoul2Info_v &ghoul2);
 	qboolean	(*G2API_SetRootSurface)(CGhoul2Info_v &ghlInfo, const int modelIndex, const char *surfaceName);
 	qboolean	(*G2API_SetSkin)(CGhoul2Info *ghlInfo, qhandle_t customSkin, qhandle_t renderSkin);
 	qboolean	(*G2API_SetSurfaceOnOff)(CGhoul2Info *ghlInfo, const char *surfaceName, const int flags);

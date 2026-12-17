@@ -97,6 +97,11 @@ void R_DfoSubmitInstancedBatch(qhandle_t hModel,
 							   int fogIndex);
 void RB_SurfaceDfoInstanced(const srfDfoInstanced_t* surf);
 
+// PHY-04: Client-side cosmetic ragdoll bone accessors on DfoModelInstance.
+qboolean DFO_RagdollGetPose(CGhoul2Info_v& ghoul2, const void** outSkeleton, const void** outWorldMatrices);
+qboolean DFO_RagdollApplyPose(CGhoul2Info_v& ghoul2, const void* worldMatrices, size_t count);
+void DFO_RagdollClear(CGhoul2Info_v& ghoul2);
+
 // Ghoul2 instance array factory (replaces src/render/ghoul2/G2_API.cpp).
 IGhoul2InfoArray& TheGhoul2InfoArray(void);
 void G2Time_ResetTimers(void);

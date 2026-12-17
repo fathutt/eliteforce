@@ -1,16 +1,16 @@
 ---
 id: "PHY-04"
 title: "Сделать клиентский косметический Jolt-рэгдолл на скелете .dfo"
-status: pending
+status: completed
 effort: l
 tags: ["phy", "физика"]
 phase: "m07-physics-play"
+completed_at: 2026-12-17
 ---
 
 ## Задача
 Привязать dfo_anim::Skeleton к JPH::Ragdoll (капсулы/лимиты в данных модели, импульс смерти, запись поз в DfoModelInstance) как чисто клиентскую косметику без участия в сейве и реплее
 - **§:** ф9
-- **Блокер:** PHY-07
 - **Источник:** решение 19.08
 - **Источник кода:** ПРОВЕРЕНО: Jolt (MIT) — уже выбран
 - **Файл:** src/physics/, src/asset/dfo_anim.h, src/render/vulkan/tr_dfo.cpp
@@ -22,3 +22,4 @@ phase: "m07-physics-play"
 - РЕВЬЮ 23.09, ПРИНЯТО ВЛАДЕЛЬЦЕМ 24.09: вердикт «переформулировать», уверенность высокая. ОСНОВАНИЕ: «Рэгдоллы Ghoul2» противоречат RETAIL-FREE/MDL-05: Ghoul2 изымается (~19 000 строк). JOB-03, названная в заметке первым шагом, снята. Блокер PHY-06 фактически закрыт (SAV-13). ПРАВКА: Новая формулировка: «Jolt: рэгдолл на нашем скелете (.dfo, MDL-05/06) через Ragdoll/SkeletonPose, вместо broadsword». Блокеры: PHY-07, MDL-05 (PHY-06 и JOB-03 снять). Пути в заметке → src/render/vulkan/tr_init.cpp.
 - ПЕРЕФОРМУЛИРОВАНА 24.09 по ревью 23.09, прежняя формулировка: «▲ Jolt: рэгдоллы Ghoul2 на Ragdoll/SkeletonPose»
 - 08.12 (СЛОВО ВЛАДЕЛЬЦА 08.12: «5. рэгдолл - косметикой, PHY-05 режем до декоративных пропов/обломков»): вендоринг Jolt и PhysicsWorld вынесены в PHY-11 (S) -> PHY-07 (M, ColMesh) -> PHY-04 (L).
+- 17.12: Реализован клиентский косметический Jolt-рэгдолл на .dfo скелетах (src/physics/ragdoll_system.{h,cpp}, src/client/cl_ragdoll.{h,cpp}, cvar cl_ragdoll 0/1, DFO_RagdollGetPose/ApplyPose/Clear в tr_dfo.cpp, клиентский триггер в cg_players.cpp). 11-звенная гуманоидная топология (Mixamo + Raven fallback) с капсулами, SwingTwist-лимитами, стабилизацией, импульсом смерти по точке попадания, распространением дочерних костей и вытеснением по лимиту. Исключён из серверной симуляции, сейва и реплея (+0 строк в src/engine/api/). Покрыто ctest physics_ragdoll_test.
