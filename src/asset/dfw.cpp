@@ -11,8 +11,10 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #include "dfw.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <limits>
 #include <utility>
@@ -406,7 +408,497 @@ inline bool BoxesOverlap(const float aMin[3], const float aMax[3], const float b
 		   aMin[2] <= bMax[2] && aMax[2] >= bMin[2];
 }
 
+std::string ToLowerAscii(const std::string& s)
+{
+	std::string out;
+	out.reserve(s.size());
+	for (char c : s)
+		out.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
+	return out;
+}
+
+bool EqIgnoreCase(const std::string& a, const char* b)
+{
+	const size_t n = std::strlen(b);
+	if (a.size() != n)
+		return false;
+	for (size_t i = 0; i < n; ++i)
+	{
+		if (std::tolower(static_cast<unsigned char>(a[i])) != std::tolower(static_cast<unsigned char>(b[i])))
+			return false;
+	}
+	return true;
+}
+
+bool TryParseSubmodelStar(const std::string& val, int32_t& outIdx)
+{
+	if (val.size() < 2 || val[0] != '*')
+		return false;
+	for (size_t i = 1; i < val.size(); ++i)
+	{
+		if (!std::isdigit(static_cast<unsigned char>(val[i])))
+			return false;
+	}
+	char* endPtr = nullptr;
+	const long n = std::strtol(val.c_str() + 1, &endPtr, 10);
+	if (!endPtr || *endPtr != '\0' || n <= 0 || n > 1000000L)
+		return false;
+	outIdx = static_cast<int32_t>(n);
+	return true;
+}
+
+bool TryParseStrictInt(const std::string& val, int32_t& outInt)
+{
+	if (val.empty())
+		return false;
+	const char* p = val.c_str();
+	while (*p == ' ' || *p == '\t')
+		++p;
+	if (*p == '\0')
+		return false;
+	char* endPtr = nullptr;
+	const long v = std::strtol(p, &endPtr, 10);
+	if (!endPtr || endPtr == p)
+		return false;
+	while (*endPtr == ' ' || *endPtr == '\t')
+		++endPtr;
+	if (*endPtr != '\0')
+		return false;
+	if (v < std::numeric_limits<int32_t>::min() || v > std::numeric_limits<int32_t>::max())
+		return false;
+	outInt = static_cast<int32_t>(v);
+	return true;
+}
+
+bool TryParseStrictFloat(const std::string& val, float& outFloat)
+{
+	if (val.empty())
+		return false;
+	const char* p = val.c_str();
+	while (*p == ' ' || *p == '\t')
+		++p;
+	if (*p == '\0')
+		return false;
+	char* endPtr = nullptr;
+	const float v = std::strtof(p, &endPtr);
+	if (!endPtr || endPtr == p || !std::isfinite(v))
+		return false;
+	while (*endPtr == ' ' || *endPtr == '\t')
+		++endPtr;
+	if (*endPtr != '\0')
+		return false;
+	outFloat = v;
+	return true;
+}
+
+bool TryParseFloatTuple(const std::string& val, float* outVals, int count)
+{
+	const char* p = val.c_str();
+	for (int i = 0; i < count; ++i)
+	{
+		while (*p == ' ' || *p == '\t')
+			++p;
+		if (*p == '\0')
+			return false;
+		char* endPtr = nullptr;
+		const float v = std::strtof(p, &endPtr);
+		if (!endPtr || endPtr == p || !std::isfinite(v))
+			return false;
+		outVals[i] = v;
+		p = endPtr;
+	}
+	while (*p == ' ' || *p == '\t')
+		++p;
+	return (*p == '\0');
+}
+
+bool IsVec4Key(const std::string& key)
+{
+	return EqIgnoreCase(key, "startRGBA") || EqIgnoreCase(key, "finalRGBA");
+}
+
+bool IsVec3Key(const std::string& key)
+{
+	return EqIgnoreCase(key, "origin") || EqIgnoreCase(key, "mins") || EqIgnoreCase(key, "maxs") ||
+		   EqIgnoreCase(key, "angles") || EqIgnoreCase(key, "modelAngles") || EqIgnoreCase(key, "_color") ||
+		   EqIgnoreCase(key, "gridsize");
+}
+
+bool IsIntKey(const std::string& key)
+{
+	return EqIgnoreCase(key, "spawnflags") || EqIgnoreCase(key, "health") || EqIgnoreCase(key, "count") ||
+		   EqIgnoreCase(key, "bounceCount") || EqIgnoreCase(key, "dmg") || EqIgnoreCase(key, "material") ||
+		   EqIgnoreCase(key, "sounds") || EqIgnoreCase(key, "endFrame") || EqIgnoreCase(key, "alt_fire") ||
+		   EqIgnoreCase(key, "loopAnim") || EqIgnoreCase(key, "splashDamage") || EqIgnoreCase(key, "splashRadius") ||
+		   EqIgnoreCase(key, "delay") || EqIgnoreCase(key, "delayscripttime") || EqIgnoreCase(key, "notsingle") ||
+		   EqIgnoreCase(key, "clearstats") || EqIgnoreCase(key, "breath") || EqIgnoreCase(key, "region") ||
+		   EqIgnoreCase(key, "distancecull");
+}
+
+bool IsFloatKey(const std::string& key)
+{
+	return EqIgnoreCase(key, "speed") || EqIgnoreCase(key, "wait") || EqIgnoreCase(key, "random") ||
+		   EqIgnoreCase(key, "radius") || EqIgnoreCase(key, "angle") || EqIgnoreCase(key, "mass") ||
+		   EqIgnoreCase(key, "lip") || EqIgnoreCase(key, "height") || EqIgnoreCase(key, "zoffset") ||
+		   EqIgnoreCase(key, "gravity");
+}
+
+EntityProp MakeTypedEntityProp(const std::string& key, const std::string& rawVal)
+{
+	EntityProp p;
+	p.key = key;
+	if (IsVec4Key(key))
+	{
+		float v[4] = {};
+		if (TryParseFloatTuple(rawVal, v, 4))
+		{
+			p.type = EntityPropType::Vec4;
+			std::memcpy(p.vecVal, v, sizeof(v));
+			return p;
+		}
+	}
+	else if (IsVec3Key(key))
+	{
+		float v[3] = {};
+		if (TryParseFloatTuple(rawVal, v, 3))
+		{
+			p.type = EntityPropType::Vec3;
+			p.vecVal[0] = v[0];
+			p.vecVal[1] = v[1];
+			p.vecVal[2] = v[2];
+			return p;
+		}
+	}
+	else if (IsIntKey(key))
+	{
+		int32_t iv = 0;
+		if (TryParseStrictInt(rawVal, iv))
+		{
+			p.type = EntityPropType::Int;
+			p.intVal = iv;
+			return p;
+		}
+	}
+	else if (IsFloatKey(key))
+	{
+		float fv = 0.0f;
+		if (TryParseStrictFloat(rawVal, fv))
+		{
+			p.type = EntityPropType::Float;
+			p.vecVal[0] = fv;
+			return p;
+		}
+	}
+	p.type = EntityPropType::String;
+	p.strVal = rawVal;
+	return p;
+}
+
+std::string FormatFloatClean(float v)
+{
+	if (v == 0.0f)
+		return "0";
+	char buf[64];
+	std::snprintf(buf, sizeof(buf), "%.6g", (double)v);
+	return std::string(buf);
+}
+
 } // namespace
+
+std::string CanonicalizePath(const std::string& raw)
+{
+	if (raw.empty())
+		return {};
+	std::string s = ToLowerAscii(raw);
+	for (char& c : s)
+	{
+		if (c == '\\')
+			c = '/';
+	}
+	while (s.size() >= 2 && s[0] == '.' && s[1] == '/')
+		s.erase(0, 2);
+	while (!s.empty() && s[0] == '/')
+		s.erase(0, 1);
+	// Collapse duplicate slashes.
+	std::string collapsed;
+	collapsed.reserve(s.size());
+	bool prevSlash = false;
+	for (char c : s)
+	{
+		if (c == '/')
+		{
+			if (!prevSlash)
+				collapsed.push_back(c);
+			prevSlash = true;
+		}
+		else
+		{
+			collapsed.push_back(c);
+			prevSlash = false;
+		}
+	}
+	s.swap(collapsed);
+
+	const size_t slash = s.find('/');
+	if (slash == std::string::npos)
+		return s;
+
+	const std::string top = s.substr(0, slash);
+	const std::string rest = s.substr(slash);
+
+	static constexpr struct
+	{
+		const char* plural;
+		const char* singular;
+	} kMap[] = {
+		{ "models",   "model" },
+		{ "textures", "texture" },
+		{ "effects",  "effect" },
+		{ "scripts",  "script" },
+		{ "powerups", "powerup" },
+		{ "sprites",  "sprite" },
+		{ "maps",     "level" },
+		{ "shaders",  "material" },
+		{ "strings",  "text" },
+		{ "strip",    "text" },
+		{ "ext_data", "template" },
+		{ "sounds",   "sound" },
+		{ "fonts",    "font" },
+	};
+
+	for (const auto& entry : kMap)
+	{
+		if (top == entry.plural)
+			return std::string(entry.singular) + rest;
+	}
+	return s;
+}
+
+bool IsEditorOnlyEntityKey(const std::string& rawKey)
+{
+	return EqIgnoreCase(rawKey, "autobound") || EqIgnoreCase(rawKey, "groupname");
+}
+
+std::string CanonicalizeEntityKey(const std::string& rawKey)
+{
+	// FMT-15: Normalize legacy G_Spawn aliases (g_spawn.cpp:240-347) into canonical fields.
+	static constexpr struct
+	{
+		const char* alias;
+		const char* canonical;
+	} kAliases[] = {
+		{ "model3",          "target" },
+		{ "model4",          "target2" },
+		{ "model5",          "target3" },
+		{ "model6",          "target4" },
+		{ "duration",        "speed" },
+		{ "interest",        "health" },
+		{ "mapname",         "message" },
+		{ "finaltime",       "wait" },
+		{ "fov",             "random" },
+		{ "friction",        "health" },
+		{ "hiderange",       "radius" },
+		{ "starttime",       "radius" },
+		{ "turfrange",       "radius" },
+		{ "fxfile2",         "cameraGroup" },
+		{ "novistime",       "endFrame" },
+		{ "linear",          "alt_fire" },
+		{ "weapon",          "paintarget" },
+		{ "soundgroup",      "paintarget" },
+		{ "backwardstarget", "paintarget" },
+		{ "npc_target2",     "target2" },
+		{ "npc_target4",     "target4" },
+		{ "sabertype",       "NPC_type" },
+		{ "sabercolor",      "NPC_targetname" },
+		{ "saberlefthand",   "alt_fire" },
+		{ "sabersolo",       "loopAnim" },
+		{ "saberpitch",      "random" },
+	};
+
+	for (const auto& a : kAliases)
+	{
+		if (EqIgnoreCase(rawKey, a.alias))
+			return a.canonical;
+	}
+	return rawKey;
+}
+
+bool ParseLegacyEntitiesText(const std::string& text, std::vector<Entity>& outEntities)
+{
+	outEntities.clear();
+	size_t pos = 0;
+	const size_t n = text.size();
+
+	auto skipWsAndComments = [&]() {
+		while (pos < n)
+		{
+			const unsigned char c = static_cast<unsigned char>(text[pos]);
+			if (c <= ' ')
+			{
+				++pos;
+				continue;
+			}
+			if (c == '/' && pos + 1 < n && text[pos + 1] == '/')
+			{
+				pos += 2;
+				while (pos < n && text[pos] != '\n')
+					++pos;
+				continue;
+			}
+			break;
+		}
+	};
+
+	auto readQuoted = [&](std::string& outTok) -> bool {
+		skipWsAndComments();
+		if (pos >= n || text[pos] != '"')
+			return false;
+		++pos;
+		outTok.clear();
+		while (pos < n && text[pos] != '"')
+			outTok.push_back(text[pos++]);
+		if (pos >= n || text[pos] != '"')
+			return false;
+		++pos;
+		return true;
+	};
+
+	while (true)
+	{
+		skipWsAndComments();
+		if (pos >= n)
+			break;
+		if (text[pos] != '{')
+			return false;
+		++pos;
+
+		Entity ent;
+		std::vector<std::pair<std::string, std::string>> rawPairs;
+		while (true)
+		{
+			skipWsAndComments();
+			if (pos >= n)
+				return false;
+			if (text[pos] == '}')
+			{
+				++pos;
+				break;
+			}
+			std::string k, v;
+			if (!readQuoted(k) || !readQuoted(v))
+				return false;
+			rawPairs.emplace_back(std::move(k), std::move(v));
+		}
+
+		// Collect canonical keys already explicitly specified so aliases do not clobber them.
+		std::vector<std::string> explicitKeys;
+		for (const auto& kv : rawPairs)
+		{
+			if (!IsEditorOnlyEntityKey(kv.first) && CanonicalizeEntityKey(kv.first) == kv.first)
+				explicitKeys.push_back(ToLowerAscii(kv.first));
+		}
+		auto hasExplicitKey = [&](const std::string& canonKey) -> bool {
+			const std::string lc = ToLowerAscii(canonKey);
+			return std::find(explicitKeys.begin(), explicitKeys.end(), lc) != explicitKeys.end();
+		};
+
+		for (const auto& kv : rawPairs)
+		{
+			if (IsEditorOnlyEntityKey(kv.first))
+				continue;
+			if (EqIgnoreCase(kv.first, "classname"))
+			{
+				ent.classname = kv.second;
+				continue;
+			}
+			if (EqIgnoreCase(kv.first, "model"))
+			{
+				int32_t subIdx = -1;
+				if (TryParseSubmodelStar(kv.second, subIdx))
+				{
+					ent.submodelIdx = subIdx;
+					continue;
+				}
+			}
+			if (EqIgnoreCase(kv.first, "submodel"))
+			{
+				int32_t subIdx = -1;
+				if (TryParseStrictInt(kv.second, subIdx) && subIdx >= 1)
+				{
+					ent.submodelIdx = subIdx;
+					continue;
+				}
+			}
+
+			const std::string canonKey = CanonicalizeEntityKey(kv.first);
+			const bool wasAlias = !EqIgnoreCase(kv.first, canonKey.c_str());
+			if (wasAlias && hasExplicitKey(canonKey))
+				continue;
+
+			ent.props.push_back(MakeTypedEntityProp(canonKey, kv.second));
+		}
+
+		if (outEntities.size() >= kMaxEntities)
+			return false;
+		outEntities.push_back(std::move(ent));
+	}
+
+	return true;
+}
+
+std::string FormatEntityPropValue(const EntityProp& prop)
+{
+	switch (prop.type)
+	{
+	case EntityPropType::String:
+		return prop.strVal;
+	case EntityPropType::Int:
+		return std::to_string(prop.intVal);
+	case EntityPropType::Float:
+		return FormatFloatClean(prop.vecVal[0]);
+	case EntityPropType::Vec3:
+		return FormatFloatClean(prop.vecVal[0]) + " " + FormatFloatClean(prop.vecVal[1]) + " " +
+			   FormatFloatClean(prop.vecVal[2]);
+	case EntityPropType::Vec4:
+		return FormatFloatClean(prop.vecVal[0]) + " " + FormatFloatClean(prop.vecVal[1]) + " " +
+			   FormatFloatClean(prop.vecVal[2]) + " " + FormatFloatClean(prop.vecVal[3]);
+	case EntityPropType::Bool:
+		return prop.boolVal ? "1" : "0";
+	}
+	return {};
+}
+
+std::string FormatEntitiesToText(const std::vector<Entity>& entities)
+{
+	std::string out;
+	out.reserve(entities.size() * 96);
+	for (const auto& e : entities)
+	{
+		out += "{\n";
+		if (!e.classname.empty())
+		{
+			out += "\"classname\" \"";
+			out += e.classname;
+			out += "\"\n";
+		}
+		if (e.submodelIdx >= 1)
+		{
+			out += "\"submodel\" \"";
+			out += std::to_string(e.submodelIdx);
+			out += "\"\n";
+		}
+		for (const auto& p : e.props)
+		{
+			out += "\"";
+			out += p.key;
+			out += "\" \"";
+			out += FormatEntityPropValue(p);
+			out += "\"\n";
+		}
+		out += "}\n";
+	}
+	return out;
+}
 
 std::string FourCCToString(uint32_t id)
 {
@@ -553,7 +1045,12 @@ bool WriteBytes(const World& world, std::vector<uint8_t>& out, std::string& err)
 		w.U32((uint32_t)world.materials.size());
 		for (const auto& m : world.materials)
 		{
-			if (!w.String(m.name, err))
+			if ((m.surfaceFlags & ~kSurfKnownMask) != 0 || (m.contentFlags & ~kContentKnownMask) != 0)
+			{
+				err = "DFW material has unknown surface or content flag bits";
+				return false;
+			}
+			if (!w.String(CanonicalizePath(m.name), err))
 				return false;
 			w.U32(m.surfaceFlags);
 			w.U32(m.contentFlags);
@@ -567,6 +1064,11 @@ bool WriteBytes(const World& world, std::vector<uint8_t>& out, std::string& err)
 		w.U32((uint32_t)world.models.size());
 		for (const auto& m : world.models)
 		{
+			if ((m.contents & ~kContentKnownMask) != 0)
+			{
+				err = "DFW model has unknown content flag bits";
+				return false;
+			}
 			w.F32Array(m.mins, 3);
 			w.F32Array(m.maxs, 3);
 			w.U32(m.firstCluster);
@@ -647,6 +1149,11 @@ bool WriteBytes(const World& world, std::vector<uint8_t>& out, std::string& err)
 			if ((c.attrBits & ~kAttrKnownMask) != 0)
 			{
 				err = "DFW cluster has unknown attribute bits";
+				return false;
+			}
+			if ((c.surfaceFlags & ~kSurfKnownMask) != 0)
+			{
+				err = "DFW cluster has unknown surface flag bits";
 				return false;
 			}
 			const uint32_t vcount = c.VertexCount();
@@ -749,6 +1256,11 @@ bool WriteBytes(const World& world, std::vector<uint8_t>& out, std::string& err)
 		w.U32((uint32_t)world.collision.brushSides.size());
 		for (const auto& s : world.collision.brushSides)
 		{
+			if ((s.surfaceFlags & ~kSurfKnownMask) != 0)
+			{
+				err = "DFW collision brushside has unknown surface flag bits";
+				return false;
+			}
 			w.U32(s.planeNum);
 			w.U32(s.surfaceFlags);
 			w.U32(s.materialIdx);
@@ -756,6 +1268,11 @@ bool WriteBytes(const World& world, std::vector<uint8_t>& out, std::string& err)
 		w.U32((uint32_t)world.collision.brushes.size());
 		for (const auto& b : world.collision.brushes)
 		{
+			if ((b.contentFlags & ~kContentKnownMask) != 0)
+			{
+				err = "DFW collision brush has unknown content flag bits";
+				return false;
+			}
 			w.U32(b.firstSide);
 			w.U32(b.sideCount);
 			w.U32(b.contentFlags);
@@ -765,6 +1282,11 @@ bool WriteBytes(const World& world, std::vector<uint8_t>& out, std::string& err)
 		w.U32((uint32_t)world.collision.meshes.size());
 		for (const auto& cm : world.collision.meshes)
 		{
+			if ((cm.contentFlags & ~kContentKnownMask) != 0 || (cm.surfaceFlags & ~kSurfKnownMask) != 0)
+			{
+				err = "DFW collision mesh has unknown surface or content flag bits";
+				return false;
+			}
 			if ((cm.vertices.size() % 3) != 0 || (cm.indices.size() % 3) != 0)
 			{
 				err = "DFW collision mesh stream size invalid";
@@ -806,7 +1328,8 @@ bool WriteBytes(const World& world, std::vector<uint8_t>& out, std::string& err)
 		}
 		Writer w;
 		w.U32(world.sky.flags);
-		if (!w.String(world.sky.skyMaterial, err) || !w.String(world.sky.cubemap, err))
+		if (!w.String(CanonicalizePath(world.sky.skyMaterial), err) ||
+			!w.String(CanonicalizePath(world.sky.cubemap), err))
 			return false;
 		w.F32Array(world.sky.sunDir, 3);
 		w.F32Array(world.sky.sunColor, 3);
@@ -820,7 +1343,8 @@ bool WriteBytes(const World& world, std::vector<uint8_t>& out, std::string& err)
 		w.U32((uint32_t)world.sky.horizonLayers.size());
 		for (const auto& hl : world.sky.horizonLayers)
 		{
-			if (!w.String(hl.texture, err) || !w.String(hl.emissive, err))
+			if (!w.String(CanonicalizePath(hl.texture), err) ||
+				!w.String(CanonicalizePath(hl.emissive), err))
 				return false;
 			w.F32(hl.radius);
 			w.F32(hl.heightOffset);
@@ -838,7 +1362,7 @@ bool WriteBytes(const World& world, std::vector<uint8_t>& out, std::string& err)
 		w.U32((uint32_t)world.fogs.size());
 		for (const auto& f : world.fogs)
 		{
-			if (!w.String(f.material, err))
+			if (!w.String(CanonicalizePath(f.material), err))
 				return false;
 			w.F32Array(f.mins, 3);
 			w.F32Array(f.maxs, 3);
@@ -853,13 +1377,88 @@ bool WriteBytes(const World& world, std::vector<uint8_t>& out, std::string& err)
 		chunks.push_back({ kChunkFogs, std::move(w.buf) });
 	}
 
-	// ENTS
-	if (!world.entities.empty())
+	// ENTS (v2 typed binary entities, FMT-15)
 	{
-		Writer w;
-		w.U32((uint32_t)world.entities.size());
-		w.Bytes(world.entities.data(), world.entities.size());
-		chunks.push_back({ kChunkEnts, std::move(w.buf) });
+		std::vector<Entity> parsedEnts;
+		const std::vector<Entity>* entsPtr = &world.entityList;
+		if (world.entityList.empty() && !world.entities.empty())
+		{
+			if (!ParseLegacyEntitiesText(world.entities, parsedEnts))
+			{
+				err = "DFW ENTS legacy entity text malformed";
+				return false;
+			}
+			entsPtr = &parsedEnts;
+		}
+		if (!entsPtr->empty())
+		{
+			if (entsPtr->size() > kMaxEntities)
+			{
+				err = "DFW ENTS count exceeds ceiling";
+				return false;
+			}
+			Writer w;
+			w.U32((uint32_t)entsPtr->size());
+			for (const auto& e : *entsPtr)
+			{
+				if (e.submodelIdx < -1 || e.submodelIdx == 0)
+				{
+					err = "DFW ENTS invalid submodelIdx (expected -1 or >= 1)";
+					return false;
+				}
+				if (e.props.size() > kMaxEntityProps)
+				{
+					err = "DFW ENTS property count exceeds ceiling";
+					return false;
+				}
+				if (!w.String(e.classname, err))
+					return false;
+				w.I32(e.submodelIdx);
+				w.U32((uint32_t)e.props.size());
+				for (const auto& p : e.props)
+				{
+					int32_t starIdx = -1;
+					if (EqIgnoreCase(p.key, "model") && p.type == EntityPropType::String &&
+						TryParseSubmodelStar(p.strVal, starIdx))
+					{
+						err = "DFW v2 ENTS forbids legacy '*N' submodel string; use Entity::submodelIdx";
+						return false;
+					}
+					if (!w.String(p.key, err))
+						return false;
+					w.U8((uint8_t)p.type);
+					w.U8(0);
+					w.U8(0);
+					w.U8(0);
+					switch (p.type)
+					{
+					case EntityPropType::String:
+						if (!w.String(p.strVal, err))
+							return false;
+						break;
+					case EntityPropType::Int:
+						w.I32(p.intVal);
+						break;
+					case EntityPropType::Float:
+						w.F32(p.vecVal[0]);
+						break;
+					case EntityPropType::Vec3:
+						w.F32Array(p.vecVal, 3);
+						break;
+					case EntityPropType::Vec4:
+						w.F32Array(p.vecVal, 4);
+						break;
+					case EntityPropType::Bool:
+						w.U32(p.boolVal ? 1u : 0u);
+						break;
+					default:
+						err = "DFW ENTS unknown property type";
+						return false;
+					}
+				}
+			}
+			chunks.push_back({ kChunkEnts, std::move(w.buf) });
+		}
 	}
 
 	// FLAR
@@ -940,7 +1539,7 @@ bool WriteBytes(const World& world, std::vector<uint8_t>& out, std::string& err)
 		w.U32(modelCount);
 		for (const auto& m : world.instances.models)
 		{
-			if (!w.String(m.path, err))
+			if (!w.String(CanonicalizePath(m.path), err))
 				return false;
 			w.F32Array(m.lodDistances, 4);
 			w.F32Array(m.boundsMin, 3);
@@ -1102,11 +1701,12 @@ bool ReadBytes(const uint8_t* data,
 		err = "DFW profile mismatch (expected DF3 rev 1)";
 		return false;
 	}
-	if (major != kMajor)
+	if (major != kMajor && major != kMajorV1)
 	{
 		err = "DFW unsupported major version " + std::to_string(major);
 		return false;
 	}
+	const bool isV2 = (major == kMajor);
 	if (chunkCount > kMaxChunks || size < 16 + (size_t)chunkCount * 12)
 	{
 		err = "DFW chunk table invalid or truncated";
@@ -1217,6 +1817,21 @@ bool ReadBytes(const uint8_t* data,
 				err = "DFW MATS entry truncated";
 				return false;
 			}
+			if (isV2)
+			{
+				if ((out.materials[i].surfaceFlags & ~kSurfKnownMask) != 0 ||
+					(out.materials[i].contentFlags & ~kContentKnownMask) != 0)
+				{
+					err = "DFW MATS entry has unknown surface or content flag bits";
+					return false;
+				}
+			}
+			else
+			{
+				out.materials[i].name = CanonicalizePath(out.materials[i].name);
+				out.materials[i].surfaceFlags = SanitizeSurfaceFlags(out.materials[i].surfaceFlags);
+				out.materials[i].contentFlags = SanitizeContentFlags(out.materials[i].contentFlags);
+			}
 		}
 	}
 
@@ -1239,6 +1854,18 @@ bool ReadBytes(const uint8_t* data,
 			{
 				err = "DFW MODL entry truncated";
 				return false;
+			}
+			if (isV2)
+			{
+				if ((m.contents & ~kContentKnownMask) != 0)
+				{
+					err = "DFW MODL entry has unknown content flag bits";
+					return false;
+				}
+			}
+			else
+			{
+				m.contents = SanitizeContentFlags(m.contents);
 			}
 		}
 	}
@@ -1362,6 +1989,18 @@ bool ReadBytes(const uint8_t* data,
 			{
 				err = "DFW CLST cluster has unknown attribute bits";
 				return false;
+			}
+			if (isV2)
+			{
+				if ((c.surfaceFlags & ~kSurfKnownMask) != 0)
+				{
+					err = "DFW CLST cluster has unknown surface flag bits";
+					return false;
+				}
+			}
+			else
+			{
+				c.surfaceFlags = SanitizeSurfaceFlags(c.surfaceFlags);
 			}
 			if (c.materialIdx >= out.materials.size() || c.modelIdx >= out.models.size())
 			{
@@ -1488,6 +2127,18 @@ bool ReadBytes(const uint8_t* data,
 				err = "DFW COLL brushside invalid or truncated";
 				return false;
 			}
+			if (isV2)
+			{
+				if ((s.surfaceFlags & ~kSurfKnownMask) != 0)
+				{
+					err = "DFW COLL brushside has unknown surface flag bits";
+					return false;
+				}
+			}
+			else
+			{
+				s.surfaceFlags = SanitizeSurfaceFlags(s.surfaceFlags);
+			}
 		}
 
 		uint32_t brushCount = 0;
@@ -1511,6 +2162,18 @@ bool ReadBytes(const uint8_t* data,
 				err = "DFW COLL brush side range out of bounds";
 				return false;
 			}
+			if (isV2)
+			{
+				if ((b.contentFlags & ~kContentKnownMask) != 0)
+				{
+					err = "DFW COLL brush has unknown content flag bits";
+					return false;
+				}
+			}
+			else
+			{
+				b.contentFlags = SanitizeContentFlags(b.contentFlags);
+			}
 		}
 
 		uint32_t colMeshCount = 0;
@@ -1530,6 +2193,19 @@ bool ReadBytes(const uint8_t* data,
 			{
 				err = "DFW COLL mesh header invalid or truncated";
 				return false;
+			}
+			if (isV2)
+			{
+				if ((cm.contentFlags & ~kContentKnownMask) != 0 || (cm.surfaceFlags & ~kSurfKnownMask) != 0)
+				{
+					err = "DFW COLL mesh has unknown surface or content flag bits";
+					return false;
+				}
+			}
+			else
+			{
+				cm.contentFlags = SanitizeContentFlags(cm.contentFlags);
+				cm.surfaceFlags = SanitizeSurfaceFlags(cm.surfaceFlags);
 			}
 			cm.vertices.resize((size_t)vc * 3);
 			cm.indices.resize(ic);
@@ -1595,6 +2271,16 @@ bool ReadBytes(const uint8_t* data,
 				err = "DFW SKY_ horizon layer truncated";
 				return false;
 			}
+			if (!isV2)
+			{
+				hl.texture = CanonicalizePath(hl.texture);
+				hl.emissive = CanonicalizePath(hl.emissive);
+			}
+		}
+		if (!isV2)
+		{
+			out.sky.skyMaterial = CanonicalizePath(out.sky.skyMaterial);
+			out.sky.cubemap = CanonicalizePath(out.sky.cubemap);
 		}
 		out.hasSky = true;
 	}
@@ -1621,6 +2307,8 @@ bool ReadBytes(const uint8_t* data,
 				err = "DFW FOGS entry truncated";
 				return false;
 			}
+			if (!isV2)
+				f.material = CanonicalizePath(f.material);
 			f.hasSurface = (hs != 0);
 		}
 	}
@@ -1629,13 +2317,119 @@ bool ReadBytes(const uint8_t* data,
 	if (const TableRec* rec = findChunk(kChunkEnts))
 	{
 		Reader r(data + rec->offset, rec->size);
-		uint32_t byteLen = 0;
-		if (!r.U32(byteLen) || byteLen > kMaxEntitiesBytes || r.Remaining() < byteLen)
+		if (isV2)
 		{
-			err = "DFW ENTS chunk invalid or truncated";
-			return false;
+			uint32_t entCount = 0;
+			if (!r.U32(entCount) || entCount > kMaxEntities)
+			{
+				err = "DFW ENTS entity count out of bounds";
+				return false;
+			}
+			out.entityList.resize(entCount);
+			for (uint32_t ei = 0; ei < entCount; ++ei)
+			{
+				auto& e = out.entityList[ei];
+				uint32_t propCount = 0;
+				if (!r.String(e.classname) || !r.I32(e.submodelIdx) || !r.U32(propCount) ||
+					propCount > kMaxEntityProps)
+				{
+					err = "DFW ENTS entity header invalid or truncated";
+					return false;
+				}
+				if (e.submodelIdx < -1 || e.submodelIdx == 0)
+				{
+					err = "DFW ENTS invalid submodelIdx";
+					return false;
+				}
+				e.props.resize(propCount);
+				for (uint32_t pi = 0; pi < propCount; ++pi)
+				{
+					auto& p = e.props[pi];
+					uint8_t typeByte = 0, p0 = 0, p1 = 0, p2 = 0;
+					if (!r.String(p.key) || !r.U8(typeByte) || !r.U8(p0) || !r.U8(p1) || !r.U8(p2))
+					{
+						err = "DFW ENTS property header truncated";
+						return false;
+					}
+					if (typeByte > (uint8_t)EntityPropType::Bool)
+					{
+						err = "DFW ENTS unknown property type";
+						return false;
+					}
+					p.type = (EntityPropType)typeByte;
+					switch (p.type)
+					{
+					case EntityPropType::String:
+						if (!r.String(p.strVal))
+						{
+							err = "DFW ENTS string property truncated";
+							return false;
+						}
+						{
+							int32_t starIdx = -1;
+							if (EqIgnoreCase(p.key, "model") && TryParseSubmodelStar(p.strVal, starIdx))
+							{
+								err = "DFW v2 ENTS contains forbidden legacy '*N' submodel string";
+								return false;
+							}
+						}
+						break;
+					case EntityPropType::Int:
+						if (!r.I32(p.intVal))
+						{
+							err = "DFW ENTS int property truncated";
+							return false;
+						}
+						break;
+					case EntityPropType::Float:
+						if (!r.F32(p.vecVal[0]))
+						{
+							err = "DFW ENTS float property truncated";
+							return false;
+						}
+						break;
+					case EntityPropType::Vec3:
+						if (!r.F32Array(p.vecVal, 3))
+						{
+							err = "DFW ENTS vec3 property truncated";
+							return false;
+						}
+						break;
+					case EntityPropType::Vec4:
+						if (!r.F32Array(p.vecVal, 4))
+						{
+							err = "DFW ENTS vec4 property truncated";
+							return false;
+						}
+						break;
+					case EntityPropType::Bool:
+					{
+						uint32_t bv = 0;
+						if (!r.U32(bv))
+						{
+							err = "DFW ENTS bool property truncated";
+							return false;
+						}
+						p.boolVal = (bv != 0);
+						break;
+					}
+					}
+				}
+			}
+			out.entities = FormatEntitiesToText(out.entityList);
 		}
-		out.entities.assign(reinterpret_cast<const char*>(r.data + r.pos), byteLen);
+		else
+		{
+			uint32_t byteLen = 0;
+			if (!r.U32(byteLen) || byteLen > kMaxEntitiesBytes || r.Remaining() < byteLen)
+			{
+				err = "DFW ENTS chunk invalid or truncated";
+				return false;
+			}
+			out.entities.assign(reinterpret_cast<const char*>(r.data + r.pos), byteLen);
+			if (!out.entities.empty())
+				ParseLegacyEntitiesText(out.entities, out.entityList);
+		}
 	}
 
 	// FLAR
@@ -1736,6 +2530,8 @@ bool ReadBytes(const uint8_t* data,
 				err = "DFW INST model entry truncated";
 				return false;
 			}
+			if (!isV2)
+				m.path = CanonicalizePath(m.path);
 		}
 		uint32_t instCount = 0;
 		if (!r.U32(instCount) || instCount > kMaxInstances)
@@ -1869,10 +2665,6 @@ void BuildRoofDepthMap(const World& world, RoofDepthData& out, uint32_t maxDim, 
 {
 	out = RoofDepthData{};
 
-	constexpr uint32_t kSurfSky = 0x00002000u;
-	constexpr uint32_t kSurfNoImpact = 0x00080000u;
-	constexpr uint32_t kSurfNoDraw = 0x00200000u;
-
 	auto isSkyMaterial = [&](uint32_t matIdx, uint32_t clusterFlags) -> bool {
 		if ((clusterFlags & kSurfSky) != 0)
 			return true;
@@ -1881,7 +2673,8 @@ void BuildRoofDepthMap(const World& world, RoofDepthData& out, uint32_t maxDim, 
 			const Material& m = world.materials[matIdx];
 			if ((m.surfaceFlags & kSurfSky) != 0)
 				return true;
-			if (m.name.rfind("skies/", 0) == 0 || m.name.rfind("textures/skies/", 0) == 0)
+			if (m.name.rfind("skies/", 0) == 0 || m.name.rfind("textures/skies/", 0) == 0 ||
+				m.name.rfind("texture/skies/", 0) == 0)
 				return true;
 		}
 		return false;
@@ -1898,7 +2691,8 @@ void BuildRoofDepthMap(const World& world, RoofDepthData& out, uint32_t maxDim, 
 			const Material& m = world.materials[cl.materialIdx];
 			sf |= m.surfaceFlags;
 			if (m.name.rfind("system/", 0) == 0 || m.name.rfind("textures/system/", 0) == 0 ||
-				m.name.rfind("fogs/", 0) == 0 || m.name.rfind("textures/fogs/", 0) == 0)
+				m.name.rfind("texture/system/", 0) == 0 || m.name.rfind("fogs/", 0) == 0 ||
+				m.name.rfind("textures/fogs/", 0) == 0 || m.name.rfind("texture/fogs/", 0) == 0)
 			{
 				return false;
 			}

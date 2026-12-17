@@ -79,6 +79,7 @@ set(JOGameFiles ${JOGameFiles} ${JOGameUIFiles})
 
 set(JOGameCommonFiles
 	#We only have JKA qcommon files now.
+	"${SrcDir}/asset/dfw.cpp"
 	"${SrcDir}/core/tri_coll_test.cpp"
 	"${SrcDir}/core/q_shared.cpp"
 	"${SrcDir}/core/q_shared.h"

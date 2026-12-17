@@ -272,6 +272,11 @@ char *CM_EntityString( void )
 	return cmg.entityString.data();
 }
 
+const void *CM_DfwEntities( void )
+{
+	return cmg.entities.empty() ? nullptr : static_cast<const void *>( &cmg.entities );
+}
+
 char *CM_SubBSPEntityString( int index )
 {
 	return SubBSP[index].entityString.data();

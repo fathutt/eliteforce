@@ -4667,6 +4667,9 @@ static shader_t *R_FindShaderInner( const char *name, const int *lightmapIndexes
 	{
 		const int64_t	t = Sys_Nanoseconds();
 		shaderText = FindShaderInShaderText(strippedName);
+		if ( !shaderText && !Q_stricmpn( strippedName, "texture/", 8 ) ) {
+			shaderText = FindShaderInShaderText( va( "textures/%s", strippedName + 8 ) );
+		}
 		tr_shTextNs += Sys_Nanoseconds() - t;
 	}
 

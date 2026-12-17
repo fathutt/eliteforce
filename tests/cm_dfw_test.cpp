@@ -240,7 +240,7 @@ void TestColMeshOnlyMapAndSubmodels()
 	const float w3[3] = { 100, 128, 0 };
 	const float wn[3] = { -1, 0, 0 };
 	auto colWall = MakeQuad( "col_wall", "texture/stone", w0, w1, w2, w3, wn, 0 );
-	colWall.surfaceFlags = 0x200u;
+	colWall.surfaceFlags = dfw::kSurfMetalSteps;
 
 	// Submodel *1 door panel at x = 40.
 	const float d0[3] = { 40, -64, 0 };
@@ -248,8 +248,8 @@ void TestColMeshOnlyMapAndSubmodels()
 	const float d2[3] = { 40, 64, 96 };
 	const float d3[3] = { 40, 64, 0 };
 	auto colDoor = MakeQuad( "col_door", "texture/stone", d0, d1, d2, d3, wn, 1 );
-	colDoor.contentFlags = 1u;
-	colDoor.surfaceFlags = 0x400u;
+	colDoor.contentFlags = dfw::kContentSolid;
+	colDoor.surfaceFlags = dfw::kSurfSlick;
 
 	src.collisionMeshes = { colWall, colDoor };
 
@@ -283,7 +283,7 @@ void TestColMeshOnlyMapAndSubmodels()
 	Check( tr.fraction < 1.0f, "world box trace hits collision.glb wall" );
 	Check( std::fabs( tr.endpos[0] - 84.875f ) < 0.05f, "world box trace stops at exact 100 - 15 - 0.125" );
 	Check( tr.plane.normal[0] < -0.99f, "world box trace normal faces -X" );
-	Check( ( tr.surfaceFlags & 0x200 ) != 0, "world ColMesh trace returns surfaceFlags" );
+	Check( ( tr.surfaceFlags & (int)dfw::kSurfMetalSteps ) != 0, "world ColMesh trace returns surfaceFlags" );
 
 	// Point ray (Moller-Trumbore) from front (+X) and from back (-X):
 	// Must stop at 100 - 0.125 = 99.875 from front, and at 100 + 0.125 = 100.125 from back (NO 0.5u prism!).
@@ -327,7 +327,7 @@ void TestColMeshOnlyMapAndSubmodels()
 	RunDfwTrace( cm, trDoor, start, end, mins, maxs, 1, CONTENTS_SOLID );
 	Check( trDoor.fraction < 1.0f && std::fabs( trDoor.endpos[0] - 24.875f ) < 0.05f,
 		   "submodel *1 ColMesh trace hits x=40 door" );
-	Check( ( trDoor.surfaceFlags & 0x400 ) != 0, "submodel ColMesh returns its surfaceFlags" );
+	Check( ( trDoor.surfaceFlags & (int)dfw::kSurfSlick ) != 0, "submodel ColMesh returns its surfaceFlags" );
 
 	CM_FreeDfwData( cm );
 }
@@ -345,7 +345,7 @@ void TestSlopedTriangle13AxisSAT()
 	const float invS2 = 0.70710678f;
 	const float n[3] = { -invS2, 0, invS2 };
 	auto ramp = MakeQuad( "col_ramp", "texture/ramp", p0, p1, p2, p3, n, 0 );
-	ramp.surfaceFlags = 0x0040u;
+	ramp.surfaceFlags = dfw::kSurfNoMarks;
 	src.collisionMeshes = { ramp };
 	src.meshes = { ramp };
 
@@ -398,7 +398,8 @@ void TestPerSideBrushSurfaceFlagsNonAxialHullAndTraceInvariance()
 	df3convert::LevelSource src;
 	src.materials.push_back( { "texture/wall", 0x0010u, 1u } );
 
-	// Brush 0: box [60..100, -64..64, 0..128] with per-side surfaceFlags override 0x8800 on -X face.
+	// Brush 0: box [60..100, -64..64, 0..128] with per-side surfaceFlags override on -X face.
+	const uint32_t kFaceOverride = dfw::kSurfMetalSteps | dfw::kSurfNoMarks;
 	src.planes = {
 		{ { -1, 0, 0 }, -60.0f },
 		{ {  1, 0, 0 }, 100.0f },
@@ -408,7 +409,7 @@ void TestPerSideBrushSurfaceFlagsNonAxialHullAndTraceInvariance()
 		{ { 0, 0,  1 }, 128.0f },
 	};
 	src.brushSides = {
-		{ 0, 0x8800u, 0 },
+		{ 0, kFaceOverride, 0 },
 		{ 1, 0x0010u, 0 },
 		{ 2, 0x0010u, 0 },
 		{ 3, 0x0010u, 0 },
@@ -485,7 +486,7 @@ void TestPerSideBrushSurfaceFlagsNonAxialHullAndTraceInvariance()
 	trace_t trA;
 	RunDfwTrace( cmA, trA, start, end, mins, maxs, 0, CONTENTS_SOLID );
 	Check( trA.fraction < 1.0f && std::fabs( trA.endpos[0] - 44.875f ) < 0.05f, "hull trace hits x=60 face" );
-	Check( trA.surfaceFlags == 0x8800, "per-side hull surfaceFlags override preserved natively" );
+	Check( trA.surfaceFlags == (int)kFaceOverride, "per-side hull surfaceFlags override preserved natively" );
 
 	// Test 4-plane tetrahedron stationary position test:
 	// Point (-65, 15, 35) is inside tetrahedron's AABB [-100..-60, -20..20, 0..40]

@@ -146,9 +146,9 @@ void SV_SetBrushModel( gentity_t *ent, const char *name ) {
 		Com_Error( ERR_DROP, "SV_SetBrushModel: NULL model for ent number %d", ent->s.number );
 	}
 
-	if (name[0] == '*')
+	if (name[0] == '*' || Q_strncmp(name, "submodel:", 9) == 0)
 	{
-		ent->s.modelindex = atoi( name + 1 );
+		ent->s.modelindex = atoi( name[0] == '*' ? (name + 1) : (name + 9) );
 
 		if (sv.mLocalSubBSPIndex != -1)
 		{
@@ -877,6 +877,7 @@ void SV_InitGameProgs (void) {
 	import.pointcontents = SV_PointContents;
 	import.totalMapContents = CM_TotalMapContents;
 	import.SetBrushModel = SV_SetBrushModel;
+	import.DfwEntities = CM_DfwEntities;
 
 	import.inPVS = SV_inPVS;
 	import.inPVSIgnorePortals = SV_inPVSIgnorePortals;

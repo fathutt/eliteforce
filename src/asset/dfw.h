@@ -11,14 +11,14 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #ifndef DF3_ASSET_DFW_H
 #define DF3_ASSET_DFW_H
 
-// Standalone binary codec for DF3 compiled maps (.dfw v1.0, FMT-03/04/06).
+// Standalone binary codec for DF3 compiled maps (.dfw v2.0, FMT-03/04/06/15).
 // Zero engine dependencies: shared by df3 runtime, df3convert, df3migrate,
 // future standalone light baker (PBR-45/48), and C++ unit tests.
 //
 // Container ABI (matches DF2 .dfo 2.0, DF-Shared-Formats 06.12.2026):
 //   Header (16 bytes, little-endian):
 //     bytes  0..3   "DFW\0"
-//     bytes  4..5   u16 major (1)
+//     bytes  4..5   u16 major (2; v1 upgraded in-memory on read)
 //     bytes  6..7   u16 minor (0)
 //     bytes  8..11  u32 chunkCount
 //     bytes 12..15  char profile[3] + u8 profileRev ("DF3\x01")
@@ -46,11 +46,12 @@ constexpr uint32_t FourCC(char a, char b, char c, char d)
 std::string FourCCToString(uint32_t id);
 
 constexpr uint32_t kMagic = FourCC('D', 'F', 'W', '\0');
-constexpr uint16_t kMajor = 1;
+constexpr uint16_t kMajorV1 = 1;
+constexpr uint16_t kMajor = 2;
 constexpr uint16_t kMinor = 0;
 constexpr char kProfileTag[4] = "DF3";
 constexpr uint8_t kProfileRev = 1;
-constexpr uint32_t kCompilerVersion = 1;
+constexpr uint32_t kCompilerVersion = 2;
 
 // Chunk IDs
 constexpr uint32_t kChunkInfo = FourCC('I', 'N', 'F', 'O');
@@ -78,6 +79,61 @@ constexpr uint32_t kAttrColor    = 1u << 2; // RGBA8 vertex colour (u8[4])
 constexpr uint32_t kAttrTangent  = 1u << 3; // MikkTSpace tangent + sign (f32[4])
 constexpr uint32_t kAttrKnownMask =
 	kAttrUv1 | kAttrUv2 | kAttrColor | kAttrTangent;
+
+// DF3 surface flags (FMT-15: active DF3 bits only, no unused Q3 flag bits).
+constexpr uint32_t kSurfMaterialMask = 0x0000001Fu; // 5-bit surface material ID (0..31)
+constexpr uint32_t kSurfSky          = 0x00002000u;
+constexpr uint32_t kSurfSlick        = 0x00004000u;
+constexpr uint32_t kSurfMetalSteps   = 0x00008000u;
+constexpr uint32_t kSurfForceField   = 0x00010000u;
+constexpr uint32_t kSurfNoDamage     = 0x00040000u;
+constexpr uint32_t kSurfNoImpact     = 0x00080000u;
+constexpr uint32_t kSurfNoMarks      = 0x00100000u;
+constexpr uint32_t kSurfNoDraw       = 0x00200000u;
+constexpr uint32_t kSurfNoSteps      = 0x00400000u;
+constexpr uint32_t kSurfNoDlight     = 0x00800000u;
+constexpr uint32_t kSurfNoMiscEnts   = 0x01000000u;
+constexpr uint32_t kSurfForceSight   = 0x02000000u;
+constexpr uint32_t kSurfKnownMask =
+	kSurfMaterialMask | kSurfSky | kSurfSlick | kSurfMetalSteps | kSurfForceField |
+	kSurfNoDamage | kSurfNoImpact | kSurfNoMarks | kSurfNoDraw | kSurfNoSteps |
+	kSurfNoDlight | kSurfNoMiscEnts | kSurfForceSight;
+
+// DF3 content flags (FMT-15: active DF3 bits only, no unused Q3 content bits).
+constexpr uint32_t kContentSolid       = 0x00000001u;
+constexpr uint32_t kContentLava        = 0x00000002u;
+constexpr uint32_t kContentWater       = 0x00000004u;
+constexpr uint32_t kContentFog         = 0x00000008u;
+constexpr uint32_t kContentPlayerClip  = 0x00000010u;
+constexpr uint32_t kContentMonsterClip = 0x00000020u;
+constexpr uint32_t kContentBotClip     = 0x00000040u;
+constexpr uint32_t kContentShotClip    = 0x00000080u;
+constexpr uint32_t kContentBody        = 0x00000100u;
+constexpr uint32_t kContentCorpse      = 0x00000200u;
+constexpr uint32_t kContentTrigger     = 0x00000400u;
+constexpr uint32_t kContentNoDrop      = 0x00000800u;
+constexpr uint32_t kContentTerrain     = 0x00001000u;
+constexpr uint32_t kContentLadder      = 0x00002000u;
+constexpr uint32_t kContentAbseil      = 0x00004000u;
+constexpr uint32_t kContentOpaque      = 0x00008000u;
+constexpr uint32_t kContentOutside     = 0x00010000u;
+constexpr uint32_t kContentSlime       = 0x00020000u;
+constexpr uint32_t kContentLightsaber  = 0x00040000u;
+constexpr uint32_t kContentTeleporter  = 0x00080000u;
+constexpr uint32_t kContentItem        = 0x00100000u;
+constexpr uint32_t kContentDetail      = 0x08000000u;
+constexpr uint32_t kContentInside      = 0x10000000u;
+constexpr uint32_t kContentTranslucent = 0x80000000u;
+constexpr uint32_t kContentKnownMask =
+	kContentSolid | kContentLava | kContentWater | kContentFog |
+	kContentPlayerClip | kContentMonsterClip | kContentBotClip | kContentShotClip |
+	kContentBody | kContentCorpse | kContentTrigger | kContentNoDrop |
+	kContentTerrain | kContentLadder | kContentAbseil | kContentOpaque |
+	kContentOutside | kContentSlime | kContentLightsaber | kContentTeleporter |
+	kContentItem | kContentDetail | kContentInside | kContentTranslucent;
+
+constexpr uint32_t SanitizeSurfaceFlags(uint32_t raw) { return raw & kSurfKnownMask; }
+constexpr uint32_t SanitizeContentFlags(uint32_t raw) { return raw & kContentKnownMask; }
 
 // Lightmap page sentinel (matches Q3/JKA LIGHTMAP_NONE)
 constexpr int16_t kLightmapNone = -3;
@@ -108,6 +164,8 @@ constexpr uint32_t kMaxInstanceModels = 4096;
 constexpr uint32_t kMaxInstances      = 1u << 18;
 constexpr uint32_t kMaxHorizonLayers  = 32;
 constexpr uint32_t kMaxRoofDim        = 2048;
+constexpr uint32_t kMaxEntities       = 65536;
+constexpr uint32_t kMaxEntityProps    = 256;
 constexpr uint32_t kMaxEntitiesBytes  = 32u << 20;
 constexpr uint32_t kMaxStringBytes    = 4096;
 
@@ -433,6 +491,35 @@ struct RoofDepthData
 	std::vector<float> roofZ; // width * height, max solid non-sky Z per cell
 };
 
+// FMT-15: Typed binary entity representation (v2 ENTS chunk).
+// Replaces legacy Q3 text lump, "*N" brush-model strings, and G_Spawn key aliases.
+enum class EntityPropType : uint8_t
+{
+	String = 0,
+	Int    = 1,
+	Float  = 2,
+	Vec3   = 3,
+	Vec4   = 4,
+	Bool   = 5
+};
+
+struct EntityProp
+{
+	std::string key;
+	EntityPropType type = EntityPropType::String;
+	std::string strVal;
+	int32_t intVal = 0;
+	float vecVal[4] = { 0.0f, 0.0f, 0.0f, 0.0f }; // [0]=Float, [0..2]=Vec3, [0..3]=Vec4
+	bool boolVal = false;
+};
+
+struct Entity
+{
+	std::string classname;
+	int32_t submodelIdx = -1; // >= 1 for inline brush/collision submodels (no "*N"); -1 if none
+	std::vector<EntityProp> props;
+};
+
 struct UnknownChunk
 {
 	uint32_t id = 0;
@@ -455,7 +542,8 @@ struct World
 	SkyData sky;
 	std::vector<FogVolume> fogs;
 	int32_t globalFog = -1;
-	std::string entities;
+	std::vector<Entity> entityList; // v2 typed entities (authoritative)
+	std::string entities;           // legacy text mirror (parsed on v2 write if entityList empty)
 	std::vector<Flare> flares;
 	std::vector<Light> lights;
 	std::vector<IblProbe> probes;
@@ -463,6 +551,23 @@ struct World
 	RoofDepthData roof;
 	std::vector<UnknownChunk> unknown;
 };
+
+// FMT-15: Canonicalize a DF3 VFS path (lowercase, forward slashes, singular top-level folders).
+std::string CanonicalizePath(const std::string& raw);
+
+// FMT-15: Legacy Q3 entity key normalization (G_Spawn aliases + Radiant-only strip).
+bool IsEditorOnlyEntityKey(const std::string& rawKey);
+std::string CanonicalizeEntityKey(const std::string& rawKey);
+
+// FMT-15: Parse legacy Q3 entity text into typed dfw::Entity records (extracting "*N" ->
+// submodelIdx, stripping Radiant-only keys, normalizing G_Spawn aliases, inferring types).
+bool ParseLegacyEntitiesText(const std::string& text, std::vector<Entity>& outEntities);
+
+// Format typed dfw::Entity records to text (using "submodel" "<N>", never "*N").
+std::string FormatEntitiesToText(const std::vector<Entity>& entities);
+
+// Format a single typed property value as a string (for spawn-var lookup compatibility).
+std::string FormatEntityPropValue(const EntityProp& prop);
 
 // VOL-07 / VOL-08: Rasterize solid non-sky world triangles top-down into a
 // static XY roof-height grid. When requireSky is true, sky-less closed indoor

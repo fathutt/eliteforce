@@ -245,6 +245,9 @@ typedef struct {
 	// sets mins and maxs based on the brushmodel name
 	void	(*SetBrushModel)( gentity_t *ent, const char *name );
 
+	// returns const std::vector<dfw::Entity>* for native DFW v2 entity spawn (FMT-15)
+	const void *(*DfwEntities)( void );
+
 	// collision detection against all linked entities
 	void	(*trace)( trace_t *results, const vec3_t start, const vec3_t mins, const vec3_t maxs, const vec3_t end,
 			const int passEntityNum, const int contentmask , const EG2_Collision eG2TraceType , const int useLod );

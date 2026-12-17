@@ -666,16 +666,18 @@ bool CompileLevel(const LevelSource& src,
 	std::map<std::string, uint32_t> matLookup;
 	for (uint32_t i = 0; i < outWorld.materials.size(); ++i)
 	{
-		outWorld.materials[i].name = LowerStem(outWorld.materials[i].name);
+		outWorld.materials[i].name = dfw::CanonicalizePath(LowerStem(outWorld.materials[i].name));
+		outWorld.materials[i].surfaceFlags = dfw::SanitizeSurfaceFlags(outWorld.materials[i].surfaceFlags);
+		outWorld.materials[i].contentFlags = dfw::SanitizeContentFlags(outWorld.materials[i].contentFlags);
 		matLookup.emplace(outWorld.materials[i].name, i);
 	}
 	auto ensureMaterial = [&](const std::string& name) -> uint32_t {
-		const std::string key = LowerStem(name.empty() ? "default" : name);
+		const std::string key = dfw::CanonicalizePath(LowerStem(name.empty() ? "default" : name));
 		auto it = matLookup.find(key);
 		if (it != matLookup.end())
 			return it->second;
 		const uint32_t idx = (uint32_t)outWorld.materials.size();
-		outWorld.materials.push_back({ key, 0u, kContentsSolid });
+		outWorld.materials.push_back({ key, 0u, dfw::kContentSolid });
 		matLookup[key] = idx;
 		return idx;
 	};
@@ -696,13 +698,17 @@ bool CompileLevel(const LevelSource& src,
 		std::memcpy(outWorld.models[i].maxs, src.models[i].maxs, sizeof(src.models[i].maxs));
 		outWorld.models[i].firstBrush = src.models[i].firstBrush;
 		outWorld.models[i].brushCount = src.models[i].brushCount;
-		outWorld.models[i].contents = src.models[i].contents;
+		outWorld.models[i].contents = dfw::SanitizeContentFlags(src.models[i].contents);
 	}
 
-	// Copy collision brushes & planes.
+	// Copy collision brushes & planes (sanitizing to DF3-known flag bits, FMT-15).
 	outWorld.collision.planes = src.planes;
 	outWorld.collision.brushSides = src.brushSides;
+	for (auto& bs : outWorld.collision.brushSides)
+		bs.surfaceFlags = dfw::SanitizeSurfaceFlags(bs.surfaceFlags);
 	outWorld.collision.brushes = src.brushes;
+	for (auto& b : outWorld.collision.brushes)
+		b.contentFlags = dfw::SanitizeContentFlags(b.contentFlags);
 
 	// 1. Auto-pack lightmap UV1 for static world meshes without explicit lightmapNum >= 0.
 	int16_t maxExplicitLmPage = -1;
@@ -803,7 +809,7 @@ bool CompileLevel(const LevelSource& src,
 		c.regionIdx = key.regionIdx;
 		c.materialIdx = key.materialIdx;
 		c.attrBits = key.attrBits;
-		c.surfaceFlags = key.surfaceFlags;
+		c.surfaceFlags = dfw::SanitizeSurfaceFlags(key.surfaceFlags);
 		c.fogNum = key.fogNum;
 		c.lightmapNum = key.lmNum;
 		return merged.emplace(key, std::move(c)).first->second;
@@ -850,7 +856,11 @@ bool CompileLevel(const LevelSource& src,
 		if (ecm.vertices.empty() || ecm.indices.empty())
 			continue;
 		perModelColMeshes[ecm.modelIdx].push_back(
-			BuildColMeshFromTris(ecm.vertices, ecm.indices, ecm.contentFlags, ecm.surfaceFlags, ecm.materialIdx));
+			BuildColMeshFromTris(ecm.vertices,
+								 ecm.indices,
+								 dfw::SanitizeContentFlags(ecm.contentFlags),
+								 dfw::SanitizeSurfaceFlags(ecm.surfaceFlags),
+								 ecm.materialIdx));
 	}
 
 	// Blender-authored collision meshes from optional collision.glb (GEO-09).
@@ -860,9 +870,9 @@ bool CompileLevel(const LevelSource& src,
 			continue;
 		const uint32_t matIdx = ensureMaterial(cm.material);
 		const uint32_t matContent = outWorld.materials[matIdx].contentFlags;
-		const uint32_t cflags = cm.contentFlags != 0 ? cm.contentFlags
-													 : (matContent != 0 ? matContent : kContentsSolid);
-		const uint32_t sflags = cm.surfaceFlags | outWorld.materials[matIdx].surfaceFlags;
+		const uint32_t cflags = dfw::SanitizeContentFlags(
+			cm.contentFlags != 0 ? cm.contentFlags : (matContent != 0 ? matContent : dfw::kContentSolid));
+		const uint32_t sflags = dfw::SanitizeSurfaceFlags(cm.surfaceFlags | outWorld.materials[matIdx].surfaceFlags);
 		perModelColMeshes[cm.modelIdx].push_back(
 			BuildColMeshFromTris(cm.positions, cm.indices, cflags, sflags, matIdx));
 	}
@@ -1026,14 +1036,26 @@ bool CompileLevel(const LevelSource& src,
 	outWorld.vis = src.vis;
 	outWorld.hasSky = src.hasSky;
 	outWorld.sky = src.sky;
+	outWorld.sky.skyMaterial = dfw::CanonicalizePath(outWorld.sky.skyMaterial);
+	outWorld.sky.cubemap = dfw::CanonicalizePath(outWorld.sky.cubemap);
+	for (auto& hl : outWorld.sky.horizonLayers)
+	{
+		hl.texture = dfw::CanonicalizePath(hl.texture);
+		hl.emissive = dfw::CanonicalizePath(hl.emissive);
+	}
 	outWorld.fogs = src.fogs;
+	for (auto& fg : outWorld.fogs)
+		fg.material = dfw::CanonicalizePath(fg.material);
 	outWorld.globalFog = src.globalFog;
 	outWorld.entities = src.entities;
+	dfw::ParseLegacyEntitiesText(src.entities, outWorld.entityList);
 	outWorld.flares = src.flares;
 	outWorld.lights = src.lights;
 
 	// MAP-01c: Copy authored 3D prop/vegetation instances and build spatial AABB-BVH.
 	outWorld.instances.models = src.instances.models;
+	for (auto& im : outWorld.instances.models)
+		im.path = dfw::CanonicalizePath(im.path);
 	outWorld.instances.instances = src.instances.instances;
 	dfw::BuildRoofDepthMap(outWorld, outWorld.roof);
 	if (!outWorld.instances.instances.empty())

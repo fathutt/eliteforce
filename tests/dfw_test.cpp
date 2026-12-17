@@ -46,8 +46,8 @@ dfw::World MakeSampleWorld()
 	w.info.boundsMax[2] = 256.0f;
 	w.info.distanceCull = 6000.0f;
 
-	w.materials.push_back({ "textures/yavin/stone", 0x10u, 0x01u });
-	w.materials.push_back({ "textures/yavin/door", 0x20u, 0x01u });
+	w.materials.push_back({ "texture/yavin/stone", dfw::kSurfMetalSteps | 0x0Bu, dfw::kContentSolid });
+	w.materials.push_back({ "texture/yavin/door", dfw::kSurfMetalSteps | 0x03u, dfw::kContentSolid });
 
 	dfw::Model mWorld;
 	mWorld.mins[0] = -256.0f;
@@ -241,7 +241,7 @@ void TestDfwRoundTripAndUnknownPreservation()
 		  "DFW preserves unknown chunk payload verbatim");
 	Check(dst.info.geometryHash == src.info.geometryHash, "DFW geometryHash round-trip");
 	Check(dst.info.navChecksum == 0xCAFEBABEu, "DFW navChecksum round-trip");
-	Check(dst.materials.size() == 2 && dst.materials[0].name == "textures/yavin/stone", "DFW MATS round-trip");
+	Check(dst.materials.size() == 2 && dst.materials[0].name == "texture/yavin/stone", "DFW MATS round-trip");
 	Check(dst.models.size() == 2 && dst.models[1].clusterCount == 1, "DFW MODL round-trip");
 	Check(dst.regions.size() == 1 && dst.regions[0].name == "main", "DFW REGN round-trip");
 	Check(dst.areas.areaCount == 2 && dst.areas.cells.size() == 2 && !dst.areas.bvh.empty(), "DFW AREA round-trip");
@@ -258,7 +258,11 @@ void TestDfwRoundTripAndUnknownPreservation()
 			  dst.sky.horizonLayers[0].texture == "horizon/yavin_trees_near",
 		  "DFW SKY_ + SKY-10 horizon layer round-trip");
 	Check(dst.fogs.size() == 1 && dst.fogs[0].hasSurface, "DFW FOGS round-trip");
-	Check(dst.entities == src.entities, "DFW ENTS round-trip");
+	Check(dst.entityList.size() == 1 && dst.entityList[0].classname == "worldspawn" &&
+			  dst.entityList[0].props.size() == 1 && dst.entityList[0].props[0].key == "message" &&
+			  dst.entityList[0].props[0].strVal == "Test",
+		  "DFW v2 typed ENTS round-trip");
+	Check(dst.entities == src.entities, "DFW ENTS text mirror round-trip");
 	Check(dst.flares.size() == 1, "DFW FLAR round-trip");
 	Check(dst.lights.size() == 1 && dst.lights[0].name == "yavin_sun" &&
 			  dst.lights[0].type == dfw::LightType::Directional &&
@@ -303,12 +307,12 @@ void TestDfwRefusals()
 		b[15] = 2;
 		expectFail(b, "DFW refuses wrong profile rev");
 	}
-	// 4. Unsupported major version (2)
+	// 4. Unsupported major version (3)
 	{
 		auto b = base;
-		b[4] = 2;
+		b[4] = 3;
 		b[5] = 0;
-		expectFail(b, "DFW refuses unsupported major version 2");
+		expectFail(b, "DFW refuses unsupported major version 3");
 	}
 	// 5. Truncated header
 	{
@@ -526,6 +530,240 @@ void TestIblProbesRoundTrip()
 	}
 }
 
+void TestFmt15SchemaCleanups()
+{
+	// 1. Canonical path normalization (plural -> singular, backslashes, lowercase)
+	Check(dfw::CanonicalizePath("Textures\\Yavin\\Stone") == "texture/yavin/stone",
+		  "FMT-15 CanonicalizePath plural textures -> singular texture");
+	Check(dfw::CanonicalizePath("./MODELS//Map_Objects/Crate.dfo") == "model/map_objects/crate.dfo",
+		  "FMT-15 CanonicalizePath plural models -> singular model");
+	Check(dfw::CanonicalizePath("Effects/Env/Sparks") == "effect/env/sparks",
+		  "FMT-15 CanonicalizePath plural effects -> singular effect");
+	Check(dfw::CanonicalizePath("textures/skies/yavin") == "texture/skies/yavin",
+		  "FMT-15 CanonicalizePath sky path");
+
+	// 2. Legacy entity text -> typed dfw::Entity with G_Spawn alias normalization and *N -> submodelIdx
+	const std::string legacyEnts =
+		"{\n"
+		"\"classname\" \"worldspawn\"\n"
+		"\"autobound\" \"1\"\n"
+		"\"groupname\" \"grp0\"\n"
+		"\"mapname\" \"Yavin Swamp\"\n"
+		"\"gridsize\" \"64 64 128\"\n"
+		"}\n"
+		"{\n"
+		"\"classname\" \"func_door\"\n"
+		"\"model\" \"*3\"\n"
+		"\"origin\" \"128 -64 32.5\"\n"
+		"\"spawnflags\" \"4\"\n"
+		"\"duration\" \"2.5\"\n"
+		"\"linear\" \"1\"\n"
+		"\"hiderange\" \"512\"\n"
+		"\"fxfile2\" \"env/custom_impact\"\n"
+		"\"soundGroup\" \"door_sound\"\n"
+		"\"startRGBA\" \"1 0.5 0.25 1\"\n"
+		"}\n";
+
+	std::vector<dfw::Entity> ents;
+	Check(dfw::ParseLegacyEntitiesText(legacyEnts, ents), "FMT-15 ParseLegacyEntitiesText succeeds");
+	Check(ents.size() == 2, "FMT-15 parsed 2 entities");
+	if (ents.size() == 2)
+	{
+		const auto& worldEnt = ents[0];
+		Check(worldEnt.classname == "worldspawn" && worldEnt.submodelIdx == -1, "FMT-15 worldspawn header");
+		bool foundMessage = false, foundGrid = false, foundJunk = false;
+		for (const auto& p : worldEnt.props)
+		{
+			if (p.key == "autobound" || p.key == "groupname")
+				foundJunk = true;
+			if (p.key == "message" && p.type == dfw::EntityPropType::String && p.strVal == "Yavin Swamp")
+				foundMessage = true;
+			if (p.key == "gridsize" && p.type == dfw::EntityPropType::Vec3 &&
+				std::fabs(p.vecVal[2] - 128.0f) < 1e-4f)
+				foundGrid = true;
+		}
+		Check(!foundJunk, "FMT-15 strips Radiant-only autobound/groupname");
+		Check(foundMessage, "FMT-15 normalizes mapname -> message");
+		Check(foundGrid, "FMT-15 infers Vec3 type for gridsize");
+
+		const auto& door = ents[1];
+		Check(door.classname == "func_door" && door.submodelIdx == 3,
+			  "FMT-15 extracts '*3' into explicit submodelIdx == 3");
+		bool foundStarModel = false, foundOrigin = false, foundFlags = false, foundSpeed = false;
+		bool foundLinear = false, foundRadius = false, foundCamGroup = false, foundPain = false, foundRgba = false;
+		for (const auto& p : door.props)
+		{
+			if (p.key == "model")
+				foundStarModel = true;
+			if (p.key == "origin" && p.type == dfw::EntityPropType::Vec3 &&
+				std::fabs(p.vecVal[0] - 128.0f) < 1e-4f && std::fabs(p.vecVal[2] - 32.5f) < 1e-4f)
+				foundOrigin = true;
+			if (p.key == "spawnflags" && p.type == dfw::EntityPropType::Int && p.intVal == 4)
+				foundFlags = true;
+			if (p.key == "speed" && p.type == dfw::EntityPropType::Float && std::fabs(p.vecVal[0] - 2.5f) < 1e-4f)
+				foundSpeed = true;
+			if (p.key == "alt_fire" && p.type == dfw::EntityPropType::Int && p.intVal == 1)
+				foundLinear = true;
+			if (p.key == "radius" && p.type == dfw::EntityPropType::Float && std::fabs(p.vecVal[0] - 512.0f) < 1e-4f)
+				foundRadius = true;
+			if (p.key == "cameraGroup" && p.strVal == "env/custom_impact")
+				foundCamGroup = true;
+			if (p.key == "paintarget" && p.strVal == "door_sound")
+				foundPain = true;
+			if (p.key == "startRGBA" && p.type == dfw::EntityPropType::Vec4 &&
+				std::fabs(p.vecVal[1] - 0.5f) < 1e-4f)
+				foundRgba = true;
+		}
+		Check(!foundStarModel, "FMT-15 removes legacy '*3' model prop");
+		Check(foundOrigin && foundFlags && foundSpeed && foundLinear && foundRadius && foundCamGroup && foundPain &&
+				  foundRgba,
+			  "FMT-15 normalizes all G_Spawn aliases with typed payloads");
+	}
+
+	// 3. Round-trip v2 binary ENTS + Bool prop + canonical paths + header major == 2
+	dfw::World w = MakeSampleWorld();
+	w.unknown.clear();
+	w.materials[0].name = "Textures\\Yavin\\Stone";
+	w.sky.skyMaterial = "Textures/Skies/Yavin";
+	w.fogs[0].material = "Textures/Fogs/River";
+	w.entityList = ents;
+	{
+		dfw::EntityProp bp;
+		bp.key = "customFlag";
+		bp.type = dfw::EntityPropType::Bool;
+		bp.boolVal = true;
+		w.entityList[1].props.push_back(bp);
+	}
+	std::vector<uint8_t> bytes;
+	std::string err;
+	Check(dfw::WriteBytes(w, bytes, err), "FMT-15 v2 WriteBytes succeeds");
+	Check(bytes.size() >= 16 && bytes[4] == 2 && bytes[5] == 0, "FMT-15 header writes major == 2");
+
+	dfw::World rd;
+	Check(dfw::ReadBytes(bytes.data(), bytes.size(), rd, err), "FMT-15 v2 ReadBytes succeeds");
+	Check(rd.materials[0].name == "texture/yavin/stone", "FMT-15 MATS path canonicalized on write");
+	Check(rd.sky.skyMaterial == "texture/skies/yavin", "FMT-15 SKY_ path canonicalized on write");
+	Check(rd.fogs[0].material == "texture/fogs/river", "FMT-15 FOGS path canonicalized on write");
+	Check(rd.entityList.size() == 2 && rd.entityList[1].submodelIdx == 3, "FMT-15 v2 submodelIdx round-trips");
+	bool foundBool = false;
+	for (const auto& p : rd.entityList[1].props)
+	{
+		if (p.key == "customFlag" && p.type == dfw::EntityPropType::Bool && p.boolVal)
+			foundBool = true;
+	}
+	Check(foundBool, "FMT-15 v2 Bool prop round-trips");
+	Check(rd.entities.find("\"*3\"") == std::string::npos &&
+			  rd.entities.find("\"submodel\" \"3\"") != std::string::npos,
+		  "FMT-15 text mirror uses 'submodel' instead of '*3'");
+
+	// 4. Loud refusals on v2: unknown surfaceFlags, unknown contentFlags, legacy '*N' prop
+	{
+		dfw::World bad = w;
+		bad.materials[0].surfaceFlags |= 0x80000000u; // unused Q3 bit
+		std::vector<uint8_t> out;
+		std::string e;
+		Check(!dfw::WriteBytes(bad, out, e), "FMT-15 v2 refuses unknown surfaceFlags bit");
+	}
+	{
+		dfw::World bad = w;
+		bad.collision.brushes[0].contentFlags |= 0x40000000u; // unused Q3 bit
+		std::vector<uint8_t> out;
+		std::string e;
+		Check(!dfw::WriteBytes(bad, out, e), "FMT-15 v2 refuses unknown contentFlags bit");
+	}
+	{
+		dfw::World bad = w;
+		dfw::EntityProp starProp;
+		starProp.key = "model";
+		starProp.type = dfw::EntityPropType::String;
+		starProp.strVal = "*5";
+		bad.entityList[1].props.push_back(starProp);
+		std::vector<uint8_t> out;
+		std::string e;
+		Check(!dfw::WriteBytes(bad, out, e), "FMT-15 v2 refuses legacy '*N' string in ENTS");
+	}
+
+	// 5. Backwards-compatible v1 -> v2 in-memory upgrade on load (for existing v1 .dfw maps)
+	{
+		// Construct a minimal valid v1 binary buffer with INFO, MATS (plural + unused Q3 bit), MODL, text ENTS
+		auto pushU16 = [](std::vector<uint8_t>& b, uint16_t v) {
+			b.push_back((uint8_t)(v & 0xFFu));
+			b.push_back((uint8_t)((v >> 8) & 0xFFu));
+		};
+		auto pushU32 = [&](std::vector<uint8_t>& b, uint32_t v) {
+			pushU16(b, (uint16_t)(v & 0xFFFFu));
+			pushU16(b, (uint16_t)((v >> 16) & 0xFFFFu));
+		};
+		auto pad4 = [](std::vector<uint8_t>& b) {
+			while ((b.size() & 3u) != 0)
+				b.push_back(0);
+		};
+		auto pushStr = [&](std::vector<uint8_t>& b, const std::string& s) {
+			pushU16(b, (uint16_t)s.size());
+			b.insert(b.end(), s.begin(), s.end());
+			pad4(b);
+		};
+
+		// INFO (72 bytes)
+		std::vector<uint8_t> info(72, 0);
+		// MATS (1 material with plural name & unused Q3 bit 0x20)
+		std::vector<uint8_t> mats;
+		pushU32(mats, 1u);
+		pushStr(mats, "textures/old/wall");
+		pushU32(mats, dfw::kSurfMetalSteps | 0x00000020u);
+		pushU32(mats, dfw::kContentSolid | 0x40000000u);
+		// MODL (1 model, 4 + 52 bytes)
+		std::vector<uint8_t> modl(4 + 52, 0);
+		modl[0] = 1;
+		// ENTS v1 text
+		std::vector<uint8_t> entsV1;
+		const std::string v1Txt = "{\"classname\" \"worldspawn\"}\n{\"classname\" \"func_door\" \"model\" \"*2\"}\n";
+		pushU32(entsV1, (uint32_t)v1Txt.size());
+		entsV1.insert(entsV1.end(), v1Txt.begin(), v1Txt.end());
+
+		struct C { uint32_t id; std::vector<uint8_t> data; };
+		std::vector<C> ch = {
+			{ dfw::kChunkInfo, info },
+			{ dfw::kChunkMats, mats },
+			{ dfw::kChunkModl, modl },
+			{ dfw::kChunkEnts, entsV1 },
+		};
+		std::vector<uint8_t> v1Buf;
+		pushU32(v1Buf, dfw::kMagic);
+		pushU16(v1Buf, dfw::kMajorV1);
+		pushU16(v1Buf, 0);
+		pushU32(v1Buf, (uint32_t)ch.size());
+		v1Buf.push_back('D'); v1Buf.push_back('F'); v1Buf.push_back('3'); v1Buf.push_back(1);
+		uint32_t off = 16u + (uint32_t)ch.size() * 12u;
+		for (const auto& c : ch)
+		{
+			pushU32(v1Buf, c.id);
+			pushU32(v1Buf, off);
+			pushU32(v1Buf, (uint32_t)c.data.size());
+			off = (off + (uint32_t)c.data.size() + 3u) & ~3u;
+		}
+		for (const auto& c : ch)
+		{
+			v1Buf.insert(v1Buf.end(), c.data.begin(), c.data.end());
+			pad4(v1Buf);
+		}
+
+		dfw::World up;
+		std::string e;
+		Check(dfw::ReadBytes(v1Buf.data(), v1Buf.size(), up, e), "FMT-15 v1 map loads with in-memory upgrade");
+		Check(up.materials.size() == 1 && up.materials[0].name == "texture/old/wall",
+			  "FMT-15 v1 upgrade canonicalizes material path");
+		if (up.materials.size() == 1)
+		{
+			Check(up.materials[0].surfaceFlags == dfw::kSurfMetalSteps &&
+					  up.materials[0].contentFlags == dfw::kContentSolid,
+				  "FMT-15 v1 upgrade strips unused Q3 flag bits");
+		}
+		Check(up.entityList.size() == 2 && up.entityList[1].submodelIdx == 2,
+			  "FMT-15 v1 upgrade parses text ENTS and '*2' -> submodelIdx == 2");
+	}
+}
+
 } // namespace
 
 int main()
@@ -536,6 +774,7 @@ int main()
 	TestDflAndHalf();
 	TestFogVolumeDirectParams();
 	TestIblProbesRoundTrip();
+	TestFmt15SchemaCleanups();
 
 	if (gFailures != 0)
 	{

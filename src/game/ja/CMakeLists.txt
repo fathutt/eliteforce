@@ -85,6 +85,7 @@ source_group("ui" FILES ${JAGameUIFiles})
 set(JAGameFiles ${JAGameFiles} ${JAGameUIFiles})
 
 set(JAGameCommonFiles
+	"${SrcDir}/asset/dfw.cpp"
 	"${SrcDir}/core/tri_coll_test.cpp"
 	"${SrcDir}/core/sstring.h"
 	"${SrcDir}/core/tags.h"

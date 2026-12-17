@@ -278,11 +278,11 @@ bool ExtractBspToLevelSource(const uint8_t* data,
 	for (uint32_t i = 0; i < numShaders; ++i)
 	{
 		const uint8_t* p = lumps[kLumpShaders].ptr + (size_t)i * 72;
-		outSrc.materials[i].name = CleanShaderStem(p, 64);
-		outSrc.materials[i].surfaceFlags = RdU32(p + 64);
-		outSrc.materials[i].contentFlags = RdU32(p + 68);
-		// Detect first sky shader for SKY_ block (JKA SURF_SKY = 0x2000, NOT Q3 0x4!).
-		if (!outSrc.hasSky && (outSrc.materials[i].surfaceFlags & SURF_SKY) != 0)
+		outSrc.materials[i].name = dfw::CanonicalizePath(CleanShaderStem(p, 64));
+		outSrc.materials[i].surfaceFlags = dfw::SanitizeSurfaceFlags(RdU32(p + 64));
+		outSrc.materials[i].contentFlags = dfw::SanitizeContentFlags(RdU32(p + 68));
+		// Detect first sky shader for SKY_ block (DF3 kSurfSky = 0x2000).
+		if (!outSrc.hasSky && (outSrc.materials[i].surfaceFlags & dfw::kSurfSky) != 0)
 		{
 			outSrc.hasSky = true;
 			outSrc.sky.skyMaterial = outSrc.materials[i].name;

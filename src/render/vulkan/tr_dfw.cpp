@@ -826,7 +826,7 @@ qboolean R_TryLoadDfwWorldMap( const char *name, world_t &worldData, int index )
 		}
 		shader_t *sh = R_FindShader( matName, useLm, useStyles, qtrue );
 		const bool isSkyMat = ( cl.materialIdx < w.materials.size() ) &&
-							  ( ( w.materials[cl.materialIdx].surfaceFlags & SURF_SKY ) != 0 );
+							  ( ( w.materials[cl.materialIdx].surfaceFlags & dfw::kSurfSky ) != 0 );
 		if ( isSkyMat && dfwData->hasSky && !sh->isSky && tr.dfwSkyShader != nullptr )
 		{
 			// SKY-09: FMT-03 map defines sky in SKY_ chunk without legacy skyParms.

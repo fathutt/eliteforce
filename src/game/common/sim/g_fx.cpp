@@ -1227,7 +1227,10 @@ void SP_fx_target_beam( gentity_t *ent )
 	}
 	else
 	{
-		G_SpawnString( "fxFile2", "env/targ_beam_impact", &ent->cameraGroup );
+		if ( !ent->cameraGroup || !ent->cameraGroup[0] )
+		{
+			G_SpawnString( "cameraGroup", "env/targ_beam_impact", &ent->cameraGroup );
+		}
 		ent->delay = ( G_EffectIndex( ent->cameraGroup ) );
 	}
 

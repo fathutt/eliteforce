@@ -1189,7 +1189,9 @@ qboolean R_ImagePlanUpload( const image_t *image, const byte *pic,
 
 	Com_Memset( plan, 0, sizeof( *plan ) );
 
-	if ( r_smartpicmip && r_smartpicmip->integer && Q_stricmpn( image->imgName, "textures/", 9 ) )
+	if ( r_smartpicmip && r_smartpicmip->integer &&
+		 Q_stricmpn( image->imgName, "textures/", 9 ) &&
+		 Q_stricmpn( image->imgName, "texture/", 8 ) )
 		picmip = qfalse;
 
 	// EQUALITY, not a bitwise AND. VK_FORMAT_R16G16B16A16_SFLOAT is 97, and

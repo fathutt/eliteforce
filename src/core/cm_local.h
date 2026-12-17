@@ -112,7 +112,8 @@ struct DfwClipWorld
 	qboolean					vised;
 	std::vector<byte>			visibility;
 
-	// Entity string
+	// Typed entities (DFW v2 ENTS, FMT-15) + legacy text mirror
+	std::vector<dfw::Entity>	entities;
 	std::string					entityString;
 
 	// Bitwise OR of contentFlags across all hulls and colMeshes
@@ -141,6 +142,7 @@ struct DfwClipWorld
 		clusterBytes = 0;
 		vised = qfalse;
 		visibility.clear();
+		entities.clear();
 		entityString.clear();
 		allContents = 0;
 	}

@@ -123,7 +123,7 @@ void TestDfwInstRoundTripAndCompat()
 		  "ReadBytes with INST succeeds");
 	Check(warns.empty(), "No unknown-chunk warnings when reading INST");
 	Check(readWithInst.instances.models.size() == 1, "INST model palette round-tripped");
-	Check(readWithInst.instances.models[0].path == "models/foliage/fern_a.dfo", "INST model path preserved");
+	Check(readWithInst.instances.models[0].path == "model/foliage/fern_a.dfo", "INST model path canonicalized");
 	Check(std::fabs(readWithInst.instances.models[0].lodDistances[1] - 1024.0f) < 1e-4f, "INST lodDistances preserved");
 	Check(readWithInst.instances.instances.size() == 2, "INST instance list round-tripped");
 	Check(std::fabs(readWithInst.instances.instances[0].transform[3] - 100.0f) < 1e-4f, "INST tx preserved");

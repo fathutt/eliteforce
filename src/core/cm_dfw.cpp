@@ -995,7 +995,8 @@ qboolean CM_TryLoadDfwMap( const char *name, DfwClipWorld &cm, unsigned int *che
 		cm.visibility.assign( 4u, 0xFFu );
 	}
 
-	// 6. Entity string.
+	// 6. Typed entities (DFW v2, FMT-15) + legacy text mirror.
+	cm.entities = std::move( w.entityList );
 	cm.entityString = std::move( w.entities );
 	cm.loaded = qtrue;
 

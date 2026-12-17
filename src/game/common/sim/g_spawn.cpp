@@ -21,6 +21,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 ===========================================================================
 */
 
+#include "asset/dfw.h"
 #include "cgame/cg_local.h"
 #include "sim/Q3_Interface.h"
 #include "sim/g_local.h"
@@ -224,27 +225,24 @@ typedef struct
 } field_t;
 
 field_t fields[] = {
-	//Fields for benefit of Radiant only
-	{"autobound", FOFS(classname), F_IGNORE},
-	{"groupname", FOFS(classname), F_IGNORE},
-	{"noBasicSounds", FOFS(classname), F_IGNORE},//will be looked at separately
-	{"noCombatSounds", FOFS(classname), F_IGNORE},//will be looked at separately
-	{"noExtraSounds", FOFS(classname), F_IGNORE},//will be looked at separately
+	// Fields handled separately during spawn (no direct gentity_t offset)
+	{"noBasicSounds", FOFS(classname), F_IGNORE},
+	{"noCombatSounds", FOFS(classname), F_IGNORE},
+	{"noExtraSounds", FOFS(classname), F_IGNORE},
 
+	// FMT-15: Canonical fields only -- legacy Q3/Radiant aliases (model3..6, duration,
+	// interest, mapname, finaltime, FOV, friction, hiderange, starttime, turfrange,
+	// fxfile2, noVisTime, linear, weapon, soundGroup, backwardstarget, NPC_target2/4,
+	// saberType/Color/LeftHand/Solo/Pitch, autobound, groupname) are normalized at
+	// DFW compile/import time in dfw::CanonicalizeEntityKey().
 	{"classname", FOFS(classname), F_LSTRING},
 	{"origin", FOFS(s.origin), F_VECTOR},
 	{"mins", FOFS(mins), F_VECTOR},
 	{"maxs", FOFS(maxs), F_VECTOR},
 	{"model", FOFS(model), F_LSTRING},
 	{"model2", FOFS(model2), F_LSTRING},
-	{"model3", FOFS(target), F_LSTRING},//for misc_replicator_item only!!!
-	{"model4", FOFS(target2), F_LSTRING},//for misc_replicator_item only!!!
-	{"model5", FOFS(target3), F_LSTRING},//for misc_replicator_item only!!!
-	{"model6", FOFS(target4), F_LSTRING},//for misc_replicator_item only!!!
 	{"spawnflags", FOFS(spawnflags), F_INT},
 	{"speed", FOFS(speed), F_FLOAT},
-	{"duration", FOFS(speed), F_FLOAT},//for psycho jism
-	{"interest", FOFS(health), F_INT},//For target_interest
 	{"target", FOFS(target), F_LSTRING},
 	{"target2", FOFS(target2), F_LSTRING},
 	{"target3", FOFS(target3), F_LSTRING},
@@ -254,15 +252,11 @@ field_t fields[] = {
 	{"material", FOFS(material), F_INT},
 	{"message", FOFS(message), F_LSTRING},
 	{"team", FOFS(team), F_LSTRING},
-	{"mapname", FOFS(message), F_LSTRING},
 	{"wait", FOFS(wait), F_FLOAT},
-	{"finaltime", FOFS(wait), F_FLOAT},//For dlight
 	{"random", FOFS(random), F_FLOAT},
-	{"FOV", FOFS(random), F_FLOAT},//for ref_tags and trigger_visibles
 	{"count", FOFS(count), F_INT},
 	{"bounceCount", FOFS(bounceCount), F_INT},
 	{"health", FOFS(health), F_INT},
-	{"friction", FOFS(health), F_INT},//For target_friction_change
 	{"light", 0, F_IGNORE},
 	{"dmg", FOFS(damage), F_INT},
 	{"angles", FOFS(s.angles), F_VECTOR},
@@ -270,17 +264,12 @@ field_t fields[] = {
 	{"modelAngles", FOFS(modelAngles), F_VECTOR},
 	{"cameraGroup", FOFS(cameraGroup), F_LSTRING},
 	{"radius", FOFS(radius), F_FLOAT},
-	{"hiderange", FOFS(radius), F_FLOAT},//for triggers only
-	{"starttime", FOFS(radius), F_FLOAT},//for dlight
-	{"turfrange", FOFS(radius), F_FLOAT},//for sand creatures
 	{"type", FOFS(count), F_FLOAT},//for fx_crew_beam_in
 	{"fullName", FOFS(fullName), F_LSTRING},
 	{"fxfile", FOFS(fxFile), F_LSTRING},
-	{"fxfile2", FOFS(cameraGroup), F_LSTRING},
-	{"noVisTime", FOFS(endFrame), F_INT},//for NPC_Vehicle
-	{"endFrame", FOFS(endFrame), F_INT},//for func_usable shader animation
-	{"linear", FOFS(alt_fire), F_INT},//for movers to use linear movement
-	{"weapon",FOFS(paintarget),F_LSTRING},//for misc_weapon_shooter only
+	{"endFrame", FOFS(endFrame), F_INT},
+	{"alt_fire", FOFS(alt_fire), F_INT},
+	{"loopAnim", FOFS(loopAnim), F_INT},
 
 //Script parms - will this handle clamping to 16 or whatever length of parm[0] is?
 	{"parm1", 0, F_PARM1},
@@ -307,9 +296,7 @@ field_t fields[] = {
 	{"sounds", FOFS(sounds), F_INT},
 	{"closetarget", FOFS(closetarget), F_LSTRING},//for doors
 	{"opentarget", FOFS(opentarget), F_LSTRING},//for doors
-	{"paintarget", FOFS(paintarget), F_LSTRING},//for doors
-	{"soundGroup", FOFS(paintarget), F_LSTRING},//for target_speakers
-	{"backwardstarget", FOFS(paintarget), F_LSTRING},//for trigger_bidirectional
+	{"paintarget", FOFS(paintarget), F_LSTRING},//for doors/speakers/triggers/shooters
 	{"splashDamage", FOFS(splashDamage), F_INT},
 	{"splashRadius", FOFS(splashRadius), F_INT},
 	//Script stuff
@@ -331,20 +318,10 @@ field_t fields[] = {
 	{"mindtrickscript", FOFS(behaviorSet[BSET_MINDTRICK]), F_LSTRING},//name of script to run
 	{"script_targetname", FOFS(script_targetname), F_LSTRING},//scripts look for this when "affecting"
 	//For NPCs
-	//{"playerTeam", FOFS(playerTeam), F_INT},
-	//{"enemyTeam", FOFS(enemyTeam), F_INT},
 	{"NPC_targetname", FOFS(NPC_targetname), F_LSTRING},
 	{"NPC_target", FOFS(NPC_target), F_LSTRING},
-	{"NPC_target2", FOFS(target2), F_LSTRING},//NPC_spawner only
-	{"NPC_target4", FOFS(target4), F_LSTRING},//NPC_spawner only
 	{"NPC_type", FOFS(NPC_type), F_LSTRING},
 	{"ownername", FOFS(ownername), F_LSTRING},
-	//for weapon_saber
-	{"saberType", FOFS(NPC_type), F_LSTRING},
-	{"saberColor", FOFS(NPC_targetname), F_LSTRING},
-	{"saberLeftHand", FOFS(alt_fire), F_INT},
-	{"saberSolo", FOFS(loopAnim), F_INT},
-	{"saberPitch", FOFS(random), F_FLOAT},
 	//freaky camera shit
 	{"startRGBA", FOFS(startRGBA), F_VECTOR4},
 	{"finalRGBA", FOFS(finalRGBA), F_VECTOR4},
@@ -1629,23 +1606,52 @@ qboolean SP_bsp_worldspawn ( void )
 	return qtrue;
 }
 
+static void G_LoadSpawnVarsFromDfwEntity( const dfw::Entity &ent )
+{
+	numSpawnVars = 0;
+	numSpawnVarChars = 0;
+
+	auto pushVar = []( const char *key, const char *val ) {
+		if ( numSpawnVars == MAX_SPAWN_VARS )
+		{
+			G_Error( "G_LoadSpawnVarsFromDfwEntity: MAX_SPAWN_VARS" );
+		}
+		spawnVars[numSpawnVars][0] = G_AddSpawnVarToken( key );
+		spawnVars[numSpawnVars][1] = G_AddSpawnVarToken( val );
+		numSpawnVars++;
+	};
+
+	if ( !ent.classname.empty() )
+	{
+		pushVar( "classname", ent.classname.c_str() );
+	}
+	if ( ent.submodelIdx >= 1 )
+	{
+		char subBuf[32];
+		Com_sprintf( subBuf, sizeof( subBuf ), "submodel:%d", ent.submodelIdx );
+		pushVar( "model", subBuf );
+	}
+	for ( const auto &p : ent.props )
+	{
+		const std::string val = dfw::FormatEntityPropValue( p );
+		pushVar( p.key.c_str(), val.c_str() );
+	}
+}
+
 void G_SubBSPSpawnEntitiesFromString(const char *entityString, vec3_t posOffset, vec3_t angOffset)
 {
-	const char		*entities;
-
-	entities = entityString;
+	std::vector<dfw::Entity> ents;
+	if ( !entityString || !dfw::ParseLegacyEntitiesText( entityString, ents ) || ents.empty() )
+	{
+		G_Error( "SpawnEntities: no entities" );
+	}
 
 	// allow calls to G_Spawn*()
 	spawning = qtrue;
 	NPCsPrecached = qfalse;
 	numSpawnVars = 0;
 
-	// the worldspawn is not an actual entity, but it still
-	// has a "spawn" function to perform any global setup
-	// needed by a level (setting configstrings or cvars, etc)
-	if ( !G_ParseSpawnVars( &entities ) ) {
-		G_Error( "SpawnEntities: no entities" );
-	}
+	G_LoadSpawnVarsFromDfwEntity( ents[0] );
 
 	// Skip this guy if its worldspawn fails
 	if ( !SP_bsp_worldspawn() )
@@ -1654,16 +1660,24 @@ void G_SubBSPSpawnEntitiesFromString(const char *entityString, vec3_t posOffset,
 	}
 
 	// parse ents
-	while( G_ParseSpawnVars(&entities) )
+	for ( size_t i = 1; i < ents.size(); ++i )
 	{
-		G_SpawnSubBSPGEntityFromSpawnVars(posOffset, angOffset);
+		G_LoadSpawnVarsFromDfwEntity( ents[i] );
+		G_SpawnSubBSPGEntityFromSpawnVars( posOffset, angOffset );
 	}
 }
 
 void G_SpawnEntitiesFromString( const char *entityString ) {
-	const char		*entities;
-
-	entities = entityString;
+	const auto *dfwEnts = gi.DfwEntities ? static_cast<const std::vector<dfw::Entity> *>( gi.DfwEntities() ) : nullptr;
+	std::vector<dfw::Entity> fallbackEnts;
+	if ( !dfwEnts || dfwEnts->empty() )
+	{
+		if ( entityString && entityString[0] )
+		{
+			dfw::ParseLegacyEntitiesText( entityString, fallbackEnts );
+		}
+		dfwEnts = &fallbackEnts;
+	}
 
 	// allow calls to G_Spawn*()
 	spawning = qtrue;
@@ -1673,15 +1687,17 @@ void G_SpawnEntitiesFromString( const char *entityString ) {
 	// the worldspawn is not an actual entity, but it still
 	// has a "spawn" function to perform any global setup
 	// needed by a level (setting configstrings or cvars, etc)
-	if ( !G_ParseSpawnVars( &entities ) ) {
+	if ( dfwEnts->empty() ) {
 		G_Error( "SpawnEntities: no entities" );
 	}
 
+	G_LoadSpawnVarsFromDfwEntity( (*dfwEnts)[0] );
 	SP_worldspawn();
 
 	// parse ents
-	while( G_ParseSpawnVars( &entities ) )
+	for ( size_t i = 1; i < dfwEnts->size(); ++i )
 	{
+		G_LoadSpawnVarsFromDfwEntity( (*dfwEnts)[i] );
 		G_SpawnGEntityFromSpawnVars();
 	}
 
