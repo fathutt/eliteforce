@@ -296,19 +296,7 @@ int RE_RegisterFont( const char *psName )
 
 		const int fallback = SDF_Fallback();
 
-		// aurabesh is worth naming, because it is the one font that cannot be
-		// generated from a TrueType face - it is an invented alphabet, not a
-		// typeface - and drawing it in Latin turns alien signage into readable
-		// English. That is still better than drawing nothing, but only just,
-		// and the way out is one command.
-		if ( !Q_stricmp( name, "aurabesh" ) ) {
-			CL_RefPrintf( PRINT_WARNING,
-				"font aurabesh is missing, so alien text will be drawn in a Latin face. "
-				"Generate it from the game's own files: tools/fontgen/msdf.py "
-				"--fontdat <base>/fonts/aurabesh.fontdat --fontdat-image "
-				"<base>/fonts/aurabesh.tga --out-image assets/fonts/aurabesh.png "
-				"--out-meta /tmp/a.json --out-font assets/fonts/aurabesh.dffont\n" );
-		} else if ( fallback ) {
+		if ( fallback ) {
 			CL_RefPrintf( PRINT_WARNING, "font %s is missing, drawing it in %s instead\n",
 				name, sdfFonts[fallback - 1].name );
 		} else {

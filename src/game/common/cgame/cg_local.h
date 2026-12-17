@@ -1289,6 +1289,6 @@ void	CG_ClearLightStyles( void );
 void	CG_RunLightStyles( void );
 void	CG_SetLightstyle( int i );
 
-int CG_MagicFontToReal( int menuFontIndex );
+// CG_MagicFontToReal removed (UI-62)
 
 #endif	//__CG_LOCAL_H__

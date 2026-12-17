@@ -2589,45 +2589,6 @@ void CG_DPPrevForcePower_f( void )
 
 // forcepowerDesc and forcepowerLvl1..3Desc live in cgame/cg_main_tables.h (ARC-03).
 
-static qboolean s_magicFontsRegistered = qfalse;
-
-int CG_MagicFontToReal( int menuFontIndex )
-{
-	// As the engine supports multiple renderers now we can no longer assume the
-	// order of fontindex values to be the same as it was on vanilla jasp with
-	// vanilla assets. Sadly the code uses magic numbers in various places that
-	// no longer match. This function tries to map these magic numbers to the
-	// fonts the would refer to on vanilla jasp with vanilla assets.
-
-	static int fonthandle_aurabesh;
-	static int fonthandle_medium;
-	static int fonthandle_semibold;
-	static int fonthandle_bold;
-
-	qboolean &fontsRegistered = s_magicFontsRegistered;
-
-	if ( !fontsRegistered )
-	{ // Only try registering the fonts once
-		fonthandle_aurabesh = cgi_R_RegisterFont( "aurabesh" );
-		fonthandle_medium   = cgi_R_RegisterFont( "franklin_medium" );
-		fonthandle_semibold = cgi_R_RegisterFont( "franklin_semibold" );
-		fonthandle_bold  = cgi_R_RegisterFont( "franklin_bold" );
-
-		fontsRegistered = qtrue;
-	}
-
-	// Default fonts from a clean installation
-	switch ( menuFontIndex ) {
-		case 1: return fonthandle_aurabesh;
-		case 2: return fonthandle_medium;
-		case 3: return fonthandle_semibold;
-		case 4: return fonthandle_bold;
-
-		default:
-			return cgs.media.qhFontMedium;
-	}
-}
-
 extern void CG_ResetDrawState( void );
 extern void CG_ResetHudState( void );
 extern void CG_ResetViewState( void );
@@ -2657,7 +2618,6 @@ void CG_ResetLevelState( void )
 	gi_cg_inventorySelect = 0;
 	NumMiscEnts = 0;
 	cg_numpermanents = 0;
-	s_magicFontsRegistered = qfalse;
 
 	CG_ResetDrawState();
 	CG_ResetHudState();
