@@ -13,7 +13,7 @@ Foundation.
 #pragma once
 
 // Internal header shared across the RmlUi client modules (UI-96).
-// Kept private to src/ui/rml/ — engine callers include cl_rml.h.
+// Kept private to src/ui/rml/ -- engine callers include cl_rml.h.
 
 #ifdef DF3_RMLUI
 #include <RmlUi/Core.h>

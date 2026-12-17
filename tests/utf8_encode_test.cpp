@@ -55,12 +55,12 @@ int main()
 	{ const uint8_t e[] = { 'A' }; ExpectBytes( 'A', e, 1, "ascii" ); }
 	{ const uint8_t e[] = { 0x7F }; ExpectBytes( 0x7F, e, 1, "ascii_max" ); }
 
-	// 2-byte Latin-1 (U+0080..U+00FF) — previously emitted as 1 raw byte!
+	// 2-byte Latin-1 (U+0080..U+00FF) -- previously emitted as 1 raw byte!
 	{ const uint8_t e[] = { 0xC2, 0x80 }; ExpectBytes( 0x0080, e, 2, "latin1_min" ); }
 	{ const uint8_t e[] = { 0xC3, 0xA9 }; ExpectBytes( 0x00E9, e, 2, "e_acute" ); }
 	{ const uint8_t e[] = { 0xC3, 0xBC }; ExpectBytes( 0x00FC, e, 2, "u_umlaut" ); }
 
-	// 2-byte Cyrillic & Polish (U+0100..U+07FF) — previously emitted as raw big-endian uint16!
+	// 2-byte Cyrillic & Polish (U+0100..U+07FF) -- previously emitted as raw big-endian uint16!
 	{ const uint8_t e[] = { 0xC5, 0x82 }; ExpectBytes( 0x0142, e, 2, "polish_l" ); }
 	{ const uint8_t e[] = { 0xD0, 0xAF }; ExpectBytes( 0x042F, e, 2, "cyrillic_ya" ); }
 	{ const uint8_t e[] = { 0xDF, 0xBF }; ExpectBytes( 0x07FF, e, 2, "2byte_max" ); }
