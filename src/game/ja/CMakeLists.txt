@@ -217,7 +217,7 @@ endif()
 set_target_properties(${JAGame} PROPERTIES COMPILE_DEFINITIONS "${JAGameDefines}")
 set_target_properties(${JAGame} PROPERTIES INCLUDE_DIRECTORIES "${JAGameIncludeDirectories}")
 set_target_properties(${JAGame} PROPERTIES PROJECT_LABEL "Jedi Academy Game Library")
-# no libraries used
+target_link_libraries(${JAGame} dffx)
 if(JAGameLibraries)
 	target_link_libraries(${JAGame} ${JAGameLibraries})
 endif(JAGameLibraries)

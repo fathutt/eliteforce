@@ -66,52 +66,45 @@ struct CFxOneFrameAs
 	bool mWas;
 };
 
-// don't even ask,. it's to do with loadsave...
-//
-std::vector < sstring_t > g_vstrEffectsNeededPerSlot;
-SLoopedEffect	gLoopedEffectArray[MAX_LOOPED_FX];	// must be in sync with CFxScheduler::mLoopedEffectArray
+// FX-18: dynamic looped-effect save staging (replaces fixed MAX_LOOPED_FX=32).
+std::vector<sstring_t> g_vstrEffectsNeededPerSlot;
+std::vector<SLoopedEffect> gLoopedEffects;
 
 void FX_ResetSchedulerState( void )
 {
 	gEffectsInPortal = false;
 	gFxCurrentId = 0;
 	g_vstrEffectsNeededPerSlot.clear();
-	memset( gLoopedEffectArray, 0, sizeof( gLoopedEffectArray ) );
+	gLoopedEffects.clear();
 }
 void CFxScheduler::FX_CopeWithAnyLoadedSaveGames(void)
 {
-	if ( !g_vstrEffectsNeededPerSlot.empty() )
+	if ( !g_vstrEffectsNeededPerSlot.empty() || !gLoopedEffects.empty() )
 	{
-		memcpy( mLoopedEffectArray, gLoopedEffectArray, sizeof(mLoopedEffectArray) );
-		assert( g_vstrEffectsNeededPerSlot.size() == MAX_LOOPED_FX );
+		mLoopedEffects = gLoopedEffects;
+		const size_t count = std::min( mLoopedEffects.size(), g_vstrEffectsNeededPerSlot.size() );
+		mLoopedEffects.resize( count );
 
-		for (size_t iFX = 0; iFX < g_vstrEffectsNeededPerSlot.size(); iFX++)
+		for ( size_t iFX = 0; iFX < count; iFX++ )
 		{
 			const char *psFX_Filename = g_vstrEffectsNeededPerSlot[iFX].c_str();
 			if ( psFX_Filename[0] )
 			{
-				// register it...
-				//
-				mLoopedEffectArray[ iFX ].mId = RegisterEffect( psFX_Filename );
-				//
-				// cope with any relative stop time...
-				//
-				if ( mLoopedEffectArray[ iFX ].mLoopStopTime )
+				mLoopedEffects[iFX].mId = RegisterEffect( psFX_Filename );
+				if ( mLoopedEffects[iFX].mLoopStopTime )
 				{
-					 mLoopedEffectArray[ iFX ].mLoopStopTime -= mLoopedEffectArray[ iFX ].mNextTime;
+					mLoopedEffects[iFX].mLoopStopTime -= mLoopedEffects[iFX].mNextTime;
 				}
-				//
-				// and finally reset the time to be the newly-zeroed game time...
-				//
-				mLoopedEffectArray[ iFX ].mNextTime = 0;	// otherwise it won't process until game time catches up
+				mLoopedEffects[iFX].mNextTime = 0;
 			}
 			else
 			{
-				mLoopedEffectArray[ iFX ].mId = 0;
+				mLoopedEffects[iFX].mId = 0;
 			}
 		}
 
 		g_vstrEffectsNeededPerSlot.clear();
+		gLoopedEffects.clear();
 	}
 }
 
@@ -137,27 +130,36 @@ void FX_Write( void )
 void CFxScheduler::LoadSave_Read()
 {
 	Clean();	// need to get rid of old pre-cache handles, or it thinks it has some older effects when it doesn't
-	g_vstrEffectsNeededPerSlot.clear();	// jic
+	g_vstrEffectsNeededPerSlot.clear();
+	gLoopedEffects.clear();
 
 	df3::SavedGameHelper saved_game(
 		::gi.saved_game);
 
-	saved_game.read_chunk(
-		INT_ID('F', 'X', 'L', 'E'),
-		::gLoopedEffectArray);
+	uint32_t count = 0;
+	saved_game.read_chunk<uint32_t>(
+		INT_ID('F', 'X', 'L', 'C'),
+		count);
 
-	//
-	// now read in and re-register the effects we need for those structs...
-	//
-	for (int iFX = 0; iFX < MAX_LOOPED_FX; iFX++)
+	if ( count > 65536u )
 	{
-		char sFX_Filename[MAX_QPATH];
+		Com_Error( ERR_DROP, "CFxScheduler::LoadSave_Read: invalid looped FX count %u", count );
+	}
 
+	gLoopedEffects.resize( count );
+	g_vstrEffectsNeededPerSlot.reserve( count );
+
+	for ( uint32_t iFX = 0; iFX < count; iFX++ )
+	{
+		saved_game.read_chunk(
+			INT_ID('F', 'X', 'L', 'E'),
+			gLoopedEffects[iFX]);
+
+		char sFX_Filename[MAX_QPATH];
 		saved_game.read_chunk(
 			INT_ID('F', 'X', 'F', 'N'),
 			sFX_Filename);
 		df3::sg_ensure_cstring(saved_game, sFX_Filename, static_cast<int>(sizeof(sFX_Filename)));
-
 		g_vstrEffectsNeededPerSlot.push_back( sFX_Filename );
 	}
 }
@@ -167,43 +169,42 @@ void CFxScheduler::LoadSave_Write()
 	df3::SavedGameHelper saved_game(
 		::gi.saved_game);
 
-	// bsave the data we need...
-	//
-	saved_game.write_chunk(
-		INT_ID('F', 'X', 'L', 'E'),
-		mLoopedEffectArray);
-
-	//
-	// then cope with the fact that the mID field in each struct of the array we've just saved will not
-	//	necessarily point at the same thing when reloading, so save out the actual fx filename strings they
-	//	need for re-registration...
-	//
-	// since this is only for savegames, and I've got < 2 hours to finish this and test it I'm going to be lazy
-	//	with the ondisk data... (besides, the RLE compression will kill most of this anyway)
-	//
-	for (int iFX = 0; iFX < MAX_LOOPED_FX; iFX++)
+	// Count active looped effects (FX-18: dynamic count, no fixed 32-slot array).
+	uint32_t count = 0;
+	for ( const SLoopedEffect &le : mLoopedEffects )
 	{
-		char sFX_Filename[MAX_QPATH];
-		memset(sFX_Filename,0,sizeof(sFX_Filename));	// instead of "sFX_Filename[0]=0;" so RLE will squash whole array to nothing, not just stop at '\0' then have old crap after it to compress
-
-		int &iID = mLoopedEffectArray[ iFX ].mId;
-		if ( iID )
+		if ( le.mId )
 		{
-			// now we need to look up what string this represents, unfortunately the existing
-			//	lookup table is backwards (keywise) for our needs, so parse the whole thing...
-			//
-			for (TEffectID::iterator it = mEffectIDs.begin(); it != mEffectIDs.end(); ++it)
+			++count;
+		}
+	}
+
+	saved_game.write_chunk<uint32_t>(
+		INT_ID('F', 'X', 'L', 'C'),
+		count);
+
+	for ( const SLoopedEffect &le : mLoopedEffects )
+	{
+		if ( !le.mId )
+		{
+			continue;
+		}
+
+		saved_game.write_chunk(
+			INT_ID('F', 'X', 'L', 'E'),
+			le);
+
+		char sFX_Filename[MAX_QPATH];
+		memset( sFX_Filename, 0, sizeof( sFX_Filename ) );
+		for ( TEffectID::iterator it = mEffectIDs.begin(); it != mEffectIDs.end(); ++it )
+		{
+			if ( (*it).second == le.mId )
 			{
-				if ( (*it).second == iID )
-				{
-					Q_strncpyz( sFX_Filename, (*it).first.c_str(), sizeof(sFX_Filename) );
-					break;
-				}
+				Q_strncpyz( sFX_Filename, (*it).first.c_str(), sizeof( sFX_Filename ) );
+				break;
 			}
 		}
 
-		// write out this string...
-		//
 		saved_game.write_chunk(
 			INT_ID('F', 'X', 'F', 'N'),
 			sFX_Filename);
@@ -225,59 +226,55 @@ void CMediaHandles::operator=(const CMediaHandles &that )
 //------------------------------------------------------
 CFxScheduler::CFxScheduler()
 {
-	memset( &mEffectTemplates, 0, sizeof( mEffectTemplates ));
-	memset( &mLoopedEffectArray, 0, sizeof( mLoopedEffectArray ));
+	mEffectTemplates.emplace_back(); // slot 0 reserved as invalid ID
 }
 
 int CFxScheduler::ScheduleLoopedEffect( int id, int boltInfo, bool isPortal, int64_t iLoopTime, bool isRelative )
 {
-	int i;
+	assert( id );
+	assert( boltInfo != -1 );
 
-	assert(id);
-	assert(boltInfo != -1);
-
-	for (i=0;i<MAX_LOOPED_FX;i++)	//see if it's already playing so we can just update it
+	size_t idx = mLoopedEffects.size();
+	for ( size_t i = 0; i < mLoopedEffects.size(); i++ )	//see if it's already playing so we can just update it
 	{
-		if (mLoopedEffectArray[i].mId == id &&
-			mLoopedEffectArray[i].mBoltInfo == boltInfo &&
-			mLoopedEffectArray[i].mPortalEffect == isPortal
-			)
+		if ( mLoopedEffects[i].mId == id &&
+			 mLoopedEffects[i].mBoltInfo == boltInfo &&
+			 mLoopedEffects[i].mPortalEffect == isPortal )
 		{
-//			theFxHelper.Print( "CFxScheduler::ScheduleLoopedEffect- updating %s\n", mEffectTemplates[id].mEffectName);
+			idx = i;
 			break;
 		}
 	}
 
-	if(i==MAX_LOOPED_FX)	//didn't find it existing, so find a free spot
+	if ( idx == mLoopedEffects.size() )	//didn't find it existing, so find a free spot
 	{
-		for (i=0;i<MAX_LOOPED_FX;i++)
+		for ( size_t i = 0; i < mLoopedEffects.size(); i++ )
 		{
-			if (!mLoopedEffectArray[i].mId)
+			if ( !mLoopedEffects[i].mId )
 			{
+				idx = i;
 				break;
 			}
 		}
 	}
 
-	if(i==MAX_LOOPED_FX)
-	{//bad
-		assert(i!=MAX_LOOPED_FX);
-		theFxHelper.Print( "CFxScheduler::ScheduleLoopedEffect- no free slots for %s\n",
-			mEffectTemplates[id].mEffectName );
-		return -1;
+	if ( idx == mLoopedEffects.size() )
+	{
+		mLoopedEffects.emplace_back();
+		memset( &mLoopedEffects.back(), 0, sizeof( SLoopedEffect ) );
 	}
-	mLoopedEffectArray[i].mId = id;
-	mLoopedEffectArray[i].mBoltInfo = boltInfo;
-	mLoopedEffectArray[i].mPortalEffect = isPortal;
-	mLoopedEffectArray[i].mIsRelative = isRelative;
-	mLoopedEffectArray[i].mNextTime = theFxHelper.mTime + mEffectTemplates[id].mRepeatDelay ;
-	mLoopedEffectArray[i].mLoopStopTime = (iLoopTime == 1 || iLoopTime == DF3_MsToUs( 1 )) ? 0 : theFxHelper.mTime + iLoopTime;
-	return i;
+
+	mLoopedEffects[idx].mId = id;
+	mLoopedEffects[idx].mBoltInfo = boltInfo;
+	mLoopedEffects[idx].mPortalEffect = isPortal;
+	mLoopedEffects[idx].mIsRelative = isRelative;
+	mLoopedEffects[idx].mNextTime = theFxHelper.mTime + mEffectTemplates[id].mRepeatDelay;
+	mLoopedEffects[idx].mLoopStopTime = (iLoopTime == 1 || iLoopTime == DF3_MsToUs( 1 )) ? 0 : theFxHelper.mTime + iLoopTime;
+	return static_cast<int>( idx );
 }
 
 void CFxScheduler::StopEffect( const char *file, const int boltInfo, bool isPortal )
 {
-	int i;
 	char	sfile[MAX_QPATH];
 
 	// Get an extenstion stripped version of the file
@@ -291,14 +288,13 @@ void CFxScheduler::StopEffect( const char *file, const int boltInfo, bool isPort
 	}
 #endif
 
-	for (i=0;i<MAX_LOOPED_FX;i++)
+	for ( size_t i = 0; i < mLoopedEffects.size(); i++ )
 	{
-		if (mLoopedEffectArray[i].mId == id &&
-			mLoopedEffectArray[i].mBoltInfo == boltInfo &&
-			mLoopedEffectArray[i].mPortalEffect == isPortal
-			)
+		if ( mLoopedEffects[i].mId == id &&
+			 mLoopedEffects[i].mBoltInfo == boltInfo &&
+			 mLoopedEffects[i].mPortalEffect == isPortal )
 		{
-			memset( &mLoopedEffectArray[i], 0, sizeof(mLoopedEffectArray[i]) );
+			memset( &mLoopedEffects[i], 0, sizeof( mLoopedEffects[i] ) );
 			return;
 		}
 	}
@@ -309,28 +305,26 @@ void CFxScheduler::StopEffect( const char *file, const int boltInfo, bool isPort
 
 void CFxScheduler::AddLoopedEffects()
 {
-	int i;
-
-	for (i=0;i<MAX_LOOPED_FX;i++)
+	for ( size_t i = 0; i < mLoopedEffects.size(); i++ )
 	{
-		if (mLoopedEffectArray[i].mId && mLoopedEffectArray[i].mNextTime < theFxHelper.mTime )
+		if ( mLoopedEffects[i].mId && mLoopedEffects[i].mNextTime < theFxHelper.mTime )
 		{
-			const int entNum = ( mLoopedEffectArray[i].mBoltInfo >> ENTITY_SHIFT )	& ENTITY_AND;
+			const int entNum = ( mLoopedEffects[i].mBoltInfo >> ENTITY_SHIFT ) & ENTITY_AND;
 			if ( cg_entities[entNum].gent && cg_entities[entNum].gent->inuse )
 			{// only play the looped effect when the ent is still inUse....
 				//very important to send a zero looptime so as not to recursively add me
-				PlayEffect( mLoopedEffectArray[i].mId, cg_entities[entNum].lerpOrigin, 0, mLoopedEffectArray[i].mBoltInfo, -1, mLoopedEffectArray[i].mPortalEffect, 0, mLoopedEffectArray[i].mIsRelative );
-				mLoopedEffectArray[i].mNextTime = theFxHelper.mTime + mEffectTemplates[mLoopedEffectArray[i].mId].mRepeatDelay;
+				PlayEffect( mLoopedEffects[i].mId, cg_entities[entNum].lerpOrigin, 0, mLoopedEffects[i].mBoltInfo, -1, mLoopedEffects[i].mPortalEffect, 0, mLoopedEffects[i].mIsRelative );
+				mLoopedEffects[i].mNextTime = theFxHelper.mTime + mEffectTemplates[mLoopedEffects[i].mId].mRepeatDelay;
 			}
 			else
 			{
 				theFxHelper.Print( "CFxScheduler::AddLoopedEffects- entity was removed without stopping any looping fx it owned." );
-				memset( &mLoopedEffectArray[i], 0, sizeof(mLoopedEffectArray[i]) );
+				memset( &mLoopedEffects[i], 0, sizeof( mLoopedEffects[i] ) );
 				continue;
 			}
-			if ( mLoopedEffectArray[i].mLoopStopTime && mLoopedEffectArray[i].mLoopStopTime < theFxHelper.mTime )	//time's up
+			if ( mLoopedEffects[i].mLoopStopTime && mLoopedEffects[i].mLoopStopTime < theFxHelper.mTime )	//time's up
 			{//kill this entry
-				memset( &mLoopedEffectArray[i], 0, sizeof(mLoopedEffectArray[i]) );
+				memset( &mLoopedEffects[i], 0, sizeof( mLoopedEffects[i] ) );
 			}
 		}
 	}
@@ -344,8 +338,10 @@ void SEffectTemplate::operator=(const SEffectTemplate &that)
 	Q_strncpyz( mEffectName, that.mEffectName, sizeof(mEffectName) );
 
 	mPrimitiveCount = that.mPrimitiveCount;
+	mRepeatDelay = that.mRepeatDelay;
+	mPrimitives.resize( static_cast<size_t>( mPrimitiveCount ) );
 
-	for( int i = 0; i < mPrimitiveCount; i++ )
+	for ( int i = 0; i < mPrimitiveCount; i++ )
 	{
 		mPrimitives[i] = new CPrimitiveTemplate;
 		*(mPrimitives[i]) = *(that.mPrimitives[i]);
@@ -386,8 +382,10 @@ void CFxScheduler::Clean(bool bRemoveTemplates /*= true*/, int idToPreserve /*= 
 
 	if (bRemoveTemplates)
 	{
+		mLoopedEffects.clear();
 		// Ditch any effect templates
-		for ( i = 1; i < FX_MAX_EFFECTS; i++ )
+		const int totalTemplates = static_cast<int>( mEffectTemplates.size() );
+		for ( i = 1; i < totalTemplates; i++ )
 		{
 			if ( i == idToPreserve)
 			{
@@ -403,7 +401,7 @@ void CFxScheduler::Clean(bool bRemoveTemplates /*= true*/, int idToPreserve /*= 
 				}
 			}
 
-			mEffectTemplates[i].mInUse = false;
+			mEffectTemplates[i].Reset();
 		}
 
 		if (idToPreserve == 0)
@@ -584,8 +582,8 @@ int CFxScheduler::ParseEffect( const char *file, const CGPGroup& base )
 			prim->mType = pos->second;
 			prim->ParsePrimitive( primitiveGroup );
 
-			// Add our primitive template to the effect list
-			AddPrimitiveToEffect( effect, prim );
+			// Add our primitive template to the effect list (re-index by handle after recursive ParsePrimitive)
+			AddPrimitiveToEffect( &mEffectTemplates[handle], prim );
 		}
 	}
 
@@ -606,17 +604,8 @@ int CFxScheduler::ParseEffect( const char *file, const CGPGroup& base )
 //------------------------------------------------------
 void CFxScheduler::AddPrimitiveToEffect( SEffectTemplate *fx, CPrimitiveTemplate *prim )
 {
-	int ct = fx->mPrimitiveCount;
-
-	if ( ct >= FX_MAX_EFFECT_COMPONENTS )
-	{
-		theFxHelper.Print( "FxScheduler:  Error--too many primitives in an effect\n" );
-	}
-	else
-	{
-		fx->mPrimitives[ct] = prim;
-		fx->mPrimitiveCount++;
-	}
+	fx->mPrimitives.push_back( prim );
+	fx->mPrimitiveCount = static_cast<int>( fx->mPrimitives.size() );
 }
 
 //------------------------------------------------------
@@ -633,34 +622,42 @@ void CFxScheduler::AddPrimitiveToEffect( SEffectTemplate *fx, CPrimitiveTemplate
 //------------------------------------------------------
 SEffectTemplate *CFxScheduler::GetNewEffectTemplate( int *id, const char *file )
 {
-	SEffectTemplate *effect;
-
-	// wanted zero to be a bogus effect ID, so we just skip it.
-	for ( int i = 1; i < FX_MAX_EFFECTS; i++ )
+	if ( mEffectTemplates.empty() )
 	{
-		effect = &mEffectTemplates[i];
+		mEffectTemplates.emplace_back(); // slot 0 reserved as invalid ID
+	}
 
-		if ( !effect->mInUse )
+	int chosen = 0;
+	// wanted zero to be a bogus effect ID, so we just skip it.
+	for ( int i = 1; i < static_cast<int>( mEffectTemplates.size() ); i++ )
+	{
+		if ( !mEffectTemplates[i].mInUse )
 		{
-			*id = i;
-			memset( effect, 0, sizeof( SEffectTemplate ));
-
-			// If we are a copy, we really won't have a name that we care about saving for later
-			if ( file )
-			{
-				mEffectIDs[file] = i;
-				Q_strncpyz( effect->mEffectName, file, sizeof(effect->mEffectName) );
-			}
-
-			effect->mInUse = true;
-			effect->mRepeatDelay = DF3_MsToUs( 300 );
-			return effect;
+			chosen = i;
+			break;
 		}
 	}
 
-	theFxHelper.Print( "FxScheduler:  Error--reached max effects\n" );
-	*id = 0;
-	return nullptr;
+	if ( chosen == 0 )
+	{
+		chosen = static_cast<int>( mEffectTemplates.size() );
+		mEffectTemplates.emplace_back();
+	}
+
+	SEffectTemplate *effect = &mEffectTemplates[chosen];
+	effect->Reset();
+	*id = chosen;
+
+	// If we are a copy, we really won't have a name that we care about saving for later
+	if ( file )
+	{
+		mEffectIDs[file] = chosen;
+		Q_strncpyz( effect->mEffectName, file, sizeof(effect->mEffectName) );
+	}
+
+	effect->mInUse = true;
+	effect->mRepeatDelay = DF3_MsToUs( 300 );
+	return effect;
 }
 
 //------------------------------------------------------
@@ -696,7 +693,7 @@ SEffectTemplate *CFxScheduler::GetEffectCopy( const char *file, int *newHandle )
 //------------------------------------------------------
 SEffectTemplate *CFxScheduler::GetEffectCopy( int fxHandle, int *newHandle )
 {
-	if ( fxHandle < 1 || fxHandle >= FX_MAX_EFFECTS || !mEffectTemplates[fxHandle].mInUse )
+	if ( fxHandle < 1 || fxHandle >= static_cast<int>( mEffectTemplates.size() ) || !mEffectTemplates[fxHandle].mInUse )
 	{
 		// Didn't even request a valid effect to copy!!!
 		theFxHelper.Print( "FxScheduler: Bad effect file copy request\n" );
@@ -888,7 +885,7 @@ void CFxScheduler::PlayEffect( const char *file, int clientID, bool isPortal )
 	int						count = 0, delay = 0;
 	float					factor = 0.0f;
 
-	if ( id < 1 || id >= FX_MAX_EFFECTS || !mEffectTemplates[id].mInUse )
+	if ( id < 1 || id >= static_cast<int>( mEffectTemplates.size() ) || !mEffectTemplates[id].mInUse )
 	{
 		// Now you've done it!
 		ReportPlayEffectError(id);
@@ -1159,7 +1156,7 @@ void CFxScheduler::PlayEffect( int id, vec3_t origin, vec3_t axis[3], const int 
 	float					factor = 0.0f;
 	bool					forceScheduling = false;
 
-	if ( id < 1 || id >= FX_MAX_EFFECTS || !mEffectTemplates[id].mInUse )
+	if ( id < 1 || id >= static_cast<int>( mEffectTemplates.size() ) || !mEffectTemplates[id].mInUse )
 	{
 		// Now you've done it!
 		ReportPlayEffectError(id);

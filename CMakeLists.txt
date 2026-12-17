@@ -1251,6 +1251,14 @@ add_subdirectory(third_party/efsw)
 # Always use bundled Recast/Detour v1.6.0 (static targets `detour`, `recast`, zlib, NAV-02)
 add_subdirectory(third_party/recastnavigation)
 
+# FX-18: Shared, engine-agnostic effects core (DF1/DF2/DF3; zero cgame/Q3/Ghoul2).
+add_library(dffx STATIC
+	"${SrcDir}/dffx/dffx_registry.cpp"
+)
+target_include_directories(dffx PUBLIC "${SrcDir}")
+target_compile_features(dffx PUBLIC cxx_std_20)
+set_target_properties(dffx PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
 # Add projects
 add_subdirectory(${SrcDir})
 if(BuildJAGame)

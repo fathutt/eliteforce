@@ -55,7 +55,9 @@ def in_build_tree(path, root) -> bool:
 # Layer name -> path prefixes that belong to it. Order matters only for output.
 LAYERS: dict[str, tuple[str, ...]] = {
     "platform": ("src/platform/sys", "src/platform/sdl"),
-    "asset": ("src/asset",),
+    "asset": ("src/asset", "src/core/dfscript.h", "src/core/dfscript.cpp"),
+    # FX-18: shared engine-agnostic effects core (DF1/DF2/DF3; zero engine/game deps).
+    "dffx": ("src/dffx",),
     # REPO-01: code/client split into src/client, src/audio (snd_*) and
     # src/ui (cl_rml*). All three were "engine" as one directory and are
     # "engine" still - leaving the two new ones out would have made their
@@ -70,10 +72,11 @@ LAYERS: dict[str, tuple[str, ...]] = {
 ALLOWED: dict[str, set[str]] = {
     "platform": set(),
     "asset": set(),
+    "dffx": {"asset"},
     "engine": {"platform", "api", "asset"},
     "api": {"engine", "platform", "asset"},
-    "render": {"engine", "platform", "api", "asset"},
-    "game": {"render", "engine", "platform", "api", "asset"},
+    "render": {"engine", "platform", "api", "asset", "dffx"},
+    "game": {"render", "engine", "platform", "api", "asset", "dffx"},
 }
 
 # Known violations we inherit and are paying down. Every entry must name the

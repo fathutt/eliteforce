@@ -695,6 +695,13 @@ df3_add_cxx_test(sky_horizon_test      ASAN CXX_STD 20
 	INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src"
 )
 
+df3_add_cxx_test(dffx_core_test        ASAN CXX_STD 20
+	SOURCES
+		dffx_core_test.cpp
+	INCLUDES "${CMAKE_SOURCE_DIR}/src"
+	LIBS dffx
+)
+
 df3_add_cxx_test(sv_entity_bvh_test    ASAN CXX_STD 20
 	SOURCES
 		sv_entity_bvh_test.cpp

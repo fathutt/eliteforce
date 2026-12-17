@@ -4,8 +4,8 @@
 # the recipe that computes the digest changed and --algorithm-change
 # says so. See ALGORITHM in that file.
 #
-version 37
-digest e685686a7f5de01671728326453d1755efeec90f061b3a79ff04c5f06f41f63b
+version 38
+digest 721c1f444071be7e444df719f6e8231e26d15193fd1c80b8f5c9f24a62d64aad
 algorithm per-game-v5
 #
 # Per file, so that a failure can say WHAT moved.
@@ -18,7 +18,7 @@ file src/core/saved_game.h 087057c8848919937a9666b0316497f697c01f030c8abccf12360
 file src/core/saved_game_class_archivers.h 16a4ccaa9d350316768b531c82a261245b10622debefe50ac536bb6ff52d281c
 file src/core/saved_game_helper.h 3e6e04e3cbf78516295c8295ff16d6a696951d8ea826ff07b5aa147e8023199a
 file src/core/saved_game_helper_fwd.h 8338fc706f63f398a06dfacf65cf637032be4120f8f845295f80ee8c8b04bcb6
-file src/game/common/cgame/FxScheduler.cpp 1a82bc47d1afa2d66ce9283f7fd1ced318cff7c2b2c4fcf1516771722a9133d4
+file src/game/common/cgame/FxScheduler.cpp b170b3c8b938c32e87697fc4f82f8c930c782c94f6cb084352c629cf32ed0897
 file src/game/common/cgame/FxScheduler.h 4bb44da6db5c31e15a2bec985284b76d6a2d2aa3c260decd2cf5566866a97401
 file src/game/common/cgame/cg_main.cpp 45d26ed13c1b49b46c5e99fc6da0b57c676c5bbcd850cd73d082c0b36882a5e5
 file src/game/common/script/game_script.cpp 9c761c58c931d034371c254686d2544aa4c284b86d6f936abad12ca4bb1f8384

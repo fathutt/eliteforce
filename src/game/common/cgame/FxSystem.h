@@ -28,6 +28,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #define FX_SYSTEM_H_INC
 
 #include "core/safe/gsl.h"
+#include "dffx/dffx_bolt_cache.h"
 
 
 #define irand	Q_irand
@@ -44,6 +45,8 @@ struct SFxHelper
 	int64_t	mTime;
 	int64_t	mFrameTime;
 	float		mFloatFrameTime;
+	uint64_t	mBoltCacheFrame = 0;
+	dffx::BoltCache mBoltCache;
 
 	void	Init();
 	void	AdjustTime( int64_t time );

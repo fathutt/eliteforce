@@ -163,7 +163,7 @@ set_property(TARGET ${JOGame} APPEND PROPERTY COMPILE_OPTIONS ${OPENJK_VISIBILIT
 
 set_target_properties(${JOGame} PROPERTIES INCLUDE_DIRECTORIES "${JOGameIncludeDirectories}")
 set_target_properties(${JOGame} PROPERTIES PROJECT_LABEL "Jedi Outcast Game Library")
-# no libraries used
+target_link_libraries(${JOGame} dffx)
 if(JOGameLibraries)
 	target_link_libraries(${JOGame} ${JOGameLibraries})
 endif(JOGameLibraries)

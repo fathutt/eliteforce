@@ -33,6 +33,7 @@ typedef sstring_t fxString_t;
 #include "core/saved_game_helper.h"
 
 #include <algorithm>
+#include <deque>
 
 #ifndef FX_SCHEDULER_H_INC
 #define FX_SCHEDULER_H_INC
@@ -40,8 +41,6 @@ typedef sstring_t fxString_t;
 #define FX_FILE_PATH	"effects"
 
 #define FX_MAX_TRACE_DIST			WORLD_SIZE
-#define FX_MAX_EFFECTS				150		// how many effects the system can store
-#define FX_MAX_EFFECT_COMPONENTS	24		// how many primitives an effect can hold, this should be plenty
 #define FX_MAX_PRIM_NAME			32
 
 //-----------------------------------------------
@@ -371,15 +370,25 @@ public:
 // forward declaration
 struct SEffectTemplate;
 
-// Effects are built of one or more primitives
+// Effects are built of one or more primitives (FX-18: dynamic count, no 24-primitive cap).
 struct SEffectTemplate
 {
-	bool	mInUse;
-	bool	mCopy;
-	char	mEffectName[MAX_QPATH];					// is this extraneous??
-	int			mPrimitiveCount;
-	int64_t	mRepeatDelay;
-	CPrimitiveTemplate	*mPrimitives[FX_MAX_EFFECT_COMPONENTS];
+	bool	mInUse = false;
+	bool	mCopy = false;
+	char	mEffectName[MAX_QPATH]{};
+	int			mPrimitiveCount = 0;
+	int64_t	mRepeatDelay = 0;
+	std::vector<CPrimitiveTemplate *> mPrimitives;
+
+	void Reset()
+	{
+		mInUse = false;
+		mCopy = false;
+		mEffectName[0] = '\0';
+		mPrimitiveCount = 0;
+		mRepeatDelay = 0;
+		mPrimitives.clear();
+	}
 
 	bool operator == (const char * name) const
 	{
@@ -574,8 +583,7 @@ class PagedPoolAllocator
 //-----------------------------------------------------------------
 // needs to be in global space now (loadsave stuff)
 
-#define MAX_LOOPED_FX 32
-// We hold a looped effect here
+// We hold a looped effect here (FX-18: dynamic vector, no MAX_LOOPED_FX=32 cap)
 struct SLoopedEffect
 {
 	int			mId;			// effect id
@@ -662,11 +670,9 @@ private:
 		vec3_t	mAxis[3];
 	};
 
-/* Looped Effects get stored and reschedule at mRepeatRate */
+/* Looped Effects get stored and reschedule at mRepeatRate (FX-18: dynamic, no 32 cap) */
 
-	// must be in sync with gLoopedEffectArray[MAX_LOOPED_FX]!
-	//
-	SLoopedEffect	mLoopedEffectArray[MAX_LOOPED_FX];
+	std::vector<SLoopedEffect>	mLoopedEffects;
 
 	int		ScheduleLoopedEffect( int id, int boltInfo, bool isPortal, int64_t iLoopTime, bool isRelative );
 	void	AddLoopedEffects( );
@@ -677,8 +683,8 @@ private:
 
 	typedef std::list<SScheduledEffect*>			TScheduledEffect;
 
-	// Effects
-	SEffectTemplate		mEffectTemplates[FX_MAX_EFFECTS];
+	// Effects (FX-18: dynamic 1-based deque so pointers remain valid across recursive RegisterEffect)
+	std::deque<SEffectTemplate>	mEffectTemplates;
 	TEffectID			mEffectIDs;								// if you only have the unique effect name, you'll have to use this to get the ID.
 
 	// List of scheduled effects that will need to be created at the correct time.
@@ -738,9 +744,16 @@ public:
 	// fx_oneFrameTrails 0 turns it off, for the lane that proves it.
 	bool	mOneFrame = false;
 
+	int MaxEffectId() const
+	{
+		return mEffectTemplates.empty() ? 0 : static_cast<int>( mEffectTemplates.size() ) - 1;
+	}
+
 	const char *EffectName( int id ) const
 	{
-		return ( id > 0 && id < FX_MAX_EFFECTS && mEffectTemplates[id].mInUse ) ? mEffectTemplates[id].mEffectName : "";
+		return ( id > 0 && id < static_cast<int>( mEffectTemplates.size() ) && mEffectTemplates[id].mInUse )
+			? mEffectTemplates[id].mEffectName
+			: "";
 	}
 
 	void	Clean(bool bRemoveTemplates = true, int idToPreserve = 0);	// clean out the system

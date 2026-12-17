@@ -886,7 +886,8 @@ static const uint32_t DF3_SAVE_MAGIC = INT_ID('D', 'F', '3', 'S');
 // 35 - AMG-02: GENTITYNUM_BITS 11->12 (MAX_GENTITIES 4096, INUS 256->512B), MAX_COMBAT_POINTS 2048, MAX_MODELS 512, MAX_SOUNDS 1024, MAX_FX 256.
 // 36 - WLD-07: PRTS portal-state buffer migrated from clipMap_t* to DfwClipWorld::areaPortals vector.
 // 37 - MIG-04: saberTrail_t removed from playerState_t::saber[].blade[] and gclient_t; client ring-buffer owns trail state.
-static const uint32_t DF3_SAVE_FORMAT_VERSION = 37;
+// 38 - FX-18: FXLC/FXLE/FXFN looped-effect chunks store dynamic active count instead of fixed MAX_LOOPED_FX=32 array.
+static const uint32_t DF3_SAVE_FORMAT_VERSION = 38;
 
 // Returns true when the file in hand is one of ours and one we can read.  Says
 // why when it is not, ONCE, naming both numbers - a loader that refuses without

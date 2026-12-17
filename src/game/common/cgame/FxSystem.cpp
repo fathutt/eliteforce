@@ -38,6 +38,8 @@ extern void CG_ExplosionEffects( vec3_t origin, float intensity, int radius, int
 void SFxHelper::Init()
 {
 	mTime = 0;
+	mBoltCacheFrame = 0;
+	mBoltCache.Reset();
 }
 
 //------------------------------------------------------
@@ -60,6 +62,7 @@ void SFxHelper::Print( const char *msg, ... )
 //------------------------------------------------------
 void SFxHelper::AdjustTime( int64_t frameTime )
 {
+	mBoltCache.BeginFrame( ++mBoltCacheFrame );
 	if ( fx_freeze.integer || ( frameTime <= 0 ))
 	{
 		// Allow no time progression when we are paused.
@@ -181,35 +184,56 @@ int SFxHelper::GetOriginAxisFromBolt(const centity_t &cent, int modelNum, int bo
 		return 0;
 	}
 
-	int doesBoltExist;
-	mdxaBone_t 	boltMatrix;
-	vec3_t	G2Angles = {cent.lerpAngles[0] , cent.lerpAngles[1], cent.lerpAngles[2]};
-	if ( cent.currentState.eType == ET_PLAYER )
-	{//players use cent.renderAngles
-		VectorCopy( cent.renderAngles, G2Angles );
-
-		if ( cent.gent //has a game entity
-			&& cent.gent->s.m_iVehicleNum != 0 //in a vehicle
-			&& cent.gent->m_pVehicle //have a valid vehicle pointer
-			&& cent.gent->m_pVehicle->m_pVehicleInfo->type != VH_FIGHTER //it's not a fighter
-			&& cent.gent->m_pVehicle->m_pVehicleInfo->type != VH_SPEEDER //not a speeder
-			)
-		{
-			G2Angles[PITCH]=0;
-			G2Angles[ROLL] =0;
-		}
+	if ( !cent.gent )
+	{
+		return 0;
 	}
 
-	// go away and get me the bolt position for this frame please
-	doesBoltExist = gi.G2API_GetBoltMatrix(cent.gent->ghoul2, modelNum,
-		boltNum, &boltMatrix, G2Angles,
-		cent.lerpOrigin, cg.time, cgs.model_draw,
-		cent.currentState.modelScale);
-	// set up the axis and origin we need for the actual effect spawning
-	origin[0] = boltMatrix.matrix[0][3];
-	origin[1] = boltMatrix.matrix[1][3];
-	origin[2] = boltMatrix.matrix[2][3];
+	// FX-18 / GPU-03: cache bolt transform once per unique (entity, model, bolt) per frame.
+	dffx::Vec3 cachedOrg{};
+	dffx::Mat3 cachedAxis{};
+	const bool ok = mBoltCache.ResolveWith(
+		cent.currentState.number, modelNum, boltNum,
+		[&]( int32_t, int32_t mdl, int32_t bolt, dffx::Vec3 &outOrg, dffx::Mat3 &outAxis ) -> bool {
+			mdxaBone_t boltMatrix;
+			vec3_t G2Angles = { cent.lerpAngles[0], cent.lerpAngles[1], cent.lerpAngles[2] };
+			if ( cent.currentState.eType == ET_PLAYER )
+			{//players use cent.renderAngles
+				VectorCopy( cent.renderAngles, G2Angles );
 
-	CG_BoltAxisFromMatrix( boltMatrix, axis );
-	return doesBoltExist;
+				if ( cent.gent //has a game entity
+					&& cent.gent->s.m_iVehicleNum != 0 //in a vehicle
+					&& cent.gent->m_pVehicle //have a valid vehicle pointer
+					&& cent.gent->m_pVehicle->m_pVehicleInfo->type != VH_FIGHTER //it's not a fighter
+					&& cent.gent->m_pVehicle->m_pVehicleInfo->type != VH_SPEEDER //not a speeder
+					)
+				{
+					G2Angles[PITCH] = 0;
+					G2Angles[ROLL] = 0;
+				}
+			}
+
+			const int doesBoltExist = gi.G2API_GetBoltMatrix( cent.gent->ghoul2, mdl,
+				bolt, &boltMatrix, G2Angles,
+				cent.lerpOrigin, cg.time, cgs.model_draw,
+				cent.currentState.modelScale );
+			if ( !doesBoltExist )
+			{
+				return false;
+			}
+			outOrg = { boltMatrix.matrix[0][3], boltMatrix.matrix[1][3], boltMatrix.matrix[2][3] };
+			vec3_t tmpAxis[3];
+			CG_BoltAxisFromMatrix( boltMatrix, tmpAxis );
+			outAxis = dffx::Mat3::FromFloat3x3( tmpAxis );
+			return true;
+		},
+		cachedOrg, cachedAxis );
+
+	if ( !ok )
+	{
+		return 0;
+	}
+	cachedOrg.CopyTo( origin );
+	cachedAxis.CopyTo( axis );
+	return 1;
 }

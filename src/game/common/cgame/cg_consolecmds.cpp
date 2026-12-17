@@ -246,12 +246,13 @@ reads this.
 */
 void FX_Census_f( void )
 {
-	static int	counts[FX_MAX_EFFECTS];
-	const int	total = FX_Census( counts, FX_MAX_EFFECTS );
+	const int	maxId = theFxScheduler.MaxEffectId() + 1;
+	std::vector<int> counts( static_cast<size_t>( maxId ), 0 );
+	const int	total = FX_Census( counts.data(), maxId );
 	const char	*only = ( cgi_Argc() > 1 ) ? CG_Argv( 1 ) : NULL;
 	int			matched = 0;
 
-	for ( int id = 1; id < FX_MAX_EFFECTS; id++ )
+	for ( int id = 1; id < maxId; id++ )
 	{
 		const char *name = theFxScheduler.EffectName( id );
 
