@@ -93,7 +93,7 @@
 				<!-- Force allocation is its own screen and always has been. The
 				     row disappears where the document does not exist, which is
 				     how every door on every screen here behaves. -->
-				<div class="opt" id="goto_force" data-l10n="UI_FORCE_POWERS">UI_FORCE_POWERS</div>
+				<div class="opt" id="goto_force" data-l10n="ENGINE_UI_FORCE_POWERS">UI_FORCE_POWERS</div>
 
 				<div class="opt" id="goto_appearance" data-l10n="ENGINE_UI_APPEARANCE">ENGINE_UI_APPEARANCE</div>
 

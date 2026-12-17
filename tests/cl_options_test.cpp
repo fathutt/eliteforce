@@ -125,6 +125,13 @@ char *Q_strupr( char *s ) {
 	return s;
 }
 
+float Q_atof( const char *str ) {
+	if ( !str || !str[0] ) return 0.0f;
+	char *end = nullptr;
+	const float v = std::strtof( str, &end );
+	return ( end != str ) ? v : 0.0f;
+}
+
 char *va( const char *format, ... ) {
 	static char buf[4][1024];
 	static int idx = 0;

@@ -1989,6 +1989,15 @@ static void CL_RmlBuildDatapad( Rml::ElementDocument *doc )
 void CL_RmlAssembleMenu( Rml::ElementDocument *doc, qboolean resetForceSpent )
 {
 	CL_RmlLocaliseTree( doc );
+	if ( !Q_stricmp( doc->GetSourceURL().c_str(), "rml/main.rml" ) && Com_GameChosen() ) {
+		const char *gameTitle = SE_GetString( "UI_MAIN_TITLE" );
+		if ( !gameTitle || !gameTitle[0] ) {
+			gameTitle = DF3_GameDesc()->title;
+		}
+		if ( gameTitle && gameTitle[0] ) {
+			CL_RmlSetText( doc, "title", gameTitle );
+		}
+	}
 	rml_menu_failed[0] = '\0';
 
 	// EVERY screen listens, whether or not it has settings on it.

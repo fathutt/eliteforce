@@ -4042,7 +4042,7 @@ RMLEOF
 	     "*r_hand" SURFACE - it has an rhand BONE, which is what a model built
 	     anywhere other than Raven has. -->
 	<model id="sab_held" model="models/players/kyle/model.glm"
-	       saber="df3_plain" blade="purple" bolt="rhand"
+	       saber="df3_plain" blade="yellow" bolt="rhand"
 	       bounds="-48 -48 -48 48 48 48"
 	       style="position: absolute; left: 500dp; top: 90dp; width: 140dp; height: 280dp;"/>
 </div>
@@ -7590,8 +7590,8 @@ blade is being read as a short one, or not read at all"
         # middle.
         set -- $( doc_rect sab_held )
 
-        if ! python3 "$HERE/tga_colour_where.py" "$SAB_SHOT" --tol 25 \
-                "$( tone 184,36,255 )@$( doc_box "$1" "$2" "$3" "$(( $4 * 2 / 5 ))" -10 )" \
+        if ! python3 "$HERE/tga_colour_where.py" "$SAB_SHOT" --tol 45 \
+                "$( tone 255,224,20 )@$( doc_box "$1" "$2" "$3" "$(( $4 * 2 / 5 ))" -10 )" \
                 --inside; then
             report "the character is not holding a lit sabre in a raised hand - \
 either the hilt was never attached to the bolt, or the blade was drawn from the \

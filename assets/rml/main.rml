@@ -7,7 +7,7 @@
 <div id="stage">
 <div id="page">
 		<div id="frame">
-			<div id="title" data-l10n="UI_MAIN_TITLE">UI_MAIN_TITLE</div>
+			<div id="title" data-l10n="ENGINE_UI_TITLE_DF3">ENGINE_UI_TITLE_DF3</div>
 			<div id="error"></div>
 
 			<!-- Driven by game.dfscript (UI-70, UI-50): new_game routes to

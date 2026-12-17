@@ -586,7 +586,7 @@ const char *UI_OptionValueLabel( const uiOption_t *opt )
 
 	if ( !opt->values || !opt->valueLabels ) {
 		if ( !Q_stricmp( opt->cvar, "cg_fov" ) ) {
-			const float baseFov = (float)std::atof( current );
+			const float baseFov = Q_atof( current );
 			const qboolean aspectAdj = ( Cvar_VariableIntegerValue( "cg_fovAspectAdjust" ) != 0 ) ? qtrue : qfalse;
 			const float eff = UI_CalcEffectiveFov( baseFov, cls.glconfig.vidWidth, cls.glconfig.vidHeight, aspectAdj );
 			const int baseRound = (int)std::lround( baseFov );
