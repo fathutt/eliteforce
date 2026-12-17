@@ -613,6 +613,18 @@ bool ReadFile(const std::string& path,
 			  std::string& err,
 			  std::vector<std::string>* warnings = nullptr);
 
+// PHY-07: Lightweight reader that parses only the DFW header, MODL, and COLL
+// chunks, skipping heavy render/lightmap/PVS/prop payloads.
+bool ReadCollisionBytes(const uint8_t* data,
+						size_t size,
+						std::vector<Model>& outModels,
+						CollisionData& outCollision,
+						std::string& err);
+bool ReadCollisionFile(const std::string& path,
+					   std::vector<Model>& outModels,
+					   CollisionData& outCollision,
+					   std::string& err);
+
 } // namespace dfw
 
 #endif // DF3_ASSET_DFW_H

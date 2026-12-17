@@ -4,7 +4,6 @@ title: "Сделать opt-in декоративные Jolt-пропы с реа
 status: pending
 effort: m
 tags: ["phy", "физика"]
-dependencies: ["PHY-07"]
 phase: "m07-physics-play"
 ---
 

@@ -1,34 +1,39 @@
 // PHY-11: JoltPhysics-backed PhysicsWorld implementation.
 
-#include "physics/PhysicsWorld.h"
+#include "physics/PhysicsWorldInternal.h"
 
-#include <Jolt/Jolt.h>
 #include <Jolt/Core/Factory.h>
 #include <Jolt/Core/JobSystemSingleThreaded.h>
 #include <Jolt/Core/JobSystemThreadPool.h>
-#include <Jolt/Core/TempAllocator.h>
-#include <Jolt/Physics/Body/BodyActivationListener.h>
-#include <Jolt/Physics/Body/BodyCreationSettings.h>
-#include <Jolt/Physics/Body/BodyInterface.h>
-#include <Jolt/Physics/Collision/BroadPhase/BroadPhaseLayer.h>
 #include <Jolt/Physics/Collision/CastResult.h>
-#include <Jolt/Physics/Collision/ObjectLayer.h>
 #include <Jolt/Physics/Collision/RayCast.h>
 #include <Jolt/Physics/Collision/Shape/BoxShape.h>
 #include <Jolt/Physics/Collision/Shape/ConvexHullShape.h>
 #include <Jolt/Physics/Collision/Shape/SphereShape.h>
-#include <Jolt/Physics/PhysicsSettings.h>
-#include <Jolt/Physics/PhysicsSystem.h>
 #include <Jolt/RegisterTypes.h>
 
 #include <algorithm>
 #include <cmath>
+#include <cstdarg>
+#include <cstdio>
 #include <mutex>
-#include <vector>
 
 namespace df3::physics {
 
 namespace {
+
+void Df3JoltTrace(const char* fmt, ...) {
+	(void)fmt;
+}
+
+#ifdef JPH_ENABLE_ASSERTS
+bool Df3JoltAssertFailed(const char* expr, const char* msg, const char* file, JPH::uint line) {
+	std::fprintf(stderr, "Jolt assert failed %s:%u: (%s) %s\n",
+	             file ? file : "?", static_cast<unsigned>(line),
+	             expr ? expr : "", msg ? msg : "");
+	return true;
+}
+#endif
 
 // Process-wide ref-counted Jolt allocator/factory/type registration so multiple
 // PhysicsWorld instances and unit tests can initialize/shut down cleanly.
@@ -39,6 +44,10 @@ void AcquireJoltGlobal() {
 	std::lock_guard<std::mutex> lock(g_joltGlobalMutex);
 	if (g_joltGlobalRefCount == 0) {
 		JPH::RegisterDefaultAllocator();
+		JPH::Trace = Df3JoltTrace;
+#ifdef JPH_ENABLE_ASSERTS
+		JPH::AssertFailed = Df3JoltAssertFailed;
+#endif
 		JPH::Factory::sInstance = new JPH::Factory();
 		JPH::RegisterTypes();
 	}
@@ -58,102 +67,6 @@ void ReleaseJoltGlobal() {
 	}
 }
 
-inline JPH::Vec3 ToJoltVec(const float v[3]) {
-	return JPH::Vec3(v[0] * kMetresPerUnit, v[1] * kMetresPerUnit, v[2] * kMetresPerUnit);
-}
-
-inline JPH::RVec3 ToJoltRVec(const float v[3]) {
-	return JPH::RVec3(v[0] * kMetresPerUnit, v[1] * kMetresPerUnit, v[2] * kMetresPerUnit);
-}
-
-inline JPH::Quat ToJoltQuat(const float q[4]) {
-	if (!q) {
-		return JPH::Quat::sIdentity();
-	}
-	const float lenSq = q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3];
-	if (lenSq < 1e-8f) {
-		return JPH::Quat::sIdentity();
-	}
-	const float invLen = 1.0f / std::sqrt(lenSq);
-	return JPH::Quat(q[0] * invLen, q[1] * invLen, q[2] * invLen, q[3] * invLen);
-}
-
-inline JPH::ObjectLayer ToObjectLayer(Layer layer) {
-	return static_cast<JPH::ObjectLayer>(layer);
-}
-
-inline JPH::BodyID ToJoltBodyId(BodyId id) {
-	return JPH::BodyID(id);
-}
-
-inline BodyId FromJoltBodyId(JPH::BodyID id) {
-	return id.IsInvalid() ? kInvalidBodyId : id.GetIndexAndSequenceNumber();
-}
-
-namespace BroadPhaseLayers {
-	static constexpr JPH::BroadPhaseLayer kNonMoving(0);
-	static constexpr JPH::BroadPhaseLayer kMoving(1);
-	static constexpr uint32_t kNumLayers = 2;
-}
-
-class Df3BroadPhaseLayerInterface final : public JPH::BroadPhaseLayerInterface {
-public:
-	uint32_t GetNumBroadPhaseLayers() const override {
-		return BroadPhaseLayers::kNumLayers;
-	}
-
-	JPH::BroadPhaseLayer GetBroadPhaseLayer(JPH::ObjectLayer inLayer) const override {
-		if (inLayer == ToObjectLayer(Layer::StaticWorld)) {
-			return BroadPhaseLayers::kNonMoving;
-		}
-		return BroadPhaseLayers::kMoving;
-	}
-
-#if defined(JPH_EXTERNAL_PROFILE) || defined(JPH_PROFILE_ENABLED)
-	const char* GetBroadPhaseLayerName(JPH::BroadPhaseLayer inLayer) const override {
-		switch (static_cast<JPH::BroadPhaseLayer::Type>(inLayer)) {
-		case 0: return "NON_MOVING";
-		case 1: return "MOVING";
-		default: return "UNKNOWN";
-		}
-	}
-#endif
-};
-
-class Df3ObjectVsBroadPhaseLayerFilter final : public JPH::ObjectVsBroadPhaseLayerFilter {
-public:
-	bool ShouldCollide(JPH::ObjectLayer inLayer1, JPH::BroadPhaseLayer inLayer2) const override {
-		if (inLayer1 == ToObjectLayer(Layer::StaticWorld)) {
-			return inLayer2 == BroadPhaseLayers::kMoving;
-		}
-		return true;
-	}
-};
-
-class Df3ObjectLayerPairFilter final : public JPH::ObjectLayerPairFilter {
-public:
-	bool ShouldCollide(JPH::ObjectLayer inObject1, JPH::ObjectLayer inObject2) const override {
-		const auto l1 = static_cast<Layer>(inObject1);
-		const auto l2 = static_cast<Layer>(inObject2);
-		if (l1 == Layer::StaticWorld && l2 == Layer::StaticWorld) {
-			return false;
-		}
-		// Debris shards collide with world and props, not with each other, so
-		// burst spawns do not self-explode or burn broadphase budget.
-		if (l1 == Layer::Debris && l2 == Layer::Debris) {
-			return false;
-		}
-		if ((l1 == Layer::Debris && l2 == Layer::Ragdoll) ||
-		    (l1 == Layer::Ragdoll && l2 == Layer::Debris)) {
-			return false;
-		}
-		if (l1 == Layer::Ragdoll && l2 == Layer::Ragdoll) {
-			return false;
-		}
-		return true;
-	}
-};
-
 class MaskObjectLayerFilter final : public JPH::ObjectLayerFilter {
 public:
 	explicit MaskObjectLayerFilter(uint16_t mask) : m_mask(mask) {}
@@ -168,48 +81,6 @@ private:
 };
 
 } // namespace
-
-struct PhysicsWorld::Impl {
-	bool initialized = false;
-	bool holdsGlobalRef = false;
-	WorldConfig config{};
-
-	std::unique_ptr<JPH::TempAllocatorImpl> tempAllocator;
-	std::unique_ptr<JPH::JobSystem> jobSystem;
-	Df3BroadPhaseLayerInterface broadPhaseLayerInterface;
-	Df3ObjectVsBroadPhaseLayerFilter objectVsBroadPhaseFilter;
-	Df3ObjectLayerPairFilter objectLayerPairFilter;
-	std::unique_ptr<JPH::PhysicsSystem> physicsSystem;
-
-	std::vector<JPH::BodyID> staticBodies;
-	std::vector<JPH::BodyID> dynamicBodies;
-
-	BodyId CreateDynamicFromShape(const JPH::Shape* shape, const BodyDesc& desc) {
-		if (!initialized || !shape) {
-			return kInvalidBodyId;
-		}
-		const JPH::RVec3 pos = ToJoltRVec(desc.position);
-		const JPH::Quat rot = ToJoltQuat(desc.rotationXYZW);
-		JPH::BodyCreationSettings bcs(shape, pos, rot, JPH::EMotionType::Dynamic, ToObjectLayer(desc.layer));
-		bcs.mFriction = std::clamp(desc.material.friction, 0.0f, 1.0f);
-		bcs.mRestitution = std::clamp(desc.material.restitution, 0.0f, 1.0f);
-		bcs.mLinearDamping = std::max(0.0f, desc.material.linearDamping);
-		bcs.mAngularDamping = std::max(0.0f, desc.material.angularDamping);
-		bcs.mAllowSleeping = desc.allowSleeping;
-		bcs.mLinearVelocity = ToJoltVec(desc.linearVelocity);
-		bcs.mAngularVelocity = JPH::Vec3(desc.angularVelocity[0], desc.angularVelocity[1], desc.angularVelocity[2]);
-
-		JPH::BodyInterface& bi = physicsSystem->GetBodyInterface();
-		JPH::Body* body = bi.CreateBody(bcs);
-		if (!body) {
-			return kInvalidBodyId;
-		}
-		const JPH::BodyID id = body->GetID();
-		bi.AddBody(id, JPH::EActivation::Activate);
-		dynamicBodies.push_back(id);
-		return FromJoltBodyId(id);
-	}
-};
 
 PhysicsWorld::PhysicsWorld() : m_impl(std::make_unique<Impl>()) {}
 
@@ -291,7 +162,6 @@ void PhysicsWorld::Step(float dtSeconds) {
 	if (!IsInitialized() || dtSeconds <= 0.0f) {
 		return;
 	}
-	// Clamp large frame hitches and sub-step when > 1/60s for stable collisions.
 	const float clampedDt = std::min(dtSeconds, 0.05f);
 	const int collisionSteps = clampedDt > (1.0f / 55.0f) ? 2 : 1;
 	m_impl->physicsSystem->Update(
@@ -395,7 +265,6 @@ BodyId PhysicsWorld::CreateDynamicConvexHull(const float* pointsXYZ, uint32_t po
 	shapeSettings.mMaxConvexRadius = std::min(0.015f, std::max(0.001f, minExtent * 0.25f));
 	JPH::ShapeSettings::ShapeResult result = shapeSettings.Create();
 	if (result.HasError()) {
-		// Degenerate hull fallback: small box matching bounds.
 		const float fallbackHalf[3] = {
 			std::max((maxX - minX) * 0.5f * kUnitsPerMetre, 0.5f),
 			std::max((maxY - minY) * 0.5f * kUnitsPerMetre, 0.5f),

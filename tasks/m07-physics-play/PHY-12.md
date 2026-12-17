@@ -5,7 +5,6 @@ status: pending
 effort: m
 tags: ["phy", "физика"]
 phase: "m07-physics-play"
-dependencies: ["PHY-07"]
 ---
 
 ## Задача

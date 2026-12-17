@@ -2702,6 +2702,443 @@ bool ReadFile(const std::string& path, World& out, std::string& err, std::vector
 	return ReadBytes(buf.data(), buf.size(), out, err, warnings);
 }
 
+namespace
+{
+
+bool ParseModlChunk(const uint8_t* chunkData, size_t chunkSize, bool isV2, std::vector<Model>& outModels, std::string& err)
+{
+	Reader r(chunkData, chunkSize);
+	uint32_t count = 0;
+	if (!r.U32(count) || count > kMaxModels || !r.HasAtLeast(count, 52))
+	{
+		err = "DFW MODL count out of bounds";
+		return false;
+	}
+	outModels.resize(count);
+	for (uint32_t i = 0; i < count; ++i)
+	{
+		auto& m = outModels[i];
+		if (!r.F32Array(m.mins, 3) || !r.F32Array(m.maxs, 3) || !r.U32(m.firstCluster) ||
+			!r.U32(m.clusterCount) || !r.U32(m.firstBrush) || !r.U32(m.brushCount) ||
+			!r.U32(m.firstColMesh) || !r.U32(m.colMeshCount) || !r.U32(m.contents))
+		{
+			err = "DFW MODL entry truncated";
+			return false;
+		}
+		if (isV2)
+		{
+			if ((m.contents & ~kContentKnownMask) != 0)
+			{
+				err = "DFW MODL entry has unknown content flag bits";
+				return false;
+			}
+		}
+		else
+		{
+			m.contents = SanitizeContentFlags(m.contents);
+		}
+	}
+	return true;
+}
+
+bool ParseCollChunk(const uint8_t* chunkData, size_t chunkSize, bool isV2, CollisionData& outCollision, std::string& err)
+{
+	Reader r(chunkData, chunkSize);
+	uint32_t planeCount = 0;
+	if (!r.U32(planeCount) || planeCount > kMaxPlanes || !r.HasAtLeast(planeCount, 16))
+	{
+		err = "DFW COLL plane count out of bounds";
+		return false;
+	}
+	outCollision.planes.resize(planeCount);
+	for (uint32_t i = 0; i < planeCount; ++i)
+	{
+		if (!r.F32Array(outCollision.planes[i].normal, 3) || !r.F32(outCollision.planes[i].dist))
+		{
+			err = "DFW COLL plane truncated";
+			return false;
+		}
+	}
+
+	uint32_t sideCount = 0;
+	if (!r.U32(sideCount) || sideCount > kMaxBrushSides || !r.HasAtLeast(sideCount, 12))
+	{
+		err = "DFW COLL brushside count out of bounds";
+		return false;
+	}
+	outCollision.brushSides.resize(sideCount);
+	for (uint32_t i = 0; i < sideCount; ++i)
+	{
+		auto& s = outCollision.brushSides[i];
+		if (!r.U32(s.planeNum) || !r.U32(s.surfaceFlags) || !r.U32(s.materialIdx) ||
+			s.planeNum >= planeCount)
+		{
+			err = "DFW COLL brushside invalid or truncated";
+			return false;
+		}
+		if (isV2)
+		{
+			if ((s.surfaceFlags & ~kSurfKnownMask) != 0)
+			{
+				err = "DFW COLL brushside has unknown surface flag bits";
+				return false;
+			}
+		}
+		else
+		{
+			s.surfaceFlags = SanitizeSurfaceFlags(s.surfaceFlags);
+		}
+	}
+
+	uint32_t brushCount = 0;
+	if (!r.U32(brushCount) || brushCount > kMaxBrushes || !r.HasAtLeast(brushCount, 36))
+	{
+		err = "DFW COLL brush count out of bounds";
+		return false;
+	}
+	outCollision.brushes.resize(brushCount);
+	for (uint32_t i = 0; i < brushCount; ++i)
+	{
+		auto& b = outCollision.brushes[i];
+		if (!r.U32(b.firstSide) || !r.U32(b.sideCount) || !r.U32(b.contentFlags) || !r.F32Array(b.mins, 3) ||
+			!r.F32Array(b.maxs, 3))
+		{
+			err = "DFW COLL brush truncated";
+			return false;
+		}
+		if (b.firstSide > sideCount || b.sideCount > sideCount - b.firstSide)
+		{
+			err = "DFW COLL brush side range out of bounds";
+			return false;
+		}
+		if (isV2)
+		{
+			if ((b.contentFlags & ~kContentKnownMask) != 0)
+			{
+				err = "DFW COLL brush has unknown content flag bits";
+				return false;
+			}
+		}
+		else
+		{
+			b.contentFlags = SanitizeContentFlags(b.contentFlags);
+		}
+	}
+
+	uint32_t colMeshCount = 0;
+	if (!r.U32(colMeshCount) || colMeshCount > kMaxColMeshes || !r.HasAtLeast(colMeshCount, 52))
+	{
+		err = "DFW COLL mesh count out of bounds";
+		return false;
+	}
+	outCollision.meshes.resize(colMeshCount);
+	for (uint32_t i = 0; i < colMeshCount; ++i)
+	{
+		auto& cm = outCollision.meshes[i];
+		uint32_t vc = 0, ic = 0;
+		if (!r.F32Array(cm.mins, 3) || !r.F32Array(cm.maxs, 3) || !r.U32(cm.contentFlags) ||
+			!r.U32(cm.surfaceFlags) || !r.U32(cm.materialIdx) || !r.U32(vc) || !r.U32(ic) ||
+			vc > kMaxClusterVerts || ic > kMaxClusterIndices || (ic % 3) != 0)
+		{
+			err = "DFW COLL mesh header invalid or truncated";
+			return false;
+		}
+		if (isV2)
+		{
+			if ((cm.contentFlags & ~kContentKnownMask) != 0 || (cm.surfaceFlags & ~kSurfKnownMask) != 0)
+			{
+				err = "DFW COLL mesh has unknown surface or content flag bits";
+				return false;
+			}
+		}
+		else
+		{
+			cm.contentFlags = SanitizeContentFlags(cm.contentFlags);
+			cm.surfaceFlags = SanitizeSurfaceFlags(cm.surfaceFlags);
+		}
+		if (r.Remaining() < (uint64_t)vc * 12 + (uint64_t)ic * 4)
+		{
+			err = "DFW COLL mesh vertices or indices truncated";
+			return false;
+		}
+		cm.vertices.resize((size_t)vc * 3);
+		cm.indices.resize(ic);
+		if (!r.F32Array(cm.vertices.data(), cm.vertices.size()))
+		{
+			err = "DFW COLL mesh vertices truncated";
+			return false;
+		}
+		for (uint32_t k = 0; k < ic; ++k)
+		{
+			if (!r.U32(cm.indices[k]) || cm.indices[k] >= vc)
+			{
+				err = "DFW COLL mesh index out of bounds";
+				return false;
+			}
+		}
+		if (!r.Bvh(cm.triBvh, cm.triOrder, ic / 3, err))
+			return false;
+	}
+
+	if (!r.Bvh(outCollision.brushBvh, outCollision.brushOrder, brushCount, err))
+		return false;
+	if (!r.Bvh(outCollision.meshBvh, outCollision.meshOrder, colMeshCount, err))
+		return false;
+	return true;
+}
+
+} // namespace
+
+bool ReadCollisionBytes(const uint8_t* data,
+						size_t size,
+						std::vector<Model>& outModels,
+						CollisionData& outCollision,
+						std::string& err)
+{
+	outModels.clear();
+	outCollision = CollisionData{};
+	err.clear();
+
+	if (!data || size < 16)
+	{
+		err = "DFW file too small for 16-byte header";
+		return false;
+	}
+
+	Reader hdr(data, size);
+	uint32_t magic = 0;
+	uint16_t major = 0, minor = 0;
+	uint32_t chunkCount = 0;
+	uint8_t prof[4] = {};
+	if (!hdr.U32(magic) || !hdr.U16(major) || !hdr.U16(minor) || !hdr.U32(chunkCount) || !hdr.Bytes(prof, 4))
+	{
+		err = "DFW header truncated";
+		return false;
+	}
+	if (magic != kMagic)
+	{
+		err = "DFW bad magic (expected 'DFW\\0')";
+		return false;
+	}
+	if (prof[0] != (uint8_t)kProfileTag[0] || prof[1] != (uint8_t)kProfileTag[1] ||
+		prof[2] != (uint8_t)kProfileTag[2] || prof[3] != kProfileRev)
+	{
+		err = "DFW profile mismatch (expected DF3 rev 1)";
+		return false;
+	}
+	if (major != kMajor && major != kMajorV1)
+	{
+		err = "DFW unsupported major version " + std::to_string(major);
+		return false;
+	}
+	const bool isV2 = (major == kMajor);
+	if (chunkCount > kMaxChunks || size < 16 + (size_t)chunkCount * 12)
+	{
+		err = "DFW chunk table invalid or truncated";
+		return false;
+	}
+
+	const size_t minPayloadOffset = 16 + (size_t)chunkCount * 12;
+	uint32_t modlOff = 0, modlSize = 0;
+	bool hasModl = false;
+	uint32_t collOff = 0, collSize = 0;
+	bool hasColl = false;
+	for (uint32_t i = 0; i < chunkCount; ++i)
+	{
+		uint32_t id = 0, off = 0, sz = 0;
+		if (!hdr.U32(id) || !hdr.U32(off) || !hdr.U32(sz))
+		{
+			err = "DFW chunk table entry truncated";
+			return false;
+		}
+		if ((off & 3u) != 0 || off < minPayloadOffset || off > size || sz > size - off)
+		{
+			err = "DFW chunk out of file bounds";
+			return false;
+		}
+		if (id == kChunkModl)
+		{
+			modlOff = off;
+			modlSize = sz;
+			hasModl = true;
+		}
+		else if (id == kChunkColl)
+		{
+			collOff = off;
+			collSize = sz;
+			hasColl = true;
+		}
+	}
+
+	if (!hasModl)
+	{
+		err = "DFW missing mandatory MODL chunk";
+		return false;
+	}
+	if (!ParseModlChunk(data + modlOff, modlSize, isV2, outModels, err))
+		return false;
+	if (hasColl)
+	{
+		if (!ParseCollChunk(data + collOff, collSize, isV2, outCollision, err))
+			return false;
+	}
+
+	for (const auto& m : outModels)
+	{
+		if (m.firstBrush > outCollision.brushes.size() ||
+			m.brushCount > outCollision.brushes.size() - m.firstBrush ||
+			m.firstColMesh > outCollision.meshes.size() ||
+			m.colMeshCount > outCollision.meshes.size() - m.firstColMesh)
+		{
+			err = "DFW MODL references out-of-range brush/colMesh slice";
+			return false;
+		}
+	}
+	return true;
+}
+
+bool ReadCollisionFile(const std::string& path,
+					   std::vector<Model>& outModels,
+					   CollisionData& outCollision,
+					   std::string& err)
+{
+	outModels.clear();
+	outCollision = CollisionData{};
+	err.clear();
+
+	FILE* f = std::fopen(path.c_str(), "rb");
+	if (!f)
+	{
+		err = "DFW failed to open file: " + path;
+		return false;
+	}
+	if (std::fseek(f, 0, SEEK_END) != 0)
+	{
+		std::fclose(f);
+		err = "DFW failed to seek file: " + path;
+		return false;
+	}
+	const long fileSize = std::ftell(f);
+	if (fileSize < 16 || std::fseek(f, 0, SEEK_SET) != 0)
+	{
+		std::fclose(f);
+		err = "DFW file too small for header: " + path;
+		return false;
+	}
+
+	uint8_t hdrBytes[16] = {};
+	if (std::fread(hdrBytes, 1, 16, f) != 16)
+	{
+		std::fclose(f);
+		err = "DFW failed reading header: " + path;
+		return false;
+	}
+	Reader hdr(hdrBytes, 16);
+	uint32_t magic = 0;
+	uint16_t major = 0, minor = 0;
+	uint32_t chunkCount = 0;
+	uint8_t prof[4] = {};
+	hdr.U32(magic);
+	hdr.U16(major);
+	hdr.U16(minor);
+	hdr.U32(chunkCount);
+	hdr.Bytes(prof, 4);
+	if (magic != kMagic || (major != kMajor && major != kMajorV1) ||
+		prof[0] != (uint8_t)kProfileTag[0] || prof[1] != (uint8_t)kProfileTag[1] ||
+		prof[2] != (uint8_t)kProfileTag[2] || prof[3] != kProfileRev ||
+		chunkCount > kMaxChunks || (size_t)fileSize < 16 + (size_t)chunkCount * 12)
+	{
+		std::fclose(f);
+		err = "DFW invalid header or chunk table: " + path;
+		return false;
+	}
+	const bool isV2 = (major == kMajor);
+
+	std::vector<uint8_t> tableBytes((size_t)chunkCount * 12);
+	if (chunkCount > 0 && std::fread(tableBytes.data(), 1, tableBytes.size(), f) != tableBytes.size())
+	{
+		std::fclose(f);
+		err = "DFW failed reading chunk table: " + path;
+		return false;
+	}
+	Reader tr(tableBytes.data(), tableBytes.size());
+	const size_t minPayloadOffset = 16 + tableBytes.size();
+	uint32_t modlOff = 0, modlSize = 0;
+	bool hasModl = false;
+	uint32_t collOff = 0, collSize = 0;
+	bool hasColl = false;
+	for (uint32_t i = 0; i < chunkCount; ++i)
+	{
+		uint32_t id = 0, off = 0, sz = 0;
+		tr.U32(id);
+		tr.U32(off);
+		tr.U32(sz);
+		if ((off & 3u) != 0 || off < minPayloadOffset || off > (size_t)fileSize || sz > (size_t)fileSize - off)
+		{
+			std::fclose(f);
+			err = "DFW chunk out of file bounds: " + path;
+			return false;
+		}
+		if (id == kChunkModl)
+		{
+			modlOff = off;
+			modlSize = sz;
+			hasModl = true;
+		}
+		else if (id == kChunkColl)
+		{
+			collOff = off;
+			collSize = sz;
+			hasColl = true;
+		}
+	}
+	if (!hasModl)
+	{
+		std::fclose(f);
+		err = "DFW missing mandatory MODL chunk: " + path;
+		return false;
+	}
+
+	std::vector<uint8_t> modlBuf(modlSize);
+	if (modlSize > 0)
+	{
+		if (std::fseek(f, (long)modlOff, SEEK_SET) != 0 || std::fread(modlBuf.data(), 1, modlSize, f) != modlSize)
+		{
+			std::fclose(f);
+			err = "DFW failed reading MODL chunk: " + path;
+			return false;
+		}
+	}
+	std::vector<uint8_t> collBuf(hasColl ? collSize : 0);
+	if (hasColl && collSize > 0)
+	{
+		if (std::fseek(f, (long)collOff, SEEK_SET) != 0 || std::fread(collBuf.data(), 1, collSize, f) != collSize)
+		{
+			std::fclose(f);
+			err = "DFW failed reading COLL chunk: " + path;
+			return false;
+		}
+	}
+	std::fclose(f);
+
+	if (!ParseModlChunk(modlBuf.data(), modlBuf.size(), isV2, outModels, err))
+		return false;
+	if (hasColl && !ParseCollChunk(collBuf.data(), collBuf.size(), isV2, outCollision, err))
+		return false;
+	for (const auto& m : outModels)
+	{
+		if (m.firstBrush > outCollision.brushes.size() ||
+			m.brushCount > outCollision.brushes.size() - m.firstBrush ||
+			m.firstColMesh > outCollision.meshes.size() ||
+			m.colMeshCount > outCollision.meshes.size() - m.firstColMesh)
+		{
+			err = "DFW MODL references out-of-range brush/colMesh slice";
+			return false;
+		}
+	}
+	return true;
+}
+
 void BuildRoofDepthMap(const World& world, RoofDepthData& out, uint32_t maxDim, bool requireSky)
 {
 	out = RoofDepthData{};
