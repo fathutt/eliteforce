@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 250 100">
+  <!-- Geometric stacked STAR WARS emblem for opening crawl MSDF atlas (UI-84).
+       Outer contours are wound clockwise in Y-down space; counters are wound
+       counter-clockwise so non-zero winding and MSDF hole-subtraction match. -->
+  <!-- Top row: S T A R (y: 6..46) -->
+  <!-- S -->
+  <path fill="#ffffff" d="M 8 6 H 62 V 16 H 22 V 21 H 62 V 46 H 8 V 36 H 48 V 31 H 8 Z"/>
+  <!-- T -->
+  <path fill="#ffffff" d="M 68 6 H 124 V 16 H 103 V 46 H 89 V 16 H 68 Z"/>
+  <!-- A (outer clockwise, inner counter counter-clockwise) -->
+  <path fill="#ffffff" d="M 146 6 H 164 L 184 46 H 168 L 163 36 H 147 L 142 46 H 126 Z M 155 16 L 150 27 H 160 Z"/>
+  <!-- R (outer clockwise, upper bowl counter counter-clockwise) -->
+  <path fill="#ffffff" d="M 190 6 H 234 L 242 14 V 26 L 234 32 L 242 46 H 226 L 219 34 H 204 V 46 H 190 Z M 204 15 V 25 H 226 V 15 Z"/>
+
+  <!-- Bottom row: W A R S (y: 54..94) -->
+  <!-- W -->
+  <path fill="#ffffff" d="M 8 54 H 22 L 28 78 L 35 54 H 47 L 54 78 L 60 54 H 74 L 63 94 H 49 L 41 69 L 33 94 H 19 Z"/>
+  <!-- A (outer clockwise, inner counter counter-clockwise) -->
+  <path fill="#ffffff" d="M 96 54 H 114 L 134 94 H 118 L 113 84 H 97 L 92 94 H 76 Z M 105 64 L 100 75 H 110 Z"/>
+  <!-- R (outer clockwise, upper bowl counter counter-clockwise) -->
+  <path fill="#ffffff" d="M 140 54 H 180 L 188 62 V 74 L 180 80 L 188 94 H 172 L 165 82 H 154 V 94 H 140 Z M 154 63 V 73 H 172 V 63 Z"/>
+  <!-- S -->
+  <path fill="#ffffff" d="M 194 54 H 242 V 64 H 208 V 69 H 242 V 94 H 194 V 84 H 228 V 79 H 194 Z"/>
+</svg>

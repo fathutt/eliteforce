@@ -42,6 +42,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "client.h"
 #include "../core/game_desc.h"
+#include "ui/rml/cl_rml.h"
 #include "client_ui.h"	// CHC
 #include "audio/snd_local.h"
 #include "core/stringed_ingame.h"
@@ -103,7 +104,7 @@ typedef struct {
 	char				fileName[MAX_OSPATH];
 	int					CIN_WIDTH, CIN_HEIGHT;
 	int					xpos, ypos, width, height;
-	qboolean			looping, holdAtEnd, dirty, alterGameState, silent, shader;
+	qboolean			looping, holdAtEnd, holdAtStart, dirty, alterGameState, silent, shader;
 	fileHandle_t		iFile;	// 0 = none
 	e_status			status;
 	int64_t				startTime;
@@ -138,7 +139,6 @@ typedef struct {
 	byte*				buf;
 	long				drawX, drawY;
 	sfxHandle_t	hSFX;	// 0 = none
-	qhandle_t		hCRAWLTEXT;	// 0 = none
 } cin_cache;
 
 static cinematics_t		cin;
@@ -1551,6 +1551,12 @@ e_status CIN_RunCinematic (int handle)
 							  - cinTable[currentHandle].startTime) * (int64_t)cinTable[currentHandle].roqFPS) / DF3_USEC_PER_SEC);
 			start = cinTable[currentHandle].startTime;
 		}
+		// UI-84: CIN_holdFirst decodes and holds frame 0 (starfield backdrop)
+		// in FMV_IDLE while the RmlUi crawl screen animates over it.
+		if ( cinTable[currentHandle].holdAtStart && cinTable[currentHandle].buf != nullptr ) {
+			cinTable[currentHandle].status = FMV_IDLE;
+			break;
+		}
 	}
 
 	cinTable[currentHandle].lastTime = thisTime;
@@ -1642,6 +1648,7 @@ int CIN_PlayCinematic( const char *arg, int x, int y, int w, int h, int systemBi
 	cinTable[currentHandle].CIN_HEIGHT = DEFAULT_CIN_HEIGHT;
 	cinTable[currentHandle].CIN_WIDTH  =  DEFAULT_CIN_WIDTH;
 	cinTable[currentHandle].holdAtEnd = (qboolean)((systemBits & CIN_hold) != 0);
+	cinTable[currentHandle].holdAtStart = (qboolean)((systemBits & CIN_holdFirst) != 0);
 	cinTable[currentHandle].alterGameState = (qboolean)((systemBits & CIN_system) != 0);
 	cinTable[currentHandle].playonwalls = 1;
 	cinTable[currentHandle].silent = (qboolean)((systemBits & CIN_silent) != 0);
@@ -1654,7 +1661,6 @@ int CIN_PlayCinematic( const char *arg, int x, int y, int w, int h, int systemBi
 	{
 		cinTable[currentHandle].hSFX = 0;
 	}
-	cinTable[currentHandle].hCRAWLTEXT = 0;
 
 	if (cinTable[currentHandle].alterGameState)
 	{
@@ -1716,135 +1722,6 @@ void CIN_SetExtents (int handle, int x, int y, int w, int h) {
 void CIN_SetLooping(int handle, qboolean loop) {
 	if (handle < 0 || handle>= MAX_VIDEO_HANDLES || cinTable[handle].status == FMV_EOF) return;
 	cinTable[handle].looping = loop;
-}
-
-// Text crawl defines
-#define TC_PLANE_WIDTH	250
-#define TC_PLANE_NEAR	90
-#define TC_PLANE_FAR	715
-#define TC_PLANE_TOP	0
-#define TC_PLANE_BOTTOM	1100
-
-#define TC_DELAY 9000000LL
-#define TC_STOPTIME 81000000LL
-
-// CIN_FrameRect
-static void CIN_FrameRect( float *x, float *y, float *w, float *h )
-{
-	const float frame = (float)SCREEN_WIDTH / (float)SCREEN_HEIGHT;
-	const float width = (float)cls.glconfig.vidWidth;
-	const float height = (float)cls.glconfig.vidHeight;
-
-	if ( width <= 0.0f || height <= 0.0f ) {
-		*x = *y = 0.0f;
-		*w = width;
-		*h = height;
-		return;
-	}
-
-	if ( width / height > frame ) {
-		*h = height;
-		*w = height * frame;
-		*x = ( width - *w ) * 0.5f;
-		*y = 0.0f;
-	} else {
-		*w = width;
-		*h = width / frame;
-		*x = 0.0f;
-		*y = ( height - *h ) * 0.5f;
-	}
-}
-
-static void CIN_AddTextCrawl()
-{
-	refdef_t	refdef;
-	polyVert_t	verts[4];
-	float		fx, fy, fw, fh;
-
-	// Set up refdef
-	memset( &refdef, 0, sizeof( refdef ));
-
-	refdef.rdflags = RDF_NOWORLDMODEL;
-	AxisClear( refdef.viewaxis );
-
-	refdef.fov_x = 130;
-	refdef.fov_y = 130;
-
-	// In the frame, not in the window. The offset and the doubled height are
-	// the original's and are kept as proportions of the frame rather than of
-	// the window: -50 of 480 is what pushes the crawl's vanishing point above
-	// the middle, and the second screen-height is deliberately off the bottom.
-	CIN_FrameRect( &fx, &fy, &fw, &fh );
-
-	refdef.x = (int)fx;
-	refdef.y = (int)( fy - fh * ( 50.0f / (float)SCREEN_HEIGHT ) );
-	refdef.width = (int)fw;
-	refdef.height = (int)( fh * 2.0f );
-
-	// use to set shaderTime for scrolling shaders
-	refdef.time = 0;
-
-	// Set up the poly verts
-	float fadeDown = 1.0;
-	if (cls.realtime-CL_iPlaybackStartTime >= (TC_STOPTIME - 2500LL * DF3_USEC_PER_MSEC))
-	{
-		fadeDown = (float)(TC_STOPTIME - (cls.realtime-CL_iPlaybackStartTime))/ 2480000.0f;
-		if (fadeDown < 0)
-		{
-			fadeDown = 0;
-		}
-		if (fadeDown > 1)
-		{
-			fadeDown = 1;
-		}
-	}
-	for ( int i = 0; i < 4; i++ )
-	{
-		verts[i].modulate[0] = 255*fadeDown; // gold color?
-		verts[i].modulate[1] = 235*fadeDown;
-		verts[i].modulate[2] = 127*fadeDown;
-		verts[i].modulate[3] = 255*fadeDown;
-	}
-
-	VectorScaleM( verts[2].modulate, 0.1f, verts[2].modulate ); // darken at the top??
-	VectorScaleM( verts[3].modulate, 0.1f, verts[3].modulate );
-
-#define TIMEOFFSET  +(float)((double)(cls.realtime-CL_iPlaybackStartTime-TC_DELAY)*1.5e-8) -1
-	VectorSet( verts[0].xyz, TC_PLANE_NEAR, -TC_PLANE_WIDTH, TC_PLANE_TOP );
-	verts[0].st[0] = 1;
-	verts[0].st[1] = 1 TIMEOFFSET;
-
-	VectorSet( verts[1].xyz, TC_PLANE_NEAR, TC_PLANE_WIDTH, TC_PLANE_TOP );
-	verts[1].st[0] = 0;
-	verts[1].st[1] = 1 TIMEOFFSET;
-
-	VectorSet( verts[2].xyz, TC_PLANE_FAR, TC_PLANE_WIDTH, TC_PLANE_BOTTOM );
-	verts[2].st[0] = 0;
-	verts[2].st[1] = 0 TIMEOFFSET;
-
-	VectorSet( verts[3].xyz, TC_PLANE_FAR, -TC_PLANE_WIDTH, TC_PLANE_BOTTOM );
-	verts[3].st[0] = 1;
-	verts[3].st[1] = 0 TIMEOFFSET;
-
-	// render it out
-	re.ClearScene();
-	re.AddPolyToScene( cinTable[CL_handle].hCRAWLTEXT, 4, verts );
-	re.RenderScene( &refdef );
-
-	// And black over whatever is outside the frame, here rather than trusting
-	// the caller to do it.
-	SCR_FillFrameMargins();
-
-	//time's up
-	if (cls.realtime-CL_iPlaybackStartTime >= TC_STOPTIME)
-	{
-		if ( CL_handle >= 0 ) {
-			currentHandle = CL_handle;
-			cinTable[CL_handle].status = FMV_EOF;
-			RoQShutdown();
-		}
-		SCR_StopCinematic();	// change ROQ from FMV_IDLE to FMV_EOF, and clear some other vars
-	}
 }
 
 /*
@@ -2053,6 +1930,9 @@ static void PlayCinematic(const char *arg, const char *s, qboolean qbInGame)
 		if ( ( s && s[0] == '1' ) || ( movie && movie->hold ) ) {
 			bits |= CIN_hold;
 		}
+		if ( movie && movie->holdFirst ) {
+			bits |= CIN_holdFirst;
+		}
 		if (s && s[0] == '2') {
 			bits |= CIN_loop;
 		}
@@ -2062,35 +1942,22 @@ static void PlayCinematic(const char *arg, const char *s, qboolean qbInGame)
 
 		////////////////////////////////////////////////////////////////////
 		//
-		// work out associated audio-overlay and opening-crawl shader from
-		// game.dfscript (ARC-89 / FMT-14).
+		// work out associated audio-overlay and RmlUi crawl parameters from
+		// game.dfscript (ARC-89 / FMT-14 / UI-84).
 		//
 		extern cvar_t *s_language;
 		qboolean	bIsForeign	= (qboolean)(s_language && Q_stricmp(s_language->string,"english") && Q_stricmp(s_language->string,""));
 		const char *psAudioFile	= nullptr;
-		qhandle_t	hCrawl = 0;
+		qboolean	bHasCrawl	= qfalse;
 		if ( movie )
 		{
 			if ( movie->audio[0] )
 			{
 				psAudioFile = movie->audio;
 			}
-			if ( movie->crawlPrefix[0] )
+			if ( movie->crawlIntro[0] || movie->crawlLogo[0] || movie->crawlTitle[0] || movie->crawlText[0] )
 			{
-				if ( movie->crawlKey == DF3_CRAWL_KEY_NUMBER )
-				{
-					hCrawl = re.RegisterShaderNoMip(
-						va( "%s%d", movie->crawlPrefix, SE_LanguageNumber( se_language->string ) ) );
-				}
-				else if ( movie->crawlKey == DF3_CRAWL_KEY_NAME )
-				{
-					hCrawl = re.RegisterShaderNoMip(
-						va( "%s%s", movie->crawlPrefix, se_language->string ) );
-				}
-				if ( !hCrawl && movie->crawlFallback[0] )
-				{
-					hCrawl = re.RegisterShaderNoMip( movie->crawlFallback );
-				}
+				bHasCrawl = qtrue;
 			}
 			if ( bIsForeign && movie->foreignAudio[0] )
 			{
@@ -2107,7 +1974,6 @@ static void PlayCinematic(const char *arg, const char *s, qboolean qbInGame)
 		CL_handle = CIN_PlayCinematic( arg, 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, bits, psAudioFile );
 		if (CL_handle >= 0)
 		{
-			cinTable[CL_handle].hCRAWLTEXT = hCrawl;
 			do
 			{
 				SCR_RunCinematic();
@@ -2120,6 +1986,11 @@ static void PlayCinematic(const char *arg, const char *s, qboolean qbInGame)
 			}
 
 			CL_iPlaybackStartTime = cls.realtime;	// special use to avoid accidentally skipping ingame videos via fast-firing
+
+			if ( bHasCrawl && movie )
+			{
+				CL_RmlCrawlStart( movie->crawlIntro, movie->crawlLogo, movie->crawlTitle, movie->crawlText );
+			}
 		}
 		else
 		{
@@ -2218,10 +2089,6 @@ void SCR_DrawCinematic (void)
 
 	if (CL_handle >= 0 && CL_handle < MAX_VIDEO_HANDLES) {
 		CIN_DrawCinematic(CL_handle);
-		if (cinTable[CL_handle].hCRAWLTEXT && (cls.realtime - CL_iPlaybackStartTime >= TC_DELAY))
-		{
-			CIN_AddTextCrawl();
-		}
 	}
 
 	// HOW FAR THROUGH THE HOLD, over the film.
@@ -2309,7 +2176,7 @@ void SCR_RunCinematic (void)
 	if (CL_handle >= 0 && CL_handle < MAX_VIDEO_HANDLES) {
 		e_status Status = CIN_RunCinematic(CL_handle);
 
-		if (CL_IsRunningInGameCinematic() && Status == FMV_IDLE  && !cinTable[CL_handle].holdAtEnd)
+		if (CL_IsRunningInGameCinematic() && Status == FMV_IDLE && !cinTable[CL_handle].holdAtEnd && !cinTable[CL_handle].holdAtStart)
 		{
 			SCR_StopCinematic();	// change ROQ from FMV_IDLE to FMV_EOF, and clear some other vars
 		}
@@ -2342,6 +2209,7 @@ void SCR_StopCinematic( qboolean bAllowRefusal /* = qfalse */ )
 	// an immediately-following scripted camera cutscene is skipped too.
 	if ( bAllowRefusal )
 	{
+		CL_RmlCrawlStop();
 		if ( CL_handle >= 0 && CL_handle < MAX_VIDEO_HANDLES )
 		{
 			CIN_StopCinematic( CL_handle );
@@ -2375,6 +2243,8 @@ void SCR_StopCinematic( qboolean bAllowRefusal /* = qfalse */ )
 		}
 		return;
 	}
+
+	CL_RmlCrawlStop();
 
 	if (CL_handle >= 0 && CL_handle < MAX_VIDEO_HANDLES &&
 		stopCinematicCallCount != 1) {			// hello no, don't want this plz

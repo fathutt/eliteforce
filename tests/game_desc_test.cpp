@@ -346,9 +346,13 @@ void TestRepoGameFiles( const std::filesystem::path& gamesDir )
 		CHECK( ja.movieCount == 4 );
 
 		const df3MovieDesc_t* intro = DF3_FindMovieDesc( &ja, "VIDEO/JK0101_SW" );
-		CHECK( intro != nullptr && intro->hold && intro->crawlKey == DF3_CRAWL_KEY_NAME );
+		CHECK( intro != nullptr && intro->holdFirst && !intro->hold );
 		CHECK( intro && strcmp( intro->audio, "music/cinematic_1" ) == 0 );
-		CHECK( intro && strcmp( intro->crawlFallback, "menu/video/tc_english" ) == 0 );
+		CHECK( intro && strcmp( intro->crawlIntro, "ENGINE_CRAWL_INTRO" ) == 0 );
+		CHECK( intro && strcmp( intro->crawlLogo, "icon-title-logo" ) == 0 );
+		CHECK( intro && strcmp( intro->crawlTitle, "UI_CRAWL_TITLE" ) == 0 );
+		CHECK( intro && strcmp( intro->crawlText, "UI_CRAWL_BODY" ) == 0 );
+		CHECK( ja.openingMovieCount == 1 && strcmp( ja.openingMovies[0], "openinglogos" ) == 0 );
 
 		const df3MovieDesc_t* cin5 = DF3_FindMovieDesc( &ja, "video/jk05" );
 		CHECK( cin5 != nullptr && cin5->foreignSilent &&
@@ -404,8 +408,12 @@ void TestRepoGameFiles( const std::filesystem::path& gamesDir )
 		CHECK( jo.movieCount == 4 );
 
 		const df3MovieDesc_t* intro = DF3_FindMovieDesc( &jo, "video/jk0101_sw" );
-		CHECK( intro != nullptr && intro->hold && intro->crawlKey == DF3_CRAWL_KEY_NUMBER );
-		CHECK( intro && strcmp( intro->crawlFallback, "menu/video/tc_0" ) == 0 );
+		CHECK( intro != nullptr && intro->holdFirst && !intro->hold );
+		CHECK( intro && strcmp( intro->crawlIntro, "ENGINE_CRAWL_INTRO" ) == 0 );
+		CHECK( intro && strcmp( intro->crawlLogo, "icon-title-logo" ) == 0 );
+		CHECK( intro && strcmp( intro->crawlTitle, "UI_CRAWL_TITLE" ) == 0 );
+		CHECK( intro && strcmp( intro->crawlText, "UI_CRAWL_BODY" ) == 0 );
+		CHECK( jo.openingMovieCount == 1 && strcmp( jo.openingMovies[0], "openinglogos" ) == 0 );
 		CHECK( jo.campaign.tierCount == 0 && jo.campaign.nameCount == 0 );
 		CHECK( DF3_IsHumanoidSkeleton( &jo, "models/players/_humanoid/_humanoid" ) );
 		CHECK( DF3_IsHumanoidSkeleton( &jo, "models/players/protocol/protocol" ) );

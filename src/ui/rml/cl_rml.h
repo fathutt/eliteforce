@@ -102,6 +102,12 @@ void CL_RmlConnectDone( void );
 qboolean CL_RmlLoading( void );
 void CL_RmlLoadingDone( void );
 
+// Opening title/crawl screen (UI-84, replaces legacy tc_* shaders in cl_cin.cpp).
+void CL_RmlCrawlStart( const char *introKey, const char *logoSprite,
+	const char *titleKey, const char *bodyKey );
+void CL_RmlCrawlStop( void );
+qboolean CL_RmlCrawlActive( void );
+
 // Subtitle overlay (UI-08): sets or clears the RmlUi subtitle document.
 // Returns qtrue when RmlUi handled the subtitle; qfalse falls back to legacy captions.
 qboolean CL_RmlSetSubtitle( const char *speaker, const char *text, qboolean inCamera );

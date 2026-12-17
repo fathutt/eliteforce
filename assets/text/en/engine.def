@@ -98,5 +98,8 @@ HUD_FORCE "FORCE"
 HUD_HULL "HULL"
 HUD_SPEED "SPEED"
 HUD_TURBO "TURBO"
+
+# Opening crawl (UI-84)
+CRAWL_INTRO "A long time ago in a galaxy far, far away...."
 HUD_GUNS "GUNS"
 HUD_STYLE_FAST "fast"

@@ -467,6 +467,13 @@ SHEETS = (
     ("colour", "df3-icons-colour", "rgba"),
 )
 
+# Per-sprite longer-side MSDF/RGBA resolution overrides. Wide emblems such as
+# the 2.5:1 opening crawl logo need more texels than 64px UI icons so edges
+# stay razor-sharp when animated from full-screen down to the vanishing point.
+SIZE_OVERRIDES = {
+    "icon-title-logo": 256,
+}
+
 
 def sprite_name(relative):
     """assets/icons/shape/hud/health.svg -> icon-hud-health.
@@ -575,13 +582,15 @@ def build_sheet(folder, kind, size, samples, atlas_width):
         except IconError as err:
             raise IconError("%s: %s" % (os.path.relpath(full, ROOT), err))
 
+        name = sprite_name(relative)
+        icon_size = max(size, SIZE_OVERRIDES.get(name, size))
         if kind == "msdf":
-            picture = icon_msdf(box, shapes, size, PX_RANGE)
+            picture = icon_msdf(box, shapes, icon_size, PX_RANGE)
         else:
-            picture = icon_rgba(box, shapes, size, samples)
+            picture = icon_rgba(box, shapes, icon_size, samples)
 
         icons.append({
-            "name": sprite_name(relative),
+            "name": name,
             "file": os.path.relpath(full, ROOT),
             "picture": picture,
             "w": picture.shape[1],

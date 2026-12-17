@@ -31,6 +31,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #define DF3_GAME_MAX_SCRIPT_CVARS 16
 #define DF3_GAME_MAX_ALIASES 8
 #define DF3_GAME_MAX_CHARACTERS 8
+#define DF3_GAME_MAX_OPENING_MOVIES 8
 #define DF3_GAME_STR_LEN 128
 
 typedef struct df3CharacterDesc_s
@@ -53,23 +54,18 @@ typedef struct df3MapDesc_s
 	bool	noWindAnim;
 } df3MapDesc_t;
 
-enum df3CrawlKeyKind_t
-{
-	DF3_CRAWL_KEY_NONE = 0,
-	DF3_CRAWL_KEY_NAME = 1,   // <crawl_prefix><language> (e.g. tc_english)
-	DF3_CRAWL_KEY_NUMBER = 2, // <crawl_prefix><SE_LanguageNumber> (e.g. tc_0)
-};
-
 typedef struct df3MovieDesc_s
 {
 	char	id[64];
 	char	path[DF3_GAME_STR_LEN];
 	char	audio[DF3_GAME_STR_LEN];
 	char	foreignAudio[DF3_GAME_STR_LEN];
-	char	crawlPrefix[DF3_GAME_STR_LEN];
-	char	crawlFallback[DF3_GAME_STR_LEN];
-	int		crawlKey; // df3CrawlKeyKind_t
+	char	crawlIntro[64];
+	char	crawlLogo[64];
+	char	crawlTitle[64];
+	char	crawlText[64];
 	bool	hold;
+	bool	holdFirst;
 	bool	foreignSilent;
 } df3MovieDesc_t;
 
@@ -113,6 +109,8 @@ typedef struct df3GameDesc_s
 
 	int				aliasCount;
 	char			aliases[DF3_GAME_MAX_ALIASES][64];
+	int				openingMovieCount;
+	char			openingMovies[DF3_GAME_MAX_OPENING_MOVIES][DF3_GAME_STR_LEN];
 	char			defaultName[64];
 	char			defaultSex[32];
 	char			defaultSnd[64];

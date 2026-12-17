@@ -1,0 +1,109 @@
+<rml>
+<head>
+	<link type="text/rcss" href="df3.rcss"/>
+	<link type="text/rcss" href="icons.rcss"/>
+	<style>
+		body
+		{
+			background-color: transparent;
+			overflow: hidden;
+		}
+
+		div#crawl_black
+		{
+			position: absolute;
+			left: 0;
+			top: 0;
+			width: 100%;
+			height: 100%;
+			background-color: #000000;
+			opacity: 0;
+		}
+
+		div#crawl_intro
+		{
+			position: absolute;
+			left: 14%;
+			top: 43%;
+			width: 72%;
+			font-size: 22dp;
+			line-height: 1.35;
+			color: #4bd5ee;
+			text-align: center;
+			opacity: 0;
+		}
+
+		div#crawl_logo_wrap
+		{
+			position: absolute;
+			left: 0;
+			top: 0;
+			width: 100%;
+			height: 100%;
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			opacity: 0;
+		}
+
+		div#crawl_logo
+		{
+			width: 420dp;
+			height: 168dp;
+			decorator: image(icon-title-logo);
+			image-color: #ffe81f;
+			transform-origin: 50% 50%;
+		}
+
+		div#crawl_viewport
+		{
+			position: absolute;
+			left: 0;
+			top: 0;
+			width: 100%;
+			height: 100%;
+			overflow: hidden;
+			opacity: 0;
+		}
+
+		div#crawl_plane
+		{
+			position: absolute;
+			left: 16%;
+			top: 0;
+			width: 68%;
+			transform-origin: 50% 100%;
+			color: #ffe81f;
+			text-align: center;
+		}
+
+		div#crawl_title
+		{
+			font-size: 24dp;
+			line-height: 1.25;
+			margin-bottom: 24dp;
+			color: #ffe81f;
+		}
+
+		div#crawl_body
+		{
+			font-size: 18dp;
+			line-height: 1.5;
+			color: #ffe81f;
+		}
+	</style>
+</head>
+<body fullscreen="0">
+	<div id="crawl_black"></div>
+	<div id="crawl_intro"></div>
+	<div id="crawl_logo_wrap">
+		<div id="crawl_logo"></div>
+	</div>
+	<div id="crawl_viewport">
+		<div id="crawl_plane">
+			<div id="crawl_title"></div>
+			<div id="crawl_body"></div>
+		</div>
+	</div>
+</body>
+</rml>

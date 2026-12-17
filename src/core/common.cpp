@@ -1848,10 +1848,13 @@ void Com_Init( char *commandLine ) {
 
 		// add + commands from command line
 		if ( !Com_AddStartupCommands() ) {
-			// if the user didn't give any commands, run default action
+			// if the user didn't give any commands, run data-driven startup movies (UI-84)
 			if ( Com_GameChosen() && com_bootlogo->integer )
 			{
-				Cbuf_AddText ("cinematic openinglogos\n");
+				const df3GameDesc_t *gd = DF3_GameDesc();
+				if ( gd && gd->openingMovieCount > 0 && gd->openingMovies[0][0] ) {
+					Cbuf_AddText( va( "cinematic %s\n", gd->openingMovies[0] ) );
+				}
 			}
 		}
 		CL_StartHunkUsers();

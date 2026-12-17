@@ -106,9 +106,31 @@ public:
 		// an untextured quad is drawn with everywhere else in this engine.
 		const qhandle_t shader = texture ? (qhandle_t)( texture - 1 ) : cls.whiteShader;
 
-		re.Draw2DGeometry( geom->verts.data(), (int)geom->verts.size(),
+		if ( !transformEnabled ) {
+			re.Draw2DGeometry( geom->verts.data(), (int)geom->verts.size(),
+				geom->indexes.data(), (int)geom->indexes.size(),
+				shader, translation.x, translation.y );
+			return;
+		}
+
+		// UI-84: project vertices through the active CSS 2D/3D transform matrix
+		// (scale, translate, perspective + rotateX) matching RmlUi's GL convention:
+		// p_out = transform * (v.xy + translation.xy, 0, 1).
+		const size_t count = geom->verts.size();
+		transformedVerts.resize( count );
+		for ( size_t i = 0; i < count; ++i ) {
+			r2dVertex_t v = geom->verts[i];
+			const Rml::Vector4f inPos( v.x + translation.x, v.y + translation.y, 0.0f, 1.0f );
+			const Rml::Vector4f outPos = transformMatrix * inPos;
+			const float invW = ( outPos.w > 1e-4f ) ? ( 1.0f / outPos.w ) : ( 1.0f / 1e-4f );
+			v.x = outPos.x * invW;
+			v.y = outPos.y * invW;
+			transformedVerts[i] = v;
+		}
+
+		re.Draw2DGeometry( transformedVerts.data(), (int)transformedVerts.size(),
 			geom->indexes.data(), (int)geom->indexes.size(),
-			shader, translation.x, translation.y );
+			shader, 0.0f, 0.0f );
 	}
 
 	Rml::TextureHandle LoadTexture( Rml::Vector2i &dimensions, const Rml::String &source ) override
@@ -190,8 +212,21 @@ public:
 			(float)region.Width(), (float)region.Height() );
 	}
 
+	void SetTransform( const Rml::Matrix4f *transform ) override
+	{
+		if ( transform ) {
+			transformMatrix = *transform;
+			transformEnabled = true;
+		} else {
+			transformEnabled = false;
+		}
+	}
+
 private:
-	bool scissorEnabled = false;
+	bool						scissorEnabled = false;
+	bool						transformEnabled = false;
+	Rml::Matrix4f				transformMatrix = Rml::Matrix4f::Identity();
+	Rml::Vector<r2dVertex_t>	transformedVerts;
 };
 
 static Df3RmlRenderInterface rml_render;

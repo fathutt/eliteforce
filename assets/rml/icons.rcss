@@ -6,12 +6,13 @@
 	src: ../icons/shape.png;
 	resolution: 1x;
 
-	icon-check: 0px 0px 72px 72px;
-	icon-chevron-left: 73px 0px 72px 72px;
-	icon-chevron-right: 146px 0px 72px 72px;
-	icon-close: 0px 73px 72px 72px;
-	icon-cursor: 73px 73px 72px 72px;
-	icon-dot: 146px 73px 72px 72px;
+	icon-check: 265px 0px 72px 72px;
+	icon-chevron-left: 338px 0px 72px 72px;
+	icon-chevron-right: 411px 0px 72px 72px;
+	icon-close: 0px 111px 72px 72px;
+	icon-cursor: 73px 111px 72px 72px;
+	icon-dot: 146px 111px 72px 72px;
+	icon-title-logo: 0px 0px 264px 110px;
 }
 
 @spritesheet df3-icons-colour

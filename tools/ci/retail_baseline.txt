@@ -26,7 +26,7 @@
 234 assets/icons/colour.dfm
 1022 assets/icons/colour.png
 265 assets/icons/shape.dfm
-7500 assets/icons/shape.png
+16090 assets/icons/shape.png
 80684 assets/texture/stars_bk.png
 78136 assets/texture/stars_dn.png
 80243 assets/texture/stars_ft.png

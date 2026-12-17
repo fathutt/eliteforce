@@ -41,6 +41,7 @@ const Keys kGameKeys = {
 	"humanoid_skeletons",
 	"script_cvars",
 	"aliases",
+	"opening_movies",
 	"default_name",
 	"default_sex",
 	"default_snd",
@@ -74,12 +75,14 @@ const Keys kCharacterKeys = {
 const Keys kMovieKeys = {
 	"path",
 	"hold",
+	"hold_first",
 	"audio",
 	"foreign_audio",
 	"foreign_silent",
-	"crawl_prefix",
-	"crawl_key",
-	"crawl_fallback",
+	"crawl_intro",
+	"crawl_logo",
+	"crawl_title",
+	"crawl_text",
 };
 
 // KEYS(campaign)
@@ -553,6 +556,11 @@ bool ParseMovies( const dfscript::Node& moviesNode, df3GameDesc_t& out, std::str
 				return false;
 			}
 		}
+		if ( const dfscript::Node* p = m.Kid( "hold_first" ) ) {
+			if ( !dfscript::Bool( *p, dst.holdFirst, err ) ) {
+				return false;
+			}
+		}
 		if ( const dfscript::Node* p = m.Kid( "audio" ) ) {
 			if ( !dfscript::Word( *p, s, err ) ) {
 				return false;
@@ -570,30 +578,29 @@ bool ParseMovies( const dfscript::Node& moviesNode, df3GameDesc_t& out, std::str
 				return false;
 			}
 		}
-		if ( const dfscript::Node* p = m.Kid( "crawl_prefix" ) ) {
+		if ( const dfscript::Node* p = m.Kid( "crawl_intro" ) ) {
 			if ( !dfscript::Word( *p, s, err ) ) {
 				return false;
 			}
-			CopyStr( dst.crawlPrefix, sizeof( dst.crawlPrefix ), s );
+			CopyStr( dst.crawlIntro, sizeof( dst.crawlIntro ), s );
 		}
-		if ( const dfscript::Node* p = m.Kid( "crawl_fallback" ) ) {
+		if ( const dfscript::Node* p = m.Kid( "crawl_logo" ) ) {
 			if ( !dfscript::Word( *p, s, err ) ) {
 				return false;
 			}
-			CopyStr( dst.crawlFallback, sizeof( dst.crawlFallback ), s );
+			CopyStr( dst.crawlLogo, sizeof( dst.crawlLogo ), s );
 		}
-		if ( const dfscript::Node* p = m.Kid( "crawl_key" ) ) {
+		if ( const dfscript::Node* p = m.Kid( "crawl_title" ) ) {
 			if ( !dfscript::Word( *p, s, err ) ) {
 				return false;
 			}
-			if ( s == "name" ) {
-				dst.crawlKey = DF3_CRAWL_KEY_NAME;
-			} else if ( s == "number" ) {
-				dst.crawlKey = DF3_CRAWL_KEY_NUMBER;
-			} else {
-				err = p->Where() + ": `crawl_key` must be `name` or `number`, not `" + s + "`";
+			CopyStr( dst.crawlTitle, sizeof( dst.crawlTitle ), s );
+		}
+		if ( const dfscript::Node* p = m.Kid( "crawl_text" ) ) {
+			if ( !dfscript::Word( *p, s, err ) ) {
 				return false;
 			}
+			CopyStr( dst.crawlText, sizeof( dst.crawlText ), s );
 		}
 	}
 	return true;
@@ -912,6 +919,21 @@ bool DF3_GameDesc_LoadFromReader( const std::string& entryPath,
 		out.aliasCount = (int)list.size();
 		for ( int i = 0; i < out.aliasCount; ++i ) {
 			CopyStr( out.aliases[i], sizeof( out.aliases[0] ), list[(size_t)i] );
+		}
+	}
+	if ( const dfscript::Node* p = pGame->Kid( "opening_movies" ) ) {
+		std::vector<std::string> list;
+		if ( !ReadWordList( *p, list, err ) ) {
+			return false;
+		}
+		if ( (int)list.size() > DF3_GAME_MAX_OPENING_MOVIES ) {
+			err = p->Where() + ": too many opening_movies (max " +
+				  std::to_string( DF3_GAME_MAX_OPENING_MOVIES ) + ")";
+			return false;
+		}
+		out.openingMovieCount = (int)list.size();
+		for ( int i = 0; i < out.openingMovieCount; ++i ) {
+			CopyStr( out.openingMovies[i], sizeof( out.openingMovies[0] ), list[(size_t)i] );
 		}
 	}
 	if ( const dfscript::Node* p = pGame->Kid( "default_name" ) ) {

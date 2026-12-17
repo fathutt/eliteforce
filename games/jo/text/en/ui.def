@@ -16,3 +16,7 @@ FORCE_SENSE_DESC "Heightens perception to reveal hidden enemies, traps, and vita
 FORCE_SENSE_LVL1_DESC "Briefly reveals enemies through obstacles and detects threats."
 FORCE_SENSE_LVL2_DESC "Extends Force Sight duration and range."
 FORCE_SENSE_LVL3_DESC "Long-duration Force Sight revealing enemies and health bars."
+
+# Opening crawl (UI-84)
+CRAWL_TITLE "JEDI OUTCAST"
+CRAWL_BODY "Eight years after the Battle of Endor, the New Republic struggles to preserve peace across a fractured galaxy. Former Jedi Knight Kyle Katarn, having renounced the Force after nearly falling to the dark side, now works as a mercenary with his partner Jan Ors. Dispatched to investigate a mysterious Imperial transmission from the remote outpost on Kejim, the pair are about to uncover a threat that will draw Kyle back to the path of the Jedi...."

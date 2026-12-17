@@ -7,3 +7,7 @@ APPEARANCE_NOTE "Customize lightsaber hilt and blade colour."
 # Mission hub
 TIER "Tier"
 CONTINUE_STORY "Continue the story"
+
+# Opening crawl (UI-84)
+CRAWL_TITLE "JEDI ACADEMY"
+CRAWL_BODY "Ten years after the fall of the Empire, Luke Skywalker has established a new Jedi Academy on Yavin 4 to train the next generation of Jedi Knights. Among the newest class of students arrives Jaden Korr, a young prodigy who constructed a working lightsaber without formal training. As the shuttle approaches the jungle moon, an ancient dark presence stirs in the shadows of the galaxy...."

@@ -14,6 +14,7 @@ Foundation.
 
 #include "cl_rml_local.h"
 #include "rml_text.h"
+#include "rml_crawl_state.h"
 #include "client/cl_binds.h"
 #include "core/game_desc.h"
 
@@ -128,6 +129,14 @@ Rml::ElementDocument		*rml_connect;
 qboolean					rml_connect_tried;
 Rml::ElementDocument		*rml_loading;
 qboolean					rml_loading_tried;
+Rml::ElementDocument		*rml_crawl;
+
+static qboolean				rml_crawl_active = qfalse;
+static int64_t				rml_crawl_startUs = 0;
+static char					rml_crawl_introKey[64];
+static char					rml_crawl_logoSprite[64];
+static char					rml_crawl_titleKey[64];
+static char					rml_crawl_bodyKey[64];
 
 // How many rows of scrollback the panel shows.
 
@@ -212,6 +221,7 @@ static const rmlLayerPolicy_t rml_layers[] = {
 	{ "select",    RML_Z_SELECT,    qfalse, qfalse, qfalse },
 	{ "subtitles", RML_Z_SUBTITLES, qfalse, qfalse, qfalse },
 	{ "menu",      RML_Z_MENU,      qtrue,  qtrue,  qtrue  },
+	{ "crawl",     RML_Z_CRAWL,     qfalse, qfalse, qfalse },
 	{ "test",      RML_Z_TEST,      qfalse, qfalse, qfalse },
 	{ "inspector", RML_Z_INSPECTOR, qfalse, qfalse, qfalse },
 	{ "console",   RML_Z_CONSOLE,   qfalse, qtrue,  qfalse },
@@ -393,6 +403,8 @@ void CL_RmlShutdown( void )
 	rml_connect_tried = qfalse;
 	rml_loading = nullptr;
 	rml_loading_tried = qfalse;
+	rml_crawl = nullptr;
+	rml_crawl_active = qfalse;
 	rml_menu = nullptr;
 	rml_menu_closing = nullptr;
 	rml_menu_name[0] = '\0';
@@ -873,6 +885,7 @@ void CL_RmlRendererLost( void )
 	rml_connect_tried = qfalse;
 	rml_loading = nullptr;
 	rml_loading_tried = qfalse;
+	rml_crawl = nullptr;
 	CL_RmlForgetLaterDocuments();
 
 	// The pause is not ours any more either. Left set, a renderer restart with a
@@ -1328,6 +1341,101 @@ static void CL_RmlMenu( void )
 
 static int rml_lastLangGen = -1;
 
+static void CL_RmlPopulateCrawlText( Rml::ElementDocument *doc )
+{
+	if ( !doc ) {
+		return;
+	}
+	CL_RmlSetText( doc, "crawl_intro", rml_crawl_introKey[0] ? CL_RmlText( rml_crawl_introKey ) : "" );
+	CL_RmlSetText( doc, "crawl_title", rml_crawl_titleKey[0] ? CL_RmlText( rml_crawl_titleKey ) : "" );
+	CL_RmlSetText( doc, "crawl_body",  rml_crawl_bodyKey[0]  ? CL_RmlText( rml_crawl_bodyKey )  : "" );
+	if ( Rml::Element *logo = doc->GetElementById( "crawl_logo" ) ) {
+		if ( rml_crawl_logoSprite[0] ) {
+			logo->SetProperty( "decorator", va( "image(%s)", rml_crawl_logoSprite ) );
+		}
+	}
+}
+
+void CL_RmlCrawlStart( const char *introKey, const char *logoSprite,
+	const char *titleKey, const char *bodyKey )
+{
+	Q_strncpyz( rml_crawl_introKey,   introKey   ? introKey   : "", sizeof( rml_crawl_introKey ) );
+	Q_strncpyz( rml_crawl_logoSprite, logoSprite ? logoSprite : "", sizeof( rml_crawl_logoSprite ) );
+	Q_strncpyz( rml_crawl_titleKey,   titleKey   ? titleKey   : "", sizeof( rml_crawl_titleKey ) );
+	Q_strncpyz( rml_crawl_bodyKey,    bodyKey    ? bodyKey    : "", sizeof( rml_crawl_bodyKey ) );
+	rml_crawl_startUs = cls.realtime;
+	rml_crawl_active = qtrue;
+	if ( rml_crawl ) {
+		CL_RmlPopulateCrawlText( rml_crawl );
+	}
+}
+
+void CL_RmlCrawlStop( void )
+{
+	rml_crawl_active = qfalse;
+	if ( rml_crawl ) {
+		rml_crawl->Close();
+		rml_crawl = nullptr;
+	}
+}
+
+qboolean CL_RmlCrawlActive( void )
+{
+	return rml_crawl_active;
+}
+
+static void CL_RmlCrawlFrame( void )
+{
+	if ( !rml_crawl_active || !rml_context ) {
+		return;
+	}
+
+	if ( !rml_crawl ) {
+		rml_crawl = rml_context->LoadDocument( "rml/crawl.rml" );
+		if ( !rml_crawl ) {
+			Com_Printf( S_COLOR_RED "RmlUi: rml/crawl.rml did not load\n" );
+			rml_crawl_active = qfalse;
+			return;
+		}
+		CL_RmlPopulateCrawlText( rml_crawl );
+		rml_crawl->SetProperty( "z-index", RML_Z_CRAWL );
+		rml_crawl->Show();
+	}
+
+	const df3::crawl::Timing timing{};
+	const bool hasIntro = ( rml_crawl_introKey[0] != '\0' );
+	const bool hasLogo  = ( rml_crawl_logoSprite[0] != '\0' );
+	const bool hasCrawl = ( rml_crawl_titleKey[0] != '\0' || rml_crawl_bodyKey[0] != '\0' );
+	const int64_t elapsedMs = DF3_UsToMs( cls.realtime - rml_crawl_startUs );
+	const df3::crawl::Sample s = df3::crawl::Evaluate( elapsedMs, timing, hasIntro, hasLogo, hasCrawl );
+
+	if ( s.finished ) {
+		CL_RmlCrawlStop();
+		SCR_StopCinematic();
+		return;
+	}
+
+	if ( Rml::Element *el = rml_crawl->GetElementById( "crawl_black" ) ) {
+		el->SetProperty( "opacity", va( "%.3f", s.blackOpacity ) );
+	}
+	if ( Rml::Element *el = rml_crawl->GetElementById( "crawl_intro" ) ) {
+		el->SetProperty( "opacity", va( "%.3f", s.introOpacity ) );
+	}
+	if ( Rml::Element *el = rml_crawl->GetElementById( "crawl_logo_wrap" ) ) {
+		el->SetProperty( "opacity", va( "%.3f", s.logoOpacity ) );
+	}
+	if ( Rml::Element *el = rml_crawl->GetElementById( "crawl_logo" ) ) {
+		el->SetProperty( "transform", va( "scale(%.4f)", s.logoScale ) );
+	}
+	if ( Rml::Element *el = rml_crawl->GetElementById( "crawl_viewport" ) ) {
+		el->SetProperty( "opacity", va( "%.3f", s.crawlOpacity ) );
+	}
+	if ( Rml::Element *el = rml_crawl->GetElementById( "crawl_plane" ) ) {
+		const float yDp = 480.0f - s.crawlProgress * 1260.0f;
+		el->SetProperty( "transform", va( "perspective(360dp) rotateX(24deg) translateY(%.1fdp)", yDp ) );
+	}
+}
+
 static void CL_RmlCheckLanguageReload( void )
 {
 	const int gen = SE_LanguageGeneration();
@@ -1342,6 +1450,7 @@ static void CL_RmlCheckLanguageReload( void )
 	CL_RmlLocaliseTree( rml_menu );
 	CL_RmlLocaliseTree( rml_select );
 	CL_RmlLocaliseTree( rml_hud );
+	CL_RmlPopulateCrawlText( rml_crawl );
 }
 
 
@@ -1370,6 +1479,12 @@ void CL_RmlFrame( void )
 	const qboolean wantHud = ( cl_hud && cl_hud->integer &&
 		cls.state == CA_ACTIVE && cl.frame.valid ) ? qtrue : qfalse;
 	const qboolean wantSubtitles = ( cls.state == CA_ACTIVE && !rml_sub_text.empty() ) ? qtrue : qfalse;
+	const qboolean wantCrawl = rml_crawl_active;
+
+	if ( !wantCrawl && rml_crawl ) {
+		rml_crawl->Close();
+		rml_crawl = nullptr;
+	}
 
 	// THE CONSOLE GOING AWAY IS NOTICED HERE, ABOVE THE EARLY RETURN, and that
 	// placement is the whole of a defect that made the game unplayable.
@@ -1396,7 +1511,7 @@ void CL_RmlFrame( void )
 	CL_RmlFlushDirty();
 
 	if ( !rml_active ||
-		( !wantTest && !wantInspector && !wantMenu && !wantConsole && !wantHud && !wantSubtitles ) ) {
+		( !wantTest && !wantInspector && !wantMenu && !wantConsole && !wantHud && !wantSubtitles && !wantCrawl ) ) {
 		return;
 	}
 
@@ -1486,6 +1601,10 @@ void CL_RmlFrame( void )
 		rml_select->Hide();
 	}
 
+	if ( wantCrawl ) {
+		CL_RmlCrawlFrame();
+	}
+
 	// LAST, so it is on top of everything else RmlUi has.
 	if ( wantConsole ) {
 		CL_RmlConsole();
@@ -1570,6 +1689,7 @@ qboolean CL_RmlHotReloadStyle( const char *vfsPath )
 		rml_console,
 		rml_connect,
 		rml_loading,
+		rml_crawl,
 	};
 
 	int reloaded = 0;
@@ -1737,6 +1857,19 @@ qboolean CL_RmlHotReloadDocument( const char *vfsPath )
 		++reloaded;
 	}
 
+	if ( rml_crawl && !Q_stricmp( rml_crawl->GetSourceURL().c_str(), vfsPath ) ) {
+		Rml::ElementDocument *next = CL_RmlLoadCandidateDoc( vfsPath );
+		if ( !next ) {
+			return qfalse;
+		}
+		rml_crawl->Close();
+		rml_crawl = next;
+		CL_RmlPopulateCrawlText( rml_crawl );
+		rml_crawl->SetProperty( "z-index", RML_Z_CRAWL );
+		rml_crawl->Show();
+		++reloaded;
+	}
+
 	if ( reloaded > 0 ) {
 		rml_context->Update();
 		Com_Printf( "HotReload: reloaded RmlUi document '%s'\n", vfsPath );
@@ -1780,6 +1913,9 @@ qboolean CL_RmlConnect( void ) { return qfalse; }
 void CL_RmlConnectDone( void ) {}
 qboolean CL_RmlLoading( void ) { return qfalse; }
 void CL_RmlLoadingDone( void ) {}
+void CL_RmlCrawlStart( const char *, const char *, const char *, const char * ) {}
+void CL_RmlCrawlStop( void ) {}
+qboolean CL_RmlCrawlActive( void ) { return qfalse; }
 qboolean CL_RmlSetSubtitle( const char *, const char *, qboolean ) { return qfalse; }
 
 // Says so, rather than saying nothing.

@@ -312,6 +312,7 @@ typedef enum {
 #define	CIN_hold	4
 #define CIN_silent	8
 #define CIN_shader	16
+#define CIN_holdFirst	32
 
 
 // all drawing is done to a 640*480 virtual screen size

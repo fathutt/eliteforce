@@ -14,6 +14,7 @@ game {
 	death_music: death_music
 	default_map: yavin1b
 	aliases: academy
+	opening_movies: openinglogos
 	default_name: Jaden
 	default_sex: f
 	default_snd: jaden_fmle
@@ -68,11 +69,12 @@ game {
 		}
 		intro_crawl {
 			path: video/jk0101_sw
-			hold: yes
+			hold_first: yes
 			audio: music/cinematic_1
-			crawl_prefix: menu/video/tc_
-			crawl_key: name
-			crawl_fallback: menu/video/tc_english
+			crawl_intro: ENGINE_CRAWL_INTRO
+			crawl_logo: icon-title-logo
+			crawl_title: UI_CRAWL_TITLE
+			crawl_text: UI_CRAWL_BODY
 		}
 		cinematic_5 {
 			path: video/jk05

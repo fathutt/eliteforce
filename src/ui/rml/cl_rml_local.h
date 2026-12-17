@@ -47,6 +47,7 @@ const char		*CL_SaberColorName( saber_colors_t color );
 
 // Document z-index ordering.
 #define RML_Z_MENU				"0"
+#define RML_Z_CRAWL				"10"
 #define RML_Z_TEST				"50"
 #define RML_Z_INSPECTOR			"100"
 #define RML_Z_CONSOLE			"200"
@@ -77,6 +78,7 @@ extern Rml::ElementDocument		*rml_connect;
 extern qboolean					rml_connect_tried;
 extern Rml::ElementDocument		*rml_loading;
 extern qboolean					rml_loading_tried;
+extern Rml::ElementDocument		*rml_crawl;
 extern int						rml_console_tab;
 extern qboolean					rml_console_tabDirty;
 extern Rml::ElementDocument		*rml_menu;
