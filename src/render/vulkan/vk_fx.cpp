@@ -119,7 +119,7 @@ void RB_DrawFxInstancesDirect(
 	df3::fx::FxBlend blend,
 	qboolean depthHack )
 {
-	if ( !instances || count == 0 || !backEndData || !backEndData->currentPass ) {
+	if ( !instances || count == 0 || !backEndData ) {
 		return;
 	}
 	if ( backEnd.depthPrepass || backEnd.refractionFill || vk.renderPassIndex != RENDER_PASS_MAIN ) {

@@ -1035,6 +1035,7 @@ bool CompileLevel(const LevelSource& src,
 	// MAP-01c: Copy authored 3D prop/vegetation instances and build spatial AABB-BVH.
 	outWorld.instances.models = src.instances.models;
 	outWorld.instances.instances = src.instances.instances;
+	dfw::BuildRoofDepthMap(outWorld, outWorld.roof);
 	if (!outWorld.instances.instances.empty())
 	{
 		std::vector<dfw::BvhItemBounds> instBounds;

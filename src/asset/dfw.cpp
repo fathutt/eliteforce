@@ -965,6 +965,31 @@ bool WriteBytes(const World& world, std::vector<uint8_t>& out, std::string& err)
 		chunks.push_back({ kChunkInst, std::move(w.buf) });
 	}
 
+	// ROOF (VOL-07 / VOL-08 static top-down roof height map)
+	if (world.roof.width > 0 && world.roof.height > 0)
+	{
+		if (world.roof.width > kMaxRoofDim || world.roof.height > kMaxRoofDim)
+		{
+			err = "DFW ROOF dimensions exceed ceiling";
+			return false;
+		}
+		const size_t expected = (size_t)world.roof.width * (size_t)world.roof.height;
+		if (world.roof.roofZ.size() != expected)
+		{
+			err = "DFW ROOF roofZ size mismatch";
+			return false;
+		}
+		Writer w;
+		w.U32(world.roof.width);
+		w.U32(world.roof.height);
+		w.F32(world.roof.minX);
+		w.F32(world.roof.minY);
+		w.F32(world.roof.maxX);
+		w.F32(world.roof.maxY);
+		w.F32Array(world.roof.roofZ.data(), expected);
+		chunks.push_back({ kChunkRoof, std::move(w.buf) });
+	}
+
 	// Unknown chunks preserved verbatim on round-trip.
 	for (const auto& unk : world.unknown)
 		chunks.push_back({ unk.id, unk.bytes });
@@ -1740,6 +1765,33 @@ bool ReadBytes(const uint8_t* data,
 	}
 
 	// Preserve unknown chunks verbatim and emit warnings (FMT-PROFILE).
+	// ROOF (VOL-07 / VOL-08)
+	if (const TableRec* rec = findChunk(kChunkRoof))
+	{
+		Reader r(data + rec->offset, rec->size);
+		uint32_t rw = 0, rh = 0;
+		float minX = 0.0f, minY = 0.0f, maxX = 0.0f, maxY = 0.0f;
+		if (!r.U32(rw) || !r.U32(rh) || rw == 0 || rh == 0 || rw > kMaxRoofDim || rh > kMaxRoofDim ||
+			!r.F32(minX) || !r.F32(minY) || !r.F32(maxX) || !r.F32(maxY))
+		{
+			err = "DFW ROOF header invalid or truncated";
+			return false;
+		}
+		const size_t cellCount = (size_t)rw * (size_t)rh;
+		out.roof.width = rw;
+		out.roof.height = rh;
+		out.roof.minX = minX;
+		out.roof.minY = minY;
+		out.roof.maxX = maxX;
+		out.roof.maxY = maxY;
+		out.roof.roofZ.resize(cellCount);
+		if (!r.F32Array(out.roof.roofZ.data(), cellCount))
+		{
+			err = "DFW ROOF payload truncated";
+			return false;
+		}
+	}
+
 	for (const auto& t : table)
 	{
 		switch (t.id)
@@ -1760,6 +1812,7 @@ bool ReadBytes(const uint8_t* data,
 		case kChunkLits:
 		case kChunkIblp:
 		case kChunkInst:
+		case kChunkRoof:
 			break;
 		default:
 		{
@@ -1810,6 +1863,172 @@ bool ReadFile(const std::string& path, World& out, std::string& err, std::vector
 	}
 	std::fclose(f);
 	return ReadBytes(buf.data(), buf.size(), out, err, warnings);
+}
+
+void BuildRoofDepthMap(const World& world, RoofDepthData& out, uint32_t maxDim, bool requireSky)
+{
+	out = RoofDepthData{};
+
+	constexpr uint32_t kSurfSky = 0x00002000u;
+	constexpr uint32_t kSurfNoImpact = 0x00080000u;
+	constexpr uint32_t kSurfNoDraw = 0x00200000u;
+
+	auto isSkyMaterial = [&](uint32_t matIdx, uint32_t clusterFlags) -> bool {
+		if ((clusterFlags & kSurfSky) != 0)
+			return true;
+		if (matIdx < world.materials.size())
+		{
+			const Material& m = world.materials[matIdx];
+			if ((m.surfaceFlags & kSurfSky) != 0)
+				return true;
+			if (m.name.rfind("skies/", 0) == 0 || m.name.rfind("textures/skies/", 0) == 0)
+				return true;
+		}
+		return false;
+	};
+
+	auto isSolidRoofCluster = [&](const Cluster& cl) -> bool {
+		if (cl.modelIdx != 0 || cl.lods.empty() || cl.positions.size() < 9)
+			return false;
+		if (isSkyMaterial(cl.materialIdx, cl.surfaceFlags))
+			return false;
+		uint32_t sf = cl.surfaceFlags;
+		if (cl.materialIdx < world.materials.size())
+		{
+			const Material& m = world.materials[cl.materialIdx];
+			sf |= m.surfaceFlags;
+			if (m.name.rfind("system/", 0) == 0 || m.name.rfind("textures/system/", 0) == 0 ||
+				m.name.rfind("fogs/", 0) == 0 || m.name.rfind("textures/fogs/", 0) == 0)
+			{
+				return false;
+			}
+		}
+		if ((sf & (kSurfNoDraw | kSurfNoImpact)) != 0)
+			return false;
+		return true;
+	};
+
+	bool hasSkySurface = world.hasSky;
+	float minX = 1.0e30f, minY = 1.0e30f;
+	float maxX = -1.0e30f, maxY = -1.0e30f;
+	bool hasAnySolid = false;
+
+	for (const Cluster& cl : world.clusters)
+	{
+		if (cl.modelIdx == 0 && isSkyMaterial(cl.materialIdx, cl.surfaceFlags))
+			hasSkySurface = true;
+		if (!isSolidRoofCluster(cl))
+			continue;
+		const size_t vcount = cl.positions.size() / 3;
+		for (size_t v = 0; v < vcount; ++v)
+		{
+			const float x = cl.positions[v * 3 + 0];
+			const float y = cl.positions[v * 3 + 1];
+			if (x < minX) minX = x;
+			if (y < minY) minY = y;
+			if (x > maxX) maxX = x;
+			if (y > maxY) maxY = y;
+			hasAnySolid = true;
+		}
+	}
+
+	if (!hasAnySolid || (requireSky && !hasSkySurface))
+		return;
+
+	minX -= 16.0f;
+	minY -= 16.0f;
+	maxX += 16.0f;
+	maxY += 16.0f;
+
+	const float spanX = maxX - minX;
+	const float spanY = maxY - minY;
+	if (!(spanX > 1.0f) || !(spanY > 1.0f))
+		return;
+
+	const uint32_t dimLimit = std::max<uint32_t>(32u, std::min<uint32_t>(maxDim, kMaxRoofDim));
+	const float maxSpan = std::max(spanX, spanY);
+	const float cellSize = std::max(16.0f, maxSpan / static_cast<float>(dimLimit));
+	const uint32_t w = std::max<uint32_t>(32u, std::min<uint32_t>(dimLimit, (uint32_t)std::ceil(spanX / cellSize)));
+	const uint32_t h = std::max<uint32_t>(32u, std::min<uint32_t>(dimLimit, (uint32_t)std::ceil(spanY / cellSize)));
+
+	out.width = w;
+	out.height = h;
+	out.minX = minX;
+	out.minY = minY;
+	out.maxX = maxX;
+	out.maxY = maxY;
+	out.roofZ.assign((size_t)w * (size_t)h, kRoofNoOccluderZ);
+
+	const float invSpanX = 1.0f / spanX;
+	const float invSpanY = 1.0f / spanY;
+	const float stepX = spanX / static_cast<float>(w);
+	const float stepY = spanY / static_cast<float>(h);
+
+	for (const Cluster& cl : world.clusters)
+	{
+		if (!isSolidRoofCluster(cl))
+			continue;
+		const std::vector<uint32_t>& idx = cl.lods[0].indices;
+		const size_t vcount = cl.positions.size() / 3;
+		const size_t triCount = idx.size() / 3;
+		for (size_t t = 0; t < triCount; ++t)
+		{
+			const uint32_t i0 = idx[t * 3 + 0];
+			const uint32_t i1 = idx[t * 3 + 1];
+			const uint32_t i2 = idx[t * 3 + 2];
+			if (i0 >= vcount || i1 >= vcount || i2 >= vcount)
+				continue;
+
+			const float x0 = cl.positions[i0 * 3 + 0];
+			const float y0 = cl.positions[i0 * 3 + 1];
+			const float z0 = cl.positions[i0 * 3 + 2];
+			const float x1 = cl.positions[i1 * 3 + 0];
+			const float y1 = cl.positions[i1 * 3 + 1];
+			const float z1 = cl.positions[i1 * 3 + 2];
+			const float x2 = cl.positions[i2 * 3 + 0];
+			const float y2 = cl.positions[i2 * 3 + 1];
+			const float z2 = cl.positions[i2 * 3 + 2];
+
+			const float area = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0);
+			if (std::fabs(area) < 1e-3f)
+				continue;
+			const float invArea = 1.0f / area;
+
+			const float triMinX = std::min(x0, std::min(x1, x2));
+			const float triMaxX = std::max(x0, std::max(x1, x2));
+			const float triMinY = std::min(y0, std::min(y1, y2));
+			const float triMaxY = std::max(y0, std::max(y1, y2));
+
+			int ix0 = (int)std::floor((triMinX - minX) * invSpanX * (float)w) - 1;
+			int ix1 = (int)std::ceil((triMaxX - minX) * invSpanX * (float)w) + 1;
+			int iy0 = (int)std::floor((triMinY - minY) * invSpanY * (float)h) - 1;
+			int iy1 = (int)std::ceil((triMaxY - minY) * invSpanY * (float)h) + 1;
+
+			if (ix0 < 0) ix0 = 0;
+			if (iy0 < 0) iy0 = 0;
+			if (ix1 >= (int)w) ix1 = (int)w - 1;
+			if (iy1 >= (int)h) iy1 = (int)h - 1;
+
+			for (int iy = iy0; iy <= iy1; ++iy)
+			{
+				const float cy = minY + ((float)iy + 0.5f) * stepY;
+				float* row = out.roofZ.data() + (size_t)iy * (size_t)w;
+				for (int ix = ix0; ix <= ix1; ++ix)
+				{
+					const float cx = minX + ((float)ix + 0.5f) * stepX;
+					const float w0 = ((x1 - cx) * (y2 - cy) - (x2 - cx) * (y1 - cy)) * invArea;
+					const float w1 = ((x2 - cx) * (y0 - cy) - (x0 - cx) * (y2 - cy)) * invArea;
+					const float w2 = 1.0f - w0 - w1;
+					if (w0 >= -1e-3f && w1 >= -1e-3f && w2 >= -1e-3f)
+					{
+						const float z = w0 * z0 + w1 * z1 + w2 * z2;
+						if (z > row[ix])
+							row[ix] = z;
+					}
+				}
+			}
+		}
+	}
 }
 
 } // namespace dfw

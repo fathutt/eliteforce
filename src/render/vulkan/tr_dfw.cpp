@@ -275,6 +275,7 @@ struct dfwRenderData_s
 	image_t *skyCube = nullptr;
 	std::vector<dfwHorizonRing_t> horizonRings;
 	std::vector<dfw::IblProbe> probes;
+	dfw::RoofDepthData roof;
 
 	// Heap-owned LightGrid arrays so repeated .dfl hot reloads never leak hunk memory.
 	std::vector<mgrid_t> lightGridData;
@@ -632,6 +633,15 @@ qboolean R_TryLoadDfwWorldMap( const char *name, world_t &worldData, int index )
 	dfwData->hasSky = w.hasSky;
 	dfwData->sky = w.sky;
 	dfwData->probes = w.probes;
+	if ( w.roof.width > 0 && w.roof.height > 0 &&
+		 w.roof.roofZ.size() == (size_t)w.roof.width * (size_t)w.roof.height )
+	{
+		dfwData->roof = std::move( w.roof );
+	}
+	else
+	{
+		dfw::BuildRoofDepthMap( w, dfwData->roof );
+	}
 	dfwData->instances = std::move( w.instances );
 	if ( !dfwData->instances.models.empty() )
 	{
@@ -1829,6 +1839,13 @@ uint32_t R_DfwGetHorizonRings( const world_t *world, const dfwHorizonRing_t **ou
 	if ( outRings )
 		*outRings = world->dfw->horizonRings.data();
 	return static_cast<uint32_t>( world->dfw->horizonRings.size() );
+}
+
+const dfw::RoofDepthData *R_DfwGetRoofDepth( const world_t *world )
+{
+	if ( !world || !world->dfw || world->dfw->roof.width == 0 || world->dfw->roof.height == 0 )
+		return nullptr;
+	return &world->dfw->roof;
 }
 
 void R_FogCommand_f( void )

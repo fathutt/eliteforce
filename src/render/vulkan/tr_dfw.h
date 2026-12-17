@@ -58,6 +58,11 @@ typedef struct dfwHorizonRing_s {
 
 uint32_t R_DfwGetHorizonRings( const world_t *world, const dfwHorizonRing_t **outRings );
 
+// VOL-07 / VOL-08: static top-down roof height map (baked in DFW ROOF chunk or
+// built once at map load from solid non-sky world geometry).
+namespace dfw { struct RoofDepthData; }
+const dfw::RoofDepthData *R_DfwGetRoofDepth( const world_t *world );
+
 // VOL-28: live look-dev console command `fog [off | <r> <g> <b> <depth> [planeZ]]`.
 void R_FogCommand_f( void );
 

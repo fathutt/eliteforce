@@ -69,6 +69,7 @@ constexpr uint32_t kChunkFlar = FourCC('F', 'L', 'A', 'R');
 constexpr uint32_t kChunkLits = FourCC('L', 'I', 'T', 'S');
 constexpr uint32_t kChunkIblp = FourCC('I', 'B', 'L', 'P');
 constexpr uint32_t kChunkInst = FourCC('I', 'N', 'S', 'T');
+constexpr uint32_t kChunkRoof = FourCC('R', 'O', 'O', 'F');
 
 // Vertex attribute bits on Cluster::attrBits
 constexpr uint32_t kAttrUv1      = 1u << 0; // lightmap atlas UV (f32[2])
@@ -106,6 +107,7 @@ constexpr uint32_t kMaxIblProbes      = 256;
 constexpr uint32_t kMaxInstanceModels = 4096;
 constexpr uint32_t kMaxInstances      = 1u << 18;
 constexpr uint32_t kMaxHorizonLayers  = 32;
+constexpr uint32_t kMaxRoofDim        = 2048;
 constexpr uint32_t kMaxEntitiesBytes  = 32u << 20;
 constexpr uint32_t kMaxStringBytes    = 4096;
 
@@ -416,6 +418,21 @@ struct InstanceData
 	std::vector<uint32_t> instanceOrder; // indices into instances, indexed by bvh leaves
 };
 
+// VOL-07 / VOL-08: Static top-down roof height/depth map baked from solid
+// non-sky world geometry so precipitation renders with 0 particles under roofs.
+constexpr float kRoofNoOccluderZ = -1.0e9f;
+
+struct RoofDepthData
+{
+	uint32_t width = 0;
+	uint32_t height = 0;
+	float minX = 0.0f;
+	float minY = 0.0f;
+	float maxX = 0.0f;
+	float maxY = 0.0f;
+	std::vector<float> roofZ; // width * height, max solid non-sky Z per cell
+};
+
 struct UnknownChunk
 {
 	uint32_t id = 0;
@@ -443,8 +460,17 @@ struct World
 	std::vector<Light> lights;
 	std::vector<IblProbe> probes;
 	InstanceData instances;
+	RoofDepthData roof;
 	std::vector<UnknownChunk> unknown;
 };
+
+// VOL-07 / VOL-08: Rasterize solid non-sky world triangles top-down into a
+// static XY roof-height grid. When requireSky is true, sky-less closed indoor
+// test maps leave out empty so callers can treat them as open arenas.
+void BuildRoofDepthMap(const World& world,
+					   RoofDepthData& out,
+					   uint32_t maxDim = 256,
+					   bool requireSky = true);
 
 // Deterministic FNV-1a 64 hash over world geometry & UV1 (key for .dfl validation).
 uint64_t ComputeGeometryHash(const World& world);

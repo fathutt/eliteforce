@@ -729,6 +729,13 @@ df3_add_cxx_test(sv_entity_bvh_test    ASAN CXX_STD 20
 	INCLUDES "${CMAKE_SOURCE_DIR}/src"
 )
 
+df3_add_cxx_test(weather_roof_test     ASAN CXX_STD 20
+	SOURCES
+		weather_roof_test.cpp
+		"${CMAKE_SOURCE_DIR}/src/asset/dfw.cpp"
+	INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src"
+)
+
 add_custom_target(df3_unit_tests DEPENDS ${DF3_UNIT_TEST_TARGETS})
 
 # Optional legacy Boost.Test suite (kept if Boost is installed).

@@ -35,10 +35,14 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "tr_local.h"
 #include "tr_WorldEffects.h"
+#include "tr_dfw.h"
+#include "tr_weather_roof.h"
+#include "vk_fx.h"
 
 #include "core/ravl/CVec.h"
 #include "core/ratl/vector_vs.h"
 #include "core/ratl/bits_vs.h"
+#include <vector>
 
 ////////////////////////////////////////////////////////////////////////////////////////
 // Defines
@@ -414,130 +418,35 @@ bool R_GetWindGusting(vec3_t atpoint)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////
-// Outside Point Cache
+// Outside Roof-Depth Query (VOL-07 / VOL-08: replaces legacy BSP CM_PointContents grid)
 ////////////////////////////////////////////////////////////////////////////////////////
 class COutside
 {
 public:
-	////////////////////////////////////////////////////////////////////////////////////
-	//Global Public Outside Variables
-	////////////////////////////////////////////////////////////////////////////////////
 	bool			mOutsideShake;
 	float			mOutsidePain;
 
 	// Where the map's own global fog colour is kept while a script has
-	// temporarily replaced it. Multiplayer has no script that does that, which
-	// is why its COutside has nowhere to put it.
+	// temporarily replaced it.
 	CVec3			mFogColor;
 	int				mFogColorInt;
 	bool			mFogColorTempActive;
 
 private:
-	////////////////////////////////////////////////////////////////////////////////////
-	// The Outside Cache
-	////////////////////////////////////////////////////////////////////////////////////
-	bool			mCacheInit;			// Has It Been Cached?
-	bool			mMixedReported;		// Has the indoor/outdoor disagreement been named?
-
-	struct SWeatherZone
-	{
-		static bool	mMarkedOutside;
-		uint32_t*		mPointCache;
-		SVecRange	mExtents;
-		SVecRange	mSize;
-		int			mWidth;
-		int			mHeight;
-		int			mDepth;
-
-		////////////////////////////////////////////////////////////////////////////////////
-		// Convert To Cell
-		////////////////////////////////////////////////////////////////////////////////////
-		inline	void	ConvertToCell(const CVec3& pos, int& x, int& y, int& z, int& bit)
-		{
-			x = (int)((pos[0] / POINTCACHE_CELL_SIZE) - mSize.mMins[0]);
-			y = (int)((pos[1] / POINTCACHE_CELL_SIZE) - mSize.mMins[1]);
-			z = (int)((pos[2] / POINTCACHE_CELL_SIZE) - mSize.mMins[2]);
-
-			bit = (z & 31);
-			z >>= 5;
-		}
-
-		////////////////////////////////////////////////////////////////////////////////////
-		// CellOutside - Test to see if a given cell is outside
-		////////////////////////////////////////////////////////////////////////////////////
-		inline	bool	CellOutside(int x, int y, int z, int bit)
-		{
-			if ((x < 0 || x >= mWidth) || (y < 0 || y >= mHeight) || (z < 0 || z >= mDepth) || (bit < 0 || bit >= 32))
-			{
-				return !(mMarkedOutside);
-			}
-			return (mMarkedOutside==(!!(mPointCache[((z * mWidth * mHeight) + (y * mWidth) + x)]&(1 << bit))));
-		}
-	};
-	ratl::vector_vs<SWeatherZone, MAX_WEATHER_ZONES>	mWeatherZones;
-
-
-private:
-	////////////////////////////////////////////////////////////////////////////////////
-	// Iteration Variables
-	////////////////////////////////////////////////////////////////////////////////////
-	int				mWCells;
-	int				mHCells;
-
-	int				mXCell;
-	int				mYCell;
-	int				mZBit;
-
-	int				mXMax;
-	int				mYMax;
-	int				mZMax;
-
-
-private:
-
-
-	////////////////////////////////////////////////////////////////////////////////////
-	// Contents Outside
-	////////////////////////////////////////////////////////////////////////////////////
-	inline	bool	ContentsOutside(int contents)
-	{
-		if (contents&CONTENTS_WATER || contents&CONTENTS_SOLID)
-		{
-			return false;
-		}
-		if (mCacheInit)
-		{
-			if (SWeatherZone::mMarkedOutside)
-			{
-				return (!!(contents&CONTENTS_OUTSIDE));
-			}
-			return (!(contents&CONTENTS_INSIDE));
-		}
-		return !!(contents&CONTENTS_OUTSIDE);
-	}
-
-
-
+	bool						mCacheInit;
+	df3::weather::RoofDepthSampler	mRoofSampler;
+	ratl::vector_vs<SVecRange, MAX_WEATHER_ZONES>	mWeatherZones;
 
 public:
-	////////////////////////////////////////////////////////////////////////////////////
-	// Constructor - Will setup default values for all data
-	////////////////////////////////////////////////////////////////////////////////////
 	void Reset()
 	{
 		mOutsideShake = false;
-		mOutsidePain = 0.0;
+		mOutsidePain = 0.0f;
 		mFogColor.Clear();
 		mFogColorInt = 0;
 		mFogColorTempActive = false;
 		mCacheInit = false;
-		mMixedReported = false;
-		SWeatherZone::mMarkedOutside = false;
-		for (int wz=0; wz<mWeatherZones.size(); wz++)
-		{
-			R_Z_Free(mWeatherZones[wz].mPointCache);
-			mWeatherZones[wz].mPointCache = 0;
-		}
+		mRoofSampler.Clear();
 		mWeatherZones.clear();
 	}
 
@@ -550,223 +459,61 @@ public:
 		Reset();
 	}
 
-	bool			Initialized()
+	bool Initialized() const
 	{
 		return mCacheInit;
 	}
 
-	////////////////////////////////////////////////////////////////////////////////////
-	// AddWeatherZone - Will add a zone of mins and maxes
-	////////////////////////////////////////////////////////////////////////////////////
-	void			AddWeatherZone(vec3_t mins, vec3_t maxs)
+	const df3::weather::RoofDepthSampler &RoofSampler() const
+	{
+		return mRoofSampler;
+	}
+
+	void AddWeatherZone(vec3_t mins, vec3_t maxs)
 	{
 		if (!mWeatherZones.full())
 		{
-			SWeatherZone&	Wz = mWeatherZones.push_back();
-			Wz.mExtents.mMins = mins;
-			Wz.mExtents.mMaxs = maxs;
-
-			SnapVectorToGrid(Wz.mExtents.mMins, POINTCACHE_CELL_SIZE);
-			SnapVectorToGrid(Wz.mExtents.mMaxs, POINTCACHE_CELL_SIZE);
-
-			Wz.mSize.mMins = Wz.mExtents.mMins;
-			Wz.mSize.mMaxs = Wz.mExtents.mMaxs;
-
-			Wz.mSize.mMins /= POINTCACHE_CELL_SIZE;
-			Wz.mSize.mMaxs /= POINTCACHE_CELL_SIZE;
-			Wz.mWidth		=  (int)(Wz.mSize.mMaxs[0] - Wz.mSize.mMins[0]);
-			Wz.mHeight		=  (int)(Wz.mSize.mMaxs[1] - Wz.mSize.mMins[1]);
-			Wz.mDepth		= ((int)(Wz.mSize.mMaxs[2] - Wz.mSize.mMins[2]) + 31) >> 5;
-
-			int arraySize	= (Wz.mWidth * Wz.mHeight * Wz.mDepth);
-			Wz.mPointCache  = (uint32_t *)R_Z_Malloc(arraySize*sizeof(uint32_t), TAG_POINTCACHE, qtrue);
+			SVecRange &wz = mWeatherZones.push_back();
+			wz.mMins = mins;
+			wz.mMaxs = maxs;
 		}
 	}
 
-
-
-	////////////////////////////////////////////////////////////////////////////////////
-	// Cache - Will Scan the World, Creating The Cache
-	////////////////////////////////////////////////////////////////////////////////////
-	void			Cache()
+	void Cache()
 	{
 		if (!tr.world || mCacheInit)
 		{
 			return;
 		}
-
-		CVec3		CurPos;
-		CVec3		Size;
-		CVec3		Mins;
-		int			x, y, z, q, zbase;
-		bool		curPosOutside;
-		uint32_t		contents;
-		uint32_t		bit;
-
-
-		// Record The Extents Of The World Incase No Other Weather Zones Exist
-		//---------------------------------------------------------------------
-		if (!mWeatherZones.size())
-		{
-			CL_RefPrintf( PRINT_ALL, "WARNING: No Weather Zones Encountered\n");
-			AddWeatherZone(tr.world->bmodels[0].bounds[0], tr.world->bmodels[0].bounds[1]);
-		}
-
-		// Iterate Over All Weather Zones
-		//--------------------------------
-		for (int zone=0; zone<mWeatherZones.size(); zone++)
-		{
-			SWeatherZone	wz = mWeatherZones[zone];
-
-			// Make Sure Point Contents Checks Occur At The CENTER Of The Cell
-			//-----------------------------------------------------------------
-			Mins = wz.mExtents.mMins;
-			for (x=0; x<3; x++)
-			{
-				Mins[x] += (POINTCACHE_CELL_SIZE/2);
-			}
-
-
-			// Start Scanning
-			//----------------
-			for(z = 0; z < wz.mDepth; z++)
-			{
-				for(q = 0; q < 32; q++)
-				{
-					bit = (1 << q);
-					zbase = (z << 5);
-
-					for(x = 0; x < wz.mWidth; x++)
-					{
-						for(y = 0; y < wz.mHeight; y++)
-						{
-							CurPos[0] = x			* POINTCACHE_CELL_SIZE;
-							CurPos[1] = y			* POINTCACHE_CELL_SIZE;
-							CurPos[2] = (zbase + q)	* POINTCACHE_CELL_SIZE;
-							CurPos	  += Mins;
-
-							contents = CM_PointContents(CurPos.v, 0);
-							if (contents&CONTENTS_INSIDE || contents&CONTENTS_OUTSIDE)
-							{
-								curPosOutside = ((contents&CONTENTS_OUTSIDE)!=0);
-								if (!mCacheInit)
-								{
-									mCacheInit = true;
-									SWeatherZone::mMarkedOutside = curPosOutside;
-								}
-								else if (SWeatherZone::mMarkedOutside!=curPosOutside)
-								{
-									// Both kinds of brush in one map. This used
-									// to drop the level, and that is the wrong
-									// price: the cache is one bit per cell and
-									// can answer with the kind it saw first, so
-									// the disagreement costs weather being wrong
-									// in one region. Dropping to the menu costs
-									// the map. Said once - the loop around this
-									// is per cell.
-									if (!mMixedReported)
-									{
-										mMixedReported = true;
-										CL_RefPrintf( PRINT_WARNING,
-											"weather: the map has both indoor and outdoor brushes; going with %s, so weather may be wrong where they disagree\n",
-											SWeatherZone::mMarkedOutside ? "outdoor" : "indoor" );
-									}
-									continue;
-								}
-
-								// Mark The Point
-								//----------------
-								wz.mPointCache[((z * wz.mWidth * wz.mHeight) + (y * wz.mWidth) + x)] |= bit;
-							}
-						}// for (y)
-					}// for (x)
-				}// for (q)
-			}// for (z)
-		}
-
-
-		// If no indoor or outdoor brushes were found
-		//--------------------------------------------
-		if (!mCacheInit)
-		{
-			mCacheInit = true;
-			SWeatherZone::mMarkedOutside = false;		// Assume All Is Outside, Except Solid
-		}
+		mRoofSampler.SetFromDfw(R_DfwGetRoofDepth(tr.world));
+		mCacheInit = true;
 	}
 
-
-
-
-public:
-	////////////////////////////////////////////////////////////////////////////////////
-	// PointOutside - Test to see if a given point is outside
-	////////////////////////////////////////////////////////////////////////////////////
-	inline	bool	PointOutside(const CVec3& pos)
+	inline bool PointOutside(const CVec3& pos)
 	{
-		if (!mCacheInit)
+		if (!mCacheInit && tr.world)
 		{
-			return ContentsOutside(CM_PointContents(pos.v, 0));
+			Cache();
 		}
-		for (int zone=0; zone<mWeatherZones.size(); zone++)
+		if (mRoofSampler.IsUnderRoof(pos[0], pos[1], pos[2]))
 		{
-			SWeatherZone	wz = mWeatherZones[zone];
-			if (wz.mExtents.In(pos))
+			return false;
+		}
+		if (mWeatherZones.size() > 0)
+		{
+			for (int zone = 0; zone < mWeatherZones.size(); ++zone)
 			{
-				int		bit, x, y, z;
-				wz.ConvertToCell(pos, x, y, z, bit);
-				return wz.CellOutside(x, y, z, bit);
-			}
-		}
-		return !(SWeatherZone::mMarkedOutside);
-
-	}
-
-
-	////////////////////////////////////////////////////////////////////////////////////
-	// PointOutside - Test to see if a given bounded plane is outside
-	////////////////////////////////////////////////////////////////////////////////////
-	inline	bool	PointOutside(const CVec3& pos, float width, float height)
-	{
-		for (int zone=0; zone<mWeatherZones.size(); zone++)
-		{
-			SWeatherZone	wz = mWeatherZones[zone];
-			if (wz.mExtents.In(pos))
-			{
-				int		bit, x, y, z;
-				wz.ConvertToCell(pos, x, y, z, bit);
-				if (width<POINTCACHE_CELL_SIZE || height<POINTCACHE_CELL_SIZE)
+				if (mWeatherZones[zone].In(pos))
 				{
- 					return (wz.CellOutside(x, y, z, bit));
+					return true;
 				}
-
-				mWCells = ((int)width  / POINTCACHE_CELL_SIZE);
-				mHCells = ((int)height / POINTCACHE_CELL_SIZE);
-
-				mXMax = x + mWCells;
-				mYMax = y + mWCells;
-				mZMax = bit + mHCells;
-
-				for (mXCell=x-mWCells; mXCell<=mXMax; mXCell++)
-				{
-					for (mYCell=y-mWCells; mYCell<=mYMax; mYCell++)
-					{
-						for (mZBit=bit-mHCells; mZBit<=mZMax; mZBit++)
-						{
-							if (!wz.CellOutside(mXCell, mYCell, z, mZBit))
-							{
-								return false;
-							}
-						}
-					}
-				}
-				return true;
 			}
+			return false;
 		}
-		return !(SWeatherZone::mMarkedOutside);
+		return true;
 	}
 };
 COutside			mOutside;
-bool				COutside::SWeatherZone::mMarkedOutside = false;
 
 
 void RE_AddWeatherZone(vec3_t mins, vec3_t maxs)
@@ -794,61 +541,34 @@ float R_IsOutsideCausingPain(vec3_t pos)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////
-// Particle Cloud
+// Particle Cloud (VOL-07: 1-draw Vulkan instancing via FX-17 SSBO + roof depth map)
 ////////////////////////////////////////////////////////////////////////////////////////
 class	CWeatherParticleCloud
 {
 private:
-	////////////////////////////////////////////////////////////////////////////////////
-	// DYNAMIC MEMORY
-	////////////////////////////////////////////////////////////////////////////////////
 	image_t*	mImage;
-	CWeatherParticle*	mParticles;
-
-private:
-	////////////////////////////////////////////////////////////////////////////////////
-	// RUN TIME VARIANTS
-	////////////////////////////////////////////////////////////////////////////////////
-	float		mSpawnSpeed;
-	CVec3		mSpawnPlaneNorm;
-	CVec3		mSpawnPlaneRight;
-	CVec3		mSpawnPlaneUp;
-	SVecRange	mRange;
-
-	CVec3		mCameraPosition;
-	CVec3		mCameraForward;
-	CVec3		mCameraLeft;
-	CVec3		mCameraDown;
-	CVec3		mCameraLeftPlusUp;
-	CVec3		mCameraLeftMinusUp;
-
-
 	int			mParticleCountRender;
-	int			mGLModeEnum;
-
-	bool		mPopulated;
-
+	bool		mSimInitialized;
+	df3::weather::WeatherCloudSim			mSim;
+	std::vector<df3::fx::GpuFxInstance>		mInstances;
 
 public:
-	////////////////////////////////////////////////////////////////////////////////////
-	// CONSTANTS
-	////////////////////////////////////////////////////////////////////////////////////
 	bool		mOrientWithVelocity;
 	float		mSpawnPlaneSize;
 	float		mSpawnPlaneDistance;
 	SVecRange	mSpawnRange;
 
-	float		mGravity;			// How much gravity affects the velocity of a particle
-	CVec4		mColor;				// RGBA color
-	int			mVertexCount;		// 3 for triangle, 4 for quad, other numbers not supported
+	float		mGravity;
+	CVec4		mColor;
+	int			mVertexCount;
 
 	float		mWidth;
 	float		mHeight;
 
-	int			mBlendMode;			// 0 = ALPHA, 1 = SRC->SRC
-	int			mFilterMode;		// 0 = LINEAR, 1 = NEAREST
+	int			mBlendMode;			// 0 = ALPHA, 1 = ADDITIVE
+	int			mFilterMode;
 
-	float		mFade;				// How much to fade in and out 1.0 = instant, 0.01 = very slow
+	float		mFade;
 
 	SFloatRange	mRotation;
 	float		mRotationDelta;
@@ -857,95 +577,40 @@ public:
 	SIntRange	mRotationChangeTimer;
 	int			mRotationChangeNext;
 
-	SFloatRange	mMass;				// Determines how slowness to accelerate, higher number = slower
-	float		mFrictionInverse;	// How much air friction does this particle have 1.0=none, 0.0=nomove
+	SFloatRange	mMass;
+	float		mFrictionInverse;
 
 	int			mParticleCount;
-
 	bool		mWaterParticles;
 
-
-
-
 public:
-	////////////////////////////////////////////////////////////////////////////////////
-	// Initialize - Create Image, Particles, And Setup All Values
-	////////////////////////////////////////////////////////////////////////////////////
 	void	Initialize(int count, const char* texturePath, int VertexCount=4)
 	{
 		Reset();
-		assert(mParticleCount==0 && mParticles==0);
+		assert(mParticleCount==0);
 		assert(mImage==0);
 
-		// Create The Image
-		//------------------
-		imgFlags_t flags;
-
-		flags = IMGFLAG_NONE;
-
-		mImage = R_FindImageFile(texturePath, flags, 0);
+		mImage = R_FindImageFile(texturePath, IMGFLAG_NONE, 0);
 		if (!mImage)
 		{
-			// Said out loud, and then substituted. This used to go through
-			// vk_debug, which compiles to nothing without a trace build - so a
-			// weather effect whose texture is missing looked exactly like a
-			// weather effect that works, right up to vk_bind being handed a
-			// null image further down. The default image is a grid nobody will
-			// mistake for rain, which is the point.
 			CL_RefPrintf( PRINT_WARNING, "weather: no texture %s, using the default image\n", texturePath );
 			mImage = tr.defaultImage;
 		}
 
-		//GL_Bind(mImage);
-
-
-
-		// Create The Particles
-		//----------------------
-		mParticleCount	= count;
-		mParticles		= new CWeatherParticle[mParticleCount];
-
-
-
-		CWeatherParticle*	part=0;
-		for (int particleNum=0; particleNum<mParticleCount; particleNum++)
-		{
-			part = &(mParticles[particleNum]);
-			part->mPosition.Clear();
-			part->mVelocity.Clear();
-			part->mAlpha	= 0.0f;
-			mMass.Pick(part->mMass);
-		}
-
+		mParticleCount = (count > 0) ? count : 0;
 		mVertexCount = VertexCount;
-
-		mGLModeEnum = (mVertexCount==3)?(GL_TRIANGLES):(GL_QUADS);
+		mSimInitialized = false;
 	}
 
-
-	////////////////////////////////////////////////////////////////////////////////////
-	// Reset - Initializes all data to default values
-	////////////////////////////////////////////////////////////////////////////////////
 	void		Reset()
 	{
-		if (mImage)
-		{
-			// TODO: Free Image?
-		}
 		mImage				= 0;
-		if (mParticleCount)
-		{
-			delete [] mParticles;
-		}
 		mParticleCount		= 0;
-		mParticles			= 0;
+		mParticleCountRender = 0;
+		mSimInitialized		= false;
+		mSim.Clear();
+		mInstances.clear();
 
-		mPopulated			= 0;
-
-
-
-		// These Are The Default Startup Values For Constant Data
-		//========================================================
 		mOrientWithVelocity = false;
 		mWaterParticles		= false;
 
@@ -954,17 +619,13 @@ public:
 		mSpawnRange.mMins	= -(mSpawnPlaneDistance*1.25f);
 		mSpawnRange.mMaxs	=  (mSpawnPlaneDistance*1.25f);
 
-		mGravity			= 300.0f;	// Units Per Second
-
+		mGravity			= 300.0f;
 		mColor				= 1.0f;
-
 		mVertexCount		= 4;
 		mWidth				= 1.0f;
 		mHeight				= 1.0f;
-
 		mBlendMode			= 0;
 		mFilterMode			= 0;
-
 		mFade				= 10.0f;
 
 		mRotation.Clear();
@@ -979,13 +640,9 @@ public:
 
 		mMass.mMin			= 5.0f;
 		mMass.mMax			= 10.0f;
-
-		mFrictionInverse	= 0.7f;		// No Friction?
+		mFrictionInverse	= 0.7f;
 	}
 
-	////////////////////////////////////////////////////////////////////////////////////
-	// Constructor - Will setup default values for all data
-	////////////////////////////////////////////////////////////////////////////////////
 	CWeatherParticleCloud()
 	{
 		mImage = 0;
@@ -993,399 +650,91 @@ public:
 		Reset();
 	}
 
-	////////////////////////////////////////////////////////////////////////////////////
-	// Initialize - Will setup default values for all data
-	////////////////////////////////////////////////////////////////////////////////////
 	~CWeatherParticleCloud()
 	{
 		Reset();
 	}
 
-
-	////////////////////////////////////////////////////////////////////////////////////
-	// UseSpawnPlane - Check To See If We Should Spawn On A Plane, Or Just Wrap The Box
-	////////////////////////////////////////////////////////////////////////////////////
-	inline bool	UseSpawnPlane()
+	void EnsureSimInitialized()
 	{
-		return (mGravity!=0.0f);
-	}
-
-
-	////////////////////////////////////////////////////////////////////////////////////
-	// Update - Applies All Physics Forces To All Contained Particles
-	////////////////////////////////////////////////////////////////////////////////////
-	void		Update()
-	{
-		CWeatherParticle*	part=0;
-		CVec3		partForce;
-		CVec3		partMoved;
-		CVec3		partToCamera;
-		bool		partRendering;
-		bool		partOutside;
-		bool		partInRange;
-		bool		partInView;
-		int			particleNum;
-		float		particleFade = (mFade * mSecondsElapsed);
-
-/* TODO: Non Global Wind Zones
-		CWindZone*	wind=0;
-		int			windNum;
-		int			windCount = mWindZones.size();
-*/
-
-		// Compute Camera
-		//----------------
-		{
-			mCameraPosition	= backEnd.viewParms.ori.origin;
-			mCameraForward	= backEnd.viewParms.ori.axis[0];
-			mCameraLeft		= backEnd.viewParms.ori.axis[1];
-			mCameraDown		= backEnd.viewParms.ori.axis[2];
-
-			if (mRotationChangeNext!=-1)
-			{
-				if (mRotationChangeNext==0)
-				{
-					mRotation.Pick(mRotationDeltaTarget);
-					mRotationChangeTimer.Pick(mRotationChangeNext);
-					if (mRotationChangeNext<=0)
-					{
-						mRotationChangeNext = 1;
-					}
-				}
-				mRotationChangeNext--;
-
-				float	RotationDeltaDifference = (mRotationDeltaTarget - mRotationDelta);
-				if (fabsf(RotationDeltaDifference)>0.01)
-				{
-					mRotationDelta += RotationDeltaDifference;		// Blend To New Delta
-				}
-                mRotationCurrent += (mRotationDelta * mSecondsElapsed);
-				float s = sinf(mRotationCurrent);
-				float c = cosf(mRotationCurrent);
-
-				CVec3	TempCamLeft(mCameraLeft);
-
-				mCameraLeft *= (c * mWidth);
-				mCameraLeft.ScaleAdd(mCameraDown, (s * mWidth * -1.0f));
-
-				mCameraDown *= (c * mHeight);
-				mCameraDown.ScaleAdd(TempCamLeft, (s * mHeight));
-			}
-			else
-			{
-				mCameraLeft		*= mWidth;
- 				mCameraDown		*= mHeight;
-			}
-		}
-
-
-		// Compute Global Force
-		//----------------------
-		CVec3		force;
-		{
-			force.Clear();
-
-			// Apply Gravity
-			//---------------
-			force[2] = -1.0f * mGravity;
-
-			// Apply Wind Velocity
-			//---------------------
-			force    += mGlobalWindVelocity;
-		}
-
-
-		// Update Range
-		//--------------
-		{
-			mRange.mMins = mCameraPosition + mSpawnRange.mMins;
-			mRange.mMaxs = mCameraPosition + mSpawnRange.mMaxs;
-
-			// If Using A Spawn Plane, Increase The Range Box A Bit To Account For Rotation On The Spawn Plane
-			//-------------------------------------------------------------------------------------------------
-			if (UseSpawnPlane())
-			{
-				for (int dim=0; dim<3; dim++)
-				{
-					if (force[dim]>0.01)
-					{
-						mRange.mMins[dim] -= (mSpawnPlaneDistance/2.0f);
-					}
-					else if (force[dim]<-0.01)
-					{
-						mRange.mMaxs[dim] += (mSpawnPlaneDistance/2.0f);
-					}
-				}
-				mSpawnPlaneNorm	= force;
-				mSpawnSpeed		= VectorNormalize(mSpawnPlaneNorm.v);
-				MakeNormalVectors(mSpawnPlaneNorm.v, mSpawnPlaneRight.v, mSpawnPlaneUp.v);
-				if (mOrientWithVelocity)
-				{
-					mCameraDown = mSpawnPlaneNorm;
-					mCameraDown *= (mHeight * -1);
-				}
-			}
-
-			// Optimization For Quad Position Calculation
-			//--------------------------------------------
-			if (mVertexCount==4)
-			{
-		 		mCameraLeftPlusUp  = (mCameraLeft - mCameraDown);
-				mCameraLeftMinusUp = (mCameraLeft + mCameraDown);
-			}
-			else
-			{
-				mCameraLeftPlusUp  = (mCameraDown + mCameraLeft);		// should really be called mCamera Left + Down
-			}
-		}
-
-		// Stop All Additional Processing
-		//--------------------------------
-		if (mFrozen)
+		if (mSimInitialized)
 		{
 			return;
 		}
+		df3::weather::WeatherCloudConfig cfg{};
+		cfg.count = static_cast<uint32_t>(mParticleCount > 0 ? mParticleCount : 0);
+		cfg.boxHalf[0] = std::max(64.0f, (mSpawnRange.mMaxs[0] - mSpawnRange.mMins[0]) * 0.5f);
+		cfg.boxHalf[1] = std::max(64.0f, (mSpawnRange.mMaxs[1] - mSpawnRange.mMins[1]) * 0.5f);
+		cfg.boxHalf[2] = std::max(64.0f, (mSpawnRange.mMaxs[2] - mSpawnRange.mMins[2]) * 0.5f);
+		cfg.gravity = mGravity;
+		cfg.width = mWidth;
+		cfg.height = mHeight;
+		cfg.color[0] = mColor[0];
+		cfg.color[1] = mColor[1];
+		cfg.color[2] = mColor[2];
+		cfg.color[3] = mColor[3];
+		cfg.fadeRate = mFade;
+		cfg.frictionInv = mFrictionInverse;
+		cfg.massMin = mMass.mMin;
+		cfg.massMax = mMass.mMax;
+		cfg.orientWithVelocity = mOrientWithVelocity;
+		cfg.additive = (mBlendMode != 0);
+		cfg.softDist = mOrientWithVelocity ? 4.0f : 16.0f;
 
-
-
-		// Now Update All Particles
-		//--------------------------
-		mParticleCountRender = 0;
-		for (particleNum=0; particleNum<mParticleCount; particleNum++)
-		{
-			part			= &mParticles[particleNum];
-
-			if (!mPopulated)
-			{
-				mRange.Pick(part->mPosition);		// First Time Spawn Location
-			}
-
-			// Grab The Force And Apply Non Global Wind
-			//------------------------------------------
-			partForce = force;
-			partForce /= part->mMass;
-
-
-			// Apply The Force
-			//-----------------
-			part->mVelocity		+= partForce;
-			part->mVelocity		*= mFrictionInverse;
-
-			part->mPosition.ScaleAdd(part->mVelocity, mSecondsElapsed);
-
-			partToCamera	= (part->mPosition - mCameraPosition);
-			partRendering	= part->mFlags.get_bit(CWeatherParticle::FLAG_RENDER);
-			partOutside		= mOutside.PointOutside(part->mPosition, mWidth, mHeight);
-			partInRange		= mRange.In(part->mPosition);
-			partInView		= (partOutside && partInRange && (partToCamera.Dot(mCameraForward)>0.0f));
-
-			// Process Respawn
-			//-----------------
-			if (!partInRange && !partRendering)
-			{
-				part->mVelocity.Clear();
-
-				// Reselect A Position On The Spawn Plane
-				//----------------------------------------
-				if (UseSpawnPlane())
-				{
-					part->mPosition		= mCameraPosition;
-					part->mPosition		-= (mSpawnPlaneNorm* mSpawnPlaneDistance);
-					part->mPosition		+= (mSpawnPlaneRight*WE_flrand(-mSpawnPlaneSize, mSpawnPlaneSize));
-					part->mPosition		+= (mSpawnPlaneUp*   WE_flrand(-mSpawnPlaneSize, mSpawnPlaneSize));
-				}
-
-				// Otherwise, Just Wrap Around To The Other End Of The Range
-				//-----------------------------------------------------------
-				else
-				{
-					mRange.Wrap(part->mPosition, mSpawnRange);
-				}
-				partInRange = true;
-			}
-
-			// Process Fade
-			//--------------
-			{
-				// Start A Fade Out
-				//------------------
-				if		(partRendering && !partInView)
-				{
-					part->mFlags.clear_bit(CWeatherParticle::FLAG_FADEIN);
-					part->mFlags.set_bit(CWeatherParticle::FLAG_FADEOUT);
-				}
-
-				// Switch From Fade Out To Fade In
-				//---------------------------------
-				else if (partRendering && partInView && part->mFlags.get_bit(CWeatherParticle::FLAG_FADEOUT))
-				{
-					part->mFlags.set_bit(CWeatherParticle::FLAG_FADEIN);
-					part->mFlags.clear_bit(CWeatherParticle::FLAG_FADEOUT);
-				}
-
-				// Start A Fade In
-				//-----------------
-				else if (!partRendering && partInView)
-				{
-					partRendering = true;
-					part->mAlpha = 0.0f;
-					part->mFlags.set_bit(CWeatherParticle::FLAG_RENDER);
-					part->mFlags.set_bit(CWeatherParticle::FLAG_FADEIN);
-					part->mFlags.clear_bit(CWeatherParticle::FLAG_FADEOUT);
-				}
-
-				// Update Fade
-				//-------------
-				if (partRendering)
-				{
-
-					// Update Fade Out
-					//-----------------
-					if (part->mFlags.get_bit(CWeatherParticle::FLAG_FADEOUT))
-					{
-						part->mAlpha -= particleFade;
-						if (part->mAlpha<=0.0f)
-						{
-							part->mAlpha = 0.0f;
-							part->mFlags.clear_bit(CWeatherParticle::FLAG_FADEOUT);
-							part->mFlags.clear_bit(CWeatherParticle::FLAG_FADEIN);
-							part->mFlags.clear_bit(CWeatherParticle::FLAG_RENDER);
-							partRendering = false;
-						}
-					}
-
-					// Update Fade In
-					//----------------
-					else if (part->mFlags.get_bit(CWeatherParticle::FLAG_FADEIN))
-					{
-						part->mAlpha += particleFade;
-						if (part->mAlpha>=mColor[3])
-						{
-							part->mFlags.clear_bit(CWeatherParticle::FLAG_FADEIN);
-							part->mAlpha = mColor[3];
-						}
-					}
-				}
-			}
-
-			// Keep Track Of The Number Of Particles To Render
-			//-------------------------------------------------
-			if (part->mFlags.get_bit(CWeatherParticle::FLAG_RENDER))
-			{
-				mParticleCountRender ++;
-			}
-
-
-
-
-
-		}
-		mPopulated = true;
+		const uint32_t seed = static_cast<uint32_t>(Q_irand(1, 0x7fffffff));
+		mSim.Init(cfg, seed);
+		mSimInitialized = true;
 	}
 
-	////////////////////////////////////////////////////////////////////////////////////
-	// Render -
-	////////////////////////////////////////////////////////////////////////////////////
-	void		Render()
+	void UpdateAndRender(
+		const df3::weather::LocalWindZone *localZones,
+		uint32_t localZoneCount,
+		const df3::weather::RoofDepthSampler &roof )
 	{
-		int					i, particleNum;
-		CWeatherParticle	*part = 0;
+		EnsureSimInitialized();
 
-		// quick start to continue on later. some time.
-		for (particleNum = 0; particleNum < mParticleCount; particleNum++) {
-			part = &(mParticles[particleNum]);
-
-			if (!part->mFlags.get_bit(CWeatherParticle::FLAG_RENDER))
-				continue;
-
-			if (tess.numVertexes > SHADER_MAX_VERTEXES - 4)
-				break;
-
-			// blend Mode Zero -> Apply Alpha Just To Alpha Channel
-			if (mBlendMode == 0) {
-				for (i = 0; i < 4; i++) {
-					tess.svars.colors[0][tess.numVertexes + i][0] = mColor[0] * 255;
-					tess.svars.colors[0][tess.numVertexes + i][1] = mColor[1] * 255;
-					tess.svars.colors[0][tess.numVertexes + i][2] = mColor[2] * 255;
-					tess.svars.colors[0][tess.numVertexes + i][3] = part->mAlpha * 255;
-				}
-			}
-
-			// otherwise Apply Alpha To All Channels
-			else {
-				for (i = 0; i < 4; i++) {
-					tess.svars.colors[0][tess.numVertexes + i][0] = (mColor[0] * part->mAlpha) * 255;
-					tess.svars.colors[0][tess.numVertexes + i][1] = (mColor[1] * part->mAlpha) * 255;
-					tess.svars.colors[0][tess.numVertexes + i][2] = (mColor[2] * part->mAlpha) * 255;
-					tess.svars.colors[0][tess.numVertexes + i][3] = (mColor[3] * part->mAlpha) * 255;
-				}
-			}
-
-			// render A Triangle
-			if (mVertexCount == 3)
+		if (!mFrozen && mRotationChangeNext != -1)
+		{
+			if (mRotationChangeNext == 0)
 			{
-				for (i = 0; i < 3; i++) {
-					tess.xyz[tess.numVertexes + 0][i] = part->mPosition[i] ;
-					tess.xyz[tess.numVertexes + 1][i] = part->mPosition[i] + mCameraLeft[i];
-					tess.xyz[tess.numVertexes + 2][i] = part->mPosition[i] + mCameraLeftPlusUp[i];
+				mRotation.Pick(mRotationDeltaTarget);
+				mRotationChangeTimer.Pick(mRotationChangeNext);
+				if (mRotationChangeNext <= 0)
+				{
+					mRotationChangeNext = 1;
 				}
-
-				tess.texCoords[0][tess.numVertexes][0] = 1;
-				tess.texCoords[0][tess.numVertexes][1] = 0;
-				tess.texCoords[0][tess.numVertexes + 1][0] = 0;
-				tess.texCoords[0][tess.numVertexes + 1][1] = 1;
-				tess.texCoords[0][tess.numVertexes + 2][0] = 0;
-				tess.texCoords[0][tess.numVertexes + 2][1] = 0;
-
-				tess.indexes[tess.numIndexes++] = tess.numVertexes + 0;
-				tess.indexes[tess.numIndexes++] = tess.numVertexes + 1;
-				tess.indexes[tess.numIndexes++] = tess.numVertexes + 2;
-
-				tess.numVertexes += 3;
 			}
+			mRotationChangeNext--;
 
-			// render A Quad
-			else
+			const float diff = mRotationDeltaTarget - mRotationDelta;
+			if (fabsf(diff) > 0.01f)
 			{
-				for (i = 0; i < 3; i++) {
-					tess.xyz[tess.numVertexes + 0][i] = part->mPosition[i] - mCameraLeftMinusUp[i];
-					tess.xyz[tess.numVertexes + 1][i] = part->mPosition[i] - mCameraLeftPlusUp[i];
-					tess.xyz[tess.numVertexes + 2][i] = part->mPosition[i] + mCameraLeftMinusUp[i];
-					tess.xyz[tess.numVertexes + 3][i] = part->mPosition[i] + mCameraLeftPlusUp[i];
-				}
-
-				tess.texCoords[0][tess.numVertexes][0] = 0;
-				tess.texCoords[0][tess.numVertexes][1] = 0;
-				tess.texCoords[0][tess.numVertexes + 1][0] = 0;
-				tess.texCoords[0][tess.numVertexes + 1][1] = 1;
-				tess.texCoords[0][tess.numVertexes + 2][0] = 1;
-				tess.texCoords[0][tess.numVertexes + 2][1] = 1;
-				tess.texCoords[0][tess.numVertexes + 3][0] = 1;
-				tess.texCoords[0][tess.numVertexes + 3][1] = 0;
-
-				tess.indexes[tess.numIndexes++] = tess.numVertexes;
-				tess.indexes[tess.numIndexes++] = tess.numVertexes + 1;
-				tess.indexes[tess.numIndexes++] = tess.numVertexes + 2;
-				tess.indexes[tess.numIndexes++] = tess.numVertexes + 0;
-				tess.indexes[tess.numIndexes++] = tess.numVertexes + 2;
-				tess.indexes[tess.numIndexes++] = tess.numVertexes + 3;
-
-				tess.numVertexes += 4;
+				mRotationDelta += diff;
 			}
+			mRotationCurrent += (mRotationDelta * mSecondsElapsed);
 		}
 
-		vk_select_texture(0);
-		vk_bind(mImage);
+		const uint32_t drawn = mSim.StepAndBuildInstances(
+			mSecondsElapsed,
+			backEnd.viewParms.ori.origin,
+			backEnd.viewParms.ori.axis[0],
+			mGlobalWindVelocity.v,
+			localZones,
+			localZoneCount,
+			roof,
+			mRotationCurrent,
+			mFrozen,
+			mInstances );
 
-		tess.svars.texcoordPtr[0] = tess.texCoords[0];
-
-		vk_bind_pipeline( vk.std_pipeline.worldeffect_pipeline[mBlendMode] );
-		vk_bind_index_ext( tess.numIndexes, tess.indexes );
-		vk_bind_geometry(TESS_XYZ | TESS_RGBA0 | TESS_ST0);
-		vk_bind_geometry_buffer();
-		vk_draw_geometry(DEPTH_RANGE_NORMAL, qtrue);
-
-		mParticlesRendered += mParticleCountRender;
+		mParticleCountRender = static_cast<int>(drawn);
+		if (drawn > 0)
+		{
+			const df3::fx::FxBlend blend = (mBlendMode == 0)
+				? df3::fx::FxBlend::Alpha
+				: df3::fx::FxBlend::Additive;
+			RB_DrawFxInstancesDirect(mImage, mInstances.data(), drawn, blend, qfalse);
+			mParticlesRendered += mParticleCountRender;
+		}
 	}
 };
 ratl::vector_vs<CWeatherParticleCloud, MAX_PARTICLE_CLOUDS>	mParticleClouds;
@@ -1461,56 +810,55 @@ void RB_RenderWorldEffects(void)
 	mSecondsElapsed = (mMillisecondsElapsed / 1000.0f);
 
 
-	// Make Sure We Are Always Outside Cached
+	// Make Sure Roof Depth Map Is Loaded
 	//----------------------------------------
 	if (!mOutside.Initialized())
 	{
 		mOutside.Cache();
 	}
-	else
+
+	// Update All Wind Zones (Global + Local)
+	//----------------------------------------
+	if (!mFrozen)
 	{
-		// Update All Wind Zones
-		//-----------------------
-		if (!mFrozen)
+		mGlobalWindVelocity.Clear();
+		for (int wz=0; wz<mWindZones.size(); wz++)
 		{
-			mGlobalWindVelocity.Clear();
-			for (int wz=0; wz<mWindZones.size(); wz++)
+			mWindZones[wz].Update();
+			if (mWindZones[wz].mGlobal)
 			{
-				mWindZones[wz].Update();
-				if (mWindZones[wz].mGlobal)
-				{
-					mGlobalWindVelocity += mWindZones[wz].mCurrentVelocity;
-				}
+				mGlobalWindVelocity += mWindZones[wz].mCurrentVelocity;
 			}
-			mGlobalWindDirection	= mGlobalWindVelocity;
-			mGlobalWindSpeed		= VectorNormalize(mGlobalWindDirection.v);
 		}
-
-		// Update All Particle Clouds
-		//----------------------------
-		mParticlesRendered = 0;
-		
-		for (int i=0; i<mParticleClouds.size(); i++)
-		{
-			tess.numVertexes = 0;
-			tess.numIndexes = 0;
-
-			mParticleClouds[i].Update();
-			mParticleClouds[i].Render();
-		}
-
-		tess.numVertexes = 0;
-		tess.numIndexes = 0;
-
-		Com_Memcpy(vk_world.modelview_transform, tmp, 64);
-		vk_update_mvp(NULL);
-
-		// The count is kept, not printed. Printing it every frame was what the
-		// if(false) around this line was avoiding, and deleting the line
-		// altogether would leave the one number that says whether the weather
-		// system does anything at all with nowhere to be read. "r_we stats"
-		// asks for it; see RE_WorldEffectCommand_Actual.
+		mGlobalWindDirection	= mGlobalWindVelocity;
+		mGlobalWindSpeed		= VectorNormalize(mGlobalWindDirection.v);
 	}
+
+	df3::weather::LocalWindZone localZones[MAX_WIND_ZONES];
+	uint32_t localZoneCount = 0;
+	for (int lz = 0; lz < mLocalWindZones.size() && localZoneCount < MAX_WIND_ZONES; ++lz)
+	{
+		const CWindZone *z = mLocalWindZones[lz];
+		if (!z)
+		{
+			continue;
+		}
+		df3::weather::LocalWindZone &dst = localZones[localZoneCount++];
+		VectorCopy(z->mRBounds.mMins.v, dst.mins);
+		VectorCopy(z->mRBounds.mMaxs.v, dst.maxs);
+		VectorCopy(z->mCurrentVelocity.v, dst.velocity);
+	}
+
+	// Update & 1-Draw Instanced Render For All Particle Clouds
+	//----------------------------------------------------------
+	mParticlesRendered = 0;
+	for (int i=0; i<mParticleClouds.size(); i++)
+	{
+		mParticleClouds[i].UpdateAndRender(localZones, localZoneCount, mOutside.RoofSampler());
+	}
+
+	Com_Memcpy(vk_world.modelview_transform, tmp, 64);
+	vk_update_mvp(NULL);
 }
 
 
@@ -1607,6 +955,7 @@ static void RE_WorldEffectCommand_Actual(const char *command)
 		mParticleClouds.clear();
 		mWindZones.clear();
 		mLocalWindZones.clear();
+		mParticlesRendered = 0;
 	}
 
 	// Freeze / UnFreeze - Stops All Particle Motion Updates
@@ -1777,7 +1126,7 @@ static void RE_WorldEffectCommand_Actual(const char *command)
 			return;
 		}
 		CWeatherParticleCloud& nCloud = mParticleClouds.push_back();
-		nCloud.Initialize(500, "gfx/world/rain.jpg", 3);
+		nCloud.Initialize(2048, "gfx/world/rain.jpg", 3);
 		nCloud.mHeight		= 80.0f;
 		nCloud.mWidth		= 1.2f;
 		nCloud.mGravity		= 2000.0f;
@@ -1798,7 +1147,7 @@ static void RE_WorldEffectCommand_Actual(const char *command)
 			return;
 		}
 		CWeatherParticleCloud& nCloud = mParticleClouds.push_back();
-		nCloud.Initialize(1000, "gfx/world/rain.jpg", 3);
+		nCloud.Initialize(4096, "gfx/world/rain.jpg", 3);
 		nCloud.mHeight		= 80.0f;
 		nCloud.mWidth		= 1.2f;
 		nCloud.mGravity		= 2000.0f;
@@ -1819,7 +1168,7 @@ static void RE_WorldEffectCommand_Actual(const char *command)
 			return;
 		}
 		CWeatherParticleCloud& nCloud = mParticleClouds.push_back();
-		nCloud.Initialize(1000, "gfx/world/rain.jpg", 3);
+		nCloud.Initialize(4096, "gfx/world/rain.jpg", 3);
 		nCloud.mHeight		= 80.0f;
 		nCloud.mWidth		= 2.0f;
 		nCloud.mGravity		= 2000.0f;
@@ -1847,7 +1196,7 @@ static void RE_WorldEffectCommand_Actual(const char *command)
 			return;
 		}
 		CWeatherParticleCloud& nCloud = mParticleClouds.push_back();
-		nCloud.Initialize(1000, "gfx/world/rain.jpg", 3);
+		nCloud.Initialize(8192, "gfx/world/rain.jpg", 3);
 		nCloud.mHeight		= 80.0f;
 		nCloud.mWidth		= 1.2f;
 		nCloud.mGravity		= 2800.0f;
@@ -1868,7 +1217,7 @@ static void RE_WorldEffectCommand_Actual(const char *command)
 			return;
 		}
 		CWeatherParticleCloud& nCloud = mParticleClouds.push_back();
-		nCloud.Initialize(1000, "gfx/effects/snowflake1.bmp");
+		nCloud.Initialize(4096, "gfx/effects/snowflake1.bmp");
 		nCloud.mBlendMode			= 1;
 		nCloud.mRotationChangeNext	= 0;
 		nCloud.mColor		= 0.75f;
