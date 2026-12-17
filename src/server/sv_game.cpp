@@ -56,6 +56,7 @@ extern void Com_WriteCam ( const char *text );
 extern void Com_FlushCamFile();
 
 extern int	S_VoiceRung( int entityNum, int msLeft );
+extern int	S_VoiceViseme( int entityNum, int msLeft, float *outWeight );
 extern int	s_entityVoiceStartMs[MAX_GENTITIES];
 
 // these functions must be used instead of pointer arithmetic, because
@@ -896,6 +897,7 @@ void SV_InitGameProgs (void) {
 	import.AreasConnected = CM_AreasConnected;
 
 	import.VoiceRung = S_VoiceRung;
+	import.VoiceViseme = S_VoiceViseme;
 	import.VoiceStarted = s_entityVoiceStartMs;
 
 	import.Malloc = G_ZMalloc_Helper;

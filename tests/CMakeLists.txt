@@ -933,6 +933,12 @@ df3_add_cxx_test(physics_ragdoll_test  ASAN CXX_STD 20
 	INCLUDES "${CMAKE_SOURCE_DIR}/src"
 	LIBS df3physics
 )
+df3_add_cxx_test(dfls_test             ASAN CXX_STD 20
+	SOURCES
+		dfls_test.cpp
+		"${CMAKE_SOURCE_DIR}/src/asset/dfls.cpp"
+	INCLUDES "${CMAKE_SOURCE_DIR}/src"
+)
 
 add_custom_target(df3_unit_tests DEPENDS ${DF3_UNIT_TEST_TARGETS})
 

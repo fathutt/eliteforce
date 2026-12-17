@@ -5,7 +5,6 @@ status: pending
 effort: m
 tags: ["mdl", "модели", "partial"]
 phase: "m07-physics-play"
-dependencies: ["MDL-09"]
 ---
 
 ## Задача

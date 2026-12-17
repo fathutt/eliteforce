@@ -251,6 +251,7 @@ typedef struct {
 	qboolean	(*EntityContact)( const vec3_t mins, const vec3_t maxs, const gentity_t *ent );
 
 	int		(*VoiceRung)( int entityNum, int msLeft );	// a talking mouth, -1 or 1..4, from the line's file (snd_dma.cpp)
+	int		(*VoiceViseme)( int entityNum, int msLeft, float *outWeight );	// MDL-09: Preston Blair viseme 0..8 or -1 + weight
 	int		*VoiceStarted;	// a voice line's length in ms, latched at its start: the game's answer (snd_dma.cpp)
 
 	// dynamic memory allocator for things that need to be freed
@@ -343,12 +344,6 @@ Ghoul2 Insert Start
 
 	void		(*G2API_AddSkinGore)(CGhoul2Info_v &ghoul2,SSkinGoreData &gore);
 	void		(*G2API_ClearSkinGore)( CGhoul2Info_v &ghoul2 );
-
-	// RMG_Init and CM_RegisterTerrain were here, and the engine never assigned
-	// either one. A game module that called them would have called through a
-	// null pointer. See the note in cg_main.cpp: the random map generator was
-	// switched off by setting MAX_TERRAINS to 1 and everything else was left
-	// where it stood.
 
 	const char	*(*SetActiveSubBSP)(int index);
 

@@ -65,6 +65,10 @@ typedef struct sfx_s {
 	unsigned short	*pVoiceEnvelope;
 	int				iVoiceEnvelopeBins;
 	float			fVoiceVolRange;
+	// Precomputed Rhubarb lip-sync viseme track (.dfls, MDL-09): opaque
+	// df3::dfls::Track* owned by sfx_t; iVoiceLipsyncState: 0=unprobed, 1=loaded, -1=absent.
+	void			*pVoiceLipsync;
+	signed char		iVoiceLipsyncState;
 
 	struct sfx_s	*next;					// hash chain when registering
 } sfx_t;

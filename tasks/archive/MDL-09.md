@@ -1,10 +1,11 @@
 ---
 id: "MDL-09"
 title: "Предрассчитать виземы Rhubarb офлайн и отдавать (visemeId, weight)"
-status: pending
+status: completed
 effort: m
-tags: ["mdl", "модели", "partial"]
+tags: ["mdl", "модели"]
 phase: "m07-physics-play"
+completed_at: 2026-12-17
 ---
 
 ## Задача
@@ -21,3 +22,4 @@ phase: "m07-physics-play"
 - ФАЙЛ 24.09 по ревью 23.09: было «code/client/snd_dma.cpp»
 - ПЕРЕФОРМУЛИРОВАНА 24.09 по ревью 23.09, прежняя формулировка: «Виземы предрассчитать в данные; амплитуда звука не должна доходить до игровой логики»
 - 08.12 (СЛОВО ВЛАДЕЛЬЦА 08.12: ревью L-задач): блокеры MDL-13/04/05 закрыты в B2-DFO; урезано до M в связке с MDL-1.
+- 17.12: Реализован компактный бинарный формат визем .dfls (src/asset/dfls.{h,cpp}: DF3L v1, 9 визем Preston Blair X/A..H, парсеры Rhubarb TSV/JSON, гладкая выборка SampleViseme с smoothstep-переходами и детерминированный fallback от S_VoiceRung), офлайн-конвертер tools/lipsync/build_lipsync.py (вывод строго в lipsync/, не трогая sound/music) и рантайм-выборка S_VoiceViseme -> gi.VoiceViseme -> CG_VoiceViseme в src/audio/snd_dma.cpp и cg_players.cpp. Покрыто ctest dfls_test.

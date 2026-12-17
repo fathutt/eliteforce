@@ -53,6 +53,18 @@ static int CG_VoiceRung( int entityNum )
 	return gi.VoiceRung( entityNum, DF3_UsToMs( g_entities[entityNum].voiceEndTime - level.time ) );
 }
 
+// MDL-09: Preston Blair viseme (0=X, 1..8=A..H) or -1 if not talking, plus smooth blend weight.
+static int CG_VoiceViseme( int entityNum, float *outWeight )
+{
+	if ( outWeight ) {
+		*outWeight = 0.0f;
+	}
+	if ( entityNum < 0 || entityNum >= MAX_GENTITIES || !gi.VoiceViseme ) {
+		return -1;
+	}
+	return gi.VoiceViseme( entityNum, DF3_UsToMs( g_entities[entityNum].voiceEndTime - level.time ), outWeight );
+}
+
 // MIG-04: Client-side ring-buffer store for saber trails and wall-mark tracking.
 static df3::SaberTrailStore s_saberTrails;
 
@@ -5283,15 +5295,22 @@ static qboolean CG_G2PlayerHeadAnims( centity_t *cent )
 			}
 		}//talking
 	}//dead
-	// The mouth, continuously, from the same number the animation choice above
-	// is made from.
+	// The mouth, continuously, driven by MDL-09 viseme (or deterministic fallback).
 	if ( cg_lipSyncSmooth.integer && cent->currentState.clientNum < MAX_CLIENTS ) {
-		const int	rung = CG_VoiceRung( cent->gent->s.clientNum );
+		float		visWeight = 0.0f;
+		const int	viseme = CG_VoiceViseme( cent->gent->s.clientNum, &visWeight );
 		float		&envelope = cg_faceEnvelope[cent->currentState.clientNum];
 		float		want = 0.0f;
 
-		if ( rung > 0 ) {
-			want = (float)rung / 4.0f;
+		if ( viseme >= 0 ) {
+			static const float kVisemeOpen[9] = { 0.0f, 0.08f, 0.30f, 0.65f, 1.0f, 0.58f, 0.24f, 0.38f, 0.36f };
+			const int clamped = ( viseme < 9 ) ? viseme : 0;
+			want = kVisemeOpen[clamped] * visWeight;
+		} else {
+			const int rung = CG_VoiceRung( cent->gent->s.clientNum );
+			if ( rung > 0 ) {
+				want = (float)rung / 4.0f;
+			}
 		}
 
 		if ( cent->gent->health <= 0 ) {

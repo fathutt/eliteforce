@@ -28,6 +28,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "../server/exe_headers.h"
 
 #include "platform/openal/al_sound.h"
+#include "asset/dfls.h"
 #include "audio/dfmusic.h"
 #include "snd_ambient.h"
 #include "snd_local.h"
@@ -829,6 +830,82 @@ int S_VoiceRung( int entityNum, int msLeft )
 	if ( total < range * t3 ) return 2;
 	if ( total < range * t4 ) return 3;
 	return 4;
+}
+
+// MDL-09: Lazy-load companion precomputed Rhubarb lip-sync track (.dfls) from
+// lipsync/<rel-stem>.dfls, returning nullptr when absent (never blocks/errors).
+static const df3::dfls::Track *S_VoiceLipsyncTrack( sfx_t *sfx )
+{
+	if ( !sfx )
+		return nullptr;
+	if ( sfx->iVoiceLipsyncState > 0 )
+		return static_cast<const df3::dfls::Track *>( sfx->pVoiceLipsync );
+	if ( sfx->iVoiceLipsyncState < 0 )
+		return nullptr;
+
+	sfx->iVoiceLipsyncState = -1;
+	const std::string path = df3::dfls::SoundPathToLipsyncPath( sfx->sSoundName );
+	if ( path.empty() )
+		return nullptr;
+
+	void *raw = nullptr;
+	const long len = FS_ReadFile( path.c_str(), &raw );
+	if ( len <= 0 || !raw )
+	{
+		if ( raw )
+			FS_FreeFile( raw );
+		return nullptr;
+	}
+
+	auto track = std::make_unique<df3::dfls::Track>();
+	std::string err;
+	const bool ok = df3::dfls::Decode( static_cast<const uint8_t *>( raw ), (size_t)len, *track, err );
+	FS_FreeFile( raw );
+	if ( !ok )
+	{
+		Com_DPrintf( S_COLOR_YELLOW "WARNING: invalid lipsync file %s (%s)\n", path.c_str(), err.c_str() );
+		return nullptr;
+	}
+
+	sfx->pVoiceLipsync      = track.release();
+	sfx->iVoiceLipsyncState = 1;
+	return static_cast<const df3::dfls::Track *>( sfx->pVoiceLipsync );
+}
+
+// MDL-09: Sample Preston Blair viseme (0=X, 1..8=A..H) and smooth blend weight [0..1]
+// for a talking entity. Returns -1 when not talking (msLeft <= 0).
+// Uses precomputed .dfls when present, otherwise deterministic fallback from S_VoiceRung.
+int S_VoiceViseme( int entityNum, int msLeft, float *outWeight )
+{
+	if ( outWeight )
+		*outWeight = 0.0f;
+	if ( msLeft <= 0 || entityNum < 0 || entityNum >= MAX_GENTITIES )
+		return -1;
+
+	const sfxHandle_t h = s_entityVoiceSfx[entityNum];
+	if ( h > 0 && h < s_numSfx )
+	{
+		sfx_t *sfx = &s_knownSfx[h];
+		const int len = S_VoiceLengthMs( sfx );
+		const int elapsedMs = ( len > 0 ) ? std::max( 0, len - msLeft ) : 0;
+		if ( const df3::dfls::Track *track = S_VoiceLipsyncTrack( sfx ) )
+		{
+			const df3::dfls::Sample sample = df3::dfls::SampleViseme( *track, (float)elapsedMs * 0.001f );
+			if ( outWeight )
+				*outWeight = sample.weight;
+			return (int)sample.viseme;
+		}
+		const int rung = S_VoiceRung( entityNum, msLeft );
+		const df3::dfls::Sample fb = df3::dfls::FallbackFromRung( rung, entityNum, elapsedMs );
+		if ( outWeight )
+			*outWeight = fb.weight;
+		return (int)fb.viseme;
+	}
+
+	const df3::dfls::Sample fb = df3::dfls::FallbackFromRung( 1, entityNum, 0 );
+	if ( outWeight )
+		*outWeight = fb.weight;
+	return (int)fb.viseme;
 }
 
 // =======================================================================
@@ -2029,6 +2106,12 @@ static int SND_FreeSFXMem( sfx_t *sfx )
 		sfx->pVoiceEnvelope      = nullptr;
 		sfx->iVoiceEnvelopeBins  = 0;
 	}
+	if ( sfx->pVoiceLipsync )
+	{
+		delete static_cast<df3::dfls::Track *>( sfx->pVoiceLipsync );
+		sfx->pVoiceLipsync      = nullptr;
+	}
+	sfx->iVoiceLipsyncState = 0;
 
 	sfx->bInMemory = false;
 	return iBytesFreed;

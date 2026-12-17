@@ -225,6 +225,8 @@ set(EngineLibraries ${EngineLibraries} Threads::Threads)
 		"${SrcDir}/asset/dfw.cpp"
 		"${SrcDir}/asset/dfl.h"
 		"${SrcDir}/asset/dfl.cpp"
+		"${SrcDir}/asset/dfls.h"
+		"${SrcDir}/asset/dfls.cpp"
 		"${SrcDir}/asset/dfm.h"
 		"${SrcDir}/asset/dfm.cpp"
 		"${SrcDir}/asset/dfo.h"
