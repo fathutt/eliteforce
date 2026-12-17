@@ -343,7 +343,7 @@ int RunClip(int argc, char** argv)
 		std::vector<uint8_t> bytes;
 		if (!dfo_df3::Write(cc.dfo, cc.ext, bytes, err) || !WriteFileBytes(dst, bytes, err))
 		{
-			std::fprintf(stderr, "df3convert clip: write failed on %s: %s\n", dst.c_str(), err.c_str());
+			std::fprintf(stderr, "df3convert clip: write failed on %s: %s\n", dst.string().c_str(), err.c_str());
 			return 1;
 		}
 	}
@@ -460,7 +460,7 @@ int RunModelsBatch(int argc, char** argv)
 		}
 		if (!readOk)
 		{
-			std::fprintf(stderr, "FAIL model %s: %s\n", rel.c_str(), err.c_str());
+			std::fprintf(stderr, "FAIL model %s: %s\n", rel.string().c_str(), err.c_str());
 			++failed;
 			continue;
 		}
@@ -477,7 +477,7 @@ int RunModelsBatch(int argc, char** argv)
 		std::vector<std::string> notes;
 		if (!df3convert::CompileModelGlbs(glbs, dfo, ext, embedded, notes, err))
 		{
-			std::fprintf(stderr, "FAIL model %s: %s\n", rel.c_str(), err.c_str());
+			std::fprintf(stderr, "FAIL model %s: %s\n", rel.string().c_str(), err.c_str());
 			++failed;
 			continue;
 		}
@@ -486,7 +486,7 @@ int RunModelsBatch(int argc, char** argv)
 		std::vector<uint8_t> bytes;
 		if (!dfo_df3::Write(dfo, ext, bytes, err) || !WriteFileBytes(dst, bytes, err))
 		{
-			std::fprintf(stderr, "FAIL write %s: %s\n", dst.c_str(), err.c_str());
+			std::fprintf(stderr, "FAIL write %s: %s\n", dst.string().c_str(), err.c_str());
 			++failed;
 			continue;
 		}
@@ -500,7 +500,7 @@ int RunModelsBatch(int argc, char** argv)
 			std::vector<uint8_t> cb;
 			if (!dfo_df3::Write(cc.dfo, cc.ext, cb, err) || !WriteFileBytes(cp, cb, err))
 			{
-				std::fprintf(stderr, "FAIL write embedded clip %s: %s\n", cp.c_str(), err.c_str());
+				std::fprintf(stderr, "FAIL write embedded clip %s: %s\n", cp.string().c_str(), err.c_str());
 				embOk = false;
 				break;
 			}
@@ -522,7 +522,7 @@ int RunModelsBatch(int argc, char** argv)
 		std::string err;
 		if (!ReadFileBytes(src, glb, err))
 		{
-			std::fprintf(stderr, "FAIL clip %s: %s\n", rel.c_str(), err.c_str());
+			std::fprintf(stderr, "FAIL clip %s: %s\n", rel.string().c_str(), err.c_str());
 			++failed;
 			continue;
 		}

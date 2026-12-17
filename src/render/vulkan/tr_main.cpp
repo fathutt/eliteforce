@@ -28,6 +28,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "tr_dfw.h"
 #include "../../core/profile.h"
 #include "tr_dfo.h"
+#include "vk_frame_guards.h"
 
 trGlobals_t		tr;
 
@@ -1446,9 +1447,17 @@ void R_AddDrawSurf( surfaceType_t *surface, int entityNum, shader_t *shader,
 		return;
 	}
 
-	// instead of checking for overflow, we just mask the index
-	// so it wraps around
-	index = tr.refdef.numDrawSurfs & DRAWSURF_MASK;
+	// Loud cap at MAX_DRAWSURFS instead of masking/wrapping over earlier surfaces (FND-82).
+	if ( tr.refdef.numDrawSurfs >= MAX_DRAWSURFS ) {
+		static int s_lastOverflowFrame = -1;
+		if ( s_lastOverflowFrame != tr.frameCount ) {
+			s_lastOverflowFrame = tr.frameCount;
+			CL_RefPrintf( PRINT_WARNING, "R_AddDrawSurf: MAX_DRAWSURFS (%d) exceeded, dropping excess surfaces\n", MAX_DRAWSURFS );
+		}
+		return;
+	}
+
+	index = tr.refdef.numDrawSurfs;
 	surf = tr.refdef.drawSurfs + index;
 	surf->surface = surface;
 
@@ -1796,13 +1805,9 @@ void R_RenderView( const viewParms_t *parms ) {
 
 	R_GenerateDrawSurfs( &tr.viewParms, &tr.refdef );
 
-	// if we overflowed MAX_DRAWSURFS, the drawsurfs
-	// wrapped around in the buffer and we will be missing
-	// the first surfaces, not the last ones
 	numDrawSurfs = tr.refdef.numDrawSurfs;
-	if ( numDrawSurfs > MAX_DRAWSURFS ) {
-		numDrawSurfs = MAX_DRAWSURFS;
+	int drawSurfCount = 0;
+	if ( df3::vk_clamp_drawsurf_range( firstDrawSurf, numDrawSurfs, MAX_DRAWSURFS, drawSurfCount ) ) {
+		R_SortDrawSurfs( tr.refdef.drawSurfs + firstDrawSurf, drawSurfCount );
 	}
-
-	R_SortDrawSurfs( tr.refdef.drawSurfs + firstDrawSurf, numDrawSurfs - firstDrawSurf );
 }

@@ -135,6 +135,16 @@ void TestMsaaDiscardModePreservedInPsoKey()
 	EXPECT( df3::vk_pipe::PackPsoKey( transNoDepth, 0, false ) == df3::vk_pipe::PackPsoKey( transWithDepth, 0, false ) );
 }
 
+void TestWorldPipelineFlushWatermark()
+{
+	// MAX_VK_PIPELINES = 2304 -> 75% watermark = 1728 (FND-76).
+	EXPECT( df3::vk_pipe::ShouldFlushWorldPipelines( 0, 2304, false ) );
+	EXPECT( !df3::vk_pipe::ShouldFlushWorldPipelines( 0, 2304, true ) );
+	EXPECT( !df3::vk_pipe::ShouldFlushWorldPipelines( 1727, 2304, true ) );
+	EXPECT( df3::vk_pipe::ShouldFlushWorldPipelines( 1728, 2304, true ) );
+	EXPECT( df3::vk_pipe::ShouldFlushWorldPipelines( 2304, 2304, true ) );
+}
+
 } // namespace
 
 int main()
@@ -142,6 +152,7 @@ int main()
 	TestLogicalKeyDistinguishesAllFields();
 	TestPsoKeyMergesDynamicStates();
 	TestMsaaDiscardModePreservedInPsoKey();
+	TestWorldPipelineFlushWatermark();
 
 	if ( g_failures != 0 )
 	{

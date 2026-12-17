@@ -1,10 +1,11 @@
 ---
 id: "BEN-33"
 title: "Проверить mid-frame загрузку/ресайз *scratch0 в Vulkan-validation полосе"
-status: pending
+status: completed
 effort: s
 tags: ["ben", "стенд"]
 phase: "m03-fnd-ci"
+completed_at: 2026-12-17
 ---
 
 ## Задача
@@ -20,3 +21,4 @@ phase: "m03-fnd-ci"
 - ПЕРЕФОРМУЛИРОВАНА 24.09 по ревью 23.09, прежняя формулировка: «Стенд ни разу не меняет изображение внутри кадра»
 - ФАЙЛ 24.09 по ревью 23.09: было «tools/verify/smoke_headless.sh»
 - 08.12 (СЛОВО ВЛАДЕЛЬЦА 08.12 (ревью M-задач): «перецеливаем»): сжато до S, обновлены пути, без ретейл-ROQ полосы.
+- 17.12: Added r_testCinematicUpload mid-frame *scratch0 64x64->64x64->128x128 upload+draw+resize test in RB_SwapBuffers and wired it into Vulkan-validation base smoke/smokejo lanes.

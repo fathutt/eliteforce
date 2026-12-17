@@ -531,7 +531,9 @@ void S_Init( void )
 			info.efxAvailable ? "EFX reverb" : "EFX dry fallback" );
 
 		s_soundStarted = 1;
-		s_soundMuted   = qtrue;
+		// Do not mute on init: boot cinematics stream S_RawSamples before the
+		// first map calls S_BeginRegistration (BEN-105).
+		s_soundMuted   = qfalse;
 		s_lastUpdateUs = Sys_Microseconds();
 		memset( s_slotMasterScale, 0, sizeof( s_slotMasterScale ) );
 		S_StopAllSounds();
@@ -1235,7 +1237,9 @@ static void S_ByteSwapRawSamples( int samples, int width, int channels, const by
 void S_RawSamples( int samples, int rate, int width, int channels, const byte *data,
 	float volume, qboolean /*bFirstOrOnlyUpdateThisFrame*/ )
 {
-	if ( !s_soundStarted || s_soundMuted )
+	// Raw PCM streams (boot / cutscene cinematics) do not depend on registered
+	// s_knownSfx[] handles, so S_DisableSounds (s_soundMuted) must not silence them (BEN-105).
+	if ( !s_soundStarted )
 		return;
 	if ( samples <= 0 || rate <= 0 || !data
 		|| ( width != 1 && width != 2 ) || ( channels != 1 && channels != 2 ) )
@@ -1328,8 +1332,15 @@ static const char *S_Music_GetRequestedState( void );
 
 void S_Update( void )
 {
-	if ( !s_soundStarted || s_soundMuted )
+	if ( !s_soundStarted )
 		return;
+	if ( s_soundMuted )
+	{
+		// Keep pumping OpenAL so raw cinematic buffers reclaim even while SFX
+		// registration is muted between maps (BEN-105).
+		df3::al::Update( 0.0f );
+		return;
+	}
 
 	const int64_t nowUs = Sys_Microseconds();
 	float dtSec = ( s_lastUpdateUs > 0 && nowUs > s_lastUpdateUs )

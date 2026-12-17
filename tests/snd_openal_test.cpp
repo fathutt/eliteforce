@@ -260,6 +260,61 @@ void TestNullPoolAndStreaming()
 	df3::al::DeleteBuffer( dryBuf );
 	CHECK( df3::al::GetStats().alErrors == 0, "dry fallback alErrors=%d", df3::al::GetStats().alErrors );
 	df3::al::Shutdown();
+
+	// BEN-105: comprehensive raw PCM stream tests (formats, rates, invalid args, overflow cap, pause/resume).
+	{
+		SetEnvVar( "ALSOFT_DRIVERS", "null" );
+		df3::al::InitConfig rawCfg;
+		rawCfg.sampleRateHz   = 48000;
+		rawCfg.maxPoolSources = 4;
+		CHECK( df3::al::Init( rawCfg ), "Init (raw stream test) failed" );
+
+		// Reject invalid arguments cleanly without AL errors.
+		uint8_t dummy[16] = {};
+		CHECK( !df3::al::PushRawSamples( nullptr, 64, 22050, 2, 1, 1.0f ), "null data rejected" );
+		CHECK( !df3::al::PushRawSamples( dummy, 0, 22050, 2, 1, 1.0f ), "zero frames rejected" );
+		CHECK( !df3::al::PushRawSamples( dummy, -4, 22050, 2, 1, 1.0f ), "neg frames rejected" );
+		CHECK( !df3::al::PushRawSamples( dummy, 64, 0, 2, 1, 1.0f ), "zero rate rejected" );
+		CHECK( !df3::al::PushRawSamples( dummy, 64, 22050, 3, 1, 1.0f ), "bad width rejected" );
+		CHECK( !df3::al::PushRawSamples( dummy, 64, 22050, 2, 3, 1.0f ), "bad channels rejected" );
+		CHECK( df3::al::GetStats().rawQueued == 0, "invalid pushes left rawQueued=%d", df3::al::GetStats().rawQueued );
+
+		// Exercise all 4 PCM formats across 11025 / 22050 / 44100 / 48000 Hz.
+		const int rates[4] = { 11025, 22050, 44100, 48000 };
+		const int widths[4] = { 1, 2, 1, 2 };
+		const int chans[4] = { 1, 1, 2, 2 };
+		for ( int k = 0; k < 4; ++k )
+		{
+			std::vector<uint8_t> buf( (size_t)( 512 * widths[k] * chans[k] ), 0x80 );
+			CHECK( df3::al::PushRawSamples( buf.data(), 512, rates[k], widths[k], chans[k], 0.8f ),
+				"PushRawSamples fmt %d (%dHz w=%d ch=%d) failed", k, rates[k], widths[k], chans[k] );
+		}
+		CHECK( df3::al::GetStats().rawQueued == 4, "expected rawQueued==4, got %d", df3::al::GetStats().rawQueued );
+		df3::al::SetActive( false );
+		df3::al::Update( 0.016f );
+		df3::al::SetActive( true );
+		df3::al::Update( 0.016f );
+		df3::al::ResetRawStream();
+
+		// Overflow cap: kMaxRawBuffers is 128; pushing 150 long chunks hits cap cleanly without AL errors.
+		std::vector<int16_t> chunk( 4096 * 2, 1000 );
+		int accepted = 0;
+		int rejected = 0;
+		for ( int i = 0; i < 150; ++i )
+		{
+			if ( df3::al::PushRawSamples( chunk.data(), 4096, 22050, 2, 2, 1.0f ) )
+				++accepted;
+			else
+				++rejected;
+		}
+		CHECK( accepted > 0 && accepted <= 128, "raw cap accepted=%d expected 1..128", accepted );
+		CHECK( rejected >= 22, "expected raw overflow rejections >= 22, got %d", rejected );
+
+		df3::al::ResetRawStream();
+		CHECK( df3::al::PushRawSamples( chunk.data(), 1024, 48000, 2, 2, 1.0f ), "push after reset failed" );
+		CHECK( df3::al::GetStats().alErrors == 0, "raw stream alErrors=%d", df3::al::GetStats().alErrors );
+		df3::al::Shutdown();
+	}
 }
 
 struct WavRms
@@ -519,6 +574,54 @@ void TestWaveEfxTail( const std::string &workDir, bool enableEfx )
 	std::remove( confPath.c_str() );
 }
 
+void TestWaveRawStream( const std::string &workDir )
+{
+	const std::string confPath = workDir + "/alsoft_raw.conf";
+	const std::string wavRaw   = workDir + "/raw_cinematic.wav";
+	WriteWaveConf( confPath, wavRaw );
+	SetEnvVar( "ALSOFT_CONF", confPath.c_str() );
+	SetEnvVar( "ALSOFT_DRIVERS", "wave" );
+
+	df3::al::InitConfig cfg;
+	cfg.sampleRateHz   = 48000;
+	cfg.maxPoolSources = 4;
+	CHECK( df3::al::Init( cfg ), "Init (wave raw) failed" );
+
+	// Stereo 16-bit 22050 Hz cinematic-style sine stream: 600 Hz on L, 900 Hz on R.
+	constexpr int kRate = 22050;
+	constexpr int kChunkFrames = 2205; // 100 ms per chunk
+	constexpr double kTwoPi = 6.28318530717958647692;
+	for ( int c = 0; c < 4; ++c )
+	{
+		std::vector<int16_t> pcm( (size_t)( kChunkFrames * 2 ) );
+		for ( int i = 0; i < kChunkFrames; ++i )
+		{
+			const int n = c * kChunkFrames + i;
+			pcm[i * 2]     = (int16_t)std::llround( 22000.0 * std::sin( kTwoPi * 600.0 * n / kRate ) );
+			pcm[i * 2 + 1] = (int16_t)std::llround( 22000.0 * std::sin( kTwoPi * 900.0 * n / kRate ) );
+		}
+		CHECK( df3::al::PushRawSamples( pcm.data(), kChunkFrames, kRate, 2, 2, 1.0f ),
+			"wave PushRawSamples chunk %d failed", c );
+	}
+
+	for ( int i = 0; i < 6; ++i )
+	{
+		std::this_thread::sleep_for( std::chrono::milliseconds( 25 ) );
+		df3::al::Update( 0.025f );
+	}
+	CHECK( df3::al::GetStats().alErrors == 0, "wave raw alErrors=%d", df3::al::GetStats().alErrors );
+	df3::al::ResetRawStream();
+	df3::al::Shutdown();
+
+	const WavRms rms = MeasureStereoWavRms( wavRaw );
+	CHECK( rms.frames > 2000, "raw wav too short: %d frames", rms.frames );
+	CHECK( rms.left > 0.15 && rms.right > 0.15,
+		"expected non-zero stereo raw RMS > 0.15, got L=%.4f R=%.4f", rms.left, rms.right );
+
+	std::remove( wavRaw.c_str() );
+	std::remove( confPath.c_str() );
+}
+
 } // namespace
 
 int main( int argc, char **argv )
@@ -540,6 +643,8 @@ int main( int argc, char **argv )
 		TestWaveEfxTail( dir, true );
 	else if ( mode == "--wave-dry" )
 		TestWaveEfxTail( dir, false );
+	else if ( mode == "--wave-raw" )
+		TestWaveRawStream( dir );
 	else
 	{
 		std::printf( "Unknown mode: %s\n", mode.c_str() );

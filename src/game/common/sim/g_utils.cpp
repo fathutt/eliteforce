@@ -839,37 +839,55 @@ gentity_t *G_Spawn( void )
 	}
 	if ( i == ENTITYNUM_MAX_NORMAL )
 	{
+		struct ClassCount {
+			const char *name;
+			int count;
+		};
+		ClassCount counts[64];
+		int numClasses = 0;
+		int inUseCount = 0;
 
-//#ifndef FINAL_BUILD
-		e = &g_entities[0];
-
-//--------------Use this to dump directly to a file
-		char buff[256];
-		FILE *fp;
-
-		fp = fopen( "c:/nofreeentities.txt", "w" );
-		for ( i = 0 ; i<globals.num_entities ; i++, e++)
+		for ( i = 0; i < globals.num_entities; i++ )
 		{
-			if ( e->classname )
-			{
-				Com_sprintf( buff, "%d: %s\n", i, e->classname );
+			const gentity_t *ent = &g_entities[i];
+			if ( !ent->inuse ) {
+				continue;
 			}
-
-			fputs( buff, fp );
-		}
-		fclose( fp );
-/*
-//---------------Or use this to dump to the console -- beware though, the console will fill quickly and you probably won't see the full list
-		for ( i = 0 ; i<globals.num_entities ; i++, e++)
-		{
-			if ( e->classname )
-			{
-				Com_Printf( "%d: %s\n", i, e->classname );
-
+			inUseCount++;
+			const char *cn = ( ent->classname && ent->classname[0] ) ? ent->classname : "<unnamed>";
+			int found = -1;
+			for ( int c = 0; c < numClasses; c++ ) {
+				if ( strcmp( counts[c].name, cn ) == 0 ) {
+					found = c;
+					break;
+				}
+			}
+			if ( found >= 0 ) {
+				counts[found].count++;
+			} else if ( numClasses < (int)( sizeof( counts ) / sizeof( counts[0] ) ) ) {
+				counts[numClasses].name = cn;
+				counts[numClasses].count = 1;
+				numClasses++;
 			}
 		}
-*/
-//FINAL_BUILD
+
+		// Sort descending so the biggest leaks/spawners appear first.
+		for ( int a = 0; a < numClasses; a++ ) {
+			for ( int b = a + 1; b < numClasses; b++ ) {
+				if ( counts[b].count > counts[a].count ) {
+					ClassCount tmp = counts[a];
+					counts[a] = counts[b];
+					counts[b] = tmp;
+				}
+			}
+		}
+
+		Com_Printf( S_COLOR_RED "G_Spawn: no free entities (num_entities=%d, inuse=%d, max=%d)\n",
+			globals.num_entities, inUseCount, ENTITYNUM_MAX_NORMAL );
+		const int limit = numClasses < 16 ? numClasses : 16;
+		for ( int c = 0; c < limit; c++ ) {
+			Com_Printf( "  %4d x %s\n", counts[c].count, counts[c].name );
+		}
 		G_Error( "G_Spawn: no free entities" );
 	}
 

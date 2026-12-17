@@ -36,7 +36,7 @@ class CMiniHeap;
 
 // Was ri.Printf. The level is printParm_t; the engine routes PRINT_DEVELOPER
 // through the developer cvar and colours PRINT_WARNING.
-void QDECL	CL_RefPrintf( int printLevel, const char *fmt, ... ) __attribute__ ((format (printf, 2, 3)));
+void QDECL	CL_RefPrintf( int printLevel, const char *fmt, ... ) Q_PRINTF_FORMAT( 2, 3 );
 
 // Was ri.Error.
 //
@@ -45,9 +45,9 @@ void QDECL	CL_RefPrintf( int printLevel, const char *fmt, ... ) __attribute__ ((
 // __declspec(noreturn), which is only a declaration specifier and is silently
 // dropped anywhere else. Trailing, MSVC warns C4091 and then fails to parse
 // what follows. Every other declaration in the tree already writes it here.
-void NORETURN QDECL	Com_Error( int errorLevel, const char *fmt, ... ) __attribute__ ((format (printf, 2, 3)));
+void NORETURN QDECL	Com_Error( int errorLevel, const char *fmt, ... ) Q_PRINTF_FORMAT( 2, 3 );
 
-void QDECL	Com_Printf( const char *fmt, ... ) __attribute__ ((format (printf, 1, 2)));
+void QDECL	Com_Printf( const char *fmt, ... ) Q_PRINTF_FORMAT( 1, 2 );
 
 // Was ri.Milliseconds. For profiling only - game time comes from the refdef.
 int			Sys_Milliseconds2( void );

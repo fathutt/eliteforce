@@ -169,4 +169,17 @@ inline Key PackPsoKey( const KeyFields &f, uint32_t renderPassIndex, bool msaaAc
 	return k;
 }
 
+// FND-76: flush cached world pipelines across map loads once table occupancy
+// reaches 75% of MAX_VK_PIPELINES so repeated map transitions never hit ERR_DROP.
+constexpr uint32_t kWorldPipelineFlushThresholdNum = 3u;
+constexpr uint32_t kWorldPipelineFlushThresholdDen = 4u;
+
+inline bool ShouldFlushWorldPipelines( uint32_t pipelinesCount, uint32_t maxPipelines, bool keepPipelines ) noexcept
+{
+	if ( !keepPipelines ) {
+		return true;
+	}
+	return pipelinesCount >= ( maxPipelines * kWorldPipelineFlushThresholdNum ) / kWorldPipelineFlushThresholdDen;
+}
+
 } // namespace df3::vk_pipe

@@ -4623,8 +4623,13 @@ DFSCRIPT
     # not happened.
     INMAP_STEP+=( +give health +wait 20
                   +save df3_save +wait 60
-                  +load df3_save +wait $SETTLE +screenshot_tga df3_loaded
-                  +exec df3_thumb.cfg +wait 40 )
+                  +load df3_save +wait $SETTLE +screenshot_tga df3_loaded )
+    if [ "${DF3_SMOKE_REPLAY_VID_RESTART:-0}" = "1" ]; then
+        # DET-06: exercise a mid-tape vid_restart between saves so replay
+        # proves renderer teardown/re-init does not diverge the simulation.
+        INMAP_STEP+=( +vid_restart +wait 40 +save df3_after_vid +wait 40 )
+    fi
+    INMAP_STEP+=( +exec df3_thumb.cfg +wait 40 )
 
     # AND THE SAME ROUND TRIP AGAIN, on a map that has a script mid-sentence -
     # written the way the round trip above is written, and that is the whole
@@ -4884,6 +4889,10 @@ else
         INMAP_STEP+=( +setviewpos 0 0 -15 0   +wait 90 +screenshot_tga df3_sky_rt +wait 10
                       +setviewpos 0 0 -15 180 +wait 90 +screenshot_tga df3_sky_lf +wait 10
                       +setviewpos 0 0 -15 270 +wait 90 +screenshot_tga df3_sky_ft +wait 10 )
+        if [ "$NULL_GPU" != "1" ]; then
+            # BEN-33: exercise mid-frame *scratch0 upload + resize under Vulkan validation.
+            INMAP_STEP+=( +r_testCinematicUpload +wait 6 )
+        fi
     fi
 
     # The fog and the picmip lanes live here, on the second map, and a lean run
@@ -11199,6 +11208,9 @@ fi
 if [ "$NULL_GPU" != "1" ]; then
     require 'Wrote screenshots/df3_smoke.tga'
     base_block && require 'Wrote screenshots/df3_console.tga'
+    if base_block && [ "${DF3_SMOKE_SAVELOAD:-0}" != "1" ] && [ -z "${DF3_SMOKE_CDPATH:-}" ]; then
+        require 'scratch0_test: 64x64 -> 64x64 -> 128x128 ok'
+    fi
 fi
 
 # The console as a document. See the note beside CONSOLE_STEP.
@@ -11423,7 +11435,12 @@ if [ "${DF3_SMOKE_DEBUGVIEWS:-0}" = "1" ]; then
     require 'debugview: 22 view(s) besides off'
 
     DV_SHOTS=()
+    dv_idx=0
     for view in $DF3_DEBUG_VIEWS; do
+        dv_idx=$((dv_idx + 1))
+        # DBG-01: prove this exact mode index reached a real PER_PIXEL_LIGHTING
+        # PBR draw with renderMode == dv_idx in Vulkan push constants.
+        require "debugview_state: mode=$dv_idx name=$view pushed=$dv_idx pbr_draws="
         DV_SHOT="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_dv_$view.tga"
         if [ -f "$DV_SHOT" ]; then
             DV_SHOTS+=( "$DV_SHOT" )
@@ -11437,9 +11454,6 @@ if [ "${DF3_SMOKE_DEBUGVIEWS:-0}" = "1" ]; then
 
     if [ "${#DV_SHOTS[@]}" -ne 22 ]; then
         report "wanted 22 debug view screenshots, got ${#DV_SHOTS[@]}"
-    else
-        echo "  how the debug views group today, for DBG-01:"
-        python3 "$HERE/tga_distinct.py" "${DV_SHOTS[@]}" || true
     fi
 fi
 

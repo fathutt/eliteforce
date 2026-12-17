@@ -102,6 +102,7 @@ static_assert( VK_HEADER_VERSION <= VOLK_HEADER_VERSION,
 VK_DEFINE_HANDLE(VmaAllocator)
 VK_DEFINE_HANDLE(VmaAllocation)
 #include "vk_retire_queue.h"
+#include "vk_desc_pool_chain.h"
 
 typedef enum {
 	VK_BUFFER_MEMORY_DEVICE,      // GPU only
@@ -836,6 +837,7 @@ typedef struct vk_tess_s {
 	VkSemaphore			image_acquired;
 	uint32_t			swapchain_image_index;
 	qboolean			swapchain_image_acquired;
+	qboolean			swapchain_image_inited_this_frame;
 	// The timeline value this slot's last submission signals; vk_begin_frame
 	// waits for it before the buffer is recorded again (RG-07 - this was a fence).
 	uint64_t			submitted;
@@ -1402,6 +1404,9 @@ typedef struct {
 	uint32_t			fx_ssbo_capacity;
 
 	VkDescriptorPool		descriptor_pool;
+	VkDescriptorPool		image_descriptor_pools[df3::kVkMaxImageDescPools];
+	uint32_t				image_descriptor_pool_count;
+	uint32_t				image_descriptor_pool_active;
 	VkDescriptorSetLayout	set_layout_sampler;		// combined image sampler
 #ifdef USE_VK_PBR
 	// One set for all five physically-based textures, pushed rather than
@@ -2183,6 +2188,10 @@ void		vk_set_object_name( uint64_t obj, const char *objName, VkDebugReportObject
 #define		VK_SET_OBJECT_NAME( obj, objName, objType) vk_set_object_name( (uint64_t)( obj ), ( objName ), ( objType ) );
 
 void		vk_check_result( VkResult result, const char *call, const char *file, int line );
+void		vk_alloc_image_descriptor_set( VkDescriptorSet *outSet, VkDescriptorPool *outPool );
+void		vk_free_image_descriptor_set( VkDescriptorPool pool, VkDescriptorSet *set );
+void		vk_reset_image_descriptor_pools( void );
+void		vk_destroy_image_descriptor_pools( void );
 
 #define VK_CHECK( function_call ) do { \
 	const VkResult vk_check_res_ = ( function_call ); \

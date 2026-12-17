@@ -24,6 +24,7 @@ Foundation.
 
 #include "client/client.h"
 #include "cl_rml.h"
+#include "rml_geom_guard.h"
 
 #ifdef DF3_RMLUI
 
@@ -44,6 +45,16 @@ public:
 	Rml::CompiledGeometryHandle CompileGeometry( Rml::Span<const Rml::Vertex> vertices,
 		Rml::Span<const int> indices ) override
 	{
+		// Sixteen bits, because that is what the renderer's index buffer holds
+		// and a document that needed more than sixty-five thousand vertices in
+		// ONE mesh would have to be split by RmlUi anyway. Reject out-of-range
+		// meshes loudly instead of silently wrapping indices to 16 bits.
+		if ( !df3::rml_validate_geometry( vertices.size(), indices.data(), indices.size() ) ) {
+			Com_Printf( S_COLOR_YELLOW "RmlUi: CompileGeometry rejected mesh (verts=%zu, indices=%zu, maxVerts=%zu)\n",
+				vertices.size(), indices.size(), df3::kRmlMaxVertices16 );
+			return 0;
+		}
+
 		Df3RmlGeometry *geom = new Df3RmlGeometry;
 
 		geom->verts.resize( vertices.size() );
@@ -69,9 +80,6 @@ public:
 			out.colour[3] = v.colour.alpha;
 		}
 
-		// Sixteen bits, because that is what the renderer's index buffer holds
-		// and a document that needed more than sixty-five thousand vertices in
-		// ONE mesh would have to be split by RmlUi anyway.
 		geom->indexes.resize( indices.size() );
 		for ( size_t i = 0; i < indices.size(); i++ ) {
 			geom->indexes[i] = (unsigned short)indices[i];

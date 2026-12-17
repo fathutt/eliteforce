@@ -25,6 +25,7 @@ Foundation.
 // is offered, and mismatches drop the file silently and start clean.
 
 #include "tr_local.h"
+#include "vk_frame_guards.h"
 
 #include <cstdint>
 #include <cstdio>
@@ -183,13 +184,11 @@ void vk_save_pipeline_cache(void)
     size_t written = size;
     if (vkGetPipelineCacheData(vk.device, vk.pipelineCache, &written, data) == VK_SUCCESS && written > 0) {
         const std::string cachePath = pipelineCachePath();
+        bool saved = false;
         if (!cachePath.empty()) {
-            std::error_code ec;
-            std::filesystem::create_directories(std::filesystem::path(cachePath).parent_path(), ec);
-            std::FILE* f = std::fopen(cachePath.c_str(), "wb");
-            if (f) {
-                std::fwrite(data, 1, written, f);
-                std::fclose(f);
+            saved = df3::vk_write_file_atomic(cachePath, data, written);
+            if (!saved) {
+                CL_RefPrintf(PRINT_WARNING, "Vulkan: failed to write pipeline cache '%s'\n", cachePath.c_str());
             }
         }
 
@@ -197,11 +196,13 @@ void vk_save_pipeline_cache(void)
         // is only its own header is what a driver with no pipeline caching
         // hands back, and "saved pipeline cache (0 KiB)" reads like a bug in
         // the writer rather than the fact that there was nothing to write.
-        if (isHeaderOnly(written)) {
-            CL_RefPrintf(PRINT_ALL, "Vulkan: this driver stored nothing in the pipeline "
-                "cache (%u byte(s), a header and no entries)\n", static_cast<unsigned>(written));
-        } else {
-            CL_RefPrintf(PRINT_ALL, "Vulkan: saved pipeline cache (%u KiB)\n", static_cast<unsigned>(written / 1024));
+        if (saved) {
+            if (isHeaderOnly(written)) {
+                CL_RefPrintf(PRINT_ALL, "Vulkan: this driver stored nothing in the pipeline "
+                    "cache (%u byte(s), a header and no entries)\n", static_cast<unsigned>(written));
+            } else {
+                CL_RefPrintf(PRINT_ALL, "Vulkan: saved pipeline cache (%u KiB)\n", static_cast<unsigned>(written / 1024));
+            }
         }
     }
 

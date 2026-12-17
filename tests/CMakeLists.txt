@@ -258,6 +258,8 @@ add_test(NAME snd_openal_wave_efx_test
 	COMMAND snd_openal_test "--wave-efx" "${CMAKE_CURRENT_BINARY_DIR}")
 add_test(NAME snd_openal_wave_dry_test
 	COMMAND snd_openal_test "--wave-dry" "${CMAKE_CURRENT_BINARY_DIR}")
+add_test(NAME snd_openal_wave_raw_test
+	COMMAND snd_openal_test "--wave-raw" "${CMAKE_CURRENT_BINARY_DIR}")
 if(WIN32)
 	add_custom_command(TARGET snd_openal_test POST_BUILD
 		COMMAND ${CMAKE_COMMAND} -E copy_if_different
@@ -289,7 +291,26 @@ df3_add_cxx_test(decode_sink_test      ASAN CXX_STD 17 SOURCES decode_sink_test.
 df3_add_cxx_test(saved_game_chunk_test ASAN CXX_STD 17 SOURCES saved_game_chunk_test.cpp)
 df3_add_cxx_test(save_cstring_test     ASAN CXX_STD 17 SOURCES save_cstring_test.cpp)
 df3_add_cxx_test(cg_select_bounds_test ASAN CXX_STD 17 SOURCES cg_select_bounds_test.cpp)
-df3_add_cxx_test(rml_text_test         ASAN CXX_STD 17 SOURCES rml_text_test.cpp)
+set(_rml_text_libs "")
+set(_rml_text_defs "")
+if(BuildRmlUi AND TARGET RmlUi::Core)
+	list(APPEND _rml_text_libs RmlUi::Core)
+	list(APPEND _rml_text_defs DF3_RMLUI RMLUI_STATIC_LIB)
+endif()
+df3_add_cxx_test(rml_text_test         ASAN CXX_STD 17
+	SOURCES rml_text_test.cpp
+	DEFINES ${_rml_text_defs}
+	LIBS ${_rml_text_libs}
+)
+df3_add_cxx_test(g_spawn_timer_test    ASAN CXX_STD 20
+	SOURCES g_spawn_timer_test.cpp
+	INCLUDES "${CMAKE_SOURCE_DIR}/src/game/common"
+)
+df3_add_cxx_test(vk_desc_pool_chain_test ASAN CXX_STD 20
+	SOURCES vk_desc_pool_chain_test.cpp
+	INCLUDES "${CMAKE_SOURCE_DIR}/src"
+	ARGS "${CMAKE_CURRENT_BINARY_DIR}/vk_desc_pool_chain_tmp"
+)
 df3_add_cxx_test(save_ptrs_test        ASAN CXX_STD 17 SOURCES save_ptrs_test.cpp)
 df3_add_cxx_test(save_rename_test      ASAN CXX_STD 17 SOURCES save_rename_test.cpp)
 df3_add_cxx_test(terminate_handler_test ASAN CXX_STD 17 SOURCES terminate_handler_test.cpp)

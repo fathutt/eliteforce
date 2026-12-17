@@ -52,6 +52,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // overload it does not call, which costs nothing.
 #include "sim/g_local.h"
 #include "sim/g_functions.h"
+#include "sim/g_timer_reclaim.h"
 #include "core/rufl/hstring.h"
 #include "core/saved_game_helper.h"
 
@@ -312,6 +313,16 @@ void TIMER_Load( void )
 }
 
 
+static int TIMER_ReclaimExpired( void )
+{
+	return G_TimerReclaimPool(
+		g_timers,
+		MAX_GENTITIES,
+		g_timerFreeList,
+		level.time,
+		[]( int idx ) { return g_entities[idx].inuse != qfalse; } );
+}
+
 static gtimer_t *TIMER_GetNew(int num, const char *identifier)
 {
 	assert(num < ENTITYNUM_MAX_NORMAL);//don't want timers on NONE or the WORLD
@@ -330,9 +341,18 @@ static gtimer_t *TIMER_GetNew(int num, const char *identifier)
 
 	// No existing timer with this name was found, so grab one from the free list
 	if (!g_timerFreeList)
-	{//oh no, none free!
-		assert(g_timerFreeList);
-		return NULL;
+	{
+		const int reclaimed = TIMER_ReclaimExpired();
+		if ( reclaimed > 0 )
+		{
+			gi.Printf( S_COLOR_YELLOW "TIMER_GetNew: pool (%d) full, reclaimed %d stale/expired timers\n",
+				MAX_GTIMERS, reclaimed );
+		}
+		if (!g_timerFreeList)
+		{
+			G_Error( "TIMER_GetNew: timer pool (%d) exhausted after reclaim (ent %d, id '%s')",
+				MAX_GTIMERS, num, identifier ? identifier : "" );
+		}
 	}
 
 	p = g_timerFreeList;

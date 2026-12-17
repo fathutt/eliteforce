@@ -100,6 +100,8 @@ else()
     # so silencing it on GCC only meant Windows found it first, every time, on
     # CI. Same rule on both compilers or the two do not agree on what compiles.
     add_compile_options(-Werror=write-strings)
+    # CI-24: format-string mismatches are UB; enforce across Linux GCC and MinGW.
+    add_compile_options(-Werror=format)
     if(DF3_WARNINGS_AS_ERRORS)
         add_compile_options(-Werror)
     endif()

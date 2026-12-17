@@ -56,7 +56,9 @@ exec "$@"
 CAP
 
 echo "=== the recording, with journal 1"
+REPLAY_VID_RESTART="${DF3_REPLAY_VID_RESTART:-${DF3_REPLAY_SAVELOAD:-1}}"
 DF3_SMOKE_SAVELOAD="${DF3_REPLAY_SAVELOAD:-1}" DF3_SMOKE_KEEP_RUN=1 \
+DF3_SMOKE_REPLAY_VID_RESTART="$REPLAY_VID_RESTART" \
 DF3_SMOKE_SET="journal=1 sv_compress_saved_games=0 ${DF3_SMOKE_SET:-}" \
 DF3_SMOKE_WRAP="bash $WORK/capture.sh" \
     bash "$HERE/smoke_headless.sh" "$BUILD" | tee "$WORK/record.log" || {
@@ -144,6 +146,17 @@ if [ "$MODE" = 2 ]; then
         exit 1
     }
     echo "world CRC samples: recorded=${REC_CRCS} verified=${REP_CRCS}"
+fi
+
+# DET-06: verify mid-tape vid_restart actually tore down and re-initialized
+# the renderer in both recording and playback, and produced the post-restart save.
+if [ "$REPLAY_VID_RESTART" = "1" ]; then
+    REC_RINITS="$(grep -c -- '----- R_Init -----' "$RUN/run.log" || true)"
+    REP_RINITS="$(grep -c -- '----- R_Init -----' "$RUN/replay.log" || true)"
+    [ "${REC_RINITS:-0}" -ge 2 ] || { echo "FAIL: recording logged only ${REC_RINITS:-0} R_Init(s) (expected >= 2 for mid-tape vid_restart)"; exit 1; }
+    [ "${REP_RINITS:-0}" -ge 2 ] || { echo "FAIL: playback logged only ${REP_RINITS:-0} R_Init(s) (expected >= 2 for mid-tape vid_restart)"; exit 1; }
+    [ -f "$RUN/recorded/df3_after_vid.sav" ] || { echo "FAIL: recording did not write df3_after_vid.sav after vid_restart"; exit 1; }
+    echo "mid-tape vid_restart R_Init count: recorded=${REC_RINITS} playback=${REP_RINITS}"
 fi
 
 fail=0

@@ -2214,10 +2214,8 @@ static void vk_destroy_retired_entry( vk_retired_image_t *entry )
 {
 	vk_destroy_image_resources( &entry->image, &entry->view, &entry->allocation );
 	if ( entry->descriptor_set != VK_NULL_HANDLE ) {
-		if ( vk.device != VK_NULL_HANDLE && vk.descriptor_pool != VK_NULL_HANDLE ) {
-			VK_CHECK( vkFreeDescriptorSets( vk.device, vk.descriptor_pool, 1, &entry->descriptor_set ) );
-		}
-		entry->descriptor_set = VK_NULL_HANDLE;
+		vk_free_image_descriptor_set( entry->descriptor_pool, &entry->descriptor_set );
+		entry->descriptor_pool = VK_NULL_HANDLE;
 	}
 }
 
@@ -2243,7 +2241,7 @@ static void vk_retire_image( image_t *image )
 		vk_release_retired_images_all();
 		{
 			vk_retired_image_t immediate = {
-				image->handle, image->view, image->allocation, image->descriptor_set, 0
+				image->handle, image->view, image->allocation, image->descriptor_set, 0, image->descriptor_pool
 			};
 			vk_destroy_retired_entry( &immediate );
 		}
@@ -2251,6 +2249,7 @@ static void vk_retire_image( image_t *image )
 		image->view = VK_NULL_HANDLE;
 		image->allocation = VK_NULL_HANDLE;
 		image->descriptor_set = VK_NULL_HANDLE;
+		image->descriptor_pool = VK_NULL_HANDLE;
 		return;
 	}
 
@@ -2265,13 +2264,14 @@ static void vk_retire_image( image_t *image )
 	if ( target == 0 ) {
 		// Nothing has ever been submitted on this device yet: safe to free now.
 		vk_retired_image_t immediate = {
-			image->handle, image->view, image->allocation, image->descriptor_set, 0
+			image->handle, image->view, image->allocation, image->descriptor_set, 0, image->descriptor_pool
 		};
 		vk_destroy_retired_entry( &immediate );
 		image->handle = VK_NULL_HANDLE;
 		image->view = VK_NULL_HANDLE;
 		image->allocation = VK_NULL_HANDLE;
 		image->descriptor_set = VK_NULL_HANDLE;
+		image->descriptor_pool = VK_NULL_HANDLE;
 		return;
 	}
 
@@ -2284,11 +2284,13 @@ static void vk_retire_image( image_t *image )
 	slot->allocation = image->allocation;
 	slot->descriptor_set = image->descriptor_set;
 	slot->timeline_value = target;
+	slot->descriptor_pool = image->descriptor_pool;
 
 	image->handle = VK_NULL_HANDLE;
 	image->view = VK_NULL_HANDLE;
 	image->allocation = VK_NULL_HANDLE;
 	image->descriptor_set = VK_NULL_HANDLE;
+	image->descriptor_pool = VK_NULL_HANDLE;
 }
 
 void vk_stamp_retired_images( uint64_t value )
@@ -2430,17 +2432,10 @@ void vk_create_image( image_t *image, int width, int height, int mip_levels ) {
 	if ( !vk.active ) // splash screen does not require a descriptorset
 		return;
 
-	// create associated descriptor set
+	// create associated descriptor set from the growable image pool chain (FND-77)
 	if ( image->descriptor_set == VK_NULL_HANDLE )
 	{
-		VkDescriptorSetAllocateInfo desc;
-
-		desc.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
-		desc.pNext = NULL;
-		desc.descriptorPool = vk.descriptor_pool;
-		desc.descriptorSetCount = 1;
-		desc.pSetLayouts = &vk.set_layout_sampler;
-		VK_CHECK( vkAllocateDescriptorSets( vk.device, &desc, &image->descriptor_set ) );
+		vk_alloc_image_descriptor_set( &image->descriptor_set, &image->descriptor_pool );
 	}
 
 	vk_update_descriptor_set( image, mip_levels > 1 ? qtrue : qfalse );
@@ -2632,6 +2627,7 @@ void R_DropGeneratedImages( void )
 			// Kept. The descriptor set is about to be invalidated with the
 			// whole pool, so it is forgotten rather than left dangling.
 			img->descriptor_set = VK_NULL_HANDLE;
+			img->descriptor_pool = VK_NULL_HANDLE;
 			tr_imagesKept++;
 			continue;
 		}
@@ -2721,7 +2717,6 @@ void R_RestoreKeptImages( void )
 
 	for ( i = 0; i < (int)tr.images.count; i++ ) {
 		image_t	*img = tr.images.items[i];
-		VkDescriptorSetAllocateInfo	desc;
 
 		if ( img == NULL || img->handle == VK_NULL_HANDLE ) {
 			continue;
@@ -2731,12 +2726,7 @@ void R_RestoreKeptImages( void )
 			continue;
 		}
 
-		desc.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
-		desc.pNext = NULL;
-		desc.descriptorPool = vk.descriptor_pool;
-		desc.descriptorSetCount = 1;
-		desc.pSetLayouts = &vk.set_layout_sampler;
-		VK_CHECK( vkAllocateDescriptorSets( vk.device, &desc, &img->descriptor_set ) );
+		vk_alloc_image_descriptor_set( &img->descriptor_set, &img->descriptor_pool );
 
 		vk_update_descriptor_set( img, ( img->flags & IMGFLAG_MIPMAP ) ? qtrue : qfalse );
 		restored++;
@@ -3025,6 +3015,7 @@ image_t *R_AllocImage( const char *name, int width, int height, imgFlags_t flags
 	image->handle = VK_NULL_HANDLE;
 	image->view = VK_NULL_HANDLE;
 	image->descriptor_set = VK_NULL_HANDLE;
+	image->descriptor_pool = VK_NULL_HANDLE;
 	image->internalFormat = format;
 
     return image;

@@ -27,11 +27,12 @@ typedef struct vk_retired_image_s {
 	VkImage         image;
 	VkImageView     view;
 	VmaAllocation   allocation;
-	VkDescriptorSet descriptor_set;
+	VkDescriptorSet  descriptor_set;
 	// Timeline semaphore value after which no submitted command buffer can
 	// still reference these handles. UINT64_MAX while retired inside an open
 	// (not yet submitted) frame; stamped with vk.frameValue by vk_end_frame.
-	uint64_t        timeline_value;
+	uint64_t         timeline_value;
+	VkDescriptorPool descriptor_pool;
 } vk_retired_image_t;
 
 static constexpr uint64_t VK_RETIRE_PENDING_FRAME = UINT64_MAX;

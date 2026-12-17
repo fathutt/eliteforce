@@ -333,6 +333,7 @@ typedef struct image_s {
 	VmaAllocation			allocation;
 	VkImageView				view;
 	VkDescriptorSet			descriptor_set;
+	VkDescriptorPool		descriptor_pool;
 	// The same sampler, view and layout that descriptor_set was written with,
 	// kept because a pushed descriptor needs the contents rather than the set.
 	// Filled by vk_update_descriptor_set, which is the one place that decides
@@ -1935,6 +1936,7 @@ typedef struct trGlobals_s {
 	float					widthRatioCoef;
 
 	int						needScreenMap;
+	qboolean				testCinematicUploadPending;
 	int						numDrawSurfCmds;
 	drawSurfsCommand_t		*drawSurfCmd;
 	int						lastRenderCommand;
@@ -2973,6 +2975,8 @@ shader_t	*R_CreateShaderFromTextureBundle( const char *name, const textureBundle
 void		DrawTris( const shaderCommands_t *pInput );
 void		R_TrisCountEndFrame( void );
 void		R_TrisCount_f( void );
+const char	*R_DebugViewName( int mode );
+void		R_TestCinematicUpload_f( void );
 void		DrawNormals( const shaderCommands_t *pInput );
 void		RB_ShowImages( image_t** const pImg, uint32_t numImages );
 

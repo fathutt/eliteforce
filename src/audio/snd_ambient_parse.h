@@ -189,8 +189,12 @@ static int DF3_AmbStricmp( const char *a, const char *b )
 	return ( *a == 0 ) ? -1 : 1;
 }
 
-#if defined( __GNUC__ )
+#if defined( __GNUC__ ) || defined( __clang__ )
+	#if defined( __MINGW32__ ) || defined( __MINGW64__ )
+__attribute__(( format( gnu_printf, 2, 3 ) ))
+	#else
 __attribute__(( format( printf, 2, 3 ) ))
+	#endif
 #endif
 static void DF3_AmbWarn( const df3AmbCtx_t *c, const char *fmt, ... )
 {
@@ -206,8 +210,12 @@ static void DF3_AmbWarn( const df3AmbCtx_t *c, const char *fmt, ... )
 	c->sink->warn( c->sink->user, text );
 }
 
-#if defined( __GNUC__ )
+#if defined( __GNUC__ ) || defined( __clang__ )
+	#if defined( __MINGW32__ ) || defined( __MINGW64__ )
+__attribute__(( format( gnu_printf, 2, 3 ) ))
+	#else
 __attribute__(( format( printf, 2, 3 ) ))
+	#endif
 #endif
 static void DF3_AmbDie( df3AmbCtx_t *c, const char *fmt, ... )
 {

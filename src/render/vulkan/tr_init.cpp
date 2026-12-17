@@ -766,6 +766,17 @@ static const char *debugViewNames[] = {
 	"ibl"
 };
 
+const char *R_DebugViewName( int mode ) {
+	if ( mode >= 0 && mode < (int)ARRAY_LEN( debugViewNames ) ) {
+		return debugViewNames[mode];
+	}
+	return "unknown";
+}
+
+void R_TestCinematicUpload_f( void ) {
+	tr.testCinematicUploadPending = qtrue;
+}
+
 static void R_DebugView_f( void ) {
 	size_t i;
 
@@ -859,7 +870,8 @@ static consoleCommand_t	commands[] = {
 	{ "debugview",			R_DebugView_f },
 	{ "tris_count",			R_TrisCount_f },
 	{ "hdrstats",			vk_hdr_stats_request_f },
-	{ "r_clusterstats",		R_ClusterStats_f }
+	{ "r_clusterstats",		R_ClusterStats_f },
+	{ "r_testCinematicUpload", R_TestCinematicUpload_f }
 };
 
 static const size_t numCommands = ARRAY_LEN( commands );

@@ -193,6 +193,12 @@ void vk_create_descriptor_layout( void )
         VK_CHECK(vkCreateDescriptorPool(vk.device, &desc, NULL, &vk.descriptor_pool));
     }
 
+    // Growable per-image sampler descriptor pool chain (FND-77):
+    // pools are allocated in chunks of kVkImageDescPoolChunkSets on demand.
+    Com_Memset( vk.image_descriptor_pools, 0, sizeof( vk.image_descriptor_pools ) );
+    vk.image_descriptor_pool_count = 0;
+    vk.image_descriptor_pool_active = 0;
+
     // Descriptor set layout
     {
         vk_create_layout_binding( 0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_SHADER_STAGE_FRAGMENT_BIT, &vk.set_layout_sampler, qfalse );
@@ -3249,4 +3255,120 @@ void vk_destroy_pipelines( qboolean reset )
         vk.brdflut_pipeline = VK_NULL_HANDLE;
     }
 #endif
+}
+
+void vk_alloc_image_descriptor_set( VkDescriptorSet *outSet, VkDescriptorPool *outPool )
+{
+    *outSet = VK_NULL_HANDLE;
+    *outPool = VK_NULL_HANDLE;
+
+    VkResult lastRes = VK_SUCCESS;
+    const df3::DescAllocResult res = df3::vk_desc_pool_chain_alloc(
+        vk.image_descriptor_pools,
+        df3::kVkMaxImageDescPools,
+        vk.image_descriptor_pool_count,
+        vk.image_descriptor_pool_active,
+        *outSet,
+        *outPool,
+        [&]( VkDescriptorPool &createdPool ) -> bool {
+            VkDescriptorPoolSize poolSize;
+            poolSize.type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+            poolSize.descriptorCount = df3::kVkImageDescPoolChunkSets;
+
+            VkDescriptorPoolCreateInfo desc;
+            desc.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
+            desc.pNext = NULL;
+            desc.flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT;
+            desc.maxSets = df3::kVkImageDescPoolChunkSets;
+            desc.poolSizeCount = 1;
+            desc.pPoolSizes = &poolSize;
+
+            const uint32_t slot = vk.image_descriptor_pool_count;
+            lastRes = vkCreateDescriptorPool( vk.device, &desc, NULL, &vk.image_descriptor_pools[slot] );
+            if ( lastRes != VK_SUCCESS ) {
+                return false;
+            }
+            createdPool = vk.image_descriptor_pools[slot];
+            if ( slot > 0 ) {
+                CL_RefPrintf( PRINT_DEVELOPER, "Vulkan: grew image descriptor pool chain to %u chunk(s) (%u sets)\n",
+                    slot + 1u, ( slot + 1u ) * df3::kVkImageDescPoolChunkSets );
+            }
+            return true;
+        },
+        [&]( VkDescriptorPool pool, VkDescriptorSet &allocatedSet ) -> df3::DescAllocResult {
+            VkDescriptorSetAllocateInfo alloc;
+            alloc.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+            alloc.pNext = NULL;
+            alloc.descriptorPool = pool;
+            alloc.descriptorSetCount = 1;
+            alloc.pSetLayouts = &vk.set_layout_sampler;
+
+            lastRes = vkAllocateDescriptorSets( vk.device, &alloc, &allocatedSet );
+            if ( lastRes == VK_SUCCESS ) {
+                return df3::DescAllocResult::Ok;
+            }
+            if ( lastRes == VK_ERROR_OUT_OF_POOL_MEMORY || lastRes == VK_ERROR_FRAGMENTED_POOL ) {
+                return df3::DescAllocResult::PoolExhausted;
+            }
+            return df3::DescAllocResult::FatalError;
+        } );
+
+    if ( res != df3::DescAllocResult::Ok ) {
+        if ( lastRes < 0 ) {
+            vk_check_result( lastRes, "vk_alloc_image_descriptor_set", __FILE__, __LINE__ );
+        }
+        Com_Error( ERR_FATAL, "Vulkan: image descriptor pool chain exhausted (%u pools x %u sets)",
+            vk.image_descriptor_pool_count, df3::kVkImageDescPoolChunkSets );
+    }
+}
+
+void vk_free_image_descriptor_set( VkDescriptorPool pool, VkDescriptorSet *set )
+{
+    if ( !set || *set == VK_NULL_HANDLE ) {
+        return;
+    }
+    if ( vk.device != VK_NULL_HANDLE ) {
+        VkDescriptorPool owner = ( pool != VK_NULL_HANDLE ) ? pool : vk.descriptor_pool;
+        if ( owner != VK_NULL_HANDLE ) {
+            VK_CHECK( vkFreeDescriptorSets( vk.device, owner, 1, set ) );
+        }
+    }
+    *set = VK_NULL_HANDLE;
+}
+
+void vk_reset_image_descriptor_pools( void )
+{
+    if ( vk.device == VK_NULL_HANDLE ) {
+        vk.image_descriptor_pool_count = 0;
+        vk.image_descriptor_pool_active = 0;
+        return;
+    }
+    df3::vk_desc_pool_chain_reset(
+        vk.image_descriptor_pools,
+        vk.image_descriptor_pool_count,
+        vk.image_descriptor_pool_active,
+        []( VkDescriptorPool pool ) {
+            if ( pool != VK_NULL_HANDLE ) {
+                VK_CHECK( vkResetDescriptorPool( vk.device, pool, 0 ) );
+            }
+        },
+        []( VkDescriptorPool pool ) {
+            if ( pool != VK_NULL_HANDLE ) {
+                vkDestroyDescriptorPool( vk.device, pool, NULL );
+            }
+        } );
+}
+
+void vk_destroy_image_descriptor_pools( void )
+{
+    if ( vk.device != VK_NULL_HANDLE ) {
+        for ( uint32_t i = 0; i < vk.image_descriptor_pool_count; i++ ) {
+            if ( vk.image_descriptor_pools[i] != VK_NULL_HANDLE ) {
+                vkDestroyDescriptorPool( vk.device, vk.image_descriptor_pools[i], NULL );
+                vk.image_descriptor_pools[i] = VK_NULL_HANDLE;
+            }
+        }
+    }
+    vk.image_descriptor_pool_count = 0;
+    vk.image_descriptor_pool_active = 0;
 }

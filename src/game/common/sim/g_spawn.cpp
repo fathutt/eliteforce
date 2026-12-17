@@ -28,6 +28,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "sim/g_functions.h"
 #include "sim/g_game_hooks.h"
 #include "sim/g_spawn_table.h"
+#include "sim/g_spawn_parse.h"
 
 extern cvar_t *g_spskill;
 
@@ -121,7 +122,7 @@ qboolean	G_SpawnVector( const char *key, const char *defaultString, float *out )
 	qboolean	present;
 
 	present = G_SpawnString( key, defaultString, &s );
-	sscanf( s, "%f %f %f", &out[0], &out[1], &out[2] );
+	G_ParseVec3( s, out );
 	return present;
 }
 
@@ -130,7 +131,7 @@ qboolean	G_SpawnVector4( const char *key, const char *defaultString, float *out 
 	qboolean	present;
 
 	present = G_SpawnString( key, defaultString, &s );
-	sscanf( s, "%f %f %f %f", &out[0], &out[1], &out[2], &out[3] );
+	G_ParseVec4( s, out );
 	return present;
 }
 
@@ -904,8 +905,8 @@ so message texts can be multi-line
 =============
 */
 char *G_NewString( const char *string ) {
-	char	*newb, *new_p;
-	int		i,l;
+	char	*newb;
+	size_t	l;
 
 	if(!string || !string[0])
 	{
@@ -915,23 +916,9 @@ char *G_NewString( const char *string ) {
 
 	l = strlen(string) + 1;
 
-	newb = (char *) G_Alloc( l );
+	newb = (char *) G_Alloc( (int)l );
 
-	new_p = newb;
-
-	// turn \n into a real linefeed
-	for ( i=0 ; i< l ; i++ ) {
-		if (string[i] == '\\' && i < l-1) {
-			i++;
-			if (string[i] == 'n') {
-				*new_p++ = '\n';
-			} else {
-				*new_p++ = '\\';
-			}
-		} else {
-			*new_p++ = string[i];
-		}
-	}
+	G_UnescapeNewlines( string, newb, l );
 
 	return newb;
 }
@@ -952,8 +939,8 @@ void G_ParseField( const char *key, const char *value, gentity_t *ent ) {
 	field_t	*f;
 	byte	*b;
 	float	v;
-	vec3_t	vec;
-	vec4_t	vec4;
+	vec3_t	vec = { 0.0f, 0.0f, 0.0f };
+	vec4_t	vec4 = { 0.0f, 0.0f, 0.0f, 0.0f };
 
 	for ( f=fields ; f->name ; f++ ) {
 		if ( !Q_stricmp(f->name, key) ) {
@@ -966,7 +953,7 @@ void G_ParseField( const char *key, const char *value, gentity_t *ent ) {
 				break;
 			case F_VECTOR:
 			{
-				int _iFieldsRead = sscanf (value, "%f %f %f", &vec[0], &vec[1], &vec[2]);
+				int _iFieldsRead = G_ParseVec3( value, vec );
 				assert(_iFieldsRead==3);
 				if (_iFieldsRead!=3)
 				{
@@ -980,7 +967,7 @@ void G_ParseField( const char *key, const char *value, gentity_t *ent ) {
 			}
 			case F_VECTOR4:
 			{
-				int _iFieldsRead =  sscanf (value, "%f %f %f %f", &vec4[0], &vec4[1], &vec4[2], &vec4[3]);
+				int _iFieldsRead = G_ParseVec4( value, vec4 );
 				assert(_iFieldsRead==4);
 				if (_iFieldsRead!=4)
 				{

@@ -453,7 +453,10 @@ public:
 	// between an interface that pauses with the game and one that does not.
 	double GetElapsedTime() override
 	{
-		return (double)Com_Microseconds() * 1e-6;
+		// Use com_frameTime (updated once per frame by Com_EventLoop) instead of
+		// Com_Microseconds() so RmlUi never pumps events or touches the journal
+		// out-of-band during playback/recording (FND-91 / DET-03).
+		return (double)com_frameTime * 1e-6;
 	}
 
 	bool LogMessage( Rml::Log::Type type, const Rml::String &message ) override
@@ -877,7 +880,10 @@ void CL_RmlShutdown( void )
 	Cmd_RemoveCommand( "inspector_style" );
 
 	rml_active = qfalse;
-	rml_context = NULL;
+	if ( rml_context ) {
+		Rml::RemoveContext( rml_context->GetName() );
+		rml_context = NULL;
+	}
 	rml_inspector = NULL;
 	rml_test_doc = NULL;
 	rml_test_shown = qfalse;

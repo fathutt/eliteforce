@@ -844,6 +844,7 @@ stage_policy() {
     # it. An object alive at vkDestroyDevice is a defect no compiler sees and a
     # software rasteriser does not complain about; the hardware does.
     python3 "$ROOT/tools/ci/check_vk_objects.py" "$ROOT" || return 1
+    python3 "$ROOT/tools/ci/check_debugviews.py" "$ROOT" || return 1
     python3 "$ROOT/tools/ci/check_jk2mode.py" "$ROOT" &&
     python3 "$ROOT/tools/ci/check_game_names.py" "$ROOT" &&
     python3 "$ROOT/tools/ci/check_game_keys.py" &&

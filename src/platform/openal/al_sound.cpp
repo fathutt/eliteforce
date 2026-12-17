@@ -97,6 +97,8 @@ struct RawStream
 	ALuint              source        = 0;
 	std::vector<ALuint> allBuffers;
 	std::vector<ALuint> freeBuffers;
+	ALenum              currentFormat = 0;
+	int                 currentRate   = 0;
 	bool                pausedByFocus = false;
 };
 
@@ -1340,6 +1342,14 @@ bool PushRawSamples( const void *data, int numFrames, int sampleRateHz,
 	else if ( channels == 2 && widthBytes == 2 ) format = AL_FORMAT_STEREO16;
 	else return false;
 
+	// OpenAL forbids queueing buffers with a different format or sample rate
+	// onto a source that still holds queued buffers of another format.
+	if ( g_raw.currentFormat != 0
+		&& ( g_raw.currentFormat != format || g_raw.currentRate != sampleRateHz ) )
+	{
+		ResetRawStream();
+	}
+
 	ReclaimRawBuffers();
 
 	ALuint buf = 0;
@@ -1376,6 +1386,8 @@ bool PushRawSamples( const void *data, int numFrames, int sampleRateHz,
 		return false;
 	}
 
+	g_raw.currentFormat = format;
+	g_raw.currentRate   = sampleRateHz;
 	g_stats.rawQueued++;
 	if ( g_active )
 	{
@@ -1402,6 +1414,8 @@ void ResetRawStream()
 	alSourcei( g_raw.source, AL_BUFFER, 0 );
 	CheckAlError( "ResetRawStream" );
 	g_raw.freeBuffers   = g_raw.allBuffers;
+	g_raw.currentFormat = 0;
+	g_raw.currentRate   = 0;
 	g_raw.pausedByFocus = false;
 }
 

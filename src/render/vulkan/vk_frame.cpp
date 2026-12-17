@@ -25,6 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "vk_device_pick.h"
 #include "vk_screen_graph.h"
 #include "vk_open_pass.h"
+#include "vk_pipeline_key.h"
 #include "../../core/profile.h"
 
 void vk_create_sync_primitives( void )
@@ -792,7 +793,9 @@ void vk_create_brfdlut( void )
     // A graph of its own each time: this runs once per renderer start, and a
     // vid_restart makes the image anew.
     vkScreenGraph graph;
-    graph.run( desc, command_buffer );
+    if ( !graph.run( desc, command_buffer ) ) {
+        Com_Error( ERR_FATAL, "Vulkan: %s render graph failed", desc.name );
+    }
 
     vk_end_command_buffer( command_buffer, __func__ );
 }
@@ -915,7 +918,9 @@ void vk_refraction_extract( void )
 	};
 	const vkScreenDesc_t desc = { "refraction extract", images, ARRAY_LEN( images ), steps, ARRAY_LEN( steps ) };
 
-	s_refractionGraph.run( desc, vk.cmd->command_buffer );
+	if ( !s_refractionGraph.run( desc, vk.cmd->command_buffer ) ) {
+		Com_Error( ERR_FATAL, "Vulkan: %s render graph failed", desc.name );
+	}
 }
 
 void vk_begin_post_refraction_extract_render_pass( void )
@@ -1350,9 +1355,11 @@ _retry:
 			VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, vk.timestampPool, base );
 	}
 
+	vk.cmd->swapchain_image_inited_this_frame = qfalse;
 	if ( vk.cmd->swapchain_image_acquired && vk.swapchain_images_inited[ vk.cmd->swapchain_image_index ] == qfalse ) {
 		// perform initial swapchain image layout transition
 		vk.swapchain_images_inited[ vk.cmd->swapchain_image_index ] = qtrue;
+		vk.cmd->swapchain_image_inited_this_frame = qtrue;
 		vk_record_image_layout_transition( vk.cmd->command_buffer, vk.swapchain_images[ vk.cmd->swapchain_image_index ],
 			VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, vk.initSwapchainLayout,
 			VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, 0 );
@@ -1493,6 +1500,14 @@ static void vk_resize_geometry_buffer( void )
     vk_end_render_pass();
 
     VK_CHECK(vkEndCommandBuffer(vk.cmd->command_buffer));
+
+    // This command buffer is never submitted (vk_end_frame returns right after
+    // vk_resize_geometry_buffer), so roll back the initial swapchain transition
+    // flag if this frame was the one that recorded it (FND-78).
+    if ( vk.cmd->swapchain_image_inited_this_frame ) {
+        vk.swapchain_images_inited[ vk.cmd->swapchain_image_index ] = qfalse;
+        vk.cmd->swapchain_image_inited_this_frame = qfalse;
+    }
     
     //VK_CHECK(vkResetCommandBuffer(vk.cmd->command_buffer, (VkCommandBufferResetFlagBits)1));
     //VK_CHECK(vkResetCommandBuffer(vk.cmd->command_buffer, 0);
@@ -1580,7 +1595,13 @@ void vk_release_resources_ex( qboolean keepPipelines ) {
 #endif
     // vk_destroy_samplers();
 
-    if ( !keepPipelines ) {
+    const bool flushForWatermark = keepPipelines &&
+        df3::vk_pipe::ShouldFlushWorldPipelines( vk.pipelines_count, MAX_VK_PIPELINES, true );
+    if ( !keepPipelines || flushForWatermark ) {
+        if ( flushForWatermark ) {
+            CL_RefPrintf( PRINT_ALL, "pipelines: %u/%u (>=75%%) across map change, flushing world pipelines\n",
+                vk.pipelines_count, (unsigned)MAX_VK_PIPELINES );
+        }
         vk_destroy_world_pipelines( vk.pipelines_world_base );
     } else {
         CL_RefPrintf( PRINT_ALL, "pipelines: %i kept across the map change\n",
@@ -1590,6 +1611,7 @@ void vk_release_resources_ex( qboolean keepPipelines ) {
     vk_release_retired_images_all();
 
     VK_CHECK(vkResetDescriptorPool(vk.device, vk.descriptor_pool, 0));
+    vk_reset_image_descriptor_pools();
 
 
     Com_Memset(&vk_world, 0, sizeof(vk_world));
@@ -1761,10 +1783,14 @@ void vk_end_frame( void )
                 steps[stepCount++] = { "gamma", -1, idxSwap, { 0, 0 }, 1, vk_gamma_draw, NULL };
 
                 const vkScreenDesc_t desc = { "present", images, imgCount, steps, stepCount };
-                s_presentGraph[index].run( desc, vk.cmd->command_buffer );
+                if ( !s_presentGraph[index].run( desc, vk.cmd->command_buffer ) ) {
+                    Com_Error( ERR_FATAL, "Vulkan: %s render graph failed", desc.name );
+                }
             } else {
                 const vkScreenDesc_t desc = { "capture", images, imgCount, steps, stepCount };
-                s_captureOnlyGraph.run( desc, vk.cmd->command_buffer );
+                if ( !s_captureOnlyGraph.run( desc, vk.cmd->command_buffer ) ) {
+                    Com_Error( ERR_FATAL, "Vulkan: %s render graph failed", desc.name );
+                }
             }
         }
     }
@@ -1864,6 +1890,7 @@ void vk_present_frame( void )
 	present_info.pResults = NULL;
 
     vk.cmd->swapchain_image_acquired = qfalse;
+    vk.cmd->swapchain_image_inited_this_frame = qfalse;
 
 	{
 		const int64_t	presentBegan = Sys_Nanoseconds();

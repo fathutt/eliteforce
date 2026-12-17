@@ -1684,6 +1684,7 @@ void vk_shutdown( vk_shutdown_t how )
 	vkDestroyCommandPool(vk.device, vk.command_pool, NULL);
 
 	vk_release_retired_images_all();
+	vk_destroy_image_descriptor_pools();
 	vkDestroyDescriptorPool(vk.device, vk.descriptor_pool, NULL);
 	vk.descriptor_pool = VK_NULL_HANDLE;
 

@@ -1068,6 +1068,24 @@ static void RB_DrawItems( int numDrawItems, const DrawItem *drawItems )
 		// push constants
 		// use push constants for materials as well?
 		vk_update_mvp( drawItem.mvp );
+
+		// DBG-01: prove that each debug view mode reaches a real PER_PIXEL_LIGHTING
+		// PBR draw with the matching renderMode value in push constants.
+		{
+			static int s_dvLoggedMode = 0;
+			const int dvMode = r_debugView ? r_debugView->integer : 0;
+			if ( dvMode <= 0 ) {
+				s_dvLoggedMode = 0;
+			} else if ( dvMode != s_dvLoggedMode
+				&& drawItem.pipeline < vk.pipelines_count
+				&& vk.pipelines[drawItem.pipeline].def.vk_light_flags != 0
+				&& !vk.pipelines[drawItem.pipeline].def.depth_only ) {
+				const int pushed = (int)vk_get_push_constant()->renderMode;
+				CL_RefPrintf( PRINT_ALL, "debugview_state: mode=%d name=%s pushed=%d pbr_draws=1\n",
+					dvMode, R_DebugViewName( dvMode ), pushed );
+				s_dvLoggedMode = dvMode;
+			}
+		}
 		
 		// model vbo
 		if ( drawItem.ibo != nullptr ) 
@@ -2204,6 +2222,59 @@ const void	*RB_SwapBuffers( const void *data ) {
 	cmd = (const swapBuffersCommand_t *)data;
 
 	tr.needScreenMap = 0;
+
+	// BEN-33: mid-frame *scratch0 create + dirty re-upload + resize exercise
+	// while a Vulkan frame & render pass are open, binding and drawing the old
+	// image before retiring it via resize so validation layers verify safe
+	// deferred retirement (FIX-16 / VUID-vkDestroyImage-image-01000).
+	if ( tr.testCinematicUploadPending ) {
+		tr.testCinematicUploadPending = qfalse;
+		if ( vk.active && vk.frame_count > 0 && tr.cinematicShader ) {
+			auto drawScratchQuad = [&]() {
+				tr.cinematicShader->stages[0]->bundle[0].image[0] = tr.scratchImage[0];
+				vk_set_2d();
+				RB_BeginSurface( tr.cinematicShader, 0, 0 );
+				const int n = tess.numVertexes;
+				const int idx = tess.numIndexes;
+				tess.xyz[n + 0][0] = 0.0f;  tess.xyz[n + 0][1] = 0.0f;  tess.xyz[n + 0][2] = 0.0f;
+				tess.xyz[n + 1][0] = 16.0f; tess.xyz[n + 1][1] = 0.0f;  tess.xyz[n + 1][2] = 0.0f;
+				tess.xyz[n + 2][0] = 16.0f; tess.xyz[n + 2][1] = 16.0f; tess.xyz[n + 2][2] = 0.0f;
+				tess.xyz[n + 3][0] = 0.0f;  tess.xyz[n + 3][1] = 16.0f; tess.xyz[n + 3][2] = 0.0f;
+				tess.texCoords[n + 0][0][0] = 0.0f; tess.texCoords[n + 0][0][1] = 0.0f;
+				tess.texCoords[n + 1][0][0] = 1.0f; tess.texCoords[n + 1][0][1] = 0.0f;
+				tess.texCoords[n + 2][0][0] = 1.0f; tess.texCoords[n + 2][0][1] = 1.0f;
+				tess.texCoords[n + 3][0][0] = 0.0f; tess.texCoords[n + 3][0][1] = 1.0f;
+				for ( int v = 0; v < 4; ++v ) {
+					tess.vertexColors[n + v][0] = 255;
+					tess.vertexColors[n + v][1] = 255;
+					tess.vertexColors[n + v][2] = 255;
+					tess.vertexColors[n + v][3] = 255;
+				}
+				tess.indexes[idx + 0] = n + 0;
+				tess.indexes[idx + 1] = n + 3;
+				tess.indexes[idx + 2] = n + 2;
+				tess.indexes[idx + 3] = n + 0;
+				tess.indexes[idx + 4] = n + 2;
+				tess.indexes[idx + 5] = n + 1;
+				tess.numVertexes += 4;
+				tess.numIndexes += 6;
+				RB_EndSurface();
+			};
+
+			std::vector<byte> buf64a( 64 * 64 * 4, 0x40 );
+			std::vector<byte> buf64b( 64 * 64 * 4, 0x80 );
+			std::vector<byte> buf128( 128 * 128 * 4, 0xC0 );
+
+			RE_UploadCinematic( 64, 64, buf64a.data(), 0, qtrue );
+			drawScratchQuad();
+			RE_UploadCinematic( 64, 64, buf64b.data(), 0, qtrue );
+			drawScratchQuad();
+			RE_UploadCinematic( 128, 128, buf128.data(), 0, qtrue );
+			drawScratchQuad();
+
+			CL_RefPrintf( PRINT_ALL, "scratch0_test: 64x64 -> 64x64 -> 128x128 ok\n" );
+		}
+	}
 
 	// The last surface of the frame has been ended above, so the wireframe
 	// count is complete. See R_TrisCount_f.
