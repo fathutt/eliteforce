@@ -1095,8 +1095,16 @@ void CG_AddViewWeapon( playerState_t *ps )
 
 
 	if ( cg_fovViewmodel.integer ) {
+		float weapFov = cgFov;
+		if ( cg_fovAspectAdjust.integer ) {
+			const float baseAspect = 0.75f; // 3/4
+			const float aspect = ( cg.refdef.width > 0 && cg.refdef.height > 0 )
+				? ( (float)cg.refdef.width / (float)cg.refdef.height )
+				: ( (float)cgs.glconfig.vidWidth / (float)cgs.glconfig.vidHeight );
+			weapFov = atanf( tanf( weapFov * (float)M_PI / 360.0f ) * baseAspect * aspect ) * 360.0f / (float)M_PI;
+		}
 		float fracDistFOV = tanf( cg.refdef.fov_x * ( M_PI/180 ) * 0.5f );
-		float fracWeapFOV = (1.0f / fracDistFOV) * tanf( cgFov * (M_PI / 180) * 0.5f );
+		float fracWeapFOV = (1.0f / fracDistFOV) * tanf( weapFov * (M_PI / 180) * 0.5f );
 		VectorScale( hand.axis[0], fracWeapFOV, hand.axis[0] );
 	}
 

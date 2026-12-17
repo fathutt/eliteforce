@@ -85,19 +85,24 @@ void CL_InitGameCvars( void )
 {
 	Cvar_Register( nullptr, "cg_drawCrosshair", "1", CVAR_ARCHIVE );
 	Cvar_Register( nullptr, "cg_marks", "1", CVAR_ARCHIVE );
+	Cvar_Register( nullptr, "cg_fov", "80", CVAR_ARCHIVE );
+	Cvar_Register( nullptr, "cg_fovAspectAdjust", "1", CVAR_ARCHIVE );
+	Cvar_Register( nullptr, "g_saberRealisticCombat", "0", CVAR_ARCHIVE );
 	Cvar_Register( nullptr, "s_language", "english", CVAR_ARCHIVE | CVAR_NORESTART );
 	Cvar_Register( nullptr, "g_subtitles", "0", CVAR_ARCHIVE );
 	Cvar_Register( nullptr, "g_spskill", "0", CVAR_ARCHIVE | CVAR_SAVEGAME | CVAR_NORESTART );
 	// UI-55: unified act-end Force point pool & awarded-act ledger for both JO and JA.
 	Cvar_Register( nullptr, "ui_force_points", "0", CVAR_CHEAT | CVAR_SAVEGAME | CVAR_NORESTART );
 	Cvar_Register( nullptr, "ui_force_acts",   "",  CVAR_ROM | CVAR_SAVEGAME | CVAR_NORESTART );
+	// UI-64: lightsaber hilt customization available in both games.
+	Cvar_Register( nullptr, "g_saber",         "single_1", CVAR_ARCHIVE | CVAR_SAVEGAME | CVAR_NORESTART );
 
 	const df3GameDesc_t *desc = DF3_GameDesc();
 	if ( !Com_GameChosen() || !desc || !desc->loaded || !desc->customCharacter ) {
 		return;
 	}
 
-	Cvar_Register( nullptr, "g_char_model",        "jedi_tf",  CVAR_ARCHIVE|CVAR_SAVEGAME|CVAR_NORESTART );
+	Cvar_Register( nullptr, "g_char_model",        "jedi_hf",  CVAR_ARCHIVE|CVAR_SAVEGAME|CVAR_NORESTART );
 	Cvar_Register( nullptr, "g_char_skin_head",    "head_a1",  CVAR_ARCHIVE|CVAR_SAVEGAME|CVAR_NORESTART );
 	Cvar_Register( nullptr, "g_char_skin_torso",   "torso_a1", CVAR_ARCHIVE|CVAR_SAVEGAME|CVAR_NORESTART );
 	Cvar_Register( nullptr, "g_char_skin_legs",    "lower_a1", CVAR_ARCHIVE|CVAR_SAVEGAME|CVAR_NORESTART );
@@ -105,7 +110,6 @@ void CL_InitGameCvars( void )
 	Cvar_Register( nullptr, "g_char_color_green",  "255",      CVAR_ARCHIVE|CVAR_SAVEGAME|CVAR_NORESTART );
 	Cvar_Register( nullptr, "g_char_color_blue",   "255",      CVAR_ARCHIVE|CVAR_SAVEGAME|CVAR_NORESTART );
 	Cvar_Register( nullptr, "g_saber_type",        "single",   CVAR_ARCHIVE|CVAR_SAVEGAME|CVAR_NORESTART );
-	Cvar_Register( nullptr, "g_saber",             "single_1", CVAR_ARCHIVE|CVAR_SAVEGAME|CVAR_NORESTART );
 	Cvar_Register( nullptr, "g_saber2",            "",         CVAR_ARCHIVE|CVAR_SAVEGAME|CVAR_NORESTART );
 	Cvar_Register( nullptr, "g_saber_color",       "yellow",   CVAR_ARCHIVE|CVAR_SAVEGAME|CVAR_NORESTART );
 	Cvar_Register( nullptr, "g_saber2_color",      "yellow",   CVAR_ARCHIVE|CVAR_SAVEGAME|CVAR_NORESTART );

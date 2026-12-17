@@ -75,6 +75,8 @@ static uiOption_t ui_options[] = {
 		"Display",		qfalse },
 	{ "r_gamma",			"gamma",			"0.5 0.6 0.7 0.8 0.9 1.0 1.2 1.4 1.6 1.8 2.0",	nullptr,
 		"Display",		qfalse },
+	{ "cg_fov",				"field of view",	"65 70 75 80 85 90 95 100 105 110",	nullptr,
+		"Display",		qfalse },
 	// r_debugView WAS HERE, under a heading called Diagnostics, and it has moved
 	// to the debug table below.
 	{ "g_saber_color",		"sabre colour",
@@ -84,6 +86,8 @@ static uiOption_t ui_options[] = {
 	{ "g_subtitles",		"subtitles",		"0 2 1",		"off cinematics all",
 		"Gameplay",		qfalse },
 	{ "g_spskill",			"difficulty",		"0 1 2",		"padawan jedi knight",
+		"Gameplay",		qfalse },
+	{ "g_saberRealisticCombat", "saber combat",	"0 1 2",		"off realistic dismember",
 		"Gameplay",		qfalse },
 	// NO ROW FOR NORMAL OR SPECULAR MAPS, and that is a decision rather than an
 	// omission. A modern game does not ask: they are what a material IS, not a
@@ -565,11 +569,32 @@ const char *UI_OptionValueLabelAt( const uiOption_t *opt, int index )
 	return value;
 }
 
+float UI_CalcEffectiveFov( float baseFov, int vidW, int vidH, qboolean aspectAdjust )
+{
+	if ( !aspectAdjust || vidW <= 0 || vidH <= 0 ) {
+		return baseFov;
+	}
+	const float baseAspect = 0.75f; // 3/4
+	const float aspect = (float)vidW / (float)vidH;
+	const double halfRad = (double)baseFov * ( M_PI / 360.0 );
+	return (float)( std::atan( std::tan( halfRad ) * (double)( baseAspect * aspect ) ) * ( 360.0 / M_PI ) );
+}
+
 const char *UI_OptionValueLabel( const uiOption_t *opt )
 {
 	const char *current = Cvar_VariableString( opt->cvar );
 
 	if ( !opt->values || !opt->valueLabels ) {
+		if ( !Q_stricmp( opt->cvar, "cg_fov" ) ) {
+			const float baseFov = (float)std::atof( current );
+			const qboolean aspectAdj = ( Cvar_VariableIntegerValue( "cg_fovAspectAdjust" ) != 0 ) ? qtrue : qfalse;
+			const float eff = UI_CalcEffectiveFov( baseFov, cls.glconfig.vidWidth, cls.glconfig.vidHeight, aspectAdj );
+			const int baseRound = (int)std::lround( baseFov );
+			const int effRound = (int)std::lround( eff );
+			if ( aspectAdj && cls.glconfig.vidWidth > 0 && cls.glconfig.vidHeight > 0 && effRound != baseRound ) {
+				return va( "%s (%i deg)", current, effRound );
+			}
+		}
 		return current;
 	}
 

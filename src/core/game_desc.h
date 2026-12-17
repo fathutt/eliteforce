@@ -30,7 +30,20 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #define DF3_GAME_MAX_HUMANOID_SKELS 16
 #define DF3_GAME_MAX_SCRIPT_CVARS 16
 #define DF3_GAME_MAX_ALIASES 8
+#define DF3_GAME_MAX_CHARACTERS 8
 #define DF3_GAME_STR_LEN 128
+
+typedef struct df3CharacterDesc_s
+{
+	char	id[64];
+	char	label[64];
+	char	model[64];
+	char	sex[32];
+	char	snd[64];
+	char	head[64];
+	char	torso[64];
+	char	legs[64];
+} df3CharacterDesc_t;
 
 typedef struct df3MapDesc_s
 {
@@ -88,6 +101,9 @@ typedef struct df3GameDesc_s
 
 	int				mapCount;
 	df3MapDesc_t	maps[DF3_GAME_MAX_MAPS];
+
+	int					characterCount;
+	df3CharacterDesc_t	characters[DF3_GAME_MAX_CHARACTERS];
 
 	int				humanoidSkeletonCount;
 	char			humanoidSkeletons[DF3_GAME_MAX_HUMANOID_SKELS][DF3_GAME_STR_LEN];

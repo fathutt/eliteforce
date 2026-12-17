@@ -3239,7 +3239,7 @@ if [ "${DF3_SMOKE_FRONTMENU:-0}" = "1" ]; then
         echo "set cl_rmlFade 0"
         echo "wait 40"
         echo "inspector_text title"
-        echo "inspector_text map_yavin1"
+        echo "inspector_text new_game"
         echo "wait 10"
 
         # QUIT ASKS, AND NO IS AN ANSWER - two clicks, because one of them
@@ -3402,12 +3402,9 @@ if [ "${DF3_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
         echo "mouseowner restored"
         echo "wait 5"
 
-        # WHICH main.rml. One binary runs two games whose menus differ, and the
-        # document is chosen by the file that exists: rml/<game>/main.rml if
-        # there is one, rml/main.rml otherwise.
+        # WHICH main.rml. One unified assets/rml/main.rml driven by game.dfscript (UI-70).
         echo "inspector_text title"
-        echo "inspector_text map_yavin1"
-        echo "inspector_text map_kejim"
+        echo "inspector_text new_game"
         echo "inspector_text goto_character"
 
         # WHAT WENT WRONG, on the screen you land on afterwards.
@@ -3660,42 +3657,31 @@ if [ "${DF3_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
         echo "inspector_key escape"
         echo "wait 20"
 
-        # AND THE SAME ELEMENT WITH A SKELETON IN IT, three times over.
+        # UI-64 / UI-50: Fixed Female/Male presets + saber hilt & blade + Start game.
         if [ "$GAME_ID" = "ja" ]; then
         echo "set cl_rmlMenu rml/character.rml"
         echo "wait 40"
         echo "inspector_rect char_model_0"
         echo "inspector_text char_model_0_name"
-        echo "inspector_text char_head_1_name"
-        echo "inspector_rect char_outfit_0"
-        echo "inspector_rect char_tint_1"
+        echo "inspector_text char_model_1_name"
         echo "inspector_rect char_hilt_0"
         echo "inspector_rect blade_3"
-        echo "screenshot_tga df3_char_a"
+        echo "inspector_rect start_game"
+        echo "inspector_rect heads"
+        echo "inspector_rect outfits"
+        echo "inspector_rect tints"
+        echo "inspector_click char_model_1"
         echo "wait 20"
-        echo "inspector_click char_head_1"
-        echo "wait 30"
-        echo "screenshot_tga df3_char_b"
-        echo "wait 20"
-
-        # AND THE OTHER FOUR COLUMNS, each of which writes something different.
-        #
-        # The outfit is the one worth watching: ONE row writes TWO settings,
-        # which is the whole of the merge - the shipped files offer a torso and
-        # a pair of trousers as separate lists of different lengths, and a
-        # person choosing from both ends up in half a costume.
-        echo "inspector_click char_outfit_0"
-        echo "wait 20"
-        echo "inspector_click char_tint_1"
+        echo "inspector_click char_model_0"
         echo "wait 20"
         echo "inspector_click char_hilt_0"
         echo "wait 20"
         echo "inspector_click blade_3"
         echo "wait 30"
-        echo "screenshot_tga df3_char_c"
-        echo "wait 20"
         echo "inspector_key escape"
         echo "wait 20"
+        echo "set g_char_model df3"
+        echo "wait 5"
 
         # THE MOVES PAGE, which is the last screen the old interface still owned.
         echo "set cl_rmlMenu rml/moves.rml"
@@ -4143,18 +4129,14 @@ RMLEOF
             echo "wait 40"
             echo "inspector_click goto_appearance"
             echo "wait 40"
+            echo "inspector_rect hilts"
+            echo "inspector_rect blades"
             echo "inspector_rect outfits"
             echo "inspector_rect tints"
-            echo "inspector_rect blades"
             echo "inspector_rect no_species_here"
-            echo "inspector_rect char_outfit_0"
+            echo "inspector_rect char_hilt_0"
             echo "wait 10"
-
-            # THE OTHER OUTFIT, not the one already on. The front menu picked
-            # the first one earlier in this run, so clicking it again would
-            # write the values that are already there - and a cvar that does
-            # not move is a cvar the frame loop is right not to notice.
-            echo "inspector_click char_outfit_1"
+            echo "inspector_click blade_1"
             echo "wait 40"
             echo "inspector_key escape"
             echo "wait 30"
@@ -6929,9 +6911,8 @@ two sheets are being drawn out of one image"
 fi
 
 if [ "${DF3_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
-    # Twenty-three rows: twenty-one settings, the debug view among them, plus
-    # Controls and Back.
-    require 'RmlUi: showing rml/settings.rml, 33 row(s), 30 setting(s)'
+    # 31 settings (UI-05 added cg_fov + g_saberRealisticCombat) + apply, Controls, Back = 34 rows.
+    require 'RmlUi: showing rml/settings.rml, 34 row(s), 31 setting(s)'
     # THE ROW CLICKED THROUGH SDL, which is BEN-49 and the thing this bench
     # could not do until now.
     #
@@ -7016,14 +6997,8 @@ change, or something outside it did"
     require 'inspector_key: down'
     require 'inspector_key: enter'
     require 'inspector_key: escape'
-    # THE ROWS, COUNTED, and the number moving is the point of having it: this
-    # menu is built from a file, so a row appearing or vanishing is a change
-    # to an asset that nothing else in this run would notice.
-    if [ "$GAME_ID" = "jo" ]; then
-        require 'RmlUi: showing rml/main.rml, 4 row(s)'
-    else
-        require 'RmlUi: showing rml/main.rml, 5 row(s)'
-    fi
+    # Unified main.rml (UI-70 / UI-50): 4 rows in single-game fixture in both games.
+    require 'RmlUi: showing rml/main.rml, 4 row(s)'
 
     # THE FRONT SCREEN CAME BACK after being closed and asked for again inside
     # its own fade.
@@ -7087,8 +7062,8 @@ rectangle is not reaching the renderer, or it is the wrong rectangle"
     require 'inspector_rect: no element "load_current"'
 
     # Escape in a map opened the new screen rather than the old one, and the
-    # load screen was reached from it by clicking a row.
-    require 'RmlUi: showing rml/ingame.rml, 6 row(s)'
+    # load screen was reached from it by clicking a row (7 rows including Force).
+    require 'RmlUi: showing rml/ingame.rml, 7 row(s)'
 
     if [ "$GAME_ID" = "jo" ]; then
 
@@ -7113,24 +7088,14 @@ rectangle is not reaching the renderer, or it is the wrong rectangle"
 the preview is drawn from something other than the setting the row writes"
         fi
     else
-        # THE PAUSE SCREEN IS NOT THE FULL ONE. Clothes, colour and blade are
-        # there; the model column is not, and "no element" is the only way to
-        # say that - a screen missing a column and a screen that never had one
-        # look identical from the outside otherwise.
-        require 'inspector_rect: outfits at'
-        require 'inspector_rect: tints at'
+        # UI-64: appearance screen offers saber hilt and blade colour only.
+        require 'inspector_rect: hilts at'
         require 'inspector_rect: blades at'
+        require 'inspector_rect: no element "outfits"'
+        require 'inspector_rect: no element "tints"'
         require 'inspector_rect: no element "no_species_here"'
-        require 'inspector_rect: char_outfit_0 at'
-
-        # AND THE PLAYER CHANGED, not just the setting.
-        #
-        # The game module says this when the frame loop notices the appearance
-        # cvars have moved and puts the new skin on the player who is standing
-        # in the map. A screen that wrote the settings and left it at that
-        # passes every line above and fails this one, and that is precisely the
-        # screen a person would report as doing nothing.
-        require 'character: the player changed into'
+        require 'inspector_rect: char_hilt_0 at'
+        require 'saber: the blade turned orange (1)'
     fi
 
     # AND IT LEFT THE SAME WAY, which is the half no frame can show.
@@ -7398,74 +7363,22 @@ facing away from the view, or it is being clipped to almost nothing"
         fi
     fi
 
-    # A SKELETON IN THE SAME ELEMENT, and the skin it was told to wear.
+    # UI-64 / UI-50: Fixed Female/Male presets + saber hilt & blade + Start game.
     if [ "$GAME_ID" = "ja" ]; then
 
     require 'inspector_rect: char_model_0 at'
-    require 'inspector_text: char_model_0_name says "df3char"'
-
-    # NAMED BY NUMBER, not by file name. head_a1 tells a person nothing about
-    # the face they are choosing; the vanilla screen answers that with a grid of
-    # pictures and this one answers it with a number, which is readable, sayable
-    # and the same in every language.
-    require 'inspector_text: char_head_1_name says "Style 2"'
-    require 'character: head is head_b1'
-
-    # THE OTHER FOUR COLUMNS EXIST AND EACH ONE WRITES.
-    #
-    # The outfit row is the merge itself: ONE row, TWO settings. A rule that
-    # wrote only the torso would leave the trousers from whatever was set
-    # before, which is the half-costume this screen exists to prevent - so the
-    # line names both.
-    require 'inspector_rect: char_outfit_0 at'
-    require 'inspector_rect: char_tint_1 at'
+    require 'inspector_text: char_model_0_name says "Female"'
+    require 'inspector_text: char_model_1_name says "Male"'
     require 'inspector_rect: char_hilt_0 at'
     require 'inspector_rect: blade_3 at'
-
-    require 'character: outfit is torso_a1 and lower_a1'
-    require 'character: colour is 69 109 255'
-    # THE FIRST HILT IS THE FIRST HILT OF THE FIRST FILE, and it says so now.
-    #
-    # This wanted df3_hidden, which is the first hilt of df3_b.sab - and it
-    # passed because the file system happened to hand df3_b.sab over before
-    # df3_a.sab. FS_ListFilteredFiles sorts its answer now, so the hilts are in
-    # the order their files are named and the first one is df3_plain. Neither
-    # answer was wrong about the click; the old one was an accident of the disk.
+    require 'inspector_rect: start_game at'
+    require 'inspector_rect: no element "heads"'
+    require 'inspector_rect: no element "outfits"'
+    require 'inspector_rect: no element "tints"'
+    require 'character: model is jedi_hm (sex=m, snd=jaden_male)'
+    require 'character: model is jedi_hf (sex=f, snd=jaden_fmle)'
     require 'character: hilt is df3_plain'
-    # The CLIENT's line, not the game module's. That one is said when a blade
-    # in somebody's hand is repainted out in the world, and there is no game
-    # running here - this screen is reachable from the front menu.
     require 'character: blade is green'
-
-    CHAR_A="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_char_a.tga"
-    CHAR_B="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_char_b.tga"
-
-    if [ ! -f "$CHAR_A" ] || [ ! -f "$CHAR_B" ]; then
-        report "the character screen was not photographed"
-    else
-        # Green before and red after, and each has to be enough of the frame to
-        # be the man rather than an edge. The two colours come from the two head
-        # skins, so this is the one check that ties the row that was clicked to
-        # the picture that came out: a preview drawn from a stale skin stays
-        # green, and one drawn from no skin at all is blue.
-        if ! python3 "$HERE/tga_has_colour.py" "$CHAR_A" "$( tone 0,255,0 ):1500"; then
-            report "the character preview was not wearing the first head's skin \
-before anything was clicked"
-        fi
-
-        # AND NO ICONS AT ALL, which is a decision rather than an omission.
-        if python3 "$HERE/tga_has_colour.py" "$CHAR_A" "192,128,64:1" \
-                >/dev/null 2>&1; then
-            report "the character screen is drawing skin icons again - the \
-lists say Style 1, Style 2 now, and the picture beside each row was taking \
-more room than it was worth"
-        fi
-
-        if ! python3 "$HERE/tga_has_colour.py" "$CHAR_B" "$( tone 255,0,0 ):1500"; then
-            report "clicking the second head changed the setting and not the \
-man - the preview is drawn from something other than what the list writes"
-        fi
-    fi
 
     # THE MOVES PAGE, and the three things a named animation can be.
     #
@@ -7651,29 +7564,23 @@ angle is being kept somewhere shared instead of on the element"
     if [ ! -f "$SAB_SHOT" ]; then
         report "the sabre document was not photographed"
     else
-        # tone AND NOT tone_ui, and the difference is which pipeline the thing
-        # is in rather than where it appears.
-        if ! python3 "$HERE/tga_colour_where.py" "$SAB_SHOT" \
-                "$( tone 0,255,0 )@$( doc_box $( doc_rect sab_green ) -10 )" --inside; then
+        # MIG-19 procedural HDR saber blades (tr_saber.h GetPalette + saber.frag):
+        # green (0.10, 1.00, 0.22), red (1.00, 0.08, 0.05), purple (0.72, 0.14, 1.00).
+        if ! python3 "$HERE/tga_colour_where.py" "$SAB_SHOT" --tol 45 \
+                "$( tone 26,255,56 )@$( doc_box $( doc_rect sab_green ) -10 )" --inside; then
             report "the green blade is not inside its own element - either no \
 blade was added to the scene, or the scene went somewhere other than the element"
         fi
 
-        if ! python3 "$HERE/tga_colour_where.py" "$SAB_SHOT" \
-                "$( tone 255,0,0 )@$( doc_box $( doc_rect sab_red ) -10 )" --inside; then
+        if ! python3 "$HERE/tga_colour_where.py" "$SAB_SHOT" --tol 45 \
+                "$( tone 255,20,13 )@$( doc_box $( doc_rect sab_red ) -10 )" --inside; then
             report "the red blade is not inside its own element - the colour on \
 the document did not reach the shader the blade is drawn with"
         fi
 
-        # AND THE DARK ONE IS DARK. Asked as "no green anywhere in that box",
-        # because the hilt beside it IS green and a check that merely counted
-        # green in the picture would pass on its neighbour.
-        # AND THIS ONE WAS PASSING FOR THE WRONG REASON. It asks that a colour
-        # be ABSENT, and the colour it asked for was absent from the whole
-        # frame - so it would have passed over a lit blade as happily as over a
-        # dark one. Through tone() it is a question again.
-        if python3 "$HERE/tga_colour_where.py" "$SAB_SHOT" \
-                "$( tone 0,255,0 )@$( doc_box $( doc_rect sab_dark ) -10 )" --inside \
+        # AND THE DARK ONE IS DARK. Asked as "no green aura anywhere in that box".
+        if python3 "$HERE/tga_colour_where.py" "$SAB_SHOT" --tol 45 \
+                "$( tone 26,255,56 )@$( doc_box $( doc_rect sab_dark ) -10 )" --inside \
                 >/dev/null 2>&1; then
             report "the hilt whose file says noBlade has a lit blade - a dark \
 blade is being read as a short one, or not read at all"
@@ -7683,8 +7590,8 @@ blade is being read as a short one, or not read at all"
         # middle.
         set -- $( doc_rect sab_held )
 
-        if ! python3 "$HERE/tga_colour_where.py" "$SAB_SHOT" \
-                "$( tone 255,0,255 )@$( doc_box "$1" "$2" "$3" "$(( $4 * 2 / 5 ))" -10 )" \
+        if ! python3 "$HERE/tga_colour_where.py" "$SAB_SHOT" --tol 25 \
+                "$( tone 184,36,255 )@$( doc_box "$1" "$2" "$3" "$(( $4 * 2 / 5 ))" -10 )" \
                 --inside; then
             report "the character is not holding a lit sabre in a raised hand - \
 either the hilt was never attached to the bolt, or the blade was drawn from the \
@@ -9777,9 +9684,9 @@ if [ "${DF3_SMOKE_FRONTMENU:-0}" = "1" ]; then
     # client had nothing on screen and put the front menu up - and that is the
     # whole claim: the new interface is reachable the way a player reaches it
     # rather than the way a lane does.
-    require 'RmlUi: showing rml/main.rml, 5 row(s)'
-    require 'inspector_text: title says "Dark Forces: Jedi Academy"'
-    require 'inspector_text: map_yavin1 says "New game"'
+    require 'RmlUi: showing rml/main.rml, 4 row(s)'
+    require 'inspector_text: title says "Dark Forces III: Jedi Academy"'
+    require 'inspector_text: new_game says "New game"'
 
     # THE DIALOG CAME UP, and the engine was still running to say so.
     require 'RmlUi: showing rml/quit.rml'
@@ -9819,18 +9726,12 @@ if [ "${DF3_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
     # out of the same variable the run was started with.
     if [ "$GAME_ID" = "jo" ]; then
         require 'inspector_text: title says "Dark Forces III: Jedi Outcast"'
-        require 'inspector_text: map_kejim says "New game"'
-        require 'inspector_text: no element "map_yavin1"'
-
-        # AND NO CHARACTER ROW. Outcast has no character customisation at all -
-        # its g_char_* settings are not even registered - so a screen offering
-        # one would be a door onto four empty lists.
+        require 'inspector_text: new_game says "New game"'
         require 'inspector_text: no element "goto_character"'
     else
-        require 'inspector_text: title says "Dark Forces: Jedi Academy"'
-        require 'inspector_text: map_yavin1 says "New game"'
-        require 'inspector_text: no element "map_kejim"'
-        require 'inspector_text: goto_character says "Character"'
+        require 'inspector_text: title says "Dark Forces III: Jedi Academy"'
+        require 'inspector_text: new_game says "New game"'
+        require 'inspector_text: no element "goto_character"'
     fi
 fi
 

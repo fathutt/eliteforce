@@ -65,6 +65,57 @@ body
 	display: flex;
 	align-items: center;
 	justify-content: center;
+
+	font-family: franklin_medium;
+	font-size: 14dp;
+	color: #d8d8d8;
+}
+
+body[fullscreen="1"]
+{
+	background-color: #060a10;
+}
+
+/* Shared menu chrome (UI-70): every menu screen inherits these defaults and
+ * overrides only what differs. */
+div#frame
+{
+	position: absolute;
+	left: 80dp;
+	top: 40dp;
+	width: 480dp;
+	height: 400dp;
+}
+
+div#title
+{
+	font-size: 20dp;
+	color: #66ccff;
+	margin-bottom: 8dp;
+}
+
+div#error
+{
+	color: #ff9966;
+	margin-bottom: 8dp;
+}
+
+div.opt
+{
+	padding: 1dp 4dp 1dp 4dp;
+	tab-index: auto;
+}
+
+div.opt:hover
+{
+	background-color: #23303c;
+	color: #ffffff;
+}
+
+div.opt:focus
+{
+	background-color: #1d3a52;
+	color: #ffffff;
 }
 
 div#stage

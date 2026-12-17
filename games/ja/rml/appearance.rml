@@ -3,31 +3,12 @@
 	<link type="text/rcss" href="df3.rcss"/>
 	<title>DF3 appearance</title>
 	<style>
-		body
-		{
-			width: 100%;
-			height: 100%;
-
-			font-family: franklin_medium;
-			font-size: 14dp;
-			color: #d8d8d8;
-			background-color: #060a10;
-		}
-
 		div#frame
 		{
-			position: absolute;
 			left: 30dp;
 			top: 30dp;
 			width: 580dp;
 			height: 420dp;
-		}
-
-		div#title
-		{
-			font-size: 20dp;
-			color: #66ccff;
-			margin-bottom: 8dp;
 		}
 
 		div#note
@@ -36,36 +17,29 @@
 			margin-bottom: 12dp;
 		}
 
-		div.column
+		div#hilts
 		{
 			position: absolute;
-			top: 60dp;
-			width: 120dp;
-			height: 160dp;
+			left: 0dp;
+			top: 64dp;
+			width: 182dp;
+			height: 280dp;
+			overflow-y: auto;
 		}
-
-		div#outfits	{ left: 0dp; }
-		div#tints	{ left: 130dp; }
 
 		div#blades
 		{
 			position: absolute;
-			left: 0dp;
-			top: 240dp;
-			width: 250dp;
-			height: 110dp;
+			left: 196dp;
+			top: 64dp;
+			width: 170dp;
+			height: 160dp;
 		}
 
 		div.heading
 		{
 			color: #7f8c99;
 			margin-bottom: 4dp;
-		}
-
-		div.opt
-		{
-			padding: 1dp 4dp 1dp 4dp;
-			tab-index: auto;
 		}
 
 		div.opt div.swatch
@@ -77,15 +51,11 @@
 			border: 1dp #4a5560;
 		}
 
-		div#tints div.opt,
 		div#blades div.opt
 		{
 			display: inline-block;
 			padding: 2dp;
 		}
-
-		div.opt:hover	{ background-color: #23303c; color: #ffffff; }
-		div.opt:focus	{ background-color: #1d3a52; color: #ffffff; }
 
 		div.opt.on				{ color: #66ccff; }
 		div.opt.on div.swatch	{ border: 2dp #66ccff; }
@@ -114,19 +84,10 @@
 <div id="page">
 		<div id="frame">
 			<div id="title" data-l10n="ENGINE_UI_APPEARANCE">ENGINE_UI_APPEARANCE</div>
-
-			<!-- THE HALF THAT IS NOT FIXED. Sex, race, head and hilt are who
-			     you are and a new game settles them; clothes, colour and the
-			     colour of the blade are how you look today. The full screen
-			     with all six columns is reached from the main menu before a
-			     game starts - this one is the same lists with the fixed half
-			     taken out, and the note says so rather than leaving a person
-			     to wonder where the rest went. -->
 			<div id="note" data-l10n="UI_APPEARANCE_NOTE">UI_APPEARANCE_NOTE</div>
 
-			<div class="column" id="outfits"><div class="heading" data-l10n="ENGINE_UI_CLOTHES">ENGINE_UI_CLOTHES</div></div>
-			<div class="column" id="tints"><div class="heading" data-l10n="ENGINE_UI_COLOUR">ENGINE_UI_COLOUR</div></div>
-
+			<!-- UI-64: Saber hilt and blade colour only (no outfits or heads). -->
+			<div id="hilts"><div class="heading" data-l10n="ENGINE_UI_HILT">ENGINE_UI_HILT</div></div>
 			<div id="blades"><div class="heading" data-l10n="ENGINE_UI_BLADE">ENGINE_UI_BLADE</div></div>
 
 			<model id="preview" bounds="-48 -48 -48 48 48 48"/>

@@ -3,31 +3,12 @@
 	<link type="text/rcss" href="df3.rcss"/>
 	<title>DF3 appearance</title>
 	<style>
-		body
-		{
-			width: 100%;
-			height: 100%;
-
-			font-family: franklin_medium;
-			font-size: 14dp;
-			color: #d8d8d8;
-			background-color: #060a10;
-		}
-
 		div#frame
 		{
-			position: absolute;
-			left: 40dp;
-			top: 40dp;
-			width: 560dp;
-			height: 400dp;
-		}
-
-		div#title
-		{
-			font-size: 20dp;
-			color: #66ccff;
-			margin-bottom: 8dp;
+			left: 30dp;
+			top: 30dp;
+			width: 580dp;
+			height: 420dp;
 		}
 
 		div.heading
@@ -36,19 +17,23 @@
 			margin-bottom: 4dp;
 		}
 
-		div#blades
+		div#hilts
 		{
 			position: absolute;
 			left: 0dp;
-			top: 36dp;
-			width: 160dp;
-			height: 300dp;
+			top: 40dp;
+			width: 170dp;
+			height: 290dp;
+			overflow-y: auto;
 		}
 
-		div.opt
+		div#blades
 		{
-			padding: 1dp 4dp 1dp 4dp;
-			tab-index: auto;
+			position: absolute;
+			left: 180dp;
+			top: 40dp;
+			width: 160dp;
+			height: 200dp;
 		}
 
 		div.opt div.swatch
@@ -66,34 +51,25 @@
 			padding: 2dp;
 		}
 
-		div.opt:hover	{ background-color: #23303c; color: #ffffff; }
-		div.opt:focus	{ background-color: #1d3a52; color: #ffffff; }
-
-		/* The one that is set, which is not the one the keyboard is on. */
 		div.opt.on				{ color: #66ccff; }
 		div.opt.on div.swatch	{ border: 2dp #66ccff; }
 
-		/* NOT div#preview - <model> is our own tag, and a tag-less id selector
-		   is what reaches it. An element with no box renders nothing, in
-		   silence. */
 		#preview
 		{
-			/* Turned by dragging, about the upright axis. Without this RmlUi
-			   reads a press inside as a click and the drag never starts. */
 			drag: drag;
 
 			position: absolute;
-			left: 200dp;
+			left: 350dp;
 			top: 20dp;
-			width: 360dp;
-			height: 340dp;
+			width: 230dp;
+			height: 350dp;
 		}
 
 		div#back
 		{
 			position: absolute;
 			left: 0dp;
-			top: 348dp;
+			top: 360dp;
 		}
 	</style>
 </head>
@@ -103,25 +79,10 @@
 		<div id="frame">
 			<div id="title" data-l10n="ENGINE_UI_APPEARANCE">ENGINE_UI_APPEARANCE</div>
 
-			<!-- The whole of the screen in Outcast: there is no choice of
-			     model, no skins and no hilt in that game - Kyle is who you
-			     are - so a blade colour is what is left to change, and the
-			     preview is what makes choosing it mean anything. -->
+			<!-- UI-64: Saber hilt and blade colour on fixed Kyle model. -->
+			<div id="hilts"><div class="heading" data-l10n="ENGINE_UI_HILT">ENGINE_UI_HILT</div></div>
 			<div id="blades"><div class="heading" data-l10n="ENGINE_UI_BLADE">ENGINE_UI_BLADE</div></div>
 
-			<!-- ONE preview, and everything on the screen writes into it: the
-			     man, the hilt in his hand, and the colour of the blade. The
-			     bounds hold the blade as well as the man - a box drawn round
-			     the man alone puts the camera close enough that the blade
-			     leaves the element.
-
-			     The model and the hilt are named here rather than chosen,
-			     because in Outcast they are not choices. -->
-			<!-- fixed="1" says the DOCUMENT has chosen who this is, and the
-			     client is not to write the character settings over it. In
-			     Outcast the model and the hilt are not choices: Kyle is who
-			     you are. Without it the screen would show whoever the Academy
-			     settings happen to name. -->
 			<model id="preview" fixed="1"
 			       model="models/players/kyle/model.glm"
 			       saber="single_1"

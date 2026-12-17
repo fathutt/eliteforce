@@ -81,6 +81,7 @@ R_FULLSCREEN_0 "off"
 R_FULLSCREEN_1 "on"
 
 R_GAMMA "gamma"
+CG_FOV "field of view"
 
 # Gameplay
 G_SABER_COLOR "sabre colour"
@@ -100,6 +101,11 @@ G_SPSKILL "difficulty"
 G_SPSKILL_0 "padawan"
 G_SPSKILL_1 "jedi"
 G_SPSKILL_2 "knight"
+
+G_SABERREALISTICCOMBAT "saber combat"
+G_SABERREALISTICCOMBAT_0 "off"
+G_SABERREALISTICCOMBAT_1 "realistic"
+G_SABERREALISTICCOMBAT_2 "dismember"
 
 # Textures
 R_CUBEMAPPING "cubemaps"

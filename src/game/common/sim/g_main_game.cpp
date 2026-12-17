@@ -52,6 +52,7 @@ cvar_t *g_saber2_color;
 cvar_t *g_saberDarkSideSaberColor;
 
 static int g_char_seen = 0;
+static int g_saber_seen = 0;
 static int g_saber_color_seen = 0;
 
 void G_InitGameCvars( void )
@@ -61,6 +62,8 @@ void G_InitGameCvars( void )
 
 	g_sex = gi.cvar( "sex", defaultSex, CVAR_USERINFO | CVAR_ARCHIVE | CVAR_SAVEGAME | CVAR_NORESTART,
 		"player voice/model sex selector" );
+	g_saber = gi.cvar( "g_saber", "single_1", CVAR_ARCHIVE | CVAR_SAVEGAME | CVAR_NORESTART,
+		"the saber catalog name of the player's first saber" );
 
 	if ( G_IsOutcastGame() )
 	{
@@ -79,7 +82,7 @@ void G_InitGameCvars( void )
 		g_dismemberStoryTypes = gi.cvar( "g_dismemberStoryTypes", "rosh chewie alora galak", CVAR_ARCHIVE,
 			"which kinds of dismemberment the story's named cast may suffer, as a bit mask" );
 
-		g_char_model = gi.cvar( "g_char_model", "jedi_tf", CVAR_ARCHIVE | CVAR_SAVEGAME | CVAR_NORESTART,
+		g_char_model = gi.cvar( "g_char_model", "jedi_hf", CVAR_ARCHIVE | CVAR_SAVEGAME | CVAR_NORESTART,
 			"which folder under models/players the player character is built from" );
 		g_char_skin_head = gi.cvar( "g_char_skin_head", "head_a1", CVAR_ARCHIVE | CVAR_SAVEGAME | CVAR_NORESTART,
 			"the head part of the player model's three-part skin" );
@@ -93,8 +96,6 @@ void G_InitGameCvars( void )
 			"green part of the player model's tint, 0 to 255" );
 		g_char_color_blue = gi.cvar( "g_char_color_blue", "255", CVAR_ARCHIVE | CVAR_SAVEGAME | CVAR_NORESTART,
 			"blue part of the player model's tint, 0 to 255; all three zero means no tint" );
-		g_saber = gi.cvar( "g_saber", "single_1", CVAR_ARCHIVE | CVAR_SAVEGAME | CVAR_NORESTART,
-			"the .sab name of the player's first saber" );
 		g_saber2 = gi.cvar( "g_saber2", "", CVAR_ARCHIVE | CVAR_SAVEGAME | CVAR_NORESTART,
 			"the .sab name of a second saber; non-empty gives two, unless the first is two-handed" );
 		g_saber_color = gi.cvar( "g_saber_color", "yellow", CVAR_ARCHIVE | CVAR_SAVEGAME | CVAR_NORESTART,
@@ -113,6 +114,7 @@ void G_InitGameCvars( void )
 void G_ResetGameLevelState( void )
 {
 	g_char_seen = 0;
+	g_saber_seen = 0;
 	g_saber_color_seen = 0;
 	navCalculatePaths = false;
 	Df3Game()->InitVariables();
@@ -164,24 +166,32 @@ void G_SetGameExports( game_export_t *ge )
 
 void G_RunFrameGamePre( void )
 {
-	if ( G_IsOutcastGame() )
+	if ( g_saber_color && g_saber_color->modificationCount != g_saber_color_seen )
 	{
-		if ( g_saber_color && g_saber_color->modificationCount != g_saber_color_seen )
+		g_saber_color_seen = g_saber_color->modificationCount;
+
+		if ( g_entities[0].inuse && g_entities[0].client )
 		{
-			g_saber_color_seen = g_saber_color->modificationCount;
+			g_entities[0].client->ps.saber[0].blade[0].color =
+				TranslateSaberColor( g_saber_color->string );
 
-			if ( g_entities[0].inuse && g_entities[0].client )
-			{
-				g_entities[0].client->ps.saber[0].blade[0].color =
-					TranslateSaberColor( g_saber_color->string );
-
-				Com_Printf( "saber: the blade turned %s (%i)\n",
-					g_saber_color->string,
-					(int)g_entities[0].client->ps.saber[0].blade[0].color );
-			}
+			Com_Printf( "saber: the blade turned %s (%i)\n",
+				g_saber_color->string,
+				(int)g_entities[0].client->ps.saber[0].blade[0].color );
 		}
 	}
-	else
+
+	if ( g_saber && g_saber->modificationCount != g_saber_seen )
+	{
+		g_saber_seen = g_saber->modificationCount;
+
+		if ( g_entities[0].inuse && g_entities[0].client )
+		{
+			Com_Printf( "saber: hilt set to %s\n", g_saber->string );
+		}
+	}
+
+	if ( !G_IsOutcastGame() )
 	{
 		const int now = g_char_model->modificationCount
 			+ g_char_skin_head->modificationCount

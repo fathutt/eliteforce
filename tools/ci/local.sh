@@ -1475,7 +1475,7 @@ stage_smokefrontmenu() {
 # The same screens as Jedi Outcast, and the main menu is a DIFFERENT FILE.
 #
 # One binary runs two games whose menus do not look alike, so a document is
-# chosen by which file exists: rml/outcast/main.rml, or rml/main.rml where the
+# chosen by game.dfscript via unified assets/rml/main.rml (UI-70).
 # two agree. A lane that only ever ran one game would pass with the fallback
 # hard-wired and nobody would know until the other game shipped.
 stage_smokejormlsettings() {

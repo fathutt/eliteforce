@@ -88,6 +88,9 @@ const char			*UI_GroupLabel( const char *group );
 const char			*UI_OptionValueLabel( const uiOption_t *opt );
 const char			*UI_OptionValueLabelAt( const uiOption_t *opt, int index );
 
+// UI-05: Compute effective horizontal FOV given base 4:3 FOV and viewport size.
+float				UI_CalcEffectiveFov( float baseFov, int vidW, int vidH, qboolean aspectAdjust );
+
 // The next value in the list, wrapping, applied and announced.
 void				UI_OptionCycle( const uiOption_t *opt );
 

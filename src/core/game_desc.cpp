@@ -37,6 +37,7 @@ const Keys kGameKeys = {
 	"default_map",
 	"movies",
 	"maps",
+	"characters",
 	"humanoid_skeletons",
 	"script_cvars",
 	"aliases",
@@ -56,6 +57,17 @@ const Keys kMapKeys = {
 	"override_torso",
 	"override_legs",
 	"no_wind_anim",
+};
+
+// KEYS(characters.*)
+const Keys kCharacterKeys = {
+	"label",
+	"model",
+	"sex",
+	"snd",
+	"head",
+	"torso",
+	"legs",
 };
 
 // KEYS(movies.*)
@@ -792,6 +804,69 @@ bool DF3_GameDesc_LoadFromReader( const std::string& entryPath,
 	if ( const dfscript::Node* p = pGame->Kid( "maps" ) ) {
 		if ( !ParseMaps( *p, out, err ) ) {
 			return false;
+		}
+	}
+	if ( const dfscript::Node* p = pGame->Kid( "characters" ) ) {
+		if ( !p->bBlock ) {
+			err = p->Where() + ": `characters` must be a block";
+			return false;
+		}
+		for ( const dfscript::Node& c : p->kids ) {
+			if ( !c.bBlock ) {
+				err = c.Where() + ": `" + c.name + "` inside `characters` must be a block";
+				return false;
+			}
+			if ( c.IsBase() ) {
+				continue;
+			}
+			if ( !dfscript::CheckKeys( c, kCharacterKeys, err ) ) {
+				return false;
+			}
+			if ( !RequireKeys( c, {"label", "model", "sex", "snd"}, err ) ) {
+				return false;
+			}
+			if ( out.characterCount >= DF3_GAME_MAX_CHARACTERS ) {
+				err = c.Where() + ": too many characters (max " +
+					  std::to_string( DF3_GAME_MAX_CHARACTERS ) + ")";
+				return false;
+			}
+			df3CharacterDesc_t& dst = out.characters[out.characterCount++];
+			memset( &dst, 0, sizeof( dst ) );
+			CopyStr( dst.id, sizeof( dst.id ), c.name );
+			if ( !ReadTextValue( *c.Kid( "label" ), s, err ) ) {
+				return false;
+			}
+			CopyStr( dst.label, sizeof( dst.label ), s );
+			if ( !dfscript::Word( *c.Kid( "model" ), s, err ) ) {
+				return false;
+			}
+			CopyStr( dst.model, sizeof( dst.model ), s );
+			if ( !dfscript::Word( *c.Kid( "sex" ), s, err ) ) {
+				return false;
+			}
+			CopyStr( dst.sex, sizeof( dst.sex ), s );
+			if ( !dfscript::Word( *c.Kid( "snd" ), s, err ) ) {
+				return false;
+			}
+			CopyStr( dst.snd, sizeof( dst.snd ), s );
+			if ( const dfscript::Node* kh = c.Kid( "head" ) ) {
+				if ( !dfscript::Word( *kh, s, err ) ) {
+					return false;
+				}
+				CopyStr( dst.head, sizeof( dst.head ), s );
+			}
+			if ( const dfscript::Node* kt = c.Kid( "torso" ) ) {
+				if ( !dfscript::Word( *kt, s, err ) ) {
+					return false;
+				}
+				CopyStr( dst.torso, sizeof( dst.torso ), s );
+			}
+			if ( const dfscript::Node* kl = c.Kid( "legs" ) ) {
+				if ( !dfscript::Word( *kl, s, err ) ) {
+					return false;
+				}
+				CopyStr( dst.legs, sizeof( dst.legs ), s );
+			}
 		}
 	}
 	if ( const dfscript::Node* p = pGame->Kid( "humanoid_skeletons" ) ) {

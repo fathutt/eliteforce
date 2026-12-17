@@ -1,34 +1,9 @@
 # Dark Forces III: Jedi Academy UI strings (games/ja/text/en/ui.def, FMT-11).
 # Key format: UI_<REFERENCE>.
 
-MAIN_TITLE "Dark Forces: Jedi Academy"
-APPEARANCE_NOTE "What a new game fixed is not here."
+MAIN_TITLE "Dark Forces III: Jedi Academy"
+APPEARANCE_NOTE "Customize lightsaber hilt and blade colour."
 
 # Mission hub
 TIER "Tier"
 CONTINUE_STORY "Continue the story"
-
-# Force powers screen
-FORCE_POWERS "Force powers"
-FORCE_HINT "Spend Force points earned by completing acts. Choose a power to raise it."
-FORCE_POINTS "Available points"
-FORCE_LIGHT "Light"
-FORCE_CORE "Core"
-FORCE_DARK "Dark"
-FORCE_HEAL "Heal"
-FORCE_MIND_TRICK "Mind trick"
-FORCE_PROTECT "Protect"
-FORCE_ABSORB "Absorb"
-FORCE_JUMP "Jump"
-FORCE_SPEED "Speed"
-FORCE_PUSH "Push"
-FORCE_PULL "Pull"
-FORCE_SENSE "Sense"
-FORCE_SABRE_THROW "Sabre throw"
-FORCE_SABRE_DEFENCE "Sabre defence"
-FORCE_SABRE_OFFENCE "Sabre offence"
-FORCE_GRIP "Grip"
-FORCE_LIGHTNING "Lightning"
-FORCE_DRAIN "Drain"
-FORCE_RAGE "Rage"
-FORCE_TAKE_BACK "Take the point back"

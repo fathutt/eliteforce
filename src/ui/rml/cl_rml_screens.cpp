@@ -90,26 +90,45 @@ void CL_RmlStepRow( const char *id, int direction )
 	}
 }
 
-// The character screen.
+// The character screen (UI-64: fixed presets from game.dfscript + saber hilt & blade).
 static const char *rml_charCvars[UI_PART_COUNT] = {
 	"g_char_skin_head",
 	"g_char_skin_torso",
 	"g_char_skin_legs"
 };
 
-static const char *rml_charHosts[UI_PART_COUNT] = {
-	"heads",
-	"torsos",
-	"legs"
-};
+static bool CL_RmlHasCharacterPresets( void )
+{
+	const df3GameDesc_t *desc = DF3_GameDesc();
+	return desc && desc->loaded && desc->characterCount > 0;
+}
 
-// The species the cvar names, or the first one there is.
-//
-// A fresh install names "jedi_tf" and a person who has never opened this screen
-// has that in their config; an install without that model - a mod, a demo, our
-// own fixture - would show four empty lists and a black corner. Falling back to
-// what IS there means the screen always shows a character, and picking any row
-// writes a name that exists.
+static int CL_RmlCharacterPresetIndex( void )
+{
+	const df3GameDesc_t *desc = DF3_GameDesc();
+	if ( !desc || !desc->loaded || desc->characterCount <= 0 ) {
+		return -1;
+	}
+	const char *model = Cvar_VariableString( "g_char_model" );
+	for ( int i = 0; i < desc->characterCount; i++ ) {
+		if ( !Q_stricmp( desc->characters[i].model, model ) ) {
+			return i;
+		}
+	}
+	return 0;
+}
+
+static const char *CL_RmlPresetLabel( int index, int part )
+{
+	(void)part;
+	const df3GameDesc_t *desc = DF3_GameDesc();
+	if ( !desc || index < 0 || index >= desc->characterCount ) {
+		return "";
+	}
+	return desc->characters[index].label;
+}
+
+// Fallback when game.dfscript declares no presets (minimal fixtures).
 static int CL_RmlCharacterSpecies( void )
 {
 	const int index = UI_SpeciesIndex( Cvar_VariableString( "g_char_model" ) );
@@ -199,50 +218,12 @@ static const char *CL_RmlSpeciesName( int index, int part )
 
 static int rml_charSpecies = -1;
 
-static const char *CL_RmlSkinName( int index, int part )
-{
-	return UI_SpeciesSkin( rml_charSpecies, (uiPlayerPart_t)part, index );
-}
-
-static const char *CL_RmlSkinIcon( int index, int part )
-{
-	return UI_SpeciesSkinIcon( rml_charSpecies, (uiPlayerPart_t)part, index );
-}
-
-// The rows of the character screen, and what each column is a list OF.
-// Defined further down beside the rest of the string handling.
-
 // An element's attribute, or a default. RmlUi's own is a template on the
 // element; this reads better at the call sites below.
 static Rml::String GetAttributeOr( Rml::Element *element, const char *name,
 	const char *fallback )
 {
 	return element->GetAttribute< Rml::String >( name, fallback );
-}
-
-static const char *CL_RmlStyleName( int index, int part )
-{
-	(void)part;
-
-	return va( "Style %i", index + 1 );
-}
-
-static const char *CL_RmlOutfitName( int index, int part )
-{
-	(void)part;
-
-	return va( "Style %i", index + 1 );
-}
-
-static const char *CL_RmlTintSwatch( int index, int part )
-{
-	(void)part;
-
-	int rgb[3];
-
-	UI_SpeciesTintColor( rml_charSpecies, index, rgb );
-
-	return va( "#%02x%02x%02x", rgb[0], rgb[1], rgb[2] );
 }
 
 static const char *CL_RmlNoName( int index, int part )
@@ -289,44 +270,6 @@ static const char *CL_RmlBladeSwatch( int index, int part )
 	return swatches[index];
 }
 
-static int CL_RmlCharacterOutfit( int species )
-{
-	const char *torso = Cvar_VariableString( rml_charCvars[UI_PART_TORSO] );
-
-	for ( int i = 0; i < UI_SpeciesSetCount( species ); i++ ) {
-		if ( !Q_stricmp( UI_SpeciesSetSkin( species, i, UI_PART_TORSO ), torso ) ) {
-			return i;
-		}
-	}
-
-	return ( UI_SpeciesSetCount( species ) > 0 ) ? 0 : -1;
-}
-
-static int CL_RmlCharacterTint( int species )
-{
-	const int want[3] = {
-		Cvar_VariableIntegerValue( "g_char_color_red" ),
-		Cvar_VariableIntegerValue( "g_char_color_green" ),
-		Cvar_VariableIntegerValue( "g_char_color_blue" )
-	};
-
-	for ( int i = 0; i < UI_SpeciesTintCount( species ); i++ ) {
-		int rgb[3];
-
-		UI_SpeciesTintColor( species, i, rgb );
-
-		if ( rgb[0] == want[0] && rgb[1] == want[1] && rgb[2] == want[2] ) {
-			return i;
-		}
-	}
-
-	// NOT the first one. A colour the file does not offer is a colour somebody
-	// typed in the console or brought from another install, and answering
-	// "you have the first one" would be a screen that lies about the man it is
-	// showing.
-	return -1;
-}
-
 // The Force screen, whose rows are answered in the activation function above
 // its own definition. Three is the retail ceiling for every power.
 #define UI_FORCE_MAX_LEVEL	3
@@ -348,38 +291,29 @@ static void CL_RmlBuildCharacter( Rml::ElementDocument *doc )
 {
 	// ANY of the hosts. A document with none of them is not one of these
 	// screens and is left alone.
-	if ( !doc->GetElementById( "species" ) && !doc->GetElementById( "outfits" )
+	if ( !doc->GetElementById( "species" ) && !doc->GetElementById( "hilts" )
 			&& !doc->GetElementById( "blades" ) ) {
 		return;
 	}
 
-	rml_charSpecies = CL_RmlCharacterSpecies();
+	const bool usePresets = CL_RmlHasCharacterPresets();
+	const int presetIdx = usePresets ? CL_RmlCharacterPresetIndex() : -1;
+	rml_charSpecies = usePresets ? -1 : CL_RmlCharacterSpecies();
 
-	// The species column has no picture of its own: what a species looks like
-	// is its skins, and the columns beside it are those. Naming one of them
-	// here - the first head, say - would be a decision about which part of a
-	// character stands for it, made in the client, for every mod.
-	CL_RmlFillColumn( doc, "species", "char_model_", UI_SpeciesCount(),
-		rml_charSpecies, CL_RmlSpeciesName, nullptr, 0 );
+	if ( usePresets ) {
+		const df3GameDesc_t *desc = DF3_GameDesc();
+		CL_RmlFillColumn( doc, "species", "char_model_", desc->characterCount,
+			presetIdx, CL_RmlPresetLabel, nullptr, 0 );
+	} else {
+		CL_RmlFillColumn( doc, "species", "char_model_", UI_SpeciesCount(),
+			rml_charSpecies, CL_RmlSpeciesName, nullptr, 0 );
+	}
 
-	CL_RmlFillColumn( doc, "heads", "char_head_",
-		UI_SpeciesSkinCount( rml_charSpecies, UI_PART_HEAD ),
-		CL_RmlCharacterSkin( rml_charSpecies, UI_PART_HEAD ),
-		CL_RmlStyleName, nullptr, UI_PART_HEAD );
-
-	CL_RmlFillColumn( doc, "outfits", "char_outfit_",
-		UI_SpeciesSetCount( rml_charSpecies ),
-		CL_RmlCharacterOutfit( rml_charSpecies ),
-		CL_RmlOutfitName, nullptr, 0 );
-
-	CL_RmlFillColumn( doc, "tints", "char_tint_",
-		UI_SpeciesTintCount( rml_charSpecies ),
-		CL_RmlCharacterTint( rml_charSpecies ),
-		CL_RmlNoName, CL_RmlTintSwatch, 0 );
+	const int hiltIdx = CL_SaberIndex( Cvar_VariableString( "g_saber" ) );
+	const int chosenHilt = ( hiltIdx >= 0 ) ? hiltIdx : ( CL_SaberCount() > 0 ? 0 : -1 );
 
 	CL_RmlFillColumn( doc, "hilts", "char_hilt_", CL_SaberCount(),
-		CL_SaberIndex( Cvar_VariableString( "g_saber" ) ),
-		CL_RmlHiltName, nullptr, 0 );
+		chosenHilt, CL_RmlHiltName, nullptr, 0 );
 
 	CL_RmlFillColumn( doc, "blades", "blade_", (int)SABER_PURPLE + 1,
 		(int)CL_SaberColor( Cvar_VariableString( "g_saber_color" ) ),
@@ -391,31 +325,38 @@ static void CL_RmlBuildCharacter( Rml::ElementDocument *doc )
 		return;
 	}
 
-	// THE COLOUR AND THE BLADE ALWAYS, because every one of these screens has
-	// them and neither depends on a species having been found.
 	preview->SetAttribute( "blade", Cvar_VariableString( "g_saber_color" ) );
 
-	preview->SetAttribute( "tint", va( "%i %i %i",
-		Cvar_VariableIntegerValue( "g_char_color_red" ),
-		Cvar_VariableIntegerValue( "g_char_color_green" ),
-		Cvar_VariableIntegerValue( "g_char_color_blue" ) ) );
+	// Update hilt on preview whenever a valid catalog hilt is chosen (including JO appearance).
+	if ( doc->GetElementById( "hilts" ) && chosenHilt >= 0 ) {
+		preview->SetAttribute( "saber", CL_SaberName( chosenHilt ) );
+	}
 
-	// AND THE MAN HIMSELF, unless the document has already said who he is.
-	//
-	// Outcast's screen names its own model and hilt in the file, because in
-	// that game they are not choices - Kyle is who you are. It says so with
-	// fixed="1", and without that the client would write the Academy settings
-	// over the document's answer on the first frame.
-	if ( GetAttributeOr( preview, "fixed", "" ) == "1" || rml_charSpecies < 0 ) {
+	if ( GetAttributeOr( preview, "fixed", "" ) == "1" ) {
+		return;
+	}
+
+	if ( usePresets && presetIdx >= 0 ) {
+		const df3CharacterDesc_t &ch = DF3_GameDesc()->characters[presetIdx];
+		const char *head = ch.head[0] ? ch.head : "head_a1";
+		const char *torso = ch.torso[0] ? ch.torso : "torso_a1";
+		const char *legs = ch.legs[0] ? ch.legs : "lower_a1";
+		Rml::String skin = Rml::String( "models/players/" ) + ch.model + "/|"
+			+ head + "|" + torso + "|" + legs;
+
+		preview->SetAttribute( "model",
+			Rml::String( "models/players/" ) + ch.model + "/model.glm" );
+		preview->SetAttribute( "skin", skin );
+		preview->SetAttribute( "saber",
+			chosenHilt >= 0 ? CL_SaberName( chosenHilt ) : Cvar_VariableString( "g_saber" ) );
+		return;
+	}
+
+	if ( rml_charSpecies < 0 ) {
 		return;
 	}
 
 	const char *species = UI_SpeciesName( rml_charSpecies );
-
-	// The three parts in one name, separated by bars. RE_RegisterSkin reads
-	// that form and builds a skin out of three files, which is the only way to
-	// wear a head from one and a torso from another - and it is how the old
-	// interface asked for it too.
 	Rml::String skin = Rml::String( "models/players/" ) + species + "/";
 
 	for ( int part = 0; part < UI_PART_COUNT; part++ ) {
@@ -427,9 +368,6 @@ static void CL_RmlBuildCharacter( Rml::ElementDocument *doc )
 	preview->SetAttribute( "model",
 		Rml::String( "models/players/" ) + species + "/model.glm" );
 	preview->SetAttribute( "skin", skin );
-
-	// One preview is the whole point: a person in one box and a hilt in another
-	// asks somebody to imagine the combination the screen could simply show.
 	preview->SetAttribute( "saber", Cvar_VariableString( "g_saber" ) );
 }
 
@@ -559,6 +497,11 @@ qboolean CL_RmlActivate( const char *id )
 
 		if ( !CL_LoadoutGet( &loadout ) ) {
 			Com_Printf( "force: no game is running\n" );
+			return qtrue;
+		}
+
+		if ( !( loadout.powersAllowed & ( 1 << power ) ) ) {
+			Com_Printf( "force: power %i is not available in this game\n", power );
 			return qtrue;
 		}
 
@@ -698,90 +641,38 @@ qboolean CL_RmlActivate( const char *id )
 		}
 	}
 
-	// A CHARACTER, in two shapes: which model, and which skin for one part.
-	//
-	// Picking a model does not keep the skins: they are names of files inside
-	// that model's directory, and the next model has its own. Cleared rather
-	// than carried, and the rebuild below picks the first of each - which is
-	// what "the cvar names nothing that exists" already means everywhere else
-	// on this screen.
+	// UI-64: Fixed character preset selection (Female/Male), syncing sex and snd.
 	if ( !strncmp( id, "char_model_", 11 ) ) {
-		const char *name = UI_SpeciesName( atoi( id + 11 ) );
-
-		if ( name[0] ) {
-			Cvar_Set( "g_char_model", name );
-			Com_Printf( "character: model is %s\n", name );
-
-			for ( int part = 0; part < UI_PART_COUNT; part++ ) {
-				Cvar_Set( rml_charCvars[part], "" );
+		const int idx = atoi( id + 11 );
+		if ( CL_RmlHasCharacterPresets() ) {
+			const df3GameDesc_t *desc = DF3_GameDesc();
+			if ( idx >= 0 && idx < desc->characterCount ) {
+				const df3CharacterDesc_t &ch = desc->characters[idx];
+				Cvar_Set( "g_char_model", ch.model );
+				Cvar_Set( "g_char_skin_head", ch.head[0] ? ch.head : "head_a1" );
+				Cvar_Set( "g_char_skin_torso", ch.torso[0] ? ch.torso : "torso_a1" );
+				Cvar_Set( "g_char_skin_legs", ch.legs[0] ? ch.legs : "lower_a1" );
+				Cvar_Set( "sex", ch.sex );
+				Cvar_Set( "snd", ch.snd );
+				Com_Printf( "character: model is %s (sex=%s, snd=%s)\n",
+					ch.model, ch.sex, ch.snd );
+				CL_RmlScheduleRebuild( RML_DIRTY_CHARACTER, id );
 			}
-
-			CL_RmlScheduleRebuild( RML_DIRTY_CHARACTER, id );
+		} else {
+			const char *name = UI_SpeciesName( idx );
+			if ( name[0] ) {
+				Cvar_Set( "g_char_model", name );
+				Com_Printf( "character: model is %s\n", name );
+				for ( int part = 0; part < UI_PART_COUNT; part++ ) {
+					Cvar_Set( rml_charCvars[part], "" );
+				}
+				CL_RmlScheduleRebuild( RML_DIRTY_CHARACTER, id );
+			}
 		}
-
 		return qtrue;
 	}
 
-	// A HEAD, which is a skin of the head part under a readable name.
-	if ( !strncmp( id, "char_head_", 10 ) ) {
-		const char *name = UI_SpeciesSkin( rml_charSpecies, UI_PART_HEAD,
-			atoi( id + 10 ) );
-
-		if ( name[0] ) {
-			Cvar_Set( rml_charCvars[UI_PART_HEAD], name );
-			Com_Printf( "character: head is %s\n", name );
-
-			CL_RmlScheduleRebuild( RML_DIRTY_CHARACTER, id );
-		}
-
-		return qtrue;
-	}
-
-	// AN OUTFIT, which is TWO skins written by one row.
-	//
-	// That is the whole of the merge: the shipped files offer a torso and a
-	// pair of trousers as separate lists of different lengths, and a person
-	// choosing from both ends up in half a costume. One row, two cvars.
-	if ( !strncmp( id, "char_outfit_", 12 ) ) {
-		const int set = atoi( id + 12 );
-		const char *torso = UI_SpeciesSetSkin( rml_charSpecies, set, UI_PART_TORSO );
-		const char *legs = UI_SpeciesSetSkin( rml_charSpecies, set, UI_PART_LEGS );
-
-		if ( torso[0] && legs[0] ) {
-			Cvar_Set( rml_charCvars[UI_PART_TORSO], torso );
-			Cvar_Set( rml_charCvars[UI_PART_LEGS], legs );
-			Com_Printf( "character: outfit is %s and %s\n", torso, legs );
-
-			CL_RmlScheduleRebuild( RML_DIRTY_CHARACTER, id );
-		}
-
-		return qtrue;
-	}
-
-	// A COLOUR, written as three numbers because that is what it is.
-	if ( !strncmp( id, "char_tint_", 10 ) ) {
-		const int tint = atoi( id + 10 );
-
-		if ( tint >= 0 && tint < UI_SpeciesTintCount( rml_charSpecies ) ) {
-			int rgb[3];
-
-			UI_SpeciesTintColor( rml_charSpecies, tint, rgb );
-
-			Cvar_Set( "g_char_color_red", va( "%i", rgb[0] ) );
-			Cvar_Set( "g_char_color_green", va( "%i", rgb[1] ) );
-			Cvar_Set( "g_char_color_blue", va( "%i", rgb[2] ) );
-
-			Com_Printf( "character: colour is %i %i %i\n",
-				rgb[0], rgb[1], rgb[2] );
-
-			CL_RmlScheduleRebuild( RML_DIRTY_CHARACTER, id );
-		}
-
-		return qtrue;
-	}
-
-	// A HILT, and the preview picks it up in the same frame - which is the
-	// reason the sabre is on this screen at all rather than on one of its own.
+	// A HILT, and the preview picks it up in the same frame.
 	if ( !strncmp( id, "char_hilt_", 10 ) ) {
 		const char *name = CL_SaberName( atoi( id + 10 ) );
 
@@ -790,31 +681,6 @@ qboolean CL_RmlActivate( const char *id )
 			Com_Printf( "character: hilt is %s\n", name );
 
 			CL_RmlScheduleRebuild( RML_DIRTY_CHARACTER, id );
-		}
-
-		return qtrue;
-	}
-
-	if ( !strncmp( id, "char_skin_", 10 ) ) {
-		const int part = atoi( id + 10 );
-		const char *underscore = strchr( id + 10, '_' );
-
-		if ( underscore && part >= 0 && part < UI_PART_COUNT ) {
-			const char *name = UI_SpeciesSkin( rml_charSpecies,
-				(uiPlayerPart_t)part, atoi( underscore + 1 ) );
-
-			if ( name[0] ) {
-				static const char *parts[UI_PART_COUNT] = { "head", "torso", "legs" };
-
-				Cvar_Set( rml_charCvars[part], name );
-
-				// Said out loud, like the key bindings. What a row WROTE and
-				// what the picture beside it shows are two different claims,
-				// and a screen that is only half wired satisfies one of them.
-				Com_Printf( "character: %s is %s\n", parts[part], name );
-
-				CL_RmlScheduleRebuild( RML_DIRTY_CHARACTER, id );
-			}
 		}
 
 		return qtrue;
@@ -844,6 +710,55 @@ qboolean CL_RmlActivate( const char *id )
 
 	if ( !strcmp( id, "quit_now" ) ) {
 		Cbuf_ExecuteText( EXEC_INSERT, "quit\n" );
+		return qtrue;
+	}
+
+	// UI-70 / UI-50: Data-driven New Game action from game.dfscript.
+	if ( !strcmp( id, "new_game" ) ) {
+		const df3GameDesc_t *desc = DF3_GameDesc();
+		if ( desc && desc->loaded && desc->customCharacter ) {
+			const char *charDoc = CL_RmlDocumentFor( "rml/character.rml" );
+			if ( FS_ReadFile( charDoc, nullptr ) > 0 ) {
+				CL_RmlGoto( "rml/character.rml" );
+				return qtrue;
+			}
+		}
+		if ( desc && desc->loaded && desc->defaultMap[0] ) {
+			const char *mapName = desc->defaultMap;
+			char fallback[MAX_QPATH];
+			if ( FS_ReadFile( va( "level/%s.dfw", mapName ), nullptr ) <= 0 &&
+				 FS_ReadFile( va( "maps/%s.bsp", mapName ), nullptr ) <= 0 ) {
+				Com_sprintf( fallback, sizeof( fallback ), "%sb", mapName );
+				if ( FS_ReadFile( va( "level/%s.dfw", fallback ), nullptr ) > 0 ) {
+					mapName = fallback;
+				}
+			}
+			rml_menu_depth = 0;
+			rml_menu_navigating = qtrue;
+			Cvar_Set( "cl_rmlMenu", "" );
+			Cbuf_ExecuteText( EXEC_INSERT, va( "map %s\n", mapName ) );
+		}
+		return qtrue;
+	}
+
+	// UI-50: Start campaign from character.rml using game.dfscript default_map.
+	if ( !strcmp( id, "start_game" ) ) {
+		const df3GameDesc_t *desc = DF3_GameDesc();
+		if ( desc && desc->loaded && desc->defaultMap[0] ) {
+			const char *mapName = desc->defaultMap;
+			char fallback[MAX_QPATH];
+			if ( FS_ReadFile( va( "level/%s.dfw", mapName ), nullptr ) <= 0 &&
+				 FS_ReadFile( va( "maps/%s.bsp", mapName ), nullptr ) <= 0 ) {
+				Com_sprintf( fallback, sizeof( fallback ), "%sb", mapName );
+				if ( FS_ReadFile( va( "level/%s.dfw", fallback ), nullptr ) > 0 ) {
+					mapName = fallback;
+				}
+			}
+			rml_menu_depth = 0;
+			rml_menu_navigating = qtrue;
+			Cvar_Set( "cl_rmlMenu", "" );
+			Cbuf_ExecuteText( EXEC_INSERT, va( "map %s\n", mapName ) );
+		}
 		return qtrue;
 	}
 
@@ -1468,6 +1383,16 @@ static void CL_RmlBuildForce( Rml::ElementDocument *doc )
 			continue;
 		}
 
+		// FRC-03: Remove powers disallowed by this game's loadout_t so keyboard
+		// navigation and layout reflect only available powers.
+		if ( !( loadout.powersAllowed & ( 1 << power ) ) ) {
+			Rml::Element *parent = row->GetParentNode();
+			if ( parent ) {
+				parent->RemoveChild( row );
+			}
+			continue;
+		}
+
 		const int level = loadout.powerLevel[power];
 		bool takenHere = false;
 		for ( int u = 0; u < rml_force_undo_count; ++u ) {
@@ -1483,6 +1408,20 @@ static void CL_RmlBuildForce( Rml::ElementDocument *doc )
 		row->SetClass( "maxed", level >= UI_FORCE_MAX_LEVEL );
 		row->SetClass( "spent", points <= 0 && !takenHere );
 		row->SetClass( "taken", takenHere );
+	}
+
+	// FRC-03: Remove any column whose powers were all filtered out (e.g. Dark in JO).
+	Rml::ElementList cols;
+	host->GetElementsByClassName( cols, "col" );
+	for ( Rml::Element *col : cols ) {
+		Rml::ElementList opts;
+		col->GetElementsByClassName( opts, "opt" );
+		if ( opts.empty() ) {
+			Rml::Element *parent = col->GetParentNode();
+			if ( parent ) {
+				parent->RemoveChild( col );
+			}
+		}
 	}
 
 	// Undo row is shown whenever points were spent during this visit.

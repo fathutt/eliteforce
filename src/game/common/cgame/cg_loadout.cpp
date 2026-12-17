@@ -49,6 +49,12 @@ void CG_GetLoadout( loadout_t *out )
 	const playerState_t *ps = &player->client->ps;
 
 	out->powersKnown = ps->forcePowersKnown;
+	out->powersAllowed = 0;
+	for ( int i = 0; i < NUM_FORCE_POWERS; i++ ) {
+		if ( Game_IsPlayerForcePowerAllowed( i ) ) {
+			out->powersAllowed |= ( 1 << i );
+		}
+	}
 	out->powerMax = ps->forcePowerMax;
 
 	for ( int i = 0; i < NUM_FORCE_POWERS; i++ ) {

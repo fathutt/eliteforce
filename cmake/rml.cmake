@@ -19,10 +19,8 @@ function(df3_add_rml TARGET_NAME)
 
     # RECURSIVE, and the relative path is kept.
     #
-    # A document can be per-game - rml/outcast/main.rml is Outcast's main menu
-    # and rml/main.rml is what both games use where they agree - so the tree
-    # under assets/rml has a shape now, and flattening it here would collapse
-    # two menus onto one name.
+    # A document can be per-game under games/<id>/rml/ (e.g. appearance.rml)
+    # while shared screens live in assets/rml/ - so the tree keeps its shape.
     file(GLOB_RECURSE RML_FILES
         RELATIVE "${RML_SRC}"
         "${RML_SRC}/*.rml" "${RML_SRC}/*.rcss")

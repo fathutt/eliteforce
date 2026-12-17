@@ -501,6 +501,7 @@ static void RB_SurfaceSaber()
 		tess.normal[i][3] = q.params[3];
 	}
 
+	tess.svars.texcoordPtr[0] = tess.svars.texcoords[0];
 	tess.indexes[0] = 0;
 	tess.indexes[1] = 1;
 	tess.indexes[2] = 2;
@@ -510,12 +511,21 @@ static void RB_SurfaceSaber()
 	tess.numVertexes = 4;
 	tess.numIndexes = 6;
 
+	// CapsuleQuad vertices are built in world space; bind the world view matrix
+	// rather than the entity's (axis[1]/axis[2] are zero on RT_SABER entities).
+	float savedModelview[16];
+	Com_Memcpy( savedModelview, vk_world.modelview_transform, sizeof( savedModelview ) );
+	Com_Memcpy( vk_world.modelview_transform, backEnd.viewParms.world.modelViewMatrix, sizeof( savedModelview ) );
+
 	vk_bind_pipeline( vk.std_pipeline.saber_pipeline );
 	vk_update_descriptor( VK_DESC_UNIFORM, vk.cmd->uniform_descriptor );
 	vk_update_mvp( nullptr );
-	vk_bind_index();
+	vk_bind_index_ext( tess.numIndexes, tess.indexes );
 	vk_bind_geometry( TESS_XYZ | TESS_RGBA0 | TESS_ST0 | TESS_NNN );
+	vk_bind_geometry_buffer();
 	vk_draw_geometry( DEPTH_RANGE_NORMAL, qtrue );
+
+	Com_Memcpy( vk_world.modelview_transform, savedModelview, sizeof( savedModelview ) );
 
 	tess.numVertexes = 0;
 	tess.numIndexes = 0;

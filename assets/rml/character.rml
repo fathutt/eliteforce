@@ -3,67 +3,43 @@
 	<link type="text/rcss" href="df3.rcss"/>
 	<title>DF3 character</title>
 	<style>
-		body
-		{
-			width: 100%;
-			height: 100%;
-
-			font-family: franklin_medium;
-			font-size: 14dp;
-			color: #d8d8d8;
-			background-color: #060a10;
-		}
-
 		div#frame
 		{
-			position: absolute;
 			left: 30dp;
 			top: 30dp;
 			width: 580dp;
 			height: 420dp;
 		}
 
-		div#title
-		{
-			font-size: 20dp;
-			color: #66ccff;
-			margin-bottom: 8dp;
-		}
-
-		/* SIX COLUMNS AND ONE MAN. The widths hold the columns apart and are
-		   stated once here rather than on every row the client builds. */
+		/* UI-64: Fixed Female/Male player choice + lightsaber hilt & blade color.
+		   Outfits, heads, and alien races are intentionally omitted. */
 		div.column
 		{
 			position: absolute;
-			top: 34dp;
-			width: 88dp;
-			height: 300dp;
+			top: 38dp;
+			width: 160dp;
+			height: 160dp;
 		}
 
 		div#species	{ left: 0dp; }
-		div#heads	{ left: 94dp; }
-		div#outfits	{ left: 188dp; }
-		div#tints	{ left: 282dp; }
 
-		/* The sabre, below the four that make the person. A rule that is
-		   fixed by a new game sits above the line and one that can be changed
-		   afterwards sits below it - see the note in the client. */
 		div#hilts
 		{
 			position: absolute;
 			left: 0dp;
-			top: 250dp;
+			top: 150dp;
 			width: 182dp;
-			height: 110dp;
+			height: 190dp;
+			overflow-y: auto;
 		}
 
 		div#blades
 		{
 			position: absolute;
-			left: 188dp;
-			top: 250dp;
-			width: 182dp;
-			height: 110dp;
+			left: 196dp;
+			top: 150dp;
+			width: 170dp;
+			height: 160dp;
 		}
 
 		div.heading
@@ -72,16 +48,6 @@
 			margin-bottom: 4dp;
 		}
 
-		div.opt
-		{
-			padding: 1dp 4dp 1dp 4dp;
-			tab-index: auto;
-		}
-
-		/* A SQUARE OF THE COLOUR, where the row is a colour. The client writes
-		   the colour into the element's own style, because the set of them is
-		   whatever the file offers and a style sheet cannot have a rule per
-		   value. */
 		div.opt div.swatch
 		{
 			display: inline-block;
@@ -91,32 +57,17 @@
 			border: 1dp #4a5560;
 		}
 
-		/* Colours are squares in a row rather than a list down the page: they
-		   are small and there are a lot of them. */
-		div#tints div.opt,
 		div#blades div.opt
 		{
 			display: inline-block;
 			padding: 2dp;
 		}
 
-		div.opt:hover	{ background-color: #23303c; color: #ffffff; }
-		div.opt:focus	{ background-color: #1d3a52; color: #ffffff; }
-
-		/* The chosen one, which is not the focused one: focus follows the
-		   keyboard and this follows the cvar. A screen where the two were the
-		   same could not show what you already are while you look at what you
-		   might be. */
 		div.opt.on				{ color: #66ccff; }
 		div.opt.on div.swatch	{ border: 2dp #66ccff; }
 
-		/* NOT div#preview. <model> is our own tag and the selector has to
-		   match it, or the element gets no position, no size and no box - and
-		   an element with no box renders nothing at all, silently. */
 		#preview
 		{
-			/* Turned by dragging, about the upright axis. Without this RmlUi
-			   reads a press inside as a click and the drag never starts. */
 			drag: drag;
 
 			position: absolute;
@@ -126,11 +77,17 @@
 			height: 360dp;
 		}
 
-		div#back
+		div#actions
 		{
 			position: absolute;
 			left: 0dp;
-			top: 380dp;
+			top: 360dp;
+		}
+
+		div#actions div.opt
+		{
+			display: inline-block;
+			margin-right: 16dp;
 		}
 	</style>
 </head>
@@ -140,31 +97,16 @@
 		<div id="frame">
 			<div id="title" data-l10n="ENGINE_UI_CHARACTER">ENGINE_UI_CHARACTER</div>
 
-			<!-- Six empty hosts. The client fills them from what is on the
-			     disk, and a document that names one is a document that wants
-			     it filled - the same rule the settings and controls screens
-			     follow. -->
-			<div class="column" id="species"><div class="heading" data-l10n="ENGINE_UI_MODEL">ENGINE_UI_MODEL</div></div>
-			<div class="column" id="heads"><div class="heading" data-l10n="ENGINE_UI_HEAD">ENGINE_UI_HEAD</div></div>
-			<div class="column" id="outfits"><div class="heading" data-l10n="ENGINE_UI_CLOTHES">ENGINE_UI_CLOTHES</div></div>
-			<div class="column" id="tints"><div class="heading" data-l10n="ENGINE_UI_COLOUR">ENGINE_UI_COLOUR</div></div>
-
+			<div class="column" id="species"><div class="heading" data-l10n="ENGINE_UI_CHARACTER">ENGINE_UI_CHARACTER</div></div>
 			<div id="hilts"><div class="heading" data-l10n="ENGINE_UI_HILT">ENGINE_UI_HILT</div></div>
 			<div id="blades"><div class="heading" data-l10n="ENGINE_UI_BLADE">ENGINE_UI_BLADE</div></div>
 
-			<!-- ONE preview, and every column on this screen writes into it:
-			     the model, its head, its clothes, its colour, the hilt in its
-			     hand and the lit blade. Two previews side by side - a person
-			     in one and a hilt in the other - is what the old interface
-			     did, and it asks somebody to imagine the combination the
-			     screen could simply show.
-
-			     The bounds hold the blade as well as the man: a box drawn
-			     round the man alone puts the camera close enough that the
-			     blade leaves the element. -->
 			<model id="preview" bounds="-48 -48 -48 48 48 48"/>
 
-			<div class="opt" id="back" data-l10n="ENGINE_UI_BACK">ENGINE_UI_BACK</div>
+			<div id="actions">
+				<div class="opt" id="start_game" data-l10n="ENGINE_UI_START_GAME">ENGINE_UI_START_GAME</div>
+				<div class="opt" id="back" data-l10n="ENGINE_UI_BACK">ENGINE_UI_BACK</div>
+			</div>
 		</div>
 </div>
 </div>

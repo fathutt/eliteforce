@@ -1,27 +1,7 @@
 # Dark Forces III: Jedi Outcast UI strings (games/jo/text/en/ui.def, FMT-11).
 # Key format: UI_<REFERENCE>.
 
-MAIN_TITLE "Dark Forces: Jedi Outcast"
-
-# Force powers screen (UI-55, FRC-05, FRC-09)
-FORCE_POWERS "Force powers"
-FORCE_HINT "Spend Force points earned by completing acts. Choose a power to raise it."
-FORCE_POINTS "Available points"
-FORCE_LIGHT "Light"
-FORCE_CORE "Core"
-FORCE_HEAL "Heal"
-FORCE_MIND_TRICK "Mind trick"
-FORCE_PROTECT "Protect"
-FORCE_ABSORB "Absorb"
-FORCE_JUMP "Jump"
-FORCE_SPEED "Speed"
-FORCE_PUSH "Push"
-FORCE_PULL "Pull"
-FORCE_SENSE "Sense"
-FORCE_SABRE_THROW "Sabre throw"
-FORCE_SABRE_DEFENCE "Sabre defence"
-FORCE_SABRE_OFFENCE "Sabre offence"
-FORCE_TAKE_BACK "Take the point back"
+MAIN_TITLE "Dark Forces III: Jedi Outcast"
 
 # FRC-05: Datapad descriptions for Protect, Absorb, and Force Sight in Outcast
 FORCE_PROTECT_DESC "Surrounds you in a protective Force barrier that reduces incoming damage."

@@ -757,22 +757,9 @@ void G_InitCvars( void ) {
 
 	g_saberAutoBlocking = gi.cvar( "g_saberAutoBlocking", "1", CVAR_CHEAT , 
 		"block incoming saber attacks for the player automatically" );//must press +block button to do any blocking
-	// The same setting was called g_saberMoreRealistic here and
-	// g_saberRealisticCombat in Jedi Outcast, for one variable and one meaning,
-	// which made a config written for either game do nothing in the other. The
-	// Outcast name wins because it is the one the variable already had.
-	//
-	// The old name is still read once, so that nobody's config stops working
-	// silently - which would be the same defect wearing different clothes.
-	g_saberRealisticCombat = gi.cvar( "g_saberRealisticCombat", "0", CVAR_ARCHIVE , 
-		"a saber cuts what it touches instead of playing out scripted exchanges" );//makes collision more precise, increases damage
-	{
-		const int iLegacy = gi.Cvar_VariableIntegerValue( "g_saberMoreRealistic" );
-		if ( iLegacy && !g_saberRealisticCombat->integer )
-		{
-			gi.cvar_set( "g_saberRealisticCombat", va( "%d", iLegacy ) );
-		}
-	}
+	// UI-07: Single canonical realistic saber combat cvar (0=off, 1=realistic, 2=dismember).
+	g_saberRealisticCombat = gi.cvar( "g_saberRealisticCombat", "0", CVAR_ARCHIVE ,
+		"a saber cuts what it touches instead of playing out scripted exchanges" );
 	debug_subdivision = gi.cvar( "debug_subdivision", "0", CVAR_ARCHIVE , 
 		"print what the curve subdivision is doing" );//debug for dismemberment
 	g_dismemberProbabilities = gi.cvar ( "g_dismemberProbabilities", "1", CVAR_ARCHIVE ,

@@ -11,7 +11,7 @@
      numbers; measured, the only place they genuinely differ is the sabre style,
      and that is one slot rather than a second screen. See DF3-HUD-Measured.md
      §8 and §10. A per-game override is still free if one is ever needed -
-     rml/outcast/hud.rml would be picked up by CL_RmlDocumentFor without a line
+     games/<id>/rml/hud.rml would be picked up by CL_RmlDocumentFor without a line
      of code - but it should stay unwritten until something actually diverges.
 
      MODES ARE A CLASS ON THE BODY, and that is the whole mechanism.

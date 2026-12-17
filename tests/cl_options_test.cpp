@@ -20,6 +20,8 @@ Foundation.
 #include <map>
 #include <string>
 
+clientStatic_t cls = {};
+
 struct FakeCvar {
 	std::string value;
 	int flags = CVAR_ARCHIVE;
@@ -46,6 +48,10 @@ char *Cvar_VariableString( const char *var_name ) {
 		return empty;
 	}
 	return it->second.value.data();
+}
+
+int Cvar_VariableIntegerValue( const char *var_name ) {
+	return std::atoi( Cvar_VariableString( var_name ) );
 }
 
 void Cvar_Set( const char *var_name, const char *value ) {
@@ -235,6 +241,41 @@ int main() {
 	CHECK( UI_OptionStep( optSkill, 1 ) == qfalse );
 	CHECK( UI_OptionStep( optSkill, -1 ) == qtrue );
 	CHECK( std::strcmp( Cvar_VariableString( "g_spskill" ), "1" ) == 0 );
+
+	// 7. UI-05: cg_fov dynamic effective horizontal FOV & g_saberRealisticCombat 3 levels
+	const uiOption_t *optFov = FindOpt( "cg_fov" );
+	const uiOption_t *optReal = FindOpt( "g_saberRealisticCombat" );
+	CHECK( optFov != nullptr );
+	CHECK( optReal != nullptr );
+	CHECK( UI_OptionControl( optFov ) == UI_CONTROL_STEPPER );
+	CHECK( UI_OptionControl( optReal ) == UI_CONTROL_STEPPER );
+	CHECK( UI_OptionValueCount( optReal ) == 3 );
+
+	CHECK( (int)std::lround( UI_CalcEffectiveFov( 80.0f, 1024, 768, qtrue ) ) == 80 );
+	CHECK( (int)std::lround( UI_CalcEffectiveFov( 80.0f, 1920, 1080, qtrue ) ) == 96 );
+	CHECK( (int)std::lround( UI_CalcEffectiveFov( 80.0f, 1920, 1080, qfalse ) ) == 80 );
+	CHECK( (int)std::lround( UI_CalcEffectiveFov( 80.0f, 3440, 1440, qtrue ) ) == 113 );
+
+	SetFakeCvar( "cg_fov", "80" );
+	SetFakeCvar( "cg_fovAspectAdjust", "1" );
+	cls.glconfig.vidWidth = 1920;
+	cls.glconfig.vidHeight = 1080;
+	CHECK( std::strcmp( UI_OptionValueLabel( optFov ), "80 (96 deg)" ) == 0 );
+	cls.glconfig.vidWidth = 1024;
+	cls.glconfig.vidHeight = 768;
+	CHECK( std::strcmp( UI_OptionValueLabel( optFov ), "80" ) == 0 );
+	cls.glconfig.vidWidth = 1920;
+	cls.glconfig.vidHeight = 1080;
+	SetFakeCvar( "cg_fovAspectAdjust", "0" );
+	CHECK( std::strcmp( UI_OptionValueLabel( optFov ), "80" ) == 0 );
+
+	SetFakeCvar( "g_saberRealisticCombat", "0" );
+	CHECK( std::strcmp( UI_OptionValueLabel( optReal ), "off" ) == 0 );
+	CHECK( UI_OptionStep( optReal, 1 ) == qtrue );
+	CHECK( std::strcmp( UI_OptionValueLabel( optReal ), "realistic" ) == 0 );
+	CHECK( UI_OptionStep( optReal, 1 ) == qtrue );
+	CHECK( std::strcmp( UI_OptionValueLabel( optReal ), "dismember" ) == 0 );
+	CHECK( UI_OptionStep( optReal, 1 ) == qfalse );
 
 	if ( g_failures == 0 ) {
 		std::printf( "cl_options_test: OK\n" );
