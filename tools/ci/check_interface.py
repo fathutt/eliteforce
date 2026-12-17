@@ -121,7 +121,7 @@ def resolve(root: Path, include: str, origin: Path) -> Path | None:
 
 
 def is_game(path: Path) -> bool:
-    return str(path).startswith(GAME)
+    return path.as_posix().startswith(GAME)
 
 
 def main() -> int:
@@ -134,29 +134,37 @@ def main() -> int:
         return 2
 
     edges: list[tuple[str, str]] = []
+    files_checked = 0
     for directory in ENGINE:
         for path in (root / directory).rglob("*"):
             if path.suffix not in SOURCE_SUFFIXES or not path.is_file():
                 continue
-            rel = path.resolve().relative_to(root.resolve())
-            if str(rel) in EXEMPT:
+            files_checked += 1
+            rel = path.resolve().relative_to(root.resolve()).as_posix()
+            if rel in EXEMPT:
                 continue
             for include in INCLUDE.findall(path.read_text(errors="replace")):
                 target = resolve(root, include, path)
                 if target and is_game(target):
-                    edges.append((str(rel), str(target)))
+                    edges.append((rel, target.as_posix()))
+
+    if files_checked < 10:
+        print(f"check_interface: only {files_checked} engine file(s) scanned (expected >= 10)",
+              file=sys.stderr)
+        return 1
 
     reachable: dict[str, int] = {}
     queue = [Path(target) for _, target in edges]
     while queue:
         path = queue.pop()
-        if str(path) in reachable:
+        key = path.as_posix()
+        if key in reachable:
             continue
         text = (root / path).read_text(errors="replace")
-        reachable[str(path)] = len(text.splitlines())
+        reachable[key] = len(text.splitlines())
         for include in INCLUDE.findall(text):
             target = resolve(root, include, root / path)
-            if target and is_game(target) and str(target) not in reachable:
+            if target and is_game(target) and target.as_posix() not in reachable:
                 queue.append(target)
 
     total = sum(reachable.values())

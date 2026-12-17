@@ -86,8 +86,10 @@ def sources(root: Path):
 
 def offences(root: Path):
     found = []
+    checked = 0
 
     for rel, path in sources(root):
+        checked += 1
         try:
             lines = path.read_text(encoding="utf-8", errors="replace").split("\n")
         except OSError:
@@ -122,12 +124,16 @@ def offences(root: Path):
 
                 break
 
-    return found
+    return found, checked
 
 
 def main() -> int:
     root = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(".")
-    bad = offences(root)
+    bad, checked = offences(root)
+    if checked < 100:
+        print(f"check_cvar_strings: scanned only {checked} file(s) (expected >= 100)",
+              file=sys.stderr)
+        return 1
 
     for rel, line, var, cvar in bad:
         print(f"error: {rel}:{line}: {var} points into {cvar}, which is freed "
@@ -140,7 +146,7 @@ def main() -> int:
         print("Q_strncpyz before setting the same cvar.")
         return 1
 
-    print("OK: no pointer into a cvar outlives the Cvar_Set that frees it")
+    print(f"checked {checked} file(s); OK: no pointer into a cvar outlives the Cvar_Set that frees it")
     return 0
 
 

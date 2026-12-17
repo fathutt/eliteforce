@@ -179,33 +179,70 @@ def classify(name):
     return "unsorted"
 
 
+def scope_of(where):
+    """Map a relative source path to a deterministic registration scope label."""
+    norm = where.replace("\\", "/")
+    if norm.startswith("src/game/ja/"):
+        return "ja"
+    if norm.startswith("src/game/jo/"):
+        return "jo"
+    if norm.startswith("src/game/"):
+        return "game"
+    if norm.startswith("src/render/"):
+        return "render"
+    return "engine"
+
+
 def keep(found, name, entry):
-    """First registration wins, unless a later one actually says something.
+    """Record every registration so multi-game and multi-layer cvars stay order-independent."""
+    found.setdefault(name, []).append(entry)
 
-    A SETTING IS OFTEN REGISTERED TWICE. The old interface creates a batch of
-    cg_ settings with ui.Cvar_Create so that its own screens have something to
-    read, and the cgame registers the same names itself with the values it will
-    use - so cg_bobup is declared in two files and only one of them is where the
-    setting lives.
 
-    First-found was the rule and it gave the wrong answer: the description
-    written beside the real registration was invisible because a shadow copy in
-    code/ui had been read first, and this document reported the setting as
-    undescribed while its description sat in the tree.
+def merge_registrations(entries):
+    """Deterministically collapse registrations of one cvar without depending on walk order.
 
-    So a description wins over the absence of one. It is not a general ordering -
-    the two copies agree about default and flags, which check_cvars enforces -
-    and it stops mattering when code/ui goes.
+    Entries are (default, flags, where, desc). Identical defaults collapse into one;
+    differing defaults across scopes (e.g. ja vs jo) are formatted as
+    'ja: <val> / jo: <val>' in sorted scope order. Flags are unioned across scopes
+    (sorted tokens) and the first non-empty description in deterministic order wins.
     """
-    old = found.get(name)
+    ordered = sorted(entries, key=lambda e: (scope_of(e[2]), e[2].replace("\\", "/"), e[0], e[1]))
+    # Pick one canonical representative per scope (prefer one carrying a description).
+    by_scope = {}
+    for default, flags, where, desc in ordered:
+        sc = scope_of(where)
+        prev = by_scope.get(sc)
+        if prev is None or (not prev[3] and desc):
+            by_scope[sc] = (default, flags, where, desc)
 
-    if old is None or (not old[3] and entry[3]):
-        found[name] = entry
+    scopes = sorted(by_scope.keys())
+    distinct_defaults = {by_scope[s][0] for s in scopes}
+    if len(distinct_defaults) <= 1:
+        default = by_scope[scopes[0]][0]
+    else:
+        default = " / ".join("%s: %s" % (s, by_scope[s][0] or '""') for s in scopes)
+
+    flag_tokens = []
+    seen_flags = set()
+    for s in scopes:
+        for tok in by_scope[s][1].replace("|", " ").split():
+            if tok and tok not in seen_flags:
+                seen_flags.add(tok)
+                flag_tokens.append(tok)
+    flags = " | ".join(flag_tokens) if flag_tokens else "0"
+
+    desc = ""
+    for s in scopes:
+        if by_scope[s][3]:
+            desc = by_scope[s][3]
+            break
+    where = ", ".join(by_scope[s][2] for s in scopes)
+    return (default, flags, where, desc)
 
 
 def collect():
-    """name -> (default, flags, where)."""
-    found = {}
+    """name -> (default, flags, where, desc), deterministically merged across scopes."""
+    raw_found = {}
 
     for path in cvar_reach.sources():
         raw = cvar_reach.strip_comments(
@@ -213,17 +250,17 @@ def collect():
         for match in REGISTER.finditer(raw):
             entry = (match.group(2), " ".join(match.group(3).split()),
                      os.path.relpath(path, ROOT), joined(match.group(4)))
-            keep(found, match.group(1), entry)
+            keep(raw_found, match.group(1), entry)
 
     # And the renderer's own table, which is a table rather than four hundred
     # calls and so matches none of the patterns above.
     table_text = open(TABLE, encoding="utf-8", errors="replace").read()
     for match in TABLE_ENTRY.finditer(table_text):
-        keep(found, match.group(2),
+        keep(raw_found, match.group(2),
              (match.group(3), " ".join(match.group(4).split()),
               os.path.relpath(TABLE, ROOT), joined(match.group(5))))
 
-    return found
+    return {name: merge_registrations(entries) for name, entries in raw_found.items()}
 
 
 def unread_names():
@@ -542,12 +579,25 @@ def selftest():
                   % (source, got, wanted))
             bad += 1
 
+    # CI-39: multi-game duplicate registrations must merge deterministically
+    # regardless of filesystem walk order, preserving distinct per-game defaults.
+    ja_entry = ("yellow", "CVAR_ARCHIVE", "src/game/ja/sim/g_game_hooks.h", "saber blade colour")
+    jo_entry = ("blue", "CVAR_ARCHIVE", "src/game/jo/sim/g_game_hooks.h", "")
+    fwd = merge_registrations([ja_entry, jo_entry])
+    rev = merge_registrations([jo_entry, ja_entry])
+    if fwd != rev:
+        print("selftest: merge_registrations depended on input order: %r vs %r" % (fwd, rev))
+        bad += 1
+    if fwd[0] != "ja: yellow / jo: blue" or fwd[3] != "saber blade colour":
+        print("selftest: unexpected merged multi-game cvar: %r" % (fwd,))
+        bad += 1
+
     if bad:
         print()
         print("%d selftest failure(s)." % bad)
         return 1
 
-    print("selftest: %d case(s), all sorted as intended" % (len(SELFTEST) + 2 + len(shapes)))
+    print("selftest: %d case(s), all sorted as intended" % (len(SELFTEST) + 4 + len(shapes)))
     return 0
 
 

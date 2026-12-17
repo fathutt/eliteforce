@@ -31,7 +31,9 @@
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-BUILD="${1:-${DF3_LOCAL_BUILD_ROOT:-/tmp/df3-local}/win}"
+_default_build_root="${CI:+/tmp/df3-local}"
+: "${_default_build_root:=${HOME}/df3build}"
+BUILD="${1:-${DF3_LOCAL_BUILD_ROOT:-$_default_build_root}/win}"
 
 if ! command -v x86_64-w64-mingw32-g++ >/dev/null; then
     echo "  SKIPPED: no MinGW-w64. The Windows code paths are unchecked here and"

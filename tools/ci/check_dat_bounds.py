@@ -176,6 +176,9 @@ def check(root):
 
     print("checked %d Q_strncpyz call(s) and %d length warning(s) in %d file(s)"
           % (copies, warnings, len(files)))
+    if len(files) < 1:
+        print("FAIL: no files scanned")
+        return 1
     if bad:
         for b in bad:
             print("  " + b)

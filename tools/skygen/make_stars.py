@@ -528,10 +528,38 @@ def seam_report(faces, size, catalogue):
             "failed to draw one" % (shared, missing))
 
 
+def check_committed_assets():
+    """Verify the six shipped 2048x2048 RGB starfield PNGs exist and are intact."""
+    repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+    base = os.path.join(repo_root, "assets", "texture", "stars")
+    png_sig = b"\x89PNG\r\n\x1a\n"
+    shipped_size = 2048
+    for suf in SUFFIXES:
+        path = "%s_%s.png" % (base, suf)
+        if not os.path.isfile(path):
+            print("FAIL: missing starfield face %s" % path)
+            return 1
+        with open(path, "rb") as f:
+            hdr = f.read(33)
+        if len(hdr) < 33 or hdr[:8] != png_sig or hdr[12:16] != b"IHDR":
+            print("FAIL: invalid PNG header in %s" % path)
+            return 1
+        w, h, bit_depth, colour_type = struct.unpack(">IIBB", hdr[16:26])
+        if w != shipped_size or h != shipped_size or bit_depth != 8 or colour_type != 2:
+            print("FAIL: %s has %dx%d depth=%d type=%d (expected %dx%d 8-bit RGB)"
+                  % (path, w, h, bit_depth, colour_type, shipped_size, shipped_size))
+            return 1
+    print("OK: 6 starfield faces (%dx%d RGB PNG) present and valid" % (shipped_size, shipped_size))
+    return 0
+
+
 def main():
     args = sys.argv[1:]
     if "--check" in args and len(args) == 1:
-        return selftest()
+        rc = selftest()
+        if rc:
+            return rc
+        return check_committed_assets()
     if not args:
         print(__doc__)
         return 2

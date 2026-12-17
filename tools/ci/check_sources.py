@@ -387,6 +387,9 @@ def main() -> int:
         return 1
 
     print(f"checked {checked} source(s) against {len(WATCHED)} source list(s)")
+    if checked < 100:
+        print(f"FAILED: only {checked} source(s) scanned (expected >= 100)")
+        return 1
     print("OK: every source on disk is built, and every path listed exists")
     return 0
 

@@ -268,14 +268,16 @@ def measure(text: str):
 
 
 def scan(root: Path):
-    """-> (banned outside the renderer, {file: n} for each of four families)"""
+    """-> (banned outside the renderer, {file: n} for each of four families, files_checked)"""
     banned: list[tuple[str, int, str]] = []
     counts: dict[str, int] = {}
     renderer: dict[str, int] = {}
     strlen_math: dict[str, int] = {}
     scanf: dict[str, int] = {}
+    files_checked = 0
 
     for rel, path in sources(root):
+        files_checked += 1
         text = path.read_text(errors="replace")
         if (not any(name in text for name in BANNED + RATCHETED)
                 and "strlen" not in text and "scanf" not in text):
@@ -296,7 +298,7 @@ def scan(root: Path):
         if widths:
             scanf[rel] = widths
 
-    return banned, counts, renderer, strlen_math, scanf
+    return banned, counts, renderer, strlen_math, scanf, files_checked
 
 
 def read_baseline(path: Path) -> dict[str, int]:
@@ -408,7 +410,11 @@ def main() -> int:
         print("run this from the top of the repository", file=sys.stderr)
         return 2
 
-    banned, counts, renderer, strlen_math, scanf_widths = scan(root)
+    banned, counts, renderer, strlen_math, scanf_widths, files_checked = scan(root)
+    if files_checked < 100:
+        print(f"check_strings: scanned only {files_checked} file(s) (expected >= 100)",
+              file=sys.stderr)
+        return 1
 
     if "--update" in sys.argv:
         write_baseline(BASELINE, counts, "strncpy and strncat call sites per file")

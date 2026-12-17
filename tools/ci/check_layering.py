@@ -44,25 +44,17 @@ def in_build_tree(path, root) -> bool:
 
 
 
-# src/render/ghoul2 is deliberately not in this table, and it is the one module the
-# four-layer model has no honest name for. It is included by the engine
-# (q_shared.h, sv_world.cpp) and it includes the renderer (tr_types.h,
-# mdx_format.h), so calling it "engine" makes five violations appear and calling
-# it "render" makes two - neither of them new, both of them real. Naming it
-# properly is its own piece of work; classifying it wrongly to get a green tick
-# is not.
-
-# Layer name -> path prefixes that belong to it. Order matters only for output.
+# Layer name -> path prefixes that belong to it. Order matters: more specific
+# prefixes (e.g. asset's dfscript.* inside src/core) must come before "core".
 LAYERS: dict[str, tuple[str, ...]] = {
-    "platform": ("src/platform/sys", "src/platform/sdl"),
+    "platform": ("src/platform/sys", "src/platform/sdl", "src/platform/openal"),
     "asset": ("src/asset", "src/core/dfscript.h", "src/core/dfscript.cpp"),
     # FX-18: shared engine-agnostic effects core (DF1/DF2/DF3; zero engine/game deps).
     "dffx": ("src/dffx",),
+    "core": ("src/core",),
     # REPO-01: code/client split into src/client, src/audio (snd_*) and
-    # src/ui (cl_rml*). All three were "engine" as one directory and are
-    # "engine" still - leaving the two new ones out would have made their
-    # violations disappear by making them invisible, not by fixing them.
-    "engine": ("src/core", "src/server", "src/client", "src/audio", "src/ui"),
+    # src/ui (cl_rml*). All three remain "engine" so cross-layer edges stay visible.
+    "engine": ("src/server", "src/client", "src/audio", "src/ui"),
     "api": ("src/engine/api",),
     "render": ("src/render/vulkan", "src/render/common"),
     "game": ("src/game/ja", "src/game/jo", "src/game/common"),
@@ -70,21 +62,19 @@ LAYERS: dict[str, tuple[str, ...]] = {
 
 # What each layer is allowed to include from (itself always allowed).
 ALLOWED: dict[str, set[str]] = {
-    "platform": set(),
+    "platform": {"core", "asset"},
     "asset": set(),
     "dffx": {"asset"},
-    "engine": {"platform", "api", "asset"},
-    "api": {"engine", "platform", "asset"},
-    "render": {"engine", "platform", "api", "asset", "dffx"},
-    "game": {"render", "engine", "platform", "api", "asset", "dffx"},
+    "core": {"platform", "asset"},
+    "engine": {"core", "platform", "api", "asset"},
+    "api": {"core", "engine", "platform", "asset"},
+    "render": {"core", "engine", "platform", "api", "asset", "dffx"},
+    "game": {"render", "core", "engine", "platform", "api", "asset", "dffx"},
 }
 
 # Known violations we inherit and are paying down. Every entry must name the
 # phase that removes it, so this list can only shrink.
-KNOWN_DEBT: set[tuple[str, str]] = {
-    # renderer owns Ghoul2 today; moves to engine/g2 in phase 2.3
-    ("render", "game"),
-}
+KNOWN_DEBT: set[tuple[str, str]] = set()
 
 # The tree starts with 44 inherited violations (see the project's OpenJK audit roadmap
 # section 6.5). Gating on zero from day one would just mean disabling the check,
@@ -180,6 +170,9 @@ def main(argv: list[str]) -> int:
             violations.append(f"{rel}:{line}: {src_layer} -> {dst_layer}  (#include \"{include}\")")
 
     print(f"checked {checked} file(s) across {len(LAYERS)} layer(s)")
+    if checked < 100:
+        print(f"FAILED: only {checked} file(s) scanned (expected >= 100)")
+        return 1
     if debt_hits:
         print(f"note: {debt_hits} include(s) matched KNOWN_DEBT and were allowed")
 

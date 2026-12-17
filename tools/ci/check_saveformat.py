@@ -592,7 +592,7 @@ def read_version():
 
 def read_baseline():
     if not os.path.exists(BASELINE):
-        return None, None, {}
+        return None, None, None, {}
 
     version = None
     digest = None
@@ -644,6 +644,9 @@ def main(argv):
 
     version = read_version()
     digest, per_file = collect()
+    if len(per_file) < 5:
+        print("check_saveformat: scanned only %d file(s) (expected >= 5)" % len(per_file))
+        return 1
     old_version, old_digest, old_algorithm, old_per_file = read_baseline()
 
     if old_digest is None:

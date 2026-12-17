@@ -144,6 +144,9 @@ def main():
     print("checked %d capturing group(s) in %d shell file(s); %d non-shell "
           "file(s) not judged, none of them smuggling one out to a shell"
           % (groups, shell_files, skipped))
+    if shell_files < 5:
+        print("FAIL: only %d shell file(s) scanned (expected >= 5)" % shell_files)
+        return 1
     print("OK: none of them can match the empty string")
     return 0
 

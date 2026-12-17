@@ -14981,6 +14981,7 @@ fi
 # The reader is gone and so is the line it counted. What replaces the question
 # is below: the documents are asked for by name and RmlUi says so.
 require 'RmlUi: '
+forbid 'No font face defined'
 
 require 'debugview: roughness'
 SHOTS+=( "df3_debugview 2" )

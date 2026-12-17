@@ -111,6 +111,9 @@ def main() -> int:
 
     print(f"checked {len(created)} handle(s) created with vkCreate*, "
           f"{len(destroyed)} destroyed")
+    if len(created) < 5:
+        print(f"error: only {len(created)} vkCreate* handle(s) scanned (expected >= 5)")
+        return 1
     print("OK: nothing is created without something to destroy it")
     return 0
 

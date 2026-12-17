@@ -143,6 +143,9 @@ def check(root):
                             % (rel, ln, dest, size))
 
     print("checked %d bounded string write(s)" % seen)
+    if seen < 50:
+        print("FAIL: only %d bounded string write(s) scanned (expected >= 50)" % seen)
+        return 1
     if bad:
         for b in bad:
             print("  " + b)

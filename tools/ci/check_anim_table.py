@@ -85,6 +85,11 @@ def main(argv):
               file=sys.stderr)
         return 1
 
+    if checked < 5:
+        print("check_anim_table: only %d file(s) scanned (expected >= 5)" % checked,
+              file=sys.stderr)
+        return 1
+
     print("checked %d file(s) naming an animation table; none subscripts it"
           % checked)
     return 0

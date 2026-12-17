@@ -59,7 +59,7 @@ def sources(root: Path):
     for path in sorted(root.rglob("*")):
         if path.suffix not in SUFFIXES or not path.is_file():
             continue
-        rel = str(path.resolve().relative_to(root.resolve()))
+        rel = path.resolve().relative_to(root.resolve()).as_posix()
         if rel.startswith(SKIP):
             continue
         yield rel, path
@@ -72,8 +72,10 @@ def strip_comments(text: str) -> str:
 
 def scan(root: Path):
     hits: list[tuple[str, int]] = []
+    files_checked = 0
 
     for rel, path in sources(root):
+        files_checked += 1
         text = path.read_text(errors="replace")
         if "JK2_MODE" not in text:
             continue
@@ -82,7 +84,7 @@ def scan(root: Path):
         for match in DIRECTIVE.finditer(text):
             hits.append((rel, text.count("\n", 0, match.start()) + 1))
 
-    return hits
+    return hits, files_checked
 
 
 def main() -> int:
@@ -93,7 +95,11 @@ def main() -> int:
         print("run this from the top of the repository", file=sys.stderr)
         return 2
 
-    hits = scan(root)
+    hits, files_checked = scan(root)
+    if files_checked < 100:
+        print(f"check_jk2mode: scanned only {files_checked} file(s) (expected >= 100)",
+              file=sys.stderr)
+        return 1
 
     if hits:
         print("error: JK2_MODE is not defined anywhere in this build:")
@@ -111,7 +117,7 @@ def main() -> int:
         print("src/core/game_limits.h, where the wider of each pair won.")
         return 1
 
-    print("no JK2_MODE directives; one engine, one build")
+    print(f"checked {files_checked} file(s); no JK2_MODE directives; one engine, one build")
     print("OK")
     return 0
 

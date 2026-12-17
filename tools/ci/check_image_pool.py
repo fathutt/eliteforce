@@ -137,6 +137,10 @@ def main():
         print("\n".join(problems), file=sys.stderr)
         return 1
 
+    if walks < 3:
+        print(f"check_image_pool: only {walks} walk(s) scanned (expected >= 3)", file=sys.stderr)
+        return 1
+
     print(f"checked {walks} walk(s) of the image pool")
     print("OK: every one of them expects a hole")
     return 0

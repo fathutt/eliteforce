@@ -127,7 +127,7 @@ def sources(root: Path):
     for path in sorted(root.rglob("*")):
         if path.suffix not in SUFFIXES or not path.is_file():
             continue
-        rel = str(path.resolve().relative_to(root.resolve()))
+        rel = path.resolve().relative_to(root.resolve()).as_posix()
         if rel.startswith(SKIP):
             continue
         yield rel, path
@@ -149,8 +149,10 @@ def main() -> int:
     # name -> where it was registered, for the message
     where_registered: dict[str, set[str]] = {}
     count = 0
+    files_checked = 0
 
     for rel, path in sources(root):
+        files_checked += 1
         text = path.read_text(errors="replace")
         if "cvar" not in text and "Cvar_Get" not in text:
             continue
@@ -245,7 +247,12 @@ def main() -> int:
     if failed:
         return 1
 
-    print(f"checked {count} cvar registration(s), "
+    if files_checked < 100 or count < 100:
+        print(f"check_cvars: scanned only {files_checked} file(s), {count} registration(s) (expected >= 100)",
+              file=sys.stderr)
+        return 1
+
+    print(f"checked {count} cvar registration(s) in {files_checked} file(s), "
           f"{len(spellings)} distinct name(s)")
     print("OK: no cvar registered twice under one meaning, "
           "and none with two defaults")

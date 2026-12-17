@@ -218,6 +218,10 @@ def main(argv):
         for line in gone:
             print("  %s" % line)
 
+    if len(found) < 1:
+        print("check_guards: 0 guarded definitions scanned (expected >= 1)", file=sys.stderr)
+        return 1
+
     print("checked %d guarded definition(s) against the baseline" % len(found))
     print("OK: no function is defined under a condition its callers are not")
     return 0

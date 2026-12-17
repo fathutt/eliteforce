@@ -82,10 +82,12 @@ def platform_sources(root: Path):
             yield rel, path
 
 
-def scan(root: Path) -> tuple[dict[str, int], list[tuple[str, int, str]]]:
+def scan(root: Path) -> tuple[dict[str, int], list[tuple[str, int, str]], int]:
     counts: dict[str, int] = {}
     details: list[tuple[str, int, str]] = []
+    checked = 0
     for rel, path in platform_sources(root):
+        checked += 1
         text = strip_comments_and_includes(path.read_text(errors="replace"))
         file_hits = 0
         for m in GAME_NAME_RE.finditer(text):
@@ -94,7 +96,7 @@ def scan(root: Path) -> tuple[dict[str, int], list[tuple[str, int, str]]]:
             details.append((rel, line, m.group(0)))
         if file_hits:
             counts[rel] = file_hits
-    return counts, details
+    return counts, details, checked
 
 
 def read_baseline(path: Path) -> dict[str, int]:
@@ -135,7 +137,11 @@ def main() -> int:
         return 2
 
     baseline_path = root / BASELINE_REL
-    counts, details = scan(root)
+    counts, details, checked = scan(root)
+    if checked < 50:
+        print(f"check_game_names: scanned only {checked} platform file(s) (expected >= 50)",
+              file=sys.stderr)
+        return 1
 
     if show_list:
         for rel, line, tok in details:

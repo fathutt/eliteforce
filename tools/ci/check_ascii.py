@@ -121,6 +121,9 @@ def main(argv: list[str]) -> int:
             print(f"    ... and {len(hits) - 5} more")
 
     print(f"\nchecked {len(files)} file(s)")
+    if len(files) < 100:
+        print(f"FAILED: only {len(files)} file(s) scanned (expected >= 100)")
+        return 1
     if offenders:
         print(f"FAILED: {offenders} file(s), {total_chars} non-ASCII character(s)")
         print("Code and comments are Latin-only. Cyrillic belongs in documentation.")
