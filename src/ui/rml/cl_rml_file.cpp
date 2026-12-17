@@ -43,7 +43,7 @@ class Df3RmlFileInterface : public Rml::FileInterface
 public:
 	Rml::FileHandle Open( const Rml::String &path ) override
 	{
-		void *buffer = NULL;
+		void *buffer = nullptr;
 		const long length = FS_ReadFile( path.c_str(), &buffer );
 
 		if ( length < 0 || !buffer ) {

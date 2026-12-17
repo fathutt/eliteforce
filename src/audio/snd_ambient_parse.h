@@ -201,7 +201,7 @@ static void DF3_AmbWarn( const df3AmbCtx_t *c, const char *fmt, ... )
 	char	text[1024];
 	va_list	ap;
 
-	if ( c->sink == 0 || c->sink->warn == 0 ) {
+	if ( c->sink == nullptr || c->sink->warn == nullptr ) {
 		return;
 	}
 	va_start( ap, fmt );
@@ -229,7 +229,7 @@ static void DF3_AmbDie( df3AmbCtx_t *c, const char *fmt, ... )
 	   used to do. */
 	c->died = 1;
 
-	if ( c->sink == 0 || c->sink->die == 0 ) {
+	if ( c->sink == nullptr || c->sink->die == nullptr ) {
 		return;
 	}
 	va_start( ap, fmt );
@@ -242,7 +242,7 @@ static int DF3_AmbSetKindForString( const char *name )
 {
 	int		i;
 
-	if ( name == 0 || name[0] == 0 ) {
+	if ( name == nullptr || name[0] == 0 ) {
 		return -1;
 	}
 	for ( i = 0; i < DF3_AMB_NUM_SETS; i++ ) {
@@ -257,7 +257,7 @@ static int DF3_AmbKeywordForString( const char *name )
 {
 	int		i;
 
-	if ( name == 0 || name[0] == 0 ) {
+	if ( name == nullptr || name[0] == 0 ) {
 		return -1;
 	}
 	for ( i = 0; i < DF3_AMB_NUM_KEYWORDS; i++ ) {
@@ -721,8 +721,8 @@ static int DF3_AmbParseFile( const char *data, int length, const df3AmbSink_t *s
 	c.died = 0;
 	DF3_AmbInit( &c.p, data, length );
 
-	if ( data == 0 || length <= 0 || sink == 0 ) {
-		if ( setLines != 0 ) {
+	if ( data == nullptr || length <= 0 || sink == nullptr ) {
+		if ( setLines != nullptr ) {
 			*setLines = 0;
 		}
 		return 0;
@@ -734,7 +734,7 @@ static int DF3_AmbParseFile( const char *data, int length, const df3AmbSink_t *s
 		DF3_AmbParseKind( &c, data, length, (df3AmbSetKind_t)kind );
 	}
 
-	if ( setLines != 0 ) {
+	if ( setLines != nullptr ) {
 		*setLines = c.setLines;
 	}
 	return c.sets;

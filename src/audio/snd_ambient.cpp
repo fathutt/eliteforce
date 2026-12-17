@@ -63,12 +63,12 @@ static int64_t oldSetTime = 0;
 static int		numSets	= 0;
 
 // Main ambient sound group
-static CSetGroup*	aSets = NULL;
+static CSetGroup*	aSets = nullptr;
 
 
 
 //NOTENOTE: Be sure to change the mirrored code in g_spawn.cpp, and cg_main.cpp
-typedef	std::map<sstring_t, unsigned char>	namePrecache_m;
+using namePrecache_m = std::map<sstring_t, unsigned char>;
 static namePrecache_m	*pMap;
 
 CSetGroup::CSetGroup(void)
@@ -158,13 +158,13 @@ ambientSet_t *CSetGroup::GetSet( const char *name )
 {
 	std::map<sstring_t, ambientSet_t *>::iterator	mi;
 
-	if ( name == NULL )
-		return NULL;
+	if ( name == nullptr )
+		return nullptr;
 
 	mi = m_setMap->find( name );
 
 	if ( mi == m_setMap->end() )
-		return NULL;
+		return nullptr;
 
 	return (*mi).second;
 }
@@ -172,13 +172,13 @@ ambientSet_t *CSetGroup::GetSet( const char *name )
 ambientSet_t *CSetGroup::GetSet( int ID )
 {
 	if ( m_ambientSets->empty() )
-		return NULL;
+		return nullptr;
 
 	if ( ID < 0 )
-		return NULL;
+		return nullptr;
 
 	if ( ID >= m_numSets )
-		return NULL;
+		return nullptr;
 
 	return (*m_ambientSets)[ID];
 }
@@ -270,7 +270,7 @@ Opens and parses a sound set file
 static qboolean AS_ParseFile( const char *filename, CSetGroup *sg )
 {
 	df3AmbSink_t	sink;
-	char			*buffer = NULL;
+	char			*buffer = nullptr;
 	int				size, setLines = 0;
 
 	size = FS_ReadFile( filename, (void **) &buffer );
@@ -427,7 +427,7 @@ void AS_Free( void )
 	{
 		aSets->Free();
 		delete aSets;
-		aSets = NULL;
+		aSets = nullptr;
 
 		currentSet	= -1;
 		oldSet		= -1;
@@ -735,13 +735,13 @@ sfxHandle_t AS_GetBModelSound( const char *name, int stage ) {
 const char *AS_GetActiveReverbZone( const char **outExplicitPreset )
 {
 	if ( outExplicitPreset )
-		*outExplicitPreset = NULL;
+		*outExplicitPreset = nullptr;
 	if ( !aSets )
-		return NULL;
+		return nullptr;
 
 	const ambientSet_t *current = aSets->GetSet( currentSet );
 	if ( !current )
-		return NULL;
+		return nullptr;
 
 	if ( outExplicitPreset && current->reverbPreset[0] )
 		*outExplicitPreset = current->reverbPreset;

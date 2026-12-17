@@ -58,7 +58,7 @@ static uiOption_t ui_options[] = {
 	// DEVICE's rather than this list's, and vk_set_shadowmap clamps to it. A
 	// row offering 4096 on a card that cannot make one is a row that lands on
 	// 2048 and says 4096, which is the one thing worth knowing about it.
-	{ "r_shadowMapSize",	"shadow detail",	"256 512 1024 2048 4096",	NULL,
+	{ "r_shadowMapSize",	"shadow detail",	"256 512 1024 2048 4096",	nullptr,
 		"Lighting",		qfalse },
 	{ "r_softParticles",	"soft particles",	"0 1",			"off on",
 		"Effects",		qfalse },
@@ -77,7 +77,7 @@ static uiOption_t ui_options[] = {
 		"Display",		qfalse },
 	{ "r_swapInterval",		"vsync",			"0 1 2 3",		"off on adaptive mailbox",
 		"Display",		qfalse },
-	{ "r_subdivisions",		"patch detail",		"1 2 4 8 16",	NULL,
+	{ "r_subdivisions",		"patch detail",		"1 2 4 8 16",	nullptr,
 		"Display",		qfalse },
 	// RENDER AT A DIFFERENT SIZE FROM THE WINDOW, in both directions: the two
 	// rows below are the same knob turned the two ways somebody wants it
@@ -108,7 +108,7 @@ static uiOption_t ui_options[] = {
 		"Display",		qfalse },
 	{ "r_fullscreen",		"fullscreen",		"0 1",			"off on",
 		"Display",		qfalse },
-	{ "r_gamma",			"gamma",			"0.5 0.6 0.7 0.8 0.9 1.0 1.2 1.4 1.6 1.8 2.0",	NULL,
+	{ "r_gamma",			"gamma",			"0.5 0.6 0.7 0.8 0.9 1.0 1.2 1.4 1.6 1.8 2.0",	nullptr,
 		"Display",		qfalse },
 	// r_debugView WAS HERE, under a heading called Diagnostics, and it has moved
 	// to the debug table below. It is not a setting: nobody chooses to play with
@@ -191,7 +191,7 @@ static uiOption_t ui_options[] = {
 		"Audio",		qfalse },
 	{ "sensitivity",		"mouse sensitivity",
 		"1 2 3 4 5 6 8 10 12 15 20",
-		NULL,
+		nullptr,
 		"Mouse",		qfalse },
 	// DEVELOPER MODE, and it is the engine's cheat switch under the name it
 	// actually deserves.
@@ -255,7 +255,7 @@ static const uiOption_t ui_debugOptions[] = {
 		"Draw",			qfalse },
 	// The debug view is a RANGE of twenty-three and gets steppers, which is why
 	// it has no values: see UI_OptionControl.
-	{ "r_debugView",		"debug view",		NULL,			NULL,
+	{ "r_debugView",		"debug view",		nullptr,			nullptr,
 		"Draw",			qfalse },
 
 	// WHAT THE WORLD IS MADE OF
@@ -432,7 +432,7 @@ static const uiOption_t *UI_LanguageOption( void )
 		}
 	}
 
-	return ui_languageValues[0] ? &ui_language : NULL;
+	return ui_languageValues[0] ? &ui_language : nullptr;
 }
 
 int UI_OptionCount( uiOptionSet_t set )
@@ -567,7 +567,7 @@ const char *UI_GroupAt( uiOptionSet_t set, int index )
 		count++;
 	}
 
-	return NULL;
+	return nullptr;
 }
 
 int UI_GroupOf( uiOptionSet_t set, const uiOption_t *opt )
@@ -590,7 +590,7 @@ int UI_GroupOf( uiOptionSet_t set, const uiOption_t *opt )
 const uiOption_t *UI_OptionAt( uiOptionSet_t set, int index )
 {
 	if ( index < 0 || index >= UI_OptionCount( set ) ) {
-		return NULL;
+		return nullptr;
 	}
 
 	if ( set == UI_SET_DEBUG ) {
@@ -645,7 +645,7 @@ static const char *UI_ListWord( const char *list, int index, char *out, int size
 		word++;
 	}
 
-	return NULL;
+	return nullptr;
 }
 
 /*
@@ -710,7 +710,7 @@ qboolean UI_OptionValueAt( const uiOption_t *opt, int index, char *out, int size
 	if ( !opt || !opt->values || index < 0 || !out || size <= 0 ) {
 		return qfalse;
 	}
-	return UI_ListWord( opt->values, index, out, size ) != NULL ? qtrue : qfalse;
+	return UI_ListWord( opt->values, index, out, size ) != nullptr ? qtrue : qfalse;
 }
 
 static qboolean UI_ParseFiniteNumber( const char *s, double *out )
@@ -718,7 +718,7 @@ static qboolean UI_ParseFiniteNumber( const char *s, double *out )
 	if ( !s || !s[0] ) {
 		return qfalse;
 	}
-	char *end = NULL;
+	char *end = nullptr;
 	const double v = std::strtod( s, &end );
 	if ( end == s || !end || *end != '\0' || !std::isfinite( v ) ) {
 		return qfalse;

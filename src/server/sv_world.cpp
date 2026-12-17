@@ -318,7 +318,7 @@ void SV_ClipMoveToEntities( moveclip_t *clip ) {
 	if ( clip->passEntityNum != ENTITYNUM_NONE ) {
 		owner = ( SV_GentityNum( clip->passEntityNum ) )->owner;
 	} else {
-		owner = NULL;
+		owner = nullptr;
 	}
 
 	for ( i=0 ; i<num ; i++ ) {

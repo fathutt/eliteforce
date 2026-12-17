@@ -70,7 +70,7 @@ bool s_rmlSabersLoaded = false;
 
 void RmlSabersLoadFile( const char *vfsPath )
 {
-	char *buf = NULL;
+	char *buf = nullptr;
 	const int len = FS_ReadFile( vfsPath, (void **)&buf );
 	if ( len <= 0 || !buf ) {
 		if ( buf ) FS_FreeFile( buf );
@@ -230,7 +230,7 @@ qboolean Rml_SaberBladeAt( CGhoul2Info_v &ghoul2, int saberModel,
 	}
 
 	re.G2API_GetBoltMatrix( ghoul2, saberModel, bolt, &boltMatrix, angles,
-		origin, cls.realtime, NULL, vec3_origin );
+		origin, cls.realtime, nullptr, vec3_origin );
 
 	vec3_t at;
 	re.G2API_GiveMeVectorFromMatrix( boltMatrix, ORIGIN, at );
@@ -492,7 +492,7 @@ static qboolean					rml_active = qfalse;
 // The lever the bench pulls. Nothing in the game turns this on: it exists so
 // that a lane can ask "did a document reach the frame" without a menu having
 // been ported first, and so that the answer is a picture rather than a claim.
-static cvar_t					*cl_rmlTest = NULL;
+static cvar_t					*cl_rmlTest = nullptr;
 
 // THE HEAD-UP DISPLAY, drawn here instead of in cgame.
 //
@@ -500,12 +500,12 @@ static cvar_t					*cl_rmlTest = NULL;
 // exist: cgame reads it too and stands down when it is on, so exactly one
 // display draws and exactly one reports the trace. The commit that deletes the
 // old display deletes this with it.
-static cvar_t					*cl_hud = NULL;
-static cvar_t					*cl_hudTrace = NULL;
+static cvar_t					*cl_hud = nullptr;
+static cvar_t					*cl_hudTrace = nullptr;
 
 // The inspector panel, which is a tool rather than a test: off by default,
 // turned on by whoever is looking at something.
-static cvar_t					*cl_inspector = NULL;
+static cvar_t					*cl_inspector = nullptr;
 
 // A document to draw instead of the old menu, by name.
 //
@@ -513,7 +513,7 @@ static cvar_t					*cl_inspector = NULL;
 // exist, "draw this screen the new way" has to be one thing somebody can say.
 // It takes a path rather than a boolean because the screens arrive one at a
 // time and each of them is a file.
-cvar_t							*cl_rmlMenu = NULL;
+cvar_t							*cl_rmlMenu = nullptr;
 
 // Whether escape opens the new screens instead of the old ones.
 //
@@ -882,17 +882,17 @@ void CL_RmlShutdown( void )
 	rml_active = qfalse;
 	if ( rml_context ) {
 		Rml::RemoveContext( rml_context->GetName() );
-		rml_context = NULL;
+		rml_context = nullptr;
 	}
-	rml_inspector = NULL;
-	rml_test_doc = NULL;
+	rml_inspector = nullptr;
+	rml_test_doc = nullptr;
 	rml_test_shown = qfalse;
-	rml_console = NULL;
+	rml_console = nullptr;
 	rml_console_tried = qfalse;
-	rml_connect = NULL;
+	rml_connect = nullptr;
 	rml_connect_tried = qfalse;
-	rml_menu = NULL;
-	rml_menu_closing = NULL;
+	rml_menu = nullptr;
+	rml_menu_closing = nullptr;
 	rml_menu_name[0] = '\0';
 	rml_menu_failed[0] = '\0';
 	rml_menu_dirty = 0;
@@ -1097,7 +1097,7 @@ static void CL_RmlPruneDoors( Rml::Element *element )
 	const Rml::String want = "rml/" + id.substr( 5 ) + ".rml";
 
 	// Both places, in the order the loader tries them.
-	if ( FS_ReadFile( CL_RmlDocumentFor( want.c_str() ), NULL ) > 0 ) {
+	if ( FS_ReadFile( CL_RmlDocumentFor( want.c_str() ), nullptr ) > 0 ) {
 		return;
 	}
 
@@ -1844,7 +1844,7 @@ static const uiOption_t *CL_RmlOptionFor( const char *cvar )
 		}
 	}
 
-	return NULL;
+	return nullptr;
 }
 
 /*
@@ -2261,17 +2261,17 @@ static void CL_RmlBuildCharacter( Rml::ElementDocument *doc )
 	// here - the first head, say - would be a decision about which part of a
 	// character stands for it, made in the client, for every mod.
 	CL_RmlFillColumn( doc, "species", "char_model_", UI_SpeciesCount(),
-		rml_charSpecies, CL_RmlSpeciesName, NULL, 0 );
+		rml_charSpecies, CL_RmlSpeciesName, nullptr, 0 );
 
 	CL_RmlFillColumn( doc, "heads", "char_head_",
 		UI_SpeciesSkinCount( rml_charSpecies, UI_PART_HEAD ),
 		CL_RmlCharacterSkin( rml_charSpecies, UI_PART_HEAD ),
-		CL_RmlStyleName, NULL, UI_PART_HEAD );
+		CL_RmlStyleName, nullptr, UI_PART_HEAD );
 
 	CL_RmlFillColumn( doc, "outfits", "char_outfit_",
 		UI_SpeciesSetCount( rml_charSpecies ),
 		CL_RmlCharacterOutfit( rml_charSpecies ),
-		CL_RmlOutfitName, NULL, 0 );
+		CL_RmlOutfitName, nullptr, 0 );
 
 	CL_RmlFillColumn( doc, "tints", "char_tint_",
 		UI_SpeciesTintCount( rml_charSpecies ),
@@ -2280,7 +2280,7 @@ static void CL_RmlBuildCharacter( Rml::ElementDocument *doc )
 
 	CL_RmlFillColumn( doc, "hilts", "char_hilt_", CL_SaberCount(),
 		CL_SaberIndex( Cvar_VariableString( "g_saber" ) ),
-		CL_RmlHiltName, NULL, 0 );
+		CL_RmlHiltName, nullptr, 0 );
 
 	CL_RmlFillColumn( doc, "blades", "blade_", (int)SABER_PURPLE + 1,
 		(int)CL_SaberColor( Cvar_VariableString( "g_saber_color" ) ),
@@ -2340,7 +2340,7 @@ static void CL_RmlBuildDatapad( Rml::ElementDocument *doc );
 static void CL_RmlBuildBinds( Rml::ElementDocument *doc );
 static void CL_RmlBindWaiting( Rml::ElementDocument *doc, int row, qboolean waiting );
 
-static void CL_RmlScheduleRebuild( unsigned flag, const char *focusId = NULL )
+static void CL_RmlScheduleRebuild( unsigned flag, const char *focusId = nullptr )
 {
 	rml_menu_dirty |= flag;
 	if ( focusId && focusId[0] ) {
@@ -2755,7 +2755,7 @@ static qboolean CL_RmlActivate( const char *id )
 	if ( !strcmp( id, "quit" ) ) {
 		const char *ask = CL_RmlDocumentFor( "rml/quit.rml" );
 
-		if ( FS_ReadFile( ask, NULL ) > 0 ) {
+		if ( FS_ReadFile( ask, nullptr ) > 0 ) {
 			CL_RmlGoto( "rml/quit.rml" );
 		} else {
 			Com_Printf( "RmlUi: rml/quit.rml is not there, so Quit does not "
@@ -2786,10 +2786,10 @@ static qboolean CL_RmlActivate( const char *id )
 	if ( !strncmp( id, "map_", 4 ) ) {
 		const char *mapName = id + 4;
 		char fallback[MAX_QPATH];
-		if ( FS_ReadFile( va( "level/%s.dfw", mapName ), NULL ) <= 0 &&
-			 FS_ReadFile( va( "maps/%s.bsp", mapName ), NULL ) <= 0 ) {
+		if ( FS_ReadFile( va( "level/%s.dfw", mapName ), nullptr ) <= 0 &&
+			 FS_ReadFile( va( "maps/%s.bsp", mapName ), nullptr ) <= 0 ) {
 			Com_sprintf( fallback, sizeof( fallback ), "%sb", mapName );
-			if ( FS_ReadFile( va( "level/%s.dfw", fallback ), NULL ) > 0 ) {
+			if ( FS_ReadFile( va( "level/%s.dfw", fallback ), nullptr ) > 0 ) {
 				mapName = fallback;
 			}
 		}
@@ -2894,7 +2894,7 @@ static qboolean CL_RmlActivate( const char *id )
 	// "sw_<cvar>" is a toggle's switch. What each does depends on what kind of
 	// control the setting has, which is derived rather than declared.
 	{
-		const char	*cvar = NULL;
+		const char	*cvar = nullptr;
 		int			direction = 0;
 
 		if ( !strncmp( id, "sel_", 4 ) ) {
@@ -2967,7 +2967,7 @@ static void CL_RmlBuildOptions( Rml::ElementDocument *doc, const char *hostId,
 	}
 
 	Rml::String	html;
-	const char	*group = NULL;
+	const char	*group = nullptr;
 
 	for ( int i = 0; i < UI_OptionCount( set ); i++ ) {
 		const uiOption_t *opt = UI_OptionAt( set, i );
@@ -3207,7 +3207,7 @@ void CL_RmlConnectDone( void )
 {
 	if ( rml_connect ) {
 		rml_connect->Close();
-		rml_connect = NULL;
+		rml_connect = nullptr;
 	}
 
 	rml_connect_tried = qfalse;
@@ -3335,7 +3335,7 @@ static void CL_RmlBuildBinds( Rml::ElementDocument *doc )
 	}
 
 	Rml::String	html;
-	const char	*group = NULL;
+	const char	*group = nullptr;
 
 	for ( int i = 0; i < UI_BindCount(); i++ ) {
 		const uiBind_t *bind = UI_BindAt( i );
@@ -4623,7 +4623,7 @@ static void CL_RmlClick_f( void )
 	// caller can see.
 	{
 		Rml::Element *hover = rml_context->GetHoverElement();
-		Rml::ElementDocument *owner = hover ? hover->GetOwnerDocument() : NULL;
+		Rml::ElementDocument *owner = hover ? hover->GetOwnerDocument() : nullptr;
 
 		Com_Printf( "inspector_click: %i %i, over <%s id=\"%s\"> in %s\n", x, y,
 			hover ? hover->GetTagName().c_str() : "nothing",
@@ -5121,7 +5121,7 @@ menu while looking perfectly fine from the console.
 */
 qboolean CL_RmlSetActiveMenu( const char *name )
 {
-	const char *document = NULL;
+	const char *document = nullptr;
 
 	if ( !rml_active || !name ) {
 		return qfalse;
@@ -5237,13 +5237,13 @@ void CL_RmlRendererLost( void )
 	Rml::ReleaseTextures();
 	Rml::ReleaseFontResources();
 
-	rml_context = NULL;
-	rml_inspector = NULL;
-	rml_test_doc = NULL;
-	rml_console = NULL;
+	rml_context = nullptr;
+	rml_inspector = nullptr;
+	rml_test_doc = nullptr;
+	rml_console = nullptr;
 	rml_console_tried = qfalse;
-	rml_menu = NULL;
-	rml_menu_closing = NULL;
+	rml_menu = nullptr;
+	rml_menu_closing = nullptr;
 	rml_menu_name[0] = '\0';
 	rml_menu_failed[0] = '\0';
 	rml_menu_options = qfalse;
@@ -5253,7 +5253,7 @@ void CL_RmlRendererLost( void )
 	rml_menu_row = -1;
 	rml_menu_depth = 0;
 	rml_test_shown = qfalse;
-	rml_connect = NULL;
+	rml_connect = nullptr;
 	rml_connect_tried = qfalse;
 	CL_RmlForgetLaterDocuments();
 
@@ -5283,7 +5283,7 @@ qboolean CL_ConsoleWantsMouse( void )
 
 qboolean CL_RmlConsoleShown( void )
 {
-	return ( rml_console != NULL ) ? qtrue : qfalse;
+	return ( rml_console != nullptr ) ? qtrue : qfalse;
 }
 
 qboolean CL_RmlWantsMouse( void )
@@ -5614,7 +5614,7 @@ static const df3IconSprite_t *CL_RmlIconSprite( const char *name )
 		}
 	}
 
-	return NULL;
+	return nullptr;
 }
 
 static void CL_RmlDrawCursor( void )
@@ -5651,7 +5651,7 @@ static void CL_RmlDrawCursor( void )
 	// leftover: an install with no icons under base/ has no sheet to draw from,
 	// and a pointer that is not drawn at all is worse than a plain one.
 	if ( !sprite || !cursorShader ) {
-		re.SetColor( NULL );
+		re.SetColor( nullptr );
 		re.DrawStretchPic( rml_cursorX, rml_cursorY, 8, 12, 0, 0, 1, 1, cls.whiteShader );
 		return;
 	}
@@ -5688,7 +5688,7 @@ static void CL_RmlDrawCursor( void )
 		re.DrawStretchPic( rml_cursorX, rml_cursorY, RML_CURSOR_W, RML_CURSOR_H,
 			sprite->s1, sprite->t1, sprite->s2, sprite->t2, cursorShader );
 
-		re.SetColor( NULL );
+		re.SetColor( nullptr );
 	}
 }
 
@@ -5782,7 +5782,7 @@ static void CL_RmlMenu( void )
 			DF3_UsToMs( cls.realtime - rml_menu_closing_at ) );
 
 		rml_menu_closing->Close();
-		rml_menu_closing = NULL;
+		rml_menu_closing = nullptr;
 	}
 
 	if ( !strcmp( want, rml_menu_name ) ) {
@@ -5802,7 +5802,7 @@ static void CL_RmlMenu( void )
 		Q_strncpyz( rml_menu_closing_name, rml_menu_name,
 			sizeof( rml_menu_closing_name ) );
 
-		rml_menu = NULL;
+		rml_menu = nullptr;
 		rml_menu_options = qfalse;
 		rml_menu_dirty = 0;
 		rml_menu_focusAfter[0] = '\0';
@@ -5938,11 +5938,11 @@ static qboolean				rml_sub_dirty = qfalse;
 // half its runs.
 static void CL_RmlForgetLaterDocuments( void )
 {
-	rml_hud = NULL;
+	rml_hud = nullptr;
 	rml_hud_tried = qfalse;
-	rml_select = NULL;
+	rml_select = nullptr;
 	rml_select_tried = qfalse;
-	rml_subtitles = NULL;
+	rml_subtitles = nullptr;
 	rml_subtitles_tried = qfalse;
 	rml_sub_dirty = qtrue;
 }
@@ -5977,7 +5977,7 @@ static const char *CL_RmlHudModeName( int mode )
 	case HUDMODE_ATST:		return "atst";
 	case HUDMODE_TURRET:	return "turret";
 	case HUDMODE_VEHICLE:	return "vehicle";
-	default:				return NULL;
+	default:				return nullptr;
 	}
 }
 
@@ -6010,7 +6010,7 @@ static const char *CL_RmlHudSaberStyle( int style )
 	case SS_STAFF:		return "medium";
 	case SS_STRONG:
 	case SS_DESANN:		return "strong";
-	default:			return NULL;
+	default:			return nullptr;
 	}
 }
 
@@ -6111,7 +6111,7 @@ static void CL_RmlSelect( void )
 
 		rml_select_tried = qtrue;
 
-		if ( FS_ReadFile( path, NULL ) > 0 ) {
+		if ( FS_ReadFile( path, nullptr ) > 0 ) {
 			rml_select = rml_context->LoadDocument( path );
 		}
 
@@ -6153,7 +6153,7 @@ static void CL_RmlSelect( void )
 	case HUDSEL_WEAPON:		kindName = "weapon";	break;
 	case HUDSEL_FORCE:		kindName = "force";		break;
 	case HUDSEL_INVENTORY:	kindName = "inventory";	break;
-	default:				kindName = NULL;		break;
+	default:				kindName = nullptr;		break;
 	}
 
 	// Every class cleared and one set, for the reason the head-up display
@@ -6208,7 +6208,7 @@ static void CL_RmlHud( void )
 
 		rml_hud_tried = qtrue;
 
-		if ( FS_ReadFile( path, NULL ) > 0 ) {
+		if ( FS_ReadFile( path, nullptr ) > 0 ) {
 			rml_hud = rml_context->LoadDocument( path );
 		}
 
@@ -6494,7 +6494,7 @@ void CL_RmlFrame( void )
 	// it depends on is still true.
 	if ( !wantConsole && rml_console ) {
 		rml_console->Close();
-		rml_console = NULL;
+		rml_console = nullptr;
 			rml_console_tried = qfalse;
 	}
 
@@ -6503,13 +6503,13 @@ void CL_RmlFrame( void )
 	// never run and the display would still be there over the main menu.
 	if ( !wantHud && rml_hud ) {
 		rml_hud->Close();
-		rml_hud = NULL;
+		rml_hud = nullptr;
 		rml_hud_tried = qfalse;
 		s_hudTraceSeen = qfalse;
 	}
 	if ( !wantHud && rml_select ) {
 		rml_select->Close();
-		rml_select = NULL;
+		rml_select = nullptr;
 		rml_select_tried = qfalse;
 	}
 	if ( cls.state != CA_ACTIVE ) {
@@ -6520,7 +6520,7 @@ void CL_RmlFrame( void )
 		}
 		if ( rml_subtitles ) {
 			rml_subtitles->Close();
-			rml_subtitles = NULL;
+			rml_subtitles = nullptr;
 			rml_subtitles_tried = qfalse;
 		}
 	} else if ( !wantSubtitles && rml_subtitles && rml_subtitles->IsVisible() ) {
@@ -6528,11 +6528,11 @@ void CL_RmlFrame( void )
 	}
 	if ( !wantInspector && rml_inspector ) {
 		rml_inspector->Close();
-		rml_inspector = NULL;
+		rml_inspector = nullptr;
 	}
 	if ( !wantTest && rml_test_doc ) {
 		rml_test_doc->Close();
-		rml_test_doc = NULL;
+		rml_test_doc = nullptr;
 		rml_test_shown = qfalse;
 	}
 
@@ -6679,7 +6679,7 @@ void CL_RmlFrame( void )
 static Rml::ElementDocument *CL_RmlLoadCandidateDoc( const char *vfsPath )
 {
 	if ( !rml_context || !vfsPath || !vfsPath[0] ) {
-		return NULL;
+		return nullptr;
 	}
 
 	Rml::Factory::ClearStyleSheetCache();
@@ -6700,7 +6700,7 @@ static Rml::ElementDocument *CL_RmlLoadCandidateDoc( const char *vfsPath )
 		}
 		Com_Printf( S_COLOR_YELLOW "HotReload: refusing malformed RmlUi '%s' (%d error(s)) - keeping last-known-good\n",
 			vfsPath, rml_system.parseErrorCount );
-		return NULL;
+		return nullptr;
 	}
 
 	return candidate;

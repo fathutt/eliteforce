@@ -183,7 +183,7 @@ void IN_KeyDown( kbutton_t *b ) {
 
 	// save timestamp for partial frame summing
 	c = Cmd_Argv(2);
-	b->downtime = std::strtoll( c, NULL, 10 );
+	b->downtime = std::strtoll( c, nullptr, 10 );
 
 	b->active = qtrue;
 	b->wasPressed = qtrue;
@@ -219,7 +219,7 @@ void IN_KeyUp( kbutton_t *b ) {
 
 	// save timestamp for partial frame summing
 	c = Cmd_Argv(2);
-	uptime = std::strtoll( c, NULL, 10 );
+	uptime = std::strtoll( c, nullptr, 10 );
 	if ( uptime ) {
 		b->usec += uptime - b->downtime;
 	} else {

@@ -35,7 +35,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 // Only a pointer to it is held here; the implementation is compiled once, as C,
 // from third_party/stb/stb_vorbis.c.
-typedef struct stb_vorbis stb_vorbis;
+using stb_vorbis = struct stb_vorbis;
 #include "../core/qcommon.h"
 #include "snd_public.h"
 
@@ -128,8 +128,8 @@ qboolean S_VoiceEnvelope( sfx_t *sfx );
 qboolean S_SoundFileFound( sfx_t *sfx );
 
 void	 SND_setup( void );
-void	 SND_AccountAlBuffer( int deltaBytes, sfx_t *pKeepThisOne = NULL );
-int		 SND_FreeOldestSound( sfx_t *pButNotThisOne = NULL );
+void	 SND_AccountAlBuffer( int deltaBytes, sfx_t *pKeepThisOne = nullptr );
+int		 SND_FreeOldestSound( sfx_t *pButNotThisOne = nullptr );
 void	 SND_TouchSFX( sfx_t *sfx );
 
 void S_DisplayFreeMemory( void );

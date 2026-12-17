@@ -137,7 +137,7 @@ void SV_SendServerCommand(client_t *cl, const char *fmt, ...) {
 		return;
 	}
 
-	if ( cl != NULL ) {
+	if ( cl != nullptr ) {
 		SV_AddServerCommand( cl, message );
 		return;
 	}

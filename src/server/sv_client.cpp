@@ -56,7 +56,7 @@ void SV_DirectConnect( const char *userinfoStr ) {
 		for ( int i = 0; i < MAX_RELIABLE_COMMANDS; i++ ) {
 			if ( newcl->reliableCommands[i] ) {
 				Z_Free( newcl->reliableCommands[i] );
-				newcl->reliableCommands[i] = NULL;
+				newcl->reliableCommands[i] = nullptr;
 			}
 		}
 	}
@@ -109,7 +109,7 @@ void SV_DropClient( client_t *drop, const char *reason ) {
 	ge->ClientDisconnect( drop - svs.clients );
 
 	// tell everyone why they got dropped
-	SV_SendServerCommand( NULL, "print \"%s %s\n\"", drop->name, reason );
+	SV_SendServerCommand( nullptr, "print \"%s %s\n\"", drop->name, reason );
 
 	// add the disconnect command
 	SV_SendServerCommand( drop, "disconnect" );
@@ -224,7 +224,7 @@ static ucmd_t ucmds[] = {
 	{"userinfo", SV_UpdateUserinfo_f},
 	{"disconnect", SV_Disconnect_f},
 
-	{NULL, NULL}
+	{nullptr, nullptr}
 };
 
 /*
@@ -434,7 +434,7 @@ void SV_FreeClient(client_t *client)
 	for(i=0; i<MAX_RELIABLE_COMMANDS; i++) {
 		if ( client->reliableCommands[ i] ) {
 			Z_Free( client->reliableCommands[ i] );
-			client->reliableCommands[i] = NULL;
+			client->reliableCommands[i] = nullptr;
 			client->reliableSequence = 0;
 		}
 	}

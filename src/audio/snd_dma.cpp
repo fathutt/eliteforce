@@ -248,26 +248,26 @@ int			s_numSfx = 0;
 #define LOOP_HASH 128
 static sfx_t *sfxHash[LOOP_HASH];
 
-cvar_t *s_alDevice          = NULL;
-cvar_t *s_allowDynamicMusic = NULL;
-cvar_t *s_debugdynamic      = NULL;
-cvar_t *s_initsound         = NULL;
-cvar_t *s_nosound           = NULL;
-cvar_t *s_khz               = NULL;
-cvar_t *s_language          = NULL;
-cvar_t *s_lip_threshold_1   = NULL;
-cvar_t *s_lip_threshold_2   = NULL;
-cvar_t *s_lip_threshold_3   = NULL;
-cvar_t *s_lip_threshold_4   = NULL;
-cvar_t *s_lipSyncRate       = NULL;
-cvar_t *s_musicVolume       = NULL;
-cvar_t *s_reverb            = NULL;
-cvar_t *s_reverbGain        = NULL;
-cvar_t *s_reverbPreset      = NULL;
-cvar_t *s_show              = NULL;
-cvar_t *s_volume            = NULL;
-cvar_t *s_volumeVoice       = NULL;
-cvar_t *s_soundpoolmegs     = NULL;
+cvar_t *s_alDevice          = nullptr;
+cvar_t *s_allowDynamicMusic = nullptr;
+cvar_t *s_debugdynamic      = nullptr;
+cvar_t *s_initsound         = nullptr;
+cvar_t *s_nosound           = nullptr;
+cvar_t *s_khz               = nullptr;
+cvar_t *s_language          = nullptr;
+cvar_t *s_lip_threshold_1   = nullptr;
+cvar_t *s_lip_threshold_2   = nullptr;
+cvar_t *s_lip_threshold_3   = nullptr;
+cvar_t *s_lip_threshold_4   = nullptr;
+cvar_t *s_lipSyncRate       = nullptr;
+cvar_t *s_musicVolume       = nullptr;
+cvar_t *s_reverb            = nullptr;
+cvar_t *s_reverbGain        = nullptr;
+cvar_t *s_reverbPreset      = nullptr;
+cvar_t *s_show              = nullptr;
+cvar_t *s_volume            = nullptr;
+cvar_t *s_volumeVoice       = nullptr;
+cvar_t *s_soundpoolmegs     = nullptr;
 
 typedef struct
 {
@@ -860,7 +860,7 @@ static void S_StartOneShot( const vec3_t origin, int entityNum, soundChannel_t e
 	p.looping       = false;
 	p.isVoice       = isVoice;
 	p.isListener    = isListener;
-	p.fixedOrigin   = ( origin != NULL );
+	p.fixedOrigin   = ( origin != nullptr );
 	p.isAmbientLoop = false;
 	p.sendReverb    = !isLocalUI;
 	p.tag           = (uint32_t)sfxHandle;
@@ -957,7 +957,7 @@ void S_StartLocalSound( sfxHandle_t sfxHandle, int channelNum )
 		return;
 	if ( sfxHandle < 0 || sfxHandle >= s_numSfx )
 		Com_Error( ERR_DROP, "S_StartLocalSound: handle %i out of range", sfxHandle );
-	S_StartSound( NULL, listener_number, (soundChannel_t)channelNum, sfxHandle );
+	S_StartSound( nullptr, listener_number, (soundChannel_t)channelNum, sfxHandle );
 }
 
 void S_StartLocalLoopingSound( sfxHandle_t sfxHandle )
@@ -1282,7 +1282,7 @@ static df3::al::ReverbPreset S_ResolveZoneReverbPreset( qboolean inwater )
 	if ( inwater )
 		return df3::al::ReverbPreset::Underwater;
 
-	const char *explicitPreset = NULL;
+	const char *explicitPreset = nullptr;
 	const char *zoneName       = AS_GetActiveReverbZone( &explicitPreset );
 	if ( explicitPreset && explicitPreset[0] )
 	{
@@ -1687,7 +1687,7 @@ static qboolean S_OpenNonDynTrack( const char *intro, const char *loop )
 static const char *S_Music_GetRequestedState( void )
 {
 	const char *state = cl_levelState.dynamicMusicState.c_str();
-	return state[0] ? state : NULL;
+	return state[0] ? state : nullptr;
 }
 
 static qboolean S_MusicWouldFightACinematic( void )
@@ -2026,7 +2026,7 @@ static int SND_FreeSFXMem( sfx_t *sfx )
 	if ( sfx->pVoiceEnvelope )
 	{
 		iBytesFreed             += Z_Free( sfx->pVoiceEnvelope );
-		sfx->pVoiceEnvelope      = NULL;
+		sfx->pVoiceEnvelope      = nullptr;
 		sfx->iVoiceEnvelopeBins  = 0;
 	}
 
@@ -2102,7 +2102,7 @@ int SND_FreeOldestSound( sfx_t *pButNotThisOne )
 
 int SND_FreeOldestSound( void )
 {
-	return SND_FreeOldestSound( NULL );
+	return SND_FreeOldestSound( nullptr );
 }
 
 extern qboolean gbInsideLoadSound;

@@ -47,7 +47,7 @@ qboolean qbLoadTransition = qfalse;
 //
 static bool SV_Map_( ForceReload_e eForceReload )
 {
-	char		*map = NULL;
+	char		*map = nullptr;
 	char		expanded[MAX_QPATH] = {0};
 
 	map = Cmd_Argv(1);
@@ -64,9 +64,9 @@ static bool SV_Map_( ForceReload_e eForceReload )
 	}
 
 	Com_sprintf (expanded, sizeof(expanded), "level/%s.dfw", map);
-	if ( FS_ReadFile (expanded, NULL) == -1 ) {
+	if ( FS_ReadFile (expanded, nullptr) == -1 ) {
 		Com_sprintf (expanded, sizeof(expanded), "maps/%s.bsp", map);
-		if ( FS_ReadFile (expanded, NULL) == -1 ) {
+		if ( FS_ReadFile (expanded, nullptr) == -1 ) {
 			Com_Printf ("Can't find map %s (or level/%s.dfw)\n", expanded, map);
 			extern	cvar_t	*com_buildScript;
 			if (com_buildScript && com_buildScript->integer)

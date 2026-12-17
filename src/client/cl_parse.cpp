@@ -130,7 +130,7 @@ void CL_FreeServerCommands(void)
 	for ( int i = 0; i < MAX_RELIABLE_COMMANDS; i++ ) {
 		if ( clc.serverCommands[ i ] ) {
 			Z_Free( clc.serverCommands[ i ] );
-			clc.serverCommands[ i ] = NULL;
+			clc.serverCommands[ i ] = nullptr;
 		}
 	}
 }

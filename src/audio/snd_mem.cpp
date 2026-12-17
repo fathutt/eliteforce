@@ -150,15 +150,15 @@ static qboolean S_LoadSound_FileLoadAndNameAdjuster(char *psFilename, byte **pDa
 {
 	// bProbe: find the file the same way and say whether it is there, reading
 	// nothing - S_SoundFileFound, for a game with the sound off. DET-04.
-	*pData = NULL;
+	*pData = nullptr;
 	bool found = false;
 	auto tryRead = [&]() -> bool {
 		if ( bProbe ) {
-			*piSize = FS_ReadFile( psFilename, NULL );
+			*piSize = FS_ReadFile( psFilename, nullptr );
 			return *piSize > 0;
 		}
 		*piSize = FS_ReadFile( psFilename, (void **)pData );
-		return *pData != NULL;
+		return *pData != nullptr;
 	};
 
 	char *psVoice = strstr(psFilename,"chars");
@@ -231,7 +231,7 @@ static qboolean S_LoadSound_FileLoadAndNameAdjuster(char *psFilename, byte **pDa
 		}
 		else
 		{
-			psVoice = NULL;	// use this ptr as a flag as to whether or not we substituted with a foreign version
+			psVoice = nullptr;	// use this ptr as a flag as to whether or not we substituted with a foreign version
 		}
 	}
 
@@ -311,7 +311,7 @@ int S_VoiceLengthMs( sfx_t *sfx )
 	Q_strlwr( sLoadName );
 	COM_DefaultExtension( sLoadName, sizeof( sLoadName ), ".wav" );	// only when it has none
 
-	byte *data = NULL;
+	byte *data = nullptr;
 	int size = 0;
 	if ( !S_LoadSound_FileLoadAndNameAdjuster( sLoadName, &data, &size, strlen( sLoadName ) ) ) {
 		return 0;
@@ -367,13 +367,13 @@ qboolean S_VoiceEnvelope( sfx_t *sfx )
 	Q_strlwr( sLoadName );
 	COM_DefaultExtension( sLoadName, sizeof( sLoadName ), ".wav" );	// only when it has none
 
-	byte *data = NULL;
+	byte *data = nullptr;
 	int size = 0;
 	if ( !S_LoadSound_FileLoadAndNameAdjuster( sLoadName, &data, &size, strlen( sLoadName ) ) ) {
 		return qfalse;
 	}
 
-	short *pcm = NULL;
+	short *pcm = nullptr;
 	int frames = 0, rate = 0;
 	if ( S_CodecSniff( data, size ) != CODEC_NONE ) {
 		int channels = 0;
@@ -467,7 +467,7 @@ qboolean S_SoundFileFound( sfx_t *sfx )
 	Q_strlwr( sLoadName );
 	COM_DefaultExtension( sLoadName, sizeof( sLoadName ), ".wav" );	// only when it has none
 
-	byte *data = NULL;
+	byte *data = nullptr;
 	int size = 0;
 	return S_LoadSound_FileLoadAndNameAdjuster( sLoadName, &data, &size, strlen( sLoadName ), qtrue );
 }
@@ -526,7 +526,7 @@ static qboolean S_LoadSound_Actual( sfx_t *sfx )
 	if (S_CodecSniff(data, size) != CODEC_NONE)
 	{
 		// Decode whole compressed SFX (MP3/OGG) to mono 16-bit PCM for OpenAL (AV spec 3.2).
-		short *psPcm = NULL;
+		short *psPcm = nullptr;
 		int iDecodedFrames = 0, iDecodedRate = 0, iDecodedChannels = 0;
 
 		if (!S_CodecDecodeAll(data, size, qfalse, &psPcm, &iDecodedFrames, &iDecodedRate, &iDecodedChannels))

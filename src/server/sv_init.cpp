@@ -33,7 +33,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 void CM_CleanLeafCache(void);
 extern void SV_FreeClient(client_t*);
 
-CMiniHeap *G2VertSpaceServer = NULL;
+CMiniHeap *G2VertSpaceServer = nullptr;
 /*
 Ghoul2 Insert End
 */
@@ -63,7 +63,7 @@ void SV_SetLevelState( df3StateSlot slot, int index, const char *val ) {
 	}
 
 	if ( sv.state == SS_GAME ) {
-		SV_SendServerCommand( NULL, "ls %i %i \"%s\"\n", static_cast<int>( slot ), index, val );
+		SV_SendServerCommand( nullptr, "ls %i %i \"%s\"\n", static_cast<int>( slot ), index, val );
 	}
 }
 
@@ -432,8 +432,8 @@ to totally exit after returning from this function.
 void SV_FinalMessage( const char *message ) {
 	client_t *cl = svs.clients;
 
-	SV_SendServerCommand( NULL, "print \"%s\"", message );
-	SV_SendServerCommand( NULL, "disconnect" );
+	SV_SendServerCommand( nullptr, "print \"%s\"", message );
+	SV_SendServerCommand( nullptr, "disconnect" );
 
 	if ( cl->state >= CS_CONNECTED ) {
 		SV_SendClientSnapshot( cl );

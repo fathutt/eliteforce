@@ -108,7 +108,7 @@ static const char *GetString_FailedToOpenSaveGame(const char *psFilename, qboole
 
 	Q_strncpyz(sTemp,S_COLOR_RED);
 
-	const char *psFmt = NULL;
+	const char *psFmt = nullptr;
 	if ( bOpen ) {
 		psFmt = SE_GetString( "MENUS_FAILED_TO_OPEN_SAVEGAME" );
 		if ( !psFmt || !psFmt[0] ) {
@@ -675,7 +675,7 @@ static void SG_WriteComment(qboolean qbAutosave, const char *psMapName)
 		sComment);
 
 	// Add Date/Time/Map stamp
-	unsigned int timestamp = SG_UnixTimestamp (time (NULL));
+	unsigned int timestamp = SG_UnixTimestamp (time (nullptr));
 
 	saved_game.write_chunk<uint32_t>(
 		INT_ID('C', 'M', 'T', 'M'),
@@ -980,8 +980,8 @@ int SG_GetSaveGameComment(
 static char *SG_GetSaveGameMapName(const char *psPathlessBaseName)
 {
 	static char sMapName[iSG_MAPCMD_SIZE]={0};
-	char *psReturn = NULL;
-	if (SG_GetSaveGameComment(psPathlessBaseName, NULL, sMapName))
+	char *psReturn = nullptr;
+	if (SG_GetSaveGameComment(psPathlessBaseName, nullptr, sMapName))
 	{
 		psReturn = sMapName;
 	}
@@ -1009,7 +1009,7 @@ qboolean SG_GameAllowedToSaveHere(qboolean inCamera)
 		}
 
 		//No savegames from "_" maps
-		if ( !sv_mapname || (sv_mapname->string != NULL && sv_mapname->string[0] == '_') )
+		if ( !sv_mapname || (sv_mapname->string != nullptr && sv_mapname->string[0] == '_') )
 		{
 			return qfalse;	//		Com_Printf (S_COLOR_RED "Cannot save on holodeck or brig.\n");
 		}

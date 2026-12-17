@@ -276,7 +276,7 @@ void CL_SetUserCmdAngles( float pitchOverride, float yawOverride, float rollOver
 }
 
 void CL_AddCgameCommand( const char *cmdName ) {
-	Cmd_AddCommand( cmdName, NULL );
+	Cmd_AddCommand( cmdName, nullptr );
 }
 
 /*

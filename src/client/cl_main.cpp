@@ -51,7 +51,7 @@ cvar_t	*cl_loadScreenHz;
 cvar_t	*cl_timeout;
 cvar_t	*cl_timeNudge;
 cvar_t	*cl_showTimeDelta;
-cvar_t	*cl_newClock=0;
+cvar_t	*cl_newClock=nullptr;
 
 cvar_t	*cl_avidemo;
 
@@ -300,7 +300,7 @@ void CL_FreeReliableCommands( void )
 	for ( int i = 0 ; i < MAX_RELIABLE_COMMANDS ; i++ ) {
 		if ( clc.reliableCommands[i] ) {
 			Z_Free( clc.reliableCommands[i] );
-		 	clc.reliableCommands[i] = NULL;
+		 	clc.reliableCommands[i] = nullptr;
 		}
 	}
 }

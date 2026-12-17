@@ -182,7 +182,7 @@ still a species; the old reader lists it either way.
 */
 static void UI_ReadTints( const char *dir, uiSpecies_t *out )
 {
-	char		*buffer = NULL;
+	char		*buffer = nullptr;
 	const int	len = FS_ReadFile( va( "models/players/%s/PlayerChoice.txt", dir ),
 					(void **)&buffer );
 
@@ -370,7 +370,7 @@ static qboolean UI_ReadSpecies( const char *dir, uiSpecies_t *out )
 		va( "models/players/%s/model.dfo", dir ),
 	};
 	for ( int c = 0; c < 2; c++ ) {
-		void *buf = NULL;
+		void *buf = nullptr;
 		const long len = FS_ReadFile( dfoCandidates[c], &buf );
 		if ( len <= 0 || !buf ) {
 			continue;

@@ -61,7 +61,7 @@ qboolean		S_CodecDecodeAll( const void *pvData, int iDataLen, qboolean bWantSter
 
 // How many PCM frames the whole file decodes to, without decoding it where the
 // format can say so cheaply. Returns 0 if it cannot be determined.
-int				S_CodecFrameCount( const void *pvData, int iDataLen, int *piRate = NULL );
+int				S_CodecFrameCount( const void *pvData, int iDataLen, int *piRate = nullptr );
 
 // Streaming. The decoder state lives in the soundStream_t the caller owns - see
 // snd_local.h for why it is out of line - and the window inside it is this

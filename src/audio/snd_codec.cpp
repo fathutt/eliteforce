@@ -83,7 +83,7 @@ static void S_Codec_Free( void *p, void * )
 }
 
 static const drmp3_allocation_callbacks s_codecAlloc = {
-	NULL, S_Codec_Malloc, S_Codec_Realloc, S_Codec_Free
+	nullptr, S_Codec_Malloc, S_Codec_Realloc, S_Codec_Free
 };
 
 /*
@@ -220,7 +220,7 @@ static qboolean S_Codec_DecodeAllVorbis( const void *pvData, int iDataLen, qbool
 										short **ppPcm, int *piFrames, int *piRate, int *piChannels )
 {
 	int iChannels = 0, iRate = 0;
-	short *psRaw = NULL;
+	short *psRaw = nullptr;
 
 	// stb_vorbis allocates this with malloc, not through our callbacks, so it
 	// is copied into the zone and released again rather than handed upwards.
@@ -301,7 +301,7 @@ int S_CodecFrameCount( const void *pvData, int iDataLen, int *piRate )
 	if ( codec == CODEC_VORBIS ) {
 		int iError = 0;
 		stb_vorbis *pv = stb_vorbis_open_memory( (const unsigned char *)pvData, iDataLen,
-												 &iError, NULL );
+												 &iError, nullptr );
 		if ( !pv ) {
 			return 0;
 		}
@@ -419,7 +419,7 @@ qboolean S_CodecStreamOpen( soundStream_t *pStream, const void *pvData, int iDat
 	if ( codec == CODEC_VORBIS ) {
 		int iError = 0;
 		pStream->vorbis = stb_vorbis_open_memory( (const unsigned char *)pvData, iDataLen,
-												  &iError, NULL );
+												  &iError, nullptr );
 		if ( !pStream->vorbis ) {
 			return qfalse;
 		}
@@ -427,7 +427,7 @@ qboolean S_CodecStreamOpen( soundStream_t *pStream, const void *pvData, int iDat
 		const stb_vorbis_info info = stb_vorbis_get_info( pStream->vorbis );
 		if ( info.channels < 1 || info.channels > kMaxCodecChannels || info.sample_rate == 0 ) {
 			stb_vorbis_close( pStream->vorbis );
-			pStream->vorbis = NULL;
+			pStream->vorbis = nullptr;
 			return qfalse;
 		}
 		pStream->codec		= CODEC_VORBIS;
@@ -540,7 +540,7 @@ qboolean S_CodecStreamOpenFile( soundStream_t *pStream, fileHandle_t f, qboolean
 	}
 
 	if ( !drmp3_init( &pStream->mp3, S_Codec_FileRead, S_Codec_FileSeek, S_Codec_FileTell,
-					  NULL, (void *)(intptr_t)f, &s_codecAlloc ) ) {
+					  nullptr, (void *)(intptr_t)f, &s_codecAlloc ) ) {
 		return qfalse;
 	}
 	if ( pStream->mp3.channels < 1 || pStream->mp3.channels > kMaxCodecChannels || pStream->mp3.sampleRate == 0 ) {
@@ -576,15 +576,15 @@ void S_CodecStreamClose( soundStream_t *pStream )
 		}
 		pStream->open = qfalse;
 	}
-	pStream->vorbis		= NULL;
+	pStream->vorbis		= nullptr;
 	if ( pStream->ownedData ) {
 		Z_Free( pStream->ownedData );
-		pStream->ownedData = NULL;
+		pStream->ownedData = nullptr;
 	}
 	pStream->codec		= CODEC_NONE;
 	pStream->writePos	= 0;
 	pStream->windowPos	= 0;
-	pStream->sourceData	= NULL;
+	pStream->sourceData	= nullptr;
 	pStream->sourceLen	= 0;
 }
 

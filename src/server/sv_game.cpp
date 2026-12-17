@@ -107,7 +107,7 @@ void SV_GameSendServerCommand( int clientNum, const char *fmt, ... ) {
 	va_end (argptr);
 
 	if ( clientNum == -1 ) {
-		SV_SendServerCommand( NULL, "%s", msg );
+		SV_SendServerCommand( nullptr, "%s", msg );
 	} else {
 		if ( clientNum < 0 || clientNum >= 1 ) {
 			return;
@@ -203,7 +203,7 @@ const char *SV_SetActiveSubBSP(int index)
 		sv.mLocalSubBSPIndex = -1;
 	}
 
-	return NULL;
+	return nullptr;
 }
 
 /*
@@ -386,9 +386,9 @@ it is changing to a different game directory.
 static void SV_UnloadGameLibrary( void ) {
 	if ( gameLibrary ) {
 		Sys_UnloadDll( gameLibrary );
-		gameLibrary = NULL;
+		gameLibrary = nullptr;
 	}
-	loadedGetGameAPI = NULL;
+	loadedGetGameAPI = nullptr;
 	loadedGameName[0] = '\0';
 }
 
@@ -399,8 +399,8 @@ void SV_ShutdownGameProgs (qboolean shutdownCin) {
 		SCR_StopCinematic();
 		CL_ShutdownCGame();	//we have cgame burried in here.
 
-		ge = NULL;
-		cgvm.entryPoint = 0;
+		ge = nullptr;
+		cgvm.entryPoint = nullptr;
 	}
 
 	// ARC-85: keep the game library resident across map loads by default
@@ -1052,7 +1052,7 @@ void SV_InitGameProgs (void) {
 	// clear all gentity pointers that might still be set from
 	// a previous level
 	for ( i = 0 ; i < 1 ; i++ ) {
-		svs.clients[i].gentity = NULL;
+		svs.clients[i].gentity = nullptr;
 	}
 }
 

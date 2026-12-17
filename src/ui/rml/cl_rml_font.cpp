@@ -173,7 +173,7 @@ public:
 		const Rml::String text( string.begin(), string.end() );
 
 		qhandle_t atlas = 0;
-		const int needed = re.Font_GlyphQuads( font, scale, text.c_str(), NULL, 0, &atlas );
+		const int needed = re.Font_GlyphQuads( font, scale, text.c_str(), nullptr, 0, &atlas );
 
 		if ( needed <= 0 || !atlas ) {
 			return re.Font_StrLenPixels( text.c_str(), font, scale );
@@ -182,7 +182,7 @@ public:
 		Rml::Vector<fontGlyphQuad_t> quads( (size_t)needed );
 		re.Font_GlyphQuads( font, scale, text.c_str(), quads.data(), needed, &atlas );
 
-		const EffectSet *effects = NULL;
+		const EffectSet *effects = nullptr;
 		if ( effects_handle > 0 && (size_t)effects_handle <= effectSets.size() ) {
 			effects = &effectSets[(size_t)effects_handle - 1];
 		}

@@ -94,8 +94,8 @@ this runs from Con_CheckResize.
 // measurement replaces it rather than living on as a guess.
 static qboolean Con_FontReady( void )
 {
-	return (qboolean)( cls.rendererStarted && re.Font_HeightPixels != NULL
-		&& re.Font_StrLenPixels != NULL );
+	return (qboolean)( cls.rendererStarted && re.Font_HeightPixels != nullptr
+		&& re.Font_StrLenPixels != nullptr );
 }
 
 static void Con_UpdateFontMetrics( void )
@@ -781,7 +781,7 @@ void Con_Linefeed (void)
 
 	// print timestamp on the PREVIOUS line
 	{
-		time_t t = time( NULL );
+		time_t t = time( nullptr );
 		struct tm *tms = localtime( &t );
 		char timestamp[CON_TIMESTAMP_LEN + 1];
 		const unsigned char color = ColorIndex(COLOR_GREY);
@@ -979,7 +979,7 @@ void Con_DrawInput (void) {
 		re.Font_DrawString( 0, (int)vy, scrollChar, grey, font, -1, con.fontScale );
 	}
 
-	const int pos = Q_PrintStrLenTo( g_consoleField.buffer, g_consoleField.scroll, NULL );
+	const int pos = Q_PrintStrLenTo( g_consoleField.buffer, g_consoleField.scroll, nullptr );
 	if ( pos + g_consoleField.widthInChars < Q_PrintStrlen( g_consoleField.buffer ) ) {
 		re.Font_DrawString( (int)Con_ToVirtualX( (float)( cls.glconfig.vidWidth - con.charWidth ) ),
 			(int)vy, scrollChar, grey, font, -1, con.fontScale );
@@ -1060,7 +1060,7 @@ void Con_DrawNotify (void)
 		v += con.charHeight;
 	}
 
-	re.SetColor( NULL );
+	re.SetColor( nullptr );
 }
 
 /*
@@ -1100,7 +1100,7 @@ void Con_DrawSolidConsole( float frac )
 		}
 		else
 		{
-			re.SetColor(NULL);
+			re.SetColor(nullptr);
 		}
 		SCR_DrawPic( 0, 0, SCREEN_WIDTH, y, cls.consoleShader );
 	}
@@ -1187,7 +1187,7 @@ void Con_DrawSolidConsole( float frac )
 			g_color_table[ColorIndex(COLOR_WHITE)], font, -1, con.fontScale );
 	}
 
-	re.SetColor( NULL );
+	re.SetColor( nullptr );
 }
 
 

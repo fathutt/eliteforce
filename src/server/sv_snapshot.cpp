@@ -146,7 +146,7 @@ qboolean SV_PlayerCanSeeEnt( gentity_t *ent, int sightLevel )
 
 			dot += (0.99f-dot)*entDist/range;//the farther away they are, the more in front they have to be
 
-			AngleVectors( viewAngles, viewFwd, NULL, NULL );
+			AngleVectors( viewAngles, viewFwd, nullptr, nullptr );
 			if ( DotProduct( viewFwd, dir2Ent ) < dot )
 			{
 				return qfalse;
@@ -355,7 +355,7 @@ static void SV_BuildClientSnapshot( client_t *client, df3LocalSnapshot_t &frame 
 			vec3_t v3ViewAngles;
 			VectorCopy(clent->client->viewangles, v3ViewAngles);
 			v3ViewAngles[2] += (float)frame.ps.leanofs/2;
-			AngleVectors(v3ViewAngles, NULL, right, NULL);
+			AngleVectors(v3ViewAngles, nullptr, right, nullptr);
 			VectorMA(org, (float)frame.ps.leanofs, right, org);
 		}
 	}

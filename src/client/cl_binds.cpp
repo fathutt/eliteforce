@@ -41,72 +41,72 @@ const char	*Key_GetBinding( int keynum );
 static const uiBind_t ui_binds[] = {
 	{ "+forward",                    "forward",               "Movement",    UI_BIND_BOTH,      "w",             "UPARROW" },
 	{ "+back",                       "back",                  "Movement",    UI_BIND_BOTH,      "s",             "DOWNARROW" },
-	{ "+moveleft",                   "step left",             "Movement",    UI_BIND_BOTH,      "a",             NULL },
-	{ "+moveright",                  "step right",            "Movement",    UI_BIND_BOTH,      "d",             NULL },
-	{ "+left",                       "turn left",             "Movement",    UI_BIND_BOTH,      "LEFTARROW",     NULL },
-	{ "+right",                      "turn right",            "Movement",    UI_BIND_BOTH,      "RIGHTARROW",    NULL },
-	{ "+moveup",                     "jump",                  "Movement",    UI_BIND_BOTH,      "SPACE",         NULL },
-	{ "+movedown",                   "crouch",                "Movement",    UI_BIND_BOTH,      "c",             NULL },
-	{ "+speed",                      "walk",                  "Movement",    UI_BIND_BOTH,      "SHIFT",         NULL },
-	{ "+strafe",                     "strafe",                "Movement",    UI_BIND_BOTH,      "v",             NULL },
-	{ "+mlook",                      "mouse look",            "Movement",    UI_BIND_BOTH,      "/",             NULL },
-	{ "+lookup",                     "look up",               "Movement",    UI_BIND_BOTH,      "PGUP",          NULL },
-	{ "+lookdown",                   "look down",             "Movement",    UI_BIND_BOTH,      "PGDN",          NULL },
-	{ "centerview",                  "centre view",           "Movement",    UI_BIND_BOTH,      "END",           NULL },
-	{ "+attack",                     "attack",                "Attack",      UI_BIND_BOTH,      "MOUSE1",        NULL },
+	{ "+moveleft",                   "step left",             "Movement",    UI_BIND_BOTH,      "a",             nullptr },
+	{ "+moveright",                  "step right",            "Movement",    UI_BIND_BOTH,      "d",             nullptr },
+	{ "+left",                       "turn left",             "Movement",    UI_BIND_BOTH,      "LEFTARROW",     nullptr },
+	{ "+right",                      "turn right",            "Movement",    UI_BIND_BOTH,      "RIGHTARROW",    nullptr },
+	{ "+moveup",                     "jump",                  "Movement",    UI_BIND_BOTH,      "SPACE",         nullptr },
+	{ "+movedown",                   "crouch",                "Movement",    UI_BIND_BOTH,      "c",             nullptr },
+	{ "+speed",                      "walk",                  "Movement",    UI_BIND_BOTH,      "SHIFT",         nullptr },
+	{ "+strafe",                     "strafe",                "Movement",    UI_BIND_BOTH,      "v",             nullptr },
+	{ "+mlook",                      "mouse look",            "Movement",    UI_BIND_BOTH,      "/",             nullptr },
+	{ "+lookup",                     "look up",               "Movement",    UI_BIND_BOTH,      "PGUP",          nullptr },
+	{ "+lookdown",                   "look down",             "Movement",    UI_BIND_BOTH,      "PGDN",          nullptr },
+	{ "centerview",                  "centre view",           "Movement",    UI_BIND_BOTH,      "END",           nullptr },
+	{ "+attack",                     "attack",                "Attack",      UI_BIND_BOTH,      "MOUSE1",        nullptr },
 	{ "+altattack",                  "alternate attack",      "Attack",      UI_BIND_BOTH,      "MOUSE2",        "ALT" },
-	{ "saberAttackCycle",            "saber style",           "Attack",      UI_BIND_BOTH,      "l",             NULL },
+	{ "saberAttackCycle",            "saber style",           "Attack",      UI_BIND_BOTH,      "l",             nullptr },
 	{ "+use",                        "use",                   "Attack",      UI_BIND_BOTH,      "e",             "CTRL" },
 	{ "zoom",                        "zoom",                  "Attack",      UI_BIND_BOTH,      "g",             "MOUSE3" },
-	{ "+useforce",                   "use the Force",         "Force",       UI_BIND_BOTH,      "f",             NULL },
-	{ "forcenext",                   "next power",            "Force",       UI_BIND_BOTH,      "x",             NULL },
-	{ "forceprev",                   "previous power",        "Force",       UI_BIND_BOTH,      "z",             NULL },
-	{ "force_heal",                  "heal",                  "Force",       UI_BIND_BOTH,      "F5",            NULL },
-	{ "force_speed",                 "speed",                 "Force",       UI_BIND_BOTH,      "F3",            NULL },
-	{ "force_pull",                  "pull",                  "Force",       UI_BIND_BOTH,      "F2",            NULL },
-	{ "force_throw",                 "push",                  "Force",       UI_BIND_BOTH,      "F1",            NULL },
-	{ "force_distract",              "mind trick",            "Force",       UI_BIND_BOTH,      "F4",            NULL },
-	{ "+force_grip",                 "grip",                  "Force",       UI_BIND_BOTH,      "F6",            NULL },
-	{ "+force_lightning",            "lightning",             "Force",       UI_BIND_BOTH,      "F7",            NULL },
-	{ "+force_drain",                "drain",                 "Force",       UI_BIND_ACADEMY,   "F8",            NULL },
-	{ "force_absorb",                "absorb",                "Force",       UI_BIND_ACADEMY,   NULL,            NULL },
-	{ "force_protect",               "protect",               "Force",       UI_BIND_ACADEMY,   NULL,            NULL },
-	{ "force_rage",                  "rage",                  "Force",       UI_BIND_ACADEMY,   NULL,            NULL },
-	{ "force_sight",                 "sight",                 "Force",       UI_BIND_ACADEMY,   NULL,            NULL },
+	{ "+useforce",                   "use the Force",         "Force",       UI_BIND_BOTH,      "f",             nullptr },
+	{ "forcenext",                   "next power",            "Force",       UI_BIND_BOTH,      "x",             nullptr },
+	{ "forceprev",                   "previous power",        "Force",       UI_BIND_BOTH,      "z",             nullptr },
+	{ "force_heal",                  "heal",                  "Force",       UI_BIND_BOTH,      "F5",            nullptr },
+	{ "force_speed",                 "speed",                 "Force",       UI_BIND_BOTH,      "F3",            nullptr },
+	{ "force_pull",                  "pull",                  "Force",       UI_BIND_BOTH,      "F2",            nullptr },
+	{ "force_throw",                 "push",                  "Force",       UI_BIND_BOTH,      "F1",            nullptr },
+	{ "force_distract",              "mind trick",            "Force",       UI_BIND_BOTH,      "F4",            nullptr },
+	{ "+force_grip",                 "grip",                  "Force",       UI_BIND_BOTH,      "F6",            nullptr },
+	{ "+force_lightning",            "lightning",             "Force",       UI_BIND_BOTH,      "F7",            nullptr },
+	{ "+force_drain",                "drain",                 "Force",       UI_BIND_ACADEMY,   "F8",            nullptr },
+	{ "force_absorb",                "absorb",                "Force",       UI_BIND_ACADEMY,   nullptr,            nullptr },
+	{ "force_protect",               "protect",               "Force",       UI_BIND_ACADEMY,   nullptr,            nullptr },
+	{ "force_rage",                  "rage",                  "Force",       UI_BIND_ACADEMY,   nullptr,            nullptr },
+	{ "force_sight",                 "sight",                 "Force",       UI_BIND_ACADEMY,   nullptr,            nullptr },
 	{ "weapnext",                    "next weapon",           "Weapons",     UI_BIND_BOTH,      "r",             "MWHEELDOWN" },
 	{ "weapprev",                    "previous weapon",       "Weapons",     UI_BIND_BOTH,      "q",             "MWHEELUP" },
-	{ "weapon 0",                    "weapon 0",              "Weapons",     UI_BIND_BOTH,      "-",             NULL },
-	{ "weapon 1",                    "weapon 1",              "Weapons",     UI_BIND_BOTH,      "1",             NULL },
-	{ "weapon 2",                    "weapon 2",              "Weapons",     UI_BIND_BOTH,      "2",             NULL },
-	{ "weapon 3",                    "weapon 3",              "Weapons",     UI_BIND_BOTH,      "3",             NULL },
-	{ "weapon 4",                    "weapon 4",              "Weapons",     UI_BIND_BOTH,      "4",             NULL },
-	{ "weapon 5",                    "weapon 5",              "Weapons",     UI_BIND_BOTH,      "5",             NULL },
-	{ "weapon 6",                    "weapon 6",              "Weapons",     UI_BIND_BOTH,      "6",             NULL },
-	{ "weapon 7",                    "weapon 7",              "Weapons",     UI_BIND_BOTH,      "7",             NULL },
-	{ "weapon 8",                    "weapon 8",              "Weapons",     UI_BIND_BOTH,      "8",             NULL },
-	{ "weapon 9",                    "weapon 9",              "Weapons",     UI_BIND_BOTH,      "9",             NULL },
-	{ "weapon 10",                   "weapon 10",             "Weapons",     UI_BIND_BOTH,      "0",             NULL },
-	{ "weapon 11",                   "weapon 11",             "Weapons",     UI_BIND_BOTH,      NULL,            NULL },
-	{ "weapon 12",                   "weapon 12",             "Weapons",     UI_BIND_BOTH,      NULL,            NULL },
-	{ "weapon 13",                   "weapon 13",             "Weapons",     UI_BIND_BOTH,      NULL,            NULL },
-	{ "invnext",                     "next item",             "Inventory",   UI_BIND_BOTH,      "]",             NULL },
-	{ "invprev",                     "previous item",         "Inventory",   UI_BIND_BOTH,      "[",             NULL },
-	{ "invuse",                      "use item",              "Inventory",   UI_BIND_BOTH,      "ENTER",         NULL },
-	{ "use_bacta",                   "bacta canister",        "Inventory",   UI_BIND_BOTH,      "b",             NULL },
-	{ "use_electrobinoculars",       "binoculars",            "Inventory",   UI_BIND_BOTH,      NULL,            NULL },
-	{ "use_lightamp_goggles",        "night vision",          "Inventory",   UI_BIND_BOTH,      "KP_LEFTARROW",  NULL },
-	{ "use_seeker",                  "seeker drone",          "Inventory",   UI_BIND_BOTH,      "KP_PGDN",       NULL },
-	{ "use_sentry",                  "sentry gun",            "Inventory",   UI_BIND_BOTH,      "KP_5",          NULL },
+	{ "weapon 0",                    "weapon 0",              "Weapons",     UI_BIND_BOTH,      "-",             nullptr },
+	{ "weapon 1",                    "weapon 1",              "Weapons",     UI_BIND_BOTH,      "1",             nullptr },
+	{ "weapon 2",                    "weapon 2",              "Weapons",     UI_BIND_BOTH,      "2",             nullptr },
+	{ "weapon 3",                    "weapon 3",              "Weapons",     UI_BIND_BOTH,      "3",             nullptr },
+	{ "weapon 4",                    "weapon 4",              "Weapons",     UI_BIND_BOTH,      "4",             nullptr },
+	{ "weapon 5",                    "weapon 5",              "Weapons",     UI_BIND_BOTH,      "5",             nullptr },
+	{ "weapon 6",                    "weapon 6",              "Weapons",     UI_BIND_BOTH,      "6",             nullptr },
+	{ "weapon 7",                    "weapon 7",              "Weapons",     UI_BIND_BOTH,      "7",             nullptr },
+	{ "weapon 8",                    "weapon 8",              "Weapons",     UI_BIND_BOTH,      "8",             nullptr },
+	{ "weapon 9",                    "weapon 9",              "Weapons",     UI_BIND_BOTH,      "9",             nullptr },
+	{ "weapon 10",                   "weapon 10",             "Weapons",     UI_BIND_BOTH,      "0",             nullptr },
+	{ "weapon 11",                   "weapon 11",             "Weapons",     UI_BIND_BOTH,      nullptr,            nullptr },
+	{ "weapon 12",                   "weapon 12",             "Weapons",     UI_BIND_BOTH,      nullptr,            nullptr },
+	{ "weapon 13",                   "weapon 13",             "Weapons",     UI_BIND_BOTH,      nullptr,            nullptr },
+	{ "invnext",                     "next item",             "Inventory",   UI_BIND_BOTH,      "]",             nullptr },
+	{ "invprev",                     "previous item",         "Inventory",   UI_BIND_BOTH,      "[",             nullptr },
+	{ "invuse",                      "use item",              "Inventory",   UI_BIND_BOTH,      "ENTER",         nullptr },
+	{ "use_bacta",                   "bacta canister",        "Inventory",   UI_BIND_BOTH,      "b",             nullptr },
+	{ "use_electrobinoculars",       "binoculars",            "Inventory",   UI_BIND_BOTH,      nullptr,            nullptr },
+	{ "use_lightamp_goggles",        "night vision",          "Inventory",   UI_BIND_BOTH,      "KP_LEFTARROW",  nullptr },
+	{ "use_seeker",                  "seeker drone",          "Inventory",   UI_BIND_BOTH,      "KP_PGDN",       nullptr },
+	{ "use_sentry",                  "sentry gun",            "Inventory",   UI_BIND_BOTH,      "KP_5",          nullptr },
 	{ "datapad",                     "datapad",               "Game",        UI_BIND_BOTH,      "TAB",           "m" },
-	{ "cg_thirdperson !",            "third person",          "Game",        UI_BIND_BOTH,      "p",             NULL },
-	{ "exitview",                    "exit view",             "Game",        UI_BIND_BOTH,      NULL,            NULL },
-	{ "taunt",                       "taunt",                 "Game",        UI_BIND_BOTH,      NULL,            NULL },
-	{ "save quick",                  "quick save",            "Game",        UI_BIND_ACADEMY,   "F12",           NULL },
-	{ "load quick",                  "quick load",            "Game",        UI_BIND_ACADEMY,   "F9",            NULL },
-	{ "save quik*",                  "quick save",            "Game",        UI_BIND_OUTCAST,   "F12",           NULL },
-	{ "load quik",                   "quick load",            "Game",        UI_BIND_OUTCAST,   "F9",            NULL },
-	{ "uimenu ingamesavemenu",       "save game",             "Game",        UI_BIND_BOTH,      "F11",           NULL },
-	{ "uimenu ingameloadmenu",       "load game",             "Game",        UI_BIND_BOTH,      "F10",           NULL },
+	{ "cg_thirdperson !",            "third person",          "Game",        UI_BIND_BOTH,      "p",             nullptr },
+	{ "exitview",                    "exit view",             "Game",        UI_BIND_BOTH,      nullptr,            nullptr },
+	{ "taunt",                       "taunt",                 "Game",        UI_BIND_BOTH,      nullptr,            nullptr },
+	{ "save quick",                  "quick save",            "Game",        UI_BIND_ACADEMY,   "F12",           nullptr },
+	{ "load quick",                  "quick load",            "Game",        UI_BIND_ACADEMY,   "F9",            nullptr },
+	{ "save quik*",                  "quick save",            "Game",        UI_BIND_OUTCAST,   "F12",           nullptr },
+	{ "load quik",                   "quick load",            "Game",        UI_BIND_OUTCAST,   "F9",            nullptr },
+	{ "uimenu ingamesavemenu",       "save game",             "Game",        UI_BIND_BOTH,      "F11",           nullptr },
+	{ "uimenu ingameloadmenu",       "load game",             "Game",        UI_BIND_BOTH,      "F10",           nullptr },
 };
 
 
@@ -149,7 +149,7 @@ const uiBind_t *UI_BindAt( int index )
 		n++;
 	}
 
-	return NULL;
+	return nullptr;
 }
 
 
@@ -307,7 +307,7 @@ void UI_BindClear( const uiBind_t *bind )
 int UI_BindGroupCount( void )
 {
 	int			n = 0;
-	const char	*last = NULL;
+	const char	*last = nullptr;
 
 	for ( int i = 0; i < UI_BindCount(); i++ ) {
 		const uiBind_t *bind = UI_BindAt( i );
@@ -325,7 +325,7 @@ int UI_BindGroupCount( void )
 const char *UI_BindGroupAt( int index )
 {
 	int			n = 0;
-	const char	*last = NULL;
+	const char	*last = nullptr;
 
 	for ( int i = 0; i < UI_BindCount(); i++ ) {
 		const uiBind_t *bind = UI_BindAt( i );
@@ -341,14 +341,14 @@ const char *UI_BindGroupAt( int index )
 		}
 	}
 
-	return NULL;
+	return nullptr;
 }
 
 
 int UI_BindGroupOf( const uiBind_t *bind )
 {
 	int			n = -1;
-	const char	*last = NULL;
+	const char	*last = nullptr;
 
 	if ( !bind ) {
 		return -1;
