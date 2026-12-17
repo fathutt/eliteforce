@@ -55,7 +55,7 @@ mkdir -p "$RUN/assets" "$RUN/data/ja/maps" "$RUN/data/ja/shaders" \
 cp -r "$ROOT/assets/." "$RUN/assets/"
 cp -r "$HERE/fixtures/game/." "$RUN/data/ja/"
 cp "$ROOT/games/ja"/*.dfscript "$RUN/data/ja/"
-python3 "$HERE/make_item_tables.py" --game ja --out "$RUN/data/ja/ext_data" >/dev/null
+python3 "$HERE/make_item_tables.py" --game ja --out "$RUN/data/ja" >/dev/null
 cp "$ENGINE" "$RUN/"
 cp "$GAME" "$RUN/"
 

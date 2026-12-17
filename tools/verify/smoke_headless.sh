@@ -146,7 +146,7 @@ mkdir -p "$RUN_DATA/level" "$RUN_DATA/light"
 cp "$HERE/fixtures/game/fonts/"* "$RUN_ASSETS/fonts/"
 cp "$HERE/../../games/$GAME_ID"/*.dfscript "$RUN_DATA/"
 
-python3 "$HERE/make_item_tables.py" --game "$GAME_ID" --out "$RUN_DATA/ext_data" \
+python3 "$HERE/make_item_tables.py" --game "$GAME_ID" --out "$RUN_DATA" \
     >/dev/null
 
 if [ "${DF3_SMOKE_LEVELRESET:-0}" = "1" ]; then
@@ -9145,7 +9145,7 @@ if [ -n "${DF3_SMOKE_CDPATH:-}" ]; then
     # front of them only because fs_basepath is searched first. These two files
     # are the only part of the fixture that is a SUBSTITUTE for retail data
     # rather than an addition to it, so they are the only two that go.
-    rm -f "$RUN_DATA/ext_data/items.dat" "$RUN_DATA/ext_data/weapons.dat"
+    rm -f "$RUN_DATA/items.dfscript" "$RUN_DATA/weapons.dfscript"
 fi
 
 CHAR_STEP=( +set g_char_model "${DF3_SMOKE_CHAR:-df3}" )
@@ -9417,7 +9417,7 @@ ENGINE_ARGS=(
       +wait $SETTLE +screenshot_tga df3_wiped
       "${MAP_STEP[@]}"
       "${INMAP_STEP[@]}"
-      +which ext_data/Items.dat +path
+      +which Items.dfscript +path
       +imagelist +wait 20 +quit )
 
 # THE COMMAND LINE HAS A CEILING, AND THIS BENCH HAS REACHED IT FOUR TIMES.
@@ -10077,8 +10077,8 @@ fi
 #
 # Testing for the file says both of those in one line and stays true for the
 # next lane that rearranges the install, which a list of lane names would not.
-if [ -f "$RUN_DATA/ext_data/items.dat" ]; then
-    require 'File "ext_data/Items.dat" found at'
+if [ -f "$RUN_DATA/items.dfscript" ]; then
+    require 'File "Items.dfscript" found at'
     require 'was only found in lower case'
     require 'loose file(s) were only found in lower case'
 fi
@@ -11059,8 +11059,8 @@ forbid 'the grid is being discarded'
 # line this forbids was printed by twelve clamps that nothing read; a clamp
 # that comes back is a clamp that starts truncating a name somebody is using,
 # and the first sign of it would be this line.
-forbid 'too long in external ITEMS.DAT'
-forbid 'too long in external WEAPONS.DAT'
+forbid 'too long in weapons.dfscript'
+forbid 'too long in items.dfscript'
 
 # THE GRID'S OWN SHIFT, AND WHY IT IS A DIFFERENCE AND NOT A TOTAL.
 #

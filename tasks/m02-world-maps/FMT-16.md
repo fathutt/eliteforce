@@ -5,7 +5,7 @@ status: pending
 effort: m
 tags: ["fmt"]
 phase: "m02-world-maps"
-dependencies: ["FMT-17", "FMT-18"]
+dependencies: ["FMT-18"]
 ---
 
 ## Задача

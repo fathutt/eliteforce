@@ -116,7 +116,7 @@ if [ "$MODE" = "fixture" ]; then
 
     cp -r "$HERE/fixtures/game/." "$RUN/data/ja/"
     cp "$ROOT/games/ja"/*.dfscript "$RUN/data/ja/"
-    python3 "$HERE/make_item_tables.py" --game ja --out "$RUN/data/ja/ext_data" >/dev/null
+    python3 "$HERE/make_item_tables.py" --game ja --out "$RUN/data/ja" >/dev/null
 
     # .dfo 2.0 character + singular animevents.cfg
     python3 "$HERE/make_test_dfo.py" character \

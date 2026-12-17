@@ -349,25 +349,65 @@ std::string UniqueName( std::set<std::string>& used, const std::string& base )
 
 } // namespace
 
+static std::string MapAmmoTypeToken( const std::string& raw )
+{
+	static const char* const kAmmoNames[] = {
+		"ammo_none",
+		"ammo_force",
+		"ammo_blaster",
+		"ammo_powercell",
+		"ammo_metal_bolts",
+		"ammo_rockets",
+		"ammo_emplaced",
+		"ammo_thermal",
+		"ammo_tripmine",
+		"ammo_detpack",
+	};
+	if ( LooksInt( raw ) ) {
+		const int idx = std::atoi( raw.c_str() );
+		if ( idx >= 0 && idx < static_cast<int>( sizeof( kAmmoNames ) / sizeof( kAmmoNames[0] ) ) ) {
+			return kAmmoNames[idx];
+		}
+	}
+	return LowerAscii( raw );
+}
+
 bool ConvertWeaponsDatToDfscript( const std::string& input, std::string& out, std::string& err )
 {
 	std::vector<RawBlock> blocks;
 	if ( !ParseBraceBlocks( input, blocks, err ) ) {
 		return false;
 	}
-	out = "@version 1\n@kind data\n\nweapons {\n";
-	std::set<std::string> used;
-	int idx = 0;
+	std::string weaponsBody;
+	std::string ammoBody;
+	std::set<std::string> usedWeapons;
+	std::set<std::string> usedAmmo;
+	int wIdx = 0;
+	int aIdx = 0;
 	for ( const RawBlock& blk : blocks ) {
 		BlockWriter w;
 		std::string blockId = blk.name;
+		bool isAmmoBlock = false;
+		std::string ammoSlot;
+		std::string ammoMax;
+		std::string ammoIcon;
 		for ( const auto& kv : blk.pairs ) {
 			const std::string& k = kv.first;
 			const std::string v = CleanValue( kv.second );
-			if ( k == "weaponclass" || k == "weapontype" ) {
+			if ( k == "weapontype" ) {
 				w.Set( "slot", LowerAscii( v ) );
 				if ( blockId.empty() ) {
 					blockId = v;
+				}
+			} else if ( k == "weaponclass" ) {
+				const std::string lv = LowerAscii( v );
+				if ( lv.rfind( "wp_", 0 ) == 0 ) {
+					w.Set( "slot", lv );
+					if ( blockId.empty() ) {
+						blockId = v;
+					}
+				} else {
+					w.Set( "classname", v );
 				}
 			} else if ( k == "classname" ) {
 				w.Set( "classname", v );
@@ -375,14 +415,33 @@ bool ConvertWeaponsDatToDfscript( const std::string& input, std::string& out, st
 				w.Set( "model", v );
 			} else if ( k == "weaponicon" ) {
 				w.Set( "icon", v );
-			} else if ( k == "ammotype" || k == "ammo" ) {
-				w.Set( "ammo", LowerAscii( v ) );
-			} else if ( k == "ammolowcnt" && LooksInt( v ) ) {
+			} else if ( k == "ammotype" || k == "ammoindex" ) {
+				w.Set( "ammo", MapAmmoTypeToken( v ) );
+			} else if ( k == "ammo" ) {
+				const std::string lv = LowerAscii( v );
+				if ( !w.Has( "slot" ) && lv.rfind( "ammo_", 0 ) == 0 ) {
+					isAmmoBlock = true;
+					ammoSlot = lv;
+					if ( blockId.empty() ) {
+						blockId = lv;
+					}
+				} else {
+					w.Set( "ammo", MapAmmoTypeToken( v ) );
+				}
+			} else if ( ( k == "ammolowcount" || k == "ammolowcnt" || k == "ammolow" ) && LooksInt( v ) ) {
 				w.Set( "ammo_low", v );
 			} else if ( k == "ammomax" && LooksInt( v ) ) {
-				w.Set( "ammo_max", v );
+				if ( isAmmoBlock ) {
+					ammoMax = v;
+				} else {
+					w.Set( "ammo_max", v );
+				}
 			} else if ( k == "ammoicon" ) {
-				w.Set( "ammo_icon", v );
+				if ( isAmmoBlock ) {
+					ammoIcon = v;
+				} else {
+					w.Set( "ammo_icon", v );
+				}
 			} else if ( k == "energypershot" && LooksInt( v ) ) {
 				w.Set( "energy_per_shot", v );
 			} else if ( k == "firetime" && LooksInt( v ) ) {
@@ -393,7 +452,7 @@ bool ConvertWeaponsDatToDfscript( const std::string& input, std::string& out, st
 				w.Set( "damage", v );
 			} else if ( k == "splashdamage" && LooksInt( v ) ) {
 				w.Set( "splash_damage", v );
-			} else if ( k == "splashradius" && LooksInt( v ) ) {
+			} else if ( k == "splashradius" && ( LooksInt( v ) || LooksFloat( v ) ) ) {
 				w.Set( "splash_radius", v );
 			} else if ( k == "altenergypershot" && LooksInt( v ) ) {
 				w.Set( "alt_energy_per_shot", v );
@@ -405,25 +464,25 @@ bool ConvertWeaponsDatToDfscript( const std::string& input, std::string& out, st
 				w.Set( "alt_damage", v );
 			} else if ( k == "altsplashdamage" && LooksInt( v ) ) {
 				w.Set( "alt_splash_damage", v );
-			} else if ( k == "altsplashradius" && LooksInt( v ) ) {
+			} else if ( k == "altsplashradius" && ( LooksInt( v ) || LooksFloat( v ) ) ) {
 				w.Set( "alt_splash_radius", v );
 			} else if ( k == "barrelcount" && LooksInt( v ) ) {
 				w.Set( "barrels", v );
-			} else if ( k == "selectsnd" ) {
+			} else if ( k == "selectsound" || k == "selectsnd" ) {
 				w.Set( "select_sound", v );
-			} else if ( k == "firingsnd" ) {
+			} else if ( k == "firingsound" || k == "firingsnd" || k == "firesound" ) {
 				w.Set( "fire_sound", v );
-			} else if ( k == "altfiringsnd" ) {
+			} else if ( k == "altfiringsound" || k == "altfiringsnd" || k == "altfiresound" ) {
 				w.Set( "alt_fire_sound", v );
-			} else if ( k == "stopsnd" ) {
+			} else if ( k == "stopsound" || k == "stopsnd" ) {
 				w.Set( "stop_sound", v );
-			} else if ( k == "chargesnd" ) {
+			} else if ( k == "chargesound" || k == "chargesnd" ) {
 				w.Set( "charge_sound", v );
-			} else if ( k == "altchargesnd" ) {
+			} else if ( k == "altchargesound" || k == "altchargesnd" ) {
 				w.Set( "alt_charge_sound", v );
-			} else if ( k == "missilename" ) {
+			} else if ( k == "missilemodel" || k == "missilename" ) {
 				w.Set( "missile_model", v );
-			} else if ( k == "altmissilename" ) {
+			} else if ( k == "altmissilemodel" || k == "altmissilename" ) {
 				w.Set( "alt_missile_model", v );
 			} else if ( k == "missilesound" ) {
 				w.Set( "missile_sound", v );
@@ -451,18 +510,28 @@ bool ConvertWeaponsDatToDfscript( const std::string& input, std::string& out, st
 				w.Set( "muzzle_effect", v );
 			} else if ( k == "altmuzzleeffect" ) {
 				w.Set( "alt_muzzle_effect", v );
-			} else if ( k == "funcname" ) {
+			} else if ( k == "missilefuncname" || k == "funcname" ) {
 				w.Set( "func", v );
-			} else if ( k == "altfuncname" ) {
+			} else if ( k == "altmissilefuncname" || k == "altfuncname" ) {
 				w.Set( "alt_func", v );
 			}
 		}
-		// Skip ammo-only blocks that have no weapon slot.
+		if ( isAmmoBlock && !w.Has( "slot" ) ) {
+			BlockWriter aw;
+			aw.Set( "slot", ammoSlot );
+			aw.Set( "max", ammoMax.empty() ? "0" : ammoMax );
+			if ( !ammoIcon.empty() ) {
+				aw.Set( "icon", ammoIcon );
+			}
+			const std::string name = UniqueName( usedAmmo, SanitiseId( ammoSlot, "ammo_" + std::to_string( ++aIdx ) ) );
+			aw.Emit( ammoBody, name );
+			continue;
+		}
 		if ( !w.Has( "slot" ) ) {
 			continue;
 		}
 		if ( !w.Has( "ammo" ) ) {
-			w.Set( "ammo", "none" );
+			w.Set( "ammo", "ammo_none" );
 		}
 		if ( !w.Has( "fire_time" ) ) {
 			w.Set( "fire_time", "0" );
@@ -470,10 +539,13 @@ bool ConvertWeaponsDatToDfscript( const std::string& input, std::string& out, st
 		if ( !w.Has( "damage" ) ) {
 			w.Set( "damage", "0" );
 		}
-		const std::string name = UniqueName( used, SanitiseId( blockId, "weapon_" + std::to_string( ++idx ) ) );
-		w.Emit( out, name );
+		const std::string name = UniqueName( usedWeapons, SanitiseId( blockId, "weapon_" + std::to_string( ++wIdx ) ) );
+		w.Emit( weaponsBody, name );
 	}
-	out += "}\n";
+	out = "@version 1\n@kind data\n\nweapons {\n" + weaponsBody + "}\n";
+	if ( !ammoBody.empty() ) {
+		out += "\nammo {\n" + ammoBody + "}\n";
+	}
 	return true;
 }
 

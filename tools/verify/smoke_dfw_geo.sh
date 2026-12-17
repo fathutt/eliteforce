@@ -48,7 +48,7 @@ mkdir -p "$RUN/assets/fonts" "$RUN/data/ja/level" "$RUN/user" "$RUN/xdg" "$SRC"
 cp -r "$HERE/fixtures/game/." "$RUN/data/ja/"
 cp "$HERE/fixtures/game/fonts/"* "$RUN/assets/fonts/"
 cp "$ROOT/games/ja"/*.dfscript "$RUN/data/ja/"
-python3 "$HERE/make_item_tables.py" --game ja --out "$RUN/data/ja/ext_data" >/dev/null
+python3 "$HERE/make_item_tables.py" --game ja --out "$RUN/data/ja" >/dev/null
 cp "$ENGINE" "$RUN/"
 [ -f "$GAME" ] && cp "$GAME" "$RUN/"
 

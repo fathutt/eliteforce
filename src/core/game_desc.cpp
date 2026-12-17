@@ -118,6 +118,13 @@ const Keys kWeaponKeys = {
 	"flags",
 };
 
+// KEYS(ammo.*)
+const Keys kAmmoKeys = {
+	"slot",
+	"max",
+	"icon",
+};
+
 // KEYS(items.*)
 const Keys kItemKeys = {
 	"slot",
@@ -256,6 +263,7 @@ const Keys kTopSections = {
 	"game",
 	"campaign",
 	"weapons",
+	"ammo",
 	"items",
 	"force",
 	"sabers",
@@ -719,6 +727,28 @@ bool DF3_GameDesc_LoadFromReader( const std::string& entryPath,
 				return false;
 			}
 			out.counts.weapons++;
+		}
+	}
+
+	// 4b. Optional `ammo` section (FMT-17).
+	if ( const dfscript::Node* pAmmo = doc.Section( "ammo" ) ) {
+		for ( const dfscript::Node& obj : pAmmo->kids ) {
+			if ( !obj.bBlock ) {
+				err = obj.Where() + ": `" + obj.name + "` in `ammo` must be a block";
+				return false;
+			}
+			if ( !dfscript::CheckKeys( obj, kAmmoKeys, err ) ) {
+				return false;
+			}
+			if ( obj.IsBase() ) {
+				continue;
+			}
+			if ( !RequireKeys( obj, {"slot", "max"}, err ) ) {
+				return false;
+			}
+			if ( !ValidateDifficultyNumbers( obj, {"max"}, {}, difficulties, difficultyIdx, err ) ) {
+				return false;
+			}
 		}
 	}
 
