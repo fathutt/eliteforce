@@ -2127,7 +2127,7 @@ void CG_DrawActiveFrame( int64_t serverTime, stereoFrame_t stereoView ) {
 		inwater = CG_CalcViewValues();
 	}
 
-	if (cg.zoomMode)
+	if ( cg.zoomMode == 1 || cg.zoomMode == 2 )
 	{ //zooming with binoculars or sniper, set the fog range based on the zoom level -rww
 		cg_rangedFogging = qtrue;
 		//smaller the fov the less fog we have between the view and cull dist

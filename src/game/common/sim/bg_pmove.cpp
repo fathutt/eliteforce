@@ -13284,7 +13284,7 @@ static void PM_Weapon( void )
 	{//draining
 		return;
 	}
-	if (pm->ps->weapon == WP_SABER && (cg.zoomMode==3||!cg.zoomMode||pm->ps->clientNum) )		// WP_LIGHTSABER
+	if (pm->ps->weapon == WP_SABER && (cg.zoomMode>=3||!cg.zoomMode||pm->ps->clientNum) )		// WP_LIGHTSABER
 	{	// Separate logic for lightsaber, but not for player when zoomed
 		PM_WeaponLightsaber();
 		if ( pm->gent && pm->gent->client && pm->ps->saber[0].Active() && pm->ps->saberInFlight )
@@ -14371,7 +14371,7 @@ void PM_AdjustAttackStates( pmove_t *pm )
 		amount = pm->ps->ammo[weaponData[ pm->ps->weapon ].ammoIndex] - weaponData[pm->ps->weapon].energyPerShot;
 	}
 
-	if ( pm->ps->weapon == WP_SABER && (!cg.zoomMode||pm->ps->clientNum) )
+	if ( pm->ps->weapon == WP_SABER && (!cg.zoomMode||cg.zoomMode>=3||pm->ps->clientNum) )
 	{//don't let the alt-attack be interpreted as an actual attack command
 		if ( pm->ps->saberInFlight )
 		{
@@ -14406,7 +14406,7 @@ void PM_AdjustAttackStates( pmove_t *pm )
 				&& ( pm->cmd.upmove < 0 || ( !pm->cmd.forwardmove && !pm->cmd.rightmove )))
 		{
 			// We just pressed the alt-fire key
-			if ( cg.zoomMode == 0 || cg.zoomMode == 3 )
+			if ( cg.zoomMode == 0 || cg.zoomMode >= 3 )
 			{
 				G_SoundOnEnt( pm->gent, CHAN_AUTO, "sound/weapons/disruptor/zoomstart.wav" );
 				// not already zooming, so do it now

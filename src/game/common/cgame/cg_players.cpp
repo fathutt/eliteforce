@@ -25,6 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #define	CG_PLAYERS_CPP
 #include "cgame/cg_media.h"
+#include "cgame/cg_thermal_visor.h"
 #include "cgame/cg_saber_trail.h"
 #include "cgame/FxScheduler.h"
 #include "core/anim_model_dir.h"
@@ -4535,6 +4536,34 @@ void CG_AddRefEntityWithPowerups( refEntity_t *ent, int powerups, centity_t *cen
 		)
 	{
 		CG_ApplyForceSight( ent, cent );
+	}
+
+	// ITM-03: Thermal Visor (zoomMode == 4) highlights living beings & droids within
+	// tactical range without RF_DEPTHHACK (no far wallhack, no stone Force-sight secrets).
+	if ( cg.zoomMode == 4 && cg.snap && cg.snap->ps.batteryCharge > 0
+		&& cg.snap->ps.clientNum != cent->currentState.number
+		&& cent->gent && cent->gent->health > 0
+		&& cent->currentState.eType == ET_PLAYER )
+	{
+		const float dist = Distance( cg.refdef.vieworg, ent->origin );
+		const bool isDroid = DF3_ThermalIsDroidClass(
+			static_cast<int>( gent->client->NPC_class ),
+			CLASS_PROBE, CLASS_GONK, CLASS_R2D2, CLASS_R5D2,
+			CLASS_PROTOCOL, CLASS_MOUSE, CLASS_SEEKER, CLASS_REMOTE,
+			CLASS_MARK1, CLASS_MARK2, CLASS_INTERROGATOR, CLASS_SENTRY,
+			CLASS_ASSASSIN_DROID, CLASS_SABER_DROID, CLASS_ATST );
+		const df3ThermalTarget_t targetKind = isDroid ? df3ThermalTarget_t::Droid : df3ThermalTarget_t::Organic;
+		const float pulse = 0.5f + 0.5f * std::sin( DF3_UsToMsD( cg.time ) * 0.006 );
+		uint8_t heatRGBA[4];
+		if ( DF3_ThermalComputeRGBA( targetKind, dist, pulse, heatRGBA ) )
+		{
+			ent->customShader = cgi_R_RegisterShader( "gfx/effects/solidWhite" );
+			ent->renderfx |= RF_RGB_TINT;
+			ent->shaderRGBA[0] = heatRGBA[0];
+			ent->shaderRGBA[1] = heatRGBA[1];
+			ent->shaderRGBA[2] = heatRGBA[2];
+			ent->shaderRGBA[3] = heatRGBA[3];
+		}
 	}
 
 	// If certain states are active, we don't want to add in the regular body

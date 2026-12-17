@@ -982,8 +982,8 @@ void CG_AddViewWeapon( playerState_t *ps )
 		}
 	}
 
-	// allow the gun to be completely removed
-	if ( !cg_drawGun.integer || cg.zoomMode )
+	// allow the gun to be completely removed (keep weapon visible in Thermal Visor mode 4)
+	if ( !cg_drawGun.integer || ( cg.zoomMode > 0 && cg.zoomMode < 4 ) )
 	{
 		vec3_t		origin;
 

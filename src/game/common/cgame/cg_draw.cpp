@@ -489,6 +489,68 @@ static void CG_DrawZoomMask( void )
 		CG_DrawPic( 0, 0, 640, 480, cgs.media.laGogglesMask );
 		CG_HudSpace();
 	}
+	//-----------
+	// Thermal Visor (ITM-03: 3rd mode of unified binoculars/visor)
+	//--------------------------------
+	else if ( cg.zoomMode == 4 )
+	{
+		CG_RegisterItemVisuals( ITM_LA_GOGGLES_PICKUP );
+
+		// Cool infrared slate-blue background wash so warm targets stand out cleanly.
+		if ( power )
+		{
+			color1[0] = 0.04f;
+			color1[1] = 0.12f;
+			color1[2] = 0.30f;
+			color1[3] = 0.32f;
+			cgi_R_SetColor( color1 );
+			CG_FrameSpace();
+			CG_DrawPic( 0, 0, 640, 480, cgs.media.whiteShader );
+			CG_HudSpace();
+
+			// Crisp corner brackets framing the tactical thermal viewport.
+			color1[0] = 0.35f;
+			color1[1] = 0.78f;
+			color1[2] = 1.00f;
+			color1[3] = 0.55f;
+			cgi_R_SetColor( color1 );
+			CG_DrawPic( 52, 48, 42, 2, cgs.media.whiteShader );
+			CG_DrawPic( 52, 48, 2, 34, cgs.media.whiteShader );
+			CG_DrawPic( 546, 48, 42, 2, cgs.media.whiteShader );
+			CG_DrawPic( 586, 48, 2, 34, cgs.media.whiteShader );
+			CG_DrawPic( 52, 428, 42, 2, cgs.media.whiteShader );
+			CG_DrawPic( 52, 396, 2, 34, cgs.media.whiteShader );
+			CG_DrawPic( 546, 428, 42, 2, cgs.media.whiteShader );
+			CG_DrawPic( 586, 396, 2, 34, cgs.media.whiteShader );
+		}
+
+		// Battery bar (same position as Night Vision mode, cool cyan -> red below 20%).
+		cgi_R_SetColor( colorTable[CT_DKGREY] );
+		CG_DrawPic( 236, 357, 164, 16, cgs.media.whiteShader );
+
+		if ( power )
+		{
+			const bool lowBatt = charge < 0.2f;
+			const float blink = lowBatt ? ( ( DF3_UsToMs( cg.time ) & 256 ) ? 1.0f : 0.25f ) : 1.0f;
+			color1[0] = ( lowBatt ? 1.0f : 0.20f ) * blink;
+			color1[1] = ( lowBatt ? 0.20f : 0.82f ) * blink;
+			color1[2] = ( lowBatt ? 0.15f : 1.00f ) * blink;
+			color1[3] = 0.65f;
+			cgi_R_SetColor( color1 );
+			CG_DrawPic( 247.0f, 362.5f, charge * 143.0f, 6, cgs.media.whiteShader );
+
+			color1[0] = 0.55f;
+			color1[1] = 0.90f;
+			color1[2] = 1.00f;
+			color1[3] = 0.85f;
+			cgi_R_SetColor( color1 );
+			cgi_R_Font_DrawString( 290, 342, "THERMAL", color1, cgs.media.qhFontSmall, -1, 0.72f );
+		}
+
+		CG_FrameSpace();
+		CG_DrawPic( 0, 0, 640, 480, cgs.media.laGogglesMask );
+		CG_HudSpace();
+	}
 }
 
 

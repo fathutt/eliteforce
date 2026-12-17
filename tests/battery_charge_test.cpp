@@ -9,6 +9,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 */
 
 #include "game/common/sim/g_battery_charge.h"
+#include "game/common/cgame/cg_thermal_visor.h"
 
 #include <cstdio>
 
@@ -99,6 +100,35 @@ void TestCooldownAndSelfRecharge()
 	Check( charge == DF3_BATTERY_MAX && sub == 0, "reaches 100% after 20.0s recharge" );
 }
 
+void TestThermalVisorMode4AndSignatures()
+{
+	// ITM-03: Thermal Visor (zoomMode == 4) drains at the same 15s rate as night vision.
+	int32_t charge = DF3_BATTERY_MAX;
+	int32_t sub = 0;
+	int64_t rechargeTime = 0;
+	int64_t now = 1000000;
+	bool depleted = false;
+	for ( int i = 0; i < 300; ++i ) {
+		now += 50000;
+		depleted = DF3_BatteryTick( charge, sub, rechargeTime, 4, now, 50000 );
+	}
+	Check( depleted && charge == 0, "thermal mode 4 depletes in exact 15.0s" );
+
+	// Heat signature classification & tactical range cutoff (no far wallhack).
+	uint8_t rgba[4] = {};
+	Check( !DF3_ThermalComputeRGBA( df3ThermalTarget_t::None, 100.0f, 0.5f, rgba ), "None target returns false" );
+	Check( !DF3_ThermalComputeRGBA( df3ThermalTarget_t::Organic, DF3_THERMAL_MAX_RANGE + 1.0f, 0.5f, rgba ),
+		"out-of-range target excluded" );
+	Check( DF3_ThermalComputeRGBA( df3ThermalTarget_t::Organic, 300.0f, 0.5f, rgba ), "near organic returns true" );
+	Check( rgba[0] == 255 && rgba[1] > rgba[2], "organic has hot orange-red signature" );
+	uint8_t droidRGBA[4] = {};
+	Check( DF3_ThermalComputeRGBA( df3ThermalTarget_t::Droid, 300.0f, 0.5f, droidRGBA ), "near droid returns true" );
+	Check( droidRGBA[1] > rgba[1], "droid signature is warmer amber-yellow than organic" );
+	uint8_t expRGBA[4] = {};
+	Check( DF3_ThermalComputeRGBA( df3ThermalTarget_t::Explosive, 300.0f, 1.0f, expRGBA ), "explosive returns true" );
+	Check( expRGBA[0] == 255 && expRGBA[2] > rgba[2], "explosive has distinct hot crimson-white signature" );
+}
+
 } // namespace
 
 int main()
@@ -106,6 +136,7 @@ int main()
 	TestActivationThreshold();
 	TestDayAndNightDrainAndFramerateIndependence();
 	TestCooldownAndSelfRecharge();
+	TestThermalVisorMode4AndSignatures();
 	if ( g_failures != 0 ) {
 		std::fprintf( stderr, "battery_charge_test: %d failure(s)\n", g_failures );
 		return 1;

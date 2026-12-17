@@ -26,6 +26,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "cgame/common_headers.h"
 
 #include "cgame/cg_media.h"
+#include "cgame/cg_thermal_visor.h"
 #include "sim/g_functions.h"
 #include "core/dfo_g2_types.h"
 #include "cgame/FxScheduler.h"
@@ -761,6 +762,31 @@ Ghoul2 Insert End
 			CG_ApplyForceSight( &ent, cent );
 		}
 	}
+	// ITM-03: Thermal Visor highlights explosives, mines, and active emplaced weapons
+	// within tactical range (excludes EF_FORCE_VISIBLE stone/secret objects).
+	if ( cg.zoomMode == 4 && cg.snap && cg.snap->ps.batteryCharge > 0
+		&& cg.snap->ps.clientNum != cent->currentState.number )
+	{
+		if ( s1->weapon == WP_THERMAL
+			|| s1->weapon == WP_DET_PACK
+			|| s1->weapon == WP_TRIP_MINE
+			|| s1->weapon == WP_EMPLACED_GUN
+			|| s1->weapon == WP_TURRET )
+		{
+			const float dist = Distance( cg.refdef.vieworg, ent.origin );
+			const float pulse = 0.5f + 0.5f * std::sin( DF3_UsToMsD( cg.time ) * 0.012 );
+			uint8_t heatRGBA[4];
+			if ( DF3_ThermalComputeRGBA( df3ThermalTarget_t::Explosive, dist, pulse, heatRGBA ) )
+			{
+				ent.customShader = cgi_R_RegisterShader( "gfx/effects/solidWhite" );
+				ent.renderfx |= RF_RGB_TINT;
+				ent.shaderRGBA[0] = heatRGBA[0];
+				ent.shaderRGBA[1] = heatRGBA[1];
+				ent.shaderRGBA[2] = heatRGBA[2];
+				ent.shaderRGBA[3] = heatRGBA[3];
+			}
+		}
+	}
 	CG_AddRefEntWithTransportEffect( cent, &ent );
 
 	if ( cent->gent->health <= 0
@@ -1340,6 +1366,25 @@ Ghoul2 Insert End
 			|| (s1->eFlags&EF_FORCE_VISIBLE) )
 		{
 			CG_ApplyForceSight( &ent, cent );
+		}
+	}
+
+	// ITM-03: Thermal Visor highlights live explosive projectiles/mines (no wallhack).
+	if ( cg.zoomMode == 4 && cg.snap && cg.snap->ps.batteryCharge > 0
+		&& cg.snap->ps.clientNum != cent->currentState.number
+		&& ( s1->weapon == WP_THERMAL || s1->weapon == WP_DET_PACK || s1->weapon == WP_TRIP_MINE ) )
+	{
+		const float dist = Distance( cg.refdef.vieworg, ent.origin );
+		const float pulse = 0.5f + 0.5f * std::sin( DF3_UsToMsD( cg.time ) * 0.012 );
+		uint8_t heatRGBA[4];
+		if ( DF3_ThermalComputeRGBA( df3ThermalTarget_t::Explosive, dist, pulse, heatRGBA ) )
+		{
+			ent.customShader = cgi_R_RegisterShader( "gfx/effects/solidWhite" );
+			ent.renderfx |= RF_RGB_TINT;
+			ent.shaderRGBA[0] = heatRGBA[0];
+			ent.shaderRGBA[1] = heatRGBA[1];
+			ent.shaderRGBA[2] = heatRGBA[2];
+			ent.shaderRGBA[3] = heatRGBA[3];
 		}
 	}
 

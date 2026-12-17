@@ -41,8 +41,9 @@ static inline bool DF3_BatteryCanActivate( int32_t batteryCharge )
 }
 
 // Advances unified optics charge by dtUs at current timestamp nowUs.
-// zoomMode: 1 = binoculars (day), 3 = night vision, anything else = inactive (or disruptor zoomMode==2).
-// Returns true if the device was active (zoomMode 1 or 3) and just depleted to 0 (caller should turn it off).
+// zoomMode: 1 = binoculars (day), 3 = night vision, 4 = thermal visor (ITM-03),
+// anything else = inactive (or disruptor zoomMode==2).
+// Returns true if the device was active (zoomMode 1, 3, or 4) and just depleted to 0 (caller should turn it off).
 static inline bool DF3_BatteryTick(
 	int32_t &batteryCharge,
 	int32_t &batteryChargeSub,
@@ -69,8 +70,8 @@ static inline bool DF3_BatteryTick(
 
 	int64_t units = static_cast<int64_t>( batteryCharge ) * DF3_BATTERY_SUB_SCALE + batteryChargeSub;
 
-	if ( zoomMode == 1 || zoomMode == 3 ) {
-		const int64_t rate = ( zoomMode == 3 ) ? DF3_BATTERY_NIGHT_RATE : DF3_BATTERY_DAY_RATE;
+	if ( zoomMode == 1 || zoomMode == 3 || zoomMode == 4 ) {
+		const int64_t rate = ( zoomMode == 3 || zoomMode == 4 ) ? DF3_BATTERY_NIGHT_RATE : DF3_BATTERY_DAY_RATE;
 		units -= dtUs * rate;
 		batteryRechargeTime = nowUs + DF3_BATTERY_COOLDOWN_US;
 

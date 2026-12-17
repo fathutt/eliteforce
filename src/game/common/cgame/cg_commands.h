@@ -31,6 +31,7 @@ void	CG_PrevForcePower_f( void );
 void	CG_NextInventory_f( void );
 void	CG_PrevInventory_f( void );
 void	CG_ToggleLAGoggles( void );
+void	CG_ToggleThermalVisor( void );
 void	Lock_Disable( void );
 void	CG_TestModelNextFrame_f( void );
 void	CG_TestModelNextSkin_f( void );
@@ -83,6 +84,7 @@ static const consoleCommand_t DF3_CG_COMMANDS[] = {
 	{ "testlistsurfaces",	CG_ListModelSurfaces_f },
 	{ "testmodel",			CG_TestModel_f },
 	{ "testsurface",		CG_TestModelSurfaceOnOff_f },
+	{ "thermal_zoom",		CG_ToggleThermalVisor },
 	{ "viewpos",			CG_Viewpos_f },
 	{ "weapnext",			CG_NextWeapon_f },
 	{ "weapon",				CG_Weapon_f },

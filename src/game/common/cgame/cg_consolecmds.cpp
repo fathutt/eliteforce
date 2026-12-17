@@ -86,6 +86,48 @@ void Lock_Disable ( void )
 
 extern float cg_zoomFov;	//from cg_view.cpp
 
+static void CG_RestoreSaberAfterBinoculars( void )
+{
+	if ( cg.weaponSelect == WP_NONE && cg.snap && ( cg.snap->ps.stats[STAT_WEAPONS] & ( 1 << WP_SABER ) ) )
+	{
+		cg.weaponSelect = WP_SABER;
+	}
+}
+
+static bool CG_CanActivateVisor( void )
+{
+	if ( in_camera || !cg.snap )
+	{
+		return false;
+	}
+	if ( ( cg.snap->ps.saber[0].Active() && cg.snap->ps.saberInFlight ) || cg.snap->ps.stats[STAT_HEALTH] <= 0 )
+	{
+		return false;
+	}
+	if ( cg.snap->ps.viewEntity || ( cg_entities[cg.snap->ps.clientNum].currentState.eFlags & EF_LOCKED_TO_WEAPON ) )
+	{
+		return false;
+	}
+	const bool alreadyUsingOptics = ( cg.zoomMode == 1 || cg.zoomMode == 3 || cg.zoomMode == 4 );
+	if ( !alreadyUsingOptics && !DF3_BatteryCanActivate( cg.snap->ps.batteryCharge ) )
+	{
+		return false;
+	}
+	return cg.snap->ps.batteryCharge > 0;
+}
+
+static void CG_ApplyVisorFov( void )
+{
+	if ( cg.overrides.active & CG_OVERRIDE_FOV )
+	{
+		cg_zoomFov = cg.overrides.fov;
+	}
+	else
+	{
+		cg_zoomFov = cg_fov.value; // visors (NVG / Thermal) do not zoom FOV
+	}
+}
+
 void CG_ToggleBinoculars( void )
 {
 	if ( in_camera || !cg.snap )
@@ -93,52 +135,81 @@ void CG_ToggleBinoculars( void )
 		return;
 	}
 
-	if ( cg.zoomMode == 0 || cg.zoomMode >= 2 ) // not zoomed or currently zoomed with the disruptor or LA goggles
+	// ITM-02 / ITM-03: unified device cycles Off(0) -> Binoculars(1) -> Night Vision(3) -> Thermal(4) -> Off(0).
+	if ( cg.zoomMode == 0 || cg.zoomMode == 2 )
 	{
-		if ( (cg.snap->ps.saber[0].Active() && cg.snap->ps.saberInFlight) || cg.snap->ps.stats[STAT_HEALTH] <= 0)
-		{//can't select binoculars when throwing saber
-			//FIXME: indicate this to the player
-			return;
-		}
-
-		if ( cg.snap->ps.viewEntity || ( cg_entities[cg.snap->ps.clientNum].currentState.eFlags & EF_LOCKED_TO_WEAPON ) )
-		{
-			// can't zoom when you have a viewEntity or in an emplaced gun
-			return;
-		}
-
-		// ITM-02: require >= 20% charge to activate from off (switching from night mode allowed while > 0).
-		if ( cg.zoomMode != 3 && !DF3_BatteryCanActivate( cg.snap->ps.batteryCharge ) )
+		if ( !CG_CanActivateVisor() )
 		{
 			return;
 		}
-		if ( cg.snap->ps.batteryCharge <= 0 )
-		{
-			return;
-		}
-
 		cg.zoomMode = 1;
 		cg.zoomLocked = qfalse;
-
 		if ( cg.weaponSelect == WP_SABER )
 		{
 			cg.weaponSelect = WP_NONE;
 		}
+		cg_zoomFov = 40.0f;
+		cgi_S_StartSound( nullptr, cg.snap->ps.clientNum, CHAN_AUTO, cgs.media.zoomStart );
+	}
+	else if ( cg.zoomMode == 1 )
+	{
+		if ( !CG_CanActivateVisor() )
+		{
+			cg.zoomMode = 0;
+			cg.zoomTime = cg.time;
+			CG_RestoreSaberAfterBinoculars();
+			cgi_S_StartSound( nullptr, cg.snap->ps.clientNum, CHAN_AUTO, cgs.media.zoomEnd );
+			return;
+		}
+		cg.zoomMode = 3;
+		cg.zoomLocked = qfalse;
+		CG_RestoreSaberAfterBinoculars();
+		CG_ApplyVisorFov();
+		cgi_S_StartSound( nullptr, cg.snap->ps.clientNum, CHAN_AUTO, cgs.media.zoomStart );
+	}
+	else if ( cg.zoomMode == 3 )
+	{
+		if ( !CG_CanActivateVisor() )
+		{
+			cg.zoomMode = 0;
+			cg.zoomTime = cg.time;
+			cgi_S_StartSound( nullptr, cg.snap->ps.clientNum, CHAN_AUTO, cgs.media.zoomEnd );
+			return;
+		}
+		cg.zoomMode = 4;
+		cg.zoomLocked = qfalse;
+		CG_ApplyVisorFov();
+		cgi_S_StartSound( nullptr, cg.snap->ps.clientNum, CHAN_AUTO, cgs.media.zoomStart );
+	}
+	else
+	{
+		cg.zoomMode = 0;
+		cg.zoomTime = cg.time;
+		CG_RestoreSaberAfterBinoculars();
+		cgi_S_StartSound( nullptr, cg.snap->ps.clientNum, CHAN_AUTO, cgs.media.zoomEnd );
+	}
+}
 
-		if ( cg.snap->ps.batteryCharge )
-		{
-			// when you have batteries, you can actually zoom in
-			cg_zoomFov = 40.0f;
-		}
-		else if ( cg.overrides.active & CG_OVERRIDE_FOV )
-		{
-			cg_zoomFov = cg.overrides.fov;
-		}
-		else
-		{
-			cg_zoomFov = cg_fov.value;
-		}
+void CG_ToggleLAGoggles( void )
+{
+	if ( in_camera || !cg.snap )
+	{
+		return;
+	}
 
+	if ( cg.zoomMode != 3 )
+	{
+		if ( !CG_CanActivateVisor() )
+		{
+			return;
+		}
+		if ( cg.zoomMode == 1 )
+		{
+			CG_RestoreSaberAfterBinoculars();
+		}
+		cg.zoomMode = 3;
+		cg.zoomLocked = qfalse;
+		CG_ApplyVisorFov();
 		cgi_S_StartSound( nullptr, cg.snap->ps.clientNum, CHAN_AUTO, cgs.media.zoomStart );
 	}
 	else
@@ -146,57 +217,29 @@ void CG_ToggleBinoculars( void )
 		cg.zoomMode = 0;
 		cg.zoomTime = cg.time;
 		cgi_S_StartSound( nullptr, cg.snap->ps.clientNum, CHAN_AUTO, cgs.media.zoomEnd );
-
-		if( cg.weaponSelect == WP_NONE && cg.snap->ps.stats[STAT_WEAPONS] & ( 1 << WP_SABER ) )
-		{
-			// FIXME: this is pretty damn ugly but whatever
-			cg.weaponSelect = WP_SABER;
-		}
 	}
 }
 
-void CG_ToggleLAGoggles( void )
+void CG_ToggleThermalVisor( void )
 {
-	if ( in_camera || !cg.snap)
+	if ( in_camera || !cg.snap )
 	{
 		return;
 	}
 
-	if ( cg.zoomMode == 0 || cg.zoomMode < 3 ) // not zoomed or currently zoomed with the disruptor or regular binoculars
+	if ( cg.zoomMode != 4 )
 	{
-		if ( (cg.snap->ps.saber[0].Active() && cg.snap->ps.saberInFlight) || cg.snap->ps.stats[STAT_HEALTH] <= 0 )
-		{//can't select binoculars when throwing saber
-			//FIXME: indicate this to the player
-			return;
-		}
-
-		if ( cg.snap->ps.viewEntity || ( cg_entities[cg.snap->ps.clientNum].currentState.eFlags & EF_LOCKED_TO_WEAPON ) )
-		{
-			// can't zoom when you have a viewEntity or in an emplaced gun
-			return;
-		}
-
-		// ITM-02: require >= 20% charge to activate from off (switching from day mode allowed while > 0).
-		if ( cg.zoomMode != 1 && !DF3_BatteryCanActivate( cg.snap->ps.batteryCharge ) )
+		if ( !CG_CanActivateVisor() )
 		{
 			return;
 		}
-		if ( cg.snap->ps.batteryCharge <= 0 )
+		if ( cg.zoomMode == 1 )
 		{
-			return;
+			CG_RestoreSaberAfterBinoculars();
 		}
-
-		cg.zoomMode = 3;
+		cg.zoomMode = 4;
 		cg.zoomLocked = qfalse;
-		if ( cg.overrides.active & CG_OVERRIDE_FOV )
-		{
-			cg_zoomFov = cg.overrides.fov;
-		}
-		else
-		{
-			cg_zoomFov = cg_fov.value; // does not zoom!!
-		}
-
+		CG_ApplyVisorFov();
 		cgi_S_StartSound( nullptr, cg.snap->ps.clientNum, CHAN_AUTO, cgs.media.zoomStart );
 	}
 	else
