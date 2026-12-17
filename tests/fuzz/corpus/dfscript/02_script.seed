@@ -1,0 +1,43 @@
+@version 1
+@kind script
+
+cog %base_door {
+    param door_ent: entity
+    state open: bool = false
+    const delay: float = 1.5
+    message activate(who: entity) -> bool
+
+    on startup {
+        open = false
+    }
+
+    fn toggle(force: bool) -> bool {
+        if (force || !open) {
+            open = true
+            return true
+        } else {
+            return false
+        }
+    }
+}
+
+cog main_door {
+    @extend %base_door
+    @flags [local, no_sync]
+
+    on signal open_now once {
+        local i = 0
+        while (i < 3) {
+            i = i + 1
+        }
+        loop (2) {
+            task pan {
+                affect kyle (insert) {
+                    set("origin", (10, 20, 30))
+                    wait(0.25)
+                }
+            }
+        }
+        super()
+    }
+}

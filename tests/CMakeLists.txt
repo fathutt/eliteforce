@@ -804,6 +804,54 @@ df3_add_cxx_test(saber_load_test       ASAN CXX_STD 20
 	INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src"
 )
 
+# AUD-08: Format fuzzers (.dfw, .dfo, .dfm, .dfl, .dfscript) driven over
+# seed corpora + deterministic mutations under ASan/UBSan.
+df3_add_cxx_test(fuzz_dfw_test         ASAN CXX_STD 20
+	SOURCES
+		fuzz/fuzz_driver.cpp
+		fuzz/fuzz_dfw.cpp
+		"${CMAKE_SOURCE_DIR}/src/asset/dfw.cpp"
+	INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src"
+	ARGS "${CMAKE_CURRENT_SOURCE_DIR}/fuzz/corpus/dfw" 256
+)
+df3_add_cxx_test(fuzz_dfo_test         ASAN CXX_STD 20
+	SOURCES
+		fuzz/fuzz_driver.cpp
+		fuzz/fuzz_dfo.cpp
+		"${CMAKE_SOURCE_DIR}/src/asset/dfo.cpp"
+		"${CMAKE_SOURCE_DIR}/src/asset/dfo_df3.cpp"
+		"${CMAKE_SOURCE_DIR}/src/asset/dfo_anim.cpp"
+	INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src"
+	ARGS "${CMAKE_CURRENT_SOURCE_DIR}/fuzz/corpus/dfo" 256
+)
+df3_add_cxx_test(fuzz_dfm_test         ASAN CXX_STD 20
+	SOURCES
+		fuzz/fuzz_driver.cpp
+		fuzz/fuzz_dfm.cpp
+		"${CMAKE_SOURCE_DIR}/src/asset/dfm.cpp"
+		"${CMAKE_SOURCE_DIR}/src/core/dfscript.cpp"
+		"${CMAKE_SOURCE_DIR}/src/core/dfm_load.cpp"
+	INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src"
+	ARGS "${CMAKE_CURRENT_SOURCE_DIR}/fuzz/corpus/dfm" 256
+)
+df3_add_cxx_test(fuzz_dfl_test         ASAN CXX_STD 20
+	SOURCES
+		fuzz/fuzz_driver.cpp
+		fuzz/fuzz_dfl.cpp
+		"${CMAKE_SOURCE_DIR}/src/asset/dfl.cpp"
+	INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src"
+	ARGS "${CMAKE_CURRENT_SOURCE_DIR}/fuzz/corpus/dfl" 256
+)
+df3_add_cxx_test(fuzz_dfscript_test    ASAN CXX_STD 20
+	SOURCES
+		fuzz/fuzz_driver.cpp
+		fuzz/fuzz_dfscript.cpp
+		"${CMAKE_SOURCE_DIR}/src/core/dfscript.cpp"
+		"${CMAKE_SOURCE_DIR}/src/core/dfscript_code.cpp"
+	INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src"
+	ARGS "${CMAKE_CURRENT_SOURCE_DIR}/fuzz/corpus/dfscript" 256
+)
+
 add_custom_target(df3_unit_tests DEPENDS ${DF3_UNIT_TEST_TARGETS})
 
 # Optional legacy Boost.Test suite (kept if Boost is installed).

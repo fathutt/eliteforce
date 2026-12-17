@@ -429,7 +429,7 @@ void InvalidateDfoGpuBuffers(dfoRenderModel_t* rm)
 bool EnsureDfoGpuBuffers(dfoRenderModel_t* rm)
 {
 #ifdef USE_VBO
-	if (!rm || !rm->model || !r_vbo || !r_vbo->integer || vk.device == VK_NULL_HANDLE)
+	if (!rm || !rm->model || !r_vbo || !r_vbo->integer || !tr.inited || vk.device == VK_NULL_HANDLE)
 		return false;
 	if (rm->gpuGeneration == vk.model_vbo_generation && rm->gpuVbo && rm->gpuIbo)
 		return true;

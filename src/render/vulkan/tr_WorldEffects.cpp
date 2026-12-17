@@ -681,7 +681,8 @@ public:
 		cfg.additive = (mBlendMode != 0);
 		cfg.softDist = mOrientWithVelocity ? 4.0f : 16.0f;
 
-		const uint32_t seed = static_cast<uint32_t>(Q_irand(1, 0x7fffffff));
+		const uint32_t seed = (static_cast<uint32_t>(Q_irand(0, 32767)) << 15)
+			| static_cast<uint32_t>(Q_irand(1, 32767));
 		mSim.Init(cfg, seed);
 		mSimInitialized = true;
 	}

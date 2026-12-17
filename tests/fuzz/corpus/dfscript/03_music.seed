@@ -1,0 +1,17 @@
+@version 1
+@kind music
+
+%common_stingers {
+    victory: music/win.ogg
+}
+
+cues {
+    explore {
+        track: music/explore.ogg
+        loop: true
+        volume: 0.85
+        stingers {
+            @extend %common_stingers
+        }
+    }
+}

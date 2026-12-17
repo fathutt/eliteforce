@@ -86,6 +86,12 @@ public:
 	Reader(const uint8_t* p, size_t n) : data(p), size(n), pos(0) {}
 
 	size_t Remaining() const { return size - pos; }
+	bool HasAtLeast(uint64_t count, uint64_t minBytesPerItem) const
+	{
+		if (count == 0 || minBytesPerItem == 0)
+			return true;
+		return count <= Remaining() / minBytesPerItem;
+	}
 
 	bool U8(uint8_t& out)
 	{
@@ -519,6 +525,12 @@ bool ReadBytes(const uint8_t* data,
 			out.lightmapFormat = (fmt == 1) ? LightmapFormat::Rgba16fLinear : LightmapFormat::Rgba8Srgb;
 			out.hasDeluxe = (hasDel != 0);
 			const size_t bytesPerTexel = (out.lightmapFormat == LightmapFormat::Rgba16fLinear) ? 8 : 4;
+			const size_t minPageBytes = 8 + bytesPerTexel * (out.hasDeluxe ? 2 : 1);
+			if (!r.HasAtLeast(pageCount, minPageBytes))
+			{
+				err = "DFL LMAP page count exceeds remaining bytes";
+				return false;
+			}
 			out.pages.resize(pageCount);
 			for (uint32_t i = 0; i < pageCount; ++i)
 			{
@@ -530,6 +542,12 @@ bool ReadBytes(const uint8_t* data,
 					return false;
 				}
 				const size_t nb = (size_t)p.width * (size_t)p.height * bytesPerTexel;
+				const size_t totalNeeded = out.hasDeluxe ? nb * 2 : nb;
+				if (r.Remaining() < totalNeeded)
+				{
+					err = "DFL LMAP page pixels truncated";
+					return false;
+				}
 				p.pixels.resize(nb);
 				if (!r.Bytes(p.pixels.data(), nb))
 				{
@@ -590,6 +608,13 @@ bool ReadBytes(const uint8_t* data,
 				return false;
 			}
 			out.grid.format = (fmt == 1) ? LightGridFormat::F16Hdr : LightGridFormat::U8Retail;
+			const size_t bytesPerCell = (out.grid.format == LightGridFormat::F16Hdr) ? (8 + 4 * 3 * 4) : (8 + 4 * 3 * 2);
+			if (!r.HasAtLeast(indexCount, 4) ||
+				(uint64_t)indexCount * 4 + (uint64_t)paletteCount * bytesPerCell > r.Remaining())
+			{
+				err = "DFL GRID payload truncated";
+				return false;
+			}
 			out.grid.indices.resize(indexCount);
 			for (uint32_t i = 0; i < indexCount; ++i)
 			{

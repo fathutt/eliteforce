@@ -97,6 +97,24 @@ void vk_destroy_allocator(void)
                 "%u KiB - the objects bound to them are about to outlive their memory\n",
                 (unsigned)stats.total.statistics.allocationCount,
                 (unsigned)(stats.total.statistics.allocationBytes / 1024));
+            char* statsJson = NULL;
+            vmaBuildStatsString(vk.allocator, &statsJson, VK_TRUE);
+            if (statsJson != NULL) {
+                const char* p = statsJson;
+                int printed = 0;
+                while (printed < 64 && (p = strstr(p, "\"Name\": \"")) != NULL) {
+                    p += 9;
+                    const char* end = strchr(p, '"');
+                    if (end == NULL) {
+                        break;
+                    }
+                    CL_RefPrintf(PRINT_WARNING, "  live VMA alloc[%d]: %.*s\n",
+                        printed, (int)(end - p), p);
+                    p = end + 1;
+                    printed++;
+                }
+                vmaFreeStatsString(vk.allocator, statsJson);
+            }
         } else {
             CL_RefPrintf(PRINT_ALL, "Vulkan: allocator destroyed with nothing live\n");
         }

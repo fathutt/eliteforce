@@ -1,0 +1,20 @@
+@version 1
+@kind data
+@include shared/inc.dfscript
+
+game {
+    difficulty: easy, normal, hard
+}
+
+weapons {
+    %pistol {
+        damage: { easy: 12; normal: 18; hard: 24 }
+        muzzle: (12.5, -3.0, 4.25)
+        automatic: false
+    }
+    bryar {
+        @extend %pistol
+        slot: wp_bryar_pistol
+        sound: sound/weapons/bryar/fire
+    }
+}

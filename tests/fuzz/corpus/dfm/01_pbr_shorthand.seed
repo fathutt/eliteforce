@@ -1,0 +1,11 @@
+@version 2
+@kind dfm
+
+albedo: texture/coruscant/wall_albedo
+normal_height: texture/coruscant/wall_nh
+orm: texture/coruscant/wall_orm
+roughness: 0.45
+normal_scale: (1.0, 1.0, 0.25)
+parallax_depth: 0.03
+parallax_bias: 0.5
+surfaceparms: metalsteps, solid

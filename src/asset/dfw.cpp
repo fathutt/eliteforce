@@ -111,6 +111,12 @@ public:
 	Reader(const uint8_t* p, size_t n) : data(p), size(n), pos(0) {}
 
 	size_t Remaining() const { return size - pos; }
+	bool HasAtLeast(uint64_t count, uint64_t minBytesPerItem) const
+	{
+		if (count == 0 || minBytesPerItem == 0)
+			return true;
+		return count <= Remaining() / minBytesPerItem;
+	}
 
 	bool U8(uint8_t& out)
 	{
@@ -1803,7 +1809,7 @@ bool ReadBytes(const uint8_t* data,
 	{
 		Reader r(data + rMats->offset, rMats->size);
 		uint32_t count = 0;
-		if (!r.U32(count) || count > kMaxMaterials)
+		if (!r.U32(count) || count > kMaxMaterials || !r.HasAtLeast(count, 12))
 		{
 			err = "DFW MATS count out of bounds";
 			return false;
@@ -1839,7 +1845,7 @@ bool ReadBytes(const uint8_t* data,
 	{
 		Reader r(data + rModl->offset, rModl->size);
 		uint32_t count = 0;
-		if (!r.U32(count) || count > kMaxModels)
+		if (!r.U32(count) || count > kMaxModels || !r.HasAtLeast(count, 52))
 		{
 			err = "DFW MODL count out of bounds";
 			return false;
@@ -1875,7 +1881,7 @@ bool ReadBytes(const uint8_t* data,
 	{
 		Reader r(data + rec->offset, rec->size);
 		uint32_t count = 0;
-		if (!r.U32(count) || count > kMaxRegions)
+		if (!r.U32(count) || count > kMaxRegions || !r.HasAtLeast(count, 48))
 		{
 			err = "DFW REGN count out of bounds";
 			return false;
@@ -1900,7 +1906,7 @@ bool ReadBytes(const uint8_t* data,
 		Reader r(data + rec->offset, rec->size);
 		uint32_t cellCount = 0;
 		if (!r.U32(out.areas.areaCount) || out.areas.areaCount > kMaxAreas || !r.U32(cellCount) ||
-			cellCount > kMaxCells)
+			cellCount > kMaxCells || !r.HasAtLeast(cellCount, 32))
 		{
 			err = "DFW AREA counts out of bounds";
 			return false;
@@ -1935,6 +1941,11 @@ bool ReadBytes(const uint8_t* data,
 			return false;
 		}
 		const size_t totalBytes = (size_t)out.vis.numClusters * (size_t)out.vis.rowBytes;
+		if (r.Remaining() < totalBytes)
+		{
+			err = "DFW VIS_ bitset truncated";
+			return false;
+		}
 		out.vis.bits.resize(totalBytes);
 		if (!r.Bytes(out.vis.bits.data(), totalBytes))
 		{
@@ -1957,7 +1968,8 @@ bool ReadBytes(const uint8_t* data,
 		Reader rg(data + rGeom->offset, rGeom->size);
 
 		uint32_t clstCount = 0, geomCount = 0;
-		if (!rc.U32(clstCount) || !rg.U32(geomCount) || clstCount != geomCount || clstCount > kMaxClusters)
+		if (!rc.U32(clstCount) || !rg.U32(geomCount) || clstCount != geomCount || clstCount > kMaxClusters ||
+			!rc.HasAtLeast(clstCount, 68))
 		{
 			err = "DFW CLST/GEOM cluster count mismatch or out of bounds";
 			return false;
@@ -2007,7 +2019,8 @@ bool ReadBytes(const uint8_t* data,
 				err = "DFW CLST references out-of-range material or model";
 				return false;
 			}
-			if (vcount > kMaxClusterVerts || lodCount == 0 || lodCount > kMaxLods)
+			if (vcount > kMaxClusterVerts || lodCount == 0 || lodCount > kMaxLods ||
+				!rc.HasAtLeast(lodCount, 8))
 			{
 				err = "DFW CLST vertex or LOD count invalid";
 				return false;
@@ -2015,6 +2028,7 @@ bool ReadBytes(const uint8_t* data,
 
 			c.lods.resize(lodCount);
 			std::vector<uint32_t> lodIndexCounts(lodCount, 0);
+			uint64_t totalLodIndices = 0;
 			for (uint32_t li = 0; li < lodCount; ++li)
 			{
 				if (!rc.F32(c.lods[li].maxError) || !rc.U32(lodIndexCounts[li]) ||
@@ -2023,6 +2037,23 @@ bool ReadBytes(const uint8_t* data,
 					err = "DFW CLST LOD descriptor invalid";
 					return false;
 				}
+				totalLodIndices += lodIndexCounts[li];
+			}
+
+			uint64_t bytesPerVert = 32; // pos(12) + normal(12) + uv0(8)
+			if (c.attrBits & kAttrUv1)
+				bytesPerVert += 8;
+			if (c.attrBits & kAttrUv2)
+				bytesPerVert += 8;
+			if (c.attrBits & kAttrColor)
+				bytesPerVert += 4;
+			if (c.attrBits & kAttrTangent)
+				bytesPerVert += 16;
+			const uint64_t neededGeomBytes = (uint64_t)vcount * bytesPerVert + totalLodIndices * 4;
+			if (rg.Remaining() < neededGeomBytes)
+			{
+				err = "DFW GEOM vertex or index stream truncated";
+				return false;
 			}
 
 			// Read vertex streams from GEOM
@@ -2096,7 +2127,7 @@ bool ReadBytes(const uint8_t* data,
 	{
 		Reader r(data + rec->offset, rec->size);
 		uint32_t planeCount = 0;
-		if (!r.U32(planeCount) || planeCount > kMaxPlanes)
+		if (!r.U32(planeCount) || planeCount > kMaxPlanes || !r.HasAtLeast(planeCount, 16))
 		{
 			err = "DFW COLL plane count out of bounds";
 			return false;
@@ -2112,7 +2143,7 @@ bool ReadBytes(const uint8_t* data,
 		}
 
 		uint32_t sideCount = 0;
-		if (!r.U32(sideCount) || sideCount > kMaxBrushSides)
+		if (!r.U32(sideCount) || sideCount > kMaxBrushSides || !r.HasAtLeast(sideCount, 12))
 		{
 			err = "DFW COLL brushside count out of bounds";
 			return false;
@@ -2142,7 +2173,7 @@ bool ReadBytes(const uint8_t* data,
 		}
 
 		uint32_t brushCount = 0;
-		if (!r.U32(brushCount) || brushCount > kMaxBrushes)
+		if (!r.U32(brushCount) || brushCount > kMaxBrushes || !r.HasAtLeast(brushCount, 36))
 		{
 			err = "DFW COLL brush count out of bounds";
 			return false;
@@ -2177,7 +2208,7 @@ bool ReadBytes(const uint8_t* data,
 		}
 
 		uint32_t colMeshCount = 0;
-		if (!r.U32(colMeshCount) || colMeshCount > kMaxColMeshes)
+		if (!r.U32(colMeshCount) || colMeshCount > kMaxColMeshes || !r.HasAtLeast(colMeshCount, 52))
 		{
 			err = "DFW COLL mesh count out of bounds";
 			return false;
@@ -2206,6 +2237,11 @@ bool ReadBytes(const uint8_t* data,
 			{
 				cm.contentFlags = SanitizeContentFlags(cm.contentFlags);
 				cm.surfaceFlags = SanitizeSurfaceFlags(cm.surfaceFlags);
+			}
+			if (r.Remaining() < (uint64_t)vc * 12 + (uint64_t)ic * 4)
+			{
+				err = "DFW COLL mesh vertices or indices truncated";
+				return false;
 			}
 			cm.vertices.resize((size_t)vc * 3);
 			cm.indices.resize(ic);
@@ -2256,7 +2292,7 @@ bool ReadBytes(const uint8_t* data,
 			!r.F32Array(out.sky.zenithColor, 3) || !r.F32Array(out.sky.horizonColor, 3) ||
 			!r.F32(out.sky.cloudHeight) || !r.U32(out.sky.skirtType) || !r.F32(out.sky.skirtBaseZ) ||
 			!r.F32(out.sky.skirtInnerRadius) || !r.F32(out.sky.skirtOuterRadius) || !r.U32(hlCount) ||
-			hlCount > kMaxHorizonLayers)
+			hlCount > kMaxHorizonLayers || !r.HasAtLeast(hlCount, 24))
 		{
 			err = "DFW SKY_ chunk invalid or truncated";
 			return false;
@@ -2290,7 +2326,7 @@ bool ReadBytes(const uint8_t* data,
 	{
 		Reader r(data + rec->offset, rec->size);
 		uint32_t count = 0;
-		if (!r.I32(out.globalFog) || !r.U32(count) || count > kMaxFogs)
+		if (!r.I32(out.globalFog) || !r.U32(count) || count > kMaxFogs || !r.HasAtLeast(count, 64))
 		{
 			err = "DFW FOGS header invalid";
 			return false;
@@ -2320,7 +2356,7 @@ bool ReadBytes(const uint8_t* data,
 		if (isV2)
 		{
 			uint32_t entCount = 0;
-			if (!r.U32(entCount) || entCount > kMaxEntities)
+			if (!r.U32(entCount) || entCount > kMaxEntities || !r.HasAtLeast(entCount, 12))
 			{
 				err = "DFW ENTS entity count out of bounds";
 				return false;
@@ -2331,7 +2367,7 @@ bool ReadBytes(const uint8_t* data,
 				auto& e = out.entityList[ei];
 				uint32_t propCount = 0;
 				if (!r.String(e.classname) || !r.I32(e.submodelIdx) || !r.U32(propCount) ||
-					propCount > kMaxEntityProps)
+					propCount > kMaxEntityProps || !r.HasAtLeast(propCount, 12))
 				{
 					err = "DFW ENTS entity header invalid or truncated";
 					return false;
@@ -2437,7 +2473,7 @@ bool ReadBytes(const uint8_t* data,
 	{
 		Reader r(data + rec->offset, rec->size);
 		uint32_t count = 0;
-		if (!r.U32(count) || count > kMaxFlares)
+		if (!r.U32(count) || count > kMaxFlares || !r.HasAtLeast(count, 44))
 		{
 			err = "DFW FLAR count out of bounds";
 			return false;
@@ -2460,7 +2496,7 @@ bool ReadBytes(const uint8_t* data,
 	{
 		Reader r(data + rec->offset, rec->size);
 		uint32_t count = 0;
-		if (!r.U32(count) || count > kMaxLights)
+		if (!r.U32(count) || count > kMaxLights || !r.HasAtLeast(count, 60))
 		{
 			err = "DFW LITS count out of bounds";
 			return false;
@@ -2491,7 +2527,7 @@ bool ReadBytes(const uint8_t* data,
 	{
 		Reader r(data + rec->offset, rec->size);
 		uint32_t count = 0;
-		if (!r.U32(count) || count > kMaxIblProbes)
+		if (!r.U32(count) || count > kMaxIblProbes || !r.HasAtLeast(count, 20))
 		{
 			err = "DFW IBLP count out of bounds";
 			return false;
@@ -2515,7 +2551,7 @@ bool ReadBytes(const uint8_t* data,
 	{
 		Reader r(data + rec->offset, rec->size);
 		uint32_t modelCount = 0;
-		if (!r.U32(modelCount) || modelCount > kMaxInstanceModels)
+		if (!r.U32(modelCount) || modelCount > kMaxInstanceModels || !r.HasAtLeast(modelCount, 44))
 		{
 			err = "DFW INST model count out of bounds";
 			return false;
@@ -2534,7 +2570,7 @@ bool ReadBytes(const uint8_t* data,
 				m.path = CanonicalizePath(m.path);
 		}
 		uint32_t instCount = 0;
-		if (!r.U32(instCount) || instCount > kMaxInstances)
+		if (!r.U32(instCount) || instCount > kMaxInstances || !r.HasAtLeast(instCount, 80))
 		{
 			err = "DFW INST instance count out of bounds";
 			return false;
@@ -2574,6 +2610,11 @@ bool ReadBytes(const uint8_t* data,
 			return false;
 		}
 		const size_t cellCount = (size_t)rw * (size_t)rh;
+		if (!r.HasAtLeast(cellCount, 4))
+		{
+			err = "DFW ROOF payload truncated";
+			return false;
+		}
 		out.roof.width = rw;
 		out.roof.height = rh;
 		out.roof.minX = minX;

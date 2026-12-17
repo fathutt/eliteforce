@@ -2113,6 +2113,13 @@ void R_Init( void ) {
 	const image_pool_t	keptImages = tr.images;
 	const qboolean		carryImages = tr_imagesCarried;
 
+#ifdef USE_VBO
+	if ( vk.device != VK_NULL_HANDLE && ( tr.numVBOs > 0 || tr.numIBOs > 0 ) ) {
+		vk_wait_idle();
+		vk_release_model_vbo();
+	}
+#endif
+
 	// clear all our internal state
 	Com_Memset( &tr, 0, sizeof( tr ) );
 	Com_Memset( &backEnd, 0, sizeof( backEnd ) );

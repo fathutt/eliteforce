@@ -29,3 +29,6 @@
 # whatever the checkout platform is.
 *.bat text eol=crlf
 *.cmd text eol=crlf
+
+# Binary fuzz corpus seeds (AUD-08).
+tests/fuzz/corpus/**/*.bin binary
