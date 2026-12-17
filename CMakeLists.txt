@@ -345,6 +345,7 @@ set(GameSharedCGameFiles
 	"${GameCommonDir}/cgame/cg_event.cpp"
 	"${GameCommonDir}/cgame/cg_info.cpp"
 	"${GameCommonDir}/cgame/cg_main.cpp"
+	"${GameCommonDir}/cgame/cg_physics_debris.cpp"
 	"${GameCommonDir}/cgame/cg_players.cpp"
 	"${GameCommonDir}/cgame/cg_predict.cpp"
 	"${GameCommonDir}/cgame/cg_scoreboard.cpp"
@@ -1248,10 +1249,11 @@ add_subdirectory(third_party/recastnavigation)
 # Always use bundled JoltPhysics v5.7.0 (static target `jolt`, MIT, PHY-11)
 add_subdirectory(third_party/jolt)
 
-# PHY-11 / PHY-07: Engine-agnostic rigid-body physics wrapper (DF3 units, Z-up, Pimpl over Jolt).
+# PHY-11 / PHY-07 / PHY-12: Engine-agnostic rigid-body physics wrapper (DF3 units, Z-up, Pimpl over Jolt).
 add_library(df3physics STATIC
 	"${SrcDir}/physics/PhysicsWorld.cpp"
 	"${SrcDir}/physics/PhysicsColMesh.cpp"
+	"${SrcDir}/physics/DebrisPool.cpp"
 )
 target_include_directories(df3physics PUBLIC "${SrcDir}")
 target_compile_features(df3physics PUBLIC cxx_std_20)

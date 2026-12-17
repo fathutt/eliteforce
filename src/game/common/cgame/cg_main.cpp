@@ -1106,6 +1106,7 @@ void CG_RegisterClientRenderInfo(clientInfo_t *ci, renderInfo_t *ri)
 //	files an effect may use.
 //-------------------------------------
 extern void CG_InitGlass( void );
+#include "cgame/cg_physics_debris.h"
 extern void	cgi_R_WorldEffectCommand( const char *command );
 
 static void CG_RegisterEffects( void )
@@ -1141,6 +1142,8 @@ static void CG_RegisterEffects( void )
 
 	// Set up the glass effects mini-system.
 	CG_InitGlass();
+	// PHY-12 / MIG-11: client-side Jolt physics debris & glass shard world.
+	CG_PhysicsDebris_Init( cgs.mapname );
 
 	CG_RegisterGameEffects();
 }
@@ -2068,6 +2071,7 @@ void CG_Shutdown( void )
 {
 	in_camera = false;
 	CG_ClearSaberTrails();
+	CG_PhysicsDebris_Shutdown();
 	FX_Free();
 }
 

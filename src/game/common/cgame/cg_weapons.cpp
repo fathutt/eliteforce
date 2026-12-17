@@ -24,6 +24,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "cgame/common_headers.h"
 
 #include "cgame/cg_media.h"
+#include "cgame/cg_physics_debris.h"
 #include "cgame/FxScheduler.h"
 #include "cgame/cg_game_assets.h"
 #include "sim/wp_saber.h"
@@ -2423,6 +2424,35 @@ void CG_MissileHitWall( centity_t *cent, int weapon, vec3_t origin, vec3_t dir, 
 
 	case WP_NOGHRI_STICK:
 		FX_NoghriShotWeaponHitWall( origin, dir );
+		break;
+	}
+
+	// PHY-12: Spawn physical 3D explosion debris, sparks, and smoke on explosive impacts.
+	switch ( weapon )
+	{
+	case WP_ROCKET_LAUNCHER:
+	case WP_THERMAL:
+	case WP_DET_PACK:
+	case WP_TRIP_MINE:
+		CG_PhysicsDebris_SpawnExplosion( origin, dir, 42.0f, 1.25f, MAT_GREY_STONE, true, 16 );
+		break;
+	case WP_CONCUSSION:
+		CG_PhysicsDebris_SpawnExplosion( origin, dir, 36.0f, 1.1f, MAT_METAL, true, 12 );
+		break;
+	case WP_REPEATER:
+	case WP_FLECHETTE:
+		if ( altFire )
+		{
+			CG_PhysicsDebris_SpawnExplosion( origin, dir, 28.0f, 0.9f, MAT_GREY_STONE, true, 10 );
+		}
+		break;
+	case WP_ATST_SIDE:
+		if ( altFire )
+		{
+			CG_PhysicsDebris_SpawnExplosion( origin, dir, 48.0f, 1.35f, MAT_METAL, true, 18 );
+		}
+		break;
+	default:
 		break;
 	}
 

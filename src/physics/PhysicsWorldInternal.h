@@ -144,6 +144,10 @@ struct PhysicsWorld::Impl {
 		bcs.mAllowSleeping = desc.allowSleeping;
 		bcs.mLinearVelocity = ToJoltVec(desc.linearVelocity);
 		bcs.mAngularVelocity = JPH::Vec3(desc.angularVelocity[0], desc.angularVelocity[1], desc.angularVelocity[2]);
+		// Fast thin debris & glass shards use LinearCast CCD so they never tunnel through floors/walls.
+		if (desc.layer == Layer::Debris) {
+			bcs.mMotionQuality = JPH::EMotionQuality::LinearCast;
+		}
 
 		JPH::BodyInterface& bi = physicsSystem->GetBodyInterface();
 		JPH::Body* body = bi.CreateBody(bcs);

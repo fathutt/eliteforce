@@ -901,6 +901,13 @@ df3_add_cxx_test(physics_colmesh_test  ASAN CXX_STD 20
 	INCLUDES "${CMAKE_SOURCE_DIR}/src"
 	LIBS df3physics
 )
+df3_add_cxx_test(physics_debris_test   ASAN CXX_STD 20
+	SOURCES
+		physics_debris_test.cpp
+		"${CMAKE_SOURCE_DIR}/src/asset/dfw.cpp"
+	INCLUDES "${CMAKE_SOURCE_DIR}/src"
+	LIBS df3physics
+)
 
 add_custom_target(df3_unit_tests DEPENDS ${DF3_UNIT_TEST_TARGETS})
 

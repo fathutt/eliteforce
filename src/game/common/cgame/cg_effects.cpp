@@ -31,6 +31,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "cgame/common_headers.h"
 
 #include "cgame/cg_media.h"
+#include "cgame/cg_physics_debris.h"
 
 #if !defined(FX_SCHEDULER_H_INC)
 	#include "cgame/FxScheduler.h"
@@ -297,10 +298,8 @@ Adds an explosion to a misc model breakables
 
 void CG_MiscModelExplosion( vec3_t mins, vec3_t maxs, int size, material_t chunkType )
 {
-	int		ct = 13;
-	float	r;
-	vec3_t	org, mid, dir;
-	char	*effect = nullptr, *effect2 = nullptr;
+	vec3_t	mid;
+	const char *effect = nullptr;
 
 	VectorAdd( mins, maxs, mid );
 	VectorScale( mid, 0.5f, mid );
@@ -308,18 +307,12 @@ void CG_MiscModelExplosion( vec3_t mins, vec3_t maxs, int size, material_t chunk
 	switch( chunkType )
 	{
 	case MAT_GLASS:
-		effect = "chunks/glassbreak";
-		ct = 5;
-		break;
 	case MAT_GLASS_METAL:
 		effect = "chunks/glassbreak";
-		effect2 = "chunks/metalexplode";
-		ct = 5;
 		break;
 	case MAT_ELECTRICAL:
 	case MAT_ELEC_METAL:
 		effect = "chunks/sparkexplode";
-		ct = 5;
 		break;
 	case MAT_METAL:
 	case MAT_METAL2:
@@ -327,30 +320,19 @@ void CG_MiscModelExplosion( vec3_t mins, vec3_t maxs, int size, material_t chunk
 	case MAT_CRATE1:
 	case MAT_CRATE2:
 		effect = "chunks/metalexplode";
-		ct = 2;
 		break;
 	case MAT_GRATE1:
 		effect = "chunks/grateexplode";
-		ct = 8;
 		break;
 	case MAT_ROPE:
-		ct = 20;
 		effect = "chunks/ropebreak";
 		break;
-	case MAT_WHITE_METAL: //not sure what this crap is really supposed to be..
+	case MAT_WHITE_METAL:
 	case MAT_DRK_STONE:
 	case MAT_LT_STONE:
 	case MAT_GREY_STONE:
-		switch( size )
-		{
-		case 2:
-			effect = "chunks/rockbreaklg";
-			break;
-		case 1:
-		default:
-			effect = "chunks/rockbreakmed";
-			break;
-		}
+		effect = ( size == 2 ) ? "chunks/rockbreaklg" : "chunks/rockbreakmed";
+		break;
 	default:
 		break;
 	}
@@ -382,37 +364,29 @@ void CG_MiscModelExplosion( vec3_t mins, vec3_t maxs, int size, material_t chunk
 			startCol, endCol, 0.0, DF3_MsToUs( 220 ), FX_SIZE_LINEAR | FX_RGB_LINEAR );
 	}
 
-	ct += 7 * size;
-
-	// FIXME: real precache .. VERify that these need to be here...don't think they would because the effects should be registered in g_breakable
-	theFxScheduler.RegisterEffect( effect );
-
-	if ( effect2 )
+	// PHY-12: Replace legacy 2003 flat chunk sprites with 3D Jolt physical explosion debris,
+	// sparks, and smoke (keep original rope/electrical accent effects).
+	vec3_t upNormal = { 0.0f, 0.0f, 1.0f };
+	vec3_t extents;
+	VectorSubtract( maxs, mins, extents );
+	const float radius = std::max( VectorLength( extents ) * 0.5f, 16.0f );
+	const float intensity = 0.75f + 0.35f * static_cast<float>( std::max( size, 1 ) );
+	const bool isHot = ( chunkType == MAT_ELECTRICAL || chunkType == MAT_ELEC_METAL ||
+	                     chunkType == MAT_METAL || chunkType == MAT_METAL2 || chunkType == MAT_METAL3 ||
+	                     chunkType == MAT_CRATE1 || chunkType == MAT_CRATE2 || chunkType == MAT_GLASS_METAL );
+	const int pieceCount = std::clamp( 8 + size * 6, 8, 28 );
+	if ( chunkType == MAT_ROPE )
 	{
-		// FIXME: real precache
-		theFxScheduler.RegisterEffect( effect2 );
+		theFxScheduler.RegisterEffect( effect );
+		theFxScheduler.PlayEffect( effect, mid, upNormal );
 	}
-
-	// spawn chunk roughly in the bbox of the thing..
-	for ( int i = 0; i < ct; i++ )
+	else
 	{
-		for( int j = 0; j < 3; j++ )
+		CG_PhysicsDebris_SpawnExplosion( mid, upNormal, radius, intensity, chunkType, isHot, pieceCount );
+		if ( chunkType == MAT_ELECTRICAL || chunkType == MAT_ELEC_METAL )
 		{
-			r = Q_flrand(0.0f, 1.0f) * 0.8f + 0.1f;
-			org[j] = ( r * mins[j] + ( 1 - r ) * maxs[j] );
-		}
-
-		// shoot effect away from center
-		VectorSubtract( org, mid, dir );
-		VectorNormalize( dir );
-
-		if ( effect2 && ( Q_irand( 0, 32767 ) & 1 ))
-		{
-			theFxScheduler.PlayEffect( effect2, org, dir );
-		}
-		else
-		{
-			theFxScheduler.PlayEffect( effect, org, dir );
+			theFxScheduler.RegisterEffect( effect );
+			theFxScheduler.PlayEffect( effect, mid, upNormal );
 		}
 	}
 }
@@ -428,14 +402,7 @@ Fun chunk spewer
 void CG_Chunks( int owner, vec3_t origin, const vec3_t normal, const vec3_t mins, const vec3_t maxs,
 						float speed, int numChunks, material_t chunkType, int customChunk, float baseScale, int customSound )
 {
-	localEntity_t	*le;
-	refEntity_t		*re;
-	vec3_t			dir;
-	int				i, j, k;
-	int				chunkModel = 0;
-	leBounceSound_t	bounce = LEBS_NONE;
-	float			r, speedMod = 1.0f;
-	qboolean		chunk = qfalse;
+	float			speedMod = 1.0f;
 
 	if ( chunkType == MAT_NONE )
 	{
@@ -450,7 +417,6 @@ void CG_Chunks( int owner, vec3_t origin, const vec3_t normal, const vec3_t mins
 			cgi_S_StartSound( nullptr, owner, CHAN_BODY, cgs.sound_precache[customSound] );
 		}
 	}
-	// FIX-52, ANSWERED BY THE OWNER: bounce SITS OUTSIDE THE GUARD.
 	switch( chunkType )
 	{
 	case MAT_GLASS:
@@ -458,14 +424,12 @@ void CG_Chunks( int owner, vec3_t origin, const vec3_t normal, const vec3_t mins
 		{
 			cgi_S_StartSound( nullptr, owner, CHAN_BODY, cgs.media.glassChunkSound );
 		}
-		return;
 		break;
 	case MAT_GRATE1:
 		if ( !customSound )
 		{
 			cgi_S_StartSound( nullptr, owner, CHAN_BODY, cgs.media.grateSound );
 		}
-		return;
 		break;
 	case MAT_ELECTRICAL:// (sparks)
 		if ( !customSound )
@@ -473,24 +437,21 @@ void CG_Chunks( int owner, vec3_t origin, const vec3_t normal, const vec3_t mins
 			cgi_S_StartSound( nullptr, owner, CHAN_BODY, cgi_S_RegisterSound (va("sound/ambience/spark%d.wav", Q_irand(1, 6))) );
 		}
 		return;
-		break;
 	case MAT_DRK_STONE:
 	case MAT_LT_STONE:
 	case MAT_GREY_STONE:
-	case MAT_WHITE_METAL:  // not quite sure what this stuff is supposed to be...it's for Stu
+	case MAT_WHITE_METAL:
 		if ( !customSound )
 		{
 			cgi_S_StartSound( nullptr, owner, CHAN_BODY, cgs.media.rockBreakSound );
 		}
-		bounce = LEBS_ROCK;			// FIX-52: outside the guard - see the note above
-		speedMod = 0.5f; // rock blows up less
+		speedMod = 0.65f;
 		break;
 	case MAT_GLASS_METAL:
 		if ( !customSound )
 		{
-			cgi_S_StartSound( nullptr, owner, CHAN_BODY, cgs.media.glassChunkSound ); // FIXME: should probably have a custom sound
+			cgi_S_StartSound( nullptr, owner, CHAN_BODY, cgs.media.glassChunkSound );
 		}
-		bounce = LEBS_METAL;		// FIX-52: outside the guard - see the note above
 		break;
 	case MAT_CRATE1:
 	case MAT_CRATE2:
@@ -502,21 +463,14 @@ void CG_Chunks( int owner, vec3_t origin, const vec3_t normal, const vec3_t mins
 	case MAT_METAL:
 	case MAT_METAL2:
 	case MAT_METAL3:
-	case MAT_ELEC_METAL:// FIXME: maybe have its own sound?
+	case MAT_ELEC_METAL:
 		if ( !customSound )
 		{
 			cgi_S_StartSound( nullptr, owner, CHAN_BODY, cgs.media.chunkSound );
 		}
-		bounce = LEBS_METAL;		// FIX-52: outside the guard - see the note above
-		speedMod = 0.8f; // metal blows up a bit more
+		speedMod = 0.85f;
 		break;
 	case MAT_ROPE:
-		/*
-		if ( !customSound )
-		{
-			cgi_S_StartSound( NULL, owner, CHAN_BODY, cgi_S_RegisterSound( "" ));  FIXME:  needs a sound
-		}
-		*/
 		return;
 	default:
 		break;
@@ -527,115 +481,10 @@ void CG_Chunks( int owner, vec3_t origin, const vec3_t normal, const vec3_t mins
 		baseScale = 1.0f;
 	}
 
-	// Chunks
-	for( i = 0; i < numChunks; i++ )
-	{
-		if ( customChunk > 0 )
-		{
-			// Try to use a custom chunk.
-			if ( cgs.model_draw[customChunk] )
-			{
-				chunk = qtrue;
-				chunkModel = cgs.model_draw[customChunk];
-			}
-		}
-
-		if ( !chunk )
-		{
-			// No custom chunk.  Pick a random chunk type at run-time so we don't get the same chunks
-			switch( chunkType )
-			{
-			case MAT_METAL2: //bluegrey
-				chunkModel = cgs.media.chunkModels[CHUNK_METAL2][Q_irand(0, 3)];
-				break;
-			case MAT_GREY_STONE://gray
-				chunkModel = cgs.media.chunkModels[CHUNK_ROCK1][Q_irand(0, 3)];
-				break;
-			case MAT_LT_STONE: //tan
-				chunkModel = cgs.media.chunkModels[CHUNK_ROCK2][Q_irand(0, 3)];
-				break;
-			case MAT_DRK_STONE://brown
-				chunkModel = cgs.media.chunkModels[CHUNK_ROCK3][Q_irand(0, 3)];
-				break;
-			case MAT_WHITE_METAL:
-				chunkModel = cgs.media.chunkModels[CHUNK_WHITE_METAL][Q_irand(0, 3)];
-				break;
-			case MAT_CRATE1://yellow multi-colored crate chunks
-				chunkModel = cgs.media.chunkModels[CHUNK_CRATE1][Q_irand(0, 3)];
-				break;
-			case MAT_CRATE2://red multi-colored crate chunks
-				chunkModel = cgs.media.chunkModels[CHUNK_CRATE2][Q_irand(0, 3)];
-				break;
-			case MAT_ELEC_METAL:
-			case MAT_GLASS_METAL:
-			case MAT_METAL://grey
-				chunkModel = cgs.media.chunkModels[CHUNK_METAL1][Q_irand(0, 3)];
-				break;
-			case MAT_METAL3:
-				if ( Q_irand( 0, 32767 ) & 1 )
-				{
-					chunkModel = cgs.media.chunkModels[CHUNK_METAL1][Q_irand(0, 3)];
-				}
-				else
-				{
-					chunkModel = cgs.media.chunkModels[CHUNK_METAL2][Q_irand(0, 3)];
-				}
-				break;
-			default:
-				break;
-			}
-		}
-
-		// It wouldn't look good to throw a bunch of RGB axis models...so make sure we have something to work with.
-		if ( chunkModel )
-		{
-			le = CG_AllocLocalEntity();
-			re = &le->refEntity;
-
-			re->hModel = chunkModel;
-			le->leType = LE_FRAGMENT;
-			le->endTime = cg.time + DF3_MsToUs( 1300 ) + DF3_MsFToUs( Q_flrand(0.0f, 1.0f) * 900.0f );
-
-			// spawn chunk roughly in the bbox of the thing...bias towards center in case thing blowing up doesn't complete fill its bbox.
-			for( j = 0; j < 3; j++ )
-			{
-				r = Q_flrand(0.0f, 1.0f) * 0.8f + 0.1f;
-				re->origin[j] = ( r * mins[j] + ( 1 - r ) * maxs[j] );
-			}
-			VectorCopy( re->origin, le->pos.trBase );
-
-			// Move out from center of thing, otherwise you can end up things moving across the brush in an undesirable direction.  Visually looks wrong
-			VectorSubtract( re->origin, origin, dir );
-			VectorNormalize( dir );
-			VectorScale( dir, Q_flrand( speed * 0.5f, speed * 1.25f ) * speedMod, le->pos.trDelta );
-
-			// Angular Velocity
-			VectorSet( le->angles.trBase, Q_flrand(0.0f, 1.0f) * 360, Q_flrand(0.0f, 1.0f) * 360, Q_flrand(0.0f, 1.0f) * 360 );
-
-			le->angles.trDelta[0] = Q_flrand(-1.0f, 1.0f);
-			le->angles.trDelta[1] = Q_flrand(-1.0f, 1.0f);
-			le->angles.trDelta[2] = 0; // don't do roll
-
-			VectorScale( le->angles.trDelta, Q_flrand(0.0f, 1.0f) * 600.0f + 200.0f, le->angles.trDelta );
-
-			le->pos.trType = TR_GRAVITY;
-			le->angles.trType = TR_LINEAR;
-			le->pos.trTime = le->angles.trTime = cg.time;
-			le->bounceFactor = 0.2f + Q_flrand(0.0f, 1.0f) * 0.2f;
-			le->leFlags |= LEF_TUMBLE;
-			le->ownerGentNum = owner;
-			le->leBounceSoundType = bounce;
-
-			// Make sure that we have the desired start size set
-			le->radius = Q_flrand( baseScale * 0.75f, baseScale * 1.25f );
-			re->nonNormalizedAxes = qtrue;
-			AxisCopy( axisDefault, re->axis ); // could do an angles to axis, but this is cheaper and works ok
-			for( k = 0; k < 3; k++ )
-			{
-				VectorScale( re->axis[k], le->radius, re->axis[k] );
-			}
-		}
-	}
+	// PHY-12: Spawn client-side JoltPhysics 3D tumbling debris (zero server/save impact).
+	CG_PhysicsDebris_SpawnChunks(
+		origin, normal, mins, maxs,
+		speed * speedMod, numChunks, chunkType, customChunk, baseScale );
 }
 
 void CG_TestLine( vec3_t start, vec3_t end, int64_t time, unsigned int color, int radius )
@@ -695,6 +544,7 @@ void CG_ResetEffectsState( void )
 {
 	memset( offX, 0, sizeof( offX ) );
 	memset( offZ, 0, sizeof( offZ ) );
+	CG_PhysicsDebris_Reset();
 }
 
 static void CG_DoGlassQuad( vec3_t p[4], vec2_t uv[4], bool stick, int time, vec3_t dmgDir )

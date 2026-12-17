@@ -27,6 +27,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // Shared gamecode: this file is compiled into BOTH games, and it is one file
 // rather than two copies.
 #include "cgame/cg_local.h"
+#include "cgame/cg_physics_debris.h"
 
 
 #include "cgame/cg_media.h"
@@ -556,6 +557,9 @@ CG_AddLocalEntities
 void CG_AddLocalEntities( void )
 {
 	localEntity_t	*le, *next;
+
+	// PHY-12 / MIG-11: step and render client-side Jolt 3D debris & glass shards.
+	CG_PhysicsDebris_UpdateAndRender();
 
 	// walk the list backwards, so any new local entities generated
 	// (trails, marks, etc) will be present this frame

@@ -1457,6 +1457,179 @@ static void InitDfoClipRestPoseAndBounds(dfoRenderModel_t* dst, const std::strin
 	}
 }
 
+// PHY-12 / MIG-11: Procedural faceted 3D debris and glass-shard models built in memory
+// as standard .dfo meshes (hard face normals for crisp specular glints, zero extra data/ files).
+static void AddFlatTri(Df2DfoMesh& mesh,
+                       Df2DfoSurface& surf,
+                       const float a[3],
+                       const float b[3],
+                       const float c[3])
+{
+	const float ab[3] = { b[0] - a[0], b[1] - a[1], b[2] - a[2] };
+	const float ac[3] = { c[0] - a[0], c[1] - a[1], c[2] - a[2] };
+	float n[3] = {
+		ab[1] * ac[2] - ab[2] * ac[1],
+		ab[2] * ac[0] - ab[0] * ac[2],
+		ab[0] * ac[1] - ab[1] * ac[0],
+	};
+	const float len = std::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+	if (len < 1e-6f)
+		return;
+	n[0] /= len; n[1] /= len; n[2] /= len;
+
+	const uint32_t base = static_cast<uint32_t>(mesh.positions.size() / 3);
+	const float* pts[3] = { a, b, c };
+	const float uvs[3][2] = { { 0.0f, 0.0f }, { 1.0f, 0.0f }, { 0.5f, 1.0f } };
+	for (int i = 0; i < 3; ++i)
+	{
+		mesh.positions.push_back(pts[i][0]);
+		mesh.positions.push_back(pts[i][1]);
+		mesh.positions.push_back(pts[i][2]);
+		mesh.normals.push_back(n[0]);
+		mesh.normals.push_back(n[1]);
+		mesh.normals.push_back(n[2]);
+		mesh.uvs.push_back(uvs[i][0]);
+		mesh.uvs.push_back(uvs[i][1]);
+	}
+	surf.indices.push_back(base + 0);
+	surf.indices.push_back(base + 1);
+	surf.indices.push_back(base + 2);
+}
+
+static void AddFlatQuad(Df2DfoMesh& mesh,
+                        Df2DfoSurface& surf,
+                        const float a[3],
+                        const float b[3],
+                        const float c[3],
+                        const float d[3])
+{
+	AddFlatTri(mesh, surf, a, b, c);
+	AddFlatTri(mesh, surf, a, c, d);
+}
+
+static void AddPrism(Df2DfoMesh& mesh,
+                     Df2DfoSurface& surf,
+                     const float (*polyXY)[2],
+                     int count,
+                     float halfZ)
+{
+	if (count < 3)
+		return;
+	float top0[3] = { polyXY[0][0], polyXY[0][1], halfZ };
+	float bot0[3] = { polyXY[0][0], polyXY[0][1], -halfZ };
+	for (int i = 1; i + 1 < count; ++i)
+	{
+		float t1[3] = { polyXY[i][0], polyXY[i][1], halfZ };
+		float t2[3] = { polyXY[i + 1][0], polyXY[i + 1][1], halfZ };
+		AddFlatTri(mesh, surf, top0, t1, t2);
+
+		float b1[3] = { polyXY[i][0], polyXY[i][1], -halfZ };
+		float b2[3] = { polyXY[i + 1][0], polyXY[i + 1][1], -halfZ };
+		AddFlatTri(mesh, surf, bot0, b2, b1);
+	}
+	for (int i = 0; i < count; ++i)
+	{
+		const int nxt = (i + 1) % count;
+		float b0[3] = { polyXY[i][0], polyXY[i][1], -halfZ };
+		float b1[3] = { polyXY[nxt][0], polyXY[nxt][1], -halfZ };
+		float t1[3] = { polyXY[nxt][0], polyXY[nxt][1], halfZ };
+		float t0[3] = { polyXY[i][0], polyXY[i][1], halfZ };
+		AddFlatQuad(mesh, surf, b0, b1, t1, t0);
+	}
+}
+
+static bool TryBuildBuiltinDebrisDfo(const std::string& key, std::vector<uint8_t>& outBytes)
+{
+	static constexpr const char* kPrefix = "builtin/debris/";
+	if (key.compare(0, 15, kPrefix) != 0)
+		return false;
+
+	const std::string kind = key.substr(15);
+	Df2Dfo dfo;
+	dfo.materials.push_back("gfx/effects/solidWhite");
+	Df2DfoNode root;
+	root.name = "root";
+	root.parent = -1;
+	dfo.nodes.push_back(root);
+
+	Df2DfoMesh mesh;
+	mesh.name = kind;
+	mesh.node = 0;
+	Df2DfoSurface surf;
+	surf.material = 0;
+
+	if (kind == "shard_tri")
+	{
+		const float poly[3][2] = { { -1.0f, -0.72f }, { 1.0f, -0.58f }, { -0.05f, 1.0f } };
+		AddPrism(mesh, surf, poly, 3, 1.0f);
+	}
+	else if (kind == "shard_quad")
+	{
+		const float poly[4][2] = { { -0.95f, -0.82f }, { 0.88f, -0.68f }, { 1.0f, 0.74f }, { -0.72f, 1.0f } };
+		AddPrism(mesh, surf, poly, 4, 1.0f);
+	}
+	else if (kind == "shard_wedge")
+	{
+		const float poly[4][2] = { { -1.0f, -0.45f }, { 1.0f, -0.18f }, { 0.82f, 0.32f }, { -0.78f, 0.72f } };
+		AddPrism(mesh, surf, poly, 4, 1.0f);
+	}
+	else if (kind == "metal_plate")
+	{
+		const float poly[5][2] = {
+			{ -1.0f, -0.75f }, { 0.75f, -0.92f }, { 1.0f, 0.15f }, { 0.45f, 0.95f }, { -0.88f, 0.62f }
+		};
+		AddPrism(mesh, surf, poly, 5, 1.0f);
+	}
+	else if (kind == "wood_splinter")
+	{
+		const float poly[4][2] = { { -1.0f, -0.35f }, { 1.0f, -0.08f }, { 0.95f, 0.18f }, { -0.92f, 0.42f } };
+		AddPrism(mesh, surf, poly, 4, 1.0f);
+	}
+	else if (kind == "rock")
+	{
+		// Faceted irregular 3D rock (8 vertices, 12 crisp angular faces).
+		const float v[8][3] = {
+			{  1.00f,  0.08f,  0.12f },
+			{ -0.95f,  0.15f, -0.08f },
+			{  0.10f,  0.96f,  0.14f },
+			{ -0.18f, -0.98f, -0.12f },
+			{  0.16f,  0.12f,  1.00f },
+			{ -0.14f, -0.10f, -0.96f },
+			{  0.68f, -0.64f,  0.48f },
+			{ -0.66f,  0.58f, -0.52f },
+		};
+		AddFlatTri(mesh, surf, v[4], v[0], v[2]);
+		AddFlatTri(mesh, surf, v[4], v[2], v[1]);
+		AddFlatTri(mesh, surf, v[4], v[1], v[3]);
+		AddFlatTri(mesh, surf, v[4], v[3], v[6]);
+		AddFlatTri(mesh, surf, v[4], v[6], v[0]);
+		AddFlatTri(mesh, surf, v[5], v[2], v[0]);
+		AddFlatTri(mesh, surf, v[5], v[7], v[2]);
+		AddFlatTri(mesh, surf, v[5], v[1], v[7]);
+		AddFlatTri(mesh, surf, v[5], v[3], v[1]);
+		AddFlatTri(mesh, surf, v[5], v[6], v[3]);
+		AddFlatTri(mesh, surf, v[5], v[0], v[6]);
+		AddFlatTri(mesh, surf, v[2], v[7], v[1]);
+	}
+	else
+	{
+		return false;
+	}
+
+	if (surf.indices.empty())
+		return false;
+
+	mesh.surfaces.push_back(std::move(surf));
+	mesh.radius = 1.75f;
+	dfo.geosets.resize(1);
+	dfo.geosets[0].push_back(std::move(mesh));
+	dfo.radius = 1.75f;
+	df2Dfo_Bounds(dfo, dfo.boundsMin, dfo.boundsMax);
+
+	std::string err;
+	return df2Dfo_Write(dfo, outBytes, err);
+}
+
 qhandle_t RE_RegisterModel(const char* name)
 {
 	if (!name || !name[0])
@@ -1489,7 +1662,10 @@ qhandle_t RE_RegisterModel(const char* name)
 	std::vector<uint8_t> bytes;
 	std::string resolved;
 	bool wasGla = false;
-	const bool loadedBytes = LoadDfoFileCandidates(name, bytes, resolved, wasGla);
+	const bool isBuiltinDebris = TryBuildBuiltinDebrisDfo(key, bytes);
+	const bool loadedBytes = isBuiltinDebris
+		? (resolved = key, true)
+		: LoadDfoFileCandidates(name, bytes, resolved, wasGla);
 
 	// Skeleton-only .gla precache request (e.g. "models/players/_humanoid/_humanoid.gla"):
 	// register a lightweight skeleton handle so G_ParseAnimFileSet gets a non-zero index.
@@ -1546,7 +1722,7 @@ qhandle_t RE_RegisterModel(const char* name)
 	for (const std::string& w : warnings)
 		CL_RefPrintf(PRINT_WARNING, "%s\n", w.c_str());
 
-	if (r_weldModelNormals && r_weldModelNormals->integer)
+	if (!isBuiltinDebris && r_weldModelNormals && r_weldModelNormals->integer)
 	{
 		const float angleDeg = r_weldModelNormalsAngle ? r_weldModelNormalsAngle->value : 60.0f;
 		WeldDfoModelNormals(*dfoModel, angleDeg);
