@@ -1847,7 +1847,7 @@ static void CG_DrawSkyBoxPortal(void)
 	const char *cstr;
 	char *token;
 
-	cstr = CG_ConfigString(CS_SKYBOXORG);
+	cstr = CG_LevelState( df3StateSlot::SkyboxOrg );
 
 	if (!cstr || !strlen(cstr))
 	{
@@ -2264,7 +2264,7 @@ void CG_DrawActiveFrame( int64_t serverTime, stereoFrame_t stereoView ) {
 
 	// update audio positions
 	//This is done from the vieworg to get origin for non-attenuated sounds
-	cgi_S_UpdateAmbientSet( CG_ConfigString( CS_AMBIENT_SET ), cg.refdef.vieworg );
+	cgi_S_UpdateAmbientSet( CG_LevelState( df3StateSlot::AmbientSet ), cg.refdef.vieworg );
 	//NOTE: if we want to make you be able to hear far away sounds with electrobinoculars, add the hacked-in positional offset here (base on fov)
 	/*
 	vec3_t listener_origin;

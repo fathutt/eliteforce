@@ -138,11 +138,7 @@ void SV_SendClientGameState( client_t *client ) {
 	df3SvToClMsg_t msg;
 	msg.kind = df3SvToClKind::Gamestate;
 	msg.gamestate.serverCommandSequence = client->reliableSequence;
-	for ( int start = 0 ; start < MAX_CONFIGSTRINGS ; start++ ) {
-		if ( sv.configstrings[start] && sv.configstrings[start][0] ) {
-			msg.gamestate.configstrings.emplace_back( start, sv.configstrings[start] );
-		}
-	}
+	msg.gamestate.levelState = sv_levelState;
 
 	LocalLink_SendToClient( std::move( msg ) );
 }

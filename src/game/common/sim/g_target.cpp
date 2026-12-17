@@ -1162,7 +1162,7 @@ void SP_target_change_parm( gentity_t *self )
 void target_play_music_use(gentity_t *self, gentity_t *other, gentity_t *activator)
 {
 	G_ActivateBehavior(self,BSET_USE);
-	gi.SetConfigstring( CS_MUSIC, self->message );
+	gi.SetLevelState( df3StateSlot::Music, 0, self->message );
 }
 
 /*QUAKED target_play_music (1 0 0) (-4 -4 -4) (4 4 4)

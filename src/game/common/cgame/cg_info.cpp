@@ -461,7 +461,7 @@ void CG_DrawInformation( void ) {
 	int		y;
 
 	// draw the dialog background
-	const char	*info	= CG_ConfigString( CS_SERVERINFO );
+	const char	*info	= CG_LevelState( df3StateSlot::ServerInfo );
 	const char	*s		= Info_ValueForKey( info, "mapname" );
 
 	qhandle_t	levelshot;
@@ -522,7 +522,7 @@ void CG_DrawInformation( void ) {
 
 	y = 20;
 	// map-specific message (long map name)
-	s = CG_ConfigString( CS_MESSAGE );
+	s = CG_LevelState( df3StateSlot::Message );
 
 	if ( s[0] )
 	{

@@ -250,7 +250,7 @@ void CL_MapLoading( void ) {
 	if ( cls.state >= CA_CONNECTED && !Q_stricmp( cls.servername, "localhost" ) )  {
 		cls.state = CA_CONNECTED;		// so the connect screen is drawn
 		memset( cls.updateInfoString, 0, sizeof( cls.updateInfoString ) );
-		memset( &cl.gameState, 0, sizeof( cl.gameState ) );
+		cl_levelState.Clear();
 		cl.serverId = 0;
 		clc.lastPacketSentTime = -9999000LL;
 		SCR_UpdateScreen();
@@ -283,6 +283,7 @@ void CL_ClearState (void) {
 	S_StopAllSounds();
 
 	memset( &cl, 0, sizeof( cl ) );
+	cl_levelState.Clear();
 	clc.lastSentCmdNum = 0;
 }
 
@@ -499,20 +500,20 @@ CL_Configstrings_f
 ==================
 */
 void CL_Configstrings_f( void ) {
-	int		i;
-	int		ofs;
-
 	if ( cls.state != CA_ACTIVE ) {
 		Com_Printf( "Not connected to a server.\n");
 		return;
 	}
 
-	for ( i = 0 ; i < MAX_CONFIGSTRINGS ; i++ ) {
-		ofs = cl.gameState.stringOffsets[ i ];
-		if ( !ofs ) {
-			continue;
+	for ( int s = 0; s < static_cast<int>( df3StateSlot::Count ); ++s ) {
+		const df3StateSlot slot = static_cast<df3StateSlot>( s );
+		const int cap = DF3_LevelStateCapacity( slot );
+		for ( int i = 0; i < cap; ++i ) {
+			const std::string &val = cl_levelState.Get( slot, i );
+			if ( !val.empty() ) {
+				Com_Printf( "%2i:%4i: %s\n", s, i, val.c_str() );
+			}
 		}
-		Com_Printf( "%4i: %s\n", i, cl.gameState.stringData + ofs );
 	}
 }
 

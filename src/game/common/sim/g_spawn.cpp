@@ -1476,10 +1476,10 @@ void SP_worldspawn( void ) {
 
 	// make some data visible to connecting client
 	G_SpawnString( "music", "", &s );
-	gi.SetConfigstring( CS_MUSIC, s );
+	gi.SetLevelState( df3StateSlot::Music, 0, s );
 
 	G_SpawnString( "message", "", &s );
-	gi.SetConfigstring( CS_MESSAGE, s );				// map specific message
+	gi.SetLevelState( df3StateSlot::Message, 0, s );
 
 	G_SpawnString( "gravity", "800", &s );
 	extern SavedGameJustLoaded_e g_eSavedGameJustLoaded;
@@ -1489,12 +1489,12 @@ void SP_worldspawn( void ) {
 	}
 
 	G_SpawnString( "soundSet", "default", &s );
-	gi.SetConfigstring( CS_AMBIENT_SET, s );
+	gi.SetLevelState( df3StateSlot::AmbientSet, 0, s );
 
 	//Lightstyles
-	gi.SetConfigstring(CS_LIGHT_STYLES+(LS_STYLES_START*3)+0, defaultStyles[0][0]);
-	gi.SetConfigstring(CS_LIGHT_STYLES+(LS_STYLES_START*3)+1, defaultStyles[0][1]);
-	gi.SetConfigstring(CS_LIGHT_STYLES+(LS_STYLES_START*3)+2, defaultStyles[0][2]);
+	gi.SetLevelState( df3StateSlot::LightStyles, (LS_STYLES_START*3)+0, defaultStyles[0][0] );
+	gi.SetLevelState( df3StateSlot::LightStyles, (LS_STYLES_START*3)+1, defaultStyles[0][1] );
+	gi.SetLevelState( df3StateSlot::LightStyles, (LS_STYLES_START*3)+2, defaultStyles[0][2] );
 
 	for(i=1;i<LS_NUM_STYLES;i++)
 	{
@@ -1503,17 +1503,17 @@ void SP_worldspawn( void ) {
 		Com_sprintf(temp, sizeof(temp), "ls_%dr", i);
 		G_SpawnString( temp, defaultStyles[i][0], &s );
 		lengthRed = strlen(s);
-		gi.SetConfigstring(CS_LIGHT_STYLES+((i+LS_STYLES_START)*3)+0, s);
+		gi.SetLevelState( df3StateSlot::LightStyles, ((i+LS_STYLES_START)*3)+0, s );
 
 		Com_sprintf(temp, sizeof(temp), "ls_%dg", i);
 		G_SpawnString(temp, defaultStyles[i][1], &s);
 		lengthGreen = strlen(s);
-		gi.SetConfigstring(CS_LIGHT_STYLES+((i+LS_STYLES_START)*3)+1, s);
+		gi.SetLevelState( df3StateSlot::LightStyles, ((i+LS_STYLES_START)*3)+1, s );
 
 		Com_sprintf(temp, sizeof(temp), "ls_%db", i);
 		G_SpawnString(temp, defaultStyles[i][2], &s);
 		lengthBlue = strlen(s);
-		gi.SetConfigstring(CS_LIGHT_STYLES+((i+LS_STYLES_START)*3)+2, s);
+		gi.SetLevelState( df3StateSlot::LightStyles, ((i+LS_STYLES_START)*3)+2, s );
 
 		if (lengthRed != lengthGreen || lengthGreen != lengthBlue)
 		{

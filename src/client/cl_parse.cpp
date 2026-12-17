@@ -70,15 +70,17 @@ void CL_ReceiveSnapshot( const df3LocalSnapshot_t &snap ) {
 
 //=====================================================================
 
+df3LevelState_t cl_levelState;
+
 int cl_connectedToCheatServer;
 
 void CL_SystemInfoChanged( void ) {
-	char			*systemInfo;
+	const char		*systemInfo;
 	const char		*s;
 	char			key[MAX_INFO_KEY];
 	char			value[MAX_INFO_VALUE];
 
-	systemInfo = cl.gameState.stringData + cl.gameState.stringOffsets[ CS_SYSTEMINFO ];
+	systemInfo = cl_levelState.systemInfo.c_str();
 	cl.serverId = atoi( Info_ValueForKey( systemInfo, "sv_serverid" ) );
 
 	s = Info_ValueForKey( systemInfo, "devMode" );
@@ -111,24 +113,7 @@ void CL_ReceiveGamestate( const df3LocalGamestate_t &gs ) {
 	CL_ClearState();
 
 	clc.serverCommandSequence = gs.serverCommandSequence;
-
-	// populate configstrings
-	cl.gameState.dataCount = 1;	// leave a 0 at the beginning for uninitialized configstrings
-	for ( const auto &entry : gs.configstrings ) {
-		const int i = entry.first;
-		const std::string &s = entry.second;
-		if ( i < 0 || i >= MAX_CONFIGSTRINGS ) {
-			Com_Error( ERR_DROP, "configstring > MAX_CONFIGSTRINGS" );
-		}
-		const int len = static_cast<int>( s.size() );
-		if ( len + 1 + cl.gameState.dataCount > MAX_GAMESTATE_CHARS ) {
-			Com_Error( ERR_DROP, "MAX_GAMESTATE_CHARS exceeded" );
-		}
-
-		cl.gameState.stringOffsets[ i ] = cl.gameState.dataCount;
-		memcpy( cl.gameState.stringData + cl.gameState.dataCount, s.c_str(), len + 1 );
-		cl.gameState.dataCount += len + 1;
-	}
+	cl_levelState = gs.levelState;
 
 	CL_SystemInfoChanged();
 

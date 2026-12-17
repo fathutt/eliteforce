@@ -68,7 +68,7 @@ void multi_trigger_run( gentity_t *ent )
 
 	if ( ent->soundSet && ent->soundSet[0] )
 	{
-		gi.SetConfigstring( CS_AMBIENT_SET, ent->soundSet );
+		gi.SetLevelState( df3StateSlot::AmbientSet, 0, ent->soundSet );
 	}
 
 	G_UseTargets (ent, ent->activator);

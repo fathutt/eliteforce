@@ -4,8 +4,8 @@
 # the recipe that computes the digest changed and --algorithm-change
 # says so. See ALGORITHM in that file.
 #
-version 42
-digest bc2db06220c5b1ef8a4e03b78758652a55d4d1ee3b19b9fee07f9bbda86a4eea
+version 43
+digest e77b0823ff2eb008517fa8abd93c71339b8f58a4f2b591ec78402f1a68e8208b
 algorithm per-game-v6
 #
 # Per file, so that a failure can say WHAT moved.
@@ -38,4 +38,4 @@ file src/game/common/sim/g_savegame.cpp d35556f309e6d2a63805b1b4c183e84e865d0d33
 file src/game/common/sim/g_shared.h a66a6e2e7f67dd1807f357b5160002729d1ba4d2249363a112e3689f113bd281
 file src/game/common/sim/g_vehicles.h b429a4120a8e9f7a053d999e45785aa11c753bc25c4f6c5c3192e9127da7dfc3
 file src/server/sv_game.cpp d78f11ba00641ac1a65220f51b66079d7db3f58e6c7162094817ef21a24380eb
-file src/server/sv_savegame.cpp 2c5b379a6532df257e75d5f2e62944446de0dfd33baff76c29028decf81c5c8f
+file src/server/sv_savegame.cpp 445124ca4e0b43e656bae1b0dbab38ddfc77db794e371bedda15b1b419ce067a

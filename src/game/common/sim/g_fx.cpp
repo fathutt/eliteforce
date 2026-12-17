@@ -25,7 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "sim/b_local.h"
 #include "sim/game_defs.h"
 
-extern int	G_FindConfigstringIndex( const char *name, int start, int max, qboolean create );
+extern int	G_WorldFxIndex( const char *name );
 
 #define FX_ENT_RADIUS 32
 
@@ -291,20 +291,20 @@ void SP_CreateSnow( gentity_t *ent )
 	//-------------------------
 	if (ent->spawnflags & 1)
 	{
-		G_FindConfigstringIndex("lightsnow", CS_WORLD_FX, MAX_WORLD_FX, qtrue);
+		G_WorldFxIndex("lightsnow");
 	}
 	else if (ent->spawnflags & 2)
 	{
-		G_FindConfigstringIndex("snow", CS_WORLD_FX, MAX_WORLD_FX, qtrue);
+		G_WorldFxIndex("snow");
 	}
 	else if (ent->spawnflags & 4)
 	{
-		G_FindConfigstringIndex("heavysnow", CS_WORLD_FX, MAX_WORLD_FX, qtrue);
+		G_WorldFxIndex("heavysnow");
 	}
 	else
 	{
-		G_FindConfigstringIndex("snow", CS_WORLD_FX, MAX_WORLD_FX, qtrue);
-		G_FindConfigstringIndex("fog", CS_WORLD_FX, MAX_WORLD_FX, qtrue);
+		G_WorldFxIndex("snow");
+		G_WorldFxIndex("fog");
 	}
 
 
@@ -312,7 +312,7 @@ void SP_CreateSnow( gentity_t *ent )
 	//===========
 	if (ent->spawnflags & 8)
 	{
-		G_FindConfigstringIndex("fog", CS_WORLD_FX, MAX_WORLD_FX, qtrue);
+		G_WorldFxIndex("fog");
 	}
 	level.worldFlags |= WF_SNOWING;
 }
@@ -342,7 +342,7 @@ void SP_CreateWind( gentity_t *ent )
 	//-------------
 	if (ent->spawnflags & 1)
 	{
-		G_FindConfigstringIndex("wind", CS_WORLD_FX, MAX_WORLD_FX, qtrue);
+		G_WorldFxIndex("wind");
 	}
 
 	// Constant Wind
@@ -355,21 +355,21 @@ void SP_CreateWind( gentity_t *ent )
 		VectorScale(windDir, ent->speed, windDir);
 
 		Com_sprintf( temp, "constantwind ( %f %f %f )", windDir[0], windDir[1], windDir[2] );
-		G_FindConfigstringIndex(temp, CS_WORLD_FX, MAX_WORLD_FX, qtrue);
+		G_WorldFxIndex(temp);
 	}
 
 	// Gusting Wind
 	//--------------
 	if (ent->spawnflags & 4)
 	{
-		G_FindConfigstringIndex("gustingwind", CS_WORLD_FX, MAX_WORLD_FX, qtrue);
+		G_WorldFxIndex("gustingwind");
 	}
 
 	// Swirling Wind
 	//---------------
 	if (ent->spawnflags & 8)
 	{
-		G_FindConfigstringIndex("swirlingwind", CS_WORLD_FX, MAX_WORLD_FX, qtrue);
+		G_WorldFxIndex("swirlingwind");
 	}
 
 
@@ -377,14 +377,14 @@ void SP_CreateWind( gentity_t *ent )
 	//===========
 	if (ent->spawnflags & 32)
 	{
-		G_FindConfigstringIndex("fog", CS_WORLD_FX, MAX_WORLD_FX, qtrue);
+		G_WorldFxIndex("fog");
 	}
 
 	// MISTY FOG
 	//===========
 	if (ent->spawnflags & 64)
 	{
-		G_FindConfigstringIndex("light_fog", CS_WORLD_FX, MAX_WORLD_FX, qtrue);
+		G_WorldFxIndex("light_fog");
 	}
 }
 
@@ -415,7 +415,7 @@ void SP_CreateWindZone( gentity_t *ent )
 		ent->maxs[0], ent->maxs[1], ent->maxs[2],
 		windDir[0],	  windDir[1],   windDir[2]
 		);
-	G_FindConfigstringIndex(temp, CS_WORLD_FX, MAX_WORLD_FX, qtrue);
+	G_WorldFxIndex(temp);
 }
 
 
@@ -553,19 +553,19 @@ void SP_CreateRain( gentity_t *ent )
 	//-------------------------
 	if (ent->spawnflags & 1)
 	{
-		G_FindConfigstringIndex("lightrain", CS_WORLD_FX, MAX_WORLD_FX, qtrue);
+		G_WorldFxIndex("lightrain");
 	}
 	else if (ent->spawnflags & 2)
 	{
-		G_FindConfigstringIndex("rain", CS_WORLD_FX, MAX_WORLD_FX, qtrue);
+		G_WorldFxIndex("rain");
 	}
 	else if (ent->spawnflags & 4)
 	{
-		G_FindConfigstringIndex("heavyrain", CS_WORLD_FX, MAX_WORLD_FX, qtrue);
+		G_WorldFxIndex("heavyrain");
 
 		// Automatically Get Heavy Fog
 		//-----------------------------
-		G_FindConfigstringIndex("heavyrainfog", CS_WORLD_FX, MAX_WORLD_FX, qtrue );
+		G_WorldFxIndex("heavyrainfog" );
 
 		// Automatically Get Lightning & Thunder
 		//---------------------------------------
@@ -574,12 +574,12 @@ void SP_CreateRain( gentity_t *ent )
 	else if (ent->spawnflags & 8)
 	{
 		G_EffectIndex( "world/acid_fizz" );
-		G_FindConfigstringIndex("acidrain", CS_WORLD_FX, MAX_WORLD_FX, qtrue);
+		G_WorldFxIndex("acidrain");
 	}
 	else
 	{
-		G_FindConfigstringIndex(DF3_RAIN_DEFAULT_CMD, CS_WORLD_FX, MAX_WORLD_FX, qtrue);
-		G_FindConfigstringIndex("wind", CS_WORLD_FX, MAX_WORLD_FX, qtrue);
+		G_WorldFxIndex(DF3_RAIN_DEFAULT_CMD);
+		G_WorldFxIndex("wind");
 	}
 	level.worldFlags |= WF_RAINING;
 
@@ -588,14 +588,14 @@ void SP_CreateRain( gentity_t *ent )
 	//===============
 	if (ent->spawnflags & 16)
 	{
-		G_FindConfigstringIndex("outsideShake", CS_WORLD_FX, MAX_WORLD_FX, qtrue);
+		G_WorldFxIndex("outsideShake");
 	}
 
 	// MISTY FOG
 	//===========
 	if (ent->spawnflags & 32)
 	{
-		G_FindConfigstringIndex("fog", CS_WORLD_FX, MAX_WORLD_FX, qtrue );
+		G_WorldFxIndex("fog" );
 	}
 
 	// LIGHTNING
@@ -726,7 +726,7 @@ void SP_CreatePuffSystem( gentity_t *ent )
 	{
 		Com_sprintf( temp, "puff%i init %i", iPuffSystem, (int)( ent->count * r_weatherScale->value ));
 
-		G_FindConfigstringIndex( temp, CS_WORLD_FX, MAX_WORLD_FX, qtrue );
+		G_WorldFxIndex( temp );
 
 		// Should return here??? It didn't originally...
 	}
@@ -756,7 +756,7 @@ void SP_CreatePuffSystem( gentity_t *ent )
 
 		// Send the command.
 		Com_sprintf( temp, 128, "puff%i %s %s", iPuffSystem, key, value );
-		G_FindConfigstringIndex( temp, CS_WORLD_FX, MAX_WORLD_FX, qtrue );
+		G_WorldFxIndex( temp );
  	}
 }
 

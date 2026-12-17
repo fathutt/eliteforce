@@ -1308,7 +1308,7 @@ void RegisterItem( gitem_t *item ) {
 		G_Error( "RegisterItem: NULL" );
 	}
 	itemRegistered[ item - bg_itemlist ] = '1';
-	gi.SetConfigstring(CS_ITEMS, itemRegistered);	//Write the needed items to a config string
+	gi.SetLevelState( df3StateSlot::Items, 0, itemRegistered );
 }
 
 
@@ -1321,25 +1321,7 @@ so the client will know which ones to precache
 ===============
 */
 void SaveRegisteredItems( void ) {
-/*	char	string[MAX_ITEMS+1];
-	int		i;
-	int		count;
-
-	count = 0;
-	for ( i = 0 ; i < bg_numItems ; i++ ) {
-		if ( itemRegistered[i] ) {
-			count++;
-			string[i] = '1';
-		} else {
-			string[i] = '0';
-		}
-	}
-	string[ bg_numItems ] = 0;
-
-	gi.Printf( "%i items registered\n", count );
-	gi.SetConfigstring(CS_ITEMS, string);
-*/
-	gi.SetConfigstring(CS_ITEMS, itemRegistered);
+	gi.SetLevelState( df3StateSlot::Items, 0, itemRegistered );
 }
 
 /*

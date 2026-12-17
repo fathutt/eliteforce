@@ -481,7 +481,7 @@ void ClientUserinfoChanged( int clientNum ) {
 	Q_strcat( buf, sizeof( buf ), va( "sex\\%s\\", sex ) );
 	Q_strcat( buf, sizeof( buf ), va( "snd\\%s\\", sound ) );
 
-	gi.SetConfigstring( CS_PLAYERS+clientNum, buf );
+	gi.SetLevelState( df3StateSlot::Players, clientNum, buf );
 }
 
 
@@ -1947,7 +1947,7 @@ void ClientDisconnect( int clientNum ) {
 	ent->client->pers.connected = CON_DISCONNECTED;
 	ent->client->ps.persistant[PERS_TEAM] = TEAM_FREE;
 
-	gi.SetConfigstring( CS_PLAYERS + clientNum, "");
+	gi.SetLevelState( df3StateSlot::Players, clientNum, "" );
 
 	G_ClientDisconnectIcarus( ent );
 }

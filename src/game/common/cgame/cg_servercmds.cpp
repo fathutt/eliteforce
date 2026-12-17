@@ -42,7 +42,7 @@ void CG_ParseServerinfo( void ) {
 	const char	*info;
 	const char	*mapname;
 
-	info = CG_ConfigString( CS_SERVERINFO );
+	info = CG_LevelState( df3StateSlot::ServerInfo );
 	mapname = Info_ValueForKey( info, "mapname" );
 	Com_sprintf( cgs.mapname, sizeof( cgs.mapname ), "maps/%s.bsp", mapname );
 	const char *p = strrchr(mapname,'/');
@@ -112,64 +112,58 @@ CG_ConfigStringModified
 */
 void CG_RegisterClientModels (int entityNum);
 extern void	cgi_R_WorldEffectCommand( const char *command );
-static void CG_ConfigStringModified( void ) {
-	const char	*str;
-	int		num;
+static void CG_LevelStateModified( void ) {
+	const int rawSlot = atoi( CG_Argv( 1 ) );
+	const int index = atoi( CG_Argv( 2 ) );
+	if ( !DF3_IsValidStateSlot( rawSlot ) ) {
+		return;
+	}
+	const df3StateSlot slot = static_cast<df3StateSlot>( rawSlot );
+	const char *str = CG_LevelState( slot, index );
 
-	num = atoi( CG_Argv( 1 ) );
-
-	// get the gamestate from the client system, which will have the
-	// new configstring already integrated
-	cgi_GetGameState( &cgs.gameState );
-
-	// look up the individual string that was modified
-	str = CG_ConfigString( num );
-
-	// do something with it if necessary
-	if ( num == CS_ITEMS ) {
-		int i;
-		for ( i = 1 ; i < bg_numItems ; i++ ) {
-			if ( str[ i ] == '1' )
-			{
-				if (bg_itemlist[i].classname)
-				{
+	switch ( slot ) {
+	case df3StateSlot::Items:
+		for ( int i = 1 ; i < bg_numItems ; i++ ) {
+			if ( str[ i ] == '1' ) {
+				if ( bg_itemlist[i].classname ) {
 					CG_RegisterItemSounds( i );
 					CG_RegisterItemVisuals( i );
 				}
 			}
 		}
-	}
-	else if ( num == CS_MUSIC ) {
+		break;
+	case df3StateSlot::Music:
 		CG_StartMusic( qtrue );
-	} else if ( num == CS_SERVERINFO ) {
+		break;
+	case df3StateSlot::ServerInfo:
 		CG_ParseServerinfo();
-	} else if ( num >= CS_MODELS && num < CS_MODELS+MAX_MODELS ) {
-		cgs.model_draw[ num-CS_MODELS ] = cgi_R_RegisterModel( str );
-//		OutputDebugString(va("### CG_ConfigStringModified(): cgs.model_draw[%d] = \"%s\"\n",num-CS_MODELS,str));
-// GHOUL2 Insert start
-	} else if ( num >= CS_CHARSKINS && num < CS_CHARSKINS+MAX_CHARSKINS ) {
-		cgs.skins[ num-CS_CHARSKINS ] = cgi_R_RegisterSkin( str );
-// Ghoul2 Insert end
-	} else if ( num >= CS_SOUNDS && num < CS_SOUNDS+MAX_SOUNDS ) {
+		break;
+	case df3StateSlot::Models:
+		cgs.model_draw[ index ] = cgi_R_RegisterModel( str );
+		break;
+	case df3StateSlot::CharSkins:
+		cgs.skins[ index ] = cgi_R_RegisterSkin( str );
+		break;
+	case df3StateSlot::Sounds:
 		if ( str[0] != '*' ) {
-			cgs.sound_precache[ num-CS_SOUNDS] = cgi_S_RegisterSound( str );
+			cgs.sound_precache[ index ] = cgi_S_RegisterSound( str );
 		}
-	}
-	else if ( num >= CS_EFFECTS && num < CS_EFFECTS + MAX_FX )
-	{
+		break;
+	case df3StateSlot::Effects:
 		theFxScheduler.RegisterEffect( str );
-	}
-	else if ( num >= CS_PLAYERS && num < CS_PLAYERS+MAX_CLIENTS ) {
-		CG_NewClientinfo( num - CS_PLAYERS );
-		CG_RegisterClientModels( num - CS_PLAYERS );
-	}
-	else if ( num >= CS_LIGHT_STYLES && num < CS_LIGHT_STYLES + (MAX_LIGHT_STYLES*3))
-	{
-		CG_SetLightstyle(num - CS_LIGHT_STYLES);
-	}
-	else if ( num >= CS_WORLD_FX && num < CS_WORLD_FX + MAX_WORLD_FX )
-	{
+		break;
+	case df3StateSlot::Players:
+		CG_NewClientinfo( index );
+		CG_RegisterClientModels( index );
+		break;
+	case df3StateSlot::LightStyles:
+		CG_SetLightstyle( index );
+		break;
+	case df3StateSlot::WorldFx:
 		cgi_R_WorldEffectCommand( str );
+		break;
+	default:
+		break;
 	}
 }
 
@@ -215,9 +209,9 @@ static serverCommand_t	commands[] = {
 	{ "chat",				CG_Print_f },
 	{ "clientLevelShot",	CG_ClientLevelShot_f },
 	{ "cp",					CG_CenterPrint_f },
-	{ "cs",					CG_ConfigStringModified },
 	{ "ct",					CG_CaptionText_f },
 	{ "cts",				CG_CaptionTextStop },
+	{ "ls",					CG_LevelStateModified },
 	{ "lt",					CG_LCARSText_f },
 	{ "print",				CG_Print_f },
 	{ "st",					CG_ScrollText_f },

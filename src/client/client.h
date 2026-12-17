@@ -26,6 +26,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "../core/q_shared.h"
 #include "../core/qcommon.h"
+#include "../core/level_state.h"
 #include "../render/common/tr_public.h"
 #include "keys.h"
 #include "audio/snd_public.h"
@@ -84,8 +85,7 @@ typedef struct {
 									// cleared when CL_AdjustTimeDelta looks at it
 	qboolean	newSnapshots;		// set on parse, cleared when CL_AdjustTimeDelta looks at it
 
-	gameState_t	gameState;			// configstrings
-	char		mapname[MAX_QPATH];	// extracted from CS_SERVERINFO
+	char		mapname[MAX_QPATH];	// extracted from ServerInfo
 
 	int			parseEntitiesNum;	// index (not anded off) into cl_parse_entities[]
 
@@ -126,6 +126,9 @@ typedef struct {
 } clientActive_t;
 
 extern	clientActive_t		cl;
+extern	df3LevelState_t		cl_levelState;
+
+const char *CL_GetLevelState( int slot, int index );
 
 /*
 =============================================================================

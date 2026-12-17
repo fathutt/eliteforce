@@ -125,19 +125,19 @@ static void misc_lightstyle_set ( gentity_t *ent)
 		if (mLightOffStyle)	//i have a light style i'd like to use when off
 		{
 			char lightstyle[32];
-			gi.GetConfigstring(CS_LIGHT_STYLES + (mLightOffStyle*3)+0, lightstyle, 32);
-			gi.SetConfigstring(CS_LIGHT_STYLES + (mLightStyle*3)+0, lightstyle);
+			gi.GetLevelState( df3StateSlot::LightStyles, (mLightOffStyle*3)+0, lightstyle, 32 );
+			gi.SetLevelState( df3StateSlot::LightStyles, (mLightStyle*3)+0, lightstyle );
 
-			gi.GetConfigstring(CS_LIGHT_STYLES + (mLightOffStyle*3)+1, lightstyle, 32);
-			gi.SetConfigstring(CS_LIGHT_STYLES + (mLightStyle*3)+1, lightstyle);
+			gi.GetLevelState( df3StateSlot::LightStyles, (mLightOffStyle*3)+1, lightstyle, 32 );
+			gi.SetLevelState( df3StateSlot::LightStyles, (mLightStyle*3)+1, lightstyle );
 
-			gi.GetConfigstring(CS_LIGHT_STYLES + (mLightOffStyle*3)+2, lightstyle, 32);
-			gi.SetConfigstring(CS_LIGHT_STYLES + (mLightStyle*3)+2, lightstyle);
+			gi.GetLevelState( df3StateSlot::LightStyles, (mLightOffStyle*3)+2, lightstyle, 32 );
+			gi.SetLevelState( df3StateSlot::LightStyles, (mLightStyle*3)+2, lightstyle );
 		}else
 		{
-			gi.SetConfigstring(CS_LIGHT_STYLES + (mLightStyle*3)+0, "a");
-			gi.SetConfigstring(CS_LIGHT_STYLES + (mLightStyle*3)+1, "a");
-			gi.SetConfigstring(CS_LIGHT_STYLES + (mLightStyle*3)+2, "a");
+			gi.SetLevelState( df3StateSlot::LightStyles, (mLightStyle*3)+0, "a" );
+			gi.SetLevelState( df3StateSlot::LightStyles, (mLightStyle*3)+1, "a" );
+			gi.SetLevelState( df3StateSlot::LightStyles, (mLightStyle*3)+2, "a" );
 		}
 	}
 	else
@@ -145,20 +145,20 @@ static void misc_lightstyle_set ( gentity_t *ent)
 		if (mLightSwitchStyle)	//i have a light style i'd like to use when on
 		{
 			char lightstyle[32];
-			gi.GetConfigstring(CS_LIGHT_STYLES + (mLightSwitchStyle*3)+0, lightstyle, 32);
-			gi.SetConfigstring(CS_LIGHT_STYLES + (mLightStyle*3)+0, lightstyle);
+			gi.GetLevelState( df3StateSlot::LightStyles, (mLightSwitchStyle*3)+0, lightstyle, 32 );
+			gi.SetLevelState( df3StateSlot::LightStyles, (mLightStyle*3)+0, lightstyle );
 
-			gi.GetConfigstring(CS_LIGHT_STYLES + (mLightSwitchStyle*3)+1, lightstyle, 32);
-			gi.SetConfigstring(CS_LIGHT_STYLES + (mLightStyle*3)+1, lightstyle);
+			gi.GetLevelState( df3StateSlot::LightStyles, (mLightSwitchStyle*3)+1, lightstyle, 32 );
+			gi.SetLevelState( df3StateSlot::LightStyles, (mLightStyle*3)+1, lightstyle );
 
-			gi.GetConfigstring(CS_LIGHT_STYLES + (mLightSwitchStyle*3)+2, lightstyle, 32);
-			gi.SetConfigstring(CS_LIGHT_STYLES + (mLightStyle*3)+2, lightstyle);
+			gi.GetLevelState( df3StateSlot::LightStyles, (mLightSwitchStyle*3)+2, lightstyle, 32 );
+			gi.SetLevelState( df3StateSlot::LightStyles, (mLightStyle*3)+2, lightstyle );
 		}
 		else
 		{
-			gi.SetConfigstring(CS_LIGHT_STYLES + (mLightStyle*3)+0, "z");
-			gi.SetConfigstring(CS_LIGHT_STYLES + (mLightStyle*3)+1, "z");
-			gi.SetConfigstring(CS_LIGHT_STYLES + (mLightStyle*3)+2, "z");
+			gi.SetLevelState( df3StateSlot::LightStyles, (mLightStyle*3)+0, "z" );
+			gi.SetLevelState( df3StateSlot::LightStyles, (mLightStyle*3)+1, "z" );
+			gi.SetLevelState( df3StateSlot::LightStyles, (mLightStyle*3)+2, "z" );
 		}
 	}
 }
@@ -725,7 +725,7 @@ void SP_misc_skyportal (gentity_t *ent)
 	isfog += G_SpawnInt ("fognear", "0", &fogn);
 	isfog += G_SpawnInt ("fogfar", "300", &fogf);
 
-	gi.SetConfigstring( CS_SKYBOXORG, va("%.2f %.2f %.2f %i %.2f %.2f %.2f %i %i", ent->s.origin[0], ent->s.origin[1], ent->s.origin[2], isfog, fogv[0], fogv[1], fogv[2], fogn, fogf ) );
+	gi.SetLevelState( df3StateSlot::SkyboxOrg, 0, va("%.2f %.2f %.2f %i %.2f %.2f %.2f %i %i", ent->s.origin[0], ent->s.origin[1], ent->s.origin[2], isfog, fogv[0], fogv[1], fogv[2], fogn, fogf ) );
 
 	ent->e_ThinkFunc = thinkF_G_PortalifyEntities;
 	ent->nextthink = level.time + DF3_MsToUs( 1050 ); //give it some time first so that all other entities are spawned.
@@ -2908,7 +2908,7 @@ void SP_misc_crystal_crate( gentity_t *ent )
 	ent->e_DieFunc = dieF_misc_model_breakable_die;
 }
 
-extern int	G_FindConfigstringIndex( const char *name, int start, int max, qboolean create );
+extern int	G_WorldFxIndex( const char *name );
 
 /*QUAKED misc_weather_zone (0 .5 .8) ?
 Determines a region to check for weather contents - (optional, used to reduce load times)
@@ -2923,7 +2923,7 @@ void SP_misc_weather_zone( gentity_t *ent )
 		ent->mins[0], ent->mins[1], ent->mins[2],
 		ent->maxs[0], ent->maxs[1], ent->maxs[2] );
 
-	G_FindConfigstringIndex(temp, CS_WORLD_FX, MAX_WORLD_FX, qtrue);
+	G_WorldFxIndex( temp );
 
 //	gi.WE_AddWeatherZone(ent->mins, ent->maxs);
 	G_FreeEntity(ent);

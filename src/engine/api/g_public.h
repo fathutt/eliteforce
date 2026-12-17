@@ -224,13 +224,9 @@ typedef struct {
 	// client.  If clientNum is -1, it will be sent to all clients
 	void	(*SendServerCommand)( int clientNum, const char *fmt, ... );
 
-	// config strings hold all the index strings, and various other information
-	// that is reliably communicated to all clients
-	// All of the current configstrings are sent to clients when
-	// they connect, and changes are sent to all connected clients.
-	// All confgstrings are cleared at each level start.
-	void	(*SetConfigstring)( int num, const char *string );
-	void	(*GetConfigstring)( int num, char *buffer, int bufferSize );
+	// Typed server->client level state slots (cleared on each level start).
+	void	(*SetLevelState)( df3StateSlot slot, int index, const char *string );
+	void	(*GetLevelState)( df3StateSlot slot, int index, char *buffer, int bufferSize );
 
 	// userinfo strings are maintained by the server system, so they
 	// are persistant across level loads, while all other game visible

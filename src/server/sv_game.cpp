@@ -883,8 +883,8 @@ void SV_InitGameProgs (void) {
 	import.inPVS = SV_inPVS;
 	import.inPVSIgnorePortals = SV_inPVSIgnorePortals;
 
-	import.SetConfigstring = SV_SetConfigstring;
-	import.GetConfigstring = SV_GetConfigstring;
+	import.SetLevelState = SV_SetLevelState;
+	import.GetLevelState = SV_GetLevelState;
 
 	import.SetUserinfo = SV_SetUserinfo;
 	import.GetUserinfo = SV_GetUserinfo;

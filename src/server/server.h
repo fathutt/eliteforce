@@ -25,6 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "../core/q_shared.h"
 #include "../core/qcommon.h"
+#include "../core/level_state.h"
 #include "../engine/api/g_public.h"
 
 #ifndef SERVER_H
@@ -69,10 +70,6 @@ typedef struct {
 	int64_t			timeResidual;		// <= 1000000 / sv_fps (usec)                    //   during savegame.
 	int64_t			nextFrameTime;		// when time > nextFrameTime, process world      // this doesn't get used anywhere! -Ste
 	unsigned int	journalTick;		// server simulation ticks elapsed on this map (DET-10)
-	char			*configstrings[MAX_CONFIGSTRINGS];
-	//
-	// be careful, Jake's code uses the 'svEntities' field as a marker to memset-this-far-only inside SV_InitSV()!!!!!
-	//
 	char			*entityParsePoint;	// used during game VM init
 
 	int				mLocalSubBSPIndex;
@@ -129,6 +126,7 @@ typedef struct {
 
 extern	serverStatic_t	svs;				// persistant server info across maps
 extern	server_t		sv;					// cleared each map
+extern	df3LevelState_t	sv_levelState;		// typed level state (ARC-93), cleared each map
 
 extern	game_export_t	*ge;
 
@@ -160,8 +158,9 @@ void SV_AddOperatorCommands (void);
 //
 // sv_init.c
 //
-void SV_SetConfigstring( int index, const char *val );
-void SV_GetConfigstring( int index, char *buffer, int bufferSize );
+void SV_SetLevelState( df3StateSlot slot, int index, const char *val );
+void SV_GetLevelState( df3StateSlot slot, int index, char *buffer, int bufferSize );
+const char *SV_GetLevelStateStr( df3StateSlot slot, int index = 0 );
 
 void SV_SetUserinfo( int index, const char *val );
 void SV_GetUserinfo( int index, char *buffer, int bufferSize );

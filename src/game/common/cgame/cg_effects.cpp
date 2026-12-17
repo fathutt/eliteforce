@@ -1122,7 +1122,7 @@ void CG_PlayEffectBolted( const char *fxName, const int modelIndex, const int bo
 
 void CG_PlayEffectIDBolted( const int fxID, const int modelIndex, const int boltIndex, const int entNum, vec3_t origin, int64_t iLoopTime, const bool isRelative )
 {
-	const char *fxName = CG_ConfigString( CS_EFFECTS + fxID );
+	const char *fxName = CG_LevelState( df3StateSlot::Effects, fxID );
 	CG_PlayEffectBolted( fxName, modelIndex, boltIndex, entNum, origin, iLoopTime, isRelative );
 }
 
@@ -1140,7 +1140,7 @@ void CG_PlayEffectOnEnt( const char *fxName, const int clientNum, vec3_t origin,
 
 void CG_PlayEffectIDOnEnt( const int fxID, const int clientNum, vec3_t origin, const vec3_t fwd )
 {
-	const char *fxName = CG_ConfigString( CS_EFFECTS + fxID );
+	const char *fxName = CG_LevelState( df3StateSlot::Effects, fxID );
 	CG_PlayEffectOnEnt( fxName, clientNum, origin, fwd );
 }
 
@@ -1158,6 +1158,6 @@ void CG_PlayEffect( const char *fxName, vec3_t origin, const vec3_t fwd )
 
 void CG_PlayEffectID( const int fxID, vec3_t origin, const vec3_t fwd )
 {
-	const char *fxName = CG_ConfigString( CS_EFFECTS + fxID );
+	const char *fxName = CG_LevelState( df3StateSlot::Effects, fxID );
 	CG_PlayEffect( fxName, origin, fwd );
 }

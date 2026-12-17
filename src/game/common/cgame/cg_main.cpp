@@ -836,7 +836,7 @@ static void CG_RegisterSounds( void ) {
 	// only register the items that the server says we need
 	char	items[MAX_ITEMS+1];
 	//Raz: Fixed buffer overflow
-	Q_strncpyz(items, CG_ConfigString(CS_ITEMS), sizeof(items));
+	Q_strncpyz(items, CG_LevelState( df3StateSlot::Items ), sizeof(items));
 
 	for ( i = 1 ; i < bg_numItems ; i++ ) {
 		if ( items[ i ] == '1' )	//even with sound pooling, don't clutter it for low end machines
@@ -849,7 +849,7 @@ static void CG_RegisterSounds( void ) {
 	CG_LoadingString( "preregistered sounds" );
 
 	for ( i = 1 ; i < MAX_SOUNDS ; i++ ) {
-		soundName = CG_ConfigString( CS_SOUNDS+i );
+		soundName = CG_LevelState( df3StateSlot::Sounds, i );
 		if ( !soundName[0] ) {
 			break;
 		}
@@ -1116,7 +1116,7 @@ static void CG_RegisterEffects( void )
 	// Register external effects
 	for ( i = 1 ; i < MAX_FX ; i++ )
 	{
-		effectName = ( char *)CG_ConfigString( CS_EFFECTS + i );
+		effectName = ( char *)CG_LevelState( df3StateSlot::Effects, i );
 
 		if ( !effectName[0] )
 		{
@@ -1129,7 +1129,7 @@ static void CG_RegisterEffects( void )
 	// Start world effects
 	for ( i = 1 ; i < MAX_WORLD_FX ; i++ )
 	{
-		effectName = ( char *)CG_ConfigString( CS_WORLD_FX + i );
+		effectName = ( char *)CG_LevelState( df3StateSlot::WorldFx, i );
 
 		if ( !effectName[0] )
 		{
@@ -1407,7 +1407,7 @@ static void CG_RegisterGraphics( void ) {
 	memset( cg_weapons, 0, sizeof( cg_weapons ) );
 
 	// only register the items that the server says we need
-	Q_strncpyz(items, CG_ConfigString(CS_ITEMS), sizeof(items));
+	Q_strncpyz(items, CG_LevelState( df3StateSlot::Items ), sizeof(items));
 
 	for ( i = 1 ; i < bg_numItems ; i++ ) {
 		if ( items[ i ] == '1' )
@@ -1481,7 +1481,7 @@ static void CG_RegisterGraphics( void ) {
 	for (i=1 ; i<MAX_MODELS ; i++) {
 		const char		*modelName;
 
-		modelName = CG_ConfigString( CS_MODELS+i );
+		modelName = CG_LevelState( df3StateSlot::Models, i );
 		if ( !modelName[0] ) {
 			break;
 		}
@@ -1501,7 +1501,7 @@ Ghoul2 Insert Start
 	for (i=1 ; i<MAX_CHARSKINS ; i++) {
 		const char		*modelName;
 
-		modelName = CG_ConfigString( CS_CHARSKINS+i );
+		modelName = CG_LevelState( df3StateSlot::CharSkins, i );
 		if ( !modelName[0] ) {
 			break;
 		}
@@ -1612,7 +1612,7 @@ Ghoul2 Insert End
 		int				sub = 0;
 		char			temp[MAX_QPATH];
 
-		bspName = CG_ConfigString( CS_BSP_MODELS+i );
+		bspName = CG_LevelState( df3StateSlot::BspModels, i );
 		if ( !bspName[0] )
 		{
 			break;
@@ -1659,18 +1659,6 @@ Ghoul2 Insert End
 
 //===========================================================================
 
-/*
-=================
-CG_ConfigString
-=================
-*/
-const char *CG_ConfigString( int index ) {
-	if ( index < 0 || index >= MAX_CONFIGSTRINGS ) {
-		CG_Error( "CG_ConfigString: bad index: %i", index );
-	}
-	return cgs.gameState.stringData + cgs.gameState.stringOffsets[ index ];
-}
-
 //==================================================================
 
 void CG_LinkCentsToGents(void)
@@ -1694,7 +1682,7 @@ void CG_StartMusic( qboolean bForceStart ) {
 	char	parm1[MAX_QPATH], parm2[MAX_QPATH];
 
 	// start the background music
-	s = (char *)CG_ConfigString( CS_MUSIC );
+	s = (char *)CG_LevelState( df3StateSlot::Music );
 	COM_BeginParseSession();
 	Q_strncpyz( parm1, COM_Parse( &s ), sizeof( parm1 ) );
 	Q_strncpyz( parm2, COM_Parse( &s ), sizeof( parm2 ) );
@@ -1767,9 +1755,6 @@ static void CG_GameStateReceived( void ) {
 		cgs.bias = 0;
 	}
 */
-	// get the gamestate from the client system
-	cgi_GetGameState( &cgs.gameState );
-
 	CG_ParseServerinfo();
 
 	// load the new map

@@ -172,6 +172,8 @@ set(EngineLibraries ${EngineLibraries} Threads::Threads)
 		"${SrcDir}/core/file_watcher.cpp"
 
 		"${SrcDir}/core/md4.cpp"
+		"${SrcDir}/core/level_state.h"
+		"${SrcDir}/core/level_state.cpp"
 		"${SrcDir}/core/local_link.h"
 		"${SrcDir}/core/local_link.cpp"
 

@@ -88,8 +88,15 @@ qboolean CL_InitCGameVM( void *gameLibrary )
 CL_GetGameState
 ====================
 */
-void CL_GetGameState( gameState_t *gs ) {
-	*gs = cl.gameState;
+const char *CL_GetLevelState( int slot, int index ) {
+	if ( !DF3_IsValidStateSlot( slot ) ) {
+		Com_Error( ERR_DROP, "CL_GetLevelState: bad slot %i", slot );
+	}
+	const df3StateSlot typedSlot = static_cast<df3StateSlot>( slot );
+	if ( index < 0 || index >= DF3_LevelStateCapacity( typedSlot ) ) {
+		Com_Error( ERR_DROP, "CL_GetLevelState: bad index %i for slot %i", index, slot );
+	}
+	return cl_levelState.Get( typedSlot, index ).c_str();
 }
 
 /*
@@ -277,60 +284,26 @@ void CL_AddCgameCommand( const char *cmdName ) {
 CL_ConfigstringModified
 =====================
 */
-void CL_ConfigstringModified( void ) {
-	const char *s;
-	char		*old;
-	int			i, index;
-	const char		*dup;
-	gameState_t	oldGs;
-	int			len;
+static void CL_LevelStateModified( void ) {
+	const int rawSlot = atoi( Cmd_Argv( 1 ) );
+	const int index = atoi( Cmd_Argv( 2 ) );
+	const char *val = Cmd_Argv( 3 );
 
-	index = atoi( Cmd_Argv(1) );
-	if ( index < 0 || index >= MAX_CONFIGSTRINGS ) {
-		Com_Error( ERR_DROP, "configstring > MAX_CONFIGSTRINGS" );
+	if ( !DF3_IsValidStateSlot( rawSlot ) ) {
+		Com_Error( ERR_DROP, "CL_LevelStateModified: bad slot %i", rawSlot );
 	}
-	s = Cmd_Argv(2);
-
-	old = cl.gameState.stringData + cl.gameState.stringOffsets[ index ];
-	if ( !strcmp( old, s ) ) {
-		return;		// unchanged
+	const df3StateSlot slot = static_cast<df3StateSlot>( rawSlot );
+	if ( index < 0 || index >= DF3_LevelStateCapacity( slot ) ) {
+		Com_Error( ERR_DROP, "CL_LevelStateModified: bad index %i for slot %i", index, rawSlot );
 	}
 
-	// build the new gameState_t
-	oldGs = cl.gameState;
-
-	memset( &cl.gameState, 0, sizeof( cl.gameState ) );
-
-	// leave the first 0 for uninitialized strings
-	cl.gameState.dataCount = 1;
-
-	for ( i = 0 ; i < MAX_CONFIGSTRINGS ; i++ ) {
-		if ( i == index ) {
-			dup = s;
-		} else {
-			dup = oldGs.stringData + oldGs.stringOffsets[ i ];
-		}
-		if ( !dup[0] ) {
-			continue;		// leave with the default empty string
-		}
-
-		len = strlen( dup );
-
-		if ( len + 1 + cl.gameState.dataCount > MAX_GAMESTATE_CHARS ) {
-			Com_Error( ERR_DROP, "MAX_GAMESTATE_CHARS exceeded" );
-		}
-
-		// append it to the gameState string buffer
-		cl.gameState.stringOffsets[ i ] = cl.gameState.dataCount;
-		memcpy( cl.gameState.stringData + cl.gameState.dataCount, dup, len + 1 );
-		cl.gameState.dataCount += len + 1;
+	if ( !cl_levelState.Set( slot, index, val ) ) {
+		return;
 	}
 
-	if ( index == CS_SYSTEMINFO ) {
-		// parse serverId and other cvars
+	if ( slot == df3StateSlot::SystemInfo ) {
 		CL_SystemInfoChanged();
 	}
-
 }
 
 
@@ -367,9 +340,9 @@ qboolean CL_GetServerCommand( int serverCommandNumber ) {
 		Com_Error (ERR_DISCONNECT,"Server disconnected\n");
 	}
 
-	if ( !strcmp( cmd, "cs" ) ) {
-		CL_ConfigstringModified();
-		// reparse the string, because CL_ConfigstringModified may have done another Cmd_TokenizeString()
+	if ( !strcmp( cmd, "ls" ) ) {
+		CL_LevelStateModified();
+		// reparse the string, because CL_LevelStateModified may have done another Cmd_TokenizeString()
 		Cmd_TokenizeString( s );
 		return qtrue;
 	}
@@ -761,9 +734,8 @@ intptr_t QDECL CL_CgameSystemCalls( const intptr_t *args ) {
 	case CG_GETGLCONFIG:
 		CL_GetGlconfig( (glconfig_t *) VMA(1) );
 		return 0;
-	case CG_GETGAMESTATE:
-		CL_GetGameState( (gameState_t *) VMA(1) );
-		return 0;
+	case CG_GETLEVELSTATE:
+		return reinterpret_cast<intptr_t>( CL_GetLevelState( args[1], args[2] ) );
 	case CG_GETCURRENTSNAPSHOTNUMBER:
 		CL_GetCurrentSnapshotNumber( (int *) VMA(1), (int64_t *) VMA(2) );
 		return 0;
@@ -921,7 +893,7 @@ void CL_InitCGame( void ) {
 	Con_Close();
 
 	// find the current mapname
-	info = cl.gameState.stringData + cl.gameState.stringOffsets[ CS_SERVERINFO ];
+	info = cl_levelState.serverInfo.c_str();
 	mapname = Info_ValueForKey( info, "mapname" );
 	Com_sprintf( cl.mapname, sizeof( cl.mapname ), "maps/%s.bsp", mapname );
 

@@ -50,16 +50,17 @@ G_FindConfigstringIndex
 ================
 */
 extern void ForceTelepathy( gentity_t *self );
-int G_FindConfigstringIndex( const char *name, int start, int max, qboolean create ) {
+int G_FindLevelStateIndex( const char *name, df3StateSlot slot, qboolean create ) {
 	int		i;
 	char	s[MAX_STRING_CHARS];
+	const int max = DF3_LevelStateCapacity( slot );
 
 	if ( !name || !name[0] ) {
 		return 0;
 	}
 
 	for ( i=1 ; i<max ; i++ ) {
-		gi.GetConfigstring( start + i, s, sizeof( s ) );
+		gi.GetLevelState( slot, i, s, sizeof( s ) );
 		if ( !s[0] ) {
 			break;
 		}
@@ -73,27 +74,24 @@ int G_FindConfigstringIndex( const char *name, int start, int max, qboolean crea
 	}
 
 	if ( i == max ) {
-		G_Error( "G_FindConfigstringIndex: overflow adding %s to set %d-%d", name, start, max );
+		G_Error( "G_FindLevelStateIndex: overflow adding %s to slot %d (cap %d)", name, static_cast<int>( slot ), max );
 	}
 
-	gi.SetConfigstring( start + i, name );
+	gi.SetLevelState( slot, i, name );
 
 	return i;
 }
-/*
-Ghoul2 Insert Start
-*/
 
-int G_SkinIndex( const char *name ) {
-	return G_FindConfigstringIndex (name, CS_CHARSKINS, MAX_CHARSKINS, qtrue);
+int G_WorldFxIndex( const char *name ) {
+	return G_FindLevelStateIndex( name, df3StateSlot::WorldFx, qtrue );
 }
 
-/*
-Ghoul2 Insert End
-*/
+int G_SkinIndex( const char *name ) {
+	return G_FindLevelStateIndex( name, df3StateSlot::CharSkins, qtrue );
+}
 
 int G_ModelIndex( const char *name ) {
-	return G_FindConfigstringIndex (name, CS_MODELS, MAX_MODELS, qtrue);
+	return G_FindLevelStateIndex( name, df3StateSlot::Models, qtrue );
 }
 
 int G_SoundIndex( const char *name ) {
@@ -103,7 +101,7 @@ int G_SoundIndex( const char *name ) {
 	char stripped[MAX_QPATH];
 	COM_StripExtension(name, stripped, sizeof(stripped));
 
-	return G_FindConfigstringIndex (stripped, CS_SOUNDS, MAX_SOUNDS, qtrue);
+	return G_FindLevelStateIndex( stripped, df3StateSlot::Sounds, qtrue );
 }
 
 int G_EffectIndex( const char *name )
@@ -113,12 +111,12 @@ int G_EffectIndex( const char *name )
 	// We just don't want extensions on the things we are registering
 	COM_StripExtension( name, temp, sizeof(temp) );
 
-	return G_FindConfigstringIndex( temp, CS_EFFECTS, MAX_FX, qtrue );
+	return G_FindLevelStateIndex( temp, df3StateSlot::Effects, qtrue );
 }
 
 int G_BSPIndex( char *name )
 {
-	return G_FindConfigstringIndex (name, CS_BSP_MODELS, MAX_SUB_BSP, qtrue);
+	return G_FindLevelStateIndex( name, df3StateSlot::BspModels, qtrue );
 }
 
 #define FX_ENT_RADIUS 32

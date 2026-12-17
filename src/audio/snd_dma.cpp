@@ -1686,10 +1686,8 @@ static qboolean S_OpenNonDynTrack( const char *intro, const char *loop )
 
 static const char *S_Music_GetRequestedState( void )
 {
-	const int iStringOffset = cl.gameState.stringOffsets[CS_DYNAMIC_MUSIC_STATE];
-	if ( iStringOffset )
-		return cl.gameState.stringData + iStringOffset;
-	return NULL;
+	const char *state = cl_levelState.dynamicMusicState.c_str();
+	return state[0] ? state : NULL;
 }
 
 static qboolean S_MusicWouldFightACinematic( void )

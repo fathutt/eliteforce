@@ -294,31 +294,31 @@ static void G_DynamicMusicUpdate( void )
 
 	if ( level.dmState == DM_DEATH )
 	{
-		gi.SetConfigstring( CS_DYNAMIC_MUSIC_STATE, "death" );
+		gi.SetLevelState( df3StateSlot::DynamicMusicState, 0, "death" );
 		return;
 	}
 
 	if ( level.dmState == DM_BOSS )
 	{
-		gi.SetConfigstring( CS_DYNAMIC_MUSIC_STATE, "boss" );
+		gi.SetLevelState( df3StateSlot::DynamicMusicState, 0, "boss" );
 		return;
 	}
 
 	if ( level.dmState == DM_SILENCE )
 	{
-		gi.SetConfigstring( CS_DYNAMIC_MUSIC_STATE, "silence" );
+		gi.SetLevelState( df3StateSlot::DynamicMusicState, 0, "silence" );
 		return;
 	}
 
 	if ( level.dmState == DM_TENSION )
 	{
-		gi.SetConfigstring( CS_DYNAMIC_MUSIC_STATE, "tension" );
+		gi.SetLevelState( df3StateSlot::DynamicMusicState, 0, "tension" );
 		return;
 	}
 
 	if ( level.dmState == DM_SETPIECE )
 	{
-		gi.SetConfigstring( CS_DYNAMIC_MUSIC_STATE, "setpiece" );
+		gi.SetLevelState( df3StateSlot::DynamicMusicState, 0, "setpiece" );
 		return;
 	}
 
@@ -493,7 +493,7 @@ static void G_DynamicMusicUpdate( void )
 		//play battle
 		if ( level.dmState != DM_ACTION )
 		{
-			gi.SetConfigstring( CS_DYNAMIC_MUSIC_STATE, "action" );
+			gi.SetLevelState( df3StateSlot::DynamicMusicState, 0, "action" );
 		}
 		level.dmState = DM_ACTION;
 		if ( battle > 5 )
@@ -538,7 +538,7 @@ static void G_DynamicMusicUpdate( void )
 			if ( level.dmState != DM_EXPLORE )
 			{//just went to explore, hold it for a couple seconds at least
 				//level.dmDebounceTime = level.time + 2000;
-				gi.SetConfigstring( CS_DYNAMIC_MUSIC_STATE, "explore" );
+				gi.SetLevelState( df3StateSlot::DynamicMusicState, 0, "explore" );
 			}
 			level.dmState = DM_EXPLORE;
 			//FIXME: look for interest points and play "mysterious" music instead of exploration?

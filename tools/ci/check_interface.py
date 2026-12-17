@@ -88,7 +88,7 @@ from pathlib import Path
 # declares anything, and the contract is smaller than it was before the datapad
 # was written. Lowered rather than left, because a ceiling that is not tight is
 # not a ratchet.
-CEILING = 989
+CEILING = 985
 
 # REPO-01: "shared" became src/core (q_math & co.) and src/platform.
 ENGINE = ("src/core", "src/server", "src/client", "src/audio", "src/ui", "src/platform")

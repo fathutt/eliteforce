@@ -26,6 +26,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include <vector>
 
 #include "q_shared.h"
+#include "level_state.h"
 
 // Direct in-memory server <-> client link for single-player (ENG-10).
 // Replaces Quake 3 loopback packets, netchan sequencing, and bit-level delta
@@ -40,7 +41,7 @@ struct df3LocalServerCommand_t {
 
 struct df3LocalGamestate_t {
 	int serverCommandSequence = 0;
-	std::vector<std::pair<int, std::string>> configstrings;
+	df3LevelState_t levelState;
 };
 
 struct df3LocalSnapshot_t {

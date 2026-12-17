@@ -603,7 +603,7 @@ void CG_NewClientinfo( int clientNum )
 //	const char	*s;
 //	int			i;
 
-	configstring = CG_ConfigString( clientNum + CS_PLAYERS );
+	configstring = CG_LevelState( df3StateSlot::Players, clientNum );
 
 	if ( !configstring[0] )
 	{
@@ -1065,7 +1065,7 @@ static void CG_PlayerAnimEventDo( centity_t *cent, animevent_t *animEvent )
 				}
 				else
 				{//try a custom sound
-					const char *s = CG_ConfigString( CS_SOUNDS + holdSnd );
+					const char *s = CG_LevelState( df3StateSlot::Sounds, holdSnd );
 					CG_TryPlayCustomSound(NULL, cent->currentState.clientNum, channel, va("%s.wav",s), CS_TRY_ALL );
 				}
 			}

@@ -437,8 +437,8 @@ void		cgi_GetGlconfig( glconfig_t *glconfig ) {
 	Q_syscall( CG_GETGLCONFIG, glconfig );
 }
 
-void		cgi_GetGameState( gameState_t *gamestate ) {
-	Q_syscall( CG_GETGAMESTATE, gamestate );
+const char *cgi_GetLevelState( int slot, int index ) {
+	return reinterpret_cast<const char *>( Q_syscall( CG_GETLEVELSTATE, slot, index ) );
 }
 
 void		cgi_GetCurrentSnapshotNumber( int *snapshotNumber, int64_t *serverTime ) {

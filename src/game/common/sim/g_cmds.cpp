@@ -1253,7 +1253,7 @@ void ClientCommand( int clientNum ) {
 		const char *cmd2 = gi.argv(1);
 		if ( cmd2 )
 		{
-			gi.SetConfigstring( CS_MUSIC, cmd2 );
+			gi.SetLevelState( df3StateSlot::Music, 0, cmd2 );
 		}
 	}
 	else if (Q_stricmp (cmd, "flushcam") == 0)

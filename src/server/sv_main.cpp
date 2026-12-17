@@ -374,10 +374,16 @@ static void SV_ComputeWorldCrc( unsigned int &outPlayer, unsigned int &outEntiti
 
 	df3::Crc32 cfgCrc;
 	cfgCrc.updateString( sv_mapname ? sv_mapname->string : "" );
-	for ( int i = 0; i < MAX_CONFIGSTRINGS; ++i ) {
-		if ( sv.configstrings[i] && sv.configstrings[i][0] ) {
-			cfgCrc.updateI32( i );
-			cfgCrc.updateString( sv.configstrings[i] );
+	for ( int s = 0; s < static_cast<int>( df3StateSlot::Count ); ++s ) {
+		const df3StateSlot slot = static_cast<df3StateSlot>( s );
+		const int cap = DF3_LevelStateCapacity( slot );
+		for ( int i = 0; i < cap; ++i ) {
+			const std::string &val = sv_levelState.Get( slot, i );
+			if ( !val.empty() ) {
+				cfgCrc.updateI32( s );
+				cfgCrc.updateI32( i );
+				cfgCrc.updateString( val.c_str() );
+			}
 		}
 	}
 
@@ -435,11 +441,11 @@ void SV_Frame( int64_t usec ) {
 
 	// update infostrings if anything has been changed
 	if ( cvar_modifiedFlags & CVAR_SERVERINFO ) {
-		SV_SetConfigstring( CS_SERVERINFO, Cvar_InfoString( CVAR_SERVERINFO ) );
+		SV_SetLevelState( df3StateSlot::ServerInfo, 0, Cvar_InfoString( CVAR_SERVERINFO ) );
 		cvar_modifiedFlags &= ~CVAR_SERVERINFO;
 	}
 	if ( cvar_modifiedFlags & CVAR_SYSTEMINFO ) {
-		SV_SetConfigstring( CS_SYSTEMINFO, Cvar_InfoString( CVAR_SYSTEMINFO ) );
+		SV_SetLevelState( df3StateSlot::SystemInfo, 0, Cvar_InfoString( CVAR_SYSTEMINFO ) );
 		cvar_modifiedFlags &= ~CVAR_SYSTEMINFO;
 	}
 

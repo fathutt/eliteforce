@@ -379,7 +379,6 @@ typedef struct stripExtra_s
 #include "cgame/cg_game_tables.h"
 
 typedef struct {
-	gameState_t		gameState;			// gamestate from server
 	glconfig_t		glconfig;			// rendering configuration
 
 	int				serverCommandSequence;	// reliable command stream counter

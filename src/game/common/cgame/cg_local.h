@@ -682,7 +682,6 @@ void CG_NewClientinfo( int clientNum );
 //
 // cg_main.c
 //
-const char *CG_ConfigString( int index );
 const char *CG_Argv( int arg );
 
 void QDECL CG_Printf( const char *msg, ... );
@@ -1107,9 +1106,11 @@ void	CG_FrameSpace( void );
 // all the qhandle_t are then invalid.
 void		cgi_GetGlconfig( glconfig_t *glconfig );
 
-// the gamestate should be grabbed at startup, and whenever a
-// configstring changes
-void		cgi_GetGameState( gameState_t *gamestate );
+// Typed server->client level state lookup (ARC-93).
+const char *cgi_GetLevelState( int slot, int index );
+inline const char *CG_LevelState( df3StateSlot slot, int index = 0 ) {
+	return cgi_GetLevelState( static_cast<int>( slot ), index );
+}
 
 // cgame will poll each frame to see if a newer snapshot has arrived
 // that it is interested in.  The time is returned seperately so that

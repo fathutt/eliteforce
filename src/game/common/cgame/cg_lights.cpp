@@ -104,7 +104,7 @@ void CG_SetLightstyle (int i)
 	const char	*s;
 	int			j, k;
 
-	s = CG_ConfigString( i+CS_LIGHT_STYLES );
+	s = CG_LevelState( df3StateSlot::LightStyles, i );
 	j = strlen (s);
 	if (j >= MAX_QPATH)
 	{

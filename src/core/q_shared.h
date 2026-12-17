@@ -748,60 +748,53 @@ typedef struct {
 Ghoul2 Insert Start
 */
 #define	MAX_CHARSKINS		64		// character skins
-/*
-Ghoul2 Insert End
-*/
 
-#define	MAX_CONFIGSTRINGS	DF3_MAX_CONFIGSTRINGS
+// Typed server->client level state slots (ARC-93).
+enum class df3StateSlot : int {
+	ServerInfo = 0,
+	SystemInfo,
+	Music,
+	Message,
+	Items,
+	AmbientSet,
+	SkyboxOrg,
+	DynamicMusicState,
+	Models,
+	Sounds,
+	Players,
+	LightStyles,
+	BspModels,
+	Effects,
+	CharSkins,
+	WorldFx,
+	Count
+};
 
-// these are the only configstrings that the system reserves, all the
-// other ones are strictly for servergame to clientgame communication
-#define	CS_SERVERINFO		0		// an info string with all the serverinfo cvars
-#define	CS_SYSTEMINFO		1		// an info string for server system to client system configuration (timescale, etc)
+constexpr int DF3_LevelStateCapacity( df3StateSlot slot ) {
+	switch ( slot ) {
+	case df3StateSlot::ServerInfo:        return 1;
+	case df3StateSlot::SystemInfo:        return 1;
+	case df3StateSlot::Music:             return 1;
+	case df3StateSlot::Message:           return 1;
+	case df3StateSlot::Items:             return 1;
+	case df3StateSlot::AmbientSet:        return 1;
+	case df3StateSlot::SkyboxOrg:         return 1;
+	case df3StateSlot::DynamicMusicState: return 1;
+	case df3StateSlot::Models:            return MAX_MODELS;
+	case df3StateSlot::Sounds:            return MAX_SOUNDS;
+	case df3StateSlot::Players:           return MAX_CLIENTS;
+	case df3StateSlot::LightStyles:       return MAX_LIGHT_STYLES * 3;
+	case df3StateSlot::BspModels:         return MAX_SUB_BSP;
+	case df3StateSlot::Effects:           return MAX_FX;
+	case df3StateSlot::CharSkins:         return MAX_CHARSKINS;
+	case df3StateSlot::WorldFx:           return MAX_WORLD_FX;
+	default:                              return 0;
+	}
+}
 
-#define	RESERVED_CONFIGSTRINGS	2	// game can't modify below this, only the system can
-//
-// config strings are a general means of communicating variable length strings
-// from the server to all connected clients.
-//
-
-// CS_SERVERINFO and CS_SYSTEMINFO are defined in q_shared.h
-#define	CS_MUSIC			2
-#define	CS_MESSAGE			3		// from the map worldspawn's message field
-#define	CS_ITEMS			4		// string of 0's and 1's that tell which items are present
-#define CS_AMBIENT_SET		5		// ambient set information for the player
-
-#define	CS_MODELS			10
-
-// CS_SKYBOXORG, CS_SOUNDS, CS_BSP_MODELS and CS_EFFECTS are per game and live
-// together in game_limits.h: the two layouts are worth reading side by
-// side, and four conditionals interleaved with the shared slots are not a
-// layout anyone can read.
-#define	CS_PLAYERS			(CS_SOUNDS+MAX_SOUNDS)
-
-#define	CS_LIGHT_STYLES		(CS_PLAYERS+MAX_CLIENTS)
-
-/*
-Ghoul2 Insert Start
-*/
-#define CS_CHARSKINS 		(CS_EFFECTS + MAX_FX)
-/*
-Ghoul2 Insert End
-*/
-#define CS_DYNAMIC_MUSIC_STATE	(CS_CHARSKINS + MAX_CHARSKINS)
-#define CS_WORLD_FX				(CS_DYNAMIC_MUSIC_STATE + 1)
-#define CS_MAX					(CS_WORLD_FX + MAX_WORLD_FX)
-
-#if (CS_MAX) > MAX_CONFIGSTRINGS
-#error overflow: (CS_MAX) > MAX_CONFIGSTRINGS
-#endif
-
-#define	MAX_GAMESTATE_CHARS	48000
-typedef struct {
-	int			stringOffsets[MAX_CONFIGSTRINGS];
-	char		stringData[MAX_GAMESTATE_CHARS];
-	int			dataCount;
-} gameState_t;
+constexpr bool DF3_IsValidStateSlot( int rawSlot ) {
+	return rawSlot >= 0 && rawSlot < static_cast<int>( df3StateSlot::Count );
+}
 
 typedef enum
 {

@@ -254,7 +254,7 @@ void SV_LoadGame_f(void)
 		//
 		if ( sLastSaveFileLoaded[0] )
 		{
-			const char *psServerInfo = sv.configstrings[CS_SERVERINFO];
+			const char *psServerInfo = SV_GetLevelStateStr( df3StateSlot::ServerInfo );
 			const char *psMapName    = Info_ValueForKey( psServerInfo, "mapname" );
 
 			char *psMapNameOfAutoSave = SG_GetSaveGameMapName("auto");
@@ -540,21 +540,21 @@ void SG_ReadCvars()
 	}
 }
 
-void SG_WriteServerConfigStrings()
+void SG_WriteLevelState()
 {
 	df3::SavedGameHelper saved_game(
 		&df3::SavedGame::get_instance());
 
 	int iCount = 0;
-	int i;	// not in FOR statement in case compiler goes weird by reg-optimising it then failing to get the address later
-
-	// count how many non-blank server strings there are...
-	//
-	for ( i=0; i<MAX_CONFIGSTRINGS; i++)
+	for ( int s = 0; s < static_cast<int>( df3StateSlot::Count ); ++s )
 	{
-		if (i!=CS_SYSTEMINFO)
+		const df3StateSlot slot = static_cast<df3StateSlot>( s );
+		if ( slot == df3StateSlot::SystemInfo )
+			continue;
+		const int cap = DF3_LevelStateCapacity( slot );
+		for ( int i = 0; i < cap; ++i )
 		{
-			if (sv.configstrings[i] && strlen(sv.configstrings[i]))		// paranoia... <g>
+			if ( !sv_levelState.Get( slot, i ).empty() )
 			{
 				iCount++;
 			}
@@ -562,87 +562,88 @@ void SG_WriteServerConfigStrings()
 	}
 
 	saved_game.write_chunk<int32_t>(
-		INT_ID('C', 'S', 'C', 'N'),
+		INT_ID('L', 'S', 'C', 'N'),
 		iCount);
 
-	// now write 'em...
-	//
-	for (i=0; i<MAX_CONFIGSTRINGS; i++)
+	for ( int s = 0; s < static_cast<int>( df3StateSlot::Count ); ++s )
 	{
-		if (i!=CS_SYSTEMINFO)
+		const df3StateSlot slot = static_cast<df3StateSlot>( s );
+		if ( slot == df3StateSlot::SystemInfo )
+			continue;
+		const int cap = DF3_LevelStateCapacity( slot );
+		for ( int i = 0; i < cap; ++i )
 		{
-			if (sv.configstrings[i]	&& strlen(sv.configstrings[i]))
+			const std::string &val = sv_levelState.Get( slot, i );
+			if ( !val.empty() )
 			{
 				saved_game.write_chunk<int32_t>(
-					INT_ID('C', 'S', 'I', 'N'),
+					INT_ID('L', 'S', 'S', 'L'),
+					s);
+				saved_game.write_chunk<int32_t>(
+					INT_ID('L', 'S', 'I', 'N'),
 					i);
-
 				saved_game.write_chunk(
-					INT_ID('C', 'S', 'D', 'A'),
-					::sv.configstrings[i],
-					static_cast<int>(strlen(::sv.configstrings[i]) + 1));
+					INT_ID('L', 'S', 'D', 'A'),
+					val.c_str(),
+					static_cast<int>( val.size() + 1 ));
 			}
 		}
 	}
 }
 
-void SG_ReadServerConfigStrings( void )
+void SG_ReadLevelState( void )
 {
-	// trash the whole table...
-	//
-	for (int i=0; i<MAX_CONFIGSTRINGS; i++)
-	{
-		if (i!=CS_SYSTEMINFO)
-		{
-			if ( sv.configstrings[i] )
-			{
-				Z_Free( sv.configstrings[i] );
-			}
-			sv.configstrings[i] = CopyString("");
-		}
-	}
+	const std::string savedSysInfo = sv_levelState.systemInfo;
+	sv_levelState.Clear();
+	sv_levelState.systemInfo = savedSysInfo;
 
-	// now read the replacement ones...
-	//
 	int iCount = 0;
-
 	df3::SavedGameHelper saved_game(
 		&df3::SavedGame::get_instance());
 
 	saved_game.read_chunk<int32_t>(
-		INT_ID('C', 'S', 'C', 'N'),
+		INT_ID('L', 'S', 'C', 'N'),
 		iCount);
 
-	if (iCount < 0 || iCount > MAX_CONFIGSTRINGS)
+	constexpr int kMaxTotalLevelStateEntries = 4096;
+	if ( iCount < 0 || iCount > kMaxTotalLevelStateEntries )
 	{
-		Com_Error(ERR_DROP, "SG_ReadServerConfigStrings: invalid count %d", iCount);
+		Com_Error(ERR_DROP, "SG_ReadLevelState: invalid count %d", iCount);
 	}
 
-	Com_DPrintf( "Reading %d configstrings...\n",iCount);
+	Com_DPrintf( "Reading %d level state entries...\n", iCount );
 
-	for (int i = 0; i<iCount; i++)
+	for ( int i = 0; i < iCount; i++ )
 	{
+		int rawSlot = 0;
 		int iIndex = 0;
-		const char *psName;
 
 		saved_game.read_chunk<int32_t>(
-			INT_ID('C', 'S', 'I', 'N'),
+			INT_ID('L', 'S', 'S', 'L'),
+			rawSlot);
+		saved_game.read_chunk<int32_t>(
+			INT_ID('L', 'S', 'I', 'N'),
 			iIndex);
 
-		if (iIndex == CS_SYSTEMINFO)
+		if ( !DF3_IsValidStateSlot( rawSlot ) )
 		{
-			Com_Error(ERR_DROP, "SG_ReadServerConfigStrings: CS_SYSTEMINFO is not allowed in saved game");
+			Com_Error(ERR_DROP, "SG_ReadLevelState: invalid slot %d", rawSlot);
+		}
+		const df3StateSlot slot = static_cast<df3StateSlot>( rawSlot );
+		if ( slot == df3StateSlot::SystemInfo )
+		{
+			Com_Error(ERR_DROP, "SG_ReadLevelState: SystemInfo is not allowed in saved game");
+		}
+		if ( iIndex < 0 || iIndex >= DF3_LevelStateCapacity( slot ) )
+		{
+			Com_Error(ERR_DROP, "SG_ReadLevelState: invalid index %d for slot %d", iIndex, rawSlot);
 		}
 
 		saved_game.read_chunk(
-			INT_ID('C', 'S', 'D', 'A'));
+			INT_ID('L', 'S', 'D', 'A'));
 
-		psName = df3::sg_checked_cstring(saved_game, BIG_INFO_STRING);
-
-		Com_DPrintf( "Cfg str %d = %s\n",iIndex, psName);
-
-		//sv.configstrings[iIndex] = psName;
-		SV_SetConfigstring(iIndex, psName);
+		const char *psVal = df3::sg_checked_cstring(saved_game, BIG_INFO_STRING);
+		SV_SetLevelState( slot, iIndex, psVal );
 	}
 }
 
@@ -825,7 +826,8 @@ static const uint32_t DF3_SAVE_MAGIC = INT_ID('D', 'F', '3', 'S');
 // 40 - ARC-90: removed dead MP fields (playerTeamState_t CTF counters, ps.ping, clientInfo_t::score, gclient_t::lastCmdTime/accurateCount/inactivityTime/inactivityWarning).
 // 41 - ARC-87 + SAV-21: opaque PLTR transition chunk; typed inline strings and codec indexers replacing save_field_t/STRG/PointerTag.
 // 42 - ARC-83: _GAM chunk writes DF3_GameDesc()->id instead of Com_IsOutcast(); unified df3game library.
-static const uint32_t DF3_SAVE_FORMAT_VERSION = 42;
+// 43 - ARC-93: typed level state chunks (LSCN/LSSL/LSIN/LSDA) replacing flat CS_* configstrings (CSCN/CSIN/CSDA).
+static const uint32_t DF3_SAVE_FORMAT_VERSION = 43;
 
 // Returns true when the file in hand is one of ours and one we can read.  Says
 // why when it is not, ONCE, naming both numbers - a loader that refuses without
@@ -1034,7 +1036,7 @@ qboolean SG_WriteSavegame(const char *psPathlessBaseName, qboolean qbAutosave)
 
 	// Write out server data...
 	//
-	const char *psServerInfo = sv.configstrings[CS_SERVERINFO];
+	const char *psServerInfo = SV_GetLevelStateStr( df3StateSlot::ServerInfo );
 	const char *psMapName    = Info_ValueForKey( psServerInfo, "mapname" );
 //JLF
 	if ( !strcmp( "quick", psPathlessBaseName ) || !strcmp( "quik", psPathlessBaseName ) )
@@ -1088,7 +1090,7 @@ qboolean SG_WriteSavegame(const char *psPathlessBaseName, qboolean qbAutosave)
 			::sv.timeResidual);
 
 		CM_WritePortalState();
-		SG_WriteServerConfigStrings();
+		SG_WriteLevelState();
 	}
 	ge->WriteLevel(qbAutosave);	// always done now, but ent saver only does player if auto
 
@@ -1215,7 +1217,7 @@ qboolean SG_ReadSavegame(
 			::sv.timeResidual);
 
 		::CM_ReadPortalState();
-		::SG_ReadServerConfigStrings();
+		::SG_ReadLevelState();
 	}
 
 	// always done now, but ent reader only does player if auto

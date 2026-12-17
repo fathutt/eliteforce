@@ -45,52 +45,42 @@ SV_SetConfigstring
 
 ===============
 */
-void SV_SetConfigstring (int index, const char *val) {
-	if ( index < 0 || index >= MAX_CONFIGSTRINGS ) {
-		Com_Error (ERR_DROP, "SV_SetConfigstring: bad index %i\n", index);
+df3LevelState_t sv_levelState;
+
+void SV_SetLevelState( df3StateSlot slot, int index, const char *val ) {
+	const int cap = DF3_LevelStateCapacity( slot );
+	if ( !DF3_IsValidStateSlot( static_cast<int>( slot ) ) || index < 0 || index >= cap ) {
+		Com_Error( ERR_DROP, "SV_SetLevelState: bad slot %i index %i\n",
+			static_cast<int>( slot ), index );
 	}
 
 	if ( !val ) {
 		val = "";
 	}
 
-	// don't bother broadcasting an update if no change
-	if ( !strcmp( val, sv.configstrings[ index ] ) ) {
+	if ( !sv_levelState.Set( slot, index, val ) ) {
 		return;
 	}
 
-	// change the string in sv
-	Z_Free( sv.configstrings[index] );
-	sv.configstrings[index] = CopyString( val );
-
-	// send it to all the clients if we aren't
-	// spawning a new server
 	if ( sv.state == SS_GAME ) {
-		SV_SendServerCommand( NULL, "cs %i \"%s\"\n", index, val );
+		SV_SendServerCommand( NULL, "ls %i %i \"%s\"\n", static_cast<int>( slot ), index, val );
 	}
 }
 
-
-
-/*
-===============
-SV_GetConfigstring
-
-===============
-*/
-void SV_GetConfigstring( int index, char *buffer, int bufferSize ) {
+void SV_GetLevelState( df3StateSlot slot, int index, char *buffer, int bufferSize ) {
 	if ( bufferSize < 1 ) {
-		Com_Error( ERR_DROP, "SV_GetConfigstring: bufferSize == %i", bufferSize );
+		Com_Error( ERR_DROP, "SV_GetLevelState: bufferSize == %i", bufferSize );
 	}
-	if ( index < 0 || index >= MAX_CONFIGSTRINGS ) {
-		Com_Error (ERR_DROP, "SV_GetConfigstring: bad index %i\n", index);
+	const int cap = DF3_LevelStateCapacity( slot );
+	if ( !DF3_IsValidStateSlot( static_cast<int>( slot ) ) || index < 0 || index >= cap ) {
+		Com_Error( ERR_DROP, "SV_GetLevelState: bad slot %i index %i\n",
+			static_cast<int>( slot ), index );
 	}
-	if ( !sv.configstrings[index] ) {
-		buffer[0] = 0;
-		return;
-	}
+	Q_strncpyz( buffer, sv_levelState.Get( slot, index ).c_str(), bufferSize );
+}
 
-	Q_strncpyz( buffer, sv.configstrings[index], bufferSize );
+const char *SV_GetLevelStateStr( df3StateSlot slot, int index ) {
+	return sv_levelState.Get( slot, index ).c_str();
 }
 
 
@@ -231,14 +221,8 @@ void SV_SpawnServer( const char *server, ForceReload_e eForceReload, qboolean bA
 
 	Hunk_Clear();
 
-	// wipe the entire per-level structure
-	// Also moved up, trying to do all freeing before new allocs
-	for ( i = 0 ; i < MAX_CONFIGSTRINGS ; i++ ) {
-		if ( sv.configstrings[i] ) {
-			Z_Free( sv.configstrings[i] );
-			sv.configstrings[i] = NULL;
-		}
-	}
+	// wipe the per-level state
+	sv_levelState.Clear();
 
 	// Collect all the small allocations done by the cvar system
 	// This frees, then allocates. Make it the last thing before other
@@ -276,11 +260,7 @@ void SV_SpawnServer( const char *server, ForceReload_e eForceReload, qboolean bA
 
 
 	memset (&sv, 0, sizeof(sv));
-
-
-	for ( i = 0 ; i < MAX_CONFIGSTRINGS ; i++ ) {
-		sv.configstrings[i] = CopyString("");
-	}
+	sv_levelState.Clear();
 
 	sv.time = ( DF3_MsToUs( 1000 ) );
 	re.G2API_SetTime( sv.time, G2T_SV_TIME );
@@ -358,10 +338,10 @@ void SV_SpawnServer( const char *server, ForceReload_e eForceReload, qboolean bA
 
 
 	// save systeminfo and serverinfo strings
-	SV_SetConfigstring( CS_SYSTEMINFO, Cvar_InfoString( CVAR_SYSTEMINFO ) );
+	SV_SetLevelState( df3StateSlot::SystemInfo, 0, Cvar_InfoString( CVAR_SYSTEMINFO ) );
 	cvar_modifiedFlags &= ~CVAR_SYSTEMINFO;
 
-	SV_SetConfigstring( CS_SERVERINFO, Cvar_InfoString( CVAR_SERVERINFO ) );
+	SV_SetLevelState( df3StateSlot::ServerInfo, 0, Cvar_InfoString( CVAR_SERVERINFO ) );
 	cvar_modifiedFlags &= ~CVAR_SERVERINFO;
 
 	// any media configstring setting now should issue a warning
@@ -485,11 +465,7 @@ void SV_Shutdown( const char *finalmsg ) {
 
 	SV_ShutdownGameProgs(qfalse);
 
-	for ( i = 0 ; i < MAX_CONFIGSTRINGS ; i++ ) {
-		if ( sv.configstrings[i] ) {
-			Z_Free( sv.configstrings[i] );
-		}
-	}
+	sv_levelState.Clear();
 
 	// free current level
 	memset( &sv, 0, sizeof( sv ) );

@@ -719,7 +719,7 @@ void CG_EntityEvent( centity_t *cent, vec3_t position ) {
 		}
 		else
 		{
-			s = CG_ConfigString( CS_SOUNDS + es->eventParm );
+			s = CG_LevelState( df3StateSlot::Sounds, es->eventParm );
 			CG_TryPlayCustomSound(NULL, es->number, CHAN_AUTO, s, CS_BASIC );
 		}
 		break;
@@ -729,7 +729,7 @@ void CG_EntityEvent( centity_t *cent, vec3_t position ) {
 		if ( cgs.sound_precache[ es->eventParm ] ) {
 			cgi_S_StartSound (NULL, cg.snap->ps.clientNum, CHAN_AUTO, cgs.sound_precache[ es->eventParm ] );
 		} else {
-			s = CG_ConfigString( CS_SOUNDS + es->eventParm );
+			s = CG_LevelState( df3StateSlot::Sounds, es->eventParm );
 			CG_TryPlayCustomSound( NULL, cg.snap->ps.clientNum, CHAN_AUTO, s, CS_BASIC );
 		}
 		break;
@@ -795,7 +795,7 @@ void CG_EntityEvent( centity_t *cent, vec3_t position ) {
 		{
 			const bool portalEnt = !!es->isPortalEnt; //the fxrunner spawning this effect is within a skyportal, so only render this effect within that portal.
 
-			s = CG_ConfigString( CS_EFFECTS + es->eventParm );
+			s = CG_LevelState( df3StateSlot::Effects, es->eventParm );
 	// Ghoul2 Insert Start
 			if (es->boltInfo != 0)
 			{
@@ -826,7 +826,7 @@ void CG_EntityEvent( centity_t *cent, vec3_t position ) {
 		// play an effect bolted onto a muzzle
 	case EV_PLAY_MUZZLE_EFFECT:
 		DEBUGNAME("EV_PLAY_MUZZLE_EFFECT");
-		s = CG_ConfigString( CS_EFFECTS + es->eventParm );
+		s = CG_LevelState( df3StateSlot::Effects, es->eventParm );
 
 		theFxScheduler.PlayEffect( s, es->otherEntityNum );
 		break;
@@ -841,7 +841,7 @@ void CG_EntityEvent( centity_t *cent, vec3_t position ) {
 				portalEnt = true;
 			}
 
-			s = CG_ConfigString( CS_EFFECTS + es->eventParm );
+			s = CG_LevelState( df3StateSlot::Effects, es->eventParm );
 			if ( es->boltInfo != 0 )
 			{
 				theFxScheduler.StopEffect( s, es->boltInfo, portalEnt );
@@ -853,13 +853,13 @@ void CG_EntityEvent( centity_t *cent, vec3_t position ) {
 		DEBUGNAME("EV_TARGET_BEAM_DRAW");
 		if ( cent->gent )
 		{
-			s = CG_ConfigString( CS_EFFECTS + es->eventParm );
+			s = CG_LevelState( df3StateSlot::Effects, es->eventParm );
 
 			if ( s && s[0] )
 			{
 				if ( cent->gent->delay )
 				{
-					s2 = CG_ConfigString( CS_EFFECTS + static_cast<int>( cent->gent->delay ) );
+					s2 = CG_LevelState( df3StateSlot::Effects, static_cast<int>( cent->gent->delay ) );
 				}
 				else
 				{
