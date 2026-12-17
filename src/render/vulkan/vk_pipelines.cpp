@@ -453,6 +453,7 @@ static void vk_push_vertex_input_binding_attribute( const Vk_Pipeline_Def *def )
             break;
 
         case TYPE_SKY_FULLSCREEN:
+        case TYPE_SKY_HORIZON:
             // Fullscreen triangle generated from gl_VertexIndex: no vertex buffers.
             break;
 
@@ -1042,6 +1043,11 @@ VkPipeline vk_create_pipeline( const Vk_Pipeline_Def *def, renderPass_t renderPa
             fs_module = &vk.shaders.skycube_fs;
             break;
 
+        case TYPE_SKY_HORIZON:
+            vs_module = &vk.shaders.skyfullscreen_vs;
+            fs_module = &vk.shaders.skyhorizon_fs;
+            break;
+
         case TYPE_SINGLE_TEXTURE:
             if ( light == 1 ) light = 0;
             if ( def->vbo_instanced ) {
@@ -1119,6 +1125,7 @@ VkPipeline vk_create_pipeline( const Vk_Pipeline_Def *def, renderPass_t renderPa
             case TYPE_SINGLE_TEXTURE_MSDF:
             case TYPE_SKYCUBE:
             case TYPE_SKY_FULLSCREEN:
+            case TYPE_SKY_HORIZON:
             case TYPE_COLOR_WHITE:
             case TYPE_COLOR_GREEN:
             case TYPE_COLOR_RED:

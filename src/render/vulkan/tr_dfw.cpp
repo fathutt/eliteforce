@@ -13,6 +13,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #include "tr_dfw_vbo_pack.h"
 #include "tr_dfo.h"
 #include "tr_dfl_decode.h"
+#include "tr_sky_horizon.h"
 #include "asset/dfl.h"
 #include "asset/dfw.h"
 #include "asset/ktx2.h"
@@ -272,6 +273,7 @@ struct dfwRenderData_s
 	bool hasSky = false;
 	dfw::SkyData sky;
 	image_t *skyCube = nullptr;
+	std::vector<dfwHorizonRing_t> horizonRings;
 	std::vector<dfw::IblProbe> probes;
 
 	// Heap-owned LightGrid arrays so repeated .dfl hot reloads never leak hunk memory.
@@ -681,6 +683,48 @@ qboolean R_TryLoadDfwWorldMap( const char *name, world_t &worldData, int index )
 			VectorScale( dfwData->sky.sunDir, 1.0f / sLen, tr.sunDirection );
 			// tr_backend.cpp scales tr.sunLight by (1/255) when uploading uniform.sunColor.
 			VectorScale( dfwData->sky.sunColor, 255.0f, tr.sunLight );
+		}
+
+		// SKY-10: resolve 2.5D cylindrical distant horizon rings once at map load
+		// and sort back-to-front by radius descending.
+		if ( !dfwData->sky.horizonLayers.empty() )
+		{
+			std::vector<df3::sky_horizon::RingSortKey> order;
+			order.reserve( dfwData->sky.horizonLayers.size() );
+			for ( uint32_t hi = 0; hi < dfwData->sky.horizonLayers.size(); ++hi )
+			{
+				const auto &hl = dfwData->sky.horizonLayers[hi];
+				if ( hl.texture.empty() || hl.radius <= 0.0f )
+					continue;
+				order.push_back( { hl.radius, hi } );
+			}
+			df3::sky_horizon::SortRingsBackToFront( order );
+
+			dfwData->horizonRings.reserve( order.size() );
+			for ( const auto &key : order )
+			{
+				const auto &hl = dfwData->sky.horizonLayers[key.sourceIndex];
+				image_t *tex = R_FindImageFile( hl.texture.c_str(), IMGFLAG_MIPMAP, 0 );
+				if ( tex == nullptr )
+				{
+					CL_RefPrintf( PRINT_WARNING, "SKY-10: horizon layer texture '%s' not found\n",
+								  hl.texture.c_str() );
+					continue;
+				}
+				image_t *emissive = nullptr;
+				if ( !hl.emissive.empty() )
+				{
+					emissive = R_FindImageFile( hl.emissive.c_str(), IMGFLAG_MIPMAP, 0 );
+				}
+				dfwHorizonRing_t ring{};
+				ring.texture = tex;
+				ring.emissive = emissive;
+				ring.radius = hl.radius;
+				ring.heightOffset = hl.heightOffset;
+				ring.parallaxFactor = hl.parallaxFactor;
+				ring.fogDensityScale = hl.fogDensityScale;
+				dfwData->horizonRings.push_back( ring );
+			}
 		}
 	}
 
@@ -1774,6 +1818,17 @@ qboolean R_DfwGetSkyParams( const world_t *world,
 	if ( outCloudHeight )
 		*outCloudHeight = s.cloudHeight;
 	return qtrue;
+}
+
+uint32_t R_DfwGetHorizonRings( const world_t *world, const dfwHorizonRing_t **outRings )
+{
+	if ( outRings )
+		*outRings = nullptr;
+	if ( !world || !world->dfw || !world->dfw->hasSky || world->dfw->horizonRings.empty() )
+		return 0;
+	if ( outRings )
+		*outRings = world->dfw->horizonRings.data();
+	return static_cast<uint32_t>( world->dfw->horizonRings.size() );
 }
 
 void R_FogCommand_f( void )

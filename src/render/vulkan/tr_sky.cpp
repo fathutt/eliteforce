@@ -25,6 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "tr_local.h"
 #include "tr_dfw.h"
 #include "tr_sky_projection.h"
+#include "tr_sky_horizon.h"
 #include "asset/dfl.h"
 
 #define CLOUD_SUBDIVISIONS		8
@@ -169,6 +170,154 @@ static uint32_t R_SkyFullscreenPipeline( void )
 	sky_fullscreen_pipeline_built = qtrue;
 
 	return sky_fullscreen_pipeline;
+}
+
+static uint32_t	sky_horizon_pipeline;
+static qboolean	sky_horizon_pipeline_built;
+
+// SKY-10: fullscreen single-triangle pipeline for 2.5D cylindrical distant
+// horizon rings, composited premultiplied-alpha over the sky cubemap at
+// DEPTH_RANGE_ONE (zero zFar inflation).
+static uint32_t R_SkyHorizonPipeline( void )
+{
+	Vk_Pipeline_Def def;
+
+	Com_Memset( &def, 0, sizeof( def ) );
+	def.shader_type = TYPE_SKY_HORIZON;
+	def.face_culling = CT_TWO_SIDED;
+	def.state_bits = GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA;
+
+	if ( sky_horizon_pipeline_built ) {
+		Vk_Pipeline_Def current;
+
+		vk_get_pipeline_def( sky_horizon_pipeline, &current );
+
+		if ( memcmp( &current, &def, sizeof( def ) ) == 0 ) {
+			return sky_horizon_pipeline;
+		}
+	}
+
+	sky_horizon_pipeline = vk_find_pipeline_ext( 0, &def, qtrue );
+	sky_horizon_pipeline_built = qtrue;
+
+	return sky_horizon_pipeline;
+}
+
+static void DrawSkyHorizonRings( void )
+{
+	const dfwHorizonRing_t *rings = NULL;
+	const uint32_t ringCount = R_DfwGetHorizonRings( tr.world, &rings );
+	if ( ringCount == 0 || rings == NULL ) {
+		return;
+	}
+
+	vec3_t dfwSunDir = { 0.0f, 0.0f, 0.0f };
+	vec3_t dfwSunCol = { 0.0f, 0.0f, 0.0f };
+	vec3_t dfwZenith = { 0.0f, 0.0f, 0.0f };
+	vec3_t dfwHorizon = { 0.45f, 0.58f, 0.72f };
+	float dfwCloudHeight = 512.0f;
+	const qboolean hasDfwSky = R_DfwGetSkyParams(
+		tr.world, dfwSunDir, dfwSunCol, dfwZenith, dfwHorizon, &dfwCloudHeight );
+
+	vec3_t sunDir = { 0.40f, 0.75f, 0.53f };
+	vec3_t sunCol = { 1.0f, 0.96f, 0.90f };
+	qboolean hasSun = qfalse;
+	if ( hasDfwSky && VectorLength( dfwSunDir ) > 0.2f &&
+		 ( dfwSunCol[0] > 0.0f || dfwSunCol[1] > 0.0f || dfwSunCol[2] > 0.0f ) ) {
+		VectorCopy( dfwSunDir, sunDir );
+		VectorNormalize( sunDir );
+		VectorCopy( dfwSunCol, sunCol );
+		hasSun = qtrue;
+	} else if ( VectorLength( tr.sunDirection ) > 0.5f &&
+				( tr.sunLight[0] > 0.0f || tr.sunLight[1] > 0.0f || tr.sunLight[2] > 0.0f ) ) {
+		VectorCopy( tr.sunDirection, sunDir );
+		VectorNormalize( sunDir );
+		VectorScale( tr.sunLight, 1.0f / 255.0f, sunCol );
+		hasSun = qtrue;
+	} else {
+		VectorNormalize( sunDir );
+	}
+
+	const float maxCol = MAX( sunCol[0], MAX( sunCol[1], sunCol[2] ) );
+	if ( maxCol > 1e-4f ) {
+		sunCol[0] /= maxCol;
+		sunCol[1] /= maxCol;
+		sunCol[2] /= maxCol;
+	}
+
+	float rayMvp[16];
+	{
+		float proj[16];
+		Com_Memcpy( proj, backEnd.viewParms.projectionMatrix, sizeof( proj ) );
+		proj[5] = -proj[5];
+		SkyBuildFullscreenRayMatrix(
+			backEnd.viewParms.world.modelViewMatrix,
+			proj,
+			rayMvp );
+	}
+
+	const uint32_t pipeline = R_SkyHorizonPipeline();
+	const Vk_Depth_Range depthRange = r_showsky->integer ? DEPTH_RANGE_ZERO : DEPTH_RANGE_ONE;
+
+	// Rings are pre-sorted back-to-front by radius descending at map load.
+	for ( uint32_t i = 0; i < ringCount; ++i ) {
+		const dfwHorizonRing_t &ring = rings[i];
+		if ( ring.texture == NULL || ring.radius <= 0.0f ) {
+			continue;
+		}
+
+		vk_select_texture( 0 );
+		vk_bind( ring.texture );
+		vk_select_texture( 1 );
+		vk_bind( ring.emissive != NULL ? ring.emissive : tr.blackImage );
+		vk_select_texture( 0 );
+
+		vkUniformGlobal_t hGlobal;
+		Com_Memset( &hGlobal, 0, sizeof( hGlobal ) );
+		VectorCopy( sunDir, hGlobal.skySunDir );
+		VectorCopy( sunCol, hGlobal.skySunColor );
+
+		float scaledOrg[3] = {};
+		df3::sky_horizon::ComputeScaledOrigin(
+			backEnd.viewParms.ori.origin,
+			ring.parallaxFactor,
+			ring.radius,
+			scaledOrg );
+		const float bandHeight = df3::sky_horizon::ComputeBandHeight(
+			ring.radius, ring.texture->width, ring.texture->height );
+
+		hGlobal.skyHorizonOrigin[0] = scaledOrg[0];
+		hGlobal.skyHorizonOrigin[1] = scaledOrg[1];
+		hGlobal.skyHorizonOrigin[2] = scaledOrg[2];
+		hGlobal.skyHorizonOrigin[3] = ring.radius;
+
+		hGlobal.skyHorizonParams[0] = ring.heightOffset;
+		hGlobal.skyHorizonParams[1] = bandHeight;
+		hGlobal.skyHorizonParams[2] = ring.fogDensityScale;
+		hGlobal.skyHorizonParams[3] = ( ring.emissive != NULL ) ? 1.0f : 0.0f;
+
+		hGlobal.skyHorizonFog[0] = dfwHorizon[0];
+		hGlobal.skyHorizonFog[1] = dfwHorizon[1];
+		hGlobal.skyHorizonFog[2] = dfwHorizon[2];
+		hGlobal.skyHorizonFog[3] = hasSun ? 1.0f : 0.0f;
+
+		vk_push_uniform_global( &hGlobal );
+
+		DrawItem item = {};
+		item.pipeline = pipeline;
+		item.pipeline_layout = vk.pipeline_layout;
+		item.depthRange = depthRange;
+		item.polygonOffset = qfalse;
+		item.identifier = 7;
+		item.indexed = qfalse;
+		item.draw.params.arrays.num_vertexes = 3;
+		item.reset_uniform = qtrue;
+
+		RB_AddDrawItemUniformBinding( item, backEnd.currentEntity );
+		Com_Memcpy( item.mvp, rayMvp, sizeof( item.mvp ) );
+		RB_AddDrawItem( backEndData->currentPass, item );
+		backEnd.skyDrawCount++;
+	}
 }
 
 /*
@@ -933,6 +1082,7 @@ void RB_StageIteratorSky( void )
 		}
 		if ( skyCube != NULL && !backEnd.skyRenderedThisView ) {
 			DrawSkyFullscreen( skyCube );
+			DrawSkyHorizonRings();
 		}
 	}
 

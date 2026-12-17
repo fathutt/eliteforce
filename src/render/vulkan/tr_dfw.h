@@ -45,6 +45,19 @@ qboolean R_DfwGetSkyParams( const world_t *world,
 							vec3_t outHorizonColor,
 							float *outCloudHeight );
 
+// SKY-10: pre-resolved, back-to-front sorted 2.5D distant horizon ring layers
+// loaded once from dfw::SkyData::horizonLayers at map load.
+typedef struct dfwHorizonRing_s {
+	image_t		*texture;
+	image_t		*emissive;
+	float		radius;
+	float		heightOffset;
+	float		parallaxFactor;
+	float		fogDensityScale;
+} dfwHorizonRing_t;
+
+uint32_t R_DfwGetHorizonRings( const world_t *world, const dfwHorizonRing_t **outRings );
+
 // VOL-28: live look-dev console command `fog [off | <r> <g> <b> <depth> [planeZ]]`.
 void R_FogCommand_f( void );
 

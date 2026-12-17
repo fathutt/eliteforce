@@ -488,6 +488,13 @@ STRUCT (
 		VEC4				( skySunDir )
 		VEC4				( skySunColor )
 		VEC4				( skyCloudParams )
+		// 2.5D cylindrical distant horizon rings in skyhorizon.frag (SKY-10):
+		// skyHorizonOrigin: xyz scaled camera origin (|xy| < radius), w cylinder radius.
+		// skyHorizonParams: x heightOffset, y bandHeight, z fogDensityScale, w hasEmissive.
+		// skyHorizonFog:    rgb linear aerial-perspective horizon tint, w Mie rim strength.
+		VEC4				( skyHorizonOrigin )
+		VEC4				( skyHorizonParams )
+		VEC4				( skyHorizonFog )
     , vkUniformGlobal_t )
 
     #undef TCMOD_T

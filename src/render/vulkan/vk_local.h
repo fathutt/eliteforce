@@ -561,6 +561,10 @@ typedef enum {
 	// direction reconstructed from push-constant basis in skyfullscreen.vert).
 	TYPE_SKY_FULLSCREEN,
 
+	// SKY-10: full-screen analytic 2.5D distant horizon cylinder pass (uses
+	// skyfullscreen.vert + skyhorizon.frag, alpha-blended behind world geometry).
+	TYPE_SKY_HORIZON,
+
 	TYPE_GENERIC_BEGIN,
 	TYPE_SINGLE_TEXTURE = TYPE_GENERIC_BEGIN,
 
@@ -1539,6 +1543,7 @@ typedef struct {
 	VkShaderModule		skycube_vs;
 	VkShaderModule		skycube_fs;
 	VkShaderModule		skyfullscreen_vs;
+	VkShaderModule		skyhorizon_fs;
 
 		VkShaderModule bloom_fs;
 		VkShaderModule bloom_down_fs;
