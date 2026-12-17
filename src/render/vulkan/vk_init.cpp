@@ -1070,29 +1070,57 @@ the same hardware; the difference is one enumerant. Both are asked for here,
 because a device may support one and not the other, and a compressed image now
 picks between them on the same grounds an uncompressed one does.
 */
+static qboolean vk_format_can_sample( VkFormat fmt )
+{
+	VkFormatProperties formatProps;
+	vkGetPhysicalDeviceFormatProperties( vk.physical_device, fmt, &formatProps );
+	return ( ( formatProps.optimalTilingFeatures & VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT ) != 0 )
+		? qtrue : qfalse;
+}
+
+qboolean vk_ktx2_format_supported( uint32_t vkFormat )
+{
+	if ( vk.device == VK_NULL_HANDLE ) {
+		return qtrue;
+	}
+	switch ( (VkFormat)vkFormat ) {
+	case VK_FORMAT_R8G8B8A8_UNORM:
+	case VK_FORMAT_R8G8B8A8_SRGB:
+	case VK_FORMAT_R16G16B16A16_SFLOAT:
+		return qtrue;
+	case VK_FORMAT_BC4_UNORM_BLOCK:
+	case VK_FORMAT_BC4_SNORM_BLOCK:
+		return vk.bc4_supported;
+	case VK_FORMAT_BC5_UNORM_BLOCK:
+	case VK_FORMAT_BC5_SNORM_BLOCK:
+		return vk.bc5_supported;
+	case VK_FORMAT_BC6H_UFLOAT_BLOCK:
+	case VK_FORMAT_BC6H_SFLOAT_BLOCK:
+		return vk.bc6h_supported;
+	case VK_FORMAT_BC7_UNORM_BLOCK:
+	case VK_FORMAT_BC7_SRGB_BLOCK:
+		return vk.bc7_supported;
+	default:
+		return qfalse;
+	}
+}
+
 static void vk_initTextureCompression( void )
 {
-	VkFormatProperties	formatProps;
+	vk.bc4_supported  = ( vk_format_can_sample( VK_FORMAT_BC4_UNORM_BLOCK ) &&
+	                      vk_format_can_sample( VK_FORMAT_BC4_SNORM_BLOCK ) ) ? qtrue : qfalse;
+	vk.bc5_supported  = ( vk_format_can_sample( VK_FORMAT_BC5_UNORM_BLOCK ) &&
+	                      vk_format_can_sample( VK_FORMAT_BC5_SNORM_BLOCK ) ) ? qtrue : qfalse;
+	vk.bc6h_supported = ( vk_format_can_sample( VK_FORMAT_BC6H_UFLOAT_BLOCK ) &&
+	                      vk_format_can_sample( VK_FORMAT_BC6H_SFLOAT_BLOCK ) ) ? qtrue : qfalse;
+	vk.bc7_supported  = ( vk_format_can_sample( VK_FORMAT_BC7_UNORM_BLOCK ) &&
+	                      vk_format_can_sample( VK_FORMAT_BC7_SRGB_BLOCK ) ) ? qtrue : qfalse;
 
-	if ( !r_ext_compressed_textures->integer ) {
-		return;
-	}
-
-	vkGetPhysicalDeviceFormatProperties( vk.physical_device, VK_FORMAT_BC3_UNORM_BLOCK, &formatProps );
-	if ( formatProps.linearTilingFeatures && formatProps.optimalTilingFeatures )
-	{
-		vk.compressed_format = VK_FORMAT_BC3_UNORM_BLOCK; //GL_COMPRESSED_RGBA_S3TC_DXT5_EXT
-	}
-
-	vkGetPhysicalDeviceFormatProperties( vk.physical_device, VK_FORMAT_BC3_SRGB_BLOCK, &formatProps );
-	if ( formatProps.linearTilingFeatures && formatProps.optimalTilingFeatures )
-	{
-		vk.compressed_format_srgb = VK_FORMAT_BC3_SRGB_BLOCK;
-	}
-
-	CL_RefPrintf( PRINT_ALL, "...texture compression: %s, %s\n",
-		vk.compressed_format ? "BC3" : "unavailable",
-		vk.compressed_format_srgb ? "BC3 sRGB" : "no sRGB blocks" );
+	CL_RefPrintf( PRINT_ALL, "...KTX2 BCn support: BC4=%s BC5=%s BC6H=%s BC7=%s\n",
+		vk.bc4_supported ? "yes" : "no",
+		vk.bc5_supported ? "yes" : "no",
+		vk.bc6h_supported ? "yes" : "no",
+		vk.bc7_supported ? "yes" : "no" );
 }
 
 // Named here because both halves of this file use it and it is defined with the

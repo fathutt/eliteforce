@@ -62,8 +62,7 @@ static void R_LocalFree(void* ptr)
 #define STBI_ONLY_HDR
 #include <utils/stb_image.h>
 
-#define STB_DXT_IMPLEMENTATION
-#include "utils/stb_dxt.h"
+#include "asset/ktx2.h"
 
 #define	DEFAULT_SIZE	16
 #define FILE_HASH_SIZE	1024
@@ -115,7 +114,6 @@ typedef struct imageScratch_s {
 	imageScratchBuffer_t upload;
 	imageScratchBuffer_t resample;
 	imageScratchBuffer_t mip;
-	imageScratchBuffer_t compress;
 	imageScratchBuffer_t convert;
 	imageScratchBuffer_t resampleRows;
 } imageScratch_t;
@@ -180,7 +178,6 @@ void R_DestroyImageScratch( void )
 	R_FreeScratch( &s_imageScratch.upload );
 	R_FreeScratch( &s_imageScratch.resample );
 	R_FreeScratch( &s_imageScratch.mip );
-	R_FreeScratch( &s_imageScratch.compress );
 	R_FreeScratch( &s_imageScratch.convert );
 	R_FreeScratch( &s_imageScratch.resampleRows );
 
@@ -1038,17 +1035,13 @@ static int R_CalcUploadSize(
 	int width,
 	int height,
 	qboolean mipmap,
-	qboolean compressed,
 	int bytesPerPixel)
 {
 	int total = 0;
 
 	while (1)
 	{
-		if (compressed)
-			total += rygCompressedSize(width, height);
-		else
-			total += width * height * bytesPerPixel;
+		total += width * height * bytesPerPixel;
 
 		if (!mipmap || (width == 1 && height == 1))
 			break;
@@ -1093,10 +1086,9 @@ static int64_t	tr_upNs;
 static int64_t	tr_upResampleNs;
 static int64_t	tr_upColorShiftNs;
 static int64_t	tr_upMipNs;
-static int64_t	tr_upCompressNs;
 static int64_t	tr_upCopyNs;
 static int		tr_upCalls;
-static int		tr_upCompressed;
+static int		tr_upKtx2;
 static int		tr_upLevels;
 
 // Does the plan's closed-form level count match the loop that writes the
@@ -1125,17 +1117,15 @@ void R_ImageUploadCostReport( void )
 	}
 
 	CL_RefPrintf( PRINT_ALL, "image prepare: %i picture(s), %i ms, %i mip level(s), "
-		"%i compressed\n",
-		tr_upCalls, (int)( tr_upNs / 1000000 ), tr_upLevels, tr_upCompressed );
+		"%i ktx2 direct\n",
+		tr_upCalls, (int)( tr_upNs / 1000000 ), tr_upLevels, tr_upKtx2 );
 
 	R_UploadCostLine( "resample", tr_upResampleNs );
 	R_UploadCostLine( "colorshift", tr_upColorShiftNs );
 	R_UploadCostLine( "mipmap", tr_upMipNs );
 
 	// The "lightscale" line stood here and is gone with the pass it timed -
-	// MAT-01. JOB-04 measured it at ninety-seven milliseconds of a t1_sour
-	// load while doing nothing at all; it is now not done rather than skipped.
-	R_UploadCostLine( "compress", tr_upCompressNs );
+	// MAT-01. Runtime BC3 compression (stb_dxt.h) is gone with AST-35.
 	R_UploadCostLine( "copy out", tr_upCopyNs );
 
 	// AND WHETHER THE PLAN AGREED WITH THE UPLOAD - LOAD-01. "wrong" has to be
@@ -1154,10 +1144,9 @@ void R_ImageUploadCostReport( void )
 	tr_upResampleNs = 0;
 	tr_upColorShiftNs = 0;
 	tr_upMipNs = 0;
-	tr_upCompressNs = 0;
 	tr_upCopyNs = 0;
 	tr_upCalls = 0;
-	tr_upCompressed = 0;
+	tr_upKtx2 = 0;
 	tr_upLevels = 0;
 }
 
@@ -1257,107 +1246,20 @@ qboolean R_ImagePlanUpload( const image_t *image, const byte *pic,
 	plan->scaledHeight = scaled_height;
 
 	if ( r_texturebits->integer > 16 || r_texturebits->integer == 0 || ( image->flags & IMGFLAG_LIGHTMAP ) ) {
-		/*
-		TWO QUESTIONS, AND THEY USED TO BE ONE.
-
-		"Is this colour art or linear data" and "may it be compressed" are
-		independent, and tangling them is what let compression skip the sRGB
-		decision entirely: an image that took the compressed branch got
-		BC3_UNORM whatever it held, so turning r_ext_compressed_textures on
-		handed sRGB bytes to the shader as linear light on every texture it
-		touched. That is the exact defect claude/Light-And-Colour.md is about,
-		reintroduced by a cvar.
-
-		So the first question is answered first, and it chooses between the two
-		block formats as well as between the two plain ones.
-
-		Two images may never be compressed whatever the flags say, and both are
-		invariants rather than preferences:
-
-		  an HDR lightmap    is eight bytes a pixel and rygCompress reads four.
-		                     IMGFLAG_NO_COMPRESSION is on it already; this is
-		                     the belt, because the cost of the brace failing is
-		                     a picture built out of half of each pixel.
-		  a storage image    is written by a compute pass, and Vulkan has no
-		                     storage on a block format at all - the same reason
-		                     it may not be sRGB, one line down.
-		*/
 		const qboolean	isLightmapFormat =
 			( image->internalFormat > 0 && ( image->flags & IMGFLAG_LIGHTMAP ) ) ? qtrue : qfalse;
 		const qboolean	isLinear =
 			( image->flags & ( IMGFLAG_LINEAR | IMGFLAG_LIGHTMAP | IMGFLAG_STORAGE ) ) ? qtrue : qfalse;
-		const VkFormat	blockFormat = ( isLightmapFormat || isLinear )
-			? vk.compressed_format : vk.compressed_format_srgb;
-		// AND NOTHING WITHOUT MIP LEVELS, which is a rule about where the
-		// trade goes the wrong way rather than a list of call sites.
-		//
-		// A texture is registered without mipmaps because it is drawn at or
-		// near one to one - the interface, the head-up display, the crosshair,
-		// the distance-field font atlas. That is exactly where a four-by-four
-		// block is most visible, because there is no minification to hide it
-		// in; and it is also where there is least to save, because a picture
-		// with no mip chain is two thirds smaller to begin with and these are
-		// small pictures.
-		//
-		// The font atlas is the case that made this a rule. It is registered as
-		// an ordinary no-mip shader, and noTC is only ever set by that keyword
-		// in a .shader file - so nothing excluded it. An MSDF atlas is a
-		// distance field whose three channels are deliberately UNCORRELATED,
-		// which is what makes a corner a corner; BC3 gives four colours per
-		// block along one line in RGB, so compressing it destroys precisely the
-		// property the format exists for. Wobbly edges, rounded corners, worst
-		// at the large sizes MSDF was adopted for.
-		const qboolean	mayCompress =
-			( blockFormat != VK_FORMAT_UNDEFINED
-			&& !( image->flags & IMGFLAG_NO_COMPRESSION )
-			&& ( image->flags & IMGFLAG_MIPMAP )
-			&& !isLightmapFormat
-			&& !( image->flags & IMGFLAG_STORAGE ) ) ? qtrue : qfalse;
 
-		if ( mayCompress ) {
-			plan->format = blockFormat;
-			plan->compressed = qtrue;
-		}
-		else {
-			if ( isLightmapFormat )
-				// Already chosen by whoever loaded the lightmap, and it is the
-				// one thing here that is not derived: an HDR lightmap is half
-				// float and nothing about the flags says so.
-				plan->format = image->internalFormat;
-			else if ( isLinear )
-				// IMGFLAG_STORAGE IS IN THIS LIST AS AN INVARIANT, not as a
-				// statement about what the image holds.
-				//
-				// Vulkan does not allow VK_IMAGE_USAGE_STORAGE_BIT on an sRGB
-				// format: the encode is a property of the sampler and of the
-				// blend, and a compute shader writing raw texels has neither.
-				// An image asked for as both comes back with no view at all,
-				// and the caller then uses that view.
-				//
-				// Found as a segmentation fault in the generated-normal-map
-				// lane, three frames after two validation errors saying exactly
-				// this. Its image is written by a compute pass and is a normal
-				// map, so it wants to be linear on both counts - and it is
-				// tagged that way at its own call site now. This line is the
-				// belt: any future caller that asks for a storage image gets a
-				// format it can actually store into, whatever else it forgot.
-				plan->format = VK_FORMAT_R8G8B8A8_UNORM;
-			else
-				// COLOUR ART, DECODED BY THE HARDWARE.
-				//
-				// Every colour texture in this renderer used to be uploaded as
-				// UNORM, which means its sRGB-encoded bytes were handed to the
-				// shader as though they were linear light. The lighting maths
-				// then added and multiplied numbers that were not quantities of
-				// light, in a space where half the light does not look half as
-				// bright - which is "flat" before a lightmap is even involved.
-				//
-				// _SRGB costs nothing: the decode is in the texture unit, on
-				// every fetch, in hardware. What it costs is a look: the art was
-				// drawn for a renderer that did not decode, so every map changes.
-				// See claude/Light-And-Colour.md.
-				plan->format = VK_FORMAT_R8G8B8A8_SRGB;
-		}
+		// AST-35: Runtime BC3 compression (stb_dxt.h) removed. Uncompressed
+		// images upload as RGBA8/SRGB/lightmap; BCn-compressed textures arrive
+		// pre-compressed from .ktx2 via R_CreateImageFromKtx2.
+		if ( isLightmapFormat )
+			plan->format = image->internalFormat;
+		else if ( isLinear )
+			plan->format = VK_FORMAT_R8G8B8A8_UNORM;
+		else
+			plan->format = VK_FORMAT_R8G8B8A8_SRGB;
 	}
 	else {
 		// THE ONE ANSWER THAT IS IN THE PIXELS. See the note above.
@@ -1435,7 +1337,6 @@ void vk_generate_image_upload_data(image_t* image, byte* data, Image_Upload_Data
 	qboolean mipmap = (image->flags & IMGFLAG_MIPMAP) ? qtrue : qfalse;
 
 	byte* resampled_buffer = NULL;
-	byte* compressed_buffer = NULL;
 	byte* mip_buffer = NULL;
 
 	int scaled_width, scaled_height;
@@ -1445,7 +1346,6 @@ void vk_generate_image_upload_data(image_t* image, byte* data, Image_Upload_Data
 	int mip_level_size;
 	int miplevel;
 
-	qboolean compressed;
 	int	srcBytesPerPixel;
 	int	bytesPerPixel;
 	int	scratchBytesPerPixel;
@@ -1457,7 +1357,6 @@ void vk_generate_image_upload_data(image_t* image, byte* data, Image_Upload_Data
 
 	scaled_width = plan.scaledWidth;
 	scaled_height = plan.scaledHeight;
-	compressed = plan.compressed;
 	srcBytesPerPixel = plan.srcBytesPerPixel;
 	bytesPerPixel = plan.bytesPerPixel;
 	scratchBytesPerPixel = plan.scratchBytesPerPixel;
@@ -1471,7 +1370,6 @@ void vk_generate_image_upload_data(image_t* image, byte* data, Image_Upload_Data
 		scaled_width,
 		scaled_height,
 		mipmap,
-		compressed,
 		bytesPerPixel);
 
 	upload_data->buffer = R_ImageScratchAlloc(
@@ -1577,28 +1475,7 @@ void vk_generate_image_upload_data(image_t* image, byte* data, Image_Upload_Data
 			height = 1;
 	}
 
-	if (compressed) {
-		mip_level_size = rygCompressedSize(scaled_width, scaled_height);
-
-		compressed_buffer = R_ImageScratchAlloc(
-			&s_imageScratch.compress,
-			mip_level_size
-		);
-
-		{
-			DF3_UP_BEGIN( t );
-			rygCompress(compressed_buffer, mip_buffer, scaled_width, scaled_height);
-			DF3_UP_END( t, tr_upCompressNs );
-		}
-
-		{
-			DF3_UP_BEGIN( t );
-			Com_Memcpy(&upload_data->buffer[write_offset], compressed_buffer, mip_level_size);
-			DF3_UP_END( t, tr_upCopyNs );
-		}
-		tr_upCompressed++;
-	}
-	else {
+	{
 		mip_level_size = scaled_width * scaled_height * bytesPerPixel;
 
 		DF3_UP_BEGIN( t );
@@ -1633,20 +1510,7 @@ void vk_generate_image_upload_data(image_t* image, byte* data, Image_Upload_Data
 				R_BlendOverTexture(mip_buffer, scaled_width * scaled_height, miplevel);
 			}
 
-			if (compressed) {
-				mip_level_size = rygCompressedSize(scaled_width, scaled_height);
-
-				{
-					DF3_UP_BEGIN( t );
-					rygCompress(compressed_buffer, mip_buffer, scaled_width, scaled_height);
-					DF3_UP_END( t, tr_upCompressNs );
-				}
-
-				DF3_UP_BEGIN( t );
-				Com_Memcpy(&upload_data->buffer[write_offset], compressed_buffer, mip_level_size);
-				DF3_UP_END( t, tr_upCopyNs );
-			}
-			else {
+			{
 				mip_level_size = scaled_width * scaled_height * bytesPerPixel;
 
 				DF3_UP_BEGIN( t );
@@ -2109,10 +1973,18 @@ void vk_upload_image_data( image_t *image, int x, int y, int width,
 		regions[num_regions] = region;
 		num_regions++;
 
-		if ( compressed )
-			mip_level_size = rygCompressedSize(width, height);
-		else
+		if ( compressed ) {
+			size_t sliceBytes = df3::ktx2::ComputeSliceBytes(
+				(uint32_t)image->internalFormat, (uint32_t)width, (uint32_t)height );
+			if ( sliceBytes == 0 ) {
+				// Fallback for legacy 16-byte block formats (e.g. BC3).
+				sliceBytes = (size_t)( ( width + 3 ) / 4 ) * (size_t)( ( height + 3 ) / 4 ) * 16u;
+			}
+			mip_level_size = (int)sliceBytes;
+		}
+		else {
 			mip_level_size = width * height * depth * n;
+		}
 
 		buffer_size += mip_level_size;
 
@@ -2675,10 +2547,17 @@ int R_ImageEstimatedBytes( const image_t *image )
 	bytes = (int)image->uploadHeight * (int)image->uploadWidth;
 
 	if ( vk_format_is_block( image->internalFormat ) ) {
-		// One byte a texel already, in either block format. This is not
-		// cosmetic: R_ImageEstimatedBytes is what the keep budget spends
-		// against - LOAD-07 - so a compressed picture counted at four bytes a
-		// texel would have images dropped between maps that fit perfectly well.
+		// BC4 is 4 bits/texel (8 B per 4x4 block); BC3/BC5/BC6H/BC7 are 8 bits/texel (16 B per 4x4 block).
+		if ( image->internalFormat == (int)VK_FORMAT_BC4_UNORM_BLOCK ||
+		     image->internalFormat == (int)VK_FORMAT_BC4_SNORM_BLOCK ) {
+			bytes = ( bytes + 1 ) / 2;
+		}
+		if ( image->mipLevels > 1 ) {
+			bytes += bytes / 3;
+		}
+		if ( image->layers > 1 ) {
+			bytes *= (int)image->layers;
+		}
 		return bytes;
 	}
 
@@ -3001,6 +2880,16 @@ void R_ReloadImages( void )
 			continue;
 		}
 
+		df3::ktx2::Image ktx;
+		if ( R_LoadKtx2ByName( image->imgName, ktx ) && vk_ktx2_format_supported( ktx.vkFormat ) ) {
+			image->width = (int)ktx.width;
+			image->height = (int)ktx.height;
+			vk_upload_ktx2_image( image, ktx );
+			reloaded++;
+			vk_release_retired_images_all();
+			continue;
+		}
+
 		R_LoadImage( image->imgName, &pic, &width, &height );
 
 		if ( pic == NULL ) {
@@ -3164,6 +3053,77 @@ image_t *R_CreateImage( const char *name, byte *pic, int width, int height, imgF
     return image;
 }
 
+// AST-35: Direct GPU upload of a pre-compressed/mipmapped 2D KTX2 texture
+// without RGBA decode, resample, or runtime block compression.
+void vk_upload_ktx2_image( image_t *image, const df3::ktx2::Image &ktx )
+{
+	if ( !image || ktx.levels.empty() ) {
+		return;
+	}
+
+	size_t firstMip = 0;
+	if ( ( image->flags & IMGFLAG_PICMIP ) && r_picmip->integer > 0 && ktx.levels.size() > 1 ) {
+		firstMip = std::min<size_t>( (size_t)r_picmip->integer, ktx.levels.size() - 1 );
+	}
+	while ( firstMip + 1 < ktx.levels.size() &&
+	        ( (int)ktx.levels[firstMip].width > glConfig.maxTextureSize ||
+	          (int)ktx.levels[firstMip].height > glConfig.maxTextureSize ) ) {
+		firstMip++;
+	}
+
+	const bool wantMipmap = ( image->flags & IMGFLAG_MIPMAP ) != 0;
+	size_t mipCount = wantMipmap ? ( ktx.levels.size() - firstMip ) : 1;
+	if ( mipCount > 16 ) {
+		mipCount = 16;
+	}
+
+	const int uploadW = (int)ktx.levels[firstMip].width;
+	const int uploadH = (int)ktx.levels[firstMip].height;
+
+	image->internalFormat = (int)ktx.vkFormat;
+	image->uploadWidth = uploadW;
+	image->uploadHeight = uploadH;
+	image->mipLevels = (int)mipCount;
+	image->layers = 1;
+
+	if ( vk.device == VK_NULL_HANDLE ) {
+		tr_upKtx2++;
+		tr_upLevels += (int)mipCount;
+		return;
+	}
+
+	size_t totalBytes = 0;
+	for ( size_t m = 0; m < mipCount; ++m ) {
+		const df3::ktx2::MipLevel &lvl = ktx.levels[firstMip + m];
+		totalBytes += lvl.faceBytes;
+	}
+
+	std::vector<byte> payload( totalBytes );
+	size_t off = 0;
+	for ( size_t m = 0; m < mipCount; ++m ) {
+		const df3::ktx2::MipLevel &lvl = ktx.levels[firstMip + m];
+		const uint8_t *src = lvl.FaceData( 0, 0, ktx.faceCount );
+		if ( src && lvl.faceBytes > 0 ) {
+			Com_Memcpy( payload.data() + off, src, lvl.faceBytes );
+		}
+		off += lvl.faceBytes;
+	}
+
+	vk_create_image( image, uploadW, uploadH, (int)mipCount );
+	vk_upload_image_data( image, 0, 0, uploadW, uploadH, (int)mipCount,
+		payload.data(), (int)payload.size(), qfalse, 0 );
+
+	tr_upKtx2++;
+	tr_upLevels += (int)mipCount;
+}
+
+image_t *R_CreateImageFromKtx2( const char *name, const df3::ktx2::Image &ktx, imgFlags_t flags, uint32_t type )
+{
+	image_t *image = R_AllocImage( name, (int)ktx.width, (int)ktx.height, flags, (int)ktx.vkFormat, type );
+	vk_upload_ktx2_image( image, ktx );
+	return image;
+}
+
 // A volume, which for now means one thing: the map's light grid, so that a
 // fragment inside a fog brush can ask what the light is where it stands.
 //
@@ -3276,6 +3236,34 @@ qboolean RE_ReloadImageByPath( const char *vfsPath )
 	}
 
 	R_ImagePipeDrain();
+
+	// AST-35: Support hot-reload of 2D .ktx2 textures directly without RGBA decode.
+	{
+		df3::ktx2::Image ktx;
+		const qboolean loadedKtx2 = ( R_LoadKtx2ByName( vfsPath, ktx ) ||
+			R_LoadKtx2ByName( matches[0].image->imgName, ktx ) ) ? qtrue : qfalse;
+		if ( loadedKtx2 && vk_ktx2_format_supported( ktx.vkFormat ) ) {
+			const int w = (int)ktx.width;
+			const int h = (int)ktx.height;
+			if ( w <= 0 || h <= 0 || ( w & ( w - 1 ) ) != 0 || ( h & ( h - 1 ) ) != 0 ) {
+				CL_RefPrintf( PRINT_WARNING,
+					"HotReload: refusing non-power-of-two (%dx%d) KTX2 '%s' - keeping last-known-good\n",
+					w, h, vfsPath );
+				return qfalse;
+			}
+			int reloaded = 0;
+			for ( const MatchedImage &m : matches ) {
+				image_t *img = m.image;
+				img->width = w;
+				img->height = h;
+				vk_upload_ktx2_image( img, ktx );
+				++reloaded;
+			}
+			CL_RefPrintf( PRINT_ALL, "HotReload: reloaded KTX2 '%s' (%dx%d, fmt=%u, %zu mips, %d slot%s)\n",
+				vfsPath, w, h, ktx.vkFormat, ktx.levels.size(), reloaded, reloaded == 1 ? "" : "s" );
+			return qtrue;
+		}
+	}
 
 	byte *pic = NULL;
 	int width = 0;

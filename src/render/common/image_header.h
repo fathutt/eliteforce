@@ -52,7 +52,8 @@ typedef enum {
 	DF3_IMGHDR_NONE = 0,	// not recognised - ask the decoder
 	DF3_IMGHDR_TGA,
 	DF3_IMGHDR_JPG,
-	DF3_IMGHDR_PNG
+	DF3_IMGHDR_PNG,
+	DF3_IMGHDR_KTX2
 } df3ImageHeaderFormat_t;
 
 /*

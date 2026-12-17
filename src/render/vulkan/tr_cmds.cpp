@@ -891,14 +891,12 @@ void RE_BeginFrame( stereoFrame_t stereoFrame ) {
 	// could be undone without the file. They were latched, which charged a
 	// video restart for a decision that is remade every time an image is read.
 	if ( r_picmip->modified || r_texturebits->modified
-		|| r_ext_compressed_textures->modified
 		|| r_smartpicmip->modified || r_roundImagesDown->modified
 		|| r_nomip->modified || r_colorMipLevels->modified
 		|| r_simpleMipMaps->modified )
 	{
 		r_picmip->modified = qfalse;
 		r_texturebits->modified = qfalse;
-		r_ext_compressed_textures->modified = qfalse;
 		r_smartpicmip->modified = qfalse;
 		r_roundImagesDown->modified = qfalse;
 		r_nomip->modified = qfalse;

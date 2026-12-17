@@ -75,6 +75,7 @@ typedef enum {
 	DF3_IMG_TGA,
 	DF3_IMG_JPG,
 	DF3_IMG_PNG,
+	DF3_IMG_KTX2,
 	DF3_IMG_OTHER,
 
 	DF3_IMG_FORMATS
@@ -213,6 +214,12 @@ qboolean R_ImageBeginLoad( const char *shortname, df3ImageFile_t *f );
 // for this picture passes qfalse and gets no pixels instead.
 void R_ImageFinishLoad( df3ImageFile_t *f, byte **pic, int *width, int *height,
 	qboolean fallthrough );
+
+// AST-35: Finish a KTX2 load (f->headerFormat == DF3_IMGHDR_KTX2) directly into
+// df3::ktx2::Image without RGBA decode, or load a KTX2 directly by VFS name.
+namespace df3 { namespace ktx2 { struct Image; } }
+qboolean R_ImageFinishKtx2( df3ImageFile_t *f, df3::ktx2::Image &out );
+qboolean R_LoadKtx2ByName( const char *shortname, df3::ktx2::Image &out );
 
 /*
 THE SAME SECOND HALF, CUT AGAIN, ALONG THE THREAD BOUNDARY - LOAD-01.

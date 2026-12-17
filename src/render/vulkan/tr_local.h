@@ -2041,7 +2041,8 @@ extern cvar_t	*r_neatsky;						// no mip and no picmip on skybox faces
 extern cvar_t	*r_printShaders;				// dump every explicit shader as it is found
 extern cvar_t	*r_debugStyle;					// light all but one lightmap style black
 extern cvar_t	*r_vbo;							// world, ghoul2 and mdv geometry in vertex buffers
-extern cvar_t	*r_ext_compressed_textures;		// these control use of specific extensions
+// AST-35: runtime BC3 compression (r_ext_compressed_textures / stb_dxt.h) removed;
+// offline KTX2 BC4/BC5/BC6H/BC7 textures are uploaded directly.
 extern cvar_t	*r_ext_texenv_op;
 extern cvar_t	*r_ext_multitexture;
 extern cvar_t	*r_ext_texture_env_add;
@@ -2305,6 +2306,8 @@ void    	R_Init( void );
 image_t		*R_FindImageFile( const char *name, imgFlags_t flags, uint32_t type );
 void		R_LoadWaterImages( void );
 image_t		*R_CreateImage( const char *name, byte *pic, int width, int height, imgFlags_t flags, int format, uint32_t type );
+image_t		*R_CreateImageFromKtx2( const char *name, const df3::ktx2::Image &ktx, imgFlags_t flags, uint32_t type );
+void		vk_upload_ktx2_image( image_t *image, const df3::ktx2::Image &ktx );
 // The two halves of R_CreateImage, for callers that need something to happen
 // between them - LOAD-01. R_AllocImage touches no Vulkan object at all.
 image_t		*R_AllocImage( const char *name, int width, int height, imgFlags_t flags, int format, uint32_t type );

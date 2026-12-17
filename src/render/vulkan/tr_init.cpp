@@ -95,7 +95,6 @@ cvar_t	*r_windPointX;
 cvar_t	*r_windPointY;
 
 
-cvar_t	*r_ext_compressed_textures;
 cvar_t	*r_ext_multitexture;
 cvar_t	*r_ext_texture_env_add;
 cvar_t	*r_ext_texture_filter_anisotropic;
@@ -1376,13 +1375,6 @@ void R_Register( void )
 			"draw the hand-built light beams retail maps carry as geometry" },
 		{ &r_uploadQueue, "r_uploadQueue", "1", CVAR_ARCHIVE_ND|CVAR_LATCH,
 			"upload textures through a second command buffer instead of blocking the frame" },
-		// The rest of the Quake 3 family spells this "r_ext_compressed_textures".
-		// Ours was one letter short, so a config written for any other engine of the
-		// family did nothing here and said nothing about it - and check_cvars.py
-		// cannot catch it, because it looks for two SPELLINGS of one name and these
-		// are two different names. Old spelling still read once at startup, the same
-		// way g_saberMoreRealistic was handled in section 6.
-		{ &r_ext_compressed_textures, "r_ext_compressed_textures", "0", CVAR_ARCHIVE_ND, "1 uploads textures as BC3 where the device supports it" },
 		{ &r_ext_multitexture, "r_ext_multitexture", "1", CVAR_ARCHIVE_ND, "an OpenGL extension switch; the one place that read it is commented out" },
 		{ &r_ext_texture_env_add, "r_ext_texture_env_add", "1", CVAR_ARCHIVE_ND|CVAR_LATCH, "0 stops materials collapsing an added stage into one pass" },
 		// THE SWITCH, and not an amount whatever its default looks like. The
@@ -2060,7 +2052,6 @@ void R_Register( void )
 	r_bloom_intensity->modified = qfalse;
 	r_picmip->modified = qfalse;
 	r_texturebits->modified = qfalse;
-	r_ext_compressed_textures->modified = qfalse;
 	r_smartpicmip->modified = qfalse;
 	r_roundImagesDown->modified = qfalse;
 	r_nomip->modified = qfalse;
@@ -2070,7 +2061,6 @@ void R_Register( void )
 
 	// Old spellings, carried over when nobody has set the new one. Has to come
 	// after the table, because it reads the value the registration above put in.
-	R_AdoptLegacyCvar( "r_ext_compress_textures", r_ext_compressed_textures );
 	R_AdoptLegacyCvar( "r_offsetfactor", r_offsetFactor );
 	R_AdoptLegacyCvar( "r_offsetunits", r_offsetUnits );
 

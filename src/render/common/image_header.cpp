@@ -30,6 +30,57 @@ static unsigned int Read32BE( const unsigned char *p )
 		( (unsigned int)p[2] << 8 ) | (unsigned int)p[3];
 }
 
+static unsigned int Read32LE( const unsigned char *p )
+{
+	return ( (unsigned int)p[3] << 24 ) | ( (unsigned int)p[2] << 16 ) |
+		( (unsigned int)p[1] << 8 ) | (unsigned int)p[0];
+}
+
+/*
+KTX2 v2.0 (AST-35). Twelve-byte identifier followed by little-endian header
+fields (80 bytes total before the mip level index):
+  12: vkFormat
+  20: pixelWidth
+  24: pixelHeight
+  28: pixelDepth   (must be 0 for 2D textures)
+  32: layerCount   (0 or 1 for non-array 2D)
+  36: faceCount    (must be 1 for 2D; 6 is a cubemap)
+*/
+static const unsigned char ktx2Signature[12] = {
+	0xAB, 'K', 'T', 'X', ' ', '2', '0', 0xBB, '\r', '\n', 0x1A, '\n'
+};
+
+static int Ktx2Size( const unsigned char *data, size_t len, int *width, int *height )
+{
+	unsigned int	vkFormat, w, h, depth, layers, faces;
+
+	if ( len < 12 || memcmp( data, ktx2Signature, 12 ) != 0 ) {
+		return 0;
+	}
+
+	if ( len < 80 ) {
+		return 0;				// recognised but truncated
+	}
+
+	vkFormat = Read32LE( data + 12 );
+	w        = Read32LE( data + 20 );
+	h        = Read32LE( data + 24 );
+	depth    = Read32LE( data + 28 );
+	layers   = Read32LE( data + 32 );
+	faces    = Read32LE( data + 36 );
+
+	if ( vkFormat == 0 || w == 0 || h == 0 || w > 16384 || h > 16384 ) {
+		return 0;
+	}
+	if ( depth != 0 || faces != 1 || layers > 1 ) {
+		return 0;
+	}
+
+	*width = (int)w;
+	*height = (int)h;
+	return 1;
+}
+
 /*
 PNG. Eight bytes of signature, then a chunk header of a four-byte length and a
 four-byte type, and the first chunk is required by the format to be IHDR: width
@@ -251,6 +302,12 @@ df3ImageHeaderFormat_t DF3_ImageHeaderSize(
 	// both have a second byte far above the one a colour map type can hold - so
 	// reordering these changes no answer, and the test says so. The order is
 	// here for the next format that is added, not for these two.
+	if ( Ktx2Size( data, len, &w, &h ) ) {
+		*width = w;
+		*height = h;
+		return DF3_IMGHDR_KTX2;
+	}
+
 	if ( PngSize( data, len, &w, &h ) ) {
 		*width = w;
 		*height = h;

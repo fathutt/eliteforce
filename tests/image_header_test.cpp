@@ -394,6 +394,45 @@ int main( void )
 			DF3_ImageHeaderSize( &v[0], v.size(), &w, &h ) == DF3_IMGHDR_JPG );
 	}
 
+	// AST-35: KTX2 v2.0 2D header recognition (magic + vkFormat + dimensions).
+	{
+		auto MakeKtx2 = []( unsigned int vkFmt, unsigned int w, unsigned int h, unsigned int faces, unsigned int depth ) {
+			static const unsigned char sig[12] = {
+				0xAB, 'K', 'T', 'X', ' ', '2', '0', 0xBB, '\r', '\n', 0x1A, '\n'
+			};
+			std::vector<unsigned char> v( 80, 0 );
+			memcpy( &v[0], sig, 12 );
+			auto put32 = [&]( size_t off, unsigned int val ) {
+				v[off + 0] = (unsigned char)( val & 0xFF );
+				v[off + 1] = (unsigned char)( ( val >> 8 ) & 0xFF );
+				v[off + 2] = (unsigned char)( ( val >> 16 ) & 0xFF );
+				v[off + 3] = (unsigned char)( ( val >> 24 ) & 0xFF );
+			};
+			put32( 12, vkFmt );
+			put32( 16, 1 );     // typeSize
+			put32( 20, w );     // pixelWidth
+			put32( 24, h );     // pixelHeight
+			put32( 28, depth ); // pixelDepth
+			put32( 32, 0 );     // layerCount
+			put32( 36, faces ); // faceCount
+			put32( 40, 1 );     // levelCount
+			return v;
+		};
+
+		CheckSize( "ktx2 bc7 srgb 512x256", MakeKtx2( 146, 512, 256, 1, 0 ), DF3_IMGHDR_KTX2, 512, 256 );
+		CheckSize( "ktx2 bc5 unorm 1024x1024", MakeKtx2( 141, 1024, 1024, 1, 0 ), DF3_IMGHDR_KTX2, 1024, 1024 );
+		CheckSize( "ktx2 bc4 unorm 128x128", MakeKtx2( 139, 128, 128, 1, 0 ), DF3_IMGHDR_KTX2, 128, 128 );
+		CheckSize( "ktx2 undefined format rejected", MakeKtx2( 0, 64, 64, 1, 0 ), DF3_IMGHDR_NONE, 0, 0 );
+		CheckSize( "ktx2 cubemap rejected for 2d", MakeKtx2( 146, 64, 64, 6, 0 ), DF3_IMGHDR_NONE, 0, 0 );
+		CheckSize( "ktx2 3d depth rejected", MakeKtx2( 146, 64, 64, 1, 4 ), DF3_IMGHDR_NONE, 0, 0 );
+		CheckSize( "ktx2 zero dim rejected", MakeKtx2( 146, 0, 64, 1, 0 ), DF3_IMGHDR_NONE, 0, 0 );
+		{
+			std::vector<unsigned char> trunc = MakeKtx2( 146, 256, 256, 1, 0 );
+			trunc.resize( 60 );
+			CheckSize( "ktx2 truncated header", trunc, DF3_IMGHDR_NONE, 0, 0 );
+		}
+	}
+
 	// A NULL buffer, a zero length, and NULL outputs are all answers rather
 	// than crashes: this runs on whatever the filesystem handed back.
 	{

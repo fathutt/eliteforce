@@ -56,6 +56,7 @@ Foundation.
 #include "tr_local.h"
 #include "../common/image_header.h"
 #include "../../core/jobs.h"
+#include "asset/ktx2.h"
 
 // How much room a decoder gets to complain in while it is on a worker. Long
 // enough for a handful of libjpeg's lines; a decoder that says more than this
@@ -473,6 +474,39 @@ image_t *R_ImagePipeLoad( const char *name, imgFlags_t flags, uint32_t type )
 
 	if ( !R_ImageBeginLoad( name, &f ) ) {
 		return NULL;
+	}
+
+	// AST-35: KTX2 textures carry GPU-ready BC4/BC5/BC6H/BC7/RGBA blocks and mip
+	// chains, so parse and upload them directly with zero RGBA decode, resample,
+	// or runtime block compression. If the GPU lacks support for the KTX2 format
+	// or the file is corrupt, fall through cleanly to the next candidate (.png).
+	if ( f.headerFormat == DF3_IMGHDR_KTX2 ) {
+		tr_pipeStraight++;
+		df3::ktx2::Image ktx;
+		if ( R_ImageFinishKtx2( &f, ktx ) ) {
+			if ( !vk_ktx2_format_supported( ktx.vkFormat ) ) {
+				CL_RefPrintf( PRINT_WARNING,
+					"KTX2: GPU does not support VkFormat %u for '%s'; falling back\n",
+					ktx.vkFormat, f.name );
+			} else if ( !R_ImageDimsAccepted( name, (int)ktx.width, (int)ktx.height ) ) {
+				return NULL;
+			} else {
+				return R_CreateImageFromKtx2( name, ktx, flags, type );
+			}
+		}
+		// Fall through to non-KTX2 candidates (e.g. .png beside .ktx2).
+		R_ImageFinishLoad( &f, &pic, &width, &height, qtrue );
+		if ( pic == NULL ) {
+			return NULL;
+		}
+		if ( !R_ImageDimsAccepted( name, width, height ) ) {
+			R_ImageFreePixels( pic );
+			return NULL;
+		}
+		R_ImageMapGreyScale( pic, width, height );
+		image = R_CreateImage( name, pic, width, height, flags, 0, type );
+		R_ImageFreePixels( pic );
+		return image;
 	}
 
 	// NOT WHILE A FRAME IS BEING RECORDED, and this is the fix for a validation

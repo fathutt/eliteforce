@@ -1609,8 +1609,11 @@ typedef struct {
 	// vk_initTextureCompression. Colour art is sRGB-encoded and the decode
 	// belongs in the texture unit whether or not the texels are in blocks;
 	// linear data must not be decoded at all.
-	VkFormat compressed_format;			// BC3_UNORM_BLOCK, for linear data
-	VkFormat compressed_format_srgb;	// BC3_SRGB_BLOCK, for colour art
+	// AST-35: Hardware block-compressed format support flags (KTX2 BC4/BC5/BC6H/BC7).
+	qboolean bc4_supported;
+	qboolean bc5_supported;
+	qboolean bc6h_supported;
+	qboolean bc7_supported;
 
 	VkImageLayout initSwapchainLayout;
 
@@ -1902,9 +1905,23 @@ void		vk_staging_cost_report( void );
 // which is the kind of cast that later hides a real mistake.
 static inline qboolean vk_format_is_block( int format )
 {
-	return ( format == (int)VK_FORMAT_BC3_UNORM_BLOCK
-		|| format == (int)VK_FORMAT_BC3_SRGB_BLOCK ) ? qtrue : qfalse;
+	switch ( (VkFormat)format ) {
+	case VK_FORMAT_BC3_UNORM_BLOCK:
+	case VK_FORMAT_BC3_SRGB_BLOCK:
+	case VK_FORMAT_BC4_UNORM_BLOCK:
+	case VK_FORMAT_BC4_SNORM_BLOCK:
+	case VK_FORMAT_BC5_UNORM_BLOCK:
+	case VK_FORMAT_BC5_SNORM_BLOCK:
+	case VK_FORMAT_BC6H_UFLOAT_BLOCK:
+	case VK_FORMAT_BC6H_SFLOAT_BLOCK:
+	case VK_FORMAT_BC7_UNORM_BLOCK:
+	case VK_FORMAT_BC7_SRGB_BLOCK:
+		return qtrue;
+	default:
+		return qfalse;
+	}
 }
+qboolean	vk_ktx2_format_supported( uint32_t vkFormat );
 void		vk_queue_wait_idle( void );
 uint64_t	vk_queue_submit( VkCommandBuffer commandBuffer,
 			const VkSemaphore *binaryWaits, const VkPipelineStageFlags *binaryStages, uint32_t binaryWaitCount,

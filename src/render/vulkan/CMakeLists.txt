@@ -139,7 +139,6 @@ set(RDVulkanFiles
 source_group("renderer" FILES ${RDVulkanFiles})
 
 set(RDVulkanUtils
-	"${SrcDir}/render/vulkan/utils/stb_dxt.h"
 	"${SrcDir}/render/vulkan/utils/stb_image.h"
 	"${SrcDir}/render/vulkan/utils/mikktspace/mikktspace.h"
 	"${SrcDir}/render/vulkan/utils/mikktspace/mikktspace.c")

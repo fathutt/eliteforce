@@ -29,6 +29,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "tr_common.h"
 #include "../common/image_header.h"
 #include "asset/dfm.h"
+#include "asset/ktx2.h"
 
 const int MAX_IMAGE_LOADERS = 10;
 struct ImageLoaderMap
@@ -351,7 +352,7 @@ static int	tr_imageFormatMs[DF3_IMG_FORMATS];
 static int	tr_imageFormatCount[DF3_IMG_FORMATS];
 
 static const char *tr_imageFormatName[DF3_IMG_FORMATS] = {
-	"tga", "jpg", "png", "other"
+	"tga", "jpg", "png", "ktx2", "other"
 };
 
 /*
@@ -470,6 +471,9 @@ static int R_ImageFormatSlot( const char *name )
 	}
 	if ( !Q_stricmp( ext, "png" ) ) {
 		return DF3_IMG_PNG;
+	}
+	if ( !Q_stricmp( ext, "ktx2" ) ) {
+		return DF3_IMG_KTX2;
 	}
 	return DF3_IMG_OTHER;
 }
@@ -812,14 +816,18 @@ but it would be a silent change to which files the game accepts, and this commit
 is meant to change nothing at all.
 */
 // Where a search starts:
-//   -2 (DF3_IMGPROBE_DATA): canonical singular data/ PNG path (AMG-03), e.g.
+//   -4 (DF3_IMGPROBE_KTX2_DATA): canonical singular data/ KTX2 path (AST-35),
+//      e.g. "textures/yavin/wall" -> "texture/yavin/wall.ktx2", winning ahead of .png.
+//   -3 (DF3_IMGPROBE_KTX2_LOCAL): original stem with .ktx2 when different from singular.
+//   -2 (DF3_IMGPROBE_FIRST): canonical singular data/ PNG path (AMG-03), e.g.
 //      "textures/yavin/wall" -> "texture/yavin/wall.png", winning ahead of
-//      legacy plural paths and retail .pk3 files.
+//      legacy plural paths.
 //   -1 (DF3_IMGPROBE_VERBATIM): the caller's exact name when it already carries
-//      an extension we have a loader for.
+//      an extension we have a loader for (or .ktx2).
 //   0..numImageLoaders-1: legacy plural/original stem with each loader extension
-//      (fallback for retail .pk3 and test fixtures until D2).
-#define DF3_IMGPROBE_FIRST	(-2)
+#define DF3_IMGPROBE_KTX2_DATA	(-4)
+#define DF3_IMGPROBE_KTX2_LOCAL	(-3)
+#define DF3_IMGPROBE_FIRST		(-2)
 #define DF3_IMGPROBE_VERBATIM	(-1)
 
 static std::atomic<int> tr_imageFromData{ 0 };
@@ -832,16 +840,37 @@ int R_ImageDataLoadCount( void )
 static qboolean R_ImageFindAndRead( const char *shortname, int *probe, df3ImageFile_t *f )
 {
 	const char				*extension = COM_GetExtension( shortname );
+	const qboolean			verbatimIsKtx2 = ( Q_stricmp( extension, "ktx2" ) == 0 ) ? qtrue : qfalse;
 	const ImageLoaderMap	*imageLoader = FindImageLoader( extension );
 	const ImageLoaderMap	*pngLoader = FindImageLoader( "png" );
 	char					extensionlessName[MAX_QPATH];
+	char					singularKtx2Path[MAX_QPATH];
+	char					localKtx2Path[MAX_QPATH];
 	char					singularPngPath[MAX_QPATH];
 	const std::string		singularStem = df3::dfm::SingularDataPath(
 		df3::dfm::NormalizeStem( shortname ) );
+	const qboolean			haveSingularKtx2 = ( !singularStem.empty() &&
+		singularStem.size() + 5 < sizeof( singularKtx2Path ) ) ? qtrue : qfalse;
 	const qboolean			haveSingularPng = ( pngLoader != NULL && !singularStem.empty() &&
 		singularStem.size() + 4 < sizeof( singularPngPath ) ) ? qtrue : qfalse;
 
 	COM_StripExtension( shortname, extensionlessName, sizeof( extensionlessName ) );
+	if ( haveSingularKtx2 )
+	{
+		Com_sprintf( singularKtx2Path, sizeof( singularKtx2Path ), "%s.ktx2", singularStem.c_str() );
+	}
+	else
+	{
+		singularKtx2Path[0] = '\0';
+	}
+	if ( extensionlessName[0] && strlen( extensionlessName ) + 5 < sizeof( localKtx2Path ) )
+	{
+		Com_sprintf( localKtx2Path, sizeof( localKtx2Path ), "%s.ktx2", extensionlessName );
+	}
+	else
+	{
+		localKtx2Path[0] = '\0';
+	}
 	if ( haveSingularPng )
 	{
 		Com_sprintf( singularPngPath, sizeof( singularPngPath ), "%s.png", singularStem.c_str() );
@@ -853,11 +882,33 @@ static qboolean R_ImageFindAndRead( const char *shortname, int *probe, df3ImageF
 
 	for ( ; *probe < numImageLoaders; (*probe)++ )
 	{
-		const ImageLoaderMap	*tryLoader;
-		const char				*name;
-		const qboolean			isDataProbe = ( *probe == DF3_IMGPROBE_FIRST ) ? qtrue : qfalse;
+		const ImageLoaderMap	*tryLoader = NULL;
+		const char				*name = NULL;
+		const qboolean			isDataProbe = ( *probe == DF3_IMGPROBE_FIRST || *probe == DF3_IMGPROBE_KTX2_DATA ) ? qtrue : qfalse;
 
-		if ( isDataProbe )
+		if ( *probe == DF3_IMGPROBE_KTX2_DATA )
+		{
+			if ( !haveSingularKtx2 )
+			{
+				continue;
+			}
+			tryLoader = NULL;
+			name = singularKtx2Path;
+		}
+		else if ( *probe == DF3_IMGPROBE_KTX2_LOCAL )
+		{
+			if ( !localKtx2Path[0] )
+			{
+				continue;
+			}
+			if ( haveSingularKtx2 && Q_stricmp( localKtx2Path, singularKtx2Path ) == 0 )
+			{
+				continue;
+			}
+			tryLoader = NULL;
+			name = localKtx2Path;
+		}
+		else if ( *probe == DF3_IMGPROBE_FIRST )
 		{
 			if ( !haveSingularPng )
 			{
@@ -868,11 +919,19 @@ static qboolean R_ImageFindAndRead( const char *shortname, int *probe, df3ImageF
 		}
 		else if ( *probe == DF3_IMGPROBE_VERBATIM )
 		{
-			if ( imageLoader == NULL )
+			if ( imageLoader == NULL && !verbatimIsKtx2 )
 			{
 				continue;
 			}
-			if ( haveSingularPng && Q_stricmp( shortname, singularPngPath ) == 0 )
+			if ( verbatimIsKtx2 )
+			{
+				if ( ( haveSingularKtx2 && Q_stricmp( shortname, singularKtx2Path ) == 0 ) ||
+				     ( localKtx2Path[0] && Q_stricmp( shortname, localKtx2Path ) == 0 ) )
+				{
+					continue;
+				}
+			}
+			else if ( haveSingularPng && Q_stricmp( shortname, singularPngPath ) == 0 )
 			{
 				// Already tried as the canonical singular PNG path.
 				continue;
@@ -952,7 +1011,7 @@ static qboolean R_ImageFindAndRead( const char *shortname, int *probe, df3ImageF
 				if ( hdr != DF3_IMGHDR_NONE )
 				{
 					Q_strncpyz( f->name, name, sizeof( f->name ) );
-					f->decode = (void *)tryLoader->bufferLoader;
+					f->decode = tryLoader ? (void *)tryLoader->bufferLoader : NULL;
 					f->slot = R_ImageFormatSlot( name );
 					f->len = f->loc.len;
 					f->headerFormat = hdr;
@@ -981,7 +1040,7 @@ static qboolean R_ImageFindAndRead( const char *shortname, int *probe, df3ImageF
 		}
 
 		Q_strncpyz( f->name, name, sizeof( f->name ) );
-		f->decode = (void *)tryLoader->bufferLoader;
+		f->decode = tryLoader ? (void *)tryLoader->bufferLoader : NULL;
 		f->slot = R_ImageFormatSlot( name );
 
 		// Recorded by R_ImageReadFile, which has just run on this file. Read
@@ -1029,7 +1088,7 @@ qboolean R_ImageBeginLoad( const char *shortname, df3ImageFile_t *f )
 {
 	Com_Memset( f, 0, sizeof( *f ) );
 
-	f->probe = DF3_IMGPROBE_FIRST;
+	f->probe = DF3_IMGPROBE_KTX2_DATA;
 	f->slot = DF3_IMG_OTHER;
 	f->startedMs = Sys_Milliseconds();
 	f->startedNs = Sys_Nanoseconds();
@@ -1147,6 +1206,57 @@ void R_ImageAbandonLoad( df3ImageFile_t *f )
 	// into a pack that may be gone.
 	f->deferredRead = qfalse;
 	R_ImageFreeFileBuffer( f );
+}
+
+qboolean R_ImageFinishKtx2( df3ImageFile_t *f, df3::ktx2::Image &out )
+{
+	const int64_t began = Sys_Nanoseconds();
+	std::string err;
+
+	if ( !R_ImageFetchDeferred( f ) || f->file == NULL || f->len <= 0 ) {
+		R_ImageFreeFileBuffer( f );
+		return qfalse;
+	}
+
+	const bool ok = df3::ktx2::Parse( f->file, (size_t)f->len, out, err );
+	R_ImageFreeFileBuffer( f );
+
+	if ( !ok ) {
+		CL_RefPrintf( PRINT_WARNING, "KTX2: failed to parse '%s': %s\n", f->name, err.c_str() );
+		return qfalse;
+	}
+	if ( out.IsCubemap() || out.depth != 0 || out.levels.empty() ) {
+		CL_RefPrintf( PRINT_WARNING, "KTX2: '%s' is not a 2D texture (faces=%u depth=%u levels=%zu)\n",
+			f->name, out.faceCount, out.depth, out.levels.size() );
+		return qfalse;
+	}
+
+	f->decodeNs += Sys_Nanoseconds() - began;
+	const int took = (int)( f->decodeNs / 1000000 );
+	tr_imageLoadMs += took;
+	tr_imageLoadNs += f->decodeNs;
+	tr_imageFormatMs[DF3_IMG_KTX2] += took;
+	tr_imageLoads++;
+	tr_imageTexels += (int)( out.width * out.height );
+	tr_imageFormatCount[DF3_IMG_KTX2]++;
+	R_ImageHeaderAgrees( f->name, f->headerFormat, f->headerWidth, f->headerHeight,
+		(int)out.width, (int)out.height );
+	R_ImageNoteGap( f->startedNs );
+	tr_imageLastDecodeEndNs = Sys_Nanoseconds();
+	return qtrue;
+}
+
+qboolean R_LoadKtx2ByName( const char *shortname, df3::ktx2::Image &out )
+{
+	df3ImageFile_t f;
+	if ( !R_ImageBeginLoad( shortname, &f ) ) {
+		return qfalse;
+	}
+	if ( f.headerFormat != DF3_IMGHDR_KTX2 ) {
+		R_ImageAbandonLoad( &f );
+		return qfalse;
+	}
+	return R_ImageFinishKtx2( &f, out );
 }
 
 void R_LoadImage( const char *shortname, byte **pic, int *width, int *height )
