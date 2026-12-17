@@ -1251,9 +1251,9 @@ add_subdirectory(third_party/jolt)
 
 # PHY-11 / PHY-07 / PHY-12: Engine-agnostic rigid-body physics wrapper (DF3 units, Z-up, Pimpl over Jolt).
 add_library(df3physics STATIC
-	"${SrcDir}/physics/PhysicsWorld.cpp"
-	"${SrcDir}/physics/PhysicsColMesh.cpp"
-	"${SrcDir}/physics/DebrisPool.cpp"
+	"${SrcDir}/physics/physics_world.cpp"
+	"${SrcDir}/physics/physics_colmesh.cpp"
+	"${SrcDir}/physics/debris_pool.cpp"
 )
 target_include_directories(df3physics PUBLIC "${SrcDir}")
 target_compile_features(df3physics PUBLIC cxx_std_20)

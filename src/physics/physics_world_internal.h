@@ -3,7 +3,7 @@
 
 #pragma once
 
-#include "physics/PhysicsWorld.h"
+#include "physics/physics_world.h"
 
 #include <Jolt/Jolt.h>
 #include <Jolt/Core/JobSystem.h>

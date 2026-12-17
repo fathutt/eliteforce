@@ -4,8 +4,8 @@
 #pragma once
 
 #include "asset/dfw.h"
-#include "physics/PhysicsColMesh.h"
-#include "physics/PhysicsWorld.h"
+#include "physics/physics_colmesh.h"
+#include "physics/physics_world.h"
 
 #include <cstdint>
 #include <vector>

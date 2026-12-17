@@ -1,8 +1,8 @@
 // PHY-07: Convert dfw::ColMesh (and dfw::ColBrush convex hulls when present in
 // DFW COLL) into JoltPhysics static MeshShape geometry (no BSP / Bezier patches).
 
-#include "physics/PhysicsColMesh.h"
-#include "physics/PhysicsWorldInternal.h"
+#include "physics/physics_colmesh.h"
+#include "physics/physics_world_internal.h"
 
 #include <Jolt/Physics/Collision/Shape/MeshShape.h>
 

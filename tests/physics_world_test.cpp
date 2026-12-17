@@ -1,6 +1,6 @@
 // PHY-11: Unit tests for df3::physics::PhysicsWorld (JoltPhysics wrapper).
 
-#include "physics/PhysicsWorld.h"
+#include "physics/physics_world.h"
 
 #include <cmath>
 #include <cstdio>

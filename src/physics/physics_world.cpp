@@ -1,6 +1,6 @@
 // PHY-11: JoltPhysics-backed PhysicsWorld implementation.
 
-#include "physics/PhysicsWorldInternal.h"
+#include "physics/physics_world_internal.h"
 
 #include <Jolt/Core/Factory.h>
 #include <Jolt/Core/JobSystemSingleThreaded.h>

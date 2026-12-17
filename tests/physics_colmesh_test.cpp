@@ -1,8 +1,8 @@
 // PHY-07: Unit tests for loading dfw::ColMesh and dfw::CollisionData into JoltPhysics.
 
 #include "asset/dfw.h"
-#include "physics/PhysicsColMesh.h"
-#include "physics/PhysicsWorld.h"
+#include "physics/physics_colmesh.h"
+#include "physics/physics_world.h"
 
 #include <cmath>
 #include <cstdio>

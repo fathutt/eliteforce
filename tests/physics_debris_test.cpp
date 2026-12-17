@@ -3,7 +3,7 @@
 // ring-buffer eviction, and 3D glass prism shattering).
 
 #include "asset/dfw.h"
-#include "physics/DebrisPool.h"
+#include "physics/debris_pool.h"
 
 #include <cmath>
 #include <cstdio>

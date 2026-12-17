@@ -5,7 +5,7 @@
 #include "cgame/cg_physics_debris.h"
 #include "cgame/cg_media.h"
 #include "asset/dfw.h"
-#include "physics/DebrisPool.h"
+#include "physics/debris_pool.h"
 
 #include <algorithm>
 #include <cmath>

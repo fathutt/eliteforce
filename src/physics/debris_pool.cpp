@@ -1,6 +1,6 @@
 // PHY-12 / MIG-11: Client-side JoltPhysics 3D debris and breaking-glass shard pool.
 
-#include "physics/DebrisPool.h"
+#include "physics/debris_pool.h"
 
 #include <algorithm>
 #include <cmath>

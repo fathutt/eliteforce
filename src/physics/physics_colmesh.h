@@ -4,7 +4,7 @@
 #pragma once
 
 #include "asset/dfw.h"
-#include "physics/PhysicsWorld.h"
+#include "physics/physics_world.h"
 
 #include <cstdint>
 #include <vector>
