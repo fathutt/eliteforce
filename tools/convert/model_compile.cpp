@@ -590,7 +590,10 @@ void ComputeMeshTangents(const Df2DfoMesh& mesh, std::vector<float>& outTangents
 	}
 }
 
-void OptimizeMeshBuffers(Df2DfoMesh& mesh, dfo_df3::MeshSkin& skin, std::vector<float>& tangents)
+void OptimizeMeshBuffers(Df2DfoMesh& mesh,
+						 dfo_df3::MeshSkin& skin,
+						 std::vector<float>& tangents,
+						 dfo_df3::MeshMorphs& morphs)
 {
 	const size_t nv = mesh.VertexCount();
 	if (nv == 0 || mesh.surfaces.empty())
@@ -656,6 +659,36 @@ void OptimizeMeshBuffers(Df2DfoMesh& mesh, dfo_df3::MeshSkin& skin, std::vector<
 		meshopt_remapVertexBuffer(newWeights.data(), skin.weights.data(), nv, wc * sizeof(float), remap.data());
 		skin.joints.swap(newJoints);
 		skin.weights.swap(newWeights);
+	}
+	if (!morphs.Empty())
+	{
+		for (dfo_df3::MorphTarget& mt : morphs.targets)
+		{
+			std::vector<dfo_df3::MorphDelta> remapped;
+			remapped.reserve(mt.deltas.size());
+			for (const dfo_df3::MorphDelta& d : mt.deltas)
+			{
+				if (d.vertex >= nv)
+					continue;
+				const uint32_t newIdx = remap[d.vertex];
+				if (newIdx >= uniqueVerts)
+					continue;
+				dfo_df3::MorphDelta nd = d;
+				nd.vertex = newIdx;
+				remapped.push_back(nd);
+			}
+			std::sort(remapped.begin(), remapped.end(),
+					  [](const dfo_df3::MorphDelta& a, const dfo_df3::MorphDelta& b) { return a.vertex < b.vertex; });
+			std::vector<dfo_df3::MorphDelta> unique;
+			unique.reserve(remapped.size());
+			for (const dfo_df3::MorphDelta& d : remapped)
+			{
+				if (!unique.empty() && unique.back().vertex == d.vertex)
+					continue;
+				unique.push_back(d);
+			}
+			mt.deltas.swap(unique);
+		}
 	}
 }
 
@@ -899,6 +932,7 @@ struct ExtractedMesh
 	Df2DfoMesh mesh;
 	dfo_df3::MeshSkin skin;
 	std::vector<float> tangents;
+	dfo_df3::MeshMorphs morphs;
 	std::vector<std::string> surfaceMaterials; // per surface in mesh
 	// Variant overrides: variantIndex -> list of (surfaceIdx, materialName)
 	std::vector<std::tuple<int, uint32_t, std::string>> variantMats;
@@ -991,9 +1025,32 @@ bool ExtractMeshPrimitive(const GltfDoc& doc,
 	if (!meshes || meshIdx < 0 || (size_t)meshIdx >= meshes->Size())
 		return err = "mesh index out of range", false;
 
-	const JsonValue* prims = (*meshes)[(size_t)meshIdx].Get("primitives");
+	const JsonValue& meshObj = (*meshes)[(size_t)meshIdx];
+	const JsonValue* prims = meshObj.Get("primitives");
 	if (!prims || prims->Size() == 0)
 		return true; // empty mesh
+
+	// Read glTF mesh-level morph target names (extras.targetNames) & default weights (MDL-17).
+	std::vector<std::string> meshTargetNames;
+	std::vector<float> meshTargetWeights;
+	if (const JsonValue* mex = meshObj.Get("extras"))
+	{
+		if (const JsonValue* tns = mex->Get("targetNames"))
+		{
+			for (size_t k = 0; k < tns->Size(); ++k)
+			{
+				if ((*tns)[k].type == JsonValue::kString)
+					meshTargetNames.push_back((*tns)[k].str);
+				else
+					meshTargetNames.push_back("target_" + std::to_string(k));
+			}
+		}
+	}
+	if (const JsonValue* mw = meshObj.Get("weights"))
+	{
+		for (size_t k = 0; k < mw->Size(); ++k)
+			meshTargetWeights.push_back((float)(*mw)[k].num);
+	}
 
 	const JsonValue* nodeExtras = node.Get("extras");
 	const bool flipForMirror = applyBake && (Mat3Det(bakeTransform) < 0.0);
@@ -1231,6 +1288,104 @@ bool ExtractMeshPrimitive(const GltfDoc& doc,
 			}
 		}
 
+		// MDL-17: Extract glTF morph targets (primitives.targets[]) as sparse DF3 deltas.
+		if (const JsonValue* targets = prim.Get("targets"))
+		{
+			const size_t nTargets = std::min<size_t>(targets->Size(), dfo_df3::kMaxMorphTargetsPerMesh);
+			if (em.morphs.targets.size() < nTargets)
+			{
+				const size_t oldN = em.morphs.targets.size();
+				em.morphs.targets.resize(nTargets);
+				for (size_t ti = oldN; ti < nTargets; ++ti)
+				{
+					em.morphs.targets[ti].name =
+						(ti < meshTargetNames.size() && !meshTargetNames[ti].empty())
+							? meshTargetNames[ti]
+							: ("target_" + std::to_string(ti));
+					em.morphs.targets[ti].defaultWeight =
+						(ti < meshTargetWeights.size() && std::isfinite(meshTargetWeights[ti]))
+							? meshTargetWeights[ti]
+							: 0.0f;
+				}
+			}
+			for (size_t ti = 0; ti < nTargets; ++ti)
+			{
+				const JsonValue& tgt = (*targets)[ti];
+				const int tPosAcc = (int)tgt.Int("POSITION", -1);
+				const int tNormAcc = (int)tgt.Int("NORMAL", -1);
+				std::vector<double> tPosG, tNormG;
+				int tcPos = 0, tcNorm = 0;
+				bool hasTPos = false;
+				bool hasTNorm = false;
+				if (tPosAcc >= 0)
+				{
+					if (!doc.ReadAccessorDouble(tPosAcc, tPosG, tcPos, err) || tcPos != 3 || tPosG.size() != nv * 3)
+						return err = "mesh `" + em.name + "` morph target POSITION: " + err, false;
+					hasTPos = true;
+				}
+				if (tNormAcc >= 0)
+				{
+					if (!doc.ReadAccessorDouble(tNormAcc, tNormG, tcNorm, err) || tcNorm != 3 || tNormG.size() != nv * 3)
+						return err = "mesh `" + em.name + "` morph target NORMAL: " + err, false;
+					hasTNorm = true;
+				}
+				if (!hasTPos && !hasTNorm)
+					continue;
+				auto& dstDeltas = em.morphs.targets[ti].deltas;
+				for (size_t v = 0; v < nv; ++v)
+				{
+					double dp[3] = { 0.0, 0.0, 0.0 };
+					double dn[3] = { 0.0, 0.0, 0.0 };
+					if (hasTPos)
+					{
+						PointFromGltf(&tPosG[v * 3], dp);
+						if (applyBake)
+						{
+							double bdp[3];
+							for (int r = 0; r < 3; ++r)
+							{
+								bdp[r] = bakeTransform.m[0 * 4 + r] * dp[0] + bakeTransform.m[1 * 4 + r] * dp[1] +
+										 bakeTransform.m[2 * 4 + r] * dp[2];
+							}
+							dp[0] = bdp[0];
+							dp[1] = bdp[1];
+							dp[2] = bdp[2];
+						}
+					}
+					if (hasTNorm)
+					{
+						DirFromGltf(&tNormG[v * 3], dn);
+						if (applyBake && (dn[0] * dn[0] + dn[1] * dn[1] + dn[2] * dn[2] > 1e-12))
+						{
+							double bdn[3];
+							for (int r = 0; r < 3; ++r)
+							{
+								bdn[r] = bakeTransform.m[0 * 4 + r] * dn[0] + bakeTransform.m[1 * 4 + r] * dn[1] +
+										 bakeTransform.m[2 * 4 + r] * dn[2];
+							}
+							dn[0] = bdn[0];
+							dn[1] = bdn[1];
+							dn[2] = bdn[2];
+						}
+					}
+					const double p2 = dp[0] * dp[0] + dp[1] * dp[1] + dp[2] * dp[2];
+					const double n2 = dn[0] * dn[0] + dn[1] * dn[1] + dn[2] * dn[2];
+					if (p2 > 1e-10 || n2 > 1e-10)
+					{
+						dfo_df3::MorphDelta md;
+						md.vertex = baseVertex + (uint32_t)v;
+						md.dp[0] = (float)dp[0];
+						md.dp[1] = (float)dp[1];
+						md.dp[2] = (float)dp[2];
+						md.dn[0] = (float)dn[0];
+						md.dn[1] = (float)dn[1];
+						md.dn[2] = (float)dn[2];
+						dstDeltas.push_back(md);
+					}
+				}
+			}
+		}
+
 		// Triangles: reverse glTF CCW -> DF3 CW (unless mirrored by a negative-det node transform).
 		Df2DfoSurface surf;
 		surf.indices.reserve(idxG.size());
@@ -1396,7 +1551,7 @@ bool ExtractMeshPrimitive(const GltfDoc& doc,
 
 	// Optimize vertex cache / overdraw / fetch.
 	if (opt.optimizeMeshes && totalVerts > 0)
-		OptimizeMeshBuffers(em.mesh, em.skin, em.tangents);
+		OptimizeMeshBuffers(em.mesh, em.skin, em.tangents, em.morphs);
 
 	// Bounding sphere radius of the mesh.
 	double maxR2 = 0.0;
@@ -2418,18 +2573,21 @@ bool CompileModelGlbs(const std::vector<std::vector<uint8_t>>& lodGlbs,
 	const bool hasAnyMeshes = !slotNames.empty();
 	bool anySkinnedMesh = false;
 	bool anyTangents = false;
+	bool anyMorphs = false;
 
 	if (hasAnyMeshes)
 	{
 		outDfo.geosets.resize(lods.size());
 		outExt.skin.geosets.resize(lods.size());
 		outExt.tangents.geosets.resize(lods.size());
+		outExt.morphs.geosets.resize(lods.size());
 
 		for (size_t g = 0; g < lods.size(); ++g)
 		{
 			outDfo.geosets[g].resize(slotNames.size());
 			outExt.skin.geosets[g].resize(slotNames.size());
 			outExt.tangents.geosets[g].resize(slotNames.size());
+			outExt.morphs.geosets[g].resize(slotNames.size());
 
 			for (size_t s = 0; s < slotNames.size(); ++s)
 			{
@@ -2451,6 +2609,9 @@ bool CompileModelGlbs(const std::vector<std::vector<uint8_t>>& lodGlbs,
 				if (!em.tangents.empty())
 					anyTangents = true;
 				outExt.tangents.geosets[g][slot] = std::move(em.tangents);
+				if (!em.morphs.Empty())
+					anyMorphs = true;
+				outExt.morphs.geosets[g][slot] = std::move(em.morphs);
 			}
 		}
 	}
@@ -2467,6 +2628,8 @@ bool CompileModelGlbs(const std::vector<std::vector<uint8_t>>& lodGlbs,
 	}
 	if (!anyTangents)
 		outExt.tangents = dfo_df3::TangentData{};
+	if (!anyMorphs)
+		outExt.morphs = dfo_df3::MorphData{};
 
 	// Build SUBT submesh hierarchy aligned 1:1 with slotNames (from LOD 0 parent links).
 	if (hasAnyMeshes)

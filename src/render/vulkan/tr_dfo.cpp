@@ -390,6 +390,7 @@ struct DfoG2Instance
 struct FramePoseEntry
 {
 	std::vector<dfo_anim::Mat3x4> skinMatrices;
+	std::vector<float> morphWeights;
 	uint32_t gpuBonesFrame = 0;
 	const void* gpuBonesCmd = nullptr;
 	uint32_t gpuBonesOffset = 0;
@@ -2332,10 +2333,12 @@ void R_AddDfoGhoulSurfaces(trRefEntity_t* ent, int entityNum)
 		const uint32_t lod = SelectDfoLod(*rm->model, ent, g2.mLodBias);
 
 		int skinPoseIndex = -1;
-		if (!inst->rt.skinMatrices.empty())
+		if (!inst->rt.skinMatrices.empty() || inst->rt.HasActiveMorphs())
 		{
 			FramePoseEntry entry;
 			entry.skinMatrices = inst->rt.skinMatrices;
+			if (inst->rt.HasActiveMorphs())
+				entry.morphWeights = inst->rt.morphWeights;
 			skinPoseIndex = (int)gFramePoses.size();
 			gFramePoses.push_back(std::move(entry));
 		}
@@ -2411,6 +2414,16 @@ void RB_SurfaceDfo(const srfDfo_t* surf)
 	const std::vector<dfo_anim::Mat3x4>* skinMats =
 		doSkin ? &gFramePoses[(size_t)surf->skinPoseIndex].skinMatrices : nullptr;
 
+	// MDL-17: Evaluate combined per-vertex morph target deltas for this mesh slot if active.
+	std::vector<DfoGpuMorphDelta> morphDeltas;
+	bool hasMorphDeltas = false;
+	if (surf->skinPoseIndex >= 0 && (size_t)surf->skinPoseIndex < gFramePoses.size() &&
+		!gFramePoses[(size_t)surf->skinPoseIndex].morphWeights.empty())
+	{
+		hasMorphDeltas = DfoEvaluateMeshMorphDeltas(*rm->model, surf->lod, surf->meshSlot,
+													gFramePoses[(size_t)surf->skinPoseIndex].morphWeights, morphDeltas);
+	}
+
 	dfo_anim::Mat3x4 localXform;
 	if (surf->hasLocalTransform)
 		std::memcpy(localXform.m, surf->localTransform, sizeof(localXform.m));
@@ -2437,12 +2450,33 @@ void RB_SurfaceDfo(const srfDfo_t* surf)
 		{
 			if (!rm->gpuIsSkinned)
 			{
-				if (!vk.vboMdvActive || surf->hasLocalTransform)
+				if (!vk.vboMdvActive || surf->hasLocalTransform || hasMorphDeltas)
 					useGpu = false;
 			}
 			else
 			{
-				if (!vk.vboGhoul2Active)
+				uint32_t morphMeta[4] = { 0u, 0u, 0u, 0u };
+				const uint32_t* morphMetaPtr = nullptr;
+				if (hasMorphDeltas)
+				{
+					const DfoGpuSurfaceRange& mr = rm->gpuRanges[surf->lod][surf->meshSlot][surf->surfaceIndex];
+					uint32_t firstDelta = 0u;
+					if (vk_upload_morph_deltas(morphDeltas.data(), (uint32_t)morphDeltas.size(), &firstDelta) ==
+						(uint32_t)morphDeltas.size())
+					{
+						morphMeta[0] = firstDelta;
+						morphMeta[1] = mr.baseVertex;
+						morphMeta[2] = mr.numVerts;
+						morphMeta[3] = 0u;
+						morphMetaPtr = morphMeta;
+					}
+					else
+					{
+						useGpu = false;
+					}
+				}
+
+				if (!useGpu || !vk.vboGhoul2Active)
 				{
 					useGpu = false;
 				}
@@ -2455,18 +2489,21 @@ void RB_SurfaceDfo(const srfDfo_t* surf)
 					else if (!surf->hasLocalTransform)
 					{
 						FramePoseEntry& pe = gFramePoses[(size_t)surf->skinPoseIndex];
-						if (pe.gpuBonesValid && pe.gpuBonesFrame == (uint32_t)tr.frameCount &&
+						if (!morphMetaPtr && pe.gpuBonesValid && pe.gpuBonesFrame == (uint32_t)tr.frameCount &&
 							pe.gpuBonesCmd == vk.cmd && pe.gpuBonesOffset < vk.cmd->vertex_buffer_offset)
 						{
 							bonesOffset = pe.gpuBonesOffset;
 						}
 						else
 						{
-							bonesOffset = vk_push_uniform_bones(pe.skinMatrices[0].m, (uint32_t)pe.skinMatrices.size());
-							pe.gpuBonesFrame = (uint32_t)tr.frameCount;
-							pe.gpuBonesCmd = vk.cmd;
-							pe.gpuBonesOffset = bonesOffset;
-							pe.gpuBonesValid = (vk.geometry_buffer_size_new == 0);
+							bonesOffset = vk_push_uniform_bones(pe.skinMatrices[0].m, (uint32_t)pe.skinMatrices.size(), morphMetaPtr);
+							if (!morphMetaPtr)
+							{
+								pe.gpuBonesFrame = (uint32_t)tr.frameCount;
+								pe.gpuBonesCmd = vk.cmd;
+								pe.gpuBonesOffset = bonesOffset;
+								pe.gpuBonesValid = (vk.geometry_buffer_size_new == 0);
+							}
 						}
 					}
 					else
@@ -2475,7 +2512,7 @@ void RB_SurfaceDfo(const srfDfo_t* surf)
 						const size_t nBones = skinMats->size();
 						for (size_t bi = 0; bi < nBones; ++bi)
 							xformed[bi] = Mul3x4(localXform, (*skinMats)[bi]);
-						bonesOffset = vk_push_uniform_bones(xformed[0].m, (uint32_t)nBones);
+						bonesOffset = vk_push_uniform_bones(xformed[0].m, (uint32_t)nBones, morphMetaPtr);
 					}
 				}
 				else
@@ -2488,14 +2525,14 @@ void RB_SurfaceDfo(const srfDfo_t* surf)
 					}
 					else if (nBones == 1u)
 					{
-						bonesOffset = vk_push_uniform_bones(m0.m, 1u);
+						bonesOffset = vk_push_uniform_bones(m0.m, 1u, morphMetaPtr);
 					}
 					else
 					{
 						std::array<dfo_anim::Mat3x4, VK_MAX_BONES> fill;
 						for (size_t bi = 0; bi < nBones; ++bi)
 							fill[bi] = m0;
-						bonesOffset = vk_push_uniform_bones(fill[0].m, (uint32_t)nBones);
+						bonesOffset = vk_push_uniform_bones(fill[0].m, (uint32_t)nBones, morphMetaPtr);
 					}
 				}
 			}
@@ -2556,8 +2593,28 @@ void RB_SurfaceDfo(const srfDfo_t* surf)
 			: nullptr;
 
 	const auto emitVertex = [&](size_t v, int dstIdx) {
-		const float* p = &me.positions[v * 3];
-		const float* n = &me.normals[v * 3];
+		const float* pRaw = &me.positions[v * 3];
+		const float* nRaw = &me.normals[v * 3];
+		float pMorphed[3] = { pRaw[0], pRaw[1], pRaw[2] };
+		float nMorphed[3] = { nRaw[0], nRaw[1], nRaw[2] };
+		if (hasMorphDeltas && v < morphDeltas.size())
+		{
+			pMorphed[0] += morphDeltas[v].dp[0];
+			pMorphed[1] += morphDeltas[v].dp[1];
+			pMorphed[2] += morphDeltas[v].dp[2];
+			nMorphed[0] += morphDeltas[v].dn[0];
+			nMorphed[1] += morphDeltas[v].dn[1];
+			nMorphed[2] += morphDeltas[v].dn[2];
+			const float mNLen = std::sqrt(nMorphed[0] * nMorphed[0] + nMorphed[1] * nMorphed[1] + nMorphed[2] * nMorphed[2]);
+			if (mNLen > 1e-6f)
+			{
+				nMorphed[0] /= mNLen;
+				nMorphed[1] /= mNLen;
+				nMorphed[2] /= mNLen;
+			}
+		}
+		const float* p = pMorphed;
+		const float* n = nMorphed;
 		float outP[3] = { p[0], p[1], p[2] };
 		float outN[3] = { n[0], n[1], n[2] };
 		float outT[4] = { 1.0f, 0.0f, 0.0f, 1.0f };

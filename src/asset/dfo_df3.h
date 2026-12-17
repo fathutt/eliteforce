@@ -34,9 +34,9 @@ Free Software Foundation -- version 2 only, not "or any later version".
 //   VARS  v1: skin/material & visibility variants (from KHR_materials_variants
 //             and df3_off_variants: per-variant material overrides and hidden
 //             SUBT submeshes).
-//   MRPH  (reserved for MDL-17): GPU morph targets / blendshapes (per-mesh
-//             named sparse vertex position+normal deltas applied before GPU
-//             skinning in gen_vert.tmpl).
+//   MRPH  v1: GPU morph targets / blendshapes (per-mesh named sparse vertex
+//             position+normal deltas applied before GPU skinning in
+//             gen_vert.tmpl, MDL-17).
 //
 // All chunk payloads are little-endian and begin with u32 version (1).
 // Unknown versions, unknown flag bits, duplicate DF3 chunks, or cross-chunk
@@ -65,6 +65,7 @@ constexpr uint32_t kChunkSubt = DF2DFO_ID('S', 'U', 'B', 'T');
 constexpr uint32_t kChunkSkel = DF2DFO_ID('S', 'K', 'E', 'L');
 constexpr uint32_t kChunkClip = DF2DFO_ID('D', 'F', '3', 'C');
 constexpr uint32_t kChunkVars = DF2DFO_ID('V', 'A', 'R', 'S');
+constexpr uint32_t kChunkMrph = DF2DFO_ID('M', 'R', 'P', 'H');
 
 constexpr uint32_t kSkinVersion = 1;
 constexpr uint32_t kTangVersion = 1;
@@ -72,12 +73,14 @@ constexpr uint32_t kSubtVersion = 1;
 constexpr uint32_t kSkelVersion = 1;
 constexpr uint32_t kClipVersion = 1;
 constexpr uint32_t kVarsVersion = 1;
+constexpr uint32_t kMrphVersion = 1;
 
 // Modern ceilings (NO-95) bounding malformed inputs against OOM.
 constexpr uint32_t kMaxSubtreeNodes = 512;
 constexpr uint32_t kMaxClipNotes = 1024;
 constexpr uint32_t kMaxVariants = 256;
 constexpr uint32_t kMaxVariantOverrides = 4096;
+constexpr uint32_t kMaxMorphTargetsPerMesh = 128;
 constexpr uint32_t kMaxStringBytes = 4096;
 
 // SUBT flags (surface visibility / dismemberment).
@@ -191,6 +194,36 @@ struct ClipMeta
 	bool Empty() const { return loopFrame == -1 && flags == 0 && notes.empty(); }
 };
 
+// Sparse vertex morph target delta (MDL-17 MRPH v1).
+struct MorphDelta
+{
+	uint32_t vertex = 0;                // index into Df2DfoMesh vertex array [0, nv)
+	float dp[3] = { 0.0f, 0.0f, 0.0f }; // position delta in DF3 units
+	float dn[3] = { 0.0f, 0.0f, 0.0f }; // normal delta
+};
+
+struct MorphTarget
+{
+	std::string name;
+	float defaultWeight = 0.0f;
+	std::vector<MorphDelta> deltas; // sparse non-zero deltas sorted strictly by vertex
+};
+
+struct MeshMorphs
+{
+	std::vector<MorphTarget> targets;
+
+	bool Empty() const { return targets.empty(); }
+};
+
+struct MorphData
+{
+	// Aligned 1:1 with Df2Dfo::geosets[g][m].
+	std::vector<std::vector<MeshMorphs>> geosets;
+
+	bool Empty() const { return geosets.empty(); }
+};
+
 struct Extension
 {
 	SkinData skin;
@@ -199,6 +232,7 @@ struct Extension
 	SkeletonRef skeleton;
 	ClipMeta clipMeta;
 	VariantData variants;
+	MorphData morphs;
 };
 
 // Initialise DF3 profile ("DF3"\x01) and coordinate frame defaults on a Df2Dfo.

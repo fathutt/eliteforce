@@ -205,8 +205,10 @@
 #define VK_DESC_UNIFORM_INSTANCES_BINDING	12
 // Per-frame FX billboard/ribbon/fire/weather instances (FX-17, std430 SSBO).
 #define VK_DESC_UNIFORM_FX_INSTANCES_BINDING	13
+// Per-frame combined vertex morph target deltas (MDL-17, std430 SSBO).
+#define VK_DESC_UNIFORM_MORPH_BINDING		14
 #define VK_DESC_UNIFORM_SAMPLER_COUNT		5
-#define VK_DESC_UNIFORM_BINDING_COUNT		14
+#define VK_DESC_UNIFORM_BINDING_COUNT		15
 
 #ifdef GLSL
     #define STRUCT(content, name) struct name { content };
@@ -261,10 +263,11 @@ STRUCT(
     MAT4(modelMatrix)
 , vkEntityMatrix_t)
 
-// bones (MDL-14: 256 bones * 48B = 12288B <= 16384B Vulkan min maxUniformBufferRange)
+// bones (MDL-14/MDL-17: 256 bones * 48B + 16B morphMeta = 12304B <= 16384B Vulkan min maxUniformBufferRange)
 #define VK_MAX_BONES 256
 STRUCT(
     MAT3X4( boneMatrices[VK_MAX_BONES] )
+    UVEC4( morphMeta ) // x=ssboBase, y=meshBaseVert, z=meshVertCount (0=off), w=0
 , vkUniformBones_t)
 
 // camera

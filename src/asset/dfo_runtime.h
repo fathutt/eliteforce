@@ -82,7 +82,13 @@ struct DfoModel
 	int FindSubtree(const char* name) const;
 	int FindPoint(const char* name) const;
 	int FindVariant(const char* name) const;
+	int FindMorphTarget(const char* name) const;
 	int FindBone(const char* name) const { return skeleton.FindBone(name); }
+	bool HasMorphTargets() const { return !morphTargetNames.empty(); }
+
+	// Deduplicated union of MRPH target names across all geosets/meshes (MDL-17).
+	std::vector<std::string> morphTargetNames;
+	std::vector<float> morphDefaultWeights;
 
 	uint32_t ClampLod(uint32_t lod) const;
 	size_t MeshSlotCount() const { return dfo.geosets.empty() ? 0 : dfo.geosets[0].size(); }
@@ -94,6 +100,7 @@ private:
 	std::unordered_map<std::string, int> subtreeIndex_;
 	std::unordered_map<std::string, int> pointIndex_;
 	std::unordered_map<std::string, int> variantIndex_;
+	std::unordered_map<std::string, int> morphIndex_;
 	void RebuildLookups();
 };
 
@@ -179,6 +186,8 @@ struct DfoModelInstance
 	dfo_anim::SpringBoneSolver springSolver;
 	// MDL-1: Client-side additive facial rig (visemes, emotions, blink; never serialized).
 	dfo_anim::FacialLayer facialLayer;
+	// MDL-17: Client-side morph target weights aligned with model->morphTargetNames (never serialized).
+	std::vector<float> morphWeights;
 	// PHY-04: Client-side cosmetic ragdoll external world-pose override (never serialized).
 	bool externalPoseActive = false;
 
@@ -213,6 +222,11 @@ struct DfoModelInstance
 
 	// MDL-1: Update client-side facial viseme/emotion/blink target state (never serialized).
 	void SetFacialState(int viseme, float visemeWeight, int emotion, float emotionWeight, float blinkWeight);
+
+	// MDL-17: Set/clear client-side blendshape morph target weights (never serialized).
+	bool SetMorphWeight(const char* name, float weight);
+	void ClearMorphWeights();
+	bool HasActiveMorphs() const;
 
 	// Evaluate a named PNTS attachment socket or skeleton bone in model space.
 	bool EvaluateSocket(const char* name, dfo_anim::Mat3x4& outWorld) const;

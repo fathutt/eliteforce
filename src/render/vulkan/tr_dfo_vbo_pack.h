@@ -52,7 +52,68 @@ struct DfoGpuSurfaceRange
 {
 	uint32_t firstIndex = 0;
 	uint32_t numIndexes = 0;
+	uint32_t baseVertex = 0;
+	uint32_t numVerts = 0;
 };
+
+// Matches std430 vkMorphDelta_t in gen_vert.tmpl (MDL-17, 32 bytes).
+struct DfoGpuMorphDelta
+{
+	float dp[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+	float dn[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+};
+static_assert(sizeof(DfoGpuMorphDelta) == 32, "DfoGpuMorphDelta must be 32 bytes std430");
+
+// Combine sparse MRPH deltas for (lod, meshSlot) weighted by `modelWeights`
+// (aligned with model.morphTargetNames) into a dense [0..nv) delta buffer.
+// Returns true iff at least one target had a non-zero weight on this mesh.
+inline bool DfoEvaluateMeshMorphDeltas(const dfo_rt::DfoModel& model,
+									   uint32_t lod,
+									   uint32_t meshSlot,
+									   const std::vector<float>& modelWeights,
+									   std::vector<DfoGpuMorphDelta>& outDeltas)
+{
+	outDeltas.clear();
+	if (modelWeights.empty() || lod >= model.dfo.geosets.size() || meshSlot >= model.dfo.geosets[lod].size())
+		return false;
+	if (lod >= model.ext.morphs.geosets.size() || meshSlot >= model.ext.morphs.geosets[lod].size())
+		return false;
+	const dfo_df3::MeshMorphs& mm = model.ext.morphs.geosets[lod][meshSlot];
+	if (mm.targets.empty())
+		return false;
+	const size_t nv = model.dfo.geosets[lod][meshSlot].VertexCount();
+	if (nv == 0)
+		return false;
+
+	bool anyActive = false;
+	for (const dfo_df3::MorphTarget& mt : mm.targets)
+	{
+		const int idx = model.FindMorphTarget(mt.name.c_str());
+		if (idx < 0 || (size_t)idx >= modelWeights.size())
+			continue;
+		const float w = modelWeights[(size_t)idx];
+		if (std::fabs(w) <= 1e-4f || mt.deltas.empty())
+			continue;
+		if (!anyActive)
+		{
+			outDeltas.assign(nv, DfoGpuMorphDelta{});
+			anyActive = true;
+		}
+		for (const dfo_df3::MorphDelta& d : mt.deltas)
+		{
+			if (d.vertex >= nv)
+				continue;
+			DfoGpuMorphDelta& dst = outDeltas[d.vertex];
+			dst.dp[0] += d.dp[0] * w;
+			dst.dp[1] += d.dp[1] * w;
+			dst.dp[2] += d.dp[2] * w;
+			dst.dn[0] += d.dn[0] * w;
+			dst.dn[1] += d.dn[1] * w;
+			dst.dn[2] += d.dn[2] * w;
+		}
+	}
+	return anyActive;
+}
 
 struct DfoPackedGpuModel
 {
@@ -236,6 +297,8 @@ inline bool DfoPackModelGeometry(const dfo_rt::DfoModel& model, uint32_t maxBone
 				DfoGpuSurfaceRange range;
 				range.firstIndex = static_cast<uint32_t>(out.indices.size());
 				range.numIndexes = static_cast<uint32_t>(ds.indices.size());
+				range.baseVertex = baseVertex;
+				range.numVerts = static_cast<uint32_t>(nv);
 				for (uint32_t idx : ds.indices)
 					out.indices.push_back(baseVertex + idx);
 				out.ranges[lod][mIdx][sIdx] = range;

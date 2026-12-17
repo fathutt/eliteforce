@@ -475,6 +475,95 @@ bool DecodeClipMeta(const uint8_t* data, size_t size, ClipMeta& out, std::string
 	return true;
 }
 
+std::vector<uint8_t> EncodeMorphs(const MorphData& md)
+{
+	Writer w;
+	w.U32(kMrphVersion);
+	w.U32((uint32_t)md.geosets.size());
+	for (const auto& gs : md.geosets)
+	{
+		w.U32((uint32_t)gs.size());
+		for (const MeshMorphs& mm : gs)
+		{
+			w.U32((uint32_t)mm.targets.size());
+			for (const MorphTarget& mt : mm.targets)
+			{
+				w.Str(mt.name);
+				w.F32(mt.defaultWeight);
+				w.U32((uint32_t)mt.deltas.size());
+				for (const MorphDelta& d : mt.deltas)
+				{
+					w.U32(d.vertex);
+					w.F32(d.dp[0]);
+					w.F32(d.dp[1]);
+					w.F32(d.dp[2]);
+					w.F32(d.dn[0]);
+					w.F32(d.dn[1]);
+					w.F32(d.dn[2]);
+				}
+			}
+		}
+	}
+	return w.b;
+}
+
+bool DecodeMorphs(const uint8_t* data, size_t size, const Df2Dfo& dfo, MorphData& out, std::string& err)
+{
+	out = MorphData();
+	Reader r(data, size);
+	const uint32_t version = r.U32();
+	if (r.bad)
+		return err = "MRPH chunk truncated", false;
+	if (version != kMrphVersion)
+		return err = "MRPH chunk version " + std::to_string(version) + " is not supported", false;
+
+	const uint32_t numGeosets = r.U32();
+	if (r.bad || numGeosets != dfo.geosets.size())
+		return err = "MRPH geoset count does not match GEOS", false;
+
+	out.geosets.resize(numGeosets);
+	for (uint32_t g = 0; g < numGeosets; ++g)
+	{
+		const uint32_t numMeshes = r.U32();
+		if (r.bad || numMeshes != dfo.geosets[g].size())
+			return err = "MRPH mesh count does not match GEOS", false;
+		out.geosets[g].resize(numMeshes);
+		for (uint32_t m = 0; m < numMeshes; ++m)
+		{
+			const size_t nv = dfo.geosets[g][m].VertexCount();
+			const uint32_t numTargets = r.Count(10, kMaxMorphTargetsPerMesh);
+			if (r.bad)
+				return err = "MRPH target count invalid", false;
+			auto& targets = out.geosets[g][m].targets;
+			targets.resize(numTargets);
+			for (uint32_t t = 0; t < numTargets && !r.bad; ++t)
+			{
+				MorphTarget& mt = targets[t];
+				mt.name = r.Str(kMaxStringBytes);
+				mt.defaultWeight = r.F32();
+				const uint32_t numDeltas = r.Count(28, nv);
+				if (r.bad)
+					return err = "MRPH delta count invalid or exceeds vertex count", false;
+				mt.deltas.resize(numDeltas);
+				for (uint32_t k = 0; k < numDeltas && !r.bad; ++k)
+				{
+					MorphDelta& d = mt.deltas[k];
+					d.vertex = r.U32();
+					d.dp[0] = r.F32();
+					d.dp[1] = r.F32();
+					d.dp[2] = r.F32();
+					d.dn[0] = r.F32();
+					d.dn[1] = r.F32();
+					d.dn[2] = r.F32();
+				}
+			}
+		}
+	}
+	if (r.bad || !r.AtEnd())
+		return err = "MRPH chunk truncated or has trailing bytes", false;
+	return true;
+}
+
 } // namespace
 
 void InitModelDefaults(Df2Dfo& dfo)
@@ -498,7 +587,7 @@ void InitClipDefaults(Df2Dfo& dfo)
 bool IsDf3Chunk(uint32_t id)
 {
 	return id == kChunkSkin || id == kChunkTang || id == kChunkSubt || id == kChunkSkel || id == kChunkClip ||
-		   id == kChunkVars;
+		   id == kChunkVars || id == kChunkMrph;
 }
 
 bool ValidateExtension(const Df2Dfo& dfo, const Extension& ext, std::string& err)
@@ -721,6 +810,50 @@ bool ValidateExtension(const Df2Dfo& dfo, const Extension& ext, std::string& err
 		}
 	}
 
+	// 7. MRPH
+	if (!ext.morphs.Empty())
+	{
+		if (dfo.bClip)
+			return err = "MRPH chunk is not valid in a clip .dfo", false;
+		if (ext.morphs.geosets.size() != dfo.geosets.size())
+			return err = "MRPH geoset count does not match GEOS", false;
+		for (size_t g = 0; g < ext.morphs.geosets.size(); ++g)
+		{
+			if (ext.morphs.geosets[g].size() != dfo.geosets[g].size())
+				return err = "MRPH mesh count does not match GEOS", false;
+			for (size_t m = 0; m < ext.morphs.geosets[g].size(); ++m)
+			{
+				const MeshMorphs& mm = ext.morphs.geosets[g][m];
+				if (mm.targets.size() > kMaxMorphTargetsPerMesh)
+					return err = "MRPH target count exceeds kMaxMorphTargetsPerMesh", false;
+				const size_t nv = dfo.geosets[g][m].VertexCount();
+				for (size_t ti = 0; ti < mm.targets.size(); ++ti)
+				{
+					const MorphTarget& mt = mm.targets[ti];
+					if (mt.name.empty() || mt.name.size() > kMaxStringBytes)
+						return err = "MRPH target has empty or oversized name", false;
+					if (!std::isfinite(mt.defaultWeight))
+						return err = "MRPH target defaultWeight is non-finite", false;
+					for (size_t tj = 0; tj < ti; ++tj)
+					{
+						if (mt.name == mm.targets[tj].name)
+							return err = "MRPH contains duplicate target name in mesh", false;
+					}
+					for (size_t k = 0; k < mt.deltas.size(); ++k)
+					{
+						const MorphDelta& d = mt.deltas[k];
+						if (d.vertex >= nv)
+							return err = "MRPH delta vertex index out of range", false;
+						if (k > 0 && d.vertex <= mt.deltas[k - 1].vertex)
+							return err = "MRPH deltas must be strictly sorted by vertex index", false;
+						if (!FiniteAll(d.dp, 3) || !FiniteAll(d.dn, 3))
+							return err = "MRPH delta contains NaN/Inf", false;
+					}
+				}
+			}
+		}
+	}
+
 	return true;
 }
 
@@ -753,6 +886,8 @@ bool Write(const Df2Dfo& dfo, const Extension& ext, std::vector<uint8_t>& out, s
 		preserved.emplace_back(kChunkClip, EncodeClipMeta(ext.clipMeta));
 	if (!ext.variants.Empty())
 		preserved.emplace_back(kChunkVars, EncodeVariants(ext.variants));
+	if (!ext.morphs.Empty())
+		preserved.emplace_back(kChunkMrph, EncodeMorphs(ext.morphs));
 	copy.unknown.swap(preserved);
 
 	return df2Dfo_Write(copy, out, err);
@@ -772,6 +907,7 @@ bool Read(const uint8_t* pData, size_t size, Df2Dfo& dfo, Extension& ext, std::v
 	bool seenSkel = false;
 	bool seenClip = false;
 	bool seenVars = false;
+	bool seenMrph = false;
 
 	std::vector<std::pair<uint32_t, std::vector<uint8_t>>> remaining;
 	for (auto& u : dfo.unknown)
@@ -824,6 +960,14 @@ bool Read(const uint8_t* pData, size_t size, Df2Dfo& dfo, Extension& ext, std::v
 				return err = "duplicate VARS chunk", false;
 			seenVars = true;
 			if (!DecodeVariants(payload.data(), payload.size(), ext.variants, err))
+				return false;
+		}
+		else if (id == kChunkMrph)
+		{
+			if (seenMrph)
+				return err = "duplicate MRPH chunk", false;
+			seenMrph = true;
+			if (!DecodeMorphs(payload.data(), payload.size(), dfo, ext.morphs, err))
 				return false;
 		}
 		else

@@ -530,10 +530,10 @@ static void vk_write_uniform_descriptor( VkWriteDescriptorSet *desc, VkDescripto
 	desc[binding].pTexelBufferView = nullptr;
 }
 
-void vk_update_uniform_descriptor( VkDescriptorSet descriptor, VkBuffer buffer, VkBuffer instance_buffer, VkBuffer fx_buffer )
+void vk_update_uniform_descriptor( VkDescriptorSet descriptor, VkBuffer buffer, VkBuffer instance_buffer, VkBuffer fx_buffer, VkBuffer morph_buffer )
 {
-	VkDescriptorBufferInfo info[VK_DESC_UNIFORM_COUNT + 2];
-	VkWriteDescriptorSet desc[VK_DESC_UNIFORM_COUNT + 2];
+	VkDescriptorBufferInfo info[VK_DESC_UNIFORM_COUNT + 3];
+	VkWriteDescriptorSet desc[VK_DESC_UNIFORM_COUNT + 3];
 
 	vk_write_uniform_descriptor( desc, info, buffer, descriptor, VK_DESC_UNIFORM_MAIN_BINDING, sizeof(vkUniform_t) );
 	vk_write_uniform_descriptor( desc, info, buffer, descriptor, VK_DESC_UNIFORM_CAMERA_BINDING, sizeof(vkUniformCamera_t) );
@@ -572,6 +572,24 @@ void vk_update_uniform_descriptor( VkDescriptorSet descriptor, VkBuffer buffer, 
 		desc[idx].pNext = nullptr;
 		desc[idx].dstSet = descriptor;
 		desc[idx].dstBinding = VK_DESC_UNIFORM_FX_INSTANCES_BINDING;
+		desc[idx].dstArrayElement = 0;
+		desc[idx].descriptorCount = 1;
+		desc[idx].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+		desc[idx].pImageInfo = nullptr;
+		desc[idx].pBufferInfo = &info[idx];
+		desc[idx].pTexelBufferView = nullptr;
+		writeCount++;
+	}
+	if ( morph_buffer != VK_NULL_HANDLE ) {
+		const uint32_t idx = writeCount;
+		info[idx].buffer = morph_buffer;
+		info[idx].offset = 0;
+		info[idx].range = VK_WHOLE_SIZE;
+
+		desc[idx].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+		desc[idx].pNext = nullptr;
+		desc[idx].dstSet = descriptor;
+		desc[idx].dstBinding = VK_DESC_UNIFORM_MORPH_BINDING;
 		desc[idx].dstArrayElement = 0;
 		desc[idx].descriptorCount = 1;
 		desc[idx].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
@@ -1053,7 +1071,7 @@ void vk_init_descriptors( void ) {
 		alloc.pSetLayouts = &vk.set_layout_uniform;
 		VK_CHECK( vkAllocateDescriptorSets( vk.device, &alloc, &vk.tess[i].uniform_descriptor ) );
 
-		vk_update_uniform_descriptor( vk.tess[i].uniform_descriptor, vk.tess[i].vertex_buffer, vk.tess[i].instance_ssbo, vk.tess[i].fx_ssbo );
+		vk_update_uniform_descriptor( vk.tess[i].uniform_descriptor, vk.tess[i].vertex_buffer, vk.tess[i].instance_ssbo, vk.tess[i].fx_ssbo, vk.tess[i].morph_ssbo );
 		VK_SET_OBJECT_NAME( vk.tess[i].uniform_descriptor, "uniform descriptor", VK_DEBUG_REPORT_OBJECT_TYPE_DESCRIPTOR_SET_EXT );
 	}
 
@@ -1307,6 +1325,62 @@ uint32_t vk_upload_fx_instances( const void *data, uint32_t count, uint32_t *out
 	if ( outFirstInstance )
 		*outFirstInstance = first;
 	return toCopy;
+}
+
+void vk_create_morph_ssbo( uint32_t capacity )
+{
+	VkBufferCreateInfo desc;
+	int i;
+
+	if ( capacity == 0 )
+		capacity = 65536;
+
+	vk_debug( "Create morph delta SSBO: vk.cmd->morph_ssbo\n" );
+
+	desc.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+	desc.pNext = nullptr;
+	desc.flags = 0;
+	desc.size = (VkDeviceSize)capacity * 32u;
+	desc.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
+	desc.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+	desc.queueFamilyIndexCount = 0;
+	desc.pQueueFamilyIndices = nullptr;
+
+	for ( i = 0; i < NUM_COMMAND_BUFFERS; i++ ) {
+		void *data = nullptr;
+		if ( !vk_create_buffer_memory( &desc, VK_BUFFER_MEMORY_HOST_WRITE, &vk.tess[i].morph_ssbo,
+				&vk.tess[i].morph_ssbo_allocation, &data, "morph delta ssbo" ) ) {
+			Com_Error( ERR_DROP, "Vulkan: could not allocate a %u-slot morph delta SSBO", capacity );
+			return;
+		}
+		vk.tess[i].morph_ssbo_ptr = (byte *)data;
+		vk.tess[i].morph_ssbo_offset = 0;
+	}
+
+	vk.morph_ssbo_capacity = capacity;
+}
+
+uint32_t vk_upload_morph_deltas( const void *data, uint32_t count, uint32_t *outFirstDelta )
+{
+	if ( !data || count == 0 || !vk.cmd || !vk.cmd->morph_ssbo_ptr || vk.morph_ssbo_capacity == 0 ) {
+		if ( outFirstDelta )
+			*outFirstDelta = 0;
+		return 0;
+	}
+
+	if ( vk.cmd->morph_ssbo_offset + count > vk.morph_ssbo_capacity ) {
+		if ( outFirstDelta )
+			*outFirstDelta = 0;
+		return 0;
+	}
+
+	const uint32_t first = vk.cmd->morph_ssbo_offset;
+	Com_Memcpy( vk.cmd->morph_ssbo_ptr + (size_t)first * 32u, data, (size_t)count * 32u );
+	vk.cmd->morph_ssbo_offset += count;
+
+	if ( outFirstDelta )
+		*outFirstDelta = first;
+	return count;
 }
 
 void vk_reset_descriptor( int index )
@@ -2114,7 +2188,7 @@ uint32_t vk_push_uniform_global( const vkUniformGlobal_t *uniform ) {
 	return out_off;
 }
 
-uint32_t vk_push_uniform_bones( const float *matrices, uint32_t numBones ) {
+uint32_t vk_push_uniform_bones( const float *matrices, uint32_t numBones, const uint32_t morphMeta[4] ) {
 	uint32_t offset = 0u;
 	void *dst = vk_reserve_uniform( sizeof(vkUniformBones_t), &offset );
 	if ( !dst ) {
@@ -2135,6 +2209,19 @@ uint32_t vk_push_uniform_bones( const float *matrices, uint32_t numBones ) {
 			0.0f, 0.0f, 1.0f, 0.0f,
 		};
 		Com_Memcpy( dst, ident, sizeof(ident) );
+	}
+
+	vkUniformBones_t *ub = static_cast<vkUniformBones_t *>( dst );
+	if ( morphMeta ) {
+		ub->morphMeta[0] = morphMeta[0];
+		ub->morphMeta[1] = morphMeta[1];
+		ub->morphMeta[2] = morphMeta[2];
+		ub->morphMeta[3] = morphMeta[3];
+	} else {
+		ub->morphMeta[0] = 0u;
+		ub->morphMeta[1] = 0u;
+		ub->morphMeta[2] = 0u;
+		ub->morphMeta[3] = 0u;
 	}
 
 	vk.cmd->bones_ubo_offset = offset;

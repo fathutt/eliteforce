@@ -133,6 +133,8 @@ static void vk_create_layout_binding( int binding, VkDescriptorType type,
             VK_DESC_UNIFORM_INSTANCES_BINDING, VK_SHADER_STAGE_VERTEX_BIT );
         vk_push_layout_binding( bind, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
             VK_DESC_UNIFORM_FX_INSTANCES_BINDING, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT );
+        vk_push_layout_binding( bind, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
+            VK_DESC_UNIFORM_MORPH_BINDING, VK_SHADER_STAGE_VERTEX_BIT );
 
         count = VK_DESC_UNIFORM_BINDING_COUNT;
     }
@@ -177,7 +179,7 @@ void vk_create_descriptor_layout( void )
 #endif
 
         pool_size[3].type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-        pool_size[3].descriptorCount = NUM_COMMAND_BUFFERS * 2;
+        pool_size[3].descriptorCount = NUM_COMMAND_BUFFERS * 3;
 
         for (i = 0, maxSets = 0; i < ARRAY_LEN(pool_size); i++) {
             maxSets += pool_size[i].descriptorCount;

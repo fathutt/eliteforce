@@ -473,6 +473,9 @@ void DfoModel::RebuildLookups()
 	subtreeIndex_.clear();
 	pointIndex_.clear();
 	variantIndex_.clear();
+	morphIndex_.clear();
+	morphTargetNames.clear();
+	morphDefaultWeights.clear();
 
 	for (size_t i = 0; i < ext.subtree.nodes.size(); ++i)
 		subtreeIndex_.emplace(LowerName(ext.subtree.nodes[i].name.c_str()), (int)i);
@@ -480,6 +483,22 @@ void DfoModel::RebuildLookups()
 		pointIndex_.emplace(LowerName(dfo.points[i].name.c_str()), (int)i);
 	for (size_t i = 0; i < ext.variants.variants.size(); ++i)
 		variantIndex_.emplace(LowerName(ext.variants.variants[i].name.c_str()), (int)i);
+	for (const auto& gs : ext.morphs.geosets)
+	{
+		for (const auto& mm : gs)
+		{
+			for (const auto& mt : mm.targets)
+			{
+				const std::string key = LowerName(mt.name.c_str());
+				if (morphIndex_.find(key) == morphIndex_.end())
+				{
+					morphIndex_.emplace(key, (int)morphTargetNames.size());
+					morphTargetNames.push_back(mt.name);
+					morphDefaultWeights.push_back(mt.defaultWeight);
+				}
+			}
+		}
+	}
 }
 
 bool DfoModel::LoadFromBytes(const uint8_t* data, size_t size, DfoModel& out, std::vector<std::string>& warnings,
@@ -520,6 +539,14 @@ int DfoModel::FindVariant(const char* name) const
 		return -1;
 	auto it = variantIndex_.find(LowerName(name));
 	return (it != variantIndex_.end()) ? it->second : -1;
+}
+
+int DfoModel::FindMorphTarget(const char* name) const
+{
+	if (!name || !*name)
+		return -1;
+	auto it = morphIndex_.find(LowerName(name));
+	return (it != morphIndex_.end()) ? it->second : -1;
 }
 
 uint32_t DfoModel::ClampLod(uint32_t lod) const
@@ -573,6 +600,7 @@ bool DfoModelInstance::Init(std::shared_ptr<const DfoModel> m)
 
 	springSolver.Init(model->skeleton);
 	facialLayer.Init(model->skeleton);
+	morphWeights = model->morphDefaultWeights;
 	externalPoseActive = false;
 
 	cachedTimeSec = 0.0f;
@@ -785,6 +813,17 @@ void DfoModelInstance::UpdatePose(float timeSec,
 	if (facialLayer.HasActiveState())
 	{
 		facialLayer.Apply(model->skeleton, localPoses, dtSec, snap);
+		if (model->HasMorphTargets())
+		{
+			const dfo_anim::FacialMorphHints hints = facialLayer.ComputeMorphHints();
+			SetMorphWeight("jawOpen", hints.jawOpen);
+			SetMorphWeight("mouthFunnel", hints.mouthFunnel);
+			SetMorphWeight("mouthSmile", hints.mouthSmile);
+			SetMorphWeight("browDown", hints.browDown);
+			SetMorphWeight("browUp", hints.browUp);
+			SetMorphWeight("eyeBlink", hints.eyeBlink);
+			SetMorphWeight("noseSneer", hints.noseSneer);
+		}
 	}
 
 	dfo_anim::ComputeWorldMatrices(model->skeleton, localPoses, worldMatrices);
@@ -827,6 +866,37 @@ void DfoModelInstance::SetFacialState(int viseme, float visemeWeight, int emotio
 {
 	if (facialLayer.SetTarget(viseme, visemeWeight, emotion, emotionWeight, blinkWeight))
 		poseDirty = true;
+}
+
+bool DfoModelInstance::SetMorphWeight(const char* name, float weight)
+{
+	if (!model || !name || !*name)
+		return false;
+	const int idx = model->FindMorphTarget(name);
+	if (idx < 0 || (size_t)idx >= morphWeights.size())
+		return false;
+	morphWeights[(size_t)idx] = std::isfinite(weight) ? std::clamp(weight, -2.0f, 2.0f) : 0.0f;
+	return true;
+}
+
+void DfoModelInstance::ClearMorphWeights()
+{
+	if (model)
+		morphWeights = model->morphDefaultWeights;
+	else
+		morphWeights.clear();
+}
+
+bool DfoModelInstance::HasActiveMorphs() const
+{
+	if (!model || !model->HasMorphTargets())
+		return false;
+	for (float w : morphWeights)
+	{
+		if (std::fabs(w) > 1e-4f)
+			return true;
+	}
+	return false;
 }
 
 bool DfoModelInstance::EvaluateSocket(const char* name, dfo_anim::Mat3x4& outWorld) const

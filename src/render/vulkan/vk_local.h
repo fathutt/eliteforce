@@ -639,6 +639,10 @@ typedef struct vk_tess_s {
 	VmaAllocation		fx_ssbo_allocation;
 	byte				*fx_ssbo_ptr; // persistently mapped GpuFxInstance[] (FX-17)
 	uint32_t			fx_ssbo_offset; // count of GpuFxInstance slots consumed this frame
+	VkBuffer			morph_ssbo;
+	VmaAllocation		morph_ssbo_allocation;
+	byte				*morph_ssbo_ptr; // persistently mapped DfoGpuMorphDelta[] (MDL-17)
+	uint32_t			morph_ssbo_offset; // count of morph delta slots consumed this frame
 
 	VkDescriptorSet		uniform_descriptor;
 
@@ -1072,6 +1076,7 @@ typedef struct {
 	// per-frame instanced prop SSBO capacity in GpuInstanceData elements (MAP-01c)
 	uint32_t			instance_ssbo_capacity;
 	uint32_t			fx_ssbo_capacity;
+	uint32_t			morph_ssbo_capacity;
 
 	VkDescriptorPool		descriptor_pool;
 	VkDescriptorPool		image_descriptor_pools[df3::kVkMaxImageDescPools];
@@ -1533,6 +1538,7 @@ void		vk_release_geometry_buffers( void );
 void		vk_release_indirect_buffers( void );
 void		vk_release_instance_ssbos( void );
 void		vk_release_fx_ssbos( void );
+void		vk_release_morph_ssbos( void );
 void		vk_wait_idle( void );
 void		vk_flush_staging_buffer( qboolean final );
 qboolean	vk_stage_buffer_copy( VkBuffer dst, const byte *data, int size );
@@ -1639,11 +1645,13 @@ void		vk_bind_geometry( uint32_t flags );
 void		vk_bind_geometry_buffer( void );
 void		vk_reset_descriptor( int index);
 void		vk_clear_descriptor_cache( void );
-void		vk_update_uniform_descriptor( VkDescriptorSet descriptor, VkBuffer buffer, VkBuffer instance_buffer, VkBuffer fx_buffer );
+void		vk_update_uniform_descriptor( VkDescriptorSet descriptor, VkBuffer buffer, VkBuffer instance_buffer, VkBuffer fx_buffer, VkBuffer morph_buffer );
 void		vk_create_instance_ssbo( uint32_t capacity );
 uint32_t	vk_upload_instances( const void *data, uint32_t count, uint32_t *outFirstInstance );
 void		vk_create_fx_ssbo( uint32_t capacity );
 uint32_t	vk_upload_fx_instances( const void *data, uint32_t count, uint32_t *outFirstInstance );
+void		vk_create_morph_ssbo( uint32_t capacity );
+uint32_t	vk_upload_morph_deltas( const void *data, uint32_t count, uint32_t *outFirstDelta );
 void		vk_create_storage_buffer( vk_storage_buffer_t *out, uint32_t size, const char *name );
 void		vk_update_descriptor_offset( int index, uint32_t offset );
 void		vk_init_descriptors( void );
@@ -1714,7 +1722,7 @@ void		vk_get_pipeline_def( uint32_t pipeline, Vk_Pipeline_Def *def );
 void		*vk_reserve_uniform( size_t size, uint32_t *offset );
 uint32_t	vk_append_uniform( const void *uniform, size_t size, uint32_t min_offset );
 void		*vk_reserve_light_ssbo( uint32_t *out_offset );
-uint32_t	vk_push_uniform_bones( const float *matrices, uint32_t numBones );
+uint32_t	vk_push_uniform_bones( const float *matrices, uint32_t numBones, const uint32_t morphMeta[4] = nullptr );
 
 // image process
 void		R_SetColorMappings( void );
