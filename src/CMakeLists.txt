@@ -140,17 +140,17 @@ set(EngineLibraries ${EngineLibraries} Threads::Threads)
 		"${SrcDir}/client/client.h"
 		"${SrcDir}/client/client_ui.h"
 
+		"${SrcDir}/audio/dfmusic.cpp"
+		"${SrcDir}/audio/dfmusic.h"
 		"${SrcDir}/audio/snd_ambient.cpp"
 		"${SrcDir}/audio/snd_codec.cpp"
 		"${ThirdPartyDir}/stb/stb_vorbis.c"
 		"${SrcDir}/audio/snd_dma.cpp"
 		"${SrcDir}/audio/snd_mem.cpp"
-		"${SrcDir}/audio/snd_music.cpp"
 		"${SrcDir}/audio/snd_ambient.h"
 		"${SrcDir}/audio/snd_ambient_parse.h"
 		"${SrcDir}/audio/snd_codec.h"
 		"${SrcDir}/audio/snd_local.h"
-		"${SrcDir}/audio/snd_music.h"
 		"${SrcDir}/audio/snd_music_path.h"
 		"${SrcDir}/audio/snd_public.h"
 
@@ -294,8 +294,6 @@ set(EngineLibraries ${EngineLibraries} Threads::Threads)
 	# files moved. What is left is what the engine includes today, and the four
 	# headers are the whole of the engine-to-game interface.
 	set(EngineGameFiles
-		"${SrcDir}/core/GenericParser2.cpp"
-		"${SrcDir}/core/GenericParser2.h"
 		"${SrcDir}/engine/api/g_public.h"
 		"${SrcDir}/engine/api/cg_public.h"
 		"${SrcDir}/engine/api/ui_public.h"

@@ -61,10 +61,8 @@ set(JAGameGameFiles
 	"${JADir}/sim/g_svcmds_table.h"
 	"${JADir}/sim/g_target_ja.cpp"
 	"${JADir}/sim/g_weaponLoad_table.h"
-	"${SrcDir}/core/GenericParser2.cpp"
 	"${JADir}/sim/g_game_hooks.h"
 	"${JADir}/sim/game_defs.h"
-	"${SrcDir}/core/GenericParser2.h"
 	"${JADir}/sim/objectives.h"
 	)
 source_group("game" FILES ${JAGameGameFiles})

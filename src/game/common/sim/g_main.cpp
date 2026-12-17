@@ -309,6 +309,18 @@ static void G_DynamicMusicUpdate( void )
 		return;
 	}
 
+	if ( level.dmState == DM_TENSION )
+	{
+		gi.SetConfigstring( CS_DYNAMIC_MUSIC_STATE, "tension" );
+		return;
+	}
+
+	if ( level.dmState == DM_SETPIECE )
+	{
+		gi.SetConfigstring( CS_DYNAMIC_MUSIC_STATE, "setpiece" );
+		return;
+	}
+
 	if ( level.dmBeatTime > level.time )
 	{//not on a beat
 		return;

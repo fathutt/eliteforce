@@ -152,16 +152,18 @@ TXT
     # Native .dfm + PNG texture (MAT-03)
     python3 "$HERE/make_test_material.py" "$RUN/data/ja/texture/df3" >/dev/null
 
-    # Singular effect/df3_rf.efx (FMT-10 / PIL-03)
-    cat > "$RUN/data/ja/effect/df3_rf.efx" <<'EFX'
-Particle
-{
-    life                100
-    cullrange           0
-    shaders
-    [
-        white
-    ]
+    # Native .dfscript effect (FX-15)
+    cat > "$RUN/data/ja/effect/df3_rf.dfscript" <<'EFX'
+@version 1
+@kind data
+
+effect {
+    particle_0 {
+        type: particle
+        life: 100
+        cull_range: 0
+        shaders: white
+    }
 }
 EFX
 
@@ -358,7 +360,7 @@ CFG
         echo "FAIL: expected non-empty OpenAL wave output ($SOUND_WAV)" >&2
         exit 1
     fi
-    forbid_log "RegisterEffect: INVALID file: effects/df3_rf\.efx" "singular effect/df3_rf.efx failed to load" "$LOG"
+    forbid_log "RegisterEffect: INVALID file: effect/df3_rf\.dfscript" "effect/df3_rf.dfscript failed to load" "$LOG"
     forbid_log "NPC_LoadParms: invalid \.dfscript" "template/npcs/df3_rf.dfscript failed to parse" "$LOG"
     forbid_log "Failed to open savegame" "save/load round-trip failed" "$LOG"
     forbid_log "Assertion .* failed|AddressSanitizer|LeakSanitizer|runtime error:|VUID-" "runtime error or assert detected" "$LOG"

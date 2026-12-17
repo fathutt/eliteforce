@@ -53,11 +53,9 @@ set(JOGameGameFiles
 	"${JODir}/sim/g_svcmds_table.h"
 	"${JODir}/sim/g_target_jo.cpp"
 	"${JODir}/sim/g_weaponLoad_table.h"
-	"${SrcDir}/core/GenericParser2.cpp"
 	"${JODir}/sim/g_game_hooks.h"
 	"${JODir}/sim/g_headers.h"
 	"${JODir}/sim/game_defs.h"
-	"${SrcDir}/core/GenericParser2.h"
 	"${JODir}/sim/objectives.h"
 	)
 source_group("game" FILES ${JOGameGameFiles})

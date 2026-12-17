@@ -31,7 +31,9 @@ typedef enum //# dynamicMusic_e
 	DM_EXPLORE,	//# force the exploration music to play
 	DM_ACTION,	//# force the action music to play
 	DM_BOSS,	//# force the boss battle music to play (if there is any)
-	DM_DEATH	//# force the "player dead" music to play
+	DM_DEATH,	//# force the "player dead" music to play
+	DM_TENSION,	//# SND-13: tension / alert vertical layer
+	DM_SETPIECE	//# SND-13: horizontal flight / setpiece cue
 } dynamicMusic_t;
 
 #endif//#ifndef __DMSTATES_H__

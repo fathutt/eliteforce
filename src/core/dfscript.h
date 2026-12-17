@@ -63,7 +63,8 @@ enum class Kind
 {
 	Data,
 	Script,
-	Dfm
+	Dfm,
+	Music
 };
 
 struct File
@@ -82,8 +83,10 @@ struct File
 // Parses one file. A missing or wrong header, an unknown directive, a
 // repeated name or key on one level, an unclosed block (with the line it
 // opened on) -- each is a refusal.
-// @version 1 accepts @kind data | script; @version 2 accepts @kind dfm
-// (which allows top-level %base blocks and @extend inside top-level blocks).
+// @version 1 accepts @kind data | script | music; @version 2 accepts @kind dfm.
+// @kind dfm and @kind music allow top-level %base blocks and @extend resolving
+// against both sibling blocks and top-level %base blocks (e.g. @include'd
+// %common_stingers inside `cue { stingers { @extend %common_stingers } }`).
 bool Parse(const char* pText, size_t len, const std::string& path, File& out, std::string& err);
 
 // Reads a file by its path from the data root.

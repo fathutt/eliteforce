@@ -190,8 +190,14 @@ bool Parser::Header(File& out)
 				return Fail(m_line, "@kind dfm requires @version 2");
 			out.kind = Kind::Dfm;
 		}
+		else if (arg == "music")
+		{
+			if (out.version != 1)
+				return Fail(m_line, "@kind music requires @version 1");
+			out.kind = Kind::Music;
+		}
 		else
-			return Fail(m_line, "@kind `%s` is not data, script or dfm", arg.c_str());
+			return Fail(m_line, "@kind `%s` is not data, script, dfm or music", arg.c_str());
 		SkipBlank();
 		if (Peek() != '\n' && !Eof())
 			return Fail(m_line, "the header line holds one directive");
@@ -287,7 +293,7 @@ bool Parser::Directive(std::vector<Node>& kids, Node* pOwner, File* pFile, int d
 	}
 	if (word == "extend")
 	{
-		const int minDepth = (m_kind == Kind::Dfm) ? 1 : 2;
+		const int minDepth = (m_kind == Kind::Dfm || m_kind == Kind::Music) ? 1 : 2;
 		if (!pOwner || depth < minDepth)
 			return Fail(line, "@extend is in an object's block, not at the top or in a section");
 		if (!kids.empty() || !pOwner->extends.empty())
@@ -352,7 +358,7 @@ bool Parser::Statements(std::vector<Node>& kids, Node* pOwner, int depth)
 		SkipBlank();
 		if (Peek() == '{')
 		{
-			if (!pOwner && node.IsBase() && m_kind != Kind::Dfm)
+			if (!pOwner && node.IsBase() && m_kind != Kind::Dfm && m_kind != Kind::Music)
 				return Fail(m_line, "a section is not a base block: `%s`", node.name.c_str());
 			m_p++;
 			node.bBlock = true;
@@ -407,7 +413,8 @@ bool Parser::Run(File& out)
 
 // The kids of a block with the parent's first: an own key replaces the
 // parent's in its place, a new one comes after.
-bool ResolveOne(std::vector<Node>& kids, size_t i, std::vector<int>& state, std::string& err)
+bool ResolveOne(std::vector<Node>& kids, size_t i, std::vector<int>& state,
+                const std::vector<Node>* topLevel, std::string& err)
 {
 	if (state[i] == 2)
 		return true;
@@ -419,14 +426,34 @@ bool ResolveOne(std::vector<Node>& kids, size_t i, std::vector<int>& state, std:
 	for (size_t j = 0; j < kids.size(); j++)
 		if (kids[j].name == node.extends)
 			parent = j;
-	if (parent == kids.size())
+
+	const Node* pParentNode = nullptr;
+	if (parent < kids.size())
+	{
+		if (!kids[parent].bBlock)
+			return FailAt(err, node.file, node.extendsLine, "@extend `%s`: a value, not a block", node.extends.c_str());
+		if (!kids[parent].extends.empty() && !ResolveOne(kids, parent, state, topLevel, err))
+			return false;
+		pParentNode = &kids[parent];
+	}
+	else if (topLevel && topLevel != &kids)
+	{
+		// Allow nested blocks (e.g. `cue { stingers { @extend %common_stingers } }`)
+		// to inherit from already-resolved top-level %base blocks.
+		for (const Node& top : *topLevel)
+		{
+			if (top.name == node.extends && top.bBlock && top.IsBase())
+			{
+				pParentNode = &top;
+				break;
+			}
+		}
+	}
+
+	if (!pParentNode)
 		return FailAt(err, node.file, node.extendsLine, "@extend `%s`: no such block beside `%s`", node.extends.c_str(),
 					  node.name.c_str());
-	if (!kids[parent].bBlock)
-		return FailAt(err, node.file, node.extendsLine, "@extend `%s`: a value, not a block", node.extends.c_str());
-	if (!kids[parent].extends.empty() && !ResolveOne(kids, parent, state, err))
-		return false;
-	std::vector<Node> merged = kids[parent].kids;
+	std::vector<Node> merged = pParentNode->kids;
 	for (const Node& own : kids[i].kids)
 	{
 		if (Node* pSame = FindKid(merged, own.name))
@@ -436,6 +463,20 @@ bool ResolveOne(std::vector<Node>& kids, size_t i, std::vector<int>& state, std:
 	}
 	kids[i].kids = merged;
 	state[i] = 2;
+	return true;
+}
+
+bool ResolveExtendsRec(std::vector<Node>& kids, const std::vector<Node>* topLevel, std::string& err)
+{
+	// Resolve extends at this level first so top-level %base blocks are ready
+	// before child blocks (such as cue.stingers) extend them.
+	std::vector<int> state(kids.size(), 0);
+	for (size_t i = 0; i < kids.size(); i++)
+		if (!kids[i].extends.empty() && !ResolveOne(kids, i, state, topLevel, err))
+			return false;
+	for (Node& k : kids)
+		if (k.bBlock && !ResolveExtendsRec(k.kids, topLevel, err))
+			return false;
 	return true;
 }
 } // namespace
@@ -469,14 +510,7 @@ bool Parse(const char* pText, size_t len, const std::string& path, File& out, st
 
 bool ResolveExtends(std::vector<Node>& kids, std::string& err)
 {
-	for (Node& k : kids)
-		if (k.bBlock && !ResolveExtends(k.kids, err))
-			return false;
-	std::vector<int> state(kids.size(), 0);
-	for (size_t i = 0; i < kids.size(); i++)
-		if (!kids[i].extends.empty() && !ResolveOne(kids, i, state, err))
-			return false;
-	return true;
+	return ResolveExtendsRec(kids, &kids, err);
 }
 
 namespace
@@ -500,8 +534,8 @@ bool LoadFile(const std::string& path, const std::string& from, const ReadFn& re
 	File file;
 	if (!Parse(text.data(), text.size(), path, file, err))
 		return false;
-	if (file.kind != Kind::Data && file.kind != Kind::Dfm)
-		return FailAt(err, path, 2, "@kind script: expected data or dfm");
+	if (file.kind != Kind::Data && file.kind != Kind::Dfm && file.kind != Kind::Music)
+		return FailAt(err, path, 2, "@kind script: expected data, dfm or music");
 	for (size_t i = 0; i < file.includes.size(); i++)
 		if (!LoadFile(file.includes[i], path + ":" + std::to_string(file.includeLines[i]), read, out, err))
 			return false;

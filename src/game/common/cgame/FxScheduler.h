@@ -28,7 +28,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "core/sstring.h"
 typedef sstring_t fxString_t;
 
-#include "core/GenericParser2.h"
 #include "core/safe/string.h"
 #include "core/saved_game_helper.h"
 
@@ -287,92 +286,11 @@ public:
 
 private:
 
-	// Lower level parsing utilities
-	bool ParseVector( const gsl::cstring_span& val, vec3_t min, vec3_t max );
-	bool ParseFloat( const gsl::cstring_span& val, float& min, float& max );
-	bool ParseGroupFlags( const gsl::cstring_span& val, int& flags );
-
-	// Base key processing
-	// Note that these all have their own parse functions in case it becomes important to do certain kinds
-	//	of validation specific to that type.
-	bool ParseMin( const gsl::cstring_span& val );
-	bool ParseMax( const gsl::cstring_span& val );
-	bool ParseDelay( const gsl::cstring_span& val );
-	bool ParseCount( const gsl::cstring_span& val );
-	bool ParseLife( const gsl::cstring_span& val );
-	bool ParseElasticity( const gsl::cstring_span& val );
-	bool ParseFlags( const gsl::cstring_span& val );
-	bool ParseSpawnFlags( const gsl::cstring_span& val );
-
-	bool ParseOrigin1( const gsl::cstring_span& val );
-	bool ParseOrigin2( const gsl::cstring_span& val );
-	bool ParseRadius( const gsl::cstring_span& val );
-	bool ParseHeight( const gsl::cstring_span& val );
-	bool ParseRotation( const gsl::cstring_span& val );
-	bool ParseRotationDelta( const gsl::cstring_span& val );
-	bool ParseAngle( const gsl::cstring_span& val );
-	bool ParseAngleDelta( const gsl::cstring_span& val );
-	bool ParseVelocity( const gsl::cstring_span& val );
-	bool ParseAcceleration( const gsl::cstring_span& val );
-	bool ParseGravity( const gsl::cstring_span& val );
-	bool ParseDensity( const gsl::cstring_span& val );
-	bool ParseVariance( const gsl::cstring_span& val );
-
-	/// Case insensitive map from cstring_view to Value
-	template< typename Value >
-	using StringViewIMap = std::map< gsl::cstring_span, Value, Q::CStringViewILess >;
-	using ParseMethod = bool ( CPrimitiveTemplate::* )( const gsl::cstring_span& );
-	// Group type processing
-	bool ParseGroup( const CGPGroup& grp, const StringViewIMap< ParseMethod >& parseMethods, gsl::czstring name );
-	bool ParseRGB( const CGPGroup& grp );
-	bool ParseAlpha( const CGPGroup& grp );
-	bool ParseSize( const CGPGroup& grp );
-	bool ParseSize2( const CGPGroup& grp );
-	bool ParseLength( const CGPGroup& grp );
-
-	bool ParseModels( const CGPProperty& grp );
-	bool ParseShaders( const CGPProperty& grp );
-	bool ParseSounds( const CGPProperty& grp );
-
-	bool ParseImpactFxStrings( const CGPProperty& grp );
-	bool ParseDeathFxStrings( const CGPProperty& grp );
-	bool ParseEmitterFxStrings( const CGPProperty& grp );
-	bool ParsePlayFxStrings( const CGPProperty& grp );
-
-	// Group keys
-	bool ParseRGBStart( const gsl::cstring_span& val );
-	bool ParseRGBEnd( const gsl::cstring_span& val );
-	bool ParseRGBParm( const gsl::cstring_span& val );
-	bool ParseRGBFlags( const gsl::cstring_span& val );
-
-	bool ParseAlphaStart( const gsl::cstring_span& val );
-	bool ParseAlphaEnd( const gsl::cstring_span& val );
-	bool ParseAlphaParm( const gsl::cstring_span& val );
-	bool ParseAlphaFlags( const gsl::cstring_span& val );
-
-	bool ParseSizeStart( const gsl::cstring_span& val );
-	bool ParseSizeEnd( const gsl::cstring_span& val );
-	bool ParseSizeParm( const gsl::cstring_span& val );
-	bool ParseSizeFlags( const gsl::cstring_span& val );
-
-	bool ParseSize2Start( const gsl::cstring_span& val );
-	bool ParseSize2End( const gsl::cstring_span& val );
-	bool ParseSize2Parm( const gsl::cstring_span& val );
-	bool ParseSize2Flags( const gsl::cstring_span& val );
-
-	bool ParseLengthStart( const gsl::cstring_span& val );
-	bool ParseLengthEnd( const gsl::cstring_span& val );
-	bool ParseLengthParm( const gsl::cstring_span& val );
-	bool ParseLengthFlags( const gsl::cstring_span& val );
-
-
 public:
 
 	CPrimitiveTemplate();
 	CPrimitiveTemplate( const CPrimitiveTemplate& rhs );
 	~CPrimitiveTemplate()	{};
-
-	bool ParsePrimitive( const CGPGroup& grp );
 
 	void operator=(const CPrimitiveTemplate &that);
 };
@@ -707,7 +625,6 @@ private:
 
 	void	AddPrimitiveToEffect( SEffectTemplate *fx, CPrimitiveTemplate *prim );
 	int		ParseEffectDfscriptFile( const char *nameNoExt, const char *path );
-	int		ParseEffect( const char *file, const CGPGroup& base );
 
 	void	CreateEffect( CPrimitiveTemplate *fx, const vec3_t origin, vec3_t axis[3], int64_t lateTime, int clientID = -1, int modelNum = -1, int boltNum = -1 );
 	void	CreateEffect( CPrimitiveTemplate *fx, int clientID, int64_t lateTime );

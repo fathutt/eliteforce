@@ -485,54 +485,16 @@ int CFxScheduler::RegisterEffect( const char *path, bool bHasCorrectPath /*= fal
 		return (*itr).second;
 	}
 
-	// FX-15: try native .dfscript effect definition first (parsed by dffx::ParseEffectDfscript).
+	// FX-15: native .dfscript effect definition (parsed by dffx::ParseEffectDfscript).
+	char dfscriptPath[MAX_QPATH];
+	Com_sprintf( dfscriptPath, sizeof( dfscriptPath ), "effect/%s.dfscript", filenameNoExt );
+	const int dfHandle = ParseEffectDfscriptFile( filenameNoExt, dfscriptPath );
+	if ( dfHandle > 0 )
 	{
-		char dfscriptPath[MAX_QPATH];
-		Com_sprintf( dfscriptPath, sizeof( dfscriptPath ), "effect/%s.dfscript", filenameNoExt );
-		const int dfHandle = ParseEffectDfscriptFile( filenameNoExt, dfscriptPath );
-		if ( dfHandle > 0 )
-		{
-			return dfHandle;
-		}
+		return dfHandle;
 	}
-
-	char			correctFilenameBuffer[MAX_QPATH];
-	const char		*pfile;
-	if (bHasCorrectPath)
-	{
-		pfile = path;
-	}
-	else
-	{
-		// Add on our extension and prepend the file with the default path
-		Com_sprintf( correctFilenameBuffer, sizeof( correctFilenameBuffer ), "%s/%s.efx", FX_FILE_PATH, filenameNoExt );
-		pfile = correctFilenameBuffer;
-	}
-
-	// Let the generic parser process the whole file.
-	// Try DF3 singular data/ layout (effect/) before legacy retail (effects/) (FMT-10 / PIL-03).
-	CGenericParser2	parser;
-	bool parsed = false;
-	if ( !Q_stricmpn( pfile, "effects/", 8 ) )
-	{
-		char singularPath[MAX_QPATH];
-		Com_sprintf( singularPath, sizeof( singularPath ), "effect/%s", pfile + 8 );
-		parsed = parser.Parse( singularPath );
-	}
-	if ( !parsed )
-	{
-		parsed = parser.Parse( pfile );
-	}
-	if( !parsed )
-	{
-		if( !parser.ValidFile() )
-		{
-			theFxHelper.Print( "RegisterEffect: INVALID file: %s\n", pfile );
-		}
-		return false;
-	}
-	// Lets convert the effect file into something that we can work with
-	return ParseEffect( filenameNoExt, parser.GetBaseParseGroup() );
+	theFxHelper.Print( "RegisterEffect: INVALID file: %s\n", dfscriptPath );
+	return 0;
 }
 
 
@@ -685,73 +647,6 @@ int CFxScheduler::ParseEffectDfscriptFile( const char *nameNoExt, const char *pa
 
 	return handle;
 }
-
-//------------------------------------------------------
-// ParseEffect
-//	Starts at ground zero, using each group header to
-//	determine which kind of effect we are working with.
-//	Then we call the appropriate function to parse the
-//	specified effect group.
-//
-// Input:
-//	base group, essentially the whole files contents
-//
-// Return:
-//	int handle of the effect
-//------------------------------------------------------
-
-int CFxScheduler::ParseEffect( const char *file, const CGPGroup& base )
-{
-	int handle;
-	SEffectTemplate* effect = GetNewEffectTemplate( &handle, file );
-
-	if ( !handle || !effect )
-	{
-		// failure
-		return 0;
-	}
-
-	for( auto& property : base.GetProperties() )
-	{
-		if( Q::stricmp( property.GetName(), CSTRING_VIEW( "repeatDelay" ) ) == Q::Ordering::EQ )
-		{
-			effect->mRepeatDelay = DF3_MsToUs( Q::svtoi( property.GetTopValue() ) );
-		}
-	}
-
-	for( const auto& primitiveGroup : base.GetSubGroups() )
-	{
-		static std::map< gsl::cstring_span, EPrimType, Q::CStringViewILess > primitiveTypes{
-			{ CSTRING_VIEW( "particle" ), Particle },
-			{ CSTRING_VIEW( "line" ), Line },
-			{ CSTRING_VIEW( "tail" ), Tail },
-			{ CSTRING_VIEW( "sound" ), Sound },
-			{ CSTRING_VIEW( "cylinder" ), Cylinder },
-			{ CSTRING_VIEW( "electricity" ), Electricity },
-			{ CSTRING_VIEW( "emitter" ), Emitter },
-			{ CSTRING_VIEW( "decal" ), Decal },
-			{ CSTRING_VIEW( "orientedparticle" ), OrientedParticle },
-			{ CSTRING_VIEW( "fxrunner" ), FxRunner },
-			{ CSTRING_VIEW( "light" ), Light },
-			{ CSTRING_VIEW( "cameraShake" ), CameraShake },
-			{ CSTRING_VIEW( "flash" ), ScreenFlash }
-		};
-		auto pos = primitiveTypes.find( primitiveGroup.GetName() );
-		if( pos != primitiveTypes.end() )
-		{
-			CPrimitiveTemplate *prim = new CPrimitiveTemplate;
-
-			prim->mType = pos->second;
-			prim->ParsePrimitive( primitiveGroup );
-
-			// Add our primitive template to the effect list (re-index by handle after recursive ParsePrimitive)
-			AddPrimitiveToEffect( &mEffectTemplates[handle], prim );
-		}
-	}
-
-	return handle;
-}
-
 
 //------------------------------------------------------
 // AddPrimitiveToEffect

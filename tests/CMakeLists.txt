@@ -422,6 +422,17 @@ df3_add_cxx_test(snd_codec_test        OPT CXX_STD 20
 	DEFINES ${_df3_test_arch_def} DF3_ENGINE
 	ARGS "${CMAKE_SOURCE_DIR}/tools/verify/fixtures"
 )
+df3_add_cxx_test(dfmusic_test          ASAN CXX_STD 20
+	SOURCES
+		dfmusic_test.cpp
+		"${CMAKE_SOURCE_DIR}/src/audio/dfmusic.cpp"
+		"${CMAKE_SOURCE_DIR}/src/core/dfscript.cpp"
+		$<TARGET_OBJECTS:df3_test_stb_vorbis>
+	INCLUDES
+		"${CMAKE_SOURCE_DIR}/src"
+		"${CMAKE_SOURCE_DIR}/third_party"
+	ARGS "${CMAKE_SOURCE_DIR}/tools/verify/fixtures/tone_stereo.ogg"
+)
 df3_add_cxx_test(dfw_test              ASAN CXX_STD 20
 	SOURCES
 		dfw_test.cpp

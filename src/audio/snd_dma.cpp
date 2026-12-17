@@ -28,16 +28,18 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "../server/exe_headers.h"
 
 #include "platform/openal/al_sound.h"
+#include "audio/dfmusic.h"
 #include "snd_ambient.h"
 #include "snd_local.h"
 #include "snd_codec.h"
 #include "snd_dsp.h"
-#include "snd_music.h"
 #include "snd_music_path.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <memory>
+#include <string>
 #include <vector>
 
 static void S_Play_f( void );
@@ -50,78 +52,175 @@ static void S_ListOutputDevices_f( void );
 void S_StopAllSounds( void );
 sfx_t *S_FindName( const char *name );
 static int SND_FreeSFXMem( sfx_t *sfx );
+qboolean S_FileExists( const char *psFilename );
 
 extern qboolean Sys_LowPhysicalMemory();
 
 // =======================================================================
-// Legacy dynamic/background music state (replaced by dfmusic in SND-13;
-// feeds OpenAL through the same pure PCM callback hook dfmusic will use).
+// Adaptive music (SND-13 dfmusic Audio-iMUSE) + explicit single-track music
 // =======================================================================
 
-typedef struct MusicInfo_s
+struct NonDynamicTrack_t
 {
-	qboolean		bIsMP3;
-	soundStream_t	streamState_Bgrnd;
-	char			sTrackName[MAX_QPATH];
+	qboolean		bIsCompressed = qfalse;
+	soundStream_t	streamState   = {};
+	char			sTrackName[MAX_QPATH] = { 0 };
+	int				iDebugReads   = 0;
+	int				iStreamCursor = 0;
+	fileHandle_t	fileHandle    = 0;
+	wavinfo_t		info          = {};
+	int				samplesLeft   = 0;
+};
 
-	// Memory-resident compressed file for dynamic music seeking/cloning.
-	byte			*pLoadedData;
-	char			sLoadedDataName[MAX_QPATH];
-	int				iLoadedDataLen;
+static NonDynamicTrack_t s_nonDynTrack;
+static dfmusic::Engine   s_dfMusic;
+static qboolean          bMusic_IsDynamic                  = qfalse;
+static char              sMusic_BackgroundLoop[MAX_QPATH]  = { 0 };
+static char              s_musicLevelName[MAX_QPATH]       = { 0 };
+static char              gsIntroMusic[MAX_QPATH]           = { 0 };
+static char              gsLoopMusic[MAX_QPATH]            = { 0 };
+static qboolean          s_musicNeedsRestartLoop           = qfalse;
+static int               s_musicCallbackRate               = 0;
+static char              s_lastRequestedMusicState[64]     = { 0 };
 
-	// Dynamic crossfade fields.
-	int				iXFadeVolumeSeekTime;
-	int				iXFadeVolumeSeekTo;
-	int				iXFadeVolume;
-	qboolean		bActive;
-	qboolean		bExists;
-
-	qboolean		bTrackSwitchPending;
-	MusicState_e	eTS_NewState;
-	float			fTS_NewTime;
-
-	// Generic streaming state.
-	int				iDebugReads;
-	int				iStreamCursor;		// decoded frame cursor for S_CodecStreamRead
-	fileHandle_t	s_backgroundFile;	// valid handle, or -1 for in-memory compressed
-	wavinfo_t		s_backgroundInfo;
-	int				s_backgroundSamples;
-
-	void Rewind()
+// Bridges DF3's S_CodecStreamOpen (MP3/WAV) into dfmusic::AudioStream so legacy
+// audio files keep playing seamlessly until converted to OGG Vorbis (AST-32).
+class CodecAudioStream final : public dfmusic::AudioStream
+{
+public:
+	CodecAudioStream( std::vector<uint8_t> bytes, soundStream_t stream, int rate, int channels, int64_t totalFrames )
+		: m_bytes( std::move( bytes ) )
+		, m_stream( stream )
+		, m_rate( rate )
+		, m_channels( channels )
+		, m_totalFrames( totalFrames )
 	{
-		S_CodecStreamRewind( &streamState_Bgrnd );
-		iStreamCursor       = 0;
-		s_backgroundSamples = s_backgroundInfo.samples;
 	}
 
-	void SeekTo( float fTime )
+	~CodecAudioStream() override
 	{
-		if ( !S_CodecStreamSeekSeconds( &streamState_Bgrnd, fTime ) )
-		{
-			Com_Printf( S_COLOR_YELLOW "Music \"%s\": cannot seek to %.1f s, playing from the start\n",
-				sTrackName, fTime );
+		S_CodecStreamClose( &m_stream );
+	}
+
+	int     SampleRate() const override { return m_rate; }
+	int     Channels() const override { return m_channels; }
+	int64_t TotalFrames() const override { return m_totalFrames; }
+	int64_t CurrentFrame() const override { return m_cursor; }
+
+	bool SeekFrame( int64_t frame ) override
+	{
+		if ( frame <= 0 ) {
+			S_CodecStreamRewind( &m_stream );
+			m_cursor = 0;
+			return true;
 		}
-		iStreamCursor       = 0;
-		s_backgroundSamples = s_backgroundInfo.samples;
+		const float sec = ( m_rate > 0 ) ? ( static_cast<float>( frame ) / static_cast<float>( m_rate ) ) : 0.0f;
+		if ( S_CodecStreamSeekSeconds( &m_stream, sec ) ) {
+			m_cursor = frame;
+			return true;
+		}
+		return false;
 	}
 
-	MusicInfo_s &operator=( const MusicInfo_s & ) = delete;
-} MusicInfo_t;
+	int ReadStereo16( int16_t *dst, int maxFrames, bool loop ) override
+	{
+		if ( !dst || maxFrames <= 0 ) return 0;
+		int16_t tmp[1024 * 2];
+		int done = 0;
+		int wrapGuard = 0;
+		while ( done < maxFrames && wrapGuard < 4 ) {
+			const int want = std::min( maxFrames - done, 1024 );
+			if ( S_CodecStreamRead( &m_stream, static_cast<int>( m_cursor ), want, tmp ) ) {
+				for ( int i = 0; i < want; ++i ) {
+					dst[( done + i ) * 2 + 0] = ( m_channels >= 2 ) ? tmp[i * 2 + 0] : tmp[i];
+					dst[( done + i ) * 2 + 1] = ( m_channels >= 2 ) ? tmp[i * 2 + 1] : tmp[i];
+				}
+				done += want;
+				m_cursor += want;
+			} else {
+				if ( !loop ) break;
+				S_CodecStreamRewind( &m_stream );
+				m_cursor = 0;
+				++wrapGuard;
+			}
+		}
+		return done;
+	}
 
-static void S_SetDynamicMusicState( MusicState_e musicState );
+private:
+	std::vector<uint8_t> m_bytes;
+	soundStream_t        m_stream      = {};
+	int                  m_rate        = 44100;
+	int                  m_channels    = 2;
+	int64_t              m_totalFrames = 0;
+	int64_t              m_cursor      = 0;
+};
 
-#define fDYNAMIC_XFADE_SECONDS (1.0f)
+static dfmusic::EngineConfig S_MakeDfMusicConfig( void )
+{
+	dfmusic::EngineConfig cfg;
+	cfg.sampleRateHz = 48000;
+	cfg.readText = []( const std::string &path, std::string &out, std::string &err ) -> bool {
+		char *buf = nullptr;
+		const int len = FS_ReadFile( path.c_str(), (void **)&buf );
+		if ( len < 0 || !buf ) {
+			err = "cannot read `" + path + "`";
+			return false;
+		}
+		out.assign( buf, static_cast<size_t>( len ) );
+		FS_FreeFile( buf );
+		return true;
+	};
+	cfg.readBytes = []( const std::string &path, std::vector<uint8_t> &out, std::string &err ) -> bool {
+		const std::string resolved = df3::audio::ResolveMusicPath(
+			path, []( const char *p ) { return S_FileExists( p ) != qfalse; } );
+		byte *buf = nullptr;
+		const int len = FS_ReadFile( resolved.c_str(), (void **)&buf );
+		if ( len <= 0 || !buf ) {
+			err = "cannot read audio `" + resolved + "`";
+			return false;
+		}
+		out.assign( buf, buf + len );
+		FS_FreeFile( buf );
+		return true;
+	};
+	cfg.openStream = []( const std::string &path, std::string &err ) -> std::unique_ptr<dfmusic::AudioStream> {
+		const std::string resolved = df3::audio::ResolveMusicPath(
+			path, []( const char *p ) { return S_FileExists( p ) != qfalse; } );
+		byte *buf = nullptr;
+		const int len = FS_ReadFile( resolved.c_str(), (void **)&buf );
+		if ( len <= 0 || !buf ) {
+			err = "cannot open `" + resolved + "`";
+			return nullptr;
+		}
+		std::vector<uint8_t> bytes( buf, buf + len );
+		FS_FreeFile( buf );
+		soundStream_t st = {};
+		if ( !S_CodecStreamOpen( &st, bytes.data(), static_cast<int>( bytes.size() ), qtrue ) ) {
+			err = "codec failed to open `" + resolved + "`";
+			return nullptr;
+		}
+		const int rate = S_CodecStreamRate( &st ) > 0 ? S_CodecStreamRate( &st ) : 44100;
+		const int ch   = S_CodecStreamChannels( &st ) >= 2 ? 2 : 1;
+		const float lenSec = S_CodecStreamLengthSeconds( &st );
+		const int64_t totalFrames = ( lenSec > 0.0f ) ? static_cast<int64_t>( lenSec * rate ) : 0;
+		return std::make_unique<CodecAudioStream>( std::move( bytes ), st, rate, ch, totalFrames );
+	};
+	return cfg;
+}
 
-static MusicInfo_t	tMusic_Info[eBGRNDTRACK_NUMBEROF] = {};
-static qboolean		bMusic_IsDynamic                  = qfalse;
-static MusicState_e	eMusic_StateActual                = eBGRNDTRACK_EXPLORE;
-static MusicState_e	eMusic_StateRequest               = eBGRNDTRACK_EXPLORE;
-static char			sMusic_BackgroundLoop[MAX_QPATH]  = { 0 };
-static char			sInfoOnly_CurrentDynamicMusicSet[64];
-static char			gsIntroMusic[MAX_QPATH]           = { 0 };
-static char			gsLoopMusic[MAX_QPATH]            = { 0 };
-static qboolean		s_musicNeedsRestartLoop           = qfalse;
-static int			s_musicCallbackRate               = 0;
+void S_SetMusicLevelName( const char *levelName )
+{
+	if ( !levelName || !levelName[0] ) {
+		s_musicLevelName[0] = '\0';
+		return;
+	}
+	const char *base = strrchr( levelName, '/' );
+	base = base ? ( base + 1 ) : levelName;
+	Q_strncpyz( s_musicLevelName, base, sizeof( s_musicLevelName ) );
+	char *dot = strrchr( s_musicLevelName, '.' );
+	if ( dot ) *dot = '\0';
+}
 
 // =======================================================================
 // Internal sound state
@@ -283,14 +382,15 @@ static void S_ChannelAttenuation( soundChannel_t chan, float *outRefDist, float 
 
 static void DynamicMusicInfoPrint( void )
 {
-	if ( bMusic_IsDynamic )
+	if ( bMusic_IsDynamic && s_dfMusic.IsLoaded() )
 	{
-		const char *psRequestMusicState = Music_BaseStateToString( eMusic_StateRequest );
-		const char *psActualMusicState  = Music_BaseStateToString( eMusic_StateActual, qtrue );
-		if ( !psRequestMusicState ) psRequestMusicState = "<unknown>";
-		if ( !psActualMusicState )  psActualMusicState  = "<unknown>";
-		Com_Printf( "( Dynamic music ON, request state: '%s'(%d), actual: '%s' (%d) )\n",
-			psRequestMusicState, eMusic_StateRequest, psActualMusicState, eMusic_StateActual );
+		const dfmusic::Telemetry t = s_dfMusic.GetTelemetry();
+		Com_Printf( "( dfmusic ON: cue='%s', req='%s', active='%s', stems=[%.2f,%.2f,%.2f], duck=%.2f, cooldown=%.1fs )\n",
+			t.cueId.c_str(),
+			dfmusic::StateToString( t.requestedState ),
+			dfmusic::StateToString( t.activeState ),
+			t.stemGain[0], t.stemGain[1], t.stemGain[2],
+			t.duckGain, t.combatCooldownRemaining );
 	}
 	else
 	{
@@ -321,16 +421,15 @@ void S_SoundInfo_f( void )
 			s_reverb ? s_reverb->integer : 0,
 			S_ClampVol( s_reverbGain ) );
 
-		if ( bMusic_IsDynamic )
+		if ( bMusic_IsDynamic && s_dfMusic.IsLoaded() )
 		{
 			DynamicMusicInfoPrint();
-			Com_Printf( "( Dynamic music set name: \"%s\" )\n", sInfoOnly_CurrentDynamicMusicSet );
 		}
 		else
 		{
 			if ( !s_allowDynamicMusic->integer )
 				Com_Printf( "( Dynamic music inhibited (s_allowDynamicMusic == 0) )\n" );
-			if ( tMusic_Info[eBGRNDTRACK_NONDYNAMIC].s_backgroundFile )
+			if ( s_nonDynTrack.fileHandle )
 				Com_Printf( "Background file: %s\n", sMusic_BackgroundLoop );
 			else
 				Com_Printf( "No background file.\n" );
@@ -504,7 +603,6 @@ void S_Shutdown( void )
 
 void S_ResetCache( void )
 {
-	extern void Music_Free( void );
 	if ( s_soundStarted )
 	{
 		S_StopAllSounds();
@@ -518,7 +616,6 @@ void S_ResetCache( void )
 	memset( s_knownSfx, 0, sizeof( s_knownSfx ) );
 	memset( sfxHash, 0, sizeof( sfxHash ) );
 	S_UnCacheDynamicMusic();
-	Music_Free();
 	AS_Free();
 }
 
@@ -1241,21 +1338,48 @@ void S_Update( void )
 		dtSec = 0.25f;
 	s_lastUpdateUs = nowUs;
 
-	// Apply live volume cvar adjustments to active pool sources.
+	// Apply live volume cvar adjustments and detect active voice slots for auto-ducking (SND-13).
 	const float sfxVol   = S_ClampVol( s_volume );
 	const float voiceVol = S_ClampVol( s_volumeVoice );
 	const int   cap      = df3::al::PoolCapacity();
+	bool        anyVoiceActive = false;
 	for ( int s = 0; s < cap && s < kMaxTrackedSlots; s++ )
 	{
 		if ( !df3::al::IsSlotActive( s ) )
 			continue;
-		const float bus = df3::al::IsSlotVoice( s ) ? voiceVol : sfxVol;
+		const bool isVoice = df3::al::IsSlotVoice( s );
+		if ( isVoice )
+			anyVoiceActive = true;
+		const float bus = isVoice ? voiceVol : sfxVol;
 		df3::al::UpdateSourceGain( s, s_slotMasterScale[s] * bus );
+	}
+
+	if ( bMusic_IsDynamic && s_dfMusic.IsLoaded() )
+	{
+		s_dfMusic.SetVoiceActive( anyVoiceActive );
+		const char *cmd = S_Music_GetRequestedState();
+		if ( cmd && cmd[0] && Q_stricmp( cmd, s_lastRequestedMusicState ) != 0 )
+		{
+			Q_strncpyz( s_lastRequestedMusicState, cmd, sizeof( s_lastRequestedMusicState ) );
+			if ( !Q_stricmpn( cmd, "setpiece:", 9 ) )
+			{
+				s_dfMusic.SetSetpieceStage( atoi( cmd + 9 ) );
+			}
+			else
+			{
+				dfmusic::State parsed = dfmusic::State::Explore;
+				if ( dfmusic::ParseStateName( cmd, parsed ) )
+					s_dfMusic.RequestState( parsed );
+			}
+		}
+		if ( s_debugdynamic && s_debugdynamic->integer == 2 )
+			DynamicMusicInfoPrint();
 	}
 
 	// Pause background music while a cinematic video owns the speakers.
 	const bool cinActive = ( S_MusicWouldFightACinematic() != qfalse );
 	df3::al::SetMusicPaused( 0, cinActive );
+	df3::al::SetMusicPaused( 1, cinActive );
 
 	// Apply live music volume (and non-dynamic "silence" configstring).
 	float musicGain = S_ClampVol( s_musicVolume );
@@ -1266,6 +1390,7 @@ void S_Update( void )
 			musicGain = 0.0f;
 	}
 	df3::al::SetMusicGain( 0, musicGain );
+	df3::al::SetMusicGain( 1, musicGain );
 
 	if ( s_show->integer == 2 )
 	{
@@ -1327,47 +1452,33 @@ static void S_StopMusic_f( void )
 
 static void S_SetDynamicMusic_f( void )
 {
-	if ( Cmd_Argc() == 2 )
+	if ( Cmd_Argc() >= 2 )
 	{
-		if ( !bMusic_IsDynamic )
+		if ( !bMusic_IsDynamic || !s_dfMusic.IsLoaded() )
 		{
 			DynamicMusicInfoPrint();
 			return;
 		}
-		if ( !Q_stricmp( Cmd_Argv( 1 ), "explore" ) )
+		if ( !Q_stricmp( Cmd_Argv( 1 ), "stinger" ) && Cmd_Argc() >= 3 )
 		{
-			S_SetDynamicMusicState( eBGRNDTRACK_EXPLORE );
+			if ( !s_dfMusic.TriggerStinger( Cmd_Argv( 2 ) ) )
+				Com_Printf( "Unknown or missing stinger '%s'\n", Cmd_Argv( 2 ) );
 			return;
 		}
-		if ( !Q_stricmp( Cmd_Argv( 1 ), "action" ) )
+		if ( !Q_stricmp( Cmd_Argv( 1 ), "setpiece" ) && Cmd_Argc() >= 3 )
 		{
-			S_SetDynamicMusicState( eBGRNDTRACK_ACTION );
+			s_dfMusic.SetSetpieceStage( atoi( Cmd_Argv( 2 ) ) );
 			return;
 		}
-		if ( !Q_stricmp( Cmd_Argv( 1 ), "silence" ) )
+		dfmusic::State st = dfmusic::State::Explore;
+		if ( dfmusic::ParseStateName( Cmd_Argv( 1 ), st ) )
 		{
-			S_SetDynamicMusicState( eBGRNDTRACK_SILENCE );
-			return;
-		}
-		if ( !Q_stricmp( Cmd_Argv( 1 ), "boss" ) )
-		{
-			if ( tMusic_Info[eBGRNDTRACK_BOSS].bExists )
-				S_SetDynamicMusicState( eBGRNDTRACK_BOSS );
-			else
-				Com_Printf( "No 'boss' music defined in current dynamic set\n" );
-			return;
-		}
-		if ( !Q_stricmp( Cmd_Argv( 1 ), "death" ) )
-		{
-			if ( tMusic_Info[eBGRNDTRACK_DEATH].bExists )
-				S_SetDynamicMusicState( eBGRNDTRACK_DEATH );
-			else
-				Com_Printf( "No 'death' music defined in current dynamic set\n" );
+			s_dfMusic.RequestState( st );
 			return;
 		}
 	}
 
-	Com_Printf( "Usage: s_dynamic <explore/action/silence/boss/death>\n" );
+	Com_Printf( "Usage: s_dynamic <explore|tension|combat|action|silence|boss|setpiece [stage]|death|stinger <name>>\n" );
 	DynamicMusicInfoPrint();
 }
 
@@ -1444,46 +1555,35 @@ qboolean S_FileExists( const char *psFilename )
 	return qtrue;
 }
 
-static void S_StopBackgroundTrack_Actual( MusicInfo_t *pMusicInfo )
+static void S_StopNonDynTrack( void )
 {
-	S_CodecStreamClose( &pMusicInfo->streamState_Bgrnd );
-	pMusicInfo->iStreamCursor = 0;
-	if ( pMusicInfo->s_backgroundFile )
+	S_CodecStreamClose( &s_nonDynTrack.streamState );
+	s_nonDynTrack.iStreamCursor = 0;
+	s_nonDynTrack.iDebugReads   = 0;
+	s_nonDynTrack.samplesLeft   = 0;
+	s_nonDynTrack.bIsCompressed = qfalse;
+	if ( s_nonDynTrack.fileHandle )
 	{
-		if ( pMusicInfo->s_backgroundFile != -1 )
-			FS_FCloseFile( pMusicInfo->s_backgroundFile );
-		pMusicInfo->s_backgroundFile = 0;
-	}
-}
-
-static void FreeMusic( MusicInfo_t *pMusicInfo )
-{
-	S_CodecStreamClose( &pMusicInfo->streamState_Bgrnd );
-	if ( pMusicInfo->pLoadedData )
-	{
-		Z_Free( pMusicInfo->pLoadedData );
-		pMusicInfo->pLoadedData        = NULL;
-		pMusicInfo->sLoadedDataName[0] = '\0';
-		pMusicInfo->iLoadedDataLen     = 0;
+		FS_FCloseFile( s_nonDynTrack.fileHandle );
+		s_nonDynTrack.fileHandle = 0;
 	}
 }
 
 void S_UnCacheDynamicMusic( void )
 {
 	df3::al::ClearMusicCallback( 0 );
+	df3::al::ClearMusicCallback( 1 );
 	s_musicCallbackRate = 0;
-	for ( int i = 0; i < eBGRNDTRACK_NUMBEROF; i++ )
-		S_StopBackgroundTrack_Actual( &tMusic_Info[i] );
-	for ( int i = eBGRNDTRACK_DATABEGIN; i != eBGRNDTRACK_DATAEND; i++ )
-		FreeMusic( &tMusic_Info[i] );
+	bMusic_IsDynamic    = qfalse;
+	s_lastRequestedMusicState[0] = '\0';
+	s_dfMusic.Unload();
+	S_StopNonDynTrack();
 }
 
-static qboolean S_StartBackgroundTrack_Actual( MusicInfo_t *pMusicInfo, qboolean qbDynamic,
-	const char *intro, const char *loop )
+static qboolean S_OpenNonDynTrack( const char *intro, const char *loop )
 {
 	char name[MAX_QPATH];
-
-	Q_strncpyz( sMusic_BackgroundLoop, loop, sizeof( sMusic_BackgroundLoop ) );
+	Q_strncpyz( sMusic_BackgroundLoop, loop ? loop : "", sizeof( sMusic_BackgroundLoop ) );
 	{
 		const std::string resolved = df3::audio::ResolveMusicPath(
 			intro ? intro : "",
@@ -1491,273 +1591,86 @@ static qboolean S_StartBackgroundTrack_Actual( MusicInfo_t *pMusicInfo, qboolean
 		Q_strncpyz( name, resolved.c_str(), sizeof( name ) );
 	}
 
-	S_StopBackgroundTrack_Actual( pMusicInfo );
-	pMusicInfo->bIsMP3 = qfalse;
-
-	if ( !intro[0] )
+	S_StopNonDynTrack();
+	if ( !intro || !intro[0] )
 		return qfalse;
-
-	if ( Q_stricmp( name, pMusicInfo->sLoadedDataName ) )
-		FreeMusic( pMusicInfo );
 
 	if ( COM_CompareExtension( name, ".mp3" ) || COM_CompareExtension( name, ".ogg" ) )
 	{
-		if ( pMusicInfo->pLoadedData )
-			pMusicInfo->s_backgroundFile = -1;
-		else
-			pMusicInfo->iLoadedDataLen = FS_FOpenFileRead( name, &pMusicInfo->s_backgroundFile, qtrue );
-
-		if ( !pMusicInfo->s_backgroundFile )
+		FS_FOpenFileRead( name, &s_nonDynTrack.fileHandle, qtrue );
+		if ( !s_nonDynTrack.fileHandle )
 		{
 			Com_Printf( S_COLOR_RED "Couldn't open music file %s\n", name );
 			return qfalse;
 		}
 
-		qboolean bOpened = qfalse;
-		if ( qbDynamic )
+		if ( S_CodecStreamOpenFile( &s_nonDynTrack.streamState, s_nonDynTrack.fileHandle, qtrue ) )
 		{
-			if ( !pMusicInfo->pLoadedData )
-			{
-				pMusicInfo->pLoadedData = (byte *)Z_Malloc( pMusicInfo->iLoadedDataLen, TAG_SND_DYNAMICMUSIC, qfalse );
-				FS_Read( pMusicInfo->pLoadedData, pMusicInfo->iLoadedDataLen, pMusicInfo->s_backgroundFile );
-				Q_strncpyz( pMusicInfo->sLoadedDataName, name, sizeof( pMusicInfo->sLoadedDataName ) );
-			}
-			bOpened = S_CodecStreamOpen( &pMusicInfo->streamState_Bgrnd,
-				pMusicInfo->pLoadedData, pMusicInfo->iLoadedDataLen, qtrue );
-		}
-		else
-		{
-			bOpened = S_CodecStreamOpenFile( &pMusicInfo->streamState_Bgrnd,
-				pMusicInfo->s_backgroundFile, qtrue );
-		}
-
-		if ( bOpened )
-		{
-			const int rate     = S_CodecStreamRate( &pMusicInfo->streamState_Bgrnd );
-			const int channels = S_CodecStreamChannels( &pMusicInfo->streamState_Bgrnd );
-			Q_strncpyz( pMusicInfo->sTrackName, name, sizeof( pMusicInfo->sTrackName ) );
-			pMusicInfo->s_backgroundInfo.format   = WAV_FORMAT_MP3;
-			pMusicInfo->s_backgroundInfo.channels = ( channels >= 2 ) ? 2 : 1;
-			pMusicInfo->s_backgroundInfo.rate     = ( rate > 0 ) ? rate : 44100;
-			pMusicInfo->s_backgroundInfo.width    = 2;
-			pMusicInfo->s_backgroundInfo.samples  = 0x7FFFFFFF;
-			pMusicInfo->s_backgroundSamples       = 0x7FFFFFFF;
-			pMusicInfo->iStreamCursor             = 0;
-
-			if ( qbDynamic && pMusicInfo->s_backgroundFile != -1 )
-			{
-				FS_FCloseFile( pMusicInfo->s_backgroundFile );
-				pMusicInfo->s_backgroundFile = -1;
-			}
-			pMusicInfo->bIsMP3 = qtrue;
+			const int rate     = S_CodecStreamRate( &s_nonDynTrack.streamState );
+			const int channels = S_CodecStreamChannels( &s_nonDynTrack.streamState );
+			Q_strncpyz( s_nonDynTrack.sTrackName, name, sizeof( s_nonDynTrack.sTrackName ) );
+			s_nonDynTrack.info.format   = WAV_FORMAT_MP3;
+			s_nonDynTrack.info.channels = ( channels >= 2 ) ? 2 : 1;
+			s_nonDynTrack.info.rate     = ( rate > 0 ) ? rate : 44100;
+			s_nonDynTrack.info.width    = 2;
+			s_nonDynTrack.info.samples  = 0x7FFFFFFF;
+			s_nonDynTrack.samplesLeft   = 0x7FFFFFFF;
+			s_nonDynTrack.iStreamCursor = 0;
+			s_nonDynTrack.bIsCompressed = qtrue;
 			return qtrue;
 		}
 
 		Com_Printf( S_COLOR_RED "Error streaming music file %s\n", name );
-		if ( pMusicInfo->s_backgroundFile != -1 )
-			FS_FCloseFile( pMusicInfo->s_backgroundFile );
-		pMusicInfo->s_backgroundFile = 0;
+		FS_FCloseFile( s_nonDynTrack.fileHandle );
+		s_nonDynTrack.fileHandle = 0;
 		return qfalse;
 	}
-	else
+
+	char dump[16];
+	FS_FOpenFileRead( name, &s_nonDynTrack.fileHandle, qtrue );
+	if ( !s_nonDynTrack.fileHandle )
 	{
-		char dump[16];
-		FS_FOpenFileRead( name, &pMusicInfo->s_backgroundFile, qtrue );
-		if ( !pMusicInfo->s_backgroundFile )
-		{
-			Com_Printf( S_COLOR_YELLOW "WARNING: couldn't open music file %s\n", name );
-			return qfalse;
-		}
-
-		FS_Read( dump, 12, pMusicInfo->s_backgroundFile );
-		if ( !S_FindWavChunk( pMusicInfo->s_backgroundFile, "fmt " ) )
-		{
-			Com_Printf( S_COLOR_YELLOW "WARNING: No fmt chunk in %s\n", name );
-			FS_FCloseFile( pMusicInfo->s_backgroundFile );
-			pMusicInfo->s_backgroundFile = 0;
-			return qfalse;
-		}
-
-		pMusicInfo->s_backgroundInfo.format   = FGetLittleShort( pMusicInfo->s_backgroundFile );
-		pMusicInfo->s_backgroundInfo.channels = FGetLittleShort( pMusicInfo->s_backgroundFile );
-		pMusicInfo->s_backgroundInfo.rate     = FGetLittleLong( pMusicInfo->s_backgroundFile );
-		FGetLittleLong( pMusicInfo->s_backgroundFile );
-		FGetLittleShort( pMusicInfo->s_backgroundFile );
-		pMusicInfo->s_backgroundInfo.width    = FGetLittleShort( pMusicInfo->s_backgroundFile ) / 8;
-
-		if ( pMusicInfo->s_backgroundInfo.format != WAV_FORMAT_PCM )
-		{
-			FS_FCloseFile( pMusicInfo->s_backgroundFile );
-			pMusicInfo->s_backgroundFile = 0;
-			Com_Printf( S_COLOR_YELLOW "WARNING: Not a microsoft PCM format wav: %s\n", name );
-			return qfalse;
-		}
-
-		const int len = S_FindWavChunk( pMusicInfo->s_backgroundFile, "data" );
-		if ( len == 0 || pMusicInfo->s_backgroundInfo.width <= 0 || pMusicInfo->s_backgroundInfo.channels <= 0 )
-		{
-			FS_FCloseFile( pMusicInfo->s_backgroundFile );
-			pMusicInfo->s_backgroundFile = 0;
-			Com_Printf( S_COLOR_YELLOW "WARNING: Invalid wav data in %s\n", name );
-			return qfalse;
-		}
-
-		Q_strncpyz( pMusicInfo->sTrackName, name, sizeof( pMusicInfo->sTrackName ) );
-		pMusicInfo->s_backgroundInfo.samples = len / ( pMusicInfo->s_backgroundInfo.width * pMusicInfo->s_backgroundInfo.channels );
-		pMusicInfo->s_backgroundSamples      = pMusicInfo->s_backgroundInfo.samples;
-		return qtrue;
+		Com_Printf( S_COLOR_YELLOW "WARNING: couldn't open music file %s\n", name );
+		return qfalse;
 	}
-}
 
-static void S_Music_CopyToFader( MusicInfo_t *pFade, const MusicInfo_t *pSrc )
-{
-	if ( pFade == pSrc )
-		return;
-
-	S_CodecStreamClose( &pFade->streamState_Bgrnd );
-	memcpy( (void *)pFade, (const void *)pSrc, sizeof( *pFade ) );
-	memset( &pFade->streamState_Bgrnd, 0, sizeof( pFade->streamState_Bgrnd ) );
-
-	pFade->pLoadedData        = NULL;
-	pFade->iLoadedDataLen     = 0;
-	pFade->sLoadedDataName[0] = '\0';
-	pFade->s_backgroundFile   = -1;
-
-	if ( !S_CodecStreamClone( &pFade->streamState_Bgrnd, &pSrc->streamState_Bgrnd ) )
-		pFade->bActive = qfalse;
-}
-
-static void S_SwitchDynamicTracks( MusicState_e eOldState, MusicState_e eNewState, qboolean bNewTrackStartsFullVolume )
-{
-	S_Music_CopyToFader( &tMusic_Info[eBGRNDTRACK_FADE], &tMusic_Info[eOldState] );
-	tMusic_Info[eBGRNDTRACK_FADE].iXFadeVolumeSeekTime = Sys_Milliseconds();
-	tMusic_Info[eBGRNDTRACK_FADE].iXFadeVolumeSeekTo   = 0;
-
-	tMusic_Info[eOldState].bActive = qfalse;
-
-	tMusic_Info[eNewState].bActive              = qtrue;
-	tMusic_Info[eNewState].iXFadeVolumeSeekTime = Sys_Milliseconds();
-	tMusic_Info[eNewState].iXFadeVolumeSeekTo   = 255;
-	tMusic_Info[eNewState].iXFadeVolume         = bNewTrackStartsFullVolume ? 255 : 0;
-
-	eMusic_StateActual = eNewState;
-
-	if ( s_debugdynamic->integer )
+	FS_Read( dump, 12, s_nonDynTrack.fileHandle );
+	if ( !S_FindWavChunk( s_nonDynTrack.fileHandle, "fmt " ) )
 	{
-		const char *ps = Music_BaseStateToString( eNewState, qtrue );
-		Com_Printf( S_COLOR_MAGENTA "S_SwitchDynamicTracks( \"%s\" )\n", ps ? ps : "<unknown>" );
+		Com_Printf( S_COLOR_YELLOW "WARNING: No fmt chunk in %s\n", name );
+		FS_FCloseFile( s_nonDynTrack.fileHandle );
+		s_nonDynTrack.fileHandle = 0;
+		return qfalse;
 	}
-}
 
-static void S_SetDynamicMusicState( MusicState_e eNewState )
-{
-	if ( eMusic_StateRequest != eNewState )
+	s_nonDynTrack.info.format   = FGetLittleShort( s_nonDynTrack.fileHandle );
+	s_nonDynTrack.info.channels = FGetLittleShort( s_nonDynTrack.fileHandle );
+	s_nonDynTrack.info.rate     = FGetLittleLong( s_nonDynTrack.fileHandle );
+	FGetLittleLong( s_nonDynTrack.fileHandle );
+	FGetLittleShort( s_nonDynTrack.fileHandle );
+	s_nonDynTrack.info.width    = FGetLittleShort( s_nonDynTrack.fileHandle ) / 8;
+
+	if ( s_nonDynTrack.info.format != WAV_FORMAT_PCM )
 	{
-		eMusic_StateRequest = eNewState;
-		if ( s_debugdynamic->integer )
-		{
-			const char *ps = Music_BaseStateToString( eNewState, qtrue );
-			Com_Printf( S_COLOR_MAGENTA "S_SetDynamicMusicState( Request: \"%s\" )\n", ps ? ps : "<unknown>" );
-		}
+		FS_FCloseFile( s_nonDynTrack.fileHandle );
+		s_nonDynTrack.fileHandle = 0;
+		Com_Printf( S_COLOR_YELLOW "WARNING: Not a microsoft PCM format wav: %s\n", name );
+		return qfalse;
 	}
-}
 
-static void S_HandleDynamicMusicStateChange( void )
-{
-	if ( eMusic_StateRequest == eMusic_StateActual )
-		return;
-	if ( !Music_StateCanBeInterrupted( eMusic_StateActual, eMusic_StateRequest ) )
-		return;
-
-	const soundStream_t *pStreamActual = &tMusic_Info[eMusic_StateActual].streamState_Bgrnd;
-
-	switch ( eMusic_StateRequest )
+	const int len = S_FindWavChunk( s_nonDynTrack.fileHandle, "data" );
+	if ( len == 0 || s_nonDynTrack.info.width <= 0 || s_nonDynTrack.info.channels <= 0 )
 	{
-		case eBGRNDTRACK_EXPLORE:
-			switch ( eMusic_StateActual )
-			{
-				case eBGRNDTRACK_ACTION:
-				{
-					const float elapsed = S_CodecStreamLengthSeconds( pStreamActual )
-						- S_CodecStreamRemainingSeconds( pStreamActual );
-					MusicState_e eTransition;
-					float fNewTrackEntryTime = 0.0f;
-					if ( Music_AllowedToTransition( elapsed, eBGRNDTRACK_ACTION, &eTransition, &fNewTrackEntryTime ) )
-					{
-						S_SwitchDynamicTracks( eMusic_StateActual, eTransition, qfalse );
-						tMusic_Info[eTransition].Rewind();
-						tMusic_Info[eTransition].bTrackSwitchPending = qtrue;
-						tMusic_Info[eTransition].eTS_NewState        = eMusic_StateRequest;
-						tMusic_Info[eTransition].fTS_NewTime         = fNewTrackEntryTime;
-					}
-					break;
-				}
-				case eBGRNDTRACK_SILENCE:
-					S_SwitchDynamicTracks( eMusic_StateActual, eMusic_StateRequest, qfalse );
-					tMusic_Info[eMusic_StateRequest].Rewind();
-					break;
-				default:
-					assert( 0 );
-					S_SwitchDynamicTracks( eMusic_StateActual, eBGRNDTRACK_SILENCE, qfalse );
-					break;
-			}
-			break;
-
-		case eBGRNDTRACK_SILENCE:
-			switch ( eMusic_StateActual )
-			{
-				case eBGRNDTRACK_ACTION:
-				case eBGRNDTRACK_EXPLORE:
-				{
-					const float elapsed = S_CodecStreamLengthSeconds( pStreamActual )
-						- S_CodecStreamRemainingSeconds( pStreamActual );
-					MusicState_e eTransition;
-					float fNewTrackEntryTime = 0.0f;
-					if ( Music_AllowedToTransition( elapsed, eMusic_StateActual, &eTransition, &fNewTrackEntryTime ) )
-					{
-						S_SwitchDynamicTracks( eMusic_StateActual, eTransition, qfalse );
-						tMusic_Info[eTransition].Rewind();
-						tMusic_Info[eTransition].bTrackSwitchPending = qtrue;
-						tMusic_Info[eTransition].eTS_NewState        = eMusic_StateRequest;
-						tMusic_Info[eTransition].fTS_NewTime         = 0.0f;
-					}
-					break;
-				}
-				default:
-					assert( 0 );
-					// fall through
-				case eBGRNDTRACK_BOSS:
-					S_SwitchDynamicTracks( eMusic_StateActual, eBGRNDTRACK_SILENCE, qfalse );
-					break;
-			}
-			break;
-
-		case eBGRNDTRACK_ACTION:
-			if ( eMusic_StateActual == eBGRNDTRACK_SILENCE )
-			{
-				S_SwitchDynamicTracks( eMusic_StateActual, eMusic_StateRequest, qfalse );
-				tMusic_Info[eMusic_StateRequest].Rewind();
-			}
-			else
-			{
-				S_SwitchDynamicTracks( eMusic_StateActual, eMusic_StateRequest, qtrue );
-				const float fEntryTime = Music_GetRandomEntryTime( eMusic_StateRequest );
-				tMusic_Info[eMusic_StateRequest].SeekTo( fEntryTime );
-			}
-			break;
-
-		case eBGRNDTRACK_BOSS:
-			S_SwitchDynamicTracks( eMusic_StateActual, eMusic_StateRequest, qfalse );
-			break;
-
-		case eBGRNDTRACK_DEATH:
-			S_SwitchDynamicTracks( eMusic_StateActual, eMusic_StateRequest, qtrue );
-			break;
-
-		default:
-			assert( 0 );
-			break;
+		FS_FCloseFile( s_nonDynTrack.fileHandle );
+		s_nonDynTrack.fileHandle = 0;
+		Com_Printf( S_COLOR_YELLOW "WARNING: Invalid wav data in %s\n", name );
+		return qfalse;
 	}
+
+	Q_strncpyz( s_nonDynTrack.sTrackName, name, sizeof( s_nonDynTrack.sTrackName ) );
+	s_nonDynTrack.info.samples = len / ( s_nonDynTrack.info.width * s_nonDynTrack.info.channels );
+	s_nonDynTrack.samplesLeft  = s_nonDynTrack.info.samples;
+	return qtrue;
 }
 
 static const char *S_Music_GetRequestedState( void )
@@ -1768,28 +1681,6 @@ static const char *S_Music_GetRequestedState( void )
 	return NULL;
 }
 
-static void S_CheckDynamicMusicState( void )
-{
-	const char *psCommand = S_Music_GetRequestedState();
-	if ( psCommand )
-	{
-		MusicState_e eNewState;
-		if ( !Q_stricmpn( psCommand, "silence", 7 ) )
-			eNewState = eBGRNDTRACK_SILENCE;
-		else if ( !Q_stricmpn( psCommand, "action", 6 ) )
-			eNewState = eBGRNDTRACK_ACTION;
-		else if ( !Q_stricmpn( psCommand, "boss", 4 ) )
-			eNewState = tMusic_Info[eBGRNDTRACK_BOSS].bExists ? eBGRNDTRACK_BOSS : eMusic_StateActual;
-		else if ( !Q_stricmpn( psCommand, "death", 5 ) )
-			eNewState = tMusic_Info[eBGRNDTRACK_DEATH].bExists ? eBGRNDTRACK_DEATH : eMusic_StateActual;
-		else
-			eNewState = eBGRNDTRACK_EXPLORE;
-
-		S_SetDynamicMusicState( eNewState );
-	}
-	S_HandleDynamicMusicStateChange();
-}
-
 static qboolean S_MusicWouldFightACinematic( void )
 {
 	extern clientStatic_t cls;
@@ -1798,77 +1689,67 @@ static qboolean S_MusicWouldFightACinematic( void )
 	return CL_IsRunningInGameCinematic();
 }
 
-static float S_StepMusicXFade( MusicInfo_t *mi )
+static int S_DfMusicPrimaryCallback( int16_t *outPcm, int maxFrames, int sampleRateHz, void * /*user*/ )
 {
-	if ( mi->iXFadeVolume != mi->iXFadeVolumeSeekTo )
-	{
-		const int elapsed = Sys_Milliseconds() - mi->iXFadeVolumeSeekTime;
-		if ( elapsed > (int)( fDYNAMIC_XFADE_SECONDS * 1000.0f ) )
-		{
-			mi->iXFadeVolume = mi->iXFadeVolumeSeekTo;
-		}
-		else
-		{
-			int v = (int)( 255.0f * ( (float)elapsed / ( fDYNAMIC_XFADE_SECONDS * 1000.0f ) ) );
-			if ( mi->iXFadeVolumeSeekTo == 0 )
-				v = 255 - v;
-			mi->iXFadeVolume = std::clamp( v, 0, 255 );
-		}
-	}
-	return (float)mi->iXFadeVolume / 255.0f;
+	if ( !s_soundStarted || s_soundMuted || S_MusicWouldFightACinematic() )
+		return 0;
+	if ( S_ClampVol( s_musicVolume ) <= 0.0f )
+		return 0;
+	return s_dfMusic.MixPrimary( outPcm, maxFrames, sampleRateHz );
 }
 
-// Decode up to `frames` stereo int16 pairs from `mi` and accumulate into `acc` (scaled by `gain`).
-static int S_MixMusicTrackFrames( MusicInfo_t *mi, int32_t *acc, int frames, float gain, qboolean *outDeferredLoop )
+static int S_DfMusicSecondaryCallback( int16_t *outPcm, int maxFrames, int sampleRateHz, void * /*user*/ )
 {
-	if ( !mi->s_backgroundFile || frames <= 0 )
+	if ( !s_soundStarted || s_soundMuted || S_MusicWouldFightACinematic() )
+		return 0;
+	if ( S_ClampVol( s_musicVolume ) <= 0.0f )
+		return 0;
+	return s_dfMusic.MixSecondary( outPcm, maxFrames, sampleRateHz );
+}
+
+static int S_NonDynMusicCallback( int16_t *outPcm, int maxFrames, int /*sampleRateHz*/, void * /*user*/ )
+{
+	if ( !s_soundStarted || s_soundMuted || S_MusicWouldFightACinematic() )
+		return 0;
+	if ( S_ClampVol( s_musicVolume ) <= 0.0f || !s_nonDynTrack.fileHandle )
 		return 0;
 
+	const int count = std::min( maxFrames, df3::al::kMusicChunkFrames );
 	static int16_t decodeBuf[df3::al::kMusicChunkFrames * 2];
 	static byte    wavRaw[df3::al::kMusicChunkFrames * 4];
 
 	int done = 0;
-	while ( done < frames )
+	while ( done < count )
 	{
-		const int want = std::min( frames - done, 1024 );
+		const int want = std::min( count - done, 1024 );
 		int got = 0;
 		qboolean hitEnd = qfalse;
 
-		if ( mi->bIsMP3 )
+		if ( s_nonDynTrack.bIsCompressed )
 		{
-			const int ch = mi->s_backgroundInfo.channels;
-			const qboolean ok = S_CodecStreamRead( &mi->streamState_Bgrnd, mi->iStreamCursor, want, decodeBuf );
-			if ( !ok )
+			const int ch = s_nonDynTrack.info.channels;
+			if ( !S_CodecStreamRead( &s_nonDynTrack.streamState, s_nonDynTrack.iStreamCursor, want, decodeBuf ) )
 			{
 				hitEnd = qtrue;
-				if ( mi->iDebugReads == 0 )
-				{
-					Com_Printf( S_COLOR_RED "Music \"%s\": decoded nothing at frame %d (%d Hz, %d ch)\n",
-						mi->sTrackName, mi->iStreamCursor,
-						S_CodecStreamRate( &mi->streamState_Bgrnd ),
-						S_CodecStreamChannels( &mi->streamState_Bgrnd ) );
-				}
-				mi->iDebugReads = 0;
+				s_nonDynTrack.iDebugReads = 0;
 			}
 			else
 			{
-				mi->iStreamCursor += want;
-				mi->iDebugReads++;
+				s_nonDynTrack.iStreamCursor += want;
+				s_nonDynTrack.iDebugReads++;
 				got = want;
 				for ( int i = 0; i < got; i++ )
 				{
-					const int16_t l = ( ch == 2 ) ? decodeBuf[i * 2]     : decodeBuf[i];
-					const int16_t r = ( ch == 2 ) ? decodeBuf[i * 2 + 1] : decodeBuf[i];
-					acc[( done + i ) * 2]     += (int32_t)( l * gain );
-					acc[( done + i ) * 2 + 1] += (int32_t)( r * gain );
+					outPcm[( done + i ) * 2 + 0] = ( ch == 2 ) ? decodeBuf[i * 2]     : decodeBuf[i];
+					outPcm[( done + i ) * 2 + 1] = ( ch == 2 ) ? decodeBuf[i * 2 + 1] : decodeBuf[i];
 				}
 			}
 		}
 		else
 		{
-			const int ch    = mi->s_backgroundInfo.channels;
-			const int width = mi->s_backgroundInfo.width;
-			const int chunk = std::min( want, mi->s_backgroundSamples );
+			const int ch    = s_nonDynTrack.info.channels;
+			const int width = s_nonDynTrack.info.width;
+			const int chunk = std::min( want, s_nonDynTrack.samplesLeft );
 			if ( chunk <= 0 )
 			{
 				hitEnd = qtrue;
@@ -1876,34 +1757,32 @@ static int S_MixMusicTrackFrames( MusicInfo_t *mi, int32_t *acc, int frames, flo
 			else
 			{
 				const int bytes = chunk * ch * width;
-				const int r = FS_Read( wavRaw, bytes, mi->s_backgroundFile );
-				if ( r != bytes )
+				if ( FS_Read( wavRaw, bytes, s_nonDynTrack.fileHandle ) != bytes )
 				{
-					Com_Printf( S_COLOR_RED "StreamedRead failure on music track\n" );
-					S_StopBackgroundTrack_Actual( mi );
+					S_StopNonDynTrack();
 					return done;
 				}
 				S_ByteSwapRawSamples( chunk, width, ch, wavRaw );
 				for ( int i = 0; i < chunk; i++ )
 				{
-					int16_t l = 0, rSamp = 0;
+					int16_t l = 0, r = 0;
 					if ( width == 2 )
 					{
 						const int16_t *s16 = (const int16_t *)wavRaw;
-						l     = ( ch == 2 ) ? s16[i * 2]     : s16[i];
-						rSamp = ( ch == 2 ) ? s16[i * 2 + 1] : s16[i];
+						l = ( ch == 2 ) ? s16[i * 2]     : s16[i];
+						r = ( ch == 2 ) ? s16[i * 2 + 1] : s16[i];
 					}
 					else
 					{
-						l     = (int16_t)( ( (int)wavRaw[i * ch] - 128 ) << 8 );
-						rSamp = ( ch == 2 ) ? (int16_t)( ( (int)wavRaw[i * 2 + 1] - 128 ) << 8 ) : l;
+						l = (int16_t)( ( (int)wavRaw[i * ch] - 128 ) << 8 );
+						r = ( ch == 2 ) ? (int16_t)( ( (int)wavRaw[i * 2 + 1] - 128 ) << 8 ) : l;
 					}
-					acc[( done + i ) * 2]     += (int32_t)( l * gain );
-					acc[( done + i ) * 2 + 1] += (int32_t)( rSamp * gain );
+					outPcm[( done + i ) * 2 + 0] = l;
+					outPcm[( done + i ) * 2 + 1] = r;
 				}
-				mi->s_backgroundSamples -= chunk;
+				s_nonDynTrack.samplesLeft -= chunk;
 				got = chunk;
-				if ( mi->s_backgroundSamples <= 0 )
+				if ( s_nonDynTrack.samplesLeft <= 0 )
 					hitEnd = qtrue;
 			}
 		}
@@ -1911,154 +1790,84 @@ static int S_MixMusicTrackFrames( MusicInfo_t *mi, int32_t *acc, int frames, flo
 		done += got;
 		if ( hitEnd )
 		{
-			if ( bMusic_IsDynamic )
+			const std::string resolved = df3::audio::ResolveMusicPath(
+				sMusic_BackgroundLoop,
+				[]( const char *path ) { return S_FileExists( path ) != qfalse; } );
+			if ( !resolved.empty() && S_FileExists( resolved.c_str() ) )
 			{
-				mi->Rewind();
+				if ( !S_OpenNonDynTrack( sMusic_BackgroundLoop, sMusic_BackgroundLoop ) )
+					break;
+				if ( s_nonDynTrack.info.rate != s_musicCallbackRate )
+				{
+					s_musicNeedsRestartLoop = qtrue;
+					break;
+				}
 				if ( got == 0 )
 					break;
 			}
 			else
 			{
-				char sTestName[MAX_QPATH * 2];
-				{
-					const std::string resolved = df3::audio::ResolveMusicPath(
-						sMusic_BackgroundLoop,
-						[]( const char *path ) { return S_FileExists( path ) != qfalse; } );
-					Q_strncpyz( sTestName, resolved.c_str(), sizeof( sTestName ) );
-				}
-				if ( S_FileExists( sTestName ) )
-				{
-					if ( !S_StartBackgroundTrack_Actual( mi, qfalse, sMusic_BackgroundLoop, sMusic_BackgroundLoop ) )
-						break;
-					if ( mi->s_backgroundInfo.rate != s_musicCallbackRate )
-					{
-						if ( outDeferredLoop )
-							*outDeferredLoop = qtrue;
-						break;
-					}
-					if ( got == 0 )
-						break;
-				}
-				else
-				{
-					if ( outDeferredLoop )
-						*outDeferredLoop = qtrue;
-					break;
-				}
+				s_musicNeedsRestartLoop = qtrue;
+				break;
 			}
 		}
 	}
 	return done;
 }
 
-// Pure PCM pull callback registered on OpenAL music stream 0 (SND-12; SND-13
-// dfmusic plugs into the exact same df3::al::SetMusicCallback hook).
-static int S_LegacyMusicPcmCallback( int16_t *outPcm, int maxFrames, int /*sampleRateHz*/, void * /*user*/ )
-{
-	if ( !s_soundStarted || s_soundMuted || S_MusicWouldFightACinematic() )
-		return 0;
-	if ( S_ClampVol( s_musicVolume ) <= 0.0f )
-		return 0;
-
-	const int count = std::min( maxFrames, df3::al::kMusicChunkFrames );
-	static int32_t acc[df3::al::kMusicChunkFrames * 2];
-	memset( acc, 0, (size_t)count * 2 * sizeof( int32_t ) );
-
-	int produced = 0;
-
-	if ( bMusic_IsDynamic )
-	{
-		if ( s_debugdynamic->integer == 2 )
-			DynamicMusicInfoPrint();
-
-		S_CheckDynamicMusicState();
-
-		MusicInfo_t *pFade = &tMusic_Info[eBGRNDTRACK_FADE];
-		if ( eMusic_StateActual != eBGRNDTRACK_SILENCE )
-		{
-			MusicInfo_t *pCurr = &tMusic_Info[( eMusic_StateActual == eBGRNDTRACK_FADE ) ? eBGRNDTRACK_EXPLORE : eMusic_StateActual];
-			if ( pCurr->s_backgroundFile == -1 )
-			{
-				const float gCurr = S_StepMusicXFade( pCurr );
-				produced = std::max( produced, S_MixMusicTrackFrames( pCurr, acc, count, gCurr, NULL ) );
-
-				if ( pFade->bActive )
-				{
-					const float gFade = S_StepMusicXFade( pFade );
-					produced = std::max( produced, S_MixMusicTrackFrames( pFade, acc, count, gFade, NULL ) );
-					if ( pFade->iXFadeVolume == 0 )
-						pFade->bActive = qfalse;
-				}
-
-				const float lenSec = S_CodecStreamLengthSeconds( &pCurr->streamState_Bgrnd );
-				const float remSec = S_CodecStreamRemainingSeconds( &pCurr->streamState_Bgrnd );
-				if ( lenSec > 0.0f && remSec < fDYNAMIC_XFADE_SECONDS * 2.0f )
-				{
-					if ( pCurr->bTrackSwitchPending )
-					{
-						pCurr->bTrackSwitchPending = qfalse;
-						S_SwitchDynamicTracks( eMusic_StateActual, pCurr->eTS_NewState, qfalse );
-						if ( tMusic_Info[pCurr->eTS_NewState].bExists )
-							tMusic_Info[pCurr->eTS_NewState].SeekTo( pCurr->fTS_NewTime );
-					}
-					else
-					{
-						S_Music_CopyToFader( pFade, pCurr );
-						pFade->iXFadeVolumeSeekTime = Sys_Milliseconds();
-						pFade->iXFadeVolumeSeekTo   = 0;
-
-						pCurr->Rewind();
-						pCurr->iXFadeVolumeSeekTime = Sys_Milliseconds();
-						pCurr->iXFadeVolumeSeekTo   = ( eMusic_StateActual == eBGRNDTRACK_DEATH ) ? 0 : 255;
-						pCurr->iXFadeVolume         = 0;
-					}
-				}
-			}
-		}
-		else if ( pFade->bActive )
-		{
-			const float gFade = S_StepMusicXFade( pFade );
-			produced = std::max( produced, S_MixMusicTrackFrames( pFade, acc, count, gFade, NULL ) );
-			if ( pFade->iXFadeVolume == 0 )
-				pFade->bActive = qfalse;
-		}
-	}
-	else
-	{
-		qboolean deferred = qfalse;
-		produced = S_MixMusicTrackFrames( &tMusic_Info[eBGRNDTRACK_NONDYNAMIC], acc, count, 1.0f, &deferred );
-		if ( deferred )
-			s_musicNeedsRestartLoop = qtrue;
-	}
-
-	if ( produced <= 0 )
-		return 0;
-
-	for ( int i = 0; i < produced * 2; i++ )
-		outPcm[i] = snd_dsp::LimitSample( acc[i] );
-	return produced;
-}
-
 void S_RestartMusic( void )
 {
 	if ( s_soundStarted && !s_soundMuted )
 	{
-		const MusicState_e ePrevState = eMusic_StateRequest;
+		const dfmusic::SaveState saved = s_dfMusic.CaptureSaveState();
 		S_StartBackgroundTrack( gsIntroMusic, gsLoopMusic, qfalse );
-		S_SetDynamicMusicState( ePrevState );
+		if ( bMusic_IsDynamic && s_dfMusic.IsLoaded() && saved.state != dfmusic::State::Silence )
+		{
+			std::string err;
+			dfmusic::SaveState localSaved = saved;
+			localSaved.cuePath.clear();
+			s_dfMusic.RestoreSaveState( localSaved, err );
+		}
 	}
+}
+
+static bool S_FindMusicManifest( const char *introLabel, std::string &outPath )
+{
+	auto tryLabel = [&]( const char *lbl ) -> bool {
+		if ( !lbl || !lbl[0] ) return false;
+		char clean[MAX_QPATH];
+		Q_strncpyz( clean, lbl, sizeof( clean ) );
+		Q_strlwr( clean );
+		// Strip leading "music/" and extension if any
+		const char *p = clean;
+		if ( !Q_stricmpn( p, "music/", 6 ) ) p += 6;
+		char candidate[MAX_QPATH];
+		Com_sprintf( candidate, sizeof( candidate ), "music/%s.dfscript", p );
+		if ( S_FileExists( candidate ) ) {
+			outPath = candidate;
+			return true;
+		}
+		return false;
+	};
+	if ( tryLabel( introLabel ) ) return true;
+	if ( tryLabel( s_musicLevelName ) ) return true;
+	return false;
 }
 
 void S_StartBackgroundTrack( const char *intro, const char *loop, qboolean bCalledByCGameStart )
 {
-	bMusic_IsDynamic        = qfalse;
-	s_musicNeedsRestartLoop = qfalse;
+	bMusic_IsDynamic             = qfalse;
+	s_musicNeedsRestartLoop      = qfalse;
+	s_lastRequestedMusicState[0] = '\0';
 
 	if ( !s_soundStarted )
 		return;
 
 	df3::al::ClearMusicCallback( 0 );
+	df3::al::ClearMusicCallback( 1 );
 	s_musicCallbackRate = 0;
+	s_dfMusic.Unload();
+	S_StopNonDynTrack();
 
 	if ( !intro )
 		intro = "";
@@ -2070,102 +1879,90 @@ void S_StartBackgroundTrack( const char *intro, const char *loop, qboolean bCall
 	if ( loop != gsLoopMusic )
 		Q_strncpyz( gsLoopMusic, loop, sizeof( gsLoopMusic ) );
 
-	char sNameIntro[MAX_QPATH];
-	char sNameLoop[MAX_QPATH];
-	{
-		auto existsFn = []( const char *path ) { return S_FileExists( path ) != qfalse; };
-		const std::string resolvedIntro = df3::audio::ResolveMusicPath( intro ? intro : "", existsFn );
-		const std::string resolvedLoop  = df3::audio::ResolveMusicPath( loop ? loop : "", existsFn );
-		Q_strncpyz( sNameIntro, resolvedIntro.c_str(), sizeof( sNameIntro ) );
-		Q_strncpyz( sNameLoop,  resolvedLoop.c_str(),  sizeof( sNameLoop ) );
-	}
-
-	if ( !s_allowDynamicMusic->integer && Music_DynamicDataAvailable( intro ) )
-	{
-		const char *psMusicName = Music_GetFileNameForState( eBGRNDTRACK_DATABEGIN );
-		if ( psMusicName && S_FileExists( psMusicName ) )
-		{
-			Q_strncpyz( sNameIntro, psMusicName, sizeof( sNameIntro ) );
-			Q_strncpyz( sNameLoop,  psMusicName, sizeof( sNameLoop ) );
-		}
-	}
-
-	int activeRate = 0;
-	if ( strstr( sNameIntro, "/" ) && S_FileExists( sNameIntro ) )
-	{
-		const char *psLoopName = S_FileExists( sNameLoop ) ? sNameLoop : sNameIntro;
-		Com_DPrintf( "S_StartBackgroundTrack: Found/using non-dynamic music track '%s' (loop: '%s')\n",
-			sNameIntro, psLoopName );
-		if ( S_StartBackgroundTrack_Actual( &tMusic_Info[eBGRNDTRACK_NONDYNAMIC], qfalse, sNameIntro, psLoopName ) )
-			activeRate = tMusic_Info[eBGRNDTRACK_NONDYNAMIC].s_backgroundInfo.rate;
-	}
-	else if ( Music_DynamicDataAvailable( intro ) )
-	{
-		extern const char *Music_GetLevelSetName( void );
-		Q_strncpyz( sInfoOnly_CurrentDynamicMusicSet, Music_GetLevelSetName(), sizeof( sInfoOnly_CurrentDynamicMusicSet ) );
-		for ( int i = eBGRNDTRACK_DATABEGIN; i != eBGRNDTRACK_DATAEND; i++ )
-		{
-			qboolean bOk = qfalse;
-			const char *psMusicName = Music_GetFileNameForState( (MusicState_e)i );
-			if ( psMusicName && ( !Q_stricmp( tMusic_Info[i].sLoadedDataName, psMusicName ) || S_FileExists( psMusicName ) ) )
-				bOk = S_StartBackgroundTrack_Actual( &tMusic_Info[i], qtrue, psMusicName, loop );
-			tMusic_Info[i].bExists = bOk;
-			if ( !bOk )
-				FreeMusic( &tMusic_Info[i] );
-		}
-
-		for ( int i = 0; i < eBGRNDTRACK_NUMBEROF; i++ )
-		{
-			tMusic_Info[i].bActive             = qfalse;
-			tMusic_Info[i].bTrackSwitchPending = qfalse;
-		}
-
-		if ( tMusic_Info[eBGRNDTRACK_EXPLORE].bExists && tMusic_Info[eBGRNDTRACK_ACTION].bExists )
-		{
-			Com_DPrintf( "S_StartBackgroundTrack: Found dynamic music tracks\n" );
-			bMusic_IsDynamic   = qtrue;
-			eMusic_StateActual = eMusic_StateRequest = eBGRNDTRACK_EXPLORE;
-
-			MusicInfo_t *pInfo = &tMusic_Info[eMusic_StateActual];
-			pInfo->bActive              = qtrue;
-			pInfo->iXFadeVolumeSeekTime = Sys_Milliseconds();
-			pInfo->iXFadeVolumeSeekTo   = 255;
-			pInfo->iXFadeVolume         = 0;
-			activeRate = pInfo->s_backgroundInfo.rate;
-		}
-		else
-		{
-			Com_Printf( S_COLOR_RED "Dynamic music did not have both 'action' and 'explore' versions, inhibiting...\n" );
-			S_StopBackgroundTrack();
-		}
-	}
-	else if ( sNameIntro[0] != '.' )
-	{
-		Com_Printf( S_COLOR_RED "Unable to find music \"%s\" as explicit track or dynamic music entry!\n", sNameIntro );
-		S_StopBackgroundTrack();
-	}
-
 	if ( bCalledByCGameStart )
 	{
 		S_StopBackgroundTrack();
 		return;
 	}
 
-	if ( activeRate > 0 )
+	// 1. Check explicit non-dynamic track path (e.g. music/endcredits.mp3, music/death_music.mp3).
+	char sNameIntro[MAX_QPATH];
+	char sNameLoop[MAX_QPATH];
 	{
-		s_musicCallbackRate = activeRate;
-		df3::al::SetMusicGain( 0, S_ClampVol( s_musicVolume ) );
-		df3::al::SetMusicCallback( 0, S_LegacyMusicPcmCallback, nullptr, activeRate );
+		auto existsFn = []( const char *path ) { return S_FileExists( path ) != qfalse; };
+		const std::string resolvedIntro = df3::audio::ResolveMusicPath( intro, existsFn );
+		const std::string resolvedLoop  = df3::audio::ResolveMusicPath( loop, existsFn );
+		Q_strncpyz( sNameIntro, resolvedIntro.c_str(), sizeof( sNameIntro ) );
+		Q_strncpyz( sNameLoop,  resolvedLoop.c_str(),  sizeof( sNameLoop ) );
+	}
+
+	if ( strstr( sNameIntro, "/" ) && S_FileExists( sNameIntro ) )
+	{
+		const char *psLoopName = S_FileExists( sNameLoop ) ? sNameLoop : sNameIntro;
+		Com_DPrintf( "S_StartBackgroundTrack: non-dynamic track '%s' (loop: '%s')\n", sNameIntro, psLoopName );
+		if ( S_OpenNonDynTrack( sNameIntro, psLoopName ) && s_nonDynTrack.info.rate > 0 )
+		{
+			s_musicCallbackRate = s_nonDynTrack.info.rate;
+			df3::al::SetMusicGain( 0, S_ClampVol( s_musicVolume ) );
+			df3::al::SetMusicCallback( 0, S_NonDynMusicCallback, nullptr, s_musicCallbackRate );
+		}
+		return;
+	}
+
+	// 2. Check @kind music .dfscript cue manifest via dfmusic (SND-13).
+	std::string manifestPath;
+	if ( S_FindMusicManifest( intro, manifestPath ) )
+	{
+		s_dfMusic.SetConfig( S_MakeDfMusicConfig() );
+		if ( !s_allowDynamicMusic->integer )
+		{
+			dfmusic::CueManifest m;
+			std::string err;
+			const dfmusic::EngineConfig cfg = S_MakeDfMusicConfig();
+			if ( dfmusic::LoadCueManifest( manifestPath, cfg.readText, m, err ) && !m.layerExplore.empty() )
+			{
+				if ( S_OpenNonDynTrack( m.layerExplore.c_str(), m.layerExplore.c_str() ) && s_nonDynTrack.info.rate > 0 )
+				{
+					s_musicCallbackRate = s_nonDynTrack.info.rate;
+					df3::al::SetMusicGain( 0, S_ClampVol( s_musicVolume ) );
+					df3::al::SetMusicCallback( 0, S_NonDynMusicCallback, nullptr, s_musicCallbackRate );
+				}
+			}
+			return;
+		}
+
+		std::string err;
+		if ( s_dfMusic.LoadCue( manifestPath, err ) )
+		{
+			bMusic_IsDynamic    = qtrue;
+			s_musicCallbackRate = s_dfMusic.SampleRateHz();
+			const float gain    = S_ClampVol( s_musicVolume );
+			df3::al::SetMusicGain( 0, gain );
+			df3::al::SetMusicGain( 1, gain );
+			df3::al::SetMusicCallback( 0, S_DfMusicPrimaryCallback, nullptr, s_musicCallbackRate );
+			df3::al::SetMusicCallback( 1, S_DfMusicSecondaryCallback, nullptr, s_musicCallbackRate );
+			Com_DPrintf( "S_StartBackgroundTrack: dfmusic loaded '%s' (%d Hz)\n",
+				manifestPath.c_str(), s_musicCallbackRate );
+			return;
+		}
+		Com_Printf( S_COLOR_YELLOW "dfmusic: failed to load '%s': %s\n", manifestPath.c_str(), err.c_str() );
+	}
+	else if ( sNameIntro[0] != '\0' && sNameIntro[0] != '.' )
+	{
+		Com_Printf( S_COLOR_RED "Unable to find music \"%s\" as explicit track or dfmusic cue!\n", sNameIntro );
 	}
 }
 
 void S_StopBackgroundTrack( void )
 {
 	df3::al::ClearMusicCallback( 0 );
-	s_musicCallbackRate     = 0;
-	s_musicNeedsRestartLoop = qfalse;
-	for ( int i = 0; i < eBGRNDTRACK_NUMBEROF; i++ )
-		S_StopBackgroundTrack_Actual( &tMusic_Info[i] );
+	df3::al::ClearMusicCallback( 1 );
+	s_musicCallbackRate          = 0;
+	s_musicNeedsRestartLoop      = qfalse;
+	bMusic_IsDynamic             = qfalse;
+	s_lastRequestedMusicState[0] = '\0';
+	s_dfMusic.Unload();
+	S_StopNonDynTrack();
 }
 
 // =======================================================================

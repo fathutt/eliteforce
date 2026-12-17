@@ -183,6 +183,8 @@ stringID_table_t DMSTable[] =
 	ENUM2STRING(DM_ACTION),	//# force the action music to play
 	ENUM2STRING(DM_BOSS),	//# force the boss battle music to play (if there is any)
 	ENUM2STRING(DM_DEATH),	//# force the "player dead" music to play
+	ENUM2STRING(DM_TENSION),
+	ENUM2STRING(DM_SETPIECE),
 	{ "", -1 }
 };
 

@@ -23,7 +23,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "../server/exe_headers.h"
 
-#include "../audio/snd_music.h"	// didn't want to put this in snd_local because of rebuild times etc.
+#include "../audio/snd_public.h"
 #include "server.h"
 
 #if !defined (MINIHEAP_H_INC)
@@ -275,7 +275,7 @@ void SV_SpawnServer( const char *server, ForceReload_e eForceReload, qboolean bA
 	// allocate the snapshot entities
 	svs.snapshotEntities = (entityState_t *) Z_Malloc (sizeof(entityState_t)*svs.numSnapshotEntities, TAG_CLIENTS, qtrue );
 
-	Music_SetLevelName(server);
+	S_SetMusicLevelName(server);
 
 	// toggle the server bit so clients can detect that a
 	// server has changed

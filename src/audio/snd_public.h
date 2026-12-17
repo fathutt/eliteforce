@@ -34,6 +34,7 @@ void S_StartSound( const vec3_t origin, int entnum, soundChannel_t entchannel, s
 void S_StartLocalSound( sfxHandle_t sfx, int channelNum );
 void S_StartLocalLoopingSound( sfxHandle_t sfx);
 
+void S_SetMusicLevelName( const char *levelName );
 void S_UnCacheDynamicMusic( void );
 void S_RestartMusic( void );
 void S_StartBackgroundTrack( const char *intro, const char *loop, qboolean bCalledByCGameStart );
