@@ -6010,8 +6010,6 @@ static void CG_DoSaberLight( saberInfo_t *saber )
 
 static void CG_DoSaber( vec3_t origin, vec3_t dir, float length, float lengthMax, float radius, saber_colors_t color, int rfx, qboolean doLight )
 {
-	vec3_t		mid;
-	qhandle_t	blade = 0, glow = 0;
 	refEntity_t saber;
 	float radiusmult;
 
@@ -6021,86 +6019,29 @@ static void CG_DoSaber( vec3_t origin, vec3_t dir, float length, float lengthMax
 		return;
 	}
 
-	// Find the midpoint of the saber for lighting purposes
-	VectorMA( origin, length * 0.5f, dir, mid );
+	memset( &saber, 0, sizeof( refEntity_t ) );
 
-	switch( color )
+	if ( length < lengthMax )
 	{
-		case SABER_RED:
-			glow = cgs.media.redSaberGlowShader;
-			blade = cgs.media.redSaberCoreShader;
-			break;
-		case SABER_ORANGE:
-			glow = cgs.media.orangeSaberGlowShader;
-			blade = cgs.media.orangeSaberCoreShader;
-			break;
-		case SABER_YELLOW:
-			glow = cgs.media.yellowSaberGlowShader;
-			blade = cgs.media.yellowSaberCoreShader;
-			break;
-		case SABER_GREEN:
-			glow = cgs.media.greenSaberGlowShader;
-			blade = cgs.media.greenSaberCoreShader;
-			break;
-		case SABER_BLUE:
-			glow = cgs.media.blueSaberGlowShader;
-			blade = cgs.media.blueSaberCoreShader;
-			break;
-		case SABER_PURPLE:
-			glow = cgs.media.purpleSaberGlowShader;
-			blade = cgs.media.purpleSaberCoreShader;
-			break;
-	}
-
-	// always add a light because sabers cast a nice glow before they slice you in half!!  or something...
-	if ( doLight )
-	{//FIXME: RGB combine all the colors of the sabers you're using into one averaged color!
-		vec3_t rgb={1,1,1};
-		CG_RGBForSaberColor( color, rgb );
-		cgi_R_AddLightToScene( mid, (length*3.0f) + (Q_flrand(0.0f, 1.0f)*4.0f), rgb[0]*0.72f, rgb[1]*0.72f, rgb[2]*0.72f );
-	}
-
-	memset( &saber, 0, sizeof( refEntity_t ));
-
-	// Saber glow is it's own ref type because it uses a ton of sprites, otherwise it would eat up too many
-	//	refEnts to do each glow blob individually
-	saber.saberLength = length;
-
-	// Jeff, I did this because I foolishly wished to have a bright halo as the saber is unleashed.
-	// It's not quite what I'd hoped tho.  If you have any ideas, go for it!  --Pat
-	if (length < lengthMax )
-	{
-		radiusmult = 1.0 + (2.0 / length);		// Note this creates a curve, and length cannot be < 0.5.
+		radiusmult = 1.0f + ( 2.0f / length );
 	}
 	else
 	{
-		radiusmult = 1.0;
+		radiusmult = 1.0f;
 	}
 
-	float radiusRange = radius * 0.075f;
-	float radiusStart = radius-radiusRange;
-
-	saber.radius = (radiusStart + Q_flrand(-1.0f, 1.0f) * radiusRange)*radiusmult;
-	//saber.radius = (2.8f + Q_flrand(-1.0f, 1.0f) * 0.2f)*radiusmult;
-
-
+	// MIG-19 (+ FX-14): Submit a single procedural RT_SABER entity; the renderer
+	// draws the HDR white-hot core + plasma glow + phase-locked dlight using one
+	// deterministic flicker scalar per blade per frame (zero retail shaders).
+	saber.reType = RT_SABER;
+	saber.saberLength = length;
+	saber.radius = radius * radiusmult;
+	saber.skinNum = (int)color;
+	saber.shaderTime = (float)( (int)color + 1 ) * 1.73f;
+	saber.shaderTexCoord[0] = doLight ? 1.0f : 0.0f;
 	VectorCopy( origin, saber.origin );
 	VectorCopy( dir, saber.axis[0] );
-	saber.reType = RT_SABER_GLOW;
-	saber.customShader = glow;
-	saber.shaderRGBA[0] = saber.shaderRGBA[1] = saber.shaderRGBA[2] = saber.shaderRGBA[3] = 0xff;
 	saber.renderfx = rfx;
-
-	cgi_R_AddRefEntityToScene( &saber );
-
-	// Do the hot core
-	VectorMA( origin, length, dir, saber.origin );
-	VectorMA( origin, -1, dir, saber.oldorigin );
-	saber.customShader = blade;
-	saber.reType = RT_LINE;
-	radiusStart = radius/3.0f;
-	saber.radius = (radiusStart + Q_flrand(-1.0f, 1.0f) * radiusRange)*radiusmult;
-//	saber.radius = (1.0 + Q_flrand(-1.0f, 1.0f) * 0.2f)*radiusmult;
 
 	cgi_R_AddRefEntityToScene( &saber );
 }

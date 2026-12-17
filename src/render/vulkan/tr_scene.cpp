@@ -25,6 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "../../core/profile.h"
 
 #include "tr_dfo.h"
+#include "tr_saber.h"
 #include "core/matcomp.h"
 
 static	int			r_firstSceneDrawSurf;
@@ -267,6 +268,18 @@ void RE_AddRefEntityToScene( const refEntity_t *ent ) {
 
 	backEndData->entities[r_numentities].e = *ent;
 	backEndData->entities[r_numentities].lightingCalculated = qfalse;
+
+	// MIG-19 (+ FX-14): Emit phase-locked dynamic light from RT_SABER midpoint
+	// using the exact same deterministic flicker scalar as RB_SurfaceSaber.
+	if ( ent->reType == RT_SABER && ent->shaderTexCoord[0] > 0.0f && ent->saberLength >= 0.25f ) {
+		vec3_t mid;
+		VectorMA( ent->origin, ent->saberLength * 0.5f, ent->axis[0], mid );
+		const float flicker = df3::saber::EvalFlicker( tr.refdef.floatTime, ent->shaderTime );
+		const df3::saber::PaletteEntry pal = df3::saber::GetPalette( ent->skinNum );
+		const float radius = ent->saberLength * 3.0f * flicker;
+		const float scale = 0.72f * flicker;
+		RE_AddLightToScene( mid, radius, pal.dlightRgb[0] * scale, pal.dlightRgb[1] * scale, pal.dlightRgb[2] * scale );
+	}
 
 	// WHAT THE GAME HANDED US, once per distinct shape - r_debugEntities.
 	//

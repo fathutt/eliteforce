@@ -528,6 +528,7 @@ typedef enum {
 	TYPE_COLOR_RED,
 	TYPE_FOG_ONLY,
 	TYPE_FLARE,
+	TYPE_SABER,
 	TYPE_REFRACTION,
 
 	// Liquid surfaces: a world brush face with a normal that is computed rather
@@ -1446,6 +1447,7 @@ typedef struct {
 		uint32_t surface_beam_pipeline;
 		uint32_t surface_axis_pipeline;
 		uint32_t flare_pipeline;
+		uint32_t saber_pipeline;
 	} std_pipeline;
 
 	VK_Pipeline_t	pipelines[MAX_VK_PIPELINES];
@@ -1483,6 +1485,8 @@ typedef struct {
 
 		VkShaderModule flare_fs;
 		VkShaderModule flare_vs;
+		VkShaderModule saber_fs;
+		VkShaderModule saber_vs;
 
 		VkShaderModule gamma_fs;
 		VkShaderModule tonemap_fs;

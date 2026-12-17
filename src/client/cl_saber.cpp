@@ -473,80 +473,9 @@ cache look safe here. Registering by name is a hash lookup on a shader that is
 already loaded, twice per blade per frame, only while a sabre is on screen.
 =================
 */
-static void CL_SaberShaders( saber_colors_t color, qhandle_t *glow, qhandle_t *core )
-{
-	const int c = ( color < 0 || (size_t)color >= ARRAY_LEN( cl_saberColors ) )
-		? (int)SABER_BLUE : (int)color;
-
-	*glow = re.RegisterShader( va( "gfx/effects/sabers/%s_glow", cl_saberColors[c] ) );
-	*core = re.RegisterShader( va( "gfx/effects/sabers/%s_line", cl_saberColors[c] ) );
-}
-
 void CL_SaberRendererLost( void )
 {
-	// Nothing to drop: the shaders are asked for by name every time they are
-	// drawn, for the reason above. Kept as an entry point because the client
-	// calls it beside the other two and an empty one here is cheaper than a
-	// reader wondering why the sabre is missing from that list.
-}
-
-/*
-=================
-CL_SaberDoBlade
-
-One blade, from a point along a direction.
-
-The radius wobbles a little each frame and that is deliberate in the original -
-a blade with a fixed thickness looks dead. The wobble is around a value that
-grows as the blade gets shorter, so a blade coming out of the hilt is briefly
-fat, which is the flare.
-=================
-*/
-static void CL_SaberDoBlade( const vec3_t origin, const vec3_t dir,
-	float length, float radius, saber_colors_t color )
-{
-	refEntity_t	saber;
-
-	// Shorter than half a unit is not a blade, it is a hilt. The original says
-	// so too, and the reason is arithmetic rather than taste: the flare below
-	// divides by the length.
-	if ( length < 0.5f ) {
-		return;
-	}
-
-	qhandle_t glow, core;
-
-	CL_SaberShaders( color, &glow, &core );
-
-	memset( &saber, 0, sizeof( saber ) );
-
-	const float radiusRange = radius * 0.075f;
-	const float radiusStart = radius - radiusRange;
-
-	saber.saberLength = length;
-	saber.radius = radiusStart + Q_flrand( -1.0f, 1.0f ) * radiusRange;
-
-	VectorCopy( origin, saber.origin );
-	VectorCopy( dir, saber.axis[0] );
-
-	saber.reType = RT_SABER_GLOW;
-	saber.customShader = glow;
-	saber.shaderRGBA[0] = saber.shaderRGBA[1] = 0xff;
-	saber.shaderRGBA[2] = saber.shaderRGBA[3] = 0xff;
-
-	re.AddRefEntityToScene( &saber );
-
-	// And the core, which is a line from the base to the tip. It starts one
-	// unit BEHIND the base so the end cap is inside the hilt rather than
-	// floating at its mouth.
-	VectorMA( origin, length, dir, saber.origin );
-	VectorMA( origin, -1.0f, dir, saber.oldorigin );
-
-	saber.reType = RT_LINE;
-	saber.customShader = core;
-	saber.radius = ( radius / 3.0f ) + Q_flrand( -1.0f, 1.0f ) * radiusRange;
-
-	re.AddRefEntityToScene( &saber );
+	// MIG-19: RT_SABER is procedural and holds no cached shader handles.
 }
 
 /*
@@ -811,9 +740,21 @@ void CL_SaberDrawBlades( CGhoul2Info_v &ghoul2, int saberModel,
 			continue;
 		}
 
-		CL_SaberDoBlade( bladeOrigin, bladeDir,
-			CL_SaberBladeLength( saberName, i ),
-			CL_SaberBladeRadius( saberName, i ), color );
+		// MIG-19: Submit a single procedural RT_SABER entity (replaces CL_SaberDoBlade duplicate).
+		const float bladeLength = CL_SaberBladeLength( saberName, i );
+		if ( bladeLength >= 0.5f ) {
+			refEntity_t saber;
+			memset( &saber, 0, sizeof( saber ) );
+			saber.reType = RT_SABER;
+			VectorCopy( bladeOrigin, saber.origin );
+			VectorCopy( bladeDir, saber.axis[0] );
+			saber.saberLength = bladeLength;
+			saber.radius = CL_SaberBladeRadius( saberName, i );
+			saber.skinNum = (int)color;
+			saber.shaderTime = (float)( i + 1 ) * 1.37f;
+			saber.shaderTexCoord[0] = 0.0f; // menu preview does not need a world dlight
+			re.AddRefEntityToScene( &saber );
+		}
 	}
 }
 

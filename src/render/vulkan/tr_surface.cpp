@@ -26,6 +26,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "tr_local.h"
 #include "tr_dfo.h"
 #include "tr_dfw.h"
+#include "tr_saber.h"
 
 /*
 
@@ -438,28 +439,86 @@ static void DoSprite( vec3_t origin, float radius, float rotation )
 }
 
 //------------------
-// RB_SurfaceSaber
+// RB_SurfaceSaber (MIG-19 + FX-14)
+// Procedural HDR capsule lightsaber blade (white-hot core + saturated plasma
+// sheath + HDR bloom halo + hilt ignition flare) using one deterministic flicker
+// scalar per blade per frame and zero retail textures.
 //------------------
-static void RB_SurfaceSaberGlow()
+static void RB_SurfaceSaber()
 {
-	vec3_t		end;
-	refEntity_t *e;
-
-	e = &backEnd.currentEntity->e;
-
-	// Render the glow part of the blade
-	for ( float i = e->saberLength; i > 0; i -= e->radius * 0.65f )
+	const refEntity_t *e = &backEnd.currentEntity->e;
+	if ( vk.std_pipeline.saber_pipeline == 0 || e->saberLength < 0.25f )
 	{
-		VectorMA( e->origin, i, e->axis[0], end );
-
-		DoSprite( end, e->radius, 0.0f );//Q_flrand(0.0f, 1.0f) * 360.0f );
-		e->radius += 0.017f;
+		return;
 	}
 
-	// Big hilt sprite
-	// Please don't kill me Pat...I liked the hilt glow blob, but wanted a subtle pulse.:)  Feel free to ditch it if you don't like it.  --Jeff
-	// Please don't kill me Jeff...  The pulse is good, but now I want the halo bigger if the saber is shorter...  --Pat
-	DoSprite( e->origin, 5.5f + Q_flrand(0.0f, 1.0f) * 0.25f, 0.0f );//Q_flrand(0.0f, 1.0f) * 360.0f );
+	const float flicker = df3::saber::EvalFlicker( backEnd.refdef.floatTime, e->shaderTime );
+	df3::saber::CapsuleQuad q{};
+	if ( !df3::saber::BuildCapsuleQuad( e->origin, e->axis[0], e->saberLength, e->radius,
+			backEnd.viewParms.ori.origin, flicker, q ) )
+	{
+		return;
+	}
+
+	const df3::saber::PaletteEntry pal = df3::saber::GetPalette( e->skinNum );
+	byte rgba[4];
+	if ( e->shaderRGBA[0] || e->shaderRGBA[1] || e->shaderRGBA[2] )
+	{
+		rgba[0] = e->shaderRGBA[0];
+		rgba[1] = e->shaderRGBA[1];
+		rgba[2] = e->shaderRGBA[2];
+		rgba[3] = 255;
+	}
+	else
+	{
+		rgba[0] = (byte)Com_Clamp( 0.0f, 255.0f, pal.auraRgb[0] * 255.0f );
+		rgba[1] = (byte)Com_Clamp( 0.0f, 255.0f, pal.auraRgb[1] * 255.0f );
+		rgba[2] = (byte)Com_Clamp( 0.0f, 255.0f, pal.auraRgb[2] * 255.0f );
+		rgba[3] = 255;
+	}
+
+	// Flush any pending non-saber surface before switching to saber_pipeline.
+	RB_EndSurface();
+
+	for ( int i = 0; i < 4; ++i )
+	{
+		tess.xyz[i][0] = q.v[i][0];
+		tess.xyz[i][1] = q.v[i][1];
+		tess.xyz[i][2] = q.v[i][2];
+		tess.xyz[i][3] = 1.0f;
+
+		tess.svars.colors[0][i][0] = rgba[0];
+		tess.svars.colors[0][i][1] = rgba[1];
+		tess.svars.colors[0][i][2] = rgba[2];
+		tess.svars.colors[0][i][3] = rgba[3];
+
+		tess.svars.texcoords[0][i][0] = q.uv[i][0];
+		tess.svars.texcoords[0][i][1] = q.uv[i][1];
+
+		tess.normal[i][0] = q.params[0];
+		tess.normal[i][1] = q.params[1];
+		tess.normal[i][2] = q.params[2];
+		tess.normal[i][3] = q.params[3];
+	}
+
+	tess.indexes[0] = 0;
+	tess.indexes[1] = 1;
+	tess.indexes[2] = 2;
+	tess.indexes[3] = 0;
+	tess.indexes[4] = 2;
+	tess.indexes[5] = 3;
+	tess.numVertexes = 4;
+	tess.numIndexes = 6;
+
+	vk_bind_pipeline( vk.std_pipeline.saber_pipeline );
+	vk_update_descriptor( VK_DESC_UNIFORM, vk.cmd->uniform_descriptor );
+	vk_update_mvp( NULL );
+	vk_bind_index();
+	vk_bind_geometry( TESS_XYZ | TESS_RGBA0 | TESS_ST0 | TESS_NNN );
+	vk_draw_geometry( DEPTH_RANGE_NORMAL, qtrue );
+
+	tess.numVertexes = 0;
+	tess.numIndexes = 0;
 }
 
 /*
@@ -1023,7 +1082,7 @@ const char *RE_EntityTypeName( int type )
 		case RT_CYLINDER:		return "RT_CYLINDER";
 		case RT_LATHE:			return "RT_LATHE";
 		case RT_BEAM:			return "RT_BEAM";
-		case RT_SABER_GLOW:		return "RT_SABER_GLOW";
+		case RT_SABER:			return "RT_SABER";
 		case RT_PORTALSURFACE:	return "RT_PORTALSURFACE";
 		case RT_CLOUDS:			return "RT_CLOUDS";
 		default:				return "unknown";
@@ -1095,8 +1154,9 @@ void RB_SurfaceEntity( const surfaceType_t *surfType ) {
 	case RT_LINE:
 		RB_SurfaceLine();
 		break;
-	case RT_SABER_GLOW:
-		RB_SurfaceSaberGlow();
+	case RT_SABER:
+		allow_merge = qfalse;
+		RB_SurfaceSaber();
 		break;
 	case RT_CYLINDER:
 		RB_SurfaceCylinder();

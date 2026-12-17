@@ -136,7 +136,7 @@ typedef enum
 	RT_CYLINDER,
 	RT_LATHE,
 	RT_BEAM,
-	RT_SABER_GLOW,
+	RT_SABER,				// MIG-19: procedural HDR core + glow + dlight (replaces RT_SABER_GLOW)
 	RT_PORTALSURFACE,		// doesn't draw anything, just info for portals
 	RT_CLOUDS,
 

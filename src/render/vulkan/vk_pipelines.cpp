@@ -427,6 +427,7 @@ static void vk_push_vertex_input_binding_attribute( const Vk_Pipeline_Def *def )
         case TYPE_REFRACTION:
         case TYPE_LIQUID:
         case TYPE_FLARE:
+        case TYPE_SABER:
             vk_push_bind( 0, sizeof( vec4_t ) );					// xyz array
             vk_push_bind( 1, sizeof( color4ub_t ) );				// color array
             vk_push_bind( 2, sizeof( vec2_t ) );					// st0 array
@@ -1085,6 +1086,11 @@ VkPipeline vk_create_pipeline( const Vk_Pipeline_Def *def, renderPass_t renderPa
             fs_module = &vk.shaders.flare_fs;
             break;
 
+        case TYPE_SABER:
+            vs_module = &vk.shaders.saber_vs;
+            fs_module = &vk.shaders.saber_fs;
+            break;
+
         default:
             Com_Error(ERR_DROP, "create_pipeline: unknown shader type %i\n", def->shader_type);
             return 0;
@@ -1102,6 +1108,7 @@ VkPipeline vk_create_pipeline( const Vk_Pipeline_Def *def, renderPass_t renderPa
         switch ( def->shader_type ) {
             case TYPE_FOG_ONLY:
             case TYPE_FLARE:
+            case TYPE_SABER:
             case TYPE_SINGLE_TEXTURE_DF:
             case TYPE_SINGLE_TEXTURE_IDENTITY:
             case TYPE_SINGLE_TEXTURE_MSDF:
@@ -2710,6 +2717,16 @@ void vk_alloc_persistent_pipelines( void )
         def.shader_type = TYPE_FLARE;
         def.primitives = TRIANGLE_LIST;
         vk.std_pipeline.flare_pipeline = vk_find_pipeline_ext(0, &def, qtrue);
+    }
+
+    // MIG-19: Procedural HDR lightsaber capsule billboard pipeline (additive, depth-tested, no depth write).
+    {
+        Com_Memset(&def, 0, sizeof(def));
+        def.state_bits = GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE;
+        def.face_culling = CT_TWO_SIDED;
+        def.shader_type = TYPE_SABER;
+        def.primitives = TRIANGLE_LIST;
+        vk.std_pipeline.saber_pipeline = vk_find_pipeline_ext(0, &def, qtrue);
     }
 
     vk_debug("Create surface beam pipeline \n");

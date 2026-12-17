@@ -1580,7 +1580,7 @@ static void R_AddEntitySurface( const trRefdef_t *refdef, trRefEntity_t *ent, in
 	case RT_ELECTRICITY:
 	case RT_LINE:
 	case RT_CYLINDER:
-	case RT_SABER_GLOW:
+	case RT_SABER:
 	// The two that used to reach the default below and END THE LEVEL.
 	//
 	// RT_CLOUDS is fx_cloudlayer - "mostly for bespin undercity but could be
@@ -1602,7 +1602,9 @@ static void R_AddEntitySurface( const trRefdef_t *refdef, trRefEntity_t *ent, in
 		if ((ent->e.renderfx & RF_THIRD_PERSON) && (tr.viewParms.portalView == PV_NONE)) {
 			return;
 		}
-		shader = R_GetShaderByHandle(ent->e.customShader);
+		shader = ( ent->e.reType == RT_SABER && ent->e.customShader == 0 )
+			? tr.whiteShader
+			: R_GetShaderByHandle(ent->e.customShader);
 		R_AddDrawSurf(&entitySurface, entityNum, shader, R_SpriteFogNum(ent), 0);
 		break;
 
