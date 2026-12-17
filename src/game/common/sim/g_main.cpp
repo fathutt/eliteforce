@@ -188,7 +188,6 @@ cvar_t	*g_bobaDebug;
 
 cvar_t	*g_delayedShutdown;
 
-cvar_t	*g_inactivity;
 cvar_t	*g_debugMove;
 cvar_t	*g_debugDamage;
 cvar_t	*g_weaponRespawn;
@@ -708,8 +707,6 @@ void G_InitCvars( void ) {
 	g_delayedShutdown = gi.cvar ( "g_delayedShutdown", "0", 0 ,
 		"1 turns the errors collected while a map loads into one fatal error" );
 
-	g_inactivity = gi.cvar ("g_inactivity", "0", 0,
-		"seconds without input before a client is dropped; 0 never drops one" );
 	g_debugMove = gi.cvar ("g_debugMove", "0", CVAR_CHEAT , 
 		"print what the movement code is deciding" );
 	g_debugDamage = gi.cvar ("g_debugDamage", "0", CVAR_CHEAT , 

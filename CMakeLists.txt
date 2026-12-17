@@ -577,7 +577,6 @@ set(GameSharedGameHeaders
 	"${GameCommonDir}/sim/g_roff.h"
 	"${GameCommonDir}/sim/g_shared.h"
 	"${GameCommonDir}/sim/hitlocs.h"
-	"${GameCommonDir}/sim/say.h"
 	"${GameCommonDir}/sim/teams.h"
 	"${GameCommonDir}/sim/w_local.h"
 	"${GameCommonDir}/sim/weapons.h"

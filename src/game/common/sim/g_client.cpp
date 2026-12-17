@@ -589,7 +589,7 @@ void ClientBegin( int clientNum, usercmd_t *cmd, SavedGameJustLoaded_e eSavedGam
 		ent->client = client;
 
 		client->pers.connected = CON_CONNECTED;
-		client->pers.teamState.state = TEAM_BEGIN;
+		client->pers.teamState = TEAM_BEGIN;
 		VectorCopyM( cmd->angles, client->pers.cmd_angles );
 
 		memset( &client->ps, 0, sizeof( client->ps ) );
@@ -1647,7 +1647,7 @@ qboolean G_PlayerSpawned( void )
 {
 	if ( !player
 		|| !player->client
-		|| player->client->pers.teamState.state != TEAM_ACTIVE
+		|| player->client->pers.teamState != TEAM_ACTIVE
 		|| level.time - player->client->pers.enterTime < DF3_MsToUs( 100 ) )
 	{//player hasn't spawned yet
 		return qfalse;
@@ -1685,7 +1685,7 @@ qboolean ClientSpawn(gentity_t *ent, SavedGameJustLoaded_e eSavedGameJustLoaded 
 
 	if ( eSavedGameJustLoaded == eFULL && g_qbLoadTransition == qfalse )
 	{//loading up a full save game
-		ent->client->pers.teamState.state = TEAM_ACTIVE;
+		ent->client->pers.teamState = TEAM_ACTIVE;
 
 		// increment the spawncount so the client will detect the respawn
 		client->ps.persistant[PERS_SPAWN_COUNT]++;
@@ -1715,7 +1715,7 @@ qboolean ClientSpawn(gentity_t *ent, SavedGameJustLoaded_e eSavedGameJustLoaded 
 		spawnPoint = SelectSpawnPoint ( ent->client->ps.origin,
 			(team_t) ent->client->ps.persistant[PERS_TEAM], spawn_origin, spawn_angles);
 
-		ent->client->pers.teamState.state = TEAM_ACTIVE;
+		ent->client->pers.teamState = TEAM_ACTIVE;
 
 		// clear everything but the persistant data
 		saved = client->pers;
@@ -1800,7 +1800,6 @@ qboolean ClientSpawn(gentity_t *ent, SavedGameJustLoaded_e eSavedGameJustLoaded 
 		client->ps.pm_time = DF3_MsToUs( 100 );
 
 		client->respawnTime = level.time;
-		client->inactivityTime = level.time + DF3_MsToUs( g_inactivity->integer * 1000 );
 		client->latched_buttons = 0;
 
 		// set default animations

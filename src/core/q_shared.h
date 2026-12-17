@@ -871,7 +871,7 @@ typedef enum
 
 #include "core/persindex.h"
 #define	MAX_PERSISTANT			16
-static_assert(PERS_TEAMMATES_KILLED < MAX_PERSISTANT,
+static_assert(PERS_SPAWN_COUNT < MAX_PERSISTANT,
 	"persEnum_t has outgrown playerState_t::persistant - raise MAX_PERSISTANT");
 
 #define	MAX_POWERUPS			16
@@ -1594,7 +1594,6 @@ public:
 
 	int64_t	useTime;	//not sent
 	int64_t	lastShotTime;//last time you shot your weapon
-	int			ping;			// server to game info for scoreboard
 	int64_t	lastOnGround;	//last time you were on the ground
 	int64_t	lastStationary;	//last time you were on the ground
 	int			weaponShotCount;
@@ -1879,7 +1878,6 @@ public:
 
 		saved_game.write<int64_t>(useTime);
 		saved_game.write<int64_t>(lastShotTime);
-		saved_game.write<int32_t>(ping);
 		saved_game.write<int64_t>(lastOnGround);
 		saved_game.write<int64_t>(lastStationary);
 		saved_game.write<int32_t>(weaponShotCount);
@@ -2016,7 +2014,6 @@ public:
 
 		saved_game.read<int64_t>(useTime);
 		saved_game.read<int64_t>(lastShotTime);
-		saved_game.read<int32_t>(ping);
 		saved_game.read<int64_t>(lastOnGround);
 		saved_game.read<int64_t>(lastStationary);
 		saved_game.read<int32_t>(weaponShotCount);

@@ -890,7 +890,8 @@ static const uint32_t DF3_SAVE_MAGIC = INT_ID('D', 'F', '3', 'S');
 // 37 - MIG-04: saberTrail_t removed from playerState_t::saber[].blade[] and gclient_t; client ring-buffer owns trail state.
 // 38 - FX-18: FXLC/FXLE/FXFN looped-effect chunks store dynamic active count instead of fixed MAX_LOOPED_FX=32 array.
 // 39 - FMT-20: MAX_QPATH raised from 64 to 256 across core/server/game/render/audio (widens archived char[MAX_QPATH] fields).
-static const uint32_t DF3_SAVE_FORMAT_VERSION = 39;
+// 40 - ARC-90: removed dead MP fields (playerTeamState_t CTF counters, ps.ping, clientInfo_t::score, gclient_t::lastCmdTime/accurateCount/inactivityTime/inactivityWarning).
+static const uint32_t DF3_SAVE_FORMAT_VERSION = 40;
 
 // Returns true when the file in hand is one of ours and one we can read.  Says
 // why when it is not, ONCE, naming both numbers - a loader that refuses without

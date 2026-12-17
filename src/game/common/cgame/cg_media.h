@@ -385,10 +385,6 @@ typedef struct {
 	int				serverCommandSequence;	// reliable command stream counter
 
 	// parsed from serverinfo
-	int				dmflags;
-	int				teamflags;
-	int				timelimit;
-	int				maxclients;
 	char			mapname[MAX_QPATH];
 	char			stripLevelName[STRIPED_LEVELNAME_VARIATIONS][MAX_QPATH];
 

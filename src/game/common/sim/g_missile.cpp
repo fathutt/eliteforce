@@ -715,10 +715,6 @@ void G_MissileImpact( gentity_t *ent, trace_t *trace, int hitLoc=HL_NONE )
 	{
 		if ( !ent->lastEnemy || ent->lastEnemy == ent->owner )
 		{//a missile that was not reflected or, if so, still is owned by original owner
-			if( LogAccuracyHit( other, ent->owner ) )
-			{
-				ent->owner->client->ps.persistant[PERS_ACCURACY_HITS]++;
-			}
 			if ( ent->owner->client && !ent->owner->s.number )
 			{
 				if ( W_AccuracyLoggableWeapon( ent->s.weapon, qfalse, ent->methodOfDeath ) )

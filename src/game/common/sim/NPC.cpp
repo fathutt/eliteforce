@@ -28,7 +28,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "sim/anims.h"
 #include "sim/g_functions.h"
 #include "sim/g_game_hooks.h"
-#include "sim/say.h"
 #include "sim/Q3_Interface.h"
 #include "script/game_script.h"
 #include "sim/g_vehicles.h"
@@ -2327,29 +2326,6 @@ void NPC_ExecuteBState ( gentity_t *self)//, int msec )
 			gi.Printf("LegsAnim: %s(%d) TorsoAnim: %s(%d)\n", animTableAcademy[la].name, NPC->renderInfo.legsFrame, animTableAcademy[ta].name, NPC->client->renderInfo.torsoFrame);
 		}
 	}*/
-}
-
-void NPC_CheckInSolid(void)
-{
-	trace_t	trace;
-	vec3_t	point;
-	VectorCopy(NPC->currentOrigin, point);
-	point[2] -= 0.25;
-
-	gi.trace(&trace, NPC->currentOrigin, NPC->mins, NPC->maxs, point, NPC->s.number, NPC->clipmask, (EG2_Collision)0, 0);
-	if(!trace.startsolid && !trace.allsolid)
-	{
-		VectorCopy(NPC->currentOrigin, NPCInfo->lastClearOrigin);
-	}
-	else
-	{
-		if(VectorLengthSquared(NPCInfo->lastClearOrigin))
-		{
-//			gi.Printf("%s stuck in solid at %s: fixing...\n", NPC->script_targetname, vtos(NPC->currentOrigin));
-			G_SetOrigin(NPC, NPCInfo->lastClearOrigin);
-			gi.linkentity(NPC);
-		}
-	}
 }
 
 /*

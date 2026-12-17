@@ -42,7 +42,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 extern qboolean G_TaskIDPending( gentity_t *ent, taskID_t taskType );
 extern void TryUse( gentity_t *ent );
 extern void ChangeWeapon( gentity_t *ent, int newWeapon );
-extern void ScoreBoardReset(void);
 extern void WP_SaberUpdate( gentity_t *self, usercmd_t *ucmd );
 extern void WP_SaberStartMissileBlockCheck( gentity_t *self, usercmd_t *ucmd  );
 extern void WP_ForcePowersUpdate( gentity_t *self, usercmd_t *ucmd );
@@ -5293,8 +5292,6 @@ extern cvar_t	*g_skippingcin;
 
 	client = ent->client;
 
-	// mark the time, so the connection sprite can be removed
-	client->lastCmdTime = level.time;
 	client->pers.lastCommand = *ucmd;
 
 	// sanity check the command time to prevent speedup cheating
@@ -6080,15 +6077,6 @@ void ClientEndFrame( gentity_t *ent )
 
 	// apply all the damage taken this frame
 	P_DamageFeedback (ent);
-
-	// add the EF_CONNECTION flag if we haven't gotten commands recently
-	/*
-	if ( level.time - ent->client->lastCmdTime > DF3_MsToUs( 1000 ) ) {
-		ent->s.eFlags |= EF_CONNECTION;
-	} else {
-		ent->s.eFlags &= ~EF_CONNECTION;
-	}
-	*/
 
 	ent->client->ps.stats[STAT_HEALTH] = ent->health;	// FIXME: get rid of ent->health...
 

@@ -652,18 +652,7 @@ void PlayerStateToEntityState( playerState_t *ps, entityState_t *s )
 {
 	int		i;
 
-	if ( ps->pm_type == PM_INTERMISSION || ps->pm_type == PM_SPECTATOR )
-	{
-		s->eType = ET_INVISIBLE;
-	}
-	/*else if ( ps->stats[STAT_HEALTH] <= GIB_HEALTH )
-	{
-		s->eType = ET_INVISIBLE;
-	} */
-	else
-	{
-		s->eType = ET_PLAYER;
-	}
+	s->eType = ET_PLAYER;
 
 	s->number = ps->clientNum;
 

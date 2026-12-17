@@ -131,9 +131,9 @@ static void WP_DisruptorMainFire( gentity_t *ent )
 			// Create a simple impact type mark that doesn't last long in the world
 			G_PlayEffect( G_EffectIndex( "disruptor/flesh_impact" ), tr.endpos, tr.plane.normal );
 
-			if ( traceEnt->client && LogAccuracyHit( traceEnt, ent ))
+			if ( traceEnt->client )
 			{
-				ent->client->ps.persistant[PERS_ACCURACY_HITS]++;
+				(void)LogAccuracyHit( traceEnt, ent );
 			}
 
 			int hitLoc = G_GetHitLocFromTrace( &tr, MOD_DISRUPTOR );
@@ -298,9 +298,9 @@ void WP_DisruptorAltFire( gentity_t *ent )
 					// Create a simple impact type mark that doesn't last long in the world
 					G_PlayEffect( G_EffectIndex( "disruptor/alt_hit" ), tr.endpos, tr.plane.normal );
 
-					if ( traceEnt->client && LogAccuracyHit( traceEnt, ent ))
-					{//NOTE: hitting multiple ents can still get you over 100% accuracy
-						ent->client->ps.persistant[PERS_ACCURACY_HITS]++;
+					if ( traceEnt->client )
+					{
+						(void)LogAccuracyHit( traceEnt, ent );
 					}
 
 					int hitLoc = G_GetHitLocFromTrace( &tr, MOD_DISRUPTOR );

@@ -525,7 +525,6 @@ extern	cvar_t	*g_speed;
 extern	cvar_t	*g_cheats;
 extern	cvar_t	*g_developer;
 extern	cvar_t	*g_knockback;
-extern	cvar_t	*g_inactivity;
 extern	cvar_t	*g_debugMove;
 extern	cvar_t	*g_moveTrace;
 extern	cvar_t	*pmove_fixed;
@@ -759,9 +758,7 @@ void FireWeapon( gentity_t *ent, qboolean alt_fire );
 //
 // p_hud.c
 //
-void MoveClientToIntermission (gentity_t *client);
 void G_SetStats (gentity_t *ent);
-void DeathmatchScoreboardMessage (gentity_t *client);
 
 //
 // g_cmds.c

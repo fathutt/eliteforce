@@ -323,8 +323,6 @@ typedef struct {
 								// is rendering at.
 	int64_t	oldTime;		// time at last frame, used for missile trails and prediction checking
 
-	int			timelimitWarnings;	// 5 min, 1 min, overtime
-
 	qboolean	renderingThirdPerson;		// during deaths, chasecams, etc
 
 	// prediction state
@@ -813,7 +811,6 @@ void CG_PredictPlayerState( void );
 // cg_events.c
 //
 void CG_CheckEvents( centity_t *cent );
-const char	*CG_PlaceString( int rank );
 void CG_EntityEvent( centity_t *cent, vec3_t position );
 
 

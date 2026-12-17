@@ -63,7 +63,6 @@ void	CG_TestModelNextFrame_f( void );
 void	CG_TestModelNextSkin_f( void );
 void	CG_TestModelPrevFrame_f( void );
 void	CG_TestModelPrevSkin_f( void );
-void	CG_TargetCommand_f( void );
 void	CG_TestG2Model_f( void );
 void	CG_TestModelSetAnglespost_f( void );
 void	CG_TestModelSetAnglespre_f( void );
@@ -105,7 +104,6 @@ static const consoleCommand_t DF3_CG_COMMANDS[] = {
 	{ "nextskin", CG_TestModelNextSkin_f },
 	{ "prevframe", CG_TestModelPrevFrame_f },
 	{ "prevskin", CG_TestModelPrevSkin_f },
-	{ "tcmd", CG_TargetCommand_f },
 	{ "testG2Model", CG_TestG2Model_f},
 	{ "testanglespost", CG_TestModelSetAnglespost_f},
 	{ "testanglespre", CG_TestModelSetAnglespre_f},

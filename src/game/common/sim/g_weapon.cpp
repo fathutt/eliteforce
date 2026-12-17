@@ -620,9 +620,6 @@ void FireWeapon( gentity_t *ent, qboolean alt_fire )
 	float alert = 256;
 	Vehicle_t *pVeh = NULL;
 
-	// track shots taken for accuracy tracking.
-	ent->client->ps.persistant[PERS_ACCURACY_SHOTS]++;
-
 	// If this is a vehicle, fire it's weapon and we're done.
 	if ( ent && ent->client && ent->client->NPC_class == CLASS_VEHICLE )
 	{

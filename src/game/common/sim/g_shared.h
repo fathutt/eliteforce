@@ -115,8 +115,6 @@ public:
 	char			name[MAX_QPATH];
 	team_t			team;
 
-	int				score;			// updated by score servercmds
-
 	int				handicap;
 
 	qhandle_t		legsModel;
@@ -145,7 +143,6 @@ public:
 		saved_game.write<int32_t>(infoValid);
 		saved_game.write<int8_t>(name);
 		saved_game.write<int32_t>(team);
-		saved_game.write<int32_t>(score);
 		saved_game.write<int32_t>(handicap);
 		saved_game.write<int32_t>(legsModel);
 		saved_game.write<int32_t>(legsSkin);
@@ -168,7 +165,6 @@ public:
 		saved_game.read<int32_t>(infoValid);
 		saved_game.read<int8_t>(name);
 		saved_game.read<int32_t>(team);
-		saved_game.read<int32_t>(score);
 		saved_game.read<int32_t>(handicap);
 		saved_game.read<int32_t>(legsModel);
 		saved_game.read<int32_t>(legsSkin);
@@ -469,61 +465,9 @@ typedef enum {
 } clientConnected_t;
 
 typedef enum {
-	TEAM_BEGIN,		// Beginning a team game, spawn at base
+	TEAM_BEGIN,		// Beginning a level, waiting to spawn
 	TEAM_ACTIVE		// Now actively playing
 } playerTeamStateState_t;
-
-// !!!!!!!!!! LOADSAVE-affecting structure !!!!!!!!!!
-class playerTeamState_t
-{
-public:
-	playerTeamStateState_t	state;
-
-	int			captures;
-	int			basedefense;
-	int			carrierdefense;
-	int			flagrecovery;
-	int			fragcarrier;
-	int			assists;
-
-	float		lasthurtcarrier;
-	float		lastreturnedflag;
-	float		flagsince;
-	float		lastfraggedcarrier;
-
-
-	void sg_export(
-		df3::SavedGameHelper& saved_game) const
-	{
-		saved_game.write<int32_t>(state);
-		saved_game.write<int32_t>(captures);
-		saved_game.write<int32_t>(basedefense);
-		saved_game.write<int32_t>(carrierdefense);
-		saved_game.write<int32_t>(flagrecovery);
-		saved_game.write<int32_t>(fragcarrier);
-		saved_game.write<int32_t>(assists);
-		saved_game.write<float>(lasthurtcarrier);
-		saved_game.write<float>(lastreturnedflag);
-		saved_game.write<float>(flagsince);
-		saved_game.write<float>(lastfraggedcarrier);
-	}
-
-	void sg_import(
-		df3::SavedGameHelper& saved_game)
-	{
-		saved_game.read<int32_t>(state);
-		saved_game.read<int32_t>(captures);
-		saved_game.read<int32_t>(basedefense);
-		saved_game.read<int32_t>(carrierdefense);
-		saved_game.read<int32_t>(flagrecovery);
-		saved_game.read<int32_t>(fragcarrier);
-		saved_game.read<int32_t>(assists);
-		saved_game.read<float>(lasthurtcarrier);
-		saved_game.read<float>(lastreturnedflag);
-		saved_game.read<float>(flagsince);
-		saved_game.read<float>(lastfraggedcarrier);
-	}
-}; // playerTeamState_t
 
 // !!!!!!!!!! LOADSAVE-affecting structure !!!!!!!!!!
 class objectives_t
@@ -610,11 +554,6 @@ public:
 	}
 }; // missionStats_t
 
-// the auto following clients don't follow a specific client
-// number, but instead follow the first two active players
-#define	FOLLOW_ACTIVE1	-1
-#define	FOLLOW_ACTIVE2	-2
-
 // client data that stays across multiple levels or tournament restarts
 // this is achieved by writing all the data to cvar strings at game shutdown
 // time and reading them back at connection time.  Anything added here
@@ -663,7 +602,7 @@ public:
 	int64_t	enterTime;			// level.time the client entered the game
 	short		cmd_angles[3];		// angles sent over in the last command
 
-	playerTeamState_t teamState;	// status in teamplay games
+	playerTeamStateState_t teamState;
 
 
 	void sg_export(
@@ -678,7 +617,7 @@ public:
 		saved_game.write<int64_t>(enterTime);
 		saved_game.write<int16_t>(cmd_angles);
 		saved_game.skip(2);
-		saved_game.write<>(teamState);
+		saved_game.write<int32_t>(teamState);
 	}
 
 	void sg_import(
@@ -693,7 +632,7 @@ public:
 		saved_game.read<int64_t>(enterTime);
 		saved_game.read<int16_t>(cmd_angles);
 		saved_game.skip(2);
-		saved_game.read<>(teamState);
+		saved_game.read<int32_t>(teamState);
 	}
 }; // clientPersistant_t
 
@@ -742,8 +681,6 @@ public:
 	clientPersistant_t	pers;
 	clientSession_t		sess;
 
-	int64_t	lastCmdTime;		// level.time of last usercmd_t, for EF_CONNECTION
-
 	usercmd_t	usercmd;			// most recent usercmd
 
 	int			buttons;
@@ -761,12 +698,9 @@ public:
 //icarus forced moving.  is this still used?
 	signed char		forced_forwardmove;
 	signed char		forced_rightmove;
-	int			accurateCount;		// for "impressive" reward sound
 
 	// timers
 	int64_t	respawnTime;		// can respawn when time > this, force after g_forcerespwan
-	int64_t	inactivityTime;		// kick players when time > this
-	qboolean	inactivityWarning;	// qtrue if the five seoond warning has been given
 	int64_t	idleTime;			// for playing idleAnims
 
 	int64_t	airOutTime;
@@ -870,7 +804,6 @@ public:
 		saved_game.write<>(pers);
 		saved_game.write<>(sess);
 		saved_game.write<int32_t>(noclip);
-		saved_game.write<int64_t>(lastCmdTime);
 		saved_game.write<>(usercmd);
 		saved_game.write<int32_t>(buttons);
 		saved_game.write<int32_t>(oldbuttons);
@@ -882,10 +815,7 @@ public:
 		saved_game.write<int8_t>(damage_fromWorld);
 		saved_game.write<int8_t>(forced_forwardmove);
 		saved_game.write<int8_t>(forced_rightmove);
-		saved_game.write<int32_t>(accurateCount);
 		saved_game.write<int64_t>(respawnTime);
-		saved_game.write<int64_t>(inactivityTime);
-		saved_game.write<int32_t>(inactivityWarning);
 		saved_game.write<int64_t>(idleTime);
 		saved_game.write<int64_t>(airOutTime);
 		saved_game.write<int64_t>(timeResidual);
@@ -948,7 +878,6 @@ public:
 		saved_game.read<>(pers);
 		saved_game.read<>(sess);
 		saved_game.read<int32_t>(noclip);
-		saved_game.read<int64_t>(lastCmdTime);
 		saved_game.read<>(usercmd);
 		saved_game.read<int32_t>(buttons);
 		saved_game.read<int32_t>(oldbuttons);
@@ -960,10 +889,7 @@ public:
 		saved_game.read<int8_t>(damage_fromWorld);
 		saved_game.read<int8_t>(forced_forwardmove);
 		saved_game.read<int8_t>(forced_rightmove);
-		saved_game.read<int32_t>(accurateCount);
 		saved_game.read<int64_t>(respawnTime);
-		saved_game.read<int64_t>(inactivityTime);
-		saved_game.read<int32_t>(inactivityWarning);
 		saved_game.read<int64_t>(idleTime);
 		saved_game.read<int64_t>(airOutTime);
 		saved_game.read<int64_t>(timeResidual);

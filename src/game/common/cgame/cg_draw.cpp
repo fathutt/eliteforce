@@ -1657,16 +1657,6 @@ static void CG_RunRocketLocking( void )
 }
 
 /*
-=================
-CG_DrawIntermission
-=================
-*/
-static void CG_DrawIntermission( void ) {
-	CG_DrawScoreboard();
-}
-
-
-/*
 ==================
 CG_DrawSnapshot
 ==================
@@ -2194,13 +2184,6 @@ static void CG_Draw2D( void )
 	// position it had, measured from the left edge. Only the things that
 	// belong to the other edge or to the middle need CG_AnchorX.
 	CG_HudSpace();
-
-	if ( cg.snap->ps.pm_type == PM_INTERMISSION )
-	{
-		CG_DrawIntermission();
-		CG_FrameSpace();
-		return;
-	}
 
 	CG_Draw2DScreenTints();
 

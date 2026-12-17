@@ -35,52 +35,6 @@ extern void FX_KothosBeam( vec3_t start, vec3_t end );
 
 //==========================================================================
 
-qboolean CG_IsFemale( const char *infostring ) {
-	const char		*sex;
-
-	sex = Info_ValueForKey( infostring, "s" );
-	if (sex[0] == 'f' || sex[0] == 'F')
-		return qtrue;
-	return qfalse;
-}
-
-const char	*CG_PlaceString( int rank ) {
-	static char	str[64];
-	char	*s, *t;
-
-	if ( rank & RANK_TIED_FLAG ) {
-		rank &= ~RANK_TIED_FLAG;
-		t = "Tied for ";
-	} else {
-		t = "";
-	}
-
-	if ( rank == 1 ) {
-		s = "\03341st\0337";		// draw in blue
-	} else if ( rank == 2 ) {
-		s = "\03312nd\0337";		// draw in red
-	} else if ( rank == 3 ) {
-		s = "\03333rd\0337";		// draw in yellow
-	} else if ( rank == 11 ) {
-		s = "11th";
-	} else if ( rank == 12 ) {
-		s = "12th";
-	} else if ( rank == 13 ) {
-		s = "13th";
-	} else if ( rank % 10 == 1 ) {
-		s = va("%ist", rank);
-	} else if ( rank % 10 == 2 ) {
-		s = va("%ind", rank);
-	} else if ( rank % 10 == 3 ) {
-		s = va("%ird", rank);
-	} else {
-		s = va("%ith", rank);
-	}
-
-	Com_sprintf( str, sizeof( str ), "%s%s", t, s );
-	return str;
-}
-
 
 /*
 ================

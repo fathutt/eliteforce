@@ -1139,10 +1139,6 @@ static void CG_OffsetFirstPersonView( qboolean firstPersonSaber ) {
 	vec3_t			predictedVelocity;
 	int64_t		timeDelta;
 
-	if ( cg.snap->ps.pm_type == PM_INTERMISSION ) {
-		return;
-	}
-
 	origin = cg.refdef.vieworg;
 	angles = cg.refdefViewAngles;
 
@@ -1393,11 +1389,7 @@ static qboolean	CG_CalcFov( void ) {
 	float	fov_x;
 	float	f;
 
-	if ( cg.predicted_player_state.pm_type == PM_INTERMISSION ) {
-		// if in intermission, use a fixed value
-		fov_x = 80;
-	}
-	else if ( cg.snap
+	if ( cg.snap
 		&& cg.snap->ps.viewEntity > 0
 		&& cg.snap->ps.viewEntity < ENTITYNUM_WORLD
 		&& (!cg.renderingThirdPerson || g_entities[cg.snap->ps.viewEntity].e_DieFunc == dieF_camera_die) )
@@ -1652,14 +1644,6 @@ static qboolean CG_CalcViewValues( void ) {
 #ifndef FINAL_BUILD
 	trap_Com_SetOrgAngles(ps->origin,ps->viewangles);
 #endif
-	// intermission view
-	if ( ps->pm_type == PM_INTERMISSION ) {
-		VectorCopy( ps->origin, cg.refdef.vieworg );
-		VectorCopy( ps->viewangles, cg.refdefViewAngles );
-		AnglesToAxis( cg.refdefViewAngles, cg.refdef.viewaxis );
-		return CG_CalcFov();
-	}
-
 	cg.bobcycle = ( ps->bobCycle & 128 ) >> 7;
 	cg.bobfracsin = fabs( sin( ( ps->bobCycle & 127 ) / 127.0 * M_PI ) );
 	cg.xyspeed = sqrt( ps->velocity[0] * ps->velocity[0] +
@@ -1934,12 +1918,6 @@ static void CG_DrawSkyBoxPortal(void)
 	float x;
 	float f = 0;
 
-	if ( cg.predicted_player_state.pm_type == PM_INTERMISSION )
-	{
-		// if in intermission, use a fixed value
-		fov_x = (cg.overrides.active&CG_OVERRIDE_FOV) ? cg.overrides.fov : cg_fov.value;
-	}
-	else
 	{
 		if (cg.zoomMode)
 		{

@@ -4124,16 +4124,10 @@ extern void RunEmplacedWeapon( gentity_t *ent, usercmd_t **ucmd );
 	self->enemy = attacker;
 	self->client->renderInfo.lookTarget = ENTITYNUM_NONE;
 
-	self->client->ps.persistant[PERS_KILLED]++;
 	if ( self->client->playerTeam == TEAM_PLAYER )
 	{//FIXME: just HazTeam members in formation on away missions?
 		//or more controlled- via deathscripts?
-		// Don't count player
-		if (( g_entities[0].inuse && g_entities[0].client ) && (self->s.number != 0))
-		{//add to the number of teammates lost
-			g_entities[0].client->ps.persistant[PERS_TEAMMATES_KILLED]++;
-		}
-		else	// Player died, fire off scoreboard soon
+		if ( !(( g_entities[0].inuse && g_entities[0].client ) && (self->s.number != 0)) )	// Player died, fire off scoreboard soon
 		{
 			cg.missionStatusDeadTime = level.time + DF3_MsToUs( 1000 );	// Too long?? Too short??
 			cg.zoomMode = 0; // turn off zooming when we die
@@ -6512,7 +6506,6 @@ void G_Damage( gentity_t *targ, gentity_t *inflictor, gentity_t *attacker, const
 	// the total will be turned into screen blends and view angle kicks
 	// at the end of the frame
 	if ( client ) {
-		client->ps.persistant[PERS_ATTACKER] = attacker->s.number;	//attack can be the world ent
 		client->damage_armor += asave;
 		client->damage_blood += take;
 		if ( dir ) {	//can't check newdir since it's local, newdir is dir normalized
@@ -6667,10 +6660,6 @@ void G_Damage( gentity_t *targ, gentity_t *inflictor, gentity_t *attacker, const
 						}
 						targ->health = 1;
 					}
-				}
-				else if ( targ->health < 1 && attacker->client )
-				{	// The player or NPC just killed an enemy so increment the kills counter
-					attacker->client->ps.persistant[PERS_ENEMIES_KILLED]++;
 				}
 			}
 			else if ( targTeam == TEAM_PLAYER )

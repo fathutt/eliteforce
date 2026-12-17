@@ -686,12 +686,6 @@ static void PM_Friction( void ) {
 		}
 	}
 
-	// apply flying friction
-	if ( pm->ps->pm_type == PM_SPECTATOR )
-	{
-		drop += speed*pm_flightfriction*pml.frametime;
-	}
-
 	// scale the velocity
 	newspeed = speed - drop;
 	if (newspeed < 0)
@@ -14770,25 +14764,10 @@ static void PmoveSingle( pmove_t *pmove )
 		}
 	}
 
-	if ( pm->ps->pm_type == PM_SPECTATOR ) {
-		PM_CheckDuck ();
-		PM_FlyMove ();
-		PM_DropTimers ();
-		return;
-	}
-
 	if ( pm->ps->pm_type == PM_NOCLIP ) {
 		PM_NoclipMove ();
 		PM_DropTimers ();
 		return;
-	}
-
-	if (pm->ps->pm_type == PM_FREEZE) {
-		return;		// no movement at all
-	}
-
-	if ( pm->ps->pm_type == PM_INTERMISSION ) {
-		return;		// no movement at all
 	}
 
 	if ( pm->ps->pm_flags & PMF_SLOW_MO_FALL )

@@ -26,7 +26,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #define __B_LOCAL_H__
 
 #include "sim/g_local.h"
-#include "sim/say.h"
 
 #include "sim/ai.h"
 
@@ -100,7 +99,6 @@ extern void NPC_BSDefault( void );
 
 //NPC_behavior
 extern void NPC_BSAdvanceFight (void);
-extern void NPC_BSInvestigate (void);
 extern void NPC_BSSleep( void );
 extern void NPC_BSFollowLeader (void);
 extern void NPC_BSJump (void);

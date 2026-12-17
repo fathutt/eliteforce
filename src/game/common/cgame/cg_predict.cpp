@@ -570,16 +570,13 @@ void CG_TouchTriggerPrediction( void ) {
 	entityState_t	*ent;
 	clipHandle_t cmodel;
 	centity_t	*cent;
-	qboolean	spectator;
 
 	// dead clients don't activate triggers
 	if ( cg.predicted_player_state.stats[STAT_HEALTH] <= 0 ) {
 		return;
 	}
 
-	spectator = (qboolean)( cg.predicted_player_state.pm_type == PM_SPECTATOR );
-
-	if ( cg.predicted_player_state.pm_type != PM_NORMAL && !spectator ) {
+	if ( cg.predicted_player_state.pm_type != PM_NORMAL ) {
 		return;
 	}
 
@@ -587,7 +584,7 @@ void CG_TouchTriggerPrediction( void ) {
 		cent = &cg_entities[ cg.snap->entities[ i ].number ];
 		ent = &cent->currentState;
 
-		if ( ent->eType == ET_ITEM && !spectator ) {
+		if ( ent->eType == ET_ITEM ) {
 			CG_TouchItem( cent );
 			continue;
 		}
@@ -616,10 +613,6 @@ void CG_TouchTriggerPrediction( void ) {
 			cg.hyperspace = qtrue;
 		} else {
 			// we hit this push trigger
-			if ( spectator ) {
-				continue;
-			}
-
 			VectorCopy( ent->origin2, cg.predicted_player_state.velocity );
 		}
 	}

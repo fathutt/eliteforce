@@ -929,9 +929,6 @@ void CG_AddViewWeapon( playerState_t *ps )
 	if ( cg.renderingThirdPerson )
 		return;
 
-	if ( ps->pm_type == PM_INTERMISSION )
-		return;
-
 	cent = &cg_entities[ps->clientNum];
 
 	if ( ps->eFlags & EF_LOCKED_TO_WEAPON )

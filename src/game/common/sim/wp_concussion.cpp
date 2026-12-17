@@ -156,9 +156,9 @@ static void WP_FireConcussionAlt( gentity_t *ent )
 					// Create a simple impact type mark that doesn't last long in the world
 					G_PlayEffect( G_EffectIndex( "concussion/alt_hit" ), tr.endpos, tr.plane.normal );
 
-					if ( traceEnt->client && LogAccuracyHit( traceEnt, ent ))
-					{//NOTE: hitting multiple ents can still get you over 100% accuracy
-						ent->client->ps.persistant[PERS_ACCURACY_HITS]++;
+					if ( traceEnt->client )
+					{
+						(void)LogAccuracyHit( traceEnt, ent );
 					}
 
 					int hitLoc = G_GetHitLocFromTrace( &tr, MOD_CONC_ALT );

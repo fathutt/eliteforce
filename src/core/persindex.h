@@ -58,15 +58,7 @@ typedef enum {
 	PERS_SCORE,
 	PERS_HITS,						// total points damage inflicted so damage beeps can sound on change
 	PERS_TEAM,
-	PERS_SPAWN_COUNT,				// incremented every respawn
-//	PERS_REWARD_COUNT,				// incremented for each reward sound
-	PERS_ATTACKER,					// clientnum of last damage inflicter
-	PERS_KILLED,					// count of the number of times you died
-
-	PERS_ACCURACY_SHOTS,			// scoreboard - number of player shots
-	PERS_ACCURACY_HITS,				// scoreboard - number of player shots that hit an enemy
-	PERS_ENEMIES_KILLED,			// scoreboard - number of enemies player killed
-	PERS_TEAMMATES_KILLED			// scoreboard - number of teammates killed
+	PERS_SPAWN_COUNT				// incremented every respawn
 } persEnum_t;
 
 

@@ -1262,8 +1262,6 @@ void NPC_Begin (gentity_t *ent)
 	ent->e_TouchFunc = NPC_TouchFunc( ent ); //touchF_NPC_Touch;
 //	ent->NPC->side = 1;
 
-	ent->client->ps.ping = ent->NPC->stats.reactions * 50;
-
 	//MCG - Begin: NPC hacks
 	//FIXME: Set the team correctly
 	ent->client->ps.persistant[PERS_TEAM] = ent->client->playerTeam;

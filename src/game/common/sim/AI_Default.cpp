@@ -77,57 +77,6 @@ void NPC_LostEnemyDecideChase(void)
 	}
 	G_ClearEnemy( NPC );
 }
-/*
--------------------------
-NPC_StandIdle
--------------------------
-*/
-
-void NPC_StandIdle( void )
-{
-/*
-	//Must be done with any other animations
-	if ( NPC->client->ps.legsAnimTimer != 0 )
-		return;
-
-	//Not ready to do another one
-	if ( TIMER_Done( NPC, "idleAnim" ) == false )
-		return;
-
-	int anim = NPC->client->ps.legsAnim;
-
-	if ( anim != BOTH_STAND1 && anim != BOTH_STAND2 )
-		return;
-
-	//FIXME: Account for STAND1 or STAND2 here and set the base anim accordingly
-	int	baseSeq = ( anim == BOTH_STAND1 ) ? BOTH_STAND1_RANDOM1 : BOTH_STAND2_RANDOM1;
-
-	//Must have at least one random idle animation
-	//NOTENOTE: This relies on proper ordering of animations, which SHOULD be okay
-	if ( PM_HasAnimation( NPC, baseSeq ) == false )
-		return;
-
-	int	newIdle = Q_irand( 0, MAX_IDLE_ANIMS-1 );
-
-	//FIXME: Technically this could never complete.. but that's not really too likely
-	while( 1 )
-	{
-		if ( PM_HasAnimation( NPC, baseSeq + newIdle ) )
-			break;
-
-		newIdle = Q_irand( 0, MAX_IDLE_ANIMS );
-	}
-
-	//Start that animation going
-	NPC_SetAnim( NPC, SETANIM_BOTH, baseSeq + newIdle, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
-
-	int newTime = PM_AnimLength( NPC->client->clientInfo.animFileIndex, (animNumber_t) (baseSeq + newIdle) );
-
-	//Don't do this again for a random amount of time
-	TIMER_Set( NPC, "idleAnim", newTime + Q_irand( 2000, 10000 ) );
-*/
-}
-
 qboolean NPC_StandTrackAndShoot (gentity_t *NPC, qboolean canDuck)
 {
 	qboolean	attack_ok = qfalse;
@@ -212,18 +161,6 @@ void NPC_BSIdle( void )
 
 	NPC_UpdateAngles( qtrue, qtrue );
 	ucmd.buttons |= BUTTON_WALKING;
-}
-
-void NPC_BSRun (void)
-{
-	//FIXME if there is no nav data, we need to do something else
-	// if we're stuck, try to move around it
-	if ( UpdateGoal() )
-	{
-		NPC_MoveToGoal( qtrue );
-	}
-
-	NPC_UpdateAngles( qtrue, qtrue );
 }
 
 void NPC_BSStandGuard (void)
@@ -528,22 +465,6 @@ void NPC_BSRunAndShoot (void)
 	}
 }
 
-//Simply turn until facing desired angles
-void NPC_BSFace (void)
-{
-	//FIXME: once you stop sending turning info, they reset to whatever their delta_angles was last????
-	//Once this is over, it snaps back to what it was facing before- WHY???
-	if( NPC_UpdateAngles ( qtrue, qtrue ) )
-	{
-		G_TaskIDComplete( NPC, TID_BSTATE );
-
-		NPCInfo->desiredYaw = client->ps.viewangles[YAW];
-		NPCInfo->desiredPitch = client->ps.viewangles[PITCH];
-
-		NPCInfo->aimTime = 0;//ok to turn normally now
-	}
-}
-
 void NPC_BSPointShoot (qboolean shoot)
 {//FIXME: doesn't check for clear shot...
 	vec3_t	muzzle, dir, angles, org;
@@ -647,52 +568,6 @@ finished:
 	NPCInfo->desiredPitch = client->ps.viewangles[PITCH];
 
 	NPCInfo->aimTime = 0;//ok to turn normally now
-}
-
-/*
-void NPC_BSMove(void)
-Move in a direction, face another
-*/
-void NPC_BSMove(void)
-{
-	gentity_t	*goal = NULL;
-
-	NPC_CheckEnemy(qtrue, qfalse);
-	if(NPC->enemy)
-	{
-		NPC_CheckCanAttack(1.0, qfalse);
-	}
-	else
-	{
-		NPC_UpdateAngles(qtrue, qtrue);
-	}
-
-	goal = UpdateGoal();
-	if(goal)
-	{
-//		NPCInfo->moveToGoalMod = 1.0;
-
-		NPC_SlideMoveToGoal();
-	}
-}
-
-/*
-void NPC_BSShoot(void)
-Move in a direction, face another
-*/
-
-void NPC_BSShoot(void)
-{
-//	NPC_BSMove();
-
-	enemyVisibility = VIS_SHOOT;
-
-	if ( client->ps.weaponstate != WEAPON_READY && client->ps.weaponstate != WEAPON_FIRING )
-	{
-		client->ps.weaponstate = WEAPON_READY;
-	}
-
-	WeaponThink(qtrue);
 }
 
 /*

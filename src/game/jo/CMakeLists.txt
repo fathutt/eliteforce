@@ -48,7 +48,6 @@ set(JOGameGameFiles
 	"${JODir}/sim/g_cmds_jo.cpp"
 	"${JODir}/sim/g_main_jo.cpp"
 	"${JODir}/sim/g_spawn_table.h"
-	"${JODir}/sim/g_svcmds_jo.cpp"
 	"${JODir}/sim/g_svcmds_table.h"
 	"${JODir}/sim/g_target_jo.cpp"
 	"${JODir}/sim/g_weaponLoad_table.h"

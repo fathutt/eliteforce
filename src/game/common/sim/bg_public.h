@@ -70,11 +70,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #define	MAX_ITEMS			256
 
-#define	RANK_TIED_FLAG		0x4000
-
-#define DEFAULT_SHOTGUN_SPREAD	700
-#define DEFAULT_SHOTGUN_COUNT	11
-
 #define	ITEM_RADIUS			15		// item sizes are needed for client side pickup detection
 
 //Player sizes
@@ -121,10 +116,7 @@ movement on the server game.
 typedef enum {
 	PM_NORMAL,		// can accelerate and turn
 	PM_NOCLIP,		// noclip movement
-	PM_SPECTATOR,	// still run into walls
-	PM_DEAD,		// no acceleration or turning, but free falling
-	PM_FREEZE,		// stuck in place with no control
-	PM_INTERMISSION	// no movement or status bar
+	PM_DEAD		// no acceleration or turning, but free falling
 } pmtype_t;
 
 typedef enum {
@@ -281,9 +273,7 @@ void PM_SetAnimFinal(int *torsoAnim,int *legsAnim,int type,int anim,int priority
 
 typedef enum {
 	PW_NONE,
-	PW_QUAD,// This can go away
 	PW_BATTLESUIT,
-	PW_HASTE,// This can go away
 	PW_CLOAKED,
 	PW_UNCLOAKING,
 	PW_DISRUPTION,
@@ -300,7 +290,7 @@ typedef enum {
 	PW_NUM_POWERUPS
 } powerup_t;
 
-#define PW_REMOVE_AT_DEATH ((1<<PW_QUAD)|(1<<PW_BATTLESUIT)|(1<<PW_HASTE)|(1<<PW_CLOAKED)|(1<<PW_UNCLOAKING)|(1<<PW_UNCLOAKING)|(1<<PW_GALAK_SHIELD)|(1<<PW_DISINT_2)|(1<<PW_INVINCIBLE)|(1<<PW_SEEKER))
+#define PW_REMOVE_AT_DEATH ((1<<PW_BATTLESUIT)|(1<<PW_CLOAKED)|(1<<PW_UNCLOAKING)|(1<<PW_GALAK_SHIELD)|(1<<PW_DISINT_2)|(1<<PW_INVINCIBLE)|(1<<PW_SEEKER))
 // entityState_t->event values
 // entity events are for effects that take place relative
 // to an existing entities origin.  Very network efficient.

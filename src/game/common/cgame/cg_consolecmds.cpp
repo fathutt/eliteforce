@@ -46,32 +46,12 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "cgame/FxUtil.h"
 #include "cgame/cg_commands.h"
 
-void CG_TargetCommand_f( void );
 extern qboolean	player_locked;
 extern void CMD_CGCam_Disable( void );
 void CG_NextInventory_f( void );
 void CG_PrevInventory_f( void );
 void CG_NextForcePower_f( void );
 void CG_PrevForcePower_f( void );
-
-/*
-=================
-CG_TargetCommand_f
-
-=================
-*/
-void CG_TargetCommand_f( void ) {
-	int		targetNum;
-	char	test[4];
-
-	targetNum = CG_CrosshairPlayer();
-	if ( targetNum == -1 ) {
-		return;
-	}
-
-	cgi_Argv( 1, test, 4 );
-	cgi_SendClientCommand( va( "gc %i %i", targetNum, atoi( test ) ) );
-}
 
 /*
 =============

@@ -1,10 +1,11 @@
 ---
 id: "ARC-01"
 title: "Вынести render-поля saberTrail_t из q_shared.h и удалить мёртвый gclient_t::saberTrail"
-status: pending
+status: completed
 effort: s
-tags: ["arc", "архитектура", "partial"]
+tags: ["arc", "архитектура"]
 phase: "m04-core-clean"
+completed_at: 2026-12-17
 ---
 
 ## Задача
@@ -21,3 +22,4 @@ phase: "m04-core-clean"
 - ПЕРЕФОРМУЛИРОВАНА 24.09 по ревью 23.09, прежняя формулировка: «Держать границу render/ и game/ после снятия DLL-границы»
 - 08.12 (СЛОВО ВЛАДЕЛЬЦА 08.12: «список ок, со всем согласен»): исключить ghoul2 (сносится в MDL-05), оставить только saberTrail_t.
 - 08.12 (СЛОВО ВЛАДЕЛЬЦА 08.12 (ревью M-задач)): сжато до S, снят фейковый блокер CI-45 (check_layering проверяет только #include и не ловит saberTrail_t).
+- 17.12: Already completed in MIG-04 (save format v37): saberTrail_t removed from q_shared.h/playerState_t and gclient_t, client-side df3::SaberTrailStore in cg_players.cpp owns trail state.
