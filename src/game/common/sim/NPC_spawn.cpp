@@ -334,9 +334,8 @@ void NPC_SetMiscDefaultData( gentity_t *ent )
 		ent->flags |= (FL_SHIELDED|FL_NO_KNOCKBACK);//low-level shots bounce off, no knockback
 	}
 	if ( !Q_stricmp( "Yoda", ent->NPC_type ) )
-	{//FIXME: extern this into NPC.cfg?
+	{
 		ent->NPC->scriptFlags |= SCF_NO_FORCE;//force powers don't work on him
-		ent->NPC->aiFlags |= NPCAI_BOSS_CHARACTER;
 	}
 	if ( !Q_stricmp( "emperor", ent->NPC_type )
 		|| !Q_stricmp( "cultist_grip", ent->NPC_type )
@@ -391,20 +390,7 @@ void NPC_SetMiscDefaultData( gentity_t *ent )
 		ent->flags |= FL_NO_IMPACT_DMG;
 		ent->NPC->scriptFlags |= SCF_NAV_CAN_JUMP;	// These jokers can jump
 	}
-	if ( ent->client->NPC_class == CLASS_DESANN
-		|| ent->client->NPC_class == CLASS_TAVION
-		|| ent->client->NPC_class == CLASS_LUKE
-		|| ent->client->NPC_class == CLASS_KYLE
-		|| Q_stricmp("tavion_scepter", ent->NPC_type ) == 0
-		|| Q_stricmp("alora_dual", ent->NPC_type ) == 0 )
-	{
-		ent->NPC->aiFlags |= NPCAI_BOSS_CHARACTER;
-	}
-	else if ( Q_stricmp( "alora", ent->NPC_type ) == 0
-		|| Q_stricmp( "rosh_dark", ent->NPC_type ) == 0 )
-	{
-		ent->NPC->aiFlags |= NPCAI_SUBBOSS_CHARACTER;
-	}
+	// Boss / subboss flags are data-driven via template/npcs/*.dfscript (UI-94).
 	if ( ent->client->NPC_class == CLASS_TUSKEN )
 	{
 		if ( g_spskill->integer > 1 )

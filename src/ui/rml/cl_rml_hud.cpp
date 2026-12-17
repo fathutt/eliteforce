@@ -13,6 +13,7 @@ Foundation.
 // RmlUi in-game HUD, selection overlay and subtitles (UI-96).
 
 #include "cl_rml_local.h"
+#include "rml_hud_logic.h"
 #include "rml_text.h"
 #include "client/cl_loadout.h"
 #include "client/vmachine.h"
@@ -22,6 +23,8 @@ Foundation.
 
 Rml::ElementDocument	*rml_hud;
 qboolean				rml_hud_tried;
+Rml::ElementDocument	*rml_zoom;
+qboolean				rml_zoom_tried;
 Rml::ElementDocument	*rml_select;
 qboolean				rml_select_tried;
 Rml::ElementDocument	*rml_subtitles;
@@ -43,6 +46,8 @@ void CL_RmlForgetLaterDocuments( void )
 {
 	rml_hud = nullptr;
 	rml_hud_tried = qfalse;
+	rml_zoom = nullptr;
+	rml_zoom_tried = qfalse;
 	rml_select = nullptr;
 	rml_select_tried = qfalse;
 	rml_subtitles = nullptr;
@@ -60,6 +65,8 @@ typedef struct hudTrace_s
 	int		value;
 	int		veh;
 	int		guns;
+	int		bacta;
+	int		battery;
 } hudTrace_t;
 
 static hudTrace_t	s_hudTrace;
@@ -67,6 +74,9 @@ static hudTrace_t	s_hudTraceLast;
 static qboolean		s_hudTraceSeen = qfalse;
 static int			s_selTraceLastKind = -1;
 static int			s_selTraceLastItem = -1;
+static int			s_zoomTraceLastMode = -1;
+static int			s_zoomTraceLastTurret = -1;
+static int			s_zoomTraceLastSight = -1;
 
 static qboolean CL_RmlHudGet( hudState_t *out )
 {
@@ -99,6 +109,14 @@ void CL_RmlHudResetOnLeave( qboolean wantHud, qboolean wantSubtitles )
 		rml_hud_tried = qfalse;
 		s_hudTraceSeen = qfalse;
 	}
+	if ( !wantHud && rml_zoom ) {
+		rml_zoom->Close();
+		rml_zoom = nullptr;
+		rml_zoom_tried = qfalse;
+		s_zoomTraceLastMode = -1;
+		s_zoomTraceLastTurret = -1;
+		s_zoomTraceLastSight = -1;
+	}
 	if ( !wantHud && rml_select ) {
 		rml_select->Close();
 		rml_select = nullptr;
@@ -106,6 +124,7 @@ void CL_RmlHudResetOnLeave( qboolean wantHud, qboolean wantSubtitles )
 		s_selTraceLastKind = -1;
 		s_selTraceLastItem = -1;
 	}
+	CL_RmlWheelResetOnLeave( wantHud );
 	if ( cls.state != CA_ACTIVE ) {
 		if ( !rml_sub_text.empty() || !rml_sub_speaker.empty() ) {
 			rml_sub_speaker.clear();
@@ -180,7 +199,9 @@ static void CL_RmlHudTrace( void )
 		&& s_hudTrace.force == s_hudTraceLast.force
 		&& s_hudTrace.value == s_hudTraceLast.value
 		&& s_hudTrace.veh == s_hudTraceLast.veh
-		&& s_hudTrace.guns == s_hudTraceLast.guns )
+		&& s_hudTrace.guns == s_hudTraceLast.guns
+		&& s_hudTrace.bacta == s_hudTraceLast.bacta
+		&& s_hudTrace.battery == s_hudTraceLast.battery )
 	{
 		return;
 	}
@@ -189,10 +210,119 @@ static void CL_RmlHudTrace( void )
 	s_hudTraceSeen = qtrue;
 
 	Com_Printf( "DF3HUD mode=%s health=%d armor=%d ammo=%d force=%d value=%d "
-		"veh=%d guns=%d\n",
+		"veh=%d guns=%d bacta=%d battery=%d\n",
 		s_hudTrace.mode,
 		s_hudTrace.health, s_hudTrace.armor, s_hudTrace.ammo, s_hudTrace.force,
-		s_hudTrace.value, s_hudTrace.veh, s_hudTrace.guns );
+		s_hudTrace.value, s_hudTrace.veh, s_hudTrace.guns,
+		s_hudTrace.bacta, s_hudTrace.battery );
+}
+
+static void CL_RmlSetMeter( Rml::ElementDocument *doc, const char *fillId, int pct, bool low )
+{
+	if ( !doc || !fillId ) {
+		return;
+	}
+	if ( Rml::Element *el = doc->GetElementById( fillId ) ) {
+		if ( pct < 0 ) {
+			pct = 0;
+		} else if ( pct > 100 ) {
+			pct = 100;
+		}
+		el->SetProperty( "width", va( "%d%%", pct ) );
+		el->SetClass( "low", low );
+	}
+}
+
+// CL_RmlZoom (UI-22, UI-68)
+void CL_RmlZoom( void )
+{
+	hudState_t hud;
+	if ( !CL_RmlHudGet( &hud ) ) {
+		return;
+	}
+
+	const char *zoomName = DF3_HudZoomModeName( hud.zoomMode );
+	const bool anyOverlay = ( zoomName != nullptr ) || ( hud.turretOverlay != 0 ) || ( hud.forceSight != 0 );
+
+	if ( cl_hudTrace && cl_hudTrace->integer
+		&& ( hud.zoomMode != s_zoomTraceLastMode
+			|| hud.turretOverlay != s_zoomTraceLastTurret
+			|| hud.forceSight != s_zoomTraceLastSight ) )
+	{
+		s_zoomTraceLastMode = hud.zoomMode;
+		s_zoomTraceLastTurret = hud.turretOverlay;
+		s_zoomTraceLastSight = hud.forceSight;
+		Com_Printf( "DF3ZOOM mode=%s turret=%d sight=%d\n",
+			zoomName ? zoomName : "none",
+			hud.turretOverlay ? 1 : 0,
+			hud.forceSight ? 1 : 0 );
+	}
+
+	if ( !rml_zoom && !anyOverlay ) {
+		return;
+	}
+
+	if ( !rml_zoom && !rml_zoom_tried ) {
+		const char *path = CL_RmlDocumentFor( "rml/zoom.rml" );
+		rml_zoom_tried = qtrue;
+		if ( FS_ReadFile( path, nullptr ) > 0 ) {
+			rml_zoom = rml_context->LoadDocument( path );
+		}
+		if ( !rml_zoom ) {
+			Com_Printf( S_COLOR_YELLOW "RmlUi: no zoom overlay at %s\n", path );
+			return;
+		}
+		CL_RmlLocaliseTree( rml_zoom );
+		rml_zoom->SetProperty( "z-index", RML_Z_ZOOM );
+		Com_Printf( "RmlUi: showing %s\n", path );
+	}
+
+	if ( !rml_zoom ) {
+		return;
+	}
+
+	if ( !anyOverlay ) {
+		if ( rml_zoom->IsVisible() ) {
+			rml_zoom->Hide();
+		}
+		return;
+	}
+
+	if ( !rml_zoom->IsVisible() ) {
+		rml_zoom->Show();
+	}
+
+	rml_zoom->SetClass( "zoom-binoculars", hud.zoomMode == 1 );
+	rml_zoom->SetClass( "zoom-disruptor", hud.zoomMode == 2 );
+	rml_zoom->SetClass( "zoom-nvg", hud.zoomMode == 3 );
+	rml_zoom->SetClass( "zoom-thermal", hud.zoomMode == 4 );
+	rml_zoom->SetClass( "overlay-turret", hud.turretOverlay != 0 );
+	rml_zoom->SetClass( "overlay-force-sight", hud.forceSight != 0 );
+
+	const int battPct = DF3_HudBatteryPercent( hud.batteryCharge, hud.batteryMax );
+	const bool battLow = DF3_HudBatteryLow( hud.batteryCharge, hud.batteryMax );
+
+	if ( hud.zoomMode == 1 ) {
+		char magBuf[16];
+		DF3_HudFormatMagnification( hud.zoomFov, magBuf, sizeof( magBuf ) );
+		CL_RmlSetText( rml_zoom, "zoom-mag", magBuf );
+		const int yaw = DF3_HudNormalizeYaw( hud.viewYaw );
+		CL_RmlSetText( rml_zoom, "zoom-compass", va( "%s %03d", DF3_HudCompassCardinal( yaw ), yaw ) );
+		CL_RmlSetText( rml_zoom, "zoom-binoc-batt", va( "%d%%", battPct ) );
+		CL_RmlSetMeter( rml_zoom, "zoom-binoc-fill", battPct, battLow );
+	} else if ( hud.zoomMode == 2 ) {
+		char magBuf[16];
+		DF3_HudFormatMagnification( hud.zoomFov, magBuf, sizeof( magBuf ) );
+		CL_RmlSetText( rml_zoom, "zoom-disp-mag", magBuf );
+		CL_RmlSetText( rml_zoom, "zoom-charge-pct", va( "%d%%", hud.zoomCharge ) );
+		CL_RmlSetMeter( rml_zoom, "zoom-charge-fill", hud.zoomCharge, false );
+	} else if ( hud.zoomMode == 3 ) {
+		CL_RmlSetText( rml_zoom, "zoom-nvg-batt", va( "%d%%", battPct ) );
+		CL_RmlSetMeter( rml_zoom, "zoom-nvg-fill", battPct, battLow );
+	} else if ( hud.zoomMode == 4 ) {
+		CL_RmlSetText( rml_zoom, "zoom-therm-batt", va( "%d%%", battPct ) );
+		CL_RmlSetMeter( rml_zoom, "zoom-therm-fill", battPct, battLow );
+	}
 }
 
 // CL_RmlSelect
@@ -355,6 +485,26 @@ void CL_RmlHud( void )
 
 	CL_RmlHudNumber( rml_hud, "hud-health", hud.health );
 	CL_RmlHudNumber( rml_hud, "hud-armor", hud.armor );
+	CL_RmlHudNumber( rml_hud, "hud-bacta", hud.bactaCount );
+	const int battPct = DF3_HudBatteryPercent( hud.batteryCharge, hud.batteryMax );
+	const bool battLow = DF3_HudBatteryLow( hud.batteryCharge, hud.batteryMax );
+	CL_RmlSetText( rml_hud, "hud-battery", va( "%d%%", battPct ) );
+	if ( Rml::Element *rowBatt = rml_hud->GetElementById( "row-battery" ) ) {
+		rowBatt->SetClass( "low", battLow );
+	}
+	rml_hud->SetClass( "use-hint", hud.useableHint != 0 );
+
+	// Boss health bar (UI-94).
+	rml_hud->SetClass( "boss-active", hud.bossActive != 0 );
+	if ( hud.bossActive ) {
+		CL_RmlSetText( rml_hud, "hud-boss-name", hud.bossName );
+		const int bossPct = DF3_HudBatteryPercent( hud.bossHealth, hud.bossMaxHealth );
+		CL_RmlSetMeter( rml_hud, "hud-boss-fill", bossPct, false );
+		if ( Rml::Element *bossBox = rml_hud->GetElementById( "hud-boss" ) ) {
+			bossBox->SetClass( "invulnerable", hud.bossInvulnerable != 0 );
+		}
+	}
+
 	if ( hud.ammo < 0 ) {
 		CL_RmlSetText( rml_hud, "hud-ammo", "--" );
 	} else {
@@ -425,6 +575,8 @@ void CL_RmlHud( void )
 	s_hudTrace.guns		= ( hud.vehAmmo0 < 0 && hud.vehAmmo1 < 0 ) ? -1
 		: ( ( ( ( hud.vehAmmo1 < 0 ? 0 : hud.vehAmmo1 ) & 0xff ) << 8 )
 			| ( ( hud.vehAmmo0 < 0 ? 0 : hud.vehAmmo0 ) & 0xff ) );
+	s_hudTrace.bacta	= hud.bactaCount;
+	s_hudTrace.battery	= battPct;
 
 	CL_RmlHudTrace();
 }

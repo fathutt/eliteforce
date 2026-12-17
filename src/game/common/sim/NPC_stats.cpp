@@ -2814,8 +2814,10 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 				}
 			}
 
-			// fullName (Outcast NPC templates)
-			if ( !Q_stricmp( token, "fullName" ) )
+			// fullName / boss_name (NPC templates, UI-94)
+			if ( !Q_stricmp( token, "fullName" )
+				|| !Q_stricmp( token, "full_name" )
+				|| !Q_stricmp( token, "boss_name" ) )
 			{
 				NPC->fullName = G_NewString( value );
 				continue;
@@ -3534,6 +3536,10 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 						else if ( matchFlag( "boss_character" ) )
 						{
 							NPC->NPC->aiFlags |= NPCAI_BOSS_CHARACTER;
+						}
+						else if ( matchFlag( "subboss_character" ) )
+						{
+							NPC->NPC->aiFlags |= NPCAI_SUBBOSS_CHARACTER;
 						}
 						else if ( matchFlag( "dont_fire" ) )
 						{

@@ -352,6 +352,11 @@ void CM_GetWorldBounds( vec3_t mins, vec3_t maxs )
 	VectorCopy( cmg.submodels[0].maxs, maxs );
 }
 
+int CM_NumClusters( void )
+{
+	return cmg.loaded ? cmg.numClusters : 0;
+}
+
 int CM_ModelContents( clipHandle_t model, int subBSPIndex )
 {
 	(void)subBSPIndex;

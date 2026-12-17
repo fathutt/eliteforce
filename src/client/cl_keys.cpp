@@ -1295,6 +1295,16 @@ void CL_KeyEvent (int key, qboolean down, int64_t time) {
 		return;
 	}
 
+	if ( !CL_RmlIsBinding() && CL_RmlWantsMouse() && down && ( key == A_MWHEELUP || key == A_MWHEELDOWN ) ) {
+		CL_RmlMouseWheel( key == A_MWHEELUP ? -1.0f : 1.0f );
+		return;
+	}
+
+	// Block fire button press while radial weapon wheel is held open (UI-19).
+	if ( !CL_RmlIsBinding() && CL_RmlWheelActive() && down && ( key == A_MOUSE1 || key == A_MOUSE2 ) ) {
+		return;
+	}
+
 	// A screen standing in for the menu takes escape, the arrows and Enter, and
 	// only those - it says so itself by returning false for anything else, so
 	// the console key still opens the console over the top of it and a bind

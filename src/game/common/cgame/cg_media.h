@@ -106,14 +106,10 @@ typedef struct {
 	//			HUD artwork
 	int			currentBackground;
 	qhandle_t	weaponbox;
-	qhandle_t	weaponIconBackground;
 	qhandle_t	weaponProngsOff;
 	qhandle_t	weaponProngsOn;
-	qhandle_t	forceIconBackground;
 	qhandle_t	forceProngsOn;
-	qhandle_t	inventoryIconBackground;
 	qhandle_t	inventoryProngsOn;
-	qhandle_t	turretComputerOverlayShader;
 	qhandle_t	turretCrossHairShader;
 
 	int			currentDataPadIconBackground;
@@ -130,7 +126,6 @@ typedef struct {
 
 	// Saber shaders
 	//-----------------------------
-	qhandle_t	forceCoronaShader;
 	qhandle_t	saberBlurShader;
 	qhandle_t	swordTrailShader;
 	qhandle_t	yellowDroppedSaberShader; // glow
@@ -159,27 +154,6 @@ typedef struct {
 	qhandle_t	shieldShader;
 	qhandle_t	refractShader;
 	qhandle_t	boltShader;
-
-	// Disruptor zoom graphics
-	qhandle_t	disruptorMask;
-	qhandle_t	disruptorInsert;
-	qhandle_t	disruptorLight;
-	qhandle_t	disruptorInsertTick;
-
-	// Binocular graphics
-	qhandle_t	binocularCircle;
-	qhandle_t	binocularMask;
-	qhandle_t	binocularArrow;
-	qhandle_t	binocularTri;
-	qhandle_t	binocularStatic;
-	qhandle_t	binocularOverlay;
-
-	// LA Goggles graphics
-	qhandle_t	laGogglesStatic;
-	qhandle_t	laGogglesMask;
-	qhandle_t	laGogglesSideBit;
-	qhandle_t	laGogglesBracket;
-	qhandle_t	laGogglesArrow;
 
 	// wall mark shaders
 	qhandle_t	scavMarkShader;
@@ -217,16 +191,11 @@ typedef struct {
 	qhandle_t	ammoweapon;
 
 	qhandle_t	dataPadFrame;
-	qhandle_t	DPForcePowerOverlay;
 
 	qhandle_t	bdecal_burnmark1;
 	qhandle_t	bdecal_saberglowmark;
 
-	qhandle_t	messageLitOn;
-	qhandle_t	messageObjCircle;
-
 	qhandle_t	batteryChargeShader;
-	qhandle_t	useableHint;
 
 	//new stuff for Jedi Academy
 	qhandle_t	rageRecShader;

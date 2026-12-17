@@ -983,6 +983,38 @@ df3_add_cxx_test(crawl_state_test      ASAN CXX_STD 20
 	INCLUDES "${CMAKE_SOURCE_DIR}/src"
 )
 
+df3_add_cxx_test(hud_overlay_test      ASAN CXX_STD 20
+	SOURCES hud_overlay_test.cpp
+	INCLUDES "${CMAKE_SOURCE_DIR}/src"
+)
+
+df3_add_cxx_test(boss_hud_test         ASAN CXX_STD 20
+	SOURCES boss_hud_test.cpp
+	INCLUDES "${CMAKE_SOURCE_DIR}/src/game/common"
+)
+
+df3_add_cxx_test(weapon_wheel_test     ASAN CXX_STD 20
+	SOURCES weapon_wheel_test.cpp
+	INCLUDES "${CMAKE_SOURCE_DIR}/src"
+)
+
+df3_add_cxx_test(dfmap_test            ASAN CXX_STD 20
+	SOURCES
+		dfmap_test.cpp
+		"${CMAKE_SOURCE_DIR}/src/asset/dfmap.cpp"
+		"${CMAKE_SOURCE_DIR}/src/asset/dfnav.cpp"
+		"${CMAKE_SOURCE_DIR}/src/asset/dfw.cpp"
+		"${CMAKE_SOURCE_DIR}/tools/convert/floorplan_build.cpp"
+		"${CMAKE_SOURCE_DIR}/tools/convert/nav_build.cpp"
+	INCLUDES "${CMAKE_SOURCE_DIR}"
+	LIBS detour recast
+)
+
+df3_add_cxx_test(level_map_test        ASAN CXX_STD 20
+	SOURCES level_map_test.cpp
+	INCLUDES "${CMAKE_SOURCE_DIR}/src"
+)
+
 add_custom_target(df3_unit_tests DEPENDS ${DF3_UNIT_TEST_TARGETS})
 
 # Optional legacy Boost.Test suite (kept if Boost is installed).

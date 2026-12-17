@@ -16,7 +16,7 @@ Foundation.
 
 #pragma once
 
-#define HUD_STATE_VERSION	1
+#define HUD_STATE_VERSION	2
 
 // Special ammo values when the corner does not show a round count.
 #define HUD_AMMO_NONE		(-1)
@@ -66,6 +66,9 @@ typedef struct {
 	int		batteryCharge;
 	int		batteryMax;
 	int		zoomMode;
+	int		zoomFov;			// current zoom FOV in degrees
+	int		zoomCharge;			// disruptor alt-fire charge percent (0..100)
+	int		viewYaw;			// normalized heading in degrees [0..359]
 	int		useableHint;
 	int		turretOverlay;
 	int		forceSight;

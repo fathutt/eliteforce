@@ -504,6 +504,10 @@ void CL_MouseEvent( int dx, int dy, int64_t time ) {
 		return;
 
 	default:
+		if ( CL_RmlWheelActive() ) {
+			CL_RmlWheelMouseMove( dx, dy );
+			return;
+		}
 		cl.mouseDx[cl.mouseIndex] += dx;
 		cl.mouseDy[cl.mouseIndex] += dy;
 		return;
@@ -608,6 +612,11 @@ void CL_CmdButtons( usercmd_t *cmd ) {
 			cmd->buttons |= 1 << i;
 		}
 		in_buttons[i].wasPressed = qfalse;
+	}
+
+	// Shared-Weapon-Wheel.md: while the wheel is open, block fire only.
+	if ( CL_RmlWheelActive() ) {
+		cmd->buttons &= ~( BUTTON_ATTACK | BUTTON_ALT_ATTACK );
 	}
 }
 

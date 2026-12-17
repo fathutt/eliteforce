@@ -62,6 +62,7 @@ static const uiBind_t ui_binds[] = {
 	{ "force_protect",               "protect",               "Force",       UI_BIND_BOTH,      nullptr,         nullptr },
 	{ "force_rage",                  "rage",                  "Force",       UI_BIND_ACADEMY,   nullptr,         nullptr },
 	{ "force_sight",                 "sight",                 "Force",       UI_BIND_BOTH,      nullptr,         nullptr },
+	{ "+weaponwheel",                "weapon wheel",          "Weapons",     UI_BIND_BOTH,      "q",             nullptr },
 	{ "weapnext",                    "next weapon",           "Weapons",     UI_BIND_BOTH,      "MWHEELDOWN",    nullptr },
 	{ "weapprev",                    "previous weapon",       "Weapons",     UI_BIND_BOTH,      "MWHEELUP",      nullptr },
 	{ "weapon 0",                    "weapon 0",              "Weapons",     UI_BIND_BOTH,      nullptr,         nullptr },

@@ -130,19 +130,6 @@ void CG_DrawRotatePic( float x, float y, float width, float height,float angle, 
 }
 
 /*
-================
-CG_DrawRotatePic2
-
-Coordinates are 640*480 virtual values
-A width of 0 will draw with the original image width
-Actually rotates around the center point of the passed in coordinates
-=================
-*/
-void CG_DrawRotatePic2( float x, float y, float width, float height,float angle, qhandle_t hShader ) {
-	cgi_R_DrawRotatePic2( x, y, width, height, 0, 0, 1, 1, angle, hShader );
-}
-
-/*
 ===============
 CG_DrawChar
 

@@ -1,0 +1,304 @@
+<!-- Zoom and tactical overlays (UI-22, UI-68).
+     Replaces retail 640x480 cgame sprites (binocularMask, disruptorMask,
+     laGogglesMask, turretComputerOverlayShader, jedisight/jsense).
+     Never pauses the game and never captures input.
+     Note: keeps outer right strip (x >= 0.965, y in [0.30, 0.60]) transparent
+     so smokegoggles amber fog telemetry reads unobstructed scene pixels. -->
+<rml>
+<head>
+	<link type="text/rcss" href="df3.rcss"/>
+	<title>DF3 zoom overlays</title>
+	<style>
+		body
+		{
+			width: 100%;
+			height: 100%;
+			background-color: transparent;
+			font-family: franklin_medium;
+			font-size: 13dp;
+			color: #d0e4ee;
+		}
+
+		div.overlay-pane
+		{
+			display: none;
+			position: absolute;
+			left: 0dp;
+			top: 0dp;
+			width: 100%;
+			height: 100%;
+		}
+
+		body.zoom-binoculars div#pane-binoculars { display: block; }
+		body.zoom-disruptor div#pane-disruptor { display: block; }
+		body.zoom-nvg div#pane-nvg { display: block; }
+		body.zoom-thermal div#pane-thermal { display: block; }
+		body.overlay-turret div#pane-turret { display: block; }
+		body.overlay-force-sight div#pane-force-sight { display: block; }
+
+		/* Shared tactical frame brackets (kept inset from window edges). */
+		div.bracket
+		{
+			position: absolute;
+			width: 34dp;
+			height: 26dp;
+		}
+
+		div.b-tl { left: 56dp; top: 44dp; border-left: 2dp #7ab8d8; border-top: 2dp #7ab8d8; }
+		div.b-tr { right: 56dp; top: 44dp; border-right: 2dp #7ab8d8; border-top: 2dp #7ab8d8; }
+		div.b-bl { left: 56dp; bottom: 44dp; border-left: 2dp #7ab8d8; border-bottom: 2dp #7ab8d8; }
+		div.b-br { right: 56dp; bottom: 44dp; border-right: 2dp #7ab8d8; border-bottom: 2dp #7ab8d8; }
+
+		div.mode-banner
+		{
+			position: absolute;
+			left: 50%;
+			top: 28dp;
+			width: 180dp;
+			margin-left: -90dp;
+			text-align: center;
+			font-size: 12dp;
+			color: #9ed2ec;
+			background-color: rgba(8, 18, 28, 165);
+			border: 1dp rgba(122, 184, 216, 150);
+			padding: 3dp 6dp;
+		}
+
+		div.readout-bottom
+		{
+			position: absolute;
+			left: 50%;
+			bottom: 52dp;
+			width: 220dp;
+			margin-left: -110dp;
+			text-align: center;
+			background-color: rgba(8, 16, 24, 175);
+			border: 1dp rgba(122, 184, 216, 140);
+			padding: 5dp 10dp;
+		}
+
+		div.meter-track
+		{
+			width: 100%;
+			height: 5dp;
+			margin-top: 4dp;
+			background-color: rgba(20, 34, 46, 200);
+		}
+
+		div.meter-fill
+		{
+			width: 100%;
+			height: 100%;
+			background-color: #62c4e8;
+		}
+
+		div.meter-fill.low
+		{
+			background-color: #d85a4a;
+		}
+
+		/* Binoculars crosshair ticks */
+		div.binoc-h
+		{
+			position: absolute;
+			left: 50%;
+			top: 50%;
+			width: 120dp;
+			height: 1dp;
+			margin-left: -60dp;
+			background-color: rgba(130, 210, 170, 140);
+		}
+
+		div.binoc-v
+		{
+			position: absolute;
+			left: 50%;
+			top: 50%;
+			width: 1dp;
+			height: 80dp;
+			margin-top: -40dp;
+			background-color: rgba(130, 210, 170, 140);
+		}
+
+		/* Disruptor scope */
+		div#pane-disruptor div.b-tl { border-color: #d88a4a; }
+		div#pane-disruptor div.b-tr { border-color: #d88a4a; }
+		div#pane-disruptor div.b-bl { border-color: #d88a4a; }
+		div#pane-disruptor div.b-br { border-color: #d88a4a; }
+
+		div.scope-ring
+		{
+			position: absolute;
+			left: 50%;
+			top: 50%;
+			width: 170dp;
+			height: 170dp;
+			margin-left: -85dp;
+			margin-top: -85dp;
+			border: 1dp rgba(224, 142, 72, 170);
+		}
+
+		div.scope-h
+		{
+			position: absolute;
+			left: 50%;
+			top: 50%;
+			width: 240dp;
+			height: 1dp;
+			margin-left: -120dp;
+			background-color: rgba(224, 142, 72, 170);
+		}
+
+		div.scope-v
+		{
+			position: absolute;
+			left: 50%;
+			top: 50%;
+			width: 1dp;
+			height: 200dp;
+			margin-top: -100dp;
+			background-color: rgba(224, 142, 72, 170);
+		}
+
+		div#zoom-charge-fill
+		{
+			background-color: #e69044;
+		}
+
+		/* Night vision (amber/green tactical brackets, zero outer edge coverage) */
+		div#pane-nvg div.b-tl { border-color: #8ad87a; }
+		div#pane-nvg div.b-tr { border-color: #8ad87a; }
+		div#pane-nvg div.b-bl { border-color: #8ad87a; }
+		div#pane-nvg div.b-br { border-color: #8ad87a; }
+
+		/* Thermal visor (cool infrared wash inside frame) */
+		div#thermal-wash
+		{
+			position: absolute;
+			left: 0dp;
+			top: 0dp;
+			width: 100%;
+			height: 100%;
+			background-color: rgba(10, 30, 76, 72);
+		}
+
+		/* Panel turret side brackets (replaces turretComputerOverlayShader) */
+		div.turret-rail-l
+		{
+			position: absolute;
+			left: 44dp;
+			top: 90dp;
+			width: 22dp;
+			height: 300dp;
+			border-left: 2dp rgba(140, 200, 235, 190);
+			border-top: 2dp rgba(140, 200, 235, 190);
+			border-bottom: 2dp rgba(140, 200, 235, 190);
+		}
+
+		div.turret-rail-r
+		{
+			position: absolute;
+			right: 44dp;
+			top: 90dp;
+			width: 22dp;
+			height: 300dp;
+			border-right: 2dp rgba(140, 200, 235, 190);
+			border-top: 2dp rgba(140, 200, 235, 190);
+			border-bottom: 2dp rgba(140, 200, 235, 190);
+		}
+
+		/* Force sense subtle rim */
+		div.sense-bar-top
+		{
+			position: absolute;
+			left: 120dp;
+			right: 120dp;
+			top: 14dp;
+			height: 2dp;
+			background-color: rgba(124, 190, 255, 175);
+		}
+
+		div.sense-bar-bot
+		{
+			position: absolute;
+			left: 120dp;
+			right: 120dp;
+			bottom: 14dp;
+			height: 2dp;
+			background-color: rgba(124, 190, 255, 175);
+		}
+	</style>
+</head>
+<body>
+<div id="stage">
+<div id="page">
+
+	<div class="overlay-pane" id="pane-binoculars">
+		<div class="bracket b-tl"></div>
+		<div class="bracket b-tr"></div>
+		<div class="bracket b-bl"></div>
+		<div class="bracket b-br"></div>
+		<div class="binoc-h"></div>
+		<div class="binoc-v"></div>
+		<div class="mode-banner"><span data-l10n="ENGINE_HUD_ZOOM_BINOC">ENGINE_HUD_ZOOM_BINOC</span> <span id="zoom-mag">1.0x</span></div>
+		<div class="readout-bottom">
+			<div><span id="zoom-compass">N 000</span> | <span id="zoom-binoc-batt">100%</span></div>
+			<div class="meter-track"><div class="meter-fill" id="zoom-binoc-fill"></div></div>
+		</div>
+	</div>
+
+	<div class="overlay-pane" id="pane-disruptor">
+		<div class="bracket b-tl"></div>
+		<div class="bracket b-tr"></div>
+		<div class="bracket b-bl"></div>
+		<div class="bracket b-br"></div>
+		<div class="scope-ring"></div>
+		<div class="scope-h"></div>
+		<div class="scope-v"></div>
+		<div class="mode-banner"><span data-l10n="ENGINE_HUD_ZOOM_DISRUPTOR">ENGINE_HUD_ZOOM_DISRUPTOR</span> <span id="zoom-disp-mag">1.0x</span></div>
+		<div class="readout-bottom">
+			<div><span data-l10n="ENGINE_HUD_ZOOM_CHARGE">ENGINE_HUD_ZOOM_CHARGE</span> <span id="zoom-charge-pct">0%</span></div>
+			<div class="meter-track"><div class="meter-fill" id="zoom-charge-fill"></div></div>
+		</div>
+	</div>
+
+	<div class="overlay-pane" id="pane-nvg">
+		<div class="bracket b-tl"></div>
+		<div class="bracket b-tr"></div>
+		<div class="bracket b-bl"></div>
+		<div class="bracket b-br"></div>
+		<div class="mode-banner" data-l10n="ENGINE_HUD_ZOOM_NVG">ENGINE_HUD_ZOOM_NVG</div>
+		<div class="readout-bottom">
+			<div><span data-l10n="ENGINE_HUD_OPTICS">ENGINE_HUD_OPTICS</span> <span id="zoom-nvg-batt">100%</span></div>
+			<div class="meter-track"><div class="meter-fill" id="zoom-nvg-fill"></div></div>
+		</div>
+	</div>
+
+	<div class="overlay-pane" id="pane-thermal">
+		<div id="thermal-wash"></div>
+		<div class="bracket b-tl"></div>
+		<div class="bracket b-tr"></div>
+		<div class="bracket b-bl"></div>
+		<div class="bracket b-br"></div>
+		<div class="mode-banner" data-l10n="ENGINE_HUD_ZOOM_THERMAL">ENGINE_HUD_ZOOM_THERMAL</div>
+		<div class="readout-bottom">
+			<div><span data-l10n="ENGINE_HUD_OPTICS">ENGINE_HUD_OPTICS</span> <span id="zoom-therm-batt">100%</span></div>
+			<div class="meter-track"><div class="meter-fill" id="zoom-therm-fill"></div></div>
+		</div>
+	</div>
+
+	<div class="overlay-pane" id="pane-turret">
+		<div class="turret-rail-l"></div>
+		<div class="turret-rail-r"></div>
+		<div class="mode-banner" data-l10n="ENGINE_HUD_TURRET_CAM">ENGINE_HUD_TURRET_CAM</div>
+	</div>
+
+	<div class="overlay-pane" id="pane-force-sight">
+		<div class="sense-bar-top"></div>
+		<div class="sense-bar-bot"></div>
+	</div>
+
+</div>
+</div>
+</body>
+</rml>

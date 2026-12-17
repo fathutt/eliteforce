@@ -158,7 +158,7 @@ void ExpectBind( const char *cmd, const char *k1, const char *k2 )
 void CheckInvariantsForGame( const char *gameName )
 {
 	static const char *const kForbidden[] = {
-		"Q", "V", "ALT", "CAPSLOCK", "T",
+		"V", "ALT", "CAPSLOCK", "T",
 		"UPARROW", "DOWNARROW", "LEFTARROW", "RIGHTARROW",
 		"PGUP", "PGDN", "END", "/"
 	};
@@ -205,6 +205,7 @@ void CheckInvariantsForGame( const char *gameName )
 	ExpectBind( "forceprev", "1", nullptr );
 	ExpectBind( "forcenext", "3", nullptr );
 	ExpectBind( "force_heal", nullptr, nullptr );
+	ExpectBind( "+weaponwheel", "q", nullptr );
 	ExpectBind( "weapnext", "MWHEELDOWN", nullptr );
 	ExpectBind( "weapprev", "MWHEELUP", nullptr );
 	ExpectBind( "weapon 0", nullptr, nullptr );
@@ -247,9 +248,9 @@ int main()
 	ExpectBind( "load quik", "F9", nullptr );
 	const uint64_t joHash = HashActiveTable();
 
-	// Ratchet hashes (recorded in UI-91 commit message; update only on deliberate layout change).
-	constexpr uint64_t kExpectedJaHash = 0x36c1e0874437965bULL;
-	constexpr uint64_t kExpectedJoHash = 0xb57f2be093498ed6ULL;
+	// Ratchet hashes (recorded in UI-91, updated in UI-19 for +weaponwheel on Q).
+	constexpr uint64_t kExpectedJaHash = 0x3f7ce9a37ce7eae9ULL;
+	constexpr uint64_t kExpectedJoHash = 0xd0eb90c3be005f00ULL;
 	std::printf( "cl_binds_test: ja_hash=0x%016llx jo_hash=0x%016llx\n",
 		(unsigned long long)jaHash, (unsigned long long)joHash );
 	if ( jaHash != kExpectedJaHash ) {

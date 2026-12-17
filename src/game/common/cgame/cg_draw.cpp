@@ -136,419 +136,14 @@ void CG_ClearDataPadCvars( void )
 // CG_DrawDataPadHUD stood here, and Academy's copy was as unreachable as
 // Outcast's.
 
-//------------------------
-// CG_DrawZoomMask
-//------------------------
-static void CG_DrawBinocularNumbers( qboolean power )
-{
-	vec4_t color1;
-
-	cgi_R_SetColor( colorTable[CT_BLACK]);
-	CG_DrawPic( 212, 367, 200, 40, cgs.media.whiteShader );
-
-	if ( power )
-	{
-		// Numbers should be kind of greenish
-		color1[0] = 0.2f;
-		color1[1] = 0.4f;
-		color1[2] = 0.2f;
-		color1[3] = 0.3f;
-		cgi_R_SetColor( color1 );
-
-		// Draw scrolling numbers, use intervals 10 units apart--sorry, this section of code is just kind of hacked
-		//	up with a bunch of magic numbers.....
-		int val = ((int)((cg.refdefViewAngles[YAW] + 180) / 10)) * 10;
-		float off = (cg.refdefViewAngles[YAW] + 180) - val;
-
-		for ( int i = -10; i < 30; i += 10 )
-		{
-			val -= 10;
-
-			if ( val < 0 )
-			{
-				val += 360;
-			}
-
-			// we only want to draw the very far left one some of the time, if it's too far to the left it will poke outside the mask.
-			if (( off > 3.0f && i == -10 ) || i > -10 )
-			{
-				// draw the value, but add 200 just to bump the range up...arbitrary, so change it if you like
-				CG_DrawNumField( 155 + i * 10 + off * 10, 374, 3, val + 200, 24, 14, NUM_FONT_CHUNKY, qtrue );
-				CG_DrawPic( 245 + (i-1) * 10 + off * 10, 376, 6, 6, cgs.media.whiteShader );
-			}
-		}
-
-		CG_DrawPic( 212, 367, 200, 28, cgs.media.binocularOverlay );
-	}
-}
-
-/*
-================
-CG_DrawZoomMask
-
-================
-*/
-extern float cg_zoomFov;	//from cg_view.cpp
-
-static qboolean s_zoomFlip = qtrue;
+// Zoom overlays (binoculars, disruptor, NVG, thermal) moved to RmlUi zoom.rml (UI-22).
+extern float cg_zoomFov;	// from cg_view.cpp
 static qboolean s_tempLock = qfalse;
 static int s_oldDif = 0;
 static unsigned short s_fpsPreviousTimes[16];
 static unsigned short s_fpsIndex = 0;
 static int s_fpsPrevious = 0;
 static int s_fpsLastUpdate = 0;
-
-static void CG_DrawZoomMask( void )
-{
-	vec4_t			color1;
-	centity_t		*cent;
-	float			level;
-	qboolean		&flip = s_zoomFlip;
-	float			charge = cg.snap->ps.batteryCharge / (float)MAX_BATTERIES; // convert charge to a percentage
-	qboolean		power = qfalse;
-
-	cent = &cg_entities[0];
-
-	if ( charge > 0.0f )
-	{
-		power = qtrue;
-	}
-
-	//-------------
-	// Binoculars
-	//--------------------------------
-	if ( cg.zoomMode == 1 )
-	{
-		CG_RegisterItemVisuals( ITM_BINOCULARS_PICKUP );
-
-		// zoom level
-		level = (float)(80.0f - cg_zoomFov) / 80.0f;
-
-		// ...so we'll clamp it
-		if ( level < 0.0f )
-		{
-			level = 0.0f;
-		}
-		else if ( level > 1.0f )
-		{
-			level = 1.0f;
-		}
-
-		// Using a magic number to convert the zoom level to scale amount
-		level *= 162.0f;
-
-		if ( power )
-		{
-			// draw blue tinted distortion mask, trying to make it as small as is necessary to fill in the viewable area
-			cgi_R_SetColor( colorTable[CT_WHITE] );
-			CG_DrawPic( 34, 48, 570, 362, cgs.media.binocularStatic );
-		}
-
-		CG_DrawBinocularNumbers( power );
-
-		// Black out the area behind the battery display
-		cgi_R_SetColor( colorTable[CT_DKGREY]);
-		CG_DrawPic( 50, 389, 161, 16, cgs.media.whiteShader );
-
-		if ( power )
-		{
-			color1[0] = sin( DF3_UsToMsD( cg.time ) * 0.01 ) * 0.5f + 0.5f;
-			color1[0] = color1[0] * color1[0];
-			color1[1] = color1[0];
-			color1[2] = color1[0];
-			color1[3] = 1.0f;
-
-			cgi_R_SetColor( color1 );
-
-			CG_DrawPic( 82, 94, 16, 16, cgs.media.binocularCircle );
-		}
-
-		// A picture, so it keeps its shape and is fitted rather than
-		// smeared across the window.
-		CG_FrameSpace();
-		CG_DrawPic( 0, 0, 640, 480, cgs.media.binocularMask );
-		CG_HudSpace();
-
-		if ( power )
-		{
-			// Flickery color
-			color1[0] = 0.7f + Q_flrand(-1.0f, 1.0f) * 0.1f;
-			color1[1] = 0.8f + Q_flrand(-1.0f, 1.0f) * 0.1f;
-			color1[2] = 0.7f + Q_flrand(-1.0f, 1.0f) * 0.1f;
-			color1[3] = 1.0f;
-			cgi_R_SetColor( color1 );
-
-			CG_DrawPic( 4, 282 - level, 16, 16, cgs.media.binocularArrow );
-		}
-		else
-		{
-			// No power color
-			color1[0] = 0.15f;
-			color1[1] = 0.15f;
-			color1[2] = 0.15f;
-			color1[3] = 1.0f;
-			cgi_R_SetColor( color1 );
-		}
-
-		// The top triangle bit randomly flips when the power is on
-		if ( flip && power )
-		{
-			CG_DrawPic( 330, 60, -26, -30, cgs.media.binocularTri );
-		}
-		else
-		{
-			CG_DrawPic( 307, 40, 26, 30, cgs.media.binocularTri );
-		}
-
-		if ( Q_flrand(0.0f, 1.0f) > 0.98f && ( DF3_UsToMs( cg.time ) & 1024 ))
-		{
-			flip = (qboolean)!flip;
-		}
-
-		if ( power )
-		{
-			color1[0] = 1.0f * ( charge < 0.2f ? !!(DF3_UsToMs( cg.time ) & 256) : 1 );
-			color1[1] = charge * color1[0];
-			color1[2] = 0.0f;
-			color1[3] = 0.2f;
-
-			cgi_R_SetColor( color1 );
-			CG_DrawPic( 60, 394.5f, charge * 141, 5, cgs.media.whiteShader );
-		}
-	}
-	//------------
-	// Disruptor
-	//--------------------------------
-	else if ( cg.zoomMode == 2 )
-	{
-		level = (float)(80.0f - cg_zoomFov) / 80.0f;
-
-		// ...so we'll clamp it
-		if ( level < 0.0f )
-		{
-			level = 0.0f;
-		}
-		else if ( level > 1.0f )
-		{
-			level = 1.0f;
-		}
-
-		// Using a magic number to convert the zoom level to a rotation amount that correlates more or less with the zoom artwork.
-		level *= 103.0f;
-
-		// Draw target mask
-		cgi_R_SetColor( colorTable[CT_WHITE] );
-		// A picture, so it keeps its shape and is fitted rather than
-		// smeared across the window.
-		CG_FrameSpace();
-		CG_DrawPic( 0, 0, 640, 480, cgs.media.disruptorMask );
-		CG_HudSpace();
-
-		// apparently 99.0f is the full zoom level
-		if ( level >= 99 )
-		{
-			// Fully zoomed, so make the rotating insert pulse
-			color1[0] = 1.0f;
-			color1[1] = 1.0f;
-			color1[2] = 1.0f;
-			color1[3] = 0.7f + sin( DF3_UsToMsD( cg.time ) * 0.01 ) * 0.3f;
-
-			cgi_R_SetColor( color1 );
-		}
-
-		// Draw rotating insert
-		CG_DrawRotatePic2( 320, 240, 640, 480, -level, cgs.media.disruptorInsert );
-
-		float cx, cy;
-		float max;
-
-		max = cg_entities[0].gent->client->ps.ammo[weaponData[WP_DISRUPTOR].ammoIndex] / (float)ammoData[weaponData[WP_DISRUPTOR].ammoIndex].max;
-
-		if ( max > 1.0f )
-		{
-			max = 1.0f;
-		}
-
-		color1[0] = (1.0f - max) * 2.0f;
-		color1[1] = max * 1.5f;
-		color1[2] = 0.0f;
-		color1[3] = 1.0f;
-
-		// If we are low on ammo, make us flash
-		if ( max < 0.15f && ( DF3_UsToMs( cg.time ) & 512 ))
-		{
-			VectorClear( color1 );
-		}
-
-		if ( color1[0] > 1.0f )
-		{
-			color1[0] = 1.0f;
-		}
-
-		if ( color1[1] > 1.0f )
-		{
-			color1[1] = 1.0f;
-		}
-
-		cgi_R_SetColor( color1 );
-
-		max *= 58.0f;
-
-		for ( float i = 18.5f; i <= 18.5f + max; i+= 3 ) // going from 15 to 45 degrees, with 5 degree increments
-		{
-			cx = 320 + sin( (i+90.0f)/57.296f ) * 190;
-			cy = 240 + cos( (i+90.0f)/57.296f ) * 190;
-
-			CG_DrawRotatePic2( cx, cy, 12, 24, 90 - i, cgs.media.disruptorInsertTick );
-		}
-
-		// FIXME: doesn't know about ammo!! which is bad because it draws charge beyond what ammo you may have..
-		if ( cg_entities[0].gent->client->ps.weaponstate == WEAPON_CHARGING_ALT )
-		{
-			cgi_R_SetColor( colorTable[CT_WHITE] );
-
-			// draw the charge level
-			max = DF3_UsToMsF( cg.time - cg_entities[0].gent->client->ps.weaponChargeTime ) / ( 150.0f * 10.0f ); // bad hardcodedness 150 is disruptor charge unit and 10 is max charge units allowed.
-
-			if ( max > 1.0f )
-			{
-				max = 1.0f;
-			}
-
-			CG_DrawPic2( 257, 435, 134 * max, 34, 0,0,max,1,cgi_R_RegisterShaderNoMip( "gfx/2d/crop_charge" ));
-		}
-	}
-	//-----------
-	// Light Amp
-	//--------------------------------
-	else if ( cg.zoomMode == 3 )
-	{
-		CG_RegisterItemVisuals( ITM_LA_GOGGLES_PICKUP );
-
-		if ( power )
-		{
-			cgi_R_SetColor( colorTable[CT_WHITE] );
-			CG_DrawPic( 34, 29, 580, 410, cgs.media.laGogglesStatic );
-
-			CG_DrawPic( 570, 140, 12, 160, cgs.media.laGogglesSideBit );
-
-			float light = (128-cent->gent->lightLevel) * 0.5f;
-
-			if ( light < -81 ) // saber can really jack up local light levels....?magic number??
-			{
-				light = -81;
-			}
-
-			float pos1 = 220 + light;
-			float pos2 = 220 + cos( DF3_UsToMsD( cg.time ) * 0.0004 + light * 0.05f ) * 40 + sin( DF3_UsToMsD( cg.time ) * 0.0013 + 1 ) * 20 + sin( DF3_UsToMsD( cg.time ) * 0.0021 ) * 5;
-
-			// Flickery color
-			color1[0] = 0.7f + Q_flrand(-1.0f, 1.0f) * 0.2f;
-			color1[1] = 0.8f + Q_flrand(-1.0f, 1.0f) * 0.2f;
-			color1[2] = 0.7f + Q_flrand(-1.0f, 1.0f) * 0.2f;
-			color1[3] = 1.0f;
-			cgi_R_SetColor( color1 );
-
-			CG_DrawPic( 565, pos1, 22, 8, cgs.media.laGogglesBracket );
-			CG_DrawPic( 558, pos2, 14, 5, cgs.media.laGogglesArrow );
-		}
-
-		// Black out the area behind the battery display
-		cgi_R_SetColor( colorTable[CT_DKGREY]);
-		CG_DrawPic( 236, 357, 164, 16, cgs.media.whiteShader );
-
-		if ( power )
-		{
-			// Power bar
-			color1[0] = 1.0f * ( charge < 0.2f ? !!(DF3_UsToMs( cg.time ) & 256) : 1 );
-			color1[1] = charge * color1[0];
-			color1[2] = 0.0f;
-			color1[3] = 0.4f;
-
-			cgi_R_SetColor( color1 );
-			CG_DrawPic( 247.0f, 362.5f, charge * 143.0f, 6, cgs.media.whiteShader );
-
-			// pulsing dot bit
-			color1[0] = sin( DF3_UsToMsD( cg.time ) * 0.01 ) * 0.5f + 0.5f;
-			color1[0] = color1[0] * color1[0];
-			color1[1] = color1[0];
-			color1[2] = color1[0];
-			color1[3] = 1.0f;
-
-			cgi_R_SetColor( color1 );
-
-			CG_DrawPic( 65, 94, 16, 16, cgs.media.binocularCircle );
-		}
-
-		// A picture, so it keeps its shape and is fitted rather than
-		// smeared across the window.
-		CG_FrameSpace();
-		CG_DrawPic( 0, 0, 640, 480, cgs.media.laGogglesMask );
-		CG_HudSpace();
-	}
-	//-----------
-	// Thermal Visor (ITM-03: 3rd mode of unified binoculars/visor)
-	//--------------------------------
-	else if ( cg.zoomMode == 4 )
-	{
-		CG_RegisterItemVisuals( ITM_LA_GOGGLES_PICKUP );
-
-		// Cool infrared slate-blue background wash so warm targets stand out cleanly.
-		if ( power )
-		{
-			color1[0] = 0.04f;
-			color1[1] = 0.12f;
-			color1[2] = 0.30f;
-			color1[3] = 0.32f;
-			cgi_R_SetColor( color1 );
-			CG_FrameSpace();
-			CG_DrawPic( 0, 0, 640, 480, cgs.media.whiteShader );
-			CG_HudSpace();
-
-			// Crisp corner brackets framing the tactical thermal viewport.
-			color1[0] = 0.35f;
-			color1[1] = 0.78f;
-			color1[2] = 1.00f;
-			color1[3] = 0.55f;
-			cgi_R_SetColor( color1 );
-			CG_DrawPic( 52, 48, 42, 2, cgs.media.whiteShader );
-			CG_DrawPic( 52, 48, 2, 34, cgs.media.whiteShader );
-			CG_DrawPic( 546, 48, 42, 2, cgs.media.whiteShader );
-			CG_DrawPic( 586, 48, 2, 34, cgs.media.whiteShader );
-			CG_DrawPic( 52, 428, 42, 2, cgs.media.whiteShader );
-			CG_DrawPic( 52, 396, 2, 34, cgs.media.whiteShader );
-			CG_DrawPic( 546, 428, 42, 2, cgs.media.whiteShader );
-			CG_DrawPic( 586, 396, 2, 34, cgs.media.whiteShader );
-		}
-
-		// Battery bar (same position as Night Vision mode, cool cyan -> red below 20%).
-		cgi_R_SetColor( colorTable[CT_DKGREY] );
-		CG_DrawPic( 236, 357, 164, 16, cgs.media.whiteShader );
-
-		if ( power )
-		{
-			const bool lowBatt = charge < 0.2f;
-			const float blink = lowBatt ? ( ( DF3_UsToMs( cg.time ) & 256 ) ? 1.0f : 0.25f ) : 1.0f;
-			color1[0] = ( lowBatt ? 1.0f : 0.20f ) * blink;
-			color1[1] = ( lowBatt ? 0.20f : 0.82f ) * blink;
-			color1[2] = ( lowBatt ? 0.15f : 1.00f ) * blink;
-			color1[3] = 0.65f;
-			cgi_R_SetColor( color1 );
-			CG_DrawPic( 247.0f, 362.5f, charge * 143.0f, 6, cgs.media.whiteShader );
-
-			color1[0] = 0.55f;
-			color1[1] = 0.90f;
-			color1[2] = 1.00f;
-			color1[3] = 0.85f;
-			cgi_R_SetColor( color1 );
-			cgi_R_Font_DrawString( 290, 342, "THERMAL", color1, cgs.media.qhFontSmall, -1, 0.72f );
-		}
-
-		CG_FrameSpace();
-		CG_DrawPic( 0, 0, 640, 480, cgs.media.laGogglesMask );
-		CG_HudSpace();
-	}
-}
 
 
 /*
@@ -954,18 +549,10 @@ static void CG_DrawCrosshair( vec3_t worldPoint )
 
 	if ( cg.forceCrosshairStartTime && cg_crosshairForceHint.integer ) // drawing extra bits
 	{
-		ecolor[0] = ecolor[1] = ecolor[2] = (1 - ecolor[3]) * ( sin( DF3_UsToSec( cg.time ) ) * 0.08f + 0.35f ); // don't draw full color
-		ecolor[3] = 1.0f;
-
-		cgi_R_SetColor( ecolor );
-
-		w *= 2.0f;
-		h *= 2.0f;
-
-		cgi_R_DrawStretchPic( x + centreX - w * 0.5f, y + centreY - h * 0.5f,
-								w, h,
-								0, 0, 1, 1,
-								cgs.media.forceCoronaShader );
+		// Procedural force-interactable halo using built-in *crosshair disc (UI-68).
+		const float pulse = ( 1.0f - ecolor[3] ) * ( sinf( DF3_UsToSec( cg.time ) ) * 0.08f + 0.35f );
+		vec4_t halo = { 0.45f, 0.78f, 1.0f, pulse };
+		CG_DrawCrosshairDot( x + centreX, y + centreY, w * 2.4f, halo );
 	}
 
 	cgi_R_SetColor( nullptr );
@@ -1757,9 +1344,7 @@ static qboolean CG_RenderingFromMiscCamera()
 		}
 		else if ( !Q_stricmp( "misc_panel_turret", g_entities[cg.snap->ps.viewEntity].classname ))
 		{
-			// could do a panel turret screen overlay...this is a cheesy placeholder
-			CG_DrawPic( 30, 90, 128, 300, cgs.media.turretComputerOverlayShader );
-			CG_DrawPic( 610, 90, -128, 300, cgs.media.turretComputerOverlayShader );
+			// UI-68: panel turret overlay rendered by client RmlUi via hudState_t::turretOverlay.
 		}
 		else
 		{
@@ -1778,17 +1363,9 @@ qboolean cg_usingInFrontOf = qfalse;
 qboolean CanUseInfrontOf(gentity_t*);
 static void CG_UseIcon()
 {
-	if ( !cgs.media.useableHint )
-	{
-		cg_usingInFrontOf = qfalse;
-		return;
-	}
+	// Gameplay simulation (bg_pmove / bg_pangles) reads cg_usingInFrontOf;
+	// visual prompt is rendered by client RmlUi via hudState_t::useableHint (UI-68).
 	cg_usingInFrontOf = CanUseInfrontOf(cg_entities[cg.snap->ps.clientNum].gent);
-	if (cg_usingInFrontOf)
-	{
-		cgi_R_SetColor( nullptr );
-		CG_DrawPic( 50, 285, 64, 64, cgs.media.useableHint );
-	}
 }
 
 static void CG_Draw2DScreenTints( void )
@@ -2111,7 +1688,6 @@ static void CG_Draw2D( void )
 {
 	char	text[1024]={0};
 	int		w,y_pos;
-	centity_t *cent = &cg_entities[cg.snap->ps.clientNum];
 
 	// if we are taking a levelshot for the menu, don't draw anything
 	if ( cg.levelShot )
@@ -2148,12 +1724,6 @@ static void CG_Draw2D( void )
 		CG_DrawActivePowers();
 	}
 
-	// Draw this before the text so that any text won't get clipped off
-	if ( !in_camera )
-	{
-		CG_DrawZoomMask();
-	}
-
 	CG_DrawScrollText();
 	CG_DrawCaptionText();
 
@@ -2175,11 +1745,7 @@ static void CG_Draw2D( void )
 	}
 
 	if ( (cg.snap->ps.forcePowersActive&(1<<FP_SEE)) )
-	{//force sight is on
-		//indicate this with sight cone thingy
-		CG_FrameSpace();
-			CG_DrawPic( 0, 0, 640, 480, cgi_R_RegisterShader( G_IsOutcastGame() ? "gfx/2d/jedisight" : "gfx/2d/jsense" ));
-			CG_HudSpace();
+	{//force sight is on (overlay rendered by client RmlUi via hudState_t::forceSight)
 		CG_DrawHealthBars();
 	}
 	else if ( cg_debugHealthBars.integer )
@@ -2369,7 +1935,6 @@ void CG_DrawActive( stereoFrame_t stereoView ) {
 
 void CG_ResetDrawState( void )
 {
-	s_zoomFlip = qtrue;
 	s_tempLock = qfalse;
 	s_oldDif = 0;
 	memset( s_fpsPreviousTimes, 0, sizeof( s_fpsPreviousTimes ) );

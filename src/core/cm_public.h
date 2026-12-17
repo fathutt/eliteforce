@@ -58,6 +58,7 @@ void		CM_TransformedBoxTrace( trace_t *results, const vec3_t start, const vec3_t
 						  const vec3_t origin, const vec3_t angles);
 
 byte		*CM_ClusterPVS (int cluster);
+int			CM_NumClusters (void);
 
 #define CM_MAX_ENT_CLUSTERS 16
 

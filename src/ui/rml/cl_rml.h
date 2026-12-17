@@ -74,6 +74,11 @@ qboolean CL_RmlOpenMenu( qboolean inGame );
 qboolean CL_RmlSetActiveMenu( const char *name );
 void CL_RmlClearFailedMenu( void );
 void CL_RmlMouseButton( int button, qboolean down );
+void CL_RmlMouseWheel( float delta );
+
+// Non-pausing radial weapon wheel overlay (UI-19).
+qboolean CL_RmlWheelActive( void );
+void CL_RmlWheelMouseMove( int dx, int dy );
 
 // The renderer has gone away and is coming back. Every texture handle RmlUi
 // holds is a shader index into a table that is about to be rebuilt, and every

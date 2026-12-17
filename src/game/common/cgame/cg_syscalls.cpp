@@ -378,12 +378,6 @@ void	cgi_R_DrawRotatePic( float x, float y, float w, float h,
 	Q_syscall( CG_R_DRAWROTATEPIC, PASSFLOAT(x), PASSFLOAT(y), PASSFLOAT(w), PASSFLOAT(h), PASSFLOAT(s1), PASSFLOAT(t1), PASSFLOAT(s2), PASSFLOAT(t2), PASSFLOAT(a), hShader );
 }
 
-void	cgi_R_DrawRotatePic2( float x, float y, float w, float h,
-				   float s1, float t1, float s2, float t2,float a, qhandle_t hShader )
-{
-	Q_syscall( CG_R_DRAWROTATEPIC2, PASSFLOAT(x), PASSFLOAT(y), PASSFLOAT(w), PASSFLOAT(h), PASSFLOAT(s1), PASSFLOAT(t1), PASSFLOAT(s2), PASSFLOAT(t2), PASSFLOAT(a), hShader );
-}
-
 //linear fogging, with settable range -rww
 void cgi_R_SetRangeFog(float range)
 {

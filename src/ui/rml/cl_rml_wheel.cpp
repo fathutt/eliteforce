@@ -1,0 +1,291 @@
+/*
+===========================================================================
+Copyright (C) 2026 DF3 contributors
+
+This file is part of DF3.
+
+DF3 is free software; you can redistribute it and/or modify it under the terms
+of the GNU General Public License version 2 as published by the Free Software
+Foundation.
+===========================================================================
+*/
+
+// RmlUi radial weapon wheel (UI-19, Shared-Weapon-Wheel.md).
+
+#include "cl_rml_local.h"
+#include "rml_weapon_wheel.h"
+#include "client/vmachine.h"
+#include "engine/api/datapad.h"
+#include "engine/api/hud.h"
+
+#ifdef DF3_RMLUI
+
+Rml::ElementDocument	*rml_wheel = nullptr;
+qboolean				rml_wheel_tried = qfalse;
+
+static df3WheelState_t	s_wheel = {};
+static df3WheelSlot_t	s_wheelSlots[DF3_WHEEL_MAX_SLOTS];
+static int				s_wheelSlotCount = 0;
+static int				s_wheelLastMask = -1;
+static int				s_wheelLastHovered = -2;
+static int				s_wheelLastCurrent = -1;
+
+// Design-space scale: 330dp backdrop diameter <-> 462px reference radius.
+static constexpr float kWheelCenterDp = 170.0f;
+static constexpr float kWheelScale    = 165.0f / DF3_WHEEL_BACKDROP_RADIUS;
+
+// Extracts a concise display label from the localised weapon text key (no game
+// enum dependency in platform UI code -- ARC-03 / check_layering.py).
+static void CL_RmlWheelShortLabel( const char *key, int weaponIndex, char *out, size_t outSize )
+{
+	const char *txt = ( key && key[0] ) ? CL_RmlText( key ) : nullptr;
+	if ( !txt || !txt[0] || ( key && !strcmp( txt, key ) ) ) {
+		Com_sprintf( out, (int)outSize, "W%d", weaponIndex );
+		return;
+	}
+	size_t dst = 0;
+	for ( size_t i = 0; txt[i] && dst + 1 < outSize && dst < 20; ++i ) {
+		const char c = txt[i];
+		if ( c == '\n' || c == '\r' || c == '.' || c == ':' ) {
+			break;
+		}
+		out[dst++] = c;
+	}
+	while ( dst > 0 && out[dst - 1] == ' ' ) {
+		--dst;
+	}
+	out[dst] = '\0';
+	if ( !out[0] ) {
+		Com_sprintf( out, (int)outSize, "W%d", weaponIndex );
+	}
+}
+
+static void CL_RmlWheelRefreshSlots( void )
+{
+	s_wheelSlotCount = 0;
+	if ( !cls.cgameStarted ) {
+		return;
+	}
+
+	datapadState_t dp;
+	memset( &dp, 0, sizeof( dp ) );
+	dp.version = DATAPAD_VERSION;
+	VM_Call( CG_GET_DATAPAD_STATE, (intptr_t)&dp );
+
+	const int curWeapon = cl.frame.valid ? cl.frame.ps.weapon : 0;
+
+	for ( int i = 0; i < dp.weaponCount && s_wheelSlotCount < DF3_WHEEL_MAX_SLOTS; ++i ) {
+		const datapadEntry_t &w = dp.weapons[i];
+		df3WheelSlot_t &slot = s_wheelSlots[s_wheelSlotCount++];
+		memset( &slot, 0, sizeof( slot ) );
+		slot.weaponId = w.index;
+		slot.primaryAmmo = ( w.ammo > 0 || w.enabled ) ? w.ammo : -1;
+		slot.secondaryAmmo = -1;
+		slot.enabled = ( w.enabled != qfalse );
+		slot.current = ( w.index == curWeapon );
+		CL_RmlWheelShortLabel( w.key, w.index, slot.label, sizeof( slot.label ) );
+		if ( w.icon[0] ) {
+			Q_strncpyz( slot.icon, w.icon, sizeof( slot.icon ) );
+		}
+	}
+}
+
+qboolean CL_RmlWheelActive( void )
+{
+	return s_wheel.active ? qtrue : qfalse;
+}
+
+void CL_RmlWheelMouseMove( int dx, int dy )
+{
+	if ( !s_wheel.active ) {
+		return;
+	}
+	DF3_WheelAddMouseDelta( s_wheel, (float)dx, (float)dy );
+}
+
+void CL_RmlWheelForget( void )
+{
+	rml_wheel = nullptr;
+	rml_wheel_tried = qfalse;
+	s_wheelLastMask = -1;
+	s_wheelLastHovered = -2;
+	s_wheelLastCurrent = -1;
+}
+
+void CL_RmlWheelResetOnLeave( qboolean wantHud )
+{
+	if ( !wantHud ) {
+		DF3_WheelReset( s_wheel );
+		s_wheelSlotCount = 0;
+		s_wheelLastMask = -1;
+		s_wheelLastHovered = -2;
+		s_wheelLastCurrent = -1;
+		if ( rml_wheel ) {
+			rml_wheel->Close();
+			rml_wheel = nullptr;
+			rml_wheel_tried = qfalse;
+		}
+	}
+}
+
+void CL_RmlWheelDown_f( void )
+{
+	if ( s_wheel.active ) {
+		return;
+	}
+
+	// Open condition checked ONCE on press (Shared-Weapon-Wheel.md).
+	bool canOpen = ( rml_active != qfalse )
+		&& ( cls.state == CA_ACTIVE )
+		&& ( cl.frame.valid != qfalse )
+		&& ( !rml_menu )
+		&& ( !Con_IsOpen() );
+
+	if ( canOpen && cls.cgameStarted ) {
+		hudState_t hud;
+		memset( &hud, 0, sizeof( hud ) );
+		hud.mode = HUDMODE_NONE;
+		VM_Call( CG_GET_HUD_STATE, (intptr_t)&hud );
+		if ( hud.version == HUD_STATE_VERSION && hud.mode == HUDMODE_NONE ) {
+			canOpen = false;
+		}
+	}
+
+	if ( !DF3_WheelOpen( s_wheel, canOpen ) ) {
+		return;
+	}
+
+	CL_RmlWheelRefreshSlots();
+	s_wheelLastMask = -1;
+	s_wheelLastHovered = -2;
+	if ( cl_hudTrace && cl_hudTrace->integer ) {
+		Com_Printf( "DF3WHEEL open=1 slots=%d\n", s_wheelSlotCount );
+	}
+}
+
+void CL_RmlWheelUp_f( void )
+{
+	if ( !s_wheel.active ) {
+		return;
+	}
+
+	CL_RmlWheelRefreshSlots();
+	const int picked = DF3_WheelRelease( s_wheel, s_wheelSlots, s_wheelSlotCount );
+	if ( rml_wheel && rml_wheel->IsVisible() ) {
+		rml_wheel->Hide();
+	}
+	if ( cl_hudTrace && cl_hudTrace->integer ) {
+		Com_Printf( "DF3WHEEL open=0 pick=%d\n", picked );
+	}
+	if ( picked > 0 ) {
+		Cbuf_AddText( va( "weapon %d\n", picked ) );
+	}
+}
+
+void CL_RmlWheelFrame( void )
+{
+	if ( !s_wheel.active ) {
+		if ( rml_wheel && rml_wheel->IsVisible() ) {
+			rml_wheel->Hide();
+		}
+		return;
+	}
+
+	if ( !rml_wheel && !rml_wheel_tried ) {
+		const char *path = CL_RmlDocumentFor( "rml/wheel.rml" );
+		rml_wheel_tried = qtrue;
+		if ( FS_ReadFile( path, nullptr ) > 0 ) {
+			rml_wheel = rml_context->LoadDocument( path );
+		}
+		if ( !rml_wheel ) {
+			Com_Printf( S_COLOR_YELLOW "RmlUi: no weapon wheel at %s\n", path );
+			return;
+		}
+		CL_RmlLocaliseTree( rml_wheel );
+		rml_wheel->SetProperty( "z-index", RML_Z_WHEEL );
+	}
+
+	if ( !rml_wheel ) {
+		return;
+	}
+
+	if ( !rml_wheel->IsVisible() ) {
+		rml_wheel->Show();
+	}
+
+	CL_RmlWheelRefreshSlots();
+	const int hovered = DF3_WheelHitTest( s_wheel.cursorX, s_wheel.cursorY, s_wheelSlotCount );
+	s_wheel.hoveredIndex = hovered;
+
+	// Update virtual cursor indicator inside the 340x340dp wheel box.
+	if ( Rml::Element *cur = rml_wheel->GetElementById( "wheel-cursor" ) ) {
+		const float px = kWheelCenterDp + s_wheel.cursorX * kWheelScale;
+		const float py = kWheelCenterDp + s_wheel.cursorY * kWheelScale;
+		cur->SetProperty( "left", va( "%.1fdp", px ) );
+		cur->SetProperty( "top", va( "%.1fdp", py ) );
+	}
+
+	int mask = 0;
+	for ( int i = 0; i < s_wheelSlotCount; ++i ) {
+		mask |= ( 1 << ( s_wheelSlots[i].weaponId & 31 ) );
+	}
+	const int curWeapon = cl.frame.valid ? cl.frame.ps.weapon : 0;
+
+	if ( mask != s_wheelLastMask || hovered != s_wheelLastHovered || curWeapon != s_wheelLastCurrent ) {
+		s_wheelLastMask = mask;
+		s_wheelLastHovered = hovered;
+		s_wheelLastCurrent = curWeapon;
+
+		if ( hovered >= 0 && hovered < s_wheelSlotCount ) {
+			CL_RmlSetText( rml_wheel, "wheel-label", s_wheelSlots[hovered].label );
+			char ammoBuf[32];
+			DF3_WheelFormatAmmo( s_wheelSlots[hovered].primaryAmmo,
+				s_wheelSlots[hovered].secondaryAmmo, ammoBuf, sizeof( ammoBuf ) );
+			CL_RmlSetText( rml_wheel, "wheel-sub", ammoBuf );
+		} else {
+			CL_RmlSetText( rml_wheel, "wheel-label", CL_RmlText( "ENGINE_UI_WHEEL_TITLE" ) );
+			CL_RmlSetText( rml_wheel, "wheel-sub", "" );
+		}
+
+		if ( Rml::Element *host = rml_wheel->GetElementById( "wheel-slots" ) ) {
+			Rml::String html;
+			const float iconRadiusDp = DF3_WHEEL_ICON_RADIUS * kWheelScale;
+			for ( int i = 0; i < s_wheelSlotCount; ++i ) {
+				float ox = 0.0f, oy = 0.0f;
+				DF3_WheelSlotOffset( i, s_wheelSlotCount, iconRadiusDp, ox, oy );
+				const float sx = kWheelCenterDp + ox;
+				const float sy = kWheelCenterDp + oy;
+
+				char ammoBuf[32];
+				DF3_WheelFormatAmmo( s_wheelSlots[i].primaryAmmo,
+					s_wheelSlots[i].secondaryAmmo, ammoBuf, sizeof( ammoBuf ) );
+
+				html += Rml::CreateString(
+					"<div class=\"wslot%s%s%s\" style=\"left: %.1fdp; top: %.1fdp;\">"
+					"<div class=\"wname\">%s</div>"
+					"<div class=\"wammo\">%s</div>"
+					"</div>",
+					( i == hovered ) ? " hovered" : "",
+					s_wheelSlots[i].current ? " current" : "",
+					s_wheelSlots[i].enabled ? "" : " disabled",
+					sx, sy,
+					CL_RmlEsc( s_wheelSlots[i].label ).c_str(),
+					CL_RmlEsc( ammoBuf ).c_str() );
+			}
+			host->SetInnerRML( html );
+		}
+	}
+}
+
+void CL_RmlWheelInit( void )
+{
+	Cmd_AddCommand( "+weaponwheel", CL_RmlWheelDown_f );
+	Cmd_AddCommand( "-weaponwheel", CL_RmlWheelUp_f );
+}
+
+#else
+
+qboolean CL_RmlWheelActive( void ) { return qfalse; }
+void CL_RmlWheelMouseMove( int, int ) {}
+
+#endif // DF3_RMLUI

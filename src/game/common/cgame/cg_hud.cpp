@@ -15,11 +15,13 @@ Foundation.
 // authoritative game + cgame state without writing into playerState_t::stats[].
 
 #include "cgame/cg_local.h"
+#include "cgame/cg_boss_hud.h"
 #include "engine/api/hud.h"
 #include "sim/g_local.h"
 
 extern Vehicle_t *G_IsRidingVehicle( gentity_t *ent );
 extern qboolean cg_usingInFrontOf;
+extern float cg_zoomFov;
 
 // Tracks the first selection timestamp seen after map start so initial spawn
 // setup does not flash the selection overlay on frame 0.
@@ -196,6 +198,60 @@ static void CG_FillHudSelect( hudState_t *out )
 	out->selectItem = item;
 }
 
+static void CG_FillHudBoss( const gentity_t *player, hudState_t *out )
+{
+	if ( !player || !player->client || in_camera || player->health <= 0 ) {
+		return;
+	}
+
+	df3BossCandidate_t candidates[32];
+	int count = 0;
+
+	const int limit = ( globals.num_entities < ENTITYNUM_WORLD ) ? globals.num_entities : ENTITYNUM_WORLD;
+	for ( int i = 1; i < limit && count < (int)ARRAY_LEN( candidates ); ++i ) {
+		const gentity_t *ent = &g_entities[i];
+		if ( !ent->inuse || !ent->NPC || !ent->client ) {
+			continue;
+		}
+		const bool isBoss = ( ( ent->NPC->aiFlags & ( NPCAI_BOSS_CHARACTER | NPCAI_SUBBOSS_CHARACTER ) ) != 0 );
+		if ( !isBoss ) {
+			continue;
+		}
+		const team_t team = ent->client->playerTeam;
+		const bool isHostile = ( team != player->client->playerTeam && team != TEAM_NEUTRAL && team != TEAM_FREE );
+		const bool inCombat = ( ent->enemy != nullptr ) || ( ent->max_health > 0 && ent->health < ent->max_health );
+		const bool invuln = ( ( ent->flags & ( FL_GODMODE | FL_SHIELDED ) ) != 0 )
+			|| ( ent->client->ps.powerups[PW_INVINCIBLE] > level.time );
+
+		vec3_t delta;
+		VectorSubtract( ent->currentOrigin, player->currentOrigin, delta );
+
+		df3BossCandidate_t &c = candidates[count++];
+		c.entNum = i;
+		c.health = ent->health;
+		c.maxHealth = ( ent->max_health > 0 ) ? ent->max_health : ent->health;
+		c.isBoss = isBoss;
+		c.isHostile = isHostile;
+		c.inCombat = inCombat;
+		c.invulnerable = invuln;
+		c.distSq = VectorLengthSquared( delta );
+		c.fullName = ent->fullName;
+		c.npcType = ent->NPC_type;
+	}
+
+	const int chosen = DF3_SelectBossForHud( candidates, count, cg.crosshairClientNum, in_camera != qfalse );
+	if ( chosen < 0 ) {
+		return;
+	}
+
+	const df3BossCandidate_t &b = candidates[chosen];
+	out->bossActive = 1;
+	out->bossHealth = b.health;
+	out->bossMaxHealth = b.maxHealth;
+	out->bossInvulnerable = b.invulnerable ? 1 : 0;
+	DF3_FormatBossDisplayName( b.fullName, b.npcType, out->bossName, sizeof( out->bossName ) );
+}
+
 void CG_GetHudState( hudState_t *out )
 {
 	if ( !out ) {
@@ -233,8 +289,29 @@ void CG_GetHudState( hudState_t *out )
 	out->bactaCount = ps->inventory[INV_BACTA_CANISTER];
 	out->batteryCharge = ps->batteryCharge;
 	out->batteryMax = MAX_BATTERIES;
-	out->zoomMode = cg.zoomMode;
-	out->useableHint = cg_usingInFrontOf ? 1 : 0;
+	out->zoomMode = in_camera ? 0 : cg.zoomMode;
+	out->zoomFov = (int)cg_zoomFov;
+	if ( !in_camera && cg.zoomMode == 2 && ps->weaponstate == WEAPON_CHARGING_ALT ) {
+		out->zoomCharge = CG_HudPercent( DF3_UsToMs( cg.time - ps->weaponChargeTime ), 1500 );
+	}
+	{
+		int yaw = ( (int)cg.refdefViewAngles[YAW] ) % 360;
+		if ( yaw < 0 ) {
+			yaw += 360;
+		}
+		out->viewYaw = yaw;
+	}
+	out->useableHint = ( !in_camera && cg_usingInFrontOf ) ? 1 : 0;
+	if ( !in_camera && ps->viewEntity > 0 && ps->viewEntity < ENTITYNUM_WORLD ) {
+		const gentity_t *view = &g_entities[ps->viewEntity];
+		if ( view->classname && !Q_stricmp( "misc_panel_turret", view->classname ) ) {
+			out->turretOverlay = 1;
+		}
+	}
+	if ( !in_camera && ( ps->forcePowersActive & ( 1 << FP_SEE ) ) ) {
+		out->forceSight = 1;
+	}
 
+	CG_FillHudBoss( player, out );
 	CG_FillHudSelect( out );
 }

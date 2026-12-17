@@ -2641,7 +2641,6 @@ typedef enum {
 	RC_2D_SPACE,
 	RC_DISSOLVE,
 	RC_ROTATE_PIC,
-	RC_ROTATE_PIC2,
 	RC_DRAW_SURFS,
 	RC_DRAW_BUFFER,
 	RC_SWAP_BUFFERS,
@@ -2785,8 +2784,6 @@ qboolean RE_ProcessDissolve( void );
 void R_DissolveShutdown( void );
 const void *RB_Dissolve( const void *data );
 void RE_RotatePic( float x, float y, float w, float h,
-					  float s1, float t1, float s2, float t2,float a, qhandle_t hShader );
-void RE_RotatePic2( float x, float y, float w, float h,
 					  float s1, float t1, float s2, float t2,float a, qhandle_t hShader );
 void RE_BeginFrame( stereoFrame_t stereoFrame );
 void RE_EndFrame( int *frontEndMsec, int *backEndMsec );

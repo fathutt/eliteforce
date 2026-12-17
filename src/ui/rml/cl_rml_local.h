@@ -52,7 +52,9 @@ const char		*CL_SaberColorName( saber_colors_t color );
 #define RML_Z_INSPECTOR			"100"
 #define RML_Z_CONSOLE			"200"
 #define RML_Z_HUD				"-100"
+#define RML_Z_ZOOM				"-95"
 #define RML_Z_SELECT			"-90"
+#define RML_Z_WHEEL				"-85"
 #define RML_Z_SUBTITLES			"-80"
 
 // Deferred DOM rebuild mask for clicks dispatched inside Df3OptionListener::ProcessEvent
@@ -107,8 +109,12 @@ extern Rml::EventListener		*CL_RmlListener( void );
 // Shared HUD/overlay document pointers (defined in cl_rml_hud.cpp).
 extern Rml::ElementDocument		*rml_hud;
 extern qboolean					rml_hud_tried;
+extern Rml::ElementDocument		*rml_zoom;
+extern qboolean					rml_zoom_tried;
 extern Rml::ElementDocument		*rml_select;
 extern qboolean					rml_select_tried;
+extern Rml::ElementDocument		*rml_wheel;
+extern qboolean					rml_wheel_tried;
 extern Rml::ElementDocument		*rml_subtitles;
 extern qboolean					rml_subtitles_tried;
 extern std::string				rml_sub_text;
@@ -156,11 +162,25 @@ void					CL_RmlStyle_f( void );
 void					CL_RmlText_f( void );
 void					CL_RmlKey_f( void );
 
-// HUD, selection overlay & subtitles (cl_rml_hud.cpp).
+// HUD, zoom/tactical overlays, selection overlay & subtitles (cl_rml_hud.cpp).
 void					CL_RmlForgetLaterDocuments( void );
 void					CL_RmlHudResetOnLeave( qboolean wantHud, qboolean wantSubtitles );
+void					CL_RmlZoom( void );
 void					CL_RmlSelect( void );
 void					CL_RmlHud( void );
 void					CL_RmlSubtitles( void );
+
+// Radial weapon wheel (cl_rml_wheel.cpp).
+void					CL_RmlWheelInit( void );
+void					CL_RmlWheelFrame( void );
+void					CL_RmlWheelForget( void );
+void					CL_RmlWheelResetOnLeave( qboolean wantHud );
+
+// Datapad 2D level map & fog-of-war (cl_rml_map.cpp).
+void					CL_RmlMapInit( void );
+void					CL_RmlRegisterMapElement( void );
+void					CL_RmlMapUpdateFog( void );
+void					CL_RmlMapAction( const char *action );
+void					CL_RmlMapStatusText( char *out, size_t outSize );
 
 #endif // DF3_RMLUI

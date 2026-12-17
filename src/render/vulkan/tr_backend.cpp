@@ -1379,99 +1379,6 @@ const void *RB_RotatePic ( const void *data )
 	return (const void *)(cmd + 1);
 }
 
-/*
-=============
-RB_DrawRotatePic2
-=============
-*/
-const void *RB_RotatePic2 ( const void *data )
-{
-	const rotatePicCommand_t	*cmd;
-	image_t *image;
-	shader_t *shader;
-
-	cmd = (const rotatePicCommand_t *)data;
-
-	shader = cmd->shader;
-
-	if ( shader->numUnfoggedPasses )
-	{
-		image = shader->stages[0]->bundle[0].image[0];
-
-		if ( image )
-		{
-			shader = cmd->shader;
-			if ( shader != tess.shader ) {
-				RB_EndSurface();
-				backEnd.currentEntity = &backEnd.entity2D;
-				vk_set_2d(); // set correct shader time before RB_BeginSurface() on 3D->2D transition
-				RB_BeginSurface( shader, 0, 0 );
-			}
-
-			vk_set_2d();
-
-			RB_CHECKOVERFLOW( 4, 6 );
-			int numVerts = tess.numVertexes;
-			int numIndexes = tess.numIndexes;
-
-			float angle = DEG2RAD( cmd-> a );
-			float s = sinf( angle );
-			float c = cosf( angle );
-
-			matrix3_t m = {
-				{ c, s, 0.0f },
-				{ -s, c, 0.0f },
-				{ cmd->x, cmd->y, 1.0f }
-			};
-
-			tess.numVertexes += 4;
-			tess.numIndexes += 6;
-
-			tess.indexes[ numIndexes + 0 ] = numVerts + 3;
-			tess.indexes[ numIndexes + 1 ] = numVerts + 0;
-			tess.indexes[ numIndexes + 2 ] = numVerts + 2;
-			tess.indexes[ numIndexes + 3 ] = numVerts + 2;
-			tess.indexes[ numIndexes + 4 ] = numVerts + 0;
-			tess.indexes[ numIndexes + 5 ] = numVerts + 1;
-
-			byteAlias_t *baDest = nullptr, *baSource = (byteAlias_t *)&backEnd.color2D;
-			baDest = (byteAlias_t *)&tess.vertexColors[numVerts + 0]; baDest->ui = baSource->ui;
-			baDest = (byteAlias_t *)&tess.vertexColors[numVerts + 1]; baDest->ui = baSource->ui;
-			baDest = (byteAlias_t *)&tess.vertexColors[numVerts + 2]; baDest->ui = baSource->ui;
-			baDest = (byteAlias_t *)&tess.vertexColors[numVerts + 3]; baDest->ui = baSource->ui;
-
-			tess.xyz[ numVerts + 0 ][0] = m[0][0] * (-cmd->w * 0.5f) + m[1][0] * (-cmd->h * 0.5f) + m[2][0];
-			tess.xyz[ numVerts + 0 ][1] = m[0][1] * (-cmd->w * 0.5f) + m[1][1] * (-cmd->h * 0.5f) + m[2][1];
-			tess.xyz[ numVerts + 0 ][2] = 0;
-
-			tess.xyz[ numVerts + 1 ][0] = m[0][0] * (cmd->w * 0.5f) + m[1][0] * (-cmd->h * 0.5f) + m[2][0];
-			tess.xyz[ numVerts + 1 ][1] = m[0][1] * (cmd->w * 0.5f) + m[1][1] * (-cmd->h * 0.5f) + m[2][1];
-			tess.xyz[ numVerts + 1 ][2] = 0;
-
-			tess.xyz[ numVerts + 2 ][0] = m[0][0] * (cmd->w * 0.5f) + m[1][0] * (cmd->h * 0.5f) + m[2][0];
-			tess.xyz[ numVerts + 2 ][1] = m[0][1] * (cmd->w * 0.5f) + m[1][1] * (cmd->h * 0.5f) + m[2][1];
-			tess.xyz[ numVerts + 2 ][2] = 0;
-
-			tess.xyz[ numVerts + 3 ][0] = m[0][0] * (-cmd->w * 0.5f) + m[1][0] * (cmd->h * 0.5f) + m[2][0];
-			tess.xyz[ numVerts + 3 ][1] = m[0][1] * (-cmd->w * 0.5f) + m[1][1] * (cmd->h * 0.5f) + m[2][1];
-			tess.xyz[ numVerts + 3 ][2] = 0;
-
-			tess.texCoords[0][ numVerts + 0 ][0] = cmd->s1;
-			tess.texCoords[0][ numVerts + 0 ][1] = cmd->t1;
-			tess.texCoords[0][ numVerts + 1 ][0] = cmd->s2;
-			tess.texCoords[0][ numVerts + 1 ][1] = cmd->t1;
-			tess.texCoords[0][ numVerts + 2 ][0] = cmd->s2;
-			tess.texCoords[0][ numVerts + 2 ][1] = cmd->t2;
-			tess.texCoords[0][ numVerts + 3 ][0] = cmd->s1;
-			tess.texCoords[0][ numVerts + 3 ][1] = cmd->t2;
-
-			return (const void *)(cmd + 1);
-		}
-	}
-
-	return (const void *)(cmd + 1);
-}
-
 // RB_ShadowRank
 static float RB_ShadowRank( const dlight_t *dl )
 {
@@ -2194,9 +2101,6 @@ void RB_ExecuteRenderCommands( const void *data ) {
 			break;
 		case RC_ROTATE_PIC:
 			data = RB_RotatePic( data );
-			break;
-		case RC_ROTATE_PIC2:
-			data = RB_RotatePic2( data );
 			break;
 		case RC_DRAW_SURFS:
 			data = RB_DrawSurfs( data );

@@ -1,0 +1,165 @@
+<!-- Radial weapon wheel overlay (UI-19, Shared-Weapon-Wheel.md).
+     Non-pausing, hold-to-open overlay blocking only fire and camera turn.
+     Works cleanly with text labels when weapon icons are absent. -->
+<rml>
+<head>
+	<link type="text/rcss" href="df3.rcss"/>
+	<title>DF3 weapon wheel</title>
+	<style>
+		body
+		{
+			width: 100%;
+			height: 100%;
+			background-color: transparent;
+			font-family: franklin_medium;
+			font-size: 12dp;
+			color: #d8e4ec;
+		}
+
+		div#wheel-root
+		{
+			position: absolute;
+			left: 50%;
+			top: 50%;
+			width: 340dp;
+			height: 340dp;
+			margin-left: -170dp;
+			margin-top: -170dp;
+		}
+
+		div#wheel-backdrop
+		{
+			position: absolute;
+			left: 5dp;
+			top: 5dp;
+			width: 330dp;
+			height: 330dp;
+			border-radius: 165dp;
+			background-color: rgba(10, 16, 24, 185);
+			border: 2dp rgba(116, 168, 212, 165);
+		}
+
+		div#wheel-deadzone
+		{
+			position: absolute;
+			left: 50%;
+			top: 50%;
+			width: 96dp;
+			height: 96dp;
+			margin-left: -48dp;
+			margin-top: -48dp;
+			border-radius: 48dp;
+			background-color: rgba(14, 24, 34, 220);
+			border: 1dp rgba(116, 168, 212, 140);
+		}
+
+		div#wheel-center
+		{
+			position: absolute;
+			left: 50%;
+			top: 50%;
+			width: 112dp;
+			margin-left: -56dp;
+			margin-top: -14dp;
+			text-align: center;
+		}
+
+		div#wheel-label
+		{
+			font-size: 12dp;
+			color: #eef6fb;
+		}
+
+		div#wheel-sub
+		{
+			font-size: 10dp;
+			color: #82a8c2;
+		}
+
+		div#wheel-cursor
+		{
+			position: absolute;
+			left: 170dp;
+			top: 170dp;
+			width: 8dp;
+			height: 8dp;
+			margin-left: -4dp;
+			margin-top: -4dp;
+			border-radius: 4dp;
+			background-color: #7cc8ff;
+		}
+
+		div#wheel-slots
+		{
+			position: absolute;
+			left: 0dp;
+			top: 0dp;
+			width: 340dp;
+			height: 340dp;
+		}
+
+		div.wslot
+		{
+			position: absolute;
+			width: 78dp;
+			height: 38dp;
+			margin-left: -39dp;
+			margin-top: -19dp;
+			padding: 3dp 4dp;
+			text-align: center;
+			background-color: rgba(18, 28, 40, 200);
+			border: 1dp rgba(96, 134, 164, 140);
+		}
+
+		div.wslot.current
+		{
+			border-color: rgba(140, 206, 242, 220);
+		}
+
+		div.wslot.hovered
+		{
+			background-color: rgba(42, 86, 128, 235);
+			border: 2dp #9cd8ff;
+		}
+
+		div.wslot.disabled
+		{
+			color: #6b7782;
+		}
+
+		div.wname
+		{
+			font-size: 10dp;
+			color: #d8e4ec;
+			overflow: hidden;
+		}
+
+		div.wslot.hovered div.wname
+		{
+			color: #ffffff;
+		}
+
+		div.wammo
+		{
+			font-size: 10dp;
+			color: #86b0cc;
+		}
+	</style>
+</head>
+<body>
+<div id="stage">
+<div id="page">
+	<div id="wheel-root">
+		<div id="wheel-backdrop"></div>
+		<div id="wheel-deadzone"></div>
+		<div id="wheel-slots"></div>
+		<div id="wheel-center">
+			<div id="wheel-label" data-l10n="ENGINE_UI_WHEEL_TITLE">ENGINE_UI_WHEEL_TITLE</div>
+			<div id="wheel-sub"></div>
+		</div>
+		<div id="wheel-cursor"></div>
+	</div>
+</div>
+</div>
+</body>
+</rml>

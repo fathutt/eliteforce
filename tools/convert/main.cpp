@@ -28,6 +28,8 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #include "src/asset/dfo.h"
 #include "src/asset/dfo_df3.h"
 #include "src/asset/dfnav.h"
+#include "src/asset/dfmap.h"
+#include "tools/convert/floorplan_build.h"
 #include "tools/convert/level_compile.h"
 #include "tools/convert/model_compile.h"
 #include "tools/convert/nav_build.h"
@@ -832,6 +834,77 @@ int RunTexturesBatch(int argc, char** argv)
 	return 0;
 }
 
+int RunFloorplan(int argc, char** argv)
+{
+	std::string inPath, navPath, outPath;
+	df3convert::FloorplanBuildOptions opt;
+	for (int i = 2; i < argc; ++i)
+	{
+		if (std::strcmp(argv[i], "--in") == 0 && i + 1 < argc)
+			inPath = argv[++i];
+		else if (std::strcmp(argv[i], "--nav") == 0 && i + 1 < argc)
+			navPath = argv[++i];
+		else if (std::strcmp(argv[i], "--out") == 0 && i + 1 < argc)
+			outPath = argv[++i];
+		else if (std::strcmp(argv[i], "--floor-gap") == 0 && i + 1 < argc)
+			opt.floorGapZ = std::strtof(argv[++i], nullptr);
+		else if (std::strcmp(argv[i], "--max-floors") == 0 && i + 1 < argc)
+			opt.maxFloors = (uint32_t)std::strtoul(argv[++i], nullptr, 10);
+		else
+		{
+			std::fprintf(stderr, "df3convert floorplan: unknown argument '%s'\n", argv[i]);
+			return 2;
+		}
+	}
+
+	if (inPath.empty() || outPath.empty())
+	{
+		std::fprintf(stderr,
+					 "usage: df3convert floorplan --in <map.dfw> [--nav <map.dfnav>] --out <map.dfmap>\n"
+					 "                            [--floor-gap <units>] [--max-floors <N>]\n");
+		return 2;
+	}
+
+	dfw::World world;
+	std::string err;
+	if (!dfw::ReadFile(inPath, world, err))
+	{
+		std::fprintf(stderr, "df3convert floorplan: read dfw failed: %s\n", err.c_str());
+		return 1;
+	}
+
+	dtNavMesh navMesh;
+	const dtNavMesh* navPtr = nullptr;
+	if (!navPath.empty())
+	{
+		if (!dfnav::ReadFile(navPath, navMesh, err))
+		{
+			std::fprintf(stderr, "df3convert floorplan: read dfnav failed: %s\n", err.c_str());
+			return 1;
+		}
+		navPtr = &navMesh;
+	}
+
+	dfmap::Floorplan plan;
+	df3convert::FloorplanBuildStats stats;
+	if (!df3convert::BuildFloorplanFromWorld(world, navPtr, opt, plan, &stats, err))
+	{
+		std::fprintf(stderr, "df3convert floorplan: build failed: %s\n", err.c_str());
+		return 1;
+	}
+
+	if (!dfmap::WriteFile(outPath, plan, err))
+	{
+		std::fprintf(stderr, "df3convert floorplan: write failed: %s\n", err.c_str());
+		return 1;
+	}
+
+	std::printf("df3convert floorplan: wrote %s (src=%s floors=%u verts=%u tris=%u edges=%u markers=%u)\n",
+				outPath.c_str(), stats.usedNavMesh ? "nav" : "colmesh",
+				stats.floors, stats.verts, stats.tris, stats.edges, stats.markers);
+	return 0;
+}
+
 } // namespace
 
 int main(int argc, char** argv)
@@ -846,6 +919,8 @@ int main(int argc, char** argv)
 		return RunModelsBatch(argc, argv);
 	if (argc >= 2 && std::strcmp(argv[1], "nav") == 0)
 		return RunNav(argc, argv);
+	if (argc >= 2 && std::strcmp(argv[1], "floorplan") == 0)
+		return RunFloorplan(argc, argv);
 	if (argc >= 2 && std::strcmp(argv[1], "texture") == 0)
 		return RunTexture(argc, argv);
 	if (argc >= 2 && std::strcmp(argv[1], "textures") == 0)
@@ -857,7 +932,8 @@ int main(int argc, char** argv)
 					 "usage: df3convert level    --in <level/src/map> --out <map.dfw> [--nav-out <map.dfnav>]\n"
 					 "                            [--lods 1..4] [--weld-angle <deg>] [--lm-density <units_per_texel>] "
 					 "[--no-auto-uv1]\n"
-					 "       df3convert nav      --in <map.dfw> --out <map.dfnav>\n"
+					 "       df3convert nav       --in <map.dfw> --out <map.dfnav>\n"
+					 "       df3convert floorplan --in <map.dfw> [--nav <map.dfnav>] --out <map.dfmap>\n"
 					 "       df3convert model    --in <model.glb> --out <model.dfo> [--lod1..3 <p>] [--no-auto-lods] "
 					 "[--clip-out-dir <dir>]\n"
 					 "       df3convert clip     --in <file.anim.glb> --out <clip.dfo | out_dir>\n"

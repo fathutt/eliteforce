@@ -142,16 +142,113 @@
 
 		body.saber div#row-saber { display: block; }
 		body.saber div#row-ammo { display: none; }
+
+		/* Useable prompt (UI-68: replaces retail gfx/hud/useableHint). */
+		div#hud-use
+		{
+			display: none;
+			position: absolute;
+			left: 50%;
+			bottom: 64dp;
+			width: 96dp;
+			margin-left: -48dp;
+			padding: 4dp 8dp;
+			text-align: center;
+			font-size: 13dp;
+			color: #d8e8f2;
+			background-color: rgba(14, 24, 34, 180);
+			border: 1dp rgba(124, 170, 231, 180);
+		}
+
+		body.use-hint div#hud-use { display: block; }
+
+		/* Boss health bar (UI-94: centered top, appears after cutscene). */
+		div#hud-boss
+		{
+			display: none;
+			position: absolute;
+			left: 50%;
+			top: 20dp;
+			width: 340dp;
+			margin-left: -170dp;
+			padding: 6dp 10dp;
+			background-color: rgba(10, 14, 20, 175);
+			border: 1dp rgba(170, 74, 62, 180);
+		}
+
+		body.boss-active div#hud-boss { display: block; }
+
+		div#hud-boss-header
+		{
+			margin-bottom: 4dp;
+			font-size: 13dp;
+		}
+
+		span#hud-boss-name
+		{
+			color: #ece6dc;
+		}
+
+		span#hud-boss-invuln
+		{
+			display: none;
+			margin-left: 8dp;
+			color: #7cc6ff;
+			font-size: 11dp;
+		}
+
+		div#hud-boss.invulnerable
+		{
+			border-color: rgba(124, 198, 255, 220);
+		}
+
+		div#hud-boss.invulnerable span#hud-boss-invuln
+		{
+			display: inline;
+		}
+
+		div#hud-boss-track
+		{
+			width: 100%;
+			height: 7dp;
+			background-color: rgba(44, 24, 24, 210);
+		}
+
+		div#hud-boss-fill
+		{
+			width: 100%;
+			height: 100%;
+			background-color: #c84b3c;
+		}
+
+		div#hud-boss.invulnerable div#hud-boss-fill
+		{
+			background-color: #6ab0e8;
+		}
 	</style>
 </head>
 <body class="mode-foot">
 <div id="stage">
 <div id="page">
 
+	<div id="hud-boss">
+		<div id="hud-boss-header">
+			<span id="hud-boss-name"></span>
+			<span id="hud-boss-invuln" data-l10n="ENGINE_HUD_BOSS_IMMUNE">ENGINE_HUD_BOSS_IMMUNE</span>
+		</div>
+		<div id="hud-boss-track">
+			<div id="hud-boss-fill"></div>
+		</div>
+	</div>
+
+	<div id="hud-use" data-l10n="ENGINE_HUD_USE">ENGINE_HUD_USE</div>
+
 	<div id="hud-left">
 		<div id="mode-foot">
 			<div class="row" id="row-health"><span class="label" data-l10n="ENGINE_HUD_HEALTH">ENGINE_HUD_HEALTH</span> <span class="value" id="hud-health">0</span></div>
 			<div class="row" id="row-armor"><span class="label" data-l10n="ENGINE_HUD_ARMOR">ENGINE_HUD_ARMOR</span> <span class="value" id="hud-armor">0</span></div>
+			<div class="row" id="row-bacta"><span class="label" data-l10n="ENGINE_HUD_BACTA">ENGINE_HUD_BACTA</span> <span class="value" id="hud-bacta">0</span></div>
+			<div class="row" id="row-battery"><span class="label" data-l10n="ENGINE_HUD_OPTICS">ENGINE_HUD_OPTICS</span> <span class="value" id="hud-battery">0%</span></div>
 		</div>
 
 		<!-- The three replacing modes. Each shows the health of the thing the

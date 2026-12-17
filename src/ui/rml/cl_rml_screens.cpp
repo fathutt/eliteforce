@@ -631,7 +631,7 @@ qboolean CL_RmlActivate( const char *id )
 	// document and a name in the builder - not a case in this function per
 	// screen, which is what the old menu system's scripts were.
 	if ( !strncmp( id, "datapad_", 8 ) ) {
-		static const char *pages[] = { "objectives", "weapons", "force", "inventory" };
+		static const char *pages[] = { "objectives", "weapons", "force", "inventory", "map" };
 
 		for ( size_t i = 0; i < ARRAY_LEN( pages ); i++ ) {
 			if ( !strcmp( id + 8, pages[i] ) ) {
@@ -639,6 +639,13 @@ qboolean CL_RmlActivate( const char *id )
 				return qtrue;
 			}
 		}
+	}
+
+	// MAP-04: datapad level map toolbar controls (zoom, floor, center).
+	if ( !strncmp( id, "map_", 4 ) ) {
+		CL_RmlMapAction( id + 4 );
+		CL_RmlScheduleRebuild( RML_DIRTY_DATAPAD, id );
+		return qtrue;
 	}
 
 	// UI-64: Fixed character preset selection (Female/Male), syncing sex and snd.
@@ -1928,7 +1935,8 @@ static void CL_RmlBuildDatapad( Rml::ElementDocument *doc )
 	const Rml::String page = host->GetAttribute<Rml::String>( "page",
 		( rml_datapadPage == 1 ) ? "weapons" :
 		( rml_datapadPage == 2 ) ? "force" :
-		( rml_datapadPage == 3 ) ? "inventory" : "objectives" );
+		( rml_datapadPage == 3 ) ? "inventory" :
+		( rml_datapadPage == 4 ) ? "map" : "objectives" );
 
 	Rml::String html;
 
@@ -1938,6 +1946,20 @@ static void CL_RmlBuildDatapad( Rml::ElementDocument *doc )
 		html = CL_RmlEntryRows( "force", state.force_powers, state.forceCount, qtrue );
 	} else if ( page == "inventory" ) {
 		html = CL_RmlEntryRows( "item", state.inventory, state.inventoryCount, qfalse );
+	} else if ( page == "map" ) {
+		char mapStatus[96];
+		CL_RmlMapStatusText( mapStatus, sizeof( mapStatus ) );
+		html = Rml::String(
+			"<div id=\"map_controls\">"
+			"<span class=\"map-btn\" id=\"map_zoom_in\">+</span>"
+			"<span class=\"map-btn\" id=\"map_zoom_out\">-</span>"
+			"<span class=\"map-btn\" id=\"map_floor_down\">FL-</span>"
+			"<span class=\"map-btn\" id=\"map_floor_up\">FL+</span>"
+			"<span class=\"map-btn\" id=\"map_center\">" ) +
+			CL_RmlEsc( CL_RmlText( "ENGINE_UI_MAP_CENTER" ) ) +
+			"</span><span id=\"map_meta\">" + CL_RmlEsc( mapStatus ) +
+			"</span></div>"
+			"<levelmap id=\"datapad_levelmap\"></levelmap>";
 	} else {
 		for ( int i = 0; i < state.objectiveCount; i++ ) {
 			const char *mark =

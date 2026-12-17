@@ -344,8 +344,6 @@ void CG_RegisterWeapon( int weaponNum ) {
 		cgs.media.purpleSaberGlowShader		= cgi_R_RegisterShader( "gfx/effects/sabers/purple_glow" );
 		cgs.media.purpleSaberCoreShader		= cgi_R_RegisterShader( "gfx/effects/sabers/purple_line" );
 
-		cgs.media.forceCoronaShader			= cgi_R_RegisterShaderNoMip( "gfx/hud/force_swirl" );
-
 		CG_RegisterGameSaberExtras();
 		break;
 
@@ -388,18 +386,10 @@ void CG_RegisterWeapon( int weaponNum ) {
 		cgi_R_RegisterShader( "gfx/effects/smokeTrail" );
 		cgi_R_RegisterShader( "gfx/effects/burn" );
 
-		cgi_R_RegisterShaderNoMip( "gfx/2d/crop_charge" );
-
 		// zoom sounds
 		cgi_S_RegisterSound( "sound/weapons/disruptor/zoomstart.wav" );
 		cgi_S_RegisterSound( "sound/weapons/disruptor/zoomend.wav" );
 		cgs.media.disruptorZoomLoop = cgi_S_RegisterSound( "sound/weapons/disruptor/zoomloop.wav" );
-
-		// Disruptor gun zoom interface
-		cgs.media.disruptorMask			= cgi_R_RegisterShader( "gfx/2d/cropCircle2");
-		cgs.media.disruptorInsert		= cgi_R_RegisterShader( "gfx/2d/cropCircle");
-		cgs.media.disruptorLight		= cgi_R_RegisterShader( "gfx/2d/cropCircleGlow" );
-		cgs.media.disruptorInsertTick	= cgi_R_RegisterShader( "gfx/2d/insertTick" );
 		break;
 
 	case WP_BOWCASTER:
@@ -519,7 +509,6 @@ void CG_RegisterWeapon( int weaponNum ) {
 		cgi_R_RegisterShader( "models/map_objects/imp_mine/turret_chair_dmg" );
 		cgi_R_RegisterShader( "models/map_objects/imp_mine/turret_chair_on" );
 
-		cgs.media.turretComputerOverlayShader	= cgi_R_RegisterShaderNoMip( "gfx/hud/generic_target" );
 		cgs.media.turretCrossHairShader			= cgi_R_RegisterShaderNoMip( "gfx/2d/panel_crosshair" );
 		break;
 
@@ -656,27 +645,8 @@ void CG_RegisterItemVisuals( int itemNum ) {
 			break;
 
 		case INV_ELECTROBINOCULARS:
-			// Binocular interface + unified night-vision mode shaders (ITM-02)
-			cgs.media.binocularCircle		= cgi_R_RegisterShader( "gfx/2d/binCircle" );
-			cgs.media.binocularMask			= cgi_R_RegisterShader( "gfx/2d/binMask" );
-			cgs.media.binocularArrow		= cgi_R_RegisterShader( "gfx/2d/binSideArrow" );
-			cgs.media.binocularTri			= cgi_R_RegisterShader( "gfx/2d/binTopTri" );
-			cgs.media.binocularStatic		= cgi_R_RegisterShader( "gfx/2d/binocularWindow" );
-			cgs.media.binocularOverlay		= cgi_R_RegisterShader( "gfx/2d/binocularNumOverlay" );
-			cgs.media.laGogglesStatic		= cgi_R_RegisterShader( "gfx/2d/lagogglesWindow" );
-			cgs.media.laGogglesMask			= cgi_R_RegisterShader( "gfx/2d/amp_mask" );
-			cgs.media.laGogglesSideBit		= cgi_R_RegisterShader( "gfx/2d/side_bit" );
-			cgs.media.laGogglesBracket		= cgi_R_RegisterShader( "gfx/2d/bracket" );
-			cgs.media.laGogglesArrow		= cgi_R_RegisterShader( "gfx/2d/bracket2" );
-			break;
-
 		case INV_LIGHTAMP_GOGGLES:
-			// LA Goggles Shaders
-			cgs.media.laGogglesStatic		= cgi_R_RegisterShader( "gfx/2d/lagogglesWindow" );
-			cgs.media.laGogglesMask			= cgi_R_RegisterShader( "gfx/2d/amp_mask" );
-			cgs.media.laGogglesSideBit		= cgi_R_RegisterShader( "gfx/2d/side_bit" );
-			cgs.media.laGogglesBracket		= cgi_R_RegisterShader( "gfx/2d/bracket" );
-			cgs.media.laGogglesArrow		= cgi_R_RegisterShader( "gfx/2d/bracket2" );
+			// Zoom overlays are rendered by client RmlUi (UI-22).
 			break;
 
 		case INV_BACTA_CANISTER:

@@ -2303,7 +2303,6 @@ Q_EXPORT refexport_t* QDECL GetRefAPI( int apiVersion ) {
 	re.SetColor                               = RE_SetColor;
 	re.DrawStretchPic                         = RE_StretchPic;
 	re.DrawRotatePic                          = RE_RotatePic;
-	re.DrawRotatePic2                         = RE_RotatePic2;
 	re.LAGoggles                              = RE_LAGoggles;
 	re.Scissor                                = RE_Scissor;
 	re.Set2DSpace                             = RE_Set2DSpace;

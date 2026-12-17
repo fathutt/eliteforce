@@ -795,6 +795,7 @@ static Rml::ElementInstancerGeneric<Df3ModelElement> rml_model_instancer;
 void CL_RmlRegisterElements( void )
 {
 	Rml::Factory::RegisterElementInstancer( "model", &rml_model_instancer );
+	CL_RmlRegisterMapElement();
 }
 
 #endif // DF3_RMLUI

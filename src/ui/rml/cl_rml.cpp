@@ -218,7 +218,9 @@ typedef struct rmlLayerPolicy_s {
 
 static const rmlLayerPolicy_t rml_layers[] = {
 	{ "hud",       RML_Z_HUD,       qfalse, qfalse, qfalse },
+	{ "zoom",      RML_Z_ZOOM,      qfalse, qfalse, qfalse },
 	{ "select",    RML_Z_SELECT,    qfalse, qfalse, qfalse },
+	{ "wheel",     RML_Z_WHEEL,     qfalse, qfalse, qfalse },
 	{ "subtitles", RML_Z_SUBTITLES, qfalse, qfalse, qfalse },
 	{ "menu",      RML_Z_MENU,      qtrue,  qtrue,  qtrue  },
 	{ "crawl",     RML_Z_CRAWL,     qfalse, qfalse, qfalse },
@@ -366,6 +368,8 @@ void CL_RmlInit( void )
 	}
 
 	CL_RmlRegisterElements();
+	CL_RmlWheelInit();
+	CL_RmlMapInit();
 
 	rml_active = qtrue;
 
@@ -414,6 +418,7 @@ void CL_RmlShutdown( void )
 	rml_rows.clear();
 	rml_menu_row = -1;
 	CL_RmlForgetLaterDocuments();
+	CL_RmlWheelForget();
 	Rml::Shutdown();
 
 	// The interface outlives Shutdown deliberately: it is a file static, and
@@ -887,6 +892,7 @@ void CL_RmlRendererLost( void )
 	rml_loading_tried = qfalse;
 	rml_crawl = nullptr;
 	CL_RmlForgetLaterDocuments();
+	CL_RmlWheelForget();
 
 	// The pause is not ours any more either. Left set, a renderer restart with a
 	// screen up would leave the game paused and nothing on screen to unpause it.
@@ -1164,6 +1170,16 @@ void CL_RmlMouseButton( int button, qboolean down )
 	} else {
 		rml_context->ProcessMouseButtonUp( button, 0 );
 	}
+	CL_RmlFlushDirty();
+}
+
+void CL_RmlMouseWheel( float delta )
+{
+	if ( !CL_RmlWantsMouse() ) {
+		return;
+	}
+
+	rml_context->ProcessMouseWheel( Rml::Vector2f( 0.0f, delta ), 0 );
 	CL_RmlFlushDirty();
 }
 
@@ -1473,6 +1489,9 @@ void CL_RmlFrame( void )
 	// install missing base/rml gets the old console and a line saying so.
 	const qboolean wantConsole = ( Con_DisplayFrac() > 0.0f ) ? qtrue : qfalse;
 
+	// Track explored PVS clusters continuously while playing (MAP-04).
+	CL_RmlMapUpdateFog();
+
 	// THE FIFTH WANT. Only while there is a game to draw over and a snapshot to
 	// read: cl.frame.ps is what the display shows, and an invalid frame is one
 	// whose numbers mean nothing yet.
@@ -1558,10 +1577,13 @@ void CL_RmlFrame( void )
 	// more strongly; the order is belt as well as braces, and it costs nothing.
 	if ( wantHud ) {
 		CL_RmlHud();
+		// Zoom, turret, and force-sight overlays (UI-22, UI-68).
+		CL_RmlZoom();
 		// Beside the display and governed by the same switch: the overlay is
 		// part of it, and a player who has turned the display off has not
 		// asked to keep one corner of it.
 		CL_RmlSelect();
+		CL_RmlWheelFrame();
 	}
 
 	if ( wantSubtitles ) {
@@ -1597,8 +1619,14 @@ void CL_RmlFrame( void )
 			rml_hud->Show();
 		}
 	}
+	if ( rml_zoom && wantBlur && rml_zoom->IsVisible() ) {
+		rml_zoom->Hide();
+	}
 	if ( rml_select && wantBlur && rml_select->IsVisible() ) {
 		rml_select->Hide();
+	}
+	if ( rml_wheel && wantBlur && rml_wheel->IsVisible() ) {
+		rml_wheel->Hide();
 	}
 
 	if ( wantCrawl ) {
@@ -1905,6 +1933,7 @@ qboolean CL_RmlKeyEvent( int, qboolean ) { return qfalse; }
 void CL_RmlMouseMove( int, int ) {}
 qboolean CL_RmlCursorPos( float *, float * ) { return qfalse; }
 void CL_RmlMouseButton( int, qboolean ) {}
+void CL_RmlMouseWheel( float ) {}
 void CL_RmlRendererLost( void ) {}
 qboolean CL_RmlHotReloadStyle( const char * ) { return qfalse; }
 qboolean CL_RmlHotReloadDocument( const char * ) { return qfalse; }

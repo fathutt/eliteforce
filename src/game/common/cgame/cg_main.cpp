@@ -1345,10 +1345,6 @@ static void CG_RegisterGraphics( void ) {
 
 	//interface
 	cgs.media.backTileShader		= cgi_R_RegisterShader( "gfx/2d/backtile" );
-//	cgs.media.noammoShader			= cgi_R_RegisterShaderNoMip( "gfx/hud/noammo");
-	cgs.media.weaponIconBackground	= cgi_R_RegisterShaderNoMip( "gfx/hud/background");
-	cgs.media.forceIconBackground	= cgi_R_RegisterShaderNoMip( "gfx/hud/background_f");
-	cgs.media.inventoryIconBackground= cgi_R_RegisterShaderNoMip( "gfx/hud/background_i");
 
 	//gore decal shaders -rww
 	cgs.media.bdecal_burnmark1		= cgi_R_RegisterShader( "gfx/damage/burnmark1" );
@@ -1392,11 +1388,6 @@ static void CG_RegisterGraphics( void ) {
 	cgs.media.damageBlendBlobShader	= cgi_R_RegisterShader( "gfx/misc/borgeyeflare" );
 
 	cg.loadLCARSStage = 6;
-
-	cgs.media.messageLitOn = cgi_R_RegisterShaderNoMip( "gfx/hud/message_on" );
-	cgs.media.messageObjCircle = cgi_R_RegisterShaderNoMip( "gfx/hud/objective_circle" );
-
-	cgs.media.DPForcePowerOverlay = cgi_R_RegisterShader( "gfx/hud/force_swirl" );
 
 	//NOTE: we should only cache this if there is a vehicle or emplaced gun somewhere on the map
 

@@ -114,8 +114,6 @@ typedef struct {
 		float s1, float t1, float s2, float t2, qhandle_t hShader );	// 0 = white
 	void	(*DrawRotatePic) ( float x, float y, float w, float h,
 		float s1, float t1, float s2, float t2, float a1, qhandle_t hShader );	// 0 = white
-	void	(*DrawRotatePic2) ( float x, float y, float w, float h,
-		float s1, float t1, float s2, float t2, float a1, qhandle_t hShader );	// 0 = white
 	// An arbitrary two-dimensional mesh, in the virtual screen's coordinates.
 	void	(*Draw2DGeometry)( const r2dVertex_t *verts, int numVerts,
 				const unsigned short *indexes, int numIndexes,

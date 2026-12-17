@@ -117,6 +117,46 @@
 		   old screen said it with a dot nobody could read at a glance. */
 		div.done   { color: #7fd6a0; }
 		div.failed { color: #d67f7f; }
+
+		/* MAP-04: 5th tab vector level map canvas & toolbar */
+		div#map_controls
+		{
+			margin-bottom: 4dp;
+			font-size: 12dp;
+		}
+
+		span.map-btn
+		{
+			display: inline-block;
+			padding: 1dp 7dp;
+			margin-right: 4dp;
+			background-color: #152432;
+			border: 1dp #345670;
+			color: #c8e2f4;
+			tab-index: auto;
+		}
+
+		span.map-btn:hover, span.map-btn:focus
+		{
+			background-color: #244058;
+			color: #ffffff;
+		}
+
+		span#map_meta
+		{
+			margin-left: 8dp;
+			color: #8fa8bc;
+		}
+
+		levelmap#datapad_levelmap
+		{
+			display: block;
+			width: 552dp;
+			height: 264dp;
+			drag: drag;
+			background-color: #08121c;
+			border: 1dp #2a4a64;
+		}
 	</style>
 </head>
 <body fullscreen="1">
@@ -134,6 +174,7 @@
 				<div class="tab" id="datapad_weapons" data-l10n="ENGINE_UI_WEAPONS">ENGINE_UI_WEAPONS</div>
 				<div class="tab" id="datapad_force" data-l10n="ENGINE_UI_FORCE">ENGINE_UI_FORCE</div>
 				<div class="tab" id="datapad_inventory" data-l10n="ENGINE_UI_INVENTORY">ENGINE_UI_INVENTORY</div>
+				<div class="tab" id="datapad_map" data-l10n="ENGINE_UI_DATAPAD_MAP">ENGINE_UI_DATAPAD_MAP</div>
 			</div>
 
 			<!-- One host. Which page it holds is an attribute the client reads

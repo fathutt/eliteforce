@@ -276,7 +276,6 @@ static inline void CG_RegisterGameGraphics( void )
 		return;
 	}
 	cgs.media.dataPadFrame	= cgi_R_RegisterShaderNoMip( "gfx/menus/datapad" );
-	cgs.media.useableHint	= cgi_R_RegisterShader( "gfx/hud/useableHint" );
 	cgs.media.fsrMarkShader	= cgi_R_RegisterShader( "footstep_r" );
 	cgs.media.fslMarkShader	= cgi_R_RegisterShader( "footstep_l" );
 	cgs.media.fshrMarkShader = cgi_R_RegisterShader( "footstep_heavy_r" );
