@@ -634,12 +634,11 @@ static void Svcmd_PlayerTeam_f(void)
 	}
 	else
 	{
-		team_t team = (team_t)GetIDForString( TeamTable, cmd2 );
+		const int teamId = GetIDForString( TeamTable, cmd2 );
 
-		// ARC-87: not TEAM_FREE any more. GetIDForString says "no such name"
-		// with -1, and TEAM_FREE is now a name the table knows ("free"), so
-		// testing against it would reject a valid answer and accept a bad one.
-		if ( team == (team_t)-1 )
+		// ARC-87 / FND-100: GetIDForString returns -1 for unknown names; check
+		// as int before converting to team_t.
+		if ( teamId < 0 || teamId >= TEAM_NUM_TEAMS )
 		{
 			gi.Printf( S_COLOR_RED "'playerteam' unrecognized team name %s!\n", cmd2 );
 			gi.Printf( S_COLOR_RED "Current team is: %s\n", GetStringForID( TeamTable, g_entities[0].client->playerTeam ) );
@@ -651,7 +650,7 @@ static void Svcmd_PlayerTeam_f(void)
 		}
 		else
 		{
-			g_entities[0].client->playerTeam = team;
+			g_entities[0].client->playerTeam = (team_t)teamId;
 			//FIXME: convert Imperial, Malon, Hirogen and Klingon to Scavenger?
 		}
 	}

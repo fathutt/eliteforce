@@ -29,8 +29,10 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 
 #include "core/ratl/string_vs.h"
-#include "core/ext_data.h"
-#include "sim/dfscript_parms.h"
+#include "sim/dfscript_tables.h"
+
+#include <string>
+#include <vector>
 
 #ifdef QAGAME
 extern void G_SetSharedVehicleFunctions( vehicleInfo_t *pVehInfo );
@@ -56,26 +58,16 @@ extern sfxHandle_t	trap_S_RegisterSound( const char *sample);		// returns buzz i
 
 extern stringID_table_t animTableAcademy [MAX_ANIMATIONS+1];
 
-// These buffers are filled in with the same contents and then just read from in
-// a few places. We only need one copy on Xbox.
-#define MAX_VEH_WEAPON_DATA_SIZE 0x40000
-#define MAX_VEHICLE_DATA_SIZE 0x100000
-
-#if defined(QAGAME)
-	char	VehWeaponParms[MAX_VEH_WEAPON_DATA_SIZE];
-	char	VehicleParms[MAX_VEHICLE_DATA_SIZE];
+// FMT-16: Direct .dfscript catalogs replacing the fixed-size Q3 text buffers
+// (VehicleParms[1MB] / VehWeaponParms[256KB]) and dfscript_parms transpiler.
+static df3::tables::TemplateCatalog s_vehWeaponCatalog;
+static df3::tables::TemplateCatalog s_vehicleCatalog;
 
 void BG_ClearVehicleParseParms(void)
 {
-	//You can't strcat to these forever without clearing them!
-	VehWeaponParms[0] = 0;
-	VehicleParms[0] = 0;
+	s_vehWeaponCatalog.Clear();
+	s_vehicleCatalog.Clear();
 }
-
-#else
-	extern char VehWeaponParms[MAX_VEH_WEAPON_DATA_SIZE];
-	extern char VehicleParms[MAX_VEHICLE_DATA_SIZE];
-#endif
 
 
 #ifndef WE_ARE_IN_THE_UI
@@ -163,7 +155,7 @@ static vehField_t *FindVehWeaponParm( const char *parmName )
 	return NULL;
 }
 
-static qboolean BG_ParseVehWeaponParm( vehWeaponInfo_t *vehWeapon, const char *parmName, char *pValue )
+static qboolean BG_ParseVehWeaponParm( vehWeaponInfo_t *vehWeapon, const char *parmName, const char *pValue )
 {
 	vehField_t *vehWeaponField;
 	vec3_t	vec;
@@ -276,92 +268,23 @@ static qboolean BG_ParseVehWeaponParm( vehWeaponInfo_t *vehWeapon, const char *p
 
 int VEH_LoadVehWeapon( const char *vehWeaponName )
 {//load up specified vehWeapon and save in array: g_vehWeaponInfo
-	const char	*token;
-	char		parmName[128];//we'll assume that no parm name is longer than 128
-	char		*value;
-	const char	*p;
-	vehWeaponInfo_t	*vehWeapon = NULL;
-
-	//BG_VehWeaponSetDefaults( &g_vehWeaponInfo[0] );//set the first vehicle to default data
-
-	//try to parse data out
-	p = VehWeaponParms;
-
-	COM_BeginParseSession();
-
-	vehWeapon = &g_vehWeaponInfo[numVehicleWeapons];
-	// look for the right vehicle weapon
-	while ( p )
+	const df3::tables::TemplateEntry *entry = s_vehWeaponCatalog.Find( vehWeaponName );
+	if ( !entry )
 	{
-		token = COM_ParseExt( &p, qtrue );
-		if ( token[0] == 0 )
-		{
-			// VEH_WEAPON_NONE, NOT qfalse. This function returns an index and
-			// its caller tests the result against VEH_WEAPON_NONE, which is
-			// -1; qfalse is 0, and 0 is the index of the null/default weapon.
-			// So a .veh naming a weapon with no .vwp got index 0 handed back
-			// as though it had loaded, and the caller's
-			// "Could not find Vehicle Weapon %s" never printed. The same two
-			// exits in VEH_LoadVehicle, which is this function copied, return
-			// VEHICLE_NONE correctly - only this copy was wrong.
-			COM_EndParseSession(  );
-			return VEH_WEAPON_NONE;
-		}
-
-		if ( !Q_stricmp( token, vehWeaponName ) )
-		{
-			break;
-		}
-
-		SkipBracedSection( &p );
-	}
-	if ( !p )
-	{
-		COM_EndParseSession(  );
 		return VEH_WEAPON_NONE;
 	}
 
-	token = COM_ParseExt( &p, qtrue );
-	if ( token[0] == 0 )
-	{//barf
-		COM_EndParseSession(  );
-		return VEH_WEAPON_NONE;
-	}
-
-	if ( Q_stricmp( token, "{" ) != 0 )
+	vehWeaponInfo_t *vehWeapon = &g_vehWeaponInfo[numVehicleWeapons];
+	for ( const df3::tables::TemplateProp &prop : entry->props )
 	{
-		COM_EndParseSession(  );
-		return VEH_WEAPON_NONE;
-	}
-
-	// parse the vehWeapon info block
-	while ( 1 )
-	{
-		SkipRestOfLine( &p );
-		token = COM_ParseExt( &p, qtrue );
-		if ( !token[0] )
+		if ( prop.value.empty() )
 		{
-			Com_Printf( S_COLOR_RED"ERROR: unexpected EOF while parsing Vehicle Weapon '%s'\n", vehWeaponName );
-			COM_EndParseSession(  );
-			return VEH_WEAPON_NONE;
+			Com_Printf( S_COLOR_RED"ERROR: Vehicle Weapon token '%s' has no value!\n", prop.key.c_str() );
+			continue;
 		}
-
-		if ( !Q_stricmp( token, "}" ) )
+		if ( !BG_ParseVehWeaponParm( vehWeapon, prop.key.c_str(), prop.value.c_str() ) )
 		{
-			break;
-		}
-		Q_strncpyz( parmName, token, sizeof(parmName) );
-		value = COM_ParseExt( &p, qtrue );
-		if ( !value || !value[0] )
-		{
-			Com_Printf( S_COLOR_RED"ERROR: Vehicle Weapon token '%s' has no value!\n", parmName );
-		}
-		else
-		{
-			if ( !BG_ParseVehWeaponParm( vehWeapon, parmName, value ) )
-			{
-				Com_Printf( S_COLOR_RED"ERROR: Unknown Vehicle Weapon key/value pair '%s','%s'!\n", parmName, value );
-			}
+			Com_Printf( S_COLOR_RED"ERROR: Unknown Vehicle Weapon key/value pair '%s','%s'!\n", prop.key.c_str(), prop.value.c_str() );
 		}
 	}
 	if ( vehWeapon->fHoming )
@@ -384,7 +307,6 @@ int VEH_LoadVehWeapon( const char *vehWeaponName )
 		trap_S_RegisterSound( "sound/vehicles/common/lockalarm3.wav" );
 #endif
 	}
-	COM_EndParseSession(  );
 	return (numVehicleWeapons++);
 }
 
@@ -793,7 +715,7 @@ static vehField_t *FindVehicleParm( const char *parmName )
 	return NULL;
 }
 
-static qboolean BG_ParseVehicleParm( vehicleInfo_t *vehicle, const char *parmName, char *pValue )
+static qboolean BG_ParseVehicleParm( vehicleInfo_t *vehicle, const char *parmName, const char *pValue )
 {
 	vehField_t *vehField;
 	vec3_t	vec;
@@ -908,265 +830,35 @@ static qboolean BG_ParseVehicleParm( vehicleInfo_t *vehicle, const char *parmNam
 
 int VEH_LoadVehicle( const char *vehicleName )
 {//load up specified vehicle and save in array: g_vehicleInfo
-	const char	*token;
-	//we'll assume that no parm name is longer than 128
-	char		parmName[128] = { 0 };
-	char		weap1[128] = { 0 }, weap2[128] = { 0 };
-	char		weapMuzzle1[128] = { 0 };
-	char		weapMuzzle2[128] = { 0 };
-	char		weapMuzzle3[128] = { 0 };
-	char		weapMuzzle4[128] = { 0 };
-	char		weapMuzzle5[128] = { 0 };
-	char		weapMuzzle6[128] = { 0 };
-	char		weapMuzzle7[128] = { 0 };
-	char		weapMuzzle8[128] = { 0 };
-	char		weapMuzzle9[128] = { 0 };
-	char		weapMuzzle10[128] = { 0 };
-	char		*value = NULL;
-	const char	*p = NULL;
-	vehicleInfo_t	*vehicle = NULL;
-
 	// Load the vehicle parms if no vehicles have been loaded yet.
 	if ( numVehicles == 0 )
 	{
 		BG_VehicleLoadParms();
 	}
 
-	//try to parse data out
-	p = VehicleParms;
-
-	COM_BeginParseSession();
-
-	vehicle = &g_vehicleInfo[numVehicles];
-	// look for the right vehicle
-	while ( p )
+	const df3::tables::TemplateEntry *entry = s_vehicleCatalog.Find( vehicleName );
+	if ( !entry )
 	{
-		token = COM_ParseExt( &p, qtrue );
-		if ( token[0] == 0 )
-		{
-			COM_EndParseSession(  );
-			return VEHICLE_NONE;
-		}
-
-		if ( !Q_stricmp( token, vehicleName ) )
-		{
-			break;
-		}
-
-		SkipBracedSection( &p );
-	}
-
-	if ( !p )
-	{
-		COM_EndParseSession(  );
 		return VEHICLE_NONE;
 	}
 
-	token = COM_ParseExt( &p, qtrue );
-	if ( token[0] == 0 )
-	{//barf
-		COM_EndParseSession(  );
-		return VEHICLE_NONE;
-	}
-
-	if ( Q_stricmp( token, "{" ) != 0 )
-	{
-		COM_EndParseSession(  );
-		return VEHICLE_NONE;
-	}
-
+	vehicleInfo_t *vehicle = &g_vehicleInfo[numVehicles];
 	BG_VehicleSetDefaults( vehicle );
-	// parse the vehicle info block
-	while ( 1 )
-	{
-		SkipRestOfLine( &p );
-		token = COM_ParseExt( &p, qtrue );
-		if ( !token[0] )
-		{
-			Com_Printf( S_COLOR_RED"ERROR: unexpected EOF while parsing Vehicle '%s'\n", vehicleName );
-			COM_EndParseSession(  );
-			return VEHICLE_NONE;
-		}
 
-		if ( !Q_stricmp( token, "}" ) )
-		{
-			break;
-		}
-		Q_strncpyz( parmName, token, sizeof(parmName) );
-		value = COM_ParseExt( &p, qtrue );
-		if ( !value || !value[0] )
-		{
-			Com_Printf( S_COLOR_RED"ERROR: Vehicle token '%s' has no value!\n", parmName );
-		}
-		else if ( Q_stricmp( "weap1", parmName ) == 0 )
-		{//hmm, store this off because we don't want to call another one of these text parsing routines while we're in the middle of one...
-			Q_strncpyz( weap1, value, sizeof(weap1) );
-		}
-		else if ( Q_stricmp( "weap2", parmName ) == 0 )
-		{//hmm, store this off because we don't want to call another one of these text parsing routines while we're in the middle of one...
-			Q_strncpyz( weap2, value, sizeof(weap2) );
-		}
-		else if ( Q_stricmp( "weapMuzzle1", parmName ) == 0 )
-		{//hmm, store this off because we don't want to call another one of these text parsing routines while we're in the middle of one...
-			Q_strncpyz( weapMuzzle1, value, sizeof(weapMuzzle1) );
-		}
-		else if ( Q_stricmp( "weapMuzzle2", parmName ) == 0 )
-		{//hmm, store this off because we don't want to call another one of these text parsing routines while we're in the middle of one...
-			Q_strncpyz( weapMuzzle2, value, sizeof(weapMuzzle2) );
-		}
-		else if ( Q_stricmp( "weapMuzzle3", parmName ) == 0 )
-		{//hmm, store this off because we don't want to call another one of these text parsing routines while we're in the middle of one...
-			Q_strncpyz( weapMuzzle3, value, sizeof(weapMuzzle3) );
-		}
-		else if ( Q_stricmp( "weapMuzzle4", parmName ) == 0 )
-		{//hmm, store this off because we don't want to call another one of these text parsing routines while we're in the middle of one...
-			Q_strncpyz( weapMuzzle4, value, sizeof(weapMuzzle4) );
-		}
-		else if ( Q_stricmp( "weapMuzzle5", parmName ) == 0 )
-		{//hmm, store this off because we don't want to call another one of these text parsing routines while we're in the middle of one...
-			Q_strncpyz( weapMuzzle5, value, sizeof(weapMuzzle5) );
-		}
-		else if ( Q_stricmp( "weapMuzzle6", parmName ) == 0 )
-		{//hmm, store this off because we don't want to call another one of these text parsing routines while we're in the middle of one...
-			Q_strncpyz( weapMuzzle6, value, sizeof(weapMuzzle6) );
-		}
-		else if ( Q_stricmp( "weapMuzzle7", parmName ) == 0 )
-		{//hmm, store this off because we don't want to call another one of these text parsing routines while we're in the middle of one...
-			Q_strncpyz( weapMuzzle7, value, sizeof(weapMuzzle7) );
-		}
-		else if ( Q_stricmp( "weapMuzzle8", parmName ) == 0 )
-		{//hmm, store this off because we don't want to call another one of these text parsing routines while we're in the middle of one...
-			Q_strncpyz( weapMuzzle8, value, sizeof(weapMuzzle8) );
-		}
-		else if ( Q_stricmp( "weapMuzzle9", parmName ) == 0 )
-		{//hmm, store this off because we don't want to call another one of these text parsing routines while we're in the middle of one...
-			Q_strncpyz( weapMuzzle9, value, sizeof(weapMuzzle9) );
-		}
-		else if ( Q_stricmp( "weapMuzzle10", parmName ) == 0 )
-		{//hmm, store this off because we don't want to call another one of these text parsing routines while we're in the middle of one...
-			Q_strncpyz( weapMuzzle10, value, sizeof(weapMuzzle10) );
-		}
-		else
-		{
-			if ( !BG_ParseVehicleParm( vehicle, parmName, value ) )
-			{
-#ifndef FINAL_BUILD
-				Com_Printf( S_COLOR_RED"ERROR: Unknown Vehicle key/value pair '%s', '%s'!\n", parmName, value );
-#endif
-			}
-		}
-	}
-	//NOW: if we have any weapons, go ahead and load them
-	if ( weap1[0] )
+	for ( const df3::tables::TemplateProp &prop : entry->props )
 	{
-		if ( !BG_ParseVehicleParm( vehicle, "weap1", weap1 ) )
+		if ( prop.value.empty() )
+		{
+			Com_Printf( S_COLOR_RED"ERROR: Vehicle token '%s' has no value!\n", prop.key.c_str() );
+			continue;
+		}
+		if ( !BG_ParseVehicleParm( vehicle, prop.key.c_str(), prop.value.c_str() ) )
 		{
 #ifndef FINAL_BUILD
-			Com_Printf( S_COLOR_RED"ERROR: Unknown Vehicle key/value pair 'weap1', '%s'!\n", weap1 );
+			Com_Printf( S_COLOR_RED"ERROR: Unknown Vehicle key/value pair '%s', '%s'!\n", prop.key.c_str(), prop.value.c_str() );
 #endif
 		}
 	}
-	if ( weap2[0] )
-	{
-		if ( !BG_ParseVehicleParm( vehicle, "weap2", weap2 ) )
-		{
-#ifndef FINAL_BUILD
-			Com_Printf( S_COLOR_RED"ERROR: Unknown Vehicle key/value pair 'weap2', '%s'!\n", weap2 );
-#endif
-		}
-	}
-	if ( weapMuzzle1[0] )
-	{
-		if ( !BG_ParseVehicleParm( vehicle, "weapMuzzle1", weapMuzzle1 ) )
-		{
-#ifndef FINAL_BUILD
-			Com_Printf( S_COLOR_RED"ERROR: Unknown Vehicle key/value pair 'weapMuzzle1', '%s'!\n", weapMuzzle1 );
-#endif
-		}
-	}
-	if ( weapMuzzle2[0] )
-	{
-		if ( !BG_ParseVehicleParm( vehicle, "weapMuzzle2", weapMuzzle2 ) )
-		{
-#ifndef FINAL_BUILD
-			Com_Printf( S_COLOR_RED"ERROR: Unknown Vehicle key/value pair 'weapMuzzle2', '%s'!\n", weapMuzzle2 );
-#endif
-		}
-	}
-	if ( weapMuzzle3[0] )
-	{
-		if ( !BG_ParseVehicleParm( vehicle, "weapMuzzle3", weapMuzzle3 ) )
-		{
-#ifndef FINAL_BUILD
-			Com_Printf( S_COLOR_RED"ERROR: Unknown Vehicle key/value pair 'weapMuzzle3', '%s'!\n", weapMuzzle3 );
-#endif
-		}
-	}
-	if ( weapMuzzle4[0] )
-	{
-		if ( !BG_ParseVehicleParm( vehicle, "weapMuzzle4", weapMuzzle4 ) )
-		{
-#ifndef FINAL_BUILD
-			Com_Printf( S_COLOR_RED"ERROR: Unknown Vehicle key/value pair 'weapMuzzle4', '%s'!\n", weapMuzzle4 );
-#endif
-		}
-	}
-	if ( weapMuzzle5[0] )
-	{
-		if ( !BG_ParseVehicleParm( vehicle, "weapMuzzle5", weapMuzzle5 ) )
-		{
-#ifndef FINAL_BUILD
-			Com_Printf( S_COLOR_RED"ERROR: Unknown Vehicle key/value pair 'weapMuzzle5', '%s'!\n", weapMuzzle5 );
-#endif
-		}
-	}
-	if ( weapMuzzle6[0] )
-	{
-		if ( !BG_ParseVehicleParm( vehicle, "weapMuzzle6", weapMuzzle6 ) )
-		{
-#ifndef FINAL_BUILD
-			Com_Printf( S_COLOR_RED"ERROR: Unknown Vehicle key/value pair 'weapMuzzle6', '%s'!\n", weapMuzzle6 );
-#endif
-		}
-	}
-	if ( weapMuzzle7[0] )
-	{
-		if ( !BG_ParseVehicleParm( vehicle, "weapMuzzle7", weapMuzzle7 ) )
-		{
-#ifndef FINAL_BUILD
-			Com_Printf( S_COLOR_RED"ERROR: Unknown Vehicle key/value pair 'weapMuzzle7', '%s'!\n", weapMuzzle7 );
-#endif
-		}
-	}
-	if ( weapMuzzle8[0] )
-	{
-		if ( !BG_ParseVehicleParm( vehicle, "weapMuzzle8", weapMuzzle8 ) )
-		{
-#ifndef FINAL_BUILD
-			Com_Printf( S_COLOR_RED"ERROR: Unknown Vehicle key/value pair 'weapMuzzle8', '%s'!\n", weapMuzzle8 );
-#endif
-		}
-	}
-	if ( weapMuzzle9[0] )
-	{
-		if ( !BG_ParseVehicleParm( vehicle, "weapMuzzle9", weapMuzzle9 ) )
-		{
-#ifndef FINAL_BUILD
-			Com_Printf( S_COLOR_RED"ERROR: Unknown Vehicle key/value pair 'weapMuzzle9', '%s'!\n", weapMuzzle9 );
-#endif
-		}
-	}
-	if ( weapMuzzle10[0] )
-	{
-		if ( !BG_ParseVehicleParm( vehicle, "weapMuzzle10", weapMuzzle10 ) )
-		{
-#ifndef FINAL_BUILD
-			Com_Printf( S_COLOR_RED"ERROR: Unknown Vehicle key/value pair 'weapMuzzle10', '%s'!\n", weapMuzzle10 );
-#endif
-		}
-	}
-
-	COM_EndParseSession(  );
 
 
 	if ( vehicle->model )
@@ -1296,21 +988,21 @@ void BG_ResetVehicleState( void )
 	numVehicleWeapons = 1;
 	memset( g_vehicleInfo, 0, sizeof( g_vehicleInfo ) );
 	memset( g_vehWeaponInfo, 0, sizeof( g_vehWeaponInfo ) );
-	VehicleParms[0] = '\0';
-	VehWeaponParms[0] = '\0';
+	s_vehicleCatalog.Clear();
+	s_vehWeaponCatalog.Clear();
 }
 
-static void BG_LoadDfscriptParmsDir( df3ExtData_t *parms, const char *dir, const char *sectionName, const char *errLabel )
+static void BG_LoadDfscriptCatalogDir( df3::tables::TemplateCatalog &catalog, const char *dir, const char *sectionName )
 {
-	char		listBuf[2048];
-	const int	fileCnt = gi.FS_GetFileList( dir, ".dfscript", listBuf, sizeof( listBuf ) );
-	char		*holdChar = listBuf;
-	int			nameLen = 0;
+	std::vector<char> listBuf( 16384, '\0' );
+	const int fileCnt = gi.FS_GetFileList( dir, ".dfscript", listBuf.data(), (int)listBuf.size() );
+	const char *holdChar = listBuf.data();
+	int nameLen = 0;
 
 	for ( int i = 0; i < fileCnt; i++, holdChar += nameLen + 1 )
 	{
 		char *buffer = NULL;
-		nameLen = strlen( holdChar );
+		nameLen = (int)strlen( holdChar );
 		const char *path = va( "%s/%s", dir, holdChar );
 		const int len = gi.FS_ReadFile( path, (void **)&buffer );
 		if ( len < 0 || !buffer )
@@ -1318,146 +1010,26 @@ static void BG_LoadDfscriptParmsDir( df3ExtData_t *parms, const char *dir, const
 			Com_Printf( "error reading file %s\n", path );
 			continue;
 		}
-		std::string q3Text;
 		std::string err;
-		const bool ok = DF3_DfscriptToQ3Parms( buffer, (size_t)len, path, sectionName, q3Text, err );
+		const bool ok = catalog.LoadFromDfscript( buffer, (size_t)len, path, sectionName, err );
 		gi.FS_FreeFile( buffer );
 		if ( !ok )
 		{
 			Com_Error( ERR_DROP, "Invalid .dfscript %s: %s", path, err.c_str() );
 		}
-		if ( q3Text.empty() )
-		{
-			continue;
-		}
-		if ( (int)q3Text.size() > DF3_ExtDataRoom( parms ) )
-		{
-			Com_Error( ERR_DROP, "%s are too large", errLabel );
-		}
-		DF3_ExtDataAppend( parms, q3Text.data(), (int)q3Text.size() );
 	}
 }
 
 void BG_VehWeaponLoadParms( void )
 {
-	int			len, vehExtFNLen, fileCnt, i;
-	char		*holdChar;
-	char		vehWeaponExtensionListBuf[2048];			//	The list of file names read in
-	fileHandle_t	f;
-	char		*tempReadBuffer;
-	df3ExtData_t	parms;
-
-	// THE BOUND COMES OFF THE DECLARATION, not off a literal written somewhere
-	// else. See src/core/ext_data.h for what the arithmetic below used
-	// to be and what it measured at.
-	DF3_ExtDataInit( &parms, VehWeaponParms, sizeof( VehWeaponParms ) );
-
-	//now load in the extra .vwp extensions
-	fileCnt = gi.FS_GetFileList("ext_data/vehicles/weapons", ".vwp", vehWeaponExtensionListBuf, sizeof(vehWeaponExtensionListBuf) );
-
-	holdChar = vehWeaponExtensionListBuf;
-
-	tempReadBuffer = (char *)gi.Malloc( MAX_VEH_WEAPON_DATA_SIZE, TAG_G_ALLOC, qtrue );
-
-	// NOTE: Not use TempAlloc anymore...
-	//Make ABSOLUTELY CERTAIN that BG_Alloc/etc. is not used before
-	//the subsequent BG_TempFree or the pool will be screwed.
-
-	vehExtFNLen = 0;
-	for ( i = 0; i < fileCnt; i++, holdChar += vehExtFNLen + 1 )
-	{
-		vehExtFNLen = strlen( holdChar );
-
-		len = gi.FS_FOpenFile(va( "ext_data/vehicles/weapons/%s", holdChar), &f, FS_READ);
-
-		// ANY negative, not just -1. The shipped test was len == -1 exactly,
-		// so any other negative went straight into FS_Read as a length.
-		if ( len < 0 )
-		{
-			Com_Printf( "error reading file\n" );
-			continue;
-		}
-
-		// ASKED BEFORE THE FILE IS READ, WHICH IS THE WHOLE FIX. len comes
-		// back from FS_FOpenFile before a byte is read, and the shipped code
-		// read the file into tempReadBuffer and asked afterwards - measured
-		// under asan on a .vwp one byte larger than the buffer: a write past
-		// the end of the 262144-byte region, inside the read itself. This is
-		// the same Com_Error the shipped code reached, one step earlier: the
-		// scratch buffer and the parms buffer are the same size, so a file
-		// too big for one was already too big for the other.
-		if ( len > DF3_ExtDataRoom( &parms ) )
-		{
-			gi.FS_FCloseFile( f );
-			gi.Free( tempReadBuffer );
-			Com_Error(ERR_DROP, "Vehicle Weapon extensions (*.vwp) are too large" );
-		}
-
-		gi.FS_Read( tempReadBuffer, len, f );
-		gi.FS_FCloseFile( f );
-
-		DF3_ExtDataAppend( &parms, tempReadBuffer, len );
-	}
-
-	gi.Free(tempReadBuffer);	tempReadBuffer = NULL;
-
-	BG_LoadDfscriptParmsDir( &parms, "template/vehicles/weapons", "vehicle_weapons", "Vehicle Weapon extensions (*.dfscript)" );
+	s_vehWeaponCatalog.Clear();
+	BG_LoadDfscriptCatalogDir( s_vehWeaponCatalog, "template/vehicles/weapons", "vehicle_weapons" );
 }
 
 void BG_VehicleLoadParms( void )
-{//HMM... only do this if there's a vehicle on the level?
-	int			len, vehExtFNLen, fileCnt, i;
-//	const char	*filename = "ext_data/vehicles.dat";
-	char		*holdChar;
-	char		vehExtensionListBuf[2048];			//	The list of file names read in
-	fileHandle_t	f;
-	char		*tempReadBuffer;
-	df3ExtData_t	parms;
-
-	DF3_ExtDataInit( &parms, VehicleParms, sizeof( VehicleParms ) );
-
-	//now load in the extra .veh extensions
-	fileCnt = gi.FS_GetFileList("ext_data/vehicles", ".veh", vehExtensionListBuf, sizeof(vehExtensionListBuf) );
-
-	holdChar = vehExtensionListBuf;
-
-	tempReadBuffer = (char *)gi.Malloc( MAX_VEHICLE_DATA_SIZE, TAG_G_ALLOC, qtrue );
-
-	// NOTE: Not use TempAlloc anymore...
-	//Make ABSOLUTELY CERTAIN that BG_Alloc/etc. is not used before
-	//the subsequent BG_TempFree or the pool will be screwed.
-
-	vehExtFNLen = 0;
-	for ( i = 0; i < fileCnt; i++, holdChar += vehExtFNLen + 1 )
-	{
-		vehExtFNLen = strlen( holdChar );
-
-		len = gi.FS_FOpenFile(va( "ext_data/vehicles/%s", holdChar), &f, FS_READ);
-
-		if ( len < 0 )
-		{
-			Com_Printf( "error reading file\n" );
-			continue;
-		}
-
-		// The same ordering as the weapon loader above, and the same
-		// measurement behind it - here against a one-megabyte buffer.
-		if ( len > DF3_ExtDataRoom( &parms ) )
-		{
-			gi.FS_FCloseFile( f );
-			gi.Free( tempReadBuffer );
-			Com_Error(ERR_DROP, "Vehicle extensions (*.veh) are too large" );
-		}
-
-		gi.FS_Read( tempReadBuffer, len, f );
-		gi.FS_FCloseFile( f );
-
-		DF3_ExtDataAppend( &parms, tempReadBuffer, len );
-	}
-
-	gi.Free(tempReadBuffer);	tempReadBuffer = NULL;
-
-	BG_LoadDfscriptParmsDir( &parms, "template/vehicles", "vehicles", "Vehicle extensions (*.dfscript)" );
+{
+	s_vehicleCatalog.Clear();
+	BG_LoadDfscriptCatalogDir( s_vehicleCatalog, "template/vehicles", "vehicles" );
 
 	numVehicles = 1;//first one is null/default
 	//set the first vehicle to default data

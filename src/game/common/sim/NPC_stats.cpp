@@ -21,8 +21,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 //NPC_stats.cpp
-#include "core/ext_data.h"
-#include "sim/dfscript_parms.h"
+#include "sim/dfscript_tables.h"
 #include "sim/b_local.h"
 #include "sim/b_public.h"
 #include "sim/anims.h"
@@ -31,6 +30,10 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "sim/wp_saber.h"
 #include "sim/g_vehicles.h"
 #include "cgame/cg_local.h"
+
+#include <cstdlib>
+#include <string>
+#include <vector>
 #if !defined(RUFL_HSTRING_INC)
 	#include "core/rufl/hstring.h"
 #endif
@@ -96,35 +99,47 @@ int64_t NPC_ReactionTime ( void )
 	return DF3_MsToUs( 200 * ( 6 - NPCInfo->stats.reactions ) );
 }
 
-//
-// parse support routines
-//
+// FMT-16: Direct .dfscript NPC template catalog (replaces NPCParms[512KB] and dfscript_parms).
+static df3::tables::TemplateCatalog s_npcCatalog;
 
-qboolean G_ParseLiteral( const char **data, const char *string )
+static bool NPC_ParseIntValue( const char *s, int &out )
 {
-	const char	*token;
-
-	token = COM_ParseExt( data, qtrue );
-	if ( token[0] == 0 )
-	{
-		gi.Printf( "unexpected EOF\n" );
-		return qtrue;
+	if ( !s || !s[0] ) {
+		return false;
 	}
-
-	if ( Q_stricmp( token, string ) )
-	{
-		gi.Printf( "required string '%s' missing\n", string );
-		return qtrue;
+	char *end = nullptr;
+	const long v = std::strtol( s, &end, 10 );
+	if ( end == s ) {
+		return false;
 	}
-
-	return qfalse;
+	out = static_cast<int>( v );
+	return true;
 }
 
-//
-// NPC parameters file : ext_data/NPCs/*.npc*
-//
-#define MAX_NPC_DATA_SIZE 0x80000
-char	NPCParms[MAX_NPC_DATA_SIZE];
+static bool NPC_ParseFloatValue( const char *s, float &out )
+{
+	if ( !s || !s[0] ) {
+		return false;
+	}
+	char *end = nullptr;
+	const float v = std::strtof( s, &end );
+	if ( end == s ) {
+		return false;
+	}
+	out = v;
+	return true;
+}
+
+static team_t NPC_SanitizeTeam( const char *npcName, const char *fieldName, const char *value )
+{
+	const int id = GetIDForString( TeamTable, value );
+	if ( !df3::tables::IsValidTeamId( id, TEAM_NUM_TEAMS ) ) {
+		Com_Printf( S_COLOR_YELLOW "WARNING: NPC %s: unknown %s \"%s\", using TEAM_FREE\n",
+			npcName ? npcName : "", fieldName, value ? value : "" );
+		return TEAM_FREE;
+	}
+	return static_cast<team_t>( id );
+}
 
 /*
 static rank_t TranslateRankName( const char *name )
@@ -1317,85 +1332,38 @@ void G_LoadAnimFileSet( gentity_t *ent, const char *pModelName )
 void NPC_PrecacheAnimationCFG( const char *NPC_type )
 {
 	char	filename[MAX_QPATH];
-	const char	*token;
-	const char	*value;
-	const char	*p;
 
 	if ( !Q_stricmp( "random", NPC_type ) )
 	{//sorry, can't precache a random just yet
 		return;
 	}
 
-	p = NPCParms;
-	COM_BeginParseSession();
-
-	// look for the right NPC
-	while ( p )
+	const df3::tables::TemplateEntry *entry = s_npcCatalog.Find( NPC_type );
+	if ( !entry )
 	{
-		token = COM_ParseExt( &p, qtrue );
-		if ( token[0] == 0 )
-		{
-			COM_EndParseSession(  );
-			return;
-		}
-
-		if ( !Q_stricmp( token, NPC_type ) )
-		{
-			break;
-		}
-
-		SkipBracedSection( &p );
-	}
-
-	if ( !p )
-	{
-		COM_EndParseSession(  );
 		return;
 	}
 
-	if ( G_ParseLiteral( &p, "{" ) )
+	for ( const df3::tables::TemplateProp &prop : entry->props )
 	{
-		COM_EndParseSession(  );
-		return;
-	}
-
-	// parse the NPC info block
-	while ( 1 )
-	{
-		token = COM_ParseExt( &p, qtrue );
-		if ( !token[0] )
+		const char *token = prop.key.c_str();
+		const char *value = prop.value.c_str();
+		if ( !value[0] )
 		{
-			gi.Printf( S_COLOR_RED"ERROR: unexpected EOF while parsing '%s'\n", NPC_type );
-			COM_EndParseSession(  );
-			return;
-		}
-
-		if ( !Q_stricmp( token, "}" ) )
-		{
-			break;
+			continue;
 		}
 
 		// legsmodel
 		if ( !Q_stricmp( token, "legsmodel" ) )
 		{
-			if ( COM_ParseString( &p, &value ) )
-			{
-				continue;
-			}
-			//must copy data out of this pointer into a different part of memory because the funcs we're about to call will call COM_ParseExt
 			Q_strncpyz( filename, value, sizeof( filename ) );
 			G_ParseAnimFileSet( filename );
-			COM_EndParseSession(  );
 			return;
 		}
 
 		// playerModel
 		if ( !Q_stricmp( token, "playerModel" ) )
 		{
-			if ( COM_ParseString( &p, &value ) )
-			{
-				continue;
-			}
 			char	animName[MAX_QPATH];
 			char	*GLAName;
 			char	*slash = NULL;
@@ -1415,17 +1383,14 @@ void NPC_PrecacheAnimationCFG( const char *NPC_type )
 					}
 					strippedName = COM_SkipPath( animName );
 
-					//must copy data out of this pointer into a different part of memory because the funcs we're about to call will call COM_ParseExt
 					Q_strncpyz( filename, value, sizeof( filename ) );
 
 					G_ParseAnimFileSet(strippedName, filename);
-					COM_EndParseSession(  );
 					return;
 				}
 			}
 		}
 	}
-	COM_EndParseSession(  );
 }
 
 extern int NPC_WeaponsForTeam( team_t team, int spawnflags, const char *NPC_type );
@@ -1633,9 +1598,6 @@ void CG_NPC_Precache ( gentity_t *spawner )
 	clientInfo_t	ci={};
 	renderInfo_t	ri={};
 	team_t			playerTeam = TEAM_FREE;
-	const char	*token;
-	const char	*value;
-	const char	*p;
 	char	*patch;
 	char	sound[MAX_QPATH];
 	qboolean	md3Model = qfalse;
@@ -1649,69 +1611,25 @@ void CG_NPC_Precache ( gentity_t *spawner )
 
 	Q_strncpyz(customSkin,"default");
 
-	p = NPCParms;
-	COM_BeginParseSession();
-
-	// look for the right NPC
-	while ( p )
+	const df3::tables::TemplateEntry *entry = s_npcCatalog.Find( spawner->NPC_type );
+	if ( !entry )
 	{
-		token = COM_ParseExt( &p, qtrue );
-		if ( token[0] == 0 )
-		{
-			COM_EndParseSession(  );
-			return;
-		}
-
-		if ( !Q_stricmp( token, spawner->NPC_type ) )
-		{
-			break;
-		}
-
-		SkipBracedSection( &p );
-	}
-
-	if ( !p )
-	{
-		COM_EndParseSession(  );
 		return;
 	}
 
-	if ( G_ParseLiteral( &p, "{" ) )
+	for ( const df3::tables::TemplateProp &prop : entry->props )
 	{
-		COM_EndParseSession(  );
-		return;
-	}
-
-	// parse the NPC info block
-	while ( 1 )
-	{
-		COM_EndParseSession();	// if still in session (or using continue;)
-		COM_BeginParseSession();
-		token = COM_ParseExt( &p, qtrue );
-		if ( !token[0] )
+		const char *token = prop.key.c_str();
+		const char *value = prop.value.c_str();
+		if ( !value[0] )
 		{
-			gi.Printf( S_COLOR_RED"ERROR: unexpected EOF while parsing '%s'\n", spawner->NPC_type );
-			COM_EndParseSession(  );
-			return;
-		}
-
-		if ( !Q_stricmp( token, "}" ) )
-		{
-			break;
+			continue;
 		}
 
 		// headmodel
 		if ( !Q_stricmp( token, "headmodel" ) )
 		{
-			if ( COM_ParseString( &p, &value ) )
-			{
-				continue;
-			}
-
-			if(!Q_stricmp("none", value))
-			{
-			}
-			else
+			if ( Q_stricmp("none", value) )
 			{
 				Q_strncpyz( ri.headModelName, value, sizeof(ri.headModelName));
 			}
@@ -1722,15 +1640,7 @@ void CG_NPC_Precache ( gentity_t *spawner )
 		// torsomodel
 		if ( !Q_stricmp( token, "torsomodel" ) )
 		{
-			if ( COM_ParseString( &p, &value ) )
-			{
-				continue;
-			}
-
-			if(!Q_stricmp("none", value))
-			{
-			}
-			else
+			if ( Q_stricmp("none", value) )
 			{
 				Q_strncpyz( ri.torsoModelName, value, sizeof(ri.torsoModelName));
 			}
@@ -1741,10 +1651,6 @@ void CG_NPC_Precache ( gentity_t *spawner )
 		// legsmodel
 		if ( !Q_stricmp( token, "legsmodel" ) )
 		{
-			if ( COM_ParseString( &p, &value ) )
-			{
-				continue;
-			}
 			Q_strncpyz( ri.legsModelName, value, sizeof(ri.legsModelName));
 			md3Model = qtrue;
 			continue;
@@ -1753,10 +1659,6 @@ void CG_NPC_Precache ( gentity_t *spawner )
 		// playerModel
 		if ( !Q_stricmp( token, "playerModel" ) )
 		{
-			if ( COM_ParseString( &p, &value ) )
-			{
-				continue;
-			}
 			Q_strncpyz( playerModel, value, sizeof(playerModel));
 			md3Model = qfalse;
 			continue;
@@ -1765,10 +1667,6 @@ void CG_NPC_Precache ( gentity_t *spawner )
 		// customSkin
 		if ( !Q_stricmp( token, "customSkin" ) )
 		{
-			if ( COM_ParseString( &p, &value ) )
-			{
-				continue;
-			}
 			Q_strncpyz( customSkin, value, sizeof(customSkin));
 			continue;
 		}
@@ -1776,23 +1674,14 @@ void CG_NPC_Precache ( gentity_t *spawner )
 		// playerTeam
 		if ( !Q_stricmp( token, "playerTeam" ) )
 		{
-			if ( COM_ParseString( &p, &value ) )
-			{
-				continue;
-			}
-			playerTeam = (team_t)GetIDForString( TeamTable, value );
+			playerTeam = NPC_SanitizeTeam( spawner->NPC_type, "playerTeam", value );
 			continue;
 		}
 
-
 		// snd
 		if ( !Q_stricmp( token, "snd" ) ) {
-			if ( COM_ParseString( &p, &value ) ) {
-				continue;
-			}
 			if ( !(spawner->svFlags&SVF_NO_BASIC_SOUNDS) )
 			{
-				//FIXME: store this in some sound field or parse in the soundTable like the animTableAcademy...
 				Q_strncpyz( sound, value, sizeof( sound ) );
 				patch = strstr( sound, "/" );
 				if ( patch )
@@ -1806,12 +1695,8 @@ void CG_NPC_Precache ( gentity_t *spawner )
 
 		// sndcombat
 		if ( !Q_stricmp( token, "sndcombat" ) ) {
-			if ( COM_ParseString( &p, &value ) ) {
-				continue;
-			}
 			if ( !(spawner->svFlags&SVF_NO_COMBAT_SOUNDS) )
 			{
-				//FIXME: store this in some sound field or parse in the soundTable like the animTableAcademy...
 				Q_strncpyz( sound, value, sizeof( sound ) );
 				patch = strstr( sound, "/" );
 				if ( patch )
@@ -1825,12 +1710,8 @@ void CG_NPC_Precache ( gentity_t *spawner )
 
 		// sndextra
 		if ( !Q_stricmp( token, "sndextra" ) ) {
-			if ( COM_ParseString( &p, &value ) ) {
-				continue;
-			}
 			if ( !(spawner->svFlags&SVF_NO_EXTRA_SOUNDS) )
 			{
-				//FIXME: store this in some sound field or parse in the soundTable like the animTableAcademy...
 				Q_strncpyz( sound, value, sizeof( sound ) );
 				patch = strstr( sound, "/" );
 				if ( patch )
@@ -1844,12 +1725,8 @@ void CG_NPC_Precache ( gentity_t *spawner )
 
 		// sndjedi
 		if ( !Q_stricmp( token, "sndjedi" ) ) {
-			if ( COM_ParseString( &p, &value ) ) {
-				continue;
-			}
 			if ( !(spawner->svFlags&SVF_NO_EXTRA_SOUNDS) )
 			{
-				//FIXME: store this in some sound field or parse in the soundTable like the animTableAcademy...
 				Q_strncpyz( sound, value, sizeof( sound ) );
 				patch = strstr( sound, "/" );
 				if ( patch )
@@ -1864,28 +1741,17 @@ void CG_NPC_Precache ( gentity_t *spawner )
 		//cache weapons
 		if ( !Q_stricmp( token, "weapon" ) )
 		{
-			if ( COM_ParseString( &p, &value ) )
-			{
-				continue;
-			}
 			int weap = GetIDForString( WPTable, value );
-			if ( weap >= WP_NONE && weap < WP_NUM_WEAPONS )
+			if ( weap > WP_NONE && weap < WP_NUM_WEAPONS )
 			{
-				if ( weap > WP_NONE )
-				{
-					RegisterItem( FindItemForWeapon( (weapon_t)(weap) ) );	//precache the weapon
-				}
+				RegisterItem( FindItemForWeapon( (weapon_t)(weap) ) );	//precache the weapon
 			}
 			continue;
 		}
+
 		//cache sabers
-		//saber name
 		if ( !Q_stricmp( token, "saber" ) )
 		{
-			if ( COM_ParseString( &p, &value ) )
-			{
-				continue;
-			}
 			char *saberName = G_NewString( value );
 			saberInfo_t saber;
 			WP_SaberParseParms( saberName, &saber );
@@ -1920,10 +1786,6 @@ void CG_NPC_Precache ( gentity_t *spawner )
 		//second saber name
 		if ( !Q_stricmp( token, "saber2" ) )
 		{
-			if ( COM_ParseString( &p, &value ) )
-			{
-				continue;
-			}
 			char *saberName = G_NewString( value );
 			saberInfo_t saber;
 			WP_SaberParseParms( saberName, &saber );
@@ -1939,8 +1801,6 @@ void CG_NPC_Precache ( gentity_t *spawner )
 			continue;
 		}
 	}
-
-	COM_EndParseSession(  );
 
 	if ( md3Model )
 	{
@@ -2035,14 +1895,11 @@ extern void G_MatchPlayerWeapon( gentity_t *ent );
 extern void G_SetG2PlayerModel( gentity_t * const ent, const char *modelName, const char *customSkin, const char *surfOff, const char *surfOn );
 qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 {
-	const char	*token;
-	const char	*value;
-	const char	*p;
 	int		n;
 	float	f;
 	char	*patch;
 	char	sound[MAX_QPATH];
-	char	playerModel[MAX_QPATH];
+	char	playerModel[MAX_QPATH] = { 0 };
 	char	customSkin[MAX_QPATH];
 	clientInfo_t	*ci = &NPC->client->clientInfo;
 	renderInfo_t	*ri = &NPC->client->renderInfo;
@@ -2151,66 +2008,26 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 	}
 	else
 	{
-		p = NPCParms;
-		COM_BeginParseSession();
+		const df3::tables::TemplateEntry *entry = s_npcCatalog.Find( NPCName );
+		if ( !entry )
+		{
+			return qfalse;
+		}
 #ifdef _WIN32
 #pragma region(NPC Stats)
 #endif
-		// look for the right NPC
-		while ( p )
+		for ( const df3::tables::TemplateProp &prop : entry->props )
 		{
-			token = COM_ParseExt( &p, qtrue );
-			if ( token[0] == 0 )
+			const char *token = prop.key.c_str();
+			const char *value = prop.value.c_str();
+			if ( !value[0] )
 			{
-				COM_EndParseSession(  );
-				return qfalse;
-			}
-
-			if ( !Q_stricmp( token, NPCName ) )
-			{
-				break;
-			}
-
-			SkipBracedSection( &p );
-		}
-		if ( !p )
-		{
-			COM_EndParseSession(  );
-			return qfalse;
-		}
-
-		if ( G_ParseLiteral( &p, "{" ) )
-		{
-			COM_EndParseSession(  );
-			return qfalse;
-		}
-
-		// parse the NPC info block
-		while ( 1 )
-		{
-			token = COM_ParseExt( &p, qtrue );
-			if ( !token[0] )
-			{
-				gi.Printf( S_COLOR_RED"ERROR: unexpected EOF while parsing '%s'\n", NPCName );
-				COM_EndParseSession(  );
-				return qfalse;
-			}
-
-			if ( !Q_stricmp( token, "}" ) )
-			{
-				break;
+				continue;
 			}
 	//===MODEL PROPERTIES===========================================================
 			// custom color
 			if ( !Q_stricmp( token, "customRGBA" ) )
 			{
-
-				// eezstreet TODO: Put these into functions, damn it! They're too big!
-
-				if ( COM_ParseString( &p, &value ) )
-				{
-					continue;
-				}
 
 				if ( !Q_stricmp( value, "random") )
 				{
@@ -2547,25 +2364,12 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 				}
 				else
 				{
-					ri->customRGBA[0]=atoi(value);
-
-					if ( COM_ParseInt( &p, &n ) )
-					{
-						continue;
-					}
-					ri->customRGBA[1]=n;
-
-					if ( COM_ParseInt( &p, &n ) )
-					{
-						continue;
-					}
-					ri->customRGBA[2]=n;
-
-					if ( COM_ParseInt( &p, &n ) )
-					{
-						continue;
-					}
-					ri->customRGBA[3]=n;
+					int c0 = 0, c1 = 0, c2 = 0, c3 = 255;
+					const int got = sscanf( value, "%d %d %d %d", &c0, &c1, &c2, &c3 );
+					if ( got >= 1 ) ri->customRGBA[0] = c0;
+					if ( got >= 2 ) ri->customRGBA[1] = c1;
+					if ( got >= 3 ) ri->customRGBA[2] = c2;
+					if ( got >= 4 ) ri->customRGBA[3] = c3;
 				}
 				continue;
 			}
@@ -2573,11 +2377,6 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 			// headmodel
 			if ( !Q_stricmp( token, "headmodel" ) )
 			{
-				if ( COM_ParseString( &p, &value ) )
-				{
-					continue;
-				}
-
 				if(!Q_stricmp("none", value))
 				{
 					ri->headModelName[0] = '\0';
@@ -2597,11 +2396,6 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 			// torsomodel
 			if ( !Q_stricmp( token, "torsomodel" ) )
 			{
-				if ( COM_ParseString( &p, &value ) )
-				{
-					continue;
-				}
-
 				if(!Q_stricmp("none", value))
 				{
 					ri->torsoModelName[0] = '\0';
@@ -2621,10 +2415,6 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 			// legsmodel
 			if ( !Q_stricmp( token, "legsmodel" ) )
 			{
-				if ( COM_ParseString( &p, &value ) )
-				{
-					continue;
-				}
 				Q_strncpyz( ri->legsModelName, value, sizeof(ri->legsModelName));
 				//Need to do this here to get the right index
 				ci->animFileIndex = G_ParseAnimFileSet(ri->legsModelName);
@@ -2634,10 +2424,6 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 			// playerModel
 			if ( !Q_stricmp( token, "playerModel" ) )
 			{
-				if ( COM_ParseString( &p, &value ) )
-				{
-					continue;
-				}
 				Q_strncpyz( playerModel, value, sizeof(playerModel));
 				md3Model = qfalse;
 				continue;
@@ -2646,10 +2432,6 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 			// customSkin
 			if ( !Q_stricmp( token, "customSkin" ) )
 			{
-				if ( COM_ParseString( &p, &value ) )
-				{
-					continue;
-				}
 				Q_strncpyz( customSkin, value, sizeof(customSkin));
 				continue;
 			}
@@ -2657,10 +2439,6 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 			// surfOff
 			if ( !Q_stricmp( token, "surfOff" ) )
 			{
-				if ( COM_ParseString( &p, &value ) )
-				{
-					continue;
-				}
 				if ( surfOff[0] )
 				{
 					Q_strcat( surfOff, sizeof(surfOff), "," );
@@ -2676,10 +2454,6 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 			// surfOn
 			if ( !Q_stricmp( token, "surfOn" ) )
 			{
-				if ( COM_ParseString( &p, &value ) )
-				{
-					continue;
-				}
 				if ( surfOn[0] )
 				{
 					Q_strcat( surfOn, sizeof(surfOn), "," );
@@ -2695,11 +2469,7 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 			//headYawRangeLeft
 			if ( !Q_stricmp( token, "headYawRangeLeft" ) )
 			{
-				if ( COM_ParseInt( &p, &n ) )
-				{
-					SkipRestOfLine( &p );
-					continue;
-				}
+				if ( !NPC_ParseIntValue( value, n ) ) continue;
 				if ( n < 0 )
 				{
 					gi.Printf( S_COLOR_YELLOW"WARNING: bad %s in NPC '%s'\n", token, NPCName );
@@ -2712,11 +2482,7 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 			//headYawRangeRight
 			if ( !Q_stricmp( token, "headYawRangeRight" ) )
 			{
-				if ( COM_ParseInt( &p, &n ) )
-				{
-					SkipRestOfLine( &p );
-					continue;
-				}
+				if ( !NPC_ParseIntValue( value, n ) ) continue;
 				if ( n < 0 )
 				{
 					gi.Printf( S_COLOR_YELLOW"WARNING: bad %s in NPC '%s'\n", token, NPCName );
@@ -2729,11 +2495,7 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 			//headPitchRangeUp
 			if ( !Q_stricmp( token, "headPitchRangeUp" ) )
 			{
-				if ( COM_ParseInt( &p, &n ) )
-				{
-					SkipRestOfLine( &p );
-					continue;
-				}
+				if ( !NPC_ParseIntValue( value, n ) ) continue;
 				if ( n < 0 )
 				{
 					gi.Printf( S_COLOR_YELLOW"WARNING: bad %s in NPC '%s'\n", token, NPCName );
@@ -2746,11 +2508,7 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 			//headPitchRangeDown
 			if ( !Q_stricmp( token, "headPitchRangeDown" ) )
 			{
-				if ( COM_ParseInt( &p, &n ) )
-				{
-					SkipRestOfLine( &p );
-					continue;
-				}
+				if ( !NPC_ParseIntValue( value, n ) ) continue;
 				if ( n < 0 )
 				{
 					gi.Printf( S_COLOR_YELLOW"WARNING: bad %s in NPC '%s'\n", token, NPCName );
@@ -2763,11 +2521,7 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 			//torsoYawRangeLeft
 			if ( !Q_stricmp( token, "torsoYawRangeLeft" ) )
 			{
-				if ( COM_ParseInt( &p, &n ) )
-				{
-					SkipRestOfLine( &p );
-					continue;
-				}
+				if ( !NPC_ParseIntValue( value, n ) ) continue;
 				if ( n < 0 )
 				{
 					gi.Printf( S_COLOR_YELLOW"WARNING: bad %s in NPC '%s'\n", token, NPCName );
@@ -2780,11 +2534,7 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 			//torsoYawRangeRight
 			if ( !Q_stricmp( token, "torsoYawRangeRight" ) )
 			{
-				if ( COM_ParseInt( &p, &n ) )
-				{
-					SkipRestOfLine( &p );
-					continue;
-				}
+				if ( !NPC_ParseIntValue( value, n ) ) continue;
 				if ( n < 0 )
 				{
 					gi.Printf( S_COLOR_YELLOW"WARNING: bad %s in NPC '%s'\n", token, NPCName );
@@ -2797,11 +2547,7 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 			//torsoPitchRangeUp
 			if ( !Q_stricmp( token, "torsoPitchRangeUp" ) )
 			{
-				if ( COM_ParseInt( &p, &n ) )
-				{
-					SkipRestOfLine( &p );
-					continue;
-				}
+				if ( !NPC_ParseIntValue( value, n ) ) continue;
 				if ( n < 0 )
 				{
 					gi.Printf( S_COLOR_YELLOW"WARNING: bad %s in NPC '%s'\n", token, NPCName );
@@ -2814,11 +2560,7 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 			//torsoPitchRangeDown
 			if ( !Q_stricmp( token, "torsoPitchRangeDown" ) )
 			{
-				if ( COM_ParseInt( &p, &n ) )
-				{
-					SkipRestOfLine( &p );
-					continue;
-				}
+				if ( !NPC_ParseIntValue( value, n ) ) continue;
 				if ( n < 0 )
 				{
 					gi.Printf( S_COLOR_YELLOW"WARNING: bad %s in NPC '%s'\n", token, NPCName );
@@ -2831,11 +2573,7 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 			// Uniform XYZ scale
 			if ( !Q_stricmp( token, "scale" ) )
 			{
-				if ( COM_ParseInt( &p, &n ) )
-				{
-					SkipRestOfLine( &p );
-					continue;
-				}
+				if ( !NPC_ParseIntValue( value, n ) ) continue;
 				if ( n < 0 )
 				{
 					gi.Printf(  "bad %s in NPC '%s'\n", token, NPCName );
@@ -2851,11 +2589,7 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 			//X scale
 			if ( !Q_stricmp( token, "scaleX" ) )
 			{
-				if ( COM_ParseInt( &p, &n ) )
-				{
-					SkipRestOfLine( &p );
-					continue;
-				}
+				if ( !NPC_ParseIntValue( value, n ) ) continue;
 				if ( n < 0 )
 				{
 					gi.Printf(  "bad %s in NPC '%s'\n", token, NPCName );
@@ -2871,11 +2605,7 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 			//Y scale
 			if ( !Q_stricmp( token, "scaleY" ) )
 			{
-				if ( COM_ParseInt( &p, &n ) )
-				{
-					SkipRestOfLine( &p );
-					continue;
-				}
+				if ( !NPC_ParseIntValue( value, n ) ) continue;
 				if ( n < 0 )
 				{
 					gi.Printf(  "bad %s in NPC '%s'\n", token, NPCName );
@@ -2891,11 +2621,7 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 			//Z scale
 			if ( !Q_stricmp( token, "scaleZ" ) )
 			{
-				if ( COM_ParseInt( &p, &n ) )
-				{
-					SkipRestOfLine( &p );
-					continue;
-				}
+				if ( !NPC_ParseIntValue( value, n ) ) continue;
 				if ( n < 0 )
 				{
 					gi.Printf(  "bad %s in NPC '%s'\n", token, NPCName );
@@ -2913,10 +2639,7 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 			{
 				// aggression
 				if ( !Q_stricmp( token, "aggression" ) ) {
-					if ( COM_ParseInt( &p, &n ) ) {
-						SkipRestOfLine( &p );
-						continue;
-					}
+					if ( !NPC_ParseIntValue( value, n ) ) continue;
 					if ( n < 1 || n > 5 ) {
 						gi.Printf(  "bad %s in NPC '%s'\n", token, NPCName );
 						continue;
@@ -2930,10 +2653,7 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 
 				// aim
 				if ( !Q_stricmp( token, "aim" ) ) {
-					if ( COM_ParseInt( &p, &n ) ) {
-						SkipRestOfLine( &p );
-						continue;
-					}
+					if ( !NPC_ParseIntValue( value, n ) ) continue;
 					if ( n < 1 || n > 5 ) {
 						gi.Printf( "bad %s in NPC '%s'\n", token, NPCName );
 						continue;
@@ -2947,10 +2667,7 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 
 				// earshot
 				if ( !Q_stricmp( token, "earshot" ) ) {
-					if ( COM_ParseFloat( &p, &f ) ) {
-						SkipRestOfLine( &p );
-						continue;
-					}
+					if ( !NPC_ParseFloatValue( value, f ) ) continue;
 					if ( f < 0.0f )
 					{
 						gi.Printf( "bad %s in NPC '%s'\n", token, NPCName );
@@ -2966,11 +2683,7 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 				// evasion
 				if ( !Q_stricmp( token, "evasion" ) )
 				{
-					if ( COM_ParseInt( &p, &n ) )
-					{
-						SkipRestOfLine( &p );
-						continue;
-					}
+					if ( !NPC_ParseIntValue( value, n ) ) continue;
 					if ( n < 1 || n > 5 )
 					{
 						gi.Printf( S_COLOR_YELLOW"WARNING: bad %s in NPC '%s'\n", token, NPCName );
@@ -2985,10 +2698,7 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 
 				// hfov
 				if ( !Q_stricmp( token, "hfov" ) ) {
-					if ( COM_ParseInt( &p, &n ) ) {
-						SkipRestOfLine( &p );
-						continue;
-					}
+					if ( !NPC_ParseIntValue( value, n ) ) continue;
 					if ( n < 1 || n > 180 ) {
 						gi.Printf(  "bad %s in NPC '%s'\n", token, NPCName );
 						continue;
@@ -3002,10 +2712,7 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 
 				// intelligence
 				if ( !Q_stricmp( token, "intelligence" ) ) {
-					if ( COM_ParseInt( &p, &n ) ) {
-						SkipRestOfLine( &p );
-						continue;
-					}
+					if ( !NPC_ParseIntValue( value, n ) ) continue;
 					if ( n < 1 || n > 5 ) {
 						gi.Printf(  "bad %s in NPC '%s'\n", token, NPCName );
 						continue;
@@ -3019,10 +2726,7 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 
 				// move
 				if ( !Q_stricmp( token, "move" ) ) {
-					if ( COM_ParseInt( &p, &n ) ) {
-						SkipRestOfLine( &p );
-						continue;
-					}
+					if ( !NPC_ParseIntValue( value, n ) ) continue;
 					if ( n < 1 || n > 5 ) {
 						gi.Printf(  "bad %s in NPC '%s'\n", token, NPCName );
 						continue;
@@ -3036,10 +2740,7 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 
 				// reactions
 				if ( !Q_stricmp( token, "reactions" ) ) {
-					if ( COM_ParseInt( &p, &n ) ) {
-						SkipRestOfLine( &p );
-						continue;
-					}
+					if ( !NPC_ParseIntValue( value, n ) ) continue;
 					if ( n < 1 || n > 5 ) {
 						gi.Printf( "bad %s in NPC '%s'\n", token, NPCName );
 						continue;
@@ -3053,10 +2754,7 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 
 				// shootDistance
 				if ( !Q_stricmp( token, "shootDistance" ) ) {
-					if ( COM_ParseFloat( &p, &f ) ) {
-						SkipRestOfLine( &p );
-						continue;
-					}
+					if ( !NPC_ParseFloatValue( value, f ) ) continue;
 					if ( f < 0.0f )
 					{
 						gi.Printf( "bad %s in NPC '%s'\n", token, NPCName );
@@ -3071,10 +2769,7 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 
 				// vfov
 				if ( !Q_stricmp( token, "vfov" ) ) {
-					if ( COM_ParseInt( &p, &n ) ) {
-						SkipRestOfLine( &p );
-						continue;
-					}
+					if ( !NPC_ParseIntValue( value, n ) ) continue;
 					if ( n < 2 || n > 360 ) {
 						gi.Printf(  "bad %s in NPC '%s'\n", token, NPCName );
 						continue;
@@ -3088,10 +2783,7 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 
 				// vigilance
 				if ( !Q_stricmp( token, "vigilance" ) ) {
-					if ( COM_ParseFloat( &p, &f ) ) {
-						SkipRestOfLine( &p );
-						continue;
-					}
+					if ( !NPC_ParseFloatValue( value, f ) ) continue;
 					if ( f < 0.0f )
 					{
 						gi.Printf( "bad %s in NPC '%s'\n", token, NPCName );
@@ -3106,10 +2798,7 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 
 				// visrange
 				if ( !Q_stricmp( token, "visrange" ) ) {
-					if ( COM_ParseFloat( &p, &f ) ) {
-						SkipRestOfLine( &p );
-						continue;
-					}
+					if ( !NPC_ParseFloatValue( value, f ) ) continue;
 					if ( f < 0.0f )
 					{
 						gi.Printf( "bad %s in NPC '%s'\n", token, NPCName );
@@ -3126,24 +2815,9 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 					continue;
 				}
 
-				// race
-		//		if ( !Q_stricmp( token, "race" ) )
-		//		{
-		//			if ( COM_ParseString( &p, &value ) )
-		//			{
-		//				continue;
-		//			}
-		//			NPC->client->race = TranslateRaceName(value);
-		//			continue;
-		//		}
-
 				// rank
 				if ( !Q_stricmp( token, "rank" ) )
 				{
-					if ( COM_ParseString( &p, &value ) )
-					{
-						continue;
-					}
 					if ( NPC->NPC )
 					{
 						NPC->NPC->rank = TranslateRankName(value);
@@ -3152,13 +2826,9 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 				}
 			}
 
-			// fullName (Outcast NPCs.cfg)
+			// fullName (Outcast NPC templates)
 			if ( !Q_stricmp( token, "fullName" ) )
 			{
-				if ( COM_ParseString( &p, &value ) )
-				{
-					continue;
-				}
 				NPC->fullName = G_NewString( value );
 				continue;
 			}
@@ -3166,11 +2836,7 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 			// health
 			if ( !Q_stricmp( token, "health" ) )
 			{
-				if ( COM_ParseInt( &p, &n ) )
-				{
-					SkipRestOfLine( &p );
-					continue;
-				}
+				if ( !NPC_ParseIntValue( value, n ) ) continue;
 				if ( n < 0 )
 				{
 					gi.Printf( S_COLOR_YELLOW"WARNING: bad %s in NPC '%s'\n", token, NPCName );
@@ -3187,54 +2853,23 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 				continue;
 			}
 
-			// fullName
-			if ( !Q_stricmp( token, "fullName" ) )
-			{
-#ifndef FINAL_BUILD
-				gi.Printf( S_COLOR_YELLOW"WARNING: fullname ignored in NPC '%s'\n", NPCName );
-#endif
-				if ( COM_ParseString( &p, &value ) )
-				{
-					continue;
-				}
-				continue;
-			}
-
-			// playerTeam
+			// playerTeam (FND-100: clamp unknown names to TEAM_FREE with warning)
 			if ( !Q_stricmp( token, "playerTeam" ) )
 			{
-				if ( COM_ParseString( &p, &value ) )
-				{
-					continue;
-				}
-				NPC->client->playerTeam = (team_t)GetIDForString( TeamTable, value );
+				NPC->client->playerTeam = NPC_SanitizeTeam( NPCName, "playerTeam", value );
 				continue;
 			}
 
-			// enemyTeam
+			// enemyTeam (FND-100: clamp unknown names to TEAM_FREE with warning)
 			if ( !Q_stricmp( token, "enemyTeam" ) )
 			{
-				if ( COM_ParseString( &p, &value ) )
-				{
-					continue;
-				}
-				NPC->client->enemyTeam = (team_t)GetIDForString( TeamTable, value );
+				NPC->client->enemyTeam = NPC_SanitizeTeam( NPCName, "enemyTeam", value );
 				continue;
 			}
 
 			// class
 			if ( !Q_stricmp( token, "class" ) )
 			{
-				if ( COM_ParseString( &p, &value ) )
-				{
-					continue;
-				}
-				// A NAME THE TABLE DOES NOT KNOW IS "NO CLASS", SAID ALOUD. GetIDForString
-				// returns -1, and -1 stored in a class_t is not a class_t (UBSan on
-				// valley, FND-08). CLASS_NONE matches nothing an NPC is compared with
-				// - the only test for it is the player's spawn - so for an NPC this is
-				// what -1 did, minus the undefined behaviour. Academy's own data had
-				// three such names; the table knows them now (FND-120).
 				{
 					const int classID = GetIDForString( ClassTable, value );
 					if ( classID < 0 )
@@ -3254,7 +2889,6 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 					if ( !NPC->m_pVehicle )
 					{//you didn't spawn this guy right!
 						Com_Printf ( S_COLOR_RED "ERROR: Tried to spawn a vehicle NPC (%s) without using NPC_Vehicle or 'NPC spawn vehicle <vehiclename>'!!!  Bad, bad, bad!  Shame on you!\n", NPCName );
-						COM_EndParseSession();
 						return qfalse;
 					}
 					md3Model = qfalse;
@@ -3265,10 +2899,7 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 
 			// dismemberment probability for head
 			if ( !Q_stricmp( token, "dismemberProbHead" ) ) {
-				if ( COM_ParseInt( &p, &n ) ) {
-					SkipRestOfLine( &p );
-					continue;
-				}
+				if ( !NPC_ParseIntValue( value, n ) ) continue;
 				if ( n < 0 )
 				{
 					gi.Printf( "bad %s in NPC '%s'\n", token, NPCName );
@@ -3283,10 +2914,7 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 
 			// dismemberment probability for arms
 			if ( !Q_stricmp( token, "dismemberProbArms" ) ) {
-				if ( COM_ParseInt( &p, &n ) ) {
-					SkipRestOfLine( &p );
-					continue;
-				}
+				if ( !NPC_ParseIntValue( value, n ) ) continue;
 				if ( n < 0 )
 				{
 					gi.Printf( "bad %s in NPC '%s'\n", token, NPCName );
@@ -3301,10 +2929,7 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 
 			// dismemberment probability for hands
 			if ( !Q_stricmp( token, "dismemberProbHands" ) ) {
-				if ( COM_ParseInt( &p, &n ) ) {
-					SkipRestOfLine( &p );
-					continue;
-				}
+				if ( !NPC_ParseIntValue( value, n ) ) continue;
 				if ( n < 0 )
 				{
 					gi.Printf( "bad %s in NPC '%s'\n", token, NPCName );
@@ -3319,10 +2944,7 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 
 			// dismemberment probability for waist
 			if ( !Q_stricmp( token, "dismemberProbWaist" ) ) {
-				if ( COM_ParseInt( &p, &n ) ) {
-					SkipRestOfLine( &p );
-					continue;
-				}
+				if ( !NPC_ParseIntValue( value, n ) ) continue;
 				if ( n < 0 )
 				{
 					gi.Printf( "bad %s in NPC '%s'\n", token, NPCName );
@@ -3337,10 +2959,7 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 
 			// dismemberment probability for legs
 			if ( !Q_stricmp( token, "dismemberProbLegs" ) ) {
-				if ( COM_ParseInt( &p, &n ) ) {
-					SkipRestOfLine( &p );
-					continue;
-				}
+				if ( !NPC_ParseIntValue( value, n ) ) continue;
 				if ( n < 0 )
 				{
 					gi.Printf( "bad %s in NPC '%s'\n", token, NPCName );
@@ -3357,10 +2976,7 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 
 			if ( !Q_stricmp( token, "width" ) )
 			{
-				if ( COM_ParseInt( &p, &n ) )
-				{
-					continue;
-				}
+				if ( !NPC_ParseIntValue( value, n ) ) continue;
 
 				NPC->mins[0] = NPC->mins[1] = -n;
 				NPC->maxs[0] = NPC->maxs[1] = n;
@@ -3369,10 +2985,7 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 
 			if ( !Q_stricmp( token, "height" ) )
 			{
-				if ( COM_ParseInt( &p, &n ) )
-				{
-					continue;
-				}
+				if ( !NPC_ParseIntValue( value, n ) ) continue;
 
 				if ( NPC->client->NPC_class == CLASS_VEHICLE
 					&& NPC->m_pVehicle
@@ -3398,10 +3011,7 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 
 			if ( !Q_stricmp( token, "crouchheight" ) )
 			{
-				if ( COM_ParseInt( &p, &n ) )
-				{
-					continue;
-				}
+				if ( !NPC_ParseIntValue( value, n ) ) continue;
 
 				NPC->client->crouchheight = n + DEFAULT_MINS_2;
 				continue;
@@ -3411,21 +3021,13 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 			{
 				if ( !Q_stricmp( token, "movetype" ) )
 				{
-					if ( COM_ParseString( &p, &value ) )
-					{
-						continue;
-					}
-
 					NPC->client->moveType = (movetype_t)MoveTypeNameToEnum(value);
 					continue;
 				}
 
 				// yawSpeed
 				if ( !Q_stricmp( token, "yawSpeed" ) ) {
-					if ( COM_ParseInt( &p, &n ) ) {
-						SkipRestOfLine( &p );
-						continue;
-					}
+					if ( !NPC_ParseIntValue( value, n ) ) continue;
 					if ( n <= 0) {
 						gi.Printf(  "bad %s in NPC '%s'\n", token, NPCName );
 						continue;
@@ -3440,11 +3042,7 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 				// walkSpeed
 				if ( !Q_stricmp( token, "walkSpeed" ) )
 				{
-					if ( COM_ParseInt( &p, &n ) )
-					{
-						SkipRestOfLine( &p );
-						continue;
-					}
+					if ( !NPC_ParseIntValue( value, n ) ) continue;
 					if ( n < 0 )
 					{
 						gi.Printf( S_COLOR_YELLOW"WARNING: bad %s in NPC '%s'\n", token, NPCName );
@@ -3460,11 +3058,7 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 				//runSpeed
 				if ( !Q_stricmp( token, "runSpeed" ) )
 				{
-					if ( COM_ParseInt( &p, &n ) )
-					{
-						SkipRestOfLine( &p );
-						continue;
-					}
+					if ( !NPC_ParseIntValue( value, n ) ) continue;
 					if ( n < 0 )
 					{
 						gi.Printf( S_COLOR_YELLOW"WARNING: bad %s in NPC '%s'\n", token, NPCName );
@@ -3480,11 +3074,7 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 				//acceleration
 				if ( !Q_stricmp( token, "acceleration" ) )
 				{
-					if ( COM_ParseInt( &p, &n ) )
-					{
-						SkipRestOfLine( &p );
-						continue;
-					}
+					if ( !NPC_ParseIntValue( value, n ) ) continue;
 					if ( n < 0 )
 					{
 						gi.Printf( S_COLOR_YELLOW"WARNING: bad %s in NPC '%s'\n", token, NPCName );
@@ -3500,38 +3090,12 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 				//sex
 				if ( !Q_stricmp( token, "sex" ) )
 				{
-					if ( COM_ParseString( &p, &value ) )
+					if ( NPC->NPC )
 					{
-						SkipRestOfLine( &p );
-						continue;
-					}
-					if ( value[0] == 'm' )
-					{//male
-						stats->sex = SEX_MALE;
-					}
-					else if ( value[0] == 'n' )
-					{//neutral
-						stats->sex = SEX_NEUTRAL;
-					}
-					else if ( value[0] == 'a' )
-					{//asexual?
-						stats->sex = SEX_NEUTRAL;
-					}
-					else if ( value[0] == 'f' )
-					{//female
-						stats->sex = SEX_FEMALE;
-					}
-					else if ( value[0] == 's' )
-					{//shemale?
-						stats->sex = SEX_SHEMALE;
-					}
-					else if ( value[0] == 'h' )
-					{//hermaphrodite?
-						stats->sex = SEX_SHEMALE;
-					}
-					else if ( value[0] == 't' )
-					{//transsexual/transvestite?
-						stats->sex = SEX_SHEMALE;
+						if ( value[0] == 'm' ) stats->sex = SEX_MALE;
+						else if ( value[0] == 'n' || value[0] == 'a' ) stats->sex = SEX_NEUTRAL;
+						else if ( value[0] == 'f' ) stats->sex = SEX_FEMALE;
+						else if ( value[0] == 's' || value[0] == 'h' || value[0] == 't' ) stats->sex = SEX_SHEMALE;
 					}
 					continue;
 				}
@@ -3539,11 +3103,7 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 				// default behavior
 				if ( !Q_stricmp( token, "behavior" ) )
 				{
-					if ( COM_ParseInt( &p, &n ) )
-					{
-						SkipRestOfLine( &p );
-						continue;
-					}
+					if ( !NPC_ParseIntValue( value, n ) ) continue;
 					if ( n < BS_DEFAULT || n >= NUM_BSTATES )
 					{
 						gi.Printf( S_COLOR_YELLOW"WARNING: bad %s in NPC '%s'\n", token, NPCName );
@@ -3560,13 +3120,8 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 			// snd
 			if ( !Q_stricmp( token, "snd" ) )
 			{
-				if ( COM_ParseString( &p, &value ) )
-				{
-					continue;
-				}
 				if ( !(NPC->svFlags&SVF_NO_BASIC_SOUNDS) )
 				{
-					//FIXME: store this in some sound field or parse in the soundTable like the animTableAcademy...
 					Q_strncpyz( sound, value, sizeof( sound ) );
 					patch = strstr( sound, "/" );
 					if ( patch )
@@ -3581,13 +3136,8 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 			// sndcombat
 			if ( !Q_stricmp( token, "sndcombat" ) )
 			{
-				if ( COM_ParseString( &p, &value ) )
-				{
-					continue;
-				}
 				if ( !(NPC->svFlags&SVF_NO_COMBAT_SOUNDS) )
 				{
-					//FIXME: store this in some sound field or parse in the soundTable like the animTableAcademy...
 					Q_strncpyz( sound, value, sizeof( sound ) );
 					patch = strstr( sound, "/" );
 					if ( patch )
@@ -3602,13 +3152,8 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 			// sndextra
 			if ( !Q_stricmp( token, "sndextra" ) )
 			{
-				if ( COM_ParseString( &p, &value ) )
-				{
-					continue;
-				}
 				if ( !(NPC->svFlags&SVF_NO_EXTRA_SOUNDS) )
 				{
-					//FIXME: store this in some sound field or parse in the soundTable like the animTableAcademy...
 					Q_strncpyz( sound, value, sizeof( sound ) );
 					patch = strstr( sound, "/" );
 					if ( patch )
@@ -3623,13 +3168,8 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 			// sndjedi
 			if ( !Q_stricmp( token, "sndjedi" ) )
 			{
-				if ( COM_ParseString( &p, &value ) )
-				{
-					continue;
-				}
 				if ( !(NPC->svFlags&SVF_NO_EXTRA_SOUNDS) )
 				{
-					//FIXME: store this in some sound field or parse in the soundTable like the animTableAcademy...
 					Q_strncpyz( sound, value, sizeof( sound ) );
 					patch = strstr( sound, "/" );
 					if ( patch )
@@ -3641,15 +3181,9 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 				continue;
 			}
 
-			//New NPC/jedi stats:
 			//starting weapon
 			if ( !Q_stricmp( token, "weapon" ) )
 			{
-				if ( COM_ParseString( &p, &value ) )
-				{
-					continue;
-				}
-				//FIXME: need to precache the weapon, too?  (in above func)
 				int weap = GetIDForString( WPTable, value );
 				if ( weap >= WP_NONE && weap < WP_NUM_WEAPONS )
 				{
@@ -3669,48 +3203,28 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 				//altFire
 				if ( !Q_stricmp( token, "altFire" ) )
 				{
-					if ( COM_ParseInt( &p, &n ) )
+					if ( !NPC_ParseIntValue( value, n ) ) continue;
+					if ( NPC->NPC && n != 0 )
 					{
-						SkipRestOfLine( &p );
-						continue;
-					}
-					if ( NPC->NPC )
-					{
-						if ( n != 0 )
-						{
-							NPC->NPC->scriptFlags |= SCF_ALT_FIRE;
-						}
+						NPC->NPC->scriptFlags |= SCF_ALT_FIRE;
 					}
 					continue;
 				}
-				//Other unique behaviors/numbers that are currently hardcoded?
 			}
 
 			//force powers
 			int fp = GetIDForString( FPTable, token );
 			if ( fp >= FP_FIRST && fp < NUM_FORCE_POWERS )
 			{
-				if ( COM_ParseInt( &p, &n ) )
-				{
-					SkipRestOfLine( &p );
-					continue;
-				}
-				//FIXME: need to precache the fx, too?  (in above func)
-				//cap
-				if ( n > 5 )
-				{
-					n = 5;
-				}
-				else if ( n < 0 )
-				{
-					n = 0;
-				}
+				if ( !NPC_ParseIntValue( value, n ) ) continue;
+				if ( n > 5 ) n = 5;
+				else if ( n < 0 ) n = 0;
 				if ( n )
-				{//set
+				{
 					NPC->client->ps.forcePowersKnown |= ( 1 << fp );
 				}
 				else
-				{//clear
+				{
 					NPC->client->ps.forcePowersKnown &= ~( 1 << fp );
 				}
 				NPC->client->ps.forcePowerLevel[fp] = n;
@@ -3720,11 +3234,7 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 			//max force power
 			if ( !Q_stricmp( token, "forcePowerMax" ) )
 			{
-				if ( COM_ParseInt( &p, &n ) )
-				{
-					SkipRestOfLine( &p );
-					continue;
-				}
+				if ( !NPC_ParseIntValue( value, n ) ) continue;
 				NPC->client->ps.forcePowerMax = n;
 				continue;
 			}
@@ -3732,11 +3242,7 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 			//force regen rate - default is 100ms
 			if ( !Q_stricmp( token, "forceRegenRate" ) )
 			{
-				if ( COM_ParseInt( &p, &n ) )
-				{
-					SkipRestOfLine( &p );
-					continue;
-				}
+				if ( !NPC_ParseIntValue( value, n ) ) continue;
 				NPC->client->ps.forcePowerRegenRate = DF3_MsToUs( n );
 				continue;
 			}
@@ -3744,26 +3250,16 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 			//force regen amount - default is 1 (points per second)
 			if ( !Q_stricmp( token, "forceRegenAmount" ) )
 			{
-				if ( COM_ParseInt( &p, &n ) )
-				{
-					SkipRestOfLine( &p );
-					continue;
-				}
+				if ( !NPC_ParseIntValue( value, n ) ) continue;
 				NPC->client->ps.forcePowerRegenAmount = n;
 				continue;
 			}
 
-			//have a sabers.cfg and just name your saber in your NPCs.cfg/ICARUS script
 			//saber name
 			if ( !Q_stricmp( token, "saber" ) )
 			{
-				if ( COM_ParseString( &p, &value ) )
-				{
-					continue;
-				}
 				char *saberName = G_NewString( value );
 				WP_SaberParseParms( saberName, &NPC->client->ps.saber[0] );
-				//if it requires a specific style, make sure we know how to use it
 				if ( NPC->client->ps.saber[0].stylesLearned )
 				{
 					NPC->client->ps.saberStylesKnown |= NPC->client->ps.saber[0].stylesLearned;
@@ -3778,13 +3274,8 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 			//second saber name
 			if ( !Q_stricmp( token, "saber2" ) )
 			{
-				if ( COM_ParseString( &p, &value ) )
-				{
-					continue;
-				}
-
 				if ( !(NPC->client->ps.saber[0].saberFlags&SFL_TWO_HANDED) )
-				{//can't use a second saber if first one is a two-handed saber...?
+				{
 					char *saberName = G_NewString( value );
 					WP_SaberParseParms( saberName, &NPC->client->ps.saber[1] );
 					if ( NPC->client->ps.saber[1].stylesLearned )
@@ -3796,7 +3287,7 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 						NPC->client->ps.saberStylesKnown |= NPC->client->ps.saber[1].singleBladeStyle;
 					}
 					if ( (NPC->client->ps.saber[1].saberFlags&SFL_TWO_HANDED) )
-					{//tsk tsk, can't use a twoHanded saber as second saber
+					{
 						WP_RemoveSaber( NPC, 1 );
 					}
 					else
@@ -3810,17 +3301,9 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 			// saberColor
 			if ( !Q_stricmpn( token, "saberColor", 10) )
 			{
-				if ( !NPC->client )
-				{
-					continue;
-				}
-
+				if ( !NPC->client ) continue;
 				if (strlen(token)==10)
 				{
-					if ( COM_ParseString( &p, &value ) )
-					{
-						continue;
-					}
 					saber_colors_t color = TranslateSaberColor( value );
 					for ( n = 0; n < MAX_BLADES; n++ )
 					{
@@ -3835,10 +3318,6 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 						gi.Printf( S_COLOR_YELLOW"WARNING: bad saberColor '%s' in %s\n", token, NPCName );
 						continue;
 					}
-					if ( COM_ParseString( &p, &value ) )
-					{
-						continue;
-					}
 					NPC->client->ps.saber[0].blade[index].color = TranslateSaberColor( value );
 				}
 				else
@@ -3848,20 +3327,11 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 				continue;
 			}
 
-
 			if ( !Q_stricmpn( token, "saber2Color", 11 ) )
 			{
-				if ( !NPC->client )
-				{
-					continue;
-				}
-
+				if ( !NPC->client ) continue;
 				if (strlen(token)==11)
 				{
-					if ( COM_ParseString( &p, &value ) )
-					{
-						continue;
-					}
 					saber_colors_t color = TranslateSaberColor( value );
 					for ( n = 0; n < MAX_BLADES; n++ )
 					{
@@ -3876,10 +3346,6 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 						gi.Printf( S_COLOR_YELLOW"WARNING: bad saber2Color '%s' in %s\n", token, NPCName );
 						continue;
 					}
-					if ( COM_ParseString( &p, &value ) )
-					{
-						continue;
-					}
 					NPC->client->ps.saber[1].blade[n].color = TranslateSaberColor( value );
 				}
 				else
@@ -3889,14 +3355,10 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 				continue;
 			}
 
-
 			//saber length
 			if ( !Q_stricmpn( token, "saberLength", 11) )
 			{
-				if (strlen(token)==11)
-				{
-					n = -1;
-				}
+				if (strlen(token)==11) n = -1;
 				else if (strlen(token)==12)
 				{
 					n = atoi(&token[11])-1;
@@ -3911,26 +3373,16 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 					gi.Printf( S_COLOR_YELLOW"WARNING: bad saberLength '%s' in %s\n", token, NPCName );
 					continue;
 				}
-
-				if ( COM_ParseFloat( &p, &f ) )
-				{
-					SkipRestOfLine( &p );
-					continue;
-				}
-				//cap
-				if ( f < 4.0f )
-				{
-					f = 4.0f;
-				}
-
-				if (n == -1)//do them all
+				if ( !NPC_ParseFloatValue( value, f ) ) continue;
+				if ( f < 4.0f ) f = 4.0f;
+				if (n == -1)
 				{
 					for ( n = 0; n < MAX_BLADES; n++ )
 					{
 						NPC->client->ps.saber[0].blade[n].lengthMax = f;
 					}
 				}
-				else //just one
+				else
 				{
 					NPC->client->ps.saber[0].blade[n].lengthMax = f;
 				}
@@ -3939,10 +3391,7 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 
 			if ( !Q_stricmpn( token, "saber2Length", 12) )
 			{
-				if (strlen(token)==12)
-				{
-					n = -1;
-				}
+				if (strlen(token)==12) n = -1;
 				else if (strlen(token)==13)
 				{
 					n = atoi(&token[12])-1;
@@ -3957,40 +3406,26 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 					gi.Printf( S_COLOR_YELLOW"WARNING: bad saber2Length '%s' in %s\n", token, NPCName );
 					continue;
 				}
-
-				if ( COM_ParseFloat( &p, &f ) )
-				{
-					SkipRestOfLine( &p );
-					continue;
-				}
-				//cap
-				if ( f < 4.0f )
-				{
-					f = 4.0f;
-				}
-
-				if (n == -1)//do them all
+				if ( !NPC_ParseFloatValue( value, f ) ) continue;
+				if ( f < 4.0f ) f = 4.0f;
+				if (n == -1)
 				{
 					for ( n = 0; n < MAX_BLADES; n++ )
 					{
 						NPC->client->ps.saber[1].blade[n].lengthMax = f;
 					}
 				}
-				else //just one
+				else
 				{
 					NPC->client->ps.saber[1].blade[n].lengthMax = f;
 				}
 				continue;
 			}
 
-
 			//saber radius
 			if ( !Q_stricmpn( token, "saberRadius", 11 ) )
 			{
-				if (strlen(token)==11)
-				{
-					n = -1;
-				}
+				if (strlen(token)==11) n = -1;
 				else if (strlen(token)==12)
 				{
 					n = atoi(&token[11])-1;
@@ -4005,20 +3440,10 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 					gi.Printf( S_COLOR_YELLOW"WARNING: bad saberRadius '%s' in %s\n", token, NPCName );
 					continue;
 				}
-
-				if ( COM_ParseFloat( &p, &f ) )
-				{
-					SkipRestOfLine( &p );
-					continue;
-				}
-				//cap
-				if ( f < 0.25f )
-				{
-					f = 0.25f;
-				}
-
+				if ( !NPC_ParseFloatValue( value, f ) ) continue;
+				if ( f < 0.25f ) f = 0.25f;
 				if (n==-1)
-				{//NOTE: this fills in the rest of the blades with the same length by default
+				{
 					for ( n = 0; n < MAX_BLADES; n++ )
 					{
 						NPC->client->ps.saber[0].blade[n].radius = f;
@@ -4031,13 +3456,9 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 				continue;
 			}
 
-
 			if ( !Q_stricmpn( token, "saber2Radius", 12 ) )
 			{
-				if (strlen(token)==12)
-				{
-					n = -1;
-				}
+				if (strlen(token)==12) n = -1;
 				else if (strlen(token)==13)
 				{
 					n = atoi(&token[12])-1;
@@ -4052,20 +3473,10 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 					gi.Printf( S_COLOR_YELLOW"WARNING: bad saber2Radius '%s' in %s\n", token, NPCName );
 					continue;
 				}
-
-				if ( COM_ParseFloat( &p, &f ) )
-				{
-					SkipRestOfLine( &p );
-					continue;
-				}
-				//cap
-				if ( f < 0.25f )
-				{
-					f = 0.25f;
-				}
-
+				if ( !NPC_ParseFloatValue( value, f ) ) continue;
+				if ( f < 0.25f ) f = 0.25f;
 				if (n==-1)
-				{//NOTE: this fills in the rest of the blades with the same length by default
+				{
 					for ( n = 0; n < MAX_BLADES; n++ )
 					{
 						NPC->client->ps.saber[1].blade[n].radius = f;
@@ -4078,33 +3489,18 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 				continue;
 			}
 
-			//ADD:
-			//saber sounds (on, off, loop)
-			//loop sound (like Vader's breathing or droid bleeps, etc.)
-
 			//starting saber style
 			if ( !Q_stricmp( token, "saberStyle" ) )
 			{
-				if ( COM_ParseInt( &p, &n ) )
-				{
-					SkipRestOfLine( &p );
-					continue;
-				}
-				//cap
-				if ( n > SS_STAFF )
-				{
-					n = SS_STAFF;
-				}
-				else if ( n < SS_FAST )
-				{
-					n = SS_FAST;
-				}
+				if ( !NPC_ParseIntValue( value, n ) ) continue;
+				if ( n > SS_STAFF ) n = SS_STAFF;
+				else if ( n < SS_FAST ) n = SS_FAST;
 				if ( n )
-				{//set
+				{
 					NPC->client->ps.saberStylesKnown |= ( 1 << n );
 				}
 				else
-				{//clear
+				{
 					NPC->client->ps.saberStylesKnown &= ~( 1 << n );
 				}
 				NPC->client->ps.saberAnimLevel = n;
@@ -4119,12 +3515,10 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 			{
 				gi.Printf( "WARNING: unknown keyword '%s' while parsing '%s'\n", token, NPCName );
 			}
-			SkipRestOfLine( &p );
 		}
 #ifdef _WIN32
 #pragma endregion
 #endif
-		COM_EndParseSession(  );
 	}
 
 	ci->infoValid = qfalse;
@@ -4208,97 +3602,32 @@ Ghoul2 Insert End
 	return qtrue;
 }
 
-static void NPC_LoadParmsDir( df3ExtData_t *parms, const char *dir )
+void NPC_LoadParms( void )
 {
-	char		npcExtensionListBuf[2048];
-	const int	fileCnt = gi.FS_GetFileList( dir, ".npc", npcExtensionListBuf, sizeof( npcExtensionListBuf ) );
-	char		*holdChar = npcExtensionListBuf;
-	int			npcExtFNLen = 0;
+	s_npcCatalog.Clear();
 
-	for ( int i = 0; i < fileCnt; i++, holdChar += npcExtFNLen + 1 )
-	{
-		char *buffer = NULL;
-		npcExtFNLen = strlen( holdChar );
-		int len = gi.FS_ReadFile( va( "%s/%s", dir, holdChar ), (void **)&buffer );
-		if ( len < 0 )
-		{
-			gi.Printf( "NPC_LoadParms: error reading file %s/%s\n", dir, holdChar );
-			continue;
-		}
-		len = COM_Compress( buffer );
-		if ( len > DF3_ExtDataRoom( parms ) )
-		{
-			gi.FS_FreeFile( buffer );
-			G_Error( "NPC_LoadParms: ran out of space before reading %s/%s\n(you must make the .npc files smaller)", dir, holdChar );
-		}
-		DF3_ExtDataAppend( parms, buffer, len );
-		gi.FS_FreeFile( buffer );
-	}
-}
-
-static void NPC_LoadDfscriptDir( df3ExtData_t *parms, const char *dir )
-{
-	char		listBuf[2048];
-	const int	fileCnt = gi.FS_GetFileList( dir, ".dfscript", listBuf, sizeof( listBuf ) );
-	char		*holdChar = listBuf;
-	int			nameLen = 0;
+	std::vector<char> listBuf( 65536, '\0' );
+	const int fileCnt = gi.FS_GetFileList( "template/npcs", ".dfscript", listBuf.data(), (int)listBuf.size() );
+	const char *holdChar = listBuf.data();
+	int nameLen = 0;
 
 	for ( int i = 0; i < fileCnt; i++, holdChar += nameLen + 1 )
 	{
 		char *buffer = NULL;
-		nameLen = strlen( holdChar );
-		const char *path = va( "%s/%s", dir, holdChar );
+		nameLen = (int)strlen( holdChar );
+		const char *path = va( "template/npcs/%s", holdChar );
 		const int len = gi.FS_ReadFile( path, (void **)&buffer );
 		if ( len < 0 || !buffer )
 		{
 			gi.Printf( "NPC_LoadParms: error reading file %s\n", path );
 			continue;
 		}
-		std::string q3Text;
 		std::string err;
-		const bool ok = DF3_DfscriptToQ3Parms( buffer, (size_t)len, path, "templates", q3Text, err );
+		const bool ok = s_npcCatalog.LoadFromDfscript( buffer, (size_t)len, path, "templates", err );
 		gi.FS_FreeFile( buffer );
 		if ( !ok )
 		{
 			G_Error( "NPC_LoadParms: invalid .dfscript %s: %s", path, err.c_str() );
 		}
-		if ( q3Text.empty() )
-		{
-			continue;
-		}
-		std::string mutableText = q3Text;
-		const int compLen = COM_Compress( mutableText.data() );
-		if ( compLen > DF3_ExtDataRoom( parms ) )
-		{
-			G_Error( "NPC_LoadParms: ran out of space before reading %s", path );
-		}
-		DF3_ExtDataAppend( parms, mutableText.data(), compLen );
 	}
-}
-
-void NPC_LoadParms( void )
-{
-	df3ExtData_t	parms;
-	char			*buffer = NULL;
-
-	// The bound comes off the declaration. See src/core/ext_data.h.
-	DF3_ExtDataInit( &parms, NPCParms, sizeof( NPCParms ) );
-
-	// Optional Outcast single-file roster (ext_data/NPCs.cfg), followed by
-	// ext_data/*.npc, ext_data/npcs/*.npc, and DF3 template/npcs/*.dfscript.
-	int len = gi.FS_ReadFile( "ext_data/NPCs.cfg", (void **)&buffer );
-	if ( len >= 0 )
-	{
-		if ( len > DF3_ExtDataRoom( &parms ) )
-		{
-			gi.FS_FreeFile( buffer );
-			G_Error( "ext_data/NPCs.cfg is too large" );
-		}
-		DF3_ExtDataAppend( &parms, buffer, len );
-		gi.FS_FreeFile( buffer );
-	}
-
-	NPC_LoadParmsDir( &parms, "ext_data" );
-	NPC_LoadParmsDir( &parms, "ext_data/npcs" );
-	NPC_LoadDfscriptDir( &parms, "template/npcs" );
 }

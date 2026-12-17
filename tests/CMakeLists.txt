@@ -234,7 +234,12 @@ df3_add_cxx_test(shader_pak_test ASAN_NOWERROR CXX_STD 20
 )
 
 df3_add_cxx_test(profile_test          OPT  SOURCES profile_test.cpp)
-df3_add_cxx_test(ext_data_test         ASAN CXX_STD 17 SOURCES ext_data_test.cpp)
+df3_add_cxx_test(npc_vehicle_load_test ASAN CXX_STD 20
+	SOURCES
+		npc_vehicle_load_test.cpp
+		"${CMAKE_SOURCE_DIR}/src/core/dfscript.cpp"
+	INCLUDES "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/src/game/common"
+)
 df3_add_cxx_test(wav_parse_test        ASAN CXX_STD 17 SOURCES wav_parse_test.cpp)
 df3_add_cxx_test(snd_dsp_test          ASAN CXX_STD 17 SOURCES snd_dsp_test.cpp)
 df3_add_cxx_test(snd_openal_test       ASAN CXX_STD 20

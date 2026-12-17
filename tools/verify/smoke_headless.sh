@@ -162,22 +162,6 @@ if [ "${DF3_SMOKE_LEVELRESET:-0}" = "1" ]; then
     sed 's/model:[[:space:]]\+atst$/model:       df3/' \
         "$HERE/../../games/shared/template/npcs/atst_drivable.dfscript" \
         > "$RUN_DATA/template/npcs/atst_drivable.dfscript"
-    if [ -f "$RUN_DATA/ext_data/NPCs.cfg" ]; then
-        cat >> "$RUN_DATA/ext_data/NPCs.cfg" <<'VEHEOF'
-
-atst_drivable
-{
-	playerModel	df3
-	class		vehicle
-	weapon		WP_ATST_MAIN
-	playerTeam	TEAM_FREE
-	enemyTeam	TEAM_FREE
-	health		800
-	width		40
-	height		272
-}
-VEHEOF
-    fi
 fi
 
 # The lane that used to reproduce the character-skin handle offset.

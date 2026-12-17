@@ -71,7 +71,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "sim/wp_saber.h"
 #include "cgame/cg_local.h"
 
-extern qboolean G_ParseLiteral( const char **data, const char *string );
 extern saber_colors_t TranslateSaberColor( const char *name );
 extern qboolean PM_SaberInStart( int move );
 extern qboolean PM_SaberInTransition( int move );

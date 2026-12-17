@@ -4361,9 +4361,9 @@ void NPC_Kill_f( void )
 		}
 		else
 		{
-			killTeam = (team_t)GetIDForString( TeamTable, name );
+			const int teamId = GetIDForString( TeamTable, name );
 
-			if ( killTeam == (team_t)-1 )
+			if ( teamId < 0 || teamId >= TEAM_NUM_TEAMS )
 			{
 				gi.Printf( S_COLOR_RED"NPC_Kill Error: team '%s' not recognized\n", name );
 				gi.Printf( S_COLOR_RED"Valid team names are:\n");
@@ -4374,6 +4374,7 @@ void NPC_Kill_f( void )
 				gi.Printf( S_COLOR_RED"nonally - kills all but your teammates\n" );
 				return;
 			}
+			killTeam = (team_t)teamId;
 		}
 	}
 

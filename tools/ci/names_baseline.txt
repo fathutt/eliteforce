@@ -91,7 +91,6 @@ src/render/vulkan/tr_WorldEffects.cpp
 src/render/vulkan/tr_WorldEffects.h
 
 # Fixtures that carry the name of the retail file they stand in for.
-tools/verify/fixtures/game/ext_data/NPCs.cfg
 
 # tools/winsymbol keeps the file name its MIT licence came with.
 tools/winsymbol/LICENSE.txt

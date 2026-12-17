@@ -911,7 +911,16 @@ void finish_spawning_turret( gentity_t *base )
 
 	if ( base->team && base->team[0] )
 	{
-		base->noDamageTeam = (team_t)GetIDForString( TeamTable, base->team );
+		const int teamId = GetIDForString( TeamTable, base->team );
+		if ( teamId < 0 || teamId >= TEAM_NUM_TEAMS )
+		{
+			Com_Printf( S_COLOR_YELLOW "WARNING: turret unknown team \"%s\", using TEAM_FREE\n", base->team );
+			base->noDamageTeam = TEAM_FREE;
+		}
+		else
+		{
+			base->noDamageTeam = (team_t)teamId;
+		}
 		base->team = NULL;
 	}
 
@@ -1859,7 +1868,16 @@ void SP_PAS( gentity_t *base )
 	base->noDamageTeam = TEAM_NEUTRAL;
 	if ( base->team && base->team[0] )
 	{
-		base->noDamageTeam = (team_t)GetIDForString( TeamTable, base->team );
+		const int teamId = GetIDForString( TeamTable, base->team );
+		if ( teamId < 0 || teamId >= TEAM_NUM_TEAMS )
+		{
+			Com_Printf( S_COLOR_YELLOW "WARNING: turret unknown team \"%s\", using TEAM_FREE\n", base->team );
+			base->noDamageTeam = TEAM_FREE;
+		}
+		else
+		{
+			base->noDamageTeam = (team_t)teamId;
+		}
 		base->team = NULL;
 	}
 

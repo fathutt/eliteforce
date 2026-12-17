@@ -79,12 +79,11 @@ stringID_table_t FPTable[] =
 // checked against Outcast's array before it was deleted; the static_assert
 // Outcast carried for that array moves to teams.h, where the enum lives.
 //
-// ONE BEHAVIOUR CHANGE, and it is only reachable through broken data. Outcast's
-// TranslateTeamName returned TEAM_FREE for a name it did not know, and
-// TranslateClassName returned CLASS_NONE - both zero, both meaning "no team" and
-// "no class". GetIDForString returns -1. So a .npc or a map entity naming a team
-// that does not exist used to become "no team" silently and now becomes -1,
-// which matches nothing. Academy has behaved this way for twenty years.
+// GetIDForString returns -1 for an unknown name. Callers MUST NOT store -1
+// directly into a team_t or class_t (doing so triggers UBSan and OOB indexing on
+// jediSpeechDebounceTime[playerTeam], FND-100): NPC_stats, turrets, triggers,
+// breakables, and items explicitly reject or clamp unknown names to TEAM_FREE /
+// CLASS_NONE with a diagnostic.
 
 stringID_table_t TeamTable[] =
 {

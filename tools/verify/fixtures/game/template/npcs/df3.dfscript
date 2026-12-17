@@ -1,0 +1,109 @@
+@version 1
+@kind data
+
+# Smoke fixture NPCs shared by both Jedi Academy and Jedi Outcast (FMT-16).
+templates {
+	DF3 {
+		model: df3
+		reactions: 1
+		aim: 1
+		move: 1
+		aggression: 1
+		evasion: 1
+		intelligence: 1
+		rank: civilian
+		player_team: team_player
+		enemy_team: team_enemy
+		class: class_prisoner
+		yaw_speed: 60
+		walk_speed: 0
+		run_speed: 0
+		health: 100
+	}
+	DF32 {
+		model: df3
+		custom_skin: alt
+		reactions: 1
+		aim: 1
+		move: 1
+		aggression: 1
+		evasion: 1
+		intelligence: 1
+		rank: civilian
+		player_team: team_player
+		enemy_team: team_enemy
+		class: class_prisoner
+		yaw_speed: 60
+		walk_speed: 0
+		run_speed: 0
+		health: 100
+	}
+	DF3STORY {
+		model: df3
+		reactions: 1
+		aim: 1
+		move: 1
+		aggression: 1
+		evasion: 1
+		intelligence: 1
+		rank: civilian
+		player_team: team_player
+		enemy_team: team_enemy
+		class: class_tavion
+		yaw_speed: 60
+		walk_speed: 0
+		run_speed: 0
+		health: 100
+	}
+	ROSHTEST {
+		model: df3
+		reactions: 1
+		aim: 1
+		move: 1
+		aggression: 1
+		evasion: 1
+		intelligence: 1
+		rank: civilian
+		player_team: team_player
+		enemy_team: team_enemy
+		class: class_prisoner
+		yaw_speed: 60
+		walk_speed: 0
+		run_speed: 0
+		health: 100
+	}
+	DF3SCRIPTED {
+		model: df3
+		reactions: 1
+		aim: 1
+		move: 1
+		aggression: 1
+		evasion: 1
+		intelligence: 1
+		rank: civilian
+		player_team: team_player
+		enemy_team: team_enemy
+		class: class_prisoner
+		yaw_speed: 60
+		walk_speed: 0
+		run_speed: 0
+		health: 100
+	}
+	DF3WALK {
+		model: df3
+		reactions: 3
+		aim: 3
+		move: 3
+		aggression: 3
+		evasion: 3
+		intelligence: 3
+		rank: civilian
+		player_team: team_neutral
+		enemy_team: team_neutral
+		class: class_prisoner
+		yaw_speed: 140
+		walk_speed: 55
+		run_speed: 200
+		health: 100
+	}
+}

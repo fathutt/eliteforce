@@ -104,6 +104,24 @@ qboolean Rosh_BeingHealed( gentity_t *self );
 static qboolean enemy_in_striking_range = qfalse;
 static int64_t	jediSpeechDebounceTime[TEAM_NUM_TEAMS];//used to stop several jedi from speaking all at once
 
+// FND-100: Bounds-checked accessors so an invalid team_t never indexes outside jediSpeechDebounceTime[].
+static bool Jedi_SpeechDebounceReady( team_t team )
+{
+	const int idx = static_cast<int>( team );
+	if ( idx < 0 || idx >= TEAM_NUM_TEAMS ) {
+		return false;
+	}
+	return jediSpeechDebounceTime[idx] < level.time;
+}
+
+static void Jedi_SetSpeechDebounce( team_t team, int64_t untilTime )
+{
+	const int idx = static_cast<int>( team );
+	if ( idx >= 0 && idx < TEAM_NUM_TEAMS ) {
+		jediSpeechDebounceTime[idx] = untilTime;
+	}
+}
+
 void AI_ResetJediState( void )
 {
 	enemy_in_striking_range = qfalse;
@@ -760,7 +778,7 @@ static qboolean Jedi_BattleTaunt( void )
 	if ( TIMER_Done( NPC, "chatter" )
 		&& !Q_irand( 0, 3 )
 		&& NPCInfo->blockedSpeechDebounceTime < level.time
-		&& jediSpeechDebounceTime[NPC->client->playerTeam] < level.time )
+		&& Jedi_SpeechDebounceReady( NPC->client->playerTeam ) )
 	{
 		int event = -1;
 		if ( NPC->enemy
@@ -788,7 +806,7 @@ static qboolean Jedi_BattleTaunt( void )
 			if ( event != -1 )
 			{
 				G_AddVoiceEvent( NPC, event, 3000 );
-				jediSpeechDebounceTime[NPC->client->playerTeam] = NPCInfo->blockedSpeechDebounceTime = level.time + DF3_MsToUs( 6000 );
+				NPCInfo->blockedSpeechDebounceTime = level.time + DF3_MsToUs( 6000 ); Jedi_SetSpeechDebounce( NPC->client->playerTeam, NPCInfo->blockedSpeechDebounceTime );
 				if ( (NPCInfo->aiFlags&NPCAI_ROSH) )
 				{
 					TIMER_Set( NPC, "chatter", DF3_MsToUs( Q_irand( 8000, 20000 ) ) );
@@ -1703,13 +1721,13 @@ static void Jedi_CombatDistance( int enemy_dist )
 		}
 		if ( enemy_dist > 384 )
 		{//FIXME: check for enemy facing away and/or moving away
-			if ( !Q_irand( 0, 10 ) && NPCInfo->blockedSpeechDebounceTime < level.time && jediSpeechDebounceTime[NPC->client->playerTeam] < level.time )
+			if ( !Q_irand( 0, 10 ) && NPCInfo->blockedSpeechDebounceTime < level.time && Jedi_SpeechDebounceReady( NPC->client->playerTeam ) )
 			{
 				if ( NPC_ClearLOS( NPC->enemy ) )
 				{
 					G_AddVoiceEvent( NPC, Q_irand( EV_JCHASE1, EV_JCHASE3 ), 3000 );
 				}
-				jediSpeechDebounceTime[NPC->client->playerTeam] = NPCInfo->blockedSpeechDebounceTime = level.time + DF3_MsToUs( 3000 );
+				NPCInfo->blockedSpeechDebounceTime = level.time + DF3_MsToUs( 3000 ); Jedi_SetSpeechDebounce( NPC->client->playerTeam, NPCInfo->blockedSpeechDebounceTime );
 			}
 		}
 		//Unless we're totally hiding, go after him
@@ -1770,10 +1788,10 @@ static void Jedi_CombatDistance( int enemy_dist )
 			&& InFOV( NPC->enemy->currentOrigin, NPC->currentOrigin, NPC->client->ps.viewangles, 20, 30 ) )
 		{//They're throwing their saber, grip them!
 			//taunt
-			if ( TIMER_Done( NPC, "chatter" ) && jediSpeechDebounceTime[NPC->client->playerTeam] < level.time && NPCInfo->blockedSpeechDebounceTime < level.time )
+			if ( TIMER_Done( NPC, "chatter" ) && Jedi_SpeechDebounceReady( NPC->client->playerTeam ) && NPCInfo->blockedSpeechDebounceTime < level.time )
 			{
 				G_AddVoiceEvent( NPC, Q_irand( EV_TAUNT1, EV_TAUNT3 ), 3000 );
-				jediSpeechDebounceTime[NPC->client->playerTeam] = NPCInfo->blockedSpeechDebounceTime = level.time + DF3_MsToUs( 3000 );
+				NPCInfo->blockedSpeechDebounceTime = level.time + DF3_MsToUs( 3000 ); Jedi_SetSpeechDebounce( NPC->client->playerTeam, NPCInfo->blockedSpeechDebounceTime );
 				if ( (NPCInfo->aiFlags&NPCAI_ROSH) )
 				{
 					TIMER_Set( NPC, "chatter", DF3_MsToUs( 6000 ) );
@@ -1901,10 +1919,10 @@ static void Jedi_CombatDistance( int enemy_dist )
 							&& NPC->enemy && InFOV( NPC->enemy->currentOrigin, NPC->currentOrigin, NPC->client->ps.viewangles, 20, 30 ) )
 						{
 							//taunt
-							if ( TIMER_Done( NPC, "chatter" ) && jediSpeechDebounceTime[NPC->client->playerTeam] < level.time && NPCInfo->blockedSpeechDebounceTime < level.time )
+							if ( TIMER_Done( NPC, "chatter" ) && Jedi_SpeechDebounceReady( NPC->client->playerTeam ) && NPCInfo->blockedSpeechDebounceTime < level.time )
 							{
 								G_AddVoiceEvent( NPC, Q_irand( EV_TAUNT1, EV_TAUNT3 ), 3000 );
-								jediSpeechDebounceTime[NPC->client->playerTeam] = NPCInfo->blockedSpeechDebounceTime = level.time + DF3_MsToUs( 3000 );
+								NPCInfo->blockedSpeechDebounceTime = level.time + DF3_MsToUs( 3000 ); Jedi_SetSpeechDebounce( NPC->client->playerTeam, NPCInfo->blockedSpeechDebounceTime );
 								if ( (NPCInfo->aiFlags&NPCAI_ROSH) )
 								{
 									TIMER_Set( NPC, "chatter", DF3_MsToUs( 6000 ) );
@@ -5112,11 +5130,11 @@ static void Jedi_CombatTimersUpdate( int enemy_dist )
 				}
 				if ( !Q_irand( 0, 3 )
 					&& NPCInfo->blockedSpeechDebounceTime < level.time
-					&& jediSpeechDebounceTime[NPC->client->playerTeam] < level.time
+					&& Jedi_SpeechDebounceReady( NPC->client->playerTeam )
 					&& NPC->painDebounceTime < level.time - DF3_MsToUs( 1000 ) )
 				{
 					G_AddVoiceEvent( NPC, Q_irand( EV_GLOAT1, EV_GLOAT3 ), 3000 );
-					jediSpeechDebounceTime[NPC->client->playerTeam] = NPCInfo->blockedSpeechDebounceTime = level.time + DF3_MsToUs( 3000 );
+					NPCInfo->blockedSpeechDebounceTime = level.time + DF3_MsToUs( 3000 ); Jedi_SetSpeechDebounce( NPC->client->playerTeam, NPCInfo->blockedSpeechDebounceTime );
 				}
 			}
 			if ( !Q_irand( 0, 2 ) )
@@ -5888,10 +5906,10 @@ static void Jedi_Combat( void )
 				}
 				if ( Jedi_Hunt() && !(NPCInfo->aiFlags&NPCAI_BLOCKED) )//FIXME: have to do this because they can ping-pong forever
 				{//can macro-navigate to him
-					if ( enemy_dist < 384 && !Q_irand( 0, 10 ) && NPCInfo->blockedSpeechDebounceTime < level.time && jediSpeechDebounceTime[NPC->client->playerTeam] < level.time && !NPC_ClearLOS( NPC->enemy ) )
+					if ( enemy_dist < 384 && !Q_irand( 0, 10 ) && NPCInfo->blockedSpeechDebounceTime < level.time && Jedi_SpeechDebounceReady( NPC->client->playerTeam ) && !NPC_ClearLOS( NPC->enemy ) )
 					{
 						G_AddVoiceEvent( NPC, Q_irand( EV_JLOST1, EV_JLOST3 ), 3000 );
-						jediSpeechDebounceTime[NPC->client->playerTeam] = NPCInfo->blockedSpeechDebounceTime = level.time + DF3_MsToUs( 3000 );
+						NPCInfo->blockedSpeechDebounceTime = level.time + DF3_MsToUs( 3000 ); Jedi_SetSpeechDebounce( NPC->client->playerTeam, NPCInfo->blockedSpeechDebounceTime );
 					}
 					if (NPC->client && NPC->client->NPC_class==CLASS_BOBAFETT)
 					{
@@ -6317,7 +6335,7 @@ static void Jedi_Patrol( void )
 					{
 						//if the enemy is close enough, or threw his saber, take him as the enemy
 						//FIXME: what if he throws a thermal detonator?
-						//FIXME: use jediSpeechDebounceTime[NPC->client->playerTeam] < level.time ) check for anger sound
+						//FIXME: use Jedi_SpeechDebounceReady( NPC->client->playerTeam ) ) check for anger sound
 						if ( enemy_dist < (220*220) || ( NPCInfo->investigateCount>= 3 && NPC->client->ps.SaberActive() ) )
 						{
 							G_SetEnemy( NPC, enemy );
@@ -6761,7 +6779,7 @@ static void Jedi_Attack( void )
 				{
 					NPCInfo->walkDebounceTime = DF3_MsToUs( -2 );
 					G_AddVoiceEvent( NPC, Q_irand( EV_VICTORY1, EV_VICTORY3 ), 3000 );
-					jediSpeechDebounceTime[NPC->client->playerTeam] = level.time + DF3_MsToUs( 3000 );
+					Jedi_SetSpeechDebounce( NPC->client->playerTeam, level.time + DF3_MsToUs( 3000 ) );
 					NPCInfo->desiredPitch = 0;
 					NPCInfo->goalEntity = NULL;
 				}
@@ -6786,7 +6804,7 @@ static void Jedi_Attack( void )
 					if ( !NPC->client->ps.SaberActive() && !NPC->client->ps.saberInFlight )
 					{//turned off saber (in hand), gloat
 						G_AddVoiceEvent( NPC, Q_irand( EV_VICTORY1, EV_VICTORY3 ), 3000 );
-						jediSpeechDebounceTime[NPC->client->playerTeam] = level.time + DF3_MsToUs( 3000 );
+						Jedi_SetSpeechDebounce( NPC->client->playerTeam, level.time + DF3_MsToUs( 3000 ) );
 						NPCInfo->desiredPitch = 0;
 						NPCInfo->goalEntity = NULL;
 					}

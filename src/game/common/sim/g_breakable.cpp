@@ -424,11 +424,12 @@ void SP_func_breakable( gentity_t *self )
 
 	if ( self->team && self->team[0] )
 	{
-		self->noDamageTeam = (team_t)GetIDForString( TeamTable, self->team );
-		if(self->noDamageTeam == TEAM_FREE)
+		const int teamId = GetIDForString( TeamTable, self->team );
+		if ( teamId < 0 || teamId >= TEAM_NUM_TEAMS || teamId == TEAM_FREE )
 		{
 			G_Error("team name %s not recognized\n", self->team);
 		}
+		self->noDamageTeam = (team_t)teamId;
 	}
 	self->team = NULL;
 	if (!self->model) {
@@ -1284,11 +1285,12 @@ void SP_misc_model_breakable( gentity_t *ent )
 
 	if ( ent->team && ent->team[0] )
 	{
-		ent->noDamageTeam = (team_t)GetIDForString( TeamTable, ent->team );
-		if ( ent->noDamageTeam == TEAM_FREE )
+		const int teamId = GetIDForString( TeamTable, ent->team );
+		if ( teamId < 0 || teamId >= TEAM_NUM_TEAMS || teamId == TEAM_FREE )
 		{
 			G_Error("team name %s not recognized\n", ent->team);
 		}
+		ent->noDamageTeam = (team_t)teamId;
 	}
 
 	ent->team = NULL;

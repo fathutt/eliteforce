@@ -1395,11 +1395,12 @@ void G_SpawnItem (gentity_t *ent, gitem_t *item) {
 
 	if ( ent->team && ent->team[0] )
 	{
-		ent->noDamageTeam = (team_t)GetIDForString( TeamTable, ent->team );
-		if ( ent->noDamageTeam == TEAM_FREE )
+		const int teamId = GetIDForString( TeamTable, ent->team );
+		if ( teamId < 0 || teamId >= TEAM_NUM_TEAMS || teamId == TEAM_FREE )
 		{
 			G_Error("team name %s not recognized\n", ent->team);
 		}
+		ent->noDamageTeam = (team_t)teamId;
 	}
 
 	if ( ent->item

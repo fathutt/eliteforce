@@ -468,7 +468,16 @@ void SP_trigger_multiple( gentity_t *ent )
 
 	if ( ent->team && ent->team[0] )
 	{
-		ent->noDamageTeam = (team_t)GetIDForString( TeamTable, ent->team );
+		const int teamId = GetIDForString( TeamTable, ent->team );
+		if ( teamId < 0 || teamId >= TEAM_NUM_TEAMS )
+		{
+			Com_Printf( S_COLOR_YELLOW "WARNING: trigger unknown team \"%s\", using TEAM_FREE\n", ent->team );
+			ent->noDamageTeam = TEAM_FREE;
+		}
+		else
+		{
+			ent->noDamageTeam = (team_t)teamId;
+		}
 		ent->team = NULL;
 	}
 
@@ -518,7 +527,16 @@ void SP_trigger_once( gentity_t *ent )
 
 	if ( ent->team && ent->team[0] )
 	{
-		ent->noDamageTeam = (team_t)GetIDForString( TeamTable, ent->team );
+		const int teamId = GetIDForString( TeamTable, ent->team );
+		if ( teamId < 0 || teamId >= TEAM_NUM_TEAMS )
+		{
+			Com_Printf( S_COLOR_YELLOW "WARNING: trigger unknown team \"%s\", using TEAM_FREE\n", ent->team );
+			ent->noDamageTeam = TEAM_FREE;
+		}
+		else
+		{
+			ent->noDamageTeam = (team_t)teamId;
+		}
 		ent->team = NULL;
 	}
 

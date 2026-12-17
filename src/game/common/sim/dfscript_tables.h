@@ -16,7 +16,10 @@ Free Software Foundation -- version 2 only, not "or any later version".
 
 #include "core/dfscript.h"
 
+#include <cctype>
+#include <cstring>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace df3::tables {
@@ -355,6 +358,183 @@ inline bool ParseWeaponsDfscript( const char* text, size_t len, const std::strin
 		}
 	}
 	return true;
+}
+
+// FMT-16: Direct .dfscript catalog for NPC templates (`templates`), vehicles
+// (`vehicles`), and vehicle weapons (`vehicle_weapons`). Replaces the fixed-size
+// Q3 text buffers (NPCParms / VehicleParms / VehWeaponParms) and the
+// dfscript_parms.cpp transpiler.
+
+struct TemplateProp {
+	std::string key;
+	std::string value;
+};
+
+struct TemplateEntry {
+	std::string name;
+	std::vector<TemplateProp> props;
+};
+
+inline std::string LowerAsciiKey( const std::string& s )
+{
+	std::string out;
+	out.reserve( s.size() );
+	for ( char c : s ) {
+		out.push_back( static_cast<char>( std::tolower( static_cast<unsigned char>( c ) ) ) );
+	}
+	return out;
+}
+
+inline std::string NormalizeTemplateKey( const std::string& rawKey, const char* sectionName )
+{
+	const std::string key = LowerAsciiKey( rawKey );
+	if ( std::strcmp( sectionName, "templates" ) == 0 ) {
+		if ( key == "model" ) return "playermodel";
+		if ( key == "skin" ) return "customskin";
+		if ( key == "sound_set" ) return "snd";
+		if ( key.rfind( "fp_", 0 ) == 0 ) {
+			return key; // Keep underscores for FPTable (FP_PUSH, FP_PULL, ...)
+		}
+	} else if ( std::strcmp( sectionName, "vehicles" ) == 0 ) {
+		if ( key == "weapon_1" ) return "weap1";
+		if ( key == "weapon_2" ) return "weap2";
+		if ( key == "deceleration" ) return "decelidle";
+		if ( key == "health" ) return "armor";
+	} else if ( std::strcmp( sectionName, "vehicle_weapons" ) == 0 ) {
+		if ( key == "is_projectile" ) return "projectile";
+	}
+
+	std::string out;
+	out.reserve( key.size() );
+	for ( char c : key ) {
+		if ( c != '_' ) {
+			out.push_back( c );
+		}
+	}
+	return out;
+}
+
+inline std::string FormatTemplateValue( const dfscript::Node& kv, const std::string& normKey )
+{
+	if ( kv.items.empty() ) {
+		return {};
+	}
+	if ( kv.items[0].bVector ) {
+		std::string out;
+		for ( size_t i = 0; i < kv.items[0].vec.size(); ++i ) {
+			if ( i > 0 ) out.push_back( ' ' );
+			out += kv.items[0].vec[i];
+		}
+		return out;
+	}
+	if ( kv.items.size() > 1 ) {
+		const char* sep = ( normKey == "fullname" ) ? ", " : " ";
+		std::string out;
+		for ( size_t i = 0; i < kv.items.size(); ++i ) {
+			if ( i > 0 ) out += sep;
+			out += kv.items[i].text;
+		}
+		return out;
+	}
+	const std::string& raw = kv.items[0].text;
+	if ( raw == "yes" || raw == "true" ) {
+		return "1";
+	}
+	if ( raw == "no" || raw == "false" ) {
+		return "0";
+	}
+	return raw;
+}
+
+class TemplateCatalog {
+public:
+	void Clear()
+	{
+		m_entries.clear();
+		m_index.clear();
+	}
+
+	bool LoadFromDfscript( const char* text, size_t len, const std::string& sourceName,
+	                       const char* sectionName, std::string& err )
+	{
+		err.clear();
+		dfscript::File file;
+		if ( !dfscript::Parse( text, len, sourceName, file, err ) ) {
+			return false;
+		}
+		if ( file.kind != dfscript::Kind::Data ) {
+			err = sourceName + ": expected `@kind data`";
+			return false;
+		}
+
+		dfscript::Node* pSec = nullptr;
+		for ( dfscript::Node& sec : file.sections ) {
+			if ( sec.name == sectionName ) {
+				pSec = &sec;
+				break;
+			}
+		}
+		if ( !pSec ) {
+			return true;
+		}
+
+		if ( !dfscript::ResolveExtends( pSec->kids, err ) ) {
+			return false;
+		}
+
+		for ( const dfscript::Node& obj : pSec->kids ) {
+			if ( !obj.bBlock || obj.name.empty() || obj.IsBase() ) {
+				continue;
+			}
+			const std::string keyName = LowerAsciiKey( obj.name );
+			if ( m_index.find( keyName ) != m_index.end() ) {
+				continue; // First definition wins, matching legacy scan order.
+			}
+			TemplateEntry entry;
+			entry.name = obj.name;
+			for ( const dfscript::Node& kv : obj.kids ) {
+				if ( kv.bBlock || kv.name.empty() || kv.items.empty() ) {
+					continue;
+				}
+				std::string normKey = NormalizeTemplateKey( kv.name, sectionName );
+				std::string val = FormatTemplateValue( kv, normKey );
+				entry.props.push_back( TemplateProp{ std::move( normKey ), std::move( val ) } );
+			}
+			m_index.emplace( keyName, m_entries.size() );
+			m_entries.push_back( std::move( entry ) );
+		}
+		return true;
+	}
+
+	const TemplateEntry* Find( const char* name ) const
+	{
+		if ( !name || !name[0] ) {
+			return nullptr;
+		}
+		const auto it = m_index.find( LowerAsciiKey( name ) );
+		if ( it == m_index.end() ) {
+			return nullptr;
+		}
+		return &m_entries[it->second];
+	}
+
+	size_t Size() const { return m_entries.size(); }
+
+private:
+	std::vector<TemplateEntry> m_entries;
+	std::unordered_map<std::string, size_t> m_index;
+};
+
+// FND-100: Safe team ID clamping -- never propagate GetIDForString's -1 into
+// a team_t enum or array subscript like jediSpeechDebounceTime[team].
+inline bool IsValidTeamId( int teamId, int numTeams )
+{
+	return teamId >= 0 && teamId < numTeams;
+}
+
+inline int SanitizeTeamId( int teamId, int numTeams, int fallbackTeam = 0 )
+{
+	return IsValidTeamId( teamId, numTeams ) ? teamId : fallbackTeam;
 }
 
 } // namespace df3::tables

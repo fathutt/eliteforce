@@ -63,8 +63,6 @@
 1716 packaging/windows/openjk.natvis
 39880 tools/migrate/mp_only.inc
 25 tools/verify/fixtures/game/default.cfg
-5381 tools/verify/fixtures/game/ext_data/NPCs.cfg
-5395 tools/verify/fixtures/game/ext_data/npcs/df3.npc
 9180 tools/verify/fixtures/game/fonts/franklin_regular.dffont
 284190 tools/verify/fixtures/game/fonts/franklin_regular.png
 151 tools/verify/fixtures/game/level/df3_smoke.dfw
