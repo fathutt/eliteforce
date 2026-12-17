@@ -108,10 +108,10 @@ static void Player_RestoreFromPrevLevel( gentity_t *ent, SavedGameJustLoaded_e e
 			long long forcePowerRegenRateLL = 0;
 			long long saberLockTimeLL = 0;
 
-			static_assert( sizeof( saber0Name ) == 64, "the %63s below is this buffer's size minus one" );
-			static_assert( sizeof( saber1Name ) == 64, "the %63s below is this buffer's size minus one" );
+			static_assert( sizeof( saber0Name ) == 256, "the %255s below is this buffer's size minus one" );
+			static_assert( sizeof( saber1Name ) == 256, "the %255s below is this buffer's size minus one" );
 
-			sscanf( s, "%i %i %i %i %i %i %i %f %f %f %i %i %i %lld %i %63s %i %i %i %i %i %i %i %i %u %u %u %u %u %u %u %u %63s %i %i %i %i %i %i %i %i %u %u %u %u %u %u %u %u %i %i %i %lld",
+			sscanf( s, "%i %i %i %i %i %i %i %f %f %f %i %i %i %lld %i %255s %i %i %i %i %i %i %i %i %u %u %u %u %u %u %u %u %255s %i %i %i %i %i %i %i %i %u %u %u %u %u %u %u %u %i %i %i %lld",
 				&client->ps.stats[STAT_HEALTH],
 				&client->ps.stats[STAT_ARMOR],
 				&client->ps.stats[STAT_WEAPONS],

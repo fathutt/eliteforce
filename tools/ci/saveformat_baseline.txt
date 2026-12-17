@@ -4,15 +4,16 @@
 # the recipe that computes the digest changed and --algorithm-change
 # says so. See ALGORITHM in that file.
 #
-version 38
-digest 721c1f444071be7e444df719f6e8231e26d15193fd1c80b8f5c9f24a62d64aad
-algorithm per-game-v5
+version 39
+digest 3a124fd0cf1995378852e200f0b2e830cb4e6da639c62a664f72204615877842
+algorithm per-game-v6
 #
 # Per file, so that a failure can say WHAT moved.
 file src/core/cm_load.cpp fbfb67c566f438b7b54c1b6629c38d7c9c4054e157c5cf4c27b13c49b47ed3b8
 file src/core/dfo_g2_types.h 9f16d8e8763dabe81362a738d90609eb0ba4c7860262305e0cb56128372cdbe6
 file src/core/i_saved_game.h 087057c8848919937a9666b0316497f697c01f030c8abccf1236056eb77fe0f2
-file src/core/q_shared.h 427791cc264b21960b7fb482ea51e8031d4ca0390c01097a23aeecc5fa02846f
+file src/core/q_shared.h 155ac0d5072c6e01f5b72a598e1fe0c2bd21446318be234fa3f586168aabb09f
+file src/core/qfiles.h 0e43576ae057c29f53b82c94fed7c03f74b7bfbadf82e102a98afcf613911eb3
 file src/core/saved_game.cpp ceb169585a2a981eb45aa40d0e190c5de21e05408ab460a92d4b5d4115e4b036
 file src/core/saved_game.h 087057c8848919937a9666b0316497f697c01f030c8abccf1236056eb77fe0f2
 file src/core/saved_game_class_archivers.h 16a4ccaa9d350316768b531c82a261245b10622debefe50ac536bb6ff52d281c
@@ -33,7 +34,7 @@ file src/game/common/sim/g_local.h 1cc41f9b48b7394ec749b64fd02c81a3b633ff2f20217
 file src/game/common/sim/g_main.cpp 504711098431f885d8f40cc85fb565658765395fbf3d80ab9fce18fae72de90b
 file src/game/common/sim/g_objectives.cpp 555123114ab222ffd5ea940dd0416d1b149eabfa025e5c8d3a042d242b470f74
 file src/game/common/sim/g_savegame.cpp 3507028117ddcca2cc1b861b5fecc4490fef8558a455352719cb1feaadfb2c39
-file src/game/common/sim/g_shared.h b69ef503640352862b0c8227326cca018f3174db2bf0fd371f506404a6aabe4b
+file src/game/common/sim/g_shared.h 4ba751691bfff960f519178703af5032de9e963f842d7fbe3d00cb9cfaa6a336
 file src/game/common/sim/g_vehicles.h d20ea2a334e1a4d7c6e3988ff27a00297e15bba0a4c8ce5ce6919d8c90b41ba0
 file src/server/sv_game.cpp d78f11ba00641ac1a65220f51b66079d7db3f58e6c7162094817ef21a24380eb
 file src/server/sv_savegame.cpp f42710a438aca181c886928d55f0143fda3291a3ee98bfc8fb14fbb7e1550327

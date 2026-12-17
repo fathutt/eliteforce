@@ -800,6 +800,11 @@ qboolean CM_ResolveDfwPath( const char *mapName, char *outPath, int outSize )
 	}
 	if ( s.empty() )
 		return qfalse;
+	if ( static_cast<int>( 6 + s.size() + 4 ) >= outSize )
+	{
+		Com_Printf( S_COLOR_YELLOW "WARNING: CM_ResolveDfwPath: map name '%s' exceeds MAX_QPATH (%d)\n", s.c_str(), outSize );
+		return qfalse;
+	}
 
 	Com_sprintf( outPath, outSize, "level/%s.dfw", s.c_str() );
 	return qtrue;

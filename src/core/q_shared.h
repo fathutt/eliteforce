@@ -262,7 +262,7 @@ typedef int32_t qhandle_t, thandle_t, fxHandle_t, sfxHandle_t, fileHandle_t, cli
 #define	BIG_INFO_KEY		  8192
 #define	BIG_INFO_VALUE		8192
 
-#define	MAX_QPATH			64		// max length of a quake game pathname
+#define	MAX_QPATH			256		// max length of a game pathname (FMT-20: raised from 64)
 #ifdef PATH_MAX
 #define MAX_OSPATH			PATH_MAX
 #else

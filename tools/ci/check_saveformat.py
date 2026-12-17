@@ -137,7 +137,19 @@ BASELINE = os.path.join(ROOT, "tools", "ci", "saveformat_baseline.txt")
 # Which recipe computed the digest in the baseline. It is written into the file
 # so that changing the recipe is a visible, deliberate act rather than a silent
 # one - see --algorithm-change in main().
-ALGORITHM = "per-game-v5"
+ALGORITHM = "per-game-v6"
+
+# Macros whose integer value sets the byte size of fixed char[] arrays written
+# directly by sg_export / sg_import (e.g. char g2MarksShader[MAX_QPATH]).
+# Hashing the macro definitions catches width bumps such as FMT-20 MAX_QPATH 64->256.
+ARCHIVED_MACROS = (
+    "MAX_QPATH",
+    "MAX_PARM_STRING_LENGTH",
+)
+ARCHIVED_MACRO_RE = re.compile(
+    r"^\s*#\s*define\s+(" + "|".join(ARCHIVED_MACROS) + r")\s+([^\s]+)",
+    re.MULTILINE,
+)
 
 # AN ENUM WHOSE VALUE IS WRITTEN BY AN sg_export. Renumbering one of these
 # changes what every existing save MEANS without touching a single archiver -
@@ -487,6 +499,11 @@ def collect():
                 # ARCHIVED_ENUMS: an archiver can stay byte-identical while
                 # what it writes starts meaning something else.
                 parts += archived_enums_in(text)
+
+                # ...and the values of archived array-size macros (MAX_QPATH,
+                # MAX_PARM_STRING_LENGTH) whose width changes fixed char[] fields.
+                for m in ARCHIVED_MACRO_RE.finditer(text):
+                    parts.append("macro %s %s" % (m.group(1), m.group(2)))
 
                 # ...and the DECLARATION of every field those archivers name.
                 # A field going from int to short, or from a scalar to an

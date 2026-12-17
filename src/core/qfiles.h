@@ -34,8 +34,10 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #define	SHADER_MAX_INDEXES	(6*SHADER_MAX_VERTEXES)
 
 
-// the maximum size of game reletive pathnames
-#define	MAX_QPATH		64
+// MAX_QPATH is defined canonically in q_shared.h (256, FMT-20).
+#ifndef MAX_QPATH
+#define	MAX_QPATH		256
+#endif
 
 /*
 ========================================================================

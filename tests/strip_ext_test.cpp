@@ -35,7 +35,7 @@ mbox. See claude-docs/LOST-PATCHES-31-08.md.
 
 #include "../src/core/strip_ext.h"
 
-#define MAX_QPATH 64
+#define MAX_QPATH 256
 
 static int checks = 0;
 static int failures = 0;
@@ -96,13 +96,13 @@ int main( void )
 		CHECK( Strip( "a", &out ) == 1, "\"a\" was refused" );
 		CHECK( out == "a", "\"a\" came back as %s", out.c_str() );
 
-		std::string	longName( 199, 'm' );
-		longName += ".md3";
-		CHECK( ShippedChopIndex( longName.c_str() ) == 199,
-			"the long name does not index 199, which is 135 past a 64-byte buffer" );
-		CHECK( ShippedChopIndex( longName.c_str() ) - MAX_QPATH == 135,
-			"the long name is not 135 past the end" );
-		CHECK( Strip( longName.c_str(), &out ) == 0, "a 203-character name was accepted" );
+		std::string	longName( 299, 'm' );
+		longName += ".dfo";
+		CHECK( ShippedChopIndex( longName.c_str() ) == 299,
+			"the long name does not index 299, which is 43 past a 256-byte buffer" );
+		CHECK( ShippedChopIndex( longName.c_str() ) - MAX_QPATH == 43,
+			"the long name is not 43 past the end" );
+		CHECK( Strip( longName.c_str(), &out ) == 0, "a 303-character name was accepted" );
 		CHECK( out == "", "the long name left %s behind", out.c_str() );
 	}
 
@@ -171,6 +171,14 @@ int main( void )
 		printf( "  lengths: %i accepted, %i refused\n", accepted, refused );
 		CHECK( accepted > 0 && refused > 0, "the length sweep went only one way" );
 		CHECK( accepted == MAX_QPATH - 1, "%i lengths fit a %i-byte buffer", accepted, MAX_QPATH );
+
+		/* FMT-20: realistic >80-char asset path survives MAX_QPATH=256 intact */
+		std::string longOut;
+		const char *longPath = "model/coruscant/senate_office/balcony/architecture/marble_pillar_ornate_highres_01.dfo";
+		CHECK( strlen( longPath ) > 80, "test path exceeds old 64-byte MAX_QPATH" );
+		CHECK( Strip( longPath, &longOut ) == 1, "long asset path accepted with MAX_QPATH=256" );
+		CHECK( longOut == "model/coruscant/senate_office/balcony/architecture/marble_pillar_ornate_highres_01",
+			"long asset path stripped cleanly without truncation" );
 	}
 
 	/* ---- a buffer with no room at all, and a name that is not there ---- */
