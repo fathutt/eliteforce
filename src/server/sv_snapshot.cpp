@@ -26,202 +26,17 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "../client/vmachine.h"
 #include "server.h"
 #include "sv_snapshot_warn.h"
+#include "core/local_link.h"
 
-/*
-=============================================================================
-
-Delta encode a client frame onto the network channel
-
-A normal server packet will look like:
-
-4	sequence number (high bit set if an oversize fragment)
-<optional reliable commands>
-1	svc_snapshot
-4	last client reliable command
-4	serverTime
-1	lastframe for delta compression
-1	snapFlags
-1	areaBytes
-<areabytes>
-<playerstate>
-<packetentities>
-
-=============================================================================
-*/
-
-/*
-=============
-SV_EmitPacketEntities
-
-Writes a delta update of an entityState_t list to the message.
-=============
-*/
-static void SV_EmitPacketEntities( clientSnapshot_t *from, clientSnapshot_t *to, msg_t *msg, int *outUnwritten ) {
-	entityState_t	*oldent, *newent;
-	int		oldindex, newindex;
-	int		oldnum, newnum;
-	int		from_num_entities;
-	int		unwritten = 0;
-
-	// generate the delta update
-	if ( !from ) {
-		from_num_entities = 0;
-	} else {
-		from_num_entities = from->num_entities;
+static void SV_UpdateServerCommandsToClient( client_t *client ) {
+	for ( int i = client->reliableAcknowledge + 1 ; i <= client->reliableSequence ; i++ ) {
+		df3SvToClMsg_t msg;
+		msg.kind = df3SvToClKind::ServerCommand;
+		msg.serverCommand.seq = i;
+		msg.serverCommand.text = client->reliableCommands[ i & (MAX_RELIABLE_COMMANDS-1) ];
+		LocalLink_SendToClient( std::move( msg ) );
 	}
-
-	newent = NULL;
-	oldent = NULL;
-	newindex = 0;
-	oldindex = 0;
-	const int num2Send = to->num_entities >= svs.numSnapshotEntities ? svs.numSnapshotEntities : to->num_entities;
-
-	while ( newindex < num2Send || oldindex < from_num_entities ) {
-		const qboolean wasOverflowed = msg->overflowed;
-		if ( newindex >= num2Send ) {
-			newnum = 9999;
-		} else {
-			newent = &svs.snapshotEntities[(to->first_entity+newindex) % svs.numSnapshotEntities];
-			newnum = newent->number;
-		}
-
-		if ( oldindex >= from_num_entities ) {
-			oldnum = 9999;
-		} else {
-			oldent = &svs.snapshotEntities[(from->first_entity+oldindex) % svs.numSnapshotEntities];
-			oldnum = oldent->number;
-		}
-
-		if ( newnum == oldnum ) {
-			// delta update from old position
-			// because the force parm is qfalse, this will not result
-			// in any bytes being emited if the entity has not changed at all
-			MSG_WriteEntity(msg, newent, 0);
-			if ( wasOverflowed || msg->overflowed ) {
-				unwritten++;
-			}
-			oldindex++;
-			newindex++;
-			continue;
-		}
-
-		if ( newnum < oldnum ) {
-			// this is a new entity, send it from the baseline
-			MSG_WriteEntity (msg, newent, 0);
-			if ( wasOverflowed || msg->overflowed ) {
-				unwritten++;
-			}
-			newindex++;
-			continue;
-		}
-
-		if ( newnum > oldnum ) {
-			// the old entity isn't present in the new message
-			if(oldent) {
-				MSG_WriteEntity (msg, NULL, oldent->number);
-			}
-			oldindex++;
-			continue;
-		}
-	}
-
-	MSG_WriteBits( msg, (MAX_GENTITIES-1), GENTITYNUM_BITS );	// end of packetentities
-	if ( outUnwritten ) {
-		*outUnwritten = unwritten;
-	}
-}
-
-
-
-/*
-==================
-SV_WriteSnapshotToClient
-==================
-*/
-static void SV_WriteSnapshotToClient( client_t *client, msg_t *msg, int *outUnwritten ) {
-	clientSnapshot_t	*frame, *oldframe;
-	int					lastframe;
-	int					snapFlags;
-
-	// this is the snapshot we are creating
-	frame = &client->frames[ client->netchan.outgoingSequence & PACKET_MASK ];
-
-	// try to use a previous frame as the source for delta compressing the snapshot
-	if ( client->deltaMessage <= 0 || client->state != CS_ACTIVE ) {
-		// client is asking for a retransmit
-		oldframe = NULL;
-		lastframe = 0;
-	} else if ( client->netchan.outgoingSequence - client->deltaMessage
-		>= (PACKET_BACKUP - 3) ) {
-		// client hasn't gotten a good message through in a long time
-		Com_DPrintf ("%s: Delta request from out of date packet.\n", client->name);
-		oldframe = NULL;
-		lastframe = 0;
-	} else {
-		// we have a valid snapshot to delta from
-		oldframe = &client->frames[ client->deltaMessage & PACKET_MASK ];
-		lastframe = client->netchan.outgoingSequence - client->deltaMessage;
-
-		// the snapshot's entities may still have rolled off the buffer, though
-		if ( oldframe->first_entity <= svs.nextSnapshotEntities - svs.numSnapshotEntities ) {
-			Com_DPrintf ("%s: Delta request from out of date entities.\n", client->name);
-			oldframe = NULL;
-			lastframe = 0;
-		}
-	}
-
-	MSG_WriteByte (msg, svc_snapshot);
-
-	// let the client know which reliable clientCommands we have received
-	MSG_WriteLong( msg, client->lastClientCommand );
-
-	// send over the current server time so the client can drift
-	// its view of time to try to match
-	MSG_WriteInt64 (msg, sv.time);
-
-	// we must write a message number, because recorded demos won't have
-	// the same network message sequences
-	MSG_WriteLong (msg, client->netchan.outgoingSequence );
-	MSG_WriteByte (msg, lastframe);				// what we are delta'ing from
-	MSG_WriteLong (msg, client->cmdNum);		// we have executed up to here
-
-	snapFlags = client->droppedCommands << 1;
-	client->droppedCommands = qfalse;
-
-	MSG_WriteByte (msg, snapFlags);
-
-	// send over the areabits
-	MSG_WriteByte (msg, frame->areabytes);
-	MSG_WriteData (msg, frame->areabits, frame->areabytes);
-
-	// delta encode the playerstate
-	if ( oldframe ) {
-		MSG_WriteDeltaPlayerstate( msg, &oldframe->ps, &frame->ps );
-	} else {
-		MSG_WriteDeltaPlayerstate( msg, NULL, &frame->ps );
-	}
-
-	// delta encode the entities
-	SV_EmitPacketEntities (oldframe, frame, msg, outUnwritten);
-}
-
-
-/*
-==================
-SV_UpdateServerCommandsToClient
-
-(re)send all server commands the client hasn't acknowledged yet
-==================
-*/
-static void SV_UpdateServerCommandsToClient( client_t *client, msg_t *msg ) {
-	int		i;
-
-	// write any unacknowledged serverCommands
-	for ( i = client->reliableAcknowledge + 1 ; i <= client->reliableSequence ; i++ ) {
-		MSG_WriteByte( msg, svc_serverCommand );
-		MSG_WriteLong( msg, i );
-		MSG_WriteString( msg, client->reliableCommands[ i & (MAX_RELIABLE_COMMANDS-1) ] );
-	}
+	client->reliableAcknowledge = client->reliableSequence;
 }
 
 /*
@@ -277,7 +92,7 @@ static void SV_AddEntToSnapshot( svEntity_t *svEnt, gentity_t *gEnt, snapshotEnt
 	// if we are full, count discarded entities for loud rate-limited reporting
 	const int slot = eNums->numSnapshotEntities;
 	if ( !SV_SnapshotTryAcceptEntity( eNums->numSnapshotEntities, eNums->droppedEntities,
-			MAX_SNAPSHOT_ENTITIES, svs.numSnapshotEntities, ( sv.snapshotCounter & 1 ) != 0 ) ) {
+			MAX_SNAPSHOT_ENTITIES, MAX_SNAPSHOT_ENTITIES * 2, false ) ) {
 		return;
 	}
 
@@ -346,7 +161,7 @@ qboolean SV_PlayerCanSeeEnt( gentity_t *ent, int sightLevel )
 SV_AddEntitiesVisibleFromPoint
 ===============
 */
-static void SV_AddEntitiesVisibleFromPoint( vec3_t origin, clientSnapshot_t *frame,
+static void SV_AddEntitiesVisibleFromPoint( vec3_t origin, df3LocalSnapshot_t *frame,
 									snapshotEntityNumbers_t *eNums, qboolean portal ) {
 	int		e, i;
 	gentity_t	*ent;
@@ -367,7 +182,7 @@ static void SV_AddEntitiesVisibleFromPoint( vec3_t origin, clientSnapshot_t *fra
 	CM_PointAreaCluster( origin, &clientarea, &clientcluster );
 
 	// calculate the visible areas
-	frame->areabytes = CM_WriteAreaBits( frame->areabits, clientarea );
+	CM_WriteAreaBits( frame->areamask, clientarea );
 
 	clientpvs = CM_ClusterPVS (clientcluster);
 
@@ -502,246 +317,110 @@ currently doesn't.
 For viewing through other player's eyes, clent can be something other than client->gentity
 =============
 */
-static clientSnapshot_t *SV_BuildClientSnapshot( client_t *client ) {
+static void SV_BuildClientSnapshot( client_t *client, df3LocalSnapshot_t &frame ) {
 	vec3_t						org;
-	clientSnapshot_t			*frame;
 	snapshotEntityNumbers_t		entityNumbers;
 	int							i;
 	gentity_t					*ent;
-	entityState_t				*state;
 	gentity_t					*clent;
 
 	// bump the counter used to prevent double adding
 	sv.snapshotCounter++;
 
-	// this is the frame we are creating
-	frame = &client->frames[ client->netchan.outgoingSequence & PACKET_MASK ];
-
 	// clear everything in this snapshot
 	entityNumbers.numSnapshotEntities = 0;
 	entityNumbers.droppedEntities = 0;
-	memset( frame->areabits, 0, sizeof( frame->areabits ) );
+	memset( frame.areamask, 0, sizeof( frame.areamask ) );
 
 	clent = client->gentity;
 	if ( !clent ) {
-		return frame;
+		return;
 	}
 
-	// grab the current playerState_t
-	frame->ps = *clent->client;
+	// grab the current playerState_t directly without bit-field truncation
+	frame.ps = *clent->client;
 
-	// this stops the main client entity playerstate from being sent across, which has the effect of breaking
-	// looping sounds for the main client. So I took it out.
-/*	{
-		int							clientNum;
-		svEntity_t					*svEnt;
-		clientNum = frame->ps.clientNum;
-		if ( clientNum < 0 || clientNum >= MAX_GENTITIES ) {
-			Com_Error( ERR_DROP, "SV_SvEntityForGentity: bad gEnt" );
-		}
-		svEnt = &sv.svEntities[ clientNum ];
-		// never send client's own entity, because it can
-		// be regenerated from the playerstate
-		svEnt->snapshotCounter = sv.snapshotCounter;
-	}
-*/
 	// find the client's viewpoint
-
-	//if in camera mode use camera position instead
 	if ( VM_Call( CG_CAMERA_POS, org))
 	{
-		//org[2] += clent->client->viewheight;
 	}
 	else
 	{
 		VectorCopy( clent->client->origin, org );
 		org[2] += clent->client->viewheight;
 
-//============
-		// need to account for lean, or areaportal doors don't draw properly... -slc
-		if (frame->ps.leanofs != 0)
+		if (frame.ps.leanofs != 0)
 		{
 			vec3_t	right;
-			//add leaning offset
 			vec3_t v3ViewAngles;
 			VectorCopy(clent->client->viewangles, v3ViewAngles);
-			v3ViewAngles[2] += (float)frame->ps.leanofs/2;
+			v3ViewAngles[2] += (float)frame.ps.leanofs/2;
 			AngleVectors(v3ViewAngles, NULL, right, NULL);
-			VectorMA(org, (float)frame->ps.leanofs, right, org);
+			VectorMA(org, (float)frame.ps.leanofs, right, org);
 		}
-//============
 	}
-	VectorCopy( org, frame->ps.serverViewOrg );
+	VectorCopy( org, frame.ps.serverViewOrg );
 	VectorCopy( org, clent->client->serverViewOrg );
 
 	// add all the entities directly visible to the eye, which
 	// may include portal entities that merge other viewpoints
-	SV_AddEntitiesVisibleFromPoint( org, frame, &entityNumbers, qfalse );
+	SV_AddEntitiesVisibleFromPoint( org, &frame, &entityNumbers, qfalse );
 
 	{
 		static SV_SnapshotWarnState entCapWarn;
-		const int poolExcess = SV_SnapshotPoolExcess( entityNumbers.numSnapshotEntities, svs.numSnapshotEntities );
-		const int totalDropped = entityNumbers.droppedEntities + poolExcess;
-		if ( totalDropped > 0 ) {
+		if ( entityNumbers.droppedEntities > 0 ) {
 			int suppressed = 0;
 			if ( SV_SnapshotWarnShouldPrint( entCapWarn, SV_SNAPSHOT_WARN_INTERVAL, &suppressed ) ) {
-				Com_Printf( S_COLOR_YELLOW "WARNING: snapshot entity cap exceeded (%d kept, %d dropped; max=%d, pool=%d%s)\n",
-					entityNumbers.numSnapshotEntities - poolExcess, totalDropped,
-					MAX_SNAPSHOT_ENTITIES, svs.numSnapshotEntities,
+				Com_Printf( S_COLOR_YELLOW "WARNING: snapshot entity cap exceeded (%d kept, %d dropped; max=%d%s)\n",
+					entityNumbers.numSnapshotEntities, entityNumbers.droppedEntities,
+					MAX_SNAPSHOT_ENTITIES,
 					suppressed ? va( ", %d similar frame(s) suppressed", suppressed ) : "" );
 			}
 		} else {
 			SV_SnapshotWarnReset( entCapWarn );
 		}
 	}
-	/*
-	//was in here for debugging- print list of all entities in snapshot when you go over the limit
-	if ( entityNumbers.numSnapshotEntities >= 256 )
-	{
-		for ( int xxx = 0; xxx < entityNumbers.numSnapshotEntities; xxx++ )
-		{
-			Com_Printf("%d - ", xxx );
-			ge->PrintEntClassname( entityNumbers.snapshotEntities[xxx] );
-		}
-	}
-	else if ( entityNumbers.numSnapshotEntities >= 200 )
-	{
-		Com_Printf(S_COLOR_RED"%d snapshot entities!", entityNumbers.numSnapshotEntities );
-	}
-	else if ( entityNumbers.numSnapshotEntities >= 128 )
-	{
-		Com_Printf(S_COLOR_YELLOW"%d snapshot entities", entityNumbers.numSnapshotEntities );
-	}
-	*/
 
-	// if there were portals visible, there may be out of order entities
-	// in the list which will need to be resorted for the delta compression
-	// to work correctly.  This also catches the error condition
-	// of an entity being included twice.
+	// keep entity states sorted by entity number (also detects duplicate inclusion)
 	qsort( entityNumbers.snapshotEntities, entityNumbers.numSnapshotEntities,
 		sizeof( entityNumbers.snapshotEntities[0] ), SV_QsortEntityNumbers );
 
-	// now that all viewpoint's areabits have been OR'd together, invert
-	// all of them to make it a mask vector, which is what the renderer wants
+	// invert areabits into renderer mask
 	for ( i = 0 ; i < MAX_MAP_AREA_BYTES/4 ; i++ ) {
-		((int *)frame->areabits)[i] = ((int *)frame->areabits)[i] ^ -1;
+		((int *)frame.areamask)[i] = ((int *)frame.areamask)[i] ^ -1;
 	}
 
-	// copy the entity states out
-	frame->num_entities = 0;
-	frame->first_entity = svs.nextSnapshotEntities;
+	// copy entity states directly into the snapshot
+	frame.entities.clear();
+	frame.entities.reserve( entityNumbers.numSnapshotEntities );
 	for ( i = 0 ; i < entityNumbers.numSnapshotEntities ; i++ ) {
 		ent = SV_GentityNum(entityNumbers.snapshotEntities[i]);
-		state = &svs.snapshotEntities[svs.nextSnapshotEntities % svs.numSnapshotEntities];
-		*state = ent->s;
-		svs.nextSnapshotEntities++;
-		frame->num_entities++;
+		frame.entities.push_back( ent->s );
 	}
-
-	return frame;
 }
 
-
-/*
-=======================
-SV_SendMessageToClient
-
-Called by SV_SendClientSnapshot and SV_SendClientGameState
-=======================
-*/
-#define	HEADER_RATE_BYTES	48		// include our header, IP header, and some overhead
-void SV_SendMessageToClient( msg_t *msg, client_t *client ) {
-	// record information about the message
-	client->frames[client->netchan.outgoingSequence & PACKET_MASK].messageSize = msg->cursize;
-	client->frames[client->netchan.outgoingSequence & PACKET_MASK].messageSent = sv.time;
-
-	// send the datagram
-	Netchan_Transmit( &client->netchan, msg->cursize, msg->data );
-}
-
-/*
-=======================
-SV_SendClientEmptyMessage
-
-This is just an empty message so that we can tell if
-the client dropped the gamestate that went out before
-=======================
-*/
-void SV_SendClientEmptyMessage( client_t *client ) {
-	msg_t	msg;
-	byte	buffer[10];
-
-	MSG_Init( &msg, buffer, sizeof( buffer ) );
-	SV_SendMessageToClient( &msg, client );
-}
-
-/*
-=======================
-SV_SendClientSnapshot
-=======================
-*/
 void SV_SendClientSnapshot( client_t *client ) {
-	byte		msg_buf[MAX_MSGLEN];
-	msg_t		msg;
+	SV_UpdateServerCommandsToClient( client );
 
-	// build the snapshot
-	SV_BuildClientSnapshot( client );
+	df3SvToClMsg_t msg;
+	msg.kind = df3SvToClKind::Snapshot;
+	msg.snapshot.reliableAcknowledge = client->lastClientCommand;
+	msg.snapshot.serverTime = sv.time;
+	msg.snapshot.messageNum = client->snapshotSequence++;
+	msg.snapshot.cmdNum = client->cmdNum;
+	msg.snapshot.snapFlags = client->droppedCommands << 1;
+	client->droppedCommands = qfalse;
 
-	MSG_Init (&msg, msg_buf, sizeof(msg_buf));
-	msg.allowoverflow = qtrue;
-
-	// (re)send any reliable server commands
-	SV_UpdateServerCommandsToClient( client, &msg );
-
-	// send over all the relevant entityState_t
-	// and the playerState_t
-	int unwrittenEntities = 0;
-	SV_WriteSnapshotToClient( client, &msg, &unwrittenEntities );
-
-	// check for overflow
-	{
-		static SV_SnapshotWarnState msgOverflowWarn;
-		if ( msg.overflowed ) {
-			int suppressed = 0;
-			if ( SV_SnapshotWarnShouldPrint( msgOverflowWarn, SV_SNAPSHOT_WARN_INTERVAL, &suppressed ) ) {
-				const clientSnapshot_t *frame = &client->frames[ client->netchan.outgoingSequence & PACKET_MASK ];
-				Com_Printf( S_COLOR_YELLOW "WARNING: snapshot msg overflowed for %s (%d entities dropped, %d unwritten before cap, max=%d bytes%s)\n",
-					client->name, frame->num_entities, unwrittenEntities, msg.maxsize,
-					suppressed ? va( ", %d similar frame(s) suppressed", suppressed ) : "" );
-			}
-			MSG_Clear (&msg);
-		} else {
-			SV_SnapshotWarnReset( msgOverflowWarn );
-		}
-	}
-
-	SV_SendMessageToClient( &msg, client );
+	SV_BuildClientSnapshot( client, msg.snapshot );
+	LocalLink_SendToClient( std::move( msg ) );
 }
 
-
-/*
-=======================
-SV_SendClientMessages
-=======================
-*/
 void SV_SendClientMessages( void ) {
-	int			i;
-	client_t	*c;
-
-	// send a message to each connected client
-	for (i=0, c = svs.clients ; i < 1 ; i++, c++) {
-		if (!c->state) {
-			continue;		// not connected
-		}
-
-		if ( c->state != CS_ACTIVE ) {
-			if ( c->state != CS_ZOMBIE ) {
-				SV_SendClientEmptyMessage( c );
-			}
-			continue;
-		}
-
-		SV_SendClientSnapshot( c );
+	client_t *c = svs.clients;
+	if ( !c || c->state != CS_ACTIVE ) {
+		return;
 	}
+
+	SV_SendClientSnapshot( c );
 }
 

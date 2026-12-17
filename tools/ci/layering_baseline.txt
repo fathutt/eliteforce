@@ -4,7 +4,6 @@ src/client/client.h:29: engine -> render  (#include "../render/common/tr_public.
 src/core/common.cpp:32: core -> engine  (#include "client/cl_binds.h")
 src/core/common.cpp:47: core -> render  (#include "../render/common/tr_public.h")
 src/core/files.cpp:46: core -> engine  (#include "../client/client.h")
-src/core/msg.cpp:26: core -> engine  (#include "../server/server.h")
 src/core/saved_game.cpp:13: core -> engine  (#include "server/server.h")
 src/core/stringed_ingame.cpp:27: core -> engine  (#include "../server/server.h")
 src/core/z_memman_pc.cpp:272: core -> render  (#include "../render/common/tr_public.h")

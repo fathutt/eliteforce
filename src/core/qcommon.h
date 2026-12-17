@@ -46,25 +46,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 //============================================================================
 
-//
-// msg.c
-//
-typedef struct {
-	qboolean	allowoverflow;	// if false, do a Com_Error
-	qboolean	overflowed;		// set to true if the buffer size failed (with allowoverflow set)
-	byte	*data;
-	int		maxsize;
-	int		cursize;
-	int		readcount;
-	int		bit;				// for bitwise reads and writes
-} msg_t;
-
-void MSG_Init (msg_t *buf, byte *data, int length);
-void MSG_Clear (msg_t *buf);
-void *MSG_GetSpace (msg_t *buf, int length);
-void MSG_WriteData (msg_t *buf, const void *data, int length);
-
-
 struct usercmd_s;
 struct entityState_s;
 
@@ -73,146 +54,16 @@ class PlayerStateBase;
 
 using playerState_t = PlayerStateBase<saberInfo_t>;
 
-void MSG_WriteBits( msg_t *msg, int value, int bits );
+struct df3SvToClMsg_t;
+struct df3ClToSvMsg_t;
 
-void MSG_WriteByte (msg_t *sb, int c);
-void MSG_WriteShort (msg_t *sb, int c);
-void MSG_WriteLong (msg_t *sb, int c);
-void MSG_WriteInt64 (msg_t *sb, int64_t c);
-void MSG_WriteString (msg_t *sb, const char *s);
-
-void	MSG_BeginReading (msg_t *sb);
-
-int		MSG_ReadBits( msg_t *msg, int bits );
-
-int		MSG_ReadByte (msg_t *sb);
-int		MSG_ReadShort (msg_t *sb);
-int		MSG_ReadLong (msg_t *sb);
-int64_t	MSG_ReadInt64 (msg_t *sb);
-char	*MSG_ReadString (msg_t *sb);
-char	*MSG_ReadStringLine (msg_t *sb);
-void	MSG_ReadData (msg_t *sb, void *buffer, int size);
-
-
-void MSG_WriteDeltaUsercmd( msg_t *msg, struct usercmd_s *from, struct usercmd_s *to );
-void MSG_ReadDeltaUsercmd( msg_t *msg, struct usercmd_s *from, struct usercmd_s *to );
-
-void MSG_WriteDeltaEntity( msg_t *msg, struct entityState_s *from, struct entityState_s *to
-						   , qboolean force );
-void MSG_ReadDeltaEntity( msg_t *msg, entityState_t *from, entityState_t *to,
-						 int number );
-void MSG_ReadEntity( msg_t *msg, entityState_t *to);
-void MSG_WriteEntity( msg_t *msg, entityState_t *to, int removeNum);
-
-void MSG_WriteDeltaPlayerstate( msg_t *msg, playerState_t *from, playerState_t *to );
-void MSG_ReadDeltaPlayerstate( msg_t *msg, playerState_t *from, playerState_t *to );
-
-/*
-==============================================================
-
-NET
-
-==============================================================
-*/
-
-
-#define	PACKET_BACKUP	16	// number of old messages that must be kept on client and
-													// server for delta comrpession and ping estimation
+#define	PACKET_BACKUP	16	// snapshots retained on client for cgame interpolation
 #define	PACKET_MASK		(PACKET_BACKUP-1)
 
-#define	MAX_PACKET_USERCMDS		32		// max number of usercmd_t in a packet
-
-#define	PORT_ANY			-1
-
-#define	MAX_RELIABLE_COMMANDS	64			// max string commands buffered for restransmit
-
-typedef enum {
-	NS_CLIENT,
-	NS_SERVER
-} netsrc_t;
-
-// For compatibility with shared code
-static inline void NET_Init( void ) {}
-static inline void NET_Shutdown( void ) {}
-
-void		NET_SendPacket (netsrc_t sock, int length, const void *data, netadr_t to);
-void		NET_OutOfBandPrint( netsrc_t net_socket, netadr_t adr, const char *format, ...);
-
-qboolean	NET_CompareAdr (netadr_t a, netadr_t b);
-qboolean	NET_CompareBaseAdr (netadr_t a, netadr_t b);
-qboolean	NET_IsLocalAddress (netadr_t adr);
-qboolean	NET_IsLANAddress (netadr_t adr);
-const char	*NET_AdrToString (netadr_t a);
-qboolean	NET_StringToAdr ( const char *s, netadr_t *a);
-qboolean	NET_GetLoopPacket (netsrc_t sock, netadr_t *net_from, msg_t *net_message);
-
-
-#define	MAX_MSGLEN				(3*16384)		// max length of a message, raised for stitched planet gamestates
-//#define	MAX_MSGLEN				(3*16384)		// max length of a message, which may
-											// be fragmented into multiple packets
-
-
-/*
-Netchan handles packet fragmentation and out of order / duplicate suppression
-*/
-
-typedef struct {
-	netsrc_t	sock;
-
-	int			dropped;			// between last packet and previous
-
-	netadr_t	remoteAddress;
-
-	// sequencing variables
-	int			incomingSequence;
-	int			incomingAcknowledged;
-
-	int			outgoingSequence;
-} netchan_t;
-
-void Netchan_Init( void );
-void Netchan_Setup( netsrc_t sock, netchan_t *chan, netadr_t adr );
-
-void Netchan_Transmit( netchan_t *chan, int length, const byte *data );
-qboolean Netchan_Process( netchan_t *chan, msg_t *msg );
-
-
-/*
-==============================================================
-
-PROTOCOL
-
-==============================================================
-*/
+#define	MAX_PACKET_USERCMDS		32		// max number of usercmd_t in a local move batch
+#define	MAX_RELIABLE_COMMANDS	64		// max string commands buffered between server and client
 
 #define	PROTOCOL_VERSION	40
-
-#define	PORT_SERVER			27960
-
-// the svc_strings[] array in cl_parse.c should mirror this
-//
-// server to client
-//
-enum svc_ops_e {
-	svc_bad,
-	svc_nop,
-	svc_gamestate,
-	svc_configstring,			// [short] [string] only in gamestate messages
-	svc_baseline,				// only in gamestate messages
-	svc_serverCommand,			// [string] to be executed by client game module
-	svc_snapshot
-};
-
-
-//
-// client to server
-//
-enum clc_ops_e {
-	clc_bad,
-	clc_nop,
-	clc_move,				// [[usercmd_t]
-	clc_clientCommand		// [string] message
-};
 
 /*
 ==============================================================
@@ -678,7 +529,6 @@ uint32_t	Com_BlockChecksum( const void *buffer, int length );
 int			Com_Filter(const char *filter, const char *name, int casesensitive);
 int			Com_FilterPath(const char *filter, const char *name, int casesensitive);
 qboolean	Com_SafeMode( void );
-void		Com_RunAndTimeServerPacket(netadr_t *evFrom, msg_t *buf);
 
 void		Com_StartupVariable( const char *match );
 // checks for and removes command line "+set var arg" constructs
@@ -837,7 +687,7 @@ void CL_MouseEvent( int dx, int dy, int64_t time );
 
 void CL_JoystickEvent( int axis, int value, int64_t time );
 
-void CL_PacketEvent( netadr_t from, msg_t *msg );
+void CL_ProcessLocalMessage( const df3SvToClMsg_t &msg );
 
 void CL_ConsolePrint( const char *text );
 
@@ -891,7 +741,7 @@ void SCR_DebugGraph (float value, int color);	// FIXME: move logging to common?
 void SV_Init( void );
 void SV_Shutdown( const char *finalmsg);
 void SV_Frame( int64_t usec );
-void SV_PacketEvent( netadr_t from, msg_t *msg );
+void SV_ProcessLocalMessage( const df3ClToSvMsg_t &msg );
 qboolean SV_GameCommand( void );
 qboolean SV_GetHotReloadViewpos( char *mapName, int mapNameSize, int *serverId, vec3_t origin, vec3_t angles );
 

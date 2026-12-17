@@ -230,8 +230,6 @@ static void NORETURN Sys_Exit( int ex ) {
 	IN_Shutdown();
 	SDL_Quit();
 
-	NET_Shutdown();
-
 	Sys_PlatformExit();
 
 	Com_ShutdownHunkMemory();

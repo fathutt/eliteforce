@@ -177,7 +177,6 @@ void SV_Startup( void ) {
 	}
 
 	svs.clients = (struct client_s *) Z_Malloc ( sizeof(client_t) * 1, TAG_CLIENTS, qtrue );
-	svs.numSnapshotEntities = 2048; // 2x MAX_ENTITIES_IN_SNAPSHOT (1024) for circular delta buffer
 	svs.initialized = qtrue;
 
 	Cvar_Set( "sv_running", "1" );
@@ -213,13 +212,6 @@ void SV_SpawnServer( const char *server, ForceReload_e eForceReload, qboolean bA
 
 	Com_Printf ("------ Server Initialization ------\n%s\n", com_version->string);
 	Com_Printf ("Server: %s\n",server);
-
-	// Moved up from below to help reduce fragmentation
-	if (svs.snapshotEntities)
-	{
-		Z_Free(svs.snapshotEntities);
-		svs.snapshotEntities = NULL;
-	}
 
 	// don't let sound stutter and dump all stuff on the hunk
 	CL_MapLoading();
@@ -271,9 +263,6 @@ void SV_SpawnServer( const char *server, ForceReload_e eForceReload, qboolean bA
 	R_ModelInit();*/
 
 	re.SVModelInit();
-
-	// allocate the snapshot entities
-	svs.snapshotEntities = (entityState_t *) Z_Malloc (sizeof(entityState_t)*svs.numSnapshotEntities, TAG_CLIENTS, qtrue );
 
 	S_SetMusicLevelName(server);
 
@@ -357,8 +346,7 @@ void SV_SpawnServer( const char *server, ForceReload_e eForceReload, qboolean bA
 				SV_DropClient( &svs.clients[i], denied );
 			} else {
 				svs.clients[i].state = CS_CONNECTED;
-				// when we get the next packet from a connected client,
-				// the new gamestate will be sent
+				svs.clients[i].gamestateSent = qfalse;
 			}
 		}
 	}
@@ -467,9 +455,7 @@ void SV_FinalMessage( const char *message ) {
 	SV_SendServerCommand( NULL, "print \"%s\"", message );
 	SV_SendServerCommand( NULL, "disconnect" );
 
-	// send it twice, ignoring rate
 	if ( cl->state >= CS_CONNECTED ) {
-		SV_SendClientSnapshot( cl );
 		SV_SendClientSnapshot( cl );
 	}
 }
@@ -498,12 +484,6 @@ void SV_Shutdown( const char *finalmsg ) {
 	}
 
 	SV_ShutdownGameProgs(qfalse);
-
-	if (svs.snapshotEntities)
-	{
-		Z_Free(svs.snapshotEntities);
-		svs.snapshotEntities = NULL;
-	}
 
 	for ( i = 0 ; i < MAX_CONFIGSTRINGS ; i++ ) {
 		if ( sv.configstrings[i] ) {

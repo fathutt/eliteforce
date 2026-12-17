@@ -172,8 +172,8 @@ set(EngineLibraries ${EngineLibraries} Threads::Threads)
 		"${SrcDir}/core/file_watcher.cpp"
 
 		"${SrcDir}/core/md4.cpp"
-		"${SrcDir}/core/msg.cpp"
-		"${SrcDir}/core/net_chan.cpp"
+		"${SrcDir}/core/local_link.h"
+		"${SrcDir}/core/local_link.cpp"
 
 		"${SrcDir}/core/q_shared.cpp"
 		"${SrcDir}/core/game_limits.h"

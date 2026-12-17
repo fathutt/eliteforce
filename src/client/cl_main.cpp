@@ -38,11 +38,11 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "platform/sys/sys_loadlib.h"
 #include "core/saved_game.h"
 #include "core/game_desc.h"
+#include "core/local_link.h"
 
-#define	RETRANSMIT_TIMEOUT	3000000LL	// time between connection packet retransmits (usec)
+#define	RETRANSMIT_TIMEOUT	3000000LL	// time between connection retransmits (usec)
 
 
-cvar_t	*cl_nodelta;
 cvar_t	*cl_debugMove;
 
 cvar_t	*cl_noprint;
@@ -53,7 +53,6 @@ cvar_t	*cl_timeNudge;
 cvar_t	*cl_showTimeDelta;
 cvar_t	*cl_newClock=0;
 
-cvar_t	*cl_shownet;
 cvar_t	*cl_avidemo;
 
 cvar_t	*cl_pano;
@@ -251,8 +250,8 @@ void CL_MapLoading( void ) {
 	if ( cls.state >= CA_CONNECTED && !Q_stricmp( cls.servername, "localhost" ) )  {
 		cls.state = CA_CONNECTED;		// so the connect screen is drawn
 		memset( cls.updateInfoString, 0, sizeof( cls.updateInfoString ) );
-//		memset( clc.serverMessage, 0, sizeof( clc.serverMessage ) );
 		memset( &cl.gameState, 0, sizeof( cl.gameState ) );
+		cl.serverId = 0;
 		clc.lastPacketSentTime = -9999000LL;
 		SCR_UpdateScreen();
 	} else {
@@ -264,8 +263,6 @@ void CL_MapLoading( void ) {
 		Key_SetCatcher( 0 );
 		SCR_UpdateScreen();
 		clc.connectTime = -RETRANSMIT_TIMEOUT;
-		NET_StringToAdr( cls.servername, &clc.serverAddress);
-		// we don't need a challenge on the localhost
 
 		CL_CheckForResend();
 	}
@@ -286,6 +283,7 @@ void CL_ClearState (void) {
 	S_StopAllSounds();
 
 	memset( &cl, 0, sizeof( cl ) );
+	clc.lastSentCmdNum = 0;
 }
 
 /*
@@ -332,11 +330,8 @@ void CL_Disconnect( void ) {
 	S_ClearSoundBuffer();
 
 	// send a disconnect message to the server
-	// send it a few times in case one is dropped
 	if ( cls.state >= CA_CONNECTED ) {
 		CL_AddReliableCommand( "disconnect" );
-		CL_WritePacket();
-		CL_WritePacket();
 		CL_WritePacket();
 	}
 
@@ -562,156 +557,67 @@ void CL_CheckForResend( void ) {
 		return;
 	}
 
-	clc.connectTime = cls.realtime;	// for retransmit requests
+	clc.connectTime = cls.realtime;
 	clc.connectPacketCount++;
 
 	CL_SetConnectProgress( va("(%i)", clc.connectPacketCount ) );
 
 	Q_strncpyz( info, Cvar_InfoString( CVAR_USERINFO ), sizeof( info ) );
 	Info_SetValueForKey( info, "protocol", va("%i", PROTOCOL_VERSION ) );
-	NET_OutOfBandPrint( NS_CLIENT, clc.serverAddress, "connect \"%s\"", info );
-	// the most current userinfo has been sent, so watch for any
-	// newer changes to userinfo variables
+
+	df3ClToSvMsg_t msg;
+	msg.kind = df3ClToSvKind::Connect;
+	msg.userinfo = info;
+	LocalLink_SendToServer( std::move( msg ) );
+
 	cvar_modifiedFlags &= ~CVAR_USERINFO;
 }
 
+void CL_ProcessLocalMessage( const df3SvToClMsg_t &msg ) {
+	clc.lastPacketTime = cls.realtime;
 
-/*
-===================
-CL_DisconnectPacket
-
-Sometimes the server can drop the client and the netchan based
-disconnect can be lost.  If the client continues to send packets
-to the server, the server will send out of band disconnect packets
-to the client so it doesn't have to wait for the full timeout period.
-===================
-*/
-void CL_DisconnectPacket( netadr_t from ) {
-	if ( cls.state != CA_ACTIVE ) {
-		return;
-	}
-
-	// if not from our server, ignore it
-	if ( !NET_CompareAdr( from, clc.netchan.remoteAddress ) ) {
-		return;
-	}
-
-	// if we have received packets within three seconds, ignore it
-	// (it might be a malicious spoof)
-	if ( cls.realtime - clc.lastPacketTime < 3000LL * DF3_USEC_PER_MSEC ) {
-		return;
-	}
-
-	// drop the connection (FIXME: connection dropped dialog)
-	Com_Printf( "Server disconnected for unknown reason\n" );
-	CL_Disconnect();
-}
-
-
-/*
-=================
-CL_ConnectionlessPacket
-
-Responses to broadcasts, etc
-=================
-*/
-void CL_ConnectionlessPacket( netadr_t from, msg_t *msg ) {
-	char	*s;
-	const char	*c;
-
-	MSG_BeginReading( msg );
-	MSG_ReadLong( msg );	// skip the -1
-
-	s = MSG_ReadStringLine( msg );
-
-	Cmd_TokenizeString( s );
-
-	c = Cmd_Argv(0);
-
-	Com_DPrintf ("CL packet %s: %s\n", NET_AdrToString(from), c);
-
-	// server connection
-	if ( !strcmp(c, "connectResponse") ) {
+	switch ( msg.kind ) {
+	case df3SvToClKind::ConnectResponse:
 		if ( cls.state >= CA_CONNECTED ) {
-			Com_Printf ("Dup connect received.  Ignored.\n");
 			return;
 		}
 		if ( cls.state != CA_CHALLENGING ) {
-			Com_Printf ("connectResponse packet while not connecting.  Ignored.\n");
 			return;
 		}
-		if ( !NET_CompareBaseAdr( from, clc.serverAddress ) ) {
-			Com_Printf( "connectResponse from a different address.  Ignored.\n" );
-			Com_Printf( "%s should have been %s\n", NET_AdrToString( from ),
-				NET_AdrToString( clc.serverAddress ) );
-			return;
-		}
-		Netchan_Setup (NS_CLIENT, &clc.netchan, from);
 		cls.state = CA_CONNECTED;
-		clc.lastPacketSentTime = -9999000LL;		// send first packet immediately
+		clc.lastPacketSentTime = -9999000LL;
+		return;
+
+	case df3SvToClKind::Print:
+		CL_SetConnectMessage( msg.text.c_str() );
+		Com_Printf( "%s", msg.text.c_str() );
+		return;
+
+	case df3SvToClKind::Disconnect:
+		if ( cls.state == CA_ACTIVE ) {
+			Com_Printf( "Server disconnected\n" );
+			CL_Disconnect();
+		}
+		return;
+
+	case df3SvToClKind::Gamestate:
+		if ( cls.state >= CA_CONNECTED ) {
+			CL_ReceiveGamestate( msg.gamestate );
+		}
+		return;
+
+	case df3SvToClKind::ServerCommand:
+		if ( cls.state >= CA_CONNECTED ) {
+			CL_ReceiveServerCommand( msg.serverCommand );
+		}
+		return;
+
+	case df3SvToClKind::Snapshot:
+		if ( cls.state >= CA_CONNECTED ) {
+			CL_ReceiveSnapshot( msg.snapshot );
+		}
 		return;
 	}
-
-	// a disconnect message from the server, which will happen if the server
-	// dropped the connection but it is still getting packets from us
-	if (!strcmp(c, "disconnect")) {
-		CL_DisconnectPacket( from );
-		return;
-	}
-
-	// print request from server
-	if ( !strcmp(c, "print") ) {
-		s = MSG_ReadString( msg );
-		CL_SetConnectMessage( s );
-		Com_Printf( "%s", s );
-		return;
-	}
-
-
-	Com_DPrintf ("Unknown connectionless packet command.\n");
-}
-
-
-/*
-=================
-CL_PacketEvent
-
-A packet has arrived from the main event loop
-=================
-*/
-void CL_PacketEvent( netadr_t from, msg_t *msg ) {
-	clc.lastPacketTime = cls.realtime;
-
-	if ( msg->cursize >= 4 && *(int *)msg->data == -1 ) {
-		CL_ConnectionlessPacket( from, msg );
-		return;
-	}
-
-	if ( cls.state < CA_CONNECTED ) {
-		return;		// can't be a valid sequenced packet
-	}
-
-	if ( msg->cursize < 8 ) {
-		Com_Printf ("%s: Runt packet\n",NET_AdrToString( from ));
-		return;
-	}
-
-	//
-	// packet from server
-	//
-	if ( !NET_CompareAdr( from, clc.netchan.remoteAddress ) ) {
-		Com_DPrintf ("%s:sequenced packet without connection\n"
-			,NET_AdrToString( from ) );
-		// FIXME: send a client disconnect?
-		return;
-	}
-
-	if (!Netchan_Process( &clc.netchan, msg) ) {
-		return;		// out of order, duplicated, etc
-	}
-
-	clc.lastPacketTime = cls.realtime;
-	CL_ParseServerMessage( msg );
 }
 
 /*
@@ -1161,8 +1067,6 @@ void CL_Init( void ) {
 
 	cl_timeNudge = Cvar_Get ("cl_timeNudge", "0", CVAR_TEMP,
 		"shift the client's clock by this many milliseconds against the server's" );
-	cl_shownet = Cvar_Get ("cl_shownet", "0", CVAR_TEMP,
-		"print what arrives over the network, at increasing detail with the number" );
 	cl_showTimeDelta = Cvar_Get ("cl_showTimeDelta", "0", CVAR_TEMP ,
 		"print how far the client's clock is drifting from the server's" );
 	cl_newClock = Cvar_Get ("cl_newClock", "1", 0,

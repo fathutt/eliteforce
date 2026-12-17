@@ -33,6 +33,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "q_shared.h"
 #include "client/cl_binds.h"
 #include "qcommon.h"
+#include "local_link.h"
 #include "df_paths.h"
 #include "game_desc.h"
 #include "sstring.h"	// to get Gil's string class, because MS's doesn't compile properly in here
@@ -1439,60 +1440,23 @@ sysEvent_t	Com_GetEvent( void ) {
 	return Com_GetRealEvent();
 }
 
-/*
-=================
-Com_RunAndTimeServerPacket
-=================
-*/
-void Com_RunAndTimeServerPacket( netadr_t *evFrom, msg_t *buf ) {
-	int		t1, t2, msec;
-
-	t1 = 0;
-
-	if ( com_speeds->integer ) {
-		t1 = Sys_Milliseconds ();
-	}
-
-	SV_PacketEvent( *evFrom, buf );
-
-	if ( com_speeds->integer ) {
-		t2 = Sys_Milliseconds ();
-		msec = t2 - t1;
-		if ( com_speeds->integer == 3 ) {
-			Com_Printf( "SV_PacketEvent time: %i\n", msec );
-		}
-	}
-}
-
-/*
-=================
-Com_EventLoop
-
-Returns last event time
-=================
-*/
 int64_t Com_EventLoop( void ) {
 	sysEvent_t	ev;
-	netadr_t	evFrom;
-	byte		bufData[MAX_MSGLEN];
-	msg_t		buf;
-
-	MSG_Init( &buf, bufData, sizeof( bufData ) );
 
 	while ( 1 ) {
 		ev = Com_GetEvent();
 
 		// if no more events are available
 		if ( ev.evType == SE_NONE ) {
-			// manually send packet events for the loopback channel
-			while ( NET_GetLoopPacket( NS_CLIENT, &evFrom, &buf ) ) {
-				CL_PacketEvent( evFrom, &buf );
+			df3SvToClMsg_t svMsg;
+			while ( LocalLink_PopForClient( svMsg ) ) {
+				CL_ProcessLocalMessage( svMsg );
 			}
 
-			while ( NET_GetLoopPacket( NS_SERVER, &evFrom, &buf ) ) {
-				// if the server just shut down, flush the events
+			df3ClToSvMsg_t clMsg;
+			while ( LocalLink_PopForServer( clMsg ) ) {
 				if ( com_sv_running->integer ) {
-					Com_RunAndTimeServerPacket( &evFrom, &buf );
+					SV_ProcessLocalMessage( clMsg );
 				}
 			}
 
@@ -1814,9 +1778,6 @@ void Com_Init( char *commandLine ) {
 			Com_ClearGameId();
 		}
 
-		// Init network before filesystem
-		NET_Init();
-
 		FS_InitFilesystem ();	//uses z_malloc
 
 		if ( !Com_GameChosen() ) {
@@ -1996,8 +1957,6 @@ void Com_Init( char *commandLine ) {
 
 		Sys_SetProcessorAffinity();
 
-		Netchan_Init();
-//	VM_Init();
 		SV_Init();
 
 		CL_Init();
@@ -2809,8 +2768,7 @@ void Com_Shutdown (void) {
 
 	SE_ShutDown();		// close the string packages
 
-	extern void Netchan_Shutdown();
-	Netchan_Shutdown();
+	LocalLink_Shutdown();
 }
 
 /*

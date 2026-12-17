@@ -33,14 +33,13 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 // snapshots are a view of the server at a given time
 typedef struct {
-	qboolean		valid;			// cleared if delta parsing was invalid
-	int				snapFlags;		// rate delayed and dropped commands
+	qboolean		valid;			// cleared if snapshot is invalid
+	int				snapFlags;		// dropped commands flags
 
-	int64_t			serverTime;		// server time the message is valid for (in usec)
+	int64_t			serverTime;		// server time the snapshot is valid for (in usec)
 
-	int				messageNum;		// copied from netchan->incoming_sequence
-	int				deltaNum;		// messageNum the delta is from
-	int64_t			ping;			// time from when cmdNum-1 was sent to time packet was received (in usec)
+	int				messageNum;		// monotonically increasing snapshot number
+	int64_t			ping;			// 0 for local single-player
 	byte			areamask[MAX_MAP_AREA_BYTES];		// portalarea visibility bits
 
 	int				cmdNum;			// the next cmdNum the server is expecting
@@ -99,12 +98,8 @@ typedef struct {
 
 	// cmds[cmdNumber] is the predicted command, [cmdNumber-1] is the last
 	// properly generated command
-	usercmd_t	cmds[CMD_BACKUP];	// each mesage will send several old cmds
-	int			cmdNumber;			// incremented each frame, because multiple
-									// frames may need to be packed into a single packet
-
-	int64_t		packetTime[PACKET_BACKUP];	// cls.realtime sent, for calculating pings (usec)
-	int			packetCmdNumber[PACKET_BACKUP];	// cmdNumber when packet was sent
+	usercmd_t	cmds[CMD_BACKUP];
+	int			cmdNumber;
 
 	// the client maintains its own idea of view angles, which are
 	// sent to the server each frame.  It is cleared to 0 upon entering each level.
@@ -146,23 +141,21 @@ or just a streaming cinematic.
 
 
 typedef struct {
-	int64_t		lastPacketSentTime;			// for retransmits (usec)
+	int64_t		lastPacketSentTime;
 	int64_t		lastPacketTime;
-	char		servername[MAX_OSPATH];		// name of server from original connect
-	netadr_t	serverAddress;
-	int64_t		connectTime;		// for connection retransmits (usec)
-	int			connectPacketCount;	// for display on connection dialog
+	char		servername[MAX_OSPATH];
+	int64_t		connectTime;
+	int			connectPacketCount;
 
+	int			lastSentCmdNum;
 	int			reliableSequence;
+	int			reliableSent;
 	int			reliableAcknowledge;
 	char		*reliableCommands[MAX_RELIABLE_COMMANDS];
 
 	// reliable messages received from server
 	int			serverCommandSequence;
 	char		*serverCommands[MAX_RELIABLE_COMMANDS];
-
-	// big stuff at end of structure so most offsets are 15 bits or less
-	netchan_t	netchan;
 } clientConnection_t;
 
 extern	clientConnection_t clc;
@@ -298,12 +291,10 @@ extern	refexport_t		re;		// interface to refresh .dll
 //
 // cvars
 //
-extern	cvar_t	*cl_nodelta;
 extern	cvar_t	*cl_cinematicSkipHold;
 extern	cvar_t	*cl_debugMove;
 extern	cvar_t	*cl_noprint;
 extern	cvar_t	*cl_timegraph;
-extern	cvar_t	*cl_shownet;
 extern	cvar_t	*cl_timeNudge;
 extern	cvar_t	*cl_showTimeDelta;
 
@@ -392,8 +383,14 @@ extern int64_t cl_loadScreenPresentNs;
 extern int cl_loadScreenSkipped;
 extern cvar_t *cl_loadScreenHz;
 
+struct df3LocalGamestate_t;
+struct df3LocalServerCommand_t;
+struct df3LocalSnapshot_t;
+
 void CL_SystemInfoChanged( void );
-void CL_ParseServerMessage( msg_t *msg );
+void CL_ReceiveGamestate( const df3LocalGamestate_t &gs );
+void CL_ReceiveServerCommand( const df3LocalServerCommand_t &cmd );
+void CL_ReceiveSnapshot( const df3LocalSnapshot_t &snap );
 
 //====================================================================
 

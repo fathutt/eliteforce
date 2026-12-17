@@ -5,7 +5,6 @@ status: pending
 effort: m
 tags: ["arc"]
 phase: "m04-core-clean"
-dependencies: ["ENG-10"]
 ---
 
 ## Задача

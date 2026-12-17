@@ -84,19 +84,6 @@ typedef struct {
 
 
 
-typedef struct {
-	int				areabytes;
-	byte			areabits[MAX_MAP_AREA_BYTES];		// portalarea visibility bits
-	playerState_t	ps;
-	int				num_entities;
-	int				first_entity;		// into the circular sv_packet_entities[]
-										// the entities MUST be in increasing state number
-										// order, otherwise the delta compression will fail
-	int64_t			messageSent;		// time the message was transmitted (usec)
-	int64_t			messageAcked;		// time the message was acked (usec)
-	int				messageSize;		// used to rate drop packets
-} clientSnapshot_t;
-
 typedef enum {
 	CS_FREE,		// can be reused for a new connection
 	CS_ZOMBIE,		// client has been disconnected, but don't reuse
@@ -115,21 +102,18 @@ typedef struct client_s {
 	int				reliableSequence;
 	int				reliableAcknowledge;
 
-	int				gamestateMessageNum;	// netchan->outgoingSequence of gamestate
+	qboolean		gamestateSent;		// true once gamestate for current sv.serverId was sent
+	int				snapshotSequence;	// monotonically increasing snapshot number
 
 	usercmd_t		lastUsercmd;
-	int				lastMessageNum;		// for delta compression
 	int				cmdNum;				// command number last executed
 	int				lastClientCommand;	// reliable client message sequence
 	gentity_t		*gentity;			// SV_GentityNum(clientnum)
 	char			name[MAX_NAME_LENGTH];			// extracted from userinfo, high bits masked
-	int				deltaMessage;		// frame last client usercmd message
-	int64_t			lastPacketTime;		// sv.time when packet was last received (usec)
+	int64_t			lastPacketTime;		// sv.time when message was last received (usec)
 	int64_t			lastConnectTime;	// sv.time when connection started (usec)
-	qboolean		droppedCommands;	// true if enough pakets to pass the cl_packetdup were dropped
-	int				timeoutCount;		// must timeout a few frames in a row so debugging doesn't break
-	clientSnapshot_t	frames[PACKET_BACKUP];	// updates can be delta'd from here
-	netchan_t		netchan;
+	qboolean		droppedCommands;
+	int				timeoutCount;
 } client_t;
 
 //=============================================================================
@@ -139,9 +123,6 @@ typedef struct client_s {
 typedef struct {
 	qboolean	initialized;				// sv_init has completed
 	client_t	*clients;					// single local client slot
-	int			numSnapshotEntities;		// PACKET_BACKUP * MAX_PACKET_ENTITIES
-	int			nextSnapshotEntities;		// next snapshotEntities to use
-	entityState_t	*snapshotEntities;		// [numSnapshotEntities]
 } serverStatic_t;
 
 //=============================================================================
@@ -191,9 +172,8 @@ void SV_SpawnServer( const char *server, ForceReload_e eForceReload, qboolean bA
 //
 // sv_client.c
 //
-void SV_DirectConnect( netadr_t from );
-
-void SV_ExecuteClientMessage( client_t *cl, msg_t *msg );
+void SV_DirectConnect( const char *userinfoStr );
+void SV_SendClientGameState( client_t *client );
 void SV_UserinfoChanged( client_t *cl );
 
 void SV_ClientEnterWorld( client_t *client, usercmd_t *cmd, SavedGameJustLoaded_e eSavedGameJustLoaded );
@@ -201,13 +181,15 @@ void SV_DropClient( client_t *drop, const char *reason );
 
 void SV_ExecuteClientCommand( client_t *cl, const char *s );
 void SV_ClientThink (client_t *cl, usercmd_t *cmd);
+void SV_HandleLocalClientCommand( client_t *cl, int seq, const char *s );
+struct df3LocalUserMove_t;
+void SV_HandleLocalUserMove( client_t *cl, const df3LocalUserMove_t &move );
 
 
 //
 // sv_snapshot.c
 //
 void SV_AddServerCommand( client_t *client, const char *cmd );
-void SV_SendMessageToClient( msg_t *msg, client_t *client );
 void SV_SendClientMessages( void );
 void SV_SendClientSnapshot( client_t *client );
 

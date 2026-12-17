@@ -5,7 +5,7 @@ status: pending
 effort: m
 tags: ["eng"]
 phase: "m09-dist-release"
-dependencies: ["ENG-10", "VFS-01"]
+dependencies: ["VFS-01"]
 ---
 
 ## Задача

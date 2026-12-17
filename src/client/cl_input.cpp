@@ -27,6 +27,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "client.h"
 #include "core/game_desc.h"
+#include "core/local_link.h"
 #include "ui/rml/cl_rml.h"
 #include "client_ui.h"
 
@@ -955,88 +956,47 @@ During normal gameplay, a client packet will contain something like:
 ===================
 */
 void CL_WritePacket( void ) {
-	msg_t		buf;
-	byte		data[MAX_MSGLEN];
 	int			i, j;
-	usercmd_t	*cmd, *oldcmd;
-	usercmd_t	nullcmd;
-	int			packetNum;
-	int			oldPacketNum;
 	int			count;
 
-	// don't send anything if playing back a demo
-//	if ( cls.state == CA_CINEMATIC )
 	if ( cls.state == CA_CINEMATIC || CL_IsRunningInGameCinematic())
 	{
 		return;
 	}
 
-	MSG_Init( &buf, data, sizeof(data) );
-
-	// write any unacknowledged clientCommands
-	for ( i = clc.reliableAcknowledge + 1 ; i <= clc.reliableSequence ; i++ ) {
-		MSG_WriteByte( &buf, clc_clientCommand );
-		MSG_WriteLong( &buf, i );
-		MSG_WriteString( &buf, clc.reliableCommands[ i & (MAX_RELIABLE_COMMANDS-1) ] );
+	// forward any unsent client commands directly to the server
+	for ( i = clc.reliableSent + 1 ; i <= clc.reliableSequence ; i++ ) {
+		df3ClToSvMsg_t cmdMsg;
+		cmdMsg.kind = df3ClToSvKind::ClientCommand;
+		cmdMsg.clientCommand.seq = i;
+		cmdMsg.clientCommand.text = clc.reliableCommands[ i & (MAX_RELIABLE_COMMANDS-1) ];
+		LocalLink_SendToServer( std::move( cmdMsg ) );
 	}
+	clc.reliableSent = clc.reliableSequence;
 
-	// send all usercmds generated since the previous packet
-	oldPacketNum = (clc.netchan.outgoingSequence - 1) & PACKET_MASK;
-	count = cl.cmdNumber - cl.packetCmdNumber[ oldPacketNum ];
-	if ( count > MAX_PACKET_USERCMDS ) {
-		count = MAX_PACKET_USERCMDS;
+	// send all usercmds generated since the previous batch
+	count = cl.cmdNumber - clc.lastSentCmdNum;
+	if ( count > DF3_MAX_LOCAL_USERCMDS ) {
+		count = DF3_MAX_LOCAL_USERCMDS;
 		Com_Printf("MAX_PACKET_USERCMDS\n");
 	}
 	if ( count >= 1 ) {
-		// begin a client move command
-		MSG_WriteByte (&buf, clc_move);
+		df3ClToSvMsg_t moveMsg;
+		moveMsg.kind = df3ClToSvKind::UserMove;
+		moveMsg.userMove.serverCommandSequence = clc.serverCommandSequence;
+		moveMsg.userMove.serverId = cl.serverId;
+		moveMsg.userMove.cmdNum = cl.cmdNumber;
+		moveMsg.userMove.cmdCount = count;
 
-		// write the last reliable message we received
-		MSG_WriteLong( &buf, clc.serverCommandSequence );
-
-		// write the current serverId so the server
-		// can tell if this is from the current gameState
-		MSG_WriteLong (&buf, cl.serverId);
-
-		// write the current time
-		MSG_WriteLong (&buf, DF3_UsToMs( cls.realtime ));
-
-		// let the server know what the last messagenum we
-		// got was, so the next message can be delta compressed
-		// FIXME: this could just be a bit flag, with the message implicit
-		// from the unreliable ack of the netchan
-		if (cl_nodelta->integer || !cl.frame.valid) {
-			MSG_WriteLong (&buf, -1);	// no compression
-		} else {
-			MSG_WriteLong (&buf, cl.frame.messageNum);
-		}
-
-		// write the cmdNumber so the server can determine which ones it
-		// has already received
-		MSG_WriteLong( &buf, cl.cmdNumber );
-
-		// write the command count
-		MSG_WriteByte( &buf, count );
-
-		// write all the commands, including the predicted command
-		memset( &nullcmd, 0, sizeof(nullcmd) );
-		oldcmd = &nullcmd;
 		for ( i = 0 ; i < count ; i++ ) {
 			j = (cl.cmdNumber - count + i + 1) & CMD_MASK;
-			cmd = &cl.cmds[j];
-			MSG_WriteDeltaUsercmd (&buf, oldcmd, cmd);
-			oldcmd = cmd;
+			moveMsg.userMove.cmds[i] = cl.cmds[j];
 		}
+		LocalLink_SendToServer( std::move( moveMsg ) );
 	}
 
-	//
-	// deliver the message
-	//
-	packetNum = clc.netchan.outgoingSequence & PACKET_MASK;
-	cl.packetTime[ packetNum ] = cls.realtime;
-	cl.packetCmdNumber[ packetNum ] = cl.cmdNumber;
+	clc.lastSentCmdNum = cl.cmdNumber;
 	clc.lastPacketSentTime = cls.realtime;
-	Netchan_Transmit (&clc.netchan, buf.cursize, buf.data);
 }
 
 /*
@@ -1183,8 +1143,6 @@ void CL_InitInput( void ) {
 	Cmd_AddCommand ("+mlook", IN_MLookDown);
 	Cmd_AddCommand ("-mlook", IN_MLookUp);
 
-	cl_nodelta = Cvar_Get ("cl_nodelta", "0", 0,
-		"ask the server for whole snapshots instead of differences against the last one" );
 	cl_debugMove = Cvar_Get ("cl_debugMove", "0", 0,
 		"draw a bar showing the movement command being sent, which is how a stuck input is seen rather than guessed at" );
 }

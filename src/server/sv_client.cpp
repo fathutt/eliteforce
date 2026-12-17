@@ -27,116 +27,65 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "server.h"
 #include "core/game_desc.h"
+#include "core/local_link.h"
 
-/*
-==================
-SV_DirectConnect
+static void SV_SendLocalPrint( const char *text ) {
+	df3SvToClMsg_t msg;
+	msg.kind = df3SvToClKind::Print;
+	msg.text = text ? text : "";
+	LocalLink_SendToClient( std::move( msg ) );
+}
 
-A "connect" OOB command has been received
-==================
-*/
-void SV_DirectConnect( netadr_t from ) {
+void SV_DirectConnect( const char *userinfoStr ) {
 	char		userinfo[MAX_INFO_STRING];
-	int			i;
-	client_t	*cl, *newcl;
+	client_t	*newcl;
 	client_t	temp;
-	gentity_t		*ent;
+	gentity_t	*ent;
 	int			clientNum;
-	int			version;
 	char		*denied;
 
-	Com_DPrintf ("SVC_DirectConnect ()\n");
+	Com_DPrintf ("SV_DirectConnect ()\n");
 
-	Q_strncpyz( userinfo, Cmd_Argv(1), sizeof(userinfo) );
-
-	version = atoi( Info_ValueForKey( userinfo, "protocol" ) );
-	if ( version != PROTOCOL_VERSION ) {
-		NET_OutOfBandPrint( NS_SERVER, from, "print\nServer uses protocol version %i.\n", PROTOCOL_VERSION );
-		Com_DPrintf ("    rejected connect from version %i\n", version);
-		return;
-	}
-
-	if ( !NET_IsLocalAddress( from ) ) {
-		NET_OutOfBandPrint( NS_SERVER, from, "print\nNon-local connections are not supported.\n" );
-		return;
-	}
+	Q_strncpyz( userinfo, userinfoStr ? userinfoStr : "", sizeof(userinfo) );
 	Info_SetValueForKey( userinfo, "ip", "localhost" );
 
-	newcl = &temp;
-	memset (newcl, 0, sizeof(client_t));
+	memset( &temp, 0, sizeof(client_t) );
 
-	// if there is already a slot for this ip, reuse it
-	for (i=0,cl=svs.clients ; i < 1 ; i++,cl++)
-	{
-		if ( cl->state == CS_FREE ) {
-			continue;
-		}
-		if ( NET_CompareBaseAdr( from, cl->netchan.remoteAddress ) )
-		{
-			if (( sv.time - cl->lastConnectTime)
-				< (sv_reconnectlimit->integer * DF3_USEC_PER_SEC))
-			{
-				Com_DPrintf ("%s:reconnect rejected : too soon\n", NET_AdrToString (from));
-				return;
+	newcl = &svs.clients[0];
+	if ( newcl->state != CS_FREE ) {
+		for ( int i = 0; i < MAX_RELIABLE_COMMANDS; i++ ) {
+			if ( newcl->reliableCommands[i] ) {
+				Z_Free( newcl->reliableCommands[i] );
+				newcl->reliableCommands[i] = NULL;
 			}
-			Com_Printf ("%s:reconnect\n", NET_AdrToString (from));
-			newcl = cl;
-			goto gotnewcl;
 		}
 	}
 
-
-	newcl = NULL;
-	for ( i = 0; i < 1 ; i++ ) {
-		cl = &svs.clients[i];
-		if (cl->state == CS_FREE) {
-			newcl = cl;
-			break;
-		}
-	}
-
-	if ( !newcl ) {
-		NET_OutOfBandPrint( NS_SERVER, from, "print\nServer is full.\n" );
-		Com_DPrintf ("Rejected a connection.\n");
-		return;
-	}
-
-gotnewcl:
-	// build a new connection
-	// accept the new client
-	// this is the only place a client_t is ever initialized
 	*newcl = temp;
-	clientNum = newcl - svs.clients;
+	clientNum = 0;
 	ent = SV_GentityNum( clientNum );
 	newcl->gentity = ent;
+	newcl->snapshotSequence = 1;
+	newcl->gamestateSent = qfalse;
 
-	// save the address
-	Netchan_Setup (NS_SERVER, &newcl->netchan, from);
-
-	// save the userinfo
 	Q_strncpyz( newcl->userinfo, userinfo, sizeof(newcl->userinfo) );
 
-	// get the game a chance to reject this connection or modify the userinfo
-	denied = ge->ClientConnect( clientNum, qtrue, eSavedGameJustLoaded ); // firstTime = qtrue
+	denied = ge->ClientConnect( clientNum, qtrue, eSavedGameJustLoaded );
 	if ( denied ) {
-		NET_OutOfBandPrint( NS_SERVER, from, "print\n%s\n", denied );
+		SV_SendLocalPrint( va( "%s\n", denied ) );
 		Com_DPrintf ("Game rejected a connection: %s.\n", denied);
 		return;
 	}
 
 	SV_UserinfoChanged( newcl );
 
-	// send the connect packet to the client
-	NET_OutOfBandPrint( NS_SERVER, from, "connectResponse" );
+	df3SvToClMsg_t resp;
+	resp.kind = df3SvToClKind::ConnectResponse;
+	LocalLink_SendToClient( std::move( resp ) );
 
 	newcl->state = CS_CONNECTED;
 	newcl->lastPacketTime = sv.time;
 	newcl->lastConnectTime = sv.time;
-
-	// when we receive the first packet from the client, we will
-	// notice that it is from a different serverid and that the
-	// gamestate message was not just sent, forcing a retransmit
-	newcl->gamestateMessageNum = -1;
 }
 
 
@@ -178,46 +127,24 @@ the wrong gamestate.
 ================
 */
 void SV_SendClientGameState( client_t *client ) {
-	int			start;
-	msg_t		msg;
-	byte		msgBuffer[MAX_MSGLEN];
-
 	Com_DPrintf ("SV_SendGameState() for %s\n", client->name);
 	client->state = CS_PRIMED;
-
-	// when we receive the first packet from the client, we will
-	// notice that it is from a different serverid and that the
-	// gamestate message was not just sent, forcing a retransmit
-	client->gamestateMessageNum = client->netchan.outgoingSequence;
+	client->gamestateSent = qtrue;
 
 	// clear the reliable message list for this client
 	client->reliableSequence = 0;
 	client->reliableAcknowledge = 0;
 
-	MSG_Init( &msg, msgBuffer, sizeof( msgBuffer ) );
-
-	// send the gamestate
-	MSG_WriteByte( &msg, svc_gamestate );
-	MSG_WriteLong( &msg, client->reliableSequence );
-
-	// write the configstrings
-	for ( start = 0 ; start < MAX_CONFIGSTRINGS ; start++ ) {
-		if (sv.configstrings[start][0]) {
-			MSG_WriteByte( &msg, svc_configstring );
-			MSG_WriteShort( &msg, start );
-			MSG_WriteString( &msg, sv.configstrings[start] );
+	df3SvToClMsg_t msg;
+	msg.kind = df3SvToClKind::Gamestate;
+	msg.gamestate.serverCommandSequence = client->reliableSequence;
+	for ( int start = 0 ; start < MAX_CONFIGSTRINGS ; start++ ) {
+		if ( sv.configstrings[start] && sv.configstrings[start][0] ) {
+			msg.gamestate.configstrings.emplace_back( start, sv.configstrings[start] );
 		}
 	}
 
-	MSG_WriteByte( &msg, 0 );
-
-	// check for overflow
-	if ( msg.overflowed ) {
-		Com_Printf ("WARNING: GameState overflowed for %s\n", client->name);
-	}
-
-	// deliver this to the client
-	SV_SendMessageToClient( &msg, client );
+	LocalLink_SendToClient( std::move( msg ) );
 }
 
 
@@ -239,11 +166,6 @@ void SV_ClientEnterWorld( client_t *client, usercmd_t *cmd, SavedGameJustLoaded_
 	ent->s.number = clientNum;
 	client->gentity = ent;
 
-	// normally I check 'qbFromSavedGame' to avoid overwriting loaded client data, but this stuff I want
-	//	to be reset so that client packet delta-ing bgins afresh, rather than based on your previous frame
-	//	(which didn't in fact happen now if we've just loaded from a saved game...)
-	//
-	client->deltaMessage = -1;
 	client->cmdNum = 0;
 
 	// call the game begin function
@@ -340,28 +262,19 @@ void SV_ExecuteClientCommand( client_t *cl, const char *s ) {
 SV_ClientCommand
 ===============
 */
-static void SV_ClientCommand( client_t *cl, msg_t *msg ) {
-	int		seq;
-	const char	*s;
-
-	seq = MSG_ReadLong( msg );
-	s = MSG_ReadString( msg );
-
-	// see if we have already executed it
+void SV_HandleLocalClientCommand( client_t *cl, int seq, const char *s ) {
 	if ( cl->lastClientCommand >= seq ) {
 		return;
 	}
 
 	Com_DPrintf( "clientCommand: %s : %i : %s\n", cl->name, seq, s );
 
-	// drop the connection if we have somehow lost commands
 	if ( seq > cl->lastClientCommand + 1 ) {
 		Com_Printf( "Client %s lost %i clientCommands\n", cl->name,
 			seq - cl->lastClientCommand + 1 );
 	}
 
 	SV_ExecuteClientCommand( cl, s );
-
 	cl->lastClientCommand = seq;
 }
 
@@ -396,51 +309,31 @@ On very fast clients, there may be multiple usercmd packed into
 each of the backup packets.
 ==================
 */
-static void SV_UserMove( client_t *cl, msg_t *msg ) {
+void SV_HandleLocalUserMove( client_t *cl, const df3LocalUserMove_t &move ) {
 	int			i, start;
-	int			cmdNum;
 	int			firstNum;
-	int			cmdCount;
-	usercmd_t	nullcmd;
-	usercmd_t	cmds[MAX_PACKET_USERCMDS];
-	usercmd_t	*cmd, *oldcmd;
-	//int			clientTime;
-	int			serverId;
-
-	cl->reliableAcknowledge = MSG_ReadLong( msg );
-	serverId = MSG_ReadLong( msg );
-	/*clientTime = */MSG_ReadLong( msg );
-	cl->deltaMessage = MSG_ReadLong( msg );
-
-	// cmdNum is the command number of the most recent included usercmd
-	cmdNum = MSG_ReadLong( msg );
-	cmdCount = MSG_ReadByte( msg );
+	const int	cmdNum = move.cmdNum;
+	const int	cmdCount = move.cmdCount;
+	const int	serverId = move.serverId;
 
 	if ( cmdCount < 1 ) {
 		Com_Printf( "cmdCount < 1\n" );
 		return;
 	}
 
-	if ( cmdCount > MAX_PACKET_USERCMDS ) {
-		Com_Printf( "cmdCount > MAX_PACKET_USERCMDS\n" );
+	if ( cmdCount > DF3_MAX_LOCAL_USERCMDS ) {
+		Com_Printf( "cmdCount > DF3_MAX_LOCAL_USERCMDS\n" );
 		return;
 	}
 
-	memset( &nullcmd, 0, sizeof(nullcmd) );
-	oldcmd = &nullcmd;
+	usercmd_t cmds[DF3_MAX_LOCAL_USERCMDS];
 	for ( i = 0 ; i < cmdCount ; i++ ) {
-		cmd = &cmds[i];
-		MSG_ReadDeltaUsercmd( msg, oldcmd, cmd );
-		oldcmd = cmd;
+		cmds[i] = move.cmds[i];
 	}
 
-	// if this is a usercmd from a previous gamestate,
-	// ignore it or retransmit the current gamestate
+	// If this move belongs to a previous gamestate, send the current gamestate once.
 	if ( serverId != sv.serverId ) {
-		// if we can tell that the client has dropped the last
-		// gamestate we sent them, resend it
-		if ( cl->netchan.incomingAcknowledged > cl->gamestateMessageNum ) {
-			Com_DPrintf( "%s : dropped gamestate, resending\n", cl->name );
+		if ( !cl->gamestateSent ) {
 			SV_SendClientGameState( cl );
 		}
 		return;
@@ -504,7 +397,6 @@ static void SV_UserMove( client_t *cl, msg_t *msg ) {
 	}
 
 	if ( cl->state != CS_ACTIVE ) {
-		cl->deltaMessage = -1;
 		return;
 	}
 
@@ -534,59 +426,6 @@ static void SV_UserMove( client_t *cl, msg_t *msg ) {
 		SV_ClientThink (cl, &cmds[ i ]);
 	}
 	cl->cmdNum = cmdNum;
-
-}
-
-
-/*
-===========================================================================
-
-USER CMD EXECUTION
-
-===========================================================================
-*/
-
-/*
-===================
-SV_ExecuteClientMessage
-
-Parse a client packet
-===================
-*/
-void SV_ExecuteClientMessage( client_t *cl, msg_t *msg ) {
-	int			c;
-
-	while( 1 ) {
-		if ( msg->readcount > msg->cursize ) {
-			SV_DropClient (cl, "had a badread");
-			return;
-		}
-
-		c = MSG_ReadByte( msg );
-		if ( c == -1 ) {
-			break;
-		}
-
-		switch( c ) {
-		default:
-			SV_DropClient( cl,"had an unknown command char" );
-			return;
-
-		case clc_nop:
-			break;
-
-		case clc_move:
-			SV_UserMove( cl, msg );
-			break;
-
-		case clc_clientCommand:
-			SV_ClientCommand( cl, msg );
-			if (cl->state == CS_ZOMBIE) {
-				return;	// disconnect command
-			}
-			break;
-		}
-	}
 }
 
 

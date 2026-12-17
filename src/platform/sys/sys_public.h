@@ -26,22 +26,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #define MAXPRINTMSG 4096
 
-typedef enum netadrtype_s
-{
-	NA_BAD = 0,					// an address lookup failed
-	NA_LOOPBACK
-} netadrtype_t;
-
-typedef struct netadr_s
-{
-	netadrtype_t	type;
-	union {
-		byte		ip[4];
-		int32_t		ipi;
-	};
-	uint16_t	port;
-} netadr_t;
-
 /*
 ==============================================================
 

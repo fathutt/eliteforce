@@ -25,6 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "server.h"
 #include "core/journal_tape.h"
+#include "core/local_link.h"
 #include "platform/sys/sys_util.h"
 /*
 Ghoul2 Insert Start
@@ -124,26 +125,20 @@ A NULL client will broadcast to all clients
 */
 void SV_SendServerCommand(client_t *cl, const char *fmt, ...) {
 	va_list		argptr;
-	byte		message[MAX_MSGLEN];
+	char		message[MAX_STRING_CHARS];
 	client_t	*client;
 	int			j;
 
-	message[0] = svc_serverCommand;
-
 	va_start (argptr,fmt);
-	Q_vsnprintf( (char *)message+1, sizeof(message)-1, fmt, argptr );
+	Q_vsnprintf( message, sizeof(message), fmt, argptr );
 	va_end (argptr);
 
-	// Fix to http://aluigi.altervista.org/adv/q3msgboom-adv.txt
-	// The actual cause of the bug is probably further downstream
-	// and should maybe be addressed later, but this certainly
-	// fixes the problem for now
-	if ( strlen ((char *)message+1) > 1022 ) {
+	if ( strlen( message ) > 1022 ) {
 		return;
 	}
 
 	if ( cl != NULL ) {
-		SV_AddServerCommand( cl, (char *)message );
+		SV_AddServerCommand( cl, message );
 		return;
 	}
 
@@ -152,75 +147,33 @@ void SV_SendServerCommand(client_t *cl, const char *fmt, ...) {
 		if ( client->state < CS_PRIMED ) {
 			continue;
 		}
-		SV_AddServerCommand( client, (char *)message );
+		SV_AddServerCommand( client, message );
 	}
 }
 
-
-
-/*
-==============================================================================
-
-CONNECTIONLESS COMMANDS
-
-==============================================================================
-*/
-
-static void SV_ConnectionlessPacket( netadr_t from, msg_t *msg ) {
-	char	*s;
-	const char	*c;
-
-	MSG_BeginReading( msg );
-	MSG_ReadLong( msg );		// skip the -1 marker
-
-	s = MSG_ReadStringLine( msg );
-
-	Cmd_TokenizeString( s );
-
-	c = Cmd_Argv(0);
-	Com_DPrintf ("SV packet %s : %s\n", NET_AdrToString(from), c);
-
-	if (!strcmp(c,"connect")) {
-		SV_DirectConnect( from );
-	} else if (!strcmp(c,"disconnect")) {
-		// ignore stale local disconnect
-	} else {
-		Com_DPrintf ("bad connectionless packet from %s:\n%s\n"
-		, NET_AdrToString (from), s);
-	}
-}
-
-
-void SV_PacketEvent( netadr_t from, msg_t *msg ) {
-	int			i;
-	client_t	*cl;
-
-	// check for connectionless packet (0xffffffff) first
-	if ( msg->cursize >= 4 && *(int *)msg->data == -1) {
-		SV_ConnectionlessPacket( from, msg );
+void SV_ProcessLocalMessage( const df3ClToSvMsg_t &msg ) {
+	if ( msg.kind == df3ClToSvKind::Connect ) {
+		SV_DirectConnect( msg.userinfo.c_str() );
 		return;
 	}
 
-	for (i=0, cl=svs.clients ; i < 1 ; i++,cl++) {
-		if (cl->state == CS_FREE) {
-			continue;
-		}
-		if ( !NET_CompareBaseAdr( from, cl->netchan.remoteAddress ) ) {
-			continue;
-		}
-
-		if (Netchan_Process(&cl->netchan, msg)) {
-			if (cl->state != CS_ZOMBIE) {
-				cl->lastPacketTime = sv.time;
-				cl->frames[ cl->netchan.incomingAcknowledged & PACKET_MASK ]
-					.messageAcked = sv.time;
-				SV_ExecuteClientMessage( cl, msg );
-			}
-		}
+	client_t *cl = svs.clients;
+	if ( !cl || cl->state == CS_FREE ) {
+		df3SvToClMsg_t disc;
+		disc.kind = df3SvToClKind::Disconnect;
+		LocalLink_SendToClient( std::move( disc ) );
+		return;
+	}
+	if ( cl->state == CS_ZOMBIE ) {
 		return;
 	}
 
-	NET_OutOfBandPrint( NS_SERVER, from, "disconnect" );
+	cl->lastPacketTime = sv.time;
+	if ( msg.kind == df3ClToSvKind::ClientCommand ) {
+		SV_HandleLocalClientCommand( cl, msg.clientCommand.seq, msg.clientCommand.text.c_str() );
+	} else if ( msg.kind == df3ClToSvKind::UserMove ) {
+		SV_HandleLocalUserMove( cl, msg.userMove );
+	}
 }
 
 // If a packet has not been received from a client for timeout->integer seconds, drop the conneciton.
