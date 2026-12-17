@@ -558,6 +558,7 @@ void RE_BeginScene( const refdef_t *fd ) {
 	// the bits mean "this scene", the flag means "this scene", and one source
 	// cannot disagree with itself. RE_ClearScene clears the flag once a frame.
 	tr.refdef.rdflags = fd->rdflags;
+	tr.refdef.viewContents = ( fd->rdflags & ( RDF_NOWORLDMODEL | RDF_SKYBOXPORTAL ) ) ? 0 : fd->viewContents;
 
 	// CAM-04: per-frame optical lens DoF parameters live strictly on refdef_t
 	// (never on global world cvars). Disabled for skybox portals and 2D/UI scenes.

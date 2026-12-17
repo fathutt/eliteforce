@@ -22,6 +22,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "tr_local.h"
+#include "tr_underwater.h"
 #include "rg_execute.h"
 #include "vk_device_pick.h"
 #include "vk_draw_state.h"
@@ -44,6 +45,27 @@ static void vk_bloom_graph_barrier( VkCommandBuffer cmd, const VkDependencyInfo 
 
 static float s_dofCocPush[9];
 static float s_dofBokehPush[4];
+static df3::underwater::PushData s_underwaterPush;
+
+// MIG-01: Resolve .dfm LiquidParams matching viewContents from loaded map shaders,
+// falling back to the canonical dfm::DefaultLiquidParams preset.
+static df3::dfm::LiquidParams vk_resolve_underwater_liquid_params( int viewContents )
+{
+	const df3::dfm::LiquidKind kind = df3::underwater::KindFromContents( viewContents );
+	liquidType_t want = LIQUID_WATER;
+	if ( kind == df3::dfm::LiquidKind::Lava ) {
+		want = LIQUID_LAVA;
+	} else if ( kind == df3::dfm::LiquidKind::Slime ) {
+		want = LIQUID_SLIME;
+	}
+	for ( int i = 0; i < tr.numShaders; ++i ) {
+		const shader_t *sh = tr.shaders[i];
+		if ( sh && sh->hasLiquidParams && sh->liquidType == want ) {
+			return sh->liquidParams;
+		}
+	}
+	return df3::dfm::DefaultLiquidParams( kind );
+}
 static float s_tonemapExposure = 1.0f;
 
 static void vk_begin_color_pass( VkCommandBuffer cmd, VkImageView view, uint32_t w, uint32_t h, bool loadExisting )
@@ -157,6 +179,7 @@ enum : uint32_t {
 	kPostMeasure    = 1u << 3,
 	kPostTonemap    = 1u << 4,
 	kPostForceSight = 1u << 5,
+	kPostUnderwater = 1u << 6,
 };
 
 // RG-28: Single unified post-process rg::Graph combining DoF (3 passes),
@@ -196,6 +219,7 @@ public:
 private:
 	enum PassKindTag : uint8_t {
 		kPassForceSight,
+		kPassUnderwater,
 		kPassDofCoc,
 		kPassDofBokeh,
 		kPassDofComposite,
@@ -231,8 +255,10 @@ private:
 		if ( ( mask & kPostForceSight ) && m_depthImg != vk.depth_image ) {
 			return true;
 		}
-		if ( ( mask & kPostDof ) && ( m_dofCocImg != vk.dof.coc_image || m_dofBokehImg != vk.dof.bokeh_image
-			|| m_sceneDepthImg != vk.scene_depth_image ) ) {
+		if ( ( mask & ( kPostDof | kPostUnderwater ) ) && m_sceneDepthImg != vk.scene_depth_image ) {
+			return true;
+		}
+		if ( ( mask & kPostDof ) && ( m_dofCocImg != vk.dof.coc_image || m_dofBokehImg != vk.dof.bokeh_image ) ) {
 			return true;
 		}
 		if ( mask & kPostBloom ) {
@@ -245,7 +271,7 @@ private:
 		if ( ( mask & kPostMeasure ) && m_lumImg != vk.tonemap.lum_image ) {
 			return true;
 		}
-		if ( ( mask & kPostTonemap ) && m_tonemapImg != vk.tonemap.image ) {
+		if ( ( mask & ( kPostTonemap | kPostUnderwater ) ) && m_tonemapImg != vk.tonemap.image ) {
 			return true;
 		}
 		return false;
@@ -264,6 +290,23 @@ private:
 			vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
 				vk.pipeline_layout_post_process, 0, 1, &vk.stencil_sample_descriptor, 0, NULL );
 			vkCmdDraw( cmd, 4, 1, 0, 0 );
+			vkCmdEndRendering( cmd );
+			vk_gpu_zone_end();
+			break;
+
+		case kPassUnderwater:
+			vk_gpu_zone_begin( VKZ_POST );
+			vk_begin_color_pass( cmd, vk.tonemap.image_view,
+				(uint32_t)glConfig.vidWidth, (uint32_t)glConfig.vidHeight, false );
+			{
+				VkDescriptorSet sets[2] = { vk.color_descriptor, vk.scene_depth_descriptor };
+				vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.underwater_pipeline );
+				vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
+					vk.pipeline_layout_blend, 0, 2, sets, 0, NULL );
+				vkCmdPushConstants( cmd, vk.pipeline_layout_blend,
+					VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( s_underwaterPush ), &s_underwaterPush );
+				vkCmdDraw( cmd, 4, 1, 0, 0 );
+			}
 			vkCmdEndRendering( cmd );
 			vk_gpu_zone_end();
 			break;
@@ -511,6 +554,14 @@ private:
 		}
 
 		rg::ResourceHandle hDepth = rg::kInvalidHandle;
+		if ( mask & ( kPostDof | kPostUnderwater ) ) {
+			rg::TextureDesc dDesc{};
+			dDesc.width = m_vidW;
+			dDesc.height = m_vidH;
+			dDesc.format = VK_FORMAT_R32_SFLOAT;
+			dDesc.usage = VK_IMAGE_USAGE_SAMPLED_BIT;
+			hDepth = g.importTexture( "scene depth", dDesc, readLayout, colorOut | fragment, colorWrite | sampled );
+		}
 		rg::ResourceHandle hDofCoc = rg::kInvalidHandle;
 		rg::ResourceHandle hDofBokeh = rg::kInvalidHandle;
 		rg::ResourceHandle hBloom[VK_NUM_BLOOM_MIPS];
@@ -520,6 +571,15 @@ private:
 		rg::ResourceHandle hHdrStats = rg::kInvalidHandle;
 		rg::ResourceHandle hLum = rg::kInvalidHandle;
 		rg::ResourceHandle hTonemap = rg::kInvalidHandle;
+		if ( mask & ( kPostTonemap | kPostUnderwater ) ) {
+			rg::TextureDesc tDesc{};
+			tDesc.width = m_vidW;
+			tDesc.height = m_vidH;
+			tDesc.format = m_colorFormat;
+			tDesc.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+			hTonemap = g.importTexture( "tone map", tDesc, VK_IMAGE_LAYOUT_UNDEFINED,
+				VK_ISLAND_SRC_STAGES, VK_ISLAND_SRC_ACCESS );
+		}
 
 		rg::PassHandle passes[kMaxPostPasses];
 		uint32_t pCount = 0;
@@ -546,15 +606,22 @@ private:
 			m_ctx[pCount++] = PassCtx{ this, kPassForceSight, 0, 0, 0 };
 		}
 
+		// 0b. Underwater UV warp + Beer-Lambert absorption (MIG-01): pings through hTonemap before DoF/Bloom.
+		if ( mask & kPostUnderwater ) {
+			passes[pCount] = g.addPass( "underwater" );
+			g.read( passes[pCount], hScene, fragment, sampled, readLayout );
+			g.read( passes[pCount], hDepth, fragment, sampled, readLayout );
+			g.write( passes[pCount], hTonemap, colorOut, colorWrite, attachLayout );
+			m_ctx[pCount++] = PassCtx{ this, kPassUnderwater, 0, 0, 0 };
+
+			passes[pCount] = g.addPass( "underwater copy" );
+			g.read( passes[pCount], hTonemap, fragment, sampled, readLayout );
+			writeScene( passes[pCount] );
+			m_ctx[pCount++] = PassCtx{ this, kPassTonemapCopy, 0, 0, 0 };
+		}
+
 		// 1. Depth of Field (FX-03): CoC -> bokeh -> composite onto scene
 		if ( mask & kPostDof ) {
-			rg::TextureDesc dDesc{};
-			dDesc.width = m_vidW;
-			dDesc.height = m_vidH;
-			dDesc.format = VK_FORMAT_R32_SFLOAT;
-			dDesc.usage = VK_IMAGE_USAGE_SAMPLED_BIT;
-			hDepth = g.importTexture( "scene depth", dDesc, readLayout, colorOut | fragment, colorWrite | sampled );
-
 			rg::TextureDesc dofDesc{};
 			dofDesc.width = vk.dof.width;
 			dofDesc.height = vk.dof.height;
@@ -649,14 +716,6 @@ private:
 
 		// 5. Tone mapping: curve -> copy back to scene
 		if ( mask & kPostTonemap ) {
-			rg::TextureDesc tDesc{};
-			tDesc.width = m_vidW;
-			tDesc.height = m_vidH;
-			tDesc.format = m_colorFormat;
-			tDesc.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
-			hTonemap = g.importTexture( "tone map", tDesc, VK_IMAGE_LAYOUT_UNDEFINED,
-				VK_ISLAND_SRC_STAGES, VK_ISLAND_SRC_ACCESS );
-
 			passes[pCount] = g.addPass( "tone map curve" );
 			g.read( passes[pCount], hScene, fragment, sampled, readLayout );
 			g.write( passes[pCount], hTonemap, colorOut, colorWrite, attachLayout );
@@ -1327,6 +1386,19 @@ qboolean vk_run_post_process( qboolean reopenFor2D )
 		mask |= kPostForceSight;
 	}
 
+	if ( !backEnd.doneUnderwater
+		&& ( backEnd.refdef.viewContents & df3::underwater::kContentsAnyLiquid )
+		&& vk.tonemapActive && vk.underwater_pipeline != VK_NULL_HANDLE
+		&& vk.tonemap_blend_pipeline != VK_NULL_HANDLE
+		&& vk.scene_depth_descriptor != VK_NULL_HANDLE ) {
+		const df3::dfm::LiquidParams lp = vk_resolve_underwater_liquid_params( backEnd.refdef.viewContents );
+		if ( df3::underwater::BuildPushData( backEnd.refdef.viewContents, lp,
+				backEnd.refdef.floatTime, backEnd.viewParms.projectionMatrix,
+				backEnd.softParticlesReady ? true : false, s_underwaterPush ) ) {
+			mask |= kPostUnderwater;
+		}
+	}
+
 	if ( !backEnd.doneDof && r_dof && r_dof->integer && vk.dofActive && backEnd.softParticlesReady
 		&& backEnd.refdef.dofEnable && backEnd.refdef.dofMaxBlur > 0.05f
 		&& vk.dof_coc_pipeline != VK_NULL_HANDLE && vk.dof_bokeh_pipeline != VK_NULL_HANDLE
@@ -1380,6 +1452,9 @@ qboolean vk_run_post_process( qboolean reopenFor2D )
 	if ( s_postGraph.run( mask, vk.cmd->command_buffer ) ) {
 		if ( mask & kPostForceSight ) {
 			backEnd.doneForceSight = qtrue;
+		}
+		if ( mask & kPostUnderwater ) {
+			backEnd.doneUnderwater = qtrue;
 		}
 		if ( mask & kPostDof ) {
 			backEnd.doneDof = qtrue;

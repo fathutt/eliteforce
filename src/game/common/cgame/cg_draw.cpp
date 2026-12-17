@@ -2159,37 +2159,7 @@ static void CG_Draw2DScreenTints( void )
 			cgProtectTime = 0;
 		}
 	}
-
-	if ( (cg.refdef.viewContents&CONTENTS_LAVA) )
-	{//tint screen red
-		float phase = DF3_UsToSec( cg.time ) * WAVE_FREQUENCY * M_PI * 2;
-		hcolor[3] = 0.5 + (0.15f*sin( phase ));
-		hcolor[0] = 0.7f;
-		hcolor[1] = 0;
-		hcolor[2] = 0;
-
-		CG_FillRect( 0, 0, CG_ScreenWidth(), SCREEN_HEIGHT, hcolor  );
-	}
-	else if ( (cg.refdef.viewContents&CONTENTS_SLIME) )
-	{//tint screen green
-		float phase = DF3_UsToSec( cg.time ) * WAVE_FREQUENCY * M_PI * 2;
-		hcolor[3] = 0.4 + (0.1f*sin( phase ));
-		hcolor[0] = 0;
-		hcolor[1] = 0.7f;
-		hcolor[2] = 0;
-
-		CG_FillRect( 0, 0, CG_ScreenWidth(), SCREEN_HEIGHT, hcolor  );
-	}
-	else if ( (cg.refdef.viewContents&CONTENTS_WATER) )
-	{//tint screen light blue -- FIXME: check to see if in fog?
-		float phase = DF3_UsToSec( cg.time ) * WAVE_FREQUENCY * M_PI * 2;
-		hcolor[3] = 0.3 + (0.05f*sin( phase ));
-		hcolor[0] = 0;
-		hcolor[1] = 0.2f;
-		hcolor[2] = 0.8f;
-
-		CG_FillRect( 0, 0, CG_ScreenWidth(), SCREEN_HEIGHT, hcolor  );
-	}
+	// MIG-01: Fullscreen water/slime/lava tint moved to renderer underwater post-pass.
 }
 /*
 =================

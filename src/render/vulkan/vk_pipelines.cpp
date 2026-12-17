@@ -292,15 +292,10 @@ void vk_create_pipeline_layout( void )
 
         post_range.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
         post_range.offset = 0;
-        // NINE FLOATS, and it was two.
-        //
-        // The occlusion pass needs the two numbers that turn a depth value back
-        // into a distance, the two that turn a normalised coordinate into an x
-        // and a y at that distance, the radius, the exponent, the two counts,
-        // and the ratio between its own size and the frame's. A push range is a
-        // maximum rather than a requirement, so the passes that use one float go
-        // on using one; the guaranteed minimum is 128 bytes and this is 36.
-        post_range.size = sizeof( float ) * 9;
+        // 128 bytes (Vulkan guaranteed maxPushConstantsSize floor) so post-passes
+        // (underwater LiquidParams 64B, motion-blur matrix 80B, godrays, tonemap)
+        // share one layout without per-pass UBO churn.
+        post_range.size = 128;
 
         desc.pushConstantRangeCount = 1;
         desc.pPushConstantRanges = &post_range;
@@ -1694,6 +1689,15 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
             blend = qfalse;
             alphaBlend = qtrue;
             break;
+        case 18: // MIG-01: fullscreen underwater UV-warp + Beer-Lambert absorption
+            pipeline = &vk.underwater_pipeline;
+            fs_module = vk.shaders.underwater_fs;
+            dynamic_format = vk.color_format;
+            layout = vk.pipeline_layout_blend;
+            samples = VK_SAMPLE_COUNT_1_BIT;
+            pipeline_name = "underwater post-process pipeline";
+            blend = qfalse;
+            break;
         case 6: // depth resolve
             pipeline = &vk.depth_resolve_pipeline;
             // The one shader in the renderer that knows whether multisampling
@@ -2915,6 +2919,7 @@ void vk_update_post_process_pipelines( void )
     if ( vk.tonemapActive ) {
         vk_create_post_process_pipeline( 7, glConfig.vidWidth, glConfig.vidHeight );
         vk_create_post_process_pipeline( 8, glConfig.vidWidth, glConfig.vidHeight );
+        vk_create_post_process_pipeline( 18, glConfig.vidWidth, glConfig.vidHeight );
     }
 
     if ( vk.dofActive ) {
@@ -3006,6 +3011,11 @@ void vk_destroy_pipelines( qboolean reset )
     if ( vk.forcesight_pipeline != VK_NULL_HANDLE ) {
         vkDestroyPipeline( vk.device, vk.forcesight_pipeline, NULL );
         vk.forcesight_pipeline = VK_NULL_HANDLE;
+    }
+
+    if ( vk.underwater_pipeline != VK_NULL_HANDLE ) {
+        vkDestroyPipeline( vk.device, vk.underwater_pipeline, NULL );
+        vk.underwater_pipeline = VK_NULL_HANDLE;
     }
 
     if ( vk.ao_pipeline != VK_NULL_HANDLE ) {

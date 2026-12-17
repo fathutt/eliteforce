@@ -990,6 +990,7 @@ typedef struct trRefdef_s {
 	int					time;						// time in milliseconds for shader effects and other time dependent rendering issues
 	int					frametime;
 	int					rdflags;					// RDF_NOWORLDMODEL, etc
+	int					viewContents;				// MIG-01: world contents at vieworg (CONTENTS_WATER/SLIME/LAVA)
 
 	// Per-frame virtual camera optical DoF lens parameters (CAM-04 / FX-03).
 	qboolean			dofEnable;
@@ -1648,6 +1649,7 @@ typedef struct backEndState_s {
 	qboolean doneBloom;
 	qboolean doneDof;
 	qboolean doneForceSight; // MIG-07
+	qboolean doneUnderwater; // MIG-01
 	qboolean doneTonemap;
 	qboolean doneHdrStats;
 

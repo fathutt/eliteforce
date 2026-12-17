@@ -1337,26 +1337,14 @@ qboolean CG_CalcFOVFromX( float fov_x )
 	//	so if you give slime/water etc properties to a func_door area brush in order to move the whole water
 	//	level up/down this doesn't take into account the door position, so warps the view the whole time
 	//	whether the water is up or not.
-	// warp if underwater
-	float	phase;
-	float	v;
+	// MIG-01: Populate cg.refdef.viewContents for the fullscreen underwater post-pass
+	// in the renderer (legacy +/-1 deg FOV sine warp removed).
 	cg.refdef.viewContents = 0;
 	if (gi.totalMapContents() & ( CONTENTS_WATER | CONTENTS_SLIME | CONTENTS_LAVA ))
 	{
 		cg.refdef.viewContents = CG_PointContents( cg.refdef.vieworg, -1 );
 	}
-	if ( cg.refdef.viewContents & ( CONTENTS_WATER | CONTENTS_SLIME | CONTENTS_LAVA ) )
-	{
-		phase = DF3_UsToSec( cg.time ) * WAVE_FREQUENCY * M_PI * 2;
-		v = WAVE_AMPLITUDE * sin( phase );
-		fov_x += v;
-		fov_y -= v;
-		inwater = qtrue;
-	}
-	else
-	{
-		inwater = qfalse;
-	}
+	inwater = ( cg.refdef.viewContents & ( CONTENTS_WATER | CONTENTS_SLIME | CONTENTS_LAVA ) ) ? qtrue : qfalse;
 
 	// see if we are drugged by an interrogator.  We muck with the FOV here, a bit later, after viewangles are calc'ed, I muck with those too.
 	if ( cg.wonkyTime > 0 && cg.wonkyTime > cg.time )

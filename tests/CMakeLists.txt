@@ -664,6 +664,13 @@ df3_add_cxx_test(saber_render_test     ASAN CXX_STD 20
 	INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src"
 )
 
+df3_add_cxx_test(underwater_test       ASAN CXX_STD 20
+	SOURCES
+		underwater_test.cpp
+		"${CMAKE_SOURCE_DIR}/src/asset/dfm.cpp"
+	INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src"
+)
+
 df3_add_cxx_test(sv_entity_bvh_test    ASAN CXX_STD 20
 	SOURCES
 		sv_entity_bvh_test.cpp
