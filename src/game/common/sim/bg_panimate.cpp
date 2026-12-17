@@ -2179,11 +2179,6 @@ saberMoveName_t PM_CheckStabDown( void )
 	{
 		return LS_NONE;
 	}
-	// TODO(MIG-*/AMG-03): remove guard once JO _humanoid gains BOTH_STABDOWN.
-	if ( !PM_HasAnimation( pm->gent, BOTH_STABDOWN ) )
-	{
-		return LS_NONE;
-	}
 	if ( (pm->ps->saber[0].saberFlags&SFL_NO_STABDOWN) )
 	{
 		return LS_NONE;
@@ -3320,11 +3315,6 @@ saberMoveName_t PM_CheckPullAttack( void )
 			else
 			{
 				pullAttackMove = LS_PULL_ATTACK_SWING;
-			}
-			// TODO(MIG-*/AMG-03): remove guard once JO _humanoid gains BOTH_PULL_IMPALE_*.
-			if ( !pm->gent || !PM_HasAnimation( pm->gent, saberMoveData[pullAttackMove].animToUse ) )
-			{
-				return LS_NONE;
 			}
 
 			if ( g_crosshairEntNum < ENTITYNUM_WORLD
@@ -5171,8 +5161,7 @@ bool TorsoAgainstWindTest( gentity_t* ent )
 				AngleVectors(pm->gent->currentAngles, fwd, 0, 0);
 				if (DotProduct(fwd, windDir)>0.65f)
 				{
-					// TODO(MIG-*/AMG-03): remove guard once JO _humanoid gains BOTH_WIND.
-					if (ent->client && ent->client->ps.torsoAnim!=BOTH_WIND && PM_HasAnimation(ent, BOTH_WIND))
+					if (ent->client && ent->client->ps.torsoAnim!=BOTH_WIND)
 					{
 						NPC_SetAnim(ent, SETANIM_TORSO, BOTH_WIND, SETANIM_FLAG_NORMAL, DF3_MsToUs( 400 ));
 					}

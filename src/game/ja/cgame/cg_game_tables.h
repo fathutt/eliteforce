@@ -64,11 +64,6 @@ static inline qboolean CG_ShouldNudgeOpaqueWater( void )
 	return qfalse;
 }
 
-static inline qboolean CG_PlayFirstPersonAnimEvents( void )
-{
-	return qtrue;
-}
-
 static inline void CG_ClearGameAnimCache( void )
 {
 }

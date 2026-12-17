@@ -79,14 +79,6 @@ static inline qboolean CG_ShouldNudgeOpaqueWater( void )
 	return qtrue;
 }
 
-// TODO(MIG-*/AMG-03): JO retail kyle/animsounds.cfg has uniform boot*.wav with
-// no surface-material distinction; keep 1st-person EV_FOOTSTEP* via bg_pmove
-// and suppress keyframed 1st-person animsounds until migrated to animevents.cfg.
-static inline qboolean CG_PlayFirstPersonAnimEvents( void )
-{
-	return qfalse;
-}
-
 static inline void CG_ClearGameAnimCache( void )
 {
 }

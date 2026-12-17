@@ -256,9 +256,9 @@ void CG_RegisterWeapon( int weaponNum ) {
 	case WP_SABER:
 		//saber/force FX
 		theFxScheduler.RegisterEffect( DF3_SABER_SPARK_FX );
-		theFxScheduler.RegisterEffect( DF3_FX_FORCE_TOUCH );
+		theFxScheduler.RegisterEffect( "force/force_touch" );
 		theFxScheduler.RegisterEffect( "saber/saber_block" );
-		theFxScheduler.RegisterEffect( DF3_FX_SABER_CUT );
+		theFxScheduler.RegisterEffect( "saber/saber_cut" );
 		theFxScheduler.RegisterEffect( "saber/fizz" );
 		theFxScheduler.RegisterEffect( "saber/boil" );
 

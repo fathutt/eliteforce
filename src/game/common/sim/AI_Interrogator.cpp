@@ -60,7 +60,7 @@ void NPC_Interrogator_Precache(gentity_t *self)
 	G_SoundIndex( "sound/chars/probe/misc/talk");
 	G_SoundIndex( "sound/chars/interrogator/misc/torture_droid_inject" );
 	G_SoundIndex( "sound/chars/interrogator/misc/int_droid_explo" );
-	G_EffectIndex( DF3_FX_DROID_EXPLOSION1 );
+	G_EffectIndex( "explosions/droidexplosion1" );
 }
 /*
 -------------------------

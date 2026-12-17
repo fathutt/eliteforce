@@ -102,11 +102,6 @@ static inline const char *Game_CharModelString( void )
 	return ( g_char_model && g_char_model->string ) ? g_char_model->string : "";
 }
 
-static inline int Game_NpcPistolWeapon( void )
-{
-	return WP_BLASTER_PISTOL;
-}
-
 static inline qboolean Game_NpcIsCutscenePlayerClass( class_t cls )
 {
 	return (qboolean)( cls == CLASS_PLAYER );
@@ -117,11 +112,6 @@ static inline qboolean Game_NpcIsCutscenePlayerName( const char *name )
 	return (qboolean)( name && Q_stricmp( "player", name ) == 0 );
 }
 
-static inline const char *Game_NpcRemoteType( void )
-{
-	return "remote_sp";
-}
-
 static inline const char *Game_NpcPickImpWorkerType( void )
 {
 	return "ImpWorker";
@@ -130,16 +120,6 @@ static inline const char *Game_NpcPickImpWorkerType( void )
 static inline const char *Game_NpcPickRebelType( void )
 {
 	return "Rebel";
-}
-
-static inline void Game_NpcPrecacheSaberModel( class_t npcClass )
-{
-	(void)npcClass;
-}
-
-static inline void Game_NpcInitRetailDefaults( gentity_t *ent )
-{
-	(void)ent;
 }
 
 static inline void Game_InitPlayerFromCvars( gentity_t *ent )
@@ -161,15 +141,6 @@ static inline void Game_NpcRunCivilianBehavior( int bState )
 {
 	NPC_BSCivilian_Default( bState );
 }
-
-// ARC-03c Wave 2 hooks (NPC_move, NPC_combat, NPC_behavior, AI_Utils/Seeker/Howler/Grenadier/Sniper/Stormtrooper)
-static inline int Game_NpcCanonicalWeapon( int weapon )
-{
-	return weapon;
-}
-
-// ARC-03c Wave 3 hooks (AI_Jedi)
-static inline qboolean Game_AllowJediKataAndKick( void ) { return qtrue; }
 
 // ARC-03d/e/f hooks (g_active, Q3_Interface, bg_pmove, wp_saber)
 extern cvar_t *g_char_skin_head;
@@ -233,38 +204,6 @@ static inline qboolean Game_GetObjectiveLightside( float *value )
 {
 	*value = level.clients[0].sess.mission_objectives[LIGHTSIDE_OBJ].status;
 	return qtrue;
-}
-
-// ARC-03f Wave 1 hooks (ARC-12 pistol swap + NAV-01 steering for moved AI files)
-static inline int Game_BryarDamageWeapon( const gentity_t *ent )
-{
-	(void)ent;
-	return WP_BRYAR_PISTOL;
-}
-
-static inline int Game_BryarMissileWeapon( const gentity_t *ent )
-{
-	if ( ent->s.weapon == WP_BLASTER_PISTOL || ent->s.weapon == WP_JAWA )
-	{
-		return ent->s.weapon;
-	}
-	return WP_BRYAR_PISTOL;
-}
-
-// ARC-03f Wave 2 hooks (bg_pmove + wp_saber)
-static inline qboolean Game_UsePmoveFootsteps( void )
-{
-	return qfalse;
-}
-
-static inline qboolean Game_HasForceHeal2Effect( void )
-{
-	return qtrue;
-}
-
-static inline void Game_InitDefaultSaber( gentity_t *ent )
-{
-	(void)ent;
 }
 
 static inline void Game_InitForcePowersDefaults( gentity_t *ent )

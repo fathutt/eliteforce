@@ -69,9 +69,9 @@ void NPC_Probe_Precache(void)
 	G_SoundIndex("sound/chars/probe/misc/anger1");
 	G_SoundIndex("sound/chars/probe/misc/fire");
 
-	G_EffectIndex( DF3_FX_PROBE_HEAD );
+	G_EffectIndex( "chunks/probehead" );
 	G_EffectIndex( "env/med_explode2" );
-	G_EffectIndex( DF3_FX_PROBE_EXPLOSION1);
+	G_EffectIndex( "explosions/probeexplosion1");
 	G_EffectIndex( "bryar/muzzle_flash" );
 
 	RegisterItem( FindItemForAmmo( AMMO_BLASTER ));
@@ -498,7 +498,7 @@ void NPC_Probe_Pain( gentity_t *self, gentity_t *inflictor, gentity_t *other, co
 				VectorCopy(self->currentOrigin,origin);
 				origin[2] +=50;
 //				G_PlayEffect( "small_chunks", origin );
-				G_PlayEffect( DF3_FX_PROBE_HEAD, origin );
+				G_PlayEffect( "chunks/probehead", origin );
 				G_PlayEffect( "env/med_explode2", origin );
 				self->client->clientInfo.headModel = 0;
 				self->client->moveType = MT_RUNJUMP;

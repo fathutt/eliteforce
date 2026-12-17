@@ -1539,7 +1539,7 @@ void SP_func_glass( gentity_t *self )
 	VectorCopy( self->pos1, self->s.pos.trBase );
 
 	G_SoundIndex( "sound/effects/glassbreak1.wav" );
-	G_EffectIndex( DF3_FX_GLASS_IMPACT );
+	G_EffectIndex( "misc/glass_impact" );
 
 	gi.linkentity( self );
 }

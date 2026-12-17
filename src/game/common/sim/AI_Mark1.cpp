@@ -87,10 +87,10 @@ void NPC_Mark1_Precache(void)
 
 //	G_EffectIndex( "small_chunks");
 	G_EffectIndex( "env/med_explode2");
-	G_EffectIndex( DF3_FX_PROBE_EXPLOSION1);
+	G_EffectIndex( "explosions/probeexplosion1");
 	G_EffectIndex( "blaster/smoke_bolton");
 	G_EffectIndex( "bryar/muzzle_flash");
-	G_EffectIndex( DF3_FX_DROID_EXPLOSION1 );
+	G_EffectIndex( "explosions/droidexplosion1" );
 
 	RegisterItem( FindItemForAmmo( 	AMMO_METAL_BOLTS));
 	RegisterItem( FindItemForAmmo( AMMO_BLASTER ));

@@ -283,7 +283,7 @@ void G_AttackDelay( gentity_t *self, gentity_t *enemy )
 			break;
 		}
 
-		switch ( Game_NpcCanonicalWeapon( self->s.weapon ) )
+		switch ( self->s.weapon )
 		{
 		case WP_NONE:
 		case WP_SABER:
@@ -558,7 +558,7 @@ void G_SetEnemy( gentity_t *self, gentity_t *enemy )
 		}
 
 		if ( self->s.weapon == WP_BLASTER || self->s.weapon == WP_REPEATER ||
-			self->s.weapon == WP_THERMAL || Game_NpcCanonicalWeapon( self->s.weapon ) == WP_BLASTER_PISTOL
+			self->s.weapon == WP_THERMAL || self->s.weapon == WP_BLASTER_PISTOL || self->s.weapon == WP_BRYAR_PISTOL
 			|| self->s.weapon == WP_BOWCASTER )
 		{//Hmm, how about sniper and bowcaster?
 			//When first get mad, aim is bad
@@ -611,9 +611,10 @@ void G_SetEnemy( gentity_t *self, gentity_t *enemy )
 				self->client->ps.weaponstate = WEAPON_READY;
 				G_CreateG2AttachedWeaponModel( self, weaponData[WP_BLASTER].weaponMdl, self->handRBolt, 0 );
 			}
-			else if ( self->client->ps.stats[STAT_WEAPONS] & ( 1 << Game_NpcPistolWeapon() ) )
+			else if ( self->client->ps.stats[STAT_WEAPONS] & ( ( 1 << WP_BLASTER_PISTOL ) | ( 1 << WP_BRYAR_PISTOL ) ) )
 			{
-				const int enemyPistol = Game_NpcPistolWeapon();
+				const int enemyPistol = ( self->client->ps.stats[STAT_WEAPONS] & ( 1 << WP_BLASTER_PISTOL ) )
+					? WP_BLASTER_PISTOL : WP_BRYAR_PISTOL;
 				ChangeWeapon( self, enemyPistol );
 				self->client->ps.weapon = enemyPistol;
 				self->client->ps.weaponstate = WEAPON_READY;
@@ -694,7 +695,7 @@ void ChangeWeapon( gentity_t *ent, int newWeapon )
 	ent->NPC->attackHold = 0;
 	ent->NPC->currentAmmo = ent->client->ps.ammo[weaponData[newWeapon].ammoIndex];
 
-	switch ( Game_NpcCanonicalWeapon( newWeapon ) )
+	switch ( newWeapon )
 	{
 	case WP_BRYAR_PISTOL://prifle
 		ent->NPC->aiFlags &= ~NPCAI_BURST_WEAPON;
@@ -2187,7 +2188,7 @@ qboolean NPC_ClearShot( gentity_t *ent )
 	// add aim error
 	// use weapon instead of specific npc types, although you could add certain npc classes if you wanted
 //	if ( NPC->client->playerTeam == TEAM_SCAVENGERS )
-	if( NPC->s.weapon == WP_BLASTER || Game_NpcCanonicalWeapon( NPC->s.weapon ) == WP_BLASTER_PISTOL ) // any other guns to check for?
+	if( NPC->s.weapon == WP_BLASTER || NPC->s.weapon == WP_BLASTER_PISTOL || NPC->s.weapon == WP_BRYAR_PISTOL ) // any other guns to check for?
 	{
 		vec3_t	mins = { -2, -2, -2 };
 		vec3_t	maxs = {  2,  2,  2 };
@@ -2247,7 +2248,7 @@ int NPC_ShotEntity( gentity_t *ent, vec3_t impactPos )
 	// add aim error
 	// use weapon instead of specific npc types, although you could add certain npc classes if you wanted
 //	if ( NPC->client->playerTeam == TEAM_SCAVENGERS )
-	if( NPC->s.weapon == WP_BLASTER || Game_NpcCanonicalWeapon( NPC->s.weapon ) == WP_BLASTER_PISTOL ) // any other guns to check for?
+	if( NPC->s.weapon == WP_BLASTER || NPC->s.weapon == WP_BLASTER_PISTOL || NPC->s.weapon == WP_BRYAR_PISTOL ) // any other guns to check for?
 	{
 		vec3_t	mins = { -2, -2, -2 };
 		vec3_t	maxs = {  2,  2,  2 };

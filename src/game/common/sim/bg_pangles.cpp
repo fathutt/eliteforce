@@ -1951,17 +1951,8 @@ thirdperson_lean_check:
 							&& !PM_DodgeHoldAnim( ps->torsoAnim ) )
 						{//already in a dodge
 							//use the hold pose, don't start it all over again
-							const int holdAnim = BOTH_DODGE_HOLD_FL + (anim - BOTH_DODGE_FL);
-							// TODO(MIG-*/AMG-03): remove guard once JO _humanoid gains BOTH_DODGE_HOLD_*.
-							if ( PM_HasAnimation( gent, holdAnim ) )
-							{
-								anim = holdAnim;
-								extraHoldTime = DF3_MsToUs( 200 );
-							}
-							else
-							{
-								anim = ps->torsoAnim;
-							}
+							anim = BOTH_DODGE_HOLD_FL + (anim - BOTH_DODGE_FL);
+							extraHoldTime = DF3_MsToUs( 200 );
 						}
 						if ( anim == pm->ps->torsoAnim )
 						{

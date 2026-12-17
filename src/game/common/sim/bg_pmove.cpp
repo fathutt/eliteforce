@@ -240,11 +240,6 @@ qboolean PM_CheckGrabWall( trace_t *trace )
 	{
 		return qfalse;
 	}
-	// TODO(MIG-*/AMG-03): guard until JO _humanoid gains Academy wall-rebound anims.
-	if ( !PM_HasAnimation( pm->gent, BOTH_FORCEWALLREBOUND_FORWARD ) )
-	{
-		return qfalse;
-	}
 	if ( pm->gent->health <= 0 )
 	{//must be alive
 		return qfalse;
@@ -1737,7 +1732,7 @@ static qboolean PM_CheckJump( void )
 				}
 			}
 
-			if ( anim != -1 && PM_HasAnimation( pm->gent, anim ) )
+			if ( anim != -1 )
 			{
 				vec3_t fwd, right, traceto, mins = {pm->mins[0],pm->mins[1],0}, maxs = {pm->maxs[0],pm->maxs[1],24}, fwdAngles = {0, pm->ps->viewangles[YAW], 0};
 				trace_t	trace;
@@ -2191,7 +2186,7 @@ static qboolean PM_CheckJump( void )
 						parts = SETANIM_BOTH;
 					}
 				}
-				if ( PM_HasAnimation( pm->gent, wallWalkAnim ) )
+				if ( wallWalkAnim != -1 )
 				{
 					vec3_t fwd, traceto, mins = {pm->mins[0],pm->mins[1],0}, maxs = {pm->maxs[0],pm->maxs[1],24}, fwdAngles = {0, pm->ps->viewangles[YAW], 0};
 					trace_t	trace;
@@ -3570,11 +3565,7 @@ int PM_GetLandingAnim( void )
 	if ( anim == BOTH_FLIP_ATTACK7
 		|| anim == BOTH_FLIP_HOLD7 )
 	{
-		if ( PM_HasAnimation( pm->gent, BOTH_FLIP_LAND ) )
-		{
-			return BOTH_FLIP_LAND;
-		}
-		return BOTH_LAND1;
+		return BOTH_FLIP_LAND;
 	}
 	else if ( anim == BOTH_FLIP_LAND )
 	{
@@ -4333,13 +4324,6 @@ static void PM_CrashLand( void )
 				{//we were force-jumping
 					PM_AddEvent( EV_FALL_SHORT );
 				}
-				else
-				{
-					if ( Game_UsePmoveFootsteps() )
-					{
-						PM_AddEvent( PM_FootstepForSurface() );
-					}
-				}
 			}
 		}
 	}
@@ -4927,8 +4911,7 @@ static void PM_GroundTraceMissed( void ) {
 				{
 					if ( !pm->ps->legsAnimTimer )
 					{//done?
-						int holdAnim = PM_HasAnimation( pm->gent, BOTH_FLIP_HOLD7 ) ? BOTH_FLIP_HOLD7 : BOTH_FORCEINAIR1;
-						PM_SetAnim( pm, SETANIM_BOTH, holdAnim, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD, DF3_MsToUs( 350 ) );	// Only blend over 100ms
+						PM_SetAnim( pm, SETANIM_BOTH, BOTH_FLIP_HOLD7, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD, DF3_MsToUs( 350 ) );	// Only blend over 100ms
 					}
 				}
 				else if ( PM_InCartwheel( pm->ps->legsAnim ) )
@@ -6301,11 +6284,6 @@ qboolean PM_CheckRollGetup( void )
 						}
 					}
 				}
-			}
-			// TODO(MIG-*/AMG-03): guard until JO _humanoid gains Academy roll-getup anims.
-			if ( !PM_HasAnimation( pm->gent, anim ) )
-			{
-				return qfalse;
 			}
 			pm->cmd.rightmove = pm->cmd.forwardmove = 0;
 			if ( PM_LockedAnim( pm->ps->torsoAnim ) )
@@ -8599,8 +8577,6 @@ DoFootSteps:
 			{
 				if (pm->ps->groundEntityNum == ENTITYNUM_NONE) {// on ladder
 					 PM_AddEvent( EV_FOOTSTEP_METAL );
-				} else if ( Game_UsePmoveFootsteps() ) {
-					PM_AddEvent( PM_FootstepForSurface() );	//still on ground
 				}
 			}
 			if ( pm->gent && pm->gent->s.number == 0 )
@@ -8616,10 +8592,6 @@ DoFootSteps:
 			// on ground will only play sounds if running
 			if ( footstep )
 			{
-				if ( !pm->noFootsteps && Game_UsePmoveFootsteps() )
-				{
-					PM_AddEvent( PM_FootstepForSurface() );
-				}
 				if ( pm->gent && pm->gent->s.number == 0 )
 				{
 					vec3_t	bottom;
@@ -10210,18 +10182,6 @@ void PM_SaberLockBreak( gentity_t *gent, gentity_t *genemy, saberLockResult_t re
 		{
 			loseAnim = PM_SaberLockLoseAnim( genemy, result, breakType );
 		}
-		// TODO(MIG-*/AMG-03): fall back to standard lock break when JO _humanoid lacks superbreak anims.
-		if ( breakType == SABERLOCK_SUPERBREAK
-			&& ( !PM_HasAnimation( gent, winAnim )
-				|| ( genemy && genemy->client && loseAnim != -1 && !PM_HasAnimation( genemy, loseAnim ) ) ) )
-		{
-			breakType = SABERLOCK_BREAK;
-			winAnim = PM_SaberLockWinAnim( result, breakType );
-			if ( genemy && genemy->client )
-			{
-				loseAnim = PM_SaberLockLoseAnim( genemy, result, breakType );
-			}
-		}
 	}
 	else
 	{//must be a saberlock that's not between single and single...
@@ -11221,19 +11181,6 @@ qboolean PM_CanDoKata( void )
 	{
 		return qfalse;
 	}
-	// TODO(MIG-*/AMG-03): guard until JO _humanoid gains Academy single-saber kata anims.
-	if ( pm->ps->saberAnimLevel == SS_FAST && !PM_HasAnimation( pm->gent, BOTH_A1_SPECIAL ) )
-	{
-		return qfalse;
-	}
-	if ( pm->ps->saberAnimLevel == SS_MEDIUM && !PM_HasAnimation( pm->gent, BOTH_A2_SPECIAL ) )
-	{
-		return qfalse;
-	}
-	if ( pm->ps->saberAnimLevel == SS_STRONG && !PM_HasAnimation( pm->gent, BOTH_A3_SPECIAL ) )
-	{
-		return qfalse;
-	}
 	if ( !pm->ps->saberInFlight//not throwing saber
 		&& PM_SaberMoveOkayForKata()
 		/*
@@ -11317,8 +11264,7 @@ void PM_TryGrab( void )
 {
 	if ( pm->ps->groundEntityNum != ENTITYNUM_NONE
 		//&& !pm->ps->saberInFlight
-		&& pm->ps->weaponTime <= 0
-		&& PM_HasAnimation( pm->gent, BOTH_KYLE_GRAB ) )//< 200 )
+		&& pm->ps->weaponTime <= 0 )//< 200 )
 	{
 		PM_SetAnim( pm, SETANIM_BOTH, BOTH_KYLE_GRAB, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
 		pm->ps->torsoAnimTimer += DF3_MsToUs( 200 );
@@ -11337,10 +11283,6 @@ void PM_TryGrab( void )
 
 void PM_TryAirKick( saberMoveName_t kickMove )
 {
-	if ( !PM_HasAnimation( pm->gent, saberMoveData[kickMove].animToUse ) )
-	{
-		return;
-	}
 	if ( pm->ps->groundEntityNum < ENTITYNUM_NONE )
 	{//just do it
 		PM_SetSaberMove( kickMove );
@@ -11389,11 +11331,6 @@ void PM_TryAirKick( saberMoveName_t kickMove )
 
 void PM_CheckKick( void )
 {
-	// TODO(MIG-*/AMG-03): guard until JO _humanoid gains Academy kick anims.
-	if ( !PM_HasAnimation( pm->gent, BOTH_A7_KICK_F ) )
-	{
-		return;
-	}
 	if ( !PM_KickMove( pm->ps->saberMove )//not already in a kick
 		&& !(pm->ps->pm_flags&PMF_DUCKED)//not ducked
 		&& (pm->cmd.upmove >= 0 ) )//not trying to duck
@@ -13889,9 +13826,7 @@ static void PM_Weapon( void )
 
 			case WP_TRIP_MINE:
 			case WP_DET_PACK:
-				PM_SetAnim(pm,SETANIM_TORSO,
-					PM_HasAnimation( pm->gent, BOTH_ATTACK11 ) ? BOTH_ATTACK11 : BOTH_ATTACK3,
-					SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_RESTART|SETANIM_FLAG_HOLD);
+				PM_SetAnim(pm,SETANIM_TORSO,BOTH_ATTACK11,SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_RESTART|SETANIM_FLAG_HOLD);
 				break;
 
 			default://2-handed heavy weapon

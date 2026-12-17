@@ -43,18 +43,6 @@ Foundation.
 #define DF3_PANEL_TURRET_MUZZLE_FX	"ships/imp_blastermuzzleflash"
 #define DF3_PANEL_TURRET_FOV		90
 #define DF3_FX_CAMERA_SPARK		"sparks/spark"
-#define DF3_FX_BLOOD_SPARKS		"sparks/blood_sparks2"
-#define DF3_FX_SABER_CUT		"saber/saber_cut"
-#define DF3_FX_GLASS_IMPACT		"misc/glass_impact"
-#define DF3_FX_SPARK_EXP_NOSND		"sparks/spark_exp_nosnd"
-#define DF3_FX_FORCE_TOUCH		"force/force_touch"
-#define DF3_FX_PROBE_HEAD		"chunks/probehead"
-#define DF3_FX_PROBE_EXPLOSION1		"explosions/probeexplosion1"
-#define DF3_FX_DROID_EXPLOSION1		"explosions/droidexplosion1"
 #define DF3_MEDPACK_HEAL_SOUND( n )	va( "sound/weapons/force/heal%d_%c.mp3", ( n ), g_sex->string[0] )
-
-// Per-game weapon table mapping for WPTable (ARC-12, ARC-03e).
-#define DF3_WPTABLE_BLASTER_PISTOL	WP_BLASTER_PISTOL
-#define DF3_WPTABLE_BRYAR_PISTOL	WP_BRYAR_PISTOL
 
 #endif // __GAME_DEFS_H__

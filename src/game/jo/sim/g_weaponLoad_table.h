@@ -25,29 +25,11 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 // OUTCAST'S HALF OF THE WEAPON TABLE LOADER. ARC-99.
 
-// The name Outcast's data uses for a slot is not always the name this
-// enumeration uses for it. ext_data/weapons.dat under base_jo is JK2's file,
-// and JK2 calls the player's starting gun the Bryar pistol - which is the slot
-// weapon_t now calls WP_BLASTER_PISTOL, because ARC-12 made one enumeration for
-// both games and Academy's names won. The translation is deliberate, it fills
-// BOTH slots, and Outcast's file carries a block for each.
-//
-// Returning qtrue means "this name is answered here, stop looking". Everything
-// else falls through to the shared list.
+// MIG-18: data/jo/weapons.dfscript now uses unified DF3 weapon_t slot names directly.
 static qboolean G_WeaponNumForPerGameName( const char *tokenStr, int *weaponNum )
 {
-	if ( !Q_stricmp( tokenStr, "WP_BRYAR_PISTOL" ) )
-	{	// JK2's name for what this enumeration calls WP_BLASTER_PISTOL
-		*weaponNum = WP_BLASTER_PISTOL;
-		return qtrue;
-	}
-
-	if ( !Q_stricmp( tokenStr, "WP_BLASTER_PISTOL" ) )
-	{	// and the other way round, for the same reason
-		*weaponNum = WP_BRYAR_PISTOL;
-		return qtrue;
-	}
-
+	(void)tokenStr;
+	(void)weaponNum;
 	return qfalse;
 }
 

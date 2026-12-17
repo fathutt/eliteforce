@@ -684,8 +684,10 @@ void NPC_SetMiscDefaultData( gentity_t *ent )
 		ent->genericBolt1 = gi.G2API_AddBolt(&ent->ghoul2[ent->weaponModel[0]], "*flash");
 	}
 
-	Game_NpcInitRetailDefaults( ent );
-
+	if ( !Q_stricmp( "galak_mech", ent->NPC_type ) )
+	{
+		NPC_GalakMech_Init( ent );
+	}
 	G_ClassSetDontFlee( ent );
 }
 
@@ -739,15 +741,15 @@ int NPC_WeaponsForTeam( team_t team, int spawnflags, const char *NPC_type )
 		}
 		if ( Q_stricmp( "imperial", NPC_type ) == 0 )
 		{
-			return ( 1 << Game_NpcPistolWeapon() );
+			return ( 1 << WP_BLASTER_PISTOL );
 		}
 		if ( Q_stricmpn( "impworker", NPC_type, 9 ) == 0 )
 		{
-			return ( 1 << Game_NpcPistolWeapon() );
+			return ( 1 << WP_BLASTER_PISTOL );
 		}
 		if ( Q_stricmp( "stormpilot", NPC_type ) == 0 )
 		{
-			return ( 1 << Game_NpcPistolWeapon() );
+			return ( 1 << WP_BLASTER_PISTOL );
 		}
 		if ( Q_stricmp( "galak", NPC_type ) == 0 )
 		{
@@ -841,7 +843,7 @@ int NPC_WeaponsForTeam( team_t team, int spawnflags, const char *NPC_type )
 			return ( 1 << WP_REPEATER);
 
 		if(spawnflags & SFB_PHASER)
-			return ( 1 << Game_NpcPistolWeapon() );
+			return ( 1 << WP_BLASTER_PISTOL );
 
 		if ( Q_stricmpn( "jedi", NPC_type, 4 ) == 0 || Q_stricmp( "luke", NPC_type ) == 0 )
 			return ( 1 << WP_SABER);
@@ -854,7 +856,7 @@ int NPC_WeaponsForTeam( team_t team, int spawnflags, const char *NPC_type )
 
 		if ( Q_stricmpn( "bespincop", NPC_type, 9 ) == 0 )
 		{
-			return ( 1 << Game_NpcPistolWeapon() );
+			return ( 1 << WP_BLASTER_PISTOL );
 		}
 
 		if ( Q_stricmp( "MonMothma", NPC_type ) == 0 )
@@ -2117,7 +2119,7 @@ void SP_NPC_Kyle( gentity_t *self)
 		self->NPC_type = "Kyle";
 	}
 
-	Game_NpcPrecacheSaberModel( CLASS_KYLE );
+	// MIG-18: saber models are precached from template/npcs/*.dfscript & template/sabers/*.dfscript.
 	SP_NPC_spawner( self );
 }
 
@@ -2160,7 +2162,7 @@ void SP_NPC_Luke( gentity_t *self)
 {
 	self->NPC_type = "Luke";
 
-	Game_NpcPrecacheSaberModel( CLASS_LUKE );
+	// MIG-18: saber models are precached from template/npcs/*.dfscript & template/sabers/*.dfscript.
 	SP_NPC_spawner( self );
 }
 
@@ -2216,7 +2218,7 @@ void SP_NPC_Tavion( gentity_t *self)
 {
 	self->NPC_type = "Tavion";
 
-	Game_NpcPrecacheSaberModel( CLASS_TAVION );
+	// MIG-18: saber models are precached from template/npcs/*.dfscript & template/sabers/*.dfscript.
 	SP_NPC_spawner( self );
 }
 
@@ -2321,7 +2323,7 @@ void SP_NPC_Desann( gentity_t *self)
 {
 	self->NPC_type = "Desann";
 
-	Game_NpcPrecacheSaberModel( CLASS_DESANN );
+	// MIG-18: saber models are precached from template/npcs/*.dfscript & template/sabers/*.dfscript.
 	SP_NPC_spawner( self );
 }
 
@@ -2548,7 +2550,7 @@ void SP_NPC_Jedi( gentity_t *self)
 		}
 	}
 
-	Game_NpcPrecacheSaberModel( CLASS_JEDI );
+	// MIG-18: saber models are precached from template/npcs/*.dfscript & template/sabers/*.dfscript.
 	SP_NPC_spawner( self );
 }
 
@@ -3174,7 +3176,7 @@ void SP_NPC_Reborn( gentity_t *self)
 		}
 	}
 
-	Game_NpcPrecacheSaberModel( CLASS_REBORN );
+	// MIG-18: saber models are precached from template/npcs/*.dfscript & template/sabers/*.dfscript.
 	SP_NPC_spawner( self );
 }
 
@@ -3513,7 +3515,7 @@ void SP_NPC_ShadowTrooper( gentity_t *self)
 			self->NPC_type = "ShadowTrooper2";
 		}
 	}
-	Game_NpcPrecacheSaberModel( CLASS_SHADOWTROOPER );
+	// MIG-18: saber models are precached from template/npcs/*.dfscript & template/sabers/*.dfscript.
 	SP_NPC_spawner( self );
 }
 
@@ -3853,7 +3855,7 @@ Remote Droid - the floating round droid used by Obi Wan to train Luke about the 
 */
 void SP_NPC_Droid_Remote( gentity_t *self)
 {
-	self->NPC_type = (char *)Game_NpcRemoteType();
+	self->NPC_type = (char *)"remote_sp";
 
 	SP_NPC_spawner( self );
 }

@@ -36,7 +36,8 @@ void WP_FireBryarPistol( gentity_t *ent, qboolean alt_fire )
 //---------------------------------------------------------
 {
 	vec3_t	start;
-	const int dmgWeapon = Game_BryarDamageWeapon( ent );
+	const int dmgWeapon = ( ent->s.weapon == WP_BLASTER_PISTOL || ent->s.weapon == WP_BRYAR_PISTOL )
+		? ent->s.weapon : WP_BRYAR_PISTOL;
 	int		damage = !alt_fire ? weaponData[dmgWeapon].damage : weaponData[dmgWeapon].altDamage;
 
 	VectorCopy( muzzle, start );
@@ -70,7 +71,8 @@ void WP_FireBryarPistol( gentity_t *ent, qboolean alt_fire )
 	gentity_t	*missile = CreateMissile( start, forwardVec, BRYAR_PISTOL_VEL, 10000, ent, alt_fire );
 
 	missile->classname = "bryar_proj";
-	missile->s.weapon = Game_BryarMissileWeapon( ent );
+	missile->s.weapon = ( ent->s.weapon == WP_BLASTER_PISTOL || ent->s.weapon == WP_JAWA )
+		? ent->s.weapon : WP_BRYAR_PISTOL;
 
 	if ( alt_fire )
 	{

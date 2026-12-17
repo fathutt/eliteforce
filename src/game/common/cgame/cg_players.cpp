@@ -1254,11 +1254,6 @@ static void CG_PlayerAnimEvents( int animFileIndex, qboolean torso, int oldFrame
 	animevent_t *animEvents = NULL;
 	int		glaIndex = -1;
 
-	if ( !CG_PlayFirstPersonAnimEvents() && entNum == 0 && !cg.renderingThirdPerson )
-	{
-		return;
-	}
-
 	if ( g_entities[entNum].ghoul2.size() )
 	{
 		glaIndex = gi.G2API_GetAnimIndex(&(g_entities[entNum].ghoul2[0]));

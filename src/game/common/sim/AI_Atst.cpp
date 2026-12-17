@@ -59,7 +59,7 @@ void NPC_ATST_Precache(void)
 	G_EffectIndex( "env/med_explode2" );
 //	G_EffectIndex( "smaller_chunks" );
 	G_EffectIndex( "blaster/smoke_bolton" );
-	G_EffectIndex( DF3_FX_DROID_EXPLOSION1 );
+	G_EffectIndex( "explosions/droidexplosion1" );
 }
 
 //-----------------------------------------------------------------

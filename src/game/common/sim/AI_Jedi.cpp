@@ -1281,10 +1281,6 @@ static void Jedi_CheckDecreaseSaberAnimLevel( void )
 
 static qboolean Jedi_DecideKick( void )
 {
-	if ( !Game_AllowJediKataAndKick() )
-	{
-		return qfalse;
-	}
 	if ( PM_InKnockDown( &NPC->client->ps ) )
 	{
 		return qfalse;
@@ -6560,10 +6556,6 @@ void NPC_BSJedi_FollowLeader( void )
 
 qboolean Jedi_CheckKataAttack( void )
 {
-	if ( !Game_AllowJediKataAndKick() )
-	{
-		return qfalse;
-	}
 	if ( NPCInfo->rank >= RANK_LT_COMM )
 	{//only top-level guys and bosses do this
 		if ( (ucmd.buttons&BUTTON_ATTACK) )

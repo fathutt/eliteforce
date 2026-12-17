@@ -57,7 +57,7 @@ void TurretPain( gentity_t *self, gentity_t *inflictor, gentity_t *attacker, con
 	{
 		// DEMP2 makes the turret stop shooting for a bit..and does extra feedback
 		self->attackDebounceTime = level.time + DF3_MsToUs( 800 ) + DF3_MsFToUs( Q_flrand(0.0f, 1.0f) * 500.0f );
-		G_PlayEffect( DF3_FX_SPARK_EXP_NOSND, point, dir );
+		G_PlayEffect( "sparks/spark_exp_nosnd", point, dir );
 	}
 
 	if ( !self->enemy )
@@ -65,7 +65,7 @@ void TurretPain( gentity_t *self, gentity_t *inflictor, gentity_t *attacker, con
 		G_SetEnemy( self, attacker );
 	}
 
-	G_PlayEffect( DF3_FX_SPARK_EXP_NOSND, point, dir );
+	G_PlayEffect( "sparks/spark_exp_nosnd", point, dir );
 }
 
 //------------------------------------------------------------------------------------------------------------
@@ -926,7 +926,7 @@ void finish_spawning_turret( gentity_t *base )
 
 	// Set up our explosion effect for the ExplodeDeath code....
 	base->fxID = G_EffectIndex( "turret/explode" );
-	G_EffectIndex( DF3_FX_SPARK_EXP_NOSND );
+	G_EffectIndex( "sparks/spark_exp_nosnd" );
 
 	base->e_UseFunc = useF_turret_base_use;
 	base->e_PainFunc = painF_TurretPain;
@@ -1842,7 +1842,7 @@ void SP_PAS( gentity_t *base )
 
 	// Set up our explosion effect for the ExplodeDeath code....
 	base->fxID = G_EffectIndex( "turret/explode" );
-	G_EffectIndex( DF3_FX_SPARK_EXP_NOSND );
+	G_EffectIndex( "sparks/spark_exp_nosnd" );
 
 	if ( !base->health )
 	{
