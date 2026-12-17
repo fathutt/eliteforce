@@ -888,6 +888,13 @@ df3_add_cxx_test(fuzz_dfscript_test    ASAN CXX_STD 20
 	ARGS "${CMAKE_CURRENT_SOURCE_DIR}/fuzz/corpus/dfscript" 256
 )
 
+df3_add_cxx_test(physics_world_test    ASAN CXX_STD 20
+	SOURCES
+		physics_world_test.cpp
+	INCLUDES "${CMAKE_SOURCE_DIR}/src"
+	LIBS df3physics
+)
+
 add_custom_target(df3_unit_tests DEPENDS ${DF3_UNIT_TEST_TARGETS})
 
 # Optional legacy Boost.Test suite (kept if Boost is installed).

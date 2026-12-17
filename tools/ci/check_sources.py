@@ -68,6 +68,7 @@ WATCHED = [
             "src/core", "${SrcDir}"),
     Watched("src/CMakeLists.txt", "src/asset", "${SrcDir}"),
     Watched("CMakeLists.txt", "src/dffx", "${SrcDir}"),
+    Watched("CMakeLists.txt", "src/physics", "${SrcDir}"),
 ]
 
 

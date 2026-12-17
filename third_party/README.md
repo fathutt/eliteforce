@@ -28,6 +28,7 @@ vendoring, not after.
 | `bc7enc_rdo/` | `b943862` (C++ subset only: `bc7enc.*`, `bc7decomp.*`, `rgbcx.*`; Apache-2.0 `bc7e.ispc` and `lodepng` excluded) | MIT **or** Unlicense (Public Domain), at our choice | offline BC4/BC5/BC7 texture compression in `tools/convert/` (`AST-36`) |
 | `dr_libs/` | dr_mp3 0.7.4 | Unlicense **or** MIT-0, at our choice | MP3 decoding, `code/client/snd_codec.cpp` |
 | `efsw/` | 1.4.1 | MIT | filesystem watcher for dev hot reload, `src/core/file_watcher.cpp` (`ENG-14`) |
+| `jolt/` | v5.7.0 (`Jolt/` CPU library + `LICENSE`; Samples/UnitTests/Shaders/GPU compute excluded) | MIT | rigid-body physics (`jolt`), `src/physics/` (`PHY-11`, `PHY-07`, `PHY-12`, `MIG-11`, `PHY-05`, `PHY-04`) |
 | `stb/` | stb_vorbis 1.22 | MIT **or** public domain, at our choice | Ogg Vorbis decoding, same |
 | `gsl-lite/` | 0.41.0 | MIT | `shared/qcommon/safe/`, engine and both games |
 | `libjpeg-turbo/` | 2.1.5 | IJG + BSD-3 + zlib | texture loading |

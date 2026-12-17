@@ -51,6 +51,8 @@ LAYERS: dict[str, tuple[str, ...]] = {
     "asset": ("src/asset", "src/core/dfscript.h", "src/core/dfscript.cpp"),
     # FX-18: shared engine-agnostic effects core (DF1/DF2/DF3; zero engine/game deps).
     "dffx": ("src/dffx",),
+    # PHY-11: engine-agnostic JoltPhysics wrapper (depends only on asset headers).
+    "physics": ("src/physics",),
     "core": ("src/core",),
     # REPO-01: code/client split into src/client, src/audio (snd_*) and
     # src/ui (cl_rml*). All three remain "engine" so cross-layer edges stay visible.
@@ -65,11 +67,12 @@ ALLOWED: dict[str, set[str]] = {
     "platform": {"core", "asset"},
     "asset": set(),
     "dffx": {"asset"},
+    "physics": {"asset"},
     "core": {"platform", "asset"},
     "engine": {"core", "platform", "api", "asset"},
     "api": {"core", "engine", "platform", "asset"},
     "render": {"core", "engine", "platform", "api", "asset", "dffx"},
-    "game": {"render", "core", "engine", "platform", "api", "asset", "dffx"},
+    "game": {"render", "core", "engine", "platform", "api", "asset", "dffx", "physics"},
 }
 
 # Known violations we inherit and are paying down. Every entry must name the

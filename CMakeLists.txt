@@ -1245,6 +1245,18 @@ add_subdirectory(third_party/efsw)
 # Always use bundled Recast/Detour v1.6.0 (static targets `detour`, `recast`, zlib, NAV-02)
 add_subdirectory(third_party/recastnavigation)
 
+# Always use bundled JoltPhysics v5.7.0 (static target `jolt`, MIT, PHY-11)
+add_subdirectory(third_party/jolt)
+
+# PHY-11: Engine-agnostic rigid-body physics wrapper (DF3 units, Z-up, Pimpl over Jolt).
+add_library(df3physics STATIC
+	"${SrcDir}/physics/PhysicsWorld.cpp"
+)
+target_include_directories(df3physics PUBLIC "${SrcDir}")
+target_compile_features(df3physics PUBLIC cxx_std_20)
+set_target_properties(df3physics PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_link_libraries(df3physics PRIVATE jolt)
+
 # FX-18 / FX-15 / FX-16: Shared, engine-agnostic effects core (DF1/DF2/DF3; zero cgame/Q3/Ghoul2).
 add_library(dffx STATIC
 	"${SrcDir}/dffx/dffx_registry.cpp"
