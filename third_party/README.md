@@ -25,6 +25,7 @@ vendoring, not after.
 
 | Directory | Version | Licence | Used by |
 |---|---|---|---|
+| `bc7enc_rdo/` | `b943862` (C++ subset only: `bc7enc.*`, `bc7decomp.*`, `rgbcx.*`; Apache-2.0 `bc7e.ispc` and `lodepng` excluded) | MIT **or** Unlicense (Public Domain), at our choice | offline BC4/BC5/BC7 texture compression in `tools/convert/` (`AST-36`) |
 | `dr_libs/` | dr_mp3 0.7.4 | Unlicense **or** MIT-0, at our choice | MP3 decoding, `code/client/snd_codec.cpp` |
 | `efsw/` | 1.4.1 | MIT | filesystem watcher for dev hot reload, `src/core/file_watcher.cpp` (`ENG-14`) |
 | `stb/` | stb_vorbis 1.22 | MIT **or** public domain, at our choice | Ogg Vorbis decoding, same |

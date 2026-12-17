@@ -600,6 +600,12 @@ if(BuildConvert)
 		INCLUDES "${CMAKE_SOURCE_DIR}"
 		LIBS df3_convert_lib
 	)
+	df3_add_cxx_test(texture_compile_test  ASAN CXX_STD 20
+		SOURCES texture_compile_test.cpp
+		INCLUDES "${CMAKE_SOURCE_DIR}"
+		LIBS df3_convert_lib
+		ARGS "${CMAKE_CURRENT_BINARY_DIR}/texture_compile_tmp"
+	)
 	df3_add_cxx_test(dfo_humanoid_rig_test ASAN CXX_STD 20
 		SOURCES
 			dfo_humanoid_rig_test.cpp

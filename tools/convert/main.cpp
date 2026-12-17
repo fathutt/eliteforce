@@ -18,7 +18,11 @@ Free Software Foundation -- version 2 only, not "or any later version".
 //   df3convert model --in <model.glb> --out <model.dfo>
 //                    [--lod1 <p>] [--lod2 <p>] [--lod3 <p>] [--no-auto-lods] [--clip-out-dir <dir>]
 //   df3convert clip  --in <file.anim.glb> --out <clip.dfo | out_dir>
-//   df3convert models --in <data_dir> [--out <out_dir>] [--force] [--quiet]
+//   df3convert models   --in <data_dir> [--out <out_dir>] [--force] [--quiet]
+//   df3convert texture  --in <file.png> --out <file.ktx2> [--format auto|bc7-srgb|bc7-unorm|bc5|bc4|rgba8-srgb|rgba8-unorm]
+//                       [--quality fast|default|high] [--no-mipmaps] [--zstd]
+//   df3convert textures --in <data_dir> [--out <out_dir>] [--force] [--quiet]
+//                       [--format auto|...] [--quality fast|default|high] [--no-mipmaps] [--jobs N] [--zstd]
 //   df3convert dfo-inspect <file.dfo> [--profile DF3|DF2|DF1|any]
 
 #include "src/asset/dfo.h"
@@ -27,6 +31,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #include "tools/convert/level_compile.h"
 #include "tools/convert/model_compile.h"
 #include "tools/convert/nav_build.h"
+#include "tools/convert/texture_compile.h"
 
 #include <algorithm>
 #include <chrono>
@@ -670,6 +675,163 @@ int RunNav(int argc, char** argv)
 	return 0;
 }
 
+bool ParseTextureQualityArg(const char* arg, df3convert::TextureQuality& outQuality)
+{
+	if (std::strcmp(arg, "fast") == 0)
+	{
+		outQuality = df3convert::TextureQuality::Fast;
+		return true;
+	}
+	if (std::strcmp(arg, "default") == 0)
+	{
+		outQuality = df3convert::TextureQuality::Default;
+		return true;
+	}
+	if (std::strcmp(arg, "high") == 0)
+	{
+		outQuality = df3convert::TextureQuality::High;
+		return true;
+	}
+	return false;
+}
+
+int RunTexture(int argc, char** argv)
+{
+	std::string inPath, outPath;
+	df3convert::TextureCompileOptions opt;
+	for (int i = 2; i < argc; ++i)
+	{
+		if (std::strcmp(argv[i], "--in") == 0 && i + 1 < argc)
+			inPath = argv[++i];
+		else if (std::strcmp(argv[i], "--out") == 0 && i + 1 < argc)
+			outPath = argv[++i];
+		else if (std::strcmp(argv[i], "--format") == 0 && i + 1 < argc)
+		{
+			if (!df3convert::ParseVkFormatName(argv[++i], opt.forcedVkFormat))
+			{
+				std::fprintf(stderr, "df3convert texture: unknown --format '%s'\n", argv[i]);
+				return 2;
+			}
+		}
+		else if (std::strcmp(argv[i], "--quality") == 0 && i + 1 < argc)
+		{
+			if (!ParseTextureQualityArg(argv[++i], opt.quality))
+			{
+				std::fprintf(stderr, "df3convert texture: --quality must be fast|default|high\n");
+				return 2;
+			}
+		}
+		else if (std::strcmp(argv[i], "--no-mipmaps") == 0)
+			opt.generateMipmaps = false;
+		else if (std::strcmp(argv[i], "--zstd") == 0)
+			opt.useZstd = true;
+		else if (std::strcmp(argv[i], "--quiet") == 0)
+			opt.quiet = true;
+		else
+		{
+			std::fprintf(stderr, "df3convert texture: unknown argument '%s'\n", argv[i]);
+			return 2;
+		}
+	}
+
+	if (inPath.empty() || outPath.empty())
+	{
+		std::fprintf(stderr,
+					 "usage: df3convert texture --in <file.png> --out <file.ktx2>\n"
+					 "                          [--format auto|bc7-srgb|bc7-unorm|bc5|bc4|rgba8-srgb|rgba8-unorm]\n"
+					 "                          [--quality fast|default|high] [--no-mipmaps] [--zstd] [--quiet]\n");
+		return 2;
+	}
+
+	const auto t0 = std::chrono::steady_clock::now();
+	df3convert::TextureCompileStats stats{};
+	std::string err;
+	if (!df3convert::CompilePngFileToKtx2(inPath, outPath, inPath, opt, &stats, err))
+	{
+		std::fprintf(stderr, "df3convert texture: %s\n", err.c_str());
+		return 1;
+	}
+
+	const double elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+	if (!opt.quiet)
+	{
+		std::printf("df3convert texture: wrote %s (%ux%u role=%s fmt=%s mips=%u bytes=%zu time=%.2fs)\n",
+					outPath.c_str(), stats.width, stats.height, df3convert::TextureRoleName(stats.role),
+					df3convert::VkFormatShortName(stats.vkFormat), stats.mipLevels, stats.outputBytes, elapsed);
+	}
+	return 0;
+}
+
+int RunTexturesBatch(int argc, char** argv)
+{
+	std::string inDir, outDir;
+	df3convert::TextureCompileOptions opt;
+	for (int i = 2; i < argc; ++i)
+	{
+		if (std::strcmp(argv[i], "--in") == 0 && i + 1 < argc)
+			inDir = argv[++i];
+		else if (std::strcmp(argv[i], "--out") == 0 && i + 1 < argc)
+			outDir = argv[++i];
+		else if (std::strcmp(argv[i], "--format") == 0 && i + 1 < argc)
+		{
+			if (!df3convert::ParseVkFormatName(argv[++i], opt.forcedVkFormat))
+			{
+				std::fprintf(stderr, "df3convert textures: unknown --format '%s'\n", argv[i]);
+				return 2;
+			}
+		}
+		else if (std::strcmp(argv[i], "--quality") == 0 && i + 1 < argc)
+		{
+			if (!ParseTextureQualityArg(argv[++i], opt.quality))
+			{
+				std::fprintf(stderr, "df3convert textures: --quality must be fast|default|high\n");
+				return 2;
+			}
+		}
+		else if (std::strcmp(argv[i], "--jobs") == 0 && i + 1 < argc)
+		{
+			opt.jobs = static_cast<uint32_t>(std::strtoul(argv[++i], nullptr, 10));
+		}
+		else if (std::strcmp(argv[i], "--no-mipmaps") == 0)
+			opt.generateMipmaps = false;
+		else if (std::strcmp(argv[i], "--zstd") == 0)
+			opt.useZstd = true;
+		else if (std::strcmp(argv[i], "--force") == 0)
+			opt.force = true;
+		else if (std::strcmp(argv[i], "--quiet") == 0)
+			opt.quiet = true;
+		else
+		{
+			std::fprintf(stderr, "df3convert textures: unknown argument '%s'\n", argv[i]);
+			return 2;
+		}
+	}
+
+	if (inDir.empty())
+	{
+		std::fprintf(stderr,
+					 "usage: df3convert textures --in <data_dir> [--out <out_dir>] [--force] [--quiet]\n"
+					 "                           [--format auto|...] [--quality fast|default|high]\n"
+					 "                           [--no-mipmaps] [--jobs N] [--zstd]\n");
+		return 2;
+	}
+
+	const auto t0 = std::chrono::steady_clock::now();
+	df3convert::TextureBatchStats stats{};
+	std::string err;
+	const bool ok = df3convert::ConvertTexturesDirectory(inDir, outDir, opt, stats, err);
+	const double elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+	std::printf("df3convert textures: scanned=%u converted=%u skipped=%u failed=%u bytes=%llu time=%.2fs\n",
+				stats.scanned, stats.converted, stats.skipped, stats.failed,
+				(unsigned long long)stats.totalOutputBytes, elapsed);
+	if (!ok)
+	{
+		std::fprintf(stderr, "df3convert textures: %s\n", err.c_str());
+		return 1;
+	}
+	return 0;
+}
+
 } // namespace
 
 int main(int argc, char** argv)
@@ -684,18 +846,24 @@ int main(int argc, char** argv)
 		return RunModelsBatch(argc, argv);
 	if (argc >= 2 && std::strcmp(argv[1], "nav") == 0)
 		return RunNav(argc, argv);
+	if (argc >= 2 && std::strcmp(argv[1], "texture") == 0)
+		return RunTexture(argc, argv);
+	if (argc >= 2 && std::strcmp(argv[1], "textures") == 0)
+		return RunTexturesBatch(argc, argv);
 
 	if (argc < 2 || std::strcmp(argv[1], "level") != 0)
 	{
 		std::fprintf(stderr,
-					 "usage: df3convert level  --in <level/src/map> --out <map.dfw> [--nav-out <map.dfnav>]\n"
-					 "                          [--lods 1..4] [--weld-angle <deg>] [--lm-density <units_per_texel>] "
+					 "usage: df3convert level    --in <level/src/map> --out <map.dfw> [--nav-out <map.dfnav>]\n"
+					 "                            [--lods 1..4] [--weld-angle <deg>] [--lm-density <units_per_texel>] "
 					 "[--no-auto-uv1]\n"
-					 "       df3convert nav    --in <map.dfw> --out <map.dfnav>\n"
-					 "       df3convert model  --in <model.glb> --out <model.dfo> [--lod1..3 <p>] [--no-auto-lods] "
+					 "       df3convert nav      --in <map.dfw> --out <map.dfnav>\n"
+					 "       df3convert model    --in <model.glb> --out <model.dfo> [--lod1..3 <p>] [--no-auto-lods] "
 					 "[--clip-out-dir <dir>]\n"
-					 "       df3convert clip   --in <file.anim.glb> --out <clip.dfo | out_dir>\n"
-					 "       df3convert models --in <data_dir> [--out <out_dir>] [--force] [--quiet]\n"
+					 "       df3convert clip     --in <file.anim.glb> --out <clip.dfo | out_dir>\n"
+					 "       df3convert models   --in <data_dir> [--out <out_dir>] [--force] [--quiet]\n"
+					 "       df3convert texture  --in <file.png> --out <file.ktx2> [--format auto|...] [--quality ...]\n"
+					 "       df3convert textures --in <data_dir> [--out <out_dir>] [--force] [--quiet] [--jobs N]\n"
 					 "       df3convert dfo-inspect <file.dfo> [--profile DF3|DF2|DF1|any]\n");
 		return 2;
 	}
