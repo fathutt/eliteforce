@@ -203,7 +203,7 @@ void WP_Explode( gentity_t *self )
 //	VectorCopy( self->currentOrigin, self->s.pos.trBase );
 	if ( !self->client )
 	{
-	AngleVectors( self->s.angles, forwardVec, NULL, NULL );
+	AngleVectors( self->s.angles, forwardVec, nullptr, nullptr );
 	}
 
 	if ( self->fxID > 0 )
@@ -222,7 +222,7 @@ void WP_Explode( gentity_t *self )
 
 	if ( self->splashDamage > 0 && self->splashRadius > 0 )
 	{
-		G_RadiusDamage( self->currentOrigin, attacker, self->splashDamage, self->splashRadius, 0/*don't ignore attacker*/, MOD_EXPLOSIVE_SPLASH );
+		G_RadiusDamage( self->currentOrigin, attacker, self->splashDamage, self->splashRadius, nullptr/*don't ignore attacker*/, MOD_EXPLOSIVE_SPLASH );
 	}
 
 	if ( self->target )
@@ -268,7 +268,7 @@ int G_GetHitLocFromTrace( trace_t *trace, int mod )
 		CCollisionRecord &coll = trace->G2CollisionMap[i];
 		if ( (coll.mFlags & G2_FRONTFACE) )
 		{
-			G_GetHitLocFromSurfName( &g_entities[coll.mEntityNum], gi.G2API_GetSurfaceName( &g_entities[coll.mEntityNum].ghoul2[coll.mModelIndex], coll.mSurfaceIndex ), &hitLoc, coll.mCollisionPosition, NULL, NULL, mod );
+			G_GetHitLocFromSurfName( &g_entities[coll.mEntityNum], gi.G2API_GetSurfaceName( &g_entities[coll.mEntityNum].ghoul2[coll.mModelIndex], coll.mSurfaceIndex ), &hitLoc, coll.mCollisionPosition, nullptr, nullptr, mod );
 			//we only want the first "entrance wound", so break
 			break;
 		}
@@ -286,7 +286,7 @@ void AddLeanOfs(const gentity_t *const ent, vec3_t point)
 		{
 			vec3_t	right;
 			//add leaning offset
-			AngleVectors(ent->client->ps.viewangles, NULL, right, NULL);
+			AngleVectors(ent->client->ps.viewangles, nullptr, right, nullptr);
 			VectorMA(point, (float)ent->client->ps.leanofs, right, point);
 		}
 	}
@@ -302,7 +302,7 @@ void SubtractLeanOfs(const gentity_t *const ent, vec3_t point)
 		{
 			vec3_t	right;
 			//add leaning offset
-			AngleVectors( ent->client->ps.viewangles, NULL, right, NULL );
+			AngleVectors( ent->client->ps.viewangles, nullptr, right, nullptr );
 			VectorMA( point, ent->client->ps.leanofs*-1, right, point );
 		}
 	}
@@ -500,7 +500,7 @@ void CalcMuzzlePoint( gentity_t *const ent, vec3_t forwardVec, vec3_t right, vec
 		break;
 
 	case WP_SABER:
-		if(ent->NPC!=NULL &&
+		if(ent->NPC!=nullptr &&
 			(ent->client->ps.torsoAnim == TORSO_WEAPONREADY2 ||
 			ent->client->ps.torsoAnim == BOTH_ATTACK2))//Sniper pose
 		{
@@ -526,7 +526,7 @@ void CalcMuzzlePoint( gentity_t *const ent, vec3_t forwardVec, vec3_t right, vec
 			gi.G2API_GetBoltMatrix( ent->ghoul2, ent->playerModel,
 						ent->handLBolt,
 						&boltMatrix, ent->s.angles, ent->s.origin, (cg.time?cg.time:level.time),
-						NULL, ent->s.modelScale );
+						nullptr, ent->s.modelScale );
 		}
 		else
 		{
@@ -534,7 +534,7 @@ void CalcMuzzlePoint( gentity_t *const ent, vec3_t forwardVec, vec3_t right, vec
 			gi.G2API_GetBoltMatrix( ent->ghoul2, ent->playerModel,
 						ent->handRBolt,
 						&boltMatrix, ent->s.angles, ent->s.origin, (cg.time?cg.time:level.time),
-						NULL, ent->s.modelScale );
+						nullptr, ent->s.modelScale );
 		}
 
 		gi.G2API_GiveMeVectorFromMatrix( boltMatrix, ORIGIN, org );
@@ -552,7 +552,7 @@ void WP_FireScepter( gentity_t *ent, qboolean alt_fire )
 	int			damage = 1;
 	vec3_t		start, end;
 	trace_t		tr;
-	gentity_t	*traceEnt = NULL, *tent;
+	gentity_t	*traceEnt = nullptr, *tent;
 	float		shotRange = 8192;
 	qboolean	render_impact = qtrue;
 
@@ -561,7 +561,7 @@ void WP_FireScepter( gentity_t *ent, qboolean alt_fire )
 
 	VectorMA( start, shotRange, forwardVec, end );
 
-	gi.trace( &tr, start, NULL, NULL, end, ent->s.number, MASK_SHOT, G2_RETURNONHIT, 10 );
+	gi.trace( &tr, start, nullptr, nullptr, end, ent->s.number, MASK_SHOT, G2_RETURNONHIT, 10 );
 	traceEnt = &g_entities[tr.entityNum];
 
 	if ( tr.surfaceFlags & SURF_NOIMPACT )
@@ -618,7 +618,7 @@ void FireWeapon( gentity_t *ent, qboolean alt_fire )
 //---------------------------------------------------------
 {
 	float alert = 256;
-	Vehicle_t *pVeh = NULL;
+	Vehicle_t *pVeh = nullptr;
 
 	// If this is a vehicle, fire it's weapon and we're done.
 	if ( ent && ent->client && ent->client->NPC_class == CLASS_VEHICLE )
@@ -685,7 +685,7 @@ void FireWeapon( gentity_t *ent, qboolean alt_fire )
 			{
 				yawOnlyAngles[YAW] = ent->client->ps.legsYaw;
 			}
-			gi.G2API_GetBoltMatrix( ent->ghoul2, ent->playerModel, bolt, &boltMatrix, yawOnlyAngles, ent->currentOrigin, (cg.time?cg.time:level.time), NULL, ent->s.modelScale );
+			gi.G2API_GetBoltMatrix( ent->ghoul2, ent->playerModel, bolt, &boltMatrix, yawOnlyAngles, ent->currentOrigin, (cg.time?cg.time:level.time), nullptr, ent->s.modelScale );
 
 			// work the matrix axis stuff into the original axis and origins used.
 			gi.G2API_GiveMeVectorFromMatrix( boltMatrix, ORIGIN, ent->client->renderInfo.muzzlePoint );
@@ -724,7 +724,7 @@ void FireWeapon( gentity_t *ent, qboolean alt_fire )
 	}
 	else
 	{
-  		if ( (pVeh = G_IsRidingVehicle( ent )) != NULL) //riding a vehicle
+  		if ( (pVeh = G_IsRidingVehicle( ent )) != nullptr) //riding a vehicle
 		{//use our muzzleDir, can't use viewangles or vehicle m_vOrientation because we may be animated to shoot left or right...
 			if ((ent->s.eFlags&EF_NODRAW))//we're inside it
 			{
@@ -742,7 +742,7 @@ void FireWeapon( gentity_t *ent, qboolean alt_fire )
 				vec3_t	actorFwd;
 
 				VectorCopy( ent->client->renderInfo.muzzlePoint, muzzle );
-				AngleVectors(ent->currentAngles, actorFwd, actorRight, 0);
+				AngleVectors(ent->currentAngles, actorFwd, actorRight, nullptr);
 
 				// Aiming Left
 				//-------------
@@ -1110,7 +1110,7 @@ void misc_weapon_shooter_aim( gentity_t *self )
 	//update my aim
 	if ( self->target )
 	{
-		gentity_t *targ = G_Find( NULL, FOFS(targetname), self->target );
+		gentity_t *targ = G_Find( nullptr, FOFS(targetname), self->target );
 		if ( targ )
 		{
 			self->enemy = targ;
@@ -1123,7 +1123,7 @@ void misc_weapon_shooter_aim( gentity_t *self )
 		}
 		else
 		{
-			self->enemy = NULL;
+			self->enemy = nullptr;
 		}
 	}
 }
@@ -1155,7 +1155,7 @@ void SP_misc_weapon_shooter( gentity_t *self )
 	else
 	{//just set aim angles
 		VectorCopy( self->s.angles, self->client->ps.viewangles );
-		AngleVectors( self->s.angles, self->client->renderInfo.muzzleDir, NULL, NULL );
+		AngleVectors( self->s.angles, self->client->renderInfo.muzzleDir, nullptr, nullptr );
 	}
 
 	//set up to fire when used

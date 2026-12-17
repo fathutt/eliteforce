@@ -349,7 +349,7 @@ void Cmd_SaberDrop_f( gentity_t *ent, int saberNum )
 			(saberNum==0?ent->client->renderInfo.handRPoint:ent->client->renderInfo.handLPoint),
 			ent->client->ps.velocity,
 			ent->currentAngles )
-		!= NULL )
+		!= nullptr )
 	{
 		WP_RemoveSaber( ent, saberNum );
 	}

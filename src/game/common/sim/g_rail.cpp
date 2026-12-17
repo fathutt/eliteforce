@@ -138,7 +138,7 @@ public:
 		mSpeedUnitsPerMillisecond	= mSpeedGridCellsPerSecond * mGridCellSize / 1000.0f;
 		mTravelTimeMilliseconds		= mTravelDistanceUnits / mSpeedUnitsPerMillisecond;
 
-		AngleVectors(ent->s.angles, mDirection.v, 0, 0);
+		AngleVectors(ent->s.angles, mDirection.v, nullptr, nullptr);
 		mDirection.SafeNorm();
 		mVelocity					= mDirection;
 		mVelocity					*= (mSpeedGridCellsPerSecond * mGridCellSize);
@@ -337,7 +337,7 @@ public:
 	////////////////////////////////////////////////////////////////////////////////////
 	void		Initialize()
 	{
-		mTrack		= 0;
+		mTrack		= nullptr;
 		mMinCol		= 0;
 		mMaxCol		= 0;
 
@@ -365,7 +365,7 @@ public:
 				break;
 			}
 		}
-		assert(mTrack!=0);
+		assert(mTrack!=nullptr);
 	}
 
 	CRailTrack*	mTrack;
@@ -440,7 +440,7 @@ public:
 
 	bool		Active()
 	{
-		assert(mEnt!=0);
+		assert(mEnt!=nullptr);
 		return (level.time<(mEnt->s.pos.trDuration + mEnt->s.pos.trTime));
 	}
 
@@ -454,8 +454,8 @@ public:
 	////////////////////////////////////////////////////////////////////////////////////
 	void		Initialize()
 	{
-		mTrack	= 0;
-		mLane	= 0;
+		mTrack	= nullptr;
+		mLane	= nullptr;
 		mCols	= 0;
 		mRows	= 0;
 
@@ -468,7 +468,7 @@ public:
 				break;
 			}
 		}
-		if (mTrack==0)
+		if (mTrack==nullptr)
 		{
 			for (int lane=0; lane<mRailLanes.size(); lane++)
 			{
@@ -480,7 +480,7 @@ public:
 				}
 			}
 		}
-		assert(mTrack!=0);
+		assert(mTrack!=nullptr);
 		if (mTrack)
 		{
 			mTrack->mMovers.push_back(this);

@@ -142,13 +142,13 @@ void CG_ToggleBinoculars( void )
 			cg_zoomFov = cg_fov.value;
 		}
 
-		cgi_S_StartSound( NULL, cg.snap->ps.clientNum, CHAN_AUTO, cgs.media.zoomStart );
+		cgi_S_StartSound( nullptr, cg.snap->ps.clientNum, CHAN_AUTO, cgs.media.zoomStart );
 	}
 	else
 	{
 		cg.zoomMode = 0;
 		cg.zoomTime = cg.time;
-		cgi_S_StartSound( NULL, cg.snap->ps.clientNum, CHAN_AUTO, cgs.media.zoomEnd );
+		cgi_S_StartSound( nullptr, cg.snap->ps.clientNum, CHAN_AUTO, cgs.media.zoomEnd );
 
 		if( cg.weaponSelect == WP_NONE && cg.snap->ps.stats[STAT_WEAPONS] & ( 1 << WP_SABER ) )
 		{
@@ -190,13 +190,13 @@ void CG_ToggleLAGoggles( void )
 			cg_zoomFov = cg_fov.value; // does not zoom!!
 		}
 
-		cgi_S_StartSound( NULL, cg.snap->ps.clientNum, CHAN_AUTO, cgs.media.zoomStart );
+		cgi_S_StartSound( nullptr, cg.snap->ps.clientNum, CHAN_AUTO, cgs.media.zoomStart );
 	}
 	else
 	{
 		cg.zoomMode = 0;
 		cg.zoomTime = cg.time;
-		cgi_S_StartSound( NULL, cg.snap->ps.clientNum, CHAN_AUTO, cgs.media.zoomEnd );
+		cgi_S_StartSound( nullptr, cg.snap->ps.clientNum, CHAN_AUTO, cgs.media.zoomEnd );
 	}
 }
 
@@ -229,7 +229,7 @@ void FX_Census_f( void )
 	const int	maxId = theFxScheduler.MaxEffectId() + 1;
 	std::vector<int> counts( static_cast<size_t>( maxId ), 0 );
 	const int	total = FX_Census( counts.data(), maxId );
-	const char	*only = ( cgi_Argc() > 1 ) ? CG_Argv( 1 ) : NULL;
+	const char	*only = ( cgi_Argc() > 1 ) ? CG_Argv( 1 ) : nullptr;
 	int			matched = 0;
 
 	for ( int id = 1; id < maxId; id++ )
@@ -267,7 +267,7 @@ Cmd_Argc() / Cmd_Argv()
 =================
 */
 qboolean CG_ConsoleCommand( void ) {
-	const consoleCommand_t	*command = NULL;
+	const consoleCommand_t	*command = nullptr;
 
 	command = (const consoleCommand_t *)Q_LinearSearch( CG_Argv( 0 ), (void *)DF3_CG_COMMANDS,
 			numCommands, sizeof( DF3_CG_COMMANDS[0] ), cmdcmp );

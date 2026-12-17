@@ -225,7 +225,7 @@ void TeleportPlayer( gentity_t *player, vec3_t origin, vec3_t angles )
 	VectorCopy ( player->client->ps.origin, player->currentOrigin );
 
 	// spit the player out
-	AngleVectors( angles, player->client->ps.velocity, NULL, NULL );
+	AngleVectors( angles, player->client->ps.velocity, nullptr, nullptr );
 	VectorScale( player->client->ps.velocity, 0, player->client->ps.velocity );
 	//player->client->ps.pm_time = 160;		// hold time
 	//player->client->ps.pm_flags |= PMF_TIME_KNOCKBACK;
@@ -263,7 +263,7 @@ void TeleportMover( gentity_t *mover, vec3_t origin, vec3_t diffAngles, qboolean
 		vec3_t	dir;
 
 		VectorCopy( diffAngles, newAngle );
-		AngleVectors( newAngle, dir, NULL, NULL );
+		AngleVectors( newAngle, dir, nullptr, nullptr );
 		VectorNormalize( dir );//necessary?
 		speed = VectorLength( mover->s.pos.trDelta );
 		VectorScale( dir, speed, mover->s.pos.trDelta );
@@ -279,7 +279,7 @@ void TeleportMover( gentity_t *mover, vec3_t origin, vec3_t diffAngles, qboolean
 		vectoangles( mover->s.pos.trDelta, oldAngle );
 		VectorAdd( oldAngle, diffAngles, newAngle );
 
-		AngleVectors( newAngle, mover->s.pos.trDelta, NULL, NULL );
+		AngleVectors( newAngle, mover->s.pos.trDelta, nullptr, nullptr );
 		VectorNormalize( mover->s.pos.trDelta );
 
 		VectorScale( mover->s.pos.trDelta, speed, mover->s.pos.trDelta );
@@ -433,7 +433,7 @@ void SP_misc_model_static(gentity_t *ent)
 void setCamera ( gentity_t *ent )
 {
 	vec3_t		dir;
-	gentity_t	*target = 0;
+	gentity_t	*target = nullptr;
 
 	// frame holds the rotate speed
 	if ( ent->owner->spawnflags & 1 )
@@ -470,12 +470,12 @@ void setCamera ( gentity_t *ent )
 void cycleCamera( gentity_t *self )
 {
 	self->owner = G_Find( self->owner, FOFS(targetname), self->target );
-	if  ( self->owner == NULL )
+	if  ( self->owner == nullptr )
 	{
 		//Uh oh! Not targeted at any ents!  Or reached end of list?  Which is it?
 		//for now assume reached end of list and are cycling
 		self->owner = G_Find( self->owner, FOFS(targetname), self->target );
-		if  ( self->owner == NULL )
+		if  ( self->owner == nullptr )
 		{//still didn't find one
 			gi.Printf( "Couldn't find target for misc_portal_surface\n" );
 			G_FreeEntity( self );
@@ -505,7 +505,7 @@ void misc_portal_use( gentity_t *self, gentity_t *other, gentity_t *activator )
 void locateCamera( gentity_t *ent )
 {//FIXME: make this fadeout with distance from misc_camera_portal
 
-	ent->owner = G_Find(NULL, FOFS(targetname), ent->target);
+	ent->owner = G_Find(nullptr, FOFS(targetname), ent->target);
 	if ( !ent->owner )
 	{
 		gi.Printf( "Couldn't find target for misc_portal_surface\n" );
@@ -517,7 +517,7 @@ void locateCamera( gentity_t *ent )
 
 	if ( !ent->targetname )
 	{//not targetted, so auto-cycle
-		if ( G_Find(ent->owner, FOFS(targetname), ent->target) != NULL  )
+		if ( G_Find(ent->owner, FOFS(targetname), ent->target) != nullptr  )
 		{//targeted at more than one thing
 			ent->e_ThinkFunc = thinkF_cycleCamera;
 			if ( ent->owner->wait > 0 )
@@ -681,7 +681,7 @@ void SP_terrain(gentity_t *ent)
 void G_PortalifyEntities(gentity_t *ent)
 {
 	int i = 0;
-	gentity_t *scan = NULL;
+	gentity_t *scan = nullptr;
 
 	while (i < MAX_GENTITIES)
 	{
@@ -774,10 +774,10 @@ void camera_use( gentity_t *self, gentity_t *other, gentity_t *activator )
 	// FIXME: I guess we are allowing them to switch to a dead camera.  Maybe we should conditionally do this though?
 	if ( /*self->health <= 0 ||*/ (player && player->client && player->client->ps.viewEntity == self->s.number) )
 	{//I'm already viewEntity, or I'm destroyed, find next
-		gentity_t *next = NULL;
-		if ( self->target2 != NULL )
+		gentity_t *next = nullptr;
+		if ( self->target2 != nullptr )
 		{
-			next = G_Find( NULL, FOFS(targetname), self->target2 );
+			next = G_Find( nullptr, FOFS(targetname), self->target2 );
 		}
 		if ( next )
 		{//found another one
@@ -840,7 +840,7 @@ void camera_aim( gentity_t *self )
 	//update my aim
 	if ( self->target )
 	{
-		gentity_t *targ = G_Find( NULL, FOFS(targetname), self->target );
+		gentity_t *targ = G_Find( nullptr, FOFS(targetname), self->target );
 		if ( targ )
 		{
 			vec3_t angles, dir;
@@ -1162,8 +1162,8 @@ void misc_dlight_think ( gentity_t *ent )
 	}
 	else if ( ent->ownername )
 	{
-		ent->owner = G_Find( NULL, FOFS(targetname), ent->ownername );
-		ent->ownername = NULL;
+		ent->owner = G_Find( nullptr, FOFS(targetname), ent->ownername );
+		ent->ownername = nullptr;
 	}
 	ent->nextthink = level.time + FRAMETIME;
 }
@@ -1824,7 +1824,7 @@ void SP_misc_trip_mine( gentity_t *self )
 	vec3_t	forward, end;
 	trace_t	trace;
 
-	AngleVectors( self->s.angles, forward, NULL, NULL );
+	AngleVectors( self->s.angles, forward, nullptr, nullptr );
 	VectorMA( self->s.origin, 128, forward, end );
 
 	gi.trace( &trace, self->s.origin, vec3_origin, vec3_origin, end, self->s.number, MASK_SHOT, (EG2_Collision)0, 0 );
@@ -1925,7 +1925,7 @@ void maglock_link( gentity_t *self )
 	vec3_t	forward, start, end;
 	trace_t	trace;
 
-	AngleVectors( self->s.angles, forward, NULL, NULL );
+	AngleVectors( self->s.angles, forward, nullptr, nullptr );
 	VectorMA( self->s.origin, 128, forward, end );
 	VectorMA( self->s.origin, -4, forward, start );
 
@@ -2574,7 +2574,7 @@ void welder_think( gentity_t *self )
 		// The welder gets rotated around a lot, and since the origin is offset by 352 I have to make this super expensive call to position the hurt...
 		gi.G2API_GetBoltMatrix( self->ghoul2, self->playerModel, newBolt,
 					&boltMatrix, self->currentAngles, self->currentOrigin, (cg.time?cg.time:level.time),
-					NULL, self->s.modelScale );
+					nullptr, self->s.modelScale );
 
 		gi.G2API_GiveMeVectorFromMatrix( boltMatrix, ORIGIN, org );
 		VectorSubtract( self->currentOrigin, org, dir );

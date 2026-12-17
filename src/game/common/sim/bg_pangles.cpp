@@ -300,7 +300,7 @@ void BG_IK_MoveLimb( CGhoul2Info_v &ghoul2, int boltIndex, char *animBone, char 
 		//we want to call with a null bone name first. This will init all of the
 		//ik system stuff on the g2 instance, because we need ragdoll effectors
 		//in order for our pcj's to know how to angle properly.
-		if ( !gi.G2API_SetBoneIKState( ghoul2, time, NULL, IKS_DYNAMIC, &ikP ) )
+		if ( !gi.G2API_SetBoneIKState( ghoul2, time, nullptr, IKS_DYNAMIC, &ikP ) )
 		{
 			assert( !"Failed to init IK system for g2 instance!" );
 		}
@@ -349,7 +349,7 @@ void BG_IK_MoveLimb( CGhoul2Info_v &ghoul2, int boltIndex, char *animBone, char 
 		VectorCopy( angles, tAngles );
 		tAngles[PITCH] = tAngles[ROLL] = 0;
 
-		gi.G2API_GetBoltMatrix( ghoul2, 0, boltIndex, &holdPointMatrix, tAngles, origin, time, 0, scale );
+		gi.G2API_GetBoltMatrix( ghoul2, 0, boltIndex, &holdPointMatrix, tAngles, origin, time, nullptr, scale );
 		//Get the point position from the matrix.
 		holdPoint[0] = holdPointMatrix.matrix[0][3];
 		holdPoint[1] = holdPointMatrix.matrix[1][3];
@@ -407,21 +407,21 @@ void BG_IK_MoveLimb( CGhoul2Info_v &ghoul2, int boltIndex, char *animBone, char 
 		float cFrame, animSpeed;
 		int sFrame, eFrame, flags;
 
-		gi.G2API_SetBoneIKState( ghoul2, time, "lower_lumbar", IKS_NONE, NULL );
-		gi.G2API_SetBoneIKState( ghoul2, time, "upper_lumbar", IKS_NONE, NULL );
-		gi.G2API_SetBoneIKState( ghoul2, time, "thoracic", IKS_NONE, NULL );
-		gi.G2API_SetBoneIKState( ghoul2, time, secondBone, IKS_NONE, NULL );
-		gi.G2API_SetBoneIKState( ghoul2, time, firstBone, IKS_NONE, NULL );
+		gi.G2API_SetBoneIKState( ghoul2, time, "lower_lumbar", IKS_NONE, nullptr );
+		gi.G2API_SetBoneIKState( ghoul2, time, "upper_lumbar", IKS_NONE, nullptr );
+		gi.G2API_SetBoneIKState( ghoul2, time, "thoracic", IKS_NONE, nullptr );
+		gi.G2API_SetBoneIKState( ghoul2, time, secondBone, IKS_NONE, nullptr );
+		gi.G2API_SetBoneIKState( ghoul2, time, firstBone, IKS_NONE, nullptr );
 
 		//then reset the angles/anims on these PCJs
-		gi.G2API_SetBoneAngles( &ghoul2[0], "lower_lumbar", vec3_origin, BONE_ANGLES_POSTMULT, POSITIVE_X, NEGATIVE_Y, NEGATIVE_Z, NULL, 0, time );
-		gi.G2API_SetBoneAngles( &ghoul2[0], "upper_lumbar", vec3_origin, BONE_ANGLES_POSTMULT, POSITIVE_X, NEGATIVE_Y, NEGATIVE_Z, NULL, 0, time );
-		gi.G2API_SetBoneAngles( &ghoul2[0], "thoracic", vec3_origin, BONE_ANGLES_POSTMULT, POSITIVE_X, NEGATIVE_Y, NEGATIVE_Z, NULL, 0, time );
-		gi.G2API_SetBoneAngles( &ghoul2[0], secondBone, vec3_origin, BONE_ANGLES_POSTMULT, POSITIVE_X, NEGATIVE_Y, NEGATIVE_Z, NULL, 0, time );
-		gi.G2API_SetBoneAngles( &ghoul2[0], firstBone, vec3_origin, BONE_ANGLES_POSTMULT, POSITIVE_X, NEGATIVE_Y, NEGATIVE_Z, NULL, 0, time );
+		gi.G2API_SetBoneAngles( &ghoul2[0], "lower_lumbar", vec3_origin, BONE_ANGLES_POSTMULT, POSITIVE_X, NEGATIVE_Y, NEGATIVE_Z, nullptr, 0, time );
+		gi.G2API_SetBoneAngles( &ghoul2[0], "upper_lumbar", vec3_origin, BONE_ANGLES_POSTMULT, POSITIVE_X, NEGATIVE_Y, NEGATIVE_Z, nullptr, 0, time );
+		gi.G2API_SetBoneAngles( &ghoul2[0], "thoracic", vec3_origin, BONE_ANGLES_POSTMULT, POSITIVE_X, NEGATIVE_Y, NEGATIVE_Z, nullptr, 0, time );
+		gi.G2API_SetBoneAngles( &ghoul2[0], secondBone, vec3_origin, BONE_ANGLES_POSTMULT, POSITIVE_X, NEGATIVE_Y, NEGATIVE_Z, nullptr, 0, time );
+		gi.G2API_SetBoneAngles( &ghoul2[0], firstBone, vec3_origin, BONE_ANGLES_POSTMULT, POSITIVE_X, NEGATIVE_Y, NEGATIVE_Z, nullptr, 0, time );
 
 		//Get the anim/frames that the pelvis is on exactly, and match the left arm back up with them again.
-		gi.G2API_GetBoneAnim( &ghoul2[0], animBone, time, &cFrame, &sFrame, &eFrame, &flags, &animSpeed, 0 );
+		gi.G2API_GetBoneAnim( &ghoul2[0], animBone, time, &cFrame, &sFrame, &eFrame, &flags, &animSpeed, nullptr );
 		gi.G2API_SetBoneAnim( &ghoul2[0], "lower_lumbar", sFrame, eFrame, flags, animSpeed, time, sFrame, DF3_MsToUs( 300 ) );
 		gi.G2API_SetBoneAnim( &ghoul2[0], "upper_lumbar", sFrame, eFrame, flags, animSpeed, time, sFrame, DF3_MsToUs( 300 ) );
 		gi.G2API_SetBoneAnim( &ghoul2[0], "thoracic", sFrame, eFrame, flags, animSpeed, time, sFrame, DF3_MsToUs( 300 ) );
@@ -429,7 +429,7 @@ void BG_IK_MoveLimb( CGhoul2Info_v &ghoul2, int boltIndex, char *animBone, char 
 		gi.G2API_SetBoneAnim( &ghoul2[0], firstBone, sFrame, eFrame, flags, animSpeed, time, sFrame, DF3_MsToUs( 300 ) );
 
 		//And finally, get rid of all the ik state effector data by calling with null bone name (similar to how we init it).
-		gi.G2API_SetBoneIKState( ghoul2, time, NULL, IKS_NONE, NULL );
+		gi.G2API_SetBoneIKState( ghoul2, time, nullptr, IKS_NONE, nullptr );
 
 		*ikInProgress = qfalse;
 	}
@@ -473,7 +473,7 @@ void PM_IKUpdate( gentity_t *ent )
 			VectorCopy( holder->client->ps.viewangles, tAngles );
 			tAngles[PITCH] = tAngles[ROLL] = 0;
 
-			gi.G2API_GetBoltMatrix( holder->ghoul2, 0, ent->client->ps.heldByBolt, &boltMatrix, tAngles, holder->client->ps.origin, level.time, 0, holder->s.modelScale );
+			gi.G2API_GetBoltMatrix( holder->ghoul2, 0, ent->client->ps.heldByBolt, &boltMatrix, tAngles, holder->client->ps.origin, level.time, nullptr, holder->s.modelScale );
 			gi.G2API_GiveMeVectorFromMatrix( boltMatrix, ORIGIN, boltOrg );
 
 			int grabbedByBolt = gi.G2API_AddBolt( &ent->ghoul2[0], firstBone );
@@ -492,7 +492,7 @@ void PM_IKUpdate( gentity_t *ent )
 				VectorCopy( ent->client->ps.viewangles, tAngles );
 				tAngles[PITCH] = tAngles[ROLL] = 0;
 
-				gi.G2API_GetBoltMatrix( ent->ghoul2, 0, grabbedByBolt, &boltMatrix, tAngles, ent->client->ps.origin, level.time, 0, ent->s.modelScale );
+				gi.G2API_GetBoltMatrix( ent->ghoul2, 0, grabbedByBolt, &boltMatrix, tAngles, ent->client->ps.origin, level.time, nullptr, ent->s.modelScale );
 				gi.G2API_GiveMeVectorFromMatrix( boltMatrix, ORIGIN, grabbedByOrg );
 
 				//check for turn
@@ -669,7 +669,7 @@ qboolean PM_AdjustAngleForWallRun( gentity_t *ent, usercmd_t *ucmd, qboolean doM
 		trace_t	trace;
 		float	dist, yawAdjust=0.0f;
 
-		AngleVectors( fwdAngles, fwd, rt, NULL );
+		AngleVectors( fwdAngles, fwd, rt, nullptr );
 
 		if ( ent->client->ps.legsAnim == BOTH_WALL_RUN_RIGHT )
 		{
@@ -691,7 +691,7 @@ qboolean PM_AdjustAngleForWallRun( gentity_t *ent, usercmd_t *ucmd, qboolean doM
 			vec3_t	wallRunFwd, wallRunAngles = {0};
 
 			wallRunAngles[YAW] = vectoyaw( trace.plane.normal )+yawAdjust;
-			AngleVectors( wallRunAngles, wallRunFwd, NULL, NULL );
+			AngleVectors( wallRunAngles, wallRunFwd, nullptr, nullptr );
 
 			VectorMA( ent->currentOrigin, 32, wallRunFwd, traceTo2 );
 			gi.trace( &trace2, ent->currentOrigin, mins, maxs, traceTo2, ent->s.number, ent->clipmask, (EG2_Collision)0, 0 );
@@ -844,7 +844,7 @@ qboolean PM_AdjustAnglesForSpinningFlip( gentity_t *ent, usercmd_t *ucmd, qboole
 		if ( (ent->s.number>=MAX_CLIENTS&&!G_ControlledByPlayer(ent)) || !player_locked )
 		{
 			vec3_t pushDir, pushAngles = {0,ent->angle,0};
-			AngleVectors( pushAngles, pushDir, NULL, NULL );
+			AngleVectors( pushAngles, pushDir, nullptr, nullptr );
 			if ( DotProduct( ent->client->ps.velocity, pushDir ) < 100 )
 			{
 				VectorMA( ent->client->ps.velocity, 10, pushDir, ent->client->ps.velocity );
@@ -1042,7 +1042,7 @@ qboolean PM_AdjustAngleForWallRunUp( gentity_t *ent, usercmd_t *ucmd, qboolean d
 		trace_t	trace;
 		float	dist = 128;
 
-		AngleVectors( fwdAngles, fwd, NULL, NULL );
+		AngleVectors( fwdAngles, fwd, nullptr, nullptr );
 		VectorMA( ent->currentOrigin, dist, fwd, traceTo );
 		gi.trace( &trace, ent->currentOrigin, mins, maxs, traceTo, ent->s.number, ent->clipmask, (EG2_Collision)0, 0 );
 		if ( trace.fraction > 0.5f )
@@ -1173,23 +1173,23 @@ qboolean PM_AdjustAngleForWallJump( gentity_t *ent, usercmd_t *ucmd, qboolean do
 		{
 		case BOTH_FORCEWALLREBOUND_RIGHT:
 		case BOTH_FORCEWALLHOLD_RIGHT:
-			AngleVectors( fwdAngles, NULL, checkDir, NULL );
+			AngleVectors( fwdAngles, nullptr, checkDir, nullptr );
 			yawAdjust = -90;
 			break;
 		case BOTH_FORCEWALLREBOUND_LEFT:
 		case BOTH_FORCEWALLHOLD_LEFT:
-			AngleVectors( fwdAngles, NULL, checkDir, NULL );
+			AngleVectors( fwdAngles, nullptr, checkDir, nullptr );
 			VectorScale( checkDir, -1, checkDir );
 			yawAdjust = 90;
 			break;
 		case BOTH_FORCEWALLREBOUND_FORWARD:
 		case BOTH_FORCEWALLHOLD_FORWARD:
-			AngleVectors( fwdAngles, checkDir, NULL, NULL );
+			AngleVectors( fwdAngles, checkDir, nullptr, nullptr );
 			yawAdjust = 180;
 			break;
 		case BOTH_FORCEWALLREBOUND_BACK:
 		case BOTH_FORCEWALLHOLD_BACK:
-			AngleVectors( fwdAngles, checkDir, NULL, NULL );
+			AngleVectors( fwdAngles, checkDir, nullptr, nullptr );
 			VectorScale( checkDir, -1, checkDir );
 			yawAdjust = 0;
 			break;
@@ -1305,7 +1305,7 @@ qboolean PM_AdjustAnglesForBFKick( gentity_t *self, usercmd_t *ucmd, vec3_t fwdA
 	float		dot, bestDot = -1.1f;
 	float		bestYaw = DF3_INFINITE;
 
-	AngleVectors( fwdAngs, v_fwd, NULL, NULL );
+	AngleVectors( fwdAngs, v_fwd, nullptr, nullptr );
 
 	VectorCopy( self->currentOrigin, center );
 
@@ -1582,7 +1582,7 @@ void PM_UpdateViewAngles( playerState_t *ps, usercmd_t *cmd, gentity_t *gent )
 //	{//can't turn
 //		return;
 //	}
-	if ( ps->clientNum != 0 && gent != NULL && gent->client != NULL )
+	if ( ps->clientNum != 0 && gent != nullptr && gent->client != nullptr )
 	{
 		if(gent->client->renderInfo.renderFlags & RF_LOCKEDANGLE)
 		{
@@ -1623,7 +1623,7 @@ void PM_UpdateViewAngles( playerState_t *ps, usercmd_t *cmd, gentity_t *gent )
 		}
 	}
 
-	Vehicle_t *pVeh = NULL;
+	Vehicle_t *pVeh = nullptr;
 
 	// If we're a vehicle, or we're riding a vehicle...?
 	if ( gent && gent->client && gent->client->NPC_class == CLASS_VEHICLE && gent->m_pVehicle)
@@ -1640,7 +1640,7 @@ void PM_UpdateViewAngles( playerState_t *ps, usercmd_t *cmd, gentity_t *gent )
 			lockedYaw = qtrue;
 		}
 		// If we're riding a vehicle...
-		else if ( (pVeh = G_IsRidingVehicle( gent ) ) != NULL )
+		else if ( (pVeh = G_IsRidingVehicle( gent ) ) != nullptr )
 		{
 			if ( pVeh->m_pVehicleInfo->type != VH_ANIMAL )
 			{//animals just turn normally, no clamping
@@ -1678,9 +1678,9 @@ void PM_UpdateViewAngles( playerState_t *ps, usercmd_t *cmd, gentity_t *gent )
 	// CAM-02: decoupled third-person camera orbit for player 0.
 	if ( ps->clientNum == 0 ) {
 		const gentity_t *playerEnt = gent ? gent : &g_entities[0];
-		const qboolean riding = ( playerEnt && playerEnt->inuse && G_IsRidingVehicle( (gentity_t *)playerEnt ) != NULL ) ? qtrue : qfalse;
+		const qboolean riding = ( playerEnt && playerEnt->inuse && G_IsRidingVehicle( (gentity_t *)playerEnt ) != nullptr ) ? qtrue : qfalse;
 
-		if ( gent == NULL ) {
+		if ( gent == nullptr ) {
 			// Client-side angle prediction (CG_InterpolatePlayerState): update
 			// camera angles with zero latency while leaving body viewangles intact.
 			if ( BG_ThirdPersonOrbit_IsActive( ps, playerEnt ) &&
@@ -1817,7 +1817,7 @@ void PM_UpdateViewAngles( playerState_t *ps, usercmd_t *cmd, gentity_t *gent )
 		}
 	}
 
-	if ( ps->clientNum == 0 && gent != NULL ) {
+	if ( ps->clientNum == 0 && gent != nullptr ) {
 		BG_ThirdPersonOrbit_SyncToBody( ps->viewangles );
 	}
 
@@ -2025,7 +2025,7 @@ thirdperson_lean_check:
 				start[2] += ps->viewheight;
 				VectorCopy( ps->viewangles, viewangles );
 				viewangles[ROLL] = 0;
-				AngleVectors( ps->viewangles, NULL, right, NULL );
+				AngleVectors( ps->viewangles, nullptr, right, nullptr );
 				VectorNormalize( right );
 				right[2] = (leanofs<0)?0.25:-0.25;
 				VectorMA( start, leanofs, right, end );

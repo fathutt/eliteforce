@@ -137,14 +137,14 @@ void TIMER_Clear( void )
 	int i;
 	for (i = 0; i < MAX_GENTITIES; i++)
 	{
-		g_timers[i] = NULL;
+		g_timers[i] = nullptr;
 	}
 
 	for (i = 0; i < MAX_GTIMERS - 1; i++)
 	{
 		g_timerPool[i].next = &g_timerPool[i+1];
 	}
-	g_timerPool[MAX_GTIMERS-1].next = NULL;
+	g_timerPool[MAX_GTIMERS-1].next = nullptr;
 	g_timerFreeList = &g_timerPool[0];
 }
 
@@ -176,7 +176,7 @@ void TIMER_Clear( int idx )
 		// Splice the lists
 		p->next = g_timerFreeList;
 		g_timerFreeList = g_timers[idx];
-		g_timers[idx] = NULL;
+		g_timers[idx] = nullptr;
 		return;
 	}
 }
@@ -377,7 +377,7 @@ gtimer_t *TIMER_GetExisting(int num, const char *identifier)
 		p = p->next;
 	}
 
-	return NULL;
+	return nullptr;
 }
 
 
@@ -474,7 +474,7 @@ TIMER_Exists
 */
 qboolean TIMER_Exists( gentity_t *ent, const char *identifier )
 {
-	return (qboolean)(TIMER_GetExisting(ent->s.number, identifier) != NULL);
+	return (qboolean)(TIMER_GetExisting(ent->s.number, identifier) != nullptr);
 }
 
 

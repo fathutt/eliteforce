@@ -166,7 +166,7 @@ void NPC_BSIdle( void )
 void NPC_BSStandGuard (void)
 {
 	//FIXME: Use Snapshot info
-	if ( NPC->enemy == NULL )
+	if ( NPC->enemy == nullptr )
 	{//Possible to pick one up by being shot
 		if( Q_flrand(0.0f, 1.0f) < 0.5 )
 		{
@@ -187,7 +187,7 @@ void NPC_BSStandGuard (void)
 		}
 	}
 
-	if ( NPC->enemy != NULL )
+	if ( NPC->enemy != nullptr )
 	{
 		if( NPCInfo->tempBehavior == BS_STAND_GUARD )
 		{

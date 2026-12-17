@@ -287,7 +287,7 @@ void NPC_SetMiscDefaultData( gentity_t *ent )
 			//ent->NPC->scriptFlags |= SCF_NO_GROUPS;
 			ent->NPC->scriptFlags &= ~SCF_FLY_WITH_JET;
 			RT_FlyStart( ent );
-			NPC_SetMoveGoal( ent, ent->currentOrigin, 16, qfalse, -1, NULL );
+			NPC_SetMoveGoal( ent, ent->currentOrigin, 16, qfalse, -1, nullptr );
 			VectorCopy( ent->currentOrigin, ent->pos1 );
 		}
 		if ( (ent->spawnflags&2) )
@@ -984,7 +984,7 @@ void NPC_Begin (gentity_t *ent)
 	vec3_t	spawn_origin, spawn_angles;
 	gclient_t	*client;
 	usercmd_t	ucmd;
-	gentity_t	*spawnPoint = NULL;
+	gentity_t	*spawnPoint = nullptr;
 
 	memset( &ucmd, 0, sizeof( ucmd ) );
 
@@ -1453,7 +1453,7 @@ gentity_t *NPC_Spawn_Do( gentity_t *ent, qboolean fullSpawnNow )
 	{
 		if (!NPC_SafeSpawn(ent, 64))
 		{
-			return NULL;
+			return nullptr;
 		}
 	}
 
@@ -1487,7 +1487,7 @@ gentity_t *NPC_Spawn_Do( gentity_t *ent, qboolean fullSpawnNow )
 
 	newent = G_Spawn();
 
-	if ( newent == NULL )
+	if ( newent == nullptr )
 	{
 		gi.Printf ( S_COLOR_RED"ERROR: NPC G_Spawn failed\n" );
 
@@ -1495,14 +1495,14 @@ gentity_t *NPC_Spawn_Do( gentity_t *ent, qboolean fullSpawnNow )
 		{
 			G_SetOrigin( ent, saveOrg );
 		}
-		return NULL;
+		return nullptr;
 	}
 
 	newent->client = (gclient_t *)gi.Malloc(sizeof(gclient_t), TAG_G_ALLOC, qtrue);
 
 	newent->svFlags |= SVF_NPC;
 
-	if ( ent->NPC_type == NULL )
+	if ( ent->NPC_type == nullptr )
 	{
 		ent->NPC_type = "random";
 		newent->NPC_type = "random";
@@ -1555,7 +1555,7 @@ gentity_t *NPC_Spawn_Do( gentity_t *ent, qboolean fullSpawnNow )
 			{
 				G_SetOrigin( ent, saveOrg );
 			}
-            return NULL;
+            return nullptr;
 		}
 		newent->soundSet = G_NewString(ent->soundSet);//get my own copy so i can free it when i die
 
@@ -1591,7 +1591,7 @@ gentity_t *NPC_Spawn_Do( gentity_t *ent, qboolean fullSpawnNow )
 				{
 					G_SetOrigin( ent, saveOrg );
 				}
-				return NULL;
+				return nullptr;
 		}
 
 		//grab this from the spawner
@@ -1649,7 +1649,7 @@ gentity_t *NPC_Spawn_Do( gentity_t *ent, qboolean fullSpawnNow )
 		{
 			G_SetOrigin( ent, saveOrg );
 		}
-		return NULL;
+		return nullptr;
 	}
 
 	if ( ent->NPC_type )
@@ -2507,7 +2507,7 @@ void SP_NPC_Jedi( gentity_t *self)
 					self->NPC_type = "jedi_zf2";
 					break;
 				}
-				if ( charModel[0] && strstr( self->NPC_type, charModel ) != NULL )
+				if ( charModel[0] && strstr( self->NPC_type, charModel ) != nullptr )
 				{//bah, we're using this one, try again
 					continue;
 				}
@@ -3406,7 +3406,7 @@ void SP_NPC_Cultist( gentity_t *self)
 	{
 		if ( (self->spawnflags&1) )
 		{
-			self->NPC_type = NULL;
+			self->NPC_type = nullptr;
 			self->spawnflags = 0;//fast, no throw
 			switch ( Q_irand( 0, 2 ) )
 			{
@@ -4076,13 +4076,13 @@ static void NPC_Spawn_f(void)
 
 	//Spawn it at spot of first player
 	//FIXME: will gib them!
-	AngleVectors(g_entities[0].client->ps.viewangles, forward, NULL, NULL);
+	AngleVectors(g_entities[0].client->ps.viewangles, forward, nullptr, nullptr);
 	VectorNormalize(forward);
 	VectorMA(g_entities[0].currentOrigin, 64, forward, end);
-	gi.trace(&trace, g_entities[0].currentOrigin, NULL, NULL, end, 0, MASK_SOLID, (EG2_Collision)0, 0);
+	gi.trace(&trace, g_entities[0].currentOrigin, nullptr, nullptr, end, 0, MASK_SOLID, (EG2_Collision)0, 0);
 	VectorCopy(trace.endpos, end);
 	end[2] -= 24;
-	gi.trace(&trace, trace.endpos, NULL, NULL, end, 0, MASK_SOLID, (EG2_Collision)0, 0);
+	gi.trace(&trace, trace.endpos, nullptr, nullptr, end, 0, MASK_SOLID, (EG2_Collision)0, 0);
 	VectorCopy(trace.endpos, end);
 	end[2] += 24;
 	G_SetOrigin(NPCspawner, end);
@@ -4124,7 +4124,7 @@ static void NPC_Spawn_f(void)
 	}
 	if ( !Q_stricmp( "jedi_random", NPCspawner->NPC_type ) )
 	{//special case, for testing
-		NPCspawner->NPC_type = NULL;
+		NPCspawner->NPC_type = nullptr;
 		NPCspawner->spawnflags |= 4;
 		SP_NPC_Jedi( NPCspawner );
 	}
@@ -4226,7 +4226,7 @@ static void NPC_Crowd_f( void )
 		// wall, and it is the whole reason this places rather than spawns.
 		VectorCopy( at, down );
 		down[2] -= 4096.0f;
-		gi.trace( &trace, at, NULL, NULL, down, 0, MASK_SOLID, (EG2_Collision)0, 0 );
+		gi.trace( &trace, at, nullptr, nullptr, down, 0, MASK_SOLID, (EG2_Collision)0, 0 );
 
 		if ( trace.startsolid || trace.allsolid || trace.fraction == 1.0f )
 		{
@@ -4503,7 +4503,7 @@ void Svcmd_NPC_f( void )
 	else if ( Q_stricmp ( cmd, "score" ) == 0 )
 	{
 		char		*cmd2 = gi.argv(2);
-		gentity_t *ent = NULL;
+		gentity_t *ent = nullptr;
 
 		if ( !cmd2 || !cmd2[0] )
 		{//Show the score for all NPCs
@@ -4520,7 +4520,7 @@ void Svcmd_NPC_f( void )
 		}
 		else
 		{
-			if ( (ent = G_Find( NULL, FOFS(targetname), cmd2 )) != NULL && ent->client )
+			if ( (ent = G_Find( nullptr, FOFS(targetname), cmd2 )) != nullptr && ent->client )
 			{
 				NPC_PrintScore( ent );
 			}

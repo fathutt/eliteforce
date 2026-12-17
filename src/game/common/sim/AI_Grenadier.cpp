@@ -129,7 +129,7 @@ ST_HoldPosition
 static void Grenadier_HoldPosition( void )
 {
 	NPC_FreeCombatPoint( NPCInfo->combatPoint, qtrue );
-	NPCInfo->goalEntity = NULL;
+	NPCInfo->goalEntity = nullptr;
 
 	/*if ( TIMER_Done( NPC, "stand" ) )
 	{//FIXME: what if can't shoot from this pos?
@@ -355,7 +355,7 @@ static void Grenadier_CheckMoveState( void )
 	*/
 
 	//See if we're moving towards a goal, not the enemy
-	if ( ( NPCInfo->goalEntity != NPC->enemy ) && ( NPCInfo->goalEntity != NULL ) )
+	if ( ( NPCInfo->goalEntity != NPC->enemy ) && ( NPCInfo->goalEntity != nullptr ) )
 	{
 		//Did we make it?
 		if ( Game_NavReachedGoal( NPC, NPCInfo->goalEntity, 16, FlyingCreature( NPC ) ) ||

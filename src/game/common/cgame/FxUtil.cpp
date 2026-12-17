@@ -549,7 +549,7 @@ CParticle *FX_AddParticle( int clientID, const vec3_t org, const vec3_t vel, con
 {
 	if ( theFxHelper.mFrameTime <= 0 )
 	{ // disallow adding effects when the system is paused
-		return 0;
+		return nullptr;
 	}
 
 	CParticle *fx = FX_AllocEffect<CParticle>();
@@ -563,7 +563,7 @@ CParticle *FX_AddParticle( int clientID, const vec3_t org, const vec3_t vel, con
 		// therefore drew at the world origin.
 		if ( flags & FX_RELATIVE && clientID >= 0 )
 		{
-			fx->SetOrigin1( NULL );
+			fx->SetOrigin1( nullptr );
 			fx->SetOrgOffset( org );
 		}
 		else
@@ -666,7 +666,7 @@ CLine *FX_AddLine( int clientID, vec3_t start, vec3_t end, float size1, float si
 {
 	if ( theFxHelper.mFrameTime <= 0 )
 	{ // disallow adding new effects when the system is paused
-		return 0;
+		return nullptr;
 	}
 
 	CLine *fx = FX_AllocEffect<CLine>();
@@ -675,7 +675,7 @@ CLine *FX_AddLine( int clientID, vec3_t start, vec3_t end, float size1, float si
 	{
 		if ( flags & FX_RELATIVE && clientID >= 0 )
 		{
-			fx->SetOrigin1( NULL );
+			fx->SetOrigin1( nullptr );
 			fx->SetOrgOffset( start ); //offset from bolt pos
 			fx->SetVel( end );	//vel is the vector offset from bolt+orgOffset
 		}
@@ -765,7 +765,7 @@ CElectricity *FX_AddElectricity( int clientID, vec3_t start, vec3_t end, float s
 {
 	if ( theFxHelper.mFrameTime <= 0 )
 	{ // disallow adding new effects when the system is paused
-		return 0;
+		return nullptr;
 	}
 
 	CElectricity *fx = FX_AllocEffect<CElectricity>();
@@ -774,7 +774,7 @@ CElectricity *FX_AddElectricity( int clientID, vec3_t start, vec3_t end, float s
 	{
 		if ( flags & FX_RELATIVE && clientID >= 0 )
 		{
-			fx->SetOrigin1( NULL );
+			fx->SetOrigin1( nullptr );
 			fx->SetOrgOffset( start );	// offset from the bolt point
 			fx->SetVel( end );			// and end is a vector in the bolt's frame
 		}
@@ -861,7 +861,7 @@ CTail *FX_AddTail( int clientID, vec3_t org, vec3_t vel, vec3_t accel,
 {
 	if ( theFxHelper.mFrameTime <= 0 )
 	{ // disallow adding effects when the system is paused
-		return 0;
+		return nullptr;
 	}
 
 	CTail *fx = FX_AllocEffect<CTail>();
@@ -874,7 +874,7 @@ CTail *FX_AddTail( int clientID, vec3_t org, vec3_t vel, vec3_t accel,
 		// reads. A tail that is not following anything drew at the world origin.
 		if ( flags & FX_RELATIVE && clientID >= 0 )
 		{
-			fx->SetOrigin1( NULL );
+			fx->SetOrigin1( nullptr );
 			fx->SetOrgOffset( org );
 		}
 		else
@@ -977,7 +977,7 @@ CCylinder *FX_AddCylinder( int clientID, vec3_t start, vec3_t normal,
 {
 	if ( theFxHelper.mFrameTime <= 0 )
 	{ // disallow adding new effects when the system is paused
-		return 0;
+		return nullptr;
 	}
 
 	CCylinder *fx = FX_AllocEffect<CCylinder>();
@@ -986,7 +986,7 @@ CCylinder *FX_AddCylinder( int clientID, vec3_t start, vec3_t normal,
 	{
 		if ( flags & FX_RELATIVE && clientID >= 0 )
 		{
-			fx->SetOrigin1( NULL );
+			fx->SetOrigin1( nullptr );
 			fx->SetOrgOffset( start );	// offset from the bolt point
 			// The relative form never uses the normal: the bolt's own forward
 			// is the axis. Academy leaves its SetNormal commented out here and
@@ -1090,7 +1090,7 @@ CEmitter *FX_AddEmitter( vec3_t org, vec3_t vel, vec3_t accel,
 {
 	if ( theFxHelper.mFrameTime <= 0 )
 	{ // disallow adding effects when the system is paused
-		return 0;
+		return nullptr;
 	}
 
 	CEmitter *fx = FX_AllocEffect<CEmitter>();
@@ -1174,7 +1174,7 @@ CLight *FX_AddLight( vec3_t org, float size1, float size2, double sizeParm,
 {
 	if ( theFxHelper.mFrameTime <= 0 )
 	{ // disallow adding effects when the system is paused
-		return 0;
+		return nullptr;
 	}
 
 	CLight *fx = FX_AllocEffect<CLight>();
@@ -1235,7 +1235,7 @@ COrientedParticle *FX_AddOrientedParticle( int clientID, vec3_t org, vec3_t norm
 {
 	if ( theFxHelper.mFrameTime <= 0 )
 	{ // disallow adding effects when the system is paused
-		return 0;
+		return nullptr;
 	}
 
 	COrientedParticle *fx = FX_AllocEffect<COrientedParticle>();
@@ -1244,7 +1244,7 @@ COrientedParticle *FX_AddOrientedParticle( int clientID, vec3_t org, vec3_t norm
 	{
 		if ( flags & FX_RELATIVE && clientID >= 0 )
 		{
-			fx->SetOrigin1( NULL );
+			fx->SetOrigin1( nullptr );
 			fx->SetOrgOffset( org );	// offset from the bolt point
 			fx->SetNormalOffset( norm );
 		}
@@ -1328,7 +1328,7 @@ CPoly *FX_AddPoly( vec3_t *verts, vec2_t *st, int numVerts,
 {
 	if ( theFxHelper.mFrameTime <= 0 || !verts )
 	{ // disallow adding effects when the system is paused or the user doesn't pass in a vert array
-		return 0;
+		return nullptr;
 	}
 
 	CPoly *fx = FX_AllocEffect<CPoly>();
@@ -1403,7 +1403,7 @@ CBezier *FX_AddBezier( const vec3_t start, const vec3_t end,
 {
 	if ( theFxHelper.mFrameTime <= 0 )
 	{ // disallow adding new effects when the system is paused
-		return 0;
+		return nullptr;
 	}
 
 	CBezier *fx = FX_AllocEffect<CBezier>();
@@ -1475,7 +1475,7 @@ CFlash *FX_AddFlash( vec3_t origin, vec3_t sRGB, vec3_t eRGB, double rgbParm,
 {
 	if ( theFxHelper.mFrameTime <= 0 )
 	{ // disallow adding new effects when the system is paused
-		return 0;
+		return nullptr;
 	}
 
 	CFlash *fx = FX_AllocEffect<CFlash>();
@@ -1617,7 +1617,7 @@ void FX_AddQuad( vec3_t origin, vec3_t normal,
 							salpha, ealpha, 0.0f,
 							sRGB, eRGB, 0.0f,
 							rotation, 0.0f,
-							NULL, NULL, 0.0f, 0, 0, life,
+							nullptr, nullptr, 0.0f, 0, 0, life,
 							shader, 0 );
 }
 

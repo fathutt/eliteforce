@@ -255,7 +255,7 @@ void SteerWithAvoidance( gentity_t *self, const vec3_t targetPos, const vec3_t f
 
 	// Reset per-frame nav info.
 	frameNavInfo = navInfo_t{};
-	frameNavInfo.blocker = NULL;
+	frameNavInfo.blocker = nullptr;
 
 	// Short probe ahead for dynamic blockers (other NPCs, player, closed doors).
 	vec3_t probeEnd;
@@ -267,7 +267,7 @@ void SteerWithAvoidance( gentity_t *self, const vec3_t targetPos, const vec3_t f
 	bool blocked = ( tr.fraction < 0.85f && tr.entityNum != ignoreEntNum && tr.entityNum != self->s.number );
 	if ( blocked )
 	{
-		gentity_t *blocker = ( tr.entityNum < ENTITYNUM_WORLD ) ? &g_entities[tr.entityNum] : NULL;
+		gentity_t *blocker = ( tr.entityNum < ENTITYNUM_WORLD ) ? &g_entities[tr.entityNum] : nullptr;
 		frameNavInfo.blocker = blocker;
 		frameNavInfo.flags |= NIF_COLLISION;
 		if ( blocker )
@@ -310,7 +310,7 @@ void SteerWithAvoidance( gentity_t *self, const vec3_t targetPos, const vec3_t f
 	else
 	{
 		self->NPC->aiFlags &= ~NPCAI_BLOCKED;
-		self->NPC->blockedEntity = NULL;
+		self->NPC->blockedEntity = nullptr;
 		self->NPC->consecutiveBlockedMoves = 0;
 	}
 
@@ -378,7 +378,7 @@ void SpawnNavGoalHelper( gentity_t *ent, int defaultRadius )
 	}
 	if ( ent->targetname && ent->targetname[0] )
 	{
-		TAG_Add( ent->targetname, NULL, ent->s.origin, ent->s.angles, radius, RTF_NAVGOAL );
+		TAG_Add( ent->targetname, nullptr, ent->s.origin, ent->s.angles, radius, RTF_NAVGOAL );
 	}
 	G_FreeEntity( ent );
 }
@@ -429,7 +429,7 @@ void NAV_LoadMap( const char *mapname )
 	}
 
 	const char *path = va( "level/%s.dfnav", mapname );
-	void *buf = NULL;
+	void *buf = nullptr;
 	const int len = gi.FS_ReadFile( path, &buf );
 	if ( len <= 0 || !buf )
 	{
@@ -561,7 +561,7 @@ void NPC_SetMoveGoal( gentity_t *ent, vec3_t point, int radius, qboolean isNavGo
 	VectorCopy( ent->mins, ent->NPC->tempGoal->mins );
 	VectorCopy( ent->maxs, ent->NPC->tempGoal->maxs );
 
-	ent->NPC->tempGoal->target = NULL;
+	ent->NPC->tempGoal->target = nullptr;
 	ent->NPC->tempGoal->clipmask = ent->clipmask;
 	ent->NPC->tempGoal->svFlags &= ~SVF_NAVGOAL;
 	ent->NPC->tempGoal->waypoint = ( targetEnt && targetEnt->waypoint != WAYPOINT_NONE ) ? targetEnt->waypoint : WAYPOINT_NONE;
@@ -679,7 +679,7 @@ qboolean NAV_MoveDirSafe( gentity_t *self, usercmd_t *cmd, float distScale )
 		return qtrue;
 	}
 	vec3_t fwd, right, dir;
-	AngleVectors( self->currentAngles, fwd, right, NULL );
+	AngleVectors( self->currentAngles, fwd, right, nullptr );
 	VectorScale( fwd, (float)cmd->forwardmove, dir );
 	VectorMA( dir, (float)cmd->rightmove, right, dir );
 	dir[2] = 0.0f;

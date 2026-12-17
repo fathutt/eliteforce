@@ -238,7 +238,7 @@ static inline int Game_ClampScriptForceLevel( int entID, int forceLevel, int cur
 	}
 	return DF3_ForceFloorLevel( forceLevel,
 		currentLevel,
-		( g_forceManual != NULL ) ? g_forceManual->integer : 0,
+		( g_forceManual != nullptr ) ? g_forceManual->integer : 0,
 		( entID == 0 ) ? 1 : 0 );
 }
 

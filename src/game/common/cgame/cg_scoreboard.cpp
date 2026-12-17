@@ -50,8 +50,8 @@ void CG_MissionFailed(void)
 				// fall back to MISSIONFAILED_KYLE only when retail JO strings
 				// provide KYLE and lack PLAYER (keeps PLAYER when no string
 				// table is loaded, e.g. smokeuiloc).
-				if ( cgi_SP_GetStringTextString( DF3_SP_KEY("MISSIONFAILED_PLAYER"), NULL, 0 ) == 0
-					&& cgi_SP_GetStringTextString( DF3_SP_KEY("MISSIONFAILED_KYLE"), NULL, 0 ) > 0 )
+				if ( cgi_SP_GetStringTextString( DF3_SP_KEY("MISSIONFAILED_PLAYER"), nullptr, 0 ) == 0
+					&& cgi_SP_GetStringTextString( DF3_SP_KEY("MISSIONFAILED_KYLE"), nullptr, 0 ) > 0 )
 				{
 					text = DF3_AT_SP_KEY("MISSIONFAILED_KYLE");
 				}
@@ -110,7 +110,7 @@ void CG_MissionFailed(void)
 			case MISSIONFAILED_TURNED:
 				// Unified key MISSIONFAILED_TURNED (owner decision 02.12);
 				// fall back to MISSIONFAILED_TOOMANYALLIESDIED while retail JO strings lack it.
-				if ( cgi_SP_GetStringTextString( DF3_SP_KEY("MISSIONFAILED_TURNED"), NULL, 0 ) > 0 )
+				if ( cgi_SP_GetStringTextString( DF3_SP_KEY("MISSIONFAILED_TURNED"), nullptr, 0 ) > 0 )
 				{
 					text = DF3_AT_SP_KEY("MISSIONFAILED_TURNED");
 				}

@@ -501,7 +501,7 @@ void CG_DrawCaptionText(void)
 		}
 	}
 
-	cgi_R_SetColor( NULL );
+	cgi_R_SetColor( nullptr );
 }
 
 /*
@@ -526,7 +526,7 @@ void CG_ScrollText( const char *str, int iPixelWidth )
 
 	// first, ask the strlen of the final string...
 	//
-	i = cgi_SP_GetStringTextString( str, NULL, 0 );
+	i = cgi_SP_GetStringTextString( str, nullptr, 0 );
 
 	//ensure we found a match
 	if (!i)
@@ -693,7 +693,7 @@ void CG_DrawScrollText(void)
 		}
 	}
 
-	cgi_R_SetColor( NULL );
+	cgi_R_SetColor( nullptr );
 }
 
 
@@ -797,7 +797,7 @@ void CG_DrawCenterString( void )
 		const char *psString = start;
 		int iOutIndex = 0;
 		for ( l = 0; l < (int)sizeof(linebuffer)-1; l++ ) {
-			unsigned int uiLetter = cgi_AnyLanguage_ReadCharFromString(&psString, 0);
+			unsigned int uiLetter = cgi_AnyLanguage_ReadCharFromString(&psString, nullptr);
 			if (!uiLetter || uiLetter == '\n'){
 				break;
 			}

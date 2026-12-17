@@ -74,7 +74,7 @@ void CG_BuildSolidList( void )
 		{
 			cent = &cg_entities[ cg.snap->entities[ i ].number ];
 
-			if ( cent->gent != NULL && cent->gent->s.solid )
+			if ( cent->gent != nullptr && cent->gent->s.solid )
 			{
 				cg_solidEntities[cg_numSolidEntities] = cent;
 				cg_numSolidEntities++;
@@ -401,7 +401,7 @@ void CG_InterpolatePlayerState( qboolean grabAngles ) {
 		if ( !skip )
 		{
 			//NULL so that it doesn't execute a block of code that must be run from game
-			PM_UpdateViewAngles( out, &cmd, NULL );
+			PM_UpdateViewAngles( out, &cmd, nullptr );
 		}
 	}
 
@@ -439,7 +439,7 @@ void CG_InterpolatePlayerState( qboolean grabAngles ) {
 	}
 
 	bool onPlat=false;
-	centity_t	*pent=0;
+	centity_t	*pent=nullptr;
 	if (out->groundEntityNum>0)
 	{
 		pent=&cg_entities[out->groundEntityNum];
@@ -674,7 +674,7 @@ void CG_PredictPlayerState( void ) {
 
 	// prepare for pmove
 	//FIXME: is this bad???
-	cg_pmove.gent = NULL;
+	cg_pmove.gent = nullptr;
 	cg_pmove.ps = &cg.predicted_player_state;
 	cg_pmove.trace = CG_Trace;
 	cg_pmove.pointcontents = CG_PointContents;
@@ -764,7 +764,7 @@ void CG_PredictPlayerState( void ) {
 			cg_pmove.cmd.buttons = 0;
 			cg_pmove.cmd.upmove = 0;
 		}
-		CG_CheckModifyUCmd( &cg_pmove.cmd, NULL );
+		CG_CheckModifyUCmd( &cg_pmove.cmd, nullptr );
 		//FIXME: prediction on clients in timescale results in jerky positional translation
 		Pmove( &cg_pmove );
 

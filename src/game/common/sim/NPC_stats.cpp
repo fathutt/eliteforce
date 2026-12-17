@@ -73,7 +73,7 @@ stringID_table_t animEventTypeTable[] =
 	ENUM2STRING(AEV_SABER_SWING),	//# animID AEV_SABER_SWING framenum CHANNEL randomlow randomhi chancetoplay
 	ENUM2STRING(AEV_SABER_SPIN),	//# animID AEV_SABER_SPIN framenum CHANNEL chancetoplay
 	//must be terminated
-	{ NULL,-1 }
+	{ nullptr,-1 }
 };
 
 stringID_table_t footstepTypeTable[] =
@@ -83,7 +83,7 @@ stringID_table_t footstepTypeTable[] =
 	ENUM2STRING(FOOTSTEP_HEAVY_R),
 	ENUM2STRING(FOOTSTEP_HEAVY_L),
 	//must be terminated
-	{ NULL,-1 }
+	{ nullptr,-1 }
 };
 
 // FPTable moved to src/game/common/game/nametables.cpp at ARC-86; TeamTable and
@@ -780,7 +780,7 @@ static void ParseAnimationSndBlock(int glaIndex, unsigned short modelIndex, cons
 		ev.keyFrame = (unsigned short)keyFrame;
 		ev.glaIndex = (unsigned short)glaIndex;
 		ev.modelOnly = modelIndex;
-		ev.stringData = NULL;
+		ev.stringData = nullptr;
 		for ( int j = 0; j < AED_ARRAY_SIZE; j++ )
 			ev.eventData[j] = -1;
 
@@ -834,7 +834,7 @@ void G_ParseAnimationEvtFile(int glaIndex, const char* eventsDirectory, int file
 			eventsDirectory, fileIndex, MAX_ANIM_FILES );
 	}
 
-	const char *psAnimFileInternalName = (iRealGLAIndex == -1 ? NULL : gi.G2API_GetAnimFileInternalNameIndex( iRealGLAIndex ));
+	const char *psAnimFileInternalName = (iRealGLAIndex == -1 ? nullptr : gi.G2API_GetAnimFileInternalNameIndex( iRealGLAIndex ));
 	const size_t animNameLen = psAnimFileInternalName ? strlen( psAnimFileInternalName ) : 0;
 	bool bIsFrameSkipped = ( animNameLen > 5 && !Q_stricmp( psAnimFileInternalName + ( animNameLen - 5 ), "_skip" ) );
 
@@ -936,7 +936,7 @@ qboolean G_ParseAnimationFile(int glaIndex, const char *skeletonName, int fileIn
 {
 	char			text[80000];
 	int				len			= 0;
-	const char		*token		= 0;
+	const char		*token		= nullptr;
 	float			fps			= 0;
 	const char*		text_p		= text;
 	int				animNum		= 0;
@@ -1164,8 +1164,8 @@ int		G_ParseAnimFileSet(const char *skeletonName, const char *modelName)
 			legsAnimEvents[i].eventType		= AEV_NONE;
 			torsoAnimEvents[i].keyFrame		= (unsigned short)-1;	//65535 should never be a valid frame... :)
 			legsAnimEvents[i].keyFrame		= (unsigned short)-1;	//Frame to play event on
-			torsoAnimEvents[i].stringData	= NULL;			//we allow storage of one string, temporarily (in case we have to look up an index later,
-			legsAnimEvents[i].stringData	= NULL;			//then make sure to set stringData to NULL so we only do the look-up once)
+			torsoAnimEvents[i].stringData	= nullptr;			//we allow storage of one string, temporarily (in case we have to look up an index later,
+			legsAnimEvents[i].stringData	= nullptr;			//then make sure to set stringData to NULL so we only do the look-up once)
 			torsoAnimEvents[i].modelOnly	= 0;
 			legsAnimEvents[i].modelOnly		= 0;
 			torsoAnimEvents[i].glaIndex		= 0;
@@ -1282,7 +1282,7 @@ void G_LoadAnimFileSet( gentity_t *ent, const char *pModelName )
 	char	animName[MAX_QPATH];
 	char	*GLAName;
 	const char *modelName;
-	char	*slash = NULL;
+	char	*slash = nullptr;
 	char	*strippedName;
 
 	if ( ent->playerModel == -1 )
@@ -1366,7 +1366,7 @@ void NPC_PrecacheAnimationCFG( const char *NPC_type )
 		{
 			char	animName[MAX_QPATH];
 			char	*GLAName;
-			char	*slash = NULL;
+			char	*slash = nullptr;
 			char	*strippedName;
 
 			int handle = gi.G2API_PrecacheGhoul2Model( va( "models/players/%s/model.glm", value ) );
@@ -1492,7 +1492,7 @@ void NPC_PrecacheByClassName( const char* type )
 	}
 	else if ( !Q_stricmp( "interrogator", type))
 	{
-		NPC_Interrogator_Precache(NULL);
+		NPC_Interrogator_Precache(nullptr);
 	}
 	else if ( !Q_stricmp( "probe", type))
 	{
@@ -1903,7 +1903,7 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 	char	customSkin[MAX_QPATH];
 	clientInfo_t	*ci = &NPC->client->clientInfo;
 	renderInfo_t	*ri = &NPC->client->renderInfo;
-	gNPCstats_t		*stats = NULL;
+	gNPCstats_t		*stats = nullptr;
 	qboolean	md3Model = qtrue;
 	char	surfOff[1024]={0};
 	char	surfOn[1024]={0};
@@ -1915,7 +1915,7 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 		NPCName = "Player";
 	}
 
-	if ( !NPC->s.number && NPC->client != NULL )
+	if ( !NPC->s.number && NPC->client != nullptr )
 	{//player, only want certain data
 		parsingPlayer = qtrue;
 	}
@@ -1959,7 +1959,7 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 	}
 	else
 	{
-		stats = NULL;
+		stats = nullptr;
 	}
 
 	Q_strncpyz( ci->name, NPCName, sizeof( ci->name ) );
@@ -3651,7 +3651,7 @@ Ghoul2 Insert Start
 					if (NPC->soundSet && gi.bIsFromZone(NPC->soundSet, TAG_G_ALLOC)) {
 						gi.Free(NPC->soundSet);
 					}
-					NPC->soundSet = 0; // clear the pointer
+					NPC->soundSet = nullptr; // clear the pointer
 				}
 			}
 
@@ -3682,7 +3682,7 @@ void NPC_LoadParms( void )
 
 	for ( int i = 0; i < fileCnt; i++, holdChar += nameLen + 1 )
 	{
-		char *buffer = NULL;
+		char *buffer = nullptr;
 		nameLen = (int)strlen( holdChar );
 		const char *path = va( "template/npcs/%s", holdChar );
 		const int len = gi.FS_ReadFile( path, (void **)&buffer );

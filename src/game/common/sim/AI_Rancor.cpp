@@ -320,7 +320,7 @@ void Rancor_DropVictim( gentity_t *self )
 		{
 			self->activator->client->ps.eFlags &= ~EF_HELD_BY_RANCOR;
 		}
-		self->activator->activator = NULL;
+		self->activator->activator = nullptr;
 		if ( self->activator->health <= 0 )
 		{
 			if ( self->activator->s.number )
@@ -359,13 +359,13 @@ void Rancor_DropVictim( gentity_t *self )
 		}
 		if ( self->enemy == self->activator )
 		{
-			self->enemy = NULL;
+			self->enemy = nullptr;
 		}
 		if ( self->activator->s.number == 0 )
 		{//don't attack the player again for a bit
 			TIMER_Set( self, "attackDebounce", DF3_MsToUs( Q_irand( 2000, 4000+((2-g_spskill->integer)*2000) ) ) );
 		}
-		self->activator = NULL;
+		self->activator = nullptr;
 	}
 	self->count = 0;//drop him
 }
@@ -432,7 +432,7 @@ void Rancor_Swing( int boltIndex, qboolean tryGrab )
 			continue;
 		}
 
-		if ( radiusEnts[i]->client == NULL )
+		if ( radiusEnts[i]->client == nullptr )
 		{//must be a client
 			continue;
 		}
@@ -531,7 +531,7 @@ void Rancor_Swing( int boltIndex, qboolean tryGrab )
 				VectorCopy( NPC->client->ps.viewangles, angs );
 				angs[YAW] += Q_flrand( 25, 50 );
 				angs[PITCH] = Q_flrand( -25, -15 );
-				AngleVectors( angs, pushDir, NULL, NULL );
+				AngleVectors( angs, pushDir, nullptr, nullptr );
 				if ( radiusEnts[i]->client->NPC_class != CLASS_RANCOR
 					&& radiusEnts[i]->client->NPC_class != CLASS_ATST
 					&& !(radiusEnts[i]->flags&FL_NO_KNOCKBACK) )
@@ -609,7 +609,7 @@ void Rancor_Smash( void )
 			continue;
 		}
 
-		if ( radiusEnts[i]->client == NULL )
+		if ( radiusEnts[i]->client == nullptr )
 		{//must be a client
 			if ( G_EntIsBreakable( radiusEnts[i]->s.number, NPC ) )
 			{//damage breakables within range, but not as much
@@ -696,7 +696,7 @@ void Rancor_Bite( void )
 			continue;
 		}
 
-		if ( radiusEnts[i]->client == NULL )
+		if ( radiusEnts[i]->client == nullptr )
 		{//must be a client
 			continue;
 		}
@@ -806,7 +806,7 @@ void Rancor_Attack( float distance, qboolean doCharge, qboolean aimAtBlockedEnti
 			else if ( (NPC->spawnflags&SPF_RANCOR_MUTANT) )
 			{//breath attack
 				int breathAnim = BOTH_ATTACK4;
-				gentity_t *checkEnt = NULL;
+				gentity_t *checkEnt = nullptr;
 				vec3_t	center;
 				if ( NPC->enemy && NPC->enemy->inuse )
 				{
@@ -855,7 +855,7 @@ void Rancor_Attack( float distance, qboolean doCharge, qboolean aimAtBlockedEnti
 				NPC_SetAnim( NPC, SETANIM_BOTH, BOTH_MELEE2, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD );
 				TIMER_Set( NPC, "attack_dmg", DF3_MsToUs( 1250 ) );
 				vec3_t	fwd, yawAng ={0, NPC->client->ps.viewangles[YAW], 0};
-				AngleVectors( yawAng, fwd, NULL, NULL );
+				AngleVectors( yawAng, fwd, nullptr, nullptr );
 				VectorScale( fwd, distance*1.5f, NPC->client->ps.velocity );
 				NPC->client->ps.velocity[2] = 150;
 				NPC->client->ps.groundEntityNum = ENTITYNUM_NONE;
@@ -877,7 +877,7 @@ void Rancor_Attack( float distance, qboolean doCharge, qboolean aimAtBlockedEnti
 			|| distance >= NPC->maxs[0]+(MIN_DISTANCE*NPC->s.modelScale[0])-64.0f )
 		{//try to grab
 			int grabAnim = BOTH_ATTACK2;
-			gentity_t *checkEnt = NULL;
+			gentity_t *checkEnt = nullptr;
 			vec3_t	center;
 			if ( (!aimAtBlockedEntity||!NPCInfo->blockedEntity) && NPC->enemy && NPC->enemy->inuse )
 			{
@@ -1328,7 +1328,7 @@ qboolean Rancor_AttackBBrush( void )
 		gi.trace( &trace, NPC->currentOrigin, NPC->mins, NPC->maxs, end, NPC->s.number, NPC->clipmask, (EG2_Collision)0, 0 );
 		if ( trace.allsolid || trace.startsolid )
 		{//wtf?
-			NPCInfo->blockedEntity = NULL;
+			NPCInfo->blockedEntity = nullptr;
 			return qfalse;
 		}
 	}
@@ -1369,7 +1369,7 @@ qboolean Rancor_AttackBBrush( void )
 		}
 		else
 		{
-			NPCInfo->blockedEntity = NULL;
+			NPCInfo->blockedEntity = nullptr;
 			return qfalse;
 		}
 	}
@@ -1380,14 +1380,14 @@ void Rancor_FireBreathAttack( void )
 {
 	int		damage	= Q_irand( 10, 15 );
 	trace_t		tr;
-	gentity_t	*traceEnt = NULL;
+	gentity_t	*traceEnt = nullptr;
 	mdxaBone_t	boltMatrix;
 	vec3_t		start, end, dir, traceMins = {-4, -4, -4}, traceMaxs = {4, 4, 4};
 	vec3_t		rancAngles = {0,NPC->client->ps.viewangles[YAW],0};
 
 	gi.G2API_GetBoltMatrix( NPC->ghoul2, NPC->playerModel, NPC->gutBolt,
 			&boltMatrix, rancAngles, NPC->currentOrigin, (cg.time?cg.time:level.time),
-			NULL, NPC->s.modelScale );
+			nullptr, NPC->s.modelScale );
 
 	gi.G2API_GiveMeVectorFromMatrix( boltMatrix, ORIGIN, start );
 	gi.G2API_GiveMeVectorFromMatrix( boltMatrix, NEGATIVE_Z, dir );
@@ -1461,7 +1461,7 @@ void NPC_BSRancor_Default( void )
 		{
 			TIMER_Remove(NPC, "blockedEntityTimeOut");
 			TIMER_Set(NPC, "blockedEntityIgnore", DF3_MsToUs( 25000 ));
-			NPCInfo->blockedEntity = NULL;
+			NPCInfo->blockedEntity = nullptr;
 		}
 	}
 	else
@@ -1553,7 +1553,7 @@ void NPC_BSRancor_Default( void )
 			{//something in our way
 				if ( !NPCInfo->blockedEntity->inuse )
 				{//was destroyed
-					NPCInfo->blockedEntity = NULL;
+					NPCInfo->blockedEntity = nullptr;
 				}
 				else
 				{
@@ -1577,7 +1577,7 @@ void NPC_BSRancor_Default( void )
 							G_SetEnemy( NPC, NPCInfo->blockedEntity );
 							//look again in 2-5 secs
 							TIMER_Set( NPC, "lookForNewEnemy", DF3_MsToUs( Q_irand( 2000, 5000 ) ) );
-							NPCInfo->blockedEntity = NULL;
+							NPCInfo->blockedEntity = nullptr;
 						}
 					}
 				}
@@ -1601,7 +1601,7 @@ void NPC_BSRancor_Default( void )
 					}
 					else
 					{
-						NPC->enemy = NULL;
+						NPC->enemy = nullptr;
 						Rancor_Patrol();
 						NPC_UpdateAngles( qtrue, qtrue );
 						return;
@@ -1611,7 +1611,7 @@ void NPC_BSRancor_Default( void )
 			if ( TIMER_Done( NPC, "lookForNewEnemy" ) )
 			{
 				gentity_t *sav_enemy = NPC->enemy;//FIXME: what about NPC->lastEnemy?
-				NPC->enemy = NULL;
+				NPC->enemy = nullptr;
 				gentity_t *newEnemy = NPC_CheckEnemy( (qboolean)(NPCInfo->confusionTime < level.time), qfalse, qfalse );
 				NPC->enemy = sav_enemy;
 				if ( newEnemy && newEnemy != sav_enemy )

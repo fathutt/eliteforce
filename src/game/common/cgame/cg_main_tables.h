@@ -16,7 +16,7 @@ This file is part of DF3 (GPLv2-only).
 
 #include "sim/game_defs.h"
 
-extern int G_ParseAnimFileSet( const char *skeletonName, const char *modelName = 0 );
+extern int G_ParseAnimFileSet( const char *skeletonName, const char *modelName = nullptr );
 
 static inline int CG_ParseAnimFileSet( const char *legsModelName )
 {

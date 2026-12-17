@@ -49,7 +49,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #define	FOFS(x) offsetof(gentity_t, x)
 
-typedef struct centity_s centity_t;
+using centity_t = struct centity_s;
 
 typedef enum //# taskID_e
 {
@@ -984,7 +984,7 @@ public:
 #define MAX_INHAND_WEAPONS	2
 
 
-typedef struct centity_s centity_t;
+using centity_t = struct centity_s;
 // !!!!!!!!!!! LOADSAVE-affecting struct !!!!!!!!!!!!!
 struct gentity_s {
 	entityState_t	s;				// communicated by server to clients

@@ -138,7 +138,7 @@ void	Svcmd_EntityList_f (void) {
 		}
 		const char *ename = ( check->targetname && check->targetname[0] )
 			? check->targetname
-			: ( check->NPC && check->NPC_type && check->NPC_type[0] ? check->NPC_type : NULL );
+			: ( check->NPC && check->NPC_type && check->NPC_type[0] ? check->NPC_type : nullptr );
 		if ( ename ) {
 			gi.Printf(" name=%s org=(%.1f %.1f %.1f) ang=(%.1f %.1f %.1f) hp=%d mdl=%d ef=0x%x",
 				ename,
@@ -596,8 +596,8 @@ static void Svcmd_RunScript_f(void)
 		const char *cmd3 = gi.argv(2);
 		if ( cmd3 && cmd3[0] )
 		{
-			gentity_t *found = NULL;
-			if ( (found = G_Find(NULL, FOFS(targetname), cmd2 ) ) != NULL )
+			gentity_t *found = nullptr;
+			if ( (found = G_Find(nullptr, FOFS(targetname), cmd2 ) ) != nullptr )
 			{
 				Df3Game()->RunScript( found, cmd3 );
 			}
@@ -753,7 +753,7 @@ qboolean G_ReleaseEntity( gentity_t *grabber )
 		if ( heldClient && heldClient->client )
 		{
 			heldClient->client->ps.heldByClient = ENTITYNUM_NONE;
-			heldClient->owner = NULL;
+			heldClient->owner = nullptr;
 		}
 		return qtrue;
 	}
@@ -780,7 +780,7 @@ qboolean	ConsoleCommand( void ) {
 			gi.Printf( "Usage: dev_runscript <script_name> [targetname]\n" );
 			return qtrue;
 		}
-		const char *targetName = ( gi.argc() >= 3 ) ? gi.argv( 2 ) : NULL;
+		const char *targetName = ( gi.argc() >= 3 ) ? gi.argv( 2 ) : nullptr;
 		df3::script::DevRunScript( scriptName, targetName );
 		return qtrue;
 	}

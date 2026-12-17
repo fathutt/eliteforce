@@ -56,7 +56,7 @@ static int g_saber_color_seen = 0;
 
 void G_InitGameCvars( void )
 {
-	const df3GameDesc_t *desc = gi.GameDesc ? gi.GameDesc() : NULL;
+	const df3GameDesc_t *desc = gi.GameDesc ? gi.GameDesc() : nullptr;
 	const char *defaultSex = ( desc && desc->loaded && desc->defaultSex[0] ) ? desc->defaultSex : "f";
 
 	g_sex = gi.cvar( "sex", defaultSex, CVAR_USERINFO | CVAR_ARCHIVE | CVAR_SAVEGAME | CVAR_NORESTART,
@@ -75,7 +75,7 @@ void G_InitGameCvars( void )
 	}
 	else
 	{
-		g_forceManual = NULL;
+		g_forceManual = nullptr;
 		g_dismemberStoryTypes = gi.cvar( "g_dismemberStoryTypes", "rosh chewie alora galak", CVAR_ARCHIVE,
 			"which kinds of dismemberment the story's named cast may suffer, as a bit mask" );
 
@@ -104,7 +104,7 @@ void G_InitGameCvars( void )
 		g_saberDarkSideSaberColor = gi.cvar( "g_saberDarkSideSaberColor", "0", CVAR_ARCHIVE,
 			"1 turns every blade red once the light side objective has been failed" );
 
-		gi.cvar( "tier_storyinfo", "0", CVAR_ROM | CVAR_SAVEGAME | CVAR_NORESTART, NULL );
+		gi.cvar( "tier_storyinfo", "0", CVAR_ROM | CVAR_SAVEGAME | CVAR_NORESTART, nullptr );
 		gi.cvar( "tiers_complete", "", CVAR_ROM | CVAR_SAVEGAME | CVAR_NORESTART,
 			"which tiers of the mission select the player has finished; the gamecode writes it" );
 	}
@@ -159,7 +159,7 @@ void G_ShutdownGameSpecific( void )
 
 void G_SetGameExports( game_export_t *ge )
 {
-	ge->ConnectNavs = NULL;
+	ge->ConnectNavs = nullptr;
 }
 
 void G_RunFrameGamePre( void )

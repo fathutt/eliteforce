@@ -195,12 +195,12 @@ void G_ReadSessionData( gclient_t *client ) {
 	var = strtok( s, " " );
 	// Bounded by the array, not by the string (FND-21, AUD-06): the cvar is
 	// text anybody can set, and more numbers than NUM_FORCE_POWERS wrote past the end.
-	while( var != NULL && i < NUM_FORCE_POWERS )
+	while( var != nullptr && i < NUM_FORCE_POWERS )
 	{
       /* While there are tokens in "s" */
 	  client->sess.missionStats.forceUsed[i++] = atoi(var);
       /* Get next token: */
-      var = strtok( NULL, " " );
+      var = strtok( nullptr, " " );
 	}
 	assert (i==NUM_FORCE_POWERS);
 
@@ -211,12 +211,12 @@ void G_ReadSessionData( gclient_t *client ) {
 	var = strtok( s, " " );
 	// Bounded by the array, not by the string (FND-21, AUD-06): the cvar is
 	// text anybody can set, and more numbers than WP_NUM_WEAPONS wrote past the end.
-	while( var != NULL && i < WP_NUM_WEAPONS )
+	while( var != nullptr && i < WP_NUM_WEAPONS )
 	{
       /* While there are tokens in "s" */
 	  client->sess.missionStats.weaponUsed[i++] = atoi(var);
       /* Get next token: */
-      var = strtok( NULL, " " );
+      var = strtok( nullptr, " " );
 	}
 	assert (i==WP_NUM_WEAPONS);
 }
@@ -258,7 +258,7 @@ G_WriteSessionData
 void G_WriteSessionData( void ) {
 	int		i;
 
-	gi.cvar_set( "session", 0) ;
+	gi.cvar_set( "session", nullptr) ;
 
 	for ( i = 0 ; i < level.maxclients ; i++ ) {
 		if ( level.clients[i].pers.connected == CON_CONNECTED ) {

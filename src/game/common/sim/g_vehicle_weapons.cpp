@@ -74,7 +74,7 @@ void WP_RocketLock( gentity_t *ent, float lockDist )
 
 	AngleVectors( ent->client->ps.viewangles, forwardVec, right, up );
 
-	AngleVectors(ent->client->ps.viewangles, ang, NULL, NULL);
+	AngleVectors(ent->client->ps.viewangles, ang, nullptr, nullptr);
 
 	VectorCopy( ent->client->ps.origin, muzzlePoint );
 	VectorCopy(WP_MuzzlePoint[WP_ROCKET_LAUNCHER], muzzleOffPoint);
@@ -87,7 +87,7 @@ void WP_RocketLock( gentity_t *ent, float lockDist )
 	ang[1] = muzzlePoint[1] + ang[1]*lockDist;
 	ang[2] = muzzlePoint[2] + ang[2]*lockDist;
 
-	gi.trace(&tr, muzzlePoint, NULL, NULL, ang, ent->client->ps.clientNum, MASK_PLAYERSOLID, (EG2_Collision)0, 0);
+	gi.trace(&tr, muzzlePoint, nullptr, nullptr, ang, ent->client->ps.clientNum, MASK_PLAYERSOLID, (EG2_Collision)0, 0);
 
 	if (tr.fraction != 1 && tr.entityNum < ENTITYNUM_NONE && tr.entityNum != ent->client->ps.clientNum)
 	{
@@ -529,7 +529,7 @@ void FireVehicleWeapon( gentity_t *ent, qboolean alt_fire )
 							{
 								VectorCopy(pVeh->m_vOrientation, ang);
 							}
-							AngleVectors( ang, fixedDir, NULL, NULL );
+							AngleVectors( ang, fixedDir, nullptr, nullptr );
 							//VectorMA( ent->currentOrigin, 32768, dir, end );
 							VectorMA( ent->currentOrigin, 8192, dir, end );
 							gi.trace( &trace, ent->currentOrigin, vec3_origin, vec3_origin, end, ent->s.number, MASK_SHOT, (EG2_Collision)0, 0 );

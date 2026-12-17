@@ -203,8 +203,8 @@ void CG_GetDatapadState( datapadState_t *out )
 			// this weapon be used", and anything other than nought is yes.
 			CG_WeaponCheck( i ) ? qtrue : qfalse,
 			weaponData[i].weaponIcon,
-			( i - 1 < 13 ) ? va( "%s%s", DF3_SP_PREFIX, CG_WeaponDesc( i - 1 ) ) : NULL,
-			NULL );
+			( i - 1 < 13 ) ? va( "%s%s", DF3_SP_PREFIX, CG_WeaponDesc( i - 1 ) ) : nullptr,
+			nullptr );
 	}
 
 	// The Force powers, in the order the datapad groups them - light side, core,
@@ -252,7 +252,7 @@ void CG_GetDatapadState( datapadState_t *out )
 		CG_DatapadEntry( &out->inventory[out->inventoryCount++], i,
 			cg.snap->ps.inventory[i], -1, qtrue,
 			CG_InventoryIcon( i ),
-			( i < 15 ) ? va( "%s%s", DF3_SP_PREFIX, inventoryDesc[i] ) : NULL,
-			NULL );
+			( i < 15 ) ? va( "%s%s", DF3_SP_PREFIX, inventoryDesc[i] ) : nullptr,
+			nullptr );
 	}
 }

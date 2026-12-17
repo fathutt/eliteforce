@@ -226,7 +226,7 @@ extern void WP_SaberFreeStrings( saberInfo_t &saber );
 extern qboolean G_EnoughPowerForSpecialMove( int forcePower, int cost, qboolean kataMove = qfalse );
 extern void G_DrainPowerForSpecialMove( gentity_t *self, forcePowers_t fp, int cost, qboolean kataMove = qfalse );
 extern int G_CostForSpecialMove( int cost, qboolean kataMove = qfalse );
-extern gentity_t *G_DropSaberItem( const char *saberType, saber_colors_t saberColor, vec3_t saberPos, vec3_t saberVel, vec3_t saberAngles, gentity_t *copySaber = NULL );
+extern gentity_t *G_DropSaberItem( const char *saberType, saber_colors_t saberColor, vec3_t saberPos, vec3_t saberVel, vec3_t saberAngles, gentity_t *copySaber = nullptr );
 
 // ARC-88: Saber and Force script handlers owned by wp_saber.cpp.
 extern void WP_SetSaberActive( gentity_t *ent, qboolean active );

@@ -25,7 +25,7 @@ Foundation.
 
 static const stripFallback_t DF3_STRIP_FALLBACKS_JA[] =
 {
-	{ NULL, NULL }
+	{ nullptr, nullptr }
 };
 
 static const stripFallback_t DF3_STRIP_FALLBACKS_JO[] =
@@ -34,13 +34,13 @@ static const stripFallback_t DF3_STRIP_FALLBACKS_JO[] =
 	{ "YAVIN_SWAMP",		"YAVIN_CANYON" },
 	{ "YAVIN_TRIAL",		"YAVIN_TEMPLE" },
 	{ "VALLEY",				"ARTUS_TOPSIDE" },
-	{ NULL, NULL }
+	{ nullptr, nullptr }
 };
 
 static const stripExtra_t DF3_STRIP_EXTRAS_JA[] =
 {
 	{ "YAVIN1B",			1,	"YAVIN1" },
-	{ NULL, 0, NULL }
+	{ nullptr, 0, nullptr }
 };
 
 static const stripExtra_t DF3_STRIP_EXTRAS_JO[] =
@@ -53,7 +53,7 @@ static const stripExtra_t DF3_STRIP_EXTRAS_JO[] =
 	{ "NS_STARPAD",			1,	"ARTUS_TOPSIDE" },
 	{ "NS_STARPAD",			2,	"BESPIN_UNDERCITY" },
 	{ "BESPIN_PLATFORM",	1,	"BESPIN_UNDERCITY" },
-	{ NULL, 0, NULL }
+	{ nullptr, 0, nullptr }
 };
 
 #define DF3_STRIP_FALLBACKS	( G_IsOutcastGame() ? DF3_STRIP_FALLBACKS_JO : DF3_STRIP_FALLBACKS_JA )

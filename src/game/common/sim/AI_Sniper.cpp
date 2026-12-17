@@ -136,7 +136,7 @@ ST_HoldPosition
 static void Sniper_HoldPosition( void )
 {
 	NPC_FreeCombatPoint( NPCInfo->combatPoint, qtrue );
-	NPCInfo->goalEntity = NULL;
+	NPCInfo->goalEntity = nullptr;
 
 	/*if ( TIMER_Done( NPC, "stand" ) )
 	{//FIXME: what if can't shoot from this pos?
@@ -371,7 +371,7 @@ static void Sniper_CheckMoveState( void )
 	}
 
 	//See if we're moving towards a goal, not the enemy
-	if ( ( NPCInfo->goalEntity != NPC->enemy ) && ( NPCInfo->goalEntity != NULL ) )
+	if ( ( NPCInfo->goalEntity != NPC->enemy ) && ( NPCInfo->goalEntity != nullptr ) )
 	{
 		//Did we make it?
 		if ( Game_NavReachedGoal( NPC, NPCInfo->goalEntity, 16, FlyingCreature( NPC ) ) ||
@@ -769,7 +769,7 @@ void NPC_BSSniper_Attack( void )
 			AngleVectors( NPC->client->ps.viewangles, fwd, right, up );
 			CalcMuzzlePoint( NPC, fwd, right, up, muzzle, 0 );
 			VectorMA( muzzle, 8192, fwd, end );
-			gi.trace ( &tr, muzzle, NULL, NULL, end, NPC->s.number, MASK_SHOT, G2_RETURNONHIT, 0 );
+			gi.trace ( &tr, muzzle, nullptr, nullptr, end, NPC->s.number, MASK_SHOT, G2_RETURNONHIT, 0 );
 
 			int hit = tr.entityNum;
 			//can we shoot our target?

@@ -43,8 +43,8 @@ extern int64_t delayedShutDown;
 
 #define	TAG_GENERIC_NAME	"__WORLD__"	//If a designer chooses this name, cut a finger off as an example to the others
 
-typedef std::vector < reference_tag_t * >		refTag_v;
-typedef std::map < std::string, reference_tag_t * >	refTag_m;
+using refTag_v = std::vector<reference_tag_t *>;
+using refTag_m = std::map<std::string, reference_tag_t *>;
 
 typedef struct tagOwner_s
 {
@@ -52,7 +52,7 @@ typedef struct tagOwner_s
 	refTag_m	tagMap;
 } tagOwner_t;
 
-typedef std::map < std::string, tagOwner_t * >	refTagOwner_m;
+using refTagOwner_m = std::map<std::string, tagOwner_t *>;
 
 refTagOwner_m	refTagOwnerMap;
 
@@ -139,7 +139,7 @@ tagOwner_t	*TAG_FindOwner( const char *owner )
 	rtoi = refTagOwnerMap.find( owner );
 
 	if ( rtoi == refTagOwnerMap.end() )
-		return NULL;
+		return nullptr;
 
 	return (*rtoi).second;
 }
@@ -157,12 +157,12 @@ reference_tag_t	*TAG_Find( const char *owner, const char *name )
 	tagOwner = VALIDSTRING( owner ) ? TAG_FindOwner( owner ) : TAG_FindOwner( TAG_GENERIC_NAME );
 
 	//Not found...
-	if ( tagOwner == NULL )
+	if ( tagOwner == nullptr )
 	{
 		tagOwner = TAG_FindOwner( TAG_GENERIC_NAME );
 
-		if ( tagOwner == NULL )
-			return NULL;
+		if ( tagOwner == nullptr )
+			return nullptr;
 	}
 
 	refTag_m::iterator	rti;
@@ -174,8 +174,8 @@ reference_tag_t	*TAG_Find( const char *owner, const char *name )
 		//Try the generic owner instead
 		tagOwner = TAG_FindOwner( TAG_GENERIC_NAME );
 
-		if ( tagOwner == NULL )
-			return NULL;
+		if ( tagOwner == nullptr )
+			return nullptr;
 
 		char	tempName[ MAX_REFNAME ];
 
@@ -185,7 +185,7 @@ reference_tag_t	*TAG_Find( const char *owner, const char *name )
 		rti = tagOwner->tagMap.find( tempName );
 
 		if ( rti == tagOwner->tagMap.end() )
-			return NULL;
+			return nullptr;
 	}
 
 	return (*rti).second;
@@ -214,7 +214,7 @@ reference_tag_t	*TAG_Add( const char *name, const char *owner, vec3_t origin, ve
 		gi.Printf(S_COLOR_RED"ERROR: Nameless ref_tag found at (%i %i %i)\n", (int)origin[0], (int)origin[1], (int)origin[2]);
 		delayedShutDown = level.time + DF3_MsToUs( 100 );
 		delete tag;
-		return NULL;
+		return nullptr;
 	}
 
 	//Copy the name
@@ -227,7 +227,7 @@ reference_tag_t	*TAG_Add( const char *name, const char *owner, vec3_t origin, ve
 		delayedShutDown = level.time + DF3_MsToUs( 100 );
 		gi.Printf(S_COLOR_RED"ERROR: Duplicate tag name \"%s\"\n", name );
 		delete tag;
-		return NULL;
+		return nullptr;
 	}
 
 	//Attempt to add this to the owner's list
@@ -297,7 +297,7 @@ int	TAG_GetOrigin2( const char *owner, const char *name, vec3_t origin )
 {
 	reference_tag_t	*tag = TAG_Find( owner, name );
 
-	if( tag == NULL )
+	if( tag == nullptr )
 	{
 		return qfalse;
 	}
@@ -392,7 +392,7 @@ void ref_link ( gentity_t *ent )
 	if ( ent->target )
 	{
 		//TODO: Find the target and set our angles to that direction
-		gentity_t	*target = G_Find( NULL, FOFS(targetname), ent->target );
+		gentity_t	*target = G_Find( nullptr, FOFS(targetname), ent->target );
 		vec3_t	dir;
 
 		if ( target )

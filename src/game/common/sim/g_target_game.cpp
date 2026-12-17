@@ -107,7 +107,7 @@ void G_LevelChangeInfo( gentity_t *self )
 		if (self->noise_index)
 		{
 			cgi_S_StopSounds();
-			cgi_S_StartSound( NULL, 0, CHAN_VOICE, cgs.sound_precache[ self->noise_index ] );
+			cgi_S_StartSound( nullptr, 0, CHAN_VOICE, cgs.sound_precache[ self->noise_index ] );
 		}
 	}
 

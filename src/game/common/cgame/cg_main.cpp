@@ -39,7 +39,7 @@ void CG_SetLoadout( const loadout_t *in );
 #include "core/saved_game_helper.h"
 
 //NOTENOTE: Be sure to change the mirrored code in g_shared.h
-typedef	std::map< sstring_t, unsigned char  >	namePrecache_m;
+using namePrecache_m = std::map<sstring_t, unsigned char>;
 extern namePrecache_m	*as_preCacheMap;
 extern void CG_RegisterNPCCustomSounds( clientInfo_t *ci );
 extern qboolean G_AddSexToMunroString ( char *string, qboolean qDoBoth );
@@ -107,7 +107,7 @@ The shader NAME for a Force power, or NULL where the game has no icon for one.
 const char *CG_ForcePowerIcon( int power )
 {
 	if ( power < 0 || power >= NUM_FORCE_POWERS ) {
-		return NULL;
+		return nullptr;
 	}
 
 	return force_icon_files[power];
@@ -133,7 +133,7 @@ const char *CG_InventoryIcon( int slot )
 		}
 	}
 
-	return NULL;
+	return nullptr;
 }
 
 
@@ -1606,7 +1606,7 @@ Ghoul2 Insert End
 
 	for(i = 1; i < MAX_SUB_BSP; i++)
 	{
-		const char		*bspName = 0;
+		const char		*bspName = nullptr;
 		vec3_t			mins, maxs;
 		int				j = 0;
 		int				sub = 0;
@@ -2095,7 +2095,7 @@ void CG_DrawAlert( vec3_t origin, float rating )
 	startRGB[1] = 1 - rating;
 	startRGB[2] = 0;
 
-	FX_AddSprite( drawPos, NULL, NULL, 16, 0.0f, 1.0f, 1.0f, startRGB, startRGB, 0, 0, DF3_MsToUs( 50 ), cgs.media.whiteShader );
+	FX_AddSprite( drawPos, nullptr, nullptr, 16, 0.0f, 1.0f, 1.0f, startRGB, startRGB, 0, 0, DF3_MsToUs( 50 ), cgs.media.whiteShader );
 }
 
 
@@ -2279,7 +2279,7 @@ void CG_NextInventory_f( void )
 
 		if ( CG_InventorySelectable( cg.inventorySelect ) && (inv_icons[cg.inventorySelect]))
 		{
-			cgi_S_StartSound (NULL, 0, CHAN_AUTO, cgs.media.selectSound2 );
+			cgi_S_StartSound (nullptr, 0, CHAN_AUTO, cgs.media.selectSound2 );
 			SetInventoryTime();
 			return;
 		}
@@ -2333,7 +2333,7 @@ void CG_PrevInventory_f( void )
 
 		if ( CG_InventorySelectable( cg.inventorySelect ) && (inv_icons[cg.inventorySelect]))
 		{
-			cgi_S_StartSound (NULL, 0, CHAN_AUTO, cgs.media.selectSound2 );
+			cgi_S_StartSound (nullptr, 0, CHAN_AUTO, cgs.media.selectSound2 );
 			SetInventoryTime();
 			return;
 		}
@@ -2360,7 +2360,7 @@ gitem_t *FindInventoryItemTag(int tag)
 		}
 	}
 
-	return (0);
+	return (nullptr);
 }
 
 
@@ -2460,7 +2460,7 @@ void CG_NextForcePower_f( void )
 
 		if (ForcePower_Valid(cg.forcepowerSelect))	// Does he have the force power?
 		{
-			cgi_S_StartSound (NULL, 0, CHAN_AUTO, cgs.media.selectSound2 );
+			cgi_S_StartSound (nullptr, 0, CHAN_AUTO, cgs.media.selectSound2 );
 			return;
 		}
 	}
@@ -2502,7 +2502,7 @@ void CG_PrevForcePower_f( void )
 
 		if (ForcePower_Valid(cg.forcepowerSelect))	// Does he have the force power?
 		{
-			cgi_S_StartSound (NULL, 0, CHAN_AUTO, cgs.media.selectSound2 );
+			cgi_S_StartSound (nullptr, 0, CHAN_AUTO, cgs.media.selectSound2 );
 			return;
 		}
 	}

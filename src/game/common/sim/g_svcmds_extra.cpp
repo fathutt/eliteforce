@@ -94,7 +94,7 @@ void Svcmd_SaberBlade_f( void )
 		gi.Printf( "USAGE: saberblade <sabernum> <bladenum> [0 = off, 1 = on, no arg = toggle]\n" );
 		return;
 	}
-	if ( g_entities[0].client == NULL )
+	if ( g_entities[0].client == nullptr )
 	{
 		return;
 	}
@@ -133,7 +133,7 @@ void G_GrabEntity( gentity_t *grabber, const char *target )
 	{
 		return;
 	}
-	gentity_t	*heldClient = G_Find( NULL, FOFS(targetname), (char *)target );
+	gentity_t	*heldClient = G_Find( nullptr, FOFS(targetname), (char *)target );
 	if ( heldClient && heldClient->client && heldClient != grabber )
 	{
 		grabber->client->ps.heldClient = heldClient->s.number;

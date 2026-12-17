@@ -154,7 +154,7 @@ typedef enum {
 #define	PMF_ALL_TIMES	(PMF_TIME_WATERJUMP|PMF_TIME_LAND|PMF_TIME_KNOCKBACK|PMF_TIME_NOFRICTION)
 
 #define	MAXTOUCH	32
-typedef struct gentity_s gentity_t;
+using gentity_t = struct gentity_s;
 typedef struct {
 	// state (in / out)
 	playerState_t	*ps;

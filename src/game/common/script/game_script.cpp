@@ -869,7 +869,7 @@ int CDf3GameInterface::PrecacheEntity( gentity_t *pEntity )
 {
 	for ( int i = 0; i < NUM_BSETS; i++ )
 	{
-		if ( pEntity->behaviorSet[i] == NULL )
+		if ( pEntity->behaviorSet[i] == nullptr )
 			continue;
 		if ( GetIDForString( BSTable, pEntity->behaviorSet[i] ) == -1 )
 			PrecacheScript( pEntity->behaviorSet[i] );
@@ -902,8 +902,8 @@ void CDf3GameInterface::Svcmd( void )
 		g_ICARUSDebug->integer = WL_DEBUG;
 		if ( VALIDSTRING( gi.argv( 2 ) ) )
 		{
-			gentity_t *ent = G_Find( NULL, FOFS( script_targetname ), gi.argv( 2 ) );
-			if ( ent == NULL )
+			gentity_t *ent = G_Find( nullptr, FOFS( script_targetname ), gi.argv( 2 ) );
+			if ( ent == nullptr )
 			{
 				Com_Printf( "Entity \"%s\" not found!\n", gi.argv( 2 ) );
 				return;
@@ -938,7 +938,7 @@ int CDf3GameInterface::CreateIcarus( int entID )
 
 int CDf3GameInterface::GetByName( const char *name )
 {
-	if ( name == NULL || name[0] == '\0' )
+	if ( name == nullptr || name[0] == '\0' )
 		return -1;
 	char temp[1024];
 	Q_strncpyz( temp, name, sizeof( temp ) );
@@ -1003,7 +1003,7 @@ void CDf3GameInterface::PrecacheFromSet( const char *setname, const char *filena
 		{
 			fileHandle_t file;
 			char name[MAX_OSPATH];
-			if ( strstr( filename, "/" ) == NULL && strstr( filename, "\\" ) == NULL )
+			if ( strstr( filename, "/" ) == nullptr && strstr( filename, "\\" ) == nullptr )
 				Com_sprintf( name, sizeof( name ), "video/%s", filename );
 			else
 				Com_sprintf( name, sizeof( name ), "%s", filename );

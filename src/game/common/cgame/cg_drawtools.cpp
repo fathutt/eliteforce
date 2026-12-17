@@ -58,7 +58,7 @@ void CG_DrawRect( float x, float y, float width, float height, float size, const
 	CG_DrawTopBottom(x, y, width, height, size);
 	CG_DrawSides(x, y, width, height, size);
 
-	cgi_R_SetColor( NULL );
+	cgi_R_SetColor( nullptr );
 }
 
 /*
@@ -71,7 +71,7 @@ Coordinates are 640*480 virtual values
 void CG_FillRect( float x, float y, float width, float height, const float *color ) {
 	cgi_R_SetColor( color );
 	cgi_R_DrawStretchPic( x, y, width, height, 0, 0, 0, 0, cgs.media.whiteShader);
-	cgi_R_SetColor( NULL );
+	cgi_R_SetColor( nullptr );
 }
 
 
@@ -244,7 +244,7 @@ void CG_DrawStringExt( int x, int y, const char *string, const float *setColor,
 		xx += charWidth;
 		s++;
 	}
-	cgi_R_SetColor( NULL );
+	cgi_R_SetColor( nullptr );
 }
 
 
@@ -344,13 +344,13 @@ float *CG_FadeColor( int64_t startTime, int64_t totalTime ) {
 	int64_t	t;
 
 	if ( startTime == 0 ) {
-		return NULL;
+		return nullptr;
 	}
 
 	t = cg.time - startTime;
 
 	if ( t >= totalTime ) {
-		return NULL;
+		return nullptr;
 	}
 
 	// fade out

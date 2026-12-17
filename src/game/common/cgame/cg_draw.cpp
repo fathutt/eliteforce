@@ -579,7 +579,7 @@ static void CG_DrawPickupItem( void ) {
 			//CG_DrawBigString( ICON_SIZE + 16, 398, bg_itemlist[ value ].classname, fadeColor[0] );
 			//CG_DrawProportionalString( ICON_SIZE + 16, 398,
 			//	bg_itemlist[ value ].classname, CG_SMALLFONT,fadeColor );
-			cgi_R_SetColor( NULL );
+			cgi_R_SetColor( nullptr );
 		}
 	}
 }
@@ -944,7 +944,7 @@ static void CG_DrawCrosshair( vec3_t worldPoint )
 	{
 		if ( !CG_WorldCoordToScreenCoordFloat( worldPoint, &x, &y ) )
 		{//off screen, don't draw it
-			cgi_R_SetColor( NULL );
+			cgi_R_SetColor( nullptr );
 			CG_HudSpace();
 			return;
 		}
@@ -988,7 +988,7 @@ static void CG_DrawCrosshair( vec3_t worldPoint )
 								cgs.media.forceCoronaShader );
 	}
 
-	cgi_R_SetColor( NULL );
+	cgi_R_SetColor( nullptr );
 	CG_HudSpace();
 }
 
@@ -1139,11 +1139,11 @@ static trace_t	cg_crosshairAim;
 static void CG_ScanForCrosshairEntity( qboolean scanAll )
 {
 	trace_t		trace;
-	gentity_t	*traceEnt = NULL;
+	gentity_t	*traceEnt = nullptr;
 	vec3_t		start, end;
 	int			content;
 	int			ignoreEnt = cg.snap->ps.clientNum;
-	Vehicle_t *pVeh = NULL;
+	Vehicle_t *pVeh = nullptr;
 
 	//FIXME: debounce this to about 10fps?
 
@@ -1159,7 +1159,7 @@ static void CG_ScanForCrosshairEntity( qboolean scanAll )
 		vec3_t d_f, d_rt, d_up;
 
 		// If you're riding a vehicle and not being drawn.
-		if ( ( pVeh = G_IsRidingVehicle( cg_entities[0].gent ) ) != NULL && cg_entities[0].currentState.eFlags & EF_NODRAW )
+		if ( ( pVeh = G_IsRidingVehicle( cg_entities[0].gent ) ) != nullptr && cg_entities[0].currentState.eFlags & EF_NODRAW )
 		{
 			VectorCopy( cg_entities[pVeh->m_pParentEntity->s.number].lerpOrigin, start );
 			AngleVectors( cg_entities[pVeh->m_pParentEntity->s.number].lerpAngles, d_f, d_rt, d_up );
@@ -1258,7 +1258,7 @@ static void CG_ScanForCrosshairEntity( qboolean scanAll )
 		{//100% accurate
 			vec3_t d_f, d_rt, d_up;
 			// If you're riding a vehicle and not being drawn.
-			if ( ( pVeh = G_IsRidingVehicle( cg_entities[0].gent ) ) != NULL && cg_entities[0].currentState.eFlags & EF_NODRAW )
+			if ( ( pVeh = G_IsRidingVehicle( cg_entities[0].gent ) ) != nullptr && cg_entities[0].currentState.eFlags & EF_NODRAW )
 			{
 				VectorCopy( cg_entities[pVeh->m_pParentEntity->s.number].lerpOrigin, start );
 				AngleVectors( cg_entities[pVeh->m_pParentEntity->s.number].lerpAngles, d_f, d_rt, d_up );
@@ -1380,7 +1380,7 @@ static void CG_ScanForCrosshairEntity( qboolean scanAll )
 	// and a pinned crosshair is what a player aims with; the trace is still what
 	// the shot follows, and cg_crosshairTrace 1 brings the old drawing back for
 	// anyone who wants to see the difference.
-	CG_DrawCrosshair( cg_crosshairTrace.integer ? trace.endpos : NULL );
+	CG_DrawCrosshair( cg_crosshairTrace.integer ? trace.endpos : nullptr );
 
 	g_crosshairEntNum = trace.entityNum;
 	g_crosshairEntDist = 4096*trace.fraction;
@@ -1836,7 +1836,7 @@ static void CG_UseIcon()
 	cg_usingInFrontOf = CanUseInfrontOf(cg_entities[cg.snap->ps.clientNum].gent);
 	if (cg_usingInFrontOf)
 	{
-		cgi_R_SetColor( NULL );
+		cgi_R_SetColor( nullptr );
 		CG_DrawPic( 50, 285, 64, 64, cgs.media.useableHint );
 	}
 }

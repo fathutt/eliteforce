@@ -152,7 +152,7 @@ static vehField_t *FindVehWeaponParm( const char *parmName )
 		if ( vehWeaponFields[i].name && !Q_stricmp( vehWeaponFields[i].name, parmName ) )
 			return &vehWeaponFields[i];
 	}
-	return NULL;
+	return nullptr;
 }
 
 static qboolean BG_ParseVehWeaponParm( vehWeaponInfo_t *vehWeapon, const char *parmName, const char *pValue )
@@ -550,7 +550,7 @@ stringID_table_t VehicleTable[VH_NUM_VEHICLES+1] =
 	ENUM2STRING(VH_SPEEDER),	//something you ride on that hovers, like a speeder or swoop
 	ENUM2STRING(VH_ANIMAL),		//animal you ride on top of that walks, like a tauntaun
 	ENUM2STRING(VH_FLIER),		//animal you ride on top of that flies, like a giant mynoc?
-	{ 0,	-1 }
+	{ nullptr,	-1 }
 };
 
 // Setup the shared functions (one's that all vehicles would generally use).
@@ -712,7 +712,7 @@ static vehField_t *FindVehicleParm( const char *parmName )
 		if ( vehicleFields[i].name && !Q_stricmp( vehicleFields[i].name, parmName ) )
 			return &vehicleFields[i];
 	}
-	return NULL;
+	return nullptr;
 }
 
 static qboolean BG_ParseVehicleParm( vehicleInfo_t *vehicle, const char *parmName, const char *pValue )
@@ -1001,7 +1001,7 @@ static void BG_LoadDfscriptCatalogDir( df3::tables::TemplateCatalog &catalog, co
 
 	for ( int i = 0; i < fileCnt; i++, holdChar += nameLen + 1 )
 	{
-		char *buffer = NULL;
+		char *buffer = nullptr;
 		nameLen = (int)strlen( holdChar );
 		const char *path = va( "%s/%s", dir, holdChar );
 		const int len = gi.FS_ReadFile( path, (void **)&buffer );

@@ -541,11 +541,11 @@ enum
 #endif
 
 // STL map type definitions for the Entity List and variable containers.
-typedef	std::map < std::string, int >		entitylist_t;
-typedef std::map < std::string, std::string >		varString_m;
-typedef std::map < std::string, float >		varFloat_m;
+using entitylist_t = std::map<std::string, int>;
+using varString_m = std::map<std::string, std::string>;
+using varFloat_m = std::map<std::string, float>;
 // For cases where we need to re-use a buffer without invalidating it
-typedef std::map < std::string, std::array< char, MAX_STRING_CHARS > >		varStringBuf_m;
+using varStringBuf_m = std::map<std::string, std::array<char, 1024>>;
 
 // Unified DF3 game-side interface bridging simulation and Q3_Interface
 // to the dfscript VM (ICA-09).

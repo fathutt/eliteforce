@@ -202,27 +202,27 @@ saber_styles_t TranslateSaberStyle( const char *name ) {
 void WP_SaberFreeStrings( saberInfo_t &saber ) {
 	if ( saber.name && gi.bIsFromZone( saber.name, TAG_G_ALLOC ) ) {
 		gi.Free( saber.name );
-		saber.name = NULL;
+		saber.name = nullptr;
 	}
 	if ( saber.fullName && gi.bIsFromZone( saber.fullName, TAG_G_ALLOC ) ) {
 		gi.Free( saber.fullName );
-		saber.fullName = NULL;
+		saber.fullName = nullptr;
 	}
 	if ( saber.model && gi.bIsFromZone( saber.model, TAG_G_ALLOC ) ) {
 		gi.Free( saber.model );
-		saber.model = NULL;
+		saber.model = nullptr;
 	}
 	if ( saber.skin && gi.bIsFromZone( saber.skin, TAG_G_ALLOC ) ) {
 		gi.Free( saber.skin );
-		saber.skin = NULL;
+		saber.skin = nullptr;
 	}
 	if ( saber.brokenSaber1 && gi.bIsFromZone( saber.brokenSaber1, TAG_G_ALLOC ) ) {
 		gi.Free( saber.brokenSaber1 );
-		saber.brokenSaber1 = NULL;
+		saber.brokenSaber1 = nullptr;
 	}
 	if ( saber.brokenSaber2 && gi.bIsFromZone( saber.brokenSaber2, TAG_G_ALLOC ) ) {
 		gi.Free( saber.brokenSaber2 );
-		saber.brokenSaber2 = NULL;
+		saber.brokenSaber2 = nullptr;
 	}
 }
 
@@ -448,8 +448,8 @@ qboolean WP_SaberCanTurnOffSomeBlades( saberInfo_t *saber )
 void WP_SaberSetDefaults( saberInfo_t *saber, qboolean setColors )
 {
 	//Set defaults so that, if it fails, there's at least something there
-	saber->name = NULL;
-	saber->fullName = NULL;
+	saber->name = nullptr;
+	saber->fullName = nullptr;
 	for ( int i = 0; i < MAX_BLADES; i++ )
 	{
 		if ( setColors )
@@ -460,7 +460,7 @@ void WP_SaberSetDefaults( saberInfo_t *saber, qboolean setColors )
 		saber->blade[i].lengthMax = 32;
 	}
 	saber->model = "models/weapons2/saber_reborn/saber_w.glm";
-	saber->skin = NULL;
+	saber->skin = nullptr;
 	saber->soundOn = G_SoundIndex( "sound/weapons/saber/enemy_saber_on.wav" );
 	saber->soundLoop = G_SoundIndex( "sound/weapons/saber/saberhum3.wav" );
 	saber->soundOff = G_SoundIndex( "sound/weapons/saber/enemy_saber_off.wav" );
@@ -477,8 +477,8 @@ void WP_SaberSetDefaults( saberInfo_t *saber, qboolean setColors )
 	saber->disarmBonus = 0;
 	saber->disarmBonus2 = 0;
 	saber->singleBladeStyle = SS_NONE;//makes it so that you use a different style if you only have the first blade active
-	saber->brokenSaber1 = NULL;//if saber is actually hit by another saber, it can be cut in half/broken and will be replaced with this saber in your right hand
-	saber->brokenSaber2 = NULL;//if saber is actually hit by another saber, it can be cut in half/broken and will be replaced with this saber in your left hand
+	saber->brokenSaber1 = nullptr;//if saber is actually hit by another saber, it can be cut in half/broken and will be replaced with this saber in your right hand
+	saber->brokenSaber2 = nullptr;//if saber is actually hit by another saber, it can be cut in half/broken and will be replaced with this saber in your left hand
 //===NEW========================================================================================
 	//these values are global to the saber, like all of the ones above
 	saber->saberFlags = 0;					//see all the SFL_ flags
@@ -872,7 +872,7 @@ void WP_SetSaberEntModelSkin( gentity_t *ent, gentity_t *saberent )
 	}
 
 	//set skin, too
-	if ( ent->client->ps.saber[0].skin == NULL )
+	if ( ent->client->ps.saber[0].skin == nullptr )
 	{
 		gi.G2API_SetSkin( &saberent->ghoul2[0], -1, 0 );
 	}
@@ -939,7 +939,7 @@ void WP_SaberAddG2SaberModels( gentity_t *ent, int specificSaberNum )
 		}
 		G_CreateG2AttachedWeaponModel( ent, ent->client->ps.saber[saberNum].model, handBolt, saberNum );
 
-		if ( ent->client->ps.saber[saberNum].skin != NULL )
+		if ( ent->client->ps.saber[saberNum].skin != nullptr )
 		{//if this saber has a customSkin, use it
 			// lets see if it's out there
 			int saberSkin = gi.RE_RegisterSkin( ent->client->ps.saber[saberNum].skin );
@@ -1064,7 +1064,7 @@ void WP_SaberSetColor( gentity_t *ent, int saberNum, int bladeNum, char *colorNa
 
 qboolean WP_BreakSaber( gentity_t *ent, const char *surfName, saberType_t saberType )
 {//Make sure there *is* one specified and not using dualSabers
-	if ( ent == NULL || ent->client == NULL )
+	if ( ent == nullptr || ent->client == nullptr )
 	{//invalid ent or client
 		return qfalse;
 	}
@@ -1184,7 +1184,7 @@ const char *saberColorStringForColor[SABER_PURPLE+1] =
 
 static void WP_SaberLoadOneFile( const char *vfsPath )
 {
-	char *buffer = NULL;
+	char *buffer = nullptr;
 	const int len = gi.FS_ReadFile( vfsPath, (void **)&buffer );
 	if ( len <= 0 || !buffer ) {
 		if ( buffer ) gi.FS_FreeFile( buffer );

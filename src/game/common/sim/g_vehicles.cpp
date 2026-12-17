@@ -75,7 +75,7 @@ Vehicle_t *G_IsRidingVehicle( gentity_t *pEnt )
 	{
 		return g_entities[ent->s.m_iVehicleNum].m_pVehicle;
 	}
-	return NULL;
+	return nullptr;
 }
 
 bool	G_IsRidingTurboVehicle( gentity_t *pEnt )
@@ -130,13 +130,13 @@ float	G_CanJumpToEnemyVeh(Vehicle_t *pVeh, const usercmd_t *pUcmd )
 			{
 				// If He Is Either To The Left Or Right Of Me
 				//--------------------------------------------
-				AngleVectors(rider->currentAngles, riderFwd, riderRight, 0);
+				AngleVectors(rider->currentAngles, riderFwd, riderRight, nullptr);
 				riderRightDot = DotProduct(riderRight, toEnemy);
 				if ((pUcmd->rightmove>0 && riderRightDot>0.2) || (pUcmd->rightmove<0 &&riderRightDot<-0.2))
 				{
 					// If We Are Both Going About The Same Direction
 					//-----------------------------------------------
-					AngleVectors(rider->enemy->currentAngles, enemyFwd, 0, 0);
+					AngleVectors(rider->enemy->currentAngles, enemyFwd, nullptr, nullptr);
 					if (DotProduct(enemyFwd, riderFwd)>0.2f)
 					{
 						pVeh->m_safeJumpMountTime = level.time + DF3_MsToUs( Q_irand(3000, 4000) );	// Ok, now you get a 3 sec window
@@ -209,14 +209,14 @@ void G_AttachToVehicle( gentity_t *pEnt, usercmd_t **ucmd )
 	// Get the driver tag.
 	gi.G2API_GetBoltMatrix( vehEnt->ghoul2, vehEnt->playerModel, vehEnt->crotchBolt, &boltMatrix,
 							vehEnt->m_pVehicle->m_vOrientation, vehEnt->currentOrigin,
-							(cg.time?cg.time:level.time), NULL, vehEnt->s.modelScale );
+							(cg.time?cg.time:level.time), nullptr, vehEnt->s.modelScale );
 	gi.G2API_GiveMeVectorFromMatrix( boltMatrix, ORIGIN, ent->client->ps.origin );
 	gi.linkentity( ent );
 }
 
 void G_KnockOffVehicle( gentity_t *pRider, gentity_t *self, qboolean bPull )
 {
-	Vehicle_t *pVeh = NULL;
+	Vehicle_t *pVeh = nullptr;
 	vec3_t riderAngles, fDir, rDir, dir2Me;
 	float	fDot, rDot;
 
@@ -234,7 +234,7 @@ void G_KnockOffVehicle( gentity_t *pRider, gentity_t *self, qboolean bPull )
 
 	VectorCopy( pRider->currentAngles, riderAngles );
 	riderAngles[0] = 0;
-	AngleVectors( riderAngles, fDir, rDir, NULL );
+	AngleVectors( riderAngles, fDir, rDir, nullptr );
 	VectorSubtract( self->currentOrigin, pRider->currentOrigin, dir2Me );
 	dir2Me[2] = 0;
 	VectorNormalize( dir2Me );
@@ -327,7 +327,7 @@ bool ValidateBoard( Vehicle_t *pVeh, bgEntity_t *pEnt )
 		return false;
 	}
 
-	if ( pVeh->m_pPilot != NULL )
+	if ( pVeh->m_pPilot != nullptr )
 	{//already have a driver!
 		if ( pVeh->m_pVehicleInfo->type == VH_FIGHTER )
 		{//I know, I know, this should by in the fighters's validateboard()
@@ -363,7 +363,7 @@ bool ValidateBoard( Vehicle_t *pVeh, bgEntity_t *pEnt )
 	VectorNormalize( vVehToEnt );
 
 	// Get the right vector.
-	AngleVectors( vVehAngles, NULL, vVehDir, NULL );
+	AngleVectors( vVehAngles, nullptr, vVehDir, nullptr );
 	VectorNormalize( vVehDir );
 
 	// Find the angle between the vehicle right vector and the vehicle to entity vector.
@@ -477,7 +477,7 @@ bool Board( Vehicle_t *pVeh, bgEntity_t *pEnt )
 	else
 	{
 		// If there's no pilot, try to drive this vehicle.
-		if ( pVeh->m_pPilot == NULL )
+		if ( pVeh->m_pPilot == nullptr )
 		{
 			pVeh->m_pVehicleInfo->SetPilot( pVeh, ent );
 			// TODO: Set pilot should do all this stuff....
@@ -562,29 +562,29 @@ bool VEH_TryEject( Vehicle_t *pVeh,
 	{
 		// Left.
 		case VEH_EJECT_LEFT:
-			AngleVectors( vVehAngles, NULL, vVehLeaveDir, NULL );
+			AngleVectors( vVehAngles, nullptr, vVehLeaveDir, nullptr );
 			vVehLeaveDir[0] = -vVehLeaveDir[0];
 			vVehLeaveDir[1] = -vVehLeaveDir[1];
 			vVehLeaveDir[2] = -vVehLeaveDir[2];
 			break;
 		// Right.
 		case VEH_EJECT_RIGHT:
-			AngleVectors( vVehAngles, NULL, vVehLeaveDir, NULL );
+			AngleVectors( vVehAngles, nullptr, vVehLeaveDir, nullptr );
 			break;
 		// Front.
 		case VEH_EJECT_FRONT:
-			AngleVectors( vVehAngles, vVehLeaveDir, NULL, NULL );
+			AngleVectors( vVehAngles, vVehLeaveDir, nullptr, nullptr );
 			break;
 		// Rear.
 		case VEH_EJECT_REAR:
-			AngleVectors( vVehAngles, vVehLeaveDir, NULL, NULL );
+			AngleVectors( vVehAngles, vVehLeaveDir, nullptr, nullptr );
 			vVehLeaveDir[0] = -vVehLeaveDir[0];
 			vVehLeaveDir[1] = -vVehLeaveDir[1];
 			vVehLeaveDir[2] = -vVehLeaveDir[2];
 			break;
 		// Top.
 		case VEH_EJECT_TOP:
-			AngleVectors( vVehAngles, NULL, NULL, vVehLeaveDir );
+			AngleVectors( vVehAngles, nullptr, nullptr, vVehLeaveDir );
 			break;
 		// Bottom?.
 		case VEH_EJECT_BOTTOM:
@@ -641,7 +641,7 @@ bool VEH_TryEject( Vehicle_t *pVeh,
 void G_EjectDroidUnit( Vehicle_t *pVeh, qboolean kill )
 {
 	pVeh->m_pDroidUnit->s.m_iVehicleNum = ENTITYNUM_NONE;
-	pVeh->m_pDroidUnit->owner = NULL;
+	pVeh->m_pDroidUnit->owner = nullptr;
 //	pVeh->m_pDroidUnit->s.otherEntityNum2 = ENTITYNUM_NONE;
 #ifdef QAGAME
 	{
@@ -660,7 +660,7 @@ void G_EjectDroidUnit( Vehicle_t *pVeh, qboolean kill )
 		}
 	}
 #endif
-	pVeh->m_pDroidUnit = NULL;
+	pVeh->m_pDroidUnit = nullptr;
 }
 
 // Eject the pilot from the vehicle.
@@ -741,8 +741,8 @@ bool Eject( Vehicle_t *pVeh, bgEntity_t *pEnt, qboolean forceEject )
 	if ( (gentity_t *)pVeh->m_pPilot == ent )
 	{
 
-		pVeh->m_pPilot = NULL;
-		parent->owner = NULL;
+		pVeh->m_pPilot = nullptr;
+		parent->owner = nullptr;
 
 		//keep these current angles
 		//SetClientViewAngle( parent, pVeh->m_vOrientation );
@@ -752,7 +752,7 @@ bool Eject( Vehicle_t *pVeh, bgEntity_t *pEnt, qboolean forceEject )
 	}
 	else if (ent==(gentity_t *)pVeh->m_pOldPilot)
 	{
-		pVeh->m_pOldPilot = 0;
+		pVeh->m_pOldPilot = nullptr;
 	}
 
 		if ( pVeh->m_pVehicleInfo->hideRider )
@@ -761,7 +761,7 @@ bool Eject( Vehicle_t *pVeh, bgEntity_t *pEnt, qboolean forceEject )
 		}
 
 	// If the vehicle now has no pilot...
-	if ( pVeh->m_pPilot == NULL  )
+	if ( pVeh->m_pPilot == nullptr  )
 	{
 		parent->s.loopSound = 0;
 		// Completely empty vehicle...?
@@ -770,7 +770,7 @@ bool Eject( Vehicle_t *pVeh, bgEntity_t *pEnt, qboolean forceEject )
 
 
 	// Client not in a vehicle.
-	ent->owner = NULL;
+	ent->owner = nullptr;
 	ent->s.m_iVehicleNum = 0;
 
 	// Jump out.
@@ -982,7 +982,7 @@ static void DeathUpdate( Vehicle_t *pVeh )
 				VectorCopy( parent->currentOrigin, bottom );
 				bottom[2] += parent->mins[2] - 32;
 				G_VehicleTrace( &trace, parent->currentOrigin, lMins, lMaxs, bottom, parent->s.number, CONTENTS_SOLID );
-				G_RadiusDamage( trace.endpos, player, pVeh->m_pVehicleInfo->explosionDamage, pVeh->m_pVehicleInfo->explosionRadius, NULL, MOD_EXPLOSIVE );//FIXME: extern damage and radius or base on fuel
+				G_RadiusDamage( trace.endpos, player, pVeh->m_pVehicleInfo->explosionDamage, pVeh->m_pVehicleInfo->explosionRadius, nullptr, MOD_EXPLOSIVE );//FIXME: extern damage and radius or base on fuel
 			}
 
 			parent->e_ThinkFunc = thinkF_G_FreeEntity;
@@ -1064,9 +1064,9 @@ bool Initialize( Vehicle_t *pVeh )
 	pVeh->m_fTimeModifier = 1.0f;
 	pVeh->m_iBoarding = 0;
 	pVeh->m_bWasBoarding = false;
-	pVeh->m_pOldPilot = NULL;
+	pVeh->m_pOldPilot = nullptr;
 	VectorClear(pVeh->m_vBoardingVelocity);
-	pVeh->m_pPilot = NULL;
+	pVeh->m_pPilot = nullptr;
 	memset( &pVeh->m_ucmd, 0, sizeof( usercmd_t ) );
 	pVeh->m_iDieTime = 0;
 	pVeh->m_EjectDir = VEH_EJECT_LEFT;
@@ -1202,12 +1202,12 @@ static bool Update( Vehicle_t *pVeh, const usercmd_t *pUmcd )
 		// Setup the move direction.
 		if ( pVeh->m_pVehicleInfo->type == VH_FIGHTER )
 		{
-			AngleVectors( pVeh->m_vOrientation, parent->client->ps.moveDir, NULL, NULL );
+			AngleVectors( pVeh->m_vOrientation, parent->client->ps.moveDir, nullptr, nullptr );
 		}
 		else
 		{
 			VectorSet(vVehAngles, 0, pVeh->m_vOrientation[YAW], 0);
-			AngleVectors( vVehAngles, parent->client->ps.moveDir, NULL, NULL );
+			AngleVectors( vVehAngles, parent->client->ps.moveDir, nullptr, nullptr );
 		}
 		pVeh->m_pVehicleInfo->DeathUpdate( pVeh );
 		return false;
@@ -1227,7 +1227,7 @@ static bool Update( Vehicle_t *pVeh, const usercmd_t *pUmcd )
 		if (pVeh->m_iPilotTime && pVeh->m_iPilotTime < level.time)
 		{ //die
 			//FIXME: does this give proper credit to the enemy who shot you down?
-            G_Damage(parent, player, player, NULL, parent->client->ps.origin, 99999, DAMAGE_NO_PROTECTION, MOD_SUICIDE);
+            G_Damage(parent, player, player, nullptr, parent->client->ps.origin, 99999, DAMAGE_NO_PROTECTION, MOD_SUICIDE);
 		}
 	}
 
@@ -1429,12 +1429,12 @@ static bool Update( Vehicle_t *pVeh, const usercmd_t *pUmcd )
 	// Setup the move direction.
 	if ( pVeh->m_pVehicleInfo->type == VH_FIGHTER )
 	{
-		AngleVectors( pVeh->m_vOrientation, parent->client->ps.moveDir, NULL, NULL );
+		AngleVectors( pVeh->m_vOrientation, parent->client->ps.moveDir, nullptr, nullptr );
 	}
 	else
 	{
 		VectorSet(vVehAngles, 0, pVeh->m_vOrientation[YAW], 0);
-		AngleVectors( vVehAngles, parent->client->ps.moveDir, NULL, NULL );
+		AngleVectors( vVehAngles, parent->client->ps.moveDir, nullptr, nullptr );
 	}
 
 
@@ -1644,7 +1644,7 @@ static void AttachRiders( Vehicle_t *pVeh )
 		// Get the driver tag.
 		gi.G2API_GetBoltMatrix( parent->ghoul2, parent->playerModel, parent->crotchBolt, &boltMatrix,
 								pVeh->m_vOrientation, parent->currentOrigin,
-								(cg.time?cg.time:level.time), NULL, parent->s.modelScale );
+								(cg.time?cg.time:level.time), nullptr, parent->s.modelScale );
 		gi.G2API_GiveMeVectorFromMatrix( boltMatrix, ORIGIN, pilot->client->ps.origin );
 		G_SetOrigin( pilot, pilot->client->ps.origin );
 		gi.linkentity( pilot );
@@ -1661,7 +1661,7 @@ static void AttachRiders( Vehicle_t *pVeh )
 		// Get the driver tag.
 		gi.G2API_GetBoltMatrix( parent->ghoul2, parent->playerModel, parent->crotchBolt, &boltMatrix,
 								pVeh->m_vOrientation, parent->currentOrigin,
-								(cg.time?cg.time:level.time), NULL, parent->s.modelScale );
+								(cg.time?cg.time:level.time), nullptr, parent->s.modelScale );
 		gi.G2API_GiveMeVectorFromMatrix( boltMatrix, ORIGIN, pilot->client->ps.origin );
 		G_SetOrigin( pilot, pilot->client->ps.origin );
 		gi.linkentity( pilot );
@@ -1826,9 +1826,9 @@ void SP_misc_atst_drivable( gentity_t *ent )
 	// spawner, the target would fire at once and the targetname would make it
 	// wait to be triggered before it spawned anything.
 	ent->NPC_target = ent->target;
-	ent->target = NULL;
+	ent->target = nullptr;
 	ent->NPC_targetname = ent->targetname;
-	ent->targetname = NULL;
+	ent->targetname = nullptr;
 
 	ent->classname = "NPC_Vehicle";
 	SP_NPC_Vehicle( ent );

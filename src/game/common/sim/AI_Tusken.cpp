@@ -142,7 +142,7 @@ ST_HoldPosition
 static void Tusken_HoldPosition( void )
 {
 	NPC_FreeCombatPoint( NPCInfo->combatPoint, qtrue );
-	NPCInfo->goalEntity = NULL;
+	NPCInfo->goalEntity = nullptr;
 }
 
 /*
@@ -432,7 +432,7 @@ void Tusken_StaffTrace( void )
 			gi.G2API_GetBoltMatrix( NPC->ghoul2, NPC->weaponModel[0],
 						boltIndex,
 						&boltMatrix, angles, NPC->currentOrigin, time,
-						NULL, NPC->s.modelScale );
+						nullptr, NPC->s.modelScale );
 			gi.G2API_GiveMeVectorFromMatrix( boltMatrix, ORIGIN, base );
 			gi.G2API_GiveMeVectorFromMatrix( boltMatrix, NEGATIVE_Y, dir );
 			VectorMA( base, -20, dir, base );
@@ -486,9 +486,9 @@ qboolean G_TuskenAttackAnimDamage( gentity_t *self )
 					&current,
 					&start,
 					&end,
-					NULL,
-					NULL,
-					NULL))
+					nullptr,
+					nullptr,
+					nullptr))
 		{
  			float percentComplete = (current-start)/(end-start);
 			//gi.Printf("%f\n", percentComplete);

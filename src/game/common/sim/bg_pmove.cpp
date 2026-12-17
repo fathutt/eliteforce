@@ -379,7 +379,7 @@ qboolean PM_CheckGrabWall( trace_t *trace )
 		wallDir[2] = 0;
 		VectorNormalize( wallDir );
 		VectorSet( facingAngles, 0, pm->ps->viewangles[YAW], 0 );
-		AngleVectors( facingAngles, fwdDir, rtDir, NULL );
+		AngleVectors( facingAngles, fwdDir, rtDir, nullptr );
 		float fDot = DotProduct( fwdDir, wallDir );
 		if ( fabs( fDot ) >= 0.5f )
 		{//hit a wall in front/behind
@@ -1110,7 +1110,7 @@ static qboolean PM_CheckJump( void )
 					//FIXME: make sure we don't jump further than force jump 3 allows
 					vec3_t	jFwdAngs, jFwdVec;
 					VectorSet( jFwdAngs, 0, pm->ps->viewangles[YAW], 0 );
-					AngleVectors( jFwdAngs, jFwdVec, NULL, NULL );
+					AngleVectors( jFwdAngs, jFwdVec, nullptr, nullptr );
 					float oldZVel = pm->ps->velocity[2];
 					if ( pm->ps->legsAnimTimer > DF3_MsToUs( 150 ) && oldZVel < 0 )
 					{
@@ -1170,7 +1170,7 @@ static qboolean PM_CheckJump( void )
 				//BOTH_FORCELONGLEAP_ATTACK if holding attack, too?
 				PM_SetAnim( pm, SETANIM_BOTH, BOTH_FORCELONGLEAP_START, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
 				VectorSet( jFwdAngs, 0, pm->ps->viewangles[YAW], 0 );
-				AngleVectors( jFwdAngs, jFwdVec, NULL, NULL );
+				AngleVectors( jFwdAngs, jFwdVec, nullptr, nullptr );
 				VectorScale( jFwdVec, FORCE_LONG_LEAP_SPEED, pm->ps->velocity );
 				pm->ps->velocity[2] = 320;
 				pml.groundPlane = qfalse;
@@ -1298,7 +1298,7 @@ static qboolean PM_CheckJump( void )
 							{//FIXME: really want to know how far off ground we are, probably...
 								vec3_t facingFwd, facingRight, facingAngles = {0, pm->ps->viewangles[YAW], 0};
 								int	anim = -1;
-								AngleVectors( facingAngles, facingFwd, facingRight, NULL );
+								AngleVectors( facingAngles, facingFwd, facingRight, nullptr );
 								float dotR = DotProduct( facingRight, pm->ps->velocity );
 								float dotF = DotProduct( facingFwd, pm->ps->velocity );
 								if ( fabs(dotR) > fabs(dotF) * 1.5 )
@@ -1413,7 +1413,7 @@ static qboolean PM_CheckJump( void )
 		vec3_t	forward, back;
 		trace_t	trace;
 
-		AngleVectors( pm->ps->viewangles, forward, NULL, NULL );
+		AngleVectors( pm->ps->viewangles, forward, nullptr, nullptr );
 		VectorMA( pm->ps->origin, -8, forward, back );
 		pm->trace( &trace, pm->ps->origin, pm->mins, pm->maxs, back, pm->ps->clientNum, pm->tracemask&~(CONTENTS_PLAYERCLIP|CONTENTS_MONSTERCLIP), (EG2_Collision)0, 0 );
 
@@ -1733,7 +1733,7 @@ static qboolean PM_CheckJump( void )
 				qboolean doTrace = qfalse;
 				int contents = CONTENTS_SOLID;
 
-				AngleVectors( fwdAngles, fwd, right, NULL );
+				AngleVectors( fwdAngles, fwd, right, nullptr );
 
 				//trace-check for a wall, if necc.
 				switch ( anim )
@@ -1960,7 +1960,7 @@ static qboolean PM_CheckJump( void )
 									if ( traceEnt->health > 0 )
 									{//didn't kill him
 										if ( (traceEnt->s.number==0&&!Q_irand(0,g_spskill->integer))
-											|| (traceEnt->NPC!=NULL&&Q_irand(RANK_CIVILIAN,traceEnt->NPC->rank)+Q_irand(-2,2)<RANK_ENSIGN) )
+											|| (traceEnt->NPC!=nullptr&&Q_irand(RANK_CIVILIAN,traceEnt->NPC->rank)+Q_irand(-2,2)<RANK_ENSIGN) )
 										{
 											NPC_SetAnim( traceEnt, SETANIM_BOTH, BOTH_KNOCKDOWN2, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
 											G_Throw( traceEnt, oppDir, strength );
@@ -2035,7 +2035,7 @@ static qboolean PM_CheckJump( void )
 				trace_t	trace;
 				int		anim = -1;
 
-				AngleVectors( fwdAngles, NULL, right, NULL );
+				AngleVectors( fwdAngles, nullptr, right, nullptr );
 
 				if ( legsAnim == BOTH_WALL_RUN_LEFT )
 				{
@@ -2094,7 +2094,7 @@ static qboolean PM_CheckJump( void )
 				trace_t	trace;
 				int		anim = -1;
 
-				AngleVectors( fwdAngles, fwd, NULL, NULL );
+				AngleVectors( fwdAngles, fwd, nullptr, nullptr );
 
 				int64_t animLen = PM_AnimLength( pm->gent->client->clientInfo.animFileIndex, BOTH_FORCEWALLRUNFLIP_START );
 				if ( pm->ps->legsAnimTimer < animLen - DF3_MsToUs( 250 ) )//was 400
@@ -2287,24 +2287,24 @@ static qboolean PM_CheckJump( void )
 						if ( pm->cmd.rightmove > 0 )
 						{
 							anim = BOTH_FORCEWALLREBOUND_RIGHT;
-							AngleVectors( fwdAngles, NULL, checkDir, NULL );
+							AngleVectors( fwdAngles, nullptr, checkDir, nullptr );
 						}
 						else if ( pm->cmd.rightmove < 0 )
 						{
 							anim = BOTH_FORCEWALLREBOUND_LEFT;
-							AngleVectors( fwdAngles, NULL, checkDir, NULL );
+							AngleVectors( fwdAngles, nullptr, checkDir, nullptr );
 							VectorScale( checkDir, -1, checkDir );
 						}
 					}
 					else if ( pm->cmd.forwardmove > 0 )
 					{
 						anim = BOTH_FORCEWALLREBOUND_FORWARD;
-						AngleVectors( fwdAngles, checkDir, NULL, NULL );
+						AngleVectors( fwdAngles, checkDir, nullptr, nullptr );
 					}
 					else if ( pm->cmd.forwardmove < 0 )
 					{
 						anim = BOTH_FORCEWALLREBOUND_BACK;
-						AngleVectors( fwdAngles, checkDir, NULL, NULL );
+						AngleVectors( fwdAngles, checkDir, nullptr, nullptr );
 						VectorScale( checkDir, -1, checkDir );
 					}
 					if ( anim != -1 )
@@ -2860,7 +2860,7 @@ static void PM_AirMove( void ) {
 	VectorNormalize (pml.forward);
 	VectorNormalize (pml.right);
 
-	Vehicle_t *pVeh = NULL;
+	Vehicle_t *pVeh = nullptr;
 
 	if ( pm->gent->client && pm->gent->client->NPC_class == CLASS_VEHICLE )
 	{
@@ -3476,7 +3476,7 @@ static void PM_CrashLandDamage( int damage )
 		if ( damage )
 		{
 			pm->gent->painDebounceTime = level.time + DF3_MsToUs( 200 );	// no normal pain sound
-			G_Damage( pm->gent, NULL, player, NULL, NULL, damage, dflags, MOD_FALLING );
+			G_Damage( pm->gent, nullptr, player, nullptr, nullptr, damage, dflags, MOD_FALLING );
 		}
 	}
 }
@@ -3813,7 +3813,7 @@ static qboolean PM_TryRoll( void )
 		fwdAngles = { 0, pm->ps->viewangles[YAW], 0 };
 	trace_t	trace;
 	int		anim = -1;
-	AngleVectors( fwdAngles, fwd, right, NULL );
+	AngleVectors( fwdAngles, fwd, right, nullptr );
 	//FIXME: trace ahead for clearance to roll
 	if ( pm->cmd.forwardmove )
 	{
@@ -3954,7 +3954,7 @@ static void PM_CrashLand( void )
 				int damage = floor(fabs(dot+100)/10.0f);
 				if ( damage >= 0 )
 				{
-					G_Damage( pm->gent, NULL, NULL, NULL, NULL, damage, 0, MOD_FALLING );
+					G_Damage( pm->gent, nullptr, nullptr, nullptr, nullptr, damage, 0, MOD_FALLING );
 				}
 			}
 		}
@@ -4549,7 +4549,7 @@ static void PM_SetVehicleAngles( vec3_t normal )
 
 			VectorCopy( pVeh->m_vOrientation, tempVAngles );
 			tempVAngles[ROLL] = 0;
-			AngleVectors( tempVAngles, NULL, rt, NULL );
+			AngleVectors( tempVAngles, nullptr, rt, nullptr );
 			dotp = DotProduct( velocity, rt );
 			//if (fabsf(dotp)>0.5f)
 			{
@@ -4975,7 +4975,7 @@ static void PM_GroundTraceMissed( void ) {
 
 										VectorCopy( pm->ps->viewangles, lookAngles );
 										lookAngles[PITCH] = lookAngles[ROLL] = 0;
-										AngleVectors( lookAngles, lookDir, lookRight, NULL );
+										AngleVectors( lookAngles, lookDir, lookRight, nullptr );
 
 										float dot = DotProduct( moveDir, lookDir );
 										if ( dot > 0.5 )
@@ -5389,7 +5389,7 @@ void PM_HoverTrace( void )
 	}
 	else
 	{
-		PM_SetVehicleAngles( NULL );
+		PM_SetVehicleAngles( nullptr );
 		// We're flying in the air.
 		pVeh->m_ulFlags |= VEH_FLYING;
 		//groundTrace
@@ -7084,11 +7084,11 @@ void PM_ResetAnkleAngles( void )
 	}
 	if ( pm->gent->footLBone != -1 )
 	{
-		gi.G2API_SetBoneAnglesIndex( &pm->gent->ghoul2[0], pm->gent->footLBone, vec3_origin, BONE_ANGLES_POSTMULT, POSITIVE_Z, NEGATIVE_Y, NEGATIVE_X, NULL, 0, 0 );
+		gi.G2API_SetBoneAnglesIndex( &pm->gent->ghoul2[0], pm->gent->footLBone, vec3_origin, BONE_ANGLES_POSTMULT, POSITIVE_Z, NEGATIVE_Y, NEGATIVE_X, nullptr, 0, 0 );
 	}
 	if ( pm->gent->footRBone != -1 )
 	{
-		gi.G2API_SetBoneAnglesIndex( &pm->gent->ghoul2[0], pm->gent->footRBone, vec3_origin, BONE_ANGLES_POSTMULT, POSITIVE_Z, NEGATIVE_Y, NEGATIVE_X, NULL, 0, 0 );
+		gi.G2API_SetBoneAnglesIndex( &pm->gent->ghoul2[0], pm->gent->footRBone, vec3_origin, BONE_ANGLES_POSTMULT, POSITIVE_Z, NEGATIVE_Y, NEGATIVE_X, nullptr, 0, 0 );
 	}
 }
 
@@ -7098,13 +7098,13 @@ void PM_AnglesForSlope( const float yaw, const vec3_t slope, vec3_t angles )
 	float	pitch, mod, dot;
 
 	VectorSet( angles, 0, yaw, 0 );
-	AngleVectors( angles, ovf, ovr, NULL );
+	AngleVectors( angles, ovf, ovr, nullptr );
 
 	vectoangles( slope, new_angles );
 	pitch = new_angles[PITCH] + 90;
 	new_angles[ROLL] = new_angles[PITCH] = 0;
 
-	AngleVectors( new_angles, nvf, NULL, NULL );
+	AngleVectors( new_angles, nvf, nullptr, nullptr );
 
 	mod = DotProduct( nvf, ovr );
 
@@ -7136,11 +7136,11 @@ void PM_FootSlopeTrace( float *pDiff, float *pInterval )
 
 	if ( pm->gent->footLBolt == -1 || pm->gent->footRBolt == -1 )
 	{
-		if ( pDiff != NULL )
+		if ( pDiff != nullptr )
 		{
 			*pDiff = 0;
 		}
-		if ( pInterval != NULL )
+		if ( pInterval != nullptr )
 		{
 			*pInterval = interval;
 		}
@@ -7152,11 +7152,11 @@ void PM_FootSlopeTrace( float *pDiff, float *pInterval )
 		if ( Q_isnan( pm->gent->client->renderInfo.footLPoint[i] )
 			|| Q_isnan( pm->gent->client->renderInfo.footRPoint[i] ) )
 		{
-			if ( pDiff != NULL )
+			if ( pDiff != nullptr )
 			{
 				*pDiff = 0;
 			}
-			if ( pInterval != NULL )
+			if ( pInterval != nullptr )
 			{
 				*pInterval = interval;
 			}
@@ -7242,21 +7242,21 @@ void PM_FootSlopeTrace( float *pDiff, float *pInterval )
 		{//rotate the ATST's left foot pad to match the slope
 			PM_AnglesForSlope( pm->gent->client->renderInfo.legsYaw, footLSlope, footAngles );
 			//Hmm... lerp this?
-			gi.G2API_SetBoneAnglesIndex( &pm->gent->ghoul2[0], pm->gent->footLBone, footAngles, BONE_ANGLES_POSTMULT, POSITIVE_Z, NEGATIVE_Y, NEGATIVE_X, NULL, 0, 0 );
+			gi.G2API_SetBoneAnglesIndex( &pm->gent->ghoul2[0], pm->gent->footLBone, footAngles, BONE_ANGLES_POSTMULT, POSITIVE_Z, NEGATIVE_Y, NEGATIVE_X, nullptr, 0, 0 );
 		}
 		if ( !VectorCompare( footRSlope, vec3_origin ) )
 		{//rotate the ATST's right foot pad to match the slope
 			PM_AnglesForSlope( pm->gent->client->renderInfo.legsYaw, footRSlope, footAngles );
 			//Hmm... lerp this?
-			gi.G2API_SetBoneAnglesIndex( &pm->gent->ghoul2[0], pm->gent->footRBone, footAngles, BONE_ANGLES_POSTMULT, POSITIVE_Z, NEGATIVE_Y, NEGATIVE_X, NULL, 0, 0 );
+			gi.G2API_SetBoneAnglesIndex( &pm->gent->ghoul2[0], pm->gent->footRBone, footAngles, BONE_ANGLES_POSTMULT, POSITIVE_Z, NEGATIVE_Y, NEGATIVE_X, nullptr, 0, 0 );
 		}
 	}
 
-	if ( pDiff != NULL )
+	if ( pDiff != nullptr )
 	{
 		*pDiff = diff;
 	}
-	if ( pInterval != NULL )
+	if ( pInterval != nullptr )
 	{
 		*pInterval = interval;
 	}
@@ -7763,7 +7763,7 @@ void PM_JetPackAnim( void )
 	{
 		vec3_t facingFwd, facingRight, facingAngles = {0, pm->ps->viewangles[YAW], 0};
 		int anim = BOTH_FORCEJUMP1;
-		AngleVectors( facingAngles, facingFwd, facingRight, NULL );
+		AngleVectors( facingAngles, facingFwd, facingRight, nullptr );
 		float dotR = DotProduct( facingRight, pm->ps->velocity );
 		float dotF = DotProduct( facingFwd, pm->ps->velocity );
 		if ( fabs(dotR) > fabs(dotF) * 1.5 )
@@ -7873,7 +7873,7 @@ static void PM_Footsteps( void )
 	qboolean	flipping = qfalse;
 	int			setAnimFlags = SETANIM_FLAG_NORMAL;
 
-	if( pm->gent == NULL || pm->gent->client == NULL )
+	if( pm->gent == nullptr || pm->gent->client == nullptr )
 		return;
 
 	if ( (pm->ps->eFlags&EF_HELD_BY_WAMPA) )
@@ -7917,7 +7917,7 @@ static void PM_Footsteps( void )
 		return;
 	}
 
-	if( pm->gent->NPC != NULL )
+	if( pm->gent->NPC != nullptr )
 	{
 		validNPC = qtrue;
 	}
@@ -8281,7 +8281,7 @@ static void PM_Footsteps( void )
 	//maybe call this every frame, even when moving?
 	if ( pm->gent && pm->gent->client && pm->gent->client->NPC_class == CLASS_ATST )
 	{
-		PM_FootSlopeTrace( NULL, NULL );
+		PM_FootSlopeTrace( nullptr, nullptr );
 	}
 
 	//trying to move laterally
@@ -8544,7 +8544,7 @@ static void PM_Footsteps( void )
 		}
 	}
 
-	if(pm->gent != NULL)
+	if(pm->gent != nullptr)
 	{
 		if( pm->gent->client->renderInfo.legsFpsMod > 2 )
 		{
@@ -10504,7 +10504,7 @@ qboolean PM_SaberLocked( void )
 					qboolean ret =
 #endif
 						gi.G2API_GetBoneAnimIndex( &gent->ghoul2[gent->playerModel], gent->lowerLumbarBone,
-						(cg.time?cg.time:level.time), &currentFrame, &junk, &junk, &junk, &junk2, NULL );
+						(cg.time?cg.time:level.time), &currentFrame, &junk, &junk, &junk, &junk2, nullptr );
 #ifdef _DEBUG
 					assert( ret ); // this would be pretty bad, the below code seems to assume the call succeeds. -gil
 #endif
@@ -10800,7 +10800,7 @@ saberMoveName_t G_PickAutoKick( gentity_t *self, gentity_t *enemy, qboolean stor
 	vec3_t	v_fwd, v_rt, enemyDir, fwdAngs = {0,self->client->ps.viewangles[YAW],0};
 	VectorSubtract( enemy->currentOrigin, self->currentOrigin, enemyDir );
 	VectorNormalize( enemyDir );//not necessary, I guess, but doesn't happen often
-	AngleVectors( fwdAngs, v_fwd, v_rt, NULL );
+	AngleVectors( fwdAngs, v_fwd, v_rt, nullptr );
 	float fDot = DotProduct( enemyDir, v_fwd );
 	float rDot = DotProduct( enemyDir, v_rt );
 	if ( fabs( rDot ) > 0.5f && fabs( fDot ) < 0.5f )
@@ -10891,7 +10891,7 @@ saberMoveName_t G_PickAutoMultiKick( gentity_t *self, qboolean allowSingles, qbo
 	vec3_t		center;
 	saberMoveName_t kickMove, bestKick = LS_NONE;
 	float		distToEnt, bestDistToEnt = DF3_INFINITE;
-	gentity_t	*bestEnt = NULL;
+	gentity_t	*bestEnt = nullptr;
 	int			enemiesFront = 0;
 	int			enemiesBack = 0;
 	int			enemiesRight = 0;
@@ -11002,7 +11002,7 @@ saberMoveName_t G_PickAutoMultiKick( gentity_t *self, qboolean allowSingles, qbo
 		kickMove = bestKick;
 		//get mad at him so he knows he's being targetted
 		if ( (self->s.number < MAX_CLIENTS||G_ControlledByPlayer(self))
-			&& bestEnt != NULL )
+			&& bestEnt != nullptr )
 		{//player
 			G_SetEnemy( self, bestEnt );
 		}
@@ -12784,7 +12784,7 @@ void PM_WeaponLightsaber(void)
 		if ( !addTime )
 		{
 			addTime = weaponData[pm->ps->weapon].fireTime;
-			if ( g_timescale != NULL )
+			if ( g_timescale != nullptr )
 			{
 				if ( g_timescale->value < 1.0f )
 				{
@@ -12817,7 +12817,7 @@ void PM_WeaponLightsaber(void)
 	//If the phaser has been fired, delay the next recharge time
 	if ( !PM_ControlledByPlayer() )
 	{
-		if( pm->gent && pm->gent->NPC != NULL )
+		if( pm->gent && pm->gent->NPC != nullptr )
 		{//NPCs have their own refire logic
 			//FIXME: this really should be universal...
 			return;
@@ -13950,13 +13950,13 @@ static void PM_Weapon( void )
 
 	if(!PM_ControlledByPlayer())
 	{
-		if(pm->gent && pm->gent->NPC != NULL )
+		if(pm->gent && pm->gent->NPC != nullptr )
 		{//NPCs have their own refire logic
 			return;
 		}
 	}
 
-	if ( g_timescale != NULL )
+	if ( g_timescale != nullptr )
 	{
 		if ( g_timescale->value > 0.0f && g_timescale->value < 1.0f )
 		{
@@ -14122,7 +14122,7 @@ static void PM_VehicleWeapon( void )
 		return;
 	}*/
 
-	if ( g_timescale != NULL )
+	if ( g_timescale != nullptr )
 	{
 		if ( g_timescale->value > 0.0f && g_timescale->value < 1.0f )
 		{
@@ -14325,7 +14325,7 @@ void PM_SetSpecialMoveValues (void )
 		}
 	}
 
-	if ( g_timescale != NULL )
+	if ( g_timescale != nullptr )
 	{
 		if ( g_timescale->value > 0.0f && g_timescale->value < 1.0f )
 		{
@@ -14657,7 +14657,7 @@ Can be called by either the server or the client
 */
 static void PmoveSingle( pmove_t *pmove )
 {
-	Vehicle_t *pVeh = NULL;
+	Vehicle_t *pVeh = nullptr;
 
 	pm = pmove;
 
@@ -15037,7 +15037,7 @@ static void PmoveSingle( pmove_t *pmove )
 		pVeh->m_pVehicleInfo->Animate( pVeh );
 	}
 	// If we're riding a vehicle, don't do anything!.
-	else if ( ( pVeh = PM_RidingVehicle() ) != 0 )
+	else if ( ( pVeh = PM_RidingVehicle() ) != nullptr )
 	{
 		PM_CheckInVehicleSaberAttackAnim();
 	}

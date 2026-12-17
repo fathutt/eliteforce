@@ -117,7 +117,7 @@ void Interrogator_PartsMove(void)
 			NPC->pos1[1]=Q_irand( 0, 60 );	// Pitch
 		}
 
-		gi.G2API_SetBoneAnglesIndex( &NPC->ghoul2[NPC->playerModel], NPC->genericBone1, NPC->pos1, BONE_ANGLES_POSTMULT, POSITIVE_X, NEGATIVE_Y, NEGATIVE_Z, NULL, 0, 0 );
+		gi.G2API_SetBoneAnglesIndex( &NPC->ghoul2[NPC->playerModel], NPC->genericBone1, NPC->pos1, BONE_ANGLES_POSTMULT, POSITIVE_X, NEGATIVE_Y, NEGATIVE_Z, nullptr, 0, 0 );
 		TIMER_Set( NPC, "syringeDelay", DF3_MsToUs( Q_irand( 100, 1000 ) ) );
 	}
 
@@ -146,13 +146,13 @@ void Interrogator_PartsMove(void)
 		}
 
 		NPC->pos2[0] = AngleNormalize360( NPC->pos2[0]);
-		gi.G2API_SetBoneAnglesIndex( &NPC->ghoul2[NPC->playerModel], NPC->genericBone2, NPC->pos2, BONE_ANGLES_POSTMULT, POSITIVE_X, NEGATIVE_Y, NEGATIVE_Z, NULL, 0, 0 );
+		gi.G2API_SetBoneAnglesIndex( &NPC->ghoul2[NPC->playerModel], NPC->genericBone2, NPC->pos2, BONE_ANGLES_POSTMULT, POSITIVE_X, NEGATIVE_Y, NEGATIVE_Z, nullptr, 0, 0 );
 	}
 
 	// Claw
 	NPC->pos3[1] += Q_irand( 10, 30 );
 	NPC->pos3[1] = AngleNormalize360( NPC->pos3[1]);
-	gi.G2API_SetBoneAnglesIndex( &NPC->ghoul2[NPC->playerModel], NPC->genericBone3, NPC->pos3, BONE_ANGLES_POSTMULT, POSITIVE_X, NEGATIVE_Y, NEGATIVE_Z, NULL, 0, 0 );
+	gi.G2API_SetBoneAnglesIndex( &NPC->ghoul2[NPC->playerModel], NPC->genericBone3, NPC->pos3, BONE_ANGLES_POSTMULT, POSITIVE_X, NEGATIVE_Y, NEGATIVE_Z, nullptr, 0, 0 );
 
 }
 
@@ -193,7 +193,7 @@ void Interrogator_MaintainHeight( void )
 	}
 	else
 	{
-		gentity_t *goal = NULL;
+		gentity_t *goal = nullptr;
 
 		if ( NPCInfo->goalEntity )	// Is there a goal?
 		{
@@ -272,14 +272,14 @@ void Interrogator_Strafe( void )
 	trace_t	tr;
 	float	dif;
 
-	AngleVectors( NPC->client->renderInfo.eyeAngles, NULL, right, NULL );
+	AngleVectors( NPC->client->renderInfo.eyeAngles, nullptr, right, nullptr );
 
 	// Pick a random strafe direction, then check to see if doing a strafe would be
 	//	reasonable valid
 	dir = Q_irand( 0, 1 ) ? -1 : 1;
 	VectorMA( NPC->currentOrigin, HUNTER_STRAFE_DIS * dir, right, end );
 
-	gi.trace( &tr, NPC->currentOrigin, NULL, NULL, end, NPC->s.number, MASK_SOLID, G2_NOCOLLIDE, 0 );
+	gi.trace( &tr, NPC->currentOrigin, nullptr, nullptr, end, NPC->s.number, MASK_SOLID, G2_NOCOLLIDE, 0 );
 
 	// Close enough
 	if ( tr.fraction > 0.9f )
@@ -366,7 +366,7 @@ void Interrogator_Hunt( qboolean visible, qboolean advance )
 			return;
 
 		ucmd.forwardmove = 0;
-		AngleVectors( NPCInfo->lastPathAngles, forward, NULL, NULL );
+		AngleVectors( NPCInfo->lastPathAngles, forward, nullptr, nullptr );
 	}
 	else
 	{
@@ -393,7 +393,7 @@ void Interrogator_Melee( qboolean visible, qboolean advance )
 		if ( NPC->currentOrigin[2] >= NPC->enemy->currentOrigin[2]+NPC->enemy->mins[2] && NPC->currentOrigin[2]+NPC->mins[2]+8 < NPC->enemy->currentOrigin[2]+NPC->enemy->maxs[2] )
 		{
 			TIMER_Set( NPC, "attackDelay", DF3_MsToUs( Q_irand( 500, 3000 ) ) );
-			G_Damage( NPC->enemy, NPC, NPC, 0, 0, 2, DAMAGE_NO_KNOCKBACK, MOD_MELEE );
+			G_Damage( NPC->enemy, NPC, NPC, nullptr, nullptr, 2, DAMAGE_NO_KNOCKBACK, MOD_MELEE );
 
 			NPC->enemy->client->poisonDamage = 18;
 			NPC->enemy->client->poisonTime = level.time + DF3_MsToUs( 1000 );

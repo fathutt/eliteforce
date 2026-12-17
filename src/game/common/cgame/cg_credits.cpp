@@ -137,8 +137,8 @@ struct CreditLine_t
 	bool					bDotted;
 };
 
-typedef std::list <CreditLine_t>		CreditLines_t;
-typedef std::list <CreditCard_t>		CreditCards_t;
+using CreditLines_t = std::list<CreditLine_t>;
+using CreditCards_t = std::list<CreditCard_t>;
 
 struct CreditData_t
 {
@@ -234,7 +234,7 @@ static const char *GetSubString(std::string &strResult)
 	static char sTemp[MAX_LINE_BYTES];
 
 	if (!strlen(strResult.c_str()))
-		return NULL;
+		return nullptr;
 
 	Q_strncpyz(sTemp,strResult.c_str(),sizeof(sTemp));
 
@@ -271,7 +271,7 @@ static bool SortBySurname(const StringAndSize_t &str1, const StringAndSize_t &st
 void CG_Credits_Init( const char *psStripReference, vec4_t *pv4Color)
 {
 	// One track, both games, no branch - the owner's decision of 14 September.
-	cgi_S_StartBackgroundTrack( "music/endcredits.mp3", NULL, qfalse );
+	cgi_S_StartBackgroundTrack( "music/endcredits.mp3", nullptr, qfalse );
 
 	// could make these into parameters later, but for now...
 	//
@@ -282,7 +282,7 @@ void CG_Credits_Init( const char *psStripReference, vec4_t *pv4Color)
 
 	// first, ask the strlen of the final string...
 	//
-	int iStrLen = cgi_SP_GetStringTextString( psStripReference, NULL, 0 );
+	int iStrLen = cgi_SP_GetStringTextString( psStripReference, nullptr, 0 );
 	if (!iStrLen)
 	{
 #ifndef FINAL_BUILD
@@ -457,7 +457,7 @@ void CG_Credits_Init( const char *psStripReference, vec4_t *pv4Color)
 
 					std::string strResult(sLine);
 					const char *p;
-					while ((p=GetSubString(strResult)) != NULL)
+					while ((p=GetSubString(strResult)) != nullptr)
 					{
 						if (CreditLine.strText.IsEmpty())
 						{
@@ -500,7 +500,7 @@ void CG_Credits_Init( const char *psStripReference, vec4_t *pv4Color)
 
 					std::string strResult(sLine);
 					const char *p;
-					while ((p=GetSubString(strResult)) != NULL)
+					while ((p=GetSubString(strResult)) != nullptr)
 					{
 						if (CreditCard.strTitle.IsEmpty())
 						{

@@ -24,10 +24,10 @@ misclassifies valid 64-bit heap pointers whose low 32 bits are 0 (e.g.
 */
 static inline void DF3_SaveBoolPtrEncode( void *pv )
 {
-	void *ptr = NULL;
+	void *ptr = nullptr;
 	intptr_t flag;
 	memcpy( &ptr, pv, sizeof( ptr ) );
-	flag = ( ptr != NULL ) ? (intptr_t)1 : (intptr_t)0;
+	flag = ( ptr != nullptr ) ? (intptr_t)1 : (intptr_t)0;
 	memcpy( pv, &flag, sizeof( flag ) );
 }
 

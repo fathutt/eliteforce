@@ -607,7 +607,7 @@ void G_FindTeams( void ) {
 				// make sure that targets only point at the master
 				if ( e2->targetname ) {
 					e->targetname = G_NewString(e2->targetname);
-					e2->targetname = NULL;
+					e2->targetname = nullptr;
 				}
 			}
 		}
@@ -620,7 +620,7 @@ void G_FindTeams( void ) {
 static qboolean s_gameIsOutcast = qfalse;
 
 static void G_SyncGameMode( void ) {
-	const df3GameDesc_t *desc = gi.GameDesc ? gi.GameDesc() : NULL;
+	const df3GameDesc_t *desc = gi.GameDesc ? gi.GameDesc() : nullptr;
 	s_gameIsOutcast = ( desc && desc->loaded && desc->id == 1 ) ? qtrue : qfalse;
 }
 
@@ -639,19 +639,19 @@ void G_InitCvars( void ) {
 	// don't override the cheat state set by the system
 	g_cheats = gi.cvar ("devMode", "", 0,
 		"1 lets cheat cvars and cheat commands work at all" );
-	g_developer = gi.cvar ("developer", "", 0, NULL );
+	g_developer = gi.cvar ("developer", "", 0, nullptr );
 	g_debugDropTick = gi.cvar( "g_debugDropTick", "0", CVAR_TEMP,
 		"developer only: trigger ERR_DROP mid-G_RunFrame on next tick (auto-resets to 0)" );
 
 	// noset vars
-	gi.cvar( "gamename", JK_VERSION , CVAR_SERVERINFO | CVAR_ROM, NULL );
-	gi.cvar( "gamedate", SOURCE_DATE , CVAR_ROM, NULL );
-	g_skippingcin = gi.cvar ("skippingCinematic", "0", CVAR_ROM, NULL );
+	gi.cvar( "gamename", JK_VERSION , CVAR_SERVERINFO | CVAR_ROM, nullptr );
+	gi.cvar( "gamedate", SOURCE_DATE , CVAR_ROM, nullptr );
+	g_skippingcin = gi.cvar ("skippingCinematic", "0", CVAR_ROM, nullptr );
 	// Registered by the client too, under this one name, because it is one
 	// number: how long a key has to be held to end a cutscene. Whether the
 	// cutscene is a video the client is playing or a camera the game is
 	// driving is an implementation detail the player does not have.
-	cl_cinematicSkipHold = gi.cvar ("cl_cinematicSkipHold", "800", CVAR_ARCHIVE, NULL );
+	cl_cinematicSkipHold = gi.cvar ("cl_cinematicSkipHold", "800", CVAR_ARCHIVE, nullptr );
 
 	// latched vars
 
@@ -664,7 +664,7 @@ void G_InitCvars( void ) {
 		"difficulty: 0 easy, 1 medium, 2 hard - it drives NPC aim, reaction and force use" );
 	g_knockback = gi.cvar( "g_knockback", "1000", CVAR_CHEAT , 
 		"how hard damage throws whatever it hits" );
-	g_dismemberment = gi.cvar ( "g_dismemberment", "3", CVAR_ARCHIVE , NULL );//0 = none, 1 = arms and hands, 2 = legs, 3 = waist and head
+	g_dismemberment = gi.cvar ( "g_dismemberment", "3", CVAR_ARCHIVE , nullptr );//0 = none, 1 = arms and hands, 2 = legs, 3 = waist and head
 	// for now I'm making default 10 seconds
 	g_corpseRemovalTime = gi.cvar ( "g_corpseRemovalTime", "10", CVAR_ARCHIVE ,
 		"seconds a body lies there before it is taken away; 0 or less keeps it" );//number of seconds bodies stick around for, at least... 0 = never go away
@@ -732,7 +732,7 @@ void G_InitCvars( void ) {
 	// Errors are not debugging output; the quieter levels still are.
 	g_ICARUSDebug = gi.cvar( "g_ICARUSDebug", "1", CVAR_CHEAT , 
 		"how much the script interpreter prints: 0 errors only, up to 4 every statement" );
-	g_timescale = gi.cvar( "timescale", "1", 0 , NULL );
+	g_timescale = gi.cvar( "timescale", "1", 0 , nullptr );
 	g_fastVoiceClock = gi.cvar( "g_fastVoiceClock", "0", 0,
 		"in devMode, keep deterministic voice timing active even under timescale > 1" );
 	g_npcdebug = gi.cvar( "g_npcdebug", "0", 0 ,
@@ -884,17 +884,17 @@ void Game_ResetLevelState( void )
 	killPlayerTimer = 0;
 	stop_icarus = qfalse;
 	eventClearTime = 0;
-	player = NULL;
+	player = nullptr;
 
 	memset( groupSpeechDebounceTime, 0, TEAM_NUM_TEAMS * sizeof( int64_t ) );
-	NPC = NULL;
-	NPCInfo = NULL;
-	client = NULL;
+	NPC = nullptr;
+	NPCInfo = nullptr;
+	client = nullptr;
 	memset( &ucmd, 0, sizeof( ucmd ) );
 	enemyVisibility = VIS_NOT;
-	_saved_NPC = NULL;
-	_saved_NPCInfo = NULL;
-	_saved_client = NULL;
+	_saved_NPC = nullptr;
+	_saved_NPCInfo = nullptr;
+	_saved_client = nullptr;
 	memset( &_saved_ucmd, 0, sizeof( _saved_ucmd ) );
 
 	g_crosshairEntDist = DF3_INFINITE;
@@ -914,10 +914,10 @@ void Game_ResetLevelState( void )
 
 	waterForceJump = qfalse;
 	Flying = 0;
-	pm = NULL;
+	pm = nullptr;
 	c_pmove = 0;
 	LastMatrixJumpTime = 0;
-	g_lastClientDamaged = NULL;
+	g_lastClientDamaged = nullptr;
 
 	AI_ResetAnimalState();
 	AI_ResetBobaState();
@@ -958,7 +958,7 @@ void InitGame(  const char *mapname, const char *spawntarget, int checkSum, cons
 	level.time = levelTime;
 	level.globalTime = globalTime;
 	Q_strncpyz( level.mapname, mapname, sizeof(level.mapname) );
-	if ( spawntarget != NULL && spawntarget[0] )
+	if ( spawntarget != nullptr && spawntarget[0] )
 	{
 		Q_strncpyz( level.spawntarget, spawntarget, sizeof(level.spawntarget) );
 	}
@@ -1196,7 +1196,7 @@ static void G_CheckTasksCompleted (gentity_t *ent)
 
 static void G_CheckSpecialPersistentEvents( gentity_t *ent )
 {//special-case alerts that would be a pain in the ass to have the ent's think funcs generate
-	if ( ent == NULL )
+	if ( ent == nullptr )
 	{
 		return;
 	}
@@ -1260,7 +1260,7 @@ void G_RunThink (gentity_t *ent)
 runicarus:
 	if ( ent->inuse )	// GEntity_ThinkFunc( ent ) can have freed up this ent if it was a type flier_child (stasis1 crash)
 	{
-		if ( ent->NPC == NULL )
+		if ( ent->NPC == nullptr )
 		{
 			if ( ent->m_iIcarusID != df3::script::kInvalidVmId && !stop_icarus )
 			{
@@ -1294,7 +1294,7 @@ static void G_Animate ( gentity_t *self )
 
 				// I guess query ghoul2 to find out what the current frame is and see if we are done.
 				gi.G2API_GetBoneAnimIndex( &self->ghoul2[self->playerModel], self->rootBone,
-									(cg.time?cg.time:level.time), &frame, &junk, &junk, &junk, &junk2, NULL );
+									(cg.time?cg.time:level.time), &frame, &junk, &junk, &junk, &junk2, nullptr );
 
 				// It NEVER seems to get to what you'd think the last frame would be, so I'm doing this to try and catch when the animation has stopped
 				if ( frame + 1 >= self->endFrame )
@@ -1555,7 +1555,7 @@ static const char *g_effectorStringTable[] =
 	"rfemurX",
 	"lfemurX",
 //	"ceyebrow",
-	NULL //always terminate
+	nullptr //always terminate
 };
 
 extern qboolean G_StandardHumanoid( gentity_t *self );
@@ -1604,7 +1604,7 @@ static int G_RagAnimForPositioning(gentity_t *ent)
 	assert(ent->crotchBolt > -1);
 
 	gi.G2API_GetBoltMatrix(ent->ghoul2, ent->playerModel, ent->crotchBolt, &matrix, G2Angles, ent->client->ps.origin,
-		(cg.time?cg.time:level.time), NULL, ent->s.modelScale);
+		(cg.time?cg.time:level.time), nullptr, ent->s.modelScale);
 	gi.G2API_GiveMeVectorFromMatrix(matrix, NEGATIVE_Z, dir);
 
 	if (dir[2] > 0.1f)
@@ -1746,14 +1746,14 @@ qboolean G_RagDoll(gentity_t *ent, vec3_t forcedAngles)
 			boltChecks[4] = gi.G2API_AddBolt(&ent->ghoul2[ent->playerModel], "ltalus");
 
 			//Do the head first, because the hands reference it anyway.
-			gi.G2API_GetBoltMatrix(ent->ghoul2, ent->playerModel, boltChecks[2], &boltMatrix, tAng, ent->client->ps.origin, (cg.time?cg.time:level.time), NULL, ent->s.modelScale);
+			gi.G2API_GetBoltMatrix(ent->ghoul2, ent->playerModel, boltChecks[2], &boltMatrix, tAng, ent->client->ps.origin, (cg.time?cg.time:level.time), nullptr, ent->s.modelScale);
 			gi.G2API_GiveMeVectorFromMatrix(boltMatrix, ORIGIN, boltPoints[2]);
 
 			while (i < 5)
 			{
 				if (i < 2)
 				{ //when doing hands, trace to the head instead of origin
-					gi.G2API_GetBoltMatrix(ent->ghoul2, ent->playerModel, boltChecks[i], &boltMatrix, tAng, ent->client->ps.origin, (cg.time?cg.time:level.time), NULL, ent->s.modelScale);
+					gi.G2API_GetBoltMatrix(ent->ghoul2, ent->playerModel, boltChecks[i], &boltMatrix, tAng, ent->client->ps.origin, (cg.time?cg.time:level.time), nullptr, ent->s.modelScale);
 					gi.G2API_GiveMeVectorFromMatrix(boltMatrix, ORIGIN, boltPoints[i]);
 					VectorCopy(boltPoints[i], trStart);
 					VectorCopy(boltPoints[2], trEnd);
@@ -1762,7 +1762,7 @@ qboolean G_RagDoll(gentity_t *ent, vec3_t forcedAngles)
 				{
 					if (i > 2)
 					{ //2 is the head, which already has the bolt point.
-						gi.G2API_GetBoltMatrix(ent->ghoul2, ent->playerModel, boltChecks[i], &boltMatrix, tAng, ent->client->ps.origin, (cg.time?cg.time:level.time), NULL, ent->s.modelScale);
+						gi.G2API_GetBoltMatrix(ent->ghoul2, ent->playerModel, boltChecks[i], &boltMatrix, tAng, ent->client->ps.origin, (cg.time?cg.time:level.time), nullptr, ent->s.modelScale);
 						gi.G2API_GiveMeVectorFromMatrix(boltMatrix, ORIGIN, boltPoints[i]);
 					}
 					VectorCopy(boltPoints[i], trStart);
@@ -1770,7 +1770,7 @@ qboolean G_RagDoll(gentity_t *ent, vec3_t forcedAngles)
 				}
 
 				//Now that we have all that sorted out, trace between the two points we desire.
-				gi.trace(&tr, trStart, NULL, NULL, trEnd, ent->s.number, MASK_SOLID, (EG2_Collision)0, 0);
+				gi.trace(&tr, trStart, nullptr, nullptr, trEnd, ent->s.number, MASK_SOLID, (EG2_Collision)0, 0);
 
 				if (tr.fraction != 1.0 || tr.startsolid || tr.allsolid)
 				{ //Hit something or start in solid, so flag it and break.
@@ -1822,7 +1822,7 @@ qboolean G_RagDoll(gentity_t *ent, vec3_t forcedAngles)
 			int flags;
 			float animSpeed;
 
-			if (gi.G2API_GetBoneAnim(&ent->ghoul2[0], "model_root", (cg.time?cg.time:level.time), &currentFrame, &startFrame, &endFrame, &flags, &animSpeed, NULL))
+			if (gi.G2API_GetBoneAnim(&ent->ghoul2[0], "model_root", (cg.time?cg.time:level.time), &currentFrame, &startFrame, &endFrame, &flags, &animSpeed, nullptr))
 			{ //lock the anim on the current frame.
 				int64_t blendTime = DF3_MsToUs( 500 );
 
@@ -1833,10 +1833,10 @@ qboolean G_RagDoll(gentity_t *ent, vec3_t forcedAngles)
 		}
 #endif
 
-		gi.G2API_SetBoneAngles( &ent->ghoul2[ent->playerModel], "upper_lumbar", vec3_origin, BONE_ANGLES_POSTMULT, POSITIVE_X, NEGATIVE_Y, NEGATIVE_Z, NULL, DF3_MsToUs( 100 ), (cg.time?cg.time:level.time) );
-		gi.G2API_SetBoneAngles( &ent->ghoul2[ent->playerModel], "lower_lumbar", vec3_origin, BONE_ANGLES_POSTMULT, POSITIVE_X, NEGATIVE_Y, NEGATIVE_Z, NULL, DF3_MsToUs( 100 ), (cg.time?cg.time:level.time) );
-		gi.G2API_SetBoneAngles( &ent->ghoul2[ent->playerModel], "thoracic", vec3_origin, BONE_ANGLES_POSTMULT, POSITIVE_X, NEGATIVE_Y, NEGATIVE_Z, NULL, DF3_MsToUs( 100 ), (cg.time?cg.time:level.time) );
-		gi.G2API_SetBoneAngles( &ent->ghoul2[ent->playerModel], "cervical", vec3_origin, BONE_ANGLES_POSTMULT, POSITIVE_X, NEGATIVE_Y, NEGATIVE_Z, NULL, DF3_MsToUs( 100 ), (cg.time?cg.time:level.time) );
+		gi.G2API_SetBoneAngles( &ent->ghoul2[ent->playerModel], "upper_lumbar", vec3_origin, BONE_ANGLES_POSTMULT, POSITIVE_X, NEGATIVE_Y, NEGATIVE_Z, nullptr, DF3_MsToUs( 100 ), (cg.time?cg.time:level.time) );
+		gi.G2API_SetBoneAngles( &ent->ghoul2[ent->playerModel], "lower_lumbar", vec3_origin, BONE_ANGLES_POSTMULT, POSITIVE_X, NEGATIVE_Y, NEGATIVE_Z, nullptr, DF3_MsToUs( 100 ), (cg.time?cg.time:level.time) );
+		gi.G2API_SetBoneAngles( &ent->ghoul2[ent->playerModel], "thoracic", vec3_origin, BONE_ANGLES_POSTMULT, POSITIVE_X, NEGATIVE_Y, NEGATIVE_Z, nullptr, DF3_MsToUs( 100 ), (cg.time?cg.time:level.time) );
+		gi.G2API_SetBoneAngles( &ent->ghoul2[ent->playerModel], "cervical", vec3_origin, BONE_ANGLES_POSTMULT, POSITIVE_X, NEGATIVE_Y, NEGATIVE_Z, nullptr, DF3_MsToUs( 100 ), (cg.time?cg.time:level.time) );
 
 		VectorCopy(G2Angles, tParms.angles);
 		VectorCopy(usedOrg, tParms.position);
@@ -1989,11 +1989,11 @@ qboolean G_RagDoll(gentity_t *ent, vec3_t forcedAngles)
 			vec3_t dVel;
 
 			//got the hand pos of him, now we want to make our hand go to it
-			gi.G2API_RagEffectorGoal(ent->ghoul2, "rhand", NULL);
-			gi.G2API_RagEffectorGoal(ent->ghoul2, "rradius", NULL);
-			gi.G2API_RagEffectorGoal(ent->ghoul2, "rradiusX", NULL);
-			gi.G2API_RagEffectorGoal(ent->ghoul2, "rhumerusX", NULL);
-			gi.G2API_RagEffectorGoal(ent->ghoul2, "rhumerus", NULL);
+			gi.G2API_RagEffectorGoal(ent->ghoul2, "rhand", nullptr);
+			gi.G2API_RagEffectorGoal(ent->ghoul2, "rradius", nullptr);
+			gi.G2API_RagEffectorGoal(ent->ghoul2, "rradiusX", nullptr);
+			gi.G2API_RagEffectorGoal(ent->ghoul2, "rhumerusX", nullptr);
+			gi.G2API_RagEffectorGoal(ent->ghoul2, "rhumerus", nullptr);
 
 			VectorSet(dVel, 0.0f, 0.0f, -64.0f);
 			gi.G2API_RagEffectorKick(ent->ghoul2, "rhand", dVel);

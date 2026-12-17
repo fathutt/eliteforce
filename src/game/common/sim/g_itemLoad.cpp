@@ -202,15 +202,15 @@ void IT_SetDefaults( int slot )
 	bg_itemlist[slot].maxs[1] = 16;
 	bg_itemlist[slot].maxs[2] = 16;
 	bg_itemlist[slot].pickup_sound = PICKUPSOUND;
-	bg_itemlist[slot].precaches = NULL;
-	bg_itemlist[slot].sounds = NULL;
+	bg_itemlist[slot].precaches = nullptr;
+	bg_itemlist[slot].sounds = nullptr;
 }
 
 } // namespace
 
 void IT_LoadItemParms( void )
 {
-	char *buffer = NULL;
+	char *buffer = nullptr;
 	const int len = gi.FS_ReadFile( "items.dfscript", (void **)&buffer );
 	if ( len <= 0 || !buffer ) {
 		Com_Error( ERR_FATAL,

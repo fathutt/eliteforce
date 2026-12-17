@@ -59,5 +59,5 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // Both games already answer -1 on that path - Outcast writes it into its
 // out-parameter, Academy returns it - so no caller gains a new case.
 
-int G_ParseAnimFileSet( const char *skeletonName, const char *modelName = 0 );
+int G_ParseAnimFileSet( const char *skeletonName, const char *modelName = nullptr );
 int G_AnimFileSetIndex( const char *skeletonName, const char *modelName );

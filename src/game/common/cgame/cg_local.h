@@ -190,7 +190,7 @@ struct centity_s
 	gentity_t		*gent;
 };
 
-typedef centity_s centity_t;
+using centity_t = centity_s;
 
 
 //======================================================================
@@ -792,7 +792,7 @@ void CG_DrawCenterString( void );
 // cg_player.c
 //
 void CG_AddGhoul2Mark(int type, float size, vec3_t hitloc, vec3_t hitdirection,
-				int entnum, vec3_t entposition, float entangle, CGhoul2Info_v &ghoul2, vec3_t modelScale, int64_t lifeTime = 0, int firstModel = 0, vec3_t uaxis = 0);
+				int entnum, vec3_t entposition, float entangle, CGhoul2Info_v &ghoul2, vec3_t modelScale, int64_t lifeTime = 0, int firstModel = 0, vec3_t uaxis = nullptr);
 void CG_Player( centity_t *cent );
 void CG_ResetPlayerEntity( centity_t *cent );
 void CG_AddRefEntityWithPowerups( refEntity_t *ent, int powerups, centity_t *cent );
@@ -953,7 +953,7 @@ int		cgi_Milliseconds( void );
 
 // console variable interaction
 void	cgi_Cvar_Register( vmCvar_t *vmCvar, const char *varName, const char *defaultValue, int flags,
-					const char *varDesc = NULL );
+					const char *varDesc = nullptr );
 void	cgi_Cvar_Update( vmCvar_t *vmCvar );
 void	cgi_Cvar_Set( const char *var_name, const char *value );
 
@@ -1047,8 +1047,8 @@ qboolean	cgi_Language_UsesSpaces(void);
 // them. They are not two spellings of one call: this one advances the caller's
 // pointer and traps to CG_ANYLANGUAGE_READFROMSTRING2, the other hands back an
 // advance count and traps to CG_ANYLANGUAGE_READFROMSTRING.
-unsigned int 	cgi_AnyLanguage_ReadCharFromString( const char *psText, int *iAdvanceCount, qboolean *pbIsTrailingPunctuation = NULL );
-unsigned int 	cgi_AnyLanguage_ReadCharFromString( const char **ppText, qboolean *pbIsTrailingPunctuation = NULL );
+unsigned int 	cgi_AnyLanguage_ReadCharFromString( const char *psText, int *iAdvanceCount, qboolean *pbIsTrailingPunctuation = nullptr );
+unsigned int 	cgi_AnyLanguage_ReadCharFromString( const char **ppText, qboolean *pbIsTrailingPunctuation = nullptr );
 
 // a scene is built up by calls to R_ClearScene and the various R_Add functions.
 // Nothing is drawn until R_RenderScene is called.
@@ -1240,7 +1240,7 @@ void	trap_Com_SetOrgAngles(vec3_t org,vec3_t angles);
 void	trap_R_GetLightStyle(int style, color4ub_t color);
 void	trap_R_SetLightStyle(int style, int color);
 
-int		trap_CIN_PlayCinematic( const char *arg0, int xpos, int ypos, int width, int height, int bits, const char *psAudioFile = NULL);
+int		trap_CIN_PlayCinematic( const char *arg0, int xpos, int ypos, int width, int height, int bits, const char *psAudioFile = nullptr);
 e_status trap_CIN_StopCinematic(int handle);
 e_status trap_CIN_RunCinematic (int handle);
 void	trap_CIN_DrawCinematic (int handle);

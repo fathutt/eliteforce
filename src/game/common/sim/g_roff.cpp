@@ -587,7 +587,7 @@ static qboolean G_InitRoffFromDfoClip( const char *keyName, dfo_anim::Clip &&cli
 int G_LoadRoff( const char *fileName )
 {
 	char	key[MAX_QPATH];
-	byte	*data = NULL;
+	byte	*data = nullptr;
 	int		len = -1, i, roff_id = 0;
 
 	if ( !fileName || !fileName[0] )
@@ -636,7 +636,7 @@ int G_LoadRoff( const char *fileName )
 		if ( data )
 		{
 			gi.FS_FreeFile( data );
-			data = NULL;
+			data = nullptr;
 		}
 	}
 

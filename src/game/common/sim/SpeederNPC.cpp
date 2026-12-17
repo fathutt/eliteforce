@@ -72,7 +72,7 @@ bool	VEH_StartStrafeRam(Vehicle_t *pVeh, bool Right)
 			// Compute Pos3
 			//--------------
 			vec3_t	right;
-			AngleVectors(pVeh->m_vOrientation, 0, right, 0);
+			AngleVectors(pVeh->m_vOrientation, nullptr, right, nullptr);
  			VectorMA(pVeh->m_pParentEntity->client->ps.velocity, (Right)?( speed):(-speed), right, pVeh->m_pParentEntity->pos3);
 
 			pVeh->m_ulFlags				|= VEH_STRAFERAM;
@@ -123,13 +123,13 @@ bool Update( Vehicle_t *pVeh, const usercmd_t *pUcmd )
 	{
 		vec3_t vVehAngles;
 		VectorSet(vVehAngles, 0, pVeh->m_vOrientation[YAW], 0 );
-		AngleVectors( vVehAngles, parent->client->ps.moveDir, NULL, NULL );
+		AngleVectors( vVehAngles, parent->client->ps.moveDir, nullptr, nullptr );
 	}
 	else
 	{
 		vec3_t vVehAngles;
 		VectorSet(vVehAngles, pVeh->m_vOrientation[PITCH], pVeh->m_vOrientation[YAW], 0 );
-		AngleVectors( vVehAngles, parent->client->ps.moveDir, NULL, NULL );
+		AngleVectors( vVehAngles, parent->client->ps.moveDir, nullptr, nullptr );
 	}
 
 	// Check For A Strafe Ram
@@ -669,7 +669,7 @@ void AnimateRiders( Vehicle_t *pVeh )
 		{
 			float		bodyCurrent	  = 0.0f;
 			int			bodyEnd		  = 0;
-			if (!!gi.G2API_GetBoneAnimIndex(&pVeh->m_pPilot->ghoul2[pVeh->m_pPilot->playerModel], pVeh->m_pPilot->rootBone, level.time, &bodyCurrent, NULL, &bodyEnd, NULL, NULL, NULL))
+			if (!!gi.G2API_GetBoneAnimIndex(&pVeh->m_pPilot->ghoul2[pVeh->m_pPilot->playerModel], pVeh->m_pPilot->rootBone, level.time, &bodyCurrent, nullptr, &bodyEnd, nullptr, nullptr, nullptr))
 			{
 				if (bodyCurrent<=((float)(bodyEnd)-1.5f))
 				{
@@ -717,7 +717,7 @@ void AnimateRiders( Vehicle_t *pVeh )
 					VectorSubtract(pVeh->m_pPilot->currentOrigin, pVeh->m_pPilot->enemy->currentOrigin, toEnemy);
 					/*toEnemyDistance = */VectorNormalize(toEnemy);
 
-					AngleVectors(pVeh->m_pParentEntity->currentAngles, 0, actorRight, 0);
+					AngleVectors(pVeh->m_pParentEntity->currentAngles, nullptr, actorRight, nullptr);
 					actorRightDot = DotProduct(toEnemy, actorRight);
 
 	 				if (fabsf(actorRightDot)>0.5f || pilotPS->weapon==WP_SABER)

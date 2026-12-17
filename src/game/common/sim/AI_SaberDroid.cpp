@@ -312,7 +312,7 @@ void NPC_BSSaberDroid_Attack( void )
 	//If we don't have an enemy, just idle
 	if ( NPC_CheckEnemyExt() == qfalse )//!NPC->enemy )//
 	{
-		NPC->enemy = NULL;
+		NPC->enemy = nullptr;
 		NPC_BSSaberDroid_Patrol();//FIXME: or patrol?
 		return;
 	}

@@ -275,14 +275,14 @@ void Cmd_Give_f( gentity_t *ent )
 void Cmd_Fx( gentity_t *ent )
 {
 	vec3_t		dir;
-	gentity_t	*fx_ent = NULL;
+	gentity_t	*fx_ent = nullptr;
 
 	if ( Q_stricmp( gi.argv(1), "play" ) == 0 )
 	{
 		if ( gi.argc() == 3 )
 		{
 			// I guess, only allow one active at a time
-			while (( fx_ent = G_Find( fx_ent, FOFS(classname), "cmd_fx")) != NULL )
+			while (( fx_ent = G_Find( fx_ent, FOFS(classname), "cmd_fx")) != nullptr )
 			{
 				G_FreeEntity( fx_ent );
 			}
@@ -292,7 +292,7 @@ void Cmd_Fx( gentity_t *ent )
 			fx_ent->fxFile = gi.argv( 2 );
 
 			// Move out in front of the person spawning the effect
-			AngleVectors( ent->currentAngles, dir, NULL, NULL );
+			AngleVectors( ent->currentAngles, dir, nullptr, nullptr );
 			VectorMA( ent->currentOrigin, 32, dir, fx_ent->s.origin );
 
 extern void SP_fx_runner( gentity_t *ent );
@@ -306,7 +306,7 @@ extern void SP_fx_runner( gentity_t *ent );
 	}
 	else if ( Q_stricmp( gi.argv(1), "stop" ) == 0 )
 	{
-		while (( fx_ent = G_Find( fx_ent, FOFS(classname), "cmd_fx")) != NULL )
+		while (( fx_ent = G_Find( fx_ent, FOFS(classname), "cmd_fx")) != nullptr )
 		{
 			G_FreeEntity( fx_ent );
 		}
@@ -315,7 +315,7 @@ extern void SP_fx_runner( gentity_t *ent );
 	}
 	else if ( Q_stricmp( gi.argv(1), "delay" ) == 0 )
 	{
-		while (( fx_ent = G_Find( fx_ent, FOFS(classname), "cmd_fx")) != NULL )
+		while (( fx_ent = G_Find( fx_ent, FOFS(classname), "cmd_fx")) != nullptr )
 		{
 			if ( gi.argc() == 3 )
 			{
@@ -331,7 +331,7 @@ extern void SP_fx_runner( gentity_t *ent );
 	}
 	else if ( Q_stricmp( gi.argv(1), "random" ) == 0 )
 	{
-		while (( fx_ent = G_Find( fx_ent, FOFS(classname), "cmd_fx")) != NULL )
+		while (( fx_ent = G_Find( fx_ent, FOFS(classname), "cmd_fx")) != nullptr )
 		{
 			if ( gi.argc() == 3 )
 			{
@@ -347,7 +347,7 @@ extern void SP_fx_runner( gentity_t *ent );
 	}
 	else if ( Q_stricmp( gi.argv(1), "origin" ) == 0 )
 	{
-		while (( fx_ent = G_Find( fx_ent, FOFS(classname), "cmd_fx")) != NULL )
+		while (( fx_ent = G_Find( fx_ent, FOFS(classname), "cmd_fx")) != nullptr )
 		{
 			if ( gi.argc() == 5 )
 			{
@@ -368,7 +368,7 @@ extern void SP_fx_runner( gentity_t *ent );
 	}
 	else if ( Q_stricmp( gi.argv(1), "dir" ) == 0 )
 	{
-		while (( fx_ent = G_Find( fx_ent, FOFS(classname), "cmd_fx")) != NULL )
+		while (( fx_ent = G_Find( fx_ent, FOFS(classname), "cmd_fx")) != nullptr )
 		{
 			if ( gi.argc() == 5 )
 			{
@@ -582,7 +582,7 @@ void Cmd_HurtMe_f( gentity_t *ent )
 		damage = 10;
 	}
 
-	G_Damage( ent, ent, ent, NULL, NULL, damage, 0, MOD_UNKNOWN );
+	G_Damage( ent, ent, ent, nullptr, nullptr, damage, 0, MOD_UNKNOWN );
 
 	// What the armour did with it, from the other side of the call. A cheat
 	// that reports only what it asked for cannot say whether anything absorbed
@@ -710,7 +710,7 @@ void UserSpawn( gentity_t *ent, const char *name )
 
 	//Spawn the entity and place it there
 	VectorSet( angles, 0, ent->s.apos.trBase[YAW], 0 );
-	AngleVectors( angles, vf, NULL, NULL );
+	AngleVectors( angles, vf, nullptr, nullptr );
 	VectorMA( ent->s.pos.trBase, 96, vf, origin );	//FIXME: Find the radius size of the object, and push out 32 + radius
 
 	origin[2] += 8;
@@ -967,7 +967,7 @@ void Cmd_UseSeeker_f( gentity_t *ent )
 		{
 			vec3_t	fwd, right, spot;
 
-			AngleVectors( ent->client->ps.viewangles, fwd, right, NULL );
+			AngleVectors( ent->client->ps.viewangles, fwd, right, nullptr );
 
 			VectorCopy( ent->currentOrigin, spot ); // does nothing really, just initialize the goods...
 

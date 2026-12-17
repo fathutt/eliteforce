@@ -1417,7 +1417,7 @@ stringID_table_t animTableOutcast [MAX_ANIMATIONS+1] =
 	ENUM2STRING(FACE_DEAD),				//#
 
 	//must be terminated
-	{NULL,-1}
+	{nullptr,-1}
 };
 
 stringID_table_t animTableAcademy [MAX_ANIMATIONS+1] =
@@ -3202,5 +3202,5 @@ stringID_table_t animTableAcademy [MAX_ANIMATIONS+1] =
 	ENUM2STRING(BOTH_CIN_50),		//# Level specific cinematic
 
 	//must be terminated
-	{ NULL,-1 }
+	{ nullptr,-1 }
 };

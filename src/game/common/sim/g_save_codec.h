@@ -19,13 +19,13 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #include "core/saved_game_helper_fwd.h"
 
 struct gentity_s;
-typedef struct gentity_s gentity_t;
+using gentity_t = struct gentity_s;
 class gclient_t;
 class AIGroupInfo_t;
 struct gitem_s;
-typedef struct gitem_s gitem_t;
+using gitem_t = struct gitem_s;
 struct vehicleInfo_s;
-typedef struct vehicleInfo_s vehicleInfo_t;
+using vehicleInfo_t = struct vehicleInfo_s;
 
 namespace df3
 {

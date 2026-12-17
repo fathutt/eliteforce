@@ -47,7 +47,7 @@ const char *showLoadPowersName[] =
 	"SABER_THROW2",
 	"SABER_OFFENSE2",
 	"SABER_DEFENSE2",
-	NULL,
+	nullptr,
 };
 
 #define MAX_OBJ_GRAPHICS 4
@@ -288,7 +288,7 @@ static void CG_DrawLoadWeapons( int weaponBits )
 		CG_DrawLoadWeaponsPrintRow(LOADSCREEN_WEAPON_ROW2, weaponBits, rowIconCnt,endIndex+1);
 	}
 
-	cgi_R_SetColor( NULL );
+	cgi_R_SetColor( nullptr );
 }
 
 
@@ -384,7 +384,7 @@ static void CG_DrawLoadForcePowers( int forceBits )
 		CG_DrawLoadForcePrintRow(LOADSCREEN_FORCE_ROW2, forceBits, rowIconCnt,endIndex+1);
 	}
 
-	cgi_R_SetColor( NULL );
+	cgi_R_SetColor( nullptr );
 }
 
 // Get the player weapons and force power info
@@ -415,7 +415,7 @@ static void CG_DrawLoadingScreen( qhandle_t	levelshot ,const char *mapName)
 	int weapons=0, forcepowers=0;
 
 	// Get mission briefing for load screen
-	if (cgi_SP_GetStringTextString( va("BRIEFINGS_%s",mapName), NULL, 0 ) == 0)
+	if (cgi_SP_GetStringTextString( va("BRIEFINGS_%s",mapName), nullptr, 0 ) == 0)
 	{
 		cgi_Cvar_Set( "ui_missionbriefing", "@BRIEFINGS_NONE" );
 	}

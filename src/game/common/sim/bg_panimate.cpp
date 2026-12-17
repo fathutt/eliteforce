@@ -2093,7 +2093,7 @@ qboolean PM_CheckEnemyInBack( float backCheckDist )
 	trace_t	trace;
 	vec3_t end, fwd, fwdAngles = {0,pm->ps->viewangles[YAW],0};
 
-	AngleVectors( fwdAngles, fwd, NULL, NULL );
+	AngleVectors( fwdAngles, fwd, nullptr, nullptr );
 	VectorMA( pm->ps->origin, -backCheckDist, fwd, end );
 
 	pm->trace( &trace, pm->ps->origin, vec3_origin, vec3_origin, end, pm->ps->clientNum, CONTENTS_SOLID|CONTENTS_BODY, (EG2_Collision)0, 0 );
@@ -2247,7 +2247,7 @@ saberMoveName_t PM_CheckStabDown( void )
 		}
 	}
 	vec3_t enemyDir, faceFwd, facingAngles = {0, pm->ps->viewangles[YAW], 0};
-	AngleVectors( facingAngles, faceFwd, NULL, NULL );
+	AngleVectors( facingAngles, faceFwd, nullptr, nullptr );
 	VectorSubtract( pm->gent->enemy->currentOrigin, pm->ps->origin, enemyDir );
 	float enemyZDiff = enemyDir[2];
 	enemyDir[2] = 0;
@@ -2547,7 +2547,7 @@ saberMoveName_t PM_SaberLungeAttackMove( qboolean fallbackToNormalLunge )
 				VectorCopy( pm->ps->viewangles, fwdAngles );
 				fwdAngles[PITCH] = fwdAngles[ROLL] = 0;
 				//do the lunge
-				AngleVectors( fwdAngles, jumpFwd, NULL, NULL );
+				AngleVectors( fwdAngles, jumpFwd, nullptr, nullptr );
 				VectorScale( jumpFwd, 150, pm->ps->velocity );
 				pm->ps->velocity[2] = 50;
 				PM_AddEvent( EV_JUMP );
@@ -2700,7 +2700,7 @@ saberMoveName_t PM_SaberJumpForwardAttackMove( void )
 
 		VectorCopy( pm->ps->viewangles, fwdAngles );
 		fwdAngles[PITCH] = fwdAngles[ROLL] = 0;
-		AngleVectors( fwdAngles, jumpFwd, NULL, NULL );
+		AngleVectors( fwdAngles, jumpFwd, nullptr, nullptr );
 		VectorScale( jumpFwd, 200, pm->ps->velocity );
 		pm->ps->velocity[2] = 180;
 		pm->ps->forceJumpZStart = pm->ps->origin[2];//so we don't take damage if we land at same height
@@ -2885,7 +2885,7 @@ saberMoveName_t PM_SaberFlipOverAttackMove( void )
 
 	VectorCopy( pm->ps->viewangles, fwdAngles );
 	fwdAngles[PITCH] = fwdAngles[ROLL] = 0;
-	AngleVectors( fwdAngles, jumpFwd, NULL, NULL );
+	AngleVectors( fwdAngles, jumpFwd, nullptr, nullptr );
 	VectorScale( jumpFwd, 150, pm->ps->velocity );
 	pm->ps->velocity[2] = 250;
 	//250 is normalized for a standing enemy at your z level, about 64 tall... adjust for actual maxs[2]-mins[2] of enemy and for zdiff in origins
@@ -3330,7 +3330,7 @@ saberMoveName_t PM_CheckPullAttack( void )
 					&& !PM_SuperBreakLoseAnim( targEnt->client->ps.legsAnim )
 					&& !PM_SuperBreakWinAnim( targEnt->client->ps.legsAnim )
 					&& targEnt->client->ps.saberLockTime <= 0
-					&& WP_ForceThrowable( targEnt, targEnt, pm->gent, qtrue, 1.0f, 0.0f, NULL ) )
+					&& WP_ForceThrowable( targEnt, targEnt, pm->gent, qtrue, 1.0f, 0.0f, nullptr ) )
 				{
 					if ( !g_saberNewControlScheme->integer )
 					{//in old control scheme, make sure they're close or far enough away for the move we'll be doing
@@ -3503,7 +3503,7 @@ saberMoveName_t PM_SaberAttackForMovement( int forwardmove, int rightmove, int c
 			}
 			else if ( pm->ps->saberAnimLevel == SS_STAFF )
 			{
-				AngleVectors( fwdAngles, NULL, right, NULL );
+				AngleVectors( fwdAngles, nullptr, right, nullptr );
 				pm->ps->velocity[0] = pm->ps->velocity[1] = 0;
 				VectorMA( pm->ps->velocity, 190, right, pm->ps->velocity );
 				return LS_BUTTERFLY_RIGHT;
@@ -3522,7 +3522,7 @@ saberMoveName_t PM_SaberAttackForMovement( int forwardmove, int rightmove, int c
 					else
 					*/
 					{//in air
-						AngleVectors( fwdAngles, NULL, right, NULL );
+						AngleVectors( fwdAngles, nullptr, right, nullptr );
 						pm->ps->velocity[0] = pm->ps->velocity[1] = 0;
 						VectorMA( pm->ps->velocity, 190, right, pm->ps->velocity );
 						PM_SetJumped( JUMP_VELOCITY, qtrue );
@@ -3585,7 +3585,7 @@ saberMoveName_t PM_SaberAttackForMovement( int forwardmove, int rightmove, int c
 			}
 			else if ( pm->ps->saberAnimLevel == SS_STAFF )
 			{
-				AngleVectors( fwdAngles, NULL, right, NULL );
+				AngleVectors( fwdAngles, nullptr, right, nullptr );
 				pm->ps->velocity[0] = pm->ps->velocity[1] = 0;
 				VectorMA( pm->ps->velocity, -190, right, pm->ps->velocity );
 				return LS_BUTTERFLY_LEFT;
@@ -3604,7 +3604,7 @@ saberMoveName_t PM_SaberAttackForMovement( int forwardmove, int rightmove, int c
 					else
 					*/
 					{
-						AngleVectors( fwdAngles, NULL, right, NULL );
+						AngleVectors( fwdAngles, nullptr, right, nullptr );
 						pm->ps->velocity[0] = pm->ps->velocity[1] = 0;
 						VectorMA( pm->ps->velocity, -190, right, pm->ps->velocity );
 						PM_SetJumped( JUMP_VELOCITY, qtrue );
@@ -3782,7 +3782,7 @@ saberMoveName_t PM_SaberAttackForMovement( int forwardmove, int rightmove, int c
 						if ( pm->gent && pm->gent->enemy )
 						{//FIXME: or just trace for a valid enemy standing behind me?  And no enemy in front?
 							vec3_t enemyDir, faceFwd, facingAngles = {0, pm->ps->viewangles[YAW], 0};
-							AngleVectors( facingAngles, faceFwd, NULL, NULL );
+							AngleVectors( facingAngles, faceFwd, nullptr, nullptr );
 							VectorSubtract( pm->gent->enemy->currentOrigin, pm->ps->origin, enemyDir );
 							float dot = DotProduct( enemyDir, faceFwd );
 							if ( dot < 0 )
@@ -4178,7 +4178,7 @@ Returns animNumber for current frame
 int PM_LegsAnimForFrame( gentity_t *ent, int legsFrame )
 {
 	//Must be a valid client
-	if ( ent->client == NULL )
+	if ( ent->client == nullptr )
 		return -1;
 
 	//Must have a file index entry
@@ -4262,7 +4262,7 @@ Returns animNumber for current frame
 int PM_TorsoAnimForFrame( gentity_t *ent, int torsoFrame )
 {
 	//Must be a valid client
-	if ( ent->client == NULL )
+	if ( ent->client == nullptr )
 		return -1;
 
 	//Must have a file index entry
@@ -4307,7 +4307,7 @@ qboolean PM_FinishedCurrentLegsAnim( gentity_t *self )
 		return qtrue;
 	}
 
-	gi.G2API_GetBoneAnimIndex( &self->ghoul2[self->playerModel], self->rootBone, (cg.time?cg.time:level.time), &currentFrame, &junk, &junk, &junk, &animSpeed, NULL );
+	gi.G2API_GetBoneAnimIndex( &self->ghoul2[self->playerModel], self->rootBone, (cg.time?cg.time:level.time), &currentFrame, &junk, &junk, &junk, &animSpeed, nullptr );
 	curFrame = floor( currentFrame );
 
 	int				legsAnim	= self->client->ps.legsAnim;
@@ -4330,7 +4330,7 @@ PM_HasAnimation
 qboolean PM_HasAnimation( gentity_t *ent, int animation )
 {
 	//Must be a valid client
-	if ( !ent || ent->client == NULL )
+	if ( !ent || ent->client == nullptr )
 		return qfalse;
 
 	//must be a valid anim number
@@ -4875,7 +4875,7 @@ void PM_SetAnimFinal(int *torsoAnim,int *legsAnim,
 	int		bodyBone	  = (gent->rootBone);
 	bool	bodyTimerOn	  = ((*legsAnimTimer>0) || (*legsAnimTimer)==DF3_MsToUs( -1 ));
 	bool	bodyPlay	  = ((setAnimParts&SETANIM_LEGS) && (bodyBone!=-1) && (animOverride || !bodyTimerOn));
-	bool	bodyAnimating = !!gi.G2API_GetBoneAnimIndex(&gent->ghoul2[gent->playerModel], bodyBone, actualTime, &bodyCurrent, &bodyStart, &bodyEnd, &bodyFlags, &bodySpeed, NULL);
+	bool	bodyAnimating = !!gi.G2API_GetBoneAnimIndex(&gent->ghoul2[gent->playerModel], bodyBone, actualTime, &bodyCurrent, &bodyStart, &bodyEnd, &bodyFlags, &bodySpeed, nullptr);
 	bool	bodyOnAnimNow = (bodyAnimating && bodyAnim==anim && bodyStart==animStart && bodyEnd==animEnd);
 	bool	bodyMatchTorsFrame = false;
 
@@ -4893,7 +4893,7 @@ void PM_SetAnimFinal(int *torsoAnim,int *legsAnim,
 	// Decouple torsoAnim/timer updates from torsBone!=-1 so models without lower_lumbar
 	// (mark1, mark2, sentry, atst, probe, etc.) still advance torsoAnim state and timers.
 	bool	torsPlay	  = (gent->client->NPC_class!=CLASS_RANCOR && (setAnimParts&SETANIM_TORSO) && (animOverride || !torsTimerOn));
-	bool	torsAnimating = (torsBone!=-1) && !!gi.G2API_GetBoneAnimIndex(&gent->ghoul2[gent->playerModel], torsBone, actualTime, &torsCurrent, &torsStart, &torsEnd, &torsFlags, &torsSpeed, NULL);
+	bool	torsAnimating = (torsBone!=-1) && !!gi.G2API_GetBoneAnimIndex(&gent->ghoul2[gent->playerModel], torsBone, actualTime, &torsCurrent, &torsStart, &torsEnd, &torsFlags, &torsSpeed, nullptr);
 	bool	torsOnAnimNow = (torsAnimating && torsAnim==anim && torsStart==animStart && torsEnd==animEnd);
 	bool	torsMatchBodyFrame = false;
 
@@ -5093,7 +5093,7 @@ void PM_SetAnim(pmove_t	*pm,int setAnimParts,int anim,int setAnimFlags, int64_t 
 		return;
 	}
 
-	if ( pm->gent == NULL )
+	if ( pm->gent == nullptr )
 	{
 		return;
 	}
@@ -5160,7 +5160,7 @@ bool TorsoAgainstWindTest( gentity_t* ent )
 			if (gi.WE_GetWindVector(windDir, ent->currentOrigin))
 			{
 				VectorScale(windDir, -1.0f, windDir);
-				AngleVectors(pm->gent->currentAngles, fwd, 0, 0);
+				AngleVectors(pm->gent->currentAngles, fwd, nullptr, nullptr);
 				if (DotProduct(fwd, windDir)>0.65f)
 				{
 					if (ent->client && ent->client->ps.torsoAnim!=BOTH_WIND)
@@ -5576,7 +5576,7 @@ void PM_TorsoAnimation( void )
 		return;
 	}
 
-	if(pm->gent != NULL && pm->gent->client)
+	if(pm->gent != nullptr && pm->gent->client)
 	{
 		pm->gent->client->renderInfo.torsoFpsMod = 1.0f;
 	}
@@ -5882,7 +5882,7 @@ void PM_TorsoAnimation( void )
 					PM_SetAnim( pm, SETANIM_TORSO, BOTH_BUTTON_RELEASE, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
 				}//else still holding, leave it as it is
 			}
-			else if ( pm->gent != NULL
+			else if ( pm->gent != nullptr
 				&& (pm->gent->s.number<MAX_CLIENTS||G_ControlledByPlayer(pm->gent))
 				&& pm->ps->weaponstate != WEAPON_CHARGING
 				&& pm->ps->weaponstate != WEAPON_CHARGING_ALT )

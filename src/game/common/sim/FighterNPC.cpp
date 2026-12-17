@@ -273,7 +273,7 @@ qboolean FighterSuspended( Vehicle_t *pVeh, playerState_t *parentPS )
 	if (!pVeh->m_pPilot//empty
 		&& !parentPS->speed//not moving
 		&& pVeh->m_ucmd.forwardmove <= 0//not trying to go forward for whatever reason
-		&& pVeh->m_pParentEntity != NULL
+		&& pVeh->m_pParentEntity != nullptr
 		&& (((gentity_t *)pVeh->m_pParentEntity)->spawnflags&2) )//SUSPENDED spawnflag is on
 	{
 		return qtrue;
@@ -598,7 +598,7 @@ static void ProcessMoveCommands( Vehicle_t *pVeh )
 		float strafeSpeed = (pVeh->m_pVehicleInfo->strafePerc*speedMax)*5.0f;
 		VectorCopy( pVeh->m_vOrientation, vAngles );
 		vAngles[PITCH] = vAngles[ROLL] = 0;
-		AngleVectors( vAngles, NULL, vRight, NULL );
+		AngleVectors( vAngles, nullptr, vRight, nullptr );
 
 		if ( pVeh->m_ucmd.rightmove > 0 )
 		{//strafe right

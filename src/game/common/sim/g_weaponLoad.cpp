@@ -140,7 +140,7 @@ func_t	funcs[] = {
 	{"conc_func",			FX_ConcProjectileThink},
 	{"tusk_shot_func",		FX_TuskenShotProjectileThink},
 	{"noghri_shot_func",	FX_NoghriShotProjectileThink},
-	{NULL,					NULL}
+	{nullptr,					nullptr}
 };
 
 // This is used as a fallback for each new field, in case weapons.dfscript omits damage.
@@ -515,7 +515,7 @@ void *LookupProjectileFunc( const char *name )
 
 void WP_LoadWeaponParms( void )
 {
-	char *buffer = NULL;
+	char *buffer = nullptr;
 	const int len = gi.FS_ReadFile( "weapons.dfscript", (void **)&buffer );
 	if ( len <= 0 || !buffer ) {
 		Com_Error( ERR_FATAL,

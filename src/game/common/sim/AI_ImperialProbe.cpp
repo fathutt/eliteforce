@@ -113,7 +113,7 @@ void ImperialProbe_MaintainHeight( void )
 	}
 	else
 	{
-		gentity_t *goal = NULL;
+		gentity_t *goal = nullptr;
 
 		if ( NPCInfo->goalEntity )	// Is there a goal?
 		{
@@ -224,14 +224,14 @@ void ImperialProbe_Strafe( void )
 	vec3_t	end, right;
 	trace_t	tr;
 
-	AngleVectors( NPC->client->renderInfo.eyeAngles, NULL, right, NULL );
+	AngleVectors( NPC->client->renderInfo.eyeAngles, nullptr, right, nullptr );
 
 	// Pick a random strafe direction, then check to see if doing a strafe would be
 	//	reasonable valid
 	dir = Q_irand( 0, 1 ) ? -1 : 1;
 	VectorMA( NPC->currentOrigin, HUNTER_STRAFE_DIS * dir, right, end );
 
-	gi.trace( &tr, NPC->currentOrigin, NULL, NULL, end, NPC->s.number, MASK_SOLID, G2_NOCOLLIDE, 0 );
+	gi.trace( &tr, NPC->currentOrigin, nullptr, nullptr, end, NPC->s.number, MASK_SOLID, G2_NOCOLLIDE, 0 );
 
 	// Close enough
 	if ( tr.fraction > 0.9f )
@@ -300,7 +300,7 @@ void ImperialProbe_Hunt( qboolean visible, qboolean advance )
 			return;
 
 		ucmd.forwardmove = 0;
-		AngleVectors( NPCInfo->lastPathAngles, forward, NULL, NULL );
+		AngleVectors( NPCInfo->lastPathAngles, forward, nullptr, nullptr );
 	}
 	else
 	{
@@ -328,7 +328,7 @@ void ImperialProbe_FireBlaster(void)
 	gi.G2API_GetBoltMatrix( NPC->ghoul2, NPC->playerModel,
 				NPC->genericBolt1,
 				&boltMatrix, NPC->currentAngles, NPC->currentOrigin, (cg.time?cg.time:level.time),
-				NULL, NPC->s.modelScale );
+				nullptr, NPC->s.modelScale );
 
 	gi.G2API_GiveMeVectorFromMatrix( boltMatrix, ORIGIN, muzzle1 );
 
@@ -487,7 +487,7 @@ void NPC_Probe_Pain( gentity_t *self, gentity_t *inflictor, gentity_t *other, co
 		trace_t	trace;
 
 		VectorSet( endPos, self->currentOrigin[0], self->currentOrigin[1], self->currentOrigin[2] - 128 );
-		gi.trace( &trace, self->currentOrigin, NULL, NULL, endPos, self->s.number, MASK_SOLID, G2_NOCOLLIDE, 0 );
+		gi.trace( &trace, self->currentOrigin, nullptr, nullptr, endPos, self->s.number, MASK_SOLID, G2_NOCOLLIDE, 0 );
 
 		if ( trace.fraction == 1.0f || mod == MOD_DEMP2 ) // demp2 always does this
 		{
@@ -610,11 +610,11 @@ void ImperialProbe_Wait(void)
 		NPCInfo->desiredYaw = AngleNormalize360( NPCInfo->desiredYaw + 25 );
 
 		VectorSet( endPos, NPC->currentOrigin[0], NPC->currentOrigin[1], NPC->currentOrigin[2] - 32 );
-		gi.trace( &trace, NPC->currentOrigin, NULL, NULL, endPos, NPC->s.number, MASK_SOLID, G2_NOCOLLIDE, 0 );
+		gi.trace( &trace, NPC->currentOrigin, nullptr, nullptr, endPos, NPC->s.number, MASK_SOLID, G2_NOCOLLIDE, 0 );
 
 		if ( trace.fraction != 1.0f )
 		{
-			G_Damage(NPC, NPC->enemy, NPC->enemy, NULL, NULL, 2000, 0,MOD_UNKNOWN);
+			G_Damage(NPC, NPC->enemy, NPC->enemy, nullptr, nullptr, 2000, 0,MOD_UNKNOWN);
 		}
 	}
 

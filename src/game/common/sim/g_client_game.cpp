@@ -107,12 +107,12 @@ void G_ClientSetupHowlerBones( gentity_t *ent, const vec3_t angles )
 	ent->thoracicBone = gi.G2API_GetBoneIndex( &ent->ghoul2[ent->playerModel], "thoracic", qtrue );
 	if ( ent->thoracicBone >= 0 )
 	{
-		gi.G2API_SetBoneAnglesIndex( &ent->ghoul2[ent->playerModel], ent->thoracicBone, angles, BONE_ANGLES_POSTMULT, POSITIVE_X, NEGATIVE_Y, NEGATIVE_Z, NULL, 0, 0 );
+		gi.G2API_SetBoneAnglesIndex( &ent->ghoul2[ent->playerModel], ent->thoracicBone, angles, BONE_ANGLES_POSTMULT, POSITIVE_X, NEGATIVE_Y, NEGATIVE_Z, nullptr, 0, 0 );
 	}
 	ent->craniumBone = gi.G2API_GetBoneIndex( &ent->ghoul2[ent->playerModel], "cranium", qtrue );
 	if ( ent->craniumBone >= 0 )
 	{
-		gi.G2API_SetBoneAnglesIndex( &ent->ghoul2[ent->playerModel], ent->craniumBone, angles, BONE_ANGLES_POSTMULT, POSITIVE_X, NEGATIVE_Y, NEGATIVE_Z, NULL, 0, 0 );
+		gi.G2API_SetBoneAnglesIndex( &ent->ghoul2[ent->playerModel], ent->craniumBone, angles, BONE_ANGLES_POSTMULT, POSITIVE_X, NEGATIVE_Y, NEGATIVE_Z, nullptr, 0, 0 );
 	}
 }
 
@@ -143,7 +143,7 @@ void G_SetSkin( gentity_t *ent )
 {
 	if ( G_IsOutcastGame() )
 	{
-		G_SetSkinOutcast( ent, "kyle", NULL );
+		G_SetSkinOutcast( ent, "kyle", nullptr );
 		return;
 	}
 	char skinName[MAX_QPATH];
@@ -385,9 +385,9 @@ void G_ChangePlayerModel( gentity_t *ent, const char *newModel )
 		p++;
 
 		if ( strstr( p, "model_default" ) )
-			G_SetG2PlayerModel( ent, name, NULL, NULL, NULL );
+			G_SetG2PlayerModel( ent, name, nullptr, nullptr, nullptr );
 		else
-			G_SetG2PlayerModel( ent, name, p, NULL, NULL );
+			G_SetG2PlayerModel( ent, name, p, nullptr, nullptr );
 	}
 	else
 	{
@@ -413,7 +413,7 @@ void G_ChangePlayerModel( gentity_t *ent, const char *newModel )
 
 void G_ReloadSaberData( gentity_t *ent )
 {
-	if ( ent->client->ps.saber[0].name != NULL )
+	if ( ent->client->ps.saber[0].name != nullptr )
 	{
 		WP_SaberParseParms( ent->client->ps.saber[0].name, &ent->client->ps.saber[0], qfalse );
 		if ( ent->client->ps.saber[0].stylesLearned )
@@ -425,7 +425,7 @@ void G_ReloadSaberData( gentity_t *ent )
 			ent->client->ps.saberStylesKnown |= ent->client->ps.saber[0].singleBladeStyle;
 		}
 	}
-	if ( ent->client->ps.saber[1].name != NULL )
+	if ( ent->client->ps.saber[1].name != nullptr )
 	{
 		WP_SaberParseParms( ent->client->ps.saber[1].name, &ent->client->ps.saber[1], qfalse );
 		if ( ent->client->ps.saber[1].stylesLearned )
@@ -471,12 +471,12 @@ void G_ClientSpawnFullSaveRestore( gentity_t *ent )
 		if ( ent->client->NPC_class == CLASS_ATST )
 		{
 			G_LoadAnimFileSet( ent, "atst" );
-			G_SetSkinOutcast( ent, "atst", NULL );
+			G_SetSkinOutcast( ent, "atst", nullptr );
 		}
 		else
 		{
 			G_LoadAnimFileSet( ent, "kyle" );
-			G_SetSkinOutcast( ent, "kyle", NULL );
+			G_SetSkinOutcast( ent, "kyle", nullptr );
 		}
 		return;
 	}
@@ -595,7 +595,7 @@ void G_ClientSpawnRestoreAndModel( gentity_t *ent, gentity_t *spawnPoint, SavedG
 		if ( eSavedGameJustLoaded == eNO )
 		{
 			ent->weaponModel[0] = -1;
-			G_SetG2PlayerModel( ent, "kyle", NULL, NULL, NULL );
+			G_SetG2PlayerModel( ent, "kyle", nullptr, nullptr, nullptr );
 		}
 		else
 		{

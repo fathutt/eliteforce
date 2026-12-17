@@ -314,7 +314,7 @@ void CFxScheduler::AddLoopedEffects()
 			if ( cg_entities[entNum].gent && cg_entities[entNum].gent->inuse )
 			{// only play the looped effect when the ent is still inUse....
 				//very important to send a zero looptime so as not to recursively add me
-				PlayEffect( mLoopedEffects[i].mId, cg_entities[entNum].lerpOrigin, 0, mLoopedEffects[i].mBoltInfo, -1, mLoopedEffects[i].mPortalEffect, 0, mLoopedEffects[i].mIsRelative );
+				PlayEffect( mLoopedEffects[i].mId, cg_entities[entNum].lerpOrigin, nullptr, mLoopedEffects[i].mBoltInfo, -1, mLoopedEffects[i].mPortalEffect, 0, mLoopedEffects[i].mIsRelative );
 				mLoopedEffects[i].mNextTime = theFxHelper.mTime + mEffectTemplates[mLoopedEffects[i].mId].mRepeatDelay;
 			}
 			else
@@ -756,17 +756,17 @@ SEffectTemplate *CFxScheduler::GetEffectCopy( int fxHandle, int *newHandle )
 		theFxHelper.Print( "FxScheduler: Bad effect file copy request\n" );
 
 		*newHandle = 0;
-		return 0;
+		return nullptr;
 	}
 
 	// never get a copy when time is frozen
 	if ( fx_freeze.integer )
 	{
-		return 0;
+		return nullptr;
 	}
 
 	// Copies shouldn't have names, otherwise they could trash our stl map used for getting ID from name
-	SEffectTemplate *copy = GetNewEffectTemplate( newHandle, NULL );
+	SEffectTemplate *copy = GetNewEffectTemplate( newHandle, nullptr );
 
 	if ( copy && *newHandle )
 	{
@@ -780,7 +780,7 @@ SEffectTemplate *CFxScheduler::GetEffectCopy( int fxHandle, int *newHandle )
 
 	// No space left to return an effect
 	*newHandle = 0;
-	return 0;
+	return nullptr;
 }
 
 //------------------------------------------------------
@@ -798,7 +798,7 @@ CPrimitiveTemplate *CFxScheduler::GetPrimitiveCopy( SEffectTemplate *effectCopy,
 {
 	if ( !effectCopy || !effectCopy->mInUse )
 	{
-		return NULL;
+		return nullptr;
 	}
 
 	for ( int i = 0; i < effectCopy->mPrimitiveCount; i++ )
@@ -811,7 +811,7 @@ CPrimitiveTemplate *CFxScheduler::GetPrimitiveCopy( SEffectTemplate *effectCopy,
 	}
 
 	// bah, no good.
-	return NULL;
+	return nullptr;
 }
 
 //------------------------------------------------------
@@ -999,7 +999,7 @@ void CFxScheduler::PlayEffect( const char *file, int clientID, bool isPortal )
 			{
 				SScheduledEffect		*sfx = mScheduledEffectsPool.Alloc();
 
-				if ( sfx == NULL )
+				if ( sfx == nullptr )
 				{
 					Com_Error (ERR_DROP, "ERROR: Failed to allocate EFX from memory pool.");
 					return;
@@ -1140,7 +1140,7 @@ void CFxScheduler::CreateEffect( CPrimitiveTemplate *fx, int clientID, int64_t d
 		else
 		{
 			// bolted sounds actually play on the client....
-			theFxHelper.PlaySound( NULL, clientID, CHAN_WEAPON, fx->mMediaHandles.GetHandle() );
+			theFxHelper.PlaySound( nullptr, clientID, CHAN_WEAPON, fx->mMediaHandles.GetHandle() );
 		}
 		break;
 
@@ -1318,7 +1318,7 @@ void CFxScheduler::PlayEffect( int id, vec3_t origin, vec3_t axis[3], const int 
 			{
 				SScheduledEffect		*sfx = mScheduledEffectsPool.Alloc();
 
-				if ( sfx == NULL )
+				if ( sfx == nullptr )
 				{
 					Com_Error (ERR_DROP, "ERROR: Failed to allocate EFX from memory pool.");
 					return;
@@ -1780,7 +1780,7 @@ void CFxScheduler::CreateEffect( CPrimitiveTemplate *fx, const vec3_t origin, ve
 				}
 			}
 
-			theFxHelper.Trace( &tr, org, NULL, NULL, temp, -1, CONTENTS_SOLID | CONTENTS_SHOTCLIP );//MASK_SHOT );
+			theFxHelper.Trace( &tr, org, nullptr, nullptr, temp, -1, CONTENTS_SOLID | CONTENTS_SHOTCLIP );//MASK_SHOT );
 
 			if ( tr.startsolid || tr.allsolid )
 			{
@@ -1953,14 +1953,14 @@ void CFxScheduler::CreateEffect( CPrimitiveTemplate *fx, const vec3_t origin, ve
 
 			VectorMA(org, 64, ax[0], end);
 
-			theFxHelper.G2Trace(&tr, org, NULL, NULL, end, ENTITYNUM_NONE, MASK_PLAYERSOLID);
+			theFxHelper.G2Trace(&tr, org, nullptr, nullptr, end, ENTITYNUM_NONE, MASK_PLAYERSOLID);
 
 			if (tr.entityNum < ENTITYNUM_WORLD &&
 				g_entities[tr.entityNum].ghoul2.size())
 			{
 				gentity_t *ent = &g_entities[tr.entityNum];
 
-				if ( ent != NULL )
+				if ( ent != nullptr )
 				{
 					vec3_t entOrg, hitDir;
 					float entYaw;

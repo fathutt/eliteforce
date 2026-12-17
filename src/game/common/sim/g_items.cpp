@@ -264,7 +264,7 @@ void G_CopySaberItemValues( gentity_t *pickUpSaber, gentity_t *oldSaber )
 
 gentity_t *G_DropSaberItem( const char *saberType, saber_colors_t saberColor, vec3_t saberPos, vec3_t saberVel, vec3_t saberAngles, gentity_t *copySaber )
 {//turn it into a pick-uppable item!
-	gentity_t *newItem = NULL;
+	gentity_t *newItem = nullptr;
 	if ( saberType
 		&& saberType[0] )
 	{//have a valid string to use for saberType
@@ -318,7 +318,7 @@ qboolean Pickup_Saber( gentity_t *self, qboolean hadSaber, gentity_t *pickUpSabe
 	}
 	else
 	{
-		saberInfo_t	newSaber={0};
+		saberInfo_t	newSaber={nullptr};
 		qboolean swapSabers = qfalse;
 
 		if ( self->client->ps.weapon == WP_SABER
@@ -368,7 +368,7 @@ qboolean Pickup_Saber( gentity_t *self, qboolean hadSaber, gentity_t *pickUpSabe
 					//to determine which one to replace, see which side of me it's on
 					VectorSubtract( pickUpSaber->currentOrigin, self->currentOrigin, dir2Saber );
 					dir2Saber[2] = 0;
-					AngleVectors( self->currentAngles, NULL, rightDir, NULL );
+					AngleVectors( self->currentAngles, nullptr, rightDir, nullptr );
 					rightDir[2] = 0;
 					if ( DotProduct( rightDir, dir2Saber ) > 0 )
 					{
@@ -424,7 +424,7 @@ qboolean Pickup_Saber( gentity_t *self, qboolean hadSaber, gentity_t *pickUpSabe
 			{
 				self->client->ps.saberStylesKnown |= self->client->ps.saber[saberNum].singleBladeStyle;
 			}
-			if ( pickUpSaber->NPC_targetname != NULL )
+			if ( pickUpSaber->NPC_targetname != nullptr )
 			{//NPC_targetname = saberColor
 				saber_colors_t saber_color = TranslateSaberColor( pickUpSaber->NPC_targetname );
 				for ( int bladeNum = 0; bladeNum < MAX_BLADES; bladeNum++ )
@@ -774,7 +774,7 @@ void Touch_Item (gentity_t *ent, gentity_t *other, trace_t *trace) {
 		if ( other->NPC && other->NPC->goalEntity
 			&& ( other->NPC->goalEntity == ent || other->NPC->goalEntity->enemy == ent ) )
 		{//they were running to pick me up, they did, so clear goal
-			other->NPC->goalEntity	= NULL;
+			other->NPC->goalEntity	= nullptr;
 			other->NPC->squadState	= SQUAD_STAND_AND_SHOOT;
 			other->NPC->tempBehavior = BS_DEFAULT;
 			TIMER_Set(other, "flee", DF3_MsToUs( -1 ));
@@ -884,7 +884,7 @@ void Touch_Item (gentity_t *ent, gentity_t *other, trace_t *trace) {
 	{//SIGH... with timescale on, you lose events left and right
 extern void CG_ItemPickup( int itemNum, qboolean bHadItem );
 		// but we're SP so we'll cheat
-		cgi_S_StartSound( NULL, other->s.number, CHAN_AUTO,	cgi_S_RegisterSound( ent->item->pickup_sound ) );
+		cgi_S_StartSound( nullptr, other->s.number, CHAN_AUTO,	cgi_S_RegisterSound( ent->item->pickup_sound ) );
 		// show icon and name on status bar
 		CG_ItemPickup( ent->s.modelindex, bHadWeapon );
 	}
@@ -1027,7 +1027,7 @@ Spawns an item and tosses it forward
 ================
 */
 gentity_t *Drop_Item( gentity_t *ent, gitem_t *item, float angle, qboolean copytarget ) {
-	gentity_t	*dropped = NULL;
+	gentity_t	*dropped = nullptr;
 	vec3_t	velocity;
 	vec3_t	angles;
 
@@ -1035,7 +1035,7 @@ gentity_t *Drop_Item( gentity_t *ent, gitem_t *item, float angle, qboolean copyt
 	angles[YAW] += angle;
 	angles[PITCH] = 0;	// always forward
 
-	AngleVectors( angles, velocity, NULL, NULL );
+	AngleVectors( angles, velocity, nullptr, nullptr );
 	VectorScale( velocity, 150, velocity );
 	velocity[2] += 200 + Q_flrand(-1.0f, 1.0f) * 50;
 
@@ -1045,7 +1045,7 @@ gentity_t *Drop_Item( gentity_t *ent, gitem_t *item, float angle, qboolean copyt
 	}
 	else
 	{
-		dropped = LaunchItem( item, ent->s.pos.trBase, velocity, NULL );
+		dropped = LaunchItem( item, ent->s.pos.trBase, velocity, nullptr );
 	}
 
 	dropped->activator = ent;//so we know who we belonged to so they can pick it back up later
@@ -1072,7 +1072,7 @@ void Use_Item( gentity_t *ent, gentity_t *other, gentity_t *activator )
 				return;
 			}
 		}
-		GEntity_TouchFunc( ent, other, NULL );
+		GEntity_TouchFunc( ent, other, nullptr );
 	}
 	else
 	{//use me
@@ -1394,7 +1394,7 @@ void G_SpawnItem (gentity_t *ent, gitem_t *item) {
 			ent->count = 1;
 		}
 	}
-	ent->team = NULL;
+	ent->team = nullptr;
 }
 
 
@@ -1430,7 +1430,7 @@ void G_BounceItem( gentity_t *ent, trace_t *trace ) {
 	if ( droppedSaber )
 	{//a dropped saber item
 		//FIXME: use NPC_type (as saberType) to get proper bounce sound?
-		WP_SaberFallSound( NULL, ent );
+		WP_SaberFallSound( nullptr, ent );
 	}
 
 	// check for stop
