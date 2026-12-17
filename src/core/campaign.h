@@ -13,22 +13,6 @@ Foundation.
 #pragma once
 
 // Where the player is in Jedi Academy's campaign, as arithmetic on strings.
-//
-// The campaign keeps two facts and both are cvars, because both go into the
-// save: tier_storyinfo is a number the level sets, and tiers_complete is a
-// space separated list of the tier missions that have been finished. The tier
-// hub is built out of those two and the maps on the disk.
-//
-// LIFTED OUT OF THE SCREEN so that it can be handed input by a test. Everything
-// here is a decision about strings - which map belongs to which tier, whether a
-// name is in a list, what a campaign file says - and every one of them has a
-// way of being quietly wrong that a screenshot cannot show: a substring match
-// that says t1_sour is finished because t1_sourcell is, a list whose last entry
-// is dropped for want of a trailing space, a tier number read out of the wrong
-// character. None of those makes the screen look broken. They make it lie.
-//
-// Nothing here includes the engine. That is what lets tests/campaign_test.cpp
-// compile it on its own.
 
 #include <stddef.h>
 

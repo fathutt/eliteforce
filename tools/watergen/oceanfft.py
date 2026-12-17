@@ -1,50 +1,5 @@
 #!/usr/bin/env python3
-"""A tiling water normal map, from the ocean spectrum rather than from taste.
-
-WHY THIS FILE EXISTS. The liquid shader used to build its normal from four sine
-waves summed in closed form. That was chosen so the caustic could take the second
-derivative analytically, and it decided the look of the water for the sake of an
-effect nobody was looking at. A sum of sines has STRAIGHT, EVENLY SPACED,
-PARALLEL wavefronts - so the river on yavin1 came out as a flight of stairs
-running across it, at every distance, and no amount of adjusting the four
-amplitudes was going to change that. Measured on the user's own screenshot: the
-bands were 2 pixels apart at the far end and 24 at the near one, growing smoothly
-with perspective, which is a world-space periodic pattern and nothing else.
-
-WHAT THIS DOES INSTEAD is Jerry Tessendorf's method, from the SIGGRAPH course
-notes "Simulating Ocean Water" (the 2004 revision). It is the reference work for
-water in real time and every game that looks right is standing on it:
-
-  1. A wave height spectrum, Phillips, which says how much energy the sea has at
-     each wavelength and each direction for a given wind.
-  2. A field of complex amplitudes drawn at random from that spectrum, with the
-     conjugate symmetry that makes the result real.
-  3. An inverse Fourier transform, which turns those amplitudes into a height
-     field.
-
-The result is NOISE-LIKE. It has no straight fronts and no repetition the eye can
-find, because it is not a sum of a handful of waves - it is a sum of every wave
-the grid can hold, with random phases. And because the transform is periodic, the
-tile wraps exactly: that is free, and it is why an FFT is the right tool rather
-than an inconvenience.
-
-WHAT IS BAKED AND WHAT IS NOT. This writes ONE static tile per band. The waves do
-not evolve inside it; motion at runtime comes from scrolling two or three bands
-of different physical size past each other, which is what every shipped water
-shader does and what makes the surface read as alive rather than as sliding
-wallpaper. Tessendorf's time term is in the maths here and deliberately not used
-yet - an evolving field means a sequence of slices, a new image type in the
-renderer, and sixty times the texture memory, and it is the second improvement
-rather than the first.
-
-A texture also brings the thing the closed form could never have: A MIP CHAIN.
-The old field aliased into a moire at distance because nothing averaged away what
-no longer fit between two pixels, and the fix for that was written by hand. The
-sampler does it correctly and for nothing.
-
-Caustics are dropped. They were the reason for the closed form and they are worth
-less than the water.
-"""
+"""A tiling water normal map, from the ocean spectrum rather than from taste."""
 
 import argparse
 import math
@@ -214,29 +169,9 @@ def normal_map(slope_x, slope_y, steepness):
 
 # How many of the wind's largest waves have to fit across a tile before it stops
 # looking like a tile.
-#
-# MEASURED, on this generator, by autocorrelation - the same measurement the
-# selftest makes:
-#
-#     waves per tile     1     2     5    14    20    31   126
-#     self-correlation  .54   .48   .45   .36   .28   .22   .05
-#
-# A tile whose longest wave is as long as the tile itself is one swell, and it
-# repeats visibly however good the spectrum behind it is. Twelve is where the
-# curve has flattened enough to be worth the texture; below it the tool refuses,
-# because a tile that repeats is exactly the defect this whole file exists to
-# remove and it would be silent.
 MIN_WAVES_PER_TILE = 12.0
 
 # And the other end: the wind's largest wave has to be MANY texels across.
-#
-# Not because of the grid limit - four texels would satisfy that - but because a
-# band needs a RANGE of wavelengths to look like anything. Phillips puts its
-# energy between the wind's longest wave and the small-wave cut below, and the
-# cut is three texels; a band whose longest wave is five texels therefore has a
-# spectrum five texels wide, which is one wavelength, which is a sine. Sixteen
-# leaves the better part of a decade between the two ends, and that is what the
-# eye reads as a surface.
 MIN_TEXELS_PER_WAVE = 16.0
 
 
@@ -274,16 +209,6 @@ def check_band(size, patch_units, wind_speed, units_per_metre=UNITS_PER_METRE):
 
 
 # Where the spectrum is cut at the small end, in TEXELS rather than in metres.
-#
-# Phillips keeps handing out energy at every wavelength the grid can hold, right
-# up to two texels - and two texels is the finest thing a grid can represent at
-# all, so what arrives there is not detail, it is the same aliasing this whole
-# change is about, baked in. Cutting at a few texels leaves a field that looks
-# like water rather than like felt.
-#
-# Set from the texel and not from a fixed physical size on purpose: the three
-# bands are three different physical scales, and a cut in metres would be far
-# below the grid on the coarse one and eat the fine one alive.
 SMALLEST_TEXELS = 3.0
 
 
@@ -369,18 +294,6 @@ def selftest():
     check(float(np.min(decoded[:, :, 2])) > 0.0, "no normal points downwards")
 
     # IT DOES NOT REPEAT, WHICH IS THE WHOLE REASON FOR THIS FILE.
-    #
-    # Measured by autocorrelation, and the test carries the thing it rejects: the
-    # old shader's field, four sines, is built here and put through the same
-    # measurement. A sum of a few sines correlates with itself again and again as
-    # you slide it - that is what a repeating pattern IS, and on screen it is the
-    # flight of stairs across the river. A field drawn from a spectrum with
-    # random phases correlates with itself at the origin and nowhere else.
-    #
-    # Slope rather than height, because slope is what the normal map carries and
-    # what the eye sees. Phillips puts most of its ENERGY in the longest waves,
-    # by the fourth power, so a spread measured on height says little about what
-    # the surface looks like.
     def repeats(field, dominant):
         """The strongest correlation the field has with a shifted copy of itself.
 

@@ -13,17 +13,6 @@ Foundation.
 #pragma once
 
 // Third-person camera orbit and decoupled character facing (CAM-02).
-//
-// Platform rules shared with DF2 (CAM-01/CAM-02, owner decisions 22.10, 26.10, 06.11):
-// - Standing still (on foot or on a stationary vehicle): mouse orbits the camera
-//   freely around the hero/vehicle without rotating the body or breaking saber block.
-// - Moving on foot: movement is relative to the camera yaw, body turns toward wishdir
-//   at 360 deg/s, and pressing S turns the hero to run toward the camera (no backpedal).
-// - Action (attack, alt-attack, targeted Force power, or edge-triggered Use when not
-//   leaning): body snaps instantaneously to the camera angles before the action fires.
-// - Vehicles: stationary vehicle allows free orbit; firing while stationary turns/aims
-//   to camera; starting to move smoothly steers the vehicle toward camera yaw.
-// - Runtime-only state (not archived in savegames; after load, camera starts behind hero).
 
 constexpr float DF3_THIRD_PERSON_BODY_TURN_DEG_PER_SEC = 360.0f;
 constexpr float DF3_THIRD_PERSON_VEH_SYNC_DEG_PER_SEC = 240.0f;

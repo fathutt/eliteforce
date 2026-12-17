@@ -32,15 +32,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "sim/anim_numbers.h"
 #include "sim/game_defs.h"
 
-// THE ANIMATION TABLE, UNDER ONE NAME IN BOTH GAMES. Same mechanism as
-// DF3_SP_PREFIX in bg_public.h (ARC-65): which of the two tables this game
-// links is DATA, so DF3_ANIM_TABLE lives in src/game/{ja,jo}/game/game_defs.h
-// and not in an #ifdef, and the code that reads it becomes one text.
-//
-// ALWAYS through Anim_NameForID( DF3_ANIM_TABLE, anim ), never as
-// DF3_ANIM_TABLE[anim].name. Subscripting by the enumerator is correct only
-// while the table is dense AND in enum order - true today, and false the day
-// the two anims.h become one union. Gate CI-34 refuses it.
+// THE ANIMATION TABLE, UNDER ONE NAME IN BOTH GAMES.
 extern stringID_table_t animTableAcademy [MAX_ANIMATIONS+1];
 extern stringID_table_t animTableOutcast [MAX_ANIMATIONS+1];
 

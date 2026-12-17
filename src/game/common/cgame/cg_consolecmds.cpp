@@ -26,20 +26,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 // Shared gamecode: this file is compiled into BOTH games, and it is one file
 // rather than two copies. See claude/DF3-ARC03-Rule.md.
-//
-// ARC-85, and the first pair freed by ARC-08. What the file DOES is the same in
-// both games; WHICH commands exist is not, and that is data, not a lock. By the
-// owner's decision of 15 September - the same one he made for cg_servercmds -
-// the mechanism is shared and the tables are per-game, in cgame/cg_commands.h.
-//
-// One behaviour of Academy's comes with it, on his word: opening the binoculars
-// takes the weapon selection off the sabre and closing them puts it back. Their
-// own comment on it reads "this is pretty damn ugly but whatever". Outcast left
-// the sabre selected while you looked through them.
-//
-// The sabre test is spelled saber[0].Active() rather than SaberActive(): that is
-// Academy's spelling, and after ARC-08 the two mean the same thing in Outcast,
-// where dualSabers is always false.
 #include "cgame/cg_local.h"
 #include "cgame/cg_media.h"	//just for cgs....
 #include "cgame/FxScheduler.h"

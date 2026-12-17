@@ -22,22 +22,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 // Shared gamecode: this file is compiled into BOTH games, and it is one file
 // rather than two copies. See claude/DF3-ARC03-Rule.md.
-//
-// ARC-95. This is the switch that replaces the eight function pointers a
-// gentity_t used to carry, and it is the one place where "which entities does
-// this game have" turns into code the LINKER cares about: a case calls the
-// function, so a case for an entity the game does not have will not link.
-//
-// So the mechanism is here and the cases only one game can link are in that
-// game's g_functions_table.h - the arrangement from g_svcmds at ARC-89. Twelve
-// of Academy's belong to things Outcast never had (the TIE bomber, the e-web,
-// the Rancor, the Wampa, the sand creature, the Noghri gas cloud, the beacon,
-// misc_weapon_shooter) and one of Outcast's belongs to the Galak Mech, which
-// Academy dropped.
-//
-// The commented-out OutputDebugString forms of each CASE macro are Outcast's
-// and they stay: they are how somebody traced dispatch on Windows and they
-// cost a line each.
 
 
 

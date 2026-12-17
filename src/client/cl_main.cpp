@@ -997,17 +997,6 @@ CMiniHeap *GetG2VertSpaceServer( void ) {
 // The renderer is linked in. There is no file to find, no symbol to look up, no
 // second heap, and no unload path that has to put the world back exactly as it
 // found it - and no refimport_t either.
-//
-// That table was about a hundred function pointers, filled in here and handed
-// over at load time, because the renderer was a separate module and had no
-// other way to reach the engine. It bought an indirection per call, a place for
-// the two sides to disagree about a signature without the compiler noticing,
-// and a backtrace with a pointer in it where a function name should be. The
-// renderer calls the engine directly now; what it may call is declared in
-// src/render/vulkan/tr_engine_api.h.
-//
-// cl_renderer goes with it. It named a module to load, and there is one
-// renderer.
 
 extern "C" refexport_t *GetRefAPI( int apiVersion );
 

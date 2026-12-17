@@ -22,31 +22,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 // Filename:	persindex.h
-//
-// accessed from both server and game modules
-//
-// This is statindex.h's sibling and exists for the same reason: an array in
-// playerState_t is sized in q_shared.h and indexed by an enumeration the server
-// also has to name. q_shared.h has carried the warning about it for twenty
-// years - "be careful about altering this because although it's used to define
-// an array size, the entry indexes come from the typedef'd enum persEnum_t in
-// bg_public.h, and there's no compile-tie between the 2 -slc".
-//
-// The server needed exactly one of these values, PERS_SCORE, and the way it got
-// it was to include all of bg_public.h - 765 lines of weapon events, animation
-// frames and entity flags, none of which the server has any business knowing.
-// The note left in server.h when that was done reads "this won't do.. I need to
-// include bg_public.h in the exe elsewhere. I'm including it here instead so we
-// can have our PERS_SCORE value. And have it be the proper enum value." Two
-// other engine files hit the same wall and gave up: both say "bg_public.h won't
-// cooperate in here" and hard-code the number they wanted.
-//
-// The enumeration is byte for byte identical in the two games, which is what
-// makes one copy of it correct rather than convenient. It lives beside q_math.h
-// rather than in the gamecode because the engine is the lower layer and may not
-// include upwards; q_shared.h pulls it in beside MAX_PERSISTANT, which is the
-// array it indexes, and asserts there that the two still agree. Both games get
-// it the same way, with no relative paths.
 
 #ifndef PERSINDEX_H
 #define PERSINDEX_H

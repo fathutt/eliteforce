@@ -1,47 +1,5 @@
 #!/usr/bin/env python3
-"""Six sky faces, each one identifiable on sight.
-
-A skybox is six images and a set of conventions about which way up each of them
-goes. The conventions are not written down anywhere in the engine; they are
-implied by a table of axis swaps in tr_sky.cpp and by whatever the original
-artists happened to do. Anyone changing how the sky is sampled - to a cubemap,
-say - is changing exactly those conventions, and a flat blue sky cannot tell
-them whether they got it right.
-
-So these faces are not flat. Each carries:
-
-  - its own base colour, so which face is on screen is a colour count;
-  - a marker square in one corner, in a second colour, so which way the face is
-    rotated is a position;
-  - a stripe along one edge, so a mirrored face is not mistaken for a rotated
-    one - a mirror and a rotation can put the marker in the same corner.
-
-The base colours are far apart in RGB and none of them is a colour the fixture
-uses elsewhere. The marker is white and the stripe is black, which no base
-colour comes near.
-
-    make_test_sky.py <dir> <basename>     writes <basename>_{rt,bk,lf,ft,up,dn}.tga
-    make_test_sky.py --mask <path.tga>    writes one greyscale ramp
-    make_test_sky.py --clouds <path.tga>  writes a tiling cloud layer with alpha
-
-The mask is not a sky face. It is the screen-wipe mask the renderer looks for at
-textures/common/dissolve, and it lives here because it is the same Targa writer
-and because the wipe is what the sky-less half of the fixture needed: without
-that file the engine prints "no screen wipe" and the whole dissolve path - which
-is where a 5120-wide monitor found a copy sixteen times larger than its
-destination - never runs at all.
-
-The suffix order is ParseSkyParms's. Which face you actually see looking in a
-given direction is NOT that order: DrawSkyBox indexes the images through
-sky_texorder = { 0, 2, 1, 3, 4, 5 }, so the second and third are swapped. Read
-off the code and then confirmed by looking at the picture:
-
-    +X -> rt    -X -> lf    +Y -> bk    -Y -> ft    +Z -> up    -Z -> dn
-
-so the fixture's player, who starts at the origin looking along +Y, sees "bk".
-Which is the sort of thing this fixture exists to pin down: the first guess here
-was that the suffixes lined up with the axes, and the picture said otherwise.
-"""
+"""Six sky faces, each one identifiable on sight."""
 
 import os
 import struct
@@ -137,18 +95,7 @@ def mask_pixels():
             for _ in range(SIZE)]
 
 
-# Wider than the renderer used to be willing to keep. 4096 is past the old
-# ceiling of 2048, so the same file measures the cap from both sides: before the
-# ceiling was lifted the loader halved this to 2048 and said nothing, and
-# imagelist is where that shows.
-#
-# A power of two, because the loader refuses anything else outright - "Refusing
-# to load non-power-2-dims" - which is worth knowing before spending an
-# afternoon on a texture that never reaches the code being tested.
-#
-# White, because it is the floor of the room the sky fixture stands in and the
-# checks there are about the sky. A texture that changed the picture would be
-# testing two things at once.
+# Wider than the renderer used to be willing to keep.
 WIDE_W = 4096
 WIDE_H = 64
 

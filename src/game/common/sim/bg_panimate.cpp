@@ -4832,18 +4832,6 @@ void PM_SetAnimFinal(int *torsoAnim,int *legsAnim,
 		}
 
 		// Make Sure Not To Play Too Fast An Anim
-		//----------------------------------------
-		//
-		// This is where the feet go back to sliding, and silently. The cycle is
-		// scaled to match the ground until the scale reaches this ceiling, and
-		// past it the ground keeps accelerating and the legs do not - so the
-		// faster something moves, the worse the slide, which is the opposite of
-		// what the system is for. The ceiling is a cvar now rather than a
-		// literal, at the value it already had, and g_noFootSlideDebug says
-		// when it fires and by how much. The reference speeds beside it are
-		// guesses - the FIXME above says so in the original author's words -
-		// and they cannot be tuned by anyone who cannot see the number they are
-		// wrong by.
 		const float	maxPlaybackSpeed = (g_noFootSlideMaxScale->value * timeScaleMod);
 
 		if (animSpeed>maxPlaybackSpeed)

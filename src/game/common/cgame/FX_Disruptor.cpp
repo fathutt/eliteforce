@@ -24,21 +24,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 // Shared cgame: this file is compiled into BOTH games, and it is one file
 // rather than two copies. See claude/DF3-ARC03-Rule.md.
-//
-// Outcast's copy is the base and three things came across it. The precompiled
-// -header include is gone - Academy reached this file through cg_headers.h,
-// which Outcast has no equivalent of, the same shape as g_headers.h on the game
-// side. FX_AddLine now carries Academy's two extra parameters, clientID and
-// impactFX_id, which Outcast's overload was given in the commit before this
-// one; every call here passes -1 and 0, which is what the old signature meant.
-// And the banner over FX_DisruptorAltMiss said FX_DisruptorAltShot - a typo
-// Academy had already fixed, not a rename: both functions exist and are called
-// in both games.
-//
-// FX_KothosBeam is Academy's alone - the Kothos twins' beam, which Outcast has
-// no level for. Outcast gets a function nothing calls, which costs one symbol
-// and no instructions on any path, and is the same trade as the two extern
-// lines in teams.h.
 #include "cgame/cg_local.h"
 #include "cgame/cg_media.h"
 #include "cgame/FxScheduler.h"

@@ -81,20 +81,6 @@ cvar_t	*com_speedslog;		// 1 = buffer log, 2 = flush after each print
 cvar_t  *com_homepath;
 
 // WHICH GAME THIS IS, and the one place that decides it.
-//
-// It used to be decided by JK2_MODE at compile time, which is what made two
-// binaries out of one engine. The cvar is CVAR_INIT - "don't allow change from
-// console at all, but can be set from the command line", which is exactly the
-// property wanted: the identity of the game has to be settled before anything
-// loads and must not move afterwards. Changing it mid-run would mean reading
-// the same structures a different way while the other game's module is already
-// in memory.
-//
-// The cvar is read ONCE, here, into the boolean below, and every caller goes
-// through Com_IsOutcast(). That is not ceremony: a cvar can be reset by
-// cvar_restart or by a config nobody expected, and a hundred and twenty-eight
-// call sites reading it directly would each be a chance to disagree with the
-// rest of the process about what game this is.
 cvar_t  *com_game;
 
 /*
@@ -467,23 +453,6 @@ void QDECL Com_Printf( const char *fmt, ... ) {
 		// logfile
 		if ( com_logfile && com_logfile->integer ) {
 			// Opening the log prints, and printing opens the log.
-			//
-			// FS_SV_FOpenFileWrite says "writing to: <path>" through
-			// Com_DPrintf on its way to fopen. That lands back here with
-			// logfile still zero, which opens it again, which prints again -
-			// and the stack runs out. The engine dies before the renderer
-			// starts, with several hundred copies of one line in the log.
-			//
-			// It needs developer to be on, which is why it has never happened:
-			// Com_DPrintf returns immediately otherwise, so the cycle has no
-			// second step. Nothing on this bench had ever set it, and the first
-			// run that did found this in one go - which puts "the engine has
-			// never been started with developer 1" on the list of things nobody
-			// had tried, beside vid_restart and the rest.
-			//
-			// It matters more than a switch nobody uses: developer 1 is exactly
-			// what a person is asked to turn on when something needs
-			// diagnosing, so this was a trap laid in the path out of trouble.
 			static qboolean	opening = qfalse;
 
 			if ( !logfile && FS_Initialized() && !opening ) {
@@ -653,34 +622,9 @@ void NORETURN Com_Quit_f( void ) {
 
 
 
-/*
-============================================================================
+// COMMAND LINE FUNCTIONS
 
-COMMAND LINE FUNCTIONS
-
-+ characters seperate the commandLine string into multiple console
-command lines.
-
-All of these are valid:
-
-quake3 +set test blah +map test
-quake3 set test blah+map test
-quake3 set test blah + map test
-
-============================================================================
-*/
-
-// One entry per "+command" on the command line. The number used to be 32, which
-// is a 1999 number and small enough to reach by accident: the headless bench
-// reaches it with an ordinary run, and what happens at the limit is worse than
-// the limit itself - Com_ParseCommandLine simply returns, so the commands past
-// it are silently dropped. That included the "+quit" at the end of the bench
-// run, and the symptom was a stage that "hung" until its timeout killed it,
-// with nothing anywhere saying why.
-//
-// Ninety-six because these are pointers into the command line the OS already
-// gave us, so the array costs a page at most, and because anything that reaches
-// ninety-six deserves the warning below rather than a bigger array.
+// One entry per "+command" on the command line.
 #define	MAX_CONSOLE_LINES	96
 int		com_numConsoleLines;
 int		com_droppedConsoleLines;
@@ -1102,19 +1046,6 @@ Com_GetRealEvent
 =================
 */
 // THE TAPE - DET-03 / DET-10 (REPLAY-01).
-//
-// Everything the engine is told from outside arrives here: keys, mouse,
-// console lines, and - in the empty event that ends every batch - the time.
-// Frame length, sv.time, cls.realtime and the game's seed all grow from those
-// times (docs/DF3/DF3-DET-03-Clock-Census.md), so writing down every event this
-// returns, empty ones included, and handing the same ones back later replays
-// the run.
-//
-// DET-10 upgrades the tape to journal.dfr (DF3R v2, see journal_tape.h): the
-// header carries the build hash (GIT_TAG), game id, startup argv and world-CRC
-// stride, so a tape from another build or game is refused loudly; and the
-// stream interleaves tagged event records with periodic world CRC records
-// (player, entities, config) verified on the matching server tick.
 
 static qboolean Com_JournalWriteBytes( const void *buf, size_t len ) {
 	if ( !len ) {
@@ -1605,22 +1536,6 @@ void Com_ExecuteCfg(void)
 	// THE DEFAULT BINDINGS COME FROM THE TABLE IN cl_binds.cpp, and default.cfg
 	// is not read at all any more. Owner's decision of 14 September: no looking
 	// back at mods, no config versioning, the file goes.
-	//
-	// What it used to be: default.cfg, a text file inside a retail pak, exec'd
-	// here before the user's config. AST-27 had already made it optional so a
-	// folder with our own data and no twenty-year-old installation would start -
-	// and it did start, with not one key bound to anything.
-	//
-	// The deeper reason is that the layout is a decision of this project and it
-	// was living in data we do not ship. Settings never worked that way: a
-	// cvar's default is written where the cvar is declared, and the user's
-	// config is a sparse overlay of what he has touched. Bindings were the
-	// exception only because Quake shipped them as text in 1996, so that a
-	// modder could change the layout without a compiler.
-	//
-	// The order below is unchanged and still matters: this puts the table's
-	// keys on, and the user's config - which begins with unbindall and then
-	// lists everything - runs next and wins entire.
 	UI_BindApplyDefaults();
 
 	if(!Com_SafeMode())
@@ -1836,29 +1751,11 @@ void Com_Init( char *commandLine ) {
 		Cmd_AddCommand ("game", Com_Game_f );
 
 		// The frame profile: com_profile, profiledump, profileclear.
-		//
-		// Here rather than in the renderer, and that is the whole reason it lives
-		// in qcommon at all. The two things this project most wants to time - the
-		// skinning of a character, and the SECOND skinning of the same character on
-		// every collision trace - are in src/render/ghoul2, which is neither the engine
-		// nor the renderer. A profiler owned by the renderer could not see the one
-		// measurement the audit calls the most undervalued node in the frame.
 		Prof_Init();
 
 		com_developer = Cvar_Get ("developer", "0", CVAR_TEMP,
 		"print what the engine is doing as it does it, and let developer-only commands run" );
 		// On, and flushed after every line, which is what the 2 means.
-		//
-		// The default was off, so the only record of a run was whatever the
-		// player thought to type condump into before the window went away - and
-		// a crash takes the console with it, which is precisely the run whose
-		// record is worth having. Asking somebody to reproduce a crash with
-		// logging switched on is asking them to have it happen twice.
-		//
-		// Flushed rather than buffered because a buffered log of a crash ends
-		// several hundred lines before the crash. The cost is one fflush per
-		// printed line, against a game that is doing rather more than that per
-		// frame. Turn it off with +set logfile 0.
 		com_logfile = Cvar_Get ("logfile", "2", CVAR_TEMP,
 		"0 off, 1 write the console to qconsole.log, 2 the same and flush after every line" );
 		com_speedslog = Cvar_Get ("speedslog", "0", CVAR_TEMP,
@@ -1878,20 +1775,6 @@ void Com_Init( char *commandLine ) {
 		"allow dev_screenshot() calls in .dfscript when devMode is active" );
 
 		// THE ENGINE'S DICE, AND WHERE THEY START - DET-01.
-		//
-		// Q_flrand and Q_irand run off one generator per module, and the
-		// engine's copy of it has been starting at the same literal since 1999
-		// because Rand_Init existed and NOTHING CALLED IT. Every run of the
-		// engine drew the same numbers in the same order, which nobody noticed
-		// because what they decide is a spark's angle and a fog's tint.
-		//
-		// The reason to fix it is not the sparks. It is that "run it again the
-		// same way" has to be possible before anything can be replayed, and
-		// that needs a seed you can see and set, not one you cannot reach.
-		//
-		// Zero means the clock, which is what a player should get. Anything
-		// else is the seed, and the number is printed either way, so a run that
-		// went wrong can be repeated from its own log.
 		com_randomSeed = Cvar_Get ("com_randomSeed", "0", CVAR_INIT,
 		"the seed the engine's random numbers start from; 0 takes it from the clock" );
 		{
@@ -2014,27 +1897,7 @@ void Com_Init( char *commandLine ) {
 
 //==================================================================
 
-/*
-THE SETTINGS ARE WRITTEN BESIDE THE OLD ONES AND THEN MOVED OVER - CFG-01.
-
-FS_FOpenFileWrite truncates. That means the instant this function is entered the
-player's entire configuration - every archived cvar and every key binding - has
-already been destroyed, and it exists again only once the last byte is written.
-Anything in between leaves nothing: this runs on the way out of the process,
-which is exactly when a machine gets shut down, a driver takes the process with
-it, or somebody closes the window twice.
-
-The cost of doing it properly is one temporary name and one rename, both of
-which the filesystem has had all along. A rename over an existing file is atomic
-on every platform this builds for, so the old settings survive until the new
-ones are complete, and a run that dies half way through loses the write rather
-than the settings.
-
-The header line says what the file is rather than telling the reader not to
-touch it. People do edit these by hand - that is what a text file in a home
-directory is for - and "do not modify" was inherited from a decade before the
-engine had a console that could set anything.
-*/
+// THE SETTINGS ARE WRITTEN BESIDE THE OLD ONES AND THEN MOVED OVER - CFG-01.
 void Com_WriteConfigToFile( const char *filename ) {
 	fileHandle_t	f;
 	char			temp[MAX_QPATH];
@@ -2227,29 +2090,7 @@ void G2Time_ResetTimers(void);
 void G2Time_ReportTimers(void);
 #endif
 
-/*
-==============================================================================
-
-WHERE A MAP LOAD SPENT ITS TIME
-
-Loading a level is the longest thing the engine does with the player watching,
-and until now the only number anybody had for it was the whole of it. That is
-enough to know a load is slow and not enough to do anything about it: reading
-the collision tree, registering every image and model, starting the gamecode
-and settling the first frames are four different problems with four different
-fixes, and a single figure hides which one is the expensive one.
-
-It is also the number the whole question of loading screens turns on - whether
-two halves of a level can be joined, whether the next map can be read while the
-player is still walking around this one. Choosing between those without knowing
-where the seconds go is guessing.
-
-Deliberately coarse: half a dozen phases, named after what they are rather than
-after the function that happens to bracket them. A profiler gives more and is
-not here when a player says "it takes ages on my machine".
-
-==============================================================================
-*/
+// WHERE A MAP LOAD SPENT ITS TIME
 
 #define	MAX_LOAD_PHASES	16
 
@@ -2332,38 +2173,7 @@ void Com_LoadPhaseReport( void )
 	com_numLoadPhases = 0;
 }
 
-/*
-=================
-Com_ReportShippedData
-
-What the build ships under base/, and how much of it arrived.
-
-THE DEFECT THIS EXISTS FOR was not in any program. The build produces five
-separate things under base/ - shaders.pak, fonts/, rml/, shaders/ and
-textures/ - and the instructions for assembling a playable folder listed two of
-them. So three never reached the install: the interface documents, our
-materials and our pictures. Nothing complained, because an engine cannot miss
-what it was never told to expect. A sky we had shipped for kejim was simply not
-there, the fonts were not there, and from inside the game every one of those
-looked like a rendering bug rather than a missing file.
-
-The build now writes down what it produced (tools/package/manifest.py) and this
-reads that list back and opens every file on it. The manifest is part of the
-payload like everything else in it, which makes the check self-detecting: if
-the manifest itself did not arrive then none of our data did, and that is what
-this says.
-
-It reports rather than refuses, and deliberately. Every one of these is
-survivable - the engine runs with no interface documents, draws with no
-materials of ours and starts with no pictures of ours - and an engine that
-refuses to start over a missing decoration is worse than one that says what is
-missing. shaders.pak is the exception and it already fails hard on its own, in
-the renderer, where the failure means something.
-
-Retail archives are not listed and not checked here. They are not ours, and
-without them the engine already fails early and clearly.
-=================
-*/
+// Com_ReportShippedData
 void Com_ReportShippedData( void )
 {
 	union {
@@ -2501,14 +2311,6 @@ void Com_Frame( void ) {
 		}
 
 		// THE FRAME STARTS HERE AND NOT AT THE TOP OF THIS FUNCTION.
-		//
-		// Everything above is the frame-rate limiter sleeping off whatever time
-		// the last frame did not use. Counting it would make every frame read as
-		// exactly one over com_maxfps, and the neighbouring tree has already
-		// published that table by accident: a p50 of 16.661 ms that turned out
-		// to be the schedule rather than the price, with the engine's own work
-		// making up 1.4% of it. A profile that reports the sleep is a profile
-		// that says the engine is at its frame cap on every machine ever built.
 		Prof_BeginFrame();
 		Prof_Enter( JP_FRAME );
 
@@ -2553,15 +2355,6 @@ void Com_Frame( void ) {
 		}
 
 		// THE GAME, WHICH IS NOT THE RENDERER AND WAS NOT BEING TIMED AT ALL.
-		//
-		// Everything else in this profile is inside the client and the back end,
-		// and the frame zone covers the lot - so the difference between frame
-		// and the sum of the rest was unattributed, silently. That is exactly
-		// where a crowd of characters would land: the AI runs here, and so does
-		// every collision trace a swing asks for.
-		//
-		// Named server rather than game because that is the function: the
-		// simulation for one tick, whoever it belongs to.
 		Prof_Enter( JP_SERVER );
 		SV_Frame (usec);
 		Prof_Leave( JP_SERVER );

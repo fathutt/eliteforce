@@ -196,27 +196,7 @@ static df3AmbTokenResult_t DF3_AmbToken( df3AmbParse_t *p, char *out, int outSiz
 	return DF3_AMB_TOKEN;
 }
 
-/*
-DOES THE LINE AT THE CURSOR OPEN A SET CALLED name?
-
-Two defects, both measured through the engine's own sink, both silent:
-
-  "  generalSet water"   ZERO sets and ZERO warnings. Every keyword INSIDE a
-                         set always tolerated an indent, because sscanf skips
-                         whitespace; the line that OPENS a set was compared
-                         from the first byte of the line. So an indented set
-                         did not match, the line was skipped as ordinary text,
-                         and the whole set went with it without a word - on a
-                         file where nothing looks wrong.
-
-  "generalSetwater"      A SET NAMED water. Ten bytes were compared and the
-                         eleventh was never asked about.
-
-So the comparison skips the indent, and the name has to END: whitespace, a line
-ending, or the end of the file.
-
-Returns the offset of the first byte after the name, or -1.
-*/
+// DOES THE LINE AT THE CURSOR OPEN A SET CALLED name?
 static int DF3_AmbLineOpensSet( const df3AmbParse_t *p, const char *name )
 {
 	int		at = p->at, i = 0;

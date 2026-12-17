@@ -25,49 +25,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 // Shared gamecode: this file is compiled into BOTH games, and it is one file
 // rather than two copies. See claude/DF3-ARC03-Rule.md.
-//
-// ARC-93. 173 disagreeing lines of 1102 against 1255, and almost all of them
-// were one entity: target_level_change. Everything else in the file is the same
-// entity set doing the same thing.
-//
-// WHAT WAS DECIDED:
-//
-// ONE. target_level_change ends a level DIFFERENTLY in the two games, and the
-// difference is keyed on map data, so it cannot be a merge. Spawnflag 2 is
-// HIDEINFO in Outcast and NO_STORYSOUND in Academy - the SAME BIT, two meanings,
-// and both games' retail maps set it. Outcast then shows its own end-of-level
-// screen, drawn in cgame from missionStats (cg_info.cpp); Academy hands the
-// numbers to a menu through ui_stats_* cvars and plays a story sound. So the
-// mechanism is shared and the tail is per game: G_LevelChangeSpawn reads the
-// keys, G_LevelChangeInfo arranges the screen, and each game answers for itself
-// in g_target_jo.cpp / g_target_ja.cpp. Same form as g_svcmds at ARC-89.
-//
-// TWO. set_mission_stats_cvars is SHARED even though only Academy calls it. It
-// is game-agnostic arithmetic over missionStats_t, and that class is byte-for-
-// byte identical in both games - checked, all fourteen fields and both save
-// hooks. Outcast gets the function and does not call it yet; when its screen is
-// re-authored it will not have to be written again.
-//
-// THREE. The scriptrunner's call becomes Df3Game()->RunScript with a BARE
-// script name, which is Academy's form, and that required a fix in Outcast that
-// was overdue anyway. Academy's RegisterScript prepends DF3_SCRIPT_DIR when the
-// name does not already carry it; Outcast's CDf3GameInterface::RunScript,
-// added at ARC-84, forwarded straight to ICARUS_RunScript, which prepends
-// nothing. Three call sites in src/game/common already passed bare names -
-// g_svcmds.cpp twice and g_roff.cpp once - so "runscript" from the console and
-// a ROFF's script notetrack have been looking for "foo.IBI" instead of
-// "scripts/foo.IBI" in Outcast since those files were merged. The prefixing now
-// lives in Outcast's interface, where ARC-84 put the difference.
-//
-// FOUR. target_secret takes Academy's self-healing counter over Outcast's
-// assert. Outcast asserted that totalSecrets was non-zero and did nothing else;
-// in a release build the assert is gone and the screen reads "1 of 0". Academy
-// raises totalSecrets to match instead, which is a better number and cannot
-// crash a debug build on a map whose author forgot the count.
-//
-// FIVE. The commented-out spawnflag test in target_autosave_use is Outcast's
-// and it STAYS commented out, per the standing rule about dead code: it is an
-// unfinished "only autosave if flagged" and may be wanted.
 
 #include "cgame/cg_local.h"
 #include "sim/Q3_Interface.h"

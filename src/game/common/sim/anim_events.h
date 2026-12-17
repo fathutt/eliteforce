@@ -21,13 +21,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 // Animation events - a sound, a footstep, an effect, a shot at a given frame of
 // an animation - in ONE form for both games (save format 21).
-//
-// Academy keyframes them in animevents.cfg as animevent_t records of several
-// kinds; Outcast keyframed only sounds, in animsounds.cfg, as animsounds_t.
-// Outcast now reads its file into the same records - every line an AEV_SOUND -
-// so the animation set that holds them, and the save that writes it, are one.
-// Moved here out of Academy's bg_public.h, which includes this, as does
-// Outcast's.
 
 #ifndef DF3_ANIM_EVENTS_H
 #define DF3_ANIM_EVENTS_H

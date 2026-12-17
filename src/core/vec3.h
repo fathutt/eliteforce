@@ -13,44 +13,6 @@ Foundation.
 #pragma once
 
 // A three-component vector that is a type rather than an array.
-//
-// vec3_t is `typedef float vec3_t[3]`, and everything awkward about vectors in
-// this engine follows from that one line. An array cannot be returned from a
-// function, cannot be assigned, decays to a pointer the moment it is passed,
-// and gives the size of a pointer when sizeof is applied to a parameter. That
-// is why there are thirty-odd VectorSomething helpers doing what `a - b` would
-// do, and why nothing anywhere can check that a function was handed three
-// components rather than two or four.
-//
-// WHY THIS IS A NEW NAME AND NOT A REDEFINITION OF vec3_t.
-//
-// Changing the typedef in place would compile, and it would be silently wrong
-// in the worst way this project knows. Today `void f( vec3_t out )` means "here
-// is a pointer to the caller's array, write to it". As a struct that same
-// signature means "here is a copy", so every output parameter in the engine -
-// and there are hundreds - would keep compiling, keep running, and quietly
-// write to a temporary that is thrown away on return. The compiler cannot flag
-// it, because both readings are legal. A defect that survives compilation,
-// survives the tests that do not look at the value, and changes what the game
-// does is exactly the class this project spends its time digging out.
-//
-// So the migration is by name: this type is introduced beside vec3_t, call
-// sites move over a file at a time, and vec3_t goes away when nothing uses it.
-// Each move is small enough to read and to check against the binary.
-//
-// THE RULE FOR MIGRATED CODE, and it is the whole reason for the above:
-//
-//     inputs   const Vec3 &     (or by value, which is three floats)
-//     outputs  Vec3 &           - NEVER Vec3, and never a pointer
-//
-// LAYOUT.
-//
-// The memory has to stay exactly what it was: three floats, in order, twelve
-// bytes, no padding. Savegames write it, BSPs and models contain it, and a
-// great deal of code casts between float* and vec3_t in both directions. The
-// static_asserts below hold that, and tests/vec3_test.cpp checks it against a
-// real float[3] rather than against its own arithmetic - a type that agrees
-// with itself about its layout proves nothing.
 
 #include <stddef.h>
 

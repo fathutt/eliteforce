@@ -11,37 +11,6 @@ Foundation.
 */
 
 // tr_image_decode.cpp - what a picture decoder is allowed to touch - LOAD-01.
-//
-// The measurement that produced this file: a retail load spends 3578 ms
-// decoding 708 pictures on one thread, which is 37% of the whole load - tga 625
-// over 159 files, jpg 2464 over 491, png 407 over 58. Spread across three
-// formats and seven hundred files, so the answer is more than one at a time,
-// not one faster decoder.
-//
-// The seam was cut first: LoadTGAFromBuffer, LoadPNGFromBuffer and
-// LoadJPGFromBuffer decode a buffer somebody else read, because the filesystem
-// in this engine is not thread-safe and reading has to stay on the main thread.
-// Then the decoders still could not move, for two reasons that are both here:
-//
-//   THE ALLOCATOR. Every one of them took its output from R_Malloc, which is
-//   CL_Malloc, which is the zone - a single global free list with no lock. Two
-//   decoders on two threads is a corrupted heap, and not immediately: the
-//   damage shows up in whatever allocates next.
-//
-//   THE CONSOLE. A malformed file makes a decoder print, and Com_Printf writes
-//   into a shared console buffer with no lock either. Rare is not safe; it is
-//   just hard to reproduce.
-//
-// So: pixels come from plain malloc, and complaints go into a buffer the thread
-// that started the decode owns, replayed on the main thread when it collects
-// the result. Nothing a decoder does now reaches a global.
-//
-// WHY NOT A LOCKED ZONE. Because the zone is not only the pictures - it is
-// every allocation the engine makes, and a lock around all of it to let three
-// decoders run is a lock the whole engine then waits on. malloc is already
-// thread-safe on every platform this builds for, and a decoded picture lives
-// for a few milliseconds between the decoder and the upload, which is exactly
-// what malloc is for and exactly what a tagged zone is not.
 
 #include "../../server/exe_headers.h"
 
@@ -114,22 +83,7 @@ int R_ImagePixelBlocks( void )
 }
 
 
-/*
-COMPLAINTS FROM A THREAD THAT MUST NOT PRINT.
-
-A sink is installed by whoever runs a decode off the main thread, and removed
-before that thread does anything else. With no sink installed this is
-CL_RefPrintf and nothing has changed, which is what keeps the single-threaded
-path exactly as it was.
-
-Each record is one byte of print level PLUS ONE, followed by a NUL-terminated
-string, so a warning stays a warning when it is replayed. Plus one because
-PRINT_ALL is nought: stored as it comes, the commonest level in the engine would
-terminate the buffer in front of its own message and every record after it would
-be lost. A message that does not fit is dropped and the sink says so once - a
-diagnostic that silently truncates is worse than one that admits it ran out of
-room.
-*/
+// COMPLAINTS FROM A THREAD THAT MUST NOT PRINT.
 static thread_local df3DecodeSink_t	tr_sink;
 
 void R_ImageDecodeSinkBegin( char *buf, int size )

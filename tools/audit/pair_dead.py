@@ -1,50 +1,5 @@
 #!/usr/bin/env python3
-"""Which of Academy's additions are DEAD in Outcast - a shortlist, not an answer.
-
-WHAT THIS IS FOR. 72% of what is left of ARC-03 is one shape repeated: the
-Academy file contains the Outcast file almost whole, plus more. Merging such a
-pair is not a choice between two forms - it is a question about each block
-Academy has and Outcast does not: can that block run in Outcast at all?
-
-That question was answered BY HAND for the three weapons of ARC-83. Academy's
-additions named CLASS_VEHICLE and CLASS_BOBAFETT, and the token FP_SEE; none of
-the three appears anywhere in src/game/jo, so the additions were dead there and
-could be taken without asking the owner. This does the same reading for a whole
-pair at once.
-
-IT NEVER SAYS "DELETE THIS", AND THE NAME IS A TRAP. "Dead in Outcast" here
-means one thing only: Academy has a block, and OUTCAST'S OWN CODE never names
-what that block needs, so taking Academy's form cannot change what Outcast does.
-The block is kept, in the shared file, inert on one side. That is the opposite of
-deleting it.
-
-The owner's standing rule, 15 September: commented-out and switched-off code is
-not removed on sight, because it is often an unfinished feature that can be
-brought back. This tool is not a way around that rule and does not touch such
-code: it reads what Academy HAS, not what either game has crossed out.
-
-WHAT IT PROVES, AND WHAT IT DOES NOT. It proves that a NAME does not occur in
-the other game's tree. That is not the same as unreachable:
-
-  - a block may become reachable through data we have not shipped yet - a .npc
-    or .sab file naming a class that exists in the enum but in no file today;
-  - a name shared by both games can mean different things on either side;
-  - reachability through a function pointer, a script command or a console
-    command is invisible to a text search, by construction.
-
-So the output is a SHORTLIST FOR THE OWNER. Blocks it calls dead are the ones he
-does not have to look at; blocks it cannot are exactly the ones he should. Today
-he gets every difference; this is meant to give him the residue.
-
-RULE 24 APPLIES TO THIS FILE HARDER THAN TO MOST. A tool whose whole job is to
-say "nothing found" will say it for the wrong reasons unless it is checked
-against an answer somebody already knows. --selfcheck does that: it runs the
-ARC-83 pair out of git history and requires the three names that decided it.
-
-USAGE
-  tools/audit/pair_dead.py src/game/jo/game/x.cpp src/game/ja/game/x.cpp
-  tools/audit/pair_dead.py --selfcheck
-"""
+"""Which of Academy's additions are DEAD in Outcast - a shortlist, not an answer."""
 
 import difflib
 import io
@@ -59,24 +14,6 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 
 # OUTCAST'S OWN CODE, AND NOTHING ELSE - and the reason is the most useful thing
 # this tool taught, so it is written where the list is.
-#
-# The obvious widening is to every tree Outcast compiles: src/game/jo plus
-# src/game/common plus the engine. It was tried, and it turned the self-check red,
-# correctly. src/game/common is Academy's text by construction - that is what ARC-03
-# does - so asking whether Outcast "has" a name and letting src/game/common answer
-# is asking Academy about Academy. CLASS_BOBAFETT and FP_SEE were already in
-# shared weapon files at the time of ARC-83, put there by earlier merges whose
-# Academy-only branches are dead in Outcast for exactly the reason under
-# examination. The argument closes on itself.
-#
-# So the reference is src/game/jo: the part of Outcast that no merge has touched.
-# It answers "does OUTCAST'S OWN CODE ever say this", which is the question
-# ARC-83 actually asked and won on.
-#
-# AND THE COST OF THAT CHOICE IS A DEADLINE ON THE TOOL. Every pair merged moves
-# text out of src/game/jo and into src/game/common, so the evidence base shrinks with
-# every success. This works best now and worse every week. If it is going to be
-# used, it should be used early.
 OUTCAST_TREES = ["src/game/jo"]
 # The self-check reads the tree as it was at SELFCHECK_COMMIT, which predates
 # REPO-01 - so these are THAT commit's spellings, and they stay so. The first

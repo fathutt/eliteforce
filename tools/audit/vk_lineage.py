@@ -1,37 +1,5 @@
 #!/usr/bin/env python3
-"""Which upstream does each function in the Vulkan renderer belong to?
-
-The lineage is not in doubt and it is written down in vk_local.h: Quake3e ->
-EternalJK -> JKSunny/EternalJK@pbr -> us. What is in doubt is what happened to
-each individual function along the way, and that question has a cheap answer -
-compare the body against both upstreams and see which one it matches.
-
-This is the same instrument as tools/audit/g2_lineage.py, pointed at a different
-seam. That one turned "the Ghoul2 in this tree feels like the multiplayer one"
-into 1842 differences against single-player and 1102 against multiplayer, and
-then into ten specific repairs. Nothing about that outcome came from reading the
-code; it came from counting.
-
-What the buckets mean, and why one of them is worth more than the rest:
-
-  ours          we changed it, and we know we did
-  ours only     it does not exist upstream at all
-  inherited     identical to Quake3e - untouched, however old
-  DIVERGED      identical to EternalJK, and EternalJK differs from Quake3e
-
-That last one is the interesting bucket. It is code we did not write, did not
-review, and inherited from an intermediate that changed it for reasons of its
-own - a multiplayer fork's reasons, in a single-player engine. Every Ghoul2
-defect this project has found lived in exactly that shape.
-
-  vk_lineage.py                    counts, and the diverged list
-  vk_lineage.py --bucket diverged  the names in one bucket
-  vk_lineage.py --name vk_shutdown all three bodies, side by side
-  vk_lineage.py --report OUT.md    the whole table
-
-The upstream trees are read and never written. Point DF3_QUAKE3E and DF3_EJK at
-checkouts if they are not in the default places.
-"""
+"""Which upstream does each function in the Vulkan renderer belong to?"""
 
 import argparse
 import os
@@ -143,16 +111,6 @@ def index(directory, exts):
 
 
 # Spellings that mean the same thing on both sides of the lineage.
-#
-# Without these the table is useless, and that is not an exaggeration: the first
-# run reported a hundred and fifty-three diverged functions, and reading the
-# smallest of them showed the difference was `qvkQueueWaitIdle` against
-# `vkQueueWaitIdle`. A tool that reports a rename as a divergence buries the
-# three real ones under a hundred and fifty.
-#
-# Each of these is a whole-tree substitution someone made once, and every one of
-# them is recorded here rather than in a comment somewhere, so that the next
-# person to add one can see what the others were.
 EQUIVALENT = [
     # Quake3e loads Vulkan entry points into its own qvk* pointers; we moved to
     # volk, which uses the unprefixed names.

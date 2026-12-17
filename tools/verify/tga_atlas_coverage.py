@@ -1,46 +1,5 @@
 #!/usr/bin/env python3
-"""How much of each tile of the shadow atlas was drawn into.
-
-The shadow map is a depth attachment, which no screenshot can see. r_shadowMapDebug
-draws one block of it into a corner of the colour buffer, and shadowmap.frag paints
-the CLEAR VALUE as pure blue on purpose, so that "nothing was written here" and
-"something a long way off was written here" are not the same grey. This reads that
-picture back.
-
-    tga_atlas_coverage.py <file.tga> x0,y0,x1,y1 COLS,ROWS
-                          [--clear R,G,B] [--tile N --min PCT --max PCT]
-                          [--decreasing N,N,N,...] [--all-clear] [--slack PCT]
-
-The box is fractions of the image, 0,0 TOP left - the same convention
-tga_mean_delta uses and for the same reason: a targa is stored bottom-up and a
-box read straight out of the file lands mirrored.
-
-TILES ARE NUMBERED THE WAY THE ATLAS NUMBERS THEM: row-major from the TOP left of
-the block, which is tile 0. That is what get_viewport_rect computes and what the
-fill passes, so a report about tile 3 is a report about the fourth thing the fill
-drew, with no arithmetic in between to get backwards.
-
---decreasing is the claim a set of cascades makes and a set of cube faces does
-not: the near cascade's volume is the smallest, so a room overflows its tile and
-fills it, while the same room in the far cascade's volume is a speck. Coverage
-therefore falls off from the first cascade to the last. It is the cheapest
-statement that separates "four tiles were drawn" from "four tiles were drawn with
-the right four volumes" - four identical volumes would give four equal coverages
-and pass every other check here.
-
---slack is how much a tile may rise above the one in front of it before
---decreasing complains, in percentage points. Not zero: two adjacent cascades
-looking at the same wall from the same angle can land within a texel of each
-other, and a bar at exactly zero would then be a bar about rounding.
-
---factor turns --decreasing from "does not go up" into "goes down by at least
-this much", and it exists because the weaker form was measured passing a real
-mutation. Four cascades all fitted to the WHOLE view instead of to their own
-slice gave 0.6, 0.6, 0.6, 0.6 - four equal numbers, which "does not go up"
-accepts. The ratio does not: each tile has to be at most one over this of the
-one in front of it. Measured on a working fill, the ratios are 4.0, 3.0 and
-3.9, so a factor of 1.6 has room either side and still rejects equality.
-"""
+"""How much of each tile of the shadow atlas was drawn into."""
 
 import os
 import struct

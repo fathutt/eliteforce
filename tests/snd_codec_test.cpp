@@ -19,22 +19,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 // The sound codec layer, against a real compressed file.
-//
-// Replacing a decoder is the kind of change that compiles, links, runs, and is
-// wrong: the headless bench starts the engine and draws frames, but it never
-// plays a compressed sound, and there are no retail assets in this repository
-// to play. Without something like this, "it builds" would have been the whole
-// of the evidence - which is how the two defects in sections 14 and 21 of the
-// backlog got in.
-//
-// The fixture is one second of a 440 Hz sine at 22,050 Hz, mono, 32 kbit/s,
-// made by tools/verify/make_test_mp3.sh. It is committed rather than generated
-// at test time because generating it needs an encoder that a machine running
-// the tests has no other reason to have.
-//
-// This links the real snd_codec.cpp against stubs for the zone and the
-// filesystem, so what is under test is the layer itself: the window
-// arithmetic, the sniffing, the seeking and the channel folding.
 
 #include "../src/audio/snd_codec.h"
 #include "../src/audio/snd_music_path.h"
@@ -205,22 +189,7 @@ static int RunFixture( const char *psFixture, soundCodec_t expectCodec )
 
 	// --- length, which is a different question from the frame count ---------
 
-	// The frame count above is answered by walking the file. The length a
-	// STREAM reports is answered from a field the decoder filled in at open,
-	// and the two had drifted apart without anything noticing, because nothing
-	// asked the second question.
-	//
-	// dr_mp3 has two ways of saying it does not know: zero, when a Xing header
-	// carries a frame count of zero, and DRMP3_UINT64_MAX when there is no
-	// usable header at all. The open code handled the first and not the second,
-	// so every file without a Xing header - which is most of them, and all of
-	// the retail music - reported a length of zero seconds while decoding
-	// perfectly well. The dynamic music driver loops a track when fewer than two
-	// seconds of it remain, so a track that always had zero remaining was rewound
-	// on every frame and never became audible.
-	//
-	// Both fixtures that lack a header would have failed this from the day they
-	// were committed.
+	// The frame count above is answered by walking the file.
 	{
 		soundStream_t *pLen = (soundStream_t *)calloc( 1, sizeof( soundStream_t ) );
 
@@ -344,26 +313,6 @@ static int RunFixture( const char *psFixture, soundCodec_t expectCodec )
 	{
 		// A seek that cannot be done still has to leave the stream somewhere the
 		// caller can read from.
-		//
-		// It used to return early, leaving the window where it already was -
-		// while MusicInfo_t::SeekTo, which ignores the result, went back to
-		// counting from zero. Every read after that was a request from before
-		// the window, which is answered with silence, so one entry time in
-		// dms.dat that is past the end of the track it names cost the rest of
-		// the level's music. Being at the wrong end of a track is recoverable;
-		// being permanently silent is not.
-		// This does not yet discriminate, and it is worth saying why rather than
-		// leaving a check that looks like one. The damage a failed seek does is
-		// to leave the window somewhere other than where the caller thinks it
-		// is - and these fixtures are one second long, which is 47 kilobytes of
-		// mono, which fits inside the 50-kilobyte decode window. The window
-		// never scrolls, so it is always at zero, so a seek that leaves it alone
-		// and one that resets it are the same thing here.
-		//
-		// A fixture long enough to scroll the window would make this real, and
-		// would also make the "window scrolling" this test claims in its last
-		// line true. Until then this checks the return value and that the stream
-		// is still readable, which is the half that can be checked.
 		CHECK( S_CodecStreamSeekSeconds( pStream, 9999.0f ) == qfalse,
 			   "a seek past the end of the stream reported success" );
 
@@ -412,15 +361,6 @@ static int RunFixture( const char *psFixture, soundCodec_t expectCodec )
 
 // Music, which is the only stereo thing the engine streams and the only thing
 // that gets cloned.
-//
-// Everything above ran against one second of 22 kHz mono, and a mono output
-// frame is two bytes while a stereo one is four. Every offset the sliding window
-// works in is a byte count derived from a frame count, so a test that only ever
-// sees two-byte frames cannot distinguish frames from samples anywhere - and the
-// buffer it hands the reader is half the size a stereo read needs, which is a
-// heap overflow the moment a real music file is put through it. That is what
-// happened: the first retail .mp3 handed to this test overran its output buffer
-// before it could report anything about the audio.
 static void RunStereo( const char *psFixture )
 {
 	static const int kStereoRate	= 44100;
@@ -688,15 +628,6 @@ int main( int argc, char **argv )
 	}
 
 	// The same tone again, carrying a Xing header whose frame count says zero.
-	// Every .mp3 the retail games ship is like this, and the decoder reads that
-	// header and believes it - so the length came back as zero and the sound did
-	// not load. Four hundred and eighty seven of them in one run of the campaign,
-	// including every line of dialogue.
-	//
-	// It runs the whole fixture rather than just the count, because a length
-	// that has to be recovered by walking the frames is a length the streaming
-	// path reports too, and that is the half that decides how long a line of
-	// dialogue is on screen.
 	snprintf( sPath, sizeof( sPath ), "%s/tone_zerocount.mp3", psDir );
 	if ( RunFixture( sPath, CODEC_MP3 ) != 0 ) {
 		return 2;

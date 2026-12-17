@@ -27,19 +27,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 // Shared gamecode: this file is compiled into BOTH games, and it is one file
 // rather than two copies. See claude/DF3-ARC03-Rule.md.
-//
-// Identical in the two trees once Outcast's precompiled-header include is set
-// aside - the same mechanism that freed NPC_misc.cpp and g_objectives.cpp in
-// 619495d. This one was missed there, and the reason is a regex: the
-// normalisation dropped the include and the comment above it, but the comment
-// reads "leave this line at the top for all g_xxxx.cpp files..." and the
-// pattern spelled the filename \w+, which does not match a dot. One line
-// survived, the pair scored -1 instead of 0, and the file sat in the wrong
-// bucket for four commits.
-//
-// The include is written with its directory, which is what lets one file serve
-// two trees: ${JADir} and ${JODir} each come first on their own build's include
-// path, so "game/g_local.h" resolves into whichever game is compiling.
 #include "sim/g_local.h"
 #include "sim/g_functions.h"
 

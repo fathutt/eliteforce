@@ -102,34 +102,7 @@ void vk_destroy_sync_primitives( void )
 
 }
 
-/*
-ONE TIMELINE FOR THE QUEUE - RG-07.
-
-Every submission to vk.queue signals the next value of one timeline semaphore,
-vk.timeline, and everything that used to be a fence or a chaining semaphore is
-now a number on it:
-
-  was                                   is
-  tess[i].rendering_finished_fence      tess[i].submitted - wait until reached
-  aux_fence + aux_fence_wait            stagingValue - the staging batch not
-                                        yet waited for, 0 when none is
-  rendering_finished / rendering_       frameValue and uploadValue - what a
-  finished2, image_uploaded /           staging batch and a frame wait for on
-  image_uploaded2                       the GPU, as one wait each
-
-What stays binary is what has to: image_acquired, which vkAcquireNextImageKHR
-signals, and swapchain_rendering_finished, which vkQueuePresentKHR waits on -
-the presentation engine takes no timeline semaphores.
-
-The chaining the binary semaphores did is kept, and made total rather than
-conditional. A staging batch or a one-shot waits for the LAST value - so it
-follows both the frame that may still read what it overwrites and the earlier
-batch it must not overtake, which were two semaphores with two sets of rules
-about when each was set and consumed. A frame waits for the last UPLOAD value
-only, not for the frame before it, so the GPU is still free to overlap two
-frames. Waiting on a value that has already been reached costs nothing, which
-is what lets every submission wait unconditionally.
-*/
+// ONE TIMELINE FOR THE QUEUE - RG-07.
 uint64_t vk_queue_submit( VkCommandBuffer commandBuffer,
 	const VkSemaphore *binaryWaits, const VkPipelineStageFlags *binaryStages, uint32_t binaryWaitCount,
 	const VkSemaphore *binarySignals, uint32_t binarySignalCount,
@@ -247,19 +220,6 @@ qboolean vk_timeline_wait( uint64_t value, const char *where, void ( *onFail )( 
 
 
 // One row of the scene-pass table.
-//
-// Six passes share the main framebuffer's attachments - colour, depth
-// and, when multisampling is on, the multisampled colour - and differ in
-// nothing but their load and store ops. Written out longhand they were six
-// copy-paste blocks mutating one attachments[] array in sequence, so what any
-// one pass ended up with depended on which block ran before it. That is how
-// the shadow pass came to be created inside "if ( bloomActive || dglowActive )"
-// and left a null handle in vkCmdBeginRenderPass on every default install: in a
-// wall of assignments to shared state, being in the wrong block does not look
-// like anything.
-//
-// The colour attachment is always STORE-d - every one of these passes exists to
-// leave a picture behind - so that op is not a column.
 typedef struct {
     const char          *name;
     VkAttachmentLoadOp   colorLoad;
@@ -287,15 +247,6 @@ static vkOpenPass s_scenePass[SCENE_PASS_COUNT];
 static vkScenePass_t vk_scene_pass_ops( vkScenePassId_t id )
 {
     // Whether the depth buffer outlives the main pass.
-    //
-    // Soft particles belong in this list, and finding out why cost a run.
-    // Ending a pass whose depth is DONT_CARE throws the depth away. The
-    // resolve that follows then reads an empty buffer, every distance comes
-    // back as the far plane, every fade evaluates to one, and the picture is
-    // exactly the picture with the feature switched off - which is the hardest
-    // kind of wrong to notice, because nothing fails and nothing complains.
-    // What gave it away was the debug view: the resolved depth read 1.0
-    // everywhere, including where an opaque backdrop stood.
     const qboolean keepDepth = ( vk.bloomActive
         || vk.refractionActive || vk.sceneDepthActive ) ? qtrue : qfalse;
 
@@ -513,21 +464,7 @@ static qboolean vk_find_screenmap_drawsurfs( void )
     }
 }
 
-/*
-================
-vk_gpu_zone_begin / vk_gpu_zone_end
-
-The card's clock around one pass. See src/render/vulkan/vk_gpu_zones.h for the pool
-layout and the rules; nothing is decided here.
-
-BOTH ENDS AT THE BOTTOM OF THE PIPE, which is not what the whole-submission pair
-does. That pair asks how long the card took over this buffer, so its begin
-belongs at the top. A pass asks how long it took AFTER everything before it had
-finished, and a begin at the top of the pipe is written while the previous pass
-is still running - so the zone would start counting early and report its
-predecessor's tail as its own.
-================
-*/
+// vk_gpu_zone_begin / vk_gpu_zone_end
 void vk_gpu_zone_begin( int zone )
 {
 	int slot, q;
@@ -692,21 +629,7 @@ void vk_begin_post_blend_render_pass( vkScenePassId_t pass, qboolean clearValues
     vk_begin_scene_pass( pass, clearValues, vk.renderWidth, vk.renderHeight );
 }
 
-/*
-=================
-vk_begin_shadow_render_pass
-
-The light's own pass: one depth attachment and no colour at all. It draws the
-same geometry the depth pre-pass draws, from the light instead of the camera, and
-what it wants out is the distance to the nearest thing along each of the light's
-rays; a colour attachment would be a second thing to clear, store and never read.
-
-An OPEN PASS ON THE RENDER GRAPH (RG-12): begun here, filled by the surface loop
-in tr_backend.cpp, ended by vk_end_render_pass. The map is cleared on the way in -
-all six faces of every light together, once, which is why the render area is the
-whole atlas - and handed on read-only, where the lit surfaces sample it.
-=================
-*/
+// vk_begin_shadow_render_pass
 void vk_begin_shadow_render_pass( void )
 {
 	vk_gpu_zone_begin( VKZ_SHADOW );
@@ -1075,29 +998,7 @@ void vk_begin_post_depth_extract_render_pass( void )
 	vk_begin_scene_pass( SCENE_PASS_POST_DEPTH, qfalse, vk.renderWidth, vk.renderHeight );
 }
 
-/*
-WHERE A FRAME'S WALL CLOCK GOES DURING A LOAD - LOAD-11.
-
-The loading screen looked like the largest article of a load and it is not one:
-131 frames of it cost 384 ms and fourteen cost 325, so the cost is not per
-frame at all. Something the load has to do anyway is being waited on inside
-re.EndFrame, and whichever frame flushes it is charged.
-
-FIVE PLACES IT COULD BE, and reasoning about which is exactly the mistake this
-project has now made three times in two days. So all five are counted:
-
-  staging     vk_flush_staging_buffer at the top of a frame - every texture
-              the load uploaded since the last one
-  fence       waiting for the previous submission on this command buffer slot
-  acquire     vkAcquireNextImageKHR - the swapchain handing back an image
-  submit      recording the end of the frame and handing it to the queue
-  idle        the vkQueueWaitIdle that RB_SwapBuffers does after every frame
-              that drew surfaces
-  present     vkQueuePresentKHR
-
-Nanoseconds, because at fourteen frames a load a millisecond clock would put
-most of these at nought.
-*/
+// WHERE A FRAME'S WALL CLOCK GOES DURING A LOAD - LOAD-11.
 int64_t	vk_frameStagingNs;
 int64_t	vk_frameFenceNs;
 int64_t	vk_frameAcquireNs;
@@ -1136,17 +1037,6 @@ void vk_begin_frame( void )
 
 	// EVERY PICTURE THE PIPELINE STILL OWES, BEFORE A COMMAND BUFFER IS OPEN -
 	// LOAD-01.
-	//
-	// This was in RE_BeginFrame and that was not low enough. The validation
-	// layer said so, twice a run, both times right after RmlUi showed a
-	// document: a command buffer expecting SHADER_READ_ONLY_OPTIMAL and finding
-	// UNDEFINED, which is an image created by the pipeline and sampled before
-	// its pixels arrived. Not every frame goes through RE_BeginFrame; every
-	// frame goes through here, and here is where the recording actually starts.
-	//
-	// Before the frame_count test rather than after it: the stereo second eye
-	// returns at that line, and a drain that only happens for the first eye is
-	// the same defect with a smaller window.
 	R_ImagePipeDrain();
 
 	if ( vk.frame_count++ ) // might happen during stereo rendering
@@ -1171,23 +1061,6 @@ void vk_begin_frame( void )
 	if ( vk.cmd->waitForFence ) {
 		// VK_TIMEOUT IS NOT AN ERROR. It means the work is not finished yet, and
 		// the only thing to do about that is wait again.
-		//
-		// This treated the first timeout as fatal, which is a real difference on
-		// a slow device: ten seconds is a long frame on any graphics card and a
-		// perfectly ordinary one on a software rasteriser with every render
-		// target enabled at once - supersampling multiplies the pixel count, and
-		// bloom, glow, cubemaps and soft particles each add a pass over it. This
-		// bench killed itself that way twice, in the lane that exists to turn all
-		// of them on together, and only under the load of a full run.
-		//
-		// Waiting longer costs nothing when the frame is quick, and something
-		// that really is stuck is caught elsewhere and better: a driver that has
-		// lost the device says so with VK_ERROR_DEVICE_LOST, which is handled
-		// below, and a process that has stopped answering is what a test
-		// harness's own timeout is for.
-		//
-		// It says so the first time, once per renderer, because a frame that
-		// takes over ten seconds is worth knowing about even when it finishes.
 		const int64_t	fenceBegan = Sys_Nanoseconds();
 
 		// A timeline value now and not a fence (RG-07): nothing to reset, and
@@ -1257,17 +1130,6 @@ _retry:
 
 	// THE CARD'S CLOCK: read the pair this buffer wrote LAST time round, then
 	// start a new pair.
-	//
-	// The order is the whole of it. The fence for this buffer's previous
-	// submission was waited on a few lines above, so its two timestamps are
-	// finished and readable; the reset that follows throws them away. Reading
-	// after the reset returns nothing, and reading without the wait returns
-	// whatever the card happens to have written so far - which is a plausible
-	// number and a wrong one.
-	//
-	// The result belongs to a frame NUM_COMMAND_BUFFERS ago and is filed
-	// against this one. Over a ring of thousands that shift moves no
-	// percentile; see the note on Prof_Add.
 	if ( vk.timestampPool != VK_NULL_HANDLE ) {
 		const int      perBuffer = VkGpu_QueriesPerBuffer( VK_GPU_ZONE_COUNT,
 								VK_GPU_ZONE_SLOTS );
@@ -1288,12 +1150,6 @@ _retry:
 			// AND THE PASSES, one Prof_Add per completed entry, so the profile's
 			// calls column counts how many times the card entered the pass and
 			// its time column sums them.
-			//
-			// used[] is walked and not the slot array, and that is the guard
-			// that matters: it is incremented by the END of a pair, so a pass
-			// that was opened and abandoned - an early return between the two -
-			// leaves nothing here to read, and vkGetQueryPoolResults on a query
-			// nothing wrote is not a small number, it is undefined.
 			{
 				int zone, slot;
 
@@ -1337,18 +1193,6 @@ _retry:
 		VkGpu_StateReset( &vk.cmd->gpuZones, VK_GPU_ZONE_COUNT );
 
 		// THE WHOLE BLOCK IS RESET, not the frame pair alone.
-		//
-		// AND THE NUMBERS CANNOT POLICE THIS - measured. Resetting only the
-		// frame pair leaves the zone queries unreset, and the lane's whole
-		// table still came back correct: 99 frames, every percentile climbing,
-		// gpu/main entered once a frame and gpu/ao twice. What caught it was
-		// the VALIDATION LAYER, 5733 times:
-		//
-		//     VUID-vkCmdWriteTimestamp-None-00830: query not reset
-		//
-		// So the guard on this line is the validation layer the lane runs with
-		// on, and not the profile. Written down because the obvious assumption
-		// - that a stale query would show up as a silly duration - is wrong.
 		vkCmdResetQueryPool( vk.cmd->command_buffer, vk.timestampPool, base,
 			(uint32_t)perBuffer );
 		vkCmdWriteTimestamp( vk.cmd->command_buffer,
@@ -1405,22 +1249,6 @@ _retry:
 
 #ifdef USE_VK_PBR
     // The physically-based set, forgotten with the rest of the frame's state.
-    //
-    // It holds POINTERS TO image_t, and an image_t does not outlive a map load:
-    // RE_Shutdown( 0, 0 ) destroys the image pool and R_Init builds a new one,
-    // so anything remembered across that line is a pointer into freed memory
-    // whose ->view reads as a plausible handle to something that is gone. The
-    // validation layer calls it "Invalid VkImageView Object" and lavapipe
-    // calls it a segmentation fault in a rasteriser thread.
-    //
-    // It was survivable while only the immediate path pushed this set, because
-    // that path pushes on the frame a material sets one and the material is
-    // always current. The item path records the pointers now and executes them
-    // later, which is what turned a latent stale pointer into a crash.
-    //
-    // Clearing per frame is the right scope on its own terms as well: a pushed
-    // descriptor set has no state between command buffers, so carrying one
-    // across a frame boundary was never describing anything real.
     Com_Memset( vk.cmd->pbr_source, 0, sizeof( vk.cmd->pbr_source ) );
     Com_Memset( vk.cmd->pbr_raw, 0, sizeof( vk.cmd->pbr_raw ) );
     Com_Memset( vk.cmd->pbr_raw_set, 0, sizeof( vk.cmd->pbr_raw_set ) );
@@ -1549,32 +1377,7 @@ void vk_queue_wait_idle( void )
 	vk_frameIdleNs += Sys_Nanoseconds() - began;
 }
 
-/*
-keepPipelines IS THE MAP CHANGE - LOAD-07.
-
-Measured on the 3070, two maps in one process: the second map spent 1282 ms in
-the pipeline path, 618 of it inside vkCreateGraphicsPipelines, building 199
-pipelines while 315 identical ones had just been destroyed by the loop below.
-
-A pipeline is safe to keep across a map change in a way an image very nearly is
-not, and it is worth saying why rather than trusting it:
-
-  Vk_Pipeline_Def IS A VALUE. It has no pointers into map data at all - that is
-  the whole reason vk_find_pipeline_ext can compare two of them with memcmp. A
-  definition that matched last map matches this one.
-
-  NO PIPELINE IS BUILT AGAINST A RENDER PASS (RG-12). Each names the formats
-  of the attachments it draws into, and those change only in the swapchain
-  rebuild, which rebuilds the pipelines as well; a map change is not that.
-
-  THE INDEX IS THE HANDLE. A shader holds a uint32_t into vk.pipelines[], and
-  shaders are rebuilt every map anyway, so they look their pipelines up again -
-  but only because nothing is compacted. Truncating the count, which is what
-  this used to do unconditionally, is what made the indices worth nothing.
-
-The descriptor pool is still reset either way; that is the images' problem and
-they solve it in R_RestoreKeptImages.
-*/
+// keepPipelines IS THE MAP CHANGE - LOAD-07.
 void vk_release_resources_ex( qboolean keepPipelines ) {
     uint32_t i, j;
 
@@ -1642,15 +1445,6 @@ static void vk_capture_draw( VkCommandBuffer cmd )
 
     // THE SAME PUSH AS THE GAMMA PASS, and forgetting it made every
     // screenshot a different picture from the one on the screen.
-    //
-    // This pass runs the same shader module and shares the same push range
-    // as the occlusion pass, which writes nine floats into it. Without a push
-    // of its own the shader read whatever was left there - a radius, a step
-    // count, anything - as its overbright multiply. Measured before the fix:
-    // a retail frame came back at a mean of 28 where the screen showed 91.
-    //
-    // Every screenshot in this project comes through here, which means every
-    // bench frame does.
     const float obScale = backEnd.doneOverbright
         ? 1.0f : (float)( 1 << tr.overbrightBits );
 

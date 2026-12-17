@@ -12,21 +12,6 @@ Foundation.
 
 // Render graph execution: the layer rg_graph.h promised - "Recording is a
 // separate layer that consumes what compile() produces" (RG-01).
-//
-// compile() says, for every pass that survived culling and in the order they
-// run, which barriers go before it. This walks that order, turns each pass's
-// barriers into ONE synchronization2 dependency - image barriers for textures
-// bound to a VkImage, a global memory barrier for buffers - and then calls the
-// pass. What the pass records is its own business; what happens BETWEEN passes
-// is no longer anybody's, which is the point: no call site remembers an old
-// layout again.
-//
-// STILL FREE OF DEVICE CALLS. The one call it would make, vkCmdPipelineBarrier2,
-// comes in as a function pointer beside the pass callbacks, so the tests drive
-// it with a recorder and check exactly what would have reached the device. The
-// renderer hands it the real entry point. Function pointers and a void* rather
-// than std::function: a frame builds this every frame, and the callbacks are
-// the renderer's own functions, which need no capture.
 
 #ifndef RG_EXECUTE_H
 #define RG_EXECUTE_H

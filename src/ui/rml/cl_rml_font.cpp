@@ -11,16 +11,6 @@ Foundation.
 */
 
 // RmlUi's font engine, on top of this engine's distance-field fonts.
-//
-// The point of this file is that RmlUi does NOT get its own font machinery.
-// The library's default engine is FreeType with a raster atlas per point size;
-// ours is one distance-field atlas that serves every size, it is already built
-// and already drawn by the rest of the interface, and having two would mean two
-// answers to "how wide is this string" - which is the one question a layout
-// engine cannot afford two answers to.
-//
-// That is also why RMLUI_FONT_ENGINE is none in the build: with this here,
-// FreeType has nothing left to do and is not linked at all.
 
 #ifdef DF3_RMLUI
 #include <RmlUi/Core.h>

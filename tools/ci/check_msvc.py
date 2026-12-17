@@ -1,27 +1,5 @@
 #!/usr/bin/env python3
-"""Dialect traps that only Microsoft's compiler falls into.
-
-tools/ci/local.sh builds this tree four times, and one of those is a real
-Windows build through MinGW-w64. What that still cannot check is MSVC itself:
-its dialect and its linker. That gap is not hypothetical - it has already cost
-a red CI run and a round trip:
-
-    tr_engine_api.h(42,62): error C2144: syntax error: 'int' should be
-                            preceded by ';'
-
-on a line that GCC, Clang and MinGW all compiled without a word. The cause was
-NORETURN written after the parameter list. Under GCC the macro expands to
-__attribute__((noreturn)), which is a suffix as much as a prefix; under MSVC it
-expands to __declspec(noreturn), which is a declaration specifier and nothing
-else. Put it at the end and MSVC drops it with warning C4091 and then loses the
-thread of the declaration entirely - the error lands on the next token and
-reads like it is about something else.
-
-So this file is the local stand-in for the compiler we do not have. Each rule
-here is a shape that builds fine everywhere we can build and breaks on the one
-platform we cannot, and each one earns its place by having actually happened.
-Nothing here is a style rule; a shape only belongs here if MSVC rejects it.
-"""
+"""Dialect traps that only Microsoft's compiler falls into."""
 
 import os
 import re

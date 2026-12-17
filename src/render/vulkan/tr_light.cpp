@@ -305,23 +305,7 @@ void R_SetupEntityLighting( const trRefdef_t *refdef, trRefEntity_t *ent ) {
 		R_SetupEntityLightingGrid( ent, tr.world );
 	}
 	else {
-		// The two scales apply here as well. They did not, and that was not a
-		// decision: R_SetupEntityLightingGrid ends by applying them and this
-		// branch never goes through it, so a model lit by the light grid obeyed
-		// r_ambientScale and the same model in a menu did not. The menu is where
-		// the character and the saber are looked at most closely, and it was the
-		// one place the numbers were raw.
-		//
-		// With the defaults - 0.6 and 1.0 - this takes the fixed menu ambient
-		// from 150 down to 90, which is the difference between a model that
-		// clips to white and one that does not. It is not the whole of section
-		// 28; the rest is that the shader adds ambient and directed after
-		// multiplying by albedo and never clamps the sum, which is what tone
-		// mapping is for.
-		// r_ambientScale -1 is the grid path's switch for "stop looking at the
-		// light and go fullbright". Honoured here too, for the same reason: two
-		// branches that read the same cvar and disagree about what it means is
-		// worse than either behaviour.
+		// The two scales apply here as well.
 		float ambientScale = r_ambientScale->value;
 		float directedScale = r_directedScale->value;
 
@@ -338,35 +322,6 @@ void R_SetupEntityLighting( const trRefdef_t *refdef, trRefEntity_t *ent ) {
 	}
 
 	// THE ADD EVERY MODEL GETS, AND THE CONDITION THAT WAS SWITCHED OFF.
-	//
-	// What stood here was
-	//
-	//     // bonus items and view weapons have a fixed minimum add
-	//     if (1 /* ent->e.renderfx & RF_MORELIGHT */) {
-	//
-	// with the flag commented out of its own test, so the comment named two
-	// kinds of entity and the code meant every entity in the frame. It is id
-	// Tech 3's, not ours - the same lines are in stock rd-vulkan and in OpenJK -
-	// and 32 of 255 is an eighth of full light added to the ambient of a
-	// character standing in an unlit corridor.
-	//
-	// IT IS A NUMBER NOW AND NOT A DELETION, and the measurement is why. On all
-	// 106 retail BSPs the light grid's ambient sits on 255 in 1.57% of samples
-	// and is low nearly everywhere (claude/Bake-Census-Measured.md), so this add
-	// is a large share of what lights a model at all. Taking it away outright
-	// darkens every character on every map at once - which may well be right,
-	// but it is a change to the look of the game and that is the user's call,
-	// not a defect to be fixed on the way past.
-	//
-	// So: r_entityMinLight. It defaults to 0 - the code doing what its own
-	// comment says - because a cvar that changes the look ships with the new
-	// behaviour on in this project: a switch nobody remembers to turn on has not
-	// been evaluated, it has been shelved. r_entityMinLight 32 puts id Tech 3's
-	// constant back in one line, and RF_MORELIGHT entities keep their own add
-	// below either way.
-	//
-	// Read once. The cvar is read per entity per frame otherwise, and this
-	// function runs for every model in the scene.
 	if ( r_entityMinLight->value > 0.0f ) {
 		const float minAdd = tr.identityLight * r_entityMinLight->value;
 
@@ -390,42 +345,6 @@ void R_SetupEntityLighting( const trRefdef_t *refdef, trRefEntity_t *ent ) {
 
 	// THE SUN, ON THE ONE THING THE LIGHTMAP DOES NOT COVER - PBR-37, first
 	// piece.
-	//
-	// Until now tr.sunLight had no readers at all. A map's q3map_sun line is
-	// parsed in tr_shader.cpp, the colour is normalised, scaled by the intensity
-	// token and written to tr.sunLight, and then nothing in the tree ever looks
-	// at it again. Only the DIRECTION survives, and only to place a billboard
-	// quad that is off by default and to aim the highlight on water. Outdoor
-	// sunlight in this engine is entirely baked.
-	//
-	// WHY ENTITIES AND NOT THE WORLD, and this is the whole of why the first
-	// piece is small. The sun is already in the lightmap: adding it to a world
-	// surface at runtime counts it twice, and the second count is at full range
-	// on top of a first that was clipped. Models are the case where that is not
-	// true - a model is not lightmapped, it is lit from the light grid - and the
-	// grid is exactly where the loss was measured: on all 106 retail BSPs,
-	// 24.23% of the grid's directed samples sit on 255, and 92.81% of those are
-	// on the ceiling in ONE channel, which is a colour that was pulled apart
-	// rather than a light that was honestly white (claude/Bake-Census-Measured.md).
-	// So the term this restores is the term that was destroyed.
-	//
-	// IT STILL DOUBLE COUNTS, and saying so is the point of the cvar rather than
-	// an argument against it: the grid holds whatever sun q3map2 managed to fit,
-	// and this adds the sun again. What it buys is that the sun's DIRECTION and
-	// COLOUR are now a live quantity on a model instead of a byte that was
-	// clipped at bake time, which is what makes a character look like he is
-	// standing in the same light as the wall behind him.
-	//
-	// The shape is the dynamic-light loop above with the attenuation taken out,
-	// because that is exactly what a light at infinity is: a direction, a
-	// radiance, and no falloff. tr.sunDirection points TOWARDS the sun, the same
-	// convention as dir in that loop.
-	//
-	// Not in the menu. fixedLight means there is no world and the light is a
-	// constant this renderer chose; a sun from a map that is not loaded would be
-	// a sun from the last map that was.
-	// PBR-48: skip the retail clipped-grid sun workaround when an unclipped
-	// DF3 HDR baked lightgrid (bakerVersion >= 1) already carries the sun.
 	const qboolean hasHdrGrid = ( !fixedLight && tr.world != nullptr &&
 								  tr.world->lightGridDataHdr != nullptr &&
 								  tr.world->lightGridArray32 != nullptr ) ? qtrue : qfalse;
@@ -453,34 +372,6 @@ void R_SetupEntityLighting( const trRefdef_t *refdef, trRefEntity_t *ent ) {
 	}
 
 	// And clamp the SUM, which nothing did.
-	//
-	// The shader computes ambient + directed * NdotL and writes it, and the
-	// clamp above bounds only the first of those two. With the fixed menu light
-	// the pair is 122 and 150 on a scale that stops at 255, so every normal
-	// within twenty-seven degrees of the light comes out pure white: not bright,
-	// FLAT - the shading is gone where it clips, which is most of the lit side
-	// of anything convex. That is what "the models in the menu are burnt out"
-	// looks like from the inside, and it is arithmetic rather than opinion.
-	//
-	// Both are scaled by the same factor rather than the directed term alone, so
-	// the ratio between the lit and the unlit side - the contrast the original
-	// constants chose - survives. Measured on the bench: the fixture's menu
-	// model goes from 251, four short of the ceiling, to 235.
-	//
-	// Only where the light is the fixed pair. The grid path's values come out of
-	// map data that has been scaled and bounded on the way in, and it was
-	// changed recently and confirmed better on hardware; there is no measurement
-	// saying it needs this and it is not the place to find out.
-	//
-	// What this does NOT settle, and it is worth writing down rather than
-	// leaving to be re-derived: those constants were written for a renderer
-	// where tr.identityLight is 1/2 or 1/4, because r_overBrightBits was 1 or 2
-	// and the hardware gamma ramp put the brightness back afterwards. We run
-	// r_overBrightBits 0 - measured, anything else turns the whole frame pink,
-	// because the gamma is in the shader here - so identityLight is 1 and the
-	// constants arrive at two to four times the scale they were chosen at. That
-	// is the real question and this is not the answer to it; this only stops the
-	// answer being written into a range it does not fit.
 	if ( fixedLight ) {
 		float peak = 0.0f;
 

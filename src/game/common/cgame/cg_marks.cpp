@@ -25,22 +25,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 // Shared gamecode: this file is compiled into BOTH games, and it is one file
 // rather than two copies. See claude/DF3-ARC03-Rule.md.
-//
-// WHAT KEPT IT APART WAS ONE BLOCK, AND THE BLOCK WAS DEAD - ARC-11. Outcast
-// faded any mark drawn with cgs.media.phaserMarkShader over three seconds;
-// Academy had deleted it and has no such field. The handle is shared by name,
-// so an effect naming gfx/damage/burnmark3 would have reached CG_AddMarks
-// carrying it - which made this a question about DATA. Not one of the 255 .efx
-// in Outcast's retail archives names it, nor any of the 462 in the merged
-// tree, and the only registration in the code was the one that block needed.
-// It went, and what was left between the two files was the include line, brace
-// placement and 0.5 against 0.5f.
-//
-// The include is written with its directory because that is what makes one
-// file serve two trees: ${JADir} and ${JODir} each come first on their own
-// build's include path, so "cgame/cg_local.h" resolves into whichever game is
-// being compiled. An unqualified "cg_local.h" would look beside THIS file,
-// where there is none.
 #include "cgame/cg_local.h"
 #include "cgame/cg_media.h"
 

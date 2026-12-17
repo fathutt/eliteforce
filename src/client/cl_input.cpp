@@ -41,25 +41,7 @@ static int64_t prev_com_frameTime;
 float cl_mPitchOverride = 0.0f;
 float cl_mYawOverride = 0.0f;
 
-/*
-===============================================================================
-
-KEY BUTTONS
-
-Continuous button event tracking is complicated by the fact that two different
-input sources (say, mouse button 1 and the control key) can both press the
-same button, but the button should only be released when both of the
-pressing key have been released.
-
-When a key event issues a button command (+forward, +attack, etc), it appends
-its key number as argv(1) so it can be matched up with the release.
-
-argv(2) will be set to the time the event happened, which allows exact
-control even at low framerates when the down and up events may both get qued
-at the same time.
-
-===============================================================================
-*/
+// KEY BUTTONS
 
 
 kbutton_t	in_left, in_right, in_forward, in_back;
@@ -436,28 +418,7 @@ void CL_KeyMove( usercmd_t *cmd ) {
 	cmd->upmove = ClampChar( up );
 }
 
-/*
-=================
-CL_MouseOwner
-
-WHO THE POINTER BELONGS TO THIS FRAME, in one place.
-
-It was in two, and two answers to one question is how they come to disagree: the
-routing of mouse MOTION was decided here, and whether the device is grabbed at
-all was decided in IN_Frame out of a different set of tests. A frame in which
-those two disagree is a frame in which the pointer moves something nobody can
-see, or in which nothing moves at all - and neither leaves a mark in a log.
-
-The two owners, in the order they win:
-
-    MOUSE_RML     a document has asked for it - a screen standing in for the
-                  menu, the console panel, or the inspector at cl_inspector 2.
-                  First, because the panel is meant to be usable in the middle
-                  of a map, where the menu is not up and the pointer would
-                  otherwise turn the view.
-    MOUSE_GAME    nobody else, so it turns the view.
-=================
-*/
+// CL_MouseOwner
 mouseOwner_t CL_MouseOwner( void )
 {
 	if ( CL_RmlWantsMouse() ) {
@@ -467,26 +428,7 @@ mouseOwner_t CL_MouseOwner( void )
 	return MOUSE_GAME;
 }
 
-/*
-=================
-CL_UpdateMouseOwner
-
-Said out loud when it changes, and written down where the input layer can read
-it.
-
-TWO THINGS ARE WRONG HERE WITHOUT IT, and both were found by reading rather than
-by a picture.
-
-cls.cursorActive is READ by IN_Frame - it decides whether the device is let go
-while a map loads in a window - and was WRITTEN NOWHERE AT ALL. Zero-initialised,
-so that test always said "no pointer wanted", whatever was on screen.
-
-And the change is reported, because a player whose mouse has stopped working has
-nothing to tell us: the symptom is that nothing happens. One line per transition
-turns "the mouse fell off after I opened the menu" into a sequence with a last
-entry in it.
-=================
-*/
+// CL_UpdateMouseOwner
 static mouseOwner_t cl_mouseOwner = MOUSE_GAME;
 
 void CL_UpdateMouseOwner( void )
@@ -515,39 +457,10 @@ const char *CL_MouseOwnerName( void )
 	}
 }
 
-/*
-=================
-CL_MouseOwner_f
-
-A person whose mouse has stopped working has nothing to tell us: the symptom is
-that nothing happens, and every layer between the device and the view looks the
-same from the outside whether it is the one at fault or not.
-
-So the engine can be asked. One line, on demand, naming the owner and the state
-the input layer was given - which is enough to say WHICH of the two it is
-without a debugger and without a build. There were three owners while two
-interfaces were in the tree; there are two.
-=================
-*/
+// CL_MouseOwner_f
 static void CL_MouseOwner_f( void )
 {
 	// AND A WORD FOR WHERE IT WAS ASKED, optional and echoed back verbatim.
-	//
-	// The answer is one of two sentences, so a run that asks the question at
-	// four moments prints one of two lines four times and a check on the text
-	// cannot say WHICH moment it read. That is not a theoretical hole: the
-	// bench asked at the settings screen and in a map, got both sentences,
-	// passed - and the front menu, where the pointer was not being taken at
-	// all, was never asked. The note is what lets a lane pin the answer to the
-	// screen it is standing on.
-	// AND WHERE THE POINTER IS, when a document has it.
-	//
-	// Added with in_pushmouse and for it. A lane that pushes a real mouse event
-	// through SDL's queue has no other way to find out where the pointer ended
-	// up, and "the click did nothing" and "the click landed somewhere else" are
-	// different defects that read identically without a number. The coordinates
-	// are the document's own, which is the space inspector_rect answers in, so
-	// the two can be compared.
 	char where[64];
 
 	where[0] = '\0';
@@ -934,27 +847,7 @@ qboolean CL_ReadyToSendPacket( void ) {
 	return qtrue;
 }
 
-/*
-===================
-CL_WritePacket
-
-Create and send the command packet to the server
-Including both the reliable commands and the usercmds
-
-During normal gameplay, a client packet will contain something like:
-
-4	sequence number
-2	qport
-4	serverid
-4	acknowledged sequence number
-4	clc.serverCommandSequence
-<optional reliable commands>
-1	clc_move or clc_moveNoDelta
-1	command count
-<count * usercmds>
-
-===================
-*/
+// CL_WritePacket
 void CL_WritePacket( void ) {
 	int			i, j;
 	int			count;

@@ -83,13 +83,6 @@ static inline int DF3_SinkAdd( df3DecodeSink_t *s, int level, const char *text )
 
 // How many records were dropped, so the caller can say so once rather than
 // pretend the diagnostic was complete.
-//
-// IT DOES NOT TERMINATE ANYTHING, and it used to. The buffer is legible after
-// every single call above - Begin writes the nought and so does every Add - so
-// a terminator here could not be the one that made the difference, and a line
-// that cannot matter is a line the next reader has to prove cannot matter.
-// Removed after a mutation run: deleting it broke no check, which is the
-// evidence, not the argument.
 static inline int DF3_SinkDropped( const df3DecodeSink_t *s )
 {
 	return s->dropped;

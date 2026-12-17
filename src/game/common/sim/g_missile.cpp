@@ -25,62 +25,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 // Shared gamecode: this file is compiled into BOTH games, and it is one file
 // rather than two copies. See claude/DF3-ARC03-Rule.md.
-//
-// ARC-98. 302 disagreeing lines of 1424 against 1495, and this one was NOT
-// merged on a reading - five of those lines are visible in play, and the owner
-// answered all five on 15 September with "all five your way". They are, in the
-// order they were put to him:
-//
-// ONE. A bowcaster bolt that bounces off a WALL now plays bowcaster/bounce_wall
-// at the point of impact instead of bowcaster/deflect at the bolt's origin. A
-// bolt deflected by a sabre still plays deflect, which is what that effect is
-// for. G_MissileBounceEffect takes the extra qboolean that tells them apart.
-// The effect file is in base/, so both games have it - checked on disk.
-//
-// TWO. The chance of a sabre deflecting a shot comes from Academy's table -
-// one in two at Defence 1, one in four at 2, one in eleven at 3, improved by
-// the level of Force Speed if it is running - rather than Outcast's pair of
-// Q_irand calls, which deflected almost everything at level one.
-//
-// THREE. No deflection while the deflector is in a forced Force animation
-// (absorb, rage, protect). AND THE GATE IS LIVE HERE, WHICH IT IS NOT IN
-// ACADEMY: Raven passes "other", the sabre's collision entity, whose ->client
-// is null, so the function returns false every time it is called and the check
-// has never once fired since Academy shipped. It is called with other->owner
-// here, which is the Jedi, and that is what the owner approved - "right now
-// Kyle deflects bolts while he is being thrown around". It changes Academy too,
-// and that is said out loud rather than hidden in a merge.
-//
-// FOUR. A thermal detonator alerts NPCs while it is ROLLING and while it is
-// about to go off, not only when it has come to rest - and under half a second
-// it alerts at AEL_DANGER_GREAT.
-//
-// FIVE. AddSoundEvent gains its two trailing arguments at every call site here.
-// This is not an API change: the signatures were ALREADY identical in both
-// games (needLOS = qfalse, onGround = qfalse, both defaulted), so what was
-// being decided was only whether these particular alerts carry them.
-//
-// A SIXTH THING IS VISIBLE AND WAS NOT ON THAT LIST, and it is named here so it
-// can be objected to: Academy also lets a Jedi block a shot from BEHIND, at a
-// chance of one in Defence squared. Outcast never allowed it. It is the other
-// half of decision two - the same deflection model - so it comes with it.
-//
-// WHAT IS INERT IN OUTCAST AND COMES ANYWAY: the Noghri gas cloud (Outcast has
-// no WP_NOGHRI_STICK ammunition and no Noghri), the Saboteur decloak on a DEMP2
-// hit (no CLASS_SABOTEUR spawns in Outcast, though the class and
-// Saboteur_Decloak have both been available there since ARC-83 and the demp2
-// merge), and the sand creature's mouth. Outcast's dispatch table gains
-// NoghriGasCloudThink so that its switch is complete, which is one line.
-//
-// G_ClipVelocity IS NOT IMPORTED. Academy carries a private copy of it in this
-// file that is byte-for-byte PM_ClipVelocity, which bg_local.h already declares
-// for both games and which Outcast was already calling. The duplicate goes; the
-// shared file calls PM_ClipVelocity, and both games behave identically because
-// the two functions were the same function.
-//
-// The commented-out blocks Academy pruned - the G2 collision debug lines, the
-// bolt-on smoke effect, the old rolling-thermal experiment - are Outcast's and
-// they STAY commented out, per the standing rule about dead code.
 
 #include "sim/g_local.h"
 #include "sim/g_functions.h"
@@ -1042,21 +986,7 @@ int G_GroundTrace( gentity_t *ent, pml_t *pPml )
 	return trace.entityNum;
 }
 
-/*
-==================
-
-G_RollMissile
-
-reworking the rolling object code,
-still needs to stop bobbling up & down,
-need to get roll angles right,
-and need to maybe make the transfer of velocity happen on impacts?
-Also need bounce sound for bounces off a floor.
-Also need to not bounce as much off of enemies
-Also gets stuck inside thrower if looking down when thrown
-
-==================
-*/
+// G_RollMissile
 #define	MAX_CLIP_PLANES	5
 #define	BUMPCLIP		1.5f
 void G_RollMissile( gentity_t *ent )

@@ -21,31 +21,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 // The animation name tables, and the only definition of either.
-//
-// This used to be a header that both cg_players.cpp and the engine's menu code
-// included, which meant the engine compiled its own copy - and it always
-// compiled Jedi Academy's, in both engines, because the include was not
-// conditional.
-//
-// ONE FILE FOR BOTH TABLES SINCE ARC-03. There is one engine binary and it
-// links BOTH: menus exist before a map does, so the engine resolves animation
-// names with no game module loaded, and which table is right is a runtime
-// question that src/client/cl_animnames.cpp answers. Until f7d19d2 the two
-// tables could not live in one translation unit at all, because each game had
-// its own animNumber_t and neither enum held the other's names. The union made
-// that possible; this file is the first thing to spend it.
-//
-// The declaration the rest of the tree sees is in src/engine/api/anim_names.h.
-//
-// EACH TABLE IS SHORTER THAN THE ARRAY, AND THAT IS THE POINT. animNumber_t is
-// one enum of 1857 names for both games, so MAX_ANIMATIONS+1 sizes both arrays
-// for the union - but animTableOutcast lists only the 1210 names Outcast has
-// and animTableAcademy only Academy's 1544, each followed by its {NULL,-1}
-// sentinel. The tail is zero-initialised and never reached: GetIDForString and
-// GetStringForID both stop at the first entry whose name is not VALIDSTRING,
-// and after CI-34 nothing subscripts an animation table by value. Do NOT "fix"
-// either count by padding it out; a name in a table is a claim that the game
-// HAS the animation, and neither game has the other's.
 
 #include "core/q_shared.h"
 // The NUMBERS only. This file needs animNumber_t and MAX_ANIMATIONS and nothing

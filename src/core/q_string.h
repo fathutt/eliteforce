@@ -31,21 +31,6 @@ void Q_strcat( char *dest, int size, const char *src );
 }   // extern "C" - the overloads below are C++ and cannot have C linkage
 
 // The same two, with the size taken from the type instead of from the caller.
-//
-// "Buffer size safe" is what the comment above says, and it is true only as far
-// as the number the caller passes. Nothing checks that the number describes the
-// buffer, and the two ways of getting it wrong are the two that happen:
-// sizeof() of a pointer rather than the array, and a literal that was right
-// when it was written.
-//
-// Where the destination is an array - which it is at most of the call sites
-// this tree has - the compiler knows how big it is. These overloads ask it.
-// They are not a new API to learn: the call is the same one with the size left
-// off, and if the destination is a pointer rather than an array there is no
-// overload to match and the size has to be passed as before.
-//
-// This exists so that replacing a strcpy is not itself a place to introduce a
-// bug. There were 91 of those outside the vendored trees when this was written.
 template<size_t N>
 inline void Q_strncpyz( char (&dest)[N], const char *src ) {
     Q_strncpyz( dest, src, static_cast<int>( N ) );
@@ -73,16 +58,6 @@ const char *Q_strchrs( const char *string, const char *search );
 void Q_strstrip( char *string, const char *strip, const char *repl );
 
 // atof that cannot answer with something that is not a number.
-//
-// Modern C libraries parse "inf", "nan" and "1e999" and return exactly that,
-// and every one of those values then travels: a NaN compares false against
-// everything, so the range check written to catch it - if ( x > limit ) - is
-// silently not a check at all, and says nothing while not being one. The
-// strings come out of .shader, .npc, .sab and .veh files, which are the formats
-// people edit by hand.
-//
-// Zero for anything that is not finite, which is what every caller here already
-// treats as "no value given".
 float Q_atof( const char *str );
 
 #if defined (_MSC_VER)

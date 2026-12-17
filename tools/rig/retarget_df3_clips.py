@@ -1,35 +1,5 @@
 #!/usr/bin/env python3
-"""
-DF3 Headless Blender 5.2 Batch Clip Retargeter (MDL-16).
-
-Retargets legacy 75-bone `_humanoid` .dfo animation clips (JA + JO, shared and
-per-map cutscene libraries) onto the canonical 99-bone `df3_humanoid` skeleton
-(MDL-15) inside headless Blender 5.2 LTS.
-
-Key guarantees:
-  - Preserves clip names, exact frame counts, exact keyframe timestamps, all
-    native FPS values, loopFrame, kClipLoop / kClipBackwards / kClipRoff flags,
-    CLIP markers, and DF3C timed notes (zero combat timing drift).
-  - Compensates rest-pose differences (legacy T-pose & splayed legs vs canonical
-    40-deg A-pose & vertical legs) via per-bone world-space rest alignment.
-  - Preserves model_root root motion (-24u Quake origin offset + combat lunges)
-    and scales Hips height/stride by leg-length ratio so feet stay grounded.
-  - Maps weapon grip bones (rhang_tag_bone/lhang_tag_bone -> WeaponHand_R/L),
-    limb twists (lhumerusX/lradiusX/lfemurX -> *Twist), facial bones
-    (face/Jaw/LeftEye/RightEye -> FaceRoot/Jaw/Eye_L/Eye_R), and smoothly
-    synthesizes missing Middle/Pinky/distal-3 finger curls from Index/Ring.
-  - Emits valid DF3/1 .dfo 2.0 clips with SKEL kSkelCanonicalAxes=1, optional
-    native Blender .blend with bpy.data.actions for artist polish, and optional
-    side-by-side Blender comparison renders (legacy _humanoid vs df3_humanoid).
-
-Usage (from WSL):
-  python3 tools/rig/retarget_df3_clips.py \\
-      --in data/shared/model/players/_humanoid/_humanoid.clips \\
-      --out data/shared/model/players/df3_humanoid/df3_humanoid.clips \\
-      [--clips both_stand1,both_run1,both_a1_t__b_] \\
-      [--save-blend /path/to/pilot.blend] \\
-      [--render-dir /path/to/renders]
-"""
+"""DF3 Headless Blender 5.2 Batch Clip Retargeter (MDL-16)."""
 
 from __future__ import annotations
 

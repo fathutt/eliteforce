@@ -1,38 +1,5 @@
 #!/usr/bin/env python3
-"""One command that measures everything the plan is betting on.
-
-The verification checklist in the project's phase 1 report needs a GPU and the retail
-game files, so it cannot run in CI. This turns it into a single command with no
-arguments:
-
-    python tools/verify/verify.py
-
-The game is found in the Steam libraries; --game overrides that when it is
-installed somewhere else. It launches the engine several times with generated
-configs, times each run, collects the console output, and writes
-verification-report.md next to itself. Nothing is typed at the console and
-nothing has to be watched.
-
-What it measures, and why each one matters:
-
-  startup            what a persistent pipeline cache saves. Upstream created
-                     the cache with no initial data and never saved it, so
-                     every pipeline is compiled from scratch on every launch.
-                     Measured on an RTX 3070: 2.5 s to the menu, where only 64
-                     pipeline objects exist. The cache matters in a loaded map,
-                     not at the menu.
-  vid_restart        the same cost again, and the one players hit most.
-  map load           geometry, textures, and the IBL bake where there is one.
-                     The bake only runs for maps shipping cubemaps/<map>/
-                     env.json, which retail maps do not, so on a stock install
-                     it is not in this number.
-  lighting path      whether PBR is actually on. On a device reporting
-                     maxBoundDescriptorSets < 11 it silently switched itself
-                     off, so a measurement could be of the wrong path entirely.
-  validation         with a debug build, how clean the renderer is.
-
-Requires only Python 3.9+. No dependencies.
-"""
+"""One command that measures everything the plan is betting on."""
 
 from __future__ import annotations
 
@@ -428,12 +395,6 @@ def resolve_game(args) -> Path:
 # Engines that ship a Vulkan renderer, best first. DF3 is what this tree will
 # build; EternalJK is the fork the renderer came from, and until phase 2 lands
 # it is the only thing that can run it.
-#
-# OpenJK is deliberately absent. It is a perfectly good engine and it is often
-# already installed next to the retail files, but it has no Vulkan renderer at
-# all - only rd-vanilla and rd-rend2, both OpenGL. Accepting it meant the tool
-# would launch something, everything would appear to work, and the report would
-# describe a renderer this project is not working on.
 ENGINE_NAMES = [
     "df3.x86_64.exe", "df3.x86_64", "df3.exe",
     "eternaljk.x86_64.exe", "eternaljk.x86.exe",

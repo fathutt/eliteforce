@@ -20,14 +20,9 @@ Foundation.
 
 #pragma once
 
-// The R_ prefix is not decoration: the engine already declares Z_Free, Z_MemSize
-// and a three-argument Z_Malloc *macro*, so the renderer must not reuse those
-// names. The old
-// single-player renderer prefixed its wrappers for the same reason.
-//
-// The allocation preference is inherited from the hunk this used to be and does
-// nothing against a tagged heap; the single-player renderer does not pass it
-// either. It stays only so the call sites do not all have to change twice.
+// The R_ prefix is not decoration: the engine already declares Z_Free,
+// Z_MemSize and a three-argument Z_Malloc *macro*, so the renderer must not
+// reuse those names.
 enum { h_high, h_low, h_dontcare };
 
 void	*R_Hunk_Alloc( int size, int preference );

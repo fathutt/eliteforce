@@ -1,23 +1,5 @@
 #!/usr/bin/env python3
-"""No commit message may point at a conversation.
-
-The reason is shelf life. A commit message is the only explanation that reaches
-whoever reads git log in three years: it is versioned with the code, it survives
-a change of hosting, and it works with no network. A link has none of those
-properties. It goes stale without saying so and leaves a promise of an
-explanation where the explanation should have been written.
-
-So if something from the conversation matters, it goes in the message. If there
-is nothing to write, there is nothing to link to either.
-
-Co-Authored-By stays. That is attribution, not a pointer.
-
-This is a ratchet, not a judgement call: the history was rewritten once to
-remove 159 of these trailers, so the correct count is zero and any number above
-zero is a new one.
-
-    check_commits.py [rev-range]      default: every commit reachable from HEAD
-"""
+"""No commit message may point at a conversation."""
 
 import re
 import subprocess

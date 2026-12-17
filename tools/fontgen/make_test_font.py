@@ -1,23 +1,5 @@
 #!/usr/bin/env python3
-"""Synthesize a .fontdat and its atlas, so the generator can be tested.
-
-The shipped fonts cannot be checked into this repository - they are Raven's -
-and a font tool with no font to run on is a tool nobody knows is broken. This
-builds a stand-in from any TrueType face on the machine, in exactly the layout
-qcommon/qfiles.h describes, with the conventions the engine reads:
-
-    width, height   the glyph's own pixels
-    horizAdvance    what the pen moves by
-    horizOffset     x of the left edge, relative to the pen
-    baseline        y of the top edge, measured UP from the drawing line -
-                    tr_font.cpp draws at (foy - baseline), so a capital has a
-                    positive baseline and a comma's is near nought
-    s, t, s2, t2    the rectangle in the atlas, as texture coordinates
-
-Getting that sign wrong is not a hypothetical: it is what the first version of
-this fixture did, and the atlas built from it was correct while the preview
-drew every letter off the bottom of the image.
-"""
+"""Synthesize a .fontdat and its atlas, so the generator can be tested."""
 
 import argparse
 import os

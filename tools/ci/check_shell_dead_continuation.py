@@ -1,35 +1,5 @@
 #!/usr/bin/env python3
-"""A backslash continuation followed by a comment line, which is not one.
-
-WHAT THIS CATCHES, and it was found by running a lane rather than by reading it.
-
-    if ! python3 "$HERE/tga_has_colour.py" \\
-            # what this check is for, at length
-            "$SHOT/a.tga" "$( tone 0,153,0 ):20000"; then
-
-That reads like a command split over lines with a note in the middle. It is not.
-The backslash removes the newline, so the '#' lands ON the command line and
-comments out everything after it - including the rest of the spliced line. The
-command therefore runs with NO ARGUMENTS. Bash then takes the following line as
-a command of its own and tries to execute a .tga file, which fails with
-"Permission denied"; that failure is the last status in the if-list, so the
-condition is false, so the report in the else branch is never reached.
-
-The result is a check that has never once run, inside a lane that has been green
-for weeks. It cost nothing to write and it measured nothing, which is the exact
-failure mode the rule "a check that has not been seen to fail is not a check"
-exists to stop - except that this one could not be seen to fail even by mutating
-what it looks at.
-
-THE FIX IS A SHAPE, NOT A LINE: comments go above the command. That form cannot
-splice into anything, so this whole class stops existing rather than being found
-again by someone running a lane and reading its output closely.
-
-WHAT IS NOT AN ERROR. A continuation inside a comment BLOCK - where the line
-carrying the backslash is itself a comment - is documentation showing a long
-command line, and there are four of those in this tree. The check looks at the
-continued line, not at the line after it, so those are untouched.
-"""
+"""A backslash continuation followed by a comment line, which is not one."""
 
 import os
 import sys

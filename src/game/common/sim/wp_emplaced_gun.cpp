@@ -22,38 +22,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 // Shared gamecode: this file is compiled into BOTH games, and it is one file
 // rather than two copies. See claude/DF3-ARC03-Rule.md.
-//
-// ACADEMY'S TEXT, by the owner's decision of 15 September. Two things come with
-// it that Outcast's copy did not have, and both were measured before they were
-// taken:
-//
-//   WP_FireTurboLaserMissile. Shared w_local.h has DECLARED it for both games
-//   since ARC-56; only Academy defined it, so in Outcast the declaration stood
-//   with no body behind it. It now links in both. Every name it uses resolves in
-//   both games - WP_TIE_FIGHTER and ATST_MAIN_VEL from shared weapons.h,
-//   MOD_EMPLACED from each game's own bg_public.h, CreateMissile, DAMAGE_DEATH_
-//   KNOCKBACK and thinkF_G_FreeEntity from both - and Outcast calls it from
-//   nowhere: its one caller is Academy's g_turret.cpp. Outcast gains a function
-//   nothing reaches, which is a linker fact, not a behaviour.
-//
-//   The missile-owner switch in WP_EmplacedFire, and the E-Web alt_fire flag.
-//   The owner's decision covers exactly this. In Outcast the mounted player is
-//   the only reachable firer, and mounting sets EF_LOCKED_TO_WEAPON
-//   (src/game/jo/game/g_weapon.cpp), so the else branch runs and the missile's
-//   owner is ent->owner - the old line, unchanged. The two other Outcast call
-//   sites, WP_TIE_FIGHTER and WP_RAPID_FIRE_CONC, are dispatch cases that no
-//   code in src/game/jo can reach: neither weapon is assigned anywhere in the game
-//   library. They are assignable from DATA - g_weaponLoad.cpp parses both names
-//   out of ext_data/weapons.dat and Q3_Interface.cpp exposes both to ICARUS - so
-//   "unreachable" here means unreachable by code, not by a script.
-//
-//   The alt_fire flag is set only when the gun's use function is useF_eweb_use.
-//   That enumerator is in Outcast's g_functions.h, and no Outcast entity is ever
-//   given it: the E-Web is Academy's. Dead in Outcast, which is what shared
-//   FX_Emplaced.cpp already relies on.
-//
-// Outcast's precompiled-header include, g_headers.h, is gone; Academy has no
-// equivalent of it.
 #include "sim/g_local.h"
 #include "sim/b_local.h"
 #include "sim/g_functions.h"

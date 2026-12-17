@@ -289,12 +289,6 @@ void vk_create_pipeline_layout( void )
     desc.pSetLayouts = set_layouts;
     // Two floats: one for the tone curve's exposure, and the shadow map debug
     // view's near and far planes sharing the same bytes.
-    //
-    // A push constant and not a specialization constant, which is what the
-    // exposure was first: it changes every frame once it is worked out
-    // automatically, and a specialization constant is baked into the pipeline.
-    // Sharing the range with the other post-processing pipelines costs them
-    // nothing - a layout may declare a range no shader reads.
     {
         static VkPushConstantRange post_range;
 
@@ -397,17 +391,7 @@ static void vk_push_vertex_input_binding_attribute( const Vk_Pipeline_Def *def )
 #ifdef USE_VBO_SS
     if ( def->surface_sprite_flags )
     {
-        // THE QUAD MESH IS NOT READ. Binding 0 used to describe a four-entry
-        // uint buffer holding 0,1,2,3, and attribute 0 handed it to the vertex
-        // shader as in_vertex_id. The shader never named it: the corner comes
-        // from "gl_VertexIndex & 3", and gl_VertexIndex is fed by the index
-        // buffer of the indexed indirect draw, which is where 0,1,2,3 actually
-        // live. So the binding, the attribute, the buffer and the shader input
-        // were four statements of one fact and none of them was the one being
-        // used. See FIX-24.
-        //
-        // Bindings 1..5 keep their numbers: renumbering them would move every
-        // instance attribute in the shader as well, for nothing.
+        // THE QUAD MESH IS NOT READ.
 
         // instance
         const size_t stride = sizeof( sprite_t );
@@ -646,22 +630,7 @@ static void set_shader_stage_desc( VkPipelineShaderStageCreateInfo *desc, VkShad
     desc->pSpecializationInfo = nullptr;
 }
 
-/*
-=================
-fill_rasterization_state
-
-How triangles become fragments: polygon mode, culling, winding, line width and
-the depth bias.
-
-Carved out of vk_create_pipeline, which had grown to seven hundred and
-seventy-five lines with seventeen Vulkan state structures filled in one body and
-forty-three reads of `def` scattered through it. Nothing here changed in the
-carving; what changed is that the render pass's special cases now have one place
-each to live. Adding the shadow pass took three edits four hundred lines apart -
-here, in the multisample state and in the blend state - and nothing in the file
-said there were three.
-=================
-*/
+// fill_rasterization_state
 static void fill_rasterization_state( const Vk_Pipeline_Def *def, renderPass_t renderPassIndex,
     VkPipelineRasterizationStateCreateInfo *rasterization_state_out )
 {
@@ -680,17 +649,6 @@ static void fill_rasterization_state( const Vk_Pipeline_Def *def, renderPass_t r
     rasterization_state.polygonMode = ( def->state_bits & GLS_POLYMODE_LINE ) ? VK_POLYGON_MODE_LINE : VK_POLYGON_MODE_FILL;
 
     // The shadow map is drawn two-sided, whatever the material says.
-    //
-    // A surface only casts when the light can see its FRONT, otherwise. That is
-    // defensible for a closed solid and wrong for everything else id Tech maps
-    // are made of: a ceiling faces down, a hanging panel faces the room, a
-    // decorated one-sided brush face has a back that is not modelled at all -
-    // and every one of them would hang in the picture casting nothing, which is
-    // the most confusing possible way for a shadow to be missing.
-    //
-    // The cost is the acne that front faces at grazing incidence invite. That is
-    // paid where it belongs, in the bias and the normal offset, not by silently
-    // dropping casters.
     if ( renderPassIndex == RENDER_PASS_SHADOW )
     {
         rasterization_state.cullMode = VK_CULL_MODE_NONE;
@@ -793,12 +751,6 @@ static void fill_depth_stencil_state( const Vk_Pipeline_Def *def,
 
     // The pre-pass writes depth and nothing else, and it has to write it
     // whatever the stage's own state bits say: a stage that does not write
-    // depth in the main pass - because something before it already did - would
-    // otherwise contribute nothing here and the pre-pass would have holes in it.
-    //
-    // The compare stays ordinary. EQUAL is the state a stage uses when it is the
-    // second pass over geometry the first pass already placed, and in the
-    // pre-pass there is no first pass to be equal to.
     if ( def->depth_only ) {
         depth_stencil_state.depthTestEnable = VK_TRUE;
         depth_stencil_state.depthWriteEnable = VK_TRUE;
@@ -827,20 +779,7 @@ static void fill_depth_stencil_state( const Vk_Pipeline_Def *def,
 
 }
 
-/*
-=================
-fill_blend_state
-
-What the fragment does to what is already in the colour attachment - and, in the
-shadow pass, the fact that there is no colour attachment to do it to.
-
-discard_mode is an output because it is decided here and read by the fragment
-shader's specialization data: the choice depends on the blend factors, which are
-worked out in this function and nowhere else. Passing it back is what keeps that
-true; the alternative is recomputing the factors at the caller, which is two
-copies of one rule.
-=================
-*/
+// fill_blend_state
 static void fill_blend_state( const Vk_Pipeline_Def *def, renderPass_t renderPassIndex,
     VkBool32 depthWriteEnable, VkPipelineColorBlendAttachmentState *attachment_blend_state_out,
     VkPipelineColorBlendStateCreateInfo *blend_state_out, int32_t *discard_mode )
@@ -1417,26 +1356,6 @@ VkPipeline vk_create_pipeline( const Vk_Pipeline_Def *def, renderPass_t renderPa
 
     // NO FRAGMENT SHADER when the pass only wants depth and nothing can
     // discard.
-    //
-    // A depth-only pipeline already has its colour writes masked off, so the
-    // fragment shader's whole output went nowhere - but it was still RUN:
-    // every texture fetch, every colour computation, per fragment, and in the
-    // shadow pass six times over because there are six faces. Dropping the
-    // stage is the difference between computing a value and throwing it away
-    // and not computing it.
-    //
-    // The validation layer had already said so, intermittently:
-    // Undefined-Value-ShaderOutputNotConsumed, because the shadow subpass has
-    // no colour attachment for location zero to land in.
-    //
-    // The alpha test is the one thing a fragment shader does here that MATTERS
-    // to depth: a discarded fragment writes none. So the stage stays whenever
-    // there is one - which is also why this is safe for the main pass's depth
-    // pre-pass, where an alpha-tested surface must still be able to punch a
-    // hole in its own depth.
-    //
-    // alpha_to_coverage rides on the same condition: it is only ever set when
-    // there is an alpha test.
     create_info.stageCount = ( def->depth_only && frag_spec_data.alpha_test_func == 0 )
         ? 1 : ARRAY_LEN(shader_stages);
     create_info.pStages = shader_stages;
@@ -1522,13 +1441,6 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
     qboolean blend;
 
     // A THIRD BLEND MODE, and the only one of the three that is a product.
-    //
-    // blend is ONE + ONE, which is what the bloom and the glow want: they ADD
-    // light to a frame. The occlusion term takes it away, and taking away
-    // multiplicatively is DST_COLOR times ZERO - the driver computes
-    // frame * term and the shader says nothing but the term. Additive would be
-    // a shader that reads the attachment it writes, which is undefined and, on
-    // a tiled architecture, wrong in a way that shows.
     qboolean multiply;
     struct FragSpecData {
         float gamma;
@@ -2277,26 +2189,7 @@ static void vk_create_blur_pipeline( const char *name, int program_index, uint32
     VK_SET_OBJECT_NAME( *pipeline, va( "%s %s blur pipeline %i", name, horizontal_pass ? "horizontal" : "vertical", index / 2 + 1 ), VK_DEBUG_REPORT_OBJECT_TYPE_PIPELINE_EXT );
 }
 
-/*
-AND WHETHER BUILDING THEM LATER WOULD REMOVE THE WORK OR ONLY MOVE IT - SHD-14.
-
-Creating a pipeline when the material is finished costs 376 ms of a 2089 ms
-load on the card, which is eighteen per cent and the second largest article
-left. The obvious answer is to build one when something first draws with it,
-and vk_gen_pipeline already works that way - vk_bind_pipeline calls it.
-
-The obvious answer is only right if most of what a load builds is never drawn.
-If every pipeline is wanted in the first frames, "lazy" moves 376 ms out of a
-loading screen and into the first second of play, where it is stutter and worse
-than what it replaced. Nothing in the tree could answer that, so these count it:
-
-  during the load / after it   where the creation actually happened
-  worst                        the longest single creation once play started,
-                               which is the size of the stutter rather than the
-                               total, and the total is not what a player feels
-  ever bound                   how many of the pipelines that exist were ever
-                               used to draw anything
-*/
+// AND WHETHER BUILDING THEM LATER WOULD REMOVE THE WORK OR ONLY MOVE IT - SHD-14.
 static int64_t	vk_pipeGenLoadNs;
 static int64_t	vk_pipeGenFrameNs;
 static int64_t	vk_pipeGenInitNs;
@@ -2480,27 +2373,7 @@ VkPipeline vk_gen_pipeline( uint32_t index ) {
     }
 }
 
-/*
-WHAT LOOKING A PIPELINE UP COSTS, AND WHAT CREATING ONE COSTS - LOAD-05.
-
-Measured on a retail load: 1076 ms of a 3698 ms load is inside the two functions
-that call this one, which is twenty-nine per cent - more than decoding every
-picture on the map. There are two completely different things in here and they
-have opposite answers, so they are counted apart before either is touched.
-
-  THE SEARCH is the loop below: a linear walk of every pipeline that exists,
-  comparing a whole Vk_Pipeline_Def with memcmp. Every lookup after the first
-  thousand walks a thousand of them. If this is the number, the answer is a
-  hash and nothing else changes.
-
-  THE CREATION is vk_gen_pipeline, which compiles shader modules and hands the
-  driver a graphics pipeline. If this is the number, the answer is the pipeline
-  cache we already keep on disk - or not building them until something draws.
-
-The step counter is what tells the two apart from the outside: a search that is
-slow because there are four thousand pipelines looks exactly like a search that
-is slow for any other reason until somebody counts the steps.
-*/
+// WHAT LOOKING A PIPELINE UP COSTS, AND WHAT CREATING ONE COSTS - LOAD-05.
 int64_t	vk_pipeSearchNs;
 int64_t	vk_pipeGenNs;
 int64_t	vk_pipeSearchSteps;
@@ -2628,37 +2501,7 @@ found:
     return index;
 }
 
-/*
-================
-vk_pipeline_layout_for_def
-
-Which pipeline layout a definition is built against.
-
-One function rather than one expression at the creation site and a guess at
-every binding site, and the reason is a spec violation that reached a person's
-machine. RB_BindDescriptorSets used to bind with a layout the DRAW ITEM carried,
-set by hand next to the pipeline it was drawing with, and the two disagreed:
-
-    vkCmdDrawIndexedIndirect(): The VkPipeline 0xc13 (created with
-    VkPipelineLayout 0x11) statically uses descriptor set 5, but all sets 0 to 5
-    are not compatible with the VkPipelineLayout 0x12 bound with
-    vkCmdBindDescriptorSets
-
-Ten times in one frame, on a retail map, from a trace build. Descriptor sets
-bound through an incompatible layout are undefined behaviour, and undefined
-behaviour inside a driver is how a fault turns up somewhere unrelated later -
-which is the shape this project has now chased twice.
-
-The surface-sprite path is where they came apart. Its draw items name
-vk.pipeline_layout_surface_sprite unconditionally while taking
-firstStage->vk_pipeline[fog_stage], and only index zero and - when the world has
-fogs - index one are rebuilt with surface_sprite_flags set. Any other index is
-an ordinary pipeline built against the ordinary layout.
-
-Asking the pipeline what it was built with cannot disagree with what it was
-built with. See vk_pipeline_layout.
-================
-*/
+// vk_pipeline_layout_for_def
 static VkPipelineLayout vk_pipeline_layout_for_def( const Vk_Pipeline_Def *def )
 {
 #ifdef USE_VBO_SS

@@ -25,41 +25,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 // Shared gamecode: this file is compiled into BOTH games, and it is one file
 // rather than two copies. See claude/DF3-ARC03-Rule.md.
-//
-// ARC-99. 437 disagreeing lines of 1397 against 1453, and about 290 of them are
-// SPACES: Outcast's six default tables are aligned with spaces and Academy's
-// with tabs, and Academy writes 0.0f where Outcast writes 0 in the two float
-// tables. Compared by VALUE rather than by line - all six tables parsed and the
-// numbers held against each other - the six agree entry for entry, 29 of 29,
-// every one. Not one weapon's default damage, splash or radius differs between
-// the games. That is a measurement and not an impression; it is what made this
-// pair safe to take.
-//
-// What is left after the whitespace is data, and it goes to the per-game
-// g_weaponLoad_table.h:
-//
-// THE NAME A GAME'S weapons.dat USES FOR A SLOT. Outcast's file was written for
-// JK2, where the player's starting gun is called the Bryar pistol and sits in
-// the slot the unified weapon_t calls WP_BLASTER_PISTOL. ARC-12 settled this
-// when it made one weapon_t for both games - the commit is called "the pistols
-// that had swapped names" - and the translation is Outcast's, deliberate, and
-// fills BOTH slots. It nearly got "found" again as a bug on 15 September, which
-// is habit eight: ask whether a divergence is ours before deciding it.
-//
-// THREE ENTRIES IN THE EFFECT TABLE. FX_ConcProjectileThink,
-// FX_TuskenShotProjectileThink and FX_NoghriShotProjectileThink are Academy's
-// and the linker wants them, so they sit in Academy's table and Outcast's is
-// empty - the arrangement from g_svcmds at ARC-89 and g_functions at ARC-95.
-//
-// THE RETAIL NAME IN THE "weapons.dat is missing" ERROR. That message is ours,
-// and it names the game whose INSTALLATION the player should check, which is a
-// statement about a folder on their disk and stays the retail name - see
-// src/core/titles.h on why those are not renamed. One macro per game.
-//
-// One thing was decided rather than moved: the bound on a parsed integer is
-// Academy's 200 and not Outcast's 100. It is a sanity check on a field neither
-// game's data comes close to filling, and two different numbers for the same
-// check in the same parser is the kind of difference that has no owner.
 
 // this is excluded from PCH usage 'cos it looks kinda scary to me, being game and ui.... -Ste
 #include "sim/g_local.h"
@@ -367,18 +332,6 @@ const float defaultAltSplashRadius[] = {
 };
 
 // ARC-06: the six tables above are indexed by weapon_t and NOTHING said so.
-//
-// Each is written without a size, so the initialiser decides how long it is, and
-// every read of them is defaultDamage[weaponNum]. A table one entry short is not
-// a compile error and not a crash - it is a read past the end that returns
-// whatever follows in the data segment, for one weapon, quietly. The comments at
-// the end of each line name the weapon they belong to, which is the only thing
-// that has been keeping them honest for twenty years.
-//
-// This is the same hazard as ClassNames and the same cure. It matters more now
-// than it did last week: ARC-06 is going to RENUMBER weapon_t so that the two
-// games agree, and reordering six positional tables in lockstep is exactly the
-// operation these assertions exist to catch.
 
 static_assert( sizeof( defaultDamage ) / sizeof( defaultDamage[0] ) == WP_NUM_WEAPONS,
 	"defaultDamage is indexed by weapon_t; a missing entry is a read past the end" );

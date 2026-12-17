@@ -22,23 +22,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 // Shared gamecode: this file is compiled into BOTH games, and it is one file
 // rather than two copies. See claude/DF3-ARC03-Rule.md.
-//
-// Outcast's precompiled-header include, g_headers.h, is gone; Academy has no
-// equivalent of it.
-//
-// What kept this file in two copies was not in this file at all. The detpack
-// explosion calls AddSoundEvent, and Academy's takes a sixth argument the
-// Outcast one had never heard of - onGround, "the noise happened on the floor",
-// which an NPC that hears only through the ground can ask for. Owner's decision
-// of 14 September: carry it into Outcast rather than fork the file. So Outcast
-// now has onGround on alertEvent_t and the onGroundOnly question threaded
-// through G_CheckSoundEvents, G_CheckAlertEvents and NPC_CheckAlertEvents, and
-// the saved-game format is at version 2 because that record is written out.
-//
-// No Outcast NPC asks onGroundOnly today - in Academy only the sand creature
-// does, and Outcast has no sand creature. The field is here so the two games
-// have one alert record, which is the point of ARC-03, not because something
-// reads it yet. Said plainly rather than left for someone to discover.
 #include "sim/g_local.h"
 #include "sim/b_local.h"
 #include "sim/g_functions.h"

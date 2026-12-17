@@ -43,17 +43,6 @@ extern vec4_t textcolor_scroll;
 
 // display text in a supplied box, start at top left and going down by however many pixels I feel like internally,
 //	return value is NULL if all fitted, else char * of next char to continue from that didn't fit.
-//
-// (coords are in the usual 640x480 virtual space)...
-//
-// ( if you get the same char * returned as what you passed in, then none of it fitted at all (box too small) )
-//
-// THE TWO GLOBALS BELOW ARE ACADEMY'S AND STAY GLOBAL. cg_info.cpp raises
-// gfAdvanceHack around one call, to pack the mission briefing tighter than the
-// 1.5 line spacing every other caller wants, and reads giLinesOutput afterwards
-// to know how far down the page it got. Outcast has no such caller, so
-// gfAdvanceHack stays 0.0f there and the spacing is the 1.5 it always was - the
-// shared file behaves identically in Outcast without a branch.
 float	gfAdvanceHack = 0.0f;	// MUST default to this
 int		giLinesOutput;			// only read by Academy's mission briefing
 extern int giScrollTextPixelWidth;

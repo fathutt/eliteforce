@@ -1,14 +1,5 @@
 // Symbolised crash reports, so a fault on the user's machine costs one run
 // instead of a round of guessing.
-//
-// The engine dies with a bare 0xC0000005 and no indication of where. A process
-// wide handler that walks the stack and resolves it against the shipped PDBs
-// turns that into a function name and a line number, which is the difference
-// between reading a diff and reading a report.
-//
-// This is not a debugger substitute and does not try to be one: no minidump, no
-// heap inspection, no thread enumeration. It answers "which function" and stays
-// small enough to be safe to run from inside an exception.
 
 // Ahead of every include: this suppression is read when <stdio.h> declares
 // fopen, and tr_local.h pulls that in. The handler runs after the process is
@@ -43,18 +34,7 @@ static bool  df3_crash_symbols = false;
 
 // Both of these have to be given back before this module can be unloaded: a
 // handler the operating system still holds a pointer to, in memory that has
-// been freed, is a jump into nothing on the next exception of any kind. That is
-// a crash introduced by the crash reporter.
-//
-// The renderer in this tree is a static library linked into the engine
-// (src/render/vulkan/CMakeLists.txt, and CL_InitRef calls GetRefAPI directly), so
-// it is never unloaded and this never has to happen. It used to be called from
-// renderer shutdown anyway, on the reasoning that vid_restart unloads the
-// module - which was true of the dynamic renderer this replaced and is not true
-// here. The cost was exact: vid_restart crashed to the desktop and left no
-// report, because the handler was taken down at the top of the teardown and put
-// back at the bottom of the next initialisation, and the fault is in between.
-// So this is kept, and not called.
+// been freed, is a jump into nothing on the next exception of any kind.
 static PVOID df3_crash_vectored_handle = NULL;
 static LPTOP_LEVEL_EXCEPTION_FILTER df3_crash_previous_filter = NULL;
 
@@ -231,18 +211,6 @@ void vk_install_crash_handler( void )
 	}
 
 	// One place for logs, and it is the write directory.
-	//
-	// This used to land beside the executable while the console log and the
-	// engine's own crash log went to the home path, so a report was in one of
-	// two folders depending on which layer noticed the fault first. Asking
-	// somebody to find a log is not the moment to explain that.
-	//
-	// fs_homepath rather than anything derived here, because it is what the
-	// filesystem actually chose - including when the user overrode it with
-	// +set fs_homepath, which is how the headless run keeps its output inside
-	// its own directory. The executable's own folder is the fallback: on a
-	// Steam install it may not be writable, but a path that exists beats none,
-	// and it is where this wrote for its whole life until now.
 	const char *home = Cvar_VariableString( "fs_homepath" );
 
 	if ( home != NULL && home[0] != '\0' ) {
@@ -307,11 +275,6 @@ void vk_remove_crash_handler( void )
 // The same symbol lookup the crash frames use, exposed for a caller that has an
 // address and no exception: the shutdown census, which records the return
 // address of whoever created a Vulkan object and has to say where that was.
-//
-// The symbol handler belongs to the crash reporter and is initialised by it, so
-// this reads df3_crash_symbols rather than initialising anything of its own. If
-// the reporter is not up, the address alone still resolves by hand against the
-// PDB CI packages next to the binary.
 void vk_symbolise_address( uint64_t address, char *out, size_t outSize )
 {
 	char        buffer[sizeof( SYMBOL_INFO ) + MAX_SYM_NAME];

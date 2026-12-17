@@ -11,19 +11,6 @@ Foundation.
 */
 
 // What the player can do, and the animation that shows it.
-//
-// The datapad's moves page: six groups - acrobatics and one per sabre style -
-// each with up to sixteen moves, each a name, a description and an animation
-// the preview plays. All three are what the retail screen had, ported as they
-// were; the arrangement is a decision for later and is not this file's.
-//
-// TWO THINGS LIVE HERE AND THEY ARE DIFFERENT KINDS. The table is data that was
-// hard-coded in ui_main.cpp with a comment saying it should be a file one day -
-// it still is not, and moving it without changing it is the point. The
-// animation reader beside it is the other half: an animation NAME means nothing
-// to the renderer, and turning it into a frame range means reading the
-// character's own animation.cfg, which the old interface did for itself because
-// it could be up with no game module loaded. So can we.
 
 #pragma once
 

@@ -11,26 +11,6 @@ Foundation.
 */
 
 // WHO THE PLAYER MAY LOOK LIKE, read from the file system.
-//
-// The character screen's list is not a list anybody wrote down. It is what is
-// on disk: every directory under models/players that carries a PlayerChoice.txt
-// and a skin for each of the three parts, and for each part every .skin file
-// with an icon beside it. A pk3 somebody installed adds a row; a pk3 they
-// remove takes one away.
-//
-// This is the same walk the old interface does in UI_BuildPlayerModel_List, in
-// the same order and with the same rules, and it is here rather than there for
-// the reason the whole move exists: reading a directory is not drawing, and the
-// thing that draws is going away.
-//
-// AND THE SETS. A "colour" in PlayerChoice.txt is not a value, it is a line of
-// MENU SCRIPT that the old interface executes when the row is picked - the one
-// feeder in that interface whose payload is code. It is read here as data
-// instead: the three assignments are taken out of the block and the rest is
-// skipped, so the interpreter does not have to come across. What each entry
-// actually holds is a complete set of clothes in one tone of skin, which is
-// what makes it worth having - the tone is baked into each part separately, so
-// a head chosen on its own gives a dark face on light arms.
 
 #pragma once
 

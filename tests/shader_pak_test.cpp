@@ -11,14 +11,6 @@ Foundation.
 */
 
 // Tests for the SPIR-V pak reader.
-//
-// The pak is external data, so every field is validated on read and every
-// rejection path needs a test of its own. Runs
-// without Vulkan and without a GPU, so it is cheap enough to sit in every CI
-// build.
-//
-// Optionally point it at a real pak:
-//     shader_pak_test [path/to/shaders.pak]
 
 #include "../src/render/vulkan/vk_shader_pak.h"
 

@@ -1,43 +1,5 @@
 #!/usr/bin/env python3
-"""Icons: SVG in the tree, atlases in the game.
-
-WHAT THIS IS FOR. The interface is being redrawn with no retail art in it at
-all, which makes it the first subsystem that can be looked at without an
-installed game - and it means every icon has to come from a file we own. There
-will be a lot of them: weapons, items, force powers, and whatever the head-up
-display grows.
-
-SVG IS THE AUTHORING FORMAT AND NEVER REACHES THE GAME. It is baked here, the
-way glyphs are, because a renderer at runtime costs a dependency, rasterises
-while the game is running, and makes one texture per icon per size - three for
-the same weapon shown in the head-up display, in a list and on the datapad. An
-atlas costs none of that.
-
-TWO ATLASES, AND THE SPLIT IS BY QUESTION RATHER THAN BY CONVENIENCE.
-
-    assets/icons/shape/     a silhouette; colour says the state
-    assets/icons/colour/    recognised BY colour, not by shape
-
-A shape icon goes into an MSDF atlas: one texture, crisp at any size because a
-distance field resolves rather than samples, and the colour comes from the style
-- so an active, an inactive and an unavailable force power are one icon and
-three rules, not three files.
-
-A colour icon goes into an ordinary RGBA atlas, because a distance field carries
-form and not a palette. That atlas has a resolution and will soften if it is
-scaled far past it, which is the honest cost of keeping the colours: it is right
-for a weapon at a fixed size in a corner and wrong for a tick beside MSDF text.
-
-Which atlas an icon belongs to is decided by WHICH FOLDER IT IS IN. Not by
-anything inside the file: a folder is visible in the tree, visible in a diff, and
-needs no parse to read.
-
-WHAT SVG IS ACCEPTED: <path d="..."> and nothing else, with the commands
-M L H V C S Q T A Z. Gradients, filters, text and strokes are refused BY NAME
-rather than approximated, because the failure that matters here is not a crash -
-it is an icon that reached the atlas looking almost like the one that was drawn.
-Same bargain tools/ui/menu2rml.py makes with .menu files.
-"""
+"""Icons: SVG in the tree, atlases in the game."""
 
 import argparse
 import math
@@ -320,17 +282,6 @@ def rasterise(polygons, width, height, box, samples):
 
 
 # --- one icon, two ways of being drawn -------------------------------------
-#
-# Both start from the same place: the drawing's viewBox is fitted into a square
-# of --size texels, the LONGER side filling it, so a wide icon and a tall one
-# come out the same visual weight rather than the same width. Then a margin of
-# PAD texels all round.
-#
-# The margin is not decoration. A distance field has to keep saying "outside"
-# for a few texels past the outline or the antialiasing runs into the edge of
-# the sprite and the shape gets a flat side. The colour atlas does not need it
-# and gets it anyway, so that the two atlases place an icon identically and a
-# file can move between the folders without the layout moving with it.
 
 PAD = 4
 
@@ -826,12 +777,6 @@ DONUT = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">'
 
 # Two bars crossing, wound the same way. Under even-odd the middle would be a
 # hole; under non-zero it is ink, which is what an X looks like.
-#
-# Diagonal, and that is not decoration: an axis-aligned plus does not reproduce
-# the distance-field artefact this fixture exists to catch. At a right-angled
-# crossing the nearest edges are all axis-aligned and the median survives; at a
-# diagonal one it does not. This is assets/icons/shape/close.svg, which is where
-# the artefact was first seen.
 CROSS = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">'
          '<path fill="#ffffff" d="M12.34 23.66 L76.34 87.66 L87.66 76.34 L23.66 12.34 Z'
          ' M76.34 12.34 L12.34 76.34 L23.66 87.66 L87.66 23.66 Z"/></svg>')
@@ -1086,17 +1031,6 @@ def main(argv):
 
             # THE TWO TEXT FILES ARE COMPARED AS TEXT, and the PNGs above as
             # bytes, and the difference is not fussiness.
-            #
-            # .gitattributes says "* text=auto", so what is in the repository is
-            # LF and what is in a working tree is whatever the checkout decided.
-            # On a tree checked out by Windows git - which is where this is
-            # built and shipped from - these two files are CRLF on disk while
-            # the generator writes LF, so a byte comparison reports both of them
-            # out of date on every run and names a regeneration that would not
-            # change a thing. Measured: a full sweep stopped at the tests stage
-            # for exactly that and nothing else.
-            #
-            # A picture has no line endings, so filecmp is right for those.
             def same_text(have, fresh):
                 if not os.path.isfile(have):
                     return False

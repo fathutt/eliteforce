@@ -1,31 +1,5 @@
 #!/usr/bin/env python3
-"""A tool that names a source path must name one that exists.
-
-WHY THIS EXISTS. A file merged into src/game/common is invisible to any tool that
-spells the per-game path, and NOTHING CATCHES IT: a tool is not compiled, so the
-build cannot see the breakage, and a tool outside every lane is not run either.
-
-Measured 15 September, after weapons.h moved:
-
-  tools/verify/make_item_tables.py  opened src/game/jo/game/weapons.h and died -
-    caught only because the smoke lane runs it, which is why smokejo and smoke
-    both went red on a change that compiled perfectly.
-
-  tools/verify/scan_syscall_arity.py and scan_tramp_const.py  opened
-    src/game/jo/cgame/cg_syscalls.cpp, which moved into src/game/common the day
-    before. They are in no lane, so they had been dying on every run since,
-    and nothing said so.
-
-So: every literal path under games/ or code/ that appears in a tool has to
-exist. A path built at run time - joined from a variable, or a %s that this
-check cannot resolve - is not examined, which is why the two scans above now
-look for the per-game copy and fall back to the shared one rather than
-spelling either.
-
-WHAT THIS IS NOT. It does not check that the tool USES the path correctly, and
-it does not run the tools. It checks the one thing that a merge breaks
-silently: a name that no longer names anything.
-"""
+"""A tool that names a source path must name one that exists."""
 
 import os
 import re

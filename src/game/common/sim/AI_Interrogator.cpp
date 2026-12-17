@@ -22,17 +22,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 // Shared gamecode: this file is compiled into BOTH games, and it is one file
 // rather than two copies. See claude/DF3-ARC03-Rule.md.
-//
-// OUTCAST'S copy is the base, for the same reason as AI_ImperialProbe.cpp:
-// Interrogator_Hunt carries the owner's combination of Academy's routing and
-// Outcast's propulsion.
-//
-// From Academy: the effect path explosions/droidexplosion1, const vec3_t where
-// it applies, and discarding the return of VectorNormalize that Outcast stored
-// in a distance it no longer reads. G2_NOCOLLIDE stays Outcast's.
-//
-// Like the probe, this file was unmergeable until ARC-42 moved moveType onto
-// the client - it sets MT_WALK when the interrogator lands.
 #include "sim/b_local.h"
 #include "sim/g_nav.h"
 #include "sim/g_functions.h"
@@ -353,15 +342,6 @@ void Interrogator_Hunt( qboolean visible, qboolean advance )
 
 		// ACADEMY'S PATHING, OUTCAST'S PROPULSION - the same combination the owner
 		// asked for in the sentry and the remote on 14 September, and the same
-		// reasoning: NPC_MoveToGoal buys alternative routes, a knockdown guard,
-		// an emplaced-gun guard and a facing, but moves the drone by asking
-		// pmove to walk it at the NPC file's runSpeed, which stops the chase
-		// caring about difficulty. Outcast's push is an acceleration, not a
-		// speed, so the two cannot simply be swapped. So: let NPC_MoveToGoal
-		// decide the route, take the direction it settled on, cancel the walk
-		// it asked for, and push as Outcast did.
-		//
-		// NEITHER GAME HAS EVER RUN THIS. Worth watching in motion.
 		if ( NPC_MoveToGoal( qtrue ) == qfalse )
 			return;
 
@@ -428,17 +408,6 @@ void Interrogator_Attack( void )
 		if (TIMER_Done(NPC,"angerNoise"))
 		{
 			// THE RANDOM NUMBER WAS COMPUTED AND THROWN AWAY.
-			//
-			// The format holds no conversion, so Q_irand(1, 3) went nowhere and
-			// the probe droid has played one sound where three were meant, since
-			// 2002. -Wformat-extra-args found it the first time va() was given a
-			// format attribute; grep could not, because the line looks fine.
-			//
-			// NOT "repaired" to talk%d.wav here. That is a guess about file names
-			// in data this tree does not contain, and a wrong guess is a silent
-			// missing sound rather than a warning. The undefined behaviour goes
-			// now; the variation the author wanted is SND-07, settled against
-			// retail.
 			G_SoundOnEnt( NPC, CHAN_AUTO, "sound/chars/probe/misc/talk.wav" );
 
 			TIMER_Set( NPC, "patrolNoise", DF3_MsToUs( Q_irand( 4000, 10000 ) ) );

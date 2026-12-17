@@ -22,50 +22,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 // WHAT USED TO BE HERE WAS SOMEBODY ELSE'S TO-DO LIST - RG-18.
-//
-// A block headed "Sunny: known issues/notes that I havent really looked into
-// yet", inherited from JKSunny along with the code: ten lines of other people's
-// unexamined problems, kept as prose at the top of a header. A list nobody owns
-// is not a task list, and prose in a header is where a task goes to be read
-// past. Each line was checked against this tree and then put where it belongs.
-//
-// Already answered, and the entry had gone stale where it stood:
-//
-//   attachments[MAX_ATTACHMENTS_IN_POOL + 1] and the SSAA question - answered
-//   below, at the macro. The unparenthesised version really did overrun, in two
-//   places by different amounts, the first time bloom and dynamic glow were
-//   turned on together.
-//
-//   glow and distortion - both are here: r_DynamicGlow has its own blur chain
-//   in the attachment pool, and refraction has its own pass and shader pair
-//   (SCENE_PASS_REFRACTION, vk.shaders.refraction_vs/fs).
-//
-//   USE_REVERSED_DEPTH losing decals - RG-15, with the decals named as the
-//   blocker rather than as a note.
-//
-// Live, and now rows rather than lines:
-//
-//   RG-22  the capture buffer on stopvideo during avi recording
-//   RG-23  every surface-sprite group copies the whole of tess and says so
-//   RG-24  empty descriptor-set bindings / descriptorBindingPartiallyBound
-//   RG-25  tr.projectionShadowShader->sort forced to SS_BANNER because the
-//          default fights the saber sort, with no explanation of why
-//
-// Dropped, because they were never tasks: "optimizations for worldeffects" and
-// "optimizations for surfacesprites" name a file, not a defect and not a
-// measurement. If either is worth doing there will be a number first.
-//
-// The console-font-scaling line under SSAA is inside RG-24's neighbourhood but
-// is really a client-side question; it is written into RG-24's note rather than
-// given a row of its own, so that it is not lost and not double-counted.
-//
-// The sources this renderer was assembled from, which is the one part of the
-// block worth keeping where it is:
-//
-//   https://github.com/eternalcodes/EternalJK
-//   https://github.com/ec-/Quake3e
-//   https://github.com/kennyalive/Quake-III-Arena-Kenny-Edition
-//   https://github.com/suijingfeng/vkQuake3
 
 #pragma once
 
@@ -77,22 +33,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "volk.h"
 
 // THE TWO VERSIONS HAVE TO AGREE, AND WHICH WAY THEY DISAGREE MATTERS.
-//
-// volk is a table of entry points generated from a particular vk.xml; the
-// headers are that same registry as declarations. When volk is the NEWER of the
-// two it knows about entry points our headers do not declare, and it guards
-// every one of them with a version macro - so the excess costs nothing and the
-// build is correct. Reverse the order and it is not: headers that declare an
-// entry point volk was not generated for leave the loader with no pointer for
-// it, and the symbol resolves to whatever the linker finds, which on a
-// VK_NO_PROTOTYPES build is nothing at all.
-//
-// So the invariant is one-sided by design, and it is written down here rather
-// than remembered. As of this line the two are 309 and 359 - fifty apart, in the
-// safe direction, and that gap is why it is worth asserting instead of assuming.
-//
-// The same form as PX_RANGE in tools/iconsgen/icons.py and MSDF_PIXEL_RANGE in
-// tr_font_sdf.cpp: a number that two files must share, checked where they meet.
 static_assert( VK_HEADER_VERSION <= VOLK_HEADER_VERSION,
 	"Vulkan-Headers is newer than volk: volk has no entry points for what the "
 	"headers now declare. Raise VOLK_HEADER_VERSION, not this line." );
@@ -134,20 +74,6 @@ typedef enum {
 #endif
 
 // The object census - see vk_census.cpp. IN EVERY BUILD, and it was not.
-//
-// It used to sit inside the block above, which put it in the trace build and
-// the debug build and nowhere else - and the sentence justifying that said the
-// opposite of what the code did: the machine that can reproduce the shutdown
-// crash is the one running a PLAIN RELEASE BUILD, so a diagnostic that only
-// exists in the trace build is a diagnostic that is never there when the fault
-// is. Measured: a crash report and a console log from the hardware, dying
-// inside vkDestroyDevice, with the line before it saying "destroying the
-// device" and no census line at all - the one question the report was written
-// to answer, unanswered, because the build had no census in it.
-//
-// It costs a pointer swap per entry point once at start-up and a row per live
-// object, and prints one line at shutdown. That is not a price worth a second
-// build.
 #define USE_VK_CENSUS
 
 typedef float mat4_t[16];
@@ -164,54 +90,11 @@ typedef unsigned int uvec4_t[4];
 #define MIN(x,y) ((x)<(y)?(x):(y))
 #endif
 
-// DEPTH RUNS BACKWARDS IN THIS RENDERER: one at the near plane, nought at the far
-// one, compared GREATER_OR_EQUAL, cleared to nought (RG-15). A float depth buffer
-// keeps most of its precision near nought, the perspective divide spends most of
-// the range near the eye, and running one against the other is what spreads
-// precision evenly enough that a coastline a few kilometres out stops z-fighting.
-//
-// It used to be a define, USE_REVERSED_DEPTH, commented out because decals
-// disappeared with it on. They disappeared because depth bias is DYNAMIC state
-// here, so the sign flipped in the pipeline never reached the GPU, and the two
-// vkCmdSetDepthBias calls pushed every decal behind its wall. A second branch
-// nobody builds is how that goes unseen, so there is one path now.
-//
-// For the same near and far planes the two conventions are exactly
-// d_reversed = 1 - d_forward, which is the whole of what a reader needs.
-// Depth read back through the projection (c / ( d + b ), b and c taken from
-// projectionMatrix) turns itself round and needs nothing; a shader that tests
-// the depth against a constant - "1.0 is the sky" - does not, and each of those
-// says so where it stands.
+// DEPTH RUNS BACKWARDS IN THIS RENDERER: one at the near plane, nought at the
+// far one, compared GREATER_OR_EQUAL, cleared to nought (RG-15).
 
-// Texture and geometry uploads go through a second command buffer and a pair of
-// semaphores rather than blocking the frame. Quake3e turned this off by default
-// in 512a2f4c, with the message "causes VK_UNKNOWN_ERROR when dealing with
-// stage buffer on some systems", and their non-queue path had rotted to the
-// point of not compiling while it was unreachable - which is what happens to a
-// branch nobody builds.
-//
-// Ours is on, and there is an open fault that reproduces only on one machine:
-// a crash inside vkDestroyDevice, in NVIDIA's presentation code, with our own
-// object census reporting nothing left alive and the validation layer silent.
-// Whether the upload queue is part of that is not known.
-//
-// It used to be a build option, DF3_NO_UPLOAD_QUEUE, and that was the wrong
-// shape for the one question it exists to answer. The person who can reproduce
-// the fault does not build this project - he installs an artifact - so a switch
-// that costs a build is a switch he cannot reach, which makes it not a switch.
-// The same reasoning is already written down beside DF3_VK_TRACE and it applied
-// here too and was missed.
-//
-// So it is r_uploadQueue: archived, latched, read once into vk.useUploadQueue
-// when the device is made. Latched because the staging command buffer and both
-// semaphores are created with the device, and a queue that can be switched off
-// halfway through a frame is a fourth path nobody asked for.
-//
-//     r_uploadQueue 0, then restart the game
-//
-// The fields below exist in both cases. They are four handles and an offset,
-// and the alternative is a structure whose SHAPE depends on a switch - which is
-// exactly the class of difference that cost this project a fortnight elsewhere.
+// Texture and geometry uploads go through a second command buffer and a pair
+// of semaphores rather than blocking the frame.
 
 //#define USE_VANILLA_SHADOWFINISH
 #define USE_VK_STATS
@@ -271,12 +154,6 @@ constexpr VkAccessFlags2 VK_ISLAND_SRC_ACCESS =
 
 // How many replaced images one command buffer can be holding on to. See the
 // retired_image note in vk_tess_s.
-//
-// Sixty-four is not a guess about a maximum: it is a number past which parking
-// them stops being cheaper than stopping. A frame that replaces more images
-// than this is loading, not drawing, and vk_retire_image falls back to waiting
-// for the device rather than growing - which is correct, just slow, and says so
-// in the log the first time it happens.
 #define VK_MAX_RETIRED_IMAGES			64
 #define MAX_VK_PIPELINES				((1024 + 128)*2)
 #ifndef _DEBUG
@@ -284,17 +161,6 @@ constexpr VkAccessFlags2 VK_ISLAND_SRC_ACCESS =
 #endif
 // Every attachment this renderer can ask for in one configuration, counted by
 // name rather than guessed at.
-//
-// What was here was ( 9 + ( ( 1 + VK_NUM_BLUR_PASSES * 2 ) * 2 ) + 1 ) + 1 with
-// the last term OUTSIDE the parentheses, so the macro did not even mean the
-// same number in the two places it is used: vk.image_memory got 29 entries and
-// the descriptor array, written as MAX_ATTACHMENTS_IN_POOL + 1, got 30. Turning
-// bloom and dynamic glow on together overran both, in that order, before the
-// first frame - a combination nobody had ever selected, so nobody had ever seen
-// it. An unparenthesised macro is not a constant, it is a fragment of text.
-//
-// The count below is a sum of named terms so that adding an attachment means
-// adding a line here, next to the thing it is for.
 #define MAX_ATTACHMENTS_IN_POOL			( \
 	VK_NUM_BLOOM_MIPS +				/* bloom: 5-mip CoD:AW downsample/upsample pyramid (FX-08) */ \
 	2 +									/* dof: half-res CoC and disc bokeh buffers (FX-03) */ \
@@ -322,17 +188,6 @@ constexpr VkAccessFlags2 VK_ISLAND_SRC_ACCESS =
 
 // THE CEILING ON A UNIFORM BLOCK, and the reason the cluster grid is the size
 // it is.
-//
-// maxUniformBufferRange is a device limit, and the Vulkan specification
-// guarantees only 16384 bytes of it. vk_write_uniform_descriptor hands
-// sizeof(vkUniformLight_t) to VkDescriptorBufferInfo::range, so a block over
-// the limit is not a slow path or a missing feature - it is a validation error
-// at descriptor-write time and the renderer does not start. Every desktop part
-// reports 65536 and it would never be seen on the bench; the machine it breaks
-// is the one nobody here owns.
-//
-// Held as a static assert and not as a check at init, because there is nothing
-// to do about it at init: the size is a compile-time property of the struct.
 #define VK_UNIFORM_BLOCK_FLOOR			16384
 #define VK_STORAGE_BLOCK_FLOOR			( 128u * 1024u * 1024u )
 
@@ -350,33 +205,7 @@ static_assert( sizeof(vkUniformBones_t) <= VK_UNIFORM_BLOCK_FLOOR,
 #define VERTEX_BUFFER_SIZE				( 4 * 1024 * 1024 )		/* by default */
 #define VERTEX_BUFFER_SIZE_HI			( 8 * 1024 * 1024 )
 
-/*
-HOW MUCH TEXTURE FITS BETWEEN TWO STALLS - measured 4 September.
-
-Two megabytes was the default and every time it filled, vk_flush_staging_buffer
-submitted and BLOCKED ON A FENCE. A map moves six hundred megabytes of texture
-through it:
-
-    t1_sour   staging flushes: 152, 142 of them waited,  43 ms, 599.5 MB
-    t1_rail   staging flushes: 124, 114 of them waited, 254 ms, 539.5 MB
-
-The two numbers are the same mechanism at two different levels of GPU business.
-On the first map the queue is idle and a fence wait returns almost at once; on
-the second the card is drawing the map behind the loading screen and each wait
-is real. 254 ms of a 393 ms loading screen, which is two thirds of it, and it
-was invisible because nothing counted the flushes.
-
-Thirty-two megabytes is not a cache and is not tuning for its own sake: it is
-one flush per twenty megabytes instead of one per four, and it also stops the
-buffer being reallocated in the middle of a load, because the largest single
-picture with its whole mip chain now fits inside it. On a machine with sixteen
-gigabytes this is two tenths of one per cent of memory, and it is the only
-allocation in the renderer that stands between the CPU and the GPU on every
-single texture.
-
-The larger number is still there for devices that expose a big BAR window, where
-the memory is on the card and the write goes straight across the bus.
-*/
+// HOW MUCH TEXTURE FITS BETWEEN TWO STALLS - measured 4 September.
 #define STAGING_BUFFER_SIZE				( 32 * 1024 * 1024 )	/* by default */
 #define STAGING_BUFFER_SIZE_HI			( 64 * 1024 * 1024 )	/* enough for max.texture size upload with all mip levels at */
 
@@ -425,16 +254,6 @@ the memory is on the card and the write goes straight across the bus.
 #define LIGHTDEF_USE_LIGHT_VERTEX		0x0004
 
 // NO STATIC LIGHT, AND DYNAMIC LIGHTS ALL THE SAME.
-//
-// The three above say where a surface's own lighting comes from. This one says
-// there is none - a "rgbGen const" wall has no lighting model at all - and that
-// it still has to take dynamic lights, which is a thing the renderer could not
-// say until the lights moved inside the material's own shader.
-//
-// Before that move a dynamic light was an extra additive pass over any surface
-// with a lighting stage, whatever its rgbGen; after it, a surface is reached by
-// the summed-lights code only if it compiled a per-pixel lighting variant. So
-// every surface with no lighting model silently stopped being lit. See PBR-24.
 #define LIGHTDEF_USE_LIGHT_DYNAMIC		0x0008
 #define LIGHTDEF_LIGHTTYPE_MASK			LIGHTDEF_USE_LIGHTMAP | LIGHTDEF_USE_LIGHT_VECTOR | LIGHTDEF_USE_LIGHT_VERTEX | LIGHTDEF_USE_LIGHT_DYNAMIC
 
@@ -537,13 +356,6 @@ typedef enum {
 
 	// Liquid surfaces: a world brush face with a normal that is computed rather
 	// than sampled - see liquid_frag.tmpl.
-	//
-	// One type for water, slime, swamp and lava rather than one each. What
-	// differs between them is material parameters - how much light the body
-	// absorbs, how long the waves are, whether it emits - and not the technique;
-	// even lava, which is opaque and glowing, shares the normal, the motion and
-	// the highlight. A second pipeline would buy a second set of permutations
-	// and a second place for the two to drift apart.
 	TYPE_LIQUID,
 
 	TYPE_SINGLE_TEXTURE_DF,
@@ -657,15 +469,8 @@ typedef struct {
 	Vk_Primitive_Topology	primitives;
 	uint32_t				surface_sprite_flags;
 
-	// Which fog fragment shader a TYPE_FOG_ONLY pipeline gets: 0 linear,
-	// 1 exponential, 2 exponential coloured by the light volume. Zero for every
-	// other pipeline type, which is what memset leaves and what the fog-mode
-	// default is, so nothing else in the table moves.
-	//
-	// In the def rather than read from vk.hw_fog at creation time for the same
-	// reason depth_only is: vk_find_pipeline_ext keys on a memcmp of the whole
-	// struct, so two pipelines that differ only in a global would collapse into
-	// one - and the point of building both is to switch between them at draw.
+	// Which fog fragment shader a TYPE_FOG_ONLY pipeline gets: 0 linear, 1
+	// exponential, 2 exponential coloured by the light volume.
 	int fog_mode;
 
 	int fog_stage; // off, fog-in / fog-out
@@ -726,19 +531,6 @@ typedef struct vkUniform_s {
 	};
 
 	// Object space to WORLD, for the current entity - only the rotation is read.
-	//
-	// The sampling works in world space because the atlas's six faces are
-	// axis-aligned in it, and the light path works in object space because
-	// R_TransformDlights already brought the light to meet the vertices. This
-	// is the one matrix that joins them, and because it is a rotation the length
-	// of the vector it turns is preserved, which is what lets the comparison
-	// stay in world units.
-	//
-	// After the union and not before it, and that is the whole reason it is
-	// here rather than next to lightPos where it reads better. Eight shaders
-	// declare this block and only two of them know about these fields; a member
-	// added in the middle moves the fog vectors for the other six, which is not
-	// an error anywhere - it is fog sampled from the wrong offsets.
 	float shadowRotation[16];
 
 	// x: sample the shadow map at all. y: bias in WORLD units. z, w: the near
@@ -753,17 +545,7 @@ typedef struct vkUniform_s {
 	// into a step in it.
 	vec4_t shadowParams2;
 
-	// x: WHICH LIGHT'S CUBE, as a slot index. The atlas holds several now, one
-	// under the other, so a face index is no longer a tile index. y: one over
-	// the number of tile ROWS in the whole atlas, which is what turns a tile
-	// coordinate into a texture coordinate - it is not a constant any more,
-	// because the grid grows with r_shadowMapLights. z, w: spare.
-	//
-	// A third vector rather than a field squeezed into one of the two above,
-	// and appended rather than inserted: eight shaders declare this block and
-	// only two of them know these fields exist, so a member added in the middle
-	// moves the fog vectors for the other six - which is not an error anywhere,
-	// it is fog sampled from the wrong offsets.
+	// x: WHICH LIGHT'S CUBE, as a slot index.
 	vec4_t shadowParams3;
 } vkUniform_t;
 
@@ -777,13 +559,6 @@ typedef struct {
 	qboolean noAnisotropy;
 
 	// What is outside the image, when the address mode says to ask.
-	//
-	// Every sampler in this renderer wanted transparent black until the shadow
-	// map, which wants the opposite and for a reason: a fragment outside the
-	// light's view is not in shadow, it is OUTSIDE, and the depth it compares
-	// against has to read as "nothing was in the way" - which for a depth image
-	// is one, not zero. Black there puts the whole world outside a spotlight
-	// into darkness, which looks exactly like a working shadow.
 	qboolean whiteBorder;
 } Vk_Sampler_Def;
 
@@ -845,24 +620,6 @@ typedef struct vk_tess_s {
 
 	// Images that were replaced while this command buffer was being recorded,
 	// waiting for it to finish before they can be destroyed.
-	//
-	// An image_t is a slot, not a resource: re-uploading one - a cinematic
-	// frame that changed size, the dissolve screen, a texture reloaded - throws
-	// the VkImage away and makes another in its place. The throwing away used
-	// to be immediate, and immediate is a spec violation whenever anything
-	// still in flight refers to it. From a trace on real hardware:
-	//
-	//   vkDestroyImage(): can't be called on VkImage 0xfeb... that is currently
-	//   in use by VkImageView 0xfec... which is in use by VkCommandBuffer ...
-	//
-	// The driver survived that by about four hundred lines of log and then
-	// faulted inside vkDestroyDevice, which is why the crash looked like a
-	// shutdown defect for a week. It is not: the object was killed too early,
-	// not too late.
-	//
-	// Replaced VkImage/VkImageView/VmaAllocation/VkDescriptorSet handles live
-	// on vk.retired_images[] gated by vk.timeline (FND-70 + FIX-23), not on a
-	// single command-buffer slot.
 
 	VkBuffer			vertex_buffer;
 	VmaAllocation		vertex_buffer_allocation;
@@ -915,19 +672,6 @@ typedef struct vk_tess_s {
 	// Where each of the five physically-based textures for the next draw comes
 	// from. What is NOT here is the VkDescriptorImageInfo that gets pushed:
 	// that is built from scratch on every push and lives on the stack.
-	//
-	// It used to be kept here, and keeping it is what crashed the bench. A
-	// binding no call site set this draw kept the previous draw's image info,
-	// and the test for "nothing set this one" was imageView == VK_NULL_HANDLE -
-	// which a view destroyed by a vid_restart is not. So a handle to a
-	// destroyed view went to the driver, and the validation layer segfaulted
-	// dereferencing it, inside RB_Dissolve on the first wipe after a restart.
-	// A stale handle that is null is caught; a stale handle that is not null is
-	// exactly the case that cannot be told from a good one by looking at it.
-	//
-	// So the only state that survives a push is a pointer to the image, whose
-	// view is read live, and the raw descriptor for the BRDF lookup table,
-	// which is not an image_t and is made once per renderer life.
 	const struct image_s	*pbr_source[VK_DESC_PBR_BINDING_COUNT];
 	VkDescriptorImageInfo	pbr_raw[VK_DESC_PBR_BINDING_COUNT];
 	qboolean				pbr_raw_set[VK_DESC_PBR_BINDING_COUNT];
@@ -950,16 +694,6 @@ typedef struct vk_tess_s {
 
 	// THE CARD'S OWN CLOCK FOR THIS SUBMISSION: two timestamps, written at the
 	// top and the bottom of this command buffer.
-	//
-	// Per command buffer and not one pair for the renderer, because there are
-	// NUM_COMMAND_BUFFERS submissions in flight and the results of one can only
-	// be read after ITS fence has been waited on. Shared, the frame being
-	// recorded would overwrite the frame being read.
-	//
-	// timestampsWritten says the pair in the pool belongs to a submission that
-	// really happened: the first use of each buffer has nothing to read, and
-	// vkGetQueryPoolResults on an unwritten query is not a small number, it is
-	// undefined.
 	qboolean			timestampsWritten;
 
 	// AND THE PER-PASS PAIRS. Which zone has one open, how many entries each
@@ -1017,34 +751,9 @@ typedef struct {
 
 	// THE FOUR SETTINGS THE DEVICE ITSELF IS MADE OF, as they stood when it was
 	// made: r_device, r_hdr, r_uploadQueue, r_presentBits.
-	//
-	// Everything else a vid_restart is asked for is a pipeline, an attachment,
-	// an image or a material, and none of those is a reason to destroy the
-	// machine they are built on. These four are, and this is how the renderer
-	// knows: it compares them on the way back in and takes the device apart
-	// only when one of them has moved.
-	//
-	// Compared on the way IN rather than on the way out, because a latched cvar
-	// still reads as its old value until R_Register re-registers it, and that
-	// happens after the shutdown and before vk_initialize.
 	int			deviceSettings[4];
 
 	// EVERYTHING BELOW THIS LINE IS BUILT ON THE DEVICE AND CAN BE REBUILT.
-	//
-	// Above it: the loader, the instance, the device, the surface and the facts
-	// about the hardware they were chosen from. Those are made once by
-	// vk_init_library and live as long as the process.
-	//
-	// Below it: every object vk_initialize creates and vk_shutdown destroys -
-	// the swapchain, the attachments, the pipelines, the buffers, the samplers,
-	// the shader modules. A renderer restart throws that half away and builds it
-	// again on the same device.
-	//
-	// The split is a MARKER rather than a list because a list goes stale: a
-	// field added next month lands on one side or the other by where it is
-	// written, and the wipe is one memset from this offset to the end of the
-	// struct. Add a fact about the machine above the line and a thing made out
-	// of it below, and nothing else has to be told.
 	char		restart_boundary;
 
 	VkSwapchainKHR	swapchain;
@@ -1157,19 +866,6 @@ typedef struct {
 
 	// The shadow map: one depth image holding a cube unwrapped into TILES,
 	// rendered from a light and read as a texture.
-	//
-	// It was one square face until the light turned out to need to see in every
-	// direction. A point light has no direction; the single face pointed at the
-	// camera and everything outside its ninety degrees was reported unshadowed,
-	// which on a lamp near a floor is most of the floor.
-	//
-	// Six faces in a three-by-two grid, and the grid is the reason this is
-	// called an atlas rather than a cube: a real cube image would be six faces
-	// of ONE light and nothing else, while tiles in a plain 2D image can hold
-	// several lights side by side. Nothing does that yet - the map is still
-	// filled and consumed inside one light's turn - but Clustered Forward+ is
-	// still in the plan, and it is what removes "one light per pass", which is
-	// the only reason one map was ever enough.
 	struct {
 		VkImage			depth_image;
 		VkImageView		depth_image_view;
@@ -1198,17 +894,6 @@ typedef struct {
 
 		// AND HOW MANY BLOCKS OF SIX TILES THERE ARE, which stopped being the
 		// same number when the sun arrived.
-		//
-		// rows is this times SHADOW_TILE_ROWS, and every piece of arithmetic
-		// that turns a tile into a place in the image divides by THIS - the
-		// fill, the debug view and the shader. It used to divide by lights,
-		// which was right while the only thing in the atlas was a light.
-		//
-		// The sun is one more block on the end, so its cascades are tiles
-		// sunSlot*6 through sunSlot*6+3 and nothing about the light blocks in
-		// front of it moves. Two tiles of its block go unused: cascades are
-		// four and a block is six, and a block is the unit because rows come
-		// in twos.
 		uint32_t		blocks;
 
 		// Which block the sun's cascades are in, or -1 when the sun has none -
@@ -1350,21 +1035,6 @@ typedef struct {
 
 	// THE GPU TIMER, and it is here because it is the only number that says
 	// what the card is doing.
-	//
-	// The frame profile times the processor. On the bench it reports 43 ms in
-	// present out of a 43.8 ms frame, and on a real machine it will report
-	// something similar under vsync - and those two are indistinguishable
-	// without asking the card how long IT took. One says the card is the limit;
-	// the other says the card finished and the swapchain made us wait.
-	//
-	// A pair of timestamps per command buffer, written at the top and the
-	// bottom of the submission - and, since the coarse pair answered its
-	// question, VK_GPU_ZONE_SLOTS more pairs per zone per buffer beside it.
-	//
-	// The answer that earned the split: on the bench gpu comes back within half
-	// a millisecond of present, so the card is the limit and 98% of the frame
-	// is there. One number for the whole submission cannot say which pass, and
-	// that is now the only question left in the frame.
 	VkQueryPool			timestampPool;
 
 	// Nanoseconds per tick, straight from the device, and how many of the
@@ -1648,26 +1318,10 @@ typedef struct {
 	qboolean softParticlesActive;
 	// Whether the scene's depth and colour are COPIED at the break between the
 	// opaque surfaces and the transparent ones.
-	//
-	// Its own flag, and that separation is a bug being paid off. Everything the
-	// copy is made of - the attachment that can be sampled, the two images, the
-	// framebuffer, the resolve itself - was gated on soft particles alone, and a
-	// liquid surface reads exactly the same copy for a different reason. So
-	// r_softParticles 0 did not turn off a fade: it turned off the BODY of every
-	// liquid in the game, its refraction and its shore foam, and left the wave
-	// normal and an additive highlight behind. Measured on the fixture pool with
-	// the cvar off - the frame with r_liquids 1 and the frame with r_liquids 0
-	// came back identical, nought pixels apart.
 	qboolean sceneCopyActive;
 
 	// Whether the scene's DEPTH is resolved at that break, which is a wider
 	// question than whether its colour is copied.
-	//
-	// It was the same flag for both, and that was right while soft particles
-	// and liquids were the only things that wanted either. Ambient occlusion
-	// wants the depth and not the colour - and wants it on every view, not only
-	// on views that contain something transparent. So the depth half is its own
-	// answer now, and it is the union: sceneCopyActive or aoActive.
 	qboolean sceneDepthActive;
 
 	// Whether a shadow map exists at all. Not a cvar: it is off when the device
@@ -1686,19 +1340,6 @@ typedef struct {
 	qboolean aoActive;
 
 	// AND HOW BIG THAT TARGET IS, which is not always the size of the frame.
-	//
-	// Occlusion is a low-frequency quantity - it is an integral over a
-	// hemisphere, and the thing it varies with is the SHAPE of the room rather
-	// than the detail on its walls - so it survives being computed at half the
-	// width and half the height and stretched back out. What that buys is a
-	// quarter of the marching, a quarter of the twenty-five-tap blur, and a
-	// pass that no longer decides how long a frame takes on a software
-	// rasteriser.
-	//
-	// Kept here rather than divided at each use, because five places need the
-	// same two numbers - the two attachments, the two framebuffers and the two
-	// render passes that begin against them - and five divisions are five
-	// chances to round the odd frame width differently.
 	int			aoWidth;
 	int			aoHeight;
 
@@ -1900,14 +1541,6 @@ void		vk_staging_cost_report( void );
 
 // IS THIS FORMAT MADE OF BLOCKS, asked in one place because it was asked in four
 // and adding the second block format missed three of them.
-//
-// A block format is not addressable per texel: its size is not width x height x
-// bytes, it cannot be resampled as pixels, and its name in a diagnostic is not
-// the name of a channel layout. Every one of those is a switch somewhere, and
-// every one of them listed VK_FORMAT_BC3_UNORM_BLOCK by hand.
-// int rather than VkFormat: image_t::internalFormat is an int, and every caller
-// has one. Widening the parameter is cheaper than a cast at four call sites,
-// which is the kind of cast that later hides a real mistake.
 static inline qboolean vk_format_is_block( int format )
 {
 	switch ( (VkFormat)format ) {

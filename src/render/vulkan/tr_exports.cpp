@@ -13,15 +13,6 @@ Foundation.
 // The single-player export surface: the entry points that exist in both
 // renderers with different shapes, and the storage behind the ones the client
 // writes to through the table.
-//
-// This file used to hold something else as well - twenty-five stubs, one per
-// single-player feature this renderer did not have, each warning once and
-// returning something harmless. `grep -c DF3_UNPORTED` counted them, and the
-// count is now zero: the screen wipe, the goggles, the scissor, the save-game
-// thumbnail, the scripted fog, the model bounds and the Ghoul2 index API are
-// all real, and the refraction knobs point at the refraction pass. What is left
-// here is adaptation, and every place that loses something in the adapting says
-// so above itself.
 
 #include "tr_local.h"
 

@@ -1719,24 +1719,7 @@ void misc_replicator_item_spawn ( gentity_t *self, gentity_t *other, gentity_t *
 	tent->owner = self;
 }
 
-/*QUAK-ED misc_replicator_item (0.2 0.8 0.2) (-4 -4 0) (4 4 8)
-When used. this will "spawn" an entity with a random model from the ones provided below...
-
-Using it again removes the item as if it were picked up.
-
-model  - first random model key
-model2  - second random model key
-model3  - third random model key
-model4  - fourth random model key
-model5  - fifth random model key
-model6  - sixth random model key
-
-NOTE: do not skip one of these model names, start with the lowest and fill in each next highest one with a value.  A gap will cause the item to not work correctly.
-
-NOTE: if you use an invalid model, it will still try to use it and show the NULL axis model (or nothing at all)
-
-targetname - how you refer to it for using it
-*/
+// When used. this will "spawn" an entity with a random model from the ones provided below...
 void SP_misc_replicator_item ( gentity_t *self )
 {
 	if ( self->model )

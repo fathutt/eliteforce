@@ -12,24 +12,6 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #define DF3_ASSET_DFL_H
 
 // Standalone binary codec for DF3 external baked lighting (.dfl v1.0).
-// Stored at data/<id>/light/<map>.dfl alongside level/<map>.dfw and keyed
-// strictly by dfw::Info::geometryHash + bakerVersion.
-// Zero engine dependencies.
-//
-// Header (32 bytes, little-endian):
-//   bytes  0..3   "DFL\0"
-//   bytes  4..5   u16 major (1)
-//   bytes  6..7   u16 minor (0)
-//   bytes  8..11  u32 bakerVersion (0 = transitional retail export, >=1 = DF3 HDR baker)
-//   bytes 12..15  char profile[3] + u8 profileRev ("DF3\x01")
-//   bytes 16..23  u64 geometryHash (must match DFW INFO.geometryHash)
-//   bytes 24..27  u32 chunkCount
-//   bytes 28..31  u32 flags (must be 0)
-//
-// Chunk table (12 * chunkCount bytes): { u32 fourcc, u32 offset, u32 size }
-// Chunks:
-//   LMAP  lightmap pages (+ optional deluxe pages), RGBA8_SRGB or RGBA16F_LINEAR
-//   GRID  4-style 3D lightgrid (u32 cell indices, no 65535 limit; U8 or F16 HDR)
 
 #include <cstddef>
 #include <cstdint>

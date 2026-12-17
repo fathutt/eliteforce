@@ -217,27 +217,6 @@ typedef struct {
 
 // THESE ARE NOT THIS ENGINE'S LIMITS, AND THREE OF THEM ARE SMALLER THAN THE
 // GAME THEY SHIPPED WITH.
-//
-// Nothing below is read by anything in this tree except MAX_MAP_AREAS, which is
-// the width of a fixed bit vector and is checked in both leaf loaders. Every
-// other name here has exactly zero uses: the engine sizes its arrays from the
-// lump lengths in the file and never compares them to a constant. They are the
-// map compiler's limits, inherited with the header from Quake 3.
-//
-// Measured over the 167 shipped maps of both games, 2026-09-07:
-//
-//     MAX_MAP_ENTSTRING    262144   t2_dpred needs   290934
-//     MAX_MAP_PLANES       131072   yavin1b  needs   265730
-//     MAX_MAP_BRUSHSIDES   131072   yavin1b  needs   192818
-//
-// So turning any of these back into a check would refuse to load stock Jedi
-// Outcast. Raven's own compiler evidently carried larger numbers than the ones
-// id left in this file, and nobody updated the copy that does nothing.
-//
-// The two ceilings that ARE close are not in this list, because they are not
-// enforced here either: the light grid holds 65535 points, because the array
-// that indexes it is unsigned short, and t3_stamp uses 65017 of them.
-// claude/DF3-Retail-Limits-Measured.md has the rest.
 #define	MAX_MAP_MODELS		0x400
 #define	MAX_MAP_BRUSHES		0x8000
 #define	MAX_MAP_ENTITIES	0x800

@@ -42,14 +42,6 @@ static const float s_flipMatrix[16] QALIGN(16) = {
 };
 
 // What is left of the refimport table, and why it is still here.
-//
-// Nothing in this renderer reads it any more - every call goes straight to the
-// engine function, see tr_engine_api.h. But src/render/common is compiled into
-// rd-vanilla as well, rd-vanilla is still a loadable module this phase, and a
-// module has no other way to reach the engine. So rd-common keeps calling
-// through the table and the table keeps being filled for it.
-//
-// It goes when rd-vanilla goes, and rd-common converts with it.
 
 // entities that will have procedurally generated surfaces will just
 // point at this for their sorting surface
@@ -445,25 +437,7 @@ R_RotateForViewer
 Sets up the modelview matrix for a given viewParm
 =================
 */
-/*
-=================
-R_ShadowFaceBasis
-
-Which way each of the six faces looks, and which way is right and up in it.
-
-Written out as a table rather than derived, and shared with the fragment shader
-by construction: shadowFaceUV in light_frag.tmpl branches on the same six cases
-with the same axes. A cube map's conventions are a famous place to be off by a
-sign, and the failure is not an error anywhere - it is a shadow that is present,
-plausible, and reflected.
-
-Quake's world is x forward, y left, z up, but none of that matters here: these
-are six axis-aligned directions and their two perpendiculars, chosen so that no
-face's up vector is parallel to its forward, and nothing else constrains them.
-
-The order is +X, -X, +Y, -Y, +Z, -Z, and it is the order the tiles are in.
-=================
-*/
+// R_ShadowFaceBasis
 void R_ShadowFaceBasis( int face, vec3_t forward, vec3_t left, vec3_t up )
 {
 	static const vec3_t s_forward[SHADOW_FACE_COUNT] = {
@@ -497,27 +471,7 @@ void R_ShadowFaceBasis( int face, vec3_t forward, vec3_t left, vec3_t up )
 	VectorCopy( s_up[face], up );
 }
 
-/*
-=================
-R_SetupShadowMatrices
-
-One face of the light's cube: where it looks from, and how far it can see.
-
-It was a single face pointed at the camera until the approximation ran out. A
-point light has no direction and one square face covers a sixth of the sphere,
-so everything outside those ninety degrees came back unshadowed - which for a
-lamp near a floor is most of the floor. Six faces have no preferred direction
-and nothing to get wrong about which sixth was chosen.
-
-The basis is built the way R_RotateForViewer builds the camera's, including the
-multiply by s_flipMatrix, because the vertex shader applies one matrix to
-everything and it has to be in the same handedness the projection expects.
-
-The far plane is the light's radius: past it the light contributes nothing, so
-depth out there is depth spent on geometry that cannot be lit. Squeezing the
-range this way is most of what a shadow map's precision is.
-=================
-*/
+// R_SetupShadowMatrices
 void R_SetupShadowMatrices( const vec3_t origin, int face, float radius,
 	float *viewMatrix, float *projectionMatrix )
 {
@@ -717,33 +671,6 @@ void R_SetupProjection( viewParms_t *dest, float zProj, qboolean computeFrustum 
 
 	// NOUGHT, AND IT HAS BEEN ONE WORLD UNIT OF SIDEWAYS CAMERA SINCE THE
 	// STEREO CODE WENT.
-	//
-	// Element twelve is column three, row nought: the x translation of clip
-	// space. ioquake3 writes 2 * zProj * stereoSep / width here and vanilla
-	// Quake III writes a plain nought; this tree writes the ioquake3 line with
-	// the separation dropped, which is the same as hard-coding one unit of it.
-	//
-	// The zProj cancels exactly. width is 2 * zProj * tan(fovX/2), so
-	//
-	//     projectionMatrix[12] = 1 / tan(fovX/2) = projectionMatrix[0]
-	//
-	// and x_clip becomes m0 * (x_view + 1) - which is not a shear, it is the
-	// camera standing one unit to the side. That is why nobody has ever seen
-	// it: one unit is about an inch and the whole frame is consistent with a
-	// camera an inch over.
-	//
-	// IT IS NOT CONSISTENT WITH THE CLUSTER GRID, and that is what found it.
-	// ClusterCorners builds the grid around the view axis the camera is
-	// actually on; the fragment looks its cluster up through this matrix, which
-	// is the axis an inch away. Measured by tests/cluster_test.cpp, which runs
-	// the shader's own file against the corners the processor built:
-	//
-	//     cluster 0,0,0 is 0 and the shader says 2
-	//     cluster 1,0,0 is 1 and the shader says 3
-	//
-	// Two tiles of sixteen at the near plane, tailing off with distance
-	// because the offset is a fixed world unit: 160 pixels of 1280 at four
-	// units, 10 at sixty-four, 2.5 at two hundred and fifty-six.
 	dest->projectionMatrix[12] = 0;
 
 	dest->projectionMatrix[1] = 0;
@@ -1582,18 +1509,6 @@ static void R_AddEntitySurface( const trRefdef_t *refdef, trRefEntity_t *ent, in
 	case RT_CYLINDER:
 	case RT_SABER:
 	// The two that used to reach the default below and END THE LEVEL.
-	//
-	// RT_CLOUDS is fx_cloudlayer - "mostly for bespin undercity but could be
-	// used other places" - and CG_Clouds submits one every frame in both games.
-	// RT_LATHE is the Galak Mech shield bubble, commented out in Jedi Academy's
-	// cgame and LIVE in Jedi Outcast's. Neither has a surface function in this
-	// renderer, and the default here is Com_Error( ERR_DROP ), so a map with a
-	// cloud layer in it did not look wrong - it dropped to the menu with "Bad
-	// reType", and so did fighting Galak in JK2.
-	//
-	// They come through here now and reach RB_SurfaceEntity, which draws
-	// nothing for them and says which type once. A missing effect is something
-	// a player can fail to notice. Being thrown out of the level is not.
 	case RT_CLOUDS:
 	case RT_LATHE:
 		// self blood sprites, talk balloons, etc should not be drawn in the primary
@@ -1652,14 +1567,7 @@ static void R_AddEntitySurface( const trRefdef_t *refdef, trRefEntity_t *ent, in
 		}
 		break;
 
-	// Not ERR_DROP any more, and the reasoning is the same one step further
-	// out. A reType this renderer does not know is a fault in the gamecode or a
-	// corrupted entity, and neither is improved by throwing the player out of
-	// the level: the entity is one of hundreds in the scene and skipping it
-	// costs that entity. Ending the level costs everything the player was
-	// doing, and does it with four words.
-	//
-	// Once per type, because this runs per entity per frame.
+	// Not ERR_DROP any more, and the reasoning is the same one step further out.
 	default:
 		{
 			static qboolean saidType[RT_MAX_REF_ENTITY_TYPE + 1];

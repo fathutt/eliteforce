@@ -1,29 +1,5 @@
 #!/usr/bin/env python3
-"""Every file this engine creates gets put into the loose-file index - LOAD-06.
-
-WHY THIS FILE EXISTS.
-
-The index lets a directory search path answer "that name is not here" without
-calling fopen, which is 720 ms of a 3648 ms retail load on Windows. It is only
-safe because of one asymmetry:
-
-    a name in the index that is NOT on disk   costs one failing open, which is
-                                              exactly what happened before.
-    a name on disk that is NOT in the index   is a file the engine cannot see.
-
-The second one is the bad kind, and it does not announce itself: the file is
-simply not found, the caller takes its "not there" branch, and a texture is
-missing or a config does not run. So the contract is that the index is a
-SUPERSET of what is on disk, and the only way to break it is to create a file
-without telling it.
-
-Deletion needs no hook at all - a stale entry is the harmless direction.
-
-WHAT THIS CHECKS. In src/core/files.cpp, every fopen for writing and every
-rename must have FS_LooseRemember near it. That is syntactic and it is meant to
-be: the point is that a NEW writer cannot be added without either calling it or
-tripping this.
-"""
+"""Every file this engine creates gets put into the loose-file index - LOAD-06."""
 
 import re
 import sys

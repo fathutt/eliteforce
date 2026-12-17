@@ -24,33 +24,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "tr_local.h"
 
 // THE GAMMA TABLE IS GONE, AND WITH IT THE LAST OF THE HARDWARE-RAMP RENDERER.
-//
-// s_gammatable held pow( i/255, 1/r_gamma ) shifted left by the overbright
-// bits, and it was applied to TEXELS at upload. That is what a renderer does
-// when the display's gamma ramp is the only tool it has: bake the correction
-// into the art, or set the ramp and let the desktop do it.
-//
-// This one has neither problem. r_gamma is a specialization constant in
-// gamma.frag, applied to the finished frame on the way to the swapchain, and
-// the overbright multiply is folded into the tone curve's exposure. Every one
-// of the three places that read s_gammatable was already unreachable:
-//
-//   R_LightScaleTexture       guarded by !deviceSupportsGamma && !vk.fboActive
-//   vk_set_light_params       the same guard
-//   R_GammaCorrect            returns early when there is a capture image
-//
-// vk.fboActive is set to qtrue at startup and never set to anything else, so
-// the first two were dead the day this renderer was transplanted. The third
-// became dead when the capture image stopped being conditional on
-// r_ext_supersample - see vk_attachments.cpp - because a screenshot now comes
-// out of a pass that has already done the encode.
-//
-// What is left is the overbright arithmetic and setting the hardware ramp to
-// identity, which is the correct thing to do when the correction is in the
-// shader: it stops a ramp somebody else left behind from applying twice.
-//
-// The intensity table went with r_intensity - see MAT-01 and the note where
-// R_LightScaleTexture used to stand.
 void R_SetColorMappings( void)
 {
     if ( !tr.inited ) {
@@ -87,29 +60,6 @@ void R_SetColorMappings( void)
 
 // R_LightScaleTexture AND THE INTENSITY TABLE STOOD HERE, AND r_intensity WITH
 // THEM. MAT-01, decided by the owner as "do what is best and right".
-//
-// The pass multiplied every texel of every texture by r_intensity as it was
-// uploaded, clamping to 255. Four things were wrong with it and only the first
-// was ever noticed:
-//
-//   * IT WAS LOSSY AT THE SOURCE. The multiply was baked into the pixels and
-//     nothing kept the original bytes, so anything it clipped was gone until
-//     the file was read again - which is why r_intensity had to force a full
-//     image reload to change at all.
-//   * IT COULD ONLY BRIGHTEN. The value was clamped to one from below, so it
-//     was not an exposure control; it was a one-way brightener.
-//   * IT IS THE WRONG PLACE. Exposure belongs after lighting, in the HDR path
-//     that already exists, where there is no clip and no reload.
-//   * AND IT BREAKS PBR OUTRIGHT, which is the decisive one here. Albedo above
-//     one is not physical. Scaling albedo at upload does not make a scene
-//     brighter in a physically based renderer, it makes the material wrong -
-//     against PBR-52, where the data decides.
-//
-// What it cost while doing nothing was already measured under JOB-04: on a
-// t1_sour load, 97 ms of a 198 ms image prepare, 116.8 million texels read and
-// written back unchanged, six per cent of a 1630 ms load. That measurement is
-// why the pass was skipped when the table was the identity; this commit
-// removes the reason it existed rather than the symptom.
 
 
 /*
@@ -158,31 +108,7 @@ void R_BlendOverTexture( unsigned char *data, const uint32_t pixelCount, uint32_
     }
 }
 
-/*
-================
-MIP maps
-
-In computer graphics, mipmaps (also MIP maps) or pyramids are pre-calculated,
-optimized sequences of images, each of which is a progressively lower resolution
-representation of the same image. The height and width of each image, or level, 
-in the mipmap is a power of two smaller than the previous level. 
-Mipmaps do not have to be square. They are intended to increase rendering speed
-and reduce aliasing artifacts.
-A high-resolution mipmap image is used for high-density samples, such as for 
-objects close to the camera. Lower-resolution images are used as the object
-appears farther away.
-This is a more efficient way of downfiltering (minifying) a texture than
-sampling all texels in the original texture that would contribute to a 
-screen pixel; it is faster to take a constant number of samples from the
-appropriately downfiltered textures. Mipmaps are widely used in 3D computer games. 
-
-The letters "MIP" in the name are an acronym of the Latin phrase multum in parvo, 
-meaning "much in little".Since mipmaps, by definition, are pre-allocated, 
-additional storage space is required to take advantage of them. 
-Mipmap textures are used in 3D scenes to decrease the time required to 
-render a scene. They also improve the scene's realism.
-================
-*/
+// MIP maps
 void R_MipMap( byte *out, byte *in, int width, int height ) {
     int		i, j;
     int		row;
@@ -299,14 +225,6 @@ void ResampleTexture( unsigned *in, int inwidth, int inheight, unsigned *out,
 
     // These two were fixed arrays of 2048 on the stack, and that number was the
     // real reason the renderer refused to keep a texture wider than 2048 texels:
-    // MAX_TEXTURE_SIZE existed to stop this function from being called with
-    // anything it could not index. Sixteen kilobytes of stack is also not
-    // nothing on a thread that is several frames deep in the loader.
-    //
-    // The ceiling that is left is arithmetic rather than storage. fracstep is
-    // inwidth in 16.16 fixed point, so inwidth has to stay under 32768 for
-    // inwidth * 0x10000 to fit in the integer it is computed in - which is where
-    // MAX_TEXTURE_SIZE now sits, one power of two below.
     if ( outwidth > MAX_TEXTURE_SIZE || inwidth > MAX_TEXTURE_SIZE )
         Com_Error( ERR_DROP, "ResampleTexture: %dx%d is past MAX_TEXTURE_SIZE %d",
             inwidth, inheight, MAX_TEXTURE_SIZE );

@@ -1,46 +1,5 @@
 #!/usr/bin/env python3
-"""The settings are written beside the old ones and then moved over - CFG-01.
-
-WHY THIS FILE EXISTS, AND WHY IT IS NOT THE LANE.
-
-FS_FOpenFileWrite truncates. The moment Com_WriteConfigToFile opens the player's
-config, every archived cvar and every key binding they have ever set is gone from
-the disk, and it exists again only once the last byte is written. That function
-runs on the way OUT of the process - which is exactly when a machine gets shut
-down, a driver takes the process with it, or somebody closes the window twice.
-So it writes to a temporary name and renames it over the real one, and a rename
-over an existing file is atomic on every platform this builds for.
-
-The lane beside this (DF3_SMOKE_CONFIG) proves the settings survive the RENAME of
-the file - it plants a config of the old name, runs, and reads the disk. It
-cannot prove the write is atomic: a version that writes straight to config.cfg
-produces exactly the same disk afterwards. The only difference between the two is
-in the source, and the only moment the difference matters is a moment a bench
-cannot arrange. So this is a source check, and it says so rather than pretending
-the lane covers it.
-
-Two rules, both about the same function:
-
-  IT DOES NOT OPEN THE NAME IT WAS GIVEN. FS_FOpenFileWrite( filename ) is the
-  bug: it truncates the real file. The name opened has to be one the function
-  built.
-
-  IT RENAMES AFTERWARDS. A temporary file that is never moved over is worse than
-  no temporary file at all - the settings on disk are then always the previous
-  run's, and nothing says so.
-
-AND A THIRD, ABOUT THE RENAME ITSELF. C's rename() refuses to overwrite an
-existing file on Windows, and FS_Rename's fallback under it - copy, then delete -
-turned every such rename into a copy. A copy over the real file is exactly the
-failure the temporary was introduced to prevent. Seen in a log on the machine it
-matters on, twice in one run:
-
-    copy ...\home\jedi academy\config.cfg.new to ...\config.cfg
-
-The Linux bench cannot catch that: rename(2) replaces the destination there and
-the fallback is dead code. So the Windows branch has to be checked in the source,
-by name.
-"""
+"""The settings are written beside the old ones and then moved over - CFG-01."""
 
 import re
 import sys
@@ -58,9 +17,12 @@ PARAM = "filename"
 
 
 def strip_comments(text):
-    text = re.sub(r"/\*.*?\*/", lambda m: "\n" * m.group(0).count("\n"), text, flags=re.S)
-    text = re.sub(r"//[^\n]*", "", text)
-    return text
+    return re.sub(
+        r"//[^\n]*|/\*.*?\*/",
+        lambda m: "\n" * m.group(0).count("\n") if m.group(0).startswith("/*") else "",
+        text,
+        flags=re.S,
+    )
 
 
 def function_body(text, name):

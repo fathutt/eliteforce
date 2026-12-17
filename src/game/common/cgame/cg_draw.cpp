@@ -75,65 +75,15 @@ float cgProtectFadeVal = 0;
 //===============================================================
 
 
-/*
-=================
-DF3 HUD trace - WAS HERE, AND HAS GONE TO THE CLIENT WHOLE.
-
-The line format was the contract across the move, and it held: the client
-prints the same sentence, from CL_RmlHudTrace in cl_rml.cpp, and the bench
-check that reads it was never rewritten in the middle of the change it was
-guarding. That was the entire point of building it before moving anything.
-
-What is left in cgame is nothing. It does not draw the display, so it has
-nothing to report about it, and a reporter with no subject is a lie waiting to
-be believed.
-=================
-*/
+// DF3 HUD trace - WAS HERE, AND HAS GONE TO THE CLIENT WHOLE.
 
 
 // THE FOOT DISPLAY'S SIX DRAWERS STOOD HERE: CG_DrawMessageLit,
 // CG_DrawForcePower, CG_DrawSaberStyle, CG_DrawAmmo, CG_DrawHealth and
 // CG_DrawArmor.
-//
-// Academy's shape, and it is not Outcast's: every coordinate came out of
-// otherHUDBits[] and the two tic tables, which cg_main.cpp filled by asking the
-// layout file about each element by name - forty-one calls to
-// cgi_UI_GetMenuItemInfo. Outcast fetched two corners and positioned inside
-// them itself. Same display, two ways of not being a document; both are one
-// now.
-//
-// WHAT IS NOT GONE: everything below that draws a VEHICLE, a tauntaun, an
-// emplaced gun, a panel turret or an ATST. Those are CG_DrawCustomHealthHud's,
-// they still draw the four replacing modes, and that function is the only one
-// left reporting which mode the display is in. It goes on its own commit with
-// its own mutation. CG_DrawItemHealth stays with them - it is their tic
-// drawer, not the foot display's.
 
 // THE FOUR REPLACING MODES STOOD HERE, and with them the last thing in cgame
 // that drew a head-up display of any kind.
-//
-//   CG_DrawCustomHealthHud   the five-mode dispatcher
-//   CG_DrawEmplacedGunHud / Health, CG_DrawPanelTurretHud, CG_DrawATSTHud
-//   CG_DrawVehicleHud, CG_DrawTauntaunHud, and the seven drawers they used -
-//   Sheild, TurboRecharge, Speed, Armor, Ammo, AmmoUpper, AmmoLower
-//   CG_DrawItemHealth, their shared tic drawer
-//   MAX_VHUD_SHIELD_TICS and its three siblings
-//
-// Every one of them showed the health of a THING THE PLAYER IS INSIDE as a bar
-// filled to a fraction. The client shows the same quantity as a percentage,
-// out of STAT_HUD_VALUE, which the game works out in the same branch order
-// this dispatcher used - copied from it deliberately, so that a twenty-year-old
-// decision about which state wins was moved rather than re-derived. See
-// DF3-HUD-Measured.md section 21.
-//
-// AND THE MODE GOES WITH THEM, which is why this is its own commit. This
-// function was the last reporter of WHICH of the five states the display was
-// in; the game answers that now, into STAT_HUD_MODE, and the client reads it.
-// cgame no longer draws, decides or reports anything about the head-up
-// display.
-//
-// This takes Academy's remaining 33 cgi_UI_* call sites with it: every one of
-// them was a question to the .menu layout from one of the functions above.
 
 //--------------------------------------
 static void CG_DrawBatteryCharge( void )
@@ -164,16 +114,6 @@ static void CG_DrawBatteryCharge( void )
 
 // THE SIMPLE DISPLAY STOOD HERE - SimpleHud_DrawString and its three drawers,
 // CG_DrawSimpleForcePower, CG_DrawSimpleSaberStyle and CG_DrawSimpleAmmo -
-// together with CG_DrawHUD, which chose between it and the tic rings on
-// cg_hudFiles.
-//
-// It was Academy's answer to "the layout file has no room for this": numbers in
-// a small font at fixed screen positions, no art, no layout lookups. Which is
-// what rml/hud.rml is, with a stylesheet instead of hard-coded coordinates and
-// one document for both games instead of a branch inside one.
-//
-// cg_hudFiles went with them, and so did the reader behind it: nothing in the
-// build opens a layout file any more.
 
 /*
 ================
@@ -194,13 +134,7 @@ void CG_ClearDataPadCvars( void )
 }
 
 // CG_DrawDataPadHUD stood here, and Academy's copy was as unreachable as
-// Outcast's. Same shape, same evidence: its only caller is the
-// CG_DRAW_DATAPAD_HUD trap in cg_main.cpp, and the client has not sent that
-// since the datapad became a document (src/engine/api/datapad.h). Retired with the
-// trap; the ordinal stays in vmachine.h because the interface is positional.
-//
-// It was the second consumer of five of the six drawing functions above, which
-// is exactly what stopped the Outcast half being a one-line deletion too.
+// Outcast's.
 
 //------------------------
 // CG_DrawZoomMask
@@ -922,19 +856,6 @@ static void CG_DrawCrosshair( vec3_t worldPoint )
 	}
 
 	// The centre of the view, and the view is the whole window.
-	//
-	// CG_Draw2D already works in the head-up display's space, which is as many
-	// units wide as the window is at 480 units tall - 1707 of them on 21:9. The
-	// crosshair was placed at 0.5 * (640 - w) in it: half of the frame's width,
-	// measured in a space that is not the frame. So it sat 320 units from the
-	// left edge of a space almost three times that wide, which is a fifth of the
-	// way across, which is where it was. cg.refdef.x was being added to the same
-	// sum - window pixels on top of virtual units - and contributed nothing only
-	// because it is zero whenever cg_viewsize is 100.
-	//
-	// Said explicitly here rather than left to the caller, because the answer
-	// depends on which space is set and a reader should not have to go and find
-	// out.
 	CG_HudSpace();
 
 	const float centreX = CG_ScreenWidth() * 0.5f;
@@ -1296,27 +1217,6 @@ static void CG_ScanForCrosshairEntity( qboolean scanAll )
 
 			// Where the middle of the screen is pointing, which is not where
 			// the gun is pointing.
-			//
-			// The crosshair is pinned to the centre of the frame. The centre of
-			// the frame is a ray from the CAMERA, and in third person the camera
-			// stands behind the player and off to one side, while the shot
-			// leaves the barrel of a gun held in front of him. Two rays from two
-			// different places: aiming the gun along the player's view makes
-			// them parallel, and parallel rays never meet, so the shot lands
-			// beside the crosshair by the width of that offset at every
-			// distance. Reported from play as "the crosshair turns red slightly
-			// past the man", which is the same fact seen from the other end -
-			// the highlight follows the gun and the drawing follows the camera.
-			//
-			// Pinning the crosshair was half a change. This is the other half:
-			// find the point the centre of the screen is over, and let the gun
-			// aim AT it rather than parallel to it. Then the two rays meet
-			// exactly where the player is looking, which is what a pinned
-			// crosshair promises.
-			//
-			// The trace is from the camera because that is what the middle of
-			// the screen means. Its result is read by the weapon code, which is
-			// in this same module - game and cgame are one library here.
 			{
 				vec3_t	camEnd;
 
@@ -1371,15 +1271,6 @@ static void CG_ScanForCrosshairEntity( qboolean scanAll )
 	}
 */
 	// The crosshair goes at the centre of the screen and stays there.
-	//
-	// It used to be drawn at the point the weapon trace hit, projected back onto
-	// the screen. That is where the shot lands, and in first person it is the
-	// middle of the screen anyway - but in third person the camera and the gun
-	// are in different places, so the crosshair slides around the screen as the
-	// camera turns and settles somewhere off-centre. Every modern game pins it,
-	// and a pinned crosshair is what a player aims with; the trace is still what
-	// the shot follows, and cg_crosshairTrace 1 brings the old drawing back for
-	// anyone who wants to see the difference.
 	CG_DrawCrosshair( cg_crosshairTrace.integer ? trace.endpos : nullptr );
 
 	g_crosshairEntNum = trace.entityNum;
@@ -2175,14 +2066,7 @@ static void CG_Draw2D( void )
 	}
 
 	// The head-up display belongs to the corners of the monitor, not to a
-	// composition, so it works in the screen's own space. Anything in here
-	// that is a picture rather than a display - the scope masks, the datapad
-	// frame - switches back for itself and switches out again.
-	//
-	// Nothing has to be moved to make this safe: the two spaces agree on
-	// height and on where x=0 is, so an element that says nothing keeps the
-	// position it had, measured from the left edge. Only the things that
-	// belong to the other edge or to the middle need CG_AnchorX.
+	// composition, so it works in the screen's own space.
 	CG_HudSpace();
 
 	CG_Draw2DScreenTints();
@@ -2248,14 +2132,7 @@ static void CG_Draw2D( void )
 	// don't draw any status if dead
 	if ( cg.snap->ps.stats[STAT_HEALTH] > 0 )
 	{
-		// THE THREE SELECTION OVERLAYS ARE THE CLIENT'S NOW - UI-89. They were
-		// drawn here and positioned out of the retail HUD.MENU layout, which is
-		// not in the tree, so they had not been on screen by any path at all.
-		// rml/select.rml draws them from the player state; the cgame's part is
-		// reporting the cursor, which CG_ReportSelectCursor does once a frame.
-		//
-		// The icon background went rather than moving: it is a retail rudiment
-		// and the owner's decision was not to carry it over.
+		// THE THREE SELECTION OVERLAYS ARE THE CLIENT'S NOW - UI-89.
 
 		CG_DrawAmmoWarning();
 
@@ -2363,28 +2240,7 @@ CG_DrawActive
 Perform all drawing needed to completely fill the screen
 =====================
 */
-/*
-=================
-CG_ReportSelectCursor
-
-TELL THE GAME WHERE THE SELECTION CURSOR IS, so that the client can draw the
-overlay from the player state the way it draws the head-up display.
-
-REPORTED FROM ONE PLACE ONCE A FRAME, and not from the ten places that move a
-cursor. Those ten are spread over cg_consolecmds.cpp, cg_event.cpp and
-cg_main.cpp, they are not all obviously cursor moves when you are looking at
-them, and an eleventh will be added one day by somebody who has never read
-this comment. Comparing against what was last sent cannot be forgotten by that
-person; a call he has to remember to add can.
-
-NOTHING IS DECIDED HERE. Every condition that governs the cursor - the zoom,
-a sabre in flight, a camera, a dead player - stays where it already is, in the
-code that moves the cursor. This only says what the answer came out as.
-
-ONE COMMAND PER CHANGE, not one per frame: the compare is what makes that
-true, and a cursor that has not moved sends nothing.
-=================
-*/
+// CG_ReportSelectCursor
 static void CG_ReportSelectCursor( void )
 {
 	int			&sentKind = s_sentKind;
@@ -2423,25 +2279,6 @@ static void CG_ReportSelectCursor( void )
 
 	// THE FIRST VALUE SEEN IS NOT AN EVENT, and leaving that out put the
 	// overlay on screen at the start of every map.
-	//
-	// cg.weaponSelectTime is set when the player is given a weapon, which
-	// happens as he spawns, so the first frame of a map already carries a
-	// fresh timestamp and a valid cursor. Reporting it raised the overlay over
-	// the head-up display for its whole lifetime on a map nobody had touched -
-	// which is what smoke, smokeselect and smokermlmenu were reporting as a
-	// missing display.
-	//
-	// What this reports is the cursor MOVING. The first observation seeds the
-	// state and says nothing; the player has not scrolled anywhere yet.
-	//
-	// AND THE FIRST OBSERVATION ON EVERY MAP, not only the first of the
-	// session. These statics outlive a map - the module is not reloaded - and
-	// the clock starts again, so on the second map the spawn's weapon arrived
-	// as a move and the overlay came up over the view for its whole lifetime.
-	// smokescript went red on it: the prop it photographs two seconds into its
-	// fifth map was under the panel. A timestamp older than the last one sent
-	// cannot be the cursor moving; it is a new map, or a loaded game, and it
-	// seeds again.
 	{
 		const qboolean first = ( sentTime < 0 || when < sentTime ) ? qtrue : qfalse;
 

@@ -13,12 +13,6 @@ Free Software Foundation -- version 2 only, not "or any later version".
 
 // Unified .dfo 2.0 model loader, Vulkan surface submission/rendering, VARS
 // skin registry, clip registry, and engine-side G2API facade (MDL-05).
-//
-// Replaces:
-//   - src/render/ghoul2/*
-//   - src/render/vulkan/tr_ghoul2.cpp, G2_misc.cpp, G2_gore_r2.*
-//   - src/render/vulkan/tr_model.cpp, tr_mesh.cpp, tr_skin.cpp
-//   - src/render/common/mdx_format.h, mdx_check.*, mdx_weld.*
 
 #include "tr_local.h"
 

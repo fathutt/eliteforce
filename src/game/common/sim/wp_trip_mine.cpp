@@ -22,17 +22,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 // Shared gamecode: this file is compiled into BOTH games, and it is one file
 // rather than two copies. See claude/DF3-ARC03-Rule.md.
-//
-// WHAT KEPT IT APART, after Outcast's g_headers.h include and the order of the
-// five includes below, was a line break. One call to gi.G2API_InitGhoul2Model
-// was on one long line in Outcast and wrapped after the third argument in
-// Academy. That is the whole of it - the arguments are the same arguments in
-// the same order. Academy's wrap is kept because a line that wide has to be
-// scrolled to be read.
-//
-// The includes are written with their directory, which is what lets one file
-// serve two trees: ${JADir} and ${JODir} each come first on their own build's
-// include path, so "game/g_local.h" resolves into whichever game is compiling.
 #include "sim/g_local.h"
 #include "sim/b_local.h"
 #include "sim/g_functions.h"

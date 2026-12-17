@@ -22,15 +22,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 // Shared gamecode: this file is compiled into BOTH games, and it is one file
 // rather than two copies. See claude/DF3-ARC03-Rule.md.
-//
-// OUTCAST'S copy is the base, on the owner's decision of 14 September: its
-// NPC_MineMonster_Move keeps the else-branch that winds the patrolTime timer
-// when the monster is not walking to a goal. Academy dropped that branch; the
-// owner said keep it, so Academy gains an idle timer it did not have.
-//
-// From Academy: const vec3_t on the pain callback, and the two includes that
-// replace Outcast's precompiled-header g_headers.h. G2_NOCOLLIDE stays
-// Outcast's spelling against (EG2_Collision)0.
 #include "sim/b_local.h"
 #include "sim/g_functions.h"
 

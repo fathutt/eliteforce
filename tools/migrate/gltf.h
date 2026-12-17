@@ -75,16 +75,6 @@ constexpr double kSecondsPerFrame = 0.1;
 constexpr double kRigidTolerance = 0.05; // units; a vertex is stored in 1/64
 
 // The game's point (units) in glTF (metres), and a direction (no scale).
-//
-// THE TWO RETAIL MODEL SPACES. An .md3 is in Quake 3's: x forward, y left,
-// z up. A .glm and its .gla are in Ghoul2's: the model faces -y, x is its
-// left, z up -- the humanoid's face and toes point -y, its left arm is at
-// +x, and cg_players.cpp (CG_G2PlayerEyes) reads the head's axes the same
-// way; no frame of any skeleton turns the root off it (mig/facing.py).
-// Both go to glTF's +Y up, front +Z, left +X:
-//   Q3: glTF (X, Y, Z) = (y, z, x)      G2: glTF (X, Y, Z) = (x, z, -y)
-// (Slices 2 and 3 wrote the .glm through the Q3 basis, facing glTF -X; the
-// G2 basis came in with slice 4 and those files were written again.)
 enum class ModelSpace
 {
     Q3,
@@ -231,29 +221,7 @@ bool GlmSkinnedToGlb(const Glm* pGlm, size_t lod, const Gla& gla, const std::str
                      const std::vector<ForeignClips>* pForeign = nullptr,
                      const std::vector<SkinVariant>* pSkins = nullptr);
 
-// ---------------------------------------------------------------------------
 // The humanoid (AMG-01, slice 4; plan section 8, mig/skel4.txt).
-//
-// ONE SKELETON OF 75 BONES FOR BOTH GAMES: the union of Academy's _humanoid
-// (53 bones) and Outcast's (72) - the 50 they share sit in the same base
-// pose in both, to 0.00 units. Names are Mixamo's where Mixamo has the bone
-// (Hips, Spine..Spine2, Neck, Head, Left/RightShoulder, ..Arm, ..ForeArm,
-// ..Hand, ..HandThumb/Index/Middle/Ring/Pinky1..3, ..UpLeg, ..Leg, ..Foot,
-// ..ToeBase, ..Eye), Jaw as DF2 has it, and the retail name for the rest
-// (the twist bones, the lips and brow, the metacarpals, the coat tails, the
-// hang tags, model_root, Motion, face). The retail fingers by place: d1 the
-// thumb, d2 index, d3 middle, d4 ring, d5 little.
-//
-// THE HIERARCHY IS MIXAMO'S, not either game's: Outcast hangs every limb
-// bone flat off pelvis or thoracic, Academy chains them but hangs the
-// fingers off the forearm. Here fingers hang off the hand, phalanges chain,
-// a twist bone is its bone's child, the tails hang off the thigh and the
-// hang tags off the hand, the face bones off `face` under Head. A clip of
-// either game is carried into it through the frame's world poses, so the
-// retail hierarchy does not matter.
-//
-// This step writes the models in the retail rest pose (arms down about 40
-// degrees); the T-pose is the next step.
 
 constexpr int kHumanoidBones = 75;
 

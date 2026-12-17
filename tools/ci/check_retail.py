@@ -89,13 +89,6 @@ SOURCE_NAMES = {
 SKIP_PREFIXES = ("third_party/",)
 
 # The baselines this and the other checks keep, which cannot be listed here.
-#
-# This file's own size changes every time it is rewritten, so listing it makes
-# a check that can never pass twice: --update writes a new size, and the file
-# it wrote it into is now a different size again. The other baselines are the
-# same shape - generated inputs to the checks beside them - and they are not
-# somewhere retail could hide, because they are line-oriented text that a check
-# parses and would refuse.
 SKIP_SUFFIXES = ("_baseline.txt",)
 
 # Extensions that are never legitimate in this tree under any name.
@@ -108,17 +101,6 @@ FORBIDDEN_SUFFIXES = {
 }
 
 # A ceiling on the fixture tree, and it is a second net rather than the guard.
-#
-# The guard is the baseline; this catches the case where somebody regenerates a
-# fixture, runs --update without reading the diff, and what actually changed is
-# that a retail file landed on top of one. Every fixture here is written by a
-# generator in tools/verify and the whole tree is under half a megabyte; the
-# largest single one is the font atlas at 284 KB, which is why the number is
-# where it is rather than lower.
-#
-# It is deliberately not tight. A retail player model is 300 KB to 1.5 MB and
-# half of that range is under this line, so the ceiling would miss it. What
-# would not miss it is the baseline, which has that file's size in it.
 FIXTURE_PREFIX = "tools/verify/fixtures/"
 FIXTURE_CEILING = 512 * 1024
 

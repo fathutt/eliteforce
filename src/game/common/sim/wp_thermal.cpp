@@ -24,26 +24,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 // Shared gamecode: this file is compiled into BOTH games, and it is one file
 // rather than two copies. See claude/DF3-ARC03-Rule.md.
-//
-// ARC-97. 73 disagreeing lines of 413 against 461, and after reading them there
-// was nothing to decide: every one of Academy's additions is gated on something
-// Outcast does not have.
-//
-// THE SAND CREATURE, which is three blocks - a detonator in its mouth explodes
-// differently, stops touching things, and is ignored by the proximity check
-// that makes a thrown detonator go off near people. Outcast has no sand
-// creature, never sets EF_HELD_BY_SAND_CREATURE and has no NPC of
-// CLASS_SAND_CREATURE, so all three are unreachable there. The class was
-// already shared at ARC-83; the flag is added to Outcast by this commit, at
-// Academy's bit, where bg_public.h had already reserved it by name.
-//
-// MISC_WEAPON_SHOOTER, which is Academy's map entity for firing a weapon from
-// a brush. It is recognised by classname, and no Outcast map spawns one, so the
-// throw speed stays TD_VELOCITY there and the two extra aiming branches never
-// run.
-//
-// The rest was an include order, G2_NOCOLLIDE against a cast, an assert Academy
-// added to the lob solver, a FIXME, and a missing newline at end of file.
 
 #include "sim/g_local.h"
 #include "sim/b_local.h"

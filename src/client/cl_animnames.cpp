@@ -11,15 +11,6 @@ Foundation.
 */
 
 // Which animation name table the engine is looking at.
-//
-// The tables themselves are games/<game>/cgame/animtable.cpp, one per game, and
-// this binary links both: the menu code turns animation names from .menu files
-// into ids with no game module loaded, so the question "which game" is answered
-// at runtime and not by a define.
-//
-// The count is cached per table rather than globally, because com_game is fixed
-// before the first menu is parsed but a cached count keyed on nothing at all is
-// the kind of thing that survives a design change badly.
 
 #include "core/q_shared.h"
 #include "core/game_desc.h"

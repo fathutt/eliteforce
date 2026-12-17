@@ -23,22 +23,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 ////////////////////////////////////////////////////////////////////////////////////////
 // RAVEN STANDARD TEMPLATE LIBRARY
 //  (c) 2002 Activision
-//
-//
-// Bit Field
-// ---------
-// The bits class is a bit field of any length which supports all the
-// standard bitwize operations in addition to some operators for adding & removing
-// individual bits by their integer indicies and a string conversion method.
-//
-//
-//
-// NOTES:
-// - The SIZE template variable determines how many BITS are available in this template,
-// not how much memory (number of ints) were used to store it.
-//
-//
-////////////////////////////////////////////////////////////////////////////////////////
 #if !defined(RATL_BITS_INC)
 #define RATL_BITS_INC
 

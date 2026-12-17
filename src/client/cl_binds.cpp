@@ -26,18 +26,6 @@ const char	*Key_GetBinding( int keynum );
 // The list. Order is the order a screen shows them in, and the groups are
 // contiguous rather than sorted at display time - a table that reads top to
 // bottom the way the screen does is a table whose mistakes are visible in it.
-//
-// EVERY COMMAND HERE IS ONE THE OLD INTERFACE ALREADY BOUND. The two lists it
-// carried were the shipped vocabulary and this is those lists with a label and
-// a heading against each entry, not a new set - a screen that offered a binding
-// the game does not have would look identical to one that worked. That
-// interface is gone; the vocabulary it carried is the game's, so it stayed.
-//
-// Including the parts that read like mistakes. Outcast binds "load quik" and
-// "save quik*"; Academy binds "load quick" and "save quick". The typo and the
-// asterisk are what its menus have written since 2002, so they are what a
-// config carried since then contains, and correcting them here would silently
-// unbind two keys on every existing install.
 static const uiBind_t ui_binds[] = {
 	{ "+forward",                    "forward",               "Movement",    UI_BIND_BOTH,      "w",             "UPARROW" },
 	{ "+back",                       "back",                  "Movement",    UI_BIND_BOTH,      "s",             "DOWNARROW" },
@@ -252,21 +240,7 @@ void UI_BindKeys( const uiBind_t *bind, char *out, int size )
 }
 
 
-/*
-=================
-UI_BindSet
-
-Give a key to a command, and take it from whatever had it.
-
-A KEY DOES ONE THING. Binding without unbinding is how a config ends up with the
-same key firing two commands, which is not a state anybody chose and not one the
-screen can show: the row that lost the key still lists it.
-
-Escape is refused, and it is the only one. It is how a person leaves the screen
-they are standing on, and a screen that can eat its own way out is a screen
-somebody has to edit a config file to escape from.
-=================
-*/
+// UI_BindSet
 qboolean UI_BindSet( const uiBind_t *bind, int key )
 {
 	if ( !bind || key <= 0 || key >= MAX_KEYS ) {
@@ -371,39 +345,7 @@ int UI_BindGroupOf( const uiBind_t *bind )
 }
 
 
-/*
-=================
-UI_BindApplyDefaults
-
-The table's own keys, for a profile that has none.
-
-WHY THIS EXISTS AT ALL, and it replaces a file rather than adding to one. The
-defaults used to live in default.cfg, a text file inside a retail pak, exec'd
-before the user's config. Two things were wrong with that and only one of them
-was obvious.
-
-The obvious one: AST-27 made default.cfg optional so that a folder with our own
-data and no twenty-year-old installation would start - and it does start, with
-not one key bound to anything. A game nobody can walk in is not a game that
-starts.
-
-The other one: the layout is a DECISION OF THIS PROJECT, and it was living in
-data we do not ship and cannot change. Settings never worked that way - every
-cvar's default is its third column where the cvar is declared, and the user's
-config is a sparse overlay of what he has touched. Bindings were the exception
-for no reason except that Quake did it that way in 1996, when shipping the
-layout as text let a modder change it without a compiler.
-
-Owner's decision of 14 September: no looking back at mods and no config
-versioning. The file goes, the table stays here.
-
-WHAT STILL WINS OVER THIS. The user's config, which Com_ExecuteCfg runs next and
-which begins with unbindall before listing everything it knows - so a person who
-has ever changed a binding gets his own layout entire, and this function's work
-is thrown away before he sees it. That is the intended order and it is why a
-changed default does not reach an existing profile.
-=================
-*/
+// UI_BindApplyDefaults
 void UI_BindApplyDefaults( void )
 {
 	for ( size_t i = 0; i < ARRAY_LEN( ui_binds ); i++ ) {

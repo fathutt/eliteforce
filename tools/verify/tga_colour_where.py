@@ -1,35 +1,5 @@
 #!/usr/bin/env python3
-"""Where on the screen a colour is, not just whether it is there.
-
-tga_has_colour.py answers "did this get drawn". That is the right question for a
-head-up display and the wrong one for a sky: a sky face drawn upside down, or
-mirrored, or on the wrong axis, contains exactly the same pixels as one drawn
-correctly. What changes is where they are.
-
-So this reports, for each colour asked about, how many pixels carry it and where
-their centre of mass is, in fractions of the image - 0,0 top left, 1,1 bottom
-right - and optionally asserts that the centre falls inside a box.
-
-    tga_colour_where.py <shot.tga> R,G,B [R,G,B ...]
-    tga_colour_where.py <shot.tga> R,G,B@x0,y0,x1,y1 [...]
-
-The second form is the assertion: the colour must be present and its centroid
-must land inside the given box. A colour that is absent fails either way, which
-is deliberate - "not drawn at all" and "drawn in the wrong place" are the same
-kind of wrong here.
-
-    tga_colour_where.py <shot.tga> R,G,B@x0,y0,x1,y1 --inside
-
---inside asks for EVERY pixel instead of the average of them, and names the
-furthest one that is not. A centroid cannot say "and nothing landed outside":
-a shape half of which has slid out of its box still averages to somewhere near
-the middle of it. The box has to be a box the drawing is supposed to be
-contained by - an element's own rectangle - rather than a region of interest.
-
-Targa stores blue, green, red; that is handled, and it matters more than usual
-because the fixture's sky colours are chosen so a channel swap turns one face's
-colour into another's.
-"""
+"""Where on the screen a colour is, not just whether it is there."""
 
 import os
 import struct

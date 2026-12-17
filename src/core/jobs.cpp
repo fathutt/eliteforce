@@ -198,13 +198,6 @@ void Dispatch( JobFn fn, void *user, unsigned count, unsigned groupSize,
 	}
 
 	// NO POOL, OR A POOL WITH NO WORKERS, and both run everything right here.
-	//
-	// The second half was missing and the test caught it: Init(0) built a pool,
-	// the dispatch queued into its ring, and nothing ever took the groups out
-	// again unless somebody happened to Wait. A caller that dispatches and
-	// forgets to wait is a bug in the caller - but with the pool switched off it
-	// was a SILENT one, and switched off is what the engine runs with until a
-	// measurement asks for threads. The switch has to be a switch.
 	if ( pool == nullptr || pool->workers.empty() ) {
 		for ( g = 0; g < groups; g++ ) {
 			Group one;

@@ -134,23 +134,6 @@ void RE_AddPolyToScene( qhandle_t hShader, int numVerts, const polyVert_t *verts
 	}
 
 	// Once, with the shape of the thing that was asked for, and then a count.
-	//
-	// This line used to be printed TWICE per call - the same statement copied -
-	// and unthrottled at PRINT_ALL, which on this bench is thirty lines a run
-	// and on a busy frame is a log made of one message. It also said nothing:
-	// "NULL poly shader" names no caller, no size, no count, and the renderer
-	// genuinely cannot name the caller, so what it CAN say is what it was
-	// handed and how often.
-	//
-	// Chased once with a conditional breakpoint, and the answer is worth
-	// keeping: CG_AddPacketEntities -> CG_Player -> CG_PlayerShadow ->
-	// _PlayerShadow -> CG_ImpactMark, three verts at a time. The player's blob
-	// shadow. cgs.media.shadowMarkShader is RegisterShader("markShadow"), which
-	// returns ZERO for a shader that is not there - by design, that is what
-	// RE_RegisterShaderLightMap does with a defaultShader - and the gamecode
-	// passes it straight through without looking. On retail the shader exists
-	// and none of this happens; here it does not, which means this bench has
-	// never drawn a player shadow once.
 	if ( !hShader ) {
 		static int reported = 0;
 		static int suppressed = 0;
@@ -297,28 +280,6 @@ void RE_AddRefEntityToScene( const refEntity_t *ent ) {
 	}
 
 	// WHAT THE GAME HANDED US, once per distinct shape - r_debugEntities.
-	//
-	// Written for ARC-17 and it answered it, though not the way it was pointed:
-	// the same model, in the same generated map, was drawn half again as large
-	// in one game as in the other, and three passes of reading the two game
-	// trees had found nothing that multiplies by 1.5. This print eliminated the
-	// entity - both games hand over the identical refEntity, zero modelScale,
-	// unit axes, same frame, same world origin - which is what sent the search
-	// to the view, where the answer was. See the note over the view print below.
-	//
-	// The habit is the keepable part: a difference that reading cannot find is a
-	// difference to print, and a print that comes back NEGATIVE is worth as much
-	// as one that comes back positive, because it removes a family of guesses
-	// rather than one of them.
-	//
-	// ONCE PER DISTINCT SHAPE, and that is what makes it usable rather than a
-	// flood. This runs for every entity of every frame; a line each would be
-	// thousands a second and would push the interesting one out of any log. So
-	// the model, the scale, the axis lengths and the frame are folded into one
-	// key, and a key that has been printed is not printed again. Thirty-two of
-	// them is more distinct shapes than any fixture here has, and when it fills
-	// it simply stops - a diagnostic that starts dropping lines is better than
-	// one that starts costing frames.
 	if ( r_debugEntities && r_debugEntities->integer && ent->reType == RT_MODEL ) {
 		static uint32_t seen[32];
 		static int      numSeen = 0;
@@ -363,36 +324,7 @@ void RE_AddRefEntityToScene( const refEntity_t *ent ) {
 	{
 		CGhoul2Info_v	&ghoul2 = *((CGhoul2Info_v *)ent->ghoul2);
 
-		// A Ghoul2 entity that reached the scene with no model behind it. It is
-		// still counted in r_numentities and still walked by the back end - it
-		// simply draws nothing. That is what an INVISIBLE CHARACTER looks like
-		// from in here, and it is the first thing to check when one is reported.
-		//
-		// The message used to be the sentence alone, which said that something
-		// somewhere was empty and nothing else. On a real map it appears dozens
-		// of times a frame and there is no way to tell which character it is.
-		// The name is in the instance, so print it: mFileName is what
-		// G2API_InitGhoul2Model was asked for, and an empty one means the
-		// instance was never given a model at all rather than given one that
-		// failed to load - two different bugs that produced one message.
-		//
-		// Rate-limited to once a second, because this is per entity per frame.
-		//
-		// AND THE SIZE IS CHECKED, because "ent->ghoul2" is a POINTER TO the
-		// vector and says nothing about what is in it. A CGhoul2Info_v holds an
-		// int handle, mItem, and zero means no array was ever allocated; the
-		// pointer to such a vector is perfectly good. So an entity carrying an
-		// EMPTY instance walked straight into ghoul2[0].
-		//
-		// That is the exact case this message was written to describe - an
-		// instance that was never given a model at all - so the code reporting
-		// the empty case was the code that could not survive it. In a debug
-		// build it is "Assertion `mItem' failed" and an abort; in a release one
-		// the assert is gone and Array() dereferences a handle the array does
-		// not own.
-		//
-		// size() already answers correctly for an unallocated vector - it tests
-		// IsValid() and returns 0 - so the guard costs one comparison. FIX-40.
+		// A Ghoul2 entity that reached the scene with no model behind it.
 		if (ghoul2.size() > 0 && !ghoul2[0].mModel)
 		{
 			static int lastComplaint = -10000;
@@ -570,19 +502,6 @@ void RE_BeginScene( const refdef_t *fd ) {
 		tr.refdef.frametime = 0;
 	}
 	// AND THE GOGGLES, which are not the caller's to know about.
-	//
-	// RE_LAGoggles is called by the game just before it renders the scene, and
-	// it works by OR-ing two bits into tr.refdef.rdflags. This line is an
-	// assignment, so for as long as it has existed it has thrown both of them
-	// away again a few microseconds later: the light amplification goggles set
-	// fullbright and a fog to clear the frame to, and neither ever reached the
-	// backend. What survived is the separate doLAGoggles flag, which is why the
-	// fog NUMBER was right and nothing else was - the half that had an
-	// independent variable worked and the half carried in these bits did not.
-	//
-	// Derived from that surviving flag rather than merged with the old value:
-	// the bits mean "this scene", the flag means "this scene", and one source
-	// cannot disagree with itself. RE_ClearScene clears the flag once a frame.
 	tr.refdef.rdflags = fd->rdflags;
 	tr.refdef.viewContents = ( fd->rdflags & ( RDF_NOWORLDMODEL | RDF_SKYBOXPORTAL ) ) ? 0 : fd->viewContents;
 
@@ -734,23 +653,6 @@ void RE_RenderScene( const refdef_t *fd ) {
 	// AND THE VIEW IT IS ALL SEEN THROUGH - r_debugEntities, once per distinct
 	// view. This is the print that closed ARC-17, and the answer was not a
 	// defect at all.
-	//
-	//     Academy   view: org 0.0 -80.0 12.2  fov 96.42 x 64.37
-	//     Outcast   view: org 0.0   0.0 -3.5  fov 96.42 x 64.37
-	//
-	// Same field of view, same viewport, eye eighty units apart along the line
-	// of sight. cg_thirdPerson defaults to 1 in Academy and 0 in Outcast, and
-	// cg_thirdPersonRange is 80 in both: one game watches from behind the
-	// player's shoulder and the other from his eyes. The fixture prop stands at
-	// y=160, so it is 240 units away in Academy and 160 in Outcast, and 240/160
-	// is exactly the 1.5 the pixel counts showed - 5700 against 12882, area
-	// 2.26 against 1.5 squared.
-	//
-	// Worth keeping because of what it cost to find. The picture taken to settle
-	// it showed the two rooms as identical and that reading was WRONG: a wall
-	// far enough away barely moves when the eye shifts eighty units, while a
-	// prop at 160 changes by half again. An eye cannot see a camera move; this
-	// can.
 	if ( r_debugEntities && r_debugEntities->integer && fd ) {
 		static uint32_t seenView[8];
 		static int      numSeenView = 0;

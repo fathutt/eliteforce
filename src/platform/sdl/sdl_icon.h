@@ -23,15 +23,6 @@
 /* GIMP RGBA C-Source image dump (sdl_icon.c) */
 
 // Both window icons, and a pointer chosen at startup.
-//
-// There is one engine now, so the icon cannot be picked by a define: the
-// binary that runs as Jedi Outcast and the binary that runs as Jedi Academy
-// are the same file. Two blobs cost sixteen kilobytes of .rodata and the one
-// that is not shown is never touched.
-//
-// There used to be three. The third was reached when neither JK2_MODE nor
-// DF3_ENGINE was defined, which is the gamecode - and the gamecode does not
-// open a window, so nothing had compiled it since the header was written.
 
 typedef struct clientWindowIcon_s {
 	uint32_t  	 width;

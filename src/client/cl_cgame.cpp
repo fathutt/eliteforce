@@ -412,33 +412,8 @@ The cgame module is making a system call
 ====================
 */
 void CM_SnapPVS(vec3_t origin,byte *buffer);
-/*
-=================
-THE HEAD-UP DISPLAY'S LAYOUT SERVICE IS GONE, and what it read is not in the
-tree.
-
-Ten functions stood here. They answered the game module's lookups - where is
-that item, what colour, what shader, what text - and its four paintings, out of
-ui/jahud.txt and ui/menus.txt through cl_hudlayout.cpp. That reader replaced the
-old menu system and was checked against it in every lane of every full sweep
-before the old one was deleted.
-
-What was never true is that anything answered. The ui/ directory has never been
-in this repository - assets do not live here - so HL_Ensure found no file and
-every one of those lookups returned false. The game module's own code reads
-"if the lookup worked, draw"; it did not work, so the selection overlays, the
-load screen's picture and its icon rows drew nothing at all. The service was
-answering "don't know" to every question it was asked and the callers were
-silently agreeing to draw nothing.
-
-The documents replace it rather than the reader. rml/hud.rml and
-rml/select.rml carry their geometry in a stylesheet, which is a file the build
-does ship, and the load screen now places its rows itself.
-
-The traps are retired rather than removed, for the reason given below: cg_public.h
-is ordinal.
-=================
-*/
+// THE HEAD-UP DISPLAY'S LAYOUT SERVICE IS GONE, and what it read is not in the
+// tree.
 
 intptr_t QDECL CL_CgameSystemCalls( const intptr_t *args ) {
 	switch( args[0] ) {
@@ -452,14 +427,6 @@ intptr_t QDECL CL_CgameSystemCalls( const intptr_t *args ) {
 		return Sys_Milliseconds();
 	case CG_CVAR_REGISTER:
 		// A FIFTH ARGUMENT, and it is a description.
-		//
-		// Every cg_ setting is one a player can see and change, and until now
-		// there was nowhere to write down what any of them does: the trap took
-		// four arguments and the table behind it had four columns. That is the
-		// same shape of gap gi.cvar had, closed the same way - a judgement
-		// written into a signature becomes a fact, and "the interface's settings
-		// do not need descriptions" was never decided, only implied by there
-		// being no room.
 		Cvar_Register( (vmCvar_t *) VMA(1), (const char *) VMA(2), (const char *) VMA(3), args[4],
 			(const char *) VMA(5) );
 		return 0;
@@ -498,32 +465,7 @@ intptr_t QDECL CL_CgameSystemCalls( const intptr_t *args ) {
 		CL_AddReliableCommand( (const char *) VMA(1) );
 		return 0;
 	case CG_UPDATESCREEN:
-		/*
-		THE EVENT LOOP EVERY TIME, THE PICTURE AT A RATE - LOAD-04.
-
-		The game asks for a redraw after every caption it changes, and on a
-		retail load that is 131 of them. Measured on the card, against a real
-		installation: 431 ms of a 2089 ms load, of which 4 ms is our own drawing
-		and 425 is re.EndFrame - the submit and the swapchain, 3.2 ms a frame
-		for a background picture, a line of text and a bar. It was the largest
-		single article of the load once SHD-14 took the pipelines out of it.
-
-		The bench had said the opposite and said it convincingly: 596 of 623 ms
-		there was llvmpipe rasterising in software, so the item was closed as an
-		artefact of the bench. It is not one on a graphics card; it is just a
-		different reason for the same number. Hence the split that already
-		existed here, and hence this.
-
-		WHAT IS SEPARATED. Pumping the operating system's message queue is why
-		this trap exists at all - a window that stops answering for two seconds
-		is a window the desktop offers to kill - and that is cheap and happens
-		every time. DRAWING is a different question: a progress bar that moves
-		twenty times a second is a progress bar, and one that moves 131 times in
-		1.6 seconds is 111 frames nobody sees.
-
-		cl_loadScreenHz 0 draws every request, which is what this did before and
-		what any comparison needs.
-		*/
+		// THE EVENT LOOP EVERY TIME, THE PICTURE AT A RATE - LOAD-04.
 		Com_EventLoop();	// FIXME: if a server restarts here, BAD THINGS HAPPEN!
 		{
 			static int	lastDrawMs;
@@ -985,24 +927,7 @@ void CL_CGameRendering( stereoFrame_t stereo ) {
 }
 
 
-/*
-=================
-CL_AdjustTimeDelta
-
-Adjust the clients view of server time.
-
-We attempt to have cl.serverTime exactly equal the server's view
-of time plus the timeNudge, but with variable latencies over
-the internet it will often need to drift a bit to match conditions.
-
-Our ideal time would be to have the adjusted time aproach, but not pass,
-the very latest snapshot.
-
-Adjustments are only made when a new snapshot arrives, which keeps the
-adjustment process framerate independent and prevents massive overadjustment
-during times of significant packet loss.
-=================
-*/
+// CL_AdjustTimeDelta
 
 #define	RESET_TIME	300000LL
 

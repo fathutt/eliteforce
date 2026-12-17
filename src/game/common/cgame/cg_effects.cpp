@@ -451,25 +451,6 @@ void CG_Chunks( int owner, vec3_t origin, const vec3_t normal, const vec3_t mins
 		}
 	}
 	// FIX-52, ANSWERED BY THE OWNER: bounce SITS OUTSIDE THE GUARD.
-	//
-	// customSound is Academy's; Outcast never passes it - its three calls in
-	// g_breakable.cpp stop at baseScale and take the default zero - so for
-	// Outcast every !customSound below is always true and the parameter is
-	// transparent. Nothing about Outcast moves.
-	//
-	// What moves is Academy, and it is a repair. The guard used to swallow
-	// "bounce = LEBS_ROCK" and "bounce = LEBS_METAL" along with the sound, and
-	// those are not sounds: they pick how a chunk behaves when it LANDS.
-	// src/game/ja/game/g_breakable.cpp:179 really does pass self->noise_index, so
-	// an Academy breakable that brought its own break sound also lost its
-	// chunks' bounce type. Now the sound is still suppressed and the bounce is
-	// not. Three cases: the stone group, MAT_GLASS_METAL and the metal group.
-	//
-	// It was carried as a registry row through the merge rather than fixed
-	// inside it, on purpose - a merge that quietly repairs behaviour is a merge
-	// nobody can check - and it is fixed here, on its own, once asked.
-	//
-	// Set up our chunk sound info...breaking sounds are done here so they are done once on breaking..some return instantly because the chunks are done with effects instead of models
 	switch( chunkType )
 	{
 	case MAT_GLASS:

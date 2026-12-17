@@ -23,22 +23,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 ////////////////////////////////////////////////////////////////////////////////////////
 // RAVEN STANDARD TEMPLATE LIBRARY
 //  (c) 2002 Activision
-//
-//
-// Memory Pool
-// -----------
-// The memory pool class is a simple routine for constant time allocation and deallocation
-// from a fixed size pool of objects.  The class uses a simple array to hold the actual
-// data, a queue for the free list, and a bit field to mark which spots in the array
-// are allocated.
-//
-//
-//
-// NOTES:
-//
-//
-//
-////////////////////////////////////////////////////////////////////////////////////////
 #if !defined(RATL_POOL_VS_INC)
 #define RATL_POOL_VS_INC
 
@@ -453,26 +437,7 @@ public:
 	}
 };
 
-/*
-pool_base, base class for the pools
-
-operations:
-
-size()
-empty()
-full()
-clear()							op[]
-at_index()						op[]
-at_index() const
-index pointer_to_index(ptr)
-index alloc_index()				alloc()
-index alloc_index(ref)			alloc()
-ptr alloc_raw()
-free_index(index)
-free(ptr)
-is_used_index(index)
-
-*/
+// pool_base, base class for the pools
 
 template <class T>
 class pool_base : public pool_root<T>

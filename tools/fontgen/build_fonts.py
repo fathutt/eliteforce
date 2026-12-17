@@ -1,42 +1,5 @@
 #!/usr/bin/env python3
-"""Build every font the game asks for, from the faces in assets/fonts/src.
-
-The engine registers fonts by the names the retail game used - franklin_medium, franklin_bold,
-franklin_semibold, franklin_regular - and those names now resolve to weights of Libre Franklin
-rather than to Raven's bitmaps. What is in the manifest below is that mapping.
-
-Two numbers per font and they do different jobs:
-
-  size        texels per em the distance field is generated at. A quality knob
-              and nothing else: a larger atlas resolves the outline better and
-              costs texture memory.
-  pointSize   what the engine believes the font's size to be, and therefore
-              what every menu, HUD element and line break is laid out with.
-
-They used to be the same number, which meant asking for a better atlas doubled
-the size of the interface.
-
-pointSize has to match what the retail .fontdat said, or the whole interface
-changes height. The values here are the shipped ones, but if you have the game
-installed you can have them read out of the real files instead of trusted:
-
-    python3 tools/fontgen/build_fonts.py --assets /path/to/base
-
-Advances are NOT matched - that was the decision, taken deliberately: the text
-is set in Libre Franklin's own metrics, so it has Libre Franklin's spacing and
-every line breaks where that spacing puts it rather than where franklin_medium's did.
-See the project's phase 2 font notes.
-
-aurabesh is not here. It is not a typeface but an invented alphabet, and no
-Latin face can stand in for it without turning alien signage into readable
-English. Build it from the game's own files, which needs the game installed:
-
-    python3 tools/fontgen/msdf.py --fontdat  <base>/fonts/aurabesh.fontdat \\
-                                 --fontdat-image <base>/fonts/aurabesh.tga \\
-                                 --out-image assets/fonts/aurabesh.png \\
-                                 --out-meta  /tmp/aurabesh.json \\
-                                 --out-font  assets/fonts/aurabesh.dffont
-"""
+"""Build every font the game asks for, from the faces in assets/fonts/src."""
 
 from __future__ import annotations
 

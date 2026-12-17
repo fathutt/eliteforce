@@ -2103,29 +2103,7 @@ void CG_DrawAlert( vec3_t origin, float rating )
 
 //
 // ==============================
-/*
-=================
-THE HEAD-UP DISPLAY'S FILES ARE NOT READ AT ALL ANY MORE.
-
-Three functions stood here - CG_ParseMenu, CG_Load_Menu and CG_LoadMenus - and
-what they did was open ui/jahud.txt, walk the list of .menu files in it, and
-hand each menudef across the trap boundary to the old menu system, which built
-menus out of them so that this module could later ask that system how wide an
-item is. When the old menu system went, the engine read the same files itself
-through cl_hudlayout.cpp, which answered the lookups without being a menu
-system.
-
-That reader has gone too, and with it the last thing in the build that opened
-ui/jahud.txt. Nothing positions itself from a layout file now: rml/hud.rml and
-rml/select.rml carry their own geometry in a stylesheet, which is the whole
-point of them. cg_hudFiles named which layout file to read and nobody reads
-one, so it goes as well - an archived cvar that selects between two files the
-build never opens is a setting that does nothing.
-
-The traps those functions called are retired rather than removed, because
-cg_public.h is ordinal - see the note beside them in cl_cgame.cpp.
-=================
-*/
+// THE HEAD-UP DISPLAY'S FILES ARE NOT READ AT ALL ANY MORE.
 
 
 /*

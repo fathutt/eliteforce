@@ -55,22 +55,7 @@ cvar_t		*con_timestamps;
 static const conChar_t CON_WRAP = { { '\\', ColorIndex(COLOR_GREY) } };
 static const conChar_t CON_BLANK = { { CON_BLANK_CHAR, ColorIndex(COLOR_WHITE) } };
 
-/*
-===============================================================================
-
-PROPORTIONAL METRICS
-
-The console used to be drawn out of a 16x16 grid of characters in a texture,
-one quad per cell, at a fixed pitch. That is why every measurement in here was
-a column: a line was 78 characters because 78 cells fitted, and the width of a
-character was a constant.
-
-It is drawn with the font system now, and the font is proportional. An i is not
-a W. So the two things that used to be arithmetic on con.charWidth - where a
-line wraps, and where the cursor sits - are sums of advances instead.
-
-===============================================================================
-*/
+// PROPORTIONAL METRICS
 
 // The font system speaks in 640x480 virtual pixels. The console's own layout
 // is in real ones, because that is what it has always been and what con_scale
@@ -194,52 +179,14 @@ static void Con_RowToString( const conChar_t *text, int count, char *out, int ou
 
 vec4_t	console_color = {0.509f, 0.609f, 0.847f, 1.0f};
 
-/*
-===============================================================================
-
-WHAT THE CONSOLE IS, FOR SOMEBODY ELSE TO DRAW
-
-The scrollback, the input line and the history in this file are the console.
-Where the letters land on the screen is not: that used to be here too, and it is
-a font, a background and a slide, which is a document's job.
-
-So these four hand the state out and nothing else. The buffer stays owned here -
-condump walks it, the resize reflows it, CL_ConsolePrint writes into it - and a
-panel that wants to show it asks rather than reaches. See CL_RmlConsole.
-
-Rows are counted FROM THE BOTTOM because that is how a console is read and how
-it scrolls: row zero is the newest line on screen, and paging up moves what row
-zero means rather than moving the caller.
-
-===============================================================================
-*/
+// WHAT THE CONSOLE IS, FOR SOMEBODY ELSE TO DRAW
 
 float Con_DisplayFrac( void )
 {
 	return con.displayFrac;
 }
 
-/*
-================
-Con_OpenFraction
-
-How far open the console is, as a fraction of all the way open.
-
-NOT the same number as Con_DisplayFrac, and the difference cost an afternoon.
-displayFrac is a fraction of the SCREEN - it slides to con_height, which is a
-half by default - so anything that wants "shut" to be 0 and "open" to be 1 gets
-0.5 at rest and is quietly half done.
-
-What that looked like: the settings drawer slid in from the right and stopped
-halfway, so its right-hand half sat outside the screen. The tab whose box landed
-there simply was not there - three tabs, then a gap the width of a fourth, then
-the rest - and the natural reading is a missing entry in the list that builds
-them. The list was right. The drawer was off the edge.
-
-Divided rather than clamped, so a con_height of 1 - a full screen console - is
-still 1 here and does not divide by anything surprising.
-================
-*/
+// Con_OpenFraction
 float Con_OpenFraction( void )
 {
 	const float height = con_height ? con_height->value : 0.5f;
@@ -303,34 +250,6 @@ Con_ToggleConsole_f
 */
 void Con_ToggleConsole_f (void) {
 	// THE CONSOLE CLOSES, ALWAYS, and it did not always.
-	//
-	// Quake's console refused to close when the client was disconnected and
-	// nothing but the console held the keyboard, because in Quake that state
-	// meant an empty screen and closing it was supposed to start the demo loop
-	// - which this game does not have, and the call was commented out here
-	// twenty years ago. What was left was a refusal with nothing behind it.
-	//
-	// It never showed, because the old menu system also held the key catcher
-	// at the front menu, so the test never matched. With one interface the
-	// catcher is exactly KEYCATCH_CONSOLE there, the test matched for the first
-	// time, and the console at the main menu could be opened and not shut.
-	// Found by a bench check about something else entirely: a document that
-	// answered after it should have been gone.
-	// AND IT ONLY OPENS IN DEVELOPER MODE.
-	//
-	// The console is a developer tool: every one of the eighty-five CVAR_CHEAT
-	// switches is typed into it, and the drawer beside it is nothing but debug
-	// controls. Hiding half of it and greying the rest was a half measure -
-	// either the tool is offered or it is not.
-	//
-	// devMode is the switch, it has a row on the settings screen labelled
-	// "developer mode", and it can also be set on the command line - so nobody
-	// is locked out by the console being the only way to reach the thing that
-	// opens the console.
-	//
-	// CLOSING IS ALWAYS ALLOWED. A mode turned off while the console is open
-	// would otherwise leave it on screen with no way to dismiss it, which is
-	// the same defect this function's older note is about.
 	if ( !Cvar_CheatsOn() && !( Key_GetCatcher() & KEYCATCH_CONSOLE ) ) {
 		Com_Printf( "the console is part of developer mode - turn it on in "
 			"Settings, or start with +set devMode 1\n" );
@@ -1002,24 +921,6 @@ void Con_DrawNotify (void)
 	int64_t	time;
 
 	// ZERO SECONDS MEANS NONE, and it did not.
-	//
-	// The test below is "has this line been up for longer than con_notifytime",
-	// and a line printed during the very frame being drawn has been up for zero
-	// milliseconds. Zero is not greater than zero, so it drew - which is to say
-	// that con_notifytime 0, the setting whose whole purpose is "do not put the
-	// console over my game", still put one frame of it there whenever something
-	// printed at the wrong moment.
-	//
-	// That is invisible to a person and expensive to this bench, where two
-	// frames of the same scene are compared and the difference is supposed to
-	// be the thing under test. Three lanes were failed by it: 2800 pixels of
-	// text in the top left corner of one frame and not the other, reported as
-	// "the crosshair is the wrong shape" and as "the water is standing still".
-	// The engine was right in both frames.
-	//
-	// A settled value of zero is answered here rather than by making the
-	// comparison >=, because "for how long" is the wrong question to ask about
-	// a number that means off.
 	if ( con_notifytime->value <= 0.0f ) {
 		return;
 	}
@@ -1201,14 +1102,7 @@ void Con_DrawConsole( void ) {
 	// check for console width changes from a vid mode change
 	Con_CheckResize ();
 
-	// THE PANEL DREW IT, if there is one. CL_RmlFrame runs first (see
-	// cl_scrn.cpp) and draws the console as a document when rml/console.rml
-	// loaded; drawing it again here would put the old console on top of the new
-	// one, which reads as the new one not working.
-	//
-	// The notify lines are still ours either way. They are not the console -
-	// they are the last few messages fading over the game with the console
-	// shut - and a panel that is not on screen cannot draw them.
+	// THE PANEL DREW IT, if there is one.
 	if ( CL_RmlConsoleShown() ) {
 		if ( !con.displayFrac && cls.state == CA_ACTIVE ) {
 			Con_DrawNotify();
@@ -1217,16 +1111,6 @@ void Con_DrawConsole( void ) {
 	}
 
 	// IF DISCONNECTED AND THERE IS NO SCREEN, render the console full screen.
-	//
-	// The second half of that is not optional and it is where this went wrong
-	// once: the test used to be "the OLD interface does not hold the key
-	// catcher", which meant "the front menu is not up". Nothing sets that
-	// catcher any more, so the plain test left a full-screen console painted
-	// over the front menu at every start-up - the menu was there, drawn, and
-	// invisible under a wall of text.
-	//
-	// What replaces it is the same question asked of the interface that exists:
-	// cl_rmlMenu names the screen that is up, and an empty name is nothing up.
 	if ( cls.state == CA_DISCONNECTED
 			&& ( !cl_rmlMenu || !cl_rmlMenu->string[0] ) ) {
 		Con_DrawSolidConsole( 1.0 );

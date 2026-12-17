@@ -1,30 +1,5 @@
 #!/usr/bin/env python3
-"""Cross-platform GLSL -> SPIR-V build for the Vulkan renderer.
-
-Replaces shaders/tools/compile_threaded.cpp, which was Windows-only (windows.h,
-_beginthreadex, _findfirst), lived outside CMake, shelled out to a separate
-glslangValidator process per shader, and emitted a 61.7 MB C file that was
-committed to git.
-
-What changes:
-
-  * permutations are declared in shaders/shaders.json, not in nested C++ loops;
-  * compilation goes through glslc with -MD, so CMake tracks #include edges by
-    itself and a change to global.h rebuilds exactly what depends on it;
-  * output is one shaders.pak, built at build time and never committed
-    (standards 9.3);
-  * modules are looked up by name hash at runtime and created lazily, instead of
-    572 vkCreateShaderModule calls at startup.
-
-Subcommands:
-
-    plan   emit the variant list as a CMake-includable file
-    build  compile everything directly (no CMake needed; useful for iteration)
-    pack   assemble compiled .spv files into shaders.pak
-    list   print the variants a manifest expands to
-
-Formatting of the pak is documented in vk_shader_pak.h.
-"""
+"""Cross-platform GLSL -> SPIR-V build for the Vulkan renderer."""
 
 from __future__ import annotations
 

@@ -18,15 +18,7 @@ Foundation.
 // the engine's side has any business knowing about.
 
 // Shared gamecode: this file is compiled into BOTH games, and it is one file
-// rather than two copies. Academy and Outcast held byte-identical versions of
-// it - every function, not merely most of them - so keeping two was keeping a
-// second chance to fix one and forget the other. See claude/DF3-ARC03-Rule.md.
-//
-// The include below is written with its directory because that is what makes
-// one file serve two trees: ${JADir} and ${JODir} each come first on their own
-// build's include path, so "cgame/cg_local.h" resolves into whichever game is
-// being compiled. An unqualified "cg_local.h" would look beside THIS file,
-// where there is none.
+// rather than two copies.
 #include "cgame/cg_local.h"
 #include "engine/api/loadout.h"
 

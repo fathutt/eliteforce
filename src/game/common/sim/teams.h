@@ -26,15 +26,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 // Shared gamecode: this file is compiled into BOTH games, and it is one file
 // rather than two copies. See claude/DF3-ARC03-Rule.md.
-//
-// The two lists were made identical by ARC-06, and ARC-87 closed what was left.
-// Until then these were two declarations Outcast never defined: it named its
-// teams and classes with plain const char * arrays in its own NPC_stats.cpp and
-// searched them with a loop, where Academy carried stringID_table_t and called
-// GetIDForString. Both tables now live in src/game/common/game/nametables.cpp,
-// defined once, and BOTH games' spellings are in them - base_ja writes
-// "class CLASS_ATST" and base_jo writes "class atst", so the table carries both
-// and no data file was edited.
 
 
 typedef enum //# team_e
@@ -52,20 +43,6 @@ extern stringID_table_t TeamTable[];
 
 // This list is made up from the model directories, and ClassTable in
 // src/game/common/game/nametables.cpp MUST name every one of them - the assertions
-// at the foot of that file are what now check the count, and they replace the
-// one that sat beside Outcast's ClassNames array before ARC-87 deleted it.
-// ARC-06: this list is Academy's, value for value.
-//
-// It used to be Academy's list minus fifteen entries, so every class after
-// CLASS_HOWLER had a different number in the two games and no function naming one
-// could be shared. The fifteen are here even though no Outcast level spawns a
-// rancor or a vehicle: an enumerator nothing names costs nothing at run time, and
-// what it buys is that CLASS_STORMTROOPER means the same number in both games.
-//
-// Renumbering is allowed because we promise no compatibility with saves made by
-// the retail executables - see DF3-Claude-Rules.md. gclient_t goes into a save whole, so
-// NPC_class sits in one as a number, and without that rule this list could only
-// have grown at the end.
 typedef enum
 {
 	CLASS_NONE,				// hopefully this will never be used by an npc, just covering all bases

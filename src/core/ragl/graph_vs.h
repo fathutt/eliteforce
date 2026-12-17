@@ -153,15 +153,6 @@ class graph_vs : public ratl::ratl_base
 public:
     ////////////////////////////////////////////////////////////////////////////////////
 	// The Graph User Class
-	//
-	// When executing a search (in particular an A* search), you may want to derive your
-	// own user class so that you can provide specific functionality to the search.  For
-	// example, you might want characters on one team to bias the cost of going to nodes
-	// which are occupied by the other team.  Or you might want to allow specific
-	// characters to access some edges where others cannot.  Perhaps one can fly or has
-	// a special key to a door...
-	//
-    ////////////////////////////////////////////////////////////////////////////////////
 	class user
 	{
 	public:
@@ -856,15 +847,6 @@ private:
 
 	////////////////////////////////////////////////////////////////////////////////////////
 	// The Handle Heap Class
-	//
-	// A handle heap is a specially designed heap class which remembers the handle of any
-	// value that is inserted.  Should the value of an already inserted object change, it is
-	// possible to reheapify around that value, no matter where the value lies inside the heap
-	// because of the additional memory to convert handle->index.
-	//
-	// The handle heap is used by A* to sort the open list by cost.
-	//
-	////////////////////////////////////////////////////////////////////////////////////////
 	template<class T>
 	class handle_heap
 	{

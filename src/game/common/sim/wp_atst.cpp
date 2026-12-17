@@ -22,29 +22,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 // Shared gamecode: this file is compiled into BOTH games, and it is one file
 // rather than two copies. See claude/DF3-ARC03-Rule.md.
-//
-// Academy's copy is the base, with two owner decisions of 14 September in it:
-// the main gun reads WP_ATST_SIDE for its splash rather than the repeater's
-// row, which was zero and left the gun with no area damage at all; and the
-// alternate shot keeps CONTENTS_LIGHTSABER - Outcast's line, restored after
-// the flag was measured.
-//
-// WHAT THAT FLAG ACTUALLY DOES, because this file said otherwise for half a
-// day. CONTENTS_LIGHTSABER in a missile's CLIPMASK is not deflection. It means
-// the missile COLLIDES with the blade's brush: it detonates on a raised saber
-// instead of flying through it.
-//
-// Deflection is decided in G_MissileImpact, and that branch requires
-// !splashDamage || !splashRadius, with Raven's own note beside it: "this would
-// be cool, though, to bat the thermal det away...". A rocket has both, so a
-// rocket is not saber-deflected in either game and never was; the Force is the
-// only thing that turns one aside, and the push and pull lists in wp_saber.cpp
-// call G_ReflectMissile without that condition.
-//
-// So the question the owner actually answered was whether an AT-ST rocket
-// explodes against a raised blade or passes through it, and the answer is that
-// it explodes. ACADEMY CHANGES WITH IT: its rocket flew through before, and
-// this file is now compiled into both games.
 #include "sim/g_local.h"
 #include "sim/b_local.h"
 #include "sim/wp_saber.h"

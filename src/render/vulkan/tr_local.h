@@ -59,20 +59,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // The widest texture the renderer will keep, before the hardware's own limit is
 // applied on top of it. This was 2048, and the number came from two places that
 // had both stopped being true:
-//
-//   ResampleTexture kept its two column tables as fixed arrays of 2048 on the
-//   stack, so anything wider could not be indexed. They are scratch-allocated
-//   now;
-//
-//   maxTextureSize was additionally clamped so that one image fitted inside
-//   IMAGE_CHUNK_SIZE, the unit of the renderer's own image memory allocator.
-//   That allocator no longer exists - images go through VMA - and the constant
-//   was governing nothing but this.
-//
-// What is left is arithmetic. ResampleTexture computes inwidth * 0x10000 in an
-// integer to get a 16.16 step, so the width has to stay below 32768; the next
-// power of two down is the ceiling, and hardware reporting less than that wins
-// anyway (see vk_init.cpp).
 #define MAX_TEXTURE_SIZE		16384
 #define MAX_TEXTURE_UNITS		8
 
@@ -271,13 +257,6 @@ typedef enum
 	IMGFLAG_STORAGE			= 0x0800,
 
 	// THIS IMAGE HOLDS DATA, NOT COLOUR, so it must not be decoded from sRGB.
-	//
-	// Colour art is authored on a display and stored sRGB-encoded; a normal
-	// map, a roughness-metalness-occlusion pack, a mask or a lookup table is a
-	// set of numbers that happen to be stored in a texture. Decoding those
-	// through a transfer function bends the numbers. Everything else gets the
-	// _SRGB format so the hardware decodes it for free on every fetch, which is
-	// what puts the lighting maths in a linear space at all.
 	IMGFLAG_LINEAR			= 0x1000,
 } imgFlags_t;
 
@@ -571,23 +550,8 @@ typedef struct texModInfo_s {
 	float			translate[2];		// t' = s * m[0][1] + t * m[0][1] + trans[1]
 } texModInfo_t;
 
-// SSDEF_IS_SPRITE is set on every surface-sprite pipeline and means nothing to
-// the shader. It exists because this word was doing two jobs and failing the
-// second: it says WHICH VARIANT, and it was also being read as "is this a
-// surface sprite at all" - by vk_pipeline_layout_for_def, which picks the
-// pipeline layout from it.
-//
-// A plain vertical sprite - grass standing up, the commonest kind there is -
-// sets NONE of the variant bits. So its pipeline was built against the ordinary
-// layout while its draw item bound the sprite descriptor set, and the
-// validation layer said so on a retail map, ten times a frame:
-//
-//   vkCmdDrawIndexedIndirect(): VkDescriptorSet 0xccb bound as set 1 is not
-//   compatible with corresponding VkPipelineLayout 0x11
-//
-// Only sprites that happened to carry a variant bit - oriented, facing up,
-// flattened, additive, fogged - were built correctly. The default one was not,
-// which is the worst way round for a defect to be.
+// SSDEF_IS_SPRITE is set on every surface-sprite pipeline and means nothing
+// to the shader.
 #define SSDEF_IS_SPRITE       0x100
 #define SSDEF_FACE_CAMERA     0x01
 #define SSDEF_ALPHA_TEST      0x02
@@ -772,19 +736,6 @@ typedef enum {
 	LIQUID_LAVA,
 
 	// Water that FALLS, which is not the same surface with a different normal.
-	//
-	// Everything the still-water path computes is about a body of liquid seen
-	// from above: waves in the horizontal plane, absorption with depth, a
-	// caustic cast on the bottom, a sky reflection at grazing angles. A
-	// waterfall has none of those. It has a direction of travel down the face
-	// it clings to, ripples stretched along that direction, and nothing at all
-	// underneath it.
-	//
-	// Retail does not mark them and cannot be re-authored: textures/yavin/
-	// waterfall carries surfaceparm slick and four stages scrolling downward at
-	// four speeds, and no water contents anywhere. So this kind is reached by
-	// the material saying so - df3Liquid fall - and the materials retail ships
-	// are named in a shader file of ours that adds nothing but the word.
 	LIQUID_FALL,
 	LIQUID_SWAMP,
 	LIQUID_NUM_TYPES
@@ -839,17 +790,6 @@ typedef struct shader_s {
 
 	// SKY-07: the surface is a hole onto a cube, sampled by where the eye is
 	// looking rather than by its own texture coordinates.
-	//
-	// Not the sky, and the difference is the whole point: this is ordinary map
-	// or model geometry, in the world, at its own depth, with its own shape as
-	// the mask. What changes is only where the colour comes from. Outcast draws
-	// space behind the Raven's canopy as six quads wrapped round the scene,
-	// wearing one scrolling texture at two scales; the shape is right and the
-	// shading is not.
-	//
-	// NULL means the key was absent or the six faces could not be read, and in
-	// both cases the shader keeps its ordinary stages and draws as it always
-	// did. See ParseBackdropCube.
 	image_t		*backdropCube;
 
 	// Whether this shader has already said it drew through the cube. See the
@@ -928,14 +868,7 @@ typedef struct shader_s {
 	qboolean		distanceField;
 
 	// A hand-built stand-in for light travelling through air: the beam under a
-	// lamp, the shaft through a window. It is ordinary brush geometry with an
-	// additive gradient stretched over it, and it is what volumetric fog is
-	// meant to replace - so on a map that has both, the new light lands on top
-	// of the old fake one and the room is lit twice.
-	//
-	// Recognised by what the material DOES, not by its name. See the note at
-	// R_IsFakeLightVolume in tr_shader.cpp, which also records the measurement:
-	// thirteen materials in retail Academy, none in Outcast, no false positives.
+	// lamp, the shaft through a window.
 	qboolean	fakeLightVolume;
 
 	// What the material said about that, if it said anything: 1 yes, -1 no,
@@ -1104,23 +1037,6 @@ typedef struct viewParms_s {
 
 	// THE SUN'S CASCADES, WHICH ARE LIGHTS ONLY IN THE ONE SENSE THAT MATTERS
 	// HERE.
-	//
-	// A cascade is a sphere - SunShadowFit returns its centre and its radius -
-	// and the world walk that gathers what can cast into a lamp culls against
-	// exactly that: an origin and a radius. So a cascade is written down as a
-	// dlight_t and the whole of R_RecursiveLightNode, R_LightCullSurface and
-	// R_AddShadowSurf works on it unchanged, with no second copy of any of it.
-	//
-	// They are NOT in the dlights array, and that is the point of the
-	// separation: everything downstream of that array lights a surface with
-	// what it finds there, and these must light nothing. The sun reaches the
-	// picture through the light UBO, once, as a direction - not as four lamps
-	// hanging in the air where the camera happens to be looking.
-	//
-	// Inline rather than a pointer into the frame's memory because there are
-	// at most four and they are copied to the back end with the rest of this
-	// structure; the litSurf_t lists they carry are in the frame's memory the
-	// same way a dlight's are.
 	int				num_sunCascades;
 	struct dlight_s	sunCascade[MAX_SUN_CASCADES];
 
@@ -1471,15 +1387,7 @@ compared quickly during the qsorting process
 #define QSORT_SHADERNUM_MASK	((1 << QSORT_SHADERNUM_BITS) - 1)
 
 // The top bit, and the last one available: 6 cubemap + 11 entity + 14 shader
-// fills bits 0 to 30 exactly. Set for surfaces that must be drawn after
-// everything else - today that is RF_ALPHA_FADE, whose whole point is to fade
-// over an already-drawn scene. Because it is the most significant bit of the
-// key, sorting by the key sorts those surfaces last for free.
-//
-// The single-player renderer does the same thing by ORing 0x80000000 into a
-// pre-shifted entity number. That does not transplant here: this renderer packs
-// the key differently and builds it in R_CreateSortKey, so the bit gets a
-// proper field instead of being smuggled in.
+// fills bits 0 to 30 exactly.
 #define QSORT_POSTRENDER_SHIFT	(QSORT_SHADERNUM_SHIFT + QSORT_SHADERNUM_BITS)
 #define QSORT_POSTRENDER_BITS	1
 #define QSORT_POSTRENDER_MASK	((1 << QSORT_POSTRENDER_BITS) - 1)
@@ -1489,15 +1397,7 @@ compared quickly during the qsorting process
 #endif
 
 // HOW MANY PROBES THE SORT KEY CAN NAME, which is a smaller number than the
-// loader used to accept. The key is full - 6 + 11 + 14 + 1 is exactly 32 bits -
-// so the cubemap field cannot be widened without taking a bit from the entity
-// or the shader, and neither has one to give.
-//
-// Index 0 in the field means "no cubemap": R_CubemapForPoint answers i + 1, and
-// vk_shade_geometry reads tr.cubemaps[tess.cubemapIndex - 1]. So the field names
-// at most QSORT_CUBEMAP_MASK real probes, and the sixty-fourth wraps to 0 -
-// which does not read out of bounds, it reads somebody else's environment and
-// looks like a lighting bug. See IBL-03.
+// loader used to accept.
 #define MAX_CUBEMAPS			QSORT_CUBEMAP_MASK
 
 /*
@@ -1693,19 +1593,6 @@ typedef struct backEndState_s {
 	qboolean shadowPass;
 
 	// THE ATLAS, SLOT BY SLOT, as it stands after this frame's one fill.
-	//
-	// This used to be three fields describing ONE light, because the atlas held
-	// one: it was refilled per light inside the lighting pass, and whatever was
-	// in it belonged to whoever was being drawn. That shape could not survive
-	// the summed-lights path - there the lights are added up in a single
-	// fragment shader and there is no "whoever is being drawn" - so the atlas
-	// now holds up to MAX_SHADOW_LIGHTS of them, filled once, and every slot has
-	// to describe itself.
-	//
-	// The far plane is the light's radius, and it is per slot because the
-	// sampling and the debug view both have to undo the projection the fill
-	// used - which is a different projection for a lamp with a reach of two
-	// hundred and one with a reach of a thousand.
 	float shadowSlotFar[MAX_SHADOW_LIGHTS];
 
 	// How many slots this frame's fill actually wrote. Zero is the ordinary
@@ -1847,19 +1734,6 @@ typedef struct trGlobals_s {
 	float					identityLight;		// 1.0 / ( 1 << overbrightBits )
 	int						identityLightByte;	// identityLight * 255
 	// abs( r_overBrightBits ), clamped by the colour depth, AND NOTHING ELSE.
-	//
-	// The second half of the old comment - "but set to 0 if no hw gamma" -
-	// stopped being true when PBR-40 took out s_gammatable and the dead
-	// !deviceSupportsGamma branch with it. Nothing reads deviceSupportsGamma
-	// on the way to this field any more; the gamma correction lives in
-	// gamma.frag and the hardware ramp is only ever set to the identity, so
-	// there is no longer a case where the ramp is the only tool and the
-	// overbright has to be given up.
-	//
-	// Worth writing down because upstream is arriving at the same place from
-	// the other side: JACoders/OpenJK PR #1349 (August 2026) adds overbright
-	// EMULATION for devices with no hardware ramp. We do not need it - there
-	// is no hardware-ramp path left to emulate.
 	int						overbrightBits;
 
 	orientationr_t			ori;				// for current entity
@@ -2717,22 +2591,6 @@ typedef struct dissolveCommand_s {
 } dissolveCommand_t;
 
 // Which rectangle of the window the 640x480 virtual screen is mapped onto.
-//
-// It used to be the whole of it, always, which is a stretch: 4:3 content on a
-// 16:9 panel is eleven per cent wider than it was drawn, on 21:9 it is
-// seventy-eight, and on 32:9 it is a smear. Two answers are wanted and they are
-// wanted for different things.
-//
-// SPACE2D_FRAME is for anything composed as a picture - menus, the loading
-// screen, cutscene overlays. The virtual screen keeps its own shape, is scaled
-// to fit and centred, and what is left over at the sides or top is a bar. It
-// never distorts.
-//
-// SPACE2D_SCREEN is for the head-up display, which is not a picture but a set
-// of things pinned to the corners of the monitor the player actually has. The
-// height stays 480 virtual units and the width becomes 480 times the real
-// aspect, so x runs from 0 to more than 640 on a wide screen and an element
-// placed against the right edge is against the right edge.
 typedef enum {
 	SPACE2D_FRAME = 0,
 	SPACE2D_SCREEN
@@ -2742,13 +2600,6 @@ typedef struct space2DCommand_s {
 	int			commandId;
 	int			space;
 	// Virtual units to shift everything drawn after this by, horizontally.
-	//
-	// This is what anchors a block of interface to the right-hand edge without
-	// anything inside the block knowing: the head-up display's right half is a
-	// menu painted from a .menu file, laid out in absolute coordinates by code
-	// that takes no offset, and moving it any other way would mean teaching the
-	// whole menu system about anchors. Shifting the space it is drawn in costs
-	// two numbers in a matrix.
 	float		offsetX;
 } space2DCommand_t;
 
@@ -2854,13 +2705,6 @@ struct DrawItem
 #ifdef USE_VK_PBR
 	// The physically-based set, carried per item rather than per command
 	// buffer, because a DrawItem is recorded now and executed later and the
-	// material that was current when it was recorded is not the one that is
-	// current when it runs.
-	//
-	// It is not in descriptor_set above because it is not bound, it is pushed,
-	// and that is exactly how it came to be missing: the item path copied the
-	// bound sets and a pushed set is not among them. Every Ghoul2 mesh with a
-	// normal map ran a pipeline that reads set five with nothing in set five.
 	const struct image_s	*pbr_source[VK_DESC_PBR_BINDING_COUNT];
 	VkDescriptorImageInfo	pbr_raw[VK_DESC_PBR_BINDING_COUNT];
 	qboolean				pbr_raw_set[VK_DESC_PBR_BINDING_COUNT];

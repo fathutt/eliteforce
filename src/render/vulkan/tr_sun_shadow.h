@@ -14,28 +14,6 @@ Foundation.
 
 // Where the sun looks from, and how far it can see - the arithmetic half of a
 // cascaded shadow map, with nothing of the renderer in it.
-//
-// WHY IT IS A HEADER AND NOT A FUNCTION IN tr_main.cpp. Everything the sun's
-// shadow depends on is a claim about a matrix: that every corner of the camera
-// frustum slice lands inside the volume, that the projection is orthographic
-// rather than perspective, that depth increases away from the sun, and that the
-// volume does not slide when the camera moves by less than one shadow texel.
-// Every one of those is cheap to check and expensive to get wrong, and none of
-// them needs a window, a graphics card or a map. tr_sky_projection.h is here for
-// the same reason and for the same kind of claim; see tests/sun_shadow_test.cpp.
-//
-// THE SUN IS NOT A LIGHT WITH A POSITION, and that is the whole difference from
-// R_SetupShadowMatrices next door. A point light has an origin and a radius, so
-// its six faces are ninety-degree perspectives and its far plane is the radius:
-// past it the light contributes nothing. The sun has neither. It has a
-// DIRECTION and it reaches everything, so the volume has to be chosen instead -
-// fitted to the part of the world the camera can actually see, because a volume
-// fitted to the world would spend its whole depth range on geometry nobody is
-// looking at. That fitting is what this file does.
-//
-// The vector convention is the engine's: tr.sunDirection points TOWARDS the
-// sun, the same way dir points towards a dynamic light in R_SetupEntityLighting.
-// So the sun LOOKS along its negation.
 
 #include <math.h>
 
@@ -90,18 +68,6 @@ static inline float SunVecNormalize( float v[3] )
 }
 
 // An orthonormal basis for a sun shining from sunDir.
-//
-// forward is where the sun LOOKS, which is the negation of where it is. The
-// other two are any pair at right angles to it and to each other - a
-// directional light has no roll that anybody can see, so the only requirement
-// on them is that they are stable: a basis that flips as the sun crosses an
-// axis would swing the whole shadow map by ninety degrees for no reason.
-//
-// Hence the choice of seed. Crossing with +Z fails only when the sun is
-// straight up or straight down, and there the seed becomes +X - which is a
-// discontinuity, but at a sun elevation of exactly ninety degrees, where the
-// shadows are directly under everything and nobody is looking at their
-// orientation.
 static inline void SunShadowBasis( const float sunDir[3],
 	float forward[3], float left[3], float up[3] )
 {
@@ -173,17 +139,6 @@ static inline void SunShadowView( const float origin[3], const float sunDir[3],
 }
 
 // An orthographic projection into Vulkan's depth range.
-//
-// The perspective sibling next door divides by w; this does not, which is the
-// one structural difference between a light that has a position and one that
-// does not - and it is why the shader cannot use the same depth conversion for
-// both. Reading a value back out of THIS depth buffer is a linear step, not a
-// reciprocal one.
-//
-// halfWidth and halfHeight are the volume's extent to each side in world units,
-// zNear and zFar its extent along the sun's own direction. reversed selects the
-// convention the rest of the renderer was built with: with it, near is 1 and far
-// is 0, which puts the floating point mantissa's fine end where the geometry is.
 static inline void SunShadowOrtho( float halfWidth, float halfHeight,
 	float zNear, float zFar, int reversed, float projectionMatrix[16] )
 {
@@ -214,26 +169,6 @@ static inline void SunShadowOrtho( float halfWidth, float halfHeight,
 
 // Fit a sun volume to eight points - in practice the corners of one slice of
 // the camera frustum - and give back the two matrices that draw it.
-//
-// THE SPHERE, AND WHY IT IS NOT A BOX. The obvious fit is the bounding box of
-// the corners in light space, and it is wrong in a way that is invisible in a
-// screenshot and obvious in motion: the box changes size and shape as the camera
-// turns, so every texel of the shadow map covers a different amount of world
-// from one frame to the next and every shadow edge crawls. The bounding SPHERE
-// of the same corners does not depend on the camera's orientation at all - only
-// on where it is - so turning on the spot changes nothing about the volume.
-//
-// THE SNAP, AND WHY IT IS THE OTHER HALF. A sphere fixes turning; walking still
-// slides the volume by a fraction of a texel each frame, and a shadow edge that
-// moves by a fraction of a texel is a shadow edge that shimmers. So the centre
-// is rounded to a whole number of texels in the sun's own basis: below that
-// distance the camera moves and the shadow map does not, which is exactly the
-// resolution it has anyway.
-//
-// texelsPerSide is the tile's resolution. depthPad is how far behind the slice
-// the volume still has to reach, because a caster standing outside the camera's
-// view can still throw a shadow into it - that is the one thing a shadow map
-// cannot get back later, and the padding is the whole of the answer to it.
 static inline void SunShadowFit( const float corners[8][3], const float sunDir[3],
 	int texelsPerSide, float depthPad, int reversed,
 	float viewMatrix[16], float projectionMatrix[16],
@@ -326,37 +261,6 @@ static inline void SunShadowFit( const float corners[8][3], const float sunDir[3
 
 
 // WHERE ONE CASCADE ENDS AND THE NEXT BEGINS.
-//
-// A single volume fitted to the whole view frustum spends nearly all of its
-// texels on the far half, because a frustum's volume grows with the cube of
-// the distance: at a hundred metres the slice is a thousand times the size of
-// the one at ten, and it gets the same square of texels. The near shadows -
-// the ones the player is standing in and looking at - come out of a map whose
-// texel covers a foot of floor.
-//
-// Cascades are the answer, and where to cut is the whole question. Two schemes
-// exist and each is wrong on its own:
-//
-//   UNIFORM        near + (far - near) * i/N. Correct for the far cascades and
-//                  useless near the eye - with four cascades and a range of
-//                  4 to 4000, the first cut is at a thousand units and the
-//                  first cascade is doing the same job the single volume did.
-//
-//   LOGARITHMIC    near * (far/near)^(i/N). What the geometry actually asks
-//                  for, because perspective is a division and the error is
-//                  proportional to depth. On its own it puts the first cut a
-//                  few units in front of the camera, and then three of the
-//                  four cascades cover the first hundredth of the view.
-//
-// lambda blends them - Zhang's practical split scheme - and it is exposed
-// rather than fixed because the right value depends on how much of a map is
-// close. 0.5 is the usual starting point; 0 is uniform and 1 is logarithmic,
-// and both extremes are available so a bad picture can be attributed.
-//
-// out holds count + 1 distances: out[0] is zNear and out[count] is zFar, so
-// cascade i covers out[i] to out[i + 1] and the cascades tile the frustum with
-// no gap. A gap is a band across the floor with no shadows in it, at a fixed
-// distance from the camera, that moves when the player does.
 static inline void SunShadowSplits( float zNear, float zFar, int count,
 	float lambda, float *out )
 {
@@ -393,32 +297,6 @@ static inline void SunShadowSplits( float zNear, float zFar, int count,
 
 
 // THE EIGHT CORNERS OF ONE SLICE OF THE CAMERA FRUSTUM, IN THE WORLD.
-//
-// Built from the camera's own origin, axes and field of view rather than by
-// inverting a view-projection matrix. The inversion is the usual way and it is
-// worse here for two reasons: it goes through the projection's depth
-// convention, which can go either way - SunShadowOrtho builds both and tests/
-// checks both, though the renderer now uses only the reversed one - so the same
-// code would produce different corners on the two paths; and it cannot be
-// checked against anything, because the thing it is checked against is the
-// matrix it came from.
-//
-// The axes are the engine's: axis[0] forward, axis[1] LEFT, axis[2] up. Which
-// of left and right is passed does not actually matter, and that is worth
-// saying rather than leaving as a trap: a camera frustum is symmetrical about
-// its own forward axis, so mirroring it produces the same eight points in a
-// different order. What DOES matter is that the two vectors are the camera's
-// own and square to forward - a caller that passes the world's axes instead
-// gets a box around the camera rather than in front of it, and every corner
-// check below still passes, because the fit is fitted to whatever it is given.
-//
-// fovX and fovY are the FULL angles in degrees, the way viewParms stores them.
-//
-// The corner ORDER is near face then far face, and within a face it goes
-// (-left, -up), (+left, -up), (+left, +up), (-left, +up) - the same winding
-// SunShadowFit's caller in the test uses. Nothing in the fit depends on the
-// order; the tiling check in tests/ does, because it asks that corner k of one
-// slice's far face is corner k of the next slice's near face.
 static inline void SunShadowSliceCorners( const float origin[3],
 	const float forward[3], const float left[3], const float up[3],
 	float fovX, float fovY, float dNear, float dFar, float corners[8][3] )

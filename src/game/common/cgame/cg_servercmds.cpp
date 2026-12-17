@@ -55,14 +55,6 @@ void CG_ParseServerinfo( void ) {
 	// be careful with the []-numbers here. Currently I use 0,1,2 for replacements or substitution, and [3] for "INGAME"
 	//	I know, if I'd known there was going to be this much messing about I'd have subroutinised it all and done it
 	//	neater, but it kinda evolved...   Feel free to bug me if you want to add to it... ?  -Ste.
-	//
-	// THE MECHANISM IS SHARED, THE LISTS ARE NOT. Both games do the same two
-	// things - register another level's text when this level's own file is
-	// missing, and register a second file for levels that show another level's
-	// text - and they do them for different levels. The lists are DF3_STRIP_
-	// FALLBACKS and DF3_STRIP_EXTRAS in each game's cg_media.h; see the note
-	// there. The owner chose Outcast's mechanism on 15 September, which is the
-	// only one of the two that registers anything at all.
 	if ( !cgi_SP_Register( cgs.stripLevelName[0], qfalse ) )
 	{
 		// failed to load the SP file - maybe it is one of the ones they renamed

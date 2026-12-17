@@ -11,38 +11,6 @@ Foundation.
 */
 
 // What is still alive when the device is destroyed.
-//
-// The hardware dies inside vkDestroyDevice. Three rounds of reports say so: the
-// last line in the log is "vk_shutdown: destroying the device", the frames
-// resolve into the NVIDIA ICD, and the faulting read is a small offset from
-// nothing - the shape of a driver walking a list whose entries have already
-// been released. It happens on quit and on vid_restart, at the same
-// instruction, so it is not about what the player was doing.
-//
-// THE BENCH CANNOT SEE IT. The lanes run under the validation layer, which
-// tracks every object and complains at vkDestroyDevice about any that survive,
-// and it has never complained once - the local runs reach "vk_shutdown: done"
-// clean. Either nothing leaks on lavapipe and something leaks on the hardware,
-// or what leaks is not an object at all. Either way the answer is on a machine
-// with a real driver, and that machine has no validation layer installed.
-//
-// So the renderer counts for itself. volk resolves every entry point into a
-// writable global function pointer, which makes this a hook rather than an
-// audit: the pointers are swapped once, every create and destroy the renderer
-// issues goes through a thunk that adds or removes a row, and the call sites
-// change not at all. That matters, because a census maintained by hand at
-// forty-odd call sites is a census that goes stale the first time somebody
-// adds a forty-first.
-//
-// Each row keeps the caller's return address, so a survivor prints the line
-// that made it. On Windows that resolves through the same dbghelp session the
-// crash reporter opens; elsewhere it prints an address, which is enough
-// alongside a map file.
-//
-// What this deliberately does NOT cover: anything VMA creates for itself. VMA
-// takes its pointers from vkGetDeviceProcAddr and so bypasses the hook, and its
-// blocks are its own to free. The images and buffers we ask VMA to make for us
-// are counted, in vk_allocator.cpp, because those are ours.
 
 #include "tr_local.h"
 

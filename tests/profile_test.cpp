@@ -11,14 +11,6 @@ Foundation.
 */
 
 // The arithmetic of the frame profile, checked without an engine.
-//
-// What is worth checking here is exactly what the profiler CLAIMS, and the
-// claim is not "it times things" - a clock cannot be tested against itself. It
-// is: given a set of frame timings, the number reported as the 95th percentile
-// is the one a person would find by sorting them and counting. That is where a
-// profiler lies, and it lies quietly: an off-by-one in the rank is invisible on
-// a thousand similar frames and wrong by a factor of ten on the tail, which is
-// the only part anybody reads.
 
 #include <cstdint>
 #include <cinttypes>
@@ -72,14 +64,6 @@ static int64_t naivePercentile( std::vector<int64_t> v, int percent )
 	// FOUND BY SEARCHING, not by a formula, and that is the point of it: the
 	// code under test computes ceil( p*n/100 ) with an integer trick, and a
 	// second copy of the same trick would agree with it however wrong it was.
-	// This asks the definition directly - the smallest rank whose share of the
-	// samples is at least p per cent - and the two can only agree by being
-	// right.
-	//
-	// It was written in floating point first and that was a mistake worth
-	// recording: 0.55 * 100 is 55.00000000000001 in a double, so the ceiling of
-	// it is 56, and the test failed the code for being correct at exactly one
-	// percentile out of twenty-one.
 	rank = 1;
 	while ( rank < n && (int64_t)rank * 100 < (int64_t)percent * (int64_t)n ) {
 		rank++;

@@ -13,20 +13,6 @@ Free Software Foundation -- version 2 only, not "or any later version".
 
 // Pictures for df3migrate (AMG-01, slice 1): the retail TGA read, and PNG
 // written. Pure functions over bytes, under tests/migrate_test.cpp.
-//
-// WHY A READER OF ITS OWN AND NOT THE ENGINE'S. The tool links nothing of the
-// engine (tools/migrate/migrate.h), and the TGA the two games ship is a narrow
-// thing. Measured on 24.09 over all 972 of them (temp/df3/red/mig/tgatypes.txt):
-// image type 2 (uncompressed) or 10 (run-length), 24 or 32 bits, no colour
-// map, either origin. 32 of the 32-bit files declare zero attribute bits and
-// still carry a fourth byte; the engine's loader reads it as alpha whatever the
-// descriptor says, and so does this one. Anything else is refused by name.
-//
-// PNG IS WRITTEN WITH zlib ALONE. A PNG is a signature and three chunks, and
-// the only hard part, deflate, is zlib's; libpng would add a dependency for
-// what is fifty lines here. Every row is filtered "none": the tool runs once,
-// and a smaller file is the next tool's business (df3convert writes what the
-// engine reads).
 
 #include <stddef.h>
 #include <stdint.h>

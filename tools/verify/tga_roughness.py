@@ -1,25 +1,5 @@
 #!/usr/bin/env python3
-"""How rough a picture is, per pixel, inside a box - and whether that is too much.
-
-    tga_roughness.py <shot.tga> x0,y0,x1,y1 [--max N] [--min N]
-    tga_roughness.py --selftest
-
-The number is the mean absolute difference between horizontally adjacent pixels,
-summed over the three channels. It answers a question no other tool here asks:
-not "is this the right colour" or "did this change", but "how much does this
-surface change from one pixel to the next".
-
-WHAT IT IS FOR. A procedural surface - waves computed in closed form rather than
-sampled from a texture - has no mip chain, so nothing averages away the detail
-that no longer fits between two pixels. What comes out instead is a moire: the
-same pitch near and far, at full strength, which is exactly what the eye reads as
-"a texture, not a surface". That failure has no wrong colour and no wrong place
-in it, so a colour check and a difference check both pass.
-
---max is the assertion. --min goes with it more often than not: a surface that
-has been flattened to nothing also has a low number, and "not aliasing" and "not
-there" must not be the same answer.
-"""
+"""How rough a picture is, per pixel, inside a box - and whether that is too much."""
 
 import os
 import struct

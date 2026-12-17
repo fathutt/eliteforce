@@ -1,26 +1,5 @@
 #!/usr/bin/env python3
-"""A warning nobody can see is not a warning.
-
-vk_debug() compiles to nothing unless the build defines _DEBUG or
-DF3_VK_TRACE, which no release build does. It is the renderer's trace channel
-and that is a fine thing to have - but 125 messages beginning WARNING or ERROR
-had been written through it, 120 of them in tr_shader.cpp, and every one was a
-message for the person who wrote the .shader file. In a release build they did
-not exist: a typo in a material silently got GL_ONE and drew wrong.
-
-This is the third time this project has paid for the same shape. The ICARUS
-script diagnostics were silent in both games because the default of
-g_ICARUSDebug sat below WL_ERROR. The census line was deliberately put on the
-ordinary printing path because "diagnostics nobody turns on are not
-diagnostics". And the two warnings this gate was written to prevent were added
-by the same person who had written that sentence down, four hours earlier, in
-the audit that found the other 125.
-
-So it is a gate rather than a habit.
-
-The rule: a diagnostic addressed to the user does not go out through a channel
-the user does not have. Anything else vk_debug says is left alone.
-"""
+"""A warning nobody can see is not a warning."""
 
 import re
 import sys

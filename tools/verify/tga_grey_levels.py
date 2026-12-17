@@ -1,45 +1,5 @@
 #!/usr/bin/env python3
-"""Report the distribution of grey levels in a frame.
-
-Written for one question the bench could not ask: is a lit surface CLIPPING?
-
-Every other picture check here asks whether a colour is present and where. That
-is the right question for a flat fill and the wrong one for shading, because a
-surface whose light has run past the top of the range still contains the colour
-it was meant to have - it just contains it everywhere, with the gradient gone.
-"the model is white" and "the model is white in the middle and shaded at the
-edge" both pass a check for white.
-
-So this counts levels rather than colours. A surface lit by
-`ambient + directed * NdotL` and drawn against a white albedo puts the light
-value itself on the screen, so the histogram of its greys IS the lighting
-calculation, read back. If the top of it is a wall at 255 rather than a tail,
-the sum went over one before it was written.
-
-Grey pixels only, and that is the selection: this fixture's interface is
-coloured on purpose - the background is blue, the panel is orange - so r==g==b
-picks out the white-lit model and nothing else. Pure black is dropped with them
-because the fitted frame's margins are black and there are a great many of them.
-
-    tga_grey_levels.py <shot.tga> [--min-pixels N] [--max-clipped N]
-                       [--expect LEVEL:MINPIXELS ...] [--any] [--light]
-
---light reads every pixel as the quantity of LIGHT behind it rather than as the
-level on the screen, so an --expect that arithmetic predicted keeps its number
-when a tone curve moves where that light lands. See tone.py.
-
---any histograms whole colours instead of grey levels and prints the commonest
-ten. It is for finding out what is in a frame before deciding what to check -
-the physical-map lane needed it because the fixture's light grid is RED on
-purpose, so a surface lit by it is not grey and none of the above sees it.
-
-With no options it prints and exits zero: it is a measurement first. The options
-turn it into a gate once there is a number worth gating on.
-
---expect is the gate the transparency lane wants: each composite is a level the
-arithmetic predicts, so naming the level and a floor for how much of it there
-should be says WHICH blend went wrong rather than that the picture moved.
-"""
+"""Report the distribution of grey levels in a frame."""
 
 import os
 import struct
@@ -167,26 +127,6 @@ def main(argv):
 
     # A WINDOW IN LIGHT MODE, AND IT IS ONE LEVEL WIDE - measured in light, at
     # the brightness being asked about.
-    #
-    # A screen level is one of 256 values; the light behind it is a continuum.
-    # Going out to light and back therefore lands a pixel somewhere inside the
-    # band of light that whole level covers, and the tone curve makes that band
-    # wider the brighter the pixel is, because the curve is flat up there. It is
-    # not a small effect: one level is worth 0.7 of light down at 22 and 13.5 of
-    # light up at 220.
-    #
-    # A fixed window is therefore either useless at the bottom or too tight at
-    # the top. Measured on the physical lane, whose six roughness steps are
-    # spread across the range: predicted 22, 62, 102, 141, 181, 220 and found
-    # 22, 61, 101, 141, 180, 214. Every one of those is inside its own level and
-    # the last is six away from its number.
-    #
-    # So the window is derived rather than chosen: put the wanted light through
-    # the pipeline to find which level it lands on, then take the light that the
-    # levels either side of it cover. That is the finest this measurement can
-    # possibly be, and a defect this check exists to catch is nowhere near it -
-    # a blendFunc not applied leaves the backdrop, and a packing read from the
-    # wrong channel lands in a different part of the range entirely.
     def window_for(want):
         if not in_light:
             return 0

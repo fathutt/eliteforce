@@ -26,38 +26,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 // Shared cgame: this file is compiled into BOTH games, and it is one file
 // rather than two copies. See claude/DF3-ARC03-Rule.md. ARC-57.
-//
-// THE MUSIC. Academy started a background track here and chose between two by
-// mission_objectives[0].status - its light and dark endings. Outcast has
-// neither, so that slot means "the first objective of the current mission" to
-// it and the condition would have been nonsense; its data has no
-// music/vjun3/vjun3_explore.mp3 either. The owner's decision of 14 September:
-// play music, always endcredits, no branch. data/base/music/endcredits.mp3 is
-// there and is dated February 2002, which makes it Outcast's own track.
-//
-// THE ASIAN CHECKS. Academy commented out both cgi_Language_IsAsian() tests and
-// Outcast kept them, and it makes no difference in this engine: Language_IsAsian
-// is "{ return qfalse; }" in tr_font_sdf.cpp, so Outcast's test was always true
-// and the capitalisation always ran. Academy's spelling is taken because it is
-// shorter, not because anything moves. The owner settled the policy the same
-// day: there will be no asian languages.
-//
-// WHAT WENT WITH THEM, and this one is NOT about asian text. Academy also put
-// assert(0) on a codepoint above 255, reading it as "somebody is showing us
-// asian credits". In this engine that is wrong: AnyLanguage_ReadCharFromString
-// is a UTF-8 DECODER, so every codepoint above U+00FF comes through that branch
-// - Cyrillic, Polish, anything Latin with a diacritic. The assert would fire on
-// ordinary European credits in a debug build, so it is gone.
-//
-// The line it guarded is still wrong and is left alone on purpose: both games
-// write such a codepoint as va("%c%c", c >> 8, c & 0xFF), which is what you do
-// with a double-byte CODEPAGE and not with UTF-8. That is an inherited defect
-// of the credits, it belongs to neither game in particular, and it is filed
-// rather than fixed in a merge commit.
-// std::find_if and std::sort are used below and were never named here: they
-// arrived through cg_headers.h in Academy and, before the sequencer moved, down
-// a chain of game headers in Outcast. Neither is a promise; a file that uses
-// them names the header that declares them.
 #include <algorithm>
 
 #include "cgame/cg_local.h"

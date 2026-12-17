@@ -12,23 +12,7 @@ Foundation.
 
 // A pass on the render graph whose drawing the backend records itself (RG-01,
 // RG-12): the shadow map, the scene's passes, the screen map, the cube map
-// faces. Their draws are the surface loop, which runs between two calls rather
-// than inside a callback, so the pass is left OPEN between them:
-//
-//   begin()  the barriers that get every attachment into its attachment
-//            layout, then vkCmdBeginRendering;
-//   end()    vkCmdEndRendering, then the barriers that hand every attachment
-//            on in the state the caller promised.
-//
-// The graph is one pass that writes every attachment, compiled when the images
-// change; a frame records the two dependencies it derived and allocates
-// nothing. vk_end_render_pass ends whichever kind of pass is open, so the
-// surface code that calls it does not need to know.
-//
-// A colour attachment may resolve into a single-sample image at the end of the
-// pass - the multisampled scene into the colour buffer everything after it
-// samples. The resolve target is written whole, so it always comes in
-// undefined.
+// faces.
 
 #ifndef VK_OPEN_PASS_H
 #define VK_OPEN_PASS_H

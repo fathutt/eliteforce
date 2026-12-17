@@ -11,16 +11,6 @@ Foundation.
 */
 
 // Arbitrary two-dimensional geometry, and textures made out of raw pixels.
-//
-// The renderer's 2D path draws quads: a rectangle, one shader, one colour. That
-// is enough for a picture and it is not enough for a document. A gradient, a
-// rounded corner and a line of antialiased text all put a different colour on
-// each corner, and a layout engine hands over triangles rather than rectangles
-// because that is the only shape that covers everything it can draw.
-//
-// So this is the second half of the 2D path, and it exists for RmlUi. Nothing
-// here is RmlUi-specific: what goes in is a vertex array, an index array, a
-// shader and a translation.
 
 #include "tr_local.h"
 
@@ -76,23 +66,7 @@ qhandle_t RE_CreateRawImage( const char *name, const byte *rgba, int width, int 
 	return shader->index;
 }
 
-/*
-=================
-RE_UpdateRawImage
-
-New pixels into a texture that already exists.
-
-WHY THIS IS NOT RE_CreateRawImage CALLED AGAIN. Images live in tr.images until
-the renderer drops them, so creating one per update grows that list for as long
-as the screen is open - and a list of saved games is one update per arrow key.
-The note above RE_CreateRawImage says so and names UI-16; this is the answer for
-the callers that have a picture which CHANGES.
-
-Same size only. A texture is created with its dimensions baked into the device
-object; a different size is a different texture and the caller has to say so by
-making one. Refusing is better than silently drawing the old picture.
-=================
-*/
+// RE_UpdateRawImage
 qboolean RE_UpdateRawImage( qhandle_t hShader, const byte *rgba, int width, int height )
 {
 	if ( !rgba || hShader <= 0 || hShader >= tr.numShaders ) {

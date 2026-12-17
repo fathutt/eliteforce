@@ -1,58 +1,5 @@
 #!/usr/bin/env python3
-"""The lanes as one queue on one machine, the longest first (BENCH-TIME, rule 2).
-
-local.sh --jobs N used to deal the lanes out to N shards in advance, round
-robin, and each shard walked its list alone. The first sweep with it on the
-24-core machine (23.09) took 59 minutes; the shards finished between 40 and 58
-minutes, because whichever one was dealt the long lanes held the wall. A queue
-has no such shard: a free worker takes the next lane, and the lanes are ordered
-by what they cost last time, so the long ones start first and the short ones
-fill the gaps at the end.
-
-WHAT A LANE IS HERE. One call of local.sh with that stage, exactly as a person
-would run it, under the parent's bench lock (DF3_BENCH_LOCK_PARENT) and without
-the build (the parent has built). A lane is judged by local.sh as it always
-was; this only decides when it starts and writes down what it cost.
-
-STAGES THAT DEPEND ON EACH OTHER ARE ONE JOB. internallibs builds the engine
-that internalpak and internalimages run, so the three go to one worker in that
-order - the same card --shard deals them as.
-
-THE PRICE LIST. lane_times.tsv beside the build: seconds and stage, rewritten
-after every run with what each lane took. The order comes from it; a lane that
-is not in it yet is treated as the longest, because guessing short is the
-guess that costs the wall.
-
-THE BUDGET IS A GATE (rule 1). A run whose wall is over DF3_LANE_BUDGET seconds
-(default 900, the "theme" level of BENCH-TIME) fails with the reason "budget",
-even with every lane green. Otherwise the budget spreads one lane at a time,
-the way the sweep did.
-
-WHAT THE LANES MEASURED, for comparing runs. Every "margin:" line a lane prints
-goes to margins.tsv (lane, label, measured). compare mode sets two runs side by
-side and names every measurement that moved: a lane that measures something
-different with fifteen neighbours than with none depends on time rather than on
-frames, and that is a defect of the lane (rule 2 of BENCH-TIME).
-
-WHAT A LEAN LANE STILL MEASURES. Since BENCH-TIME step 2 a lane skips the
-base (DF3_SMOKE_LEAN in smoke_headless.sh); covers mode proves that it lost
-only the base. For every lane in both runs, each measurement the full run
-took that the base lanes do not also take must be in the lean run too. A
-lane whose own check vanished with the base - because it was reading one of
-the base's frames without saying so - is named, and the mode fails.
-
-WHICH LANES A CHANGE REACHES (BENCH-TIME rule 3, tools/ci/lane_map.py). With
---map DIR, run gives every lane its own GCOV_PREFIX under DIR/cov/<lane> and
-preloads tools/verify/openlog.c into its engine, and when the queue is done
-writes DIR/lane_map.json. It means something only on a coverage build - the
-recipe is in lane_map.py. affected mode reads a map against the working tree
-and says which lanes the change can reach, and why.
-
-    lane_queue.py run --jobs N --local <local.sh> --log-dir <dir> --times <tsv> [--map DIR] stage...
-    lane_queue.py compare <run dir A> <run dir B>
-    lane_queue.py covers <full run dir> <lean run dir> [--base smoke,smokejo]
-    lane_queue.py affected --map <lane_map.json> [--base REV]
-"""
+"""The lanes as one queue on one machine, the longest first (BENCH-TIME, rule 2)."""
 import argparse
 import collections
 import os

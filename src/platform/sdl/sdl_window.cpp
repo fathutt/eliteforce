@@ -69,20 +69,6 @@ typedef struct vidmode_s
 } vidmode_t;
 
 // The modes offered in the video menu.
-//
-// Raven's list started at 320x240, was ten-thirteenths 4:3, topped out at
-// 2048x1536, and contained exactly one widescreen entry - 856x480, which is
-// 16:9 in the sense that 856/480 is about 1.78 and in no other sense. It was
-// written for monitors that no longer exist. This one starts at 720p, because
-// below that the interface is not readable on any panel made this decade, and
-// covers the shapes people actually own.
-//
-// The index is not stable across this change and cannot be: r_mode is an
-// ordinal into this array, so a config that said 6 now means something else.
-// That is why the default is -2 - use whatever the desktop is - and why anyone
-// who has picked a resolution by hand will pick it again once. Custom sizes are
-// still -1 with r_customWidth and r_customHeight, which is the escape hatch for
-// anything not listed.
 const vidmode_t r_vidModes[] = {
     // 16:9
     { "Mode  0: 1280x720  (16:9)",   1280,  720 },
@@ -201,24 +187,7 @@ void GLimp_Minimize(void)
 	Cvar_SetValue( "com_minimized", 1 );
 }
 
-/*
-===============
-WIN_Resize
-
-Resize the window in place to whatever r_mode and the custom size now say, and
-report whether anything actually changed.
-
-The renderer calls this when it notices one of those cvars move, and rebuilds
-the swapchain afterwards. Before this existed the only answer was vid_restart -
-the device, every pipeline, every texture, the UI and the client game, and a
-level reload - for a change that moves a window.
-
-It answers false for a mode it cannot resolve and for a size that is already the
-size it is, so the caller can skip the rebuild rather than do a pointless one.
-Fullscreen is left alone: WIN_Present already toggles that through SDL and has
-for years.
-===============
-*/
+// WIN_Resize
 qboolean WIN_Resize( glconfig_t *glConfig )
 {
 	int width = 0;
@@ -432,12 +401,6 @@ static bool GLimp_DetectAvailableModes(void)
 
 	// A DISPLAY IS AN ID, NOT AN INDEX, and the modes come back as an array
 	// rather than one at a time by number.
-	//
-	// SDL2 numbered displays 0..n-1 and asked for mode i of display d; SDL3
-	// hands out a stable SDL_DisplayID and SDL_GetFullscreenDisplayModes gives
-	// the whole list at once, which has to be freed. The index was never
-	// anything this code kept - it asked for it and used it immediately - so
-	// nothing above this function changes.
 	const SDL_DisplayID display = SDL_GetDisplayForWindow( screen );
 	if ( !display )
 	{
@@ -824,25 +787,6 @@ window_t WIN_Init( const windowDesc_t *windowDesc, glconfig_t *glConfig )
 
 	// Window render surface cvars
 	// NOUGHT, AND THAT IS SHD-13.
-	//
-	// This renderer has no reader for a stencil buffer. fill_depth_stencil_state
-	// sets stencilTestEnable to VK_FALSE for every pipeline it builds and says
-	// so in as many words: the one technique that used the buffer was shadow
-	// volumes, and they went with the OpenGL renderer.
-	//
-	// What eight was still buying: a depth attachment created as D24_UNORM_S8
-	// rather than X8_D24, a VK_IMAGE_ASPECT_STENCIL_BIT on every transition of
-	// it, a stencil clear at the top of the frame and a stencil store at the
-	// bottom. No pixels, no memory - a packed 24-bit depth is four bytes either
-	// way - just work done on an aspect nobody reads.
-	//
-	// It is a cvar and not a deletion because a stencil is how several ordinary
-	// techniques are done (portals, decals, outlines), and the day one of them
-	// arrives the buffer should come back by setting this rather than by
-	// re-deriving why it went. Every branch that reads glConfig.stencilBits is
-	// already written for nought - see get_depth_format, vk_attachments and
-	// vk_frame - and this is the first build in which any of them runs.
-	// MIG-07: Default 8-bit stencil enabled for single-pass Force Sight outlines.
 	r_stencilbits		= Cvar_Get( "r_stencilbits",		"8",		CVAR_ARCHIVE_ND|CVAR_LATCH ,
 		"stencil bits asked for; non-zero makes the depth attachment carry stencil" );
 	r_depthbits			= Cvar_Get( "r_depthbits",			"0",		CVAR_ARCHIVE_ND|CVAR_LATCH ,
@@ -922,16 +866,6 @@ window_t WIN_Init( const windowDesc_t *windowDesc, glconfig_t *glConfig )
 
 #if defined(_WIN32)
 	// THE NATIVE HANDLE IS A WINDOW PROPERTY NOW.
-	//
-	// SDL2 answered this with SDL_SysWMinfo: a versioned struct, a union of
-	// every platform's handle and a subsystem tag to say which arm was live.
-	// SDL3 removed the whole mechanism - header, struct, tag and call - and
-	// replaced it with named properties on the window, so there is one lookup
-	// and no union to get wrong.
-	//
-	// NULL is a legitimate answer and is what the field already held: only a
-	// renderer that wants to make a D3D context off our window ever reads it,
-	// and neither of ours does.
 	window.handle = SDL_GetPointerProperty( SDL_GetWindowProperties( screen ),
 		SDL_PROP_WINDOW_WIN32_HWND_POINTER, NULL );
 #endif

@@ -96,25 +96,6 @@ Sys_Milliseconds
 ================
 */
 // Milliseconds since the first call, from a clock that only goes forwards.
-//
-// This used to be gettimeofday, which is the wall clock: it is what NTP steps,
-// what the user changes in the settings, and what a virtual machine corrects
-// after a suspend. A step backwards makes the engine compute a negative frame
-// time, and a step forwards makes it compute one long enough to be clamped -
-// so the symptom is a hitch or a rubber-band at a moment with no other cause,
-// impossible to reproduce and impossible to attribute. CLOCK_MONOTONIC is the
-// same call without any of that; it is not the time of day and nothing here
-// wanted the time of day.
-//
-// The arithmetic is done in nanoseconds in a 64-bit integer and divided once,
-// rather than kept as milliseconds and accumulated. A counter that is stored
-// already-rounded drifts by up to half a millisecond per read.
-//
-// The old version had two variables called sys_timeBase - a file-scope one and
-// a function-local static declared halfway down, shadowing it from there on -
-// and returned tv_usec/1000 from its first call, before the local one had been
-// initialised at all. So the first answer was a number between 0 and 999 with
-// no relation to the rest, and the origin was set by the second call.
 static int64_t	sys_timeBaseNs = 0;
 
 static int64_t Sys_MonotonicNs( void )

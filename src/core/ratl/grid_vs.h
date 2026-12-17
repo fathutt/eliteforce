@@ -23,23 +23,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 ////////////////////////////////////////////////////////////////////////////////////////
 // RAVEN STANDARD TEMPLATE LIBRARY
 //  (c) 2002 Activision
-//
-//
-// Grid
-// ----
-// There are two versions of the Grid class.  Simply, they apply a discreet function
-// mapping from a n dimensional space to a linear aray.
-//
-//
-//
-//
-//
-//
-// NOTES:
-//
-//
-//
-////////////////////////////////////////////////////////////////////////////////////////
 #if !defined(RATL_GRID_VS_INC)
 #define RATL_GRID_VS_INC
 
@@ -109,16 +92,6 @@ public:
 
 	// NOT CALLED BY ANYTHING, and it is left that way deliberately rather
 	// than repaired, because what it should do is a question and not a typo.
-	//
-	// As written it truncates towards zero, so the snapped scale is always
-	// SMALLER than the real one - and every index in this class is
-	// (coord - mMins) / mScale, which a smaller divisor makes LARGER. At the
-	// far edge that reaches mSize exactly, and on the last row it walks off
-	// the end of mData. Rounding up would be safe in that direction and wrong
-	// in another: it would place points outside the grid they belong to.
-	//
-	// Whoever gives this a caller has to decide which, and prove it. Until
-	// then it is a loaded gun that has never been picked up - see RATL-06.
 	void		snap_scale()
 	{
 		mScale[0] = (float)((int)(mScale[0]));
@@ -242,12 +215,6 @@ public:
 			// (float)RANGE_NULL: it is an enumerator and these are floats, and
 			// C++20 deprecates comparing the two. It never came up because
 			// expand_bounds is another member nobody has instantiated.
-			//
-			// Worth knowing what the sentinel is, while we are here: 12345,
-			// an ordinary coordinate in a Quake unit world. A grid whose real
-			// bounds happen to touch it reads as "not set yet".  Not changed
-			// here - it is the same kind of decision as snap_scale - but it is
-			// written down now rather than being a surprise later.
 			if (point[i]<mMins[i] || mMins[i]==(float)RANGE_NULL)
 			{
 				mMins[i] = point[i];

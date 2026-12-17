@@ -51,22 +51,7 @@ void CL_LoadoutSet( const loadout_t *in )
 	VM_Call( CG_SET_LOADOUT, (intptr_t)in );
 }
 
-/*
-=================
-CL_Loadout_f
-
-What the player knows and carries, as text, and one way to change it.
-
-A CONSOLE COMMAND RATHER THAN A SCREEN, for now, and not because a screen is
-too much work: a contract that can only be exercised through a screen cannot be
-checked until the screen exists, and the screen is the harder half of the two.
-This is the same reason the character list got a "characters" command before it
-got a list to sit in.
-
-    loadout                       what the player has
-    loadout force <power> <level> set one power and hand the lot back
-=================
-*/
+// CL_Loadout_f
 static void CL_Loadout_f( void )
 {
 	loadout_t loadout;

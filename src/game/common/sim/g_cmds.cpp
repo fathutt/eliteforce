@@ -135,20 +135,6 @@ void G_Give( gentity_t *ent, const char *name, const char *args, int argc )
 	{
 		ent->client->ps.stats[STAT_WEAPONS] = 0;
 		// BY WHAT THE GAME HAS, AND NOT BY WHERE THE ENUMERATION ENDS.
-		//
-		// The WP_ enumeration is shared now and is the union of both games, so
-		// in Outcast six of its names have no item and no row in weapons.dat -
-		// in retail data, not only on the bench. One of them, WP_CONCUSSION, is
-		// 13, which is inside the range this hands out; and a weapon with no
-		// item cannot be drawn, because CG_RegisterWeapon looks the item up and
-		// stops the level when it is not there.
-		//
-		// Measured before this was written: "give all" then "weapon 13" in
-		// Outcast ends the level on
-		//     ERROR: Couldn't find item for weapon 13 ("")
-		//
-		// Unified player weapon span up to MAX_PLAYER_WEAPONS (includes WP_STUN_BATON,
-		// skipping any weapon this game has no item data for).
 		for ( i = FIRST_WEAPON ; i <= MAX_PLAYER_WEAPONS ; i++ )
 		{
 			if ( BG_WeaponHasItem( i ) )
@@ -550,24 +536,7 @@ void Cmd_LevelShot_f( gentity_t *ent ) {
 }
 
 
-/*
-=================
-Cmd_HurtMe_f
-
-Damage the player on purpose, from the console, behind the cheat check.
-
-Not a convenience. Half of what the player looks like exists only for the
-moments after he is hit - the personal shield, the pain animations, the head-up
-display reacting - and none of it could be reached without something on the
-other side of the room willing to hit him. A bench with no enemy in it could
-not photograph any of it, so the effects went out untested for twenty years and
-ours would have too.
-
-Damage taken the ordinary way, through G_Damage with no flags, so armour
-absorbs it exactly as it does from a saber. A shortcut that set health directly
-would skip CheckArmor, which is the half being measured.
-=================
-*/
+// Cmd_HurtMe_f
 void Cmd_HurtMe_f( gentity_t *ent )
 {
 	int	damage;
@@ -596,21 +565,7 @@ void Cmd_HurtMe_f( gentity_t *ent )
 
 extern qboolean G_KeepsHisLimbs( gentity_t *self );
 
-/*
-=================
-Cmd_Dismemberable_f
-
-List every character in the level and say whether a sabre could take a limb
-off him, from the console, behind the cheat check.
-
-The rule that spares the story's cast is invisible while it is working: the
-head stays on, which is also what happens when the blow simply missed, when
-g_dismemberment is off, when the model has no caps, and when the sabre was
-not the thing that killed him. Five reasons for one picture is not something
-a bench can tell apart by looking at the body, so the engine is asked
-directly instead.
-=================
-*/
+// Cmd_Dismemberable_f
 void Cmd_Dismemberable_f( gentity_t *ent )
 {
 	int			i;
@@ -760,17 +715,6 @@ void Cmd_SetViewpos_f( gentity_t *ent ) {
 		return;
 	}
 	// AND AN OPTIONAL PITCH, which this could not say and the bench needed.
-	//
-	// Four arguments put the camera somewhere and turn it; there was no way at
-	// all to make it look UP or DOWN, because angles is cleared and only YAW is
-	// read. That is fine for walking around a map and it means the headless
-	// bench cannot photograph anything above the horizon - which is the sky,
-	// and everything the sky carries. The map's own sun sits forty degrees up
-	// in the fixture and was simply off the top of every frame.
-	//
-	// Optional, so every existing caller keeps working unchanged. Negative is
-	// up, which is the engine's convention throughout and not one this command
-	// gets to have an opinion about.
 	if ( gi.argc() != 5 && gi.argc() != 6 ) {
 		gi.SendServerCommand( ent-g_entities, va("print \"usage: setviewpos x y z yaw [pitch]\n\""));
 		return;
@@ -1130,17 +1074,6 @@ void ClientCommand( int clientNum ) {
 	}
 
 	// THE SELECTION CURSOR, sent by the cgame when the player scrolls.
-	//
-	// Two numbers and no judgement: the cgame has already applied every
-	// condition it has, and this stores what it decided. The kind is a
-	// hudSelectKind_t and the item is an index within that kind; both are
-	// clamped to a byte because that is what the slot holds, and a kind
-	// outside the enumeration takes the overlay down rather than showing a
-	// fourth thing nobody has drawn.
-	//
-	// Answered here, beside "give" and "god", because ClientCommand is the
-	// channel the cgame already has. The alternative was a syscall, and a
-	// syscall added here is a syscall UI-90 could not then remove.
 	if ( Q_stricmp( cmd, "selcursor" ) == 0 )
 	{
 		const int kind = atoi( gi.argv(1) );

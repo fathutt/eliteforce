@@ -1,44 +1,5 @@
 #!/usr/bin/env python3
-"""Toolchain complaints that are printed as WARNINGS and therefore survive.
-
-WHY THIS EXISTS. On 07.09 gate c35 failed to link with 45 undefined
-references, all of them from one translation unit. The cause was not the
-code: the object file tr_shader.cpp.o on the rig was 74% NUL bytes at the
-correct length, and the archive step had swallowed it whole.
-
-The toolchain had already said so, four lines into the same log:
-
-    bfd plugin: ...tr_shader.cpp.o: ELF section name out of range
-    /usr/bin/ar: warning: ...tr_shader.cpp.o has a corrupt string table index
-    /usr/bin/ranlib: warning: ...(tr_shader.cpp.o) has a corrupt string table index
-
-Three tools named the damage, in the log the gate itself wrote, and the gate
-walked past all three because none of them is an error. The failure surfaced
-120 lines later wearing the costume of a source problem, and cost two gates
-before anyone read the top of the log instead of the bottom.
-
-The same shape had already been seen once that day in a SOURCE file:
-
-    blockstream.h:1:1: warning: null character(s) ignored
-
-Both are one thing: a file with the right length and the wrong contents, and
-a tool that mentions it in passing. This file turns the mention into a
-verdict.
-
-    check_toolchain_noise.py --log FILE     read a build log, fail on any
-    check_toolchain_noise.py --objects DIR  walk a build tree, ask every ELF
-                                            object whether it still parses
-    check_toolchain_noise.py --objects DIR --with-nm
-                                            the same walk, using nm as the
-                                            judge - forty times slower, and
-                                            the thing the fast one is
-                                            calibrated against
-    check_toolchain_noise.py --check        the self-test, which MUST go red
-                                            on the lines the real log carried
-
-Output contract, the same as zone_bounds.py: readable lines to stdout, every
-failure one more line beginning "REPORT: ", non-zero exit when there is one.
-"""
+"""Toolchain complaints that are printed as WARNINGS and therefore survive."""
 
 import os
 import re
@@ -117,19 +78,7 @@ def report_hits(hits, what):
     return 1 if hits else 0
 
 
-# --------------------------------------------------------------------------
 # Judging one object file.
-#
-# nm is the oracle - it is what said "corrupt string table index" on the real
-# thing - but it is a process per object, and 1870 of them cost 37 seconds on
-# the rig. So the sweep uses a direct read of the ELF header and section
-# table, and --check makes the two agree on the same bytes before either is
-# believed.
-#
-# readelf -S is NOT usable as the oracle: on the real corrupt object it exits
-# 0 and prints nothing at all. That was tried first, and it reported a clean
-# tree while the link was failing on that very file.
-# --------------------------------------------------------------------------
 
 ELF_MAGIC = b"\x7fELF"
 SHT_NULL = 0

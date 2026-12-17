@@ -194,15 +194,6 @@ static void Prof_Dump_f( void )
 		Prof_FormatMs( st.total / st.frames, e, sizeof( e ) );
 
 		// THE RATE AS WELL AS THE MEDIAN, and the measurement asked for it.
-		//
-		// A zone that fires on a minority of frames has a MEDIAN call count of
-		// nought - which is true and says nothing. The collision trace on a
-		// retail map came back with a median of nought calls, a 95th percentile
-		// of a third of a millisecond and a worst frame of 1.2: plainly it
-		// happens, and the column that was meant to say how often said nought.
-		//
-		// Printed as hundredths in an integer rather than as a float, so the
-		// whole table stays free of floating point on its way to the console.
 		{
 			const int64_t per = ( st.frames > 0 )
 				? ( st.callsTotal * 100 + st.frames / 2 ) / st.frames : 0;

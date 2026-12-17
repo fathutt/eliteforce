@@ -11,16 +11,6 @@ Foundation.
 */
 
 // RmlUi's file interface, on the engine's file system.
-//
-// The default one is stdio against the working directory, which would see
-// exactly none of the game's data: everything the engine reads comes out of a
-// search path of directories and pk3 archives, and a document that can only be
-// loaded from a loose file beside the executable is a document that cannot ship.
-//
-// The whole of this file is LoadFile. RmlUi's other five methods exist for a
-// streaming reader, and this one reads the file whole and hands it over -
-// documents are kilobytes, the engine's own reader already works that way, and
-// a partial read of an RML file is not a thing anybody wants to debug.
 
 #ifdef DF3_RMLUI
 #include <RmlUi/Core.h>

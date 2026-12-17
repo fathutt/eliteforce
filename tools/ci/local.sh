@@ -113,21 +113,6 @@ ROOT="${DF3_LOCAL_ROOT:-$(cd "$(dirname "$0")/../.." && pwd)}"
 
 # THIS SCRIPT RUNS FROM A COPY OF ITSELF, for the same reason
 # tools/verify/smoke_headless.sh does and with more at stake.
-#
-# "While a run is going, no file that run executes is touched" is the oldest
-# rule in DF3-Claude-Rules.md, and bash reads a script as it goes - so a run that starts
-# against one version and finishes against another executes a file that never
-# existed. This one is the worst case of that: a sweep lives for the better part
-# of an hour and dispatches every lane, so an edit landing in the middle of one
-# does not fail cleanly, it splits the report - half the lanes measured against
-# one set of stages and half against another, and a list of failures that are
-# not real. Two sweeps have been lost that way.
-#
-# Four breaches of the rule say the rule is not enough: it has to be remembered
-# by whoever is editing, at the moment they are thinking about something else.
-# So the file stops being the thing that is executed. ROOT is passed through
-# rather than derived, because the copy does not live under tools/ci and every
-# path in here hangs off it.
 if [ -z "${DF3_LOCAL_SELFCOPY:-}" ]; then
     _self_copy="$( mktemp "${TMPDIR:-/tmp}/df3-local-XXXXXX.sh" )"
     cp "$0" "$_self_copy"
@@ -167,32 +152,6 @@ else
 fi
 
 # AND ONE LOCK OVER IT, BECAUSE A CONFIGURE CAN DELETE WHAT A BUILD IS READING.
-#
-# The build trees are separate; the dependency tree above is not, and FetchContent
-# does not populate it in place - when a build tree has no populate stamp of its
-# own it REMOVES the shared source directory and clones it again. So a configure
-# in one shard and a compile in another are a writer and a reader with nothing
-# between them.
-#
-# What that looks like, from sweep 125 on 01.09:
-#
-#   job 1:  Building CXX .../rmlui_core.dir/StyleSheetNode.cpp.o
-#           cc1plus: fatal error: /tmp/df3-local/deps/rmlui-src/Source/Core/
-#           StyleSheetNode.cpp: No such file or directory
-#   job 12: === cmake4 ===
-#           Cloning into 'rmlui-src'...
-#
-# Three files of RmlUi, and with them internallibs and the two lanes that run
-# what it builds. Nothing in the tree was wrong: shard 12 was re-cloning the
-# sources shard 1 was compiling.
-#
-# There WAS a lock before this, and it covered configure against configure only
-# - which is the collision of 29.08, a different one. A build takes it SHARED:
-# builds only read the dependency sources, so they do not exclude each other,
-# and a configure that wants to rewrite them waits for all of them.
-#
-# tools/ci/check_deps_lock.py refuses any cmake invocation in tools/ci that is
-# not under one of the two.
 DEPS_LOCK="${TMPDIR:-/tmp}/df3-configure.lock"
 
 # Exclusive: this may rewrite the shared dependency sources.
@@ -232,88 +191,11 @@ if [ -n "${DF3_DEPS_SEED_DIR:-}" ]; then
 fi
 
 # The heavy builds, kept apart from the lanes on purpose.
-#
-# Four stages cost 1446 s of a 8070 s run and not one of them is a lane: a
-# cross-compile for Windows, a sanitizer build and its run, and a debug build.
-# What they catch is build-level - a warning that is an error somewhere else, an
-# overflow the sanitizer sees - and none of it changes between two edits to a
-# lane or to gamecode. Running them on every check of a screenshot is
-# twenty-one minutes spent on a question nobody asked.
-#
-# So: "local.sh" runs the lanes, "local.sh full" runs everything, and the rule
-# is the same one as for bundles - full before anything is called verified, and
-# before a large theme is closed.
-# WINDOWS IS NOT AN EXTRA, AND IT COST A RED CI TO LEARN THAT.
-#
-# This list is what a bare `local.sh` does NOT run - `full` adds it. windows sat
-# here, so a sweep that reported eighty-six stages green had compiled Linux
-# eighty-six times and Windows zero times. The SDL3 migration went out on two
-# such sweeps and broke the MSVC build in the one file nothing here had looked
-# at: SDL_SysWMinfo and SDL_GetWindowWMInfo are gone in SDL3, and the Win2K
-# gamma clamp beside them had been compiling only because SDL_syswm.h dragged
-# windows.h in behind it.
-#
-# The cross-build takes eight minutes and compiles every #ifdef _WIN32 branch in
-# the tree. That is cheap next to finding out from a person that the artifact
-# they downloaded does not exist, so it runs by default now.
-#
-# The three below stay opt-in for their own reasons: the sanitizers multiply a
-# lane's time by four, debug is a second full build of the same sources, and
-# smokesan needs the sanitized build to exist first.
 BUILD_STAGES=( sanitizers debug smokesan )
 
 LANE_STAGES=( policy release windows tests smoke smokedebug smokenoqueue smokelightvolume smoketonemap smokeshadowmap smokewide smokejo smokesave smokejosave smokereplay smokejoreplay smokeskin smokeskinshift smokelightmap smokehdrlightmap smokegamecmd smokecloud smokemapent smokemenumodel smokemenulight smokepbrchar smokevidrestart smokebloom smokescene smokeao smokevsync smokeresize smokemsaa smokepicmip smokecubemap smokealltargets smokedebugviews smokerml smokermlmenu smokermlsettings smokejormlsettings smokefrontmenu smokedatapad smokeicons smokegoggles smokeshield smokescripta smokescriptb smokejoscripta smokejoscriptb smokenav smoketurn smokeminlight smokegridhot smokesun smokelimbs smokejolimbs smokecutscene smokejocutscene smokeskyclouds smokeshipsky smokebackdrop smokesaveleak smokelevelreset smokejolevelreset smokeerrdrop smokejoerrdrop smokeselect smokevertcolor smokemanifest smokenomanifest smokesdlkey smokeconfig smokeoverride smokeoverrideloose smokeoverrideearly smokeoverrideswapped smokesuffixmap smokesuffixnone smoketransparency smokecluster smokeprofile smokesoftparticles smokewater smokewatersoftoff smokewatersky smokewatermirror smokewaterstages smokewaterfall smokewatersteep smokestrings smokeuiloc smokeweather smoketcmod smokedeform smokephys smokephysshaded smokepak smokedfwgeo smokeretailfree smokereference cmake4 internallibs internalpak internalimages move prepass fog noassets )
 
 # A SLICE OF THE LANES, for a machine that has more than one of itself.
-#
-#   bash tools/ci/local.sh --shard 2/6
-#
-# The lanes are independent - each starts its own engine on its own display in
-# its own temporary directory - so nothing stops them running on six machines at
-# once. Nothing except that they were written as sixty-two steps of one job,
-# which is one machine by construction.
-#
-# It buys nothing HERE and that is worth saying plainly: this bench has two
-# cores and a single lane already saturates them, because lavapipe draws with
-# the processor. Splitting a run across two cores that are already busy moves
-# the same work around. Where it buys everything is CI, which has as many
-# machines as you ask for and was using one of them.
-#
-# Round robin rather than contiguous blocks, deliberately. The lanes are not the
-# same length - the cutscene ones wait out real seconds, the corrupt-map one
-# exits in three - and consecutive lanes tend to be related and therefore
-# similar, so contiguous blocks would put all the slow ones on one machine.
-# Dealing them out one at a time mixes lengths without anything having to know
-# what they are.
-#
-# The FIRST shard also runs the build and the checks that are not lanes, because
-# something has to and doing it in all of them is the same work N times.
-# MANY LANES AT ONCE ON ONE MACHINE, which is a different thing from many
-# machines.
-#
-#   bash tools/ci/local.sh --jobs 6
-#
-# --shard was written for CI, where each shard is a bare machine that has to
-# build for itself. On one machine that is exactly wrong: six copies of the
-# build would race in one directory. So this builds ONCE and then deals the
-# lanes out to N shards running side by side, which is what a machine with more
-# cores than a lane can use is for.
-#
-# The number is the caller's because only the caller knows the machine. A lane
-# is not one core: lavapipe draws with the processor and takes about four, so
-# six lanes want twenty-four. On the two-core bench this is worth nothing and
-# saying so is the point - the old note under --shard says "it buys nothing
-# HERE", and HERE stopped being one place the day the work moved to a machine
-# with twenty-four cores.
-#
-# Each lane already has its own display number and its own temporary directory,
-# so there is nothing to keep apart beyond the build.
-#
-# SINCE 23.09 THE N IS A QUEUE, NOT N SHARDS. The shards were dealt in advance
-# and the one that drew the long lanes held the wall; now N workers take lanes
-# one at a time, the longest first by the last run's prices. See
-# tools/ci/lane_queue.py. --shard stays as it was: it is for CI, where each
-# shard is a machine.
 LOCAL_JOBS=""
 if [ "${1:-}" = "--jobs" ] && [ -n "${2:-}" ]; then
     LOCAL_JOBS="$2"
@@ -351,18 +233,6 @@ elif [ "${#STAGES[@]}" -eq 1 ] && [ "${STAGES[0]}" = "full" ]; then
 fi
 
 # THE BENCH IS SHARED, AND ONLY A RUN THAT USES IT TAKES THE LOCK.
-#
-# Two projects build and run on this machine. xvfb_own.sh already keeps two
-# runs off one display; this keeps two runs off one MACHINE, which is a
-# different failure - they do not collide on the screen, they collide on the
-# processor, and what comes out is not an error but lanes whose timings and
-# frames disagree with the reference. See tools/ci/bench_lock.sh and
-# claude/DF-Shared-Bench-Lock.md.
-#
-# A compile does not take it. "local.sh debug" is a build, it finishes in
-# seconds, and making it queue behind somebody's sweep would be a rule that
-# costs more than the thing it prevents. The lock is taken when the selected
-# stages include one that starts an engine.
 _bench_note=""
 for stage in "${STAGES[@]}"; do
     case "$stage" in
@@ -373,13 +243,6 @@ for stage in "${STAGES[@]}"; do
     esac
 done
 # A SHARD OF --jobs RUNS UNDER ITS PARENT'S LOCK, and must not ask for it.
-#
-# The parent takes the bench before it fans out, and every shard is this same
-# script with lanes in its list - so each shard asked for the lock too, found
-# its own parent holding it, and waited for a process that was waiting for it.
-# Sixteen shards sat at no processor for ten minutes and then gave up. It went
-# unseen because the lock (13.09) came after the last --jobs sweep (01.09). The
-# parent exports its pid; a shard skips the lock when the lock names that pid.
 if [ -n "$_bench_note" ]; then
     . "$ROOT/tools/ci/bench_lock.sh"
     if [ -n "${DF3_BENCH_LOCK_PARENT:-}" ] \
@@ -416,18 +279,6 @@ if [ -n "$SHARD_COUNT" ]; then
         esac
 
         # STAGES THAT DEPEND ON EACH OTHER ARE DEALT AS ONE CARD.
-        #
-        # internallibs builds an engine out of the vendored zlib, libpng and
-        # libjpeg; internalpak and internalimages then RUN that engine. Round
-        # robin put them in three different shards, and the two consumers came
-        # up in one second each with "not built: /tmp/df3-local/internal/
-        # df3.x86_64" - a message about a build that had not happened yet and
-        # was going to, in another process, a minute later.
-        #
-        # Dealing them together keeps them in one shard and in this order,
-        # because the list is walked in order and appended to in order. The
-        # producer carries the group's place in the deal; the followers are
-        # skipped where they stand.
         case "$stage" in
             internalpak|internalimages)
                 continue
@@ -469,34 +320,7 @@ if [ -n "$LOCAL_JOBS" ]; then
     fi
 
     # THE LANES AS ONE QUEUE, the longest first - tools/ci/lane_queue.py, and
-    # its header says why. Until 23.09 this dealt the lanes out to N shards in
-    # advance and the shard that drew the long ones held the wall: 59 minutes,
-    # with shards finishing anywhere from 40 to 58.
-    #
-    # Each lane is one call of this script, under this run's bench lock
-    # (DF3_BENCH_LOCK_PARENT - a lane that asked for the lock itself would
-    # wait for the run that started it) and without the build, which is done.
-    # Two image decoding threads per engine rather than one per core: sixteen
-    # engines with twenty-three decoders each is 368 threads on 24, and the
-    # sweep measured every lane at 2.6 to 2.9 times its own time alone. Two and
-    # not none, so that the decode workers - and the races they have had - are
-    # still what every lane runs through.
-    #
-    # The logs go to DF3_LOCAL_LOG_DIR, else beside the build, and outlive the
-    # run; the price list the order comes from is beside the build too.
-    #
-    # DF3_LANE_MAP=DIR makes the lane map on the way (BENCH-TIME rule 3): each
-    # lane gets its own coverage directory and open log, and DIR/lane_map.json
-    # is written at the end. Only on a coverage build - see tools/ci/lane_map.py.
-    #
-    # The queue draws cheaply in every lane that does not refuse it
-    # (BENCH-TIME rule 4; the set, the refusals and the measurement are in
-    # smoke_headless.sh under DF3_SMOKE_CHEAP). On by default since 24.09, by
-    # the owner's word, after ten lanes went from 1685 s to 474 s of lane time
-    # with every one green and no measurement lost. DF3_QUEUE_CHEAP=0 draws
-    # every lane in full, which is the first thing to try when a lane fails in
-    # the queue and passes by hand. A map made with it on is a map of the cheap
-    # run, and one made with it off is not.
+    # its header says why.
     if [ "${DF3_QUEUE_CHEAP:-1}" = "1" ]; then
         export DF3_SMOKE_CHEAP=1
     fi
@@ -550,14 +374,6 @@ if [ -z "${DF3_SMOKE_CHEAP:-}" ]; then
     export DF3_SMOKE_CHEAP="${DF3_QUEUE_CHEAP:-1}"
 fi
 # Every stage says how long it took, and there is a table at the end.
-#
-# The list has grown from twenty-six stages to thirty-one in two days and a
-# person asked whether it had got slower. That question should not need asking
-# twice: a bench that cannot say where its own time goes is in the same position
-# as a renderer that cannot say why a surface is black, and this project has
-# spent enough afternoons on the second version of that.
-#
-# Wall clock, not CPU: what matters is how long a person waits.
 run() {
     local name="$1"; shift
     local start finish
@@ -579,16 +395,6 @@ run() {
 
 # ccache, when the machine has it, and it is worth explaining why rather than
 # leaving it as a habit.
-#
-# Between CONFIGURATIONS it buys nothing: Release, Debug and the sanitizer build
-# compile the same files with different flags, which are different cache entries.
-# What it buys is the way this project actually works - mutation testing. Every
-# fix here is proved by breaking it again: change a line, build, run the lane,
-# put the line back, build, run it again. That second build is a cache hit on
-# every object, and there are several of those a day.
-#
-# CI on GitHub uses sccache and stores its objects in the Actions cache, which is
-# the same idea for a machine that starts empty every time.
 CACHE_LAUNCHER=()
 if command -v ccache >/dev/null; then
     CACHE_LAUNCHER=( -DCMAKE_C_COMPILER_LAUNCHER=ccache
@@ -605,22 +411,6 @@ configure() {
     local dir="$1"; shift
 
     # A CACHE THAT DOES NOT MATCH WHAT WE ARE ASKING FOR IS THROWN AWAY.
-    #
-    # CMakeCache.txt records the source directory and the generator it was made
-    # with, and cmake refuses outright when either differs: "does not match the
-    # source used to generate cache", "Does not match the generator used
-    # previously". Both refusals are right and both leave a person in the wrong
-    # place: the build trees live under /tmp, the source can be a sandbox one
-    # day and a checkout on a mounted disk the next, somebody configures a tree
-    # by hand with the default generator, and the fix is always the same -
-    # delete the tree.
-    #
-    # The source half was found by a full sweep on hardware: every lane ran and
-    # the cmake4 stage failed in one second on a cache left behind by a session
-    # whose source was somewhere else. The generator half was found by this
-    # function the day after, on a release tree somebody had configured without
-    # -G Ninja - which cost nothing to diagnose only because the first half had
-    # already taught it to say the reason out loud.
     if [ -f "$dir/CMakeCache.txt" ]; then
         local cached gen why=""
         cached=$( sed -n 's/^CMAKE_HOME_DIRECTORY:INTERNAL=//p' "$dir/CMakeCache.txt" )
@@ -639,30 +429,6 @@ configure() {
     fi
 
     # HOW OLD IS THIS TREE - three dates in the log header, and nothing else.
-    #
-    # The rig has been building into /root/jkx-build since 4 September, which is
-    # the point of it: an incremental tree is why a lane is a minute and not
-    # twenty. But when gate c35 died with "'CBlockStream' was not declared", the
-    # first suspect was a stale object file, and the only way to rule it out was
-    # to delete 102 MB and build it all again. It was not the cause - BEN-86
-    # was - and the gate paid for a full cycle to find that out.
-    #
-    # BEN-85 asked for "the number of objects older than HEAD", and that ruler
-    # was tried and thrown away rather than shipped: on a healthy tree it reads
-    # 490 of 490. HEAD is made AFTER the build that proves it, so every object
-    # predates the commit it belongs to, and a number that says the same thing
-    # about a healthy tree and a rotten one is not a measurement. Objects older
-    # than the newest source file is no better - 341 of 490, because ninja
-    # rebuilds what depends on a file and not the rest, which is its whole job.
-    #
-    # What does separate them is the SPREAD. A tree whose oldest object is from
-    # this morning cannot be holding anything from last week; one whose oldest
-    # object is nine days old is exactly the tree c35 was afraid of. Three
-    # dates, no verdict.
-    #
-    # DELIBERATELY NOT A RULE THAT DELETES. Wiping before every gate would
-    # double the gate to insure against a case that has come up once in a month
-    # and was a false alarm when it did. This prints; the reader decides.
     if [ -f "$dir/CMakeCache.txt" ]; then
         local cache_when objects_all oldest newest
         cache_when=$( date -u -r "$dir/CMakeCache.txt" '+%Y-%m-%d %H:%M' 2>/dev/null || echo "unknown" )
@@ -682,29 +448,6 @@ configure() {
     fi
 
     # ONE CONFIGURE AT A TIME, AND THE REASON IS A DIRECTORY THEY ALL SHARE.
-    #
-    # The build trees are separate; the dependency tree is not. FetchContent
-    # clones zlib, RmlUi, the Vulkan headers and SDL into one place so that six
-    # build trees do not download SDL six times - and it has no lock. Two
-    # configures that both decide a dependency needs populating run two git
-    # checkouts in the same work tree, and the second one reads a source
-    # directory the first is in the middle of writing.
-    #
-    # What that looks like: "File /tmp/df3-local/deps/sdl3-src/include/
-    # build_config/SDL_build_config.h.cmake does not exist", from a directory
-    # that has the file in it by the time anybody goes to look. It cost the
-    # internallibs stage of a parallel sweep, on the first sweep after SDL was
-    # added to the dependency tree, which is exactly when a new clone happens.
-    #
-    # A lock around the configure rather than around the fetch, because the
-    # fetch is inside cmake and we do not get to put anything around it.
-    # Configures are seconds and there are half a dozen of them in a sweep;
-    # ninja is where the time goes and it is not serialised by this.
-    # compile_commands.json, because one check needs the REAL command line.
-    #
-    # check_g2timing.py compiles two translation units with a define set, and a
-    # checker with its own idea of the include paths proves something about a
-    # build that does not exist. Ninja writes this file for nothing when asked.
     deps_write cmake -S "$ROOT" -B "$dir" -G Ninja \
         -DCMAKE_EXPORT_COMPILE_COMMANDS=ON "${CACHE_LAUNCHER[@]}" \
         "${SEED_ARGS[@]}" "$@" >/dev/null
@@ -858,12 +601,6 @@ stage_policy() {
 # An invalid workflow file fails with no log to read, so it is worth catching
 # here. Skipped rather than failed when actionlint is not installed: this script
 # should not need the network.
-#
-# The skip is loud on purpose. It read as "(not checked)" once and got skimmed
-# past, and CI then went red on two shellcheck findings in workflow shell that
-# nothing local had looked at - which is the exact failure this stage exists to
-# prevent. If it says SKIPPED, the workflows are unchecked and CI is the first
-# thing that will look at them.
 stage_workflows() {
     local lint
     lint="$(command -v actionlint || true)"
@@ -876,15 +613,7 @@ stage_workflows() {
         return 0
     fi
     # actionlint without shellcheck is not a smaller check, it is a different
-    # one: the YAML is read and the shell inside "run:" is not. That is the half
-    # this stage exists for, and it degrades in silence - actionlint says nothing
-    # about the tool it could not find and exits zero.
-    #
-    # It has now cost two red builds. The second was a run: block whose folded
-    # scalar had a whitespace-only line left in the middle of it, so the command
-    # was cut in two and the second half began with -DDF3_VK_TRACE. shellcheck
-    # calls that SC2215, "this flag is used as a command name"; local actionlint
-    # called it nothing at all and the stage passed.
+    # one: the YAML is read and the shell inside "run:" is not.
     if ! command -v shellcheck >/dev/null; then
         echo "  WARNING: shellcheck is not installed, so actionlint has read the"
         echo "           YAML and skipped every run: block in it. That is where"
@@ -902,22 +631,6 @@ stage_release() {
     deps_read cmake --build "$BUILD_ROOT/release" --parallel "$JOBS" || rc=$?
 
     # AND THAT WHAT WAS JUST BUILT IS STILL THERE.
-    #
-    # On 07.09 the rig linked against an object file that was 74% NUL bytes at
-    # the correct length: the compiler had written it, the disk had lost most
-    # of it, and ar put it in the archive anyway with a warning nobody was
-    # reading. The link then failed with 45 undefined references, all naming
-    # SOURCE symbols, and two gates went on the theory that the source was
-    # wrong. It was not. The object was.
-    #
-    # THE CHECK RUNS WHETHER OR NOT THE BUILD SUCCEEDED, and that is the whole
-    # point. The first version of this line was chained to the build with &&,
-    # so a build that FAILED skipped it - which is precisely the case it
-    # exists for. A green build does not need to be told its objects parse;
-    # a red one does, because the error it prints names the source.
-    #
-    # 0.04 seconds for 425 objects - it reads each ELF header rather than
-    # spawning nm - so this is free on every lane that builds.
     python3 "$ROOT/tools/verify/check_toolchain_noise.py" \
         --objects "$BUILD_ROOT/release" || rc=1
 
@@ -925,22 +638,6 @@ stage_release() {
 }
 
 # EVERY CMakeLists IN THE TREE, CONFIGURED BY A CURRENT CMake.
-#
-# CMake 4.0 removed compatibility with everything below 3.5, which turns a
-# cmake_minimum_required naming a single low number into a configure ERROR rather
-# than a warning. tools/winsymbol/CMakeLists.txt said 3.1 and was found that way -
-# by installing CMake 4 beside the system one and trying, not by reading release
-# notes.
-#
-# CI runs on ubuntu-24.04, where CMake is 3.28, and would not have found it. It
-# would not find the next one either, which is what this is for.
-#
-# From pip, into a directory of its own, because the point is a version NEWER
-# than whatever the machine happens to carry - and on a machine that already has
-# one, this quietly agrees rather than skipping.
-#
-# Configure only. Building with it proves nothing this does not, and costs five
-# minutes.
 stage_cmake4() {
     local venv="$BUILD_ROOT/cmake4-venv"
     local cm="$venv/bin/cmake"
@@ -953,49 +650,13 @@ stage_cmake4() {
     echo "  $( "$cm" --version | head -1 )"
 
     # UNDER THE SAME LOCK AS EVERY OTHER CONFIGURE, and this stage was outside
-    # it. See the long note in configure(): FetchContent unpacks into one shared
-    # directory for every build tree, so two configures at once can have one
-    # updating a clone while the other reads it. That lock was written for
-    # exactly this failure - and this stage does not go through configure(),
-    # because it needs its own cmake binary, so it took no lock at all.
-    #
-    # What it cost: a sweep of 29.08 lost internallibs in three seconds to
-    # "Failed to get the hash for HEAD" in deps/sdl3-src, and with it the two
-    # lanes that RUN the engine internallibs builds. The same three lanes had
-    # passed twenty minutes earlier when they were the only thing on the
-    # machine. Nothing about them was wrong; they were dealt into a shard
-    # running beside this one.
+    # it.
     deps_write "$cm" -S "$ROOT" -B "$BUILD_ROOT/cmake4" -G Ninja \
         "${SEED_ARGS[@]}" >/dev/null &&
     deps_write "$cm" -S "$ROOT/tools/winsymbol" -B "$BUILD_ROOT/cmake4-winsymbol" -G Ninja >/dev/null
 }
 
 # THE SAME TREE ON OUR OWN COPIES OF zlib, libpng AND libjpeg.
-#
-# Every other stage here builds against the system libraries, because that is
-# what Linux gives you and it is the right default. The consequence went unnoticed
-# for the life of this project: third_party/zlib, third_party/libpng and the
-# bundled JPEG ARE NEVER COMPILED BY ANY CHECK WE RUN - and they are exactly what
-# the Windows build the user actually launches is made of, because win_cross.sh
-# passes -DUseInternalLibs=ON.
-#
-# So the copies could rot, and had: zlib was 1.2.8 from 2013 and the decoder was
-# jpeg-9a from 2014. THAT REPLACEMENT HAS SINCE HAPPENED - DEP-02, DEP-03 and
-# DEP-04 on 25.08 - and this comment went on saying otherwise for a week, which
-# is how a stale note becomes a wrong decision: it was read on 02.09 as evidence
-# that the Windows build still decodes JPEGs with a 2014 library, and that went
-# into a commit message before anybody checked third_party/.
-#
-# What is there now is zlib 1.3, minizip from it, and libjpeg-turbo 2.1.5 -
-# WITHOUT SIMD, which is a decision rather than an oversight and is the part
-# still worth work: turbo's speed lives in hand-written assembly that needs NASM
-# at build time, on the cross-build for Windows as well, and the simd/ tree is
-# not vendored at all. On Linux this stage is the only place it matters, because
-# every other build links the system libjpeg-turbo, which does have SIMD.
-#
-# Build only - no lanes of its own. What it answers is "do our copies still
-# compile and link into a working binary", and the binary it produces is then
-# handed to the ordinary lanes by the stage below.
 stage_internallibs() {
     configure "$BUILD_ROOT/internal" -DCMAKE_BUILD_TYPE=Release \
         -DUseInternalLibs=ON &&
@@ -1031,15 +692,6 @@ stage_internalimages() {
 
 # The whole tree, Debug: different code is compiled and it is the configuration
 # nobody looks at until it fails.
-#
-# Shaders off, and that is not a shortcut. Nothing ever LAUNCHES this build - the
-# engine runs out of the Release tree and out of the sanitizer tree - so its six
-# hundred and four glslc invocations and its shaders.pak were being produced for
-# a binary nobody starts. The slot table the C++ includes is still generated, so
-# this compiles exactly what it compiled before.
-#
-# Measured: four hundred and eighty-one glslc runs saved on every run that
-# touches a shader, about a third of ninety-five seconds.
 stage_debug() {
     configure "$BUILD_ROOT/debug" -DCMAKE_BUILD_TYPE=Debug \
         -DDF3_BUILD_SHADERS=OFF &&
@@ -1093,12 +745,6 @@ stage_tests() {
 
 # The one command that turns a build directory into a folder somebody can run
 # the game from, run for real against the release build.
-#
-# Assembling by hand is what went wrong: five things under base/, instructions
-# naming two of them, and three that never reached the install for months. A
-# tool that fixes that and is never executed anywhere would be the same problem
-# one level up, so it is executed here - and its output is then checked against
-# the manifest, which is the same check the engine makes at startup.
 stage_package() {
     local out="$BUILD_ROOT/dist"
 
@@ -1184,32 +830,6 @@ stage_tests_cxx() {
 
 # Every smoke lane below this line runs under the Vulkan validation layer, and
 # until today only this one did.
-#
-# DF3_SMOKE_NO_VALIDATION=1 sat in fourteen of the fifteen lanes. It got there
-# by copying: the first lane that needed it needed it for a real reason, and
-# every lane written afterwards started from that lane's four lines. What it
-# cost is not theoretical. The layer named the two worst crashes of the last two
-# days in one line each - the physically-based path binding a descriptor set it
-# had not filled, and the sky drawing with set zero unbound - and in both cases
-# the lane that would have caught it first had the layer switched off.
-#
-# Before switching them on, all fifteen were surveyed with it on, and the result
-# is the reason this is a small change rather than a project: THIRTEEN OF THEM
-# WERE ALREADY CLEAN. Not one validation message between them. The two that are
-# not:
-#
-#   smokevidrestart   13 x VUID-vkCmdDrawIndexed-None-02721
-#                     10 x VUID-vkCmdDrawIndexed-None-04007
-#                      1 x VUID-vkCmdDrawIndexed-viewType-07752
-#                     the missing sky after a restart, which is what that lane
-#                     is currently for. It stays out of the stage list.
-#
-#   smokesan          not surveyed and still off - the sanitizers and the layer
-#                     are both slow and this bench has two cores.
-#
-# The cost is time, and it was measured rather than feared: with the layer on a
-# lane takes between forty-four and ninety seconds, which is inside every
-# timeout as they stand. No lane needed its timeout raised.
 stage_smoke() {
     DF3_SMOKE_LEAN=0 \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
@@ -1217,34 +837,7 @@ stage_smoke() {
 
 # THE DEBUG BUILD WAS COMPILED AND NEVER RUN, for as long as there has been a
 # debug stage. stage_debug configures and builds and stops; every smoke stage
-# above and below runs "$BUILD_ROOT/release". So everything that exists ONLY in
-# a debug build - which is to say every assert in the engine - had never once
-# been executed by the bench.
-#
-# It went unnoticed because a green debug build reads like coverage. It is not:
-# NDEBUG deletes the assert, so release proves the code compiles without it and
-# debug proves it compiles with it, and neither runs it.
-#
-# What made this worth a stage rather than a note: 13d1c40 revived the
-# duplicate-key refusal in ratl's set_vs and map_vs, dead for twenty years
-# because nobody instantiated the member that carried it. Its only live
-# consumer is ragl's navigation graph. "Does it fire" is a question about a
-# RUN, and there was nothing to ask.
-#
-# The fixture has no navigation graph, so this lane does not answer that
-# question either - it makes the question askable, and every other assert in
-# the engine gets executed on the way past. The retail map with the graph on it
-# is a separate lane and needs retail on a Linux disk.
-#
-# The debug tree is configured DF3_BUILD_SHADERS=OFF, so it has no shaders.pak
-# of its own. The release one is the same artefact from the same sources
-# through the same glslc - copied, not rebuilt, because building them twice
-# would put four hundred glslc runs into a lane that is about asserts.
-#
-# It BUILDS the debug tree itself rather than assuming one is lying about.
-# "debug" is not in LANE_STAGES - it never was - so a lane that only ran the
-# binary would be running whatever the last person left there, which is the
-# stale-object trap BEN-85 is about, with nobody watching.
+# above and below runs "$BUILD_ROOT/release".
 stage_smokedebug() {
     if [ ! -f "$BUILD_ROOT/release/assets/shaders.pak" ]; then
         echo "  no shaders.pak in the release tree - the release stage builds it"
@@ -1258,74 +851,7 @@ stage_smokedebug() {
 }
 
 # The depth pre-pass, checked the only way it can honestly be checked: it is a
-# change that is supposed to draw exactly the same picture. Filling the depth
-# buffer with the opaque geometry before shading it lets the hardware discard
-# occluded fragments, and every way of getting it wrong - a vertex transformed
-# differently in the two passes, a surface that writes depth and then does not
-# write colour - shows up as geometry that disappears. Comparing frames catches
-# that; a run that reaches the end of the map does not.
-#
-# The tolerance is sixteen pixels, and all three numbers behind it were
-# measured rather than chosen.
-#
-# The floor: six pairs of identical runs differ by at most one pixel, on the
-# edge of the fixture's floor where the horizon crosses a pixel boundary.
-# Getting it that low was most of the work - the sky moved, the view settled
-# onto the floor over real time rather than over frames, the third-person camera
-# trailed, a console cursor blinked. DF3_SMOKE_PLAIN in smoke_headless.sh lists
-# what had to go.
-#
-# The tail: that distribution is not bounded at one. A tolerance of two failed
-# once at four pixels, in the same place, which is a flaky gate - and a gate
-# that fails at random teaches people to ignore it, which is worse than not
-# having it.
-#
-# The scale of a real defect: the failures this stage exists to catch are a
-# surface that vanishes because its two passes disagree about depth. That is
-# hundreds to thousands of contiguous pixels. Sixteen sits an order of magnitude
-# above the noise and an order of magnitude below the smallest thing worth
-# catching, which is the whole of the argument for it.
-#
-# Multisampling is off here, and df3_sky.tga is out of the comparison. Both are
-# scope rather than convenience, and the second one cost three wrong guesses,
-# which is worth writing down because the wrong guesses were all plausible.
-#
-# The moment the fixture's floor became visible - it had been culled and never
-# drawn, see make_test_bsp.py's drawindexes() - this lane went red on the sky
-# frame, and only on the sky frame. Every other frame in the lane compares at
-# zero.
-#
-#   Guess one: multisampling. The 1134 differing pixels were a quarter of the
-#   way from black to white and never more, which is one sample of four. Turning
-#   multisampling off took it to two pixels and looked like the answer. It was
-#   not: it came back at 52.
-#
-#   Guess two: the screen wipe. The shot is taken after r_dissolveFreeze is set
-#   back to -1, and how far a wipe gets in a given number of frames is a
-#   question about real time. The wait went from twenty frames to two hundred.
-#   Identical failure, same pixels.
-#
-#   Then the measurement, which should have come first. Dumping the differing
-#   pixels: single pixels scattered along the line where the white floor meets
-#   the black sky, white in one run and black in the other. And the control that
-#   settles it - r_depthPrepass 0 against r_depthPrepass 0, the SAME setting on
-#   both sides - differs by NINETY pixels on that frame, which is more than the
-#   A/B comparison it was failing on.
-#
-# So this frame is not measuring the depth pre-pass. It is measuring where the
-# floor's silhouette lands, which moves sub-pixel between runs and has done ever
-# since there was a floor to have a silhouette. The pin in smoke_headless.sh -
-# setviewpos before the shot - used to be enough when the frame was sky against
-# nothing; it is not enough now.
-#
-# Skipping it keeps the other eight frames exact, which is what the lane is for.
-# Widening the tolerance instead would have put it above ninety, and the
-# defects this stage exists to catch - a surface that vanishes because its two
-# passes disagree about depth - start at a few hundred contiguous pixels. That
-# is not a margin, that is an overlap.
-#
-# What would earn the frame back: making the silhouette deterministic, which is
-# a fixture question and is written down as one rather than left as a skip.
+# change that is supposed to draw exactly the same picture.
 
 stage_prepass() {
     local a b rc
@@ -1356,45 +882,7 @@ stage_prepass() {
 }
 
 # The fog, in its own lane because a global fog repaints the clear colour and
-# would move every colour check in the shared fixture. RB_FogPass had never run
-# in a headless test at all: the generated map carried no fogs and the retail
-# maps are not in this repository, so a second blended pass over every fogged
-# surface, its shader permutation and its texture coordinate generation went
-# unexecuted.
-#
-# The check is two frames from one standing position seconds apart, differing by
-# r_drawfog alone - so the floor is the same floor, unfogged white in one and
-# fog-coloured in the other.
-#
-# The animated model is back in this lane, and the open defect it was taken out
-# for does not exist. The note said "a fog run stops responding at the end -
-# stuck inside the driver in vk_present_frame, three times out of three" and
-# blamed the batch mesh path for leaving state the fog pass chokes on.
-#
-# Line 20 of that run's log:
-#
-#   WARNING: the command line holds more than 96 +commands; the last 9 were
-#   dropped and will not run
-#
-# The last nine were r_drawfog, the fog screenshot, imagelist and +quit. The
-# engine finished the frame before them, had nothing left to do, and rendered an
-# idle map until the timeout - and an idle render loop's main thread is always
-# inside vk_present_frame. The stack was read as a deadlock because it looked
-# like one.
-#
-# Measured rather than argued: the futex the main thread waits on CHANGES
-# between samples, so it is cycling and not stuck, and the process answers
-# SIGTERM and shuts down cleanly through vk_shutdown.
-#
-# The bench had a check for this already - forbid 'were dropped and will not
-# run'. It never fired, because the steps that would have tripped it had been
-# removed from this lane on account of the hang they were believed to cause. A
-# check cannot see a configuration that was deleted to avoid the thing the check
-# is for.
-#
-# Both groups of steps are files now: eleven +commands for the model and
-# thirteen for the fog become two apiece. Removing the model alone left the
-# count at exactly ninety-seven, and the one command dropped was the +quit.
+# would move every colour check in the shared fixture.
 stage_fog() {
     DF3_SMOKE_FOG=1 \
     DF3_SMOKE_DISPLAY="${DF3_SMOKE_FOG_DISPLAY:-:91}" \
@@ -1414,32 +902,6 @@ stage_noassets() {
 }
 
 # The map the engine should REFUSE, twenty-two times, one broken field each.
-#
-# Every other engine lane here loads a map that is right and asks whether the
-# picture is right. None of them asks what happens to a map that is WRONG, and
-# the answer to that is not a cosmetic question: SV_SpawnServer calls Hunk_Clear
-# before CM_LoadMap, so a loader that walks off the end of a lump does it with
-# the renderer's world already freed and no frame left to photograph. What a
-# player gets is a dead process on a map that "sometimes does not work".
-#
-# The stage passes when a kind is refused with a message and the process
-# survives to +quit. The kinds that do something else today are in
-# tools/ci/badbsp_baseline.txt with what they do, and that file is the point of
-# the lane rather than an apology for it - a strip that comes up green the day
-# it is written is a strip nobody has shown to catch anything. On the commit it
-# was written against, eight of twenty-two were refused, nine were loaded and
-# stood in without a word, four segfaulted and one never came back.
-#
-# It is not a smoke lane and does not go through smoke_headless.sh: there is no
-# picture to check, no screenshot to compare and no validation layer, and the
-# twenty-two runs together take about as long as one smoke run does.
-# The other upload path, run rather than merely compiled.
-#
-# This was a build option, and a build option that removes code selects a branch
-# nobody compiles - DF3_NO_UPLOAD_QUEUE named struct members renamed years ago
-# and functions that no longer existed. The answer then was a stage that BUILT
-# it; the answer now is better, because it is a cvar and the bench can take the
-# branch instead of only compiling it.
 stage_smokenoqueue() {
     DF3_SMOKE_LEAN=0 \
     DF3_SMOKE_NO_UPLOAD_QUEUE=1 \
@@ -1484,20 +946,6 @@ stage_smokewide() {
 
 # The other game. Same binary, +set com_game outcast, src/game/jo/game beside it -
 # so this is a second configuration of one engine rather than a second copy of
-# the test, and it matters more now than when it was two builds: the branches it
-# reaches are runtime branches, and a runtime branch nobody takes is not caught
-# by any compiler.
-# THE LIGHT A MODEL GETS WHEN THE MAP GIVES IT NONE - PBR-47.
-#
-# Its own stage rather than a rider on a character lane, because it needs the
-# room's light switched off and every other character lane wants it on.
-# THE LIGHT GRID PAST THE OVERBRIGHT BREAK, and the fixture is the mutation.
-#
-# DF3_SMOKE_GRIDHOT_FIXTURE picks which half-and-half grid the room is built
-# with: gridhot (the default) puts both records over the break, where the shift
-# normalises them to the same three bytes; gridsplit puts the same two halves
-# under it, where they stay far apart. The check asserts the two frames AGREE,
-# so the control is the run where they must not.
 stage_smokegridhot() {
     DF3_SMOKE_GRIDHOT=1 \
     DF3_SMOKE_DISPLAY="${DF3_SMOKE_GRIDHOT_DISPLAY:-:101}" \
@@ -1532,13 +980,6 @@ stage_smokejo() {
 # The savegame round trip. Its own stage because the run is long enough without
 # it: the level counter's second map and a save-load round trip in one pass push
 # a software rasteriser past the timeout.
-#
-# This stage used to say "validation is off, and that is an exception rather
-# than a preference: four device objects survive to vkDestroyDevice on this
-# path". They do not any more. The whole lane runs clean under the layer, and
-# the note is left here rather than deleted because the sequence is worth
-# keeping: the objects were named by a lane that had the layer switched off, and
-# what closed them was three unrelated fixes elsewhere. Nobody went looking.
 stage_smokereplay() {
     DF3_SMOKE_DISPLAY="${DF3_SMOKE_REPLAY_REC_DISPLAY:-:114}" \
     DF3_REPLAY_DISPLAY="${DF3_SMOKE_REPLAY_DISPLAY:-:115}" \
@@ -1559,25 +1000,6 @@ stage_smokesave() {
 }
 
 # The player falls, and then jumps.
-#
-# The fall is the measurement and the jump is the gate. A fall has no input in
-# it: the player is dropped and gravity is integrated until he lands, so the
-# speed he arrives at is a property of the integration alone. On a busy machine
-# a whole fall takes ten steps and arrives seven per cent slow; with
-# pmove_fixed on, the loaded runs land on the idle numbers. The figures are in
-# smoke_headless.sh beside the code that produces them.
-#
-# Nothing here is gated on either number yet, and that is deliberate: the fix
-# they measure is off by default, so a gate would be asserting the defect. What
-# is gated is that he fell at all, that he came to rest ON the floor rather than
-# through it, and that the jump left the ground - which is what caught the
-# fixture having no collision in the first place.
-#
-# The jump's height is not gated and should not be until the input is held for
-# a stated number of milliseconds rather than three frames: force jump keeps
-# assigning the vertical velocity while the key is down, so the input itself
-# changes with the frame rate. Five identical runs gave 12.54, 10.45, 12.63,
-# 10.63, 10.45.
 stage_move() {
     DF3_SMOKE_MOVE=1 \
     DF3_SMOKE_PLAIN=1 \
@@ -1586,22 +1008,6 @@ stage_move() {
 }
 
 # The same fixture, out of a pk3.
-#
-# Every run before this one read loose files, so the archive half of the
-# filesystem had never executed here at all: FS_LoadZipFile, the per-pack hash
-# table, the pak branch of FS_FOpenFileRead, unzReadCurrentFile in FS_Read and
-# the pk3 case of FS_Seek. That is how retail assets arrive and how every
-# downloaded mod arrives, and none of it was covered.
-#
-# make_pk3.py deletes what it packs, so there is no loose copy to fall back to
-# and no way for this lane to pass by reading the directory instead. Sound is on
-# because the sound cache is one of the few callers that opens a file, keeps the
-# handle and reads it in pieces.
-#
-# What this still does not reach, so that the next person does not have to
-# re-derive it: the pk3 case of FS_Seek, which needs a caller that seeks
-# backwards in an archived file, and the archive path under the sanitizers - the
-# san lane above reads loose files.
 stage_smokepak() {
     DF3_SMOKE_LEAN=0 \
     DF3_SMOKE_PK3=1 \
@@ -1610,61 +1016,9 @@ stage_smokepak() {
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
-# Leak detection is off: the engine frees its zone in one go at exit and reports
-# what it freed, which is a different accounting from the one LeakSanitizer does,
-# and the noise would bury the errors worth reading. The validation layer is off
-# too - one slow thing at a time, and the release run above already ran it.
-#
-# Sound is on here and nowhere else in the fast stages. Every run before this one
-# passed s_initsound 0, so the mixer, the codecs and the ambient set code had
-# never executed under a sanitizer at all - which is the cheapest place to look
-# at a subsystem the bench has been walking past.
-# A character wearing a skin that does not exist.
-#
-# This lane exists because of a sentence in the gamecode that was wrong and had
-# been wrong since 2003: "it still loads the default skin's tga's because
-# they're referenced in the .glm". A retail model references nothing - every one
-# of the eighty-two surfaces in kyle/model.glm has an empty shader name - so a
-# skin that fails to register does not leave a model with its own textures, it
-# leaves a model with none, drawn through the default shader.
-#
-# The Academy gamecode reaches that every time g_char_model names a model whose
-# skins are not in three parts while g_char_skin_* still hold their defaults.
-# Reproduced with the retail files on the bench, and then made reproducible
-# without them: the lane strips the shader names out of the fixture's own model
-# and asks for a three-part skin it does not have. Green means the fallback to
-# model_default.skin happened; anything else means it did not.
-#
-# A character wearing a skin that does not exist, and the two numbering spaces
-# staying in step while it happens.
-#
-# This lane has now found two separate defects and it is worth saying what each
-# was, because the second one only became visible after the first was fixed.
-#
-#   A .glm names no shaders of its own - all eighty-two surfaces of the retail
-#   kyle carry an empty shader name - so a skin that fails to register leaves a
-#   model with no materials at all rather than with its own. The gamecode falls
-#   back to model_default.skin now.
-#
-#   And RE_RegisterSkin took a handle before it read the file, so a failed
-#   registration still consumed one. The gamecode stores a CONFIGSTRING INDEX in
-#   mCustomSkin and the renderer resolves it as a HANDLE; those agree only
-#   because both sides count the same skins in the same order, and one failure
-#   put them off by one for everything after it. That is the shape of the bug a
-#   person playing reported as "models with no textures", and it is why the
-#   coincidence held for twenty years and then did not.
-#
-# The lane makes a registration fail on purpose, which is exactly the input that
-# desynchronises them, so it measures both. Mutation tested twice: against the
-# build before the fallback the colour is absent, and against the build before
-# the handle was released it is absent again, for the second reason.
-# The same save-and-load round trip, as Jedi Outcast.
-#
-# It exists because of what was being changed the day it was written: Outcast's
-# playerState_t grew Academy's fields so that one binary could hold one layout,
-# and playerState_t is the structure a saved game is most sensitive to. The
-# round trip was covered in one game of two, which is the same shape of hole as
-# a lane that lives on one machine.
+# Leak detection is off: the engine frees its zone in one go at exit and
+# reports what it freed, which is a different accounting from the one
+# LeakSanitizer does, and the noise would bury the errors worth reading.
 stage_smokejosave() {
     DF3_SMOKE_SAVELOAD=1 \
     DF3_SMOKE_GAME=jo \
@@ -1729,21 +1083,6 @@ stage_smokeskinshift() {
 }
 
 # The world lit by a real lightmap, which had never happened here.
-#
-# Every surface in the fixture map was LIGHTMAP_BY_VERTEX with an empty lightmap
-# lump, so R_LoadLightmaps, the lightmap atlas, the atlas texture coordinates
-# and every lightmapped shader permutation were outside this bench entirely -
-# and that is how every real map in both games is lit.
-#
-# It also makes the map's brightness a number. The ordinary floor is white by
-# design, which is what makes the pixel checks exact and what makes "is the map
-# brighter" unanswerable; the lightmap page is a flat 32 and its shader draws
-# the page and nothing else, so the floor comes out at exactly
-# 32 * 2^r_mapOverBrightBits. That question arrived from a player report about
-# maps being too dark and the bench could not answer it at the time.
-#
-# Mutation tested: with the page at 200 instead of 32 the lane fails, and with
-# r_mapOverBrightBits at anything but 2 it fails.
 stage_smokelightmap() {
     DF3_SMOKE_LIGHTMAP=1 \
     DF3_SMOKE_DISPLAY="${DF3_SMOKE_LIGHTMAP_DISPLAY:-:92}" \
@@ -1751,22 +1090,6 @@ stage_smokelightmap() {
 }
 
 # The other half of the lightmap fork: an EXTERNAL HDR page.
-#
-# R_LoadLightmaps splits on whether the BSP's lightmap lump has anything in it,
-# and what is on the far side of that branch is not a variant - it is a second
-# loader. Radiance floats instead of bytes, an R16G16B16A16_SFLOAT image instead
-# of RGBA8, eight bytes per pixel instead of four. Every map built in the last
-# ten years ships this way and this bench had never once taken the path.
-#
-# The first real map ever pointed at the engine segfaulted during load, in a
-# memcpy sixteen megabytes past the end of a scratch buffer that had been
-# allocated at four bytes a pixel and was being read at eight. Reintroducing
-# that line makes this lane exit 139; that is what it is here for.
-#
-# The number it asserts is 81: the file is a flat 1.0, the loader's only scale
-# on this path is the 1/pi it passes to R_ColorShiftLightingFloats - the
-# overbright exponent the internal page gets is skipped - and 1/pi as a half
-# float times 255 is 81.2. Predicted before the first run and matched exactly.
 stage_smokehdrlightmap() {
     DF3_SMOKE_HDRLIGHTMAP=1 \
     DF3_SMOKE_DISPLAY="${DF3_SMOKE_HDRLIGHTMAP_DISPLAY:-:74}" \
@@ -1775,32 +1098,6 @@ stage_smokehdrlightmap() {
 
 # A console command that reaches the GAME, which is a wire nothing here has ever
 # tested.
-#
-# Every command this harness sends is a cvar or a command the ENGINE registers -
-# map, screenshot_tga, wait, imagelist - and Cmd_ExecuteString finds all of those
-# before it gets anywhere near the game's own table. So the branch that ends in
-# ge->ConsoleCommand() had never executed on this bench, and a report that
-# exitview did nothing on a live cutscene could not be told apart from a report
-# that exitview never arrived.
-#
-# It arrives. entitylist prints ET_PLAYER, which nothing else in this engine
-# prints, and exitview is claimed silently rather than coming back as unknown.
-#
-# What that settles, measured both ways with the same binary and the same file:
-# run the cfg BEFORE the map and both commands come back Unknown command,
-# because Cmd_ExecuteString falls through to CL_ForwardCommandToServer and
-# sv.state is not SS_GAME yet. Run it after and they work. The wire was never
-# the problem; the ordering was, and now something asserts the wire so the next
-# report about a game command can be about the command.
-# Retail Academy items in the fixture room: are the MD3 pickups drawn, and does
-# spawning one from the console leave the level standing (FIX-62, FIX-63; the
-# checks are in smoke_headless.sh under DF3_SMOKE_RETAILITEMS).
-#
-# NOT IN LANE_STAGES, and that is the point rather than an omission: it needs a
-# retail install on a Linux disk, which CI does not have and must not be given,
-# and tools/ci/check_lanes.py holds every stage in the default run to having a
-# CI step. So it runs by name - "local.sh smokeretailitems" - on a machine with
-# the data, and says SKIPPED on one without rather than going green.
 stage_smokeretailitems() {
     local retail="${DF3_RETAIL_JA:-/opt/retail/ja/GameData/base}"
     # retail_cache.sh env exports DF3_RETAIL_JA=/opt/retail/ja (the install
@@ -1821,35 +1118,7 @@ stage_smokeretailitems() {
 }
 
 # RG-26 (OpenJK#908): A PROJECTILE'S TRAIL IS THE SAME NUMBER OF PRIMITIVES
-# HOWEVER SHORT THE FRAME. The trail is played again each cgame frame, and a
-# primitive whose .efx names no life used to live the 50 ms default, so the
-# copies on screen at once were ceil( 50 / frame time ): seven stacked at 144
-# fps, one at 20. CFxOneFrame makes such a primitive live one frame.
-#
-# One repeater bolt, fired in df3_room with the retail Academy effects behind
-# the run's own (fs_cdpath), counted by fx_census every two frames while it
-# flies, the largest count kept - live primitives, a statement about the world
-# rather than a picture. When the bolt leaves the muzzle is the weapon's
-# business, so the lane samples rather than guessing a frame.
-#
-# THE FRAME IS SHORTENED WITH timescale, NOT com_maxfps. A software rasteriser
-# draws twenty-odd frames a second whatever the cap says - asked for 125 it
-# counted what it counted at 30 - and the effects run on game time, so a tenth
-# of the timescale is a tenth of the frame as the trail sees it. "Long" is
-# com_maxfps 20 at timescale 1, a 50 ms frame; "short" is timescale 0.1, a
-# frame of a few milliseconds. Both are set only once the repeater is in hand:
-# "wait" counts frames, and the weapon takes time to come up. The steps start
-# with a wait of their own: run first, "give all" was lost often enough to
-# leave the repeater unregistered and nothing to count.
-#
-# Four runs, long and short, with fx_oneFrameTrails on and off. On, both
-# counts are what repeater/projectile.efx spawns - three Particles, the third
-# "count 1 2", so three or four. Off is the control and has to show the defect:
-# more in the short frame than in the long one. A run that counted nothing
-# fired nothing and measured nothing.
-#
-# Not in LANE_STAGES, for the reason smokeretailitems is not: it needs a
-# retail install. Runs by name, says SKIPPED without one.
+# HOWEVER SHORT THE FRAME.
 stage_smokeretailfx() {
     local retail="${DF3_RETAIL_JA_ROOT:-/opt/retail/ja/GameData}"
     if [ ! -d "$retail/base" ]; then
@@ -1909,30 +1178,6 @@ stage_smokegamecmd() {
 }
 
 # The player's blob shadow asks for a material and gets one.
-#
-# An entity whose refEntity type this renderer has no surface for, and what that
-# used to cost.
-#
-# The lane was written to catch a coloured cross - RB_SurfaceEntity's default
-# was RB_SurfaceAxis, a developer's orientation aid, drawn in front of the
-# player in normal play. It found something worse on its first run:
-# R_AddEntitySurface has no case for RT_CLOUDS either, and ITS default is
-# Com_Error( ERR_DROP, "Bad reType" ). A map with an fx_cloudlayer in it - "mostly
-# for bespin undercity but could be used other places" - did not look wrong, it
-# threw the player back to the menu with four words.
-#
-# RT_LATHE reaches the same two defaults and is live in Jedi Outcast's cgame for
-# the Galak Mech shield bubble, so fighting Galak in JK2 did the same.
-#
-# Both types are routed through now and draw nothing, and the renderer says
-# which type once. What the lane asserts is that the level SURVIVES and that the
-# type is named - not that clouds are drawn, because they are not implemented.
-# Implementing RB_SurfaceClouds and RB_SurfaceLathe is a separate piece of work
-# and the message is what will say when it is needed.
-#
-# The whole default branch of both switches was unreachable from this bench
-# until the fixture had one of these entities, which is why this could only ever
-# be reported from a real map.
 stage_smokecloud() {
     DF3_SMOKE_CLOUD=1 \
     DF3_SMOKE_DISPLAY="${DF3_SMOKE_CLOUD_DISPLAY:-:71}" \
@@ -1940,21 +1185,6 @@ stage_smokecloud() {
 }
 
 # A model the MAP owns, which is a path this bench had never taken.
-#
-# Everything drawn here until now was put on screen by the console - testmodel -
-# or was the player himself. A map's prop is a different route in every respect
-# that matters: G_ModelIndex gives it a CONFIGSTRING index at spawn, and cgame
-# turns that index into a renderer handle in two separate places, the loop in
-# CG_RegisterGraphics behind the loading screen and CG_ConfigStringModified
-# afterwards. Which of the two a prop goes through is the difference between a
-# level that is furnished when it appears and one where the furniture arrives a
-# moment later in front of the player, which is what was reported from hardware.
-#
-# The lane photographs the same scene at thirty frames and at two hundred and
-# requires them to agree. What it says today is a negative and worth having:
-# the plain configstring path is NOT the pop-in - the prop is drawn in the same
-# frame as the floor and the two counts are equal. Mutation tested by building
-# the map without the prop.
 stage_smokemapent() {
     DF3_SMOKE_MAPENT=1 \
     DF3_SMOKE_DISPLAY="${DF3_SMOKE_MAPENT_DISPLAY:-:86}" \
@@ -1962,15 +1192,6 @@ stage_smokemapent() {
 }
 
 # A Ghoul2 model drawn by the menu system.
-#
-# Item_Model_Paint, its own refdef, its own light and ItemParse_asset_model_go
-# had never executed on this bench. The menu system itself always has - the
-# first screenshot of every run is the fixture's main menu - but every item in
-# it was a coloured rectangle until now.
-#
-# It is honest about what it is not: it was written to measure the untextured
-# lightsaber hilt and it does not, which the mutation test showed. See
-# tools/verify/fixtures/base/ui/df3_model.menu.
 stage_smokemenumodel() {
     DF3_SMOKE_MENUMODEL=1 \
     DF3_SMOKE_DISPLAY="${DF3_SMOKE_MENUMODEL_DISPLAY:-:85}" \
@@ -1978,18 +1199,6 @@ stage_smokemenumodel() {
 }
 
 # The same model, LIT rather than painted.
-#
-# The lane above draws it in a constant colour, which is what makes its check
-# exact and also what makes it blind: a constant colour looks the same under any
-# light, including none at all. So the menu's lighting - the no-world branch of
-# R_SetupEntityLighting, which is the one every model a player sees before he
-# has loaded anything goes through - had never reached a pixel on this bench.
-#
-# It was reported from hardware as "both models in the menu are burnt out", and
-# this lane is what turned that into three numbers. df3/menu_lit is white and
-# lit, so the pixel IS the lighting sum read back off the screen, and the gate
-# is an equality on it. What each value means is written above the check in
-# smoke_headless.sh.
 stage_smokemenulight() {
     DF3_SMOKE_MENULIGHT=1 \
     DF3_SMOKE_DISPLAY="${DF3_SMOKE_MENULIGHT_DISPLAY:-:82}" \
@@ -2025,54 +1234,6 @@ stage_smokepbrchar() {
 }
 
 # Tearing the renderer down with a map loaded and building it again.
-#
-# This lane crashed from the day it was written and was kept out of the stage
-# list for it. What it was: both sky draw items were the only ones in the
-# renderer that did not ask for their uniform descriptor set, so they recorded
-# an empty range and RB_BindDescriptorSets bound nothing for them. In an
-# ordinary run the cubemap sky pipeline does not exist and the draw is skipped;
-# a renderer rebuilt by vid_restart has it, and the draw goes out with set zero
-# unbound. VUID-vkCmdDrawIndexed-None-08600, and a segmentation fault in a
-# lavapipe rasteriser thread.
-#
-# Mutation tested: put either sky item back to the old value and the lane
-# segfaults again.
-#
-# Then it reported the next defect rather than crashing, which is what a lane is
-# for: after a restart the sky came back as three faces that were "the wrong one,
-# or the wrong way up", and the validation layer counted the reason.
-#
-#   before          15300 x VUID-vkCmdDrawIndexed-None-04007
-#                   15300 x VUID-vkCmdDrawIndexed-None-02721
-#                    1530 x VUID-vkCmdDrawIndexed-viewType-07752
-#                   plus three faces reported wrong by the fixture
-#
-#   after                0, and the run ends on its own OK
-#
-# R_SkyCubePipeline remembered its pipeline INDEX in a file static, and file
-# statics survive RE_Shutdown and R_Init while the pipeline table does not. The
-# remembered number still looked valid after a restart and pointed at whatever
-# pipeline had landed in that slot the second time round - a skeletal one, hence
-# a bone vertex binding nothing bound, and a two-dimensional sampler handed the
-# sky's cube view. Now the index is checked against the definition it is
-# supposed to describe, which costs one memcmp and cannot go stale.
-#
-# IN the stage list as of this change. It was out of it from the day it was
-# written, through two separate defects, and both of them were real.
-#
-# EIGHTEEN HUNDRED SECONDS, HERE AND IN EVERY OTHER LANE THAT PINS ITS OWN.
-#
-# Seven lanes set DF3_SMOKE_TIMEOUT for themselves because they are the long
-# ones - twenty frames photographed, or two maps loaded, or a window resized
-# four times - and nine hundred was the number that fitted them. It stopped
-# fitting when lavapipe went single-threaded: the same work takes about twice
-# the wall clock, and a sweep runs twenty-two of them at once. Measured on the
-# first sweep after that change: smokealltargets was killed at 900 having spent
-# 912 seconds, which reads as a hang and was a setting.
-#
-# Raising the DEFAULT from 600 to 1200 did nothing for these seven, because a
-# pinned value is a pinned value. That is the lesson worth the paragraph: a
-# per-lane override is invisible to anybody fixing the general case.
 stage_smokevidrestart() {
     DF3_SMOKE_VIDRESTART=1 \
     DF3_SMOKE_DISPLAY="${DF3_SMOKE_VIDRESTART_DISPLAY:-:83}" \
@@ -2081,16 +1242,6 @@ stage_smokevidrestart() {
 }
 
 # Bloom switched on and off in a running game.
-#
-# The TARGETS rung again, and the first setting moved onto it that was LATCHED
-# before: turning a blur on used to destroy the device, re-upload every texture
-# and reload the level. What it needs is the attachments, the render passes that
-# name them and the pipelines built against those passes, which is what
-# vk_restart_swapchain rebuilds.
-#
-# The threshold and the intensity move with it. Both are read where a pipeline
-# is created, so they are the same rung; leaving them latched while r_bloom was
-# not would have been two settings for one effect applying at different moments.
 stage_smokebloom() {
     DF3_SMOKE_BLOOM=1 \
     DF3_SMOKE_DISPLAY="${DF3_SMOKE_BLOOM_DISPLAY:-:102}" \
@@ -2098,15 +1249,6 @@ stage_smokebloom() {
 }
 
 # The scene's own attachments, switched in a running game.
-#
-# r_refraction and r_softParticles were latched and r_liquids was not, which was
-# the worse of the two states: turning liquids on in a session that started
-# without them gave water with no body, and the cvar's description said so
-# instead of the code fixing it.
-#
-# The fixture has a pool, so this lane has a picture as well as the renderer's
-# own line at each of the four states it walks through - and it walks back, so
-# that a rung which rebuilds the targets and does not put them back is caught.
 stage_smokescene() {
     DF3_SMOKE_SCENE=1 \
     DF3_SMOKE_DISPLAY="${DF3_SMOKE_SCENE_DISPLAY:-:103}" \
@@ -2127,20 +1269,6 @@ stage_smokeao() {
 }
 
 # Vertical sync changed while the game runs, without restarting the renderer.
-#
-# The first rung of the ladder that replaces vid_restart, and the reason it is
-# first: ON VULKAN r_swapInterval DID NOTHING AT ALL. The window layer's handler
-# sits inside a GRAPHICS_API_OPENGL branch and the Vulkan present mode is chosen
-# when the swapchain is built, so the setting has been dead since the renderer
-# was transplanted - on did nothing, off did nothing, whatever the menu showed.
-#
-# What the lane asserts is that the CHEAP path ran: vk_restart_presentation
-# rebuilds the swapchain and the framebuffers and leaves the render passes, the
-# attachments and every pipeline alone. Measured, two changes in one run, both
-# inside the same second; the lane costs the same 94 seconds as a plain smoke
-# run. The expensive path - vk_restart_swapchain, which rebuilds every pipeline -
-# is still what a surface going out of date gets, because that one may have
-# changed format or size.
 stage_smokevsync() {
     DF3_SMOKE_VSYNC=1 \
     DF3_SMOKE_DISPLAY="${DF3_SMOKE_VSYNC_DISPLAY:-:99}" \
@@ -2148,29 +1276,6 @@ stage_smokevsync() {
 }
 
 # The window resized while the game runs, without restarting the renderer.
-#
-# Second rung of the ladder, and the one that took four numbers rather than one.
-# The window resizes, the swapchain follows, and so must everything worked out
-# FROM the window size - which vk_initialize computes once, at a moment when the
-# window and the render target are equal by construction, and nothing recomputed
-# afterwards:
-#
-#   gls.windowWidth       the floor the swapchain extent is clamped up to, so a
-#                         shrunk window asked for a swapchain bigger than its
-#                         own surface allows
-#   vk.blitX0 / filter    where inside the window the picture lands. Quake3e,
-#                         which this renderer descends from, keeps render size
-#                         and window size deliberately separate for
-#                         r_renderScale; we inherited the mechanism and only
-#                         ever ran it at startup
-#   vk.xscale2D           640x480 interface coordinates into pixels
-#   gls.captureWidth      what a screenshot is a picture OF - the last one, and
-#                         the one the lane could see, because the frame kept
-#                         coming back at the launch size
-#
-# The observable is the SIZE of the picture and not its content: a screenshot is
-# the window, so a resize that silently did nothing produces a perfectly good
-# frame at the wrong dimensions, which no pixel check can catch.
 stage_smokeresize() {
     DF3_SMOKE_RESIZE=1 \
     DF3_SMOKE_DISPLAY="${DF3_SMOKE_RESIZE_DISPLAY:-:76}" \
@@ -2178,31 +1283,6 @@ stage_smokeresize() {
 }
 
 # The sample count changed while the game runs.
-#
-# Third rung, and the one whose failure was not in the renderer at all. The rung
-# itself is four lines - vk_set_multisample() re-reads r_ext_multisample and
-# vk_restart_swapchain rebuilds the attachments, the render passes and every
-# pipeline against the new count, which is why this one cannot be the cheap
-# path. The lane set the cvar to zero and the run kept reporting "using 4x".
-#
-# r_ext_multisample is registered TWICE: once by the renderer and once by
-# src/platform/sdl/sdl_window.cpp, which needed it back when the window carried a GL
-# context and its sample count. A cvar's flags are the union of every
-# registration, so the CVAR_LATCH in the window's copy latched the renderer's
-# too, and the value the player set sat in latchedString waiting for the
-# vid_restart this whole ladder exists to remove. Un-latching it in one of two
-# places is un-latching it in neither.
-#
-# The observable is the renderer's own line, "MSAA max: Nx, using Mx", printed
-# once per initialisation: the lane asks for a count and looks for a run that
-# reports it. A screenshot cannot carry this - the fixture's geometry is axis
-# aligned and four samples of a vertical edge are four identical samples.
-#
-# :75 rather than the next number up, because :76 to :99 were all spoken for and
-# a lane that attaches to somebody else's server inherits its size. The stages
-# here run one at a time so a collision would not usually bite, but the failure
-# it produces - correct picture, wrong dimensions - costs an afternoon to read,
-# and the range is cheaper to extend than that.
 stage_smokemsaa() {
     DF3_SMOKE_MSAA=1 \
     DF3_SMOKE_DISPLAY="${DF3_SMOKE_MSAA_DISPLAY:-:75}" \
@@ -2211,30 +1291,6 @@ stage_smokemsaa() {
 
 # Texture settings changed while the game runs - the TEXTURES rung, and the last
 # one before EVERYTHING.
-#
-# A different KIND of rung from the three before it. Vertical sync, the window
-# size, the sample count and dynamic glow all change the shape of the render
-# target, so the answer is to rebuild what was built against it. These do not:
-# r_picmip, r_texturebits, compression and r_intensity are applied when a
-# texture is UPLOADED, and nothing keeps the original bytes. The answer is to
-# read every file-backed texture from disk again, which R_ReloadImages does in
-# place through the same replace-an-image machinery that was built to stop a
-# crash when a cinematic changed size mid-level.
-#
-# Two exact numbers and a control. A sky face is 64 by 64 and r_picmip 1 makes
-# it 32 by 32; textures/df3/wide is 4096 by 64 and stays there, because it is
-# declared nopicmip so that the lane proving the 4096 ceiling is gone cannot be
-# quietly halved. A reload that applied picmip regardless of the flag would pass
-# the first check and break the lane next door.
-#
-# The first version of this lane measured the wide texture - the biggest thing
-# in the fixture and the one texture in it that opts out. The fixture said so,
-# in a comment directly above the shader.
-#
-# Found on the way: the reload fired during start-up, because registering a cvar
-# marks it modified and this rung watches seven of them; and destroying an image
-# whose upload was still recorded in the unsubmitted staging command buffer -
-# vk_wait_idle waits for what was SUBMITTED, which that is not.
 stage_smokepicmip() {
     DF3_SMOKE_PICMIP=1 \
     DF3_SMOKE_DISPLAY="${DF3_SMOKE_PICMIP_DISPLAY:-:69}" \
@@ -2242,133 +1298,6 @@ stage_smokepicmip() {
 }
 
 # Cubemaps, which had never been generated on this bench.
-#
-# r_cubeMapping defaults to zero, so every run so far has skipped
-# R_LoadCubemapEntities, R_AssignCubemapsToWorldSurfaces, the convolve command,
-# vk_generate_cubemaps and the whole prefilter - two render passes, two
-# framebuffers, two pipelines and their offscreen images, created and destroyed
-# on a path nothing here took. The fixture needs no new data for it: the entity
-# list the loader falls back to includes info_player_start, which the generated
-# map already has.
-#
-# It found something on the first run, and closing it took two attempts and a
-# reverted one in between - which is worth keeping, because the failed attempt
-# is what made the right answer visible.
-#
-# Twelve validation errors, six per filter and one per cube face:
-#
-#   UNASSIGNED-CoreValidation-DrawState-InvalidImageLayout
-#   ... expects VkImage to be in layout SHADER_READ_ONLY_OPTIMAL - instead,
-#   current layout is COLOR_ATTACHMENT_OPTIMAL
-#
-# None of them carries a VUID number, and that is how the bench's own reporting
-# defect was found: the block that prints validation findings tested a wider
-# pattern than it printed and died under set -e when the two disagreed.
-#
-# THE FIRST ATTEMPT, reverted. The barrier at the top of vk_generate_cubemaps
-# names SHADER_READ_ONLY_OPTIMAL as both the old and the new layout, which
-# transitions nothing and asserts something. That reads like the wrong end, so
-# it was corrected to say COLOR_ATTACHMENT_OPTIMAL as the old layout - and the
-# count got worse, thirty-six VUID-...-commandBuffer-recording. The reason is a
-# second finding worth having: vk_record_image_layout_transition has a case for
-# COLOR_ATTACHMENT_OPTIMAL as a NEW layout and none for it as an old one, so the
-# helper can put an image into being a colour attachment and cannot take one
-# out, and the default arm is Com_Error( ERR_DROP ) - which drops the frame with
-# the command buffer half recorded.
-#
-# Correcting both ends together cleared the original twelve and produced
-# twenty-four of a new shape: half expecting SHADER_READ_ONLY and finding
-# COLOR_ATTACHMENT, half the exact reverse. That symmetry is the message. It is
-# not one end being wrong, it is the two ends disagreeing - and it says the
-# barrier at the top was RIGHT all along.
-#
-# THE FIX, one deleted line. vk_generate_cubemaps ended by transitioning the sky
-# cubemap to COLOR_ATTACHMENT_OPTIMAL. Nothing wants it there outside a render
-# pass: the capture pass that fills it declares initialLayout = finalLayout =
-# SHADER_READ_ONLY_OPTIMAL and moves it to the attachment layout internally
-# through its own attachment reference. So the pass handed the image back
-# read-only and this function then put it somewhere no one expected. Removing
-# that transition takes the run to zero validation messages.
-#
-# Mutation tested: put the line back and the twelve come back.
-#
-# In the stage list as of this change. Twenty-four stages. It matters past
-# cubemaps - the convolve is the machinery image-based lighting runs on, and the
-# reflection term glass needs comes out of it (claude/Glass.md).
-# Blending, which had never been measured here.
-#
-# The fixture drew opaque squares and one fogged pass, so blendFunc, its
-# pipeline state and the ORDER surfaces are drawn in were exercised only by
-# whatever the interface happens to do - which is 2D, unsorted, and says nothing
-# about a translucent surface in a world.
-#
-# Four squares in one frame: an opaque backdrop and three translucent ones in
-# front of it, one per blendFunc. All four are grey, so the histogram of grey
-# levels IS the four composites, and the gate is an equality on each level.
-# Predicted before the first run and measured after it, all four exact:
-#
-#   backdrop  rgbGen const 0.4                102, 73862 px
-#   add       dst + src                       165,  4550 px
-#   blend     src*a + dst*(1-a), a = 0.25     140,  4278 px
-#   filter    dst * src                        51,  4620 px
-#
-# It is a sorting check as well, without being written as one: all three of
-# those numbers are wrong if the backdrop is drawn after the squares, because
-# they would be blending against the sky and the floor instead. A translucent
-# surface that lands in front of something it should be behind shows up here as
-# a different number rather than as a shrug.
-#
-# Mutation tested: turn the additive material opaque and the lane reports level
-# 165 at zero pixels and names the blendFunc.
-# Soft particles: a translucent surface fading out where it approaches solid
-# geometry. Three squares at three distances from one backdrop, twice - with the
-# fade off and on - so the lane measures the effect and not just the picture.
-# CLUSTERED LIGHTING DRAWS THE SAME PICTURE - the only thing this lane is
-# allowed to say.
-#
-# Everything else in this file measures a difference. This one measures its
-# absence: the grid decides which lights a fragment tests, a light outside the
-# radius contributed nothing anyway, and so a correct grid is invisible. Three
-# frames, and the third - the lamp switched off - is what stops "invisible" from
-# being satisfied by a room the lamp never lit.
-#
-# WHAT MUTATES IT, AND WHAT DOES NOT - because three mutations that ought to have
-# broken it did not, and the reason is a fact about the design rather than a
-# weakness in the lane.
-#
-# A mask can only change the picture where it says NO to a light that would
-# otherwise have contributed. Saying YES to a light that is out of range costs
-# nothing: the loop's own distance test rejects it a line later. And the cluster
-# bounds are deliberately generous - the axis-aligned box of a frustum slab is
-# larger than the slab - so the edge of the mask always sits OUTSIDE the edge of
-# the light, where the falloff has already reached nought.
-#
-# So these three changed not one pixel, and all three are honest attempts:
-#
-#   the fragment's tile shifted by one     the neighbouring tile has the same
-#                                          answer; the disagreement lands in the
-#                                          margin
-#   the y flip doubled, mirroring the      within a slice, every tile of this
-#   tile row                               fixture's grid holds the lamp or none
-#                                          of them does
-#   the two tile counts swapped in the     iz*144 + ix*9 + iy against
-#   flat index                             iz*144 + iy*16 + ix - the same SLICE,
-#                                          permuted inside it
-#
-# What does break it is a grid that under-reports reach: halving the radius in
-# ClusterAssignMask takes the equality from zero to 39381 pixels, and that is the
-# defect this lane is actually for - the processor telling the card a lamp stops
-# short of where it stops.
-# THE FRAME PROFILE, PROVING IT PROFILED SOMETHING.
-#
-# Two dumps in one run: before com_profile is set, where it has to report
-# nothing, and after two hundred frames, where the table has to be a table of a
-# running game - frame above nought, scene and record and cull inside frame,
-# percentiles climbing.
-#
-# The control half is the one that would be left out and it is the one that
-# matters most: a profiler that ignores its cvar prints exactly the same
-# plausible numbers as one that obeys it.
 stage_smokeprofile() {
     DF3_SMOKE_PROFILE=1 \
     DF3_SMOKE_DISPLAY="${DF3_SMOKE_PROFILE_DISPLAY:-:106}" \
@@ -2435,13 +1364,7 @@ stage_smokewatersteep() {
 }
 
 # The same pool wearing a RETAIL-shaped material: three stages, of which the
-# second is the water. The lane above uses a one-stage material and passed for
-# as long as the water existed while retail water was covered up on every map.
-# What the pool reflects, with a sky over it to reflect.
-#
-# The lane above has no sky in its room, which is right for it and is exactly
-# why it cannot ask this question: with no sky faces a liquid keeps the constant
-# colour, and the constant is what this is here to replace.
+# second is the water.
 stage_smokewatersky() {
     DF3_SMOKE_WATERSKY=1 \
     DF3_SMOKE_DISPLAY="${DF3_SMOKE_WATERSKY_DISPLAY:-:92}" \
@@ -2449,17 +1372,6 @@ stage_smokewatersky() {
 }
 
 # THE SAME POOL WITH SOFT PARTICLES OFF, and every check in the water lane again.
-#
-# One startup cvar apart from smokewater, and it reuses that lane's whole battery
-# rather than asserting anything new - because what broke was not a check, it was
-# the assumption underneath all of them.
-#
-# r_softParticles gated the copy of the scene taken at the transparency break,
-# and a liquid reads exactly that copy for a different reason: its body, its
-# refraction and its shore foam are all measured against it. With the cvar off,
-# the pool with r_liquids 1 and the pool with r_liquids 0 came back IDENTICAL -
-# nought pixels apart - and the only thing left of the water was the wave normal
-# and a highlight added over the top.
 stage_smokewatersoftoff() {
     DF3_SMOKE_WATER=1 \
     DF3_SMOKE_SET="r_softParticles=0" \
@@ -2529,18 +1441,6 @@ stage_smokerml() {
 }
 
 # The old menu and its conversion, photographed and compared.
-#
-# The converter is the ruler for the whole migration, so it is measured against
-# the thing it converts rather than against a file somebody wrote down: the
-# fixture's own .menu becomes a document, and the two frames have to be the same
-# picture apart from the old system's mouse cursor.
-# The settings screen: shown, clicked, and asked how wide its rows are.
-#
-# Two questions no screenshot answers on its own. A click has to change ONE row
-# and leave the other twenty alone, which is a statement about every pixel
-# rather than about the average of the ones that moved; and a row has to fill
-# the frame it is in, which is what says the document laid out as blocks rather
-# than as a paragraph of inline boxes.
 stage_smokermlsettings() {
     DF3_SMOKE_RMLSETTINGS=1 \
     DF3_SMOKE_DISPLAY="${DF3_SMOKE_RMLSETTINGS_DISPLAY:-:86}" \
@@ -2548,16 +1448,6 @@ stage_smokermlsettings() {
 }
 
 # The front screen, put up by the ENGINE rather than by the lane.
-#
-# Every other menu lane names a document. This one names none: it switches the
-# new interface on and waits to see what the client decides to show, which is
-# the only way to find out whether a player would ever reach it.
-# The icon sheets, drawn and located.
-#
-# The first thing this interface draws that is not text, a box or a colour, and
-# the first that needs a size from the renderer: a sprite sheet is placed INSIDE
-# an image rather than stretched over a rectangle, so RmlUi divides by the
-# image's dimensions and a nought there draws nothing at all.
 stage_smokeicons() {
     DF3_SMOKE_ICONS=1 \
     DF3_SMOKE_DISPLAY="${DF3_SMOKE_ICONS_DISPLAY:-:100}" \
@@ -2596,20 +1486,6 @@ stage_smokejormlsettings() {
 }
 
 # The light amplification goggles, which had never executed here.
-#
-# Three overlays hang over the game - binoculars, the disruptor's scope and
-# these - and none was reachable from this bench: they need a zoom mode and a
-# battery charge, and the fixture player had neither. Only the goggles are
-# covered, because only they are a RENDERER path; the other two are retail
-# sprites the redesign removes.
-# Turning on the spot, with the turn animations off and then on.
-#
-# The switch exists, the animations exist in the retail skeleton, and the
-# authors left two FIXMEs saying why it is off by default. None of that could
-# be measured here until today, because the fixture skeleton had ONE FRAME and
-# no skeletal animation in it could move a pixel: the lane that turned the
-# feature on and off saw identical frames and could not tell "does nothing"
-# from "cannot be shown".
 stage_smoketurn() {
     DF3_SMOKE_TURN=1 \
     DF3_SMOKE_DISPLAY="${DF3_SMOKE_TURN_DISPLAY:-:91}" \
@@ -2619,21 +1495,6 @@ stage_smoketurn() {
 
 # A compiled ICARUS script, which is what every retail level is made of and
 # what this bench had never executed one line of.
-#
-# The blocker was that scripts are compiled and the compiler is a tool nobody
-# has; make_test_ibi.py writes the .ibi directly. The lane asserts three
-# things: the interpreter ran a statement, the statement reached the screen,
-# and a script that waits on a task group nobody declared says so - which it
-# did not do for twenty years, under a TODO asking for exactly that.
-# AI-01 / BEN-107: THE FIRST LANE ON THIS BENCH THAT ASKS ABOUT AN NPC RATHER
-# THAN THE PLAYER.
-#
-# Repaired in BEN-107: grid2_vs now handles 1D waypoint chains (mScale == 0)
-# without dividing by zero, Q3_SetNavGoal returns qtrue on G_Find targets, and
-# the verdict asserts on df3walk's actual position in entitylist before/after
-# (y <= -150 -> y >= 150, dy >= 300) under --null-gpu rather than on the print
-# alone. smokejonav stays opt-in until NAV-01 (Recast/Detour) replaces JO's
-# separate legacy navigator.
 stage_smokenav() {
     DF3_SMOKE_NAV=1 \
     DF3_SMOKE_DISPLAY="${DF3_SMOKE_NAV_DISPLAY:-:91}" \
@@ -2661,33 +1522,6 @@ stage_smokescript() {
 
 # THE SAME SCRIPTS, AS JEDI OUTCAST - and this lane is the precondition for
 # ARC-07 rather than one more copy of an existing one.
-#
-# Everything the script lane asserts ran on Academy and only on Academy:
-# stage_smokescript never set DF3_SMOKE_GAME, so it took the default, and
-# stage_smokejo never set DF3_SMOKE_SCRIPT, so the Outcast lane ran the ordinary
-# fixtures and no scripts at all. Outcast's interpreter had no cover of any kind.
-# That matters because the next architectural step is to adopt Academy's ICARUS
-# into Outcast, which would have been a change to the half nothing watches - a
-# before-and-after with no before.
-#
-# It costs one stage and no new fixtures, and that was measured rather than
-# hoped for:
-#
-#   * the two games' ICARUS ids are THE SAME. 77 names appear in both headers -
-#     Outcast's tokenizer.h and interpreter.h against Academy's
-#     IcarusImplementation.h - and all 77 carry the same value, TK_STRING 4
-#     through ID_EOF 50. The compiled .ibi format is common, so every fixture
-#     make_test_ibi.py already writes runs here unchanged.
-#   * the 28 WL_DEBUG formats in TaskManager.cpp are byte for byte identical in
-#     both trees, so every require and forbid in the lane matches on both sides
-#     without a word changed.
-#   * everything else the lane leans on exists in both: misc_model_breakable
-#     with e_DieFunc behind "if ( ent->health )", SET_SKILL in the setTable and
-#     in GetFloat, SET_CENTERTEXTCOLOR, the cvar_ prefix in GetFloat,
-#     g_ICARUSDebug, and the three warnings the lane forbids.
-#
-# What is NOT claimed: that it passes. The point of the lane is to find out, and
-# a red one here is a finding about Outcast, not a broken lane.
 stage_smokejoscript() {
     DF3_SMOKE_SCRIPT=1 \
     DF3_SMOKE_GAME=jo \
@@ -2738,13 +1572,6 @@ stage_smokejoscriptb() {
 }
 
 # The personal shield, and the cheat that made it reachable.
-#
-# Half of what a character looks like exists only in the moments after he is
-# hit, and nothing on this bench had ever hit the player - so the shield, the
-# pain animations and the head-up display reacting to damage were all
-# unreachable. hurtme is a console cheat that damages the player the ordinary
-# way, through G_Damage, so the armour absorbs it exactly as it does from a
-# saber.
 stage_smokeshield() {
     DF3_SMOKE_SHIELD=1 \
     DF3_SMOKE_DISPLAY="${DF3_SMOKE_SHIELD_DISPLAY:-:88}" \
@@ -2752,13 +1579,6 @@ stage_smokeshield() {
 }
 
 # Who the story is going to want back in one piece.
-#
-# g_saberRealisticCombat sets dismember outright and used to skip every check
-# that could have spared anybody - including the one word Jedi Outcast's own
-# bespin_platform says about Tavion through common/nodismember.ibi. The lane
-# reads the rule out of the engine for five characters under three settings,
-# because the fixture's character is a green quad with no limbs to take off and
-# a body that keeps them looks the same as one that never could.
 stage_smokelimbs() {
     DF3_SMOKE_LIMBS=1 \
     DF3_SMOKE_DISPLAY="${DF3_SMOKE_LIMBS_DISPLAY:-:92}" \
@@ -2818,19 +1638,6 @@ stage_smokereference() {
 }
 
 # Which definition of a material wins when two files declare the same name.
-#
-# Everything we will ever put on a retail level rests on this: we ship a
-# material under a name the game already uses, and either ours is the one in
-# force or the level looks exactly as it did and nothing says so.
-#
-# Measured, in four runs of which these two are the guards: a loose file beats
-# one inside a pk3 whatever either is called, and between two loose files the
-# LATER name wins. The other two runs are the controls - DF3_SMOKE_OVERRIDE
-# takes early, late, loose and swapped - and their results are written in the
-# comment beside the fixture.
-# SKY-07: a surface shaded by the direction the eye is looking, and standing
-# still while it does it. The second half is the defect being fixed: the material
-# this replaces is one picture at two scales creeping at two speeds.
 stage_smokebackdrop() {
     DF3_SMOKE_BACKDROP=1 \
     DF3_SMOKE_DISPLAY="${DF3_SMOKE_BACKDROP_DISPLAY:-:71}" \
@@ -2874,21 +1681,6 @@ stage_smokeoverrideloose() {
 }
 
 # THE TWO CONTROLS, PROMOTED TO LANES.
-#
-# They were run by hand when the rule was first measured and then left out of
-# the sweep, which is the same as not having them: a rule with no control is a
-# coincidence somebody wrote down. Both earned their place the day the file
-# list learned to sort itself -
-#
-#   early    caught the sort reaching across search paths, where it turned "a
-#            loose file beats a pk3" into "whichever is named later wins" and
-#            would have stopped a base/shaders override from reaching a retail
-#            install depending on what it was called;
-#
-#   swapped  is what says the loose-versus-loose answer follows the NAME rather
-#            than which of the two files happened to be written first.
-#
-# Two minutes between them.
 stage_smokeoverrideearly() {
     DF3_SMOKE_OVERRIDE=early \
     DF3_SMOKE_DISPLAY="${DF3_SMOKE_OVERRIDEEARLY_DISPLAY:-:78}" \
@@ -2914,14 +1706,6 @@ stage_smokenomanifest() {
 }
 
 # One save file loaded three times, and the zone asked after each - SAV-14.
-#
-# JACoders/OpenJK#556 has said since 2014 that the save/load path leaks and that
-# later loads run out of memory. Nobody there measured it and neither had we.
-# LeakSanitizer is the wrong instrument - the engine frees its zone in one go at
-# exit, which is a different accounting and would bury the errors worth reading -
-# and the right one has been in the engine all along: zone_stats. A leak is a
-# number that goes up once per load and never comes down, and three loads of one
-# file show it where one load cannot.
 stage_smokesaveleak() {
     DF3_SMOKE_SAVELEAK=1 \
     DF3_SMOKE_DISPLAY="${DF3_SMOKE_SAVELEAK_DISPLAY:-:112}" \
@@ -2957,17 +1741,6 @@ stage_smokejoerrdrop() {
 }
 
 # THE THREE SELECTION OVERLAYS, which until UI-89 were drawn by nothing at all.
-#
-# The cgame used to draw them and asked the engine where to put them, out of the
-# retail HUD.MENU layout. That layout is not loaded, the ask returns false, and
-# CG_DrawWeaponSelect has been returning early ever since - so "the weapon
-# picker is on screen" was not a thing any lane could have told you, and this is
-# the lane that can.
-#
-# ITS OWN LANE RATHER THAN A LINE IN THE SHARED IN-MAP STEP. Everything after an
-# in-map step compares frames against each other, and an overlay that appears
-# over a corner of the room would be a change to every one of them. The
-# save-leak lane is here for the same reason and says so.
 stage_smokeselect() {
     DF3_SMOKE_SELECT=1 \
     DF3_SMOKE_DISPLAY="${DF3_SMOKE_SELECT_DISPLAY:-:113}" \
@@ -3025,15 +1798,6 @@ stage_smokermlmenu() {
 }
 
 # RG-14: a model stage whose colour comes from the vertex colour.
-#
-# The VBO model path has no vertex-colour attribute - no model format here
-# carries one - so the shader supplies the missing factor itself, and it
-# supplied zero. Four squares, four gens, four different wrong answers; the
-# fixture and the levels are in df3_smoke.shader and the check is at the bottom
-# of smoke_headless.sh.
-#
-# Its own display, like every other lane: two X servers on one number is how a
-# frame from the wrong lane gets measured.
 stage_smokevertcolor() {
     DF3_SMOKE_VERTCOLOR=1 \
     DF3_SMOKE_DISPLAY="${DF3_SMOKE_VERTCOLOR_DISPLAY:-:110}" \
@@ -3232,14 +1996,6 @@ stage_smokephys() {
 
 # The same squares, shaded, which is a different question from the packings and
 # needs a different run rather than a second screenshot in the same one: the
-# extra frames a software rasteriser needs to settle between two debug views
-# pushed the phys lane past its timeout and made six checks fail on screenshots
-# that were never taken.
-#
-# A PHYSICALLY-BASED WORLD SURFACE USED TO COME OUT BLACK, for months, and the
-# check is written against arithmetic rather than against a shade: 185, 63, 63
-# is ambientColor times the albedo, which is what the sum has to be when NL is
-# zero. The long note is at the check itself in smoke_headless.sh.
 stage_smokephysshaded() {
     DF3_SMOKE_PHYS=1 \
     DF3_SMOKE_PHYS_VIEW=0 \
@@ -3266,25 +2022,9 @@ stage_smokecubemap() {
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
-# The one lane that still switches the validation layer off, and the only reason
-# is arithmetic: this bench has two cores, the sanitizers already multiply the
-# run, and the layer multiplies it again. Every other lane runs under it, so a
-# Vulkan usage error here would be caught by its release twin anyway - what this
-# lane is for is the memory, not the API.
-#
-# AND IT RUNS THE SCRIPT FIXTURE, which is not decoration either.
-#
-# A compiled ICARUS file is a packed byte stream with no padding, so after one
-# string of odd length every int in the rest of it is at an address that is not
-# a multiple of four - and the interpreter read those ints by casting the
-# pointer, which is undefined behaviour that happens to work on x86. It survived
-# twenty-three years there and it survived this bench, because every string the
-# fixture had ever written came to an even number of bytes and every script it
-# produced was aligned end to end.
-#
-# It was found on a retail map instead, by this sanitizer, on a student putting
-# his weapon away. The fixture now writes one statement whose data is three
-# bytes, and this is the lane where that costs nothing and asks the question.
+# The one lane that still switches the validation layer off, and the only
+# reason is arithmetic: this bench has two cores, the sanitizers already
+# multiply the run, and the layer multiplies it again.
 stage_smokesan() {
     DF3_SMOKE_LEAN=0 \
     DF3_SMOKE_DISPLAY="${DF3_SMOKE_DISPLAY:-:98}" \
@@ -3298,63 +2038,6 @@ stage_smokesan() {
 
 # WHY THE STAGES RUN ONE AT A TIME, since the obvious idea was tried and
 # measured and did not work.
-#
-# The table below says where the forty minutes go, and it is not the builds:
-# release 8s, debug 7s, windows 13s, sanitizers 10s, tests 32s, policy 3s -
-# seventy-three seconds between them, because ccache and the shader skip in the
-# Debug tree already did their job. The other forty minutes are twenty-five
-# headless lanes at about ninety-five seconds each, run in sequence.
-#
-# So they were run two at a time. Measured, same commit, same machine:
-#
-#   sequential            2528s
-#   two lanes at a time   2385s     six per cent
-#   and                   FAILED: smokecubemap, smokephysshaded
-#
-# Six per cent, and two lanes failed because of the neighbour rather than
-# because of a defect: smokecubemap went from 112s to 148s and smokephysshaded
-# from 97s to 175s, straight past their timeouts. The reason is arithmetic that
-# should have been done first - THIS MACHINE HAS TWO CORES, and lavapipe is a
-# software rasteriser that already uses both of them. Two lanes do not share an
-# idle machine; they fight over the same one.
-#
-# It stays sequential until the bench runs somewhere with cores to spare, and
-# then this note is the thing to re-measure rather than a decision to reverse.
-# On a machine with eight, twenty-five lanes at four at a time is worth having.
-# A BUILD THAT FAILED LEAVES THE PREVIOUS TREE'S BINARY WHERE IT WAS, AND THE
-# LANES THEN JUDGE THAT.
-#
-# Measured, 31 August: a game-module source failed to compile, "release" went
-# red in three seconds, and the run carried straight on into tests,
-# smokegamecmd and smokejo. All three executed. smokejo reported ok in 215
-# seconds - against the engine and the .so left in /tmp/df3-local/release by
-# the PREVIOUS build, which happened to be a mutation from an hour earlier that
-# truncated an item's classname on purpose.
-#
-#     === where the time went ===
-#         238s  smokegamecmd
-#         215s  smokejo
-#          32s  tests
-#           3s  release
-#     FAILED: release smokegamecmd
-#
-# A green lane on a binary that is not this tree is worse than a red one:
-# nobody reads a green line. It is the same shape as the failure this file
-# already carries a rule against - half a sweep measured against one version of
-# a check and half against another - and it cost half an hour here hunting a
-# defect in a fixture that did not have one, because smokegamecmd went red for
-# the right arithmetic and entirely the wrong reason.
-#
-# So a stage that consumes a build directory does not run when the stage that
-# fills it failed. It is REPORTED as not run rather than skipped quietly - an
-# absent line reads as a pass to whoever greps the log for FAILED.
-#
-# WHICH DIRECTORY A STAGE NEEDS IS READ OUT OF THE STAGE, not out of a table
-# here. A table is a second list to keep in step with the first, and the way it
-# fails is silent: a lane added later against a build directory nobody added a
-# row for is a lane back in the situation this exists to prevent. The bodies
-# are walked transitively, because stage_tests reaches the release build
-# through stage_package and names no directory of its own.
 stage_text() {
     local seen=" " queue=( "$1" ) name text out=""
     while [ "${#queue[@]}" -gt 0 ]; do

@@ -23,15 +23,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 ////////////////////////////////////////////////////////////////////////////////////////
 // RAVEN STANDARD TEMPLATE LIBRARY
 //  (c) 2002 Activision
-//
-//
-// Map
-// ---
-// This map is based on a red black tree, which guarentees balanced data, no mater what
-// order elements are added.  The map uses a memory pool for storage of node data.
-//
-//
-////////////////////////////////////////////////////////////////////////////////////////
 #if !defined(RATL_MAP_VS_INC)
 #define RATL_MAP_VS_INC
 
@@ -280,22 +271,10 @@ private:
 		//-------------
 		else
 		{
-			// THE SLOT GOES BACK. alloc_key took one from the pool before this
-			// walk started, and this branch links it to nothing - so it used to
-			// be marked used, absent from the tree, counted by size(), and
-			// reclaimable by nothing short of clear(). One leaked slot per
-			// duplicate insert, for the life of the container.
-			//
-			// Returning it here is safe by construction: insert_internal does
-			// not return a LINK, it returns the excess red child that the
-			// caller may have to rebalance, and NULL_NODE means there is none.
-			// No edge of the tree is created or destroyed on this path, so
-			// freeing the orphan cannot disturb one.
-			//
-			// mLastAdd is left pointing at the freed slot deliberately:
-			// index_of_alloced_key() asserts on its range and not on its
-			// liveness, and every caller that uses it does so after an insert
-			// that linked. A duplicate insert has nothing to hand back.
+			// THE SLOT GOES BACK. alloc_key took one from the pool before this walk
+			// started, and this branch links it to nothing - so it used to be marked
+			// used, absent from the tree, counted by size(), and reclaimable by
+			// nothing short of clear().
 			mPool.free_index(mLastAdd);
 
 			// the node of interest is at
@@ -708,16 +687,10 @@ protected:
 	int			previous(int at) const
 	{
 		assert(at!=tree_node::NULL_NODE);
-		// kAt IS THE VALUE AND nAt IS THE NODE, and previous() had them the
-		// wrong way round in three places. next(), four lines above this one,
-		// is the same function mirrored and has them right: it asks nAt for a
-		// child and hands kAt to find_internal. This one asked the VALUE for a
-		// child - which for a set of int means asking an int for .left() - and
-		// handed the NODE to a search that takes a value.
-		//
-		// It never failed because it was never instantiated. A member of a
-		// class template is not compiled until somebody names it, and in
-		// twenty years nobody walked one of these trees backwards.
+		// kAt IS THE VALUE AND nAt IS THE NODE, and previous() had them the wrong
+		// way round in three places. next(), four lines above this one, is the same
+		// function mirrored and has them right: it asks nAt for a child and hands
+		// kAt to find_internal.
 		const TTValue&	kAt = mPool[at];
 		const tree_node&		nAt = T::node(mPool[at]);
 		if (nAt.left()!=tree_node::NULL_NODE)
@@ -826,22 +799,6 @@ public:
 	{
 		assert(mLastAdd>=0&&mLastAdd<CAPACITY);
 		// IS_MULTI and ==, and BOTH halves were wrong here.
-		//
-		// This assert stands BEFORE insert_internal, so it is a check on the
-		// key about to be added, not on the result - the same check as the one
-		// in set_base::insert. It was written "!IS_MULTI || find(...)!=NULL",
-		// which reads "if duplicates are allowed, the key must already be
-		// present": the negation of the intent, twice over.
-		//
-		// Neither error had ever been seen, because "!IS_MULTI" is true in
-		// every container this library defines - set_vs and map_vs pass 0 and
-		// there is no multi variant at all - so the || short-circuited and
-		// find_index was never called.
-		//
-		// The first attempt at this fix dropped the guard and kept "!=", on a
-		// misreading of where the line stands. tests/ratl_containers_test.cpp
-		// aborted on the first ordinary insert into an empty set, which is
-		// exactly what a check is for.
 		assert(IS_MULTI || find_index(mPool[mLastAdd])==tree_node::NULL_NODE);
 
 		insert_internal(mPool[mLastAdd],mRoot);

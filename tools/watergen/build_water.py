@@ -1,32 +1,5 @@
 #!/usr/bin/env python3
-"""Bake the water normal maps the liquid shader reads.
-
-THREE BANDS, AND THEY ARE THREE PHYSICAL SCALES OF ONE SEA rather than one
-picture at three zooms. Each is its own draw from the Phillips spectrum with its
-own patch size and its own wind, so the swell in the first has nothing to do with
-the ripple in the third - which is what makes them beat against each other at
-runtime instead of moving in step.
-
-    swell    2048 units across   the shape of the surface
-    ripple    256 units          the detail near the eye
-
-Two numbers per band, and both are constrained from both ends - see check_band in
-oceanfft.py. The patch has to hold at least a dozen of the wind's longest waves
-or the tile visibly repeats; that longest wave has to be at least sixteen texels
-across or the band has no range of wavelengths in it and comes out a sine. Every
-band here lands at thirty-two texels per wave and sixteen waves per tile, which
-is the middle of that window and is why the tiles are 512 and not 256.
-
-The wind directions are deliberately unrelated - 24, 137 and 291 degrees. Two
-bands a simple fraction of a turn apart build a visible lattice, and the eye
-finds a lattice in water immediately. That was true of the four sines this
-replaces and it is still true here.
-
-Checked in rather than built by the build, for the same reason the fonts and the
-icon sheets are: it would put numpy and pillow between somebody and a working
-game for the sake of three files that change when the water does. CI runs this
-with --check.
-"""
+"""Bake the water normal maps the liquid shader reads."""
 
 from __future__ import annotations
 
@@ -46,13 +19,6 @@ sys.path.insert(0, str(HERE))
 import oceanfft                                          # noqa: E402
 
 #        name          texels  patch   wind  direction  steepness  seed
-#
-# The winds are not chosen; they are solved for. Each band wants its longest wave
-# about thirty-two texels across - far enough above the three-texel cut to leave
-# the spectrum somewhere to live, far enough below the tile to fit sixteen of
-# them - and the wind that raises a wave of a given length is fixed by physics:
-# V = sqrt( L g ). So the numbers below are what that arithmetic gives for each
-# patch, rounded.
 BANDS = (
     ("water_swell",     512,   2048.0,  5.60,     24.0,      0.30,     11),
     ("water_ripple",    512,    256.0,  1.98,    291.0,      0.30,     13),

@@ -23,15 +23,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 ////////////////////////////////////////////////////////////////////////////////////////
 // RAVEN SOFTWARE - STAR WARS: JK II
 //  (c) 2002 Activision
-//
-// Boba Fett
-// ---------
-// Ah yes, this file is pretty messy.  I've tried to move everything in here, but in fact
-// a lot of his AI occurs in the seeker and jedi AI files.  Some of these functions
-//
-//
-//
-////////////////////////////////////////////////////////////////////////////////////////
 #include "sim/b_local.h"
 #include "core/ravl/CVec.h"
 
@@ -771,22 +762,6 @@ void Boba_FireDecide( void )
 
 ////////////////////////////////////////////////////////////////////////////////////////
 // Tactics avaliable to Boba Fett:
-// --------------------------------
-//	BTS_RIFLE,			// Uses Jedi / Seeker Movement
-//	BTS_MISSILE,		// Uses Jedi / Seeker Movement
-//	BTS_SNIPER,			// Uses Special Movement Internal To This File
-//	BTS_FLAMETHROW,		// Locked In Place
-//	BTS_AMBUSHWAIT,		// Goto CP & Wait
-//
-//
-// Weapons available to Boba Fett:
-// --------------------------------
-//	WP_NONE   (Flame Thrower)
-//	WP_ROCKET_LAUNCHER
-//	WP_BLASTER
-//	WP_DISRUPTOR
-//
-////////////////////////////////////////////////////////////////////////////////////////
 void	Boba_TacticsSelect()
 {
 	// Don't Change Tactics For A Little While

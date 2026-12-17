@@ -11,23 +11,6 @@ Foundation.
 */
 
 // THE CLIENT GAME'S OWN DICE - DET-04.
-//
-// In single player the game and the client game are one library, and
-// Q_irand, Q_flrand and the C library's rand() were one generator for both. So
-// every random number the client game drew for a spark, a footstep sample, a
-// blink or a nod was one the game did not get, and which number the game got
-// next depended on how much the client game had drawn - which depends on what
-// is on screen, on the graphics settings, and (CG_AddHeadBob) on how loud the
-// mixer said a voice was. A tape recorded with the sound on and played back
-// without it drifted by exactly that: the same ICARUS trace, and 22 chunks of a
-// save apart, in animations picked, timers set and NPCs placed.
-//
-// So every translation unit of the client game is compiled with Q_irand and
-// Q_flrand renamed to these (see the game libraries' CMakeLists), its few
-// direct rand() calls became Q_irand( 0, 32767 ), and the game keeps the
-// generator in q_math.cpp to itself. The arithmetic is the same as q_math's, so
-// what the client game draws is distributed as it was; only the stream is
-// different.
 
 // q_shared.h for the declarations: compiled as client game, they already read
 // CG_irand and CG_flrand, and they are what gives these their linkage.

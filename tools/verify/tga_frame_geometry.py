@@ -1,36 +1,5 @@
 #!/usr/bin/env python3
-"""Is the picture in the frame, and is the space beside it filled?
-
-tga_is_a_picture.py answers "did anything draw". It cannot answer "did it draw
-in the right place", and that turned out to be a whole class of defect this
-project shipped without noticing: a splash stretched across the window instead
-of fitted, black bars that were grey because the state they were needed in was
-not in the condition that draws them, and a model in a menu positioned against
-the window while the menu it belonged to was positioned against the fitted
-frame. Every one of those is arithmetic, none of them needs a GPU or a retail
-asset, and none of them was caught by anything before a person looked at a
-screen.
-
-So this checks the geometry, which is the part that can be checked here.
-
-The interface is drawn into SPACE2D_FRAME: 640x480 fitted into the window,
-centred, never stretched. From the screenshot's own dimensions that fixes three
-things exactly, with no tolerance needed on the arithmetic:
-
-  - where the fitted frame starts and ends,
-  - that everything outside it is black, because the client fills it,
-  - where a rectangle given in virtual units lands in pixels.
-
-The last one is what makes this more than a bar check. The smoke fixture draws
-one picture at a known place in virtual coordinates; if the frame is computed
-one way and the content another - which is exactly what the menu model did -
-the picture is not where the arithmetic says it should be, and that is visible
-here without anyone looking.
-
-    tga_frame_geometry.py <file.tga> [--rect X Y W H] [--min-colours N]
-
---rect is in virtual 640x480 units and defaults to the fixture's picture.
-"""
+"""Is the picture in the frame, and is the space beside it filled?"""
 
 import sys
 
@@ -51,30 +20,11 @@ BLACK = 8
 
 # OR THE DOCUMENT REACHES THE EDGE, which is the other way a margin can be
 # right and did not exist until the interface stopped being a 4:3 picture.
-#
-# A screen laid out in the window's own shape covers the margins itself, with
-# its own background, and demanding black there would be demanding the defect
-# back. So the second rule: the margin may be whatever is immediately INSIDE
-# the frame beside it, because that means the fill is continuous across the
-# boundary rather than stopping at it.
-#
-# What nothing looks like: 0.75 grey, the renderer's clear colour. A margin
-# showing this is a margin nobody wrote into, which is the defect the margin
-# half of this file exists to catch. The slack is for a screenshot path that
-# rounds, not for a range of acceptable greys.
 CLEAR_COLOUR = 191
 CLEAR_SLACK = 3
 
 # How much of the margin has to be that colour before it means the margin is
-# empty. A SHARE and not a single pixel, because the margin is not empty space
-# any more: a screen laid out in the window draws into it, and a mid-grey pixel
-# of anti-aliased text is a legitimate thing to find there. Measured - nine
-# pixels of console text in a margin of two hundred and thirty thousand, which
-# a single-pixel rule called an unfilled margin.
-#
-# A bar that was never drawn is a hundred per cent of one, so anything from a
-# few per cent up separates the two; a fifth is chosen so that a screen covering
-# most of the margin and leaving a strip still fails.
+# empty.
 CLEAR_SHARE = 20
 
 # The fixture's item is one flat tone on purpose, so counting colours inside it

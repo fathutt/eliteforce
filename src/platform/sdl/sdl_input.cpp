@@ -51,18 +51,6 @@ IN_PrintKey
 ===============
 */
 // WHAT SDL_Keysym WAS, and why it is still here under another name.
-//
-// SDL3 took the struct away and put scancode, key and mod on the key event
-// itself, which is the better shape - except that this file REWRITES two of
-// them: with num lock on, the numpad keys are translated to the digit keys, key
-// space and scancode space together, so that a binding made on one works on the
-// other. That rewrite needs somewhere to write.
-//
-// So the three travel together in our own struct, filled from the event at the
-// one place events arrive. Ours rather than SDL's also means the compiler will
-// not let an SDL_Keycode be passed where an SDL_Scancode belongs: they are
-// distinct types in SDL3 and an array indexed by one and filled from the other
-// compiles perfectly and answers about the wrong key.
 typedef struct {
 	SDL_Scancode	scancode;
 	SDL_Keycode		sym;
@@ -598,15 +586,6 @@ static void IN_InitJoystick( void )
 	}
 
 	// A LIST OF IDS, NOT A COUNT AND AN INDEX.
-	//
-	// SDL2 numbered joysticks 0..n-1 and the number meant "the nth device
-	// attached right now", which changes when one is unplugged. SDL3 hands back
-	// an array of ids that are stable for as long as a device is attached, and
-	// the array has to be freed.
-	//
-	// in_joystickNo is still an INDEX into that array rather than an id: it is
-	// a cvar somebody wrote in a config, and an id is not a number a person
-	// picks. The list printed below is in the same order.
 	joysticks = SDL_GetJoysticks(&total);
 	Com_DPrintf("%d possible joysticks\n", total);
 
@@ -665,39 +644,7 @@ static void IN_InitJoystick( void )
 	SDL_SetJoystickEventsEnabled(false);
 }
 
-/*
-===============
-IN_PushKey_f
-
-Puts a key event into SDL'S OWN QUEUE, so a lane can prove that a key reaches
-the engine THROUGH SDL rather than around it.
-
-The bench has always injected input above this layer - inspector_key hands the
-interface a key that never came from anywhere - and that was written down as a
-hole before the SDL3 move and left open through it. What it means is that every
-lane could be green with the translation below completely wrong: the interface
-is clicked and photographed, and nothing between an event and fakeAscii_t is
-executed at all.
-
-SDL_PushEvent is what closes it without a new dependency. The alternative was
-synthesising an X key with XTest, which needs a tool on the build machine, on
-the runner and in the container, and still only proves that X can talk to SDL.
-This goes in at SDL's queue and comes out of SDL_PollEvent inside
-IN_ProcessEvents, so SDL's own types, this file's translation table, the numpad
-rules and Sys_QueEvent all run exactly as they do for a person's keyboard. What
-it does NOT prove is that a physical keypress reaches SDL. That part is SDL's
-job, it did not change in the port, and saying so is cheaper than pretending
-otherwise.
-
-The name is SDL's - "a", "Return", "F1", "Keypad 4" - because the point is to
-name the key the way the layer under test names it, and SDL_GetKeyFromName is
-the same function that reads a person's config.
-
-Down and up together: a key that goes down and never comes up leaves the engine
-holding it, and every check after this one in the same run would be measuring
-that instead.
-===============
-*/
+// IN_PushKey_f
 static void IN_PushKey_f( void )
 {
 	SDL_Keycode		sym;
@@ -747,39 +694,7 @@ static void IN_PushKey_f( void )
 	}
 }
 
-/*
-===============
-IN_PushMouse_f
-
-A MOUSE EVENT THAT GOES IN WHERE A REAL ONE DOES, and it exists because the
-bench had no such thing.
-
-Every lane that clicks a document does it through inspector_click, which calls
-the RmlUi context's ProcessMouseMove and ProcessMouseButtonDown directly. That
-covers everything from the hit test down - which element was under the point,
-which listener fired, which cvar moved - and none of the half above it: not
-CL_MouseOwner, not CL_RmlWantsMouse, not the pointer this engine draws. So a
-defect in the ROUTING of the pointer is invisible here, and one lived in the
-tree for five days: the pointer was handed to a document only on the one screen
-that has a settings list, so the main menu, the save list, the datapad, the
-character screen, the force screen, the missions screen and the moves screen had
-no cursor at all. Reported from a real build, not from this bench.
-
-Same shape as in_pushkey above and for the same reason: SDL_PushEvent puts the
-event in SDL's own queue, so it comes back out of SDL_PollEvent inside
-IN_ProcessEvents and everything after that - the translation, Sys_QueEvent,
-CL_MouseEvent, CL_MouseOwner, CL_RmlMouseMove - runs exactly as it does for a
-person's mouse. What it does not prove is that a physical mouse reaches SDL.
-
-RELATIVE, because that is what the event carries and what the engine reads:
-SDL_EVENT_MOUSE_MOTION is handed on as e.motion.xrel and yrel, and the pointer
-inside the interface accumulates them. To get somewhere absolute, push a delta
-big enough to hit the clamp - the pointer stops at the edge of the document - and
-then push the offset from there. mouseowner prints where it ended up.
-
-    in_pushmouse <dx> <dy> [click]
-===============
-*/
+// IN_PushMouse_f
 void IN_PushMouseDelta( int dx, int dy, qboolean click )
 {
 	SDL_Event	ev;
@@ -870,14 +785,6 @@ void IN_Init( void *windowData )
 		"1 opens a joystick and reads it, 0 does not" );
 
 	// mouse variables
-	//
-	// The value 2 is gone. It asked SDL to fake relative motion by warping the
-	// pointer back to the middle of the window after every read - a workaround
-	// for drivers and window managers that got raw input wrong, and SDL3 has no
-	// such hint at all: it decides for itself, per platform, and relative mode
-	// is a property of the window. A value that cannot do what it names is not
-	// a setting, so the help text stops offering it and the branch that
-	// apologised for it is gone with it. MIG-14.
 	in_mouse = Cvar_Get( "in_mouse", "1", CVAR_ARCHIVE ,
 		"0 no mouse, 1 mouse" );
 	in_nograb = Cvar_Get( "in_nograb", "0", CVAR_ARCHIVE_ND ,
@@ -1286,18 +1193,6 @@ void IN_Frame (void) {
 	loading = (qboolean)( cls.state != CA_DISCONNECTED && cls.state != CA_ACTIVE );
 
 	// THE CONSOLE LETS THE MOUSE GO, unless the console has something to click.
-	//
-	// Dropping the mouse when the console comes down is right for a console that
-	// is a wall of text: the pointer is free for the desktop while you read.
-	// It is wrong for this one. The console is a document now with a drawer of
-	// settings down its right hand edge, every row of which is clicked - and a
-	// panel whose rows do not respond to the pointer looks broken rather than
-	// looking ungrabbed.
-	//
-	// Found the only way it could be: the panel was built, the rows highlighted
-	// on hover in the bench's synthetic clicks, and on a real machine the
-	// pointer did not move at all. Nothing was wrong downstream; the motion
-	// never arrived, because SDL was not being asked for it.
 	if( !cls.glconfig.isFullscreen && ( Key_GetCatcher( ) & KEYCATCH_CONSOLE )
 		&& !CL_ConsoleWantsMouse() )
 	{

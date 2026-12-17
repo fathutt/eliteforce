@@ -1,47 +1,4 @@
 # One run at a time on a shared machine. SOURCED, not run.
-#
-#   . "$HERE/bench_lock.sh"
-#   df3_bench_lock "full lane sweep" || exit 2
-#   # released on exit, including a crash or a Ctrl-C
-#
-# WHY THIS EXISTS AND WHY IT IS NOT xvfb_own.sh. xvfb_own.sh already stops two
-# runs drawing on the same display, and it does it properly - a flock per
-# number, so "in use" is a fact rather than a guess about process trees. This
-# is a different question. Two runs on two different displays do not collide
-# on the screen; they collide on the machine. They share the CPU that decides
-# how long a frame took, the disk that decides how long a load took, and the
-# memory that decides whether a lane got to finish. Two such runs do not fail
-# loudly. They fail AS LANES, with timings and frames that differ from the
-# reference - and the difference is then read as a defect in the code.
-#
-# WHAT HAPPENED ON 13 SEPTEMBER 2026, which is why this file exists. The other
-# project on this machine ran its sweep with the log, the screenshots and the
-# run directories under /tmp. Some hours later /tmp was empty - the WSL image
-# had not restarted, uptime said six hours - and the sweep had to be run again:
-# an hour of machine time and two of waiting. Nobody did anything wrong. Tidying
-# a shared directory is useful work, and a run that keeps its property in /tmp
-# on a shared machine is asking for it. What was missing was the mechanism, and
-# the first half of the mechanism is knowing that somebody else is running.
-# See claude/DF-Shared-Bench-Lock.md.
-#
-# THE FILE IS SHARED WITH THE OTHER PROJECT, so its shape is not ours to change
-# alone: one line, in the agreed order.
-#
-#     df3 pid=12345 host=mainframe started=2026-09-13T22:09:11 note=full sweep
-#
-# HOW IT IS TAKEN. set -o noclobber and a redirect, which is open(O_CREAT|
-# O_EXCL) and therefore atomic. "test -f then touch" is not atomic and loses
-# exactly when two runs start together, which is the only time it matters.
-#
-# HOW IT IS GIVEN BACK. A trap on EXIT, INT and TERM. A lock released only on
-# the happy path is a lock that blocks the machine the first time a lane dies,
-# and lanes die - that is what they are for.
-#
-# WHEN IT IS TAKEN FROM SOMEBODY ELSE. When the pid in it is dead AND the host
-# is this one. A dead pid on another host proves nothing, because pid numbers
-# are not comparable across machines, so that case waits rather than steals. A
-# stolen lock is announced; silently taking somebody's lock would reproduce the
-# very failure this file is here to prevent.
 
 # Where the lock lives. Not /tmp: /tmp is the thing that gets tidied, and that
 # is not a hypothetical here - it is what cost the other project its evening.

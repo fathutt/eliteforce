@@ -1,48 +1,5 @@
 #!/usr/bin/env python3
-"""The biggest jump between two neighbouring pixels inside a shape.
-
-This is the measurement a seam needs and a colour count cannot give. A hard edge
-in shading is not a colour that is present or absent - both sides of it are the
-same material lit differently - it is a STEP between two pixels that ought to be
-a gradient. So the question is not "which colours are here" but "how far apart
-are any two pixels that touch".
-
-Only pixels inside the shape are compared. A model against a background has a
-huge step at its outline and always will; that is the silhouette, not a seam. So
-a pixel counts only when it and its neighbour are both part of the shape, and
-what "part of the shape" means is given as a colour test rather than guessed:
-the fixture lights its model through the light grid, which is red, so the model's
-pixels are the ones where red clearly leads.
-
-    tga_max_step.py <shot.tga> --dominant r --min 40 [--max-step N]
-
-  --dominant   which channel has to lead for a pixel to be part of the shape
-  --min        by how much it has to lead the others
-  --max-step   fail if the biggest step is at least this. Without it the number
-               is printed and nothing is asserted, which is the right mode when
-               establishing what the number is.
-  --erode      how many pixels of rim to drop before measuring, default 2. An
-               antialiased outline is a blend of the model and the background
-               and still passes the colour test; it is not a seam.
-  --min-range  fail if the whole shape spans fewer shades than this. This is the
-               other question: not "is there a hard edge" but "is this lit at
-               all". A surface that ignores its normals is one flat colour, and
-               one flat colour has no steps in it either.
-  --min-range-light
-               the same question asked about LIGHT rather than about levels, and
-               it is the one worth asking. A tone curve is steep at the bottom
-               and flat at the top, so the same difference in lighting is worth
-               many levels in the darks and almost none in the brights - and a
-               span measured in levels therefore reports the curve as much as
-               the shading. Measured on the fixture's own model: the shading did
-               not change by a thousandth when the curve went on by default and
-               the span in levels fell from 39 to 19. In light it stayed at 96.
-               See tone.py.
-
-Targa stores blue, green, red. That is handled here, and it matters: a channel
-mix-up would silently select the background instead of the model and then
-measure the steps in a flat grey rectangle, which are zero, and pass.
-"""
+"""The biggest jump between two neighbouring pixels inside a shape."""
 
 import os
 import struct

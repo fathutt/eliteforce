@@ -619,28 +619,7 @@ void CG_TouchTriggerPrediction( void ) {
 }
 
 
-/*
-=================
-CG_PredictPlayerState
-
-Generates cg.predicted_player_state for the current cg.time
-cg.predicted_player_state is guaranteed to be valid after exiting.
-
-For normal gameplay, it will be the result of predicted usercmd_t on
-top of the most recent playerState_t received from the server.
-
-Each new refdef will usually have exactly one new usercmd over the last,
-but we have to simulate all unacknowledged commands since the last snapshot
-received.  This means that on an internet connection, quite a few
-pmoves may be issued each frame.
-
-OPTIMIZE: don't re-simulate unless the newly arrived snapshot playerState_t
-differs from the predicted one.
-
-We detect prediction errors and allow them to be decayed off over several frames
-to ease the jerk.
-=================
-*/
+// CG_PredictPlayerState
 extern	qboolean	player_locked;
 void CG_PredictPlayerState( void ) {
 	int			cmdNum, current;

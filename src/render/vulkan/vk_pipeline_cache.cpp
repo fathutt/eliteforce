@@ -11,18 +11,6 @@ Foundation.
 */
 
 // Persistent VkPipelineCache.
-//
-// Upstream created the cache with initialDataSize = 0 and destroyed it without
-// ever calling vkGetPipelineCacheData, so every launch and every vid_restart
-// recompiled the lot from scratch. With up to 2304 pipeline definitions, each
-// instantiated across several render passes, that is seconds of stall on a warm
-// machine and considerably worse on Mesa.
-//
-// Cache data is driver-specific and explicitly not portable. A blob from
-// another GPU, another driver build, or another Vulkan implementation must not
-// be handed back: some drivers validate the header and reject it, others do
-// not. So the header is checked here against the current device before the blob
-// is offered, and mismatches drop the file silently and start clean.
 
 #include "tr_local.h"
 #include "vk_frame_guards.h"

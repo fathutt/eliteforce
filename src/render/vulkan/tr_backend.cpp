@@ -251,27 +251,7 @@ static void RB_PrepareForEntity( int entityNum, float originalTime )
 static void RB_DrawItems( int numDrawItems, const DrawItem *drawItems );
 
 
-/*
-=================
-RB_EndOpaqueSurfaces
-
-The break between the surfaces that write depth and the surfaces that only read
-it, and everything that has to happen exactly once there.
-
-CALLED FROM TWO PLACES, and the second is the whole reason it is a function. It
-used to be a block inside the surface loop, fired by a surface whose sort
-crosses SOFT_PARTICLE_INSERT_POINT - so in a view with nothing transparent in it
-the break never happened at all. That was invisible while the only thing on this
-side of it was a copy for soft particles and liquids, because a view with no
-transparent surface has no soft particle and no liquid either. Ambient occlusion
-is not like that: it is wanted on every view, and a room with no glass in it is
-still a room with corners.
-
-So the loop calls it at the transition and the end of the list calls it if the
-transition never came; the flag makes the second call a no-op when the first one
-happened.
-=================
-*/
+// RB_EndOpaqueSurfaces
 static void RB_EndOpaqueSurfaces( void )
 {
 	if ( backEnd.softParticlesReady ) {
@@ -292,13 +272,6 @@ static void RB_EndOpaqueSurfaces( void )
 
 	// The draw items accumulated so far have to reach the command buffer BEFORE
 	// the render pass they belong to is ended.
-	//
-	// This is the part that is easy to get wrong: the surface loop does not
-	// record anything as it goes. It fills a Pass with draw items and
-	// RB_SubmitRenderPass walks them at the very end, so ending a render pass
-	// from inside the loop ends one that nothing has been drawn into yet. The
-	// resolve then read an empty depth buffer, every fade came out at one, and
-	// the result was pixel-for-pixel the picture with the feature turned off.
 	if ( backEndData->currentPass ) {
 		RB_DrawItems( backEndData->currentPass->numDrawItems,
 			backEndData->currentPass->drawItems );
@@ -359,15 +332,6 @@ static void RB_SubmitDrawSurfs( drawSurf_t *drawSurfs, int numDrawSurfs, float o
 			backEnd.refractionFill == RB_IsDistortion( shader ) )
 		{
 			// fast path, same as previous sort
-			//
-			// Asked the same question as the slow path below, entity included.
-			// It used to look at the shader alone, so the second and later
-			// surfaces of an RF_DISTORTION entity with an ordinary material -
-			// the personal shield - took this path in the MAIN sweep, which the
-			// first of them had been turned away from. They drew there with the
-			// refraction pipeline, sampling vk.refraction_extract_image before
-			// this frame had extracted anything: last frame's picture, and
-			// since RG-04 wanted to share that memory, another island's.
 			rb_surfaceTable[*drawSurf->surface](drawSurf->surface);
 			continue;
 		}
@@ -389,15 +353,8 @@ static void RB_SubmitDrawSurfs( drawSurf_t *drawSurfs, int numDrawSurfs, float o
 			//if ( oldShader != NULL )
 				RB_EndSurface();
 
-			// The scene depth is resolved here, on the way from the surfaces
-			// that write depth to the surfaces that only read it. Everything
-			// above SOFT_PARTICLE_INSERT_POINT is opaque, alpha-tested, or a
-			// decal on something that is; everything from it on is transparent
-			// and wants to know what is behind it.
-			//
-			// Once per view, and only in the main pass: the refraction and glow
-			// sweeps walk the same list again, and resolving depth in the
-			// middle of either would end a render pass they own.
+			// The scene depth is resolved here, on the way from the surfaces that
+			// write depth to the surfaces that only read it.
 			if ( vk.sceneDepthActive && !backEnd.softParticlesReady
 				&& vk.renderPassIndex == RENDER_PASS_MAIN
 				&& !backEnd.refractionFill && !backEnd.depthPrepass
@@ -429,15 +386,6 @@ static void RB_SubmitDrawSurfs( drawSurf_t *drawSurfs, int numDrawSurfs, float o
 
 				// The draw items accumulated so far have to reach the command
 				// buffer BEFORE the render pass they belong to is ended.
-				//
-				// This is the part that is easy to get wrong, and I did: the
-				// surface loop does not record anything as it goes. It fills a
-				// Pass with draw items and RB_SubmitRenderPass walks them at the
-				// very end, so ending a render pass from inside the loop ends
-				// one that nothing has been drawn into yet. The resolve then
-				// read an empty depth buffer, every fade came out at one, and
-				// the result was pixel-for-pixel the picture with the feature
-				// turned off.
 				RB_EndOpaqueSurfaces();
 
 				oldEntityNum = -1; // force matrix setup
@@ -473,17 +421,6 @@ static void RB_SubmitDrawSurfs( drawSurf_t *drawSurfs, int numDrawSurfs, float o
 
 		// A refracting surface is one the refraction pass will draw - and there
 		// is no refraction pass when refraction is off.
-		//
-		// Without the guard the two halves of this disagree: the surface is
-		// still classified as refracting, so it is skipped here, and then the
-		// pass that was supposed to draw it never runs. It is not drawn wrongly,
-		// it is not drawn AT ALL, and nothing says so. Everything the client
-		// marks with RF_DISTORTION vanishes at r_refraction 0 - the force push
-		// and pull dome in both games, and now the personal shield.
-		//
-		// With refraction off they are ordinary surfaces and draw with whatever
-		// material they carry, which is what the flag meant before there was a
-		// screen-space pass to send it to.
 		const qboolean isDistortionShader = RB_IsDistortion( shader );
 
 		if ( backEnd.refractionFill != isDistortionShader ) {
@@ -543,24 +480,6 @@ static void vk_update_camera_constants( const trRefdef_t *refdef, const viewParm
 }
 
 // ONE VIEW BUILDS ITS CLUSTER GRID ONCE, NOT TWICE.
-//
-// The light block is written twice per view - before the shadow atlas is filled
-// and again after, because the fill is what decides which slot each light went
-// to - and the grid was built on both. Nothing the grid depends on changes
-// between the two: the same lights, the same view, the same near and far.
-//
-// MEASURED, 16x9x16 clusters, two cores:
-//
-//     32 lights   2.079 ms per build   73728 sphere tests
-//     16 lights   1.157               36864
-//      8 lights   0.621               18432
-//      1 light    0.255                2304
-//
-// The floor is ClusterCorners, which walks the clusters whatever the light
-// count is - so a room with one lamp paid a quarter of a millisecond twice.
-// At the full count that is two milliseconds of the 16.7 a frame has at sixty.
-//
-// PBR-59 / CLF-01: telemetry from the most recent clustered light grid build.
 static struct {
 	int			active;
 	uint32_t	lights;
@@ -853,30 +772,6 @@ void RB_BindDescriptorSets( const DrawItem& drawItem )
 
 	// An item that marked no descriptor sets binds none, and that is worth
 	// saying out loud rather than returning from quietly.
-	//
-	// A DrawItem records the range of sets that were MARKED since the previous
-	// item, not the ones that are current, and vk_update_descriptor only marks
-	// a set when it CHANGES. So an item whose textures happen to match the
-	// previous item's marks nothing and inherits nothing - because the items
-	// are replayed later, and RB_BindDescriptorSets binding nothing means the
-	// pipeline runs against whatever the last vkCmdBindDescriptorSets left, or
-	// against nothing at all when the renderer has just been rebuilt.
-	//
-	// This is what the vid_restart crash was. Both sky items were the only ones
-	// in the renderer that did not ask for their uniform set, so they recorded
-	// an empty range - twenty draws a run, in ordinary runs too. They got away
-	// with it because the cubemap sky pipeline does not exist in the ordinary
-	// case and the draw is skipped; a renderer rebuilt by vid_restart has it,
-	// and then the draw goes out with set zero unbound. The validation layer:
-	// VUID-vkCmdDrawIndexed-None-08600, "uses set #0 but that set is not
-	// bound". Lavapipe answers that with a segmentation fault in a rasteriser
-	// thread, main thread in vk_present_frame.
-	//
-	// Once per run, at ordinary print level and not behind a developer flag,
-	// because a diagnostic nobody turns on is not a diagnostic - this project
-	// has paid for that lesson twice. It fires zero times today: the fog item
-	// is the only other one that does not reset its uniform set and it always
-	// marks its own texture. If it ever fires, the identifier names the caller.
 	const VkPipelineLayout bind_layout = vk_pipeline_layout( drawItem.pipeline );
 	const uint32_t desc_count = ( bind_layout == vk.pipeline_layout_surface_sprite )
 		? 4u
@@ -962,19 +857,6 @@ void RB_BindDescriptorSets( const DrawItem& drawItem )
 #ifdef USE_VK_PBR
 	// And set five, which is pushed rather than bound and which this function
 	// did not push for eleven months.
-	//
-	// A pipeline built with normal mapping statically uses it. Nothing bound it
-	// here, so on lavapipe a rasteriser worker read an unbound descriptor and
-	// took the process with it - main thread in vk_present_frame, which is the
-	// same signature as the vid_restart crash. The validation layer says it in
-	// one line: VUID-vkCmdDrawIndexedIndirect-None-08600, "statically uses
-	// descriptor set (index #5) which is not compatible".
-	//
-	// It survived because nothing on this bench had a normal map. The fixture's
-	// own model has none, so the permutation that reads set five was never
-	// generated here; it took a retail model with normalMap and rmoMap in its
-	// material to produce one. Every other lane was measuring a renderer whose
-	// physically-based path never ran a single draw.
 	if ( drawItem.pbr_used ) {
 		vk_push_pbr_descriptor( bind_layout,
 			drawItem.pbr_source, drawItem.pbr_raw, drawItem.pbr_raw_set );
@@ -1030,16 +912,6 @@ static void RB_DrawItems( int numDrawItems, const DrawItem *drawItems )
 		// THE SCISSOR IS ITS OWN STATE, and it used to be checked inside the
 		// depth-range check - which meant a clipping rectangle set between two
 		// draws at the same depth range never reached vkCmdSetScissor at all.
-		//
-		// Nothing noticed for as long as the only caller was the game's HUD,
-		// which sets its rectangle immediately after entering 2D, and entering
-		// 2D forces the depth range to be re-sent. The first caller that
-		// clipped INSIDE a 2D block was a list on an interface screen that had
-		// to scroll, and it clipped nothing whatever: measured, shrinking the
-		// rectangle by forty units on every side changed not one pixel.
-		//
-		// A cache is keyed on the thing it caches. This one was keyed on its
-		// neighbour.
 		get_scissor_rect(&scissor_rect);
 
 		if (memcmp(&vk.cmd->scissor_rect, &scissor_rect, sizeof(scissor_rect)) != 0) {
@@ -1158,36 +1030,7 @@ static void RB_SubmitRenderPass( Pass& renderPass, Allocator& allocator )
 RB_RenderDrawSurfList
 ==================
 */
-/*
-=================
-RB_DepthPrepass
-
-Draw the opaque half of the list into depth alone, before anything is shaded.
-
-Nothing about the picture changes: the same geometry writes the same depth it
-would have written anyway, just earlier and with colour masked off. What changes
-is that by the time the main sweep runs, the depth buffer already holds the
-nearest opaque surface for most of the screen, so the hardware can throw away
-occluded fragments before their shader runs. On a PBR fragment shader that is
-the difference between shading a pixel once and shading it as many times as
-there are walls behind it.
-
-It is the ordinary surface loop, run twice. That is the expensive way to do it
-and it is the only way that is certainly right: a pre-pass with its own
-position-only vertex shader has to reimplement skinning, deforms and every
-entity transform, and the moment it disagrees by a bit the main pass fails its
-depth test and the surface disappears. Running the real path means the two
-cannot disagree, because they are the same code.
-
-Not free, and worth saying plainly: the front end's work is done once, but every
-surface is tessellated and every stage's texture coordinates and colours are
-computed a second time for a pass that throws the colour away. World geometry
-lives in a VBO and does not pay this; models do. That is the reason this is off
-by default until it has been measured on hardware that has a hardware early-Z to
-gain from - lavapipe, which is what the smoke test runs on, has nothing to gain
-and would only show the cost.
-=================
-*/
+// RB_DepthPrepass
 static void RB_DepthPrepass( drawSurf_t *drawSurfs, int numDrawSurfs, float originalTime )
 {
 	void *allocMark;
@@ -1629,23 +1472,7 @@ const void *RB_RotatePic2 ( const void *data )
 	return (const void *)(cmd + 1);
 }
 
-/*
-=================
-RB_ShadowRank
-
-How much a light is worth a slot in the atlas, when there are more lights in
-view than there are slots.
-
-Radius over distance, which is the angle the light's reach covers from where the
-camera is standing, near enough. It is the right question for this because a
-shadow is a thing on the SCREEN: a lamp with a reach of a thousand units at the
-far end of a hangar occupies less of the picture than a torch two metres away,
-and casts a shadow that fewer pixels can see.
-
-Not brightness. A bright light behind the camera is worth nothing and would
-outrank the one overhead.
-=================
-*/
+// RB_ShadowRank
 static float RB_ShadowRank( const dlight_t *dl )
 {
 	vec3_t	d;
@@ -1655,43 +1482,7 @@ static float RB_ShadowRank( const dlight_t *dl )
 	return dl->radius / ( VectorLength( d ) + 1.0f );
 }
 
-/*
-=================
-RB_ShadowMapTile
-
-One tile of the atlas: the surfaces on this list, drawn from wherever the two
-matrices say, into wherever the tile number says.
-
-WHAT IT DOES NOT DECIDE is where that is. It used to build the matrices itself,
-from an origin, a face and a radius, and that made it a function about a point
-light - which the sun is not, and cannot be made into. So the two matrices come
-in already made: R_SetupShadowMatrices builds them for a lamp's face and
-SunShadowFit builds them for a cascade, and this draws either without knowing
-which it has.
-
-It is the depth pre-pass with the camera moved. Every reason that one gives for
-running the ordinary surface loop rather than a position-only shader applies
-here twice over: a shadow map that disagrees with the main pass about where a
-vertex is does not produce a missing surface, it produces a shadow in the wrong
-place, which looks like a bug in the sampling and is not. So the matrices are
-swapped, backEnd.depthPrepass is set, and the same code runs.
-
-SIX faces per light and not one, which is the whole of SHD-05. A point light has
-no direction; the single face used to point at the camera, and everything
-outside its ninety degrees came back unshadowed - for a lamp near a floor, most
-of the floor. The cost is honest and it is six times the tessellation of this
-light's surfaces: the geometry is walked once per face. Trimming that to the
-faces a surface can actually land in is worth doing and is not done here.
-
-What it draws is dl->shadowHead, which is a different list from the one the
-lighting pass walks and is built by different rules: a caster does not have to
-be in the camera's frustum, and does not have to have a lighting stage. It used
-to draw dl->head, and then a wall between the light and the floor cast nothing
-as soon as the wall itself left the edge of the frame - a shadow that comes and
-goes with the camera reads as a sampling defect and is not one. See
-R_AddLitSurface for where the two lists part.
-=================
-*/
+// RB_ShadowMapTile
 static void RB_ShadowMapTile( dlight_t *dl, uint32_t tile, int face,
 	const float lightView[16], const float lightProjection[16],
 	int litCount, float originalTime )
@@ -1762,11 +1553,6 @@ static void RB_ShadowMapTile( dlight_t *dl, uint32_t tile, int face,
 	// The items carry the matrices they were built with, so the drawing can
 	// happen whenever - but the VIEWPORT is dynamic state read at submit
 	// time, and this is what tells get_viewport_rect which tile.
-	//
-	// SIX TILES PER LIGHT, laid out downwards: light s owns rows s*2 and s*2+1,
-	// so its faces are tiles s*6 through s*6+5 and the row-major arithmetic in
-	// get_viewport_rect needs no second thought. The shader unpicks the same
-	// sum from the other end.
 	vk.shadowMap.currentTile = tile;
 	vk.cmd->depth_range = DEPTH_RANGE_COUNT;
 
@@ -1776,33 +1562,7 @@ static void RB_ShadowMapTile( dlight_t *dl, uint32_t tile, int face,
 	backEndData->currentPass = nullptr;
 }
 
-/*
-=================
-RB_ShadowMapFill
-
-The whole atlas, once a frame, for as many lights as it holds.
-
-ONCE A FRAME AND NOT ONCE A LIGHT, and that is the change PBR-24 turned on. The
-atlas used to be refilled inside the lighting pass, immediately before each
-light was drawn: one light's depth was in it at a time, and whatever was in it
-belonged to whoever was being drawn. That works exactly as long as the lights
-are drawn one pass each - and the path this renderer actually runs sums them all
-in one fragment shader, where there is no "whoever is being drawn" to refill
-for. So the atlas grew rows, the fill moved to the front of the frame, and every
-light carries the slot it was written to.
-
-ALL OF IT INSIDE ONE RENDER PASS. Beginning the shadow pass clears the whole
-image, so a pass per light would clear the previous light's tiles - which is the
-same reason the six faces were already in one pass and is now a reason with four
-times the teeth.
-
-BEFORE THE OPAQUE SURFACES, because that is when the summed-lights path needs
-it: there the light reaches the frame during the ordinary geometry draw, so an
-atlas filled after it is an atlas filled too late. The one-pass-per-light path
-does not mind - it draws its lights later still - so both are served by the
-earlier of the two positions.
-=================
-*/
+// RB_ShadowMapFill
 void RB_ShadowMapFill( void )
 {
 	dlight_t		*chosen[MAX_SHADOW_LIGHTS];
@@ -1950,15 +1710,6 @@ void RB_ShadowMapFill( void )
 	}
 
 	// AND THE SUN, IN THE BLOCK AFTER THE LAST LAMP.
-	//
-	// Inside the same render pass as the lamps, and that is not tidiness: this
-	// pass CLEARS the whole image when it begins, so a second pass for the sun
-	// would clear every tile the loop above just filled. It is the same reason
-	// the six faces of one light were in one pass before there were two lights.
-	//
-	// Four tiles of the sun's six, and the other two stay at the clear value.
-	// A block is the unit because rows come in twos; four cascades is what
-	// MAX_SUN_CASCADES says and why.
 	backEnd.sunCascadeCount = 0;
 
 	if ( sunCount > 0 )
@@ -2122,13 +1873,6 @@ const void	*RB_DrawBuffer( const void *data ) {
 
 	// WAITING FOR THE CARD, INSIDE THE BACK END, and that is why it is timed
 	// separately.
-	//
-	// vk_begin_frame waits on the fence of the submission that is about to be
-	// overwritten and acquires the next swapchain image. Neither is recording;
-	// both are the processor standing still. They sit inside RB_DrawBuffer,
-	// which sits inside RB_ExecuteRenderCommands, so every nanosecond of them
-	// was being reported as record - and record came back at 1.6 ms while the
-	// surface loop inside it was 0.15 and the shadow fill was nought.
 	{
 		DF3_PROFILE_SCOPE( JP_ACQUIRE );
 		vk_begin_frame();
@@ -2142,13 +1886,6 @@ const void	*RB_DrawBuffer( const void *data ) {
 	// Single-player clears to the colour of the fog it is standing in, so that
 	// anything the world does not cover - a gap in the geometry, the far plane -
 	// is the colour the fog would have made it anyway rather than a hole.
-	//
-	// tr.refdef and not backEnd.refdef: this command runs before the one that
-	// hands the scene to the back end, so backEnd.refdef here is still last
-	// frame's. The front end has finished by now, so tr.refdef is the scene
-	// that is about to be drawn. rd-vanilla reads one of each in this test,
-	// which is how a menu frame can be cleared with the last level's fog.
-	//
 	const fog_t *clearFog = nullptr;
 
 	if ( !( tr.refdef.rdflags & RDF_NOWORLDMODEL ) && tr.world ) {

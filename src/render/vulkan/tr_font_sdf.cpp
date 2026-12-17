@@ -11,26 +11,6 @@ Foundation.
 */
 
 // Text, from signed distance fields.
-//
-// What this replaces: a font was a .fontdat of metrics and a .tga of glyphs
-// rasterised once at sixteen to thirty-two pixels, drawn one quad per letter
-// straight out of that raster. At the size it was rasterised for it looked
-// right. At any other size it was a stretched bitmap, which on a 1080p screen
-// with any interface scale above one is exactly what it looks like.
-//
-// A distance field stores, per texel, how far that texel is from the glyph's
-// outline rather than how much ink covers it. The outline is therefore
-// wherever the field crosses one half, and it crosses it just as cleanly
-// magnified eight times as at its own size. One atlas serves every point size,
-// and the shader is four lines. See tools/fontgen for how the atlas is built.
-//
-// What else goes with the old file: two thousand lines of which the majority
-// were not fonts at all but codepages - Korean KSC5601, Taiwanese Big5,
-// Japanese Shift-JIS, Chinese GB, Thai TIS with two external tables - plus
-// per-language substitute .fontdat files for Russian and Polish. All of that
-// existed because a font had 256 glyphs and the world does not fit in 256
-// glyphs. An atlas has as many as it is generated with, the strings are UTF-8,
-// and the problem does not arise.
 
 #include "tr_local.h"
 #include "tr_font.h"
@@ -111,23 +91,7 @@ static const df3FontGlyph_t *SDF_FindGlyph( const sdfFont_t *font, unsigned int 
 	return font->missing;
 }
 
-/*
-===============================================================================
-
-UTF-8
-
-The old reader looked at a byte, decided from the language setting which
-codepage it was in, and pulled one or two bytes accordingly. There is one
-encoding now, and this is it.
-
-A byte that is not valid UTF-8 is taken as Latin-1 rather than rejected. That
-is not tolerance for its own sake: the string packages still shipping in the
-game are codepage bytes, and a stray 0xE9 in an untranslated string should
-come out as an e-acute and not as a replacement character or a resynchronising
-skip that eats the next two letters.
-
-===============================================================================
-*/
+// UTF-8
 
 unsigned int AnyLanguage_ReadCharFromString( char *psText, int *piAdvanceCount, qboolean *pbIsTrailingPunctuation )
 {
@@ -203,20 +167,7 @@ LOADING
 ===============================================================================
 */
 
-/*
-=================
-SDF_UseTextPipeline
-
-The atlas is registered as an ordinary no-mip shader, which is how it gets an
-image loaded, a sampler and a place in the 2D draw path. What it must not have
-is the ordinary fragment shader, which would sample the field as though it were
-a picture of letters and draw a grey smear.
-
-So the stage's pipeline is rebuilt with the text shader type. The 2D pipeline
-the draw path derives lazily from this one copies the def, so it inherits the
-change; setting it to zero here is what makes it re-derive.
-=================
-*/
+// SDF_UseTextPipeline
 static void SDF_UseTextPipeline( qhandle_t hShader )
 {
 	shader_t *shader = R_GetShaderByHandle( hShader );
@@ -304,22 +255,7 @@ static qboolean SDF_Load( sdfFont_t *font, const char *name )
 	return qtrue;
 }
 
-/*
-=================
-SDF_Fallback
-
-Something to draw with when the font that was asked for is not there.
-
-Returning nothing instead is the worse failure, and it is the one the first
-version of this had: RE_RegisterFont returned 0, GetFont returned NULL, and
-every string drawn with that handle drew nothing at all. A menu with no text in
-it looks like a broken menu, not like a missing file, and there is nothing in
-the frame to say which.
-
-franklin_medium is the body face and the one the interface falls back to
-elsewhere, so it is the fallback here too; failing that, whatever loaded first.
-=================
-*/
+// SDF_Fallback
 static int SDF_Fallback( void )
 {
 	for ( int i = 0 ; i < numSdfFonts ; i++ ) {
@@ -330,25 +266,7 @@ static int SDF_Fallback( void )
 	return numSdfFonts > 0 ? 1 : 0;
 }
 
-/*
-=================
-RE_RegisterFont
-
-A font is asked for by the name of what it IS. The four faces the interface
-uses are weights of Libre Franklin and are called so: franklin_medium,
-franklin_bold, franklin_semibold, franklin_regular. See tools/fontgen.
-
-They used to carry Raven's names - ergoec, arialnb, anewhope, ocr_a - with the
-reason written here that "the .menu files ask for fonts by name and those files
-are the game's". THAT REASON EXPIRED AND NOBODY NOTICED: the menus are RmlUi
-now, and the only .menu files left in the tree are two fixtures of our own. A
-name that stands for a file we do not ship, resolving to a face it is not, is a
-layer with nothing on the far side of it.
-
-aurabesh is the exception and is not one of these. It is not a typeface but an
-invented alphabet, so no Latin face can stand in for it - see below.
-=================
-*/
+// RE_RegisterFont
 int RE_RegisterFont( const char *psName )
 {
 	if ( !psName || !psName[0] ) {
@@ -510,22 +428,7 @@ void RE_Font_Metrics( const int iFontHandle, const float fScale, fontMetrics_t *
 	metrics->pointSize = (float)font->pointSize * fScale;
 }
 
-/*
-=================
-RE_Font_GlyphQuads
-
-The same walk RE_Font_DrawString makes, handed back instead of drawn.
-
-One line, no colour codes, no newlines. Every caller that wants a mesh does its
-own line breaking - that is what a layout engine IS - and interpreting a caret
-here would silently eat a character out of a string that came from a document
-rather than from this game's own text.
-
-The count comes back whether or not there was room, so a caller can size its
-buffer by asking with out set to NULL. Glyphs with no ink - the space - take no
-quad and are not counted: they move the pen and that is all.
-=================
-*/
+// RE_Font_GlyphQuads
 int RE_Font_GlyphQuads( const int iFontHandle, const float fScale, const char *psText,
 	fontGlyphQuad_t *out, int maxOut, qhandle_t *atlas )
 {

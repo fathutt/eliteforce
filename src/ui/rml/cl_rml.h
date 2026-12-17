@@ -20,13 +20,6 @@ Foundation.
 // from the platform's.
 
 // The name a font atlas travels under.
-//
-// The font engine has a shader handle and needs to give RmlUi a texture; the
-// render interface has a name and needs to give back a shader handle. Rather
-// than a second way of making a texture handle, the atlas goes out as a name
-// with this prefix and comes back through LoadTexture like everything else, so
-// there is one place where a texture handle is made and one place where the
-// mapping can be wrong.
 #define DF3_RML_FONT_PREFIX "dffont:"
 
 void CL_RmlInit( void );

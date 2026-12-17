@@ -307,19 +307,6 @@ static void create_color_attachment( uint32_t width, uint32_t height, VkSampleCo
 // Where the scene depth ends up once it can be sampled: a single-sample
 // R32_SFLOAT colour image, one value per pixel, written by a full-screen pass
 // that reads the real depth attachment.
-//
-// A straight vkCmdCopyImage would have been shorter, and it was the first
-// design. It does not survive multisampling: the copy would have to keep the
-// source's sample count, because that is what vkCmdCopyImage requires and
-// because depth cannot be resolved by any command in the API - and then every
-// shader that reads it needs sampler2DMS, which is a compile-time type, which
-// means a second variant of all six hundred generated shaders. Doing the
-// resolve in one small dedicated shader instead confines multisampling to that
-// one file, and hands every later consumer - water, depth of field, volumetric
-// fog - a plain sampler2D.
-//
-// One pixel across when soft particles are off: the descriptor still has to
-// point at something, and it does not have to be big.
 static void create_scene_depth_image( uint32_t width, uint32_t height,
     VkImage *image, VkImageView *image_view )
 {
@@ -380,12 +367,6 @@ static void create_depth_attachment( uint32_t width, uint32_t height, VkSampleCo
 
 // The shadow atlas: one depth image holding six square tiles, written from a
 // light's point of view and read as a texture.
-//
-// Not the same call as create_depth_attachment, and the differences are the
-// point. Its format has no stencil in it, so one view serves both as the
-// attachment and as the texture. It is never transient - the whole purpose is
-// that it survives the pass that wrote it. And it is SAMPLED, which the scene's
-// depth buffer is only when soft particles want a copy of it.
 static void create_shadow_attachment( uint32_t width, uint32_t height )
 {
     VkImageCreateInfo       desc;
@@ -479,16 +460,6 @@ void vk_create_attachments( void )
 
         // THE OCCLUSION TERM, at two channels and not always at the size of
         // the frame.
-        //
-        // R16G16 rather than a single channel: the second holds the view-space
-        // distance of the pixel, which the blur needs to tell one surface from
-        // another. Sixteen bits because the first channel is a visibility that
-        // is about to be averaged twenty-five ways and the second is a distance
-        // in world units, and eight bits of either is a banded picture.
-        //
-        // Made when r_ambientOcclusion says so - it is the TARGETS rung - but
-        // its DESCRIPTOR is made always: see the note beside the dynamic glow
-        // descriptors for what happens otherwise.
         if ( vk.aoActive ) {
             // The size is worked out HERE as well as when the setting moves,
             // because this is what runs when the WINDOW changes - and a resize
@@ -675,36 +646,6 @@ void vk_create_attachments( void )
         }
 
     // THE CAPTURE IMAGE, AND IT IS NOT ABOUT SUPERSAMPLING ANY MORE.
-    //
-    // It used to be made only when r_ext_supersample was on, because that is
-    // what it was originally for: a frame rendered at twice the size has to be
-    // resolved somewhere before it can be read back. With supersampling off -
-    // the default, and what every automated run in this project uses - there
-    // was no capture image, so vk_frame's capture pass was skipped and
-    // vk_read_pixels took its bytes straight out of vk.color_image.
-    //
-    // That made every screenshot A DIFFERENT PICTURE FROM THE ONE ON THE
-    // SCREEN, and the gap is the whole of the final blit: the sRGB encode in
-    // gamma.frag and r_gamma with it. The colour buffer holds linear light. The
-    // display expects it encoded. Nothing encoded it on the way to a file.
-    //
-    // Measured on the fixture's white floor, which is rgbGen identity on a
-    // white image and therefore exactly one in linear light: with ACES it came
-    // back at 205 and with Hable at 78, and those are ACES(1) and Hable(1)
-    // times 255 to the byte, with no encode anywhere in them. The screen at the
-    // same moment showed 234 and 150.
-    //
-    // Everything downstream of that was measuring the wrong picture. The tone
-    // curve and exposure were chosen off a table of retail frames taken this
-    // way, every check in this bench that names a level names an unencoded one,
-    // and anybody who pressed the screenshot key got a dark, wrongly-graded
-    // copy of what they were looking at.
-    //
-    // So the image is always made. What it costs is one full-resolution RGBA8
-    // attachment - under four megabytes at 1280 by 720 - and one full-screen
-    // pass on the frames where a screenshot was actually asked for, which is
-    // what backEnd.screenshotMask gates. What it buys is that a screenshot is
-    // the frame.
     usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
     create_color_attachment( gls.captureWidth, gls.captureHeight, VK_SAMPLE_COUNT_1_BIT, vk.capture_format,
         usage, &vk.capture.image, &vk.capture.image_view , VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, qfalse, 0 );

@@ -300,14 +300,7 @@ struct PNGFileReader
 		}
 
 		// THE PRODUCT WAS COMPUTED IN THIRTY-TWO BITS AND OVERFLOWED. width_,
-		// height_ and the 4 are all png_uint_32. 65536 x 16384 are both powers
-		// of two - so they pass the only check on shape above - and both inside
-		// libpng's own limits, and four times their product is EXACTLY 2^32.
-		// Nought bytes are asked for and png_read_image writes four gigabytes
-		// into them.
-		//
-		// The ceiling is the same number the JPEG loader uses, so that the two
-		// readers refuse the same pictures.
+		// height_ and the 4 are all png_uint_32.
 		const unsigned long long pixelCount =
 			(unsigned long long)width_ * (unsigned long long)height_;
 

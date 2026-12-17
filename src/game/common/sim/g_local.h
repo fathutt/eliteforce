@@ -113,25 +113,8 @@ class animFileSet_t
 public:
 	char			filename[MAX_QPATH];
 
-	// HOW MANY OF animations[] THIS SET ACTUALLY DEFINES - one past the
-	// highest index its animation.cfg named. The array is still addressed by
-	// the animation enumerator and no read of it changes; this only says where
-	// the meaningful part ends, so the save can stop there.
-	//
-	// Measured over the shipped data before this was added: Academy has 59
-	// animation sets defining 2194 animations between them, in arrays of 1535
-	// each - 90 565 slots for 2194 facts, 97.6% of it nothing. Outcast is 16
-	// sets and 1129 definitions in arrays of 1202, 94%.
-	//
-	// The BYTES differ between the games and the counts do not: Academy's
-	// animation_t is eight bytes and Outcast's is twenty, so the same
-	// percentage is 724 520 bytes here and 384 640 there. Quoting one game's
-	// struct size for both is how the first version of this note got Academy
-	// wrong by a factor of two and a half.
-	//
-	// And the empty part is not zeroes: a fresh table holds firstFrame 0,
-	// numFrames 0, frameLerp 100, and a byte-wise run coder cannot collapse a
-	// repeating multi-field pattern - the measurement LIM-15 already paid for.
+	// HOW MANY OF animations[] THIS SET ACTUALLY DEFINES - one past the highest
+	// index its animation.cfg named.
 	int				numAnimations;
 
 	animation_t		animations[MAX_ANIMATIONS];
@@ -432,47 +415,14 @@ public:
 		saved_game.write<int32_t>(curAlertID);
 		saved_game.write<>(groups);
 
-		// LIM-15.  knownAnimFileSets is MAX_ANIM_FILES long, but only its
-		// first numKnownAnimFileSets entries are ever filled in: a level
-		// registers one set per distinct animation.cfg it loads, and no
-		// retail level comes close to the ceiling.  Writing the whole array
-		// put the unused tail into every save file.  The count is written
-		// first so the reader knows how many sets follow it.
-		//
-		// AND THE NUMBERS THIS WAS FIRST WRITTEN WITH WERE THE WRONG ONES.
-		// It said the tail cost 582784 bytes per save in Academy and 1941760
-		// in Outcast, which is the size of the array in memory - said without
-		// checking what reaches the file.  Savegame chunks are run-length
-		// coded on the way out and sv_compress_saved_games defaults to 1, so
-		// the file was never going to carry the array at its uncompressed
-		// size.  Measured properly afterwards, same fixture, same lane, the
-		// commit before this one against this one:
-		//
-		//   Academy  162099 bytes -> 33459    79% smaller
-		//   Outcast  679358 bytes -> 63472    91% smaller
-		//
-		// So the tail really did cost about 129 KB and 616 KB of every save,
-		// because it is not zeroes: NPC.cpp fills every entry's animations
-		// with frameLerp 100 and loopFrames -1 before a level starts, and a
-		// byte-wise run coder cannot collapse a repeating four-field pattern.
-		// The direction was right and the magnitude was invented.
+		// LIM-15. knownAnimFileSets is MAX_ANIM_FILES long, but only its first
+		// numKnownAnimFileSets entries are ever filled in: a level registers one
+		// set per distinct animation.cfg it loads, and no retail level comes close
+		// to the ceiling.
 		saved_game.write<int32_t>(numKnownAnimFileSets);
 		saved_game.write<>(knownAnimFileSets, numKnownAnimFileSets);
 
 		// WHAT THE FILE ACTUALLY CARRIES, SAID OUT LOUD.
-		//
-		// The size of the finished save file cannot answer this question. Two
-		// runs of one build gave 33459 and 33461 bytes, and two more gave the
-		// same size with different sha256s: there is a couple of bytes of
-		// wobble in it from somewhere else entirely. A gate that asked "did
-		// raising MAX_ANIM_FILES change the file size" got fourteen bytes of
-		// difference and could not tell that from the noise - when the thing it
-		// was afraid of would have been 1748352 bytes.
-		//
-		// These three numbers do not move: the sets written, the ceiling they
-		// were written under, and what one costs. If the first and the third
-		// are the same at two different ceilings, the ceiling does not reach
-		// the file, and that is the whole of the claim.
 		Com_Printf( "savegame: %d of %d animation set(s), %d bytes each\n",
 			numKnownAnimFileSets, MAX_ANIM_FILES,
 			(int)sizeof( animFileSet_t ) );
@@ -533,13 +483,6 @@ extern	cvar_t	*pmove_msec;
 // Populate pmove_t fixed-step fields identically for both server Pmove and
 // cgame prediction so the two stay in lockstep (DET-09). The lower bound of
 // 1 ms guarantees the loop in Pmove always advances toward finalTime.
-//
-// Only subdivide player movement (clientNum < MAX_CLIENTS, matching
-// cg_predict): NPCs already run on the fixed 20 Hz server tick (sv_fps), and
-// cutting their step to 8 ms triggers the Q3 stopspeed friction trap
-// (pm_stopspeed * pm_friction = 600 > pm_accelerate * walkSpeed for walking
-// NPCs with walkSpeed <= 50 or sliding obliquely against obstacles), collapsing
-// lateral avoidance speed to ~3.7 u/s and stalling smokenav.
 static inline void G_ConfigurePmoveFixed( pmove_t *pm )
 {
 	const qboolean isPlayer = ( pm->ps && pm->ps->clientNum < MAX_CLIENTS ) ? qtrue : qfalse;

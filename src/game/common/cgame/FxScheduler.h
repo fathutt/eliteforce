@@ -71,14 +71,7 @@ using fxString_t = sstring_t;
 
 #define FX_SND_LESS_ATTENUATION	0x20000	// attenuate sounds less
 
-//-----------------------------------------------------------------
-//
 // CMediaHandles
-//
-// Primitive templates might want to use a list of sounds, shaders
-//	or models to get a bit more variation in their effects.
-//
-//-----------------------------------------------------------------
 class CMediaHandles
 {
 private:
@@ -95,15 +88,7 @@ public:
 };
 
 
-//-----------------------------------------------------------------
-//
 // CFxRange
-//
-// Primitive templates typically use this class to define each of
-//	its members.  This is done to make it easier to create effects
-//	with a desired range of characteristics.
-//
-//-----------------------------------------------------------------
 class CFxRange
 {
 private:
@@ -162,19 +147,7 @@ enum EPrimType
 };
 
 
-//-----------------------------------------------------------------
-//
 // CPrimitiveTemplate
-//
-// The primitive template is used to spawn 1 or more fx primitives
-//	with the range of characteristics defined by the template.
-//
-// As such, I just made this one huge shared class knowing that
-//	there won't be many of them in memory at once, 	and we won't
-//	be dynamically creating and deleting them mid-game.  Also,
-//	note that not every primitive type will use all of these fields.
-//
-//-----------------------------------------------------------------
 class CPrimitiveTemplate
 {
 
@@ -500,16 +473,7 @@ class PagedPoolAllocator
 		PoolAllocator<T, N> *pages;
 };
 
-//-----------------------------------------------------------------
-//
 // CFxScheduler
-//
-// The scheduler not only handles requests to play an effect, it
-//	tracks the request throughout its life if necessary, creating
-//	any of the delayed components as needed.
-//
-//-----------------------------------------------------------------
-// needs to be in global space now (loadsave stuff)
 
 // We hold a looped effect here (FX-18: dynamic vector, no MAX_LOOPED_FX=32 cap)
 struct SLoopedEffect
@@ -567,22 +531,6 @@ private:
 		int		mClientID;		// FIXME: redundant??
 
 		// FOLLOW THE BOLT, or just start at it.
-		//
-		// mBoltNum says WHERE the effect begins; this says whether it stays
-		// with the bolt afterwards. They are different questions and the
-		// answer to the second is the effect's, not the engine's: a muzzle
-		// flash belongs on the muzzle for its whole life, and a spark struck
-		// off a hand belongs where the hand was when it was struck.
-		//
-		// NOT SAVED, IN EITHER GAME - and the note that used to stand here
-		// said the opposite. It said Academy's copy of this struct is
-		// serialised and writes the flag as an int8_t. That is SLoopedEffect,
-		// forty lines above, which does have sg_export/sg_import and is the
-		// only thing CFxScheduler::LoadSave_Write puts in a chunk (FXLE).
-		// SScheduledEffect has no archiver in either tree and no save site
-		// names it. So the widths below are free: making them int does not
-		// touch the save format, and the plan to raise it from 6 to 7 for this
-		// merge was built on the wrong struct.
 		bool	mIsRelative;
 		bool	mOneFrame = false;	// played inside a CFxOneFrame (RG-26)
 		int		mFxId = 0;			// the effect it belongs to, for fx_census

@@ -31,25 +31,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 int vkSamples = VK_SAMPLE_COUNT_1_BIT;
 int vkMaxSamples = VK_SAMPLE_COUNT_1_BIT;
 
-/*
-================
-vk_set_multisample
-
-How many samples per pixel, from r_ext_multisample and what the device allows.
-
-Its own function, and not because it is long. It was six lines inside
-vk_initialize, which means the answer was worked out exactly once - and changing
-the setting therefore needed vid_restart: the whole device, every texture, the
-interface and the client game, and a level reload, to change one number that
-goes into a pipeline. RE_BeginFrame calls this and rebuilds the targets instead.
-See the ladder there.
-
-The clamp down to what the device supports is the reason this cannot just be
-read where it is used: r_ext_multisample is what the PLAYER asked for and
-vkSamples is what he is going to get, and on a device that allows less those are
-different numbers.
-================
-*/
+// vk_set_multisample
 void vk_set_multisample( void )
 {
 	vk.msaaActive = r_ext_multisample->integer ? qtrue : qfalse;
@@ -60,16 +42,6 @@ void vk_set_multisample( void )
 		vkSamples = MAX( log2pad( r_ext_multisample->integer, 1 ), VK_SAMPLE_COUNT_2_BIT );
 
 		// AND THE DEVICE ANSWERS WITH A SET, NOT WITH A MAXIMUM.
-		//
-		// vkMaxSamples is a VkSampleCountFlags - a bit per count it supports,
-		// 1|2|4|8 for a device that does those four. It was being compared as
-		// though it were a number, which happens to work while the set is
-		// contiguous and is wrong the moment it is not: a device offering 1, 2
-		// and 8 but not 4 reports 11, and "while ( 4 > 11 )" leaves 4 in place
-		// and creates every attachment at a count the device refused.
-		//
-		// Stepping down through the set answers the real question - the highest
-		// supported count at or below what was asked for.
 		while ( vkSamples > VK_SAMPLE_COUNT_1_BIT && !( vkSamples & vkMaxSamples ) ) {
 			vkSamples >>= 1;
 		}
@@ -79,18 +51,6 @@ void vk_set_multisample( void )
 	}
 
 	// SAID AS THE SET IT IS, and it used to be printed as a number.
-	//
-	// "MSAA max: 15x" is what the old line said on hardware that supports one,
-	// two, four and eight samples, and it was read exactly the way it is
-	// written - as an offer of fifteen. There is no such count; fifteen rounds
-	// up to sixteen, sixteen is not in the set, and the player gets eight after
-	// asking for something that never existed.
-	//
-	// EVERY NUMBER HERE CARRIES ITS x, including the ones in the list. That
-	// suffix is how a player reads "how strong is this setting", so a number
-	// printed beside it without one invites being read as the same kind of
-	// thing - which is exactly how fifteen was read. Now the only numbers on
-	// the line are sample counts, and each of them says so.
 	{
 		char list[80];
 		int  n;
@@ -109,18 +69,6 @@ void vk_set_multisample( void )
 
 	// ALPHA TO COVERAGE, which is a multisample setting and lives here for that
 	// reason rather than for tidiness.
-	//
-	// It turns an alpha TEST - in or out, one bit per pixel - into coverage
-	// across the samples of a pixel, so the cut edge of a grate or a leaf gets
-	// the same treatment the silhouette of a wall already gets. With one sample
-	// per pixel there is nothing to spread it over and it does nothing at all.
-	//
-	// It was latched, and what read it was vk_pipelines, once per pipeline,
-	// asking the cvar and the sample count itself. Both of those are questions
-	// about the renderer's state rather than about that pipeline, and asked
-	// there they could not be answered out loud: on this bench the only way to
-	// learn what a setting decided is to read the log. Answered once, here, and
-	// said.
 	vk.alphaToCoverageActive = ( r_ext_alpha_to_coverage->integer
 		&& vkSamples != VK_SAMPLE_COUNT_1_BIT ) ? qtrue : qfalse;
 
@@ -136,27 +84,6 @@ void vk_set_multisample( void )
 // The same shape as vk_set_multisample above and for the same reason: the value
 // was read once, inside vk_initialize, and so the only way to change it was to
 // destroy the renderer.
-//
-// maxActiveTextures is a device property and not a setting, which is why it is
-// re-read here rather than remembered - a device that cannot do four texture
-// units cannot do dynamic glow, and the answer to the cvar is no whatever the
-// player asked for. Saying which of the two decided it is the difference
-// between "the setting did not work" and "this device cannot".
-// The three flags that decide which of the scene's own attachments exist.
-//
-// All three used to be settled once, inside vk_initialize, and two of the cvars
-// behind them were latched for exactly that reason. The third was not, and that
-// was worse: r_liquids could be turned on in a session that started without it,
-// and what the player got was water with no body - the copy the liquid shader
-// refracts and measures its thickness against had never been made.
-//
-// They are one function because they are one question asked three ways, and
-// because the answer to the third depends on the first: either soft particles
-// or liquids wanting the copy is enough to make it.
-//
-// TARGETS rung. Each of them decides whether an attachment exists, so the
-// caller follows this with vk_restart_swapchain - the attachments, the render
-// passes that name them, and the pipelines built against those passes.
 void vk_set_scene_features( void )
 {
 	vk.refractionActive = r_refraction->integer ? qtrue : qfalse;
@@ -176,13 +103,6 @@ void vk_set_scene_features( void )
 }
 
 // The bloom chain, same shape and same rung as the two beside it.
-//
-// vk.bloomActive decides whether a family of attachments exists - the extract
-// target and the blur chain - and therefore whether the render passes that name
-// them and the pipelines built against those passes exist. Turning it on with
-// nothing rebuilt is a set of render passes referring to attachments that were
-// never created, which is why this is followed by vk_restart_swapchain and not
-// by nothing.
 void vk_set_bloom( void )
 {
 	vk.bloomActive = r_bloom->integer ? qtrue : qfalse;
@@ -190,27 +110,7 @@ void vk_set_bloom( void )
 	CL_RefPrintf( PRINT_ALL, "bloom: %s\n", vk.bloomActive ? "on" : "off" );
 }
 
-/*
-================
-vk_ao_size
-
-How big the occlusion target is, which is not always the size of the frame.
-
-TWICE, AND NOT BECAUSE THE ANSWER MOVES. It is called from vk_set_ao, so that
-the line that says the feature is on says what size it is on at, and from
-vk_create_attachments, because that is what runs when the WINDOW changes size -
-and a window resize does not touch the setting, so the setting alone cannot know
-the answer. Two callers of one function rather than one expression written twice
-is the whole of why it exists.
-
-Half of an odd width rounds DOWN and that is the safe direction: the shader
-turns one of its own pixels into a depth-buffer pixel by multiplying, so a
-target one pixel too WIDE would march off the end of the depth it reads.
-
-A floor of one, because zero is a framebuffer the driver refuses and a window
-can be one pixel across while it is being dragged.
-================
-*/
+// vk_ao_size
 void vk_ao_size( void )
 {
 	vk.aoScale = ( vk.aoActive && r_aoHalf->integer ) ? 2.0f : 1.0f;
@@ -218,21 +118,7 @@ void vk_ao_size( void )
 	vk.aoHeight = MAX( 1, (int)( glConfig.vidHeight / (int)vk.aoScale ) );
 }
 
-/*
-================
-vk_set_ao
-
-Whether the occlusion target and the pass that fills it exist.
-
-TARGETS rung: what r_ambientOcclusion decides is an attachment, a render pass
-and the pipeline built against it, so the caller follows this with
-vk_restart_swapchain. The DESCRIPTOR is not conditional - see the note beside
-where it is allocated, and the two crashes that rule was written from.
-
-It says so out loud because on this bench that is the only thing there is to ask
-before a picture exists.
-================
-*/
+// vk_set_ao
 void vk_set_ao( void )
 {
 	vk.aoActive = r_ambientOcclusion->integer ? qtrue : qfalse;
@@ -251,35 +137,7 @@ void vk_set_ao( void )
 			vk.aoWidth, vk.aoHeight ) : "off" );
 }
 
-/*
-================
-vk_set_anisotropy
-
-How much anisotropy the samplers are going to be built with, and it is the
-SAMPLERS rung - the only rung on this ladder that is not a rebuild of anything
-the swapchain owns.
-
-Three numbers and the line used to print two of them under each other's names.
-r_ext_max_anisotropy is what the PLAYER asked for, vk.maxAnisotropy is what the
-DEVICE allows, and the sampler gets the smaller of the two.
-r_ext_texture_filter_anisotropic is the SWITCH, not an amount, and it was being
-printed as "using %dx" - so an RTX 3070 that allows 16 and was actually filtering
-at 2 reported "max: 2x, using 16x", which is wrong twice and in opposite
-directions.
-
-Worked out here rather than inside vk_find_sampler, which is where it used to
-live, and that move is what makes the setting changeable at all. Every call to
-vk_find_sampler asked the two cvars and the device for itself, so the answer
-existed a few dozen times over and nowhere that anything could print it or
-compare it against the samplers that had already been built.
-
-BOTH CVARS WERE LATCHED and the latch bought nothing: what they decide is a
-field in VkSamplerCreateInfo, and the samplers are a cache of at most
-thirty-two. Changing them costs vk_destroy_samplers and one descriptor write per
-mipmapped image - which is exactly what r_textureMode already does, unlatched,
-every time a player changes the filter mode from the console.
-================
-*/
+// vk_set_anisotropy
 void vk_set_anisotropy( void )
 {
 	// A device that cannot do it at all settles this whatever the cvars say,
@@ -313,33 +171,7 @@ void vk_set_anisotropy( void )
 	}
 }
 
-/*
-================
-vk_set_shadowmap
-
-The shadow map's size, which is one image and the pass that fills it - the
-TARGETS rung, same as the four above.
-
-It was six lines inside vk_initialize and the cvar was latched, so moving the
-shadow resolution cost a vid_restart: the device destroyed and rebuilt, every
-texture re-uploaded, the interface and the client game torn down and the level
-reloaded, to change how many pixels one depth image has.
-
-AND THE NUMBER IS CLAMPED HERE, which it never was anywhere. The cvar went
-straight into the image size, so r_shadowMapSize 0 asked the driver for an image
-of no pixels and r_shadowMapSize 99999 asked for one three times wider than the
-device admits to. Neither was reachable before - the value could only be set
-before the renderer existed and the archive only ever held 1024 - and making it
-live is what makes them reachable, so the clamp is part of the move rather than
-an improvement bolted onto it.
-
-The ceiling is glConfig.maxTextureSize divided by the wider side of the tile
-grid, because the ATLAS is what gets created: six tiles, three across and two
-down, so a device allowing 16384 allows a tile of 5461 and not of 16384. The
-floor is 64, which is small enough to be a real choice and big enough that the
-depth comparison still has something to compare.
-================
-*/
+// vk_set_shadowmap
 void vk_set_shadowmap( void )
 {
 	// A device with no sampleable depth format has no shadow map, whatever the
@@ -353,15 +185,6 @@ void vk_set_shadowmap( void )
 	vk.shadowMapActive = (qboolean)( vk.shadow_format != VK_FORMAT_UNDEFINED );
 
 	// HOW MANY LIGHTS THE ATLAS HOLDS, and the grid that follows from it.
-	//
-	// One light is six tiles, three across and two down. Two lights are the
-	// same three across and four down: light s owns rows s*2 and s*2+1, so the
-	// face-to-tile arithmetic is unchanged and only the image is taller.
-	//
-	// It is a CEILING and a cost. At a tile of 1024 and a 32-bit depth format
-	// one light is 24 MB and four are 96, which is why MAX_SHADOW_LIGHTS is
-	// four and the default is two - and why the device ceiling below divides by
-	// the taller side rather than by three.
 	vk.shadowMap.lights = (uint32_t)r_shadowMapLights->integer;
 
 	if ( vk.shadowMap.lights < 1 )
@@ -409,22 +232,6 @@ void vk_set_shadowmap( void )
 
 	// THE RANGE IS PRINTED WHETHER OR NOT IT BIT, and the ask is printed when it
 	// did, for the reason the sample-count line was rewritten the same week: a
-	// setting that quietly gives you something other than what you typed is a
-	// setting that looks broken.
-	//
-	// The range is on the line even when nothing was clamped because it is the
-	// only way this can be checked at all. r_shadowMapSize is registered with
-	// Cvar_CheckRange 256..4096, so the console cannot reach either end of the
-	// clamp on a device whose ceiling is above 4096 - which this bench's is.
-	// The clamp is not there for the console; it is there for a device with
-	// maxImageDimension2D below 12288, where a player asking for the 4096 the
-	// menu offers would otherwise be asking for an atlas the device refuses.
-	// Such a device is not on this bench, so what a lane can assert is that the
-	// ceiling was worked out, not that it fired.
-	//
-	// The first half of the line is unchanged and deliberately so: every lane
-	// requires it, because an attachment and a render pass that nothing draws
-	// into are invisible in every frame this bench takes.
 	CL_RefPrintf( PRINT_ALL, "Vulkan: shadow map %ix%i (%i tiles of %i for %i "
 		"light(s) and %i sun block(s)), %s, this device allows tiles from 64 to %i%s\n",
 		vk.shadowMap.width, vk.shadowMap.height,
@@ -499,24 +306,7 @@ void vk_set_render_size( void )
 		gls.captureWidth, gls.captureHeight );
 }
 
-/*
-================
-vk_set_blit
-
-Where the render target lands inside the window, and how the interface is scaled
-onto it. Everything here is worked out FROM the two sizes above, so it follows
-them everywhere they change - which used to be nowhere.
-
-Its own function because there were three copies: vk_initialize, the window
-resize path in RE_BeginFrame, and now the render-size rung. The first two had
-already drifted apart once - the resize path had to grow this block by hand when
-windowed resizing was written, and it is the same eight lines.
-
-vk_set_render_scale ADDS to vk.blitX0 rather than assigning it, so the reset in
-front of it is not tidiness: run twice without it, the picture walks off the
-side of the window.
-================
-*/
+// vk_set_blit
 void vk_set_blit( void )
 {
 	vk.xscale2D = glConfig.vidWidth * ( 1.0 / 640.0 );
@@ -782,14 +572,7 @@ static void vk_render_splash( void )
 
 	// The splash is a blit straight to the swapchain, so none of the 2D
 	// machinery applies to it - not the fitted frame the interface is drawn in,
-	// not the black bars the client fills beside it. It went to the whole
-	// window, which on anything but 4:3 stretched it. The videos that follow
-	// are drawn properly and fit, so the first thing the game shows was the one
-	// thing out of shape.
-	//
-	// Fitted here instead, against the image's own proportions rather than a
-	// fixed 4:3 - menu/splash_16_9 exists and is chosen above, and it should be
-	// allowed to fill a 16:9 window.
+	// not the black bars the client fills beside it.
 	const int availX0 = vk.blitX0;
 	const int availY0 = vk.blitY0;
 	const int availW = gls.windowWidth - 2 * vk.blitX0;
@@ -884,16 +667,6 @@ static void vk_render_splash( void )
 
 // SAID ONCE, WHEN IT CHANGES, and the reason it is said at all is that nothing
 // can see it.
-//
-// There is no frame on the bench where the clear colour is visible: the front
-// screen is opaque from the frame it appears on and every other state has cgame
-// drawing over the whole window. The gap a player sees is between two of those
-// states and the bench never stands in it. So the DECISION is printed instead,
-// with the reason for it, and a run that goes from the front end into a map -
-// which every run does - says two different things.
-//
-// Once per change rather than once a frame, because the value is recomputed
-// every frame now and a line a frame is a log nobody reads.
 static void vk_say_clearcolor( const char *why )
 {
 	static vec4_t said = { -1.0f, -1.0f, -1.0f, -1.0f };
@@ -912,21 +685,6 @@ void vk_set_clearcolor( void ) {
 	vec4_t clr = { 0.75, 0.75, 0.75, 1.0 };
 
 	// NOT THAT GREY WHEN THERE IS NO WORLD, and the grey is not decoration.
-	//
-	// 0.75 in every channel is upstream's "you are looking at something that
-	// was never drawn" marker, and inside a map that is what it is for: it
-	// shows through where the sky is not drawn and it is meant to be noticed.
-	//
-	// Outside a map there is nothing behind the interface at all, so what the
-	// marker marks is every pixel. Reported as "a white or grey sheet over the
-	// whole window for a second before a transition between a video, a cutscene
-	// and the game", and measured on the frame after a disconnect: 144 in every
-	// channel across the whole fitted frame, fading over the next dozen frames
-	// as the front screen faded in over it. The black quarter of that picture
-	// was the letterbox, which is drawn - the part nobody draws is the grey.
-	//
-	// So the marker keeps its job where it has one, and everywhere else the
-	// answer to "what is behind nothing" is black.
 	if ( tr.world == nullptr && r_fastsky->integer == 0 ) {
 		Com_Memcpy( tr.clearColor, colorBlack, sizeof( vec4_t ) );
 		vk_say_clearcolor( "there is no map" );
@@ -1012,26 +770,6 @@ void vk_create_window( void ) {
 	}
 
 	// Everything Vulkan, again, whenever there is not a live one.
-	//
-	// This used to read "if ( !vk.active && vk.instance )", with a note saying
-	// it might happen after REF_KEEP_WINDOW - and after REF_KEEP_WINDOW is the
-	// one time it cannot happen, because that is exactly when vk.instance is
-	// zero. vid_restart calls RE_Shutdown with restarting set, which runs
-	// vk_shutdown - and vk_shutdown ends by wiping the whole vk struct,
-	// instance included - and then does NOT destroy the window, so
-	// glConfig.vidWidth is left alone and the branch above is skipped too.
-	//
-	// So on every vid_restart nothing initialised Vulkan at all, and the test
-	// below found no active device and raised an error whose text says the
-	// initialisation went wrong recursively. It did not go wrong; it did not
-	// happen. The engine then tore itself down over a renderer that was already
-	// gone, and that is the crash to the desktop.
-	//
-	// vk_initialize is self-contained given a window. It used to make the
-	// instance, the device and the surface every time it ran; now it makes them
-	// only when there is no device, because a restart keeps the one it had. The
-	// test here is unchanged either way: vk.active lives in the half of the
-	// struct a restart wipes, so it is false whichever kind of shutdown ran.
 	if ( !vk.active ) {
 		vk_initialize();
 		gls.initTime = Sys_Milliseconds2();
@@ -1048,28 +786,7 @@ void vk_create_window( void ) {
 	tr.inited = qtrue;
 }
 
-/*
-TWO BLOCK FORMATS, NOT ONE, AND THE SECOND ONE IS THE WHOLE POINT.
-
-This asked the device about BC3_UNORM_BLOCK and nothing else, and the format
-plan then used it for every compressed image. Uncompressed colour art goes up as
-VK_FORMAT_R8G8B8A8_SRGB, so that the texture unit decodes on every fetch - which
-is the fix written up in claude/Light-And-Colour.md, and the note beside it in
-R_ImagePlanUpload says what the alternative looks like: "sRGB-encoded bytes
-handed to the shader as though they were linear light... which is flat before a
-lightmap is even involved".
-
-Compressing an image jumped straight past that branch. So turning
-r_ext_compressed_textures on did not merely cost the blocks: it silently
-un-did the colour work on every texture it touched, which is a defect and not a
-trade. Nobody had seen it because the cvar is off and the only thing ever
-measured through it was the load clock.
-
-Vulkan has the pair. BC3_SRGB_BLOCK holds exactly the same blocks and decodes in
-the same hardware; the difference is one enumerant. Both are asked for here,
-because a device may support one and not the other, and a compressed image now
-picks between them on the same grounds an uncompressed one does.
-*/
+// TWO BLOCK FORMATS, NOT ONE, AND THE SECOND ONE IS THE WHOLE POINT.
 static qboolean vk_format_can_sample( VkFormat fmt )
 {
 	VkFormatProperties formatProps;
@@ -1165,20 +882,6 @@ void vk_initialize( void )
 	vk_install_crash_handler();
 
 	// THE DEVICE IS MADE ONCE AND KEPT, and everything below is made on it.
-	//
-	// vk_init_library creates the loader, the instance, the device and the
-	// surface, and it starts by wiping the whole vk struct. A restart that has
-	// kept its device must not go through it: it would make a second device and
-	// forget the first, and the wipe would take the handles to both.
-	//
-	// So a live device is the test, and it is the same test vk_shutdown uses
-	// from the other side - it stops before the device when it is asked for a
-	// restart. The two halves of this file are the two halves of that pair.
-	// AND IT IS THROWN AWAY WHEN THE SETTINGS IT IS MADE OF HAVE MOVED.
-	//
-	// Four of them - see deviceSettings in vk_local.h. Asked here rather than in
-	// vk_shutdown because a latched cvar still reads as its old value until
-	// R_Register re-registers it, and that happens between the two.
 	if ( vk.device != VK_NULL_HANDLE && vk_device_settings_changed() ) {
 		vk_shutdown_step( "a setting the device is made of has changed" );
 		vk_destroy_device( qfalse );
@@ -1191,18 +894,6 @@ void vk_initialize( void )
 		CL_RefPrintf( PRINT_ALL, "Vulkan: rebuilding on the device already there\n" );
 
 		// AND THE FORMATS AGAIN, because they are not facts about the machine.
-		//
-		// The surface format and the five derived from it - colour, depth,
-		// shadow, bloom, capture - are chosen inside the device selection, which
-		// is part of the half that a restart skips, and they live in the half a
-		// restart wipes. So the first restart came up with every one of them
-		// zero, built its attachments out of VK_FORMAT_UNDEFINED and died a few
-		// hundred lines later in the game module, with nothing in the log to say
-		// why. Caught by the lane, which is what it is for.
-		//
-		// They belong below the line: r_hdr and r_presentBits are what they are
-		// made of and both are settings. This is the same pair
-		// vk_restart_swapchain calls for the same reason.
 		vk_select_surface_format( vk.physical_device, vk.surface );
 		vk_setup_surface_formats( vk.physical_device );
 	}
@@ -1237,13 +928,6 @@ void vk_initialize( void )
 	vk.cmd = &vk.tess[vk.cmd_index];
 
 	// THE CARD'S CLOCK, asked for once.
-	//
-	// Two numbers and a query pool, and every one of the three can be absent:
-	// timestampPeriod is nought on a device with no timestamps at all, and
-	// timestampValidBits is nought on a QUEUE that has them disabled even when
-	// the device supports them - which is why it is read from the queue family
-	// and not from the device limits. Either way vk.timestampPool stays null
-	// and the gpu row of the profile stays empty rather than wrong.
 	vk.timestampPeriod = props.limits.timestampPeriod;
 	vk.timestampValidBits = 0;
 	vk.timestampPool = VK_NULL_HANDLE;
@@ -1345,17 +1029,7 @@ void vk_initialize( void )
 	}
 
 	// What the device will actually make, bounded by what this renderer's own
-	// image processing can address. It used to be bounded a third time, by the
-	// size of one IMAGE_CHUNK_SIZE block, so that an image fitted inside a single
-	// chunk of the renderer's image memory allocator - and that allocator has
-	// been gone for some time. Images are VMA allocations now; the chunk size was
-	// read nowhere else, and all it did was hold every texture in the game to
-	// 2048 texels on hardware that reports 16384.
-	//
-	// It is worth knowing what that cost, because it was not only texture packs:
-	// R_DissolveCaptureScreen grabs the framebuffer, so on a 5120-wide screen the
-	// wipe between the intro crawl and the level was being captured at a quarter
-	// of the width it was drawn at.
+	// image processing can address.
 	glConfig.maxTextureSize = MIN( props.limits.maxImageDimension2D, MAX_TEXTURE_SIZE );
 
 	// maxActiveTextures must not exceed MAX_TEXTURE_UNITS
@@ -1407,16 +1081,6 @@ void vk_initialize( void )
 	vk_set_scene_features();
 
 	// The tone map's target, made whether or not a curve is switched on.
-	//
-	// It costs one full-screen image - seven megabytes at 1280x720 - and it buys
-	// a curve that can be changed from the console at any moment instead of one
-	// that needs a restart. That matters more than the memory here: a lane
-	// cannot compare two curves and no curve in one run if the target's
-	// existence depends on how the run was launched, and the first version of
-	// this lane failed twice for exactly that reason.
-	//
-	// The same reasoning is written beside the shadow map's attachment and
-	// beside the dynamic glow descriptors, which is three times now.
 	vk.tonemapActive = qtrue;
 
 	// The shadow map exists unless the device cannot sample a depth image at
@@ -1436,37 +1100,10 @@ void vk_initialize( void )
 	}
 	
 	// ALWAYS, AND THERE IS NO SETTING FOR EITHER ANY MORE.
-	//
-	// r_normalMapping and r_specularMapping were archived, latched settings with
-	// a row each on the settings screen. A modern game does not ask this: normal
-	// and specular maps are what a material IS, not a feature to be afforded,
-	// and the two rows offered a player a way to make the game look worse for a
-	// saving nobody measured.
-	//
-	// Deleting them also removes the only reason the MATERIALS rung was urgent.
-	// What they decided was the fast lighting path (gone since BND-02), which
-	// tr_shader.cpp read while a shader was being PARSED - so a rung for them would have meant re-parsing
-	// every material without reloading the map, and that runs into shader_t and
-	// its stages living in the hunk. See Vid-Restart-Ladder.md.
 	vk.normalMappingActive = qtrue;
 	vk.specularMappingActive = qtrue;
 
 	// There is one lighting path, and a device that cannot carry it is refused.
-	//
-	// This used to fall back to "fastlight", a second, non-PBR lighting path
-	// with its own half of every generated shader. The owner decided on 24.09
-	// that it is not needed (BND-02): the game is built for one look, and a
-	// fallback that draws a different game is not a fallback. So a device
-	// without push descriptors, or with fewer bound descriptor sets than the
-	// layout uses, gets a refusal that names what is missing, and bindless
-	// (BND-04) is what would lift the set limit.
-	//
-	// VK_DESC_COUNT, not a number typed next to it. The layout uses sets 0
-	// through 9 and VK_DESC_COUNT says 10; this asked for 11, which is the count
-	// with the irradiance slot that is commented out. So a device reporting
-	// exactly 10 - enough for every set this renderer actually binds - had the
-	// whole PBR path switched off for a set nothing creates. The constant is the
-	// only thing that can be right by construction.
 	if ( !vk.pushDescriptorAvailable ) {
 		Com_Error( ERR_FATAL, "DF3 cannot run on this device: it has no %s, which is what "
 			"lets the five material textures share one descriptor set",
@@ -1514,15 +1151,6 @@ void vk_initialize( void )
 
 	// Which fog fragment shaders get built: the exponential ones unless the user
 	// asked for the legacy path outright.
-	//
-	// This read r_drawfog == 2, and that made a runtime setting decide a build
-	// one. r_drawfog 0 at startup - which is what a bench run and any config
-	// with fog off does - left the renderer holding only the linear shaders, so
-	// turning fog ON later gave the legacy path, permanently, for reasons the
-	// person who typed r_drawfog 1 could not see. Same family as the cvars whose
-	// startup value silently decided something else, and the same fix: the
-	// capability is built unless it was refused, and the runtime value chooses
-	// the behaviour.
 	vk.hw_fog = ( r_drawfog->integer == 1 ) ? 0 : 1;
 
 	// Screenmap
@@ -1619,18 +1247,6 @@ void vk_initialize( void )
 }
 
 // A line per teardown step, so the log names the one that did not come back.
-//
-// This exists because of a report that could not be read. The hardware crashes
-// inside the driver during shutdown - on quitting from the menu and on
-// vid_restart, at the same instruction both times - and the stack frame resolves
-// to a LINE rather than to a call. A frame holds the address to return TO, so
-// the line it symbolises is the one after the call that never returned, and
-// there are two candidates a line apart: vkDestroyDevice and
-// vkDestroySurfaceKHR. Which of the two it is changes what the defect can be.
-//
-// One print per shutdown, and logfile is on and flushed per line, so the last
-// line in the log is the step that died. Cheaper than a guess and it cannot be
-// misread.
 static void vk_shutdown_step( const char *what )
 {
 	CL_RefPrintf( PRINT_ALL, "vk_shutdown: %s\n", what );
@@ -1753,18 +1369,6 @@ __cleanup:
 	// vk_initialize puts it back.
 
 	// A RESTART STOPS HERE, with the device still alive.
-	//
-	// Everything above this line was built on the device and is now gone;
-	// everything below takes the device apart. vid_restart wants the first and
-	// not the second, and on the hardware this was written for the second one
-	// cannot be done at all once the window has covered the display - see the
-	// note further down.
-	//
-	// The wipe is from the boundary marker to the end of the struct, so what
-	// survives is exactly the half vk_init_library made: the loader, the
-	// instance, the device, the surface and the facts about the machine. See
-	// the note beside restart_boundary in vk_local.h - it is a marker rather
-	// than a list because a list of fields goes stale and a memset cannot.
 	if ( how == VK_SHUTDOWN_RESTART ) {
 		const size_t keep = offsetof( Vk_Instance, restart_boundary );
 
@@ -1833,15 +1437,6 @@ __cleanup:
 
 // THE DEVICE, THE SURFACE, THE INSTANCE AND THE LOADER, which is the half of
 // this file vk_init_library made.
-//
-// Its own function because there are two callers and they arrive from opposite
-// directions: vk_shutdown, when a shutdown was asked to take everything; and
-// vk_initialize, when it finds a device that was made with settings that have
-// since changed - by then everything BUILT on the device is already gone, and
-// what is left to do is exactly this.
-//
-// deinit says whether to unload the loader as well. The second caller is about
-// to make a new device out of it, so it keeps it.
 void vk_destroy_device( qboolean deinit )
 {
 	if (vk.device != VK_NULL_HANDLE) {

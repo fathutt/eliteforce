@@ -1,38 +1,5 @@
 #!/usr/bin/env python3
-"""A key does one thing, and a key that does not exist does nothing.
-
-The default bindings became a table in code on 14 September (BND-01) - two
-columns beside every command in ui_binds[], where before they were lines in
-default.cfg inside a retail pak. That is the whole reason this check can exist:
-a .cfg was a list of statements executed in order, and the LAST bind of a key
-quietly won, so a key given to two commands looked exactly like a key given to
-one. A table can be read.
-
-WHAT IT REFUSES.
-
-ONE, A KEY GIVEN TO TWO COMMANDS IN THE SAME GAME. UI_BindSet already treats
-this as the thing nobody chose - binding takes the key away from whatever had it
-- and the interface cannot show it either: the row that lost the key still lists
-it. The table must not ship a state the interface would immediately undo. The
-two games are checked separately, because a command marked UI_BIND_ACADEMY is
-not in Outcast's list at all and cannot collide with anything there.
-
-TWO, A KEY NAME THE ENGINE DOES NOT KNOW. Key_StringToKeynum answers two kinds
-of spelling and this checks both. A SINGLE CHARACTER is taken as itself - "w",
-"3", "[" - and never consulted against a table; anything longer is looked up by
-name in keynames[] in cl_keys.cpp. A longer name that is not there binds
-nothing, and the only sign is one line at startup, so a typo in this table would
-cost a key with no other symptom.
-
-(A four-character string also has a last chance as a hex code, which is how a
-config can name a key nobody gave a name to. That path is deliberately NOT
-accepted here: a default binding written as a hex code is unreadable, and this
-table is meant to be read.)
-
-WHAT IT DOES NOT REFUSE, deliberately: a command with no default at all. Eight
-of them have none, because neither retail file had one, and "not bound yet" is a
-real answer.
-"""
+"""A key does one thing, and a key that does not exist does nothing."""
 
 import os
 import re
@@ -45,13 +12,13 @@ KEYS = os.path.join(ROOT, "src", "client", "cl_keys.cpp")
 # { "command", "label", "group", UI_BIND_x, "key1", "key2" },
 ROW_RE = re.compile(
     r'^\s*\{\s*"([^"]*)"\s*,\s*"[^"]*"\s*,\s*"[^"]*"\s*,\s*(UI_BIND_\w+)\s*,'
-    r'\s*(NULL|"[^"]*")\s*,\s*(NULL|"[^"]*")\s*\}\s*,\s*$', re.MULTILINE)
+    r'\s*(NULL|nullptr|"[^"]*")\s*,\s*(NULL|nullptr|"[^"]*")\s*\}\s*,\s*$', re.MULTILINE)
 
 KEYNAME_RE = re.compile(r'^\s*\{\s*0x[0-9a-fA-F]+\s*,\s*0x[0-9a-fA-F]+\s*,\s*"([^"]+)"', re.MULTILINE)
 
 
 def unquote(token):
-    return None if token == "NULL" else token[1:-1]
+    return None if token in ("NULL", "nullptr") else token[1:-1]
 
 
 def main():

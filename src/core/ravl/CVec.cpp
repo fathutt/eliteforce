@@ -511,24 +511,6 @@ bool	CVec4::PtInCircle(const CVec4 &Circle, float Radius) const
 
 ////////////////////////////////////////////////////////////////////////////////////////
 // Line Intersects Circle  (True/False)
-//
-//  r	- Radius Of The Circle
-//  A	- Start Of Line Segment
-//  B	- End Of Line Segment
-//
-//  P	- Projected Position Of Origin Onto Line AB
-//
-//
-//               B
-//             /
-//           /
-//         P
-//       /   \      \
-//     /     this-r->|
-//   /              /
-// A
-//
-////////////////////////////////////////////////////////////////////////////////////////
 bool	CVec4::LineInCircle(const CVec4 &A, const CVec4 &B, float r, CVec4 &P)
 {
 	P = (*this);
@@ -1086,24 +1068,6 @@ bool	CVec3::PtInCircle(const CVec3 &Circle, float Radius) const
 
 ////////////////////////////////////////////////////////////////////////////////////////
 // Line Intersects Circle  (True/False)
-//
-//  r	- Radius Of The Circle
-//  A	- Start Of Line Segment
-//  B	- End Of Line Segment
-//
-//  P	- Projected Position Of Origin Onto Line AB
-//
-//
-//               B
-//             /
-//           /
-//         P
-//       /   \      \
-//     /     this-r->|
-//   /              /
-// A
-//
-////////////////////////////////////////////////////////////////////////////////////////
 bool	CVec3::LineInCircle(const CVec3 &A, const CVec3 &B, float r, CVec3 &P)
 {
 	P = (*this);

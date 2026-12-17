@@ -23,24 +23,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 // Shared gamecode: this file is compiled into BOTH games, and it is one file
 // rather than two copies. See claude/DF3-ARC03-Rule.md.
-//
-// Academy's copy is the base, by the owner's decision of 14 September, and it
-// wins on all three counts. Everything it needs was already in Outcast:
-//
-//   the area portal is adjusted BEFORE the contents are cleared, with Raven's
-//   own shout in the comment - "MUST do this BEFORE clearing contents, or you
-//   may not open the area portal!!!". Outcast does it the other way round,
-//   which is the bug that comment was written about.
-//
-//   func_usable_pain fires paintarget when the mapper set one, instead of
-//   always running the use function. Outcast declares paintarget on the entity
-//   and even writes it to the savegame; it simply never read it here.
-//
-//   the "forcevisible" spawn key marks a brush as visible through walls under
-//   Force Sight. Old maps do not set the key, so they are unaffected.
-//
-// The Id Software copyright line is Outcast's - Academy's copy had lost it -
-// and it is kept.
 #include "sim/g_local.h"
 #include "sim/g_functions.h"
 

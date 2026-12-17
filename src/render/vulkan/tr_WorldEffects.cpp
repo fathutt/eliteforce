@@ -23,11 +23,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 ////////////////////////////////////////////////////////////////////////////////////////
 // RAVEN SOFTWARE - STAR WARS: JK II
 //  (c) 2002 Activision
-//
-// World Effects
-//
-//
-////////////////////////////////////////////////////////////////////////////////////////
 
 ////////////////////////////////////////////////////////////////////////////////////////
 // Includes
@@ -72,13 +67,6 @@ int			mParticlesRendered;
 
 ////////////////////////////////////////////////////////////////////////////////////////
 // Handy Functions
-////////////////////////////////////////////////////////////////////////////////////////
-// Returns a float min <= x < max (exclusive; will get max - 0.00001; but never max)
-//
-// THE ENGINE'S OWN GENERATOR, NOT THE C LIBRARY'S. Weather draws thousands of
-// these a frame - every snowflake's position, every gust - and rand() is
-// process-wide, shared with the game module, where the same generator decides
-// which way an NPC dodges. Snow was moving the AI's dice. DET-01.
 inline float WE_flrand(float min, float max) {
 	return Q_flrand( min, max );
 }
@@ -368,13 +356,6 @@ ratl::vector_vs<CWindZone, MAX_WIND_ZONES>		mWindZones;
 ratl::vector_vs<CWindZone*, MAX_WIND_ZONES>		mLocalWindZones;
 
 // Wind where the caller is standing, not wind in general.
-//
-// Multiplayer only ever asks about the world, so the transplanted versions of
-// these took no point and answered from the global zones alone. Single-player's
-// gamecode passes a position to every one of them - through gi.WE_GetWindVector
-// and its neighbours - and single-player maps put wind in boxes: a canyon that
-// howls while the ridge above it is still. Ignoring the point made every such
-// map answer with the global average everywhere.
 bool R_GetWindVector(vec3_t windVector, vec3_t atpoint)
 {
 	VectorCopy(mGlobalWindDirection.v, windVector);
@@ -1034,14 +1015,6 @@ static void RE_WorldEffectCommand_Actual(const char *command)
 	}
 
 	// What the weather answers at a point
-	//------------------------------------
-	//
-	// A diagnostic, and the only way to see a per-zone answer without a
-	// debugger. Every one of these is a question the gamecode asks constantly
-	// and nothing ever printed: "r_we windat 100 200 30" says what the wind,
-	// the gusting and the outside test give at that spot, so a map with wind
-	// zones can be checked by walking to a place and typing a coordinate rather
-	// than by arguing about it.
 	else if (Q_stricmp(token, "windat") == 0)
 	{
 		vec3_t	at = { 0.0f, 0.0f, 0.0f };

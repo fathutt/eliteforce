@@ -11,40 +11,6 @@ Foundation.
 */
 
 // What the datapad shows, as data.
-//
-// The screen used to be drawn by the client game: five entry points -
-// CG_DRAW_DATAPAD_HUD and four pages - each of which reached into the game
-// module and painted a page. That works because single player keeps the client
-// game and the game in one process, and it is the reason the datapad could not
-// be a document like every other screen: the engine had the frame and none of
-// the contents.
-//
-// So the contents come across as a struct, once, when the screen opens. The
-// client game fills it in - it is the only side that can - and everything after
-// that is layout, in RML, checkable with the same inspector commands as the
-// settings screen.
-//
-// WHY A PULL AND NOT A PUSH. There is no state to keep in step this way: the
-// client asks at the moment it needs an answer, gets the answer that is true
-// then, and nothing has to be invalidated when a weapon is picked up. It also
-// replaces five entry points with one.
-//
-// WHY STRINGS RATHER THAN INDICES. Every text on this screen is a string-table
-// key derived from a table in the client game - weaponDesc[], inventoryDesc[],
-// forcepowerDesc[] - and the two games disagree about all of them, down to the
-// prefix: Academy says SP_INGAME_ and Outcast says INGAME_. Sending the index
-// would mean mirroring three tables per game on the engine side and keeping
-// them in step forever. The key is the answer; the table stays where it is.
-//
-// OBJECTIVES ARE THE EXCEPTION, and they carry their TEXT. There is no key to
-// send: Academy addresses an objective by the name of its enum entry, Outcast
-// by a number packed into a string ID, and neither is a key the engine could
-// look up without carrying that game's table. The text is resolved where the
-// table lives and travels as words.
-//
-// The same argument covers the icons. A shader name is resolved by the renderer
-// for whoever asks, so the engine registers what it is told to and does not
-// need to know that WP_BRYAR_PISTOL is drawn from gfx/hud/w_icon_bryar.
 
 #pragma once
 

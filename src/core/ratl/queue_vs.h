@@ -23,26 +23,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 ////////////////////////////////////////////////////////////////////////////////////////
 // RAVEN STANDARD TEMPLATE LIBRARY
 //  (c) 2002 Activision
-//
-//
-// Queue Template
-// --------------
-// The queue is a circular buffer of objects which supports a push at the "front" and a
-// pop at the "back".  Therefore it is:
-//
-// First In, First Out
-//
-// As the pointers to the push and pop locations are changed it wrapps around the end
-// of the array and back to the front.  There are asserts to make sure it never goes
-// beyond the capacity of the object.
-//
-//
-//
-// NOTES:
-//
-//
-//
-////////////////////////////////////////////////////////////////////////////////////////
 #if !defined(RATL_QUEUE_VS_INC)
 #define RATL_QUEUE_VS_INC
 

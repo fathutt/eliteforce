@@ -144,21 +144,7 @@ void LoadTGAFromBuffer( const char *name, byte *buffer, long len, byte **pic, in
 void LoadPNGFromBuffer( const char *filename, byte *buf, long len, byte **data, int *width, int *height );
 void LoadJPGFromFileBuffer( const char *name, byte *buffer, long len, byte **pic, int *width, int *height );
 
-/*
-A PICTURE FOUND AND READ, WAITING TO BE DECODED - LOAD-01.
-
-The token between the half of a load that must run where the filesystem is and
-the half that can run anywhere. R_ImageBeginLoad fills one; R_ImageFinishLoad
-consumes it and frees the bytes. Nothing outside the loader reads the fields:
-they are here because the caller has to hold one, not because it has to
-understand one.
-
-It carries its own search cursor and its own bookkeeping rather than leaving
-them in file statics, and that is the whole reason it is a struct. With the two
-halves apart, a second load can begin before the first has finished - which is
-the point - and a static holding "which format answered" or "what the header
-said" would then be describing the wrong picture.
-*/
+// A PICTURE FOUND AND READ, WAITING TO BE DECODED - LOAD-01.
 typedef struct {
 	char		name[MAX_QPATH];	// the candidate that answered, with its extension
 	char		wanted[MAX_QPATH];	// the name the caller asked for
@@ -178,25 +164,6 @@ typedef struct {
 	// the queue rather than on the decoders.
 	int64_t		decodeNs;
 	// LOAD-15: where the file is, when the bytes have not been moved yet.
-	//
-	// Reading a picture out of a pack is inflate, and inflate is the largest
-	// thing left in a load. It is also the one part of a read that needs
-	// nothing but two buffers, so it can happen on the worker that is going to
-	// decode the picture anyway - which is 23 threads rather than 2x.
-	//
-	// What the main thread cannot hand over is the SIZE. LOAD-01 creates the
-	// image_t before the pixels exist and fills it later, so the dimensions
-	// have to be known here. They come out of the header, and the header is at
-	// the front of the file - so the main thread inflates a bounded prefix and
-	// nothing more, and the worker inflates the whole thing when it gets there.
-	//
-	// If the header cannot be read from that prefix, deferred stays false and
-	// the whole file is read here, exactly as before. That branch already
-	// existed for files with no recognisable header at all.
-	//
-	// ownMalloc says which free to use. The filesystem's buffer comes from the
-	// zone, and the zone has no lock, so a buffer a worker allocated is plain
-	// malloc and has to go back the same way.
 	df3FileLoc_t	loc;
 	qboolean		deferredRead;
 	qboolean		ownMalloc;
@@ -221,26 +188,7 @@ namespace df3 { namespace ktx2 { struct Image; } }
 qboolean R_ImageFinishKtx2( df3ImageFile_t *f, df3::ktx2::Image &out );
 qboolean R_LoadKtx2ByName( const char *shortname, df3::ktx2::Image &out );
 
-/*
-THE SAME SECOND HALF, CUT AGAIN, ALONG THE THREAD BOUNDARY - LOAD-01.
-
-R_ImageFinishLoad is the two of these in a row, and it is what a caller on the
-main thread should keep using. A caller that runs the decode on a worker needs
-them apart, because only ONE of them is safe there.
-
-  R_ImageDecodeOnly   the decode and nothing else. Touches the pixel allocator,
-                      which is malloc, and the decode sink, which is per-thread.
-                      Does not free the file, does not move a counter, does not
-                      print.
-
-  R_ImageCollectLoad  everything else: the filesystem's buffer freed, the
-                      counters, the header cross-check, the gap between decodes,
-                      the negative cache. Every one of those is a global with no
-                      lock, so this runs where it always did.
-
-The split is the whole thread boundary, said in two function names rather than
-in a comment somebody has to find.
-*/
+// THE SAME SECOND HALF, CUT AGAIN, ALONG THE THREAD BOUNDARY - LOAD-01.
 void R_ImageDecodeOnly( df3ImageFile_t *f, byte **pic, int *width, int *height );
 void R_ImageCollectLoad( df3ImageFile_t *f, byte *pic, int width, int height );
 

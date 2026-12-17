@@ -41,37 +41,7 @@ void vk_set_object_name( uint64_t obj, const char *objName, VkDebugReportObjectT
 	}
 }
 
-/*
-================
-Logs comments to specific vulkan log
-
-A TRACE GOES IN THE LOG, NOT ON THE PICTURE.
-
-This used to echo every line through Com_Printf, which puts it in the console
-AND in the notify area - four lines of cyan text across the top left of the
-screen for a few seconds each. In a build with the trace compiled in, which
-since the default went to ON is every build we ship, the renderer's own running
-commentary was being drawn over the game.
-
-It was found by a bench check that had nothing to do with any of this. The
-crosshair lane photographs the frame twice, once without the crosshair and once
-with it, and counts the pixels that differ; the answer is supposed to be the
-disc. Five lanes of a sweep on hardware reported 6369 pixels where the disc is
-3569 and concluded "it is too big - which for a shape with a known area means it
-is the wrong shape". The extra 2800 were R_GetShaderByHandle complaining about a
-handle, top left, in one of the two frames: centre of mass 0.299,0.045, nowhere
-near the middle of the screen.
-
-So: a diagnostic that changed what was being diagnosed, and a report that named
-the wrong thing with total confidence. The log file is what the trace is FOR -
-it is written unconditionally, which is the whole point of the flag-free default
-- and the console keeps a copy at developer level, where somebody who asked for
-it can read it and nobody else has it painted over their game.
-
-Opened and closed per line on purpose. The trace exists to survive the crash
-that comes next, and a buffered handle is exactly what does not survive one.
-================
-*/
+// Logs comments to specific vulkan log
 void QDECL vk_debug( const char *msg, ... ) {
 #if defined(_DEBUG) || defined(DF3_VK_TRACE)
 	FILE* fp;
@@ -229,22 +199,8 @@ void R_ShaderList_f( void ) {
 	CL_RefPrintf( PRINT_ALL, "------------------\n");
 }
 
-/*
-================
-The wireframe's own count - RG-27, after OpenJK#685, where r_showtris broke the
-picture until the game was restarted, on the way OFF.
-
-This renderer's claim is that switching it off leaves nothing behind: DrawTris
-adds one draw item per surface to the frame's pass, with pipelines built at
-start, touching no cvar and no command buffer, and a draw item lives one frame.
-What says so is a number rather than a picture (BENCH-PIC-01): the items
-DrawTris added in the last finished frame, which has to go back to 0 when the
-switch does, with no vid_restart in between.
-
-"tris_count [label]" prints it, the label echoed so a lane can tell its
-readings apart. -1 until a frame has finished.
-================
-*/
+// The wireframe's own count - RG-27, after OpenJK#685, where r_showtris broke the
+// picture until the game was restarted, on the way OFF.
 static int s_trisItemsThisFrame;
 static int s_trisItemsLastFrame = -1;
 

@@ -183,24 +183,9 @@ CVAR
 ==============================================================
 */
 
-/*
-
-cvar_t variables are used to hold scalar or string variables that can be changed
-or displayed at the console or prog code as well as accessed directly
-in C code.
-
-The user can access cvars from the console in three ways:
-r_draworder			prints the current value
-r_draworder 0		sets the current value to 0
-set r_draworder 0	as above, but creates the cvar if not present
-
-Cvars are restricted from having the same names as commands to keep this
-interface from being ambiguous.
-
-The are also occasionally used to communicated information between different
-modules of the program.
-
-*/
+// cvar_t variables are used to hold scalar or string variables that can be changed
+// or displayed at the console or prog code as well as accessed directly
+// in C code.
 
 cvar_t *Cvar_Get( const char *var_name, const char *value, int flags, const char *var_desc = nullptr );
 // creates the variable if it doesn't exist, or returns the existing one
@@ -364,33 +349,7 @@ qboolean FS_FCloseFileSync( fileHandle_t f, qboolean sync );
 
 long		FS_ReadFile( const char *qpath, void **buffer );
 
-/*
-A FILE READ SPLIT IN TWO, SO THAT THE HALF THAT COSTS CAN LEAVE THE MAIN THREAD.
-
-Measured 4 September on the card, one retail map: of the whole load, reading
-files out of the packs is 151 ms of inflate, 19 of disk and 17 of crc32. The
-inflate is the article, and it is the only part of a file read that is pure
-arithmetic over two buffers - it needs no search paths, no handle table and no
-globals of any kind.
-
-The search does need all of those. FS_FOpenFileRead walks fs_searchpaths, takes
-a handle out of fsh[], and hands out a zip handle that carries one position -
-none of which can be done from a worker.
-
-So: FS_LocateFile answers WHERE a file is, on the main thread, and touches
-nothing afterwards. FS_FetchLocated moves the bytes, from any thread, using a
-zip handle of that thread's own.
-
-FS_LocateFile may decline - it returns qfalse for anything it does not want to
-promise, including the fs_copyfiles paths and the two configuration files that
-are deliberately not read out of packs. A caller that is declined uses
-FS_ReadFile as before; this is an optimisation, not a replacement, and every
-caller keeps the slow path.
-
-A located file is only valid until the search paths change. fs_locateGeneration
-counts those, FS_FetchLocated refuses a location from an older one, and the
-per-thread zip handles are closed when a thread notices the count has moved.
-*/
+// A FILE READ SPLIT IN TWO, SO THAT THE HALF THAT COSTS CAN LEAVE THE MAIN THREAD.
 #include "file_loc.h"
 
 qboolean	FS_LocateSupported( void );
@@ -505,20 +464,6 @@ void 		QDECL Com_Printf( const char *fmt, ... ) Q_PRINTF_FORMAT( 1, 2 );
 void 		QDECL Com_DPrintf( const char *fmt, ... ) Q_PRINTF_FORMAT( 1, 2 );
 
 // DEFINED IN src/render/vulkan/tr_subs.cpp AND DECLARED NOWHERE UNTIL NOW.
-//
-// tr_subs.cpp exists because the renderer used to be a separate binary; this
-// went out to the operating system's debugger rather than to the console.
-// Since the two binaries became one it has had a definition and no
-// declaration, so the two blocks that call it - DEBUG_G2_TIMING in
-// tr_ghoul2.cpp and in G2_bones.cpp - could not be compiled at all. Nobody
-// could tell "switched off" from "broken" by looking, because nothing ever
-// built them. tools/ci/check_g2timing.py builds both with the define at 1 on
-// every run so that cannot happen again.
-//
-// One declaration, not two. It was in tr_engine_api.h as well at first, which
-// looks like the right place for it - and removing it changed nothing, because
-// tr_ghoul2.cpp includes this header directly. A declaration whose removal
-// changes nothing is the same shape as the block it was added for.
 void 		QDECL Com_OPrintf( const char *msg, ... );
 void 		NORETURN QDECL Com_Error( int code, const char *fmt, ... ) Q_PRINTF_FORMAT( 2, 3 );
 void 		NORETURN Com_Quit_f( void );

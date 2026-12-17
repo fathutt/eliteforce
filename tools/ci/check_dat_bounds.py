@@ -1,56 +1,11 @@
 #!/usr/bin/env python3
-"""The four .dat loaders: every bound comes from the buffer it guards.
-
-WHY THIS FILE EXISTS. WEAPONS.DAT and ITEMS.DAT are read by four loaders that
-between them held forty-eight hand-written bounds of the shape
-
-    len = strlen(tokenStr);
-    len++;
-    if (len > 64)
-    {
-        len = 64;
-        gi.Printf("WARNING: weaponMdl too long ...");
-    }
-    Q_strncpyz(weaponData[n].weaponMdl, tokenStr, len);
-
-Thirty-six of those were safe, and safe BY COINCIDENCE: the literal 64 in the
-loader happened to equal the size of the array declared in bg_public.h. Nothing
-tied the two together. Shrink the array by a byte and the overflow arrives with
-no compiler warning of any kind, because the loader never mentions the array's
-size - it mentions a number that used to be the array's size.
-
-The other twelve did not guard anything at all. They computed a length, clamped
-it, printed "too long", and then handed the WHOLE string to G_NewString or to a
-table search. The warning reported a truncation that had not happened.
-
-So the rule here is not "the number is right". It is that THE LOADER MAY NOT
-NAME A NUMBER: the third argument of every Q_strncpyz in these files has to be
-sizeof of its own first argument, and the warning beside it has to test the
-same buffer. That is the only form in which the bound cannot drift from the
-thing it bounds - and it is also the form that catches the worse mistake, a
-sizeof of the wrong buffer, which reads perfectly and is wrong in exactly the
-way the literal was.
-
-Run from the repo root, or with the root as the first argument.
-"""
+"""The four .dat loaders: every bound comes from the buffer it guards."""
 
 import os
 import re
 import sys
 
 # THE PARSERS ARE FOUND, NOT LISTED, AND THAT IS THE POINT.
-#
-# This used to build four paths out of a format string - games/<game>/game/
-# g_<kind>Load.cpp for two games and two kinds - and when g_itemLoad.cpp moved
-# into src/game/common at ARC-03 this file did not fail, it CRASHED, with a
-# FileNotFoundError out of open(). Worse, CI-30 did not see it coming:
-# check_tool_paths.py looks for LITERAL source paths inside tools, and a path
-# assembled by a format string is not a literal. A gate that guards spelled-out
-# paths cannot guard computed ones.
-#
-# So this asks a property instead of remembering a list: every parser of an
-# ext_data .dat file under games/, wherever it lives. CI-25's lesson, applied
-# to a checker rather than to the code it checks.
 NAMES = ("g_itemLoad.cpp", "g_weaponLoad.cpp")
 
 

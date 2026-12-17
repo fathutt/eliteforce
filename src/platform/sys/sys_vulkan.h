@@ -11,20 +11,6 @@ Foundation.
 */
 
 // Vulkan handle types, spelled the way vulkan_core.h spells them.
-//
-// The window layer creates the surface and hands it to the renderer, so both
-// the platform header and the renderer interface have to name a VkInstance and
-// a VkSurfaceKHR. Neither should drag the Vulkan headers into the engine to do
-// it: the multiplayer fork includes rd-vulkan/vulkan/vulkan.h from its
-// sys_public.h, and after that every translation unit that wanted
-// Sys_Milliseconds has the whole API in it.
-//
-// A translation unit that does include the real headers wins - VULKAN_H_ is
-// defined by then and nothing below is repeated. If it includes them after us,
-// the typedefs are identical and repeating a typedef is legal. Same trick
-// SDL_vulkan.h uses, and for the same reason; the macros are spelled out here
-// rather than reused so that nothing can collide with the macro definitions in
-// vulkan_core.h.
 
 #pragma once
 

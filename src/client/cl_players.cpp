@@ -138,48 +138,8 @@ static qboolean UI_SkinIcon( const char *species, const char *skin, char *dest, 
 	return qfalse;
 }
 
-/*
-=================
-UI_ReadSpecies
-
-One directory, and whether it is a character at all.
-
-Three ways it is not, and all three are the old reader's: no PlayerChoice.txt,
-no skin with an icon for one of the three parts, or a name that is not a
-directory. The first is the one worth naming - PlayerChoice.txt is a file about
-COLOURS, and using it to decide whether a directory is a character at all is not
-what its name suggests. It is what the old interface does, and the set of models
-a person sees must not change under them.
-=================
-*/
-/*
-=================
-UI_ReadTints
-
-PlayerChoice.txt, read as DATA rather than executed as a program.
-
-The file is a list of "<icon shader> { <menu script> }" and the script inside
-each block sets ui_char_color_red, ui_char_color_green and ui_char_color_blue -
-so one entry is a COLOUR, and the icon beside it is the swatch. The old
-interface RUNS that block through the menu system's script interpreter, which
-makes it the one feeder in that interface whose payload is code and the last
-reason to carry the interpreter across. It does not need to be: what is wanted
-is three numbers, and three numbers can be read.
-
-WHAT THE COLOUR PAINTS is not in this file and is not the same for every
-species. It reaches the player as customRGBA, and what that tints is whichever
-shader stage says "rgbGen lightingDiffuseEntity" - measured in the shipped
-material: for five of the six playable species those are robes, vests and
-trousers, and for the Twi'lek they are the face, head and tentacles. So the
-same one choice is a colour of clothes for a human and a colour of skin for a
-Twi'lek, and there is no flag anywhere that says which. Written down because
-the obvious next question - "keep the skin tint and drop the clothes one" - has
-no answer that is not "take the only colour choice away from five species".
-
-An empty or unreadable file is NOT a failure. A species with no colours is
-still a species; the old reader lists it either way.
-=================
-*/
+// UI_ReadSpecies
+// UI_ReadTints
 static void UI_ReadTints( const char *dir, uiSpecies_t *out )
 {
 	char		*buffer = nullptr;
@@ -296,25 +256,7 @@ static char UI_SkinLetter( const char *skin )
 	return (char)tolower( underscore[1] );
 }
 
-/*
-=================
-UI_BuildSets
-
-Torso and trousers, offered as one choice.
-
-THE PAIRS ARE OURS, not the data's. Measured on the shipped material: jedi_hm
-offers seven torsos and four sets of trousers, and the letters only overlap on
-a to d - torso_e1, torso_f1 and torso_g1 have nothing to go with them. So there
-is no list of outfits in the files to read; there is a rule to apply, and this
-is it: a torso is offered if there are trousers of the same letter, and the
-trousers of a letter are its "1" - lower_d1 dresses both torso_d1 and torso_d2.
-
-The cost is stated rather than hidden: three of jedi_hm's torsos stop being
-offered. That was the choice - a list of what can be worn WHOLE is honester
-than a list of what can be mixed, and mixing was how a person ended up in half
-a costume.
-=================
-*/
+// UI_BuildSets
 static void UI_BuildSets( uiSpecies_t *out )
 {
 	for ( int t = 0; t < out->skinCount[UI_PART_TORSO]; t++ ) {

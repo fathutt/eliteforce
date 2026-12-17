@@ -18,23 +18,6 @@ with this program; if not, see <http://www.gnu.org/licenses/>.
 
 // Shared gamecode: the tables that turn a name in a data file into an
 // enumerator. One definition for both games.
-//
-// FPTable came here at ARC-86, when wp_saberLoad.cpp became shared: that file
-// parses "forceRestrict" out of a .sab and needs the force-power names. It used
-// to sit in Academy's NPC_stats.cpp, and Outcast had no copy at all.
-//
-// THE ENUM IS ALREADY SHARED. NUM_FORCE_POWERS and every FP_ enumerator live in
-// src/core/q_shared.h and are the same number in both games - the names are
-// the only thing that was one-sided, and a name for an enumerator both games
-// have is not per-game data by any reading.
-//
-// THE SAME DEBT IS STILL OPEN FOR TWO MORE. src/game/common/game/teams.h declares
-// TeamTable and ClassTable for both games, and ONLY ACADEMY DEFINES THEM -
-// Outcast links because nothing in Outcast names them. That is not a pattern to
-// copy, it is the same hole one step from being fallen into: the first shared
-// file that parses a team or a class name out of a data file will not link for
-// Outcast. They belong here, next to this one, and moving them is its own step
-// because Academy's definitions sit in a file that is still a pair.
 #include "sim/g_local.h"
 
 stringID_table_t FPTable[] =
@@ -60,30 +43,9 @@ stringID_table_t FPTable[] =
 };
 
 
-// ARC-87: TeamTable and ClassTable, the debt this file named on the day it was
-// created. teams.h declared both for both games and only Academy defined them;
-// Outcast linked because nothing in Outcast said the names. It named the same
-// things differently instead - plain const char * arrays TeamNames[] and
-// ClassNames[] in its own NPC_stats.cpp, searched with a loop.
-//
-// AND THE TWO GAMES SPELL THE SAME FIELD DIFFERENTLY IN THEIR DATA. A .npc file
-// in base_ja says "class CLASS_ATST"; one in base_jo says "class atst". That is
-// a DATA difference, not a code one, so no data is edited to fix it: the table
-// carries BOTH spellings and one parser reads either. Raven had already decided
-// this for teams - TeamTable below has carried "player" and ENUM2STRING(
-// TEAM_PLAYER ) side by side since 2003 - and ClassTable is now the same shape.
-//
-// Of the 66 classes, 65 of Outcast's names are the enumerator without CLASS_
-// and in lower case. The single exception is CLASS_GALAKMECH, which base_jo
-// spells "galak_mech". Both halves were generated from Academy's list and
-// checked against Outcast's array before it was deleted; the static_assert
-// Outcast carried for that array moves to teams.h, where the enum lives.
-//
-// GetIDForString returns -1 for an unknown name. Callers MUST NOT store -1
-// directly into a team_t or class_t (doing so triggers UBSan and OOB indexing on
-// jediSpeechDebounceTime[playerTeam], FND-100): NPC_stats, turrets, triggers,
-// breakables, and items explicitly reject or clamp unknown names to TEAM_FREE /
-// CLASS_NONE with a diagnostic.
+// ARC-87: TeamTable and ClassTable, the debt this file named on the day it
+// was created. teams.h declared both for both games and only Academy defined
+// them; Outcast linked because nothing in Outcast said the names.
 
 stringID_table_t TeamTable[] =
 {
@@ -250,19 +212,6 @@ stringID_table_t ClassTable[] =
 static const int CLASS_DATA_ALIASES = 3;
 
 // WHAT THE TWO ASSERTIONS BELOW ACTUALLY CHECK, and what they do not.
-//
-// Every team and every class carries TWO entries - the lower-case spelling
-// base_jo uses and the ENUM2STRING spelling base_ja uses - except CLASS_NONE,
-// which has one, because its lower-case name would be the empty string and an
-// empty name is how GetIDForString knows the table has ended. The terminator
-// makes that one back up, so ClassTable is exactly twice CLASS_NUM_CLASSES;
-// TeamTable keeps both spellings for TEAM_FREE as well, so it is twice
-// TEAM_NUM_TEAMS plus its terminator.
-//
-// This catches an entry ADDED to the enum and forgotten here, which is the way
-// this drifts in practice. It does NOT catch an entry pointed at the wrong
-// enumerator - a size is not an order. That is what the enum's own comment
-// asks for and no compiler can check.
 static_assert( sizeof( ClassTable ) / sizeof( ClassTable[0] ) == CLASS_NUM_CLASSES * 2 + CLASS_DATA_ALIASES,
 	"ClassTable and class_t have drifted apart: every class needs both spellings, "
 	"CLASS_NONE has one, and the terminator makes up the difference" );

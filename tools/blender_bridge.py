@@ -1,28 +1,5 @@
 #!/usr/bin/env python3
-"""
-DF3 Blender 5.2 LTS workflow bridge (stdlib-only, no custom Blender addon needed).
-
-Subcommands:
-  inspect  <in.glb>
-      Print summary of meshes, materials, UV channels, extras, and KHR_lights_punctual.
-
-  pack     <in.glb> <out_edit.glb> --data-dir <data> [--game ja]
-      Embed matching PNG baseColor textures from data/{<game>,shared}/ into a working
-      copy of scene.glb so it opens fully textured in Blender.
-
-  unpack   <edited.glb> <out_scene.glb> [--ref <orig_scene.glb>]
-      Strip embedded PNG images/textures, clean Blender ".001" material suffixes,
-      and optionally transplant df3_* node extras from --ref while keeping all
-      Blender-authored meshes and KHR_lights_punctual lights intact.
-
-  clean-uv <in.glb> <out.glb> [--blender <exe>] [--lights-json <file>] [--skip-uv-mats <csv>]
-      Run headless Blender 5.2 to weld duplicate BSP seam vertices, remove degenerate
-      faces, unwrap clean non-overlapping UV1 (TEXCOORD_1) via Smart UV Project,
-  build-model <edited.glb> <out.dfo> [--save-glb <clean.glb>] [--convert <bin>]
-      Strip embedded PNGs & Blender ".001" suffixes (preserving skins/animations),
-      optionally save the clean source .glb, compile to DF3 .dfo (+ .clip.dfo) via
-      df3convert model, and print dfo-inspect summary.
-"""
+"""DF3 Blender 5.2 LTS workflow bridge (stdlib-only, no custom Blender addon needed)."""
 
 import argparse
 import json

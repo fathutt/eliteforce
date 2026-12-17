@@ -34,23 +34,7 @@ DECISION can be checked, on every combination of its four inputs, and that is
 what tests/force_floor_test.cpp does. The wiring is one call.
 */
 
-/*
-What level to store, given what the script asked for and what is already there.
-
-  wanted    the level the script named
-  current   the level the character already has
-  manual    g_forceManual
-  isPlayer  entity 0 and nobody else
-
-NOUGHT IS NOT RAISED, and the guard is not decoration: setting a power to nought
-is how a cutscene takes the saber and the powers away, and a maximum applied
-there would leave the player armed through a scene written for somebody who is
-not.
-
-AN NPC IS NEVER RAISED EITHER. Its levels are its character sheet - a reborn set
-to Push 1 is a weaker reborn on purpose - and lifting it to whatever the last one
-had would be a different fight.
-*/
+// What level to store, given what the script asked for and what is already there.
 static int DF3_ForceFloorLevel( int wanted, int current, int manual, int isPlayer )
 {
 	if ( !manual || !isPlayer ) {

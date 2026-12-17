@@ -23,47 +23,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 ////////////////////////////////////////////////////////////////////////////////////////
 // RAVEN STANDARD TEMPLATE LIBRARY
 //  (c) 2002 Activision
-//
-//
-// Vector Library
-// --------------
-// The base implimention of the Raven Vector object attempts to solve a number of
-// high level problems as efficiently as possible.  Where ever feasible, functions have
-// been included in the .h file so the compiler can inline them.
-//
-// The vectors define the following operations:
-//  - Construction
-//  - Initialization
-//  - Member Access
-//  - Equality / Inequality Operators
-//  - Arithimitic Operators
-//  - Length & Distance
-//  - Normalization (Standard, Safe, Angular)
-//  - Dot & Cross Product
-//  - Perpendicular Vector
-//  - Truncation
-//  - Min & Max Element Analisis
-//  - Interpolation
-//  - Angle / Vector Conversion
-//  - Translation & Rotation
-//  - Point and Line Intersection Tests
-//  - Left / Right Line Test
-//  - String Operations
-//  - Debug Routines
-//  - "Standard" Vectors As Static Memebers
-//
-// As necessary, some projects may #define special faster versions of these routines to
-// make better use of native hardware / software implimentations.
-//
-//
-//
-//
-// NOTES:
-// 05/29/02 - CREATED
-// 05/30/02 - RotatePoint() is currently unimplimented.  Waiting for Matrix Library
-//
-//
-////////////////////////////////////////////////////////////////////////////////////////
 #if !defined(RAVL_VEC_INC)
 #define RAVL_VEC_INC
 //namespace ravl
@@ -276,25 +235,6 @@ public:
 
     ////////////////////////////////////////////////////////////////////////////////////
 	// Project
-	//
-	// Standard projection function.  Take the (this) and project it onto the vector
-	// (U).  Imagine drawing a line perpendicular to U from the endpoint of the (this)
-	// Vector.  That then becomes the new vector.
-	//
-	// The value returned is the scale of the new vector with respect to the one passed
-	// to the function.  If the scale is less than (1.0) then the new vector is shorter
-	// than (U).  If the scale is negative, then the vector is going in the opposite
-	// direction of (U).
-	//
-	//               _  (U)
-	//               /|
-	//             /                                        _ (this)
-	//           /                      RESULTS->           /|
-	//         /                                          /
-	//       /    __\ (this)                            /
-	//     /___---  /                                 /
-	//
-    ////////////////////////////////////////////////////////////////////////////////////
 	float	Project(const CVec4 &U)
 	{
 		float	Scale = (Dot(U) / U.Len2());	// Find the scale of this vector on U
@@ -305,25 +245,6 @@ public:
 
     ////////////////////////////////////////////////////////////////////////////////////
 	// Project To Line
-	//
-	// This function takes two other points in space as the start and end of a line
-	// segment and projects the (this) point onto the line defined by (Start)->(Stop)
-	//
-	// RETURN VALUES:
-	//   (-INF, 0.0)  : (this) landed on the line before (Start)
-	//   (0.0, 1.0)   : (this) landed in the line segment between (Start) and (Stop)
-	//   (1.0, INF)   : (this) landed on the line beyond (End)
-	//
-	//             (Stop)
-	//               /
-	//             /
-	//           o _
-	//         /  |\
-	//       /     (this)
-	//     /
-	// (Start)
-	//
-    ////////////////////////////////////////////////////////////////////////////////////
 	float	ProjectToLine(const CVec4 &Start, const CVec4 &Stop)
 	{
 		(*this) -= Start;
@@ -387,24 +308,6 @@ public:
 
     ////////////////////////////////////////////////////////////////////////////////////
 	// Area Of The Parallel Pipid (2D)
-	//
-	// Given two more points, this function calculates the area of the parallel pipid
-	// formed.
-	//
-	// Note: This function CAN return a negative "area" if (this) is above or right of
-	// (A) and (B)...  We do not take the abs because the sign of the "area" is needed
-	// for the left right test (see below)
-	//
-	//
-	//               ___---( ... )
-	//        (A)---/        /
-	//        /             /
-	//       /             /
-	//      /             /
-	//     /      ___---(B)
-	//  (this)---/
-	//
-    ////////////////////////////////////////////////////////////////////////////////////
 	float	AreaParallelPipid(const CVec4 &A, const CVec4 &B) const
 	{
 		return ((A.v[0]*B.v[1] - A.v[1]*B.v[0]) +
@@ -415,17 +318,6 @@ public:
 
     ////////////////////////////////////////////////////////////////////////////////////
 	// Area Of The Triangle (2D)
-	//
-	// Given two more points, this function calculates the area of the triangle formed.
-	//
-	//        (A)
-	//        /  \__
-	//       /      \__
-	//      /          \_
-	//     /      ___---(B)
-	//  (this)---/
-	//
-    ////////////////////////////////////////////////////////////////////////////////////
 	float	AreaTriange(const CVec4 &A, const CVec4 &B) const
 	{
 		return (AreaParallelPipid(A, B) * 0.5f);
@@ -434,18 +326,6 @@ public:
 
     ////////////////////////////////////////////////////////////////////////////////////
 	// The Left Right Test (2D)
-	//
-	// Given a line segment (Start->End) and a tolerance for *right on*, this function
-	// evaluates which side the point is of the line.  (Side_Left in this example)
-	//
-	//
-	//
-	//          (this)        ___---/(End)
-	//                 ___---/
-	//          ___---/
-	//  (Start)/
-	//
-    ////////////////////////////////////////////////////////////////////////////////////
 	ESide	LRTest(const CVec4 &Start, const CVec4 &End, float Tolerance=0.0) const
 	{
 		float Area = AreaParallelPipid(Start, End);
@@ -495,24 +375,6 @@ public:
 
 	////////////////////////////////////////////////////////////////////////////////////
 	// Line Intersects Circle  (True/False)
-	//
-	//  r	- Radius Of The Circle
-	//  A	- Start Of Line Segment
-	//  B	- End Of Line Segment
-	//
-	//  P	- Projected Position Of Origin Onto Line AB
-	//
-	//
-	//            (Stop)
-	//              /
-	//            /
-	//         (P)
-	//        /   \      \
-	//      /   (this)-r->|
-	//    /              /
-	// (Start)
-	//
-	////////////////////////////////////////////////////////////////////////////////////
 	bool	LineInCircle(const CVec4 &Start, const CVec4 &Stop, float Radius);
 	bool	LineInCircle(const CVec4 &Start, const CVec4 &Stop, float Radius, CVec4 &PointOnLine);
 
@@ -752,25 +614,6 @@ public:
 
     ////////////////////////////////////////////////////////////////////////////////////
 	// Project
-	//
-	// Standard projection function.  Take the (this) and project it onto the vector
-	// (U).  Imagine drawing a line perpendicular to U from the endpoint of the (this)
-	// Vector.  That then becomes the new vector.
-	//
-	// The value returned is the scale of the new vector with respect to the one passed
-	// to the function.  If the scale is less than (1.0) then the new vector is shorter
-	// than (U).  If the scale is negative, then the vector is going in the opposite
-	// direction of (U).
-	//
-	//               _  (U)
-	//               /|
-	//             /                                        _ (this)
-	//           /                      RESULTS->           /|
-	//         /                                          /
-	//       /    __\ (this)                            /
-	//     /___---  /                                 /
-	//
-    ////////////////////////////////////////////////////////////////////////////////////
 	float	Project(const CVec3 &U)
 	{
 		float	Scale = (Dot(U) / U.Len2());	// Find the scale of this vector on U
@@ -781,25 +624,6 @@ public:
 
     ////////////////////////////////////////////////////////////////////////////////////
 	// Project To Line
-	//
-	// This function takes two other points in space as the start and end of a line
-	// segment and projects the (this) point onto the line defined by (Start)->(Stop)
-	//
-	// RETURN VALUES:
-	//   (-INF, 0.0)  : (this) landed on the line before (Start)
-	//   (0.0, 1.0)   : (this) landed in the line segment between (Start) and (Stop)
-	//   (1.0, INF)   : (this) landed on the line beyond (End)
-	//
-	//             (Stop)
-	//               /
-	//             /
-	//           o _
-	//         /  |\
-	//       /     (this)
-	//     /
-	// (Start)
-	//
-    ////////////////////////////////////////////////////////////////////////////////////
 	float	ProjectToLine(const CVec3 &Start, const CVec3 &Stop)
 	{
 		(*this) -= Start;
@@ -863,24 +687,6 @@ public:
 
     ////////////////////////////////////////////////////////////////////////////////////
 	// Area Of The Parallel Pipid (2D)
-	//
-	// Given two more points, this function calculates the area of the parallel pipid
-	// formed.
-	//
-	// Note: This function CAN return a negative "area" if (this) is above or right of
-	// (A) and (B)...  We do not take the abs because the sign of the "area" is needed
-	// for the left right test (see below)
-	//
-	//
-	//               ___---( ... )
-	//        (A)---/        /
-	//        /             /
-	//       /             /
-	//      /             /
-	//     /      ___---(B)
-	//  (this)---/
-	//
-    ////////////////////////////////////////////////////////////////////////////////////
 	float	AreaParallelPipid(const CVec3 &A, const CVec3 &B) const
 	{
 		return ((A.v[0]*B.v[1] - A.v[1]*B.v[0]) +
@@ -891,17 +697,6 @@ public:
 
     ////////////////////////////////////////////////////////////////////////////////////
 	// Area Of The Triangle (2D)
-	//
-	// Given two more points, this function calculates the area of the triangle formed.
-	//
-	//        (A)
-	//        /  \__
-	//       /      \__
-	//      /          \_
-	//     /      ___---(B)
-	//  (this)---/
-	//
-    ////////////////////////////////////////////////////////////////////////////////////
 	float	AreaTriange(const CVec3 &A, const CVec3 &B) const
 	{
 		return (AreaParallelPipid(A, B) * 0.5f);
@@ -910,18 +705,6 @@ public:
 
     ////////////////////////////////////////////////////////////////////////////////////
 	// The Left Right Test (2D)
-	//
-	// Given a line segment (Start->End) and a tolerance for *right on*, this function
-	// evaluates which side the point is of the line.  (Side_Left in this example)
-	//
-	//
-	//
-	//          (this)        ___---/(End)
-	//                 ___---/
-	//          ___---/
-	//  (Start)/
-	//
-    ////////////////////////////////////////////////////////////////////////////////////
 	ESide	LRTest(const CVec3 &Start, const CVec3 &End, float Tolerance=0.0) const
 	{
 		float Area = AreaParallelPipid(Start, End);
@@ -971,24 +754,6 @@ public:
 
 	////////////////////////////////////////////////////////////////////////////////////
 	// Line Intersects Circle  (True/False)
-	//
-	//  r	- Radius Of The Circle
-	//  A	- Start Of Line Segment
-	//  B	- End Of Line Segment
-	//
-	//  P	- Projected Position Of Origin Onto Line AB
-	//
-	//
-	//            (Stop)
-	//              /
-	//            /
-	//         (P)
-	//        /   \      \
-	//      /   (this)-r->|
-	//    /              /
-	// (Start)
-	//
-	////////////////////////////////////////////////////////////////////////////////////
 	bool	LineInCircle(const CVec3 &Start, const CVec3 &Stop, float Radius);
 	bool	LineInCircle(const CVec3 &Start, const CVec3 &Stop, float Radius, CVec3 &PointOnLine);
 

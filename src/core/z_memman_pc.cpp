@@ -84,16 +84,7 @@ typedef struct
 
 } zoneTail_t;
 
-// Where the tail sits, measured from the header. It goes immediately after the
-// caller's block, so its address depends on a size the caller picked - and its
-// one member is an int, which wants four-byte alignment. Any odd allocation put
-// it on an odd address: undefined behaviour that x86 happens to tolerate and a
-// fault on some other targets, and the first thing UBSan says when the engine
-// starts. Rounding the offset up costs at most three bytes per allocation.
-//
-// The rounding used to be there, applied to the total size a line above the
-// malloc, where it padded the end of the block and did nothing at all for the
-// address the tail landed on. It is commented out in Z_Malloc to this day.
+// Where the tail sits, measured from the header.
 static inline size_t ZoneTailOffset( int iSize )
 {
 	return sizeof( zoneHeader_t ) + ( ( (size_t)iSize + 3 ) & ~(size_t)3 );
@@ -212,19 +203,6 @@ int Z_Validate(void)
 
 
 // static mem blocks to reduce a lot of small zone overhead
-//
-// Packed, because Z_Free and Z_Validate walk these with the same arithmetic they
-// use on a real allocation - header, then the block, then the tail - and a
-// compiler-inserted gap would put the tail somewhere the arithmetic does not
-// look. That means the padding has to be written out by hand instead:
-//
-//   - mem is four bytes for a two byte string, because ZoneTailOffset rounds the
-//     block up to a multiple of four and the tail has to be where it says.
-//   - alignas on the objects themselves, because packing takes the struct's own
-//     alignment down to one, and then the zoneHeader_t inside it - which is cast
-//     to and read as a real header - lands wherever the linker felt like putting
-//     it. That is what UBSan reports on the first cvar the engine frees.
-//
 #pragma pack(push)
 #pragma pack(1)
 typedef struct
@@ -551,21 +529,7 @@ qboolean Z_IsFromZone(const void *pvAddress, memtag_t eTag)
 	const zoneHeader_t *pMemory = ((const zoneHeader_t *)pvAddress) - 1;
 
 	// The question this answers is "is this pointer mine", so it is asked about
-	// pointers that are not. WP_SaberFreeStrings asks it about saber.model,
-	// which for the compiled-in default saber is a string literal in the game
-	// library's read-only data - and reading a header off the front of that is
-	// a read of another global entirely. AddressSanitizer reports it as
-	// global-buffer-overflow on the first map that spawns a player start,
-	// which is every map:
-	//
-	//   Z_IsFromZone            src/core/z_memman_pc.cpp
-	//   WP_SaberFreeStrings     code/game/wp_saberLoad.cpp:169
-	//   SP_info_player_start    code/game/g_client.cpp:101
-	//   G_SpawnEntitiesFromString
-	//
-	// So the list is walked before the header is touched. It is the only way to
-	// know the header exists, and this is a query on a handful of strings per
-	// entity rather than anything in a frame.
+	// pointers that are not.
 	if ( pvAddress == nullptr ) {
 		return qfalse;
 	}

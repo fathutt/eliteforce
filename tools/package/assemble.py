@@ -26,16 +26,6 @@ import sys
 
 # Everything at the build root that a person would need to run the game, found
 # by what it IS rather than by name.
-#
-# A list of names was tried first and was wrong within a minute: the engine here
-# is df3_ja.x86_64, not df3_ja, because the build stamps the architecture into
-# it - and it would have been df3_ja.exe on Windows and something else again on
-# an arm machine. A list of names is a list of the platforms somebody remembered.
-#
-# So: a regular file at the build root that is either executable or carries a
-# shared-library or symbol extension. That takes the engine, the game modules,
-# SDL3.dll and the .pdb, and leaves the static libraries and cmake's own
-# bookkeeping behind.
 WANTED_SUFFIXES = (".dll", ".pdb", ".so")
 
 # Not these, whatever their permissions say. Static libraries are executable on
@@ -46,23 +36,6 @@ UNWANTED_NAMES = ("CMakeCache.txt", "Makefile", "build.ninja")
 
 
 # WHAT THIS BUILD ACTUALLY PRODUCED, ASKED OF THE BUILD SYSTEM - CI-15.
-#
-# Selecting binaries by walking the directory answers "what is lying here",
-# which is not the same question. Found 27.08 assembling a Windows package by
-# hand: beside the two fresh executables lay df3_ja.x86_64.exe,
-# df3_jo.x86_64.exe and jospgamex86_64.dll from a month earlier - leftovers
-# from before the one-binary work, when there were two engines. All three went
-# into the package. The tree builds exactly two targets at the root, so the
-# tool shipped what that build did not make.
-#
-# CI never sees it: the runner always has an empty directory, which is exactly
-# why a person building by hand is the one who gets hurt.
-#
-# ninja knows the answer and writes it down. Every link step is a line
-#     build <output>: CXX_EXECUTABLE_LINKER__... or CXX_SHARED_LIBRARY_LINKER__...
-# and the outputs with no directory separator in them are the root binaries.
-# Where there is no build.ninja - the Makefile generator, an unpacked tree -
-# this returns None and the caller keeps the old behaviour, out loud.
 LINKER_RULES = ("CXX_EXECUTABLE_LINKER", "C_EXECUTABLE_LINKER",
                 "CXX_SHARED_LIBRARY_LINKER", "C_SHARED_LIBRARY_LINKER")
 
@@ -105,19 +78,7 @@ def wanted_at_root(path, name):
     return os.access(path, os.X_OK)
 
 
-# The game modules and the renderer do not live at the build root. They are
-# built under the directory their source is in - src/game/ja/game, src/render/vulkan -
-# and the engine looks for them BESIDE ITSELF, so they have to be flattened into
-# the root here. The bench does the same thing with a cp, which is where the
-# list came from: whatever smoke_headless.sh puts beside the engine is what an
-# install needs beside the engine.
-#
-# The renderer is a file here only in a non-monolith build; in a monolith one it
-# is inside the engine and there is nothing to copy. Both are fine.
-# Walked rather than listed, because where inside them the file lands is the
-# generator's business: Ninja puts it in src/game/ja/game and Visual Studio puts it
-# in src/game/ja/game/Release, and a path written out here is a path that is right
-# on one of the two.
+# The game modules and the renderer do not live at the build root.
 MODULE_DIRS = (
     "src/game",   # REPO-01: the build tree mirrors the source tree
     "src/render/vulkan",
@@ -127,21 +88,6 @@ MODULE_SUFFIXES = (".so", ".dll", ".dylib", ".pdb")
 
 
 # The PDB the build made and the package did not take.
-#
-# THIS IS CI-16, and it cost a whole crash report. Every frame of our own binary
-# in the report from the user's machine was a bare address - df3.x86_64+0x57a544
-# - because dbghelp finds symbols by looking for a PDB BESIDE the module, and
-# the archive that was delivered had not one .pdb in it. The build had them:
-# CMakeLists asks for /Z7 and /DEBUG precisely so that it would, and this tool
-# copies anything ending in .pdb. The package simply had not been made by this
-# tool.
-#
-# So the tool says so. Not "there are no symbols here" - a MinGW cross-build
-# genuinely makes none, it carries DWARF inside the executable, and refusing to
-# package that would be refusing the only Windows build this project can make
-# on Linux. The claim is narrower and cannot be wrong: THE BUILD MADE A PDB FOR
-# THIS MODULE AND THE PACKAGE DOES NOT HAVE IT. Nothing else can produce that
-# state except a package assembled by hand.
 def iter_module_files(build, subdir):
     """Yield (full_path, name) for shared libraries/PDBs under subdir.
 

@@ -23,34 +23,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 // Shared cgame: this file is compiled into BOTH games, and it is one file
 // rather than two copies. See claude/DF3-ARC03-Rule.md.
-//
-// It is the trap table - one thin wrapper per engine call - and it merges for a
-// reason worth stating, because the file NEXT to it in spirit does not. The
-// game module's g_functions.cpp cannot be shared (ARC-56): every case there
-// CALLS a function, and half of Academy's do not exist in Outcast. Here nothing
-// is called that is not answered, because:
-//
-//   - the syscall enum is ALREADY ONE FILE, src/engine/api/cg_public.h, holding the
-//     union of what both games ask for, and
-//   - there is ONE engine behind it. cl_cgame.cpp's switch answers all twelve
-//     of the calls that only one game makes - checked, one by one.
-//
-// So the union is what this file is now. Each game gets some wrappers it never
-// calls, and a wrapper nothing calls is a handful of instructions no path
-// reaches. The declarations stay per game in each cg_local.h, which is why
-// calling one of the other game's wrappers is still a compile error rather than
-// something that quietly works.
-//
-// TWO OVERLOADS OF cgi_AnyLanguage_ReadCharFromString, on purpose. They are not
-// two spellings of one call: Outcast's advances the caller's pointer and goes
-// to CG_ANYLANGUAGE_READFROMSTRING2, Academy's hands back an advance count and
-// goes to CG_ANYLANGUAGE_READFROMSTRING. Both trap numbers are in the shared
-// enum and both are answered by the engine.
-//
-// And the casts are Academy's: (qboolean)(x != 0) rather than (qboolean)x. The
-// syscalls return 0 or 1 today, so nothing moves, but casting an arbitrary int
-// straight onto a two-valued enum is a promise about a value this side does not
-// make.
 #include "cgame/cg_local.h"
 
 // this file is only included when building a dll

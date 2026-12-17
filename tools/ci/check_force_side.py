@@ -1,38 +1,5 @@
 #!/usr/bin/env python3
-"""The powers are named in the same order in all three places.
-
-WHY THIS FILE EXISTS.
-
-Academy's classification of the Force powers lived in one array,
-src/game/ja/game/wp_saber.cpp:173, whose entries were labelled by comment:
-
-    0,//FP_SABERATTACK
-    0,//FP_SABERDEFEND
-    0,//FP_SABERTHROW
-
-while the enum runs FP_SABERTHROW, FP_SABER_DEFENSE, FP_SABER_OFFENSE. Three
-labels, one order apart from the thing they labelled, for twenty-three years -
-and it cost nothing only because all three values were nought. The first entry
-to get a side would have got somebody else's.
-
-The array is gone. What replaced it names each power, so being off by one is no
-longer possible IN the list. What is still possible is the three copies of the
-NAMES drifting apart:
-
-    src/core/q_shared.h          forcePowers_t, the enum itself
-    src/core/force_side.h    DF3_FORCE_SIDE_LIST, the classification
-    tests/force_side_test.cpp        the stand-in enum the test compiles against
-
-The middle one is guarded by the compiler in a real build - the switch has no
-default, so -Wswitch refuses an unclassified power - but the test's stand-in is
-compiled on its own, and a rename in q_shared.h would leave it passing while
-meaning something else. So all three are read here and required to agree.
-
-Markers are not powers: FP_FIRST is an alias for FP_HEAL and NUM_FORCE_POWERS is
-the count. Both are skipped, by name, and the list of what counts as a marker is
-right here rather than inferred - a heuristic that decided what is a marker
-would be a fourth thing to keep in step.
-"""
+"""The powers are named in the same order in all three places."""
 
 import re
 import sys

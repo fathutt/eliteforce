@@ -29,35 +29,11 @@ static uiOption_t ui_options[] = {
 	{ "r_autoExposure",		"auto exposure",	"0 1",			"off on",
 		"Lighting",		qfalse },
 	// APPENDED TO THE GROUP RATHER THAN SORTED INTO IT, here and in the two
-	// groups below. Shadow detail belongs beside the shadow filter by meaning
-	// and is under it by four rows instead, and that is on purpose: a row's
-	// position is what a player's hand remembers and what a lane that walks the
-	// list by keystroke counts, so an addition goes on the end of its group
-	// where it renumbers nothing. The day this list is redesigned is the day to
-	// order it by meaning, and that is one edit rather than one per addition.
-	//
-	// LIGHTING AND NOT EFFECTS, and the group is the claim. What this computes
-	// is how much of the sky a point can see, which is a term in the lighting
-	// equation and not a filter over the picture - it belongs beside the
-	// shadows for the same reason the shadows are not in Effects.
-	//
-	// ONE ROW AND NOT FOUR. The radius, the exponent and the mix are all cvars
-	// and all archived, and none of them is a question to put to a player: two
-	// of them change what is measured and would need an eye on a real map to
-	// answer. The switch is the only one of the four with an answer a person
-	// has - whether they want it - so the switch is the one with a row.
+	// groups below.
 	{ "r_ambientOcclusion",	"ambient occlusion","0 1",			"off on",
 		"Lighting",		qfalse },
 	// The map's own size, and it is HERE rather than absent because it stopped
-	// being a latched setting. It used to need a vid_restart - the image was
-	// made once, at device time - and a row that asks a player to restart the
-	// game to see a shadow is a row nobody uses. The image is now rebuilt when
-	// the number changes, so the setting is worth offering.
-	//
-	// The values are the powers of two the image can be; the ceiling is the
-	// DEVICE's rather than this list's, and vk_set_shadowmap clamps to it. A
-	// row offering 4096 on a card that cannot make one is a row that lands on
-	// 2048 and says 4096, which is the one thing worth knowing about it.
+	// being a latched setting.
 	{ "r_shadowMapSize",	"shadow detail",	"256 512 1024 2048 4096",	nullptr,
 		"Lighting",		qfalse },
 	{ "r_softParticles",	"soft particles",	"0 1",			"off on",
@@ -82,17 +58,6 @@ static uiOption_t ui_options[] = {
 	// RENDER AT A DIFFERENT SIZE FROM THE WINDOW, in both directions: the two
 	// rows below are the same knob turned the two ways somebody wants it
 	// turned.
-	//
-	// This one renders SMALLER and stretches, which is what a machine that
-	// cannot hold the frame rate wants. The width and height it renders at are
-	// r_renderWidth and r_renderHeight and they have no row: a pair of pixel
-	// counts is not a choice a menu can offer sensibly, and the four modes here
-	// are about how the result reaches the window rather than about the size.
-	//
-	// The names say the two things that differ, in the order they matter: how
-	// the stretch is filtered, and whether the shape of the picture is kept.
-	// "fit" is the one that leaves black bars and is the one that does not
-	// distort anybody's face.
 	{ "r_renderScale",		"render scale",		"0 1 2 3 4",
 		"off sharp sharp-fit smooth smooth-fit",
 		"Display",		qfalse },
@@ -111,24 +76,7 @@ static uiOption_t ui_options[] = {
 	{ "r_gamma",			"gamma",			"0.5 0.6 0.7 0.8 0.9 1.0 1.2 1.4 1.6 1.8 2.0",	nullptr,
 		"Display",		qfalse },
 	// r_debugView WAS HERE, under a heading called Diagnostics, and it has moved
-	// to the debug table below. It is not a setting: nobody chooses to play with
-	// the normal buffer on the screen, and a settings screen that offers it is a
-	// settings screen with a developer tool in the middle of it.
-	// The migration switch was here - "new menu", off or on - and it went with
-	// the menu it was switching away from. A row that can turn the interface
-	// off is not a setting.
-	// THE ONE SETTING HERE THAT IS NOT ABOUT THE PICTURE.
-	//
-	// Outcast has had a saber colour since 2002 and no way to choose it; the
-	// spawn read blue out of the source. Academy's belongs on the sabre screen,
-	// which is not written yet, and until it is this row is where both games
-	// have one. The values ARE their own names, which is why the last two
-	// columns say the same words: a colour is a word, not a number with a word
-	// beside it.
-	//
-	// Not latched. The blade follows this while the game is running - the game
-	// watches the modification count - so a restart would be the wrong thing to
-	// promise.
+	// to the debug table below.
 	{ "g_saber_color",		"sabre colour",
 		"red orange yellow green blue purple",
 		"red orange yellow green blue purple",
@@ -146,18 +94,6 @@ static uiOption_t ui_options[] = {
 	{ "r_cubeMapping",		"cubemaps",			"0 1",			"off on",
 		"Textures",		qtrue },
 	// HOW A TEXEL IS FETCHED, under the OpenGL names the cvar has always taken.
-	//
-	// THREE OF THE SIX, and the three left out are left out on purpose. The
-	// filter is two decisions - what happens between texels and what happens
-	// between mip levels - and the six names are those two crossed. Four of the
-	// crossings are useful to nobody: a person who wants the picture sharp
-	// wants it sharp all the way, and a person who wants it smooth is not
-	// asking for a visible seam where one mip level ends.
-	//
-	// So the row offers the three points anybody actually sits on, under the
-	// names the rest of the industry uses for them rather than under the
-	// GL ones. Somebody who wants GL_NEAREST_MIPMAP_LINEAR can still type it,
-	// and the row will show the raw name rather than lie about it.
 	{ "r_textureMode",		"texture filter",
 		"GL_NEAREST GL_LINEAR_MIPMAP_NEAREST GL_LINEAR_MIPMAP_LINEAR",
 		"nearest bilinear trilinear",
@@ -165,16 +101,6 @@ static uiOption_t ui_options[] = {
 	// HOW MANY SAMPLES A TEXEL GETS WHEN THE SURFACE IS SEEN EDGE ON, which is
 	// every floor in the game past a few metres away. One sample is the filter
 	// above on its own and is what makes a corridor floor turn to mush.
-	//
-	// The row drives r_ext_max_anisotropy and not the switch beside it.
-	// r_ext_texture_filter_anisotropic is read as a boolean and is on by
-	// default, and one row that can turn the feature off - by asking for a
-	// single sample - is better than two rows that can each turn it off
-	// differently. Somebody who has set the switch to nought by hand will find
-	// this row does nothing, which is the one case it is worth knowing about.
-	//
-	// Sixteen is the ceiling the cvar is clamped to and the default; the DEVICE
-	// may allow fewer, and vk_texture_mode takes the smaller of the two.
 	{ "r_ext_max_anisotropy","anisotropic filter","1 2 4 8 16",	"off 2x 4x 8x 16x",
 		"Textures",		qfalse },
 	{ "s_volume",			"master volume",
@@ -195,54 +121,11 @@ static uiOption_t ui_options[] = {
 		"Mouse",		qfalse },
 	// DEVELOPER MODE, and it is the engine's cheat switch under the name it
 	// actually deserves.
-	//
-	// devMode is what Quake III called sv_cheats, what this engine called
-	// helpUsObi until the three projects agreed on one name, and what every
-	// CVAR_CHEAT in this tree is gated on - eighty-five of them: the renderer's
-	// thirty-one debug switches, the gamecode's AI and saber dials, the
-	// console's graphs.
-	// A person who wants any of that has had to know the word; a person who
-	// does not want it has had no way to be sure it was off.
-	//
-	// It is one row now, and it is what decides whether the console has a side
-	// panel at all - see the note in cl_rml.cpp. That is the whole reason it is
-	// worth a row rather than a wiki page: with it off there is nothing to
-	// disable, because there is nothing offered.
-	//
-	// LAST IN THE TABLE and in a group of its own, so that a person scrolling
-	// the settings screen for a picture setting never lands on it by accident.
 	{ "devMode",			"developer mode",	"0 1",			"off on",
 		"Developer",	qfalse },
 };
 
-/*
-=================
-THE OTHER LIST: what somebody opening a debug console came for.
-
-The console's side panel and the settings screen were the SAME table, so the
-panel carried a dozen rows about bloom and anisotropy that the main menu already
-has - and not one of the switches a person debugging a frame actually wants.
-Wireframe, sky off, culling off, lightmaps alone: every one of them was a cvar
-you had to know the name of and type.
-
-WHY IT IS A SECOND TABLE AND NOT A FLAG ON THE FIRST. The two lists have
-different audiences and almost no overlap; a column saying "show this one on the
-panel and not on the screen" would be a filter over a list that is mostly filtered
-out, and it would leave both screens reading the same order for two different
-purposes. r_debugView is the one row that used to be on the settings screen under
-"Diagnostics" and has moved here, where it belongs: it is not a setting.
-
-MOST OF THESE ARE CVAR_CHEAT, and that is not something to hide from. A row that
-does nothing is the worst thing a menu can contain, so UI_OptionLocked reads the
-flag off the cvar itself and the row is drawn locked while sv_cheats is nought.
-Nothing here declares it; a cvar that stops being a cheat stops being locked on
-the same day.
-
-The groups are what you are asking about rather than what part of the renderer
-answers: what is drawn, what the world is made of, what was thrown away, and
-what the frame cost.
-=================
-*/
+// THE OTHER LIST: what somebody opening a debug console came for.
 static const uiOption_t ui_debugOptions[] = {
 	// WHAT IS DRAWN
 	{ "r_showtris",			"wireframe",		"0 1",			"off on",
@@ -302,32 +185,8 @@ static const uiOption_t ui_debugOptions[] = {
 		"Frame",		qfalse },
 };
 
-/*
-=================
-The language, which is the one setting whose values are not known until the
-install is looked at.
-
-Every other row in the table above is a list somebody typed, because the answers
-are the same everywhere: a toggle is off and on, and multisampling is off, two,
-four and eight. The languages a copy of the game has are whatever is in
-base/strings, which differs per install and per retail edition, so the row has
-to be built rather than written.
-
-Built ONCE and kept, because it is a directory scan. SE_GetNumLanguages caches
-its own answer and this caches the strings made out of it, so a screen that
-opens fifty times reads the disk no more than the first one did.
-
-ONLY WHEN THERE IS A CHOICE. One language is not a setting: the row would sit
-there with a name on it and no other side to step to, and a player would press
-it and conclude the menu was broken. Nought languages is an install with no
-string files at all - which is every headless fixture - and the row would be
-worse than absent.
-
-The values ARE the labels. Everywhere else in this table the two differ because
-"0 1" means nothing to a person; here the value is the word "english", which is
-the thing to show.
-=================
-*/
+// The language, which is the one setting whose values are not known until the
+// install is looked at.
 static uiOption_t	ui_language;
 static char			ui_languageValues[512];
 static qboolean		ui_languageLooked;
@@ -445,27 +304,7 @@ int UI_OptionCount( uiOptionSet_t set )
 	return (int)ARRAY_LEN( ui_options ) + ( UI_LanguageOption() ? 1 : 0 );
 }
 
-/*
-=================
-UI_OptionLocked
-
-Whether this row can do anything at all right now.
-
-Most of the debug list is CVAR_CHEAT, and Cvar_Set refuses those outright while
-sv_cheats is nought - so without this the panel would be a column of switches
-that flip back the instant they are pressed, which is worse than not offering
-them.
-
-READ OFF THE CVAR rather than declared in the table, for the same reason
-UI_OptionControl derives the control from the values: a column would be a second
-thing to keep in step, and it would be wrong the day a cvar stopped being a
-cheat.
-
-A cvar the build does not have at all is locked too. That is not the same
-condition and it is the right answer to both: a row naming a cvar nothing
-registered is a row that can do nothing.
-=================
-*/
+// UI_OptionLocked
 qboolean UI_OptionLocked( const uiOption_t *opt )
 {
 	if ( !opt || !opt->cvar ) {
@@ -477,35 +316,11 @@ qboolean UI_OptionLocked( const uiOption_t *opt )
 	if ( flags == (unsigned)CVAR_NONEXISTENT ) {
 		return qtrue;
 	}
-	// NO CHEAT BRANCH, and it had one for an afternoon. Most of the debug list
-	// is CVAR_CHEAT, so the first version drew those rows greyed while cheats
-	// were off - and that was answering the wrong question. The panel lives in
-	// the console, the console does not open outside developer mode, and
-	// developer mode IS the cheat switch: there is no state in which a row of
-	// that panel is on screen and cannot be pressed.
-	//
-	// What is left is the case that has nothing to do with cheats: a row naming
-	// a cvar this build never registered. That one is real - a table outliving
-	// the cvar it names is exactly the drift check_cvars exists for - and it is
-	// the reason this function still exists at all.
+	// NO CHEAT BRANCH, and it had one for an afternoon.
 	return qfalse;
 }
 
-/*
-=================
-The groups, as a list.
-
-Derived from the table rather than kept beside it, because a second list is a
-second thing to forget: a setting added under a new heading would show up in the
-rows and not in the tabs, and a tab strip missing a tab is a screen that quietly
-hides settings.
-
-Order is first-appearance order in the table, which is the order the table is
-written in, which is the order a screen shows. Repeats are skipped rather than
-sorted away, so a group whose rows are split across the table still gets one tab
-- and its rows still land under it, because the filter is by name.
-=================
-*/
+// The groups, as a list.
 int UI_GroupCount( uiOptionSet_t set )
 {
 	int count = 0;
@@ -648,20 +463,7 @@ static const char *UI_ListWord( const char *list, int index, char *out, int size
 	return nullptr;
 }
 
-/*
-=================
-UI_OptionValueLabel
-
-What the setting's current value is called.
-
-Falls back to the value itself, and does so in three separate cases: a setting
-with no names for its values, a value that is not in the list, and a list of
-names shorter than the list of values. The last two are mistakes in the table
-above, and showing the number is the right way to report them - a row reading
-"vsync 3" is a row somebody fixes, and a row reading "vsync off" when the
-setting is 3 is a row that lies quietly.
-=================
-*/
+// UI_OptionValueLabel
 /*
 =================
 UI_Text
@@ -790,20 +592,7 @@ const char *UI_OptionValueLabel( const uiOption_t *opt )
 	return current;
 }
 
-/*
-=================
-UI_OptionCycle
-
-The next value in the list, wrapping.
-
-The line in the console is not decoration. A latched setting looks broken when
-it is clicked - the number moves and the picture does not - so the answer says
-which ones need a restart, and it says it at the moment somebody is wondering
-rather than in a footnote they have already stopped reading. It is also what the
-bench reads, which is a second reason to have exactly one place that changes a
-setting.
-=================
-*/
+// UI_OptionCycle
 /*
 =================
 UI_OptionValueCount
@@ -885,22 +674,7 @@ uiControl_t UI_OptionControl( const uiOption_t *opt )
 	return ( count > 12 ) ? UI_CONTROL_LIST : UI_CONTROL_STEPPER;
 }
 
-/*
-=================
-UI_OptionStep
-
-One value along, clamped at both ends.
-
-CLAMPED, not wrapped, and that is the whole point of this function existing
-beside UI_OptionCycle rather than replacing it. A control that wraps cannot say
-how many values there are or which way is forward; a control that stops can,
-and its arrow can be drawn dead when there is nowhere further to go.
-
-A value that is not in the list at all - somebody typed one into the console -
-lands on the first or the last rather than doing nothing, because a control that
-ignores a click once is a control nobody presses twice.
-=================
-*/
+// UI_OptionStep
 qboolean UI_OptionStep( const uiOption_t *opt, int direction )
 {
 	if ( !opt->values || direction == 0 ) {

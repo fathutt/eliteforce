@@ -23,22 +23,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 ////////////////////////////////////////////////////////////////////////////////////////
 // RAVEN STANDARD TEMPLATE LIBRARY
 //  (c) 2002 Activision
-//
-//
-// Vector
-// ------
-// The vector class is a simple addition to the array.  It supports some useful additions
-// like sort and binary search, as well as keeping track of the number of objects
-// contained within.
-//
-//
-//
-//
-//
-// NOTES:
-//
-//
-////////////////////////////////////////////////////////////////////////////////////////
 #if !defined(RATL_VECTOR_VS_INC)
 #define RATL_VECTOR_VS_INC
 
@@ -329,12 +313,6 @@ public:
 
 	////////////////////////////////////////////////////////////////////////////////////
 	// Heap Sort
-	//
-	// This sort algorithm has all the advantages of merge sort in terms of guarenteeing
-	// O(n log n) worst case, as well as all the advantages of quick sort in that it is
-	// "in place" and requires no additional storage.
-	//
-	////////////////////////////////////////////////////////////////////////////////////
 	void			sort()
 	{
 		// Temporary Data

@@ -22,12 +22,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 // Shared gamecode: this file is compiled into BOTH games, and it is one file
 // rather than two copies. See claude/DF3-ARC03-Rule.md.
-//
-// Academy's copy is the base, with the owner's decision of 14 September in it:
-// the damage is read from weaponData[WP_BOT_LASER] rather than written as the
-// constant BRYAR_PISTOL_DAMAGE. Same number today - the table row is seeded
-// from that constant - but the table follows weapons.dat and the constant does
-// not.
 #include "sim/g_local.h"
 #include "sim/w_local.h"
 #include "sim/g_functions.h"

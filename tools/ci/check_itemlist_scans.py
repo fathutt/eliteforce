@@ -1,48 +1,5 @@
 #!/usr/bin/env python3
-"""A scan over bg_itemlist must run to bg_numItems, not to a sentinel.
-
-WHY THIS EXISTS. src/game/common/game/g_items.h holds the ITM_ enumeration, it is
-shared by the two games, and it is the UNION of both. bg_itemlist is INDEXED BY
-THAT ENUMERATION - g_itemLoad.cpp puts each itemname into its own fixed slot -
-and items.dat names only the items its own game has. So the array is SPARSE:
-in Outcast slot 9, ITM_CONCUSSION_RIFLE_PICKUP, is empty, and so are five more.
-
-Six loops in the tree were written as
-
-    for ( item = bg_itemlist + 1 ; item->classname ; item++ )
-
-which walks until it meets an item with no classname. That used to mean the end
-of the list. Since the enumeration became the union it means slot 9, and nothing
-past slot 9 could be found in Outcast by any of them. Every Jedi Outcast map
-load died in cgame on
-
-    ERROR: Couldn't find item for weapon 17 ("")
-
-- the stun baton, slot 14, five past the hole. Every frame the smoke lane judged
-after that was a frame of the main menu, so thirty separate checks failed and
-not one of them was about its own subject.
-
-It is not a fixture artefact. Retail Outcast's items.dat has no concussion rifle
-either; the hole is at slot 9 there too.
-
-THE SHAPE, NOT THE NAME. The rule is that a for header naming bg_itemlist must
-also name bg_numItems, which is the only honest way to bound a walk over a
-sparse array. A loop bounded that way is free to test classname in its BODY -
-skipping a hole is exactly right - it just may not use the test as its bound.
-The six that were fixed now index the array inside the body, so their headers
-name bg_numItems and not bg_itemlist at all, which is the shape this wants.
-
-AND IT REFUSES TO REPORT SUCCESS ON AN EMPTY MEASUREMENT. "No bad loop found"
-is also what this check would say if bg_itemlist were renamed, or if it were
-pointed at the wrong tree. So it additionally requires that the array is still
-declared, and that at least one real scan bounded by bg_numItems is in front of
-it. Both were red in the mutation run; see DF3-Claude-Rules.md on checks that pass
-because they measured nothing.
-
-The for header is read with balanced parentheses rather than by line, because
-two of the six were already wrapped and a line-wise regex would have seen half a
-condition. That is the same lesson CI-25 cost.
-"""
+"""A scan over bg_itemlist must run to bg_numItems, not to a sentinel."""
 
 import os
 import re

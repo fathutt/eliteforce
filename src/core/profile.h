@@ -13,23 +13,6 @@ Foundation.
 #pragma once
 
 // WHERE A FRAME GOES, in nanoseconds, as percentiles rather than as an average.
-//
-// WHY THIS EXISTS AT ALL. Every performance task in this project's backlog was
-// written from READING the code: no vertex buffers, skinning on the processor,
-// a second skinning on every collision trace, a sort by pointer value. Those are
-// facts about the source and none of them is a measurement.
-//
-// The neighbouring tree already paid for the difference. Its roadmap carried a
-// three-week task - a batcher, a texture atlas and a sort by material - and the
-// first frame breakdown taken on real hardware said the sort costs TWO
-// MICROSECONDS and the whole engine spends 0.24 ms of a 16.7 ms frame. The task
-// was rewritten from the numbers. Nothing here has numbers yet.
-//
-// PERCENTILES AND NOT AN AVERAGE, and that is the second lesson from the same
-// measurement. The one real stutter in that table was a submit whose median was
-// 0.045 ms and whose worst frame was 15.5 - a texture upload, once per thousand
-// frames. An average hides that completely; it is the tail that the player
-// feels, and the tail is the only thing worth chasing.
 
 #include <stdint.h>
 
@@ -40,23 +23,6 @@ extern "C" {
 // THE ZONES, AS ONE LIST. The enum, the names and the count all come from here,
 // so a zone added in one place cannot be missing from another - which is the
 // defect this project has already paid for twice in the shader uniform block.
-//
-// Deliberately coarse. A profiler with two hundred zones measures itself; what
-// is wanted first is which QUARTER of the frame is expensive, and the fine
-// division comes after that question is answered and against the answer.
-//
-// THE gpu/ ROWS ARE THE CARD'S OWN CLOCK, not the processor's, and they are the
-// division this list said to wait for. gpu is the whole submission and has been
-// in the tree since 9d4e0ce; it answered its question - on the bench it comes
-// back within half a millisecond of present, which is what being GPU-bound
-// looks like - and the question it cannot answer is WHICH PASS. These five are
-// that. They are filled by Prof_Add out of a query pool a frame later, never by
-// a scope, and they do not nest: see src/render/vulkan/vk_gpu_zones.h.
-//
-// A SLASH AND NOT A COLON in the names, and the reason is a lane rather than
-// taste: tools/verify/profile_table.py takes its arguments as ZONE:N and
-// OUTER:INNER, so a zone called g:main made --calls g:main:1 three fields and
-// the whole lane died in a traceback. Found on the first run with the rows in.
 #define DF3_PROFILE_ZONES(X) \
 	X( JP_FRAME,      "frame" ) \
 	X( JP_SERVER,     "server" ) \
@@ -106,16 +72,6 @@ typedef struct {
 	// AND HOW MANY TIMES EACH ZONE WAS ENTERED IN THAT FRAME, which is a
 	// different question from how long it took and the one this project
 	// actually has open.
-	//
-	// The audit's claim about the collision-trace skinning is a claim about
-	// FREQUENCY: the whole model is skinned again for every trace against it.
-	// A duration alone cannot tell one expensive trace from forty cheap ones,
-	// and those two findings lead to opposite work - the first is an algorithm
-	// to replace, the second is a cache to switch on. G2API_CollisionDetectCache
-	// already exists in the tree and nothing calls it.
-	//
-	// Counted on the OUTERMOST entry only, so it counts the times the frame
-	// went into the zone rather than the depth it reached.
 	int32_t		count[DF3_PROFILE_FRAMES][JP_COUNT];
 
 	// How many frames have been written since the last reset, which is NOT the
@@ -133,20 +89,6 @@ typedef struct {
 } df3Profile_t;
 
 // THE PERCENTILE, ON AN ARRAY THE CALLER OWNS.
-//
-// Written as arithmetic in a header rather than as a method on the ring, for
-// the same reason tr_cluster.h is: this is the part with a claim in it, and a
-// claim is worth a test. The rest - a clock, a cvar, a console command - is
-// bookkeeping that a test would only restate.
-//
-// It SORTS ITS INPUT and leaves it ascending. A percentile is a position in a
-// sorted sequence; hiding that would mean copying inside a function whose whole
-// job is to be cheap, so it is said instead of surprising the caller.
-//
-// NEAREST RANK, not interpolated: the p-th percentile is the value at position
-// ceil( p/100 * n ), counting from one. These are measurements of frames that
-// happened, and the answer should be one of them - an interpolated 95th
-// percentile is a frame nobody rendered.
 static inline int64_t Prof_Percentile( int64_t *values, int count, int percent )
 {
 	int i, j, rank;
@@ -262,20 +204,6 @@ static inline void Prof_Stat( const df3Profile_t *prof, int zone,
 }
 
 // ENTERING AND LEAVING A ZONE, WITH THE CLOCK PASSED IN.
-//
-// The reading of the clock is the one thing here that cannot be tested - a
-// clock checked against itself proves nothing - so it is the only thing left
-// outside. Everything else is bookkeeping with rules in it, and the rules are
-// where the mistakes are: what a zone entered twice in one frame should report,
-// and what to do with a leave that has no enter.
-//
-// NESTING IS COUNTED, NOT FORBIDDEN. A view drawn through a portal runs the
-// whole scene walk again inside the first one, and a zone that simply
-// overwrote its start time would report the inner view's cost as the outer
-// view's total. Counting the depth and taking the clock only on the outermost
-// entry gives the wall time the frame spent anywhere inside that zone, counted
-// once - and the call count follows the same rule, so it says how many times
-// the frame went in rather than how deep it got.
 static inline void Prof_EnterAt( df3Profile_t *prof, int zone, int64_t now )
 {
 	if ( prof == nullptr || zone < 0 || zone >= JP_COUNT ) {
@@ -346,22 +274,6 @@ static inline void Prof_CommitFrame( df3Profile_t *prof, int at )
 
 
 // THE CARD'S OWN CLOCK, TURNED INTO THE SAME NANOSECONDS AS EVERY OTHER ZONE.
-//
-// A timestamp query returns a count of TICKS on a clock that is not the
-// processor's, and turning it into a duration needs two numbers the device
-// reports: how many nanoseconds a tick is (timestampPeriod, a float, and 1.0 on
-// nothing at all - 0.83 on one part here and 38.4 on another) and how many of
-// the sixty-four bits actually count (timestampValidBits).
-//
-// THE VALID BITS ARE THE WHOLE REASON THIS IS A FUNCTION. Some hardware reports
-// 32, and a 32-bit tick counter at a nanosecond a tick WRAPS EVERY FOUR
-// SECONDS. Subtracting without masking then gives a number near 2^64 for one
-// frame in a few hundred - which lands in the 99th percentile and the maximum,
-// which are the two columns anybody reads, and looks exactly like a stutter.
-//
-// Masking both ends and subtracting inside the mask gives the true short delta
-// through a wrap, because unsigned arithmetic wraps the same way the counter
-// does. That is the one claim here worth a test.
 static inline int64_t Prof_GpuNanoseconds( uint64_t begin, uint64_t end,
 	float period, int validBits )
 {
@@ -393,15 +305,7 @@ static inline int64_t Prof_GpuNanoseconds( uint64_t begin, uint64_t end,
 	}
 
 	// The multiply in floating point and the result in integers, so the rest of
-	// the profile stays integer nanoseconds. A frame is at most a few hundred
-	// million of them; the precision of a double covers that with room to
-	// spare.
-	//
-	// ROUNDED AND NOT TRUNCATED, and the difference is not cosmetic. The period
-	// arrives as a float: 0.83 is stored as 0.8299999833, so a million ticks
-	// truncate to 829999 nanoseconds instead of 830000. That is a bias in one
-	// direction on every sample, small on one frame and systematic over a ring
-	// of four thousand.
+	// the profile stays integer nanoseconds.
 	return (int64_t)( (double)delta * (double)period + 0.5 );
 }
 

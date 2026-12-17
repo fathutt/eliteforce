@@ -1,76 +1,5 @@
 #!/usr/bin/env python3
-"""The star field behind the cockpit, generated rather than photographed.
-
-WHAT IT REPLACES. Jedi Outcast draws the space behind the Raven's canopy as six
-quads wrapped around the scene, wearing textures/kejim/stars_scroll: one 1024
-JPEG laid down TWICE, at scale 4 and at scale 8, creeping at 0.0195 and 0.05.
-That is the "parallax" a player sees - two speeds of the same picture - and the
-same material is on Desann's shuttle (models/map_objects/cinematics/
-imp_shuttle.md3, surfaces box05 and mesh01) and on two Academy maps. Measured,
-not remembered: tools are starcensus.py and starwide.py, and they read the
-retail install in place.
-
-Ours has to be OURS - a retail texture cannot enter this repository - and it has
-to be a CUBE, because a cube sampled by view direction has no scroll to give
-away the box and no seam to hide.
-
-    make_stars.py <outdir>/<base> [--size N] [--seed N] [--stars N] [--hand F] [--check]
-
-WHAT IS IN THE TREE was made by this file with its defaults and --size 2048:
-seven thousand holes, seed 20260901, hand 0.35. assets/texture/stars_*.png,
-which a material reaches as texture/stars. Regenerating with the same
-arguments gives the same six files, byte for byte - the catalogue is seeded and
-nothing else in here is random.
-
-writes <base>_rt.png, _bk.png, _lf.png, _ft.png, _up.png and _dn.png, which is
-the naming and the orientation R_BuildSkyCubemap reads.
-
-HOW THE ORIGINALS WERE MADE, because it decides everything below.
-
-Not photography. The star field for the 1977 films was a sheet of dense black
-card PRICKED WITH A NEEDLE and lit from behind: the black is the card, and every
-star is the same hole, made by the same needle, showing the same lamp. John
-Dykstra's account of the camera work says the rest - the star element rode a
-sister camera that got the nodal point's roll, pitch and yaw only, "no track
-moves are necessary on the stars, as they are at an infinite distance and
-traveling toward them or away from them will not noticeably change their
-position in frame".
-
-THIS IS A CORRECTION, and it is the whole difference between the first version
-of this file and this one. The first tried to be a photograph: a power law of
-stellar magnitudes, black-body colours, four-way flares on the bright ones and a
-faint dust band. Every one of those is a thing a pricked card cannot do. They
-made the picture look like an astronomical plate, which is exactly what the films
-did not use.
-
-So:
-
-  the black is EVEN. No band, no dust, no gradient - it is card, and card has no
-  structure;
-
-  every star is the SAME SIZE AND SHAPE, because it is the same needle;
-
-  every star is the SAME BRIGHTNESS AND COLOUR, because it is the same lamp
-  behind the same hole;
-
-  and nothing flares. A pinhole has no diffraction spikes.
-
-What is left to get right is therefore only two things, and they are the two the
-technique does leave free:
-
-  WHERE the holes are - random on the sphere, and random in three dimensions so
-  that the seams between faces exist by construction rather than by copying. A
-  star near an edge lands on both faces because both project it;
-
-  and the arithmetic of light. Holes are accumulated as linear flux and encoded
-  to sRGB once, at the end. Two holes that overlap are brighter than one; adding
-  sRGB bytes instead makes that wrong in a way nothing shows until it is beside
-  something correct.
-
---hand N puts a small random variation back into size and brightness, for the
-look of a card pricked by a person rather than by a machine. It is nought by
-default, because that is what was asked for.
-"""
+"""The star field behind the cockpit, generated rather than photographed."""
 
 import math
 import os
@@ -115,15 +44,6 @@ STARS = 7000
 
 # THE TOTAL LIGHT A HOLE OF THE STANDARD SIZE PASSES, in linear units, summed
 # over every texel it touches - not its peak.
-#
-# Total and not peak because that is the quantity the aperture controls, and
-# because the two are different questions once a hole is about the size of a
-# texel: a smaller hole puts less light through AND concentrates what is left
-# into fewer texels, and only one of those two is a property of the card.
-#
-# Set so the standard hole's middle texel lands near 226 of 255 - bright, and
-# still short of clipping, because a field where every hole clips is a field
-# where no hole can be dimmer than another.
 STAR_TOTAL = 2.0
 
 # And one needle. The disc is a small Gaussian rather than a hard circle because
@@ -136,24 +56,6 @@ PSF_SIGMA = 0.58
 LAMP_RGB = (1.0, 0.985, 0.955)
 
 # HOW MUCH A HAND VARIES FROM A MACHINE, and it only varies ONE WAY.
-#
-# The card was pricked by a person, so the holes are not identical - and the
-# light each one passes is not a free parameter beside its size. A hole is an
-# APERTURE: what comes through it goes as its AREA, so a hole a fifth narrower
-# passes a third less light. Size and brightness are therefore one variable
-# here, not two, and getting that relation wrong is how a field of dots ends up
-# with big dim ones and small bright ones - which no lamp behind any card can
-# produce.
-#
-# The spread runs DOWNWARD from one, and that is the needle rather than a
-# preference: the widest hole a needle can make is the needle, and every lighter
-# touch makes a smaller one. So the standard hole is the largest, the
-# calibration of STAR_TOTAL is a calibration of the brightest star in the field,
-# and nothing can be brighter than it.
-#
-# This is how far below the needle's own gauge a hole may fall, as a fraction of
-# its radius. The light follows as the square, so 0.35 here means the smallest
-# hole passes 42 per cent of what the largest does.
 HAND = 0.35
 
 def sky_vec_for_st(axis, s, t):
@@ -261,16 +163,6 @@ def render_face(img_index, size, catalogue, hand):
 
         # INTEGRATED OVER THE TEXEL, not sampled at its centre, and this is the
         # whole of why a smaller hole comes out dimmer.
-        #
-        # Sampling the Gaussian at texel centres gives every hole the same peak
-        # no matter how small it is - the narrower it gets, the taller it has to
-        # be to carry its own light - so the picture would vary in size and not
-        # at all in brightness. Integrating asks the right question: how much of
-        # this hole's light lands on this texel. For a hole comfortably smaller
-        # than a texel that is nearly all of it, so the texel goes as the area,
-        # which is what a person looking at the card would say.
-        #
-        # Separable, because a two-dimensional Gaussian is the product of two.
         k = 1.0 / (sigma * math.sqrt(2.0))
 
         x0 = max(0, int(math.floor(fx)) - radius)
@@ -499,13 +391,6 @@ def seam_report(faces, size, catalogue):
             if st is None:
                 continue
             # Inside the face, or within about a texel of its edge.
-            #
-            # THE WIDTH OF THIS BAND IS THE TEST, and the first value tried was
-            # 2.5 texels, which failed 112 times out of 484 and was right to:
-            # a hole two texels outside a face contributes exp(-9) of itself to
-            # its nearest texel, so the face correctly draws nothing, and the
-            # direction belongs to the other face anyway. Only a hole ON the
-            # boundary is genuinely owned by both.
             over = 0.7 / (size * 0.5)
             if not (-1.0 - over <= st[0] <= 1.0 + over):
                 continue

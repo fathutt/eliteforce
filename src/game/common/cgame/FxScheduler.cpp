@@ -351,17 +351,8 @@ void SEffectTemplate::operator=(const SEffectTemplate &that)
 	}
 }
 
-//------------------------------------------------------
 // Clean
 //	Free up any memory we've allocated so we aren't leaking memory
-//
-// Input:
-//	Whether to clean everything or just stop the playing (active) effects
-//
-// Return:
-//	None
-//
-//------------------------------------------------------
 void CFxScheduler::Clean(bool bRemoveTemplates /*= true*/, int idToPreserve /*= 0*/)
 {
 	int								i, j;
@@ -432,17 +423,9 @@ void CFxScheduler::Clean(bool bRemoveTemplates /*= true*/, int idToPreserve /*= 
 	}
 }
 
-//------------------------------------------------------
 // RegisterEffect
 //	Attempt to open the specified effect file, if
 //	file read succeeds, parse the file.
-//
-// Input:
-//	path or filename to open
-//
-// Return:
-//	int handle to the effect
-//------------------------------------------------------
 int CFxScheduler::RegisterEffect( const char *path, bool bHasCorrectPath /*= false*/ )
 {
 	// Dealing with file names:
@@ -648,35 +631,17 @@ int CFxScheduler::ParseEffectDfscriptFile( const char *nameNoExt, const char *pa
 	return handle;
 }
 
-//------------------------------------------------------
 // AddPrimitiveToEffect
 //	Takes a primitive and attaches it to the effect.
-//
-// Input:
-//	Effect template that we tack the primitive on to
-//	Primitive to add to the effect template
-//
-// Return:
-//	None
-//------------------------------------------------------
 void CFxScheduler::AddPrimitiveToEffect( SEffectTemplate *fx, CPrimitiveTemplate *prim )
 {
 	fx->mPrimitives.push_back( prim );
 	fx->mPrimitiveCount = static_cast<int>( fx->mPrimitives.size() );
 }
 
-//------------------------------------------------------
 // GetNewEffectTemplate
 //	Finds an unused effect template and returns it to the
 //	caller.
-//
-// Input:
-//	pointer to an id that will be filled in,
-//	file name-- should be NULL when requesting a copy
-//
-// Return:
-//	the id of the added effect template
-//------------------------------------------------------
 SEffectTemplate *CFxScheduler::GetNewEffectTemplate( int *id, const char *file )
 {
 	if ( mEffectTemplates.empty() )
@@ -717,37 +682,17 @@ SEffectTemplate *CFxScheduler::GetNewEffectTemplate( int *id, const char *file )
 	return effect;
 }
 
-//------------------------------------------------------
 // GetEffectCopy
 //	Returns a copy of the desired effect so that it can
 //	easily be modified run-time.
-//
-// Input:
-//	file-- the name of the effect file that you want a copy of
-//	newHandle-- will actually be the returned handle to the new effect
-//				you have to hold onto this if you intend to call it again
-//
-// Return:
-//	the pointer to the copy
-//------------------------------------------------------
 SEffectTemplate *CFxScheduler::GetEffectCopy( const char *file, int *newHandle )
 {
 	return ( GetEffectCopy( mEffectIDs[file], newHandle ) );
 }
 
-//------------------------------------------------------
 // GetEffectCopy
 //	Returns a copy of the desired effect so that it can
 //	easily be modified run-time.
-//
-// Input:
-//	fxHandle-- the handle to the effect that you want a copy of
-//	newHandle-- will actually be the returned handle to the new effect
-//				you have to hold onto this if you intend to call it again
-//
-// Return:
-//	the pointer to the copy
-//------------------------------------------------------
 SEffectTemplate *CFxScheduler::GetEffectCopy( int fxHandle, int *newHandle )
 {
 	if ( fxHandle < 1 || fxHandle >= static_cast<int>( mEffectTemplates.size() ) || !mEffectTemplates[fxHandle].mInUse )
@@ -783,17 +728,8 @@ SEffectTemplate *CFxScheduler::GetEffectCopy( int fxHandle, int *newHandle )
 	return nullptr;
 }
 
-//------------------------------------------------------
 // GetPrimitiveCopy
 //	Helper function that returns a copy of the desired primitive
-//
-// Input:
-//	fxHandle - the pointer to the effect copy you want to override
-//	componentName - name of the component to find
-//
-// Return:
-//	the pointer to the desired primitive
-//------------------------------------------------------
 CPrimitiveTemplate *CFxScheduler::GetPrimitiveCopy( SEffectTemplate *effectCopy, const char *componentName )
 {
 	if ( !effectCopy || !effectCopy->mInUse )
@@ -823,18 +759,8 @@ static void ReportPlayEffectError(int id)
 }
 
 
-//------------------------------------------------------
-// PlayEffect
-//	Handles scheduling an effect so all the components
-//	happen at the specified time.  Applies a default up
-//	axis.
-//
-// Input:
-//	Effect file id and the origin
-//
-// Return:
-//	none
-//------------------------------------------------------
+// PlayEffect Handles scheduling an effect so all the components happen at the
+// specified time.
 void CFxScheduler::PlayEffect( int id, vec3_t origin, bool isPortal )
 {
 	vec3_t	axis[3];
@@ -846,18 +772,8 @@ void CFxScheduler::PlayEffect( int id, vec3_t origin, bool isPortal )
 	PlayEffect( id, origin, axis, -1, -1, isPortal );
 }
 
-//------------------------------------------------------
-// PlayEffect
-//	Handles scheduling an effect so all the components
-//	happen at the specified time.  Takes a fwd vector
-//	and builds a right and up vector
-//
-// Input:
-//	Effect file id, the origin, and a fwd vector
-//
-// Return:
-//	none
-//------------------------------------------------------
+// PlayEffect Handles scheduling an effect so all the components happen at the
+// specified time.
 void CFxScheduler::PlayEffect( int id, vec3_t origin, vec3_t forward, bool isPortal )
 {
 	vec3_t	axis[3];
@@ -869,19 +785,9 @@ void CFxScheduler::PlayEffect( int id, vec3_t origin, vec3_t forward, bool isPor
 	PlayEffect( id, origin, axis, -1, -1, isPortal );
 }
 
-//------------------------------------------------------
 // PlayEffect
 //	Handles scheduling an effect so all the components
 //	happen at the specified time.  Uses the specified axis
-//
-// Input:
-//	Effect file name, the origin, and axis.
-//	Optional boltInfo (defaults to -1)
-//  Optional entity number to be used by a cheap entity origin bolt (defaults to -1)
-//
-// Return:
-//	none
-//------------------------------------------------------
 void CFxScheduler::PlayEffect( const char *file, vec3_t origin, vec3_t axis[3], const int boltInfo, const int entNum, bool isPortal, int64_t iLoopTime, bool isRelative )
 {
 	char	sfile[MAX_QPATH];
@@ -907,19 +813,9 @@ void CFxScheduler::PlayEffect( const char *file, vec3_t origin, vec3_t axis[3], 
 	PlayEffect( mEffectIDs[sfile], origin, axis, boltInfo, entNum, isPortal, iLoopTime, isRelative );
 }
 
-//------------------------------------------------------
 // PlayEffect
 //	Handles scheduling an effect so all the components
 //	happen at the specified time.  Uses the specified axis
-//
-// Input:
-//	Effect file name, the origin, and axis.
-//	Optional boltInfo (defaults to -1)
-//  Optional entity number to be used by a cheap entity origin bolt (defaults to -1)
-//
-// Return:
-//	none
-//------------------------------------------------------
 void CFxScheduler::PlayEffect( const char *file, int clientID, bool isPortal )
 {
 	char	sfile[MAX_QPATH];
@@ -1023,19 +919,9 @@ void CFxScheduler::PlayEffect( const char *file, int clientID, bool isPortal )
 	}
 }
 
-//------------------------------------------------------
 // CreateEffect
 //	Creates the specified fx taking into account the
 //	multitude of different ways it could be spawned.
-//
-// Input:
-//	template used to build the effect, desired effect origin,
-//	desired orientation and how late the effect is so that
-//	it can be moved to the correct spot
-//
-// Return:
-//	none
-//------------------------------------------------------
 void CFxScheduler::CreateEffect( CPrimitiveTemplate *fx, int clientID, int64_t delay )
 {
 	vec3_t	sRGB, eRGB;
@@ -1195,19 +1081,9 @@ void CFxScheduler::CreateEffect( CPrimitiveTemplate *fx, int clientID, int64_t d
 	}
 }
 
-//------------------------------------------------------
 // PlayEffect
 //	Handles scheduling an effect so all the components
 //	happen at the specified time.  Uses the specified axis
-//
-// Input:
-//	Effect id, the origin, and axis.
-//	Optional boltInfo (defaults to -1)
-//  Optional entity number to be used by a cheap entity origin bolt (defaults to -1)
-//
-// Return:
-//	none
-//------------------------------------------------------
 void CFxScheduler::PlayEffect( int id, vec3_t origin, vec3_t axis[3], const int boltInfo, const int entNum, bool isPortal, int64_t iLoopTime, bool isRelative )
 {
 	SEffectTemplate			*fx;
@@ -1385,18 +1261,8 @@ void CFxScheduler::PlayEffect( int id, vec3_t origin, vec3_t axis[3], const int 
 	}
 }
 
-//------------------------------------------------------
-// PlayEffect
-//	Handles scheduling an effect so all the components
-//	happen at the specified time.  Applies a default up
-//	axis.
-//
-// Input:
-//	Effect file name and the origin
-//
-// Return:
-//	none
-//------------------------------------------------------
+// PlayEffect Handles scheduling an effect so all the components happen at the
+// specified time.
 void CFxScheduler::PlayEffect( const char *file, vec3_t origin, bool isPortal )
 {
 	char	sfile[MAX_QPATH];
@@ -1414,18 +1280,8 @@ void CFxScheduler::PlayEffect( const char *file, vec3_t origin, bool isPortal )
 #endif
 }
 
-//------------------------------------------------------
-// PlayEffect
-//	Handles scheduling an effect so all the components
-//	happen at the specified time.  Takes a forward vector
-//	and uses this to complete the axis field.
-//
-// Input:
-//	Effect file name, the origin, and a forward vector
-//
-// Return:
-//	none
-//------------------------------------------------------
+// PlayEffect Handles scheduling an effect so all the components happen at the
+// specified time.
 void CFxScheduler::PlayEffect( const char *file, vec3_t origin, vec3_t forward, bool isPortal )
 {
 	char	sfile[MAX_QPATH];
@@ -1443,18 +1299,8 @@ void CFxScheduler::PlayEffect( const char *file, vec3_t origin, vec3_t forward, 
 #endif
 }
 
-//------------------------------------------------------
-// AddScheduledEffects
-//	Handles determining if a scheduled effect should
-//	be created or not.  If it should it handles converting
-//	the template effect into a real one.
-//
-// Input:
-//	boolean portal (true when adding effects to be drawn in the skyportal)
-//
-// Return:
-//	none
-//------------------------------------------------------
+// AddScheduledEffects Handles determining if a scheduled effect should be
+// created or not.
 void CFxScheduler::AddScheduledEffects( bool portal )
 {
 	TScheduledEffect::iterator	itr, next;
@@ -1539,13 +1385,6 @@ void CFxScheduler::AddScheduledEffects( bool portal )
 						// VEC3_ORIGIN AND NOT THE BOLT'S POSITION, and getting
 						// this wrong is the whole difference between an effect
 						// that follows and one that flies away.
-						//
-						// CreateEffect adds the origin it is handed to the
-						// offset it computes from the template, and for a
-						// following effect that sum IS the offset - it is added
-						// to the bolt again on every frame. Hand it the bolt's
-						// world position and the effect moves a bolt's distance
-						// away from the bolt every time it is drawn.
 						CreateEffect( effect->mpTemplate,
 										vec3_origin, axis,
 										0, effect->mEntNum,
@@ -1575,19 +1414,9 @@ void CFxScheduler::AddScheduledEffects( bool portal )
 	gEffectsInPortal = false;
 }
 
-//------------------------------------------------------
 // CreateEffect
 //	Creates the specified fx taking into account the
 //	multitude of different ways it could be spawned.
-//
-// Input:
-//	template used to build the effect, desired effect origin,
-//	desired orientation and how late the effect is so that
-//	it can be moved to the correct spot
-//
-// Return:
-//	none
-//------------------------------------------------------
 void CFxScheduler::CreateEffect( CPrimitiveTemplate *fx, const vec3_t origin, vec3_t axis[3], int64_t lateTime,
 								int clientID, int modelNum, int boltNum )
 {
@@ -1603,18 +1432,6 @@ void CFxScheduler::CreateEffect( CPrimitiveTemplate *fx, const vec3_t origin, ve
 	AxisCopy( axis, ax );
 
 	// FOLLOWING A BOLT CHANGES WHAT EVERY NUMBER IN THE TEMPLATE MEANS.
-	//
-	// An ordinary effect is placed in the world: its origin, velocity and
-	// acceleration are turned into world vectors here, once, and the primitive
-	// draws itself wherever that put it. One that follows a bolt is placed
-	// RELATIVE to the bolt, and the primitive re-reads the bolt every frame -
-	// so the same three numbers have to stay in the bolt's own frame instead of
-	// being resolved against the axis we were handed.
-	//
-	// That is five separate places below and not one, which is worth saying
-	// because missing any of them gives an effect that is attached correctly
-	// and moves wrongly: the origin, the second origin, the velocity, the
-	// acceleration, and the flag itself.
 	const bool	bolted = ( clientID >= 0 && modelNum >= 0 && boltNum >= 0 );
 	int			flags = fx->mFlags;
 	// One millisecond for a primitive whose .efx names no life, when this was

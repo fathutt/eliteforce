@@ -1,31 +1,5 @@
 #!/usr/bin/env python3
-"""Do two parts of one frame differ, and by how much?
-
-Every other comparison here is between two frames. This one is inside a single
-frame, and it exists because counting differing pixels could not answer the
-question volumetric fog asks.
-
-That question is whether the fog's colour follows the map's lighting. The
-obvious check - photograph the scene with the effect off and on and count what
-changed - passes just as happily when the effect reads ONE cell of the light
-volume everywhere: every fogged pixel still changes, and the count and the
-centre of mass look the same either way. Mutation-tested, and it passed. A check
-that cannot fail is not a check.
-
-What separates the two is a gradient. Put a bright half and a dim half in the
-volume, look at two patches of frame at the same distance, and a working march
-reports different colours for them while a constant one reports the same colour
-twice. So this measures the MEAN of a channel in two boxes and asserts how far
-apart they are - with an upper bound as well as a lower one, because the same
-tool then states the control: with the effect off, those two patches have to
-agree.
-
-    tga_box_delta.py <frame.tga> x0,y0,x1,y1 x0,y0,x1,y1 CHANNEL [--min N] [--max N]
-                     [--peak]
-
-Boxes are fractions of the image, 0,0 top left. CHANNEL is r, g, b or l for
-luminance. Targa stores blue, green, red; handled below.
-"""
+"""Do two parts of one frame differ, and by how much?"""
 
 import os
 import struct
@@ -83,13 +57,6 @@ def read_tga(path):
 
 
 # in_light DEFAULTS TO None, AND False IS NOT THE SAME THING.
-#
-# The body below asks "is in_light not None" to decide whether to convert at
-# all, and then passes the same value on as the CURVE to convert with. A default
-# of False therefore meant "yes, convert, with curve False" - and False is 0,
-# which is the interface curve. Every caller in this tree passes the value
-# explicitly, so nothing has ever taken that path; it was a defect waiting for
-# the first caller who did not.
 def box_mean(width, height, stride, pixels, top_down, box, channel, peak=False,
              in_light=None):
     """The mean of a box, or its BRIGHTEST pixel.

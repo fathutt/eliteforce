@@ -22,27 +22,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 // Shared gamecode: this file is compiled into BOTH games, and it is one file
 // rather than two copies. See claude/DF3-ARC03-Rule.md.
-//
-// Academy's copy, by the owner's decision of 14 September, and three things in
-// it change what Outcast does. Each was measured before it was written down.
-//
-// ONE, WHO DODGES. Outcast offers Jedi_DodgeEvasion only to an entity holding
-// a saber. Academy also offers it to CLASS_REBORN and CLASS_BOBAFETT. REBORN
-// EXIST IN OUTCAST - this is not a dead branch like the Force Sight ones in the
-// bowcaster and the repeater - so reborn will now dodge disruptor fire they
-// used to take. Boba Fett is Academy's alone and is dead here.
-//
-// TWO, THE SNIPER BEAM. Outcast sent EV_DISRUPTOR_SNIPER_SHOT on every step of
-// the trace, each from the previous impact point, so a shot through three
-// bodies drew three segments. Academy draws ONE beam after the loop, from the
-// muzzle to wherever the shot finally stopped, with its own note saying so.
-//
-// THREE, MOVERS. Academy breaks out of the trace loop when it damages an
-// ET_MOVER. Outcast's alt shot carried on through it.
-//
-// And one thing that is not a change: G_GetHitLocFromTrace used to be defined
-// in Outcast's copy of this file and in Academy's g_weapon.cpp, character for
-// character the same. It now lives in g_weapon.cpp in both.
 #include "sim/g_local.h"
 #include "sim/b_local.h"
 #include "sim/g_functions.h"

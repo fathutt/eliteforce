@@ -1,52 +1,5 @@
 #!/usr/bin/env python3
-"""Where two frames differ, not how much.
-
-ab_frames.py asks whether two runs drew the same picture, which is the question
-for a change that is supposed to be invisible. This asks the opposite question
-about one thing that is supposed to be visible: something was drawn in the
-second frame and not the first, and it belongs in a particular place.
-
-The reason it exists is the crosshair. It was placed at half of 640 in a space
-that is as wide as the window is at 480 units tall - 1707 units on 21:9 - so it
-sat a fifth of the way in from the left instead of at the centre. On 4:3 the two
-numbers are the same and the defect is invisible, which is why it survived thirty
-years. No colour check can find it: the crosshair is white and so is half the
-fixture. What identifies it is that it is the only thing that changed between a
-frame drawn with it and a frame drawn without.
-
-    tga_diff_where.py <without.tga> <with.tga> x0,y0,x1,y1 [min pixels] [max]
-                      [--threshold N] [--same] [--only-inside] [--also-inside BOX]
-                      [--crop BOX] [--outside N]
-                      [--min-run N]
-
---same asks the other question: that the two frames are the SAME picture, which
-is what a conversion that is supposed to change nothing has to answer.
-
---only-inside is the strict form of the box. Normally the box holds the CENTRE
-of what changed, which is the right question for "was this drawn in the right
-place" and a weak one for "did anything else move": half the frame can change
-and still average out to the middle of the box. With this, every changed pixel
-has to be inside it, and the report names the worst stray. That is the question
-a screen full of rows asks - a click has to change ONE row - and a centroid
-cannot answer it.
-
---threshold is how far apart a channel has to be before a pixel counts as
-changed, and the default of forty is right for anything that REPLACES what was
-there. It is wrong for a small multiplier: the caustic web under a liquid
-surface shifts most of its pixels by ten to thirty, so counting at forty counts
-its tail rather than the effect, and the same code on two machines then reports
-four thousand pixels and eight hundred. Lower it for effects like that, and keep
-the box: what stops a loose threshold from passing on noise is that the noise is
-nowhere in particular.
-
-The box is in fractions of the image, 0,0 top left. The count and the centre of
-mass both have to be right: too few pixels means it was not drawn at all, too
-many means it is the wrong shape - a disc covers pi/4 of the square that bounds
-it, so a square drawn where a disc belongs is a quarter too big - and a centre
-outside the box means it was drawn somewhere else.
-
-Targa stores blue, green, red. Handled below.
-"""
+"""Where two frames differ, not how much."""
 
 import os
 import struct
@@ -60,17 +13,6 @@ THRESHOLD = 40
 
 
 # --light: THE THRESHOLD IS ABOUT LIGHT, NOT ABOUT LEVELS.
-#
-# Forty levels is a fine bar for "did this pixel change" while a level is the
-# number the renderer wrote. Once there is a tone curve in front of it, forty
-# levels near white is an enormous change in light and forty levels near black
-# is a small one - so a bar in levels asks a different question depending on how
-# bright the thing behind the change happens to be.
-#
-# It cost the crosshair check twice. A white disc over the renderer's 0.75
-# marker grey differs by 26 levels and by 64 of light; over a lane's own bright
-# backdrop it differs by 23 levels and by 153 of light. In levels the disc was
-# reported missing in both. It was drawn, in the right place, at the right size.
 _LIGHT = None
 
 
@@ -131,16 +73,6 @@ def main():
 
     # A SECOND PLACE A DIFFERENCE IS ALLOWED, and it exists for one reason:
     # moving a highlight changes TWO rows.
-    #
-    # --only-inside asks that everything which changed be in one box, which is
-    # the right question for "a click changed one row" and becomes the wrong one
-    # the moment the pointer and the keyboard share a focus. Then the row that
-    # was focused loses its highlight at the same moment the new one gains it,
-    # and a check with one box reports seventeen thousand stray pixels in a
-    # screen that is behaving perfectly.
-    #
-    # Named rather than folded into a bigger box, because the two rows are not
-    # adjacent and a box that spanned them would also cover everything between.
     also = None
     if "--also-inside" in args:
         i = args.index("--also-inside")
@@ -148,33 +80,6 @@ def main():
         del args[i:i + 2]
 
     # WHAT IS NOT PART OF THE PICTURE AT ALL.
-    #
-    # The frame is letterboxed - 960 pixels of content inside 1280 - and the
-    # margins are black by construction. Pixels out there differ between two
-    # runs of the same binary by the edge of the blit: measured on the generated
-    # normals lane, 9 of them on one run and 90 on the next, all within six
-    # pixels of the left edge.
-    #
-    # A budget for those was tried first and is the wrong shape: it makes the
-    # number the check tolerates depend on how noisy the margin happened to be,
-    # which is the run written into the check again. --crop says the honest
-    # thing instead - this region is the picture, and the rest is not being
-    # looked at.
-    #
-    # Distinct from the box that follows it. The crop decides which pixels are
-    # examined; the box is the CLAIM about where the differences among them are.
-    # AND A PIXEL OR TWO OF SLACK INSIDE IT, which is a different thing from the
-    # crop and needs its own reason.
-    #
-    # The crop is about a region that is not the picture. This is about the
-    # picture itself: the frame is multisampled, and an edge that lands between
-    # two samples resolves a level differently from one run to the next.
-    # Measured on the generated normals lane once the margins were cropped away:
-    # one stray pixel, at 1114,448, which is inside the content and nowhere near
-    # the man.
-    #
-    # Small on purpose. The mutation this check exists to catch - a second thing
-    # in the frame changing - moves thousands.
     allow_outside = 0
     if "--outside" in args:
         i = args.index("--outside")
@@ -182,23 +87,6 @@ def main():
         del args[i:i + 2]
 
     # A SEAM IS ONE PIXEL WIDE. A DIFFERENCE IS NOT.
-    #
-    # Two pictures laid out in spaces whose scales differ by a fraction of a per
-    # cent land their edges on different sides of the same pixel, and every edge
-    # in the frame then differs by one column. That is not a difference anybody
-    # can see and it is not what any check here is asking about.
-    #
-    # Measured, on the lane that compares a converted menu against the menu it
-    # was converted from: 2424 runs of width ONE and 72 runs of width
-    # SEVENTY-TWO. The 72s are the old interface's mouse cursor, which is the
-    # difference the lane is there to identify; the 1s are the boundary between
-    # a 4:3 space of 640 units and a window-shaped space of 853, which cannot be
-    # made to agree because 1280 divided by 853 is not 1.5.
-    #
-    # So this drops differing pixels whose horizontal run is shorter than N. It
-    # is off by default, because for everything else a one-pixel difference is a
-    # difference, and it is not a tolerance on the COUNT - a run of two survives
-    # whole, and a thousand of them are still a thousand.
     min_run = 1
     if "--min-run" in args:
         i = args.index("--min-run")
@@ -341,13 +229,6 @@ def main():
 
     # Nothing differed, and the caller asked for nothing - which is a question
     # about sameness rather than a check of a shape, and the answer is yes.
-    #
-    # It used to divide by count here and die of it. That is the wrong end to
-    # fail at: this tool is reached for exactly when somebody wants to know
-    # whether two frames are the same, and a traceback is not an answer. It cost
-    # nothing to find because the traceback names the line, and it would have
-    # cost a great deal inside a lane, where a crashing check and a passing one
-    # are told apart only by an exit code nobody printed.
     if count == 0:
         print(f"{with_it}: identical to {without} beyond a step of {threshold}")
         return 0

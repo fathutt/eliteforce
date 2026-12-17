@@ -94,23 +94,7 @@ VkCommandBuffer vk_begin_command_buffer( void )
     return command_buffer;
 }
 
-/*
-WHAT THE ONE-SHOT PATH COSTS, MEASURED RATHER THAN ASSUMED.
-
-RG-08 says removing the vkQueueWaitIdle below "will noticeably speed up map
-loading". That is a reasonable guess written down two weeks ago and it is still
-a guess: nobody has counted the submissions or timed the waits. The frame
-profiler measures frames, and this happens between them.
-
-So the number comes first. Every one-shot submission is counted and every wait
-is timed, and RE_EndRegistration prints the pair once per load and clears it. If
-it says four milliseconds over eleven submissions, RG-08 is not worth the
-synchronisation it would need; if it says two seconds over six hundred, it is
-the first thing to do.
-
-Counting is two integers and one Sys_Milliseconds around a call that already
-blocks, so the measurement cannot be what makes it slow.
-*/
+// WHAT THE ONE-SHOT PATH COSTS, MEASURED RATHER THAN ASSUMED.
 int	vk_one_shot_count;
 int	vk_one_shot_wait_ms;
 int	vk_one_shot_worst_ms;

@@ -1,42 +1,5 @@
 #!/usr/bin/env python3
-"""Build a signed distance field atlas for the engine's text.
-
-Two inputs, because the game's own typefaces are not TrueType. The menus are set
-in Raven's bitmap fonts - a .fontdat of metrics beside a .tga of glyphs - and
-those are the look of the game. Generating the atlas from some system font would
-give sharp text in the wrong typeface, which is not an improvement. So the
-bitmap fonts are the primary input, and a TrueType face is the fallback for the
-code points they do not have, which is most of the world: the shipped fonts stop
-at 256 glyphs and there is no Cyrillic anywhere in them.
-
-Why this exists rather than a call to msdf-atlas-gen: the atlas is an input to
-the build, it has to be reproducible on any machine that can run the rest of the
-tools, and adding a C++ project with three submodules to get one PNG is a worse
-trade than three hundred lines here. The output format is ours either way,
-because the renderer has to read it.
-
-From an outline the field is multi-channel; from a bitmap it is one channel
-copied into three. That is not a shortcut being hidden: multi-channel needs to
-know where the edges are, and a bitmap only says how much ink covers each texel.
-The shader takes the median of the three either way, and on a replicated channel
-the median is that channel, so one shader reads both. What is lost is corner
-sharpness the source bitmap never had - these glyphs were rasterised at sixteen
-to thirty-two pixels and their corners are already soft.
-
-What an MSDF is, in one paragraph. A signed distance field stores, per texel,
-how far that texel is from the glyph outline - negative inside, positive out -
-so the shape can be recovered at any size by asking where the distance crosses
-zero. One channel rounds off corners, because a corner is exactly where two
-edges are equidistant and the field has to pick one. Multi-channel keeps three
-fields, assigns each edge a pair of channels, and takes the median of the three
-at lookup: at a corner the two edges disagree in one channel and agree in the
-other two, so the median follows the corner instead of rounding it.
-
-Curves are flattened to line segments before distances are measured. msdfgen
-solves the cubic exactly; at the sizes an atlas is generated for - a 48 pixel em
-with a 4 pixel range - the difference is below a texel, and a flattening
-tolerance that says so is worth more than the algebra.
-"""
+"""Build a signed distance field atlas for the engine's text."""
 
 import argparse
 import json
@@ -624,13 +587,6 @@ def build(args):
 
 
 # --- what the engine actually reads --------------------------------------
-#
-# The JSON above is for reading and for preview.py. The engine gets this
-# instead, because a renderer that has to carry a JSON parser to load a font
-# has acquired a dependency for the sake of a file format nobody types.
-#
-# Glyphs are sorted by code point so a lookup is a binary search, which matters:
-# every character of every string drawn does one.
 
 DFFONT_MAGIC = b'DFXF'
 DFFONT_VERSION = 1

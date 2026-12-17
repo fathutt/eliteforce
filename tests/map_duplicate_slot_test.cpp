@@ -1,22 +1,4 @@
 // RATL-10: a pool slot lost for good, once per duplicate insert.
-//
-// set_base::insert calls alloc_key, which TAKES A POOL SLOT, and then
-// insert_alloced_key -> insert_internal. On an exact match insert_internal
-// returns without linking anything, so the slot stayed marked used, absent
-// from the tree, counted by size(), and reclaimable by nothing short of
-// clear(). A container that is inserted into repeatedly with keys it already
-// holds fills up and then fails to allocate, while a walk of it sees only the
-// handful of elements it really has.
-//
-// BUILT WITH NDEBUG ON PURPOSE, and that is not a way of dodging a check.
-// 13d1c40 made the duplicate-key assert live for the first time, so in a
-// Debug build a duplicate insert now stops the process before this path is
-// ever reached. The assert is a development signal; the leak is what happens
-// in the build people run, where NDEBUG removes the assert and the insert
-// proceeds. This test measures that build.
-//
-// SEEN RED against the header as it was: size grows from 2 to 7 across five
-// duplicate inserts of one key, while the walk still sees 2.
 
 #include <cstdio>
 #include <cstring>

@@ -1,43 +1,5 @@
 #!/usr/bin/env python3
-"""Write the two textures a physically-based material needs, so that one exists.
-
-This bench ran the physically-based renderer for weeks without ever drawing a
-single physically-based DRAW. The lane was there, the pipeline was built, the
-shader compiled - and none of it mattered, because no material in the fixture
-named a normal map. A shader permutation is generated from what a material asks
-for, so the permutation that reads the normal map, the physical map and the
-lighting environment was never generated, and the code path that binds them for
-it was never taken.
-
-What that hid: the DrawItem path in tr_backend.cpp bound descriptor sets zero to
-four and never pushed set five, which is the set those three textures live in.
-Any Ghoul2 mesh with a normal map ran a pipeline that statically uses set five
-against nothing. On lavapipe that is a segmentation fault in a rasteriser worker
-thread; on hardware it is whatever the driver does with an unbound set. It took
-a retail model with real maps to produce the first such draw, and this file is
-what makes the bench able to produce one on its own.
-
-    make_test_material.py <directory>
-    make_test_material.py --check
-
-Two files, both 64 by 64, both flat:
-
-  df3_flat_n.tga    a normal map that says "straight out" everywhere - 128, 128,
-                    255, which unpacks to ( 0, 0, 1 ). Flat on purpose: a normal
-                    map with a pattern in it would change the shading, and the
-                    question this fixture asks is not what the shading is, it is
-                    whether the draw happens at all. A pattern belongs in a lane
-                    about tangents, and that lane wants a model with more than
-                    one triangle facing more than one way.
-
-  df3_flat_rmo.tga  roughness, metalness and occlusion in red, green and blue.
-                    Mid roughness, no metal, no occlusion - 128, 0, 255. Not all
-                    zero and not all 255, so a channel read in the wrong order
-                    produces a different picture rather than the same one.
-
-Targa stores blue, green, red, and getting that backwards here would swap
-roughness with occlusion silently, which is why the two values differ.
-"""
+"""Write the two textures a physically-based material needs, so that one exists."""
 
 import os
 import struct
@@ -218,12 +180,6 @@ def write_diagonal_tga(path, colour):
 # The colours the texture-coordinate lane paints its squares in. One per
 # material, all different from each other and from everything else this fixture
 # draws, so a count of one colour is a count of one square and needs no mask.
-#
-# NONE of them is red-dominant, and that is not taste. The seam check three
-# hundred lines further on in smoke_headless.sh reads the red-dominant pixels of
-# the frame - the fixture's light grid is red on purpose - so a red square
-# standing in the same picture is measured as part of the model and reported as
-# a shading step across a seam. It was, on the first run of this lane.
 TC_COLOURS = (
     ("ref", (0, 255, 128)),
     ("scroll", (0, 128, 255)),
@@ -234,22 +190,6 @@ TC_COLOURS = (
 
 
 # The physical values the packing lane paints into its textures.
-#
-# A DIFFERENT roughness in every packing, and that is the stronger form of the
-# check rather than a weaker one. Six packings carrying the same value and a
-# seventh carrying another was the first design; six carrying six different
-# values needs no separate control at all, because six exact numbers cannot come
-# out right by accident and a renderer that ignored the texture would collapse
-# them all onto one.
-#
-# The bytes below are the file contents. What lands on the screen is
-# mix( 0.01, 1.0, v/255 ) * 255, because that is what the shader does with
-# roughness, and the expected levels are worked out from it in
-# smoke_headless.sh.
-#
-# Metalness zero and occlusion one everywhere: they are not what this lane
-# measures, and a value that darkened every square equally would measure
-# nothing.
 PHYS_METAL = 0
 PHYS_OCCL = 255
 PHYS_SPEC = 128
@@ -343,36 +283,6 @@ def build_pool(directory):
 
 
 # A BASELINE JPEG, WRITTEN BY HAND, BECAUSE THIS BENCH HAD NEVER DECODED ONE.
-#
-# build_rain names its file rain.jpg and writes a Targa into it, and that is not
-# a cheat - R_LoadImage tries the named extension first and then every other
-# loader on the extensionless name, so the engine finds it. The consequence went
-# unnoticed until libjpeg came up for replacement: NOTHING IN THIS FIXTURE HAS
-# EVER RUN THE JPEG DECODER. A library about to be swapped had no check over it
-# at all.
-#
-# Hand-written rather than embedded as a blob for the reason everything else here
-# is generated: a blob is a picture nobody can read, and the day its colours need
-# to change somebody has to find an encoder. This one is short because the images
-# it has to make are: every 8x8 block is ONE colour, so every block is its DC
-# coefficient and nothing else, and the whole entropy-coded segment is a DC
-# difference plus an end-of-block per block per component.
-#
-# Two more simplifications, both deliberate and both legal:
-#
-#   * The quantisation table is all ones. Standard tables would round the
-#     coefficients and put the decoded colour a few counts away from the one
-#     asked for; at one there is no quantisation loss, and what comes back
-#     differs from the input only by the rounding in the colour conversion.
-#     That is one count, which is what makes a colour check possible.
-#   * No chroma subsampling - all three components at 1x1. Subsampling averages
-#     colour across two blocks, which is exactly what a banded picture must not
-#     have done to it.
-#
-# The Huffman tables are the standard ones from Annex K of the specification, and
-# the codes are DERIVED from them here rather than written out, because they have
-# to be emitted into the file as BITS and HUFFVAL anyway - one source, so the
-# table in the file and the table used to encode cannot drift.
 
 JPEG_DC_BITS = (0, 1, 5, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0)
 JPEG_DC_VALS = tuple(range(12))
@@ -540,24 +450,6 @@ def build_wall(directory):
     path = os.path.join(directory, "df3_wall.jpg")
 
     # AND IT IS A JPEG, WHICH IS THE OTHER HALF OF WHY THIS FILE EXISTS.
-    #
-    # Nothing on this bench had ever decoded one - see the note over
-    # write_block_jpeg - so libjpeg came up for replacement with no check over
-    # it. This wall is the check: it is loaded by the ordinary image path, and
-    # the mirror lane measures its colour in the frame against the floor's,
-    # which is a Targa. A decoder that failed would give the default shader; one
-    # that swapped red and blue would give the same two numbers the other way
-    # round.
-    #
-    # BANDS OF EIGHT, AND THE EIGHT IS THE ENCODER'S.
-    #
-    # write_striped_tga makes bands of four, one dark in every four. Written that
-    # way here the pattern would be sampled once per 8x8 block, at the block's
-    # top left - so what actually reached the wall was alternating eight-pixel
-    # bands, arrived at by aliasing rather than by choosing. The reflection count
-    # in the mirror lane duly went from 7823 to 21982 and nobody would have known
-    # why. Said out loud instead: a block is the unit here, and the pattern is in
-    # blocks.
     def wall_colour(x, y):
         return (16, 16, 16) if ((y // 8) % 2 == 0) else (32, 96, 176)
 
@@ -696,18 +588,6 @@ def build(directory):
 
 
 # The pair for the suffix lane: an albedo, and a normal map named after it.
-#
-# The renderer looks for <albedo>_n beside every stage's own image and takes it
-# if it is there. That is the only way to give a retail surface a normal map
-# without owning its shader, which is the whole of what putting detail on a
-# retail map means - and the path had never run here, because every material in
-# this fixture names its normal map outright and the search is skipped when one
-# is already set.
-#
-# The normal map is NOT flat, unlike df3_flat_n. Flat is right for the lane that
-# asks whether the draw happens at all; here the question will eventually be
-# whether the shading changed, and a map that says "straight out" everywhere
-# changes nothing by design.
 SUFFIX_ALBEDO_SIZE = 128
 
 
@@ -753,17 +633,6 @@ def write_rows_tga(path, rows):
 
 
 # The albedo the suffix lane puts under its normal map.
-#
-# A grid of hard-edged squares rather than a flat colour, and the reason
-# outlived the lane it was written for. It fed the generated-normal-map lane,
-# which is gone - that feature guessed a normal map out of an albedo's
-# brightness slope, so a flat colour would have produced a flat normal and a
-# frame that could not tell the feature from a missing one.
-#
-# It stays because build_suffix uses it, and there the reason is plainer: an
-# albedo with structure in it makes a change in shading visible. Kept as one
-# function with one caller rather than inlined, because the next fixture that
-# wants a patterned albedo should find it here.
 BUMPY_SIZE = 128
 BUMPY_CELL = 16
 

@@ -75,13 +75,6 @@ void CG_ItemPickup( int itemNum, qboolean bHadItem ) {
 		}
 
 		// kef -- check cg_autoswitch...
-		//
-		// 0 == no switching
-		// 1 == automatically switch to best SAFE weapon
-		// 2 == automatically switch to best weapon, safe or otherwise
-		//
-		// NOTE: automatically switching to any weapon you pick up is stupid and annoying and we won't do it.
-		//
 
 		if ( nNewWpn == WP_SABER )
 		{//always switch to saber

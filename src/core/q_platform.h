@@ -29,19 +29,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #define QCALL
 
 // THE COMPILER IS THE ONLY THING THAT READS EVERY FORMAT STRING IN THIS TREE.
-//
-// va() is declared with an ellipsis and nothing else, so -Wformat has never
-// looked at a single one of its call sites - twenty years of them. The class
-// is not empty: two calls read a %s that has no argument at all and put
-// whatever was on the stack into a file name (see RATL-07). grep found those
-// two because they are visibly wrong; a %d handed a float, or an int handed
-// to %s, looks fine to grep and is the same undefined behaviour.
-//
-// mingw needs gnu_printf rather than printf: with the ms_printf archetype the
-// compiler checks against msvcrt's conversions and flags %zu and %lld, which
-// our own Q_vsnprintf accepts. MSVC has no equivalent attribute, and the
-// annotation is simply absent there - a declaration macro that expands to
-// nothing is the normal shape of this on that compiler.
 #if defined(__GNUC__) || defined(__clang__)
 	#if defined(__MINGW32__) || defined(__MINGW64__)
 		#define Q_PRINTF_FORMAT( fmt, first ) __attribute__((format(gnu_printf, fmt, first)))

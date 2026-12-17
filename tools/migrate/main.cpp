@@ -12,13 +12,6 @@ by the owner's decision of 24 September 2026 (AMG-01). Same licence.
 */
 
 // df3migrate: see tools/migrate/migrate.h.
-//
-//   df3migrate inventory --jo DIR --ja DIR [--report FILE] [--manifest FILE]
-//   df3migrate plan      --jo DIR --ja DIR --manifest FILE [--out FILE]
-//   df3migrate models    --jo DIR --ja DIR          (reads every model file, writes nothing)
-//   df3migrate run       --jo DIR --ja DIR --manifest FILE --to DATA --only .tga,.png,.jpg,.shader,.md3,.glm [--force]
-//
-// DIR is a game's base/ directory: the one holding its assets*.pk3.
 
 #include "src/core/text_def.h"
 #include "tools/convert/level_compile.h"
@@ -355,20 +348,9 @@ int Plan(const Args& a)
     return rc;
 }
 
-// ---------------------------------------------------------------------------
 // run: the plan, written out -- for the kinds of file --only names, so that the
 // migration goes kind by kind and a kind still waiting on the owner (an OPEN
 // row) does not hold up the others.
-//
-// What each kind becomes. Slice 1: a TGA becomes a PNG of the same picture
-// (alpha dropped only where it is 255 everywhere); a PNG and a JPEG are copied
-// as they are, after a check that each is one (JPEG stays JPEG: owner, 24.09);
-// a .shader file becomes one .dfm per material it defines (CollectMaterials).
-// A kind with no conversion yet is refused.
-//
-// A FILE ALREADY IN data/ IS SOMEBODY'S WORK. The same bytes again are left
-// alone; different bytes are refused unless --force, because the tree is the
-// source now and an edit in it outranks the retail file it came from.
 
 std::set<std::string> SplitList(const std::string& s)
 {

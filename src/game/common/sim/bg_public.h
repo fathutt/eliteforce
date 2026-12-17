@@ -40,29 +40,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "sim/game_defs.h"
 
 // THE TEN RE-FOLDERED EFFECTS ARE ONE NAME EACH NOW, AND THE MACROS ARE GONE.
-//
-// Raven re-foldered ten effects between the games and this file carried a
-// per-game #define for each while the question was open. It is closed: the
-// owner chose one name per effect, Academy preferred. Seven were never a
-// question - five pairs are the same file byte for byte, and saber_block and
-// saber_cut differ only in how they spell a sub-effect that is itself the same
-// file. Two were a real choice and went Academy's way: explosions/
-// droidexplosion1 and explosions/probeexplosion1 add "repeatDelay 300", use
-// explosion_huge3.mp3 where the flat pair used a PROBE death sound in a droid
-// explosion, and drop a "height 10".
-//
-// THE TENTH WENT THE OTHER WAY, AND NOT AS AN EXCEPTION TO THE PREFERENCE.
-// Academy names "sparks/blueWeldSparks" and Raven never shipped it: its
-// assets1.pk3 carries nine .efx under effects/sparks/ and that is not one of
-// them, no pk3 on the disk has it under any casing, and neither does either
-// retail install. The effect exists once, as Outcast's effects/blueweldsparks
-// .efx from 2002. So "prefer Academy" had nothing to prefer, and both games now
-// name the file that exists - which means Academy's weld sparks play for the
-// first time since 2003.
-//
-// The pattern this used - per-game DATA in a per-game header, never an #ifdef -
-// is DF3_SP_PREFIX's above (ARC-47, widened in ARC-65). It was the right shape
-// for a question and the wrong shape for an answer.
 
 #define	DEFAULT_GRAVITY		800
 #define	GIB_HEALTH			-40
@@ -218,12 +195,6 @@ void PM_SetAnimFinal(int *torsoAnim,int *legsAnim,int type,int anim,int priority
 // player_state->persistant[] indexes
 // these fields are the only part of player_state that isn't
 // cleared on respawn
-//
-//  NOTE!!! Even though this is an enum, the array that contains these uses #define MAX_PERSISTANT 16 in q_shared.h,
-//		so be careful how many you add since it'll just overflow without telling you -slc
-//
-// persEnum_t is in src/core/persindex.h, which q_shared.h includes: the
-// server needs PERS_SCORE and used to include the whole of this file to get it.
 
 
 // entityState_t->eFlags
@@ -516,18 +487,6 @@ public:
 
 // LIM-15.  Sixteen was Academy's number and sixty-four was Outcast's, for no
 // reason either tree records.  A level registers one set per distinct
-// animation.cfg it loads, so sixteen is a ceiling on how many kinds of
-// skeleton a level may hold, and G_ParseAnimFileSet stops the game dead when
-// it is reached.  The cost of raising it is now paid once, in resident
-// memory rather than per save file: sizeof(animFileSet_t) is 36424 bytes here,
-// so the array goes from 582784 to 2331136 - 1.67 MiB more in level - while
-// the save file carries only the sets a level actually filled in.  Outcast
-// has been paying its own 1.85 MiB of memory since 2002.
-//
-// The per-save figure that first stood here was 1.67 MiB as well, and that was
-// the memory number repeated without checking: savegame chunks are run-length
-// coded on the way out.  What the tail actually cost the FILE, measured before
-// and after: Academy 162099 bytes down to 33459, Outcast 679358 down to 63472.
 #define MAX_ANIM_FILES	64
 #include "sim/anim_events.h"
 

@@ -1,48 +1,5 @@
 #!/usr/bin/env python3
-"""A function defined inside a #ifdef whose callers are outside it.
-
-RG-14 turned this up by accident, and the accident is the argument for the
-check. vk_shade_geometry.cpp had
-
-    #ifdef USE_VBO_GHOUL2
-    #if 0 // skip ghoul2 vbo glsl in_colors for now
-    static void vk_set_attr_color( ... ) { ... }
-    #endif
-
-and the #endif closed the INNER conditional, so the #ifdef ran on for three
-hundred lines and swallowed vk_compute_colors, vk_compute_tex_coords,
-vk_compute_deform and vk_compute_disintegration - the whole uniform-driven
-shading path for models. Their callers are guarded at run time by
-"if ( tess.vbo_model )" and not by the preprocessor at all.
-
-Nothing showed. USE_VBO_GHOUL2 is defined unconditionally in tr_local.h, so the
-build was identical either way. What it cost was a switch: USE_VBO reads like
-one, it turns USE_VBO_GHOUL2 off with it, and turning it off deletes the
-definitions while keeping the calls. A build that fails is the good outcome; the
-bad one is a symbol that survives because something else happens to declare it.
-
-So the rule, and it is mechanical: IF A FUNCTION'S DEFINITION IS GUARDED BY A
-SYMBOL, EVERY CALL TO IT MUST BE GUARDED BY THAT SYMBOL TOO. Not the other way
-round - a guarded caller of an unguarded function is ordinary and fine.
-
-WHY A BASELINE. There were eighteen of these in the tree the day this was
-written and several are the same real trap: vk_update_pbr_descriptor sits under
-USE_VK_PBR and is called without it, so USE_VK_PBR cannot be turned off either.
-Fixing eighteen sites is not this commit's business, and a check nobody can turn
-on is worth nothing. So the known ones are written down in guards_baseline.txt
-with what they are, and the file MAY SHRINK AND MAY NEVER GROW - the same shape
-as badbsp_baseline.txt and for the same reason.
-
-The parser is deliberately dull: comments and string literals are removed first
-(a commented-out call read as a real one was this check's first false positive),
-a definition is a line at brace depth zero that looks like a name followed by an
-open bracket, and a guard is every uppercase identifier named in the conditional
-above it. It cannot understand the tree and does not try to; it can only see
-that a name was defined under a word and used without it.
-
-    check_guards.py <root>          check against the baseline
-    check_guards.py <root> --update rewrite the baseline from what is there now
-"""
+"""A function defined inside a #ifdef whose callers are outside it."""
 
 import os
 import re

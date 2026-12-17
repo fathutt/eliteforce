@@ -23,20 +23,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 ////////////////////////////////////////////////////////////////////////////////////////
 // RAVEN STANDARD TEMPLATE LIBRARY
 //  (c) 2002 Activision
-//
-//
-// Hash Pool
-// ---------
-// The hash pool stores raw data of variable size.  It uses a hash table to check for
-// redundant data, and upon finding any, will return the existing handle.  Otherwise
-// it copies the data to memory and returns a new handle.
-//
-//
-// NOTES:
-//
-//
-//
-////////////////////////////////////////////////////////////////////////////////////////
 #if !defined(RATL_HASH_POOL_VS_INC)
 #define RATL_HASH_POOL_VS_INC
 
@@ -195,23 +181,6 @@ public:
 			mDataAlloc += datasize;						// Adjust Next Alloc Location
 		}
 		// PLUS ONE, AND IT IS THE WHOLE FIX FOR RATL-01.
-		//
-		// This used to hand back the SLOT INDEX, and hash() ends with
-		// "h &= SIZE_HANDLES - 1", so slot zero is a perfectly ordinary answer
-		// for a perfectly ordinary string. Its one caller, hstring, spells
-		// zero "no string": c_str() returns "" for it, operator! is true for
-		// it, and operator== compares handles alone, so every string that
-		// landed in slot zero was silently empty AND equal to every other one.
-		// Measured by exhaustion over the real parameters - MAX_HASH 16384,
-		// this hash, length strlen+1 - it is about one string in 16384, and
-		// the short examples are ordinary-looking: "h9p", "i7q", "csaa",
-		// "bsd_", "aw_a". A model name, an NPC_type or an animation name.
-		//
-		// Two zeroes were being confused and only one of them was reserved.
-		// The DATA offset zero is reserved properly - clear() writes mData[0]
-		// and starts allocating at 1 - and the SLOT zero was not. Biasing here
-		// rather than in hstring puts the invariant where the word "handle"
-		// is: a handle of zero is no handle, in this class, for every caller.
 		return handle + 1;								// Return The Hash Tbl handleess
 	}
 

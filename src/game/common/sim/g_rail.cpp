@@ -23,14 +23,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 ////////////////////////////////////////////////////////////////////////////////////////
 // RAVEN SOFTWARE - STAR WARS: JK II
 //  (c) 2002 Activision
-//
-// Rail System
-//
-// The rail system is intended to provide a means for generating moving entities along
-// tracks of varying speed and direction.  The entities are pulled from the map based
-// upon their targets and recycled in random positions and order
-//
-////////////////////////////////////////////////////////////////////////////////////////
 #include "core/q_shared.h"
 #include "sim/bg_public.h"
 #include "cgame/cg_local.h"

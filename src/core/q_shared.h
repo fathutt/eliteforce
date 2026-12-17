@@ -78,47 +78,9 @@ inline constexpr float DF3_UsRatio( int64_t num, int64_t den ) { return static_c
 #endif
 
 // Gore: model decals, the marks a blaster leaves. Unconditional now.
-//
-// It used to be off under JK2_MODE, which is defensible as a statement about
-// the game - Outcast has no gore - and indefensible as a statement about the
-// engine, because it changes the signatures of G2_TransformModel and
-// G2_TraceModels. With one renderer linked into both engines those signatures
-// have to agree, and the two builds disagreed at the link step.
-//
-// The capability being compiled in is not the same as the game using it: JK2's
-// gamecode never asks for a gore mark, so none appear. Which game is being
-// played decides what the gamecode does, not what the engine is made of.
 #define _G2_GORE
 
 // The engine's own name, and where it keeps the player's things.
-//
-// These used to say OpenJK and OpenJO, which was wrong in a way that costs
-// something rather than merely reading oddly: the home path is the directory the
-// configuration, the saved games and the logs live in, so an engine that is not
-// OpenJK writing into OpenJK's directory shares state with it. Two engines that
-// disagree about a config file are a support question nobody can answer.
-//
-// Moving the name moves the directory. Anyone who has played this build before
-// this change will find their settings and saves under the old name and can move
-// the folder across; nothing reads both.
-//
-// The second pass over these took the SP out - there is one of each game here,
-// not a single-player half of one - and made the two games agree on what they
-// are called. The tree says ja and jo everywhere now: src/game/ja, src/game/jo,
-// JADir, JODir, BuildJAGame. It used to say jka and jk2 everywhere else, which
-// is the same two games under two more names.
-// Who this process says it is: the window title, the console title, the name of
-// the configuration file and the directory the settings live in.
-//
-// Functions rather than defines, because one binary can be either game and the
-// answer is not known until com_game has been read. The last of them is why
-// this could not stay a macro: two games must not share a home directory - a
-// config and a saved game written by one would be found by the other - and the
-// path is chosen before the filesystem starts.
-//
-// JO and JA rather than JK2 and JKA, by request. Renaming the directory means
-// an existing installation looks empty; the format inside has not changed, so
-// renaming the folder by hand is the whole migration.
 const char *Com_ProductName( void );	// "df3_jo" / "df3_ja"
 const char *Com_WindowTitle( void );
 void		Com_SetWindowTitle( const char *title );
@@ -444,33 +406,6 @@ int	QDECL Com_sprintf (char *dest, int size, const char *fmt, ...) Q_PRINTF_FORM
 // The same, with the size taken from the type instead of from the caller - the
 // third of the family described in src/core/q_string.h, and here rather
 // than there because Com_sprintf is declared here.
-//
-// This is what replaces a sprintf. sprintf cannot be made safe by inspection:
-// the length of what it writes depends on the format and the arguments, so
-// "this one is short enough" is a claim about values rather than about types,
-// and it is the claim that is wrong every time a name turns out longer than
-// someone assumed. Where the destination is an array the compiler knows the
-// bound; where it is a pointer there is no overload to match, and the size has
-// to be stated - which is the point, because that is exactly where somebody has
-// to look at the code.
-// NO Q_PRINTF_FORMAT ON THIS ONE, AND THE REASON IS MEASURED RATHER THAN
-// ASSUMED: GCC SILENTLY IGNORES format ON A FUNCTION TEMPLATE.
-//
-// The attribute was written here first and the mutation that was supposed to
-// prove it came back green. A minimal case settles it - one template and one
-// plain function, the same wrong argument passed to each, gcc 13.3: the plain
-// one warns and the template does not. So an attribute here would be a check
-// that cannot fail, which this project does not keep.
-//
-// The consequence is worth stating plainly, because it runs against the grain
-// of everything else in this comment block: the SAFER overload - the one that
-// cannot overrun because the bound comes from the type - is the one whose
-// format string nobody checks. The sized overload above is checked. Passing an
-// array therefore buys memory safety and gives up format checking.
-//
-// RATL-08 carries the open question of what to do about that. A macro that
-// expands to the sized call would be checked and would keep the bound, at the
-// cost of a macro; no other shape has been tried yet.
 template<size_t N>
 inline int Com_sprintf( char (&dest)[N], const char *fmt, ... ) {
 	va_list argptr;
@@ -817,16 +752,6 @@ typedef enum
 	FP_SABER_OFFENSE,
 
 	// Academy's five, present in both games, and this one is not cosmetic.
-	//
-	// NUM_FORCE_POWERS below sizes three arrays inside playerState_t, so an
-	// enumerator that exists in one build of two is a LAYOUT difference wearing
-	// a hat - which is what the survey's note about constants warns about and
-	// what the survey itself missed: an enum body is code at file scope, so it
-	// was counted as behaviour.
-	//
-	// Outcast never sets these five. It now carries sixty bytes it does not use
-	// and writes them to its saved games, which is why the save version moves.
-	//new Jedi Academy powers
 	FP_RAGE,//duration - speed, invincibility and extra damage for short period, drains your health and leaves you weak and slow afterwards.
 	FP_PROTECT,//duration - protect against physical/energy (level 1 stops blaster/energy bolts, level 2 stops projectiles, level 3 protects against explosions)
 	FP_ABSORB,//duration - protect against dark force powers (grip, lightning, drain - maybe push/pull, too?)
@@ -961,64 +886,9 @@ typedef struct bladeInfo_s
 
 #define MAX_BLADES 8
 
-/*
-WHICH OF THE FIVE THE HEAD-UP DISPLAY IS IN.
-
-The display has five states and three of them REPLACE the ordinary one rather
-than adding to it: an emplaced gun, an ATST and a panel turret each draw their
-own thing instead, while riding a vehicle draws its own AND the player's.
-Measured, both games agree on the three and only Academy has the fourth.
-
-IT IS THE GAME THAT DECIDES, and that is the whole reason this field exists.
-Two of the five are visible in eFlags, which the client already receives; the
-other two are not. A panel turret is g_entities[viewEntity].dflags &
-DAMAGE_CUSTOM_HUD and riding is G_IsRidingVehicle(), and BOTH read the game
-module's own entity array - there is no dflags and no classname in
-entityState_t. So the game answers the question once, into the player state,
-and the client reads an answer instead of re-deriving one it has no way to
-reach.
-
-FOOT IS ZERO ON PURPOSE. A player state that nobody has filled in yet reads as
-the ordinary case, which is the least surprising of the five to draw by
-accident.
-
-IT TRAVELS IN stats[], AS STAT_HUD_MODE, AND NOT AS A FIELD OF ITS OWN. That
-array is where this engine has always kept the numbers the display shows -
-STAT_HEALTH and STAT_ARMOR are there for exactly that reason - it is already
-transmitted whole and already saved, and it had nine of its sixteen slots free.
-A bespoke field would have cost a row in playerStateFields[] and a member in
-the struct to say something stats[] was built to say.
-*/
-/*
-ZERO IS "NOTHING TO SHOW", AND IT WAS THE OTHER WAY ROUND UNTIL A MUTATION
-PROVED IT COULD NOT BE.
-
-HUDMODE_FOOT was 0, chosen so that a zeroed player state would read as the most
-harmless of the five modes rather than as something the player is not doing.
-That reasoning is fine as far as it goes, and it cost the check that guards this
-enum its entire power:
-
-    remove "ps->stats[STAT_HUD_MODE] = HUDMODE_FOOT;" from G_SetHudMode
-    -> the slot still reads 0
-    -> 0 still means foot
-    -> the display still says mode=foot
-    -> the lane stays GREEN with the deciding code deleted.
-
-Measured, on gate c9: "mutation B, jo lane exit 0 (MUST be non-zero)". The arm
-that is supposed to catch a display which never learned its mode cannot tell
-"the game decided foot" from "nobody decided anything", because the default IS
-the answer.
-
-So NONE is zero now. A zeroed state means no display, which is at least as
-harmless as "on foot" and considerably more honest: a player state nobody has
-filled in is not a player standing on the ground, it is a player state nobody
-has filled in. And the mutation bites - delete the assignment and the line reads
-mode=none, which is what the third arm was written for.
-
-The numbers themselves are ours to choose: nothing in a save or on the wire
-depends on them (this is derived state, recomputed every frame), and both games
-and the client name every value rather than counting.
-*/
+// WHICH OF THE FIVE THE HEAD-UP DISPLAY IS IN.
+// ZERO IS "NOTHING TO SHOW", AND IT WAS THE OTHER WAY ROUND UNTIL A MUTATION
+// PROVED IT COULD NOT BE.
 typedef enum
 {
 	HUDMODE_NONE = 0,		// nothing to show: dead, a misc_camera, or a

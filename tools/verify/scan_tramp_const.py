@@ -1,46 +1,5 @@
 #!/usr/bin/env python3
-"""Trampolines that drop a const the engine declares.
-
-WHY THE COMPILER CANNOT DO THIS. The cgame reaches the engine through NUMBERED
-SYSCALLS - cgi_S_StartSound's whole body is Q_syscall( CG_S_STARTSOUND, ... ) -
-so nothing makes the two signatures agree. Not the compiler, not the linker.
-When a trampoline drops a const the engine declares, everyone calling the
-trampoline is told the engine may write through their buffer when it has
-promised not to.
-
-HOW THE TWO ENDS ARE PAIRED, and this is the part the first version got wrong.
-It paired by NAME, stripping the cgi_ prefix and looking the rest up among the
-engine's declarations. That works for cgi_S_StartSound and it does not work for
-cgi_AddCommand (the engine calls it CL_AddCgameCommand), cgi_Argc (Cmd_Argc),
-cgi_Args (Cmd_ArgsBuffer) or most of the rest: MEASURED, name-pairing reached
-34 of 89 trampolines in Outcast and 36 of 96 in Academy, so its clean run
-covered 38 per cent of the surface while reporting as though it covered all of
-it.
-
-The reliable pairing runs through the dispatcher, in three steps:
-
-    cgi_X            its body names a syscall id      Q_syscall( CG_Y, ... )
-    case CG_Y:       its body names the engine call   Cmd_ArgsBuffer( ... )
-    Cmd_ArgsBuffer   declared in code/ or shared/     with its real signature
-
-Every one of the 91 trampolines in Outcast maps to a syscall id, and every one
-of those ids has a dispatcher body naming an engine call.
-
-WHAT IS COMPARED. Positionally, one question per parameter: does the engine say
-const here and the trampoline not? Nothing else about the parameter is looked
-at, because the two ends legitimately differ in parameter names and in typedefs
-(int entchannel against soundChannel_t entchannel), and comparing whole
-parameter lists "apart from const" therefore finds nothing at all - measured,
-on the tree that demonstrably had the fault.
-
-WHAT IT STILL WILL NOT CATCH: a trampoline whose dispatcher case calls more
-than one engine function (the first is taken), arguments that the dispatcher
-rearranges on the way through, and anything about the types other than const.
-
-    python3 tools/verify/scan_tramp_const.py
-
-Exit 1 when anything is found.
-"""
+"""Trampolines that drop a const the engine declares."""
 import os
 import re
 import glob

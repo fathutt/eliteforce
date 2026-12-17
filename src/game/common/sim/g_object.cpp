@@ -22,24 +22,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 // Shared gamecode: this file is compiled into BOTH games, and it is one file
 // rather than two copies. See claude/DF3-ARC03-Rule.md.
-//
-// Academy's copy is the base, by the owner's decision of 14 September. What a
-// moving object does when it hits something now sounds and looks the same in
-// both games: an impact effect - melee/kick_impact, or the silent one when the
-// surface takes no damage - and a heavy or light impact sound chosen by the
-// object's mass, where Outcast played one sound for everything. The three
-// melee/*.efx are in data/base, checked before this was written.
-//
-// G2_NOCOLLIDE is Outcast's spelling, kept against Academy's
-// (EG2_Collision)0 - the fifth time that line has been Outcast's.
-//
-// DoImpact takes a trace_t* here, which is Academy's signature. Almost
-// everything Academy does with it is vehicles, which Outcast has none of, but
-// the argument has to exist for this file to be one file. It reached three
-// places in Outcast: the definition in g_active.cpp, the extern and call in
-// bg_pmove.cpp, and PM_ClientImpact, which took Academy's signature with it -
-// the entity number now comes out of the trace. Nothing live moved: the only
-// call to PM_ClientImpact is commented out in both games.
 #include "sim/g_local.h"
 #include "sim/g_functions.h"
 #include "sim/b_local.h"

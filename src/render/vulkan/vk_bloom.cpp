@@ -1042,28 +1042,7 @@ private:
 static vkPostProcessGraph s_postGraph;
 
 
-/*
-=================
-vk_tonemap_exposure
-
-What the curve is multiplied by, worked out from the pixel that came back.
-
-Read at the top of a frame from the slot that frame is about to overwrite, so
-what is read was written by a submission whose fence has already been waited on.
-That is the difference between reading finished work and reading a race, and it
-is why the value is a frame or two old.
-
-The exposure itself is the classic key-value mapping: middle grey divided by the
-average. A scene averaging 0.18 is left alone, a darker one is lifted and a
-brighter one pushed down. The clamps are what stop a black room from being
-amplified into noise and a white one from disappearing.
-
-The adaptation is on the CPU because the number is already here. It is a simple
-exponential approach in real time rather than in frames - a bench running at
-thirty frames a second and a machine running at two hundred have to adapt at the
-same speed, or the lane measures the frame rate.
-=================
-*/
+// vk_tonemap_exposure
 static void vk_hdr_stats_consume_slot( uint32_t slot )
 {
 	if ( slot >= NUM_COMMAND_BUFFERS || !vk.tonemap.stats_pending[slot] || vk.tonemap.stats_ptr == nullptr ) {
@@ -1210,31 +1189,7 @@ void vk_tonemap_exposure( void )
 }
 
 
-/*
-=================
-vk_tonemap_measure
-
-The scene shrunk to one pixel, and that pixel sent to the CPU.
-
-Nine blits, each a filtered halving, which is the cheapest average there is: the
-hardware is doing a box filter per level and the last level is the mean of the
-whole frame. The layout dance per level is the same one R_ExtractRefraction does
-and for the same reason - level i-1 has to become a transfer source while level
-i is still a transfer destination.
-
-The pixel goes into one slot of a host-visible buffer, one slot per frame in
-flight, and is read at the top of the frame that reuses that slot - after its
-fence has been waited on. That is what makes this a read of FINISHED work rather
-than a race, and it is why the value the curve uses is a few frames old. For
-exposure that is not a defect: eyes take a moment too.
-
-A linear average and not a log average, which is the classic Reinhard recipe and
-is better. It is not here yet because it needs a pass and a shader of its own to
-take the logarithm before the halvings start, and the difference only shows on a
-scene with a small very bright thing in it - which this engine does not have
-until emissive materials do. Written down rather than done.
-=================
-*/
+// vk_tonemap_measure
 // The blits, the chain and the read-back, as a transfer step on the unified
 // post-process render graph (RG-28). The level-by-level layouts are the step's
 // own; it leaves every level a transfer destination, where the graph expects it.
@@ -1316,22 +1271,7 @@ static void vk_tonemap_measure_blits( VkCommandBuffer cmd )
 		VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL );
 }
 
-/*
-=================
-vk_restore_state_after_post_process
-
-Everything a full-screen pass clobbers, put back.
-
-A post-process pass binds its own pipeline, its own descriptor set and its own
-render pass, and what follows it is DRAWING - the surface loop, or the interface
-- which does not re-bind what it never unbound. The renderer's own record of
-what is bound is in vk.cmd, so this is not a guess: it is the state the drawing
-believes it is in, restored to the command buffer.
-
-Written out three times in this file before it was a function, once per pass,
-and the third copy was written by reading the second.
-=================
-*/
+// vk_restore_state_after_post_process
 void vk_restore_state_after_post_process( void )
 {
 	uint32_t i;
@@ -1480,40 +1420,8 @@ void vk_ao_debug( void )
 	vk_restore_state_after_post_process();
 }
 
-/*
-=================
-vk_shadowmap_debug
-
-The shadow map, drawn small in the corner of the frame.
-
-Not a leftover and not a convenience. A depth attachment is invisible to every
-screenshot this project takes - the bench reads vk.color_image, and the map is
-neither in it nor in any format a blit could put there - so without this the four
-steps that follow would each rest on a claim nothing could check. It is the same
-lesson the tone curve taught the hard way, arrived at before the hard way this
-time.
-
-It goes through the same two-step shape everything else here does, for the same
-Vulkan reason: the frame is written by a render pass, so drawing over it means
-ending that pass and starting another that loads what was there. The corner is a
-viewport, not a scissor, because a viewport SCALES - the map is 1024 across and
-the box is a fifth of the screen.
-=================
-*/
-/*
-=================
-vk_shadow_debug_side
-
-The HEIGHT of the corner box, in pixels: a fifth of the shorter edge of the
-window, so the box is the same size whatever shape the window is and small
-enough that every other check written against this frame still sees the picture
-it was written against outside it.
-
-A function rather than a number because it is needed in two places that must
-agree - the pipeline, which bakes the viewport, and the lane, which reads the
-box - and a constant copied into both is a constant that comes apart.
-=================
-*/
+// vk_shadowmap_debug
+// vk_shadow_debug_side
 uint32_t vk_shadow_debug_side( void )
 {
 	uint32_t side = ( glConfig.vidWidth < glConfig.vidHeight

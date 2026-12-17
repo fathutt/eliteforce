@@ -1,35 +1,5 @@
 #!/usr/bin/env python3
-"""The engine does not draw from the C library's random generator - DET-01.
-
-WHY THIS FILE EXISTS.
-
-rand() and srand() work on ONE generator per process. The game modules are
-shared libraries loaded into the engine's process, and they draw from it
-constantly - which way a Seeker dodges, which spawn point a client gets, which
-of four footstep sounds plays. That generator is theirs.
-
-The engine was writing to it anyway, in three places, and one of them was
-deliberate:
-
-    tr_noise.cpp        srand( 1001 ) then srand( com_frameTime )
-    tr_WorldEffects.cpp srand( Sys_Milliseconds2() ), and rand() per snowflake
-    snd_music.cpp       rand() to pick a music entry
-
-So building the noise table moved the AI's dice, and a map with weather in it
-reseeded them from the wall clock. Nothing crashed and nothing looked wrong;
-what was lost is the ability to say "run that again" about anything at all.
-
-The engine has its own generator - Q_flrand, Q_irand, and Q_random for a caller
-that wants a stream of its own - and src/core/q_math.cpp is compiled
-separately into the engine and into each game module, so those are separate
-streams by construction.
-
-WHAT IS AND IS NOT COVERED. The entire src/ tree (engine and src/game/) is
-covered (DET-01 + DET-08). InitGame seeds the game module's Q_irand/Q_flrand
-generator with Rand_Init(randomSeed) (DET-07), while cgame keeps its isolated
-CG_irand/CG_flrand stream seeded by CG_SeedRandom (DET-04). Neither the engine
-nor the game modules may draw from libc rand(), srand() or RAND_MAX.
-"""
+"""The engine does not draw from the C library's random generator - DET-01."""
 
 import re
 import sys

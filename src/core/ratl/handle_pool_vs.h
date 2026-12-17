@@ -23,26 +23,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 ////////////////////////////////////////////////////////////////////////////////////////
 // RAVEN STANDARD TEMPLATE LIBRARY
 //  (c) 2002 Activision
-//
-//
-// Handle Pool
-// -----------
-// The memory pool class is a simple routine for constant time allocation and deallocation
-// from a fixed size pool of objects.  The class uses a simple array to hold the actual
-// data, a queue for the free list, and a bit field to mark which spots in the array
-// are allocated.
-//
-// In addition to the standard memory pool features, this Handle Pool provides a fast
-// iterator, asserts on attempting to access unused data, and a unique ID "handle" for
-// the external system to use.
-//
-//
-//
-// NOTES:
-//
-//
-//
-////////////////////////////////////////////////////////////////////////////////////////
 #if !defined(RATL_HANDLE_POOL_VS_INC)
 #define RATL_HANDLE_POOL_VS_INC
 
@@ -112,12 +92,6 @@ public:
 		// ONE PATH, NOT TWO. Release used to write a constant 1 where Debug
 		// wrote a running salt, so two pools of the same capacity handed out
 		// byte-identical handles and each accepted the other's as its own.
-		//
-		// The salt is bounded so it can never reach the sign bit: it lives in
-		// the bits above the index, and IncHandle's rollover test - "if
-		// (mHandles[index]<0)" - is what would otherwise be tripped by an
-		// initial value that was already negative. It is never zero, because a
-		// zero salt is the same thing as no salt.
 		const int	saltBits = 31 - mMASK_NUM_BITS;
 		const int	saltMax  = (saltBits >= 1 && saltBits < 31) ? ((1<<saltBits) - 1) : 1;
 
@@ -165,20 +139,6 @@ public:
 	{
 		// THE MASK IS WIDER THAN THE ARRAY, and this is the line where that
 		// was a read past the end.
-		//
-		// The constructor builds mMASK_HANDLE_TO_INDEX by rounding CAPACITY-1
-		// UP to a power of two minus one, while mHandles is declared
-		// mHandles[CAPACITY]. The two agree only when CAPACITY is itself a
-		// power of two, and neither live pool is: MAX_OPEN_FILES is 20 and the
-		// mask is 31, MAX_TROOPS is 100 and the mask is 127. So any handle
-		// that did not come from this pool - a stale one, one from another
-		// pool, a zero - indexed mHandles up to twenty-seven ints past its end
-		// and compared the garbage it found.
-		//
-		// is_used is the right place for the guard because every other
-		// accessor asserts it first. A handle whose index field is outside the
-		// pool is not this pool's handle, which is exactly what false means
-		// here.
 		const int index = i & mMASK_HANDLE_TO_INDEX;
 		if (index >= CAPACITY)
 		{

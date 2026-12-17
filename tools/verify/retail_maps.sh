@@ -1,40 +1,5 @@
 #!/bin/bash
-#
 # Eight retail maps, loaded and quit, and nothing looked at but words.
-#
-# WHY THIS EXISTS, and it is not "more coverage". Three defects were fixed on
-# one day - a stage colour applied twice, a patch flush that went to a draw
-# during a load, a skin precache that took a sentinel for a directory - and all
-# three commits had to say "no bench check". Not through carelessness: the
-# fixture is a room with flat walls and one character, and every one of those
-# three needs terrain, a curved surface big enough to overflow a tessellator
-# pass, or an NPC that names the player. Inventing a fixture for each is more
-# work than running the real maps, and the real maps were finding them anyway.
-#
-# WHAT IT CHECKS IS NOT THE PICTURE. Retail assets cannot enter this repository
-# and there is no reference frame to compare against, so this reads the log and
-# the exit code:
-#
-#   the map reached "where the load went"          it started at all
-#   no "Script was not found"                      ICARUS resolved every name
-#   no "PrecacheScript: Failed"                    and so did every precache
-#   no ghoul2 skin missing                         every character was textured
-#   no "Unexpected grid"                           the world buffer agreed with
-#                                                  what was reserved for it
-#   the process exited on its own                  no core dump on the way
-#
-# Every one of those lines was seen failing on 28 August 2026, on this list of
-# maps, before the day's four commits: two of eight maps started.
-#
-# NOT IN CI, and it cannot be: CI has no retail installation. This is run by
-# hand on a machine that has one, and it is not a per-commit check - it is what
-# you run before believing a change to loading, materials, patches, models or
-# ICARUS.
-#
-#   tools/verify/retail_maps.sh <build dir> <retail dir> [map...]
-#
-# The retail directory is what fs_cdpath is pointed at: the extracted game,
-# holding base/. Nothing is copied out of it.
 
 set -u
 
@@ -145,15 +110,6 @@ for m in "${MAPS[@]}"; do
 
     # A SKIN THAT DID NOT REGISTER, but only the shape where that means
     # something.
-    #
-    # models/players/<model>/model_*.skin is the ghoul2 form, and every surface
-    # in a .glm carries an empty shader name - so a miss there is a character
-    # drawn with no textures. lower_*, upper_* and head_* are the md3 form, and
-    # an md3 carries its own shaders: CG_RegisterClientSkin tolerates a miss on
-    # the legs out loud, with its print commented out, and the retail mouse
-    # droid is an md3 with one part and no skin files at all. Counting those
-    # would make this lane red on every map with a mouse droid in it, for a
-    # fact about the retail data that is nobody's defect.
     n=$(grep -cE 'did not register' "$LOG" | head -1)
     # [^ ]* and not [^ ]+ on the model name, on purpose: the empty one is a
     # case, not a typo. "models/players//model_default.skin" is what a caller

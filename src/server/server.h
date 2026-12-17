@@ -286,34 +286,15 @@ void SV_ClearPlayerTransitionBlob( void );
 void SV_SetPlayerTransitionBlob( const void *data, int size );
 int  SV_GetPlayerTransitionBlob( void *outBuf, int maxSize );
 const void *SV_GetPlayerTransitionBlobPtr( int *outSize );
-//
-// note that this version number does not mean that a savegame with the same version can necessarily be loaded,
-//	since anyone can change any loadsave-affecting structure somewhere in a header and change a chunk size.
-// What it's used for is for things like mission pack etc if we need to distinguish "street-copy" savegames from
-//	any new enhanced ones that need to ask for new chunks during loading.
-//
-// 2: the force-power arrays in playerState_t are the same length in both games.
-// Outcast's grew by five entries when forcePowers_t stopped depending on a
-// compile-time define, and it writes them, so a save written by an older build
-// is a different file. It is refused by name and version rather than misread -
-// see the check in saved_game.cpp.
+// note that this version number does not mean that a savegame with the same
+// version can necessarily be loaded, since anyone can change any
+// loadsave-affecting structure somewhere in a header and change a chunk size.
 #define iSAVEGAME_VERSION 2
 int SG_Version(void);	// call this to know what version number a successfully-opened savegame file was
 //
 extern SavedGameJustLoaded_e eSavedGameJustLoaded;
 
 // THE FLAG THAT STOPS A SECOND LOAD, AND THE LINE THAT CLEARS IT.
-//
-// SV_LoadGame_f returns immediately when this is set, saying so only through
-// Com_DPrintf - which is off unless developer is on, so a swallowed load is
-// completely silent. It is set on every successful read and, until now, was
-// cleared only by SG_Shutdown and by a read that failed.
-//
-// The comment beside the setting says what was meant: "do NOT do this here
-// now, need to wait until client spawn". The clearing at client spawn was
-// missing, so the FIRST load in a session worked and every one after it was
-// ignored. Declared here, beside the other flag that client spawn clears,
-// because that is where they are both put down.
 extern qboolean gbAlreadyDoingLoad;
 extern qboolean qbLoadTransition;
 //

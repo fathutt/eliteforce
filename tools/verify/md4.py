@@ -1,50 +1,7 @@
 #!/usr/bin/env python3
 """Com_BlockChecksum, in Python, as THIS engine computes it - which is not
 quite MD4, and the difference is the reason this file exists rather than a
-call to hashlib.
-
-The savegame puts one of these over every chunk's payload
-(src/core/saved_game.cpp, SavedGame::write_chunk), which is why a
-savegame cannot be corrupted in a chosen way by poking bytes: the engine would
-complain about the checksum instead of about the thing a fixture wanted to
-prove. See src/core/md4.cpp.
-
-TWO DEPARTURES FROM MD4, BOTH INHERITED FROM id AND BOTH MEASURED HERE RATHER
-THAN READ OFF THE PAGE. They were found by differential testing against the
-engine's own object file, not by reading, and the first one only ever shows up
-on a single input:
-
-  1. A ZERO-LENGTH BUFFER IS PADDED AND COMPRESSED TWICE.
-     mdfour_update reads
-
-         if ( n == 0 ) mdfour_tail( in, n );
-         while ( n >= 64 ) { ... }
-         mdfour_tail( in, n );
-
-     so for n == 0 the tail runs on line 168 and then again on line 179.
-     totalN is still zero the second time, so the identical padding block goes
-     through the compression function twice. Com_BlockChecksum of nothing is
-     therefore NOT the checksum of MD4(""): it is 0x9868A6BF, where MD4("")
-     XOR-folded would give 0xC6F640B7. Both numbers are measured against the
-     engine's own object file, and the first draft of this comment had both of
-     them wrong because they were written down before they were run. Every
-     non-empty input agrees with standard MD4 - 413 of 413 random and shaped
-     cases, RFC 1320's vectors among them.
-
-     This is almost certainly not deliberate, and it is NOT being fixed here.
-     The value is baked into anything already written with it, and a checksum's
-     only job is to agree with itself. Changing it belongs in a backlog row
-     with a migration attached, not in a reader.
-
-  2. The message length is written as a 32-BIT word at offset 56, not a 64-bit
-     one (mdfour_tail, copy4( buf + 56, b )). Identical to MD4 for anything
-     under 2^29 bytes, which is everything; noted so that a future reader of a
-     half-gigabyte chunk knows where to look.
-
-MD4 itself is written out rather than taken from hashlib, because hashlib's md4
-comes from OpenSSL and OpenSSL drops legacy digests: on a machine without it
-this file would silently become the reason a lane could not run.
-"""
+call to hashlib."""
 
 import struct
 

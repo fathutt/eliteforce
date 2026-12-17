@@ -22,22 +22,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 // Shared gamecode: this file is compiled into BOTH games, and it is one file
 // rather than two copies. See claude/DF3-ARC03-Rule.md.
-//
-// Outcast's precompiled-header include, g_headers.h, is gone; Academy has no
-// equivalent of it.
-//
-// What kept this file in two copies was one call: the alternate shot knocks a
-// cloaked NPC out of cloak through Saboteur_Decloak, and Outcast had no
-// function of that name. It had the behaviour - Jedi_Decloak in AI_Jedi.cpp,
-// the same body without a timer - so the question was not technical but about
-// the game, and the owner answered it on 14 September: yes, an Outcast
-// shadowtrooper should be shocked out of cloak the same way. Outcast now has
-// Saboteur_Decloak beside Jedi_Decloak, and Jedi_Cloak honours the "nocloak"
-// timer it sets, without which the NPC would recloak on the very next frame.
-//
-// The other difference, WP_DEMP2_AltFire reading the REPEATER's alternate
-// damage, was Academy's alone and is fixed in place below rather than merged
-// away - see the comment on that line.
 #include "sim/g_local.h"
 #include "sim/b_local.h"
 #include "sim/g_functions.h"

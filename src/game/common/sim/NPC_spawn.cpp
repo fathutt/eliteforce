@@ -4265,14 +4265,6 @@ static void NPC_Crowd_f( void )
 		gi.linkentity( spawner );
 
 		// AND THE TEST THE SPAWNER ITSELF USES, which the trace above is not.
-		//
-		// MASK_SOLID is the world; it says nothing about the eleven characters
-		// already standing there. NPC_Spawn checks SpotWouldTelefrag, which
-		// walks the entities in the box and looks for a live body - so a spiral
-		// point that is clear of the walls and full of reborns passes the first
-		// test and fails the second, LATER, inside the spawner. Measured: a
-		// hundred asked for, thirty-one placed, and then one position refused
-		// eighty-four times in a row.
 		if ( SpotWouldTelefrag( spawner, TEAM_FREE ) )
 		{
 			G_FreeEntity( spawner );

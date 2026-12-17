@@ -30,11 +30,6 @@ from pathlib import Path
 # One from each family that carries real work, so that a partial vendoring - a
 # directory half copied, a glob that stopped matching - cannot pass by leaving
 # the colour converter behind and nothing else.
-#
-# ARCHIVE MEMBERS ARE NOT ENOUGH ON THEIR OWN. A file's NAME appears in an ar
-# header whether or not the assembler produced anything from it, so every name
-# here is a SYMBOL that only exists if that file assembled: it is spelled
-# differently from the object it lives in.
 WANTED = [
 	b"jsimd_idct_islow_sse2",           # jidctint-sse2.asm - the inverse DCT
 	b"jsimd_idct_islow_avx2",           # and its wider twin

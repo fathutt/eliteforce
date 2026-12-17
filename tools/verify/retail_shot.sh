@@ -1,29 +1,5 @@
 #!/usr/bin/env bash
-#
 # A screenshot of a RETAIL map, headless.
-#
-# WHY THIS IS NOT A LANE. Every other check on this bench runs against a fixture
-# this repository generates, because the retail data is licensed and cannot be
-# shipped, mirrored or committed. So this cannot gate anything and CI cannot run
-# it: it is a diagnostic, and it exists because half the open questions in the
-# backlog end with "judged by eye on retail" and then wait for somebody to be at
-# their computer.
-#
-# What it answers that a fixture cannot: the fixture pool is 240 units across and
-# the water's finest band tiles every 256, so what shows there is detail with
-# none of the shape it is meant to sit on. Water is judged against a river, fog
-# against a canyon, a sky against a horizon. Those exist in the retail maps and
-# nowhere else.
-#
-# The data never enters this repository and never leaves the machine it is read
-# on. Point DF3_RETAIL_BASE at an unpacked base/ - the loose directories, not the
-# pk3s - and nothing is copied into the tree.
-#
-#   DF3_RETAIL_BASE=/tmp/retail-jka \
-#   tools/verify/retail_shot.sh <build> <map> [console commands...]
-#
-# Each extra argument is a console command run before the shot, so a camera
-# position, a cvar or a whole sequence is one more argument.
 
 set -u
 
@@ -45,16 +21,6 @@ trap '[ "${DF3_RETAIL_KEEP:-0}" = "1" ] || rm -rf "$RUN"' EXIT
 mkdir -p "$RUN/base" "$RUN/home" "$RUN/xdg"
 
 # THE PAK DIRECTORIES ARE MERGED INTO base/, NOT LEFT AS SUBDIRECTORIES.
-#
-# An unpacked assets0.pk3 is a directory called assets0 whose CONTENTS are what
-# the engine expects to find in base/ - maps/, textures/, default.cfg. Left as
-# subdirectories the search path finds nothing at all, which is what the first
-# run of this script did: "No game data found", looking for base/default.cfg.
-#
-# Ours goes down first and the retail data is copied over it with --no-clobber,
-# so where both define a name ours wins. That is the same order a player gets by
-# putting our loose files in base/, and it is the whole point of the exercise:
-# this has to be a picture of OUR engine on THEIR map.
 mkdir -p "$RUN/assets" "$RUN/data/ja" "$RUN/data/shared" "$RUN/user" "$RUN/xdg"
 cp -r "$BUILD/assets/." "$RUN/assets/" 2>/dev/null || true
 [ -d "$BUILD/data/shared" ] && cp -r "$BUILD/data/shared/." "$RUN/data/shared/" 2>/dev/null || true

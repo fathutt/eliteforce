@@ -35,15 +35,10 @@ Foundation.
 #define R_CachedMapImageSize()			( giCachedMapDiskImageSize )
 #define R_SetUsingCachedMap( onOff )	( gbUsingCachedMapDataRightNow = ( onOff ) )
 
-// Releasing the cached map image is NOT a rename, and the first attempt at one
-// here was a memory-corrupting bug: single-player's accessor returns the
+// Releasing the cached map image is NOT a rename, and the first attempt at
+// one here was a memory-corrupting bug: single-player's accessor returns the
 // pointer's value, not its address, so writing through it writes through the
-// image. There is no setter because the renderer is not meant to set it.
-//
-// The single-player renderer had the same code with the same free commented
-// out, and the reason: the engine keeps the disk image for a respawn, and only
-// holds one at all when the machine has memory to spare. So under single-player
-// this is a no-op and the engine owns the lifetime, which is where it belongs.
+// image.
 #define R_ReleaseCachedMapImage()		( (void)0 )
 
 // Named for the platform on one side and not on the other.

@@ -25,39 +25,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 // Shared gamecode: this file is compiled into BOTH games, and it is one file
 // rather than two copies. See claude/DF3-ARC03-Rule.md.
-//
-// ARC-91, and it is the best price of the day: 97 disagreeing lines decided, and
-// 2649 lines of duplication gone. That ratio is why it was picked. The pairs
-// left in ARC-03 were ranked by how much of the smaller file lies inside the
-// larger, and then - habit ten, learned the same day - actually READ, because
-// three pairs with fewer disagreeing lines than this one turned out to contain a
-// changed function signature, a struct field that is a pointer on one side and a
-// value on the other, and a gameplay decision. Cheap by the line is not cheap.
-//
-// WHAT WAS DECIDED, and there are only five things:
-//
-// ONE. Academy's form throughout, DEC-01, including the guard it added to
-// Think_SetupTrainTargets: 2000 attempts to walk the path_corner ring and then
-// G_Error with the train's position. Outcast loops forever on a map whose last
-// corner does not link back. That is a repair, not a preference.
-//
-// TWO. G2_NOCOLLIDE stays spelled as a name, which is Outcast's, against
-// Academy's (EG2_Collision)0. Same value, three call sites, and the name says
-// what the zero means.
-//
-// THREE. "non-player" rather than Academy's "non->player", which is a typo in a
-// comment that has been in that tree for twenty years.
-//
-// FOUR. const char *text, Academy's, where Outcast had char *.
-//
-// FIVE, and it is ours rather than theirs: the note in G_DoorIsHeld about
-// Academy changing one classname test and not the identical one a dozen lines
-// below. That is the owner's decision of 15 September with the asymmetry written
-// down beside it. A merge that dropped the note would leave the next reader to
-// find the asymmetry again.
-//
-// The eight MOVER_ flags moved to each game's g_local.h, where Academy has kept
-// them since 2003 - same eight values in the same order, checked before the move.
 
 // CI-27: the include spelling is the sharing mechanism.
 #include "sim/bg_public.h"

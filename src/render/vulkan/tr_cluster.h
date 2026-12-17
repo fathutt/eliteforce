@@ -15,28 +15,6 @@ Foundation.
 // The view frustum cut into clusters, and which lights touch which - the
 // arithmetic half of clustered forward shading, with nothing of the renderer
 // in it.
-//
-// WHAT IT IS FOR. Every fragment on the summed-lights path walks the whole
-// light array: "for i < u_lights.num_lights", and num_lights is however many
-// the scene has. A room with a saber, two blaster bolts and a lamp is four
-// distance tests and four early-outs on every pixel of every wall, including
-// the walls those lights are nowhere near. The count is bounded by MAX_DLIGHTS,
-// which is thirty-two, so the worst case is thirty-two of them.
-//
-// A cluster is a box of the view frustum - a tile across the screen, a slice in
-// depth - and the list of lights that reach it is worked out once per frame on
-// the processor rather than per pixel on the card. The fragment then walks the
-// lights that can possibly reach where it is standing, which in a corridor is
-// usually none.
-//
-// WHY IT IS A HEADER AND A TEST BEFORE IT IS A RENDERER. Everything here is a
-// claim about arithmetic: that the slices tile the depth range, that a point
-// lands in the cluster its own coordinates name, that a light sphere is
-// reported against a box when and only when it touches it. Every one is cheap
-// to check and expensive to get wrong - a cluster that is missed is a light
-// that switches off when the player takes a step, and that is very hard to
-// attribute by looking. tr_sun_shadow.h and tr_sky_projection.h are here for
-// the same reason; see tests/cluster_test.cpp.
 
 #include <math.h>
 #include <string.h>
@@ -46,23 +24,6 @@ Foundation.
 #endif
 
 // THE DEPTH SLICING IS EXPONENTIAL, AND THAT IS NOT AN OPTIMISATION.
-//
-// Perspective is a division: at twice the distance, the same screen tile covers
-// twice the world in each direction. Slicing depth evenly therefore makes the
-// far clusters enormous and the near ones tiny, and the enormous ones are the
-// ones a light ends up in - so nearly every light lands in nearly every far
-// cluster and the whole structure stops separating anything.
-//
-// Slicing by RATIO keeps every cluster about the same shape: slice k runs from
-// near*(far/near)^(k/n) to near*(far/near)^((k+1)/n). It is the same argument
-// the sun's cascades make - see SunShadowSplits - and it arrives at the pure
-// logarithm rather than at a blend, because there is no near-eye detail to
-// protect here: a cluster is a bucket, not a shadow map.
-//
-// The inverse is the one the fragment shader runs, so it is written as the
-// primary function and the forward one is derived from it. A fragment knows its
-// depth and wants its slice; nothing on the card ever wants slice k's near
-// plane except to check this file.
 static inline int ClusterSliceFromDepth( float depth, float zNear, float zFar,
 	int slices )
 {
@@ -128,15 +89,6 @@ static inline float ClusterSliceNear( int slice, float zNear, float zFar,
 
 
 // WHICH CLUSTER A POINT IS IN, from where it is on the screen and how far away.
-//
-// x and y are fractions of the frame, 0,0 TOP LEFT - the same convention every
-// measuring tool in this project uses, and the same one gl_FragCoord has once
-// it is divided by the viewport, because Vulkan's framebuffer y runs down.
-// Getting this backwards mirrors the light list vertically, which looks like
-// lights leaking through floors.
-//
-// Returns the flat index, which is the only form anything downstream wants: a
-// buffer of light lists is indexed by one number.
 static inline int ClusterIndex( float x, float y, float depth,
 	int tilesX, int tilesY, int slices,
 	float zNear, float zFar )
@@ -163,17 +115,6 @@ static inline int ClusterIndex( float x, float y, float depth,
 
 // The eight corners of one cluster, in VIEW space, in the engine's axes: +X
 // forward, +Y left, +Z up.
-//
-// A cluster is a frustum and not a box - its sides are the four planes through
-// the eye - so the near face is smaller than the far one and the corners are
-// not symmetrical about the cluster's own centre. The light test below is
-// written against the corners for that reason rather than against a centre and
-// a half-extent, which would describe a box that is not this shape.
-//
-// halfX and halfY are the tangents of the half field of view, which is what a
-// projection matrix is built from: at depth d the frame spans d*halfX to each
-// side. Passed rather than recomputed so that the caller and this file cannot
-// disagree about what field of view means.
 static inline void ClusterCorners( int ix, int iy, int iz,
 	int tilesX, int tilesY, int slices,
 	float zNear, float zFar, float halfX, float halfY,
@@ -216,22 +157,6 @@ static inline void ClusterCorners( int ix, int iy, int iz,
 
 // THE SAME BOX, WITHOUT BUILDING THE CORNERS FIRST - and this exists because
 // the corner version cost 1.4 ms a frame.
-//
-// ClusterCorners calls ClusterSliceNear twice, and ClusterSliceNear calls pow.
-// Two transcendentals per cluster, 2304 clusters, twice per view and two views:
-// about nine thousand pow() pairs a frame, paid whether the scene has thirty
-// dynamic lights in it or none. Measured on a 3070: the frame went from 2.127
-// ms to 0.724 with the whole thing switched off, and the profile put every
-// microsecond of it inside RB_DrawSurfs before a single surface was recorded.
-//
-// The slab's bounds do not need the corners. Its extent along forward IS the
-// two depths; along the other two axes it is the tile's edge angles times the
-// FURTHER depth, because the slab widens with distance and the near face is
-// strictly inside the far one. So four multiplies instead of eight corners, and
-// the depths arrive as arguments so the pow is hoisted out of the loop.
-//
-// ClusterCorners stays, and the test asserts the two agree on every cluster of
-// a grid: this is the fast spelling of that function, not a different answer.
 static inline void ClusterBoundsAt( int ix, int iy, int tilesX, int tilesY,
 	float z0, float z1, float halfX, float halfY,
 	float mins[3], float maxs[3] )
@@ -321,19 +246,6 @@ static inline int SphereTouchesBounds( const float mins[3], const float maxs[3],
 
 // DOES THIS SPHERE REACH THIS BOX. The box is the corners' axis-aligned bounds
 // in view space, which is a LARGER volume than the cluster frustum.
-//
-// Larger on purpose, and this is the one approximation in the file. The exact
-// test is the sphere against six planes, and it is both slower and - more to
-// the point - able to answer NO when the truthful answer is nearly yes: a
-// sphere just outside a plane still lights the pixels at the very edge of the
-// cluster once the surface normal is taken into account. A bound that is
-// slightly too generous puts a light in a cluster it barely reaches, which
-// costs one distance test per pixel of that cluster and nothing else. A bound
-// that is too tight switches a light off at a cluster boundary, and the player
-// sees a straight edge across the floor that moves when they turn.
-//
-// So: too generous by construction, and the test says so rather than leaving it
-// to be discovered.
 static inline int SphereTouchesClusterBounds( const float corners[8][3],
 	const float centre[3], float radius )
 {
@@ -384,13 +296,6 @@ typedef struct {
 
 
 // WHAT THE ASSIGNMENT WRITES: a count and a fixed run of indices per cluster.
-//
-// FIXED AND NOT A LIST, because the fragment shader reads this and a fragment
-// cannot chase pointers. The cost of the cap is that a cluster reached by more
-// than CLUSTER_MAX_LIGHTS lights drops the rest - and the count of those drops
-// is returned rather than swallowed, because "the lights went out in the middle
-// of a firefight" is exactly the report this would otherwise produce with no
-// way to confirm it.
 #ifndef CLUSTER_MAX_LIGHTS
 #define CLUSTER_MAX_LIGHTS	16
 #endif
@@ -432,22 +337,6 @@ static inline int ClusterAssignOne( const clusterLight_t *lights, int numLights,
 
 
 // THE WHOLE GRID, ONCE A FRAME.
-//
-// counts holds one byte per cluster and indices holds CLUSTER_MAX_LIGHTS
-// shorts per cluster, both supplied by the caller: this file allocates nothing,
-// because a renderer wants that memory to be a mapped buffer and a test wants
-// it to be a local array.
-//
-// Returns the total number of light-cluster pairs that did not fit. Zero is the
-// ordinary answer and anything else is worth printing once - see the note on
-// the cap.
-//
-// THE COST IS THE PRODUCT AND IT IS WORTH SAYING OUT LOUD: tilesX * tilesY *
-// slices * numLights sphere tests. At 16 by 9 by 24 with thirty-two lights that
-// is a hundred and ten thousand, once a frame, on the processor - against the
-// same thirty-two tests on every one of nine hundred thousand pixels, which is
-// what it replaces. The trade only makes sense in that direction, and it stops
-// making sense if the grid is ever made much finer.
 static inline int ClusterAssign( const clusterLight_t *lights, int numLights,
 	int tilesX, int tilesY, int slices,
 	float zNear, float zFar, float halfX, float halfY,
@@ -482,48 +371,8 @@ static inline int ClusterAssign( const clusterLight_t *lights, int numLights,
 
 // AND THE SAME THING AS ONE WORD PER CLUSTER, which is the form this renderer
 // actually wants.
-//
-// A list of indices needs a cap, an overflow and a fixed run of shorts per
-// cluster - sixteen by nine by twenty-four clusters at seventeen bytes each is
-// a hundred and fourteen kilobytes, past what a uniform buffer is guaranteed to
-// hold. It would need a storage buffer, a new binding, and a change to a
-// descriptor layout, and the note at the top of global.h is about how scarce
-// those are here: five sets holding one image each once switched the whole PBR
-// path off on every integrated part.
-//
-// A BITMASK NEEDS NONE OF THAT. MAX_DLIGHTS is thirty-two and tr_types.h says
-// it "can't be increased, because bit flags are used on surfaces" - so one
-// uint32 per cluster covers every light there can ever be, the whole grid is
-// thirteen kilobytes, and it fits inside the light uniform block that is
-// already bound. No cap, no overflow, no second buffer, no descriptor work.
-//
-// The fragment side is the loop it already runs with one test in front of it:
-// the bit is the light's own index, so nothing has to be looked up.
-//
-// The list above is not dead: it is what this is checked against. Two spellings
-// of one answer, and the test asserts they agree.
-//
-// If MAX_DLIGHTS ever stops being thirty-two this stops fitting in a word, and
-// that is the thing to check before raising it - hence the clamp below rather
-// than a shift by thirty-two, which is undefined and in practice shifts by
-// nought, so light thirty-three would silently become light one.
 
 // AND THE SENTENCE ABOVE, SAID BY THE COMPILER INSTEAD OF BY A COMMENT.
-//
-// A comment in this file is read by somebody who is already looking at this
-// file. The person who raises MAX_DLIGHTS is looking at tr_types.h, three
-// directories away, and has no reason to come here at all - so the comment is
-// addressed to everybody except the one reader it is for.
-//
-// GUARDED, because this header deliberately has nothing of the renderer in it
-// and does not include tr_types.h: tests/cluster_test.cpp compiles it on its
-// own with no engine behind it, and that is the property that lets the
-// arithmetic be tested at all. Where the header is used for real - tr_backend.cpp
-// includes tr_local.h first - MAX_DLIGHTS is defined and the assertion is live.
-//
-// SEEN TO FAIL: changed to <= 16 for one build, and the build stopped with this
-// text. Without that, "it compiled" would only have meant the guard was never
-// true.
 #ifndef CLUSTER_MASK_WORDS_MAX
 #define CLUSTER_MASK_WORDS_MAX	8
 #endif

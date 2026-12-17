@@ -29,32 +29,7 @@ CachedFile::CachedFile()
 {
 }
 
-/*
-WHAT REGISTERING A MODEL COSTS, BEFORE ANY OF IT IS DESIGNED AGAINST.
-
-899 ms over 755 calls on a 3070, a retail map, with DEP-13 and LOAD-06 already
-in - the largest single line left in the load and the one nobody has split.
-
-There are four candidates and no reason to believe any particular one:
-
-  the two caches   FindAsset and FindFile are std::find_if over a VECTOR with
-                   a strcmp per entry. A map loads several hundred models and
-                   asks for each of them more than once, so this is quadratic
-                   in a way that would not show up on a small map.
-  the file         CModelCache::LoadFile, which is FS_ReadFile - and LOAD-06
-                   has just taken most of the searching out of that.
-  the loaders      R_LoadMD3, R_LoadMDXM, R_LoadMDXA: parsing, welding normals,
-                   building surfaces.
-  the shaders      a model names a shader per surface, and R_FindShader is
-                   1845 ms of the same load. AllocateShaders replays that list
-                   for every model that comes back out of the cache.
-
-"It must be the linear scan" is exactly the kind of sentence that produced six
-wrong designs in one day last week, and SHD-15 died of it in the other
-direction - arithmetic said the shader cache walk was 540 ms and the measurement
-said one. So: counters first, on all four, and the next commit is whichever one
-the run names.
-*/
+// WHAT REGISTERING A MODEL COSTS, BEFORE ANY OF IT IS DESIGNED AGAINST.
 int64_t		tr_modelFindAssetNs;
 int			tr_modelFindAssetCalls;
 int64_t		tr_modelFindAssetSteps;
@@ -204,17 +179,6 @@ void* CModelCacheManager::Allocate( int iSize, void *pvDiskBuffer, const char *p
  */
 // "I suppose" is doing a lot of work in that comment, and the file profile says
 // what actually happens: on t1_sour 279 files are read a second time for 20.8 MB,
-// and on t1_rail 31 files for 15.1 MB, one of them models/players/_humanoid/
-// _humanoid.gla at 11.5 MB. Every one of them is read exactly twice.
-//
-// Twice is the shape of a wipe between two registration passes. A map load has
-// two: the server spawns the map's entities and their models are registered
-// against a renderer whose tr is wiped, and then the client registers the same
-// models again. If the file cache is emptied between the two, everything the
-// server touched is inflated a second time.
-//
-// So this counts what it drops, and the report prints it beside the model
-// numbers. If the count is nonzero in the middle of a load, that is the answer.
 int		tr_modelCacheDrops;
 int		tr_modelCacheDropped;
 int64_t	tr_modelCacheDroppedBytes;

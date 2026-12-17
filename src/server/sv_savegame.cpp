@@ -120,18 +120,7 @@ static const char *GetString_FailedToOpenSaveGame(const char *psFilename, qboole
 	} else {
 		psFmt = SG_Localize( "MENUS3_FAILED_TO_CREATE_SAVEGAME", "Failed to save game \"%s\"" );
 	}
-	// sizeof(sTemp) MINUS WHAT IS ALREADY IN IT. Q_strncpyz copies n-1 bytes
-	// and then writes a nul at dest[n-1], so bounding a write that starts at
-	// strlen(sTemp) by the whole buffer runs two bytes past the end of it -
-	// and it does that on every call, whatever the string says, because the
-	// copy underneath pads with nuls out to n-1. Measured under
-	// AddressSanitizer with an EMPTY string: "WRITE of size 255 ... 0 bytes
-	// after global variable 'sTemp' ... of size 256". Q_strcat four lines
-	// down has always done the subtraction; this line never did.
-	//
-	// Not Q_strcat, which would be shorter: it REFUSES an append that does
-	// not fit and leaves the message at "^1". Truncating an error message
-	// is better than losing it, and truncating is what this line does.
+	// sizeof(sTemp) MINUS WHAT IS ALREADY IN IT.
 	Q_strncpyz(sTemp + strlen(sTemp), va( psFmt, psFilename),
 	           sizeof(sTemp) - strlen(sTemp));
 	Q_strcat(sTemp,"\n");
@@ -691,142 +680,9 @@ static time_t SG_GetTime ( unsigned int timestamp )
 
 // Test to see if the given file name is in the save game directory
 // then grab the comment if it's there
-//
-// WHAT GAME WROTE THIS FILE, AND WHICH VERSION OF IT - SAV-13.
-//
-// Until this chunk existed there was nothing in a save that said either.  A
-// retail Jedi Outcast save passed the only guard there was, because that guard
-// was the Outcast chunk trailer, RETAIL's own 0x1234ABCD (gone in version 17);
-// an Academy chunk has no magic at all, only a checksum of its own data, which
-// a well-formed retail file satisfies.  So both engines would open somebody
-// else's file and read it into structures that have moved - and upstream issue
-// #709, "EvaluateFields(): variable-sized chunk 'GCLI' without handler!", is
-// what that refusal looks like when nobody designed one.
-//
-// OUR OWN OLD SAVES ARE THE WORSE HALF OF THIS.  The layout changed twice on
-// 7 September alone - the animation table stopped writing its unused tail, and
-// level.clients stopped writing a heap address - and neither left a mark in the
-// file.  A save from the morning build would have been read by the afternoon
-// one in silence and wrongly, which is more dangerous than a foreign file
-// because nothing about it looks foreign.
-//
-// So: our own magic, our own version, first chunk in the file, and a refusal
-// that says which version it found and which it wanted.  AST-15 is what makes
-// this cheap - we owe no compatibility to anybody, including to ourselves last
-// week - and it is what makes it necessary, because a format nobody promises
-// to keep is a format that WILL change again.
-//
-// BUMP DF3_SAVE_FORMAT_VERSION WHENEVER ANY sg_export CHANGES WHAT IT WRITES.
-// tools/ci/check_saveformat.py enforces this now - it hashes every sg_export
-// and sg_import body and every read_chunk and write_chunk line, and refuses a
-// digest that moved under a version that did not. The note that used to stand
-// here, saying nothing enforced it, was written before that check existed.
-//
-// Version 2, 14 September 2026: alertEvent_t gained onGround. Outcast had no
-// such field; Academy did, and bringing the two games onto one alert record is
-// ARC-03. A save written by version 1 is refused by name rather than misread.
-//
-// Version 3, the same day: Outcast's moveType moved off the NPC stat block and
-// onto the client, where Academy has always kept it. Both structures are
-// written to the save, so both layouts changed. ARC-42 - and the reason it was
-// worth a second bump in one day is that fifteen pairs of files could not
-// become one each while that field lived in two different places.
-// Version 4, still the same day: the timer chunks changed shape. The pair of
-// chunks Outcast wrote for every timer - TSLN with the length, TSNM with the
-// bytes - became one, TMID, which is what Academy has always written, because
-// the chunk format already records its own size and TSLN was the same fact
-// written twice. The count stayed int32 rather than Academy's byte; the
-// reasoning for both halves is at the top of src/game/common/game/G_Timer.cpp.
-// ARC-50, and the owner left the choice to this side.
 static const uint32_t DF3_SAVE_MAGIC = INT_ID('D', 'F', '3', 'S');
 // Version 6, 15 September: Outcast's effect scheduler gained Academy's looped
 // effects, so both games now write the FXLE and FXFN chunks - the array of
-// SLoopedEffect and, beside it, the effect filename each slot needs in order to
-// be re-registered after a load, because an effect's id is only good for the
-// registration pass that handed it out. Academy wrote them already and Outcast
-// did not, which meant the two games wrote different save layouts; they do not
-// any more. Owner's decision of 15 September (ARC-60).
-// Version 13, 15 September: Outcast's gentity_t carried ONE weapon model
-// handle; Academy carries MAX_INHAND_WEAPONS of them, because a second sabre is
-// a model in the off hand. ARC-86 needed the shared sabre loader to index that
-// field, and a per-game branch around an index is exactly the kind of lock
-// ARC-08 was spent removing, so Outcast's scalar became an array of two. The
-// save grew four bytes per entity and Outcast never writes slot 1.
-// Version 14, 15 September: Outcast's entityType_t gained ET_TERRAIN, which it
-// will never use, so that ET_EVENTS - the BASE every free-standing event is
-// written from, as ET_EVENTS + eventNum - is the same number in both games. It
-// was 13 in Outcast and 14 in Academy. Every event in every Outcast save is one
-// number out under the new build, which is precisely what this version exists
-// to refuse. ARC-90.
-// Version 15, 15 September: Outcast's entity_event_t gained the seven events
-// Academy had and it did not, so that the two lists number the same. An event is
-// stored as eType = ET_EVENTS + eventNum, so a name missing from the middle
-// renumbers every event after it - the first gap was at position 22, which put
-// 114 of Outcast's 136 events on different numbers. Same bargain as ET_TERRAIN
-// one version earlier, seven times over. ARC-92.
-// Version 16, 21 September: every entity carries voiceEndTime, the level.time
-// its current voice line ends - the game's own answer to "is it talking", which
-// used to be read off the mixer. A save now holds it so that a loaded scene is
-// mid-sentence where the saved one was. DET-03.
-// Version 17, 23 September: one format for both games, owner's decision.
-// The chunk framing is Academy's in both - [id][size][data][checksum] - where
-// Outcast wrote [id][size][checksum][data][0x1234ABCD]; the fields the shared
-// structures wrote in one game only (playerState_t, entityState_t, boneInfo_t,
-// CGhoul2Info) are written in both; the userinfo cvars are kept in both; the
-// GL2S size chunk ahead of GHL2 is gone; and no save carries a screenshot any
-// more (SHLN/SHOT), in either game - the menus have no picture of a save.
-// Version 18, 23 September: level 4 of one format, first batch. animation_t is
-// Academy's in both games - eight bytes, glaIndex, and no initialLerp, which in
-// Outcast always held |frameLerp|; clientInfo_t carries Outcast's extensions and
-// clientPersistant_t its localClient in Academy too; gNPCstats_t carries
-// Academy's sex in Outcast too.
-// Version 19, 23 September: level 4, second batch. gNPC_t and gentity_t are
-// written as the union of both games' fields, in one order, and the pointer
-// tables name the same pointers; renderInfo_t is Academy's in both. Left: the
-// vehicle pointer, which comes with the vehicles.
-// Version 20, 23 September: level 4, third batch. The client - Academy's
-// GClientBase, Outcast's gclient_t - is written as the union of both games'
-// fields in one order and without the retail padding (skip) either game kept,
-// and the client pointer table is one list.
-// Version 21, 23 September: level 4, fourth batch. The animation set holds
-// animation events in both games: Outcast's animsounds.cfg is read into
-// Academy's animevent_t records (all AEV_SOUND), animsounds_t and soundsCached
-// are gone, and animFileSet_t is one text.
-// Version 22, 23 September: ARC-10, first step. Outcast's entities carry the
-// vehicle pointer too, and a vehicle writes its Vehicle_t in a VHIC chunk
-// as in Academy.
-// Version 23, 23 September: ARC-10, second step. The drivable AT-ST is an
-// NPC_Vehicle in both games: misc_atst_use and misc_atst_die are gone from the
-// use and die function lists and NPC_VehicleSpawnUse moved into the shared
-// one, which renumbers the function indices a save stores.
-// Version 24, 5 October: AUD-06. String fields are written whole (the list
-// held 63 characters and wrote the truncated copy under the full length), and
-// a client chunk of the wrong size is refused instead of read as retail's.
-// Version 25, 2 December: ARC-10. Removed vehicleModel from entityState_t and
-// playerState_t.
-//
-// Version 26, 2 December: ARC-86. Unified bg_public.h, g_shared.h, g_local.h,
-// cg_local.h in src/game/common; Outcast adopts Academy's gclient_t/gentity_t
-// layout (MAX_MISSION_OBJ 100, short bolt/bone fields, plain gclient_t without
-// RetailGClient), EF_NO_TED moves to 0x01000000, and mTargetAdjust is nulled
-// on save in both games.
-// Format 28 (FND-18): G2_LoadGhoul2Model enforces bounds on counts/indices,
-// NUL-terminated mFileName, and ensure_all_data_read() for model_count == 0
-// (check_saveformat hashes G2_LoadGhoul2Model as a reader body).
-// Format 31 (ICA-09): remove legacy ICARUS save chunks (ICAR/ISEQ) and switch
-// runtime save/load to dfscript VM (DFSL/DFSV) + unified VariableSave/Load.
-// 32 - ENG-17: server TIME and TIMR chunks widened from int32_t msec to int64_t usec.
-// 33 - ENG-13: game/cgame/G2/FX/timer clocks and save fields widened to int64_t usec.
-// 34 - PIL-06/AMG-02: GENTITYNUM_BITS 10->11 (MAX_GENTITIES 2048, INUS 128->256B) and trace_t::entityNum int8->int32.
-// 35 - AMG-02: GENTITYNUM_BITS 11->12 (MAX_GENTITIES 4096, INUS 256->512B), MAX_COMBAT_POINTS 2048, MAX_MODELS 512, MAX_SOUNDS 1024, MAX_FX 256.
-// 36 - WLD-07: PRTS portal-state buffer migrated from clipMap_t* to DfwClipWorld::areaPortals vector.
-// 37 - MIG-04: saberTrail_t removed from playerState_t::saber[].blade[] and gclient_t; client ring-buffer owns trail state.
-// 38 - FX-18: FXLC/FXLE/FXFN looped-effect chunks store dynamic active count instead of fixed MAX_LOOPED_FX=32 array.
-// 39 - FMT-20: MAX_QPATH raised from 64 to 256 across core/server/game/render/audio (widens archived char[MAX_QPATH] fields).
-// 40 - ARC-90: removed dead MP fields (playerTeamState_t CTF counters, ps.ping, clientInfo_t::score, gclient_t::lastCmdTime/accurateCount/inactivityTime/inactivityWarning).
-// 41 - ARC-87 + SAV-21: opaque PLTR transition chunk; typed inline strings and codec indexers replacing save_field_t/STRG/PointerTag.
-// 42 - ARC-83: _GAM chunk writes DF3_GameDesc()->id instead of Com_IsOutcast(); unified df3game library.
-// 43 - ARC-93: typed level state chunks (LSCN/LSSL/LSIN/LSDA) replacing flat CS_* configstrings (CSCN/CSIN/CSDA).
 static const uint32_t DF3_SAVE_FORMAT_VERSION = 43;
 
 // Returns true when the file in hand is one of ours and one we can read.  Says

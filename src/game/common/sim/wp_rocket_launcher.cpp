@@ -22,56 +22,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 // Shared gamecode: this file is compiled into BOTH games, and it is one file
 // rather than two copies. See claude/DF3-ARC03-Rule.md.
-//
-// ACADEMY'S TEXT, by the owner's decision of 15 September - and unlike its two
-// neighbours, this one CHANGES OUTCAST ON THE SCREEN. Reading the whole diff
-// turned up two gates that are not about vehicles at all, and both were carried
-// to the owner and answered before this file was written. They are listed first
-// because they are the only lines here that a player can notice.
-//
-//   ONE, ANSWERED "Academy". The homing rocket's dive. Outcast pushes the
-//   rocket's nose down inside 128 units of ANY target so the blast catches the
-//   floor; Academy does it only when the target is a client standing on the
-//   ground. The lock is taken from g_rocketLockEntNum, which cg_draw.cpp sets
-//   from the crosshair entity with no client test, so an Outcast rocket can and
-//   does home on breakables, turrets and movers. Those, and airborne targets,
-//   stop being dived at.
-//
-//   TWO, ANSWERED "Academy". Fleeing. Outcast makes any locked enemy with his
-//   back turned break into G_StartFlee; Academy exempts anyone who knows Force
-//   Push above level zero, on the grounds that he should stand and deflect.
-//   Outcast grants FP_PUSH to every Jedi-class NPC (wp_saber.cpp:8428 onward),
-//   so reborn, shadowtroopers and Desann stop running from a locked rocket.
-//
-// Everything else Academy adds is gated on state Outcast cannot produce, and
-// each gate was measured:
-//
-//   spawnflags&1 marks a vehicle rocket - it picks up ent->speed as the muzzle
-//   velocity and chases another vehicle's speed. Outcast's WP_FireRocket sets no
-//   spawnflags on the missile, so the flag is never on.
-//
-//   disconnectDebounceTime is the self-destruct timer and lockCount says whether
-//   it explodes or vanishes. Outcast sets neither on a rocket, so the field is
-//   zero and the whole block is skipped.
-//
-//   ent->angle is the tracking strength, splitting the turn between the new
-//   direction and the old. Outcast never sets it on a missile, and at zero both
-//   multipliers are exactly 1.0f, which is the arithmetic Outcast already did -
-//   not approximately, identically.
-//
-//   NPC_class == CLASS_BOBAFETT halves the NPC rocket damage. The enumerator is
-//   in Outcast only because ARC-06 made class_t one list; src/game/jo names it
-//   nowhere.
-//
-//   TIMER_Set( ..., "rocketChasing" ) is written here twice. It HAS a reader,
-//   and the first draft of this comment said it had none: Academy's
-//   NPC_behavior.cpp:1555 uses it to make a fleeing NPC play the cower animation
-//   instead of the arms-in-air surrender, the same way it does for a rancor.
-//   Nothing in src/game/jo reads it, so in Outcast the timer is set and never
-//   looked at - inert there, not inert everywhere.
-//
-// Outcast's precompiled-header include, g_headers.h, is gone; Academy has no
-// equivalent of it.
 #include "sim/g_local.h"
 #include "sim/b_local.h"
 #include "sim/g_functions.h"

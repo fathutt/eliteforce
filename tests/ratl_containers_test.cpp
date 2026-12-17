@@ -1,27 +1,4 @@
 // RATL's never-instantiated members, and the ones that did not compile.
-//
-// Every container in src/core/ratl is a template, and a member of a class template
-// is not compiled until somebody instantiates it. Members of map_vs had never
-// been instantiated in twenty years, so they had never been compiled:
-//
-//     map_vs.h   previous() reads kAt where it means nAt and passes nAt
-//                where it means kAt - it is the mirror of next(), which is
-//                four lines above it and correct
-//     map_vs.h   insert() calls find_index and alloc_key unqualified, on a
-//                dependent base, so the names are never found
-//
-// list_vs was tested here too, and went with graph_triangulate.h under
-// RATL-09: its only path into the build was that file, nothing included it,
-// and a navigation mesh is Recast/Detour's job now (NAV-01). Its four broken
-// members and the section that proved them were deleted together.
-//
-// This file exists to instantiate them. A build cannot prove a fix to a
-// template nobody names, so the fix needed a namer first; that is the whole
-// argument for the file, and it is why it asserts so little. The compiler is
-// the assertion for half of it.
-//
-// RATL needs two string functions and nothing else from the engine, so they
-// are provided here rather than dragging q_shared.h and its world in.
 
 #include <cstdio>
 #include <cstring>

@@ -1812,18 +1812,6 @@ void CG_NPC_Precache ( gentity_t *spawner )
 
 		// "player" IS NOT A DIRECTORY, and everywhere else in this file knows
 		// that.
-		//
-		// It is the sentinel for "the model is on the console" - see the two
-		// places above that answer it with g_char_model - and only the
-		// precache took it as a name. So it built
-		// models/players/player/model_default.skin, which cannot exist in any
-		// installation, and the renderer said so once per NPC that names the
-		// player: four times on the retail t1_sour, once on vjun1.
-		//
-		// Nothing broke - a precache throws its answer away - but a warning
-		// that fires on every retail map, always, is a warning nobody reads by
-		// the third map, and the message it prints is the one a real missing
-		// skin would print.
 		const char *precacheModel = playerModel;
 
 		if ( !Q_stricmp( "player", precacheModel ) ) {
@@ -1831,17 +1819,6 @@ void CG_NPC_Precache ( gentity_t *spawner )
 		}
 
 		// AND NO NAME AT ALL IS NOT A NAME EITHER.
-		//
-		// playerModel starts empty and stays empty when the NPC's entry in
-		// NPCs.cfg carries no playerModel line - which is a real thing entries
-		// do. The precache then built "models/players//model_default.skin",
-		// with the empty segment in the middle, and asked the filesystem for
-		// it: fourteen times on the retail t2_trip, before the level had
-		// finished loading.
-		//
-		// Nothing to precache is a complete answer. Said once per NPC type,
-		// with the type in it, because the useful question is which entry has
-		// no model and not how many times the path was built.
 		if ( !precacheModel[0] )
 		{
 			// Said once per type, not once per attempt: the useful question is

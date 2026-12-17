@@ -2328,32 +2328,7 @@ qboolean G_GetRootSurfNameWithVariant( gentity_t *ent, const char *rootSurfName,
 
 extern qboolean G_StandardHumanoid( gentity_t *self );
 
-/*
-The story does not care whether the fight was realistic.
-
-A cutscene shows the same body the fight left behind. Take Tavion's head
-off with g_saberRealisticCombat on and the scene that follows has her
-talking with her head where it always was, which is a worse picture than
-a sabre that failed to take it.
-
-Raven knew. scripts/common/nodismember.ibi in Jedi Outcast is one line,
-SET_DISMEMBERABLE false, and bespin_platform hangs it on Tavion's
-spawnscript; yavin_final says the same inside setupdesann for Desann.
-That word is thrown away today: g_saberRealisticCombat > 1 sets dismember
-outright in G_GetHitLocation and never reaches the check that would have
-read it. So the flag is kept in its own byte now, and honoured whatever
-the combat setting says.
-
-Jedi Academy's scripts never say it - not one of its 993 compiled scripts
-mentions SET_DISMEMBERABLE - so its named cast is recognised here instead,
-by the class their NPC file gives them. Some of them share a class with
-the extras (Rosh is CLASS_REBEL before he turns, Chewbacca too), and those
-are listed by NPC file in g_dismemberStoryTypes.
-
-Nothing here touches a forced dismemberment: SET_DISMEMBER_LIMB is how
-taspir2 takes Rosh's arm off on purpose, and a Rancor's mouth is not
-having an opinion about the plot either.
-*/
+// The story does not care whether the fight was realistic.
 qboolean G_KeepsHisLimbs( gentity_t *self )
 {
 	const char	*list, *end;
@@ -5541,30 +5516,7 @@ qboolean G_ImmuneToGas( gentity_t *ent )
 
 extern Vehicle_t *G_IsRidingVehicle( gentity_t *ent );
 
-/*
-============
-T_Damage
-
-targ		entity that is being damaged
-inflictor	entity that is causing the damage
-attacker	entity that caused the inflictor to damage targ
-	example: targ=monster, inflictor=rocket, attacker=player
-
-dir			direction of the attack for knockback
-point		point at which the damage is being inflicted, used for headshots
-damage		amount of damage being inflicted
-knockback	force to be applied against targ as a result of the damage
-
-inflictor, attacker, dir, and point can be NULL for environmental effects
-
-dflags		these flags are used to control how T_Damage works
-	DAMAGE_RADIUS			damage was indirect (from a nearby explosion)
-	DAMAGE_NO_ARMOR			armor does not protect from this damage
-	DAMAGE_NO_KNOCKBACK		do not affect velocity, just view angles
-	DAMAGE_NO_PROTECTION	kills godmode, armor, everything
-	DAMAGE_NO_HIT_LOC		Damage not based on hit location
-============
-*/
+// T_Damage
 void G_Damage( gentity_t *targ, gentity_t *inflictor, gentity_t *attacker, const vec3_t dir, const vec3_t point, int damage, int dflags, int mod, int hitLoc )
 {
 	gclient_t	*client;

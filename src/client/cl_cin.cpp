@@ -175,15 +175,7 @@ static int CIN_HandleForVideo(void) {
 
 
 
-//-----------------------------------------------------------------------------
 // RllSetupTable
-//
-// Allocates and initializes the square table.
-//
-// Parameters:	None
-//
-// Returns:		Nothing
-//-----------------------------------------------------------------------------
 static void RllSetupTable( void )
 {
 	int z;
@@ -196,19 +188,7 @@ static void RllSetupTable( void )
 
 
 
-//-----------------------------------------------------------------------------
 // RllDecodeMonoToMono
-//
-// Decode mono source data into a mono buffer.
-//
-// Parameters:	from -> buffer holding encoded data
-//				to ->	buffer to hold decoded data
-//				size =	number of bytes of input (= # of shorts of output)
-//				signedOutput = 0 for unsigned output, non-zero for signed output
-//				flag = flags from asset header
-//
-// Returns:		Number of samples placed in output buffer
-//-----------------------------------------------------------------------------
 /*
 static long RllDecodeMonoToMono(unsigned char *from,short *to,unsigned int size,char signedOutput ,unsigned short flag)
 {
@@ -227,20 +207,7 @@ static long RllDecodeMonoToMono(unsigned char *from,short *to,unsigned int size,
 }
 */
 
-//-----------------------------------------------------------------------------
 // RllDecodeMonoToStereo
-//
-// Decode mono source data into a stereo buffer. Output is 4 times the number
-// of bytes in the input.
-//
-// Parameters:	from -> buffer holding encoded data
-//				to ->	buffer to hold decoded data
-//				size =	number of bytes of input (= 1/4 # of bytes of output)
-//				signedOutput = 0 for unsigned output, non-zero for signed output
-//				flag = flags from asset header
-//
-// Returns:		Number of samples placed in output buffer
-//-----------------------------------------------------------------------------
 static long RllDecodeMonoToStereo(unsigned char *from,short *to,unsigned int size,char signedOutput,unsigned short flag)
 {
 	unsigned int z;
@@ -260,19 +227,7 @@ static long RllDecodeMonoToStereo(unsigned char *from,short *to,unsigned int siz
 }
 
 
-//-----------------------------------------------------------------------------
 // RllDecodeStereoToStereo
-//
-// Decode stereo source data into a stereo buffer.
-//
-// Parameters:	from -> buffer holding encoded data
-//				to ->	buffer to hold decoded data
-//				size =	number of bytes of input (= 1/2 # of bytes of output)
-//				signedOutput = 0 for unsigned output, non-zero for signed output
-//				flag = flags from asset header
-//
-// Returns:		Number of samples placed in output buffer
-//-----------------------------------------------------------------------------
 static long RllDecodeStereoToStereo(unsigned char *from,short *to,unsigned int size,char signedOutput, unsigned short flag)
 {
 	unsigned int z;
@@ -299,19 +254,7 @@ static long RllDecodeStereoToStereo(unsigned char *from,short *to,unsigned int s
 }
 
 
-//-----------------------------------------------------------------------------
 // RllDecodeStereoToMono
-//
-// Decode stereo source data into a mono buffer.
-//
-// Parameters:	from -> buffer holding encoded data
-//				to ->	buffer to hold decoded data
-//				size =	number of bytes of input (= # of bytes of output)
-//				signedOutput = 0 for unsigned output, non-zero for signed output
-//				flag = flags from asset header
-//
-// Returns:		Number of samples placed in output buffer
-//-----------------------------------------------------------------------------
 /*
 static long RllDecodeStereoToMono(unsigned char *from,short *to,unsigned int size,char signedOutput, unsigned short flag)
 {
@@ -1081,15 +1024,6 @@ static qboolean readQuadInfo( byte *qData )
 	ysize = qData[2]+qData[3]*256;
 
 	// THE FRAME SIZE IS A NUMBER OUT OF THE FILE AND THE BUFFERS ARE FIXED.
-	//
-	// Measured on the shipped player: 1024x1024 here is a READ of size 4194304
-	// out of a 2097152-byte linbuf on the first inter-frame copy, and
-	// 65535x65535 is a READ of size 17179344900. One step earlier, setupQuad
-	// writes its sixty-four end-of-quad markers 49216 pointers past the end of
-	// qStatus at 1024x1024.
-	//
-	// The limits come from the declarations themselves, so shrinking either
-	// array moves the check with it. See src/core/roq_check.h.
 	if ( !DF3_RoqQuadFits( xsize, ysize,
 			(unsigned long long)cinTable[currentHandle].samplesPerPixel,
 			(unsigned long long)sizeof( cin.linbuf ),
@@ -1220,17 +1154,6 @@ static void RoQReset( void ) {
 }
 
 // THE CLOCK A CINEMATIC PLAYS BY - DET-03.
-//
-// It was Sys_Milliseconds() times com_timescale: the wall clock, which no
-// journal or replay can give back. A cinematic's end is not cosmetic - it runs
-// the nextmap, or lets a waiting script go on - so how many frames of the game
-// it took depended on how fast the machine happened to be. cls.realtime is the
-// client's clock: the sum of the frame times Com_Frame was given, which is what
-// a journal records, already scaled by com_timescale (Com_ModifyMsec) - so the
-// same unit, and a replay gets it back. Two things differ from the wall clock,
-// both on purpose: a frame is clamped at 200 ms, so after a hitch the film
-// slows instead of dropping frames, and cl_avidemo's fixed frame time now
-// holds for the film too.
 static int64_t CIN_Now( void )
 {
 	return cls.realtime;
@@ -1461,15 +1384,6 @@ static qboolean RoQ_init( void )
 	cinTable[currentHandle].roq_flags	= cin.file[14] + cin.file[15]*256;
 
 	// AND THE ANSWER IS CARRIED OUT OF HERE, which is the whole of this change.
-	//
-	// This check existed. It answered with a bare return, and CIN_PlayCinematic
-	// one line below set FMV_PLAY whatever it decided - so the first chunk to
-	// claim sixteen megabytes reached the read with nothing in its way at all.
-	// A refusal that the caller cannot see is not a refusal.
-	//
-	// Zero stays legal: ROQ_QUAD_HANG is a chunk with no payload and this
-	// player writes RoQFrameSize = 0 for it itself. That is why the test below
-	// is the size against the buffer and a separate one against nought.
 	if (!cinTable[currentHandle].RoQFrameSize
 		|| !DF3_RoqFrameFits( cinTable[currentHandle].RoQFrameSize, sizeof( cin.file ) )) {
 		Com_Printf( S_COLOR_YELLOW "cinematic %s: its first chunk is %u byte(s), which this "
@@ -1759,15 +1673,6 @@ int CIN_PlayCinematic( const char *arg, int x, int y, int w, int h, int systemBi
 	}
 
 	// THE POINTER IS NOT PART OF THE FILM, and it is the interface's own.
-	//
-	// Two lines stood here and hid the OLD interface's cursor, because that one
-	// was drawn whenever the menu system held the key catcher - including over
-	// a video playing inside a level, which is where it was reported from.
-	//
-	// The cursor belongs to the document now and is drawn only while there is
-	// one. A video that replaces the game has just cleared the document above;
-	// a video inside a level plays under whatever the player has open, which is
-	// the same rule the rest of the screen follows.
 
 	initRoQ();
 
@@ -1822,26 +1727,7 @@ void CIN_SetLooping(int handle, qboolean loop) {
 #define TC_DELAY 9000000LL
 #define TC_STOPTIME 81000000LL
 
-/*
-================
-CIN_FrameRect
-
-The interface's frame in window pixels.
-
-Everything else the client draws goes through the fitted frame - the video
-itself does, the menus do, the margins beside them are filled black. The text
-crawl did not: it is a three-dimensional scene rather than a picture, and its
-refdef was built from cls.glconfig directly, so on any window that is not the
-frame's shape the crawl was drawn across the whole of it while the picture
-behind it kept its proportions.
-
-On a 32:9 display that is the whole of the effect the user sees: a small
-correctly-shaped box of stars in the middle and the crawl text running off both
-edges of the monitor, over the margins, twice as wide as the thing it belongs
-to. The grey in those margins is the same story - a scene covering the window
-clears the window, and the renderer's clear colour is 0.75 grey.
-================
-*/
+// CIN_FrameRect
 static void CIN_FrameRect( float *x, float *y, float *w, float *h )
 {
 	const float frame = (float)SCREEN_WIDTH / (float)SCREEN_HEIGHT;
@@ -1946,15 +1832,6 @@ static void CIN_AddTextCrawl()
 
 	// And black over whatever is outside the frame, here rather than trusting
 	// the caller to do it.
-	//
-	// SCR_DrawScreenField fills the margins after drawing a cinematic, and the
-	// margins beside the crawl stayed grey anyway - so either that branch is not
-	// the one this runs under, or something after it paints over them. Rather
-	// than keep guessing across a round trip that costs hours, the frame that
-	// knows it has just drawn a scene into part of the window covers the rest
-	// itself. Filling twice costs two quads; not filling shows the renderer's
-	// clear colour, which is 0.75 grey, which is what the screenshots keep
-	// coming back with.
 	SCR_FillFrameMargins();
 
 	//time's up
@@ -2152,17 +2029,6 @@ static void PlayCinematic(const char *arg, const char *s, qboolean qbInGame)
 
 		// THE NAME WITHOUT ITS EXTENSION, because four decisions below hang on
 		// WHICH film this is and none of them cares what it is stored in.
-		//
-		// They used to compare the argument whole - "video/end.roq" and three
-		// like it - so the same film under any other extension lost the
-		// behaviour attached to it WITHOUT A WORD IN THE CONSOLE: the ending
-		// stopped holding its last frame, the opening crawl lost its shader and
-		// its per-language audio, and two cinematics stopped having their
-		// foreign tracks swapped in. AST-20 makes that certain rather than
-		// hypothetical: video comes out of our own pack in our own format, so
-		// ".roq" is the one extension these names will NOT have.
-		//
-		// VID-01.
 		char	sBaseName[ MAX_QPATH ];
 		COM_StripExtension( arg, sBaseName, sizeof( sBaseName ) );
 
@@ -2343,16 +2209,6 @@ void SCR_DrawCinematic (void)
 	}
 
 	// HOW FAR THROUGH THE HOLD, over the film.
-	//
-	// Without it the mechanic is worse than the tap it replaces: the player
-	// presses a key, nothing happens, and the only way to find out that
-	// something is happening is to keep holding a key that appears to do
-	// nothing. A bar that fills is the whole reason a game can ask for a hold.
-	//
-	// Drawn here rather than beside the camera cutscene's copy in cg_camera.cpp
-	// because these two are on opposite sides of the engine and always were:
-	// this one has no gamecode under it at all - a video between levels is
-	// played with no level loaded.
 	{
 		const float hold = CL_CinematicHoldFraction();
 

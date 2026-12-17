@@ -1,33 +1,5 @@
 #!/usr/bin/env python3
-"""Every cmake in tools/ci runs under the shared dependency lock.
-
-WHY THIS FILE EXISTS.
-
-local.sh points every build tree at ONE dependency directory (DF3_DEPS_DIR), so
-that five trees do not clone RmlUi and SDL five times.  FetchContent does not
-populate that directory in place: a build tree with no populate stamp of its own
-REMOVES the shared source directory and clones it again.  So a configure in one
-shard is a writer, a compile in another is a reader, and until 01.09 there was
-nothing between them.
-
-Sweep 125 paid for it:
-
-    job 1:  Building CXX .../rmlui_core.dir/StyleSheetNode.cpp.o
-            cc1plus: fatal error: .../deps/rmlui-src/Source/Core/
-            StyleSheetNode.cpp: No such file or directory
-    job 12: === cmake4 ===
-            Cloning into 'rmlui-src'...
-
-Three RmlUi objects, and behind them internallibs and the two lanes that run
-what it builds.  Nothing in the tree was wrong.
-
-A lock DID exist before that, and it covered configure against configure - the
-collision of 29.08, which is a different one.  The rule now is the reader/writer
-pair: a configure takes the lock exclusively, a build takes it shared.
-
-This gate is what keeps the next cmake invocation from being added without one.
-It is deliberately syntactic: it reads the scripts, it does not run them.
-"""
+"""Every cmake in tools/ci runs under the shared dependency lock."""
 
 import re
 import sys

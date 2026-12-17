@@ -12,18 +12,6 @@ Foundation.
 
 // Q_strncpyz, and the one case the engine asks for that the C library will not
 // promise: a buffer copied onto itself.
-//
-// This file is compiled with AddressSanitizer, and that is the whole point.
-// strncpy is declared with restrict on both pointers, so "strncpy(x, x, n)" is
-// undefined - and ASan does not let it pass quietly, it stops with
-// "strncpy-param-overlap". So the mutation for this check is not a number to
-// eyeball: take the dest == src guard out of Q_strncpyz and this test ABORTS.
-// Measured before it was written down.
-//
-// The other claims are here so that the guard cannot be a behaviour change
-// wearing a bug fix. What Q_strncpyz produced before, it must produce now, tail
-// padding included - strncpy zero-fills the rest of the buffer and callers have
-// been getting that for twenty years.
 
 #include "../src/core/q_string.h"
 #include "../src/core/q_math.h"

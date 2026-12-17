@@ -22,19 +22,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 // Shared gamecode: this file is compiled into BOTH games, and it is one file
 // rather than two copies. See claude/DF3-ARC03-Rule.md.
-//
-// OUTCAST'S copy is the base, because Probe_Hunt carries the routing-plus-
-// propulsion combination the owner asked for - Academy's NPC_MoveToGoal decides
-// the way, Outcast's push moves the drone. Taking Academy's text would have
-// thrown it away, exactly as in AI_Sentry.cpp and AI_Remote.cpp.
-//
-// From Academy, all of them decisions the owner made for the droid family on
-// 14 September: the effect paths (chunks/probehead, explosions/probeexplosion1),
-// WP_BRYAR_PISTOL, and const vec3_t on the pain callback. G2_NOCOLLIDE stays
-// Outcast's.
-//
-// This file could not be merged at all until ARC-42 moved moveType onto the
-// client - it sets MT_RUNJUMP when the probe's head comes off.
 #include "sim/b_local.h"
 #include "sim/g_nav.h"
 // cg_local.h is here for one thing: the bolt matrix below is asked for at
@@ -287,15 +274,6 @@ void ImperialProbe_Hunt( qboolean visible, qboolean advance )
 
 		// ACADEMY'S PATHING, OUTCAST'S PROPULSION - the same combination the owner
 		// asked for in the sentry and the remote on 14 September, and the same
-		// reasoning: NPC_MoveToGoal buys alternative routes, a knockdown guard,
-		// an emplaced-gun guard and a facing, but moves the drone by asking
-		// pmove to walk it at the NPC file's runSpeed, which stops the chase
-		// caring about difficulty. Outcast's push is an acceleration, not a
-		// speed, so the two cannot simply be swapped. So: let NPC_MoveToGoal
-		// decide the route, take the direction it settled on, cancel the walk
-		// it asked for, and push as Outcast did.
-		//
-		// NEITHER GAME HAS EVER RUN THIS. Worth watching in motion.
 		if ( NPC_MoveToGoal( qtrue ) == qfalse )
 			return;
 

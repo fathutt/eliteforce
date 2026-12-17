@@ -11,25 +11,6 @@ Foundation.
 */
 
 // The datapad, answered as data.
-//
-// Shared cgame: this file is compiled into BOTH games, and it is one file
-// rather than two copies. See claude/DF3-ARC03-Rule.md.
-//
-// It was two until 14 September, and what kept it apart was not logic but
-// DATA: the two games spell their string-table keys differently and address an
-// objective's text differently. The owner's answer was to merge it, and the
-// two differences live in cg_datapad_game.h, of which each game has its own -
-// a prefix that is a string literal and one small function. There is no #ifdef
-// on the game here; the include is spelled "cgame/..." and each game's
-// directory is an include root, exactly as cg_local.h already works.
-//
-// One function, and what it replaces is five that each painted a page. See
-// src/engine/api/datapad.h for the shape of the answer and why it is a pull.
-//
-// EVERYTHING HERE IS A LOOKUP, and that is the point: no layout, no font, no
-// colour, no icon handle. What comes out is what the player HAS, named the way
-// the string table names it, and where the numbers live is the one thing only
-// this side knows.
 
 #include "cgame/cg_local.h"
 #include "cgame/cg_media.h"
@@ -37,26 +18,6 @@ Foundation.
 #include "cgame/cg_datapad_game.h"
 
 // DECLARED THE WAY THEY ARE DEFINED, and the two disagreed.
-//
-// C++ puts the type into the symbol name, so "extern const char *x[13]" and
-// "char *x[13]" are two different symbols and neither finds the other. The
-// link did not complain: a shared object is allowed to have undefined symbols
-// - they are meant to be resolved by whatever loads it - so the module built,
-// shipped, loaded, and would have died the first time the datapad's weapons
-// page was opened. MSVC has no such rule and said so at once, which is what
-// found this.
-//
-// The guard is in the link now (-Wl,--no-undefined on the game modules), so
-// the next one of these fails here rather than in somebody's hands.
-//
-// THEY ARE const IN BOTH GAMES NOW. Outcast spelled them without it, on both
-// sides - definition and declaration - so nothing was lying and nothing was
-// broken; the two trees simply disagreed. Academy's spelling wins because it
-// is the correct one: every one of these arrays is initialised from string
-// literals and not one of them is ever written through, so a non-const pointer
-// to a literal is a promise the code does not keep. It is also what C++11
-// stopped allowing, which matters here rather than in the abstract - ARC-19
-// takes this tree to C++20.
 extern const char *CG_WeaponDesc( int index );
 extern const char *inventoryDesc[15];
 extern const char **forcepowerDesc;
@@ -127,14 +88,6 @@ void CG_GetDatapadState( datapadState_t *out )
 
 	// THE FORCE POOL COMES OUT OF THE GAME MODULE, not out of the snapshot, and
 	// that is a defect being worked around rather than a design.
-	//
-	// forcePowersKnown, forcePowerLevel[], forcePower and forcePowerMax are all
-	// declared in playerState_t and none of them is in playerStateFields[], so
-	// they are never delta-encoded and cg.snap->ps carries zeros. Every piece of
-	// code in this game that needs them reads g_entities[0] instead, which works
-	// only because single player keeps the two modules in one process. It is
-	// written down as FIX-21; until it is fixed, this function has to do the
-	// same thing, because doing the right thing here would report no Force.
 	player = &g_entities[0];
 
 	if ( player->client ) {
@@ -178,15 +131,6 @@ void CG_GetDatapadState( datapadState_t *out )
 	}
 
 	// The weapons the player is carrying, in the order the bitfield has them.
-	//
-	// Bit zero is WP_NONE and bit sixteen does not exist, so the loop is 1 to
-	// 15 - the same range the page that drew this used.
-	//
-	// A WEAPON WITH NO ICON IS STILL A WEAPON. The page that drew this skipped
-	// one, and that was a fact about drawing rather than about the player: an
-	// icon is decoration and the question this screen answers is what is being
-	// carried. Found on the bench, whose weapons.dat has no icons at all - the
-	// old rule reported an empty datapad for a player holding everything.
 	for ( i = 1; i < 16 && i < MAX_PLAYER_WEAPONS + 1; i++ ) {
 		if ( !( cg.snap->ps.stats[STAT_WEAPONS] & ( 1 << i ) ) ) {
 			continue;

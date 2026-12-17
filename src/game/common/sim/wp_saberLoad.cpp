@@ -24,47 +24,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 // Shared gamecode: this file is compiled into BOTH games, and it is one file
 // rather than two copies. See claude/DF3-ARC03-Rule.md.
-//
-// ARC-86, AND IT IS NOT A PAIR MERGE. This file existed only in Academy; there
-// was no Outcast counterpart to reconcile, so nothing here is a choice between
-// two forms. It is a PROMOTION: the sabre loader becomes a capability of the
-// shared gamecode, and which sabres exist stays where the owner put it - in the
-// data. His words on why Outcast takes no dual sabre or staff: "it is not
-// justified by the story". So the refusal lives in base_jo, which ships no
-// .sab file at all, and in not one line of code.
-//
-// NOTHING IN OUTCAST CHANGES ON THE SCREEN. WP_SaberLoadParms reads
-// ext_data/sabers/*.sab; src/game/jo's data layer has none, so the loader parses
-// nothing and every sabre keeps the defaults. That is the whole of it.
-//
-// What Outcast needed to compile this was three things, and the compiler named
-// all three.
-//
-// ONE. The force-power table FPTable, which parses "forceRestrict" out of a
-// .sab and lived in Academy's NPC_stats.cpp. It is now in
-// src/game/common/game/nametables.cpp, defined once.
-//
-// TWO. The animation name table. This file used to say animTableAcademy
-// outright; both games already have DF3_ANIM_TABLE in their own anims.h for
-// exactly this, so it says that.
-//
-// THREE, and it is a lock rather than a name. gentity_t::weaponModel was ONE
-// handle in Outcast and an array of MAX_INHAND_WEAPONS in Academy, because a
-// second sabre is a model in the off hand. The loader indexes it. Wrapping
-// that index in a per-game branch would have put back the thing ARC-08 was
-// spent taking out, so Outcast's scalar became an array of two: same shape,
-// same code, and slot 1 simply never written in a game that ships no second
-// sabre. It costs four bytes an entity in the save and one format bump, 12 to
-// 13.
-//
-// Everything else was already shared - saber_styles_t and the SS_ enumerators
-// in src/core/q_shared.h, and saber[], dualSabers and saberStylesKnown in
-// playerState_t since ARC-08.
-//
-// AND IT SUPERSEDES SOMETHING OF MINE. ARC-08 gave Outcast
-// WP_SaberInitSingleBlade, a dozen lines that set numBlades to 1 so the shared
-// methods could see the blade at all. WP_SaberSetDefaults below does that and
-// the rest properly, for both games, so the stopgap is gone.
 #include "core/q_shared.h"
 #include "core/saber_catalog.h"
 #include "sim/g_local.h"
@@ -249,34 +208,6 @@ qboolean WP_SaberBladeDoTransitionDamage( saberInfo_t *saber, int bladeNum ) {
 
 // WHICH STYLES THE SABRE-OFFENCE LADDER ITSELF GRANTS - ARC-88, and it exists
 // because the two games answer "how do you come to know a style" differently.
-//
-// Academy hands styles out as DATA: a .sab file's stylesLearned, the
-// g_fighting_style cvar at spawn, the addsaberstyle console command, and a
-// fallback of SS_MEDIUM for anyone holding a sabre with no style at all. It
-// keeps the answer in playerState_t::saberStylesKnown and reads that.
-//
-// Outcast never wrote that field. It gated the styles straight off
-// forcePowerLevel[FP_SABER_OFFENSE] inside the cycle command, and it could do
-// that without saying so because the two enumerations line up exactly:
-// FORCE_LEVEL_1 is 1 and SS_FAST is 1, FORCE_LEVEL_5 is 5 and SS_TAVION is 5.
-// So its "wrap around at your offence level" was reading a force level as a
-// style number.
-//
-// This turns that gate into a mask, so the shared cycle can ask both games the
-// same question. The owner's decision of 15 September; his words on the shape
-// of it were that the ladder is where Outcast's answer comes from.
-//
-// THE LADDER IS REPRODUCED EXACTLY, ODDITIES AND ALL, because the point is that
-// nothing changes on screen:
-//   level 0 - FAST only. Outcast fell into its "level 3" branch here and wrapped
-//             to FORCE_LEVEL_1, so a player with no sabre skill at all got the
-//             fast style. Nobody reaches it holding a sabre; it is kept because
-//             a rewrite that quietly fixes what it was asked to preserve is not
-//             a rewrite anyone can check.
-//   level 1 - MEDIUM only, which is what the first branch forced.
-//   level 2 - FAST and MEDIUM.
-//   level 3 and up - everything from FAST up to the level, which is how the
-//             cheat setSaberOffense 5 reaches Desann and Tavion.
 int WP_SaberStylesFromSaberOffense( const playerState_t *ps )
 {
 	const int level = ps->forcePowerLevel[FP_SABER_OFFENSE];
@@ -720,33 +651,8 @@ qboolean WP_SaberParseParms( const char *SaberName, saberInfo_t *saber, qboolean
 
 //SABER INITIALIZATION======================================================================
 
-// ARC-86, AND THIS PAIR IS A PAIR MERGE even though the file around it is not.
-// Both games had these two functions in their own wp_saber.cpp. Academy's form
-// wins, for the usual reason: it is the same function with the two things that
-// were hardcoded in Outcast turned into arguments - WHICH BOLT and WHICH SLOT -
-// and a game that only ever passes the right hand and slot 0 loses nothing by
-// saying so out loud. They live here rather than in wp_saber.cpp because the
-// sabre's models are what the .sab file names, and WP_SetSaber below calls
-// straight into them.
-//
-// THREE REAL DIFFERENCES WERE DECIDED RATHER THAN NOTICED:
-//
-// ONE, Academy refuses a boltNum of -1 and a weaponNum outside the array.
-// Outcast had neither guard because it had neither argument. Kept: with the
-// arguments there, the guards are what makes them safe.
-//
-// TWO, Academy asks G_ModelIndex FIRST and does nothing if the model is not
-// there; Outcast registered whatever came back. Kept Academy's, because index
-// 0 is a valid handle and attaching it puts SOME model in the hand.
-//
-// THREE, and this one goes the OTHER way. Outcast matched ".md3", "_w" and
-// "noweap" with Q_stristr, case-insensitively; Academy used strstr. Outcast's
-// is kept for BOTH, and it is the one place here where Academy does not win.
-// The reason is FIX-54: this tree has already been bitten by a name whose case
-// was not what the code expected, and a case-sensitive match here does not
-// fail loudly - it silently skips appending "_w" and ".glm" and then looks for
-// a model nobody will ever ship. Matching more spellings cannot be wrong in a
-// search for a known suffix.
+// ARC-86, AND THIS PAIR IS A PAIR MERGE even though the file around it is
+// not.
 void G_CreateG2AttachedWeaponModel( gentity_t *ent, const char *psWeaponModel, int boltNum, int weaponNum )
 {
 	if (!psWeaponModel)
@@ -822,16 +728,7 @@ void G_RemoveWeaponModels( gentity_t *ent )
 	}
 }
 
-// ARC-86, and it is a PROMOTION like the file around it. Only Academy had this
-// function; Outcast does the same work inline in WP_SaberInitBladeData and only
-// ONCE, when the sabre entity is first spawned. Academy's is the same code able
-// to run AGAIN - when a sabre is swapped or a sith sword breaks - which is why
-// it checks whether the model actually changed before rebuilding anything.
-// WP_BreakSaber below calls it, and WP_BreakSaber is shared, so it is shared.
-//
-// WP_SetSaberModel, which it calls, stays PER GAME: both define it, the shared
-// declaration in wp_saber.h is what makes one call reach either. Whether those
-// two bodies agree is not asked here and is not this commit's business.
+// ARC-86, and it is a PROMOTION like the file around it.
 void WP_SetSaberEntModelSkin( gentity_t *ent, gentity_t *saberent )
 {
 	int	saberModel = 0;
@@ -860,12 +757,6 @@ void WP_SetSaberEntModelSkin( gentity_t *ent, gentity_t *saberent )
 	// The model may not have loaded, and both of the branches below index the
 	// list unconditionally. saberent->playerModel is the answer to exactly that
 	// question and was stored three lines ago; it just was not read.
-	//
-	// Today the list always has an entry to index, because G2API_InitGhoul2Model
-	// grows it before it discovers the model is missing - so this reads a member
-	// marked invalid rather than reading past the end. That is luck, not design:
-	// G2API_RemoveGhoul2Model can empty the list, and single-player upstream's
-	// InitGhoul2Model does not grow it on failure at all. See the note there.
 	if ( saberent->playerModel < 0 || !saberent->ghoul2.size() )
 	{
 		return;

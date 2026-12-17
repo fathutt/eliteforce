@@ -185,20 +185,7 @@ static inline int VkGpu_StateBegin( vkGpuZoneState_t *s, int zone, int zones, in
 	return s->openSlot;
 }
 
-/*
-CLOSE WHATEVER IS OPEN, and it takes no zone on purpose.
-
-The renderer's ends are one shared function - vk_end_render_pass, called for
-instrumented and uninstrumented passes alike - so "which zone" is a question
-only this state can answer, and asking the caller for it would be asking it to
-repeat something it does not know. Nothing open is the ORDINARY case here and
-not an error: most passes are not instrumented.
-
-Writes the zone through zoneOut and returns the slot, or -1 when nothing was
-open. The entry is counted HERE and not at the begin, so a pair whose end never
-arrived is not read back: an unwritten query is not a small number, it is
-undefined.
-*/
+// CLOSE WHATEVER IS OPEN, and it takes no zone on purpose.
 static inline int VkGpu_StateEndOpen( vkGpuZoneState_t *s, int *zoneOut )
 {
 	int slot, zone = s->open;

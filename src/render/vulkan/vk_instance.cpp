@@ -253,26 +253,7 @@ static void vk_create_instance( void )
 #endif
 
 	// There WAS a second vkCreateInstance here, unconditional, overwriting
-	// vk.instance with a fresh one and leaking the first. It arrived upstream as
-	// "hotfix: reintroduce duplicate instance creation - mysterious x64-linux
-	// configuration causing a crash after vid_restart", which is a note saying the
-	// author did not know why it helped either.
-	//
-	// What it actually did: every start-up created two instances and destroyed
-	// one, so a session that restarted the video three times ended with four live
-	// VkInstances, each holding an ICD open. The one the renderer used was always
-	// the second, and the first was unreachable from the moment it was made - not
-	// even vk_shutdown could find it, because the handle it would have used had
-	// already been overwritten one line later.
-	//
-	// It is also, in the most literal sense, on topic: the thing it was added to
-	// stop is a crash after vid_restart, and a crash after vid_restart is what
-	// this renderer is being chased for. A leak that suppresses a symptom is not a
-	// fix, it is a fault held open on purpose, and everything else it touches -
-	// device teardown, ICD state, the loader's own bookkeeping - is exactly where
-	// the hardware is dying now. The bench runs vid_restart in a lane; whether the
-	// original symptom is still there is a question this repository can answer
-	// rather than inherit.
+	// vk.instance with a fresh one and leaking the first.
 
     switch (result) {
         case VK_SUCCESS:
@@ -382,16 +363,6 @@ static VkFormat get_depth_format( VkPhysicalDevice physical_device ) {
 }
 
 // The shadow map's format, which is not the scene's.
-//
-// A shadow map is depth and only depth: nothing stencils against it and nothing
-// blends into it, so it does not take the scene's depth-stencil format. Two
-// reasons that matters, and the second is the one that bites.
-//
-// It is smaller - D32 or D16 against D24S8 - and it is SAMPLED. A view used as
-// a depth-stencil attachment carries both aspects when the format has both, and
-// a view used for sampling may carry only one, so a combined format means two
-// views of one image and a rule to remember about which is which. A format with
-// no stencil in it has one view and no rule.
 static VkFormat get_shadow_format( VkPhysicalDevice physical_device ) {
     VkFormatProperties  props;
     VkFormat            formats[2] = { VK_FORMAT_D32_SFLOAT, VK_FORMAT_D16_UNORM };
@@ -437,16 +408,6 @@ typedef struct {
 } present_format_t;
 
 // UNORM, AND THE ENCODE IS IN THE SHADER.
-//
-// The surface says VK_COLORSPACE_SRGB_NONLINEAR: the display expects
-// sRGB-encoded values, and nothing in this renderer used to produce them. An
-// _SRGB swapchain format would put the encode in the hardware for free - and
-// was tried first - but it reaches only the swapchain. The capture path, which
-// is where every screenshot and therefore every bench frame comes from, writes
-// to an image of its own and would have been left holding linear light.
-// Measured: the whole colour half of the bench went red on exactly that.
-//
-// So gamma.frag encodes, once, and both paths get it. See the note there.
 static const present_format_t present_formats[] = {
 	//{12, VK_FORMAT_B4G4R4A4_UNORM_PACK16, VK_FORMAT_R4G4B4A4_UNORM_PACK16},
 	//{15, VK_FORMAT_B5G5R5A1_UNORM_PACK16, VK_FORMAT_R5G5B5A1_UNORM_PACK16},
@@ -834,23 +795,6 @@ static qboolean vk_create_device( VkPhysicalDevice physical_device, int device_i
 		features13.maintenance4 = VK_TRUE;
 
 		// AND THE ONE EVERY FRAGMENT SHADER ALREADY USES.
-		//
-		// The optimiser turns a discard into OpDemoteToHelperInvocation, so
-		// every fragment module in shaders.pak declares the DemoteToHelper-
-		// Invocation capability - and a capability whose feature was never
-		// enabled is undefined behaviour, not a warning. The validation layer
-		// says so at the first vkCreateShaderModule, once per module:
-		//
-		//   SPIR-V Capability DemoteToHelperInvocation was declared, but one of
-		//   the following requirements is required
-		//   (VkPhysicalDeviceVulkan13Features::shaderDemoteToHelperInvocation)
-		//
-		// It went unread because it arrives ten times in the first second of
-		// every start-up, ahead of anything anybody was looking for, and
-		// because this hardware runs the shaders anyway. Undefined is undefined:
-		// this project has twice chased a fault that surfaced somewhere else
-		// entirely because a driver had been handed something it was allowed to
-		// do anything with.
 		features13.shaderDemoteToHelperInvocation = VK_TRUE;
 		features13.pNext = (void *)device_desc.pNext;
 		device_desc.pNext = &features13;

@@ -64,18 +64,6 @@ Sys_Milliseconds
 ================
 */
 // Milliseconds since the first call, from a clock that only goes forwards.
-//
-// This used to be timeGetTime, whose resolution is whatever the system timer
-// period happens to be - between one and about sixteen milliseconds, set by
-// whichever process last called timeBeginPeriod, including processes that are
-// not this one. A frame timer whose tick can be sixteen milliseconds wide on
-// one machine and one on another is not a timer, and the counter wraps every
-// 49.7 days besides.
-//
-// QueryPerformanceCounter is monotonic, better than a microsecond on every
-// machine this targets, and the frequency is fixed for the life of the process
-// so it is asked for once. The delta is scaled in a 64-bit integer: dividing
-// first and accumulating loses the remainder every read.
 static LARGE_INTEGER	sys_timeBase;
 static LARGE_INTEGER	sys_timeFreq;
 
@@ -105,18 +93,6 @@ int64_t Sys_Microseconds( void )
 }
 
 // The same counter with the division left off. See the note in sys_public.h.
-//
-// SPLIT INTO WHOLE SECONDS AND A REMAINDER, and that is not fastidiousness.
-// Multiplying the tick delta by a billion first is the obvious spelling and it
-// OVERFLOWS: QueryPerformanceCounter runs at ten megahertz on every current
-// Windows machine, so the delta passes 9.2e9 after about fifteen minutes and
-// times a billion that is past what a signed 64-bit integer holds. The engine
-// would report negative nanoseconds a quarter of an hour into a session, which
-// is exactly long enough for nobody to see it in testing.
-//
-// Dividing first instead loses everything shorter than a second, which is the
-// whole measurement. So: the seconds exactly, plus the remainder scaled - the
-// remainder is under the frequency, so its multiply cannot overflow either.
 int64_t Sys_Nanoseconds( void )
 {
 	LARGE_INTEGER	now;

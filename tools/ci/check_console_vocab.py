@@ -95,7 +95,7 @@ CVAR_CALL = re.compile(
 # The cgame and the renderer do not call per setting; they fill a table of
 # { &variable, "name", "default", flags } and register the lot in a loop.
 CVAR_TABLE = re.compile(
-    r'\{\s*(?:&\s*[A-Za-z_][A-Za-z0-9_]*|NULL)\s*,\s*"([^"]+)"\s*,\s*'
+    r'\{\s*(?:&\s*[A-Za-z_][A-Za-z0-9_]*|NULL|nullptr)\s*,\s*"([^"]+)"\s*,\s*'
     r'(?:"[^"]*"|[A-Za-z_][A-Za-z0-9_]*\s*\([^()]*\))\s*,'
 )
 

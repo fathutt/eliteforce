@@ -50,24 +50,6 @@ NAME_EXCEPTIONS = {
 }
 
 # ONE CLASSNAME LONGER THAN THE LOADER'S OLD BOUND, ON PURPOSE.
-#
-# IT_ClassName used to compute a length, clamp it to 32 and print
-# "WARNING: weaponclass too long in external ITEMS.DAT" - and then hand the
-# WHOLE string to G_NewString, which allocates all of it. The clamp was read by
-# nothing. Twelve bounds across these four loaders had that shape.
-#
-# Removing a warning is the kind of change that is invisible unless something
-# is standing where it used to be printed, so the fixture puts an item there.
-# The goodie key is the one to use: nothing in these maps spawns it by name, it
-# registers no model, sound or icon, and G_InitGame asks for it by tag - so a
-# name of any length reaches the loader and disturbs nothing else.
-#
-# The length is not decoration. It has to be at least 32 for the old bound to
-# have fired - the loader compared strlen + 1 against 32 - and the lane also
-# asks for the name this item USED to have, which is now nobody's classname.
-# That probe has to answer "unknown item" and the full name has to answer
-# nothing. One of the pair proves the string survives whole; the other proves
-# the lane can see it when it does not.
 LONG_CLASSNAME = "item_goodie_key_past_the_old_bound"
 assert len(LONG_CLASSNAME) >= 32, LONG_CLASSNAME
 

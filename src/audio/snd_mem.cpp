@@ -48,23 +48,7 @@ extern cvar_t		*s_lip_threshold_2;
 extern cvar_t		*s_lip_threshold_3;
 extern cvar_t		*s_lip_threshold_4;
 
-/*
-============
-GetWavinfo
-
-The walk is in src/core/wav_parse.h now: a pointer, a length, no file
-globals, and chunk arithmetic in 64 bits. See the long note at the top of that
-header for the four things measured on what used to be here - a read past the
-end of a four-byte file, a division by a bit depth of nought, a signed overflow
-that left the cursor BELOW the buffer, and a sample count taken from the header
-and compared with nothing.
-
-WHAT WENT WITH IT. DumpChunks, which walked the file with no bound at all and
-was reachable only from a commented-out line; and a loop-length check that sat
-below a memset of this whole struct and above the only assignment to that field,
-so it could not fire once.
-============
-*/
+// GetWavinfo
 wavinfo_t GetWavinfo( const char *name, byte *wav, int wavlength )
 {
 	wavinfo_t		info;
@@ -127,18 +111,8 @@ static qboolean S_UploadMono16Buffer( sfx_t *sfx, const short *pcm, int frames, 
 //
 extern	cvar_t	*com_buildScript;
 // The extension swaps below write three characters and a terminator over the
-// last three characters of the name, so the destination is four bytes wide and
-// the size is sizeof("mp3") rather than anything about psFilename. That is
-// worth spelling out: this function takes a char * and cannot know how big the
-// buffer is, which is why these are the only six string copies in the tree that
-// the size-carrying overloads in q_string.h could not take. The arithmetic is
-// what makes them safe, not the buffer.
-// Sound files are asked for by one name and can be on disk under several. The
-// extension in the request is not the truth about the format - the header is,
-// and S_CodecSniff reads it - so this only has to find the file.
-//
-// Ogg is tried last, so an installation that has both keeps whichever the
-// retail data shipped and only reaches a replacement when there is nothing else.
+// last three characters of the name, so the destination is four bytes wide
+// and the size is sizeof("mp3") rather than anything about psFilename.
 static void S_TryExtension( char *psFilename, int iNameStrlen, const char *psExt3 )
 {
 	psFilename[iNameStrlen-3] = psExt3[0];
@@ -285,16 +259,6 @@ static qboolean S_LoadSound_FileLoadAndNameAdjuster(char *psFilename, byte **pDa
 }
 
 // HOW LONG A VOICE LINE IS, FROM THE FILE AND NOTHING ELSE - DET-03.
-//
-// The game waits for a voice line as long as the line lasts (S_StartSound
-// latches this, G_VoiceTaken takes it). It used to take the length of the
-// loaded sample, which is the file resampled to dma.speed - so a game with no
-// sound had no length at all and did not wait, and two sound devices could
-// disagree by a millisecond, which is a frame when it falls on the boundary.
-// This asks the file: its frames over its own rate, found the way
-// S_LoadSound_Actual finds it (language, then wav/mp3/ogg), and decoded not at
-// all - a compressed file is walked frame header by frame header. With the
-// sound on or off, on any device, the answer is the same.
 int S_VoiceLengthMs( sfx_t *sfx )
 {
 	if ( sfx->iVoiceLengthMs ) {
@@ -339,19 +303,6 @@ int S_VoiceLengthMs( sfx_t *sfx )
 }
 
 // THE MOUTH, FROM THE FILE - DET-04.
-//
-// A face used to open as wide as the mixer said the line was loud at that
-// instant. The mixer runs on the sound card, and the client game writes what it
-// makes of the answer into the entity - the talk pose, the blink, the nod -
-// which is saved with the game; so a save depended on the sound device, and a
-// game with the sound off had faces that never moved.
-//
-// This is the same measurement S_CheckAmplitude makes - ten samples a hundred
-// apart at 44.1 kHz, shifted down to eight bits, squared and averaged - taken
-// from the decoded file once per line, every VOICE_ENVELOPE_MS of it, and kept.
-// S_VoiceRung reads it by how far into the line the game's clock is, and
-// compares it with the loudest sample of the file times s_threshold1..4, as
-// the mixer does. The sound on or off, any device: the same mouth.
 qboolean S_VoiceEnvelope( sfx_t *sfx )
 {
 	if ( sfx->iVoiceEnvelopeBins ) {
@@ -446,17 +397,6 @@ qboolean S_VoiceEnvelope( sfx_t *sfx )
 }
 
 // WHETHER A SOUND IS THERE, WITHOUT LOADING IT - DET-04.
-//
-// S_RegisterSound answers 0 for a sound it could not load, and the client game
-// branches on that answer: CG_RegisterCustomSounds tries a second and a third
-// name when the first is missing, so with the sound on it registers more names
-// than with the sound off, the handles it keeps (clientInfo_t::sounds, saved
-// with the game) come out numbered differently, and one tape played back
-// without sound arrived at different numbers in 3 of a save's chunks. With the
-// sound off the answer now comes from here: the same lookup S_LoadSound_Actual
-// makes - language, then wav/mp3/ogg - asking only whether the file exists. A
-// file that exists and does not decode still differs, and that is a broken
-// install, not a replay.
 qboolean S_SoundFileFound( sfx_t *sfx )
 {
 	if ( strlen( sfx->sSoundName ) < 5 || sfx->sSoundName[0] == '*' ) {

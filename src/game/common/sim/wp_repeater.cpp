@@ -22,22 +22,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 // Shared gamecode: this file is compiled into BOTH games, and it is one file
 // rather than two copies. See claude/DF3-ARC03-Rule.md.
-//
-// The bowcaster's case exactly, and settled the same way. Outcast's
-// precompiled-header include goes; Academy's copy is the base; and the one
-// thing in it Outcast did not have is the Force Sight branch, which at level 2
-// or better drops the spread so the alternate fire goes where it is aimed.
-//
-// That branch is DEAD in Outcast and was measured to be before it was taken:
-// FP_SEE exists in Outcast's build only because playerState_t has to be one
-// shape in both games, and nothing in src/game/jo names it - zero occurrences. So
-// Outcast always takes the slop path, which is its old behaviour line for line,
-// trooper aim values and all.
-//
-// Academy's outer test reads ent->client->ps without a guard while the trooper
-// test below it still checks ent->client. That is safe rather than sloppy:
-// FireWeapon dereferences ent->client on its first statement, so nothing
-// without a client reaches any WP_Fire function in either game.
 #include "sim/g_local.h"
 #include "sim/b_local.h"
 #include "sim/g_functions.h"

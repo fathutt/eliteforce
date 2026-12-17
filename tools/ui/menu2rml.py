@@ -37,14 +37,7 @@ SCREEN_W = 640
 SCREEN_H = 480
 
 
-# --------------------------------------------------------------------------
 # The tokeniser.
-#
-# The format is braces, bare words, quoted strings and comments. It is NOT
-# newline sensitive - the engine's parser takes one token at a time and does not
-# care where the lines are - so this does the same rather than reading lines,
-# because a value split across two lines is legal and appears in real files.
-# --------------------------------------------------------------------------
 
 TOKEN = re.compile(
     r'''
@@ -276,12 +269,6 @@ def convert(menu: Block, unknown: list[str]) -> tuple[str, str]:
 
     # AND CENTRED, which it did not have to be while the interface was a 4:3
     # picture and 640 units WAS the whole of it.
-    #
-    # It is not any more: the context is the window's shape - 853 units wide on
-    # a 16:9 screen - and a 640-wide body pinned at zero sits against the left
-    # edge with the rest of the monitor beside it. Measured the day the space
-    # changed: every element of a converted menu was 160 pixels left of the
-    # menu it was converted from, and the lane that compares the two said so.
     body_rules = body_rules + ["left: 50%", "margin-left: -%ddp" % (SCREEN_W // 2)]
 
     # The body is given the screen's size explicitly. Without it every "right"

@@ -86,38 +86,7 @@ char *Sys_DefaultInstallPath(void)
 		return Sys_Cwd();
 }
 
-/*
-=================
-Sys_DefaultHomePath
-
-Where saves, the config and the log go: BESIDE THE ENGINE, not in the documents.
-
-    <the folder the engine is in>/games/jedi academy/
-    <the folder the engine is in>/games/jedi outcast/
-
-This used to be Documents\My Games\DF3_JA on Windows and ~/.local/share/df3_ja
-elsewhere, which is what every game of this lineage does and is wrong for this
-one. Two reasons, and the second is the one that decided it.
-
-A person who wants to look at a save, copy a config to another machine or send a
-log has to be told where it is, every time, and the answer is a path four
-directories deep under a name that is not the name of the game. It is also the
-one part of an installation that is not in the installation: the folder can be
-moved, zipped, put on another disk or deleted, and this bit stays behind on the
-old machine, quietly, until somebody wonders where their saves went.
-
-The layout is the player's rather than the engine's. "jedi academy" spelled out,
-because it is a directory somebody opens; two games side by side under one
-"games" folder, because the launcher already treats them as two installations of
-one program.
-
-WHEN IT CANNOT WRITE THERE it says so and falls back to the platform's own
-place. An engine under Program Files, or on a read-only mount, or in somebody
-else's home directory has no business failing to start over where to put a
-config - and a fallback that happened silently would be the old defect wearing a
-hat: the saves would be somewhere else again, and again nothing would say where.
-=================
-*/
+// Sys_DefaultHomePath
 char *Sys_DefaultHomePath( void )
 {
 	static char	path[MAX_OSPATH];
@@ -241,16 +210,7 @@ static void NORETURN Sys_Exit( int ex ) {
 }
 
 // A modal box on a machine with nobody in front of it is a hang, not a
-// diagnostic. The headless run has an X server - that is the whole point of
-// Xvfb - so SDL puts a real dialog up and waits for a click that never comes,
-// and a fatal error that should have failed the run in two seconds instead
-// burns the timeout and reports nothing. Anything unattended passes
-// +set com_errorDialog 0.
-//
-// Read as a string rather than an integer so that "not set" and "set to zero"
-// are different answers: unset means a person is watching and the box is the
-// right thing to do. Safe before the cvar system is up - Cvar_VariableString
-// returns "" for a name it has never seen.
+// diagnostic.
 static qboolean Sys_WantsErrorDialog( void )
 {
 	const char *value = Cvar_VariableString( "com_errorDialog" );
@@ -459,14 +419,6 @@ void *Sys_LoadMachOBundle( const char *name )
 
 // Where the game library is looked for. There used to be a fourth entry between
 // base and root - a directory literally called "OpenJK" - and it is gone.
-//
-// It existed so that OpenJK's own game library could sit beside a retail
-// installation without overwriting the one that shipped in base/. This engine
-// builds its own game library under its own name, so there is nothing to avoid
-// colliding with; what the extra path did here was offer to load somebody else's
-// gamecode into our engine, silently, if a copy happened to be installed. Two
-// builds of a game whose interface is a raw C++ ABI is not a combination that
-// fails loudly.
 enum SearchPathFlag
 {
 	SEARCH_PATH_MOD		= 1 << 0,
@@ -474,32 +426,6 @@ enum SearchPathFlag
 };
 
 // Looking for the game library, quietly until there is something to say.
-//
-// This printed a line per miss, at ordinary log level, in the operating system's
-// own words. A normal start on Windows produced five of these in a row -
-//
-//   Sys_LoadGameDll(...\base\jagamex86_64.dll) failed: "The specified
-//   module was not found."
-//
-// - before finding the library beside the executable, where it lives, and
-// starting perfectly. Five failures and a phrase that reads like a broken
-// install, describing a search working exactly as designed. It is the first
-// thing in the log a person sends when something else is wrong, and it has
-// already cost one round of "is this the problem?" that it was not.
-//
-// Two things are wrong and only one of them is the message.
-//
-// The mod pass is the other. With no mod loaded fs_game is empty, and
-// FS_BuildOSPath falls back to BASEGAME for an empty directory - so the mod pass
-// builds exactly the paths the base pass is about to build, tries them, and
-// fails at all of them a second time. That is where two of the five came from.
-// A pass over the same paths twice cannot find anything the first pass missed.
-//
-// So: no mod pass when there is no mod, and the misses are collected rather than
-// printed. If something loads, one line says which file. If nothing does, every
-// path that was tried is printed together, which is the case where a person
-// actually needs them and the only case where the operating system's phrasing is
-// the answer rather than the noise.
 static void *Sys_LoadDllFromPaths( const char *filename, const char *gamedir, const char **searchPaths,
 									size_t numPaths, uint32_t searchFlags, const char *callerName )
 {
@@ -680,21 +606,8 @@ char *Sys_StripAppBundle( char *dir )
 #	endif
 #endif
 
-// The command line is flattened back into one string for Com_Init, and it used
-// to be flattened into MAX_STRING_CHARS - one kilobyte. Q_strcat returns without
-// a word when what it is given will not fit, so a longer command line did not
-// truncate: it dropped whole arguments out of the middle and kept whichever
-// shorter ones came after them and still fitted.
-//
-// What that looks like from outside is not a length problem at all. A bench run
-// lost the name argument of "+screenshot_tga df3_sky_lf" while keeping the
-// command, so the engine wrote a screenshot under a default name, reported
-// success, and quit cleanly - and two of the frames the run exists to compare
-// were simply not there. This is the second time a silently bounded command line
-// has cost an afternoon; backlog section 29 is the first.
-//
-// Sixteen kilobytes on the stack of main, and a complaint when even that is not
-// enough, because the alternative to a complaint is another afternoon.
+// The command line is flattened back into one string for Com_Init, and it
+// used to be flattened into MAX_STRING_CHARS - one kilobyte.
 #define DF3_MAX_COMMAND_LINE	16384
 
 int main ( int argc, char* argv[] )

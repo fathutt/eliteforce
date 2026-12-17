@@ -1181,13 +1181,6 @@ void CGCam_UpdateBarFade( void )
 {
 	// The bars slide in over a second while the fade from black that starts
 	// gameplay runs on a timer of its own, so at the moment a cutscene hands
-	// control back the two are visibly arguing. cg_cinematicBarTime 0 puts the
-	// bars there and takes them away at once and leaves the fade to do the
-	// transition by itself; the old behaviour is cg_cinematicBarTime 1000.
-	//
-	// A setting rather than a deletion because which of the two looks right is
-	// a question about how it looks, and that is answered by looking at it -
-	// live, both ways, without a rebuild between them.
 	const int64_t barTime = ( cg_cinematicBarTime.value > 0.0f )
 						   ? DF3_MsFToUs( cg_cinematicBarTime.value ) : 0;
 
@@ -1519,26 +1512,11 @@ void CGCam_DrawWideScreen( void )
 	vec4_t	modulate;
 
 	// The letterbox and the fade cover the picture, and the picture is the whole
-	// window. This is called from CG_Draw2D, so the head-up display's space is
-	// already set - and in that space 640 is not the width of anything. The bars
-	// were 640 units wide in a space 1707 units wide on 21:9, so the black ran
-	// out a third of the way across and the scene reached the top of the screen
-	// beside it. The fade, being the same rectangle, covered the same third.
-	//
-	// cg.refdef.x and .y were added to those virtual units as well; they are
-	// window pixels, and the sum was harmless only because it is zero whenever
-	// cg_viewsize is 100.
+	// window.
 	const float width = CG_ScreenWidth();
 	const float height = CG_ScreenHeight();
 
 	// Which way the letterbox runs.
-	//
-	// Bars exist to frame the shot at the proportions it was composed for, and
-	// that is 16:9. On a wider screen the frame belongs at the sides, and taking
-	// the black off the top and bottom gives the cinematic back the height it
-	// was drawn with instead of cropping a 4:3-era picture twice. On a 16:9
-	// screen there is nothing to trim, so the classic top-and-bottom bars stay -
-	// they are the framing on anything that is not wider than the shot.
 	const float composed = 16.0f / 9.0f;
 	const float sideBar = ( width - height * composed ) * 0.5f;
 	const qboolean bSides = (qboolean)( sideBar > 1.0f );
@@ -1576,17 +1554,6 @@ void CGCam_DrawWideScreen( void )
 	}
 
 	// HOW FAR THROUGH THE HOLD, drawn where the letterbox is and nowhere else.
-	//
-	// Without it the mechanic is worse than the tap it replaces: the player
-	// presses a key, nothing happens, and the only way to find out that
-	// something is happening is to keep holding a key that appears to do
-	// nothing. A bar that fills is the whole reason modern games can ask for a
-	// hold at all.
-	//
-	// It is a bar and not a word because a word needs a string table entry in
-	// every language the game ships in, and this has to be right before it can
-	// be translated. Bottom centre, inside the letterbox where the picture is
-	// not, so it covers nothing the scene is using.
 	{
 		const float hold = G_CinematicHoldFraction();
 

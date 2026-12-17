@@ -562,21 +562,6 @@ void misc_model_breakable_die( gentity_t *self, gentity_t *inflictor, gentity_t 
 
 	// inflictor IS NULL when a SCRIPT did the killing, and that is not an
 	// exotic case: CDf3GameInterface::Kill - the game side of ICARUS's
-	// kill() - calls GEntity_DieFunc( victim, NULL, NULL, ... ), because
-	// nothing hit the thing and there is nothing honest to pass. Every die
-	// function in this game was written against G_Damage's contract, where
-	// the inflictor is always real, and this is the one place in either tree
-	// that dereferences it without asking.
-	//
-	// Measured, not deduced: a fixture map whose script says kill("df3_dead")
-	// on a misc_model_breakable segfaults the engine, and the stack is
-	// misc_model_breakable_die <- CDf3GameInterface::Kill <-
-	// CTaskManager::Kill <- CTaskManager::Go. Retail scripts call kill() a
-	// thousand times over; they simply rarely aim it at a breakable model.
-	//
-	// The else branch below is already the right answer for this case: with
-	// no inflictor there is no direction to be thrown from, so the chunks go
-	// up. Nothing else changes.
 	if ( inflictor && inflictor->client )
 	{
 		VectorSubtract( self->currentOrigin, inflictor->currentOrigin, dir );
@@ -1198,13 +1183,6 @@ void SP_misc_model_breakable( gentity_t *ent )
 
 	// "CHOP THE EXTENSION", which used to write off both ends of this buffer.
 	// len was strlen(ent->model) - 4 in an int, and ent->model is F_LSTRING
-	// straight out of the map's entity lump: measured under asan, model "" put
-	// the terminator 4 bytes BEFORE this 64-byte array and a 199-character
-	// name put it 131 bytes after. The assert that stood beside one of the
-	// four copies is not a guard - NDEBUG is defined in everything but Debug.
-	//
-	// A model this cannot build a base name from now gets no damage, chunk or
-	// use model and says so out loud; the rest of the spawn is untouched.
 	if ( !DF3_StripExtension( ent->model, damageModel, sizeof( damageModel ) ) )
 	{
 		gi.Printf( S_COLOR_YELLOW"misc_model_breakable: model \"%s\" gives no base name to hang "

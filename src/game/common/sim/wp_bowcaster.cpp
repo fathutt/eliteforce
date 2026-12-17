@@ -22,30 +22,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 // Shared gamecode: this file is compiled into BOTH games, and it is one file
 // rather than two copies. See claude/DF3-ARC03-Rule.md.
-//
-// Outcast's precompiled-header include, g_headers.h, is gone; Academy has no
-// equivalent of it. Academy's copy is the base, and the two things in it that
-// Outcast did not have were both MEASURED TO CHANGE NOTHING in Outcast before
-// they were taken. Written down because "it cannot matter" is exactly the kind
-// of claim this project has been wrong about.
-//
-// ONE. The alternate fire reads altSplashDamage and altSplashRadius; Outcast
-// read the PRIMARY splashDamage and splashRadius. Same disagreement as the
-// flechette, and the owner already decided it there: the alternate fire reads
-// the alternate numbers, which is what those table entries are for.
-//
-// Here, unlike the flechette, no number moves. All four default tables in both
-// games spell the bowcaster's entry with the same two macros - and both macros
-// are 0 (weapons.h). Retail's ext_data/weapons.dat sets no splash field at all
-// for any weapon, so nothing overrides them either. Outcast's alt bowcaster had
-// no splash before this and has none after it; what changes is that the line
-// now says what it means.
-//
-// TWO. Force Sight at level 2 or better removes the spread, so the volley goes
-// where it is aimed. Outcast never grants FP_SEE - the enumerator exists in its
-// build, because playerState_t has to be one shape in both games, but nothing
-// in src/game/jo so much as names it. The branch is therefore dead in Outcast and
-// it always takes the slop path, which is Outcast's old behaviour line for line.
 #include "sim/g_local.h"
 #include "sim/b_local.h"
 #include "sim/g_functions.h"

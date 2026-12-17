@@ -25,18 +25,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 // Shared gamecode: this file is compiled into BOTH games, and it is one file
 // rather than two copies. See claude/DF3-ARC03-Rule.md.
-//
-// ARC-94, and it is the cheapest pair left on the board: 21 disagreeing lines
-// of 855 against 854. Two of the twenty-one were comments this project wrote
-// itself on 14 September - habit eight, a divergence we made is not a
-// divergence - and they stay. Five were the animation-set call, which is the
-// only thing here that was ever a lock, and G_AnimFileSetIndex gives it one
-// spelling without answering the question behind it. See src/game/common/game/
-// g_anims.h, which also records the measurement that took this file off the
-// blocked list: of the sixteen pairs whose diff MENTIONS the animation set,
-// exactly two are held by it.
-//
-// The rest was a copyright line and an include order.
 
 #include "sim/g_local.h"
 #include "sim/g_functions.h"

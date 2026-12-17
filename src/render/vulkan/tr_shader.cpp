@@ -567,23 +567,8 @@ static bool ParseSurfaceSprites( const char *_text, shaderStage_t *stage )
 ParseSurfaceSpritesOptional
 ===========================
 */
-//
 // ssFademax <fademax>
 // ssFadescale <fadescale>
-// ssVariance <varwidth> <varheight>
-// ssHangdown
-// ssAnyangle
-// ssFaceup
-// ssWind <wind>
-// ssWindIdle <windidle>
-// ssVertSkew <skew>
-// ssFXDuration <duration>
-// ssFXGrow <growwidth> <growheight>
-// ssFXAlphaRange <alphastart> <startend>
-// ssFXWeather
-//
-// Optional parameters that will override the defaults set in the surfacesprites command above.
-//
 static bool ParseSurfaceSpritesOptional( const char *param, const char *_text, shaderStage_t *stage )
 {
 	const char *token;
@@ -2048,19 +2033,8 @@ static qboolean ParseStage(shaderStage_t *stage, const char **text)
 
 			continue;
 		}
-		//
 		// ssFademax <fademax>
 		// ssFadescale <fadescale>
-		// ssVariance <varwidth> <varheight>
-		// ssHangdown
-		// ssAnyangle
-		// ssFaceup
-		// ssWind <wind>
-		// ssWindIdle <windidle>
-		// ssDuration <duration>
-		// ssGrow <growwidth> <growheight>
-		// ssWeather
-		//
 		else if (!Q_stricmpn(token, "ss", 2))	// <--- NOTE ONLY COMPARING FIRST TWO LETTERS
 		{
 			char buffer[1024] = "";
@@ -2114,18 +2088,6 @@ static qboolean ParseStage(shaderStage_t *stage, const char **text)
 			flags |= IMGFLAG_NO_COMPRESSION;
 
 		// THE PACKED MATERIAL MAP IS NOT COLOUR AND IS NOT COMPRESSED.
-		//
-		// Roughness, metalness and occlusion in three channels are three
-		// unrelated quantities, and BC3 gives a block four colours along ONE
-		// line in RGB - the arrangement that suits a photograph and is close to
-		// the worst case for this. The symptom is not blur, it is steps: the
-		// roughness of a whole four-by-four block collapses onto four values,
-		// and a specular highlight moving across it moves in stairs.
-		//
-		// The right answer is a format per channel - BC4 apiece, or BC5 for a
-		// pair - and until this renderer has one, the honest thing is not to
-		// compress them. Normals were already excluded on the same grounds, a
-		// few lines down; this is the other half of the same material.
 		flags |= IMGFLAG_NO_COMPRESSION;
 
 		// load defined physical map, if not loaded $whiteimage
@@ -2206,20 +2168,7 @@ static qboolean ParseStage(shaderStage_t *stage, const char **text)
 	return qtrue;
 }
 
-/*
-===============
-ParseDeform
-
-deformVertexes wave <spread> <waveform> <base> <amplitude> <phase> <frequency>
-deformVertexes normal <frequency> <amplitude>
-deformVertexes move <vector> <waveform> <base> <amplitude> <phase> <frequency>
-deformVertexes bulge <bulgeWidth> <bulgeHeight> <bulgeSpeed>
-deformVertexes projectionShadow
-deformVertexes autoSprite
-deformVertexes autoSprite2
-deformVertexes text[0-7]
-===============
-*/
+// ParseDeform
 static void ParseDeform( const char **text ) {
 	const char		*token;
 	deformStage_t	*ds;
@@ -2460,24 +2409,7 @@ static void ParseSkyCubemap( const char *outerbox )
 	R_SkyBuildCubemap( &shader, outerbox );
 }
 
-/*
-===============
-ParseBackdropCube
-
-df3BackdropCube <base>
-
-The surface is a hole onto a cube, sampled by the direction the eye is looking.
-See RB_StageIteratorBackdrop for what that is for and why the geometry stays.
-
-The six faces are read exactly as a sky box's are, through the same builder, so
-a backdrop and a sky cannot come to disagree about what a direction looks like.
-
-IF THEY CANNOT BE READ, NOTHING HAPPENS - no warning that stops anything, no
-half-applied key. The shader keeps its ordinary stages and draws the way it drew
-before, which for the material this exists to replace means the retail scrolling
-star texture. A missing texture should cost the improvement, not the picture.
-===============
-*/
+// ParseBackdropCube
 static void ParseBackdropCube( const char **text )
 {
 	const char *token;
@@ -2568,28 +2500,8 @@ Scans the combined text description of all the shader files for the given
 shader name. If found, it will return a valid shader, return NULL if not found.
 =====================
 */
-/*
-THE HASH TABLE IS THE ONLY ANSWER, AND THAT IS PROVED RATHER THAN ASSUMED -
-SHD-16.
-
-A miss here used to fall through to a linear walk of every material definition
-in every .shader file, token by token, skipping each braced section. Measured
-on the card: 229 ms of a 1555 ms load, 296 walks, 774 microseconds each - to
-answer "this name is not a material".
-
-It could never have found anything. shaderTextHashTable is built by ONE PASS
-over the same s_shaderText, hashing every top-level token with the same
-function this uses; a name the table does not have is a name the text does not
-have. Measured before it was touched, because that is an argument and not a
-measurement: 569 walks across two retail maps and the bench, none of which
-found anything.
-
-What replaces the insurance is a proof. R_VerifyShaderTextHash walks the text
-ONCE when the table is built and checks that every name in it resolves through
-the hash to its own definition. One walk a load instead of a walk per miss, and
-it demonstrates the property the fallback was standing in for rather than
-paying for the doubt every time.
-*/
+// THE HASH TABLE IS THE ONLY ANSWER, AND THAT IS PROVED RATHER THAN ASSUMED -
+// SHD-16.
 int	tr_shaderTextHoles;
 
 static const char *FindShaderInShaderText( const char *shadername ) {
@@ -2739,34 +2651,7 @@ const char *RE_ShaderNameFromIndex( int index)
 	return tr.shaders[index]->name;
 }
 
-/*
-===============
-R_FindShader
-
-Will always return a valid shader, but it might be the
-default shader if the real one can't be found.
-
-In the interest of not requiring an explicit shader text entry to
-be defined for every single image used in the game, three default
-shader behaviors can be auto-created for any image:
-
-If lightmapIndex == LIGHTMAP_NONE, then the image will have
-dynamic diffuse lighting applied to it, as apropriate for most
-entity skin surfaces.
-
-If lightmapIndex == LIGHTMAP_2D, then the image will be used
-for 2D rendering unless an explicit shader is found
-
-If lightmapIndex == LIGHTMAP_BY_VERTEX, then the image will use
-the vertex rgba modulate values, as apropriate for misc_model
-pre-lit surfaces.
-
-Other lightmapIndex values will have a lightmap stage created
-and src*dest blending applied with the texture, as apropriate for
-most world construction surfaces.
-
-===============
-*/
+// R_FindShader
 inline qboolean IsShader( shader_t *sh, const char *name, const int *lightmapIndex, const byte *styles )
 {
 	int	i;
@@ -2941,23 +2826,6 @@ static qboolean ParseShader( const char **text )
 			continue;
 		}
 		// df3Liquid <none|water|slime|lava|fall>
-		//
-		// The material saying which liquid it is, and that answer wins over
-		// every classifier - the surfaceparm contents here and the BSP's
-		// contents at load.
-		//
-		// It exists because of waterfalls. Retail marks a pool with surfaceparm
-		// water and marks a fall with nothing: textures/yavin/waterfall is four
-		// stages of one texture scrolling downward, surfaceparm slick, and no
-		// water contents at all. There is no rule in the data that separates it
-		// from a wet floor - q3map_material Water is on both, and on
-		// textures/common/caustic00 and textures/common/dark_yellow_dust as
-		// well, which are neither - so guessing would be wrong on two materials
-		// in every fourteen and silently.
-		//
-		// A word costs nothing and is right every time. Retail gets it from a
-		// shader file of ours that names retail's materials and adds this line;
-		// everything authored since can simply write it.
 		else if (!Q_stricmp(token, "df3Liquid")) {
 			token = COM_ParseExt(text, qfalse);
 			if (!token[0]) {
@@ -2984,22 +2852,6 @@ static qboolean ParseShader( const char **text )
 			continue;
 		}
 		// df3DistanceField
-		//
-		// The material saying its image is not a picture but a signed distance
-		// field, and must be drawn with the shader that resolves one.
-		//
-		// This is how an icon sheet gets what a font atlas gets. The font's
-		// atlas is not registered from a material at all - the font loader
-		// makes it and flips the pipeline itself, because there is no file for
-		// a designer to write - but an icon sheet IS a named image a document
-		// asks for, and the answer to "how is this image drawn" belongs beside
-		// the image, in data, where somebody adding a second sheet can see what
-		// the first one said.
-		//
-		// The stage's own blend and colour are left alone. The field shader
-		// hands back the requested colour in rgb and the resolved coverage in
-		// alpha, so what to do with that alpha is the material's business and
-		// not this keyword's.
 		else if (!Q_stricmp(token, "df3DistanceField")) {
 			shader.distanceField = qtrue;
 			continue;
@@ -3151,13 +3003,6 @@ static qboolean ParseShader( const char **text )
 	shader.explicitlyDefined = qtrue;
 
 	// The basejka rocket lock wedge shader uses the incorrect blending mode.
-	// It only worked because the shader state was not being set, and relied
-	// on previous state to be multiplied by alpha. Since fixing RB_RotatePic,
-	// the shader needs to be fixed here to render correctly.
-	//
-	// We match against the retail version of gfx/2d/wedge by calculating the
-	// hash value of the shader text, and comparing it against a precalculated
-	// value.
 	uint32_t shaderHash = generateHashValueForText(begin, *text - begin);
 	if (shaderHash == RETAIL_ROCKET_WEDGE_SHADER_HASH &&
 		Q_stricmp(shader.name, "gfx/2d/wedge") == 0)
@@ -3168,12 +3013,6 @@ static qboolean ParseShader( const char **text )
 
 	// The basejka radar arrow contains an incorrect rgbGen of identity
 	// It only worked because the original code didn't check shaders at all,
-	// thus setcolor worked fine but with fixing RB_RotatePic it no longer
-	// functioned because rgbGen identity doesn't work with setcolor.
-	//
-	// We match against retail version of gfx/menus/radar/arrow_w by calculating
-	// the hash value of the shader text, and comparing it against a 
-	// precalculated value.
 	if (shaderHash == RETAIL_ARROW_W_SHADER_HASH &&
 		Q_stricmp(shader.name, "gfx/menus/radar/arrow_w") == 0)
 	{
@@ -3937,26 +3776,7 @@ Finds and loads all .shader files, combining them into
 a single large text block that can be scanned for shader names
 =====================
 */
-/*
-=====================
-R_VerifyShaderTextHash
-
-Every material in the text is reachable through the hash table - checked, once,
-where the table is built.
-
-This is what stands in place of the fallback that FindShaderInShaderText used to
-have; see the note there for what that cost. The property is structural - the
-table is filled by the same walk this one makes - so a hole means the fill and
-the lookup disagree about something, and the two things they could disagree
-about are the hash function and the bucket sizing. Either would be silent
-without this, and would show up as a material that exists in a file and does not
-exist in the game.
-
-The pointer, not just the name: a bucket that holds SOME entry for this name but
-not THIS definition is a table that answers the wrong material, which is worse
-than answering none.
-=====================
-*/
+// R_VerifyShaderTextHash
 static const char *FindShaderInShaderText( const char *shadername );
 
 static void R_VerifyShaderTextHash( void )
@@ -4335,36 +4155,7 @@ static inline const int *R_FindLightmaps( const int *lightmapIndexes )
 	return lightmapIndexes;
 }
 
-/*
-WHAT FINDING A SHADER COSTS, AND WHICH HALF OF IT IS PICTURES - LOAD-05.
-
-The load has resolved to two things and this is one of them. Reading a retail
-map: R_LoadSurfaces is 720 of the world map's 755 ms, the shader lookup inside
-it is 632, and only 189 of THOSE are decoding pictures. So there are four
-hundred and forty milliseconds in this function that are not the decoder and not
-the geometry, and until this commit nothing said what they were.
-
-The same function answers register shader and register shader nomip - 436 ms and
-139 ms of the cgame's traps - so the counters live here rather than in the BSP
-reader, and cover every caller instead of one.
-
-FOUR THINGS HAPPEN HERE and they have four different answers:
-
-  the cache        a hash of the name and a walk of one bucket. If this is the
-                   number, the hash is bad or the bucket lists are long.
-  the text         FindShaderInShaderText, which locates the material's source
-                   among everything the .shader files define.
-  the parse        ParseShader, reading that text into stages.
-  finishing        FinishShader: collapsing stages, working out the sort order,
-                   and whatever the Vulkan backend does per material.
-
-Pictures are counted separately and subtracted from nothing: R_FindImageFile is
-reached from inside the parse, so "pictures" overlaps "parse" on purpose, and
-the report says so.
-
-Nanoseconds. A shader is under a millisecond and the question is what four
-hundred of them are made of.
-*/
+// WHAT FINDING A SHADER COSTS, AND WHICH HALF OF IT IS PICTURES - LOAD-05.
 static int64_t	tr_shFindNs;
 static int64_t	tr_shTextNs;
 static int64_t	tr_shParseNs;
@@ -4376,31 +4167,9 @@ static int		tr_shFromText;
 static int		tr_shFromDfm;
 static int		tr_shFromImage;
 
-// And inside "finishing", which is the largest of the three - 876 ms over about
-// seven hundred real shaders, a millisecond and a third each, for what reads
-// like bookkeeping. The two candidates are named rather than guessed at:
-// BuildStagePipelines and BuildFogCollapsePipelines both reach
-// vk_find_pipeline_ext, which is where a Vulkan pipeline gets created if one
-// like it does not exist yet, and creating a pipeline compiles shader modules.
-// Everything else in FinishShader is arithmetic over at most eight stages.
-// THE CACHE ITSELF - SHD-15. Around five hundred milliseconds of a retail load
-// are spent here: 2516 ms in R_FindShader less the three named phases, over
-// 12348 calls. Forty microseconds to hash a name and walk one bucket is not
-// what a hash table does, and there are two candidates that need telling apart
-// by measurement rather than by argument:
-//
-//   the table is lopsided.  FILE_HASH_SIZE is 1024 and the hash is
-//                           `hash += letter * (i + 119)` over a path - and
-//                           material names share long prefixes, "textures/
-//                           kejim/" and the like. A weak hash over similar
-//                           strings piles them into a few buckets.
-//   the comparison is dear. IsShader compares the name AND the lightmap index
-//                           array AND the styles array, so every step of a
-//                           bucket is several comparisons rather than one.
-//
-// The step count tells them apart from outside, exactly as it did for the
-// pipelines - where the linear search turned out to be one millisecond and the
-// hash somebody was about to write would have been worth nothing.
+// And inside "finishing", which is the largest of the three - 876 ms over
+// about seven hundred real shaders, a millisecond and a third each, for what
+// reads like bookkeeping.
 static int64_t	tr_shLookupNs;
 static int64_t	tr_shSteps;
 static int		tr_shWorstBucket;
@@ -4409,20 +4178,7 @@ static int64_t	tr_shSetupNs;
 static int64_t	tr_shPipelineNs;
 static int64_t	tr_shPermanentNs;
 
-/*
-THE SAME COUNTERS, READ AROUND ONE CALLER.
-
-The whole-load report says 12228 calls and 244 ms - twenty microseconds apiece.
-The MD3 loader's own line says 300 calls and 76 ms, which is a quarter of a
-millisecond apiece: twelve times the average. Either the model surfaces are the
-calls that miss the cache, or they are the calls that end up loading a picture,
-and there is no way to tell those apart from an average.
-
-So rather than a second set of counters that could drift from the first, the
-caller takes a copy of these before and after and keeps the difference. Every
-number in the model report is then the same number as in the shader report, by
-construction, and the two cannot disagree.
-*/
+// THE SAME COUNTERS, READ AROUND ONE CALLER.
 void R_ShaderCostSnapshot( df3ShaderCost_t *out )
 {
 	out->calls = tr_shCalls;
@@ -5036,51 +4792,7 @@ static int CollapseMultitexture( unsigned int st0bits, shaderStage_t *st0, shade
 }
 
 
-/*
-====================
-FindLiquidStage
-
-Which stage of a liquid material the new water path takes over.
-
-IT IS NOT STAGE ZERO, and assuming it was is why retail water looked exactly the
-same after the whole water item was finished. Measured across the shipped
-materials of both games - every material carrying surfaceparm water, slime or
-lava:
-
-    Academy   55 materials, 42 of them with two stages or more
-    Outcast   21 materials, 16 of them with two stages or more
-
-    stages   0   1   2   3   4   5
-    Academy  5   8  12  15  14   1
-
-Retail water is one surface written as several passes, because in 2002 that was
-the only way to write it. textures/common/water2_water is three:
-
-    map textures/yavin/lshadow   blendFunc GL_DST_COLOR GL_ZERO   tcMod turb
-    map textures/common/water3   blendFunc GL_ONE GL_SRC_ALPHA    tcMod turb, scroll
-    map textures/common/stars    blendFunc GL_ONE GL_ONE          tcMod scroll
-
-A fake caustic multiplied over what is behind, then the water, then sparkles. So
-the path that ran on stage zero took over the LEAST meaningful of the three and
-left the other two to draw the old water over the top of the new one.
-
-The rule here: skip stages that only modulate what is already on the screen -
-DST_COLOR times ZERO, or ZERO times SRC_COLOR - and take the first one that
-contributes a colour of its own. That is the stage whose image and vertex colour
-are the water's, and the liquid shader wants both: it samples the base texture
-for tint and alpha.
-
-Everything else the material would have drawn is dropped. The reasoning that put
-the liquid on one stage was "a later stage is drawing something ON the water -
-scum, a decal, a scrolling overlay". Across seventy-six retail materials there is
-not one of those. The later stages are the water.
-
-Waterfalls are not affected and it is worth saying why, because it looks like the
-same case: textures/common/water2_waterfall carries surfaceparm trans and NOT
-surfaceparm water, so it is not a liquid, keeps every stage and keeps its scroll.
-The distinction is in the data and we did not have to invent it.
-====================
-*/
+// FindLiquidStage
 static void FindLiquidStage( const int stage ) {
 	int	i;
 
@@ -5134,27 +4846,7 @@ static int tcmodWeight2( const shaderStage_t* st )
 }
 
 
-/*
-====================
-FindLightingStage
-
-Find proper stage for dlight pass.
-Peforfm it before multitexture collapse for simplification and to preserve all info (e.g. isDetail)
-
-Key complex shaders to validate/check:
-[q3dm17]
-* textures/sfx/diamond2cjumppad -> stage #0
-* textures/sfx/launchpad_diamond -> stage #1
-* textures/base_floor/diamond2c_ow -> stage #1
-[q3wcp17]
-* textures/scanctf2/bounce_white -> stage #0
-[lun3dm5]
-* textures/lun3dm5/c_crete6gs -> stage #1
-* textures/lun3dm5/c_crete6j -> stage #4
-[pom]
-* textures/sockter/ter_mossgravel -> stage #1
-====================
-*/
+// FindLightingStage
 static void FindLightingStage( const int stage ) {
 	int i, selected, lightmap, whiteImage;
 
@@ -5629,82 +5321,7 @@ static void ComputeStageIteratorFunc( void )
 	}
 }
 
-/*
-=========================
-R_IsFakeLightVolume
-
-A hand-built stand-in for light travelling through air - the beam under a lamp,
-the shaft through a window, the cone from a ceiling panel. Retail maps carry
-these as ordinary brush geometry, and volumetric fog is what replaces them: on a
-map that has both, the new light lands on top of the old fake one and the room
-is lit twice.
-
-Recognised by what the material DOES, because a list of names would cover retail
-and nothing else, and every map anybody has built since carries somebody else's
-names. Six things have to be true at once, and each one says something:
-
-  additive          it only ever ADDS light. It cannot darken and it cannot
-                    occlude - which is what light in air does and what a wall
-                    does not.
-  no lightmap       it is not lit BY the world. It is not a surface with light
-                    falling on it; it is the light.
-  clamped image     the gradient runs exactly once, bright at the source and
-                    gone at the far end. A repeating gradient would draw a
-                    second lamp in mid-air, so a beam is always clamped - and a
-                    glowing strip along a wall, which tiles and scrolls, is not.
-                    This is the line between the two, and it is why the neon
-                    strips in textures/common are left alone.
-  nonsolid          nothing collides with it.
-  nomarks+noimpact  nothing can mark it or explode against it. Together with
-                    nonsolid: it is not an object, it is an appearance.
-  not a sprite      no autosprite deform. A flare turns to face the camera; a
-                    shaft is a piece of the room.
-
-Liquids are excluded explicitly. Water written as an additive nonsolid surface
-satisfies everything above - five materials in retail do, all in a developer
-test directory - and that material has already said what it is in words. A
-classifier that argues with an answer the material gave is wrong.
-
-MEASURED, not guessed. Over the shipped .shader files of both games:
-
-    Jedi Academy    3391 materials ->  13, every one a light beam
-    Jedi Outcast    1191 materials ->   0
-
-The thirteen are textures/common/{gradient,gradient2,gradient_twosided,
-nightbeam,nightbeam_byss,blue_gradient,red_gradient,tan_gradient,
-neonblue_gradient,dust_gradient,dark_dust,dark_orange,dark_yellow_dust}. No
-false positives: the neon strips tile, dust_animated is airborne dust rather
-than a beam, and the five test liquids are excluded by their own surfaceparm.
-
-WHAT THE ZERO IN OUTCAST MEANS, because it was read wrongly once and the person
-who plays the game knew better. Outcast is full of light shafts. It just does
-not build any of them out of additive unlit geometry:
-
-  painted into the wall   textures/nar_hideout/lightshaft, lightshaft2 and
-                          textures/bespin/u_shaftwall are LIGHTMAPPED surfaces
-                          with an additive glow layer on top - the shaft is
-                          part of the wall's picture. Those four are what the
-                          shipped maps actually carry.
-  an effect               effects/env/light_cone.efx is a Cylinder primitive,
-                          800 units long, tapering 90 to 4, drawn with
-                          gfx/effects/light_cone and seeded with dust. It comes
-                          from the FX scheduler, never through here.
-
-So the zero is right about volumes and says nothing about the game, and neither
-of those two can be dropped here even if it could be found: a painted wall is
-the wall, and an effect is the effect system's to decide. Replacing Outcast's
-shafts with volumetric light is a different job, and it is in the register.
-
-Trying to catch light_cone by its material was tried and abandoned: with no
-surfaceparms of its own it is shaped exactly like a muzzle flash, and the
-loosest rule that reaches it takes 154 of Outcast's 216 additive materials with
-it - every saber blade, every spark, the head-up display.
-
-A material can also say so itself with "df3LightVolume 1", or refuse with 0, and
-that answer wins over this one. Retail cannot be re-authored; everything else
-can, and a mod that builds a beam some other way needs a way to say so.
-=========================
-*/
+// R_IsFakeLightVolume
 static qboolean R_IsFakeLightVolume( void )
 {
 	int			i;
@@ -5761,22 +5378,7 @@ static qboolean R_IsFakeLightVolume( void )
 }
 
 
-/*
-=========================
-FinishShader
-
-Returns a freshly allocated shader with all the needed info
-from the current global working shader
-
-What used to be here was seven hundred lines in one body: the lightmap stage,
-stage folding, sort order, the pipelines, the fog collapse and two classifiers,
-one after another with nothing between them but a blank line. The order they run
-in is the thing worth being able to read - the multitexture collapse changes how
-many stages there are, and everything after it counts stages - and in a body
-that long the order is the one thing that does not show. It is the list of calls
-at the bottom of this file now, and each step is named for what it does.
-=========================
-*/
+// FinishShader
 
 // Sky, liquid and decals: what the material says this surface IS, before
 // anything is worked out about how to draw it.
@@ -5790,17 +5392,7 @@ static void SetShaderSurfaceClass( void )
 	}
 
 	// A liquid is what the material says it is, and the material says it with
-	// `surfaceparm water` / `slime` / `lava`. Recorded here rather than asked
-	// for per draw because contentFlags is finished by this point and never
-	// changes afterwards.
-	//
-	// Not the same field as the contents in the BSP shader lump, which carries
-	// the same name and belongs to the collision model: that one is why a player
-	// swims, this one is why a surface is shaded as a liquid. A map can set
-	// either without the other, so the renderer has to read its own.
-	//
-	// Lava first, because a material is entitled to say more than one of these
-	// and the hottest answer is the one that decides what it looks like.
+	// `surfaceparm water` / `slime` / `lava`.
 	if ( shader.liquidOverridden )
 		shader.liquidType = shader.liquidOverride;
 	else if ( shader.contentFlags & CONTENTS_LAVA )
@@ -6135,22 +5727,6 @@ static void SetSortAndFogPass( int stage )
 
 	// fogonly shaders don't have any normal passes
 	// A BACKDROP NEEDS A STAGE, AND THE FIRST VERSION OF THIS SAID IT DID NOT.
-	//
-	// The reasoning was that it needs none for the reason the sky needs none -
-	// what it draws is a cube sampled by direction, and a stage would be a
-	// second answer to the same question. The reasoning is fine and the engine
-	// disagrees: a shader with no stages never reaches a draw surface at all,
-	// so a stageless backdrop is not drawn rather than drawn from the cube.
-	//
-	// Measured, and it cost a lane two runs to say it: the shipped material has
-	// a fallback stage and works in the game; the fixture's had none and showed
-	// rgb(16,16,16) - the room behind it - with the cube plainly built and
-	// listed. The sky gets away with it because RB_StageIteratorSky is reached
-	// through a different door entirely.
-	//
-	// So the allowance is gone and a backdrop is an ordinary shader that draws
-	// its surface a different way. The stage it carries is never sampled while
-	// the cube is there; it is what draws if the cube is not.
 	if (stage == 0 && !shader.isSky) {
 		shader.sort = SS_FOG;
 	}
@@ -6256,15 +5832,6 @@ void R_ReportMaterialMaps( void )
 }
 
 // BOTH MAPS OR NEITHER - the owner's decision of 24.09 on AST-18.
-//
-// A normal map says how the surface is shaped and the physical map says what
-// it is made of; the lighting needs both, and with only one of them something
-// has to be made up for the other. Absence is handled honestly instead: the
-// stage is lit as a stage without material maps, and the count above says it
-// happened.
-//
-// "$whiteimage" written into a material by its author is data, not absence,
-// and counts as a map.
 static void RequireBothMaterialMaps( shaderStage_t *pStage )
 {
 	const qboolean hasNormal = pStage->normalMap ? qtrue : qfalse;
@@ -6313,19 +5880,6 @@ static void SelectStageLighting( shaderStage_t *pStage, Vk_Pipeline_Def *def )
 
 	// AND THE STAGE THE OTHER PATH WOULD HAVE LIT, when none of the three above
 	// claimed it.
-	//
-	// FindLightingStage already answers "which stage of this shader is the one a
-	// dynamic light should touch", and it answers it for every shader, by rules
-	// that have nothing to do with rgbGen: an opaque stage with a real image
-	// that is not a lightmap. That was the whole rule while a light was an extra
-	// additive pass, and a wall painted with "rgbGen const" was lit like any
-	// other.
-	//
-	// The summed-lights path reaches a surface only through the material's own
-	// shader, and that shader has the code for it only if a lighting variant was
-	// built - so the same wall stopped being lit the day the lights moved. This
-	// is that rule, restored: one answer to "what can be lit", used by both
-	// paths.
 	if ( def->vk_light_flags == 0
 		&& shader.lightingStage >= 0 && pStage == &stages[shader.lightingStage] )
 	{
@@ -6410,14 +5964,6 @@ static void BuildStagePipelines( int stage )
 #ifdef USE_FOG_COLLAPSE
 // A second pipeline for the one-stage world materials with the fog folded into
 // it, so a fogged surface is one draw rather than two.
-//
-// The condition used to carry a local called fogCollapse, set to true at the
-// top of FinishShader and never set to anything else. Upstream does have a
-// check that clears it - unacceptable blend modes across the stages - but it is
-// guarded by "if ( stage == 1 ) { we can always fog-collapse single-stage
-// shaders }", and stage == 1 is already required here. So the local could only
-// ever be true at this line, and a condition that cannot be false reads as one
-// that can.
 static void BuildFogCollapsePipelines( int stage )
 {
 	// single-stage, combined fog pipelines for world surfaces
@@ -6461,14 +6007,9 @@ static void TrimRedundantStageWork( void )
 			if (stages[i].bundle[n].image[0] != nullptr) {
 				lastStage[n] = &stages[i];
 			}
-			// collapsed multi-stage shaders during glow pass: 
-			// blackimage texture is used on a non-glow bundle and ComputeTexCoords(), ComputeColors() are skipped.
-			// TESS_ST0 or TESS_RGBA0 are removed on a glow bundle in the next stage 
-			// when tc and rgb are equal to the non-glow bundle in the previous stage, it will use stale tc and/or rgb data.
-			// Most noticable shader: textures/rooftop/building_ext3 in t2_rogue (green buildings)
-			// 
-			// note: leaving flags here also affects the main render pass, that is undesired behaivior
-			// moved to vk_shade_geometry: RB_StageIteratorGeneric()
+			// collapsed multi-stage shaders during glow pass: blackimage texture is
+			// used on a non-glow bundle and ComputeTexCoords(), ComputeColors() are
+			// skipped.
 #if 0
 			if ( !stages[i].bundle[n].glow && stages[i + 1].bundle[n].glow ) {
 				continue;
@@ -6510,24 +6051,7 @@ static void FixZeroStretchAmplitude( void )
 	}
 }
 
-/*
-=================
-UseDistanceFieldPipeline
-
-df3DistanceField: draw the first stage with the shader that resolves a signed
-distance field rather than the one that samples a picture.
-
-Here rather than inside BuildStagePipelines because it is not a property of the
-stage. The stage's blend, its colour source and its texture are all perfectly
-ordinary; what is unusual is what the texels MEAN, and only the material knows
-that.
-
-Only the first stage, because a field is one image and a second stage over it
-would be sampling the same texels as a picture - which is exactly the smear this
-keyword exists to avoid. A material that wants a second layer should draw it
-from a second material.
-=================
-*/
+// UseDistanceFieldPipeline
 static void UseDistanceFieldPipeline( int stage )
 {
 	Vk_Pipeline_Def def;
@@ -7165,27 +6689,7 @@ shader_t *R_GetShaderByHandle( qhandle_t hShader )
 	return tr.shaders[hShader];
 }
 
-/*
-====================
-R_GetShaderImageSize
-
-The size, in texels, of the first image a shader draws with.
-
-This exists for the interface. A sprite sheet is written in texel coordinates -
-"the save icon is the 32 by 32 square at 64,0" - and turning that into texture
-coordinates needs the size of the sheet, which the client cannot know: it asks
-for images by name and gets a handle back. Everything else in this engine draws
-a whole image onto a rectangle it was given and never needs to ask.
-
-Reported from image_t::width rather than uploadWidth on purpose. The upload size
-is rounded and picmipped and is a property of the card; the sprite sheet was
-written against the file.
-
-qfalse for a shader with no image at all - the white shader, a sky, anything
-generated - rather than a zero size, so the caller can tell "not that kind of
-shader" from "an empty one".
-====================
-*/
+// R_GetShaderImageSize
 qboolean R_GetShaderImageSize( qhandle_t hShader, int *width, int *height )
 {
 	const shader_t	*shader;
@@ -7239,12 +6743,6 @@ static void CreateInternalShaders( void )
 	// A marker, and nothing but: the surface-sprite draw surf carries it so that
 	// R_AddDrawSurf has a shader to sort by, and RB_SurfaceSpritesVBO does the
 	// drawing itself.
-	//
-	// It used to be called "<stencil shadow>" and belonged to the technique of
-	// that name, which intercepted it in RB_EndSurface before it could be drawn
-	// as geometry. The sprites borrowed the marker; when the technique went, so
-	// did the intercept, and a borrowed marker with nothing watching for it is a
-	// surface that suddenly draws the default image. Hence its own name.
 	InitShader("<marker>", lightmapsNone, stylesDefault);
 	stages[0].bundle[0].image[0] = tr.defaultImage;
 	stages[0].active = qtrue;

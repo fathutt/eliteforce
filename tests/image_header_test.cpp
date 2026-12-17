@@ -245,17 +245,6 @@ int main( void )
 	{
 		// AND THE SAME SHAPE, ONE STEP FURTHER, which is where a claim of mine
 		// turned out to be wrong and is written down rather than quietly fixed.
-		//
-		// The thought was that a length below two lets the walk step onto a
-		// planted frame header. It cannot: a length of one leaves the walk on
-		// the length's own low byte, which is 0x01 by construction, and a length
-		// of zero leaves it on the high byte, which is 0x00. Neither is 0xFF, so
-		// the walk stops either way and the segment < 2 check changes no answer
-		// that exists. It stays as a guard on intent, not as the thing that
-		// refuses the file.
-		//
-		// The case is kept because it is a malformed file that must not be read,
-		// however that comes about.
 		std::vector<unsigned char> v;
 		v.push_back( 0xFF ); v.push_back( 0xD8 );
 		v.push_back( 0xFF ); v.push_back( 0xE0 );
@@ -290,14 +279,6 @@ int main( void )
 
 	{
 		// THE START-OF-IMAGE IS WHAT KEEPS THE MARKER WALK OFF OTHER FILES.
-		//
-		// This file begins with 0xFF but is not a JPEG - the second byte is not
-		// D8 - and two bytes later it carries what looks like a frame header
-		// saying 4096x4096. Any file at all can contain those bytes; a Targa's
-		// pixels certainly can. With the start-of-image test the walk never
-		// begins and the answer is NONE, which sends the caller to the decoder.
-		// Without it the answer is a size out of the middle of somebody else's
-		// file.
 		std::vector<unsigned char> v;
 		v.push_back( 0xFF ); v.push_back( 0x00 );
 		v.push_back( 0xFF ); v.push_back( 0xC0 );

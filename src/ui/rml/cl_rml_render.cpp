@@ -132,13 +132,6 @@ public:
 		}
 
 		// The size matters for one thing and it is not layout: a sprite sheet.
-		// RmlUi turns "the icon is the 32 by 32 square at 64,0" into texture
-		// coordinates by dividing by this, and a zero here does not draw small,
-		// it draws nothing at all.
-		//
-		// A shader with no image - the white one, a sky, anything generated -
-		// reports nothing, and that is the honest answer rather than a guess:
-		// a document that sizes its own boxes in CSS never asks.
 		int width = 0, height = 0;
 
 		if ( !re.GetShaderImageSize( shader, &width, &height ) ) {

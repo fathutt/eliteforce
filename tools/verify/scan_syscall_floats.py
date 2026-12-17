@@ -1,32 +1,5 @@
 #!/usr/bin/env python3
-"""Floats crossing the syscall boundary without the bit-pattern convention.
-
-Everything the game sends the engine goes through one variadic function, whose
-arguments are intptr_t. A float cannot ride in one: passed raw through varargs
-it is promoted to double and lands somewhere the engine is not looking. So the
-two ends share a convention that nothing enforces -
-
-    game    Q_syscall( CG_R_SETRANGEFOG, PASSFLOAT(range) );   // float bits -> int
-    engine  case CG_R_SETRANGEFOG: re.SetRangeFog( VMF(1) );   // int -> float bits
-
-PASSFLOAT and VMF are two halves of one agreement, written in different modules,
-with no prototype between them. Get it wrong in either direction and nothing
-warns: the value simply arrives as nonsense, which in a renderer looks like a
-misdrawn frame rather than a crash. That is what this checks, both ways:
-
-  * the engine reads VMF(n) and the game did not wrap argument n in PASSFLOAT
-  * the game wrapped argument n in PASSFLOAT and the engine reads it as a
-    plain args[n] or as a VMA(n) pointer
-
-WHAT IT DOES NOT CHECK: whether the C++ type at a position is otherwise right
-(an int passed where a handle is read looks identical here), syscalls
-dispatched outside cl_cgame.cpp, and any call whose arguments are assembled
-rather than written out.
-
-    python3 tools/verify/scan_syscall_floats.py
-
-Exit 1 when anything is found.
-"""
+"""Floats crossing the syscall boundary without the bit-pattern convention."""
 import re
 import sys
 

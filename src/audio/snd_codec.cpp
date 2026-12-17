@@ -324,16 +324,6 @@ int S_CodecFrameCount( const void *pvData, int iDataLen, int *piRate )
 
 	// Every .mp3 the retail games ship carries a Xing header whose frame count
 	// is zero. dr_mp3 reads that header at init and believes it, so asking for
-	// the length gives zero, and a sound of zero length is one that does not
-	// load - which is what happened to all four hundred and eighty seven of
-	// them, including every line of dialogue.
-	//
-	// A file with no audio in it is not a file anyone shipped, so a zero here
-	// means the header is wrong rather than the file empty. Clearing the field
-	// puts dr_mp3 on the branch it takes when there is no header at all: a walk
-	// over the frames, which reads the headers without decoding and gets the
-	// real answer. The hand-written decoder this replaced never looked at Xing,
-	// which is why the defect arrived with us rather than being found earlier.
 	drmp3_uint64 iFrames;
 
 	// Both ways of not knowing, not just the one. A Xing header whose count says
@@ -382,20 +372,6 @@ asked for a packet of PCM no longer has to be an MP3.
 */
 
 // How long the file is, when the file did not say.
-//
-// dr_mp3 has TWO ways of not knowing, and this code knew about one of them. A
-// Xing header whose frame count field says zero - which is what every .mp3 the
-// retail games ship carries - leaves totalPCMFrameCount at 0. No usable header
-// at all leaves it at DRMP3_UINT64_MAX. Handling only the first meant every
-// retail music track reported a length of zero seconds while decoding perfectly,
-// and a length of zero is not a cosmetic complaint: the dynamic music driver
-// loops the current track when fewer than two seconds remain, so a track whose
-// remaining time is always zero was rewound on every single frame. Music
-// restarted sixty times a second and never became audible. That is the whole of
-// "the music did not appear".
-//
-// Counted once, at open. The walk restores the read position and nothing else in
-// the stream's life is a good moment for a pass over the file.
 static void S_Codec_CountFramesIfUnknown( drmp3 *pDec )
 {
 	if ( pDec->totalPCMFrameCount != 0 && pDec->totalPCMFrameCount != DRMP3_UINT64_MAX ) {
@@ -750,14 +726,6 @@ qboolean S_CodecStreamRead( soundStream_t *pStream, int iFirstFrame, int iFrames
 			   && iStart + iCount < pStream->windowPos + pStream->writePos ) )
 	{
 		// One packet at a time, not "however much room is left".
-		//
-		// This is not a tuning choice, it is a correctness one, and the test
-		// found it: filling the whole window in one call pushes writePos past
-		// three quarters immediately, the scroll below then moves windowPos
-		// forward by a quarter, and windowPos can overtake the very offset the
-		// caller asked for. The old decoder produced 1152 frames per call
-		// because that is what an MP3 granule pair is, and the window was sized
-		// around that; keeping the same step keeps the same invariant.
 		const int iPacketFrames = 1152;
 		const int iRoom = (int)sizeof( pStream->window ) - pStream->writePos;
 		if ( iRoom < iPacketFrames * iDecodeBytesPerFrame ) {
@@ -861,18 +829,6 @@ qboolean S_CodecStreamSeekSeconds( soundStream_t *pStream, float fSeconds )
 	// The window restarts at zero, exactly as it does after a rewind, because
 	// the offsets a caller passes to S_CodecStreamRead are counted from the
 	// last seek and not from the beginning of the file.
-	//
-	// This used to leave the window standing at the seek target, on the
-	// reasoning that the next read would otherwise look like a request from the
-	// past. The one caller is MusicInfo_t::SeekTo, and the line after the seek
-	// resets its own counter to the start of the track - so every read after a
-	// state change in the dynamic music asked for sample zero while the stream
-	// said it was thirty seconds in, S_CodecStreamRead saw a request from
-	// before its window, and the music stopped. MusicInfo_t::Rewind is the same
-	// pair of operations and has always agreed on zero; this is the seek being
-	// brought in line with it.
-	// Whatever happened above, the window restarts: the caller counts from zero
-	// after a seek either way, and a window left in the past is silence forever.
 	pStream->writePos	= 0;
 	pStream->windowPos	= 0;
 	return bSought;

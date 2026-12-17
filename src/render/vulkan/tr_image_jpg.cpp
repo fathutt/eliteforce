@@ -55,24 +55,7 @@ static void R_JPGOutputMessage(j_common_ptr cinfo)
 	R_ImageDecodePrintf(PRINT_ALL, "%s\n", buffer);
 }
 
-/*
-ONE JPEG DECODE, AND WHICH WAY UP SAID OUT LOUD.
-
-There were two of these and they were NOT the same function. LoadJPG wrote its
-scanlines top down; LoadJPGFromBuffer wrote them bottom up - one line different
-in a hundred and eighty, with nothing anywhere saying so. Both are right for
-what they serve: a texture is stored the way the file has it, and the screenshot
-inside a .sav was written from a framebuffer read that already came out upside
-down, so the load menu's thumbnail needs the flip to be the right way up again.
-
-It was found on the way to LOAD-01, which needs a JPEG decode that works from a
-buffer somebody else read - and the only such function in the tree was the one
-that flips. Routing texture loading through it would have turned every JPEG in
-the game upside down, and the first evidence would have been a screenshot.
-
-So: one decode, the orientation is an argument with a name, and the two entry
-points are three lines each.
-*/
+// ONE JPEG DECODE, AND WHICH WAY UP SAID OUT LOUD.
 static void JPG_Decode( const char *name, byte *inputBuffer, size_t len,
 	unsigned char **pic, int *width, int *height, qboolean bottomUp ) {
 	/* This struct contains the JPEG decompression parameters and pointers to
@@ -313,28 +296,7 @@ static void init_destination (j_compress_ptr cinfo)
 }
 
 
-/*
-* Empty the output buffer --- called whenever buffer fills up.
-*
-* In typical applications, this should write the entire output buffer
-* (ignoring the current state of next_output_byte & free_in_buffer),
-* reset the pointer & count to the start of the buffer, and return TRUE
-* indicating that the buffer has been dumped.
-*
-* In applications that need to be able to suspend compression due to output
-* overrun, a FALSE return indicates that the buffer cannot be emptied now.
-* In this situation, the compressor will return to its caller (possibly with
-* an indication that it has not accepted all the supplied scanlines).  The
-* application should resume compression after it has made more room in the
-* output buffer.  Note that there are substantial restrictions on the use of
-* suspension --- see the documentation.
-*
-* When suspending, the compressor will back up to a convenient restart point
-* (typically the start of the current MCU). next_output_byte & free_in_buffer
-* indicate where the restart point will be if the current call returns FALSE.
-* Data beyond this point will be regenerated after resumption, so do not
-* write it out when emptying the buffer externally.
-*/
+// Empty the output buffer --- called whenever buffer fills up.
 
 static boolean empty_output_buffer (j_compress_ptr cinfo)
 {

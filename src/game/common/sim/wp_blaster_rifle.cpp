@@ -22,29 +22,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 // Shared gamecode: this file is compiled into BOTH games, and it is one file
 // rather than two copies. See claude/DF3-ARC03-Rule.md.
-//
-// ACADEMY'S TEXT, by the owner's decision of 15 September. Academy's copy is the
-// longer one, and everything it carries that Outcast's did not is gated on state
-// no Outcast build can produce. Measured, one gate at a time, so that "it cannot
-// matter" is not taken on trust:
-//
-//   NPC_class == CLASS_VEHICLE - triple damage and ATST_MAIN_VEL muzzle speed.
-//   The enumerator exists in Outcast because ARC-06 made class_t one list for
-//   both games, but nothing in src/game/jo so much as names CLASS_VEHICLE: Outcast
-//   spawns no vehicle, so no entity can ever carry that class.
-//
-//   NPC_class != CLASS_BOBAFETT - twice, exempting Boba from the NPC velocity
-//   cut and from the NPC damage cut. Same argument: the enumerator is present,
-//   named nowhere in src/game/jo. Both conditions are therefore always true in
-//   Outcast, which is Outcast's old behaviour line for line.
-//
-//   Force Sight 2+ gives perfect aim. Outcast never grants FP_SEE - the whole of
-//   src/game/jo does not contain the token - so the slop path is always taken,
-//   exactly as before. The same gate is already in shared wp_bowcaster.cpp and
-//   was measured there first.
-//
-// Outcast's precompiled-header include, g_headers.h, is gone; Academy has no
-// equivalent of it.
 #include "sim/g_local.h"
 #include "sim/b_local.h"
 #include "sim/g_functions.h"

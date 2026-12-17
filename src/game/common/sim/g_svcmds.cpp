@@ -25,34 +25,9 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 // Shared gamecode: this file is compiled into BOTH games, and it is one file
 // rather than two copies. See claude/DF3-ARC03-Rule.md.
-//
-// ARC-89. The mechanism is shared and the TABLES are per game, which is the
-// form the owner chose for cg_consolecmds at ARC-85 and the same reasoning: what
-// a command IS is identical, WHICH commands exist is data.
-//
-// 576 disagreeing lines between the two copies when this started. 272 of them
-// went in ARC-87 and ARC-88 and ARC-90, and every one of those was a fact that
-// had to be settled first: the team name table had to exist for both before
-// Svcmd_PlayerTeam_f could be one function, the sabre style question had to be
-// answered before the cycle could be, ET_TERRAIN had to exist in Outcast before
-// Svcmd_EntityList_f would compile there. THE FILE WAS NEVER THE WORK.
-//
-// Three small things kept Outcast's form rather than Academy's, and the third is
-// the only one that matters: Svcmd_PlayerTeam_f declares its team_t where it is
-// assigned instead of at the top, and carries the comment explaining why the
-// "no such name" test is -1 and not TEAM_FREE. That comment is the trap ARC-87
-// walked into; a merge that dropped it would be leaving the next reader to walk
-// into it again.
 
 // CI-27: the include spelling is the sharing mechanism. A bare name here finds
 // nothing, or worse, one game's copy.
-//
-// AND TWO OF OUTCAST'S FOUR INCLUDES ARE GONE RATHER THAN QUALIFIED, because
-// Academy has neither file. g_headers.h is a guard that includes g_local.h and
-// nothing else, so including g_local.h directly is the same thing said once.
-// g_icarus.h declares Outcast's ICARUS free functions, and this file stopped
-// needing them at ARC-90, when Svcmd_RunScript_f took Academy's form and started
-// going through the game interface - which both games declare in Q3_Interface.h.
 #include "sim/g_local.h"
 #include "sim/Q3_Interface.h"
 #include "sim/g_functions.h"

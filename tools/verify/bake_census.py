@@ -1,51 +1,5 @@
 #!/usr/bin/env python3
 # What q3map2 threw away, counted straight out of the BSP.  (PBR-44/45)
-#
-# WHY THIS EXISTS. The renderer grew two counters on the same day this was
-# written - one in R_LoadLightmaps, one in R_LoadLightGrid - and they count
-# exactly these bytes. This counts them without a build, without Vulkan and
-# without loading a map, which means it reaches every BSP a retail install has
-# instead of the eight the smoke list names. The engine counters stay: they are
-# what confirms this on a live load, and they are the ones that will notice if
-# the loader ever starts reading something else.
-#
-#   tools/verify/bake_census.py <dir with .bsp files> [more dirs...]
-#
-# NOTHING IS COPIED. It reads; it writes numbers to stdout. Point it at a
-# retail installation and no retail byte leaves the machine.
-#
-# WHAT THE NUMBER IS, AND IS NOT.
-#
-# A texel sitting on 255 is a LOWER bound on clipping, in both directions and
-# for different reasons. q3map2 divides the whole bake by its own brightest
-# value before writing, so a map can have clipped hard without a single texel
-# reaching 255; and a surface under a bright lamp can reach 255 honestly, with
-# nothing lost. The count is evidence, not a measurement of the loss - the
-# float the compiler had is gone and no arithmetic here brings it back.
-#
-# WHAT MAKES IT EVIDENCE ANYWAY is the channel split, and it is the reason the
-# one/two/three columns are here rather than a single total. A sample on the
-# ceiling in ALL THREE channels is white, and white is what a very bright light
-# honestly looks like. A sample on the ceiling in ONE channel is a colour that
-# was pulled apart: the strongest channel stopped and the other two kept their
-# values, so the hue walked away from what the compiler computed. The second
-# shape cannot happen honestly at any brightness. On retail it is more than
-# nine tenths of every clipped grid sample.
-#
-# THE DENOMINATOR IS THE OTHER TRAP. RBSP keeps four light styles per grid
-# cell and retail fills one on almost every map, marking the rest unused with
-# style 255. Counting all four divides every percentage by four and puts a flat
-# 75% in a "dark" column, which is not darkness but absence. Only styles in use
-# are counted, and the switchable styles are reported apart from style 0,
-# because "how much of the always-on bake is clipped" and "how many maps have
-# switchable lights at all" are two different questions and the second one is
-# the blocker for PBR-46.
-#
-# A NOTE ON THE BLACK COLUMN. Lightmap tiles are 128x128 and the packer does
-# not fill the last one, so a large share of pure black texels is unallocated
-# space rather than unlit world. Read that column as an upper bound on darkness
-# and nothing more; it is printed because a map with none of it has a packing
-# problem worth knowing about.
 import glob
 import os
 import struct

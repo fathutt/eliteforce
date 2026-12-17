@@ -778,21 +778,7 @@ void G_InitGentity( gentity_t *e, qboolean bFreeG2 )
 	e->lastValidWaypoint	= WAYPOINT_NONE;
 }
 
-/*
-=================
-G_Spawn
-
-Either finds a free entity, or allocates a new one.
-
-  The slots from 0 to MAX_CLIENTS-1 are always reserved for clients, and will
-never be used by anything else.
-
-Try to avoid reusing an entity that was recently freed, because it
-can cause the client to think the entity morphed into something else
-instead of being removed and recreated, which can cause interpolated
-angles and bad trails.
-=================
-*/
+// G_Spawn
 gentity_t *G_Spawn( void )
 {
 	int			i, force;

@@ -493,44 +493,9 @@ void CG_DrawProportionalString( int x, int y, const char* str, int style, vec4_t
 	cgi_R_Font_DrawString (x, y, str, color, cgs.media.qhFontMedium, -1, 1.0f);
 }
 
-/*
-================================================================================
+// WHERE THE EDGE OF THE SCREEN IS
 
- WHERE THE EDGE OF THE SCREEN IS
-
- Everything in here is positioned in a space 480 units tall. It used to be 640
- units wide as well, always, and stretched to whatever the window was: on 16:9
- that is eleven per cent wider than it was drawn, on 32:9 it is a smear.
-
- There are two spaces now. Menus and anything else composed as a picture keep
- their proportions and are fitted into the window with margins - that is
- SPACE2D_FRAME, and it is the default. The head-up display is not a picture: it
- is a set of things pinned to the corners of the monitor the player has, so it
- works in SPACE2D_SCREEN, where the height is still 480 and the width is
- whatever the aspect calls for.
-
- An element that says nothing stays where it was, measured from the left edge,
- which is what most of the display wants. The ones that do not - the right-hand
- corner, anything centred - say so by asking for their x through CG_AnchorX.
-
-================================================================================
-*/
-
-/*
-================
-CG_UIScale
-
-r_uiScale, the size the head-up display is drawn at relative to how it was
-authored. It magnifies by shrinking the space it is drawn in - half as many
-units across the same pixels is twice the size - which is why it moves the
-edges, and why CG_ScreenWidth and CG_ScreenHeight both have to know about it.
-
-An element positioned absolutely from the top left corner is already right
-under any scale: it grows away from that corner and stays attached to it. The
-ones that belong to the other edges are right when they are measured from these
-two and not from the constants.
-================
-*/
+// CG_UIScale
 float CG_UIScale( void )
 {
 	// Registered here rather than read every call: cgame reaches cvars through
@@ -584,31 +549,7 @@ void CG_FrameSpace( void )
 	cgi_R_Set2DSpace( 0, 0.0f );		// SPACE2D_FRAME
 }
 
-/*
-================
-CG_DrawCrosshairDot
-
-A round dot, from an image the renderer generates - a filled disc with one texel
-of feather at the edge - instead of one of the eight crosshair bitmaps the retail
-games ship. Those were drawn for 640x480 and are a blurred square at anything
-larger; this is arithmetic, so it is the same shape at any size.
-
-The colour is the caller's, which is where the target identification already
-lives: white on the world, green on an ally, red on an enemy.
-
-Size is cg_crosshairDotSize, in the units the head-up display is laid out in. It
-is a new cvar rather than the old cg_crosshairSize because the meaning changed
-with the shape: that one was the side of a bitmap, and its archived value of 24
-draws a block where a dot belongs.
-
-The caller's alpha is scaled by fDOT_ALPHA rather than used as it is. A solid dot
-sits on top of the picture; a dot you can see through sits in it, and the world
-under the middle of the screen is the part of the picture the player is actually
-looking at. The scale is a factor and not a replacement so that the fade the
-force hint does - which drives the same alpha from zero to one and back - still
-fades to nothing rather than to four fifths.
-================
-*/
+// CG_DrawCrosshairDot
 static qhandle_t s_crosshairDotHandle = 0;
 
 void CG_ResetDrawToolsState( void )

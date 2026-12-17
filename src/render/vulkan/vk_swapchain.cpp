@@ -74,28 +74,7 @@ void vk_restart_swapchain( const char *funcname )
 #endif
 }
 
-/*
-================
-vk_restart_presentation
-
-The swapchain and the things that point straight at it, and NOTHING ELSE.
-
-vk_restart_swapchain above rebuilds every pipeline as well, and it has to: it is
-the answer to a surface that went out of date, where the format or the extent
-may have changed under everything.
-
-A present-mode change is not that. The format is the same and the extent is the
-same, so the attachments and every pipeline built for their formats are still
-valid. What has to go is the swapchain itself; the gamma pass's graphs see the
-new images and rebuild. Measured on a software rasteriser, two
-changes in one run: both inside the same second.
-
-Kept separate from the general restart rather than added to it as a flag,
-because the two answer different questions - "the surface is gone" and "the
-player moved a setting". Anything that changes the format or the size belongs in
-the other one.
-================
-*/
+// vk_restart_presentation
 void vk_restart_presentation( const char *funcname )
 {
     uint32_t i;
@@ -353,19 +332,7 @@ void vk_destroy_swapchain ( void ) {
     vkDestroySwapchainKHR( vk.device, vk.swapchain, nullptr );
 
     // AND THE SEMAPHORES AFTER IT, WHICH IS THE WHOLE POINT OF SPLITTING THE
-    // LOOP. These are the ones vkQueuePresentKHR waits on. A wait handed to the
-    // presentation engine is not finished when the queue goes idle - vkDeviceWaitIdle
-    // covers submitted work, not the display side - so between the last present
-    // and the destruction of the swapchain there is a semaphore with a wait
-    // outstanding on it. Destroying a semaphore in that state is undefined, and
-    // destroying the swapchain is what retires the wait.
-    //
-    // Nothing here can see it: a software rasteriser has no presentation engine
-    // to be behind, the validation layer models the present as complete, and the
-    // local lanes shut down clean either way. The hardware dies inside
-    // vkDestroyDevice, in the driver's presentation code, on quit and on
-    // vid_restart alike. Whether this is that fault is not settled; that the
-    // order was wrong is not in question, and it costs one loop to have it right.
+    // LOOP.
     for ( i = 0; i < vk.swapchain_image_count; i++ ) {
         if ( vk.swapchain_rendering_finished[i] != VK_NULL_HANDLE ) {
             vkDestroySemaphore( vk.device, vk.swapchain_rendering_finished[i], nullptr );

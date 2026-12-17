@@ -78,26 +78,7 @@ extern void WP_SaberSwingSound( gentity_t *ent, int saberNum, swingType_t swingT
 
 extern vmCvar_t	cg_debugHealthBars;
 
-/*
-===============
-CG_SmoothFactor
-
-How far something chasing a target should move towards it this frame, given a
-time constant in milliseconds and how long the frame actually took.
-
-This exists because four places below used cg.frameInterpolation as if it were
-one, and it is not: it is where this frame sits between the last two snapshots,
-a sawtooth running zero to one at the snapshot rate. Used as a smoothing
-coefficient it says "do not move at all just after a snapshot, then jump to the
-target just before the next one" - a judder at the snapshot rate, twenty times a
-second, which is exactly where the heads twitched in conversations. And because
-it was applied once per drawn frame, how far behind the head sat also depended
-on the frame rate.
-
-The honest version only needs the elapsed time. Half the distance in tau
-milliseconds, whatever the frame rate, whatever the snapshot happens to be doing.
-===============
-*/
+// CG_SmoothFactor
 static float CG_SmoothFactor( float tauMsec )
 {
 	if ( tauMsec <= 0.0f ) {
@@ -1605,23 +1586,7 @@ static void CG_UpdateAngleClamp( float destAngle, float clampMin, float clampMax
 		*curAngle = AngleNormalize180( normalAngle + clampMin );
 	}
 }
-/*
-==================
-CG_SwingAngles
-
-  If the body is not locked OR if the upper part is trying to swing beyond it's
-	range, turn the lower body part to catch up.
-
-  Parms:	desired angle,		(Our eventual goal angle
-			min swing tolerance,(Lower angle value threshold at which to start turning)
-			max swing tolerance,(Upper angle value threshold at which to start turning)
-			min clamp tolerance,(Lower angle value threshold to clamp output angle to)
-			max clamp tolerance,(Upper angle value threshold to clamp output angle to)
-			angle speed,		(How fast to turn)
-			current angle,		(Current angle to modify)
-			locked mode			(Don't turn unless you exceed the swing/clamp tolerance)
-==================
-*/
+// CG_SwingAngles
 static void CG_SwingAngles( float destAngle,
 					float swingTolMin, float swingTolMax,
 					float clampMin, float clampMax,
@@ -2558,21 +2523,7 @@ static void CG_UpdateLookAngles( centity_t *cent, vec3_t lookAngles, float lookS
 	VectorCopy( lookAngles, cent->gent->client->renderInfo.lastHeadAngles );
 }
 
-/*
-===============
-CG_PlayerAngles
-
-Handles seperate torso motion
-
-  legs pivot based on direction of movement
-
-  head always looks exactly at cent->lerpAngles
-
-  if motion < 20 degrees, show in head only
-  if < 45 degrees, also show in torso
-
-===============
-*/
+// CG_PlayerAngles
 extern int PM_TurnAnimForLegsAnim( gentity_t *gent, int anim );
 extern float PM_GetTimeScaleMod( gentity_t *gent );
 static void CG_G2PlayerAngles( centity_t *cent, vec3_t legs[3], vec3_t angles )
@@ -2770,31 +2721,6 @@ static void CG_G2PlayerAngles( centity_t *cent, vec3_t legs[3], vec3_t angles )
 		{
 			// THE FEET TRAIL THE BODY, and this is the whole of what was
 			// missing.
-			//
-			// Until now the legs took the body's yaw every frame - one line,
-			// further down - and that is why a character in this game turns
-			// like a turret. Where he faces and where his feet point were
-			// never different, so there was nothing for a turn animation to
-			// resolve and nothing that could look like a step. The FIXME
-			// below has said so since 2003.
-			//
-			// Within a dead zone the feet stay put and only the upper body
-			// follows the view. That half was already written: the call to
-			// CG_G2ClientSpineAngles a few lines down bends the spine by
-			// AngleDelta( where he looks, where his legs point ), which is
-			// zero for as long as those are the same number. Which is why this
-			// has to happen HERE, before that call, and not where the legs
-			// were being assigned - measured, done afterwards the man turns
-			// away from the camera as a single rigid piece.
-			//
-			// Past the dead zone the feet catch up at a fixed rate, and while
-			// they are catching up pe.legs.yawing is true - which is what the
-			// turn animation now reads.
-			//
-			// The shape is CG_ATSTLegsYaw's, which has done exactly this for
-			// one class of character for twenty years. The two numbers are the
-			// two things a person can feel: how far you can look before your
-			// feet move, and how fast they follow.
 			if ( cg_turnAnims.integer
 				&& !VectorLengthSquared( cent->gent->client->ps.velocity )
 				&& cent->gent->health > 0 )
@@ -2833,17 +2759,7 @@ static void CG_G2PlayerAngles( centity_t *cent, vec3_t legs[3], vec3_t angles )
 				int startFrame, endFrame;
 				const qboolean animatingHips = gi.G2API_GetAnimRangeIndex( &cent->gent->ghoul2[cent->gent->playerModel], cent->gent->hipsBone, &startFrame, &endFrame );
 
-				// While the feet are CATCHING UP, and not merely while the
-				// yaw is moving. That was the first of the two FIXMEs here -
-				// "make legs lag behind when turning in place, only play turn
-				// anim when legs have to catch up" - and it is now what the
-				// flag means: see where pe.legs.yawing is set further down.
-				//
-				// It also answers the second one. The old test fired the
-				// animation whenever this frame's yaw differed from the last
-				// one's, which is true for a frame or two every time a run
-				// stops, and playing a turn-in-place animation at the end of a
-				// run is what the author called looking really bad.
+				// While the feet are CATCHING UP, and not merely while the yaw is moving.
 				if ( !cent->pe.legs.yawing )
 				{
 					gi.G2API_StopBoneAnimIndex( &cent->gent->ghoul2[cent->gent->playerModel], cent->gent->hipsBone );
@@ -4710,20 +4626,6 @@ void CG_AddRefEntityWithPowerups( refEntity_t *ent, int powerups, centity_t *cen
 		{
 			// AND THE STENCIL CONDITION IS GONE TOO, which is the rest of the
 			// same sentence - SHD-13.
-			//
-			// The refractive cloak needs a render-to-texture pass and nothing
-			// else; it has never touched a stencil buffer. What stencilBits >= 4
-			// meant in 2003 was "the stencil buffer exists AND the shadow
-			// volumes are not using it", because those two techniques could not
-			// share it. There are no shadow volumes here - this renderer sets
-			// stencilTestEnable to VK_FALSE everywhere and says so - so the
-			// question the condition was asking has no subject left.
-			//
-			// Leaving it in would have made a cosmetic setting depend on whether
-			// a buffer nobody reads happens to be allocated, which is exactly
-			// what it now costs to remove that buffer: with this line as it was,
-			// r_stencilbits 0 downgraded every cloaked character to the flat
-			// cloakedShader for no reason a player could ever discover.
 			if (cg_renderToTextureFX.integer)
 			{
 				ent->renderfx = (ent->renderfx & ~(RF_RGB_TINT | RF_ALPHA_FADE)) | RF_DISTORTION;
@@ -4816,18 +4718,6 @@ void CG_AddRefEntityWithPowerups( refEntity_t *ent, int powerups, centity_t *cen
 	}
 
 	// Personal Shields
-	//------------------------
-	//
-	// Armour that absorbed a hit gives the man PW_BATTLESUIT for
-	// ARMOR_EFFECT_TIME - see G_Damage - and this draws it by putting his own
-	// model on screen a second time as a shell. The saber is only the commonest
-	// way to trigger it; anything the armour eats does.
-	//
-	// THE RAMP USED TO RUN BACKWARDS. left counts down from ARMOR_EFFECT_TIME
-	// to zero, and the old line was t = 1 - left / ( ARMOR_EFFECT_TIME * 2 ),
-	// which starts at a half, climbs while the half second passes, and is
-	// switched off at its brightest. It never faded out; it stopped. That is
-	// most of what read as flicker.
 	if ( powerups & ( 1 << PW_BATTLESUIT ) )
 	{
 		const int64_t left = gent->client->ps.powerups[PW_BATTLESUIT] - cg.time;
@@ -4840,14 +4730,6 @@ void CG_AddRefEntityWithPowerups( refEntity_t *ent, int powerups, centity_t *cen
 			if ( cg_shieldRefraction.integer )
 			{
 				// The room behind the man, bent around his own silhouette.
-				// No image is involved: the renderer's refraction path hands
-				// the stage the frame it captured instead of the material's
-				// texture, so the material only carries the blend and this
-				// colour. See assets/materials/df3_effects.shader.
-				//
-				// RF_ALPHA_FADE alongside RF_DISTORTION because that is the
-				// pair the other refracting effect in this file already uses -
-				// it sorts the surface after the scene it is refracting.
 				ent->renderfx &= ~RF_RGB_TINT;
 				ent->renderfx |= ( RF_DISTORTION | RF_ALPHA_FADE );
 				ent->shaderRGBA[0] = 190;
@@ -5098,14 +4980,9 @@ CG_G2SetHeadAnims
 static void CG_G2SetHeadAnim( centity_t *cent, int anim )
 {
 	gentity_t	*gent = cent->gent;
-	// A blend time was declared, computed and passed to the engine here, and
-	// the flag that makes the engine read it was commented out on the next
-	// line - so every change of expression was a cut, and the parameter was
-	// dead. That is why a raised eyebrow arrives instantly.
-	//
-	// Under a cvar because nobody alive knows why it was disabled, and because
-	// the right length is a matter of taste: cg_faceBlendTime 0 restores the
-	// cut exactly.
+	// A blend time was declared, computed and passed to the engine here, and the
+	// flag that makes the engine read it was commented out on the next line - so
+	// every change of expression was a cut, and the parameter was dead.
 	const int64_t blendTime = DF3_MsToUs( cg_faceBlendTime.integer );
 	const animation_t *animations = level.knownAnimFileSets[gent->client->clientInfo.animFileIndex].animations;
 	int	animFlags = BONE_ANIM_OVERRIDE;
@@ -5152,49 +5029,7 @@ static void CG_G2SetHeadAnim( centity_t *cent, int anim )
 	}
 }
 
-/*
--------------------------
-CG_G2PlayerEyes
-
-The eyes, which in Jedi Academy have never moved.
-
-That is not a figure of speech. leye and reye are real bones - children of the
-face bone, which is a child of cranium - and scanning all 21376 frames of the
-retail _humanoid.gla for them finds nothing but quantisation noise: rotations of
-a hundredth of a degree, translations of two hundredths of a unit. In every
-animation Raven authored, the eyes are welded to the skull. So a character can
-turn to look at you and arrive with the same thousand-yard stare it left with,
-and no amount of work on the mouth fixes that.
-
-Because nothing ever rotated them, the data says nothing about which way is
-which either. The axes come from the bone's base pose instead, and the method is
-calibrated against a bone whose answer is already known. cranium's base pose maps
-its local X to model +Z, local Y to model +X and local Z to model +Y; the code
-that turns the head passes POSITIVE_X for up, NEGATIVE_Y for right and
-NEGATIVE_Z for forward - which agrees, given that model +X is the character's
-left and forward is -Y. The same reading of leye and reye gives local X to
-model -Y, local Y to model -X and local Z to model -Z, so for an eye: forward is
-POSITIVE_X, right is POSITIVE_Y, and up is NEGATIVE_Z.
-
-Two things are added, and the second matters more.
-
-The lead. CG_UpdateLookAngles works out where the head wants to point and then
-walks it there over a time constant, so while a character is turning to look at
-something there is a difference between where the head is aimed and where it is
-going. Eyes cover that difference: they arrive first and hold while the head
-catches up. That is what makes a look read as intent rather than as machinery.
-
-The saccades. Eyes are never still - they flick a couple of degrees every few
-hundred milliseconds even when fixed on something, and it is the absence of that,
-more than anything else, that reads as dead. They are small, they are on a per
-character clock so two people do not blink in step, and they are damped by the
-same envelope as everything else here.
-
-No convergence yet. The eyes are 2.28 units apart, which is about a degree of
-toe-in at conversational distance, and it is not worth a second bone lookup
-until the rest of this has been seen by human eyes.
--------------------------
-*/
+// CG_G2PlayerEyes
 static void CG_G2PlayerEyes( centity_t *cent )
 {
 	gentity_t	*gent = cent->gent;
@@ -5213,19 +5048,6 @@ static void CG_G2PlayerEyes( centity_t *cent )
 	}
 
 	// Resolved once per model, not once per frame.
-	//
-	// The first version asked Ghoul2 for the bone index every frame, on the
-	// grounds that a name lookup over fifty-three bones is cheap. It is, but it
-	// is not free of side effects: G2API_GetBoneIndex goes through
-	// G2_SetupModelPointers, which stamps the instance's frame counters, and
-	// asking for a bone the skeleton does not have appends to the bone list.
-	// The depth pre-pass stage caught it - 150 pixels of difference between two
-	// runs that must draw the same picture, in the same place every time - and
-	// the fixture's skeleton is exactly the case that triggers it, because it
-	// has no eyes at all.
-	// Stored as the handle plus one, so that zero means "not looked at yet"
-	// rather than "model zero" - an array of zeroes is what this starts as, and
-	// a handle of zero is a real value.
 	const int	model = gent->ghoul2[gent->playerModel].mModel + 1;
 
 	if ( cg_eyeBoneModel[client] != model ) {
@@ -5292,35 +5114,7 @@ static void CG_G2PlayerEyes( centity_t *cent )
 		NEGATIVE_Z, POSITIVE_Y, POSITIVE_X, nullptr, 0, cg.time );
 }
 
-/*
--------------------------
-CG_G2SetHeadTalkPose
-
-The mouth, held between the talk poses rather than snapped onto one of them.
-
-What FACE_TALK0 through FACE_TALK4 actually are, measured out of the retail
-_humanoid.gla rather than assumed: five poses, two frames each, and the two
-frames of each are IDENTICAL. There is no motion inside a talk animation at
-all - it is one pose held. The whole of a character's mouth is those five poses
-and the jaw rotates on one axis across about nine degrees between the quietest
-and the loudest, from -2.8 to +6.3.
-
-So the five animations are not animations, they are a ladder, and the engine was
-climbing it one rung at a time - picking a rung from the volume and cutting to
-it. That is the ventriloquist's dummy: a mouth that only ever holds one of five
-shapes, changed on a step.
-
-Held at a fractional frame between them, the same five poses become a continuous
-one, and not only for the jaw - each pose moves the lip bones too, so the corners
-travel with it. The frame numbers come from the animation table, so a model whose
-animation.cfg puts the talk poses elsewhere follows its own.
-
-The top of the ladder is FACE_TALK3, not FACE_TALK4. Measured, the jaw is 6.3
-degrees open at TALK3 and 5.0 at TALK4 - the retail ladder is not monotonic at
-the last rung, so walking to the end of it would have the mouth close slightly
-as the voice got loudest. It stops at the widest pose instead.
--------------------------
-*/
+// CG_G2SetHeadTalkPose
 static qboolean CG_G2SetHeadTalkPose( centity_t *cent, float openness )
 {
 	gentity_t			*gent = cent->gent;
@@ -5449,13 +5243,6 @@ static qboolean CG_G2PlayerHeadAnims( centity_t *cent )
 	}//dead
 	// The mouth, continuously, from the same number the animation choice above
 	// is made from.
-	//
-	// CG_VoiceRung is a rung of the talk ladder, zero when silent. It used to
-	// be recomputed once every 800 milliseconds, which is three to five
-	// syllables, so smoothing it would have smoothed nothing; it is measured
-	// every 50 now (S_VoiceEnvelope), which is the rate the talk poses were
-	// authored at. Attack is faster than release because a jaw opens faster than it
-	// closes, and a mouth that shuts as slowly as it opens reads as chewing.
 	if ( cg_lipSyncSmooth.integer && cent->currentState.clientNum < MAX_CLIENTS ) {
 		const int	rung = CG_VoiceRung( cent->gent->s.clientNum );
 		float		&envelope = cg_faceEnvelope[cent->currentState.clientNum];
@@ -6836,51 +6623,7 @@ static void CG_AddSaberBlades( centity_t *cent, int renderfx, vec3_t origin, vec
 */
 //--------------- END SABER STUFF --------
 
-/*
-===============
-CG_Player
-
-  FIXME: Extend this to be a render func for all multiobject entities in the game such that:
-
-	You can have and stack multiple animated pieces (not just legs and torso)
-	You can attach "bolt-ons" that either animate or don't (weapons, heads, borg pieces)
-	You can attach any object to any tag on any object (weapon on the head, etc.)
-
-	Basically, keep a list of objects:
-		Root object (in this case, the legs) with this info:
-			model
-			skin
-			effects
-			scale
-			if animated, frame or anim number
-			drawn at origin and angle of master entity
-		Animated objects, with this info:
-			model
-			skin
-			effects
-			scale
-			frame or anim number
-			object it's attached to
-			tag to attach it's tag_parent to
-			angle offset to attach it with
-		Non-animated objects, with this info:
-			model
-			skin
-			effects
-			scale
-			object it's attached to
-			tag to attach it's tag_parent to
-			angle offset to attach it with
-
-  ALSO:
-	Move the auto angle setting back up to the game
-	Implement 3-axis scaling
-	Implement alpha
-	Implement tint
-	Implement other effects (generic call effect at org and dir (or tag), with parms?)
-
-===============
-*/
+// CG_Player
 extern qboolean G_GetRootSurfNameWithVariant( gentity_t *ent, const char *rootSurfName, char *returnSurfName, int returnSize );
 extern qboolean G_ControlledByPlayer( gentity_t *self );
 extern qboolean G_RagDoll(gentity_t *ent, vec3_t forcedAngles);

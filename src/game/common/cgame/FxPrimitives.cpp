@@ -255,17 +255,6 @@ bool CParticle::Update()
 		vec3_t ang, ax[3];
 
 		// THE BOLT, IF THERE IS ONE, IS RE-READ EVERY FRAME.
-		//
-		// mClientID alone means "follow that entity", and the entity's origin
-		// is the middle of it. A bolt is a place on its ghoul2 model - a hand,
-		// a muzzle, a wing - and it moves as the model animates. The scheduler
-		// reads the bolt matrix when it decides where to spawn the effect;
-		// asking again here is what makes the effect FOLLOW the bolt instead
-		// of being left where the bolt was at spawn.
-		//
-		// A bolt that cannot be read kills the primitive rather than dropping
-		// it at the entity's middle: the model has changed under it, and an
-		// effect drawn in the wrong place is worse than one that ended.
 		if ( mModelNum >= 0 && mBoltNum >= 0 )
 		{
 			const centity_t &cent = cg_entities[mClientID];
@@ -756,29 +745,8 @@ bool CLine::Update()
 			return false;
 		}
 
-		// THE WHOLE AXIS, NOT JUST THE FORWARD, and mOrgOffset as a point
-		// rather than a length. What stood here read the line's length out of
-		// mOrgOffset[0] - that is, out of origin's x - and never looked at
-		// origin2 at all.
-		//
-		// Measured against Outcast's OWN shipped effects, in its own pk3, and
-		// attributed to the BLOCK rather than the file: of the 17 Line blocks
-		// in its 23 muzzle effects, origin2 is named by all seventeen and
-		// origin by none. So the length was read from a field nobody wrote,
-		// which is zero, and every muzzle line in the game was drawn from a
-		// point to that same point. effects/blaster/muzzle_flash.efx says
-		// "origin2 24 0 0  30 0 0" and nothing else about where it goes.
-		//
-		// The key is spelled "origin", not "origin1" - FxTemplate.cpp's table
-		// has no such name, in either game. This comment used to say origin1
-		// was absent, which was true of every tree ever written and therefore
-		// said nothing; and "absent from the FILE" was the wrong unit anyway,
-		// since most muzzle files DO name origin, in their Particle and Tail
-		// blocks. Right answer, ruler that measures nothing.
-		//
-		// Academy reads the same files correctly: the offset is added to the
-		// bolt point and origin2 is a vector in the bolt's own frame, so a
-		// muzzle flash can point anywhere and not only straight ahead.
+		// THE WHOLE AXIS, NOT JUST THE FORWARD, and mOrgOffset as a point rather
+		// than a length.
 		vec3_t	ax[3] = {}, end;
 		trace_t	trace;
 
@@ -1032,17 +1000,6 @@ bool CTail::Update()
 		vec3_t ang, ax[3];
 
 		// THE BOLT, IF THERE IS ONE, IS RE-READ EVERY FRAME.
-		//
-		// mClientID alone means "follow that entity", and the entity's origin
-		// is the middle of it. A bolt is a place on its ghoul2 model - a hand,
-		// a muzzle, a wing - and it moves as the model animates. The scheduler
-		// reads the bolt matrix when it decides where to spawn the effect;
-		// asking again here is what makes the effect FOLLOW the bolt instead
-		// of being left where the bolt was at spawn.
-		//
-		// A bolt that cannot be read kills the primitive rather than dropping
-		// it at the entity's middle: the model has changed under it, and an
-		// effect drawn in the wrong place is worse than one that ended.
 		if ( mModelNum >= 0 && mBoltNum >= 0 )
 		{
 			const centity_t &cent = cg_entities[mClientID];
@@ -1397,14 +1354,7 @@ void CEmitter::UpdateAngles()
 }
 
 
-//--------------------------
-//
 // Derived Light Class
-//
-//--------------------------
-//----------------------------
-// Update
-//----------------------------
 bool CLight::Update()
 {
 	// Game pausing can cause dumb time things to happen, so kill the effect in this instance

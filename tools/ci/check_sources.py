@@ -1,43 +1,5 @@
 #!/usr/bin/env python3
-"""Keep the CMake source lists honest about what is on disk.
-
-An unbuilt source file is worse than a deleted one. It reads as live code, it
-turns up in searches, it gets edited - and none of that reaches a binary, so
-nothing ever says so. This check exists because the renderer's list had drifted
-that way: five sources on disk it never mentioned, including three added by this
-project, and nineteen vendored Vulkan headers deleted when the renderer moved to
-volk.
-
-The renderer was checked from the start. The gamecode was not, and it had
-drifted the same way: code/game/g_vehicleLoad.cpp - a 435-line predecessor of
-the 1715-line bg_vehicleLoad.cpp that is actually built - plus three files in
-src/game/jo/icarus, all four in no source list and included by nothing. Deleting a
-file that nothing compiles cannot change a binary, which is exactly why nobody
-noticed them for years.
-
-src/core was added last and found the third instance immediately:
-hstring.cpp and hstring.h, 14 KB of a string-interning class that nothing
-compiles and nothing includes. The one every caller actually uses is
-src/core/rufl/hstring.h, which is what all four source lists name.
-
-A fourth instance had a different shape and this gate said "OK" straight past
-it: a whole top-level directory, ui/, holding one 397-line menudef.h that was
-the multiplayer menu definitions from Jedi Academy. No CMakeLists mentioned the
-directory at all, so there was no list for it to be missing from. The two
-#include "menudef.h" in the old code/ui both resolved beside their own source.
-The
-per-directory check above cannot see this, because it only looks where it is
-told to look - so there is now a second check that asks the opposite question:
-is there a directory holding sources that no CMakeLists names anywhere.
-
-It also refuses project files for any build system that is not CMake, which is
-a different question asked for the same reason - see the note beside the list.
-
-The rule is one-directional where it has to be: every .cpp and .c under a
-watched directory must be listed, and every path listed must exist. Headers are
-not required to be listed - the lists carry them for IDE grouping, not for
-correctness - but a listed header that no longer exists is still an error.
-"""
+"""Keep the CMake source lists honest about what is on disk."""
 
 import re
 import sys
@@ -89,17 +51,6 @@ class Watched:
 SOURCE_SUFFIXES = {".cpp", ".c"}
 
 # Project files for a build system this tree does not use.
-#
-# One of these was found by reading, not by any check: src/game/ja/game/game.vcproj,
-# 3906 lines of a Visual Studio 2008 project, referenced by nothing, still naming
-# an output called jagamex86.dll. It survived every rename in this project
-# because a rename sweeps sources and it is not one, and it survived the source
-# list gate above because that gate only looks at .cpp and .c.
-#
-# The failure mode is the same as an unbuilt source and worse: someone opens it,
-# it looks like how this is built, and it has not been since CMake arrived. This
-# tree builds with CMake and only CMake, so anything on this list is either a
-# second answer to that question or a leftover, and both are worth failing over.
 FOREIGN_BUILD_FILES = {".vcproj", ".vcxproj", ".sln", ".dsp", ".dsw", ".pro"}
 FOREIGN_BUILD_NAMES = {"Makefile.am", "configure.ac", "SConstruct", "meson.build"}
 SKIP_DIRS = {"third_party", ".git"}
@@ -204,18 +155,6 @@ def foreign_build_files(root: Path) -> list[Path]:
 
 
 # Characters Windows cannot put in a file name, and the reason this list exists.
-#
-# A stray file called "\\" was committed here on 25 August - a shell line
-# continuation that ended up as the output path of a generator - and nothing
-# noticed. It builds, it tests, it packages: every one of those happens on
-# Linux, where a backslash is an ordinary character in a name. What it does NOT
-# do is arrive: "git reset --hard" on Windows stops at "invalid path", so the
-# whole delivery was unusable and the failure looked like the person doing it
-# wrong.
-#
-# The colon is here for the same reason and the rest with it, since a name that
-# cannot be checked out is a name that cannot be checked out whichever character
-# did it.
 WINDOWS_FORBIDDEN = '\\:*?"<>|'
 
 # And the names Windows reserves outright, whatever extension follows.
@@ -281,16 +220,6 @@ def unportable_names(root: Path) -> list:
 
             # AND A NAME THAT STARTS WITH A DASH, which is legal everywhere and
             # is never what anybody meant.
-            #
-            # Two of these have been committed here. One was called "\\" and
-            # made the tree refuse to check out on Windows; the other is called
-            # "--help" and is a generated map - a tool given its arguments in
-            # the wrong order wrote its output to the flag. Both are invisible
-            # to a build, both survive every test, and both are what a
-            # mis-parsed command line looks like on disk.
-            #
-            # It is also a real hazard on its own: every shell command that
-            # takes a file list will read such a name as an option.
             if part.startswith("-"):
                 bad.append(path)
                 break

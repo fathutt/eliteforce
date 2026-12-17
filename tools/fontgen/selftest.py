@@ -1,28 +1,5 @@
 #!/usr/bin/env python3
-"""Self-test for the font atlas generator.
-
-The generator's output is a picture, and a picture is exactly the kind of
-artifact that is wrong in ways a build log never mentions. Three things get
-checked here, and each of them has already been wrong once:
-
-  1. The atlas is a distance field. The first version had the two euclidean
-     transforms the wrong way round, which produced a uniformly grey atlas
-     that saved, packed and reported success.
-
-  2. The metrics survive. Line breaking in the game sums horizAdvance and
-     nothing else - CG_ScrollText walks the string adding advances until it
-     passes the width, and that is how the opening crawl decides where each
-     line ends. If a single advance moves, the crawl breaks in different
-     places. So every advance is compared against the .fontdat it came from.
-
-  3. The field draws the glyph that went in. At one to one, the shader's
-     output is compared against the source bitmap's own coverage; they should
-     agree on nearly every pixel. This is the check that would catch a sign
-     error, an off-by-one in the padding, or a rectangle read from the wrong
-     corner of the atlas - none of which the first two notice.
-
-    python3 tools/fontgen/selftest.py
-"""
+"""Self-test for the font atlas generator."""
 
 from __future__ import annotations
 

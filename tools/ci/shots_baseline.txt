@@ -19,6 +19,7 @@ df3_ao_map_term_left the occlusion term photographed after a quarter turn, and t
 df3_ao_map_term_right the other quarter turn; see df3_ao_map_term_left.
 df3_ao_map_tiny r_aoRadius 1 against the shipped 8, taken for the same diagnosis. The claim the lane makes about the radius is made on the scene pair, which is the one that says how much of the picture the default is responsible for.
 df3_char_c the character screen after four rows have been clicked. The claim is in the cvars the rows write - one row writing two settings is the whole of that merge - and those are asserted by name. The frame is what a person opens when a costume comes out wrong.
+df3_char_back rear view of the character inspection lane; kept for manual inspection (idle animation varies across runs).
 df3_ingame_menu the in-game screen reached by escape. The claim is the inspector_rect line beside it, which says the load row is there and where; the picture is for the day the row is there and invisible.
 df3_load_list the list of saved games, same shape: two inspector_rect lines carry the claim, and the frame is for looking at.
 df3_vidrestart_device the frame after the device itself has been taken apart and rebuilt. The claim is the eight DF3MARK lines around it, which say how many frames it took to come back; the picture is the evidence that something was drawn at the end of it.

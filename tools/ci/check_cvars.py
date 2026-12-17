@@ -59,24 +59,8 @@ REGISTER = re.compile(
 )
 
 # And the other shape, which is the one that mattered.
-#
-# The cgame does not call Cvar_Get per setting; it fills a table of
-# { &variable, "name", "default", flags } and registers the lot in a loop. Every
-# cg_ cvar in both games is declared that way - including cg_fovAspectAdjust,
-# the one whose per-game default cost an evening - so a checker that only reads
-# call sites is a checker that cannot see the half of the tree the defect was
-# in. Written down because the first version of this file had exactly that hole
-# and passed.
-#
-# The renderer now writes its two hundred and twenty-five settings the same way,
-# so this pattern has to tolerate two things the cgame's tables never had: a row
-# with no destination variable (a name registered only so that an old spelling
-# keeps resolving) and a default that is not a string literal but a macro, as
-# r_maxpolys' XSTRING( DEFAULT_MAX_POLYS ) is. Both were silently unmatched at
-# first, which is the failure mode this whole file exists to avoid: a checker
-# that passes because it did not look.
 REGISTER_TABLE = re.compile(
-    r'\{\s*(?:&\s*([A-Za-z_][A-Za-z0-9_]*)|NULL)\s*,\s*"([^"]+)"\s*,\s*'
+    r'\{\s*(?:&\s*([A-Za-z_][A-Za-z0-9_]*)|NULL|nullptr)\s*,\s*"([^"]+)"\s*,\s*'
     r'(?:"([^"]*)"|[A-Za-z_][A-Za-z0-9_]*\s*\([^()]*\))\s*,'
 )
 

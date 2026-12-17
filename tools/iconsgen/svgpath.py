@@ -1,28 +1,5 @@
 #!/usr/bin/env python3
-"""SVG path data, flattened into polygons.
-
-WHY THERE IS A PARSER HERE AT ALL, rather than a library.
-
-Icons in this project are authored in SVG and never shipped in it: they are
-baked into an atlas when the assets are built, the way glyphs are. That means
-the only SVG this engine's toolchain ever reads is SVG WE WROTE, so the question
-is not "can it read any SVG" - it is "can it read ours, and does it say so
-loudly when it cannot".
-
-A general renderer answers the first question and fails the second: handed a
-gradient, a filter or a <text> element it draws something reasonable, and the
-icon that reaches the atlas is quietly not the icon that was drawn. This reads
-paths and refuses everything else by name, which is the same bargain
-tools/ui/menu2rml.py makes with .menu files and for the same reason.
-
-WHAT IS SUPPORTED: the path commands, absolute and relative -
-M L H V C S Q T A Z - and that is the whole of it. Everything an icon needs and
-nothing that needs a rendering model.
-
-Arcs are converted to cubics rather than approximated by the flattener, because
-an arc is exact and a flattened arc is not: doing it here means one place knows
-the endpoint parameterisation and everything downstream sees curves.
-"""
+"""SVG path data, flattened into polygons."""
 
 import math
 import re

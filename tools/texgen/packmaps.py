@@ -1,43 +1,5 @@
 #!/usr/bin/env python3
-"""A downloaded PBR texture set, packed into the two files the engine looks for.
-
-WHY THIS EXISTS. The renderer finds a material's normal and physical maps by
-looking beside its albedo: textures/x/y_n.png next to textures/x/y.png, and
-textures/x/y_orm.png beside both. That is the only way to put detail on a RETAIL
-surface without owning its material, and it needs no override table, no new
-search path and no edit to anybody's .shader.
-
-What it does need is the files in the engine's shape, and a downloaded set is
-never in it. Sites hand out one greyscale image per channel - roughness here,
-metallic there, ambient occlusion in a third - because that is what an authoring
-tool wants. A sampler wants one texture, so three greyscales become one RGB.
-
-    R = ambient occlusion
-    G = roughness
-    B = metallic
-
-which is the order the "_orm" suffix names and the order glTF settled on, so a
-set exported for anything modern is already in it channel by channel.
-
-The normal map goes across untouched. The engine reads it as plain RGB = XYZ -
-the swizzle in vk_local.h and the .agb in pbr.glsl cancel each other out, and
-they exist so that a two-channel compressed normal also works. What it does NOT
-do is convert between conventions: a DirectX-convention map has its green channel
-inverted and will light from the wrong side, quietly. --flip-green is here for
-that, and the preview a set ships with is usually enough to tell.
-
-    tools/texgen/packmaps.py <set-directory> \\
-        --out base/textures/yavin/yavin_rock1
-
-writes yavin_rock1_n.png and yavin_rock1_orm.png. The albedo is copied to
-yavin_rock1.png only when --albedo is given, because replacing a retail image is
-a separate decision from adding detail to it - and because a loose file in base/
-beats the one in the pk3, so that copy takes effect the moment it lands.
-
-WHICH NAME. imagelist in the console prints every image the map loaded, and the
-albedo's own name is what the two files have to be called. shaderlist prints the
-materials. Neither needs the game restarted.
-"""
+"""A downloaded PBR texture set, packed into the two files the engine looks for."""
 
 import argparse
 import os

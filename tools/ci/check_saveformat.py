@@ -1,129 +1,5 @@
 #!/usr/bin/env python3
-"""The saved-game format changed and the version number did not.
-
-d90718ef put a magic and a version at the front of every save so that a file
-this build cannot read is refused by name instead of being misread in silence.
-Its own commit message said what it was missing:
-
-    What this does NOT have is anything that makes the version get bumped.
-    That is written in the source rather than implied: it is the one part of
-    this that still depends on a person remembering.
-
-This is that thing. A version nobody bumps is worse than no version at all,
-because it is a promise the file makes and the code does not keep.
-
-WHY IT MATTERS TODAY. The layout changed twice on 7 September alone - the
-animation table stopped writing its unused tail, and level.clients stopped
-writing a heap address - and neither left a mark in the file. A save from the
-morning build would have been read by the afternoon one wrongly and quietly.
-
-HOW IT WORKS. It hashes the two things that decide what a save file contains:
-
-  - every sg_export and sg_import body in the tree, which is where the fields
-    and their widths live;
-  - every read_chunk and write_chunk CALL, whole, in every file that has one,
-    which is where the ORDER and the chunk names live. A format can change
-    without a single sg_export moving - swap two chunks and every reader after
-    them is reading the wrong thing - so hashing only the bodies would be a
-    check with a hole in the middle of it;
-  - the DECLARATION of every field those archivers name, which is where the
-    WIDTH and the ARITY live. "saved_game.write<int32_t>(weaponModel)" is the
-    same line whether weaponModel is one int or two, and the save is not the
-    same file. Added 15 September; see archived_fields_in().
-
-WHAT WAS WRONG WITH THAT UNTIL 14 SEPTEMBER, in three places at once, and the
-sentence above described what this file INTENDED rather than what it did. All
-three were found together when the timer chunks changed shape (ARC-50) and this
-check said the format had not moved. CI-25.
-
-  - THE DRIVERS WERE A LIST OF THREE FILES, by hand. G_Timer.cpp writes a chunk
-    for every timer and names those chunks itself, and it was not on the list,
-    so its whole format was outside the check. The drivers are now DISCOVERED:
-    any watched file containing a chunk call is one. A list is a thing somebody
-    has to remember; a property is not. The three known names are kept only as
-    a tripwire - if one of them stops having chunk calls, this check says so
-    and fails, because that means it has lost its grip on the tree.
-
-  - IT TOOK THE LINE, NOT THE CALL. Every chunk call in this tree is written
-    across several lines, with the chunk's name on the line AFTER the one that
-    says write_chunk. So "the chunk names live here" was never true: renaming
-    TSNM to TMID moved nothing. Calls are now taken whole, by balancing
-    parentheses, the same way the sg_export bodies are taken by braces.
-
-  - strip_comments ERASED CHARACTER LITERALS along with the strings. Even with
-    the whole call in hand, INT_ID('T','M','I','D') and INT_ID('T','S','N','M')
-    normalised to the same text. String literals still go, because their
-    contents are wording - an error message, a cvar name. Character literals
-    are never wording; in this tree they are how every chunk is named.
-
-Each of the three was proved by a mutation that had to fail and did: a chunk
-renamed in G_Timer.cpp, a chunk renamed in a driver, and a driver with its
-chunk calls removed. A fourth, reordering, confirmed the arm that already
-worked still does.
-
-Comments and whitespace are stripped, so rewording a comment is free and moving
-a field is not.
-
-WHAT IT REFUSES. The digest differing from the baseline, full stop. Then:
-
-  - if DF3_SAVE_FORMAT_VERSION has ALSO changed, it says so and asks for
-    --update, which records the new pair;
-  - if it has not, it says the format moved under a version that did not, and
-    names the files that differ.
-
-And --update refuses to record a changed digest under an UNCHANGED version.
-That is the whole of the teeth: without it this file would be a place to store
-whatever the tree happens to say today.
-
-ALGORITHM: WHY THE DIGEST IS OVER A SET AND NOT OVER PATHS. Until 14 September
-the digest was a hash of "path hash" lines, one per file. That made a file that
-MOVED look exactly like a file whose format had changed, and ARC-03 moves files
-for a living: src/game/common exists so that two byte-identical copies become one.
-The first move of a file this check watches - games/{ja,jo}/game/ai.h into
-src/game/common/game - demanded a bump of DF3_SAVE_FORMAT_VERSION for a rename,
-which would have told every player their saves were stale over nothing.
-
-So the digest is now over the sorted UNIQUE SET of the per-file hashes. What a
-save contains is decided by bytes, not by which directory they sit in:
-
-  - a file moving from src/game/ja to src/game/common: the same hash, a set of the
-    same size. The digest does not move, and it should not.
-  - two byte-identical copies merged into one: both were the same hash, and a
-    set already held it once. The digest does not move, and it should not.
-  - any sg_export, sg_import or chunk line changing anywhere: a hash that was
-    in the set is not in it any more. The digest moves. That is the whole job.
-  - one of two DIFFERENT copies being brought into line with the other: the set
-    loses an entry. The digest moves - correctly, because that game's format
-    really did change.
-
-The per-file lines stay as they were, so a failure can still name what moved.
-They are diagnostics; the digest is the judgement.
-
-AND WHY THAT SET IS NOW PER GAME - "per-game-v3", 15 September. A set over the
-WHOLE tree has a hole, and ARC-60 walked into it: Outcast's effect scheduler
-gained Academy's looped effects, so src/game/jo/cgame/FxScheduler.h and .cpp now
-carry sg_export, sg_import and chunk lines that are IDENTICAL, character for
-character, to Academy's - which is the point of merging them. Outcast's save
-format really did change: it writes two chunk kinds it never wrote before. But
-the set already held those hashes, put there by Academy, so the set did not
-move and the check reported that nothing about the format had changed.
-
-The blind spot is exactly the property the set was chosen for. A duplicate
-across PATHS is nothing - that is src/game/common doing its job. A duplicate
-across GAMES is not nothing, because the two games write two different files.
-
-So the digest is over a set per game: each game's effective file list is its
-own directory plus src/game/common plus the engine, hashed as a sorted unique set
-the way the whole tree used to be, and the digest is over those per-game
-digests. Every case the whole-tree set got right, this gets right for the same
-reason - a file moving from src/game/ja to src/game/common is in Academy's effective
-list either way - and the case it got wrong now moves the digest.
-
-WHAT IT DOES NOT COVER, said here rather than assumed: the CONTENT of a chunk
-written by hand outside an sg_export (the cvar and configstring writers) and the RLE coding itself. Those change the file too. If
-one of them moves, this check will not notice, and the version still has to be
-bumped by hand.
-"""
+"""The saved-game format changed and the version number did not."""
 
 import hashlib
 import os
@@ -151,49 +27,14 @@ ARCHIVED_MACRO_RE = re.compile(
     re.MULTILINE,
 )
 
-# AN ENUM WHOSE VALUE IS WRITTEN BY AN sg_export. Renumbering one of these
-# changes what every existing save MEANS without touching a single archiver -
-# the line "saved_game.write<int32_t>(e_ThinkFunc)" is identical before and
-# after - so hashing the archivers cannot see it. That hole was found on
-# 15 September, when unioning g_functions.h moved 66 of Academy's enumerators
-# and this check printed "the format has not moved".
-#
-# It is the same shape as CI-25 and CI-32: the check measured the thing it
-# named rather than the thing it promised. Here the promise is "what a save
-# file means", and a number's meaning lives in the enum, not in the write.
-#
-# animNumber_t is on this list because ps.torsoAnim and ps.legsAnim are
-# archived as int32, which is what makes the coming anims.h union a format
-# change and not just a rename.
-#
-# entityType_t joined on 15 September, found the same way the others were - by
-# walking into it. entityState_t::eType is written as int32, and ET_EVENTS is
-# not a value but a BASE: every free-standing event goes to disk as
-# ET_EVENTS + eventNum. So inserting an enumerator anywhere before it renumbers
-# every event in every existing save at once, and the archiver line does not
-# move by a character. ARC-90 did exactly that insertion.
+# AN ENUM WHOSE VALUE IS WRITTEN BY AN sg_export.
 ARCHIVED_ENUMS = (
     "thinkFunc_t", "clThinkFunc_t", "reachedFunc_t", "blockedFunc_t",
     "touchFunc_t", "useFunc_t", "painFunc_t", "dieFunc_t",
     "animNumber_t", "entityType_t", "entity_event_t",
 )
 
-# THIS LIST IS A LIST, AND THAT IS THE DEFECT. Three names were added to it in
-# two days - animNumber_t, then entityType_t, then entity_event_t - each after a
-# change had already been made and each because somebody noticed, which is the
-# exact failure mode this file names about DRIVERS_EXPECTED: "a list is a thing
-# somebody has to remember; a property is not."
-#
-# THE PROPERTY IS NOT AVAILABLE, and it is worth writing down why rather than
-# leaving the next reader to look for it. The property would be "an enum whose
-# values reach the disk", and it cannot be computed because the fields that carry
-# them are declared int. entityState_t says "int eType;" with the word
-# entityType_t in a COMMENT beside it; the event number is an int too. The link
-# between the field and the enum exists only in English.
-#
-# So the fix is not in this file. It is to give those fields their real types -
-# which is ARC-19, the C++20 pass - and on the day that lands, this list can be
-# computed from archived_fields_in() instead of remembered.
+# THIS LIST IS A LIST, AND THAT IS THE DEFECT.
 
 VERSION_FILE = os.path.join("src", "server", "sv_savegame.cpp")
 VERSION_RE = re.compile(

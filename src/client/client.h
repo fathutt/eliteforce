@@ -201,14 +201,6 @@ typedef struct {
 	int			consoleFont;
 
 	// Cursor
-	//
-	// Whether anything on screen expects a POINTER rather than a view that
-	// turns. Written once a frame by CL_UpdateMouseOwner and read by IN_Frame,
-	// which uses it to decide whether to let the device go while a map loads in
-	// a window.
-	//
-	// It was read there and written nowhere at all - zero-initialised, so that
-	// test always said no, whatever was on screen.
 	qboolean	cursorActive;
 	qhandle_t	cursorShader;
 	int			cursorX;
@@ -251,13 +243,6 @@ typedef struct {
 
 	// The console is set in a proportional font, so a column is not a unit of
 	// anything: where a line wraps is decided by adding up advances, not by
-	// counting characters. charWidth survives as the indent and the cursor
-	// block, which are the two places a fixed step is still wanted.
-	//
-	// The buffer stays a grid. It is what the scrollback, the resize reflow
-	// and condump all walk, and a rope of variable length lines would buy
-	// nothing visible; rowwidth is now the point at which a line is physically
-	// out of cells rather than the point at which it looks too wide.
 	float	fontScale;		// what the font system is asked to draw at
 	float	lineHeight;		// virtual pixels between rows
 	float	textWidth;		// virtual pixels a line of text may occupy

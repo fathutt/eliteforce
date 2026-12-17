@@ -60,144 +60,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include <windows.h>
 #endif
 
-/*
-=============================================================================
-
-QUAKE3 FILESYSTEM
-
-All of Quake's data access is through a hierarchical file system, but the contents of
-the file system can be transparently merged from several sources.
-
-A "qpath" is a reference to game file data.  MAX_ZPATH is 256 characters, which must include
-a terminating zero. "..", "\\", and ":" are explicitly illegal in qpaths to prevent any
-references outside the quake directory system.
-
-The "base path" is the path to the directory holding all the game directories and usually
-the executable.  It defaults to ".", but can be overridden with a "+set fs_basepath c:\quake3"
-command line to allow code debugging in a different directory.  Basepath cannot
-be modified at all after startup.  Any files that are created (demos, screenshots,
-etc) will be created relative to the base path, so base path should usually be writable.
-
-The "home path" is the path used for all write access. On win32 systems we have "base path"
-== "home path", but on *nix systems the base installation is usually readonly, and
-"home path" points to ~/.q3a or similar
-
-The user can also install custom mods and content in "home path", so it should be searched
-along with "home path" and "cd path" for game content.
-
-
-The "base game" is the directory under the paths where data comes from by default, and
-can be either "baseq3" or "demoq3".
-
-The "current game" may be the same as the base game, or it may be the name of another
-directory under the paths that should be searched for files before looking in the base game.
-This is the basis for addons.
-
-Clients automatically set the game directory after receiving a gamestate from a server,
-so only servers need to worry about +set fs_game.
-
-No other directories outside of the base game and current game will ever be referenced by
-filesystem functions.
-
-To save disk space and speed loading, directory trees can be collapsed into zip files.
-The files use a ".pk3" extension to prevent users from unzipping them accidentally, but
-otherwise the are simply normal uncompressed zip files.  A game directory can have multiple
-zip files of the form "pak0.pk3", "pak1.pk3", etc.  Zip files are searched in decending order
-from the highest number to the lowest, and will always take precedence over the filesystem.
-This allows a pk3 distributed as a patch to override all existing data.
-
-Because we will have updated executables freely available online, there is no point to
-trying to restrict demo / oem versions of the game with code changes.  Demo / oem versions
-should be exactly the same executables as release versions, but with different data that
-automatically restricts where game media can come from to prevent add-ons from working.
-
-File search order: when FS_FOpenFileRead gets called it will go through the fs_searchpaths
-structure and stop on the first successful hit. fs_searchpaths is built with successive
-calls to FS_AddGameDirectory
-
-Additionaly, we search in several subdirectories:
-current game is the current mode
-base game is a variable to allow mods based on other mods
-(such as baseq3 + missionpack content combination in a mod for instance)
-BASEGAME is the hardcoded base game ("baseq3")
-
-e.g. the qpath "sound/newstuff/test.wav" would be searched for in the following places:
-
-home path + current game's zip files
-home path + current game's directory
-base path + current game's zip files
-base path + current game's directory
-cd path + current game's zip files
-cd path + current game's directory
-
-home path + base game's zip file
-home path + base game's directory
-base path + base game's zip file
-base path + base game's directory
-cd path + base game's zip file
-cd path + base game's directory
-
-home path + BASEGAME's zip file
-home path + BASEGAME's directory
-base path + BASEGAME's zip file
-base path + BASEGAME's directory
-cd path + BASEGAME's zip file
-cd path + BASEGAME's directory
-
-server download, to be written to home path + current game's directory
-
-
-The filesystem can be safely shutdown and reinitialized with different
-basedir / cddir / game combinations, but all other subsystems that rely on it
-(sound, video) must also be forced to restart.
-
-Because the same files are loaded by both the clip model (CM_) and renderer (TR_)
-subsystems, a simple single-file caching scheme is used.  The CM_ subsystems will
-load the file with a request to cache.  Only one file will be kept cached at a time,
-so any models that are going to be referenced by both subsystems should alternate
-between the CM_ load function and the ref load function.
-
-TODO: A qpath that starts with a leading slash will always refer to the base game, even if another
-game is currently active.  This allows character models, skins, and sounds to be downloaded
-to a common directory no matter which game is active.
-
-How to prevent downloading zip files?
-Pass pk3 file names in systeminfo, and download before FS_Restart()?
-
-Aborting a download disconnects the client from the server.
-
-How to mark files as downloadable?  Commercial add-ons won't be downloadable.
-
-Non-commercial downloads will want to download the entire zip file.
-the game would have to be reset to actually read the zip in
-
-Auto-update information
-
-Path separators
-
-Casing
-
-  separate server gamedir and client gamedir, so if the user starts
-  a local game after having connected to a network game, it won't stick
-  with the network game.
-
-  allow menu options for game selection?
-
-Read / write config to floppy option.
-
-Different version coexistance?
-
-When building a pak file, make sure a q3config.cfg isn't present in it,
-or configs will never get loaded from disk!
-
-  todo:
-
-  downloading (outside fs?)
-  game directory passing and restarting
-
-=============================================================================
-
-*/
+// QUAKE3 FILESYSTEM
 
 /*static const uint32_t pak_checksums[] = {
 	0u,
@@ -233,32 +96,7 @@ typedef struct pack_s {
 	fileInPack_t*	buildBuffer;				// buffer with the filenames etc.
 } pack_t;
 
-/*
-WHAT IS ACTUALLY ON DISK UNDER A DIRECTORY SEARCH PATH - LOAD-06.
-
-A pack search path answers a name from a hash table. A directory search path had
-nothing at all: FS_FOpenLoose built an OS path and called fopen, and if the file
-was not there the operating system said so - eventually.
-
-Measured on a 3070 against a real packed installation, one retail map:
-
-    paths      4 pack(s), 3 directory(ies)
-    loose      41922 open(s) that reached the disk, 720 ms
-    in packs   42664 chain(s), 177783 name compare(s)
-    not found  665 ms
-    load total 3648 ms
-
-Forty-one thousand failing opens at seventeen microseconds each, for a load that
-is three and a half seconds. The pack side of the same misses - a hash and four
-name compares each - is inside the 91 ms of "search" and is not the problem.
-
-THE CONTRACT, and it is what makes this safe: the index is a SUPERSET of what is
-on disk. A name in it that is not there costs one fopen, which is exactly the
-old behaviour. A name on disk that is NOT in it is a file the engine cannot see,
-which is the bug this must never have. So entries are added and never removed -
-FS_Remove needs no hook - and anything that could not be walked marks the index
-incomplete, which turns it off for that directory rather than making it lie.
-*/
+// WHAT IS ACTUALLY ON DISK UNDER A DIRECTORY SEARCH PATH - LOAD-06.
 #define	FS_LOOSE_HASH_SIZE	4096		// power of two
 #define	FS_LOOSE_MAX		262144		// past this the walk gave up
 
@@ -554,20 +392,7 @@ static qboolean FS_LowerQPath( const char *qpath, char *out, int outSize )
 	return changed;
 }
 
-/*
-================
-THE LOOSE-FILE INDEX - LOAD-06
-
-See the note above directory_t for the numbers and for the contract. What is
-here is the three operations that contract needs.
-
-The key is the relative path, LOWER CASE, with '/' separators - the same shape a
-pk3 holds, and the same shape FS_FOpenLoose falls back to when an install has
-been extracted rather than packed. Lowering on both sides means the index also
-answers the case-fallback lookup, which used to be a SECOND fopen on every
-mixed-case miss.
-================
-*/
+// THE LOOSE-FILE INDEX - LOAD-06
 static cvar_t	*fs_looseIndex;
 static int64_t	fs_looseBuildNs;
 static int		fs_looseIndexed;
@@ -965,33 +790,7 @@ void FS_NotifyExternalFile( const char *ospath, const char *qpath )
 	}
 }
 
-/*
-================
-FS_FOpenLoose
-
-Opens a loose file for reading, and if the name misses, tries it again in
-lower case.
-
-Inside a pk3 a lookup is case-insensitive: the hash is built from a lowercased
-name, and everything a pk3 holds is lower case to begin with. A loose file is
-opened with fopen, which on a case-sensitive filesystem is not. So an install
-that has been extracted rather than packed answers a pk3 lookup for
-"scripts/t1_rail/invisiblenonsolid.ibi" and answers nothing at all to the name
-the map actually carries, "t1_rail/invisibleNonSolid".
-
-Measured on the extracted retail Academy data, counting only ICARUS scripts
-named by map entities: t1_rail 1 name, t3_bounty 1, kor1 4, t2_trip 4,
-t1_sour 8, hoth2 25. Six of eight maps probed would not start, and hoth2 is
-one of the two that DID start - so twenty-five scripted moments were simply
-not happening, without a single line of complaint. Nothing about this is
-script-specific; a script is only where it was loud enough to notice.
-
-Lower case is the right guess and not a general case-insensitive walk, because
-what is on disk came out of a pk3, and a pk3 holds lower case. It is tried
-only after an exact miss, and only when the name had an upper-case letter in
-it, so the ordinary lookup - already lower case - pays nothing at all.
-================
-*/
+// FS_FOpenLoose
 static FILE *FS_FOpenLoose( const char *base, const char *game, const char *qpath, char **usedPath )
 {
 	char		*ospath;
@@ -1514,30 +1313,7 @@ void FS_Rename( const char *from, const char *to ) {
 
 	FS_CheckFilenameIsMutable( to_ospath, __func__ );
 
-	/*
-	ON WINDOWS THIS HAS TO BE MoveFileEx, AND UNTIL NOW IT WAS NOT - CFG-01.
-
-	C's rename() refuses to overwrite an existing file on Windows. It has always
-	refused, and the fallback under it - copy, then delete - quietly turned every
-	rename onto an existing name into a copy. That was survivable while the only
-	callers were savegames writing to fresh names.
-
-	It stopped being survivable when the settings file started being written
-	through a temporary and renamed over the real one, because the whole point of
-	that is atomicity: a rename over an existing file cannot be half done, and a
-	COPY over one is exactly the failure the temporary was introduced to prevent -
-	the old settings are destroyed and the new ones are not there yet.
-
-	Seen in a log, on the machine it matters on, twice in one run:
-
-	    copy ...\home\jedi academy\config.cfg.new to ...\config.cfg
-
-	The bench could not have caught it. It runs on Linux, where rename(2)
-	replaces the destination and the fallback is dead code.
-
-	MOVEFILE_REPLACE_EXISTING is the replacement, and it is atomic within a
-	volume. Both paths are under the home directory, so they are always on one.
-	*/
+	// ON WINDOWS THIS HAS TO BE MoveFileEx, AND UNTIL NOW IT WAS NOT - CFG-01.
 	// The destination exists after this whichever branch runs - LOAD-06.
 	FS_LooseRemember( to );
 
@@ -1558,25 +1334,7 @@ void FS_Rename( const char *from, const char *to ) {
 #endif
 }
 
-/*
-===========
-FS_FCloseFile
-
-Close a file.
-
-There are three cases handled:
-
-  * normal file: closed with fclose.
-
-  * file in pak3 archive: subfile is closed with unzCloseCurrentFile, but the
-    minizip handle to the pak3 remains open.
-
-  * file in pak3 archive, opened with "unique" flag: This file did not use
-    the system minizip handle to the pak3 file, but its own dedicated one.
-    The dedicated handle is closed with unzClose.
-
-===========
-*/
+// FS_FCloseFile
 qboolean FS_FCloseFileSync( fileHandle_t f, qboolean sync ) {
 	qboolean ok = qtrue;
 
@@ -1833,29 +1591,7 @@ separate file or a ZIP file.
 */
 extern qboolean		com_fullyInitialized;
 
-/*
-AND WHICH KIND OF SEARCH PATH THE MISSES ARE PAID TO - LOAD-06.
-
-653 ms of a 3445 ms load is looking for files that are not there, and the
-negative cache took what it could: 3870 names remembered and only 536 lookups
-answered from them. That ratio is the answer to its own question. Most missing
-names are asked ONCE, so remembering answers cannot help much more; what is left
-is to make a single miss cheap.
-
-A miss is not one thing. A pack search path answers from a hash table and costs
-a hash and a chain walk - microseconds, and already indexed. A DIRECTORY search
-path has no index at all: it builds an OS path and calls fopen, and on Windows
-an fopen that fails is tens of microseconds of NTFS. With basepath, cdpath and
-homepath each contributing a directory per game directory, one missing name is
-several failing opens.
-
-If that is where the 653 ms is, the fix is an index of the loose files per
-directory search path and a miss becomes a hash like it already is for a pack.
-If it is NOT - if the packs' chains are what costs - then that is a different
-change entirely and the index would buy nothing.
-
-So: count both before writing either. The counters below are what say which.
-*/
+// AND WHICH KIND OF SEARCH PATH THE MISSES ARE PAID TO - LOAD-06.
 int64_t	fs_profLooseNs;
 int		fs_profLooseTries;
 int		fs_profPakWalks;
@@ -1935,24 +1671,8 @@ long FS_FOpenFileRead( const char *filename, fileHandle_t *file, qboolean unique
 					if ( !FS_FilenameCompare( pakFile->name, filename ) ) {
 						// found it!
 
-						// A pack keeps one zip handle open and hands it out to
-						// readers that did not ask for their own. One handle
-						// carries one position: unzSetOffset and
-						// unzOpenCurrentFile below move it to this file and
-						// start a fresh inflate there, so a second file opened
-						// on the same handle takes the place of the first
-						// silently. The first reader is still holding a valid
-						// fileHandle_t and still calling FS_Read on it, and
-						// what comes back is bytes of the other file, or
-						// nothing, depending on where the two sit in the
-						// archive. Nothing anywhere returns an error.
-						//
-						// So the handle goes to one reader at a time and the
-						// next one gets its own. That costs an open and a read
-						// of the archive's central directory, which is why the
-						// shared handle exists at all - and it is paid only
-						// when two files from one pack are genuinely open
-						// together, which is rare and used to be wrong.
+						// A pack keeps one zip handle open and hands it out to readers that did
+						// not ask for their own.
 						const qboolean ownHandle =
 							( uniqueFILE || pak->sharedUser != 0 ) ? qtrue : qfalse;
 
@@ -2341,32 +2061,7 @@ Filename are relative to the quake search path
 a null buffer will just return the file length without loading
 ============
 */
-/*
-WHERE THE TIME IN A FILE READ ACTUALLY GOES - LOAD-01.
-
-Measured 2 September on a retail load: the renderer's picture loading is 3542 ms
-and 2810 of them are in this function. 52.5 megabytes in 2810 ms is nineteen
-megabytes a second, with every one of those files already in the operating
-system's cache - so it is not the disk, and 52 megabytes of inflate is about
-half a second, so it is not mostly the decompression either.
-
-That number was found by accident. The renderer's counter said "the decode costs
-3542 ms" and the decode is a fifth of it; the rest was hidden inside a call that
-looked like a detail. Which is the whole reason this breakdown exists rather
-than another guess: there are four things in the function below and no reason
-to believe any particular one of them.
-
-  the search        FS_FOpenFileRead walks the search paths. It is hashed, but
-                    667 of the renderer's 708 names arrive WITHOUT an extension
-                    - that is how a shader names a texture - and are tried once
-                    per loader, so two of every three searches find nothing.
-  the allocation    Z_Malloc on the tagged heap, once per file, plus Z_Label.
-  the read          unzOpenCurrentFile and the inflate.
-  the close         and whatever unzip does on the way out.
-
-Nanoseconds, because a single read is under a millisecond and this is exactly
-the arithmetic that made the renderer's own number misleading.
-*/
+// WHERE THE TIME IN A FILE READ ACTUALLY GOES - LOAD-01.
 int64_t	fs_profOpenNs;
 int64_t	fs_profMissNs;
 int64_t	fs_profAllocNs;
@@ -2377,22 +2072,8 @@ int		fs_profFiles;
 int		fs_profMisses;
 int		fs_profBytes;
 
-/*
-AND WHAT THE MISSES ARE, because 14394 of them is ten times more than the one
-explanation anybody had.
-
-The story was: 667 of the renderer's 708 picture names arrive without an
-extension, each is tried by three loaders, and two of every three searches
-therefore find nothing. That accounts for about fourteen hundred misses. There
-are fourteen THOUSAND, and 734 ms of a 3759 ms load is in them - so the
-explanation covers a tenth of the number and nine tenths of it belongs to
-something nobody has named.
-
-Which is exactly the state that produced six wrong designs earlier today. So the
-misses are counted by extension before anything is written about them: it is one
-array and a string compare, and it turns "failed lookups are expensive" into a
-list of who is doing them.
-*/
+// AND WHAT THE MISSES ARE, because 14394 of them is ten times more than the one
+// explanation anybody had.
 typedef struct {
 	const char	*ext;
 	int			count;
@@ -2428,20 +2109,7 @@ static void FS_ProfileMiss( const char *qpath, int64_t ns )
 	fs_profMissKind[other].ns += ns;
 }
 
-/*
-IS ANY OF THIS READ TWICE?
-
-Before making inflate faster, the question the project has now been paid for
-twice is whether the work needs doing at all. A load reads 101.8 MB out of the
-packs for one map. If a meaningful part of that is the same file arriving again,
-no decompressor is the answer.
-
-A ring of name hashes, cleared with the rest of the profile at the end of every
-load. It counts repeats and their bytes and nothing else - it is not a cache and
-must not become one by accident, which is why it stores hashes and not contents.
-Collisions overcount repeats, so a small number here means "no repeats" with
-certainty and a large one is worth confirming by name before believing.
-*/
+// IS ANY OF THIS READ TWICE?
 #define FS_SEEN_SIZE	8192
 static uint32_t	fs_profSeen[FS_SEEN_SIZE];
 static int		fs_profRepeats;
@@ -2680,11 +2348,6 @@ A FILE READ SPLIT IN TWO - see the note above FS_LocateFile in qcommon.h.
 // Bumped whenever fs_searchpaths changes. A location from an older set names a
 // pack_t that may no longer exist, and a worker holding a zip handle on a pack
 // that has been freed is the same fault one step further along.
-//
-// fs_locateMutex pairs with the counter (FND-124): workers take a shared lock
-// across generation check + pack read (zero contention between workers), while
-// FS_Shutdown takes an exclusive lock and bumps the counter BEFORE freeing any
-// pack_t so no worker can dereference a freed pack in a TOCTOU window.
 static std::atomic<int>	fs_locateGeneration{ 1 };
 static std::shared_mutex	fs_locateMutex;
 
@@ -2693,14 +2356,8 @@ static void FS_LocateInvalidate( void )
 	fs_locateGeneration.fetch_add( 1, std::memory_order_release );
 }
 
-// Whether locating is on at all, as opposed to whether one particular name was
-// found. A caller that has this answer can treat a failed FS_LocateFile as "not
-// there" and stop, instead of walking every search path a second time through
-// FS_ReadFile to be told the same thing.
-//
-// Only one thing turns it off wholesale. fs_copyfiles decides which copy of a
-// file wins by opening one and then preferring another, from inside the search
-// loop, and that is not a decision anything can make without opening files.
+// Whether locating is on at all, as opposed to whether one particular name
+// was found.
 qboolean FS_LocateSupported( void )
 {
 	if ( !fs_searchpaths ) {
@@ -3276,40 +2933,7 @@ static int FS_AddFileToList( char *name, char *list[MAX_FOUND_FILES], int nfiles
 	return nfiles;
 }
 
-/*
-===============
-FS_SortFileList
-
-Puts list[from..to-1] in case-insensitive name order.
-
-A DIRECTORY IS NOT AN ORDER, and this is where that gets fixed.
-
-Sys_ListFiles hands back whatever the file system felt like: the same install
-gives one order on ext4 and another on NTFS, and writing one more file can put
-it anywhere in the list. Everything that reads a file list as if it were an
-order was therefore reading the disk's mood - the character screen's heads,
-torsos and outfits are numbered by it, the hilt list is, the tier hub's missions
-are, the list of saves is. So the same game on two machines had its rows in
-different places, and installing one skin could renumber rows a person had
-learned. Measured on the same fixture: torso_a1 before torso_b1 in a sandbox and
-after it on hardware, and both runs were right about everything except the
-order.
-
-Case-insensitively, because names in this game's data are written both ways and
-a player does not think of "Blue" and "blue" as being in different halves of a
-list.
-
-ONE SEARCH PATH AT A TIME - see the caller. The order BETWEEN search paths is
-authored (a mod directory, a numbered pk3) and must survive; only the order
-inside one of them was ever an accident.
-
-An insertion sort rather than qsort, and the reason is the comparison: qsort's
-takes two pointers and can only reach a free function, which here would mean a
-file-static or a lambda that cannot capture. The blocks are tens of entries at
-their largest - a full install's maps directory is the biggest and it is
-hundreds - so the difference is not measurable and the code is one loop.
-===============
-*/
+// FS_SortFileList
 static void FS_SortFileList( char **list, int from, int to ) {
 	int		i;
 
@@ -4560,25 +4184,7 @@ void FS_InitFilesystem( void ) {
 	Q_strncpyz(lastValidGame, fs_gamedirvar->string, sizeof(lastValidGame));
 }
 
-/*
-================
-FS_MigrateLegacyConfig
-
-The settings file used to be called df3_jo.cfg or df3_ja.cfg and is called
-config.cfg now - CFG-01. The name became redundant when the two games stopped
-sharing a home directory, but a rename with no migration is a player losing
-every setting and every key binding at once, silently, and finding a file with
-the old name sitting next to a fresh empty one.
-
-So: exactly once, and only when there is nothing to overwrite. If the new name
-already exists this does nothing at all - a config written since the rename is
-newer than anything left over from before it, and a rename that could clobber
-one would be a worse bug than the one it fixes.
-
-It renames rather than copies so that it cannot happen twice, and so that the
-old name does not linger looking like a file that still does something.
-================
-*/
+// FS_MigrateLegacyConfig
 void FS_MigrateLegacyConfig( void )
 {
 	const char	*current = Com_ConfigName();

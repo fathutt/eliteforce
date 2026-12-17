@@ -11,22 +11,6 @@ Foundation.
 */
 
 // The savegame's run-length coding, round-tripped and then attacked.
-//
-// A .sav is a file players send each other, and every chunk of one is stored
-// through this. What the decoder used to do with a malformed chunk is in the
-// comment at the top of rle.h: three overflows and a hang, none of which
-// needed anything cleverer than a wrong byte.
-//
-// Two halves here, and the first is what makes the second safe to believe:
-//
-//   1. Round trip. Encode and decode a few thousand buffers - runs, literals,
-//      alternating pairs, the boundary lengths around a 127-byte run - and
-//      require the bytes back exactly. Without this, every check below could be
-//      satisfied by a decoder that refuses everything.
-//   2. Mutation. Take a valid encoding, break it, and require that the decoder
-//      either reproduces the original or answers false, having touched nothing
-//      outside the output buffer. Under asan, with buffers sized exactly, that
-//      is the whole claim.
 
 #include "../src/core/rle.h"
 

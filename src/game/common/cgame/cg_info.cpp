@@ -188,16 +188,6 @@ const int	LOADSCREEN_FORCE_ROW1 = 394;
 const int	LOADSCREEN_FORCE_ROW2 = 394 + MAXLOAD_FORCEICONSIZE + MAXLOAD_FORCEICONPAD;
 
 // THE ROW IS PLACED HERE INSTEAD OF ASKED FOR.
-//
-// Every one of these rows used to name an item in loadScreen.menu -
-// "weaponicons_row1" and the rest - and take its corner, its width and its
-// colour from whatever that file said. Nothing reads that file any more, and
-// nothing has for some time: the lookup returned false and this function
-// returned zero before drawing a single icon, so the load screen has been
-// showing no weapons and no powers at all.
-//
-// A row is centred across the screen at the y its caller names. That is the
-// whole of what the file was being asked, and it is two constants.
 static int CG_DrawLoadWeaponsPrintRow( int y, int weaponsBits,int rowIconCnt, int startIndex)
 {
 	int		i,endIndex=0, printedIconCnt=0;

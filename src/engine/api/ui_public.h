@@ -31,30 +31,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #define UI_API_VERSION	3
 
 
-/*
-===============================================================================
-
-WHAT IS LEFT OF THE ENGINE-TO-INTERFACE CONTRACT, which is nothing.
-
-This header named two things. The first was a list of functions the client was
-allowed to call in the menu system - find a menu, paint it, ask how wide an item
-is - and it existed because the alternative was what cl_cgame.cpp did for twenty
-years: include ui_shared.h, the menu system's whole private vocabulary, 517
-lines of it, and reach into menuDef_t from outside. The second was uiimport_t,
-the struct of engine functions the interface was handed on its way up, because
-single-player compiled the interface in rather than loading it as a module.
-
-Both are gone with the menu system, and so is cl_hudlayout.cpp, which answered
-the head-up display's lookups out of the same files for a while without being a
-menu system. The interface is RmlUi, it is part of the client, it calls what it
-needs by name, and its documents carry their own geometry.
-
-The file is KEPT, empty of declarations, because it is one of the four headers
-that describe the boundaries between the parts of this program and the list of
-four is itself a statement - see src/engine/api/README.md. An empty one says the
-boundary closed, which is a different thing from a file nobody can find.
-
-===============================================================================
-*/
+// WHAT IS LEFT OF THE ENGINE-TO-INTERFACE CONTRACT, which is nothing.
 
 #endif

@@ -691,14 +691,7 @@ void G_InitCvars( void ) {
 	g_noFootSlideDebug = gi.cvar ( "g_noFootSlideDebug", "0", 0 , 
 		"print what the foot-sliding correction is doing" );
 	// One line per server frame for the player: how long the step was, where he
-	// is and how fast. Movement is integrated once per rendered frame with that
-	// frame's duration as the step, so the only honest way to say whether a
-	// change to that helped is to compare the same jump step by step.
-	//
-	// The bench used to ask the console for "viewpos" once a frame instead,
-	// which answers with the third-person CAMERA rounded to whole units and
-	// only on frames the console got to run. That was enough to see that a jump
-	// reaches a different height on a busy machine and not enough to measure by.
+	// is and how fast.
 	g_moveTrace = gi.cvar ( "g_moveTrace", "0", 0 ,
 		"1 prints a line for every simulated movement step of the local player" );
 
@@ -2081,23 +2074,6 @@ void G_RunFrame( int64_t levelTime ) {
 	level.time = levelTime;
 
 	// THE PLAYER FOLLOWS THE APPEARANCE SETTINGS WHILE THE GAME IS RUNNING.
-	//
-	// They are read at spawn, which is the right moment for them and the wrong
-	// one for a person changing their clothes on the pause screen: they would
-	// see nothing happen until the next level, and a screen that appears to do
-	// nothing is a screen somebody uses twice and then reports. That is the
-	// whole reason there is a pause screen for this at all - what a new game
-	// FIXES stays fixed, and what it does not has to be visible at once.
-	//
-	// The modification counts are what make this cost nothing: they are
-	// counters the cvar system bumps on a write, so an ordinary frame adds six
-	// integers and compares one. Watching the strings would be six string
-	// compares a frame for values that change when somebody opens a menu.
-	//
-	// Summed rather than checked one at a time, because the question is "did
-	// any of these move" and the answer is used for one call either way. A sum
-	// can in principle miss a pair of changes that cancel, and cannot here:
-	// these counters only ever go up.
 	G_RunFrameGamePre();
 	Rail_Update();
 	Troop_Update();

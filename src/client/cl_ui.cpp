@@ -37,20 +37,7 @@ extern qboolean SG_GameAllowedToSaveHere(qboolean inCamera);
 extern void SG_StoreSaveGameComment(const char *sComment);
 
 
-/*
-====================
-WHAT THE OLD INTERFACE NEEDED FROM THE ENGINE, and what is left of it.
-
-Eleven small functions stood here - the client state, the GL config, the
-clipboard, a config string, a float reinterpreted as an int - each one an
-adapter written to fit a slot in uiimport_t, the struct of function pointers
-the old interface reached the engine through. There is no second module to hand
-the engine to any more, so they went with the struct.
-
-What is left below is what is still CALLED: two key-name helpers the bindings
-screen uses, and the cvars the game reads out of a save.
-====================
-*/
+// WHAT THE OLD INTERFACE NEEDED FROM THE ENGINE, and what is left of it.
 void Key_KeynumToStringBuf( int keynum, char *buf, int buflen )
 {
 	const char *psKeyName = Key_KeynumToString( keynum/*, qtrue */);
@@ -94,23 +81,6 @@ void CL_ShutdownUI( void ) {
 }
 
 // THE CVARS THE OLD INTERFACE CREATED, AND WHY THEY ARE NOT ITS BUSINESS.
-//
-// UI_Init made twenty-eight of these at start-up and nothing about them was
-// about drawing. Half are gameplay settings that cgame reads
-// (cg_shadows, cg_marks, the bob and pitch pair, g_dismemberment), and the
-// other half are SAVE STATE: everything marked CVAR_SAVEGAME is written into
-// every save and read back out of it, so a save made by this build cannot be
-// loaded by a build where the name does not exist. That is the whole reason
-// this block moved rather than dying with the screens: deleting code/ui with
-// these still in it would silently have broken every existing save.
-//
-// CVAR_ROM on the tier and objective counters is deliberate and is not ours:
-// the game writes them through Cvar_Set, which ignores ROM, and nothing else
-// may. Kept exactly as it was.
-//
-// Created at start-up, which is where UI_Init created them. Cvar_Register on a
-// name that already exists keeps the value and adds the flags, so a config read
-// before this runs is not overwritten by it.
 void CL_InitGameCvars( void )
 {
 	Cvar_Register( nullptr, "cg_drawCrosshair", "1", CVAR_ARCHIVE );
@@ -156,23 +126,7 @@ void CL_InitGameCvars( void )
 	Cvar_Register( nullptr, "ui_disableWeaponSway", "0", CVAR_ARCHIVE );
 }
 
-/*
-====================
-CL_InitUI
-
-WHAT IS LEFT OF STARTING AN INTERFACE.
-
-A hundred lines stood here filling a uiimport_t - the struct of function
-pointers the old interface reached the engine through - and then called UI_Init
-with it. There is no second module to hand the engine to any more: the interface
-is RmlUi, it is part of the client, and it calls what it needs by name.
-
-The cvars stay. They were made by UI_Init, they are read by the game and written
-into saves, and they have nothing to do with which interface exists - which is
-why they were moved here before the interface went, rather than with it. See
-CL_CreateGameCvars.
-====================
-*/
+// CL_InitUI
 void CL_InitUI( void ) {
 	CL_InitGameCvars();
 }
@@ -216,11 +170,5 @@ void CL_DataPad_f(void)
 	}
 }
 
-// CL_UISystemCalls used to be here: a hundred and thirty-eight lines switching
-// on a uiImport_t and calling the engine function each case named. Nothing
-// installed it and nothing called it - the interface was compiled into the
-// engine and reached it through a struct of function pointers instead, and the
-// switch was the multiplayer shape of the same thing, left behind.
-//
-// The struct went too, with the interface it belonged to. What the interface
-// calls now, it calls by name.
+// CL_UISystemCalls used to be here: a hundred and thirty-eight lines
+// switching on a uiImport_t and calling the engine function each case named.

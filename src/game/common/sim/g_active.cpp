@@ -1734,35 +1734,7 @@ void ClientTimerActions( gentity_t *ent, int64_t usec ) {
 	}
 }
 
-/*
-====================
-ClientCinematicThink
-
-Whether the player has asked, this frame, for the cutscene to end.
-
-HELD, NOT PRESSED, AND SPACE RATHER THAN USE. Raven's version fired on the
-rising edge of the use button - one tap and the scene runs off at a hundred
-times speed - which is what every accidental brush against the key did too. A
-cutscene is the one place in the game where the player is not touching the
-controls on purpose, so the odds of a stray press are at their highest
-exactly where the cost of one is highest.
-
-It reads upmove rather than a key, and that is not a compromise, it is where
-the line between the two halves of the engine falls: the game is handed a
-usercmd, which carries movement and buttons, and never a keyboard. Upmove is
-the jump key, space by default and rebindable to whatever the player prefers
-- so "hold space" is what a player does and "hold jump" is what the code can
-see. The video half, which lives in the client, reads the space key by name,
-because there it can.
-
-Rearmed only by a release, and that is not tidiness. Once skipping starts the
-timescale is a hundred, so level time runs a hundred times faster, and a
-button still held would clear the threshold again eight milliseconds later
-and toggle the skip straight back off. The state is a file static rather than
-a field on the client because holding a key is not something a saved game can
-be in the middle of.
-====================
-*/
+// ClientCinematicThink
 extern cvar_t	*cl_cinematicSkipHold;
 
 static int64_t	cinematicHoldStart = 0;
@@ -5776,35 +5748,7 @@ A fast client will have multiple ClientThink for each ClientEdFrame,
 while a slow client may have multiple ClientEndFrame between ClientThink.
 ==============
 */
-/*
-=================
-G_SetHudMode
-
-WHICH OF THE FIVE STATES THE HEAD-UP DISPLAY IS IN, answered here because this
-is the only place that can answer it.
-
-Two of the five are already visible to the client - an emplaced gun and an ATST
-are bits in eFlags, and eFlags crosses the wire. The other two are not: a panel
-turret is a dflags bit on the entity being looked THROUGH, and a misc_camera is
-that entity's classname, and entityState_t carries neither. Both live in
-g_entities, which belongs to this module.
-
-So the question is settled once, here, into the player state, and the client
-reads an answer rather than re-deriving one out of facts it does not have.
-
-THE ORDER IS THE RETAIL ORDER, and it is not arbitrary: a player locked to an
-emplaced gun while a camera is his view entity is on the gun, not in the
-camera. It is copied from CG_DrawCustomHealthHud rather than reasoned out
-afresh, because that function has decided this for twenty years and any
-difference between the two would be a behaviour change smuggled in under a
-move.
-
-ps->eFlags AND NOT ent->s.eFlags. The two agree for the player - the entity
-state's copy is assigned from the player state's - but the player state is
-where these bits are SET (g_weapon.cpp and g_client.cpp both write
-client->ps.eFlags), so it is the one that is right first.
-=================
-*/
+// G_SetHudMode
 static int G_HudPercent( int value, int max )
 {
 	// EVERY DIVISION IN THE RETAIL DISPLAY WAS UNGUARDED, and the maxima it
@@ -5903,18 +5847,7 @@ static void G_SetHudMode( gentity_t *ent )
 						pVeh->m_iArmor, info->armor );
 				}
 
-				// AND NOT A SECOND READING BESIDE IT. The retail display
-				// drew a "shield" bar and an "armour" bar from the SAME PAIR of
-				// numbers, and the second one had them the wrong way round:
-				// CG_DrawVehicleArmor divided the description's maximum by the
-				// LIVE hull, so its bar stayed full until the vehicle was
-				// destroyed and divided by zero when it was. One number, once,
-				// the way the working one did it.
-				//
-				// HOW FAST HE IS GOING, out of what this vehicle can do. The
-				// speed is the RIDER'S - the vehicle moves him - so it comes
-				// off the parent entity's player state, which is where the
-				// retail display read it too.
+				// AND NOT A SECOND READING BESIDE IT.
 				if ( pVeh->m_pParentEntity && pVeh->m_pParentEntity->client )
 				{
 					speed = G_HudPercent(
@@ -5990,40 +5923,8 @@ static void G_SetHudMode( gentity_t *ent )
 	ps->stats[STAT_HUD_MODE] = HUDMODE_FOOT;
 }
 
-/*
-=================
-G_SetHudAmmo
-
-HOW MUCH AMMUNITION THE WEAPON IN HAND HAS, and it is here for the same reason
-the mode is: the client cannot work it out. ps.ammo[] is indexed by AMMO TYPE,
-and which type a weapon draws from lives in weaponData[], which is a table in
-this module.
-
-MINUS ONE MEANS "NOTHING TO SHOW", not "none left", and the three cases that
-produce it are copied from CG_DrawAmmo rather than invented: no weapon at all,
-the stun baton, and the sabre - which shows a fighting style in that corner
-instead of a number. A weapon with zero rounds still reports 0, because zero IS
-the number and a player needs to see it.
-=================
-*/
-/*
-=================
-G_SetHudSelect
-
-WHICH ITEM THE SELECTION OVERLAY IS SITTING ON, published for the client.
-
-THE GAME DOES NOT DECIDE IT. The cursor belongs to the cgame - it is what the
-player is scrolling past, not what he is holding - and every condition that
-stops it moving lives there too: a zoom, a sabre in flight, a camera, a dead
-player. The cgame decides and sends "selcursor <kind> <item>"; this publishes
-what arrived and takes it down again when the player stops scrolling.
-
-TAKING IT DOWN IS THE ONLY JUDGEMENT HERE, and it is here rather than in the
-client so that the timeout exists once. The client would otherwise need its own
-copy of HUD_SELECT_TIME and its own idea of when the value last moved, and a
-duration written in two places is a duration that disagrees in one of them.
-=================
-*/
+// G_SetHudAmmo
+// G_SetHudSelect
 static void G_SetHudSelect( gentity_t *ent )
 {
 	playerState_t	*ps = &ent->client->ps;

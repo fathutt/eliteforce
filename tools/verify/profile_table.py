@@ -1,40 +1,5 @@
 #!/usr/bin/env python3
-"""The frame profile's own table, read back out of a run log.
-
-The unit test in tests/profile_test.cpp checks the percentile arithmetic against
-its definition, and that is the half that can be checked without an engine. This
-is the other half: that the numbers reaching the table came from a running game
-rather than from an uninitialised array.
-
-The distinction matters because the failure mode is quiet. A profiler wired to
-the wrong place, or switched off, or reading a clock that returns milliseconds
-rounded to nought, prints a perfectly well-formed table of zeroes - and a table
-of zeroes is also what a genuinely fast engine looks like.
-
-    profile_table.py <run.log> [--min-frames N] [--nonzero ZONE ...]
-                     [--at-most OUTER:INNER ...] [--calls ZONE:N] [--empty]
-
---nonzero  says a zone must have a median above nought: it ran, and it took
-           measurable time. Naming the zones rather than requiring it of all of
-           them is deliberate - a zone that never runs on the fixture is not a
-           defect, and demanding otherwise would make the lane a list of things
-           the test map happens to draw.
-
---at-most  says the inner zone's median is no larger than the outer one's. This
-           is the invariant that catches a mis-wired zone: every frame's `scene`
-           is inside that frame's `frame`, so it is pointwise smaller, and a
-           pointwise smaller sequence has a smaller median however the frames
-           are sorted. A zone accidentally timing the whole process breaks it.
-
---calls    the median number of entries per frame, exactly. `frame:1` is the
-           one worth asserting: the frame zone is entered once per frame by
-           construction, so any other answer means the boundary moved - and the
-           column would still print a plausible number.
-
---empty    the opposite question: the table says nothing was recorded. It is the
-           control for the switch, and without it "the numbers are plausible"
-           could be satisfied by a profiler that ignores its cvar entirely.
-"""
+"""The frame profile's own table, read back out of a run log."""
 
 import re
 import sys
@@ -47,12 +12,6 @@ def parse(path):
     header = re.compile(r"^frames:\s+(\d+)\s")
     # zone p50 p95 p99 worst mean, each of them milliseconds with three decimals
     # [\w/] and not \w: the card's own rows are called gpu/main, gpu/ao and so
-    # on, and \w+ silently skipped every one of them - so a lane asking about a
-    # gpu zone would have said "no such zone" rather than reading its numbers.
-    #
-    # A SLASH is what those rows are named with rather than a colon, because
-    # this file's own arguments are ZONE:N and OUTER:INNER: "--calls g:main:1"
-    # is three fields and the lane died in a traceback on the first run.
     row = re.compile(r"^([\w/]+)\s+"
                      r"(\d+\.\d{3})\s+(\d+\.\d{3})\s+"
                      r"(\d+\.\d{3})\s+(\d+\.\d{3})\s+(\d+\.\d{3})\s+"

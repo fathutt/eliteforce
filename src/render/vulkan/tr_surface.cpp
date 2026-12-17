@@ -526,19 +526,7 @@ static void RB_SurfaceSaber()
 RB_SurfaceLine
 ==============
 */
-//
-//	Values for a proper line render primitive...
-//		Width
-//		STScale (how many times to loop a texture)
-//		alpha
-//		RGB
-//
-//  Values for proper line object...
-//		lifetime
-//		dscale
-//		startalpha, endalpha
-//		startRGB, endRGB
-//
+// Values for a proper line render primitive...
 
 static void DoLine( const vec3_t start, const vec3_t end, const vec3_t up, float spanWidth )
 {
@@ -1163,39 +1151,6 @@ void RB_SurfaceEntity( const surfaceType_t *surfType ) {
 		break;
 
 	// NOT the debug axis, and this is the whole point of the change.
-	//
-	// RB_SurfaceAxis draws three coloured lines from the origin and its own
-	// comment says what it is for: orientation debugging. Using it as the
-	// default for an entity type this renderer has not implemented means the
-	// GAME draws developer geometry in front of the player, in normal play, on
-	// a retail map - which is what "there is an RGB cross floating in the air"
-	// turned out to be.
-	//
-	// Two types reach here and both are live gamecode, not leftovers:
-	//
-	//   RT_CLOUDS   fx_cloudlayer, "mostly for bespin undercity but could be
-	//               used other places" - CG_Clouds builds it every frame in
-	//               both games
-	//   RT_LATHE    the Galak Mech shield bubble. Commented out in Jedi
-	//               Academy's cgame; LIVE in Jedi Outcast's, which means
-	//               fighting Galak in JK2 draws a cross where the shield is
-	//
-	// Neither has a surface function in this renderer. Until they do, drawing
-	// NOTHING is the honest answer: a missing effect is a thing a player can
-	// fail to notice, and a magenta-red-green cross is not.
-	//
-	// Said once per type rather than per frame, because this is called from the
-	// back end and CG_Clouds submits its entity every frame of every scene.
-	//
-	// AND IT SAYS WHAT (FIX-15). A warning that names a type and not the object
-	// cannot be checked: yavin1 printed "type 0 (RT_MODEL)" and nothing in the
-	// line said which of its hundreds of models it was. RT_MODEL arrives here
-	// when R_AddEntitySurfaces had no model to hand the entity - a handle that
-	// names nothing, or a model that registered and did not load (MOD_BAD, no
-	// Ghoul2 instance either) - so for that type the line names the handle and
-	// the file, once per handle rather than once per type: two different
-	// missing models are two different faults. The other types carry no model,
-	// and what identifies them is the shader they were given.
 	default:
 		{
 			static qboolean saidType[RT_MAX_REF_ENTITY_TYPE + 1];

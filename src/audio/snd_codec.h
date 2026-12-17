@@ -21,17 +21,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 // Compressed audio, without the engine having to know which format.
-//
-// What the sound code actually needs from a compressed file is three things:
-// how long it is, all of it decoded at once, or a window of it decoded on
-// demand and seekable by sample. None of those questions mention MP3, and the
-// old interface mentioned nothing else - fourteen functions with MP3 in the
-// name, over a decoder whose state lived inside channel_t.
-//
-// Everything below is in whole PCM frames. A frame is one sample per channel,
-// so a stereo frame is four bytes and a mono frame is two. Getting that wrong
-// is the traditional way to produce sound at half or double speed, so the unit
-// is in the parameter names.
 
 #ifndef SND_CODEC_H
 #define SND_CODEC_H
@@ -79,18 +68,6 @@ void			S_CodecStreamClose( soundStream_t *pStream );
 // A second decoder over the same bytes, sitting at the same place, with the
 // same window contents. The two are independent from then on: reading one does
 // not move the other, and closing one does not touch the other's memory.
-//
-// This exists because the music crossfader used to duplicate a stream by
-// copying the struct that holds it. That copies a decoder whose every internal
-// pointer belongs to the original - so the fader and the track it was fading
-// out decoded through one window at two different offsets, and whichever of
-// them asked second was asking for audio the other had already scrolled past.
-// The answer to that is silence, and it is also reported as end of stream, so
-// the track ended and looped and ended again. Music stopped on the first
-// crossfade of a level and did not come back.
-//
-// Only a stream opened over memory the caller owns can be cloned; anything else
-// returns qfalse and leaves the destination closed.
 qboolean		S_CodecStreamClone( soundStream_t *pDest, const soundStream_t *pSrc );
 
 // Reads iFrames whole frames starting at iFirstFrame, which may be anywhere at

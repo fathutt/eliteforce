@@ -22,17 +22,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 // Shared gamecode: this file is compiled into BOTH games, and it is one file
 // rather than two copies. See claude/DF3-ARC03-Rule.md.
-//
-// Academy's copy is the base, by four owner decisions of 14 September that
-// cover this whole family of droids: effects are named by Academy's paths,
-// the droid fires WP_BRYAR_PISTOL, the pain callback takes const vec3_t, and
-// G2_NOCOLLIDE is spelled Outcast's way (it does not appear in this file).
-//
-// One difference was neither a path nor a name. Outcast played the smoke
-// effect OUTSIDE the "if ( bolt >= 0 )" that guards the rest of the function,
-// so when it was called with no bolt it attached a ghoul2 effect to bolt -1.
-// Academy has it inside the guard, with the origin it just read. Taking
-// Academy's copy fixes that without anyone deciding anything.
 #include "cgame/cg_local.h"
 #include "sim/g_functions.h"
 

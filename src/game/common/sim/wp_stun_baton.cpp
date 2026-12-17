@@ -22,24 +22,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 // Shared gamecode: this file is compiled into BOTH games, and it is one file
 // rather than two copies. See claude/DF3-ARC03-Rule.md.
-//
-// WHAT KEPT IT APART, after Outcast's g_headers.h include and the order of the
-// five includes below, was how the trace asks for no ghoul2 collision:
-//
-//   Outcast   gi.trace( ..., G2_NOCOLLIDE, 0 )
-//   Academy   gi.trace( ..., (EG2_Collision)0, 0 )
-//
-// The same value - G2_NOCOLLIDE is the first enumerator of EG2_Collision in
-// src/render/ghoul2/ghoul2_shared.h, which both games share, so it IS zero. But one
-// of these says what it means and the other casts a bare number into an enum,
-// and a cast like that keeps working if the enumerators are ever reordered,
-// silently. OUTCAST'S LINE IS KEPT. This is the second file in a row where the
-// better text was Outcast's, after g_inventory.cpp: the direction measurement
-// says which game ADDED, never which game was right.
-//
-// The includes are written with their directory, which is what lets one file
-// serve two trees: ${JADir} and ${JODir} each come first on their own build's
-// include path, so "game/g_local.h" resolves into whichever game is compiling.
 #include "sim/g_local.h"
 #include "sim/b_local.h"
 #include "sim/g_functions.h"

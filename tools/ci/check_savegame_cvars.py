@@ -1,26 +1,5 @@
 #!/usr/bin/env python3
-"""Every CVAR_SAVEGAME name, checked against a list that is edited on purpose.
-
-WHY A NAME IS NOT A DETAIL HERE.
-
-sv_savegame.cpp writes every cvar carrying CVAR_SAVEGAME into the save file by
-name, and reads them back by name.  A save is therefore a promise about a set of
-strings: a build where one of those names is not created cannot read a save
-written by a build where it was.  Nothing in the compiler or the linker knows
-that, and nothing in a running game says so - the value simply comes back as the
-default and the character is somebody else.
-
-The list below is what the promise currently is.  Renaming or deleting one of
-these is a decision about save compatibility and has to look like a decision,
-which is what editing this file makes it.  Adding one is cheaper - old saves
-just do not carry it - but it still belongs here so that the set is readable in
-one place.
-
-Nineteen of these were created by code/ui, which has now been removed.  That is
-what made this worth writing: deleting the old interface without noticing them
-would have broken every existing save, silently, in a commit about menus.  It
-did not, and this is why.
-"""
+"""Every CVAR_SAVEGAME name, checked against a list that is edited on purpose."""
 
 import re
 import sys

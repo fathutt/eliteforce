@@ -1,30 +1,5 @@
 #!/usr/bin/env python3
-"""Two tracked paths that differ only in case cannot both exist on Windows.
-
-Found on 13 September the expensive way. docs/DF3/CODING-STANDARDS.md and
-docs/DF3/Coding-Standards.md were committed on the same day by the same commit
-- one the Russian text, one the English - and on Linux that is two files. On
-the owner's Windows checkout it is one: NTFS matched the second name to the
-first file and wrote the English text over the Russian one, so `git status`
-reported a modification nobody had made, the working tree could not be made
-clean, and one of the two documents was unreachable there.
-
-(The pair no longer exists: the owner chose the Russian text and the English
-one was deleted, so docs/DF3/Coding-Standards.md is now one document. The
-check stays, because what it guards against is the next pair, not that one.)
-
-Nothing failed loudly. That is the shape of the defect: the repository is
-correct, the checkout is wrong, and only the person on the other platform sees
-it. The same trap takes source files, where the loser is a translation unit
-that silently holds another file's text.
-
-The check is a sort, and it is deliberately about TRACKED paths rather than
-about what is on disk - a Linux disk cannot show the collision at all.
-
-It also refuses a directory colliding with a file, and a path whose parent
-directories collide, because Windows resolves the whole path and not just the
-last component.
-"""
+"""Two tracked paths that differ only in case cannot both exist on Windows."""
 
 import subprocess
 import sys

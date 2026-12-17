@@ -23,19 +23,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 // Shared gamecode: this file is compiled into BOTH games, and it is one file
 // rather than two copies. See claude/DF3-ARC03-Rule.md.
-//
-// OUTCAST'S COPY, by the owner's decision of 14 September, and the decision was
-// about what survives a level change. Outcast carries EVERY mission objective
-// across in the session cvar. Academy commented that out and carries exactly
-// one, LIGHTSIDE_OBJ, clearing the rest on the way in, with its own note saying
-// that is the only cross-level objective. ACADEMY CHANGES WITH THIS: all of its
-// objectives now travel, as Outcast's always have.
-//
-// MAX_OBJECTIVES is each game's own - objectives.h is per game - and both fit:
-// 61 against MAX_MISSION_OBJ of 80 in Outcast, 96 against 100 in Academy. The
-// loop is therefore correct in both without either number being shared, which
-// matters because objectives.h says in its own first lines that MAX_MISSION_OBJ
-// is part of the saved-game structure.
 #include "sim/g_local.h"
 #include "sim/objectives.h"
 #include "sim/g_functions.h"
@@ -148,14 +135,6 @@ void G_ReadSessionData( gclient_t *client ) {
 	}
 
 	// WALK THE STRING BY WHAT sscanf CONSUMED, not by a fixed four characters.
-	//
-	// The old "var += 4" was not broken, and saying it was would be wrong: the
-	// writer emits " %i %i" per objective and both fields are single digits by
-	// construction - display is a qboolean, status is one of three values - so
-	// four characters is exactly one pair today. It is a landmine rather than a
-	// defect: the day a fourth status is added, or display is ever set to
-	// anything but 0 or 1, every objective after the first reads the wrong
-	// number and nothing says so. %n costs nothing and removes it.
 	var = s;
 	for ( i = 0; i < MAX_OBJECTIVES; i++ )
 	{

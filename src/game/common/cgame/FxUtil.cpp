@@ -645,20 +645,7 @@ CParticle *FX_AddParticle( int clientID, const vec3_t org, const vec3_t vel, con
 	return fx;
 }
 
-//-------------------------
 //  FX_AddLine
-//-------------------------
-// Academy's signature, taken whole on 14 September so that the callers can be
-// one text in both games. The two parameters Outcast never had are clientID and
-// impactFX_id, and they were not decoration: without the first this overload
-// could not place a line RELATIVE TO A BOLT, so Outcast needed a second, almost
-// identical function to do it, and without the second a line could not carry an
-// impact effect at all.
-//
-// Nothing in Outcast changes by taking them. Every existing caller passes -1 and
-// 0, which is exactly what the function did before: clientID of -1 fails the
-// FX_RELATIVE test and falls into the absolute branch, and an impact id of 0 is
-// the same nothing CLine starts with.
 CLine *FX_AddLine( int clientID, vec3_t start, vec3_t end, float size1, float size2, double sizeParm,
 									float alpha1, float alpha2, double alphaParm,
 									vec3_t sRGB, vec3_t eRGB, double rgbParm,
@@ -685,19 +672,7 @@ CLine *FX_AddLine( int clientID, vec3_t start, vec3_t end, float size1, float si
 			fx->SetOrigin2( end );
 		}
 		// SetClient OUTSIDE the guard - FIX-51, the same reasoning as in
-		// FX_AddParticle and FX_AddTail (40b4be9). CEffect's constructor memsets
-		// only mRefEnt, so mClientID, mModelNum and mBoltNum are uninitialised
-		// until something writes them, and Update reads mClientID whenever the
-		// FLAGS carry FX_RELATIVE - which is NOT the same condition as
-		// clientID >= 0. CFxScheduler::CreateEffect's muzzle path ORs
-		// FX_RELATIVE in unconditionally, so a clientID below zero arriving
-		// there would leave three uninitialised ints for Update to read.
-		//
-		// NO CALLER HAS BEEN SHOWN TO PASS A NEGATIVE clientID down that path -
-		// every two-argument PlayEffect in either tree hands it an entity or
-		// client number - so this is not a repair for a defect anyone has seen.
-		// It costs one line, it closes the window, and it makes all six
-		// clientID factories say the same thing, which is what ARC-03 is for.
+		// FX_AddParticle and FX_AddTail (40b4be9).
 		fx->SetClient( clientID, modelNum, boltNum );
 
 		// RGB----------------

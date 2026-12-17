@@ -124,20 +124,7 @@ static int DF3_HF_ClampCell( const df3HeightField_t *hf, int axis, float v )
 }
 
 
-/*
-ONE TRIANGLE INTO THE FIELD.
-
-Sampled at cell centres rather than by conservative coverage: a cell whose
-centre is not in the triangle is not the triangle's cell. That is a decision and
-not an oversight - conservative coverage would have two triangles meeting along
-an edge both claim the cells the edge crosses, and the one that wins would be
-whichever was walked last, which is not a property of the map.
-
-DEGENERATE TRIANGLES CONTRIBUTE NOTHING. The barycentric denominator is twice
-the signed area of the xy projection, so a triangle seen edge-on from above -
-every wall in the map is one - has a denominator of nought. Walls are not ground
-and dividing by that would write infinities into the field.
-*/
+// ONE TRIANGLE INTO THE FIELD.
 static void DF3_HF_AddTriangle( df3HeightField_t *hf,
 	const float a[3], const float b[3], const float c[3] )
 {

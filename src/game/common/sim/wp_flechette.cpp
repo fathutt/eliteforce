@@ -22,20 +22,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 // Shared gamecode: this file is compiled into BOTH games, and it is one file
 // rather than two copies. See claude/DF3-ARC03-Rule.md.
-//
-// Outcast's precompiled-header include, g_headers.h, is gone; Academy has no
-// equivalent of it.
-//
-// The real disagreement was in the ALTERNATE fire, which reads the splash
-// numbers out of the weapon table:
-//
-//   Outcast   splashDamage    / splashRadius
-//   Academy   altSplashDamage / altSplashRadius
-//
-// Academy's is kept, by the owner's decision of 14 September. The alternate
-// fire reading the alternate numbers is what those table entries are for;
-// Outcast's alternate flechette was quietly using the primary ones, so its
-// alt-fire splash changes with this.
 #include "sim/g_local.h"
 #include "sim/b_local.h"
 #include "sim/g_functions.h"

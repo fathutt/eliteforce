@@ -11,16 +11,6 @@ Foundation.
 */
 
 // The sky box parameterisation, round-tripped.
-//
-// A cubemap built out of the six box faces has to sample the same texel for a
-// given direction that the box itself did, or it draws a different sky. That
-// makes the two tables in tr_sky_projection.h inverses of each other by
-// requirement rather than by intention, and inverses are exactly the kind of
-// claim that is cheap to check and expensive to get wrong: the first guess at
-// which face is straight ahead was off by one entry, and only a picture caught
-// it.
-//
-// No renderer, no window, no graphics card. Float arithmetic and two tables.
 
 #include "../src/render/vulkan/tr_sky_projection.h"
 
@@ -270,17 +260,8 @@ void testTexCoord()
 		"the middle of a face is the middle of its image" );
 }
 
-// ---------------------------------------------------------------------------
-// The property the whole cubemap rests on: for any direction, the cube returns
-// what the box would have drawn. Everything above is a table check; this is the
-// thing anyone actually cares about, and it is checkable with no renderer at
-// all because the build is a resample and the lookup is arithmetic.
-//
-// The six source images are synthetic and every texel of them is distinct, so
-// "the same colour" cannot happen by accident: a face is identified by its
-// index, and a texel within it by its position. A rotated face, a mirrored one
-// or one taken from the wrong image all come out as a mismatch on the first
-// direction that reaches them.
+// The property the whole cubemap rests on: for any direction, the cube
+// returns what the box would have drawn.
 
 const int SRC_SIZE = 32;
 const int CUBE_SIZE = 32;

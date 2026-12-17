@@ -52,22 +52,7 @@ VkBuffer vk_get_vertex_buffer( void )
 	return vk.cmd->vertex_buffer;
 }
  
-/*
-=================
-vk_get_2d_viewport
-
-Where the 640x480 virtual screen lands in the render target, in texels.
-
-SPACE2D_SCREEN covers the whole of it: the caller is working in a space that is
-already the window's shape, because the client widened it before drawing.
-
-SPACE2D_FRAME keeps the virtual screen's own proportions - it fits by whichever
-axis runs out first and centres what is left. That is the difference between an
-interface designed at one shape and shown at another, and the same interface
-stretched to fit: on 21:9 the stretch is seventy-eight per cent wider than it
-was drawn.
-=================
-*/
+// vk_get_2d_viewport
 /*
 =================
 vk_ui_scale
@@ -634,39 +619,7 @@ void vk_create_storage_buffer( vk_storage_buffer_t *out, uint32_t size, const ch
 	VK_SET_OBJECT_NAME( out->descriptor, va( "%s buffer descriptor", name ), VK_DEBUG_REPORT_OBJECT_TYPE_DESCRIPTOR_SET_EXT );
 }
 
-/*
-================
-vk_update_sky_cube_descriptor
-
-Point the sky-cube binding of every uniform set at tr.skyCubeImage.
-
-Called from two places for the same reason a descriptor set has to be written
-at all: once when the sets are created, because a binding that is in the layout
-but was never written is undefined the first time a pipeline reads it, and again
-at the end of a map load, because the cube is a property of the map and the sets
-outlive maps.
-
-AND IT WAITS FOR THE DEVICE FIRST, WHICH IS NOT BELT AND BRACES.
-
-This said the map load had already drained the queue several times over
-uploading images, so nothing could still reference these sets. That is wrong,
-and the validation layer said so the moment a lane with a cubemap in it ran:
-VUID-vkUpdateDescriptorSets-None-03047, four times, once per command buffer -
-"VkDescriptorSet is in use by VkCommandBuffer". The last frame drawn before the
-load is still pending when the load finishes.
-
-A descriptor set written while a command buffer that reads it is in flight is
-undefined behaviour, not a warning. One vkDeviceWaitIdle per map load costs
-nothing measurable and is the only thing that makes the write legal here.
-
-It is also the answer to why a whole sweep is worth running: the water lanes this
-was written for have no cubemap and never touched the path that complained.
-
-The image's own descriptor_info rather than a sampler chosen here: R_CreateImage
-already decided how a clamped cubemap with one mip is sampled, and a second
-opinion about it is how the sky ends up filtered differently from the sky.
-================
-*/
+// vk_update_sky_cube_descriptor
 void vk_update_sky_cube_descriptor( void ) {
 	VkWriteDescriptorSet	desc;
 	const image_t			*cube;
@@ -756,15 +709,6 @@ void vk_update_attachment_descriptors( void ) {
 		}
 
 		// shadow map
-		//
-		// Its own sampler, and every field of it is a decision rather than a
-		// copy. CLAMP_TO_BORDER with a white border, because a fragment outside
-		// the light's view is not in shadow - it is outside, and the depth it
-		// would compare against has to be the far plane rather than whatever
-		// the edge texel happens to hold. LINEAR because a depth compare
-		// sampler filters the RESULT of the comparison rather than the depth,
-		// which is the cheapest softening there is; nothing compares against it
-		// yet, and this is where that will be switched on.
 		if ( vk.shadowMapActive )
 		{
 			Vk_Sampler_Def shd;
@@ -784,12 +728,6 @@ void vk_update_attachment_descriptors( void ) {
 
 			// AND THE SAME IMAGE ON THE UNIFORM SET, for the path that sums
 			// every light in one shader.
-			//
-			// The same atlas and the same sampler, on a second binding rather
-			// than through the set above: that set is VK_DESC_TEXTURE2, which
-			// the one-pass-per-light shader has free and the summed one does
-			// not - all three of its texture sets belong to the material. See
-			// VK_DESC_UNIFORM_SHADOW_BINDING in global.h.
 			{
 				VkWriteDescriptorSet	uni = desc;
 				uint32_t				n;
@@ -811,14 +749,6 @@ void vk_update_attachment_descriptors( void ) {
 		else if ( tr.whiteImage != nullptr )
 		{
 			// NO ATLAS, AND THE BINDING IS STILL WRITTEN.
-			//
-			// Every pipeline's layout names this binding, so a set that leaves
-			// it empty is VUID-vkCmdDrawIndexed-None-08600 on the first draw
-			// that uses the set - and on lavapipe a segfault in a rasteriser
-			// worker with a stack that says nothing. The white image is a
-			// depth of one everywhere it is read, which the shader treats as
-			// "past the far plane" and answers unshadowed; nothing samples it
-			// anyway, because every light's slot is nought.
 			VkWriteDescriptorSet	uni = desc;
 			uint32_t				n;
 
@@ -857,19 +787,6 @@ void vk_update_attachment_descriptors( void ) {
 
 			// And the blurred one, which is what everything after the blur
 			// reads: the pass that applies it and the debug view alike.
-			//
-			// LINEAR AND NOT THE BLIT FILTER, and that is the whole of the
-			// upsample. The term may be half the width and half the height of
-			// the frame it is about to be multiplied into, and both readers
-			// sample it by normalised coordinate for exactly that reason - so
-			// what the sampler does between texels is what decides whether the
-			// stretch is a bilinear one or a picture made of squares. The blit
-			// filter is whatever the device left it at and is nearest on most
-			// of them.
-			//
-			// Costs the full-size path nothing: at a scale of one the
-			// coordinates land on texel centres and a linear sampler returns
-			// the texel itself.
 			{
 				Vk_Sampler_Def lin = sd;
 
@@ -1149,16 +1066,7 @@ void vk_init_descriptors( void ) {
 		alloc.pSetLayouts = &vk.set_layout_sampler;
 		VK_CHECK( vkAllocateDescriptorSets( vk.device, &alloc, &vk.color_descriptor ) );
 		
-		// THE SAME TRAP THREE MORE TIMES, disarmed before anybody walks into
-		// it. See the note on the bloom sets below and the one on dynamic glow
-		// below that: this function runs once from vk_initialize, a restart of
-		// the targets does not call it, so every "if ( ...Active )" here freezes
-		// its answer at start-up. Each of these three is a setting that is going
-		// to move onto the targets rung the way bloom just did, and each would
-		// then write to a VK_NULL_HANDLE set on the first frame afterwards.
-		//
-		// Three sets out of a pool that holds thousands. Allocating them is
-		// cheaper than remembering, three separate times, that this is why.
+		// THE SAME TRAP THREE MORE TIMES, disarmed before anybody walks into it.
 		VK_CHECK( vkAllocateDescriptorSets( vk.device, &alloc, &vk.refraction_extract_descriptor ) );
 		VK_CHECK( vkAllocateDescriptorSets( vk.device, &alloc, &vk.shadowMap.descriptor ) );
 		VK_CHECK( vkAllocateDescriptorSets( vk.device, &alloc, &vk.tonemap.descriptor ) );
@@ -1171,15 +1079,6 @@ void vk_init_descriptors( void ) {
 
 		// bloom images - ALLOCATED WHETHER OR NOT IT IS ON, for the reason
 		// spelled out about dynamic glow directly below.
-		//
-		// The same defect, found the same way, one lane later: r_bloom stopped
-		// being latched, the bloom lane switched it on in a running game, and
-		// the engine died on the first frame afterwards. This function runs
-		// once from vk_initialize and vk_restart_swapchain does not call it, so
-		// "is bloom on" was frozen at start-up and the descriptors it needs
-		// stayed VK_NULL_HANDLE.
-		//
-		// Eleven sets out of a pool that holds thousands.
 		for ( i = 0; i < ARRAY_LEN( vk.bloom_image_descriptor ); i++ )
 			VK_CHECK( vkAllocateDescriptorSets( vk.device, &alloc, &vk.bloom_image_descriptor[i] ) );
 
@@ -1449,17 +1348,6 @@ void vk_update_descriptor( int tmu, VkDescriptorSet curDesSet )
 
 #ifdef USE_VK_PBR
 // One of the five physically-based textures for the next draw.
-//
-// The five used to be five descriptor SETS, one image apiece, which is what put
-// the layout at ten sets and switched the whole path off on every device that
-// reports the common limit of eight - including the software rasteriser this
-// project runs headless, so nothing in this branch had ever been through the
-// validation layer. They are one set with five bindings now, pushed into the
-// command buffer at draw time.
-//
-// Pushed rather than allocated because no set could be cached anyway: four of
-// the five belong to the material and the fifth, the cubemap, changes per
-// surface.
 void vk_update_pbr_descriptor( int binding, const image_t *image )
 {
 	if ( !vk.pushDescriptorAvailable ) {
@@ -1593,33 +1481,6 @@ void vk_bind_descriptor_sets( void )
 
 #ifdef USE_VK_PBR
 // The physically-based set, written straight into the command buffer.
-//
-// It takes its five images as arguments rather than reading vk.cmd, and that is
-// the whole point of it existing separately: there are TWO paths to a draw in
-// this back end and only one of them was pushing this set.
-//
-// vk_bind_descriptor_sets is the immediate path. The other is DrawItem -
-// RB_AddDrawItemUniformBinding records the bound sets into the item and
-// RB_BindDescriptorSets binds them again later - and it recorded sets zero to
-// four, because those are the ones vk.cmd->descriptor_set holds. A pushed set
-// is not in there. So every Ghoul2 mesh drawn through the item path ran a
-// pipeline that statically uses set five with nothing bound to set five.
-//
-// What that costs: on lavapipe, a segmentation fault in a rasteriser worker
-// thread, with the main thread sitting in vk_present_frame - which is the same
-// signature the vid_restart crash has. The validation layer names it exactly:
-//
-//   VUID-vkCmdDrawIndexedIndirect-None-08600: the VkPipeline statically uses
-//   descriptor set (index #5) which is not compatible with the currently bound
-//   descriptor set's pipeline layout
-//
-// It needed real assets to show. The bench's own model has no normal map, so
-// the shader permutation that reads set five was never generated here until a
-// model with normalMap and rmoMap was put in front of it.
-//
-// Every binding is filled every time: a push descriptor set has no state
-// between draws, so a binding left out is a binding the shader reads and
-// nothing wrote.
 void vk_push_pbr_descriptor( VkPipelineLayout layout,
 	const image_t * const *sources, const VkDescriptorImageInfo *raw,
 	const qboolean *raw_set )
@@ -1642,39 +1503,6 @@ void vk_push_pbr_descriptor( VkPipelineLayout layout,
 	{
 		for ( i = 0; i < VK_DESC_PBR_BINDING_COUNT; i++ ) {
 			// Every binding, built here, from something that is current.
-			//
-			// A pushed set holds no state between draws, so "the caller only
-			// sets the ones its material has" - which is what the five-set
-			// arrangement allowed, because a set left alone kept whatever was
-			// bound before - becomes an image info full of zeroes and a null
-			// handle handed to the driver. The validation layer said so nine
-			// hundred and twenty-four times on the first run.
-			//
-			// The obvious repair was to carry the last image info per binding
-			// and fill in only the ones that were never set. That is wrong in a
-			// way that took a segmentation fault to see: "never set" was being
-			// asked as imageView == VK_NULL_HANDLE, and a view destroyed by a
-			// vid_restart is not null, it is a handle to something that is
-			// gone. The first screen wipe after a restart pushed one and the
-			// validation layer died reading it.
-			//
-			// So nothing is carried. A binding is an image whose view is read
-			// now, or the raw descriptor for the BRDF table, or the fallback -
-			// white for the flat maps, the empty cubemap for the cube one,
-			// which is what the call sites use for their own "not present".
-			// A SAMPLER as well as a view, on every branch.
-			//
-			// A combined image sampler needs both, and only the view was ever
-			// checked. An image_t carries the sampler it ended up with in
-			// descriptor_info, filled by vk_update_descriptor_set - and an
-			// image that has not been through that function yet, or a cubemap
-			// created with no data, has a view and a null sampler. Pushing one
-			// is VUID-VkWriteDescriptorSet-descriptorType-02996 and, on
-			// lavapipe, a segmentation fault a few draws later.
-			//
-			// Nothing was ever checking it because nothing ever pushed this set
-			// outside the immediate path, where the images always came from a
-			// material that had finished loading.
 			const image_t *fallback = ( i == VK_DESC_PBR_CUBEMAP_BINDING || i == VK_DESC_PBR_IRRADIANCE_BINDING )
 				? tr.emptyCubemap : tr.whiteImage;
 
@@ -1841,26 +1669,7 @@ static void vk_update_depth_range( Vk_Depth_Range depth_range )
 	vkCmdSetViewport( vk.cmd->command_buffer, 0, 1, &viewport );
 }
 
-/*
-=================
-vk_update_scissor
-
-The scissor is its own piece of state, cached on its own value.
-
-It used to live inside vk_update_depth_range, behind that function's early
-return - so a scissor set while the depth range stayed the same never reached
-vkCmdSetScissor at all. Nothing noticed for as long as the only caller was the
-game's HUD, which sets a rectangle immediately after entering 2D, and entering
-2D is exactly what forces the depth range to be re-sent.
-
-The first caller that clipped inside a 2D block was a list on an interface
-screen that had to scroll, and it clipped nothing whatever. Measured before the
-fix: shrinking the rectangle by forty units on every side changed not one pixel
-of the frame.
-
-A cache is keyed on the thing it caches. This one was keyed on its neighbour.
-=================
-*/
+// vk_update_scissor
 static void vk_update_scissor( void )
 {
 	VkRect2D scissor_rect;
@@ -2833,33 +2642,8 @@ static void vk_compute_tex_mods( const textureBundle_t *bundle, float *outMatrix
 }
 
 // vk_set_attr_color used to sit here under "#if 0 // skip ghoul2 vbo glsl
-// in_colors for now", copying tess.vertexColors into a vertex attribute for the
-// Ghoul2 VBO path. It is gone, and it is not a thing to come back to: there is
-// nothing to copy. Neither the Ghoul2 mesh nor MD3 carries a colour per vertex,
-// which is exactly why gen_vert.tmpl declares no in_color0 under USE_VBO_MODEL
-// and why CalcColor has to supply the missing factor itself. See RG-14 and the
-// comment in shaders/glsl/common/color.glsl.
-//
-// AND IT TOOK THE #endif OF THE GUARD ABOVE IT WITH IT. The dead block opened
-// with
-//
-//     #ifdef USE_VBO_GHOUL2
-//     #if 0 // skip ghoul2 vbo glsl in_colors for now
-//
-// and the #endif twenty lines later closed the INNER one, so the #ifdef ran on
-// to line 2911 and swallowed the three functions below - vk_compute_tex_coords,
-// vk_compute_colors and vk_compute_deform. Their callers are not guarded at
-// all: vk_bind_pipeline_shader calls all three behind a run-time
-// "if ( tess.vbo_model )". So USE_VBO, which reads like a switch and turns
-// USE_VBO_GHOUL2 off with it, cannot be turned off - the build loses the
-// definitions and keeps the calls.
-//
-// The guard is removed rather than moved, because it was wrong in intent as
-// well as in extent: this block is the uniform-driven shading path for EVERY
-// VBO model, and USE_VBO_MDV would reach it with USE_VBO_GHOUL2 off. Whether
-// this tree can build without USE_VBO at all is a separate question and has a
-// backlog row of its own; what is fixed here is that the answer no longer
-// depends on a stray #endif.
+// in_colors for now", copying tess.vertexColors into a vertex attribute for
+// the Ghoul2 VBO path.
 
 static void vk_compute_tex_coords( const textureBundle_t *bundle, vktcMod_t *tcMod, vktcGen_t *tcGen ) {
 	vk_compute_tex_mods( bundle, tcMod->matrix, tcMod->offTurb ); 
@@ -3557,15 +3341,6 @@ void RB_StageIteratorGeneric( void )
 	// Liquid surfaces. Decided per draw rather than at shader load, so that
 	// r_liquids turns the new path off inside a running frame and the two can be
 	// photographed against each other without a map reload.
-	//
-	// Not in the glow or refraction sweeps or the depth pre-pass: those walk the
-	// same list again for their own reasons and none of them wants the water.
-	//
-	// And only in a view that made its own copy of the colour. One that did
-	// not - a cube map face, the screen map, a view without the depth break -
-	// would read what that memory holds now, and since RG-04 it shares it
-	// with the bloom and the tone map: not an older picture but none at all.
-	// Such a view draws the material the surface carries, as r_liquids 0 does.
 	const qboolean liquidPass =
 		( tess.shader->liquidType != LIQUID_NONE && r_liquids->integer
 			&& !backEnd.refractionFill
@@ -3593,13 +3368,6 @@ void RB_StageIteratorGeneric( void )
 
 		// A LIQUID IS ONE PASS, and every other stage of the material is
 		// dropped rather than drawn over it.
-		//
-		// This was the defect that made the finished water invisible on every
-		// retail map: the path ran on stage zero and the material's remaining
-		// stages then drew the old water on top of the new one. Forty-two of
-		// Academy's fifty-five liquid materials have more than one stage, and on
-		// several of them stage zero is not even the water - see FindLiquidStage
-		// for the counts and for textures/common/water2_water written out.
 		if ( liquidPass && stage != tess.shader->liquidStage ) {
 			continue;
 		}
@@ -3624,18 +3392,6 @@ void RB_StageIteratorGeneric( void )
 		tess_flags |= pStage->tessFlags;
 
 		// refraction
-		//
-		// Only when there IS a refraction pass. The pipeline this leads to
-		// samples vk.refraction_extract_image, and with r_refraction off that
-		// image and its descriptor were never created - so a surface that
-		// reached here anyway was drawn with a descriptor set that does not
-		// exist. Measured the first time the personal shield ran at
-		// r_refraction 0: 792 VUID-vkCmdDrawIndexed-None-08600 and as many
-		// VUID-vkCmdBindDescriptorSets-pDescriptorSets-06563 in one run.
-		//
-		// Off, the surface is an ordinary one and draws with the material it
-		// carries, which is what the flag meant before there was a
-		// screen-space pass to send it to.
 #ifdef RF_DISTORTION
 		if ( vk.refractionActive &&
 			( tess.shader->useDistortion == qtrue || backEnd.currentEntity->e.renderfx & RF_DISTORTION ) )
@@ -4052,13 +3808,6 @@ void RB_StageIteratorGeneric( void )
 		Com_Memset( uniform_global.softParticleNear, 0, sizeof( uniform_global.softParticleNear ) );
 
 		// How to read the scene depth texture, for everything that reads it.
-		//
-		//     d = ( p10 * z + p14 ) / ( p11 * z )   ->   dist = c / ( d + b )
-		//
-		// with b = -p10/p11 and c = -p14/p11. Taken from the matrix rather than
-		// from zNear and zFar so that reversed depth, the oblique near plane
-		// portals use, and anything else that rewrites those entries all come
-		// out right without this code knowing about them.
 		{
 			const float *p = backEnd.viewParms.projectionMatrix;
 
@@ -4092,14 +3841,6 @@ void RB_StageIteratorGeneric( void )
 		}
 
 		// Not on the interface, and the crosshair check is what said so.
-		//
-		// The 2D pass draws with the same shader and the same blend modes, and
-		// backEnd.softParticlesReady is still set from the scene that was drawn
-		// a moment earlier - so the crosshair, which sits at a depth that means
-		// nothing, was being faded against the world behind it. The far fade
-		// alone did not show it because the scene depth there is far away and
-		// the fade came out at one; the near fade does, because a 2D fragment's
-		// distance from the eye is a fraction of a unit.
 		if ( backEnd.softParticlesReady && !backEnd.projection2D
 			&& ( r_softParticleScale->value > 0.0f || r_softParticleNear->value > 0.0f )
 			&& ( pStage->stateBits & GLS_BLEND_BITS ) != 0 )
@@ -4124,21 +3865,6 @@ void RB_StageIteratorGeneric( void )
 		}
 
 		// THE PHYSICAL DESCRIPTORS ARE BOUND ONLY WHERE THERE ARE ANY.
-		//
-		// This block was not guarded and everything it calls is: the two
-		// vk_update_pbr_descriptor entries are defined under USE_VK_PBR, and so
-		// are tr.cubemaps and the VK_DESC_PBR_* bindings. So USE_VK_PBR could
-		// not be turned off - the build lost the definitions and kept the
-		// calls. Same shape as RG-14, found by tools/ci/check_guards.py.
-		//
-		// The guard goes on the CALLS rather than on the definitions, which is
-		// the opposite of the fix in vk_vbo.cpp beside it, and the reason is
-		// what the code is: a buffer builder has nothing to do with Ghoul2 and
-		// belongs outside that switch, while binding a normal map to a physical
-		// pipeline is exactly what USE_VK_PBR means. Move THIS out and it would
-		// not compile - the types it names do not exist without it.
-		//
-		// removed glow handling statement, this results in unnecessary glow pass binds?
 #ifdef USE_VK_PBR
 		{
 			qboolean has_cubemap = ( tr.numCubemaps && tess.cubemapIndex > 0) ? qtrue : qfalse;

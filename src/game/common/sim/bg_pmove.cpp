@@ -15072,16 +15072,6 @@ static void PmoveSingle( pmove_t *pmove )
 	}
 
 	// One line per simulated step for the player, when asked.
-	//
-	// Here rather than beside the caller, and that is the whole point of it:
-	// ClientThink sees one command, this sees every step the command was cut
-	// into, so the trace says what was actually integrated. Printed from the
-	// end so the numbers are the result of the step rather than its input, and
-	// with pml.msec rather than the command's interval, because when the steps
-	// are fixed those two are different numbers and the interesting one is this.
-	//
-	// The bench reads these; see the movement lane in smoke_headless.sh and
-	// backlog 46.2.
 	if ( g_moveTrace && g_moveTrace->integer && pm->ps->clientNum == 0 )
 	{
 		Com_Printf( "movetrace t=%i msec=%i org=%.4f %.4f %.4f vel=%.4f %.4f %.4f ground=%i mins=%.2f maxs=%.2f vh=%i\n",

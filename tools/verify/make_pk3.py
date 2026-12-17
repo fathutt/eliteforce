@@ -33,15 +33,6 @@ import zipfile
 
 # A pk3 is DATA. These are not, and the engine does not read them through the
 # filesystem at all - it hands the path to the operating system's own loader,
-# which knows nothing about archives. Packed, a game module is dead weight that
-# can never be read; packed AND deleted, the game has no module and does not
-# start.
-#
-# This is the discovery the note above predicted: "a file the engine insists on
-# finding outside an archive is exactly the kind of thing this script exists to
-# discover". It arrived the day the game module moved into base/, which is where
-# an install puts it - so before that day there was nothing under base/ that
-# could be got wrong this way.
 NOT_DATA = (".so", ".dll", ".dylib", ".pdb")
 
 

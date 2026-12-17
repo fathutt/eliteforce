@@ -1,23 +1,5 @@
 #!/usr/bin/env python3
-"""What this build put under base/, written down so the engine can check it.
-
-The problem this solves is not a bug in any program. The build produces several
-separate things under base/ - shaders.pak, ext_data/, fonts/, icons/, rml/,
-shaders/ and textures/ - and a person assembling a playable folder copies the
-ones he remembers. Two of them were in the instructions and the rest were not,
-so the rest never reached the install: the new interface documents, our materials and
-our pictures. Nothing complained. The engine cannot miss what it was never told
-to expect, so a sky we shipped simply did not appear and the reason was
-invisible from inside the game.
-
-So the build writes down what it produced. df3_manifest.txt is part of the
-payload like everything else in it, which makes the check self-detecting: if
-the manifest is absent, none of our data arrived, and that is precisely what
-the engine says.
-
-Retail archives are deliberately not listed. They are not ours, they are not
-produced here, and the engine already fails loudly and clearly without them.
-"""
+"""What this build put under base/, written down so the engine can check it."""
 
 import argparse
 import os

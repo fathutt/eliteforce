@@ -226,31 +226,7 @@ qboolean CL_AnimForName( const char *glaName, const char *animName,
 	return qtrue;
 }
 
-/*
-=================
-THE MOVES, as they were.
-
-Hard-coded in ui_main.cpp with a comment from 2003 saying it should be
-externalised one day. It still is not, and moving it without changing it is the
-whole point of this file: the arrangement of the screen is a decision to make
-later, and a table that changed on the way would make the two changes
-indistinguishable.
-
-What was dropped: the sound column. Each entry named one of three sounds to play
-with the animation - a jump, a roll, a sabre - and the screen played it through
-the interface's own asset table, which is one of the things being removed. The
-moves screen with no sound is a screen missing a flourish; the moves screen
-holding the old interface open is what this is here to end. UI-52 (numbered UI-68
-  here until 24.09).
-
-AND THEN PUT BACK (UI-52, 24.09), without the table it used to go through. The
-column is the old one - which of three sounds each move was shown with, entry for
-entry - and the sounds are the ones the retail ui/ingame.menu named for it:
-datapadmoveJumpSound, datapadmoveRollSound and datapadmoveSaberSound1..6, the
-last picked at random each time as the old screen did. The paths live here now,
-beside the table they belong to, and the screen asks for one by move.
-=================
-*/
+// THE MOVES, as they were.
 typedef enum {
 	CL_MOVESOUND_NONE,
 	CL_MOVESOUND_JUMP,

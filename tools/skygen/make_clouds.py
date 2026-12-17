@@ -1,40 +1,5 @@
 #!/usr/bin/env python3
-"""The cloud layer that goes over a sky box, generated rather than painted.
-
-A sky shader with STAGES draws them on a dome above the box, and any tcMod on
-those stages moves them. Jedi Outcast ships twenty-three sky shaders and not one
-of them has a stage, which is the whole of "the sky in Outcast is dead".
-
-This writes the picture those stages sample. It is generated for two reasons and
-only one of them is convenience:
-
-  it is OURS. Everything this project puts over a retail level has to be, and a
-  cloud painted from theirs would be a derivative of their art;
-
-  and it has to TILE, which by hand is the hard part and by construction is
-  free. The layer scrolls for as long as the player is outdoors, so a seam does
-  not go past once - it goes past every forty seconds, for ever.
-
-    make_clouds.py <out.png> [--size N] [--seed N] [--check]
-
-WHAT THE PICTURE HAS TO BE, and each of these is a way the result can be wrong
-in a manner nobody notices until it is in front of a player:
-
-  tiling, on a torus. Value noise on a lattice that wraps, at every octave, so
-  the seam does not exist rather than being hidden;
-
-  soft-edged. Clouds are not shapes with borders. The bench's own test pattern
-  has hard edges on purpose - it is measuring pixels that changed - and using
-  that here would put a herringbone in the sky;
-
-  mostly transparent. The box behind it is the level's own sky and the player
-  came for that; this is weather passing in front of it. Alpha peaks below a
-  half on purpose;
-
-  and pale, not white. White cloud over a dark blue evening sky reads as fog on
-  the lens. The colour here is the same hue the box is painted in, lifted in
-  value - measured off the kejim box at 215 degrees.
-"""
+"""The cloud layer that goes over a sky box, generated rather than painted."""
 
 import os
 import struct

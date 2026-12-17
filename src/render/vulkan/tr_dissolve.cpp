@@ -17,31 +17,6 @@ Foundation.
 // The screen dissolve: single-player wipes from the old screen to the new one
 // when a cinematic ends or a level starts. Multiplayer has no such thing, which
 // is why this had to be written rather than found.
-//
-// The screen from before the change is captured into an image, and then drawn
-// back over the new one as a handful of triangles whose vertex alpha is the
-// wipe: one where the old screen is untouched, zero where the new one has taken
-// over, and a ramp across the boundary. That is the whole of it. There is no
-// mask texture, no fragment shader work and no second pass.
-//
-// The retail construction was different and is worth knowing, because it is why
-// the wipe used to look the way it did. The depth buffer was cleared and used as
-// a stencil: a boundary picture was drawn with an alpha TEST to write depth, and
-// the old screen was then drawn once with the depth test set to EQUAL. An alpha
-// test has two answers, so every pixel came out as either the old screen or the
-// new one; the only softness available was the dither pattern baked into that
-// picture, magnified from 64 texels to the width of the screen.
-//
-// What else changed in the move to Vulkan:
-//
-//   - No power-of-two dance. The OpenGL version expanded the captured screen
-//     into a power-of-two texture, cleared the margins, and resampled if the
-//     result was over the driver's limit. Vulkan takes the screen size as it is.
-//   - The capture image is created once and re-uploaded, because images here do
-//     not have a delete: creating one per dissolve would leak one per level.
-//   - Drawing is a render command rather than immediate calls, so it lands in
-//     frame order with the rest of the 2D drawing instead of ahead of it.
-//
 
 #include "tr_local.h"
 
@@ -88,15 +63,6 @@ static dissolve_t	dissolve;
 
 // One pipeline, built on first use and then kept: a dissolve starts at a moment
 // when nobody wants to wait for a pipeline to compile.
-//
-// It used to be three, because the mask was made by writing the boundary into
-// the depth buffer and then drawing the old screen with a depth-equal test - a
-// way of getting a mask out of hardware that could not blend the way this does.
-// Blending the old screen over the new one with an alpha ramp in the vertex
-// colours costs one pipeline, no depth buffer, and no texture, and the ramp is
-// arithmetic - so it is smooth at any size and needs nothing from the retail
-// data. gfx/2d/iris_mono, gfx/2d/iris_mono_rev and textures/common/dissolve are
-// no longer looked for; without them there used to be no wipe at all.
 static uint32_t		dissolve_pipeline;
 static qboolean		dissolve_pipelines_built;
 
@@ -198,24 +164,7 @@ static void RB_DissolveEmit( const dissolveVert_t *verts, int numVerts,
 	tess.numIndexes = 0;
 }
 
-/*
-=================
-RB_DissolveLinear
-
-A wipe that runs along one axis.
-
-The old screen is drawn over the new one, so the alpha is how much of the old
-screen is left: one where it is untouched, zero where the new screen has taken
-over, and a ramp between the two. The ramp is a band fDISSOLVE_EDGE wide that
-travels from just off one edge to just off the other - which is what makes the
-wipe begin on a whole old picture and end on a whole new one, rather than
-starting with the boundary already part way across.
-
-  alpha = 0            before the trailing edge   (the new screen)
-        = 0 .. 1       across the band
-        = 1            after the leading edge     (the old screen)
-=================
-*/
+// RB_DissolveLinear
 static void RB_DissolveLinear( float progress, float spaceW, float spaceH,
 	qboolean bVertical, qboolean bReverse )
 {
@@ -425,14 +374,6 @@ qboolean RE_ProcessDissolve( void )
 	percentage = (int)( ( ( Sys_Milliseconds2() - dissolve.startTime ) * 100 ) / ( 1000.0f * fDISSOLVE_SECONDS ) );
 
 	// r_dissolveFreeze holds the wipe at one point instead of running it.
-	//
-	// A wipe lasts three quarters of a second measured in milliseconds, and
-	// anything that wants to look at it counts frames - so which frame has the
-	// boundary in it depends on how fast the machine is drawing, and a check
-	// that photographs "a frame near the start" photographs whatever happened to
-	// be there. That is not hypothetical: the first attempt at a check for the
-	// soft edge passed identically against a build with the edge quantised back
-	// to a step, because what it had caught was the menu underneath.
 	if ( r_dissolveFreeze && r_dissolveFreeze->integer >= 0 ) {
 		percentage = r_dissolveFreeze->integer;
 		if ( percentage > 100 ) {
@@ -517,34 +458,10 @@ static qboolean R_DissolveCaptureScreen( void )
 
 		// uploadWidth, not width. They are not the same thing and the
 		// difference was a dead graphics card.
-		//
-		// image_t::width is what the caller asked for; uploadWidth is what the
-		// image system actually built, after it clamps to
-		// glConfig.maxTextureSize - which is 2048 here, and is a limit of the
-		// resample scratch rather than of the hardware. On any window wider than
-		// that, R_CreateImage above made a 1280x360 image and recorded 5120x1440
-		// as its size. This test then compared 5120 against 5120, decided the
-		// image was already the right shape, and uploaded 5120x1440 texels into
-		// it: a copy sixteen times larger than the destination, straight past
-		// the end of the allocation.
-		//
-		// The driver's answer to that is VK_ERROR_DEVICE_LOST, reported at the
-		// next fence wait with nothing to say about where it came from. On a
-		// 5120x1440 monitor it happened at the first screen wipe - which is the
-		// transition out of the introduction crawl, so the campaign died on the
-		// way into its first map, every time. Below 2048 wide nothing is clamped
-		// and none of this happens, which is why it took a 32:9 display to find.
 		if ( dissolve.screen->uploadWidth != width || dissolve.screen->uploadHeight != height )
 		{
 			// Finish the uploads already recorded against the old image before
 			// throwing it away. vk_create_image destroys the existing VkImage,
-			// and the staging command buffer can be holding a copy into it that
-			// has been recorded and not yet submitted - the previous wipe's.
-			//
-			// The validation layer says it plainly once the fixture has a wipe
-			// to run: "vkEndCommandBuffer() was called in VkCommandBuffer which
-			// is invalid because bound VkImage was destroyed". A software
-			// rasteriser survives that. A driver does not have to.
 			vk_flush_staging_buffer( qfalse );
 			vk_wait_idle();
 

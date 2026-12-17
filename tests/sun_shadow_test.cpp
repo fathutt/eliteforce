@@ -11,28 +11,6 @@ Foundation.
 */
 
 // The sun's shadow volume, checked as arithmetic.
-//
-// A cascaded shadow map is five claims about a matrix and one about a picture,
-// and only the last of them needs a renderer. The five are: the sun's basis is
-// orthonormal and looks at the scene rather than at itself; every corner of the
-// camera's frustum slice lands inside the volume; the projection is
-// orthographic, so moving along the sun's own direction does not move anything
-// sideways; depth increases away from the sun; and the volume moves in whole
-// texels or not at all.
-//
-// Each is cheap here and expensive in a frame. A volume that misses a corner
-// drops shadows off the edge of the map along a line across the floor. One that
-// follows the camera continuously makes every shadow edge crawl at walking pace
-// - the defect people describe as the shadows swimming, and very hard to
-// attribute by looking. A projection that is quietly perspective puts the
-// occluder and the surface it shades on different texels, so the comparison is
-// between two unrelated depths and the shadows are simply wrong everywhere.
-//
-// Five mutations, all caught: a bounding box instead of a sphere (133
-// failures), no snap (199), a perspective projection (480), a sun looking at
-// itself (5), and no setback for the eye (122).
-//
-// No renderer, no window, no graphics card, no map. Float arithmetic.
 
 #include "../src/render/vulkan/tr_sun_shadow.h"
 
@@ -122,13 +100,6 @@ void sunFromAngles( float azimuth, float elevation, float out[3] )
 }
 
 // EVERY CORNER IS INSIDE, which is the claim the whole thing exists to make.
-//
-// A corner outside the volume is geometry with no depth written for it, and
-// what that looks like in a frame is a shadow that stops at a line across the
-// floor. Checked over a spread of sun angles because the volume is fitted in
-// the sun's basis and a fit that is right for one direction can be wrong for
-// another: the first version of the basis flipped as the sun crossed +Z and
-// nothing here noticed until the elevations went past eighty.
 void testCornersInside()
 {
 	static const float azimuths[] = { 0.0f, 37.0f, 90.0f, 180.0f, 271.0f, 359.0f };
@@ -273,27 +244,6 @@ void testRotationStable()
 }
 
 // AND IT MOVES IN WHOLE TEXELS OR NOT AT ALL.
-//
-// This is the reason the centre is rounded, and the first version of this test
-// asked for the wrong thing. It asked that a step of a tenth of a texel leave
-// the matrix untouched, and that is not what a snap promises: a tenth of a texel
-// can cross a rounding boundary, and there the volume jumps - by exactly one
-// texel, which is the quantum the shadow map has anyway. The test failed and the
-// code was right, which is the better half of that outcome and is why it is
-// written down rather than quietly corrected.
-//
-// What a snap actually promises is that the volume's position is always a whole
-// number of texels from where it was. Continuous following is the defect: it
-// re-samples the same geometry onto a grid shifted by a fraction of a texel
-// every frame, and the edge of every shadow crawls at walking pace - the thing
-// people describe as the shadows swimming, and very hard to attribute by
-// looking.
-//
-// So: walk a hundred tenth-of-a-texel steps and require every displacement, in
-// the sun's own two across-axes, to be an integer number of texels. And require
-// that the walk does move the volume, or the snap has become a freeze - which
-// would look like shadows working perfectly at the spawn point and nowhere
-// else.
 void testTexelSnap()
 {
 	float corners[8][3], moved[8][3], sun[3];
@@ -442,15 +392,6 @@ void testSplits()
 }
 
 // THE SLICES TILE THE FRUSTUM, WITH NO BAND BETWEEN THEM.
-//
-// Corner k of one slice's far face has to be corner k of the next slice's near
-// face, to the float. If it is not, there is a shell of the world that no
-// cascade covers: a band across the floor at a fixed distance from the camera,
-// with no shadows in it, that moves when the player walks. That is very hard to
-// see as a gap and very easy to read as "the shadows flicker".
-//
-// It is also what catches the fov being applied to the wrong axis, which is
-// otherwise invisible on a square window and subtle on any other.
 void testSliceCorners()
 {
 	const float origin[3] = { 120.0f, -40.0f, 65.0f };

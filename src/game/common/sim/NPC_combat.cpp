@@ -1540,23 +1540,7 @@ qboolean NPC_EnemyTooFar(gentity_t *enemy, float dist, qboolean toShoot)
 	return qfalse;
 }
 
-/*
-NPC_PickEnemy
-
-Randomly picks a living enemy from the specified team and returns it
-
-FIXME: For now, you MUST specify an enemy team
-
-If you specify choose closest, it will find only the closest enemy
-
-If you specify checkVis, it will return and enemy that is visible
-
-If you specify findPlayersFirst, it will try to find players first
-
-You can mix and match any of those options (example: find closest visible players first)
-
-FIXME: this should go through the snapshot and find the closest enemy
-*/
+// NPC_PickEnemy
 gentity_t *NPC_PickEnemy( gentity_t *closestTo, int enemyTeam, qboolean checkVis, qboolean findPlayersFirst, qboolean findClosest )
 {
 	int			num_choices = 0;

@@ -1,25 +1,4 @@
 // RATL-01: a string that lands in hash slot zero used to be silently empty.
-//
-// ratl::hash_pool::get_handle returned the SLOT INDEX, and hash() ends with
-// "h &= SIZE_HANDLES - 1", so zero is an ordinary answer for an ordinary
-// string. Its one caller, rufl::hstring, spells zero "no string":
-//
-//     c_str()      returns "" when mHandle is 0
-//     operator!    is true when mHandle is 0
-//     operator==   compares handles and nothing else
-//
-// So roughly one string in SIZE_HANDLES became an empty string that also
-// compared equal to every other such string and to a default-constructed one.
-// In this engine that is a model name, an NPC_type or an animation name.
-//
-// Two different zeroes were being confused and only one of them was reserved:
-// the DATA offset zero is reserved properly - clear() writes mData[0] and
-// starts allocating at 1 - and the SLOT zero was not. Handles are one-based
-// now, so zero means nothing and nothing else.
-//
-// THIS TEST FAILS AGAINST THE CODE AS IT WAS. It searches the same three-letter
-// space the defect was measured over, finds the string that lands in slot zero,
-// and asserts that its handle is not the value that means "no string".
 
 #include <cstdio>
 #include <cstring>

@@ -485,26 +485,7 @@ void ClientUserinfoChanged( int clientNum ) {
 }
 
 
-/*
-===========
-ClientConnect
-
-Called when a player begins connecting to the server.
-Called again for every map change or tournement restart.
-
-The session information will be valid after exit.
-
-Return NULL if the client should be allowed, otherwise return
-a string with the reason for denial.
-
-Otherwise, the client will be sent the current gamestate
-and will eventually get to ClientBegin.
-
-firstTime will be qtrue the very first time a client connects
-to the server machine, but qfalse on map changes and tournement
-restarts.
-============
-*/
+// ClientConnect
 char *ClientConnect( int clientNum, qboolean firstTime, SavedGameJustLoaded_e eSavedGameJustLoaded )
 {
 	gentity_t	*ent = &g_entities[ clientNum ];
@@ -1598,28 +1579,6 @@ void G_SetG2PlayerModel( gentity_t * const ent, const char *modelName, const cha
 
 	// A skin that will not register leaves the model with NO textures, not with
 	// its own.
-	//
-	// That is worth stating plainly because the opposite was written down here,
-	// in a comment that survived from 2003: "it still loads the default skin's
-	// tga's because they're referenced in the .glm". It does not. Every one of
-	// the eighty-two surfaces in the retail kyle/model.glm carries an EMPTY
-	// shader name - checked with a reader over the file - so the .skin is not a
-	// re-texturing of a model that already has textures, it is the only place
-	// the textures come from. No skin, no material, default shader, and a
-	// character drawn in black and white.
-	//
-	// The three-part form is what reaches this. "|head|torso|legs" builds a skin
-	// out of three files and needs all three; jedi_tf, the default player model,
-	// has head_a1, torso_a1 and lower_a1, and kyle has none of them - he has
-	// model_default, model_red, model_blue and model_menu. So the moment
-	// g_char_model names a model whose skins are not in parts, while
-	// g_char_skin_* still hold the defaults, the player is untextured. Measured
-	// on the bench with the retail files: kyle plus head_a1/torso_a1/lower_a1
-	// draws a black and white man.
-	//
-	// Every player model has model_default.skin. Falling back to it turns a
-	// character with no textures into a character with his own, which is the
-	// worst case worth having.
 	if ( !skin && customSkin )
 	{
 		Com_sprintf( skinName, sizeof( skinName ), "models/players/%s/model_default.skin", modelName );
@@ -1627,14 +1586,6 @@ void G_SetG2PlayerModel( gentity_t * const ent, const char *modelName, const cha
 	}
 
 	// AND WHO IT WAS, because the renderer cannot say.
-	//
-	// RE_RegisterSkin prints the path it could not find, which is the half of
-	// the message that does not help: "models/players/player/model_default.skin
-	// did not register" says nothing about which entity is about to be drawn
-	// untextured, or where the name came from. This is the only place that
-	// knows both. Once per entity, and only when the fallback has failed too -
-	// at that point the character HAS no textures, which is the black-and-white
-	// man a player sees.
 	if ( !skin )
 	{
 		gi.Printf( S_COLOR_YELLOW "no skin for %s: model \"%s\", skin \"%s\", "

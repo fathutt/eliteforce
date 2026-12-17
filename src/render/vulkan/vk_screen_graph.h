@@ -13,19 +13,6 @@ Foundation.
 // Full-screen passes on the render graph, one colour target each (RG-01,
 // RG-12): the tone map, the occlusion term and its blur, the screenshot
 // capture.
-//
-// The caller names the images - how each one arrives and how the frame after
-// the graph wants it - and the steps: which image a step renders into and
-// which it samples. Every step draws with dynamic rendering straight on its
-// target's view, nothing loaded, and the barriers between the steps and on
-// the way in and out are compile()'s. The draw callback binds, pushes and
-// draws; the rendering is begun and ended around it.
-//
-// Compiled once, when the images it names are (re)created or the steps
-// change; a frame only executes it, and allocates nothing.
-//
-// The blur chains keep their own vkBlurGraph: the same idea, with the chain's
-// shape - halving sizes, one pipeline per step - built in.
 
 #ifndef VK_SCREEN_GRAPH_H
 #define VK_SCREEN_GRAPH_H

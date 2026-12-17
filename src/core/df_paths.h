@@ -9,15 +9,6 @@ Free Software Foundation -- version 2 only, not "or any later version".
 */
 
 // Install layout and game discovery (FMT-10, DF-Shared-Formats section 6):
-//
-//   <exe>/assets/        platform payload (shaders.pak, fonts, icons, shared rml/shaders/textures)
-//   <data>/shared/       shared game data
-//   <data>/<id>/         a game: its game.dfscript and its data tree (ja, jo, ...)
-//   <user>/logs/         pre-game-selection logs (before a game id is chosen)
-//   <user>/<id>/         portable player writes (config.cfg, saves, screenshots, logs)
-//
-// <data> resolves as: explicit path (fs_datapath / -data) > DF3_DATA env > <base>/data.
-// <user> defaults to <exe>/user; if unwritable, startup refuses loudly with a reason.
 
 #ifndef DF3_CORE_DF_PATHS_H
 #define DF3_CORE_DF_PATHS_H

@@ -23,21 +23,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 ////////////////////////////////////////////////////////////////////////////////////////
 // RAVEN STANDARD TEMPLATE LIBRARY
 //  (c) 2002 Activision
-//
-//
-// Stack
-// -----
-// This is a very simple wrapper around a stack object.
-//
-// First In, Last Out
-//
-//
-//
-// NOTES:
-//
-//
-//
-////////////////////////////////////////////////////////////////////////////////////////
 #if !defined(RATL_STACK_VS_INC)
 #define RATL_STACK_VS_INC
 

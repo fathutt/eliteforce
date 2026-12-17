@@ -26,17 +26,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 // This was including game/common_headers.h, which is q_shared.h plus b_local.h,
 // cg_local.h, g_navigator.h, g_shared.h and g_functions.h - the whole gamecode
-// surface, reached from the file whose own first line calls it "stateless
-// support routines that are included in each code dll".
-//
-// It was the single largest thing holding the engine and the gamecode together.
-// The engine is layered below the game, so every include that points the other
-// way is a place the two cannot be separated, and this one was worth eleven
-// thousand of the thirteen thousand lines that interface measured - from one
-// include site, used only to reach q_shared.h the long way round.
-//
-// GenericParser2.cpp had the same include for the same non-reason and was fixed
-// earlier; the note there says so.
 #include "q_shared.h"
 
 /*
@@ -143,20 +132,6 @@ const int MAX_PARSE_DATA = 5;
 parseData_t parseData[MAX_PARSE_DATA];
 
 // The session stack has a floor, and slot zero is always on it.
-//
-// It used to start empty, at -1, and every parser was then obliged to open a
-// session before touching COM_ParseExt. Dozens do not - they parse whatever
-// buffer they were handed and rely on whichever session someone else left open.
-// That worked only because four functions never closed theirs, so there was
-// always one lying around; and it stopped working the moment a map load opened
-// a fifth, because five is all there are.
-//
-// Both halves of that are fixed by giving the stack a permanent bottom entry.
-// A parser with no session of its own lands on slot zero - its line numbers are
-// meaningless, which was already true - and one that opens a session nests
-// above it and can close it without leaving anyone parsing on nothing. That is
-// what makes closing the four leaks safe, which is what the rest of this change
-// then does.
 static void COM_ResetParseSlot( int slot )
 {
 	parseData[slot].com_lines = 1;
@@ -1133,26 +1108,7 @@ void *Q_LinearSearch( const void *key, const void *ptr, size_t count,
 	return nullptr;
 }
 
-/*
-============================================================================
-
-WHICH GAME THIS IS
-
-Kept here, in code compiled into the engine AND into both gamecode modules,
-because the structures that need to ask are shared between them: the Ghoul2
-instance and playerState_t serialise themselves through methods in headers both
-sides include, and a method cannot call a function that only one side links.
-
-Each module has its own copy of the flag and each sets it once. The engine sets
-it from com_game at startup; a gamecode module sets it from its own identity,
-which it still knows at compile time because it is still built per game.
-
-Reading it before it is set answers "Academy", which is the default the engine
-also takes - so a module that forgets to set it is wrong about Outcast and right
-about Academy, rather than wrong about both.
-
-============================================================================
-*/
+// WHICH GAME THIS IS
 
 static char q_gameId[64] = "";
 static char q_windowTitle[128] = "DF3";
@@ -1225,37 +1181,7 @@ const char *Com_HomepathName( void )
 	return Com_GameId();
 }
 
-/*
-config.cfg, AND NOT df3_ja.cfg ANY MORE - CFG-01.
-
-The game's name was in the file's name because the two games shared a home
-directory: one settings file beside another, and the only thing telling them
-apart was the spelling. They do not share one now - Com_HomepathName above gives
-Outcast and Academy a directory each - so the name was carrying information the
-path already carries, in the one place a person looks when they want to edit
-their settings by hand.
-
-THREE THINGS WERE CHECKED IN THE TREE BEFORE RENAMING IT, because config.cfg is
-a name half the mods in the world also use:
-
-  a pk3 cannot supply it.       FS_FOpenFileRead refuses to answer autoexec.cfg
-                                and this name from inside an archive, and it asks
-                                Com_ConfigName for the spelling - so the guard
-                                follows the rename rather than being left behind
-                                pointing at the old one.
-  a loose one cannot shadow it. FS_AddGameDirectory puts each path at the FRONT
-                                of the search list and the home directory is
-                                added last, so the player's own file is found
-                                before anything in the installation.
-  there are two exec sites.     common.cpp and files.cpp, both through
-                                DF3_CONFIG_NAME, so this function is the whole
-                                rename.
-
-And a config written by the previous build is not abandoned: see
-FS_MigrateLegacyConfig, which renames it once, on disk, the first time the new
-name is missing and the old one is there. Losing every setting and every key
-binding silently is not an acceptable price for a better filename.
-*/
+// config.cfg, AND NOT df3_ja.cfg ANY MORE - CFG-01.
 const char *Com_ConfigName( void )
 {
 	return "config.cfg";

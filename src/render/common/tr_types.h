@@ -254,16 +254,6 @@ typedef struct {
 } r2dVertex_t;
 
 // One glyph of a laid-out string: where it goes and where it comes from.
-//
-// This is what Font_DrawString computes and then draws immediately. A caller
-// that wants a MESH instead of a picture - RmlUi's font engine is the one that
-// does - needs the same numbers handed back rather than consumed, and needs
-// them in one call rather than one per character, because the string is laid
-// out left to right and the pen position is the whole of the state.
-//
-// Positions are relative to the pen, in the same units the caller passes to
-// Font_DrawString: x grows right and y grows DOWN, with the baseline at y zero.
-// Texture coordinates are already normalised against the atlas.
 typedef struct {
 	float		x0, y0, x1, y1;
 	float		s0, t0, s1, t1;
@@ -320,12 +310,6 @@ typedef struct glconfig_s {
 	// The 2D space the head-up display works in: 480 units tall, like the
 	// virtual screen has always been, and as many units wide as the window's
 	// aspect calls for. 640 on a 4:3 display, 853 on 16:9, 1138 on 21:9.
-	//
-	// This is what an element pinned to the right edge is pinned to. Menus do
-	// not use it - they are composed as a picture and fitted into the window
-	// with margins, which is SPACE2D_FRAME in the renderer - but anything that
-	// belongs to the corners of the monitor rather than to the composition
-	// needs a number for where the corner is, and 640 is not it.
 	float					virtualWidth;
 
 	int						displayFrequency;

@@ -1,39 +1,5 @@
 #!/usr/bin/env python3
-"""The colour that covers most of a region, and where that colour sits.
-
-WHY THIS EXISTS. Several checks in this bench name an exact eight-bit colour -
-"the sky face is rgb(0,153,0)", "the floor is white" - and use it as a TAG:
-which face is this, is the floor drawn, is it in front of the camera. The exact
-level was never the question. It was a convenient way to ask, and it stopped
-being available the day a tone curve and a colour space went into the frame,
-because both move every level by design. A check that demands a level is a check
-that demands the renderer not change.
-
-So this asks the question the lane actually has: what colour covers most of this
-region, how much of it does it cover, and where is its centre of mass. The
-answers are compared against each other rather than against a number typed in a
-year ago - a sky face drawn upside down still has the same dominant colour and a
-different centroid; a face on the wrong axis has a different dominant colour
-from its neighbours.
-
-    tga_dominant.py <shot.tga> [--box x0,y0,x1,y1] [--min-share 0.5]
-                    [--centre x0,y0,x1,y1] [--quantise 8]
-
-  --box        the region to look in, in fractions of the image. Default: all.
-  --min-share  fail unless the dominant colour covers at least this fraction of
-               the region. This is the "is it drawn at all" half.
-  --centre     fail unless the dominant colour's centre of mass falls in this
-               box, in fractions of the IMAGE. This is the "in the right place"
-               half.
-  --quantise   round each channel to a multiple of this before counting, so a
-               region that is one colour with a gradient over it still has one
-               dominant colour. Default 8, which is three levels either side.
-
-Prints the dominant colour, its share and its centroid, so a lane can report the
-number it saw rather than only that it was wrong.
-
-Targa stores blue, green, red; that is handled.
-"""
+"""The colour that covers most of a region, and where that colour sits."""
 
 import os
 import struct

@@ -1,50 +1,5 @@
 #!/usr/bin/env python3
-"""Is the screen wipe's boundary a ramp, or a step?
-
-The wipe used to be drawn with an alpha test: the boundary picture was compared
-against a threshold, so every pixel was either the old screen or the new one and
-the only softness available was the dither pattern baked into that picture.
-Stretched from 64 texels across a 21:9 screen, that pattern is what the edge
-looked like. It is geometry with an alpha ramp now, and the question this asks is
-whether the ramp reached the screen.
-
-    tga_soft_edge.py <min run> <shot.tga> [shot.tga ...]
-
-It reads the middle row of each frame and finds the longest run of pixels whose
-value only ever moves one way. That is the measurement, rather than a count of
-distinct values, because a count cannot tell a ramp from a picture: the first
-attempt counted sixty-three values in a frame and passed - and passed just as
-happily with the ramp quantised back to a step, because what it was counting was
-the menu underneath.
-
-Two things this cannot do for itself, and the caller has to arrange:
-
-  - The frame must be a wipe between two DIFFERENT pictures. A wipe blends the
-    screen it captured against the screen being drawn now, and blending two
-    copies of one picture gives that picture at every alpha. Held over a grey
-    load screen arriving at a grey room, the wipe measured one pixel - correctly,
-    because there was nothing in the frame - while the same build measured a
-    hundred and twenty-nine over a coloured one.
-  - The band has to cross the row this reads. A left-to-right wipe crosses every
-    row; a top-to-bottom one crosses this row only while it is halfway down.
-
-A ramp is long and monotonic: a tenth of the screen, changing by a step or two
-per pixel and never turning round. Menu text and edges give runs a few pixels
-long. A step gives none at all.
-
-The check passes if ANY of the frames clears the bar, because when a wipe is on
-screen is a question of frame rate - it runs for three quarters of a second
-measured in milliseconds, and the caller counts frames. Several frames near the
-start of the wipe, and one of them will be inside it.
-
-The value read is the sum of the three channels rather than one of them. A blend
-between two flat colours is linear in every channel at once, so the sum is a ramp
-whenever any channel is - and it has three times the resolution. One channel is
-not enough: the two games' load screens are different colours, and against a
-green sky the red channel of a black-to-green wipe is zero the whole way across.
-That measured as a flat row and reported a step, in the game whose wipe was
-working.
-"""
+"""Is the screen wipe's boundary a ramp, or a step?"""
 
 import os
 import struct
@@ -56,16 +11,6 @@ from margin import say as say_margin  # noqa: E402
 
 
 # --light-ui: THE RAMP IS LINEAR IN LIGHT AND NOT IN LEVELS.
-#
-# A wipe blends two screens, and the blend is linear in the quantity it blends.
-# It happens after the tone curve and before the sRGB encode - it is drawn at
-# the two-dimensional stage, like the rest of the interface - so what reaches a
-# screenshot is that linear ramp with an encode on top of it, and an encode is
-# steep at one end and flat at the other. Flat means neighbouring pixels come
-# out EQUAL, and an equal pair ends a monotonic run.
-#
-# Measured: 130 pixels of run in the plain lane and 28 in the one whose wipe
-# crosses a darker part of the frame, on a wipe that is working in both.
 _LIGHT = None
 
 
@@ -100,26 +45,6 @@ def longest_monotonic_run(path, in_light=False):
     top_down = bool(descriptor & 0x20)
 
     # EVERY ROW, AND THE BEST OF THEM.
-    #
-    # This read the middle row alone, and the docstring above names the price of
-    # that in its own second caveat: the band has to cross the row this reads.
-    # The water-sky lane is where the bill arrived. Its wipe frame is 46 per cent
-    # one flat green sky face, the middle row lands in it, and the tool reported
-    # a run of 20 - the same 20 its own map frame gives with no wipe in it at
-    # all. The check was reading a row with nothing on it and calling that a
-    # step.
-    #
-    # Measured over every row instead, on frames this bench had already taken:
-    #
-    #   wipe frames, four lanes          130, 137, 137, 140
-    #   frames with no wipe in them       57 .. 73
-    #   the same wipe quantised to two     9
-    #     levels, which is what an alpha
-    #     test would have given
-    #
-    # Three groups that do not touch. One row gave 20 for the first group and 20
-    # for the second, which is the same number twice and no measurement at all.
-    # The bar at the call site is 100, between the groups rather than beside one.
     best_overall = 0
     for scan in range(height):
         row = scan if top_down else height - 1 - scan

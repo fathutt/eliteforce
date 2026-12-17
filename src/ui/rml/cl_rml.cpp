@@ -11,26 +11,8 @@ Foundation.
 */
 
 // RmlUi, brought up and taken down with the client.
-//
-// This is the first step of the interface migration and it deliberately draws
-// nothing. What it settles is everything that has to be true before a document
-// can exist: that the library builds against this tree's C++ dialect and
-// warning set, that it links with no font engine and therefore no FreeType,
-// that its diagnostics arrive in the engine's log instead of on stderr, and
-// that its clock is the engine's.
-//
-// The order those were settled in is not an accident. A library that reports
-// its own errors somewhere nobody reads is a library whose first real failure
-// costs a day.
 
 // RmlUi FIRST, before anything of ours.
-//
-// qcommon.h defines RoundUp and RoundDown as two-argument macros and
-// RmlUi/Core/Math.h declares functions with those names. Whichever is second
-// loses, and when it is RmlUi the error is "macro RoundUp requires 2 arguments,
-// but only 1 given" from inside a library header, which reads as a bug in the
-// library. Include order is the whole fix; undefining ours here would leave the
-// next file in this directory to rediscover it.
 #ifdef DF3_RMLUI
 #include <RmlUi/Core.h>
 #include <RmlUi/Core/Elements/ElementFormControlSelect.h>
@@ -409,13 +391,6 @@ void CL_RmlInitSabers( void )
 
 // STAT_HUD_SELECT was the thirteenth slot of sixteen, and nothing anywhere
 // stopped the fourteenth from being the seventeenth. statIndex_t lives in
-// src/core/statindex.h and MAX_STATS is a define in q_shared.h, so the
-// two have never been in the same sentence; the array is written and read by
-// index in msg.cpp, saved whole, and an index past the end would be a silent
-// overrun of playerState_t rather than anything that fails to build.
-//
-// This is the first file that sees both, which is why it is here rather than
-// beside either of them.
 static_assert( STAT_HUD_SELECT < MAX_STATS,
 	"statIndex_t has outgrown stats[MAX_STATS] in playerState_t" );
 // Where every icon sits on its sheet, written by tools/iconsgen/icons.py in the
@@ -530,23 +505,6 @@ static Rml::Context				*rml_context;
 static Rml::ElementDocument		*rml_inspector;
 
 // The console, drawn as a document.
-//
-// THE POINT OF THIS is that there were two panels and two ways to open them. The
-// console had its own text renderer, its own scrollback drawing and its own
-// slide, written in 1996 and carried through every fork since; the settings
-// panel was a document behind a cvar somebody had to know the name of. Reading a
-// message and changing a setting were two different things to switch on, and one
-// of them was `set cl_inspector 1`.
-//
-// They are one panel now and one key. The console's BEHAVIOUR did not move -
-// the scrollback, the history, the completion and the notify lines are all still
-// in cl_console.cpp, which is where they belong - only its drawing did.
-//
-// rml_console_tried is not a cache of the failure for tidiness. Without it a
-// missing rml/console.rml is retried every frame, at a file open and a parse
-// each, on the one install where the interface documents did not arrive - which
-// is exactly the install that can least afford it and the one whose owner is
-// already looking at a console to find out why.
 static Rml::ElementDocument		*rml_console;
 static qboolean					rml_console_tried;
 
@@ -557,26 +515,10 @@ static Rml::ElementDocument		*rml_connect;
 static qboolean					rml_connect_tried;
 
 // How many rows of scrollback the panel shows.
-//
-// A number and not "as many as fit", because the panel's height is a percentage
-// in a style sheet and the client cannot ask it how many rows that is without
-// laying the document out first - which is the thing that has not happened yet
-// when this runs. Overshooting is free: rows past the bottom are clipped by
-// overflow: hidden, and the buffer stops handing them out at the wrap point
-// anyway.
 #define CON_RML_ROWS 40
 
 // The console's two sizes, IN REAL PIXELS rather than in the units the document
 // is laid out in.
-//
-// The document is 640x480 and drawn into the fitted frame, so a size written in
-// the style sheet is a size in FRAME units, and the same number is a different
-// number of pixels on every monitor. Twelve of them read as twelve on the bench
-// at 1280x720 and as forty-eight on a 2560-wide screen, which is what a person
-// saw and reasonably called four times too big.
-//
-// So both are worked out per frame from the resolution, and the style sheet
-// says its own sizes in ems so that they follow.
 #define CON_RML_TEXT_PIXELS 16
 #define CON_RML_PANEL_PIXELS 300
 
@@ -638,61 +580,16 @@ static qboolean					rml_menu_navigating;
 
 // THE DESIGN BOX AND THE SPACE, which are two different things, and telling
 // them apart is the whole of why this interface stopped being pillarboxed.
-//
-// The SPACE is where the drawing lands: SPACE2D_SCREEN, the shape of the
-// window, as many units across as the window is wide and as many down as it is
-// tall, both divided by r_uiScale. It is never 640x480 except by coincidence,
-// and on 21:9 it is not close.
-//
-// The DESIGN BOX is what a document is written against, and it is 480 UNITS
-// TALL - the same 480 the rest of this engine's 2D has always been, which is
-// why every number already in every document keeps meaning what it meant. The
-// context's density-independent ratio maps those units onto the space, so a
-// screen written once is the same size in the same place on every monitor, and
-// r_uiScale magnifies it without a document knowing there is such a thing -
-// because r_uiScale changes the space, and the ratio follows.
-//
-// The box's WIDTH is not written down here. It is sixteen ninths of the height,
-// in the style sheet, in vh - see div#stage in df3.rcss. Putting it here as
-// well would be the same number in two places.
-//
-// What the two together buy is the thing the old arrangement could not do: the
-// BACKDROP is the space and the CONTENT is the box. A document's body reaches
-// the edge of the monitor while its rows stay in a 16:9 rectangle in the
-// middle. The old way fitted the whole interface, backdrop included, into a 4:3
-// picture with black bars beside it - which on a wide screen is a quarter of
-// the monitor spent on nothing, backdrop included.
 #define RML_DESIGN_H	( (float)SCREEN_HEIGHT )
 
 static float					rml_spaceW;
 static float					rml_spaceH;
 
 // The cursor, in the same space the document is laid out in.
-//
-// Kept here rather than taken from the menu system's, because the menu's
-// belongs to the menu: it moves when the menu is up and stops when it is not,
-// and the panel is meant to be usable in the middle of a map with no menu
-// anywhere.
-//
-// Started at zero rather than at a middle worked out here: the space is not
-// known until the renderer is up, and CL_RmlSpace centres it the first time it
-// is asked.
 static float					rml_cursorX;
 static float					rml_cursorY;
 
 // How long a screen takes to arrive and to leave, in milliseconds.
-//
-// ONE number, set from here on the document rather than written in the style
-// sheet, and that is deliberate. The client has to know the duration anyway -
-// it decides when the faded-out document is destroyed - and a duration written
-// in both places is a pair that disagrees the first time one of them moves:
-// short in the client and the screen is cut off mid-fade, long and a frame is
-// spent on a document at zero opacity.
-//
-// A cvar rather than a constant for the same reason r_speeds is: the effect is
-// a few frames long and a check that has to catch it mid-flight cannot be
-// written against a fixed hundred and twenty milliseconds on a machine whose
-// frame time is unknown. The bench turns it up.
 static cvar_t					*cl_rmlFade;
 
 static int CL_RmlFadeMs( void )
@@ -714,26 +611,7 @@ static void CL_RmlClick_f( void );
 static void CL_RmlDrag_f( void );
 static void CL_RmlKey_f( void );
 
-/*
-=================
-CL_RmlSpace
-
-Read the size of the space the interface is drawn in, and follow it.
-
-Called once a frame before anything is laid out, because all three things that
-change it happen without asking us: the window is resized, the renderer is
-restarted, and r_uiScale is turned. The context has to be told, or a document
-keeps the layout it had at the old size and the cursor keeps hitting elements
-that have moved - which is the shape the old code could not have, because it was
-pinned to 640x480 and therefore never wrong and never right either.
-
-The dp ratio is set again with the dimensions rather than once at creation, for
-the same reason: it is derived from the height, and the height moves.
-
-False means there is nothing to draw into yet. That is the state before the
-first frame and after a renderer is torn down, and it is not an error.
-=================
-*/
+// CL_RmlSpace
 static qboolean CL_RmlSpace( void )
 {
 	float w = 0.0f, h = 0.0f;
@@ -775,12 +653,6 @@ static qboolean CL_RmlSpace( void )
 
 	// SAID OUT LOUD, every time it changes, and the width is the whole point of
 	// saying it: a context 640 wide would mean the interface is being laid out
-	// in a 4:3 picture again, and the difference between that and this is
-	// invisible in a screenshot of a menu that happens to be narrow.
-	//
-	// It is also what a bench check reads instead of assuming 640 - which is
-	// what it did, and what made a full-width console panel look like a drawer
-	// that had overshot the screen.
 	Com_Printf( "RmlUi: context %ix%i, window %ix%i\n",
 		(int)w, (int)h, cls.glconfig.vidWidth, cls.glconfig.vidHeight );
 
@@ -944,11 +816,6 @@ static const char *rml_test_document =
 // The inspector panel, and now the settings screen, are the same list of
 // settings drawn two ways. The list is in cl_options.cpp; what is here is the
 // drawing, the clicking and the reading back.
-//
-// The panel keeps RAW VALUES and the screen shows NAMES, which is not an
-// inconsistency: "shadow filter 4" is what somebody debugging a shadow map
-// wants to see, and "shadows on" is what somebody changing a setting wants.
-// One table, two presentations, and the difference is one call.
 
 static void CL_RmlEscape( const char *in, Rml::String &out )
 {
@@ -1008,31 +875,7 @@ static void CL_RmlCollectRows( Rml::ElementDocument *doc )
 // A stack rather than one previous screen: menus nest - settings has controls
 // under it, and load has a confirmation - and one slot would send escape from
 // three levels down to the top in one step, silently.
-/*
-=================
-CL_RmlDocumentFor
-
-The document for THIS game, falling back to the one both games share.
-
-    rml/outcast/main.rml     if the file is there and this is Outcast
-    rml/main.rml             otherwise
-
-One binary runs two games whose menus do not look alike, and there are only two
-ways to arrange that: branch inside every document, or let the file name carry
-the answer. The file name is better for the reason the whole RmlUi move is
-better - what a screen looks like stops being code - and it is better for a
-second reason that matters more here: a screen the two games SHARE stays one
-file. Most of them will.
-
-Falls back rather than requiring both. A per-game copy exists where the two
-games disagree and nowhere else, so adding one is adding a file and removing one
-is removing a file.
-
-The prefix is a game name and not "jk2"/"jka", because com_game already spells it
-"outcast" and "academy" and a second spelling of the same fact is a second thing
-to get wrong.
-=================
-*/
+// CL_RmlDocumentFor
 static const char *CL_RmlDocumentFor( const char *document )
 {
 	// FMT-10: per-game RML documents live in data/<id>/rml/<name>.rml and
@@ -1042,27 +885,7 @@ static const char *CL_RmlDocumentFor( const char *document )
 }
 
 
-/*
-=================
-CL_RmlPruneDoors
-
-Take out the rows that lead nowhere.
-
-A row whose id is "goto_<name>" opens rml/<name>.rml, and whether that file
-exists depends on the game: the pause screen is one document shared by both, and
-a screen only one of them has would be a door in the other's wall. Clicking it
-does nothing at all - the setting is written, no document loads, and the menu
-sits there - which is the least explicable way for a menu to be wrong.
-
-Done by REMOVING the row rather than by branching in the document, for the same
-reason the per-game file names exist: what a screen offers should follow from
-what is on the disk. Add the file and the row appears; there is nothing to keep
-in step.
-
-Runs once when a document opens, so a row costs one file lookup on a screen
-change and nothing per frame.
-=================
-*/
+// CL_RmlPruneDoors
 static void CL_RmlPruneDoors( Rml::Element *element )
 {
 	if ( !element ) {
@@ -1190,18 +1013,6 @@ public:
 		Rml::String	deepest;
 
 		// UP UNTIL SOMETHING ANSWERS, not up until something has an id.
-		//
-		// The walk used to stop at the first element with an id, on the
-		// reasoning that the row is the thing with the id. It is - and so are
-		// the spans inside it, because they need ids for the client to write
-		// values into them. So a click that landed on the number, or on the
-		// key a controls row shows, hit an id nothing was bound to and stopped
-		// there. It did nothing at all, silently, on the element a person was
-		// most likely to be aiming at.
-		//
-		// Twice in one day, on two different screens, which is what turned it
-		// from a case to add into a rule to change: an id inside a row is a
-		// handle for the client, not a claim on the click.
 		while ( element ) {
 			const Rml::String id = element->GetId();
 
@@ -1211,15 +1022,6 @@ public:
 				}
 
 				// ONE FOCUS, shared by the pointer and the keyboard.
-				//
-				// Clicking a row used to leave the keyboard where it was, so
-				// the next arrow press started somewhere the person was not
-				// looking. Two cursors on one screen is the defect; which of
-				// them moved last is not a distinction anybody makes.
-				//
-				// Rows only, and this does nothing for an id that is not one -
-				// focusing a span inside a row would take the focus off the row
-				// it belongs to.
 				CL_RmlFocusById( id.c_str() );
 
 				rml_inEvent = qtrue;
@@ -1245,36 +1047,7 @@ public:
 
 static Df3OptionListener rml_listener;
 
-/*
-=================
-A model inside a document.
-
-RmlUi draws rectangles and text; a lightsaber hilt turning in a menu is neither,
-and it is the one thing in this whole migration that the library cannot be asked
-to do. So it is an element of our own: RmlUi lays it out like any other box and
-calls OnRender when it is that box's turn, and what happens then is a scene.
-
-TWO KINDS OF MODEL, because the screens that are left need the second one. A
-path ending in .glm is a Ghoul2 model - a skeleton, a mesh bound to it, and a
-skin file that says which material each surface wears - and every remaining
-screen (the character, the sabre) is one of those. Anything else is a plain
-model with a handle.
-
-The difference costs more than a branch. A Ghoul2 model HAS NO BOUNDS: the
-renderer cannot answer how big it is, because how big it is depends on the pose
-it is in. The old interface solved that by having the menu file state them and
-falling back to a man-sized box; so does this, and the box is the same one.
-
-OnRender runs after the element's own background and border and BEFORE its
-children, which is the right order here - a name or a number written over the
-model belongs on top of it.
-
-The viewport is in WINDOW pixels, not in the 640x480 the document is laid out
-in, and the fitted frame's offset has to be added. Getting that wrong does not
-look like a bug in this element: on a wide screen the model simply appears
-somewhere else, and the natural suspicion is the layout.
-=================
-*/
+// A model inside a document.
 class Df3ModelElement : public Rml::Element
 {
 public:
@@ -1406,19 +1179,6 @@ public:
 				}
 
 				// A SECOND SKELETON IN THE FIRST ONE'S HAND.
-				//
-				// Only when the hilt is not already the model: saber= with no
-				// model= made the hilt the model above, and bolting it to
-				// itself is not a thing. Otherwise the hilt is loaded as its
-				// own instance and attached to the character's *r_hand bolt,
-				// which is how the old interface did it and the only way a
-				// blade can be drawn from a moving hand at all - a bolt is a
-				// position relative to whatever carries it.
-				//
-				// The hilt's own skin is set from the .sab rather than from the
-				// document, because it is a property of the hilt: a screen that
-				// had to name it would be a screen that could name the wrong
-				// one.
 				if ( g2valid && !saber.empty()
 						&& Q_stricmp( name.c_str(),
 							CL_SaberModel( saber.c_str() ) ) == 0 ) {
@@ -1440,15 +1200,6 @@ public:
 							}
 
 							// WHERE IT HANGS, and the document says.
-							//
-							// "*r_hand" is a SURFACE on the shipped player
-							// models, and a bolt named with a leading star is
-							// looked for among surfaces first and among bones
-							// second. A model built without that surface - any
-							// model that is not one of theirs - has to name a
-							// bone instead, so the name is an attribute with
-							// the shipped one as its default rather than a
-							// constant that quietly means "their models only".
 							const Rml::String boltName =
 								GetAttribute<Rml::String>( "bolt", "*r_hand" );
 							const int bolt = re.G2API_AddBolt( &ghoul2[0],
@@ -1490,15 +1241,6 @@ public:
 		}
 
 		// The element's box, in window pixels.
-		//
-		// This used to work out a 4:3 rectangle centred in the window and place
-		// the model inside it, because that is where the interface was drawn.
-		// The interface is drawn in the window now - SPACE2D_SCREEN - so the
-		// mapping is a scale and no offset, and the two numbers it scales by
-		// come from the renderer rather than from a copy of its arithmetic.
-		//
-		// A refdef is in real pixels whatever space the 2D around it is in,
-		// which is why this conversion exists at all.
 		const float vidW = (float)cls.glconfig.vidWidth;
 		const float vidH = (float)cls.glconfig.vidHeight;
 
@@ -1524,16 +1266,6 @@ public:
 		refdef.time = DF3_UsToMs( cls.realtime );
 
 		// A MAN-SIZED BOX when nobody can be asked.
-		//
-		// The renderer knows how big a plain model is because it is one shape.
-		// A Ghoul2 model is a skeleton and its size is a property of the pose,
-		// so there is nothing to ask - the old interface took the numbers from
-		// the menu file and fell back to a man when the file said nothing, and
-		// this does the same with a "bounds" attribute. The camera distance is
-		// worked out from them, so a model whose box is wrong is not misplaced,
-		// it is the wrong SIZE: a wristwatch drawn as a man is a speck in the
-		// top of its own element, which is exactly what the fixture's flat quad
-		// looked like before this attribute existed.
 		vec3_t mins, maxs;
 
 		if ( g2valid ) {
@@ -1582,19 +1314,6 @@ public:
 		ent.renderfx = RF_LIGHTING_ORIGIN | RF_NOSHADOW;
 
 		// THE TINT, and it is not a colour of the whole model.
-		//
-		// It reaches the renderer as the entity's colour and paints only the
-		// stages whose material says "rgbGen lightingDiffuseEntity". In the
-		// shipped player materials those are the robes, vests and trousers for
-		// five of the six playable species, and the face, head and tentacles
-		// for the Twi'lek - so one choice is a colour of clothes for a human
-		// and a colour of skin for a Twi'lek, and nothing in the data says
-		// which. Measured off the shipped players.shader; written down here
-		// because the screen shows it and cannot explain it.
-		//
-		// White when the document says nothing, which is what "no tint" means
-		// in the shipped data too: the first entry of most PlayerChoice.txt
-		// files is plain white.
 		ent.shaderRGBA[0] = ent.shaderRGBA[1] = ent.shaderRGBA[2] = 255;
 		ent.shaderRGBA[3] = 255;
 
@@ -1627,38 +1346,7 @@ public:
 
 		// The angle is the document's, and it is not decoration: a model whose
 		// faces point away from the camera is drawn, culled and invisible, and
-		// there is nothing in the frame to say which of those happened. That
-		// cost most of a session - every measurement said the draw was
-		// submitted with the right shader, the right viewport and the right
-		// projection, because it was.
-		// A QUARTER TURN BETWEEN THE TWO KINDS, and it is measured rather than
-		// reasoned. A plain model faces the viewer at half a turn: it is
-		// authored looking down its own -X and this view looks down +X. The
-		// same model as a skeleton needs 270, and the fixture says so in
-		// pixels - the identical quad drew 41850 of them at 270 and 774 at 180,
-		// which is the same quad edge-on. Somewhere under G2_ConstructGhoulSkeleton
-		// a Ghoul2 model is turned a quarter of a circle before the entity's own
-		// axis is applied.
-		//
-		// The DEFAULT differs and the attribute does not: a document that says
-		// nothing gets a model facing it, and a document that says a number
-		// still means an ordinary yaw. Hiding the quarter turn inside the
-		// attribute would make every number in every screen mean something
-		// different from what it says.
-		// THE ANIMATION THE DOCUMENT ASKED FOR.
-		//
-		// Set when it CHANGES rather than every frame: G2API_SetBoneAnim
-		// restarts the animation and blends into it, so calling it sixty times
-		// a second is a character permanently a hundred and fifty milliseconds
-		// into one pose. A screen that steps through moves changes the
-		// attribute, and this notices.
-		//
-		// A NAME, NOT A NUMBER, because the number is a position in a table
-		// that differs between the two games and a frame range that differs
-		// between skeletons - see CL_AnimForName. A move whose name the
-		// skeleton does not have is not an error: a mod's character has its own
-		// animation.cfg, and a preview standing still is the honest picture of
-		// a move it cannot do.
+		// there is nothing in the frame to say which of those happened.
 		if ( g2valid && animName != anim ) {
 			anim = animName;
 
@@ -1681,14 +1369,6 @@ public:
 						cls.realtime, -1, DF3_MsToUs( 150 ) );
 
 					// SAID, and the frame range is the reason.
-					//
-					// "The preview is standing still" has three causes that
-					// look alike from outside: the name was never resolved, it
-					// was resolved to a range this skeleton fills with one
-					// frame, or it plays and ends on a pose that looks like a
-					// stand. Only the first is a fault, and only the range
-					// tells the three apart. It is printed when the animation
-					// CHANGES, which is a person clicking a row.
 					Com_Printf( "model: %s does %s, frames %i..%i\n",
 						model.c_str(), anim.c_str(),
 						found.firstFrame,
@@ -1730,13 +1410,6 @@ public:
 
 		// AND THE BLADES, after the thing that carries them and before the
 		// scene is rendered.
-		//
-		// The angles and origin handed over are the ENTITY's, unchanged: a bolt
-		// is a position relative to whatever is carrying it, so the blade of a
-		// hilt in a hand follows the hand only if the hand's own placement goes
-		// in. Passing the view's origin here instead draws a blade at the
-		// camera, which is a lit bar across the whole element and reads as a
-		// rendering fault rather than as a wrong argument.
 		if ( g2valid && !saber.empty() && saberModel >= 0 ) {
 			CL_SaberDrawBlades( ghoul2, saberModel, saber.c_str(),
 				CL_SaberColor( bladeName.c_str() ), angles, ent.origin, 1.0f );
@@ -1808,13 +1481,6 @@ static void CL_RmlRegisterElements( void )
 }
 
 // One row, activated.
-//
-// The ids are a small vocabulary and every screen speaks it: "back" leaves,
-// "goto_<name>" opens rml/<name>.rml, "map_<name>" starts a map, "quit" leaves
-// the game, "opt_<cvar>" cycles a setting, and the two debug-view arrows step a
-// range. A screen that wants none of these still
-// gets keyboard navigation, because navigation is about rows and not about what
-// the rows do.
 static void CL_RmlSetDatapadPage( int page );
 
 // The controls screen's waiting row, and the two functions that move it. See
@@ -1847,22 +1513,7 @@ static const uiOption_t *CL_RmlOptionFor( const char *cvar )
 	return nullptr;
 }
 
-/*
-=================
-CL_RmlStepRow
-
-Left or right on the focused row.
-
-A TOGGLE FLIPS EITHER WAY and does not clamp, which is not an exception so much
-as the same rule: clamping exists so that a control can show how far it goes,
-and a switch with two positions has nothing to show. Everything else stops at
-the ends.
-
-The debug view is a range and steps by one in the direction given, which is what
-its two arrows do when they are clicked - so the keyboard and the pointer agree
-about it without either knowing what the other does.
-=================
-*/
+// CL_RmlStepRow
 static void CL_RmlStepRow( const char *id, int direction )
 {
 	if ( !strncmp( id, "opt_", 4 ) ) {
@@ -1888,29 +1539,7 @@ static void CL_RmlStepRow( const char *id, int direction )
 	}
 }
 
-/*
-=================
-The character screen.
-
-Four lists and a man. The lists are what is on the disk - see cl_players.h - and
-the man is the same <model> element every other screen uses, told which file and
-which skin by the same four cvars the lists write.
-
-WHY THE CVARS AND NOT A STRUCTURE. Everything about a character is already a
-cvar and has to stay one: g_char_model and its three skins are
-CVAR_ARCHIVE|CVAR_SAVEGAME, so a saved game carries them and the gamecode reads
-them when it builds the player. A screen holding the answer somewhere else would
-be a second place for it to live, and the two would disagree the first time
-anything else set one.
-
-WRITTEN AS SOON AS A ROW IS PICKED, with no OK button. The old interface had
-one, and behind it a pair of functions that copied ui_char_* to g_char_* and
-back. Two sets of the same four names, kept in step by remembering to call
-them - and one of the two is what the model in the corner was drawn from, so
-the screen could show a character the game would not give you. One set, written
-at the moment a person picks.
-=================
-*/
+// The character screen.
 static const char *rml_charCvars[UI_PART_COUNT] = {
 	"g_char_skin_head",
 	"g_char_skin_torso",
@@ -1982,31 +1611,13 @@ static void CL_RmlFillColumn( Rml::ElementDocument *doc, const char *host,
 		"</div>";
 
 	for ( int i = 0; i < count; i++ ) {
-		// THE PICTURE FIRST AND THE NAME AFTER IT. A skin's name is a file
-		// name - head_a1, head_b2 - which tells a person nothing about the face
-		// they are choosing, and the vanilla screen is a grid of pictures for
-		// that reason. The name stays beside it because a picture cannot be
-		// searched for and cannot be read out to somebody.
-		//
-		// Every skin offered HAS an icon: a skin without one is not on the list
-		// at all - see cl_players.cpp - so this is not a fallback, it is the
-		// row's own picture.
+		// THE PICTURE FIRST AND THE NAME AFTER IT.
 		const char *icon = iconOf ? iconOf( i, part ) : "";
 
 		html += Rml::String( "<div class=\"opt" ) + ( i == chosen ? " on" : "" ) +
 			"\" id=\"" + rowPrefix + va( "%i", i ) + "\">";
 
 		// A SQUARE OF THE COLOUR ITSELF, where the row IS a colour.
-		//
-		// The shipped data names a picture for each one, and the picture is a
-		// swatch: a square of that colour with the game's border drawn round
-		// it. Drawing the colour instead is the same information without a
-		// file - and without the two ways it can be missing, since a swatch
-		// that failed to load leaves a row that says a word and shows nothing.
-		//
-		// It goes in the STYLE and not in a class, because the set of colours
-		// is whatever the file says and a style sheet cannot have a rule per
-		// value.
 		if ( icon && icon[0] == '#' ) {
 			html += Rml::String( "<div class=\"swatch\" style=\"background-color: " )
 				+ icon + ";\"/>";
@@ -2014,20 +1625,6 @@ static void CL_RmlFillColumn( Rml::ElementDocument *doc, const char *host,
 		}
 
 		// A LEADING SLASH, and it is the whole reason this works.
-		//
-		// Everything a document names is resolved against the DOCUMENT'S OWN
-		// directory, which is the right rule for the style sheet beside it and
-		// the wrong one for a model's icon two directories away: asked for as
-		// "models/players/x/icon.tga" from rml/character.rml, it is looked for
-		// at "rml/models/players/x/icon.tga" and quietly does not load. The
-		// slash is how a document says "from the top", and RmlUi hands it
-		// through untouched.
-		//
-		// The file system then takes the path with the slash still on it and
-		// finds the file anyway - it builds paths by joining strings, and a
-		// doubled separator is nothing to either platform. Measured, because
-		// the obvious next move is to strip it somewhere and that would be code
-		// nothing needs.
 		if ( icon[0] ) {
 			html += Rml::String( "<img src=\"/" ) + CL_RmlEsc( icon ) + "\"/>";
 		}
@@ -2061,31 +1658,7 @@ static const char *CL_RmlSkinIcon( int index, int part )
 	return UI_SpeciesSkinIcon( rml_charSpecies, (uiPlayerPart_t)part, index );
 }
 
-/*
-=================
-The rows of the character screen, and what each column is a list OF.
-
-Five things a person chooses about who they are, and the shipped data does not
-lay them out that way - so this is where the data is turned into the screen.
-
-  species   a directory under models/players. Sex and race together, because
-            that is what a directory is: jedi_hm is a human male. Splitting
-            them would mean a table in here saying which is which, for every
-            model anybody ever adds.
-  head      a head_ skin. Also picks the hands, which is a property of the
-            shipped files rather than a decision here.
-  outfit    a torso_ skin and the lower_ skin of the same letter, offered as
-            ONE choice. See UI_BuildSets: the pairing is a rule this client
-            applies, and torsos with no trousers are not offered.
-  tint      a colour from PlayerChoice.txt, shown as the colour itself.
-  hilt      a .sab, and its blade colour beside it.
-
-NAMED "Style 1", "Style 2", not head_a1. A skin's name is a file name and tells
-a person nothing about the face they are choosing; the vanilla screen answers
-that with a grid of pictures and this one answers it with a number, which is
-readable, sayable and the same in every language.
-=================
-*/
+// The rows of the character screen, and what each column is a list OF.
 // Defined further down beside the rest of the string handling.
 static const char *CL_RmlText( const char *key );
 
@@ -2217,34 +1790,9 @@ static int	rml_moveGroup;
 static int	rml_move;
 
 // WHICH POWER THIS VISIT'S POINT WENT ON, or minus one for none yet.
-//
-// Kept here and not read back out of ui_forcepower_inc, although that cvar is
-// written whenever this changes. The cvar's default is nought, and nought is
-// also the number of the first power - so a screen that read it would open
-// believing the point had already been spent on Heal. The old screen had the
-// same two: uiInfo.forcePowerUpdated is the live answer and the cvar is what
-// the SAVE carries. Two names for one idea is worth avoiding in general and is
-// right here, because they mean different things: one is "this visit" and the
-// other is "the last visit ever made".
 static int	rml_force_spent = -1;
 
-/*
-=================
-CL_RmlBuildCharacter
-
-Three documents, one builder.
-
-The full screen from the main menu has all six columns. The pause screen has
-the half a new game did not fix - clothes, colour, blade - and Outcast's has
-only the blade, because that is the whole of what that game lets a person
-change. Each column fills only if the document names a host for it, so what a
-screen offers is a property of the screen.
-
-One builder rather than one per screen, because three would be the same code
-with different lines deleted, and the day one of them learned something the
-others would not.
-=================
-*/
+// CL_RmlBuildCharacter
 static void CL_RmlBuildCharacter( Rml::ElementDocument *doc )
 {
 	// ANY of the hosts. A document with none of them is not one of these
@@ -2422,11 +1970,6 @@ static qboolean CL_RmlActivate( const char *id )
 			// Rebuilt at once, because what changed is on the screen: the
 			// chosen row moves and the blade in the preview turns colour in
 			// the same frame the row is clicked.
-			//
-			// ONE builder for all three screens that have a blade on them -
-			// the full character screen, the pause one and Outcast's - because
-			// each column fills only if the document names a host for it.
-			// Three builders would be the same code with lines deleted.
 			CL_RmlScheduleRebuild( RML_DIRTY_CHARACTER, id );
 		}
 
@@ -2734,24 +2277,6 @@ static qboolean CL_RmlActivate( const char *id )
 	}
 
 	// INSERT rather than append, for all three of the commands below.
-	//
-	// Appending puts a menu action behind whatever is already queued, and what
-	// is queued is not the menu's business - on the bench it is a config file
-	// full of waits, so a save clicked in the middle of one ran after the run
-	// had ended and wrote nothing. A person clicking Save means now, not after
-	// the rest of somebody else's buffer.
-	// QUIT ASKS FIRST, and "quit_now" is the answer.
-	//
-	// Leaving to the desktop is the one row in the interface that cannot be
-	// undone and that can cost an hour of play, and the row sits two lines below
-	// Load game on the pause screen. The retail menus asked; ours went straight
-	// out.
-	//
-	// The confirmation is a document like any other, so the row here opens it
-	// rather than describing it. If the file is not on the disk the row still
-	// does what it says - a missing dialog must not turn Quit into a dead
-	// button - and says why, once, because a menu that quietly changes its mind
-	// about asking is worse than either behaviour.
 	if ( !strcmp( id, "quit" ) ) {
 		const char *ask = CL_RmlDocumentFor( "rml/quit.rml" );
 
@@ -2771,18 +2296,6 @@ static qboolean CL_RmlActivate( const char *id )
 	}
 
 	// A MAP NAMED BY THE DOCUMENT, which is how a campaign starts.
-	//
-	// The old menu's "startgame" script held the answer in the engine -
-	//
-	//     Com_IsOutcast() ? "map kejim_post\n" : "map yavin1\n"
-	//
-	// - which is a fact about the two games' campaigns compiled into the client.
-	// It belongs in the screen that offers to start one, and now that a screen
-	// can be per-game there is somewhere for it to live.
-	//
-	// A map name and not an arbitrary command. These documents are ours, so the
-	// difference is not about trust; it is that "map_kejim_post" says what the
-	// row does when you read the file, and a general "run this" would not.
 	if ( !strncmp( id, "map_", 4 ) ) {
 		const char *mapName = id + 4;
 		char fallback[MAX_QPATH];
@@ -3138,23 +2651,7 @@ static void CL_RmlUpdateOptions( Rml::ElementDocument *doc, uiOptionSet_t set,
 static void CL_RmlLocaliseTree( Rml::Element *el );
 static const char *CL_RmlText( const char *key );
 
-/*
-=================
-CL_RmlConnect
-
-The screen between pressing New game and the level being there.
-
-WHAT IT SHOWS THAT THE OLD ONE DID NOT: the words. UI_UpdateConnectionString and
-UI_UpdateConnectionMessageString have been called from four places in this client
-for as long as it has existed, and what they wrote was read by nothing -
-UI_DrawConnect painted a background and stopped. So the game has always known
-which retry it is on, and always known what a server said when it refused, and
-neither has ever reached a person.
-
-Returns whether it drew. False means the caller does what it did before, which
-is what makes this removable one screen at a time.
-=================
-*/
+// CL_RmlConnect
 qboolean CL_RmlConnect( void )
 {
 	if ( !rml_active || !CL_RmlSpace() ) {
@@ -3213,24 +2710,7 @@ void CL_RmlConnectDone( void )
 	rml_connect_tried = qfalse;
 }
 
-/*
-=================
-CL_RmlBuildBinds
-
-The controls screen: what a key does, and how to change it.
-
-Rows like every other screen - same class, same id shape - so the keyboard, the
-pointer and the bench treat them as rows without knowing what a binding is.
-What makes this screen different from the settings list is not the markup: it is
-that activating a row does not change anything. It starts WAITING, and the next
-key press is the answer.
-
-WHY WAITING IS A MODE AND NOT A DIALOGUE. Every other way of asking "which key"
-needs a list of keys to choose from, and the list is the keyboard - a hundred
-and fifty entries, most of which nobody has. Pressing the key is the shortest
-path and the only one that works for a key this table has never heard of.
-=================
-*/
+// CL_RmlBuildBinds
 /*
 =================
 CL_RmlBuildFailure
@@ -3246,28 +2726,7 @@ read, so a game module that has not been rebuilt still says why.
 */
 static const char *CL_RmlText( const char *key );
 
-/*
-=================
-CL_RmlBuildError
-
-What went wrong, on the screen you land on afterwards.
-
-An error drops the player to the front menu and leaves the reason in
-com_errorMessage. The old interface popped a dialog over the menu to say it; the
-new one has said nothing at all, so every dropped map, missing file and refused
-model since the front menu moved has looked like the game deciding to go back to
-the menu on its own.
-
-CLEARED WHEN SHOWN, because it is a message and not a state. Left set, it comes
-back every time the menu is opened for the rest of the session - which is what
-"you have already been told this" looks like from the other side.
-
-ESCAPED, because it is not our text. The message is a printf from anywhere in
-the engine and it can hold anything, and inner RML is markup: a message with a
-less-than in it would be parsed as a tag and take the rest of the screen with
-it. Two characters is all it takes to be safe here.
-=================
-*/
+// CL_RmlBuildError
 static void CL_RmlBuildError( Rml::ElementDocument *doc )
 {
 	Rml::Element *host = doc->GetElementById( "error" );
@@ -3286,16 +2745,6 @@ static void CL_RmlBuildError( Rml::ElementDocument *doc )
 
 	// PRINTED BEFORE THE CVAR IS CLEARED, and that order is the whole of a
 	// use-after-free this had until the sanitizer said so.
-	//
-	// Cvar_VariableString hands back a pointer INTO the cvar - its own string,
-	// not a copy - and Cvar_Set frees that string before storing the new one.
-	// So clearing the message first and printing it afterwards reads a hundred
-	// and sixteen bytes that were handed back to the allocator two calls ago.
-	//
-	// It fired on every run of this bench and had never been seen: the error
-	// screen is drawn whenever a map fails to load, which this fixture does on
-	// purpose, and freed memory that nothing has reused yet still holds the
-	// text. It printed the right message every time.
 	Com_Printf( "RmlUi: the menu is showing an error: %s\n", message );
 
 	Cvar_Set( "com_errorMessage", "" );
@@ -3400,22 +2849,7 @@ static void CL_RmlBindWaiting( Rml::ElementDocument *doc, int row, qboolean wait
 	value->SetClass( "waiting", false );
 }
 
-/*
-=================
-CL_RmlBindKey
-
-A key press while a row is waiting.
-
-Returns whether it was consumed, which is every key: a screen that is waiting
-for a key and lets one through would bind nothing and fire whatever that key
-already does, on the screen the person is looking at.
-
-Escape cancels and binds nothing - it is how somebody leaves, and a controls
-screen that can eat its own way out is one you edit a config file to escape.
-Backspace and delete take the binding away, which is the other thing a person
-wants from this screen and the one no list of keys can offer.
-=================
-*/
+// CL_RmlBindKey
 static qboolean CL_RmlBindKey( int key )
 {
 	const int row = rml_bindWait;
@@ -3454,34 +2888,7 @@ static qboolean CL_RmlBindKey( int key )
 	return qtrue;
 }
 
-/*
-=================
-CL_RmlBuildForce
-
-The Force powers and what they are at, for the screen that spends a point.
-
-PORTED AS IT WAS, deliberately. The retail rule is one point per visit: raise a
-power and every other row stops being a button until the point is taken back
-again. It is a strange rule - it is a menu that does one thing and then refuses
-to do anything else - but it is the rule the campaign was balanced against and
-the one the tier screens hand a point to. Making the screen reachable at any
-time with a pool of saved points is UI-63, and it is a change to the GAME rather
-than to this file.
-
-WHERE THE NUMBERS COME FROM: src/engine/api/loadout.h, which exists precisely so that
-this screen does not do what the old one did - reach into svs.clients[0] and
-increment the player's power level from the other side of the interface.
-
-WHICH POWERS: whatever the document lists. A row is force_<n> where n is the
-engine's own force power number, so Outcast's document leaves out the five
-Academy added and neither side needs to know that the other did. The client
-fills in the level and the state; it does not decide the contents.
-
-THE SPENT POINT is remembered in ui_forcepower_inc, which is where the old
-screen kept it and which the save carries - see CL_CreateGameCvars. Minus one is
-"nothing spent yet", which is what FP_UPDATED_NONE meant.
-=================
-*/
+// CL_RmlBuildForce
 static void CL_RmlBuildForce( Rml::ElementDocument *doc )
 {
 	Rml::Element *host = doc->GetElementById( "force" );
@@ -3517,14 +2924,6 @@ static void CL_RmlBuildForce( Rml::ElementDocument *doc )
 
 		// THREE CLASSES AND THEY ARE THREE DIFFERENT REASONS a row is not a
 		// button, which is why they are not one class called "off":
-		//
-		//   maxed - this power is already at three
-		//   spent - the point went somewhere else this visit
-		//   taken - the point went HERE, and this row is the one that can undo
-		//
-		// A style sheet that wants to draw all three the same can; one that
-		// wants to say why can too, and the person reading the screen is
-		// entitled to know which of the three it is.
 		row->SetClass( "maxed", level >= UI_FORCE_MAX_LEVEL );
 		row->SetClass( "spent", spent >= 0 && spent != power );
 		row->SetClass( "taken", spent == power );
@@ -3538,41 +2937,7 @@ static void CL_RmlBuildForce( Rml::ElementDocument *doc )
 	}
 }
 
-/*
-=================
-CL_RmlBuildMissions
-
-The tier hub: which Academy missions this tier offers and which are done.
-
-WHERE THE LIST COMES FROM: THE DISK, by the same rule the GAME already uses to
-decide a map is a tier mission. g_target.cpp records a completed level in
-tiers_complete only when
-
-    mapname[0] == 't' && mapname[2] == '_' && mapname[1] is 1, 2 or 3
-
-so "t<N>_*" is not a convention this screen invented - it is the campaign's own
-definition, written down in the game module, and reading maps/t<N>_*.bsp asks
-the same question of the same install.
-
-WHY NOT THE RETAIL MENUS. The mission list lives in ui/tier1.txt and the maps
-are hard-coded inside itemDefs in the .menu files - the format this whole change
-exists to delete. Keeping a parser for it alive in order to remove it is the one
-answer that cannot be right.
-
-WHAT THE DISK CANNOT SAY, and therefore what a small file of ours carries:
-which story map follows a tier, how many of its missions unlock that, and a
-readable name for each. Absent, the screen still works - it lists what is
-installed under the map's own name and offers no follow-on - which is also the
-correct behaviour for a mod that added missions and did not describe them.
-
-WHICH TIER: tier_storyinfo, with the ranges the old screen used. They have gaps
-- 1 to 4, 7 to 9, 12 to 14 - and the gaps are the story missions between tiers,
-so a number inside one is "you are between tiers" rather than an error. When it
-is outside all three, the highest tier named in tiers_complete is used, and
-failing that the first: a save from before this screen existed still opens on
-something.
-=================
-*/
+// CL_RmlBuildMissions
 /*
 =================
 The campaign file, which carries only what the disk cannot say.
@@ -3764,13 +3129,6 @@ static void CL_RmlBuildMissions( Rml::ElementDocument *doc )
 			onward->SetId( va( "map_%s", next ) );
 
 			// AND NAMED, but only where the file gave it a name.
-			//
-			// DF3_CampaignName answers with the map's own name when nobody
-			// described it, and "hoth2" is a worse label on this row than the
-			// sentence the document already has - it is the one row on the
-			// screen that is not a mission, and a raw map name there reads as a
-			// mission nobody titled. So the row keeps the document's words
-			// unless the campaign file had something better to say.
 			const char *title = DF3_CampaignName( CL_RmlCampaign(), next );
 
 			if ( strcmp( title, next ) != 0 ) {
@@ -3783,27 +3141,7 @@ static void CL_RmlBuildMissions( Rml::ElementDocument *doc )
 		tier, shown, done );
 }
 
-/*
-=================
-CL_RmlBuildMoves
-
-What the player can do, and a character doing it.
-
-PORTED AS IT WAS. Six groups - acrobatics and one per sabre style - and up to
-sixteen moves in each, with the animation played on a preview. The table is in
-src/client/cl_moves.cpp, moved from the old interface without a change, so that
-rearranging the screen later is a separate change from moving it.
-
-TWO LISTS AND ONE PREVIEW, which is the shape the character screen already uses:
-the group is a row, the move is a row, and the preview is an element that reads
-attributes. The client sets the attributes; it does not know what a sabre style
-is and does not need to.
-
-The state is two numbers and they live here rather than in cvars. A screen's
-cursor is not something a save should carry, and the old screen kept the same
-two in its own struct.
-=================
-*/
+// CL_RmlBuildMoves
 static void CL_RmlBuildMoves( Rml::ElementDocument *doc )
 {
 	Rml::Element *groups = doc->GetElementById( "movegroups" );
@@ -3881,25 +3219,7 @@ static void CL_RmlBuildMoves( Rml::ElementDocument *doc )
 		CL_MoveCount( rml_moveGroup ), rml_move );
 }
 
-/*
-=================
-CL_RmlBuildSaves
-
-The list of saved games, from the directory rather than from a table.
-
-The first list on any of these screens whose contents the engine does not know
-until it looks. What makes it different from the settings list is not the
-markup - it is a row per file, with the same class and the same id shape as
-every other row, so the keyboard, the pointer and the bench all treat it as
-rows without knowing what a save is.
-
-"current" is skipped: it is the engine's working file, not a game anybody saved.
-A file whose comment will not read is skipped too, and that is the reason this
-asks for the comment at all rather than listing names - a truncated or
-half-written save is a file that exists and cannot be loaded, and a menu that
-offers it is a menu that fails when it is used.
-=================
-*/
+// CL_RmlBuildSaves
 static void CL_RmlBuildSaves( Rml::ElementDocument *doc )
 {
 	Rml::Element *host = doc->GetElementById( "saves" );
@@ -3952,26 +3272,7 @@ static void CL_RmlBuildSaves( Rml::ElementDocument *doc )
 	host->SetInnerRML( html );
 }
 
-/*
-=================
-CL_RmlBuildDatapad
-
-The datapad, laid out from what the client game answered rather than drawn by it.
-
-Four pages and a status line, and every one of them is rows - the same class and
-the same id shape as a settings row or a saved game, so the keyboard, the pointer
-and the bench treat them as rows without knowing what an objective is.
-
-WHICH PAGE is a property of the DOCUMENT, not of a flag here: the host element
-says which list it wants, so a screen that shows all four at once and a screen
-that shows one at a time are the same code. cl_datapadPage is only what the tabs
-set when there is one host.
-
-The state is asked for ONCE per build. It is a snapshot of a moment, which is
-what a screen is, and the alternative - asking per row - would let the answer
-change halfway down the list.
-=================
-*/
+// CL_RmlBuildDatapad
 static int	rml_datapadPage;
 
 static void CL_RmlBuildDatapad( Rml::ElementDocument *doc );
@@ -4224,27 +3525,7 @@ static void CL_RmlColoured( const char *line, Rml::String &out )
 	}
 }
 
-/*
-=================
-WHICH DOCUMENT IS ON TOP, said once instead of falling out of load order.
-
-RmlUi draws documents in the order they were loaded unless something says
-otherwise, and for most of this project's life that was the right order by
-accident: the menu was rarely up while a diagnostic panel was, so whichever
-loaded last was the one being looked at.
-
-It stopped being an accident when the front menu became the only interface and
-started standing up by itself the moment nothing else is on screen. The menu is
-built after the inspector and after the test document, so it loaded last and
-covered both - the inspector reported itself in the top left, which is where an
-element right-aligned in a document nobody can see reports itself, and the test
-document reported no pixels at all.
-
-So the order is a number now, and it is the order of INTEREST rather than of
-loading: the screen a person navigates, the diagnostics over it, and the console
-over everything, because the console is what is read when the rest has failed.
-=================
-*/
+// WHICH DOCUMENT IS ON TOP, said once instead of falling out of load order.
 #define RML_Z_MENU		"0"
 #define RML_Z_TEST		"50"
 #define RML_Z_INSPECTOR	"100"
@@ -4347,36 +3628,10 @@ static void CL_RmlConsole( void )
 	}
 
 	// THE SLIDE, and both halves of it ride on one number.
-	//
-	// con_height and the animation belong to the console, so nothing here keeps
-	// a second idea of how far open it is - it asks. The console drops from the
-	// top and the panel comes in from the right, together, because they are one
-	// thing opened with one key and two animations that agreed most of the time
-	// would be worse than either.
-	// TWO NUMBERS, and they are not the same one. The height of the console is
-	// a fraction of the SCREEN - it slides to con_height, a half by default -
-	// while the drawer wants shut to be 0 and open to be 1. Using the first for
-	// both left the drawer stopped halfway with its right-hand half outside the
-	// screen; see the note on Con_OpenFraction.
 	const float height = Con_DisplayFrac();
 	const float open = Con_OpenFraction();
 
 	// SIXTEEN REAL PIXELS, whatever the monitor is.
-	//
-	// A size written in a style sheet is a size in the units the document is
-	// laid out in, and the same number is a different number of pixels on every
-	// screen. Twelve of them read as twelve on the bench, which draws at
-	// 1280x720, and as forty-eight on a 2560-wide monitor - which is what a
-	// person saw and reasonably called four times too big.
-	//
-	// So the number is worked out here rather than written there, and it is
-	// worked out from the SPACE rather than from a 4:3 frame: this used to
-	// derive the ratio from a fitted rectangle four units wide for every three
-	// of height, and there is no such rectangle any more. The space covers the
-	// window, so one unit is vidHeight / spaceH real pixels on both axes.
-	//
-	// It is set on the body and inherited, so a rule that wants to be bigger or
-	// smaller says so in ems in the style sheet and stays right on every screen.
 	const float unitsPerPixel = ( cls.glconfig.vidHeight > 0 && rml_spaceH > 0.0f )
 		? ( rml_spaceH / (float)cls.glconfig.vidHeight ) : 1.0f;
 
@@ -4516,30 +3771,7 @@ static void CL_RmlInspector( void )
 	CL_RmlUpdateOptions( rml_inspector, UI_SET_DEBUG, qfalse );
 }
 
-/*
-=================
-CL_RmlClick_f
-
-A click at a place, from the console.
-
-This exists for the bench, and it is honest about what it does and does not
-cover: everything from the context's hit test down - which element was under the
-point, which listener fires, which cvar moves - and nothing above it, because it
-calls the context itself.
-
-THE SEAM IT NAMES IS NOW CROSSED BY inspector_point, above, which aims at an
-element and hands the delta to IN_PushMouseDelta - into SDL's own queue, back out
-of SDL_PollEvent, through Sys_QueEvent, CL_MouseEvent, CL_MouseOwner and
-CL_RmlMouseMove. That is the route a person has, and UI-60 lived on it for five
-days because nothing here took it.
-
-Both are kept and both are used. This one is cheap and says nothing about
-routing; that one is the whole path and costs a frame of waiting, because
-SDL_PushEvent queues the event and IN_ProcessEvents drains it at the top of the
-next frame. A lane that clicks fifty rows wants this; a lane that asks whether a
-person could click at all wants that.
-=================
-*/
+// CL_RmlClick_f
 static void CL_RmlClick_f( void )
 {
 	// Whichever document is up. The inspector first, because it is on top of
@@ -4614,13 +3846,6 @@ static void CL_RmlClick_f( void )
 
 	// WHAT IS ACTUALLY UNDER THE POINT, named before the click rather than
 	// deduced from what happened after it.
-	//
-	// A click that lands on the wrong document is silent in every other way:
-	// the coordinates are right, the row is where the log says it is, and
-	// nothing moves. Asking the context which element it would hit turns that
-	// into one line - and the answer is a DOCUMENT as well as an element,
-	// because two of them can overlap and which is in front is not something a
-	// caller can see.
 	{
 		Rml::Element *hover = rml_context->GetHoverElement();
 		Rml::ElementDocument *owner = hover ? hover->GetOwnerDocument() : nullptr;
@@ -4636,24 +3861,7 @@ static void CL_RmlClick_f( void )
 	CL_RmlFlushDirty();
 }
 
-/*
-=================
-CL_RmlDrag_f
-
-Press inside an element, move, let go.
-
-A drag is not a click with a bigger number on it: RmlUi decides an element is
-being dragged on the FIRST MOVE after the press, and only if the element's
-"drag" property says it may be. So the three steps have to be three calls with
-a move between them, and one move is not enough either - the first move past
-the press is what starts the drag, and the ones after it are what carry it.
-
-Written as a command rather than as three inspector_click calls because the
-press and the release have to bracket the moves, and inspector_click does both
-in one go on purpose - a lane that could leave a button held down would leave it
-held down.
-=================
-*/
+// CL_RmlDrag_f
 static void CL_RmlDrag_f( void )
 {
 	Rml::ElementDocument *doc = rml_console ? rml_console
@@ -4704,53 +3912,8 @@ static void CL_RmlDrag_f( void )
 	Com_Printf( "inspector_drag: %s from %i,%i by %i\n", Cmd_Argv( 1 ), x, y, by );
 }
 
-/*
-=================
-CL_RmlRect_f
-
-Where an element is, without touching it.
-
-inspector_click prints this too, but clicking to find out where something is
-changes the thing you were measuring - the centre of a list is a row, and the
-listener walks up from whatever was hit. This is the read-only half, and it
-exists so a lane can write "the box is where the document says it is" instead of
-a fraction somebody worked out once. A screen that gets redesigned then moves its
-own checks with it.
-=================
-*/
-/*
-=================
-CL_RmlPoint_f
-
-    inspector_point <element id> [click]
-
-THE POINTER WALKED ONTO AN ELEMENT THE WAY A PERSON WALKS IT THERE.
-
-inspector_click, three commands below, calls the context's ProcessMouseMove and
-ProcessMouseButtonDown directly. That covers everything from the hit test down
-and nothing above it: not CL_MouseOwner, not CL_RmlWantsMouse, not the pointer
-this engine draws. A whole class of defect is therefore invisible to it, and one
-lived in the tree for five days - the pointer was handed to a document only on
-the screen that has a settings list, so every other screen had no cursor at all.
-It was reported from a real build. BEN-49.
-
-This is the other one. It works out where the element is, works out the delta
-from where the pointer is now, and hands that to IN_PushMouseDelta, which puts a
-motion event into SDL's own queue. It comes back out of SDL_PollEvent inside
-IN_ProcessEvents and goes through the translation, Sys_QueEvent, CL_MouseEvent,
-CL_MouseOwner and CL_RmlMouseMove exactly as a person's mouse does.
-
-AIMING IS NOT THE PART THAT WAS CHEATING. Knowing where a row is on screen is
-what a person does with their eyes; delivering the event past the routing is
-what inspector_click does and what this exists not to do. So the element lookup
-here is the same lookup inspector_rect makes, and the only difference from a
-real mouse is which muscle moved it.
-
-The event does not arrive in this frame. SDL_PushEvent queues it and
-IN_ProcessEvents drains the queue at the top of the next one, so a check on the
-result belongs after a wait, and mouseowner prints where the pointer ended up.
-=================
-*/
+// CL_RmlRect_f
+// CL_RmlPoint_f
 // The input layer's way in. Declared here rather than by including the system
 // header, which is not the client's to include; common.cpp names Sys_ and CIN_
 // functions the same way for the same reason.
@@ -4773,15 +3936,6 @@ static void CL_RmlPoint_f( void )
 
 	// "centre" IS NOT AN ELEMENT, and it is here because a lane has to hand the
 	// pointer back.
-	//
-	// Where it hands it back TO cannot be a number written in a config: the
-	// document's space is the window's shape, so the middle of it is 426,240 on
-	// this bench and something else on any other. Leaving the pointer parked on
-	// a row instead is not an option either - a hovered row is drawn
-	// differently, and every frame comparison after it in the same lane then
-	// measures the hover. That is exactly what the first version of this did:
-	// two checks about escape returning to the menu went red with 38 thousand
-	// pixels of difference, all of them one highlighted row.
 	if ( !Q_stricmp( Cmd_Argv( 1 ), "centre" ) ) {
 		const int targetX = (int)( rml_spaceW * 0.5f );
 		const int targetY = (int)( rml_spaceH * 0.5f );
@@ -4870,25 +4024,7 @@ static void CL_RmlRect_f( void )
 		(int)pos.x, (int)pos.y, (int)size.x, (int)size.y );
 }
 
-/*
-=================
-CL_RmlStyle_f
-
-    inspector_style <element id> <property>
-
-What a property RESOLVES to, this frame, after everything that touches it.
-
-Written for the fade and useful beyond it. An animation is a property being
-moved by RmlUi rather than by anything the client can be asked about, so the
-only honest way to find out whether one is running is to read the value while it
-runs - and the value is not in the document, in the style sheet or in any
-variable here.
-
-It is also the check for a silent zero. A style sheet may declare an animation
-that the library never plays and nothing says so; the frame looks like a frame.
-This turns that into a number.
-=================
-*/
+// CL_RmlStyle_f
 static void CL_RmlStyle_f( void )
 {
 	Rml::ElementDocument *doc = rml_menu ? rml_menu
@@ -4926,28 +4062,7 @@ static void CL_RmlStyle_f( void )
 		prop->ToString().c_str() );
 }
 
-/*
-=================
-CL_RmlText_f
-
-    inspector_text <element id>
-
-What an element says, and whether it fits.
-
-TWO QUESTIONS THAT ARE ONE MEASUREMENT. A screen that reads its labels from the
-string table and a screen that has them compiled in look identical while the
-language is English, so the text has to be read back to say which is which. And
-the moment the labels come from a file, they can be longer than the box they
-were laid out for - German runs about half again the length of English and
-Russian further - so the same call reports the width the box gives and the width
-the content wants.
-
-Content wider than the client area is text that has nowhere to go: depending on
-the overflow property it is clipped, it spills, or it pushes its neighbours. All
-three are wrong, and none of them can be seen in a screenshot of an English
-build.
-=================
-*/
+// CL_RmlText_f
 static void CL_RmlText_f( void )
 {
 	Rml::ElementDocument *doc = rml_console ? rml_console
@@ -4982,20 +4097,7 @@ static void CL_RmlText_f( void )
 		Cmd_Argv( 1 ), rml.c_str(), client, content );
 }
 
-/*
-=================
-CL_RmlKey_f
-
-A key press, from the console, for the bench.
-
-The same seam as inspector_click and drawn in the same place: everything from
-the key handler down is covered - which row moves, what Enter does to it, what
-escape closes - and the platform half is not, because nothing here has a
-keyboard. A lane that drove the real key path would have to reach through SDL
-and the window manager under Xvfb, and a lane that pretended to cross that seam
-would be worse than one that names it.
-=================
-*/
+// CL_RmlKey_f
 static void CL_RmlKey_f( void )
 {
 	static const struct { const char *name; int key; } keys[] = {
@@ -5025,14 +4127,8 @@ static void CL_RmlKey_f( void )
 			continue;
 		}
 
-		// Through the client's own key entry point rather than straight into
-		// the handler below it. That is the difference between covering "what
-		// this file does with escape" and covering "what escape does", and the
-		// second is the question: escape with no screen up has to reach the
-		// routing in cl_keys.cpp and open one.
-		//
-		// Down and up both, because a screen that only ever sees half a press
-		// is a screen the bench has not actually exercised.
+		// Through the client's own key entry point rather than straight into the
+		// handler below it.
 		CL_KeyEvent( keys[i].key, qtrue, Sys_Microseconds() );
 		CL_KeyEvent( keys[i].key, qfalse, Sys_Microseconds() );
 
@@ -5062,12 +4158,6 @@ qboolean CL_RmlOpenMenu( qboolean inGame )
 
 	// NOT DURING A CUTSCENE, which is the rule the old interface had and this
 	// one did not until it was given it.
-	//
-	// SG_GameAllowedToSaveHere( qtrue ) asks only the camera question - it is
-	// the game module's own answer to "is the player watching rather than
-	// playing" - and a menu over a scene the game is directing is a menu that
-	// stops the scene it is over. Escape during a cutscene means skip it, and
-	// it still does: this returns false and cl_keys does what it did before.
 	if ( cls.state != CA_DISCONNECTED && !SG_GameAllowedToSaveHere( qtrue ) ) {
 		return qfalse;
 	}
@@ -5096,29 +4186,7 @@ void CL_RmlClearFailedMenu( void )
 	rml_menu_failed[0] = '\0';
 }
 
-/*
-=================
-CL_RmlSetActiveMenu
-
-The engine asking for a screen BY NAME, answered by a document where there is
-one.
-
-This is the seam the old interface is removed through. Everything in the engine
-that wants a screen calls UI_SetActiveMenu with one of three names - "mainMenu",
-"ingame", "datapad" - and each name that has a document here stops reaching
-code/ui at all. A name with no document yet falls through, which is what makes
-this removable one screen at a time instead of in one jump.
-
-    false   not handled: the caller must do what it did before
-    true    handled: a document is up, or one already was
-
-ALREADY UP COUNTS AS HANDLED, and that is not a detail. cl_scrn calls this every
-frame while disconnected - "force menu up" - so answering by setting the cvar
-each time would put the main menu back over whatever the player had navigated
-to, once per frame, and the settings screen would be unreachable from the front
-menu while looking perfectly fine from the console.
-=================
-*/
+// CL_RmlSetActiveMenu
 qboolean CL_RmlSetActiveMenu( const char *name )
 {
 	const char *document = nullptr;
@@ -5128,13 +4196,6 @@ qboolean CL_RmlSetActiveMenu( const char *name )
 	}
 
 	// A TABLE, because the list stopped being three.
-	//
-	// The engine asks for a screen by one of these names from four places, and
-	// the last two arrived through a KEY BINDING rather than through the menu:
-	// "uimenu ingamesavemenu" is what the save key does, and has been since
-	// 2002. A name with no document here used to fall through to the old
-	// interface, which is what let the screens move one at a time; now it is
-	// simply a name nothing answers to, and the caller says so.
 	static const struct { const char *name; const char *document; } screens[] = {
 		{ "mainMenu",			"rml/main.rml" },
 		{ "ingame",				"rml/ingame.rml" },
@@ -5182,17 +4243,6 @@ qboolean CL_RmlSetActiveMenu( const char *name )
 	}
 
 	// A DIFFERENT SCREEN IS UP, and what happens next depends on who asked.
-	//
-	// cl_scrn calls this every frame while the client is disconnected - "force
-	// menu up" - so answering that by setting the cvar would put the front
-	// screen back over whatever the player had navigated to, sixty times a
-	// second: the settings screen would be unreachable from the menu and
-	// perfectly reachable from the console, and nobody could write that report.
-	//
-	// Every other name is an explicit request. "uimenu ingamesavemenu" is a key
-	// somebody pressed, and pressing it while the pause menu is up is exactly
-	// when it is pressed - refusing there would make the save key work only
-	// from inside the game, which is the opposite of what it is for.
 	if ( !Q_stricmp( name, "mainMenu" ) ) {
 		if ( cl_rmlMenu->string[0] ) {
 			return qtrue;
@@ -5292,30 +4342,7 @@ qboolean CL_RmlWantsMouse( void )
 		return qfalse;
 	}
 
-	// A screen standing in for the menu takes the mouse whenever it is up. The
-	// inspector does not: it is a panel read while something else is being
-	// looked at, and one that grabbed the pointer the moment it appeared would
-	// make the game unplayable while it was up. cl_inspector 2 is the opt-in.
-	//
-	// WHENEVER IT IS UP, and until now the code said something narrower than the
-	// sentence above it: the test was "a screen is up AND it has a settings list
-	// on it". That was written the day the settings screen was the only screen
-	// there was, and it aged into a defect the moment there was a second one.
-	// The list is hosted by an element called "groups", which the main menu, the
-	// save list, the datapad, the character screen, the force screen and every
-	// other screen do not have - so on all of them the pointer stayed with the
-	// game: no cursor drawn, no hover, no click, and the motion turning the view
-	// behind a menu nobody could use.
-	//
-	// Nothing on the bench could see it. Every lane clicks through
-	// inspector_click, which drives the RmlUi context directly and asks nobody
-	// whose pointer it is, so the one path a player has - motion into
-	// CL_MouseEvent, routed by this function - was covered on exactly one screen
-	// out of a dozen. Reported from a real build as "no mouse and no cursor in
-	// the new menu"; the lane that would have caught it asks mouseowner with the
-	// front screen up.
-	// Keep mouse ownership across the 120 ms screen-to-screen fade so the
-	// cursor does not vanish or leak into the camera mid-transition (UI-98).
+	// A screen standing in for the menu takes the mouse whenever it is up.
 	if ( rml_menu || ( rml_menu_closing && cl_rmlMenu && cl_rmlMenu->string[0] ) ) {
 		return qtrue;
 	}
@@ -5360,28 +4387,7 @@ void CL_RmlMouseMove( int dx, int dy )
 	rml_context->ProcessMouseMove( (int)rml_cursorX, (int)rml_cursorY, 0 );
 }
 
-/*
-=================
-CL_RmlIsFullscreen
-
-Does the screen that is up cover the whole window?
-
-The one thing this answer is used for is whether the WORLD is drawn behind it,
-and a menu that covers the window makes rendering the level underneath a scene
-nobody sees. The old interface has answered this for twenty years and there was
-no equivalent here, which is why an opaque pause menu still cost a full frame of
-the level behind it.
-
-THE DOCUMENT SAYS, and that is the whole design: fullscreen="1" on the body. It
-is a property of a screen - the main menu covers everything, the console is a
-drawer over the game, the inspector is a panel read while something else is
-being looked at - and a list of screen names kept in the client would be a
-second place to change every time a document is added.
-
-Only the menu is asked. The console and the inspector are never full screen by
-construction; the connection screen has no world behind it to skip.
-=================
-*/
+// CL_RmlIsFullscreen
 qboolean CL_RmlIsFullscreen( void )
 {
 	if ( !rml_active || !rml_menu ) {
@@ -5393,16 +4399,6 @@ qboolean CL_RmlIsFullscreen( void )
 	}
 
 	// AND ONLY WHEN IT HAS FINISHED ARRIVING.
-	//
-	// A screen fades in, and for those hundred and twenty milliseconds it is
-	// not covering anything - it is a translucent sheet over the game. Skipping
-	// the world under it would make the fade a cut to black with a menu
-	// appearing on it, which is the opposite of what the fade is for.
-	//
-	// The one that is LEAVING does not count either, and needs no test here:
-	// the client moves it out of rml_menu the moment it starts to go, precisely
-	// so that every question asked about rml_menu answers about the screen a
-	// person is using.
 	const Rml::Property *opacity = rml_menu->GetProperty( "opacity" );
 
 	if ( opacity && opacity->Get<float>() < 0.99f ) {
@@ -5480,21 +4476,7 @@ static int CL_RmlNextRow( int from, int step )
 	return ( ( from + step ) % count + count ) % count;
 }
 
-/*
-=================
-CL_RmlKeyEvent
-
-Escape, the arrows and Enter. Everything else falls through to whoever else
-wants it.
-
-The keys are handled here rather than passed to RmlUi as key events on purpose,
-for now: what a screen of settings does with an arrow is move between ROWS, and
-RmlUi's own tab navigation moves between focusable ELEMENTS in document order -
-which on this screen would also stop on the two arrows of the debug view. The
-day a screen has text fields in it, that stops being the right trade and the
-keys go through the context instead.
-=================
-*/
+// CL_RmlKeyEvent
 qboolean CL_RmlKeyEvent( int key, qboolean down )
 {
 	if ( !CL_RmlWantsKeys() ) {
@@ -5579,28 +4561,6 @@ void CL_RmlMouseButton( int button, qboolean down )
 }
 
 // The pointer, drawn by us.
-//
-// RmlUi asks the system interface to set a platform cursor, which is a thing
-// this engine does not have - it is full screen with the pointer captured. So
-// the panel draws its own.
-//
-// AND IT IS AN ARROW NOW, which it was not: it was a white rectangle, eight by
-// twelve, with a note beside it saying an arrow would be an asset. It is an
-// asset, and the pipeline that makes them arrived afterwards - so the note
-// outlived the reason for it, and what a person saw when the console came down
-// was a white block sliding about the screen.
-//
-// Out of the shape sheet, which is a distance field: one sprite of one atlas,
-// crisp at any size, tinted by the material rather than by having been drawn
-// that way. The rectangle comes from cl_icons.h, which the same tool writes in
-// the same run as the style sheet RmlUi reads - the packer decides where a
-// sprite lands, and two hand-kept copies of that number are two copies that
-// drift.
-//
-// The HOTSPOT is the top left corner, because that is where the arrow's point
-// is drawn in the SVG. A pointer whose tip is not where the click lands is the
-// commonest way a cursor is wrong, and it is invisible until somebody tries to
-// hit something small.
 #define RML_CURSOR_W	20.0f
 #define RML_CURSOR_H	20.0f
 
@@ -5630,19 +4590,6 @@ static void CL_RmlDrawCursor( void )
 
 	// REGISTERED EVERY FRAME, not once, and the cache this replaces was a real
 	// defect rather than a missed optimisation.
-	//
-	// A shader handle is an index into a table the renderer rebuilds on every
-	// map load. Held across one, it points at whatever now occupies that slot -
-	// and the cursor was drawn with it: a solid dark square, 30 by 30, where an
-	// arrow should be. Measured on the bench, in a lane whose console shot
-	// happens to come after a map load: 32 flat against a panel of 255, where
-	// the same code in another lane gave a perfectly good arrow, because there
-	// the handle had not gone stale yet.
-	//
-	// vid_restart has a hook for exactly this and a map load does not, which is
-	// what made the cache look safe. Registering by name is a hash lookup on a
-	// shader that is already there, once a frame, only while a pointer is on
-	// screen. That is not worth a class of stale-handle bug.
 	if ( sprite ) {
 		cursorShader = re.RegisterShaderNoMip( sprite->material );
 	}
@@ -5657,24 +4604,6 @@ static void CL_RmlDrawCursor( void )
 	}
 
 	// TWICE, dark first, and that is not decoration.
-	//
-	// The sheet is drawn rgbGen vertex, so the colour is whatever the caller
-	// sets - and a white arrow on the settings screen is a white arrow on a
-	// white panel. The old rectangle had the same problem and it was invisible
-	// for the same reason; drawing a nicer shape in the same colour would have
-	// fixed the shape and not the complaint.
-	//
-	// The dark one is drawn BIGGER and centred on the same point, not offset.
-	//
-	// Offset was the first try and it shows on two sides only: the white arrow
-	// covers everything but the rim it was shifted away from, so on a white
-	// panel a person sees two disconnected marks rather than a pointer. Grown by
-	// a pixel on every side it is a halo, and the shape reads against whatever
-	// is behind it.
-	//
-	// A distance field could give a real outline for nothing - it already knows
-	// how far every texel is from the edge - and that wants a keyword and a
-	// uniform, which is a bigger change than a pointer is worth today.
 	{
 		const float dark[4]  = { 0.0f, 0.0f, 0.0f, 0.85f };
 		const float light[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
@@ -5711,15 +4640,7 @@ static void CL_RmlAssembleMenu( Rml::ElementDocument *doc, qboolean resetForceSp
 	doc->AddEventListener( "click", &rml_listener );
 	doc->AddEventListener( "change", &rml_listener );
 
-	// A screen that declares a host for the settings list gets one. This is
-	// how the settings screen is filled and it is a property of the DOCUMENT
-	// rather than of a flag here: a screen that wants the list says so by
-	// having somewhere to put it, and a screen that does not is untouched.
-	//
-	// Named values here, unlike the inspector. The person reading this one is
-	// changing a setting, not diagnosing one.
-	// Before anything is built into the rows, because a row that is going to
-	// be taken out should not be filled first.
+	// A screen that declares a host for the settings list gets one.
 	CL_RmlPruneDoors( doc );
 
 	CL_RmlBuildSaves( doc );
@@ -5756,19 +4677,6 @@ static void CL_RmlMenu( void )
 	const char *want = cl_rmlMenu->string;
 
 	// A screen on its way out, and nothing else happens until it has gone.
-	//
-	// Closing a document destroys it, so a fade cannot be part of the close -
-	// there would be nothing left to fade. RmlUi has an entry animation and no
-	// exit one, which is the same asymmetry: it can animate a document that
-	// exists. So the client holds the document, sets its opacity to zero, lets
-	// the transition in df3.rcss carry it, and closes it here when the time is
-	// up.
-	//
-	// Held in a variable of its own rather than in rml_menu, because every
-	// question the rest of the client asks about rml_menu - does it want the
-	// mouse, does it want keys, which row is focused - has to answer NO about a
-	// screen that is leaving. It is on the way out; it should not still be
-	// taking input.
 	if ( rml_menu_closing ) {
 		if ( cls.realtime - rml_menu_closing_at < (int64_t)CL_RmlFadeMs() * DF3_USEC_PER_MSEC ) {
 			return;
@@ -5812,20 +4720,6 @@ static void CL_RmlMenu( void )
 
 		// AND THE NAME GOES WITH IT, because the name says what is UP and from
 		// this line nothing is.
-		//
-		// Left set, the check above - "the document asked for is the one
-		// already here, do nothing" - answers YES for a screen that has just
-		// been closed. So a request for the SAME document while it is fading
-		// out is dropped, and the fade ends with nothing on screen and nothing
-		// that will ever put anything there.
-		//
-		// That is not a corner. It is what leaving a game does: disconnecting
-		// clears the setting, the client's own "force the menu up" sets it back
-		// to the front screen on the very next frame - while the fade is still
-		// running - and the front screen never returns. What the player sees is
-		// the bare console, because a disconnected client with no interface
-		// draws it full screen. Reported as "quitting to the menu drops you
-		// into the old console".
 		rml_menu_name[0] = '\0';
 
 		return;
@@ -5857,16 +4751,6 @@ static void CL_RmlMenu( void )
 	CL_RmlAssembleMenu( rml_menu, qtrue );
 
 	// The fade, set on the document rather than declared in the style sheet.
-	//
-	// BEFORE Show, because an animation starts when the property is set and the
-	// document has to be carrying it by the time it is first drawn. The
-	// transition is the same duration and is what the close uses: the client
-	// sets opacity to zero and comes back for the document when this many
-	// milliseconds have passed.
-	//
-	// At zero there is no fade at all, and that is a setting rather than a
-	// special case - somebody who wants the menu to snap says so, and a lane
-	// that measures the screen rather than the arrival turns it off.
 	{
 		const int fade = CL_RmlFadeMs();
 
@@ -5982,24 +4866,6 @@ static const char *CL_RmlHudModeName( int mode )
 }
 
 // THE FIGHTING STYLE, in the three buckets the retail display used.
-//
-// Measured: both games bucket their styles identically, and Academy's two
-// extra ones fall into the same three - Tavion reads as fast, Desann as
-// strong, and the dual and staff styles are Academy's own fast and medium. So
-// one function serves both, and the sabre row is a slot in the shared document
-// rather than a second document. See DF3-HUD-Measured.md section 8.
-//
-// SS_NONE returns NULL and the row shows nothing: a sabre with no style chosen
-// is a state, not a default. Academy's own version reports it as "strong",
-// which is not a decision - its bucketing ends in a bare else that catches
-// everything left over. Outcast's is a switch with no such arm and draws
-// nothing. Nothing is the honest answer and it is the one kept.
-//
-// THE DUAL STYLE IS MEDIUM AND NOT FAST. Written the other way round first,
-// from memory of "the two extra ones", and Academy's own code says otherwise:
-// SS_DUAL sits beside SS_MEDIUM and SS_STAFF in the middle bucket. The buckets
-// agree between the games exactly because this list is Academy's - Outcast has
-// neither of the two styles and its three arms are a subset of these.
 static const char *CL_RmlHudSaberStyle( int style )
 {
 	switch ( style ) {
@@ -6054,27 +4920,7 @@ static void CL_RmlHudTrace( void )
 		s_hudTrace.value, s_hudTrace.veh, s_hudTrace.guns );
 }
 
-/*
-=================
-CL_RmlSelect
-
-THE SELECTION OVERLAY, drawn from the player state like everything else here.
-
-WHY THE CLIENT DRAWS IT AT ALL. It used to be drawn by the cgame, which asked
-the engine where to put it - cgi_UI_GetMenuInfo("weaponselecthud") - and that
-answer came out of the retail HUD.MENU layout. That layout is not loaded, the
-call returns false, and CG_DrawWeaponSelect has been returning early ever
-since: the three overlays are not drawn by any path today. Moving them here is
-what lets the retail layout service go (UI-90) rather than being propped up.
-
-WHAT ARRIVES AND WHAT DOES NOT. stats[STAT_HUD_SELECT] carries the kind and the
-item; stats[STAT_WEAPONS] carries which weapons are in the pack and has since
-1999. What does not arrive is what any of them is CALLED - the names are game
-tables, in two games that number their weapons differently - so this draws
-numbers, exactly as the head-up display draws numbers, and the document says so
-at the top.
-=================
-*/
+// CL_RmlSelect
 static void CL_RmlSelect( void )
 {
 	const playerState_t	*ps = &cl.frame.ps;
@@ -6084,24 +4930,6 @@ static void CL_RmlSelect( void )
 	const char			*kindName;
 
 	// LOAD ON DEMAND MEANS ON DEMAND, and the first version of this did not.
-	//
-	// The load sat above this test, so the document was read and shown on the
-	// first frame of every map whether or not anything had been selected. It
-	// showed nothing - #panel is hidden until a sel-* class is set - so no
-	// lane could tell, and it cost a file read, a document and a place in the
-	// shared glyph atlas on every map for the whole session.
-	//
-	// IT IS NOT WHY smokerml IS RED. That lane counts the pixels that are
-	// exactly its own test page's text colour and gets 189 where it wants 200.
-	// The atlas was the obvious suspect, because a document that is loaded is
-	// a document whose font sizes go into the shared one and every other
-	// document's text is rasterised around them. It was measured and it is
-	// wrong: with this early return in place, and the document therefore never
-	// loaded in that lane, the count is 189 to the pixel with the same centre
-	// and the same spans. The cause was the string: the bar of two hundred was
-	// measured on "JKX", and since 04.09 the page says "DF3", three thinner
-	// letters (found 23.09; the bar is 120 now, see smoke_headless.sh). This
-	// return earns its place on its own.
 	if ( !rml_select && !packed ) {
 		return;
 	}
@@ -6131,15 +4959,6 @@ static void CL_RmlSelect( void )
 	}
 
 	// A TRACE, AND IT EXISTS BECAUSE THE LANE COULD NOT TELL TWO FAILURES APART.
-	//
-	// "The highlight is not in the frame" has two quite different causes: the
-	// cgame never reported a cursor, so the slot is zero and there is nothing
-	// to draw; or the cursor arrived and the document did not draw it. The lane
-	// said the same sentence for both, which sent me looking at the renderer
-	// when the answer was upstream of it.
-	//
-	// Printed on CHANGE rather than every frame, and printed under the same
-	// cvar as the head-up display's trace, which is already set by the bench.
 	{
 		static int last = -1;
 
@@ -6299,12 +5118,6 @@ static void CL_RmlHud( void )
 
 	// THE NUMBER BELONGING TO WHATEVER THE PLAYER IS INSIDE, into whichever of
 	// the four elements this mode owns.
-	//
-	// ONE STAT AND FOUR ELEMENTS rather than four stats: only one of the four
-	// is ever on screen, because the document shows one mode at a time, so
-	// four slots would be three zeroes and a number every frame. The element
-	// is chosen by the mode that is already decided rather than by asking the
-	// state again.
 	{
 		static const struct { int mode; const char *id; } slots[] = {
 			{ HUDMODE_EMPLACED,	"hud-emplaced" },
@@ -6480,18 +5293,6 @@ void CL_RmlFrame( void )
 
 	// THE CONSOLE GOING AWAY IS NOTICED HERE, ABOVE THE EARLY RETURN, and that
 	// placement is the whole of a defect that made the game unplayable.
-	//
-	// The teardown used to be at the bottom, beside the code that shows it. But
-	// the state it has to run in - the console shut and nothing else wanting
-	// RmlUi - is exactly the state the return below fires on, so it never ran.
-	// rml_console stayed non-NULL for the rest of the session, CL_RmlWantsMouse
-	// went on answering yes, and CL_MouseEvent went on handing every mouse
-	// movement to a document that was not on screen. Open the console once and
-	// the view never turned again.
-	//
-	// The lesson is not about consoles. Cleanup put next to the thing it cleans
-	// up reads well and runs in the wrong place: it belongs where the condition
-	// it depends on is still true.
 	if ( !wantConsole && rml_console ) {
 		rml_console->Close();
 		rml_console = nullptr;
@@ -6558,13 +5359,6 @@ void CL_RmlFrame( void )
 		}
 
 		// dp, not px, and this is the line that makes a document portable.
-		//
-		// Every length in every document is written in dp against a design box
-		// 1280x720 tall; the ratio below turns those into the units of whatever
-		// space the window happens to give us. A screen written once is then the
-		// same size in the same place on a 4:3 monitor and on a 21:9 one, and
-		// r_uiScale magnifies it without a document knowing there is such a
-		// thing - because r_uiScale changes the SPACE, and the ratio follows.
 		rml_context->SetDensityIndependentPixelRatio( rml_spaceH / RML_DESIGN_H );
 
 		// The font the fixture and the game both have. Loaded by family name;
@@ -6615,32 +5409,12 @@ void CL_RmlFrame( void )
 		}
 	}
 
-	// LAST, so it is on top of everything else RmlUi has. A document loaded
-	// later sits above one loaded earlier, and the console is what is read when
-	// the rest has failed - the same rule that puts Con_DrawConsole after
-	// _UI_Refresh in cl_scrn.cpp.
-	//
-	// Closed rather than hidden when the console is put away, and the flag
-	// reset with it, so an install that gains base/rml between one opening and
-	// the next gets the panel without a restart.
+	// LAST, so it is on top of everything else RmlUi has.
 	if ( wantConsole ) {
 		CL_RmlConsole();
 	}
 
 	// AND THE GAME STOPS WHILE A SCREEN IS UP.
-	//
-	// The old interface has done this since 2002 - UI_SetActiveMenu sets
-	// cl_paused for "ingame" and for "datapad" - and the new one never did. So
-	// opening the pause menu did not pause: enemies kept moving, and a person
-	// reading their objectives could be killed while reading them.
-	//
-	// It got worse rather than better when a screen learned to say it covers
-	// the window, because then the world was not drawn either. Running,
-	// invisible, behind an opaque menu is the worst of the three states.
-	//
-	// ONLY WHAT WE SET, we clear. A cinematic pauses, a load pauses, and a menu
-	// that cleared cl_paused on its way out because it happened to be up would
-	// be unpausing something it never paused.
 	{
 		const qboolean want = ( ( rml_menu || rml_menu_closing ) &&
 			cls.state == CA_ACTIVE ) ? qtrue : qfalse;
@@ -6654,13 +5428,6 @@ void CL_RmlFrame( void )
 	}
 
 	// THE WINDOW, not a picture inside it.
-	//
-	// SPACE2D_SCREEN reaches the edge of the monitor; SPACE2D_FRAME is a 4:3
-	// rectangle centred in it with black beside. This drew in the second one
-	// until today, which meant a document's body - its backdrop - stopped a
-	// hundred and sixty pixels short of the edge on an ordinary widescreen and
-	// nearly four hundred on 21:9. The content stays in a 16:9 box; see the
-	// note on RML_DESIGN_H and the shell in df3.rcss.
 	re.Set2DSpace( 1, 0.0f );
 
 	rml_context->Update();

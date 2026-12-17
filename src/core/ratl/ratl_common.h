@@ -23,47 +23,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 ////////////////////////////////////////////////////////////////////////////////////////
 // RAVEN STANDARD TEMPLATE LIBRARY
 //  (c) 2002 Activision
-//
-//
-// Common
-// ------
-// The raven libraries contain a number of common defines, enums, and typedefs which
-// need to be accessed by all templates.  Each of these is included here.
-//
-// Also included is a safeguarded assert file for all the asserts in RTL.
-//
-// This file is included in EVERY TEMPLATE, so it should be very light in order to
-// reduce compile times.
-//
-//
-// Format
-// ------
-// In order to simplify code and provide readability, the template library has some
-// standard formats.  Any new templates or functions should adhere to these formats:
-//
-// - All memory is statically allocated, usually by parameter SIZE
-// - All classes provide an enum which defines constant variables, including CAPACITY
-// - All classes which moniter the number of items allocated provide the following functions:
-//     size()   - the number of objects
-//     empty()  - does the container have zero objects
-//     full()   - does the container have any room left for more objects
-//     clear()  - remove all objects
-//
-//
-// - Functions are defined in the following order:
-//     Capacity
-//     Constructors  (copy, from string, etc...)
-//     Range		 (size(), empty(), full(), clear(), etc...)
-//     Access        (operator[], front(), back(), etc...)
-//     Modification  (add(), remove(), push(), pop(), etc...)
-//     Iteration     (begin(), end(), insert(), erase(), find(), etc...)
-//
-//
-// NOTES:
-//
-//
-//
-////////////////////////////////////////////////////////////////////////////////////////
 #if !defined(RATL_COMMON_INC)
 #define RATL_COMMON_INC
 
@@ -134,14 +93,6 @@ inline void (*& bounds_fail_handler())(const char *what, int index, int capacity
 
 
 // THE SALT IS NOT A DEBUG FEATURE, AND CALLING IT ONE WAS THE BUG.
-//
-// It is what makes a handle identify the pool it came from. Under _DEBUG only,
-// a Release build gave two pools of the same capacity byte-identical handles,
-// so a handle from one passed is_used() on the other and indexed it - the
-// second half of RATL-03. A handle that silently means something else in the
-// build people run is not a handle.
-//
-// FoolTheOptimizer stays where it was: it really is a debugging device.
 extern int HandleSaltValue; //global uniqueness of handles, in every build
 
 #ifdef _DEBUG
@@ -316,13 +267,6 @@ public:
 
 ////////////////////////////////////////////////////////////////////////////////////////
 // The Raven Template Library Base Class
-//
-// This is the base class for all the Raven Template Library container classes like
-// vector_vs and pool_vs.
-//
-// This class might be a good place to put memory profile code in the future.
-//
-////////////////////////////////////////////////////////////////////////////////////////
 class	ratl_base
 {
 public:

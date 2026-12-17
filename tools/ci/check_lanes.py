@@ -1,23 +1,5 @@
 #!/usr/bin/env python3
-"""Every lane in the local run has a step in CI, and the pairing is written down.
-
-The rule was already in the notes - a lane that lives on one machine stops
-existing along with that machine - and seven lanes did not follow it. Three of
-them measured things nothing else measures: the interface at 32:9, a game saved
-and loaded, and the engine started with no material definitions at all. Nobody
-noticed, because the local run is green and the local run is the one a person
-watches.
-
-Pairing them by parsing environment blocks was tried first and is worse than it
-looks: local.sh sets some of its variables from shell arguments, several lanes
-share a setting with a different lane, and a rule loose enough to pair them all
-is loose enough to pair the wrong ones. So the pairing is a table, kept here.
-The check is then mechanical and hard to fool: a stage with no entry fails, an
-entry naming a step that is not in the workflow fails.
-
-Adding a lane means adding a line here. That is the point - it is the moment
-when "and put it in CI too" is either done or visibly not done.
-"""
+"""Every lane in the local run has a step in CI, and the pairing is written down."""
 
 import os
 import re

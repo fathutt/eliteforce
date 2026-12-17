@@ -1,23 +1,5 @@
 #!/usr/bin/env python3
-"""Admission check for a styled texture: baked light and wrap seam.
-
-Two questions, both answerable without an engine and without a human:
-
-  1. IS THE LIGHT IN THE ALBEDO. A texture map carries material, not lighting;
-     the renderer supplies the light. A smooth brightness field across the map
-     means the generator drew a light source, and that light will add to the
-     scene's light instead of replacing it.
-  2. DOES IT WRAP. A wall texture repeats. If the left column and the right
-     column do not meet, the repeat shows as a grid, and no amount of style
-     saves it.
-  3. HOW BIG IS THE SURFACE VARIATION. A styled texture fails by having too
-     many small marks: they read as a pattern, and a pattern reads as tiling.
-     This one is calibrated against the STYLE REFERENCE, not against retail,
-     because retail is what the styling is leaving behind.
-
-The ruler for both is the picture's OWN average neighbouring-pixel step, so a
-noisy texture is not punished for being noisy and a smooth one is not let off.
-"""
+"""Admission check for a styled texture: baked light and wrap seam."""
 import sys
 import numpy as np
 from PIL import Image
@@ -44,16 +26,7 @@ def measure(path):
     b = max(8, min(h, w) // 8)
     corners = [L[:b, :b].mean(), L[:b, -b:].mean(), L[-b:, :b].mean(), L[-b:, -b:].mean()]
     ratio = max(corners) / max(min(corners), 1e-6)
-    # Characteristic wavelength of the surface texture. Subtract the picture's
-    # own broad structure, clip the drawn lines away, and ask where the rest of
-    # the energy sits. Big number: variation at the scale of whole panels.
-    # Small number: a field of little marks.
-    #
-    # ALWAYS MEASURED ON A 512 SQUARE, never at native size. The blur that
-    # removes the broad structure has a fixed radius, so measuring a 1024 image
-    # and scaling the answer afterwards is a DIFFERENT measurement, not the same
-    # one in other units - it gave 34 where the calibration gave 66 on the same
-    # file. Crop to a centred square, resample to 512, then measure.
+    # Characteristic wavelength of the surface texture.
     from PIL import ImageFilter
     src = Image.open(path).convert("L")
     iw, ih = src.size
@@ -92,60 +65,8 @@ def measure(path):
 LIGHT_SHARE_MAX = 0.32
 CORNER_RATIO_MAX = 2.20
 
-# THE WAVELENGTH IS CALIBRATED AGAINST THE STYLE REFERENCE, NOT AGAINST RETAIL.
-# Nine McQuarrie scans supplied by the owner give 69.6 to 123.2, median 95.8,
-# in pixels of a 512-normalised square crop. The two styled doors that were
-# refused by eye give 52.4 and 65.7 - BELOW the reference band, which is the
-# measurable form of "the strokes are too visible": too many marks, too small,
-# so they read as a pattern and a pattern reads as tiling.
-#
-# CAVEAT, AND IT IS NOT A SMALL ONE: five of the nine reference scans carry
-# almost no energy above 0.6 Nyquist at their native size (0.002 to 0.003),
-# which means they were upscaled before we ever saw them. The wavelength is a
-# mid-scale measure and survives that better than any fine-grain measure would,
-# but the band below is a first calibration on nine files, not a law.
-#
-# THIS LIMIT IS FOR STYLED OUTPUT AND FOR NOTHING ELSE. Two of the six retail
-# textures fall below it (bigwall02 at 50, block2 at 36) and that is correct:
-# retail is noisy, and the noise is exactly what the styling removes. Running
-# this check on retail and reading the result as a verdict would be the same
-# mistake as the blanket seam check.
-#
-# AND DO NOT RUN THE WHOLE CHECK ON A PAINTING. The reference scans fail the
-# light and corner rules nine times out of nine, at light 0.18 to 0.79 and
-# corners up to 18.9x, because they are SCENES: a painting of a hangar has a
-# light source in it and is supposed to. The light rules are calibrated on
-# retail texture maps and judge texture maps; the wavelength is calibrated on
-# the paintings and judges style. Two rulers, two sources, one tool.
-#
-# WHAT MADE THIS RULER BELIEVABLE: it was checked against three styled images
-# whose verdict was already known from the owner's eye, and it agreed with all
-# three in the right order. The image he described as having soft, almost
-# invisible strokes measures 87 - inside the reference band. The two he refused
-# as too visibly brushed measure 52 and 66 - below it.
-#
-# THE BAND IS BIASED UPWARD AND THE BIAS IS KNOWN. In a painting the mid-scale
-# variation includes the painted FORMS - a hull, a cast shadow, a figure. In a
-# texture map the forms are drawn lines, and this measure clips those away, so
-# what is left is mostly the surface itself. The two numbers are therefore not
-# quite the same quantity, and the reference band sits higher than a texture
-# needs to reach. Treat 70 as a floor that catches a field of small marks, not
-# as a target to chase toward 95.
-#
-# WHAT REPLACES IT: as accepted textures accumulate, the band should be
-# re-anchored on THEM rather than on the paintings. The first accepted one, on
-# 13.09, measures 70.2 - which is the floor, exactly, and which is also how the
-# owner described it: closer to right, not right.
-#
-# AND IT APPLIES TO MANUFACTURED SURFACES ONLY. A door, a bulkhead, a console:
-# things that were machined, and whose surface is therefore meant to be calm.
-# Rock, sand, snow, foliage, rust and dirt carry small-scale structure because
-# the material does, and refusing them for it would be the blanket seam check
-# all over again. This is not a corner case: of the 3370 textures under
-# base/textures, the plainly natural groups alone - yavin, desert, hoth,
-# rocky_ruins, rift, korriban, skies - come to 796, and that is before decals
-# and effects. Pass --organic for those and the wavelength is printed, not
-# judged.
+# THE WAVELENGTH IS CALIBRATED AGAINST THE STYLE REFERENCE, NOT AGAINST
+# RETAIL.
 LAMBDA_MIN = 70.0
 
 # THE SEAM IS NOT PART OF THE VERDICT, AND THAT IS A MEASUREMENT, NOT A MERCY.

@@ -1,22 +1,5 @@
 // RATL-06: a grid whose row step used the wrong dimension, and a bounds
 // truncation that was computed and thrown away.
-//
-// Both defects sit in members of grid2_vs that nothing has ever called, so
-// nothing has ever compiled them - the same shape as RATL-04. This file calls
-// them.
-//
-//   offsetRows(n) stepped mLoc by YSIZE_MAX*n while the layout is
-//   x + y*XSIZE_MAX. rawGet says so, and is_first_column and get_position
-//   three lines away both divide by XSIZE_MAX. On a square grid the two agree,
-//   which is how a disagreement survives.
-//
-//   rangeBegin(range, float, float) copied the coordinates into a local array
-//   BEFORE calling truncate_position_to_bounds on them, then indexed from the
-//   copy. A position outside the grid produced an index outside the grid.
-//
-// The grid here is deliberately NOT square - 8 by 5 - because a square one
-// cannot tell the two dimensions apart, and that is exactly the reason the row
-// step was able to be wrong for twenty years.
 
 #include <cstdio>
 #include <cstring>

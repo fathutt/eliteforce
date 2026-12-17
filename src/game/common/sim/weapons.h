@@ -32,20 +32,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "core/q_shared.h"
 
 // ARC-12: this list is Academy's, value for value.
-//
-// The two games had BOTH pistol names and put them at swapped indexes. What
-// Outcast calls WP_BRYAR_PISTOL - the pistol the player starts with - Academy
-// calls WP_BLASTER_PISTOL; and what Outcast calls WP_BLASTER_PISTOL, "apparently
-// some enemy only version of the blaster" in its own words, Academy calls
-// WP_BRYAR_PISTOL. The same two guns under exchanged names. Academy's spelling
-// wins, so every identifier in this tree was swapped to match.
-//
-// THE DATA WAS NOT SWAPPED AND MUST NOT BE. weapons.dat, items.dat and the ICARUS
-// scripts are retail files: they say WP_BRYAR_PISTOL and they mean the starting
-// pistol. So the three places that turn one of those strings into a number cross
-// over on purpose - WPN_WeaponType in g_weaponLoad.cpp, ItemParse_weapon in
-// g_itemLoad.cpp, and WPTable in Q3_Interface.cpp - and each says so where it
-// does it.
 typedef enum //# weapon_e
 {
 	WP_NONE,

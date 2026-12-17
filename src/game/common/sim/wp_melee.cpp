@@ -25,25 +25,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 // Shared gamecode: this file is compiled into BOTH games, and it is one file
 // rather than two copies. See claude/DF3-ARC03-Rule.md.
-//
-// ARC-98. 27 disagreeing lines of 73 against 82, and one of them was audible,
-// so it went to the owner and came back "yours too" on 15 September.
-//
-// THE PUNCH GETS BOTH. Outcast played a SOUND on a hit and no effect; Academy
-// plays the EFFECT melee/punch_impact and has the sound commented out - and
-// plays the effect on a wall hit too, which Outcast does not do at all.
-// Checked on disk before asking: punch_impact.efx and punch1..4.mp3 are both in
-// base/, so neither game has to go without. So: the effect, on a body and on a
-// wall, AND the sound uncommented. Sound without effect is 2002; effect without
-// sound reads like a line Raven meant to put back.
-//
-// NPCAI_HEAVY_MELEE comes across with it - four times damage, knockback
-// restored and dismemberment, for Academy's Rancor and Wampa. Outcast has
-// neither and sets the flag nowhere, so nothing there changes; the bit is
-// defined in its b_public.h at Academy's number so that this file compiles
-// once. Same decision as EF_HELD_BY_SAND_CREATURE at ARC-97.
-//
-// G2_NOCOLLIDE rather than Academy's cast, as everywhere else.
 
 #include "sim/b_local.h"
 #include "sim/g_local.h"

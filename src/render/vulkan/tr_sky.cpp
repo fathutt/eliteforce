@@ -579,31 +579,7 @@ void RB_DrawSun( float scale, shader_t *shader ) {
 	vk_set_depthrange( DEPTH_RANGE_NORMAL );
 }
 
-/*
-================
-R_BuildSkyCubemap
-
-Six flat images and a set of conventions about their orientation, gathered into
-one cube that can be sampled by direction.
-
-Why bother: the seams. Each face is a separate texture clamped to its own edge,
-so the last texel of one and the first texel of its neighbour are different
-colours with a hard line between them, and no amount of texture-coordinate
-inset reaches that - the inset fixes sampling PAST an edge, and the problem is
-what is AT it. A cubemap has no seams because the hardware filters across faces.
-
-The orientation is not guessed. For every texel of every cube face this asks
-which box face that direction belongs to and where on it, using the same two
-tables the box path uses - see tr_sky_projection.h, where they live with a test
-that round-trips them against each other. Whatever the box drew for a direction,
-the cube now holds for that direction, by construction rather than by
-inspection.
-
-Returns NULL when the faces cannot be read, and that is not a failure: the box
-path is still there and still correct, and a map whose sky images are missing
-should look the way it looked before.
-================
-*/
+// R_BuildSkyCubemap
 image_t *R_BuildSkyCubemap( const char *baseName )
 {
 	static const char *suf[6] = { "rt", "bk", "lf", "ft", "up", "dn" };
@@ -646,25 +622,6 @@ image_t *R_BuildSkyCubemap( const char *baseName )
 
 	// One mip. The sky is drawn at roughly one texel per pixel and never gets
 	// far enough away to want a smaller one, and a mip chain that nothing fills
-	// is worse than no mip chain at all.
-	// The format has to be said out loud. R_CreateImage picks one from the
-	// pixels it is given, and a cubemap is created empty and filled afterwards,
-	// so there are no pixels to pick from - it comes out VK_FORMAT_UNDEFINED,
-	// which the validation layer rejects three times in a row before anything
-	// is drawn. Found that way, on the first run.
-	//
-	// AND IT HAS TO SAY _SRGB, which is the whole of PBR-41. Saying the format
-	// out loud here meant saying it once and never again, and what got said was
-	// UNORM - so while every other colour texture in the renderer moved to
-	// hardware sRGB decode (vk_image.cpp, "COLOUR ART, DECODED BY THE
-	// HARDWARE"), the sky did not move with them. One surface in the frame was
-	// handing the shader sRGB-encoded bytes as though they were linear light,
-	// and it is the surface that fills the top half of every outdoor map.
-	//
-	// The sky is art, drawn by hand, exactly like every wall texture; nothing
-	// about a cubemap makes it linear data. The decode is free - it happens in
-	// the texture unit on every fetch - and it is the reason the sky read
-	// brighter and flatter than the geometry standing in front of it.
 	cube = R_CreateImage( va( "*skycube_%s", baseName ), nullptr, size, size,
 		IMGFLAG_CUBEMAP | IMGFLAG_CLAMPTOEDGE | IMGFLAG_NO_COMPRESSION,
 		VK_FORMAT_R8G8B8A8_SRGB, 0 );
@@ -833,30 +790,7 @@ image_t *R_BuildBackdropCubemap( const char *baseName )
 	return R_BuildSkyCubemap( baseName );
 }
 
-/*
-================
-R_BackdropPipeline
-
-The sky cube's pipeline, but wearing the shader's own cull mode.
-
-THE SKY'S IS HARDCODED FRONT-SIDED AND THAT IS RIGHT FOR THE SKY: it builds its
-own geometry, wound its own way, and nothing else ever draws through it. A
-backdrop draws a surface somebody else authored, and what that surface's
-material says about culling is the material's business.
-
-Measured, on the bench's own fixture: its sky walls are wound the way that reads
-right on paper, which is a BACK face for this engine, and they survive only
-because the sky path does not cull at all - make_test_bsp.py says so in as many
-words. Handed to a front-sided pipeline they vanish, and a lane reported
-rgb(16,16,16) where it wanted a face of the cube. The map this is really for
-winds its star box the ordinary way and does not care; the fixture does, and so
-would the next map somebody points this at.
-
-One cache entry per cull mode, checked the same way R_SkyCubePipeline checks its
-one: a remembered index is only trusted if the definition at it still matches,
-so a rebuilt pipeline table cannot leave a stale index behind.
-================
-*/
+// R_BackdropPipeline
 static uint32_t	backdrop_pipeline[3];
 static qboolean	backdrop_pipeline_built[3];
 
@@ -891,39 +825,7 @@ static uint32_t R_BackdropPipeline( cullType_t cull )
 	return backdrop_pipeline[slot];
 }
 
-/*
-================
-RB_StageIteratorBackdrop
-
-A surface drawn as a hole onto a cube: its own geometry, its own depth, its own
-place in the world, and its colour taken from the direction the eye is looking
-rather than from its texture coordinates.
-
-WHAT THIS IS FOR. Outcast puts the space behind the Raven's canopy on six quads
-wrapped around the scene - a box 520 by 140 by 352 units with the cockpit, Kyle,
-Jan and the hologram inside it - wearing textures/kejim/stars_scroll: one image
-laid down twice, at scale 4 and scale 8, creeping at two different speeds. That
-is the "parallax" a person sees, and it is two speeds of one picture rather than
-depth. The same material is on Desann's shuttle and on two Academy maps.
-
-The box is not the problem and does not need removing. A closed surface around
-the camera and a cube sampled by direction are the same thing seen twice: what
-is visible is the direction, not the shape. So the six quads stay exactly where
-they are, as the MASK saying "space is visible here", and only the shading
-changes. No .bsp is touched, no .md3 is touched, and the two model surfaces on
-the shuttle are fixed by the same key as the map ones because a shader is a
-shader.
-
-THE DIRECTION IS WHERE THE VERTEX IS, SEEN FROM THE EYE, and that is the whole
-of it. It rides in the normal attribute, which is what skycube.vert reads - the
-same path the sky cube already uses, unchanged. Nothing here is normalised: a
-cube fetch cares which way a vector points and not how long it is.
-
-AND IT IS NOT DEPTH_RANGE_ONE. The sky is pushed to the far plane because it is
-behind everything; this is real geometry standing in a room, and a person can
-walk between it and the camera.
-================
-*/
+// RB_StageIteratorBackdrop
 void RB_StageIteratorBackdrop( void )
 {
 	int i;
@@ -950,15 +852,6 @@ void RB_StageIteratorBackdrop( void )
 	}
 
 	// SAID ONCE PER SHADER PER MAP, and it is not decoration.
-	//
-	// "The wall is the wrong colour" has two causes and they need different
-	// work: this iterator never ran, or it ran and drew the wrong thing. The
-	// bench spent three runs on the first of those while reasoning about the
-	// second, which is exactly the trap written down elsewhere in this project
-	// as "a set that was not created is not a result".
-	//
-	// Once, because a per-frame line is a log nobody reads; the flag is cleared
-	// when the shaders are, which is what makes it per map.
 	if ( !tess.shader->backdropReported ) {
 		tess.shader->backdropReported = qtrue;
 		CL_RefPrintf( PRINT_ALL, "backdrop %s: %i vertex(es) through the cube\n",
@@ -1023,13 +916,6 @@ void RB_StageIteratorSky( void )
 {
 	// The sky is not in the depth pre-pass, and this is the guard that says so:
 	// the sky iterator is a second entry point into drawing, so the check that
-	// RB_StageIteratorGeneric makes against the shader's classification never
-	// reaches here.
-	//
-	// It has to be said out loud rather than left to the classification because
-	// the sky writes no depth at all - both of its pipelines have state_bits of
-	// zero and it sits at DEPTH_RANGE_ONE - so a depth pre-pass that drew it
-	// would spend a full screen of fill on a buffer it cannot change.
 	if ( backEnd.depthPrepass ) {
 		return;
 	}

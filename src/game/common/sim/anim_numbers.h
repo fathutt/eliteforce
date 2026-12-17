@@ -20,21 +20,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 ===========================================================================
 */
 
-// THE ANIMATION NUMBERS, AND NOTHING ELSE. One list for both games since
-// f7d19d2 (ARC-03) - the same names in the same order, so there is nothing left
-// for the two anims.h to disagree about here, and keeping two byte-identical
-// copies of two thousand lines only invites them to drift.
-//
-// IT LIVES IN src/game/common BECAUSE THE ENGINE NEEDS IT TOO. The engine compiles
-// src/game/common/cgame/animtable.cpp - it resolves animation names out of a
-// character's animation.cfg before any game module is loaded - and the engine
-// has src/game/common on its include path but neither game tree, which is right:
-// asked for "game/anims.h" it would have no way to choose between two files
-// that still differ. This header is the part that no longer differs.
-//
-// What stays in each game's anims.h is what the games really do disagree
-// about: animation_t (twenty bytes in Outcast, eight in Academy), animFileSet_t
-// and MAX_ANIM_FILES.
+// THE ANIMATION NUMBERS, AND NOTHING ELSE.
 
 #ifndef ANIM_NUMBERS_H
 #define ANIM_NUMBERS_H
@@ -1825,36 +1811,7 @@ typedef enum //# animNumber_e
 	BOTH_CIN_50,		//# Level specific cinematic
 
 
-	//=================================================
 	// OUTCAST'S OWN, APPENDED AFTER ACADEMY'S WHOLE LIST
-	//=================================================
-	//
-	// The order above is ACADEMY'S, unchanged, and that is deliberate. The
-	// saber animations lie in contiguous runs of 77 and bg_panimate.cpp walks
-	// between force levels by adding that stride; Academy's A6 block is 77
-	// names Outcast has not got, sitting INSIDE that region. Building this the
-	// other way round - Outcast first, Academy's extras appended - would have
-	// pulled those 77 out of the run and made "anim += SABER_ANIM_GROUP_SIZE"
-	// step over a gap that is no longer 77 wide. Silently: it compiles, it
-	// passes every gate, and the saber plays the wrong animation.
-	//
-	// So Academy's order is kept whole and Outcast's 313 extras go here, at the
-	// end, where nothing computes a distance across them. The static_assert
-	// below the enum is what holds this in place.
-	//
-	// Both games' numbering moves. That is allowed - AST-15 refuses save
-	// compatibility - and CI-35 makes the format version say so.
-	// OUTCAST'S SLOT-ZERO PLACEHOLDER, NO LONGER AT ZERO. It carried an
-	// explicit "= 0" because it existed to occupy index 0 - its comment says
-	// G2 cannot have a reverse anim at the beginning of the file. In this
-	// union slot 0 is Academy's FACE_TALK0, which is what Academy has always
-	// had and it works, so the placeholder is now an ordinary name at the end.
-	//
-	// THE "= 0" HAD TO GO WITH THE POSITION. Left in place it re-based the
-	// counter here, a thousand names after the start, and MAX_ANIMATIONS came
-	// out as 313 instead of 1857 - which the compiler caught as "too many
-	// initializers for stringID_table_t [314]". The name stays because
-	// cgame/animtable.cpp lists it; only the value goes.
 	BOTH_1CRUFTFORGIL,		//# G2 cannot have a reverse anim at beginning of file
 	BOTH_DEADFLOP3,		//# React to being shot from Third Death finished pose
 	BOTH_DEADFLOP4,		//# React to being shot from Fourth Death finished pose
@@ -2175,29 +2132,6 @@ typedef enum //# animNumber_e
 #define SABER_ANIM_GROUP_SIZE (BOTH_A2_T__B_ - BOTH_A1_T__B_)
 
 // SEVENTY-SEVEN, AND THE COMPILER CHECKS IT.
-//
-// This is not a tidy constant, it is the STRIDE of a contiguous block: the
-// saber animations lie in runs of 77, and bg_panimate.cpp walks between force
-// levels by adding this number to an animation index. Outcast has five such
-// groups and Academy seven, every gap exactly 77, and the blocks A1..A5 are
-// identical name for name in both games.
-//
-// Which means the order of these enumerators is not a numbering convention, it
-// is a data structure. Anything that moves a name into or out of that region -
-// and unioning the two anims.h is exactly such a thing - silently changes what
-// "anim += SABER_ANIM_GROUP_SIZE" steps over. It would not fail to compile, it
-// would not fail a gate, it would make the saber play the wrong animation at
-// the wrong force level.
-//
-// Academy's A6 block is 77 names Outcast does not have at all, so the obvious
-// merge - Outcast's list first, Academy's extras appended - would have done
-// precisely that. This line is what turns that from a silent break into a
-// build failure. See claude/DF3-Where-We-Are.md.
-//
-// THE RULE, wider than this file: appending protects SAVES, contiguity
-// protects MEANING, and where the two disagree the second wins. The
-// append-only rule for enums whose values reach a save (ARC-56) holds right up
-// until somebody subtracts one enumerator from another.
 static_assert( SABER_ANIM_GROUP_SIZE == 77,
 	"the saber animation groups are no longer 77 apart - see the note above; "
 	"something reordered animNumber_t across the A1..A7 region" );

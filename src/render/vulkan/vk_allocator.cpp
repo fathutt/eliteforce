@@ -11,22 +11,6 @@ Foundation.
 */
 
 // Device memory allocation, via the Vulkan Memory Allocator.
-//
-// The renderer inherited three separate hand-written allocators:
-//
-//   textures      32 MiB chunks, bump-only. chunk->used never decreased, so a
-//                 freed texture's memory was unreachable until the whole chunk
-//                 was released at map change. Overflow of the 256-chunk array
-//                 was a Com_Error telling the player to edit a constant.
-//   attachments   one VkDeviceMemory with offsets computed by hand
-//   buffers       ad hoc vkAllocateMemory at roughly fifteen call sites
-//
-// This file introduces VMA and moves textures onto it first, because that is
-// the allocator with the real defect: sub-allocations were never reused.
-// Attachments and buffers follow; they are correct today, just manual.
-//
-// VMA also gives us budget tracking, which replaces
-// Com_Error("GPU memory heap overflow") with something a player can act on.
 
 #include "tr_local.h"
 
@@ -77,16 +61,8 @@ void vk_destroy_allocator(void)
     }
 
     // Said out loud, because of what VMA does about it: destroying the
-    // allocator with allocations still live releases the VkDeviceMemory blocks
-    // underneath them and returns without a word in a release build. The
-    // VkImage and VkBuffer objects those allocations backed are still alive and
-    // are now bound to freed memory, and the next thing that happens is
-    // vkDestroyDevice walking exactly that list. On a software rasteriser it
-    // costs nothing; on a real driver it is an access violation with no message
-    // and a log that ends mid-shutdown.
-    //
-    // The count alone names the mistake, and this is the last moment it can be
-    // read.
+    // allocator with allocations still live releases the VkDeviceMemory
+    // blocks underneath them and returns without a word in a release build.
     {
         VmaTotalStatistics stats;
         vmaCalculateStatistics(vk.allocator, &stats);
@@ -329,29 +305,7 @@ void vk_free_image_memory(VmaAllocation* allocation)
     *allocation = VK_NULL_HANDLE;
 }
 
-/*
-WHERE THE COST OF A BUFFER ACTUALLY IS.
-
-Measured 4 September: after the model uploads joined the staging batch, creating
-382 buffers holding 9.9 MB still cost 85 ms on t1_sour, with the queue waiting
-already gone from that number. So it is the objects, not the bytes and not the
-submission - and there are three things it could be, all inside this function:
-
-  vmaCreateBuffer   which is vkCreateBuffer, a memory allocation and a bind. For
-                    VK_BUFFER_MEMORY_DEVICE that allocation is DEDICATED, so it
-                    is one vkAllocateMemory per buffer - the call drivers charge
-                    most for, and the one with a hard device limit behind it.
-  naming            vmaSetAllocationName copies a string, and VK_SET_OBJECT_NAME
-                    reaches the driver through the debug utils extension when it
-                    is enabled. Both are per buffer and neither is free.
-  the rest          argument setup, which cannot plausibly be it, and is here so
-                    that the three add up to the whole.
-
-Which of the three is the question LOAD-12 has to answer before anything is
-designed, because the two answers ask for completely different work: one big
-buffer with offsets is weeks of touching every bind point, and a VMA pool or
-dropping the dedicated flag is an afternoon.
-*/
+// WHERE THE COST OF A BUFFER ACTUALLY IS.
 int64_t	vk_bufCreateNs;
 int64_t	vk_bufNameNs;
 int64_t	vk_bufTotalNs;
@@ -400,28 +354,6 @@ qboolean vk_create_buffer_memory(const VkBufferCreateInfo* desc, vk_buffer_memor
         // NOT VMA_ALLOCATION_CREATE_DEDICATED_MEMORY_BIT, which is what this
         // said from the commit that first moved buffers onto VMA, with no
         // reason written beside it.
-        //
-        // The flag forces a vkAllocateMemory of its own for every buffer. A map
-        // makes 382 of them for its models, average size 26 KB, and the run of
-        // 4 September put a number on what that costs: "buffer objects: 401
-        // made, 95 ms; 94 ms in vmaCreateBuffer (387 dedicated), 0 ms naming".
-        // Ninety-four milliseconds of a 1110 ms load, and none of it is the
-        // bytes - the same run moves 9.9 MB in 85 ms.
-        //
-        // Nothing is lost by letting the allocator decide. The allocator is
-        // created with VMA_ALLOCATOR_CREATE_KHR_DEDICATED_ALLOCATION_BIT, so
-        // VMA asks the driver about every buffer through
-        // VkMemoryDedicatedRequirements and gives a dedicated allocation to
-        // anything that requires or prefers one - a render target, or a buffer
-        // large enough that a shared block would be wasted on it. What goes
-        // away is the 26 KB vertex buffer with a whole device allocation to
-        // itself, which was never what the flag was for.
-        //
-        // There is a second reason beyond the milliseconds: vkAllocateMemory
-        // has a hard device limit, maxMemoryAllocationCount, and 4096 is a
-        // common value. A map with more models than this one, or a mod, would
-        // have walked into it and failed to load with nothing in the log
-        // pointing here.
         break;
 
     case VK_BUFFER_MEMORY_HOST_WRITE:

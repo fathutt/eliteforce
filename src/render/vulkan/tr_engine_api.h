@@ -13,18 +13,6 @@ Foundation.
 #pragma once
 
 // The engine services the renderer uses, declared rather than passed.
-//
-// These used to arrive as a struct of function pointers - refimport_t - filled
-// in by the client and handed over at load time, because the renderer was a
-// separate module and had no other way to reach the engine. Now that there is
-// one binary, a table of pointers to functions that are right there is an
-// indirection that buys nothing and costs the ability to inline, to see a call
-// in a backtrace, and to have the compiler check anything at all.
-//
-// Every signature here is the one the table declared, because that is the one
-// both sides already agreed on. Where the engine's function has a different
-// name from the table entry - the table renamed a few - the engine's name is
-// what appears, and the comment says which entry it was.
 
 // Deliberately no includes: this is pulled in from tr_local.h after the types
 // it names are already there. A header that drags in the engine's world is how

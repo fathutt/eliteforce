@@ -190,22 +190,7 @@ SCR_DrawScreenField
 This will be called twice if rendering in stereo mode
 ==================
 */
-/*
-================
-SCR_FillFrameMargins
-
-Black over whatever is outside the interface's frame.
-
-The frame keeps the interface's own proportions and is centred, so on anything
-that is not the shape it was drawn at there is a margin. During play that
-margin belongs to the scene and must not be painted - the world is rendered to
-the whole window, and only the 2D on top of it is framed. When the interface is
-the entire picture there is nothing behind it, and the margin is a bar.
-
-Drawn in the head-up display's space, because that is the one whose coordinates
-reach the edge of the window.
-================
-*/
+// SCR_FillFrameMargins
 void SCR_FillFrameMargins( void ) {
 	const float frame = (float)SCREEN_WIDTH / (float)SCREEN_HEIGHT;
 	const float have = ( cls.glconfig.vidHeight > 0 )
@@ -258,21 +243,7 @@ void SCR_FillFrameMargins( void ) {
 	re.Set2DSpace( 0, 0.0f );		// SPACE2D_FRAME
 }
 
-/*
-================
-The connection text, kept where something reads it.
-
-UI_UpdateConnectionString and UI_UpdateConnectionMessageString have been called
-from four places in this client for as long as it has existed, and what they
-wrote has been read by nothing: UI_DrawConnect paints a background and nothing
-else. So the game says "(3)" while it retries, and says why when a server
-refuses, and neither has ever reached a screen.
-
-It is kept here now, and the document draws it. Two strings rather than one
-because they are two facts: the first is progress - which attempt this is - and
-the second is what somebody was told.
-================
-*/
+// The connection text, kept where something reads it.
 static char	scr_connectProgress[64];
 static char	scr_connectMessage[MAX_STRING_CHARS];
 
@@ -370,20 +341,6 @@ void SCR_DrawScreenField( stereoFrame_t stereoFrame ) {
 
 	// Bars first, so the interface draws over them and the scene, when there is
 	// one, is not covered by them.
-	//
-	// CA_CINEMATIC is tested by name rather than by being less than CA_ACTIVE,
-	// because it is the last value in connstate_t and therefore greater than
-	// it. A video is a picture in the fitted frame like any menu, so without
-	// this the margins beside it were never filled - and what showed through
-	// was the renderer's clear colour, which is 0.75 grey. Grey bars beside
-	// every video, from a comparison that reads as though it covers this case.
-	//
-	// The other half of the same thing: a video played during a level runs at
-	// CA_ACTIVE and is drawn by the branch above that tests these two functions
-	// rather than the state. Testing the state alone therefore covered the
-	// videos between levels and not the ones inside them, which is where the
-	// campaign's opening video is - and it is the one that kept coming back
-	// with grey beside it after the fix that was supposed to remove it.
 	const qboolean bVideo = (qboolean)( cls.state == CA_CINEMATIC
 		|| CL_IsRunningInGameCinematic() || CL_InGameCinematicOnStandBy() );
 
@@ -416,53 +373,11 @@ This is called every frame, and can also be called explicitly to flush
 text to the screen.
 ==================
 */
-/*
-WHAT THE LOADING SCREEN COSTS, and it is asked because nine seconds are missing.
-
-Measured on a retail map: a load is 13473 ms, and 9276 of them are inside
-"starting cgame". The renderer's own share of the whole load is ONE
-millisecond - so whatever is spending those nine seconds, it is not uploading
-anything.
-
-CG_LoadingString is a candidate with a motive: it writes a caption and then
-calls cgi_UpdateScreen, which draws and presents a whole frame. There is one of
-those per caption, and one of the captions is inside a loop over preregistered
-sounds. Nobody has counted them.
-
-Two integers, printed once at the end of the load beside the phase table. The
-same shape as the one-shot submit counter, and for the same reason: the last
-row of the registry that promised a speed-up was worth 0.2%, and it was written
-without a number.
-*/
+// WHAT THE LOADING SCREEN COSTS, and it is asked because nine seconds are missing.
 int	cl_loadScreenDraws;
 int	cl_loadScreenMs;
 
-/*
-AND WHICH HALF OF THE FRAME - LOAD-04.
-
-On a clean bench the loading screen is 623 ms over 131 frames, 4.8 ms each, and
-it is the second largest item in a 4060 ms load. That is far too much for a
-background picture, a line of text and a bar, which is the reason to split it
-before believing it.
-
-TWO HALVES, AND THEY MEAN COMPLETELY DIFFERENT THINGS.
-
-  building     CL_StartHunkUsers and SCR_DrawScreenField: the cgame's own draw
-               code and the commands it queues. Processor work, and ours.
-  presenting   re.EndFrame: the backend runs the queued commands, submits, and
-               presents. On this bench that is llvmpipe rasterising 640x480 in
-               software under Xvfb, and on the machine a player uses it is a
-               3070 doing nothing at all.
-
-If the time is in the second half, this number is the bench and not the engine -
-which is exactly the mistake that cost a day earlier today, when the retail
-assets turned out to be on the far side of a 9p bridge and every file-touching
-measurement was inflated by a factor of two and a third. The cheap defence is to
-split a number before designing against it.
-
-Milliseconds would be nought for most frames at 4.8 ms a frame with two halves
-inside, so nanoseconds.
-*/
+// AND WHICH HALF OF THE FRAME - LOAD-04.
 int64_t	cl_loadScreenBuildNs;
 int64_t	cl_loadScreenPresentNs;
 int		cl_loadScreenSkipped;

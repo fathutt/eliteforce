@@ -22,22 +22,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 // Filename:	invindex.h
-//
-// accessed from both server and game modules
-//
-// Same shape as statindex.h and persindex.h: playerState_t carries an inventory
-// array, q_shared.h sizes it - MAX_INVENTORY, with the comment "See INV_MAX" -
-// and the entries are named by an enumeration that lived in g_items.h next to
-// four hundred lines of pickup models, respawn times and item spawn functions.
-//
-// The server's "give inventory" walks that array and so has to know how far to
-// walk, which is the whole of its interest in g_items.h. It was including the
-// file twice over for it, in sv_ccmds.cpp and in sv_savegame.cpp, and in
-// sv_savegame.cpp it turned out to use nothing from it at all.
-//
-// The enumeration is identical in the two games. One copy, then, and it lives in
-// the engine layer next to q_math.h: the engine may not include the gamecode, and
-// this is something both sides need. q_shared.h pulls it in beside MAX_INVENTORY.
 
 #ifndef INVINDEX_H
 #define INVINDEX_H

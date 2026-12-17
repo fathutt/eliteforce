@@ -1,27 +1,5 @@
 #!/usr/bin/env python3
-"""Every setting this engine registers, what kind it is, and whether it is real.
-
-Written for the settings screen. A screen is drawn from a list, and the list
-that existed was fourteen rows long - the ones somebody had got round to - while
-the engine registers four hundred and seventy cvars. Nobody could say which of
-those a person should ever see, which are diagnostics, which are cheats, and
-which are names left over from an OpenGL engine of 1999 with nothing behind
-them.
-
-So this enumerates all of them and sorts them into the four groups a player
-recognises - video, audio, controls, gameplay - plus the ones that are nobody's
-business but ours. It also carries over the reachability answer from
-cvar_reach.py, because a row offering a setting that nothing reads is the same
-defect as the setting itself, one layer up and harder to see.
-
-What it is NOT: a claim that a setting works. "Read" means the value reaches
-code, not that the code does anything worth doing. That question belongs to the
-bench, one lane at a time.
-
-    python3 tools/audit/cvar_inventory.py            the table
-    python3 tools/audit/cvar_inventory.py --markdown for pasting into a document
-    python3 tools/audit/cvar_inventory.py --selftest the checks on the checker
-"""
+"""Every setting this engine registers, what kind it is, and whether it is real."""
 
 import os
 import re
@@ -57,13 +35,6 @@ REGISTER = re.compile(
     r'(?:,\s*(?:NULL|nullptr|((?:"(?:[^"\\]|\\.)*"\s*)+)))?\s*\)', re.S)
 
 # What a setting DOES, in the words already beside it.
-#
-# Cvar_Get takes a description and the renderer's table has a column for one.
-# Eighty-one of two hundred and twenty-two renderer settings use it and the rest
-# do not, so this reports what is there and counts what is not - which is the
-# only honest thing it can do. Inventing a description from a name would produce
-# four hundred plausible sentences, some of them wrong, and a wrong description
-# is worse than none: none sends a person to the code.
 STRING = re.compile(r'"((?:[^"\\]|\\.)*)"')
 
 
@@ -304,15 +275,6 @@ ORDER = ("video", "audio", "controls", "gameplay", "language", "system",
 
 # Inside a group, what the setting is ABOUT. Matched in order against the name,
 # first hit wins, so the specific patterns come before the general ones.
-#
-# This exists because a group of two hundred rows is not a group. "Video" is
-# where a person goes to change the resolution and also where twenty-three
-# debug views live, and putting those on one screen is how a settings screen
-# ends up being avoided rather than used.
-#
-# The last entry of each list is a catch-all, and it is deliberately named
-# "other" rather than left blank: a growing "other" is the signal that a
-# subgroup is missing, and a blank one says nothing.
 SUBGROUPS = {
     "video": [
         ("display",     ("mode", "fullscreen", "customwidth", "customheight",

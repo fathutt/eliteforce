@@ -1,34 +1,5 @@
 #!/usr/bin/env python3
-"""The savegame's run-length coding, in Python, byte for byte as the engine.
-
-WHY THIS EXISTS. A savegame is the last and largest part of the ICARUS merge
-(section 8 of claude/DF3-Icarus-Merge-Measured.md: 543 lines of Load and Save,
-43 serialisation points that already agree one for one, and a container that
-does not). Nothing outside the engine could read one, so every statement about
-a savegame was a statement about C++ read by eye. This module is the first
-third of a reader that can be pointed at a file.
-
-The immediate errand is smaller and concrete: the four WL_ERROR lines in
-CIcarus::Load - "outdated ICARUS version information" and three
-siblings - have never been executed by any lane, because the bench never makes
-a load fail. Making one fail means writing a savegame that is wrong in a
-CHOSEN way, and that cannot be done by poking bytes: each chunk carries a
-Com_BlockChecksum over its payload, so a poke reddens the checksum instead and
-the fixture would prove the wrong thing.
-
-MIRRORS src/core/rle.cpp EXACTLY, including the parts that look like
-mistakes and are not:
-
-  - a run is at most 127, because the count is a signed byte
-  - a positive count is a run: count, then the byte
-  - a negative count is a literal: -count bytes follow
-  - a count of zero is invalid, in either direction
-  - the encoder's literal gatherer looks TWO bytes back, which is why a pair
-    of equal bytes stays inside a literal and a triple does not
-
-`--check` differentially tests this against the engine's own object file; see
-the header of that test for how to build the driver.
-"""
+"""The savegame's run-length coding, in Python, byte for byte as the engine."""
 
 RLE_MAX_RUN = 127
 

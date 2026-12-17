@@ -1,35 +1,5 @@
 #!/usr/bin/env python3
-"""Which lock actually holds each remaining ARC-03 pair, measured in LINES.
-
-WHY THIS EXISTS. The map of ARC-03 blockers is built by asking which diffs
-MENTION a lock's names. That is a cheap and useful ruler for deciding what to
-read first, and it is a terrible ruler for deciding what not to work on. On
-15 September it had g_misc_model.cpp filed under the animation lock, where it
-had been sitting untouched; the pair was 21 disagreeing lines of 855, five of
-them about the animation set, and one four-line hook in each game took it off
-the list. The animation lock is MENTIONED by sixteen pairs and HOLDS two.
-
-So this tool answers the second question. For every pair the two game trees
-still have in common it counts, of the lines that actually disagree, how many
-match each lock's names - and how many match none of them, which is the number
-that says how much of ARC-03 the locks do not explain.
-
-IT ALSO SEPARATES THE PAIRS THAT ARE THE MECHANISM. src/game/common works by
-spelling an include "game/x.h" and letting each game's own directory answer it.
-Those per-game headers are pairs by any file-name ruler and must never be
-merged: merging them is breaking the method. A pair is counted as mechanism when
-something under src/game/common includes it as game/... or cgame/... and there is
-no copy in src/game/common. Fifteen of them on the day this was written, carrying
-2436 disagreeing lines that are not work.
-
-WHAT IT DOES NOT ANSWER, said plainly because the ruler above was trusted too
-far once already: a line that matches a lock's names is not necessarily held by
-it, and a line that matches nothing may still be. Habit ten - the ruler picks
-what to open, the reading decides the price. This one is narrower than the name
-ruler, not exact.
-
-    python3 tools/audit/pair_locks.py [--csv]
-"""
+"""Which lock actually holds each remaining ARC-03 pair, measured in LINES."""
 
 import os
 import re

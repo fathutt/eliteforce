@@ -287,29 +287,7 @@ void RE_StretchPic ( float x, float y, float w, float h,
 	cmd->t2 = t2;
 }
 
-/*
-=============
-RE_LAGoggles
-
-Single-player's light amplification goggles, for this frame only: everything is
-lit flat and everything is fogged AMBER. The comment here said green for as long
-as it existed; the numbers below are 0.75 red, 0.42 green, 0.07 blue, and the
-numbers are the source of truth.
-
-The colour is a fog rather than a tint over the finished picture, which is what
-makes it read as being inside the effect rather than in front of it - distance
-still fades, and the fog slot it uses is the spare one past the end of the map's
-own fogs. depthForOpaque is deliberately enormous: the fog is there to colour
-the view, not to hide it.
-
-That last point has a consequence worth knowing before measuring this: at ten
-thousand units to opacity, a small room accumulates almost none of it. The fog
-is invisible at fixture distances and needs a long sightline to show at all.
-
-The tcScale wobble is the amplifier being imperfect. It is a function of time,
-so it is recomputed on every frame the goggles are asked for.
-=============
-*/
+// RE_LAGoggles
 void RE_LAGoggles( void )
 {
 	fog_t	*fog;
@@ -370,24 +348,7 @@ void RE_Set2DSpace( int space, float offsetX ) {
 	cmd->offsetX = offsetX;
 }
 
-/*
-=============
-RE_Get2DSpace
-
-How big SPACE2D_SCREEN is, in the units a caller drawing into it uses.
-
-The height is not SCREEN_HEIGHT and that is the whole reason this exists.
-r_uiScale magnifies the interface by SHRINKING the space it is laid out in -
-half as many units across the same pixels is twice the size on screen - and the
-division lives in the renderer, in vk_get_2d_viewport, because that is where the
-projection is built. Anyone outside who takes glconfig_t::virtualWidth and calls
-it the width is right at scale one and wrong everywhere else.
-
-Both numbers come back, because a caller that wanted only the width would
-compute the height as SCREEN_HEIGHT and reintroduce the same defect on the other
-axis.
-=============
-*/
+// RE_Get2DSpace
 void RE_Get2DSpace( float *width, float *height ) {
 	const float scale = vk_ui_scale();
 
@@ -520,46 +481,6 @@ void RE_BeginFrame( stereoFrame_t stereoFrame ) {
 	}
 
 	// SETTINGS THAT USED TO NEED vid_restart, AND THE LADDER OF WHAT THEY COST.
-	//
-	// vid_restart tears down and rebuilds everything - the Vulkan device, the
-	// swapchain, every pipeline, every texture, the UI and the client game -
-	// and reloads the level on the way. It is the only answer this renderer has
-	// to a changed setting, so a player who moves one slider pays for all of it
-	// and watches a black screen while he does. Almost none of that is required
-	// by almost any of those settings.
-	//
-	// What each rung actually costs, cheapest first:
-	//
-	//   NOTHING          the value is read per frame anyway - r_gamma,
-	//                    r_textureMode, r_fastsky. Handled below, and they are
-	//                    the proof that the rest of this is possible.
-	//
-	//   SWAPCHAIN        the presentation surface and nothing behind it -
-	//                    vertical sync, and later the window size.
-	//                    vk_restart_presentation.
-	//
-	//   TARGETS          attachments, render passes and pipelines - multisample
-	//                    count, dynamic glow resolution. The device survives.
-	//
-	//   TEXTURES         samplers and a reload of the image set - r_picmip,
-	//                    r_texturebits, compression. Neither the device nor the
-	//                    pipelines care.
-	//
-	//   EVERYTHING       the device itself: which physical device, which
-	//                    extensions. The only rung that genuinely needs what
-	//                    vid_restart does.
-	//
-	// The swapchain rung is implemented. The rest are named rather than done,
-	// because naming them is what makes the next one a small change instead of
-	// a redesign, and because each needs its own lane before it can be trusted.
-	//
-	// r_swapInterval first, and not arbitrarily: ON VULKAN THIS CVAR DOES
-	// NOTHING AT ALL TODAY. The window layer's handler for it sits inside a
-	// GRAPHICS_API_OPENGL branch, and the Vulkan present mode is chosen in
-	// vk_create_swapchain from the cvar's value at the moment the swapchain is
-	// built. The setting has been dead since the renderer was transplanted:
-	// turning vertical sync on did nothing and turning it off did nothing,
-	// whatever the menu showed.
 	if ( r_swapIntervalRenderer->modified ) {
 		r_swapIntervalRenderer->modified = qfalse;
 
@@ -576,19 +497,6 @@ void RE_BeginFrame( stereoFrame_t stereoFrame ) {
 	// The window size, which is the second rung and the one a player actually
 	// moves. r_mode and the custom width and height stopped being latched when
 	// WIN_Resize was written; noticing them here is what makes that safe.
-	//
-	// vk_restart_swapchain and not vk_restart_presentation, and the difference
-	// from vertical sync above is the reason both exist. A present-mode change
-	// leaves the extent alone, so the attachments - depth, multisample, the
-	// resolve target - are all still the right size. A RESIZE does not: every
-	// one of them is created at the swapchain's extent, and so are the render
-	// passes and the pipelines built against them. That is exactly the job
-	// vk_restart_swapchain already does for a surface that went out of date.
-	//
-	// Still not vid_restart. The device survives, every texture survives, the
-	// user interface and the client game are not torn down and the level is not
-	// reloaded - which is the whole difference between a window that resizes and
-	// a black screen with a loading bar.
 	if ( r_fullscreenRenderer->modified ) {
 		r_fullscreenRenderer->modified = qfalse;
 
@@ -614,56 +522,11 @@ void RE_BeginFrame( stereoFrame_t stereoFrame ) {
 		// setting r_customwidth to what it already was costs nothing.
 		if ( WIN_Resize( &glConfig ) ) {
 			// THE WINDOW, and everything below is worked out from it.
-			//
-			// gls.windowWidth was set once, at startup, to the size the window
-			// was launched at, and vk_create_swapchain clamps the extent up to
-			// it - a clamp written for MINIMISATION, with a note beside it
-			// saying something more dynamic would be needed if windowed
-			// resizing were ever implemented. This is that: the floor is now
-			// the size the window is MEANT to be, so a minimised window still
-			// clamps up to that instead of to zero.
 			gls.windowWidth = glConfig.vidWidth;
 			gls.windowHeight = glConfig.vidHeight;
 
 			// And everything vk_initialize works out FROM those two numbers,
 			// which until now was worked out exactly once and never again.
-			//
-			// vk_set_render_size decides how big the picture is DRAWN, which is
-			// not how big the window is: r_renderScale draws small and blits
-			// big, r_ext_supersample draws twice as big and shrinks. It also
-			// carries the capture size - what a screenshot is a picture of and
-			// how big the capture attachment is made - and the interface's own
-			// idea of how wide the screen is. Every one of those was worked out
-			// once, in vk_create_window, inside a branch that is true only when
-			// the window is being created.
-			//
-			// That is what the resize lane was catching. The window resized, the
-			// swapchain resized, the attachments resized, and the screenshot
-			// came back at the launch size, because the number the capture path
-			// reads had not moved - and a blit asking for that many pixels out
-			// of an attachment that no longer has them is the vkCmdBlitImage
-			// complaint the validation layer kept printing.
-			//
-			// vk_set_blit then puts the target inside the window: vk.blitX0,
-			// vk.blitY0, the filter, the flag every viewport calculation reads,
-			// and the 2D scale that turns 640x480 interface coordinates into
-			// pixels. Quake3e, which this renderer descends from, keeps the
-			// window and the render target deliberately separate; we inherited
-			// the whole mechanism and then only ever ran it at startup, when the
-			// two are equal by construction.
-			//
-			// The floor under the swapchain extent has to move with the window
-			// too, and forgetting it was the rest of what the resize lane
-			// caught:
-			//
-			//   resizing the window to 800 600
-			//   vkCreateSwapchainKHR(): imageExtent (1280, 720), outside the
-			//   bounds returned by vkGetPhysicalDeviceSurfaceCapabilities():
-			//   currentExtent = (800,600)
-			//
-			// The clamp is there for MINIMISATION - a minimised window reports
-			// an extent of zero and a swapchain of zero crashes the driver - so
-			// moving the floor rather than removing it keeps what it was for.
 			vk_set_render_size();
 			vk_set_blit();
 
@@ -674,22 +537,6 @@ void RE_BeginFrame( stereoFrame_t stereoFrame ) {
 
 	// Multisampling - the TARGETS rung. Costlier than the two above and still
 	// nothing like vid_restart.
-	//
-	// The sample count is baked into every pipeline (rasterizationSamples) and
-	// into the attachments the render passes describe, so all three have to be
-	// rebuilt - which is exactly what vk_restart_swapchain does and why it
-	// exists. The device survives, every texture survives, the interface and the
-	// client game are not torn down, and the level is not reloaded.
-	//
-	// vk_set_multisample first, because the number the pipelines are about to be
-	// built with is worked out there - and worked out from what the DEVICE
-	// allows, not from what the cvar says. On a device that supports less, those
-	// are different numbers.
-	// r_ext_alpha_to_coverage rides with it, and that is not a convenience: it
-	// can only do anything when there is more than one sample per pixel, so the
-	// two are one state and vk_set_multisample works out both. It was latched
-	// as well, and read where a pipeline is created - the same place the sample
-	// count is read, and the same rung for the same reason.
 	if ( r_ext_multisample->modified || r_ext_alpha_to_coverage->modified ) {
 		r_ext_multisample->modified = qfalse;
 		r_ext_alpha_to_coverage->modified = qfalse;
@@ -699,18 +546,6 @@ void RE_BeginFrame( stereoFrame_t stereoFrame ) {
 	}
 
 	// Bloom, which is the same rung again and used to be latched.
-	//
-	// It cost a vid_restart - the device destroyed and rebuilt, every texture
-	// re-uploaded, the interface and the client game torn down and the level
-	// reloaded - to switch on a blur chain. What it actually needs is the same
-	// three things dynamic glow needs: the attachments, the render passes that
-	// name them and the pipelines built against those passes.
-	//
-	// r_bloom_threshold and r_bloom_intensity go with it. They are read where a
-	// pipeline is created - vk_pipelines.cpp bakes them into the extract and
-	// blend stages - so they are the same rung and not a cheaper one, and
-	// leaving them latched while r_bloom was not would have been the worst of
-	// both: two settings for one effect, applying at different moments.
 	if ( r_bloom->modified || r_bloom_threshold->modified
 		|| r_bloom_intensity->modified ) {
 		r_bloom->modified = qfalse;
@@ -722,13 +557,6 @@ void RE_BeginFrame( stereoFrame_t stereoFrame ) {
 	}
 
 	// The scene's own attachments, same rung again.
-	//
-	// r_refraction and r_softParticles were latched; r_liquids never was, and
-	// that was the worse of the two states - turning liquids on in a session
-	// that started without them gave water with no body, because the copy the
-	// liquid shader refracts and measures its thickness against had never been
-	// made. All three decide whether an attachment exists, so all three belong
-	// here.
 	if ( r_refraction->modified || r_softParticles->modified
 		|| r_liquids->modified ) {
 		r_refraction->modified = qfalse;
@@ -740,17 +568,6 @@ void RE_BeginFrame( stereoFrame_t stereoFrame ) {
 	}
 
 	// The shadow map's size, same rung and the smallest one on it.
-	//
-	// One depth image, the render pass that fills it and the pipelines built
-	// against that pass - and it was latched, so moving the shadow resolution
-	// used to cost the device, every texture, the interface, the client game
-	// and a level reload.
-	//
-	// vk_set_shadowmap first, and for the same reason vk_set_multisample goes
-	// first above: what the player asked for and what the atlas is going to be
-	// are different numbers whenever the device's texture ceiling says so, and
-	// the number the attachment is about to be created with is worked out
-	// there.
 	if ( r_shadowMapSize->modified || r_shadowMapLights->modified ) {
 		r_shadowMapSize->modified = qfalse;
 		r_shadowMapLights->modified = qfalse;
@@ -774,22 +591,6 @@ void RE_BeginFrame( stereoFrame_t stereoFrame ) {
 
 	// HOW BIG THE PICTURE IS DRAWN, which is the same rung and the one with the
 	// worst starting position of the five.
-	//
-	// r_renderScale draws the scene at a size of its own and blits it to the
-	// window; r_renderWidth and r_renderHeight are that size; r_ext_supersample
-	// draws at twice the width and height and shrinks on the blit. All four
-	// were latched, and the latch did not work: the block that reads them lives
-	// inside "if ( glConfig.vidWidth == 0 )" in vk_create_window, which is true
-	// exactly once, when the window is made. vid_restart keeps the window - so
-	// the restart these four charged for could not apply them, and the only way
-	// to move any of them was to quit the game and start it again.
-	//
-	// So this is not "a cheaper rung than vid_restart" the way the four above
-	// are. It is the first rung these settings have ever had.
-	//
-	// Same three steps as the resize path, because it is the same question
-	// asked from the other side: there the window changed and the render target
-	// follows, here the render target changed and the window did not.
 	if ( r_ext_supersample->modified || r_renderScale->modified
 		|| r_renderWidth->modified || r_renderHeight->modified ) {
 		r_ext_supersample->modified = qfalse;
@@ -804,44 +605,12 @@ void RE_BeginFrame( stereoFrame_t stereoFrame ) {
 	}
 
 	// THE WORLD rung, and it is a fifth kind rather than a bigger fourth.
-	//
-	// The four above change the shape of the render target or the contents of a
-	// texture. r_subdivisions changes neither: it decides how many triangles a
-	// curved surface is made of, and that work happens once, while the BSP is
-	// being read. So the swapchain, the render passes, the pipelines and every
-	// texture are all still correct, and what has to happen is that the world's
-	// GEOMETRY is built again.
-	//
-	// R_ReTessellateWorld does that from control points kept at load for this
-	// purpose. The device survives, the textures survive, the interface and the
-	// game are not torn down and the level is not reloaded - which is the whole
-	// difference between a slider and a black screen with a loading bar.
-	//
-	// Nothing happens with no map loaded, and that is not a guard against a
-	// crash: r_subdivisions genuinely means nothing then, and the next map to
-	// load will read the cvar itself.
 	if ( r_subdivisions->modified ) {
 		r_subdivisions->modified = qfalse;
 	}
 
 	// THE SAMPLERS RUNG, and it is the cheapest one on this ladder that is not
 	// free.
-	//
-	// Nothing the swapchain owns is rebuilt: not an attachment, not a render
-	// pass, not a pipeline, not a texture. What changes is a field in
-	// VkSamplerCreateInfo, and the samplers are a cache of at most thirty-two -
-	// so the whole of it is vk_destroy_samplers plus one descriptor write per
-	// mipmapped image, which is what r_textureMode has done, unlatched, since
-	// before this ladder existed.
-	//
-	// Both cvars were latched anyway, so changing the filtering quality cost
-	// the device, every texture, the interface, the client game and a level
-	// reload. That is a vid_restart to write one float thirty-two times.
-	//
-	// vk_texture_mode does the work because it is the same work: the sampler
-	// cache is keyed on Vk_Sampler_Def, which carries neither the filter mode
-	// nor the anisotropy, so either one changing means the same rebuild. Its
-	// early-out now has three terms instead of two.
 	if ( r_ext_texture_filter_anisotropic->modified
 		|| r_ext_max_anisotropy->modified ) {
 		r_ext_texture_filter_anisotropic->modified = qfalse;
@@ -853,31 +622,6 @@ void RE_BeginFrame( stereoFrame_t stereoFrame ) {
 
 	// The TEXTURES rung, and it is a different KIND of rung from the three
 	// above rather than a bigger one.
-	//
-	// Vertical sync, the window size, the sample count and dynamic glow all
-	// change the shape of the render target, so the answer is to rebuild the
-	// things built against it. None of these does. They are applied when a
-	// texture is UPLOADED - picmip shifts the dimensions, texturebits and the
-	// compressed format decide the internal format - and nothing keeps the
-	// original bytes afterwards. So the swapchain, the render passes and every pipeline are
-	// all still correct, and what has to happen is that the images are read
-	// from disk again.
-	//
-	// R_ReloadImages does that in place: vk_create_image replaces the VkImage
-	// behind an existing image_t and rewrites its descriptor, so every shader
-	// stage, model and skin that points at it keeps pointing at it. That
-	// machinery was built to stop a crash when a cinematic changed size
-	// mid-level; this is the same operation a few hundred times over.
-	//
-	// r_detailtextures is NOT here. It is read by FinishShader when a stage is
-	// parsed, not when an image is uploaded, so answering it means re-parsing
-	// shaders - a rung of its own, and a bigger one.
-	// r_colorMipLevels and r_simpleMipMaps join them, and they belong here for
-	// the same reason the rest do: both are read while a texture is being
-	// UPLOADED, one tinting each generated mip level and the other choosing the
-	// filter the levels are built with, and neither leaves anything behind that
-	// could be undone without the file. They were latched, which charged a
-	// video restart for a decision that is remade every time an image is read.
 	if ( r_picmip->modified || r_texturebits->modified
 		|| r_smartpicmip->modified || r_roundImagesDown->modified
 		|| r_nomip->modified || r_colorMipLevels->modified
@@ -926,30 +670,11 @@ void RE_BeginFrame( stereoFrame_t stereoFrame ) {
 	}
 
 	// EVERY FRAME, and it used to be only when r_fastsky changed.
-	//
-	// The colour depends on three things: that cvar, the map's global fog, and
-	// - since the report about a grey sheet between states - whether there is a
-	// map at all. The first two change at moments somebody remembered to write
-	// down; the third changes when a level is dropped, which happens in a dozen
-	// places and through Hunk_Clear in most of them. A value recomputed once a
-	// frame cannot go stale in any of them, and what it costs is a compare and
-	// a copy of four floats.
 	vk_set_clearcolor();
 	r_fastsky->modified = qfalse;
 
 	// Surface sprites - grass and foliage - and this block is older than the
 	// ladder it now belongs to.
-	//
-	// It has always emptied the group list when the setting changed, which is
-	// the whole of what has to happen: every other read of the cvar is inside a
-	// frame. R_AddWorldSurface asks it per surface per frame and the backend
-	// asks it before it draws. So the cvar was latched for nothing at all - a
-	// video restart charged for a value re-read fifty times a second - and it
-	// is not latched any more.
-	//
-	// And it says so, because there is nothing else to ask. The fixture has no
-	// sprite-bearing surface, so the grass being on or off is not in any frame
-	// this bench takes; the line is the only thing a lane can hold.
 	if ( r_surfaceSprites->modified ) 
 	{
 		tr.ss.groups_count = 0;

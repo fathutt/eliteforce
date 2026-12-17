@@ -1,34 +1,5 @@
 #!/usr/bin/env python3
-"""How much of a box is neither one thing nor the other?
-
-Every other picture check here asks about a value: is this colour present, is
-this box darker than that one. Neither can see a soft edge. A shadow with a hard
-edge and a shadow with a filtered one have the same two colours in the same two
-places and very nearly the same mean - what changes is the handful of pixels
-BETWEEN them, and a count of pixels at a value cannot count pixels that are at
-no particular value.
-
-So this counts the ones in the middle. Give it a box across a boundary and the
-two levels either side of it; it reports how many pixels fall strictly between,
-as a fraction of the box.
-
-    tga_box_spread.py <frame.tga> x0,y0,x1,y1 CHANNEL LO HI
-                      [--min N] [--max N]
-
---min and --max are fractions, not counts, because the box is given in fractions
-of the image and its pixel count depends on the window size.
-
-A hard edge gives a few tenths of a per cent - not zero, because the frame is
-multisampled and the boundary is not axis-aligned. A nine-tap filter over a
-thousand-texel map gives whole per cents. The gap between those is the
-measurement, and it needs BOTH bounds: a check that only asks for "more than a
-little in the middle" is satisfied by a shadow that has dissolved entirely.
-
-Boxes are fractions of the image, 0,0 top left - the targa origin bit is read,
-because this engine writes bottom-up and a box asking about the top of the frame
-would otherwise measure the bottom of it. CHANNEL is r, g, b or l for luminance.
-Targa stores blue, green, red.
-"""
+"""How much of a box is neither one thing nor the other?"""
 
 import os
 import struct

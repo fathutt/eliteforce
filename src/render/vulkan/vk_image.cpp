@@ -235,21 +235,7 @@ static void R_DestroyImagesPool( void )
 	tr.images.capacity = 0;
 
 	// The pool owns the image_t blocks; the hash table only points at them, and
-	// it is a file-static that nothing else clears until R_InitImages. Freeing
-	// one without the other leaves 1024 buckets of freed pointers behind, and
-	// they are not idle: RE_Shutdown( 0, 0 ) runs at the top of every map load
-	// and the server registers the map's models immediately after it, so
-	// R_FindImageFile walks this table with nothing alive in it. That was the
-	// fifth crash on real hardware -
-	//
-	//   read of 0x0000000000000028
-	//   R_FindImageFile+0x50  (vk_image.cpp:1634)
-	//   R_FindShader+0x325
-	//   R_LoadMDXM+0x1f8
-	//
-	// - line 1634 being the imgName compare inside the bucket walk. Whether it
-	// faults or quietly returns a freed image depends on what the heap did with
-	// the block in between, which is why it moved around with the command line.
+	// it is a file-static that nothing else clears until R_InitImages.
 	Com_Memset( hashTable, 0, sizeof( hashTable ) );
 }
 
@@ -258,18 +244,7 @@ static void R_AddImageToPool(image_t *image)
     if (tr.images.count >= tr.images.capacity)
     {
         // Doubling from zero is zero, and freeing a pool that was never
-        // allocated reads a heap header at NULL minus its size. That is not
-        // hypothetical: it is where the map load landed once the two shader
-        // faults before it were fixed -
-        //
-        //   read of 0xffffffffffffffe0
-        //   openjk_minizip_free+0x26  (src/core/z_memman_pc.cpp:614)
-        //   R_CreateImage+0x113
-        //
-        // - 0xffffffffffffffe0 being -32, the header of a block at address
-        // zero. The pool is empty and unallocated because Hunk_Clear wipes tr
-        // on every map load, and the first image registered after that comes
-        // straight down this path.
+        // allocated reads a heap header at NULL minus its size.
         uint32_t new_capacity = tr.images.capacity ? ( tr.images.capacity * 2 )
                                                    : IMAGE_POOL_INITIAL_CAPACITY;
 
@@ -333,17 +308,6 @@ void vk_texture_mode( const char *string, const qboolean init ) {
 
 	if ( init ) {
 		// AND THE CACHE IS RECORDED AS AGREEING, which it did not used to be.
-		//
-		// vk.samplers.filter_min and filter_max stayed at zero through
-		// start-up, so the first change of ANY sampler setting in a run found a
-		// mismatch here and rebuilt whatever else it was asked about. That made
-		// the first change a freebie: a build that ignored the anisotropy term
-		// below still rebuilt on the first call, printed the right line, and
-		// looked correct. It is what a mutation of exactly that term walked
-		// straight through.
-		//
-		// Nothing is cached yet at this point, so saying the cache agrees is
-		// true rather than convenient.
 		vk.samplers.filter_min = gl_filter_min;
 		vk.samplers.filter_max = gl_filter_max;
 
@@ -352,13 +316,6 @@ void vk_texture_mode( const char *string, const qboolean init ) {
 	}
 
 	// AND THE ANISOTROPY, which is why this comparison has three terms now.
-	//
-	// The sampler cache is keyed on Vk_Sampler_Def and that struct does not
-	// carry anisotropy: a sampler built at 16x and one built at 1x are the same
-	// key, so vk_find_sampler hands back the first one and a change to either
-	// anisotropy cvar does nothing at all. Rebuilding the cache is the whole of
-	// what has to happen - it is the same three steps the filter mode already
-	// needed, which is why this is one function and not two.
 	if ( gl_filter_min == vk.samplers.filter_min
 		&& gl_filter_max == vk.samplers.filter_max
 		&& vk.anisotropy == vk.samplers.anisotropy ) {
@@ -376,30 +333,6 @@ void vk_texture_mode( const char *string, const qboolean init ) {
 
 	// EVERY IMAGE, and not only the mipmapped ones, and the images BEFORE the
 	// attachments.
-	//
-	// Both halves of that were wrong here and neither could be seen until the
-	// first lane in this project's history changed a sampler setting while the
-	// engine was running. r_textureMode is the only other way in and no lane
-	// had ever used it.
-	//
-	// Only the mipmapped ones: vk_destroy_samplers destroys the whole cache, so
-	// an image that was not re-pointed keeps a descriptor naming a VkSampler
-	// that no longer exists. A texture without mipmaps does not CHANGE - it is
-	// GL_LINEAR either way and takes no anisotropy - but the object behind its
-	// descriptor is gone all the same, and a descriptor holding a destroyed
-	// sampler is undefined behaviour rather than a stale picture.
-	//
-	// And the order: vk_update_attachment_descriptors writes the sky cube's
-	// binding from the IMAGE's own descriptor_info - deliberately, so the sky is
-	// not filtered differently from the sky - and that struct is where the dead
-	// handle was being read from. Run first, it wrote one:
-	//
-	//   VUID-VkWriteDescriptorSet-descriptorType-00325: Attempted write update
-	//   to sampler descriptor with invalid sample (VkSampler 0x2d9...)
-	//
-	// The sky cube has no mipmaps, so it was in the half that was being skipped
-	// as well. Two bugs, one symptom, and the second one is why the images go
-	// first.
 	for ( i = 0; i < tr.images.count; i++ ) {
 		img = tr.images.items[i];
 
@@ -416,14 +349,6 @@ void vk_texture_mode( const char *string, const qboolean init ) {
 
 	// SAID OUT LOUD, because the line vk_set_anisotropy prints is a report on
 	// the CVARS and this is a report on what happened to the renderer.
-	//
-	// The two are different claims and the difference is the whole defect this
-	// rung exists to make impossible: the sampler cache is keyed on
-	// Vk_Sampler_Def, which carries neither the filter mode nor the anisotropy,
-	// so a build that worked the new value out correctly, printed it, and then
-	// handed every caller back the sampler it already had would look right in
-	// the log and change nothing at all. This line is the one that cannot be
-	// produced without the cache having actually gone.
 	CL_RefPrintf( PRINT_ALL, "samplers: dropped %i, rebuilt %i, filtering %s at %dx\n",
 		dropped, vk.samplers.count, mode->name, (int)vk.anisotropy );
 }
@@ -970,25 +895,7 @@ void vk_upload_image( image_t *image, byte *pic ) {
 static int	tr_fillPrepared;
 static int	tr_fillRebuilt;
 
-/*
-FILLING AN IMAGE THAT ALREADY EXISTS - LOAD-01.
-
-vk_upload_image above always calls vk_create_image, and that is right when the
-two happen together: the size and the level count are not known until the pixels
-have been through the resampler. The pipeline knows them earlier - from the file
-header and R_ImagePlanUpload - and creates the VkImage and its descriptor slot
-while the decode is still to come. Calling vk_upload_image then would throw that
-image away and make another, which is the one thing the pipeline exists to avoid:
-the descriptor slot is what the shader parser was handed.
-
-So this uploads into the image as it stands - AND CHECKS THAT IT STILL FITS.
-The plan was made from the header and the cvars at the time; the pixels arrive
-later, and r_picmip can have moved in between, or the decoder can disagree with
-the header about the size. Either way the honest answer is to build the image
-again rather than copy the wrong number of rows into it, and to count it: a
-rebuild is correct and it is also the pipeline not working, so it has to be
-visible rather than merely safe.
-*/
+// FILLING AN IMAGE THAT ALREADY EXISTS - LOAD-01.
 void vk_upload_image_prepared( image_t *image, byte *pic ) {
 
 	Image_Upload_Data upload_data;
@@ -1056,32 +963,8 @@ static int R_CalcUploadSize(
 	return total;
 }
 
-/*
-WHAT HAPPENS TO A PICTURE AFTER IT IS DECODED, and it is the second half of the
-same nine seconds.
-
-Decoding the 708 pictures of a retail load costs 3585 ms. The registration traps
-they arrive through cost 5902. The difference is roughly two seconds and a third,
-and almost all of it is in the function below: scale to a power of two, walk the
-mip chain halving as it goes, light-scale, sometimes compress to DXT, and copy
-each level into the staging buffer.
-
-WHY IT IS WORTH COUNTING SEPARATELY FROM THE DECODE. Because it answers to a job
-pool on completely different terms. The measurement above killed the obvious
-plan - a registration call decodes ONE picture, 2400 of 2487 model calls decode
-none at all, so there is no batch of files to hand to workers without predicting
-the future. But the work HERE is inside one picture: a mip level is a box filter
-over rows that do not depend on each other, and a DXT block is four pixels by
-four with no neighbours at all. If the time is there, it parallelises with no
-lookahead whatsoever.
-
-NANOSECONDS, NOT MILLISECONDS. Sys_Milliseconds cannot see one image: 2300 ms
-over 708 pictures is 3 ms each and the phases inside are a fraction of that, so
-a millisecond clock would report nought for most of them and the total would be
-made of rounding. This is the same mistake the loading-screen guess made in the
-other direction, and it is cheap not to repeat: clock_gettime is twenty
-nanoseconds and it is called ten times per picture.
-*/
+// WHAT HAPPENS TO A PICTURE AFTER IT IS DECODED, and it is the second half of the
+// same nine seconds.
 static int64_t	tr_upNs;
 static int64_t	tr_upResampleNs;
 static int64_t	tr_upColorShiftNs;
@@ -1150,33 +1033,7 @@ void R_ImageUploadCostReport( void )
 	tr_upLevels = 0;
 }
 
-/*
-THE SIZE AND THE FORMAT OF A PICTURE BEFORE THE PICTURE - LOAD-01.
-
-vk_generate_image_upload_data used to decide four things in the same breath as
-doing the work: how big the upload is after picmip and the power-of-two round,
-which VkFormat it lands in, how many bytes a texel is, and how many mip levels
-come out of it. The deferred pipeline needs those four BEFORE the pixels exist -
-that is the whole point of it, the load thread creating the VkImage and its
-descriptor slot while the decode is still running - so they are worked out here,
-on their own, and the generator asks this rather than deciding for itself. One
-place, so there is nothing for the two to drift apart on.
-
-Everything here is a function of the dimensions, the image flags and the cvars.
-The pixels are read in exactly ONE case: r_texturebits at sixteen or below on a
-non-lightmap chooses between two packed formats by looking for a used alpha
-channel. That case cannot be answered ahead of the decode, and it says so by
-returning qfalse rather than by guessing. A guess there is not a slower frame,
-it is a texture uploaded in the wrong format.
-
-pixelsDeferred is the difference between "this image has no pixels" and "this
-image's pixels have not been decoded yet". Both arrive as a NULL and they are
-not the same question. R_CreateImage( name, NULL, ... ) means an image uploaded
-blank, and its format is decided exactly as it always was - RawImage_HasAlpha
-answers qtrue for a NULL scan, deliberately. A deferred decode has pixels
-coming, and planning it as though it had none would pick a format from an alpha
-channel nobody has looked at yet.
-*/
+// THE SIZE AND THE FORMAT OF A PICTURE BEFORE THE PICTURE - LOAD-01.
 qboolean R_ImagePlanUpload( const image_t *image, const byte *pic,
 	qboolean pixelsDeferred, imagePlan_t *plan )
 {
@@ -1194,19 +1051,7 @@ qboolean R_ImagePlanUpload( const image_t *image, const byte *pic,
 		 Q_stricmpn( image->imgName, "texture/", 8 ) )
 		picmip = qfalse;
 
-	// EQUALITY, not a bitwise AND. VK_FORMAT_R16G16B16A16_SFLOAT is 97, and
-	// "internalFormat & 97" is true for every format that happens to share a bit
-	// with it - VK_FORMAT_R8G8B8A8_UNORM is 37, and 37 & 97 is 33. Nothing had
-	// noticed because the images that reach here with a format already set are
-	// the lightmaps and nothing else: everything else arrives as zero, and zero
-	// AND anything is zero, so the wrong operator gave the right answer for the
-	// only inputs it ever saw.
-	//
-	// Two numbers, not one. bytesPerPixel is what the GPU is going to be given;
-	// srcBytesPerPixel is what the caller's buffer actually holds, and the
-	// sixteen-bit packed path below changes the first without changing the
-	// second. Every scratch in the generator has to be big enough for both,
-	// because one is what gets copied in and the other is what gets copied out.
+	// EQUALITY, not a bitwise AND.
 	plan->srcBytesPerPixel = ( image->internalFormat == VK_FORMAT_R16G16B16A16_SFLOAT ) ? 8 : 4;
 	plan->bytesPerPixel = plan->srcBytesPerPixel;
 	plan->compressed = qfalse;
@@ -1281,15 +1126,7 @@ qboolean R_ImagePlanUpload( const image_t *image, const byte *pic,
 	plan->scratchBytesPerPixel = MAX( plan->srcBytesPerPixel, plan->bytesPerPixel );
 
 	// HOW MANY LEVELS THE UPLOAD WILL WRITE, worked out from the largest side
-	// rather than by walking both of them down. The generator's loop is what
-	// actually writes them and vk_create_image is told this number, so the two
-	// have to agree; they are compared on every call and the disagreement is
-	// counted and printed. A closed form and a loop that are the same
-	// expression written twice would be no check at all - this one halves one
-	// number where the loop halves two and stops on a condition of its own.
-	//
-	// A blank upload is one level whatever the flags say: the generator writes
-	// zeroes into the base level and returns. Deferred is not blank.
+	// rather than by walking both of them down.
 	if ( pic == nullptr && !pixelsDeferred ) {
 		levels = 1;
 	}
@@ -1390,19 +1227,8 @@ void vk_generate_image_upload_data(image_t* image, byte* data, Image_Upload_Data
 		return;
 	}
 
-	// ResampleTexture, R_MipMap and RawImage_HasAlpha all
-	// walk their buffer as unsigned int per pixel. There is no version of any of
-	// them that knows about eight bytes, so an image that is not four bytes deep
-	// must not reach them - and today none does, because the only such images are
-	// the HDR lightmaps and R_LoadLightmaps hands them over with NOSCALE,
-	// Said out loud rather than left to be rediscovered: what would happen is
-	// not a crash, it is a picture quietly built out of half of each pixel.
-	//
-	// The NOLIGHTSCALE arm of this test went with the lightscale pass - MAT-01.
-	// The flag itself stays: it is set in seven places to mean "this is
-	// interface art, not world art", and that distinction is still true and
-	// still worth a name even though nothing scales world art at upload any
-	// more.
+	// ResampleTexture, R_MipMap and RawImage_HasAlpha all walk their buffer as
+	// unsigned int per pixel.
 	if ( srcBytesPerPixel != 4 &&
 		( ( scaled_width != width || scaled_height != height ) || mipmap ||
 		  ( image->flags & IMGFLAG_COLORSHIFT ) ) )
@@ -1538,16 +1364,7 @@ void vk_generate_image_upload_data(image_t* image, byte* data, Image_Upload_Data
 }
 
 // A file-static VkCommandBuffer used to sit here, and nothing read it: every
-// use in this file goes through vk.staging_command_buffer. It is gone because
-// of what it is, not because of what it did. A Vulkan handle in a file static
-// outlives RE_Shutdown while the object behind it does not, and one of those -
-// a cached pipeline index in tr_sky.cpp - is what broke the sky after every
-// vid_restart. An unused one sitting beside code that uses a different handle
-// of the same type and name is a trap laid for whoever edits this next.
-//
-// The rest of the sweep came back clean: tr_dissolve.cpp caches a pipeline the
-// same way and clears it in R_DissolveShutdown, and both image hash tables are
-// zeroed on teardown.
+// use in this file goes through vk.staging_command_buffer.
 void vk_clean_staging_buffer( void )
 {
 	vk_destroy_buffer_memory( &vk.staging_buffer.handle, &vk.staging_buffer.allocation );
@@ -1558,16 +1375,6 @@ void vk_clean_staging_buffer( void )
 }
 
 // WHAT THE GPU WAS DOING WHEN IT DIED
-//
-// A device loss is reported at the next fence wait, which is nowhere near
-// whatever caused it. The engine's answer to "why" has so far been the string
-// "VK_ERROR_DEVICE_LOST at vk_wait_staging_buffer", which names the messenger.
-//
-// This is a ring of the last few things handed to the upload queue. It costs a
-// pointer store per upload and it turns that message into a list ending in the
-// upload that was in flight, which is the difference between reading a report
-// and asking for another run - and a run costs hours, because the machine with
-// the graphics card is not this one.
 #define VK_STAGING_NOTES 16
 
 static char        vk_staging_note_text[VK_STAGING_NOTES][MAX_QPATH];
@@ -1609,20 +1416,6 @@ void vk_staging_report( void )
 }
 
 // THE FENCE HAS ONE OWNER AT A TIME, and this is the only place that says so.
-//
-// vkQueueSubmit requires the fence it is handed to be unsignalled and not
-// already in use by an outstanding submission. vk.aux_fence is handed to every
-// staging submission, and the only thing that ever cleared it was
-// vk_wait_staging_buffer below - which the ordinary upload path calls at the top
-// of vk_upload_image, and which R_ReloadImages and the VBO path do not.
-//
-// This waits for an outstanding submission and nothing else. It deliberately
-// does NOT reset the staging command buffer or the offset the way
-// vk_wait_staging_buffer does: it is called from inside vk_flush_staging_buffer,
-// where the command buffer holds the copies that are about to be submitted, and
-// resetting it there would submit an empty batch and lose the upload.
-//
-// FIX-25.
 static void vk_wait_aux_fence( void )
 {
 	if ( !vk.stagingValue ) {
@@ -1652,25 +1445,7 @@ static qboolean vk_wait_staging_buffer( void )
 // which is what the first test below reads. The call sites stay unconditional on
 // purpose: they mean "make sure the uploads are visible", which is true either
 // way, and a control flow written twice is a control flow where one copy rots.
-/*
-HOW OFTEN THIS HAPPENS, AND WHAT IT COSTS.
-
-The loading screen is 226 ms of an 884 ms load and it draws seven frames. Our
-own drawing is 0 ms of that; the rest is inside re.EndFrame, and the largest
-thing in there is R_ImagePipeDrain - preparing and uploading every picture that
-decoded since the last frame. "image prepare" accounts for 99 ms of it. The
-other hundred and twenty have never been named.
-
-The obvious candidate is right here. A map moves hundreds of megabytes of
-texture data through a staging buffer that is two megabytes on a device without
-a large BAR window and twenty-four with one, and every time it fills, this
-function submits and BLOCKS ON A FENCE. If that is happening two hundred times,
-the number is the round trips and not the bytes - the same shape the one-shot
-submits had before LOAD-10, and that one was worth 86 ms.
-
-Counted rather than assumed. The flushes that wait are counted apart from the
-one that hands the work to the frame, because only the first kind stalls.
-*/
+// HOW OFTEN THIS HAPPENS, AND WHAT IT COSTS.
 int64_t	vk_stagingFlushNs;
 int		vk_stagingFlushes;
 int		vk_stagingFlushWaits;
@@ -1715,20 +1490,6 @@ void vk_flush_staging_buffer( qboolean final )
 	VK_CHECK( vkEndCommandBuffer( vk.staging_command_buffer ) );
 
 	// THE BATCH GOES AFTER EVERYTHING ALREADY SUBMITTED - RG-07.
-	//
-	// It waits on the GPU for the timeline's last value. That covers the two
-	// things two binary semaphores used to say separately, each with its own
-	// rule about when it was set and consumed: the frame that may still be
-	// reading an image this batch overwrites (rendering_finished), and an
-	// earlier batch this one must not overtake (image_uploaded - the one that
-	// was an ERR_FATAL on every retail start-up, because the intro cinematic
-	// replaces *scratch0 while a frame is open and a second flush landed with
-	// the first one's signal still outstanding). A wait on a value is not
-	// consumed, so there is no longer an order in which they can be misused.
-	//
-	// And first the CPU waits for the previous batch, if nobody has: it ran from
-	// this same command buffer (FIX-25 - R_ReloadImages and the VBO path reach
-	// here without vk_wait_staging_buffer).
 	vk_wait_aux_fence();
 
 	{
@@ -1752,36 +1513,7 @@ void vk_flush_staging_buffer( qboolean final )
 	vk_stagingFlushNs += Sys_Nanoseconds() - flushStarted;
 }
 
-/*
-A buffer upload put through the same staging batch the textures already use.
-
-Measured 4 September on the card, t1_sour: R_CreateVBO and R_CreateIBO between
-them cost 221 ms for 382 buffers holding 9.9 MB - forty-five megabytes a second,
-against a device that does several gigabytes. The bytes were never the cost. Each
-call made a staging buffer of its own through VMA, mapped it, copied, submitted a
-command buffer of one copy, blocked on vkQueueWaitIdle, and destroyed the staging
-buffer again. The run's own breadcrumb says the blocking half of that outright:
-"one-shot submits: 388, waited 86 ms, worst 5 ms in R_CreateVBO".
-
-Textures had this solved already. vk.staging_buffer is a persistent mapped
-buffer, vk.staging_command_buffer accumulates the copies, and vk_begin_frame
-flushes the batch in one submission at the frame boundary. Nothing about it is
-image-specific except that only images were using it.
-
-Two guards, and they are the same two the deferred image pipeline uses:
-
-  - without the upload queue there is no batch to join, and every upload is
-    submitted and waited on where it is made. The caller keeps its old path.
-  - with a frame open, a buffer created now could be drawn from before the next
-    boundary flush. The caller keeps its old path there too - it is a handful of
-    buffers a session, not a load's worth.
-
-The destination buffer must outlive the flush, which is why the whole-table
-release in vk_vbo.cpp flushes first: a recorded copy into a destroyed VkBuffer is
-a use-after-free the validation layer would only notice at submission time.
-Within one flush window the slot-by-slot release cannot collide, because a slot
-is released before it is staged and each slot is staged once.
-*/
+// A buffer upload put through the same staging batch the textures already use.
 qboolean vk_stage_buffer_copy( VkBuffer dst, const byte *data, int size )
 {
 	VkBufferCopy region;
@@ -2083,28 +1815,6 @@ void vk_upload_image_data( image_t *image, int x, int y, int width,
 	}
 
 	// The frame that is being recorded right now may already sample this image.
-	//
-	// Uploads normally sit in the staging buffer until the top of the next
-	// vk_begin_frame, which submits them and makes the frame wait on that
-	// semaphore - so by the time anything draws, the contents and the layout
-	// are in place. That works because the image is the SAME image the previous
-	// frames used; it is only its contents that are late.
-	//
-	// A REPLACED image breaks that. vk_create_image threw the old VkImage away,
-	// made a new one - so its layout is UNDEFINED - and wrote the descriptor.
-	// Anything drawn later in this frame reads the new image through the new
-	// descriptor, and the transition that would make it readable is still
-	// sitting unsubmitted in the staging buffer. From a trace on real hardware,
-	// four in a row with consecutive handles:
-	//
-	//   vkQueueSubmit(): expects VkImage 0xfe7... to be in layout
-	//   SHADER_READ_ONLY_OPTIMAL -- instead, current layout is UNDEFINED
-	//
-	// So a replacement submits its upload immediately instead of queuing it.
-	// The false is what makes it wait for the fence, which is a stall - and the
-	// stall is the point: the draw that follows must not overtake this. Only on
-	// replacement, only while a frame is open, which is a cinematic changing
-	// size or a texture arriving mid-level, not the ordinary load.
 	if ( vk_image_replaced ) {
 		vk_image_replaced = qfalse;
 
@@ -2170,46 +1880,7 @@ void vk_update_descriptor_set( image_t *image, qboolean mipmap ) {
 
 static void vk_destroy_image_resources( VkImage *image, VkImageView *imageView, VmaAllocation *allocation );
 
-/*
-================
-vk_retire_image
-
-Park an image and its view until the command buffer being recorded has finished
-with them, rather than destroying them now.
-
-Now is wrong, and it is wrong in the way that is hardest to see. An image_t is a
-slot: re-uploading one replaces the VkImage behind it and leaves every
-descriptor, and every command buffer that has already been recorded or submitted
-against that descriptor, pointing at an object that no longer exists. Measured
-on real hardware, from a trace build:
-
-    vkDestroyImage(): can't be called on VkImage 0xfeb... that is currently in
-    use by VkImageView 0xfec... which is in use by VkCommandBuffer 0x200ad0b70d0
-
-and beside it, four in a row with consecutive handles:
-
-    vkQueueSubmit(): expects VkImage 0xfe7 to be in layout
-    SHADER_READ_ONLY_OPTIMAL -- instead, current layout is UNDEFINED
-
-which is the same event from the other side: the slot's new image, freshly
-created and so still UNDEFINED, being sampled by a submission that was set up
-against the old one. Nothing crashed at the time. The driver carried the damage
-for four hundred more lines of log and then faulted inside vkDestroyDevice on
-the next vid_restart, which is why this was filed as a shutdown defect and looked
-for in entirely the wrong place. THE OBJECT WAS DESTROYED TOO EARLY, NOT KEPT
-TOO LATE.
-
-The list is per command buffer and is emptied at the top of vk_begin_frame for
-that slot, immediately after its fence has been waited on. Reaching that point
-means everything this command buffer submitted has completed, which is exactly
-the condition VUID-vkDestroyImage-image-01000 asks for.
-
-vk_wait_idle() would also be correct and is what the overflow path does. It is
-not the default because this runs during recording - a cinematic frame, a
-texture arriving mid-level - and stalling the device on a texture upload is how
-a hitch gets built in on purpose.
-================
-*/
+// vk_retire_image
 static void vk_destroy_retired_entry( vk_retired_image_t *entry )
 {
 	vk_destroy_image_resources( &entry->image, &entry->view, &entry->allocation );
@@ -2471,41 +2142,7 @@ static void vk_destroy_image_resources( VkImage *image, VkImageView *imageView, 
 	}
 }
 
-/*
-WHAT SURVIVES A MAP CHANGE - LOAD-07.
-
-Measured on the 3070, two maps in one process: the first load is 4018 ms and the
-SECOND is 5893, of which 3026 ms is decoding pictures. The same pictures. Maps of
-one mission share nearly all of their art - the same textures, the same
-characters, the same effects - and every one of them was being decoded, parsed
-and uploaded again, because RE_Shutdown( 0, 0 ) runs at the top of every map load
-and destroys the image pool entirely.
-
-THE RULE, AND IT IS THE RENDERER'S OWN. An image whose name begins with '*' or
-'_' was generated rather than loaded: the lightmaps, the scratch images, the
-white image, the fog table. Those belong to the map that made them and must go.
-Everything else came out of a file, and a file does not change between two maps.
-
-Reload and the reload of the same convention are three lines apart in this file
-on purpose - R_ReloadImages skips exactly the same names for exactly the same
-reason.
-
-WHAT MAKES THIS DELICATE, and it is not the images:
-
-  THE DESCRIPTOR POOL IS RESET a moment after this runs, in
-  vk_release_resources. Every descriptor set allocated from it stops existing,
-  including the ones on the images being kept - so they are forgotten here and
-  allocated again in R_RestoreKeptImages, after the pool is back. A kept image
-  with a stale set is a validation error at best.
-
-  image_t::index ADDRESSES A DESCRIPTOR SLOT and is handed out as
-  tr.images.count at creation. So a dropped image leaves a HOLE rather than
-  being compacted out: every survivor keeps the index it was given, and the
-  count only ever grows. Everything that walks the pool has to expect a null.
-
-  tr IS MEMSET IN R_Init and tr.images lives in it, so the pool has to be
-  carried across by hand. See R_Init.
-*/
+// WHAT SURVIVES A MAP CHANGE - LOAD-07.
 int			tr_imagesKept;
 int			tr_imagesDropped;
 int			tr_imagesEvicted;
@@ -2642,22 +2279,7 @@ void R_DropGeneratedImages( void )
 	Com_Memset( tr.scratchImage, 0, sizeof( tr.scratchImage ) );
 	Com_Memset( glState.currenttextures, 0, sizeof( glState.currenttextures ) );
 
-	/*
-	AND A CEILING, because without one this is a leak with a good reason.
-
-	A session that walks through a campaign would otherwise accumulate every
-	texture of every map it has ever visited. Today that is about a hundred
-	megabytes a map and it would take a while to matter; with the
-	high-resolution and PBR override packs this engine is being prepared for it
-	is four to sixteen times that, and three maps in a row would be the whole of
-	video memory. A cache with no bound is not a cache.
-
-	WHAT GOES FIRST is what the map that just ended never asked for. That is the
-	honest definition of "not needed here": two maps of one mission share their
-	art, and an image that survived a whole map without being touched is art
-	from somewhere else. Only if that is not enough does it start on the rest,
-	oldest first, and it says how much it let go of either way.
-	*/
+	// AND A CEILING, because without one this is a leak with a good reason.
 	{
 		const int	budget = r_keepImagesMB->integer * 1024 * 1024;
 		int			bytes = 0;
@@ -2773,51 +2395,7 @@ void vk_delete_textures( void ) {
 	Com_Memset(glState.currenttextures, 0, sizeof(glState.currenttextures));
 }
 
-/*
-================
-R_ReloadImages
-
-Every texture that came from a file, read from disk again and uploaded with the
-settings in force now. THE TEXTURES RUNG of the ladder that replaces
-vid_restart - see the note in RE_BeginFrame.
-
-Why a rung is needed at all: r_picmip, r_texturebits and texture compression are
-not read when a texture is SAMPLED, they are applied when it is UPLOADED.
-vk_generate_image_upload_data shifts the dimensions by r_picmip and chooses the
-internal format from r_texturebits and the compressed format. Nothing keeps the
-original bytes afterwards, so the only way to answer a change was to destroy the
-renderer and let the game register everything again - which is what vid_restart
-does and why moving one slider costs a level reload.
-
-What makes this small is machinery that already exists for another reason.
-vk_create_image already replaces an image in place: it retires the old VkImage
-onto the command buffer's list, makes a new one at the new size, and rewrites
-the descriptor - so every shader stage, every model and every skin that points
-at this image_t keeps pointing at it and sees the new texture. That was built to
-stop a crash when a cinematic changed size mid-level. It is exactly the
-operation this needs, a few hundred times over.
-
-What is NOT reloaded, and it is worth being plain about rather than hiding
-behind a total:
-
-  *white, *default, *dlight, *fog, the scratch images   made from code
-  _lightmapatlas, *lightmap                             made from the BSP
-  <name>_ORMS, <name>_SDR                               packed from several
-                                                        files at parse time
-  cubemaps                                              generated, not loaded
-
-The first two are recognised by their leading * or _, which is the convention
-the renderer already uses for an image with no file behind it. The packed
-physical maps have synthetic names that no file matches, so the load simply
-fails and they are counted and skipped. That means a picmip change does not
-shrink a packed roughness map, and the count says so.
-
-Detail textures are not here either, and not by oversight: r_detailtextures is
-read by FinishShader when a stage is parsed, not when an image is uploaded.
-Answering it means re-parsing shaders, which is a different rung and a bigger
-one.
-================
-*/
+// R_ReloadImages
 void R_ReloadImages( void )
 {
 	int		i;
@@ -2831,19 +2409,6 @@ void R_ReloadImages( void )
 	start = Sys_Milliseconds();
 
 	// Before anything is thrown away, and BOTH of these are needed.
-	//
-	// vk_wait_idle waits for work that was SUBMITTED. The staging command
-	// buffer is neither submitted nor closed: uploads are recorded into it and
-	// left there until the top of the next frame. So an image whose upload is
-	// still sitting in it is an image the device is not using and a command
-	// buffer very much is - and destroying it produced exactly that, on the
-	// first run of this lane:
-	//
-	//   vkEndCommandBuffer(): was called in VkCommandBuffer 0x... which is
-	//   invalid because bound VkImage 0x... was destroyed
-	//
-	// followed by a segfault in the driver's worker thread. Flush first, then
-	// wait; after that nothing anywhere refers to any of these images.
 	R_ImagePipeDrain();
 	vk_flush_staging_buffer( qfalse );
 	vk_wait_idle();
@@ -2944,32 +2509,7 @@ image_t *R_GetLoadedImage( const char *name, int flags ) {
 	return nullptr;
 }
 
-/*
-TWO HALVES, BECAUSE THREE THINGS WANT SOMETHING BETWEEN THEM - LOAD-01.
-
-R_CreateImage did the whole of it in one call: allocate the image_t, register it
-under its name, work out the flags and the wrap mode, then build the VkImage,
-build the mip chain and copy the pixels in. Nothing wanted to interrupt that,
-so nothing could.
-
-Three things want to now. The deferred pixel pipeline (LOAD-01) wants the load
-thread to have an image_t and a descriptor slot the moment the header has been
-read, and the decode to catch up later. The map-change budget (LOAD-07) wants to
-drop an image's pixels while keeping the image_t everything else points at. The
-update pack (AST-04) wants to create the retail image and fill it from an
-override that is found afterwards.
-
-So the halves are named and separate, and R_CreateImage is the two of them in a
-row - which is what every existing caller keeps getting, unchanged, to the
-instruction.
-
-WHAT R_AllocImage LEAVES BEHIND is an image_t that is in the hash table and in
-the pool, and whose handle, view and descriptor_set are all VK_NULL_HANDLE.
-Anything that looks the name up between the two halves finds it and finds
-nothing to draw with. That is the hazard the pipeline has to answer, and it is
-the reason the two are not exported as a pair of steps for general use: call
-R_CreateImage unless there is a reason, and when there is a reason, own the gap.
-*/
+// TWO HALVES, BECAUSE THREE THINGS WANT SOMETHING BETWEEN THEM - LOAD-01.
 image_t *R_AllocImage( const char *name, int width, int height, imgFlags_t flags, int format, uint32_t type ) {
     image_t				*image;
     int					namelen;
@@ -3119,16 +2659,6 @@ image_t *R_CreateImageFromKtx2( const char *name, const df3::ktx2::Image &ktx, i
 
 // A volume, which for now means one thing: the map's light grid, so that a
 // fragment inside a fog brush can ask what the light is where it stands.
-//
-// Deliberately NOT routed through R_CreateImage. That path scales to a power of
-// two, applies picmip, builds mip levels and picks a compressed format - every
-// one of which is wrong here. The grid is data, not a picture: its dimensions
-// come from the map, its texels are addressed by world position, and a smaller
-// copy of it is not a smaller version of the same thing.
-//
-// Clamped on all three axes because the volume ends where the map does, and a
-// sample beyond the edge should read the edge rather than wrap round to the far
-// side of the level.
 image_t *R_CreateImage3D( const char *name, byte *pic, int width, int height, int depth )
 {
 	image_t	*image;
@@ -3305,19 +2835,7 @@ image_t *R_FindImageFile( const char *name, imgFlags_t flags, uint32_t type ){
 		}
 
 		// The same horribleness reaches a listen server, which is every
-		// single-player game. Between RE_Shutdown( 0, 0 ) and R_Init there is no
-		// image system at all - the pool has been destroyed, the builtin images
-		// with it, and the descriptor pool reset - and the server spends that
-		// window registering the models of every entity it spawns. Anything
-		// created here would be built against a renderer that is about to wipe
-		// its own record of it: R_Init memsets tr, so the new pool loses these
-		// images while the hash table keeps them, and image_t::index - which
-		// addresses a descriptor slot - starts being handed out twice.
-		//
-		// Declining is what the callers already expect. R_FindShader falls back
-		// to the default shader, the model loaders store shader index 0, and the
-		// model cache re-resolves those the moment the client registers the same
-		// model with a renderer behind it. See R_LoadMDXM.
+		// single-player game.
 		if ( !tr.inited )
 		{
 			return nullptr;
@@ -3660,23 +3178,7 @@ static void R_CreateFogImage( void )
 R_CreateBuiltinImages
 ==================
 */
-/*
-==================
-R_CreateCrosshairImage
-
-The crosshair, generated rather than shipped. It is a filled disc with a soft
-edge - the coverage of each texel by a circle - white, with the shape entirely
-in the alpha so the caller's colour is the crosshair's colour. Registering it as
-"*crosshair" puts it in the same table the other built-ins are in, so the game
-finds it through RE_RegisterShaderNoMip like any other name and gets a 2D
-alpha-blended stage for it.
-
-Generated because the alternative is an asset, and an asset for a crosshair
-means either a retail file - the eight bitmaps this replaced, magnified past
-recognition at any modern resolution - or one of ours that has to reach the
-player's base directory somehow. A circle is arithmetic.
-==================
-*/
+// R_CreateCrosshairImage
 #define CROSSHAIR_SIZE 64
 
 static void R_CreateCrosshairImage( void )
@@ -3787,34 +3289,7 @@ static void R_CreateBuiltinImages( void ) {
 	R_CreateFogImage();
 }
 
-/*
-=================
-R_LoadWaterImages
-
-The two normal maps the liquid shader reads, loaded once at startup.
-
-They are ours, they are in every build, and the liquid path is not optional in
-the way a material is - so they are loaded here beside the built-in images
-rather than found by name when a water surface happens to appear. A map with
-water in it should not be the first thing that discovers they are missing.
-
-WRAPPED AND MIPPED, and both matter. The tiles are periodic by construction -
-they came out of a Fourier transform - so clamping them would put a hard line
-where the sea is supposed to continue. And the mip chain is half the reason for
-using a texture at all: the field this replaces was computed in closed form, had
-no mip chain, and aliased into a moire at any distance where a wave grew shorter
-than a pixel.
-
-NOT PICMIPPED. r_picmip drops the top levels of a texture to save memory, which
-on a colour map costs sharpness and on a normal map costs the SHAPE - the
-surface goes flat, and it goes flat first at exactly the distance where the
-water is most of what is on screen.
-
-A missing file is a warning and a flat normal, not an error. The water goes
-smooth, which is a picture somebody can look at and diagnose; a dropped map is
-not.
-=================
-*/
+// R_LoadWaterImages
 void R_LoadWaterImages( void )
 {
 	static const imgFlags_t flags = (imgFlags_t)( IMGFLAG_MIPMAP | IMGFLAG_NOLIGHTSCALE

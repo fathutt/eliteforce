@@ -23,13 +23,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 ////////////////////////////////////////////////////////////////////////////////////////
 // RAVEN STANDARD TEMPLATE LIBRARY
 //  (c) 2002 Activision
-//
-//
-// Graph Region
-// ------------
-//
-//
-////////////////////////////////////////////////////////////////////////////////////////
 #if !defined(RATL_GRAPH_REGION_INC)
 #define RATL_GRAPH_REGION_INC
 
@@ -137,15 +130,9 @@ public:
 
 
 
-    ////////////////////////////////////////////////////////////////////////////////////
-	// Call this function to find out if it is at all possible to get from nodeA to
-	// nodeB.  If there is no possible connection, or there is one, but the connection
-	// is not valid at the current time, this routine will return false.  Use it as
-	// a quick cull routine before a search.
-	//
-	// In order to use this function, you must have an EdgeQuery class (use the default
-	// above, or derive your own for more specialized behavior).
-    ////////////////////////////////////////////////////////////////////////////////////
+    // //////////////////////////////////////////////////////////////////////////////////
+    // Call this function to find out if it is at all possible to get from
+    // nodeA to nodeB.
 	bool	has_valid_edge(int NodeA, int NodeB, const typename TGraph::user& user)
 	{
 		int	RegionA = mRegions[NodeA];
@@ -196,12 +183,6 @@ public:
 
     ////////////////////////////////////////////////////////////////////////////////////
 	// Define Regions
-	//
-	// Scan through all the nodes (calling the depth first recursive traversal below),
-	// and mark regions of nodes which can traverse to one another without needing to check
-	// for valid edges.
-	//
-    ////////////////////////////////////////////////////////////////////////////////////
 	bool	find_regions(const typename TGraph::user& user)
 	{
 		int		CurNodeIndex;

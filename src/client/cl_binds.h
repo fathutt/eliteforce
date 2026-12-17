@@ -11,17 +11,6 @@ Foundation.
 */
 
 // What a player may bind a key to.
-//
-// The same split as cl_options.h, for the same reason. WHICH commands a build
-// offers, what they are called and which heading they sit under is code: it is
-// a list of console commands and it changes when the game does. How a row LOOKS
-// is style, and style is what a document is for.
-//
-// THE COMMANDS ARE THE SHIPPED ONES, verbatim, including the parts that read
-// like mistakes: Outcast binds "load quik" and "save quik*", with the typo and
-// the asterisk, because that is what its menus have bound since 2002 and a
-// config somebody has been carrying since then says exactly that. Correcting
-// them here would silently unbind two keys on every existing install.
 
 #pragma once
 
@@ -40,12 +29,6 @@ typedef struct {
 	// The keys this command starts with on a profile that has none. Two of
 	// them, because two is what the screen shows and what a person uses - a
 	// key and a mouse button for the same thing. NULL for neither.
-	//
-	// THE DEFAULTS LIVE HERE AND NOWHERE ELSE, by the owner's decision of
-	// 14 September. They used to come from default.cfg, a text file inside a
-	// retail pak, which meant the engine could not give a fresh profile a
-	// single binding unless somebody had installed a twenty-year-old game -
-	// and that the truth about the layout lived in data we do not ship.
 	const char	*key1;
 	const char	*key2;
 } uiBind_t;

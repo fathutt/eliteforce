@@ -13,15 +13,6 @@ Free Software Foundation -- version 2 only, not "or any later version".
 
 // Minimal, zero-dependency glTF 2.0 (.glb) writer and reader for DF3 level
 // render geometry (level/src/<map>/scene.glb, owner decision 06.12.2026).
-//
-// Coordinate & winding convention (matches tools/migrate/gltf.h):
-//   - glTF: metres (+Y up, CCW front-face). 1 DF3 unit = 0.0254 m.
-//   - DF3 (x fwd, y left, z up) <-> glTF (y, z, x) cyclic rotation (no mirror).
-//   - Triangles reverse winding (swap idx 1 & 2) between DF3 CW and glTF CCW.
-//   - Supports POSITION, NORMAL, TANGENT, TEXCOORD_0 (UV0), TEXCOORD_1 (UV1),
-//     TEXCOORD_2 (UV2, FMT-06), COLOR_0 (RGBA8), and KHR_lights_punctual.
-//   - Blender-edited meshes without DF3 extras default cleanly to model 0,
-//     region 0, fog -1, lightmap none (auto-packed into UV1 by df3convert).
 
 #include "src/asset/dfw.h"
 

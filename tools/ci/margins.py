@@ -1,28 +1,5 @@
 #!/usr/bin/env python3
-"""How far every bounded check in a run was from failing, widest first.
-
-The bench prints one `margin:` line per bounded measurement - see
-tools/verify/margin.py for why, and for what the number means. This reads a run
-log or a whole sweep log and ranks them.
-
-WHAT IT IS FOR. A check with an enormous slack is not automatically wrong, and a
-check with none is not automatically fragile - but both ends of this list are
-where the two classes of dead check live, and neither is visible in a green log
-any other way:
-
-  the wide end    a bound so far from the measurement that the check has stopped
-                  asserting what its name says and started asserting "something
-                  changed". Two of these were found the day this was written:
-                  an animation check that passed when the model was GONE, and a
-                  tone-curve lane that measured frames drawn without the curve.
-  the tight end   a check about to go red for no reason, which is where flaky
-                  lanes come from.
-
-IT DECIDES NOTHING AND FAILS NOTHING, deliberately. A ranking that could stop a
-build would be a bound on bounds, chosen by the same hand that chose them.
-
-    tools/ci/margins.py <log> [--top N] [--tight] [--unbounded]
-"""
+"""How far every bounded check in a run was from failing, widest first."""
 
 from __future__ import annotations
 

@@ -428,22 +428,7 @@ void R_Set2DRatio( void ) {
 ==============================================================================
 */
 
-/*
-==================
-RB_ReadPixels
-
-Reads an image but takes care of alignment issues for reading RGB images.
-
-Reads a minimum offset for where the RGB data starts in the image from
-integer stored at pointer offset. When the function has returned the actual
-offset was written back to address offset. This address will always have an
-alignment of packAlign to ensure efficient copying.
-
-Stores the length of padding after a line of pixels to address padlen
-
-Return value must be freed with R_Hunk_FreeTempMemory()
-==================
-*/
+// RB_ReadPixels
 
 byte *RB_ReadPixels( int x, int y, int width, int height, size_t *offset, int *padlen, int lineAlign )
 {
@@ -736,20 +721,6 @@ void R_ClearRemaps_f( void ) {
 }
 
 // THE LIGHTING, ONE TERM AT A TIME
-//
-// The physically based shader computes a dozen intermediate quantities and
-// shows none of them; what reaches the screen is their sum, and a sum is the
-// one thing you cannot debug by looking at it. Every question of the form "is
-// this too bright because the ambient is wrong, or because the specular is, or
-// because the normal map is upside down" has the same answer today, which is a
-// guess.
-//
-// It is worth a push constant on every draw because of what a wrong guess costs
-// here: this project is built in one place and run in another, and a round trip
-// is hours. Six screenshots from one run beat six builds.
-//
-// The list is upstream's, from JKSunny's inspector branch, minus the ImGui it
-// was wired to. See the project's upstream survey.
 static const char *debugViewNames[] = {
 	"off",
 	"diffuse", "specular", "roughness", "ao",
@@ -814,23 +785,7 @@ static void R_DebugView_f( void ) {
 	CL_RefPrintf( PRINT_ALL, "debugview: %s\n", debugViewNames[i] );
 }
 
-/*
-==================
-R_Dissolve_f
-
-Start a screen wipe now, without waiting for a level to finish loading.
-
-The wipe normally begins at the end of a level load, so seeing one means loading
-a level and being quick. With r_dissolveFreeze this holds any wipe still, in any
-scene, for as long as it takes to look at it.
-
-What it cannot do is make a wipe visible where there is nothing to wipe between.
-The old screen it captures is the screen as it is now, so a wipe started from the
-console with nothing else changing blends a picture against itself and shows
-nothing at all - correctly. Change the view, or the level, between the capture
-and the look.
-==================
-*/
+// R_Dissolve_f
 static void R_Dissolve_f( void )
 {
 	if ( !RE_InitDissolve( qfalse ) ) {
@@ -913,26 +868,7 @@ static void R_AdoptLegacyCvar( const char *oldName, cvar_t *current )
 	Cvar_Set( current->name, legacy );
 }
 
-/*
-===============
-R_Register
-
-Two hundred and twenty-five settings, written down rather than executed.
-
-This was 653 lines of one statement per setting, and the shape of every one of
-them was the same: a Cvar_Get, sometimes a Cvar_CheckRange under it, sometimes
-a modified flag cleared afterwards. Written as code, that shape is invisible -
-what the reader sees is six hundred lines of assignments, and a row that is
-subtly wrong (a range attached to the cvar above it, a flag word carried down
-from a neighbour by copy-paste) reads exactly like a row that is right.
-
-tools/ci/check_cvars.py was already having to parse this file to answer
-questions about names and defaults across two games, which is the tell: the
-data was tabular before this change, it just was not written that way.
-
-The comments stay where they were, next to the setting they explain.
-===============
-*/
+// R_Register
 
 // One setting. The range is optional: a row that leaves rangeMin and rangeMax
 // both at zero gets no Cvar_CheckRange at all, which is not the same thing as a
@@ -965,69 +901,16 @@ void R_Register( void )
 		{ &r_neatsky, "r_neatsky", "0", CVAR_ARCHIVE_ND|CVAR_LATCH,
 			"no mipmapping and no picmip on the sky, which is where the seam between skybox faces comes from" },
 
-		// A lever, not a feature. When a defect shows up on a machine we do not
-		// have, "turn this off and try again" halves the search space in one line -
-		// and vk_init.cpp had this nailed to qtrue, so there was nothing to turn
-		// off. Upstream keeps it as a cvar.
-		//
-		// r_fbo, which Quake3e also exposes, is deliberately NOT here: the only
-		// branch that would render straight to the swapchain lives inside an
-		// "#if 0" in vk_frame.cpp, so the knob would accept a value and not do what
-		// its name says. A dead knob is worse than an absent one.
+		// A lever, not a feature.
 		{ &r_vbo, "r_vbo", "1", CVAR_ARCHIVE_ND|CVAR_LATCH,
 			"keep world, Ghoul2 and mdv geometry in vertex buffers" },
 		// Latched, because the staging command buffer and both semaphores are made
-		// with the device. See the note beside vk.useUploadQueue in vk_local.h for
-		// why this is a cvar rather than a build option: the one person who can
-		// reproduce the fault it exists to test installs an artifact and does not
-		// build.
-		// The curve can be changed at any moment - it rides on a pipeline, and
-		// pipelines are rebuilt when it is - but the image it needs is an
-		// attachment, so whether the machinery exists at all is settled at startup.
-		// That is why the target is made whenever r_toneMap is non-zero at launch
-		// and the curve is free to move afterwards.
-		// ACES, AND ON. Measured on retail hoth2 - the one map in the eight
-		// whose view is the same every run - on top of a linear working space,
-		// which is the only place this question can be asked. The frame is
-		// sampled whole; sd is how far the picture is from being one flat tone,
-		// which is the thing the complaints were about:
-		//
-		//   no curve      mean 103   sd 44   B/R 1.291
-		//   ACES x1       mean 128   sd 49   B/R 1.146
-		//   ACES x2       mean 175   sd 57   B/R 1.069
-		//   ACES x3       mean 196   sd 57   B/R 1.042
-		//   Hable x2      mean  63   sd 25   B/R 1.213
-		//   Hable x4      mean 104   sd 38   B/R 1.166
-		//
-		// ACES beats Hable at every exposure in that table - more contrast, less
-		// colour cast, and Hable needs twice the light for less picture. A curve
-		// is not optional here: without one the frame is clipped at one on the
-		// way out, which is the same loss the lightmap loader used to inflict,
-		// one pass later.
+		// with the device.
 		{ &r_toneMap, "r_toneMap", "2", CVAR_ARCHIVE_ND,
 			"tone curve between the scene and the interface: 0 none, 1 Hable (Uncharted 2), 2 ACES fitted",
 			0, 2, qtrue },
-		// ONE, AND NOT THE TWO THAT TABLE POINTS AT, and the reason is that
-		// the table was measured against a different pipeline. Every row in it
-		// was taken while R_ColorShiftLightingFloats still normalised the
-		// lightmap at load - nine texels in ten on the academy maps divided
-		// back down to the ceiling - so the exposure that looked best was the
-		// one paying back what the loader had just thrown away. The loader does
-		// not throw it away any more, in the same change that turns this curve
-		// on, and applying the compensation as well would be counting the same
-		// light twice.
-		//
-		// One is the neutral choice rather than a second guess: the curve, and
-		// no thumb on the scale. It is also what the fixture needs to be able to
-		// measure anything - at two, the one model here whose colour depends on
-		// its normals sits entirely in the curve's shoulder and its shading
-		// spans 21 shades where the check asks for 30; at one it spans about
-		// fifty. That is not the fixture being fussy, it is what "everything is
-		// in the shoulder" looks like when something tries to measure it.
-		//
-		// This number wants re-measuring on retail maps on real hardware, the
-		// way the table above was, now that the loader has stopped clipping.
-		// The knob is here and archived for exactly that.
+		// ONE, AND NOT THE TWO THAT TABLE POINTS AT, and the reason is that the
+		// table was measured against a different pipeline.
 		{ &r_toneMapExposure, "r_toneMapExposure", "1", CVAR_ARCHIVE_ND,
 			"multiplier on light before the tone curve",
 			0.05f, 16, qfalse },
@@ -1036,38 +919,7 @@ void R_Register( void )
 			0, 1, qtrue },
 
 		// Automatic exposure: the multiplier above, worked out from how bright the
-		// frame actually was rather than typed in. Off by default while the curve
-		// itself is, because a multiplier applied to no curve is a brightness
-		// slider with a confusing name.
-		// ON, and until 30 August it was off - which is the whole of PBR-50.
-		//
-		// Everything under this switch was written and finished: the frame is
-		// blitted down to one pixel through a mip chain, that pixel comes back
-		// to the CPU a frame or two later, and the exposure approaches middle
-		// grey over its own key at r_autoExposureSpeed per second of REAL time,
-		// clamped either side. Nothing was missing but the default, and a
-		// switch nobody remembers to turn on has not been evaluated - it has
-		// been shelved.
-		//
-		// Measured before flipping it, with a probe on the readback itself,
-		// because the lane that covers this varies the KEY and not the SCENE
-		// and says so: the fixture is a white room, the exposure sits on its
-		// lower clamp there, and a check that only ever sees a value on its
-		// clamp is satisfied by a constant. Changing the scene instead:
-		//
-		//   brighter scene   measured 0.8262   exposure -> 0.250
-		//   darker scene     measured 0.3062   exposure -> 0.588
-		//   brighter again   measured 0.8262   exposure -> 0.250
-		//
-		// It follows the scene, in both directions, and it takes a few seconds
-		// about it. That is the thing that was asked for - the eye adjusting
-		// when you look away from a bright sky and back.
-		//
-		// THE BENCH PINS IT OFF, and that is deliberate rather than a
-		// contradiction. An adapting exposure moves every frame in every lane,
-		// which is ninety recorded numbers changing to say one thing. A check
-		// pins what it is not about; see the note beside the seam check, which
-		// pins the exposure for the same reason from the other side.
+		// frame actually was rather than typed in.
 		{ &r_autoExposure, "r_autoExposure", "1", CVAR_ARCHIVE_ND,
 			"set the tone curve's exposure from the brightness of the frame",
 			0, 1, qtrue },
@@ -1089,41 +941,12 @@ void R_Register( void )
 
 		// The shadow map is an attachment, so its size is fixed when attachments
 		// are made - and attachments are exactly what the TARGETS rung rebuilds.
-		// Not latched any more: RE_BeginFrame notices this and calls
-		// vk_set_shadowmap and vk_restart_swapchain, which is one image and the
-		// passes that name it instead of the device, every texture, the
-		// interface, the client game and a level reload.
-		//
-		// The range here is what the MENU offers. It is not the clamp: the clamp
-		// is in vk_set_shadowmap, because the console can set any number and the
-		// ceiling belongs to the device rather than to the slider.
-		// AMBIENT OCCLUSION, and there was none before this: the only shading
-		// term in this renderer that answered "how enclosed is this point" was
-		// the occlusion channel of a material's packed texture, which is baked
-		// into the art and absent from most retail materials. See PBR-22.
-		//
-		// TARGETS rung for the switch, because what it decides is an
-		// attachment; the rest are read in the frame and cost nothing to
-		// change.
 		{ &r_ambientOcclusion, "r_ambientOcclusion", "1", CVAR_ARCHIVE_ND,
 			"screen-space ambient occlusion computed from the depth buffer", 0, 1, qtrue },
 
 		// IN WORLD UNITS, and this game's units are not the ones the technique
 		// was published in. A player here is 64 units tall, so a metre is about
 		// twenty-eight of them.
-		//
-		// A quarter of a metre is about seven here, and eight is what the same
-		// question was answered with on the other tree from a list of three -
-		// so it is a value with an opinion behind it rather than a guess, and
-		// it stays until the same eye says otherwise on this one.
-		//
-		// It is a CONTACT radius, and worth knowing as such: at four hundred
-		// units - the far wall of a large room - eight units of world is a band
-		// two pixels deep on the screen. The bench sets its own radius for that
-		// reason and says so; what the default should be is not a question a
-		// check can answer.
-		//
-		// The range goes wide because what looks right is a matter for the eye.
 		{ &r_aoRadius, "r_aoRadius", "8", CVAR_ARCHIVE_ND,
 			"how far, in world units, a surface may be and still occlude", 1, 128, qfalse },
 
@@ -1135,12 +958,6 @@ void R_Register( void )
 
 		// HOW MUCH OF IT REACHES THE FRAME, which is a different question from
 		// either of the two above and the only one of the three that is a mix.
-		//
-		// r_aoRadius changes what is measured and r_aoStrength changes the
-		// shape of what was measured; this one mixes the finished term towards
-		// one. At nought the picture is the picture with the feature off, to
-		// the byte - which is what makes it a setting a player can turn down
-		// rather than a second switch.
 		{ &r_aoAmount, "r_aoAmount", "1", CVAR_ARCHIVE_ND,
 			"how much of the occlusion term is multiplied into the frame", 0, 1, qfalse },
 
@@ -1172,17 +989,6 @@ void R_Register( void )
 
 		// AT HALF THE WIDTH AND HALF THE HEIGHT, which is a quarter of the
 		// work, and on by default.
-		//
-		// Occlusion is a LOW-FREQUENCY quantity: it is an integral over a
-		// hemisphere and what it varies with is the shape of the room, not the
-		// detail on the walls. So it survives being computed small and
-		// stretched back out, in a way that a picture of the room would not -
-		// and the saving is the whole pass, the twenty-five-tap blur included.
-		//
-		// TARGETS, because what it decides is the size of an attachment. Off,
-		// the term is computed at the size of the frame and nothing else about
-		// it changes; the shader is handed the ratio and does the same
-		// arithmetic either way.
 		{ &r_aoHalf, "r_aoHalf", "1", CVAR_ARCHIVE_ND,
 			"compute the occlusion term at half the width and height", 0, 1, qtrue },
 
@@ -1199,17 +1005,6 @@ void R_Register( void )
 
 		// HOW MANY LIGHTS CAST AT ONCE, and until PBR-24 the answer was one and
 		// there was no setting because there was nothing to set.
-		//
-		// The atlas held six tiles and was refilled for each light in turn, so
-		// the light being drawn was always the light in the image. That works
-		// when the lights are drawn one pass each and cannot work at all when
-		// they are summed in a single fragment shader - so the atlas grew rows,
-		// one light per pair of them, and this says how many.
-		//
-		// Two by default because it is a size: at a tile of 1024 and a 32-bit
-		// depth format each light is 24 MB. The lights that get no slot light
-		// without a shadow, which is what every light past the first did before
-		// this existed.
 		{ &r_shadowMapLights, "r_shadowMapLights", "2", CVAR_ARCHIVE_ND,
 			"how many dynamic lights can cast a shadow in the same frame",
 			1, MAX_SHADOW_LIGHTS, qtrue },
@@ -1238,13 +1033,7 @@ void R_Register( void )
 		// green: the clamp catches it first.
 
 		// The filter radius, in TEXELS of the shadow map rather than in pixels of
-		// the screen or in world units. That is the unit the aliasing is in: what
-		// makes a shadow edge look like a staircase is the map's resolution, so the
-		// number that softens it has to be measured against the map.
-		//
-		// Zero is a single tap, and it is kept reachable on purpose - the lane needs
-		// both halves inside one run, and a hard edge is also the honest reference
-		// for measuring what the filter did.
+		// the screen or in world units.
 		{ &r_shadowMapPCF, "r_shadowMapPCF", "1", CVAR_ARCHIVE_ND,
 			"shadow edge filter radius, in shadow map texels; 0 for a hard edge",
 			0, 8, qfalse },
@@ -1261,18 +1050,6 @@ void R_Register( void )
 
 		// THE SUN'S OWN BLOCK OF THE ATLAS, and it is LATCHED because it is a
 		// size.
-		//
-		// A block is six tiles - 24 MB at a tile of 1024 - and the image is
-		// made once, at init. A cvar that could add a block afterwards would
-		// describe a grid that is not there, and every piece of tile
-		// arithmetic would go on being correct about the wrong picture, which
-		// is the failure mode that produces a shadow in a place nothing is
-		// standing.
-		//
-		// On by default, like the rest of the sun: r_sunLightWorld lights the
-		// inside of a building through its roof until this exists, so shipping
-		// the light on and the shadow off would be shipping the half that
-		// looks wrong.
 		{ &r_sunShadow, "r_sunShadow", "1", CVAR_ARCHIVE_ND | CVAR_LATCH,
 			"give the map's sun a block of the shadow atlas", 0, 1, qtrue },
 
@@ -1294,12 +1071,6 @@ void R_Register( void )
 
 		// HOW FAR OUT THE CASCADES REACH, in world units, and NOT the camera's
 		// far plane.
-		//
-		// zFar in these maps is tens of thousands of units - it is a clipping
-		// distance, not a distance anything is at - and cascades stretched to
-		// it would spend three of their four slices on empty air. This is the
-		// distance past which a shadow is a few pixels across and nobody
-		// misses it.
 		{ &r_sunShadowRange, "r_sunShadowRange", "3000", CVAR_ARCHIVE_ND,
 			"how far the sun's shadows reach, in world units",
 			256, 32768, qfalse },
@@ -1342,35 +1113,12 @@ void R_Register( void )
 			16, 8192, qfalse },
 
 		// Where the light sits relative to the eye, in the camera's own axes:
-		// forward, left, up. A string because it is three numbers that only mean
-		// anything together, and three cvars would let two of them be set and the
-		// third forgotten.
-		//
-		// A light AT the eye is the one arrangement in which shadows are invisible
-		// by construction: what a light cannot see is exactly what the camera
-		// cannot see, so every lit pixel is unshadowed and a broken shadow term
-		// looks identical to a working one. The default is a step forward, which is
-		// enough to keep the near plane out of the wall behind you; a lane that
-		// wants to photograph a shadow moves it.
+		// forward, left, up.
 		{ &r_headlightOffset, "r_headlightOffset", "16 0 0", CVAR_CHEAT,
 			"where the camera light sits: forward, left, up" },
 
 		// HOW BRIGHT IT IS, and it is a separate number from the radius because
 		// of a defect rather than a preference.
-		//
-		// A dynamic light's contribution is scaled by its own radius over
-		// twenty-five before it reaches the shader, so a lamp reaching a
-		// thousand units arrives forty-one times brighter than its colour says.
-		// Everything it touches pins at white, and a shadow on a white surface
-		// has no EDGE: a filter that lets a ninth of the light through still
-		// saturates, so every filter width draws the same picture. Measured on
-		// the bench's fixture at full colour - the shadow edge holds no
-		// intermediate value at all, in any of the three widths.
-		//
-		// So a lane that measures a filtered edge has to turn the lamp down,
-		// and until r_dlightMethod's intensity curve is fixed (PBR-23) there is
-		// no other way to do it: the radius cannot be lowered without moving
-		// the light out of range of the floor entirely.
 		{ &r_headlightColor, "r_headlightColor", "1 1 1", CVAR_CHEAT,
 			"the camera light's colour: red, green, blue" },
 
@@ -1427,19 +1175,6 @@ void R_Register( void )
 		{ &r_texturebits, "r_texturebits", "0", CVAR_ARCHIVE_ND, "texture depth at upload: 16 or less packs to 16-bit, anything else is 32" },
 		{ &r_overBrightBits, "r_overBrightBits", "0", CVAR_ARCHIVE_ND|CVAR_LATCH, "overbright shift in bits; 0 is the only value this renderer can honour" },
 		// Two, which is what the maps were lit for.
-		//
-		// This scales the lightmap as it is read - R_ColorShiftLightingBytes
-		// shifts by ( r_mapOverBrightBits - tr.overbrightBits ) - and the shader
-		// then multiplies by ( 1 << tr.overbrightBits ). The two exponents cancel:
-		// what reaches the screen is 2^r_mapOverBrightBits, whatever
-		// r_overBrightBits is set to. Retail ran 1 and 2, which is four; this tree
-		// ran 0 and 0, which is one, and that is why the maps were dark.
-		//
-		// Being an exponent on the LIGHTMAP is also why it does not touch
-		// characters: a model is not lightmapped, it is lit from the light grid.
-		// Tried on hardware in Outcast before being set here, and the report was
-		// the map much better lit with no NPC looking wrong - which is exactly
-		// what the arithmetic predicts and is worth more than the arithmetic.
 		{ &r_mapOverBrightBits, "r_mapOverBrightBits", "2", CVAR_ARCHIVE_ND|CVAR_LATCH,
 			"how much brighter the map is drawn than its lightmap says" },
 		{ &r_simpleMipMaps, "r_simpleMipMaps", "1", CVAR_ARCHIVE_ND, "1 builds mip levels with a 2x2 box filter, 0 with a wider one" },
@@ -1485,68 +1220,14 @@ void R_Register( void )
 
 		// THE ADD THAT EVERY MODEL GETS, ALWAYS - now a number instead of a
 		// constant, and the default is the constant so nothing moves.
-		//
-		// R_SetupEntityLighting has carried "bonus items and view weapons have a
-		// fixed minimum add" since id Tech 3, under a condition that reads
-		// if (1 /* ent->e.renderfx & RF_MORELIGHT */) - the flag commented out of
-		// its own test. So the comment says two kinds of entity and the code means
-		// all of them, everywhere, and 32 of 255 is twelve and a half percent of
-		// full light added to the ambient of every model in the frame including
-		// ones standing in the dark.
-		//
-		// It is invisible to everything else in the lighting system: r_ambientScale
-		// multiplies what came out of the grid and this is added afterwards, and
-		// the tone curve only ever sees the sum. Measured 29 August on all 106
-		// retail BSPs: the grid's ambient sits on 255 in 1.57% of samples and is
-		// low nearly everywhere, so this add is a large share of what lights a
-		// character at all - which is why it is a cvar and not a deletion.
-		//
-		// THE DEFAULT IS ZERO, which is a change to the picture and is meant to
-		// be. The rule this project works to is that a cvar which changes the
-		// look ships with the NEW behaviour on: a switch nobody remembers to
-		// turn on has not been evaluated, it has been shelved. So the default is
-		// the code doing what its own comment says - a minimum add for bonus
-		// items and view weapons, and nothing for everybody else - and
-		// r_entityMinLight 32 puts id Tech 3's constant back in one line.
-		//
-		// What that looks like: a character standing where the light grid has
-		// nothing to give is now a silhouette instead of being lit to an eighth
-		// of full. That is the honest picture of what the map says, and whether
-		// it is the picture we want is a question for eyes, not for a measurement.
 		{ &r_entityMinLight, "r_entityMinLight", "0", CVAR_ARCHIVE_ND,
 			"light added to every model's ambient whatever the map says, 0..255; 32 is id Tech 3's constant" },
 
 		// THE SUN, REACHING A MODEL - PBR-37, first piece.
-		//
-		// tr.sunLight had no readers in the whole tree: a map's q3map_sun line
-		// was parsed, normalised, scaled by its intensity token and then dropped.
-		// This is the multiplier on giving it back, to ENTITIES only - the world
-		// already has the sun baked into its lightmap and adding it there counts
-		// it twice.
-		//
-		// On by default, because a switch nobody remembers to turn on has not
-		// been evaluated. 0 is what this renderer did until today.
 		{ &r_sunLight, "r_sunLight", "1", CVAR_ARCHIVE_ND,
 			"how much of the map's own sun reaches models; 0 is the old behaviour, where it reached nothing" },
 
 		// THE SAME SUN, ON THE WORLD - PBR-37, second piece.
-		//
-		// Separate from r_sunLight above because the two are not the same
-		// question. A model is not lightmapped, so giving it the sun restores a
-		// term the bake destroyed and nothing else. A world surface HAS the sun
-		// in its lightmap already, clipped, and adding it again counts it twice
-		// - once at whatever q3map2 managed to fit and once at full range.
-		//
-		// It is on by default anyway, and the reason is the rule rather than an
-		// argument that double counting is correct: a switch nobody remembers
-		// to turn on has not been evaluated. What it buys, and what the eye has
-		// to judge, is that outdoor light becomes a live quantity with a
-		// direction instead of a byte fixed at bake time - which is the thing
-		// shadows and glare both need and neither can have while the sun is
-		// only in the lightmap. Set it to 0 for the old picture.
-		//
-		// The number is a multiplier, so a map whose q3map_sun intensity was
-		// chosen for a bake can be brought down without touching the map.
 		{ &r_sunLightWorld, "r_sunLightWorld", "1", CVAR_ARCHIVE_ND,
 			"how much of the map's own sun is added to world surfaces at runtime; the lightmap already holds a clipped copy of it" },
 		{ &r_showImages, "r_showImages", "0", CVAR_CHEAT, "fill the screen with every texture currently loaded" },
@@ -1621,17 +1302,7 @@ void R_Register( void )
 		{ &r_showtris, "r_showtris", "0", CVAR_NONE, "draw the wireframe over the scene" },
 		{ &r_debugEntities, "r_debugEntities", "0", CVAR_NONE, "print what the game hands the renderer for each model, once per distinct shape" },
 		{ &r_showsky, "r_showsky", "0", CVAR_CHEAT, "draw the sky in front of everything instead of behind it, which is how you see where it actually is" },
-		// Which screen wipe to use, or -1 for the random pick the game makes. It
-		// exists because a wipe chosen at random is a wipe nobody can take a picture
-		// of twice, and the picture is the only way to see whether the boundary is
-		// soft. See Dissolve_e in tr_dissolve.cpp for the order.
-		//
-		// Neither this nor the freeze below is cheat protected. They were, and the
-		// bench could not set them: a cheat-protected cvar is forced back to its
-		// default whenever cheats are off, silently, so the wipe ran normally and
-		// the check photographed whatever it found. Neither of them can do anything
-		// a player would call cheating - one picks which wipe, the other holds it
-		// still.
+		// Which screen wipe to use, or -1 for the random pick the game makes.
 		{ &r_dissolveType, "r_dissolveType", "-1", CVAR_ARCHIVE_ND, "-1 picks at random, else the wipe: 0-3 linear, 4 circular out, 6 circular in" },
 		// Hold the wipe at a percentage instead of running it, so that a picture of
 		// it is a picture of a known thing. -1 runs it normally.
@@ -1658,17 +1329,6 @@ void R_Register( void )
 		// Liquid surfaces. Not latched: which path a liquid face takes is decided
 		// per draw, so both can be photographed inside one run - which is the only
 		// way a lane can say the new one changed anything.
-		//
-		// One switch for water, slime and lava rather than one each, because they
-		// are one rendering path with different material parameters. The parameters
-		// below are the temporary shape of that: they belong in the .shader file so
-		// that a mapper can author a swamp without an engine change, and they are
-		// cvars today only because there is one liquid to tune and no keyword yet.
-		// Effectively latched for one thing, and it is worth saying: whether
-		// the scene is copied at the transparency break is decided when the
-		// attachments are created, and a liquid needs that copy for its body,
-		// its refraction and its shore foam. Turning this on in a session that
-		// started without it gives water with a wave normal and nothing else.
 		{ &r_liquids, "r_liquids", "1", CVAR_ARCHIVE_ND,
 			"shade water, slime and lava surfaces as liquids" },
 		{ &r_liquidWaveScale, "r_liquidWaveScale", "96", CVAR_ARCHIVE_ND,
@@ -1742,20 +1402,6 @@ void R_Register( void )
 		{ &r_weldModelNormals, "r_weldModelNormals", "1", CVAR_ARCHIVE|CVAR_LATCH,
 			"share one normal between coincident vertexes of a character model" },
 		// How far apart two normals may be and still be averaged.
-		//
-		// The angles in a real model run the whole way to a hundred and eighty
-		// degrees, and the wide ones look like deliberate edges - fingers, a belt,
-		// the rim of a nostril, the caps that close a limb off. Sixty was chosen to
-		// leave all of those alone and it left too much: measured on the retail
-		// kyle, the join between his torso and his shoulder has thirteen coincident
-		// vertices whose normals are up to a hundred and ten degrees apart, which is
-		// not a fold in a jumper - it is what the exporter wrote. Those are the ones
-		// a person sees.
-		//
-		// A hundred and twenty was tried on hardware before it was set here, and the
-		// report was that the shoulder improved with nothing visibly worse. It is
-		// still short of a hundred and eighty, where a normal would be averaged with
-		// its own opposite.
 		{ &r_weldModelNormalsAngle, "r_weldModelNormalsAngle", "120", CVAR_ARCHIVE|CVAR_LATCH,
 			"the widest angle between two coincident normals that is still a smooth join" },
 		{ &r_shownormals, "r_shownormals", "0", CVAR_CHEAT, "draw a short line out of every vertex along its normal" },
@@ -1786,21 +1432,6 @@ void R_Register( void )
 
 		//r_stencilbits						= Cvar_Get("r_stencilbits",						"8",						CVAR_ARCHIVE_ND | CVAR_LATCH, "");
 		// Four samples, not none.
-		//
-		// The log on a machine with a 3070 said "MSAA max: 15x, using 1x", and
-		// that is not a choice anybody made - it is the retail default from an
-		// era when multisampling cost something. This game is twenty-three years
-		// old and the geometry it draws has hard silhouette edges everywhere: a
-		// shoulder against a dark cockpit, a railing against a skybox. Tried on
-		// hardware before changing it, and the report was better with nothing
-		// visibly worse.
-		//
-		// Still latched and still archived, so a machine that cannot afford it
-		// says so once and keeps the answer.
-		// Not latched. Changing it rebuilds the attachments, the render passes and
-		// the pipelines - which is what vk_restart_swapchain already does - rather
-		// than the device, the textures, the interface and the level. See the
-		// ladder in RE_BeginFrame.
 		{ &r_ext_multisample, "r_ext_multisample", "4", CVAR_ARCHIVE_ND,
 			"how many samples per pixel at the edges of geometry",
 			0, 64, qtrue },
@@ -1854,21 +1485,6 @@ void R_Register( void )
 		// HOW A DYNAMIC LIGHT FALLS OFF, and there are two answers because one
 		// of them is what the art was made for and the other is what light
 		// does.
-		//
-		// 0 is id Tech 3's: one minus the square of the distance over the
-		// radius. Flat near the light, straight to nothing at the radius.
-		// Every material in both retail games was authored by somebody looking
-		// at it.
-		//
-		// 1 is the inverse square with a window that brings it to nought at the
-		// radius. Nearer surfaces get brighter and further ones get much
-		// darker, which is what a lamp actually does and what makes a corridor
-		// read as lit by its lamps rather than by a wash.
-		//
-		// The two are normalised to agree at half the radius, so a light that
-		// was tuned by eye stays roughly where it was at the distance it was
-		// tuned at. See common/attenuation.glsl for the arithmetic and for why
-		// the normalisation is written as a division rather than as a number.
 		{ &r_dlightFalloff, "r_dlightFalloff", "1", CVAR_ARCHIVE_ND,
 			"dynamic light falloff: 0 id Tech 3, 1 inverse square with a window",
 			0, 1, qtrue },
@@ -1877,19 +1493,6 @@ void R_Register( void )
 
 		// CLUSTERED LIGHTING, and it is a switch rather than a setting because
 		// there is nothing to tune: on and off have to draw the same picture.
-		//
-		// Every fragment on the summed path walks the whole light array and
-		// early-outs on distance. Clustering does that walk once a frame on the
-		// processor, per box of the frustum, and hands the fragment a word
-		// saying which lights can possibly reach it - so the picture is
-		// identical by construction and only the cost moves. If a pixel
-		// changes, the grid on the card and the grid on the processor have
-		// stopped agreeing, and that is a bug and not a quality setting.
-		//
-		// Defaults ON. It is not archived: the whole value of it being a cvar
-		// is turning it off next to a frame that was drawn with it on, and an
-		// archived cvar is one that survives into a session where nobody
-		// remembers setting it.
 		{ &r_clusteredLights, "r_clusteredLights", "1", CVAR_NONE,
 			"cull dynamic lights per cluster instead of per pixel; must not change the picture",
 			0, 1, qtrue },
@@ -1926,18 +1529,6 @@ void R_Register( void )
 
 
 		// THE RENDER SIZE GROUP, and none of the four is latched any more.
-		//
-		// The latch never worked. What reads these sits inside
-		// "if ( glConfig.vidWidth == 0 )" in vk_create_window - true exactly
-		// once, when the window is made - and vid_restart keeps the window. So
-		// the restart they charged for could not apply them and the only way to
-		// change any of the four was to quit and start again. RE_BeginFrame
-		// notices them now and rebuilds the targets: see the ladder there.
-		//
-		// The two sizes gained a range at the same time, for the reason
-		// r_shadowMapSize did: while a value could only be set before the
-		// renderer existed, a number that makes no image was unreachable. Now it
-		// is typed at a console.
 		{ &r_renderWidth, "r_renderWidth", "800", CVAR_ARCHIVE_ND, "render target width in pixels; only used when r_renderScale is on", 64, 8192, qtrue },
 		{ &r_renderHeight, "r_renderHeight", "600", CVAR_ARCHIVE_ND, "render target height in pixels; only used when r_renderScale is on", 64, 8192, qtrue },
 		{ &r_renderScale, "r_renderScale", "0", CVAR_ARCHIVE_ND,
@@ -1957,17 +1548,7 @@ void R_Register( void )
 		{ &r_noServerGhoul2, "r_noserverghoul2", "0", CVAR_CHEAT, "keep the server from building its own Ghoul2 model instances" },
 		{ &r_Ghoul2AnimSmooth, "r_ghoul2animsmooth", "0.3", CVAR_NONE, "how much character bone motion is smoothed; only above 0 and below 1 does anything" },
 		// Ghoul2's own knobs, back from the single-player renderer this one
-		// replaced. They arrived here commented out, along with the code they
-		// guarded, because this renderer came by way of a multiplayer fork that had
-		// dropped them - and one of them was not a debug switch at all.
-		//
-		// The name is spelt with the u it is missing everywhere else in this file;
-		// the old one is registered too, so a config that has it keeps working.
-		// How much bigger the head-up display is drawn than it was authored. Not
-		// applied to menus: a menu is fitted to the window already, so there is
-		// nothing for a magnifier to fix. Distance field text stays sharp at any
-		// value of this, which is what makes it worth having at all - magnifying a
-		// bitmap font was how it used to look.
+		// replaced.
 		{ &r_uiScale, "r_uiScale", "1", CVAR_ARCHIVE, "Size of the head-up display, 0.5 to 2", 0.5f, 2.0f, qfalse },
 
 		{ &r_Ghoul2UnSqashAfterSmooth, "r_ghoul2unsquashaftersmooth", "1", CVAR_NONE,
@@ -2085,21 +1666,7 @@ void R_Init( void ) {
 
 	vk_debug("----- R_Init -----\n" );
 	CL_RefPrintf(PRINT_ALL, "----- R_Init -----\n");
-	/*
-	THE IMAGE POOL IS CARRIED ACROSS THIS MEMSET - LOAD-07.
-
-	tr.images is three fields - a list, a count and a capacity - and the blocks
-	they point at are TAG_IMAGE_T, which outlives the hunk. When a map change
-	kept its pictures, wiping those three fields is what would lose them: the
-	image_t blocks and their Vulkan handles would still exist, the hash table
-	(a file static) would still point at them, and the new pool would start
-	handing out index 0 again - the same double-issued descriptor slot the note
-	further down describes.
-
-	So it is saved and put back. The note below says any non-hunk state added to
-	tr has to be carried by hand or it leaks once per map load; this is the first
-	thing that is carried rather than leaked.
-	*/
+	// THE IMAGE POOL IS CARRIED ACROSS THIS MEMSET - LOAD-07.
 	const image_pool_t	keptImages = tr.images;
 	const qboolean		carryImages = tr_imagesCarried;
 
@@ -2122,25 +1689,6 @@ void R_Init( void ) {
 	}
 
 	// The sun, before there is a map to take one from.
-	//
-	// tr.sunDirection was written in exactly one place - RE_LoadWorldMap - and
-	// read in three, one of which is the no-world branch of
-	// R_SetupEntityLighting: the branch a model in a MENU takes. So between this
-	// memset and the first map load the menu's light direction was the zero
-	// vector, and the shader divided by its length. Measured on the bench: the
-	// menu model comes back at exactly the ambient value and nothing else, 24948
-	// pixels at 122, no shading anywhere on it. On a driver whose clamp() treats
-	// the resulting NaN the other way it comes back at ambient plus directed,
-	// which is 272 on a scale that stops at 255 - a menu model burnt to flat
-	// white, reported from hardware and impossible to reproduce here.
-	//
-	// The shaders no longer divide by zero either, and that is the half of this
-	// that makes the picture the same on every driver. This half is what makes
-	// it the RIGHT picture: a menu model has a direction to be lit from now, so
-	// it is shaded rather than flat.
-	//
-	// Same numbers RE_LoadWorldMap uses for a map that names no sun, because a
-	// second set of defaults is a second thing to keep in step.
 	tr.sunDirection[0] = 0.45f;
 	tr.sunDirection[1] = 0.3f;
 	tr.sunDirection[2] = 0.9f;
@@ -2369,28 +1917,7 @@ void RE_HunkClear( void )
 {
 	extern void KillTheShaderHashTable( void );
 
-	// The images do not die with the hunk. They are R_Z_Malloc'd under
-	// TAG_IMAGE_T, which Hunk_Clear does not touch, and the hash table that
-	// finds them is a file-static in vk_image.cpp that the wipe cannot reach
-	// either. So they are all still there and still findable; the only thing
-	// the wipe destroyed was tr's list of them.
-	//
-	// They do die with RE_Shutdown, which runs first on most paths - CL_MapLoading
-	// takes the client through it - and takes the pool and the hash table
-	// together. This carry is for the path where it does not: the first map load
-	// out of the menu, where the client was never in a game. There the pool is
-	// live and losing it would be the whole texture set.
-	//
-	// Losing that list leaks the entire texture set once per map load, and
-	// costs more than memory: image_t::index is assigned from the pool's count,
-	// so a restarted pool hands out indices that images already in the hash
-	// table are using. Those indices address descriptor slots.
-	//
-	// Carried across, therefore. Everything else here did live in the hunk and
-	// has to go. Only until step 4, which restarts the pool for real after
-	// RE_Shutdown destroyed the textures it described - what this carry buys is
-	// the window, where the game is registering models against a renderer that
-	// otherwise has no idea what it owns.
+	// The images do not die with the hunk.
 	const image_pool_t images = tr.images;
 
 	Com_Memset( &tr, 0, sizeof( tr ) );
@@ -2481,16 +2008,6 @@ void RE_Shutdown( qboolean destroyWindow, qboolean restarting ) {
 
 	// Before the hunk goes, because the hunk is where the bookkeeping lives and
 	// the device is where the buffers live. tr.vbos[] and tr.ibos[] are
-	// R_Hunk_Alloc'd structures holding a VkBuffer and its allocation apiece,
-	// plus a staging pair; Hunk_Clear frees the structures and RE_HunkClear
-	// wipes the count, and after that nothing knows those buffers exist. The
-	// validation layer counted them: two VkBuffer and two VkDeviceMemory left
-	// undestroyed at vkDestroyDevice, once per model VBO that outlived a level
-	// change. See backlog section 21.
-	//
-	// After the device is idle, because these buffers were referenced by the
-	// command buffer of the frame that just finished, and vkDestroyBuffer on
-	// one of those is its own spec violation.
 #ifdef USE_VBO
 	vk_wait_idle();
 	vk_release_model_vbo();
@@ -2506,24 +2023,7 @@ void RE_Shutdown( qboolean destroyWindow, qboolean restarting ) {
 		// Note (FND-27): renderer is statically linked, so TheGhoul2InfoArray()
 		// stays alive across vid_restart without PD_Store/PD_Load persistence.
 
-		/*
-		THE MAP CHANGE KEEPS ITS PICTURES - LOAD-07.
-
-		destroyWindow is false exactly once: the RE_Shutdown( 0, 0 ) at the top
-		of every map load. Everything else - a vid_restart, a quit, a device
-		change - passes true, and those genuinely have to rebuild every image,
-		because what they are changing IS the image: picmip, the colour depth,
-		the device.
-
-		A map change changes none of that. Measured on the 3070, two maps in one
-		process: the second load spent 3026 ms decoding pictures the first one
-		had already decoded, because this line destroyed every one of them.
-
-		The generated ones still go - lightmaps belong to the map that made
-		them - and the survivors lose their descriptor sets, because
-		vk_release_resources resets the pool on the next line. R_RestoreKeptImages
-		gives them new ones once the pool is back.
-		*/
+		// THE MAP CHANGE KEEPS ITS PICTURES - LOAD-07.
 		if ( destroyWindow || !r_keepImages->integer ) {
 			vk_delete_textures();
 		} else {
@@ -2539,13 +2039,6 @@ void RE_Shutdown( qboolean destroyWindow, qboolean restarting ) {
 
 	if (destroyWindow) {
 		// WHICH OF THE THREE SHUTDOWNS. See vk_shutdown.
-		//
-		// restarting is false only when the client is shutting down for good,
-		// and then the driver is left alone. A restart keeps the device: the
-		// settings a vid_restart is asked for are pipelines, attachments and
-		// images, and none of them is a reason to take the machine apart. The
-		// four that are - r_device, r_hdr, r_uploadQueue, r_presentBits - are
-		// latched on the device itself and are not reached from here yet.
 		vk_shutdown( restarting ? VK_SHUTDOWN_RESTART : VK_SHUTDOWN_QUIT );
 		Com_Memset(&glState, 0, sizeof(glState));
 
@@ -2590,15 +2083,6 @@ void RE_EndRegistration( void ) {
 	vk_wait_idle();
 
 	// WHAT THE ONE-SHOT COMMAND BUFFERS COST THIS LOAD - RG-08's evidence.
-	//
-	// Every vk_end_command_buffer submits on its own and then blocks the whole
-	// queue until it is done, because the command buffer is freed immediately
-	// afterwards and nothing else tracks it. Attachments, cubemaps, vertex
-	// buffers, generated normal maps and any texture too large for the staging
-	// buffer all go that way. How much that costs has never been counted, and
-	// the decision to replace it should be made on the count.
-	// AND WHAT DECODING THE PICTURES COST, which is the part of a load a job
-	// pool could do on more than one thread. See the note in tr_image_load.cpp.
 	R_ImageLoadReport();
 	R_ImagePipeReport();
 	R_RegisterBatchReport();
@@ -2681,13 +2165,6 @@ extern void R_SVModelInit( void ); //tr_model.cpp
 extern qhandle_t RE_RegisterServerSkin( const char *name );
 
 // How many distinct levels have been loaded this run.
-//
-// Not in tr, and that is the whole point: tr is wiped twice per map load, so a
-// counter kept there reads zero every time it is asked. Both caches that age
-// media by level - the model cache here and the sound cache in snd_dma.cpp,
-// through re.RegisterMedia_GetLevel - compare an asset's last-used level
-// against this one, and against a permanent zero nothing is ever older, so
-// nothing was ever evicted.
 static int	s_currentLevel = 0;
 
 void C_LevelLoadBegin(const char *psMapName, ForceReload_e eForceReload)
@@ -2787,13 +2264,6 @@ Q_EXPORT refexport_t* QDECL GetRefAPI( int apiVersion ) {
 
 	// All data that will be used in a level should be
 	// registered before rendering any frames to prevent disk hits,
-	// but they can still be registered at a later time
-	// if necessary.
-	//
-	// BeginRegistration makes any existing media pointers invalid
-	// and returns the current gl configuration, including screen width
-	// and height, which can be used by the client to intelligently
-	// size display elements
 	re.BeginRegistration                      = RE_BeginRegistration;
 	re.GetGlconfig                            = RE_GetGlconfig;
 	re.RegisterModel                          = RE_RegisterModel;

@@ -1,31 +1,4 @@
-"""Every walk of the image pool expects a hole - LOAD-07.
-
-WHY THIS FILE EXISTS.
-
-A map change used to destroy the image pool entirely, so tr.images.items held
-either a live image or nothing at all, and every loop over it could dereference
-what it found. That is why none of them checked.
-
-It does not hold that any more. A map change now keeps the pictures that came
-from a file and destroys only the generated ones - the lightmaps, the scratch
-images, the white image - and the slot a destroyed image leaves behind is set to
-null rather than compacted away. It has to be: image_t::index is handed out as
-tr.images.count and ADDRESSES A DESCRIPTOR SLOT, so moving an image would move a
-descriptor out from under whatever is bound to it, and reusing an index hands the
-same slot to two pictures. The file it lives in already documents five crashes in
-that neighbourhood.
-
-So every loop over the pool now meets nulls, on the second map load of every
-session. A loop that does not expect one is a null dereference in the renderer -
-not at the map change, but at whatever the next thing to walk the pool happens to
-be, which is how this class of defect always presents.
-
-WHAT IT CHECKS. Any statement of the form `X = tr.images.items[i]` must be
-followed, within a few lines, by a test of X against NULL. Crude on purpose: the
-rule is "look before you leap" and a checker that tried to prove reachability
-would be a checker nobody trusts. Six loops in the tree, and the ones that
-already checked - R_ReloadImages did - pass unchanged.
-"""
+"""Every walk of the image pool expects a hole - LOAD-07."""
 
 import re
 import sys
@@ -72,7 +45,7 @@ def unguarded(text):
             continue
 
         name = m.group(1)
-        guard = re.compile(r"\b" + re.escape(name) + r"\s*(?:==|!=)\s*NULL\b"
+        guard = re.compile(r"\b" + re.escape(name) + r"\s*(?:==|!=)\s*(?:NULL|nullptr)\b"
                            r"|\!\s*" + re.escape(name) + r"\b"
                            r"|\bif\s*\(\s*" + re.escape(name) + r"\s*\)")
         window = "\n".join(lines[i + 1:i + 1 + WINDOW])

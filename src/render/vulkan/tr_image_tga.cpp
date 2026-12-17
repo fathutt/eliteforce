@@ -29,41 +29,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "tr_image_tga_decode.h"
 
 // Reading the file, and nothing else.
-//
-// Everything that used to be here - the header struct cast over the buffer, the
-// scan-order switch, the two pixel loops - is in tr_image_tga_decode.cpp now,
-// which takes a pointer and a length and can therefore be handed a malformed
-// file by a test. It could not be, before: the parsing was wrapped around
-// FS_ReadFile at one end and Com_Error at the other, so the only way to ask
-// what it did with a bad Targa was to run the game with one. See that file for
-// what it did.
-//
-// A malformed image is a warning and no picture, not a dropped level. The
-// caller already handles no picture - that is what a missing file gives it -
-// and every caller of R_LoadImage checks. Com_Error( ERR_DROP ) here meant one
-// bad texture in one pk3 threw the player back to the menu, with the file named
-// in a message the level load had already scrolled past.
 
-/*
-THE DECODE, WITH THE FILE ALREADY IN MEMORY - LOAD-01.
-
-Split out so that reading and decoding can happen in different places. Measured
-on a retail load: 708 pictures, 3578 ms, and it is spread evenly across the three
-formats rather than sitting in one slow decoder - tga 625 ms over 159 files, jpg
-2464 over 491, png 407 over 58. So the answer is to decode more than one at a
-time, and the first thing in the way of that is a decoder that opens its own
-file: the filesystem in this engine is not thread-safe.
-
-Reading stays where it always was, on the caller's thread. Only this half can
-move, and it does not move yet - this is the seam, not the threading.
-
-WHAT USED TO HOLD IT BACK, and no longer does: R_Malloc here was the zone
-allocator, which is one global free list with no lock, and CL_RefPrintf writes
-into a shared console buffer with no lock either. Both are gone - the pixels
-come from R_ImageAllocPixels and the complaints go to R_ImageDecodePrintf, which
-is CL_RefPrintf until a worker installs a sink. Nothing below reaches a global
-any more, which is what makes this function callable from a thread.
-*/
+// THE DECODE, WITH THE FILE ALREADY IN MEMORY - LOAD-01.
 void LoadTGAFromBuffer( const char *name, byte *buffer, long len, byte **pic, int *width, int *height )
 {
 	tgaImage_t	info;

@@ -1185,21 +1185,6 @@ void CL_KeyDownEvent( int key, int64_t time )
 	}
 
 	// SPACE, HELD, ends a video. Nothing else does.
-	//
-	// Two changes from what was here, and each was a way to lose the scene the
-	// player came for. It stopped the film on the way down of ANY key - a hand
-	// resting on the keyboard, a cat, a mouse button brushed while reaching for
-	// a drink - and it stopped it on a press rather than a hold, so one touch
-	// was all it took. This is the one moment in the game when nobody is
-	// deliberately holding the controls, which is exactly when a stray press is
-	// most likely and costs the most.
-	//
-	// One key by name: space exists on every keyboard this ships to, and the
-	// prompt a player is used to reading says space. SCR_RunCinematic does the
-	// counting; here we only note that it went down and when.
-	//
-	// Everything else that is not space falls through to its ordinary binding,
-	// which is what it did before a cinematic ever existed.
 	if ( key == A_SPACE
 		&& ( cls.state == CA_CINEMATIC || CL_IsRunningInGameCinematic())
 		&& !Key_GetCatcher() )
@@ -1313,13 +1298,7 @@ void CL_KeyEvent (int key, qboolean down, int64_t time) {
 	// A screen standing in for the menu takes escape, the arrows and Enter, and
 	// only those - it says so itself by returning false for anything else, so
 	// the console key still opens the console over the top of it and a bind
-	// still works. The screen has to take escape or there is no way out of it
-	// except the console, which is not a menu.
-	//
-	// WITH ONE EXCEPTION, and it is the controls screen: a row waiting to be
-	// bound takes EVERY key, because the key it is waiting for is any of them.
-	// It says so the same way - by returning true - so nothing here has to know
-	// that such a screen exists.
+	// still works.
 	if ( CL_RmlKeyEvent( key, down ) ) {
 		return;
 	}

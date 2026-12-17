@@ -11,23 +11,6 @@ Foundation.
 */
 
 // Render graph: pass ordering, resource lifetimes, barriers and aliasing.
-//
-// The renderer inherited 29 VkRenderPass objects and 44 framebuffers, all
-// created up front and all destroyed and rebuilt on every swapchain restart,
-// plus 32 hand-written call sites that transition image layouts by passing in
-// the old layout the caller is expected to remember. That last part is the real
-// problem: nothing checks the caller is right, and being wrong produces
-// corruption or a validation error far from the mistake.
-//
-// Moving to VK_KHR_dynamic_rendering removes the render pass objects but makes
-// layout tracking the caller's job outright, so the tracking has to become
-// automatic in the same step. That tracker, plus lifetimes, is most of a render
-// graph, which is why this exists rather than a smaller fix.
-//
-// Deliberately free of device calls. Everything here is bookkeeping over
-// declarations, so it is unit-testable without Vulkan or a GPU, and the tests
-// run in every CI build. Recording is a separate layer that consumes what
-// compile() produces.
 
 #ifndef RG_GRAPH_H
 #define RG_GRAPH_H
@@ -214,20 +197,6 @@ private:
 };
 
 // MEMORY ALIASING BY LIFETIME, for images the graph does not own (RG-04).
-//
-// assignAliases() above pairs transient textures of one graph whose
-// descriptions match exactly. The attachments the renderer keeps are made once,
-// outside any graph, and differ in size and format - but some of them are only
-// ever used inside one self-contained stretch of the frame, and two such
-// stretches never overlap. Those can share memory whatever their shapes: what
-// matters is the memory, not the description.
-//
-// A request is one image's memory requirements and its lifetime, as a range of
-// such stretches. Each request goes into exactly one block; two requests share a
-// block only if their lifetimes are disjoint and they have a memory type in
-// common. A block is as large and as aligned as its largest and most aligned
-// member, and every member is bound at its start. Largest first, first fit:
-// deterministic, and good enough for a dozen images.
 struct AliasRequest
 {
     uint64_t size = 0;

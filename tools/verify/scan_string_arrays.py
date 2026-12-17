@@ -1,43 +1,5 @@
 #!/usr/bin/env python3
-"""Arrays of string literals that are not const.
-
-WHY. A string literal in C++ is const. An array of char* initialised from
-literals therefore hands out writable pointers to memory that is not writable.
-Nothing goes wrong until somebody takes one of those pointers up on the offer,
-and then it is a segfault in a read-only section with a stack that points at
-whoever wrote through it rather than at whoever declared it. The retail sources
-are full of these because in C, and in C++ before it was tightened, the
-declaration was legal.
-
-WHY A SCANNER AND NOT A GREP. The first of these was found by accident, while
-reading the file for another reason. One find by luck says nothing about how
-many there are; a scan does. On the tree of 13 September 2026 the scan found
-seven that the accident had missed, all of them in src/game/jo, and Academy had
-already spelled four of the same arrays const - so the divergence was one game
-lagging the other rather than a decision either had made.
-
-THE TWO SHAPES, and why the second one matters more than it looks.
-
-  1. The definition:   char *Names[N] = { "a", "b" };
-  2. The declaration:  extern char *Names[N];
-
-Constifying (1) and forgetting (2) does NOT fail to build and does NOT fail to
-link. A global at namespace scope carries no type in its symbol, so the two
-translation units disagree in silence; measured, not assumed - g++ 13 links
-`const char *Names[3]` against `extern char *Names[3]` without a word. That is
-an ODR violation that will read correctly for years and then not. So both
-shapes are scanned, and a run that is clean on (1) and dirty on (2) is a
-half-finished job, not a near-miss.
-
-WHAT THIS DOES NOT CATCH, stated so nobody reads a clean run as more than it
-is: single pointers (char *s = "x"), two-dimensional forms (char names[][16]),
-struct members, function parameters, and anything a macro assembles. It is a
-sieve with a known mesh, not a proof.
-
-    python3 tools/verify/scan_string_arrays.py [roots...]
-
-Exit is 1 when anything is found, so it can be wired to a gate later.
-"""
+"""Arrays of string literals that are not const."""
 import re
 import os
 import sys

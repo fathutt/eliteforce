@@ -1,38 +1,5 @@
 #!/usr/bin/env python3
-"""A pointer into a cvar does not survive the next Cvar_Set on it.
-
-Cvar_VariableString hands back var->string - the cvar's OWN buffer, not a copy
-and not a rotating one. Cvar_Set frees that buffer and puts a new one in its
-place. So this shape:
-
-    const char *current = Cvar_VariableString( name );
-    Cvar_Set( name, next );
-    Com_Printf( "%s -> %s", current, next );
-
-reads freed memory, and what it prints is whatever has landed in that block of
-the heap since. It was in the settings screen for weeks. It was reported from
-the outside as "pressing the same option several times prints random
-descriptions", which is what a busier heap looks like from this.
-
-WHY THIS IS A STATIC RULE AND NOT A BENCH CHECK. It was tried as one first: the
-lane presses the same arrow four times and requires that every step's "from" is
-the previous step's "to", which is exactly the claim the defect breaks. With
-the fix reverted, the lane still PASSED - a freed block usually still holds the
-text that was in it, and whether it does is a property of the allocator and of
-what else the frame did. A check that only sometimes fires is worse than none,
-because the run that passes is read as proof.
-
-So the shape is forbidden instead of the symptom being watched for. Copy the
-value first:
-
-    char current[MAX_CVAR_VALUE_STRING];
-    Q_strncpyz( current, Cvar_VariableString( name ), sizeof( current ) );
-
-WHAT IS NOT FLAGGED: holding a pointer across a Cvar_Set on a DIFFERENT cvar,
-which is safe and is what the character screen does in half a dozen places, and
-passing Cvar_VariableString straight into a call as an argument, which is the
-ordinary use.
-"""
+"""A pointer into a cvar does not survive the next Cvar_Set on it."""
 
 import re
 import sys

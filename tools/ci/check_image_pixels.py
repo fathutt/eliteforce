@@ -1,35 +1,5 @@
 #!/usr/bin/env python3
-"""Decoded pictures never touch the zone - LOAD-01.
-
-WHY THIS FILE EXISTS.
-
-A retail load spends 3578 ms of its 9753 decoding 708 pictures on one thread.
-Moving that onto workers needs the decoders to touch nothing global, and the
-thing they touched was the allocator: every one of them took its output from
-R_Malloc, which is CL_Malloc, which is the zone - a single global free list with
-no lock. Two decodes on two threads is a corrupted heap, and it does not show up
-in the decoder; it shows up in whatever allocates next.
-
-So the pixels come from R_ImageAllocPixels now. That leaves TWO ways to put the
-old bug back, and both are silent:
-
-  A DECODER GOES BACK TO THE ZONE. One R_Malloc added to a decode path, in a
-  merge or in a hurry, and the thread-safety is gone with nothing to say so.
-
-  A CALLER FREES WITH THE WRONG FUNCTION. The buffer R_LoadImage and
-  R_LoadHDRImage hand back is malloc'd, and Z_Free on it walks a zone header
-  that is not there. This one is worse than the first: it is a corrupted heap on
-  a path that runs on EVERY picture, and it happens the moment someone copies a
-  nearby free that is still correct for a zone buffer.
-
-There are twelve call sites of the two loaders and three decoders, and none of
-them looks wrong on its own. That is what this checks.
-
-WHAT IT DOES NOT CHECK. Only the file that calls the loader is read, so a buffer
-handed off to another translation unit and freed there is invisible. Nothing
-does that today; if something starts to, this check will pass and be wrong, and
-that is written down here rather than discovered.
-"""
+"""Decoded pictures never touch the zone - LOAD-01."""
 
 import re
 import sys

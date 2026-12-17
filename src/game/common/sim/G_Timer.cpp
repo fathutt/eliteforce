@@ -21,35 +21,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 // Shared gamecode: this file is compiled into BOTH games, and it is one file
 // rather than two copies. See claude/DF3-ARC03-Rule.md.
-//
-// The two copies disagreed about how a timer is written to a saved game, and
-// the owner left the choice here. It is not Academy's and it is not Outcast's;
-// it is one of each, and each half was chosen against a way the other one can
-// go wrong quietly. SAVED-GAME FORMAT 3 -> 4.
-//
-// THE STRING IS ACADEMY'S, one chunk. Outcast wrote TWO - TSLN carrying the
-// length and TSNM carrying the bytes - and the length was duplicated truth: the
-// chunk format already records its own size, which is what Academy reads with
-// get_buffer_size(). Duplicated truth is only ever as good as the day the two
-// copies agree.
-//
-// It matters more on the way in. Outcast read TSLN, and on a length it did not
-// like did assert(0) and continue - so in a release build it skipped the two
-// chunks it had not read, and every chunk after that in the file belonged to
-// something else. A corrupt length quietly corrupted the rest of the load.
-// Academy calls G_Error and stops. Stopping is right.
-//
-// THE COUNT IS OUTCAST'S, int32. Academy narrowed it to a byte, and there is no
-// per-entity cap anywhere to make that safe: the pool is 16384 timers shared
-// across all entities and nothing limits how many one of them holds. Over 255
-// the count truncates with no diagnostic, the reader then reads too few timers,
-// and the file desynchronises exactly as above. What the byte buys is at most
-// three bytes per entity - some three kilobytes in a file of tens - which is
-// not a trade for a silent corruption path.
-//
-// TIMER_Clear( gentity_t * ) stays. Outcast's g_combat.cpp calls it; Academy
-// spells the same thing TIMER_Clear( self->s.number ). Academy gains an
-// overload it does not call, which costs nothing.
 #include "sim/g_local.h"
 #include "sim/g_functions.h"
 #include "sim/g_timer_reclaim.h"

@@ -23,18 +23,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 ////////////////////////////////////////////////////////////////////////////////////////
 // RAVEN STANDARD USEFUL FUNCTION LIBRARY
 //  (c) 2002 Activision
-//
-//
-// Handle String
-// -------------
-// Handle strings are allocated once in a static buffer (with a hash index), and are
-// never cleared out.  You should use these for very common string names which are
-// redundant or intended to last a long time.
-//
-// Handle strings are also good for comparison and storage because they compare only
-// the handles, which are simple unique integers.
-//
-////////////////////////////////////////////////////////////////////////////////////////
 
 
 

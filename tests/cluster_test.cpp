@@ -11,21 +11,6 @@ Foundation.
 */
 
 // The cluster grid, checked as arithmetic.
-//
-// Clustered forward shading is one structure and four claims about it, and none
-// of the four needs a renderer: the depth slices tile the range, a point lands
-// in the cluster its own coordinates name, the clusters tile the frustum with
-// no gap and no overlap, and a light sphere is reported against a cluster when
-// and only when it reaches its bounds.
-//
-// Each is cheap here and expensive in a frame. A gap between slices is a band
-// across the world where every light switches off, at a fixed distance from the
-// camera, that moves when the player walks. A point that lands in the wrong
-// cluster reads the wrong light list, which is a light that comes on when you
-// step sideways. And a bound that is too tight is a straight edge across the
-// floor - the failure that looks most like a bug in the lighting and is not.
-//
-// No renderer, no window, no graphics card, no map. Float arithmetic.
 
 #include "../src/render/vulkan/tr_cluster.h"
 
@@ -34,24 +19,6 @@ Foundation.
 #include <chrono>
 
 // THE SHADER'S HALF IS COMPILED AND RUN HERE, NOT COPIED INTO HERE.
-//
-// shaders/glsl/common/cluster.glsl is a hand transcription of ClusterIndex and
-// ClusterSliceFromDepth, because a fragment shader cannot include a C header.
-// Two spellings of one arithmetic is exactly the shape that drifts, and when it
-// drifts the symptom is a light switching off along a straight line across the
-// floor that moves when the player turns - the processor decides which lights
-// reach which box, the fragment decides which box it is standing in, and one
-// step of disagreement makes the fragment read a neighbour's mask.
-//
-// So the file is INCLUDED below, as text, with just enough GLSL underneath it
-// to compile: four types, three built-ins and one uniform block. A second
-// transcription in this test would have been a third thing to keep in step.
-//
-// The constants are the shader's own, from shaders/glsl/global.h, and they are
-// not the ones the rest of this file uses: the arithmetic tests run a 16x9x24
-// grid because 24 slices is the interesting shape, and the shader is compiled
-// with 16. Both have to work, and asking the shader about a grid it is not
-// compiled for would be asking about nothing.
 namespace glsl
 {
 
@@ -137,22 +104,6 @@ const int CLUSTER_TILES_Y_TEST = CLUSTER_TILES_Y;
 const int CLUSTER_SLICES_TEST = CLUSTER_SLICES;
 
 // AND THE SANITISERS CAN NOW STOP THIS TEST, WHICH THEY COULD NOT BEFORE.
-//
-// This file is built with -fsanitize=address,undefined in stage_tests_cxx and
-// in the workflow. AddressSanitizer aborts; UndefinedBehaviorSanitizer PRINTS
-// AND CARRIES ON, and the process still exits nought.
-//
-// Measured rather than assumed: with the clamp taken out of ClusterMaskOne the
-// run printed "shift exponent 32 is too large for 32-bit type 'unsigned int'"
-// and exited with code nought. A line whose only justification is "otherwise
-// this is undefined behaviour" has the sanitiser as its only witness, and a
-// witness that cannot fail the run is not a witness.
-//
-// It goes in the file rather than in the environment of the two places that run
-// it, so neither tools/ci/local.sh nor .github/workflows/ci.yml has to carry a
-// variable for it - and so it cannot be lost by one of them and kept by the
-// other. Checked against the file as it stood before this line: it passed, so
-// nothing in it was relying on the sanitiser staying quiet.
 extern "C" const char *__ubsan_default_options( void )
 {
 	return "halt_on_error=1:abort_on_error=1";
@@ -484,26 +435,6 @@ void testBoundsContainCluster()
 
 // THE ASSIGNMENT VISITS EVERY CLUSTER, AND THE GENEROSITY OF THE BOUNDS IS
 // MEASURED RATHER THAN ASSUMED.
-//
-// One light per cluster, each at its own cluster's centre with a radius of a
-// hundredth of a unit - a light that reaches nothing at all in world terms.
-//
-// The first claim is coverage: every cluster holds its own light. A sweep that
-// skipped a row, or that indexed x and y the way ClusterIndex does not, fails
-// this and passes anything a self-comparison could ask.
-//
-// The second is the one that makes the structure worth having. The bounds are
-// the axis-aligned box of a cluster's corners, which is deliberately larger
-// than the cluster, so neighbouring boxes OVERLAP and a light lands in more
-// than one. The first version of this test asserted "exactly its own" and was
-// wrong: it failed ninety times, and what it had found was the design rather
-// than a defect. What can honestly be asserted is that the overlap is BOUNDED -
-// measured, a point light lands in exactly TWO clusters of sixty, itself and
-// one lateral neighbour whose far face is wider than its own near face.
-//
-// Three is the bar. Without it "put every light in every cluster" satisfies
-// coverage perfectly and separates nothing, which is the whole point of the
-// grid.
 void testAssignVisitsEverything()
 {
 	printf( "  assignment covers the grid\n" );
@@ -583,13 +514,6 @@ void testAssignVisitsEverything()
 
 
 // A LIGHT THAT REACHES NOTHING APPEARS NOWHERE, and the cap is respected.
-//
-// The first half is what stops the assignment from being "put every light in
-// every cluster", which would pass the coverage check above perfectly. The
-// second is the one behaviour that has to be counted rather than swallowed: a
-// cluster past the cap drops lights, and a renderer that does that silently
-// produces "the lights went out in the middle of a firefight" with nothing to
-// confirm it.
 void testAssignRejectsAndCaps()
 {
 	printf( "  assignment rejects and caps\n" );
@@ -659,11 +583,6 @@ void testAssignRejectsAndCaps()
 // THE MASK SAYS THE SAME THING AS THE LIST, and that is the only claim worth
 // making about it: it is a second spelling of an answer already checked above,
 // so what has to be true is that the two agree.
-//
-// Not everywhere, and the exception is the point of having the mask at all: the
-// index list caps at sixteen and the mask does not. So the two are asserted
-// EQUAL where the list did not overflow, and the mask is asserted to be a
-// SUPERSET where it did.
 void testMaskAgreesWithList()
 {
 	printf( "  mask against list\n" );
@@ -723,18 +642,6 @@ void testMaskAgreesWithList()
 
 	// A LIGHT PAST THE THIRTY-SECOND HAS NO BIT TO LIVE IN, and the test for it
 	// has to be built so that a wrapped shift is VISIBLE.
-	//
-	// The first version handed it forty lights that all reached everything and
-	// asserted the mask came back with all thirty-two bits set. Removing the
-	// clamp left that green, and the mutation run is what said so: on x86 a
-	// shift count is taken modulo the word, so light thirty-two sets bit zero -
-	// a bit the first thirty-two lights had already set. The check could not
-	// see the wrap because the wrap landed where the answer already was.
-	//
-	// So the first thirty-two reach NOTHING and the last eight reach
-	// everything. Clamped, the answer is nought. Unclamped, lights thirty-two
-	// through thirty-nine wrap onto bits nought through seven and the mask
-	// comes back 0x000000FF.
 	{
 		static clusterLight_t crowd[40];
 
@@ -889,30 +796,9 @@ void testEmptyMask()
 
 
 // THE TWO HALVES, RUN AGAINST EACH OTHER.
-//
-// Everything above tests the processor's half against itself. These two test it
-// against the SHADER's half - the file the card is actually given - and they are
-// the only checks in this tree that can see the three mutations the lane cannot:
-// the fragment's tile shifted by one, the y flip doubled, and the two tile
-// counts swapped in the flat index. The commit that added the lane said so
-// itself: "Three mutations changed not one pixel."
-//
-// The reason the lane cannot see them is not a hole in the lane. The mask only
-// changes a picture where it says NO to a light, and a cluster's bounds are
-// deliberately generous, so a neighbour's mask usually says yes to the same
-// lights. The check therefore has to be arithmetic and offline.
 
 // The matrix the shader is handed, built the way the renderer builds it and not
 // the way a textbook does.
-//
-//   R_SetupProjection            for the projection, including its z rows
-//   vk_update_camera_constants   negates row five - Vulkan's clip y runs down
-//   R_RotateForViewer            multiplies by s_flipMatrix
-//   myGlMultMatrix               does that multiply, with ITS index expression
-//
-// The camera sits at the origin with identity axes, so the world frame and the
-// view frame are the same one - which is the frame ClusterCorners already works
-// in: x forward, y left, z up.
 void buildWorldViewProjection( float zNear, float zFar, float halfX, float halfY,
 	glsl::mat4 &out )
 {
@@ -1064,18 +950,6 @@ void testSlicingHalvesAgree()
 
 
 // AND THE THIRD FUNCTION IN THAT FILE, WHICH NOTHING WAS ASKING ABOUT.
-//
-// clusterMaskAt is two lines and both of them are load-bearing. std140 forces
-// the mask array to be stored as uvec4, so word n lives at [n >> 2][n & 3], and
-// getting that pair wrong reads a word belonging to a different cluster - the
-// same failure as an index off by one, arriving by a different road. The
-// negative branch is the fallback the whole design rests on: no grid means
-// every light, which is what the loop did before any of this existed.
-//
-// Written because the mutation that changes the shift to >> 1 came back GREEN
-// against the two tests above: neither of them calls this function, so a
-// mutation of it had nothing to disagree with. A file is not covered because
-// two of its three functions are.
 void testShaderMaskUnpack()
 {
 	printf( "  the shader's unpacking of the 8-word SSBO mask array\n" );

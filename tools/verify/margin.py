@@ -1,43 +1,5 @@
 #!/usr/bin/env python3
-"""How far a measurement is from the bound it was judged against.
-
-WHY THIS EXISTS, AND IT IS NOT TIDINESS.
-
-This bench prints the MEASUREMENT and hides the BOUND. "wanted at least 1600"
-is written on the way out of a FAILING tool and nowhere else, so a green log
-says what was seen and never what had to be beaten. That is exactly the half of
-the report you need to tell a working check from one that cannot fail.
-
-The tree has paid for it twice, and both finds were luck rather than method: the
-goggles gate passed with about forty-three bound-widths to spare and not one of
-them came from the goggles - a quarter of its box was saturated - and the first
-"eight-bit path" forbid in smokegridhot could not fire at all.
-
-So every bounded measurement prints one line, on EVERY run, green or red:
-
-    margin: label=<what> measured=<m> min=<lo|-> max=<hi|-> slack=<x|inf>
-
-THE SLACK IS IN WIDTHS OF THE BOUND ITSELF, |measured - bound| / |bound|. That
-is dimensionless, so a run that measures levels, light, fractions and pixel
-counts sorts into ONE list. The goggles numbers give 42.91 against a bound of
--8; the same goggles after the fix give 1.00 against the same bound. A ratio of
-the two quantities would have said 43.9 and then 0.00 - and nought is the wrong
-end of the list to be at.
-
-A BOUND OF NOUGHT HAS NO WIDTH. The slack against it is inf unless the
-measurement sits exactly on it, which is the honest reading of "at least
-nothing". Pairs asked with --same sit on their bound by construction - nought
-against a ceiling of nought - and that is the strictest form of check there is,
-not fragility.
-
-AND THE LINE IS PRINTED FOR THE BOUND THE CALLER PASSED, and for no other. Tools
-compute more than they are asked about, and the first version of this printed
-everything: the top of every ranking was quantities nobody had set out to judge.
-A separate `unbounded` line is kept for a call that passed no bound at all,
-because "this call judges nothing" is itself worth seeing in the ranking.
-
-Used by the tools, read by tools/ci/margins.py.
-"""
+"""How far a measurement is from the bound it was judged against."""
 
 from __future__ import annotations
 

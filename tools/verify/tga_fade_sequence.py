@@ -1,45 +1,5 @@
 #!/usr/bin/env python3
-"""An effect that appears, fades and ends, measured across a run of frames.
-
-Some effects are half a second long and this bench renders about ten frames a
-second, so "photograph it while it is up" is a coin toss dressed as a check. The
-usual answer - slow the clock down with timescale - buys frames but does not
-tell you WHERE the effect will be, because the client sees the state that
-triggers it several hundred milliseconds of game time after the server sets it,
-and that lag is multiplied by the same timescale. Three rounds of guessing wait
-counts against that produced three lanes that photographed the wrong moment and
-reported "nothing was drawn".
-
-So this stops guessing. Give it a base frame with the effect absent, a series of
-frames spanning more than the effect's lifetime, and the box it happens in, and
-it asserts the SHAPE rather than any one moment:
-
-  - at least --min-frames of them differ from the base by more than --floor,
-    measured as the mean absolute luminance difference per pixel inside the
-    box, and they are consecutive - an effect is a thing that lasts, not a
-    single frame of noise;
-  - from the first such frame onward the counts never rise - it FADES. This is
-    the assertion that catches a ramp written backwards, which is what the
-    retail personal shield had: it brightened over its half second and was
-    switched off at full strength;
-  - the last frame is back under the floor - it ends.
-
-    tga_fade_sequence.py <base.tga> <box> <frame.tga> [frame.tga ...]
-        [--floor N] [--min-frames N] [--drew-only] [--light|--light-ui]
-
---drew-only keeps the first clause and drops the other two. It is for an effect
-whose shape this bench cannot honestly assert - the retail personal shield needs
-a material that is not here, and the default one the engine substitutes darkens
-the model instead of adding light, so its mean difference GROWS as the effect
-fades. Measuring that would be measuring the substitute.
-
-The box is fractions of the frame, x0,y0,x1,y1, 0,0 top left, and only pixels
-inside it are counted - a head-up display that redraws a number every frame is
-not the effect being measured.
-
-Every count is printed whether the run passes or not. The numbers are usually
-worth more than the verdict.
-"""
+"""An effect that appears, fades and ends, measured across a run of frames."""
 
 import os
 import struct

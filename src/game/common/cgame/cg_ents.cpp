@@ -1007,20 +1007,6 @@ Ghoul2 Insert End
 	VectorCopy( cent->gent->s.angles, spinAngles );
 
 	// A Ghoul2 model that LOADED, not a Ghoul2 list with something in it.
-	//
-	// G_SpawnItem hands every item's world_model to G2API_InitGhoul2Model, and
-	// in Academy most of them are MD3s - every ammo pack, medpac, shield and
-	// battery; only the weapons are .glm. Single-player upstream returns -1 for
-	// those without growing the list, so this test fell through to the MD3.
-	// Ours grows the list first and marks the entry dead (see the note in
-	// G2API_InitGhoul2Model for why the callers need that), so "size() is not
-	// zero" became true for every item there is, hModel became model_draw[0],
-	// which is no model, and the renderer skipped the entity: every non-weapon
-	// pickup on every retail Academy map was invisible. Found by FIX-15's
-	// warning naming the first one - the thermal detonators at 6600 -680 64 on
-	// t1_sour - instead of saying "type 0".
-	//
-	// Outcast's CG_Item always hands over the MD3 and never had the question.
 	qboolean loadedGhoul2 = qfalse;
 	if ( cent->gent->ghoul2.IsValid() )
 	{

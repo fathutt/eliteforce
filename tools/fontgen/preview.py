@@ -1,24 +1,5 @@
 #!/usr/bin/env python3
-"""Draw a string from an atlas the way the shader will, so it can be looked at.
-
-The point of this is not the picture. It is that the shader is four lines of
-GLSL and every way of getting it wrong produces text - blurry text, fat text,
-text with the stems half a pixel off - and none of those announce themselves in
-a build log. Rendering the same string here, with the same arithmetic, at the
-sizes the game actually draws at, is how a bad atlas gets caught before it is
-in a commit.
-
-The arithmetic is deliberately the shader's, not something equivalent:
-
-    d = median(r, g, b) - 0.5
-    w = 0.5 / screenPxRange           (what fwidth gives, one texel's worth)
-    a = clamp(d / w + 0.5, 0, 1)
-
-where screenPxRange is how many screen pixels one unit of the distance range
-covers - range * (drawn size / source size). Below about 1.5 that clamp has no
-room to work and the edges go hard; the checker below says so rather than
-leaving it to the eye.
-"""
+"""Draw a string from an atlas the way the shader will, so it can be looked at."""
 
 import argparse
 import json

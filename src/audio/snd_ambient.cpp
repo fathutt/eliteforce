@@ -192,21 +192,7 @@ File Parsing
 ===============================================
 */
 
-/*
--------------------------
-THE SINK: the five things the reader cannot do for itself.
-
-Every buffer, every bound and every decision about what a line means is in
-snd_ambient_parse.h, where a test can reach it without an engine. What is here
-is a sound handle, a precache lookup, a finished set, a line of console text and
-Com_Error - and none of those five is worth a test, which is the point.
-
-ONE CHANNEL FOR EVERY DIAGNOSTIC, and it used to be two. The reader printed some
-of its complaints in yellow as WARNING and the two "sound is not there" ones in
-red as ERROR; a sink whose warn takes a finished line cannot tell them apart, so
-they are all one yellow line now. Nothing reads them; a person does.
--------------------------
-*/
+// THE SINK: the five things the reader cannot do for itself.
 
 static int AS_SinkRegisterSound( void *user, const char *name )
 {

@@ -54,20 +54,7 @@ static int failures = 0;
 	} \
 } while ( 0 )
 
-/*
-THE ENGINE, in forty lines and no engine.
-
-registerSound hands out increasing handles and remembers every name in order -
-the order is half the claim, because the defect that started all of this
-registered five keywords and two numbers as sounds and the COUNT alone would
-have looked reasonable. A name with "missing" in it gets 0 back, which is what
-the engine returns for a file that is not there.
-
-die does not longjmp. It sets a flag and returns, and the header stops on that
-flag - see DF3_AmbDie. A longjmp out of a sink whose user object owns
-std::strings would be a leak at best, and the flag is the honest model of
-Com_Error anyway: the parse gives up.
-*/
+// THE ENGINE, in forty lines and no engine.
 struct Engine {
 	std::set<std::string>		precached;
 	std::vector<std::string>	sounds;

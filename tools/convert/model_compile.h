@@ -12,17 +12,6 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #define DF3_TOOLS_CONVERT_MODEL_COMPILE_H
 
 // Permanent glTF 2.0 (.glb) -> DF3 .dfo 2.0 ("DF3"\x01) compiler (MDL-04).
-//
-// Compiles:
-//   - Static & animated MD3 .glb (tags -> PNTS, rigid parts -> SKIN + embedded clip)
-//   - *default GLM .glb + .lod1..3.glb (submesh hierarchy -> SUBT, *-bolts -> PNTS)
-//   - Skinned GLM .glb (own skeleton & 75-bone T-pose humanoid, LODs, SKIN + IBMs,
-//     MikkTSpace TANG, SUBT, SKEL + nodeScales, KHR_materials_variants -> VARS,
-//     *-bolts extracted to PNTS on dominant bone)
-//   - Generic Blender-exported .glb (with or without df3_* extras)
-//   - Skeleton clip libraries (.anim.glb -> 1..N standalone clip .dfo files)
-//   - ROFF camera/entity paths (.anim.glb with df3_from="rof" -> clip .dfo with
-//     integrated TRS keys, kClipRoff, and DF3C timed notes)
 
 #include "src/asset/dfo.h"
 #include "src/asset/dfo_df3.h"

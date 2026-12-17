@@ -18,19 +18,6 @@ GNU General Public License for more details.
 */
 
 // The animation vocabulary: the names, and nothing else.
-//
-// This is a contract because the assets are written against it. A .menu file
-// names an animation as a string, models/players/<skeleton>/animation.cfg names
-// them again, and the engine's menu code has to resolve both without a game
-// module loaded - menus exist before any map does.
-//
-// What is deliberately *not* here is the animation enum, the animation_t struct
-// or the per-game limits - the two games disagree about all three, and none of
-// it is shared, because the engine never hands an animation_t to a game: it
-// parses animation.cfg into its own struct and calls G2API_SetBoneAnim.
-//
-// So the interface is a table of names and a count. Each table is defined once
-// in games/<game>/cgame/animtable.cpp.
 
 #ifndef ANIM_NAMES_H
 #define ANIM_NAMES_H

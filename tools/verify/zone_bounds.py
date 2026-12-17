@@ -1,49 +1,9 @@
 #!/usr/bin/env python3
-"""The two bounds on four zone readings, in one place that can be RUN.
-
-WHY THIS EXISTS. The save-leak lane takes four readings of the game zone - one
-before the save and one after each of three loads of the same file - and used
-to assert ONE thing about them: that the three readings after the loads do not
-drift. Gate c23 put a deliberate gi.Malloc( 1 MiB, TAG_G_ALLOC ) in
-ReadLevelLocals and the lane came back GREEN.
-
-    before 109510266, after load 1 110561316, load 2 110563170, load 3 110565023
-    grew 1854 then 1853 byte(s) per load        <- identical to the baseline
-
-Every byte of the megabyte is in the FIRST STEP, and the per-load increments do
-not move at all, because TAG_G_ALLOC is released wholesale when the level goes
-down: the previous load's copy is freed as the next one is made, so exactly one
-is outstanding at any moment. A leak like that does not walk. It PLATEAUS, and
-a drift test cannot see a plateau.
-
-The assumption that failed, named: "a leak in the load path adds the same amount
-every time". A tagged allocation freed by tag on teardown does not.
-
-So there are two bounds now - the drift and the step - and they live here rather
-than inside nineteen thousand lines of shell, because a bound that cannot be run
-against the numbers that beat it is a bound nobody has tested.
-
-    zone_bounds.py BEFORE LOAD1 LOAD2 LOAD3   the two lines and the verdict
-    zone_bounds.py --check                    every case, including the one
-                                              that went green when it should
-                                              not have
-
-Output contract for the lane: the readable lines go to stdout as they always
-did, every failure is one more line beginning "REPORT: ", and the exit code is
-non-zero when there is at least one.
-"""
+"""The two bounds on four zone readings, in one place that can be RUN."""
 
 import sys
 
 # BOTH ENDS OF BOTH BOUNDS ARE MEASURED, NOT FELT.
-#
-# DRIFT: 8192, against 3707 measured across two loads (gate c21 run 3, gate
-# c23). That is 2.2 times the measurement, so ordinary variation between two
-# loads does not turn it red.
-#
-# STEP: 8192, against 2474 - and this ruler is the better of the two, because
-# 2474 came back THE SAME TO THE BYTE on two gates a day apart. That is 3.3
-# times the measurement, and the megabyte of mutation U is 128 times over it.
 DRIFT_MAX = 8192
 STEP_MAX = 8192
 

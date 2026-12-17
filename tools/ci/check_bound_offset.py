@@ -1,34 +1,5 @@
 #!/usr/bin/env python3
-"""Two bounds that read as right and are not: the offset one and the neighbour one.
-
-Both are the same mistake as the thirty-six literals removed from the .dat
-loaders - a size that is not the size of the thing being written - but neither
-one looks like a number, so neither one looks wrong.
-
-RULE ONE, THE OFFSET. Writing into the middle of a buffer and bounding the
-write by the WHOLE buffer:
-
-    Q_strncpyz(sTemp + strlen(sTemp), src, sizeof(sTemp));
-
-Q_strncpyz is strncpy(dest, src, n-1) then dest[n-1] = 0, so this writes n
-bytes starting at an offset, and it does it whatever src is: strncpy pads with
-NULs to n-1. Measured under AddressSanitizer against the engine's own
-Q_strncpyz, on the one site in the tree that had this shape, with an EMPTY
-source string: "WRITE of size 255 ... 0 bytes after global variable 'sTemp' of
-size 256". The correct third argument is sizeof(buf) - offset, which is what
-Q_strcat four lines below it already does.
-
-RULE TWO, THE NEIGHBOUR. A sizeof of a different member of the same object:
-
-    Q_strncpyz(worldData.baseName, ..., sizeof(worldData.name));
-
-Right today because both are MAX_QPATH, and right for exactly as long as that
-stays true - which is the coincidence this project has now removed thirty-six
-of. An index is not a difference (arr[i] bounded by sizeof(arr[0]) is the
-correct idiom and passes), a member name is.
-
-Run from the repo root, or with the root as the first argument.
-"""
+"""Two bounds that read as right and are not: the offset one and the neighbour one."""
 
 import os
 import re

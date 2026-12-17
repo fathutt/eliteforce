@@ -1,42 +1,5 @@
 #!/usr/bin/env python3
-"""Is one frame brighter than another, and by how much?
-
-tga_diff_where.py answers "did anything change and where", which is the right
-question for something drawn or not drawn. It is the wrong question for
-exposure: turning the exposure down changes every pixel in the frame, so the
-count says "yes, everything" whichever way it went, and the centre of mass says
-"the middle". Neither can tell being made brighter from being made darker.
-
-So this measures the MEAN of a box in each of two frames and asserts the
-difference between them, with a sign. --min is how much darker the second frame
-has to be than the first; a negative --min asks for brighter. Both bounds are
-available because a bound in one direction is satisfied by any large enough
-change, and an exposure that slammed into its clamp satisfies that as easily as
-one that worked.
-
-    tga_mean_delta.py <a.tga> <b.tga> x0,y0,x1,y1 CHANNEL [--min N] [--max N]
-                      [--light]
-
---light MEASURES LIGHT RATHER THAN LEVELS, and for a question about how much
-brighter one frame is than another it is the right one. A tone curve is steep at
-the bottom and nearly flat at the top, so the same change in lighting is worth
-many levels in the darks and a handful in the brights: without this, a bar of
-"at least a hundred" is a bar about where in the curve the surfaces happened to
-sit. Every pixel is put back through tone.py before the mean is taken - back,
-not after, because the mean of converted values is the mean quantity of light
-and the conversion of the mean is not. See tone.py.
-
-The box is fractions of the image, 0,0 top left. CHANNEL is r, g, b or l for
-luminance. Prints both means and their difference, always, because the number is
-usually more use than the verdict. Targa stores blue, green, red.
-
-0,0 TOP left, and that is a promise the first version of this did not keep. A
-targa carries its origin in a bit of the image descriptor, and this engine writes
-bottom-up, so a box read straight out of the file lands mirrored - ask for the
-top of the frame and measure the bottom of it. It went unnoticed for as long as
-every caller passed 0,0,1,1, where the two are the same box; the first caller to
-ask about a corner got a confident number about the opposite corner.
-"""
+"""Is one frame brighter than another, and by how much?"""
 
 import os
 import struct

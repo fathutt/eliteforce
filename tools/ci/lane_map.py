@@ -1,52 +1,5 @@
 #!/usr/bin/env python3
-"""Which lanes a change can reach, measured rather than listed (BENCH-TIME rule 3).
-
-Ported from DF2 Engine's tools/verify/lane_map.py (BENCH-146, 23.09.2026) -
-the same authors and the same licence, GNU GPL version 2 only - with the
-paths, the core and the "every lane" list made DF3's. The reasoning is in
-F:/df_remake/docs/SHARED/DF-Shared-Bench-Time.md, rule 3 and DF2's section.
-
-THE FOOTPRINT OF A LANE has two halves.
-
-  * FUNCTIONS, from a build with gcc --coverage. Every lane runs with its own
-    GCOV_PREFIX, so its .gcda files are its own; a function is in the
-    footprint when any of its arc counters is non-zero. Files as a whole are
-    too coarse: starting the engine touches nearly every one of them.
-  * FILES OPENED, from tools/verify/openlog.c preloaded into the engine.
-
-THE COVERAGE BUILD is an ordinary release tree under its own build root,
-configured once with the flags in the environment - cmake takes CFLAGS,
-CXXFLAGS and LDFLAGS as the first value of its own. Since BEN-104 the
-fetched dependencies build inside each tree, so it cannot rebuild the
-ordinary tree's RmlUi with --coverage the way DF2's first attempt did:
-
-    CFLAGS="--coverage -fprofile-update=atomic" \
-    CXXFLAGS="--coverage -fprofile-update=atomic" LDFLAGS=--coverage \
-    DF3_LOCAL_BUILD_ROOT=/root/repo01/sweep-cov bash tools/ci/local.sh release
-
-    DF3_LOCAL_BUILD_ROOT=/root/repo01/sweep-cov bash tools/ci/local.sh \
-        --jobs 8 --map /root/repo01/sweep-cov/map <lanes>
-
-THE MAP is JSON: the commit it was made at, a table of functions, and per lane
-the functions it ran and the files it opened. Line numbers are the map
-commit's, so a change is read as a diff FROM that commit.
-
-WHAT A CHANGE SELECTS, and every rule errs towards running more:
-
-  * lines inside a function -> the lanes that ran that function;
-  * lines outside every function of a source file -> every lane that ran
-    anything in that file; of a HEADER, or of a source the map has never
-    seen -> every lane;
-  * a data file -> the lanes that opened it; a new one -> the lanes that
-    opened anything in its directory, and if none did, every lane;
-  * the bench, the build, the shaders, third-party code -> every lane;
-  * documents, unit tests, other tools -> no lane;
-  * and always the core: CORE below.
-
-THE REPLAY LANES have no open log: smoke_replay.sh uses DF3_SMOKE_WRAP for its
-own capture, so the preload cannot ride on it there. Their functions are
-mapped as usual.
-"""
+"""Which lanes a change can reach, measured rather than listed (BENCH-TIME rule 3)."""
 
 import json
 import os
