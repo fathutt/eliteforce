@@ -578,7 +578,7 @@ private:
 	int  SetFloatVariable( const char *name, float value );
 	int  SetStringVariable( const char *name, const char *value );
 	int  SetVectorVariable( const char *name, const char *value );
-	void PrisonerObjCheck(const char *name,const char *data);
+	void SyncScriptCvar( const char *name, const char *data );
 	int  GetEntFilter( void ) const;
 	char *CopyCvarValue( const char *cvar_name );
 

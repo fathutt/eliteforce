@@ -7054,3 +7054,185 @@ void G_RadiusDamage ( const vec3_t origin, gentity_t *attacker, float damage, fl
 		}
 	}
 }
+
+// =========================================================================
+// ARC-88: Script-facing combat handlers (moved out of Q3_Interface)
+// =========================================================================
+
+stringID_table_t HLTable[] =
+{
+	{ "NULL", -1 },
+	ENUM2STRING(HL_FOOT_RT),
+	ENUM2STRING(HL_FOOT_LT),
+	ENUM2STRING(HL_LEG_RT),
+	ENUM2STRING(HL_LEG_LT),
+	ENUM2STRING(HL_WAIST),
+	ENUM2STRING(HL_BACK_RT),
+	ENUM2STRING(HL_BACK_LT),
+	ENUM2STRING(HL_BACK),
+	ENUM2STRING(HL_CHEST_RT),
+	ENUM2STRING(HL_CHEST_LT),
+	ENUM2STRING(HL_CHEST),
+	ENUM2STRING(HL_ARM_RT),
+	ENUM2STRING(HL_ARM_LT),
+	ENUM2STRING(HL_HAND_RT),
+	ENUM2STRING(HL_HAND_LT),
+	ENUM2STRING(HL_HEAD),
+	ENUM2STRING(HL_GENERIC1),
+	ENUM2STRING(HL_GENERIC2),
+	ENUM2STRING(HL_GENERIC3),
+	ENUM2STRING(HL_GENERIC4),
+	ENUM2STRING(HL_GENERIC5),
+	ENUM2STRING(HL_GENERIC6),
+	{ "", -1 }
+};
+
+void G_ScriptDamageEntity( gentity_t *ent, int damage )
+{
+	if ( !ent )
+	{
+		return;
+	}
+	G_Damage( ent, ent, ent, NULL, NULL, damage, 0, MOD_UNKNOWN );
+}
+
+void G_SetDmgByHeavyWeapOnly( gentity_t *ent, qboolean dmg )
+{
+	if ( !ent )
+	{
+		return;
+	}
+	ent->flags = dmg ? (ent->flags | FL_DMG_BY_HEAVY_WEAP_ONLY) : (ent->flags & ~FL_DMG_BY_HEAVY_WEAP_ONLY);
+}
+
+void G_SetShielded( gentity_t *ent, qboolean shielded )
+{
+	if ( !ent )
+	{
+		return;
+	}
+	ent->flags = shielded ? (ent->flags | FL_SHIELDED) : (ent->flags & ~FL_SHIELDED);
+}
+
+void G_SetNPCShields( gentity_t *ent, qboolean shields )
+{
+	if ( !ent || !ent->NPC )
+	{
+		return;
+	}
+	if ( shields )
+	{
+		ent->NPC->aiFlags |= NPCAI_SHIELDS;
+	}
+	else
+	{
+		ent->NPC->aiFlags &= ~NPCAI_SHIELDS;
+	}
+}
+
+void G_SetNoKnockback( gentity_t *ent, qboolean noKnockback )
+{
+	if ( !ent )
+	{
+		return;
+	}
+	if ( noKnockback )
+	{
+		ent->flags |= FL_NO_KNOCKBACK;
+	}
+	else
+	{
+		ent->flags &= ~FL_NO_KNOCKBACK;
+	}
+}
+
+void G_CleanDamagingEnts( void )
+{
+	for ( int i = 0; i < ENTITYNUM_WORLD; i++ )
+	{
+		if ( !PInUse( i ) )
+		{
+			continue;
+		}
+		gentity_t *ent = &g_entities[i];
+		if ( !ent->client && ( ent->s.weapon == WP_DET_PACK || ent->s.weapon == WP_TRIP_MINE || ent->s.weapon == WP_THERMAL ) )
+		{
+			G_FreeEntity( ent );
+		}
+		else if ( ent->s.weapon == WP_TURRET && ent->activator && ent->activator->s.number == 0 && !Q_stricmp( "PAS", ent->classname ) )
+		{
+			G_FreeEntity( ent );
+		}
+		else if ( ent->client && ent->client->NPC_class == CLASS_SEEKER )
+		{
+			G_Damage( ent, ent, ent, NULL, NULL, 999, 0, MOD_UNKNOWN );
+		}
+	}
+}
+
+extern void G_GetBoltPosition( gentity_t *self, int boltIndex, vec3_t pos, int modelIndex = 0 );
+
+void G_DismemberLimbByName( gentity_t *self, const char *hitLocName )
+{
+	if ( !self || !self->client || !self->ghoul2.size() || !hitLocName )
+	{
+		return;
+	}
+	const int hitLoc = GetIDForString( HLTable, hitLocName );
+	if ( hitLoc <= HL_NONE || hitLoc >= HL_MAX )
+	{
+		gi.Printf( S_COLOR_RED "G_DismemberLimbByName: '%s' is not a valid hit location\n", hitLocName );
+		return;
+	}
+
+	vec3_t point;
+	switch ( hitLoc )
+	{
+	case HL_FOOT_RT:
+		VectorCopy( self->client->renderInfo.footRPoint, point );
+		break;
+	case HL_FOOT_LT:
+		VectorCopy( self->client->renderInfo.footLPoint, point );
+		break;
+	case HL_LEG_RT:
+		G_GetBoltPosition( self, self->kneeRBolt, point );
+		break;
+	case HL_LEG_LT:
+		G_GetBoltPosition( self, self->kneeLBolt, point );
+		break;
+	case HL_ARM_RT:
+	case HL_CHEST_RT:
+	case HL_BACK_LT:
+		G_GetBoltPosition( self, self->elbowRBolt, point );
+		break;
+	case HL_ARM_LT:
+	case HL_CHEST_LT:
+	case HL_BACK_RT:
+		G_GetBoltPosition( self, self->elbowLBolt, point );
+		break;
+	case HL_WAIST:
+	case HL_BACK:
+	case HL_CHEST:
+		VectorCopy( self->client->renderInfo.torsoPoint, point );
+		break;
+	case HL_HAND_RT:
+		VectorCopy( self->client->renderInfo.handRPoint, point );
+		break;
+	case HL_HAND_LT:
+		VectorCopy( self->client->renderInfo.handLPoint, point );
+		break;
+	case HL_HEAD:
+		VectorCopy( self->client->renderInfo.headPoint, point );
+		break;
+	case HL_GENERIC1:
+	case HL_GENERIC2:
+	case HL_GENERIC3:
+	case HL_GENERIC4:
+	case HL_GENERIC5:
+	case HL_GENERIC6:
+	default:
+		VectorCopy( self->currentOrigin, point );
+		break;
+	}
+	G_DoDismemberment( self, point, MOD_SABER, 1000, hitLoc, qtrue );
+}

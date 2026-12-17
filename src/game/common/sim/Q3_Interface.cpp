@@ -41,6 +41,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "sim/game_defs.h"
 #include "sim/g_game_hooks.h"
 #include "script/game_script.h"
+#include "core/game_desc.h"
 
 extern void InitMover( gentity_t *ent );
 extern void MatchTeam( gentity_t *teamLeader, int moverState, int64_t time );
@@ -184,34 +185,6 @@ stringID_table_t DMSTable[] =
 	ENUM2STRING(DM_DEATH),	//# force the "player dead" music to play
 	ENUM2STRING(DM_TENSION),
 	ENUM2STRING(DM_SETPIECE),
-	{ "", -1 }
-};
-
-stringID_table_t HLTable[] =
-{
-	{ "NULL",-1 },
-	ENUM2STRING(HL_FOOT_RT),
-	ENUM2STRING(HL_FOOT_LT),
-	ENUM2STRING(HL_LEG_RT),
-	ENUM2STRING(HL_LEG_LT),
-	ENUM2STRING(HL_WAIST),
-	ENUM2STRING(HL_BACK_RT),
-	ENUM2STRING(HL_BACK_LT),
-	ENUM2STRING(HL_BACK),
-	ENUM2STRING(HL_CHEST_RT),
-	ENUM2STRING(HL_CHEST_LT),
-	ENUM2STRING(HL_CHEST),
-	ENUM2STRING(HL_ARM_RT),
-	ENUM2STRING(HL_ARM_LT),
-	ENUM2STRING(HL_HAND_RT),
-	ENUM2STRING(HL_HAND_LT),
-	ENUM2STRING(HL_HEAD),
-	ENUM2STRING(HL_GENERIC1),
-	ENUM2STRING(HL_GENERIC2),
-	ENUM2STRING(HL_GENERIC3),
-	ENUM2STRING(HL_GENERIC4),
-	ENUM2STRING(HL_GENERIC5),
-	ENUM2STRING(HL_GENERIC6),
 	{ "", -1 }
 };
 
@@ -1200,41 +1173,6 @@ Q3_SetDmgByHeavyWeapOnly
   Argument		: qboolean dmg
 ============
 */
-static void Q3_SetDmgByHeavyWeapOnly( int entID, qboolean dmg )
-{
-	gentity_t	*ent  = &g_entities[entID];
-
-	if ( !ent )
-	{
-		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetDmgByHeavyWeapOnly: invalid entID %d\n", entID);
-		return;
-	}
-
-	ent->flags = (dmg) ? (ent->flags|FL_DMG_BY_HEAVY_WEAP_ONLY) : (ent->flags&~FL_DMG_BY_HEAVY_WEAP_ONLY);
-}
-
-/*
-============
-Q3_SetShielded
-  Description	:
-  Return type	: void
-  Argument		:  int entID
-  Argument		: qboolean dmg
-============
-*/
-static void Q3_SetShielded( int entID, qboolean dmg )
-{
-	gentity_t	*ent  = &g_entities[entID];
-
-	if ( !ent )
-	{
-		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetShielded: invalid entID %d\n", entID);
-		return;
-	}
-
-	ent->flags = (dmg) ? (ent->flags|FL_SHIELDED) : (ent->flags&~FL_SHIELDED);
-}
-
 /*
 ============
 Q3_SetNoGroups
@@ -3894,72 +3832,6 @@ static void Q3_SetFullName( int entID, const char *fullName )
 	}
 }
 
-static void Q3_SetForcePowerLevel ( int entID, int forcePower, int forceLevel )
-{
-	if ( forcePower < FP_FIRST || forcePower >= NUM_FORCE_POWERS )
-	{
-		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetForcePowerLevel: Force Power index %d out of range (%d-%d)\n", forcePower, FP_FIRST, (NUM_FORCE_POWERS-1) );
-		return;
-	}
-
-	if ( forceLevel < 0 || ( forceLevel >= NUM_FORCE_POWER_LEVELS && ( forcePower != FP_SABER_OFFENSE || forceLevel >= SS_NUM_SABER_STYLES ) ) )
-	{
-		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetForcePowerLevel: Force power setting %d out of range (0-3)\n", forceLevel );
-		return;
-	}
-
-	if ( entID < 0 || entID >= MAX_GENTITIES )
-	{
-		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetForcePowerLevel: invalid entID %d\n", entID);
-		return;
-	}
-
-	gentity_t	*self  = &g_entities[entID];
-
-	if ( !self->client )
-	{
-		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetForcePowerLevel: ent %s is not a player or NPC\n", self->targetname );
-		return;
-	}
-
-	forceLevel = Game_ClampScriptForceLevel( entID, forceLevel, self->client->ps.forcePowerLevel[forcePower] );
-
-	if ((forceLevel > self->client->ps.forcePowerLevel[forcePower]) && (entID==0) && (forceLevel > 0))
-	{
-		if ( Game_ScriptForcePowerUpdatesDatapad() )
-		{
-			if (!cg_updatedDataPadForcePower1.integer)
-			{
-				missionInfo_Updated = qtrue;	// Activate flashing text
-				gi.cvar_set("cg_updatedDataPadForcePower1", va("%d",forcePower+1)); // The +1 is offset in the print routine. It ain't pretty, I know.
-				cg_updatedDataPadForcePower1.integer = forcePower+1;
-			}
-			else if (!cg_updatedDataPadForcePower2.integer)
-			{
-				missionInfo_Updated = qtrue;	// Activate flashing text
-				gi.cvar_set("cg_updatedDataPadForcePower2", va("%d",forcePower+1)); // The +1 is offset in the print routine. It ain't pretty, I know.
-				cg_updatedDataPadForcePower2.integer = forcePower+1;
-			}
-			else if (!cg_updatedDataPadForcePower3.integer)
-			{
-				missionInfo_Updated = qtrue;	// Activate flashing text
-				gi.cvar_set("cg_updatedDataPadForcePower3", va("%d",forcePower+1)); // The +1 is offset in the print routine. It ain't pretty, I know.
-				cg_updatedDataPadForcePower3.integer = forcePower+1;
-			}
-		}
-	}
-
-	self->client->ps.forcePowerLevel[forcePower] = forceLevel;
-	if ( forceLevel )
-	{
-		self->client->ps.forcePowersKnown |= ( 1 << forcePower );
-	}
-	else
-	{
-		self->client->ps.forcePowersKnown &= ~( 1 << forcePower );
-	}
-}
-
 extern qboolean G_InventorySelectable( int index,gentity_t *other);
 static void Q3_GiveSecurityKey( int entID, char *keyname )
 {
@@ -5481,35 +5353,6 @@ static void Q3_SetInvincible( int entID, qboolean invincible)
 		ent->flags &= ~FL_GODMODE;
 	}
 }
-/*
-============
-Q3_SetForceInvincible
-  Description	:
-  Return type	: static void
-  Argument		:  int entID
-  Argument		: qboolean forceInv
-============
-*/
-static void Q3_SetForceInvincible( int entID, qboolean forceInv )
-{
-	gentity_t	*self  = &g_entities[entID];
-
-	if ( !self || !self->client )
-	{
-		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetForceInvincible: entID %d not a client\n", entID);
-		return;
-	}
-
-	Q3_SetInvincible( entID, forceInv );
-	if ( forceInv )
-	{
-		self->client->ps.powerups[PW_INVINCIBLE] = TIME_INFINITE;
-	}
-	else
-	{
-		self->client->ps.powerups[PW_INVINCIBLE] = 0;
-	}
-}
 
 /*
 ============
@@ -6126,29 +5969,6 @@ void Q3_SetBroadcast( int entID, qboolean broadcast )
 	}
 }
 
-void Q3_SetForcePower( int entID, int forcePower, qboolean powerOn )
-{
-	gentity_t *ent = &g_entities[entID];
-	if ( !ent )
-	{
-		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetForcePower: invalid entID %d\n", entID);
-		return;
-	}
-	if ( !ent->client )
-	{
-		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetForcePower: ent # %d not a client!\n", entID );
-		return;
-	}
-	if ( powerOn )
-	{
-		ent->client->ps.forcePowersForced |= (1<<forcePower);
-	}
-	else
-	{
-		ent->client->ps.forcePowersForced &= ~(1<<forcePower);
-	}
-}
-
 /*
 ============
 Q3_SetStartFrame
@@ -6322,222 +6142,6 @@ Q3_SetShields
   Argument		: qboolean shields
 ============
 */
-static void Q3_SetShields( int entID, qboolean shields )
-{
-	gentity_t	*ent  = &g_entities[entID];
-
-	if ( !ent )
-	{
-		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetShields: invalid entID %d\n", entID);
-		return;
-	}
-
-	if ( !ent->NPC )
-	{
-		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetShields: '%s' is not an NPC!\n", ent->targetname );
-		return;
-	}
-
-	if ( shields )
-	{
-		ent->NPC->aiFlags |= NPCAI_SHIELDS;
-	}
-	else
-	{
-		ent->NPC->aiFlags &= ~NPCAI_SHIELDS;
-	}
-}
-
-/*
-============
-Q3_SetSaberActive
-  Description	:
-  Return type	: void
-  Argument		:  int entID
-  Argument		: qboolean shields
-============
-*/
-static void Q3_SetSaberActive( int entID, qboolean active )
-{
-	gentity_t	*ent  = &g_entities[entID];
-
-	if ( !ent )
-	{
-		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetSaberActive: invalid entID %d\n", entID);
-		return;
-	}
-
-	if ( !ent->client )
-	{
-		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetSaberActive: '%s' is not an player/NPC!\n", ent->targetname );
-		return;
-	}
-
-	if ( ent->client->ps.weapon != WP_SABER )
-	{
-		if ( (ent->client->ps.stats[STAT_WEAPONS]&(1<<WP_SABER)) )
-		{//change to it right now
-			if ( ent->NPC )
-			{
-				ChangeWeapon( ent, WP_SABER );
-			}
-			else
-			{
-				gitem_t *item = FindItemForWeapon( WP_SABER );
-				RegisterItem( item );	//make sure the weapon is cached in case this runs at startup
-				G_AddEvent( ent, EV_ITEM_PICKUP, (item - bg_itemlist) );
-				CG_ChangeWeapon( WP_SABER );
-			}
-			ent->client->ps.weapon = WP_SABER;
-			ent->client->ps.weaponstate = WEAPON_READY;
-			G_AddEvent( ent, EV_GENERAL_SOUND, G_SoundIndex( "sound/weapons/change.wav" ));
-		}
-		else
-		{
-			Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetSaberActive: '%s' is not using a saber!\n", ent->targetname );
-			return;
-		}
-	}
-
-	if ( active )
-	{
-		ent->client->ps.SaberActivate();
-	}
-	else
-	{
-		ent->client->ps.SaberDeactivate();
-	}
-}
-
-/*
-============
-	Name: Q3_SetSaberBladeActive
-	Description: Make a specific blade of a specific Saber active or inactive.
-	Created: 10/02/02 by Aurelio Reis, Modified: 10/02/02 by Aurelio Reis
-	[in]	int entID		The ID of the Entity to modify.
-	[in]	int iSaber		Which Saber to modify.
-	[in]	int iBlade		Which blade to modify (0 - (NUM_BLADES - 1)).
-	[in]	bool bActive	Whether to make it active (default true) or inactive (false).
-	[return]	void
-============
-*/
-static void Q3_SetSaberBladeActive( int entID, int iSaber, int iBlade, qboolean bActive = qtrue )
-{
-	gentity_t	*ent  = &g_entities[entID];
-
-	if ( !ent )
-	{
-		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetSaberBladeActive: invalid entID %d\n", entID);
-		return;
-	}
-
-	if ( !ent->client )
-	{
-		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetSaberBladeActive: '%s' is not an player/NPC!\n", ent->targetname );
-		return;
-	}
-
-	if ( ent->client->ps.weapon != WP_SABER )
-	{
-		if ( (ent->client->ps.stats[STAT_WEAPONS]&(1<<WP_SABER)) )
-		{//change to it right now
-			if ( ent->NPC )
-			{
-				ChangeWeapon( ent, WP_SABER );
-			}
-			else
-			{
-				gitem_t *item = FindItemForWeapon( WP_SABER );
-				RegisterItem( item );	//make sure the weapon is cached in case this runs at startup
-				G_AddEvent( ent, EV_ITEM_PICKUP, (item - bg_itemlist) );
-				CG_ChangeWeapon( WP_SABER );
-			}
-			ent->client->ps.weapon = WP_SABER;
-			ent->client->ps.weaponstate = WEAPON_READY;
-			G_AddEvent( ent, EV_GENERAL_SOUND, G_SoundIndex( "sound/weapons/change.wav" ));
-		}
-		else
-		{
-			Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetSaberBladeActive: '%s' is not using a saber!\n", ent->targetname );
-			return;
-		}
-	}
-
-	// Activate the Blade.
-	ent->client->ps.SaberBladeActivate( iSaber, iBlade, bActive );
-}
-
-/*
-============
-Q3_SetNoKnockback
-  Description	:
-  Return type	: void
-  Argument		:  int entID
-  Argument		: qboolean noKnockback
-============
-*/
-static void Q3_SetNoKnockback( int entID, qboolean noKnockback )
-{
-	gentity_t	*ent  = &g_entities[entID];
-
-	if ( !ent )
-	{
-		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetNoKnockback: invalid entID %d\n", entID);
-		return;
-	}
-
-	if ( noKnockback )
-	{
-		ent->flags |= FL_NO_KNOCKBACK;
-	}
-	else
-	{
-		ent->flags &= ~FL_NO_KNOCKBACK;
-	}
-}
-
-/*
-============
-Q3_SetCleanDamagingEnts
-  Description	:
-  Return type	: void
-============
-*/
-static void Q3_SetCleanDamagingEnts( void )
-{
-	gentity_t *ent = NULL;
-
-	for ( int i = 0; i < ENTITYNUM_WORLD; i++ )
-	{
-		if ( !PInUse( i ))
-		{
-			continue;
-		}
-
-		ent = &g_entities[i];
-
-		if ( ent )
-		{
-			if ( !ent->client && ( ent->s.weapon == WP_DET_PACK || ent->s.weapon == WP_TRIP_MINE || ent->s.weapon == WP_THERMAL ))
-			{
-				// check for a client, otherwise we could remove someone holding this weapon
-				G_FreeEntity( ent );
-			}
-			else if ( ent->s.weapon == WP_TURRET && ent->activator && ent->activator->s.number == 0 && !Q_stricmp( "PAS", ent->classname ))
-			{
-				// is a player owner personal assault sentry gun.
-				G_FreeEntity( ent );
-			}
-			else if ( ent->client && ent->client->NPC_class == CLASS_SEEKER )
-			{
-				// they blow up when they run out of ammo, so this may as well just do the same.
-				G_Damage( ent, ent, ent, NULL, NULL, 999, 0, MOD_UNKNOWN );
-			}
-		}
-	}
-}
-
-
 /*
 ============
 Q3_SetInterface
@@ -6826,85 +6430,6 @@ void RemoveOwner (gentity_t *self)
 	G_FreeEntity( self );
 }
 
-void Q3_DismemberLimb( int entID, char *hitLocName )
-{
-	gentity_t	*self  = &g_entities[entID];
-	int		hitLoc = GetIDForString( HLTable, hitLocName );
-	vec3_t	point;
-
-	if ( !self )
-	{
-		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_DismemberLimb: invalid entID %d\n", entID);
-		return;
-	}
-
-	if ( !self->client )
-	{
-		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_DismemberLimb: '%s' is not a player/NPC!\n", self->targetname );
-		return;
-	}
-
-	if ( !self->ghoul2.size() )
-	{
-		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_DismemberLimb: '%s' is not a ghoul model!\n", self->targetname );
-		return;
-	}
-
-	if ( hitLoc <= HL_NONE || hitLoc >= HL_MAX )
-	{
-		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_DismemberLimb: '%s' is not a valid hit location!\n", hitLocName );
-		return;
-	}
-
-	switch ( hitLoc )
-	{
-	case HL_FOOT_RT:
-		VectorCopy( self->client->renderInfo.footRPoint, point );
-		break;
-	case HL_FOOT_LT:
-		VectorCopy( self->client->renderInfo.footLPoint, point );
-		break;
-	case HL_LEG_RT:
-		G_GetBoltPosition( self, self->kneeRBolt, point );
-		break;
-	case HL_LEG_LT:
-		G_GetBoltPosition( self, self->kneeLBolt, point );
-		break;
-	case HL_ARM_RT:
-	case HL_CHEST_RT:
-	case HL_BACK_LT:
-		G_GetBoltPosition( self, self->elbowRBolt, point );
-		break;
-	case HL_ARM_LT:
-	case HL_CHEST_LT:
-	case HL_BACK_RT:
-		G_GetBoltPosition( self, self->elbowLBolt, point );
-		break;
-	case HL_WAIST:
-	case HL_BACK:
-	case HL_CHEST:
-		VectorCopy( self->client->renderInfo.torsoPoint, point );
-		break;
-	case HL_HAND_RT:
-		VectorCopy( self->client->renderInfo.handRPoint, point );
-		break;
-	case HL_HAND_LT:
-		VectorCopy( self->client->renderInfo.handLPoint, point );
-		break;
-	case HL_HEAD:
-		VectorCopy( self->client->renderInfo.headPoint, point );
-		break;
-	case HL_GENERIC1:
-	case HL_GENERIC2:
-	case HL_GENERIC3:
-	case HL_GENERIC4:
-	case HL_GENERIC5:
-	case HL_GENERIC6:
-		VectorCopy( self->currentOrigin, point );
-		break;
-	}
-	G_DoDismemberment( self, point, MOD_SABER, 1000, hitLoc, qtrue );
-}
 /*
 -------------------------
 VariableDeclared
@@ -8101,10 +7626,7 @@ void	CDf3GameInterface::Set( int taskID, int entID, const char *type_name, const
 		break;
 
 	case SET_FORCE_INVINCIBLE:
-		if( !Q_stricmp("true", ((char *)data)) )
-			Q3_SetForceInvincible( entID, qtrue );
-		else
-			Q3_SetForceInvincible( entID, qfalse );
+		WP_SetForceInvincible( ent, (qboolean)(Q_stricmp("true", (const char *)data) == 0) );
 		break;
 
 	case SET_GREET_ALLIES:
@@ -8272,59 +7794,31 @@ void	CDf3GameInterface::Set( int taskID, int entID, const char *type_name, const
 		break;
 
 	case SET_SHIELDS:
-		if(!Q_stricmp("true", ((char *)data)))
-		{
-			Q3_SetShields(entID, qtrue);
-		}
-		else
-		{
-			Q3_SetShields(entID, qfalse);
-		}
+		G_SetNPCShields( ent, (qboolean)(Q_stricmp("true", (const char *)data) == 0) );
 		break;
 
 	case SET_SABERACTIVE:
-		if(!Q_stricmp("true", ((char *)data)))
-		{
-			Q3_SetSaberActive( entID, qtrue );
-		}
-		else
-		{
-			Q3_SetSaberActive( entID, qfalse );
-		}
+		WP_SetSaberActive( ent, (qboolean)(Q_stricmp("true", (const char *)data) == 0) );
 		break;
 
-	// Created: 10/02/02 by Aurelio Reis, Modified: 10/02/02
-	// Make a specific Saber 1 Blade active.
 	case SET_SABER1BLADEON:
-		// Get which Blade to activate.
-		int_data = atoi((char *) data);
-		Q3_SetSaberBladeActive( entID, 0, int_data, qtrue );
+		WP_SetSaberBladeActive( ent, 0, atoi((const char *)data), qtrue );
 		break;
 
-	// Make a specific Saber 1 Blade inactive.
 	case SET_SABER1BLADEOFF:
-		// Get which Blade to deactivate.
-		int_data = atoi((char *) data);
-		Q3_SetSaberBladeActive( entID, 0, int_data, qfalse );
+		WP_SetSaberBladeActive( ent, 0, atoi((const char *)data), qfalse );
 		break;
 
-	// Make a specific Saber 2 Blade active.
 	case SET_SABER2BLADEON:
-		// Get which Blade to activate.
-		int_data = atoi((char *) data);
-		Q3_SetSaberBladeActive( entID, 1, int_data, qtrue );
+		WP_SetSaberBladeActive( ent, 1, atoi((const char *)data), qtrue );
 		break;
 
-	// Make a specific Saber 2 Blade inactive.
 	case SET_SABER2BLADEOFF:
-		// Get which Blade to deactivate.
-		int_data = atoi((char *) data);
-		Q3_SetSaberBladeActive( entID, 1, int_data, qfalse );
+		WP_SetSaberBladeActive( ent, 1, atoi((const char *)data), qfalse );
 		break;
 
 	case SET_DAMAGEENTITY:
-		int_data = atoi((char *) data);
-		G_Damage( ent, ent, ent, NULL, NULL, int_data, 0, MOD_UNKNOWN );
+		G_ScriptDamageEntity( ent, atoi((const char *)data) );
 		break;
 
 	case SET_SABER_ORIGIN:
@@ -8344,25 +7838,11 @@ void	CDf3GameInterface::Set( int taskID, int entID, const char *type_name, const
 		break;
 
 	case SET_DMG_BY_HEAVY_WEAP_ONLY:
-		if(!Q_stricmp("true", ((char *)data)))
-		{
-			Q3_SetDmgByHeavyWeapOnly( entID, qtrue );
-		}
-		else
-		{
-			Q3_SetDmgByHeavyWeapOnly( entID, qfalse );
-		}
+		G_SetDmgByHeavyWeapOnly( ent, (qboolean)(Q_stricmp("true", (const char *)data) == 0) );
 		break;
 
 	case SET_SHIELDED:
-		if(!Q_stricmp("true", ((char *)data)))
-		{
-			Q3_SetShielded( entID, qtrue );
-		}
-		else
-		{
-			Q3_SetShielded( entID, qfalse );
-		}
+		G_SetShielded( ent, (qboolean)(Q_stricmp("true", (const char *)data) == 0) );
 		break;
 
 	case SET_NO_GROUPS:
@@ -8456,14 +7936,7 @@ extern void LockDoors(gentity_t *const ent);
 		break;
 
 	case SET_NO_KNOCKBACK:
-		if(!Q_stricmp("true", ((char *)data)))
-		{
-			Q3_SetNoKnockback(entID, qtrue);
-		}
-		else
-		{
-			Q3_SetNoKnockback(entID, qfalse);
-		}
+		G_SetNoKnockback( ent, (qboolean)(Q_stricmp("true", (const char *)data) == 0) );
 		break;
 
 	case SET_VIDEO_PLAY:
@@ -8585,7 +8058,7 @@ extern void LockDoors(gentity_t *const ent);
 		break;
 
 	case SET_CLEAN_DAMAGING_ENTS:
-		Q3_SetCleanDamagingEnts();
+		G_CleanDamagingEnts();
 		break;
 
 	case SET_HUD:
@@ -8646,7 +8119,7 @@ extern void LockDoors(gentity_t *const ent);
 		static_assert( SET_FORCE_SIGHT_LEVEL - SET_FORCE_HEAL_LEVEL == FP_SEE,
 			"SET_FORCE_SIGHT_LEVEL does not line up with FP_SEE" );
 		int_data = atoi((char *) data);
-		Q3_SetForcePowerLevel( entID, (toSet-SET_FORCE_HEAL_LEVEL), int_data );
+		WP_SetForcePowerLevel( ent, (toSet-SET_FORCE_HEAL_LEVEL), int_data );
 		break;
 
 	case SET_FULLNAME:
@@ -8685,7 +8158,7 @@ extern void LockDoors(gentity_t *const ent);
 		WP_SaberSetColor( &g_entities[entID], 1, toSet-SET_SABER2_COLOR1, (char *)data );
 		break;
 	case SET_DISMEMBER_LIMB:
-		Q3_DismemberLimb( entID, (char *)data );
+		G_DismemberLimbByName( ent, (const char *)data );
 		break;
 	case SET_NO_PVS_CULL:
 		Q3_SetBroadcast( entID, (qboolean)(Q_stricmp("true",(char*)data)==0) );
@@ -8703,43 +8176,43 @@ extern void Saboteur_Cloak( gentity_t *self );
 		}
 		break;
 	case SET_FORCE_HEAL:
-		Q3_SetForcePower( entID, FP_HEAL, (qboolean)(Q_stricmp("true",(char*)data)==0) );
+		WP_SetForcePowerForced( ent, FP_HEAL, (qboolean)(Q_stricmp("true",(char*)data)==0) );
 		break;
 	case SET_FORCE_SPEED:
-		Q3_SetForcePower( entID, FP_SPEED, (qboolean)(Q_stricmp("true",(char*)data)==0) );
+		WP_SetForcePowerForced( ent, FP_SPEED, (qboolean)(Q_stricmp("true",(char*)data)==0) );
 		break;
 	case SET_FORCE_PUSH:
-		Q3_SetForcePower( entID, FP_PUSH, (qboolean)(Q_stricmp("true",(char*)data)==0) );
+		WP_SetForcePowerForced( ent, FP_PUSH, (qboolean)(Q_stricmp("true",(char*)data)==0) );
 		break;
 	case SET_FORCE_PUSH_FAKE:
-		ForceThrow( &g_entities[entID], qfalse, qtrue );
+		ForceThrow( ent, qfalse, qtrue );
 		break;
 	case SET_FORCE_PULL:
-		Q3_SetForcePower( entID, FP_PULL, (qboolean)(Q_stricmp("true",(char*)data)==0) );
+		WP_SetForcePowerForced( ent, FP_PULL, (qboolean)(Q_stricmp("true",(char*)data)==0) );
 		break;
 	case SET_FORCE_MIND_TRICK:
-		Q3_SetForcePower( entID, FP_TELEPATHY, (qboolean)(Q_stricmp("true",(char*)data)==0) );
+		WP_SetForcePowerForced( ent, FP_TELEPATHY, (qboolean)(Q_stricmp("true",(char*)data)==0) );
 		break;
 	case SET_FORCE_GRIP:
-		Q3_SetForcePower( entID, FP_GRIP, (qboolean)(Q_stricmp("true",(char*)data)==0) );
+		WP_SetForcePowerForced( ent, FP_GRIP, (qboolean)(Q_stricmp("true",(char*)data)==0) );
 		break;
 	case SET_FORCE_LIGHTNING:
-		Q3_SetForcePower( entID, FP_LIGHTNING, (qboolean)(Q_stricmp("true",(char*)data)==0) );
+		WP_SetForcePowerForced( ent, FP_LIGHTNING, (qboolean)(Q_stricmp("true",(char*)data)==0) );
 		break;
 	case SET_FORCE_SABERTHROW:
-		Q3_SetForcePower( entID, FP_SABERTHROW, (qboolean)(Q_stricmp("true",(char*)data)==0) );
+		WP_SetForcePowerForced( ent, FP_SABERTHROW, (qboolean)(Q_stricmp("true",(char*)data)==0) );
 		break;
 	case SET_FORCE_RAGE:
-		Q3_SetForcePower( entID, FP_RAGE, (qboolean)(Q_stricmp("true",(char*)data)==0) );
+		WP_SetForcePowerForced( ent, FP_RAGE, (qboolean)(Q_stricmp("true",(char*)data)==0) );
 		break;
 	case SET_FORCE_PROTECT:
-		Q3_SetForcePower( entID, FP_PROTECT, (qboolean)(Q_stricmp("true",(char*)data)==0) );
+		WP_SetForcePowerForced( ent, FP_PROTECT, (qboolean)(Q_stricmp("true",(char*)data)==0) );
 		break;
 	case SET_FORCE_ABSORB:
-		Q3_SetForcePower( entID, FP_ABSORB, (qboolean)(Q_stricmp("true",(char*)data)==0) );
+		WP_SetForcePowerForced( ent, FP_ABSORB, (qboolean)(Q_stricmp("true",(char*)data)==0) );
 		break;
 	case SET_FORCE_DRAIN:
-		Q3_SetForcePower( entID, FP_DRAIN, (qboolean)(Q_stricmp("true",(char*)data)==0) );
+		WP_SetForcePowerForced( ent, FP_DRAIN, (qboolean)(Q_stricmp("true",(char*)data)==0) );
 		break;
 
 	case SET_WINTER_GEAR:	// Created: 03/26/03 by AReis.
@@ -8778,7 +8251,7 @@ extern void Saboteur_Cloak( gentity_t *self );
 	default:
 		//DebugPrint( WL_ERROR, "Set: '%s' is not a valid set field\n", type_name );
 		SetVar( taskID, entID, type_name, data );
-		PrisonerObjCheck(type_name,data);
+		SyncScriptCvar( type_name, data );
 		break;
 	}
 
@@ -8786,22 +8259,21 @@ extern void Saboteur_Cloak( gentity_t *self );
 		vm->CompleteTask( ent->m_iIcarusID, taskID );
 }
 
-void CDf3GameInterface::PrisonerObjCheck(const char *name,const char *data)
+void CDf3GameInterface::SyncScriptCvar( const char *name, const char *data )
 {
-	float	float_data = 0.0f;
-	int		holdData;
-
-	if (!Q_stricmp("ui_prisonerobj_currtotal",name))
+	if ( !DF3_HasScriptCvar( gi.GameDesc(), name ) )
 	{
-		GetFloatVariable( name, &float_data );
-		holdData = (int) float_data;
-		gi.cvar_set("ui_prisonerobj_currtotal", va("%d",holdData));
+		return;
 	}
-	else if (!Q_stricmp("ui_prisonerobj_maxtotal",name))
+	float float_data = 0.0f;
+	if ( GetFloatVariable( name, &float_data ) )
 	{
-		gi.cvar_set("ui_prisonerobj_maxtotal", data);
+		gi.cvar_set( name, va( "%d", (int)float_data ) );
 	}
-
+	else if ( data )
+	{
+		gi.cvar_set( name, data );
+	}
 }
 // Uses an entity.
 void	CDf3GameInterface::Use( int entID, const char *name )

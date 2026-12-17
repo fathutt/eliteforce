@@ -439,7 +439,7 @@ static void turret_turnoff( gentity_t *self )
 static qboolean turret_find_enemies( gentity_t *self )
 //-----------------------------------------------------
 {
-	// HACK for t2_wedge!!!
+	// Turbo turrets do not auto-acquire enemies (scripted/manned fire only).
 	if ( self->spawnflags & SPF_TURRETG2_TURBO )
 		return qfalse;
 

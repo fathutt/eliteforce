@@ -389,6 +389,8 @@ Ghoul2 Insert Start
 	void		(*WE_AddWeatherZone)(vec3_t mins, vec3_t maxs);
 	bool		(*WE_SetTempGlobalFogColor)(vec3_t color);
 
+	const struct df3GameDesc_s *(*GameDesc)(void);
+
 
 /*
 Ghoul2 Insert End

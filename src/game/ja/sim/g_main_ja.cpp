@@ -82,10 +82,6 @@ void G_InitGameCvars( void )
 	gi.cvar( "tier_storyinfo", "0", CVAR_ROM | CVAR_SAVEGAME | CVAR_NORESTART, NULL );
 	gi.cvar( "tiers_complete", "", CVAR_ROM | CVAR_SAVEGAME | CVAR_NORESTART,
 		"which tiers of the mission select the player has finished; the gamecode writes it" );
-	gi.cvar( "ui_prisonerobj_currtotal", "0", CVAR_ROM | CVAR_SAVEGAME | CVAR_NORESTART,
-		"prisoners rescued so far, printed into the t2_rancor objective text" );
-	gi.cvar( "ui_prisonerobj_maxtotal", "0", CVAR_ROM | CVAR_SAVEGAME | CVAR_NORESTART,
-		"how many prisoners there are, printed into the t2_rancor objective text" );
 }
 
 void G_ResetGameLevelState( void )

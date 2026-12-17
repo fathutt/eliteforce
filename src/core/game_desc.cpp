@@ -36,6 +36,16 @@ const Keys kGameKeys = {
 	"death_music",
 	"default_map",
 	"movies",
+	"maps",
+	"humanoid_skeletons",
+	"script_cvars",
+};
+
+// KEYS(maps.*)
+const Keys kMapKeys = {
+	"override_torso",
+	"override_legs",
+	"no_wind_anim",
 };
 
 // KEYS(movies.*)
@@ -418,6 +428,70 @@ bool ValidateVector3Keys( const dfscript::Node& obj, const std::vector<std::stri
 	return true;
 }
 
+bool ReadWordList( const dfscript::Node& node, std::vector<std::string>& out, std::string& err )
+{
+	if ( node.bBlock || node.items.empty() ) {
+		err = node.Where() + ": `" + node.name + "` expects a word list";
+		return false;
+	}
+	out.clear();
+	for ( const dfscript::Item& it : node.items ) {
+		if ( it.bVector || it.text.empty() ) {
+			err = node.Where() + ": `" + node.name + "` entries must be plain words";
+			return false;
+		}
+		out.push_back( it.text );
+	}
+	return true;
+}
+
+bool ParseMaps( const dfscript::Node& mapsNode, df3GameDesc_t& out, std::string& err )
+{
+	if ( !mapsNode.bBlock ) {
+		err = mapsNode.Where() + ": `maps` must be a block";
+		return false;
+	}
+	for ( const dfscript::Node& m : mapsNode.kids ) {
+		if ( !m.bBlock ) {
+			err = m.Where() + ": `" + m.name + "` inside `maps` must be a block";
+			return false;
+		}
+		if ( m.IsBase() ) {
+			continue;
+		}
+		if ( !dfscript::CheckKeys( m, kMapKeys, err ) ) {
+			return false;
+		}
+		if ( out.mapCount >= DF3_GAME_MAX_MAPS ) {
+			err = m.Where() + ": too many maps (max " + std::to_string( DF3_GAME_MAX_MAPS ) + ")";
+			return false;
+		}
+		df3MapDesc_t& dst = out.maps[out.mapCount++];
+		memset( &dst, 0, sizeof( dst ) );
+		CopyStr( dst.name, sizeof( dst.name ), m.name );
+
+		std::string s;
+		if ( const dfscript::Node* p = m.Kid( "override_torso" ) ) {
+			if ( !dfscript::Word( *p, s, err ) ) {
+				return false;
+			}
+			CopyStr( dst.overrideTorso, sizeof( dst.overrideTorso ), s );
+		}
+		if ( const dfscript::Node* p = m.Kid( "override_legs" ) ) {
+			if ( !dfscript::Word( *p, s, err ) ) {
+				return false;
+			}
+			CopyStr( dst.overrideLegs, sizeof( dst.overrideLegs ), s );
+		}
+		if ( const dfscript::Node* p = m.Kid( "no_wind_anim" ) ) {
+			if ( !dfscript::Bool( *p, dst.noWindAnim, err ) ) {
+				return false;
+			}
+		}
+	}
+	return true;
+}
+
 bool ParseMovies( const dfscript::Node& moviesNode, df3GameDesc_t& out, std::string& err )
 {
 	if ( !moviesNode.bBlock ) {
@@ -702,6 +776,41 @@ bool DF3_GameDesc_LoadFromReader( const std::string& entryPath,
 	if ( const dfscript::Node* p = pGame->Kid( "movies" ) ) {
 		if ( !ParseMovies( *p, out, err ) ) {
 			return false;
+		}
+	}
+	if ( const dfscript::Node* p = pGame->Kid( "maps" ) ) {
+		if ( !ParseMaps( *p, out, err ) ) {
+			return false;
+		}
+	}
+	if ( const dfscript::Node* p = pGame->Kid( "humanoid_skeletons" ) ) {
+		std::vector<std::string> list;
+		if ( !ReadWordList( *p, list, err ) ) {
+			return false;
+		}
+		if ( (int)list.size() > DF3_GAME_MAX_HUMANOID_SKELS ) {
+			err = p->Where() + ": too many humanoid_skeletons (max " +
+				  std::to_string( DF3_GAME_MAX_HUMANOID_SKELS ) + ")";
+			return false;
+		}
+		out.humanoidSkeletonCount = (int)list.size();
+		for ( int i = 0; i < out.humanoidSkeletonCount; ++i ) {
+			CopyStr( out.humanoidSkeletons[i], sizeof( out.humanoidSkeletons[0] ), list[(size_t)i] );
+		}
+	}
+	if ( const dfscript::Node* p = pGame->Kid( "script_cvars" ) ) {
+		std::vector<std::string> list;
+		if ( !ReadWordList( *p, list, err ) ) {
+			return false;
+		}
+		if ( (int)list.size() > DF3_GAME_MAX_SCRIPT_CVARS ) {
+			err = p->Where() + ": too many script_cvars (max " +
+				  std::to_string( DF3_GAME_MAX_SCRIPT_CVARS ) + ")";
+			return false;
+		}
+		out.scriptCvarCount = (int)list.size();
+		for ( int i = 0; i < out.scriptCvarCount; ++i ) {
+			CopyStr( out.scriptCvars[i], sizeof( out.scriptCvars[0] ), list[(size_t)i] );
 		}
 	}
 

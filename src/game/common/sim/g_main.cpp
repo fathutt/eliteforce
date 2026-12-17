@@ -40,6 +40,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "core/saved_game_helper.h"
 #include "core/game_version.h"
+#include "core/game_desc.h"
 
 extern qboolean G_PlayerSpawned( void );
 extern void G_ASPreCacheFree( void );
@@ -799,6 +800,19 @@ void G_InitCvars( void ) {
 		"clear the run's statistics at the start of the next map" );
 
 	G_InitGameCvars();
+
+	// Register data-driven script-mirrored cvars declared in game.dfscript (ARC-88).
+	if ( const df3GameDesc_t *desc = gi.GameDesc() )
+	{
+		for ( int i = 0; i < desc->scriptCvarCount; ++i )
+		{
+			if ( desc->scriptCvars[i][0] )
+			{
+				gi.cvar( desc->scriptCvars[i], "0", CVAR_ROM | CVAR_SAVEGAME | CVAR_NORESTART,
+					"script-mirrored counter declared in game.dfscript" );
+			}
+		}
+	}
 }
 /*
 ============

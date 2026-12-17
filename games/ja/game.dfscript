@@ -13,6 +13,22 @@ game {
 	difficulty: easy, normal, hard
 	death_music: death_music
 	default_map: yavin1b
+	humanoid_skeletons: models/players/_humanoid, models/players/protocol/protocol, models/players/assassin_droid/model, models/players/saber_droid/model, models/players/hazardtrooper/hazardtrooper, models/players/rockettrooper/rockettrooper, models/players/wampa/wampa
+	script_cvars: ui_prisonerobj_currtotal, ui_prisonerobj_maxtotal
+
+	maps {
+		hoth2 {
+			override_torso: torso_g1
+			override_legs: lower_e1
+		}
+		hoth3 {
+			override_torso: torso_g1
+			override_legs: lower_e1
+		}
+		t2_wedge {
+			no_wind_anim: yes
+		}
+	}
 
 	movies {
 		ending {

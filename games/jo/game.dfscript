@@ -11,6 +11,7 @@ game {
 	difficulty: easy, normal, hard
 	death_music: death_music
 	default_map: kejim
+	humanoid_skeletons: models/players/_humanoid, models/players/protocol/protocol
 
 	movies {
 		ending {

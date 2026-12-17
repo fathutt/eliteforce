@@ -31,6 +31,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "sim/g_vehicles.h"
 #include "sim/objectives.h"
 #include "sim/b_local.h"
+#include "core/game_desc.h"
 
 extern int WP_SaberInitBladeData( gentity_t *ent );
 extern void G_CreateG2AttachedWeaponModel( gentity_t *ent, const char *weaponModel, int boltNum, int weaponNum );
@@ -673,36 +674,9 @@ qboolean G_StandardHumanoid( gentity_t *self )
 	}
 	const char	*GLAName = gi.G2API_GetGLAName( &self->ghoul2[self->playerModel] );
 	assert(GLAName);
-	if (GLAName)
+	if ( GLAName && DF3_IsHumanoidSkeleton( gi.GameDesc(), GLAName ) )
 	{
-		if ( !Q_stricmpn( "models/players/_humanoid", GLAName, 24 ) )///_humanoid", GLAName, 36) )
-		{//only _humanoid skeleton is expected to have these
-			return qtrue;
-		}
-		if ( !Q_stricmp( "models/players/protocol/protocol", GLAName ) )
-		{//protocol droid duplicates many of these
-			return qtrue;
-		}
-		if ( !Q_stricmp( "models/players/assassin_droid/model", GLAName ) )
-		{//assassin_droid duplicates many of these
-			return qtrue;
-		}
-		if ( !Q_stricmp( "models/players/saber_droid/model", GLAName ) )
-		{//saber_droid duplicates many of these
-			return qtrue;
-		}
-		if ( !Q_stricmp( "models/players/hazardtrooper/hazardtrooper", GLAName ) )
-		{//hazardtrooper duplicates many of these
-			return qtrue;
-		}
-		if ( !Q_stricmp( "models/players/rockettrooper/rockettrooper", GLAName ) )
-		{//rockettrooper duplicates many of these
-			return qtrue;
-		}
-		if ( !Q_stricmp( "models/players/wampa/wampa", GLAName ) )
-		{//rockettrooper duplicates many of these
-			return qtrue;
-		}
+		return qtrue;
 	}
 	return qfalse;
 }

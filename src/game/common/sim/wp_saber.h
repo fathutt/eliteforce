@@ -228,6 +228,13 @@ extern void G_DrainPowerForSpecialMove( gentity_t *self, forcePowers_t fp, int c
 extern int G_CostForSpecialMove( int cost, qboolean kataMove = qfalse );
 extern gentity_t *G_DropSaberItem( const char *saberType, saber_colors_t saberColor, vec3_t saberPos, vec3_t saberVel, vec3_t saberAngles, gentity_t *copySaber = NULL );
 
+// ARC-88: Saber and Force script handlers owned by wp_saber.cpp.
+extern void WP_SetSaberActive( gentity_t *ent, qboolean active );
+extern void WP_SetSaberBladeActive( gentity_t *ent, int iSaber, int iBlade, qboolean bActive = qtrue );
+extern void WP_SetForcePowerLevel( gentity_t *self, int forcePower, int forceLevel );
+extern void WP_SetForcePowerForced( gentity_t *ent, int forcePower, qboolean powerOn );
+extern void WP_SetForceInvincible( gentity_t *self, qboolean forceInv );
+
 typedef enum
 {
 	EVASION_NONE = 0,

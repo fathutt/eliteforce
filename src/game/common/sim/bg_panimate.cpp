@@ -33,6 +33,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "sim/g_local.h"
 #include "sim/wp_saber.h"
 #include "sim/g_vehicles.h"
+#include "core/game_desc.h"
 
 extern pmove_t	*pm;
 extern pml_t	pml;
@@ -5151,7 +5152,8 @@ bool TorsoAgainstWindTest( gentity_t* ent )
 		gi.WE_GetWindGusting(ent->currentOrigin) &&
 		gi.WE_IsOutside(ent->currentOrigin) )
 	{
-		if (Q_stricmp(level.mapname, "t2_wedge")!=0)
+		const df3MapDesc_t *mapDesc = DF3_FindMapDesc( gi.GameDesc(), level.mapname );
+		if ( !mapDesc || !mapDesc->noWindAnim )
 		{
 			vec3_t	fwd;
 			vec3_t	windDir;

@@ -3511,6 +3511,75 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 				continue;
 			}
 
+			if ( !Q_stricmp( token, "flags" ) )
+			{
+				const char *p = value;
+				while ( p && *p )
+				{
+					while ( *p == ' ' || *p == '\t' || *p == ',' )
+					{
+						p++;
+					}
+					if ( !*p )
+					{
+						break;
+					}
+					const char *start = p;
+					while ( *p && *p != ' ' && *p != '\t' && *p != ',' )
+					{
+						p++;
+					}
+					const size_t len = (size_t)( p - start );
+					auto matchFlag = [&]( const char *name ) -> bool {
+						return strlen( name ) == len && Q_stricmpn( start, name, (int)len ) == 0;
+					};
+					if ( NPC->NPC )
+					{
+						if ( matchFlag( "heal_rosh" ) )
+						{
+							NPC->NPC->aiFlags |= NPCAI_HEAL_ROSH;
+						}
+						else if ( matchFlag( "rosh_boss" ) )
+						{
+							NPC->NPC->aiFlags |= NPCAI_ROSH;
+						}
+						else if ( matchFlag( "boss_character" ) )
+						{
+							NPC->NPC->aiFlags |= NPCAI_BOSS_CHARACTER;
+						}
+						else if ( matchFlag( "dont_fire" ) )
+						{
+							NPC->NPC->scriptFlags |= SCF_DONT_FIRE;
+						}
+						else if ( matchFlag( "no_groups" ) )
+						{
+							NPC->NPC->scriptFlags |= SCF_NO_GROUPS;
+						}
+						else if ( matchFlag( "no_force" ) )
+						{
+							NPC->NPC->scriptFlags |= SCF_NO_FORCE;
+						}
+						else if ( matchFlag( "dont_flee" ) )
+						{
+							NPC->NPC->scriptFlags |= SCF_DONT_FLEE;
+						}
+						else if ( matchFlag( "ignore_alerts" ) )
+						{
+							NPC->NPC->scriptFlags |= SCF_IGNORE_ALERTS;
+						}
+					}
+					if ( matchFlag( "shielded" ) )
+					{
+						NPC->flags |= FL_SHIELDED;
+					}
+					else if ( matchFlag( "no_knockback" ) )
+					{
+						NPC->flags |= FL_NO_KNOCKBACK;
+					}
+				}
+				continue;
+			}
+
 			if ( !parsingPlayer )
 			{
 				gi.Printf( "WARNING: unknown keyword '%s' while parsing '%s'\n", token, NPCName );

@@ -362,6 +362,22 @@ void TestRepoGameFiles( const std::filesystem::path& gamesDir )
 		CHECK( DF3_CampaignTierFromStory( &ja.campaign, 7 ) == 2 );
 		CHECK( DF3_CampaignTierFromStory( &ja.campaign, 12 ) == 3 );
 		CHECK( DF3_CampaignHighestTier( &ja.campaign, "t1_fatal 2 t3_stamp 2" ) == 3 );
+
+		// ARC-92 & ARC-88: map flags, humanoid skeletons, and script-mirrored cvars.
+		const df3MapDesc_t* hoth2 = DF3_FindMapDesc( &ja, "HOTH2" );
+		CHECK( hoth2 != nullptr && strcmp( hoth2->overrideTorso, "torso_g1" ) == 0 &&
+			   strcmp( hoth2->overrideLegs, "lower_e1" ) == 0 && !hoth2->noWindAnim );
+		const df3MapDesc_t* wedge = DF3_FindMapDesc( &ja, "t2_wedge" );
+		CHECK( wedge != nullptr && wedge->noWindAnim && wedge->overrideTorso[0] == '\0' );
+		CHECK( DF3_FindMapDesc( &ja, "yavin1b" ) == nullptr );
+
+		CHECK( DF3_IsHumanoidSkeleton( &ja, "models/players/_humanoid/_humanoid" ) );
+		CHECK( DF3_IsHumanoidSkeleton( &ja, "models/players/wampa/wampa" ) );
+		CHECK( !DF3_IsHumanoidSkeleton( &ja, "models/players/rancor/rancor" ) );
+
+		CHECK( DF3_HasScriptCvar( &ja, "ui_prisonerobj_currtotal" ) );
+		CHECK( DF3_HasScriptCvar( &ja, "UI_PRISONEROBJ_MAXTOTAL" ) );
+		CHECK( !DF3_HasScriptCvar( &ja, "ui_prisonerobj_mintotal" ) );
 	}
 
 	// Load games/jo/game.dfscript.
@@ -382,6 +398,10 @@ void TestRepoGameFiles( const std::filesystem::path& gamesDir )
 		CHECK( intro != nullptr && intro->hold && intro->crawlKey == DF3_CRAWL_KEY_NUMBER );
 		CHECK( intro && strcmp( intro->crawlFallback, "menu/video/tc_0" ) == 0 );
 		CHECK( jo.campaign.tierCount == 0 && jo.campaign.nameCount == 0 );
+		CHECK( DF3_IsHumanoidSkeleton( &jo, "models/players/_humanoid/_humanoid" ) );
+		CHECK( DF3_IsHumanoidSkeleton( &jo, "models/players/protocol/protocol" ) );
+		CHECK( !DF3_IsHumanoidSkeleton( &jo, "models/players/wampa/wampa" ) );
+		CHECK( !DF3_HasScriptCvar( &jo, "ui_prisonerobj_currtotal" ) );
 	}
 }
 

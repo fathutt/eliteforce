@@ -2081,8 +2081,7 @@ qboolean WP_SaberDamageEffects( trace_t *tr, const vec3_t start, float length, f
 				}
 				else
 				{
-					// So sue me, this is the easiest way to check to see if this is the turbo laser from t2_wedge,
-					// in which case I don't want the saber effects goin off on it.
+					// Suppress saber hit effects on invulnerable heavy-weapon-only turrets.
 					if ( (hitEnt->flags&FL_DMG_BY_HEAVY_WEAP_ONLY)
 						&& hitEnt->takedamage == qfalse
 						&& Q_stricmp( hitEnt->classname, "misc_turret" ) == 0 )
@@ -14286,4 +14285,161 @@ bool WP_DoingMoronicForcedAnimationForForcePowers(gentity_t *ent)
 		ent->client->ps.legsAnim == BOTH_FORCE_PROTECT )
 		return true;
 	return false;
+}
+
+// =========================================================================
+// ARC-88: Script-facing Saber and Force handlers (moved out of Q3_Interface)
+// =========================================================================
+
+extern void ChangeWeapon( gentity_t *ent, int newWeapon );
+extern qboolean missionInfo_Updated;
+
+static qboolean WP_EnsureHoldingSaber( gentity_t *ent, const char *caller )
+{
+	if ( !ent || !ent->client )
+	{
+		gi.Printf( S_COLOR_RED "%s: entity is not a player/NPC\n", caller );
+		return qfalse;
+	}
+	if ( ent->client->ps.weapon == WP_SABER )
+	{
+		return qtrue;
+	}
+	if ( !(ent->client->ps.stats[STAT_WEAPONS] & (1 << WP_SABER)) )
+	{
+		gi.Printf( S_COLOR_RED "%s: '%s' is not using a saber\n", caller, ent->targetname ? ent->targetname : "" );
+		return qfalse;
+	}
+	if ( ent->NPC )
+	{
+		ChangeWeapon( ent, WP_SABER );
+	}
+	else
+	{
+		gitem_t *item = FindItemForWeapon( WP_SABER );
+		RegisterItem( item );
+		G_AddEvent( ent, EV_ITEM_PICKUP, (item - bg_itemlist) );
+		CG_ChangeWeapon( WP_SABER );
+	}
+	ent->client->ps.weapon = WP_SABER;
+	ent->client->ps.weaponstate = WEAPON_READY;
+	G_AddEvent( ent, EV_GENERAL_SOUND, G_SoundIndex( "sound/weapons/change.wav" ) );
+	return qtrue;
+}
+
+void WP_SetSaberActive( gentity_t *ent, qboolean active )
+{
+	if ( !WP_EnsureHoldingSaber( ent, "WP_SetSaberActive" ) )
+	{
+		return;
+	}
+	if ( active )
+	{
+		ent->client->ps.SaberActivate();
+	}
+	else
+	{
+		ent->client->ps.SaberDeactivate();
+	}
+}
+
+void WP_SetSaberBladeActive( gentity_t *ent, int iSaber, int iBlade, qboolean bActive )
+{
+	if ( !WP_EnsureHoldingSaber( ent, "WP_SetSaberBladeActive" ) )
+	{
+		return;
+	}
+	ent->client->ps.SaberBladeActivate( iSaber, iBlade, bActive );
+}
+
+void WP_SetForcePowerLevel( gentity_t *self, int forcePower, int forceLevel )
+{
+	if ( forcePower < FP_FIRST || forcePower >= NUM_FORCE_POWERS )
+	{
+		gi.Printf( S_COLOR_RED "WP_SetForcePowerLevel: Force Power index %d out of range (%d-%d)\n",
+			forcePower, FP_FIRST, (NUM_FORCE_POWERS - 1) );
+		return;
+	}
+	if ( forceLevel < 0 || ( forceLevel >= NUM_FORCE_POWER_LEVELS && ( forcePower != FP_SABER_OFFENSE || forceLevel >= SS_NUM_SABER_STYLES ) ) )
+	{
+		gi.Printf( S_COLOR_RED "WP_SetForcePowerLevel: Force power setting %d out of range (0-3)\n", forceLevel );
+		return;
+	}
+	if ( !self || !self->client )
+	{
+		gi.Printf( S_COLOR_RED "WP_SetForcePowerLevel: ent is not a player or NPC\n" );
+		return;
+	}
+
+	const int entID = self->s.number;
+	forceLevel = Game_ClampScriptForceLevel( entID, forceLevel, self->client->ps.forcePowerLevel[forcePower] );
+
+	if ( (forceLevel > self->client->ps.forcePowerLevel[forcePower]) && (entID == 0) && (forceLevel > 0) )
+	{
+		if ( Game_ScriptForcePowerUpdatesDatapad() )
+		{
+			if ( !cg_updatedDataPadForcePower1.integer )
+			{
+				missionInfo_Updated = qtrue;
+				gi.cvar_set( "cg_updatedDataPadForcePower1", va( "%d", forcePower + 1 ) );
+				cg_updatedDataPadForcePower1.integer = forcePower + 1;
+			}
+			else if ( !cg_updatedDataPadForcePower2.integer )
+			{
+				missionInfo_Updated = qtrue;
+				gi.cvar_set( "cg_updatedDataPadForcePower2", va( "%d", forcePower + 1 ) );
+				cg_updatedDataPadForcePower2.integer = forcePower + 1;
+			}
+			else if ( !cg_updatedDataPadForcePower3.integer )
+			{
+				missionInfo_Updated = qtrue;
+				gi.cvar_set( "cg_updatedDataPadForcePower3", va( "%d", forcePower + 1 ) );
+				cg_updatedDataPadForcePower3.integer = forcePower + 1;
+			}
+		}
+	}
+
+	self->client->ps.forcePowerLevel[forcePower] = forceLevel;
+	if ( forceLevel )
+	{
+		self->client->ps.forcePowersKnown |= ( 1 << forcePower );
+	}
+	else
+	{
+		self->client->ps.forcePowersKnown &= ~( 1 << forcePower );
+	}
+}
+
+void WP_SetForcePowerForced( gentity_t *ent, int forcePower, qboolean powerOn )
+{
+	if ( !ent || !ent->client )
+	{
+		return;
+	}
+	if ( powerOn )
+	{
+		ent->client->ps.forcePowersForced |= (1 << forcePower);
+	}
+	else
+	{
+		ent->client->ps.forcePowersForced &= ~(1 << forcePower);
+	}
+}
+
+void WP_SetForceInvincible( gentity_t *self, qboolean forceInv )
+{
+	if ( !self || !self->client )
+	{
+		return;
+	}
+	if ( forceInv )
+	{
+		self->flags |= FL_GODMODE;
+		self->client->ps.powerups[PW_INVINCIBLE] = TIME_INFINITE;
+	}
+	else
+	{
+		self->flags &= ~FL_GODMODE;
+		self->client->ps.powerups[PW_INVINCIBLE] = 0;
+	}
 }

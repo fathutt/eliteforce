@@ -25,6 +25,7 @@ published by the Free Software Foundation.
 #include "sim/wp_saber.h"
 #include "sim/objectives.h"
 #include "sim/b_local.h"
+#include "core/game_desc.h"
 
 extern cvar_t *g_char_model;
 extern cvar_t *g_char_skin_head;
@@ -242,10 +243,11 @@ static void Player_RestoreFromPrevLevel( gentity_t *ent, SavedGameJustLoaded_e e
 void G_SetSkin( gentity_t *ent )
 {
 	char skinName[MAX_QPATH];
-	if ( Q_stricmp( "hoth2", level.mapname ) == 0
-		|| Q_stricmp( "hoth3", level.mapname ) == 0 )
+	const df3MapDesc_t *mapDesc = DF3_FindMapDesc( gi.GameDesc(), level.mapname );
+	if ( mapDesc && mapDesc->overrideTorso[0] && mapDesc->overrideLegs[0] )
 	{
-		Com_sprintf( skinName, sizeof( skinName ), "models/players/%s/|%s|%s|%s", g_char_model->string, g_char_skin_head->string, "torso_g1", "lower_e1" );
+		Com_sprintf( skinName, sizeof( skinName ), "models/players/%s/|%s|%s|%s",
+			g_char_model->string, g_char_skin_head->string, mapDesc->overrideTorso, mapDesc->overrideLegs );
 	}
 	else if ( Q_stricmp( g_char_skin_head->string, "model_default" ) == 0 && Q_stricmp( g_char_skin_torso->string, "model_default" ) == 0 && Q_stricmp( g_char_skin_legs->string, "model_default" ) == 0 )
 	{

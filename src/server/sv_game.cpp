@@ -30,6 +30,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "../client/client.h"
 #include "core/saved_game.h"
 #include "core/saved_game_helper.h"
+#include "core/game_desc.h"
 /*#include "..\renderer\tr_local.h"
 #include "..\renderer\tr_WorldEffects.h"*/
 /*
@@ -996,6 +997,7 @@ void SV_InitGameProgs (void) {
 	import.WE_IsShaking = SV_WE_IsShaking;
 	import.WE_AddWeatherZone = SV_WE_AddWeatherZone;
 	import.WE_SetTempGlobalFogColor = SV_WE_SetTempGlobalFogColor;
+	import.GameDesc = DF3_GameDesc;
 
 	// Which gamecode module to load, and the last thing the define decided
 	// about what this process IS rather than how it behaves.

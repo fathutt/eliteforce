@@ -138,8 +138,6 @@ void CL_InitGameCvars( void )
 	Cvar_Register( NULL, "ui_forcepower_inc",         "0", CVAR_ROM|CVAR_SAVEGAME|CVAR_NORESTART );
 	Cvar_Register( NULL, "tier_storyinfo",            "0", CVAR_ROM|CVAR_SAVEGAME|CVAR_NORESTART );
 	Cvar_Register( NULL, "tiers_complete",            "",  CVAR_ROM|CVAR_SAVEGAME|CVAR_NORESTART );
-	Cvar_Register( NULL, "ui_prisonerobj_currtotal",  "0", CVAR_ROM|CVAR_SAVEGAME|CVAR_NORESTART );
-	Cvar_Register( NULL, "ui_prisonerobj_mintotal",   "0", CVAR_ROM|CVAR_SAVEGAME|CVAR_NORESTART );
 
 	// 0 = none, 1 = arms and hands, 2 = legs, 3 = waist and head
 	Cvar_Register( NULL, "g_dismemberment", "3", CVAR_ARCHIVE );

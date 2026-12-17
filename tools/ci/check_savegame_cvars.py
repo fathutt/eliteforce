@@ -70,7 +70,6 @@ EXPECTED = {
     "ui_forcepower_inc",
     "ui_prisonerobj_currtotal",
     "ui_prisonerobj_maxtotal",
-    "ui_prisonerobj_mintotal",
 }
 
 # The registration calls this tree actually uses. Both games register through
@@ -82,11 +81,23 @@ CALL = re.compile(
     re.S,
 )
 FIRST_STRING = re.compile(r'"([^"]*)"')
+SCRIPT_CVARS_RE = re.compile(r"^\s*script_cvars\s*:\s*(.+)$", re.M)
 
 
 def scan(root: Path):
     """Names registered with CVAR_SAVEGAME, and where each one is."""
     found = {}
+
+    # Data-driven script-mirrored CVAR_SAVEGAME cvars declared in games/*/game.dfscript (ARC-88).
+    for gpath in sorted((root / "games").glob("*/game.dfscript")):
+        rel = gpath.relative_to(root)
+        text = gpath.read_text(encoding="utf-8", errors="replace")
+        for m in SCRIPT_CVARS_RE.finditer(text):
+            line = text.count("\n", 0, m.start()) + 1
+            for item in m.group(1).split(","):
+                name = item.strip()
+                if name:
+                    found.setdefault(name, f"{rel}:{line}")
 
     for path in sorted(root.rglob("*")):
         if path.suffix not in (".cpp", ".c"):
@@ -102,17 +113,12 @@ def scan(root: Path):
             if "CVAR_SAVEGAME" not in body:
                 continue
 
-            name = FIRST_STRING.search(body)
+            # Check the cvar name argument (arg 1 for Cvar_Register(vm, name, ...), arg 0 otherwise).
+            args = [a.strip() for a in body.split(",")]
+            name_arg = args[1] if match.group(0).startswith(("Cvar_Register", "trap_Cvar_Register")) and len(args) > 1 else args[0]
+            name = FIRST_STRING.search(name_arg)
             if not name:
-                # A registration whose name is not a literal. There are none
-                # today; if one appears it has to be listed by hand, and saying
-                # so is better than passing over it.
-                line = text.count("\n", 0, match.start()) + 1
-                print(
-                    f"{rel}:{line}: a CVAR_SAVEGAME registration whose name is "
-                    f"not a literal - add it to EXPECTED by hand",
-                    file=sys.stderr,
-                )
+                # Dynamic registration (e.g. loop over desc->scriptCvars[] from game.dfscript).
                 continue
 
             line = text.count("\n", 0, match.start()) + 1

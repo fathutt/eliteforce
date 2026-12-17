@@ -7078,33 +7078,29 @@ qboolean Rosh_BeingHealed( gentity_t *self )
 	return qfalse;
 }
 
+static gentity_t *Rosh_FindAliveHealer( void )
+{
+	for ( int i = 1; i < globals.num_entities; i++ )
+	{
+		gentity_t *ent = &g_entities[i];
+		if ( ent->inuse && ent->NPC && (ent->NPC->aiFlags & NPCAI_HEAL_ROSH) && ent->health >= 0 )
+		{
+			return ent;
+		}
+	}
+	return NULL;
+}
+
 qboolean Rosh_TwinPresent( gentity_t *self )
 {
-	gentity_t *foundTwin = G_Find( NULL, FOFS(NPC_type), "DKothos" );
-	if ( !foundTwin
-		|| foundTwin->health < 0 )
-	{
-		foundTwin = G_Find( NULL, FOFS(NPC_type), "VKothos" );
-	}
-	if ( !foundTwin
-		|| foundTwin->health < 0 )
-	{//oh well, both twins are dead...
-		return qfalse;
-	}
-	return qtrue;
+	return Rosh_FindAliveHealer() != NULL ? qtrue : qfalse;
 }
 
 qboolean Rosh_TwinNearBy( gentity_t *self )
 {
-	gentity_t *foundTwin = G_Find( NULL, FOFS(NPC_type), "DKothos" );
-	if ( !foundTwin
-		|| foundTwin->health < 0 )
-	{
-		foundTwin = G_Find( NULL, FOFS(NPC_type), "VKothos" );
-	}
-	if ( !foundTwin
-		|| foundTwin->health < 0 )
-	{//oh well, both twins are dead...
+	gentity_t *foundTwin = Rosh_FindAliveHealer();
+	if ( !foundTwin )
+	{//oh well, all healers are dead...
 		return qfalse;
 	}
 	if ( self->client

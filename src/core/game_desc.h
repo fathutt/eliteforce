@@ -26,7 +26,18 @@ Free Software Foundation -- version 2 only, not "or any later version".
 
 #define DF3_GAME_MAX_MOVIES 16
 #define DF3_GAME_MAX_DIFFICULTIES 3
+#define DF3_GAME_MAX_MAPS 32
+#define DF3_GAME_MAX_HUMANOID_SKELS 16
+#define DF3_GAME_MAX_SCRIPT_CVARS 16
 #define DF3_GAME_STR_LEN 128
+
+typedef struct df3MapDesc_s
+{
+	char	name[64];
+	char	overrideTorso[64];
+	char	overrideLegs[64];
+	bool	noWindAnim;
+} df3MapDesc_t;
 
 enum df3CrawlKeyKind_t
 {
@@ -74,6 +85,15 @@ typedef struct df3GameDesc_s
 	int				movieCount;
 	df3MovieDesc_t	movies[DF3_GAME_MAX_MOVIES];
 
+	int				mapCount;
+	df3MapDesc_t	maps[DF3_GAME_MAX_MAPS];
+
+	int				humanoidSkeletonCount;
+	char			humanoidSkeletons[DF3_GAME_MAX_HUMANOID_SKELS][DF3_GAME_STR_LEN];
+
+	int				scriptCvarCount;
+	char			scriptCvars[DF3_GAME_MAX_SCRIPT_CVARS][64];
+
 	df3Campaign_t		campaign;
 	df3GameDescCounts_t	counts;
 } df3GameDesc_t;
@@ -96,5 +116,86 @@ void DF3_GameDesc_Reset( void );
 // Find a movie descriptor by extensionless path (case-insensitive, e.g. "video/jk0101_sw").
 // Returns nullptr if not listed in game.dfscript.
 const df3MovieDesc_t* DF3_FindMovieDesc( const df3GameDesc_t* desc, const char* basePath );
+
+namespace df3_game_desc_detail
+{
+inline int AsciiLower( unsigned char c )
+{
+	return ( c >= 'A' && c <= 'Z' ) ? ( c + ( 'a' - 'A' ) ) : c;
+}
+
+inline bool EqualsNoCase( const char* a, const char* b )
+{
+	if ( !a || !b ) {
+		return false;
+	}
+	while ( *a && *b ) {
+		if ( AsciiLower( (unsigned char)*a ) != AsciiLower( (unsigned char)*b ) ) {
+			return false;
+		}
+		++a;
+		++b;
+	}
+	return *a == '\0' && *b == '\0';
+}
+
+inline bool PrefixOrExactPathNoCase( const char* entry, const char* path )
+{
+	if ( !entry || !entry[0] || !path || !path[0] ) {
+		return false;
+	}
+	while ( *entry ) {
+		if ( AsciiLower( (unsigned char)*entry ) != AsciiLower( (unsigned char)*path ) ) {
+			return false;
+		}
+		++entry;
+		++path;
+	}
+	return *path == '\0' || *path == '/';
+}
+} // namespace df3_game_desc_detail
+
+// Inline lookup helpers safe to call from both engine and game modules.
+inline const df3MapDesc_t* DF3_FindMapDesc( const df3GameDesc_t* desc, const char* mapName )
+{
+	if ( !desc || !desc->loaded || !mapName || !mapName[0] ) {
+		return nullptr;
+	}
+	for ( int i = 0; i < desc->mapCount; ++i ) {
+		if ( df3_game_desc_detail::EqualsNoCase( desc->maps[i].name, mapName ) ) {
+			return &desc->maps[i];
+		}
+	}
+	return nullptr;
+}
+
+inline bool DF3_IsHumanoidSkeleton( const df3GameDesc_t* desc, const char* glaName )
+{
+	if ( !glaName || !glaName[0] ) {
+		return false;
+	}
+	if ( !desc || !desc->loaded || desc->humanoidSkeletonCount <= 0 ) {
+		return df3_game_desc_detail::PrefixOrExactPathNoCase( "models/players/_humanoid", glaName );
+	}
+	for ( int i = 0; i < desc->humanoidSkeletonCount; ++i ) {
+		if ( df3_game_desc_detail::PrefixOrExactPathNoCase( desc->humanoidSkeletons[i], glaName ) ) {
+			return true;
+		}
+	}
+	return false;
+}
+
+inline bool DF3_HasScriptCvar( const df3GameDesc_t* desc, const char* cvarName )
+{
+	if ( !desc || !desc->loaded || !cvarName || !cvarName[0] ) {
+		return false;
+	}
+	for ( int i = 0; i < desc->scriptCvarCount; ++i ) {
+		if ( df3_game_desc_detail::EqualsNoCase( desc->scriptCvars[i], cvarName ) ) {
+			return true;
+		}
+	}
+	return false;
+}
 
 #endif // DF3_CORE_GAME_DESC_H

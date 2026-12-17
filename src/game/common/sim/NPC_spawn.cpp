@@ -323,16 +323,9 @@ void NPC_SetMiscDefaultData( gentity_t *ent )
 		ent->NPC->scriptFlags |= SCF_NO_GROUPS;//don't use combat points or group AI
 	}
 
-	if ( Q_stricmp( "DKothos", ent->NPC_type ) == 0
-		|| Q_stricmp( "VKothos", ent->NPC_type ) == 0 )
+	if ( ent->NPC->aiFlags & NPCAI_HEAL_ROSH )
 	{
-		ent->NPC->scriptFlags |= SCF_DONT_FIRE;
-		ent->NPC->aiFlags |= NPCAI_HEAL_ROSH;
 		ent->count = 100;
-	}
-	else if ( Q_stricmp( "rosh_dark", ent->NPC_type ) == 0 )
-	{
-		ent->NPC->aiFlags |= NPCAI_ROSH;
 	}
 
 	if ( Q_stricmpn( ent->NPC_type, "hazardtrooper", 13 ) == 0 )
